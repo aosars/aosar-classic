@@ -1,0 +1,61 @@
+# Copyright 2026 AOSAR
+# SPDX-License-Identifier: Apache-2.0
+name: CI
+
+on:
+  push:
+    branches: ['**']
+    tags-ignore: ['v[0-9]+.[0-9]+.[0-9]+']
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      release:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Build and test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    steps:
+      - name: Check out sources
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Set up MSVC for Ninja
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
+          $vs = & "$installer\vswhere.exe" -latest -products * `
+            -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
+            -property installationPath
+          & "$vs\Common7\Tools\Launch-VsDevShell.ps1" `
+            -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+          foreach ($name in 'PATH', 'INCLUDE', 'LIB', 'LIBPATH') {
+            "$name=$([Environment]::GetEnvironmentVariable($name))" >> $env:GITHUB_ENV
+          }
+      - name: Configure, build, and test
+        run: cmake --workflow --preset host-debug
+      - name: Check module diagnostics
+        run: cmake --workflow --preset host-debug-det
+      - name: Check the three-route ECU
+        run: cmake --workflow --preset host-three
+      - name: Link an external receiver through a static library
+        run: |
+          cmake -S tests/consumer -B .build/consumer -G Ninja
+          cmake --build .build/consumer
+          ctest --test-dir .build/consumer --output-on-failure --no-tests=error
+      - name: Test the release build
+        if: inputs.release
+        run: cmake --workflow --preset host-release
