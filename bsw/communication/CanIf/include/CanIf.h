@@ -83,7 +83,9 @@ void CanIf_DeInit(void);
  *       CANIF_TX_OFFLINE and reports E_NOT_OK once per outstanding write.
  * @warning Uninitialized or invalid calls leave the state unchanged and
  *          stop execution if development detection is on.
- * @see SWS_CANIF_00699
+ * @note Deliver each valid indication to the configured upper layer after
+ *       local state changes and any failed transmission confirmations.
+ * @see SWS_CANIF_00699, SWS_CANIF_00711
  */
 void CanIf_ControllerModeIndication(uint8 ControllerId,
                                     Can_ControllerStateType ControllerMode);

@@ -13,6 +13,7 @@
 #include "Aosar_HostCan.h"
 #include "Can_GeneralTypes.h"
 #include "CanIf.h"
+#include "CanSM.h"
 #include "CanIf_Cfg.h"
 #include "Com.h"
 #include "Com_Cfg.h"
@@ -37,8 +38,8 @@ static struct
     boolean busy;               /**< Reject nested fixture operations. */
 } fixture;
 
-/* RX-06 reuses immutable routes because neither router has DeInit. */
-static boolean routers_ready;
+/* The routers and CanSM remain initialized across host restarts. */
+static boolean startup_complete;
 
 static boolean host_comm_busy(void)
 {
@@ -78,10 +79,11 @@ host_comm_result host_comm_prepare(host_can_device *device,
         return HOST_COMM_BAD_CONFIG;
     }
 #endif /* Com callback tables configured */
-    if (!routers_ready) {
+    if (!startup_complete) {
         PduR_Init(NULL_PTR);
         LSduR_Init(NULL_PTR);
-        routers_ready = TRUE;
+        CanSM_Init(NULL_PTR);
+        startup_complete = TRUE;
     }
     Com_Init(NULL_PTR);
     if (Com_GetStatus() != COM_INIT) {

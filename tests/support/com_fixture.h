@@ -71,7 +71,7 @@ static inline void check_com_signal(Com_SignalIdType id, uint8 expected,
     } while (0)
 
 #ifdef TEST_DEV_ERROR_DETECT
-/* A rejected Com or PduR call must stop before touching signal storage. */
+/* A rejected service call must stop before touching signal storage. */
 static Std_ReturnType observe_stop(uint16 module, uint8 instance, uint8 api,
                                    uint8 error)
 {

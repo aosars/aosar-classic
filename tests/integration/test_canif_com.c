@@ -7,6 +7,8 @@
  */
 
 #include "CanIf.h"
+#include "CanSM.h"
+#include "CanSM_CanIf.h"
 #include "LSduR.h"
 #include "PduR.h"
 #include "Can_GeneralTypes.h"
@@ -38,6 +40,7 @@ void setUp(void)
 
 void tearDown(void)
 {
+    CanIf_ControllerModeIndication(0u, CAN_CS_STOPPED);
     CanIf_DeInit();
     end_com_case(__LINE__);
 }
@@ -113,12 +116,36 @@ static void test_rejected_frames_preserve_last_value(void)
     CHECK_COM_SIGNALS(0xA5u, 0u);
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+#ifdef TEST_DEV_ERROR_DETECT
+    if (argc == 2) {
+        static const Det_HookType hooks[] = { observe_stop };
+        const Det_ConfigType config = { hooks, 1u, NULL_PTR, 0u };
+        Det_Init(&config);
+        Det_Start();
+        if (strcmp(argv[1], "uninit") == 0) {
+            CanIf_Init(NULL_PTR);
+            CanIf_ControllerModeIndication(0u, CAN_CS_STARTED);
+        } else if (strcmp(argv[1], "controller") == 0) {
+            CanSM_Init(NULL_PTR);
+            CanSM_ControllerModeIndication(1u, CAN_CS_STARTED);
+        }
+        return 1;
+    }
+#else
+    (void)argc;
+    (void)argv;
+    CanSM_ControllerModeIndication(0u, CAN_CS_STARTED);
+#endif /* defined(TEST_DEV_ERROR_DETECT) */
     Det_Init(&host_det_config);
     Det_Start();
     PduR_Init(NULL_PTR);
     LSduR_Init(NULL_PTR);
+    CanSM_Init(NULL_PTR);
+#ifndef TEST_DEV_ERROR_DETECT
+    CanSM_ControllerModeIndication(1u, CAN_CS_STARTED);
+#endif /* !defined(TEST_DEV_ERROR_DETECT) */
 
     UNITY_BEGIN();
     RUN_TEST(test_both_ids_update_independent_signals);

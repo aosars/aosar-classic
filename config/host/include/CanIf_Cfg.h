@@ -14,6 +14,14 @@
 /* Public switch values expand to STD_ON or STD_OFF. */
 #include "Std_Types.h" /* IWYU pragma: export */
 
+/**
+ * @brief Upper-layer binding for confirmed modes.
+ * @see SWS_CANIF_00691
+ */
+#define CANIF_CTRL_MODE_HEADER "CanSM_CanIf.h"
+#define CANIF_DISPATCH_USER_CTRL_MODE_INDICATION_NAME \
+    CanSM_ControllerModeIndication
+
 /** @brief Development reports are off by default. */
 #ifndef CANIF_DEV_ERROR_DETECT
 #define CANIF_DEV_ERROR_DETECT STD_OFF

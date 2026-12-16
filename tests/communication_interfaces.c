@@ -15,6 +15,7 @@
 #include "Std_Types.h"
 #include "Det.h"
 #include "CanIf.h"
+#include "CanSM_CanIf.h"
 #include "CanIf_RxConfig.h"
 #include "CanIf_TxConfig.h"
 #include "LSduR_CanIf.h"
@@ -47,6 +48,8 @@ typedef Std_ReturnType (*runtime_report)(uint16, uint8, uint8, uint8);
 
 CHECK_POINTER(&Det_ReportRuntimeError, runtime_report);
 CHECK_POINTER(&trace_runtime_error, runtime_report);
+CHECK_POINTER(&CanSM_ControllerModeIndication,
+              void (*)(uint8, Can_ControllerStateType));
 CHECK_POINTER(&CanIf_RxIndication, can_indication);
 CHECK_POINTER(&LSduR_CanIfRxIndication, rx_indication);
 CHECK_POINTER(&PduR_LSduRRxIndication, rx_indication);

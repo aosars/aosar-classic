@@ -7,6 +7,7 @@
  */
 
 #include "CanIf.h"
+#include "CanSM_CanIf.h"
 #include "CanIf_Cfg.h"
 #include "CanIf_RxConfig.h"
 #include "CanIf_TxConfig.h"
@@ -59,6 +60,14 @@ const uint32 Com_RxSignalCount = 2u;
 /* One module per process. Observe the first downstream call directly so an
  * uninitialized downstream module cannot hide a routing error. */
 static boolean unexpected_call;
+
+void CanSM_ControllerModeIndication(uint8 ControllerId,
+                                    Can_ControllerStateType ControllerMode)
+{
+    (void)ControllerId;
+    (void)ControllerMode;
+    unexpected_call = TRUE;
+}
 
 void trace_lsdur(PduIdType id, const PduInfoType *pdu)
 {

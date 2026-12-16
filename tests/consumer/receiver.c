@@ -10,6 +10,7 @@
 
 #include "Aosar_HostCan.h"
 #include "CanIf.h"
+#include "CanSM.h"
 #include "CanIf_Cfg.h"
 #include "Can_GeneralTypes.h"
 #include "Com.h"
@@ -47,6 +48,7 @@ int receiver_start(void)
     Det_Start();
     PduR_Init(NULL_PTR);
     LSduR_Init(NULL_PTR);
+    CanSM_Init(NULL_PTR);
     if (Com_GetStatus() != COM_UNINIT) {
         return 1;
     }

@@ -7,6 +7,7 @@
  */
 
 #include "CanIf.h"
+#include "CanSM_CanIf.h"
 #include "CanIf_Cfg.h"
 #include "Can.h"
 #include "Can_GeneralTypes.h"
@@ -35,6 +36,17 @@ static boolean original;
 static unsigned writes;
 static unsigned failures[CANIF_TX_PDU_COUNT];
 static Std_ReturnType write_result;
+
+static unsigned indications;
+static Can_ControllerStateType indicated_mode;
+
+void CanSM_ControllerModeIndication(uint8 ControllerId,
+                                    Can_ControllerStateType ControllerMode)
+{
+    TEST_ASSERT_EQUAL_UINT8(CANIF_CONTROLLER_ID, ControllerId);
+    indicated_mode = ControllerMode;
+    ++indications;
+}
 
 /* Model independent driver acceptances to exercise the full stop sweep. */
 Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo)
@@ -65,6 +77,8 @@ void LSduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
 
 void setUp(void)
 {
+    indications = 0u;
+    indicated_mode = CAN_CS_UNINIT;
     deliveries = 0u;
     writes = 0u;
     write_result = E_OK;
@@ -93,6 +107,7 @@ static void test_controller_and_pdu_mode_both_gate_reception(void)
 {
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_SetPduMode(0u, CANIF_TX_OFFLINE));
     CanIf_ControllerModeIndication(0u, CAN_CS_STARTED);
+    TEST_ASSERT_EQUAL_INT(CAN_CS_STARTED, indicated_mode);
     CanIf_RxIndication(&mailbox, &pdu);
     TEST_ASSERT_EQUAL_UINT(0u, deliveries);
     TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetPduMode(0u, CANIF_ONLINE));
@@ -186,6 +201,8 @@ static void test_stop_fails_only_accepted_requests_once(void)
     TEST_ASSERT_EQUAL_UINT(0u, failures[0] + failures[1]);
     CanIf_ControllerModeIndication(0u, CAN_CS_STOPPED);
     CanIf_ControllerModeIndication(0u, CAN_CS_STOPPED);
+    TEST_ASSERT_EQUAL_UINT(3u, indications);
+    TEST_ASSERT_EQUAL_INT(CAN_CS_STOPPED, indicated_mode);
     CanIf_TxConfirmation(1u);
     TEST_ASSERT_EQUAL_UINT(1u, failures[0]);
     TEST_ASSERT_EQUAL_UINT(1u, failures[1]);
@@ -290,6 +307,9 @@ static int run_stop_case(const char *mode)
 #else
 static void test_invalid_input_cannot_dispatch_or_change_mode(void)
 {
+    CanIf_ControllerModeIndication(1u, CAN_CS_STARTED);
+    CanIf_ControllerModeIndication(0u, CAN_CS_UNINIT);
+    TEST_ASSERT_EQUAL_UINT(0u, indications);
     enable_rx();
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_Transmit(CANIF_TX_PDU_COUNT, &pdu));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_Transmit(0u, NULL_PTR));

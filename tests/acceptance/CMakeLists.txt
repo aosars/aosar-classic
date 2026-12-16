@@ -44,9 +44,10 @@ function(add_rx_suite mode suffix)
         test_invalid_config.c ../support/com_tx_layout.c
     )
     target_link_libraries(test_invalid_config_${mode} PRIVATE
-        ${modules} AOSAR::Det aosar_comm_layouts
+        ${modules} AOSAR::Det aosar_comm_headers aosar_comm_layouts
     )
 
+    aosar_add_comm(rx_cansm_${mode} CanSM ${config})
     set(target test_host_rx_${mode})
     add_executable(${target}
         test_host_rx.c
@@ -54,7 +55,8 @@ function(add_rx_suite mode suffix)
         ../support/host_comm.c
     )
     target_link_libraries(${target} PRIVATE
-        ${modules} ${rx_support} aosar_comm_layouts aosar_host_can
+        ${modules} rx_cansm_${mode} ${rx_support}
+        aosar_comm_layouts aosar_host_can
     )
     add_dependencies(${target} aosar_check_config)
 

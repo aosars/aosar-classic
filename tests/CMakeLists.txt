@@ -165,6 +165,7 @@ if(ecu_dir STREQUAL "${config_root}/host")
     add_host_test(test_canif_com canif_com_receive integration/test_canif_com.c
         ${comm_targets} test_schm_binding ${rx_support}
     )
+    add_stop_test(cansm test_canif_com)
 elseif(ecu_dir STREQUAL "${config_root}/host-three")
     target_compile_definitions(test_config_rx PRIVATE TEST_HOST_THREE)
     add_host_test(test_three_routes three_routes consumer/main.c AOSAR::Host)
@@ -184,7 +185,8 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
     aosar_add_config_tables(tx_tables tx_headers tx_check_config)
     aosar_add_comm(tx_com Com tx_headers)
     add_host_test(test_com_timeout TX-08 acceptance/test_com_timeout.c
-        tx_com AOSAR::PduR AOSAR::LSduR AOSAR::CanIf aosar_host_can
+        tx_com AOSAR::PduR AOSAR::LSduR AOSAR::CanIf AOSAR::CanSM
+        aosar_host_can
         test_schm_binding AOSAR::Det tx_tables aosar_comm_layouts unity
     )
     add_dependencies(test_com_timeout tx_check_config)

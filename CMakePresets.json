@@ -10,6 +10,7 @@
       "cacheVariables": {
         "AOSAR_CONFIG_DIR": "${sourceDir}/config/host",
         "AOSAR_CANIF_DEV_ERROR_DETECT": "OFF",
+        "AOSAR_CANSM_DEV_ERROR_DETECT": "OFF",
         "AOSAR_LSDUR_DEV_ERROR_DETECT": "OFF",
         "AOSAR_PDUR_DEV_ERROR_DETECT": "OFF",
         "AOSAR_COM_DEV_ERROR_DETECT": "OFF",
@@ -27,6 +28,7 @@
       "inherits": "host-debug",
       "cacheVariables": {
         "AOSAR_CANIF_DEV_ERROR_DETECT": "ON",
+        "AOSAR_CANSM_DEV_ERROR_DETECT": "ON",
         "AOSAR_LSDUR_DEV_ERROR_DETECT": "ON",
         "AOSAR_PDUR_DEV_ERROR_DETECT": "ON",
         "AOSAR_COM_DEV_ERROR_DETECT": "ON"

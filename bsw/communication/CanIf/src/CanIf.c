@@ -8,6 +8,7 @@
 
 #include "CanIf.h"
 #include "CanIf_Cfg.h"
+#include CANIF_CTRL_MODE_HEADER /* IWYU pragma: keep */
 #include "CanIf_Internal.h"
 #include "CanIf_RxConfig.h"
 #include "CanIf_TxConfig.h"
@@ -148,6 +149,9 @@ void CanIf_ControllerModeIndication(uint8 ControllerId,
         }
 #endif /* CANIF_TX_PDU_COUNT > 0u */
     }
+
+    /* Publish only after the local mode and pending requests agree. */
+    CANIF_DISPATCH_USER_CTRL_MODE_INDICATION_NAME(ControllerId, ControllerMode);
 }
 
 Std_ReturnType CanIf_SetPduMode(uint8 ControllerId,
