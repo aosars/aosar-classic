@@ -25,7 +25,7 @@ target_link_libraries(aosar_host_can
 )
 target_sources(aosar_host_can PUBLIC
     FILE_SET HEADERS BASE_DIRS include
-    FILES include/Can.h include/Aosar_HostCan.h
+    FILES include/Can.h include/Can_Cfg.h include/Aosar_HostCan.h
 )
 
 add_library(aosar_host INTERFACE)

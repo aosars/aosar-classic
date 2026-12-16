@@ -13,10 +13,10 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 549 distinct entries cover 178 service, callback and scheduler definitions
+The 552 distinct entries cover 178 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 39 bindings count each definition once, even with several instances.
+The 40 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
@@ -24,11 +24,11 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Com | 139 | 58 | 9 | 34 | 18 | 0 | 82 | 0 | 5 |
 | PduR | 70 | 16 | 4 | 22 | 2 | 0 | 43 | 0 | 3 |
 | LSduR | 93 | 8 | 4 | 28 | 23 | 0 | 39 | 0 | 3 |
-| CanIf | 134 | 72 | 14 | 52 | 13 | 0 | 64 | 0 | 5 |
+| CanIf | 137 | 72 | 15 | 56 | 13 | 0 | 63 | 0 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 38 | 18 | 2 | 9 | 3 | 0 | 23 | 3 | 0 |
 | Shared | 39 | 0 | 0 | 15 | 16 | 0 | 6 | 2 | 0 |
-| Total | 549 | 178 | 39 | 177 | 82 | 0 | 264 | 8 | 18 |
+| Total | 552 | 178 | 40 | 181 | 82 | 0 | 263 | 8 | 18 |
 
 The CSV gives each requirement a status, the official PDF page and, where
 relevant, its interface, host symbol or ECUC name. The tables below summarize
@@ -180,11 +180,12 @@ intra-partition restriction before enabling a route.
 | I11 | P | [SWS_CANIF_00194][I11] | Readback, polling and dynamic ID |
 | I12 | G | [SWS_CANIF_00883][I12] | Pull, zero copy and CAN XL |
 | I13 | G | [SWS_CANIF_00287][I13] | Transceiver, wakeup and PN |
-| I14 | G | [SWS_CANIF_91001][I14] | Error state, counters and bitrate |
+| I14 | G | [SWS_CANIF_91001][I14] | Error state and counters |
 | I15 | G | [SWS_CANIF_91005][I15] | Bus mirroring and timestamps |
 | I16 | G | [SWS_CanIf_91019][I16] | CANsec control and notifications |
 | I17 | H | [SWS_CANIF_00711][I17] | Mode notification forwarding |
 | I18 | H | [SWS_CANIF_00072][I18] | Simulated transmission |
+| I19 | H | [SWS_CANIF_00867][I19] | Baud rate selection |
 
 [CanIf][canif] filters by controller, HRH and exact 11-bit ID. It drops
 FD and extended frames before comparing IDs. [Receive tests][iu] show
@@ -298,9 +299,8 @@ tables. They do not validate object-only reconfiguration.
 
 ## Recommended order
 
-1. Verify CanSM baud changes.
-2. Extend I05 to FD reception and C06 to reception monitoring.
-3. Close D06 and S05 before multitasking or hardware acceptance. Revisit
+1. Extend I05 to FD reception and C06 to reception monitoring.
+2. Close D06 and S05 before multitasking or hardware acceptance. Revisit
    relevant N entries for each new variant, record applicable conditions,
    board and test results, and extend the matrix to unassessed clauses.
 
@@ -392,6 +392,7 @@ tables. They do not validate object-only reconfiguration.
 [I16]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=124
 [I17]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=51
 [I18]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=58
+[I19]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=102
 [D01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DefaultErrorTracer.pdf#page=18
 [D02]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DefaultErrorTracer.pdf#page=14
 [D03]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DefaultErrorTracer.pdf#page=19

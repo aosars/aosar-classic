@@ -12,6 +12,7 @@
 
 #include "CanIf.h"
 #include "CanIf_Cfg.h"
+#include "Can_Cfg.h"
 #include "Can_GeneralTypes.h"
 #include "Std_Types.h"
 
@@ -21,6 +22,7 @@
  * a stop or bus-off (SWS_Can_00282, SWS_Can_00273). */
 boolean Can_Confirming;
 static Can_ControllerStateType Can_Mode;
+static uint16 Can_BaudRateConfigID;
 static boolean Can_Pending;
 static boolean Can_Draining;
 static Aosar_HostCanFrameType Can_Mailbox;
@@ -39,6 +41,7 @@ boolean Aosar_HostCanIsConfirming(void)
 void Can_Init(const Can_ConfigType *Config)
 {
     if (Config == NULL_PTR && Can_Mode == CAN_CS_UNINIT) {
+        Can_BaudRateConfigID = CanConf_CanControllerBaudrateConfig_500k_2M;
         Can_Mode = CAN_CS_STOPPED;
     }
 }
@@ -49,6 +52,29 @@ void Can_DeInit(void)
         Can_Mode = CAN_CS_UNINIT;
     }
 }
+
+#if CAN_SET_BAUDRATE_API == STD_ON
+Std_ReturnType Can_SetBaudrate(uint8 Controller, uint16 BaudRateConfigID)
+{
+    static const uint16 nominalKbps[] = {
+        [CanConf_CanControllerBaudrateConfig_500k_2M] = 500u,
+        [CanConf_CanControllerBaudrateConfig_500k_4M] = 500u,
+        [CanConf_CanControllerBaudrateConfig_250k_2M] = 250u
+    };
+    if (Controller != CANIF_CONTROLLER_ID || Can_Mode == CAN_CS_UNINIT ||
+        Can_Confirming ||
+        BaudRateConfigID >= sizeof(nominalKbps) / sizeof(nominalKbps[0])) {
+        return E_NOT_OK;
+    }
+    /* Only a change of nominal bit timing needs a controller reset. */
+    if (Can_Mode != CAN_CS_STOPPED &&
+        nominalKbps[BaudRateConfigID] != nominalKbps[Can_BaudRateConfigID]) {
+        return E_NOT_OK;
+    }
+    Can_BaudRateConfigID = BaudRateConfigID;
+    return E_OK;
+}
+#endif /* CAN_SET_BAUDRATE_API == STD_ON */
 
 Std_ReturnType Can_GetControllerMode(uint8 Controller,
                                      Can_ControllerStateType *ControllerModePtr)
@@ -150,9 +176,11 @@ Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo)
 
     /* Copy before returning ownership to the caller (SWS_Can_00212).
      * Clear unused bytes so a short frame never exposes a prior payload. */
-    Can_Mailbox = (Aosar_HostCanFrameType){ .CanId = PduInfo->id,
-                                            .SwPduHandle = PduInfo->swPduHandle,
-                                            .Length = length };
+    Can_Mailbox =
+        (Aosar_HostCanFrameType){ .CanId = PduInfo->id,
+                                  .SwPduHandle = PduInfo->swPduHandle,
+                                  .Length = length,
+                                  .BaudRateConfigID = Can_BaudRateConfigID };
     memcpy(Can_Mailbox.Data, PduInfo->sdu, PduInfo->length);
     Can_Pending = TRUE;
     return E_OK;

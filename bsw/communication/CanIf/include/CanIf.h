@@ -142,6 +142,21 @@ void CanIf_ControllerBusOff(uint8 ControllerId);
 void CanIf_ControllerModeIndication(uint8 ControllerId,
                                     Can_ControllerStateType ControllerMode);
 
+#if CANIF_SET_BAUDRATE_API == STD_ON
+/**
+ * @brief Forward a baud rate selection to the configured driver.
+ * @param[in] ControllerId Configured CanIf controller handle.
+ * @param[in] BaudRateConfigID Profile ID validated by the CAN driver.
+ * @retval E_OK The driver accepted the change.
+ * @retval E_NOT_OK CanIf is uninitialized or the request was rejected.
+ * @note Call from task context. Serialize calls for the same controller.
+ * @warning With development checks enabled, invalid handles and calls
+ *          before initialization terminate through Det.
+ * @see SWS_CANIF_00867, SWS_CANIF_00868, SWS_CANIF_00869
+ */
+Std_ReturnType CanIf_SetBaudrate(uint8 ControllerId, uint16 BaudRateConfigID);
+#endif /* CANIF_SET_BAUDRATE_API == STD_ON */
+
 /**
  * @brief Select a PDU mode for the started controller.
  *

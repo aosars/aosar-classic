@@ -72,12 +72,20 @@ Both profiles default to no transceiver. Set `CANSM_TRCV_SUPPORT` to `STD_ON`
 for the ECU and application to enable PN. Supply the [host bindings](../adapters/host/include/Aosar_HostCanPn.h)
 as in the [C99 example](../tests/support/host_pn.c).
 
+Both hosts enable `CANSM_SET_BAUDRATE_API`, `CANIF_SET_BAUDRATE_API` and
+`CAN_SET_BAUDRATE_API`. Each layer requires the one below. Select the same
+[driver profile](../adapters/host/include/Can_Cfg.h) ID on every controller
+of a network. The host starts at 500 kbit/s nominal and 2 Mbit/s FD data.
+Switching to 4 Mbit/s data works online. Selecting 250 kbit/s nominal with
+2 Mbit/s data requires a stop. The simulator records the profile on each
+accepted frame without modeling wire timing.
+
 [ECUC §10.2][sm-ecuc] defines the following parameters.
 
 - Set `CanSMMainFunctionTimePeriod`, `CanSMModeRequestRepetitionMax` and
   `CanSMModeRequestRepetitionTime` globally. The host rounds up to whole
   periods, preserves zero delay and rejects overflow. Require a positive
-  period. Configure baud changes and development checks per ECU.
+  period. Configure development checks per ECU.
   Both hosts enable `CANSM_TX_OFFLINE_ACTIVE_SUPPORT`, which requires
   `CANIF_TX_OFFLINE_ACTIVE_SUPPORT`. Disable the former to omit `CanSM_SetEcuPassive`.
   `CanSMPncSupport` requires `ComMPncSupport`.

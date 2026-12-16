@@ -58,11 +58,17 @@ Nm 和各 BusNm 共用只读通道表。
 两套配置默认不启用收发器。启用 PN 时，ECU 与应用均将 `CANSM_TRCV_SUPPORT` 设为 `STD_ON`，
 并按 [C99 示例](../tests/support/host_pn.c)提供[主机绑定](../adapters/host/include/Aosar_HostCanPn.h)。
 
+两套配置均启用 `CANSM_SET_BAUDRATE_API`、`CANIF_SET_BAUDRATE_API` 和
+`CAN_SET_BAUDRATE_API`，上层依赖下层。同一网络的所有控制器须支持相同的
+[驱动速率配置](../adapters/host/include/Can_Cfg.h) ID。主机默认仲裁段 500 kbit/s，
+FD 数据段 2 Mbit/s。仅将数据段改为 4 Mbit/s 可在线完成。切到 250 kbit/s 和 2 Mbit/s
+须先停机。模拟驱动在接收发送请求时记录配置 ID，不模拟总线位时序。
+
 [ECUC §10.2][sm-ecuc] 定义以下参数。
 
 - 全局配置 `CanSMMainFunctionTimePeriod`、`CanSMModeRequestRepetitionMax`、
   `CanSMModeRequestRepetitionTime`。主函数周期必须为正。主机将时长向上取整为周期数，保留零延时，拒绝溢出。
-  改速和开发错误检测按 ECU 能力选择。两套配置均启用 `CANSM_TX_OFFLINE_ACTIVE_SUPPORT`，
+  开发错误检测按 ECU 能力选择。两套配置均启用 `CANSM_TX_OFFLINE_ACTIVE_SUPPORT`，
   依赖 `CANIF_TX_OFFLINE_ACTIVE_SUPPORT`。关闭前者时不提供 `CanSM_SetEcuPassive`。
   `CanSMPncSupport` 依赖 `ComMPncSupport`。
 - 每个 `CanSMManagerNetwork` 通过 `CanSMComMNetworkHandleRef` 引用一个通道，

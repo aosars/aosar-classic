@@ -20,6 +20,7 @@ typedef struct
     PduIdType SwPduHandle; /**< Opaque confirmation handle from Can_Write. */
     uint8 Length;          /**< Wire length in bytes, including FD padding. */
     uint8 Data[AOSAR_CAN_FD_MAX_LEN]; /**< Payload with zero padding. */
+    uint16 BaudRateConfigID; /**< Rate profile captured at acceptance. */
 } Aosar_HostCanFrameType;
 
 /**

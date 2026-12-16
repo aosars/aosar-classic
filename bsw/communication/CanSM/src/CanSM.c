@@ -24,6 +24,7 @@
 /** @name Service IDs for development reports
  * @{ */
 #define CANSM_SID_TX_TIMEOUT      0x0Bu
+#define CANSM_SID_SET_BAUDRATE    0x0Du
 #define CANSM_SID_START_WAKEUP    0x11u
 #define CANSM_SID_STOP_WAKEUP     0x12u
 #define CANSM_SID_SET_ECU_PASSIVE 0x13u
@@ -35,6 +36,10 @@
 #define CANSM_SID_CONTROLLER_MODE 0x07u
 /** @} */
 
+#if CANSM_SET_BAUDRATE_API == STD_ON
+_Static_assert(CANIF_SET_BAUDRATE_API == STD_ON,
+               "CanSM baud rate selection requires CanIf_SetBaudrate");
+#endif /* CANSM_SET_BAUDRATE_API == STD_ON */
 #if CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
 _Static_assert(CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON,
                "ECU passive mode requires CanIf Tx offline active support");
@@ -186,6 +191,20 @@ static CanSM_NetworkType *CanSM_FindNetwork(NetworkHandleType network,
     CANSM_REPORT(serviceId, CANSM_E_INVALID_NETWORK_HANDLE);
     return NULL_PTR;
 }
+
+#if CANSM_SET_BAUDRATE_API == STD_ON
+Std_ReturnType CanSM_SetBaudrate(NetworkHandleType Network,
+                                 uint16 BaudRateConfigID)
+{
+    CanSM_NetworkType *net = CanSM_FindNetwork(Network, CANSM_SID_SET_BAUDRATE);
+    if (net == NULL_PTR || net->Current != COMM_FULL_COMMUNICATION) {
+        return E_NOT_OK;
+    }
+    net->BaudRequest = BaudRateConfigID;
+    net->BaudPending = TRUE;
+    return E_OK;
+}
+#endif /* CANSM_SET_BAUDRATE_API == STD_ON */
 
 Std_ReturnType CanSM_StartWakeupSource(NetworkHandleType network)
 {

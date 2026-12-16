@@ -26,6 +26,14 @@
 #define CANSM_MODE_REQUEST_REPETITION_MAX     2u
 
 /**
+ * @brief Support baud rate changes.
+ * @see ECUC_CanSM_00343
+ */
+#ifndef CANSM_SET_BAUDRATE_API
+#define CANSM_SET_BAUDRATE_API STD_ON
+#endif /* !defined(CANSM_SET_BAUDRATE_API) */
+
+/**
  * @brief ECU passive mode requires CanIf support.
  * @see ECUC_CanSM_00349
  */

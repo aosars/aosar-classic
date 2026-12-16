@@ -42,6 +42,8 @@ typedef enum
     CANSM_STARTING,
     CANSM_BUS_OFF_CHECK,
     CANSM_NO_BUS_OFF,
+    CANSM_BAUD_STOPPING,
+    CANSM_BAUD_STARTING,
     CANSM_TIMEOUT_STOPPING,
     CANSM_TIMEOUT_STARTING,
     CANSM_BOR_STOPPING,
@@ -90,7 +92,14 @@ typedef struct
     CanSM_WakeupType Wake;             /**< Wakeup validation progress. */
     ComM_ModeType Current;   /**< Communication mode exposed to ComM. */
     ComM_ModeType Requested; /**< Latest mode requested by ComM. */
-    boolean TxTimeout;       /**< Latched only in NO_BUS_OFF. */
+#if CANSM_SET_BAUDRATE_API == STD_ON
+    boolean BaudPending;    /**< A new profile awaits processing. */
+    boolean BaudUnresolved; /**< All controllers must agree before restart. */
+    uint16 BaudRetryTicks;  /**< Ticks before retrying a profile. */
+    uint16 BaudRequest;     /**< Latest request awaiting stable Full. */
+    uint16 BaudTarget; /**< Retained across asynchronous stop indications. */
+#endif                 /* CANSM_SET_BAUDRATE_API == STD_ON */
+    boolean TxTimeout; /**< Latched only in NO_BUS_OFF. */
 #if CANSM_TRCV_SUPPORT == STD_ON
     CanSM_RequestType TrcvRequest;  /**< Transceiver retry state. */
     boolean TrcvIndicated;          /**< Expected indication received. */

@@ -129,20 +129,25 @@ old frames and leaves [RX-07](rx-contract.md) ingress under explicit control.
 - **[ECU passive mode][passive]** — `CanSM_SetEcuPassive` switches only between
   `CANIF_ONLINE` and `CANIF_TX_OFFLINE_ACTIVE`. The host starts active.
   While passive, Full entry and recovery restore simulated Tx with Rx enabled.
-  A simulated confirmation does not satisfy bus-off confirmation polling.
+  With polling enabled, simulated confirmations cannot finish `BUS_OFF_CHECK`.
+  A queued baud change can wait indefinitely for a real confirmation.
 - **[Baud rate][baud]** — `CanSM_SetBaudrate` requires Full. Start the change
-  from `NO_BUS_OFF`. Notify BswM and try `CanIf_SetBaudrate` on each controller.
-  If any fails, stop all, notify ComM No, set the rate and restart. Both paths
-  follow the latest accepted request into shutdown, Full or Silent.
+  from `NO_BUS_OFF`. Keep the latest pending profile separate from a change
+  in progress. Notify BswM and try `CanIf_SetBaudrate` on each controller.
+  If any fails, stop all, notify ComM No and retry the profile. The host retries
+  at the mode request interval until all controllers accept the same profile.
+  No can interrupt profile retries. Once restart begins, process No after the
+  last start indication (Figure 7.10). A missing indication keeps Tx blocked
+  while mode retries continue. An invalid profile requires shutdown and
+  reinitialization of the stack.
 
 ## Acceptance contract
 
-SM-01 through SM-16 and SM-18 pass on the host. The [driver tests](../tests/acceptance/test_cansm.c)
+SM-01 through SM-18 pass on the host. The [driver tests](../tests/acceptance/test_cansm.c)
 cover Classical CAN, CAN FD and both NM protocols. The [controlled tests](../tests/unit/CanSM/test_wait.c)
 use two networks, three controllers and a Dem observer to check timing,
 event order and isolation. SM-15 simulates the CanIf transceiver services,
 observes the CanNm notification and injects the Tx timeout at the CanSM API.
-SM-17 remains open.
 
 | ID | Scenario and pass condition |
 | --- | --- |
@@ -162,7 +167,7 @@ SM-17 remains open.
 | SM-14 | Test both wake entries with continuation and abort |
 | SM-15 | Check flags on PN sleep and timeout, recover Tx exception separately |
 | SM-16 | Passive preserves blocked channels and leaves mailboxes unused |
-| SM-17 | Direct and stop-based baud changes follow the latest request |
+| SM-17 | Online change, stopped retry and no restart on partial failure |
 | SM-18 | Rejection preserves requests, late events cannot revive a network |
 
 [bsm]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANStateManager.pdf#page=19

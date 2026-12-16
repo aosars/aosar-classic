@@ -81,6 +81,23 @@ void CanSM_Init(const CanSM_ConfigType *ConfigPtr);
  */
 void CanSM_DeInit(void);
 
+#if CANSM_SET_BAUDRATE_API == STD_ON
+/**
+ * @brief Request a baud profile change for every controller on a network.
+ * @param[in] Network Configured ComM network handle.
+ * @param[in] BaudRateConfigID Driver configuration ID shared by the network.
+ * @retval E_OK Request accepted for processing by CanSM_MainFunction.
+ * @retval E_NOT_OK Uninitialized, unknown network or outside Full.
+ * @note Serialize requests on the same network. Acceptance does not confirm
+ *       the driver configuration. The latest undispatched request wins.
+ * @warning With development checks enabled, invalid handles and calls
+ *          before initialization terminate through Det.
+ * @see SWS_CanSM_00561, SWS_CanSM_00503, SWS_CanSM_00507
+ */
+Std_ReturnType CanSM_SetBaudrate(NetworkHandleType Network,
+                                 uint16 BaudRateConfigID);
+#endif /* CANSM_SET_BAUDRATE_API == STD_ON */
+
 #if CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
 /**
  * @brief Switch the ECU between real and simulated transmission.

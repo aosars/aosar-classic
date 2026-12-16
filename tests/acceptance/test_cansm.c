@@ -14,6 +14,9 @@
 #include "CanSM.h"
 #include "CanSM_CanIf.h"
 #include "CanSM_Cfg.h"
+#if CANSM_SET_BAUDRATE_API == STD_ON
+#include "Can_Cfg.h"
+#endif /* CANSM_SET_BAUDRATE_API == STD_ON */
 #include "Can_GeneralTypes.h"
 #include "Com.h"
 #include "ComM.h"
@@ -49,6 +52,9 @@
 static unsigned notifications;
 static boolean recovering;
 static CanIf_PduModeType full_mode;
+#if CANSM_SET_BAUDRATE_API == STD_ON
+static unsigned baud_events;
+#endif /* CANSM_SET_BAUDRATE_API == STD_ON */
 
 static void check_channel(Can_ControllerStateType controller,
                           CanIf_PduModeType pdu)
@@ -76,6 +82,15 @@ void BswM_CanSM_CurrentState(NetworkHandleType Network,
                              CanSM_BswMCurrentStateType CurrentState)
 {
     TEST_ASSERT_EQUAL_UINT8(CANSM_NETWORK_HANDLE, Network);
+#if CANSM_SET_BAUDRATE_API == STD_ON
+    if (CurrentState == CANSM_BSWM_CHANGE_BAUDRATE) {
+        TEST_ASSERT_EQUAL_UINT(0u, notifications);
+        TEST_ASSERT_EQUAL_UINT(0u, baud_events);
+        check_channel(CAN_CS_STARTED, full_mode);
+        ++baud_events;
+        return;
+    }
+#endif /* CANSM_SET_BAUDRATE_API == STD_ON */
     if (recovering) {
         if (notifications == 0u) {
             TEST_ASSERT_EQUAL_INT(CANSM_BSWM_BUS_OFF, CurrentState);
@@ -105,6 +120,14 @@ void ComM_CanSM_ModeIndication(NetworkHandleType Channel, ComM_ModeType ComMode)
 {
     TEST_ASSERT_EQUAL_UINT8(CANSM_NETWORK_HANDLE, Channel);
     TEST_ASSERT_EQUAL_UINT8(ComMode, current());
+#if CANSM_SET_BAUDRATE_API == STD_ON
+    if (ComMode == COMM_NO_COMMUNICATION && notifications == 0u) {
+        TEST_ASSERT_EQUAL_UINT(1u, baud_events);
+        check_channel(CAN_CS_STOPPED, CANIF_TX_OFFLINE);
+        ++baud_events;
+        return;
+    }
+#endif /* CANSM_SET_BAUDRATE_API == STD_ON */
     if (recovering) {
         if (notifications == 1u) {
             TEST_ASSERT_EQUAL_UINT8(COMM_SILENT_COMMUNICATION, ComMode);
@@ -133,6 +156,9 @@ void setUp(void)
 {
     recovering = FALSE;
     full_mode = CANIF_ONLINE;
+#if CANSM_SET_BAUDRATE_API == STD_ON
+    baud_events = 0u;
+#endif /* CANSM_SET_BAUDRATE_API == STD_ON */
     notifications = 0u;
     Com_Init(NULL_PTR);
     Can_Init(NULL_PTR);
@@ -152,6 +178,10 @@ void tearDown(void)
 {
     CanSM_DeInit();
 #if CANSM_DEV_ERROR_DETECT == STD_OFF
+#if CANSM_SET_BAUDRATE_API == STD_ON
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            CanSM_SetBaudrate(CANSM_NETWORK_HANDLE, 0u));
+#endif /* CANSM_SET_BAUDRATE_API == STD_ON */
 #if CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanSM_SetEcuPassive(TRUE));
 #endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
@@ -413,6 +443,77 @@ static void test_passive_preserves_reception_and_blocked_modes(void)
 }
 #endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
 
+#if CANSM_SET_BAUDRATE_API == STD_ON
+static void test_direct_and_stopped_baud_changes(void)
+{
+    const NetworkHandleType network = CANSM_NETWORK_HANDLE;
+    const uint16 fast = CanConf_CanControllerBaudrateConfig_500k_4M;
+    const uint16 slow = CanConf_CanControllerBaudrateConfig_250k_2M;
+    uint8 bytes[TEST_TX_LENGTH] = { 0xA5u };
+    const PduInfoType tx = { bytes, NULL_PTR, sizeof(bytes) };
+    Aosar_HostCanFrameType frame;
+
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanSM_SetBaudrate(network, fast));
+    change_to(COMM_FULL_COMMUNICATION);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            CanIf_SetBaudrate(CANIF_CONTROLLER_ID, 0x100u));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            CanIf_SetBaudrate(CANIF_CONTROLLER_ID, slow));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_Transmit(TEST_TX_ID, &tx));
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT16(CanConf_CanControllerBaudrateConfig_500k_2M,
+                             frame.BaudRateConfigID);
+    CanSM_MainFunction();
+    CanSM_MainFunction();
+
+    /* A data phase change leaves a previously accepted frame intact. */
+    notifications = 0u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_Transmit(TEST_TX_ID, &tx));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanSM_SetBaudrate(network, fast));
+    TEST_ASSERT_EQUAL_UINT(0u, baud_events);
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(1u, baud_events);
+    TEST_ASSERT_EQUAL_UINT(2u, notifications);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT16(CanConf_CanControllerBaudrateConfig_500k_2M,
+                             frame.BaudRateConfigID);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_Transmit(TEST_TX_ID, &tx));
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT16(fast, frame.BaudRateConfigID);
+    TEST_ASSERT_EQUAL_UINT8(sizeof(bytes), frame.Length);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(bytes, frame.Data, frame.Length);
+    CanSM_MainFunction();
+    CanSM_MainFunction();
+    CanSM_MainFunction();
+
+    /* Changing the nominal rate requires a stop and cancels the old frame. */
+    notifications = 0u;
+    baud_events = 0u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_Transmit(TEST_TX_ID, &tx));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanSM_SetBaudrate(network, slow));
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(2u, baud_events);
+    TEST_ASSERT_EQUAL_UINT(2u, notifications);
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_Transmit(TEST_TX_ID, &tx));
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT16(slow, frame.BaudRateConfigID);
+    TEST_ASSERT_EQUAL_UINT8(sizeof(bytes), frame.Length);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(bytes, frame.Data, frame.Length);
+
+    /* A newer Silent request controls the direct exit. */
+    CanSM_MainFunction();
+    CanSM_MainFunction();
+    CanSM_MainFunction();
+    baud_events = 0u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanSM_SetBaudrate(network, slow));
+    change_to(COMM_SILENT_COMMUNICATION);
+    TEST_ASSERT_EQUAL_UINT(1u, baud_events);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanSM_SetBaudrate(network, fast));
+    change_to(COMM_NO_COMMUNICATION);
+}
+#endif /* CANSM_SET_BAUDRATE_API == STD_ON */
+
 static void test_fault_discards_old_frame(void)
 {
     uint8 bytes[TEST_TX_LENGTH] = { 0xA5u };
@@ -613,6 +714,9 @@ int main(void)
 #if CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
     RUN_TEST(test_passive_preserves_reception_and_blocked_modes);
 #endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
+#if CANSM_SET_BAUDRATE_API == STD_ON
+    RUN_TEST(test_direct_and_stopped_baud_changes);
+#endif /* CANSM_SET_BAUDRATE_API == STD_ON */
     RUN_TEST(test_fault_discards_old_frame);
     RUN_TEST(test_delay_across_silent);
     RUN_TEST(test_delay_across_shutdown);

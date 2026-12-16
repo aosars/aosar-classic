@@ -148,6 +148,41 @@ static boolean CanSM_ReachAll(CanSM_NetworkType *net,
     return complete;
 }
 
+#if CANSM_SET_BAUDRATE_API == STD_ON
+static boolean CanSM_ApplyBaudrate(const CanSM_NetworkType *net)
+{
+    boolean complete = TRUE;
+    /* Even after a rejection, try every controller (SWS_CanSM_00639). */
+    for (uint32 i = 0u; i < net->Config->ControllerCount; ++i) {
+        if (CanIf_SetBaudrate(net->Controllers[i].Id, net->BaudTarget) !=
+            E_OK) {
+            complete = FALSE;
+        }
+    }
+    return complete;
+}
+#endif /* CANSM_SET_BAUDRATE_API == STD_ON */
+
+/* A rejected profile may have changed only part of the network. Even
+ * after shutdown or bus-off, retry it while all controllers are stopped. */
+static boolean CanSM_StartAll(CanSM_NetworkType *net)
+{
+#if CANSM_SET_BAUDRATE_API == STD_ON
+    if (net->BaudUnresolved) {
+        if (net->BaudRetryTicks > 0u) {
+            return FALSE;
+        }
+        if (!CanSM_ApplyBaudrate(net)) {
+            net->BaudRetryTicks =
+                CanSM_Ticks(CANSM_MODE_REQUEST_REPETITION_TIME_MS);
+            return FALSE;
+        }
+        net->BaudUnresolved = FALSE;
+    }
+#endif /* CANSM_SET_BAUDRATE_API == STD_ON */
+    return CanSM_ReachAll(net, CAN_CS_STARTED);
+}
+
 static boolean CanSM_SetPdus(const CanSM_NetworkType *net,
                              CanIf_PduModeType mode)
 {
@@ -240,6 +275,9 @@ static boolean CanSM_SleepExpired(const CanSM_NetworkType *net)
 
 static void CanSM_BeginShutdown(CanSM_NetworkType *net)
 {
+#if CANSM_SET_BAUDRATE_API == STD_ON
+    net->BaudPending = FALSE;
+#endif /* CANSM_SET_BAUDRATE_API == STD_ON */
     const CanSM_TransceiverConfigType *trcv = net->Config->Transceiver;
     CanSM_BeginStep(net, trcv != NULL_PTR && trcv->PnEnabled ? CANSM_CLEAR_WUF
                                                              : CANSM_STOPPING);
@@ -363,6 +401,9 @@ static void CanSM_EnterSilent(CanSM_NetworkType *net)
                                 CANSM_BSWM_SILENT_COMMUNICATION);
     }
     if (CanSM_SetPdus(net, CANIF_TX_OFFLINE)) {
+#if CANSM_SET_BAUDRATE_API == STD_ON
+        net->BaudPending = FALSE;
+#endif /* CANSM_SET_BAUDRATE_API == STD_ON */
         net->Phase = CANSM_SILENT_COM;
         net->Current = COMM_SILENT_COMMUNICATION;
         ComM_CanSM_ModeIndication(net->Config->Handle,
@@ -394,7 +435,7 @@ static boolean CanSM_StartControllers(CanSM_NetworkType *net)
         }
         CanSM_BeginStep(net, CANSM_STARTING);
     }
-    return CanSM_ReachAll(net, CAN_CS_STARTED);
+    return CanSM_StartAll(net);
 }
 
 static void CanSM_Start(CanSM_NetworkType *net)
@@ -504,7 +545,7 @@ static boolean CanSM_RestartControllers(CanSM_NetworkType *net)
                                  ? CANSM_BOR_RESTARTING
                                  : CANSM_TIMEOUT_STARTING);
     }
-    return CanSM_ReachAll(net, CAN_CS_STARTED) && !net->BusOff;
+    return CanSM_StartAll(net) && !net->BusOff;
 }
 
 static void CanSM_Recover(CanSM_NetworkType *net)
@@ -573,6 +614,57 @@ static void CanSM_RecoverTimeout(CanSM_NetworkType *net)
     }
 }
 
+#if CANSM_SET_BAUDRATE_API == STD_ON
+static void CanSM_ChangeBaudrate(CanSM_NetworkType *net)
+{
+    const NetworkHandleType handle = net->Config->Handle;
+    if (net->Phase == CANSM_NO_BUS_OFF) {
+        net->BaudTarget = net->BaudRequest;
+        net->BaudPending = FALSE;
+        BswM_CanSM_CurrentState(handle, CANSM_BSWM_CHANGE_BAUDRATE);
+        if (CanSM_ApplyBaudrate(net)) {
+            /* No controller restart or intermediate ComM No (Figure 7.10). */
+            CanSM_BeginStep(net, CANSM_BAUD_STARTING);
+        } else {
+            net->BaudUnresolved = TRUE;
+            CanSM_BeginStep(net, CANSM_BAUD_STOPPING);
+            CanSM_BlockRunning(net);
+        }
+    }
+    if (net->Phase == CANSM_BAUD_STOPPING) {
+        if (!CanSM_ReachAll(net, CAN_CS_STOPPED)) {
+            return;
+        }
+        /* E_CHANGE_BAUDRATE orders the indication before the second
+         * attempt. The configured ID must exist on every controller
+         * (SWS_CanSM_00529, SWS_CanSM_00531). */
+        net->Current = COMM_NO_COMMUNICATION;
+        ComM_CanSM_ModeIndication(handle, COMM_NO_COMMUNICATION);
+        CanSM_BeginStep(net, CANSM_BAUD_STARTING);
+    }
+    /* No can interrupt a pending profile retry, even on its due tick.
+     * Once restart begins, wait for all indications before shutdown. */
+    if (net->BaudUnresolved && net->Requested == COMM_NO_COMMUNICATION) {
+        CanSM_Shutdown(net);
+        return;
+    }
+    if (!CanSM_StartAll(net) || net->BusOff) {
+        return;
+    }
+    /* Re-evaluate requests received while waiting for indications
+     * (SWS_CanSM_00432, SWS_CanSM_00433, SWS_CanSM_00542). */
+    if (net->Requested == COMM_NO_COMMUNICATION) {
+        CanSM_Shutdown(net);
+        return;
+    }
+    if (net->Requested == COMM_SILENT_COMMUNICATION) {
+        CanSM_EnterSilent(net);
+    } else {
+        CanSM_EnterFull(net, FALSE);
+    }
+}
+#endif /* CANSM_SET_BAUDRATE_API == STD_ON */
+
 static void CanSM_Advance(CanSM_NetworkType *net)
 {
     if (net->Phase == CANSM_UNINITIALIZED) {
@@ -580,6 +672,11 @@ static void CanSM_Advance(CanSM_NetworkType *net)
     }
     /* A fresh fault wins over a simultaneous check expiry. Count elapsed
      * ticks from the fault, including time spent waiting for restarts. */
+#if CANSM_SET_BAUDRATE_API == STD_ON
+    if (net->BaudRetryTicks > 0u) {
+        --net->BaudRetryTicks;
+    }
+#endif /* CANSM_SET_BAUDRATE_API == STD_ON */
     if (net->RecoveryTicks > 0u) {
         --net->RecoveryTicks;
     }
@@ -604,6 +701,25 @@ static void CanSM_Advance(CanSM_NetworkType *net)
             CanSM_BeginStep(net, CANSM_TIMEOUT_STOPPING);
         }
     }
+#ifdef CANSM_TX_DRAIN
+    /* Keep the timeout trigger eligible while draining, even with a
+     * queued baud change. A replacement Full request cancels the hold. */
+    if ((net->Phase == CANSM_NO_BUS_OFF || net->Phase == CANSM_BUS_OFF_CHECK) &&
+        net->Requested != COMM_NO_COMMUNICATION &&
+        !CANSM_TX_DRAIN(net->Requested == COMM_SILENT_COMMUNICATION)) {
+        CanSM_CheckTransmission(net);
+        return;
+    }
+#endif /* defined(CANSM_TX_DRAIN) */
+#if CANSM_SET_BAUDRATE_API == STD_ON
+    if ((net->Phase == CANSM_NO_BUS_OFF && net->BaudPending) ||
+        net->Phase == CANSM_BAUD_STOPPING ||
+        net->Phase == CANSM_BAUD_STARTING) {
+        CanSM_ChangeBaudrate(net);
+        CanSM_CheckTransmission(net);
+        return;
+    }
+#endif /* CANSM_SET_BAUDRATE_API == STD_ON */
     if (net->Phase == CANSM_INITIALIZING || CanSM_ShuttingDown(net->Phase) ||
         (net->Phase != CANSM_NO_COM &&
          net->Requested == COMM_NO_COMMUNICATION)) {
@@ -624,13 +740,6 @@ static void CanSM_Advance(CanSM_NetworkType *net)
         break;
     case CANSM_BUS_OFF_CHECK:
     case CANSM_NO_BUS_OFF:
-#ifdef CANSM_TX_DRAIN
-        /* Keep confirmations routable until the last online write finishes.
-         * A replacement Full request cancels the hold. */
-        if (!CANSM_TX_DRAIN(net->Requested == COMM_SILENT_COMMUNICATION)) {
-            break;
-        }
-#endif /* defined(CANSM_TX_DRAIN) */
         if (net->Requested == COMM_SILENT_COMMUNICATION) {
             CanSM_EnterSilent(net);
         }

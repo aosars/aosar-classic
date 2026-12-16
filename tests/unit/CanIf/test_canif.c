@@ -58,6 +58,15 @@ void CanSM_ControllerBusOff(uint8 ControllerId)
     ++bus_offs;
 }
 
+#if CANIF_SET_BAUDRATE_API == STD_ON
+Std_ReturnType Can_SetBaudrate(uint8 Controller, uint16 BaudRateConfigID)
+{
+    TEST_ASSERT_EQUAL_UINT8(CANIF_CONTROLLER_ID, Controller);
+    TEST_ASSERT_EQUAL_HEX16(0x1234u, BaudRateConfigID);
+    return E_NOT_OK;
+}
+#endif /* CANIF_SET_BAUDRATE_API == STD_ON */
+
 /* Accept requests without indicating completion until the test supplies it. */
 Std_ReturnType Can_SetControllerMode(uint8 Controller,
                                      Can_ControllerStateType Transition)
@@ -276,6 +285,9 @@ static void test_request_waits_for_indication_and_bus_off_is_distinct(void)
     Can_ControllerStateType mode;
     CanIf_PduModeType pdu_mode;
 
+#if CANIF_SET_BAUDRATE_API == STD_ON
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_SetBaudrate(0u, 0x1234u));
+#endif /* CANIF_SET_BAUDRATE_API == STD_ON */
     TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetControllerMode(0u, CAN_CS_STARTED));
     TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_GetControllerMode(0u, &mode));
     TEST_ASSERT_EQUAL_INT(CAN_CS_STOPPED, mode);

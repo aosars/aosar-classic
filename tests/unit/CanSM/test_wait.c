@@ -119,10 +119,17 @@ typedef struct
     boolean confirmed;            /**< Simulated confirmation polling result. */
     unsigned starts;              /**< Start requests, including retries. */
     unsigned stops;               /**< Stop requests, including retries. */
+#if CANSM_SET_BAUDRATE_API == STD_ON
+    unsigned baud_calls; /**< Baud profile attempts for this controller. */
+#endif                   /* CANSM_SET_BAUDRATE_API == STD_ON */
 } test_controller;
 
 static test_controller controllers[5];
 static boolean reject_passive;
+#if CANSM_SET_BAUDRATE_API == STD_ON
+static unsigned baud_changes;
+static boolean reject_stopped_baud;
+#endif /* CANSM_SET_BAUDRATE_API == STD_ON */
 static unsigned failed[3];
 static unsigned passed[3];
 static uint8 delay;
@@ -246,6 +253,25 @@ Std_ReturnType CanIf_GetPduMode(uint8 ControllerId, CanIf_PduModeType *mode)
 }
 #endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
 
+#if CANSM_SET_BAUDRATE_API == STD_ON
+Std_ReturnType CanIf_SetBaudrate(uint8 ControllerId, uint16 BaudRateConfigID)
+{
+    TEST_ASSERT_TRUE(ControllerId == 1u || ControllerId == 4u);
+    TEST_ASSERT_EQUAL_UINT(1u, baud_changes);
+    TEST_ASSERT_EQUAL_HEX16(0x1234u, BaudRateConfigID);
+    ++controllers[ControllerId].baud_calls;
+    if (controllers[ControllerId].mode == CAN_CS_STOPPED) {
+        TEST_ASSERT_TRUE(closed > 0u);
+        TEST_ASSERT_EQUAL_INT(CAN_CS_STOPPED, controllers[1].mode);
+        TEST_ASSERT_EQUAL_INT(CAN_CS_STOPPED, controllers[4].mode);
+        return ControllerId == 1u && reject_stopped_baud ? E_NOT_OK : E_OK;
+    }
+    /* Reject the first direct call. The second must still be attempted. */
+    TEST_ASSERT_EQUAL_UINT(0u, closed);
+    return ControllerId == 1u ? E_NOT_OK : E_OK;
+}
+#endif /* CANSM_SET_BAUDRATE_API == STD_ON */
+
 Std_ReturnType CanIf_SetPduMode(uint8 ControllerId,
                                 CanIf_PduModeType PduModeRequest)
 {
@@ -274,6 +300,11 @@ void BswM_CanSM_CurrentState(NetworkHandleType Network,
     if (CurrentState == CANSM_BSWM_SILENT_COMMUNICATION) {
         ++silent_entries;
     }
+#if CANSM_SET_BAUDRATE_API == STD_ON
+    if (CurrentState == CANSM_BSWM_CHANGE_BAUDRATE) {
+        ++baud_changes;
+    }
+#endif /* CANSM_SET_BAUDRATE_API == STD_ON */
     if (CurrentState == CANSM_BSWM_BUS_OFF) {
         TEST_ASSERT_EQUAL_UINT(0u, fault_order);
         fault_order = 1u;
@@ -334,6 +365,10 @@ void setUp(void)
     }
     failed[1] = failed[2] = passed[1] = passed[2] = 0u;
     delay_calls = peer_full = fault_order = 0u;
+#if CANSM_SET_BAUDRATE_API == STD_ON
+    reject_stopped_baud = FALSE;
+    baud_changes = 0u;
+#endif /* CANSM_SET_BAUDRATE_API == STD_ON */
     delay = CANSM_BUSOFF_CONFIGURED;
     online = 0u;
     full = 0u;
@@ -885,11 +920,100 @@ static void test_tx_timeout_restarts_one_network(void)
 #endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
 }
 
+#if CANSM_SET_BAUDRATE_API == STD_ON
+static void test_partial_baud_change_blocks_restart(void)
+{
+    inline_start = TRUE;
+    CanSM_MainFunction();
+    controllers[1].confirmed = controllers[4].confirmed = TRUE;
+    tick(3u);
+    reject_stopped_baud = TRUE;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanSM_SetBaudrate(9u, 0x1234u));
+    tick(3u);
+    check_mode(COMM_NO_COMMUNICATION);
+    TEST_ASSERT_EQUAL_UINT(1u, closed);
+    TEST_ASSERT_EQUAL_UINT(3u, controllers[1].baud_calls);
+    TEST_ASSERT_EQUAL_UINT(1u, controllers[1].starts);
+    TEST_ASSERT_EQUAL_UINT(1u, controllers[4].starts);
+
+    /* No arrives exactly when the retry could succeed. Do not start
+     * either controller until a later Full request resolves the profile. */
+    CanSM_MainFunction();
+    reject_stopped_baud = FALSE;
+    request(COMM_NO_COMMUNICATION);
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(3u, controllers[1].baud_calls);
+    TEST_ASSERT_EQUAL_UINT(1u, controllers[4].starts);
+    TEST_ASSERT_EQUAL_INT(CAN_CS_SLEEP, controllers[4].mode);
+    reject_stopped_baud = TRUE;
+    request(COMM_FULL_COMMUNICATION);
+    tick(2u);
+    TEST_ASSERT_EQUAL_INT(CAN_CS_STOPPED, controllers[1].mode);
+    TEST_ASSERT_EQUAL_INT(CAN_CS_STOPPED, controllers[4].mode);
+    reject_stopped_baud = FALSE;
+    tick(2u);
+    check_mode(COMM_FULL_COMMUNICATION);
+    TEST_ASSERT_EQUAL_UINT(2u, controllers[1].starts);
+    TEST_ASSERT_EQUAL_UINT(2u, controllers[4].starts);
+    TEST_ASSERT_EQUAL_UINT(1u, baud_changes);
+}
+
+static void test_baud_change_waits_for_all_controllers(void)
+{
+    inline_start = TRUE;
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanSM_SetBaudrate(9u, 0x1234u));
+    tick(2u);
+    TEST_ASSERT_EQUAL_UINT(0u, baud_changes);
+    controllers[1].confirmed = controllers[4].confirmed = TRUE;
+    CanSM_MainFunction();
+    reject_stop = TRUE;
+    inline_start = FALSE;
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(1u, controllers[1].baud_calls);
+    TEST_ASSERT_EQUAL_UINT(1u, controllers[4].baud_calls);
+    TEST_ASSERT_EQUAL_UINT(0u, closed);
+    TEST_ASSERT_EQUAL_INT(CANIF_TX_OFFLINE, controllers[4].gate);
+    /* Keep the active target even if the next request changes. */
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanSM_SetBaudrate(9u, 0x4321u));
+    reject_stop = FALSE;
+    tick(2u);
+    check_mode(COMM_NO_COMMUNICATION);
+    TEST_ASSERT_EQUAL_UINT(2u, controllers[1].baud_calls);
+    TEST_ASSERT_EQUAL_UINT(2u, controllers[4].baud_calls);
+    TEST_ASSERT_EQUAL_UINT(1u, closed);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanSM_SetBaudrate(9u, 0x4321u));
+    request(COMM_SILENT_COMMUNICATION);
+    tick(2u);
+    TEST_ASSERT_EQUAL_UINT(3u, controllers[4].starts);
+    TEST_ASSERT_EQUAL_UINT(2u, controllers[1].starts);
+    request(COMM_NO_COMMUNICATION);
+    /* Figure 7.10 checks No after the last start indication. */
+    tick(2u);
+    TEST_ASSERT_EQUAL_UINT(4u, controllers[4].starts);
+    TEST_ASSERT_EQUAL_INT(CAN_CS_STARTED, controllers[1].mode);
+    TEST_ASSERT_EQUAL_INT(CANIF_TX_OFFLINE, controllers[4].gate);
+    TEST_ASSERT_EQUAL_UINT(1u, closed);
+    indicate(4u, CAN_CS_STARTED);
+    CanSM_MainFunction();
+    check_mode(COMM_NO_COMMUNICATION);
+    TEST_ASSERT_EQUAL_INT(CAN_CS_SLEEP, controllers[1].mode);
+    TEST_ASSERT_EQUAL_INT(CAN_CS_SLEEP, controllers[4].mode);
+    TEST_ASSERT_EQUAL_UINT(1u, full);
+    TEST_ASSERT_EQUAL_UINT(2u, closed);
+    TEST_ASSERT_EQUAL_UINT(0u, host_det_count());
+}
+#endif /* CANSM_SET_BAUDRATE_API == STD_ON */
+
 int main(void)
 {
     Det_Init(&host_det_config);
     Det_Start();
     UNITY_BEGIN();
+#if CANSM_SET_BAUDRATE_API == STD_ON
+    RUN_TEST(test_partial_baud_change_blocks_restart);
+    RUN_TEST(test_baud_change_waits_for_all_controllers);
+#endif /* CANSM_SET_BAUDRATE_API == STD_ON */
     RUN_TEST(test_partial_and_duplicate_indications);
     RUN_TEST(test_rejected_request);
     RUN_TEST(test_missing_indication);

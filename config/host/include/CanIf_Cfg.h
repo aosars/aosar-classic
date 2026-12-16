@@ -24,6 +24,14 @@
 #define CANIF_DISPATCH_USER_CTRL_BUS_OFF_NAME CanSM_ControllerBusOff
 
 /**
+ * @brief Support baud rate changes.
+ * @see ECUC_CanIf_00838
+ */
+#ifndef CANIF_SET_BAUDRATE_API
+#define CANIF_SET_BAUDRATE_API STD_ON
+#endif /* !defined(CANIF_SET_BAUDRATE_API) */
+
+/**
  * @brief Simulate Tx confirmations in passive mode.
  * @see ECUC_CanIf_00837
  */

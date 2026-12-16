@@ -46,13 +46,9 @@ or build files. C99 callers can link the C11 host libraries with
   and Linux across the two host configurations. They cover Classical CAN,
   64-byte CAN FD, asynchronous confirmation, [Com deadline monitoring][dm]
   and simulated stop and recovery after bus-off. Cancellation remains open.
-
-## Next · CanSM host acceptance
-
-The host passes SM-01 through SM-16 and SM-18 in the
-[CanSM contract](cansm.md#acceptance-contract), including bus-off recovery,
-wake validation, PN shutdown, Tx timeout recovery and ECU passive mode.
-Next, verify baud changes (SM-17).
+- [SM-01 through SM-18](cansm.md#acceptance-contract) pass on the host,
+  including bus-off recovery, wake validation, PN shutdown, Tx timeout
+  recovery, ECU passive mode and baud changes.
 
 ## Configuration automation
 

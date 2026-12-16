@@ -36,12 +36,8 @@ Com、PduR、LSduR、CanIf 和 Det 已在主机上实现部分功能。SchM 提�
 - 两套主机配置在 Windows 和 Linux 上共同通过 [TX-01 至 TX-10](tx-contract.zh-CN.md#验收条件)，
   覆盖经典 CAN、64 字节 CAN FD、异步确认、[Com 发送超时监控][dm]和模拟 Bus-off 后的停机与恢复。
   按请求取消仍待实现。
-
-## 下一步 · CanSM 主机验收
-
-主机已通过 [CanSM 验收契约](cansm.zh-CN.md#验收契约)中的 SM-01 至 SM-16 和 SM-18，
-包括 Bus-off 自动恢复、唤醒验证、PN 关闭、发送超时异常恢复和 ECU 被动模式。
-下一步验证改速（SM-17）。
+- 主机已通过 [SM-01 至 SM-18](cansm.zh-CN.md#验收契约)，包括 Bus-off 自动恢复、
+  唤醒验证、PN 关闭、发送超时异常恢复、ECU 被动模式和波特率切换。
 
 ## 配置自动化
 

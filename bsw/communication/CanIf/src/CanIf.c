@@ -15,6 +15,9 @@
 #include "LSduR_Cfg.h"
 
 #include "Can.h"
+#if CANIF_SET_BAUDRATE_API == STD_ON
+#include "Can_Cfg.h"
+#endif /* CANIF_SET_BAUDRATE_API == STD_ON */
 #include "Can_GeneralTypes.h"
 #include "ComStack_Types.h"
 #include "Std_Types.h"
@@ -28,6 +31,7 @@
 #define CANIF_SID_DEINIT              0x02u
 #define CANIF_SID_SET_CONTROLLER_MODE 0x03u
 #define CANIF_SID_GET_CONTROLLER_MODE 0x04u
+#define CANIF_SID_SET_BAUDRATE        0x27u
 #define CANIF_SID_SET_PDU_MODE        0x09u
 #define CANIF_SID_GET_PDU_MODE        0x0Au
 #define CANIF_SID_RX_INDICATION       0x14u
@@ -147,6 +151,19 @@ static boolean CanIf_CheckController(uint8 controllerId, uint8 serviceId)
     }
     return TRUE;
 }
+
+#if CANIF_SET_BAUDRATE_API == STD_ON
+_Static_assert(CAN_SET_BAUDRATE_API == STD_ON,
+               "CanIf baud rate selection requires Can_SetBaudrate");
+
+Std_ReturnType CanIf_SetBaudrate(uint8 ControllerId, uint16 BaudRateConfigID)
+{
+    if (!CanIf_CheckController(ControllerId, CANIF_SID_SET_BAUDRATE)) {
+        return E_NOT_OK;
+    }
+    return Can_SetBaudrate(ControllerId, BaudRateConfigID);
+}
+#endif /* CANIF_SET_BAUDRATE_API == STD_ON */
 
 static boolean CanIf_IsControllerMode(Can_ControllerStateType mode)
 {

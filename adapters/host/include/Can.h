@@ -9,6 +9,7 @@
 #ifndef CAN_H
 #define CAN_H
 
+#include "Can_Cfg.h"
 #include "Can_GeneralTypes.h"
 #include "Std_Types.h"
 
@@ -29,6 +30,19 @@ void Can_Init(const Can_ConfigType *Config);
  * @see SWS_Can_91002
  */
 void Can_DeInit(void);
+
+#if CAN_SET_BAUDRATE_API == STD_ON
+/**
+ * @brief Select a nominal and FD data rate on the host controller.
+ * @param[in] Controller Configured host controller.
+ * @param[in] BaudRateConfigID Profile from Can_Cfg.h.
+ * @retval E_OK Selected without changing the controller mode.
+ * @retval E_NOT_OK Invalid request or nominal rate change outside STOPPED.
+ * @note The serial host permits a data phase change without a reset.
+ * @see SWS_CAN_00491, SWS_Can_00256, SWS_Can_00260
+ */
+Std_ReturnType Can_SetBaudrate(uint8 Controller, uint16 BaudRateConfigID);
+#endif /* CAN_SET_BAUDRATE_API == STD_ON */
 
 /**
  * @brief Request a controller transition on the serial host.
