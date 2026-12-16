@@ -1,0 +1,50 @@
+# Copyright 2026 AOSAR
+# SPDX-License-Identifier: Apache-2.0
+name: Coverage
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  coverage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Install LLVM coverage tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-18 llvm-18 libclang-rt-18-dev
+
+      - name: Collect BSW coverage
+        run: cmake --workflow --preset host-coverage
+
+      - name: Summarize BSW coverage
+        working-directory: .build/Linux/host-coverage/report
+        run: |
+          jq -er '
+            .data[0].totals
+            | select(.lines.count > 0)
+            | "## BSW coverage", "", "| Metric | Covered | Total | Coverage |",
+              "| --- | ---: | ---: | ---: |",
+              (("lines", "branches", "functions") as $metric
+               | .[$metric]
+               | "| \($metric) | \(.covered) | \(.count) | \(.percent * 100 | round / 100)% |")
+          ' summary.json >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload HTML and LCOV reports
+        uses: actions/upload-artifact@v7
+        with:
+          name: bsw-coverage
+          path: .build/Linux/host-coverage/report/
+          if-no-files-found: error

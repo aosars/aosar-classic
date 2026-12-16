@@ -43,6 +43,16 @@
       "name": "host-release",
       "inherits": "host-base",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
+      "name": "host-coverage",
+      "inherits": "host-debug",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      },
+      "cacheVariables": { "CMAKE_C_COMPILER": "clang-18" }
     }
   ],
   "buildPresets": [
@@ -61,6 +71,11 @@
     {
       "name": "host-release",
       "configurePreset": "host-release"
+    },
+    {
+      "name": "host-coverage",
+      "configurePreset": "host-coverage",
+      "targets": ["host-coverage"]
     }
   ],
   "testPresets": [
@@ -126,6 +141,14 @@
         { "type": "configure", "name": "host-release" },
         { "type": "build", "name": "host-release" },
         { "type": "test", "name": "host-release" }
+      ]
+    },
+    {
+      "name": "host-coverage",
+      "displayName": "Report BSW coverage on Linux or WSL",
+      "steps": [
+        { "type": "configure", "name": "host-coverage" },
+        { "type": "build", "name": "host-coverage" }
       ]
     }
   ]
