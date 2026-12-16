@@ -29,9 +29,9 @@ or build files. C99 callers can link the C11 host libraries with
   from bit 0 in little endian and `0x1234` from bit 7 in big endian.
   Reads use signal handles regardless of reference order. RX-01 through RX-08
   still pass.
-- Connect Com → PduR → LSduR → CanIf → driver. Separate submission from
-  asynchronous confirmation. Cover busy, failure, cancellation, timeout,
-  late or duplicate confirmations and buffer release.
+- Complete [TX-01 through TX-10](tx-contract.md) for direct CAN transmission
+  and asynchronous confirmation. Verify that controller stop and bus-off
+  abort pending frames. Per-request cancellation is outside v0.2.
 
 ## Configuration automation after transmission
 

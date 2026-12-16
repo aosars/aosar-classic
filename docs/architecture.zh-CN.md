@@ -28,17 +28,9 @@ Classic 的可移植 BSW 通过模块接口和只读配置连接。集成工程�
 
 ### CAN 发送规划
 
-Com 管理 I-PDU 数据和调度。信号更新、接受请求和发送确认是三个独立事件。直接发送时，
-[PduR](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=38)
-和 [LSduR](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=22)
-只转换句柄，不缓存载荷。确认路径单独映射句柄。
-
-- CanIf 选择控制器、HTH 和 CAN ID。首阶段关闭软件发送缓冲。
-  [Can_Write](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANDriver.pdf#page=86)
-  返回 `CAN_BUSY` 时，CanIf 返回 `E_NOT_OK`。驱动接受请求时复制载荷，保存 `swPduHandle`。
-- CanIf 按控制器跟踪待确认请求。进入
-  [STOPPED](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=51)
-  时逐项通知发送失败。复用句柄或拆除前先清理驱动旧事件。Com 超时不能证明发送已经取消。
+Com 管理 I-PDU 数据和调度。PduR 和 LSduR 双向转换句柄，不缓存载荷。
+CanIf 选择控制器、HTH 和 CAN ID，跟踪待确认请求。驱动持有已接受的帧，直到发送完成或控制器停止。
+[发送契约](tx-contract.zh-CN.md)定义各层复用数据和句柄的时机。
 
 ## C 语言与接口兼容性
 

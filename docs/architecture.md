@@ -34,21 +34,11 @@ rejection.
 
 ### Planned CAN transmission
 
-Com owns the I-PDU image and scheduling. Signal updates, request acceptance
-and confirmation are separate events. For direct transmission,
-[PduR](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=38)
-and [LSduR](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=22)
-translate handles without buffering. Map confirmation handles separately.
-
-- CanIf selects the controller, HTH and CAN ID. Start without a software
-  transmit buffer. If [Can_Write](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANDriver.pdf#page=86)
-  reports `CAN_BUSY`, CanIf returns `E_NOT_OK`. On acceptance the driver
-  copies the payload and retains `swPduHandle`.
-- CanIf tracks outstanding confirmations per controller. On entry to
-  [STOPPED](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=51),
-  report each outstanding transmission as failed. Drain old driver events
-  before reusing a handle or tearing down. A Com timeout alone cannot
-  establish cancellation.
+Com owns the I-PDU data and scheduling. PduR and LSduR translate handles
+in both directions without buffering. CanIf selects the controller, HTH and
+CAN ID and tracks outstanding confirmations. The driver owns the accepted
+frame until completion or controller stop. The [transmit contract](tx-contract.md)
+defines when each layer can reuse its data and handles.
 
 ## C language and interface compatibility
 
