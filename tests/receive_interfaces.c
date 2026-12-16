@@ -1,0 +1,58 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file receive_interfaces.c
+ * @brief Check receive callback signatures and read-only table types.
+ */
+
+#include "acceptance/rx_trace.h"
+
+#include "Can_GeneralTypes.h"
+#include "ComStack_Types.h"
+#include "Std_Types.h"
+#include "Det.h"
+#include "CanIf.h"
+#include "CanIf_RxConfig.h"
+#include "LSduR_CanIf.h"
+#include "LSduR_RxConfig.h"
+#include "PduR_LSduR.h"
+#include "PduR_RxConfig.h"
+#include "Com.h"
+#include "Com_Config.h"
+#include "Com_RxConfig.h"
+
+/* Check declarations without linking any callbacks or configuration objects. */
+#define CHECK_POINTER(expr, expected) \
+    _Static_assert(_Generic((expr), expected: 1, default: 0), \
+                   #expr " must match " #expected)
+
+/** @brief Driver callback shared by CanIf and its acceptance observer. */
+typedef void (*can_indication)(const Can_HwType *, const PduInfoType *);
+
+/** @brief Receive callback shared by the routers and Com. */
+typedef void (*rx_indication)(PduIdType, const PduInfoType *);
+
+/** @brief Runtime report forwarded by the RX-04 observer. */
+typedef Std_ReturnType (*runtime_report)(uint16, uint8, uint8, uint8);
+
+CHECK_POINTER(&Det_ReportRuntimeError, runtime_report);
+CHECK_POINTER(&trace_runtime_error, runtime_report);
+CHECK_POINTER(&CanIf_RxIndication, can_indication);
+CHECK_POINTER(&LSduR_CanIfRxIndication, rx_indication);
+CHECK_POINTER(&PduR_LSduRRxIndication, rx_indication);
+CHECK_POINTER(&Com_RxIndication, rx_indication);
+CHECK_POINTER(&Com_ReceiveSignal, uint8 (*)(uint16, void *));
+
+/* Renaming calls in separate translation units must preserve the ABI. */
+CHECK_POINTER(&trace_canif, can_indication);
+CHECK_POINTER(&trace_lsdur, rx_indication);
+CHECK_POINTER(&trace_pdur, rx_indication);
+CHECK_POINTER(&trace_com, rx_indication);
+
+CHECK_POINTER(&CanIf_RxPdus[0], const CanIf_RxPduConfigType *);
+CHECK_POINTER(&LSduR_RxDestinations[0], const PduIdType *);
+CHECK_POINTER(&PduR_RxDestinations[0], const PduIdType *);
+CHECK_POINTER(&Com_RxIPdus[0], const Com_IPduConfigType *);
+CHECK_POINTER(&Com_RxSignalRefs[0], const Com_SignalIdType *);
+CHECK_POINTER(&Com_RxSignalConfigs[0], const Com_SignalConfigType *);

@@ -1,7 +1,9 @@
 # Copyright 2026 AOSAR
 # SPDX-License-Identifier: Apache-2.0
 
+# Visit both directories to refresh CTest indexes after a preset change.
 if(NOT BUILD_TESTING)
+    add_subdirectory(acceptance)
     return()
 endif()
 
@@ -27,8 +29,10 @@ elseif(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     add_compile_options(-Wall -Wextra -Wpedantic -Werror)
 endif()
 
-add_library(check_interfaces OBJECT foundation_types.c)
-target_link_libraries(check_interfaces PRIVATE AOSAR::Types)
+add_library(check_interfaces OBJECT foundation_types.c receive_interfaces.c)
+target_link_libraries(check_interfaces PRIVATE
+    ${comm_targets} AOSAR::Det aosar_comm_layouts
+)
 
 # Compile each public header as the only include in a separate translation unit.
 add_library(check_public_headers OBJECT public_macros.c)
@@ -94,7 +98,7 @@ add_host_test(test_config_rx configured_routes integration/test_config_rx.c
 target_sources(test_config_rx PRIVATE support/host_comm.c support/host_can.c)
 target_include_directories(test_config_rx PRIVATE support)
 
-# These tests use the reference ECU handles.
+# Only the reference ECU has the fixed handles used by RX-01 through RX-08.
 file(REAL_PATH "${PROJECT_SOURCE_DIR}/config" config_root)
 if(WIN32)
     # REAL_PATH preserves the caller's spelling on Windows.
@@ -102,6 +106,7 @@ if(WIN32)
     string(TOLOWER "${ecu_dir}" ecu_dir)
 endif()
 if(ecu_dir STREQUAL "${config_root}/host")
+    set(reference_ecu TRUE)
     set(rx_support aosar_host_config aosar_host_det unity)
     add_host_test(test_com com_receive unit/Com/test_com.c
         AOSAR::Com test_schm_binding ${rx_support}
@@ -132,3 +137,5 @@ if(ecu_dir STREQUAL "${config_root}/host")
         ${comm_targets} test_schm_binding ${rx_support}
     )
 endif()
+
+add_subdirectory(acceptance)
