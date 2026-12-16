@@ -9,6 +9,10 @@
 #include "Can.h"
 #include "CanIf.h"
 #include "CanSM.h"
+#ifdef TEST_DEV_ERROR_DETECT
+#include "CanSM_Cfg.h"
+#include "Rte_ComM_Type.h"
+#endif /* defined(TEST_DEV_ERROR_DETECT) */
 #include "CanSM_CanIf.h"
 #include "LSduR.h"
 #include "PduR.h"
@@ -127,7 +131,16 @@ int main(int argc, char **argv)
         const Det_ConfigType config = { hooks, 1u, NULL_PTR, 0u };
         Det_Init(&config);
         Det_Start();
-        if (strcmp(argv[1], "uninit") == 0) {
+        if (strcmp(argv[1], "early-deinit") == 0) {
+            CanSM_Init(NULL_PTR);
+            CanSM_DeInit();
+        } else if (strcmp(argv[1], "bad-network") == 0) {
+            CanSM_Init(NULL_PTR);
+            (void)CanSM_RequestComMode(1u, COMM_FULL_COMMUNICATION);
+        } else if (strcmp(argv[1], "bad-output") == 0) {
+            CanSM_Init(NULL_PTR);
+            (void)CanSM_GetCurrentComMode(CANSM_NETWORK_HANDLE, NULL_PTR);
+        } else if (strcmp(argv[1], "uninit") == 0) {
             CanIf_Init(NULL_PTR);
             CanIf_ControllerModeIndication(0u, CAN_CS_STARTED);
         } else if (strcmp(argv[1], "bus-off") == 0) {

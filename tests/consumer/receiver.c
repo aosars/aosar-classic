@@ -9,17 +9,22 @@
 #include "receiver.h"
 
 #include "Aosar_HostCan.h"
+#include "BswM_CanSM.h"
 #include "Can.h"
 #include "CanIf.h"
 #include "CanSM.h"
+#include "CanSM_Cfg.h"
 #include "CanIf_Cfg.h"
 #include "Can_GeneralTypes.h"
 #include "Com.h"
+#include "ComM.h"
 #include "Com_Cfg.h"
 #include "ComStack_Types.h"
 #include "Det.h"
 #include "LSduR.h"
 #include "PduR.h"
+#include "Rte_ComM_Type.h"
+#include "SchM_CanSM.h"
 #include "SchM_Com.h"
 #include "Std_Types.h"
 
@@ -28,6 +33,36 @@
 #if !defined(_MSC_VER) && __STDC_VERSION__ != 199901L
 #error "Compile the external receiver as C99"
 #endif /* !defined(_MSC_VER) && __STDC_VERSION__ != 199901L */
+
+/* The application supplies the two observers until ComM and BswM take over. */
+static ComM_ModeType reported_mode;
+static CanSM_BswMCurrentStateType reported_state;
+
+void ComM_CanSM_ModeIndication(NetworkHandleType Channel, ComM_ModeType ComMode)
+{
+    if (Channel == CANSM_NETWORK_HANDLE) {
+        reported_mode = ComMode;
+    }
+}
+
+void BswM_CanSM_CurrentState(NetworkHandleType Network,
+                             CanSM_BswMCurrentStateType CurrentState)
+{
+    if (Network == CANSM_NETWORK_HANDLE) {
+        reported_state = CurrentState;
+    }
+}
+
+static boolean request_mode(ComM_ModeType mode,
+                            CanSM_BswMCurrentStateType state)
+{
+    if (CanSM_RequestComMode(CANSM_NETWORK_HANDLE, mode) != E_OK) {
+        return FALSE;
+    }
+    /* The simulated driver confirms both steps in the same tick. */
+    CanSM_MainFunction();
+    return reported_mode == mode && reported_state == state;
+}
 
 static boolean matches(Com_SignalIdType id, unsigned expected)
 {
@@ -59,8 +94,10 @@ int receiver_start(void)
     }
     Can_Init(NULL_PTR);
     CanIf_Init(NULL_PTR);
-    if (CanIf_SetControllerMode(CANIF_CONTROLLER_ID, CAN_CS_STARTED) != E_OK ||
-        CanIf_SetPduMode(CANIF_CONTROLLER_ID, CANIF_TX_OFFLINE) != E_OK) {
+    CanSM_MainFunction();
+    if (!request_mode(COMM_FULL_COMMUNICATION, CANSM_BSWM_FULL_COMMUNICATION) ||
+        !request_mode(COMM_SILENT_COMMUNICATION,
+                      CANSM_BSWM_SILENT_COMMUNICATION)) {
         return 1;
     }
     if (!signals_match(0u, 0u, 0x42u)) {
@@ -128,7 +165,7 @@ int receiver_send_fd(void)
         return 1;
     }
 #endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
-    if (CanIf_SetPduMode(CANIF_CONTROLLER_ID, CANIF_ONLINE) != E_OK) {
+    if (!request_mode(COMM_FULL_COMMUNICATION, CANSM_BSWM_FULL_COMMUNICATION)) {
         return 1;
     }
     Com_MainFunctionTx_Host();

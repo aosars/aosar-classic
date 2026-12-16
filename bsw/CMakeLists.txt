@@ -72,9 +72,14 @@ function(aosar_add_comm target module config)
         target_link_libraries(${target} PRIVATE AOSAR::SchM)
     endif()
 
-    # CanIf also reports invalid lengths with development checks disabled.
+    if(module STREQUAL "CanSM")
+        target_sources(${target} PRIVATE "${dir}/src/CanSM_State.c")
+        target_link_libraries(${target} PUBLIC AOSAR::SchM)
+    endif()
+
+    # Runtime reports remain enabled without development checks.
     string(TOUPPER "${module}" prefix)
-    if(module STREQUAL "CanIf" OR AOSAR_${prefix}_DEV_ERROR_DETECT)
+    if(module MATCHES "^(CanIf|CanSM)$" OR AOSAR_${prefix}_DEV_ERROR_DETECT)
         target_link_libraries(${target} PRIVATE AOSAR::Det)
     endif()
 endfunction()

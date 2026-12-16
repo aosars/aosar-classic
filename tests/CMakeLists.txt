@@ -54,6 +54,7 @@ file(GENERATE OUTPUT "${header_dir}/header_check.h"
 add_library(check_public_headers OBJECT public_macros.c)
 foreach(module IN ITEMS AOSAR::Types AOSAR::ConfigHeaders
                         AOSAR::Det AOSAR::SchM aosar_host_can
+                        AOSAR::Host
                         ${comm_targets})
     target_link_libraries(check_public_headers PRIVATE ${module})
     get_target_property(headers ${module} HEADER_SET)
@@ -166,6 +167,13 @@ if(ecu_dir STREQUAL "${config_root}/host")
         ${comm_targets} aosar_host_can test_schm_binding ${rx_support}
     )
     add_stop_test(cansm test_canif_com)
+
+    # Two controllers with independent indications on a single network.
+    aosar_add_comm(test_cansm_stack CanSM AOSAR::ConfigHeaders)
+    target_include_directories(test_cansm_stack BEFORE PRIVATE unit/CanSM)
+    add_host_test(test_cansm_wait can_mode_retries unit/CanSM/test_wait.c
+        test_cansm_stack aosar_comm_headers aosar_host_det unity
+    )
 elseif(ecu_dir STREQUAL "${config_root}/host-three")
     target_compile_definitions(test_config_rx PRIVATE TEST_HOST_THREE)
     add_controller_test(test_nm network_management integration/test_nm.c)
@@ -175,6 +183,9 @@ elseif(ecu_dir STREQUAL "${config_root}/host-three")
 endif()
 
 if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
+    add_host_test(test_cansm can_network_modes acceptance/test_cansm.c
+        AOSAR::Host unity
+    )
     # Enable application callbacks on the selected ECU's actual tables.
     add_library(tx_headers INTERFACE)
     target_link_libraries(tx_headers INTERFACE AOSAR::ConfigHeaders)

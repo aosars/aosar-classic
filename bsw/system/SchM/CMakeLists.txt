@@ -8,6 +8,8 @@ target_sources(aosar_schm INTERFACE
     FILE_SET HEADERS
     BASE_DIRS include
     FILES include/SchM_Com.h include/SchM_Com_Type.h include/Rte_Type.h
+        include/SchM_CanSM.h include/SchM_CanSM_Type.h
+        include/Rte_ComM_Type.h
 )
 if(aosar_nm_modules)
     target_sources(aosar_schm INTERFACE FILE_SET HEADERS FILES

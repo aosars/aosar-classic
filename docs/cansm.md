@@ -1,12 +1,17 @@
 # CanSM state machine and bus-off recovery
 
 English | [简体中文](cansm.zh-CN.md) | [Architecture](architecture.md) |
-[Configuration](bsw-configuration.md#planned-cansm-networks) | [Roadmap](roadmap.md)
+[Configuration](bsw-configuration.md#cansm-networks) | [Roadmap](roadmap.md)
 
 This design follows AUTOSAR CP R26-11 [CanSM Figures 7.1–7.10][bsm].
-The [host fixture](../tests/support/host_comm.c) injects bus-off through the
-driver and requests a manual restart through CanIf. [CanSM](../bsw/communication/CanSM/src/CanSM.c)
-records controller modes, including bus-off stops. Automatic recovery is pending.
+The host [state machine](../bsw/communication/CanSM/src/CanSM_State.c) handles
+No, Silent, Full and controller retries. Bus-off blocks restart until an
+explicit shutdown. Automatic recovery remains pending.
+
+The [host application](../tests/consumer/receiver.c) schedules CanSM and
+supplies `ComM_CanSM_ModeIndication` and `BswM_CanSM_CurrentState` until
+ComM and BswM are integrated. The [RX/TX fixture](../tests/support/host_comm.c)
+controls CanIf directly and does not schedule CanSM.
 
 ## Execution and interfaces
 
@@ -120,9 +125,9 @@ old frames and leaves [RX-07](rx-contract.md) ingress under explicit control.
 
 ## Acceptance contract
 
-All cases are pending. Record requests, indications, PDU modes, notification
-order and diagnostics by main function cycle. Host tests may observe external
-interfaces through doubles. Classical CAN and CAN FD share the recovery rules.
+[SM-01 to SM-04](../tests/acceptance/test_cansm.c) pass on the Classical CAN
+and CAN FD host paths. [SM-05, SM-06 and SM-18](../tests/unit/CanSM/test_wait.c)
+pass with two simulated controllers. SM-07 to SM-17 remain open.
 
 | ID | Scenario and pass condition |
 | --- | --- |

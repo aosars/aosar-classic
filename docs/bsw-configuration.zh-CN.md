@@ -48,8 +48,9 @@ Nm 和各 BusNm 共用只读通道表。
 
 ## CanSM 网络配置设计
 
-当前 [`CanSM_Cfg.h`](../config/host/include/CanSM_Cfg.h) 只列出受监控的控制器。
-[状态机](cansm.zh-CN.md)将按 [ECUC §10.2][sm-ecuc] 使用手写只读配置。
+两套主机配置均在 [`CanSM_Cfg.h`](../config/host/include/CanSM_Cfg.h) 中将网络 0 绑定到控制器 0。
+[状态机](cansm.zh-CN.md)每 10 ms 执行一次，每 20 ms 重试。每个控制器在同一步骤中
+重试两次后，首次超限时报告一次，随后继续重试。下列可选路径也由 [ECUC §10.2][sm-ecuc] 定义。
 
 - 全局配置 `CanSMMainFunctionTimePeriod`、`CanSMModeRequestRepetitionMax`、
   `CanSMModeRequestRepetitionTime`。主函数周期必须为正。主机将时长向上取整为周期数，保留零延时，拒绝溢出。

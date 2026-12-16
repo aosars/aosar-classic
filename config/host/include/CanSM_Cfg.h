@@ -3,7 +3,7 @@
 
 /**
  * @file CanSM_Cfg.h
- * @brief Select the CanIf controllers observed by CanSM.
+ * @brief Bind the physical CAN network and controller request timing.
  */
 
 #ifndef CANSM_CFG_H
@@ -17,6 +17,14 @@
 #ifndef CANSM_DEV_ERROR_DETECT
 #define CANSM_DEV_ERROR_DETECT STD_OFF
 #endif /* !defined(CANSM_DEV_ERROR_DETECT) */
+
+/** @brief One physical channel, independent of logical NM handles. */
+#define CANSM_NETWORK_HANDLE 0u
+
+/** @brief Host schedule and repetition interval in milliseconds. */
+#define CANSM_MAIN_FUNCTION_PERIOD_MS         10u
+#define CANSM_MODE_REQUEST_REPETITION_TIME_MS 20u
+#define CANSM_MODE_REQUEST_REPETITION_MAX     2u
 
 /**
  * @brief Controller references in local storage order.

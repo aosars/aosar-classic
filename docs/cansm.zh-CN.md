@@ -4,8 +4,12 @@
 [配置](bsw-configuration.zh-CN.md#cansm-网络配置设计) | [路线图](roadmap.zh-CN.md)
 
 本文按 AUTOSAR CP R26-11 [CanSM 图 7.1 至 7.10][bsm] 定义目标行为。
-[主机夹具](../tests/support/host_comm.c)通过驱动注入 Bus-off，再经 CanIf 手动重启。
-[CanSM](../bsw/communication/CanSM/src/CanSM.c) 记录控制器模式及故障停机，尚未实现自动恢复。
+主机[状态机](../bsw/communication/CanSM/src/CanSM_State.c)支持 No、Silent、Full
+切换和控制器请求重试。Bus-off 后须先显式关网才能重新启动，自动恢复尚未实现。
+
+接入 ComM 和 BswM 前，由[主机应用](../tests/consumer/receiver.c)调度 CanSM，并提供
+`ComM_CanSM_ModeIndication` 和 `BswM_CanSM_CurrentState`。
+[收发夹具](../tests/support/host_comm.c)直接控制 CanIf，不调度 CanSM。
 
 ## 执行与接口
 
@@ -96,8 +100,9 @@ CanIf 置 `CANIF_TX_OFFLINE`，清发送缓存和该控制器的确认轮询记�
 
 ## 验收契约
 
-以下均待验收。按主函数周期记录请求、指示、PDU 模式、通知顺序与诊断。
-主机可用测试替身观察外部接口。经典 CAN 和 CAN FD 共用恢复规则。
+经典 CAN 和 CAN FD 主机链路已通过 [SM-01 至 SM-04](../tests/acceptance/test_cansm.c)。
+双控制器模拟已通过 [SM-05、SM-06 和 SM-18](../tests/unit/CanSM/test_wait.c)。
+SM-07 至 SM-17 待验收。
 
 | 编号 | 场景与通过条件 |
 | --- | --- |

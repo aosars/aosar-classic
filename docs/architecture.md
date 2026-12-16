@@ -47,8 +47,8 @@ defines when each layer can reuse its data and handles.
 ### Network management
 
 [Network management](network-management.md) uses dedicated LSduR routes.
-Nm selects CanNm or direct OSEK NM per channel. [CanSM](cansm.md) currently
-records controller modes and bus-off stops. ComM will coordinate
+Nm selects CanNm or direct OSEK NM per channel. [CanSM](cansm.md) switches
+communication modes and retries controller requests. ComM will coordinate
 Nm requests and CanSM modes. CanSM controls each CAN network through CanIf,
 reports modes to ComM and BswM, and reports configured bus-off events to Dem.
 EcuM initiates wake validation and SchM schedules the state machine.

@@ -3,7 +3,7 @@
 
 /**
  * @file CanSM.h
- * @brief Declare CAN State Manager initialization and development errors.
+ * @brief Declare CAN network mode requests, queries and diagnostics.
  */
 
 #ifndef CANSM_H
@@ -11,16 +11,41 @@
 
 #include "Aosar_Version.h" /* IWYU pragma: export */
 
+#include "ComStack_Types.h"
+#include "Rte_ComM_Type.h"
+#include "Std_Types.h"
+
 /** @brief CAN State Manager identifier in the BSW module list. */
 #define CANSM_MODULE_ID 140u
 
 /** @name Development errors
  * @see SWS_CanSM_00654
  * @{ */
-#define CANSM_E_UNINIT           0x01u
-#define CANSM_E_PARAM_POINTER    0x02u
-#define CANSM_E_PARAM_CONTROLLER 0x04u
+#define CANSM_E_UNINIT                 0x01u
+#define CANSM_E_PARAM_POINTER          0x02u
+#define CANSM_E_INVALID_NETWORK_HANDLE 0x03u
+#define CANSM_E_PARAM_CONTROLLER       0x04u
+#define CANSM_E_NOT_IN_NO_COM          0x0Bu
 /** @} */
+
+/**
+ * @brief Mode request retry limit exceeded.
+ * @see SWS_CanSM_00664
+ */
+#define CANSM_E_MODE_REQUEST_TIMEOUT 0x0Au
+
+/**
+ * @brief Network states reported to BswM.
+ * @see SWS_CanSM_00598
+ */
+typedef enum
+{
+    CANSM_BSWM_NO_COMMUNICATION,
+    CANSM_BSWM_SILENT_COMMUNICATION,
+    CANSM_BSWM_FULL_COMMUNICATION,
+    CANSM_BSWM_BUS_OFF,
+    CANSM_BSWM_CHANGE_BAUDRATE
+} CanSM_BswMCurrentStateType;
 
 /**
  * @brief Opaque post-build configuration.
@@ -29,7 +54,7 @@
 typedef struct CanSM_ConfigType CanSM_ConfigType;
 
 /**
- * @brief Initialize the controller observations for all configured networks.
+ * @brief Schedule the initial transition to no communication.
  * @param[in] ConfigPtr Pass NULL_PTR for the pre-compile configuration.
  * @pre Call once at ECU startup before enabling controller notifications.
  * @note Non-reentrant. Repeated initialization preserves controller modes.
@@ -38,5 +63,40 @@ typedef struct CanSM_ConfigType CanSM_ConfigType;
  * @see SWS_CanSM_00023
  */
 void CanSM_Init(const CanSM_ConfigType *ConfigPtr);
+
+/**
+ * @brief Return CanSM to its uninitialized state.
+ * @pre All networks have reached no communication. Drain callbacks first.
+ * @note Non-reentrant. Premature calls leave the network intact and stop
+ *       through Det when development checks are enabled.
+ * @see SWS_CanSM_91001, SWS_CanSM_00660
+ */
+void CanSM_DeInit(void);
+
+/**
+ * @brief Replace the last accepted network request.
+ * @param[in] network Configured ComM channel handle.
+ * @param[in] mode No, silent or full communication.
+ * @retval E_OK Accepted for processing by CanSM_MainFunction.
+ * @retval E_NOT_OK Invalid input or initial shutdown still pending.
+ * @note Serialize requests per network. Drain writes before requesting Silent.
+ * @warning Uninitialized access or an invalid handle terminates through Det
+ *          when development checks are enabled.
+ * @see SWS_CanSM_00062, SWS_CanSM_00555, SWS_CanSM_00635
+ */
+Std_ReturnType CanSM_RequestComMode(NetworkHandleType network,
+                                    ComM_ModeType mode);
+
+/**
+ * @brief Read the last established network mode.
+ * @param[in] network Configured ComM channel handle.
+ * @param[out] mode Non-null storage, unchanged on failure.
+ * @retval E_OK Current mode stored, initially COMM_NO_COMMUNICATION.
+ * @retval E_NOT_OK Uninitialized module, unknown handle or null output.
+ * @warning Development checks terminate through Det on these errors.
+ * @see SWS_CanSM_00063, SWS_CanSM_00282
+ */
+Std_ReturnType CanSM_GetCurrentComMode(NetworkHandleType network,
+                                       ComM_ModeType *mode);
 
 #endif /* CANSM_H */
