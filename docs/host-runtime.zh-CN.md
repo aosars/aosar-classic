@@ -71,7 +71,7 @@ Det。开发错误报告随后必须停止执行。钩子应简短，避免阻�
 重置前检查溢出和独占区状态。[终止检查](../tests/check_stop.cmake)隔离每次调用，
 核对报告和退出码 70，排除崩溃和超时。
 
-下表采用[模块编号][ids]。[LSduR][ls] 和 [PduR][pr] 回调以直接下层模块 ID 为实例号。
+下表采用[模块编号][ids]。[LSduR][ls] 和 [PduR][pr] 的路由服务以调用方模块 ID 为实例号。
 错误码 61、62、70 和 90 为运行时错误，其余为开发错误。无 `0x` 前缀的值为十进制。
 
 | 出错入口 | ModuleId | InstanceId | ApiId | ErrorId |
@@ -82,6 +82,8 @@ Det。开发错误报告随后必须停止执行。钩子应简短，避免阻�
 | `CanIf_Init` | 60 | 0 | `0x01` | 80 |
 | `CanIf_RxIndication` | 60 | 0 | `0x14` | 10、12、15、20、30 |
 | `LSduR_Init` | 132 | 0 | `0x01` | `0x00`、`0x01` |
+| `LSduR_PduRTransmit` | 132 | 51 | `0x49` | `0x01`、`0x02`、`0x03` |
+| `LSduR_CanIfTxConfirmation` | 132 | 60 | `0x40` | `0x01`、`0x02` |
 | `LSduR_CanIfRxIndication` | 132 | 60 | `0x42` | `0x01`、`0x02`、`0x03` |
 | `PduR_Init` | 51 | 0 | `0xF0` | `0x00`、`0x01` |
 | `PduR_LSduRRxIndication` | 51 | 132 | `0x42` | `0x01`、`0x02`、`0x09` |

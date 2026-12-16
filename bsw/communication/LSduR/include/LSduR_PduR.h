@@ -20,7 +20,8 @@
  *                       Borrow both descriptor and payload until return.
  * @retval E_OK CanIf accepted the request.
  * @retval E_NOT_OK Request rejected locally or by CanIf.
- * @note Reentrant for different TxPduId values only.
+ * @note Reentrant for different TxPduId values only. CanIf receives
+ *       the original descriptor and checks the length against its format.
  * @warning An offline router, invalid handle or null pointer prevents
  *          forwarding. Development detection stops execution on the host.
  * @see CP_SWS_LSduR_91009 (draft)

@@ -3,7 +3,7 @@
 
 /**
  * @file LSduR.h
- * @brief Declare LSduR initialization and receive routing states.
+ * @brief Declare LSduR initialization and routing states.
  */
 
 #ifndef LSDUR_H
@@ -12,7 +12,7 @@
 /** @brief Reporting module ID for Det. */
 #define LSDUR_MODULE_ID 132u
 
-/** @name Development errors for initialization and receive callbacks
+/** @name Development errors for initialization and routing
  * @{ */
 #define LSDUR_E_INIT_FAILED    0x00u
 #define LSDUR_E_UNINIT         0x01u
@@ -30,14 +30,14 @@ typedef struct LSduR_PBConfigType LSduR_PBConfigType;
 typedef enum
 {
     LSDUR_UNINIT, /**< No validated routes. */
-    LSDUR_ONLINE  /**< All PduR input handles are mapped exactly once. */
+    LSDUR_ONLINE  /**< All configured routes are available. */
 } LSduR_StateType;
 
 /**
- * @brief Validate the one-to-one map from CanIf Rx PDUs to PduR inputs.
+ * @brief Validate receive, transmit and confirmation maps before routing.
  *
  * @param[in] ConfigPtr Pass NULL_PTR to select the pre-compile table.
- * @pre Initialize PduR first. Keep reception disabled.
+ * @pre Initialize PduR first. Keep communication disabled.
  * @note Call once during serial startup. Invalid configuration leaves
  *       LSduR uninitialized. Repeated initialization preserves active routes.
  *       With development detection enabled, either error stops execution.

@@ -19,6 +19,7 @@
 #include "LSduR.h"
 #include "LSduR_CanIf.h"
 #include "LSduR_RxConfig.h"
+#include "LSduR_TxConfig.h"
 #include "PduR.h"
 #include "PduR_LSduR.h"
 #include "PduR_RxConfig.h"
@@ -39,6 +40,8 @@ const CanIf_TxPduConfigType CanIf_TxPdus[] = { { CANIF_HTH, 0x321u, 3u, 0u },
                                                { CANIF_HTH, 0x322u, 2u, 1u } };
 const PduIdType LSduR_RxDestinations[] = { 0u, 0u };
 const uint32 LSduR_RxDestinationCount = 2u;
+const PduIdType LSduR_TxDestinations[] = { 1u, 0u };
+const PduIdType LSduR_TxConfirmations[] = { 1u, 0u };
 const PduIdType PduR_RxDestinations[] = { 0u, 0u };
 const uint32 PduR_RxDestinationCount = 2u;
 const Com_IPduConfigType Com_RxIPdus[] = { { 4u, 0u, 1u }, { 2u, 1u, 1u } };

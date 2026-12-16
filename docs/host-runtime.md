@@ -103,8 +103,8 @@ Check overflow and exclusive area state before reset. The
 [stop check](../tests/check_stop.cmake) isolates each call and verifies the
 report and exit code 70. Crashes and timeouts fail the check.
 
-Use [module IDs][ids] below. [LSduR][ls] and [PduR][pr] callbacks use the
-direct lower module ID as the instance. Errors 61, 62, 70 and 90 are runtime
+Use [module IDs][ids] below. [LSduR][ls] and [PduR][pr] routing services use
+the caller's module ID as the instance. Errors 61, 62, 70 and 90 are runtime
 errors. The rest are development errors. Values without `0x` are decimal.
 
 | Origin | ModuleId | InstanceId | ApiId | ErrorId |
@@ -115,6 +115,8 @@ errors. The rest are development errors. Values without `0x` are decimal.
 | `CanIf_Init` | 60 | 0 | `0x01` | 80 |
 | `CanIf_RxIndication` | 60 | 0 | `0x14` | 10, 12, 15, 20, 30 |
 | `LSduR_Init` | 132 | 0 | `0x01` | `0x00`, `0x01` |
+| `LSduR_PduRTransmit` | 132 | 51 | `0x49` | `0x01`, `0x02`, `0x03` |
+| `LSduR_CanIfTxConfirmation` | 132 | 60 | `0x40` | `0x01`, `0x02` |
 | `LSduR_CanIfRxIndication` | 132 | 60 | `0x42` | `0x01`, `0x02`, `0x03` |
 | `PduR_Init` | 51 | 0 | `0xF0` | `0x00`, `0x01` |
 | `PduR_LSduRRxIndication` | 51 | 132 | `0x42` | `0x01`, `0x02`, `0x09` |

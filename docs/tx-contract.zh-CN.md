@@ -8,10 +8,10 @@
 CAN FD 支持 1～64 字节。短帧也按配置的 CAN ID 选择格式。
 驱动按需[为 FD 帧补零][fd]至最小可编码长度。
 
-[CanIf](../bsw/communication/CanIf/src/CanIf_Tx.c)通过
-[主机驱动](../adapters/host/include/Aosar_HostCan.h)发送。
-`Aosar_HostCanComplete` 取回帧并触发确认。路由层发送逻辑接入前，
-由[集成测试](../tests/integration/test_canif_tx.c)提供 `LSduR_CanIfTxConfirmation`。
+[LSduR](../bsw/communication/LSduR/src/LSduR_Tx.c)将原始描述符交给
+[CanIf](../bsw/communication/CanIf/src/CanIf_Tx.c)检查长度。
+[主机驱动](../adapters/host/include/Aosar_HostCan.h)通过 `Aosar_HostCanComplete` 返回帧并触发确认。
+[集成测试](../tests/integration/test_lsdur_canif_tx.c)在 `PduR_LSduRTxConfirmation` 入口核对成功和失败通知。
 
 ## 从信号更新到发送确认
 

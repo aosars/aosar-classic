@@ -9,11 +9,12 @@ with 1–8 bytes for Classical CAN or 1–64 for CAN FD. The configured CAN ID
 selects the format even for short payloads. The driver [pads FD frames][fd]
 with zeros to the next legal wire length when needed.
 
-[CanIf](../bsw/communication/CanIf/src/CanIf_Tx.c) sends through the
-[host driver](../adapters/host/include/Aosar_HostCan.h).
-`Aosar_HostCanComplete` returns the frame and triggers confirmation.
-The [integration test](../tests/integration/test_canif_tx.c) supplies
-`LSduR_CanIfTxConfirmation` until the transmit routes are implemented.
+[LSduR](../bsw/communication/LSduR/src/LSduR_Tx.c) forwards the original
+descriptor to [CanIf](../bsw/communication/CanIf/src/CanIf_Tx.c) for length
+checks. The [host driver](../adapters/host/include/Aosar_HostCan.h) returns
+the frame and triggers confirmation on `Aosar_HostCanComplete`.
+The [integration test](../tests/integration/test_lsdur_canif_tx.c) observes
+success and failure at `PduR_LSduRTxConfirmation`.
 
 ## From signal update to confirmation
 

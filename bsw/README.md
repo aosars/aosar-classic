@@ -23,8 +23,8 @@ Routers declare transmit requests in
 and confirmation callbacks in
 [`LSduR_CanIf.h`](communication/LSduR/include/LSduR_CanIf.h) and
 [`PduR_LSduR.h`](communication/PduR/include/PduR_LSduR.h).
-[CanIf transmission](../docs/tx-contract.md) reaches the host driver.
-The routers and Com currently declare their transmit services only.
+[LSduR transmission](../docs/tx-contract.md) reaches the host driver through
+CanIf. PduR and Com currently declare their transmit services only.
 
 ## Directory layout and module ownership
 

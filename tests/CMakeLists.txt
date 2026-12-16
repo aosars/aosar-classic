@@ -160,8 +160,8 @@ elseif(ecu_dir STREQUAL "${config_root}/host-three")
 endif()
 
 if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
-    add_controller_test(test_canif_tx canif_transmit
-        integration/test_canif_tx.c
+    add_controller_test(test_lsdur_canif_tx lsdur_canif_transmit
+        integration/test_lsdur_canif_tx.c
     )
     add_controller_test(test_host_can_tx host_can_write
         integration/test_host_can_tx.c

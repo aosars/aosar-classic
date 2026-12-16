@@ -21,11 +21,15 @@ target_sources(aosar_host_can PUBLIC
 
 add_library(aosar_host INTERFACE)
 add_library(AOSAR::Host ALIAS aosar_host)
+# Requests and confirmations traverse the same archives in opposite orders.
+set(host_modules ${comm_targets} aosar_host_can)
+if(CMAKE_LINK_GROUP_USING_RESCAN_SUPPORTED)
+    set(host_modules "$<LINK_GROUP:RESCAN,${host_modules}>")
+endif()
 target_link_libraries(aosar_host INTERFACE
-    ${comm_targets}
+    ${host_modules}
     AOSAR::Det
     aosar_host_schm
-    aosar_host_can
     $<TARGET_OBJECTS:aosar_host_config>
 )
 add_dependencies(aosar_host aosar_check_config)
