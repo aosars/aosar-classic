@@ -3,13 +3,14 @@
 
 /**
  * @file PduR_LSduR.h
- * @brief Declare the synchronous receive callback from LSduR.
+ * @brief Declare receive and transmit callbacks from LSduR.
  */
 
 #ifndef PDUR_LSDUR_H
 #define PDUR_LSDUR_H
 
 #include "ComStack_Types.h"
+#include "Std_Types.h"
 
 /**
  * @brief Forward one received PDU to Com.
@@ -27,5 +28,17 @@
  * @see SWS_PduR_00362
  */
 void PduR_LSduRRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
+
+/**
+ * @brief Map a confirmation from LSduR to Com and preserve its result.
+ *
+ * @param[in] TxPduId Local confirmation handle selected by LSduR.
+ * @param[in] result E_OK for success or E_NOT_OK for failure.
+ * @note Reentrant for different TxPduId values only.
+ * @warning An offline router or invalid handle prevents forwarding.
+ *          Development detection stops execution on the host.
+ * @see SWS_PduR_00365
+ */
+void PduR_LSduRTxConfirmation(PduIdType TxPduId, Std_ReturnType result);
 
 #endif /* PDUR_LSDUR_H */

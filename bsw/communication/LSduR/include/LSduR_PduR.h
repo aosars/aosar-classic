@@ -1,0 +1,31 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file LSduR_PduR.h
+ * @brief Declare the transmit service called by PduR.
+ */
+
+#ifndef LSDUR_PDUR_H
+#define LSDUR_PDUR_H
+
+#include "ComStack_Types.h"
+#include "Std_Types.h"
+
+/**
+ * @brief Forward a direct transmit request to CanIf without buffering.
+ *
+ * @param[in] TxPduId Local source handle selected by PduR.
+ * @param[in] PduInfoPtr Non-null descriptor with SduLength readable bytes.
+ *                       Borrow both descriptor and payload until return.
+ * @retval E_OK CanIf accepted the request.
+ * @retval E_NOT_OK Request rejected locally or by CanIf.
+ * @note Reentrant for different TxPduId values only.
+ * @warning An offline router, invalid handle or null pointer prevents
+ *          forwarding. Development detection stops execution on the host.
+ * @see CP_SWS_LSduR_91009 (draft)
+ */
+Std_ReturnType LSduR_PduRTransmit(PduIdType TxPduId,
+                                  const PduInfoType *PduInfoPtr);
+
+#endif /* LSDUR_PDUR_H */

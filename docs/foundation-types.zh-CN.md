@@ -14,7 +14,7 @@
 | `Platform_Types.h` | C99 标准头与平台映射 | 标量、指针、CPU 属性 |
 | `Std_Types.h` | `Platform_Types.h` | 返回值、状态和开关 |
 | `ComStack_Types.h` | `Std_Types.h` | PDU 句柄、长度和描述符 |
-| `Can_GeneralTypes.h` | `Std_Types.h` | CAN ID、硬件句柄和邮箱 |
+| `Can_GeneralTypes.h` | `Std_Types.h`, `ComStack_Types.h` | CAN 收发类型 |
 
 按 [BSW General §7.1.18][bsw] 使用整数与布尔类型（`SWS_BSW_00120`、`SWS_BSW_00142`）。
 使用标准类型的模块头直接包含 `Std_Types.h`（`SWS_BSW_00024`）。
@@ -94,16 +94,16 @@ Windows x64 与 Linux x86-64 采用 `CPU_TYPE_64`、`LSB_FIRST`（寄存器第 0
 
 [CAN Driver §5.5](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANDriver.pdf#page=23)
 的 `SWS_Can_00436` 将 CAN 模块共享类型归入
-`Can_GeneralTypes.h`。首版选择以下[接收类型](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANDriver.pdf#page=54)。
+`Can_GeneralTypes.h`。收发共用以下[硬件类型](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANDriver.pdf#page=54)。
 
 - `Can_IdType`
   - **R26-11 约束**　`uint32`。最高两位 `00`、`01`、`10`、`11` 依次表示标准经典帧、标准 FD 帧、扩展经典帧、扩展
     FD 帧（`SWS_Can_00416`）。
-  - **v0.1 选择**　仅接受标准 Classical CAN 数据帧，ID 为 `0x000–0x7FF`。
-    先检查格式，禁止截取低 11 位后误匹配。
+  - **主机选择**　ID 为 `0x000–0x7FF`。接收仅支持经典 CAN。
+    发送由 `AOSAR_CAN_FD_FLAG` 选择 CAN FD，与载荷长度无关。
 - `Can_HwHandleType`
   - **R26-11 约束**　`uint8` 或 `uint16`。硬件对象数超过 255 时使用扩展范围（`SWS_Can_00429`）。
-  - **v0.1 选择**　主机两个 HRH 使用 `uint8`。目标按硬件对象总数、最大句柄和 MCAL 接口核对，所有相关模块统一取值。
+  - **主机选择**　HRH 和 HTH 共用 `uint8`。目标按硬件对象总数、最大句柄和 MCAL 接口核对，所有相关模块统一取值。
 - `Can_HwType`
   - **R26-11 约束**　`CanId` 为 `Can_IdType`，`Hoh` 为 `Can_HwHandleType`，
     `ControllerId` 为 `uint8`（`SWS_CAN_00496`）。
@@ -116,8 +116,11 @@ Windows x64 与 Linux x86-64 采用 `CPU_TYPE_64`、`LSB_FIRST`（寄存器第 0
 [CanIf §8.3.33](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=112)
 的 `SWS_CANIF_00006` 规定 `CanIf_RxIndication` 同步执行，返回 `void`，输入为
 `const Can_HwType*` 和
-`const PduInfoType*`。主机串行用例只能验证功能，可重入性仍需单独验证。错误状态类型留待接入控制器错误处理时引入，发送描述
-`Can_PduType` 留到 v0.2。
+`const PduInfoType*`。主机串行用例只能验证功能，可重入性仍需单独验证。错误状态类型留待接入控制器错误处理时引入。
+
+[发送描述符](../bsw/include/Can_GeneralTypes.h) `Can_PduType` 使用 `PduIdType` 保存
+`swPduHandle`（`SWS_Can_00415`）。`CAN_BUSY` 是 `Std_ReturnType` 的扩展值
+`0x02`（`SWS_Can_00039`）。数据寿命见[发送契约](tx-contract.zh-CN.md)。
 
 ## 移植验证
 

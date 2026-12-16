@@ -3,13 +3,14 @@
 
 /**
  * @file LSduR_CanIf.h
- * @brief Declare the synchronous receive callback from CanIf.
+ * @brief Declare receive and transmit callbacks from CanIf.
  */
 
 #ifndef LSDUR_CANIF_H
 #define LSDUR_CANIF_H
 
 #include "ComStack_Types.h"
+#include "Std_Types.h"
 
 /**
  * @brief Forward one received PDU to PduR.
@@ -27,5 +28,17 @@
  * @see CP_SWS_LSduR_91011
  */
 void LSduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
+
+/**
+ * @brief Map a confirmation from CanIf to PduR and preserve its result.
+ *
+ * @param[in] TxPduId Local confirmation handle selected by CanIf.
+ * @param[in] result E_OK for success or E_NOT_OK for failure.
+ * @note Reentrant for different TxPduId values only.
+ * @warning An offline router or invalid handle prevents forwarding.
+ *          Development detection stops execution on the host.
+ * @see CP_SWS_LSduR_91013 (draft)
+ */
+void LSduR_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result);
 
 #endif /* LSDUR_CANIF_H */

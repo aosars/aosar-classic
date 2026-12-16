@@ -3,11 +3,13 @@
 
 /**
  * @file PduR_Cfg.c
- * @brief Bind PduR receive handles for the host ECU.
+ * @brief Bind PduR receive and transmit handles for the host ECU.
  */
 
 #include "PduR_Cfg.h"
 #include "PduR_RxConfig.h"
+#include "PduR_TxConfig.h"
+#include "LSduR_Cfg.h"
 #include "Com_Cfg.h"
 #include "ComStack_Types.h"
 #include "Std_Types.h"
@@ -21,3 +23,20 @@ _Static_assert(sizeof(PduR_RxDestinations) ==
                    PDUR_RX_ROUTE_COUNT * sizeof(PduR_RxDestinations[0]),
                "Unexpected PduR table length");
 const uint32 PduR_RxDestinationCount = PDUR_RX_ROUTE_COUNT;
+
+const PduIdType PduR_TxDestinations[] = {
+    [PduRConf_PduRSrcPdu_Command] = LSduRConf_LSduRPathSourcePdu_Command,
+    [PduRConf_PduRSrcPdu_Limit] = LSduRConf_LSduRPathSourcePdu_Limit,
+};
+
+const PduIdType PduR_TxConfirmations[] = {
+    [PduRConf_PduRDestPdu_Command] = ComConf_ComIPdu_Command,
+    [PduRConf_PduRDestPdu_Limit] = ComConf_ComIPdu_Limit,
+};
+
+_Static_assert(sizeof(PduR_TxDestinations) ==
+                   PDUR_TX_ROUTE_COUNT * sizeof(PduR_TxDestinations[0]),
+               "Unexpected PduR_TxDestinations length");
+_Static_assert(sizeof(PduR_TxConfirmations) ==
+                   PDUR_TX_ROUTE_COUNT * sizeof(PduR_TxConfirmations[0]),
+               "Unexpected PduR_TxConfirmations length");

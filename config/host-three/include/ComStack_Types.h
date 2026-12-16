@@ -3,7 +3,7 @@
 
 /**
  * @file ComStack_Types.h
- * @brief Define PDU handles and descriptors for synchronous communication.
+ * @brief Define communication stack handles and PDU descriptors.
  */
 
 #ifndef COMSTACK_TYPES_H

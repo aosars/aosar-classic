@@ -171,7 +171,7 @@ void CanIf_RxIndication(const Can_HwType *Mailbox,
     if ((Mailbox->CanId & CANIF_FORMAT_MASK) != 0u) {
         return;
     }
-    if (Mailbox->CanId > CANIF_STANDARD_ID_MAX) {
+    if (Mailbox->CanId > AOSAR_CAN_STANDARD_ID_MAX) {
         CANIF_REPORT(CANIF_SID_RX_INDICATION, CANIF_E_PARAM_CANID);
         return;
     }
@@ -190,7 +190,7 @@ void CanIf_RxIndication(const Can_HwType *Mailbox,
         /* MinLength is a lower bound (SWS_CANIF_00026). The upper bound
          * comes from the host selection of Classical CAN. */
         if (PduInfoPtr->SduLength < filter->MinLength ||
-            PduInfoPtr->SduLength > CANIF_CLASSIC_MAX_LEN) {
+            PduInfoPtr->SduLength > AOSAR_CAN_CLASSIC_MAX_LEN) {
             /* A failed length check is a runtime error even with
              * development detection disabled (SWS_CANIF_00168). */
             (void)Det_ReportRuntimeError(CANIF_MODULE_ID, 0u,

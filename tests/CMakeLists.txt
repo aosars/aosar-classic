@@ -37,15 +37,19 @@ elseif(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     add_compile_options(-Wall -Wextra -Wpedantic -Werror)
 endif()
 
-add_library(check_interfaces OBJECT foundation_types.c receive_interfaces.c)
+add_library(check_interfaces OBJECT
+    foundation_types.c communication_interfaces.c
+)
 target_link_libraries(check_interfaces PRIVATE
-    ${comm_targets} AOSAR::Det aosar_comm_layouts
+    ${comm_targets} AOSAR::Det AOSAR::SchM
+    aosar_host_can aosar_comm_layouts
 )
 
 # Compile each public header as the only include in a separate translation unit.
 add_library(check_public_headers OBJECT public_macros.c)
 foreach(module IN ITEMS AOSAR::Types AOSAR::ConfigHeaders
-                        AOSAR::Det AOSAR::SchM ${comm_targets})
+                        AOSAR::Det AOSAR::SchM aosar_host_can
+                        ${comm_targets})
     target_link_libraries(check_public_headers PRIVATE ${module})
     get_target_property(headers ${module} HEADER_SET)
     foreach(header IN LISTS headers)

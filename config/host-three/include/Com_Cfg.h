@@ -31,4 +31,16 @@
 #define ComConf_ComSignal_BatteryState   3u
 #define ComConf_ComSignal_BatteryVoltage 4u
 
+/** @brief Transmit I-PDUs indexed by local confirmation handle. */
+#define COM_TX_IPDU_COUNT       2u
+#define ComConf_ComIPdu_Command 0u
+#define ComConf_ComIPdu_FdData  1u
+
+/** @brief Application transmit handles follow the receive range. */
+#define COM_TX_SIGNAL_COUNT            4u
+#define ComConf_ComSignal_CommandState (COM_RX_SIGNAL_COUNT + 0u)
+#define ComConf_ComSignal_CommandValue (COM_RX_SIGNAL_COUNT + 1u)
+#define ComConf_ComSignal_CommandByte  (COM_RX_SIGNAL_COUNT + 2u)
+#define ComConf_ComSignal_FdByte       (COM_RX_SIGNAL_COUNT + 3u)
+
 #endif /* COM_CFG_H */

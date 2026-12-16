@@ -3,7 +3,7 @@
 
 /**
  * @file Com.h
- * @brief Declare immediate reception and reads of ungrouped signals.
+ * @brief Declare Com services for ungrouped signals.
  */
 
 #ifndef COM_H
@@ -31,7 +31,7 @@
 /** @} */
 
 /**
- * @brief Com signal handle, independent of the receive I-PDU handle.
+ * @brief Application signal handle in the shared receive and transmit range.
  * @see SWS_Com_00820
  */
 typedef uint16 Com_SignalIdType;
@@ -93,5 +93,32 @@ void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
  * @see SWS_Com_00198
  */
 uint8 Com_ReceiveSignal(Com_SignalIdType SignalId, void *SignalDataPtr);
+
+/**
+ * @brief Pack a signal into its I-PDU and apply its transfer property.
+ *
+ * @param[in] SignalId Configured transmit signal handle.
+ * @param[in] SignalDataPtr Non-null, aligned pointer to a readable uint8
+ *                          or uint16 of the configured type, borrowed until
+ *                          return. The value must fit the encoded width.
+ * @retval E_OK Update accepted. Transmission may still fail.
+ * @retval COM_SERVICE_NOT_AVAILABLE Service unavailable or input rejected.
+ * @note Reentrant. The host schedules triggered writes on the next tick.
+ * @warning Development detection stops the host on invalid arguments or
+ *          uninitialized access.
+ * @see SWS_Com_00197
+ */
+uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr);
+
+/**
+ * @brief Process the result of an earlier I-PDU transmission.
+ *
+ * @param[in] TxPduId Com transmit I-PDU handle selected by PduR.
+ * @param[in] result E_OK ends deadline monitoring. E_NOT_OK reports failure.
+ * @note Reentrant for different TxPduId values only. The host serializes
+ *       callbacks with transmit scheduling. Ignore stopped I-PDUs.
+ * @see SWS_Com_00124
+ */
+void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result);
 
 #endif /* COM_H */

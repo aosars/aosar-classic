@@ -1,0 +1,31 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file PduR_Com.h
+ * @brief Declare the transmit service called by Com.
+ */
+
+#ifndef PDUR_COM_H
+#define PDUR_COM_H
+
+#include "ComStack_Types.h"
+#include "Std_Types.h"
+
+/**
+ * @brief Forward a direct transmit request to LSduR without buffering.
+ *
+ * @param[in] TxPduId Local source handle selected by Com.
+ * @param[in] PduInfoPtr Non-null descriptor with SduLength readable bytes.
+ *                       Borrow both descriptor and payload until return.
+ * @retval E_OK LSduR accepted the request.
+ * @retval E_NOT_OK Request rejected locally or by LSduR.
+ * @note Reentrant for different TxPduId values only.
+ * @warning An offline router, invalid handle or null pointer prevents
+ *          forwarding. Development detection stops execution on the host.
+ * @see SWS_PduR_00406
+ */
+Std_ReturnType PduR_ComTransmit(PduIdType TxPduId,
+                                const PduInfoType *PduInfoPtr);
+
+#endif /* PDUR_COM_H */

@@ -22,4 +22,11 @@
 #define PduRConf_PduRSrcPdu_MotionRoute 0u
 #define PduRConf_PduRSrcPdu_StatusRoute 1u
 
+/** @brief Direct transmit routes and local confirmation handles. */
+#define PDUR_TX_ROUTE_COUNT          2u
+#define PduRConf_PduRSrcPdu_Command  1u
+#define PduRConf_PduRSrcPdu_Limit    0u
+#define PduRConf_PduRDestPdu_Command 0u
+#define PduRConf_PduRDestPdu_Limit   1u
+
 #endif /* PDUR_CFG_H */

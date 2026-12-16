@@ -14,12 +14,6 @@
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 
-/** @name Standard Classical CAN limits used at setup and reception
- * @{ */
-#define CANIF_STANDARD_ID_MAX 0x7FFu
-#define CANIF_CLASSIC_MAX_LEN 8u
-/** @} */
-
 /** @brief Exact receive key and length threshold for one standard frame. */
 typedef struct
 {
@@ -43,8 +37,9 @@ extern const uint32 CanIf_RxPduCount;
 static inline boolean CanIf_IsValidRxFilter(const CanIf_RxPduConfigType *filter)
 {
     return filter->Hrh < CANIF_HRH_COUNT &&
-           filter->CanId <= CANIF_STANDARD_ID_MAX && filter->MinLength > 0u &&
-           filter->MinLength <= CANIF_CLASSIC_MAX_LEN;
+           filter->CanId <= AOSAR_CAN_STANDARD_ID_MAX &&
+           filter->MinLength > 0u &&
+           filter->MinLength <= AOSAR_CAN_CLASSIC_MAX_LEN;
 }
 
 /**

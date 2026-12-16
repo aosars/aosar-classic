@@ -3,12 +3,15 @@
 
 /**
  * @file Com_Cfg.c
- * @brief Bind Com receive handles for the host ECU.
+ * @brief Bind Com receive and transmit handles for the host ECU.
  */
 
 #include "Com_Cfg.h"
+#include "Com.h"
 #include "Com_Config.h"
 #include "Com_RxConfig.h"
+#include "Com_TxConfig.h"
+#include "PduR_Cfg.h"
 #include "Std_Types.h"
 
 const Com_IPduConfigType Com_RxIPdus[] = {
@@ -47,3 +50,70 @@ _Static_assert(sizeof(Com_RxSignalConfigs) ==
                "Unexpected Com signal count");
 const uint32 Com_RxIPduCount = COM_RX_IPDU_COUNT;
 const uint32 Com_RxSignalCount = COM_RX_SIGNAL_COUNT;
+
+const Com_TxIPduConfigType Com_TxIPdus[] = {
+    [ComConf_ComIPdu_Command] = {
+        .Layout = { .Length = 3u, .FirstRef = 0u, .SignalCount = 3u },
+        .PduRId = PduRConf_PduRSrcPdu_Command,
+        .FirstTimeoutTicks = 5u,
+        .TimeoutTicks = 3u,
+    },
+    [ComConf_ComIPdu_Limit] = {
+        .Layout = { .Length = 2u, .FirstRef = 3u, .SignalCount = 1u },
+        .PduRId = PduRConf_PduRSrcPdu_Limit,
+        .FirstTimeoutTicks = 5u,
+        .TimeoutTicks = 3u,
+    }
+};
+
+const Com_SignalIdType Com_TxSignalRefs[] = {
+    ComConf_ComSignal_CommandByte,
+    ComConf_ComSignal_CommandState,
+    ComConf_ComSignal_CommandValue,
+    ComConf_ComSignal_LimitValue,
+};
+
+const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
+    [ComConf_ComSignal_CommandState - COM_RX_SIGNAL_COUNT] = {
+        .Layout = {
+            .BitPosition = 0u, .BitSize = 4u,
+            .Endianness = COM_LITTLE_ENDIAN,
+            .Type = COM_UINT8, .InitialValue = 1u,
+        },
+        .TransferProperty = COM_PENDING,
+    },
+    [ComConf_ComSignal_CommandValue - COM_RX_SIGNAL_COUNT] = {
+        .Layout = {
+            .BitPosition = 4u, .BitSize = 12u,
+            .Endianness = COM_LITTLE_ENDIAN,
+            .Type = COM_UINT16, .InitialValue = 0u,
+        },
+        .TransferProperty = COM_PENDING,
+    },
+    [ComConf_ComSignal_CommandByte - COM_RX_SIGNAL_COUNT] = {
+        .Layout = {
+            .BitPosition = 16u, .BitSize = 8u,
+            .Endianness = COM_LITTLE_ENDIAN,
+            .Type = COM_UINT8, .InitialValue = 0x7Eu,
+        },
+        .TransferProperty = COM_TRIGGERED,
+    },
+    [ComConf_ComSignal_LimitValue - COM_RX_SIGNAL_COUNT] = {
+        .Layout = {
+            .BitPosition = 7u, .BitSize = 16u,
+            .Endianness = COM_BIG_ENDIAN,
+            .Type = COM_UINT16, .InitialValue = 0u,
+        },
+        .TransferProperty = COM_TRIGGERED,
+    }
+};
+
+_Static_assert(sizeof(Com_TxIPdus) ==
+                   COM_TX_IPDU_COUNT * sizeof(Com_TxIPdus[0]),
+               "Unexpected Com_TxIPdus length");
+_Static_assert(sizeof(Com_TxSignalRefs) ==
+                   COM_TX_SIGNAL_COUNT * sizeof(Com_TxSignalRefs[0]),
+               "Unexpected Com_TxSignalRefs length");
+_Static_assert(sizeof(Com_TxSignalConfigs) ==
+                   COM_TX_SIGNAL_COUNT * sizeof(Com_TxSignalConfigs[0]),
+               "Unexpected Com_TxSignalConfigs length");

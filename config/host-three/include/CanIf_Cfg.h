@@ -27,4 +27,13 @@
 #define CanIfConf_CanIfRxPduCfg_WheelData     1u
 #define CanIfConf_CanIfRxPduCfg_BatteryData   2u
 
+/**
+ * @brief One HTH following all HRHs.
+ * @see ECUC_Can_00326
+ */
+#define CANIF_HTH                       CANIF_HRH_COUNT
+#define CANIF_TX_PDU_COUNT              2u
+#define CanIfConf_CanIfTxPduCfg_Command 0u
+#define CanIfConf_CanIfTxPduCfg_FdData  1u
+
 #endif /* CANIF_CFG_H */

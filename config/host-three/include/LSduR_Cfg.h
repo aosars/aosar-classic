@@ -23,4 +23,11 @@
 #define LSduRConf_LSduRPathSourcePdu_WheelData     2u
 #define LSduRConf_LSduRPathSourcePdu_BatteryData   0u
 
+/** @brief Direct transmit routes and local confirmation handles. */
+#define LSDUR_TX_ROUTE_COUNT                      2u
+#define LSduRConf_LSduRPathSourcePdu_Command      0u
+#define LSduRConf_LSduRPathSourcePdu_FdData       1u
+#define LSduRConf_LSduRPathDestinationPdu_Command 1u
+#define LSduRConf_LSduRPathDestinationPdu_FdData  0u
+
 #endif /* LSDUR_CFG_H */

@@ -5,9 +5,28 @@ English | [简体中文](README.zh-CN.md) |
 [Roadmap](../docs/roadmap.md)
 
 The [default tables](host/src/) and [YAML draft](examples/host-rx.yaml)
-describe the same two routes. Run `cmake --workflow --preset host-three`
-to check a [second handwritten ECU](host-three/) with three routes on one
+describe the same two receive routes. Run `cmake --workflow --preset host-three`
+to check a [second handwritten ECU](host-three/) with three receive routes on one
 HRH and LSduR input handles distinct from CanIf filter indices.
+
+## Handwritten transmit configuration
+
+The [transmit contract](../docs/tx-contract.md) uses separate request and
+confirmation mappings. The build follows both paths back to the originating
+Com I-PDU. A receive-only ECU can omit all transmit tables.
+
+| ECU | I-PDU | CAN ID | HTH | Trigger |
+| --- | --- | --- | --- | --- |
+| `host` | Command | `0x321` | 2 | `CommandByte` |
+| `host` | Limit | `0x322` | 2 | `LimitValue` |
+| `host-three` | Command | `0x421` | 1 | `CommandByte` |
+| `host-three` | FdData | `0x422` (FD) | 1 | `FdByte` |
+
+`CommandState` and `CommandValue` only update data. Transmit signal handles
+follow receive handles. Subtract `COM_RX_SIGNAL_COUNT` to index the transmit
+table. Each direction numbers its I-PDUs separately.
+Reserved deadlines are 5 ticks of `Com_MainFunctionTx_Host` initially and 3
+thereafter. Monitoring is inactive.
 
 ## Default ECU and YAML draft
 

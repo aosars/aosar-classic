@@ -9,19 +9,27 @@
 #ifndef CAN_GENERAL_TYPES_H
 #define CAN_GENERAL_TYPES_H
 
+#include "ComStack_Types.h"
 #include "Std_Types.h"
 
 /**
  * @brief Encoded arbitration ID and frame format.
  *
- * Bit 31 selects extended IDs and bit 30 selects FD. Both bits must be
- * clear for the standard Classical CAN frames accepted by the host.
+ * Bit 31 selects extended IDs. Bit 30 selects FD even for short frames.
  * @see SWS_Can_00416
  */
 typedef uint32 Can_IdType;
 
+/** @name Host frame format and payload limits in bytes
+ * @{ */
+#define AOSAR_CAN_FD_FLAG         0x40000000u
+#define AOSAR_CAN_STANDARD_ID_MAX 0x7FFu
+#define AOSAR_CAN_CLASSIC_MAX_LEN 8u
+#define AOSAR_CAN_FD_MAX_LEN      64u
+/** @} */
+
 /**
- * @brief Hardware object handle for the two host HRHs.
+ * @brief Shared HRH and HTH number space.
  * @see SWS_Can_00429
  */
 typedef uint8 Can_HwHandleType;
@@ -48,5 +56,23 @@ typedef struct
     Can_HwHandleType Hoh; /**< Receive hardware object on this controller. */
     uint8 ControllerId;   /**< Controller that received the frame. */
 } Can_HwType;
+
+/**
+ * @brief No transmit mailbox available.
+ * @see SWS_Can_00039
+ */
+#define CAN_BUSY 0x02u
+
+/**
+ * @brief Transmit request borrowed by Can_Write until it returns.
+ * @see SWS_Can_00415
+ */
+typedef struct
+{
+    PduIdType swPduHandle; /**< Handle returned to CanIf on success. */
+    uint8 length;          /**< Payload length in bytes, independent of DLC. */
+    Can_IdType id;         /**< Encoded arbitration ID and frame format. */
+    uint8 *sdu;            /**< Read-only for direct transmission. */
+} Can_PduType;
 
 #endif /* CAN_GENERAL_TYPES_H */

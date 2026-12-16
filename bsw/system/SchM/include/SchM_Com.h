@@ -3,7 +3,7 @@
 
 /**
  * @file SchM_Com.h
- * @brief Declare the exclusive area for Com receive signal storage.
+ * @brief Declare Com exclusive areas and the host transmit schedule.
  */
 
 #ifndef SCHM_COM_H
@@ -28,5 +28,14 @@ void SchM_Enter_Com_RxSignal(void);
  * @see SWS_Rte_07253
  */
 void SchM_Exit_Com_RxSignal(void);
+
+/**
+ * @brief Process pending transmissions and deadlines for the Host instance.
+ *
+ * @note Non-reentrant. The scheduler calls this once per transmit tick.
+ *       Return without reporting an error before Com initialization.
+ * @see SWS_Com_00399
+ */
+void Com_MainFunctionTx_Host(void);
 
 #endif /* SCHM_COM_H */

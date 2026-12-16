@@ -12,14 +12,18 @@ For the serial host, `AOSAR::Host` supplies the `RxSignal` binding and
 
 | CMake target | Public interface | Read-only configuration |
 | --- | --- | --- |
-| `AOSAR::CanIf` | [`CanIf.h`][canif] | [`CanIf_RxConfig.h`][canif-cfg] |
-| `AOSAR::LSduR` | [`LSduR.h`][lsdur] | [`LSduR_RxConfig.h`][lsdur-cfg] |
-| `AOSAR::PduR` | [`PduR.h`][pdur] | [`PduR_RxConfig.h`][pdur-cfg] |
-| `AOSAR::Com` | [`Com.h`][com] | [`Com_RxConfig.h`][com-cfg] |
+| `AOSAR::CanIf` | [`CanIf.h`][canif] | [Rx][canif-cfg] / [Tx][canif-tx] |
+| `AOSAR::LSduR` | [`LSduR.h`][lsdur] | [Rx][lsdur-cfg] / [Tx][lsdur-tx] |
+| `AOSAR::PduR` | [`PduR.h`][pdur] | [Rx][pdur-cfg] / [Tx][pdur-tx] |
+| `AOSAR::Com` | [`Com.h`][com] | [Rx][com-cfg] / [Tx][com-tx] |
 
-LSduR and PduR also declare their receive callbacks in
+Routers declare transmit requests in
+[`PduR_Com.h`](communication/PduR/include/PduR_Com.h) and
+[`LSduR_PduR.h`](communication/LSduR/include/LSduR_PduR.h), and receive
+and confirmation callbacks in
 [`LSduR_CanIf.h`](communication/LSduR/include/LSduR_CanIf.h) and
-[`PduR_LSduR.h`](communication/PduR/include/PduR_LSduR.h), respectively.
+[`PduR_LSduR.h`](communication/PduR/include/PduR_LSduR.h).
+[Transmit services](../docs/tx-contract.md) are declarations only.
 
 ## Directory layout and module ownership
 
@@ -56,3 +60,7 @@ decision and review trigger.
 [pdur-cfg]: communication/PduR/config/PduR_RxConfig.h
 [com]: communication/Com/include/Com.h
 [com-cfg]: communication/Com/config/Com_RxConfig.h
+[canif-tx]: communication/CanIf/config/CanIf_TxConfig.h
+[lsdur-tx]: communication/LSduR/config/LSduR_TxConfig.h
+[pdur-tx]: communication/PduR/config/PduR_TxConfig.h
+[com-tx]: communication/Com/config/Com_TxConfig.h

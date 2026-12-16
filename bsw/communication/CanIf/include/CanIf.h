@@ -3,7 +3,7 @@
 
 /**
  * @file CanIf.h
- * @brief Declare controller indications, PDU mode control and reception.
+ * @brief Declare controller indications, PDU modes and CAN data services.
  */
 
 #ifndef CANIF_H
@@ -17,32 +17,37 @@
 #define CANIF_MODULE_ID 60u
 
 /** @name CanIf diagnostic codes
- * Only invalid length is a runtime error.
+ * Length and stopped-channel reports are runtime errors.
  * @{ */
-#define CANIF_E_PARAM_CANID         10u
-#define CANIF_E_PARAM_HOH           12u
-#define CANIF_E_PARAM_CONTROLLERID  15u
-#define CANIF_E_PARAM_POINTER       20u
-#define CANIF_E_PARAM_CTRLMODE      21u
-#define CANIF_E_PARAM_PDU_MODE      22u
-#define CANIF_E_UNINIT              30u
-#define CANIF_E_INVALID_DATA_LENGTH 61u
-#define CANIF_E_INIT_FAILED         80u
+#define CANIF_E_PARAM_CANID           10u
+#define CANIF_E_PARAM_HOH             12u
+#define CANIF_E_PARAM_LPDU            13u
+#define CANIF_E_PARAM_CONTROLLERID    15u
+#define CANIF_E_PARAM_POINTER         20u
+#define CANIF_E_PARAM_CTRLMODE        21u
+#define CANIF_E_PARAM_PDU_MODE        22u
+#define CANIF_E_UNINIT                30u
+#define CANIF_E_INVALID_TXPDUID       50u
+#define CANIF_E_INVALID_DATA_LENGTH   61u
+#define CANIF_E_DATA_LENGTH_MISMATCH  62u
+#define CANIF_E_STOPPED               70u
+#define CANIF_E_INIT_FAILED           80u
+#define CANIF_E_TXPDU_LENGTH_EXCEEDED 90u
 /** @} */
 
 /** @brief Opaque configuration type for the CanIf initialization service. */
 typedef struct CanIf_ConfigType CanIf_ConfigType;
 
 /**
- * @brief PDU mode on the single host channel. Transmission is unavailable.
+ * @brief PDU mode on the single host channel.
  * @see SWS_CANIF_00137
  */
 typedef enum
 {
-    CANIF_OFFLINE = 0x00,           /**< Block reception. */
+    CANIF_OFFLINE = 0x00,           /**< Block both directions. */
     CANIF_TX_OFFLINE = 0x01,        /**< Permit reception when started. */
     CANIF_TX_OFFLINE_ACTIVE = 0x02, /**< Unsupported by the host. */
-    CANIF_ONLINE = 0x03             /**< Also permits reception when started. */
+    CANIF_ONLINE = 0x03             /**< Permit both directions when started. */
 } CanIf_PduModeType;
 
 /**
@@ -113,5 +118,32 @@ Std_ReturnType CanIf_SetPduMode(uint8 ControllerId,
  */
 void CanIf_RxIndication(const Can_HwType *Mailbox,
                         const PduInfoType *PduInfoPtr);
+
+/**
+ * @brief Submit a standard Classical CAN frame without software buffering.
+ *
+ * @param[in] TxPduId CanIf transmit handle for the selected HTH and CAN ID.
+ * @param[in] PduInfoPtr Non-null descriptor and payload borrowed until return.
+ *                       SduLength counts readable bytes, excluding metadata.
+ * @retval E_OK Driver accepted the frame for asynchronous transmission.
+ * @retval E_NOT_OK Invalid request, inactive channel or driver rejection.
+ * @note Reentrant for different TxPduId values only.
+ * @warning Invalid length raises a runtime report. Development errors
+ *          terminate execution on the host when detection is enabled.
+ * @see SWS_CANIF_00005
+ */
+Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr);
+
+/**
+ * @brief Complete an outstanding write and forward success to LSduR.
+ *
+ * @param[in] CanTxPduId Software handle saved by Can_Write.
+ * @note Reentrant driver callback. The host serializes all completions.
+ *       Ignore a valid handle without an outstanding write.
+ * @warning Invalid handles and uninitialized calls cannot reach LSduR.
+ *          Development detection terminates execution on the host.
+ * @see SWS_CANIF_00007
+ */
+void CanIf_TxConfirmation(PduIdType CanTxPduId);
 
 #endif /* CANIF_H */

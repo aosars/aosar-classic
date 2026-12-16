@@ -23,4 +23,11 @@
 #define PduRConf_PduRSrcPdu_StatusRoute  0u
 #define PduRConf_PduRSrcPdu_BatteryRoute 2u
 
+/** @brief Direct transmit routes and local confirmation handles. */
+#define PDUR_TX_ROUTE_COUNT          2u
+#define PduRConf_PduRSrcPdu_Command  0u
+#define PduRConf_PduRSrcPdu_FdData   1u
+#define PduRConf_PduRDestPdu_Command 1u
+#define PduRConf_PduRDestPdu_FdData  0u
+
 #endif /* PDUR_CFG_H */

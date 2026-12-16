@@ -59,3 +59,9 @@ _Static_assert(offsetof(Can_HwType, CanId) < offsetof(Can_HwType, Hoh) &&
                    offsetof(Can_HwType, Hoh) <
                        offsetof(Can_HwType, ControllerId),
                "CAN hardware object field order");
+_Static_assert(CAN_BUSY == 0x02u, "CAN driver busy result");
+_Static_assert(offsetof(Can_PduType, swPduHandle) <
+                       offsetof(Can_PduType, length) &&
+                   offsetof(Can_PduType, length) < offsetof(Can_PduType, id) &&
+                   offsetof(Can_PduType, id) < offsetof(Can_PduType, sdu),
+               "CAN transmit descriptor field order");

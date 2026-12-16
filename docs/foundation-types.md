@@ -15,7 +15,7 @@ and vendor extensions out of platform, standard and communication stack types
 | `Platform_Types.h` | C99 headers and platform mapping | Scalars and CPU |
 | `Std_Types.h` | `Platform_Types.h` | Results, states, switches |
 | `ComStack_Types.h` | `Std_Types.h` | PDU handles, lengths and buffers |
-| `Can_GeneralTypes.h` | `Std_Types.h` | CAN IDs, handles and mailboxes |
+| `Can_GeneralTypes.h` | `Std_Types.h`, `ComStack_Types.h` | CAN I/O types |
 
 Use integer and boolean types per [BSW General §7.1.18][bsw]
 (`SWS_BSW_00120`, `SWS_BSW_00142`). Module headers using standard types include
@@ -126,20 +126,20 @@ header, remove the handwritten copy and preserve the types and members above.
 
 `SWS_Can_00436` in
 [CAN Driver §5.5](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANDriver.pdf#page=23)
-assigns shared CAN types to `Can_GeneralTypes.h`. The initial scope covers these
-[receive types](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANDriver.pdf#page=54).
+assigns shared CAN types to `Can_GeneralTypes.h`. Both directions use these
+[hardware types](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANDriver.pdf#page=54).
 
 - `Can_IdType`
   - **R26-11 constraint** — `uint32`. The two high bits `00`, `01`, `10`, `11`
     encode standard Classical CAN, standard FD, extended Classical CAN and
     extended FD respectively (`SWS_Can_00416`).
-  - **v0.1 choice** — Accept only standard Classical CAN data frames with IDs
-    in `0x000–0x7FF`. Check the format before matching to prevent false
-    matches on the low 11 bits.
+  - **Host choice** — Use IDs in `0x000–0x7FF`. Reception accepts only
+    Classical CAN. For transmission, `AOSAR_CAN_FD_FLAG` selects CAN FD
+    independently of the payload length.
 - `Can_HwHandleType`
   - **R26-11 constraint** — `uint8` or `uint16`. Use the extended range for
     more than 255 hardware objects (`SWS_Can_00429`).
-  - **v0.1 choice** — Use `uint8` for the two host HRHs. On target, check
+  - **Host choice** — Use `uint8` for host HRHs and the HTH. On target, check
     total hardware objects, highest handle and MCAL interface. Use the same
     mapping in every participating module.
 - `Can_HwType`
@@ -158,8 +158,12 @@ assigns shared CAN types to `Can_GeneralTypes.h`. The initial scope covers these
 specifies synchronous `CanIf_RxIndication` with a `void` return and inputs of
 type `const Can_HwType*` and `const PduInfoType*`. Serial host cases establish
 functional behavior only. Reentrancy needs separate evidence. Defer the error
-state type until error handling is integrated and reserve `Can_PduType` for
-transmission until v0.2.
+state type until error handling is integrated.
+
+The [transmit descriptor](../bsw/include/Can_GeneralTypes.h) `Can_PduType`
+uses `PduIdType` for `swPduHandle` (`SWS_Can_00415`). `CAN_BUSY` extends
+`Std_ReturnType` with `0x02` (`SWS_Can_00039`). See the
+[transmit contract](tx-contract.md) for data lifetime.
 
 ## Porting checks
 

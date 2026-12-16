@@ -52,7 +52,7 @@ target_link_libraries(aosar_host_config PRIVATE
 
 # Check the actual tables on native builds, including non-test consumers.
 if(NOT CMAKE_CROSSCOMPILING)
-    add_executable(aosar_check_config check_rx.c)
+    add_executable(aosar_check_config check_config.c)
     aosar_configure_c11(aosar_check_config)
     target_link_libraries(aosar_check_config PRIVATE
         aosar_host_config AOSAR::ConfigHeaders aosar_comm_layouts

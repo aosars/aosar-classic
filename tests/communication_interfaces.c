@@ -2,25 +2,33 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
 /**
- * @file receive_interfaces.c
- * @brief Check receive callback signatures and read-only table types.
+ * @file communication_interfaces.c
+ * @brief Check communication services, callbacks and read-only tables.
  */
 
 #include "acceptance/rx_trace.h"
 
+#include "Can.h"
 #include "Can_GeneralTypes.h"
+#include "SchM_Com.h"
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 #include "Det.h"
 #include "CanIf.h"
 #include "CanIf_RxConfig.h"
+#include "CanIf_TxConfig.h"
 #include "LSduR_CanIf.h"
 #include "LSduR_RxConfig.h"
+#include "LSduR_TxConfig.h"
+#include "LSduR_PduR.h"
 #include "PduR_LSduR.h"
 #include "PduR_RxConfig.h"
+#include "PduR_TxConfig.h"
+#include "PduR_Com.h"
 #include "Com.h"
 #include "Com_Config.h"
 #include "Com_RxConfig.h"
+#include "Com_TxConfig.h"
 
 /* Check declarations without linking any callbacks or configuration objects. */
 #define CHECK_POINTER(expr, expected) \
@@ -56,3 +64,30 @@ CHECK_POINTER(&PduR_RxDestinations[0], const PduIdType *);
 CHECK_POINTER(&Com_RxIPdus[0], const Com_IPduConfigType *);
 CHECK_POINTER(&Com_RxSignalRefs[0], const Com_SignalIdType *);
 CHECK_POINTER(&Com_RxSignalConfigs[0], const Com_SignalConfigType *);
+
+/** @brief Direct 1:1 request shared by the routers and CanIf. */
+typedef Std_ReturnType (*transmit)(PduIdType, const PduInfoType *);
+
+/** @brief Upper layers receive the result along with the local handle. */
+typedef void (*confirmation)(PduIdType, Std_ReturnType);
+
+CHECK_POINTER(&Com_SendSignal, uint8 (*)(Com_SignalIdType, const void *));
+CHECK_POINTER(&Com_MainFunctionTx_Host, void (*)(void));
+CHECK_POINTER(&PduR_ComTransmit, transmit);
+CHECK_POINTER(&LSduR_PduRTransmit, transmit);
+CHECK_POINTER(&CanIf_Transmit, transmit);
+CHECK_POINTER(&Can_Write,
+              Std_ReturnType (*)(Can_HwHandleType, const Can_PduType *));
+CHECK_POINTER(&CanIf_TxConfirmation, void (*)(PduIdType));
+CHECK_POINTER(&LSduR_CanIfTxConfirmation, confirmation);
+CHECK_POINTER(&PduR_LSduRTxConfirmation, confirmation);
+CHECK_POINTER(&Com_TxConfirmation, confirmation);
+
+CHECK_POINTER(&CanIf_TxPdus[0], const CanIf_TxPduConfigType *);
+CHECK_POINTER(&LSduR_TxDestinations[0], const PduIdType *);
+CHECK_POINTER(&LSduR_TxConfirmations[0], const PduIdType *);
+CHECK_POINTER(&PduR_TxDestinations[0], const PduIdType *);
+CHECK_POINTER(&PduR_TxConfirmations[0], const PduIdType *);
+CHECK_POINTER(&Com_TxIPdus[0], const Com_TxIPduConfigType *);
+CHECK_POINTER(&Com_TxSignalRefs[0], const Com_SignalIdType *);
+CHECK_POINTER(&Com_TxSignalConfigs[0], const Com_TxSignalConfigType *);

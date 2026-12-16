@@ -10,13 +10,16 @@
 
 | CMake 目标 | 公共接口 | 只读配置 |
 | --- | --- | --- |
-| `AOSAR::CanIf` | [`CanIf.h`][canif] | [`CanIf_RxConfig.h`][canif-cfg] |
-| `AOSAR::LSduR` | [`LSduR.h`][lsdur] | [`LSduR_RxConfig.h`][lsdur-cfg] |
-| `AOSAR::PduR` | [`PduR.h`][pdur] | [`PduR_RxConfig.h`][pdur-cfg] |
-| `AOSAR::Com` | [`Com.h`][com] | [`Com_RxConfig.h`][com-cfg] |
+| `AOSAR::CanIf` | [`CanIf.h`][canif] | [Rx][canif-cfg] / [Tx][canif-tx] |
+| `AOSAR::LSduR` | [`LSduR.h`][lsdur] | [Rx][lsdur-cfg] / [Tx][lsdur-tx] |
+| `AOSAR::PduR` | [`PduR.h`][pdur] | [Rx][pdur-cfg] / [Tx][pdur-tx] |
+| `AOSAR::Com` | [`Com.h`][com] | [Rx][com-cfg] / [Tx][com-tx] |
 
-LSduR 和 PduR 分别在 [`LSduR_CanIf.h`](communication/LSduR/include/LSduR_CanIf.h)
-和 [`PduR_LSduR.h`](communication/PduR/include/PduR_LSduR.h) 中声明接收回调。
+路由模块在 [`PduR_Com.h`](communication/PduR/include/PduR_Com.h) 和
+[`LSduR_PduR.h`](communication/LSduR/include/LSduR_PduR.h) 声明发送请求，
+在 [`LSduR_CanIf.h`](communication/LSduR/include/LSduR_CanIf.h) 和
+[`PduR_LSduR.h`](communication/PduR/include/PduR_LSduR.h) 声明接收和确认回调。
+[发送接口](../docs/tx-contract.zh-CN.md)目前只有声明。
 
 ## 目录与模块归属
 
@@ -47,3 +50,7 @@ LSduR 和 PduR 分别在 [`LSduR_CanIf.h`](communication/LSduR/include/LSduR_Can
 [pdur-cfg]: communication/PduR/config/PduR_RxConfig.h
 [com]: communication/Com/include/Com.h
 [com-cfg]: communication/Com/config/Com_RxConfig.h
+[canif-tx]: communication/CanIf/config/CanIf_TxConfig.h
+[lsdur-tx]: communication/LSduR/config/LSduR_TxConfig.h
+[pdur-tx]: communication/PduR/config/PduR_TxConfig.h
+[com-tx]: communication/Com/config/Com_TxConfig.h

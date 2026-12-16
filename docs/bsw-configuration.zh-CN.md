@@ -31,7 +31,7 @@
 - 按[被调用方的句柄][canif]分派。每个 CanIf 过滤项显式指定 LSduR 输入句柄，独立于过滤表下标。
   LSduR 和 PduR 通过目标符号解析路由，避免读取下游私有表。调用方使用
   [配置符号][symbols]，例如 `ComConf_ComSignal_StatusByte`。
-- 主机构建时[检查所选表](../config/check_rx.c)的过滤键、路由和信号布局。
+- 主机构建时[检查所选表](../config/check_config.c)的过滤键、路由和信号布局。
   启动时核对设备资源，各模块检查本地配置。运行时检查状态、句柄和实际长度。
 - CMake 为模块和调用方显式设置 `AOSAR_<MODULE>_DEV_ERROR_DETECT` 对应的开关。
   未指定时默认关闭，仍须[报告运行时错误][errors]。

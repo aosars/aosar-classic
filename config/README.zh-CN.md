@@ -3,9 +3,25 @@
 [English](README.md) | 简体中文 |
 [BSW 配置与 CMake 集成](../docs/bsw-configuration.zh-CN.md) | [路线图](../docs/roadmap.zh-CN.md)
 
-[默认手写表](host/src/)和 [YAML 草案](examples/host-rx.yaml)描述同一组双路由。
+[默认手写表](host/src/)和 [YAML 草案](examples/host-rx.yaml)描述相同的两条接收路由。
 运行 `cmake --workflow --preset host-three` 验证[三路由配置](host-three/)。
 三条路由共用一个 HRH，LSduR 输入句柄均与 CanIf 过滤表下标不同。
+
+## 手写发送配置
+
+[发送契约](../docs/tx-contract.zh-CN.md)采用独立的请求和确认映射。构建时沿两条路径往返校验，
+确认须回到原 Com I-PDU。纯接收配置可省略全部发送表。
+
+| ECU | I-PDU | CAN ID | HTH | 触发信号 |
+| --- | --- | --- | --- | --- |
+| `host` | Command | `0x321` | 2 | `CommandByte` |
+| `host` | Limit | `0x322` | 2 | `LimitValue` |
+| `host-three` | Command | `0x421` | 1 | `CommandByte` |
+| `host-three` | FdData | `0x422` (FD) | 1 | `FdByte` |
+
+`CommandState` 和 `CommandValue` 只更新数据。发送信号句柄紧接接收句柄，
+减去 `COM_RX_SIGNAL_COUNT` 后索引发送表。I-PDU 句柄按方向编号。
+预留超时参数以 `Com_MainFunctionTx_Host` 的调度周期为单位，首次 5 个周期，后续 3 个。当前未启用监控。
 
 ## 默认 ECU 与 YAML 草案
 

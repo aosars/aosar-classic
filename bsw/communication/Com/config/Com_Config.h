@@ -12,7 +12,7 @@
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 
-/** @brief Maximum I-PDU size in bytes for the host subset. */
+/** @brief Maximum receive I-PDU size in bytes for the host subset. */
 #define COM_MAX_IPDU_LENGTH 8u
 
 /** @brief Application data type, independent of the encoded bit width. */
@@ -32,8 +32,8 @@ typedef enum
 /** @brief One ungrouped, unsigned signal. */
 typedef struct
 {
-    uint8 BitPosition; /**< LSB for little endian, MSB for big endian. */
-    uint8 BitSize;     /**< Nonzero width within the configured type. */
+    uint16 BitPosition; /**< LSB for little endian, MSB for big endian. */
+    uint8 BitSize;      /**< Nonzero width within the configured type. */
     Com_SignalEndiannessType Endianness; /**< Packing order in the I-PDU. */
     Com_SignalType Type; /**< Type used by the signal services. */
     uint16 InitialValue; /**< Value at initialization. */
@@ -69,7 +69,7 @@ static inline uint32 Com_BitPosition(const Com_SignalConfigType *signal,
 /**
  * @brief Check an unsigned field and reserve its bits in the I-PDU.
  * @param[in] signal Non-null signal definition.
- * @param[in] limit Available bytes, at most COM_MAX_IPDU_LENGTH.
+ * @param[in] limit Available bytes in both the I-PDU and occupied array.
  * @param[in,out] occupied Byte masks cleared once per I-PDU.
  * @return FALSE on invalid layout. Discard the masks on failure.
  */

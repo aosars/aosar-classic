@@ -39,7 +39,7 @@ Assess changes to values and instance counts separately. See R26-11
   PduR resolve routes through destination symbols without reading downstream
   private tables. Callers use [configuration symbols][symbols] such as
   `ComConf_ComSignal_StatusByte`.
-- Host builds [check the selected tables](../config/check_rx.c) for duplicate
+- Host builds [check the selected tables](../config/check_config.c) for duplicate
   keys, invalid routes and signal layouts. Verify device resources at startup
   and local configuration at module initialization. Check state, handles and
   actual lengths at runtime.

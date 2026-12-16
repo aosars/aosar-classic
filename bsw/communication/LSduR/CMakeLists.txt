@@ -5,5 +5,5 @@ target_include_directories(aosar_comm_layouts INTERFACE config)
 aosar_add_comm(aosar_lsdur LSduR AOSAR::ConfigHeaders)
 add_library(AOSAR::LSduR ALIAS aosar_lsdur)
 target_sources(aosar_lsdur PUBLIC
-    FILE_SET HEADERS FILES include/LSduR_CanIf.h
+    FILE_SET HEADERS FILES include/LSduR_CanIf.h include/LSduR_PduR.h
 )

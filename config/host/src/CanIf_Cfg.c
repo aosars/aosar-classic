@@ -3,11 +3,12 @@
 
 /**
  * @file CanIf_Cfg.c
- * @brief Bind CanIf receive handles for the host ECU.
+ * @brief Bind CanIf receive and transmit handles for the host ECU.
  */
 
 #include "CanIf_Cfg.h"
 #include "CanIf_RxConfig.h"
+#include "CanIf_TxConfig.h"
 #include "LSduR_Cfg.h"
 #include "Std_Types.h"
 
@@ -30,3 +31,22 @@ _Static_assert(sizeof(CanIf_RxPdus) ==
                    CANIF_RX_PDU_COUNT * sizeof(CanIf_RxPdus[0]),
                "Unexpected CanIf table length");
 const uint32 CanIf_RxPduCount = CANIF_RX_PDU_COUNT;
+
+const CanIf_TxPduConfigType CanIf_TxPdus[] = {
+    [CanIfConf_CanIfTxPduCfg_Command] = {
+        .Hth = CANIF_HTH,
+        .CanId = 0x321u,
+        .Length = 3u,
+        .ConfirmationId = LSduRConf_LSduRPathDestinationPdu_Command,
+    },
+    [CanIfConf_CanIfTxPduCfg_Limit] = {
+        .Hth = CANIF_HTH,
+        .CanId = 0x322u,
+        .Length = 2u,
+        .ConfirmationId = LSduRConf_LSduRPathDestinationPdu_Limit,
+    }
+};
+
+_Static_assert(sizeof(CanIf_TxPdus) ==
+                   CANIF_TX_PDU_COUNT * sizeof(CanIf_TxPdus[0]),
+               "Unexpected CanIf_TxPdus length");

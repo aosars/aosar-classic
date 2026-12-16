@@ -1,0 +1,20 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file LSduR_TxConfig.h
+ * @brief Map direct writes to CanIf and confirmations to PduR.
+ */
+
+#ifndef LSDUR_TX_CONFIG_H
+#define LSDUR_TX_CONFIG_H
+
+#include "ComStack_Types.h"
+
+/** @brief CanIf transmit handles indexed by local source handle. */
+extern const PduIdType LSduR_TxDestinations[];
+
+/** @brief PduR callback handles indexed by local confirmation handle. */
+extern const PduIdType LSduR_TxConfirmations[];
+
+#endif /* LSDUR_TX_CONFIG_H */
