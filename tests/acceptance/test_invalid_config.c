@@ -130,7 +130,8 @@ int main(int argc, char **argv)
     } else if (strcmp(argv[1], "com") == 0) {
         uint8 value = 0xCCu;
         Com_Init(NULL_PTR);
-        if (Com_ReceiveSignal(0u, &value) != COM_SERVICE_NOT_AVAILABLE ||
+        if (Com_GetStatus() != COM_UNINIT ||
+            Com_ReceiveSignal(0u, &value) != COM_SERVICE_NOT_AVAILABLE ||
             value != 0xCCu || host_schm_entry_count() != 0u) {
             return 1;
         }

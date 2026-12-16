@@ -47,7 +47,13 @@ int receiver_start(void)
     Det_Start();
     PduR_Init(NULL_PTR);
     LSduR_Init(NULL_PTR);
+    if (Com_GetStatus() != COM_UNINIT) {
+        return 1;
+    }
     Com_Init(NULL_PTR);
+    if (Com_GetStatus() != COM_INIT) {
+        return 1;
+    }
     CanIf_Init(NULL_PTR);
     Aosar_HostCanSetMode(CAN_CS_STARTED);
     CanIf_ControllerModeIndication(CANIF_CONTROLLER_ID, CAN_CS_STARTED);

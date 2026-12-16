@@ -28,7 +28,7 @@
 
 uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr)
 {
-    if (!Com_Initialized) {
+    if (Com_GetStatus() != COM_INIT) {
         COM_REPORT(COM_SID_SEND_SIGNAL, COM_E_UNINIT);
         return COM_SERVICE_NOT_AVAILABLE;
     }
@@ -112,7 +112,7 @@ static void Com_SubmitTxIPdu(uint32 id, uint8 *data)
 
 void Com_MainFunctionTx_Host(void)
 {
-    if (!Com_Initialized) {
+    if (Com_GetStatus() != COM_INIT) {
         return;
     }
 
@@ -158,7 +158,7 @@ void Com_MainFunctionTx_Host(void)
 
 void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
 {
-    if (!Com_Initialized) {
+    if (Com_GetStatus() != COM_INIT) {
         COM_REPORT(COM_SID_TX_CONFIRMATION, COM_E_UNINIT);
         return;
     }

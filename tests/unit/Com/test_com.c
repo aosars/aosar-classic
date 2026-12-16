@@ -93,8 +93,11 @@ static void test_immediate_copy_and_independent_reads(void)
     data[1] = 0u;
     CHECK_COM_SIGNALS(0x5Au, 0x3Cu);
 
+    TEST_ASSERT_EQUAL_INT(COM_INIT, Com_GetStatus());
     Com_DeInit();
+    TEST_ASSERT_EQUAL_INT(COM_UNINIT, Com_GetStatus());
     Com_Init(NULL_PTR);
+    TEST_ASSERT_EQUAL_INT(COM_INIT, Com_GetStatus());
     CHECK_COM_SIGNALS(0u, 0u);
 }
 

@@ -16,6 +16,9 @@
 #include "CanIf_Cfg.h"
 #include "Com.h"
 #include "Com_Cfg.h"
+#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u && COM_DEV_ERROR_DETECT == STD_ON
+#include "Com_TxConfig.h"
+#endif /* Com callback tables configured */
 #include "Com_Config.h"
 #include "Com_RxConfig.h"
 #include "ComStack_Types.h"
@@ -23,10 +26,6 @@
 #include "LSduR.h"
 #include "PduR.h"
 #include "Std_Types.h"
-
-#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
-#include "Com_TxConfig.h"
-#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
 
 /* Only the serial test task owns this state. The busy flag rejects callback
  * reentry and provides no synchronization between threads. */
@@ -72,24 +71,27 @@ host_comm_result host_comm_prepare(host_can_device *device,
         return HOST_COMM_DRIVER_BUSY;
     }
 
-#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
-    /* Com_Init has no return status. Check application bindings before
-     * claiming the device, even with development reports disabled. */
+#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u && COM_DEV_ERROR_DETECT == STD_ON
+    /* Reject missing application bindings before a non-returning report. */
     if (!Com_ValidateTxCallbacks(Com_TxTimeoutCallbacks)) {
         Det_Init(NULL_PTR);
         return HOST_COMM_BAD_CONFIG;
     }
-#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
-
-    fixture.device = device;
-    device->mode = CAN_CS_STOPPED;
-    Aosar_HostCanSetMode(device->mode);
+#endif /* Com callback tables configured */
     if (!routers_ready) {
         PduR_Init(NULL_PTR);
         LSduR_Init(NULL_PTR);
         routers_ready = TRUE;
     }
     Com_Init(NULL_PTR);
+    if (Com_GetStatus() != COM_INIT) {
+        Det_Init(NULL_PTR);
+        return HOST_COMM_BAD_CONFIG;
+    }
+
+    fixture.device = device;
+    device->mode = CAN_CS_STOPPED;
+    Aosar_HostCanSetMode(device->mode);
     CanIf_Init(NULL_PTR);
     return HOST_COMM_PREPARED;
 }

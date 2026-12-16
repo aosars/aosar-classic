@@ -50,6 +50,8 @@ CHECK_POINTER(&trace_runtime_error, runtime_report);
 CHECK_POINTER(&CanIf_RxIndication, can_indication);
 CHECK_POINTER(&LSduR_CanIfRxIndication, rx_indication);
 CHECK_POINTER(&PduR_LSduRRxIndication, rx_indication);
+_Static_assert(COM_UNINIT == 0, "Reset must select COM_UNINIT");
+CHECK_POINTER(&Com_GetStatus, Com_StatusType (*)(void));
 CHECK_POINTER(&Com_RxIndication, rx_indication);
 CHECK_POINTER(&Com_ReceiveSignal, uint8 (*)(uint16, void *));
 

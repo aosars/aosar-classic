@@ -39,6 +39,16 @@
  */
 typedef uint16 Com_SignalIdType;
 
+/**
+ * @brief Availability of the Com services.
+ * @see SWS_Com_00819
+ */
+typedef enum
+{
+    COM_UNINIT = 0, /**< Reset, failed initialization or deinitialized. */
+    COM_INIT        /**< All configured I-PDUs and signals are ready. */
+} Com_StatusType;
+
 /** @brief Opaque configuration type for the Com initialization interface. */
 typedef struct Com_ConfigType Com_ConfigType;
 
@@ -81,6 +91,15 @@ void Com_Init(const Com_ConfigType *config);
  * @see SWS_Com_00130
  */
 void Com_DeInit(void);
+
+/**
+ * @brief Read the current module status.
+ * @retval COM_INIT Initialization completed successfully.
+ * @retval COM_UNINIT Com is not ready, including before the first init.
+ * @note Synchronous and reentrant. No initialization or reporting required.
+ * @see SWS_Com_00194
+ */
+Com_StatusType Com_GetStatus(void);
 
 /**
  * @brief Immediately update each complete signal in the received I-PDU.

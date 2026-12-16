@@ -3,7 +3,7 @@
 
 /**
  * @file Com_Internal.h
- * @brief Share lifecycle state and initialized transmit images within Com.
+ * @brief Share initialized transmit images and diagnostics within Com.
  */
 
 #ifndef COM_INTERNAL_H
@@ -24,9 +24,6 @@
 #else
 #define COM_REPORT(api, error) ((void)0)
 #endif /* COM_DEV_ERROR_DETECT == STD_ON */
-
-/** @brief Published by Com_Init only after both directions are ready. */
-extern boolean Com_Initialized;
 
 #if COM_TX_IPDU_COUNT > 0u
 /** @brief TxIPdu protects the packed bytes and trigger as one unit. */

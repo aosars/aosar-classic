@@ -28,7 +28,7 @@
 /** @} */
 
 /* Only the serial lifecycle owner changes readiness, with no active users. */
-boolean Com_Initialized;
+static Com_StatusType Com_Status;
 
 /* Com_Init loads initial values. RxSignal protects subsequent access. */
 static uint16 Com_RxSignals[COM_RX_SIGNAL_COUNT];
@@ -105,7 +105,7 @@ void Com_Init(const Com_ConfigType *config)
 {
     boolean assignedSignals[COM_RX_SIGNAL_COUNT] = { FALSE };
 
-    Com_Initialized = FALSE;
+    Com_Status = COM_UNINIT;
     if (config != NULL_PTR || Com_RxIPduCount != COM_RX_IPDU_COUNT ||
         Com_RxSignalCount != COM_RX_SIGNAL_COUNT) {
         COM_REPORT(COM_SID_INIT, COM_E_INIT_FAILED);
@@ -135,17 +135,22 @@ void Com_Init(const Com_ConfigType *config)
         return;
     }
 #endif /* COM_TX_IPDU_COUNT > 0u */
-    Com_Initialized = TRUE;
+    Com_Status = COM_INIT;
+}
+
+Com_StatusType Com_GetStatus(void)
+{
+    return Com_Status;
 }
 
 void Com_DeInit(void)
 {
-    if (!Com_Initialized) {
+    if (Com_Status != COM_INIT) {
         COM_REPORT(COM_SID_DEINIT, COM_E_UNINIT);
         return;
     }
 
-    Com_Initialized = FALSE;
+    Com_Status = COM_UNINIT;
 }
 
 /* The validated field fits in 16 bits. Assemble the unsigned value without
@@ -169,7 +174,7 @@ static uint16 Com_UnpackSignal(const Com_SignalConfigType *signal,
 
 void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
 {
-    if (!Com_Initialized) {
+    if (Com_Status != COM_INIT) {
         COM_REPORT(COM_SID_RX_INDICATION, COM_E_UNINIT);
         return;
     }
@@ -205,7 +210,7 @@ void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
 
 uint8 Com_ReceiveSignal(Com_SignalIdType SignalId, void *SignalDataPtr)
 {
-    if (!Com_Initialized) {
+    if (Com_Status != COM_INIT) {
         COM_REPORT(COM_SID_RECEIVE_SIGNAL, COM_E_UNINIT);
         return COM_SERVICE_NOT_AVAILABLE;
     }
