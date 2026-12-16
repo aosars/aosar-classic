@@ -116,6 +116,12 @@ Set `HasInvalidValue` and `InvalidValue` on Tx signals. With
 `COM_INVALID_REPLACE` or `COM_INVALID_NOTIFY`. The latter requires a bound
 `Com_RxInvCallbacks` entry. Both directions validate the field width.
 
+[Reception filtering](rx-contract.md#signal-filtering) defaults to off.
+On `host-three`, set `COM_RX_FILTER` to `STD_ON` to enable it. `Com_RxFilters`
+selects one algorithm per signal. Omitted entries pass all samples.
+Use a period of at least two and an offset smaller than the period.
+Validate range limits after truncating to the signal width.
+
 [processing]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=160
 
 [Com groups](com-groups.md) use `Com_IpduGroups` and `Com_IpduGroupMembers`.

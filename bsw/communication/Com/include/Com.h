@@ -204,9 +204,9 @@ void Com_DisableReceptionDM(Com_IpduGroupIdType IpduGroupId);
  *                       read-only until the callback returns.
  * @note Reentrant only for different RxPduId values. The serial host
  *       does not exercise concurrent calls. IMMEDIATE publishes on arrival.
- *       DEFERRED copies the relevant bytes for Com_MainFunctionRx_Host().
- *       Stopped I-PDUs, incomplete signals and signals with a cleared
- *       update bit retain their last values.
+ *       DEFERRED stages accepted values for Com_MainFunctionRx_Host().
+ *       Stopped I-PDUs, incomplete signals, cleared update bits and
+ *       filter misses preserve previously accepted values.
  * @warning An uninitialized module, invalid handle or null pointer prevents
  *          the update and stops execution if development detection is on.
  * @see SWS_Com_00123

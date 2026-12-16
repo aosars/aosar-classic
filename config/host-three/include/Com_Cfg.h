@@ -36,6 +36,11 @@
 #define COM_RX_ACK_CALLBACK_COUNT 0u
 #endif /* AOSAR_HOST_RX_ACK == STD_ON */
 
+/** @brief Optional reception filters for the host-three signal set. */
+#ifndef COM_RX_FILTER
+#define COM_RX_FILTER STD_OFF
+#endif /* !defined(COM_RX_FILTER) */
+
 /* Invalid-value replacement is independent of application callbacks. */
 #define COM_RX_INVALID STD_ON
 #ifndef AOSAR_HOST_RX_INV

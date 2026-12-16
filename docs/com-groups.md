@@ -53,8 +53,10 @@ A frame rejected upstream never reaches this step. Closing host ingress or
 bus-off alone leaves Com group and timer states unchanged.
 
 A cleared update bit preserves the signal and its independent deadline.
-A set bit reloads it. If a short frame contains the whole signal but omits
-its update bit, [treat it as set][partial].
+With the bit set, a [filter miss](rx-contract.md#signal-filtering) leaves
+the independent deadline running. Accepted values and invalid notifications
+reload it. If a short frame contains the whole signal but omits its update
+bit, [treat it as set][partial].
 
 [SchM_Com.h][main] declares `Com_MainFunctionRx_Host` (`0x18`). Each call
 via `host_comm_tick` advances one Rx period. A load of N expires on the Nth

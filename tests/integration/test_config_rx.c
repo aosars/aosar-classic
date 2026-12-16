@@ -133,6 +133,14 @@ static void test_configured_routes(void)
                 }
             }
 #endif /* COM_RX_INVALID == STD_ON */
+#if defined(TEST_HOST_THREE) && COM_RX_FILTER == STD_ON
+            /* The optional host-three filters reject all ones here. */
+            if (id == ComConf_ComSignal_BatteryState ||
+                id == ComConf_ComSignal_FdStatusByte ||
+                id == ComConf_ComSignal_ExtNodeByte) {
+                continue;
+            }
+#endif /* defined(TEST_HOST_THREE) && COM_RX_FILTER == STD_ON */
             expected[id] = ones;
         }
         TEST_ASSERT_TRUE(host_rx_inject(&frame));
@@ -238,7 +246,9 @@ static void test_extended_filters(void)
     check_signals(expected);
     frame.dlc = 3u;
     TEST_ASSERT_TRUE(host_rx_inject(&frame));
+#if COM_RX_FILTER != STD_ON
     expected[ComConf_ComSignal_ExtNodeByte] = 0x33u;
+#endif /* COM_RX_FILTER != STD_ON */
     check_signals(expected);
 
     /* A range also accepts even IDs excluded by the mask. */

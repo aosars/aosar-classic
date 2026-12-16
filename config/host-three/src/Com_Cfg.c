@@ -140,6 +140,37 @@ const Com_RxAckConfigType Com_RxAcks[COM_RX_SIGNAL_COUNT] = {
 };
 #endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
 
+#if COM_RX_FILTER == STD_ON
+const Com_RxFilterType Com_RxFilters[COM_RX_SIGNAL_COUNT] = {
+    [ComConf_ComSignal_BatteryState] = {
+        .Algorithm = COM_FILTER_NEW_IS_WITHIN,
+        .Params.Range = { .Min = 5u, .Max = 10u },
+    },
+    [ComConf_ComSignal_BatteryVoltage] = {
+        .Algorithm = COM_FILTER_NEW_IS_OUTSIDE,
+        .Params.Range = { .Min = 0x400u, .Max = 0x7FFu },
+    },
+    [ComConf_ComSignal_BatteryByte] = {
+        .Algorithm = COM_FILTER_MASKED_NEW_DIFFERS_X,
+        .Params.Masked = { .Mask = 0xF0u, .X = 0xF0u },
+    },
+    [ComConf_ComSignal_FdStatusByte] = {
+        .Algorithm = COM_FILTER_MASKED_NEW_EQUALS_X,
+        /* Only the low eight bits participate (SWS_Com_00866). */
+        .Params.Masked = { .Mask = 0xFFF0u, .X = 0xFF70u },
+    },
+    [ComConf_ComSignal_FdSample] = {
+        .Algorithm = COM_FILTER_MASKED_NEW_DIFFERS_MASKED_OLD,
+        .Params.Masked = { .Mask = 0xF0u },
+    },
+    [ComConf_ComSignal_FdCounter] = {
+        .Algorithm = COM_FILTER_ONE_EVERY_N,
+        .Params.EveryN = { .Period = 3u, .Offset = 0u },
+    },
+    [ComConf_ComSignal_ExtNodeByte] = { .Algorithm = COM_FILTER_NEVER },
+};
+#endif /* COM_RX_FILTER == STD_ON */
+
 const Com_RxInvalidConfigType Com_RxInvalid[COM_RX_SIGNAL_COUNT] = {
     [ComConf_ComSignal_BatteryByte] = {
         .Action = COM_INVALID_REPLACE, .InvalidValue = 0xFFu,

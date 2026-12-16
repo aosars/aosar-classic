@@ -32,6 +32,7 @@
 #endif /* !defined(COM_DEV_ERROR_DETECT) */
 
 /** @brief Ungrouped reception has no invalid values or deadline monitoring. */
+#define COM_RX_FILTER                 STD_OFF
 #define COM_RX_INVALID                STD_OFF
 #define COM_RX_INV_CALLBACK_COUNT     0u
 #define COM_RX_DM                     STD_OFF

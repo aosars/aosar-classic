@@ -109,18 +109,17 @@ Each I-PDU selects [when to publish][processing].
 
 - `COM_IMMEDIATE` updates signals and issues configured `COM_RX_ACK` callbacks
   inside `Com_RxIndication`.
-- `COM_DEFERRED` copies the bytes of each accepted signal before returning.
+- `COM_DEFERRED` stages each accepted signal value before returning.
   Reads keep seeing the previous value until `Com_MainFunctionRx_Host`.
   The host publishes the latest accepted value per signal, then issues
   [one callback per accepted reception][ack] with that value visible.
   A later partial frame cannot erase a pending field it omits.
   Stopping the final group or reinitializing discards pending work.
 
-[Invalid values][invalid] still refresh reception deadlines. `REPLACE`
-publishes the initial value and follows normal acknowledgement rules.
-`NOTIFY` preserves the last valid or initial value and reports only
-`COM_RX_INV`. In deferred mode, an invalid notification cannot displace a
-pending valid sample. The tick publishes the sample before callbacks.
+Handle [invalid values][invalid] before filtering. `REPLACE` sends the
+initial value through the filter. `NOTIFY` skips filtering, refreshes the
+deadline and reports only `COM_RX_INV`. It preserves the last valid or
+initial value and any pending sample.
 
 [invalid]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=39
 [processing]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=45
@@ -133,6 +132,28 @@ Closing host ingress leaves signals readable. Under the
 [group contract](com-groups.md#group-control), a stopped I-PDU
 returns `COM_SERVICE_NOT_AVAILABLE` with the last or initial value
 ([Table 7.3](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=44)).
+
+### Signal filtering
+
+[Filter each updated field][filter] on arrival in both modes. A miss
+suppresses the normal callback and preserves published and pending data.
+The shared deadline reloads on I-PDU reception. A miss does not reload
+the signal's independent deadline.
+
+- `ALWAYS` passes every sample. `NEVER` drops every sample.
+- `MASKED_NEW_EQUALS_X` and `MASKED_NEW_DIFFERS_X` compare the masked
+  value to `X`. `NEW_IS_WITHIN` includes both limits. `NEW_IS_OUTSIDE`
+  excludes both. Use only the low `ComBitSize` bits of these parameters.
+- `MASKED_NEW_DIFFERS_MASKED_OLD` compares against the last passing
+  value, initially the configured initial value. The [first eligible
+  sample after timeout][history] passes unconditionally.
+- `ONE_EVERY_N` compares a zero-based counter with the offset before
+  incrementing. Each I-PDU activation resets the counter. Only a start
+  with `initialize = TRUE` also resets the comparison value. Adding a
+  second active group changes neither.
+
+[filter]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=26
+[history]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=27
 
 ## Rejection and diagnostics
 

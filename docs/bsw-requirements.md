@@ -14,7 +14,7 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 607 distinct entries cover 178 service, callback and scheduler definitions
+The 628 distinct entries cover 178 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
 The 50 bindings count each definition once, even with several instances.
@@ -22,14 +22,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Com | 191 | 58 | 19 | 106 | 22 | 0 | 59 | 0 | 4 |
+| Com | 212 | 58 | 19 | 127 | 22 | 0 | 58 | 0 | 5 |
 | PduR | 70 | 16 | 4 | 22 | 2 | 0 | 43 | 0 | 3 |
 | LSduR | 93 | 8 | 4 | 28 | 23 | 0 | 39 | 0 | 3 |
 | CanIf | 140 | 72 | 15 | 65 | 12 | 0 | 58 | 0 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 38 | 18 | 2 | 9 | 3 | 0 | 23 | 3 | 0 |
 | Shared | 39 | 0 | 0 | 15 | 16 | 0 | 6 | 2 | 0 |
-| Total | 607 | 178 | 50 | 262 | 85 | 0 | 235 | 8 | 17 |
+| Total | 628 | 178 | 50 | 283 | 85 | 0 | 234 | 8 | 18 |
 
 The CSV gives each requirement a status, the official PDF page and, where
 relevant, its interface, host symbol or ECUC name. The tables below summarize
@@ -61,7 +61,7 @@ the ECU tables represent all standard variants.
 | C03 | H | [SWS_Com_CONSTR_00102][C03] | Unsigned field layout |
 | C04 | P | [SWS_Com_00007][C04] | Signal types and conversion |
 | C05 | H | [SWS_Com_00123][C05] | Immediate receive and read |
-| C06 | P | [SWS_Com_00398][C06] | Deferred receive and Rx deadline |
+| C06 | H | [SWS_Com_00398][C06] | Deferred receive and Rx deadline |
 | C07 | H | [SWS_Com_00197][C07] | DIRECT signal writes |
 | C08 | H | [SWS_Com_00399][C08] | Tx scheduling and snapshots |
 | C09 | P | [SWS_Com_00445][C09] | Deadline configuration |
@@ -101,7 +101,8 @@ and stopped I-PDUs. [DM-01 through DM-12](../tests/acceptance/test_com_rx_timeou
 cover reception deadlines, Rx update bits and a Dem test double. The same
 suite verifies immediate and deferred reception notifications.
 `Com_InvalidateSignal` and [invalid reception](rx-contract.md) cover
-ungrouped signals. Signal group invalidation and filtering remain open.
+ungrouped signals. [Filtering](rx-contract.md#signal-filtering) covers
+unsigned signals only. Signal groups and signed filters remain open.
 [Tx update bits](tx-contract.md#transmit-update-bits) cover three clearing
 events. `Com_TriggerTransmit` is tested directly. Routed pulls remain open.
 
@@ -306,7 +307,7 @@ tables. They do not validate object-only reconfiguration.
 
 ## Recommended order
 
-1. Extend C15 with receive signal filtering.
+1. Extend C04 and C15 with signed signal conversion and filtering.
 2. Close D06 and S05 before multitasking or hardware acceptance. Revisit
    relevant N entries for each new variant, record applicable conditions,
    board and test results, and extend the matrix to unassessed clauses.

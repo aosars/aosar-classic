@@ -12,7 +12,6 @@
 #include "Com_Internal.h"
 #if COM_IPDU_GROUP_COUNT > 0u
 #include "Com_GroupConfig.h"
-#include "Com_RxConfig.h"
 #endif /* COM_IPDU_GROUP_COUNT > 0u */
 #include "Com_TxConfig.h"
 #include "PduR_Cfg.h"
@@ -37,9 +36,6 @@
 
 /* Only the serial lifecycle owner changes readiness, with no active users. */
 static Com_StatusType Com_Status;
-
-/* Com_Init loads initial values. RxSignal protects subsequent access. */
-uint16 Com_RxSignals[COM_RX_SIGNAL_COUNT];
 
 #if COM_IPDU_GROUP_COUNT > 0u
 static boolean Com_GroupStarted[COM_IPDU_GROUP_COUNT];
@@ -206,27 +202,6 @@ Com_StatusType Com_GetStatus(void)
 }
 
 #if COM_IPDU_GROUP_COUNT > 0u
-static void Com_SetRxGroupMember(PduIdType id, boolean start,
-                                 boolean initialize)
-{
-    if (!start) {
-        --Com_RxActiveGroups[id];
-        if (Com_RxActiveGroups[id] == 0u) {
-            Com_DiscardDeferredRx(id);
-        }
-        return;
-    }
-    ++Com_RxActiveGroups[id];
-    if (Com_RxActiveGroups[id] == 1u && initialize) {
-        const Com_IPduConfigType *ipdu = &Com_RxIPdus[id].Layout;
-        for (uint32 i = 0u; i < ipdu->SignalCount; ++i) {
-            const Com_SignalIdType signal =
-                Com_RxSignalRefs[ipdu->FirstRef + i];
-            Com_RxSignals[signal] = Com_RxSignalConfigs[signal].InitialValue;
-        }
-    }
-}
-
 #if COM_TX_IPDU_COUNT > 0u
 static void Com_SetTxGroupMember(PduIdType id, boolean start,
                                  boolean initialize)

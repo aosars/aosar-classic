@@ -76,6 +76,85 @@ typedef struct
 extern const Com_RxAckConfigType Com_RxAcks[COM_RX_SIGNAL_COUNT];
 #endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
 
+#if COM_RX_FILTER == STD_ON
+/**
+ * @brief ComFilterAlgorithm for unsigned receive signals.
+ * @see ECUC_Com_00146
+ */
+typedef enum
+{
+    COM_FILTER_ALWAYS, /**< Also the default for an unfiltered signal. */
+    COM_FILTER_NEVER,
+    COM_FILTER_MASKED_NEW_EQUALS_X,
+    COM_FILTER_MASKED_NEW_DIFFERS_X,
+    COM_FILTER_MASKED_NEW_DIFFERS_MASKED_OLD,
+    COM_FILTER_NEW_IS_WITHIN,
+    COM_FILTER_NEW_IS_OUTSIDE,
+    COM_FILTER_ONE_EVERY_N
+} Com_FilterAlgorithmType;
+
+/** @brief Pre-compile parameters selected by Algorithm. */
+typedef struct
+{
+    Com_FilterAlgorithmType Algorithm; /**< Selects the active parameters. */
+    union
+    {
+        struct
+        {
+            uint32 Mask; /**< Bits retained for comparison. */
+            uint32 X;    /**< Reference for the masked new value. */
+        } Masked;        /**< Parameters for bitwise tests. */
+        struct
+        {
+            uint32 Min; /**< Inclusive lower limit. */
+            uint32 Max; /**< Inclusive upper limit. */
+        } Range;        /**< Limits for interval tests. */
+        struct
+        {
+            uint32 Period; /**< Repeating sample count, at least one. */
+            uint32 Offset; /**< Zero-based sample within Period. */
+        } EveryN;          /**< ONE_EVERY_N sampling phase. */
+    } Params;              /**< Parameters selected by Algorithm. */
+} Com_RxFilterType;
+
+extern const Com_RxFilterType Com_RxFilters[COM_RX_SIGNAL_COUNT];
+
+/**
+ * @brief Keep only ComBitSize parameter bits.
+ * @see SWS_Com_00866
+ */
+static inline uint32 Com_FilterWidthMask(Com_SignalIdType id)
+{
+    return ((uint32)1u << Com_RxSignalConfigs[id].BitSize) - 1u;
+}
+
+/** @brief Check the parameters after validating the signal width. */
+static inline boolean Com_ValidateRxFilter(Com_SignalIdType id)
+{
+    const Com_RxFilterType *filter = &Com_RxFilters[id];
+    switch (filter->Algorithm) {
+    case COM_FILTER_ALWAYS:
+    case COM_FILTER_NEVER:
+    case COM_FILTER_MASKED_NEW_EQUALS_X:
+    case COM_FILTER_MASKED_NEW_DIFFERS_X:
+    case COM_FILTER_MASKED_NEW_DIFFERS_MASKED_OLD:
+        return TRUE;
+    case COM_FILTER_NEW_IS_WITHIN:
+    case COM_FILTER_NEW_IS_OUTSIDE: {
+        const uint32 mask = Com_FilterWidthMask(id);
+        return (filter->Params.Range.Min & mask) <=
+               (filter->Params.Range.Max & mask);
+    }
+    case COM_FILTER_ONE_EVERY_N:
+        /* ECUC_Com_00312, SWS_Com_CONSTR_00535. */
+        return filter->Params.EveryN.Period >= 2u &&
+               filter->Params.EveryN.Offset < filter->Params.EveryN.Period;
+    default:
+        return FALSE;
+    }
+}
+#endif /* COM_RX_FILTER == STD_ON */
+
 #if COM_RX_INVALID == STD_ON
 /**
  * @brief ComDataInvalidAction for a received signal.
@@ -236,6 +315,11 @@ static inline boolean Com_ValidateRxIPdu(const Com_RxIPduConfigType *config,
         if (!Com_ReserveSignal(signal, limit, occupied)) {
             return FALSE;
         }
+#if COM_RX_FILTER == STD_ON
+        if (!Com_ValidateRxFilter(id)) {
+            return FALSE;
+        }
+#endif /* COM_RX_FILTER == STD_ON */
 #if COM_RX_INVALID == STD_ON
         if (!Com_ValidateRxInvalid(id)) {
             return FALSE;

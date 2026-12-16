@@ -318,6 +318,128 @@ static void test_invalid_replacement(void)
     TEST_ASSERT_EQUAL_UINT(0u, observed.byte);
 }
 
+static void test_immediate_filters(void)
+{
+    uint8 data[4] = { 0u, 0u, 0x66u, 0x7Bu };
+    const PduInfoType pdu = { data, NULL_PTR, sizeof(data) };
+
+    /* Only the low eight bits of Mask and X participate. */
+    Com_RxIndication(ComConf_ComIPdu_FdStatusIPdu, &pdu);
+    data[3] = 0x6Bu;
+    Com_RxIndication(ComConf_ComIPdu_FdStatusIPdu, &pdu);
+    TEST_ASSERT_EQUAL_HEX8(0x7Bu, read_byte(ComConf_ComSignal_FdStatusByte));
+    Com_RxIndication(ComConf_ComIPdu_ExtNodeIPdu, &pdu);
+    TEST_ASSERT_EQUAL_HEX8(0u, read_byte(ComConf_ComSignal_ExtNodeByte));
+}
+
+static void test_filtered_battery_fields(void)
+{
+    uint8 data[] = { 0xF5u, 0x3Fu, 0x7Eu };
+    const PduInfoType pdu = { data, NULL_PTR, sizeof(data) };
+    uint16 voltage = 0u;
+
+    /* The 4-bit state includes both limits. The 12-bit voltage excludes
+     * both, and a masked byte miss cannot overwrite the accepted byte. */
+    Com_RxIndication(ComConf_ComIPdu_BatteryIPdu, &pdu);
+    data[0] = 0x0Au;
+    data[1] = 0x40u;
+    data[2] = 0xFEu;
+    Com_RxIndication(ComConf_ComIPdu_BatteryIPdu, &pdu);
+    data[0] = 0xFBu;
+    data[1] = 0x7Fu;
+    Com_RxIndication(ComConf_ComIPdu_BatteryIPdu, &pdu);
+    tick(4u);
+    TEST_ASSERT_EQUAL_UINT(2u, observed.state_acks);
+    TEST_ASSERT_EQUAL_HEX8(10u, observed.acknowledged_state);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.byte_acks);
+    TEST_ASSERT_EQUAL_HEX8(0x7Eu, observed.acknowledged_byte);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignal(ComConf_ComSignal_BatteryVoltage, &voltage));
+    TEST_ASSERT_EQUAL_HEX16(0x3FFu, voltage);
+
+    /* Even when every field misses, the shared I-PDU timer reloads. */
+    Com_RxIndication(ComConf_ComIPdu_BatteryIPdu, &pdu);
+    tick(1u);
+    check_battery(0u);
+    data[0] = 0x04u;
+    data[1] = 0x80u;
+    data[2] = 0xFFu;
+    Com_RxIndication(ComConf_ComIPdu_BatteryIPdu, &pdu);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignal(ComConf_ComSignal_BatteryVoltage, &voltage));
+    TEST_ASSERT_EQUAL_HEX16(0x800u, voltage);
+    TEST_ASSERT_EQUAL_UINT(2u, observed.state_acks);
+    /* REPLACE maps 0xFF to the initial value before filtering. */
+    TEST_ASSERT_EQUAL_UINT(2u, observed.byte_acks);
+    TEST_ASSERT_EQUAL_HEX8(0x42u, observed.acknowledged_byte);
+}
+
+static void test_fd_filter_history(void)
+{
+    /* The high nibble is compared to the last passing sample, even if
+     * that sample is still waiting for publication. */
+    inject_fd(0x0Fu, 0x80u);
+    inject_fd(0x21u, 0x80u);
+    inject_fd(0x2Fu, 0x80u);
+    inject_fd(0x36u, 0x80u);
+    inject_fd(0x22u, 0x80u);
+    inject_fd(0x23u, 0x80u);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.sample_acks);
+    tick(4u);
+    TEST_ASSERT_EQUAL_UINT(3u, observed.sample_acks);
+    TEST_ASSERT_EQUAL_HEX8(0x22u, observed.acknowledged_sample);
+
+    /* A miss must not postpone the independent deadline. Neither NOTIFY
+     * nor a clear update bit consumes the first pass after timeout. */
+    inject_fd(0x2Fu, 0x80u);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.sample);
+    inject_fd(0xFFu, 0x80u);
+    inject_fd(0x25u, 0u);
+    inject_fd(0x24u, 0x80u);
+    inject_fd(0x29u, 0x80u);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.sample_invalid);
+    TEST_ASSERT_EQUAL_UINT(4u, observed.sample_acks);
+    TEST_ASSERT_EQUAL_HEX8(0x24u, observed.acknowledged_sample);
+
+    Com_IpduGroupStop(vehicle);
+    Com_IpduGroupStart(vehicle, FALSE);
+    inject_fd(0x2Eu, 0x80u);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(4u, observed.sample_acks);
+    TEST_ASSERT_EQUAL_HEX8(0x24u, read_byte(ComConf_ComSignal_FdSample));
+    Com_IpduGroupStop(vehicle);
+    Com_IpduGroupStart(vehicle, TRUE);
+    inject_fd(0x2Eu, 0x80u);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(5u, observed.sample_acks);
+    TEST_ASSERT_EQUAL_HEX8(0x2Eu, observed.acknowledged_sample);
+}
+
+static void test_fd_filter_period(void)
+{
+    uint8 data[64] = { 0u };
+    PduInfoType pdu = { data, NULL_PTR, 59u };
+    /* Byte 59 is missing. The first complete occurrence still passes. */
+    Com_RxIndication(ComConf_ComIPdu_FdTailIPdu, &pdu);
+    pdu.SduLength = sizeof(data);
+    for (uint8 i = 1u; i <= 5u; ++i) {
+        data[59] = i;
+        Com_RxIndication(ComConf_ComIPdu_FdTailIPdu, &pdu);
+        Com_IpduGroupStart(vehicle, TRUE);
+    }
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT8(4u, read_byte(ComConf_ComSignal_FdCounter));
+    Com_IpduGroupStop(vehicle);
+    Com_IpduGroupStart(vehicle, FALSE);
+    data[59] = 6u;
+    Com_RxIndication(ComConf_ComIPdu_FdTailIPdu, &pdu);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT8(6u, read_byte(ComConf_ComSignal_FdCounter));
+}
+
 static void test_pending_group_ownership(void)
 {
     inject_battery();
@@ -526,6 +648,10 @@ int main(void)
     RUN_TEST(test_mixed_reception);
     RUN_TEST(test_invalid_notification);
     RUN_TEST(test_invalid_replacement);
+    RUN_TEST(test_immediate_filters);
+    RUN_TEST(test_filtered_battery_fields);
+    RUN_TEST(test_fd_filter_history);
+    RUN_TEST(test_fd_filter_period);
     RUN_TEST(test_pending_group_ownership);
     RUN_TEST(test_missing_frames);
     RUN_TEST(test_identical_frame_and_actions);

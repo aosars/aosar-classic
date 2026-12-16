@@ -110,7 +110,7 @@ Det。开发错误报告随后必须停止执行。钩子应简短，避免阻�
 
 只保护 Com 内部信号存储（[BSW General §7.1.12](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=42)，`SWS_BSW_00038`、`SWS_BSW_00134`）。只读表和借用载荷无需共用通信栈锁。
 
-- `Com_RxIndication` 在区外校验输入，在 `RxSignal` 内写入立即生效的值或保存待解包字节。
+- `Com_RxIndication` 在区外校验并解码，在 `RxSignal` 内更新过滤状态并发布或暂存通过的值。
   共享计时器在收帧时重载。独立计时器在信号被接受时重载，不受延迟处理影响。
 - `Com_ReceiveSignal` 在区外检查输出地址，在区内取快照，退出后写入调用方缓冲区。
 - `Com_SendSignal` 在区内打包并更新请求标志。`Com_MainFunctionTx_Host` 在区内取快照并清除请求，
@@ -139,7 +139,7 @@ Det。开发错误报告随后必须停止执行。钩子应简短，避免阻�
 `host-three` 配置一个 `ComMainFunctionRx`
 实例（[ECUC_Com_10011](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=149)）。
 [接收超时监控](com-groups.zh-CN.md#接收超时监控)使用 `host_comm_tick` 独立于发送调度推进
-`Com_MainFunctionRx_Host`。每个接收周期先解包延迟信号并通知用户，再推进超时计时。
+`Com_MainFunctionRx_Host`。每个接收周期先发布延迟信号并通知用户，再推进超时计时。
 
 主机显式调用 `Com_MainFunctionTx_Host` 推进一次发送调度。调度主函数仅由调度器任务调用，无参数、返回
 `void`、不得等待，模块未初始化时直接返回且不报错（[BSW General §7.1.11](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=41)，`SWS_BSW_00133`、`SWS_BSW_00037`，[§8.4](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=81)，`SWS_BSW_00154`、`SWS_BSW_00156`）。

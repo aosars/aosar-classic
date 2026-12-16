@@ -22,7 +22,6 @@
 #include "Dem.h"
 #endif /* COM_RX_TIMEOUT_DEM == STD_ON */
 
-#include <string.h>
 #if COM_RX_ACK_CALLBACK_COUNT > 0u || COM_RX_INV_CALLBACK_COUNT > 0u
 #include <stdint.h>
 #endif /* COM_RX_ACK_CALLBACK_COUNT > 0u || COM_RX_INV_CALLBACK_COUNT > 0u */
@@ -42,11 +41,23 @@ typedef struct
 } Com_RxDeadlineType;
 #endif /* COM_RX_DM == STD_ON */
 
-/* An unaligned field of at most 16 bits spans at most three bytes.
- * Keep only its latest complete sample, independent of adjacent fields. */
+#if COM_RX_FILTER == STD_ON
+/** @brief Only change detection and periodic sampling need persistent state. */
+typedef union
+{
+    uint32 Occurrence; /**< Current sample index within the period. */
+    struct
+    {
+        uint16 OldValue;  /**< Last accepted bits. */
+        boolean TimedOut; /**< Accept the first sample after timeout. */
+    } Change;             /**< State for masked change detection. */
+} Com_RxFilterStateType;
+#endif /* COM_RX_FILTER == STD_ON */
+
+/* Decide every sample on arrival. Only accepted values await publication. */
 typedef struct
 {
-    uint8 Data[3]; /**< Last complete field in wire order. */
+    uint16 Value; /**< Latest accepted sample awaiting publication. */
 #if COM_RX_ACK_CALLBACK_COUNT > 0u
     uint32 Pending; /**< One acknowledgement per successful reception. */
 #else
@@ -60,6 +71,10 @@ typedef struct
 #define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h" /* IWYU pragma: keep */
 
+static uint16 Com_RxSignals[COM_RX_SIGNAL_COUNT];
+#if COM_RX_FILTER == STD_ON
+static Com_RxFilterStateType Com_FilterState[COM_RX_SIGNAL_COUNT];
+#endif /* COM_RX_FILTER == STD_ON */
 static Com_DeferredSignalType Com_Deferred[COM_RX_SIGNAL_COUNT];
 
 #if COM_IPDU_GROUP_COUNT > 0u
@@ -154,6 +169,25 @@ static boolean Com_IsUpdated(const Com_RxPolicyType *policy,
 }
 #endif /* COM_RX_DM == STD_ON */
 
+/* Reset the sampling phase on every activation. Reinitialize the last
+ * passing value only when data is reset (SWS_Com_00787, SWS_Com_00222). */
+static void Com_StartRxSignal(Com_SignalIdType id, boolean initialize)
+{
+    if (initialize) {
+        Com_RxSignals[id] = Com_RxSignalConfigs[id].InitialValue;
+    }
+#if COM_RX_FILTER == STD_ON
+    const Com_FilterAlgorithmType algorithm = Com_RxFilters[id].Algorithm;
+    if (algorithm == COM_FILTER_ONE_EVERY_N) {
+        Com_FilterState[id].Occurrence = 0u;
+    } else if (initialize &&
+               algorithm == COM_FILTER_MASKED_NEW_DIFFERS_MASKED_OLD) {
+        Com_FilterState[id].Change.OldValue = Com_RxSignals[id];
+        Com_FilterState[id].Change.TimedOut = FALSE;
+    }
+#endif /* COM_RX_FILTER == STD_ON */
+}
+
 boolean Com_InitRx(void)
 {
     boolean assignedSignals[COM_RX_SIGNAL_COUNT] = { FALSE };
@@ -179,7 +213,7 @@ boolean Com_InitRx(void)
         if (!assignedSignals[id]) {
             return FALSE;
         }
-        Com_RxSignals[id] = Com_RxSignalConfigs[id].InitialValue;
+        Com_StartRxSignal((Com_SignalIdType)id, TRUE);
         Com_Deferred[id] = (Com_DeferredSignalType){ 0 };
     }
 #if COM_RX_DM == STD_ON
@@ -189,14 +223,29 @@ boolean Com_InitRx(void)
 }
 
 #if COM_IPDU_GROUP_COUNT > 0u
-void Com_DiscardDeferredRx(PduIdType id)
+void Com_SetRxGroupMember(PduIdType id, boolean start, boolean initialize)
 {
-    /* A later restart with initialize == FALSE retains only published data
-     * (SWS_Com_00684). */
+    if (start) {
+        ++Com_RxActiveGroups[id];
+        if (Com_RxActiveGroups[id] != 1u) {
+            return;
+        }
+    } else {
+        --Com_RxActiveGroups[id];
+        if (Com_RxActiveGroups[id] != 0u) {
+            return;
+        }
+    }
+
     const Com_IPduConfigType *ipdu = &Com_RxIPdus[id].Layout;
     for (uint32 i = 0u; i < ipdu->SignalCount; ++i) {
-        Com_Deferred[Com_RxSignalRefs[ipdu->FirstRef + i]] =
-            (Com_DeferredSignalType){ 0 };
+        const Com_SignalIdType signal = Com_RxSignalRefs[ipdu->FirstRef + i];
+        if (start) {
+            Com_StartRxSignal(signal, initialize);
+        } else {
+            /* The final stop revokes unpublished data (SWS_Com_00684). */
+            Com_Deferred[signal] = (Com_DeferredSignalType){ 0 };
+        }
     }
 }
 #endif /* COM_IPDU_GROUP_COUNT > 0u */
@@ -213,17 +262,15 @@ static void Com_NotifyRxAck(Com_SignalIdType id, uint32 count)
 }
 #endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
 
-/* Data starts at the field's first byte for both live and copied samples.
- * Preserve the bit offset within that byte for both byte orders. */
+/* Decode before invalidation and filtering (SWS_Com_00352). */
 static uint16 Com_DecodeRxSignal(Com_SignalIdType id, const uint8 *data)
 {
     const Com_SignalConfigType *signal = &Com_RxSignalConfigs[id];
     uint32 value = 0u;
-    const uint32 first = signal->BitPosition / 8u;
 
     for (uint32 bit = 0u; bit < signal->BitSize; ++bit) {
         const uint32 position = Com_BitPosition(signal, bit);
-        const uint32 source = data[position / 8u - first];
+        const uint32 source = data[position / 8u];
         const uint32 shift = signal->Endianness == COM_BIG_ENDIAN
                                  ? signal->BitSize - 1u - bit
                                  : bit;
@@ -231,7 +278,7 @@ static uint16 Com_DecodeRxSignal(Com_SignalIdType id, const uint8 *data)
         value |= ((source >> (position % 8u)) & 1u) << shift;
     }
 #if COM_RX_INVALID == STD_ON
-    /* REPLACE publishes and acknowledges the initial value (SWS_Com_00681). */
+    /* REPLACE feeds the initial value to the filter (SWS_Com_00681). */
     const Com_RxInvalidConfigType *rule = &Com_RxInvalid[id];
     if (rule->Action == COM_INVALID_REPLACE && rule->InvalidValue == value) {
         return signal->InitialValue;
@@ -250,13 +297,61 @@ static void Com_NotifyRxInvalid(Com_SignalIdType id, uint32 count)
 }
 #endif /* COM_RX_INV_CALLBACK_COUNT > 0u */
 
-/* The validated field width bounds the copy even for a 64-byte I-PDU.
- * RxSignal protects the sample and count together. */
-static void Com_StageRxSignal(Com_SignalIdType id, const uint8 *data,
-                              uint32 length)
+#if COM_RX_FILTER == STD_ON
+/* Evaluate every eligible reception under RxSignal, including successive
+ * deferred samples in one tick (SWS_Com_00302, SWS_Com_00303). */
+static boolean Com_PassesRxFilter(Com_SignalIdType id, uint16 value)
+{
+    const Com_RxFilterType *filter = &Com_RxFilters[id];
+    Com_RxFilterStateType *state = &Com_FilterState[id];
+    switch (filter->Algorithm) {
+    case COM_FILTER_ALWAYS:
+        return TRUE;
+    case COM_FILTER_MASKED_NEW_EQUALS_X:
+    case COM_FILTER_MASKED_NEW_DIFFERS_X: {
+        const uint32 x = filter->Params.Masked.X & Com_FilterWidthMask(id);
+        const boolean equal = (value & filter->Params.Masked.Mask) == x;
+        return filter->Algorithm == COM_FILTER_MASKED_NEW_EQUALS_X ? equal
+                                                                   : !equal;
+    }
+    case COM_FILTER_MASKED_NEW_DIFFERS_MASKED_OLD: {
+        const uint32 changed = value ^ state->Change.OldValue;
+        if (!state->Change.TimedOut &&
+            (changed & filter->Params.Masked.Mask) == 0u) {
+            return FALSE;
+        }
+        state->Change.OldValue = value;
+        state->Change.TimedOut = FALSE;
+        return TRUE;
+    }
+    case COM_FILTER_NEW_IS_WITHIN:
+    case COM_FILTER_NEW_IS_OUTSIDE: {
+        const uint32 mask = Com_FilterWidthMask(id);
+        const boolean within = (filter->Params.Range.Min & mask) <= value &&
+                               value <= (filter->Params.Range.Max & mask);
+        return filter->Algorithm == COM_FILTER_NEW_IS_WITHIN ? within : !within;
+    }
+    case COM_FILTER_ONE_EVERY_N: {
+        /* Compare before incrementing, so offset zero passes the first
+         * reception. Reset before the counter can wrap (SWS_Com_00231). */
+        if (state->Occurrence == filter->Params.EveryN.Period) {
+            state->Occurrence = 0u;
+        }
+        const boolean pass = state->Occurrence == filter->Params.EveryN.Offset;
+        ++state->Occurrence;
+        return pass;
+    }
+    case COM_FILTER_NEVER:
+    default:
+        return FALSE;
+    }
+}
+#endif /* COM_RX_FILTER == STD_ON */
+
+static void Com_StageRxSignal(Com_SignalIdType id, uint16 value)
 {
     Com_DeferredSignalType *sample = &Com_Deferred[id];
-    memcpy(sample->Data, data, length);
+    sample->Value = value;
 #if COM_RX_ACK_CALLBACK_COUNT > 0u
     /* Count each successful reception of the signal (SWS_Com_00883). */
     if (sample->Pending < UINT32_MAX) {
@@ -316,19 +411,13 @@ void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
             continue;
         }
 #endif /* COM_RX_DM == STD_ON */
-        const uint32 first = signal->BitPosition / 8u;
-        const uint8 *data = &PduInfoPtr->SduDataPtr[first];
+        const uint16 value = Com_DecodeRxSignal(id, PduInfoPtr->SduDataPtr);
 #if COM_RX_INV_CALLBACK_COUNT > 0u
-        /* Classify NOTIFY before staging. A later invalid frame must not
-         * displace a pending valid sample (SWS_Com_00680, SWS_Com_00717). */
         const Com_RxInvalidConfigType *rule = &Com_RxInvalid[id];
-        const boolean notify = rule->Action == COM_INVALID_NOTIFY;
-        const uint16 value =
-            !deferred || notify ? Com_DecodeRxSignal(id, data) : 0u;
-        const boolean rejected = notify && value == rule->InvalidValue;
+        const boolean invalid =
+            rule->Action == COM_INVALID_NOTIFY && value == rule->InvalidValue;
 #else
-        const uint16 value = deferred ? 0u : Com_DecodeRxSignal(id, data);
-        const boolean rejected = FALSE;
+        const boolean invalid = FALSE;
 #endif /* COM_RX_INV_CALLBACK_COUNT > 0u */
         SchM_Enter_Com_RxSignal();
 #if COM_IPDU_GROUP_COUNT > 0u
@@ -337,6 +426,14 @@ void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
             return;
         }
 #endif /* COM_IPDU_GROUP_COUNT > 0u */
+#if COM_RX_FILTER == STD_ON
+        /* NOTIFY skips the filter. A miss preserves both the independent
+         * deadline and any queued sample (SWS_Com_00680, SWS_Com_00396). */
+        if (!invalid && !Com_PassesRxFilter(id, value)) {
+            SchM_Exit_Com_RxSignal();
+            continue;
+        }
+#endif /* COM_RX_FILTER == STD_ON */
 #if COM_RX_DM == STD_ON
         const boolean active =
             timer->Owners != 0u && policy->TimeoutTicks != 0u;
@@ -344,26 +441,26 @@ void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
             Com_SignalTicks[id] = policy->TimeoutTicks;
         }
 #endif /* COM_RX_DM == STD_ON */
-        if (!rejected) {
+        if (!invalid) {
             if (deferred) {
-                Com_StageRxSignal(id, data, lastBit / 8u - first + 1u);
+                Com_StageRxSignal(id, value);
             } else {
                 Com_RxSignals[id] = value;
             }
         }
 #if COM_RX_INV_CALLBACK_COUNT > 0u
-        if (deferred && rejected && Com_Deferred[id].Invalid < UINT32_MAX) {
+        if (deferred && invalid && Com_Deferred[id].Invalid < UINT32_MAX) {
             ++Com_Deferred[id].Invalid;
         }
 #endif /* COM_RX_INV_CALLBACK_COUNT > 0u */
         SchM_Exit_Com_RxSignal();
 #if COM_RX_INV_CALLBACK_COUNT > 0u
-        if (!deferred && rejected) {
+        if (!deferred && invalid) {
             Com_NotifyRxInvalid(id, 1u);
         }
 #endif /* COM_RX_INV_CALLBACK_COUNT > 0u */
 #if COM_RX_ACK_CALLBACK_COUNT > 0u
-        if (!deferred && !rejected) {
+        if (!deferred && !invalid) {
             Com_NotifyRxAck(id, 1u);
         }
 #endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
@@ -427,6 +524,13 @@ static boolean Com_TickDeadline(uint32 *remaining, uint32 period)
 
 static void Com_ApplyTimeout(Com_SignalIdType id)
 {
+#if COM_RX_FILTER == STD_ON
+    /* The next eligible value passes even if unchanged (SWS_Com_00793). */
+    if (Com_RxFilters[id].Algorithm ==
+        COM_FILTER_MASKED_NEW_DIFFERS_MASKED_OLD) {
+        Com_FilterState[id].Change.TimedOut = TRUE;
+    }
+#endif /* COM_RX_FILTER == STD_ON */
     const Com_RxPolicyType *policy = &Com_RxPolicies[id];
     if (policy->Action == COM_RX_REPLACE) {
         Com_RxSignals[id] = Com_RxSignalConfigs[id].InitialValue;
@@ -475,8 +579,7 @@ static void Com_PublishDeferredRx(void)
         sample->Invalid = 0u;
 #endif /* COM_RX_INV_CALLBACK_COUNT > 0u */
         if (sample->Pending != 0u) {
-            Com_RxSignals[id] =
-                Com_DecodeRxSignal((Com_SignalIdType)id, sample->Data);
+            Com_RxSignals[id] = sample->Value;
             sample->Pending = 0u;
         }
     }

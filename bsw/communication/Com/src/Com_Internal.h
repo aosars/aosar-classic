@@ -25,11 +25,9 @@
 #define COM_REPORT(api, error) ((void)0)
 #endif /* COM_DEV_ERROR_DETECT == STD_ON */
 
-/** @brief Signal values and group ownership protected by RxSignal. */
-extern uint16 Com_RxSignals[COM_RX_SIGNAL_COUNT];
 #if COM_IPDU_GROUP_COUNT > 0u
-/** @brief Revoke unpublished data on the last stop while holding RxSignal. */
-void Com_DiscardDeferredRx(PduIdType id);
+/** @brief Apply one membership change while holding RxSignal. */
+void Com_SetRxGroupMember(PduIdType id, boolean start, boolean initialize);
 
 extern uint32 Com_RxActiveGroups[COM_RX_IPDU_COUNT];
 #endif /* COM_IPDU_GROUP_COUNT > 0u */

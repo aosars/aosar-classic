@@ -151,8 +151,8 @@ Protect only Com internal signal storage
 `SWS_BSW_00038`, `SWS_BSW_00134`). Read-only tables and borrowed payloads need
 no shared stack lock.
 
-- `Com_RxIndication` validates input outside the area. It stores either the
-  immediate value or the bytes for deferred unpacking under `RxSignal`.
+- `Com_RxIndication` validates and decodes outside the area. Under `RxSignal`
+  it updates filter state and publishes or stages the accepted value.
   Shared deadlines reload on arrival. Independent timers reload when the
   signal is accepted, even if publication is deferred.
 - `Com_ReceiveSignal` validates the output before entry, takes a snapshot inside

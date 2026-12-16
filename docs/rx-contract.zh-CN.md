@@ -77,13 +77,12 @@ DLC 9～15 在[经典 CAN][classic-dlc] 中均为 8 字节，在 [CAN FD][fd-dlc
 每个 I-PDU 独立选择[生效时机][processing]。
 
 - `COM_IMMEDIATE` 在 `Com_RxIndication` 内更新信号并调用已配置的 `COM_RX_ACK` 回调。
-- `COM_DEFERRED` 在返回前复制各有效信号所需的字节。下次调用 `Com_MainFunctionRx_Host` 前仍读到旧值。
+- `COM_DEFERRED` 在返回前暂存通过过滤的信号值。下次调用 `Com_MainFunctionRx_Host` 前仍读到旧值。
   主机先让各信号最后一次有效接收的值生效，再按[成功接收次数][ack]派发回调，回调均可读到最新值。
   后到的短帧不覆盖缺失字段的待处理数据。最后一个组停止或重新初始化时丢弃待处理数据和通知。
 
-收到[无效值][invalid]仍刷新接收期限。`REPLACE` 使用初值并正常通知。
-`NOTIFY` 保留最近有效值或初值，仅派发 `COM_RX_INV`。延迟接收时，无效通知不会覆盖
-待处理的有效样本。调度周期内先发布样本，再派发通知。
+先处理[无效值][invalid]。`REPLACE` 将初值送入过滤器。`NOTIFY` 跳过过滤、刷新接收期限，
+仅派发 `COM_RX_INV`。最近有效值或初值和待发布样本均保留。
 
 [invalid]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=39
 [processing]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=45
@@ -93,6 +92,23 @@ DLC 9～15 在[经典 CAN][classic-dlc] 中均为 8 字节，在 [CAN FD][fd-dlc
 `COM_SERVICE_NOT_AVAILABLE` 并保留输出。主机停收期间仍可读取。
 按[分组设计](com-groups.zh-CN.md#分组控制)，I-PDU 停止后读取返回 `COM_SERVICE_NOT_AVAILABLE`，
 同时复制最近值或初值（[表 7.3](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=44)）。
+
+### 信号过滤
+
+两种模式均在收帧时逐次[过滤已更新的字段][filter]。未通过的样本不触发正常通知，
+不影响已发布值和待发布值。共享计时器随 I-PDU 接收重载，过滤未通过时不重载独立计时器。
+
+- `ALWAYS` 全部放行，`NEVER` 全部丢弃。
+- `MASKED_NEW_EQUALS_X` 和 `MASKED_NEW_DIFFERS_X` 将掩码后的值与 `X` 比较。
+  `NEW_IS_WITHIN` 包含两个端点，`NEW_IS_OUTSIDE` 排除两个端点。
+  这些参数只取低 `ComBitSize` 位。
+- `MASKED_NEW_DIFFERS_MASKED_OLD` 与上次通过的值按掩码比较，初始基准为配置初值。
+  [超时后首个参与过滤的样本][history]直接放行。
+- `ONE_EVERY_N` 从零计数，先比较偏移再递增。I-PDU 每次转为活动时重置计数，
+  仅在 `initialize = TRUE` 时同时重置比较基准。增加第二个活动组不改变两者。
+
+[filter]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=26
+[history]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=27
 
 ## 拒绝与诊断
 
