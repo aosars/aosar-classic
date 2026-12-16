@@ -50,16 +50,16 @@ const Com_IPduConfigType Com_RxIPdus[] = {
         .Length = 4u, .FirstRef = 5u, .SignalCount = 1u,
     },
     [ComConf_ComIPdu_FdTailIPdu] = {
-        .Length = 64u, .FirstRef = 6u, .SignalCount = 1u,
+        .Length = 64u, .FirstRef = 6u, .SignalCount = 3u,
     },
     [ComConf_ComIPdu_ExtGroupIPdu] = {
-        .Length = 1u, .FirstRef = 7u, .SignalCount = 1u,
+        .Length = 1u, .FirstRef = 9u, .SignalCount = 1u,
     },
     [ComConf_ComIPdu_ExtWindowIPdu] = {
-        .Length = 2u, .FirstRef = 8u, .SignalCount = 1u,
+        .Length = 2u, .FirstRef = 10u, .SignalCount = 1u,
     },
     [ComConf_ComIPdu_ExtNodeIPdu] = {
-        .Length = 3u, .FirstRef = 9u, .SignalCount = 1u,
+        .Length = 3u, .FirstRef = 11u, .SignalCount = 1u,
     }
 };
 
@@ -67,7 +67,8 @@ const Com_SignalIdType Com_RxSignalRefs[] = {
     ComConf_ComSignal_StatusByte,     ComConf_ComSignal_WheelByte,
     ComConf_ComSignal_BatteryVoltage, ComConf_ComSignal_BatteryByte,
     ComConf_ComSignal_BatteryState,   ComConf_ComSignal_FdStatusByte,
-    ComConf_ComSignal_FdTailValue,    ComConf_ComSignal_ExtGroupByte,
+    ComConf_ComSignal_FdTailValue,    ComConf_ComSignal_FdSample,
+    ComConf_ComSignal_FdCounter,      ComConf_ComSignal_ExtGroupByte,
     ComConf_ComSignal_ExtWindowByte,  ComConf_ComSignal_ExtNodeByte,
 };
 
@@ -100,6 +101,14 @@ const Com_SignalConfigType Com_RxSignalConfigs[] = {
         .BitPosition = 496u, .BitSize = 16u, .Endianness = COM_LITTLE_ENDIAN,
         .Type = COM_UINT16, .InitialValue = 0u,
     },
+    [ComConf_ComSignal_FdSample] = {
+        .BitPosition = 480u, .BitSize = 8u, .Endianness = COM_LITTLE_ENDIAN,
+        .Type = COM_UINT8, .InitialValue = 0u,
+    },
+    [ComConf_ComSignal_FdCounter] = {
+        .BitPosition = 472u, .BitSize = 8u, .Endianness = COM_LITTLE_ENDIAN,
+        .Type = COM_UINT8, .InitialValue = 0u,
+    },
     [ComConf_ComSignal_ExtGroupByte] = {
         .BitPosition = 0u, .BitSize = 8u, .Endianness = COM_LITTLE_ENDIAN,
         .Type = COM_UINT8, .InitialValue = 0u,
@@ -112,6 +121,50 @@ const Com_SignalConfigType Com_RxSignalConfigs[] = {
         .BitPosition = 16u, .BitSize = 8u, .Endianness = COM_LITTLE_ENDIAN,
         .Type = COM_UINT8, .InitialValue = 0u,
     }
+};
+
+/* The shared battery timer uses the two independent minima, 10 and 5.
+ * The FD sample has its own timer and update bit in byte 61. */
+const Com_RxPolicyType Com_RxPolicies[COM_RX_SIGNAL_COUNT] = {
+    [ComConf_ComSignal_BatteryState] = {
+        .FirstTimeoutTicks = 10u, .TimeoutTicks = 5u,
+#if COM_RX_TIMEOUT_CALLBACK_COUNT > 0u
+        .Notify = TRUE, .Handle = 0u,
+#endif /* COM_RX_TIMEOUT_CALLBACK_COUNT > 0u */
+    },
+    [ComConf_ComSignal_BatteryVoltage] = {
+        .FirstTimeoutTicks = 20u, .TimeoutTicks = 10u,
+        .Action = COM_RX_REPLACE,
+#if COM_RX_TIMEOUT_CALLBACK_COUNT > 0u
+        .Notify = TRUE, .Handle = 0x701u,
+#endif /* COM_RX_TIMEOUT_CALLBACK_COUNT > 0u */
+#if COM_RX_TIMEOUT_DEM == STD_ON
+        .TimeoutEvent = 1u,
+#endif /* COM_RX_TIMEOUT_DEM == STD_ON */
+    },
+    [ComConf_ComSignal_BatteryByte] = {
+        .FirstTimeoutTicks = 15u, .TimeoutTicks = 8u,
+        .Action = COM_RX_SUBSTITUTE, .SubstituteValue = 0xA5u,
+#if COM_RX_TIMEOUT_CALLBACK_COUNT > 0u
+        .Notify = TRUE, .Handle = 0x702u,
+#endif /* COM_RX_TIMEOUT_CALLBACK_COUNT > 0u */
+    },
+    [ComConf_ComSignal_FdTailValue] = {
+        .TimeoutTicks = 3u, .Action = COM_RX_REPLACE,
+#if COM_RX_TIMEOUT_CALLBACK_COUNT > 0u
+        .Notify = TRUE, .Handle = 0x703u,
+#endif /* COM_RX_TIMEOUT_CALLBACK_COUNT > 0u */
+    },
+    [ComConf_ComSignal_FdSample] = {
+        .TimeoutTicks = 5u, .Action = COM_RX_REPLACE,
+        .HasUpdateBit = TRUE, .UpdateBitPosition = 495u,
+#if COM_RX_TIMEOUT_CALLBACK_COUNT > 0u
+        .Notify = TRUE, .Handle = 0xFFFFu,
+#endif /* COM_RX_TIMEOUT_CALLBACK_COUNT > 0u */
+    },
+    [ComConf_ComSignal_FdCounter] = {
+        .FirstTimeoutTicks = 1u, .TimeoutTicks = 0u, .Action = COM_RX_REPLACE,
+    },
 };
 
 _Static_assert(sizeof(Com_RxIPdus) ==

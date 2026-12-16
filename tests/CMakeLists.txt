@@ -170,7 +170,9 @@ if(ecu_dir STREQUAL "${config_root}/host")
 
     # Two controllers with independent indications on a single network.
     aosar_add_comm(test_cansm_stack CanSM AOSAR::ConfigHeaders)
-    target_include_directories(test_cansm_stack BEFORE PUBLIC unit/CanSM)
+    target_include_directories(test_cansm_stack BEFORE PUBLIC
+        unit/CanSM support/dem
+    )
     add_host_test(test_cansm_wait can_mode_retries unit/CanSM/test_wait.c
         test_cansm_stack aosar_comm_headers aosar_host_det unity
         aosar_comm_layouts
@@ -201,18 +203,28 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
     target_link_libraries(check_interfaces PRIVATE tx_headers)
     aosar_add_config_tables(tx_tables tx_headers tx_check_config)
     aosar_add_comm(tx_com Com tx_headers)
-    function(add_com_callback_test target name)
+    function(add_com_callback_test target name variant)
         add_host_test(${target} ${name} acceptance/${target}.c
-            tx_com AOSAR::PduR AOSAR::LSduR AOSAR::CanIf AOSAR::CanSM
-            aosar_host_can ${nm_targets}
-            test_schm_binding AOSAR::Det tx_tables aosar_comm_layouts unity
+            test_schm_binding AOSAR::Det ${variant}_tables
+            aosar_comm_layouts unity
         )
-        add_dependencies(${target} tx_check_config)
+        aosar_link_host_modules(${target} PRIVATE ${variant}_com)
+        add_dependencies(${target} ${variant}_check_config)
         target_sources(${target} PRIVATE support/host_comm.c support/host_can.c)
     endfunction()
-    add_com_callback_test(test_com_timeout TX-08)
+    add_com_callback_test(test_com_timeout TX-08 tx)
     if(NOT reference_ecu)
-        add_com_callback_test(test_com_groups com_groups)
+        add_com_callback_test(test_com_groups com_groups tx)
+
+        add_library(dm_headers INTERFACE)
+        target_link_libraries(dm_headers INTERFACE AOSAR::ConfigHeaders)
+        target_compile_definitions(dm_headers INTERFACE
+            AOSAR_HOST_RX_NOTIFICATIONS=STD_ON COM_RX_TIMEOUT_DEM=STD_ON
+        )
+        target_include_directories(dm_headers INTERFACE support/dem)
+        aosar_add_config_tables(dm_tables dm_headers dm_check_config)
+        aosar_add_comm(dm_com Com dm_headers)
+        add_com_callback_test(test_com_rx_timeout com_rx_timeout dm)
     endif()
     add_controller_test(test_com_can_tx com_can_transmit
         integration/test_com_can_tx.c

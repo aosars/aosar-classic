@@ -84,17 +84,20 @@ FD 数据段 2 Mbit/s。仅将数据段改为 4 Mbit/s 可在线完成。切到 
 ## Com 分组与接收超时配置
 
 [Com 分组](com-groups.zh-CN.md)使用 `Com_IpduGroups` 和 `Com_IpduGroupMembers` 两张只读表。
-构建时和 `Com_Init` [校验组成员][members]。Com 按 I-PDU 记录活动组数。下述接收超时配置尚待实现。
+构建时和 `Com_Init` [校验组成员][members]。Com 按 I-PDU 记录活动组数。
+`Com_RxPolicies` 按信号配置计时、更新位和动作。`host-three` 采用 10 ms 周期。
+`AOSAR_HOST_RX_NOTIFICATIONS` 启用 `Com_RxTimeoutCallbacks` 回调表。
+`COM_RX_TIMEOUT_DEM` 需要绑定 Dem。两项开关默认关闭。
 
 [members]: ../bsw/communication/Com/config/Com_GroupConfig.h
 
 - 每组只有一个方向。一个 I-PDU 可[引用多个组][groups]，拒绝重复引用、无效句柄和收发混组。
   主机要求受接收监控的 I-PDU 至少属于一个接收组。
-- 按信号或信号组配置 `ComTimeout` 和 `ComFirstTimeout`。`ComTimeout` 缺省或为零时，两项均不参与计算。
+- 按信号配置 `ComTimeout` 和 `ComFirstTimeout`。`ComTimeout` 缺省或为零时，两项均不参与计算。
   无更新位的项按 I-PDU 共享计时器，两个参数分别取[最小正值][disabled]，无正值时取零。
   有更新位的受监控项各自独立计时。
-- 按所属实例的 [`ComMainRxTimeBase`][rxbase] 将秒数换算为周期数。主机将非整数周期数向上取整。
-  拒绝计数溢出和无法唯一确定调度实例的配置。
+- 按所属实例的 [`ComMainRxTimeBase`][rxbase] 将秒数换算为周期数。手写表直接填写整数周期数。
+  后续生成时向上取整，拒绝计数溢出和无法唯一确定调度实例的配置。
 - [`ComRxDataTimeoutAction`][timeout] 与可选的 `COM_RX_TOUT` 通知独立配置，动作默认为 `NONE`。
   选择 `SUBSTITUTE` 时，按信号类型和位宽检查 `ComTimeoutSubstitutionValue`。
   校验回调索引和函数指针，用户句柄独立于信号 ID。

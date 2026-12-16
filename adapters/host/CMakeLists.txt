@@ -36,12 +36,17 @@ target_sources(aosar_host INTERFACE
         include/Aosar_HostCanPn.h
 )
 # Requests and confirmations traverse the same archives in opposite orders.
-set(host_modules ${comm_targets} aosar_host_can)
-if(CMAKE_LINK_GROUP_USING_RESCAN_SUPPORTED)
-    set(host_modules "$<LINK_GROUP:RESCAN,${host_modules}>")
-endif()
+function(aosar_link_host_modules target scope com)
+    set(modules ${comm_targets} aosar_host_can)
+    list(TRANSFORM modules REPLACE "^AOSAR::Com$" "${com}")
+    if(CMAKE_LINK_GROUP_USING_RESCAN_SUPPORTED)
+        set(modules "$<LINK_GROUP:RESCAN,${modules}>")
+    endif()
+    target_link_libraries(${target} ${scope} ${modules})
+endfunction()
+
+aosar_link_host_modules(aosar_host INTERFACE AOSAR::Com)
 target_link_libraries(aosar_host INTERFACE
-    ${host_modules}
     AOSAR::Det
     aosar_host_schm
     $<TARGET_OBJECTS:aosar_host_config>

@@ -39,7 +39,8 @@ rejection.
 ### Com group control
 
 Com tracks [I-PDU group activity](com-groups.md). The host issues group
-requests until BswM takes over. Reception deadlines remain planned.
+requests until BswM takes over. Com tracks Rx deadlines independently
+of controller state.
 CanSM controls the network through CanIf. A controller mode change alone
 does not start or stop a Com group.
 

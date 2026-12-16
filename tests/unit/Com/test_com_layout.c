@@ -116,7 +116,8 @@ static void test_tx_deadline_configuration(void)
     Com_TxIPduConfigType bound = Com_TxIPdus[0];
     Com_TxIPduConfigType unbound = Com_TxIPdus[1];
 
-    TEST_ASSERT_FALSE(Com_ValidateTxCallbacks(incomplete));
+    TEST_ASSERT_FALSE(
+        Com_CallbacksBound(incomplete, COM_TX_TIMEOUT_CALLBACK_COUNT));
     TEST_ASSERT_TRUE(valid_tx_ipdu(&bound));
     bound.TimeoutTicks = 0u;
     TEST_ASSERT_FALSE(valid_tx_ipdu(&bound));

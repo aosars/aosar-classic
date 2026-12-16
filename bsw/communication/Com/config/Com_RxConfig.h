@@ -12,9 +12,21 @@
 #include "Aosar_Version.h" /* IWYU pragma: export */
 
 #include "Com.h"
+#include "Com_Cfg.h"
+#if COM_RX_DM == STD_ON
+#include "Com_GroupConfig.h"
+#endif /* COM_RX_DM == STD_ON */
 #include "Com_Config.h"
 #include "ComStack_Types.h"
 #include "Std_Types.h"
+
+#if COM_RX_DM == STD_ON && COM_IPDU_GROUP_COUNT == 0u
+#error "Reception monitoring requires at least one I-PDU group"
+#endif /* COM_RX_DM == STD_ON && COM_IPDU_GROUP_COUNT == 0u */
+#if COM_RX_DM != STD_ON && \
+    (COM_RX_TIMEOUT_CALLBACK_COUNT > 0u || COM_RX_TIMEOUT_DEM == STD_ON)
+#error "Receive timeout notifications require reception monitoring"
+#endif /* COM_RX_DM disabled with timeout reporting enabled */
 
 /** @brief Receive lists indexed by the Com I-PDU handle. */
 extern const Com_IPduConfigType Com_RxIPdus[];
@@ -31,6 +43,87 @@ extern const Com_SignalConfigType Com_RxSignalConfigs[];
 /** @brief Number of entries in each of the two signal tables. */
 extern const uint32 Com_RxSignalCount;
 
+#if COM_RX_DM == STD_ON
+/** @brief ComRxDataTimeoutAction for an unsigned receive signal. */
+typedef enum
+{
+    COM_RX_NONE,
+    COM_RX_REPLACE,
+    COM_RX_SUBSTITUTE
+} Com_RxTimeoutActionType;
+
+/** @brief Receive policy indexed by signal handle. Zero disables a timeout. */
+typedef struct
+{
+    uint32 FirstTimeoutTicks;       /**< Zero waits for the first reception. */
+    uint32 TimeoutTicks;            /**< Ignore FirstTimeoutTicks when zero. */
+    Com_RxTimeoutActionType Action; /**< Policy on reception timeout. */
+    uint16 SubstituteValue;         /**< Scalar bits for substitution. */
+    boolean HasUpdateBit;     /**< Use UpdateBitPosition for this signal. */
+    uint16 UpdateBitPosition; /**< Absolute LSB-first bit index. */
+#if COM_RX_TIMEOUT_CALLBACK_COUNT > 0u
+    boolean Notify;         /**< Enable the configured callback. */
+    uint16 CallbackIndex;   /**< Index in the callback table. */
+    CbkHandleIdType Handle; /**< Application handle, including zero. */
+#endif                      /* COM_RX_TIMEOUT_CALLBACK_COUNT > 0u */
+#if COM_RX_TIMEOUT_DEM == STD_ON
+    uint16 TimeoutEvent; /**< COM_E_TIMEOUT event. Zero omits the binding. */
+#endif                   /* COM_RX_TIMEOUT_DEM == STD_ON */
+} Com_RxPolicyType;
+
+extern const Com_RxPolicyType Com_RxPolicies[];
+
+/** @brief Verify that a monitored I-PDU belongs to a validated Rx group. */
+static inline boolean Com_HasRxGroup(const Com_IPduConfigType *ipdu)
+{
+    for (uint32 id = 0u; id < COM_IPDU_GROUP_COUNT; ++id) {
+        const Com_IpduGroupConfigType *group = &Com_IpduGroups[id];
+        if (group->Direction == COM_GROUP_RX) {
+            for (uint32 i = 0u; i < group->MemberCount; ++i) {
+                const PduIdType member =
+                    Com_IpduGroupMembers[group->FirstRef + i];
+                if (&Com_RxIPdus[member] == ipdu) {
+                    return TRUE;
+                }
+            }
+        }
+    }
+    return FALSE;
+}
+
+/** @brief Validate a policy after reserving its signal's data bits. */
+static inline boolean
+Com_ValidateRxPolicy(Com_SignalIdType id, PduLengthType length, uint8 *occupied)
+{
+    const Com_RxPolicyType *policy = &Com_RxPolicies[id];
+    if (policy->HasUpdateBit) {
+        const uint32 byte = policy->UpdateBitPosition / 8u;
+        const uint8 mask = (uint8)(1u << (policy->UpdateBitPosition % 8u));
+        if (byte >= length || (occupied[byte] & mask) != 0u) {
+            return FALSE;
+        }
+        occupied[byte] |= mask;
+    }
+#if COM_RX_TIMEOUT_CALLBACK_COUNT > 0u
+    if (policy->Notify &&
+        (policy->TimeoutTicks == 0u ||
+         policy->CallbackIndex >= COM_RX_TIMEOUT_CALLBACK_COUNT)) {
+        return FALSE;
+    }
+#endif /* COM_RX_TIMEOUT_CALLBACK_COUNT > 0u */
+#if COM_RX_TIMEOUT_DEM == STD_ON
+    if (policy->TimeoutEvent != 0u && policy->TimeoutTicks == 0u) {
+        return FALSE;
+    }
+#endif /* COM_RX_TIMEOUT_DEM == STD_ON */
+    if (policy->Action == COM_RX_SUBSTITUTE) {
+        return ((uint32)policy->SubstituteValue >>
+                Com_RxSignalConfigs[id].BitSize) == 0u;
+    }
+    return policy->Action == COM_RX_NONE || policy->Action == COM_RX_REPLACE;
+}
+#endif /* COM_RX_DM == STD_ON */
+
 /**
  * @brief Validate one signal list and mark the handles it owns.
  * @param[in] ipdu Non-null receive list from the selected configuration.
@@ -43,6 +136,9 @@ static inline boolean Com_ValidateRxIPdu(const Com_IPduConfigType *ipdu,
                                          boolean *assigned)
 {
     uint8 occupied[COM_MAX_IPDU_LENGTH] = { 0u };
+#if COM_RX_DM == STD_ON
+    boolean monitored = FALSE;
+#endif /* COM_RX_DM == STD_ON */
 
     if (ipdu->Length == 0u || ipdu->Length > COM_MAX_IPDU_LENGTH ||
         ipdu->SignalCount == 0u || ipdu->FirstRef >= Com_RxSignalCount ||
@@ -63,8 +159,19 @@ static inline boolean Com_ValidateRxIPdu(const Com_IPduConfigType *ipdu,
         if (!Com_ReserveSignal(signal, limit, occupied)) {
             return FALSE;
         }
+#if COM_RX_DM == STD_ON
+        if (!Com_ValidateRxPolicy(id, ipdu->Length, occupied)) {
+            return FALSE;
+        }
+        monitored = monitored || Com_RxPolicies[id].TimeoutTicks != 0u;
+#endif /* COM_RX_DM == STD_ON */
         assigned[id] = TRUE;
     }
+#if COM_RX_DM == STD_ON
+    if (monitored && !Com_HasRxGroup(ipdu)) {
+        return FALSE;
+    }
+#endif /* COM_RX_DM == STD_ON */
     return TRUE;
 }
 

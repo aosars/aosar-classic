@@ -3,7 +3,7 @@
 
 /**
  * @file Com.c
- * @brief Manage I-PDU activation, signal storage and reception.
+ * @brief Initialize Com and control I-PDU groups.
  */
 
 #include "Com.h"
@@ -12,8 +12,8 @@
 #include "Com_Internal.h"
 #if COM_IPDU_GROUP_COUNT > 0u
 #include "Com_GroupConfig.h"
-#endif /* COM_IPDU_GROUP_COUNT > 0u */
 #include "Com_RxConfig.h"
+#endif /* COM_IPDU_GROUP_COUNT > 0u */
 #include "Com_TxConfig.h"
 #include "PduR_Cfg.h"
 
@@ -24,12 +24,12 @@
 
 /** @name Service IDs used in Com development reports
  * @{ */
-#define COM_SID_INIT             0x01u
-#define COM_SID_DEINIT           0x02u
-#define COM_SID_IPDU_GROUP_START 0x03u
-#define COM_SID_IPDU_GROUP_STOP  0x04u
-#define COM_SID_RECEIVE_SIGNAL   0x0Bu
-#define COM_SID_RX_INDICATION    0x42u
+#define COM_SID_INIT                 0x01u
+#define COM_SID_DEINIT               0x02u
+#define COM_SID_IPDU_GROUP_START     0x03u
+#define COM_SID_IPDU_GROUP_STOP      0x04u
+#define COM_SID_DISABLE_RECEPTION_DM 0x05u
+#define COM_SID_ENABLE_RECEPTION_DM  0x06u
 /** @} */
 
 #define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
@@ -39,12 +39,11 @@
 static Com_StatusType Com_Status;
 
 /* Com_Init loads initial values. RxSignal protects subsequent access. */
-static uint16 Com_RxSignals[COM_RX_SIGNAL_COUNT];
+uint16 Com_RxSignals[COM_RX_SIGNAL_COUNT];
 
 #if COM_IPDU_GROUP_COUNT > 0u
 static boolean Com_GroupStarted[COM_IPDU_GROUP_COUNT];
-static uint32 Com_RxActiveGroups[COM_RX_IPDU_COUNT];
-static PduIdType Com_RxOwners[COM_RX_SIGNAL_COUNT];
+uint32 Com_RxActiveGroups[COM_RX_IPDU_COUNT];
 #endif /* COM_IPDU_GROUP_COUNT > 0u */
 
 #if COM_TX_IPDU_COUNT > 0u
@@ -95,12 +94,6 @@ static void Com_LoadTxData(uint32 id)
 static boolean Com_InitTx(void)
 {
     boolean assigned[COM_TX_SIGNAL_COUNT] = { FALSE };
-
-#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
-    if (!Com_ValidateTxCallbacks(Com_TxTimeoutCallbacks)) {
-        return FALSE;
-    }
-#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
 
     for (uint32 id = 0u; id < COM_TX_IPDU_COUNT; ++id) {
         const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[id];
@@ -164,36 +157,21 @@ static void Com_InitGroups(void)
 
 void Com_Init(const Com_ConfigType *config)
 {
-    boolean assignedSignals[COM_RX_SIGNAL_COUNT] = { FALSE };
-
     Com_Status = COM_UNINIT;
-    if (config != NULL_PTR || Com_RxIPduCount != COM_RX_IPDU_COUNT ||
-        Com_RxSignalCount != COM_RX_SIGNAL_COUNT) {
+    if (config != NULL_PTR) {
         COM_REPORT(COM_SID_INIT, COM_E_INIT_FAILED);
         return;
     }
 
-    for (uint32 i = 0u; i < Com_RxIPduCount; ++i) {
-        if (!Com_ValidateRxIPdu(&Com_RxIPdus[i], COM_MAX_IPDU_LENGTH,
-                                assignedSignals)) {
-            COM_REPORT(COM_SID_INIT, COM_E_INIT_FAILED);
-            return;
-        }
 #if COM_IPDU_GROUP_COUNT > 0u
-        const Com_IPduConfigType *layout = &Com_RxIPdus[i];
-        for (uint32 j = 0u; j < layout->SignalCount; ++j) {
-            Com_RxOwners[Com_RxSignalRefs[layout->FirstRef + j]] = (PduIdType)i;
-        }
-#endif /* COM_IPDU_GROUP_COUNT > 0u */
+    if (!Com_ValidateGroups()) {
+        COM_REPORT(COM_SID_INIT, COM_E_INIT_FAILED);
+        return;
     }
-
-    /* Do not expose any values until every signal has an owner. */
-    for (uint32 id = 0u; id < Com_RxSignalCount; ++id) {
-        if (!assignedSignals[id]) {
-            COM_REPORT(COM_SID_INIT, COM_E_INIT_FAILED);
-            return;
-        }
-        Com_RxSignals[id] = Com_RxSignalConfigs[id].InitialValue;
+#endif /* COM_IPDU_GROUP_COUNT > 0u */
+    if (!Com_ValidateCallbacks() || !Com_InitRx()) {
+        COM_REPORT(COM_SID_INIT, COM_E_INIT_FAILED);
+        return;
     }
 #if COM_TX_IPDU_COUNT > 0u
     if (!Com_InitTx()) {
@@ -202,10 +180,6 @@ void Com_Init(const Com_ConfigType *config)
     }
 #endif /* COM_TX_IPDU_COUNT > 0u */
 #if COM_IPDU_GROUP_COUNT > 0u
-    if (!Com_ValidateGroups()) {
-        COM_REPORT(COM_SID_INIT, COM_E_INIT_FAILED);
-        return;
-    }
     Com_InitGroups();
 #endif /* COM_IPDU_GROUP_COUNT > 0u */
     Com_Status = COM_INIT;
@@ -279,6 +253,9 @@ static void Com_SetGroup(uint32 id, boolean start, boolean initialize)
                 for (uint32 i = 0u; i < group->MemberCount; ++i) {
                     Com_SetRxGroupMember(members[i], start, initialize);
                 }
+#if COM_RX_DM == STD_ON
+                Com_SetGroupDM(id, start);
+#endif /* COM_RX_DM == STD_ON */
             }
             SchM_Exit_Com_RxSignal();
         }
@@ -315,6 +292,48 @@ void Com_IpduGroupStop(Com_IpduGroupIdType IpduGroupId)
     Com_SetGroup(IpduGroupId, FALSE, FALSE);
 }
 
+static void Com_SetReceptionDM(uint32 id, boolean enabled)
+{
+#if COM_DEV_ERROR_DETECT == STD_ON
+    const uint8 service =
+        enabled ? COM_SID_ENABLE_RECEPTION_DM : COM_SID_DISABLE_RECEPTION_DM;
+#elif COM_RX_DM != STD_ON
+    (void)enabled;
+#endif /* COM_DEV_ERROR_DETECT == STD_ON */
+    if (Com_Status != COM_INIT) {
+        COM_REPORT(service, COM_E_UNINIT);
+        return;
+    }
+#if COM_IPDU_GROUP_COUNT > 0u
+    if (id < COM_IPDU_GROUP_COUNT) {
+#if COM_RX_DM == STD_ON
+        /* Tx groups do not participate (SWS_Com_00534). */
+        if (Com_IpduGroups[id].Direction == COM_GROUP_RX) {
+            SchM_Enter_Com_RxSignal();
+            if (Com_GroupStarted[id]) {
+                Com_SetGroupDM(id, enabled);
+            }
+            SchM_Exit_Com_RxSignal();
+        }
+#endif /* COM_RX_DM == STD_ON */
+        return;
+    }
+#else
+    (void)id;
+#endif /* COM_IPDU_GROUP_COUNT > 0u */
+    COM_REPORT(service, COM_E_PARAM);
+}
+
+void Com_EnableReceptionDM(Com_IpduGroupIdType IpduGroupId)
+{
+    Com_SetReceptionDM(IpduGroupId, TRUE);
+}
+
+void Com_DisableReceptionDM(Com_IpduGroupIdType IpduGroupId)
+{
+    Com_SetReceptionDM(IpduGroupId, FALSE);
+}
+
 void Com_DeInit(void)
 {
     if (Com_Status != COM_INIT) {
@@ -330,100 +349,6 @@ void Com_DeInit(void)
     }
 #endif /* COM_IPDU_GROUP_COUNT > 0u */
     Com_Status = COM_UNINIT;
-}
-
-/* The validated field fits in 16 bits. Assemble the unsigned value without
- * assuming payload alignment or using the host byte order. */
-static uint16 Com_UnpackSignal(const Com_SignalConfigType *signal,
-                               const uint8 *data)
-{
-    uint32 value = 0u;
-
-    for (uint32 bit = 0u; bit < signal->BitSize; ++bit) {
-        const uint32 position = Com_BitPosition(signal, bit);
-        const uint32 source = data[position / 8u];
-        const uint32 shift = signal->Endianness == COM_BIG_ENDIAN
-                                 ? signal->BitSize - 1u - bit
-                                 : bit;
-
-        value |= ((source >> (position % 8u)) & 1u) << shift;
-    }
-    return (uint16)value;
-}
-
-void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
-{
-    if (Com_Status != COM_INIT) {
-        COM_REPORT(COM_SID_RX_INDICATION, COM_E_UNINIT);
-        return;
-    }
-    if (RxPduId >= Com_RxIPduCount) {
-        COM_REPORT(COM_SID_RX_INDICATION, COM_E_PARAM);
-        return;
-    }
-    if (PduInfoPtr == NULL_PTR || PduInfoPtr->SduDataPtr == NULL_PTR) {
-        COM_REPORT(COM_SID_RX_INDICATION, COM_E_PARAM_POINTER);
-        return;
-    }
-
-    const Com_IPduConfigType *ipdu = &Com_RxIPdus[RxPduId];
-
-    for (uint32 i = 0u; i < ipdu->SignalCount; ++i) {
-        const Com_SignalIdType id = Com_RxSignalRefs[ipdu->FirstRef + i];
-        const Com_SignalConfigType *signal = &Com_RxSignalConfigs[id];
-        /* Both packing orders advance by increasing byte address.
-         * Skip incomplete signals independently (SWS_Com_00574). */
-        const uint32 lastBit = Com_BitPosition(signal, signal->BitSize - 1u);
-
-        if (lastBit / 8u < PduInfoPtr->SduLength) {
-            const uint16 value =
-                Com_UnpackSignal(signal, PduInfoPtr->SduDataPtr);
-
-            /* Protect only Com-owned data (SWS_BSW_00134). */
-            SchM_Enter_Com_RxSignal();
-#if COM_IPDU_GROUP_COUNT > 0u
-            if (Com_RxActiveGroups[RxPduId] == 0u) {
-                SchM_Exit_Com_RxSignal();
-                return;
-            }
-#endif /* COM_IPDU_GROUP_COUNT > 0u */
-            Com_RxSignals[id] = value;
-            SchM_Exit_Com_RxSignal();
-        }
-    }
-}
-
-uint8 Com_ReceiveSignal(Com_SignalIdType SignalId, void *SignalDataPtr)
-{
-    if (Com_Status != COM_INIT) {
-        COM_REPORT(COM_SID_RECEIVE_SIGNAL, COM_E_UNINIT);
-        return COM_SERVICE_NOT_AVAILABLE;
-    }
-    if (SignalId >= COM_RX_SIGNAL_COUNT) {
-        COM_REPORT(COM_SID_RECEIVE_SIGNAL, COM_E_PARAM);
-        return COM_SERVICE_NOT_AVAILABLE;
-    }
-    if (SignalDataPtr == NULL_PTR) {
-        COM_REPORT(COM_SID_RECEIVE_SIGNAL, COM_E_PARAM_POINTER);
-        return COM_SERVICE_NOT_AVAILABLE;
-    }
-
-    SchM_Enter_Com_RxSignal();
-    const uint16 value = Com_RxSignals[SignalId];
-#if COM_IPDU_GROUP_COUNT > 0u
-    const boolean active = Com_RxActiveGroups[Com_RxOwners[SignalId]] != 0u;
-#else
-    const boolean active = TRUE;
-#endif /* COM_IPDU_GROUP_COUNT > 0u */
-    SchM_Exit_Com_RxSignal();
-
-    if (Com_RxSignalConfigs[SignalId].Type == COM_UINT8) {
-        *(uint8 *)SignalDataPtr = (uint8)value;
-    } else {
-        *(uint16 *)SignalDataPtr = value;
-    }
-    /* Stopped reads still supply the last or initial data (Table 7.3). */
-    return active ? E_OK : COM_SERVICE_NOT_AVAILABLE;
 }
 
 #define COM_STOP_SEC_CODE

@@ -3,7 +3,7 @@
 
 /**
  * @file Com_Internal.h
- * @brief Share initialized transmit images and diagnostics within Com.
+ * @brief Share signal storage, transmit images and diagnostics within Com.
  */
 
 #ifndef COM_INTERNAL_H
@@ -24,6 +24,20 @@
 #else
 #define COM_REPORT(api, error) ((void)0)
 #endif /* COM_DEV_ERROR_DETECT == STD_ON */
+
+/** @brief Signal values and group ownership protected by RxSignal. */
+extern uint16 Com_RxSignals[COM_RX_SIGNAL_COUNT];
+#if COM_IPDU_GROUP_COUNT > 0u
+extern uint32 Com_RxActiveGroups[COM_RX_IPDU_COUNT];
+#endif /* COM_IPDU_GROUP_COUNT > 0u */
+
+/** @brief Validate receive tables and initialize signals and deadlines. */
+boolean Com_InitRx(void);
+
+#if COM_RX_DM == STD_ON
+/** @brief Change a started group's contribution while holding RxSignal. */
+void Com_SetGroupDM(uint32 groupId, boolean enabled);
+#endif /* COM_RX_DM == STD_ON */
 
 #if COM_TX_IPDU_COUNT > 0u
 /** @brief TxIPdu protects the packed bytes and trigger as one unit. */

@@ -43,11 +43,8 @@ Com、PduR、LSduR、CanIf 和 Det 已在主机上实现部分功能。SchM 提�
 
 ## Com 后续计划
 
-`host-three` 已通过 [GRP-01 至 GRP-08](com-groups.zh-CN.md#验收契约)，覆盖收发启停及多组共享。
-后续保持 RX、TX、SM 和 GRP 回归通过。
-
-1. 校验计时参数和通知绑定，实现共享计时、超时动作与回调，验收 DM-01 至 DM-11。
-2. 增加更新位和独立计时，验收 DM-12。延迟接收和 Dem 集成分别验证。
+`host-three` 已通过 [GRP-01 至 GRP-08 和 DM-01 至 DM-12](com-groups.zh-CN.md#验收契约)，
+覆盖多组共享、接收超时监控和更新位。下一步实现延迟接收，生产 Dem 集成单独验证。
 
 ## 配置自动化
 

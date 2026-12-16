@@ -57,6 +57,9 @@ _Static_assert(COM_UNINIT == 0, "Reset must select COM_UNINIT");
 CHECK_POINTER(&Com_GetStatus, Com_StatusType (*)(void));
 CHECK_POINTER(&Com_IpduGroupStart, void (*)(uint16, boolean));
 CHECK_POINTER(&Com_IpduGroupStop, void (*)(uint16));
+CHECK_POINTER(&Com_EnableReceptionDM, void (*)(uint16));
+CHECK_POINTER(&Com_DisableReceptionDM, void (*)(uint16));
+CHECK_POINTER(&Com_MainFunctionRx_Host, void (*)(void));
 CHECK_POINTER(&Com_RxIndication, rx_indication);
 CHECK_POINTER(&Com_ReceiveSignal, uint8 (*)(uint16, void *));
 

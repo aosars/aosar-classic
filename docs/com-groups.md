@@ -5,7 +5,7 @@ English | [简体中文](com-groups.zh-CN.md) | [Architecture](architecture.md) 
 [Roadmap](roadmap.md)
 
 The [host-three ECU](../config/host-three/src/Com_Cfg.c) implements group
-control for AUTOSAR CP R26-11. Reception monitoring remains planned.
+control and reception deadline monitoring for AUTOSAR CP R26-11.
 
 ## Group control
 
@@ -18,8 +18,8 @@ Serialize calls for the same group.
 | --- | --- | --- |
 | `Com_IpduGroupStart` | `0x03` | Start the group |
 | `Com_IpduGroupStop` | `0x04` | Stop the group |
-| `Com_DisableReceptionDM` | `0x05` | Suspend monitoring (planned) |
-| `Com_EnableReceptionDM` | `0x06` | Enable monitoring (planned) |
+| `Com_DisableReceptionDM` | `0x05` | Suspend monitoring |
+| `Com_EnableReceptionDM` | `0x06` | Enable monitoring |
 
 [All groups are initially stopped][init]. One started group keeps an I-PDU
 active. An ungrouped I-PDU stays active without reception monitoring.
@@ -38,7 +38,7 @@ Repeated starts and stops have no effect.
 
 ## Reception deadlines
 
-Planned behavior keeps monitoring separate from group activity. Start
+Monitoring is independent of group activity. Start
 configured monitoring on Rx activation regardless of `initialize`. Keep it
 running while another active group enables it. Ignore repeated requests and
 monitoring calls on Tx groups.
@@ -51,6 +51,10 @@ A successful `Com_RxIndication` [reloads][reload] the shared `ComTimeout`
 before unpacking, even for unchanged data. Only complete fields update.
 A frame rejected upstream never reaches this step. Closing host ingress or
 bus-off alone leaves Com group and timer states unchanged.
+
+A cleared update bit preserves the signal and its independent deadline.
+A set bit reloads it. If a short frame contains the whole signal but omits
+its update bit, [treat it as set][partial].
 
 [SchM_Com.h][main] declares `Com_MainFunctionRx_Host` (`0x18`). Each call
 via `host_comm_tick` advances one Rx period. A load of N expires on the Nth
@@ -69,7 +73,9 @@ after notification and `PREPASSED` on monitored reception.
 
 [GRP-01 through GRP-08](../tests/acceptance/test_com_groups.c) run as
 `com_groups` on `host-three`. Two Rx groups share a Classical CAN I-PDU.
-Two Tx groups share a CAN FD I-PDU. DM-01 through DM-12 remain planned.
+Two Tx groups share a CAN FD I-PDU.
+[DM-01 through DM-12](../tests/acceptance/test_com_rx_timeout.c) run as
+`com_rx_timeout` with a Dem test double.
 
 | Case | Expected host behavior |
 | --- | --- |
@@ -87,8 +93,8 @@ to 10/5 for `BatteryState`, 20/10 for `BatteryVoltage` and 15/8 for
 `BatteryByte`. Use [frame `0x777`][frame] with `A5 3C 7E`. Select `NONE`,
 `REPLACE` and `SUBSTITUTE` respectively.
 For DM-11 receive both frames at tick zero, then inject bus-off.
-Give `FdTailIPdu` a three-tick timeout.
-Run DM-12 with update bits enabled.
+On `FdTailIPdu`, `FdTailValue` expires after three ticks and `FdSample`
+after five. Both wait for their first reception.
 
 | Case | Expected host behavior |
 | --- | --- |
@@ -103,8 +109,9 @@ Run DM-12 with update bits enabled.
 | DM-09 | On expiry read `0x5`, zero and `0xA5` in the order above. |
 | DM-10 | Callbacks read updated values outside SchM. Optional Dem follows. |
 | DM-11 | During bus-off, expire 64-byte FD at tick 3 and Classic at 5. |
-| DM-12 | Only a set update bit reloads the separate signal timer. |
+| DM-12 | A clear update bit leaves the independent timer running. |
 
+[partial]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=45
 [frame]: ../config/README.md#multi-signal-reception
 [api]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=88
 [init]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=30

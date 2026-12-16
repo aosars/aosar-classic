@@ -3,7 +3,7 @@
 
 /**
  * @file Dem.h
- * @brief Observe CanSM diagnostic events in the controlled network test.
+ * @brief Observe host diagnostic events from CanSM and Com.
  */
 
 #ifndef DEM_H
@@ -15,12 +15,13 @@ typedef uint16 Dem_EventIdType;
 typedef uint8 Dem_EventStatusType;
 
 #define DEM_EVENT_STATUS_PASSED    0u
+#define DEM_EVENT_STATUS_PREPASSED 2u
 #define DEM_EVENT_STATUS_PREFAILED 3u
 
 /**
- * @brief Record one event and check the bus-off notification order.
- * @param[in] EventId Test network event, 1 or 2.
- * @param[in] EventStatus Expected to be PREFAILED or PASSED.
+ * @brief Record a configured event and check notification order.
+ * @param[in] EventId Event handle in the fixture.
+ * @param[in] EventStatus Status reported by the module.
  * @retval E_OK Event recorded.
  */
 Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,

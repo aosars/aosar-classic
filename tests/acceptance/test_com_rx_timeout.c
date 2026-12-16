@@ -1,0 +1,337 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file test_com_rx_timeout.c
+ * @brief Exercise DM-01 through DM-12 with Classical CAN and CAN FD.
+ */
+
+#include "CanIf_Cfg.h"
+#include "Com.h"
+#include "Com_Cfg.h"
+#include "ComStack_Types.h"
+#include "Dem.h"
+#include "SchM_Com.h"
+#include "Std_Types.h"
+
+#include "host_can.h"
+#include "host_comm.h"
+#include "host_schm.h"
+#include "unity.h"
+
+#include <string.h>
+
+static host_can_device device = { CANIF_CONTROLLER_ID, CANIF_HRH_COUNT };
+static const Com_IpduGroupIdType vehicle = ComConf_ComIPduGroup_VehicleRx;
+static const Com_IpduGroupIdType battery = ComConf_ComIPduGroup_BatteryRx;
+
+static struct
+{
+    unsigned state;   /**< Battery state timeouts. */
+    unsigned voltage; /**< Battery voltage timeouts. */
+    unsigned byte;    /**< Battery byte timeouts. */
+    unsigned tail;    /**< FD tail timeouts. */
+    unsigned sample;  /**< FD sample timeouts. */
+    unsigned failed;  /**< Dem failure reports. */
+    unsigned passed;  /**< Dem recovery reports. */
+    uint8 last_state; /**< State read on timeout. */
+    uint8 last_byte;  /**< Byte read on timeout. */
+} observed;
+
+static uint8 read_byte(Com_SignalIdType id)
+{
+    uint8 value = 0u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignal(id, &value));
+    return value;
+}
+
+static void receive_timeout(CbkHandleIdType handle)
+{
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    switch (handle) {
+    case 0u:
+        ++observed.state;
+        observed.last_state = read_byte(ComConf_ComSignal_BatteryState);
+        break;
+    case 0x701u: {
+        uint16 value = 0xFFFFu;
+        ++observed.voltage;
+        TEST_ASSERT_EQUAL_UINT8(
+            E_OK, Com_ReceiveSignal(ComConf_ComSignal_BatteryVoltage, &value));
+        TEST_ASSERT_EQUAL_UINT16(0u, value);
+        break;
+    }
+    case 0x702u:
+        ++observed.byte;
+        observed.last_byte = read_byte(ComConf_ComSignal_BatteryByte);
+        break;
+    case 0x703u:
+        ++observed.tail;
+        break;
+    case 0xFFFFu:
+        ++observed.sample;
+        break;
+    default:
+        TEST_FAIL_MESSAGE("Unexpected receive timeout handle");
+    }
+}
+
+const Com_RxTimeoutCallbackType Com_RxTimeoutCallbacks[] = { receive_timeout };
+
+Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
+                                  Dem_EventStatusType EventStatus)
+{
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    TEST_ASSERT_EQUAL_UINT16(1u, EventId);
+    if (EventStatus == DEM_EVENT_STATUS_PREPASSED) {
+        ++observed.passed;
+    } else {
+        TEST_ASSERT_EQUAL_UINT8(DEM_EVENT_STATUS_PREFAILED, EventStatus);
+        ++observed.failed;
+        /* DM-10: Voltage notification must precede its Dem report. */
+        TEST_ASSERT_EQUAL_UINT(observed.voltage, observed.failed);
+    }
+    return E_OK;
+}
+
+void setUp(void)
+{
+    memset(&observed, 0, sizeof(observed));
+    TEST_ASSERT_EQUAL_INT(HOST_COMM_PREPARED,
+                          host_comm_prepare(&device, NULL_PTR));
+    TEST_ASSERT_TRUE(host_comm_start());
+    Com_IpduGroupStart(vehicle, FALSE);
+}
+
+void tearDown(void)
+{
+    TEST_ASSERT_TRUE(host_comm_teardown());
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    host_schm_reset();
+}
+
+static void tick(unsigned count)
+{
+    for (unsigned i = 0u; i < count; ++i) {
+        TEST_ASSERT_TRUE(host_comm_tick(Com_MainFunctionRx_Host));
+    }
+}
+
+static void inject_battery(void)
+{
+    uint8 data[] = { 0xA5u, 0x3Cu, 0x7Eu };
+    const host_can_frame frame = { { 0x777u, 0u, CANIF_CONTROLLER_ID },
+                                   HOST_CAN_STANDARD_DATA,
+                                   3u,
+                                   data,
+                                   sizeof(data) };
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+}
+
+static void inject_fd(uint8 sample, uint8 update)
+{
+    uint8 data[64] = {
+        [59] = 0x48u, [60] = sample, [61] = update, [62] = 0x34u, [63] = 0x12u
+    };
+    const host_can_frame frame = { { 0x456u, 0u, CANIF_CONTROLLER_ID },
+                                   HOST_CAN_FD,
+                                   15u,
+                                   data,
+                                   sizeof(data) };
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+}
+
+static void check_battery(unsigned count)
+{
+    TEST_ASSERT_EQUAL_UINT(count, observed.state);
+    TEST_ASSERT_EQUAL_UINT(count, observed.voltage);
+    TEST_ASSERT_EQUAL_UINT(count, observed.byte);
+    TEST_ASSERT_EQUAL_UINT(count, observed.failed);
+}
+
+static void test_missing_frames(void)
+{
+    /* DM-02: the shared first timeout is 10, subsequent intervals are 5. */
+    tick(9u);
+    check_battery(0u);
+    for (unsigned i = 1u; i <= 3u; ++i) {
+        tick(1u);
+        check_battery(i);
+        tick(4u);
+        check_battery(i);
+    }
+    /* DM-03: neither zero-first FD timer expires before reception. */
+    TEST_ASSERT_EQUAL_UINT(0u, observed.tail);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.sample);
+    inject_fd(0x55u, 0x80u);
+    tick(4u);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.sample);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.sample);
+    /* DM-01: zero timeout excludes the counter despite its first interval. */
+    TEST_ASSERT_EQUAL_HEX8(0x48u, read_byte(ComConf_ComSignal_FdCounter));
+}
+
+static void test_identical_frame_and_actions(void)
+{
+    /* DM-04, DM-09, DM-10: the second identical frame moves expiry to 9. */
+    inject_battery();
+    tick(4u);
+    inject_battery();
+    TEST_ASSERT_EQUAL_UINT(2u, observed.passed);
+    tick(4u);
+    check_battery(0u);
+    tick(1u);
+    check_battery(1u);
+    TEST_ASSERT_EQUAL_HEX8(5u, observed.last_state);
+    TEST_ASSERT_EQUAL_HEX8(0xA5u, observed.last_byte);
+}
+
+static void test_rejected_frames(void)
+{
+    /* DM-05: neither a filter miss nor a short frame reaches Com. */
+    uint8 data[] = { 1u, 2u, 3u };
+    host_can_frame frame = { { 0x776u, 0u, CANIF_CONTROLLER_ID },
+                             HOST_CAN_STANDARD_DATA,
+                             3u,
+                             data,
+                             sizeof(data) };
+    inject_battery();
+    tick(4u);
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    frame.mailbox.CanId = 0x777u;
+    frame.dlc = 2u;
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    tick(1u);
+    check_battery(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.passed);
+}
+
+static void test_partial_indication(void)
+{
+    /* DM-06: a short direct delivery reloads the I-PDU but not Voltage data. */
+    uint8 data = 6u;
+    const PduInfoType pdu = { &data, NULL_PTR, 1u };
+    uint16 value = 0u;
+    inject_battery();
+    tick(4u);
+    Com_RxIndication(ComConf_ComIPdu_BatteryIPdu, &pdu);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.passed);
+    tick(4u);
+    check_battery(0u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignal(ComConf_ComSignal_BatteryVoltage, &value));
+    TEST_ASSERT_EQUAL_HEX16(0x3CAu, value);
+    tick(1u);
+    check_battery(1u);
+    TEST_ASSERT_EQUAL_HEX8(6u, observed.last_state);
+}
+
+static void test_enable_and_disable(void)
+{
+    /* DM-07: disabled reception still updates data but does not report. */
+    Com_DisableReceptionDM(vehicle);
+    Com_DisableReceptionDM(vehicle);
+    inject_battery();
+    tick(12u);
+    check_battery(0u);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.passed);
+    TEST_ASSERT_EQUAL_HEX8(0x7Eu, read_byte(ComConf_ComSignal_BatteryByte));
+    Com_EnableReceptionDM(vehicle);
+    tick(9u);
+    Com_EnableReceptionDM(vehicle);
+    Com_DisableReceptionDM(ComConf_ComIPduGroup_VehicleTx);
+    Com_EnableReceptionDM(ComConf_ComIPduGroup_VehicleTx);
+    check_battery(0u);
+    tick(1u);
+    check_battery(1u);
+}
+
+static void test_shared_groups(void)
+{
+    /* DM-08: adding and removing owners must not reload a running timer. */
+    inject_battery();
+    tick(2u);
+    Com_IpduGroupStart(battery, TRUE);
+    Com_DisableReceptionDM(vehicle);
+    tick(3u);
+    check_battery(1u);
+    Com_IpduGroupStop(battery);
+    tick(10u);
+    check_battery(1u);
+    Com_IpduGroupStop(vehicle);
+    Com_EnableReceptionDM(vehicle);
+    tick(10u);
+    check_battery(1u);
+    Com_IpduGroupStart(vehicle, FALSE);
+    tick(9u);
+    check_battery(1u);
+    tick(1u);
+    check_battery(2u);
+    Com_DeInit();
+    Com_MainFunctionRx_Host();
+    Com_Init(NULL_PTR);
+    tick(12u);
+    check_battery(2u);
+}
+
+static void test_bus_off(void)
+{
+    /* DM-11: closing controller ingress does not pause either deadline. */
+    inject_battery();
+    inject_fd(0u, 0u);
+    TEST_ASSERT_TRUE(host_comm_bus_off());
+    tick(2u);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.tail);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.tail);
+    tick(1u);
+    check_battery(0u);
+    tick(1u);
+    check_battery(1u);
+}
+
+static void test_update_bit(void)
+{
+    /* DM-12: a cleared update bit refreshes only the shared FD deadline. */
+    inject_fd(0x11u, 0x80u);
+    tick(4u);
+    inject_fd(0x22u, 0u);
+    TEST_ASSERT_EQUAL_HEX8(0x11u, read_byte(ComConf_ComSignal_FdSample));
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.sample);
+    TEST_ASSERT_EQUAL_HEX8(0u, read_byte(ComConf_ComSignal_FdSample));
+    inject_fd(0x33u, 0x80u);
+    tick(4u);
+    inject_fd(0x44u, 0x80u);
+    tick(4u);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.sample);
+    TEST_ASSERT_EQUAL_HEX8(0x44u, read_byte(ComConf_ComSignal_FdSample));
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(2u, observed.sample);
+
+    /* A complete sample without byte 61 counts as updated (SWS_Com_00794). */
+    uint8 data[61] = { [60] = 0x55u };
+    const PduInfoType partial = { data, NULL_PTR, sizeof(data) };
+    tick(2u);
+    Com_RxIndication(ComConf_ComIPdu_FdTailIPdu, &partial);
+    TEST_ASSERT_EQUAL_HEX8(0x55u, read_byte(ComConf_ComSignal_FdSample));
+    tick(4u);
+    TEST_ASSERT_EQUAL_UINT(2u, observed.sample);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(3u, observed.sample);
+}
+
+int main(void)
+{
+    UNITY_BEGIN();
+    RUN_TEST(test_missing_frames);
+    RUN_TEST(test_identical_frame_and_actions);
+    RUN_TEST(test_rejected_frames);
+    RUN_TEST(test_partial_indication);
+    RUN_TEST(test_enable_and_disable);
+    RUN_TEST(test_shared_groups);
+    RUN_TEST(test_bus_off);
+    RUN_TEST(test_update_bit);
+    return UNITY_END();
+}

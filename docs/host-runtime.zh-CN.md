@@ -19,7 +19,7 @@
 | 已停收 | 拒绝 | 最后值 |
 
 1. **准备**　关闭输入，准备记录器和独占区，调用 `Det_Init` 与 `Det_Start`。
-   申请设备前核对控制器、HRH 和已配置的超时回调。
+   申请设备前核对控制器、HRH 和所有已配置的 Com 回调。
    资源不匹配或缺少回调时返回 `HOST_COMM_BAD_CONFIG`，
    设备占用返回 `HOST_COMM_DRIVER_BUSY`。两者均解除钩子、保持设备原状并允许重试，保留观察记录。
 2. **初始化**　按 PduR → LSduR → CanSM → Com → Can → CanIf 初始化。
@@ -93,6 +93,8 @@ Det。开发错误报告随后必须停止执行。钩子应简短，避免阻�
 | `PduR_LSduRTxConfirmation` | 51 | 132 | `0x40` | `0x01`、`0x02` |
 | `PduR_LSduRRxIndication` | 51 | 132 | `0x42` | `0x01`、`0x02`、`0x09` |
 | `Com_Init` | 50 | 0 | `0x01` | `0x04` |
+| `Com_DisableReceptionDM` | 50 | 0 | `0x05` | `0x01`、`0x02` |
+| `Com_EnableReceptionDM` | 50 | 0 | `0x06` | `0x01`、`0x02` |
 | `Com_RxIndication` | 50 | 0 | `0x42` | `0x01`、`0x02`、`0x03` |
 | `Com_SendSignal` | 50 | 0 | `0x0A` | `0x01`、`0x02`、`0x03` |
 | `Com_TxConfirmation` | 50 | 0 | `0x40` | `0x01`、`0x02` |
@@ -107,6 +109,7 @@ Det。开发错误报告随后必须停止执行。钩子应简短，避免阻�
 只保护 Com 内部信号存储（[BSW General §7.1.12](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=42)，`SWS_BSW_00038`、`SWS_BSW_00134`）。只读表和借用载荷无需共用通信栈锁。
 
 - `Com_RxIndication` 在区外验证输入并解包完整信号，每次写入单独进入独占区。
+  共享计时器在解包前重载，更新位信号的独立计时器与信号值一同更新。
 - `Com_ReceiveSignal` 在区外检查输出地址，在区内取快照，退出后写入调用方缓冲区。
 - `Com_SendSignal` 在区内打包并更新请求标志。`Com_MainFunctionTx_Host` 在区内取快照并清除请求，
   退出后调用 PduR。
@@ -130,10 +133,10 @@ Det。开发错误报告随后必须停止执行。钩子应简短，避免阻�
 和
 [PduR](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=85)
 均无需调度主函数。主机采用
-[COM 立即处理](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=45)，配置零个
-`ComMainFunctionRx`
+[COM 立即处理](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=45)。
+`host-three` 配置一个 `ComMainFunctionRx`
 实例（[ECUC_Com_10011](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=149)）。
-[接收超时设计](com-groups.zh-CN.md#接收超时监控)计划用 `host_comm_tick` 独立于发送调度推进
+[接收超时监控](com-groups.zh-CN.md#接收超时监控)使用 `host_comm_tick` 独立于发送调度推进
 `Com_MainFunctionRx_Host`，信号仍立即解包。
 
 主机显式调用 `Com_MainFunctionTx_Host` 推进一次发送调度。调度主函数仅由调度器任务调用，无参数、返回

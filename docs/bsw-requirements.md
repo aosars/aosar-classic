@@ -14,22 +14,22 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 562 distinct entries cover 178 service, callback and scheduler definitions
+The 585 distinct entries cover 178 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 42 bindings count each definition once, even with several instances.
+The 46 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Com | 146 | 58 | 11 | 48 | 18 | 0 | 75 | 0 | 5 |
+| Com | 169 | 58 | 15 | 79 | 21 | 0 | 65 | 0 | 4 |
 | PduR | 70 | 16 | 4 | 22 | 2 | 0 | 43 | 0 | 3 |
 | LSduR | 93 | 8 | 4 | 28 | 23 | 0 | 39 | 0 | 3 |
 | CanIf | 140 | 72 | 15 | 65 | 12 | 0 | 58 | 0 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 38 | 18 | 2 | 9 | 3 | 0 | 23 | 3 | 0 |
 | Shared | 39 | 0 | 0 | 15 | 16 | 0 | 6 | 2 | 0 |
-| Total | 562 | 178 | 42 | 204 | 81 | 0 | 251 | 8 | 18 |
+| Total | 585 | 178 | 46 | 235 | 84 | 0 | 241 | 8 | 17 |
 
 The CSV gives each requirement a status, the official PDF page and, where
 relevant, its interface, host symbol or ECUC name. The tables below summarize
@@ -61,16 +61,16 @@ the ECU tables represent all standard variants.
 | C03 | H | [SWS_Com_CONSTR_00102][C03] | Unsigned field layout |
 | C04 | P | [SWS_Com_00007][C04] | Signal types and conversion |
 | C05 | H | [SWS_Com_00123][C05] | Immediate receive and read |
-| C06 | G | [SWS_Com_00398][C06] | Deferred receive and Rx deadline |
+| C06 | P | [SWS_Com_00398][C06] | Deferred receive and Rx deadline |
 | C07 | H | [SWS_Com_00197][C07] | DIRECT signal writes |
 | C08 | H | [SWS_Com_00399][C08] | Tx scheduling and snapshots |
 | C09 | P | [SWS_Com_00445][C09] | Deadline configuration |
 | C10 | H | [SWS_Com_00333][C10] | Tx monitoring and late results |
-| C11 | N | [SWS_Com_00708][C11] | Cancellation and Dem |
+| C11 | P | [SWS_Com_00708][C11] | Cancellation and Dem |
 | C12 | G | [SWS_Com_00784][C12] | Modes, retries and explicit send |
 | C13 | G | [SWS_Com_00627][C13] | Groups and dynamic signals |
 | C14 | G | [SWS_Com_91005][C14] | Metadata and zero copy |
-| C15 | G | [SWS_Com_00203][C15] | Filtering, validity, update bits |
+| C15 | P | [SWS_Com_00203][C15] | Filtering, validity, update bits |
 | C16 | G | [SWS_Com_00001][C16] | Transport and pull interfaces |
 | C17 | G | [SWS_Com_00400][C17] | Gateway and large data path |
 | C18 | G | [SWS_Com_91016][C18] | Other notifications and callouts |
@@ -94,10 +94,12 @@ A late success can end a later timer on the same
 I-PDU even when the later submission failed. [Timeout tests][timeout] cover
 this ambiguity, rejection and callback ordering. The tables supply the
 effective first and subsequent intervals. Derivation of the minimum across
-different signal timeouts remains open. Cancellation and Dem are disabled.
+different Tx timeouts remains open. Tx cancellation and Tx Dem are disabled.
 
 [GRP-01 through GRP-08](com-groups.md#acceptance-contract) cover shared groups
-and stopped I-PDUs. C06 still requires reception monitoring and deferred Rx.
+and stopped I-PDUs. [DM-01 through DM-12](../tests/acceptance/test_com_rx_timeout.c)
+cover reception deadlines, Rx update bits and a Dem test double. Deferred
+reception and Tx update bits remain open.
 
 ## PduR
 
@@ -248,7 +250,8 @@ open even though all six definitions have host bindings.
 | S10 | G | [SWS_Rte_07093][S10] | Calibration and instance data |
 
 Use the [RTE BSW Scheduler requirements][rte]. [SchM_Com.h][schm]
-declares two exclusive areas and `Com_MainFunctionTx_Host`. It includes
+declares two exclusive areas, `Com_MainFunctionRx_Host` and
+`Com_MainFunctionTx_Host`. It includes
 `SchM_Com_Type.h` and guards `extern "C"` for C++ callers. The header
 is handwritten. The C++ link check runs separately from the C workflows.
 
@@ -299,7 +302,7 @@ tables. They do not validate object-only reconfiguration.
 
 ## Recommended order
 
-1. Implement C06 reception monitoring, then deferred reception.
+1. Complete C06 with deferred reception.
 2. Close D06 and S05 before multitasking or hardware acceptance. Revisit
    relevant N entries for each new variant, record applicable conditions,
    board and test results, and extend the matrix to unassessed clauses.

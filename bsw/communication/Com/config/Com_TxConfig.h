@@ -66,25 +66,6 @@ extern const Com_SignalIdType Com_TxSignalRefs[];
 /** @brief Indexed by signal handle minus COM_RX_SIGNAL_COUNT. */
 extern const Com_TxSignalConfigType Com_TxSignalConfigs[];
 
-#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
-/**
- * @brief Check the application bindings unavailable to the build-time checker.
- * @param[in] callbacks Non-null table of COM_TX_TIMEOUT_CALLBACK_COUNT entries.
- * @retval TRUE Every configured callback has a function.
- * @retval FALSE At least one function is missing.
- */
-static inline boolean
-Com_ValidateTxCallbacks(const Com_TxTimeoutCallbackType *callbacks)
-{
-    for (uint32 i = 0u; i < COM_TX_TIMEOUT_CALLBACK_COUNT; ++i) {
-        if (callbacks[i] == 0) {
-            return FALSE;
-        }
-    }
-    return TRUE;
-}
-#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
-
 /**
  * @brief Validate one direct I-PDU and its signal bindings.
  * @param[in] ipdu Non-null transmit configuration.

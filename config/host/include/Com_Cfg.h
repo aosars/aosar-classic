@@ -31,6 +31,11 @@
 #define COM_DEV_ERROR_DETECT STD_OFF
 #endif /* !defined(COM_DEV_ERROR_DETECT) */
 
+/** @brief Ungrouped reception has no deadline monitoring. */
+#define COM_RX_DM                     STD_OFF
+#define COM_RX_TIMEOUT_CALLBACK_COUNT 0u
+#define COM_RX_TIMEOUT_DEM            STD_OFF
+
 /** @brief All default I-PDUs start at initialization. */
 #define COM_IPDU_GROUP_COUNT 0u
 

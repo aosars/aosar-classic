@@ -3,7 +3,7 @@
 
 /**
  * @file SchM_Com.h
- * @brief Declare Com exclusive areas and the host transmit schedule.
+ * @brief Declare Com exclusive areas and the host schedules.
  */
 
 #ifndef SCHM_COM_H
@@ -49,6 +49,14 @@ void SchM_Enter_Com_TxIPdu(void);
  * @see SWS_Rte_07253
  */
 void SchM_Exit_Com_TxIPdu(void);
+
+/**
+ * @brief Advance receive deadlines and dispatch timeout notifications.
+ * @note Non-reentrant. Call once per receive tick. Returns silently while
+ *       Com is uninitialized. Callbacks and Dem run outside RxSignal.
+ * @see SWS_Com_00398, SWS_Com_00664
+ */
+void Com_MainFunctionRx_Host(void);
 
 /**
  * @brief Advance deadlines, notify timeouts and submit queued DIRECT I-PDUs.

@@ -3,8 +3,7 @@
 [English](com-groups.md) | 简体中文 | [架构](architecture.zh-CN.md) |
 [配置设计](bsw-configuration.zh-CN.md#com-分组与接收超时配置) | [路线图](roadmap.zh-CN.md)
 
-[host-three 配置](../config/host-three/src/Com_Cfg.c)按 AUTOSAR CP R26-11 实现组控制。
-接收超时监控尚待实现。
+[host-three 配置](../config/host-three/src/Com_Cfg.c)按 AUTOSAR CP R26-11 实现组控制和接收超时监控。
 
 ## 分组控制
 
@@ -15,8 +14,8 @@
 | --- | --- | --- |
 | `Com_IpduGroupStart` | `0x03` | 启动组 |
 | `Com_IpduGroupStop` | `0x04` | 停止组 |
-| `Com_DisableReceptionDM` | `0x05` | 关闭监控（计划） |
-| `Com_EnableReceptionDM` | `0x06` | 启用监控（计划） |
+| `Com_DisableReceptionDM` | `0x05` | 关闭监控 |
+| `Com_EnableReceptionDM` | `0x06` | 启用监控 |
 
 [各组初始均停止][init]。所属任一组启动，I-PDU 即处于活动状态。未分组的 I-PDU 始终活动，不启用接收监控。
 重复启停不改变状态。
@@ -31,13 +30,16 @@
 
 ## 接收超时监控
 
-计划将监控与组的活动状态分开管理。接收 I-PDU 转为活动时，无论 `initialize` 取值如何，均启动已配置的监控。
+监控与组的活动状态分开管理。接收 I-PDU 转为活动时，无论 `initialize` 取值如何，均启动已配置的监控。
 其他活动组仍启用监控时保持计时。重复请求和针对发送组的监控调用均忽略。
 
 活动 I-PDU [启用监控][enable]时装载 `ComFirstTimeout`。关闭监控后仍可接收。
 首次间隔为零的信号即使共享计时器，主机也在首次接收后才允许该信号的超时动作和通知。
 `Com_RxIndication` 成功接收时，在解包前[重载][reload]共享的 `ComTimeout`，
 数据不变也重载。只更新完整字段。上游拒收的帧不会触发重载。主机关闭入口或发生 Bus-off 本身不改变 Com 组和计时状态。
+
+更新位清零时保留信号值，独立计时器继续计时。置位时更新信号并重载计时。
+短帧含完整信号但缺少更新位时，[按置位处理][partial]。
 
 [SchM_Com.h][main] 声明 `Com_MainFunctionRx_Host`（`0x18`）。
 每次通过 `host_comm_tick` 调用它推进一个接收周期。
@@ -53,7 +55,9 @@
 
 `host-three` 的 `com_groups` 覆盖
 [GRP-01 至 GRP-08](../tests/acceptance/test_com_groups.c)。
-两个接收组共享经典 CAN I-PDU，两个发送组共享 CAN FD I-PDU。DM-01 至 DM-12 尚待实现。
+两个接收组共享经典 CAN I-PDU，两个发送组共享 CAN FD I-PDU。
+`com_rx_timeout` 使用 Dem 测试替身验证
+[DM-01 至 DM-12](../tests/acceptance/test_com_rx_timeout.c)。
 
 | 用例 | 主机预期行为 |
 | --- | --- |
@@ -69,7 +73,8 @@
 `BatteryIPdu` 采用 10 ms 周期。首次和后续超时周期数分别为 `BatteryState` 10/5、
 `BatteryVoltage` 20/10、`BatteryByte` 15/8。使用[帧 `0x777`][frame]，载荷为 `A5 3C 7E`。
 三个信号依次选用 `NONE`、`REPLACE`、`SUBSTITUTE`。
-DM-11 在起点接收两帧后注入 Bus-off，`FdTailIPdu` 的后续超时为 3 个周期。支持更新位后执行 DM-12。
+DM-11 在起点接收两帧后注入 Bus-off，
+`FdTailIPdu` 中的 `FdTailValue` 和 `FdSample` 首次接收后分别在第 3 和第 5 个周期到期。
 
 | 用例 | 主机预期行为 |
 | --- | --- |
@@ -86,6 +91,7 @@ DM-11 在起点接收两帧后注入 Bus-off，`FdTailIPdu` 的后续超时为 3
 | DM-11 | Bus-off 期间，64 字节 FD 在第 3 个周期到期，经典 CAN 在第 5 个周期到期。 |
 | DM-12 | 更新位清零时独立计时器继续计时，置位后重载。 |
 
+[partial]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=45
 [frame]: ../config/README.zh-CN.md#多信号接收
 [api]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=88
 [init]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=30

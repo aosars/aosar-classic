@@ -141,14 +141,16 @@ receive I-PDUs to eight bytes for Classical CAN and 64 for CAN FD.
 Keep scheduling and confirmation data specific to transmission.
 
 [ECUC_Com_00518][refs] allows an I-PDU to reference zero or more signals.
-The host requires at least one ungrouped signal per receive I-PDU and
-supports no update bits. `FirstRef` and `SignalCount` select a range in
+Each receive I-PDU needs at least one individual signal.
+Signal groups remain unsupported. `FirstRef` and `SignalCount` select a range in
 `Com_RxSignalRefs`. Each handle appears once and indexes its definition
 and value independently of list order. The
-[host-three ECU](host-three/src/Com_Cfg.c) has eight Rx I-PDUs and ten signals.
+[host-three ECU](host-three/src/Com_Cfg.c) has eight Rx I-PDUs and 12 signals.
 Its standard FD routes reuse Classical CAN IDs with `AOSAR_CAN_FD_FLAG` set.
 ID `0x123` requires at least four bytes and maps byte 3 to `FdStatusByte`.
 ID `0x456` requires 64 bytes. Bytes 62–63 hold little-endian `FdTailValue`.
+Byte 59 carries the unmonitored `FdCounter`. Byte 60 carries `FdSample`
+with update bit 495 in byte 61. See [Rx deadlines](../docs/com-groups.md).
 
 - Configure [start bit, width, byte order, type and initial value][fields].
   Use `uint8` or `uint16` with nonzero width and an initial value that fits

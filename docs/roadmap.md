@@ -55,13 +55,9 @@ or build files. C99 callers can link the C11 host libraries with
 
 ## Next Com milestones
 
-[GRP-01 through GRP-08](com-groups.md#acceptance-contract) pass on `host-three`,
-including shared Rx and Tx groups. Keep RX, TX, SM and GRP passing.
-
-1. Validate timing and notification bindings, then implement shared timers,
-   timeout actions and callbacks (DM-01 through DM-11).
-2. Add update bits and independent timers (DM-12). Verify deferred reception
-   and Dem integration separately.
+[GRP-01 through GRP-08 and DM-01 through DM-12](com-groups.md#acceptance-contract)
+pass on `host-three`, including independent Rx timers and update bits.
+Next, add deferred reception. Verify production Dem integration separately.
 
 ## Configuration automation
 

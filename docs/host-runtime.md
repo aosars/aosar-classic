@@ -23,7 +23,7 @@ returns the value in a `uint16` and preserves the output on rejection.
 
 1. **Prepare** — Close ingress, prepare the recorder and exclusive area, then
    call `Det_Init` and `Det_Start`. Before claiming the device, check the
-   controller, HRHs and configured timeout callbacks. A mismatch or missing
+   controller, HRHs and all configured Com callbacks. A mismatch or missing
    callback returns `HOST_COMM_BAD_CONFIG`. A device in use returns
    `HOST_COMM_DRIVER_BUSY`. In both cases detach hooks, preserve device state
    and observations, and allow retry.
@@ -126,6 +126,8 @@ errors. The rest are development errors. Values without `0x` are decimal.
 | `PduR_LSduRTxConfirmation` | 51 | 132 | `0x40` | `0x01`, `0x02` |
 | `PduR_LSduRRxIndication` | 51 | 132 | `0x42` | `0x01`, `0x02`, `0x09` |
 | `Com_Init` | 50 | 0 | `0x01` | `0x04` |
+| `Com_DisableReceptionDM` | 50 | 0 | `0x05` | `0x01`, `0x02` |
+| `Com_EnableReceptionDM` | 50 | 0 | `0x06` | `0x01`, `0x02` |
 | `Com_RxIndication` | 50 | 0 | `0x42` | `0x01`, `0x02`, `0x03` |
 | `Com_SendSignal` | 50 | 0 | `0x0A` | `0x01`, `0x02`, `0x03` |
 | `Com_TxConfirmation` | 50 | 0 | `0x40` | `0x01`, `0x02` |
@@ -149,6 +151,8 @@ no shared stack lock.
 
 - `Com_RxIndication` validates input and unpacks each complete signal
   outside the area. Each write has its own critical section.
+  Shared deadlines reload before unpacking. Update-bit timers reload with
+  the corresponding signal write.
 - `Com_ReceiveSignal` validates the output before entry, takes a snapshot inside
   and copies it to the caller after exit.
 - `Com_SendSignal` packs the field and updates the request under protection.
@@ -185,9 +189,9 @@ and
 [PduR](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=85)
 require no scheduled functions. The host uses
 [immediate COM processing](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=45)
-and configures no `ComMainFunctionRx` instances
+and one `ComMainFunctionRx` instance on `host-three`
 ([ECUC_Com_10011](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=149)).
-The [planned Rx deadline monitor](com-groups.md#reception-deadlines) uses
+The [Rx deadline monitor](com-groups.md#reception-deadlines) uses
 `host_comm_tick` to run `Com_MainFunctionRx_Host` independently of Tx.
 Signal unpacking remains immediate.
 

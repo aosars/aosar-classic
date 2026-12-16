@@ -111,12 +111,14 @@ ECU 校验器核对跨层路径覆盖，各模块检查本层引用。
 主机的接收 I-PDU 上限为经典 CAN 8 字节、CAN FD 64 字节。发送调度和确认信息归发送侧。
 
 [ECUC_Com_00518][refs] 允许一个 I-PDU 引用零个或多个信号。主机要求每个接收 I-PDU
-至少有一个独立信号，不支持信号组和更新位。`FirstRef` 和 `SignalCount` 指定
+至少有一个独立信号，不支持信号组。`FirstRef` 和 `SignalCount` 指定
 `Com_RxSignalRefs` 中的引用范围。每个句柄恰好出现一次，按句柄索引定义和值，与引用顺序无关。
-[host-three 配置](host-three/src/Com_Cfg.c)有八个接收 I-PDU 和十个信号。
+[host-three 配置](host-three/src/Com_Cfg.c)有八个接收 I-PDU 和 12 个信号。
 标准 FD 路由与经典帧共用 ID，通过 `AOSAR_CAN_FD_FLAG` 区分。`0x123` 至少需要 4 字节，
 将偏移 3 的字节映射到 `FdStatusByte`。`0x456` 要求 64 字节，
 将偏移 62、63 的字节按小端映射到 `FdTailValue`。
+偏移 59 的 `FdCounter` 不受监控。偏移 60 的 `FdSample` 使用偏移 61 中的更新位 495。
+详见[接收超时监控](../docs/com-groups.zh-CN.md)。
 
 - 配置[起始位、位宽、字节序、类型和初值][fields]。支持非零位宽的 `uint8` 和 `uint16`，初值须能用该位宽表示。
   拒绝信号重叠和位宽超过类型容量的配置（[SWS_Com_CONSTR_00102 和 SWS_Com_CONSTR_00785][packing]）。

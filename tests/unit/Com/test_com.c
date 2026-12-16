@@ -178,6 +178,10 @@ static int run_stop_case(const char *mode)
         Com_RxIndication(2u, NULL_PTR);
         return 1;
     }
+    if (strcmp(mode, "dm-uninit") == 0) {
+        Com_EnableReceptionDM(0u);
+        return 1;
+    }
     if (strcmp(mode, "tx-uninit") == 0) {
         (void)Com_SendSignal(ComConf_ComSignal_CommandByte, &value);
         return 1;
@@ -187,7 +191,9 @@ static int run_stop_case(const char *mode)
         return 1;
     }
     Com_Init(NULL_PTR);
-    if (strcmp(mode, "tx-signal") == 0) {
+    if (strcmp(mode, "dm-id") == 0) {
+        Com_DisableReceptionDM(0u);
+    } else if (strcmp(mode, "tx-signal") == 0) {
         (void)Com_SendSignal(ComConf_ComSignal_StatusByte, &value);
     } else if (strcmp(mode, "tx-data") == 0) {
         (void)Com_SendSignal(ComConf_ComSignal_CommandByte, NULL_PTR);
@@ -221,6 +227,8 @@ static void test_invalid_access_preserves_storage_and_output(void)
     size_t before = host_schm_entry_count();
     Com_IpduGroupStart(0u, TRUE);
     Com_IpduGroupStop(0u);
+    Com_EnableReceptionDM(0u);
+    Com_DisableReceptionDM(0u);
     value = 0xA5u;
     TEST_ASSERT_EQUAL_UINT8(
         COM_SERVICE_NOT_AVAILABLE,
@@ -251,6 +259,9 @@ static void test_invalid_access_preserves_storage_and_output(void)
     before = host_schm_entry_count();
     Com_IpduGroupStart(0u, FALSE);
     Com_IpduGroupStop(0u);
+    Com_EnableReceptionDM(0u);
+    Com_DisableReceptionDM(0u);
+    Com_MainFunctionRx_Host();
     TEST_ASSERT_EQUAL_UINT8(
         COM_SERVICE_NOT_AVAILABLE,
         Com_SendSignal(ComConf_ComSignal_CommandByte, &value));

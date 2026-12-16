@@ -73,7 +73,8 @@ DLC 9～15 在[经典 CAN][classic-dlc] 中均为 8 字节，在 [CAN FD][fd-dlc
 `InitialValue`。配置选择或映射无效时，Com 保持未初始化，开启开发检测时报告 `COM_E_INIT_FAILED`（`0x04`）。
 
 默认配置的两个 I-PDU 均未分组，在初始化时启动（[SWS_Com_00840](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=41)）。
-按 `SduLength` 逐信号检查，完整信号立即更新，不完整信号保留原值且不进入 `RxSignal`（[SWS_Com_00574](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=45)）。
+按 `SduLength` 逐信号检查。完整信号立即更新，配置的[更新位](com-groups.zh-CN.md#接收超时监控)清零时除外。
+不完整信号保留原值（[SWS_Com_00574](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=45)）。
 
 有效读取按配置复制 `uint8` 或 `uint16`，返回 `E_OK`。关闭开发检测后，未初始化或参数无效的直接读取返回
 `COM_SERVICE_NOT_AVAILABLE` 并保留输出。主机停收期间仍可读取。

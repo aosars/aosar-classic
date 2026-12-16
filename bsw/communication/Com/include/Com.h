@@ -58,6 +58,21 @@ typedef enum
 /** @brief Opaque configuration type for the Com initialization interface. */
 typedef struct Com_ConfigType Com_ConfigType;
 
+#if COM_RX_TIMEOUT_CALLBACK_COUNT > 0u
+/**
+ * @brief Observe a receive timeout after the configured data action.
+ * @param[in] ComUserCbkHandleId User handle independent of the signal ID.
+ * @note Called outside SchM. Do not block, reenter the scheduler or
+ *       change the controller lifecycle.
+ * @see SWS_Com_91020
+ */
+typedef void (*Com_RxTimeoutCallbackType)(CbkHandleIdType ComUserCbkHandleId);
+
+/** @brief Application functions in ECU order. All entries must be bound. */
+extern const Com_RxTimeoutCallbackType
+    Com_RxTimeoutCallbacks[COM_RX_TIMEOUT_CALLBACK_COUNT];
+#endif /* COM_RX_TIMEOUT_CALLBACK_COUNT > 0u */
+
 #if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
 /**
  * @brief Notify the application synchronously when a transmit deadline expires.
@@ -131,6 +146,27 @@ void Com_IpduGroupStart(Com_IpduGroupIdType IpduGroupId, boolean initialize);
 void Com_IpduGroupStop(Com_IpduGroupIdType IpduGroupId);
 
 /**
+ * @brief Enable reception monitoring without reloading active deadlines.
+ * @param[in] IpduGroupId Configured group. Ignore stopped and Tx groups.
+ * @note Synchronous. Serialize calls for the same group.
+ * @warning Uninitialized access or an invalid handle stops execution
+ *          when development error detection is enabled.
+ * @see SWS_Com_91004
+ */
+void Com_EnableReceptionDM(Com_IpduGroupIdType IpduGroupId);
+
+/**
+ * @brief Withdraw a group's monitoring request without stopping reception.
+ * @param[in] IpduGroupId Configured group. Ignore stopped and Tx groups.
+ * @note Synchronous. Other enabled groups keep shared deadlines active.
+ *       Serialize calls for the same group.
+ * @warning Uninitialized access or an invalid handle stops execution
+ *          when development error detection is enabled.
+ * @see SWS_Com_91003
+ */
+void Com_DisableReceptionDM(Com_IpduGroupIdType IpduGroupId);
+
+/**
  * @brief Immediately update each complete signal in the received I-PDU.
  *
  * @param[in] RxPduId Com receive I-PDU handle selected by PduR.
@@ -138,7 +174,8 @@ void Com_IpduGroupStop(Com_IpduGroupIdType IpduGroupId);
  *                       read-only until the callback returns.
  * @note Reentrant only for different RxPduId values. The serial host
  *       does not exercise concurrent calls. RxSignal protects each write.
- *       Stopped I-PDUs and incomplete signals retain their last values.
+ *       Stopped I-PDUs, incomplete signals and signals with a cleared
+ *       update bit retain their last values.
  * @warning An uninitialized module, invalid handle or null pointer prevents
  *          the update and stops execution if development detection is on.
  * @see SWS_Com_00123

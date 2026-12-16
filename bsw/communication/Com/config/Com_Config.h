@@ -11,8 +11,45 @@
 
 #include "Aosar_Version.h" /* IWYU pragma: export */
 
+#include "Com_Cfg.h"
+#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u || COM_RX_TIMEOUT_CALLBACK_COUNT > 0u
+#include "Com.h"
+#endif /* Com callback tables configured */
 #include "ComStack_Types.h"
 #include "Std_Types.h"
+
+/** @brief All configured notification services take one application handle. */
+typedef void (*Com_CallbackType)(CbkHandleIdType handle);
+
+/** @brief Check every entry in a non-null application callback table. */
+static inline boolean Com_CallbacksBound(const Com_CallbackType *callbacks,
+                                         uint32 count)
+{
+    for (uint32 i = 0u; i < count; ++i) {
+        if (callbacks[i] == 0) {
+            return FALSE;
+        }
+    }
+    return TRUE;
+}
+
+/** @brief Validate application bindings unavailable to the ECU table checker. */
+static inline boolean Com_ValidateCallbacks(void)
+{
+#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
+    if (!Com_CallbacksBound(Com_TxTimeoutCallbacks,
+                            COM_TX_TIMEOUT_CALLBACK_COUNT)) {
+        return FALSE;
+    }
+#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
+#if COM_RX_TIMEOUT_CALLBACK_COUNT > 0u
+    if (!Com_CallbacksBound(Com_RxTimeoutCallbacks,
+                            COM_RX_TIMEOUT_CALLBACK_COUNT)) {
+        return FALSE;
+    }
+#endif /* COM_RX_TIMEOUT_CALLBACK_COUNT > 0u */
+    return TRUE;
+}
 
 /** @brief Maximum I-PDU size in bytes for the host subset. */
 #define COM_MAX_IPDU_LENGTH 64u

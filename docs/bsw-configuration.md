@@ -106,22 +106,25 @@ controllers and also exercise multiple controllers on one network.
 
 [Com groups](com-groups.md) use `Com_IpduGroups` and `Com_IpduGroupMembers`.
 The build and `Com_Init` [validate membership][members]. Com tracks active
-groups per I-PDU. Reception deadlines below remain planned.
+groups per I-PDU. `Com_RxPolicies` binds each receive signal to its
+timing, update bit and action. `host-three` uses 10 ms ticks.
+`AOSAR_HOST_RX_NOTIFICATIONS` enables the `Com_RxTimeoutCallbacks` table.
+`COM_RX_TIMEOUT_DEM` requires a Dem binding. Both switches default to off.
 
 [members]: ../bsw/communication/Com/config/Com_GroupConfig.h
 
 - Each group has one direction. An I-PDU may [reference several groups][groups].
   Reject duplicate or unknown references and mixed directions. Require an Rx
   group for monitored I-PDUs in the host configuration.
-- Configure `ComTimeout` and `ComFirstTimeout` per signal or signal group.
+- Configure `ComTimeout` and `ComFirstTimeout` per signal.
   Omit entries with zero or missing `ComTimeout` from both calculations.
   Without update bits, derive one pair per I-PDU by taking the
   [minimum positive value][disabled] of each parameter separately. Use zero
   when no positive value exists. Each monitored entry with an update bit
   has its own timer.
 - Convert seconds to ticks of the assigned [`ComMainRxTimeBase`][rxbase].
-  The host rounds positive fractions up. Reject overflow and missing or
-  ambiguous scheduler bindings.
+  Handwritten tables store whole ticks. Future generation must round up
+  and reject overflow or ambiguous scheduler bindings.
 - Bind [`ComRxDataTimeoutAction`][timeout] independently of the optional
   `COM_RX_TOUT` notification. Default to `NONE`. For `SUBSTITUTE` check
   `ComTimeoutSubstitutionValue` against the signal type and width. Validate

@@ -18,9 +18,6 @@
 #include "CanIf_Cfg.h"
 #include "Com.h"
 #include "Com_Cfg.h"
-#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u && COM_DEV_ERROR_DETECT == STD_ON
-#include "Com_TxConfig.h"
-#endif /* Com callback tables configured */
 #include "Com_Config.h"
 #include "Com_RxConfig.h"
 #include "ComStack_Types.h"
@@ -75,13 +72,13 @@ host_comm_result host_comm_prepare(host_can_device *device,
         return HOST_COMM_DRIVER_BUSY;
     }
 
-#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u && COM_DEV_ERROR_DETECT == STD_ON
+#if COM_DEV_ERROR_DETECT == STD_ON
     /* Reject missing application bindings before a non-returning report. */
-    if (!Com_ValidateTxCallbacks(Com_TxTimeoutCallbacks)) {
+    if (!Com_ValidateCallbacks()) {
         Det_Init(NULL_PTR);
         return HOST_COMM_BAD_CONFIG;
     }
-#endif /* Com callback tables configured */
+#endif /* COM_DEV_ERROR_DETECT == STD_ON */
     if (!startup_complete) {
         PduR_Init(NULL_PTR);
         LSduR_Init(NULL_PTR);

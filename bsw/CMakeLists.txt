@@ -69,6 +69,7 @@ function(aosar_add_comm target module config)
         )
     endif()
     if(module STREQUAL "Com")
+        target_sources(${target} PRIVATE "${dir}/src/Com_Rx.c")
         target_link_libraries(${target} PRIVATE AOSAR::SchM)
     endif()
 

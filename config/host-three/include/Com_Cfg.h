@@ -26,6 +26,20 @@
 #define COM_TX_TIMEOUT_CALLBACK_COUNT 0u
 #endif /* AOSAR_HOST_TX_NOTIFICATIONS == STD_ON */
 
+/** @brief Receive intervals are in 10 ms host ticks. */
+#define COM_RX_DM STD_ON
+#ifndef AOSAR_HOST_RX_NOTIFICATIONS
+#define AOSAR_HOST_RX_NOTIFICATIONS STD_OFF
+#endif /* !defined(AOSAR_HOST_RX_NOTIFICATIONS) */
+#if AOSAR_HOST_RX_NOTIFICATIONS == STD_ON
+#define COM_RX_TIMEOUT_CALLBACK_COUNT 1u
+#else
+#define COM_RX_TIMEOUT_CALLBACK_COUNT 0u
+#endif /* AOSAR_HOST_RX_NOTIFICATIONS == STD_ON */
+#ifndef COM_RX_TIMEOUT_DEM
+#define COM_RX_TIMEOUT_DEM STD_OFF
+#endif /* !defined(COM_RX_TIMEOUT_DEM) */
+
 /** @brief Development reports are off by default. */
 #ifndef COM_DEV_ERROR_DETECT
 #define COM_DEV_ERROR_DETECT STD_OFF
@@ -51,7 +65,7 @@
 #define ComConf_ComIPdu_ExtNodeIPdu   7u
 
 /** @brief Signal storage and application handles. */
-#define COM_RX_SIGNAL_COUNT              10u
+#define COM_RX_SIGNAL_COUNT              12u
 #define ComConf_ComSignal_StatusByte     1u
 #define ComConf_ComSignal_WheelByte      2u
 #define ComConf_ComSignal_BatteryByte    0u
@@ -62,6 +76,8 @@
 #define ComConf_ComSignal_ExtGroupByte   7u
 #define ComConf_ComSignal_ExtWindowByte  8u
 #define ComConf_ComSignal_ExtNodeByte    9u
+#define ComConf_ComSignal_FdSample       10u
+#define ComConf_ComSignal_FdCounter      11u
 
 /** @brief Transmit I-PDUs indexed by local confirmation handle. */
 #define COM_TX_IPDU_COUNT       2u
