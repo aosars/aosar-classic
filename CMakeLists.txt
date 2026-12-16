@@ -32,9 +32,12 @@ elseif(AOSAR_DET_PLATFORM_DIR)
 endif()
 
 if(PROJECT_IS_TOP_LEVEL AND NOT CMAKE_CROSSCOMPILING)
-    option(BUILD_TESTING "Build host tests" ON)
-    # Refresh the root CTest index even when tests are disabled.
-    enable_testing()
+    # VS Code runs the CTest dashboard test step (-T Test).
+    include(CTest)
+    if(NOT BUILD_TESTING)
+        # Clear stale tests when reconfiguring an existing build tree.
+        enable_testing()
+    endif()
     if(BUILD_TESTING OR EXISTS "${PROJECT_SOURCE_DIR}/tests/CMakeLists.txt")
         add_subdirectory(tests)
     endif()
