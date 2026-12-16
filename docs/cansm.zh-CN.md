@@ -38,7 +38,7 @@ ComM 的三种通信模式。控制器停止本身不能判定 Bus-off 或网络
 - Full 与 `SILENTCOM` 可按请求互转。两者及 `SILENTCOM_BOR` 收到 No 请求均进入
   `PRE_NOCOM`。关闭完成后进入 `NOCOM`。切换波特率时另走 `CHANGE_BAUDRATE`。
 - [唤醒验证][wake]时，EcuM 从 `NOCOM` 或 `PRE_NOCOM` 调用
-  `CanSM_StartWakeupSource` 进入 `WUVALIDATION`。主机未配置收发器。
+  `CanSM_StartWakeupSource` 进入 `WUVALIDATION`。若配置了收发器，先切到正常模式。
   所有控制器停止并重启后，以 `CANIF_TX_OFFLINE` 模式接收。
   验证期间发生 Bus-off 或收到迟到的休眠指示时，仅重启受影响的控制器。
   退出休眠须先经过 `STOPPED`，验证期间保持禁发。
@@ -97,7 +97,8 @@ CanIf 置 `CANIF_TX_OFFLINE`，清发送缓存和该控制器的确认轮询记�
 
 - **PN**　收发器 PN 可用时通知 `CanNm_ConfirmPnAvailability`，控制器通知仍为草案。
   在 `NO_BUS_OFF` 收到 [`CanSM_TxTimeoutException`][timeout] 时停止、重启控制器，
-  恢复 `CANIF_ONLINE` 并回到故障前的子状态。与 `Nm_TxTimeoutException` 和 Com 超时分别处理。
+  恢复 `CANIF_ONLINE` 后处理待执行的 Silent 请求，无需等待丢失的发送确认。
+  此过程与 `Nm_TxTimeoutException` 和 Com 超时分别处理。
 - **[ECU 被动模式][passive]**　`CanSM_SetEcuPassive` 只在 `CANIF_ONLINE` 和
   `CANIF_TX_OFFLINE_ACTIVE` 间切换。被动时表中的在线表示模拟发送，仍可接收。
 - **[波特率][baud]**　`CanSM_SetBaudrate` 要求 Full，从 `NO_BUS_OFF` 进入切换。
@@ -106,9 +107,11 @@ CanIf 置 `CANIF_TX_OFFLINE`，清发送缓存和该控制器的确认轮询记�
 
 ## 验收契约
 
-主机已通过 SM-01 至 SM-14 和 SM-18。[驱动集成验收](../tests/acceptance/test_cansm.c)
+主机已通过 SM-01 至 SM-15 和 SM-18。[驱动集成验收](../tests/acceptance/test_cansm.c)
 覆盖经典 CAN、CAN FD 和两种 NM。[模拟测试](../tests/unit/CanSM/test_wait.c)
-用两个网络、三个控制器和 Dem 测试替身验证时序、通知顺序及隔离。SM-15 至 SM-17 待验收。
+用两个网络、三个控制器和 Dem 测试替身验证时序、通知顺序及隔离。
+SM-15 模拟 CanIf 收发器服务，检查发往 CanNm 的通知，并从 CanSM 接口注入发送超时异常。
+SM-16 和 SM-17 待验收。
 
 | 编号 | 场景与通过条件 |
 | --- | --- |

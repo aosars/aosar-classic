@@ -18,16 +18,9 @@
 #include "Can_GeneralTypes.h"
 #include "Std_Types.h"
 
-#if CANSM_DEV_ERROR_DETECT == STD_ON
-#include "Det.h"
-#define CANSM_REPORT(api, error) \
-    ((void)Det_ReportError(CANSM_MODULE_ID, 0u, (api), (error)))
-#else
-#define CANSM_REPORT(api, error) ((void)0)
-#endif /* CANSM_DEV_ERROR_DETECT == STD_ON */
-
 /** @name Service IDs for development reports
  * @{ */
+#define CANSM_SID_TX_TIMEOUT      0x0Bu
 #define CANSM_SID_START_WAKEUP    0x11u
 #define CANSM_SID_STOP_WAKEUP     0x12u
 #define CANSM_SID_DEINIT          0x14u
@@ -62,13 +55,18 @@ static boolean CanSM_ValidConfig(void)
     for (uint32 i = 0u; i < CANSM_NETWORK_COUNT; ++i) {
         const CanSM_NetworkConfigType *cfg = &CanSM_NetworkConfigs[i];
         if (cfg->ControllerCount == 0u ||
+            (cfg->Transceiver != NULL_PTR && CANSM_TRCV_SUPPORT != STD_ON) ||
             (cfg->BorTxConfirmationPolling &&
              CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT != STD_ON)) {
             return FALSE;
         }
         count += cfg->ControllerCount;
         for (uint32 j = 0u; j < i; ++j) {
-            if (cfg->Handle == CanSM_NetworkConfigs[j].Handle) {
+            const CanSM_NetworkConfigType *other = &CanSM_NetworkConfigs[j];
+            if (cfg->Handle == other->Handle ||
+                (cfg->Transceiver != NULL_PTR &&
+                 other->Transceiver != NULL_PTR &&
+                 cfg->Transceiver->Id == other->Transceiver->Id)) {
                 return FALSE;
             }
         }
@@ -156,7 +154,7 @@ Std_ReturnType CanSM_StartWakeupSource(NetworkHandleType network)
     /* Figure 7.1 has just two source states. Do not save an unrelated
      * trigger for the next shutdown (SWS_CanSM_00607, SWS_CanSM_00616). */
     if (net->Phase == CANSM_NO_COM || net->Phase == CANSM_INITIALIZING ||
-        net->Phase == CANSM_STOPPING || net->Phase == CANSM_SLEEPING) {
+        CanSM_ShuttingDown(net->Phase)) {
         net->Wake = CANSM_WAKE_START;
     }
     return E_OK;
@@ -224,8 +222,7 @@ static void CanSM_RecordMode(uint8 controllerId, Can_ControllerStateType mode,
                 if ((net->Phase == CANSM_STARTING ||
                      net->Phase == CANSM_SLEEPING) &&
                     controller->Mode != mode) {
-                    controller->WaitTicks = 0u;
-                    controller->Attempts = 0u;
+                    controller->Request = (CanSM_RequestType){ 0 };
                     if (net->Wake == CANSM_WAKE_WAIT &&
                         mode != CAN_CS_STARTED) {
                         net->Wake = CANSM_WAKE_VALIDATING;
@@ -235,8 +232,7 @@ static void CanSM_RecordMode(uint8 controllerId, Can_ControllerStateType mode,
                 const boolean communicating =
                     net->Current != COMM_NO_COMMUNICATION &&
                     net->Wake == CANSM_WAKE_IDLE &&
-                    net->Phase != CANSM_STOPPING &&
-                    net->Phase != CANSM_SLEEPING;
+                    !CanSM_ShuttingDown(net->Phase);
                 if (serviceId == CANSM_SID_BUS_OFF && communicating) {
                     net->BusOff = TRUE;
                 }
@@ -256,6 +252,15 @@ void CanSM_ControllerModeIndication(uint8 ControllerId,
 void CanSM_ControllerBusOff(uint8 ControllerId)
 {
     CanSM_RecordMode(ControllerId, CAN_CS_STOPPED, CANSM_SID_BUS_OFF);
+}
+
+void CanSM_TxTimeoutException(NetworkHandleType Channel)
+{
+    CanSM_NetworkType *net = CanSM_FindNetwork(Channel, CANSM_SID_TX_TIMEOUT);
+    /* Figure 7.8 has no timeout transition during a bus-off check. */
+    if (net != NULL_PTR && net->Phase == CANSM_NO_BUS_OFF) {
+        net->TxTimeout = TRUE;
+    }
 }
 
 #define CANSM_STOP_SEC_CODE

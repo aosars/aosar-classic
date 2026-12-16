@@ -14,6 +14,8 @@
 #define CANSM_NETWORK_HANDLE                  9u
 #define CANSM_NETWORK_COUNT                   2u
 #define CANSM_CONTROLLER_COUNT                3u
+#define CANSM_TRCV_SUPPORT                    STD_ON
+#define CANSM_TRCV_HEADER                     "Aosar_HostCanPn.h"
 #define CANSM_DEM_SUPPORT                     STD_ON
 #define CANSM_GET_BUS_OFF_DELAY_HEADER        "delay.h"
 #define CANSM_GET_BUS_OFF_DELAY_FUNCTION      test_delay

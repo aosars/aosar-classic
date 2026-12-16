@@ -54,6 +54,10 @@ Nm 和各 BusNm 共用只读通道表。
 首次故障等待 20 ms，连续第二次起等待 50 ms。[`host`](../config/host/src/CanSM_Cfg.c)
 采用 30 ms 发送检查窗口。[`host-three`](../config/host-three/src/CanSM_Cfg.c)
 轮询发送确认，禁用轮询时使用相同的计时窗口。两者均未绑定 Dem 事件。
+
+两套配置默认不启用收发器。启用 PN 时，ECU 与应用均将 `CANSM_TRCV_SUPPORT` 设为 `STD_ON`，
+并按 [C99 示例](../tests/support/host_pn.c)提供[主机绑定](../adapters/host/include/Aosar_HostCanPn.h)。
+
 [ECUC §10.2][sm-ecuc] 定义以下参数。
 
 - 全局配置 `CanSMMainFunctionTimePeriod`、`CanSMModeRequestRepetitionMax`、

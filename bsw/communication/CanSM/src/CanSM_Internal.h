@@ -15,18 +15,35 @@
 #include "Rte_ComM_Type.h"
 #include "Std_Types.h"
 
+/* Disabled reports do not evaluate either argument. */
+#if CANSM_DEV_ERROR_DETECT == STD_ON
+#include "Det.h"
+#define CANSM_REPORT(api, error) \
+    ((void)Det_ReportError(CANSM_MODULE_ID, 0u, (api), (error)))
+#else
+#define CANSM_REPORT(api, error) ((void)0)
+#endif /* CANSM_DEV_ERROR_DETECT == STD_ON */
+
 /** @brief Controller steps within the host network transitions. */
 typedef enum
 {
     CANSM_UNINITIALIZED,
     CANSM_INITIALIZING,
+    CANSM_CLEAR_WUF,
     CANSM_STOPPING,
+    CANSM_DOWN_NORMAL,
+    CANSM_DOWN_STANDBY,
     CANSM_SLEEPING,
+    CANSM_CHECK_SLEEP,
+    CANSM_CHECK_TIMEOUT,
     CANSM_NO_COM,
+    CANSM_UP_NORMAL,
     CANSM_WAKING,
     CANSM_STARTING,
     CANSM_BUS_OFF_CHECK,
     CANSM_NO_BUS_OFF,
+    CANSM_TIMEOUT_STOPPING,
+    CANSM_TIMEOUT_STARTING,
     CANSM_BOR_STOPPING,
     CANSM_BOR_RESTARTING,
     CANSM_TX_OFF,
@@ -45,13 +62,23 @@ typedef enum
     CANSM_WAKE_STOP
 } CanSM_WakeupType;
 
+/** @brief Wait for an indication without polling an accepted request. */
+typedef struct
+{
+    uint16 WaitTicks; /**< Ticks before the next attempt. */
+    uint16 Attempts;  /**< Saturates after one runtime report per step. */
+    boolean Accepted; /**< Last request accepted by CanIf. */
+} CanSM_RequestType;
+
 /** @brief Controller observation and per-step request counters. */
 typedef struct
 {
     uint8 Id;                     /**< CanIf controller handle. */
     Can_ControllerStateType Mode; /**< Last indicated controller mode. */
-    uint16 WaitTicks;             /**< Time left before the next attempt. */
-    uint16 Attempts; /**< Saturates after one runtime report per step. */
+    CanSM_RequestType Request;    /**< Retry state for this controller. */
+#if CANSM_TRCV_SUPPORT == STD_ON
+    uint16 SleepAttempts; /**< Missing sleep indications across PN cycles. */
+#endif                    /* CANSM_TRCV_SUPPORT == STD_ON */
 } CanSM_ControllerType;
 
 /** @brief Network state with an exclusive slice of the controller array. */
@@ -61,8 +88,13 @@ typedef struct
     CanSM_ControllerType *Controllers; /**< First controller in this network. */
     CanSM_PhaseType Phase;             /**< Active state machine step. */
     CanSM_WakeupType Wake;             /**< Wakeup validation progress. */
-    ComM_ModeType Current;          /**< Communication mode exposed to ComM. */
-    ComM_ModeType Requested;        /**< Latest mode requested by ComM. */
+    ComM_ModeType Current;   /**< Communication mode exposed to ComM. */
+    ComM_ModeType Requested; /**< Latest mode requested by ComM. */
+    boolean TxTimeout;       /**< Latched only in NO_BUS_OFF. */
+#if CANSM_TRCV_SUPPORT == STD_ON
+    CanSM_RequestType TrcvRequest;  /**< Transceiver retry state. */
+    boolean TrcvIndicated;          /**< Expected indication received. */
+#endif                              /* CANSM_TRCV_SUPPORT == STD_ON */
     boolean NoComIndicationPending; /**< Explicit No request. */
     boolean Ready;        /**< Set only on completion of the first shutdown. */
     boolean BusOff;       /**< Latched by CanIf until the next main function. */
@@ -70,6 +102,12 @@ typedef struct
     uint16 RecoveryTicks; /**< Tx holdoff survives Silent and shutdown. */
     uint16 CheckTicks;    /**< Remaining transmission check time. */
 } CanSM_NetworkType;
+
+/** @brief All PRE_NOCOM steps accept an EcuM wakeup trigger. */
+static inline boolean CanSM_ShuttingDown(CanSM_PhaseType phase)
+{
+    return phase >= CANSM_CLEAR_WUF && phase <= CANSM_CHECK_TIMEOUT;
+}
 
 /* The serial host task owns the network and controller state. Init
  * binds the zeroed state to the tables. DeInit clears the networks. */

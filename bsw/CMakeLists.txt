@@ -74,7 +74,9 @@ function(aosar_add_comm target module config)
 
     if(module STREQUAL "CanSM")
         target_include_directories(${target} PRIVATE "${dir}/config")
-        target_sources(${target} PRIVATE "${dir}/src/CanSM_State.c")
+        target_sources(${target} PRIVATE
+            "${dir}/src/CanSM_State.c" "${dir}/src/CanSM_Trcv.c"
+        )
         target_link_libraries(${target} PUBLIC AOSAR::SchM)
     endif()
 

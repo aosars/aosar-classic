@@ -12,11 +12,19 @@
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 
+/** @brief A CanIf transceiver reference and its CanTrcvPnEnabled setting. */
+typedef struct
+{
+    uint8 Id;          /**< CanIf transceiver handle. */
+    boolean PnEnabled; /**< Use partial network wakeup checks. */
+} CanSM_TransceiverConfigType;
+
 /** @brief Networks consume consecutive groups in CanSM_ControllerIds. */
 typedef struct
 {
-    NetworkHandleType Handle;         /**< Network handle shared with ComM. */
-    uint16 ControllerCount;           /**< Entries in CanSM_ControllerIds. */
+    NetworkHandleType Handle; /**< Network handle shared with ComM. */
+    uint16 ControllerCount;   /**< Entries in CanSM_ControllerIds. */
+    const CanSM_TransceiverConfigType *Transceiver; /**< NULL_PTR if absent. */
     uint8 BorCounterL1ToL2;           /**< Retry count selecting L2. */
     uint16 BorTimeL1Ms;               /**< L1 Tx holdoff in ms. */
     uint16 BorTimeL2Ms;               /**< L2 Tx holdoff in ms. */

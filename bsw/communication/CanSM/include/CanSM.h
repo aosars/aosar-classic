@@ -25,6 +25,7 @@
 #define CANSM_E_PARAM_POINTER          0x02u
 #define CANSM_E_INVALID_NETWORK_HANDLE 0x03u
 #define CANSM_E_PARAM_CONTROLLER       0x04u
+#define CANSM_E_PARAM_TRANSCEIVER      0x05u
 #define CANSM_E_NOT_IN_NO_COM          0x0Bu
 /** @} */
 

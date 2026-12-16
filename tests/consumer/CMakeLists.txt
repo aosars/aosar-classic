@@ -4,7 +4,10 @@ cmake_minimum_required(VERSION 3.25)
 project(host_consumer LANGUAGES C)
 
 set(BUILD_TESTING OFF)
-add_compile_definitions(AOSAR_HOST_TX_NOTIFICATIONS=STD_ON)
+add_compile_definitions(
+    AOSAR_HOST_TX_NOTIFICATIONS=STD_ON
+    CANSM_TRCV_SUPPORT=STD_ON
+)
 set(AOSAR_CONFIG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../config/host-three")
 add_subdirectory(../.. classic)
 
@@ -17,7 +20,7 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 
 # The executable must receive the ECU objects through a private dependency.
-add_library(receiver STATIC receiver.c)
+add_library(receiver STATIC receiver.c ../support/host_pn.c)
 target_link_libraries(receiver PRIVATE AOSAR::Host)
 add_executable(consumer main.c)
 target_link_libraries(consumer PRIVATE receiver)

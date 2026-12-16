@@ -12,6 +12,7 @@
 #include "CanIf.h"
 #include "CanIf_Cfg.h"
 #include "CanSM.h"
+#include "CanSM_CanIf.h"
 #include "CanSM_Cfg.h"
 #include "Can_GeneralTypes.h"
 #include "Com.h"
@@ -286,6 +287,48 @@ static void test_wakeup_during_initial_shutdown(void)
     TEST_ASSERT_EQUAL_UINT(1u, notifications);
 }
 
+static void test_tx_timeout_without_bus_off(void)
+{
+    uint8 bytes[TEST_TX_LENGTH] = { 0xB1u };
+    const PduInfoType tx = { bytes, NULL_PTR, sizeof(bytes) };
+    Aosar_HostCanFrameType frame;
+
+    change_to(COMM_FULL_COMMUNICATION);
+    /* Qualify both the polled and the timed host network. */
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_Transmit(TEST_TX_ID, &tx));
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    CanSM_MainFunction();
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_Transmit(TEST_TX_ID, &tx));
+    CanSM_TxTimeoutException(CANSM_NETWORK_HANDLE);
+    CanSM_MainFunction();
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT(2u, notifications);
+    TEST_ASSERT_EQUAL_UINT8(COMM_FULL_COMMUNICATION, current());
+    check_channel(CAN_CS_STARTED, CANIF_ONLINE);
+    bytes[0] = 0xB2u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_Transmit(TEST_TX_ID, &tx));
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(sizeof(bytes), frame.Length);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(bytes, frame.Data, frame.Length);
+
+    /* A lost completion cannot hold a Silent request past a Tx exception. */
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_Transmit(TEST_TX_ID, &tx));
+    notifications = 0u;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK,
+        CanSM_RequestComMode(CANSM_NETWORK_HANDLE, COMM_SILENT_COMMUNICATION));
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(0u, notifications);
+    CanSM_TxTimeoutException(CANSM_NETWORK_HANDLE);
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(COMM_SILENT_COMMUNICATION, current());
+    TEST_ASSERT_EQUAL_UINT(2u, notifications);
+    check_channel(CAN_CS_STARTED, CANIF_TX_OFFLINE);
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    change_to(COMM_NO_COMMUNICATION);
+}
+
 static void begin_fault(void)
 {
     notifications = 0u;
@@ -469,6 +512,7 @@ int main(void)
     RUN_TEST(test_full_silent_and_shutdown);
     RUN_TEST(test_wakeup_from_no);
     RUN_TEST(test_wakeup_during_initial_shutdown);
+    RUN_TEST(test_tx_timeout_without_bus_off);
     RUN_TEST(test_fault_discards_old_frame);
     RUN_TEST(test_delay_across_silent);
     RUN_TEST(test_delay_across_shutdown);

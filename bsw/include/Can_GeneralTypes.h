@@ -35,6 +35,17 @@ typedef uint32 Can_IdType;
 typedef uint8 Can_HwHandleType;
 
 /**
+ * @brief CAN transceiver operating modes.
+ * @see SWS_CanTrcv_00163
+ */
+typedef enum
+{
+    CANTRCV_TRCVMODE_NORMAL = 0x00,
+    CANTRCV_TRCVMODE_SLEEP,
+    CANTRCV_TRCVMODE_STANDBY
+} CanTrcv_TrcvModeType;
+
+/**
  * @brief Controller state reported by the driver.
  * @see SWS_Can_91013
  */

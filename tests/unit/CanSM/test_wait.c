@@ -6,6 +6,7 @@
  * @brief Exercise asynchronous transitions and isolated network recovery.
  */
 
+#include "Aosar_HostCanPn.h"
 #include "CanSM.h"
 #include "CanSM_CanIf.h"
 #include "CanSM_Cfg.h"
@@ -26,6 +27,8 @@
 #include "unity.h"
 
 /* Network 9 requires both confirmations. Network 7 is time based. */
+static const CanSM_TransceiverConfigType transceiver = { .Id = 6u,
+                                                         .PnEnabled = TRUE };
 const uint8 CanSM_ControllerIds[] = { 1u, 4u, 2u };
 const CanSM_NetworkConfigType CanSM_NetworkConfigs[] = {
     { .Handle = 9u,
@@ -38,6 +41,7 @@ const CanSM_NetworkConfigType CanSM_NetworkConfigs[] = {
           CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON,
       .BusOffEvent = 1u },
     { .Handle = 7u,
+      .Transceiver = &transceiver,
       .ControllerCount = 1u,
       .BorCounterL1ToL2 = 2u,
       .BorTimeL1Ms = 20u,
@@ -45,6 +49,67 @@ const CanSM_NetworkConfigType CanSM_NetworkConfigs[] = {
       .BorTimeTxEnsuredMs = 30u,
       .BusOffEvent = 2u }
 };
+
+/* PN sequence on network 7. C = clear, N = normal, B = standby,
+ * S = sleep, K = check, D = stop and A = start. */
+static char trace[64];
+static unsigned steps;
+static boolean hold_check;
+static boolean hold_sleep;
+static boolean hold_normal;
+static boolean hold_clear;
+static unsigned available;
+static unsigned peer_closed;
+
+static void record(char event)
+{
+    TEST_ASSERT_TRUE(steps + 1u < sizeof(trace));
+    trace[steps++] = event;
+    trace[steps] = 0;
+}
+
+Std_ReturnType CanIf_ClearTrcvWufFlag(uint8 TransceiverId)
+{
+    TEST_ASSERT_EQUAL_UINT8(6u, TransceiverId);
+    record('C');
+    if (!hold_clear) {
+        CanSM_ClearTrcvWufFlagIndication(TransceiverId);
+    }
+    return E_OK;
+}
+
+Std_ReturnType CanIf_SetTrcvMode(uint8 TransceiverId,
+                                 CanTrcv_TrcvModeType TransceiverMode)
+{
+    TEST_ASSERT_EQUAL_UINT8(6u, TransceiverId);
+    if (TransceiverMode == CANTRCV_TRCVMODE_NORMAL) {
+        record('N');
+        if (hold_normal) {
+            return E_OK;
+        }
+    } else {
+        TEST_ASSERT_EQUAL_INT(CANTRCV_TRCVMODE_STANDBY, TransceiverMode);
+        record('B');
+    }
+    CanSM_TransceiverModeIndication(TransceiverId, TransceiverMode);
+    return E_OK;
+}
+
+Std_ReturnType CanIf_CheckTrcvWakeFlag(uint8 TransceiverId)
+{
+    TEST_ASSERT_EQUAL_UINT8(6u, TransceiverId);
+    record('K');
+    if (!hold_check) {
+        CanSM_CheckTransceiverWakeFlagIndication(TransceiverId);
+    }
+    return E_OK;
+}
+
+void CanNm_ConfirmPnAvailability(NetworkHandleType nmChannelHandle)
+{
+    TEST_ASSERT_EQUAL_UINT8(7u, nmChannelHandle);
+    ++available;
+}
 
 /* setUp resets the serial CanIf observations for each sparse handle. */
 typedef struct
@@ -135,6 +200,16 @@ Std_ReturnType CanIf_SetControllerMode(uint8 ControllerId,
                                        Can_ControllerStateType ControllerMode)
 {
     check_controller(ControllerId);
+    if (ControllerId == 2u) {
+        if (ControllerMode == CAN_CS_SLEEP) {
+            record('S');
+            if (hold_sleep) {
+                return E_OK;
+            }
+        } else {
+            record(ControllerMode == CAN_CS_STOPPED ? 'D' : 'A');
+        }
+    }
     if (ControllerMode == CAN_CS_SLEEP && ControllerId == 4u && delay_sleep) {
         return E_OK;
     }
@@ -197,6 +272,8 @@ void ComM_CanSM_ModeIndication(NetworkHandleType Channel, ComM_ModeType ComMode)
     if (Channel == 7u) {
         if (ComMode == COMM_FULL_COMMUNICATION) {
             ++peer_full;
+        } else if (ComMode == COMM_NO_COMMUNICATION) {
+            ++peer_closed;
         }
         return;
     }
@@ -229,6 +306,8 @@ static void check_mode(ComM_ModeType expected)
 void setUp(void)
 {
     host_det_clear();
+    hold_clear = hold_normal = hold_sleep = hold_check = FALSE;
+    steps = available = peer_closed = 0u;
     reject_stop = FALSE;
     reject_silent = FALSE;
     silent_entries = 0u;
@@ -248,11 +327,14 @@ void setUp(void)
     CanSM_Init(NULL_PTR);
     CanSM_MainFunction();
     TEST_ASSERT_EQUAL_UINT(0u, closed);
+    TEST_ASSERT_EQUAL_STRING("CNBSK", trace);
+    steps = 0u;
     request(COMM_FULL_COMMUNICATION);
 }
 
 void tearDown(void)
 {
+    hold_clear = hold_normal = hold_sleep = hold_check = FALSE;
     reject_stop = FALSE;
     delay_sleep = FALSE;
     TEST_ASSERT_EQUAL_UINT8(E_OK,
@@ -640,6 +722,117 @@ static void test_wakeup_after_rejected_stop(void)
     TEST_ASSERT_EQUAL_UINT(0u, closed);
 }
 
+static void test_pn_sleep_and_flag_timeout(void)
+{
+    inline_start = TRUE;
+    CanSM_ConfirmPnAvailability(6u);
+    TEST_ASSERT_EQUAL_UINT(1u, available);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            CanSM_RequestComMode(7u, COMM_FULL_COMMUNICATION));
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_STRING("NDA", trace);
+    steps = 0u;
+    hold_clear = hold_normal = hold_sleep = hold_check = TRUE;
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            CanSM_RequestComMode(7u, COMM_NO_COMMUNICATION));
+    CanSM_MainFunction();
+    CanSM_CheckTransceiverWakeFlagIndication(6u);
+    tick(2u);
+    TEST_ASSERT_EQUAL_STRING("CC", trace);
+    hold_clear = FALSE;
+    CanSM_ClearTrcvWufFlagIndication(6u);
+    CanSM_MainFunction();
+    CanSM_TransceiverModeIndication(6u, CANTRCV_TRCVMODE_SLEEP);
+    CanSM_TransceiverModeIndication(6u, CANTRCV_TRCVMODE_STANDBY);
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_STRING("CCDN", trace);
+    hold_normal = FALSE;
+    CanSM_TransceiverModeIndication(6u, CANTRCV_TRCVMODE_NORMAL);
+    tick(2u);
+    TEST_ASSERT_EQUAL_STRING("CCDNBS", trace);
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_STRING("CCDNBSK", trace);
+    TEST_ASSERT_EQUAL_UINT(0u, peer_closed);
+    CanSM_CheckTransceiverWakeFlagIndication(6u);
+    CanSM_MainFunction();
+    hold_sleep = FALSE;
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_STRING("CCDNBSKCNBSK", trace);
+    TEST_ASSERT_EQUAL_UINT(0u, peer_closed);
+    CanSM_CheckTransceiverWakeFlagIndication(6u);
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(1u, peer_closed);
+    TEST_ASSERT_EQUAL_INT(CAN_CS_SLEEP, controllers[2].mode);
+    TEST_ASSERT_EQUAL_UINT(0u, host_det_count());
+}
+
+static void test_pn_missing_sleep_indication(void)
+{
+    inline_start = TRUE;
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            CanSM_RequestComMode(7u, COMM_FULL_COMMUNICATION));
+    CanSM_MainFunction();
+    hold_sleep = TRUE;
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            CanSM_RequestComMode(7u, COMM_NO_COMMUNICATION));
+    /* Each failed cycle takes two wait ticks and a new clear step. */
+    tick(9u);
+    TEST_ASSERT_EQUAL_UINT(0u, host_det_count());
+    tick(4u);
+    TEST_ASSERT_EQUAL_UINT(1u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT8(CANSM_E_MODE_REQUEST_TIMEOUT,
+                            host_det_get(0u)->error_id);
+    TEST_ASSERT_EQUAL_UINT(0u, peer_closed);
+    hold_sleep = FALSE;
+    tick(3u);
+    TEST_ASSERT_EQUAL_UINT(1u, peer_closed);
+    TEST_ASSERT_EQUAL_UINT(1u, host_det_count());
+}
+
+static void test_tx_timeout_restarts_one_network(void)
+{
+    inline_start = TRUE;
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            CanSM_RequestComMode(7u, COMM_FULL_COMMUNICATION));
+    CanSM_MainFunction();
+    CanSM_TxTimeoutException(7u);
+    tick(3u);
+    /* A trigger during BUS_OFF_CHECK cannot survive into NO_BUS_OFF. */
+    TEST_ASSERT_EQUAL_UINT(1u, controllers[2].starts);
+    TEST_ASSERT_EQUAL_UINT(1u, passed[2]);
+    steps = 0u;
+    CanSM_TxTimeoutException(7u);
+    CanSM_TxTimeoutException(7u);
+    TEST_ASSERT_EQUAL_UINT(0u, steps);
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_STRING("DA", trace);
+    TEST_ASSERT_EQUAL_INT(CANIF_ONLINE, controllers[2].gate);
+    TEST_ASSERT_EQUAL_UINT(1u, controllers[1].starts);
+    TEST_ASSERT_EQUAL_UINT(1u, controllers[4].starts);
+    TEST_ASSERT_EQUAL_UINT(1u, peer_full);
+    TEST_ASSERT_EQUAL_UINT(0u, failed[2]);
+    /* A second exception is eligible immediately, without a BOR check. */
+    CanSM_TxTimeoutException(7u);
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_STRING("DADA", trace);
+    tick(4u);
+    TEST_ASSERT_EQUAL_UINT(1u, passed[2]);
+
+    controllers[1].confirmed = controllers[4].confirmed = TRUE;
+    CanSM_MainFunction();
+    inline_start = FALSE;
+    CanSM_TxTimeoutException(9u);
+    tick(3u);
+    TEST_ASSERT_EQUAL_INT(CANIF_TX_OFFLINE, controllers[4].gate);
+    TEST_ASSERT_EQUAL_UINT(2u, online);
+    TEST_ASSERT_EQUAL_UINT(3u, controllers[4].starts);
+    indicate(4u, CAN_CS_STARTED);
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(4u, online);
+    TEST_ASSERT_EQUAL_UINT(1u, full);
+    TEST_ASSERT_EQUAL_UINT(0u, delay_calls);
+}
+
 int main(void)
 {
     Det_Init(&host_det_config);
@@ -657,5 +850,8 @@ int main(void)
     RUN_TEST(test_late_sleep_during_wakeup);
     RUN_TEST(test_wakeup_during_shutdown);
     RUN_TEST(test_wakeup_after_rejected_stop);
+    RUN_TEST(test_pn_sleep_and_flag_timeout);
+    RUN_TEST(test_pn_missing_sleep_indication);
+    RUN_TEST(test_tx_timeout_restarts_one_network);
     return UNITY_END();
 }

@@ -25,6 +25,15 @@
 #define CANSM_MODE_REQUEST_REPETITION_TIME_MS 20u
 #define CANSM_MODE_REQUEST_REPETITION_MAX     2u
 
+/** @brief Optional host transceiver supplied by the integration. */
+#ifndef CANSM_TRCV_SUPPORT
+#define CANSM_TRCV_SUPPORT STD_OFF
+#endif /* !defined(CANSM_TRCV_SUPPORT) */
+#if CANSM_TRCV_SUPPORT == STD_ON
+#define CANSM_TRCV_HEADER "Aosar_HostCanPn.h"
+#define CANSM_TRCV_ID     1u
+#endif /* CANSM_TRCV_SUPPORT == STD_ON */
+
 /** @brief No Dem event is bound on the single physical host network. */
 #define CANSM_DEM_SUPPORT      STD_OFF
 #define CANSM_NETWORK_COUNT    1u

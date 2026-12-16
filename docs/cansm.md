@@ -47,7 +47,8 @@ ComM modes. A controller stop alone establishes neither bus-off nor network mode
 - Full and `SILENTCOM` switch on request. Both and `SILENTCOM_BOR` accept a
   No transition via `PRE_NOCOM` to `NOCOM`. Baud changes use `CHANGE_BAUDRATE`.
 - For [wake validation][wake], EcuM calls `CanSM_StartWakeupSource` from
-  `NOCOM` or `PRE_NOCOM` to enter `WUVALIDATION`. The host has no transceiver.
+  `NOCOM` or `PRE_NOCOM` to enter `WUVALIDATION`.
+  Set the transceiver to normal if configured.
   After all controllers stop and restart, `CANIF_TX_OFFLINE` permits reception.
   Bus-off or a late sleep indication restarts only the affected controller.
   Leave sleep via `STOPPED` and keep Tx blocked throughout validation.
@@ -121,8 +122,9 @@ old frames and leaves [RX-07](rx-contract.md) ingress under explicit control.
 - **PN** — Report transceiver PN availability via `CanNm_ConfirmPnAvailability`.
   The controller notification remains draft. In `NO_BUS_OFF`,
   [`CanSM_TxTimeoutException`][timeout] stops and restarts controllers, restores
-  `CANIF_ONLINE` and returns to the same substate. Handle `Nm_TxTimeoutException`
-  and Com deadlines separately.
+  `CANIF_ONLINE` and returns to the same substate. A pending Silent request
+  then completes without waiting for the lost confirmation.
+  Handle `Nm_TxTimeoutException` and Com deadlines separately.
 - **[ECU passive mode][passive]** — `CanSM_SetEcuPassive` switches only between
   `CANIF_ONLINE` and `CANIF_TX_OFFLINE_ACTIVE`. In passive mode, online in the
   table means simulated transmission with reception enabled.
@@ -133,10 +135,12 @@ old frames and leaves [RX-07](rx-contract.md) ingress under explicit control.
 
 ## Acceptance contract
 
-SM-01 through SM-14 and SM-18 pass on the host. The [driver tests](../tests/acceptance/test_cansm.c)
+SM-01 through SM-15 and SM-18 pass on the host. The [driver tests](../tests/acceptance/test_cansm.c)
 cover Classical CAN, CAN FD and both NM protocols. The [controlled tests](../tests/unit/CanSM/test_wait.c)
 use two networks, three controllers and a Dem observer to check timing,
-event order and isolation. SM-15 through SM-17 remain open.
+event order and isolation. SM-15 simulates the CanIf transceiver services,
+observes the CanNm notification and injects the Tx timeout at the CanSM API.
+SM-16 and SM-17 remain open.
 
 | ID | Scenario and pass condition |
 | --- | --- |

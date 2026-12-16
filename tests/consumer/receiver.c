@@ -28,6 +28,10 @@
 #include "SchM_Com.h"
 #include "Std_Types.h"
 
+#if CANSM_TRCV_SUPPORT == STD_ON
+#include "../support/host_pn.h"
+#endif /* CANSM_TRCV_SUPPORT == STD_ON */
+
 #include <stdio.h>
 
 #if !defined(_MSC_VER) && __STDC_VERSION__ != 199901L
@@ -100,6 +104,11 @@ int receiver_start(void)
                       CANSM_BSWM_SILENT_COMMUNICATION)) {
         return 1;
     }
+#if CANSM_TRCV_SUPPORT == STD_ON
+    if (!host_pn_available()) {
+        return 1;
+    }
+#endif /* CANSM_TRCV_SUPPORT == STD_ON */
     if (!signals_match(0u, 0u, 0x42u)) {
         fputs("Unexpected initial signal values\n", stderr);
         return 1;

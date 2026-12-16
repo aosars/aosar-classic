@@ -67,6 +67,11 @@ Both use 20 ms for L1 and 50 ms from the second consecutive fault.
 [`host`](../config/host/src/CanSM_Cfg.c) checks transmission for 30 ms.
 [`host-three`](../config/host-three/src/CanSM_Cfg.c) polls for confirmation
 and uses the same timer when polling is disabled. Neither binds a Dem event.
+
+Both profiles default to no transceiver. Set `CANSM_TRCV_SUPPORT` to `STD_ON`
+for the ECU and application to enable PN. Supply the [host bindings](../adapters/host/include/Aosar_HostCanPn.h)
+as in the [C99 example](../tests/support/host_pn.c).
+
 [ECUC §10.2][sm-ecuc] defines the following parameters.
 
 - Set `CanSMMainFunctionTimePeriod`, `CanSMModeRequestRepetitionMax` and
