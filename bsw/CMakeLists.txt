@@ -33,3 +33,4 @@ target_sources(aosar_types INTERFACE
 )
 
 add_subdirectory(system/Det)
+add_subdirectory(system/SchM)
