@@ -3,12 +3,14 @@
 
 /**
  * @file CanIf.c
- * @brief Filter standard Classical CAN frames before synchronous routing.
+ * @brief Manage the CAN channel and filter received Classical CAN frames.
  */
 
 #include "CanIf.h"
 #include "CanIf_Cfg.h"
+#include "CanIf_Internal.h"
 #include "CanIf_RxConfig.h"
+#include "CanIf_TxConfig.h"
 #include "LSduR_Cfg.h"
 
 #include "Can_GeneralTypes.h"
@@ -17,14 +19,6 @@
 
 #include "Det.h"
 #include "LSduR_CanIf.h"
-
-/* Arguments must be side-effect free. Disabled reports skip evaluation. */
-#if CANIF_DEV_ERROR_DETECT == STD_ON
-#define CANIF_REPORT(api, error) \
-    ((void)Det_ReportError(CANIF_MODULE_ID, 0u, (api), (error)))
-#else
-#define CANIF_REPORT(api, error) ((void)0)
-#endif /* CANIF_DEV_ERROR_DETECT == STD_ON */
 
 /** @name Service IDs used in CanIf development and runtime reports
  * @{ */
@@ -38,16 +32,10 @@
 /* Extended and FD flags in Can_IdType. */
 #define CANIF_FORMAT_MASK 0xC0000000u
 
-/* The serial host changes channel state only between indications.
- * Start offline (SWS_CANIF_00864). Teardown restores this host state. */
-static boolean CanIf_Initialized;
-static struct
-{
-    Can_ControllerStateType ControllerMode; /**< Current controller state. */
-    CanIf_PduModeType PduMode; /**< Current Rx and Tx permissions. */
-} CanIf_Channel;
+/* The host serializes controller changes with requests and callbacks. */
+CanIf_ChannelType CanIf_Channel;
 
-static boolean CanIf_ValidateRxConfig(void)
+static boolean CanIf_ValidateConfig(void)
 {
     if (CanIf_RxPduCount != CANIF_RX_PDU_COUNT) {
         return FALSE;
@@ -62,30 +50,57 @@ static boolean CanIf_ValidateRxConfig(void)
             return FALSE;
         }
     }
+#ifdef CANIF_TX_PDU_COUNT
+    for (uint32 id = 0u; id < CANIF_TX_PDU_COUNT; ++id) {
+        const CanIf_TxPduConfigType *frame = &CanIf_TxPdus[id];
+
+        if (!CanIf_IsValidTxPdu(frame) ||
+            frame->ConfirmationId >= LSDUR_TX_ROUTE_COUNT) {
+            return FALSE;
+        }
+    }
+#endif /* defined(CANIF_TX_PDU_COUNT) */
     return TRUE;
 }
 
 static void CanIf_ResetChannel(void)
 {
-    CanIf_Initialized = FALSE;
-    CanIf_Channel.ControllerMode = CAN_CS_UNINIT;
-    CanIf_Channel.PduMode = CANIF_OFFLINE;
+    /* Start offline with no outstanding writes (SWS_CANIF_00864). */
+    CanIf_Channel = (CanIf_ChannelType){ .ControllerMode = CAN_CS_UNINIT,
+                                         .PduMode = CANIF_OFFLINE };
 }
+
+#ifdef CANIF_TX_PDU_COUNT
+void CanIf_FinishTx(PduIdType id, Std_ReturnType result)
+{
+    const CanIf_TxNotifyType notify = CanIf_Channel.Pending[id];
+
+    /* Suppress ordinary confirmations when offline (SWS_CANIF_00489).
+     * Stop notifications still close every pending request. */
+    if (!notify) {
+        return;
+    }
+    CanIf_Channel.Pending[id] = 0;
+    if (result == E_NOT_OK || CanIf_Channel.PduMode == CANIF_ONLINE) {
+        notify(CanIf_TxPdus[id].ConfirmationId, result);
+    }
+}
+#endif /* defined(CANIF_TX_PDU_COUNT) */
 
 void CanIf_Init(const CanIf_ConfigType *ConfigPtr)
 {
     CanIf_ResetChannel();
-    if (ConfigPtr != NULL_PTR || !CanIf_ValidateRxConfig()) {
+    if (ConfigPtr != NULL_PTR || !CanIf_ValidateConfig()) {
         CANIF_REPORT(CANIF_SID_INIT, CANIF_E_INIT_FAILED);
         return;
     }
 
-    CanIf_Initialized = TRUE;
+    CanIf_Channel.Initialized = TRUE;
 }
 
 void CanIf_DeInit(void)
 {
-    if (!CanIf_Initialized) {
+    if (!CanIf_Channel.Initialized) {
         CANIF_REPORT(CANIF_SID_DEINIT, CANIF_E_UNINIT);
         return;
     }
@@ -96,7 +111,7 @@ void CanIf_DeInit(void)
 void CanIf_ControllerModeIndication(uint8 ControllerId,
                                     Can_ControllerStateType ControllerMode)
 {
-    if (!CanIf_Initialized) {
+    if (!CanIf_Channel.Initialized) {
         CANIF_REPORT(CANIF_SID_CONTROLLER_MODE, CANIF_E_UNINIT);
         return;
     }
@@ -113,16 +128,23 @@ void CanIf_ControllerModeIndication(uint8 ControllerId,
     CanIf_Channel.ControllerMode = ControllerMode;
     if (ControllerMode == CAN_CS_SLEEP) {
         CanIf_Channel.PduMode = CANIF_OFFLINE;
-    } else if (ControllerMode == CAN_CS_STOPPED &&
-               CanIf_Channel.PduMode == CANIF_ONLINE) {
-        CanIf_Channel.PduMode = CANIF_TX_OFFLINE;
+    } else if (ControllerMode == CAN_CS_STOPPED) {
+        if (CanIf_Channel.PduMode == CANIF_ONLINE) {
+            CanIf_Channel.PduMode = CANIF_TX_OFFLINE;
+        }
+#ifdef CANIF_TX_PDU_COUNT
+        /* Block new writes before failure callbacks (SWS_CANIF_00739). */
+        for (uint32 id = 0u; id < CANIF_TX_PDU_COUNT; ++id) {
+            CanIf_FinishTx((PduIdType)id, E_NOT_OK);
+        }
+#endif /* defined(CANIF_TX_PDU_COUNT) */
     }
 }
 
 Std_ReturnType CanIf_SetPduMode(uint8 ControllerId,
                                 CanIf_PduModeType PduModeRequest)
 {
-    if (!CanIf_Initialized) {
+    if (!CanIf_Channel.Initialized) {
         CANIF_REPORT(CANIF_SID_SET_PDU_MODE, CANIF_E_UNINIT);
         return E_NOT_OK;
     }
@@ -147,7 +169,7 @@ Std_ReturnType CanIf_SetPduMode(uint8 ControllerId,
 void CanIf_RxIndication(const Can_HwType *Mailbox,
                         const PduInfoType *PduInfoPtr)
 {
-    if (!CanIf_Initialized) {
+    if (!CanIf_Channel.Initialized) {
         CANIF_REPORT(CANIF_SID_RX_INDICATION, CANIF_E_UNINIT);
         return;
     }

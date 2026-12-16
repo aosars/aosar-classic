@@ -7,7 +7,8 @@ Set `AOSAR_CONFIG_DIR` to an ECU directory with the same layout as
 [the host configuration](../config/host/). Link `AOSAR::Host` for serial host
 use, including with `BUILD_TESTING` off. When cross-compiling Det, supply
 `Det_Platform.h` through `AOSAR_DET_PLATFORM_DIR`. Bind SchM in the target
-integration project.
+integration project. For transmission, provide the MCAL `Can.h` to CanIf
+and link the driver that implements `Can_Write`.
 
 ## Ownership
 

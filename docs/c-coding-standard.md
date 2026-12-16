@@ -32,7 +32,7 @@ Record differences in the [module design](../bsw/README.md).
   parameters. Prefix project-specific public functions with `Aosar_` and
   macros with `AOSAR_`.
 - Prefix private BSW functions and state with the module name, as in
-  `CanIf_ValidateRxConfig` and `Com_RxSignals`. Use lower camel case for
+  `CanIf_ValidateConfig` and `Com_RxSignals`. Use lower camel case for
   private parameters and locals. Indicate handle scope or units, as in
   `rxPduId` and `payloadBytes`.
 - Use uppercase with underscores for macros and custom enum constants. Prefix

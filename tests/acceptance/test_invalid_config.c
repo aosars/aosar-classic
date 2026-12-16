@@ -7,7 +7,9 @@
  */
 
 #include "CanIf.h"
+#include "CanIf_Cfg.h"
 #include "CanIf_RxConfig.h"
+#include "CanIf_TxConfig.h"
 #include "Can_GeneralTypes.h"
 #include "Com.h"
 #include "Com_Config.h"
@@ -33,6 +35,8 @@
 const CanIf_RxPduConfigType CanIf_RxPdus[] = { { 0u, 0x123u, 4u, 0u },
                                                { 0u, 0x123u, 4u, 1u } };
 const uint32 CanIf_RxPduCount = 2u;
+const CanIf_TxPduConfigType CanIf_TxPdus[] = { { CANIF_HTH, 0x321u, 3u, 0u },
+                                               { CANIF_HTH, 0x322u, 2u, 1u } };
 const PduIdType LSduR_RxDestinations[] = { 0u, 0u };
 const uint32 LSduR_RxDestinationCount = 2u;
 const PduIdType PduR_RxDestinations[] = { 0u, 0u };

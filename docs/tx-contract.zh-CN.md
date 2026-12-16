@@ -8,11 +8,10 @@
 CAN FD 支持 1～64 字节。短帧也按配置的 CAN ID 选择格式。
 驱动按需[为 FD 帧补零][fd]至最小可编码长度。
 
-[主机驱动](../adapters/host/include/Aosar_HostCan.h)在
-`Aosar_HostCanSetMode(CAN_CS_STARTED)` 后接受 `Can_Write` 请求。
-随后显式调用 `Aosar_HostCanComplete` 取回帧并触发确认。
-[驱动测试](../tests/integration/test_host_can_tx.c)提供 `CanIf_TxConfirmation` 观察函数。
-CanIf 和上层发送逻辑待实现。
+[CanIf](../bsw/communication/CanIf/src/CanIf_Tx.c)通过
+[主机驱动](../adapters/host/include/Aosar_HostCan.h)发送。
+`Aosar_HostCanComplete` 取回帧并触发确认。路由层发送逻辑接入前，
+由[集成测试](../tests/integration/test_canif_tx.c)提供 `LSduR_CanIfTxConfirmation`。
 
 ## 从信号更新到发送确认
 
@@ -38,6 +37,7 @@ CanIf 和上层发送逻辑待实现。
 - 仅在 `CAN_CS_STARTED` 且 `CANIF_ONLINE` 时允许发送。
   [关闭软件发送缓冲][busy]后，驱动返回 `CAN_BUSY` 或 `E_NOT_OK` 时，
   CanIf 均返回 `E_NOT_OK`。拒绝请求不产生确认，也不影响已有请求。
+  每个句柄最多一笔待确认请求。仅在 `CANIF_OFFLINE` 下尝试发送时报告 `CANIF_E_STOPPED`。
 - 在缩窄长度类型前[检查长度][len]。空帧或超出帧格式上限时报告 `CANIF_E_DATA_LENGTH_MISMATCH`。
   关闭截断时，超过配置的 PDU 长度报告 `CANIF_E_TXPDU_LENGTH_EXCEEDED`。
   关闭开发错误检测后仍报告运行时错误。
@@ -47,6 +47,7 @@ CanIf 和上层发送逻辑待实现。
   到期只通知一次，保留驱动中的待发请求。关闭 [`ComIPduCancellationSupport`][cancel]。
 - 主动切换到 [`CANIF_TX_OFFLINE`][offline] 前先完成待发请求。
   该模式禁止新发送和常规发送确认回调，仍允许接收。切换模式本身无法撤回已提交的帧。
+  离线期间驱动完成发送时，CanIf 静默释放句柄。
 - [控制器停止][stop]或发生 [Bus-off][busoff] 时，驱动撤销待发帧。
   进入 `CAN_CS_STOPPED` 时，CanIf 对每个待确认请求沿确认链路上报一次 `E_NOT_OK`。
   恢复后处于 `CANIF_TX_OFFLINE`，须显式启用发送。

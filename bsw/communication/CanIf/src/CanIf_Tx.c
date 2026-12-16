@@ -1,0 +1,107 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file CanIf_Tx.c
+ * @brief Submit direct writes and handle asynchronous driver confirmations.
+ */
+
+#include "CanIf.h"
+#include "CanIf_Cfg.h"
+
+#ifdef CANIF_TX_PDU_COUNT
+#include "CanIf_Internal.h"
+#include "CanIf_TxConfig.h"
+
+#include "Can.h"
+#include "Can_GeneralTypes.h"
+#include "ComStack_Types.h"
+#include "Det.h"
+#include "LSduR_CanIf.h"
+#include "Std_Types.h"
+
+/** @name Transmit service IDs for Det
+ * @{ */
+#define CANIF_SID_TRANSMIT        0x49u
+#define CANIF_SID_TX_CONFIRMATION 0x13u
+/** @} */
+
+static boolean CanIf_CheckTxLength(const CanIf_TxPduConfigType *frame,
+                                   PduLengthType length)
+{
+    /* Check the frame format before narrowing to Can_PduType.length.
+     * This host excludes empty frames and disables truncation
+     * (SWS_CANIF_00893, SWS_CANIF_00900). */
+    if (length == 0u || length > CanIf_TxLengthLimit(frame->CanId)) {
+        (void)Det_ReportRuntimeError(CANIF_MODULE_ID, 0u, CANIF_SID_TRANSMIT,
+                                     CANIF_E_DATA_LENGTH_MISMATCH);
+        return FALSE;
+    }
+    if (length > frame->Length) {
+        (void)Det_ReportRuntimeError(CANIF_MODULE_ID, 0u, CANIF_SID_TRANSMIT,
+                                     CANIF_E_TXPDU_LENGTH_EXCEEDED);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
+{
+    if (!CanIf_Channel.Initialized) {
+        CANIF_REPORT(CANIF_SID_TRANSMIT, CANIF_E_UNINIT);
+        return E_NOT_OK;
+    }
+    if (TxPduId >= CANIF_TX_PDU_COUNT) {
+        CANIF_REPORT(CANIF_SID_TRANSMIT, CANIF_E_INVALID_TXPDUID);
+        return E_NOT_OK;
+    }
+    if (PduInfoPtr == NULL_PTR || PduInfoPtr->SduDataPtr == NULL_PTR) {
+        CANIF_REPORT(CANIF_SID_TRANSMIT, CANIF_E_PARAM_POINTER);
+        return E_NOT_OK;
+    }
+
+    /* Only full offline reports a stopped channel (SWS_CANIF_00382). */
+    if (CanIf_Channel.PduMode == CANIF_OFFLINE) {
+        (void)Det_ReportRuntimeError(CANIF_MODULE_ID, 0u, CANIF_SID_TRANSMIT,
+                                     CANIF_E_STOPPED);
+        return E_NOT_OK;
+    }
+    if (CanIf_Channel.ControllerMode != CAN_CS_STARTED ||
+        CanIf_Channel.PduMode != CANIF_ONLINE) {
+        return E_NOT_OK;
+    }
+
+    const CanIf_TxPduConfigType *frame = &CanIf_TxPdus[TxPduId];
+
+    if (!CanIf_CheckTxLength(frame, PduInfoPtr->SduLength) ||
+        CanIf_Channel.Pending[TxPduId]) {
+        return E_NOT_OK;
+    }
+
+    const Can_PduType request = { .swPduHandle = TxPduId,
+                                  .length = (uint8)PduInfoPtr->SduLength,
+                                  .id = frame->CanId,
+                                  .sdu = PduInfoPtr->SduDataPtr };
+
+    /* No software queue. The serial driver cannot complete a write until
+     * after return, so only an accepted request needs a pending record. */
+    if (Can_Write(frame->Hth, &request) != E_OK) {
+        return E_NOT_OK;
+    }
+    CanIf_Channel.Pending[TxPduId] = LSduR_CanIfTxConfirmation;
+    return E_OK;
+}
+
+void CanIf_TxConfirmation(PduIdType CanTxPduId)
+{
+    if (!CanIf_Channel.Initialized) {
+        CANIF_REPORT(CANIF_SID_TX_CONFIRMATION, CANIF_E_UNINIT);
+        return;
+    }
+    if (CanTxPduId >= CANIF_TX_PDU_COUNT) {
+        CANIF_REPORT(CANIF_SID_TX_CONFIRMATION, CANIF_E_PARAM_LPDU);
+        return;
+    }
+    CanIf_FinishTx(CanTxPduId, E_OK);
+}
+#endif /* defined(CANIF_TX_PDU_COUNT) */

@@ -3,10 +3,12 @@
 
 /**
  * @file test_canif.c
- * @brief Check CanIf filtering and mode changes at the LSduR boundary.
+ * @brief Check CanIf filtering, transmit state and diagnostics.
  */
 
 #include "CanIf.h"
+#include "CanIf_Cfg.h"
+#include "Can.h"
 #include "Can_GeneralTypes.h"
 #include "LSduR_CanIf.h"
 #include "ComStack_Types.h"
@@ -30,6 +32,25 @@ static unsigned deliveries;
 static PduIdType handle;
 static PduLengthType forwarded_length;
 static boolean original;
+static unsigned writes;
+static unsigned failures[CANIF_TX_PDU_COUNT];
+static Std_ReturnType write_result;
+
+/* Model independent driver acceptances to exercise the full stop sweep. */
+Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo)
+{
+    TEST_ASSERT_EQUAL_UINT8(CANIF_HTH, Hth);
+    TEST_ASSERT_NOT_NULL(PduInfo);
+    ++writes;
+    return write_result;
+}
+
+void LSduR_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result)
+{
+    TEST_ASSERT_TRUE(TxPduId < CANIF_TX_PDU_COUNT);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, result);
+    ++failures[TxPduId];
+}
 
 /* Capture arguments while the borrowed descriptor is valid. */
 void LSduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
@@ -45,6 +66,10 @@ void LSduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
 void setUp(void)
 {
     deliveries = 0u;
+    writes = 0u;
+    write_result = E_OK;
+    failures[0] = 0u;
+    failures[1] = 0u;
     original = FALSE;
     mailbox = (Can_HwType){ 0x123u, 0u, 0u };
     pdu = (PduInfoType){ data, NULL_PTR, 4u };
@@ -143,11 +168,66 @@ static void test_invalid_lengths_are_not_forwarded(void)
     host_det_clear();
 }
 
+static void test_stop_fails_only_accepted_requests_once(void)
+{
+    CanIf_ControllerModeIndication(0u, CAN_CS_STARTED);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetPduMode(0u, CANIF_ONLINE));
+    pdu.SduLength = 2u;
+    write_result = E_NOT_OK;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_Transmit(0u, &pdu));
+    CanIf_TxConfirmation(0u);
+    write_result = E_OK;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_Transmit(0u, &pdu));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_Transmit(0u, &pdu));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_Transmit(1u, &pdu));
+    TEST_ASSERT_EQUAL_UINT(3u, writes);
+
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetPduMode(0u, CANIF_TX_OFFLINE));
+    TEST_ASSERT_EQUAL_UINT(0u, failures[0] + failures[1]);
+    CanIf_ControllerModeIndication(0u, CAN_CS_STOPPED);
+    CanIf_ControllerModeIndication(0u, CAN_CS_STOPPED);
+    CanIf_TxConfirmation(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, failures[0]);
+    TEST_ASSERT_EQUAL_UINT(1u, failures[1]);
+}
+
+static void test_tx_runtime_errors_precede_driver_access(void)
+{
+    const uint8 errors[] = { 70u, 70u, 90u, 62u, 62u };
+
+    CanIf_ControllerModeIndication(0u, CAN_CS_STOPPED);
+    CanIf_ControllerModeIndication(0u, CAN_CS_SLEEP);
+    pdu.SduLength = 2u;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_Transmit(0u, &pdu));
+    CanIf_ControllerModeIndication(0u, CAN_CS_STOPPED);
+    CanIf_ControllerModeIndication(0u, CAN_CS_STARTED);
+    pdu.SduLength = 4u;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_Transmit(0u, &pdu));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetPduMode(0u, CANIF_ONLINE));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_Transmit(0u, &pdu));
+    pdu.SduLength = 0u;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_Transmit(0u, &pdu));
+    pdu.SduLength = 258u;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_Transmit(0u, &pdu));
+    TEST_ASSERT_EQUAL_UINT(0u, writes);
+    TEST_ASSERT_EQUAL_UINT32(sizeof(errors), host_det_count());
+    for (size_t i = 0u; i < sizeof(errors); ++i) {
+        const host_det_event *event = host_det_get(i);
+
+        TEST_ASSERT_NOT_NULL(event);
+        TEST_ASSERT_EQUAL_INT(HOST_DET_RUNTIME, event->kind);
+        TEST_ASSERT_EQUAL_UINT16(CANIF_MODULE_ID, event->module_id);
+        TEST_ASSERT_EQUAL_UINT8(0x49u, event->api_id);
+        TEST_ASSERT_EQUAL_UINT8(errors[i], event->error_id);
+    }
+    host_det_clear();
+}
+
 #ifdef TEST_DEV_ERROR_DETECT
 static Std_ReturnType observe_stop(uint16 module, uint8 instance, uint8 api,
                                    uint8 error)
 {
-    if (deliveries == 0u) {
+    if (deliveries == 0u && writes == 0u) {
         printf("%u %u %u %u\n", (unsigned)module, (unsigned)instance,
                (unsigned)api, (unsigned)error);
         fflush(stdout);
@@ -167,10 +247,27 @@ static int run_stop_case(const char *mode)
         CanIf_RxIndication(NULL_PTR, NULL_PTR);
         return 1;
     }
+    if (strcmp(mode, "tx-uninit") == 0) {
+        (void)CanIf_Transmit(0u, &pdu);
+        return 1;
+    }
+    if (strcmp(mode, "confirm-uninit") == 0) {
+        CanIf_TxConfirmation(0u);
+        return 1;
+    }
     setUp();
     CanIf_ControllerModeIndication(0u, CAN_CS_STARTED);
     (void)CanIf_SetPduMode(0u, CANIF_TX_OFFLINE);
-    if (strcmp(mode, "mode") == 0) {
+    if (strcmp(mode, "tx-id") == 0) {
+        (void)CanIf_Transmit(CANIF_TX_PDU_COUNT, &pdu);
+    } else if (strcmp(mode, "tx-pdu") == 0) {
+        (void)CanIf_Transmit(0u, NULL_PTR);
+    } else if (strcmp(mode, "tx-data") == 0) {
+        pdu.SduDataPtr = NULL_PTR;
+        (void)CanIf_Transmit(0u, &pdu);
+    } else if (strcmp(mode, "confirm-id") == 0) {
+        CanIf_TxConfirmation(CANIF_TX_PDU_COUNT);
+    } else if (strcmp(mode, "mode") == 0) {
         (void)CanIf_SetPduMode(0u, CANIF_TX_OFFLINE_ACTIVE);
     } else if (strcmp(mode, "mailbox") == 0) {
         CanIf_RxIndication(NULL_PTR, &pdu);
@@ -194,6 +291,9 @@ static int run_stop_case(const char *mode)
 static void test_invalid_input_cannot_dispatch_or_change_mode(void)
 {
     enable_rx();
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_Transmit(CANIF_TX_PDU_COUNT, &pdu));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_Transmit(0u, NULL_PTR));
+    CanIf_TxConfirmation(CANIF_TX_PDU_COUNT);
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_SetPduMode(1u, CANIF_OFFLINE));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
                             CanIf_SetPduMode(0u, CANIF_TX_OFFLINE_ACTIVE));
@@ -215,6 +315,9 @@ static void test_invalid_input_cannot_dispatch_or_change_mode(void)
     CanIf_RxIndication(&mailbox, &pdu);
     TEST_ASSERT_EQUAL_UINT(1u, deliveries);
     CanIf_DeInit();
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_Transmit(0u, &pdu));
+    CanIf_TxConfirmation(0u);
+    TEST_ASSERT_EQUAL_UINT(0u, writes);
     CanIf_RxIndication(&mailbox, &pdu);
     TEST_ASSERT_EQUAL_UINT(1u, deliveries);
     CanIf_Init(NULL_PTR);
@@ -238,6 +341,8 @@ int main(int argc, char **argv)
     RUN_TEST(test_controller_and_pdu_mode_both_gate_reception);
     RUN_TEST(test_filter_precedes_length_check_and_preserves_actual_length);
     RUN_TEST(test_invalid_lengths_are_not_forwarded);
+    RUN_TEST(test_stop_fails_only_accepted_requests_once);
+    RUN_TEST(test_tx_runtime_errors_precede_driver_access);
 #ifndef TEST_DEV_ERROR_DETECT
     RUN_TEST(test_invalid_input_cannot_dispatch_or_change_mode);
 #endif /* !defined(TEST_DEV_ERROR_DETECT) */

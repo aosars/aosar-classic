@@ -134,7 +134,7 @@ if(ecu_dir STREQUAL "${config_root}/host")
     add_host_test(test_lsdur lsdur_forward unit/LSduR/test_lsdur.c
         AOSAR::LSduR aosar_comm_headers ${rx_support}
     )
-    add_host_test(test_canif canif_receive unit/CanIf/test_canif.c
+    add_host_test(test_canif canif_services unit/CanIf/test_canif.c
         AOSAR::CanIf aosar_comm_headers ${rx_support}
     )
     add_stop_test(com test_com)
@@ -160,6 +160,9 @@ elseif(ecu_dir STREQUAL "${config_root}/host-three")
 endif()
 
 if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
+    add_controller_test(test_canif_tx canif_transmit
+        integration/test_canif_tx.c
+    )
     add_controller_test(test_host_can_tx host_can_write
         integration/test_host_can_tx.c
     )

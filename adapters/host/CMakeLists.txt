@@ -7,6 +7,7 @@ add_library(aosar_host_schm STATIC host_schm.c)
 aosar_configure_c11(aosar_host_schm)
 target_link_libraries(aosar_host_schm PUBLIC AOSAR::SchM)
 
+target_include_directories(aosar_comm_headers INTERFACE include)
 add_library(aosar_host_can STATIC host_can_tx.c host_can_complete.c)
 aosar_configure_c11(aosar_host_can)
 target_link_libraries(aosar_host_can

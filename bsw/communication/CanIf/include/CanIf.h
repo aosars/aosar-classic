@@ -51,7 +51,7 @@ typedef enum
 } CanIf_PduModeType;
 
 /**
- * @brief Validate receive filters and set the channel offline.
+ * @brief Validate the frame tables and set the channel offline.
  *
  * @param[in] ConfigPtr Pass NULL_PTR to select the pre-compile table.
  * @pre Keep ingress closed until startup and mode selection are complete.
@@ -62,9 +62,9 @@ typedef enum
 void CanIf_Init(const CanIf_ConfigType *ConfigPtr);
 
 /**
- * @brief Reset the controller state and PDU mode and disable reception.
+ * @brief Disable communication and reset the channel.
  *
- * @pre Close ingress and complete all callbacks before teardown.
+ * @pre Close ingress, complete or stop all writes and drain callbacks.
  * @note A call before initialization leaves the state unchanged and
  *       triggers a terminating Det report if development detection is on.
  * @see SWS_CANIF_91002
@@ -76,8 +76,9 @@ void CanIf_DeInit(void);
  *
  * @param[in] ControllerId Configured controller handle.
  * @param[in] ControllerMode CAN_CS_STARTED, CAN_CS_STOPPED or CAN_CS_SLEEP.
- * @note Serialize transitions with reception. Sleep selects CANIF_OFFLINE.
- *       A stop changes CANIF_ONLINE to CANIF_TX_OFFLINE.
+ * @pre Stop the controller before sleep. Serialize all driver events.
+ * @note Sleep selects CANIF_OFFLINE. A stop changes CANIF_ONLINE to
+ *       CANIF_TX_OFFLINE and reports E_NOT_OK once per outstanding write.
  * @warning Uninitialized or invalid calls leave the state unchanged and
  *          stop execution if development detection is on.
  * @see SWS_CANIF_00699
@@ -92,7 +93,7 @@ void CanIf_ControllerModeIndication(uint8 ControllerId,
  * @param[in] PduModeRequest CANIF_OFFLINE, CANIF_TX_OFFLINE or CANIF_ONLINE.
  * @retval E_OK The mode was applied.
  * @retval E_NOT_OK The request was rejected. The previous mode is retained.
- * @note Call between indications with host ingress closed.
+ * @note Close ingress and drain writes before a planned mode change.
  * @warning With development detection on, an uninitialized module, invalid
  *          controller or unsupported mode stops execution through Det.
  * @see SWS_CANIF_00008
@@ -120,14 +121,17 @@ void CanIf_RxIndication(const Can_HwType *Mailbox,
                         const PduInfoType *PduInfoPtr);
 
 /**
- * @brief Submit a standard Classical CAN frame without software buffering.
+ * @brief Submit a standard Classical CAN or CAN FD frame directly.
  *
  * @param[in] TxPduId CanIf transmit handle for the selected HTH and CAN ID.
  * @param[in] PduInfoPtr Non-null descriptor and payload borrowed until return.
- *                       SduLength counts readable bytes, excluding metadata.
+ *                       SduLength is 1 to the configured maximum, at most
+ *                       8 bytes for Classical CAN or 64 for CAN FD.
  * @retval E_OK Driver accepted the frame for asynchronous transmission.
  * @retval E_NOT_OK Invalid request, inactive channel or driver rejection.
- * @note Reentrant for different TxPduId values only.
+ * @note Reentrant for different TxPduId values only. The serial host
+ *       requires CAN_CS_STARTED and CANIF_ONLINE. One outstanding write
+ *       per handle, without software buffering.
  * @warning Invalid length raises a runtime report. Development errors
  *          terminate execution on the host when detection is enabled.
  * @see SWS_CANIF_00005
@@ -139,7 +143,8 @@ Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr);
  *
  * @param[in] CanTxPduId Software handle saved by Can_Write.
  * @note Reentrant driver callback. The host serializes all completions.
- *       Ignore a valid handle without an outstanding write.
+ *       Ignore a valid handle without an outstanding write. Offline
+ *       completions release the handle without forwarding success.
  * @warning Invalid handles and uninitialized calls cannot reach LSduR.
  *          Development detection terminates execution on the host.
  * @see SWS_CANIF_00007

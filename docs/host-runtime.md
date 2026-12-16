@@ -36,7 +36,8 @@ returns the value in a `uint16` and preserves the output on rejection.
    permits reception, so ingress needs
    an independent gate ([CanIf §7.19.2](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=56),
    `SWS_CANIF_00864`, `SWS_CANIF_00866`, `SWS_CANIF_00489`).
-4. **Tear down** — Close ingress and drain callbacks. Call `CanIf_DeInit`
+4. **Tear down** — Close ingress, stop the controller and drain callbacks.
+   Call `CanIf_DeInit`
    and `Com_DeInit`, release the device and detach Det hooks
    ([SWS_BSW_00231][deinit]). PduR and LSduR have
    no deinit service. Reuse their immutable routes within a process and start
@@ -103,12 +104,14 @@ Check overflow and exclusive area state before reset. The
 report and exit code 70. Crashes and timeouts fail the check.
 
 Use [module IDs][ids] below. [LSduR][ls] and [PduR][pr] callbacks use the
-direct lower module ID as the instance. Only RX-04 is a runtime error. Other
-rows list development errors. Values without `0x` are decimal.
+direct lower module ID as the instance. Errors 61, 62, 70 and 90 are runtime
+errors. The rest are development errors. Values without `0x` are decimal.
 
 | Origin | ModuleId | InstanceId | ApiId | ErrorId |
 | --- | --- | --- | --- | --- |
 | CanIf / RX-04 | 60 | 0 | `0x14` | 61 |
+| `CanIf_Transmit` | 60 | 0 | `0x49` | 20, 30, 50, 62, 70, 90 |
+| `CanIf_TxConfirmation` | 60 | 0 | `0x13` | 13, 30 |
 | `CanIf_Init` | 60 | 0 | `0x01` | 80 |
 | `CanIf_RxIndication` | 60 | 0 | `0x14` | 10, 12, 15, 20, 30 |
 | `LSduR_Init` | 132 | 0 | `0x01` | `0x00`, `0x01` |

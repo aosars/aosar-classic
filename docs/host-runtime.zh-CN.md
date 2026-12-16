@@ -27,7 +27,7 @@
    `host_comm_recover_controller` 恢复 `CAN_CS_STARTED` 并设置 `CANIF_TX_OFFLINE`，
    仅由 `host_rx_resume` 重新开放输入。该模式允许接收，因此输入开关独立于 PDU 模式（[CanIf §7.19.2](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=56)，
    `SWS_CANIF_00864`、`SWS_CANIF_00866`、`SWS_CANIF_00489`）。
-4. **拆除**　关闭输入，等待回调结束，调用 `CanIf_DeInit` 和 `Com_DeInit`，
+4. **拆除**　关闭输入，停止控制器，等待回调结束，调用 `CanIf_DeInit` 和 `Com_DeInit`，
    释放设备并解除 Det 钩子（[SWS_BSW_00231][deinit]）。
    PduR 和 LSduR 没有反初始化服务，进程内复用只读路由，完整复位需新进程。
 
@@ -72,11 +72,13 @@ Det。开发错误报告随后必须停止执行。钩子应简短，避免阻�
 核对报告和退出码 70，排除崩溃和超时。
 
 下表采用[模块编号][ids]。[LSduR][ls] 和 [PduR][pr] 回调以直接下层模块 ID 为实例号。
-仅 RX-04 为运行时错误，其他行是开发错误。无 `0x` 前缀的值为十进制。
+错误码 61、62、70 和 90 为运行时错误，其余为开发错误。无 `0x` 前缀的值为十进制。
 
 | 出错入口 | ModuleId | InstanceId | ApiId | ErrorId |
 | --- | --- | --- | --- | --- |
 | CanIf / RX-04 | 60 | 0 | `0x14` | 61 |
+| `CanIf_Transmit` | 60 | 0 | `0x49` | 20、30、50、62、70、90 |
+| `CanIf_TxConfirmation` | 60 | 0 | `0x13` | 13、30 |
 | `CanIf_Init` | 60 | 0 | `0x01` | 80 |
 | `CanIf_RxIndication` | 60 | 0 | `0x14` | 10、12、15、20、30 |
 | `LSduR_Init` | 132 | 0 | `0x01` | `0x00`、`0x01` |

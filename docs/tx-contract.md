@@ -9,12 +9,11 @@ with 1–8 bytes for Classical CAN or 1–64 for CAN FD. The configured CAN ID
 selects the format even for short payloads. The driver [pads FD frames][fd]
 with zeros to the next legal wire length when needed.
 
-The [host driver](../adapters/host/include/Aosar_HostCan.h) accepts
-`Can_Write` after `Aosar_HostCanSetMode(CAN_CS_STARTED)`. A later call to
-`Aosar_HostCanComplete` returns the frame and delivers the confirmation.
-The [driver test](../tests/integration/test_host_can_tx.c) supplies an observer
-for `CanIf_TxConfirmation`. Transmission through CanIf and the upper layers
-is pending.
+[CanIf](../bsw/communication/CanIf/src/CanIf_Tx.c) sends through the
+[host driver](../adapters/host/include/Aosar_HostCan.h).
+`Aosar_HostCanComplete` returns the frame and triggers confirmation.
+The [integration test](../tests/integration/test_canif_tx.c) supplies
+`LSduR_CanIfTxConfirmation` until the transmit routes are implemented.
 
 ## From signal update to confirmation
 
@@ -45,7 +44,8 @@ is pending.
 - Only `CAN_CS_STARTED` with `CANIF_ONLINE` permits transmission. With
   [software buffering disabled][busy], `CAN_BUSY` and `E_NOT_OK` from the
   driver both yield `E_NOT_OK` from CanIf. Rejection creates no confirmation
-  and leaves any earlier request intact.
+  and leaves any earlier request intact. Each handle permits one outstanding
+  write. Only `CANIF_OFFLINE` raises `CANIF_E_STOPPED` on a send attempt.
 - Reject [excess length][len] before narrowing the byte count. Report
   `CANIF_E_DATA_LENGTH_MISMATCH` for empty or oversized frames and
   `CANIF_E_TXPDU_LENGTH_EXCEEDED` above the configured PDU length with
@@ -59,6 +59,7 @@ is pending.
 - Before a planned switch to [`CANIF_TX_OFFLINE`][offline], drain pending
   transmissions. This mode blocks new sends and ordinary confirmations
   while allowing reception. A mode change alone cannot recall a frame.
+  A driver completion while offline releases the handle silently.
 - On [controller stop][stop] or [bus-off][busoff], the driver aborts pending
   frames. On entry to `CAN_CS_STOPPED`, CanIf closes each outstanding
   request once with `E_NOT_OK` through the confirmation path. Recovery

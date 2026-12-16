@@ -21,7 +21,7 @@
 ## 命名与排版
 
 - 模块、文件、公共符号及形参沿用规范拼写和大小写。项目公共扩展函数用 `Aosar_`，宏用 `AOSAR_`。
-- BSW 私有函数和状态以模块名开头，如 `CanIf_ValidateRxConfig`、`Com_RxSignals`。
+- BSW 私有函数和状态以模块名开头，如 `CanIf_ValidateConfig`、`Com_RxSignals`。
   私有形参与局部变量用小驼峰，名称体现句柄层次或单位，如 `rxPduId`、`payloadBytes`。
 - 宏和自定义枚举常量用大写下划线，模块专有名称加模块前缀。主机夹具与测试用小写下划线，
   共享符号标明归属，如 `host_rx_inject`。
