@@ -1,0 +1,57 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file Std_Types.h
+ * @brief Define shared service results, logical states and switches.
+ */
+
+#ifndef STD_TYPES_H
+#define STD_TYPES_H
+
+#include "Platform_Types.h" /* IWYU pragma: export */
+
+/**
+ * @brief Service result with the upper two bits reserved for the RTE.
+ * @see SWS_Std_00005
+ */
+typedef uint8 Std_ReturnType;
+
+/* Share StatusType and E_OK with the OS in either include order
+ * (SWS_Std_00006). */
+#ifndef STATUSTYPEDEFINED
+#define STATUSTYPEDEFINED
+/** @brief Status shared with OSEK-compatible OS interfaces. */
+typedef unsigned char StatusType;
+#define E_OK 0x00u     /**< Successful service completion. */
+#endif                 /* !defined(STATUSTYPEDEFINED) */
+#define E_NOT_OK 0x01u /**< Service failure. */
+
+/** @name Physical signal levels
+ * @see SWS_Std_00007
+ * @{ */
+#define STD_HIGH 0x01u
+#define STD_LOW  0x00u
+/** @} */
+
+/** @name Logical states, independent of the active physical level
+ * @see SWS_Std_00013
+ * @{ */
+#define STD_ACTIVE 0x01u
+#define STD_IDLE   0x00u
+/** @} */
+
+/** @name Compile-time switches for configurable features
+ * @see SWS_Std_00010
+ * @{ */
+#define STD_ON  0x01u
+#define STD_OFF 0x00u
+/** @} */
+
+/**
+ * @brief Null object pointer.
+ * @see SWS_Std_00031
+ */
+#define NULL_PTR ((void *)0)
+
+#endif /* STD_TYPES_H */
