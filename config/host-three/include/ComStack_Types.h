@@ -18,6 +18,12 @@
 typedef uint16 PduIdType;
 
 /**
+ * @brief User callback handle, independent of PDU IDs.
+ * @see SWS_COMTYPE_91001
+ */
+typedef uint16 CbkHandleIdType;
+
+/**
  * @brief Payload size in bytes, independent of CAN DLC.
  * @see SWS_COMTYPE_00008, SWS_Comtype_00010
  */

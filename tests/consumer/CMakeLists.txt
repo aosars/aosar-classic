@@ -4,6 +4,7 @@ cmake_minimum_required(VERSION 3.25)
 project(host_consumer LANGUAGES C)
 
 set(BUILD_TESTING OFF)
+add_compile_definitions(AOSAR_HOST_TX_NOTIFICATIONS=STD_ON)
 set(AOSAR_CONFIG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../config/host-three")
 add_subdirectory(../.. classic)
 

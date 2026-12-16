@@ -89,6 +89,13 @@ const Com_SignalIdType Com_TxSignalRefs[] = {
     ComConf_ComSignal_FdByte,
 };
 
+#ifdef COM_TX_TIMEOUT_CALLBACK_COUNT
+/* Both Command signals share a callback but carry distinct user handles. */
+static const Com_TxTimeoutNotificationType Com_StateTimeout = { 0u, 0u };
+static const Com_TxTimeoutNotificationType Com_ByteTimeout = { 0u, 0xFFFFu };
+static const Com_TxTimeoutNotificationType Com_FdByteTimeout = { 1u, 0x412u };
+#endif /* defined(COM_TX_TIMEOUT_CALLBACK_COUNT) */
+
 const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
     [ComConf_ComSignal_CommandState - COM_RX_SIGNAL_COUNT] = {
         .Layout = {
@@ -97,6 +104,9 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
             .Type = COM_UINT8, .InitialValue = 1u,
         },
         .TransferProperty = COM_PENDING,
+#ifdef COM_TX_TIMEOUT_CALLBACK_COUNT
+        .TimeoutNotification = &Com_StateTimeout,
+#endif /* defined(COM_TX_TIMEOUT_CALLBACK_COUNT) */
     },
     [ComConf_ComSignal_CommandValue - COM_RX_SIGNAL_COUNT] = {
         .Layout = {
@@ -113,6 +123,9 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
             .Type = COM_UINT8, .InitialValue = 0x7Eu,
         },
         .TransferProperty = COM_TRIGGERED,
+#ifdef COM_TX_TIMEOUT_CALLBACK_COUNT
+        .TimeoutNotification = &Com_ByteTimeout,
+#endif /* defined(COM_TX_TIMEOUT_CALLBACK_COUNT) */
     },
     [ComConf_ComSignal_FdByte - COM_RX_SIGNAL_COUNT] = {
         .Layout = {
@@ -121,6 +134,9 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
             .Type = COM_UINT8, .InitialValue = 0u,
         },
         .TransferProperty = COM_TRIGGERED,
+#ifdef COM_TX_TIMEOUT_CALLBACK_COUNT
+        .TimeoutNotification = &Com_FdByteTimeout,
+#endif /* defined(COM_TX_TIMEOUT_CALLBACK_COUNT) */
     }
 };
 

@@ -37,27 +37,37 @@ target_sources(aosar_types INTERFACE
     FILES "${headers}/ComStack_Types.h"
 )
 
-add_library(aosar_host_config OBJECT)
 foreach(module IN LISTS aosar_comm_modules)
     target_sources(aosar_config_headers INTERFACE
         FILE_SET HEADERS BASE_DIRS "${headers}"
         FILES "${headers}/${module}_Cfg.h"
     )
-    target_sources(aosar_host_config PRIVATE "${ecu_dir}/src/${module}_Cfg.c")
 endforeach()
-aosar_configure_c11(aosar_host_config)
-target_link_libraries(aosar_host_config PRIVATE
-    AOSAR::ConfigHeaders aosar_comm_layouts
-)
 
-# Check the actual tables on native builds, including non-test consumers.
-if(NOT CMAKE_CROSSCOMPILING)
-    add_executable(aosar_check_config check_config.c)
-    aosar_configure_c11(aosar_check_config)
-    target_link_libraries(aosar_check_config PRIVATE
-        aosar_host_config AOSAR::ConfigHeaders aosar_comm_layouts
+function(aosar_add_config_tables target headers checker)
+    add_library(${target} OBJECT)
+    foreach(module IN LISTS aosar_comm_modules)
+        target_sources(${target} PRIVATE "${ecu_dir}/src/${module}_Cfg.c")
+    endforeach()
+    aosar_configure_c11(${target})
+    target_link_libraries(${target} PRIVATE ${headers} aosar_comm_layouts)
+
+    # Each native variant checks the same objects it links.
+    if(CMAKE_CROSSCOMPILING)
+        return()
+    endif()
+    add_executable(${checker}
+        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/check_config.c"
     )
-    add_custom_command(TARGET aosar_check_config POST_BUILD
-        COMMAND aosar_check_config VERBATIM
+    aosar_configure_c11(${checker})
+    target_link_libraries(${checker} PRIVATE
+        ${target} ${headers} aosar_comm_layouts
     )
-endif()
+    add_custom_command(TARGET ${checker} POST_BUILD
+        COMMAND ${checker} VERBATIM
+    )
+endfunction()
+
+aosar_add_config_tables(aosar_host_config AOSAR::ConfigHeaders
+    aosar_check_config
+)

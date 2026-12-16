@@ -4,7 +4,8 @@
 [接收契约](rx-contract.zh-CN.md) | [路线图](roadmap.zh-CN.md)
 
 [主机控制器](../tests/support/host_comm.c)在同一任务中串行执行。只有 `host_rx_inject` 能向 CanIf
-交付帧。解码不分派，回调内禁止嵌套注入和生命周期操作。非法状态转换保持原状态。
+交付帧，解码不分派。发送调度通过 `host_comm_tick` 执行。超时回调可调用 `Com_SendSignal`
+请求下一周期发送。控制器拒绝嵌套调度、注入和生命周期操作，并保持原状态。
 
 夹具按配置类型读取信号，`host_rx_read` 用 `uint16` 输出读值，拒绝读取时保留输出。
 
@@ -18,7 +19,8 @@
 | 已停收 | 拒绝 | 最后值 |
 
 1. **准备**　关闭输入，准备记录器和独占区，调用 `Det_Init` 与 `Det_Start`。
-   先核对控制器和 HRH，再申请设备。资源不匹配返回 `HOST_COMM_BAD_CONFIG`，
+   申请设备前核对控制器、HRH 和已配置的超时回调。
+   资源不匹配或缺少回调时返回 `HOST_COMM_BAD_CONFIG`，
    设备占用返回 `HOST_COMM_DRIVER_BUSY`。两者均解除钩子、保持设备原状并允许重试，保留观察记录。
 2. **初始化**　控制器停机时按 PduR → LSduR → Com → CanIf 初始化，让 PduR 先于调用方就绪。
    标准初始化服务返回 `void`，开发错误终止后没有回滚路径。进入待启动后，
@@ -99,7 +101,7 @@ Det。开发错误报告随后必须停止执行。钩子应简短，避免阻�
 
 `SchM_Com.h` 提供两组无参数、返回 `void` 的独占区接口。
 `SchM_Enter_Com_RxSignal` 和 `SchM_Exit_Com_RxSignal` 保护接收信号，
-`SchM_Enter_Com_TxIPdu` 和 `SchM_Exit_Com_TxIPdu` 保护发送数据及请求标志（[RTE §6.3.2](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=827)，`SWS_Rte_07502`、`SWS_Rte_07504`，[§6.5](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=845)，`SWS_Rte_07250`、`SWS_Rte_07253`）。
+`SchM_Enter_Com_TxIPdu` 和 `SchM_Exit_Com_TxIPdu` 保护发送数据、请求标志和超时计时器（[RTE §6.3.2](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=827)，`SWS_Rte_07502`、`SWS_Rte_07504`，[§6.5](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=845)，`SWS_Rte_07250`、`SWS_Rte_07253`）。
 
 只保护 Com 内部信号存储（[BSW General §7.1.12](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=42)，`SWS_BSW_00038`、`SWS_BSW_00134`）。只读表和借用载荷无需共用通信栈锁。
 
@@ -133,6 +135,19 @@ Det。开发错误报告随后必须停止执行。钩子应简短，避免阻�
 
 主机显式调用 `Com_MainFunctionTx_Host` 推进一次发送调度。调度主函数仅由调度器任务调用，无参数、返回
 `void`、不得等待，模块未初始化时直接返回且不报错（[BSW General §7.1.11](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=41)，`SWS_BSW_00133`、`SWS_BSW_00037`，[§8.4](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=81)，`SWS_BSW_00154`、`SWS_BSW_00156`）。
+
+### 发送超时调度
+
+每次调用 `Com_MainFunctionTx_Host` 推进一个周期。Com 为每个[受监控的 I-PDU](tx-contract.zh-CN.md#发送超时监控)
+保存剩余周期数和首次启动标志，两者独立于载荷快照。剩余周期数为零表示未计时。
+
+1. 在 `TxIPdu` 独占区内递减运行中的计时器，记录到期事件，统一截取本轮发送请求和载荷快照。
+2. 退出独占区后通知超时。回调中新触发的请求留到下一轮，即使目标是另一个 I-PDU。
+3. 逐个处理快照中的请求。若已启用监控且未计时，在 `TxIPdu` 内启动计时，退出后再调用 PduR。
+   成功确认在同一独占区内清零剩余周期数。
+
+T0 启动的 5 周期计时器在 T5 到期。若在 T5 调度前处理成功确认，则不超时。
+否则先通知超时，再提交 T5 快照中该 I-PDU 已有的请求。若仍未成功，新启动的 3 周期计时器在 T8 到期。
 
 [ids]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=95
 [ls]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=39

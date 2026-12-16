@@ -14,7 +14,6 @@ LSduR and CanIf to the host driver. The
 [integration test](../tests/integration/test_com_can_tx.c) calls
 `Aosar_HostCanComplete` to trigger asynchronous confirmation.
 The [C99 caller](../tests/consumer/receiver.c) verifies a 64-byte CAN FD frame.
-Deadline monitoring and application notifications are inactive.
 
 ## From signal update to confirmation
 
@@ -40,7 +39,7 @@ Deadline monitoring and application notifications are inactive.
    `Com_TxConfirmation`. Each hop maps the confirmation handle separately
    and preserves the result.
 
-## Rejection, timeout and recovery
+## Rejection and recovery
 
 - Only `CAN_CS_STARTED` with `CANIF_ONLINE` permits transmission. With
   [software buffering disabled][busy], `CAN_BUSY` and `E_NOT_OK` from the
@@ -51,12 +50,6 @@ Deadline monitoring and application notifications are inactive.
   `CANIF_E_DATA_LENGTH_MISMATCH` for empty or oversized frames and
   `CANIF_E_TXPDU_LENGTH_EXCEEDED` above the configured PDU length with
   truncation disabled. Runtime reports remain enabled with DET checks off.
-- Planned [deadline monitoring][dm] starts on submission to PduR, even on
-  immediate rejection. Use `ComFirstTimeout` first and `ComTimeout` thereafter.
-  Use the shortest applicable timeout per I-PDU. A new request cannot
-  restart a running timer. Only a successful confirmation clears it during
-  operation. Expiry notifies once and leaves the driver request intact.
-  Keep [`ComIPduCancellationSupport`][cancel] disabled.
 - Before a planned switch to [`CANIF_TX_OFFLINE`][offline], drain pending
   transmissions. This mode blocks new sends and ordinary confirmations
   while allowing reception. A mode change alone cannot recall a frame.
@@ -69,6 +62,36 @@ Deadline monitoring and application notifications are inactive.
   for a valid handle with no outstanding request. A handle alone cannot
   distinguish successive uses. Drain stale driver events before reuse or
   teardown.
+
+## Transmit deadline monitoring
+
+For `DIRECT` with zero repetitions, Com tracks one deadline per monitored
+I-PDU. Classical CAN and CAN FD use the same [configuration rules][cfg].
+The timer is independent of the request flag and the CanIf pending record.
+
+- [Start][dm] just before `PduR_ComTransmit`, even on immediate rejection.
+  Signal writes alone never start the timer. Use `ComFirstTimeout` on the
+  first start after activation. After either success or expiry, the next
+  start uses `ComTimeout`. Further requests leave a running timer unchanged
+  (`SWS_Com_00878`, `SWS_Com_00879`).
+- Only `Com_TxConfirmation` with `E_OK` ends a running timer early during
+  operation (`SWS_Com_00880`). `E_NOT_OK`, bus-off and controller recovery
+  leave the deadline intact. [Stopping the Com I-PDU][group] cancels
+  monitoring. `Com_DeInit` discards it. Ungrouped I-PDUs start at
+  [`Com_Init`][activation] and wait for the first submission.
+- On [expiry][expiry] (`SWS_Com_00304`), stop the timer and invoke each
+  configured `COM_TX_TOUT` callback once. Preserve any pending frame and new
+  trigger. Keep [`ComIPduCancellationSupport`][cancel] disabled. Expiry
+  schedules neither a retry nor another timer.
+
+The host leaves `COM_E_TIMEOUT` unconfigured. If enabled later, report
+`DEM_EVENT_STATUS_PREFAILED` to Dem after user notifications and
+[`DEM_EVENT_STATUS_PREPASSED`][dem] on success while monitoring is active.
+
+A confirmation identifies the I-PDU only. Suppose A times out in the mailbox.
+A new submission B for the same I-PDU starts a timer even if the busy mailbox
+rejects B. A late success for A then stops that timer. It does not prove that
+B was sent.
 
 ## Acceptance criteria
 
@@ -88,9 +111,20 @@ Deadline monitoring and application notifications are inactive.
   Neither queues a retry nor produces a confirmation for the rejected call.
 - **TX-07** — Reject writes while stopped, asleep or offline. In transmit
   offline mode, reception still works.
-- **TX-08** — Check immediate rejection, negative confirmation and missing
-  confirmation. Each monitored case times out once without success.
-  A late completion releases the mailbox without a second timeout.
+- **TX-08** — Verify [tick ordering][ticks] with monitoring enabled.
+  - With the host tables, expire after 5 ticks on first submission and 3
+    thereafter. Reinitialization restores 5. Before submission, idle ticks
+    and `PENDING` writes alone start no timer. Disable monitoring and verify
+    that even a rejected submission produces no timeout.
+  - Test immediate rejection, failed confirmation and missing confirmation
+    separately. Without success each callback receives its configured handle
+    once. Repeated requests and bus-off recovery cannot extend the deadline.
+  - Success before expiry prevents notification. Late completion frees the
+    mailbox without a second timeout and stops any new timer for that I-PDU.
+    Verify independent timers for two I-PDUs sharing the mailbox, including
+    the 64-byte FD route.
+  - At expiry, send a queued request in the same tick. A trigger from the
+    timeout callback waits until the next tick.
 - **TX-09** — Stop the controller or inject bus-off during a send. Verify
   one failure and a free mailbox. Inject a duplicate before reuse and drain
   old events. After recovery, only the new completion may confirm the next
@@ -116,3 +150,9 @@ Deadline monitoring and application notifications are inactive.
 [offline]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=57
 [stop]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=51
 [busoff]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANDriver.pdf#page=35
+[activation]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=41
+[group]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=43
+[expiry]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=52
+[dem]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=76
+[cfg]: bsw-configuration.md#transmit-deadline-configuration
+[ticks]: host-runtime.md#transmit-deadline-scheduling

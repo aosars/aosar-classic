@@ -37,6 +37,30 @@
 - CMake 为模块和调用方显式设置 `AOSAR_<MODULE>_DEV_ERROR_DETECT` 对应的开关。
   未指定时默认关闭，仍须[报告运行时错误][errors]。
 
+## 发送超时配置
+
+构建前为每个 I-PDU 汇总一组[发送超时监控](tx-contract.zh-CN.md#发送超时监控)参数。
+主机沿用[手写配置](../config/README.zh-CN.md#手写发送配置)。
+
+- [`ComTimeout`][timeout] 按信号或信号组配置。缺省或为零时排除该项，同时忽略其
+  `ComFirstTimeout`（[`SWS_Com_00333`][disabled]）。其余项取[最短超时][min]
+  （`SWS_Com_00445`）。没有参与项时关闭监控。`PENDING` 和 `TRIGGERED` 信号均可参与。
+- 主机首阶段要求同一 I-PDU 内参与监控的各项显式配置相同的正值 [`ComFirstTimeout`][first]。
+  这是主机限制，发送侧的最小值规则只明确规定了 `ComTimeout`。
+- 按所属 `Com_MainFunctionTx` 实例的 [`ComMainTxTimeBase`][base] 将秒数换算为调度周期数，
+  分别存入 `FirstTimeoutTicks` 和 `TimeoutTicks`。`TimeoutTicks` 为零时无论首次值多少都关闭监控。
+
+每个受监控信号可选配一个 [`COM_TX_TOUT` 回调][tout]（`SWS_Com_91018`）。
+ECU 配置绑定回调函数及 [`ComUserCbkHandleId`][user]。回调参数使用
+[`CbkHandleIdType`][cbk]（`ComStack_Types.h` 中的 `uint16`，`SWS_COMTYPE_91001`）。
+用户回调句柄独立于信号和路由句柄，零也是有效值。
+
+无需通知时将 `TimeoutNotification` 留空。否则用 `CallbackIndex` 索引应用在链接时提供的
+`Com_TxTimeoutCallbacks`。仅在回调表非空时定义 `COM_TX_TIMEOUT_CALLBACK_COUNT`。
+
+构建检查和 `Com_Init` [共同校验](../bsw/communication/Com/config/Com_TxConfig.h)
+首次超时周期，拒绝在关闭监控的 I-PDU 上绑定通知或使用越界索引。初始化时还会拒绝空函数指针。
+
 ## CMake 目标
 
 每个构建目录选择一个 ECU。模块编译时使用该 ECU 的头文件，每个最终程序只链接一套匹配的配置。
@@ -60,3 +84,11 @@
 [symbols]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_ECUConfiguration.pdf#page=143
 [errors]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=62
 [objects]: https://cmake.org/cmake/help/v3.25/command/target_link_libraries.html#linking-object-libraries
+[timeout]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=171
+[disabled]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=48
+[min]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=51
+[first]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=170
+[base]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=150
+[tout]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=121
+[user]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=197
+[cbk]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CommunicationStackTypes.pdf#page=18

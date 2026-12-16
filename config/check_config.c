@@ -162,8 +162,8 @@ int main(void)
     for (uint32 id = 0u; id < COM_TX_IPDU_COUNT; ++id) {
         const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[id];
 
-        if (!Com_ValidateTxIPdu(&ipdu->Layout, assigned)) {
-            fprintf(stderr, "Invalid Com Tx signal list for I-PDU %u\n",
+        if (!Com_ValidateTxIPdu(ipdu, assigned)) {
+            fprintf(stderr, "Invalid Com Tx layout or deadline for I-PDU %u\n",
                     (unsigned)id);
             return EXIT_FAILURE;
         }

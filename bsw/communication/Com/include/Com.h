@@ -9,6 +9,7 @@
 #ifndef COM_H
 #define COM_H
 
+#include "Com_Cfg.h"
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 
@@ -38,6 +39,23 @@ typedef uint16 Com_SignalIdType;
 
 /** @brief Opaque configuration type for the Com initialization interface. */
 typedef struct Com_ConfigType Com_ConfigType;
+
+#ifdef COM_TX_TIMEOUT_CALLBACK_COUNT
+/**
+ * @brief Notify the application synchronously when a transmit deadline expires.
+ * @param[in] ComUserCbkHandleId User handle of the affected signal. Zero is
+ *            valid and the handle is independent of the signal ID.
+ * @note Called by the serial transmit task outside exclusive areas. Do not
+ *       block, reenter scheduling or change the controller lifecycle.
+ *       Com_SendSignal() may queue a request for the next tick.
+ * @see SWS_Com_91018
+ */
+typedef void (*Com_TxTimeoutCallbackType)(CbkHandleIdType ComUserCbkHandleId);
+
+/** @brief Application functions in ECU order. Every entry must be non-null. */
+extern const Com_TxTimeoutCallbackType
+    Com_TxTimeoutCallbacks[COM_TX_TIMEOUT_CALLBACK_COUNT];
+#endif /* defined(COM_TX_TIMEOUT_CALLBACK_COUNT) */
 
 /**
  * @brief Load each ungrouped signal's initial value.
@@ -116,11 +134,11 @@ uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr);
  * @param[in] TxPduId Com transmit I-PDU handle selected by PduR.
  * @param[in] result E_OK for success or E_NOT_OK for failure.
  * @note Reentrant for different TxPduId values only. The host serializes
- *       callbacks with transmit scheduling. No notification or deadline
- *       monitoring is configured. A result does not alter new requests.
+ *       callbacks with transmit scheduling. Only success stops a running
+ *       deadline. Neither result consumes a queued request.
  * @warning Invalid handles and uninitialized calls stop execution when
  *          development error detection is enabled.
- * @see SWS_Com_00124
+ * @see SWS_Com_00124, SWS_Com_00880
  */
 void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result);
 

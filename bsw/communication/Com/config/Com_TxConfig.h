@@ -9,8 +9,10 @@
 #ifndef COM_TX_CONFIG_H
 #define COM_TX_CONFIG_H
 
-#include "Com.h"
 #include "Com_Cfg.h"
+
+#ifdef COM_TX_IPDU_COUNT
+#include "Com.h"
 #include "Com_Config.h"
 #include "ComStack_Types.h"
 #include "Std_Types.h"
@@ -28,11 +30,23 @@ typedef enum
     COM_TRIGGERED /**< Also request transmission on the next tick. */
 } Com_TransferPropertyType;
 
-/** @brief Signal packing and trigger policy. */
+/**
+ * @brief One synchronous COM_TX_TOUT binding.
+ * @see SWS_Com_91018
+ */
+typedef struct
+{
+    uint16 CallbackIndex;   /**< Index into the ECU callback table. */
+    CbkHandleIdType Handle; /**< User-defined ID, including zero. */
+} Com_TxTimeoutNotificationType;
+
+/** @brief Signal packing, trigger policy and optional timeout notification. */
 typedef struct
 {
     Com_SignalConfigType Layout;               /**< Field and initial value. */
     Com_TransferPropertyType TransferProperty; /**< Effect of each update. */
+    const Com_TxTimeoutNotificationType
+        *TimeoutNotification; /**< Optional callback or NULL_PTR. */
 } Com_TxSignalConfigType;
 
 /** @brief One direct I-PDU with precomputed deadlines in scheduler ticks. */
@@ -40,8 +54,8 @@ typedef struct
 {
     Com_IPduConfigType Layout; /**< Range in Com_TxSignalRefs. */
     PduIdType PduRId;          /**< PduR transmit source handle. */
-    uint32 FirstTimeoutTicks;  /**< Initial interval after startup. */
-    uint32 TimeoutTicks;       /**< Subsequent interval. @see SWS_Com_00879 */
+    uint32 FirstTimeoutTicks;  /**< First submission after activation. */
+    uint32 TimeoutTicks;       /**< Minimum enabled interval, zero disables. */
 } Com_TxIPduConfigType;
 
 /** @brief Indexed by the Com transmit confirmation handle. */
@@ -53,19 +67,44 @@ extern const Com_SignalIdType Com_TxSignalRefs[];
 /** @brief Indexed by signal handle minus COM_RX_SIGNAL_COUNT. */
 extern const Com_TxSignalConfigType Com_TxSignalConfigs[];
 
-#ifdef COM_TX_IPDU_COUNT
+#ifdef COM_TX_TIMEOUT_CALLBACK_COUNT
 /**
- * @brief Validate the layout and transfer properties of a direct I-PDU.
- * @param[in] layout Non-null list of transmit signal references.
+ * @brief Check the application bindings unavailable to the build-time checker.
+ * @param[in] callbacks Non-null table of COM_TX_TIMEOUT_CALLBACK_COUNT entries.
+ * @retval TRUE Every configured callback has a function.
+ * @retval FALSE At least one function is missing.
+ */
+static inline boolean
+Com_ValidateTxCallbacks(const Com_TxTimeoutCallbackType *callbacks)
+{
+    for (uint32 i = 0u; i < COM_TX_TIMEOUT_CALLBACK_COUNT; ++i) {
+        if (callbacks[i] == 0) {
+            return FALSE;
+        }
+    }
+    return TRUE;
+}
+#endif /* defined(COM_TX_TIMEOUT_CALLBACK_COUNT) */
+
+/**
+ * @brief Validate one direct I-PDU and its signal bindings.
+ * @param[in] ipdu Non-null transmit configuration.
  * @param[in,out] assigned Zeroed once per ECU, one flag per transmit signal.
- * @retval TRUE Valid layout and transfer properties. Signals are assigned.
+ * @retval TRUE Valid configuration. Signals are assigned.
  * @retval FALSE Invalid input. Discard the assignment flags.
  */
-static inline boolean Com_ValidateTxIPdu(const Com_IPduConfigType *layout,
+static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
                                          boolean *assigned)
 {
+    const Com_IPduConfigType *layout = &ipdu->Layout;
     uint8 occupied[COM_MAX_TX_IPDU_LENGTH] = { 0u };
     boolean triggered = FALSE;
+
+    /* The host requires a positive first interval only when monitoring
+     * is enabled. Ignore it otherwise (SWS_Com_00333). */
+    if (ipdu->TimeoutTicks != 0u && ipdu->FirstTimeoutTicks == 0u) {
+        return FALSE;
+    }
 
     if (layout->Length == 0u || layout->Length > COM_MAX_TX_IPDU_LENGTH ||
         layout->FirstRef >= COM_TX_SIGNAL_COUNT ||
@@ -85,6 +124,18 @@ static inline boolean Com_ValidateTxIPdu(const Com_IPduConfigType *layout,
         }
 
         const Com_TxSignalConfigType *signal = &Com_TxSignalConfigs[index];
+        const Com_TxTimeoutNotificationType *notification =
+            signal->TimeoutNotification;
+        if (notification != NULL_PTR) {
+#ifdef COM_TX_TIMEOUT_CALLBACK_COUNT
+            if (ipdu->TimeoutTicks == 0u ||
+                notification->CallbackIndex >= COM_TX_TIMEOUT_CALLBACK_COUNT) {
+                return FALSE;
+            }
+#else
+            return FALSE;
+#endif /* defined(COM_TX_TIMEOUT_CALLBACK_COUNT) */
+        }
         if (!Com_ReserveSignal(&signal->Layout, layout->Length, occupied)) {
             return FALSE;
         }

@@ -25,8 +25,13 @@ Com I-PDU. A receive-only ECU can omit all transmit tables.
 `CommandState` and `CommandValue` only update data. Transmit signal handles
 follow receive handles. Subtract `COM_RX_SIGNAL_COUNT` to index the transmit
 table. Each direction numbers its I-PDUs separately.
-Reserved deadlines are 5 ticks of `Com_MainFunctionTx_Host` initially and 3
-thereafter. Monitoring is inactive.
+Both ECUs [monitor transmission][dm] for 5 ticks of `Com_MainFunctionTx_Host`
+on the first submission and 3 thereafter. Callbacks are off by default.
+Set `AOSAR_HOST_TX_NOTIFICATIONS` to `STD_ON` for Classic and the application
+to enable the bindings used by [TX-08](../tests/acceptance/test_com_timeout.c)
+and the [C99 example](../tests/consumer/receiver.c).
+
+[dm]: ../docs/bsw-configuration.md#transmit-deadline-configuration
 
 ## Default ECU and YAML draft
 

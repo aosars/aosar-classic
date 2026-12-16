@@ -15,6 +15,7 @@
 #include "CanIf.h"
 #include "CanIf_Cfg.h"
 #include "Com.h"
+#include "Com_Cfg.h"
 #include "Com_Config.h"
 #include "Com_RxConfig.h"
 #include "ComStack_Types.h"
@@ -22,6 +23,10 @@
 #include "LSduR.h"
 #include "PduR.h"
 #include "Std_Types.h"
+
+#ifdef COM_TX_TIMEOUT_CALLBACK_COUNT
+#include "Com_TxConfig.h"
+#endif /* defined(COM_TX_TIMEOUT_CALLBACK_COUNT) */
 
 /* Only the serial test task owns this state. The busy flag rejects callback
  * reentry and provides no synchronization between threads. */
@@ -66,6 +71,15 @@ host_comm_result host_comm_prepare(host_can_device *device,
         Det_Init(NULL_PTR);
         return HOST_COMM_DRIVER_BUSY;
     }
+
+#ifdef COM_TX_TIMEOUT_CALLBACK_COUNT
+    /* Com_Init has no return status. Check application bindings before
+     * claiming the device, even with development reports disabled. */
+    if (!Com_ValidateTxCallbacks(Com_TxTimeoutCallbacks)) {
+        Det_Init(NULL_PTR);
+        return HOST_COMM_BAD_CONFIG;
+    }
+#endif /* defined(COM_TX_TIMEOUT_CALLBACK_COUNT) */
 
     fixture.device = device;
     device->mode = CAN_CS_STOPPED;
@@ -130,6 +144,18 @@ boolean host_rx_stop(void)
 
     fixture.ingress_open = FALSE;
     fixture.reason = HOST_RX_REQUESTED;
+    return TRUE;
+}
+
+boolean host_comm_tick(void (*task)(void))
+{
+    if (host_comm_busy() || fixture.device == NULL_PTR || task == 0) {
+        return FALSE;
+    }
+
+    fixture.busy = TRUE;
+    task();
+    fixture.busy = FALSE;
     return TRUE;
 }
 

@@ -12,6 +12,16 @@
 /* Public switch values expand to STD_ON or STD_OFF. */
 #include "Std_Types.h" /* IWYU pragma: export */
 
+/** @brief Transmit timeout notifications are off by default. */
+#ifndef AOSAR_HOST_TX_NOTIFICATIONS
+#define AOSAR_HOST_TX_NOTIFICATIONS STD_OFF
+#endif /* !defined(AOSAR_HOST_TX_NOTIFICATIONS) */
+
+#if AOSAR_HOST_TX_NOTIFICATIONS == STD_ON
+/** @brief Application supplies the Command callback followed by Limit. */
+#define COM_TX_TIMEOUT_CALLBACK_COUNT 2u
+#endif /* AOSAR_HOST_TX_NOTIFICATIONS == STD_ON */
+
 /** @brief Development reports are off by default. */
 #ifndef COM_DEV_ERROR_DETECT
 #define COM_DEV_ERROR_DETECT STD_OFF

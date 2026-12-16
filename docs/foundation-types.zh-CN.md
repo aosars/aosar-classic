@@ -13,7 +13,7 @@
 | --- | --- | --- |
 | `Platform_Types.h` | C99 标准头与平台映射 | 标量、指针、CPU 属性 |
 | `Std_Types.h` | `Platform_Types.h` | 返回值、状态和开关 |
-| `ComStack_Types.h` | `Std_Types.h` | PDU 句柄、长度和描述符 |
+| `ComStack_Types.h` | `Std_Types.h` | PDU 类型和回调句柄 |
 | `Can_GeneralTypes.h` | `Std_Types.h`, `ComStack_Types.h` | CAN 收发类型 |
 
 按 [BSW General §7.1.18][bsw] 使用整数与布尔类型（`SWS_BSW_00120`、`SWS_BSW_00142`）。
@@ -73,6 +73,7 @@ Windows x64 与 Linux x86-64 采用 `CPU_TYPE_64`、`LSB_FIRST`（寄存器第 0
 
 - `PduIdType`　`uint16`。每个模块按操作范围从零连续编号。跨模块调用使用接收方所需的句柄。
   相关条款见 `SWS_COMTYPE_00005`、`SWS_Comtype_00006`、`00007`。
+- `CbkHandleIdType`　`uint16`，用户回调句柄（`SWS_COMTYPE_91001`）。
 - `PduLengthType`　`uint32`，单位为字节。区分原始 DLC、配置最小长度和实际收到的字节数。
   相关条款见 `SWS_COMTYPE_00008`、`SWS_Comtype_00010`。
 - `PduInfoType`　按顺序保留 `SduDataPtr`（`uint8*`）、`MetaDataPtr`（`uint8*`）、

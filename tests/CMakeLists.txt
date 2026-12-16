@@ -129,9 +129,13 @@ if(ecu_dir STREQUAL "${config_root}/host")
         AOSAR::Com aosar_comm_headers test_schm_binding ${rx_support}
     )
     add_host_test(test_com_layout com_layout unit/Com/test_com_layout.c
-        AOSAR::Com aosar_comm_layouts test_schm_binding AOSAR::Det unity
+        tx_com aosar_comm_layouts aosar_comm_headers
+        test_schm_binding AOSAR::Det unity
     )
     target_sources(test_com_layout PRIVATE support/com_tx_layout.c)
+    target_include_directories(test_com_layout PRIVATE
+        ../bsw/communication/Com/src
+    )
     add_host_test(test_lsdur lsdur_forward unit/LSduR/test_lsdur.c
         AOSAR::LSduR aosar_comm_headers ${rx_support}
     )
@@ -161,6 +165,25 @@ elseif(ecu_dir STREQUAL "${config_root}/host-three")
 endif()
 
 if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
+    # Enable application callbacks on the selected ECU's actual tables.
+    add_library(tx_headers INTERFACE)
+    target_link_libraries(tx_headers INTERFACE AOSAR::ConfigHeaders)
+    # TX-08 needs callbacks even when the host explicitly disables them.
+    target_compile_options(tx_headers INTERFACE
+        -UAOSAR_HOST_TX_NOTIFICATIONS
+        -DAOSAR_HOST_TX_NOTIFICATIONS=STD_ON
+    )
+    target_link_libraries(check_interfaces PRIVATE tx_headers)
+    aosar_add_config_tables(tx_tables tx_headers tx_check_config)
+    aosar_add_comm(tx_com Com tx_headers)
+    add_host_test(test_com_timeout TX-08 acceptance/test_com_timeout.c
+        tx_com AOSAR::PduR AOSAR::LSduR AOSAR::CanIf aosar_host_can
+        test_schm_binding AOSAR::Det tx_tables aosar_comm_layouts unity
+    )
+    add_dependencies(test_com_timeout tx_check_config)
+    target_sources(test_com_timeout PRIVATE
+        support/host_comm.c support/host_can.c
+    )
     add_controller_test(test_com_can_tx com_can_transmit
         integration/test_com_can_tx.c
     )

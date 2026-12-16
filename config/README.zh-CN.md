@@ -21,7 +21,12 @@
 
 `CommandState` 和 `CommandValue` 只更新数据。发送信号句柄紧接接收句柄，
 减去 `COM_RX_SIGNAL_COUNT` 后索引发送表。I-PDU 句柄按方向编号。
-预留超时参数以 `Com_MainFunctionTx_Host` 的调度周期为单位，首次 5 个周期，后续 3 个。当前未启用监控。
+两套 ECU 均以 `Com_MainFunctionTx_Host` 为基准[监控发送超时][dm]，首次 5 个周期，后续每次 3 个周期。
+默认关闭回调。将 Classic 和应用的 `AOSAR_HOST_TX_NOTIFICATIONS` 均设为 `STD_ON`，
+即可启用 [TX-08](../tests/acceptance/test_com_timeout.c) 和
+[C99 示例](../tests/consumer/receiver.c)中的回调绑定。
+
+[dm]: ../docs/bsw-configuration.zh-CN.md#发送超时配置
 
 ## 默认 ECU 与 YAML 草案
 

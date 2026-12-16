@@ -47,6 +47,39 @@ Assess changes to values and instance counts separately. See R26-11
 - CMake applies `AOSAR_<MODULE>_DEV_ERROR_DETECT` to modules and callers
   explicitly. Detection defaults to off. [Runtime errors][errors] still apply.
 
+## Transmit deadline configuration
+
+For [transmit monitoring](tx-contract.md#transmit-deadline-monitoring),
+derive one pair of tick counts per I-PDU before the build. The host uses
+[handwritten values](../config/README.md#handwritten-transmit-configuration).
+
+- [`ComTimeout`][timeout] applies to signals and signal groups. Exclude
+  entries with a missing or zero value and ignore their `ComFirstTimeout`
+  ([`SWS_Com_00333`][disabled]). Use the [shortest remaining timeout][min]
+  (`SWS_Com_00445`). With no entries left, disable monitoring. Include both
+  `PENDING` and `TRIGGERED` signals.
+- The initial host profile requires the same positive
+  [`ComFirstTimeout`][first] for all monitored entries in an I-PDU.
+  This is a host restriction. The transmit minimum rule covers `ComTimeout`.
+- Convert seconds using [`ComMainTxTimeBase`][base] for the assigned
+  `Com_MainFunctionTx` instance. Store the results in `FirstTimeoutTicks`
+  and `TimeoutTicks`. Zero `TimeoutTicks` disables monitoring regardless
+  of the first value.
+
+Allow one optional [`COM_TX_TOUT` callback][tout] per monitored signal
+(`SWS_Com_91018`). Bind its function and [`ComUserCbkHandleId`][user] in
+the ECU configuration. Pass the user handle as [`CbkHandleIdType`][cbk]
+(`uint16` in `ComStack_Types.h`, `SWS_COMTYPE_91001`). Keep this handle
+independent of the signal and routing IDs. Zero is valid.
+
+Leave `TimeoutNotification` null to omit a binding. Otherwise `CallbackIndex`
+selects an entry in `Com_TxTimeoutCallbacks`, supplied by the application at
+link time. Define `COM_TX_TIMEOUT_CALLBACK_COUNT` only for a nonempty table.
+
+The build and `Com_Init` [check](../bsw/communication/Com/config/Com_TxConfig.h)
+the first interval, reject bindings on disabled I-PDUs and reject out-of-range
+indices. Initialization also rejects null function pointers.
+
 ## CMake targets
 
 Select one ECU per build tree. Compile modules against its headers and link
@@ -73,3 +106,11 @@ See [CMake 3.25][objects] for object propagation.
 [symbols]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_ECUConfiguration.pdf#page=143
 [errors]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=62
 [objects]: https://cmake.org/cmake/help/v3.25/command/target_link_libraries.html#linking-object-libraries
+[timeout]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=171
+[disabled]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=48
+[min]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=51
+[first]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=170
+[base]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=150
+[tout]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=121
+[user]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=197
+[cbk]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CommunicationStackTypes.pdf#page=18

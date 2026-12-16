@@ -67,6 +67,49 @@ uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr)
     return E_OK;
 }
 
+#ifdef COM_TX_TIMEOUT_CALLBACK_COUNT
+/* Notify every bound signal, including PENDING fields (SWS_Com_00304).
+ * The user may write signals while handling the timeout. */
+static void Com_NotifyTxTimeout(const Com_IPduConfigType *layout)
+{
+    for (uint32 i = 0u; i < layout->SignalCount; ++i) {
+        const uint32 index =
+            Com_TxSignalRefs[layout->FirstRef + i] - COM_RX_SIGNAL_COUNT;
+        const Com_TxTimeoutNotificationType *notification =
+            Com_TxSignalConfigs[index].TimeoutNotification;
+
+        if (notification != NULL_PTR) {
+            Com_TxTimeoutCallbacks[notification->CallbackIndex](
+                notification->Handle);
+        }
+    }
+}
+#endif /* defined(COM_TX_TIMEOUT_CALLBACK_COUNT) */
+
+static void Com_SubmitTxIPdu(uint32 id, uint8 *data)
+{
+    const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[id];
+    const PduInfoType pdu = { data, NULL_PTR, ipdu->Layout.Length };
+
+    /* Start before submission, even on rejection. Repeated requests
+     * cannot extend a running deadline (SWS_Com_00878, SWS_Com_00879). */
+    if (ipdu->TimeoutTicks != 0u) {
+        Com_TxDeadlineType *deadline = &Com_TxDeadlines[id];
+
+        SchM_Enter_Com_TxIPdu();
+        if (deadline->RemainingTicks == 0u) {
+            deadline->RemainingTicks = deadline->Started
+                                           ? ipdu->TimeoutTicks
+                                           : ipdu->FirstTimeoutTicks;
+            deadline->Started = TRUE;
+        }
+        SchM_Exit_Com_TxIPdu();
+    }
+
+    /* One attempt per tick, no retry (SWS_Com_00478, SWS_Com_00467). */
+    (void)PduR_ComTransmit(ipdu->PduRId, &pdu);
+}
+
 void Com_MainFunctionTx_Host(void)
 {
     if (!Com_Initialized) {
@@ -76,11 +119,21 @@ void Com_MainFunctionTx_Host(void)
     /* The non-reentrant scheduler freezes the entire tick before dispatch.
      * A callback may trigger any I-PDU, regardless of its table position. */
     static Com_TxBufferType batch[COM_TX_IPDU_COUNT];
+#ifdef COM_TX_TIMEOUT_CALLBACK_COUNT
+    static boolean expired[COM_TX_IPDU_COUNT];
+#endif /* defined(COM_TX_TIMEOUT_CALLBACK_COUNT) */
 
     SchM_Enter_Com_TxIPdu();
     for (uint32 id = 0u; id < COM_TX_IPDU_COUNT; ++id) {
         Com_TxBufferType *buffer = &Com_TxBuffers[id];
+        Com_TxDeadlineType *deadline = &Com_TxDeadlines[id];
 
+#ifdef COM_TX_TIMEOUT_CALLBACK_COUNT
+        expired[id] = deadline->RemainingTicks == 1u;
+#endif /* defined(COM_TX_TIMEOUT_CALLBACK_COUNT) */
+        if (deadline->RemainingTicks != 0u) {
+            --deadline->RemainingTicks;
+        }
         batch[id].Requested = buffer->Requested;
         if (buffer->Requested) {
             memcpy(batch[id].Data, buffer->Data, Com_TxIPdus[id].Layout.Length);
@@ -89,14 +142,16 @@ void Com_MainFunctionTx_Host(void)
     }
     SchM_Exit_Com_TxIPdu();
 
+#ifdef COM_TX_TIMEOUT_CALLBACK_COUNT
+    for (uint32 id = 0u; id < COM_TX_IPDU_COUNT; ++id) {
+        if (expired[id]) {
+            Com_NotifyTxTimeout(&Com_TxIPdus[id].Layout);
+        }
+    }
+#endif /* defined(COM_TX_TIMEOUT_CALLBACK_COUNT) */
     for (uint32 id = 0u; id < COM_TX_IPDU_COUNT; ++id) {
         if (batch[id].Requested) {
-            const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[id];
-            const PduInfoType pdu = { batch[id].Data, NULL_PTR,
-                                      ipdu->Layout.Length };
-
-            /* One attempt per tick, no retry (SWS_Com_00478, SWS_Com_00467). */
-            (void)PduR_ComTransmit(ipdu->PduRId, &pdu);
+            Com_SubmitTxIPdu(id, batch[id].Data);
         }
     }
 }
@@ -112,8 +167,12 @@ void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
         return;
     }
 
-    /* No notification or deadline monitor is active. Neither result
-     * cancels a new trigger nor schedules a retry. */
-    (void)result;
+    /* Confirmation identifies only the I-PDU. Even a late success stops
+     * its current timer without consuming a new trigger (SWS_Com_00880). */
+    if (result == E_OK) {
+        SchM_Enter_Com_TxIPdu();
+        Com_TxDeadlines[TxPduId].RemainingTicks = 0u;
+        SchM_Exit_Com_TxIPdu();
+    }
 }
 #endif /* defined(COM_TX_IPDU_COUNT) */

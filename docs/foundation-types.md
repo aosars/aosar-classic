@@ -14,7 +14,7 @@ and vendor extensions out of platform, standard and communication stack types
 | --- | --- | --- |
 | `Platform_Types.h` | C99 headers and platform mapping | Scalars and CPU |
 | `Std_Types.h` | `Platform_Types.h` | Results, states, switches |
-| `ComStack_Types.h` | `Std_Types.h` | PDU handles, lengths and buffers |
+| `ComStack_Types.h` | `Std_Types.h` | PDU types and callback handles |
 | `Can_GeneralTypes.h` | `Std_Types.h`, `ComStack_Types.h` | CAN I/O types |
 
 Use integer and boolean types per [BSW General §7.1.18][bsw]
@@ -95,6 +95,7 @@ change them.
 - `PduIdType` — `uint16`. Assign consecutive IDs starting at zero in each
   module's operation range. Pass the handle expected by the receiving module.
   See `SWS_COMTYPE_00005`, `SWS_Comtype_00006`, `00007`.
+- `CbkHandleIdType` — `uint16` user callback handle (`SWS_COMTYPE_91001`).
 - `PduLengthType` — `uint32` in bytes. Keep raw DLC, configured minimum length
   and actual received byte count distinct. See `SWS_COMTYPE_00008`,
   `SWS_Comtype_00010`.

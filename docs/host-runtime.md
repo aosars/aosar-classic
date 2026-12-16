@@ -5,8 +5,9 @@
 
 The [host controller](../tests/support/host_comm.c) runs in one task. Only
 `host_rx_inject` may deliver frames to CanIf. Decoding alone cannot dispatch.
-Reject nested injection and lifecycle calls from callbacks. Invalid transitions
-leave the current state unchanged.
+Run the transmit scheduler through `host_comm_tick`. A timeout callback may
+call `Com_SendSignal` for the next tick. The controller rejects nested ticks,
+injection and lifecycle calls without changing state.
 
 The fixture reads each signal in its configured type. `host_rx_read`
 returns the value in a `uint16` and preserves the output on rejection.
@@ -21,10 +22,11 @@ returns the value in a `uint16` and preserves the output on rejection.
 | Stopped | Reject | Last value |
 
 1. **Prepare** — Close ingress, prepare the recorder and exclusive area, then
-   call `Det_Init` and `Det_Start`. Check the controller and HRHs before
-   claiming the device. Return `HOST_COMM_BAD_CONFIG` for a resource mismatch
-   or `HOST_COMM_DRIVER_BUSY` for a device in use. In both cases detach hooks,
-   preserve device state and observations, and allow retry.
+   call `Det_Init` and `Det_Start`. Before claiming the device, check the
+   controller, HRHs and configured timeout callbacks. A mismatch or missing
+   callback returns `HOST_COMM_BAD_CONFIG`. A device in use returns
+   `HOST_COMM_DRIVER_BUSY`. In both cases detach hooks, preserve device state
+   and observations, and allow retry.
 2. **Initialize** — With the controller stopped, initialize PduR → LSduR → Com
    → CanIf so PduR precedes its callers. Standard init services return
    `void`. A development stop cannot return to a rollback path. From ready,
@@ -132,8 +134,8 @@ errors. The rest are development errors. Values without `0x` are decimal.
 
 `SchM_Com.h` declares two pairs of parameterless `void` services.
 `SchM_Enter_Com_RxSignal` and `SchM_Exit_Com_RxSignal` protect receive signals.
-`SchM_Enter_Com_TxIPdu` and `SchM_Exit_Com_TxIPdu` protect transmit data and
-the request flag
+`SchM_Enter_Com_TxIPdu` and `SchM_Exit_Com_TxIPdu` protect transmit images,
+request flags and deadlines
 ([RTE §6.3.2](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=827),
 `SWS_Rte_07502`, `SWS_Rte_07504`,
 [§6.5](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=845),
@@ -194,6 +196,26 @@ initialization
 `SWS_BSW_00133`, `SWS_BSW_00037`,
 [§8.4](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=81),
 `SWS_BSW_00154`, `SWS_BSW_00156`).
+
+### Transmit deadline scheduling
+
+Each call to `Com_MainFunctionTx_Host` advances one tick. For
+[monitored I-PDUs](tx-contract.md#transmit-deadline-monitoring),
+keep the remaining count and first-start flag in Com, separate from the
+payload snapshot. A zero count means idle.
+
+1. Under `TxIPdu`, decrement running timers, record expiries and take a
+   snapshot of all requests and payloads for this tick.
+2. Leave the area and deliver timeout notifications. A trigger from any
+   callback belongs to the next tick, even for a different I-PDU.
+3. For each request in the snapshot, start its timer under `TxIPdu` if
+   enabled and idle. Leave the area before calling PduR. A successful
+   confirmation clears the count under the same protection.
+
+A five-tick timer started at T0 expires at T5. Success processed before the
+T5 tick prevents expiry. Otherwise, notify first, then submit any request
+for the same I-PDU already in the T5 snapshot. Without success its new timer
+expires at T8.
 
 [ids]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=95
 [ls]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=39

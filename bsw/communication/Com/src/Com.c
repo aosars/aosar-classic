@@ -35,6 +35,7 @@ static uint16 Com_RxSignals[COM_RX_SIGNAL_COUNT];
 
 #ifdef COM_TX_IPDU_COUNT
 Com_TxBufferType Com_TxBuffers[COM_TX_IPDU_COUNT];
+Com_TxDeadlineType Com_TxDeadlines[COM_TX_IPDU_COUNT];
 PduIdType Com_TxOwners[COM_TX_SIGNAL_COUNT];
 
 void Com_PackSignal(const Com_SignalConfigType *signal, uint16 value,
@@ -60,18 +61,25 @@ static boolean Com_InitTx(void)
 {
     boolean assigned[COM_TX_SIGNAL_COUNT] = { FALSE };
 
+#ifdef COM_TX_TIMEOUT_CALLBACK_COUNT
+    if (!Com_ValidateTxCallbacks(Com_TxTimeoutCallbacks)) {
+        return FALSE;
+    }
+#endif /* defined(COM_TX_TIMEOUT_CALLBACK_COUNT) */
+
     for (uint32 id = 0u; id < COM_TX_IPDU_COUNT; ++id) {
         const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[id];
         const Com_IPduConfigType *layout = &ipdu->Layout;
 
         if (ipdu->PduRId >= PDUR_TX_ROUTE_COUNT ||
-            !Com_ValidateTxIPdu(layout, assigned)) {
+            !Com_ValidateTxIPdu(ipdu, assigned)) {
             return FALSE;
         }
 
         /* Host unused bits are zero. Initial values never request a send
          * (SWS_Com_00217). Reference order need not match signal IDs. */
         Com_TxBuffers[id] = (Com_TxBufferType){ 0 };
+        Com_TxDeadlines[id] = (Com_TxDeadlineType){ 0 };
         for (uint32 i = 0u; i < layout->SignalCount; ++i) {
             const uint32 index =
                 Com_TxSignalRefs[layout->FirstRef + i] - COM_RX_SIGNAL_COUNT;

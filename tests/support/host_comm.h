@@ -53,7 +53,7 @@ typedef enum
  *                arrays alive and immutable while the fixture is attached.
  * @retval HOST_COMM_PREPARED Signals are initialized and ready to read.
  * @retval HOST_COMM_BAD_STATE The fixture is busy or already attached.
- * @retval HOST_COMM_BAD_CONFIG Device resources do not match the ECU.
+ * @retval HOST_COMM_BAD_CONFIG Invalid device resources or callback table.
  * @retval HOST_COMM_DRIVER_BUSY Another owner has claimed the device.
  * @note The test owns Det and SchM evidence across retries and rebuilds.
  */
@@ -80,6 +80,14 @@ boolean host_comm_start(void);
  * @retval FALSE The fixture was busy or reception was not running.
  */
 boolean host_rx_stop(void);
+
+/**
+ * @brief Run a scheduler tick with lifecycle changes and injection blocked.
+ * @param[in] task Non-reentrant main function supplied by the test.
+ * @retval TRUE The task returned and the controller is available again.
+ * @retval FALSE Missing task, detached controller or nested call.
+ */
+boolean host_comm_tick(void (*task)(void));
 
 /**
  * @brief Close ingress and report a stopped controller on simulated bus-off.

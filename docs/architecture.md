@@ -34,7 +34,7 @@ rejection.
 
 ### CAN transmission
 
-Com owns the I-PDU data and scheduling. PduR and LSduR translate handles
+Com owns the I-PDU data, scheduling and deadlines. PduR and LSduR map handles
 in both directions without buffering. CanIf selects the controller, HTH and
 CAN ID and tracks outstanding confirmations. The driver owns the accepted
 frame until completion or controller stop. The [transmit contract](tx-contract.md)

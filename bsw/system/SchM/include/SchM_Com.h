@@ -30,7 +30,7 @@ void SchM_Enter_Com_RxSignal(void);
 void SchM_Exit_Com_RxSignal(void);
 
 /**
- * @brief Protect packed transmit bytes and their trigger flags.
+ * @brief Protect transmit images, trigger flags and deadlines.
  * @pre The caller does not hold this area.
  * @note Pair with SchM_Exit_Com_TxIPdu() in the same context.
  * @see SWS_Rte_07250
@@ -38,18 +38,18 @@ void SchM_Exit_Com_RxSignal(void);
 void SchM_Enter_Com_TxIPdu(void);
 
 /**
- * @brief Release the transmit area before calling PduR or Det.
+ * @brief Release the transmit area before callbacks, PduR or Det.
  * @pre The caller holds this area.
  * @see SWS_Rte_07253
  */
 void SchM_Exit_Com_TxIPdu(void);
 
 /**
- * @brief Submit each triggered DIRECT I-PDU once for the Host instance.
+ * @brief Advance deadlines, notify timeouts and submit queued DIRECT I-PDUs.
  *
  * @note Non-reentrant. The scheduler calls this once per transmit tick.
- *       Return silently before Com initialization. A rejected request
- *       is not retried. A new trigger requests a new transmission.
+ *       Return silently before Com initialization. A trigger from a timeout
+ *       callback waits for the next tick. Rejected requests are not retried.
  * @see SWS_Com_00399
  */
 void Com_MainFunctionTx_Host(void);

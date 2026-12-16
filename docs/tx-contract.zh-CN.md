@@ -10,7 +10,7 @@ CAN FD 支持 1～64 字节。短帧也按配置的 CAN ID 选择格式。
 
 [Com](../bsw/communication/Com/src/Com_Tx.c) 经 PduR、LSduR 和 CanIf 将帧提交给主机驱动。
 [集成测试](../tests/integration/test_com_can_tx.c)通过 `Aosar_HostCanComplete` 触发异步确认。
-[C99 调用方](../tests/consumer/receiver.c)验证 64 字节 CAN FD 帧。当前未启用超时监控或应用通知。
+[C99 调用方](../tests/consumer/receiver.c)验证 64 字节 CAN FD 帧。
 
 ## 从信号更新到发送确认
 
@@ -31,7 +31,7 @@ CAN FD 支持 1～64 字节。短帧也按配置的 CAN ID 选择格式。
    `PduR_LSduRTxConfirmation` → `Com_TxConfirmation` 上报 `E_OK`。
    各层单独映射确认句柄，原样传递结果。
 
-## 拒绝、超时与恢复
+## 拒绝与恢复
 
 - 仅在 `CAN_CS_STARTED` 且 `CANIF_ONLINE` 时允许发送。
   [关闭软件发送缓冲][busy]后，驱动返回 `CAN_BUSY` 或 `E_NOT_OK` 时，
@@ -40,10 +40,6 @@ CAN FD 支持 1～64 字节。短帧也按配置的 CAN ID 选择格式。
 - 在缩窄长度类型前[检查长度][len]。空帧或超出帧格式上限时报告 `CANIF_E_DATA_LENGTH_MISMATCH`。
   关闭截断时，超过配置的 PDU 长度报告 `CANIF_E_TXPDU_LENGTH_EXCEEDED`。
   关闭开发错误检测后仍报告运行时错误。
-- 计划在向 PduR 提交时启动[发送超时监控][dm]，即使下层立即拒绝。
-  首次采用 `ComFirstTimeout`，后续采用 `ComTimeout`。同一 I-PDU 取适用的最短超时。
-  新请求不重置运行中的计时器。正常运行期间仅成功确认可提前停止计时。
-  到期只通知一次，保留驱动中的待发请求。关闭 [`ComIPduCancellationSupport`][cancel]。
 - 主动切换到 [`CANIF_TX_OFFLINE`][offline] 前先完成待发请求。
   该模式禁止新发送和常规发送确认回调，仍允许接收。切换模式本身无法撤回已提交的帧。
   离线期间驱动完成发送时，CanIf 静默释放句柄。
@@ -52,6 +48,29 @@ CAN FD 支持 1～64 字节。短帧也按配置的 CAN ID 选择格式。
   恢复后处于 `CANIF_TX_OFFLINE`，须显式启用发送。
 - 迟到的成功确认仍可结束尚未完成的请求。有效句柄没有待确认请求时，忽略重复确认。
   同一句柄的多次使用无法仅凭句柄区分。复用句柄或拆除前先清理驱动旧事件。
+
+## 发送超时监控
+
+在零重复的 `DIRECT` 模式下，Com 为每个启用监控的 I-PDU 独立计时。
+经典 CAN 和 CAN FD 共用[配置规则][cfg]。计时器、发送请求标志和 CanIf 待确认记录相互独立。
+
+- 在调用 `PduR_ComTransmit` 前[启动计时][dm]，即使下层立即拒绝。仅写信号不计时。
+  I-PDU 激活后仅首次计时使用 `ComFirstTimeout`，此后无论上次成功还是超时，均使用 `ComTimeout`。
+  计时期间再次提交不改变截止时间（`SWS_Com_00878`、`SWS_Com_00879`）。
+- 正常运行时，仅 `Com_TxConfirmation` 收到 `E_OK` 才提前结束计时（`SWS_Com_00880`）。
+  `E_NOT_OK`、Bus-off 和控制器恢复均不改变截止时间。
+  [停止 Com I-PDU][group] 时取消监控，`Com_DeInit` 清除监控状态。
+  未分组的 I-PDU 在 [`Com_Init`][activation] 时启动，等待首次提交再计时。
+- [到期][expiry]（`SWS_Com_00304`）时停止计时，对每项已配置的 `COM_TX_TOUT` 通知调用一次回调。
+  保留待发帧和新触发的请求，关闭 [`ComIPduCancellationSupport`][cancel]。
+  超时本身不触发重试或重新计时。
+
+主机暂不配置 `COM_E_TIMEOUT`。后续如启用，超时须先通知用户，再向 Dem 报告
+`DEM_EVENT_STATUS_PREFAILED`。监控期间收到成功确认时报告
+[`DEM_EVENT_STATUS_PREPASSED`][dem]。
+
+确认只能标识 I-PDU。假设请求 A 超时后仍占用邮箱，同一 I-PDU 的新请求 B 即使因邮箱忙被拒绝，
+也会启动新计时。此时 A 迟到的成功确认会结束这次计时，但不能证明 B 已发出。
 
 ## 验收条件
 
@@ -67,8 +86,15 @@ CAN FD 支持 1～64 字节。短帧也按配置的 CAN ID 选择格式。
   发送完成时，正确的 Com I-PDU 只收到一次确认。
 - **TX-06** — 分别验证邮箱忙和驱动拒绝写入。被拒请求不排队重试，也不产生确认。
 - **TX-07** — 控制器停止、休眠或通道离线时拒绝发送。仅发送离线时仍能接收。
-- **TX-08** — 分别验证立即拒绝、失败确认和未收到确认。开启监控且一直未成功时，
-  每种情况只超时一次。迟到的完成事件释放邮箱，不再触发第二次超时。
+- **TX-08** — 启用监控后验证[调度顺序][ticks]。
+  - 按主机配置，首次提交后 5 个周期到期，后续为 3 个周期，重新初始化后恢复为 5 个周期。
+    首次提交前，空闲调度或仅写 `PENDING` 信号均不启动计时。
+    关闭监控后，即使提交被拒也不产生超时通知。
+  - 分别验证立即拒绝、失败确认和未收到确认。若始终未成功，各回调只收到一次对应的配置句柄。
+    重复提交和 Bus-off 恢复均不能推迟截止时间。
+  - 到期前成功不通知超时。迟到的成功确认释放邮箱，不重复通知。若该 I-PDU 已重新计时，
+    还须结束新计时。验证共用邮箱的两个 I-PDU 独立计时，覆盖 64 字节 FD 路由。
+  - 到期当轮提交已排定的请求。超时回调中新触发的请求留到下一轮。
 - **TX-09** — 发送期间停止控制器或注入 Bus-off。只上报一次失败，释放邮箱。
   复用句柄前注入重复确认并清理旧事件。恢复后，同一句柄上的下一帧只能由新的完成事件确认。
 - **TX-10** — 切换 ECU 配置表无需改动 BSW 和 CMake。收发并存时通过
@@ -91,3 +117,9 @@ CAN FD 支持 1～64 字节。短帧也按配置的 CAN ID 选择格式。
 [offline]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=57
 [stop]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=51
 [busoff]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANDriver.pdf#page=35
+[activation]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=41
+[group]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=43
+[expiry]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=52
+[dem]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=76
+[cfg]: bsw-configuration.zh-CN.md#发送超时配置
+[ticks]: host-runtime.zh-CN.md#发送超时调度

@@ -38,6 +38,15 @@ typedef struct
 
 extern Com_TxBufferType Com_TxBuffers[COM_TX_IPDU_COUNT];
 
+/** @brief TxIPdu protects the deadline independently of the queued image. */
+typedef struct
+{
+    uint32 RemainingTicks; /**< Zero while idle or disabled. */
+    boolean Started;       /**< First interval consumed since activation. */
+} Com_TxDeadlineType;
+
+extern Com_TxDeadlineType Com_TxDeadlines[COM_TX_IPDU_COUNT];
+
 /** @brief Built at startup and indexed by the local transmit signal index. */
 extern PduIdType Com_TxOwners[COM_TX_SIGNAL_COUNT];
 
