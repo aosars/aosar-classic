@@ -9,6 +9,8 @@
 #ifndef DET_H
 #define DET_H
 
+#include "Aosar_Version.h" /* IWYU pragma: export */
+
 #include "Std_Types.h"
 
 /** @brief Module identifier assigned to Det. */

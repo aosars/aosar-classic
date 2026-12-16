@@ -79,7 +79,11 @@ typedef int_least32_t sint32_least;
  * @brief C99 logical value without a wire encoding.
  * @see SWS_Platform_00027
  */
+#ifdef __cplusplus
+typedef bool boolean;
+#else
 typedef _Bool boolean;
+#endif /* defined(__cplusplus) */
 
 /** @name Logical constants usable in preprocessor conditions
  * Preserve existing definitions.

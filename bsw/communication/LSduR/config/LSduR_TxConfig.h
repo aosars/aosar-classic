@@ -9,6 +9,8 @@
 #ifndef LSDUR_TX_CONFIG_H
 #define LSDUR_TX_CONFIG_H
 
+#include "Aosar_Version.h" /* IWYU pragma: export */
+
 #include "ComStack_Types.h"
 
 /** @brief CanIf transmit handles indexed by local source handle. */

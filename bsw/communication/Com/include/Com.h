@@ -9,6 +9,8 @@
 #ifndef COM_H
 #define COM_H
 
+#include "Aosar_Version.h" /* IWYU pragma: export */
+
 #include "Com_Cfg.h"
 #include "ComStack_Types.h"
 #include "Std_Types.h"

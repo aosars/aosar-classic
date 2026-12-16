@@ -45,7 +45,12 @@ target_link_libraries(check_interfaces PRIVATE
     aosar_host_can aosar_comm_layouts
 )
 
-# Compile each public header as the only include in a separate translation unit.
+# Include each public header first so missing dependencies remain visible.
+# Keep the declaration in clangd's preamble even for macro-only headers.
+set(header_dir "${CMAKE_CURRENT_BINARY_DIR}/headers")
+file(GENERATE OUTPUT "${header_dir}/header_check.h"
+    CONTENT "typedef int header_check;\n"
+)
 add_library(check_public_headers OBJECT public_macros.c)
 foreach(module IN ITEMS AOSAR::Types AOSAR::ConfigHeaders
                         AOSAR::Det AOSAR::SchM aosar_host_can
@@ -54,8 +59,10 @@ foreach(module IN ITEMS AOSAR::Types AOSAR::ConfigHeaders
     get_target_property(headers ${module} HEADER_SET)
     foreach(header IN LISTS headers)
         get_filename_component(name "${header}" NAME)
-        set(source "${CMAKE_CURRENT_BINARY_DIR}/headers/${name}.c")
-        file(GENERATE OUTPUT "${source}" CONTENT "#include <${name}>\n")
+        set(source "${header_dir}/${name}.c")
+        file(GENERATE OUTPUT "${source}" CONTENT
+            "#include <${name}>\n#include \"header_check.h\"\n"
+        )
         target_sources(check_public_headers PRIVATE "${source}")
     endforeach()
 endforeach()

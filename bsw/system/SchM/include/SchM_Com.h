@@ -9,6 +9,12 @@
 #ifndef SCHM_COM_H
 #define SCHM_COM_H
 
+#include "SchM_Com_Type.h" /* IWYU pragma: export */
+
+#ifdef __cplusplus
+extern "C" {
+#endif /* defined(__cplusplus) */
+
 /**
  * @brief Begin a read or write of the Com receive signal store.
  *
@@ -53,5 +59,9 @@ void SchM_Exit_Com_TxIPdu(void);
  * @see SWS_Com_00399
  */
 void Com_MainFunctionTx_Host(void);
+
+#ifdef __cplusplus
+}
+#endif /* defined(__cplusplus) */
 
 #endif /* SCHM_COM_H */

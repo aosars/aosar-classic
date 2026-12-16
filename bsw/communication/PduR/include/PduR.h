@@ -9,6 +9,8 @@
 #ifndef PDUR_H
 #define PDUR_H
 
+#include "Aosar_Version.h" /* IWYU pragma: export */
+
 /** @brief Reporting module ID for Det. */
 #define PDUR_MODULE_ID 51u
 

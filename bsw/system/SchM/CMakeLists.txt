@@ -3,9 +3,9 @@
 
 add_library(aosar_schm INTERFACE)
 add_library(AOSAR::SchM ALIAS aosar_schm)
-target_compile_features(aosar_schm INTERFACE c_std_99)
+target_link_libraries(aosar_schm INTERFACE AOSAR::Types)
 target_sources(aosar_schm INTERFACE
     FILE_SET HEADERS
     BASE_DIRS include
-    FILES include/SchM_Com.h
+    FILES include/SchM_Com.h include/SchM_Com_Type.h include/Rte_Type.h
 )

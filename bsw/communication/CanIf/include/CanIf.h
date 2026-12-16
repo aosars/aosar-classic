@@ -9,6 +9,8 @@
 #ifndef CANIF_H
 #define CANIF_H
 
+#include "Aosar_Version.h" /* IWYU pragma: export */
+
 #include "Can_GeneralTypes.h"
 #include "ComStack_Types.h"
 #include "Std_Types.h"

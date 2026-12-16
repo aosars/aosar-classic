@@ -9,6 +9,8 @@
 #ifndef COM_RX_CONFIG_H
 #define COM_RX_CONFIG_H
 
+#include "Aosar_Version.h" /* IWYU pragma: export */
+
 #include "Com.h"
 #include "Com_Config.h"
 #include "ComStack_Types.h"

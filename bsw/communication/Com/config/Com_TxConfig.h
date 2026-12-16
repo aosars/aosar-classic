@@ -9,6 +9,8 @@
 #ifndef COM_TX_CONFIG_H
 #define COM_TX_CONFIG_H
 
+#include "Aosar_Version.h" /* IWYU pragma: export */
+
 #include "Com_Cfg.h"
 
 #ifdef COM_TX_IPDU_COUNT

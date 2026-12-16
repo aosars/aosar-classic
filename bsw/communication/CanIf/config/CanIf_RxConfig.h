@@ -9,6 +9,8 @@
 #ifndef CANIF_RX_CONFIG_H
 #define CANIF_RX_CONFIG_H
 
+#include "Aosar_Version.h" /* IWYU pragma: export */
+
 #include "CanIf_Cfg.h"
 #include "Can_GeneralTypes.h"
 #include "ComStack_Types.h"

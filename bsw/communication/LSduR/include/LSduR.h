@@ -9,6 +9,8 @@
 #ifndef LSDUR_H
 #define LSDUR_H
 
+#include "Aosar_Version.h" /* IWYU pragma: export */
+
 /** @brief Reporting module ID for Det. */
 #define LSDUR_MODULE_ID 132u
 

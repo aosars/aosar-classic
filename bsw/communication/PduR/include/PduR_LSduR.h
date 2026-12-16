@@ -9,6 +9,8 @@
 #ifndef PDUR_LSDUR_H
 #define PDUR_LSDUR_H
 
+#include "Aosar_Version.h" /* IWYU pragma: export */
+
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 

@@ -9,6 +9,8 @@
 #ifndef LSDUR_CFG_H
 #define LSDUR_CFG_H
 
+#include "Aosar_Version.h" /* IWYU pragma: export */
+
 /* Public switch values expand to STD_ON or STD_OFF. */
 #include "Std_Types.h" /* IWYU pragma: export */
 

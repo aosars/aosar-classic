@@ -9,6 +9,8 @@
 #ifndef LSDUR_RX_CONFIG_H
 #define LSDUR_RX_CONFIG_H
 
+#include "Aosar_Version.h" /* IWYU pragma: export */
+
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 

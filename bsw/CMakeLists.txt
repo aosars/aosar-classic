@@ -27,6 +27,7 @@ target_sources(aosar_types INTERFACE
     FILE_SET HEADERS
     BASE_DIRS include
     FILES
+        include/Aosar_Version.h
         include/Platform_Types.h
         include/Std_Types.h
         include/Can_GeneralTypes.h
