@@ -1,0 +1,6 @@
+Checks: >
+  readability-braces-around-statements,
+  readability-isolate-declaration,
+  readability-identifier-naming
+CheckOptions:
+  readability-identifier-naming.EnumConstantCase: UPPER_CASE
