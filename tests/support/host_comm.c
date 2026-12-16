@@ -1,0 +1,229 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file host_comm.c
+ * @brief Own the serial controller lifecycle and gate receive ingress.
+ */
+
+#include "host_comm.h"
+
+#include "host_can.h"
+
+#include "Can_GeneralTypes.h"
+#include "CanIf.h"
+#include "CanIf_Cfg.h"
+#include "Com.h"
+#include "Com_Config.h"
+#include "Com_RxConfig.h"
+#include "ComStack_Types.h"
+#include "Det.h"
+#include "LSduR.h"
+#include "PduR.h"
+#include "Std_Types.h"
+
+/* Only the serial test task owns this state. The busy flag rejects callback
+ * reentry and provides no synchronization between threads. */
+static struct
+{
+    host_can_device *device; /**< Attached device or NULL_PTR when detached. */
+    boolean ingress_open;    /**< Allow injection through CanIf. */
+    host_rx_stop_reason reason; /**< Cause of the last ingress stop. */
+    boolean busy;               /**< Reject nested fixture operations. */
+} fixture;
+
+/* RX-06 reuses immutable routes because neither router has DeInit. */
+static boolean routers_ready;
+
+static void set_controller_mode(Can_ControllerStateType mode)
+{
+    fixture.device->mode = mode;
+    CanIf_ControllerModeIndication(fixture.device->controller, mode);
+}
+
+host_comm_result host_comm_prepare(host_can_device *device,
+                                   const Det_ConfigType *det)
+{
+    if (fixture.busy || fixture.device != NULL_PTR) {
+        return HOST_COMM_BAD_STATE;
+    }
+
+    Det_Init(det);
+    Det_Start();
+    if (device == NULL_PTR || device->controller != CANIF_CONTROLLER_ID ||
+        device->hrh_count != CANIF_HRH_COUNT) {
+        Det_Init(NULL_PTR);
+        return HOST_COMM_BAD_CONFIG;
+    }
+    if (device->mode != CAN_CS_UNINIT) {
+        Det_Init(NULL_PTR);
+        return HOST_COMM_DRIVER_BUSY;
+    }
+
+    fixture.device = device;
+    device->mode = CAN_CS_STOPPED;
+    if (!routers_ready) {
+        PduR_Init(NULL_PTR);
+        LSduR_Init(NULL_PTR);
+        routers_ready = TRUE;
+    }
+    Com_Init(NULL_PTR);
+    CanIf_Init(NULL_PTR);
+    return HOST_COMM_PREPARED;
+}
+
+host_rx_state host_rx_status(void)
+{
+    if (fixture.device == NULL_PTR) {
+        return HOST_RX_UNINIT;
+    }
+    if (fixture.ingress_open) {
+        return HOST_RX_RUNNING;
+    }
+    return fixture.reason == HOST_RX_NO_STOP ? HOST_RX_READY : HOST_RX_STOPPED;
+}
+
+host_rx_stop_reason host_rx_reason(void)
+{
+    return fixture.reason;
+}
+
+static boolean start_controller(void)
+{
+    const uint8 controller = fixture.device->controller;
+
+    fixture.busy = TRUE;
+    set_controller_mode(CAN_CS_STARTED);
+    const Std_ReturnType result =
+        CanIf_SetPduMode(controller, CANIF_TX_OFFLINE);
+
+    if (result != E_OK) {
+        set_controller_mode(CAN_CS_STOPPED);
+    }
+    fixture.busy = FALSE;
+    return result == E_OK;
+}
+
+boolean host_comm_start(void)
+{
+    if (fixture.busy || host_rx_status() != HOST_RX_READY) {
+        return FALSE;
+    }
+
+    fixture.ingress_open = start_controller();
+    return fixture.ingress_open;
+}
+
+boolean host_rx_stop(void)
+{
+    if (fixture.busy || !fixture.ingress_open) {
+        return FALSE;
+    }
+
+    fixture.ingress_open = FALSE;
+    fixture.reason = HOST_RX_REQUESTED;
+    return TRUE;
+}
+
+boolean host_comm_bus_off(void)
+{
+    /* A running controller can go bus-off even with ingress closed. */
+    if (fixture.busy || fixture.device == NULL_PTR ||
+        fixture.device->mode != CAN_CS_STARTED) {
+        return FALSE;
+    }
+
+    fixture.ingress_open = FALSE;
+    fixture.reason = HOST_RX_BUS_OFF;
+    fixture.busy = TRUE;
+    set_controller_mode(CAN_CS_STOPPED);
+    fixture.busy = FALSE;
+    return TRUE;
+}
+
+boolean host_comm_recover_controller(void)
+{
+    if (fixture.busy || host_rx_status() != HOST_RX_STOPPED ||
+        fixture.reason != HOST_RX_BUS_OFF ||
+        fixture.device->mode != CAN_CS_STOPPED) {
+        return FALSE;
+    }
+
+    /* Recovery restores the controller only. RX-07 still needs resume. */
+    return start_controller();
+}
+
+boolean host_rx_resume(void)
+{
+    if (fixture.busy || host_rx_status() != HOST_RX_STOPPED ||
+        fixture.device->mode != CAN_CS_STARTED) {
+        return FALSE;
+    }
+    fixture.reason = HOST_RX_NO_STOP;
+    fixture.ingress_open = TRUE;
+    return TRUE;
+}
+
+boolean host_comm_teardown(void)
+{
+    if (fixture.busy || fixture.device == NULL_PTR) {
+        return FALSE;
+    }
+
+    /* Stop the controller while callbacks can still reach initialized
+     * modules. Det remains attached until all module calls have finished. */
+    fixture.busy = TRUE;
+    fixture.ingress_open = FALSE;
+    if (fixture.device->mode == CAN_CS_STARTED) {
+        set_controller_mode(CAN_CS_STOPPED);
+    }
+    CanIf_DeInit();
+    Com_DeInit();
+    Det_Init(NULL_PTR);
+    fixture.device->mode = CAN_CS_UNINIT;
+    fixture.device = NULL_PTR;
+    fixture.reason = HOST_RX_NO_STOP;
+    fixture.busy = FALSE;
+    return TRUE;
+}
+
+boolean host_rx_inject(const host_can_frame *frame)
+{
+    PduInfoType pdu;
+
+    /* The controller can be started while ingress remains closed after
+     * a stop request (RX-06) or bus-off recovery (RX-07). */
+    if (fixture.busy || !fixture.ingress_open ||
+        !host_can_decode(fixture.device, frame, &pdu)) {
+        return FALSE;
+    }
+
+    fixture.busy = TRUE;
+    CanIf_RxIndication(&frame->mailbox, &pdu);
+    fixture.busy = FALSE;
+    return TRUE;
+}
+
+uint8 host_rx_read(Com_SignalIdType signal, uint16 *value)
+{
+    if (fixture.busy || fixture.device == NULL_PTR || value == NULL_PTR ||
+        signal >= Com_RxSignalCount) {
+        return COM_SERVICE_NOT_AVAILABLE;
+    }
+
+    /* Com requires the configured object type, even for a narrow field.
+     * Widen only after a successful read. */
+    uint8 result;
+    fixture.busy = TRUE;
+    if (Com_RxSignalConfigs[signal].Type == COM_UINT8) {
+        uint8 byte;
+        result = Com_ReceiveSignal(signal, &byte);
+        if (result == E_OK) {
+            *value = byte;
+        }
+    } else {
+        result = Com_ReceiveSignal(signal, value);
+    }
+    fixture.busy = FALSE;
+    return result;
+}

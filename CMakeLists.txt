@@ -16,3 +16,12 @@ if(NOT CMAKE_CROSSCOMPILING)
 elseif(AOSAR_DET_PLATFORM_DIR)
     target_include_directories(aosar_det PRIVATE "${AOSAR_DET_PLATFORM_DIR}")
 endif()
+
+if(PROJECT_IS_TOP_LEVEL AND NOT CMAKE_CROSSCOMPILING)
+    option(BUILD_TESTING "Build host tests" ON)
+    # Refresh the root CTest index even when tests are disabled.
+    enable_testing()
+    if(BUILD_TESTING OR EXISTS "${PROJECT_SOURCE_DIR}/tests/CMakeLists.txt")
+        add_subdirectory(tests)
+    endif()
+endif()

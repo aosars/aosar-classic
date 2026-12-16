@@ -1,0 +1,134 @@
+# Copyright 2026 AOSAR
+# SPDX-License-Identifier: Apache-2.0
+
+if(NOT BUILD_TESTING)
+    return()
+endif()
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+
+set(unity_src "${CMAKE_CURRENT_SOURCE_DIR}/vendor/cmock/vendor/unity/src")
+if(NOT EXISTS "${unity_src}/unity.c")
+    message(FATAL_ERROR
+        "Initialize test dependencies with "
+        "git submodule update --init --recursive"
+    )
+endif()
+
+add_library(unity STATIC "${unity_src}/unity.c")
+target_include_directories(unity SYSTEM PUBLIC "${unity_src}")
+
+# Keep project warnings local to the handwritten targets.
+if(MSVC)
+    add_compile_options(/W4 /WX)
+elseif(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    add_compile_options(-Wall -Wextra -Wpedantic -Werror)
+endif()
+
+add_library(check_interfaces OBJECT foundation_types.c)
+target_link_libraries(check_interfaces PRIVATE AOSAR::Types)
+
+# Compile each public header as the only include in a separate translation unit.
+add_library(check_public_headers OBJECT public_macros.c)
+foreach(module IN ITEMS AOSAR::Types AOSAR::ConfigHeaders
+                        AOSAR::Det AOSAR::SchM ${comm_targets})
+    target_link_libraries(check_public_headers PRIVATE ${module})
+    get_target_property(headers ${module} HEADER_SET)
+    foreach(header IN LISTS headers)
+        get_filename_component(name "${header}" NAME)
+        set(source "${CMAKE_CURRENT_BINARY_DIR}/headers/${name}.c")
+        file(GENERATE OUTPUT "${source}" CONTENT "#include <${name}>\n")
+        target_sources(check_public_headers PRIVATE "${source}")
+    endforeach()
+endforeach()
+
+add_library(aosar_host_det STATIC support/host_det.c)
+target_include_directories(aosar_host_det PUBLIC support)
+target_link_libraries(aosar_host_det PUBLIC AOSAR::Det)
+
+add_library(test_schm_binding STATIC support/host_schm.c)
+target_include_directories(test_schm_binding PUBLIC support)
+target_link_libraries(test_schm_binding PUBLIC AOSAR::SchM)
+
+# Strict C99 callers exercise the C11 libraries. MSVC has no C99 mode.
+if(NOT MSVC)
+    set_property(TARGET check_public_headers PROPERTY C_STANDARD 99)
+endif()
+
+function(add_host_test target name source)
+    add_executable(${target} ${source})
+    target_link_libraries(${target} PRIVATE ${ARGN})
+    if(NOT MSVC)
+        set_property(TARGET ${target} PROPERTY C_STANDARD 99)
+    endif()
+    add_test(NAME ${name} COMMAND ${target})
+endfunction()
+
+function(add_stop_test module target)
+    if(NOT module STREQUAL "det")
+        string(TOUPPER "${module}" prefix)
+        if(NOT AOSAR_${prefix}_DEV_ERROR_DETECT)
+            return()
+        endif()
+        target_compile_definitions(${target} PRIVATE TEST_DEV_ERROR_DETECT)
+    endif()
+    add_test(NAME ${module}_development_stop
+        COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:${target}>"
+                "-DSUITE=${module}"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/check_stop.cmake"
+    )
+endfunction()
+
+add_host_test(test_det det_runtime unit/Det/test_det.c aosar_host_det unity)
+add_host_test(test_schm schm_rx_signal unit/SchM/test_schm.c
+    test_schm_binding unity
+)
+add_stop_test(det test_det)
+
+add_host_test(test_config_rx configured_routes integration/test_config_rx.c
+    AOSAR::Host aosar_comm_layouts unity
+)
+
+target_sources(test_config_rx PRIVATE support/host_comm.c support/host_can.c)
+target_include_directories(test_config_rx PRIVATE support)
+
+# These tests use the reference ECU handles.
+file(REAL_PATH "${PROJECT_SOURCE_DIR}/config" config_root)
+if(WIN32)
+    # REAL_PATH preserves the caller's spelling on Windows.
+    string(TOLOWER "${config_root}" config_root)
+    string(TOLOWER "${ecu_dir}" ecu_dir)
+endif()
+if(ecu_dir STREQUAL "${config_root}/host")
+    set(rx_support aosar_host_config aosar_host_det unity)
+    add_host_test(test_com com_receive unit/Com/test_com.c
+        AOSAR::Com test_schm_binding ${rx_support}
+    )
+    add_host_test(test_com_layout com_layout unit/Com/test_com_layout.c
+        AOSAR::Com aosar_comm_layouts test_schm_binding AOSAR::Det unity
+    )
+    add_host_test(test_lsdur lsdur_forward unit/LSduR/test_lsdur.c
+        AOSAR::LSduR aosar_comm_headers ${rx_support}
+    )
+    add_host_test(test_canif canif_receive unit/CanIf/test_canif.c
+        AOSAR::CanIf aosar_comm_headers ${rx_support}
+    )
+    add_stop_test(com test_com)
+    add_stop_test(lsdur test_lsdur)
+    add_stop_test(canif test_canif)
+
+    set(com_support AOSAR::Com test_schm_binding ${rx_support})
+    add_host_test(test_pdur_com pdur_com_receive integration/test_pdur_com.c
+        AOSAR::PduR ${com_support}
+    )
+    add_stop_test(pdur test_pdur_com)
+    add_host_test(test_lsdur_pdur_com lsdur_pdur_com_receive
+        integration/test_lsdur_pdur_com.c
+        AOSAR::LSduR AOSAR::PduR ${com_support}
+    )
+    add_host_test(test_canif_com canif_com_receive integration/test_canif_com.c
+        ${comm_targets} test_schm_binding ${rx_support}
+    )
+endif()

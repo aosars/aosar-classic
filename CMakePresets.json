@@ -1,0 +1,107 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "host-base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/.build/${hostSystemName}/${presetName}",
+      "cacheVariables": {
+        "AOSAR_CONFIG_DIR": "${sourceDir}/config/host",
+        "AOSAR_CANIF_DEV_ERROR_DETECT": "OFF",
+        "AOSAR_LSDUR_DEV_ERROR_DETECT": "OFF",
+        "AOSAR_PDUR_DEV_ERROR_DETECT": "OFF",
+        "AOSAR_COM_DEV_ERROR_DETECT": "OFF",
+        "BUILD_TESTING": "ON",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+      }
+    },
+    {
+      "name": "host-debug",
+      "inherits": "host-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    {
+      "name": "host-debug-det",
+      "inherits": "host-debug",
+      "cacheVariables": {
+        "AOSAR_CANIF_DEV_ERROR_DETECT": "ON",
+        "AOSAR_LSDUR_DEV_ERROR_DETECT": "ON",
+        "AOSAR_PDUR_DEV_ERROR_DETECT": "ON",
+        "AOSAR_COM_DEV_ERROR_DETECT": "ON"
+      }
+    },
+    {
+      "name": "host-release",
+      "inherits": "host-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "host-debug",
+      "configurePreset": "host-debug"
+    },
+    {
+      "name": "host-debug-det",
+      "configurePreset": "host-debug-det"
+    },
+    {
+      "name": "host-release",
+      "configurePreset": "host-release"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "host-base",
+      "hidden": true,
+      "output": { "outputOnFailure": true },
+      "execution": { "noTestsAction": "error" }
+    },
+    {
+      "name": "host-debug",
+      "inherits": "host-base",
+      "configurePreset": "host-debug"
+    },
+    {
+      "name": "host-debug-det",
+      "inherits": "host-base",
+      "configurePreset": "host-debug-det"
+    },
+    {
+      "name": "host-release",
+      "inherits": "host-base",
+      "configurePreset": "host-release"
+    }
+  ],
+  "workflowPresets": [
+    {
+      "name": "host-debug",
+      "displayName": "Configure, build and test the Debug host fixture",
+      "steps": [
+        { "type": "configure", "name": "host-debug" },
+        { "type": "build", "name": "host-debug" },
+        { "type": "test", "name": "host-debug" }
+      ]
+    },
+    {
+      "name": "host-debug-det",
+      "displayName": "Check development errors in all receive modules",
+      "steps": [
+        { "type": "configure", "name": "host-debug-det" },
+        { "type": "build", "name": "host-debug-det" },
+        { "type": "test", "name": "host-debug-det" }
+      ]
+    },
+    {
+      "name": "host-release",
+      "displayName": "Configure, build and test the Release host fixture",
+      "steps": [
+        { "type": "configure", "name": "host-release" },
+        { "type": "build", "name": "host-release" },
+        { "type": "test", "name": "host-release" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,144 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file host_comm.h
+ * @brief Manage the serial host controller and receive ingress.
+ *
+ * One test task owns the fixture. Lifecycle operations run between
+ * synchronous injections. A nested operation cannot change the fixture.
+ */
+
+#ifndef AOSAR_TEST_HOST_COMM_H
+#define AOSAR_TEST_HOST_COMM_H
+
+#include "host_can.h"
+
+#include "Com.h"
+#include "Det.h"
+#include "Std_Types.h"
+
+/** @brief Integration state, independent of controller and PDU modes. */
+typedef enum
+{
+    HOST_RX_UNINIT,  /**< No device. Reads and injection are disabled. */
+    HOST_RX_READY,   /**< Initial values can be read before startup. */
+    HOST_RX_RUNNING, /**< Frames can reach CanIf. */
+    HOST_RX_STOPPED  /**< Reads retain the last values. Ingress is closed. */
+} host_rx_state;
+
+/** @brief Reason for closed ingress while stopped. */
+typedef enum
+{
+    HOST_RX_NO_STOP,   /**< No outstanding stop. */
+    HOST_RX_REQUESTED, /**< Explicit stop with the controller still running. */
+    HOST_RX_BUS_OFF    /**< Bus-off, including recovery before resume. */
+} host_rx_stop_reason;
+
+/** @brief Result of one preparation attempt. */
+typedef enum
+{
+    HOST_COMM_PREPARED,
+    HOST_COMM_BAD_STATE,
+    HOST_COMM_BAD_CONFIG,
+    HOST_COMM_DRIVER_BUSY
+} host_comm_result;
+
+/**
+ * @brief Claim the controller and initialize modules with ingress closed.
+ *
+ * @param[in,out] device Free device to claim until teardown. A failed
+ *                       attempt leaves the caller's device unchanged.
+ * @param[in] det Hook configuration or NULL_PTR for empty lists. Keep hook
+ *                arrays alive and immutable while the fixture is attached.
+ * @retval HOST_COMM_PREPARED Signals are initialized and ready to read.
+ * @retval HOST_COMM_BAD_STATE The fixture is busy or already attached.
+ * @retval HOST_COMM_BAD_CONFIG Device resources do not match the ECU.
+ * @retval HOST_COMM_DRIVER_BUSY Another owner has claimed the device.
+ * @note The test owns Det and SchM evidence across retries and rebuilds.
+ */
+host_comm_result host_comm_prepare(host_can_device *device,
+                                   const Det_ConfigType *det);
+
+/** @brief Inspect the fixture. @return Current integration state. */
+host_rx_state host_rx_status(void);
+
+/** @brief Inspect the stop cause. @return HOST_RX_NO_STOP unless stopped. */
+host_rx_stop_reason host_rx_reason(void);
+
+/**
+ * @brief Start the ready controller and enable receive-only operation.
+ * @retval TRUE Reception is running.
+ * @retval FALSE Invalid state, busy fixture or rejected PDU mode request.
+ *               In the last case the controller returns to stopped.
+ */
+boolean host_comm_start(void);
+
+/**
+ * @brief Close ingress without stopping the controller or resetting signals.
+ * @retval TRUE Reception stopped by request.
+ * @retval FALSE The fixture was busy or reception was not running.
+ */
+boolean host_rx_stop(void);
+
+/**
+ * @brief Close ingress and report a stopped controller on simulated bus-off.
+ * @retval TRUE Both controller recovery and explicit resume are required.
+ * @retval FALSE The fixture was busy or the controller was not started.
+ */
+boolean host_comm_bus_off(void);
+
+/**
+ * @brief Confirm controller recovery while keeping reception stopped.
+ * @retval TRUE The controller started. Call host_rx_resume() separately.
+ * @retval FALSE Busy, no recovery pending or PDU mode selection failed.
+ */
+boolean host_comm_recover_controller(void);
+
+/**
+ * @brief Resume reception without resetting stored signals.
+ *
+ * Reception can resume from HOST_RX_STOPPED with a started controller.
+ * After bus-off, call host_comm_recover_controller() first.
+ * Controller recovery alone leaves reception stopped.
+ *
+ * @retval TRUE Reception resumed in HOST_RX_RUNNING.
+ * @retval FALSE The fixture was busy, reception was not stopped, the
+ *               controller was not started.
+ *               The fixture state is unchanged.
+ * @note Call between injections from the serial host task.
+ */
+boolean host_rx_resume(void);
+
+/**
+ * @brief Close ingress, disable reads and release the device and Det hooks.
+ * @retval TRUE The fixture is uninitialized. Immutable routes stay loaded.
+ * @retval FALSE The fixture was busy or already uninitialized.
+ */
+boolean host_comm_teardown(void);
+
+/**
+ * @brief Offer one Classical CAN frame to CanIf synchronously.
+ *
+ * @param[in] frame Caller-owned frame and payload borrowed for this call.
+ *                  A null frame or payload is rejected.
+ * @retval TRUE CanIf received the indication. It may still reject the frame.
+ * @retval FALSE Ingress is closed, the fixture is busy or the driver
+ *               rejected the input. CanIf received no indication.
+ * @note Call from the serial host task. Nested injection is rejected.
+ * @warning With CanIf development detection enabled, an invalid HRH
+ *          reaching CanIf triggers a non-returning Det report.
+ */
+boolean host_rx_inject(const host_can_frame *frame);
+
+/**
+ * @brief Read a signal while ready, running or stopped.
+ * @param[in] signal Configured Com signal handle.
+ * @param[out] value Non-null uint16 output. Byte values are zero-extended.
+ * @retval E_OK Com copied the current value.
+ * @retval COM_SERVICE_NOT_AVAILABLE The fixture or Com rejected the read.
+ *         The output is unchanged.
+ */
+uint8 host_rx_read(Com_SignalIdType signal, uint16 *value);
+
+#endif /* AOSAR_TEST_HOST_COMM_H */

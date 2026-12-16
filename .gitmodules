@@ -1,0 +1,3 @@
+[submodule "tests/vendor/cmock"]
+	path = tests/vendor/cmock
+	url = https://github.com/ThrowTheSwitch/CMock.git

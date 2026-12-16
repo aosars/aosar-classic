@@ -1,0 +1,61 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file foundation_types.c
+ * @brief Check host scalar mappings, symbols and field order at compile time.
+ */
+
+#include "Can_GeneralTypes.h"
+#include "ComStack_Types.h"
+#include "Platform_Types.h"
+#include "Std_Types.h"
+
+#include <limits.h>
+#include <stddef.h>
+#include <stdint.h>
+
+_Static_assert(CHAR_BIT == 8, "Eight-bit bytes required");
+_Static_assert(CPU_TYPE == CPU_TYPE_64 && CPU_BIT_ORDER == LSB_FIRST &&
+                   CPU_BYTE_ORDER == LOW_BYTE_FIRST,
+               "x86-64 host mapping");
+
+/* _Generic checks the declared type without evaluating the cast. */
+#define CHECK_TYPE(type, expected) \
+    _Static_assert(_Generic((type)0, expected: 1, default: 0), \
+                   #type " must match " #expected)
+
+CHECK_TYPE(uint8, uint8_t);
+CHECK_TYPE(uint16, uint16_t);
+CHECK_TYPE(uint32, uint32_t);
+CHECK_TYPE(uint64, uint64_t);
+CHECK_TYPE(sint8, int8_t);
+CHECK_TYPE(sint16, int16_t);
+CHECK_TYPE(sint32, int32_t);
+CHECK_TYPE(sint64, int64_t);
+CHECK_TYPE(boolean, _Bool);
+_Static_assert(sizeof(float32) == 4 && sizeof(float64) == 8,
+               "Floating-point widths");
+
+#if !TRUE || FALSE || STD_ON != 1 || STD_OFF != 0
+#error "Boolean and configuration symbols must work in preprocessor conditions"
+#endif /* !TRUE || FALSE || STD_ON != 1 || STD_OFF != 0 */
+CHECK_TYPE(Std_ReturnType, uint8);
+_Static_assert(E_OK == 0 && E_NOT_OK == 1, "Service results");
+_Static_assert(STD_HIGH == 1 && STD_LOW == 0 && STD_ACTIVE == 1 &&
+                   STD_IDLE == 0,
+               "Physical and logical states");
+
+CHECK_TYPE(PduIdType, uint16);
+CHECK_TYPE(PduLengthType, uint32);
+_Static_assert(offsetof(PduInfoType, SduDataPtr) <
+                       offsetof(PduInfoType, MetaDataPtr) &&
+                   offsetof(PduInfoType, MetaDataPtr) <
+                       offsetof(PduInfoType, SduLength),
+               "PDU field order");
+CHECK_TYPE(Can_IdType, uint32);
+CHECK_TYPE(Can_HwHandleType, uint8);
+_Static_assert(offsetof(Can_HwType, CanId) < offsetof(Can_HwType, Hoh) &&
+                   offsetof(Can_HwType, Hoh) <
+                       offsetof(Can_HwType, ControllerId),
+               "CAN hardware object field order");
