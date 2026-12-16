@@ -31,3 +31,5 @@ target_sources(aosar_types INTERFACE
         include/Std_Types.h
         include/Can_GeneralTypes.h
 )
+
+add_subdirectory(system/Det)

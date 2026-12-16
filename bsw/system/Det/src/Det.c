@@ -1,0 +1,70 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file Det.c
+ * @brief Dispatch Det reports in the caller's context.
+ */
+
+#include "Det.h"
+#include "Det_Platform.h"
+
+#include "Std_Types.h"
+
+/* Before Det_Init both lists are empty. A development error still stops
+ * execution (SWS_Det_00208). Runtime reports return without dispatch
+ * (SWS_Det_00024). The host replaces lists only while reporting is idle. */
+static Det_ConfigType Det_Config;
+
+/* Suppress recursive dispatch only on the thread running the current hook. */
+static DET_CONTEXT_LOCAL boolean Det_InHook;
+
+static void Det_Notify(const Det_HookType *hooks, uint16 hookCount,
+                       uint16 moduleId, uint8 instanceId, uint8 apiId,
+                       uint8 errorId)
+{
+    if (hooks == NULL_PTR || Det_InHook) {
+        return;
+    }
+
+    Det_InHook = TRUE;
+    /* Run hooks immediately in configuration order (SWS_Det_00014,
+     * SWS_Det_00018), preserving the four report fields (SWS_Det_00035). */
+    for (uint16 index = 0u; index < hookCount; ++index) {
+        if (hooks[index] != NULL_PTR) {
+            (void)hooks[index](moduleId, instanceId, apiId, errorId);
+        }
+    }
+    Det_InHook = FALSE;
+}
+
+void Det_Init(const Det_ConfigType *ConfigPtr)
+{
+    static const Det_ConfigType emptyConfig = { 0 };
+
+    Det_Config = ConfigPtr != NULL_PTR ? *ConfigPtr : emptyConfig;
+}
+
+void Det_Start(void)
+{
+    /* The host has no deferred initialization. */
+}
+
+Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId,
+                               uint8 ErrorId)
+{
+    Det_Notify(Det_Config.ErrorHooks, Det_Config.ErrorHookCount, ModuleId,
+               InstanceId, ApiId, ErrorId);
+    /* Development errors must stop execution (SWS_Det_00026).
+     * The exit status is specific to the host binding. */
+    DET_STOP_EXECUTION();
+}
+
+Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,
+                                      uint8 ApiId, uint8 ErrorId)
+{
+    Det_Notify(Det_Config.RuntimeErrorCallouts,
+               Det_Config.RuntimeErrorCalloutCount, ModuleId, InstanceId, ApiId,
+               ErrorId);
+    return E_OK;
+}

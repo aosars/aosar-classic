@@ -5,3 +5,9 @@ project(aosar_classic VERSION 0.0.0 LANGUAGES C)
 
 add_subdirectory(bsw)
 add_subdirectory(config)
+
+if(NOT CMAKE_CROSSCOMPILING)
+    add_subdirectory(adapters/host)
+elseif(AOSAR_DET_PLATFORM_DIR)
+    target_include_directories(aosar_det PRIVATE "${AOSAR_DET_PLATFORM_DIR}")
+endif()
