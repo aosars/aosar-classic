@@ -29,11 +29,10 @@ or build files. C99 callers can link the C11 host libraries with
   from bit 0 in little endian and `0x1234` from bit 7 in big endian.
   Reads use signal handles regardless of reference order. RX-01 through RX-08
   still pass.
-- [Direct transmission](../tests/integration/test_com_can_tx.c) reaches the
-  host driver with asynchronous confirmation and CAN FD support. Implement
-  deadline monitoring and complete [TX-01 through TX-10](tx-contract.md).
-  Verify that controller stop and bus-off
-  abort pending frames. Per-request cancellation is outside v0.2.
+- [TX-01 through TX-10](tx-contract.md#acceptance-criteria) pass on Windows
+  and Linux across the two host configurations. They cover Classical CAN,
+  64-byte CAN FD, asynchronous confirmation, [Com deadline monitoring][dm]
+  and bus-off recovery. Per-request cancellation is outside v0.2.
 
 ## Configuration automation after transmission
 
@@ -74,3 +73,5 @@ AUTOSAR OS. Review storage interfaces against R26-11
 [MemAcc](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_MemoryAccess.pdf),
 [Mem](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_MemoryDriver.pdf).
 Assess legacy Fls adaptation separately.
+
+[dm]: tx-contract.md#transmit-deadline-monitoring

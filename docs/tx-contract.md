@@ -95,27 +95,37 @@ B was sent.
 
 ## Acceptance criteria
 
-- **TX-01** — Before initialization, a scheduler tick has no effect and
+- **[TX-01](../tests/unit/Com/test_com.c)** —
+  Before initialization, a scheduler tick has no effect and
   sending cannot reach the driver. After initialization, the first trigger
   preserves configured initial values in untouched fields.
-- **TX-02** — Pack little-endian fields of 4, 12 and 8 bits at positions
+- **[TX-02](../tests/integration/test_com_can_tx.c)** —
+  Pack little-endian fields of 4, 12 and 8 bits at positions
   0, 4 and 16. Values `0x5`, `0x3CA`, `0x7E` yield `A5 3C 7E`.
   A 16-bit big-endian field starting at bit 7 packs `0x1234` as `12 34`.
-- **TX-03** — Updating a `PENDING` signal alone sends nothing. Multiple
+- **[TX-03](../tests/integration/test_com_can_tx.c)** —
+  Updating a `PENDING` signal alone sends nothing. Multiple
   triggers before one tick submit one frame with the latest values.
-- **TX-04** — Use different handles across layers. Check HTH, CAN ID,
-  length and bytes at the driver. Excess length never reaches the mailbox.
-- **TX-05** — Change a signal after acceptance. The mailbox retains the
+- **[TX-04](../tests/integration/test_host_can_tx.c)** —
+  Use [different handles](../tests/integration/test_pdur_can_tx.c) across
+  layers. Check HTH, CAN ID, length and bytes at the driver.
+  Excess length never reaches the mailbox.
+- **[TX-05](../tests/integration/test_pdur_can_tx.c)** —
+  Change a signal after acceptance. The mailbox retains the
   original bytes. Completing the frame confirms the correct Com I-PDU once.
-- **TX-06** — Exercise a busy mailbox and a rejected write separately.
+- **[TX-06](../tests/integration/test_pdur_can_tx.c)** —
+  Exercise a busy mailbox and a rejected write separately.
   Neither queues a retry nor produces a confirmation for the rejected call.
-- **TX-07** — Reject writes while stopped, asleep or offline. In transmit
-  offline mode, reception still works.
-- **TX-08** — Verify [tick ordering][ticks] with monitoring enabled.
+- **[TX-07](../tests/integration/test_com_can_tx.c)** —
+  [Reject writes](../tests/unit/CanIf/test_canif.c) while stopped, asleep or
+  offline. In transmit offline mode, reception still works.
+- **[TX-08](../tests/acceptance/test_com_timeout.c)** —
+  Verify [tick ordering][ticks] with monitoring enabled.
   - With the host tables, expire after 5 ticks on first submission and 3
     thereafter. Reinitialization restores 5. Before submission, idle ticks
-    and `PENDING` writes alone start no timer. Disable monitoring and verify
-    that even a rejected submission produces no timeout.
+    and `PENDING` writes alone start no timer. With
+    [monitoring disabled](../tests/unit/Com/test_com_layout.c), a rejected
+    submission produces no timeout.
   - Test immediate rejection, failed confirmation and missing confirmation
     separately. Without success each callback receives its configured handle
     once. Repeated requests and bus-off recovery cannot extend the deadline.
@@ -125,11 +135,13 @@ B was sent.
     the 64-byte FD route.
   - At expiry, send a queued request in the same tick. A trigger from the
     timeout callback waits until the next tick.
-- **TX-09** — Stop the controller or inject bus-off during a send. Verify
+- **[TX-09](../tests/integration/test_pdur_can_tx.c)** —
+  Stop the controller or inject bus-off during a send. Verify
   one failure and a free mailbox. Inject a duplicate before reuse and drain
   old events. After recovery, only the new completion may confirm the next
   frame on that handle.
-- **TX-10** — Switch ECU tables without editing BSW or CMake. Pass
+- **[TX-10](../tests/consumer/receiver.c)** —
+  Switch ECU tables without editing BSW or CMake. Pass
   [RX-01 through RX-08](rx-contract.md) alongside transmission. With
   `BUILD_TESTING=OFF`, an external C99 caller links `AOSAR::Host` and
   submits a frame without test fixtures.

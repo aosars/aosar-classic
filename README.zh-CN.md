@@ -19,7 +19,8 @@
 [English](README.md) | 简体中文
 
 AOSAR Classic 是 [AOSAR](https://github.com/aosars/aosar/blob/main/README.zh-CN.md)
-的汽车基础软件（BSW）。主机示例使用模拟 CAN 驱动，将帧经 CanIf → LSduR → PduR 交给 Com，应用可同步读取信号。
+的汽车基础软件（BSW）。主机示例通过 Com、PduR、LSduR 和 CanIf
+接收经典 CAN 帧，发送经典 CAN 和 CAN FD 帧。
 
 ## 快速开始
 
@@ -38,7 +39,8 @@ HTML 和 LCOV 报告位于 `.build/Linux/host-coverage/report/`。
 ## 文档
 
 - [架构](docs/architecture.zh-CN.md) · [BSW 模块](bsw/README.zh-CN.md) · [路线图](docs/roadmap.zh-CN.md)
-- [主机接收契约](docs/rx-contract.zh-CN.md) · [配置设计](config/README.zh-CN.md)
+- [接收契约](docs/rx-contract.zh-CN.md) · [发送契约](docs/tx-contract.zh-CN.md) ·
+  [ECU 配置](config/README.zh-CN.md)
 - [贡献指南](CONTRIBUTING.zh-CN.md) · [更新日志](CHANGELOG.zh-CN.md)
 
 ## 许可证

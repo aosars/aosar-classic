@@ -19,9 +19,9 @@
 English | [简体中文](README.zh-CN.md)
 
 AOSAR Classic provides automotive basic software (BSW) for
-[AOSAR](https://github.com/aosars/aosar). The host example routes frames from a
-simulated CAN driver through CanIf → LSduR → PduR to Com. Applications can read
-the signals as soon as reception returns.
+[AOSAR](https://github.com/aosars/aosar). The host example receives
+Classical CAN frames and sends Classical CAN and CAN FD frames through
+Com, PduR, LSduR and CanIf.
 
 ## Getting started
 
@@ -41,7 +41,8 @@ On Linux or WSL with Clang 18, LLVM 18 and the Clang runtime, run
 ## Documentation
 
 - [Architecture](docs/architecture.md) · [BSW modules](bsw/README.md) · [Roadmap](docs/roadmap.md)
-- [Host receive contract](docs/rx-contract.md) · [Configuration design](config/README.md)
+- [Reception](docs/rx-contract.md) · [Transmission](docs/tx-contract.md) ·
+  [ECU configuration](config/README.md)
 - [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 
 ## License

@@ -120,11 +120,16 @@ static void test_incomplete_signal_preserves_last_value(void)
 
 static void test_direct_snapshot_survives_new_trigger_without_retry(void)
 {
+    const uint8 superseded = 0xFFu;
     const uint8 first = 0x11u;
 
+    /* Count at PduR so a busy mailbox cannot hide extra submissions. */
     trigger_during_write = TRUE;
     TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignal(ComConf_ComSignal_CommandByte, &superseded));
+    TEST_ASSERT_EQUAL_UINT8(
         E_OK, Com_SendSignal(ComConf_ComSignal_CommandByte, &first));
+    TEST_ASSERT_EQUAL_UINT(0u, attempts);
     Com_MainFunctionTx_Host();
     TEST_ASSERT_EQUAL_UINT(1u, attempts);
     TEST_ASSERT_EQUAL_HEX8(first, submitted_byte);
@@ -149,6 +154,7 @@ static void test_uninitialized_tick_and_restart_drop_old_requests(void)
 
     Com_MainFunctionTx_Host();
     TEST_ASSERT_EQUAL_UINT32(before, host_schm_entry_count());
+    TEST_ASSERT_EQUAL_UINT(0u, attempts);
     Com_Init(NULL_PTR);
     Com_MainFunctionTx_Host();
     TEST_ASSERT_EQUAL_UINT(0u, attempts);
@@ -241,6 +247,8 @@ static void test_invalid_access_preserves_storage_and_output(void)
     TEST_ASSERT_EQUAL_UINT8(
         COM_SERVICE_NOT_AVAILABLE,
         Com_SendSignal(ComConf_ComSignal_CommandByte, &value));
+    Com_MainFunctionTx_Host();
+    TEST_ASSERT_EQUAL_UINT(0u, attempts);
     Com_TxConfirmation(0u, E_OK);
     pdu.SduDataPtr = &value;
     Com_RxIndication(0u, &pdu);

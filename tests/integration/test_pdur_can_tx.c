@@ -102,30 +102,67 @@ static void test_completion_releases_handle_before_callback(void)
     TEST_ASSERT_EQUAL_UINT(2u, confirmations);
 }
 
-static void test_bus_off_fails_once_and_recovery_requires_online(void)
+static void test_driver_rejection_leaves_no_pending_confirmation(void)
 {
-    uint8 data = 0x12u;
+    uint8 data = 0x5Au;
     const PduInfoType pdu = { &data, NULL_PTR, 1u };
     Aosar_HostCanFrameType frame;
 
+    /* Keep CanIf online so Can_Write itself refuses the empty mailbox. */
+    Aosar_HostCanSetMode(CAN_CS_STOPPED);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, PduR_ComTransmit(command, &pdu));
+    Aosar_HostCanSetMode(CAN_CS_STARTED);
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    CanIf_TxConfirmation(can_command);
+    TEST_ASSERT_EQUAL_UINT(0u, confirmations);
     TEST_ASSERT_EQUAL_UINT8(E_OK, PduR_ComTransmit(command, &pdu));
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT(1u, confirmations);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, outcome);
+}
+
+static void test_bus_off_fails_once_and_recovery_requires_online(void)
+{
+#ifdef PduRConf_PduRSrcPdu_FdData
+    const PduIdType source = PduRConf_PduRSrcPdu_FdData;
+    const PduIdType can_handle = CanIfConf_CanIfTxPduCfg_FdData;
+    const PduIdType ipdu = ComConf_ComIPdu_FdData;
+    uint8 data[64] = { 0x12u };
+#else
+    const PduIdType source = command;
+    const PduIdType can_handle = can_command;
+    const PduIdType ipdu = ComConf_ComIPdu_Command;
+    uint8 data[3] = { 0x12u };
+#endif /* defined(PduRConf_PduRSrcPdu_FdData) */
+    const PduInfoType pdu = { data, NULL_PTR, sizeof(data) };
+    const PduInfoType retry = { data, NULL_PTR, 1u };
+    Aosar_HostCanFrameType frame;
+
+    TEST_ASSERT_EQUAL_UINT8(E_OK, PduR_ComTransmit(source, &pdu));
     submission = E_OK;
-    resubmit = &pdu;
+    resubmit = &retry;
     TEST_ASSERT_TRUE(host_comm_bus_off());
     TEST_ASSERT_EQUAL_UINT(1u, confirmations);
-    TEST_ASSERT_EQUAL_UINT16(ComConf_ComIPdu_Command, confirmed);
+    TEST_ASSERT_EQUAL_UINT16(ipdu, confirmed);
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, outcome);
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, submission);
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, PduR_ComTransmit(command, &pdu));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, PduR_ComTransmit(source, &pdu));
     TEST_ASSERT_TRUE(host_comm_recover_controller());
-    CanIf_TxConfirmation(can_command);
-    TEST_ASSERT_EQUAL_UINT(1u, confirmations);
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, PduR_ComTransmit(command, &pdu));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, PduR_ComTransmit(source, &pdu));
 
+    /* Offline suppression must not mask a stale confirmation. */
     TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetPduMode(0u, CANIF_ONLINE));
-    TEST_ASSERT_EQUAL_UINT8(E_OK, PduR_ComTransmit(command, &pdu));
+    CanIf_TxConfirmation(can_handle);
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    data[sizeof(data) - 1u] = 0x34u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, PduR_ComTransmit(source, &pdu));
+    TEST_ASSERT_EQUAL_UINT(1u, confirmations);
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(sizeof(data), frame.Length);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(data, frame.Data, sizeof(data));
+    TEST_ASSERT_EQUAL_UINT16(can_handle, frame.SwPduHandle);
+    TEST_ASSERT_EQUAL_UINT16(ipdu, confirmed);
     TEST_ASSERT_EQUAL_UINT(2u, confirmations);
     TEST_ASSERT_EQUAL_UINT8(E_OK, outcome);
 }
@@ -155,10 +192,14 @@ static void test_fd_format_is_selected_by_configuration(void)
     Aosar_HostCanFrameType frame;
 
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, PduR_ComTransmit(fd, &pdu));
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT(0u, confirmations);
     pdu.SduLength = 64u;
     TEST_ASSERT_EQUAL_UINT8(E_OK, PduR_ComTransmit(fd, &pdu));
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
     TEST_ASSERT_EQUAL_UINT8(64u, frame.Length);
+    TEST_ASSERT_EQUAL_UINT16(CanIfConf_CanIfTxPduCfg_FdData, frame.SwPduHandle);
+    TEST_ASSERT_EQUAL_HEX32(AOSAR_CAN_FD_FLAG | 0x422u, frame.CanId);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(data, frame.Data, 64u);
     TEST_ASSERT_EQUAL_UINT16(ComConf_ComIPdu_FdData, confirmed);
     TEST_ASSERT_EQUAL_UINT8(E_OK, outcome);
@@ -174,16 +215,9 @@ static void test_fd_format_is_selected_by_configuration(void)
     pdu.SduLength = 3u;
     TEST_ASSERT_EQUAL_UINT8(E_OK, PduR_ComTransmit(fd, &pdu));
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
-    TEST_ASSERT_EQUAL_HEX32(0x40000422u, frame.CanId);
+    TEST_ASSERT_EQUAL_HEX32(AOSAR_CAN_FD_FLAG | 0x422u, frame.CanId);
     TEST_ASSERT_EQUAL_UINT8(3u, frame.Length);
     TEST_ASSERT_EQUAL_UINT(3u, confirmations);
-
-    TEST_ASSERT_EQUAL_UINT8(E_OK, PduR_ComTransmit(fd, &pdu));
-    TEST_ASSERT_TRUE(host_comm_bus_off());
-    TEST_ASSERT_EQUAL_UINT(4u, confirmations);
-    TEST_ASSERT_EQUAL_UINT16(ComConf_ComIPdu_FdData, confirmed);
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, outcome);
-    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
 }
 #endif /* defined(PduRConf_PduRSrcPdu_FdData) */
 
@@ -191,6 +225,7 @@ int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_completion_releases_handle_before_callback);
+    RUN_TEST(test_driver_rejection_leaves_no_pending_confirmation);
     RUN_TEST(test_bus_off_fails_once_and_recovery_requires_online);
     RUN_TEST(test_tx_offline_consumes_completion_without_forwarding);
 #ifdef PduRConf_PduRSrcPdu_FdData

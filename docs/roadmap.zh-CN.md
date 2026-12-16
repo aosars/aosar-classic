@@ -24,9 +24,9 @@
 - [布局测试](../tests/unit/Com/test_com_layout.c)读取 `12 34`，
   从位 0 按小端读取为 `0x3412`，从位 7 按大端读取为 `0x1234`。
   重排信号引用不影响按句柄读取，RX-01 至 RX-08 回归通过。
-- [直接发送](../tests/integration/test_com_can_tx.c)已贯通至主机驱动，支持异步确认和 CAN FD。
-  后续实现超时监控，完成 [TX-01 至 TX-10](tx-contract.zh-CN.md) 验收。
-  验证控制器停止和 Bus-off 时撤销待发帧。v0.2 不支持按请求主动取消。
+- 两套主机配置在 Windows 和 Linux 上共同通过 [TX-01 至 TX-10](tx-contract.zh-CN.md#验收条件)，
+  覆盖经典 CAN、64 字节 CAN FD、异步确认、[Com 发送超时监控][dm]和 Bus-off 恢复。
+  v0.2 不支持按请求主动取消。
 
 ## 收发验证后的配置自动化
 
@@ -55,3 +55,5 @@ YTM32B1ME05 是候选 MCU。按驱动能力、时序、资源和许可选板，�
 [MemAcc](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_MemoryAccess.pdf)、
 [Mem](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_MemoryDriver.pdf)。
 旧版 Fls 单独评估适配差异。
+
+[dm]: tx-contract.zh-CN.md#发送超时监控
