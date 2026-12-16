@@ -134,6 +134,19 @@ static void advance(unsigned ticks, unsigned commands, unsigned others)
     TEST_ASSERT_EQUAL_UINT(others, other_timeouts);
 }
 
+#if CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+static void test_simulated_confirmations_stop_both_deadlines(void)
+{
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            CanIf_SetPduMode(0u, CANIF_TX_OFFLINE_ACTIVE));
+    request_command(1u);
+    request_other();
+    advance(7u, 0u, 0u);
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+}
+#endif /* CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
+
 static void test_rejection_and_reactivation(void)
 {
     const uint8 value = 2u;
@@ -251,6 +264,9 @@ static void test_callback_defers_the_other_ipdu(void)
 int main(void)
 {
     UNITY_BEGIN();
+#if CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+    RUN_TEST(test_simulated_confirmations_stop_both_deadlines);
+#endif /* CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
     RUN_TEST(test_rejection_and_reactivation);
     RUN_TEST(test_success_then_failed_confirmation);
     RUN_TEST(test_shared_mailbox_and_late_success);

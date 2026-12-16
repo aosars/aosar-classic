@@ -24,6 +24,14 @@
 #define CANIF_DISPATCH_USER_CTRL_BUS_OFF_NAME CanSM_ControllerBusOff
 
 /**
+ * @brief Simulate Tx confirmations in passive mode.
+ * @see ECUC_CanIf_00837
+ */
+#ifndef CANIF_TX_OFFLINE_ACTIVE_SUPPORT
+#define CANIF_TX_OFFLINE_ACTIVE_SUPPORT STD_ON
+#endif /* !defined(CANIF_TX_OFFLINE_ACTIVE_SUPPORT) */
+
+/**
  * @brief Keep confirmation history per controller.
  * @see ECUC_CanIf_00733
  */

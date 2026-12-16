@@ -48,6 +48,7 @@
  * callbacks so reversed actions cannot pass on the final state alone. */
 static unsigned notifications;
 static boolean recovering;
+static CanIf_PduModeType full_mode;
 
 static void check_channel(Can_ControllerStateType controller,
                           CanIf_PduModeType pdu)
@@ -82,17 +83,17 @@ void BswM_CanSM_CurrentState(NetworkHandleType Network,
         } else {
             TEST_ASSERT_EQUAL_UINT(2u, notifications);
             TEST_ASSERT_EQUAL_INT(CANSM_BSWM_FULL_COMMUNICATION, CurrentState);
-            check_channel(CAN_CS_STARTED, CANIF_ONLINE);
+            check_channel(CAN_CS_STARTED, full_mode);
         }
     } else if (CurrentState == CANSM_BSWM_FULL_COMMUNICATION) {
         TEST_ASSERT_EQUAL_UINT(1u, notifications);
-        check_channel(CAN_CS_STARTED, CANIF_ONLINE);
+        check_channel(CAN_CS_STARTED, full_mode);
     } else {
         TEST_ASSERT_EQUAL_UINT(0u, notifications);
         if (CurrentState == CANSM_BSWM_SILENT_COMMUNICATION) {
             check_channel(CAN_CS_STARTED, current() == COMM_SILENT_COMMUNICATION
                                               ? CANIF_TX_OFFLINE
-                                              : CANIF_ONLINE);
+                                              : full_mode);
         } else {
             TEST_ASSERT_EQUAL_INT(CANSM_BSWM_NO_COMMUNICATION, CurrentState);
         }
@@ -111,7 +112,7 @@ void ComM_CanSM_ModeIndication(NetworkHandleType Channel, ComM_ModeType ComMode)
         } else {
             TEST_ASSERT_EQUAL_UINT(3u, notifications);
             TEST_ASSERT_EQUAL_UINT8(COMM_FULL_COMMUNICATION, ComMode);
-            check_channel(CAN_CS_STARTED, CANIF_ONLINE);
+            check_channel(CAN_CS_STARTED, full_mode);
         }
         ++notifications;
         return;
@@ -122,7 +123,7 @@ void ComM_CanSM_ModeIndication(NetworkHandleType Channel, ComM_ModeType ComMode)
         check_channel(CAN_CS_SLEEP, CANIF_OFFLINE);
     } else {
         check_channel(CAN_CS_STARTED, ComMode == COMM_FULL_COMMUNICATION
-                                          ? CANIF_ONLINE
+                                          ? full_mode
                                           : CANIF_TX_OFFLINE);
     }
     ++notifications;
@@ -131,6 +132,7 @@ void ComM_CanSM_ModeIndication(NetworkHandleType Channel, ComM_ModeType ComMode)
 void setUp(void)
 {
     recovering = FALSE;
+    full_mode = CANIF_ONLINE;
     notifications = 0u;
     Com_Init(NULL_PTR);
     Can_Init(NULL_PTR);
@@ -150,6 +152,9 @@ void tearDown(void)
 {
     CanSM_DeInit();
 #if CANSM_DEV_ERROR_DETECT == STD_OFF
+#if CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanSM_SetEcuPassive(TRUE));
+#endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
     ComM_ModeType mode = COMM_FULL_COMMUNICATION;
     TEST_ASSERT_EQUAL_UINT8(
         E_NOT_OK, CanSM_GetCurrentComMode(CANSM_NETWORK_HANDLE, &mode));
@@ -306,6 +311,16 @@ static void test_tx_timeout_without_bus_off(void)
     TEST_ASSERT_EQUAL_UINT(2u, notifications);
     TEST_ASSERT_EQUAL_UINT8(COMM_FULL_COMMUNICATION, current());
     check_channel(CAN_CS_STARTED, CANIF_ONLINE);
+#if CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+    /* A subsequent exception must not re-enable hardware transmission. */
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanSM_SetEcuPassive(TRUE));
+    CanSM_TxTimeoutException(CANSM_NETWORK_HANDLE);
+    CanSM_MainFunction();
+    check_channel(CAN_CS_STARTED, CANIF_TX_OFFLINE_ACTIVE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_Transmit(TEST_TX_ID, &tx));
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanSM_SetEcuPassive(FALSE));
+#endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
     bytes[0] = 0xB2u;
     TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_Transmit(TEST_TX_ID, &tx));
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
@@ -347,9 +362,56 @@ static void finish_recovery(void)
     check_channel(CAN_CS_STARTED, CANIF_TX_OFFLINE);
     CanSM_MainFunction();
     TEST_ASSERT_EQUAL_UINT(4u, notifications);
-    check_channel(CAN_CS_STARTED, CANIF_ONLINE);
+    check_channel(CAN_CS_STARTED, full_mode);
     recovering = FALSE;
 }
+
+#if CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+static void test_passive_preserves_reception_and_blocked_modes(void)
+{
+    uint8 bytes[TEST_TX_LENGTH] = { 0xA5u };
+    const PduInfoType tx = { bytes, NULL_PTR, sizeof(bytes) };
+    const Can_HwType mailbox = { 0x123u, 0u, CANIF_CONTROLLER_ID };
+    uint8 data[4] = { 0x5Au };
+    const PduInfoType rx = { data, NULL_PTR, sizeof(data) };
+    uint8 status = 0u;
+    Aosar_HostCanFrameType frame;
+
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanSM_SetEcuPassive(TRUE));
+    check_channel(CAN_CS_SLEEP, CANIF_OFFLINE);
+    full_mode = CANIF_TX_OFFLINE_ACTIVE;
+    change_to(COMM_FULL_COMMUNICATION);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_Transmit(TEST_TX_ID, &tx));
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    CanIf_RxIndication(&mailbox, &rx);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignal(ComConf_ComSignal_StatusByte, &status));
+    TEST_ASSERT_EQUAL_HEX8(data[0], status);
+
+    change_to(COMM_SILENT_COMMUNICATION);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanSM_SetEcuPassive(FALSE));
+    check_channel(CAN_CS_STARTED, CANIF_TX_OFFLINE);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_Transmit(TEST_TX_ID, &tx));
+    full_mode = CANIF_ONLINE;
+    change_to(COMM_FULL_COMMUNICATION);
+
+    begin_fault();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanSM_SetEcuPassive(TRUE));
+    check_channel(CAN_CS_STARTED, CANIF_TX_OFFLINE);
+    full_mode = CANIF_TX_OFFLINE_ACTIVE;
+    finish_recovery();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_Transmit(TEST_TX_ID, &tx));
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanSM_SetEcuPassive(FALSE));
+    check_channel(CAN_CS_STARTED, CANIF_ONLINE);
+    TEST_ASSERT_EQUAL_UINT(4u, notifications);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_Transmit(TEST_TX_ID, &tx));
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(sizeof(bytes), frame.Length);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(bytes, frame.Data, frame.Length);
+    change_to(COMM_NO_COMMUNICATION);
+}
+#endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
 
 static void test_fault_discards_old_frame(void)
 {
@@ -440,6 +502,41 @@ static void failed_write(NetworkHandleType network)
     ++failures;
 }
 
+#if CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+static void test_inline_nm_confirmations(void)
+{
+    Aosar_HostCanFrameType frame;
+    const Nm_ConfigType config = { 0, 0, failed_write };
+    failures = 0u;
+    Nm_Init(&config);
+    CanNm_Init(NULL_PTR);
+    OsekNm_Init();
+    change_to(COMM_FULL_COMMUNICATION);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanSM_SetEcuPassive(TRUE));
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Nm_NetworkRequest(NmConf_NmChannelConfig_Body));
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Nm_NetworkRequest(NmConf_NmChannelConfig_Legacy));
+    CanNm_MainFunction();
+    OsekNm_MainFunction();
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+
+    /* A lost inline confirmation would leave the protocol waiting. */
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanSM_SetEcuPassive(FALSE));
+    CanNm_MainFunction();
+    CanNm_MainFunction();
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_HEX32(0x511u, frame.CanId);
+    OsekNm_MainFunction();
+    OsekNm_MainFunction();
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_HEX32(0x621u, frame.CanId);
+    TEST_ASSERT_EQUAL_HEX8(0x02u, frame.Data[1]);
+    TEST_ASSERT_EQUAL_UINT(0u, failures);
+    change_to(COMM_NO_COMMUNICATION);
+}
+#endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
+
 static void check_nm(NetworkHandleType network, void (*run)(void),
                      Can_IdType canId, PduIdType handle)
 {
@@ -513,11 +610,17 @@ int main(void)
     RUN_TEST(test_wakeup_from_no);
     RUN_TEST(test_wakeup_during_initial_shutdown);
     RUN_TEST(test_tx_timeout_without_bus_off);
+#if CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+    RUN_TEST(test_passive_preserves_reception_and_blocked_modes);
+#endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
     RUN_TEST(test_fault_discards_old_frame);
     RUN_TEST(test_delay_across_silent);
     RUN_TEST(test_delay_across_shutdown);
     RUN_TEST(test_silent_restart_and_interrupted_recovery);
 #ifdef CanIfConf_CanIfTxPduCfg_BodyNm
+#if CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+    RUN_TEST(test_inline_nm_confirmations);
+#endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
     RUN_TEST(test_cannm_recovery);
     RUN_TEST(test_oseknm_recovery);
 #endif /* defined(CanIfConf_CanIfTxPduCfg_BodyNm) */

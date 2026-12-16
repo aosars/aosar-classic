@@ -45,6 +45,16 @@ typedef struct
 
 extern CanIf_ChannelType CanIf_Channel;
 
+/** @brief Both real and simulated transmission allow upper confirmations. */
+static inline boolean CanIf_TxEnabled(CanIf_PduModeType mode)
+{
+#if CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+    return mode == CANIF_ONLINE || mode == CANIF_TX_OFFLINE_ACTIVE;
+#else
+    return mode == CANIF_ONLINE;
+#endif /* CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
+}
+
 #if CANIF_TX_PDU_COUNT > 0u
 /**
  * @brief Release an accepted request before notifying the upper layer.

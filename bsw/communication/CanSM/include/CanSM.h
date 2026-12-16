@@ -11,6 +11,7 @@
 
 #include "Aosar_Version.h" /* IWYU pragma: export */
 
+#include "CanSM_Cfg.h"
 #include "ComStack_Types.h"
 #include "Rte_ComM_Type.h"
 #include "Std_Types.h"
@@ -79,6 +80,20 @@ void CanSM_Init(const CanSM_ConfigType *ConfigPtr);
  * @see SWS_CanSM_91001, SWS_CanSM_00660
  */
 void CanSM_DeInit(void);
+
+#if CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+/**
+ * @brief Switch the ECU between real and simulated transmission.
+ * @param[in] CanSM_Passive TRUE for passive operation, FALSE for active.
+ * @retval E_OK All eligible channels use the requested mode.
+ * @retval E_NOT_OK Not initialized or a CanIf operation failed.
+ * @note Synchronous, non-reentrant. Blocked channels stay blocked.
+ *       A failed switch may be partial. Repeat the request to retry.
+ * @warning Calls before initialization stop through Det when enabled.
+ * @see SWS_CanSM_00644, SWS_CanSM_00649, SWS_CanSM_00650
+ */
+Std_ReturnType CanSM_SetEcuPassive(boolean CanSM_Passive);
+#endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
 
 /**
  * @brief Accept an EcuM trigger to start wakeup validation.

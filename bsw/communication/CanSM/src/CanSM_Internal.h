@@ -109,6 +109,10 @@ static inline boolean CanSM_ShuttingDown(CanSM_PhaseType phase)
     return phase >= CANSM_CLEAR_WUF && phase <= CANSM_CHECK_TIMEOUT;
 }
 
+#if CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+/** @brief Serial ECU-wide request, reset to active by CanSM_Init. */
+extern boolean CanSM_EcuPassive;
+#endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
 /* The serial host task owns the network and controller state. Init
  * binds the zeroed state to the tables. DeInit clears the networks. */
 extern CanSM_NetworkType CanSM_Networks[CANSM_NETWORK_COUNT];

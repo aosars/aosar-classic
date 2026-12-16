@@ -155,8 +155,8 @@ static boolean CanSM_SetPdus(const CanSM_NetworkType *net,
     for (uint32 i = 0u; i < net->Config->ControllerCount; ++i) {
         if (CanIf_SetPduMode(net->Controllers[i].Id, mode) != E_OK) {
             /* Do not leave a partially enabled transmit path. */
-            if (mode == CANIF_ONLINE) {
-                for (uint32 j = 0u; j < i; ++j) {
+            if (mode != CANIF_TX_OFFLINE) {
+                for (uint32 j = 0u; j < net->Config->ControllerCount; ++j) {
                     (void)CanIf_SetPduMode(net->Controllers[j].Id,
                                            CANIF_TX_OFFLINE);
                 }
@@ -331,8 +331,16 @@ static void CanSM_Shutdown(CanSM_NetworkType *net)
 static void CanSM_EnterFull(CanSM_NetworkType *net, boolean recovered)
 {
     const NetworkHandleType handle = net->Config->Handle;
+    CanIf_PduModeType mode = CANIF_ONLINE;
+#if CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+    /* Both initial Full and bus-off recovery honor the ECU request
+     * before notifying observers (SWS_CanSM_00647, SWS_CanSM_00648). */
+    if (CanSM_EcuPassive) {
+        mode = CANIF_TX_OFFLINE_ACTIVE;
+    }
+#endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
     /* Changing the requested mode must not shorten a Full fault delay. */
-    if (net->RecoveryTicks != 0u || !CanSM_SetPdus(net, CANIF_ONLINE)) {
+    if (net->RecoveryTicks != 0u || !CanSM_SetPdus(net, mode)) {
         return;
     }
     net->Phase = CANSM_BUS_OFF_CHECK;
@@ -552,6 +560,12 @@ static void CanSM_RecoverTimeout(CanSM_NetworkType *net)
     if (!CanSM_RestartControllers(net) || !CanSM_SetPdus(net, CANIF_ONLINE)) {
         return;
     }
+#if CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+    /* Reapply passive mode before the next sender runs. */
+    if (CanSM_EcuPassive && !CanSM_SetPdus(net, CANIF_TX_OFFLINE_ACTIVE)) {
+        return;
+    }
+#endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
     if (net->Requested == COMM_SILENT_COMMUNICATION) {
         CanSM_EnterSilent(net);
     } else {

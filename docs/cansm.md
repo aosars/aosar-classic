@@ -123,11 +123,13 @@ old frames and leaves [RX-07](rx-contract.md) ingress under explicit control.
   The controller notification remains draft. In `NO_BUS_OFF`,
   [`CanSM_TxTimeoutException`][timeout] stops and restarts controllers, restores
   `CANIF_ONLINE` and returns to the same substate. A pending Silent request
-  then completes without waiting for the lost confirmation.
+  then completes without waiting for the lost confirmation. Reapply passive mode
+  before the next send.
   Handle `Nm_TxTimeoutException` and Com deadlines separately.
 - **[ECU passive mode][passive]** — `CanSM_SetEcuPassive` switches only between
-  `CANIF_ONLINE` and `CANIF_TX_OFFLINE_ACTIVE`. In passive mode, online in the
-  table means simulated transmission with reception enabled.
+  `CANIF_ONLINE` and `CANIF_TX_OFFLINE_ACTIVE`. The host starts active.
+  While passive, Full entry and recovery restore simulated Tx with Rx enabled.
+  A simulated confirmation does not satisfy bus-off confirmation polling.
 - **[Baud rate][baud]** — `CanSM_SetBaudrate` requires Full. Start the change
   from `NO_BUS_OFF`. Notify BswM and try `CanIf_SetBaudrate` on each controller.
   If any fails, stop all, notify ComM No, set the rate and restart. Both paths
@@ -135,12 +137,12 @@ old frames and leaves [RX-07](rx-contract.md) ingress under explicit control.
 
 ## Acceptance contract
 
-SM-01 through SM-15 and SM-18 pass on the host. The [driver tests](../tests/acceptance/test_cansm.c)
+SM-01 through SM-16 and SM-18 pass on the host. The [driver tests](../tests/acceptance/test_cansm.c)
 cover Classical CAN, CAN FD and both NM protocols. The [controlled tests](../tests/unit/CanSM/test_wait.c)
 use two networks, three controllers and a Dem observer to check timing,
 event order and isolation. SM-15 simulates the CanIf transceiver services,
 observes the CanNm notification and injects the Tx timeout at the CanSM API.
-SM-16 and SM-17 remain open.
+SM-17 remains open.
 
 | ID | Scenario and pass condition |
 | --- | --- |

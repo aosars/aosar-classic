@@ -289,7 +289,11 @@ static void CanNm_Tick(PduIdType id)
                                0xFFu,       0xFFu,
                                0xFFu,       0xFFu };
             const PduInfoType pdu = { bytes, NULL_PTR, sizeof(bytes) };
-            channel->Pending = LSduR_CanNmTransmit(id, &pdu) == E_OK;
+            /* Passive CanIf may confirm inside the transmit call. */
+            channel->Pending = TRUE;
+            if (LSduR_CanNmTransmit(id, &pdu) != E_OK) {
+                channel->Pending = FALSE;
+            }
         }
     }
     if (channel->State == NM_STATE_REPEAT_MESSAGE && --channel->Repeat == 0u) {

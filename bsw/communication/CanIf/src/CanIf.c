@@ -105,7 +105,7 @@ void CanIf_FinishTx(PduIdType id, Std_ReturnType result)
         CanIf_Channel.TxConfirmation = CANIF_TX_RX_NOTIFICATION;
     }
 #endif /* CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON */
-    if (result == E_NOT_OK || CanIf_Channel.PduMode == CANIF_ONLINE) {
+    if (result == E_NOT_OK || CanIf_TxEnabled(CanIf_Channel.PduMode)) {
         notify(CanIf_TxPdus[id].ConfirmationId, result);
     }
 }
@@ -201,7 +201,7 @@ static void CanIf_HandleStop(void)
      * can observe the stop (SWS_CANIF_00739). */
     CanIf_Channel.ControllerMode = CAN_CS_STOPPED;
     /* An unsolicited wake-up indication alone must not enable reception. */
-    if (CanIf_Channel.PduMode == CANIF_ONLINE) {
+    if (CanIf_TxEnabled(CanIf_Channel.PduMode)) {
         CanIf_Channel.PduMode = CANIF_TX_OFFLINE;
     }
 #if CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON
@@ -278,7 +278,7 @@ Std_ReturnType CanIf_SetPduMode(uint8 ControllerId,
         return E_NOT_OK;
     }
     if (PduModeRequest != CANIF_OFFLINE && PduModeRequest != CANIF_TX_OFFLINE &&
-        PduModeRequest != CANIF_ONLINE) {
+        !CanIf_TxEnabled(PduModeRequest)) {
         CANIF_REPORT(CANIF_SID_SET_PDU_MODE, CANIF_E_PARAM_PDU_MODE);
         return E_NOT_OK;
     }

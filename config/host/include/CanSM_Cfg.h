@@ -25,6 +25,14 @@
 #define CANSM_MODE_REQUEST_REPETITION_TIME_MS 20u
 #define CANSM_MODE_REQUEST_REPETITION_MAX     2u
 
+/**
+ * @brief ECU passive mode requires CanIf support.
+ * @see ECUC_CanSM_00349
+ */
+#ifndef CANSM_TX_OFFLINE_ACTIVE_SUPPORT
+#define CANSM_TX_OFFLINE_ACTIVE_SUPPORT STD_ON
+#endif /* !defined(CANSM_TX_OFFLINE_ACTIVE_SUPPORT) */
+
 /** @brief Optional host transceiver supplied by the integration. */
 #ifndef CANSM_TRCV_SUPPORT
 #define CANSM_TRCV_SUPPORT STD_OFF

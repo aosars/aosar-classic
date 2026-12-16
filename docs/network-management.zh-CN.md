@@ -31,7 +31,8 @@ NM 使用 8 字节经典 CAN 帧。LSduR 在 CanIf 和 BusNm 之间直接转发�
 [主机准备](host-runtime.zh-CN.md)完成后调用 `Nm_Init`，再按配置调用
 `CanNm_Init`、`OsekNm_Init`。启动控制器并设置 `CANIF_ONLINE`。
 周期调用已启用协议的 `CanNm_MainFunction`、`OsekNm_MainFunction`。
-复位前需异步完成已接受的发送，或停止控制器并派发失败确认。尚无独立的确认丢失监控。
+被动模式下同步确认发送。复位前需异步完成待发硬件请求，或停止控制器并派发失败确认。
+尚无独立的确认丢失监控。
 
 `Nm_NetworkRequest` 请求保持唤醒，`Nm_NetworkRelease` 允许休眠，
 `Nm_GetState` 查询通道状态。总线休眠时收到报文会上报网络启动，

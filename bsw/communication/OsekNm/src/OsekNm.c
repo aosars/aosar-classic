@@ -313,9 +313,8 @@ static void OsekNm_Tick(PduIdType id)
         data[1] |= OSEKNM_SLEEP_IND;
     }
     const PduInfoType pdu = { data, NULL_PTR, sizeof(data) };
-    if (LSduR_OsekNmTransmit(id, &pdu) != E_OK) {
-        return;
-    }
+    /* An inline confirmation may advance sleep negotiation and replace
+     * the next delay. Publish the accepted state before calling out. */
     channel->Pending = TRUE;
     channel->InFlight = data[1];
     if (kind == OSEKNM_ALIVE) {
@@ -326,6 +325,12 @@ static void OsekNm_Tick(PduIdType id)
         channel->Delay = cfg->Timing.Osek.Maximum;
     } else {
         channel->Delay = cfg->Timing.Osek.Error;
+    }
+    if (LSduR_OsekNmTransmit(id, &pdu) != E_OK) {
+        channel->Pending = FALSE;
+        channel->InFlight = 0u;
+        channel->Next = kind;
+        channel->Delay = 0u;
     }
 }
 

@@ -98,20 +98,22 @@ CanIf 置 `CANIF_TX_OFFLINE`，清发送缓存和该控制器的确认轮询记�
 - **PN**　收发器 PN 可用时通知 `CanNm_ConfirmPnAvailability`，控制器通知仍为草案。
   在 `NO_BUS_OFF` 收到 [`CanSM_TxTimeoutException`][timeout] 时停止、重启控制器，
   恢复 `CANIF_ONLINE` 后处理待执行的 Silent 请求，无需等待丢失的发送确认。
+  若 ECU 被动，在下一次发送前重新应用被动模式。
   此过程与 `Nm_TxTimeoutException` 和 Com 超时分别处理。
 - **[ECU 被动模式][passive]**　`CanSM_SetEcuPassive` 只在 `CANIF_ONLINE` 和
-  `CANIF_TX_OFFLINE_ACTIVE` 间切换。被动时表中的在线表示模拟发送，仍可接收。
+  `CANIF_TX_OFFLINE_ACTIVE` 间切换。主机初始为主动模式。被动时进入 Full 或恢复发送
+  均使用模拟发送，仍可接收。模拟确认不计入 Bus-off 恢复的发送确认轮询。
 - **[波特率][baud]**　`CanSM_SetBaudrate` 要求 Full，从 `NO_BUS_OFF` 进入切换。
   通知 BswM 后逐个调用 `CanIf_SetBaudrate`。任一失败则全部停止、通知 ComM No、设置并重启。
   两条路径均按最新受理请求进入关闭准备、Full 或 Silent。
 
 ## 验收契约
 
-主机已通过 SM-01 至 SM-15 和 SM-18。[驱动集成验收](../tests/acceptance/test_cansm.c)
+主机已通过 SM-01 至 SM-16 和 SM-18。[驱动集成验收](../tests/acceptance/test_cansm.c)
 覆盖经典 CAN、CAN FD 和两种 NM。[模拟测试](../tests/unit/CanSM/test_wait.c)
 用两个网络、三个控制器和 Dem 测试替身验证时序、通知顺序及隔离。
 SM-15 模拟 CanIf 收发器服务，检查发往 CanNm 的通知，并从 CanSM 接口注入发送超时异常。
-SM-16 和 SM-17 待验收。
+SM-17 待验收。
 
 | 编号 | 场景与通过条件 |
 | --- | --- |

@@ -49,7 +49,7 @@ typedef enum
 {
     CANIF_OFFLINE = 0x00,           /**< Block both directions. */
     CANIF_TX_OFFLINE = 0x01,        /**< Permit reception when started. */
-    CANIF_TX_OFFLINE_ACTIVE = 0x02, /**< Unsupported by the host. */
+    CANIF_TX_OFFLINE_ACTIVE = 0x02, /**< Simulate Tx while receiving. */
     CANIF_ONLINE = 0x03             /**< Permit both directions when started. */
 } CanIf_PduModeType;
 
@@ -131,8 +131,8 @@ void CanIf_ControllerBusOff(uint8 ControllerId);
  * @param[in] ControllerId Configured controller handle.
  * @param[in] ControllerMode CAN_CS_STARTED, CAN_CS_STOPPED or CAN_CS_SLEEP.
  * @pre Stop the controller before sleep. Serialize all driver events.
- * @note Sleep selects CANIF_OFFLINE. A stop changes CANIF_ONLINE to
- *       CANIF_TX_OFFLINE and reports E_NOT_OK once per outstanding write.
+ * @note Sleep selects CANIF_OFFLINE. A stop blocks real and simulated Tx
+ *       with CANIF_TX_OFFLINE and fails each outstanding write once.
  * @warning Uninitialized or invalid calls leave the state unchanged and
  *          stop execution if development detection is on.
  * @note Deliver each valid indication to the configured upper layer after
@@ -146,7 +146,7 @@ void CanIf_ControllerModeIndication(uint8 ControllerId,
  * @brief Select a PDU mode for the started controller.
  *
  * @param[in] ControllerId Configured controller handle.
- * @param[in] PduModeRequest CANIF_OFFLINE, CANIF_TX_OFFLINE or CANIF_ONLINE.
+ * @param[in] PduModeRequest Requested mode, subject to configured support.
  * @retval E_OK The mode was applied.
  * @retval E_NOT_OK The request was rejected. The previous mode is retained.
  * @note Close ingress and drain writes before a planned mode change.
@@ -204,20 +204,20 @@ void CanIf_RxIndication(const Can_HwType *Mailbox,
                         const PduInfoType *PduInfoPtr);
 
 /**
- * @brief Submit a standard Classical CAN or CAN FD frame directly.
+ * @brief Submit a Classical CAN or CAN FD frame for real or simulated Tx.
  *
  * @param[in] TxPduId CanIf transmit handle for the selected HTH and CAN ID.
  * @param[in] PduInfoPtr Non-null descriptor and payload borrowed until return.
  *                       SduLength is 1 to the configured maximum, at most
  *                       8 bytes for Classical CAN or 64 for CAN FD.
- * @retval E_OK Driver accepted the frame for asynchronous transmission.
+ * @retval E_OK Driver accepted the write or CanIf confirmed it inline.
  * @retval E_NOT_OK Invalid request, inactive channel or driver rejection.
- * @note Reentrant for different TxPduId values only. The serial host
- *       requires CAN_CS_STARTED and CANIF_ONLINE. One outstanding write
- *       per handle, without software buffering.
+ * @note Reentrant for different TxPduId values only. Requires CAN_CS_STARTED.
+ *       CANIF_ONLINE allows one outstanding hardware write per handle.
+ *       CANIF_TX_OFFLINE_ACTIVE confirms immediately without a driver call.
  * @warning Invalid length raises a runtime report. Development errors
  *          terminate execution on the host when detection is enabled.
- * @see SWS_CANIF_00005
+ * @see SWS_CANIF_00005, SWS_CANIF_00072
  */
 Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr);
 

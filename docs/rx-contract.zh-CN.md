@@ -36,8 +36,8 @@ LSduR 条款仍为草案。串行主机无法验证重入性。
 [`CanIf_ControllerModeIndication`](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=120)
 通知实际控制器状态。仅在 `CAN_CS_STARTED` 时接受
 [`CanIf_SetPduMode`](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=89)
-请求。纯接收使用 `CANIF_TX_OFFLINE`，`CANIF_ONLINE` 允许收发。当前不支持
-`CANIF_TX_OFFLINE_ACTIVE`。控制器停止或休眠时禁止交付，休眠时 PDU 模式回到离线。
+请求。纯接收使用 `CANIF_TX_OFFLINE`，`CANIF_ONLINE` 允许收发。
+`CANIF_TX_OFFLINE_ACTIVE` 允许接收并模拟发送。控制器停止或休眠时禁止交付，休眠时 PDU 模式回到离线。
 
 匹配前过滤 FD 帧和扩展帧。有效 HRH 未命中时静默过滤。命中后长度小于 `MinLength` 或超过 8 字节，则拒绝该帧，
 即使关闭开发检测也要报告一次 `CANIF_E_INVALID_DATA_LENGTH`。

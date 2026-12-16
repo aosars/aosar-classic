@@ -33,7 +33,9 @@ CAN FD 支持 1～64 字节。短帧也按配置的 CAN ID 选择格式。
 
 ## 拒绝与恢复
 
-- 仅在 `CAN_CS_STARTED` 且 `CANIF_ONLINE` 时允许发送。
+- 控制器处于 `CAN_CS_STARTED` 时，[`CANIF_TX_OFFLINE_ACTIVE`][simulate] 对有效请求
+  在 `CanIf_Transmit` 返回前经 LSduR 上报成功，不占用邮箱，不影响已有硬件请求和发送确认轮询记录。
+- 仅在 `CAN_CS_STARTED` 且 `CANIF_ONLINE` 时允许硬件发送。
   [关闭软件发送缓冲][busy]后，驱动返回 `CAN_BUSY` 或 `E_NOT_OK` 时，
   CanIf 均返回 `E_NOT_OK`。拒绝请求不产生确认，也不影响已有请求。
   每个句柄最多一笔待确认请求。仅在 `CANIF_OFFLINE` 下尝试发送时报告 `CANIF_E_STOPPED`。
@@ -126,6 +128,7 @@ CAN FD 支持 1～64 字节。短帧也按配置的 CAN ID 选择格式。
 [confirm]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=111
 [dm]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=51
 [cancel]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=159
+[simulate]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=58
 [offline]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=57
 [stop]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=51
 [busoff]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANDriver.pdf#page=35

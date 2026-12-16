@@ -12,6 +12,9 @@
 #include "CanSM_Internal.h"
 #include "CanSM_NetworkConfig.h"
 #include "CanIf_Cfg.h"
+#if CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+#include "CanIf.h"
+#endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
 #include "ComStack_Types.h"
 #include "Rte_ComM_Type.h"
 
@@ -23,6 +26,7 @@
 #define CANSM_SID_TX_TIMEOUT      0x0Bu
 #define CANSM_SID_START_WAKEUP    0x11u
 #define CANSM_SID_STOP_WAKEUP     0x12u
+#define CANSM_SID_SET_ECU_PASSIVE 0x13u
 #define CANSM_SID_DEINIT          0x14u
 #define CANSM_SID_REQUEST         0x40u
 #define CANSM_SID_GET_MODE        0x41u
@@ -31,6 +35,10 @@
 #define CANSM_SID_CONTROLLER_MODE 0x07u
 /** @} */
 
+#if CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+_Static_assert(CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON,
+               "ECU passive mode requires CanIf Tx offline active support");
+#endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
 _Static_assert(CANSM_NETWORK_COUNT > 0u &&
                    CANSM_NETWORK_COUNT <= CANSM_CONTROLLER_COUNT &&
                    CANSM_CONTROLLER_COUNT <= 256u,
@@ -41,6 +49,9 @@ _Static_assert(CANSM_NETWORK_COUNT > 0u &&
 
 CanSM_NetworkType CanSM_Networks[CANSM_NETWORK_COUNT];
 static CanSM_ControllerType CanSM_Controllers[CANSM_CONTROLLER_COUNT];
+#if CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+boolean CanSM_EcuPassive;
+#endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
 
 #define CANSM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "CanSM_MemMap.h" /* IWYU pragma: keep */
@@ -92,6 +103,9 @@ void CanSM_Init(const CanSM_ConfigType *ConfigPtr)
         return;
     }
 
+#if CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+    CanSM_EcuPassive = FALSE;
+#endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
     uint32 offset = 0u;
     for (uint32 i = 0u; i < CANSM_NETWORK_COUNT; ++i) {
         const CanSM_NetworkConfigType *cfg = &CanSM_NetworkConfigs[i];
@@ -125,6 +139,34 @@ void CanSM_DeInit(void)
         CanSM_Networks[i] = (CanSM_NetworkType){ 0 };
     }
 }
+
+#if CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+Std_ReturnType CanSM_SetEcuPassive(boolean CanSM_Passive)
+{
+    if (CanSM_Networks[0].Phase == CANSM_UNINITIALIZED) {
+        CANSM_REPORT(CANSM_SID_SET_ECU_PASSIVE, CANSM_E_UNINIT);
+        return E_NOT_OK;
+    }
+
+    /* Query actual gates even on a repeated request. A previous switch
+     * may have failed on only some controllers (SWS_CanSM_00656). */
+    CanSM_EcuPassive = CanSM_Passive;
+    const CanIf_PduModeType from =
+        CanSM_Passive ? CANIF_ONLINE : CANIF_TX_OFFLINE_ACTIVE;
+    const CanIf_PduModeType to =
+        CanSM_Passive ? CANIF_TX_OFFLINE_ACTIVE : CANIF_ONLINE;
+    Std_ReturnType result = E_OK;
+    for (uint32 i = 0u; i < CANSM_CONTROLLER_COUNT; ++i) {
+        const uint8 id = CanSM_ControllerIds[i];
+        CanIf_PduModeType mode;
+        if (CanIf_GetPduMode(id, &mode) != E_OK ||
+            (mode == from && CanIf_SetPduMode(id, to) != E_OK)) {
+            result = E_NOT_OK;
+        }
+    }
+    return result;
+}
+#endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
 
 static CanSM_NetworkType *CanSM_FindNetwork(NetworkHandleType network,
                                             uint8 serviceId)

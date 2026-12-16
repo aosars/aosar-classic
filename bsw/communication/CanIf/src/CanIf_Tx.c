@@ -70,14 +70,24 @@ Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
         return E_NOT_OK;
     }
     if (CanIf_Channel.ControllerMode != CAN_CS_STARTED ||
-        CanIf_Channel.PduMode != CANIF_ONLINE) {
+        !CanIf_TxEnabled(CanIf_Channel.PduMode)) {
         return E_NOT_OK;
     }
 
     const CanIf_TxPduConfigType *frame = &CanIf_TxPdus[TxPduId];
 
-    if (!CanIf_CheckTxLength(frame, PduInfoPtr->SduLength) ||
-        CanIf_Channel.Pending[TxPduId]) {
+    if (!CanIf_CheckTxLength(frame, PduInfoPtr->SduLength)) {
+        return E_NOT_OK;
+    }
+#if CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+    if (CanIf_Channel.PduMode == CANIF_TX_OFFLINE_ACTIVE) {
+        /* Confirm inline without disturbing a previous hardware write
+         * or qualifying bus-off recovery (SWS_CANIF_00072, SWS_CANIF_00740). */
+        LSduR_CanIfTxConfirmation(frame->ConfirmationId, E_OK);
+        return E_OK;
+    }
+#endif /* CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
+    if (CanIf_Channel.Pending[TxPduId]) {
         return E_NOT_OK;
     }
 

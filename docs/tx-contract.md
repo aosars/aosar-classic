@@ -41,7 +41,10 @@ The [C99 caller](../tests/consumer/receiver.c) verifies a 64-byte CAN FD frame.
 
 ## Rejection and recovery
 
-- Only `CAN_CS_STARTED` with `CANIF_ONLINE` permits transmission. With
+- With `CAN_CS_STARTED`, [`CANIF_TX_OFFLINE_ACTIVE`][simulate] confirms valid
+  requests through LSduR before `CanIf_Transmit` returns. It leaves the
+  mailbox, earlier hardware writes and confirmation polling history untouched.
+- Only `CAN_CS_STARTED` with `CANIF_ONLINE` permits hardware writes. With
   [software buffering disabled][busy], `CAN_BUSY` and `E_NOT_OK` from the
   driver both yield `E_NOT_OK` from CanIf. Rejection creates no confirmation
   and leaves any earlier request intact. Each handle permits one outstanding
@@ -159,6 +162,7 @@ B was sent.
 [confirm]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=111
 [dm]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=51
 [cancel]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=159
+[simulate]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=58
 [offline]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=57
 [stop]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=51
 [busoff]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANDriver.pdf#page=35

@@ -122,6 +122,7 @@ typedef struct
 } test_controller;
 
 static test_controller controllers[5];
+static boolean reject_passive;
 static unsigned failed[3];
 static unsigned passed[3];
 static uint8 delay;
@@ -235,13 +236,25 @@ Std_ReturnType CanIf_SetControllerMode(uint8 ControllerId,
     return E_OK;
 }
 
+#if CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+Std_ReturnType CanIf_GetPduMode(uint8 ControllerId, CanIf_PduModeType *mode)
+{
+    check_controller(ControllerId);
+    TEST_ASSERT_NOT_NULL(mode);
+    *mode = controllers[ControllerId].gate;
+    return E_OK;
+}
+#endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
+
 Std_ReturnType CanIf_SetPduMode(uint8 ControllerId,
                                 CanIf_PduModeType PduModeRequest)
 {
     check_controller(ControllerId);
     TEST_ASSERT_EQUAL_INT(CAN_CS_STARTED, controllers[ControllerId].mode);
-    if (ControllerId == 4u && reject_silent &&
-        PduModeRequest == CANIF_TX_OFFLINE) {
+    if ((reject_passive && ControllerId == 1u &&
+         PduModeRequest == CANIF_TX_OFFLINE_ACTIVE) ||
+        (reject_silent && ControllerId == 4u &&
+         PduModeRequest == CANIF_TX_OFFLINE)) {
         return E_NOT_OK;
     }
     controllers[ControllerId].gate = PduModeRequest;
@@ -308,6 +321,7 @@ void setUp(void)
     host_det_clear();
     hold_clear = hold_normal = hold_sleep = hold_check = FALSE;
     steps = available = peer_closed = 0u;
+    reject_passive = FALSE;
     reject_stop = FALSE;
     reject_silent = FALSE;
     silent_entries = 0u;
@@ -465,10 +479,12 @@ static void test_full_replaces_partial_silent(void)
     tick(2u);
     check_mode(COMM_FULL_COMMUNICATION);
     TEST_ASSERT_EQUAL_UINT(1u, silent_entries);
+    TEST_ASSERT_EQUAL_INT(CANIF_TX_OFFLINE, controllers[1].gate);
+    TEST_ASSERT_EQUAL_INT(CANIF_ONLINE, controllers[4].gate);
     reject_silent = FALSE;
     request(COMM_FULL_COMMUNICATION);
     CanSM_MainFunction();
-    TEST_ASSERT_EQUAL_UINT(4u, online);
+    TEST_ASSERT_EQUAL_INT(CANIF_ONLINE, controllers[1].gate);
     TEST_ASSERT_EQUAL_INT(CANIF_ONLINE, controllers[4].gate);
 }
 
@@ -789,6 +805,33 @@ static void test_pn_missing_sleep_indication(void)
     TEST_ASSERT_EQUAL_UINT(1u, host_det_count());
 }
 
+#if CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+static void test_passive_uses_each_controller_gate(void)
+{
+    inline_start = TRUE;
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            CanSM_RequestComMode(7u, COMM_FULL_COMMUNICATION));
+    CanSM_MainFunction();
+    /* One controller is blocked even though both networks are Full. */
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetPduMode(4u, CANIF_TX_OFFLINE));
+    reject_passive = TRUE;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanSM_SetEcuPassive(TRUE));
+    TEST_ASSERT_EQUAL_INT(CANIF_ONLINE, controllers[1].gate);
+    TEST_ASSERT_EQUAL_INT(CANIF_TX_OFFLINE_ACTIVE, controllers[2].gate);
+    reject_passive = FALSE;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanSM_SetEcuPassive(TRUE));
+    TEST_ASSERT_EQUAL_INT(CANIF_TX_OFFLINE_ACTIVE, controllers[1].gate);
+    TEST_ASSERT_EQUAL_INT(CANIF_TX_OFFLINE, controllers[4].gate);
+    TEST_ASSERT_EQUAL_INT(CANIF_TX_OFFLINE_ACTIVE, controllers[2].gate);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanSM_SetEcuPassive(FALSE));
+    TEST_ASSERT_EQUAL_INT(CANIF_ONLINE, controllers[1].gate);
+    TEST_ASSERT_EQUAL_INT(CANIF_TX_OFFLINE, controllers[4].gate);
+    TEST_ASSERT_EQUAL_INT(CANIF_ONLINE, controllers[2].gate);
+    TEST_ASSERT_EQUAL_UINT(1u, full);
+    TEST_ASSERT_EQUAL_UINT(1u, peer_full);
+}
+#endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
+
 static void test_tx_timeout_restarts_one_network(void)
 {
     inline_start = TRUE;
@@ -831,6 +874,15 @@ static void test_tx_timeout_restarts_one_network(void)
     TEST_ASSERT_EQUAL_UINT(4u, online);
     TEST_ASSERT_EQUAL_UINT(1u, full);
     TEST_ASSERT_EQUAL_UINT(0u, delay_calls);
+#if CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+    inline_start = TRUE;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanSM_SetEcuPassive(TRUE));
+    CanSM_TxTimeoutException(9u);
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(6u, online);
+    TEST_ASSERT_EQUAL_INT(CANIF_TX_OFFLINE_ACTIVE, controllers[1].gate);
+    TEST_ASSERT_EQUAL_INT(CANIF_TX_OFFLINE_ACTIVE, controllers[4].gate);
+#endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
 }
 
 int main(void)
@@ -852,6 +904,9 @@ int main(void)
     RUN_TEST(test_wakeup_after_rejected_stop);
     RUN_TEST(test_pn_sleep_and_flag_timeout);
     RUN_TEST(test_pn_missing_sleep_indication);
+#if CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+    RUN_TEST(test_passive_uses_each_controller_gate);
+#endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
     RUN_TEST(test_tx_timeout_restarts_one_network);
     return UNITY_END();
 }

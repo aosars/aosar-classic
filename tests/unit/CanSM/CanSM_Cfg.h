@@ -11,6 +11,14 @@
 
 #include "Std_Types.h" /* IWYU pragma: export */
 
+/**
+ * @brief ECU passive mode requires CanIf support.
+ * @see ECUC_CanSM_00349
+ */
+#ifndef CANSM_TX_OFFLINE_ACTIVE_SUPPORT
+#define CANSM_TX_OFFLINE_ACTIVE_SUPPORT STD_ON
+#endif /* !defined(CANSM_TX_OFFLINE_ACTIVE_SUPPORT) */
+
 #define CANSM_NETWORK_HANDLE                  9u
 #define CANSM_NETWORK_COUNT                   2u
 #define CANSM_CONTROLLER_COUNT                3u

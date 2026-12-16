@@ -34,9 +34,10 @@ directly between CanIf and BusNm, bypassing PduR and Com.
 After [host preparation](host-runtime.md), call `Nm_Init`, then
 `CanNm_Init` and/or `OsekNm_Init` for the configured protocols. Start the
 controller and set `CANIF_ONLINE`. Call `CanNm_MainFunction` and
-`OsekNm_MainFunction` periodically for the enabled protocols. Complete
-accepted frames asynchronously or stop the controller to fail them before
-resetting state. There is no independent lost-confirmation watchdog.
+`OsekNm_MainFunction` periodically for the enabled protocols. Passive mode
+confirms sends inline. Before reset, complete pending hardware writes
+asynchronously or stop the controller to fail them. There is no independent
+lost-confirmation watchdog.
 
 Use `Nm_NetworkRequest` to stay awake, `Nm_NetworkRelease` to allow sleep
 and `Nm_GetState` to observe the channel. A frame in bus sleep signals network

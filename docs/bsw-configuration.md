@@ -77,7 +77,9 @@ as in the [C99 example](../tests/support/host_pn.c).
 - Set `CanSMMainFunctionTimePeriod`, `CanSMModeRequestRepetitionMax` and
   `CanSMModeRequestRepetitionTime` globally. The host rounds up to whole
   periods, preserves zero delay and rejects overflow. Require a positive
-  period. Configure baud changes, passive mode and development checks per ECU.
+  period. Configure baud changes and development checks per ECU.
+  Both hosts enable `CANSM_TX_OFFLINE_ACTIVE_SUPPORT`, which requires
+  `CANIF_TX_OFFLINE_ACTIVE_SUPPORT`. Disable the former to omit `CanSM_SetEcuPassive`.
   `CanSMPncSupport` requires `ComMPncSupport`.
 - Each `CanSMManagerNetwork` uses `CanSMComMNetworkHandleRef` to reference one
   channel, at least one `CanSMControllerId`, at most one `CanSMTransceiverId`

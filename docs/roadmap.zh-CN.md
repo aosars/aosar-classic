@@ -39,9 +39,9 @@ Com、PduR、LSduR、CanIf 和 Det 已在主机上实现部分功能。SchM 提�
 
 ## 下一步 · CanSM 主机验收
 
-主机已通过 [CanSM 验收契约](cansm.zh-CN.md#验收契约)中的 SM-01 至 SM-15 和 SM-18，
-包括 Bus-off 自动恢复、唤醒验证、PN 关闭和发送超时异常恢复。
-下一步验证被动模式和改速（SM-16 和 SM-17）。
+主机已通过 [CanSM 验收契约](cansm.zh-CN.md#验收契约)中的 SM-01 至 SM-16 和 SM-18，
+包括 Bus-off 自动恢复、唤醒验证、PN 关闭、发送超时异常恢复和 ECU 被动模式。
+下一步验证改速（SM-17）。
 
 ## 配置自动化
 

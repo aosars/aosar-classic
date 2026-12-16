@@ -62,7 +62,9 @@ Nm 和各 BusNm 共用只读通道表。
 
 - 全局配置 `CanSMMainFunctionTimePeriod`、`CanSMModeRequestRepetitionMax`、
   `CanSMModeRequestRepetitionTime`。主函数周期必须为正。主机将时长向上取整为周期数，保留零延时，拒绝溢出。
-  改速、被动模式和开发错误检测按 ECU 能力选择。`CanSMPncSupport` 依赖 `ComMPncSupport`。
+  改速和开发错误检测按 ECU 能力选择。两套配置均启用 `CANSM_TX_OFFLINE_ACTIVE_SUPPORT`，
+  依赖 `CANIF_TX_OFFLINE_ACTIVE_SUPPORT`。关闭前者时不提供 `CanSM_SetEcuPassive`。
+  `CanSMPncSupport` 依赖 `ComMPncSupport`。
 - 每个 `CanSMManagerNetwork` 通过 `CanSMComMNetworkHandleRef` 引用一个通道，
   绑定至少一个 `CanSMControllerId`、至多一个 `CanSMTransceiverId` 和可选的
   `CANSM_E_BUS_OFF` 事件。主机拒绝重复句柄、未知引用和控制器跨网络归属。

@@ -45,8 +45,8 @@ with
 Only `CAN_CS_STARTED` permits
 [`CanIf_SetPduMode`](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=89).
 Select `CANIF_TX_OFFLINE` for reception or `CANIF_ONLINE` for both directions.
-`CANIF_TX_OFFLINE_ACTIVE` is unsupported. A stopped or
-sleeping controller blocks delivery. Sleep resets the PDU mode to offline.
+`CANIF_TX_OFFLINE_ACTIVE` permits reception and simulates transmission.
+Stopped and sleeping controllers block delivery. Sleep resets the PDU mode to offline.
 
 Filter FD and extended frames before matching. A valid HRH without a matching
 filter is a silent miss. For a match below

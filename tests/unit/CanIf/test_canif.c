@@ -34,6 +34,7 @@ static PduIdType handle;
 static PduLengthType forwarded_length;
 static boolean original;
 static unsigned writes;
+static unsigned successes;
 static unsigned failures[CANIF_TX_PDU_COUNT];
 static Std_ReturnType write_result;
 
@@ -88,6 +89,11 @@ Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo)
 void LSduR_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result)
 {
     TEST_ASSERT_TRUE(TxPduId < CANIF_TX_PDU_COUNT);
+    if (result == E_OK) {
+        TEST_ASSERT_EQUAL_UINT8(0u, TxPduId);
+        ++successes;
+        return;
+    }
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, result);
     ++failures[TxPduId];
 }
@@ -110,6 +116,7 @@ void setUp(void)
     indicated_mode = CAN_CS_UNINIT;
     deliveries = 0u;
     writes = 0u;
+    successes = 0u;
     write_result = E_OK;
     failures[0] = 0u;
     failures[1] = 0u;
@@ -210,6 +217,33 @@ static void test_invalid_lengths_are_not_forwarded(void)
     }
     TEST_ASSERT_FALSE(host_det_overflowed());
     host_det_clear();
+}
+
+static void test_simulation_keeps_pending_hardware_write(void)
+{
+    CanIf_ControllerModeIndication(0u, CAN_CS_STARTED);
+#if CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+    pdu.SduLength = 2u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetPduMode(0u, CANIF_ONLINE));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_Transmit(0u, &pdu));
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            CanIf_SetPduMode(0u, CANIF_TX_OFFLINE_ACTIVE));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_Transmit(0u, &pdu));
+    TEST_ASSERT_EQUAL_UINT(1u, successes);
+    TEST_ASSERT_EQUAL_UINT(1u, writes);
+#if CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON
+    TEST_ASSERT_EQUAL_INT(CANIF_NO_NOTIFICATION,
+                          CanIf_GetTxConfirmationState(0u));
+#endif /* CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON */
+    CanIf_TxConfirmation(0u);
+    CanIf_TxConfirmation(0u);
+    TEST_ASSERT_EQUAL_UINT(2u, successes);
+    CanIf_ControllerModeIndication(0u, CAN_CS_STOPPED);
+    TEST_ASSERT_EQUAL_UINT(0u, failures[0]);
+#elif CANIF_DEV_ERROR_DETECT == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            CanIf_SetPduMode(0u, CANIF_TX_OFFLINE_ACTIVE));
+#endif /* CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
 }
 
 static void test_stop_fails_only_accepted_requests_once(void)
@@ -353,7 +387,7 @@ static int run_stop_case(const char *mode)
     } else if (strcmp(mode, "confirm-id") == 0) {
         CanIf_TxConfirmation(CANIF_TX_PDU_COUNT);
     } else if (strcmp(mode, "mode") == 0) {
-        (void)CanIf_SetPduMode(0u, CANIF_TX_OFFLINE_ACTIVE);
+        (void)CanIf_SetPduMode(0u, (CanIf_PduModeType)0x04u);
     } else if (strcmp(mode, "mailbox") == 0) {
         CanIf_RxIndication(NULL_PTR, &pdu);
     } else if (strcmp(mode, "pdu") == 0) {
@@ -395,7 +429,7 @@ static void test_invalid_input_cannot_dispatch_or_change_mode(void)
     CanIf_TxConfirmation(CANIF_TX_PDU_COUNT);
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_SetPduMode(1u, CANIF_OFFLINE));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
-                            CanIf_SetPduMode(0u, CANIF_TX_OFFLINE_ACTIVE));
+                            CanIf_SetPduMode(0u, (CanIf_PduModeType)0x04u));
     CanIf_RxIndication(NULL_PTR, &pdu);
     CanIf_RxIndication(&mailbox, NULL_PTR);
     pdu.SduDataPtr = NULL_PTR;
@@ -440,6 +474,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_controller_and_pdu_mode_both_gate_reception);
     RUN_TEST(test_filter_precedes_length_check_and_preserves_actual_length);
     RUN_TEST(test_invalid_lengths_are_not_forwarded);
+    RUN_TEST(test_simulation_keeps_pending_hardware_write);
     RUN_TEST(test_stop_fails_only_accepted_requests_once);
     RUN_TEST(test_request_waits_for_indication_and_bus_off_is_distinct);
     RUN_TEST(test_tx_runtime_errors_precede_driver_access);

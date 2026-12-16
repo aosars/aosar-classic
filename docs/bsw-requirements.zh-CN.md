@@ -12,7 +12,7 @@ OS 或并发环境的验证结论。
 
 ## 矩阵读法
 
-548 个独立条目涵盖 178 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
+549 个独立条目涵盖 178 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
 ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。39 个主机绑定按定义去重，
 多个实例只计一次。这些数量不能换算为合规率。未列出的条款仍待评审。
 
@@ -21,11 +21,11 @@ ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调�
 | Com | 139 | 58 | 9 | 34 | 18 | 0 | 82 | 0 | 5 |
 | PduR | 70 | 16 | 4 | 22 | 2 | 0 | 43 | 0 | 3 |
 | LSduR | 93 | 8 | 4 | 28 | 23 | 0 | 39 | 0 | 3 |
-| CanIf | 133 | 72 | 14 | 50 | 13 | 0 | 64 | 0 | 6 |
+| CanIf | 134 | 72 | 14 | 52 | 13 | 0 | 64 | 0 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 38 | 18 | 2 | 9 | 3 | 0 | 23 | 3 | 0 |
 | 跨模块 | 39 | 0 | 0 | 15 | 16 | 0 | 6 | 2 | 0 |
-| 合计 | 548 | 178 | 39 | 175 | 82 | 0 | 264 | 8 | 19 |
+| 合计 | 549 | 178 | 39 | 177 | 82 | 0 | 264 | 8 | 18 |
 
 CSV 逐条标注状态和官方 PDF 页码，并按需列出接口、主机符号和 ECUC 名称。
 下表按主题汇总，每组链接一条代表性条款，单项状态可能不同。
@@ -155,7 +155,7 @@ L10 与 P12 共用版本定义。配置指针使用不透明类型，尚无构�
 | I07 | H | [SWS_CANIF_00007][I07] | 确认与停机清理 |
 | I08 | H | [SWS_CANIF_00003][I08] | 模式请求、查询与总线关闭 |
 | I09 | P | [SWS_CANIF_91006][I09] | 静态配置与错误处理 |
-| I10 | N | [SWS_CANIF_00063][I10] | 缓冲、截断与主动离线 |
+| I10 | N | [SWS_CANIF_00063][I10] | 缓冲与截断 |
 | I11 | P | [SWS_CANIF_00194][I11] | 读回、轮询与动态 ID |
 | I12 | G | [SWS_CANIF_00883][I12] | 按需取数、零拷贝与 CAN XL |
 | I13 | G | [SWS_CANIF_00287][I13] | 收发器、唤醒与部分网络 |
@@ -163,6 +163,7 @@ L10 与 P12 共用版本定义。配置指针使用不透明类型，尚无构�
 | I15 | G | [SWS_CANIF_91005][I15] | 总线镜像与时间戳 |
 | I16 | G | [SWS_CanIf_91019][I16] | CANsec 控制与通知 |
 | I17 | H | [SWS_CANIF_00711][I17] | 模式通知转发 |
+| I18 | H | [SWS_CANIF_00072][I18] | 模拟发送 |
 
 [CanIf][canif] 按控制器、HRH 和 11 位 ID 精确匹配，先过滤 FD 和扩展帧。
 [接收测试][iu]验证不同格式不会因低 11 位相同而误投递。长度下限校验通过后保留实际长度，
@@ -170,7 +171,7 @@ L10 与 P12 共用版本定义。配置指针使用不透明类型，尚无构�
 
 [发送路径][caniftx]检查帧格式长度和配置长度后调用 `Can_Write`，关闭缓冲和截断。
 每个句柄最多有一个待确认请求，邮箱忙不会产生新确认。最短 1 字节为主机限制。
-当前关闭主动离线模式。
+被动模式下 CanIf 直接同步确认，不调用驱动。
 
 [主机][host]通过 CanIf 请求和查询控制器模式。I08 和 I17 分别向 CanSM 转发
 [`CanIf_ControllerBusOff`][bus] 和[`CanIf_ControllerModeIndication`][mode]。
@@ -259,7 +260,7 @@ B09 分别评估预编译表替换、工具配置、链接时和构建后变体�
 
 ## 建议顺序
 
-1. 验证 CanSM 的被动模式和改速。
+1. 验证 CanSM 改速。
 2. 扩展 I05 的 FD 接收和 C06 的接收监控。
 3. 在多任务或硬件验收前关闭 D06、S05 的验证缺口。每次引入配置变体时重审相关 N 项，
    记录适用条件、板卡和测试结果，并继续补录未评审的规范条款。
@@ -351,6 +352,7 @@ B09 分别评估预编译表替换、工具配置、链接时和构建后变体�
 [I15]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=105
 [I16]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=124
 [I17]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=51
+[I18]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=58
 [D01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DefaultErrorTracer.pdf#page=18
 [D02]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DefaultErrorTracer.pdf#page=14
 [D03]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DefaultErrorTracer.pdf#page=19
