@@ -1,0 +1,30 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file Com_Cfg.h
+ * @brief Define Com pre-compile settings for the host ECU.
+ */
+
+#ifndef COM_CFG_H
+#define COM_CFG_H
+
+/* Public switch values expand to STD_ON or STD_OFF. */
+#include "Std_Types.h" /* IWYU pragma: export */
+
+/** @brief Development reports are off by default. */
+#ifndef COM_DEV_ERROR_DETECT
+#define COM_DEV_ERROR_DETECT STD_OFF
+#endif /* !defined(COM_DEV_ERROR_DETECT) */
+
+/** @brief Receive I-PDUs selected by PduR. */
+#define COM_RX_IPDU_COUNT          2u
+#define ComConf_ComIPdu_StatusIPdu 0u
+#define ComConf_ComIPdu_WheelIPdu  1u
+
+/** @brief Signal storage and application handles. */
+#define COM_RX_SIGNAL_COUNT          2u
+#define ComConf_ComSignal_StatusByte 0u
+#define ComConf_ComSignal_WheelByte  1u
+
+#endif /* COM_CFG_H */

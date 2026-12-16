@@ -10,10 +10,42 @@ file(REAL_PATH "${AOSAR_CONFIG_DIR}" ecu_dir
 )
 set(ecu_dir "${ecu_dir}" PARENT_SCOPE)
 
+function(aosar_add_config_headers target)
+    add_library(${target} INTERFACE)
+    target_link_libraries(${target} INTERFACE AOSAR::Types)
+    foreach(module IN LISTS aosar_comm_modules)
+        string(TOUPPER "${module}" prefix)
+        if(AOSAR_${prefix}_DEV_ERROR_DETECT)
+            set(setting STD_ON)
+        else()
+            set(setting STD_OFF)
+        endif()
+        target_compile_definitions(${target} INTERFACE
+            ${prefix}_DEV_ERROR_DETECT=${setting}
+        )
+    endforeach()
+endfunction()
+
+aosar_add_config_headers(aosar_config_headers)
+add_library(AOSAR::ConfigHeaders ALIAS aosar_config_headers)
+
 # The selected ECU supplies the communication types for every consumer.
 set(headers "${ecu_dir}/include")
 target_sources(aosar_types INTERFACE
     FILE_SET HEADERS
     BASE_DIRS "${headers}"
     FILES "${headers}/ComStack_Types.h"
+)
+
+add_library(aosar_host_config OBJECT)
+foreach(module IN LISTS aosar_comm_modules)
+    target_sources(aosar_config_headers INTERFACE
+        FILE_SET HEADERS BASE_DIRS "${headers}"
+        FILES "${headers}/${module}_Cfg.h"
+    )
+    target_sources(aosar_host_config PRIVATE "${ecu_dir}/src/${module}_Cfg.c")
+endforeach()
+aosar_configure_c11(aosar_host_config)
+target_link_libraries(aosar_host_config PRIVATE
+    AOSAR::ConfigHeaders aosar_comm_layouts
 )

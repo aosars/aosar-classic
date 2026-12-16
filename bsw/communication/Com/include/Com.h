@@ -1,0 +1,97 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file Com.h
+ * @brief Declare immediate reception and reads of ungrouped signals.
+ */
+
+#ifndef COM_H
+#define COM_H
+
+#include "ComStack_Types.h"
+#include "Std_Types.h"
+
+/** @brief Reporting module ID for Det. */
+#define COM_MODULE_ID 50u
+
+/** @name Development errors for lifecycle and signal services
+ * @{ */
+#define COM_E_PARAM         0x01u
+#define COM_E_UNINIT        0x02u
+#define COM_E_PARAM_POINTER 0x03u
+#define COM_E_INIT_FAILED   0x04u
+/** @} */
+
+/** @name Signal service results
+ * The serial host never returns COM_BUSY.
+ * @{ */
+#define COM_SERVICE_NOT_AVAILABLE 0x80u
+#define COM_BUSY                  0x81u
+/** @} */
+
+/**
+ * @brief Com signal handle, independent of the receive I-PDU handle.
+ * @see SWS_Com_00820
+ */
+typedef uint16 Com_SignalIdType;
+
+/** @brief Opaque configuration type for the Com initialization interface. */
+typedef struct Com_ConfigType Com_ConfigType;
+
+/**
+ * @brief Load each ungrouped signal's initial value.
+ *
+ * @param[in] config Pass NULL_PTR to select the pre-compile table.
+ * @pre Stop reception and finish all reads before calling this service.
+ * @note Non-reentrant. The serial host task owns initialization.
+ * @warning Invalid configuration leaves Com uninitialized. Development
+ *          detection reports COM_E_INIT_FAILED to Det and stops execution.
+ * @see SWS_Com_00432
+ */
+void Com_Init(const Com_ConfigType *config);
+
+/**
+ * @brief Disable signal reception and reads until the next Com_Init().
+ *
+ * @pre Call after all reads and callbacks have returned.
+ * @note Non-reentrant. The serial host task owns teardown.
+ * @warning If already uninitialized, Com leaves the state unchanged.
+ *          Development detection reports COM_E_UNINIT and stops execution.
+ * @see SWS_Com_00130
+ */
+void Com_DeInit(void);
+
+/**
+ * @brief Immediately update each complete signal in the received I-PDU.
+ *
+ * @param[in] RxPduId Com receive I-PDU handle selected by PduR.
+ * @param[in] PduInfoPtr Non-null descriptor and non-null payload borrowed
+ *                       read-only until the callback returns.
+ * @note Reentrant only for different RxPduId values. The serial host
+ *       does not exercise concurrent calls. RxSignal protects each write.
+ *       An incomplete signal retains its last value.
+ * @warning An uninitialized module, invalid handle or null pointer prevents
+ *          the update and stops execution if development detection is on.
+ * @see SWS_Com_00123
+ */
+void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
+
+/**
+ * @brief Copy the current value of one ungrouped signal.
+ *
+ * @param[in] SignalId Configured Com signal handle.
+ * @param[out] SignalDataPtr Non-null, aligned pointer to one writable object
+ *                           of the configured type (uint8 or uint16).
+ * @retval E_OK The signal value was copied to the caller.
+ * @retval COM_SERVICE_NOT_AVAILABLE With development detection disabled,
+ *         Com rejected the call and left the output unchanged.
+ * @warning With development detection enabled, an uninitialized module,
+ *          invalid handle or null output triggers a non-returning Det report.
+ * @note Reentrant. The serial host reads between injections and does not
+ *       exercise concurrent calls.
+ * @see SWS_Com_00198
+ */
+uint8 Com_ReceiveSignal(Com_SignalIdType SignalId, void *SignalDataPtr);
+
+#endif /* COM_H */
