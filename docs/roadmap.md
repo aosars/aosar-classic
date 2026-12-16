@@ -49,13 +49,10 @@ or build files. C99 callers can link the C11 host libraries with
 
 ## Next · CanSM host acceptance
 
-The host passes mode transitions, retries and late events
-(SM-01 to SM-06 and SM-18) in the [CanSM contract](cansm.md#acceptance-contract).
-
-1. Verify recovery timing, multiple controllers and both NM protocols with
-   in-flight writes (SM-07 to SM-13). Rerun RX and TX acceptance.
-2. Verify wakeup, PN, passive mode and baud changes by configuration
-   (SM-14 to SM-17).
+The host passes SM-01 through SM-13 and SM-18 in the
+[CanSM contract](cansm.md#acceptance-contract), including automatic recovery
+and in-flight writes with both NM protocols. Next, verify wakeup, PN,
+passive mode and baud changes by configuration (SM-14 to SM-17).
 
 ## Configuration automation
 

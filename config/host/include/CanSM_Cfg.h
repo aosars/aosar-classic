@@ -10,7 +10,6 @@
 #define CANSM_CFG_H
 
 #include "Aosar_Version.h" /* IWYU pragma: export */
-#include "CanIf_Cfg.h"     /* IWYU pragma: export */
 #include "Std_Types.h"     /* IWYU pragma: export */
 
 /** @brief Report CanSM development errors only when requested. */
@@ -26,11 +25,13 @@
 #define CANSM_MODE_REQUEST_REPETITION_TIME_MS 20u
 #define CANSM_MODE_REQUEST_REPETITION_MAX     2u
 
-/**
- * @brief Controller references in local storage order.
- * @see ECUC_CanSM_00141
- */
+/** @brief No Dem event is bound on the single physical host network. */
+#define CANSM_DEM_SUPPORT      STD_OFF
+#define CANSM_NETWORK_COUNT    1u
 #define CANSM_CONTROLLER_COUNT 1u
-#define CANSM_CONTROLLER_IDS   { CANIF_CONTROLLER_ID }
+
+/** @brief Keep the last NM confirmation routable when switching to Silent. */
+#define CANSM_TX_DRAIN_HEADER "Aosar_HostCan.h"
+#define CANSM_TX_DRAIN        Aosar_HostCanDrainTx
 
 #endif /* CANSM_CFG_H */

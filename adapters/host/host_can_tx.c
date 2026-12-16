@@ -22,7 +22,14 @@
 boolean Can_Confirming;
 static Can_ControllerStateType Can_Mode;
 static boolean Can_Pending;
+static boolean Can_Draining;
 static Aosar_HostCanFrameType Can_Mailbox;
+
+boolean Aosar_HostCanDrainTx(boolean Drain)
+{
+    Can_Draining = Drain && Can_Pending;
+    return !Can_Draining;
+}
 
 boolean Aosar_HostCanIsConfirming(void)
 {
@@ -80,6 +87,7 @@ Std_ReturnType Can_SetControllerMode(uint8 Controller,
     Can_Mode = Transition;
     if (Transition == CAN_CS_STOPPED) {
         Can_Pending = FALSE;
+        Can_Draining = FALSE;
     }
     Can_Confirming = TRUE;
     CanIf_ControllerModeIndication(Controller, Transition);
@@ -97,6 +105,7 @@ boolean Aosar_HostCanBusOff(uint8 Controller)
     /* No completion source survives bus-off (SWS_Can_00273). */
     Can_Mode = CAN_CS_STOPPED;
     Can_Pending = FALSE;
+    Can_Draining = FALSE;
     Can_Confirming = TRUE;
     CanIf_ControllerBusOff(Controller);
     Can_Confirming = FALSE;
@@ -135,7 +144,7 @@ Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo)
                          (PduInfo->id & AOSAR_CAN_FD_FLAG) == 0u)) {
         return E_NOT_OK;
     }
-    if (Can_Pending) {
+    if (Can_Pending || Can_Draining) {
         return CAN_BUSY;
     }
 

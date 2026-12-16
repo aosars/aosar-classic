@@ -173,6 +173,7 @@ if(ecu_dir STREQUAL "${config_root}/host")
     target_include_directories(test_cansm_stack BEFORE PRIVATE unit/CanSM)
     add_host_test(test_cansm_wait can_mode_retries unit/CanSM/test_wait.c
         test_cansm_stack aosar_comm_headers aosar_host_det unity
+        aosar_comm_layouts
     )
 elseif(ecu_dir STREQUAL "${config_root}/host-three")
     target_compile_definitions(test_config_rx PRIVATE TEST_HOST_THREE)

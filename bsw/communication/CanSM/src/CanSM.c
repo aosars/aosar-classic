@@ -10,6 +10,8 @@
 #include "CanSM_CanIf.h"
 #include "CanSM_Cfg.h"
 #include "CanSM_Internal.h"
+#include "CanSM_NetworkConfig.h"
+#include "CanIf_Cfg.h"
 #include "ComStack_Types.h"
 #include "Rte_ComM_Type.h"
 
@@ -34,24 +36,16 @@
 #define CANSM_SID_CONTROLLER_MODE 0x07u
 /** @} */
 
-#define CANSM_START_SEC_CONST_UNSPECIFIED
-#include "CanSM_MemMap.h" /* IWYU pragma: keep */
-
-const uint8 CanSM_ControllerIds[] = CANSM_CONTROLLER_IDS;
-
-#define CANSM_STOP_SEC_CONST_UNSPECIFIED
-#include "CanSM_MemMap.h" /* IWYU pragma: keep */
-
-_Static_assert(sizeof(CanSM_ControllerIds) / sizeof(CanSM_ControllerIds[0]) ==
-                   CANSM_CONTROLLER_COUNT,
-               "Every CanSM controller needs one CanIf reference");
-_Static_assert(CANSM_CONTROLLER_COUNT > 0u && CANSM_CONTROLLER_COUNT <= 256u,
-               "A network needs one or more uint8 controller IDs");
+_Static_assert(CANSM_NETWORK_COUNT > 0u &&
+                   CANSM_NETWORK_COUNT <= CANSM_CONTROLLER_COUNT &&
+                   CANSM_CONTROLLER_COUNT <= 256u,
+               "Invalid controller partition");
 
 #define CANSM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "CanSM_MemMap.h" /* IWYU pragma: keep */
 
-CanSM_NetworkType CanSM_Network;
+CanSM_NetworkType CanSM_Networks[CANSM_NETWORK_COUNT];
+static CanSM_ControllerType CanSM_Controllers[CANSM_CONTROLLER_COUNT];
 
 #define CANSM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "CanSM_MemMap.h" /* IWYU pragma: keep */
@@ -59,92 +53,148 @@ CanSM_NetworkType CanSM_Network;
 #define CANSM_START_SEC_CODE
 #include "CanSM_MemMap.h" /* IWYU pragma: keep */
 
+/* Validate the complete partition before publishing any network. */
+static boolean CanSM_ValidConfig(void)
+{
+    uint32 count = 0u;
+    for (uint32 i = 0u; i < CANSM_NETWORK_COUNT; ++i) {
+        const CanSM_NetworkConfigType *cfg = &CanSM_NetworkConfigs[i];
+        if (cfg->ControllerCount == 0u ||
+            (cfg->BorTxConfirmationPolling &&
+             CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT != STD_ON)) {
+            return FALSE;
+        }
+        count += cfg->ControllerCount;
+        for (uint32 j = 0u; j < i; ++j) {
+            if (cfg->Handle == CanSM_NetworkConfigs[j].Handle) {
+                return FALSE;
+            }
+        }
+    }
+    for (uint32 i = 0u; i < CANSM_CONTROLLER_COUNT; ++i) {
+        for (uint32 j = 0u; j < i; ++j) {
+            if (CanSM_ControllerIds[i] == CanSM_ControllerIds[j]) {
+                return FALSE;
+            }
+        }
+    }
+    return count == CANSM_CONTROLLER_COUNT;
+}
+
 void CanSM_Init(const CanSM_ConfigType *ConfigPtr)
 {
     if (ConfigPtr != NULL_PTR) {
         CANSM_REPORT(CANSM_SID_INIT, CANSM_E_PARAM_POINTER);
         return;
     }
-    if (CanSM_Network.Phase == CANSM_UNINITIALIZED) {
-        CanSM_Network =
-            (CanSM_NetworkType){ .Phase = CANSM_INITIALIZING,
+    if (CanSM_Networks[0].Phase != CANSM_UNINITIALIZED ||
+        !CanSM_ValidConfig()) {
+        return;
+    }
+
+    uint32 offset = 0u;
+    for (uint32 i = 0u; i < CANSM_NETWORK_COUNT; ++i) {
+        const CanSM_NetworkConfigType *cfg = &CanSM_NetworkConfigs[i];
+        CanSM_Networks[i] =
+            (CanSM_NetworkType){ .Config = cfg,
+                                 .Controllers = &CanSM_Controllers[offset],
+                                 .Phase = CANSM_INITIALIZING,
                                  .Current = COMM_NO_COMMUNICATION,
                                  .Requested = COMM_NO_COMMUNICATION };
+        for (uint32 j = 0u; j < cfg->ControllerCount; ++j) {
+            CanSM_Controllers[offset] =
+                (CanSM_ControllerType){ .Id = CanSM_ControllerIds[offset] };
+            ++offset;
+        }
     }
 }
 
 void CanSM_DeInit(void)
 {
-    if (CanSM_Network.Phase == CANSM_UNINITIALIZED) {
+    if (CanSM_Networks[0].Phase == CANSM_UNINITIALIZED) {
         CANSM_REPORT(CANSM_SID_DEINIT, CANSM_E_UNINIT);
         return;
     }
-    if (CanSM_Network.Phase != CANSM_NO_COM) {
-        CANSM_REPORT(CANSM_SID_DEINIT, CANSM_E_NOT_IN_NO_COM);
-        return;
+    for (uint32 i = 0u; i < CANSM_NETWORK_COUNT; ++i) {
+        if (CanSM_Networks[i].Phase != CANSM_NO_COM) {
+            CANSM_REPORT(CANSM_SID_DEINIT, CANSM_E_NOT_IN_NO_COM);
+            return;
+        }
     }
-    CanSM_Network = (CanSM_NetworkType){ 0 };
+    for (uint32 i = 0u; i < CANSM_NETWORK_COUNT; ++i) {
+        CanSM_Networks[i] = (CanSM_NetworkType){ 0 };
+    }
 }
 
-static boolean CanSM_CheckNetwork(NetworkHandleType network, uint8 serviceId)
+static CanSM_NetworkType *CanSM_FindNetwork(NetworkHandleType network,
+                                            uint8 serviceId)
 {
 #if CANSM_DEV_ERROR_DETECT != STD_ON
     (void)serviceId;
 #endif /* CANSM_DEV_ERROR_DETECT != STD_ON */
-    if (CanSM_Network.Phase == CANSM_UNINITIALIZED) {
+    if (CanSM_Networks[0].Phase == CANSM_UNINITIALIZED) {
         CANSM_REPORT(serviceId, CANSM_E_UNINIT);
-        return FALSE;
+        return NULL_PTR;
     }
-    if (network != CANSM_NETWORK_HANDLE) {
-        CANSM_REPORT(serviceId, CANSM_E_INVALID_NETWORK_HANDLE);
-        return FALSE;
+    for (uint32 i = 0u; i < CANSM_NETWORK_COUNT; ++i) {
+        if (CanSM_Networks[i].Config->Handle == network) {
+            return &CanSM_Networks[i];
+        }
     }
-    return TRUE;
+    CANSM_REPORT(serviceId, CANSM_E_INVALID_NETWORK_HANDLE);
+    return NULL_PTR;
 }
 
 Std_ReturnType CanSM_RequestComMode(NetworkHandleType network,
                                     ComM_ModeType mode)
 {
-    if (!CanSM_CheckNetwork(network, CANSM_SID_REQUEST) ||
-        !CanSM_Network.Ready || mode > COMM_FULL_COMMUNICATION) {
+    CanSM_NetworkType *net = CanSM_FindNetwork(network, CANSM_SID_REQUEST);
+    if (net == NULL_PTR || !net->Ready || mode > COMM_FULL_COMMUNICATION) {
         return E_NOT_OK;
     }
-    CanSM_Network.Requested = mode;
+    net->Requested = mode;
     return E_OK;
 }
 
 Std_ReturnType CanSM_GetCurrentComMode(NetworkHandleType network,
                                        ComM_ModeType *mode)
 {
-    if (!CanSM_CheckNetwork(network, CANSM_SID_GET_MODE)) {
+    const CanSM_NetworkType *net =
+        CanSM_FindNetwork(network, CANSM_SID_GET_MODE);
+    if (net == NULL_PTR) {
         return E_NOT_OK;
     }
     if (mode == NULL_PTR) {
         CANSM_REPORT(CANSM_SID_GET_MODE, CANSM_E_PARAM_POINTER);
         return E_NOT_OK;
     }
-    *mode = CanSM_Network.Current;
+    *mode = net->Current;
     return E_OK;
 }
 
 static void CanSM_RecordMode(uint8 controllerId, Can_ControllerStateType mode,
                              uint8 serviceId)
 {
-    if (CanSM_Network.Phase == CANSM_UNINITIALIZED) {
+    if (CanSM_Networks[0].Phase == CANSM_UNINITIALIZED) {
         CANSM_REPORT(serviceId, CANSM_E_UNINIT);
         return;
     }
 
     /* CanIf IDs need not be dense. Only main-function processing may
      * perform network state machine effects (SWS_CanSM_00428). */
-    for (uint32 i = 0u; i < CANSM_CONTROLLER_COUNT; ++i) {
-        if (CanSM_ControllerIds[i] == controllerId) {
-            CanSM_Network.Controllers[i].Mode = mode;
-            if (serviceId == CANSM_SID_BUS_OFF &&
-                CanSM_Network.Phase != CANSM_NO_COM) {
-                CanSM_Network.BusOff = TRUE;
+    for (uint32 i = 0u; i < CANSM_NETWORK_COUNT; ++i) {
+        CanSM_NetworkType *net = &CanSM_Networks[i];
+        for (uint32 j = 0u; j < net->Config->ControllerCount; ++j) {
+            if (net->Controllers[j].Id == controllerId) {
+                net->Controllers[j].Mode = mode;
+                if (serviceId == CANSM_SID_BUS_OFF &&
+                    net->Current != COMM_NO_COMMUNICATION &&
+                    net->Phase != CANSM_STOPPING &&
+                    net->Phase != CANSM_SLEEPING) {
+                    net->BusOff = TRUE;
+                }
+                return;
             }
-            return;
         }
     }
     CANSM_REPORT(serviceId, CANSM_E_PARAM_CONTROLLER);

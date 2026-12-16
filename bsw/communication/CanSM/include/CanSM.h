@@ -35,6 +35,12 @@
 #define CANSM_E_MODE_REQUEST_TIMEOUT 0x0Au
 
 /**
+ * @brief Select the configured L1/L2 delay.
+ * @see SWS_CanSM_00637
+ */
+#define CANSM_BUSOFF_CONFIGURED 255u
+
+/**
  * @brief Network states reported to BswM.
  * @see SWS_CanSM_00598
  */
@@ -79,7 +85,8 @@ void CanSM_DeInit(void);
  * @param[in] mode No, silent or full communication.
  * @retval E_OK Accepted for processing by CanSM_MainFunction.
  * @retval E_NOT_OK Invalid input or initial shutdown still pending.
- * @note Serialize requests per network. Drain writes before requesting Silent.
+ * @note Serialize requests per network. Drain writes before Silent unless
+ *       the host drain hook is enabled.
  * @warning Uninitialized access or an invalid handle terminates through Det
  *          when development checks are enabled.
  * @see SWS_CanSM_00062, SWS_CanSM_00555, SWS_CanSM_00635

@@ -200,7 +200,7 @@ The [host][host] requests and queries controller modes through CanIf.
 I08 and I17 forward [`CanIf_ControllerBusOff`][bus] and
 [`CanIf_ControllerModeIndication`][mode] to CanSM separately.
 I07 fails each pending write once on stop. I11 supports only confirmation
-polling since start. [Automatic recovery](cansm.md) remains open.
+polling since start. The host verifies [automatic recovery](cansm.md).
 
 ## Det
 
@@ -297,8 +297,7 @@ tables. They do not validate object-only reconfiguration.
 
 ## Recommended order
 
-1. Implement CanSM transitions and bus-off recovery. Verify controller events,
-   transmission failures and Com timeouts independently.
+1. Verify optional CanSM paths for wakeup, PN, passive mode and baud changes.
 2. Extend I05 to FD reception and C06 to reception monitoring.
 3. Close D06 and S05 before multitasking or hardware acceptance. Revisit
    relevant N entries for each new variant, record applicable conditions,

@@ -5,7 +5,8 @@
 
 本文按 AUTOSAR CP R26-11 [CanSM 图 7.1 至 7.10][bsm] 定义目标行为。
 主机[状态机](../bsw/communication/CanSM/src/CanSM_State.c)支持 No、Silent、Full
-切换和控制器请求重试。Bus-off 后须先显式关网才能重新启动，自动恢复尚未实现。
+切换、控制器请求重试和 Bus-off 自动恢复。处理故障的周期记为第 0 周期，
+本次 Full 故障计入 L2 阈值判断。
 
 接入 ComM 和 BswM 前，由[主机应用](../tests/consumer/receiver.c)调度 CanSM，并提供
 `ComM_CanSM_ModeIndication` 和 `BswM_CanSM_CurrentState`。
@@ -64,13 +65,13 @@ CanIf 置 `CANIF_TX_OFFLINE`，清发送缓存和该控制器的确认轮询记�
 
 1. **检测**　[`FULLCOM`][full] 从 `BUS_OFF_CHECK` 开始。
    此状态或 `NO_BUS_OFF` 发生[故障][event]时，依次通知 BswM Bus-off、
-   ComM Silent，按配置向 Dem 报 `PRE_FAILED`，并停止同网其余控制器。
+   ComM Silent，按配置向 Dem 报 `PREFAILED`，并停止同网其余控制器。
 2. **重启**　`RESTART_CC` 请求启动。已受理但指示未齐时进入 `RESTART_CC_WAIT`，
    超时重试。全部确认启动后进入 `TX_OFF`，仍禁止发送。
 3. **等待**　从最近一次 Bus-off 起算[延时][delay]。自上次通过恢复检查以来，
    连续恢复重试次数低于切换阈值用 L1，达到或超过用 L2（`SWS_CanSM_00514`、`SWS_CanSM_00515`）。
    [延时回调][override]启用时按主函数周期计（`SWS_CanSM_00637`）。
-   `CANSM_BUSOFF_CONFIGURED`（255）回退到 L1/L2。
+   `CANSM_BUSOFF_CONFIGURED`（255）回退到 L1/L2。主机切到 Silent 或 No 后仍保留剩余等待时间。
 4. **恢复发送**　全部启动且延时已满才执行 `E_TX_ON`，按表通知并重新进入
    `BUS_OFF_CHECK`。此时保留连续重试计数。
 5. **确认恢复**　[`G_BUS_OFF_PASSIVE`][pass] 通过才进入 `NO_BUS_OFF`，
@@ -79,7 +80,7 @@ CanIf 置 `CANIF_TX_OFFLINE`，清发送缓存和该控制器的确认轮询记�
    [轮询方式][poll]要求每个控制器自启动后由 `CanIf_GetTxConfirmationState`
    返回 `CANIF_TX_RX_NOTIFICATION`。无发送时可持续等待。检查期间再次故障则重新恢复。
 
-[Silent 下故障][silent]进入 `SILENTCOM_BOR`，按配置报 `PRE_FAILED`。
+[Silent 下故障][silent]进入 `SILENTCOM_BOR`，按配置报 `PREFAILED`。
 控制器重启确认后返回 Silent，保持禁发，不等待 L1/L2，也不自动切到 Full。
 
 主机主动切到 Silent 前先阻止新发送，待在途请求结清，避免禁发后成功确认被抑制，
@@ -100,9 +101,9 @@ CanIf 置 `CANIF_TX_OFFLINE`，清发送缓存和该控制器的确认轮询记�
 
 ## 验收契约
 
-经典 CAN 和 CAN FD 主机链路已通过 [SM-01 至 SM-04](../tests/acceptance/test_cansm.c)。
-双控制器模拟已通过 [SM-05、SM-06 和 SM-18](../tests/unit/CanSM/test_wait.c)。
-SM-07 至 SM-17 待验收。
+主机已通过 SM-01 至 SM-13 和 SM-18。[驱动集成验收](../tests/acceptance/test_cansm.c)
+覆盖经典 CAN、CAN FD 和两种 NM。[模拟测试](../tests/unit/CanSM/test_wait.c)
+用两个网络、三个控制器和 Dem 测试替身验证时序、通知顺序及隔离。SM-14 至 SM-17 待验收。
 
 | 编号 | 场景与通过条件 |
 | --- | --- |

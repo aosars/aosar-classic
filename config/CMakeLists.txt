@@ -43,7 +43,7 @@ endif()
 
 function(aosar_add_config_tables target headers checker)
     add_library(${target} OBJECT)
-    foreach(module IN LISTS aosar_pdu_modules)
+    foreach(module IN LISTS aosar_comm_modules)
         target_sources(${target} PRIVATE "${ecu_dir}/src/${module}_Cfg.c")
     endforeach()
     if(aosar_nm_modules)

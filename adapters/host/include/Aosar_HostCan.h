@@ -23,6 +23,15 @@ typedef struct
 } Aosar_HostCanFrameType;
 
 /**
+ * @brief Hold new writes while the last online confirmation is pending.
+ * @param[in] Drain TRUE to start or continue draining, FALSE to cancel.
+ * @retval TRUE Safe to switch modes or drain cancelled.
+ * @retval FALSE Wait for completion or a fault before switching to Silent.
+ * @note The serial task switches modes immediately when the drain finishes.
+ */
+boolean Aosar_HostCanDrainTx(boolean Drain);
+
+/**
  * @brief Inject a bus-off event on the running host controller.
  * @param[in] Controller Configured controller handle.
  * @retval TRUE Controller stopped and CanIf notified once.

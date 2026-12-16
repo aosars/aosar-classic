@@ -10,6 +10,7 @@
 #define CANSM_INTERNAL_H
 
 #include "CanSM_Cfg.h"
+#include "CanSM_NetworkConfig.h"
 #include "Can_GeneralTypes.h"
 #include "Rte_ComM_Type.h"
 #include "Std_Types.h"
@@ -24,31 +25,42 @@ typedef enum
     CANSM_NO_COM,
     CANSM_WAKING,
     CANSM_STARTING,
-    CANSM_FULL_COM,
+    CANSM_BUS_OFF_CHECK,
+    CANSM_NO_BUS_OFF,
+    CANSM_BOR_STOPPING,
+    CANSM_BOR_RESTARTING,
+    CANSM_TX_OFF,
+    CANSM_SILENT_BOR,
+    CANSM_ENTERING_SILENT,
     CANSM_SILENT_COM
 } CanSM_PhaseType;
 
 /** @brief Controller observation and per-step request counters. */
 typedef struct
 {
+    uint8 Id;                     /**< CanIf controller handle. */
     Can_ControllerStateType Mode; /**< Last indicated controller mode. */
     uint16 WaitTicks;             /**< Time left before the next attempt. */
     uint16 Attempts; /**< Saturates after one runtime report per step. */
 } CanSM_ControllerType;
 
-/** @brief One physical CAN network owned by the serial CanSM task. */
+/** @brief Network state with an exclusive slice of the controller array. */
 typedef struct
 {
-    CanSM_PhaseType Phase;   /**< Active state machine step. */
+    const CanSM_NetworkConfigType *Config; /**< Borrowed network table entry. */
+    CanSM_ControllerType *Controllers; /**< First controller in this network. */
+    CanSM_PhaseType Phase;             /**< Active state machine step. */
     ComM_ModeType Current;   /**< Communication mode exposed to ComM. */
     ComM_ModeType Requested; /**< Latest mode requested by ComM. */
-    boolean Ready;  /**< Set only on completion of the first shutdown. */
-    boolean BusOff; /**< A mode retry must not restart a faulted controller. */
-    CanSM_ControllerType Controllers
-        [CANSM_CONTROLLER_COUNT]; /**< First controller in this network. */
+    boolean Ready;        /**< Set only on completion of the first shutdown. */
+    boolean BusOff;       /**< Latched by CanIf until the next main function. */
+    uint8 Retries;        /**< Consecutive Full recoveries, saturated at L2. */
+    uint16 RecoveryTicks; /**< Tx holdoff survives Silent and shutdown. */
+    uint16 CheckTicks;    /**< Remaining transmission check time. */
 } CanSM_NetworkType;
 
-extern CanSM_NetworkType CanSM_Network;
-extern const uint8 CanSM_ControllerIds[];
+/* The serial host task owns the network and controller state. Init
+ * binds the zeroed state to the tables. DeInit clears the networks. */
+extern CanSM_NetworkType CanSM_Networks[CANSM_NETWORK_COUNT];
 
 #endif /* CANSM_INTERNAL_H */

@@ -62,7 +62,7 @@ Can_GetControllerMode(uint8 Controller,
  * @param[in] PduInfo Standard frame with 1 to 8 readable bytes or up to 64
  *                    with AOSAR_CAN_FD_FLAG. Borrowed until return.
  * @retval E_OK Frame and software handle copied for later confirmation.
- * @retval CAN_BUSY Mailbox occupied. The earlier request is unchanged.
+ * @retval CAN_BUSY Mailbox occupied or held while draining. No write accepted.
  * @retval E_NOT_OK Request rejected without scheduling a confirmation.
  * @note The host serializes driver access. No callback occurs during a
  *       write. CanIf owns PDU mode checks and interprets swPduHandle.

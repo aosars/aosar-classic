@@ -59,11 +59,15 @@ Assess changes to values and instance counts separately. See R26-11
 
 ## CanSM networks
 
-Both host profiles bind network 0 to controller 0 in
-[`CanSM_Cfg.h`](../config/host/include/CanSM_Cfg.h). The [state machine](cansm.md)
-runs every 10 ms and retries every 20 ms. After two retries it reports the
-first excess attempt per controller and step, then keeps retrying.
-[ECUC §10.2][sm-ecuc] also defines the optional paths below.
+Both profiles bind network 0 to controller 0. The [state machine](cansm.md)
+runs every 10 ms and retries every 20 ms. It reports the first excess
+attempt after two retries per controller and step, then keeps retrying.
+
+Both use 20 ms for L1 and 50 ms from the second consecutive fault.
+[`host`](../config/host/src/CanSM_Cfg.c) checks transmission for 30 ms.
+[`host-three`](../config/host-three/src/CanSM_Cfg.c) polls for confirmation
+and uses the same timer when polling is disabled. Neither binds a Dem event.
+[ECUC §10.2][sm-ecuc] defines the following parameters.
 
 - Set `CanSMMainFunctionTimePeriod`, `CanSMModeRequestRepetitionMax` and
   `CanSMModeRequestRepetitionTime` globally. The host rounds up to whole

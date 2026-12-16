@@ -5,8 +5,9 @@ English | [简体中文](cansm.zh-CN.md) | [Architecture](architecture.md) |
 
 This design follows AUTOSAR CP R26-11 [CanSM Figures 7.1–7.10][bsm].
 The host [state machine](../bsw/communication/CanSM/src/CanSM_State.c) handles
-No, Silent, Full and controller retries. Bus-off blocks restart until an
-explicit shutdown. Automatic recovery remains pending.
+No, Silent, Full, controller retries and automatic bus-off recovery.
+The tick that processes a fault is cycle zero. The current Full fault
+counts toward the L2 threshold.
 
 The [host application](../tests/consumer/receiver.c) schedules CanSM and
 supplies `ComM_CanSM_ModeIndication` and `BswM_CanSM_CurrentState` until
@@ -79,7 +80,7 @@ mode indication cannot replace the fault event.
 
 1. **Detect** — [`FULLCOM`][full] starts in `BUS_OFF_CHECK`. A [fault][event]
    here or in `NO_BUS_OFF` signals BswM Bus-off, ComM Silent and, if configured,
-   Dem `PRE_FAILED` in order. Stop the other controllers on this network too.
+   Dem `PREFAILED` in order. Stop the other controllers on this network too.
 2. **Restart** — `RESTART_CC` requests start. Wait in `RESTART_CC_WAIT` for
    outstanding indications after acceptance and retry on timeout. Once all
    starts are confirmed, enter `TX_OFF` with transmission still blocked.
@@ -88,6 +89,7 @@ mode indication cannot replace the fault event.
    the threshold and L2 at or above it (`SWS_CanSM_00514`, `SWS_CanSM_00515`).
    An enabled [delay callback][override] supplies main function cycles
    (`SWS_CanSM_00637`). `CANSM_BUSOFF_CONFIGURED` (255) selects L1/L2.
+   The host keeps the remaining delay across Silent and No.
 4. **Resume** — Only after all starts and expiry of the delay, execute `E_TX_ON`,
    notify in the order above and re-enter `BUS_OFF_CHECK`. Keep the retry count.
 5. **Verify** — Only [`G_BUS_OFF_PASSIVE`][pass] admits `NO_BUS_OFF`, clears the
@@ -98,7 +100,7 @@ mode indication cannot replace the fault event.
    controller since start. With no traffic the check can remain pending.
    A fresh fault during the check restarts recovery.
 
-[A fault in Silent][silent] enters `SILENTCOM_BOR` and reports `PRE_FAILED`
+[A fault in Silent][silent] enters `SILENTCOM_BOR` and reports `PREFAILED`
 if configured. After restart confirmations return to Silent with transmission
 blocked. Skip L1/L2 and stay out of Full until requested.
 
@@ -125,9 +127,10 @@ old frames and leaves [RX-07](rx-contract.md) ingress under explicit control.
 
 ## Acceptance contract
 
-[SM-01 to SM-04](../tests/acceptance/test_cansm.c) pass on the Classical CAN
-and CAN FD host paths. [SM-05, SM-06 and SM-18](../tests/unit/CanSM/test_wait.c)
-pass with two simulated controllers. SM-07 to SM-17 remain open.
+SM-01 through SM-13 and SM-18 pass on the host. The [driver tests](../tests/acceptance/test_cansm.c)
+cover Classical CAN, CAN FD and both NM protocols. The [controlled tests](../tests/unit/CanSM/test_wait.c)
+use two networks, three controllers and a Dem observer to check timing,
+event order and isolation. SM-14 through SM-17 remain open.
 
 | ID | Scenario and pass condition |
 | --- | --- |

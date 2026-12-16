@@ -3,12 +3,16 @@
 
 /**
  * @file test_wait.c
- * @brief Exercise SM-05, SM-06 and SM-18 with controlled CanIf indications.
+ * @brief Exercise asynchronous transitions and isolated network recovery.
  */
 
 #include "CanSM.h"
 #include "CanSM_CanIf.h"
 #include "CanSM_Cfg.h"
+#include "CanSM_NetworkConfig.h"
+#include "CanIf_Cfg.h"
+#include "Dem.h"
+#include "delay.h"
 #include "CanIf.h"
 #include "Can_GeneralTypes.h"
 #include "ComM.h"
@@ -21,16 +25,98 @@
 #include "host_det.h"
 #include "unity.h"
 
-static unsigned starts[5];
-static Can_ControllerStateType modes[5];
+/* Network 9 requires both confirmations. Network 7 is time based. */
+const uint8 CanSM_ControllerIds[] = { 1u, 4u, 2u };
+const CanSM_NetworkConfigType CanSM_NetworkConfigs[] = {
+    { .Handle = 9u,
+      .ControllerCount = 2u,
+      .BorCounterL1ToL2 = 2u,
+      .BorTimeL1Ms = 15u,
+      .BorTimeL2Ms = 40u,
+      .BorTimeTxEnsuredMs = 30u,
+      .BorTxConfirmationPolling =
+          CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON,
+      .BusOffEvent = 1u },
+    { .Handle = 7u,
+      .ControllerCount = 1u,
+      .BorCounterL1ToL2 = 2u,
+      .BorTimeL1Ms = 20u,
+      .BorTimeL2Ms = 40u,
+      .BorTimeTxEnsuredMs = 30u,
+      .BusOffEvent = 2u }
+};
+
+/* setUp resets the serial CanIf observations for each sparse handle. */
+typedef struct
+{
+    Can_ControllerStateType mode; /**< Simulated controller state. */
+    CanIf_PduModeType gate;       /**< Last PDU mode applied by CanIf. */
+    boolean confirmed;            /**< Simulated confirmation polling result. */
+    unsigned starts;              /**< Start requests, including retries. */
+    unsigned stops;               /**< Stop requests, including retries. */
+} test_controller;
+
+static test_controller controllers[5];
+static unsigned failed[3];
+static unsigned passed[3];
+static uint8 delay;
+static unsigned delay_calls;
+static unsigned peer_full;
+static unsigned fault_order;
+static boolean inline_start;
+static boolean reject_stop;
+static boolean reject_silent;
+static unsigned silent_entries;
 static unsigned online;
 static unsigned full;
 static unsigned closed;
 static boolean reject_second_start;
 
+Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
+                                  Dem_EventStatusType EventStatus)
+{
+    TEST_ASSERT_TRUE(EventId == 1u || EventId == 2u);
+    if (EventStatus == DEM_EVENT_STATUS_PREFAILED) {
+        if (EventId == 1u) {
+            TEST_ASSERT_EQUAL_UINT(2u, fault_order);
+            fault_order = 0u;
+        }
+        ++failed[EventId];
+    } else {
+        TEST_ASSERT_EQUAL_UINT8(DEM_EVENT_STATUS_PASSED, EventStatus);
+        ++passed[EventId];
+    }
+    return E_OK;
+}
+
+void test_delay(NetworkHandleType network, uint8 *delayCyclesPtr)
+{
+    TEST_ASSERT_TRUE(network == 9u || network == 7u);
+    if (network == 9u) {
+        ++delay_calls;
+    }
+    TEST_ASSERT_NOT_NULL(delayCyclesPtr);
+    *delayCyclesPtr = network == 9u ? delay : CANSM_BUSOFF_CONFIGURED;
+}
+
+#if CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON
+CanIf_NotifStatusType CanIf_GetTxConfirmationState(uint8 ControllerId)
+{
+    TEST_ASSERT_TRUE(ControllerId == 1u || ControllerId == 4u);
+    return controllers[ControllerId].confirmed ? CANIF_TX_RX_NOTIFICATION
+                                               : CANIF_NO_NOTIFICATION;
+}
+#endif /* CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON */
+
+static void check_controller(uint8 id)
+{
+    TEST_ASSERT_TRUE(id == 1u || id == 2u || id == 4u);
+}
+
 static void indicate(uint8 id, Can_ControllerStateType mode)
 {
-    modes[id] = mode;
+    check_controller(id);
+    controllers[id].mode = mode;
     CanSM_ControllerModeIndication(id, mode);
 }
 
@@ -38,21 +124,31 @@ Std_ReturnType
 CanIf_GetControllerMode(uint8 ControllerId,
                         Can_ControllerStateType *ControllerModePtr)
 {
-    TEST_ASSERT_TRUE(ControllerId == 1u || ControllerId == 4u);
+    check_controller(ControllerId);
     TEST_ASSERT_NOT_NULL(ControllerModePtr);
-    *ControllerModePtr = modes[ControllerId];
+    *ControllerModePtr = controllers[ControllerId].mode;
     return E_OK;
 }
 
 Std_ReturnType CanIf_SetControllerMode(uint8 ControllerId,
                                        Can_ControllerStateType ControllerMode)
 {
-    TEST_ASSERT_TRUE(ControllerId == 1u || ControllerId == 4u);
+    check_controller(ControllerId);
+    if (ControllerMode == CAN_CS_STOPPED) {
+        if (ControllerId == 2u) {
+            controllers[2].gate = CANIF_TX_OFFLINE;
+        }
+        ++controllers[ControllerId].stops;
+        if (ControllerId == 4u && reject_stop) {
+            return E_NOT_OK;
+        }
+        controllers[ControllerId].confirmed = FALSE;
+    }
     if (ControllerMode == CAN_CS_STARTED) {
-        TEST_ASSERT_EQUAL_INT(CAN_CS_STOPPED, modes[ControllerId]);
-        ++starts[ControllerId];
+        TEST_ASSERT_EQUAL_INT(CAN_CS_STOPPED, controllers[ControllerId].mode);
+        ++controllers[ControllerId].starts;
         /* Only controller 4 can delay or reject a start. */
-        if (ControllerId == 4u) {
+        if (ControllerId == 4u && !inline_start) {
             return reject_second_start ? E_NOT_OK : E_OK;
         }
     }
@@ -63,9 +159,14 @@ Std_ReturnType CanIf_SetControllerMode(uint8 ControllerId,
 Std_ReturnType CanIf_SetPduMode(uint8 ControllerId,
                                 CanIf_PduModeType PduModeRequest)
 {
-    TEST_ASSERT_TRUE(ControllerId == 1u || ControllerId == 4u);
-    TEST_ASSERT_EQUAL_INT(CAN_CS_STARTED, modes[ControllerId]);
-    if (PduModeRequest == CANIF_ONLINE) {
+    check_controller(ControllerId);
+    TEST_ASSERT_EQUAL_INT(CAN_CS_STARTED, controllers[ControllerId].mode);
+    if (ControllerId == 4u && reject_silent &&
+        PduModeRequest == CANIF_TX_OFFLINE) {
+        return E_NOT_OK;
+    }
+    controllers[ControllerId].gate = PduModeRequest;
+    if (ControllerId != 2u && PduModeRequest == CANIF_ONLINE) {
         ++online;
     }
     return E_OK;
@@ -74,15 +175,32 @@ Std_ReturnType CanIf_SetPduMode(uint8 ControllerId,
 void BswM_CanSM_CurrentState(NetworkHandleType Network,
                              CanSM_BswMCurrentStateType CurrentState)
 {
+    if (Network == 7u) {
+        return;
+    }
     TEST_ASSERT_EQUAL_UINT8(CANSM_NETWORK_HANDLE, Network);
-    if (CurrentState == CANSM_BSWM_FULL_COMMUNICATION) {
-        TEST_ASSERT_EQUAL_UINT(1u, full);
+    if (CurrentState == CANSM_BSWM_SILENT_COMMUNICATION) {
+        ++silent_entries;
+    }
+    if (CurrentState == CANSM_BSWM_BUS_OFF) {
+        TEST_ASSERT_EQUAL_UINT(0u, fault_order);
+        fault_order = 1u;
     }
 }
 
 void ComM_CanSM_ModeIndication(NetworkHandleType Channel, ComM_ModeType ComMode)
 {
+    if (Channel == 7u) {
+        if (ComMode == COMM_FULL_COMMUNICATION) {
+            ++peer_full;
+        }
+        return;
+    }
     TEST_ASSERT_EQUAL_UINT8(CANSM_NETWORK_HANDLE, Channel);
+    if (ComMode == COMM_SILENT_COMMUNICATION) {
+        TEST_ASSERT_EQUAL_UINT(1u, fault_order);
+        fault_order = 2u;
+    }
     if (ComMode == COMM_FULL_COMMUNICATION) {
         ++full;
     } else if (ComMode == COMM_NO_COMMUNICATION) {
@@ -107,11 +225,18 @@ static void check_mode(ComM_ModeType expected)
 void setUp(void)
 {
     host_det_clear();
+    reject_stop = FALSE;
+    reject_silent = FALSE;
+    silent_entries = 0u;
+    inline_start = FALSE;
     reject_second_start = FALSE;
-    starts[1] = 0u;
-    starts[4] = 0u;
-    modes[1] = CAN_CS_STOPPED;
-    modes[4] = CAN_CS_STOPPED;
+    for (uint8 id = 0u; id < 5u; ++id) {
+        controllers[id] =
+            (test_controller){ .mode = CAN_CS_STOPPED, .gate = CANIF_OFFLINE };
+    }
+    failed[1] = failed[2] = passed[1] = passed[2] = 0u;
+    delay_calls = peer_full = fault_order = 0u;
+    delay = CANSM_BUSOFF_CONFIGURED;
     online = 0u;
     full = 0u;
     closed = 0u;
@@ -123,6 +248,9 @@ void setUp(void)
 
 void tearDown(void)
 {
+    reject_stop = FALSE;
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            CanSM_RequestComMode(7u, COMM_NO_COMMUNICATION));
     request(COMM_NO_COMMUNICATION);
     CanSM_MainFunction();
     check_mode(COMM_NO_COMMUNICATION);
@@ -148,8 +276,8 @@ static void test_partial_and_duplicate_indications(void)
     check_mode(COMM_FULL_COMMUNICATION);
     TEST_ASSERT_EQUAL_UINT(2u, online);
     TEST_ASSERT_EQUAL_UINT(1u, full);
-    TEST_ASSERT_EQUAL_UINT(1u, starts[1]);
-    TEST_ASSERT_EQUAL_UINT(1u, starts[4]);
+    TEST_ASSERT_EQUAL_UINT(1u, controllers[1].starts);
+    TEST_ASSERT_EQUAL_UINT(1u, controllers[4].starts);
     TEST_ASSERT_EQUAL_UINT(0u, host_det_count());
 }
 
@@ -159,8 +287,8 @@ static void check_stalled_start(void)
      * repeats at T2 and T4, then the first excess attempt at T6. */
     for (unsigned tick = 0u; tick <= 8u; ++tick) {
         CanSM_MainFunction();
-        TEST_ASSERT_EQUAL_UINT(1u, starts[1]);
-        TEST_ASSERT_EQUAL_UINT(1u + tick / 2u, starts[4]);
+        TEST_ASSERT_EQUAL_UINT(1u, controllers[1].starts);
+        TEST_ASSERT_EQUAL_UINT(1u + tick / 2u, controllers[4].starts);
         TEST_ASSERT_EQUAL_UINT(tick < 6u ? 0u : 1u, host_det_count());
         TEST_ASSERT_EQUAL_UINT(0u, online);
         check_mode(COMM_NO_COMMUNICATION);
@@ -180,7 +308,7 @@ static void test_rejected_request(void)
     reject_second_start = FALSE;
     CanSM_MainFunction();
     CanSM_MainFunction();
-    TEST_ASSERT_EQUAL_UINT(6u, starts[4]);
+    TEST_ASSERT_EQUAL_UINT(6u, controllers[4].starts);
     indicate(4u, CAN_CS_STARTED);
     CanSM_MainFunction();
     check_mode(COMM_FULL_COMMUNICATION);
@@ -192,7 +320,7 @@ static void test_missing_indication(void)
     indicate(4u, CAN_CS_STARTED);
     CanSM_MainFunction();
     check_mode(COMM_FULL_COMMUNICATION);
-    TEST_ASSERT_EQUAL_UINT(5u, starts[4]);
+    TEST_ASSERT_EQUAL_UINT(5u, controllers[4].starts);
 }
 
 static void test_latest_request_and_late_indication(void)
@@ -224,6 +352,158 @@ static void test_latest_request_and_late_indication(void)
     check_mode(COMM_FULL_COMMUNICATION);
 }
 
+static void tick(unsigned count)
+{
+    for (unsigned i = 0u; i < count; ++i) {
+        CanSM_MainFunction();
+    }
+}
+
+static void fault(uint8 id)
+{
+    TEST_ASSERT_EQUAL_INT(CAN_CS_STARTED, controllers[id].mode);
+    controllers[id].mode = CAN_CS_STOPPED;
+    controllers[id].confirmed = FALSE;
+    CanSM_ControllerBusOff(id);
+    CanSM_MainFunction();
+}
+
+static void test_full_replaces_partial_silent(void)
+{
+    inline_start = TRUE;
+    CanSM_MainFunction();
+    reject_silent = TRUE;
+    request(COMM_SILENT_COMMUNICATION);
+    tick(2u);
+    check_mode(COMM_FULL_COMMUNICATION);
+    TEST_ASSERT_EQUAL_UINT(1u, silent_entries);
+    reject_silent = FALSE;
+    request(COMM_FULL_COMMUNICATION);
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(4u, online);
+    TEST_ASSERT_EQUAL_INT(CANIF_ONLINE, controllers[4].gate);
+}
+
+static void test_peer_stop_and_independent_checks(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            CanSM_RequestComMode(7u, COMM_FULL_COMMUNICATION));
+    CanSM_MainFunction();
+    indicate(4u, CAN_CS_STARTED);
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(1u, peer_full);
+    reject_stop = TRUE;
+    fault(1u);
+    TEST_ASSERT_EQUAL_INT(CANIF_TX_OFFLINE, controllers[4].gate);
+    TEST_ASSERT_EQUAL_UINT(1u, controllers[1].starts);
+    TEST_ASSERT_EQUAL_UINT(2u, controllers[4].stops);
+    TEST_ASSERT_EQUAL_UINT(1u, controllers[2].stops);
+    TEST_ASSERT_EQUAL_UINT(1u, failed[1]);
+    TEST_ASSERT_EQUAL_UINT(0u, failed[2]);
+    TEST_ASSERT_EQUAL_INT(CAN_CS_STARTED, controllers[2].mode);
+    check_mode(COMM_SILENT_COMMUNICATION);
+    reject_stop = FALSE;
+    tick(2u);
+    TEST_ASSERT_EQUAL_UINT(3u, controllers[4].stops);
+    TEST_ASSERT_EQUAL_UINT(2u, controllers[1].starts);
+    TEST_ASSERT_EQUAL_INT(CANIF_TX_OFFLINE, controllers[4].gate);
+    tick(2u);
+    /* The timer elapsed, but the second start needed a retry. */
+    TEST_ASSERT_EQUAL_UINT(1u, full);
+    TEST_ASSERT_EQUAL_UINT(3u, controllers[4].starts);
+    TEST_ASSERT_EQUAL_INT(CANIF_ONLINE, controllers[2].gate);
+    TEST_ASSERT_EQUAL_UINT(1u, passed[2]);
+    indicate(4u, CAN_CS_STARTED);
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(2u, full);
+    TEST_ASSERT_EQUAL_INT(CANIF_ONLINE, controllers[4].gate);
+    controllers[1].confirmed = TRUE;
+#if CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON
+    tick(6u);
+    TEST_ASSERT_EQUAL_UINT(0u, passed[1]);
+    controllers[4].confirmed = TRUE;
+#else
+    tick(2u);
+    TEST_ASSERT_EQUAL_UINT(0u, passed[1]);
+#endif /* CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON */
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(1u, passed[1]);
+    fault(2u);
+    TEST_ASSERT_EQUAL_UINT(1u, failed[2]);
+    TEST_ASSERT_EQUAL_UINT(1u, peer_full);
+    tick(2u);
+    TEST_ASSERT_EQUAL_UINT(2u, peer_full);
+    TEST_ASSERT_EQUAL_UINT(2u, full);
+    TEST_ASSERT_EQUAL_UINT(1u, delay_calls);
+
+    /* Silent restart reports only the failure, without enabling traffic. */
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, CanSM_RequestComMode(7u, COMM_SILENT_COMMUNICATION));
+    CanSM_MainFunction();
+    fault(2u);
+    tick(5u);
+    TEST_ASSERT_EQUAL_INT(CAN_CS_STARTED, controllers[2].mode);
+    TEST_ASSERT_EQUAL_INT(CANIF_TX_OFFLINE, controllers[2].gate);
+    TEST_ASSERT_EQUAL_UINT(2u, failed[2]);
+    TEST_ASSERT_EQUAL_UINT(1u, passed[2]);
+    TEST_ASSERT_EQUAL_UINT(2u, peer_full);
+}
+
+static void test_delays_and_refault(void)
+{
+    CanSM_MainFunction();
+    indicate(4u, CAN_CS_STARTED);
+    CanSM_MainFunction();
+    /* First fault uses L1. Two further faults use L2 without a pass. */
+    for (unsigned i = 0u; i < 3u; ++i) {
+        fault(4u);
+        indicate(4u, CAN_CS_STARTED);
+        tick(i == 0u ? 1u : 3u);
+        check_mode(COMM_SILENT_COMMUNICATION);
+        CanSM_MainFunction();
+        check_mode(COMM_FULL_COMMUNICATION);
+    }
+    TEST_ASSERT_EQUAL_UINT(0u, passed[1]);
+    controllers[1].confirmed = controllers[4].confirmed = TRUE;
+    tick(3u);
+    TEST_ASSERT_EQUAL_UINT(1u, passed[1]);
+    fault(4u);
+    indicate(4u, CAN_CS_STARTED);
+    tick(2u);
+    check_mode(COMM_FULL_COMMUNICATION);
+
+    delay = 3u;
+    fault(1u);
+    indicate(4u, CAN_CS_STARTED);
+    tick(2u);
+    check_mode(COMM_SILENT_COMMUNICATION);
+    CanSM_MainFunction();
+    check_mode(COMM_FULL_COMMUNICATION);
+    delay = 0u;
+    inline_start = TRUE;
+    fault(4u);
+    check_mode(COMM_FULL_COMMUNICATION);
+    TEST_ASSERT_EQUAL_UINT(6u, delay_calls);
+    TEST_ASSERT_EQUAL_UINT(6u, failed[1]);
+}
+
+static void test_shutdown_cancels_delayed_restart(void)
+{
+    CanSM_MainFunction();
+    indicate(4u, CAN_CS_STARTED);
+    CanSM_MainFunction();
+    fault(1u);
+    request(COMM_NO_COMMUNICATION);
+    CanSM_MainFunction();
+    CanSM_ControllerModeIndication(4u, CAN_CS_STARTED);
+    tick(6u);
+    check_mode(COMM_NO_COMMUNICATION);
+    TEST_ASSERT_EQUAL_UINT(1u, full);
+    TEST_ASSERT_EQUAL_UINT(2u, online);
+    TEST_ASSERT_EQUAL_UINT(0u, passed[1]);
+    TEST_ASSERT_EQUAL_UINT(1u, failed[1]);
+}
+
 int main(void)
 {
     Det_Init(&host_det_config);
@@ -233,5 +513,9 @@ int main(void)
     RUN_TEST(test_rejected_request);
     RUN_TEST(test_missing_indication);
     RUN_TEST(test_latest_request_and_late_indication);
+    RUN_TEST(test_full_replaces_partial_silent);
+    RUN_TEST(test_peer_stop_and_independent_checks);
+    RUN_TEST(test_delays_and_refault);
+    RUN_TEST(test_shutdown_cancels_delayed_restart);
     return UNITY_END();
 }

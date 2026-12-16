@@ -1,0 +1,29 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file Dem.h
+ * @brief Observe CanSM diagnostic events in the controlled network test.
+ */
+
+#ifndef DEM_H
+#define DEM_H
+
+#include "Std_Types.h"
+
+typedef uint16 Dem_EventIdType;
+typedef uint8 Dem_EventStatusType;
+
+#define DEM_EVENT_STATUS_PASSED    0u
+#define DEM_EVENT_STATUS_PREFAILED 3u
+
+/**
+ * @brief Record one event and check the bus-off notification order.
+ * @param[in] EventId Test network event, 1 or 2.
+ * @param[in] EventStatus Expected to be PREFAILED or PASSED.
+ * @retval E_OK Event recorded.
+ */
+Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
+                                  Dem_EventStatusType EventStatus);
+
+#endif /* DEM_H */
