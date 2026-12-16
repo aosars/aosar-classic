@@ -3,7 +3,7 @@
 
 /**
  * @file PduR.h
- * @brief Declare PduR initialization and receive routing states.
+ * @brief Declare PduR initialization and routing states.
  */
 
 #ifndef PDUR_H
@@ -12,7 +12,7 @@
 /** @brief Reporting module ID for Det. */
 #define PDUR_MODULE_ID 51u
 
-/** @name Development errors for initialization and receive callbacks
+/** @name Development errors for initialization and routing
  * @{ */
 #define PDUR_E_INIT_FAILED    0x00u
 #define PDUR_E_UNINIT         0x01u
@@ -30,14 +30,14 @@ typedef struct PduR_PBConfigType PduR_PBConfigType;
 typedef enum
 {
     PDUR_UNINIT, /**< No validated routes. */
-    PDUR_ONLINE  /**< All Com I-PDU handles are mapped exactly once. */
+    PDUR_ONLINE  /**< All configured routes are available. */
 } PduR_StateType;
 
 /**
- * @brief Validate the one-to-one map from PduR inputs to Com I-PDUs.
+ * @brief Validate receive, transmit and confirmation maps before routing.
  *
  * @param[in] ConfigPtr Pass NULL_PTR to select the pre-compile table.
- * @pre Keep reception disabled and call before LSduR_Init().
+ * @pre Keep communication disabled and call before LSduR_Init().
  * @note Call once during serial startup. Invalid configuration leaves
  *       PduR uninitialized. Repeated initialization preserves active routes.
  *       With development detection enabled, either error stops execution.

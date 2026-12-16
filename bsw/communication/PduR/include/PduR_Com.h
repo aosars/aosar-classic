@@ -20,7 +20,8 @@
  *                       Borrow both descriptor and payload until return.
  * @retval E_OK LSduR accepted the request.
  * @retval E_NOT_OK Request rejected locally or by LSduR.
- * @note Reentrant for different TxPduId values only.
+ * @note Reentrant for different TxPduId values only. PduR forwards the
+ *       original descriptor synchronously without checking the length.
  * @warning An offline router, invalid handle or null pointer prevents
  *          forwarding. Development detection stops execution on the host.
  * @see SWS_PduR_00406

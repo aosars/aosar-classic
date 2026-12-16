@@ -9,12 +9,13 @@ with 1–8 bytes for Classical CAN or 1–64 for CAN FD. The configured CAN ID
 selects the format even for short payloads. The driver [pads FD frames][fd]
 with zeros to the next legal wire length when needed.
 
-[LSduR](../bsw/communication/LSduR/src/LSduR_Tx.c) forwards the original
+[PduR](../bsw/communication/PduR/src/PduR_Tx.c) and
+[LSduR](../bsw/communication/LSduR/src/LSduR_Tx.c) forward the original
 descriptor to [CanIf](../bsw/communication/CanIf/src/CanIf_Tx.c) for length
 checks. The [host driver](../adapters/host/include/Aosar_HostCan.h) returns
 the frame and triggers confirmation on `Aosar_HostCanComplete`.
-The [integration test](../tests/integration/test_lsdur_canif_tx.c) observes
-success and failure at `PduR_LSduRTxConfirmation`.
+The [integration test](../tests/integration/test_pdur_can_tx.c) supplies
+`Com_TxConfirmation` to observe success and failure.
 
 ## From signal update to confirmation
 
@@ -104,7 +105,7 @@ success and failure at `PduR_LSduRTxConfirmation`.
 [schedule]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=116
 [mode]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=35
 [retry]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=37
-[pdur]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=38
+[pdur]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=40
 [lsdur]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=24
 [write]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANDriver.pdf#page=86
 [fd]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANDriver.pdf#page=88

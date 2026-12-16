@@ -119,6 +119,8 @@ errors. The rest are development errors. Values without `0x` are decimal.
 | `LSduR_CanIfTxConfirmation` | 132 | 60 | `0x40` | `0x01`, `0x02` |
 | `LSduR_CanIfRxIndication` | 132 | 60 | `0x42` | `0x01`, `0x02`, `0x03` |
 | `PduR_Init` | 51 | 0 | `0xF0` | `0x00`, `0x01` |
+| `PduR_ComTransmit` | 51 | 50 | `0x49` | `0x01`, `0x02`, `0x09` |
+| `PduR_LSduRTxConfirmation` | 51 | 132 | `0x40` | `0x01`, `0x02` |
 | `PduR_LSduRRxIndication` | 51 | 132 | `0x42` | `0x01`, `0x02`, `0x09` |
 | `Com_Init` | 50 | 0 | `0x01` | `0x04` |
 | `Com_RxIndication` | 50 | 0 | `0x42` | `0x01`, `0x02`, `0x03` |

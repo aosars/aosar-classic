@@ -19,7 +19,7 @@
 [`LSduR_PduR.h`](communication/LSduR/include/LSduR_PduR.h) 声明发送请求，
 在 [`LSduR_CanIf.h`](communication/LSduR/include/LSduR_CanIf.h) 和
 [`PduR_LSduR.h`](communication/PduR/include/PduR_LSduR.h) 声明接收和确认回调。
-[LSduR 发送](../docs/tx-contract.zh-CN.md)已通过 CanIf 接入主机驱动。PduR 和 Com 的发送接口目前只有声明。
+[PduR 发送](../docs/tx-contract.zh-CN.md)已通过 LSduR 和 CanIf 接入主机驱动。Com 的发送接口目前只有声明。
 
 ## 目录与模块归属
 

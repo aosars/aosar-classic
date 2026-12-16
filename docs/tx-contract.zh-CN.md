@@ -8,10 +8,11 @@
 CAN FD 支持 1～64 字节。短帧也按配置的 CAN ID 选择格式。
 驱动按需[为 FD 帧补零][fd]至最小可编码长度。
 
-[LSduR](../bsw/communication/LSduR/src/LSduR_Tx.c)将原始描述符交给
+[PduR](../bsw/communication/PduR/src/PduR_Tx.c) 和
+[LSduR](../bsw/communication/LSduR/src/LSduR_Tx.c) 将原始描述符交给
 [CanIf](../bsw/communication/CanIf/src/CanIf_Tx.c)检查长度。
 [主机驱动](../adapters/host/include/Aosar_HostCan.h)通过 `Aosar_HostCanComplete` 返回帧并触发确认。
-[集成测试](../tests/integration/test_lsdur_canif_tx.c)在 `PduR_LSduRTxConfirmation` 入口核对成功和失败通知。
+[集成测试](../tests/integration/test_pdur_can_tx.c)提供 `Com_TxConfirmation`，核对成功和失败通知。
 
 ## 从信号更新到发送确认
 
@@ -80,7 +81,7 @@ CAN FD 支持 1～64 字节。短帧也按配置的 CAN ID 选择格式。
 [schedule]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=116
 [mode]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=35
 [retry]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=37
-[pdur]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=38
+[pdur]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=40
 [lsdur]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=24
 [write]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANDriver.pdf#page=86
 [fd]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANDriver.pdf#page=88

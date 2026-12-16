@@ -1,0 +1,71 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file PduR_Tx.c
+ * @brief Route direct I-PDU writes to LSduR and confirmations to Com.
+ */
+
+#include "PduR_Com.h"
+#include "PduR_LSduR.h"
+#include "PduR_Cfg.h"
+
+#ifdef PDUR_TX_ROUTE_COUNT
+#include "PduR.h"
+#include "PduR_Internal.h"
+#include "PduR_TxConfig.h"
+
+#include "Com.h"
+#include "ComStack_Types.h"
+#include "LSduR_PduR.h"
+#include "Std_Types.h"
+
+#if PDUR_DEV_ERROR_DETECT == STD_ON
+#include "LSduR.h"
+#endif /* PDUR_DEV_ERROR_DETECT == STD_ON */
+
+/** @name Transmit service IDs for Det
+ * @see SWS_PduR_00406, SWS_PduR_00365
+ * @{ */
+#define PDUR_SID_TRANSMIT        0x49u
+#define PDUR_SID_TX_CONFIRMATION 0x40u
+/** @} */
+
+Std_ReturnType PduR_ComTransmit(PduIdType TxPduId,
+                                const PduInfoType *PduInfoPtr)
+{
+    if (PduR_State != PDUR_ONLINE) {
+        PDUR_REPORT(COM_MODULE_ID, PDUR_SID_TRANSMIT, PDUR_E_UNINIT);
+        return E_NOT_OK;
+    }
+    if (TxPduId >= PDUR_TX_ROUTE_COUNT) {
+        PDUR_REPORT(COM_MODULE_ID, PDUR_SID_TRANSMIT, PDUR_E_PDU_ID_INVALID);
+        return E_NOT_OK;
+    }
+    if (PduInfoPtr == NULL_PTR || PduInfoPtr->SduDataPtr == NULL_PTR) {
+        PDUR_REPORT(COM_MODULE_ID, PDUR_SID_TRANSMIT, PDUR_E_PARAM_POINTER);
+        return E_NOT_OK;
+    }
+
+    /* Singlecast preserves the descriptor, length and lower-layer result
+     * (SWS_PduR_00745, SWS_PduR_00625, SWS_PduR_00626). */
+    return LSduR_PduRTransmit(PduR_TxDestinations[TxPduId], PduInfoPtr);
+}
+
+void PduR_LSduRTxConfirmation(PduIdType TxPduId, Std_ReturnType result)
+{
+    if (PduR_State != PDUR_ONLINE) {
+        PDUR_REPORT(LSDUR_MODULE_ID, PDUR_SID_TX_CONFIRMATION, PDUR_E_UNINIT);
+        return;
+    }
+    if (TxPduId >= PDUR_TX_ROUTE_COUNT) {
+        PDUR_REPORT(LSDUR_MODULE_ID, PDUR_SID_TX_CONFIRMATION,
+                    PDUR_E_PDU_ID_INVALID);
+        return;
+    }
+
+    /* LSduR supplies the destination handle, independent of the source
+     * handle used for submission. Preserve the result (SWS_PduR_00627). */
+    Com_TxConfirmation(PduR_TxConfirmations[TxPduId], result);
+}
+#endif /* defined(PDUR_TX_ROUTE_COUNT) */

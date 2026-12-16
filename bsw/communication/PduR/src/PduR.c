@@ -9,21 +9,19 @@
 #include "PduR.h"
 #include "PduR_LSduR.h"
 #include "PduR_Cfg.h"
+#include "PduR_Internal.h"
 #include "PduR_RxConfig.h"
+#include "PduR_TxConfig.h"
 #include "Com_Cfg.h"
+#include "LSduR_Cfg.h"
 
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 
 #include "Com.h"
 
-/* Arguments must be side-effect free. Disabled reports skip evaluation. */
 #if PDUR_DEV_ERROR_DETECT == STD_ON
-#include "Det.h"
-#define PDUR_REPORT(instance, api, error) \
-    ((void)Det_ReportError(PDUR_MODULE_ID, (instance), (api), (error)))
-#else
-#define PDUR_REPORT(instance, api, error) ((void)0)
+#include "LSduR.h"
 #endif /* PDUR_DEV_ERROR_DETECT == STD_ON */
 
 /** @name Service IDs used in PduR development reports
@@ -32,35 +30,55 @@
 #define PDUR_SID_RX_INDICATION 0x42u
 /** @} */
 
-/* Det identifies the lower layer without a reverse module dependency. */
-#define PDUR_LSDUR_MODULE_ID 132u
+/* Routes remain active until process exit. */
+PduR_StateType PduR_State = PDUR_UNINIT;
 
-/* Written at serial startup. Routes remain active until process exit. */
-static PduR_StateType PduR_State = PDUR_UNINIT;
-
-void PduR_Init(const PduR_PBConfigType *ConfigPtr)
+static boolean PduR_ValidateConfig(void)
 {
     boolean assignedIPdus[COM_RX_IPDU_COUNT] = { FALSE };
 
-    if (PduR_State != PDUR_UNINIT) {
-        PDUR_REPORT(0u, PDUR_SID_INIT, PDUR_E_UNINIT);
-        return;
+    if (PduR_RxDestinationCount != PDUR_RX_ROUTE_COUNT) {
+        return FALSE;
     }
-    if (ConfigPtr != NULL_PTR ||
-        PduR_RxDestinationCount != PDUR_RX_ROUTE_COUNT) {
-        PDUR_REPORT(0u, PDUR_SID_INIT, PDUR_E_INIT_FAILED);
-        return;
-    }
-
-    /* The ECU checks coverage. Each local path needs a unique, valid target. */
     for (uint32 routeId = 0u; routeId < PduR_RxDestinationCount; ++routeId) {
         const PduIdType comIPduId = PduR_RxDestinations[routeId];
 
         if (comIPduId >= COM_RX_IPDU_COUNT || assignedIPdus[comIPduId]) {
-            PDUR_REPORT(0u, PDUR_SID_INIT, PDUR_E_INIT_FAILED);
-            return;
+            return FALSE;
         }
         assignedIPdus[comIPduId] = TRUE;
+    }
+
+#ifdef PDUR_TX_ROUTE_COUNT
+    /* Check each map independently. Only the ECU can verify the round trip
+     * through LSduR and CanIf back to the originating Com I-PDU. */
+    boolean writes[LSDUR_TX_ROUTE_COUNT] = { FALSE };
+    boolean callbacks[COM_TX_IPDU_COUNT] = { FALSE };
+
+    for (uint32 id = 0u; id < PDUR_TX_ROUTE_COUNT; ++id) {
+        const PduIdType source = PduR_TxDestinations[id];
+        const PduIdType ipdu = PduR_TxConfirmations[id];
+
+        if (source >= LSDUR_TX_ROUTE_COUNT || writes[source] ||
+            ipdu >= COM_TX_IPDU_COUNT || callbacks[ipdu]) {
+            return FALSE;
+        }
+        writes[source] = TRUE;
+        callbacks[ipdu] = TRUE;
+    }
+#endif /* defined(PDUR_TX_ROUTE_COUNT) */
+    return TRUE;
+}
+
+void PduR_Init(const PduR_PBConfigType *ConfigPtr)
+{
+    if (PduR_State != PDUR_UNINIT) {
+        PDUR_REPORT(0u, PDUR_SID_INIT, PDUR_E_UNINIT);
+        return;
+    }
+    if (ConfigPtr != NULL_PTR || !PduR_ValidateConfig()) {
+        PDUR_REPORT(0u, PDUR_SID_INIT, PDUR_E_INIT_FAILED);
+        return;
     }
 
     /* Only successful initialization enables routing (SWS_PduR_00326). */
@@ -71,17 +89,16 @@ void PduR_LSduRRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
 {
     /* Block routing even when diagnostics are off (SWS_PduR_00330). */
     if (PduR_State != PDUR_ONLINE) {
-        PDUR_REPORT(PDUR_LSDUR_MODULE_ID, PDUR_SID_RX_INDICATION,
-                    PDUR_E_UNINIT);
+        PDUR_REPORT(LSDUR_MODULE_ID, PDUR_SID_RX_INDICATION, PDUR_E_UNINIT);
         return;
     }
     if (RxPduId >= PduR_RxDestinationCount) {
-        PDUR_REPORT(PDUR_LSDUR_MODULE_ID, PDUR_SID_RX_INDICATION,
+        PDUR_REPORT(LSDUR_MODULE_ID, PDUR_SID_RX_INDICATION,
                     PDUR_E_PDU_ID_INVALID);
         return;
     }
     if (PduInfoPtr == NULL_PTR || PduInfoPtr->SduDataPtr == NULL_PTR) {
-        PDUR_REPORT(PDUR_LSDUR_MODULE_ID, PDUR_SID_RX_INDICATION,
+        PDUR_REPORT(LSDUR_MODULE_ID, PDUR_SID_RX_INDICATION,
                     PDUR_E_PARAM_POINTER);
         return;
     }

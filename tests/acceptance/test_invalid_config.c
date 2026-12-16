@@ -23,6 +23,7 @@
 #include "PduR.h"
 #include "PduR_LSduR.h"
 #include "PduR_RxConfig.h"
+#include "PduR_TxConfig.h"
 #include "Std_Types.h"
 
 #include "host_schm.h"
@@ -44,6 +45,8 @@ const PduIdType LSduR_TxDestinations[] = { 1u, 0u };
 const PduIdType LSduR_TxConfirmations[] = { 1u, 0u };
 const PduIdType PduR_RxDestinations[] = { 0u, 0u };
 const uint32 PduR_RxDestinationCount = 2u;
+const PduIdType PduR_TxDestinations[] = { 1u, 0u };
+const PduIdType PduR_TxConfirmations[] = { 0u, 1u };
 const Com_IPduConfigType Com_RxIPdus[] = { { 4u, 0u, 1u }, { 2u, 1u, 1u } };
 const uint32 Com_RxIPduCount = 2u;
 const Com_SignalIdType Com_RxSignalRefs[] = { 0u, 0u };

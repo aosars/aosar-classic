@@ -142,8 +142,8 @@ if(ecu_dir STREQUAL "${config_root}/host")
     add_stop_test(canif test_canif)
 
     set(com_support AOSAR::Com test_schm_binding ${rx_support})
-    add_host_test(test_pdur_com pdur_com_receive integration/test_pdur_com.c
-        AOSAR::PduR ${com_support}
+    add_host_test(test_pdur_com pdur_com_services integration/test_pdur_com.c
+        AOSAR::PduR aosar_comm_headers ${com_support}
     )
     add_stop_test(pdur test_pdur_com)
     add_host_test(test_lsdur_pdur_com lsdur_pdur_com_receive
@@ -160,8 +160,8 @@ elseif(ecu_dir STREQUAL "${config_root}/host-three")
 endif()
 
 if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
-    add_controller_test(test_lsdur_canif_tx lsdur_canif_transmit
-        integration/test_lsdur_canif_tx.c
+    add_controller_test(test_pdur_can_tx pdur_can_transmit
+        integration/test_pdur_can_tx.c
     )
     add_controller_test(test_host_can_tx host_can_write
         integration/test_host_can_tx.c
