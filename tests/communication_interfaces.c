@@ -72,7 +72,7 @@ CHECK_POINTER(&trace_com, rx_indication);
 CHECK_POINTER(&CanIf_RxPdus[0], const CanIf_RxPduConfigType *);
 CHECK_POINTER(&LSduR_RxDestinations[0], const PduIdType *);
 CHECK_POINTER(&PduR_RxDestinations[0], const PduIdType *);
-CHECK_POINTER(&Com_RxIPdus[0], const Com_IPduConfigType *);
+CHECK_POINTER(&Com_RxIPdus[0], const Com_RxIPduConfigType *);
 CHECK_POINTER(&Com_RxSignalRefs[0], const Com_SignalIdType *);
 CHECK_POINTER(&Com_RxSignalConfigs[0], const Com_SignalConfigType *);
 

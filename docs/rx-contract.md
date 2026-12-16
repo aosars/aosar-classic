@@ -103,9 +103,21 @@ An invalid selection or mapping leaves Com uninitialized and reports
 `COM_E_INIT_FAILED` (`0x04`) when detection is enabled.
 
 Both default I-PDUs are ungrouped and start at initialization ([SWS_Com_00840](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=41)).
-Check each signal against `SduLength`. Update complete signals immediately
-unless a configured [update bit](com-groups.md#reception-deadlines) is clear.
-Skip incomplete signals without writing them ([SWS_Com_00574](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=45)).
+Check `SduLength` and the [update bit](com-groups.md#reception-deadlines)
+on arrival. Skip incomplete fields and fields with a cleared update bit.
+Each I-PDU selects [when to publish][processing].
+
+- `COM_IMMEDIATE` updates signals and issues configured `COM_RX_ACK` callbacks
+  inside `Com_RxIndication`.
+- `COM_DEFERRED` copies the bytes of each accepted signal before returning.
+  Reads keep seeing the previous value until `Com_MainFunctionRx_Host`.
+  The host publishes the latest accepted value per signal, then issues
+  [one callback per accepted reception][ack] with that value visible.
+  A later partial frame cannot erase a pending field it omits.
+  Stopping the final group or reinitializing discards pending work.
+
+[processing]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=45
+[ack]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=53
 
 A valid read copies a `uint8` or `uint16` as configured and returns `E_OK`.
 With detection off, an invalid or uninitialized direct read returns

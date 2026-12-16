@@ -108,11 +108,13 @@ static void test_shared_reception(void)
     TEST_ASSERT_TRUE(host_rx_inject(&frame));
     Com_IpduGroupStart(battery, TRUE);
     Com_IpduGroupStart(vehicle, TRUE);
+    TEST_ASSERT_TRUE(host_comm_tick(Com_MainFunctionRx_Host));
     check_read(ComConf_ComSignal_BatteryVoltage, E_OK, 0x3CAu);
     frame.format = HOST_CAN_FD;
     frame.mailbox.CanId = 0x456u;
     frame.dlc = 15u;
     TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    TEST_ASSERT_TRUE(host_comm_tick(Com_MainFunctionRx_Host));
     check_read(ComConf_ComSignal_FdTailValue, E_OK, 0x1234u);
 
     /* GRP-04/05: only the FD member loses its last owner. */
@@ -127,6 +129,7 @@ static void test_shared_reception(void)
     frame.dlc = 3u;
     data[2] = 0x88u;
     TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    TEST_ASSERT_TRUE(host_comm_tick(Com_MainFunctionRx_Host));
     check_read(ComConf_ComSignal_BatteryByte, E_OK, 0x88u);
     Com_IpduGroupStop(battery);
     data[2] = 0u;

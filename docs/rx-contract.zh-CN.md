@@ -73,8 +73,16 @@ DLC 9～15 在[经典 CAN][classic-dlc] 中均为 8 字节，在 [CAN FD][fd-dlc
 `InitialValue`。配置选择或映射无效时，Com 保持未初始化，开启开发检测时报告 `COM_E_INIT_FAILED`（`0x04`）。
 
 默认配置的两个 I-PDU 均未分组，在初始化时启动（[SWS_Com_00840](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=41)）。
-按 `SduLength` 逐信号检查。完整信号立即更新，配置的[更新位](com-groups.zh-CN.md#接收超时监控)清零时除外。
-不完整信号保留原值（[SWS_Com_00574](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=45)）。
+收帧时检查 `SduLength` 和[更新位](com-groups.zh-CN.md#接收超时监控)，跳过不完整或更新位清零的信号。
+每个 I-PDU 独立选择[生效时机][processing]。
+
+- `COM_IMMEDIATE` 在 `Com_RxIndication` 内更新信号并调用已配置的 `COM_RX_ACK` 回调。
+- `COM_DEFERRED` 在返回前复制各有效信号所需的字节。下次调用 `Com_MainFunctionRx_Host` 前仍读到旧值。
+  主机先让各信号最后一次有效接收的值生效，再按[成功接收次数][ack]派发回调，回调均可读到最新值。
+  后到的短帧不覆盖缺失字段的待处理数据。最后一个组停止或重新初始化时丢弃待处理数据和通知。
+
+[processing]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=45
+[ack]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=53
 
 有效读取按配置复制 `uint8` 或 `uint16`，返回 `E_OK`。关闭开发检测后，未初始化或参数无效的直接读取返回
 `COM_SERVICE_NOT_AVAILABLE` 并保留输出。主机停收期间仍可读取。

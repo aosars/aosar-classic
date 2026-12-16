@@ -29,7 +29,7 @@ Com、PduR、LSduR、CanIf 和 Det 已在主机上实现部分功能。SchM 提�
 - `host-three` 已通过[多信号接收](../config/README.zh-CN.md#多信号接收)验收。
   [集成测试](../tests/integration/test_config_rx.c)将 `0x777` 的 `A5 3C 7E`
   解包为 `0x5`、`0x3CA`、`0x7E`。单独发送 `36` 时 CanIf 拒收，直接传给
-  `Com_RxIndication` 时仅首个信号更新为 `0x6`。
+  `Com_RxIndication` 时仅首个信号在下一接收周期更新为 `0x6`。
 - `host-three` 用短 FD 帧和 64 字节 FD 帧验证与同 ID 经典帧的信号隔离，以及末两字节解包。
   扩展 ID 验证同一 HRH 上的精确、掩码和范围过滤。
 - [布局测试](../tests/unit/Com/test_com_layout.c)读取 `12 34`，
@@ -44,7 +44,8 @@ Com、PduR、LSduR、CanIf 和 Det 已在主机上实现部分功能。SchM 提�
 ## Com 后续计划
 
 `host-three` 已通过 [GRP-01 至 GRP-08 和 DM-01 至 DM-12](com-groups.zh-CN.md#验收契约)，
-覆盖多组共享、接收超时监控和更新位。下一步实现延迟接收，生产 Dem 集成单独验证。
+覆盖多组共享、接收超时监控和更新位。
+[接收契约](rx-contract.zh-CN.md)覆盖立即与延迟接收混用。发送更新位和生产 Dem 集成尚待实现。
 
 ## 配置自动化
 

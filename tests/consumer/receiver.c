@@ -118,6 +118,12 @@ int receiver_start(void)
     const PduInfoType pdu = { data, NULL_PTR, sizeof(data) };
     uint16 tail = 0u;
     CanIf_RxIndication(&mailbox, &pdu);
+    data[63] = 0u;
+    if (Com_ReceiveSignal(ComConf_ComSignal_FdTailValue, &tail) != E_OK ||
+        tail != 0u) {
+        return 1;
+    }
+    Com_MainFunctionRx_Host();
     if (Com_ReceiveSignal(ComConf_ComSignal_FdTailValue, &tail) != E_OK ||
         tail != 0x1234u || !signals_match(0u, 0u, 0x42u)) {
         fputs("Unexpected initial signal values\n", stderr);
@@ -137,6 +143,7 @@ int receiver_check(unsigned id, unsigned length, unsigned status,
         return 1;
     }
     CanIf_RxIndication(&mailbox, &pdu);
+    Com_MainFunctionRx_Host();
     if (!signals_match(status, wheel, battery)) {
         fprintf(stderr, "Unexpected signal values after CAN ID 0x%03X\n", id);
         return 1;

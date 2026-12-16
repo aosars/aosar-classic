@@ -14,12 +14,14 @@
 #include "PduR_Cfg.h"
 #include "Std_Types.h"
 
-const Com_IPduConfigType Com_RxIPdus[] = {
+const Com_RxIPduConfigType Com_RxIPdus[] = {
     [ComConf_ComIPdu_StatusIPdu] = {
-        .Length = 4u, .FirstRef = 0u, .SignalCount = 1u,
+        .Layout = { .Length = 4u, .FirstRef = 0u, .SignalCount = 1u },
+        .SignalProcessing = COM_IMMEDIATE,
     },
     [ComConf_ComIPdu_WheelIPdu] = {
-        .Length = 2u, .FirstRef = 1u, .SignalCount = 1u,
+        .Layout = { .Length = 2u, .FirstRef = 1u, .SignalCount = 1u },
+        .SignalProcessing = COM_IMMEDIATE,
     }
 };
 

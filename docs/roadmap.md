@@ -37,7 +37,8 @@ or build files. C99 callers can link the C11 host libraries with
 - [Multi-signal reception](../config/README.md#multi-signal-reception) passes
   on `host-three`. The [integration test](../tests/integration/test_config_rx.c)
   decodes `A5 3C 7E` on `0x777` as `0x5`, `0x3CA` and `0x7E`. CanIf rejects
-  `36` alone. A direct `Com_RxIndication` updates only the first field to `0x6`.
+  `36` alone. A direct `Com_RxIndication` changes only the first field to
+  `0x6` at the next Rx tick.
 - On `host-three`, short and 64-byte FD frames share IDs with Classical CAN
   frames. Tests verify signal isolation and decode the last two bytes.
   Extended IDs exercise exact, masked and range filtering on the same HRH.
@@ -57,7 +58,8 @@ or build files. C99 callers can link the C11 host libraries with
 
 [GRP-01 through GRP-08 and DM-01 through DM-12](com-groups.md#acceptance-contract)
 pass on `host-three`, including independent Rx timers and update bits.
-Next, add deferred reception. Verify production Dem integration separately.
+[Mixed reception](rx-contract.md) covers immediate and deferred I-PDUs.
+Tx update bits and production Dem integration remain open.
 
 ## Configuration automation
 

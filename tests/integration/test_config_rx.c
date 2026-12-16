@@ -20,6 +20,7 @@
 #include "LSduR_Cfg.h"
 #include "LSduR_RxConfig.h"
 #include "PduR_RxConfig.h"
+#include "SchM_Com.h"
 #include "Std_Types.h"
 
 #if CANIF_TX_PDU_COUNT == 0u
@@ -91,8 +92,9 @@ static void test_configured_routes(void)
             continue; /* Direct BusNm paths have no Com signals. */
         }
         const PduIdType route = LSduR_RxDestinations[filter->LSduRId];
-        const Com_IPduConfigType *ipdu =
+        const Com_RxIPduConfigType *config =
             &Com_RxIPdus[PduR_RxDestinations[route]];
+        const Com_IPduConfigType *ipdu = &config->Layout;
         const boolean fd = (filter->CanId & AOSAR_CAN_FD_FLAG) != 0u;
         const boolean extended =
             (filter->CanId & AOSAR_CAN_EXTENDED_FLAG) != 0u;
@@ -121,6 +123,9 @@ static void test_configured_routes(void)
             expected[id] = (uint16)(((uint32)1u << width) - 1u);
         }
         TEST_ASSERT_TRUE(host_rx_inject(&frame));
+        if (config->SignalProcessing == COM_DEFERRED) {
+            TEST_ASSERT_TRUE(host_comm_tick(Com_MainFunctionRx_Host));
+        }
         check_signals(expected);
     }
 }
@@ -164,6 +169,8 @@ static void test_fd_reception(void)
     data[63] = 0x12u;
     TEST_ASSERT_TRUE(host_rx_inject(&frame));
     memset(data, 0, sizeof(data));
+    check_signals(expected);
+    TEST_ASSERT_TRUE(host_comm_tick(Com_MainFunctionRx_Host));
     expected[ComConf_ComSignal_FdTailValue] = 0x1234u;
     check_signals(expected);
     frame.capacity = 63u;
@@ -178,6 +185,8 @@ static void test_fd_reception(void)
     pdu.SduLength = 64u;
     mailbox.CanId |= AOSAR_CAN_EXTENDED_FLAG;
     CanIf_RxIndication(&mailbox, &pdu);
+    /* Flush any unexpected delivery before the third-tick FD timeout. */
+    TEST_ASSERT_TRUE(host_comm_tick(Com_MainFunctionRx_Host));
     check_signals(expected);
 }
 
@@ -256,6 +265,7 @@ static void test_battery_reception(void)
 
     TEST_ASSERT_EQUAL_UINT32(1u, CANIF_HRH_COUNT);
     TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    TEST_ASSERT_TRUE(host_comm_tick(Com_MainFunctionRx_Host));
     check_signals(expected);
 
     /* CanIf rejects the entire short frame. A direct Com indication
@@ -264,8 +274,11 @@ static void test_battery_reception(void)
     frame.data = &first;
     frame.capacity = sizeof(first);
     TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    TEST_ASSERT_TRUE(host_comm_tick(Com_MainFunctionRx_Host));
     check_signals(expected);
     Com_RxIndication(ComConf_ComIPdu_BatteryIPdu, &partial);
+    check_signals(expected);
+    TEST_ASSERT_TRUE(host_comm_tick(Com_MainFunctionRx_Host));
     expected[ComConf_ComSignal_BatteryState] = 0x6u;
     check_signals(expected);
 }

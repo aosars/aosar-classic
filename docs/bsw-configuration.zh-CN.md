@@ -83,6 +83,14 @@ FD 数据段 2 Mbit/s。仅将数据段改为 4 Mbit/s 可在线完成。切到 
 
 ## Com 分组与接收超时配置
 
+[Com_RxIPduConfigType](../bsw/communication/Com/config/Com_RxConfig.h)
+包含 `Layout` 和 `SignalProcessing`（[ComIPduSignalProcessing][processing]）。
+每个 I-PDU 可选 `COM_IMMEDIATE` 或 `COM_DEFERRED`。
+`host-three` 通过 `AOSAR_HOST_RX_ACK` 启用可选的 `Com_RxAckCallbacks` 回调表。
+接收通知的回调函数和用户句柄与超时通知分开配置。
+
+[processing]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=160
+
 [Com 分组](com-groups.zh-CN.md)使用 `Com_IpduGroups` 和 `Com_IpduGroupMembers` 两张只读表。
 构建时和 `Com_Init` [校验组成员][members]。Com 按 I-PDU 记录活动组数。
 `Com_RxPolicies` 按信号配置计时、更新位和动作。`host-three` 采用 10 ms 周期。

@@ -16,8 +16,8 @@ The project claims no AUTOSAR conformance or functional safety certification.
 
 ## Communication paths and module boundaries
 
-The synchronous host path runs from the **simulated CAN driver → CanIf → LSduR
-→ PduR → Com → signal consumer**.
+The **simulated CAN driver → CanIf → LSduR → PduR → Com** path is synchronous.
+Each I-PDU publishes its signals on arrival or at the next receive tick.
 
 | Boundary | Responsibility |
 | --- | --- |

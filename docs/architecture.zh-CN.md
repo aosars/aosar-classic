@@ -13,7 +13,8 @@ AOSAR Classic 以完整实现
 
 ## 通信路径与模块边界
 
-主机同步接收路径为 **模拟 CAN 驱动 → CanIf → LSduR → PduR → Com → 信号使用方**。
+主机同步接收路径为 **模拟 CAN 驱动 → CanIf → LSduR → PduR → Com**。
+各 I-PDU 的信号按配置在收帧时或下一接收周期生效。
 
 | 边界 | 职责 |
 | --- | --- |

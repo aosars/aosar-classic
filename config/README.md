@@ -30,6 +30,10 @@ The default ECU is ungrouped. In [host-three](host-three/src/Com_Cfg.c),
 owns `FdData`. [Start the required groups](../docs/com-groups.md#group-control)
 after `Com_Init`.
 
+The default ECU uses `COM_IMMEDIATE` throughout. On `host-three`, only
+`BatteryIPdu` and `FdTailIPdu` use `COM_DEFERRED`. Call `Com_MainFunctionRx_Host`
+every 10 ms to publish their data and advance reception deadlines.
+
 ## Handwritten transmit configuration
 
 The [transmit contract](../docs/tx-contract.md) uses separate request and
@@ -90,7 +94,7 @@ contain `[1, 0]`. Perform both lookups independently.
 | CanIf | CanIf receive handle | `CanIf_RxPduConfigType` |
 | LSduR | LSduR input handle | One `PduIdType` naming the PduR input |
 | PduR | PduR input handle | One `PduIdType` naming the Com I-PDU |
-| Com | Com I-PDU handle | `Com_IPduConfigType` |
+| Com | Com I-PDU handle | `Com_RxIPduConfigType` |
 | Com | Reference index | `Com_SignalIdType` |
 | Com | Signal handle | `Com_SignalConfigType` |
 

@@ -12,7 +12,8 @@
 #include "Aosar_Version.h" /* IWYU pragma: export */
 
 #include "Com_Cfg.h"
-#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u || COM_RX_TIMEOUT_CALLBACK_COUNT > 0u
+#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u || \
+    COM_RX_TIMEOUT_CALLBACK_COUNT > 0u || COM_RX_ACK_CALLBACK_COUNT > 0u
 #include "Com.h"
 #endif /* Com callback tables configured */
 #include "ComStack_Types.h"
@@ -48,6 +49,11 @@ static inline boolean Com_ValidateCallbacks(void)
         return FALSE;
     }
 #endif /* COM_RX_TIMEOUT_CALLBACK_COUNT > 0u */
+#if COM_RX_ACK_CALLBACK_COUNT > 0u
+    if (!Com_CallbacksBound(Com_RxAckCallbacks, COM_RX_ACK_CALLBACK_COUNT)) {
+        return FALSE;
+    }
+#endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
     return TRUE;
 }
 

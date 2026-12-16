@@ -22,7 +22,8 @@
 #include "unity.h"
 
 /* Reverse the references so neither I-PDU index is its signal handle. */
-const Com_IPduConfigType Com_RxIPdus[] = { { 2u, 0u, 1u }, { 2u, 1u, 1u } };
+const Com_RxIPduConfigType Com_RxIPdus[] = { { { 2u, 0u, 1u }, COM_IMMEDIATE },
+                                             { { 2u, 1u, 1u }, COM_DEFERRED } };
 const uint32 Com_RxIPduCount = 2u;
 const Com_SignalIdType Com_RxSignalRefs[] = { 1u, 0u };
 const Com_SignalConfigType Com_RxSignalConfigs[] = {
@@ -84,16 +85,24 @@ static void test_network_order_and_incomplete_read(void)
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignal(1u, &value));
     TEST_ASSERT_EQUAL_HEX16(0x3412u, value);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignal(0u, &value));
+    TEST_ASSERT_EQUAL_HEX16(0xABCDu, value);
+    data[0] = 0u;
+    Com_MainFunctionRx_Host();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignal(0u, &value));
     TEST_ASSERT_EQUAL_HEX16(0x1234u, value);
 }
 
 static void test_invalid_signal_layouts(void)
 {
-    const Com_IPduConfigType overlap = { 2u, 0u, 2u };
-    const Com_IPduConfigType short_ipdu = { 1u, 0u, 1u };
+    const Com_RxIPduConfigType overlap = { { 2u, 0u, 2u }, COM_IMMEDIATE };
+    const Com_RxIPduConfigType short_ipdu = { { 1u, 0u, 1u }, COM_DEFERRED };
     boolean short_layout[2] = { FALSE };
     boolean short_frame[2] = { FALSE };
     boolean shared[2] = { FALSE };
+    Com_RxIPduConfigType invalid = Com_RxIPdus[0];
+
+    invalid.SignalProcessing = (Com_SignalProcessingType)2;
+    TEST_ASSERT_FALSE(Com_ValidateRxIPdu(&invalid, 2u, shared));
 
     /* Both definitions use the first two bytes. They cannot share an
      * I-PDU, and neither fits a route that accepts one byte. */

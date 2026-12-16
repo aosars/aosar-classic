@@ -4,7 +4,7 @@
 [接收契约](rx-contract.zh-CN.md) | [路线图](roadmap.zh-CN.md)
 
 [主机控制器](../tests/support/host_comm.c)在同一任务中串行执行。只有 `host_rx_inject` 能向 CanIf
-交付帧，解码不分派。发送调度通过 `host_comm_tick` 执行。超时回调可调用 `Com_SendSignal`
+交付帧，解码不分派。收发调度通过 `host_comm_tick` 执行。超时回调可调用 `Com_SendSignal`
 请求下一周期发送。控制器拒绝嵌套调度、注入和生命周期操作，并保持原状态。
 
 夹具按配置类型读取信号，`host_rx_read` 用 `uint16` 输出读值，拒绝读取时保留输出。
@@ -15,8 +15,8 @@
 | --- | --- | --- |
 | 未初始化 | 拒绝 | 拒绝，保留输出 |
 | 待启动 | 拒绝 | 初值 |
-| 运行中 | 同步处理 | 当前值 |
-| 已停收 | 拒绝 | 最后值 |
+| 运行中 | 同步交付给 Com | 最近生效值 |
+| 已停收 | 拒绝 | 最近生效值 |
 
 1. **准备**　关闭输入，准备记录器和独占区，调用 `Det_Init` 与 `Det_Start`。
    申请设备前核对控制器、HRH 和所有已配置的 Com 回调。
@@ -108,8 +108,8 @@ Det。开发错误报告随后必须停止执行。钩子应简短，避免阻�
 
 只保护 Com 内部信号存储（[BSW General §7.1.12](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=42)，`SWS_BSW_00038`、`SWS_BSW_00134`）。只读表和借用载荷无需共用通信栈锁。
 
-- `Com_RxIndication` 在区外验证输入并解包完整信号，每次写入单独进入独占区。
-  共享计时器在解包前重载，更新位信号的独立计时器与信号值一同更新。
+- `Com_RxIndication` 在区外校验输入，在 `RxSignal` 内写入立即生效的值或保存待解包字节。
+  共享计时器在收帧时重载。独立计时器在信号被接受时重载，不受延迟处理影响。
 - `Com_ReceiveSignal` 在区外检查输出地址，在区内取快照，退出后写入调用方缓冲区。
 - `Com_SendSignal` 在区内打包并更新请求标志。`Com_MainFunctionTx_Host` 在区内取快照并清除请求，
   退出后调用 PduR。
@@ -129,15 +129,15 @@ Det。开发错误报告随后必须停止执行。钩子应简短，避免阻�
 
 ## 调度
 
-每次注入在回调链执行完毕后返回。[CanIf](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=137)、[LSduR](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=42)
+通过路由检查的帧同步到达 Com。[CanIf](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=137)、[LSduR](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=42)
 和
 [PduR](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=85)
 均无需调度主函数。主机采用
-[COM 立即处理](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=45)。
+[按 I-PDU 配置的处理方式](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=45)。
 `host-three` 配置一个 `ComMainFunctionRx`
 实例（[ECUC_Com_10011](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=149)）。
 [接收超时监控](com-groups.zh-CN.md#接收超时监控)使用 `host_comm_tick` 独立于发送调度推进
-`Com_MainFunctionRx_Host`，信号仍立即解包。
+`Com_MainFunctionRx_Host`。每个接收周期先解包延迟信号并通知用户，再推进超时计时。
 
 主机显式调用 `Com_MainFunctionTx_Host` 推进一次发送调度。调度主函数仅由调度器任务调用，无参数、返回
 `void`、不得等待，模块未初始化时直接返回且不报错（[BSW General §7.1.11](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=41)，`SWS_BSW_00133`、`SWS_BSW_00037`，[§8.4](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=81)，`SWS_BSW_00154`、`SWS_BSW_00156`）。

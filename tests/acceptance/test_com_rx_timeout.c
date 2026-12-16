@@ -3,7 +3,7 @@
 
 /**
  * @file test_com_rx_timeout.c
- * @brief Exercise DM-01 through DM-12 with Classical CAN and CAN FD.
+ * @brief Exercise receive processing and DM-01 through DM-12 on the host.
  */
 
 #include "CanIf_Cfg.h"
@@ -27,15 +27,22 @@ static const Com_IpduGroupIdType battery = ComConf_ComIPduGroup_BatteryRx;
 
 static struct
 {
-    unsigned state;   /**< Battery state timeouts. */
-    unsigned voltage; /**< Battery voltage timeouts. */
-    unsigned byte;    /**< Battery byte timeouts. */
-    unsigned tail;    /**< FD tail timeouts. */
-    unsigned sample;  /**< FD sample timeouts. */
-    unsigned failed;  /**< Dem failure reports. */
-    unsigned passed;  /**< Dem recovery reports. */
-    uint8 last_state; /**< State read on timeout. */
-    uint8 last_byte;  /**< Byte read on timeout. */
+    unsigned state;            /**< Battery state timeouts. */
+    unsigned voltage;          /**< Battery voltage timeouts. */
+    unsigned byte;             /**< Battery byte timeouts. */
+    unsigned tail;             /**< FD tail timeouts. */
+    unsigned sample;           /**< FD sample timeouts. */
+    unsigned failed;           /**< Dem failure reports. */
+    unsigned passed;           /**< Dem recovery reports. */
+    unsigned status_acks;      /**< Status reception callbacks. */
+    unsigned state_acks;       /**< Battery state reception callbacks. */
+    unsigned byte_acks;        /**< Battery byte reception callbacks. */
+    unsigned sample_acks;      /**< FD sample reception callbacks. */
+    uint8 acknowledged_state;  /**< State read in the Rx callback. */
+    uint8 acknowledged_byte;   /**< Byte read in the Rx callback. */
+    uint8 acknowledged_sample; /**< Sample read in the Rx callback. */
+    uint8 last_state;          /**< State read on timeout. */
+    uint8 last_byte;           /**< Byte read on timeout. */
 } observed;
 
 static uint8 read_byte(Com_SignalIdType id)
@@ -44,6 +51,33 @@ static uint8 read_byte(Com_SignalIdType id)
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignal(id, &value));
     return value;
 }
+
+static void receive_ack(CbkHandleIdType handle)
+{
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    switch (handle) {
+    case 0u:
+        ++observed.status_acks;
+        TEST_ASSERT_EQUAL_HEX8(0x5Au, read_byte(ComConf_ComSignal_StatusByte));
+        break;
+    case 0x711u:
+        ++observed.state_acks;
+        observed.acknowledged_state = read_byte(ComConf_ComSignal_BatteryState);
+        break;
+    case 0x712u:
+        ++observed.byte_acks;
+        observed.acknowledged_byte = read_byte(ComConf_ComSignal_BatteryByte);
+        break;
+    case 0xFFFFu:
+        ++observed.sample_acks;
+        observed.acknowledged_sample = read_byte(ComConf_ComSignal_FdSample);
+        break;
+    default:
+        TEST_FAIL_MESSAGE("Unexpected reception handle");
+    }
+}
+
+const Com_RxAckCallbackType Com_RxAckCallbacks[] = { receive_ack };
 
 static void receive_timeout(CbkHandleIdType handle)
 {
@@ -147,6 +181,69 @@ static void check_battery(unsigned count)
     TEST_ASSERT_EQUAL_UINT(count, observed.voltage);
     TEST_ASSERT_EQUAL_UINT(count, observed.byte);
     TEST_ASSERT_EQUAL_UINT(count, observed.failed);
+}
+
+static void test_mixed_reception(void)
+{
+    uint8 data[] = { 0x5Au, 0u, 0u, 0u };
+    const host_can_frame frame = { { 0x123u, 0u, CANIF_CONTROLLER_ID },
+                                   HOST_CAN_STANDARD_DATA,
+                                   4u,
+                                   data,
+                                   sizeof(data) };
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    TEST_ASSERT_EQUAL_UINT(1u, observed.status_acks);
+
+    /* A later short frame supersedes only its complete field. */
+    inject_battery();
+    data[0] = 6u;
+    const PduInfoType partial = { data, NULL_PTR, 1u };
+    Com_RxIndication(ComConf_ComIPdu_BatteryIPdu, &partial);
+    data[0] = 0u;
+    TEST_ASSERT_EQUAL_HEX8(0x42u, read_byte(ComConf_ComSignal_BatteryByte));
+    TEST_ASSERT_EQUAL_UINT(0u, observed.state_acks);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.byte_acks);
+
+    /* With no update, a later FD frame must keep the earlier sample. */
+    inject_fd(0x81u, 0x80u);
+    inject_fd(0x82u, 0u);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.sample_acks);
+    tick(1u);
+    TEST_ASSERT_EQUAL_HEX8(6u, observed.acknowledged_state);
+    TEST_ASSERT_EQUAL_HEX8(0x7Eu, observed.acknowledged_byte);
+    TEST_ASSERT_EQUAL_HEX8(0x81u, observed.acknowledged_sample);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.status_acks);
+    TEST_ASSERT_EQUAL_UINT(2u, observed.state_acks);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.byte_acks);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.sample_acks);
+}
+
+static void test_pending_group_ownership(void)
+{
+    inject_battery();
+    inject_fd(0x61u, 0x80u);
+    Com_IpduGroupStart(battery, TRUE);
+    Com_IpduGroupStop(vehicle);
+    Com_IpduGroupStart(vehicle, FALSE);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.byte_acks);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.sample_acks);
+    TEST_ASSERT_EQUAL_HEX8(0u, read_byte(ComConf_ComSignal_FdSample));
+
+    /* No stopped or pre-shutdown work may leak into another activation. */
+    Com_IpduGroupStop(vehicle);
+    inject_fd(0x62u, 0x80u);
+    Com_IpduGroupStart(vehicle, TRUE);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.sample_acks);
+    inject_fd(0x63u, 0x80u);
+    Com_DeInit();
+    Com_Init(NULL_PTR);
+    Com_IpduGroupStart(vehicle, FALSE);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.sample_acks);
+    TEST_ASSERT_EQUAL_HEX8(0u, read_byte(ComConf_ComSignal_FdSample));
 }
 
 static void test_missing_frames(void)
@@ -315,8 +412,10 @@ static void test_update_bit(void)
     const PduInfoType partial = { data, NULL_PTR, sizeof(data) };
     tick(2u);
     Com_RxIndication(ComConf_ComIPdu_FdTailIPdu, &partial);
+    TEST_ASSERT_EQUAL_HEX8(0u, read_byte(ComConf_ComSignal_FdSample));
+    tick(1u);
     TEST_ASSERT_EQUAL_HEX8(0x55u, read_byte(ComConf_ComSignal_FdSample));
-    tick(4u);
+    tick(3u);
     TEST_ASSERT_EQUAL_UINT(2u, observed.sample);
     tick(1u);
     TEST_ASSERT_EQUAL_UINT(3u, observed.sample);
@@ -325,6 +424,8 @@ static void test_update_bit(void)
 int main(void)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_mixed_reception);
+    RUN_TEST(test_pending_group_ownership);
     RUN_TEST(test_missing_frames);
     RUN_TEST(test_identical_frame_and_actions);
     RUN_TEST(test_rejected_frames);

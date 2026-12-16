@@ -28,8 +28,25 @@
 #error "Receive timeout notifications require reception monitoring"
 #endif /* COM_RX_DM disabled with timeout reporting enabled */
 
+/**
+ * @brief ComIPduSignalProcessing for reception.
+ * @see ECUC_Com_00119
+ */
+typedef enum
+{
+    COM_IMMEDIATE,
+    COM_DEFERRED
+} Com_SignalProcessingType;
+
+/** @brief Select when complete signals become visible to callers. */
+typedef struct
+{
+    Com_IPduConfigType Layout; /**< Range in Com_RxSignalRefs. */
+    Com_SignalProcessingType SignalProcessing; /**< Publication timing. */
+} Com_RxIPduConfigType;
+
 /** @brief Receive lists indexed by the Com I-PDU handle. */
-extern const Com_IPduConfigType Com_RxIPdus[];
+extern const Com_RxIPduConfigType Com_RxIPdus[];
 
 /** @brief Number of entries in Com_RxIPdus. */
 extern const uint32 Com_RxIPduCount;
@@ -42,6 +59,18 @@ extern const Com_SignalConfigType Com_RxSignalConfigs[];
 
 /** @brief Number of entries in each of the two signal tables. */
 extern const uint32 Com_RxSignalCount;
+
+#if COM_RX_ACK_CALLBACK_COUNT > 0u
+/** @brief Optional COM_RX_ACK binding indexed by receive signal handle. */
+typedef struct
+{
+    boolean Notify;         /**< Enable the configured callback. */
+    uint16 CallbackIndex;   /**< Index in the callback table. */
+    CbkHandleIdType Handle; /**< User callback ID, including zero. */
+} Com_RxAckConfigType;
+
+extern const Com_RxAckConfigType Com_RxAcks[COM_RX_SIGNAL_COUNT];
+#endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
 
 #if COM_RX_DM == STD_ON
 /** @brief ComRxDataTimeoutAction for an unsigned receive signal. */
@@ -74,7 +103,7 @@ typedef struct
 extern const Com_RxPolicyType Com_RxPolicies[];
 
 /** @brief Verify that a monitored I-PDU belongs to a validated Rx group. */
-static inline boolean Com_HasRxGroup(const Com_IPduConfigType *ipdu)
+static inline boolean Com_HasRxGroup(const Com_RxIPduConfigType *ipdu)
 {
     for (uint32 id = 0u; id < COM_IPDU_GROUP_COUNT; ++id) {
         const Com_IpduGroupConfigType *group = &Com_IpduGroups[id];
@@ -126,21 +155,24 @@ Com_ValidateRxPolicy(Com_SignalIdType id, PduLengthType length, uint8 *occupied)
 
 /**
  * @brief Validate one signal list and mark the handles it owns.
- * @param[in] ipdu Non-null receive list from the selected configuration.
+ * @param[in] config Non-null receive list from the selected configuration.
  * @param[in] length Available bytes at startup or the route minimum at build.
  * @param[in,out] assigned Zeroed once per ECU, one flag per signal handle.
  * @return FALSE on the first invalid mapping. Discard the flags on failure.
  */
-static inline boolean Com_ValidateRxIPdu(const Com_IPduConfigType *ipdu,
+static inline boolean Com_ValidateRxIPdu(const Com_RxIPduConfigType *config,
                                          PduLengthType length,
                                          boolean *assigned)
 {
+    const Com_IPduConfigType *ipdu = &config->Layout;
     uint8 occupied[COM_MAX_IPDU_LENGTH] = { 0u };
 #if COM_RX_DM == STD_ON
     boolean monitored = FALSE;
 #endif /* COM_RX_DM == STD_ON */
 
-    if (ipdu->Length == 0u || ipdu->Length > COM_MAX_IPDU_LENGTH ||
+    if ((config->SignalProcessing != COM_IMMEDIATE &&
+         config->SignalProcessing != COM_DEFERRED) ||
+        ipdu->Length == 0u || ipdu->Length > COM_MAX_IPDU_LENGTH ||
         ipdu->SignalCount == 0u || ipdu->FirstRef >= Com_RxSignalCount ||
         ipdu->SignalCount > Com_RxSignalCount - ipdu->FirstRef) {
         return FALSE;
@@ -165,10 +197,16 @@ static inline boolean Com_ValidateRxIPdu(const Com_IPduConfigType *ipdu,
         }
         monitored = monitored || Com_RxPolicies[id].TimeoutTicks != 0u;
 #endif /* COM_RX_DM == STD_ON */
+#if COM_RX_ACK_CALLBACK_COUNT > 0u
+        if (Com_RxAcks[id].Notify &&
+            Com_RxAcks[id].CallbackIndex >= COM_RX_ACK_CALLBACK_COUNT) {
+            return FALSE;
+        }
+#endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
         assigned[id] = TRUE;
     }
 #if COM_RX_DM == STD_ON
-    if (monitored && !Com_HasRxGroup(ipdu)) {
+    if (monitored && !Com_HasRxGroup(config)) {
         return FALSE;
     }
 #endif /* COM_RX_DM == STD_ON */

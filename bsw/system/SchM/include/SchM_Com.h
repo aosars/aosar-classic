@@ -51,7 +51,7 @@ void SchM_Enter_Com_TxIPdu(void);
 void SchM_Exit_Com_TxIPdu(void);
 
 /**
- * @brief Advance receive deadlines and dispatch timeout notifications.
+ * @brief Publish deferred signals, then advance receive deadlines.
  * @note Non-reentrant. Call once per receive tick. Returns silently while
  *       Com is uninitialized. Callbacks and Dem run outside RxSignal.
  * @see SWS_Com_00398, SWS_Com_00664

@@ -36,30 +36,38 @@ _Static_assert(sizeof(Com_IpduGroupMembers) ==
                    COM_IPDU_GROUP_REF_COUNT * sizeof(Com_IpduGroupMembers[0]),
                "Unexpected Com group membership count");
 
-const Com_IPduConfigType Com_RxIPdus[] = {
+const Com_RxIPduConfigType Com_RxIPdus[] = {
     [ComConf_ComIPdu_StatusIPdu] = {
-        .Length = 4u, .FirstRef = 0u, .SignalCount = 1u,
+        .Layout = { .Length = 4u, .FirstRef = 0u, .SignalCount = 1u },
+        .SignalProcessing = COM_IMMEDIATE,
     },
     [ComConf_ComIPdu_WheelIPdu] = {
-        .Length = 2u, .FirstRef = 1u, .SignalCount = 1u,
+        .Layout = { .Length = 2u, .FirstRef = 1u, .SignalCount = 1u },
+        .SignalProcessing = COM_IMMEDIATE,
     },
     [ComConf_ComIPdu_BatteryIPdu] = {
-        .Length = 3u, .FirstRef = 2u, .SignalCount = 3u,
+        .Layout = { .Length = 3u, .FirstRef = 2u, .SignalCount = 3u },
+        .SignalProcessing = COM_DEFERRED,
     },
     [ComConf_ComIPdu_FdStatusIPdu] = {
-        .Length = 4u, .FirstRef = 5u, .SignalCount = 1u,
+        .Layout = { .Length = 4u, .FirstRef = 5u, .SignalCount = 1u },
+        .SignalProcessing = COM_IMMEDIATE,
     },
     [ComConf_ComIPdu_FdTailIPdu] = {
-        .Length = 64u, .FirstRef = 6u, .SignalCount = 3u,
+        .Layout = { .Length = 64u, .FirstRef = 6u, .SignalCount = 3u },
+        .SignalProcessing = COM_DEFERRED,
     },
     [ComConf_ComIPdu_ExtGroupIPdu] = {
-        .Length = 1u, .FirstRef = 9u, .SignalCount = 1u,
+        .Layout = { .Length = 1u, .FirstRef = 9u, .SignalCount = 1u },
+        .SignalProcessing = COM_IMMEDIATE,
     },
     [ComConf_ComIPdu_ExtWindowIPdu] = {
-        .Length = 2u, .FirstRef = 10u, .SignalCount = 1u,
+        .Layout = { .Length = 2u, .FirstRef = 10u, .SignalCount = 1u },
+        .SignalProcessing = COM_IMMEDIATE,
     },
     [ComConf_ComIPdu_ExtNodeIPdu] = {
-        .Length = 3u, .FirstRef = 11u, .SignalCount = 1u,
+        .Layout = { .Length = 3u, .FirstRef = 11u, .SignalCount = 1u },
+        .SignalProcessing = COM_IMMEDIATE,
     }
 };
 
@@ -122,6 +130,15 @@ const Com_SignalConfigType Com_RxSignalConfigs[] = {
         .Type = COM_UINT8, .InitialValue = 0u,
     }
 };
+
+#if COM_RX_ACK_CALLBACK_COUNT > 0u
+const Com_RxAckConfigType Com_RxAcks[COM_RX_SIGNAL_COUNT] = {
+    [ComConf_ComSignal_StatusByte] = { TRUE, 0u, 0u },
+    [ComConf_ComSignal_BatteryState] = { TRUE, 0u, 0x711u },
+    [ComConf_ComSignal_BatteryByte] = { TRUE, 0u, 0x712u },
+    [ComConf_ComSignal_FdSample] = { TRUE, 0u, 0xFFFFu },
+};
+#endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
 
 /* The shared battery timer uses the two independent minima, 10 and 5.
  * The FD sample has its own timer and update bit in byte 61. */

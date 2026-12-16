@@ -58,6 +58,21 @@ typedef enum
 /** @brief Opaque configuration type for the Com initialization interface. */
 typedef struct Com_ConfigType Com_ConfigType;
 
+#if COM_RX_ACK_CALLBACK_COUNT > 0u
+/**
+ * @brief Notify the application of a successful signal reception.
+ * @param[in] ComUserCbkHandleId Configured user handle, including zero.
+ * @note Runs outside SchM during indication or the next receive tick.
+ *       Do not block, reenter scheduling or change the controller lifecycle.
+ * @see SWS_Com_91019
+ */
+typedef void (*Com_RxAckCallbackType)(CbkHandleIdType ComUserCbkHandleId);
+
+/** @brief Application callbacks in ECU order. All entries must be bound. */
+extern const Com_RxAckCallbackType
+    Com_RxAckCallbacks[COM_RX_ACK_CALLBACK_COUNT];
+#endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
+
 #if COM_RX_TIMEOUT_CALLBACK_COUNT > 0u
 /**
  * @brief Observe a receive timeout after the configured data action.
@@ -167,13 +182,14 @@ void Com_EnableReceptionDM(Com_IpduGroupIdType IpduGroupId);
 void Com_DisableReceptionDM(Com_IpduGroupIdType IpduGroupId);
 
 /**
- * @brief Immediately update each complete signal in the received I-PDU.
+ * @brief Receive complete signals according to the I-PDU processing mode.
  *
  * @param[in] RxPduId Com receive I-PDU handle selected by PduR.
  * @param[in] PduInfoPtr Non-null descriptor and non-null payload borrowed
  *                       read-only until the callback returns.
  * @note Reentrant only for different RxPduId values. The serial host
- *       does not exercise concurrent calls. RxSignal protects each write.
+ *       does not exercise concurrent calls. IMMEDIATE publishes on arrival.
+ *       DEFERRED copies the relevant bytes for Com_MainFunctionRx_Host().
  *       Stopped I-PDUs, incomplete signals and signals with a cleared
  *       update bit retain their last values.
  * @warning An uninitialized module, invalid handle or null pointer prevents
@@ -183,7 +199,7 @@ void Com_DisableReceptionDM(Com_IpduGroupIdType IpduGroupId);
 void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
 
 /**
- * @brief Copy the current value of one signal.
+ * @brief Copy the last published value, excluding pending deferred data.
  *
  * @param[in] SignalId Configured Com signal handle.
  * @param[out] SignalDataPtr Non-null, aligned pointer to one writable object

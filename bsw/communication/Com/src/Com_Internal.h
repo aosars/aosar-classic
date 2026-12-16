@@ -28,6 +28,9 @@
 /** @brief Signal values and group ownership protected by RxSignal. */
 extern uint16 Com_RxSignals[COM_RX_SIGNAL_COUNT];
 #if COM_IPDU_GROUP_COUNT > 0u
+/** @brief Revoke unpublished data on the last stop while holding RxSignal. */
+void Com_DiscardDeferredRx(PduIdType id);
+
 extern uint32 Com_RxActiveGroups[COM_RX_IPDU_COUNT];
 #endif /* COM_IPDU_GROUP_COUNT > 0u */
 

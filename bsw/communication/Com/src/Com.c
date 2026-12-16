@@ -196,11 +196,14 @@ static void Com_SetRxGroupMember(PduIdType id, boolean start,
 {
     if (!start) {
         --Com_RxActiveGroups[id];
+        if (Com_RxActiveGroups[id] == 0u) {
+            Com_DiscardDeferredRx(id);
+        }
         return;
     }
     ++Com_RxActiveGroups[id];
     if (Com_RxActiveGroups[id] == 1u && initialize) {
-        const Com_IPduConfigType *ipdu = &Com_RxIPdus[id];
+        const Com_IPduConfigType *ipdu = &Com_RxIPdus[id].Layout;
         for (uint32 i = 0u; i < ipdu->SignalCount; ++i) {
             const Com_SignalIdType signal =
                 Com_RxSignalRefs[ipdu->FirstRef + i];

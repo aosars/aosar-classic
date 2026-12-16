@@ -50,7 +50,9 @@ const PduIdType PduR_RxDestinations[] = { 0u, 0u };
 const uint32 PduR_RxDestinationCount = 2u;
 const PduIdType PduR_TxDestinations[] = { 1u, 0u };
 const PduIdType PduR_TxConfirmations[] = { 0u, 1u };
-const Com_IPduConfigType Com_RxIPdus[] = { { 4u, 0u, 1u }, { 2u, 1u, 1u } };
+const Com_RxIPduConfigType Com_RxIPdus[] = {
+    { { 4u, 0u, 1u }, COM_IMMEDIATE }, { { 2u, 1u, 1u }, COM_IMMEDIATE }
+};
 const uint32 Com_RxIPduCount = 2u;
 const Com_SignalIdType Com_RxSignalRefs[] = { 0u, 0u };
 const Com_SignalConfigType Com_RxSignalConfigs[] = {

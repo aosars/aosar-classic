@@ -24,6 +24,9 @@
 `VehicleTx` 控制 `Command` 和 `FdData`，`DiagnosticTx` 也包含 `FdData`。
 在 `Com_Init` 后[启动所需组](../docs/com-groups.zh-CN.md#分组控制)。
 
+默认 ECU 全部采用 `COM_IMMEDIATE`。`host-three` 仅对 `BatteryIPdu` 和 `FdTailIPdu`
+采用 `COM_DEFERRED`。每 10 ms 调用 `Com_MainFunctionRx_Host` 更新延迟信号并推进接收超时计时。
+
 ## 手写发送配置
 
 [发送契约](../docs/tx-contract.zh-CN.md)采用独立的请求和确认映射。构建时沿两条路径往返校验，
@@ -72,7 +75,7 @@
 | CanIf | CanIf 接收句柄 | `CanIf_RxPduConfigType` |
 | LSduR | LSduR 输入句柄 | 一个 `PduIdType`，指向 PduR 输入 |
 | PduR | PduR 输入句柄 | 一个 `PduIdType`，指向 Com I-PDU |
-| Com | Com I-PDU 句柄 | `Com_IPduConfigType` |
+| Com | Com I-PDU 句柄 | `Com_RxIPduConfigType` |
 | Com | 引用下标 | `Com_SignalIdType` |
 | Com | 信号句柄 | `Com_SignalConfigType` |
 

@@ -139,7 +139,7 @@ static int check_rx(void)
 
         /* A repeated route reuses at least one signal. CFG-03 also
          * requires every signal to fit the shortest accepted frame. */
-        if (Com_RxIPdus[ipdu].Length > CanIf_RxLengthLimit(filter) ||
+        if (Com_RxIPdus[ipdu].Layout.Length > CanIf_RxLengthLimit(filter) ||
             !Com_ValidateRxIPdu(&Com_RxIPdus[ipdu], filter->MinLength,
                                 assigned)) {
             fprintf(stderr,

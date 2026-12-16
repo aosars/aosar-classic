@@ -5,7 +5,7 @@
 
 The [host controller](../tests/support/host_comm.c) runs in one task. Only
 `host_rx_inject` may deliver frames to CanIf. Decoding alone cannot dispatch.
-Run the transmit scheduler through `host_comm_tick`. A timeout callback may
+Run Rx and Tx through `host_comm_tick`. A timeout callback may
 call `Com_SendSignal` for the next tick. The controller rejects nested ticks,
 injection and lifecycle calls without changing state.
 
@@ -18,8 +18,8 @@ returns the value in a `uint16` and preserves the output on rejection.
 | --- | --- | --- |
 | Uninitialized | Reject | Reject and preserve output |
 | Ready | Reject | Initial value |
-| Running | Synchronous | Current value |
-| Stopped | Reject | Last value |
+| Running | Synchronous delivery to Com | Last published value |
+| Stopped | Reject | Last published value |
 
 1. **Prepare** — Close ingress, prepare the recorder and exclusive area, then
    call `Det_Init` and `Det_Start`. Before claiming the device, check the
@@ -149,10 +149,10 @@ Protect only Com internal signal storage
 `SWS_BSW_00038`, `SWS_BSW_00134`). Read-only tables and borrowed payloads need
 no shared stack lock.
 
-- `Com_RxIndication` validates input and unpacks each complete signal
-  outside the area. Each write has its own critical section.
-  Shared deadlines reload before unpacking. Update-bit timers reload with
-  the corresponding signal write.
+- `Com_RxIndication` validates input outside the area. It stores either the
+  immediate value or the bytes for deferred unpacking under `RxSignal`.
+  Shared deadlines reload on arrival. Independent timers reload when the
+  signal is accepted, even if publication is deferred.
 - `Com_ReceiveSignal` validates the output before entry, takes a snapshot inside
   and copies it to the caller after exit.
 - `Com_SendSignal` packs the field and updates the request under protection.
@@ -182,18 +182,18 @@ and
 
 ## Scheduling
 
-Each injection completes the callback chain before returning.
+Each injection reaches Com synchronously if the route accepts the frame.
 [CanIf](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=137),
 [LSduR](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=42)
 and
 [PduR](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=85)
 require no scheduled functions. The host uses
-[immediate COM processing](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=45)
+[per-I-PDU COM processing](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=45)
 and one `ComMainFunctionRx` instance on `host-three`
 ([ECUC_Com_10011](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=149)).
 The [Rx deadline monitor](com-groups.md#reception-deadlines) uses
 `host_comm_tick` to run `Com_MainFunctionRx_Host` independently of Tx.
-Signal unpacking remains immediate.
+The Rx tick publishes deferred signals and notifies users before aging timers.
 
 The host calls `Com_MainFunctionTx_Host` to advance one transmit tick.
 Only scheduler tasks call scheduled functions. These

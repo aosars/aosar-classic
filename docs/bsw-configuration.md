@@ -104,6 +104,15 @@ controllers and also exercise multiple controllers on one network.
 
 ## Com groups and reception deadlines
 
+[Com_RxIPduConfigType](../bsw/communication/Com/config/Com_RxConfig.h)
+pairs `Layout` with `SignalProcessing`
+([ComIPduSignalProcessing][processing]). Select `COM_IMMEDIATE` or
+`COM_DEFERRED` per I-PDU. On `host-three`, `AOSAR_HOST_RX_ACK` enables the
+optional `Com_RxAckCallbacks` table. Each binding selects a function and a
+user handle independently of timeout notifications.
+
+[processing]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=160
+
 [Com groups](com-groups.md) use `Com_IpduGroups` and `Com_IpduGroupMembers`.
 The build and `Com_Init` [validate membership][members]. Com tracks active
 groups per I-PDU. `Com_RxPolicies` binds each receive signal to its

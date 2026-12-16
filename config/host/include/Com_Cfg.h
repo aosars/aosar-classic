@@ -33,6 +33,7 @@
 
 /** @brief Ungrouped reception has no deadline monitoring. */
 #define COM_RX_DM                     STD_OFF
+#define COM_RX_ACK_CALLBACK_COUNT     0u
 #define COM_RX_TIMEOUT_CALLBACK_COUNT 0u
 #define COM_RX_TIMEOUT_DEM            STD_OFF
 
