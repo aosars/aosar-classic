@@ -1,0 +1,56 @@
+# Classic 路线图与验收条件
+
+[English](roadmap.md) | 简体中文 |
+[项目路线图](https://github.com/aosars/aosar/blob/main/ROADMAP.zh-CN.md) |
+[架构设计](architecture.zh-CN.md) | [ECU 配置](../config/README.zh-CN.md)
+
+里程碑按验收条件划分，版本号不承诺发布日期或兼容性。
+
+## v0.1 主机接收与配置解耦
+
+[默认配置](../config/host/)在 Windows 和 Linux 上通过 [RX-01 至 RX-08](rx-contract.zh-CN.md)。
+[三路由配置](../config/host-three/)共用一个 HRH，过滤表下标与 LSduR 输入句柄不同。
+[集成验收](../tests/integration/test_config_rx.c)逐条检查初值、最短合法帧和信号隔离。
+
+切换 [ECU 配置](bsw-configuration.zh-CN.md)无需改动模块源码和构建文件。
+关闭 `BUILD_TESTING` 后，C99 调用方仍可链接 C11 主机库。
+
+## v0.2 信号与发送
+
+- 三路由配置已通过[多信号接收](../config/README.zh-CN.md#多信号接收)验收。
+  [集成测试](../tests/integration/test_config_rx.c)将 `0x777` 的 `A5 3C 7E`
+  解包为 `0x5`、`0x3CA`、`0x7E`。单独发送 `36` 时 CanIf 拒收，直接传给
+  `Com_RxIndication` 时仅首个信号更新为 `0x6`。
+- [布局测试](../tests/unit/Com/test_com_layout.c)读取 `12 34`，
+  从位 0 按小端读取为 `0x3412`，从位 7 按大端读取为 `0x1234`。
+  重排信号引用不影响按句柄读取，RX-01 至 RX-08 回归通过。
+- 贯通 Com → PduR → LSduR → CanIf → 驱动。区分提交与异步确认，
+  验证忙、失败、取消、超时、迟到或重复确认及缓冲区释放。
+
+## 收发验证后的配置自动化
+
+用 Rust CLI 输出替换手写类型头和配置表。通过 CFG-01 至 CFG-04，错误能定位到对象。
+重排 YAML 后输出逐字节一致。仅用生成配置全新构建并通过 RX-01 至 RX-09。
+即使旧产物存在，无效输入也必须阻止构建。
+
+## 后续里程碑
+
+- **v0.3 目标集成**　选择一组 MCU、板卡、OS 与驱动。验证 ABI、资源占用、启动、真实 CAN 收发、
+  ISR 与任务竞争、队列压力、时延及 Bus-off 恢复。
+- **v0.4 诊断**　用 CanTp 和 Dcm 验证选定 UDS 服务的单帧、多帧、流控、超时、异常序号与否定响应。
+- **v0.5 存储**　贯通 NvM、MemIf、Fee 和目标存储接口，验证重启读回、中断写入、损坏恢复和磨损假设。
+- **v0.6 状态管理**　由 EcuM、BswM、ComM 和 CanSM 接管启动、模式、关闭、复位和失败恢复，逐项核对状态转换。
+- **v0.7 网络管理**　用 CanNm 验证多节点唤醒、保持、超时、休眠和竞争。
+- **v0.8 RTE**　用示例应用验证端口与任务绑定、信号读写、调用顺序和错误传播。
+- **v0.9 工具集成**　Rust GUI 支持编辑、校验、预览和生成。同一 ECU 在 GUI 和 CLI 中的诊断规则、
+  错误对象一致，输出文件逐字节相同。
+- **v1.0 发布**　独立复现构建和测试，发布支持矩阵、偏差、限制与迁移指南，完成许可及兼容性评审。
+
+## 选型条件
+
+YTM32B1ME05 是候选 MCU。按驱动能力、时序、资源和许可选板，优先评估现有 OS 或 FreeRTOS，
+再考虑 Zephyr 或 AUTOSAR OS。存储接口参照 R26-11 的
+[Fee](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_FlashEEPROMEmulation.pdf)、
+[MemAcc](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_MemoryAccess.pdf)、
+[Mem](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_MemoryDriver.pdf)。
+旧版 Fls 单独评估适配差异。

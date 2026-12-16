@@ -1,0 +1,161 @@
+# 主机接收契约与验收用例
+
+[English](rx-contract.md) | [架构](architecture.zh-CN.md) |
+[配置与句柄表](../config/README.zh-CN.md) | [模块设计模板](../bsw/README.zh-CN.md)
+
+主机在单个控制器上同步接收 11 位标准 Classical CAN 数据帧。
+[两条路由](../config/README.zh-CN.md#句柄分配与校验)各自更新一个字节信号。
+帧交付和信号更新是两个观察点。`host_rx_inject` 返回 `TRUE` 只表示已调用 CanIf。
+
+## 公共接口
+
+| 头文件 | 服务 | ID | R26-11 |
+| --- | --- | --- | --- |
+| `CanIf.h` | `CanIf_RxIndication` | `0x14` | [SWS_CANIF_00006] |
+| `LSduR_CanIf.h` | `LSduR_CanIfRxIndication` | `0x42` | [CP_SWS_LSduR_91011] |
+| `PduR_LSduR.h` | `PduR_LSduRRxIndication` | `0x42` | [SWS_PduR_00362] |
+| `Com.h` | `Com_RxIndication` | `0x42` | [SWS_Com_00123] |
+| `Com.h` | `Com_ReceiveSignal` | `0x0B` | [SWS_Com_00198] |
+
+五个接口均同步执行。CanIf 接收和信号读取可重入，其他三个回调只允许不同 PDU ID 之间重入。
+LSduR 条款仍为草案。串行主机无法验证重入性。
+
+## CanIf 接收
+
+[模拟驱动](../tests/support/host_can.c)检查控制器、帧种类、标准 ID、原始 DLC 与缓冲区容量。按
+[Classical CAN DLC 对照表](https://www.vector.com/dam/jcr%3A562c2c58-d7b4-4cb1-b9c6-ee44598a4d56/CAN_CANFD_For_Beginners_A4.2026-09-09-06-07-24.pdf#page=41)，0–8
+对应相同字节数，9–15 对应 8 字节，大于 15 的输入被拒绝。HRH 由 CanIf 检查。
+
+[CanIf.c](../bsw/communication/CanIf/src/CanIf.c) 使用一套预编译配置，通过
+[`CanIf_Init(NULL_PTR)`](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=78)
+初始化。初始化时核对过滤表项数、HRH、标准 ID、匹配键唯一性、LSduR 输入分配及 1 至 8
+字节的最小长度。配置无效时保持未初始化。所有回调结束后才能调用
+[`CanIf_DeInit()`](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=79)。
+
+初始化后通道处于 `CANIF_OFFLINE`。通过
+[`CanIf_ControllerModeIndication`](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=120)
+通知实际控制器状态。仅在 `CAN_CS_STARTED` 时接受
+[`CanIf_SetPduMode`](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=89)
+请求。纯接收使用 `CANIF_TX_OFFLINE`，`CANIF_ONLINE` 也允许接收。当前不支持发送和
+`CANIF_TX_OFFLINE_ACTIVE`。控制器停止或休眠时禁止交付，休眠时 PDU 模式回到离线。
+
+匹配前过滤 FD 帧和扩展帧。有效 HRH 未命中时静默过滤。命中后长度小于 `MinLength` 或超过 8 字节，则拒绝该帧，
+即使关闭开发检测也要报告一次 `CANIF_E_INVALID_DATA_LENGTH`。
+检查通过后传递实际长度（[SWS_CANIF_00829][length]、`SWS_CANIF_00902`）。
+
+## 路由
+
+在 `PduR_Init` 之后、`Com_Init` 之前调用一次
+[`LSduR_Init(NULL_PTR)`](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=36)。[LSduR.c](../bsw/communication/LSduR/src/LSduR.c)
+检查预编译表所引用的 PduR 输入是否有效且无重复。映射无效或配置指针非空时保持 `LSDUR_UNINIT`，开启开发检测时报告
+`LSDUR_E_INIT_FAILED`。进入 `LSDUR_ONLINE` 后重复初始化，开启检测时报告
+`LSDUR_E_UNINIT`，关闭时保留原有路由。
+
+初始化 Com 前调用一次
+[`PduR_Init(NULL_PTR)`](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=74)。[PduR.c](../bsw/communication/PduR/src/PduR.c)
+仅在预编译表包含 `PDUR_RX_ROUTE_COUNT` 项且 Com I-PDU 句柄有效、无重复时进入
+`PDUR_ONLINE`。传入非空配置指针或映射无效时保持 `PDUR_UNINIT`，开启开发检测时报告
+`PDUR_E_INIT_FAILED`。重复初始化在开启检测时报告 `PDUR_E_UNINIT`，关闭检测时保留现有路由。
+
+两层路由只转换句柄，不检查长度，不保存指针，原样转发[借用的描述符](foundation-types.zh-CN.md)
+（[CP_SWS_LSduR_00012](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=21)、[SWS_PduR_00744](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=34)）。
+
+## Com 接收
+
+接收前调用
+[`Com_Init(NULL_PTR)`](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=87)，所有调用结束后再执行
+[`Com_DeInit()`](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=88)。两者均不可重入。[Com.c](../bsw/communication/Com/src/Com.c)
+使用一套预编译配置。分别核对 I-PDU 数和信号数，每个信号句柄恰好出现一次。初始化时按信号句柄装入
+`InitialValue`。配置选择或映射无效时，Com 保持未初始化，开启开发检测时报告 `COM_E_INIT_FAILED`（`0x04`）。
+
+两个 I-PDU 均未分组，在初始化时启动（[SWS_Com_00840](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=41)）。
+按 `SduLength` 逐信号检查，完整信号立即更新，不完整信号保留原值且不进入 `RxSignal`（[SWS_Com_00574](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=45)）。
+
+有效读取按配置复制 `uint8` 或 `uint16`，返回 `E_OK`。关闭开发检测后，未初始化或参数无效的直接读取返回
+`COM_SERVICE_NOT_AVAILABLE` 并保留输出。主机停收期间仍可读取。
+若以后支持停止 I-PDU 组，该组读取应返回 `COM_SERVICE_NOT_AVAILABLE` 和最近值或初值（[SWS_Com_00865](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=87)）。
+
+## 拒绝与诊断
+
+先检查初始化状态，解引用或查表前验证指针与句柄。开启开发检测时，开发错误会终止执行。
+关闭时拒绝非法请求且不分派。
+错误定义见 [CanIf][canif-err]、[LSduR][lsdur-err]、[PduR][pdur-err] 和 [Com][com-err]。
+[主机执行机制](host-runtime.zh-CN.md)给出状态转换、Det 参数及独占区边界。
+
+## 验收与追踪
+
+以下用例的 CanIf 条款见
+[R26-11 CanIf 规范](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf)第
+47–48、61、112 页。
+
+除特别注明外，每个用例使用 `CAN0/HRH0`，独立从运行中、两信号均为 `0x00` 开始。载荷按十六进制字节顺序表示。拒绝后正常返回时，检查没有后续分派且信号与更新次数不变。开发错误终止时，仅检查终止前及终止时可观察的证据。
+
+[验收用例](../tests/acceptance/test_host_rx.c)通过[回调观察点](../tests/acceptance/rx_trace.h)
+核对描述符、句柄和长度。两次映射会使首尾句柄相同，RX-01 和 RX-02 必须核对中间 PduR 输入，
+否则两层都透传也会通过。只统计 Com 接收期间进入 `RxSignal` 的次数，排除读取。
+
+### RX-01 状态信号
+
+- **操作**　`0x123`，`5A 11 22 33`。
+- **预期结果**　句柄 `0 → 1 → 0`，长度 4，只有 `StatusByte` 更新为 `0x5A`。
+- **依据**　`SWS_CANIF_00026`、`SWS_CANIF_00056` 及配置映射。
+
+### RX-02 路由隔离
+
+- **操作**　紧接 RX-01，`0x456`，`F0 3C`。
+- **预期结果**　句柄 `1 → 0 → 1`，长度 2。`WheelByte` 为 `0x3C`，`StatusByte` 仍为 `0x5A`。
+
+### RX-03 输入缓冲区复用
+
+- **操作**　`0x123`，`A5 01 02 03 04 05 06 07`，回调返回后清零输入。
+- **预期结果**　每一跳都传递 8 字节，读取仍为 `0xA5`。
+- **依据**　`SWS_CANIF_00829` 及借用期。
+
+### RX-04 短帧
+
+- **操作**　开启长度检查，先执行 RX-01，再向 `0x123` 提交 `00 11 22`。
+- **预期结果**　运行时错误 `CANIF_E_INVALID_DATA_LENGTH` 报告一次，报告服务返回 `E_OK`。
+  当前帧被拒绝，随后仍读到 `0x5A`。关闭开发检测后重复。
+- **依据**　`SWS_CANIF_00168`。
+
+### RX-05 过滤与 HRH 检查
+
+- **操作**　以 RX-01 帧为基准，分别只将 ID 改为 `0x321`、只将 HRH 改为 `HRH1` 或不存在的 HRH。
+- **预期结果**　前两者静默过滤。非法 HRH 在开启开发检测时隔离验证 `CANIF_E_PARAM_HOH` 报告与终止，关闭时拒绝且不分派。
+- **依据**　精确匹配及 `SWS_CANIF_00416`。
+
+### RX-06 停收与拆除
+
+- **操作**　RX-01 后停收，注入另一帧，读取，拆除环境后再次尝试读取。必要时在全新进程重建夹具。
+- **预期结果**　停收后读取返回 `E_OK` 和 `0x5A`。拆除后主机拒绝读取且输出哨兵值不变。
+  新夹具进入待启动后读取返回 `E_OK` 和 `0x00`。
+
+### RX-07 准备失败与 Bus-off
+
+- **操作**　分别使配置检查、主机资源准备失败。另一次运行中在 RX-01 后注入 Bus-off，在显式恢复前后各提交一次 RX-03 的帧。
+- **预期结果**　准备失败时指出失败依赖，阻止读取和输入。停收期间 `StatusByte` 仍为 `0x5A`。仅恢复控制器时输入仍关闭。
+  显式恢复后下一帧使其更新一次至 `0xA5`。
+
+### RX-08 模块输入校验
+
+- **操作**　在独立进程中分别向 LSduR 和 PduR 传入句柄 2。单独向 Com 的 I-PDU 1 传入 1 字节，其信号偏移为 1。
+- **预期结果**　开启开发检测时两层路由各自报告句柄无效并终止，关闭时均不转发。Com 用例保留 `WheelByte` 及更新次数，独占区深度归零。
+
+### RX-09 配置校验
+
+本用例在 v0.2 之后的[配置自动化阶段](roadmap.zh-CN.md)验收。
+
+- **操作**　重排 YAML 列表。分别以原始样例为起点执行 CFG-01 至 CFG-04。
+- **预期结果**　重排后句柄表不变。无效配置被定位并拒绝，构建不得消费旧文件。
+- **依据**　[配置规则](../config/README.zh-CN.md)。
+
+[SWS_CANIF_00006]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=112
+[CP_SWS_LSduR_91011]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=40
+[SWS_PduR_00362]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=79
+[SWS_Com_00123]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=110
+[SWS_Com_00198]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=93
+[canif-err]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=74
+[lsdur-err]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=33
+[pdur-err]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=62
+[com-err]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=75
+[length]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=61

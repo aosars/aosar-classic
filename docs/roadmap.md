@@ -1,0 +1,74 @@
+# Classic roadmap and acceptance criteria
+
+English | [简体中文](roadmap.zh-CN.md) |
+[Project roadmap](https://github.com/aosars/aosar/blob/main/ROADMAP.md) |
+[Architecture](architecture.md) | [ECU configuration](../config/README.md)
+
+Milestones define acceptance criteria. Version labels imply no release dates or
+compatibility guarantees.
+
+## v0.1 Host reception and replaceable configuration
+
+The [default ECU](../config/host/) passed [RX-01 through RX-08](rx-contract.md)
+on Windows and Linux. The [three-route ECU](../config/host-three/) uses one HRH
+and LSduR input handles distinct from CanIf filter indices.
+[Integration tests](../tests/integration/test_config_rx.c) check initial values,
+minimum-length frames and signal isolation on each route.
+
+Switch [ECU configurations](bsw-configuration.md) without changing module code
+or build files. C99 callers can link the C11 host libraries with
+`BUILD_TESTING` off.
+
+## v0.2 Signals and transmission
+
+- [Multi-signal reception](../config/README.md#multi-signal-reception) passes
+  on the three-route ECU. The [integration test](../tests/integration/test_config_rx.c)
+  decodes `A5 3C 7E` on `0x777` as `0x5`, `0x3CA` and `0x7E`. CanIf rejects
+  `36` alone. A direct `Com_RxIndication` updates only the first field to `0x6`.
+- [Layout tests](../tests/unit/Com/test_com_layout.c) read `12 34` as `0x3412`
+  from bit 0 in little endian and `0x1234` from bit 7 in big endian.
+  Reads use signal handles regardless of reference order. RX-01 through RX-08
+  still pass.
+- Connect Com → PduR → LSduR → CanIf → driver. Separate submission from
+  asynchronous confirmation. Cover busy, failure, cancellation, timeout,
+  late or duplicate confirmations and buffer release.
+
+## Configuration automation after transmission
+
+Replace the handwritten header and tables with Rust CLI output. Pass CFG-01
+through CFG-04 and identify invalid objects. Reordering YAML must produce
+identical bytes. Build from generated configuration alone in a clean tree and
+pass RX-01 through RX-09. Invalid input must stop builds even with stale files.
+
+## Later milestones
+
+- **v0.3 Target integration** — On one MCU, board, OS and driver combination,
+  validate ABI, resources, startup, real CAN traffic in both directions, task
+  and ISR contention, queue pressure, latency and bus-off recovery.
+- **v0.4 Diagnostics** — Exercise selected UDS services through CanTp and Dcm.
+  Cover single and multiple frames, flow control, timeouts, sequence errors
+  and negative responses.
+- **v0.5 Storage** — Connect NvM, MemIf, Fee and target storage. Verify restart
+  readback, interrupted writes, corruption recovery and wear assumptions.
+- **v0.6 State management** — Transfer startup, mode changes, shutdown, reset
+  and recovery to EcuM, BswM, ComM and CanSM. Verify each transition.
+- **v0.7 Network management** — Check multi-node wakeup, keep-awake behavior,
+  timeouts, sleep and contention with CanNm.
+- **v0.8 RTE** — Use an example application to verify port and task bindings,
+  signal access, call order and error propagation.
+- **v0.9 Tool integration** — Edit, validate, preview and generate in the Rust
+  GUI. For one ECU, compare diagnostic rules, error locations and output bytes
+  against the CLI.
+- **v1.0 Release** — Independently reproduce builds and tests. Publish the
+  support matrix, deviations, limits and migration guide. Complete licensing
+  and compatibility reviews.
+
+## Platform selection
+
+YTM32B1ME05 is a candidate MCU. Select a board by driver support, timing,
+resources and licensing. Assess the existing OS or FreeRTOS before Zephyr or
+AUTOSAR OS. Review storage interfaces against R26-11
+[Fee](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_FlashEEPROMEmulation.pdf),
+[MemAcc](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_MemoryAccess.pdf),
+[Mem](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_MemoryDriver.pdf).
+Assess legacy Fls adaptation separately.

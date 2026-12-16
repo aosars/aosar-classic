@@ -1,0 +1,32 @@
+# Contributing to AOSAR Classic
+
+[简体中文](CONTRIBUTING.zh-CN.md) | English
+
+Follow the [AOSAR contribution policy](https://github.com/aosars/aosar/blob/main/CONTRIBUTING.md)
+for commits, reviews and bilingual updates. Chinese commit descriptions and
+discussion are welcome.
+
+## Before submitting
+
+- Follow the [C coding standard](docs/c-coding-standard.md) and
+  [comment standard](docs/c-comment-standard.md). Limit project-owned
+  `CMakeLists.txt`, `*.cmake` and preset JSON files to 80 characters per line.
+- Run the [host quick start](README.md#getting-started), then
+  `cmake --workflow --preset host-debug-det` to check development error detection.
+- Describe affected interfaces, configuration, errors and results in the PR.
+  Update both languages and distinguish host evidence from board results.
+
+The [coverage workflow](.github/workflows/coverage.yml) reports line, branch and
+function coverage for `bsw/`. Download `bsw-coverage` and open `index.html` or
+import `bsw.info` into an LCOV viewer.
+
+## Release workflow
+
+Follow the [shared release procedure](https://github.com/aosars/aosar/blob/main/CONTRIBUTING.md#release-workflow)
+for the [English](CHANGELOG.md) and [Chinese](CHANGELOG.zh-CN.md) changelogs.
+The [release workflow](.github/workflows/release.yml) also runs `host-release` on
+Windows and Linux and publishes both entries in full.
+
+Contributors must have the right to submit material under [Apache-2.0](LICENSE).
+Keep vendor SDKs, MCAL and proprietary sources outside the repository.
+Third-party software and AUTOSAR specifications retain their own terms.

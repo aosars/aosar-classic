@@ -1,0 +1,49 @@
+# 可移植 BSW 与模块设计模板
+
+[English](README.md) | 简体中文 | [架构](../docs/architecture.zh-CN.md) | [主机接收契约](../docs/rx-contract.zh-CN.md)
+
+通过 `add_subdirectory()` 引入 Classic 根目录，链接所需目标。
+`AOSAR::Types` 提供[公共基础类型](../docs/foundation-types.zh-CN.md)。
+`AOSAR::Det` 实现 [Det 服务](system/Det/include/Det.h)，
+`AOSAR::SchM` 导出 [SchM 接口](system/SchM/include/SchM_Com.h)。
+串行主机通过 `AOSAR::Host` 绑定 `RxSignal` 独占区和[只读配置表](../config/README.zh-CN.md#只读接收配置表)。
+
+| CMake 目标 | 公共接口 | 只读配置 |
+| --- | --- | --- |
+| `AOSAR::CanIf` | [`CanIf.h`][canif] | [`CanIf_RxConfig.h`][canif-cfg] |
+| `AOSAR::LSduR` | [`LSduR.h`][lsdur] | [`LSduR_RxConfig.h`][lsdur-cfg] |
+| `AOSAR::PduR` | [`PduR.h`][pdur] | [`PduR_RxConfig.h`][pdur-cfg] |
+| `AOSAR::Com` | [`Com.h`][com] | [`Com_RxConfig.h`][com-cfg] |
+
+LSduR 和 PduR 分别在 [`LSduR_CanIf.h`](communication/LSduR/include/LSduR_CanIf.h)
+和 [`PduR_LSduR.h`](communication/PduR/include/PduR_LSduR.h) 中声明接收回调。
+
+## 目录与模块归属
+
+`bsw/<domain>/<module>/` 中功能域用小写，模块名保留规范大小写。
+依赖由[构建目标](../docs/architecture.zh-CN.md#cmake-构建职责)声明。
+
+- `communication/` 管理通信、路由、传输协议和网络管理，`system/` 管理系统服务和调度契约。
+- 诊断、存储、密码、I/O 和可复用 CDD 分别归入 `diagnostic/`、`memory/`、`crypto/`、
+  `io/` 和 `complex/`。按需建目录，产品专用驱动留在集成工程。
+- 模块根目录放 `CMakeLists.txt`。`include/` 导出公共接口，`config/` 声明表布局，`src/` 保存实现和私有头。
+  仅在出现独立职责时拆分类型、回调或内部头。符号命名见 [C 编码规范](../docs/c-coding-standard.zh-CN.md)。
+
+## 模块设计记录
+
+说明职责、上下游、裁剪范围、配置约束和状态转换。接口契约链接到公共头，重点说明跨接口的
+数据寿命、调用上下文、互斥和失败恢复。主机与目标证据分开记录。
+
+按参考版本和条款关联适用条件、实现及用例。例如，R26-11 `SWS_CANIF_00829` 要求
+[CanIf](communication/CanIf/src/CanIf.c) 在长度检查通过后交付实际长度，
+[RX-03](../docs/rx-contract.zh-CN.md#rx-03-输入缓冲区复用)在各跳验证 8 字节。
+偏差需说明原因、影响、替代方案、结论和复查条件。
+
+[canif]: communication/CanIf/include/CanIf.h
+[canif-cfg]: communication/CanIf/config/CanIf_RxConfig.h
+[lsdur]: communication/LSduR/include/LSduR.h
+[lsdur-cfg]: communication/LSduR/config/LSduR_RxConfig.h
+[pdur]: communication/PduR/include/PduR.h
+[pdur-cfg]: communication/PduR/config/PduR_RxConfig.h
+[com]: communication/Com/include/Com.h
+[com-cfg]: communication/Com/config/Com_RxConfig.h

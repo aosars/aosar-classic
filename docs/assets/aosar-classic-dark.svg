@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1384" height="334" viewBox="0 0 1384 334" role="img" aria-label="AOSAR Classic">
+<title>AOSAR Classic</title>
+<g transform="translate(25 24) scale(1)"><path fill="#527EFF" d="M110 0H170L186.5 30L160.5 82L140 41L107 107H93.15L62.9 162H115L94.1 200H0Z"/>
+<path fill="#12E8B1" d="M192 40L280 200H215L192 154H78.7L99.05 117H178L166 93Z"/>
+<g transform="translate(290 0) scale(2)"><g fill="#FFFFFF" fill-rule="evenodd">
+<path transform="translate(0 0)" d="M32 0H90C111 0 122 11 122 32V68C122 89 111 100 90 100H32C11 100 0 89 0 68V32C0 11 11 0 32 0ZM38 23Q28 23 28 33V67Q28 77 38 77H84Q94 77 94 67V33Q94 23 84 23Z"/>
+<path transform="translate(128 0)" d="M125 0L108 23H44C37 23 34 25 34 31C34 36 37 39 44 39H90C110 39 122 50 122 69C122 89 110 100 90 100H0L17 77H84C91 77 94 74 94 69C94 64 91 61 84 61H38C18 61 6 50 6 31C6 11 18 0 38 0Z"/>
+<path transform="translate(255 0)" d="M0 100L50 0H88L138 100H106L96 80H42L32 100ZM53 58H85L69 26Z"/>
+<path transform="translate(403 0)" d="M0 100V0H82C104 0 115 11 115 33C115 51 106 63 88 66L119 100H82L53 68H28V100ZM28 23V46H76C83 46 87 42 87 34.5C87 27 83 23 76 23Z"/>
+</g></g><g transform="translate(838.7 234) scale(1.3)"><g fill="#12E8B1" fill-rule="evenodd"><path transform="translate(0 0)" d="M42 0H13Q0 0 0 13V27Q0 40 13 40H42V32H14Q9 32 9 27V13Q9 8 14 8H42Z"/>
+<path transform="translate(62 0)" d="M0 0H9V32H38V40H0Z"/>
+<path transform="translate(114 0)" d="M0 40L20 0H31L51 40H41L36.5 31H14.5L10 40ZM18.5 23H32.5L25.5 9Z"/>
+<path transform="translate(181 0)" d="M43 0H14Q1 0 1 12Q1 24 14 24H30Q35 24 35 28Q35 32 30 32H1V40H31Q44 40 44 28Q44 16 31 16H15Q10 16 10 12Q10 8 15 8H43Z"/>
+<path transform="translate(244 0)" d="M43 0H14Q1 0 1 12Q1 24 14 24H30Q35 24 35 28Q35 32 30 32H1V40H31Q44 40 44 28Q44 16 31 16H15Q10 16 10 12Q10 8 15 8H43Z"/>
+<path transform="translate(309 0)" d="M0 0H9V40H0Z"/>
+<path transform="translate(339 0)" d="M42 0H13Q0 0 0 13V27Q0 40 13 40H42V32H14Q9 32 9 27V13Q9 8 14 8H42Z"/></g></g></g>
+</svg>

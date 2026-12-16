@@ -1,0 +1,139 @@
+# Classic ECU configuration
+
+English | [简体中文](README.zh-CN.md) |
+[BSW configuration and CMake](../docs/bsw-configuration.md) |
+[Roadmap](../docs/roadmap.md)
+
+The [default tables](host/src/) and [YAML draft](examples/host-rx.yaml)
+describe the same two routes. Run `cmake --workflow --preset host-three`
+to check a [second handwritten ECU](host-three/) with three routes on one
+HRH and LSduR input handles distinct from CanIf filter indices.
+
+## Default ECU and YAML draft
+
+- **`schemaVersion`, `target`, `execution`** — One each, required. Integer
+  `1`, `host` and `serial` in this draft. Reject unknown versions, unknown
+  fields and duplicate keys. No implicit defaults.
+- `controllers` — One controller with at least one named HRH. Mock resources
+  on host. On target the MCU supplies controllers and HRHs, the board binds
+  peripherals and OS integration supplies execution contexts.
+- `canIf` — At least one entry. ECU selects controller, an HRH belonging to
+  it, `standard` format, integer ID `0..0x7FF` and minimum byte length `1..8`.
+- `lSduR` — One mapping per CanIf input. `source` references `canIf.name` and
+  `destination` references `pduR.name`.
+- `pduR` — One route per link. `destination` references `com.name`. One-to-one
+  only, with exactly one incoming reference per destination.
+- `com` — The draft describes one `uint8` per I-PDU. Convert zero-based
+  `byteOffset` to a bit position by multiplying by 8. The offset must be below
+  `minLength` and `initial` in `0..255`. Multi-signal layouts use C tables.
+
+Names are case-sensitive, match `[A-Za-z_][A-Za-z0-9_]*` and are unique within
+each namespace. HRH names are unique within a controller and signal names across
+the ECU. Resolve resource mappings and ECU references together. Report both
+sources on conflict and never resolve by file order. `HRH1` is valid but has no
+route, distinguishing a filter miss from an invalid handle.
+
+### Read-only receive tables
+
+[Module configuration headers](../bsw/README.md) declare arrays and `uint32`
+counts with `extern const`. Routing is one-to-one up to the Com I-PDU.
+Check destination handles before indexing. Both default routing arrays
+contain `[1, 0]`. Perform both lookups independently.
+
+| Owner | Index | Row |
+| --- | --- | --- |
+| CanIf | CanIf receive handle | `CanIf_RxPduConfigType` |
+| LSduR | LSduR input handle | One `PduIdType` naming the PduR input |
+| PduR | PduR input handle | One `PduIdType` naming the Com I-PDU |
+| Com | Com I-PDU handle | `Com_IPduConfigType` |
+| Com | Reference index | `Com_SignalIdType` |
+| Com | Signal handle | `Com_SignalConfigType` |
+
+The host uses one `CANIF_CONTROLLER_ID` and `CANIF_HRH_COUNT` receive
+objects. Each filter selects an HRH on this controller. A single-destination
+path stores the source as the array index and the destination as the value.
+The ECU checker verifies full coverage across layers. Each module validates
+its own references.
+
+### Handle allocation and checks
+
+Handwritten tables may assign handles independently at each layer. When
+generating from YAML, assign zero-based handles in ASCII name order within
+each namespace. The two-route example numbers LSduR inputs by `source`,
+so they match CanIf receive handles.
+Each filter stores the callback ID explicitly in `LSduRId`.
+Reordering input preserves IDs. Regenerate after adding, deleting or renaming
+objects. Use symbols in callers and never persist numeric handles.
+
+| CAN0 / HRH0 | `0x123` | `0x456` |
+| --- | --- | --- |
+| CanIf → LSduR input | `VehicleStatus` 0 | `WheelData` 1 |
+| LSduR output → PduR input | `StatusRoute` 1 | `MotionRoute` 0 |
+| PduR output → Com input | `StatusIPdu` 0 | `WheelIPdu` 1 |
+| Signal | `StatusByte` 0, offset 0 | `WheelByte` 1, offset 1 |
+
+Start each check from the original example.
+
+- **CFG-01** — Change `WheelData.canId` to `0x123`. Reject duplicate
+  `(controller, hrh, format, canId)` and identify both entries. Changing
+  `WheelData.hrh` to `HRH1` then passes. Verify hardware filtering separately
+  on target.
+- **CFG-02** — Change `StatusRoute.destination` to a missing name or the
+  existing `WheelIPdu`. Report an unresolved reference or a many-to-one
+  conflict respectively.
+- **CFG-03** — Set the offset of `StatusByte` to 4. Reject because the minimum
+  length is 4 even if 8-byte frames may arrive.
+- **CFG-04** — Change `schemaVersion` to 2. Reject the unknown version without
+  modifying the input. Migration requires an explicit conversion and
+  comparison of routes and signals before and after.
+
+## Multi-signal reception
+
+[Com layouts](../bsw/communication/Com/config/Com_Config.h) describe
+signals and I-PDUs. The owning table determines direction. `Length` bounds
+the I-PDU layout in bytes independently of CanIf's `MinLength`.
+Keep scheduling and confirmation data specific to transmission.
+
+[ECUC_Com_00518][refs] allows an I-PDU to reference zero or more signals.
+The host requires at least one ungrouped signal per receive I-PDU and
+supports no update bits. `FirstRef` and `SignalCount` select a range in
+`Com_RxSignalRefs`. Each handle appears once and indexes its definition
+and value independently of list order. The
+[three-route ECU](host-three/src/Com_Cfg.c) has three I-PDUs and five signals.
+
+- Configure [start bit, width, byte order, type and initial value][fields].
+  Use `uint8` or `uint16` with nonzero width and an initial value that fits
+  the field. Reject overlaps and widths exceeding the type
+  ([SWS_Com_CONSTR_00102 and SWS_Com_CONSTR_00785][packing]).
+- Use [sawtooth numbering][bits]. Little endian starts at the least significant
+  bit, big endian at the most significant. Check every occupied bit against
+  the I-PDU length. CFG-03 also requires all bits to fit within `minLength`.
+- Use `SduLength` to update only complete signals ([SWS_Com_00574][partial]).
+  Others retain their last or initial value. [Com_ReceiveSignal][read] copies
+  the configured type into a matching, aligned caller buffer.
+
+[refs]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=162
+[fields]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=178
+[packing]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=202
+[bits]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=418
+[partial]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=45
+[read]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=93
+
+## Planned generation
+
+The Rust CLI and GUI will share validation and generation. Module definitions
+describe fields, ranges, multiplicity and references. Resolve ECU, MCU, board
+and OS inputs together. Review DBC import and ARXML exchange separately.
+
+- Validate before writing. Report the rule, object path, location and cause.
+  Identify both sources of a conflict.
+- Generate `ComStack_Types.h` and module configuration per ECU. Preserve
+  [type layouts](../docs/foundation-types.md). Write C99 headers to
+  `generated/include/` and C11 tables to `generated/src/` in the build tree.
+  Pin tool and schema versions. Exclude timestamps and absolute paths.
+- Use one [build rule](https://cmake.org/cmake/help/v3.25/command/add_custom_command.html)
+  to track inputs, the host generator and outputs. Regenerate missing or
+  stale files before compilation. If input selects modules, track that
+  selection at CMake configure time. On failure the CLI exits nonzero and
+  blocks reuse of old files. After correction, rerun
+  [RX-09](../docs/rx-contract.md#rx-09-configuration-validation).

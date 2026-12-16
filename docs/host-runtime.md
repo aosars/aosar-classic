@@ -1,0 +1,189 @@
+# Det, SchM and host execution
+
+[简体中文](host-runtime.zh-CN.md) | [Architecture](architecture.md) |
+[Receive contract](rx-contract.md) | [Roadmap](roadmap.md)
+
+The [host controller](../tests/support/host_comm.c) runs in one task. Only
+`host_rx_inject` may deliver frames to CanIf. Decoding alone cannot dispatch.
+Reject nested injection and lifecycle calls from callbacks. Invalid transitions
+leave the current state unchanged.
+
+The fixture reads each signal in its configured type. `host_rx_read`
+returns the value in a `uint16` and preserves the output on rejection.
+
+## Host states
+
+| State | Injection | Read |
+| --- | --- | --- |
+| Uninitialized | Reject | Reject and preserve output |
+| Ready | Reject | Initial value |
+| Running | Synchronous | Current value |
+| Stopped | Reject | Last value |
+
+1. **Prepare** — Close ingress, prepare the recorder and exclusive area, then
+   call `Det_Init` and `Det_Start`. Check the controller and HRHs before
+   claiming the device. Return `HOST_COMM_BAD_CONFIG` for a resource mismatch
+   or `HOST_COMM_DRIVER_BUSY` for a device in use. In both cases detach hooks,
+   preserve device state and observations, and allow retry.
+2. **Initialize** — With the controller stopped, initialize PduR → LSduR → Com
+   → CanIf so PduR precedes its callers. Standard init services return
+   `void`. A development stop cannot return to a rollback path. From ready,
+   open ingress only after controller start and a receive-capable PDU mode.
+3. **Stop and resume** — A requested stop only closes ingress. Bus-off
+   signals `CAN_CS_STOPPED` even when ingress is closed.
+   `host_comm_recover_controller` restores `CAN_CS_STARTED` and selects
+   `CANIF_TX_OFFLINE`. Only `host_rx_resume` reopens ingress. This mode
+   permits reception, so ingress needs
+   an independent gate ([CanIf §7.19.2](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=56),
+   `SWS_CANIF_00864`, `SWS_CANIF_00866`, `SWS_CANIF_00489`).
+4. **Tear down** — Close ingress and drain callbacks. Call `CanIf_DeInit`
+   and `Com_DeInit`, release the device and detach Det hooks
+   ([SWS_BSW_00231][deinit]). PduR and LSduR have
+   no deinit service. Reuse their immutable routes within a process and start
+   a fresh process for a full reset.
+
+## Det reporting contract
+
+[Det §8.2–8.3](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DefaultErrorTracer.pdf#page=17)
+defines four synchronous services in `Det.h`. `Det_ConfigType` is an
+implementation-defined structure. Both report services take `ModuleId`
+(`uint16`), then `InstanceId`, `ApiId` and `ErrorId` (`uint8` each).
+
+| Service | ID | Requirement |
+| --- | --- | --- |
+| `Det_Init` | `0x00` | `SWS_Det_00008` |
+| `Det_Start` | `0x02` | `SWS_Det_00010` |
+| `Det_ReportError` | `0x01` | `SWS_Det_00009` |
+| `Det_ReportRuntimeError` | `0x04` | `SWS_Det_01001` |
+
+`Det_Init` and `Det_Start` are non-reentrant. Both report services are
+reentrant. Development reports never return. A runtime result of `E_OK`
+only confirms handling of the report.
+
+**Before initialization.** A development report stops execution. A runtime
+report immediately returns `E_OK`. Neither runs hooks, writes records or reports
+another error
+([Det §7.3](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DefaultErrorTracer.pdf#page=14),
+`SWS_Det_00208`, `SWS_Det_00024`).
+
+**After initialization.** Invoke every configured hook for the error class
+immediately, in configuration order, with the original arguments. Optional
+implementation-specific work follows all hooks. Prevent recursive Det calls from
+error handling. Development reporting must then stop execution. Keep hooks short
+and free of blocking I/O, including when called from an ISR
+([Det §7.2–7.4](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DefaultErrorTracer.pdf#page=14),
+`SWS_Det_00035`, `SWS_Det_00014`, `SWS_Det_00018`, `SWS_Det_00015`,
+`SWS_Det_00039`, `SWS_Det_00026`).
+
+**Detection switches.** Each reporting module owns its `DevErrorDetect` setting,
+disabled by default. Enable it explicitly for development cases and check the
+uninitialized state first where applicable. With detection disabled the host
+still guards memory accesses and rejects invalid input. Runtime error reporting
+remains active. Keep the CanIf length check enabled independently for RX-04
+([BSW General §7.2](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=59),
+`SWS_BSW_00255`, `SWS_BSW_00042`, `SWS_BSW_00045`, `SWS_BSW_00222`).
+
+### Host implementation
+
+[`AOSAR::Det`](../bsw/system/Det/src/Det.c) copies the
+[configuration](../bsw/system/Det/include/Det.h) during `Det_Init`. Keep both
+hook arrays immutable and alive while reporting. A null configuration selects
+empty lists. Finish initialization before concurrent calls. Hooks must be
+reentrant. The [host binding](../adapters/host/Det_Platform.h) tracks recursion
+per thread. Nested runtime reports skip hook dispatch and return `E_OK`.
+Development reports always end the process with `_Exit(70)`, even inside a hook.
+MCU termination and ISR handling remain open.
+
+### Reporting and observation
+
+The [host recorder](../tests/support/host_det.h) stores each class and four
+arguments in arrival order. When full, keep existing records and flag overflow.
+Check overflow and exclusive area state before reset. The
+[stop check](../tests/check_stop.cmake) isolates each call and verifies the
+report and exit code 70. Crashes and timeouts fail the check.
+
+Use [module IDs][ids] below. [LSduR][ls] and [PduR][pr] callbacks use the
+direct lower module ID as the instance. Only RX-04 is a runtime error. Other
+rows list development errors. Values without `0x` are decimal.
+
+| Origin | ModuleId | InstanceId | ApiId | ErrorId |
+| --- | --- | --- | --- | --- |
+| CanIf / RX-04 | 60 | 0 | `0x14` | 61 |
+| `CanIf_Init` | 60 | 0 | `0x01` | 80 |
+| `CanIf_RxIndication` | 60 | 0 | `0x14` | 10, 12, 15, 20, 30 |
+| `LSduR_Init` | 132 | 0 | `0x01` | `0x00`, `0x01` |
+| `LSduR_CanIfRxIndication` | 132 | 60 | `0x42` | `0x01`, `0x02`, `0x03` |
+| `PduR_Init` | 51 | 0 | `0xF0` | `0x00`, `0x01` |
+| `PduR_LSduRRxIndication` | 51 | 132 | `0x42` | `0x01`, `0x02`, `0x09` |
+| `Com_Init` | 50 | 0 | `0x01` | `0x04` |
+| `Com_RxIndication` | 50 | 0 | `0x42` | `0x01`, `0x02`, `0x03` |
+| `Com_ReceiveSignal` | 50 | 0 | `0x0B` | `0x01`, `0x02`, `0x03` |
+
+## SchM and shared data
+
+Use `SchM_Com.h` for `SchM_Enter_Com_RxSignal` and `SchM_Exit_Com_RxSignal`.
+Both take no arguments and return `void`. The module-specific header allocates
+no storage. The hand-written host binding models only this area. Add other
+module headers when actual shared data or scheduled functions require them
+([RTE §6.3.2](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=827),
+`SWS_Rte_07502`, `SWS_Rte_07504`,
+[§6.5](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=845),
+`SWS_Rte_07250`, `SWS_Rte_07253`).
+
+Protect only Com internal signal storage
+([BSW General §7.1.12](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=42),
+`SWS_BSW_00038`, `SWS_BSW_00134`). Read-only tables and borrowed payloads need
+no shared stack lock.
+
+- `Com_RxIndication` validates input and unpacks each complete signal
+  outside the area. Each write has its own critical section.
+- `Com_ReceiveSignal` validates the output before entry, takes a snapshot inside
+  and copies it to the caller after exit.
+
+Keep Det, callbacks, routing and blocking operations outside the area. Tests
+check for duplicate entry, unmatched exit and nonzero depth after every
+completed operation. Different areas, when introduced, must support nesting with
+reverse-order release. The same area cannot be nested
+([RTE §6.5.1](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=846),
+`SWS_Rte_07252`, `SWS_Rte_CONSTR_09047`).
+
+The [serial binding](../adapters/host/host_schm.c) takes no lock. The
+[test binding](../tests/support/host_schm.c) counts entries and retains the
+first pairing error until reset.
+
+Target evidence must cover task and Category 1 and 2 ISR contexts, calls after
+OS initialization but before SchM initialization, interrupt state restoration,
+memory visibility and cross-core exclusion where applicable (`SWS_Rte_07578`,
+`SWS_Rte_07579`). Host pairing checks do not establish mutual exclusion or
+reentrancy. Review `SchM_Init`, `SchM_Start`, `SchM_StartTiming` and
+`SchM_Deinit` in `Rte_Main.h` when integrating
+[RTE §6.7](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=877)
+and
+[EcuM startup](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_ECUStateManager.pdf#page=37).
+
+## Scheduling
+
+Each injection completes the callback chain before returning.
+[CanIf](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=137),
+[LSduR](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=42)
+and
+[PduR](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=85)
+require no scheduled functions. The host uses
+[immediate COM processing](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=45)
+and configures no `ComMainFunctionRx` instances
+([ECUC_Com_10011](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=149)).
+No periodic task, background queue or clock is needed for these two routes.
+
+Introduce explicit test time when deadlines, deferred work or periodic
+transmission require it. Only scheduler tasks call scheduled functions. These
+take no arguments, return `void`, never wait and return silently before module
+initialization
+([BSW General §7.1.11](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=41),
+`SWS_BSW_00133`, `SWS_BSW_00037`,
+[§8.4](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=81),
+`SWS_BSW_00154`, `SWS_BSW_00156`).
+
+[ids]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=95
+[ls]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=39
+[pr]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=79
+[deinit]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=78

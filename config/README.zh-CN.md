@@ -1,0 +1,105 @@
+# Classic ECU 配置
+
+[English](README.md) | 简体中文 |
+[BSW 配置与 CMake 集成](../docs/bsw-configuration.zh-CN.md) | [路线图](../docs/roadmap.zh-CN.md)
+
+[默认手写表](host/src/)和 [YAML 草案](examples/host-rx.yaml)描述同一组双路由。
+运行 `cmake --workflow --preset host-three` 验证[三路由配置](host-three/)。
+三条路由共用一个 HRH，LSduR 输入句柄均与 CanIf 过滤表下标不同。
+
+## 默认 ECU 与 YAML 草案
+
+- **`schemaVersion`、`target`、`execution`**　各一个，必填。本草案取整数 `1`、`host`、`serial`。
+  未知版本、未知字段和重复键报错，禁止静默补值。
+- `controllers`　一个控制器，至少一个具名 HRH。主机用模拟资源。目标由 MCU 提供控制器与 HRH，板卡绑定外设，OS
+  集成提供执行上下文。
+- `canIf`　至少一项。ECU 选择控制器、所属 HRH、`standard` 格式、整数 ID `0..0x7FF` 及最小字节数 `1..8`。
+- `lSduR`　每个 CanIf 输入一条映射。`source` 引用 `canIf.name`，`destination` 引用
+  `pduR.name`。
+- `pduR`　每条链路一个路由。`destination` 引用 `com.name`。本轮只允许一对一，每个目标恰好被引用一次。
+- `com`　草案中每个 I-PDU 描述一个 `uint8` 信号。`byteOffset` 从 0 开始，乘以 8 得到起始位。
+  偏移须小于 `minLength`，`initial` 为 `0..255`。多信号布局使用 C 配置表。
+
+名称区分大小写，按 `[A-Za-z_][A-Za-z0-9_]*` 校验，在各自命名空间内唯一。控制器内的 HRH 名和整个 ECU
+的信号名分别唯一。先合并资源映射和 ECU 引用，冲突时报出两处来源，不按文件顺序覆盖。样例中的 `HRH1`
+是有效但未配置路由的接收对象，用来区分过滤未命中和无效句柄。
+
+### 只读接收配置表
+
+[模块配置头](../bsw/README.zh-CN.md)用 `extern const` 声明各表及 `uint32` 表项数。
+路由到 Com I-PDU 为止均为一对一映射，查表前按目标表容量校验句柄。默认配置的两张路由表均为 `[1, 0]`，分别执行查表。
+
+| 归属 | 索引 | 表项 |
+| --- | --- | --- |
+| CanIf | CanIf 接收句柄 | `CanIf_RxPduConfigType` |
+| LSduR | LSduR 输入句柄 | 一个 `PduIdType`，指向 PduR 输入 |
+| PduR | PduR 输入句柄 | 一个 `PduIdType`，指向 Com I-PDU |
+| Com | Com I-PDU 句柄 | `Com_IPduConfigType` |
+| Com | 引用下标 | `Com_SignalIdType` |
+| Com | 信号句柄 | `Com_SignalConfigType` |
+
+主机共用一个 `CANIF_CONTROLLER_ID` 和 `CANIF_HRH_COUNT` 个接收对象。
+过滤项选择该控制器上的 HRH。单目标路径以源句柄为下标、目标句柄为表值。
+ECU 校验器核对跨层路径覆盖，各模块检查本层引用。
+
+### 句柄分配与校验
+
+手写配置可独立分配各层句柄。生成 YAML 对应的配置时，各命名空间按名称的 ASCII 顺序从 0 编号。
+双路由样例按 `source` 为 LSduR 输入编号，与 CanIf 接收句柄同号。
+过滤项以 `LSduRId` 显式指定回调句柄。重排输入不改变编号，增删或重命名对象后整套重新生成。
+调用方使用符号，不持久化数值句柄。
+
+| CAN0 / HRH0 | `0x123` | `0x456` |
+| --- | --- | --- |
+| CanIf → LSduR 输入 | `VehicleStatus` 0 | `WheelData` 1 |
+| LSduR 输出 → PduR 输入 | `StatusRoute` 1 | `MotionRoute` 0 |
+| PduR 输出 → Com 输入 | `StatusIPdu` 0 | `WheelIPdu` 1 |
+| 信号 | `StatusByte` 0，偏移 0 | `WheelByte` 1，偏移 1 |
+
+每次检查都从原始样例开始。
+
+- **CFG-01**　把 `WheelData.canId` 改成 `0x123`。
+  同一 `(controller, hrh, format, canId)` 重复，拒绝并指明冲突双方。
+  再把 `WheelData.hrh` 改为 `HRH1` 则允许，目标仍需验证硬件过滤。
+- **CFG-02**　把 `StatusRoute.destination` 改成不存在的名称或已有的 `WheelIPdu`。
+  分别报告悬空引用或多对一冲突。
+- **CFG-03**　将 `StatusByte` 的偏移改为 4。即使能收到 8 字节帧，也因最小长度为 4 而拒绝。
+- **CFG-04**　将 `schemaVersion` 改为 2。拒绝未知版本，不更改输入。版本迁移需显式转换并比较转换前后的路由和信号。
+
+## 多信号接收
+
+[Com 公共布局](../bsw/communication/Com/config/Com_Config.h)描述信号与 I-PDU，
+所属表决定方向。`Length` 按字节限制 I-PDU 布局，独立于 CanIf 的 `MinLength`。
+发送调度和确认信息归发送侧。
+
+[ECUC_Com_00518][refs] 允许一个 I-PDU 引用零个或多个信号。主机要求每个接收 I-PDU
+至少有一个独立信号，不支持信号组和更新位。`FirstRef` 和 `SignalCount` 指定
+`Com_RxSignalRefs` 中的引用范围。每个句柄恰好出现一次，按句柄索引定义和值，与引用顺序无关。
+[三路由配置](host-three/src/Com_Cfg.c)有三个 I-PDU 和五个信号。
+
+- 配置[起始位、位宽、字节序、类型和初值][fields]。支持非零位宽的 `uint8` 和 `uint16`，初值须能用该位宽表示。
+  拒绝信号重叠和位宽超过类型容量的配置（[SWS_Com_CONSTR_00102 和 SWS_Com_CONSTR_00785][packing]）。
+- 采用[锯齿形位编号][bits]，小端从最低有效位开始，大端从最高有效位开始。
+  逐位检查信号是否超出 I-PDU 长度。CFG-03 还要求所有位均落在 `minLength` 内。
+- 按 `SduLength` 只更新完整信号（[SWS_Com_00574][partial]），其余保留最近值或初值。
+  [Com_ReceiveSignal][read] 按配置类型复制到调用方提供的同类型、正确对齐的缓冲区。
+
+[refs]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=162
+[fields]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=178
+[packing]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=202
+[bits]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=418
+[partial]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=45
+[read]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=93
+
+## 配置生成计划
+
+Rust CLI 和 GUI 将共用校验与生成逻辑。模块定义描述字段、范围、多重性和引用。
+统一解析 ECU、MCU、板卡和 OS 输入。DBC 导入与 ARXML 交换另行评审。
+
+- 写入前校验全部输入，诊断包含规则、对象路径、位置和原因。冲突时列出双方。
+- 按 ECU 生成 `ComStack_Types.h` 和模块配置，保持[类型布局](../docs/foundation-types.zh-CN.md)。
+  C99 头写入构建树 `generated/include/`，C11 表写入 `generated/src/`。
+  固定工具与模式版本，输出不含时间戳和绝对路径。
+- 由一条[生成规则](https://cmake.org/cmake/help/v3.25/command/add_custom_command.html)跟踪输入、主机生成器和输出，
+  编译前补齐缺失或过期文件。若输入决定模块集合，CMake 在配置阶段跟踪选择结果。
+  失败时 CLI 返回非零，阻止复用旧文件。修复后重跑 [RX-09](../docs/rx-contract.zh-CN.md#rx-09-配置校验)。

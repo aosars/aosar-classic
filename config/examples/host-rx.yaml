@@ -1,0 +1,41 @@
+# Copyright 2026 AOSAR
+# SPDX-License-Identifier: Apache-2.0
+# Design example for review. No generator consumes this file yet.
+schemaVersion: 1
+target: host
+execution: serial
+controllers:
+  - name: CAN0
+    hrhs: [HRH0, HRH1]
+canIf:
+  - name: VehicleStatus
+    controller: CAN0
+    hrh: HRH0
+    format: standard
+    canId: 0x123
+    minLength: 4
+  - name: WheelData
+    controller: CAN0
+    hrh: HRH0
+    format: standard
+    canId: 0x456
+    minLength: 2
+lSduR:
+  - source: VehicleStatus
+    destination: StatusRoute
+  - source: WheelData
+    destination: MotionRoute
+pduR:
+  - name: StatusRoute
+    destination: StatusIPdu
+  - name: MotionRoute
+    destination: WheelIPdu
+com:
+  - name: StatusIPdu
+    signal: StatusByte
+    byteOffset: 0
+    initial: 0
+  - name: WheelIPdu
+    signal: WheelByte
+    byteOffset: 1
+    initial: 0
