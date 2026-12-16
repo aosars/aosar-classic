@@ -51,7 +51,7 @@ typedef enum
  *                       attempt leaves the caller's device unchanged.
  * @param[in] det Hook configuration or NULL_PTR for empty lists. Keep hook
  *                arrays alive and immutable while the fixture is attached.
- * @retval HOST_COMM_PREPARED Signals are initialized and ready to read.
+ * @retval HOST_COMM_PREPARED Com initialized with configured groups stopped.
  * @retval HOST_COMM_BAD_STATE The fixture is busy or already attached.
  * @retval HOST_COMM_BAD_CONFIG Invalid device resources or callback table.
  * @retval HOST_COMM_DRIVER_BUSY Another owner has claimed the device.
@@ -145,8 +145,8 @@ boolean host_rx_inject(const host_can_frame *frame);
  * @param[in] signal Configured Com signal handle.
  * @param[out] value Non-null uint16 output. Byte values are zero-extended.
  * @retval E_OK Com copied the current value.
- * @retval COM_SERVICE_NOT_AVAILABLE The fixture or Com rejected the read.
- *         The output is unchanged.
+ * @retval COM_SERVICE_NOT_AVAILABLE Stopped I-PDUs supply their last value.
+ *         Invalid or unavailable fixture reads leave the output unchanged.
  */
 uint8 host_rx_read(Com_SignalIdType signal, uint16 *value);
 

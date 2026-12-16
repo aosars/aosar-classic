@@ -19,7 +19,10 @@
 [路由测试](../tests/integration/test_config_rx.c)注入各规则的基准 ID 或区间下界。
 若该 ID 优先命中其他规则，应为这条路由选取能单独命中的测试 ID。
 
-[分组与接收监控示例](../docs/com-groups.zh-CN.md#验收契约)是计划中的配置。当前两套 ECU 的 I-PDU 均未分组。
+默认 ECU 未分组。[host-three](host-three/src/Com_Cfg.c) 中，`VehicleRx` 控制
+`BatteryIPdu` 和 `FdTailIPdu`，`BatteryRx` 也包含 `BatteryIPdu`。
+`VehicleTx` 控制 `Command` 和 `FdData`，`DiagnosticTx` 也包含 `FdData`。
+在 `Com_Init` 后[启动所需组](../docs/com-groups.zh-CN.md#分组控制)。
 
 ## 手写发送配置
 

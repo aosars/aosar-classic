@@ -31,6 +31,9 @@
 #define COM_DEV_ERROR_DETECT STD_OFF
 #endif /* !defined(COM_DEV_ERROR_DETECT) */
 
+/** @brief All default I-PDUs start at initialization. */
+#define COM_IPDU_GROUP_COUNT 0u
+
 /** @brief Receive I-PDUs selected by PduR. */
 #define COM_RX_IPDU_COUNT          2u
 #define ComConf_ComIPdu_StatusIPdu 0u

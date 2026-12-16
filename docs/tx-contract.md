@@ -17,6 +17,10 @@ The [C99 caller](../tests/consumer/receiver.c) verifies a 64-byte CAN FD frame.
 
 ## From signal update to confirmation
 
+[Grouped I-PDUs](com-groups.md#group-control) require an explicit start.
+While stopped, a valid write updates the buffer and returns
+`COM_SERVICE_NOT_AVAILABLE` without queuing a request.
+
 1. [`Com_SendSignal`][send] returns `E_OK` when Com accepts the update.
    Com packs the field into the I-PDU, preserving adjacent bits. With
    [`DIRECT`][mode], a `PENDING` signal updates data only. A `TRIGGERED` signal

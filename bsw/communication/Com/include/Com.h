@@ -3,7 +3,7 @@
 
 /**
  * @file Com.h
- * @brief Declare Com services for ungrouped signals.
+ * @brief Declare Com signal services and I-PDU group control.
  */
 
 #ifndef COM_H
@@ -40,6 +40,12 @@
 typedef uint16 Com_SignalIdType;
 
 /**
+ * @brief Zero-based I-PDU group handle.
+ * @see SWS_Com_00822
+ */
+typedef uint16 Com_IpduGroupIdType;
+
+/**
  * @brief Availability of the Com services.
  * @see SWS_Com_00819
  */
@@ -70,7 +76,7 @@ extern const Com_TxTimeoutCallbackType
 #endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
 
 /**
- * @brief Load each ungrouped signal's initial value.
+ * @brief Load initial values and start only ungrouped I-PDUs.
  *
  * @param[in] config Pass NULL_PTR to select the pre-compile table.
  * @pre Stop communication and complete all active calls before startup.
@@ -102,6 +108,29 @@ void Com_DeInit(void);
 Com_StatusType Com_GetStatus(void);
 
 /**
+ * @brief Start a group without resetting already active I-PDUs.
+ * @param[in] IpduGroupId Configured receive or transmit group.
+ * @param[in] initialize TRUE restores initial data on activation.
+ *                       FALSE preserves buffered values.
+ * @note Synchronous. Serialize calls for the same group.
+ * @warning Invalid handles and uninitialized access are ignored. Development
+ *          detection reports the error and stops execution.
+ * @see SWS_Com_91001
+ */
+void Com_IpduGroupStart(Com_IpduGroupIdType IpduGroupId, boolean initialize);
+
+/**
+ * @brief Stop I-PDUs that lose their last active group.
+ * @param[in] IpduGroupId Configured receive or transmit group.
+ * @note Synchronous. Serialize calls for the same group. A stopped I-PDU
+ *       retains data but discards pending Com requests and deadlines.
+ * @warning Invalid handles and uninitialized access are ignored. Development
+ *          detection reports the error and stops execution.
+ * @see SWS_Com_91002
+ */
+void Com_IpduGroupStop(Com_IpduGroupIdType IpduGroupId);
+
+/**
  * @brief Immediately update each complete signal in the received I-PDU.
  *
  * @param[in] RxPduId Com receive I-PDU handle selected by PduR.
@@ -109,7 +138,7 @@ Com_StatusType Com_GetStatus(void);
  *                       read-only until the callback returns.
  * @note Reentrant only for different RxPduId values. The serial host
  *       does not exercise concurrent calls. RxSignal protects each write.
- *       An incomplete signal retains its last value.
+ *       Stopped I-PDUs and incomplete signals retain their last values.
  * @warning An uninitialized module, invalid handle or null pointer prevents
  *          the update and stops execution if development detection is on.
  * @see SWS_Com_00123
@@ -117,14 +146,14 @@ Com_StatusType Com_GetStatus(void);
 void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
 
 /**
- * @brief Copy the current value of one ungrouped signal.
+ * @brief Copy the current value of one signal.
  *
  * @param[in] SignalId Configured Com signal handle.
  * @param[out] SignalDataPtr Non-null, aligned pointer to one writable object
  *                           of the configured type (uint8 or uint16).
  * @retval E_OK The signal value was copied to the caller.
- * @retval COM_SERVICE_NOT_AVAILABLE With development detection disabled,
- *         Com rejected the call and left the output unchanged.
+ * @retval COM_SERVICE_NOT_AVAILABLE A stopped I-PDU still supplies the last or
+ *         initial value. Invalid calls leave the output unchanged.
  * @warning With development detection enabled, an uninitialized module,
  *          invalid handle or null output triggers a non-returning Det report.
  * @note Reentrant. The serial host reads between injections and does not
@@ -141,7 +170,8 @@ uint8 Com_ReceiveSignal(Com_SignalIdType SignalId, void *SignalDataPtr);
  *                          or uint16 of the configured type, borrowed until
  *                          return. The value must fit the encoded width.
  * @retval E_OK Update accepted. Transmission may still fail.
- * @retval COM_SERVICE_NOT_AVAILABLE Service unavailable or input rejected.
+ * @retval COM_SERVICE_NOT_AVAILABLE A stopped I-PDU buffers the value without
+ *         triggering a send. Invalid calls leave the buffer unchanged.
  * @note Reentrant. The host schedules triggered writes on the next tick.
  * @warning Development detection stops the host on invalid arguments or
  *          uninitialized access.

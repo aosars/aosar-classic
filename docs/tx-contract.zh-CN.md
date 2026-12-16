@@ -14,6 +14,9 @@ CAN FD 支持 1～64 字节。短帧也按配置的 CAN ID 选择格式。
 
 ## 从信号更新到发送确认
 
+[已分组的 I-PDU](com-groups.zh-CN.md#分组控制) 需要显式启动。
+停止期间，有效写入仅更新缓冲区，返回 `COM_SERVICE_NOT_AVAILABLE`，不触发发送。
+
 1. [`Com_SendSignal`][send] 返回 `E_OK` 表示 Com 接受更新。
    Com 将信号写入 I-PDU，保留相邻位。在 [`DIRECT`][mode] 模式下，`PENDING` 信号只更新数据。
    `TRIGGERED` 信号还会请求发送，即使值没有变化。

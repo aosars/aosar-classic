@@ -13,6 +13,9 @@
 #include "CanIf_TxConfig.h"
 #include "Com_Cfg.h"
 #include "Com_Config.h"
+#if COM_IPDU_GROUP_COUNT > 0u
+#include "Com_GroupConfig.h"
+#endif /* COM_IPDU_GROUP_COUNT > 0u */
 #include "Com_RxConfig.h"
 #include "Com_TxConfig.h"
 #include "ComStack_Types.h"
@@ -217,6 +220,12 @@ int main(void)
         fputs("Invalid CanSM host binding\n", stderr);
         return EXIT_FAILURE;
     }
+#if COM_IPDU_GROUP_COUNT > 0u
+    if (!Com_ValidateGroups()) {
+        fputs("Invalid Com I-PDU group membership\n", stderr);
+        return EXIT_FAILURE;
+    }
+#endif /* COM_IPDU_GROUP_COUNT > 0u */
     if (check_rx() != EXIT_SUCCESS) {
         return EXIT_FAILURE;
     }

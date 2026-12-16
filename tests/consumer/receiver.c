@@ -96,6 +96,8 @@ int receiver_start(void)
     if (Com_GetStatus() != COM_INIT) {
         return 1;
     }
+    Com_IpduGroupStart(ComConf_ComIPduGroup_VehicleRx, TRUE);
+    Com_IpduGroupStart(ComConf_ComIPduGroup_VehicleTx, TRUE);
     Can_Init(NULL_PTR);
     CanIf_Init(NULL_PTR);
     CanSM_MainFunction();

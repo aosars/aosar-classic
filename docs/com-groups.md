@@ -4,13 +4,13 @@ English | [简体中文](com-groups.zh-CN.md) | [Architecture](architecture.md) 
 [Configuration](bsw-configuration.md#com-groups-and-reception-deadlines) |
 [Roadmap](roadmap.md)
 
-Planned for AUTOSAR CP R26-11. The current host starts ungrouped I-PDUs at
-`Com_Init` and processes received signals immediately. The cases below are
-acceptance criteria for a grouped configuration.
+The [host-three ECU](../config/host-three/src/Com_Cfg.c) implements group
+control for AUTOSAR CP R26-11. Reception monitoring remains planned.
 
 ## Group control
 
-[Com.h][api] exposes four synchronous services taking `Com_IpduGroupIdType`
+[Com.h](../bsw/communication/Com/include/Com.h) exposes the [start and stop
+services][api]. All four services below take `Com_IpduGroupIdType`
 (`uint16`). Only `Com_IpduGroupStart` also takes `initialize`.
 Serialize calls for the same group.
 
@@ -18,26 +18,30 @@ Serialize calls for the same group.
 | --- | --- | --- |
 | `Com_IpduGroupStart` | `0x03` | Start the group |
 | `Com_IpduGroupStop` | `0x04` | Stop the group |
-| `Com_DisableReceptionDM` | `0x05` | Suspend monitoring only |
-| `Com_EnableReceptionDM` | `0x06` | Enable monitoring only |
+| `Com_DisableReceptionDM` | `0x05` | Suspend monitoring (planned) |
+| `Com_EnableReceptionDM` | `0x06` | Enable monitoring (planned) |
 
 [All groups are initially stopped][init]. One started group keeps an I-PDU
 active. An ungrouped I-PDU stays active without reception monitoring.
-Track group activity and monitoring separately. On the host, starting an Rx
-group enables its configured monitoring. On stop, keep monitoring if another
-active group still enables it.
-Ignore repeated requests and monitoring calls on Tx groups.
+Repeated starts and stops have no effect.
 
 - On [activation][start], `TRUE` restores initial values and `FALSE` retains
-  buffered values. In either case start configured Rx monitoring. Tx timing
-  begins on [submission](tx-contract.md#transmit-deadline-monitoring).
+  buffered values. Tx timing begins on
+  [submission](tx-contract.md#transmit-deadline-monitoring).
   Starting another group preserves active data and running timers.
 - On [last stop][stop], cancel deadlines and pending Com requests. Ignore
   incoming data and confirmations while stopped. Reads still copy the last
   or initial value. Writes update the buffer without queuing a trigger.
   Both return `COM_SERVICE_NOT_AVAILABLE`. `Com_DeInit` stops all groups.
+- A stop during a Tx timeout callback revokes unsent snapshots. Complete all
+  notifications already due and leave accepted writes with the driver.
 
 ## Reception deadlines
+
+Planned behavior keeps monitoring separate from group activity. Start
+configured monitoring on Rx activation regardless of `initialize`. Keep it
+running while another active group enables it. Ignore repeated requests and
+monitoring calls on Tx groups.
 
 [Enable monitoring][enable] on an active I-PDU to load `ComFirstTimeout`.
 For a zero first interval, the host suppresses that signal's timeout actions
@@ -63,8 +67,9 @@ after notification and `PREPASSED` on monitored reception.
 
 ## Acceptance contract
 
-Use two Rx groups sharing an I-PDU and a separate Tx group. Observe public
-return values, signal data, lower-layer requests and callback order.
+[GRP-01 through GRP-08](../tests/acceptance/test_com_groups.c) run as
+`com_groups` on `host-three`. Two Rx groups share a Classical CAN I-PDU.
+Two Tx groups share a CAN FD I-PDU. DM-01 through DM-12 remain planned.
 
 | Case | Expected host behavior |
 | --- | --- |

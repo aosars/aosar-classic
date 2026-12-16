@@ -31,6 +31,10 @@ typedef struct
 {
     uint8 Data[COM_MAX_IPDU_LENGTH]; /**< Packed bytes in wire order. */
     boolean Requested; /**< Consume once at the next transmit tick. */
+    boolean Scheduled; /**< Frozen request, revocable until submission. */
+#if COM_IPDU_GROUP_COUNT > 0u
+    uint32 ActiveGroups; /**< Ungrouped I-PDUs keep one permanent owner. */
+#endif                   /* COM_IPDU_GROUP_COUNT > 0u */
 } Com_TxBufferType;
 
 extern Com_TxBufferType Com_TxBuffers[COM_TX_IPDU_COUNT];

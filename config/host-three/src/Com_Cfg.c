@@ -9,10 +9,32 @@
 #include "Com_Cfg.h"
 #include "Com.h"
 #include "Com_Config.h"
+#include "Com_GroupConfig.h"
+#include "ComStack_Types.h"
 #include "Com_RxConfig.h"
 #include "Com_TxConfig.h"
 #include "PduR_Cfg.h"
 #include "Std_Types.h"
+
+const Com_IpduGroupConfigType Com_IpduGroups[] = {
+    [ComConf_ComIPduGroup_VehicleRx] = { COM_GROUP_RX, 0u, 2u },
+    [ComConf_ComIPduGroup_BatteryRx] = { COM_GROUP_RX, 2u, 1u },
+    [ComConf_ComIPduGroup_VehicleTx] = { COM_GROUP_TX, 3u, 2u },
+    [ComConf_ComIPduGroup_DiagnosticTx] = { COM_GROUP_TX, 5u, 1u },
+};
+
+const PduIdType Com_IpduGroupMembers[] = {
+    ComConf_ComIPdu_BatteryIPdu, ComConf_ComIPdu_FdTailIPdu,
+    ComConf_ComIPdu_BatteryIPdu, ComConf_ComIPdu_Command,
+    ComConf_ComIPdu_FdData,      ComConf_ComIPdu_FdData,
+};
+
+_Static_assert(sizeof(Com_IpduGroups) ==
+                   COM_IPDU_GROUP_COUNT * sizeof(Com_IpduGroups[0]),
+               "Unexpected Com I-PDU group count");
+_Static_assert(sizeof(Com_IpduGroupMembers) ==
+                   COM_IPDU_GROUP_REF_COUNT * sizeof(Com_IpduGroupMembers[0]),
+               "Unexpected Com group membership count");
 
 const Com_IPduConfigType Com_RxIPdus[] = {
     [ComConf_ComIPdu_StatusIPdu] = {

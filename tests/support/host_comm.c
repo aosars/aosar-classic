@@ -253,20 +253,17 @@ boolean host_rx_inject(const host_can_frame *frame)
 uint8 host_rx_read(Com_SignalIdType signal, uint16 *value)
 {
     if (host_comm_busy() || fixture.device == NULL_PTR || value == NULL_PTR ||
-        signal >= Com_RxSignalCount) {
+        signal >= Com_RxSignalCount || Com_GetStatus() != COM_INIT) {
         return COM_SERVICE_NOT_AVAILABLE;
     }
 
-    /* Com requires the configured object type, even for a narrow field.
-     * Widen only after a successful read. */
+    /* A valid stopped read supplies data with an unavailable status. */
     uint8 result;
     fixture.busy = TRUE;
     if (Com_RxSignalConfigs[signal].Type == COM_UINT8) {
         uint8 byte;
         result = Com_ReceiveSignal(signal, &byte);
-        if (result == E_OK) {
-            *value = byte;
-        }
+        *value = byte;
     } else {
         result = Com_ReceiveSignal(signal, value);
     }

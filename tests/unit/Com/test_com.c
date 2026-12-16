@@ -219,6 +219,8 @@ static void test_invalid_access_preserves_storage_and_output(void)
 
     Com_RxIndication(0u, &pdu);
     size_t before = host_schm_entry_count();
+    Com_IpduGroupStart(0u, TRUE);
+    Com_IpduGroupStop(0u);
     value = 0xA5u;
     TEST_ASSERT_EQUAL_UINT8(
         COM_SERVICE_NOT_AVAILABLE,
@@ -247,6 +249,8 @@ static void test_invalid_access_preserves_storage_and_output(void)
 
     Com_DeInit();
     before = host_schm_entry_count();
+    Com_IpduGroupStart(0u, FALSE);
+    Com_IpduGroupStop(0u);
     TEST_ASSERT_EQUAL_UINT8(
         COM_SERVICE_NOT_AVAILABLE,
         Com_SendSignal(ComConf_ComSignal_CommandByte, &value));

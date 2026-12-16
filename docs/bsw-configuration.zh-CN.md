@@ -83,7 +83,10 @@ FD 数据段 2 Mbit/s。仅将数据段改为 4 Mbit/s 可在线完成。切到 
 
 ## Com 分组与接收超时配置
 
-[分组与监控契约](com-groups.zh-CN.md)计划采用 ECU 只读表，组状态和计数器由 Com 私有管理。
+[Com 分组](com-groups.zh-CN.md)使用 `Com_IpduGroups` 和 `Com_IpduGroupMembers` 两张只读表。
+构建时和 `Com_Init` [校验组成员][members]。Com 按 I-PDU 记录活动组数。下述接收超时配置尚待实现。
+
+[members]: ../bsw/communication/Com/config/Com_GroupConfig.h
 
 - 每组只有一个方向。一个 I-PDU 可[引用多个组][groups]，拒绝重复引用、无效句柄和收发混组。
   主机要求受接收监控的 I-PDU 至少属于一个接收组。

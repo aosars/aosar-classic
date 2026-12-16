@@ -113,6 +113,9 @@ void setUp(void)
     TEST_ASSERT_EQUAL_INT(HOST_COMM_PREPARED,
                           host_comm_prepare(&device, NULL_PTR));
     TEST_ASSERT_TRUE(host_comm_start());
+#ifdef ComConf_ComIPduGroup_VehicleTx
+    Com_IpduGroupStart(ComConf_ComIPduGroup_VehicleTx, TRUE);
+#endif /* defined(ComConf_ComIPduGroup_VehicleTx) */
     TEST_ASSERT_TRUE(host_rx_stop());
     TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetPduMode(0u, CANIF_ONLINE));
 }
@@ -170,6 +173,9 @@ static void test_rejection_and_reactivation(void)
     Com_DeInit();
     TEST_ASSERT_TRUE(host_comm_tick(Com_MainFunctionTx_Host));
     Com_Init(NULL_PTR);
+#ifdef ComConf_ComIPduGroup_VehicleTx
+    Com_IpduGroupStart(ComConf_ComIPduGroup_VehicleTx, TRUE);
+#endif /* defined(ComConf_ComIPduGroup_VehicleTx) */
     request_command(4u);
     advance(5u, 2u, 0u);
     advance(1u, 3u, 0u);

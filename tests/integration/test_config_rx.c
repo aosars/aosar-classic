@@ -43,6 +43,11 @@ void setUp(void)
     TEST_ASSERT_EQUAL_INT(HOST_COMM_PREPARED,
                           host_comm_prepare(&device, NULL_PTR));
     TEST_ASSERT_TRUE(host_comm_start());
+#if COM_IPDU_GROUP_COUNT > 0u
+    for (uint32 id = 0u; id < COM_IPDU_GROUP_COUNT; ++id) {
+        Com_IpduGroupStart((Com_IpduGroupIdType)id, TRUE);
+    }
+#endif /* COM_IPDU_GROUP_COUNT > 0u */
 }
 
 void tearDown(void)

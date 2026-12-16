@@ -201,15 +201,19 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
     target_link_libraries(check_interfaces PRIVATE tx_headers)
     aosar_add_config_tables(tx_tables tx_headers tx_check_config)
     aosar_add_comm(tx_com Com tx_headers)
-    add_host_test(test_com_timeout TX-08 acceptance/test_com_timeout.c
-        tx_com AOSAR::PduR AOSAR::LSduR AOSAR::CanIf AOSAR::CanSM
-        aosar_host_can ${nm_targets}
-        test_schm_binding AOSAR::Det tx_tables aosar_comm_layouts unity
-    )
-    add_dependencies(test_com_timeout tx_check_config)
-    target_sources(test_com_timeout PRIVATE
-        support/host_comm.c support/host_can.c
-    )
+    function(add_com_callback_test target name)
+        add_host_test(${target} ${name} acceptance/${target}.c
+            tx_com AOSAR::PduR AOSAR::LSduR AOSAR::CanIf AOSAR::CanSM
+            aosar_host_can ${nm_targets}
+            test_schm_binding AOSAR::Det tx_tables aosar_comm_layouts unity
+        )
+        add_dependencies(${target} tx_check_config)
+        target_sources(${target} PRIVATE support/host_comm.c support/host_can.c)
+    endfunction()
+    add_com_callback_test(test_com_timeout TX-08)
+    if(NOT reference_ecu)
+        add_com_callback_test(test_com_groups com_groups)
+    endif()
     add_controller_test(test_com_can_tx com_can_transmit
         integration/test_com_can_tx.c
     )

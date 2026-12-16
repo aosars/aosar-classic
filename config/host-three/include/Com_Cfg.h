@@ -31,6 +31,14 @@
 #define COM_DEV_ERROR_DETECT STD_OFF
 #endif /* !defined(COM_DEV_ERROR_DETECT) */
 
+/** @brief Directional groups with shared receive and transmit members. */
+#define COM_IPDU_GROUP_COUNT              4u
+#define COM_IPDU_GROUP_REF_COUNT          6u
+#define ComConf_ComIPduGroup_VehicleRx    0u
+#define ComConf_ComIPduGroup_BatteryRx    1u
+#define ComConf_ComIPduGroup_VehicleTx    2u
+#define ComConf_ComIPduGroup_DiagnosticTx 3u
+
 /** @brief Receive I-PDUs selected by PduR. */
 #define COM_RX_IPDU_COUNT             8u
 #define ComConf_ComIPdu_StatusIPdu    2u

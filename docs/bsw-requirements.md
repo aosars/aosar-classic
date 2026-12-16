@@ -14,22 +14,22 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 555 distinct entries cover 178 service, callback and scheduler definitions
+The 562 distinct entries cover 178 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 40 bindings count each definition once, even with several instances.
+The 42 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Com | 139 | 58 | 9 | 34 | 18 | 0 | 82 | 0 | 5 |
+| Com | 146 | 58 | 11 | 48 | 18 | 0 | 75 | 0 | 5 |
 | PduR | 70 | 16 | 4 | 22 | 2 | 0 | 43 | 0 | 3 |
 | LSduR | 93 | 8 | 4 | 28 | 23 | 0 | 39 | 0 | 3 |
 | CanIf | 140 | 72 | 15 | 65 | 12 | 0 | 58 | 0 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 38 | 18 | 2 | 9 | 3 | 0 | 23 | 3 | 0 |
 | Shared | 39 | 0 | 0 | 15 | 16 | 0 | 6 | 2 | 0 |
-| Total | 555 | 178 | 40 | 190 | 81 | 0 | 258 | 8 | 18 |
+| Total | 562 | 178 | 42 | 204 | 81 | 0 | 251 | 8 | 18 |
 
 The CSV gives each requirement a status, the official PDF page and, where
 relevant, its interface, host symbol or ECUC name. The tables below summarize
@@ -75,7 +75,7 @@ the ECU tables represent all standard variants.
 | C17 | G | [SWS_Com_00400][C17] | Gateway and large data path |
 | C18 | G | [SWS_Com_91016][C18] | Other notifications and callouts |
 | C19 | P | [SWS_Com_91014][C19] | Service errors and diagnostics |
-| C20 | G | [SWS_Com_91001][C20] | I-PDU groups |
+| C20 | H | [SWS_Com_91001][C20] | I-PDU groups |
 
 [Com][com] starts ungrouped I-PDUs, initializes fields and fixes unused bits
 to zero. C02 exposes the lifecycle through `Com_GetStatus` and
@@ -96,8 +96,8 @@ this ambiguity, rejection and callback ordering. The tables supply the
 effective first and subsequent intervals. Derivation of the minimum across
 different signal timeouts remains open. Cancellation and Dem are disabled.
 
-[Group and deadline acceptance](com-groups.md#acceptance-contract) is planned.
-C06 also requires deferred reception.
+[GRP-01 through GRP-08](com-groups.md#acceptance-contract) cover shared groups
+and stopped I-PDUs. C06 still requires reception monitoring and deferred Rx.
 
 ## PduR
 
@@ -299,7 +299,7 @@ tables. They do not validate object-only reconfiguration.
 
 ## Recommended order
 
-1. Implement C20 group control before C06 reception monitoring.
+1. Implement C06 reception monitoring, then deferred reception.
 2. Close D06 and S05 before multitasking or hardware acceptance. Revisit
    relevant N entries for each new variant, record applicable conditions,
    board and test results, and extend the matrix to unassessed clauses.

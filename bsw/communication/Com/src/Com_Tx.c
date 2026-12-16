@@ -3,7 +3,7 @@
 
 /**
  * @file Com_Tx.c
- * @brief Update unsigned signals and schedule ungrouped DIRECT I-PDUs.
+ * @brief Update unsigned signals and schedule DIRECT I-PDUs.
  */
 
 #include "Com.h"
@@ -63,11 +63,17 @@ uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr)
     Com_PackSignal(&signal->Layout, value, buffer->Data);
     /* PENDING preserves an earlier trigger. TRIGGERED also applies when
      * the value is unchanged (SWS_Com_00625). */
-    if (signal->TransferProperty == COM_TRIGGERED) {
+#if COM_IPDU_GROUP_COUNT > 0u
+    const boolean active = buffer->ActiveGroups != 0u;
+#else
+    const boolean active = TRUE;
+#endif /* COM_IPDU_GROUP_COUNT > 0u */
+    if (active && signal->TransferProperty == COM_TRIGGERED) {
         buffer->Requested = TRUE;
     }
     SchM_Exit_Com_TxIPdu();
-    return E_OK;
+    /* A stopped write changes only the buffered value (SWS_Com_00334). */
+    return active ? E_OK : COM_SERVICE_NOT_AVAILABLE;
 }
 
 #if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
@@ -94,20 +100,27 @@ static void Com_SubmitTxIPdu(uint32 id, uint8 *data)
     const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[id];
     const PduInfoType pdu = { data, NULL_PTR, ipdu->Layout.Length };
 
+    /* A group stop during notification can revoke a frozen request. */
+    SchM_Enter_Com_TxIPdu();
+    if (!Com_TxBuffers[id].Scheduled) {
+        SchM_Exit_Com_TxIPdu();
+        return;
+    }
+    Com_TxBuffers[id].Scheduled = FALSE;
+
     /* Start before submission, even on rejection. Repeated requests
      * cannot extend a running deadline (SWS_Com_00878, SWS_Com_00879). */
     if (ipdu->TimeoutTicks != 0u) {
         Com_TxDeadlineType *deadline = &Com_TxDeadlines[id];
 
-        SchM_Enter_Com_TxIPdu();
         if (deadline->RemainingTicks == 0u) {
             deadline->RemainingTicks = deadline->Started
                                            ? ipdu->TimeoutTicks
                                            : ipdu->FirstTimeoutTicks;
             deadline->Started = TRUE;
         }
-        SchM_Exit_Com_TxIPdu();
     }
+    SchM_Exit_Com_TxIPdu();
 
     /* One attempt per tick, no retry (SWS_Com_00478, SWS_Com_00467). */
     (void)PduR_ComTransmit(ipdu->PduRId, &pdu);
@@ -121,7 +134,9 @@ void Com_MainFunctionTx_Host(void)
 
     /* The non-reentrant scheduler freezes the entire tick before dispatch.
      * A callback may trigger any I-PDU, regardless of its table position. */
-    static Com_TxBufferType batch[COM_TX_IPDU_COUNT];
+    static uint8 batch[COM_TX_IPDU_COUNT][COM_MAX_IPDU_LENGTH];
+    static PduIdType pending[COM_TX_IPDU_COUNT];
+    uint32 count = 0u;
 #if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
     static boolean expired[COM_TX_IPDU_COUNT];
 #endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
@@ -137,9 +152,11 @@ void Com_MainFunctionTx_Host(void)
         if (deadline->RemainingTicks != 0u) {
             --deadline->RemainingTicks;
         }
-        batch[id].Requested = buffer->Requested;
+        buffer->Scheduled = buffer->Requested;
         if (buffer->Requested) {
-            memcpy(batch[id].Data, buffer->Data, Com_TxIPdus[id].Layout.Length);
+            pending[count] = (PduIdType)id;
+            ++count;
+            memcpy(batch[id], buffer->Data, Com_TxIPdus[id].Layout.Length);
             buffer->Requested = FALSE;
         }
     }
@@ -152,10 +169,9 @@ void Com_MainFunctionTx_Host(void)
         }
     }
 #endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
-    for (uint32 id = 0u; id < COM_TX_IPDU_COUNT; ++id) {
-        if (batch[id].Requested) {
-            Com_SubmitTxIPdu(id, batch[id].Data);
-        }
+    for (uint32 i = 0u; i < count; ++i) {
+        const PduIdType id = pending[i];
+        Com_SubmitTxIPdu(id, batch[id]);
     }
 }
 
@@ -174,6 +190,12 @@ void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
      * its current timer without consuming a new trigger (SWS_Com_00880). */
     if (result == E_OK) {
         SchM_Enter_Com_TxIPdu();
+#if COM_IPDU_GROUP_COUNT > 0u
+        if (Com_TxBuffers[TxPduId].ActiveGroups == 0u) {
+            SchM_Exit_Com_TxIPdu();
+            return;
+        }
+#endif /* COM_IPDU_GROUP_COUNT > 0u */
         Com_TxDeadlines[TxPduId].RemainingTicks = 0u;
         SchM_Exit_Com_TxIPdu();
     }

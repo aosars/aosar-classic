@@ -110,7 +110,7 @@ A valid read copies a `uint8` or `uint16` as configured and returns `E_OK`.
 With detection off, an invalid or uninitialized direct read returns
 `COM_SERVICE_NOT_AVAILABLE` without writing output.
 Closing host ingress leaves signals readable. Under the
-[planned group contract](com-groups.md#group-control), a stopped I-PDU
+[group contract](com-groups.md#group-control), a stopped I-PDU
 returns `COM_SERVICE_NOT_AVAILABLE` with the last or initial value
 ([Table 7.3](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=44)).
 

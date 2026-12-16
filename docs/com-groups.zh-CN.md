@@ -3,33 +3,36 @@
 [English](com-groups.md) | 简体中文 | [架构](architecture.zh-CN.md) |
 [配置设计](bsw-configuration.zh-CN.md#com-分组与接收超时配置) | [路线图](roadmap.zh-CN.md)
 
-本设计以 AUTOSAR CP R26-11 为基线，尚待实现。当前主机在 `Com_Init` 时启动未分组的 I-PDU，
-立即处理接收信号。以下验收条件适用于计划中的分组配置。
+[host-three 配置](../config/host-three/src/Com_Cfg.c)按 AUTOSAR CP R26-11 实现组控制。
+接收超时监控尚待实现。
 
 ## 分组控制
 
-[Com.h][api] 提供四个同步服务，组句柄类型为 `Com_IpduGroupIdType`（`uint16`）。
+[Com.h](../bsw/communication/Com/include/Com.h) 提供[组启停接口][api]。下表四个服务的组句柄类型均为 `Com_IpduGroupIdType`（`uint16`）。
 仅 `Com_IpduGroupStart` 另接收 `initialize` 参数。同一组的调用须串行执行。
 
 | 服务 | ID | 作用 |
 | --- | --- | --- |
 | `Com_IpduGroupStart` | `0x03` | 启动组 |
 | `Com_IpduGroupStop` | `0x04` | 停止组 |
-| `Com_DisableReceptionDM` | `0x05` | 仅关闭监控 |
-| `Com_EnableReceptionDM` | `0x06` | 仅启用监控 |
+| `Com_DisableReceptionDM` | `0x05` | 关闭监控（计划） |
+| `Com_EnableReceptionDM` | `0x06` | 启用监控（计划） |
 
 [各组初始均停止][init]。所属任一组启动，I-PDU 即处于活动状态。未分组的 I-PDU 始终活动，不启用接收监控。
-分别管理组的活动状态和监控状态。主机启动接收组时启用已配置的监控。停组后，若其他活动组仍启用监控，计时继续。
-重复请求和针对发送组的监控调用均忽略。
+重复启停不改变状态。
 
-- I-PDU [转为活动][start]时，`TRUE` 恢复初值，`FALSE` 保留缓冲值。两种情况均启动已配置的接收监控。
+- I-PDU [转为活动][start]时，`TRUE` 恢复初值，`FALSE` 保留缓冲值。
   发送计时从[提交请求](tx-contract.zh-CN.md#发送超时监控)开始。
   再启动其他所属组时，保留活动 I-PDU 的数据和运行中的计时器。
 - [最后一个组停止][stop]时，取消计时和 Com 待发请求。停止期间忽略接收数据和发送确认。
   读取仍复制最近值或初值，写入仅更新缓冲区，不保留触发请求。两者均返回 `COM_SERVICE_NOT_AVAILABLE`。
   `Com_DeInit` 停止所有组。
+- 发送超时回调期间停组会撤销尚未提交的快照。已到期的通知继续派发，驱动保留已接受的帧。
 
 ## 接收超时监控
+
+计划将监控与组的活动状态分开管理。接收 I-PDU 转为活动时，无论 `initialize` 取值如何，均启动已配置的监控。
+其他活动组仍启用监控时保持计时。重复请求和针对发送组的监控调用均忽略。
 
 活动 I-PDU [启用监控][enable]时装载 `ComFirstTimeout`。关闭监控后仍可接收。
 首次间隔为零的信号即使共享计时器，主机也在首次接收后才允许该信号的超时动作和通知。
@@ -48,7 +51,9 @@
 
 ## 验收契约
 
-用两个接收组共享一个 I-PDU，另设一个发送组。观察公共接口返回值、信号值、下层请求和回调顺序。
+`host-three` 的 `com_groups` 覆盖
+[GRP-01 至 GRP-08](../tests/acceptance/test_com_groups.c)。
+两个接收组共享经典 CAN I-PDU，两个发送组共享 CAN FD I-PDU。DM-01 至 DM-12 尚待实现。
 
 | 用例 | 主机预期行为 |
 | --- | --- |

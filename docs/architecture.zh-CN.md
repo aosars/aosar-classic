@@ -31,7 +31,7 @@ AOSAR Classic 以完整实现
 
 ### Com 分组控制
 
-按[分组设计](com-groups.zh-CN.md)，Com 管理 I-PDU 的活动状态与接收超时。
+Com 按[组成员关系](com-groups.zh-CN.md)管理 I-PDU 的活动状态。接收超时监控尚待实现。
 主机先代行组控制，后续由 BswM 接管。CanSM 通过 CanIf 控制网络，控制器模式改变本身不触发 Com 组启停。
 
 ### CAN 发送

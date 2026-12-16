@@ -104,8 +104,11 @@ controllers and also exercise multiple controllers on one network.
 
 ## Com groups and reception deadlines
 
-The [planned contract](com-groups.md) uses read-only ECU tables. Keep group
-states and counters private to Com.
+[Com groups](com-groups.md) use `Com_IpduGroups` and `Com_IpduGroupMembers`.
+The build and `Com_Init` [validate membership][members]. Com tracks active
+groups per I-PDU. Reception deadlines below remain planned.
+
+[members]: ../bsw/communication/Com/config/Com_GroupConfig.h
 
 - Each group has one direction. An I-PDU may [reference several groups][groups].
   Reject duplicate or unknown references and mixed directions. Require an Rx
