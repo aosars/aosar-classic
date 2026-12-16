@@ -1,0 +1,48 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file LSduR.h
+ * @brief Declare LSduR initialization and receive routing states.
+ */
+
+#ifndef LSDUR_H
+#define LSDUR_H
+
+/** @brief Reporting module ID for Det. */
+#define LSDUR_MODULE_ID 132u
+
+/** @name Development errors for initialization and receive callbacks
+ * @{ */
+#define LSDUR_E_INIT_FAILED    0x00u
+#define LSDUR_E_UNINIT         0x01u
+#define LSDUR_E_PDU_ID_INVALID 0x02u
+#define LSDUR_E_PARAM_POINTER  0x03u
+/** @} */
+
+/** @brief Opaque configuration type. The host uses pre-compile tables. */
+typedef struct LSduR_PBConfigType LSduR_PBConfigType;
+
+/**
+ * @brief Availability of the fixed routing table.
+ * @see CP_SWS_LSduR_91005
+ */
+typedef enum
+{
+    LSDUR_UNINIT, /**< No validated routes. */
+    LSDUR_ONLINE  /**< All PduR input handles are mapped exactly once. */
+} LSduR_StateType;
+
+/**
+ * @brief Validate the one-to-one map from CanIf Rx PDUs to PduR inputs.
+ *
+ * @param[in] ConfigPtr Pass NULL_PTR to select the pre-compile table.
+ * @pre Initialize PduR first. Keep reception disabled.
+ * @note Call once during serial startup. Invalid configuration leaves
+ *       LSduR uninitialized. Repeated initialization preserves active routes.
+ *       With development detection enabled, either error stops execution.
+ * @see CP_SWS_LSduR_91006
+ */
+void LSduR_Init(const LSduR_PBConfigType *ConfigPtr);
+
+#endif /* LSDUR_H */

@@ -1,0 +1,25 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file LSduR_Cfg.h
+ * @brief Define LSduR pre-compile settings for the host ECU.
+ */
+
+#ifndef LSDUR_CFG_H
+#define LSDUR_CFG_H
+
+/* Public switch values expand to STD_ON or STD_OFF. */
+#include "Std_Types.h" /* IWYU pragma: export */
+
+/** @brief Development reports are off by default. */
+#ifndef LSDUR_DEV_ERROR_DETECT
+#define LSDUR_DEV_ERROR_DETECT STD_OFF
+#endif /* !defined(LSDUR_DEV_ERROR_DETECT) */
+
+/** @brief LSduR inputs selected by CanIf. */
+#define LSDUR_RX_ROUTE_COUNT                       2u
+#define LSduRConf_LSduRPathSourcePdu_VehicleStatus 0u
+#define LSduRConf_LSduRPathSourcePdu_WheelData     1u
+
+#endif /* LSDUR_CFG_H */
