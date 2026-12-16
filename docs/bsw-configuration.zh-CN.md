@@ -89,6 +89,10 @@ FD 数据段 2 Mbit/s。仅将数据段改为 4 Mbit/s 可在线完成。切到 
 `host-three` 通过 `AOSAR_HOST_RX_ACK` 启用可选的 `Com_RxAckCallbacks` 回调表。
 接收通知的回调函数和用户句柄与超时通知分开配置。
 
+发送信号通过 `HasInvalidValue` 和 `InvalidValue` 配置无效值。启用 `COM_RX_INVALID` 后，
+`Com_RxInvalid` 按接收信号配置无效值和 `COM_INVALID_REPLACE` 或 `COM_INVALID_NOTIFY`。
+后者须绑定 `Com_RxInvCallbacks` 回调。收发两侧均按信号位宽校验无效值。
+
 [processing]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=160
 
 [Com 分组](com-groups.zh-CN.md)使用 `Com_IpduGroups` 和 `Com_IpduGroupMembers` 两张只读表。

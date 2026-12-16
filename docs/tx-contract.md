@@ -43,6 +43,13 @@ While stopped, a valid write updates the buffer and returns
    `Com_TxConfirmation`. Each hop maps the confirmation handle separately
    and preserves the result.
 
+[`Com_InvalidateSignal`][invalidate] sends the configured invalid value
+through `Com_SendSignal`. The same transfer property, update bit and group
+state apply. Without an invalid value, the call returns
+`COM_SERVICE_NOT_AVAILABLE` and leaves the I-PDU unchanged.
+
+[invalidate]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=103
+
 ## Transmit update bits
 
 Each valid `Com_SendSignal` sets the signal's configured update bit, even

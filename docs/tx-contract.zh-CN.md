@@ -34,6 +34,12 @@ CAN FD 支持 1～64 字节。短帧也按配置的 CAN ID 选择格式。
    `PduR_LSduRTxConfirmation` → `Com_TxConfirmation` 上报 `E_OK`。
    各层单独映射确认句柄，原样传递结果。
 
+[`Com_InvalidateSignal`][invalidate] 通过 `Com_SendSignal` 写入配置的无效值，
+沿用信号的传输属性、更新位和组状态。未配置无效值时返回 `COM_SERVICE_NOT_AVAILABLE`，
+I-PDU 保持不变。
+
+[invalidate]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=103
+
 ## 发送更新位
 
 每次有效调用 `Com_SendSignal` 都置位该信号配置的更新位，写入相同值也置位。

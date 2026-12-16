@@ -36,6 +36,17 @@
 #define COM_RX_ACK_CALLBACK_COUNT 0u
 #endif /* AOSAR_HOST_RX_ACK == STD_ON */
 
+/* Invalid-value replacement is independent of application callbacks. */
+#define COM_RX_INVALID STD_ON
+#ifndef AOSAR_HOST_RX_INV
+#define AOSAR_HOST_RX_INV STD_OFF
+#endif /* !defined(AOSAR_HOST_RX_INV) */
+#if AOSAR_HOST_RX_INV == STD_ON
+#define COM_RX_INV_CALLBACK_COUNT 1u
+#else
+#define COM_RX_INV_CALLBACK_COUNT 0u
+#endif /* AOSAR_HOST_RX_INV == STD_ON */
+
 /** @brief Receive intervals are in 10 ms host ticks. */
 #define COM_RX_DM STD_ON
 #ifndef AOSAR_HOST_RX_NOTIFICATIONS

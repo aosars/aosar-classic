@@ -28,6 +28,10 @@
 #error "Receive timeout notifications require reception monitoring"
 #endif /* COM_RX_DM disabled with timeout reporting enabled */
 
+#if COM_RX_INVALID != STD_ON && COM_RX_INV_CALLBACK_COUNT > 0u
+#error "Invalid notifications require receive invalid-value handling"
+#endif /* COM_RX_INVALID != STD_ON && COM_RX_INV_CALLBACK_COUNT > 0u */
+
 /**
  * @brief ComIPduSignalProcessing for reception.
  * @see ECUC_Com_00119
@@ -71,6 +75,51 @@ typedef struct
 
 extern const Com_RxAckConfigType Com_RxAcks[COM_RX_SIGNAL_COUNT];
 #endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
+
+#if COM_RX_INVALID == STD_ON
+/**
+ * @brief ComDataInvalidAction for a received signal.
+ * @see ECUC_Com_00314
+ */
+typedef enum
+{
+    COM_INVALID_NONE,
+    COM_INVALID_NOTIFY,
+    COM_INVALID_REPLACE
+} Com_RxInvalidActionType;
+
+/** @brief A configured action enables comparison with InvalidValue. */
+typedef struct
+{
+    Com_RxInvalidActionType Action; /**< Policy on invalid data. */
+    uint16 InvalidValue;            /**< Scalar bits marking invalid data. */
+#if COM_RX_INV_CALLBACK_COUNT > 0u
+    uint16 CallbackIndex;   /**< Index in the callback table. */
+    CbkHandleIdType Handle; /**< User callback ID, including zero. */
+#endif                      /* COM_RX_INV_CALLBACK_COUNT > 0u */
+} Com_RxInvalidConfigType;
+
+extern const Com_RxInvalidConfigType Com_RxInvalid[COM_RX_SIGNAL_COUNT];
+
+/** @brief Check the value width and NOTIFY binding after layout validation. */
+static inline boolean Com_ValidateRxInvalid(Com_SignalIdType id)
+{
+    const Com_RxInvalidConfigType *config = &Com_RxInvalid[id];
+    if (config->Action == COM_INVALID_NONE) {
+        return config->InvalidValue == 0u;
+    }
+    if (((uint32)config->InvalidValue >> Com_RxSignalConfigs[id].BitSize) !=
+        0u) {
+        return FALSE;
+    }
+#if COM_RX_INV_CALLBACK_COUNT > 0u
+    if (config->Action == COM_INVALID_NOTIFY) {
+        return config->CallbackIndex < COM_RX_INV_CALLBACK_COUNT;
+    }
+#endif /* COM_RX_INV_CALLBACK_COUNT > 0u */
+    return config->Action == COM_INVALID_REPLACE;
+}
+#endif /* COM_RX_INVALID == STD_ON */
 
 #if COM_RX_DM == STD_ON
 /** @brief ComRxDataTimeoutAction for an unsigned receive signal. */
@@ -187,6 +236,11 @@ static inline boolean Com_ValidateRxIPdu(const Com_RxIPduConfigType *config,
         if (!Com_ReserveSignal(signal, limit, occupied)) {
             return FALSE;
         }
+#if COM_RX_INVALID == STD_ON
+        if (!Com_ValidateRxInvalid(id)) {
+            return FALSE;
+        }
+#endif /* COM_RX_INVALID == STD_ON */
 #if COM_RX_DM == STD_ON
         if (!Com_ValidateRxPolicy(id, ipdu->Length, occupied)) {
             return FALSE;

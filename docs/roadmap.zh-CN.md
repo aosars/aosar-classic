@@ -46,6 +46,7 @@ Com、PduR、LSduR、CanIf 和 Det 已在主机上实现部分功能。SchM 提�
 `host-three` 已通过 [GRP-01 至 GRP-08 和 DM-01 至 DM-12](com-groups.zh-CN.md#验收契约)，
 覆盖多组共享、接收超时监控和更新位。
 [接收契约](rx-contract.zh-CN.md)覆盖立即与延迟接收混用。
+已支持信号无效化，以及接收侧的无效通知和初值替换。
 [发送更新位](tx-contract.zh-CN.md#发送更新位)已在 Com 边界验证三种清除时机。
 按需取数路由和生产 Dem 集成尚待实现。
 

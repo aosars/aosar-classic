@@ -116,6 +116,13 @@ Each I-PDU selects [when to publish][processing].
   A later partial frame cannot erase a pending field it omits.
   Stopping the final group or reinitializing discards pending work.
 
+[Invalid values][invalid] still refresh reception deadlines. `REPLACE`
+publishes the initial value and follows normal acknowledgement rules.
+`NOTIFY` preserves the last valid or initial value and reports only
+`COM_RX_INV`. In deferred mode, an invalid notification cannot displace a
+pending valid sample. The tick publishes the sample before callbacks.
+
+[invalid]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=39
 [processing]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=45
 [ack]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=53
 

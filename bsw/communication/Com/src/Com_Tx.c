@@ -22,42 +22,37 @@
 
 /** @name Transmit service IDs for Det
  * @{ */
-#define COM_SID_SEND_SIGNAL      0x0Au
-#define COM_SID_TX_CONFIRMATION  0x40u
-#define COM_SID_TRIGGER_TRANSMIT 0x41u
+#define COM_SID_SEND_SIGNAL       0x0Au
+#define COM_SID_INVALIDATE_SIGNAL 0x10u
+#define COM_SID_TX_CONFIRMATION   0x40u
+#define COM_SID_TRIGGER_TRANSMIT  0x41u
 /** @} */
 
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h" /* IWYU pragma: keep */
 
-uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr)
+static boolean Com_ValidateTxSignal(Com_SignalIdType id, uint8 service)
 {
+#if COM_DEV_ERROR_DETECT == STD_OFF
+    (void)service;
+#endif /* COM_DEV_ERROR_DETECT == STD_OFF */
     if (Com_GetStatus() != COM_INIT) {
-        COM_REPORT(COM_SID_SEND_SIGNAL, COM_E_UNINIT);
-        return COM_SERVICE_NOT_AVAILABLE;
+        COM_REPORT(service, COM_E_UNINIT);
+        return FALSE;
     }
-    if (SignalId < COM_RX_SIGNAL_COUNT ||
-        SignalId >= COM_RX_SIGNAL_COUNT + COM_TX_SIGNAL_COUNT) {
-        COM_REPORT(COM_SID_SEND_SIGNAL, COM_E_PARAM);
-        return COM_SERVICE_NOT_AVAILABLE;
+    if (id < COM_RX_SIGNAL_COUNT ||
+        id >= COM_RX_SIGNAL_COUNT + COM_TX_SIGNAL_COUNT) {
+        COM_REPORT(service, COM_E_PARAM);
+        return FALSE;
     }
-    if (SignalDataPtr == NULL_PTR) {
-        COM_REPORT(COM_SID_SEND_SIGNAL, COM_E_PARAM_POINTER);
-        return COM_SERVICE_NOT_AVAILABLE;
-    }
+    return TRUE;
+}
 
-    const uint32 index = SignalId - COM_RX_SIGNAL_COUNT;
+/* Invalidation follows the same update path as a write (SWS_Com_00099).
+ * Both inputs are already in the representation used by the packer. */
+static uint8 Com_StoreTxSignal(uint32 index, uint16 value)
+{
     const Com_TxSignalConfigType *signal = &Com_TxSignalConfigs[index];
-    const uint16 value = signal->Layout.Type == COM_UINT8
-                             ? *(const uint8 *)SignalDataPtr
-                             : *(const uint16 *)SignalDataPtr;
-
-    /* The host rejects out-of-range values before changing the image. */
-    if (((uint32)value >> signal->Layout.BitSize) != 0u) {
-        COM_REPORT(COM_SID_SEND_SIGNAL, COM_E_PARAM);
-        return COM_SERVICE_NOT_AVAILABLE;
-    }
-
     Com_TxBufferType *buffer = &Com_TxBuffers[Com_TxOwners[index]];
 
     SchM_Enter_Com_TxIPdu();
@@ -80,6 +75,44 @@ uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr)
     SchM_Exit_Com_TxIPdu();
     /* A stopped write changes only the buffered value (SWS_Com_00334). */
     return active ? E_OK : COM_SERVICE_NOT_AVAILABLE;
+}
+
+uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr)
+{
+    if (!Com_ValidateTxSignal(SignalId, COM_SID_SEND_SIGNAL)) {
+        return COM_SERVICE_NOT_AVAILABLE;
+    }
+    if (SignalDataPtr == NULL_PTR) {
+        COM_REPORT(COM_SID_SEND_SIGNAL, COM_E_PARAM_POINTER);
+        return COM_SERVICE_NOT_AVAILABLE;
+    }
+
+    const uint32 index = SignalId - COM_RX_SIGNAL_COUNT;
+    const Com_TxSignalConfigType *signal = &Com_TxSignalConfigs[index];
+    const uint16 value = signal->Layout.Type == COM_UINT8
+                             ? *(const uint8 *)SignalDataPtr
+                             : *(const uint16 *)SignalDataPtr;
+
+    /* The host rejects out-of-range values before changing the image. */
+    if (((uint32)value >> signal->Layout.BitSize) != 0u) {
+        COM_REPORT(COM_SID_SEND_SIGNAL, COM_E_PARAM);
+        return COM_SERVICE_NOT_AVAILABLE;
+    }
+
+    return Com_StoreTxSignal(index, value);
+}
+
+uint8 Com_InvalidateSignal(Com_SignalIdType SignalId)
+{
+    if (!Com_ValidateTxSignal(SignalId, COM_SID_INVALIDATE_SIGNAL)) {
+        return COM_SERVICE_NOT_AVAILABLE;
+    }
+    const uint32 index = SignalId - COM_RX_SIGNAL_COUNT;
+    const Com_TxSignalConfigType *signal = &Com_TxSignalConfigs[index];
+    if (!signal->HasInvalidValue) {
+        return COM_SERVICE_NOT_AVAILABLE;
+    }
+    return Com_StoreTxSignal(index, signal->InvalidValue);
 }
 
 Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)

@@ -140,6 +140,23 @@ const Com_RxAckConfigType Com_RxAcks[COM_RX_SIGNAL_COUNT] = {
 };
 #endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
 
+const Com_RxInvalidConfigType Com_RxInvalid[COM_RX_SIGNAL_COUNT] = {
+    [ComConf_ComSignal_BatteryByte] = {
+        .Action = COM_INVALID_REPLACE, .InvalidValue = 0xFFu,
+    },
+    [ComConf_ComSignal_FdTailValue] = {
+        .Action = COM_INVALID_REPLACE, .InvalidValue = 0xFFFFu,
+    },
+#if COM_RX_INV_CALLBACK_COUNT > 0u
+    [ComConf_ComSignal_StatusByte] = {
+        .Action = COM_INVALID_NOTIFY, .InvalidValue = 0xFFu, .Handle = 0u,
+    },
+    [ComConf_ComSignal_FdSample] = {
+        .Action = COM_INVALID_NOTIFY, .InvalidValue = 0xFFu, .Handle = 0xFFFFu,
+    },
+#endif /* COM_RX_INV_CALLBACK_COUNT > 0u */
+};
+
 /* The shared battery timer uses the two independent minima, 10 and 5.
  * The FD sample has its own timer and update bit in byte 61. */
 const Com_RxPolicyType Com_RxPolicies[COM_RX_SIGNAL_COUNT] = {
@@ -240,6 +257,7 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
 #endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
     },
     [ComConf_ComSignal_CommandValue - COM_RX_SIGNAL_COUNT] = {
+        .HasInvalidValue = TRUE, .InvalidValue = 0xFFFu,
         .Layout = {
             .BitPosition = 4u, .BitSize = 12u,
             .Endianness = COM_LITTLE_ENDIAN,
@@ -259,6 +277,7 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
 #endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
     },
     [ComConf_ComSignal_FdByte - COM_RX_SIGNAL_COUNT] = {
+        .HasInvalidValue = TRUE, .InvalidValue = 0xFFu,
         .Layout = {
             .BitPosition = 504u, .BitSize = 8u,
             .Endianness = COM_LITTLE_ENDIAN,

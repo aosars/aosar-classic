@@ -81,6 +81,11 @@ DLC 9～15 在[经典 CAN][classic-dlc] 中均为 8 字节，在 [CAN FD][fd-dlc
   主机先让各信号最后一次有效接收的值生效，再按[成功接收次数][ack]派发回调，回调均可读到最新值。
   后到的短帧不覆盖缺失字段的待处理数据。最后一个组停止或重新初始化时丢弃待处理数据和通知。
 
+收到[无效值][invalid]仍刷新接收期限。`REPLACE` 使用初值并正常通知。
+`NOTIFY` 保留最近有效值或初值，仅派发 `COM_RX_INV`。延迟接收时，无效通知不会覆盖
+待处理的有效样本。调度周期内先发布样本，再派发通知。
+
+[invalid]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=39
 [processing]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=45
 [ack]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=53
 

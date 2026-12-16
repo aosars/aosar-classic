@@ -27,6 +27,10 @@
 默认 ECU 全部采用 `COM_IMMEDIATE`。`host-three` 仅对 `BatteryIPdu` 和 `FdTailIPdu`
 采用 `COM_DEFERRED`。每 10 ms 调用 `Com_MainFunctionRx_Host` 更新延迟信号并推进接收超时计时。
 
+`host-three` 的 `CommandValue` 和 `FdByte` 发送时用全 1 表示无效值。
+`BatteryByte` 和 `FdTailValue` 收到全 1 时恢复初值。启用 `AOSAR_HOST_RX_INV` 后，
+`StatusByte` 和 `FdSample` 收到全 1 时触发无效通知。
+
 ## 手写发送配置
 
 [发送契约](../docs/tx-contract.zh-CN.md)采用独立的请求和确认映射。构建时沿两条路径往返校验，

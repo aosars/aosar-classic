@@ -34,6 +34,9 @@ static struct
     unsigned sample;           /**< FD sample timeouts. */
     unsigned failed;           /**< Dem failure reports. */
     unsigned passed;           /**< Dem recovery reports. */
+    unsigned status_invalid;   /**< Invalid status notifications. */
+    unsigned sample_invalid;   /**< Invalid FD sample notifications. */
+    uint8 retained_sample;     /**< FD sample seen on invalidation. */
     unsigned status_acks;      /**< Status reception callbacks. */
     unsigned state_acks;       /**< Battery state reception callbacks. */
     unsigned byte_acks;        /**< Battery byte reception callbacks. */
@@ -78,6 +81,20 @@ static void receive_ack(CbkHandleIdType handle)
 }
 
 const Com_RxAckCallbackType Com_RxAckCallbacks[] = { receive_ack };
+
+static void receive_invalid(CbkHandleIdType handle)
+{
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    if (handle == 0u) {
+        ++observed.status_invalid;
+    } else {
+        TEST_ASSERT_EQUAL_HEX16(0xFFFFu, handle);
+        ++observed.sample_invalid;
+        observed.retained_sample = read_byte(ComConf_ComSignal_FdSample);
+    }
+}
+
+const Com_RxInvCallbackType Com_RxInvCallbacks[] = { receive_invalid };
 
 static void receive_timeout(CbkHandleIdType handle)
 {
@@ -217,6 +234,88 @@ static void test_mixed_reception(void)
     TEST_ASSERT_EQUAL_UINT(2u, observed.state_acks);
     TEST_ASSERT_EQUAL_UINT(1u, observed.byte_acks);
     TEST_ASSERT_EQUAL_UINT(1u, observed.sample_acks);
+}
+
+static void test_invalid_notification(void)
+{
+    uint8 data[] = { 0xFFu, 0u, 0u, 0u };
+    const host_can_frame frame = { { 0x123u, 0u, CANIF_CONTROLLER_ID },
+                                   HOST_CAN_STANDARD_DATA,
+                                   4u,
+                                   data,
+                                   sizeof(data) };
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    TEST_ASSERT_EQUAL_UINT(1u, observed.status_invalid);
+    TEST_ASSERT_EQUAL_HEX8(0u, read_byte(ComConf_ComSignal_StatusByte));
+    data[0] = 0x5Au;
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    data[0] = 0xFFu;
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    TEST_ASSERT_EQUAL_UINT(2u, observed.status_invalid);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.status_acks);
+    TEST_ASSERT_EQUAL_HEX8(0x5Au, read_byte(ComConf_ComSignal_StatusByte));
+
+    /* One tick publishes the latest valid sample and reports both errors. */
+    inject_fd(0xFFu, 0x80u);
+    inject_fd(0x36u, 0x80u);
+    inject_fd(0xFFu, 0x80u);
+    inject_fd(0xFFu, 0u);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.sample_invalid);
+    TEST_ASSERT_EQUAL_HEX8(0u, read_byte(ComConf_ComSignal_FdSample));
+    tick(4u);
+    TEST_ASSERT_EQUAL_UINT(2u, observed.sample_invalid);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.sample_acks);
+    TEST_ASSERT_EQUAL_HEX8(0x36u, observed.retained_sample);
+
+    /* Invalid data still reloads the independent reception deadline. */
+    inject_fd(0xFFu, 0x80u);
+    tick(4u);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.sample);
+    TEST_ASSERT_EQUAL_UINT(3u, observed.sample_invalid);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.sample_acks);
+    TEST_ASSERT_EQUAL_HEX8(0x36u, read_byte(ComConf_ComSignal_FdSample));
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.sample);
+
+    inject_fd(0xFFu, 0x80u);
+    Com_IpduGroupStop(vehicle);
+    Com_IpduGroupStart(vehicle, FALSE);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(3u, observed.sample_invalid);
+}
+
+static void test_invalid_replacement(void)
+{
+    uint8 battery_data[] = { 0xA5u, 0x3Cu, 0xFFu };
+    uint8 fd_data[64] = { [62] = 0xFFu, [63] = 0xFFu };
+    const host_can_frame battery_frame = { { 0x777u, 0u, CANIF_CONTROLLER_ID },
+                                           HOST_CAN_STANDARD_DATA,
+                                           3u,
+                                           battery_data,
+                                           sizeof(battery_data) };
+    const host_can_frame fd_frame = { { 0x456u, 0u, CANIF_CONTROLLER_ID },
+                                      HOST_CAN_FD,
+                                      15u,
+                                      fd_data,
+                                      sizeof(fd_data) };
+    uint16 tail = 0u;
+    inject_battery();
+    inject_fd(0x41u, 0x80u);
+    tick(1u);
+    TEST_ASSERT_TRUE(host_rx_inject(&battery_frame));
+    TEST_ASSERT_TRUE(host_rx_inject(&fd_frame));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignal(ComConf_ComSignal_FdTailValue, &tail));
+    TEST_ASSERT_EQUAL_HEX16(0x1234u, tail);
+    TEST_ASSERT_EQUAL_HEX8(0x7Eu, read_byte(ComConf_ComSignal_BatteryByte));
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignal(ComConf_ComSignal_FdTailValue, &tail));
+    TEST_ASSERT_EQUAL_HEX16(0u, tail);
+    TEST_ASSERT_EQUAL_UINT(2u, observed.byte_acks);
+    TEST_ASSERT_EQUAL_HEX8(0x42u, observed.acknowledged_byte);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.tail);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.byte);
 }
 
 static void test_pending_group_ownership(void)
@@ -425,6 +524,8 @@ int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_mixed_reception);
+    RUN_TEST(test_invalid_notification);
+    RUN_TEST(test_invalid_replacement);
     RUN_TEST(test_pending_group_ownership);
     RUN_TEST(test_missing_frames);
     RUN_TEST(test_identical_frame_and_actions);

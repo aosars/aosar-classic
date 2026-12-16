@@ -34,6 +34,11 @@ The default ECU uses `COM_IMMEDIATE` throughout. On `host-three`, only
 `BatteryIPdu` and `FdTailIPdu` use `COM_DEFERRED`. Call `Com_MainFunctionRx_Host`
 every 10 ms to publish their data and advance reception deadlines.
 
+On `host-three`, all ones indicate invalid data for `CommandValue` and
+`FdByte` on transmit. On reception, `BatteryByte` and `FdTailValue` replace
+all ones with their initial values. Enabling `AOSAR_HOST_RX_INV` adds
+invalid notifications for all ones on `StatusByte` and `FdSample`.
+
 ## Handwritten transmit configuration
 
 The [transmit contract](../docs/tx-contract.md) uses separate request and

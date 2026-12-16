@@ -183,6 +183,49 @@ static void test_stopped_writes(void)
     TEST_ASSERT_EQUAL_HEX8(1u, frame.Data[0]);
 }
 
+static void test_invalidate_signal(void)
+{
+    const Com_SignalIdType pending = ComConf_ComSignal_CommandValue;
+    const Com_SignalIdType trigger = ComConf_ComSignal_CommandByte;
+    const Com_SignalIdType fd = ComConf_ComSignal_FdByte;
+    const uint8 byte = 0x24u;
+    uint8 data[64] = { 0u };
+    PduInfoType pdu = { data, NULL_PTR, sizeof(data) };
+    Aosar_HostCanFrameType frame;
+
+    /* A stopped invalidation buffers data but does not schedule a frame. */
+    TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
+                            Com_InvalidateSignal(fd));
+    Com_IpduGroupStart(ComConf_ComIPduGroup_VehicleTx, FALSE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_TriggerTransmit(ComConf_ComIPdu_FdData, &pdu));
+    TEST_ASSERT_EQUAL_HEX8(0xFFu, data[63]);
+    TEST_ASSERT_EQUAL_HEX8(0u, data[62]);
+
+    /* No sentinel for CommandByte. The 12-bit PENDING value waits for it. */
+    TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
+                            Com_InvalidateSignal(trigger));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_InvalidateSignal(pending));
+    tick(1u);
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignal(trigger, &byte));
+    tick(1u);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_HEX8(0xF1u, frame.Data[0]);
+    TEST_ASSERT_EQUAL_HEX8(0xFFu, frame.Data[1]);
+    TEST_ASSERT_EQUAL_HEX8(byte, frame.Data[2]);
+
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_InvalidateSignal(fd));
+    tick(1u);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(64u, frame.Length);
+    TEST_ASSERT_EQUAL_HEX8(0x80u, frame.Data[62]);
+    TEST_ASSERT_EQUAL_HEX8(0xFFu, frame.Data[63]);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_TriggerTransmit(ComConf_ComIPdu_FdData, &pdu));
+    TEST_ASSERT_EQUAL_HEX8(0u, data[62]);
+}
+
 static void test_fd_confirmation_update_bit(void)
 {
     const Com_IpduGroupIdType group = ComConf_ComIPduGroup_VehicleTx;
@@ -339,6 +382,7 @@ int main(void)
     RUN_TEST(test_initial_groups);
     RUN_TEST(test_shared_reception);
     RUN_TEST(test_stopped_writes);
+    RUN_TEST(test_invalidate_signal);
     RUN_TEST(test_fd_confirmation_update_bit);
     RUN_TEST(test_shared_transmission);
     RUN_TEST(test_stop_during_timeout);

@@ -120,7 +120,20 @@ static void test_configured_routes(void)
             const Com_SignalIdType id = Com_RxSignalRefs[ipdu->FirstRef + j];
             const uint8 width = Com_RxSignalConfigs[id].BitSize;
 
-            expected[id] = (uint16)(((uint32)1u << width) - 1u);
+            const uint16 ones = (uint16)(((uint32)1u << width) - 1u);
+#if COM_RX_INVALID == STD_ON
+            /* An all-ones field may be the configured invalid value. */
+            if (Com_RxInvalid[id].InvalidValue == ones) {
+                if (Com_RxInvalid[id].Action == COM_INVALID_NOTIFY) {
+                    continue;
+                }
+                if (Com_RxInvalid[id].Action == COM_INVALID_REPLACE) {
+                    expected[id] = Com_RxSignalConfigs[id].InitialValue;
+                    continue;
+                }
+            }
+#endif /* COM_RX_INVALID == STD_ON */
+            expected[id] = ones;
         }
         TEST_ASSERT_TRUE(host_rx_inject(&frame));
         if (config->SignalProcessing == COM_DEFERRED) {

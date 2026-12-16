@@ -219,7 +219,7 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
         add_library(dm_headers INTERFACE)
         target_link_libraries(dm_headers INTERFACE AOSAR::ConfigHeaders)
         target_compile_definitions(dm_headers INTERFACE
-            AOSAR_HOST_RX_ACK=STD_ON
+            AOSAR_HOST_RX_ACK=STD_ON AOSAR_HOST_RX_INV=STD_ON
             AOSAR_HOST_RX_NOTIFICATIONS=STD_ON COM_RX_TIMEOUT_DEM=STD_ON
         )
         target_include_directories(dm_headers INTERFACE support/dem)

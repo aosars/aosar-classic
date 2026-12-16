@@ -82,6 +82,7 @@ typedef Std_ReturnType (*transmit)(PduIdType, const PduInfoType *);
 /** @brief Upper layers receive the result along with the local handle. */
 typedef void (*confirmation)(PduIdType, Std_ReturnType);
 
+CHECK_POINTER(&Com_InvalidateSignal, uint8 (*)(Com_SignalIdType));
 CHECK_POINTER(&Com_SendSignal, uint8 (*)(Com_SignalIdType, const void *));
 CHECK_POINTER(&Com_MainFunctionTx_Host, void (*)(void));
 CHECK_POINTER(&PduR_ComTransmit, transmit);

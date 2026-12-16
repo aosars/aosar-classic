@@ -73,6 +73,21 @@ extern const Com_RxAckCallbackType
     Com_RxAckCallbacks[COM_RX_ACK_CALLBACK_COUNT];
 #endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
 
+#if COM_RX_INV_CALLBACK_COUNT > 0u
+/**
+ * @brief Report an invalid reception without publishing the invalid value.
+ * @param[in] ComUserCbkHandleId Configured user handle, including zero.
+ * @note Runs outside SchM during indication or the next receive tick.
+ *       Do not block, reenter scheduling or change the controller lifecycle.
+ * @see SWS_Com_91021
+ */
+typedef void (*Com_RxInvCallbackType)(CbkHandleIdType ComUserCbkHandleId);
+
+/** @brief Application callbacks in ECU order. All entries must be bound. */
+extern const Com_RxInvCallbackType
+    Com_RxInvCallbacks[COM_RX_INV_CALLBACK_COUNT];
+#endif /* COM_RX_INV_CALLBACK_COUNT > 0u */
+
 #if COM_RX_TIMEOUT_CALLBACK_COUNT > 0u
 /**
  * @brief Observe a receive timeout after the configured data action.
@@ -231,6 +246,19 @@ uint8 Com_ReceiveSignal(Com_SignalIdType SignalId, void *SignalDataPtr);
  * @see SWS_Com_00197, SWS_Com_00061
  */
 uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr);
+
+/**
+ * @brief Send the configured invalid value with the signal's transfer property.
+ * @param[in] SignalId Configured transmit signal handle.
+ * @retval E_OK The invalid value was accepted.
+ * @retval COM_SERVICE_NOT_AVAILABLE No invalid value, stopped I-PDU or invalid
+ *         call. A stopped I-PDU buffers the value without triggering a send.
+ * @note Reentrant. Scheduling and update bits follow Com_SendSignal().
+ * @warning Development detection stops the host on uninitialized access or
+ *          an invalid signal handle.
+ * @see SWS_Com_00203, SWS_Com_00642, SWS_Com_00643
+ */
+uint8 Com_InvalidateSignal(Com_SignalIdType SignalId);
 
 /**
  * @brief Copy the active transmit I-PDU without queuing a request.

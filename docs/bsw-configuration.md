@@ -111,6 +111,11 @@ pairs `Layout` with `SignalProcessing`
 optional `Com_RxAckCallbacks` table. Each binding selects a function and a
 user handle independently of timeout notifications.
 
+Set `HasInvalidValue` and `InvalidValue` on Tx signals. With
+`COM_RX_INVALID` enabled, `Com_RxInvalid` pairs each Rx invalid value with
+`COM_INVALID_REPLACE` or `COM_INVALID_NOTIFY`. The latter requires a bound
+`Com_RxInvCallbacks` entry. Both directions validate the field width.
+
 [processing]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=160
 
 [Com groups](com-groups.md) use `Com_IpduGroups` and `Com_IpduGroupMembers`.

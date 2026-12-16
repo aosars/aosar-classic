@@ -58,6 +58,8 @@ typedef struct
     Com_TransferPropertyType TransferProperty; /**< Effect of each update. */
     const Com_TxTimeoutNotificationType
         *TimeoutNotification; /**< Optional callback or NULL_PTR. */
+    boolean HasInvalidValue;  /**< Allow invalidation of this signal. */
+    uint16 InvalidValue;      /**< ComSignalDataInvalidValue, including zero. */
     boolean HasUpdateBit;     /**< Set the update bit on write. */
     uint16 UpdateBitPosition; /**< Absolute LSB-first bit index. */
 } Com_TxSignalConfigType;
@@ -140,6 +142,10 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
 #endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
         }
         if (!Com_ReserveSignal(&signal->Layout, layout->Length, occupied)) {
+            return FALSE;
+        }
+        if (signal->HasInvalidValue &&
+            ((uint32)signal->InvalidValue >> signal->Layout.BitSize) != 0u) {
             return FALSE;
         }
         if (signal->HasUpdateBit) {

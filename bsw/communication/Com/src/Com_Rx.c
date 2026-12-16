@@ -23,9 +23,9 @@
 #endif /* COM_RX_TIMEOUT_DEM == STD_ON */
 
 #include <string.h>
-#if COM_RX_ACK_CALLBACK_COUNT > 0u
+#if COM_RX_ACK_CALLBACK_COUNT > 0u || COM_RX_INV_CALLBACK_COUNT > 0u
 #include <stdint.h>
-#endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
+#endif /* COM_RX_ACK_CALLBACK_COUNT > 0u || COM_RX_INV_CALLBACK_COUNT > 0u */
 
 #define COM_SID_RECEIVE_SIGNAL 0x0Bu
 #define COM_SID_RX_INDICATION  0x42u
@@ -52,6 +52,9 @@ typedef struct
 #else
     boolean Pending; /**< A valid sample awaits publication. */
 #endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
+#if COM_RX_INV_CALLBACK_COUNT > 0u
+    uint32 Invalid; /**< NOTIFY never supersedes a pending valid sample. */
+#endif              /* COM_RX_INV_CALLBACK_COUNT > 0u */
 } Com_DeferredSignalType;
 
 #define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
@@ -177,7 +180,7 @@ boolean Com_InitRx(void)
             return FALSE;
         }
         Com_RxSignals[id] = Com_RxSignalConfigs[id].InitialValue;
-        Com_Deferred[id].Pending = 0u;
+        Com_Deferred[id] = (Com_DeferredSignalType){ 0 };
     }
 #if COM_RX_DM == STD_ON
     Com_InitRxDM();
@@ -192,7 +195,8 @@ void Com_DiscardDeferredRx(PduIdType id)
      * (SWS_Com_00684). */
     const Com_IPduConfigType *ipdu = &Com_RxIPdus[id].Layout;
     for (uint32 i = 0u; i < ipdu->SignalCount; ++i) {
-        Com_Deferred[Com_RxSignalRefs[ipdu->FirstRef + i]].Pending = 0u;
+        Com_Deferred[Com_RxSignalRefs[ipdu->FirstRef + i]] =
+            (Com_DeferredSignalType){ 0 };
     }
 }
 #endif /* COM_IPDU_GROUP_COUNT > 0u */
@@ -211,9 +215,9 @@ static void Com_NotifyRxAck(Com_SignalIdType id, uint32 count)
 
 /* Data starts at the field's first byte for both live and copied samples.
  * Preserve the bit offset within that byte for both byte orders. */
-static uint16 Com_UnpackSignal(const Com_SignalConfigType *signal,
-                               const uint8 *data)
+static uint16 Com_DecodeRxSignal(Com_SignalIdType id, const uint8 *data)
 {
+    const Com_SignalConfigType *signal = &Com_RxSignalConfigs[id];
     uint32 value = 0u;
     const uint32 first = signal->BitPosition / 8u;
 
@@ -226,8 +230,25 @@ static uint16 Com_UnpackSignal(const Com_SignalConfigType *signal,
 
         value |= ((source >> (position % 8u)) & 1u) << shift;
     }
+#if COM_RX_INVALID == STD_ON
+    /* REPLACE publishes and acknowledges the initial value (SWS_Com_00681). */
+    const Com_RxInvalidConfigType *rule = &Com_RxInvalid[id];
+    if (rule->Action == COM_INVALID_REPLACE && rule->InvalidValue == value) {
+        return signal->InitialValue;
+    }
+#endif /* COM_RX_INVALID == STD_ON */
     return (uint16)value;
 }
+
+#if COM_RX_INV_CALLBACK_COUNT > 0u
+static void Com_NotifyRxInvalid(Com_SignalIdType id, uint32 count)
+{
+    const Com_RxInvalidConfigType *config = &Com_RxInvalid[id];
+    for (uint32 i = 0u; i < count; ++i) {
+        Com_RxInvCallbacks[config->CallbackIndex](config->Handle);
+    }
+}
+#endif /* COM_RX_INV_CALLBACK_COUNT > 0u */
 
 /* The validated field width bounds the copy even for a 64-byte I-PDU.
  * RxSignal protects the sample and count together. */
@@ -297,7 +318,18 @@ void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
 #endif /* COM_RX_DM == STD_ON */
         const uint32 first = signal->BitPosition / 8u;
         const uint8 *data = &PduInfoPtr->SduDataPtr[first];
-        const uint16 value = deferred ? 0u : Com_UnpackSignal(signal, data);
+#if COM_RX_INV_CALLBACK_COUNT > 0u
+        /* Classify NOTIFY before staging. A later invalid frame must not
+         * displace a pending valid sample (SWS_Com_00680, SWS_Com_00717). */
+        const Com_RxInvalidConfigType *rule = &Com_RxInvalid[id];
+        const boolean notify = rule->Action == COM_INVALID_NOTIFY;
+        const uint16 value =
+            !deferred || notify ? Com_DecodeRxSignal(id, data) : 0u;
+        const boolean rejected = notify && value == rule->InvalidValue;
+#else
+        const uint16 value = deferred ? 0u : Com_DecodeRxSignal(id, data);
+        const boolean rejected = FALSE;
+#endif /* COM_RX_INV_CALLBACK_COUNT > 0u */
         SchM_Enter_Com_RxSignal();
 #if COM_IPDU_GROUP_COUNT > 0u
         if (Com_RxActiveGroups[RxPduId] == 0u) {
@@ -305,11 +337,6 @@ void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
             return;
         }
 #endif /* COM_IPDU_GROUP_COUNT > 0u */
-        if (deferred) {
-            Com_StageRxSignal(id, data, lastBit / 8u - first + 1u);
-        } else {
-            Com_RxSignals[id] = value;
-        }
 #if COM_RX_DM == STD_ON
         const boolean active =
             timer->Owners != 0u && policy->TimeoutTicks != 0u;
@@ -317,9 +344,26 @@ void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
             Com_SignalTicks[id] = policy->TimeoutTicks;
         }
 #endif /* COM_RX_DM == STD_ON */
+        if (!rejected) {
+            if (deferred) {
+                Com_StageRxSignal(id, data, lastBit / 8u - first + 1u);
+            } else {
+                Com_RxSignals[id] = value;
+            }
+        }
+#if COM_RX_INV_CALLBACK_COUNT > 0u
+        if (deferred && rejected && Com_Deferred[id].Invalid < UINT32_MAX) {
+            ++Com_Deferred[id].Invalid;
+        }
+#endif /* COM_RX_INV_CALLBACK_COUNT > 0u */
         SchM_Exit_Com_RxSignal();
+#if COM_RX_INV_CALLBACK_COUNT > 0u
+        if (!deferred && rejected) {
+            Com_NotifyRxInvalid(id, 1u);
+        }
+#endif /* COM_RX_INV_CALLBACK_COUNT > 0u */
 #if COM_RX_ACK_CALLBACK_COUNT > 0u
-        if (!deferred) {
+        if (!deferred && !rejected) {
             Com_NotifyRxAck(id, 1u);
         }
 #endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
@@ -417,26 +461,40 @@ static void Com_PublishDeferredRx(void)
 #if COM_RX_ACK_CALLBACK_COUNT > 0u
     static uint32 acknowledgements[COM_RX_SIGNAL_COUNT];
 #endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
+#if COM_RX_INV_CALLBACK_COUNT > 0u
+    static uint32 invalid[COM_RX_SIGNAL_COUNT];
+#endif /* COM_RX_INV_CALLBACK_COUNT > 0u */
     SchM_Enter_Com_RxSignal();
     for (uint32 id = 0u; id < COM_RX_SIGNAL_COUNT; ++id) {
         Com_DeferredSignalType *sample = &Com_Deferred[id];
 #if COM_RX_ACK_CALLBACK_COUNT > 0u
         acknowledgements[id] = sample->Pending;
 #endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
+#if COM_RX_INV_CALLBACK_COUNT > 0u
+        invalid[id] = sample->Invalid;
+        sample->Invalid = 0u;
+#endif /* COM_RX_INV_CALLBACK_COUNT > 0u */
         if (sample->Pending != 0u) {
             Com_RxSignals[id] =
-                Com_UnpackSignal(&Com_RxSignalConfigs[id], sample->Data);
+                Com_DecodeRxSignal((Com_SignalIdType)id, sample->Data);
             sample->Pending = 0u;
         }
     }
     SchM_Exit_Com_RxSignal();
-#if COM_RX_ACK_CALLBACK_COUNT > 0u
+#if COM_RX_ACK_CALLBACK_COUNT > 0u || COM_RX_INV_CALLBACK_COUNT > 0u
     for (uint32 id = 0u; id < COM_RX_SIGNAL_COUNT; ++id) {
+#if COM_RX_ACK_CALLBACK_COUNT > 0u
         if (acknowledgements[id] != 0u) {
             Com_NotifyRxAck((Com_SignalIdType)id, acknowledgements[id]);
         }
-    }
 #endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
+#if COM_RX_INV_CALLBACK_COUNT > 0u
+        if (invalid[id] != 0u) {
+            Com_NotifyRxInvalid((Com_SignalIdType)id, invalid[id]);
+        }
+#endif /* COM_RX_INV_CALLBACK_COUNT > 0u */
+    }
+#endif /* COM_RX_ACK_CALLBACK_COUNT > 0u || COM_RX_INV_CALLBACK_COUNT > 0u */
 }
 
 void Com_MainFunctionRx_Host(void)
