@@ -32,15 +32,18 @@
 #endif /* !defined(COM_DEV_ERROR_DETECT) */
 
 /** @brief Receive I-PDUs selected by PduR. */
-#define COM_RX_IPDU_COUNT            5u
-#define ComConf_ComIPdu_StatusIPdu   2u
-#define ComConf_ComIPdu_WheelIPdu    0u
-#define ComConf_ComIPdu_BatteryIPdu  1u
-#define ComConf_ComIPdu_FdStatusIPdu 4u
-#define ComConf_ComIPdu_FdTailIPdu   3u
+#define COM_RX_IPDU_COUNT             8u
+#define ComConf_ComIPdu_StatusIPdu    2u
+#define ComConf_ComIPdu_WheelIPdu     0u
+#define ComConf_ComIPdu_BatteryIPdu   1u
+#define ComConf_ComIPdu_FdStatusIPdu  4u
+#define ComConf_ComIPdu_FdTailIPdu    3u
+#define ComConf_ComIPdu_ExtGroupIPdu  5u
+#define ComConf_ComIPdu_ExtWindowIPdu 6u
+#define ComConf_ComIPdu_ExtNodeIPdu   7u
 
 /** @brief Signal storage and application handles. */
-#define COM_RX_SIGNAL_COUNT              7u
+#define COM_RX_SIGNAL_COUNT              10u
 #define ComConf_ComSignal_StatusByte     1u
 #define ComConf_ComSignal_WheelByte      2u
 #define ComConf_ComSignal_BatteryByte    0u
@@ -48,6 +51,9 @@
 #define ComConf_ComSignal_BatteryVoltage 4u
 #define ComConf_ComSignal_FdStatusByte   5u
 #define ComConf_ComSignal_FdTailValue    6u
+#define ComConf_ComSignal_ExtGroupByte   7u
+#define ComConf_ComSignal_ExtWindowByte  8u
+#define ComConf_ComSignal_ExtNodeByte    9u
 
 /** @brief Transmit I-PDUs indexed by local confirmation handle. */
 #define COM_TX_IPDU_COUNT       2u

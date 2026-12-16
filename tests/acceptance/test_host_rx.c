@@ -298,7 +298,7 @@ static void rx03_buffer_reuse(void)
     reject_and_read(FALSE, 0u, 0u);
     frame.dlc = 8u;
     frame.format = HOST_CAN_EXTENDED_DATA;
-    reject_and_read(FALSE, 0u, 0u);
+    reject_and_read(TRUE, 0u, 0u);
     frame.format = HOST_CAN_REMOTE;
     reject_and_read(FALSE, 0u, 0u);
     frame.format = HOST_CAN_STANDARD_DATA;

@@ -41,9 +41,6 @@
 #define CANIF_SID_GET_TX_CONFIRMATION 0x19u
 /** @} */
 
-/* Bit 31 selects an extended identifier (SWS_Can_00416). */
-#define CANIF_EXTENDED_ID_FLAG 0x80000000u
-
 /* The host serializes controller changes with requests and callbacks. */
 #define CANIF_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "CanIf_MemMap.h" /* IWYU pragma: keep */
@@ -309,6 +306,78 @@ Std_ReturnType CanIf_SetPduMode(uint8 ControllerId,
     return E_OK;
 }
 
+/* Each unconstrained bit doubles the set of accepted identifiers. */
+static uint32 CanIf_CountCombinations(Can_IdType bits)
+{
+    uint32 count = 1u;
+    while (bits != 0u) {
+        bits &= bits - 1u;
+        count *= 2u;
+    }
+    return count;
+}
+
+/* Count legal wire IDs only. A mask may span both identifier widths. */
+static uint32 CanIf_MaskSize(Can_IdType base, Can_IdType mask)
+{
+    const Can_IdType fixed = base & mask;
+    uint32 size = 0u;
+
+    if ((fixed & ~(AOSAR_CAN_STANDARD_ID_MAX | AOSAR_CAN_FD_FLAG)) == 0u) {
+        size = CanIf_CountCombinations(AOSAR_CAN_STANDARD_ID_MAX & ~mask);
+    }
+    if ((mask & AOSAR_CAN_EXTENDED_FLAG) == 0u ||
+        (fixed & AOSAR_CAN_EXTENDED_FLAG) != 0u) {
+        size += CanIf_CountCombinations(AOSAR_CAN_EXTENDED_ID_MAX & ~mask);
+    }
+    return (mask & AOSAR_CAN_FD_FLAG) == 0u ? 2u * size : size;
+}
+
+/* SWS_CANIF_00852 gives exact IDs precedence over the smallest matching
+ * range. Equal sizes keep the lower receive handle. */
+static const CanIf_RxPduConfigType *CanIf_FindRxPdu(const Can_HwType *mailbox)
+{
+    const CanIf_RxPduConfigType *best = NULL_PTR;
+    const Can_IdType id = mailbox->CanId;
+    uint32 bestSize = 0u;
+
+    for (uint32 i = 0u; i < CanIf_RxPduCount; ++i) {
+        const CanIf_RxPduConfigType *filter = &CanIf_RxPdus[i];
+        if (filter->Hrh != mailbox->Hoh) {
+            continue;
+        }
+
+        const Can_IdType base = filter->CanId;
+        const Can_IdType bound = filter->MaskOrUpper;
+        uint32 size;
+        if (filter->Match == CANIF_RX_EXACT) {
+            if (id == base) {
+                return filter;
+            }
+            continue;
+        }
+        if (filter->Match == CANIF_RX_MASK) {
+            /* Apply the mask to both IDs (SWS_CANIF_00877). */
+            if (((id ^ base) & bound) != 0u) {
+                continue;
+            }
+            size = CanIf_MaskSize(base, bound);
+        } else {
+            const Can_IdType upper =
+                (base & ~AOSAR_CAN_EXTENDED_ID_MAX) | bound;
+            if (id < base || id > upper) {
+                continue;
+            }
+            size = upper - base + 1u;
+        }
+        if (best == NULL_PTR || size < bestSize) {
+            best = filter;
+            bestSize = size;
+        }
+    }
+    return best;
+}
+
 void CanIf_RxIndication(const Can_HwType *Mailbox,
                         const PduInfoType *PduInfoPtr)
 {
@@ -332,10 +401,6 @@ void CanIf_RxIndication(const Can_HwType *Mailbox,
         return;
     }
 
-    /* Keep the FD bit in the exact filter key (ECUC_CanIf_00598). */
-    if ((Mailbox->CanId & CANIF_EXTENDED_ID_FLAG) != 0u) {
-        return;
-    }
     const uint8 limit = CanIf_FrameLengthLimit(Mailbox->CanId);
     if (limit == 0u) {
         CANIF_REPORT(CANIF_SID_RX_INDICATION, CANIF_E_PARAM_CANID);
@@ -346,29 +411,25 @@ void CanIf_RxIndication(const Can_HwType *Mailbox,
         return;
     }
 
-    for (uint32 rxId = 0u; rxId < CanIf_RxPduCount; ++rxId) {
-        const CanIf_RxPduConfigType *filter = &CanIf_RxPdus[rxId];
-
-        if (filter->Hrh != Mailbox->Hoh || filter->CanId != Mailbox->CanId) {
-            continue;
-        }
-
-        /* MinLength is a lower bound (SWS_CANIF_00026). */
-        if (PduInfoPtr->SduLength < filter->MinLength ||
-            PduInfoPtr->SduLength > limit) {
-            /* A failed length check is a runtime error even with
-             * development detection disabled (SWS_CANIF_00168). */
-            (void)Det_ReportRuntimeError(CANIF_MODULE_ID, 0u,
-                                         CANIF_SID_RX_INDICATION,
-                                         CANIF_E_INVALID_DATA_LENGTH);
-            return;
-        }
-
-        /* Forward the received length even when it exceeds the minimum
-         * (SWS_CANIF_00829). */
-        LSduR_CanIfRxIndication(filter->LSduRId, PduInfoPtr);
+    const CanIf_RxPduConfigType *filter = CanIf_FindRxPdu(Mailbox);
+    if (filter == NULL_PTR) {
         return;
     }
+
+    /* MinLength is a lower bound (SWS_CANIF_00026). */
+    if (PduInfoPtr->SduLength < filter->MinLength ||
+        PduInfoPtr->SduLength > limit) {
+        /* A failed length check is a runtime error even with
+         * development detection disabled (SWS_CANIF_00168). */
+        (void)Det_ReportRuntimeError(CANIF_MODULE_ID, 0u,
+                                     CANIF_SID_RX_INDICATION,
+                                     CANIF_E_INVALID_DATA_LENGTH);
+        return;
+    }
+
+    /* Forward the received length even when it exceeds the minimum
+     * (SWS_CANIF_00829). */
+    LSduR_CanIfRxIndication(filter->LSduRId, PduInfoPtr);
 }
 
 #define CANIF_STOP_SEC_CODE

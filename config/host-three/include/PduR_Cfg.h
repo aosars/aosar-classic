@@ -20,12 +20,15 @@
 #endif /* !defined(PDUR_DEV_ERROR_DETECT) */
 
 /** @brief PduR inputs selected by LSduR. */
-#define PDUR_RX_ROUTE_COUNT               5u
-#define PduRConf_PduRSrcPdu_MotionRoute   1u
-#define PduRConf_PduRSrcPdu_StatusRoute   0u
-#define PduRConf_PduRSrcPdu_BatteryRoute  2u
-#define PduRConf_PduRSrcPdu_FdStatusRoute 3u
-#define PduRConf_PduRSrcPdu_FdTailRoute   4u
+#define PDUR_RX_ROUTE_COUNT                8u
+#define PduRConf_PduRSrcPdu_MotionRoute    1u
+#define PduRConf_PduRSrcPdu_StatusRoute    0u
+#define PduRConf_PduRSrcPdu_BatteryRoute   2u
+#define PduRConf_PduRSrcPdu_FdStatusRoute  3u
+#define PduRConf_PduRSrcPdu_FdTailRoute    4u
+#define PduRConf_PduRSrcPdu_ExtGroupRoute  5u
+#define PduRConf_PduRSrcPdu_ExtWindowRoute 6u
+#define PduRConf_PduRSrcPdu_ExtNodeRoute   7u
 
 /** @brief Direct transmit routes and local confirmation handles. */
 #define PDUR_TX_ROUTE_COUNT          2u

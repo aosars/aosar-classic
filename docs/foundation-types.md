@@ -134,7 +134,8 @@ assigns shared CAN types to `Can_GeneralTypes.h`. Both directions use these
   - **R26-11 constraint** — `uint32`. The two high bits `00`, `01`, `10`, `11`
     encode standard Classical CAN, standard FD, extended Classical CAN and
     extended FD respectively (`SWS_Can_00416`).
-  - **Host choice** — Use IDs in `0x000–0x7FF`. In both directions,
+  - **Host choice** — Receive 11-bit and 29-bit IDs. Set
+    `AOSAR_CAN_EXTENDED_FLAG` for 29-bit IDs. Transmission uses 11-bit IDs.
     `AOSAR_CAN_FD_FLAG` selects CAN FD independently of payload length.
 - `Can_HwHandleType`
   - **R26-11 constraint** — `uint8` or `uint16`. Use the extended range for

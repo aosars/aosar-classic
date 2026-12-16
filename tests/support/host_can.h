@@ -19,16 +19,17 @@
 typedef enum
 {
     HOST_CAN_STANDARD_DATA, /**< Supported Classical CAN data frame. */
-    HOST_CAN_EXTENDED_DATA, /**< Unsupported extended identifier. */
+    HOST_CAN_EXTENDED_DATA, /**< Extended Classical CAN data frame. */
     HOST_CAN_FD,            /**< Standard CAN FD data frame. */
+    HOST_CAN_EXTENDED_FD,   /**< Extended CAN FD data frame. */
     HOST_CAN_REMOTE         /**< Unsupported remote request. */
 } host_can_format;
 
 /** @brief CAN input borrowed for one synchronous indication. */
 typedef struct
 {
-    Can_HwType mailbox;     /**< Raw 11-bit ID, HRH and controller. */
-    host_can_format format; /**< Only standard data frames are accepted. */
+    Can_HwType mailbox;     /**< Raw 11- or 29-bit ID, HRH and controller. */
+    host_can_format format; /**< Identifier width and frame type. */
     uint8 dlc;              /**< Raw DLC, 0 to 15. Format selects byte count. */
     uint8 *data;            /**< Non-null payload owned by the caller. */
     size_t capacity;        /**< Readable bytes available at data. */

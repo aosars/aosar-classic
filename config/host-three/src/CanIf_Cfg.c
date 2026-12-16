@@ -52,6 +52,29 @@ const CanIf_RxPduConfigType CanIf_RxPdus[] = {
         .CanId = AOSAR_CAN_FD_FLAG | 0x456u,
         .MinLength = 64u,
         .LSduRId = LSduRConf_LSduRPathSourcePdu_FdTail,
+    },
+    /* Overlap on purpose. The most specific match is last. */
+    [CanIfConf_CanIfRxPduCfg_ExtGroup] = {
+        .Hrh = 0u,
+        .CanId = AOSAR_CAN_EXTENDED_FLAG | 0x1FFFFF03u,
+        .Match = CANIF_RX_MASK,
+        .MaskOrUpper = AOSAR_CAN_EXTENDED_FLAG | 0x1FFFFF01u,
+        .MinLength = 1u,
+        .LSduRId = LSduRConf_LSduRPathSourcePdu_ExtGroup,
+    },
+    [CanIfConf_CanIfRxPduCfg_ExtWindow] = {
+        .Hrh = 0u,
+        .CanId = AOSAR_CAN_EXTENDED_FLAG | AOSAR_CAN_FD_FLAG | 0x1FFFFFF9u,
+        .Match = CANIF_RX_RANGE,
+        .MaskOrUpper = 0x1FFFFFFFu,
+        .MinLength = 2u,
+        .LSduRId = LSduRConf_LSduRPathSourcePdu_ExtWindow,
+    },
+    [CanIfConf_CanIfRxPduCfg_ExtNode] = {
+        .Hrh = 0u,
+        .CanId = AOSAR_CAN_EXTENDED_FLAG | AOSAR_CAN_FD_FLAG | 0x1FFFFFFBu,
+        .MinLength = 3u,
+        .LSduRId = LSduRConf_LSduRPathSourcePdu_ExtNode,
     }
 };
 

@@ -17,13 +17,23 @@
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 
-/** @brief Exact receive key and length threshold for one standard frame. */
+/** @brief Select one identifier, a masked set or a closed interval. */
+typedef enum
+{
+    CANIF_RX_EXACT, /**< Match the complete encoded identifier. */
+    CANIF_RX_MASK,  /**< Compare selected bits of both encoded identifiers. */
+    CANIF_RX_RANGE  /**< Match arbitration IDs of the configured format. */
+} CanIf_RxMatchType;
+
+/** @brief Receive filter and length threshold on one HRH. */
 typedef struct
 {
     Can_HwHandleType Hrh;    /**< Index below CANIF_HRH_COUNT. */
-    Can_IdType CanId;        /**< Eleven-bit ID with optional FD flag. */
+    Can_IdType CanId;        /**< Encoded ID, mask base or range lower bound. */
     PduLengthType MinLength; /**< Minimum bytes, 1-8 or 1-64 for FD. */
     PduIdType LSduRId;       /**< Target LSduR input handle. */
+    CanIf_RxMatchType Match; /**< Defaults to an exact filter. */
+    Can_IdType MaskOrUpper;  /**< Mask, raw upper ID or zero for exact. */
 } CanIf_RxPduConfigType;
 
 /** @brief Filters indexed by the local CanIf receive handle. */
@@ -33,6 +43,21 @@ extern const CanIf_RxPduConfigType CanIf_RxPdus[];
 extern const uint32 CanIf_RxPduCount;
 
 /**
+ * @brief Limit mixed Classical and FD filters to the shorter format.
+ * @param[in] filter Receive filter with an encoded base identifier.
+ * @return Payload limit in bytes, or zero for an invalid identifier.
+ */
+static inline uint8 CanIf_RxLengthLimit(const CanIf_RxPduConfigType *filter)
+{
+    Can_IdType id = filter->CanId;
+    if (filter->Match == CANIF_RX_MASK &&
+        (filter->MaskOrUpper & AOSAR_CAN_FD_FLAG) == 0u) {
+        id &= ~AOSAR_CAN_FD_FLAG;
+    }
+    return CanIf_FrameLengthLimit(id);
+}
+
+/**
  * @brief Check the local CAN fields shared by startup and host validation.
  * @param[in] filter Non-null filter from the selected ECU.
  * @retval TRUE Supported HRH, encoded identifier and minimum length.
@@ -40,8 +65,27 @@ extern const uint32 CanIf_RxPduCount;
  */
 static inline boolean CanIf_IsValidRxFilter(const CanIf_RxPduConfigType *filter)
 {
-    return filter->Hrh < CANIF_HRH_COUNT && filter->MinLength > 0u &&
-           filter->MinLength <= CanIf_FrameLengthLimit(filter->CanId);
+    if (filter->Hrh >= CANIF_HRH_COUNT || filter->MinLength == 0u ||
+        filter->MinLength > CanIf_RxLengthLimit(filter)) {
+        return FALSE;
+    }
+
+    const Can_IdType bound = filter->MaskOrUpper;
+    switch (filter->Match) {
+    case CANIF_RX_EXACT:
+        return bound == 0u;
+    case CANIF_RX_MASK:
+        /* A mask may ignore IDE or FDF but bit 29 is reserved. */
+        return (bound & ~(AOSAR_CAN_EXTENDED_FLAG | AOSAR_CAN_FD_FLAG |
+                          AOSAR_CAN_EXTENDED_ID_MAX)) == 0u;
+    case CANIF_RX_RANGE:
+        return (filter->CanId & AOSAR_CAN_EXTENDED_ID_MAX) <= bound &&
+               bound <= ((filter->CanId & AOSAR_CAN_EXTENDED_FLAG) != 0u
+                             ? AOSAR_CAN_EXTENDED_ID_MAX
+                             : AOSAR_CAN_STANDARD_ID_MAX);
+    default:
+        return FALSE;
+    }
 }
 
 /**
@@ -56,8 +100,17 @@ static inline uint32 CanIf_FirstRxConflict(uint32 rxId)
     for (uint32 prior = 0u; prior < rxId; ++prior) {
         const CanIf_RxPduConfigType *other = &CanIf_RxPdus[prior];
 
-        if (filter->LSduRId == other->LSduRId ||
-            (filter->Hrh == other->Hrh && filter->CanId == other->CanId)) {
+        if (filter->LSduRId == other->LSduRId) {
+            return prior;
+        }
+        if (filter->Hrh != other->Hrh || filter->Match != other->Match ||
+            filter->MaskOrUpper != other->MaskOrUpper) {
+            continue;
+        }
+        /* Differences outside a mask do not make a second key. */
+        const Can_IdType diff = filter->CanId ^ other->CanId;
+        if (diff == 0u || (filter->Match == CANIF_RX_MASK &&
+                           (diff & filter->MaskOrUpper) == 0u)) {
             return prior;
         }
     }

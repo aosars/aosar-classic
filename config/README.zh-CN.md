@@ -5,8 +5,19 @@
 
 [默认手写表](host/src/)和 [YAML 草案](examples/host-rx.yaml)描述相同的两条接收路由。
 运行 `cmake --workflow --preset host-three` 验证[另一套手写配置](host-three/)。
-三条经典 CAN 和两条 CAN FD 路由通往 Com，另有两个经典 CAN [网络管理通道](../docs/network-management.zh-CN.md)。
+五条标准 ID 和三条扩展 ID 路由通往 Com，另有两个经典 CAN [网络管理通道](../docs/network-management.zh-CN.md)。
 它们共用一个 HRH，LSduR 输入句柄均与 CanIf 过滤表下标不同。
+
+[CanIf 过滤表](host-three/src/CanIf_Cfg.c)默认精确匹配。掩码模式下，`MaskOrUpper` 选择编码 ID 中参与比较的位。
+忽略第 30 位时两种帧格式均可命中，配置布局最多 8 字节。范围模式下，`CanId` 编码下界，
+`MaskOrUpper` 保存不含格式位的上界。扩展 ID 规则相互重叠，用于验证[优先级](../docs/rx-contract.zh-CN.md#canif-接收)。
+
+- 掩码匹配 `0x1FFFFF01` 至 `0x1FFFFFFF` 中的奇数 ID。
+- FD 闭区间覆盖 `0x1FFFFFF9` 至 `0x1FFFFFFF`。
+- FD 精确 ID `0x1FFFFFFB` 优先于上述两条规则。
+
+[路由测试](../tests/integration/test_config_rx.c)注入各规则的基准 ID 或区间下界。
+若该 ID 优先命中其他规则，应为这条路由选取能单独命中的测试 ID。
 
 ## 手写发送配置
 
@@ -97,8 +108,8 @@ ECU 校验器核对跨层路径覆盖，各模块检查本层引用。
 [ECUC_Com_00518][refs] 允许一个 I-PDU 引用零个或多个信号。主机要求每个接收 I-PDU
 至少有一个独立信号，不支持信号组和更新位。`FirstRef` 和 `SignalCount` 指定
 `Com_RxSignalRefs` 中的引用范围。每个句柄恰好出现一次，按句柄索引定义和值，与引用顺序无关。
-[host-three 配置](host-three/src/Com_Cfg.c)有五个接收 I-PDU 和七个信号。
-FD 路由与经典帧共用 ID，通过 `AOSAR_CAN_FD_FLAG` 区分。`0x123` 至少需要 4 字节，
+[host-three 配置](host-three/src/Com_Cfg.c)有八个接收 I-PDU 和十个信号。
+标准 FD 路由与经典帧共用 ID，通过 `AOSAR_CAN_FD_FLAG` 区分。`0x123` 至少需要 4 字节，
 将偏移 3 的字节映射到 `FdStatusByte`。`0x456` 要求 64 字节，
 将偏移 62、63 的字节按小端映射到 `FdTailValue`。
 

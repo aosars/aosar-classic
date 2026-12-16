@@ -89,17 +89,20 @@ static void test_configured_routes(void)
         const Com_IPduConfigType *ipdu =
             &Com_RxIPdus[PduR_RxDestinations[route]];
         const boolean fd = (filter->CanId & AOSAR_CAN_FD_FLAG) != 0u;
-        const Can_HwType mailbox = { filter->CanId & ~AOSAR_CAN_FD_FLAG,
+        const boolean extended =
+            (filter->CanId & AOSAR_CAN_EXTENDED_FLAG) != 0u;
+        const host_can_format format =
+            extended ? (fd ? HOST_CAN_EXTENDED_FD : HOST_CAN_EXTENDED_DATA)
+                     : (fd ? HOST_CAN_FD : HOST_CAN_STANDARD_DATA);
+        const Can_HwType mailbox = { filter->CanId & AOSAR_CAN_EXTENDED_ID_MAX,
                                      filter->Hrh, CANIF_CONTROLLER_ID };
         uint8 data[AOSAR_CAN_FD_MAX_LEN];
         uint8 dlc = 0u;
         while (dlc < 15u && fd_lengths[dlc] < filter->MinLength) {
             ++dlc;
         }
-        const host_can_frame frame = { mailbox,
-                                       fd ? HOST_CAN_FD
-                                          : HOST_CAN_STANDARD_DATA,
-                                       dlc, data, sizeof(data) };
+        const host_can_frame frame = { mailbox, format, dlc, data,
+                                       sizeof(data) };
         memset(data, 0xFF, sizeof(data));
 
 #ifdef TEST_HOST_THREE
@@ -164,12 +167,71 @@ static void test_fd_reception(void)
     TEST_ASSERT_TRUE(host_rx_inject(&frame));
     check_signals(expected);
 
-    /* Malformed driver indications must not alias the standard FD route. */
+    /* Reject an oversized payload and ignore the unmatched extended ID. */
     pdu.SduLength = 65u;
     CanIf_RxIndication(&mailbox, &pdu);
     pdu.SduLength = 64u;
-    mailbox.CanId |= 0x80000000u;
+    mailbox.CanId |= AOSAR_CAN_EXTENDED_FLAG;
     CanIf_RxIndication(&mailbox, &pdu);
+    check_signals(expected);
+}
+
+static void test_extended_filters(void)
+{
+    uint8 data[] = { 0x11u, 0x22u, 0x33u };
+    host_can_frame frame = { { 0x1FFFFFF9u, 0u, CANIF_CONTROLLER_ID },
+                             HOST_CAN_EXTENDED_DATA,
+                             3u,
+                             data,
+                             sizeof(data) };
+    uint16 expected[COM_RX_SIGNAL_COUNT] = {
+        [ComConf_ComSignal_BatteryByte] = 0x42u,
+    };
+
+    /* The mask ignores FD and bits 1..7. The interval requires FD. */
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    expected[ComConf_ComSignal_ExtGroupByte] = 0x11u;
+    check_signals(expected);
+    data[0] = 0x44u;
+    frame.format = HOST_CAN_EXTENDED_FD;
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    expected[ComConf_ComSignal_ExtWindowByte] = 0x22u;
+    check_signals(expected);
+    frame.mailbox.CanId = 0x1FFFFFFFu;
+    data[1] = 0x55u;
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    expected[ComConf_ComSignal_ExtWindowByte] = 0x55u;
+    check_signals(expected);
+
+    /* A short exact match must not fall back to either broader rule. */
+    frame.mailbox.CanId = 0x1FFFFFFBu;
+    frame.dlc = 2u;
+    data[1] = 0x66u;
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    check_signals(expected);
+    frame.dlc = 3u;
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    expected[ComConf_ComSignal_ExtNodeByte] = 0x33u;
+    check_signals(expected);
+
+    /* A range also accepts even IDs excluded by the mask. */
+    frame.mailbox.CanId = 0x1FFFFFFEu;
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    expected[ComConf_ComSignal_ExtWindowByte] = 0x66u;
+    check_signals(expected);
+    data[1] = 0x77u;
+    frame.mailbox.CanId = 0x1FFFFFF8u;
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    check_signals(expected);
+    frame.mailbox.CanId = 0x1FFFFFF7u;
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    expected[ComConf_ComSignal_ExtGroupByte] = 0x44u;
+    check_signals(expected);
+    frame.mailbox.CanId = 0x20000000u;
+    TEST_ASSERT_FALSE(host_rx_inject(&frame));
+    frame.format = HOST_CAN_FD;
+    frame.mailbox.CanId = 0x800u;
+    TEST_ASSERT_FALSE(host_rx_inject(&frame));
     check_signals(expected);
 }
 
@@ -188,7 +250,6 @@ static void test_battery_reception(void)
     };
 
     TEST_ASSERT_EQUAL_UINT32(1u, CANIF_HRH_COUNT);
-    TEST_ASSERT_EQUAL_UINT32(5u, LSduR_RxDestinationCount);
     TEST_ASSERT_TRUE(host_rx_inject(&frame));
     check_signals(expected);
 
@@ -212,6 +273,7 @@ int main(void)
 #ifdef TEST_HOST_THREE
     RUN_TEST(test_battery_reception);
     RUN_TEST(test_fd_reception);
+    RUN_TEST(test_extended_filters);
 #endif /* defined(TEST_HOST_THREE) */
     return UNITY_END();
 }

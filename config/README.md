@@ -6,10 +6,23 @@ English | [简体中文](README.zh-CN.md) |
 
 The [default tables](host/src/) and [YAML draft](examples/host-rx.yaml)
 describe the same two receive routes. Run `cmake --workflow --preset host-three`
-to check a [second handwritten ECU](host-three/). One HRH serves three Classical
-CAN and two CAN FD routes to Com, plus two Classical CAN
+to check a [second handwritten ECU](host-three/). One HRH serves five standard
+and three extended routes to Com, plus two Classical CAN
 [NM channels](../docs/network-management.md). LSduR input handles differ from
 CanIf filter indices.
+
+[CanIf filters](host-three/src/CanIf_Cfg.c) default to exact IDs. For a mask,
+`MaskOrUpper` selects bits of the encoded ID. Omitting bit 30 accepts both
+formats and limits the configured layout to eight bytes. For a range,
+`CanId` encodes the lower bound and `MaskOrUpper` holds the raw upper ID.
+The extended filters overlap to exercise [priority](../docs/rx-contract.md#canif-reception).
+
+- The mask accepts odd IDs from `0x1FFFFF01` to `0x1FFFFFFF`.
+- The FD interval covers `0x1FFFFFF9` through `0x1FFFFFFF`.
+- The exact FD ID `0x1FFFFFFB` takes precedence over both.
+
+The [route test](../tests/integration/test_config_rx.c) injects each base ID
+or lower bound. If another rule wins there, choose a test ID unique to the route.
 
 ## Handwritten transmit configuration
 
@@ -126,10 +139,10 @@ The host requires at least one ungrouped signal per receive I-PDU and
 supports no update bits. `FirstRef` and `SignalCount` select a range in
 `Com_RxSignalRefs`. Each handle appears once and indexes its definition
 and value independently of list order. The
-[host-three ECU](host-three/src/Com_Cfg.c) has five receive I-PDUs and seven signals.
-Its FD routes reuse Classical CAN IDs with `AOSAR_CAN_FD_FLAG` set. ID `0x123`
-requires at least four bytes and maps byte 3 to `FdStatusByte`. ID `0x456`
-requires 64 bytes and maps bytes 62–63 to `FdTailValue` in little-endian order.
+[host-three ECU](host-three/src/Com_Cfg.c) has eight Rx I-PDUs and ten signals.
+Its standard FD routes reuse Classical CAN IDs with `AOSAR_CAN_FD_FLAG` set.
+ID `0x123` requires at least four bytes and maps byte 3 to `FdStatusByte`.
+ID `0x456` requires 64 bytes. Bytes 62–63 hold little-endian `FdTailValue`.
 
 - Configure [start bit, width, byte order, type and initial value][fields].
   Use `uint8` or `uint16` with nonzero width and an initial value that fits

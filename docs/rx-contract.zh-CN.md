@@ -3,8 +3,8 @@
 [English](rx-contract.md) | [架构](architecture.zh-CN.md) |
 [配置与句柄表](../config/README.zh-CN.md) | [模块设计模板](../bsw/README.zh-CN.md)
 
-主机在单个控制器上同步接收 11 位标准数据帧。[默认路由](../config/README.zh-CN.md#句柄分配与校验)
-使用经典 CAN，[host-three](../config/host-three/) 还接收 CAN FD。
+主机在单个控制器上同步接收 11 位和 29 位数据帧。[默认路由](../config/README.zh-CN.md#句柄分配与校验)
+使用经典 CAN，[host-three](../config/host-three/) 还接收 CAN FD 和扩展 ID。
 `host_rx_inject` 返回 `TRUE` 只表示已调用 CanIf，需另行读取信号确认是否更新。
 
 ## 公共接口
@@ -22,13 +22,13 @@ LSduR 条款仍为草案。串行主机无法验证重入性。
 
 ## CanIf 接收
 
-[模拟驱动](../tests/support/host_can.c)检查控制器、帧类型、11 位 ID 和缓冲区容量。DLC 0～8 直接表示字节数。
+[模拟驱动](../tests/support/host_can.c)检查控制器、帧类型、原始 ID 和缓冲区容量。DLC 0～8 直接表示字节数。
 DLC 9～15 在[经典 CAN][classic-dlc] 中均为 8 字节，在 [CAN FD][fd-dlc] 中依次为
 12、16、20、24、32、48、64 字节。DLC 大于 15 或缓冲区小于解码长度时拒收。HRH 由 CanIf 检查。
 
 [CanIf.c](../bsw/communication/CanIf/src/CanIf.c) 使用一套预编译配置，通过
 [`CanIf_Init(NULL_PTR)`](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=78)
-初始化。初始化时核对过滤表项数、HRH、标准 ID、匹配键唯一性、LSduR 输入分配和最小长度。
+初始化。初始化时核对过滤表项数、HRH、编码 ID、匹配键唯一性、LSduR 输入分配和最小长度。
 经典 CAN 的最小长度可设为 1～8 字节，FD 为 1～64 字节。配置无效时保持未初始化。所有回调结束后才能调用
 [`CanIf_DeInit()`](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=79)。
 
@@ -39,7 +39,10 @@ DLC 9～15 在[经典 CAN][classic-dlc] 中均为 8 字节，在 [CAN FD][fd-dlc
 请求。纯接收使用 `CANIF_TX_OFFLINE`，`CANIF_ONLINE` 允许收发。
 `CANIF_TX_OFFLINE_ACTIVE` 允许接收并模拟发送。控制器停止或休眠时禁止交付，休眠时 PDU 模式回到离线。
 
-按 HRH、11 位 ID 和[第 30 位 FD 标志][format]精确匹配。扩展帧和有效 HRH 上未命中的帧静默丢弃。
+在所选 HRH 上匹配[编码 ID][format]（第 31 位为扩展标志，第 30 位为 FD 标志）。
+[掩码][mask]同时作用于接收 ID 和配置 ID。闭区间沿用下界的帧格式。
+[精确匹配优先][priority]，其次选覆盖有效编码 ID 最少的规则，数量相同时主机选较小的 CanIf 句柄。
+有效 HRH 未命中时静默丢弃。仅检查选中路由的长度。
 命中后长度小于 `MinLength` 或超过对应格式的上限，则拒绝该帧，
 即使关闭开发检测也要报告一次 `CANIF_E_INVALID_DATA_LENGTH`。
 检查通过后传递实际长度（[SWS_CANIF_00829][length]、`SWS_CANIF_00902`）。
@@ -164,3 +167,5 @@ DLC 9～15 在[经典 CAN][classic-dlc] 中均为 8 字节，在 [CAN FD][fd-dlc
 [classic-dlc]: https://www.vector.com/dam/jcr%3A562c2c58-d7b4-4cb1-b9c6-ee44598a4d56/CAN_CANFD_For_Beginners_A4.2026-09-09-06-07-24.pdf#page=41
 [fd-dlc]: https://onlinedocs.microchip.com/oxy/GUID-999BFD8D-CFE5-4F54-AF70-76475125B7FB-en-US-2/GUID-B3CCEBA7-8270-4685-9C23-8B13FD477A55.html
 [format]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=197
+[mask]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=37
+[priority]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=60

@@ -25,6 +25,10 @@ const PduIdType LSduR_RxDestinations[] = {
         PduRConf_PduRSrcPdu_BatteryRoute,
     [LSduRConf_LSduRPathSourcePdu_FdStatus] = PduRConf_PduRSrcPdu_FdStatusRoute,
     [LSduRConf_LSduRPathSourcePdu_FdTail] = PduRConf_PduRSrcPdu_FdTailRoute,
+    [LSduRConf_LSduRPathSourcePdu_ExtGroup] = PduRConf_PduRSrcPdu_ExtGroupRoute,
+    [LSduRConf_LSduRPathSourcePdu_ExtWindow] =
+        PduRConf_PduRSrcPdu_ExtWindowRoute,
+    [LSduRConf_LSduRPathSourcePdu_ExtNode] = PduRConf_PduRSrcPdu_ExtNodeRoute,
 };
 
 _Static_assert(sizeof(LSduR_RxDestinations) ==

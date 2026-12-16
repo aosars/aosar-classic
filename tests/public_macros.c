@@ -19,12 +19,12 @@
 #include "Platform_Types.h"
 #include "Std_Types.h"
 
-/* Enum values require integer constant expressions. Including a header alone
- * would leave C11-only syntax in its replacement lists unchecked. */
+/* Require an integer constant expression even for flags above INT_MAX.
+ * The comparison keeps the enumerator representable in C99. */
 #define CHECK_CONSTANT(name) \
     enum \
     { \
-        TEST_##name = (name) \
+        TEST_##name = ((name) != 0) \
     }
 
 CHECK_CONSTANT(PDUR_AR_RELEASE_MAJOR_VERSION);
@@ -64,6 +64,8 @@ CHECK_CONSTANT(E_NOT_OK);
 
 CHECK_CONSTANT(DET_MODULE_ID);
 CHECK_CONSTANT(CAN_BUSY);
+CHECK_CONSTANT(AOSAR_CAN_EXTENDED_FLAG);
+CHECK_CONSTANT(AOSAR_CAN_EXTENDED_ID_MAX);
 CHECK_CONSTANT(AOSAR_CAN_FD_FLAG);
 CHECK_CONSTANT(AOSAR_CAN_STANDARD_ID_MAX);
 CHECK_CONSTANT(AOSAR_CAN_CLASSIC_MAX_LEN);

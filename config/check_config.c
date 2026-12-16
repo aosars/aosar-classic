@@ -9,7 +9,6 @@
 #include "CanSM_Cfg.h"
 #include "CanSM_NetworkConfig.h"
 #include "CanIf_Cfg.h"
-#include "CanIf_Config.h"
 #include "CanIf_RxConfig.h"
 #include "CanIf_TxConfig.h"
 #include "Com_Cfg.h"
@@ -45,7 +44,8 @@ static boolean valid_nm_path(uint32 id, const CanIf_RxPduConfigType *filter)
     const Nm_ChannelConfigType *cfg = &Nm_Channels[id];
     const LSduR_NmRouteType *route = &LSduR_NmRoutes[id];
     if (route->CanIfTxId >= CANIF_TX_PDU_COUNT || route->Bus != cfg->Bus ||
-        filter->MinLength != 8u || (filter->CanId & AOSAR_CAN_FD_FLAG) != 0u) {
+        filter->Match != CANIF_RX_EXACT || filter->MinLength != 8u ||
+        (filter->CanId & AOSAR_CAN_FD_FLAG) != 0u) {
         return FALSE;
     }
     const CanIf_TxPduConfigType *frame = &CanIf_TxPdus[route->CanIfTxId];
@@ -136,7 +136,7 @@ static int check_rx(void)
 
         /* A repeated route reuses at least one signal. CFG-03 also
          * requires every signal to fit the shortest accepted frame. */
-        if (Com_RxIPdus[ipdu].Length > CanIf_FrameLengthLimit(filter->CanId) ||
+        if (Com_RxIPdus[ipdu].Length > CanIf_RxLengthLimit(filter) ||
             !Com_ValidateRxIPdu(&Com_RxIPdus[ipdu], filter->MinLength,
                                 assigned)) {
             fprintf(stderr,

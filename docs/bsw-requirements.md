@@ -7,14 +7,14 @@ English | [简体中文](bsw-requirements.zh-CN.md) | [Roadmap](roadmap.md)
 
 All six modules are incomplete. The [receive](rx-contract.md) and
 [transmit](tx-contract.md) contracts cover serial execution with the
-`host` and `host-three` pre-compile tables. Both use one controller and
-standard IDs. Both send Classical CAN and CAN FD. Only `host-three` also
-receives CAN FD alongside Classical CAN.
+`host` and `host-three` pre-compile tables. Both use one controller, receive
+Classical CAN and send Classical CAN and CAN FD with standard IDs.
+`host-three` also receives CAN FD and extended IDs.
 The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 552 distinct entries cover 178 service, callback and scheduler definitions
+The 555 distinct entries cover 178 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
 The 40 bindings count each definition once, even with several instances.
@@ -25,11 +25,11 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Com | 139 | 58 | 9 | 34 | 18 | 0 | 82 | 0 | 5 |
 | PduR | 70 | 16 | 4 | 22 | 2 | 0 | 43 | 0 | 3 |
 | LSduR | 93 | 8 | 4 | 28 | 23 | 0 | 39 | 0 | 3 |
-| CanIf | 137 | 72 | 15 | 56 | 13 | 0 | 63 | 0 | 5 |
+| CanIf | 140 | 72 | 15 | 65 | 12 | 0 | 58 | 0 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 38 | 18 | 2 | 9 | 3 | 0 | 23 | 3 | 0 |
 | Shared | 39 | 0 | 0 | 15 | 16 | 0 | 6 | 2 | 0 |
-| Total | 552 | 178 | 40 | 181 | 82 | 0 | 263 | 8 | 18 |
+| Total | 555 | 178 | 40 | 190 | 81 | 0 | 258 | 8 | 18 |
 
 The CSV gives each requirement a status, the official PDF page and, where
 relevant, its interface, host symbol or ECUC name. The tables below summarize
@@ -172,7 +172,7 @@ intra-partition restriction before enabling a route.
 | I02 | P | [SWS_CANIF_00008][I02] | PDU modes and controller state |
 | I03 | H | [SWS_CANIF_00006][I03] | Standard ID and HRH filtering |
 | I04 | H | [SWS_CANIF_00026][I04] | Minimum and actual Rx length |
-| I05 | P | [ECUC_CanIf_00598][I05] | Masks, ranges and extended IDs |
+| I05 | H | [ECUC_CanIf_00598][I05] | Masks, ranges and extended IDs |
 | I06 | H | [SWS_CANIF_00005][I06] | Direct writes and Tx length |
 | I07 | H | [SWS_CANIF_00007][I07] | Confirmation and stop handling |
 | I08 | H | [SWS_CANIF_00003][I08] | Mode requests, getters and bus-off |
@@ -188,11 +188,11 @@ intra-partition restriction before enabling a route.
 | I18 | H | [SWS_CANIF_00072][I18] | Simulated transmission |
 | I19 | H | [SWS_CANIF_00867][I19] | Baud rate selection |
 
-[CanIf][canif] matches the controller, HRH, 11-bit ID and frame format.
-[Receive tests][iu] cover unmatched frames and length checks.
-[FD tests](../tests/integration/test_config_rx.c) verify isolation from
-Classical CAN on the same ID and decode short and 64-byte frames.
-I05 still lacks masks, ranges and extended IDs.
+[CanIf][canif] filters 11-bit and 29-bit IDs per HRH. [Unit tests][iu] cover
+misses and length checks. [Integration tests](../tests/integration/test_config_rx.c)
+cover overlapping exact, masked and range filters, short FD frames and 64-byte
+payloads. I05 covers software selection on the host. Hardware filters and
+dynamic ID metadata remain outside this evidence.
 
 [Transmission][caniftx] checks frame and configured lengths, then calls
 `Can_Write` without buffering or truncation. One request per handle may
@@ -300,7 +300,7 @@ tables. They do not validate object-only reconfiguration.
 
 ## Recommended order
 
-1. Add masks, ID ranges and extended IDs to I05 and reception monitoring to C06.
+1. Add reception monitoring to C06.
 2. Close D06 and S05 before multitasking or hardware acceptance. Revisit
    relevant N entries for each new variant, record applicable conditions,
    board and test results, and extend the matrix to unassessed clauses.

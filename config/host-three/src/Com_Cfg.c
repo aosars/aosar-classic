@@ -29,6 +29,15 @@ const Com_IPduConfigType Com_RxIPdus[] = {
     },
     [ComConf_ComIPdu_FdTailIPdu] = {
         .Length = 64u, .FirstRef = 6u, .SignalCount = 1u,
+    },
+    [ComConf_ComIPdu_ExtGroupIPdu] = {
+        .Length = 1u, .FirstRef = 7u, .SignalCount = 1u,
+    },
+    [ComConf_ComIPdu_ExtWindowIPdu] = {
+        .Length = 2u, .FirstRef = 8u, .SignalCount = 1u,
+    },
+    [ComConf_ComIPdu_ExtNodeIPdu] = {
+        .Length = 3u, .FirstRef = 9u, .SignalCount = 1u,
     }
 };
 
@@ -36,7 +45,8 @@ const Com_SignalIdType Com_RxSignalRefs[] = {
     ComConf_ComSignal_StatusByte,     ComConf_ComSignal_WheelByte,
     ComConf_ComSignal_BatteryVoltage, ComConf_ComSignal_BatteryByte,
     ComConf_ComSignal_BatteryState,   ComConf_ComSignal_FdStatusByte,
-    ComConf_ComSignal_FdTailValue,
+    ComConf_ComSignal_FdTailValue,    ComConf_ComSignal_ExtGroupByte,
+    ComConf_ComSignal_ExtWindowByte,  ComConf_ComSignal_ExtNodeByte,
 };
 
 const Com_SignalConfigType Com_RxSignalConfigs[] = {
@@ -67,6 +77,18 @@ const Com_SignalConfigType Com_RxSignalConfigs[] = {
     [ComConf_ComSignal_FdTailValue] = {
         .BitPosition = 496u, .BitSize = 16u, .Endianness = COM_LITTLE_ENDIAN,
         .Type = COM_UINT16, .InitialValue = 0u,
+    },
+    [ComConf_ComSignal_ExtGroupByte] = {
+        .BitPosition = 0u, .BitSize = 8u, .Endianness = COM_LITTLE_ENDIAN,
+        .Type = COM_UINT8, .InitialValue = 0u,
+    },
+    [ComConf_ComSignal_ExtWindowByte] = {
+        .BitPosition = 8u, .BitSize = 8u, .Endianness = COM_LITTLE_ENDIAN,
+        .Type = COM_UINT8, .InitialValue = 0u,
+    },
+    [ComConf_ComSignal_ExtNodeByte] = {
+        .BitPosition = 16u, .BitSize = 8u, .Endianness = COM_LITTLE_ENDIAN,
+        .Type = COM_UINT8, .InitialValue = 0u,
     }
 };
 

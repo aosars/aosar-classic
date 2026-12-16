@@ -40,6 +40,7 @@ or build files. C99 callers can link the C11 host libraries with
   `36` alone. A direct `Com_RxIndication` updates only the first field to `0x6`.
 - On `host-three`, short and 64-byte FD frames share IDs with Classical CAN
   frames. Tests verify signal isolation and decode the last two bytes.
+  Extended IDs exercise exact, masked and range filtering on the same HRH.
 - [Layout tests](../tests/unit/Com/test_com_layout.c) read `12 34` as `0x3412`
   from bit 0 in little endian and `0x1234` from bit 7 in big endian.
   Reads use signal handles regardless of reference order. RX-01 through RX-08

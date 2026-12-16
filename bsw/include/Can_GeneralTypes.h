@@ -22,6 +22,8 @@ typedef uint32 Can_IdType;
 
 /** @name Host frame format and payload limits in bytes
  * @{ */
+#define AOSAR_CAN_EXTENDED_FLAG   0x80000000u
+#define AOSAR_CAN_EXTENDED_ID_MAX 0x1FFFFFFFu
 #define AOSAR_CAN_FD_FLAG         0x40000000u
 #define AOSAR_CAN_STANDARD_ID_MAX 0x7FFu
 #define AOSAR_CAN_CLASSIC_MAX_LEN 8u

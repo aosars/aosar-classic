@@ -31,6 +31,7 @@ Com、PduR、LSduR、CanIf 和 Det 已在主机上实现部分功能。SchM 提�
   解包为 `0x5`、`0x3CA`、`0x7E`。单独发送 `36` 时 CanIf 拒收，直接传给
   `Com_RxIndication` 时仅首个信号更新为 `0x6`。
 - `host-three` 用短 FD 帧和 64 字节 FD 帧验证与同 ID 经典帧的信号隔离，以及末两字节解包。
+  扩展 ID 验证同一 HRH 上的精确、掩码和范围过滤。
 - [布局测试](../tests/unit/Com/test_com_layout.c)读取 `12 34`，
   从位 0 按小端读取为 `0x3412`，从位 7 按大端读取为 `0x1234`。
   重排信号引用不影响按句柄读取，RX-01 至 RX-08 回归通过。

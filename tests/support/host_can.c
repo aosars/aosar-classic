@@ -3,7 +3,7 @@
 
 /**
  * @file host_can.c
- * @brief Validate standard frames and decode the raw DLC on the host.
+ * @brief Validate data frames and decode the raw DLC on the host.
  */
 
 #include "host_can.h"
@@ -24,16 +24,22 @@ boolean host_can_decode(const host_can_device *device,
         pdu == NULL_PTR ||
         Can_GetControllerMode(device->controller, &mode) != E_OK ||
         mode != CAN_CS_STARTED ||
-        frame->mailbox.ControllerId != device->controller ||
-        (frame->format != HOST_CAN_STANDARD_DATA &&
-         frame->format != HOST_CAN_FD) ||
-        frame->mailbox.CanId > AOSAR_CAN_STANDARD_ID_MAX || frame->dlc > 15u ||
+        frame->mailbox.ControllerId != device->controller || frame->dlc > 15u ||
         frame->data == NULL_PTR) {
         return FALSE;
     }
 
+    const boolean extended = frame->format == HOST_CAN_EXTENDED_DATA ||
+                             frame->format == HOST_CAN_EXTENDED_FD;
+    const boolean fd =
+        frame->format == HOST_CAN_FD || frame->format == HOST_CAN_EXTENDED_FD;
+    if ((!extended && !fd && frame->format != HOST_CAN_STANDARD_DATA) ||
+        frame->mailbox.CanId > (extended ? AOSAR_CAN_EXTENDED_ID_MAX
+                                         : AOSAR_CAN_STANDARD_ID_MAX)) {
+        return FALSE;
+    }
+
     /* Only FD changes the byte count for DLC 9 through 15. */
-    const boolean fd = frame->format == HOST_CAN_FD;
     PduLengthType length = frame->dlc;
     if (frame->dlc > 8u) {
         length = fd ? fd_lengths[frame->dlc - 9u] : AOSAR_CAN_CLASSIC_MAX_LEN;
@@ -44,6 +50,9 @@ boolean host_can_decode(const host_can_device *device,
 
     /* Pass invalid HRHs through so CanIf owns the diagnostic (RX-05). */
     *mailbox = frame->mailbox;
+    if (extended) {
+        mailbox->CanId |= AOSAR_CAN_EXTENDED_FLAG;
+    }
     if (fd) {
         mailbox->CanId |= AOSAR_CAN_FD_FLAG;
     }

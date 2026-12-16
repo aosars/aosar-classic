@@ -20,6 +20,9 @@ const PduIdType PduR_RxDestinations[] = {
     [PduRConf_PduRSrcPdu_BatteryRoute] = ComConf_ComIPdu_BatteryIPdu,
     [PduRConf_PduRSrcPdu_FdStatusRoute] = ComConf_ComIPdu_FdStatusIPdu,
     [PduRConf_PduRSrcPdu_FdTailRoute] = ComConf_ComIPdu_FdTailIPdu,
+    [PduRConf_PduRSrcPdu_ExtGroupRoute] = ComConf_ComIPdu_ExtGroupIPdu,
+    [PduRConf_PduRSrcPdu_ExtWindowRoute] = ComConf_ComIPdu_ExtWindowIPdu,
+    [PduRConf_PduRSrcPdu_ExtNodeRoute] = ComConf_ComIPdu_ExtNodeIPdu,
 };
 
 _Static_assert(sizeof(PduR_RxDestinations) ==
