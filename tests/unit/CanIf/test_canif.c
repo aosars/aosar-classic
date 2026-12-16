@@ -37,6 +37,7 @@ static unsigned writes;
 static unsigned failures[CANIF_TX_PDU_COUNT];
 static Std_ReturnType write_result;
 
+static unsigned bus_offs;
 static unsigned indications;
 static Can_ControllerStateType indicated_mode;
 
@@ -46,6 +47,33 @@ void CanSM_ControllerModeIndication(uint8 ControllerId,
     TEST_ASSERT_EQUAL_UINT8(CANIF_CONTROLLER_ID, ControllerId);
     indicated_mode = ControllerMode;
     ++indications;
+}
+
+void CanSM_ControllerBusOff(uint8 ControllerId)
+{
+    TEST_ASSERT_EQUAL_UINT8(CANIF_CONTROLLER_ID, ControllerId);
+    TEST_ASSERT_EQUAL_UINT(1u, failures[0]);
+    TEST_ASSERT_EQUAL_UINT(1u, failures[1]);
+    ++bus_offs;
+}
+
+/* Accept requests without indicating completion until the test supplies it. */
+Std_ReturnType Can_SetControllerMode(uint8 Controller,
+                                     Can_ControllerStateType Transition)
+{
+    TEST_ASSERT_EQUAL_UINT8(CANIF_CONTROLLER_ID, Controller);
+    TEST_ASSERT_TRUE(Transition == CAN_CS_STARTED ||
+                     Transition == CAN_CS_STOPPED);
+    return E_OK;
+}
+
+Std_ReturnType Can_GetControllerMode(uint8 Controller,
+                                     Can_ControllerStateType *ControllerModePtr)
+{
+    TEST_ASSERT_EQUAL_UINT8(CANIF_CONTROLLER_ID, Controller);
+    TEST_ASSERT_NOT_NULL(ControllerModePtr);
+    *ControllerModePtr = CAN_CS_STOPPED;
+    return E_OK;
 }
 
 /* Model independent driver acceptances to exercise the full stop sweep. */
@@ -77,6 +105,7 @@ void LSduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
 
 void setUp(void)
 {
+    bus_offs = 0u;
     indications = 0u;
     indicated_mode = CAN_CS_UNINIT;
     deliveries = 0u;
@@ -208,6 +237,37 @@ static void test_stop_fails_only_accepted_requests_once(void)
     TEST_ASSERT_EQUAL_UINT(1u, failures[1]);
 }
 
+static void test_request_waits_for_indication_and_bus_off_is_distinct(void)
+{
+    Can_ControllerStateType mode;
+    CanIf_PduModeType pdu_mode;
+
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetControllerMode(0u, CAN_CS_STARTED));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_GetControllerMode(0u, &mode));
+    TEST_ASSERT_EQUAL_INT(CAN_CS_STOPPED, mode);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_SetPduMode(0u, CANIF_ONLINE));
+    TEST_ASSERT_EQUAL_UINT(0u, indications);
+
+    CanIf_ControllerModeIndication(0u, CAN_CS_STARTED);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetPduMode(0u, CANIF_ONLINE));
+    pdu.SduLength = 2u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_Transmit(0u, &pdu));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_Transmit(1u, &pdu));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetControllerMode(0u, CAN_CS_STOPPED));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_GetPduMode(0u, &pdu_mode));
+    TEST_ASSERT_EQUAL_INT(CANIF_TX_OFFLINE, pdu_mode);
+    TEST_ASSERT_EQUAL_UINT(0u, failures[0] + failures[1]);
+
+    /* A fault may arrive while the stop request is outstanding. */
+    CanIf_ControllerBusOff(0u);
+    TEST_ASSERT_EQUAL_UINT(1u, bus_offs);
+    TEST_ASSERT_EQUAL_UINT(1u, indications);
+    CanIf_ControllerModeIndication(0u, CAN_CS_STOPPED);
+    TEST_ASSERT_EQUAL_UINT(2u, indications);
+    TEST_ASSERT_EQUAL_UINT(1u, bus_offs);
+    TEST_ASSERT_EQUAL_UINT(2u, failures[0] + failures[1]);
+}
+
 static void test_tx_runtime_errors_precede_driver_access(void)
 {
     const uint8 errors[] = { 70u, 70u, 90u, 62u, 62u };
@@ -275,7 +335,15 @@ static int run_stop_case(const char *mode)
     setUp();
     CanIf_ControllerModeIndication(0u, CAN_CS_STARTED);
     (void)CanIf_SetPduMode(0u, CANIF_TX_OFFLINE);
-    if (strcmp(mode, "tx-id") == 0) {
+    if (strcmp(mode, "ctrl-mode") == 0) {
+        (void)CanIf_SetControllerMode(0u, CAN_CS_UNINIT);
+    } else if (strcmp(mode, "ctrl-out") == 0) {
+        (void)CanIf_GetControllerMode(0u, NULL_PTR);
+    } else if (strcmp(mode, "pdu-out") == 0) {
+        (void)CanIf_GetPduMode(0u, NULL_PTR);
+    } else if (strcmp(mode, "bus-off") == 0) {
+        CanIf_ControllerBusOff(1u);
+    } else if (strcmp(mode, "tx-id") == 0) {
         (void)CanIf_Transmit(CANIF_TX_PDU_COUNT, &pdu);
     } else if (strcmp(mode, "tx-pdu") == 0) {
         (void)CanIf_Transmit(0u, NULL_PTR);
@@ -307,6 +375,17 @@ static int run_stop_case(const char *mode)
 #else
 static void test_invalid_input_cannot_dispatch_or_change_mode(void)
 {
+    Can_ControllerStateType mode = CAN_CS_SLEEP;
+    CanIf_PduModeType pdu_mode = CANIF_ONLINE;
+
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            CanIf_SetControllerMode(0u, CAN_CS_UNINIT));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_GetControllerMode(1u, &mode));
+    TEST_ASSERT_EQUAL_INT(CAN_CS_SLEEP, mode);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_GetPduMode(1u, &pdu_mode));
+    TEST_ASSERT_EQUAL_INT(CANIF_ONLINE, pdu_mode);
+    CanIf_ControllerBusOff(1u);
+    TEST_ASSERT_EQUAL_UINT(0u, bus_offs);
     CanIf_ControllerModeIndication(1u, CAN_CS_STARTED);
     CanIf_ControllerModeIndication(0u, CAN_CS_UNINIT);
     TEST_ASSERT_EQUAL_UINT(0u, indications);
@@ -362,6 +441,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_filter_precedes_length_check_and_preserves_actual_length);
     RUN_TEST(test_invalid_lengths_are_not_forwarded);
     RUN_TEST(test_stop_fails_only_accepted_requests_once);
+    RUN_TEST(test_request_waits_for_indication_and_bus_off_is_distinct);
     RUN_TEST(test_tx_runtime_errors_precede_driver_access);
 #ifndef TEST_DEV_ERROR_DETECT
     RUN_TEST(test_invalid_input_cannot_dispatch_or_change_mode);

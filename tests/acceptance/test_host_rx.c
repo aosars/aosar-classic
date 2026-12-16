@@ -13,6 +13,7 @@
 #include "host_det.h"
 #include "host_schm.h"
 
+#include "Can.h"
 #include "CanIf.h"
 #include "Can_GeneralTypes.h"
 #include "Com.h"
@@ -28,9 +29,7 @@
 #include <string.h>
 
 /* Each process owns one fixture and one reusable driver buffer. */
-static host_can_device device = { .controller = 0u,
-                                  .hrh_count = 2u,
-                                  .mode = CAN_CS_UNINIT };
+static host_can_device device = { .controller = 0u, .hrh_count = 2u };
 static uint8 data[] = { 0x5Au, 0x11u, 0x22u, 0x33u, 4u, 5u, 6u, 7u };
 static host_can_frame frame = {
     .mailbox = { .CanId = 0x123u, .Hoh = 0u, .ControllerId = 0u },
@@ -146,6 +145,14 @@ static void check_evidence(size_t reports)
     TEST_ASSERT_EQUAL_UINT32(reports, host_det_count());
 }
 
+static Can_ControllerStateType driver_mode(void)
+{
+    Can_ControllerStateType mode = CAN_CS_UNINIT;
+
+    (void)Can_GetControllerMode(device.controller, &mode);
+    return mode;
+}
+
 void setUp(void)
 {
     TEST_ASSERT_EQUAL_INT(HOST_RX_UNINIT, host_rx_status());
@@ -161,7 +168,7 @@ void tearDown(void)
         TEST_ASSERT_TRUE(host_comm_teardown());
     }
     check_evidence(trace.reports);
-    TEST_ASSERT_EQUAL_INT(CAN_CS_UNINIT, device.mode);
+    TEST_ASSERT_EQUAL_INT(CAN_CS_UNINIT, driver_mode());
 }
 
 static void check_signals(uint8 status, uint8 wheel)
@@ -341,7 +348,7 @@ static void check_stopped(void)
     const size_t before = host_schm_entry_count();
 
     TEST_ASSERT_EQUAL_INT(HOST_RX_STOPPED, host_rx_status());
-    TEST_ASSERT_EQUAL_INT(CAN_CS_STARTED, device.mode);
+    TEST_ASSERT_EQUAL_INT(CAN_CS_STARTED, driver_mode());
     memset(&trace, 0, sizeof(trace));
     TEST_ASSERT_TRUE(host_can_decode(&device, &frame, &pdu));
     TEST_ASSERT_EQUAL_UINT32(8u, pdu.SduLength);
@@ -365,7 +372,7 @@ static void rx06_stop_and_rebuild(void)
     TEST_ASSERT_TRUE(host_rx_stop());
     TEST_ASSERT_TRUE(host_comm_teardown());
     check_closed();
-    TEST_ASSERT_EQUAL_INT(CAN_CS_UNINIT, device.mode);
+    TEST_ASSERT_EQUAL_INT(CAN_CS_UNINIT, driver_mode());
     prepare();
 }
 
@@ -374,17 +381,17 @@ static void rx07_preparation(void)
     device.hrh_count = 1u;
     TEST_ASSERT_EQUAL_INT(HOST_COMM_BAD_CONFIG,
                           host_comm_prepare(&device, &host_det_config));
-    TEST_ASSERT_EQUAL_INT(CAN_CS_UNINIT, device.mode);
+    TEST_ASSERT_EQUAL_INT(CAN_CS_UNINIT, driver_mode());
     check_closed();
 
     device.hrh_count = 2u;
-    device.mode = CAN_CS_STARTED;
+    Can_Init(NULL_PTR);
     TEST_ASSERT_EQUAL_INT(HOST_COMM_DRIVER_BUSY,
                           host_comm_prepare(&device, &host_det_config));
     check_closed();
-    TEST_ASSERT_EQUAL_INT(CAN_CS_STARTED, device.mode);
+    TEST_ASSERT_EQUAL_INT(CAN_CS_STOPPED, driver_mode());
 
-    device.mode = CAN_CS_UNINIT;
+    Can_DeInit();
     start();
 }
 
@@ -393,7 +400,7 @@ static void rx07_bus_off(void)
     rx01_status();
     TEST_ASSERT_TRUE(host_comm_bus_off());
     TEST_ASSERT_EQUAL_INT(HOST_RX_BUS_OFF, host_rx_reason());
-    TEST_ASSERT_EQUAL_INT(CAN_CS_STOPPED, device.mode);
+    TEST_ASSERT_EQUAL_INT(CAN_CS_STOPPED, driver_mode());
     TEST_ASSERT_FALSE(host_rx_resume());
     full_frame();
     reject_and_read(FALSE, 0x5Au, 0u);

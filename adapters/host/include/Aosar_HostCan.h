@@ -23,19 +23,19 @@ typedef struct
 } Aosar_HostCanFrameType;
 
 /**
- * @brief Mirror the controller mode before notifying CanIf.
- *
- * @param[in] Mode Only CAN_CS_STARTED permits writes. Any other mode
- *                 discards a pending frame without a success callback.
- * @note Start with an inactive controller. A repeated start preserves
- *       the pending frame. PDU mode changes do not change this state.
+ * @brief Inject a bus-off event on the running host controller.
+ * @param[in] Controller Configured controller handle.
+ * @retval TRUE Controller stopped and CanIf notified once.
+ * @retval FALSE Invalid handle, inactive controller or nested event.
+ * @note No ordinary mode indication or automatic restart follows.
+ * @see SWS_Can_00020, SWS_Can_00274
  */
-void Aosar_HostCanSetMode(Can_ControllerStateType Mode);
+boolean Aosar_HostCanBusOff(uint8 Controller);
 
 /**
- * @brief Check whether a successful confirmation is still on the call stack.
+ * @brief Check whether the driver is notifying CanIf.
  * @retval TRUE Defer lifecycle changes until the callback returns.
- * @retval FALSE No driver confirmation is running.
+ * @retval FALSE No driver callback is running.
  * @note Query from the serial host task only.
  */
 boolean Aosar_HostCanIsConfirming(void);

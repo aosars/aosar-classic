@@ -3,13 +3,14 @@
 
 /**
  * @file host_can_tx.c
- * @brief Simulate a single Classical CAN and CAN FD transmit mailbox.
+ * @brief Simulate a CAN controller with one Classical CAN or CAN FD mailbox.
  */
 
 #include "Can.h"
 #include "Aosar_HostCan.h"
 #include "host_can_tx.h"
 
+#include "CanIf.h"
 #include "CanIf_Cfg.h"
 #include "Can_GeneralTypes.h"
 #include "Std_Types.h"
@@ -19,7 +20,7 @@
 /* One host task owns the controller and mailbox. No pending frame survives
  * a stop or bus-off (SWS_Can_00282, SWS_Can_00273). */
 boolean Can_Confirming;
-static boolean Can_Started;
+static Can_ControllerStateType Can_Mode;
 static boolean Can_Pending;
 static Aosar_HostCanFrameType Can_Mailbox;
 
@@ -28,12 +29,78 @@ boolean Aosar_HostCanIsConfirming(void)
     return Can_Confirming;
 }
 
-void Aosar_HostCanSetMode(Can_ControllerStateType Mode)
+void Can_Init(const Can_ConfigType *Config)
 {
-    Can_Started = Mode == CAN_CS_STARTED;
-    if (!Can_Started) {
+    if (Config == NULL_PTR && Can_Mode == CAN_CS_UNINIT) {
+        Can_Mode = CAN_CS_STOPPED;
+    }
+}
+
+void Can_DeInit(void)
+{
+    if (!Can_Confirming && Can_Mode != CAN_CS_STARTED) {
+        Can_Mode = CAN_CS_UNINIT;
+    }
+}
+
+Std_ReturnType Can_GetControllerMode(uint8 Controller,
+                                     Can_ControllerStateType *ControllerModePtr)
+{
+    if (Controller != CANIF_CONTROLLER_ID || ControllerModePtr == NULL_PTR ||
+        Can_Mode == CAN_CS_UNINIT) {
+        return E_NOT_OK;
+    }
+    *ControllerModePtr = Can_Mode;
+    return E_OK;
+}
+
+static boolean Can_IsTransitionValid(Can_ControllerStateType target)
+{
+    /* Logical sleep must be left via STOPPED (SWS_Can_00405). */
+    switch (target) {
+    case CAN_CS_STARTED:
+        return Can_Mode == CAN_CS_STOPPED;
+    case CAN_CS_STOPPED:
+        return Can_Mode == CAN_CS_STARTED || Can_Mode == CAN_CS_SLEEP;
+    case CAN_CS_SLEEP:
+        return Can_Mode == CAN_CS_STOPPED || Can_Mode == CAN_CS_SLEEP;
+    default:
+        return FALSE;
+    }
+}
+
+Std_ReturnType Can_SetControllerMode(uint8 Controller,
+                                     Can_ControllerStateType Transition)
+{
+    if (Controller != CANIF_CONTROLLER_ID || Can_Confirming ||
+        !Can_IsTransitionValid(Transition)) {
+        return E_NOT_OK;
+    }
+
+    Can_Mode = Transition;
+    if (Transition == CAN_CS_STOPPED) {
         Can_Pending = FALSE;
     }
+    Can_Confirming = TRUE;
+    CanIf_ControllerModeIndication(Controller, Transition);
+    Can_Confirming = FALSE;
+    return E_OK;
+}
+
+boolean Aosar_HostCanBusOff(uint8 Controller)
+{
+    if (Controller != CANIF_CONTROLLER_ID || Can_Confirming ||
+        Can_Mode != CAN_CS_STARTED) {
+        return FALSE;
+    }
+
+    /* No completion source survives bus-off (SWS_Can_00273). */
+    Can_Mode = CAN_CS_STOPPED;
+    Can_Pending = FALSE;
+    Can_Confirming = TRUE;
+    CanIf_ControllerBusOff(Controller);
+    Can_Confirming = FALSE;
+    return TRUE;
 }
 
 #if CANIF_TX_PDU_COUNT > 0u
@@ -58,7 +125,7 @@ static uint8 Can_WireLength(uint8 length)
 Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo)
 {
 #if CANIF_TX_PDU_COUNT > 0u
-    if (!Can_Started || Hth != CANIF_HTH || PduInfo == NULL_PTR ||
+    if (Can_Mode != CAN_CS_STARTED || Hth != CANIF_HTH || PduInfo == NULL_PTR ||
         PduInfo->sdu == NULL_PTR ||
         (PduInfo->id & ~AOSAR_CAN_FD_FLAG) > AOSAR_CAN_STANDARD_ID_MAX) {
         return E_NOT_OK;

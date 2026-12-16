@@ -7,8 +7,10 @@ Set `AOSAR_CONFIG_DIR` to an ECU directory with the same layout as
 [the host configuration](../config/host/). Link `AOSAR::Host` for serial host
 use, including with `BUILD_TESTING` off. When cross-compiling Det, supply
 `Det_Platform.h` through `AOSAR_DET_PLATFORM_DIR`. Bind SchM in the target
-integration project. For transmission, provide the MCAL `Can.h` to CanIf
-and link the driver that implements `Can_Write`.
+integration project. CanIf requires the MCAL `Can.h` and driver
+services `Can_SetControllerMode` and `Can_GetControllerMode`, plus `Can_Write`
+for transmission. Bind mode and bus-off callbacks in `CanIf_Cfg.h`. Select
+confirmation polling with `CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT`.
 
 For cross builds, set `AOSAR_MEMMAP_DIR` to the directory containing
 `<Module>_MemMap.h` for each compiled module. The host uses default sections.

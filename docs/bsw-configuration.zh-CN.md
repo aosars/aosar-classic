@@ -6,7 +6,9 @@
 用 `AOSAR_CONFIG_DIR` 选择与[主机配置](../config/host/)布局一致的 ECU 目录，无需改动模块源码及其构建文件。
 串行主机程序链接 `AOSAR::Host`，关闭 `BUILD_TESTING` 后仍可使用。
 交叉编译 Det 时通过 `AOSAR_DET_PLATFORM_DIR` 提供 `Det_Platform.h`，由集成工程绑定 SchM。
-启用发送时，集成工程还需向 CanIf 提供 MCAL 的 `Can.h`，并链接实现 `Can_Write` 的驱动。
+CanIf 需要 MCAL 的 `Can.h` 和驱动的 `Can_SetControllerMode`、`Can_GetControllerMode`，
+启用发送时还需 `Can_Write`。`CanIf_Cfg.h` 绑定模式和 Bus-off 回调，
+`CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT` 控制发送确认轮询。
 
 交叉编译时，设置 `AOSAR_MEMMAP_DIR` 指向各模块 `<Module>_MemMap.h` 所在目录。
 主机沿用默认段。`Aosar_Version.h` 声明 [R26-11][release] 对应的版本 `4.12.0`，

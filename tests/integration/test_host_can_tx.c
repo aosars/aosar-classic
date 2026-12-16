@@ -8,6 +8,7 @@
 
 #include "Aosar_HostCan.h"
 #include "Can.h"
+#include "CanIf.h"
 #include "CanIf_Cfg.h"
 #include "Can_GeneralTypes.h"
 #include "ComStack_Types.h"
@@ -16,8 +17,7 @@
 #include "host_comm.h"
 #include "unity.h"
 
-static host_can_device device = { CANIF_CONTROLLER_ID, CANIF_HRH_COUNT,
-                                  CAN_CS_UNINIT };
+static host_can_device device = { CANIF_CONTROLLER_ID, CANIF_HRH_COUNT };
 static unsigned confirmations;
 static PduIdType confirmed;
 static const Can_PduType *nextWrite;
@@ -154,6 +154,46 @@ static void test_fd_uses_the_next_wire_length_and_zero_padding(void)
     }
 }
 
+static void check_modes(Can_ControllerStateType expected,
+                        CanIf_PduModeType expected_pdu)
+{
+    Can_ControllerStateType mode;
+    CanIf_PduModeType pdu_mode;
+
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, CanIf_GetControllerMode(CANIF_CONTROLLER_ID, &mode));
+    TEST_ASSERT_EQUAL_INT(expected, mode);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            CanIf_GetPduMode(CANIF_CONTROLLER_ID, &pdu_mode));
+    TEST_ASSERT_EQUAL_INT(expected_pdu, pdu_mode);
+}
+
+static void test_logical_sleep_requires_stop_before_start(void)
+{
+    const uint8 id = CANIF_CONTROLLER_ID;
+    Can_ControllerStateType mode = CAN_CS_UNINIT;
+
+    check_modes(CAN_CS_STOPPED, CANIF_OFFLINE);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Can_GetControllerMode(1u, &mode));
+    TEST_ASSERT_EQUAL_INT(CAN_CS_UNINIT, mode);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Can_GetControllerMode(id, NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetControllerMode(id, CAN_CS_SLEEP));
+    check_modes(CAN_CS_SLEEP, CANIF_OFFLINE);
+    TEST_ASSERT_FALSE(Aosar_HostCanBusOff(id));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            CanIf_SetControllerMode(id, CAN_CS_STARTED));
+    check_modes(CAN_CS_SLEEP, CANIF_OFFLINE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetControllerMode(id, CAN_CS_STOPPED));
+    check_modes(CAN_CS_STOPPED, CANIF_TX_OFFLINE);
+    TEST_ASSERT_TRUE(host_comm_start());
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetPduMode(id, CANIF_ONLINE));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            CanIf_SetControllerMode(id, CAN_CS_SLEEP));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            CanIf_SetControllerMode(id, CAN_CS_STARTED));
+    check_modes(CAN_CS_STARTED, CANIF_ONLINE);
+}
+
 static void test_stop_discards_pending_writes(void)
 {
     uint8 data = 0x11u;
@@ -164,7 +204,10 @@ static void test_stop_discards_pending_writes(void)
     TEST_ASSERT_EQUAL_UINT8(E_OK, Can_Write(CANIF_HTH, &request));
     TEST_ASSERT_TRUE(host_rx_stop());
     TEST_ASSERT_EQUAL_UINT8(CAN_BUSY, Can_Write(CANIF_HTH, &request));
+    TEST_ASSERT_FALSE(Aosar_HostCanBusOff(1u));
     TEST_ASSERT_TRUE(host_comm_bus_off());
+    check_modes(CAN_CS_STOPPED, CANIF_TX_OFFLINE);
+    TEST_ASSERT_FALSE(Aosar_HostCanBusOff(CANIF_CONTROLLER_ID));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Can_Write(CANIF_HTH, &request));
     TEST_ASSERT_TRUE(host_comm_recover_controller());
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
@@ -190,6 +233,7 @@ int main(void)
     RUN_TEST(test_busy_preserves_the_borrowed_frame_copy);
     RUN_TEST(test_rejection_leaves_mailbox_empty);
     RUN_TEST(test_fd_uses_the_next_wire_length_and_zero_padding);
+    RUN_TEST(test_logical_sleep_requires_stop_before_start);
     RUN_TEST(test_stop_discards_pending_writes);
     return UNITY_END();
 }

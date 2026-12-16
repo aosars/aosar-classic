@@ -27,21 +27,21 @@ returns the value in a `uint16` and preserves the output on rejection.
    callback returns `HOST_COMM_BAD_CONFIG`. A device in use returns
    `HOST_COMM_DRIVER_BUSY`. In both cases detach hooks, preserve device state
    and observations, and allow retry.
-2. **Initialize** — With the controller stopped, initialize PduR → LSduR →
-   CanSM → Com → CanIf. Prepare [network management](network-management.md)
+2. **Initialize** — Initialize PduR → LSduR → CanSM → Com → Can → CanIf.
+   Prepare [network management](network-management.md)
    before opening ingress if used. Standard init services return
    `void`. A development stop cannot return to a rollback path. From ready,
    open ingress only after controller start and a receive-capable PDU mode.
 3. **Stop and resume** — A requested stop only closes ingress. Bus-off
-   signals `CAN_CS_STOPPED` even when ingress is closed.
+   reaches `CanIf_ControllerBusOff` even when ingress is closed.
    `host_comm_recover_controller` restores `CAN_CS_STARTED` and selects
    `CANIF_TX_OFFLINE`. Only `host_rx_resume` reopens ingress. This mode
    permits reception, so ingress needs
    an independent gate ([CanIf §7.19.2](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=56),
    `SWS_CANIF_00864`, `SWS_CANIF_00866`, `SWS_CANIF_00489`).
 4. **Tear down** — Close ingress, stop the controller and drain callbacks.
-   Call `CanIf_DeInit`
-   and `Com_DeInit`, release the device and detach Det hooks
+   Call `CanIf_DeInit`, `Can_DeInit` and `Com_DeInit` in order. Release the
+   device and detach Det hooks
    ([SWS_BSW_00231][deinit]). PduR and LSduR have
    no deinit service. Reuse their immutable routes within a process and start
    a fresh process for a full reset.

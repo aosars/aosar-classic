@@ -22,15 +22,15 @@
    申请设备前核对控制器、HRH 和已配置的超时回调。
    资源不匹配或缺少回调时返回 `HOST_COMM_BAD_CONFIG`，
    设备占用返回 `HOST_COMM_DRIVER_BUSY`。两者均解除钩子、保持设备原状并允许重试，保留观察记录。
-2. **初始化**　控制器停机时按 PduR → LSduR → CanSM → Com → CanIf 初始化。
+2. **初始化**　按 PduR → LSduR → CanSM → Com → Can → CanIf 初始化。
    启用[网络管理](network-management.zh-CN.md)时，在开放输入前完成对应初始化。
    标准初始化服务返回 `void`，开发错误终止后没有回滚路径。进入待启动后，
    确认控制器已启动且 PDU 模式允许接收才开放输入。
-3. **停收与恢复**　主动停收只关闭输入。即使已经停收，Bus-off 仍通知 `CAN_CS_STOPPED`。
+3. **停收与恢复**　主动停收只关闭输入。即使已停收，驱动仍经 `CanIf_ControllerBusOff` 上报故障。
    `host_comm_recover_controller` 恢复 `CAN_CS_STARTED` 并设置 `CANIF_TX_OFFLINE`，
    仅由 `host_rx_resume` 重新开放输入。该模式允许接收，因此输入开关独立于 PDU 模式（[CanIf §7.19.2](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=56)，
    `SWS_CANIF_00864`、`SWS_CANIF_00866`、`SWS_CANIF_00489`）。
-4. **拆除**　关闭输入，停止控制器，等待回调结束，调用 `CanIf_DeInit` 和 `Com_DeInit`，
+4. **拆除**　关闭输入，停止控制器，等待回调结束，依次调用 `CanIf_DeInit`、`Can_DeInit` 和 `Com_DeInit`，
    释放设备并解除 Det 钩子（[SWS_BSW_00231][deinit]）。
    PduR 和 LSduR 没有反初始化服务，进程内复用只读路由，完整复位需新进程。
 

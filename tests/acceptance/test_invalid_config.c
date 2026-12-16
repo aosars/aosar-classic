@@ -69,6 +69,12 @@ void CanSM_ControllerModeIndication(uint8 ControllerId,
     unexpected_call = TRUE;
 }
 
+void CanSM_ControllerBusOff(uint8 ControllerId)
+{
+    (void)ControllerId;
+    unexpected_call = TRUE;
+}
+
 void trace_lsdur(PduIdType id, const PduInfoType *pdu)
 {
     (void)id;

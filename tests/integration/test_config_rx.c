@@ -27,8 +27,7 @@
 #include "host_comm.h"
 #include "unity.h"
 
-static host_can_device device = { CANIF_CONTROLLER_ID, CANIF_HRH_COUNT,
-                                  CAN_CS_UNINIT };
+static host_can_device device = { CANIF_CONTROLLER_ID, CANIF_HRH_COUNT };
 
 void setUp(void)
 {

@@ -8,6 +8,7 @@
 
 #include "host_can.h"
 
+#include "Can.h"
 #include "Can_GeneralTypes.h"
 #include "ComStack_Types.h"
 #include "Std_Types.h"
@@ -15,8 +16,11 @@
 boolean host_can_decode(const host_can_device *device,
                         const host_can_frame *frame, PduInfoType *pdu)
 {
+    Can_ControllerStateType mode;
+
     if (device == NULL_PTR || frame == NULL_PTR || pdu == NULL_PTR ||
-        device->mode != CAN_CS_STARTED ||
+        Can_GetControllerMode(device->controller, &mode) != E_OK ||
+        mode != CAN_CS_STARTED ||
         frame->mailbox.ControllerId != device->controller ||
         frame->format != HOST_CAN_STANDARD_DATA ||
         frame->mailbox.CanId > 0x7FFu || frame->dlc > 15u ||

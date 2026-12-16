@@ -6,6 +6,7 @@
  * @brief Check filtering and signal reads through the four linked modules.
  */
 
+#include "Can.h"
 #include "CanIf.h"
 #include "CanSM.h"
 #include "CanSM_CanIf.h"
@@ -33,15 +34,17 @@
 void setUp(void)
 {
     Com_Init(NULL_PTR);
+    Can_Init(NULL_PTR);
     CanIf_Init(NULL_PTR);
-    CanIf_ControllerModeIndication(0u, CAN_CS_STARTED);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetControllerMode(0u, CAN_CS_STARTED));
     TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetPduMode(0u, CANIF_TX_OFFLINE));
 }
 
 void tearDown(void)
 {
-    CanIf_ControllerModeIndication(0u, CAN_CS_STOPPED);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetControllerMode(0u, CAN_CS_STOPPED));
     CanIf_DeInit();
+    Can_DeInit();
     end_com_case(__LINE__);
 }
 
@@ -127,6 +130,9 @@ int main(int argc, char **argv)
         if (strcmp(argv[1], "uninit") == 0) {
             CanIf_Init(NULL_PTR);
             CanIf_ControllerModeIndication(0u, CAN_CS_STARTED);
+        } else if (strcmp(argv[1], "bus-off") == 0) {
+            CanIf_Init(NULL_PTR);
+            CanIf_ControllerBusOff(0u);
         } else if (strcmp(argv[1], "controller") == 0) {
             CanSM_Init(NULL_PTR);
             CanSM_ControllerModeIndication(1u, CAN_CS_STARTED);

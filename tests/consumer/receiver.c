@@ -9,6 +9,7 @@
 #include "receiver.h"
 
 #include "Aosar_HostCan.h"
+#include "Can.h"
 #include "CanIf.h"
 #include "CanSM.h"
 #include "CanIf_Cfg.h"
@@ -56,10 +57,10 @@ int receiver_start(void)
     if (Com_GetStatus() != COM_INIT) {
         return 1;
     }
+    Can_Init(NULL_PTR);
     CanIf_Init(NULL_PTR);
-    Aosar_HostCanSetMode(CAN_CS_STARTED);
-    CanIf_ControllerModeIndication(CANIF_CONTROLLER_ID, CAN_CS_STARTED);
-    if (CanIf_SetPduMode(CANIF_CONTROLLER_ID, CANIF_TX_OFFLINE) != E_OK) {
+    if (CanIf_SetControllerMode(CANIF_CONTROLLER_ID, CAN_CS_STARTED) != E_OK ||
+        CanIf_SetPduMode(CANIF_CONTROLLER_ID, CANIF_TX_OFFLINE) != E_OK) {
         return 1;
     }
     if (!signals_match(0u, 0u, 0x42u)) {

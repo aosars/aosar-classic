@@ -163,7 +163,7 @@ if(ecu_dir STREQUAL "${config_root}/host")
         AOSAR::LSduR AOSAR::PduR ${com_support}
     )
     add_host_test(test_canif_com canif_com_receive integration/test_canif_com.c
-        ${comm_targets} test_schm_binding ${rx_support}
+        ${comm_targets} aosar_host_can test_schm_binding ${rx_support}
     )
     add_stop_test(cansm test_canif_com)
 elseif(ecu_dir STREQUAL "${config_root}/host-three")

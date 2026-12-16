@@ -16,7 +16,7 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 The 548 distinct entries cover 178 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 33 bindings count each definition once, even with several instances.
+The 39 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
@@ -24,11 +24,11 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Com | 139 | 58 | 9 | 34 | 18 | 0 | 82 | 0 | 5 |
 | PduR | 70 | 16 | 4 | 22 | 2 | 0 | 43 | 0 | 3 |
 | LSduR | 93 | 8 | 4 | 28 | 23 | 0 | 39 | 0 | 3 |
-| CanIf | 133 | 72 | 8 | 41 | 13 | 0 | 73 | 0 | 6 |
+| CanIf | 133 | 72 | 14 | 50 | 13 | 0 | 64 | 0 | 6 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 38 | 18 | 2 | 9 | 3 | 0 | 23 | 3 | 0 |
 | Shared | 39 | 0 | 0 | 15 | 16 | 0 | 6 | 2 | 0 |
-| Total | 548 | 178 | 33 | 166 | 82 | 0 | 273 | 8 | 19 |
+| Total | 548 | 178 | 39 | 175 | 82 | 0 | 264 | 8 | 19 |
 
 The CSV gives each requirement a status, the official PDF page and, where
 relevant, its interface, host symbol or ECUC name. The tables below summarize
@@ -174,10 +174,10 @@ intra-partition restriction before enabling a route.
 | I05 | P | [ECUC_CanIf_00598][I05] | FD receive, masks and extended IDs |
 | I06 | H | [SWS_CANIF_00005][I06] | Direct writes and Tx length |
 | I07 | H | [SWS_CANIF_00007][I07] | Confirmation and stop handling |
-| I08 | G | [SWS_CANIF_00003][I08] | Mode requests, getters and bus-off |
+| I08 | H | [SWS_CANIF_00003][I08] | Mode requests, getters and bus-off |
 | I09 | P | [SWS_CANIF_91006][I09] | Static configuration and errors |
 | I10 | N | [SWS_CANIF_00063][I10] | Buffering, truncation, active offline |
-| I11 | G | [SWS_CANIF_00194][I11] | Readback, polling and dynamic ID |
+| I11 | P | [SWS_CANIF_00194][I11] | Readback, polling and dynamic ID |
 | I12 | G | [SWS_CANIF_00883][I12] | Pull, zero copy and CAN XL |
 | I13 | G | [SWS_CANIF_00287][I13] | Transceiver, wakeup and PN |
 | I14 | G | [SWS_CANIF_91001][I14] | Error state, counters and bitrate |
@@ -196,13 +196,11 @@ FD reception tests for short frames and payloads up to 64 bytes.
 be pending. A busy mailbox produces no new confirmation. The 1-byte
 minimum is a host restriction. Active offline mode is disabled.
 
-I07 covers failure once per pending request on entry to
-`CAN_CS_STOPPED`. The [host simulation][host] exercises that transition.
-I17 forwards `CanIf_ControllerModeIndication` to CanSM after local
-processing. The simulation does not deliver
-`CanIf_ControllerBusOff`. Test [mode propagation][mode] separately from
-[bus-off delivery][bus], recovery and stale completions.
-Real controller requests and reads must agree with those indications.
+The [host][host] requests and queries controller modes through CanIf.
+I08 and I17 forward [`CanIf_ControllerBusOff`][bus] and
+[`CanIf_ControllerModeIndication`][mode] to CanSM separately.
+I07 fails each pending write once on stop. I11 supports only confirmation
+polling since start. [Automatic recovery](cansm.md) remains open.
 
 ## Det
 
@@ -299,7 +297,7 @@ tables. They do not validate object-only reconfiguration.
 
 ## Recommended order
 
-1. Complete I08 and CanSM bus-off recovery. Verify controller events,
+1. Implement CanSM transitions and bus-off recovery. Verify controller events,
    transmission failures and Com timeouts independently.
 2. Extend I05 to FD reception and C06 to reception monitoring.
 3. Close D06 and S05 before multitasking or hardware acceptance. Revisit

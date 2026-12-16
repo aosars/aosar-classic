@@ -45,6 +45,7 @@ function(add_rx_suite mode suffix)
     )
     target_link_libraries(test_invalid_config_${mode} PRIVATE
         ${modules} AOSAR::Det aosar_comm_headers aosar_comm_layouts
+        aosar_host_can
     )
 
     aosar_add_comm(rx_cansm_${mode} CanSM ${config})

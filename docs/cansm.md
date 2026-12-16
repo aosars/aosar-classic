@@ -4,9 +4,9 @@ English | [简体中文](cansm.zh-CN.md) | [Architecture](architecture.md) |
 [Configuration](bsw-configuration.md#planned-cansm-networks) | [Roadmap](roadmap.md)
 
 This design follows AUTOSAR CP R26-11 [CanSM Figures 7.1–7.10][bsm].
-[CanSM](../bsw/communication/CanSM/src/CanSM.c) currently initializes and
-records controller modes. The [host fixture](../tests/support/host_comm.c)
-simulates a fault with a stop and manual restart. Automatic recovery is pending.
+The [host fixture](../tests/support/host_comm.c) injects bus-off through the
+driver and requests a manual restart through CanIf. [CanSM](../bsw/communication/CanSM/src/CanSM.c)
+records controller modes, including bus-off stops. Automatic recovery is pending.
 
 ## Execution and interfaces
 

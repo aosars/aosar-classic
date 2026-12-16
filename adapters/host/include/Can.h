@@ -3,7 +3,7 @@
 
 /**
  * @file Can.h
- * @brief Declare the host CAN driver entry point used by CanIf.
+ * @brief Control the serial host CAN driver and its transmit mailbox.
  */
 
 #ifndef CAN_H
@@ -11,6 +11,49 @@
 
 #include "Can_GeneralTypes.h"
 #include "Std_Types.h"
+
+/** @brief Opaque CAN configuration. The host uses pre-compile settings. */
+typedef struct Can_ConfigType Can_ConfigType;
+
+/**
+ * @brief Initialize the single host controller in CAN_CS_STOPPED.
+ * @param[in] Config Pass NULL_PTR for pre-compile configuration.
+ * @pre The driver is uninitialized. Invalid or repeated calls do nothing.
+ * @see SWS_Can_00223, SWS_Can_00259
+ */
+void Can_Init(const Can_ConfigType *Config);
+
+/**
+ * @brief Release the inactive controller after callbacks have returned.
+ * @pre Stop the controller first. A running controller remains active.
+ * @see SWS_Can_91002
+ */
+void Can_DeInit(void);
+
+/**
+ * @brief Request a controller transition on the serial host.
+ * @param[in] Controller Configured controller handle.
+ * @param[in] Transition Start from stopped, stop from started or sleep,
+ *                       or enter logical sleep from stopped or sleep.
+ * @retval E_OK The host indicated the reached mode before returning.
+ * @retval E_NOT_OK Invalid handle, transition or callback reentry.
+ * @note A stop cancels the mailbox before notifying CanIf.
+ * @see SWS_Can_00230, SWS_Can_00282
+ */
+Std_ReturnType Can_SetControllerMode(uint8 Controller,
+                                     Can_ControllerStateType Transition);
+
+/**
+ * @brief Read the actual mode of the host controller.
+ * @param[in] Controller Configured controller handle.
+ * @param[out] ControllerModePtr Non-null storage for the current mode.
+ * @retval E_OK Mode stored.
+ * @retval E_NOT_OK Invalid input or inactive driver. Output unchanged.
+ * @see SWS_Can_91014
+ */
+Std_ReturnType
+Can_GetControllerMode(uint8 Controller,
+                      Can_ControllerStateType *ControllerModePtr);
 
 /**
  * @brief Request a non-blocking write to one transmit mailbox.

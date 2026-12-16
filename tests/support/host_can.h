@@ -34,12 +34,11 @@ typedef struct
     size_t capacity;        /**< Readable bytes available at data. */
 } host_can_frame;
 
-/** @brief Test-owned device. Only the fixture changes mode while attached. */
+/** @brief Test-owned resources. The host driver owns the controller mode. */
 typedef struct
 {
-    uint8 controller;             /**< Configured controller handle. */
-    uint16 hrh_count;             /**< All HRHs, including unused ones. */
-    Can_ControllerStateType mode; /**< CAN_CS_UNINIT indicates a free device. */
+    uint8 controller; /**< Configured controller handle. */
+    uint16 hrh_count; /**< All HRHs, including unused ones. */
 } host_can_device;
 
 /**

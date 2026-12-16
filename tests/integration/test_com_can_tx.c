@@ -9,7 +9,6 @@
 #include "Aosar_HostCan.h"
 #include "CanIf.h"
 #include "CanIf_Cfg.h"
-#include "Can_GeneralTypes.h"
 #include "Com.h"
 #include "Com_Cfg.h"
 #include "SchM_Com.h"
@@ -19,8 +18,7 @@
 #include "host_comm.h"
 #include "unity.h"
 
-static host_can_device device = { CANIF_CONTROLLER_ID, CANIF_HRH_COUNT,
-                                  CAN_CS_UNINIT };
+static host_can_device device = { CANIF_CONTROLLER_ID, CANIF_HRH_COUNT };
 
 void setUp(void)
 {

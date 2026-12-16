@@ -11,6 +11,7 @@
 #include "host_can.h"
 
 #include "Aosar_HostCan.h"
+#include "Can.h"
 #include "Can_GeneralTypes.h"
 #include "CanIf.h"
 #include "CanSM.h"
@@ -46,11 +47,12 @@ static boolean host_comm_busy(void)
     return fixture.busy || Aosar_HostCanIsConfirming();
 }
 
-static void set_controller_mode(Can_ControllerStateType mode)
+static boolean controller_in_mode(Can_ControllerStateType expected)
 {
-    fixture.device->mode = mode;
-    Aosar_HostCanSetMode(mode);
-    CanIf_ControllerModeIndication(fixture.device->controller, mode);
+    Can_ControllerStateType mode;
+
+    return CanIf_GetControllerMode(fixture.device->controller, &mode) == E_OK &&
+           mode == expected;
 }
 
 host_comm_result host_comm_prepare(host_can_device *device,
@@ -67,7 +69,8 @@ host_comm_result host_comm_prepare(host_can_device *device,
         Det_Init(NULL_PTR);
         return HOST_COMM_BAD_CONFIG;
     }
-    if (device->mode != CAN_CS_UNINIT) {
+    Can_ControllerStateType mode;
+    if (Can_GetControllerMode(device->controller, &mode) == E_OK) {
         Det_Init(NULL_PTR);
         return HOST_COMM_DRIVER_BUSY;
     }
@@ -92,8 +95,7 @@ host_comm_result host_comm_prepare(host_can_device *device,
     }
 
     fixture.device = device;
-    device->mode = CAN_CS_STOPPED;
-    Aosar_HostCanSetMode(device->mode);
+    Can_Init(NULL_PTR);
     CanIf_Init(NULL_PTR);
     return HOST_COMM_PREPARED;
 }
@@ -119,12 +121,13 @@ static boolean start_controller(void)
     const uint8 controller = fixture.device->controller;
 
     fixture.busy = TRUE;
-    set_controller_mode(CAN_CS_STARTED);
-    const Std_ReturnType result =
-        CanIf_SetPduMode(controller, CANIF_TX_OFFLINE);
+    Std_ReturnType result = CanIf_SetControllerMode(controller, CAN_CS_STARTED);
 
-    if (result != E_OK) {
-        set_controller_mode(CAN_CS_STOPPED);
+    if (result == E_OK) {
+        result = CanIf_SetPduMode(controller, CANIF_TX_OFFLINE);
+        if (result != E_OK) {
+            (void)CanIf_SetControllerMode(controller, CAN_CS_STOPPED);
+        }
     }
     fixture.busy = FALSE;
     return result == E_OK;
@@ -167,23 +170,24 @@ boolean host_comm_bus_off(void)
 {
     /* A running controller can go bus-off even with ingress closed. */
     if (host_comm_busy() || fixture.device == NULL_PTR ||
-        fixture.device->mode != CAN_CS_STARTED) {
+        !controller_in_mode(CAN_CS_STARTED)) {
         return FALSE;
     }
 
+    /* Observers of a failed write must already see closed ingress. */
+    fixture.busy = TRUE;
     fixture.ingress_open = FALSE;
     fixture.reason = HOST_RX_BUS_OFF;
-    fixture.busy = TRUE;
-    set_controller_mode(CAN_CS_STOPPED);
+    const boolean stopped = Aosar_HostCanBusOff(fixture.device->controller);
     fixture.busy = FALSE;
-    return TRUE;
+    return stopped;
 }
 
 boolean host_comm_recover_controller(void)
 {
     if (host_comm_busy() || host_rx_status() != HOST_RX_STOPPED ||
         fixture.reason != HOST_RX_BUS_OFF ||
-        fixture.device->mode != CAN_CS_STOPPED) {
+        !controller_in_mode(CAN_CS_STOPPED)) {
         return FALSE;
     }
 
@@ -194,7 +198,7 @@ boolean host_comm_recover_controller(void)
 boolean host_rx_resume(void)
 {
     if (host_comm_busy() || host_rx_status() != HOST_RX_STOPPED ||
-        fixture.device->mode != CAN_CS_STARTED) {
+        !controller_in_mode(CAN_CS_STARTED)) {
         return FALSE;
     }
     fixture.reason = HOST_RX_NO_STOP;
@@ -212,13 +216,16 @@ boolean host_comm_teardown(void)
      * modules. Det remains attached until all module calls have finished. */
     fixture.busy = TRUE;
     fixture.ingress_open = FALSE;
-    if (fixture.device->mode == CAN_CS_STARTED) {
-        set_controller_mode(CAN_CS_STOPPED);
+    if (controller_in_mode(CAN_CS_STARTED) &&
+        CanIf_SetControllerMode(fixture.device->controller, CAN_CS_STOPPED) !=
+            E_OK) {
+        fixture.busy = FALSE;
+        return FALSE;
     }
     CanIf_DeInit();
+    Can_DeInit();
     Com_DeInit();
     Det_Init(NULL_PTR);
-    fixture.device->mode = CAN_CS_UNINIT;
     fixture.device = NULL_PTR;
     fixture.reason = HOST_RX_NO_STOP;
     fixture.busy = FALSE;

@@ -33,6 +33,9 @@ typedef struct
     boolean Initialized; /**< Init completed for this channel. */
     Can_ControllerStateType ControllerMode; /**< Last controller state. */
     CanIf_PduModeType PduMode; /**< Current Rx and Tx permissions. */
+#if CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON
+    CanIf_NotifStatusType TxConfirmation; /**< Success latched for polling. */
+#endif /* CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON */
 #if CANIF_TX_PDU_COUNT > 0u
     /* A callback exists only for an accepted request. Receive-only users
      * can link the channel without a transmit callback implementation. */

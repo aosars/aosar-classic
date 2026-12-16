@@ -4,8 +4,8 @@
 [配置](bsw-configuration.zh-CN.md#cansm-网络配置设计) | [路线图](roadmap.zh-CN.md)
 
 本文按 AUTOSAR CP R26-11 [CanSM 图 7.1 至 7.10][bsm] 定义目标行为。
-当前 [CanSM](../bsw/communication/CanSM/src/CanSM.c) 仅初始化并记录控制器模式。
-[主机夹具](../tests/support/host_comm.c)用停止和手动重启模拟故障，尚未实现自动恢复。
+[主机夹具](../tests/support/host_comm.c)通过驱动注入 Bus-off，再经 CanIf 手动重启。
+[CanSM](../bsw/communication/CanSM/src/CanSM.c) 记录控制器模式及故障停机，尚未实现自动恢复。
 
 ## 执行与接口
 

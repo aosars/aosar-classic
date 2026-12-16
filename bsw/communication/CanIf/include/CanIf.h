@@ -11,6 +11,7 @@
 
 #include "Aosar_Version.h" /* IWYU pragma: export */
 
+#include "CanIf_Cfg.h"
 #include "Can_GeneralTypes.h"
 #include "ComStack_Types.h"
 #include "Std_Types.h"
@@ -53,6 +54,16 @@ typedef enum
 } CanIf_PduModeType;
 
 /**
+ * @brief Controller confirmation history.
+ * @see SWS_CANIF_00201
+ */
+typedef enum
+{
+    CANIF_NO_NOTIFICATION = 0x00,   /**< No completed write since start. */
+    CANIF_TX_RX_NOTIFICATION = 0x01 /**< A write completed since start. */
+} CanIf_NotifStatusType;
+
+/**
  * @brief Validate the frame tables and set the channel offline.
  *
  * @param[in] ConfigPtr Pass NULL_PTR to select the pre-compile table.
@@ -72,6 +83,47 @@ void CanIf_Init(const CanIf_ConfigType *ConfigPtr);
  * @see SWS_CANIF_91002
  */
 void CanIf_DeInit(void);
+
+/**
+ * @brief Request a driver transition without assuming completion.
+ * @param[in] ControllerId Configured controller handle.
+ * @param[in] ControllerMode CAN_CS_STARTED, CAN_CS_STOPPED or CAN_CS_SLEEP.
+ * @retval E_OK Request accepted. The indication may arrive before return.
+ * @retval E_NOT_OK Invalid request or driver rejection.
+ * @note Stop blocks writes and sleep blocks both directions. Starting
+ *       does not select CANIF_ONLINE. Serialize requests per controller.
+ * @warning Invalid handles, modes and pre-init calls terminate through
+ *          Det when development checks are enabled.
+ * @see SWS_CANIF_00003, SWS_CANIF_00865, SWS_CANIF_00866
+ */
+Std_ReturnType CanIf_SetControllerMode(uint8 ControllerId,
+                                       Can_ControllerStateType ControllerMode);
+
+/**
+ * @brief Query the current driver mode on the serial task.
+ * @param[in] ControllerId Configured controller handle.
+ * @param[out] ControllerModePtr Non-null storage for the actual mode.
+ * @retval E_OK Driver supplied the mode.
+ * @retval E_NOT_OK Invalid request or unavailable driver. Output unchanged.
+ * @warning Invalid handles, null outputs and pre-init calls terminate through
+ *          Det when development checks are enabled.
+ * @see SWS_CANIF_00229
+ */
+Std_ReturnType
+CanIf_GetControllerMode(uint8 ControllerId,
+                        Can_ControllerStateType *ControllerModePtr);
+
+/**
+ * @brief Close outstanding writes and forward a driver bus-off event.
+ * @param[in] ControllerId Configured controller that has stopped.
+ * @pre The driver has canceled the mailbox. Serialize controller events.
+ * @note Notify the configured upper layer even if transmission was blocked.
+ *       Invalid indications leave the channel unchanged.
+ * @warning Invalid handles and pre-init calls terminate through
+ *          Det when development checks are enabled.
+ * @see SWS_CANIF_00218, SWS_CANIF_00724
+ */
+void CanIf_ControllerBusOff(uint8 ControllerId);
 
 /**
  * @brief Record a controller transition confirmed by the driver.
@@ -104,6 +156,33 @@ void CanIf_ControllerModeIndication(uint8 ControllerId,
  */
 Std_ReturnType CanIf_SetPduMode(uint8 ControllerId,
                                 CanIf_PduModeType PduModeRequest);
+
+/**
+ * @brief Read the PDU mode independently of the controller mode.
+ * @param[in] ControllerId Configured controller handle.
+ * @param[out] PduModePtr Non-null storage for the current PDU mode.
+ * @retval E_OK Mode stored.
+ * @retval E_NOT_OK Invalid request or uninitialized CanIf. Output unchanged.
+ * @warning Invalid handles, null outputs and pre-init calls terminate through
+ *          Det when development checks are enabled.
+ * @see SWS_CANIF_00009
+ */
+Std_ReturnType CanIf_GetPduMode(uint8 ControllerId,
+                                CanIf_PduModeType *PduModePtr);
+
+#if CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON
+/**
+ * @brief Poll successful writes without consuming the result.
+ * @param[in] ControllerId Configured controller handle.
+ * @retval CANIF_TX_RX_NOTIFICATION A write completed since the last start.
+ * @retval CANIF_NO_NOTIFICATION No completion or invalid request.
+ * @note Call at task level. A stop or bus-off clears the history.
+ * @warning Invalid handles and pre-init calls terminate through
+ *          Det when development checks are enabled.
+ * @see SWS_CANIF_00734, SWS_CANIF_00739
+ */
+CanIf_NotifStatusType CanIf_GetTxConfirmationState(uint8 ControllerId);
+#endif /* CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON */
 
 /**
  * @brief Filter a received frame and dispatch a match to LSduR.

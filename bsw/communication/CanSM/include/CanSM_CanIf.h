@@ -26,4 +26,14 @@
 void CanSM_ControllerModeIndication(uint8 ControllerId,
                                     Can_ControllerStateType ControllerMode);
 
+/**
+ * @brief Record a bus-off stop without starting network recovery.
+ * @param[in] ControllerId CanIf controller handle.
+ * @pre Initialize CanSM and serialize events for the same controller.
+ * @warning With development checks enabled, invalid handles and calls
+ *          before initialization terminate through Det.
+ * @see SWS_CanSM_00064, SWS_CanSM_00638
+ */
+void CanSM_ControllerBusOff(uint8 ControllerId);
+
 #endif /* CANSM_CANIF_H */

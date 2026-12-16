@@ -28,8 +28,7 @@
 #define BODY   NmConf_NmChannelConfig_Body
 #define LEGACY NmConf_NmChannelConfig_Legacy
 
-static host_can_device device = { CANIF_CONTROLLER_ID, CANIF_HRH_COUNT,
-                                  CAN_CS_UNINIT };
+static host_can_device device = { CANIF_CONTROLLER_ID, CANIF_HRH_COUNT };
 static unsigned wakeups;
 static unsigned failures;
 static Nm_ModeType last_mode;

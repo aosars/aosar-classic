@@ -24,6 +24,7 @@
 /** @name Service IDs for development reports
  * @{ */
 #define CANSM_SID_INIT            0x00u
+#define CANSM_SID_BUS_OFF         0x04u
 #define CANSM_SID_CONTROLLER_MODE 0x07u
 /** @} */
 
@@ -67,23 +68,37 @@ void CanSM_Init(const CanSM_ConfigType *ConfigPtr)
     CanSM_Initialized = TRUE;
 }
 
-void CanSM_ControllerModeIndication(uint8 ControllerId,
-                                    Can_ControllerStateType ControllerMode)
+static void CanSM_RecordMode(uint8 controllerId, Can_ControllerStateType mode,
+                             uint8 serviceId)
 {
+#if CANSM_DEV_ERROR_DETECT != STD_ON
+    (void)serviceId;
+#endif /* CANSM_DEV_ERROR_DETECT != STD_ON */
     if (!CanSM_Initialized) {
-        CANSM_REPORT(CANSM_SID_CONTROLLER_MODE, CANSM_E_UNINIT);
+        CANSM_REPORT(serviceId, CANSM_E_UNINIT);
         return;
     }
 
     /* CanIf IDs need not be dense. Only main-function processing may
      * perform network state machine effects (SWS_CanSM_00428). */
     for (uint32 i = 0u; i < CANSM_CONTROLLER_COUNT; ++i) {
-        if (CanSM_ControllerIds[i] == ControllerId) {
-            CanSM_ControllerModes[i] = ControllerMode;
+        if (CanSM_ControllerIds[i] == controllerId) {
+            CanSM_ControllerModes[i] = mode;
             return;
         }
     }
-    CANSM_REPORT(CANSM_SID_CONTROLLER_MODE, CANSM_E_PARAM_CONTROLLER);
+    CANSM_REPORT(serviceId, CANSM_E_PARAM_CONTROLLER);
+}
+
+void CanSM_ControllerModeIndication(uint8 ControllerId,
+                                    Can_ControllerStateType ControllerMode)
+{
+    CanSM_RecordMode(ControllerId, ControllerMode, CANSM_SID_CONTROLLER_MODE);
+}
+
+void CanSM_ControllerBusOff(uint8 ControllerId)
+{
+    CanSM_RecordMode(ControllerId, CAN_CS_STOPPED, CANSM_SID_BUS_OFF);
 }
 
 #define CANSM_STOP_SEC_CODE

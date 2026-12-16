@@ -14,6 +14,7 @@
 #include "CanIf_TxConfig.h"
 #include "LSduR_Cfg.h"
 
+#include "Can.h"
 #include "Can_GeneralTypes.h"
 #include "ComStack_Types.h"
 #include "Std_Types.h"
@@ -23,11 +24,16 @@
 
 /** @name Service IDs used in CanIf development and runtime reports
  * @{ */
-#define CANIF_SID_INIT            0x01u
-#define CANIF_SID_DEINIT          0x02u
-#define CANIF_SID_SET_PDU_MODE    0x09u
-#define CANIF_SID_RX_INDICATION   0x14u
-#define CANIF_SID_CONTROLLER_MODE 0x17u
+#define CANIF_SID_INIT                0x01u
+#define CANIF_SID_DEINIT              0x02u
+#define CANIF_SID_SET_CONTROLLER_MODE 0x03u
+#define CANIF_SID_GET_CONTROLLER_MODE 0x04u
+#define CANIF_SID_SET_PDU_MODE        0x09u
+#define CANIF_SID_GET_PDU_MODE        0x0Au
+#define CANIF_SID_RX_INDICATION       0x14u
+#define CANIF_SID_BUS_OFF             0x16u
+#define CANIF_SID_CONTROLLER_MODE     0x17u
+#define CANIF_SID_GET_TX_CONFIRMATION 0x19u
 /** @} */
 
 /* Extended and FD flags in Can_IdType. */
@@ -92,6 +98,13 @@ void CanIf_FinishTx(PduIdType id, Std_ReturnType result)
         return;
     }
     CanIf_Channel.Pending[id] = 0;
+#if CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON
+    /* Track the hardware confirmation even if PDU mode suppresses the
+     * upper callback. Ignore unmatched and failed writes (SWS_CANIF_00740). */
+    if (result == E_OK && CanIf_Channel.ControllerMode == CAN_CS_STARTED) {
+        CanIf_Channel.TxConfirmation = CANIF_TX_RX_NOTIFICATION;
+    }
+#endif /* CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON */
     if (result == E_NOT_OK || CanIf_Channel.PduMode == CANIF_ONLINE) {
         notify(CanIf_TxPdus[id].ConfirmationId, result);
     }
@@ -119,51 +132,149 @@ void CanIf_DeInit(void)
     CanIf_ResetChannel();
 }
 
+static boolean CanIf_CheckController(uint8 controllerId, uint8 serviceId)
+{
+#if CANIF_DEV_ERROR_DETECT != STD_ON
+    (void)serviceId;
+#endif /* CANIF_DEV_ERROR_DETECT != STD_ON */
+    if (!CanIf_Channel.Initialized) {
+        CANIF_REPORT(serviceId, CANIF_E_UNINIT);
+        return FALSE;
+    }
+    if (controllerId != CANIF_CONTROLLER_ID) {
+        CANIF_REPORT(serviceId, CANIF_E_PARAM_CONTROLLERID);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+static boolean CanIf_IsControllerMode(Can_ControllerStateType mode)
+{
+    return mode == CAN_CS_STARTED || mode == CAN_CS_STOPPED ||
+           mode == CAN_CS_SLEEP;
+}
+
+Std_ReturnType CanIf_SetControllerMode(uint8 ControllerId,
+                                       Can_ControllerStateType ControllerMode)
+{
+    if (!CanIf_CheckController(ControllerId, CANIF_SID_SET_CONTROLLER_MODE)) {
+        return E_NOT_OK;
+    }
+    if (!CanIf_IsControllerMode(ControllerMode)) {
+        CANIF_REPORT(CANIF_SID_SET_CONTROLLER_MODE, CANIF_E_PARAM_CTRLMODE);
+        return E_NOT_OK;
+    }
+
+    /* The driver may indicate the transition inline. Only an indication
+     * or bus-off changes the controller state (SWS_CANIF_00308). */
+    const CanIf_PduModeType previous = CanIf_Channel.PduMode;
+
+    if (ControllerMode == CAN_CS_SLEEP) {
+        CanIf_Channel.PduMode = CANIF_OFFLINE;
+    } else if (ControllerMode == CAN_CS_STOPPED) {
+        CanIf_Channel.PduMode = CANIF_TX_OFFLINE;
+    }
+    if (Can_SetControllerMode(ControllerId, ControllerMode) != E_OK) {
+        CanIf_Channel.PduMode = previous;
+        return E_NOT_OK;
+    }
+    return E_OK;
+}
+
+Std_ReturnType
+CanIf_GetControllerMode(uint8 ControllerId,
+                        Can_ControllerStateType *ControllerModePtr)
+{
+    if (!CanIf_CheckController(ControllerId, CANIF_SID_GET_CONTROLLER_MODE)) {
+        return E_NOT_OK;
+    }
+    if (ControllerModePtr == NULL_PTR) {
+        CANIF_REPORT(CANIF_SID_GET_CONTROLLER_MODE, CANIF_E_PARAM_POINTER);
+        return E_NOT_OK;
+    }
+    return Can_GetControllerMode(ControllerId, ControllerModePtr);
+}
+
+static void CanIf_HandleStop(void)
+{
+    /* Block new writes and invalidate history before any upper callback
+     * can observe the stop (SWS_CANIF_00739). */
+    CanIf_Channel.ControllerMode = CAN_CS_STOPPED;
+    /* An unsolicited wake-up indication alone must not enable reception. */
+    if (CanIf_Channel.PduMode == CANIF_ONLINE) {
+        CanIf_Channel.PduMode = CANIF_TX_OFFLINE;
+    }
+#if CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON
+    CanIf_Channel.TxConfirmation = CANIF_NO_NOTIFICATION;
+#endif /* CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON */
+#if CANIF_TX_PDU_COUNT > 0u
+    for (uint32 id = 0u; id < CANIF_TX_PDU_COUNT; ++id) {
+        CanIf_FinishTx((PduIdType)id, E_NOT_OK);
+    }
+#endif /* CANIF_TX_PDU_COUNT > 0u */
+}
+
+void CanIf_ControllerBusOff(uint8 ControllerId)
+{
+    if (!CanIf_CheckController(ControllerId, CANIF_SID_BUS_OFF)) {
+        return;
+    }
+    CanIf_Channel.PduMode = CANIF_TX_OFFLINE;
+    CanIf_HandleStop();
+    CANIF_DISPATCH_USER_CTRL_BUS_OFF_NAME(ControllerId);
+}
+
 void CanIf_ControllerModeIndication(uint8 ControllerId,
                                     Can_ControllerStateType ControllerMode)
 {
-    if (!CanIf_Channel.Initialized) {
-        CANIF_REPORT(CANIF_SID_CONTROLLER_MODE, CANIF_E_UNINIT);
+    if (!CanIf_CheckController(ControllerId, CANIF_SID_CONTROLLER_MODE)) {
         return;
     }
-    if (ControllerId != CANIF_CONTROLLER_ID) {
-        CANIF_REPORT(CANIF_SID_CONTROLLER_MODE, CANIF_E_PARAM_CONTROLLERID);
-        return;
-    }
-    if (ControllerMode != CAN_CS_STARTED && ControllerMode != CAN_CS_STOPPED &&
-        ControllerMode != CAN_CS_SLEEP) {
+    if (!CanIf_IsControllerMode(ControllerMode)) {
         CANIF_REPORT(CANIF_SID_CONTROLLER_MODE, CANIF_E_PARAM_CTRLMODE);
         return;
     }
 
-    CanIf_Channel.ControllerMode = ControllerMode;
-    if (ControllerMode == CAN_CS_SLEEP) {
-        CanIf_Channel.PduMode = CANIF_OFFLINE;
-    } else if (ControllerMode == CAN_CS_STOPPED) {
-        if (CanIf_Channel.PduMode == CANIF_ONLINE) {
-            CanIf_Channel.PduMode = CANIF_TX_OFFLINE;
+    if (ControllerMode == CAN_CS_STOPPED) {
+        CanIf_HandleStop();
+    } else {
+        CanIf_Channel.ControllerMode = ControllerMode;
+        if (ControllerMode == CAN_CS_SLEEP) {
+            CanIf_Channel.PduMode = CANIF_OFFLINE;
         }
-#if CANIF_TX_PDU_COUNT > 0u
-        /* Block new writes before failure callbacks (SWS_CANIF_00739). */
-        for (uint32 id = 0u; id < CANIF_TX_PDU_COUNT; ++id) {
-            CanIf_FinishTx((PduIdType)id, E_NOT_OK);
-        }
-#endif /* CANIF_TX_PDU_COUNT > 0u */
     }
 
-    /* Publish only after the local mode and pending requests agree. */
     CANIF_DISPATCH_USER_CTRL_MODE_INDICATION_NAME(ControllerId, ControllerMode);
+}
+
+#if CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON
+CanIf_NotifStatusType CanIf_GetTxConfirmationState(uint8 ControllerId)
+{
+    if (!CanIf_CheckController(ControllerId, CANIF_SID_GET_TX_CONFIRMATION)) {
+        return CANIF_NO_NOTIFICATION;
+    }
+    return CanIf_Channel.TxConfirmation;
+}
+#endif /* CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON */
+
+Std_ReturnType CanIf_GetPduMode(uint8 ControllerId,
+                                CanIf_PduModeType *PduModePtr)
+{
+    if (!CanIf_CheckController(ControllerId, CANIF_SID_GET_PDU_MODE)) {
+        return E_NOT_OK;
+    }
+    if (PduModePtr == NULL_PTR) {
+        CANIF_REPORT(CANIF_SID_GET_PDU_MODE, CANIF_E_PARAM_POINTER);
+        return E_NOT_OK;
+    }
+    *PduModePtr = CanIf_Channel.PduMode;
+    return E_OK;
 }
 
 Std_ReturnType CanIf_SetPduMode(uint8 ControllerId,
                                 CanIf_PduModeType PduModeRequest)
 {
-    if (!CanIf_Channel.Initialized) {
-        CANIF_REPORT(CANIF_SID_SET_PDU_MODE, CANIF_E_UNINIT);
-        return E_NOT_OK;
-    }
-    if (ControllerId != CANIF_CONTROLLER_ID) {
-        CANIF_REPORT(CANIF_SID_SET_PDU_MODE, CANIF_E_PARAM_CONTROLLERID);
+    if (!CanIf_CheckController(ControllerId, CANIF_SID_SET_PDU_MODE)) {
         return E_NOT_OK;
     }
     if (PduModeRequest != CANIF_OFFLINE && PduModeRequest != CANIF_TX_OFFLINE &&

@@ -69,8 +69,8 @@ host_rx_stop_reason host_rx_reason(void);
 /**
  * @brief Start the ready controller and enable receive-only operation.
  * @retval TRUE Reception is running.
- * @retval FALSE Invalid state, busy fixture or rejected PDU mode request.
- *               In the last case the controller returns to stopped.
+ * @retval FALSE Busy, not ready, or controller start or PDU mode rejected.
+ *               PDU mode rejection triggers a stop request.
  */
 boolean host_comm_start(void);
 
@@ -90,7 +90,7 @@ boolean host_rx_stop(void);
 boolean host_comm_tick(void (*task)(void));
 
 /**
- * @brief Close ingress and report a stopped controller on simulated bus-off.
+ * @brief Close ingress and inject a bus-off event through the CAN driver.
  * @retval TRUE Both controller recovery and explicit resume are required.
  * @retval FALSE The fixture was busy or the controller was not started.
  */
@@ -121,7 +121,8 @@ boolean host_rx_resume(void);
 /**
  * @brief Close ingress, disable reads and release the device and Det hooks.
  * @retval TRUE The fixture is uninitialized. Immutable routes stay loaded.
- * @retval FALSE The fixture was busy or already uninitialized.
+ * @retval FALSE Busy or uninitialized, or the controller rejected the stop.
+ *               A rejected stop leaves ingress closed and the device attached.
  */
 boolean host_comm_teardown(void);
 

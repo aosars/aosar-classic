@@ -15,12 +15,21 @@
 #include "Std_Types.h" /* IWYU pragma: export */
 
 /**
- * @brief Upper-layer binding for confirmed modes.
- * @see SWS_CANIF_00691
+ * @brief CanIf controller callbacks.
+ * @see SWS_CANIF_00691, SWS_CANIF_00724
  */
 #define CANIF_CTRL_MODE_HEADER "CanSM_CanIf.h"
 #define CANIF_DISPATCH_USER_CTRL_MODE_INDICATION_NAME \
     CanSM_ControllerModeIndication
+#define CANIF_DISPATCH_USER_CTRL_BUS_OFF_NAME CanSM_ControllerBusOff
+
+/**
+ * @brief Keep confirmation history per controller.
+ * @see ECUC_CanIf_00733
+ */
+#ifndef CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT
+#define CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT STD_ON
+#endif /* !defined(CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) */
 
 /** @brief Development reports are off by default. */
 #ifndef CANIF_DEV_ERROR_DETECT
