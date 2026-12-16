@@ -81,6 +81,24 @@ FD 数据段 2 Mbit/s。仅将数据段改为 4 Mbit/s 可在线完成。切到 
 [`host-three`](network-management.zh-CN.md) 的两个 NM 通道共用一个控制器，
 用于协议和邮箱竞争测试。独立恢复验收将为两个网络分配不同控制器，另测一网多控制器。
 
+## Com 分组与接收超时配置
+
+[分组与监控契约](com-groups.zh-CN.md)计划采用 ECU 只读表，组状态和计数器由 Com 私有管理。
+
+- 每组只有一个方向。一个 I-PDU 可[引用多个组][groups]，拒绝重复引用、无效句柄和收发混组。
+  主机要求受接收监控的 I-PDU 至少属于一个接收组。
+- 按信号或信号组配置 `ComTimeout` 和 `ComFirstTimeout`。`ComTimeout` 缺省或为零时，两项均不参与计算。
+  无更新位的项按 I-PDU 共享计时器，两个参数分别取[最小正值][disabled]，无正值时取零。
+  有更新位的受监控项各自独立计时。
+- 按所属实例的 [`ComMainRxTimeBase`][rxbase] 将秒数换算为周期数。主机将非整数周期数向上取整。
+  拒绝计数溢出和无法唯一确定调度实例的配置。
+- [`ComRxDataTimeoutAction`][timeout] 与可选的 `COM_RX_TOUT` 通知独立配置，动作默认为 `NONE`。
+  选择 `SUBSTITUTE` 时，按信号类型和位宽检查 `ComTimeoutSubstitutionValue`。
+  校验回调索引和函数指针，用户句柄独立于信号 ID。
+
+[groups]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=161
+[rxbase]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=149
+
 ## 发送超时配置
 
 构建前为每个 I-PDU 汇总一组[发送超时监控](tx-contract.zh-CN.md#发送超时监控)参数。

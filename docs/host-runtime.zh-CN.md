@@ -132,7 +132,9 @@ Det。开发错误报告随后必须停止执行。钩子应简短，避免阻�
 均无需调度主函数。主机采用
 [COM 立即处理](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=45)，配置零个
 `ComMainFunctionRx`
-实例（[ECUC_Com_10011](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=149)）。这两条路由无需周期任务、后台队列或时钟。
+实例（[ECUC_Com_10011](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=149)）。
+[接收超时设计](com-groups.zh-CN.md#接收超时监控)计划用 `host_comm_tick` 独立于发送调度推进
+`Com_MainFunctionRx_Host`，信号仍立即解包。
 
 主机显式调用 `Com_MainFunctionTx_Host` 推进一次发送调度。调度主函数仅由调度器任务调用，无参数、返回
 `void`、不得等待，模块未初始化时直接返回且不报错（[BSW General §7.1.11](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=41)，`SWS_BSW_00133`、`SWS_BSW_00037`，[§8.4](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=81)，`SWS_BSW_00154`、`SWS_BSW_00156`）。

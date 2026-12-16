@@ -72,12 +72,13 @@ DLC 9～15 在[经典 CAN][classic-dlc] 中均为 8 字节，在 [CAN FD][fd-dlc
 使用一套预编译配置。分别核对 I-PDU 数和信号数，每个信号句柄恰好出现一次。初始化时按信号句柄装入
 `InitialValue`。配置选择或映射无效时，Com 保持未初始化，开启开发检测时报告 `COM_E_INIT_FAILED`（`0x04`）。
 
-两个 I-PDU 均未分组，在初始化时启动（[SWS_Com_00840](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=41)）。
+默认配置的两个 I-PDU 均未分组，在初始化时启动（[SWS_Com_00840](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=41)）。
 按 `SduLength` 逐信号检查，完整信号立即更新，不完整信号保留原值且不进入 `RxSignal`（[SWS_Com_00574](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=45)）。
 
 有效读取按配置复制 `uint8` 或 `uint16`，返回 `E_OK`。关闭开发检测后，未初始化或参数无效的直接读取返回
 `COM_SERVICE_NOT_AVAILABLE` 并保留输出。主机停收期间仍可读取。
-若以后支持停止 I-PDU 组，该组读取应返回 `COM_SERVICE_NOT_AVAILABLE` 和最近值或初值（[SWS_Com_00865](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=87)）。
+按[分组设计](com-groups.zh-CN.md#分组控制)，I-PDU 停止后读取返回 `COM_SERVICE_NOT_AVAILABLE`，
+同时复制最近值或初值（[表 7.3](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=44)）。
 
 ## 拒绝与诊断
 

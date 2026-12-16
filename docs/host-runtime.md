@@ -187,7 +187,9 @@ require no scheduled functions. The host uses
 [immediate COM processing](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=45)
 and configures no `ComMainFunctionRx` instances
 ([ECUC_Com_10011](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=149)).
-No periodic task, background queue or clock is needed for these two routes.
+The [planned Rx deadline monitor](com-groups.md#reception-deadlines) uses
+`host_comm_tick` to run `Com_MainFunctionRx_Host` independently of Tx.
+Signal unpacking remains immediate.
 
 The host calls `Com_MainFunctionTx_Host` to advance one transmit tick.
 Only scheduler tasks call scheduled functions. These

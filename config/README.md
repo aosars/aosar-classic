@@ -24,6 +24,9 @@ The extended filters overlap to exercise [priority](../docs/rx-contract.md#canif
 The [route test](../tests/integration/test_config_rx.c) injects each base ID
 or lower bound. If another rule wins there, choose a test ID unique to the route.
 
+The [group and Rx deadline examples](../docs/com-groups.md#acceptance-contract)
+are planned variants. Both current ECUs use ungrouped I-PDUs.
+
 ## Handwritten transmit configuration
 
 The [transmit contract](../docs/tx-contract.md) uses separate request and

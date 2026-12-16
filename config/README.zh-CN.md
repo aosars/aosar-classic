@@ -19,6 +19,8 @@
 [路由测试](../tests/integration/test_config_rx.c)注入各规则的基准 ID 或区间下界。
 若该 ID 优先命中其他规则，应为这条路由选取能单独命中的测试 ID。
 
+[分组与接收监控示例](../docs/com-groups.zh-CN.md#验收契约)是计划中的配置。当前两套 ECU 的 I-PDU 均未分组。
+
 ## 手写发送配置
 
 [发送契约](../docs/tx-contract.zh-CN.md)采用独立的请求和确认映射。构建时沿两条路径往返校验，

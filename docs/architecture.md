@@ -36,6 +36,13 @@ and errors remain equivalent.
 The [receive contract](rx-contract.md) covers filtering, data lifetime and
 rejection.
 
+### Com group control
+
+In the [planned design](com-groups.md), Com controls I-PDU activity and
+reception deadlines. The host issues group requests until BswM takes over.
+CanSM controls the network through CanIf. A controller mode change alone
+does not start or stop a Com group.
+
 ### CAN transmission
 
 Com owns the I-PDU data, scheduling and deadlines. PduR and LSduR map handles

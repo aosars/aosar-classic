@@ -102,16 +102,17 @@ exactly once. Initialization loads each `InitialValue` by signal handle.
 An invalid selection or mapping leaves Com uninitialized and reports
 `COM_E_INIT_FAILED` (`0x04`) when detection is enabled.
 
-Both I-PDUs are ungrouped and start at initialization ([SWS_Com_00840](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=41)).
+Both default I-PDUs are ungrouped and start at initialization ([SWS_Com_00840](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=41)).
 Check each signal against `SduLength`. Update complete signals immediately.
 Skip incomplete signals without entering `RxSignal` ([SWS_Com_00574](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=45)).
 
 A valid read copies a `uint8` or `uint16` as configured and returns `E_OK`.
 With detection off, an invalid or uninitialized direct read returns
 `COM_SERVICE_NOT_AVAILABLE` without writing output.
-Stopping host ingress leaves signals readable. A future stopped
-I-PDU group would return `COM_SERVICE_NOT_AVAILABLE` with the last or initial
-value ([SWS_Com_00865](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=87)).
+Closing host ingress leaves signals readable. Under the
+[planned group contract](com-groups.md#group-control), a stopped I-PDU
+returns `COM_SERVICE_NOT_AVAILABLE` with the last or initial value
+([Table 7.3](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=44)).
 
 ## Rejection and diagnostics
 

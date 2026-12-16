@@ -96,9 +96,8 @@ this ambiguity, rejection and callback ordering. The tables supply the
 effective first and subsequent intervals. Derivation of the minimum across
 different signal timeouts remains open. Cancellation and Dem are disabled.
 
-Next, separate group activation and reception monitoring from initialization.
-Exercise stop and restart with retained values, timeout substitution and
-update bits before adding cyclic or mixed transmission.
+[Group and deadline acceptance](com-groups.md#acceptance-contract) is planned.
+C06 also requires deferred reception.
 
 ## PduR
 
@@ -300,7 +299,7 @@ tables. They do not validate object-only reconfiguration.
 
 ## Recommended order
 
-1. Add reception monitoring to C06.
+1. Implement C20 group control before C06 reception monitoring.
 2. Close D06 and S05 before multitasking or hardware acceptance. Revisit
    relevant N entries for each new variant, record applicable conditions,
    board and test results, and extend the matrix to unassessed clauses.

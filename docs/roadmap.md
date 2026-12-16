@@ -47,11 +47,23 @@ or build files. C99 callers can link the C11 host libraries with
   still pass.
 - [TX-01 through TX-10](tx-contract.md#acceptance-criteria) pass on Windows
   and Linux across the two host configurations. They cover Classical CAN,
-  64-byte CAN FD, asynchronous confirmation, [Com deadline monitoring][dm]
+  64-byte CAN FD, asynchronous confirmation, [Com Tx deadlines][dm]
   and simulated stop and recovery after bus-off. Cancellation remains open.
 - [SM-01 through SM-18](cansm.md#acceptance-contract) pass on the host,
   including bus-off recovery, wake validation, PN shutdown, Tx timeout
   recovery, ECU passive mode and baud changes.
+
+## Next Com milestones
+
+Follow the [acceptance contract](com-groups.md#acceptance-contract) with
+handwritten ECU tables. Keep the existing RX, TX and SM cases passing.
+
+1. Implement Rx and Tx group control, including shared membership (GRP-01
+   through GRP-08).
+2. Validate timing and notification bindings, then implement shared timers,
+   timeout actions and callbacks (DM-01 through DM-11).
+3. Add update bits and independent timers (DM-12). Verify deferred reception
+   and Dem integration separately.
 
 ## Configuration automation
 

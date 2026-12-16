@@ -102,6 +102,31 @@ The two NM channels in [`host-three`](network-management.md) share a controller
 for protocol and mailbox contention tests. Test independent recovery on separate
 controllers and also exercise multiple controllers on one network.
 
+## Com groups and reception deadlines
+
+The [planned contract](com-groups.md) uses read-only ECU tables. Keep group
+states and counters private to Com.
+
+- Each group has one direction. An I-PDU may [reference several groups][groups].
+  Reject duplicate or unknown references and mixed directions. Require an Rx
+  group for monitored I-PDUs in the host configuration.
+- Configure `ComTimeout` and `ComFirstTimeout` per signal or signal group.
+  Omit entries with zero or missing `ComTimeout` from both calculations.
+  Without update bits, derive one pair per I-PDU by taking the
+  [minimum positive value][disabled] of each parameter separately. Use zero
+  when no positive value exists. Each monitored entry with an update bit
+  has its own timer.
+- Convert seconds to ticks of the assigned [`ComMainRxTimeBase`][rxbase].
+  The host rounds positive fractions up. Reject overflow and missing or
+  ambiguous scheduler bindings.
+- Bind [`ComRxDataTimeoutAction`][timeout] independently of the optional
+  `COM_RX_TOUT` notification. Default to `NONE`. For `SUBSTITUTE` check
+  `ComTimeoutSubstitutionValue` against the signal type and width. Validate
+  callback indices and functions. Keep user handles separate from signal IDs.
+
+[groups]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=161
+[rxbase]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=149
+
 ## Transmit deadline configuration
 
 For [transmit monitoring](tx-contract.md#transmit-deadline-monitoring),
