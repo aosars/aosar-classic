@@ -3,7 +3,7 @@
 cmake_minimum_required(VERSION 3.25)
 project(aosar_classic VERSION 0.0.0 LANGUAGES C)
 
-set(aosar_comm_modules LSduR PduR Com)
+set(aosar_comm_modules CanIf LSduR PduR Com)
 
 add_subdirectory(bsw)
 add_subdirectory(config)

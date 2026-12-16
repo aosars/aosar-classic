@@ -1,0 +1,29 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file CanIf_Cfg.h
+ * @brief Define CanIf pre-compile settings for the host ECU.
+ */
+
+#ifndef CANIF_CFG_H
+#define CANIF_CFG_H
+
+/* Public switch values expand to STD_ON or STD_OFF. */
+#include "Std_Types.h" /* IWYU pragma: export */
+
+/** @brief Development reports are off by default. */
+#ifndef CANIF_DEV_ERROR_DETECT
+#define CANIF_DEV_ERROR_DETECT STD_OFF
+#endif /* !defined(CANIF_DEV_ERROR_DETECT) */
+
+/** @brief Single controller and HRHs, including the unused HRH1. */
+#define CANIF_CONTROLLER_ID 0u
+#define CANIF_HRH_COUNT     2u
+#define CANIF_RX_PDU_COUNT  2u
+
+/** @brief Local receive filter handles. */
+#define CanIfConf_CanIfRxPduCfg_VehicleStatus 0u
+#define CanIfConf_CanIfRxPduCfg_WheelData     1u
+
+#endif /* CANIF_CFG_H */
