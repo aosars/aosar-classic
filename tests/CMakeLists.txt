@@ -98,7 +98,7 @@ function(add_stop_test module target)
 endfunction()
 
 add_host_test(test_det det_runtime unit/Det/test_det.c aosar_host_det unity)
-add_host_test(test_schm schm_rx_signal unit/SchM/test_schm.c
+add_host_test(test_schm schm_com_areas unit/SchM/test_schm.c
     test_schm_binding unity
 )
 add_stop_test(det test_det)
@@ -125,12 +125,13 @@ endif()
 if(ecu_dir STREQUAL "${config_root}/host")
     set(reference_ecu TRUE)
     set(rx_support aosar_host_config aosar_host_det unity)
-    add_host_test(test_com com_receive unit/Com/test_com.c
-        AOSAR::Com test_schm_binding ${rx_support}
+    add_host_test(test_com com_services unit/Com/test_com.c
+        AOSAR::Com aosar_comm_headers test_schm_binding ${rx_support}
     )
     add_host_test(test_com_layout com_layout unit/Com/test_com_layout.c
         AOSAR::Com aosar_comm_layouts test_schm_binding AOSAR::Det unity
     )
+    target_sources(test_com_layout PRIVATE support/com_tx_layout.c)
     add_host_test(test_lsdur lsdur_forward unit/LSduR/test_lsdur.c
         AOSAR::LSduR aosar_comm_headers ${rx_support}
     )
@@ -160,6 +161,9 @@ elseif(ecu_dir STREQUAL "${config_root}/host-three")
 endif()
 
 if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
+    add_controller_test(test_com_can_tx com_can_transmit
+        integration/test_com_can_tx.c
+    )
     add_controller_test(test_pdur_can_tx pdur_can_transmit
         integration/test_pdur_can_tx.c
     )

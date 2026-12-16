@@ -32,7 +32,7 @@ and errors remain equivalent.
 The [receive contract](rx-contract.md) covers filtering, data lifetime and
 rejection.
 
-### Planned CAN transmission
+### CAN transmission
 
 Com owns the I-PDU data and scheduling. PduR and LSduR translate handles
 in both directions without buffering. CanIf selects the controller, HTH and

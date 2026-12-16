@@ -124,14 +124,16 @@ errors. The rest are development errors. Values without `0x` are decimal.
 | `PduR_LSduRRxIndication` | 51 | 132 | `0x42` | `0x01`, `0x02`, `0x09` |
 | `Com_Init` | 50 | 0 | `0x01` | `0x04` |
 | `Com_RxIndication` | 50 | 0 | `0x42` | `0x01`, `0x02`, `0x03` |
+| `Com_SendSignal` | 50 | 0 | `0x0A` | `0x01`, `0x02`, `0x03` |
+| `Com_TxConfirmation` | 50 | 0 | `0x40` | `0x01`, `0x02` |
 | `Com_ReceiveSignal` | 50 | 0 | `0x0B` | `0x01`, `0x02`, `0x03` |
 
 ## SchM and shared data
 
-Use `SchM_Com.h` for `SchM_Enter_Com_RxSignal` and `SchM_Exit_Com_RxSignal`.
-Both take no arguments and return `void`. The module-specific header allocates
-no storage. The hand-written host binding models only this area. Add other
-module headers when actual shared data or scheduled functions require them
+`SchM_Com.h` declares two pairs of parameterless `void` services.
+`SchM_Enter_Com_RxSignal` and `SchM_Exit_Com_RxSignal` protect receive signals.
+`SchM_Enter_Com_TxIPdu` and `SchM_Exit_Com_TxIPdu` protect transmit data and
+the request flag
 ([RTE §6.3.2](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=827),
 `SWS_Rte_07502`, `SWS_Rte_07504`,
 [§6.5](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=845),
@@ -146,10 +148,13 @@ no shared stack lock.
   outside the area. Each write has its own critical section.
 - `Com_ReceiveSignal` validates the output before entry, takes a snapshot inside
   and copies it to the caller after exit.
+- `Com_SendSignal` packs the field and updates the request under protection.
+  `Com_MainFunctionTx_Host` takes a snapshot and clears the request inside
+  the area, then calls PduR after exit.
 
 Keep Det, callbacks, routing and blocking operations outside the area. Tests
 check for duplicate entry, unmatched exit and nonzero depth after every
-completed operation. Different areas, when introduced, must support nesting with
+completed operation. Different areas support nesting with
 reverse-order release. The same area cannot be nested
 ([RTE §6.5.1](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=846),
 `SWS_Rte_07252`, `SWS_Rte_CONSTR_09047`).
@@ -181,8 +186,8 @@ and configures no `ComMainFunctionRx` instances
 ([ECUC_Com_10011](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=149)).
 No periodic task, background queue or clock is needed for these two routes.
 
-Introduce explicit test time when deadlines, deferred work or periodic
-transmission require it. Only scheduler tasks call scheduled functions. These
+The host calls `Com_MainFunctionTx_Host` to advance one transmit tick.
+Only scheduler tasks call scheduled functions. These
 take no arguments, return `void`, never wait and return silently before module
 initialization
 ([BSW General §7.1.11](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=41),

@@ -8,11 +8,9 @@
 CAN FD 支持 1～64 字节。短帧也按配置的 CAN ID 选择格式。
 驱动按需[为 FD 帧补零][fd]至最小可编码长度。
 
-[PduR](../bsw/communication/PduR/src/PduR_Tx.c) 和
-[LSduR](../bsw/communication/LSduR/src/LSduR_Tx.c) 将原始描述符交给
-[CanIf](../bsw/communication/CanIf/src/CanIf_Tx.c)检查长度。
-[主机驱动](../adapters/host/include/Aosar_HostCan.h)通过 `Aosar_HostCanComplete` 返回帧并触发确认。
-[集成测试](../tests/integration/test_pdur_can_tx.c)提供 `Com_TxConfirmation`，核对成功和失败通知。
+[Com](../bsw/communication/Com/src/Com_Tx.c) 经 PduR、LSduR 和 CanIf 将帧提交给主机驱动。
+[集成测试](../tests/integration/test_com_can_tx.c)通过 `Aosar_HostCanComplete` 触发异步确认。
+[C99 调用方](../tests/consumer/receiver.c)验证 64 字节 CAN FD 帧。当前未启用超时监控或应用通知。
 
 ## 从信号更新到发送确认
 
@@ -42,7 +40,7 @@ CAN FD 支持 1～64 字节。短帧也按配置的 CAN ID 选择格式。
 - 在缩窄长度类型前[检查长度][len]。空帧或超出帧格式上限时报告 `CANIF_E_DATA_LENGTH_MISMATCH`。
   关闭截断时，超过配置的 PDU 长度报告 `CANIF_E_TXPDU_LENGTH_EXCEEDED`。
   关闭开发错误检测后仍报告运行时错误。
-- 向 PduR 提交时启动[发送超时监控][dm]，即使下层立即拒绝。
+- 计划在向 PduR 提交时启动[发送超时监控][dm]，即使下层立即拒绝。
   首次采用 `ComFirstTimeout`，后续采用 `ComTimeout`。同一 I-PDU 取适用的最短超时。
   新请求不重置运行中的计时器。正常运行期间仅成功确认可提前停止计时。
   到期只通知一次，保留驱动中的待发请求。关闭 [`ComIPduCancellationSupport`][cancel]。

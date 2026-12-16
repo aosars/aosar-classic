@@ -7,6 +7,10 @@
  */
 
 #include "Com.h"
+#include "Com_Cfg.h"
+#include "PduR_Cfg.h"
+#include "PduR_Com.h"
+#include "SchM_Com.h"
 #include "ComStack_Types.h"
 #include "Det.h"
 #include "Std_Types.h"
@@ -21,8 +25,46 @@
 #include <string.h>
 #endif /* defined(TEST_DEV_ERROR_DETECT) */
 
+static unsigned attempts;
+static boolean trigger_during_write;
+static uint8 submitted_byte;
+static unsigned limit_attempts;
+
+/* Reject every attempt. A reentrant update must not touch the snapshot. */
+Std_ReturnType PduR_ComTransmit(PduIdType TxPduId,
+                                const PduInfoType *PduInfoPtr)
+{
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    if (TxPduId == PduRConf_PduRSrcPdu_Limit) {
+        ++limit_attempts;
+        TEST_ASSERT_EQUAL_UINT32(2u, PduInfoPtr->SduLength);
+        TEST_ASSERT_EQUAL_HEX8(0x12u, PduInfoPtr->SduDataPtr[0]);
+        TEST_ASSERT_EQUAL_HEX8(0x34u, PduInfoPtr->SduDataPtr[1]);
+        return E_NOT_OK;
+    }
+    TEST_ASSERT_EQUAL_UINT16(PduRConf_PduRSrcPdu_Command, TxPduId);
+    TEST_ASSERT_EQUAL_UINT32(3u, PduInfoPtr->SduLength);
+    TEST_ASSERT_NULL(PduInfoPtr->MetaDataPtr);
+    ++attempts;
+    if (trigger_during_write) {
+        const uint8 next = 0x22u;
+        const uint16 limit = 0x1234u;
+
+        trigger_during_write = FALSE;
+        TEST_ASSERT_EQUAL_UINT8(
+            E_OK, Com_SendSignal(ComConf_ComSignal_LimitValue, &limit));
+        TEST_ASSERT_EQUAL_UINT8(
+            E_OK, Com_SendSignal(ComConf_ComSignal_CommandByte, &next));
+    }
+    submitted_byte = PduInfoPtr->SduDataPtr[2];
+    return E_NOT_OK;
+}
+
 void setUp(void)
 {
+    attempts = 0u;
+    limit_attempts = 0u;
+    trigger_during_write = FALSE;
     Com_Init(NULL_PTR);
 }
 
@@ -76,6 +118,42 @@ static void test_incomplete_signal_preserves_last_value(void)
     CHECK_COM_SIGNALS(0u, 0xA5u);
 }
 
+static void test_direct_snapshot_survives_new_trigger_without_retry(void)
+{
+    const uint8 first = 0x11u;
+
+    trigger_during_write = TRUE;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignal(ComConf_ComSignal_CommandByte, &first));
+    Com_MainFunctionTx_Host();
+    TEST_ASSERT_EQUAL_UINT(1u, attempts);
+    TEST_ASSERT_EQUAL_HEX8(first, submitted_byte);
+    TEST_ASSERT_EQUAL_UINT(0u, limit_attempts);
+    Com_MainFunctionTx_Host();
+    TEST_ASSERT_EQUAL_UINT(2u, attempts);
+    TEST_ASSERT_EQUAL_HEX8(0x22u, submitted_byte);
+    TEST_ASSERT_EQUAL_UINT(1u, limit_attempts);
+    Com_MainFunctionTx_Host();
+    TEST_ASSERT_EQUAL_UINT(2u, attempts);
+    TEST_ASSERT_EQUAL_UINT(1u, limit_attempts);
+}
+
+static void test_uninitialized_tick_and_restart_drop_old_requests(void)
+{
+    const uint8 data = 1u;
+
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignal(ComConf_ComSignal_CommandByte, &data));
+    Com_DeInit();
+    const size_t before = host_schm_entry_count();
+
+    Com_MainFunctionTx_Host();
+    TEST_ASSERT_EQUAL_UINT32(before, host_schm_entry_count());
+    Com_Init(NULL_PTR);
+    Com_MainFunctionTx_Host();
+    TEST_ASSERT_EQUAL_UINT(0u, attempts);
+}
+
 #ifdef TEST_DEV_ERROR_DETECT
 static int run_stop_case(const char *mode)
 {
@@ -91,8 +169,25 @@ static int run_stop_case(const char *mode)
         Com_RxIndication(2u, NULL_PTR);
         return 1;
     }
+    if (strcmp(mode, "tx-uninit") == 0) {
+        (void)Com_SendSignal(ComConf_ComSignal_CommandByte, &value);
+        return 1;
+    }
+    if (strcmp(mode, "confirm-uninit") == 0) {
+        Com_TxConfirmation(0u, E_OK);
+        return 1;
+    }
     Com_Init(NULL_PTR);
-    if (strcmp(mode, "pdu") == 0) {
+    if (strcmp(mode, "tx-signal") == 0) {
+        (void)Com_SendSignal(ComConf_ComSignal_StatusByte, &value);
+    } else if (strcmp(mode, "tx-data") == 0) {
+        (void)Com_SendSignal(ComConf_ComSignal_CommandByte, NULL_PTR);
+    } else if (strcmp(mode, "tx-width") == 0) {
+        value = 16u;
+        (void)Com_SendSignal(ComConf_ComSignal_CommandState, &value);
+    } else if (strcmp(mode, "confirm-id") == 0) {
+        Com_TxConfirmation(COM_TX_IPDU_COUNT, E_OK);
+    } else if (strcmp(mode, "pdu") == 0) {
         Com_RxIndication(2u, &pdu);
     } else if (strcmp(mode, "payload") == 0) {
         pdu.SduDataPtr = NULL_PTR;
@@ -116,6 +211,19 @@ static void test_invalid_access_preserves_storage_and_output(void)
     Com_RxIndication(0u, &pdu);
     size_t before = host_schm_entry_count();
     value = 0xA5u;
+    TEST_ASSERT_EQUAL_UINT8(
+        COM_SERVICE_NOT_AVAILABLE,
+        Com_SendSignal(ComConf_ComSignal_StatusByte, &value));
+    TEST_ASSERT_EQUAL_UINT8(
+        COM_SERVICE_NOT_AVAILABLE,
+        Com_SendSignal(COM_RX_SIGNAL_COUNT + COM_TX_SIGNAL_COUNT, &value));
+    TEST_ASSERT_EQUAL_UINT8(
+        COM_SERVICE_NOT_AVAILABLE,
+        Com_SendSignal(ComConf_ComSignal_CommandByte, NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT8(
+        COM_SERVICE_NOT_AVAILABLE,
+        Com_SendSignal(ComConf_ComSignal_CommandState, &value));
+    Com_TxConfirmation(COM_TX_IPDU_COUNT, E_NOT_OK);
     Com_RxIndication(2u, &pdu);
     Com_RxIndication(0u, NULL_PTR);
     pdu.SduDataPtr = NULL_PTR;
@@ -130,6 +238,10 @@ static void test_invalid_access_preserves_storage_and_output(void)
 
     Com_DeInit();
     before = host_schm_entry_count();
+    TEST_ASSERT_EQUAL_UINT8(
+        COM_SERVICE_NOT_AVAILABLE,
+        Com_SendSignal(ComConf_ComSignal_CommandByte, &value));
+    Com_TxConfirmation(0u, E_OK);
     pdu.SduDataPtr = &value;
     Com_RxIndication(0u, &pdu);
     TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
@@ -156,6 +268,8 @@ int main(int argc, char **argv)
     UNITY_BEGIN();
     RUN_TEST(test_immediate_copy_and_independent_reads);
     RUN_TEST(test_incomplete_signal_preserves_last_value);
+    RUN_TEST(test_direct_snapshot_survives_new_trigger_without_retry);
+    RUN_TEST(test_uninitialized_tick_and_restart_drop_old_requests);
 #ifndef TEST_DEV_ERROR_DETECT
     RUN_TEST(test_invalid_access_preserves_storage_and_output);
 #endif /* !defined(TEST_DEV_ERROR_DETECT) */

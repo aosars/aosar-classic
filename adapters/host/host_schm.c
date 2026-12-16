@@ -8,11 +8,19 @@
 
 #include "SchM_Com.h"
 
-/* All reads and indications run to completion on the same thread. */
+/* All Com operations run to completion on the same thread. */
 void SchM_Enter_Com_RxSignal(void)
 {
 }
 
 void SchM_Exit_Com_RxSignal(void)
+{
+}
+
+void SchM_Enter_Com_TxIPdu(void)
+{
+}
+
+void SchM_Exit_Com_TxIPdu(void)
 {
 }

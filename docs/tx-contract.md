@@ -9,13 +9,12 @@ with 1–8 bytes for Classical CAN or 1–64 for CAN FD. The configured CAN ID
 selects the format even for short payloads. The driver [pads FD frames][fd]
 with zeros to the next legal wire length when needed.
 
-[PduR](../bsw/communication/PduR/src/PduR_Tx.c) and
-[LSduR](../bsw/communication/LSduR/src/LSduR_Tx.c) forward the original
-descriptor to [CanIf](../bsw/communication/CanIf/src/CanIf_Tx.c) for length
-checks. The [host driver](../adapters/host/include/Aosar_HostCan.h) returns
-the frame and triggers confirmation on `Aosar_HostCanComplete`.
-The [integration test](../tests/integration/test_pdur_can_tx.c) supplies
-`Com_TxConfirmation` to observe success and failure.
+[Com](../bsw/communication/Com/src/Com_Tx.c) submits frames through PduR,
+LSduR and CanIf to the host driver. The
+[integration test](../tests/integration/test_com_can_tx.c) calls
+`Aosar_HostCanComplete` to trigger asynchronous confirmation.
+The [C99 caller](../tests/consumer/receiver.c) verifies a 64-byte CAN FD frame.
+Deadline monitoring and application notifications are inactive.
 
 ## From signal update to confirmation
 
@@ -52,8 +51,8 @@ The [integration test](../tests/integration/test_pdur_can_tx.c) supplies
   `CANIF_E_DATA_LENGTH_MISMATCH` for empty or oversized frames and
   `CANIF_E_TXPDU_LENGTH_EXCEEDED` above the configured PDU length with
   truncation disabled. Runtime reports remain enabled with DET checks off.
-- [Deadline monitoring][dm] starts on submission to PduR, even on immediate
-  rejection. Use `ComFirstTimeout` first and `ComTimeout` thereafter.
+- Planned [deadline monitoring][dm] starts on submission to PduR, even on
+  immediate rejection. Use `ComFirstTimeout` first and `ComTimeout` thereafter.
   Use the shortest applicable timeout per I-PDU. A new request cannot
   restart a running timer. Only a successful confirmation clears it during
   operation. Expiry notifies once and leaves the driver request intact.

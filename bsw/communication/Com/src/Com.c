@@ -3,27 +3,21 @@
 
 /**
  * @file Com.c
- * @brief Store complete unsigned signals and return protected snapshots.
+ * @brief Initialize signal storage and deliver complete receive signals.
  */
 
 #include "Com.h"
 #include "Com_Cfg.h"
 #include "Com_Config.h"
+#include "Com_Internal.h"
 #include "Com_RxConfig.h"
+#include "Com_TxConfig.h"
+#include "PduR_Cfg.h"
 
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 
 #include "SchM_Com.h"
-
-/* Arguments must be side-effect free. Disabled reports skip evaluation. */
-#if COM_DEV_ERROR_DETECT == STD_ON
-#include "Det.h"
-#define COM_REPORT(api, error) \
-    ((void)Det_ReportError(COM_MODULE_ID, 0u, (api), (error)))
-#else
-#define COM_REPORT(api, error) ((void)0)
-#endif /* COM_DEV_ERROR_DETECT == STD_ON */
 
 /** @name Service IDs used in Com development reports
  * @{ */
@@ -34,10 +28,70 @@
 /** @} */
 
 /* Only the serial lifecycle owner changes readiness, with no active users. */
-static boolean Com_Initialized;
+boolean Com_Initialized;
 
 /* Com_Init loads initial values. RxSignal protects subsequent access. */
 static uint16 Com_RxSignals[COM_RX_SIGNAL_COUNT];
+
+#ifdef COM_TX_IPDU_COUNT
+Com_TxBufferType Com_TxBuffers[COM_TX_IPDU_COUNT];
+PduIdType Com_TxOwners[COM_TX_SIGNAL_COUNT];
+
+void Com_PackSignal(const Com_SignalConfigType *signal, uint16 value,
+                    uint8 *data)
+{
+    for (uint32 bit = 0u; bit < signal->BitSize; ++bit) {
+        const uint32 position = Com_BitPosition(signal, bit);
+        const uint32 shift = signal->Endianness == COM_BIG_ENDIAN
+                                 ? signal->BitSize - 1u - bit
+                                 : bit;
+        const uint32 mask = 1u << (position % 8u);
+        uint8 *byte = &data[position / 8u];
+
+        if (((uint32)value & (1u << shift)) != 0u) {
+            *byte = (uint8)(*byte | mask);
+        } else {
+            *byte = (uint8)(*byte & ~mask);
+        }
+    }
+}
+
+static boolean Com_InitTx(void)
+{
+    boolean assigned[COM_TX_SIGNAL_COUNT] = { FALSE };
+
+    for (uint32 id = 0u; id < COM_TX_IPDU_COUNT; ++id) {
+        const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[id];
+        const Com_IPduConfigType *layout = &ipdu->Layout;
+
+        if (ipdu->PduRId >= PDUR_TX_ROUTE_COUNT ||
+            !Com_ValidateTxIPdu(layout, assigned)) {
+            return FALSE;
+        }
+
+        /* Host unused bits are zero. Initial values never request a send
+         * (SWS_Com_00217). Reference order need not match signal IDs. */
+        Com_TxBuffers[id] = (Com_TxBufferType){ 0 };
+        for (uint32 i = 0u; i < layout->SignalCount; ++i) {
+            const uint32 index =
+                Com_TxSignalRefs[layout->FirstRef + i] - COM_RX_SIGNAL_COUNT;
+            const Com_SignalConfigType *signal =
+                &Com_TxSignalConfigs[index].Layout;
+
+            Com_TxOwners[index] = (PduIdType)id;
+            Com_PackSignal(signal, signal->InitialValue,
+                           Com_TxBuffers[id].Data);
+        }
+    }
+
+    for (uint32 i = 0u; i < COM_TX_SIGNAL_COUNT; ++i) {
+        if (!assigned[i]) {
+            return FALSE;
+        }
+    }
+    return TRUE;
+}
+#endif /* defined(COM_TX_IPDU_COUNT) */
 
 void Com_Init(const Com_ConfigType *config)
 {
@@ -67,6 +121,12 @@ void Com_Init(const Com_ConfigType *config)
         }
         Com_RxSignals[id] = Com_RxSignalConfigs[id].InitialValue;
     }
+#ifdef COM_TX_IPDU_COUNT
+    if (!Com_InitTx()) {
+        COM_REPORT(COM_SID_INIT, COM_E_INIT_FAILED);
+        return;
+    }
+#endif /* defined(COM_TX_IPDU_COUNT) */
     Com_Initialized = TRUE;
 }
 

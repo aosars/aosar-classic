@@ -7,7 +7,7 @@ Add the Classic root with `add_subdirectory()` and link the required targets.
 `AOSAR::Types` exports the [foundation types](../docs/foundation-types.md).
 `AOSAR::Det` implements [Det services](system/Det/include/Det.h).
 `AOSAR::SchM` exports the [SchM interface](system/SchM/include/SchM_Com.h).
-For the serial host, `AOSAR::Host` supplies the `RxSignal` binding and
+For the serial host, `AOSAR::Host` supplies `RxSignal` and `TxIPdu` bindings and
 [read-only tables](../config/README.md#read-only-receive-tables).
 
 | CMake target | Public interface | Read-only configuration |
@@ -23,8 +23,8 @@ Routers declare transmit requests in
 and confirmation callbacks in
 [`LSduR_CanIf.h`](communication/LSduR/include/LSduR_CanIf.h) and
 [`PduR_LSduR.h`](communication/PduR/include/PduR_LSduR.h).
-[PduR transmission](../docs/tx-contract.md) reaches the host driver through
-LSduR and CanIf. Com transmit services are declarations only.
+[Direct Com transmission](../docs/tx-contract.md) reaches the host driver
+through PduR, LSduR and CanIf.
 
 ## Directory layout and module ownership
 

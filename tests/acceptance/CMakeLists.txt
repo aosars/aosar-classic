@@ -40,7 +40,9 @@ function(add_rx_suite mode suffix)
         test_schm_binding
     )
     # Link malformed tables separately from the normal two-route fixture.
-    add_executable(test_invalid_config_${mode} test_invalid_config.c)
+    add_executable(test_invalid_config_${mode}
+        test_invalid_config.c ../support/com_tx_layout.c
+    )
     target_link_libraries(test_invalid_config_${mode} PRIVATE
         ${modules} AOSAR::Det aosar_comm_layouts
     )

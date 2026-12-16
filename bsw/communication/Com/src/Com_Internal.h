@@ -1,0 +1,54 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file Com_Internal.h
+ * @brief Share lifecycle state and initialized transmit images within Com.
+ */
+
+#ifndef COM_INTERNAL_H
+#define COM_INTERNAL_H
+
+#include "Com_Cfg.h"
+#include "Com_Config.h"
+#include "Com_TxConfig.h"
+#include "ComStack_Types.h"
+#include "Std_Types.h"
+
+/* Arguments must be side-effect free. Disabled reports skip evaluation. */
+#if COM_DEV_ERROR_DETECT == STD_ON
+#include "Com.h"
+#include "Det.h" /* IWYU pragma: export */
+#define COM_REPORT(api, error) \
+    ((void)Det_ReportError(COM_MODULE_ID, 0u, (api), (error)))
+#else
+#define COM_REPORT(api, error) ((void)0)
+#endif /* COM_DEV_ERROR_DETECT == STD_ON */
+
+/** @brief Published by Com_Init only after both directions are ready. */
+extern boolean Com_Initialized;
+
+#ifdef COM_TX_IPDU_COUNT
+/** @brief TxIPdu protects the packed bytes and trigger as one unit. */
+typedef struct
+{
+    uint8 Data[COM_MAX_TX_IPDU_LENGTH]; /**< Packed bytes in wire order. */
+    boolean Requested; /**< Consume once at the next transmit tick. */
+} Com_TxBufferType;
+
+extern Com_TxBufferType Com_TxBuffers[COM_TX_IPDU_COUNT];
+
+/** @brief Built at startup and indexed by the local transmit signal index. */
+extern PduIdType Com_TxOwners[COM_TX_SIGNAL_COUNT];
+
+/**
+ * @brief Replace one validated field without disturbing its neighbors.
+ * @param[in] signal Validated unsigned signal within the I-PDU.
+ * @param[in] value Value fitting the configured bit width.
+ * @param[in,out] data Writable I-PDU image owned by the caller.
+ */
+void Com_PackSignal(const Com_SignalConfigType *signal, uint16 value,
+                    uint8 *data);
+#endif /* defined(COM_TX_IPDU_COUNT) */
+
+#endif /* COM_INTERNAL_H */

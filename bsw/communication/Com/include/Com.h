@@ -43,7 +43,7 @@ typedef struct Com_ConfigType Com_ConfigType;
  * @brief Load each ungrouped signal's initial value.
  *
  * @param[in] config Pass NULL_PTR to select the pre-compile table.
- * @pre Stop reception and finish all reads before calling this service.
+ * @pre Stop communication and complete all active calls before startup.
  * @note Non-reentrant. The serial host task owns initialization.
  * @warning Invalid configuration leaves Com uninitialized. Development
  *          detection reports COM_E_INIT_FAILED to Det and stops execution.
@@ -52,9 +52,9 @@ typedef struct Com_ConfigType Com_ConfigType;
 void Com_Init(const Com_ConfigType *config);
 
 /**
- * @brief Disable signal reception and reads until the next Com_Init().
+ * @brief Disable signal services and scheduling until the next Com_Init().
  *
- * @pre Call after all reads and callbacks have returned.
+ * @pre Drain or abort driver writes and finish all active calls first.
  * @note Non-reentrant. The serial host task owns teardown.
  * @warning If already uninitialized, Com leaves the state unchanged.
  *          Development detection reports COM_E_UNINIT and stops execution.
@@ -114,9 +114,12 @@ uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr);
  * @brief Process the result of an earlier I-PDU transmission.
  *
  * @param[in] TxPduId Com transmit I-PDU handle selected by PduR.
- * @param[in] result E_OK ends deadline monitoring. E_NOT_OK reports failure.
+ * @param[in] result E_OK for success or E_NOT_OK for failure.
  * @note Reentrant for different TxPduId values only. The host serializes
- *       callbacks with transmit scheduling. Ignore stopped I-PDUs.
+ *       callbacks with transmit scheduling. No notification or deadline
+ *       monitoring is configured. A result does not alter new requests.
+ * @warning Invalid handles and uninitialized calls stop execution when
+ *          development error detection is enabled.
  * @see SWS_Com_00124
  */
 void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result);

@@ -43,7 +43,10 @@ target_link_libraries(aosar_comm_layouts INTERFACE AOSAR::Types)
 # Both normal and instrumented libraries use the module's own sources.
 function(aosar_add_comm target module config)
     set(dir "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/communication/${module}")
-    add_library(${target} STATIC "${dir}/src/${module}.c")
+    add_library(${target} STATIC
+        "${dir}/src/${module}.c"
+        "${dir}/src/${module}_Tx.c"
+    )
     aosar_configure_c11(${target})
     target_sources(${target} PUBLIC
         FILE_SET HEADERS BASE_DIRS "${dir}/include"
@@ -51,10 +54,7 @@ function(aosar_add_comm target module config)
     )
     target_include_directories(${target} PRIVATE "${dir}/config")
     target_link_libraries(${target} PUBLIC ${config} PRIVATE aosar_comm_headers)
-    if(module STREQUAL "CanIf" OR module STREQUAL "LSduR" OR
-       module STREQUAL "PduR")
-        target_sources(${target} PRIVATE "${dir}/src/${module}_Tx.c")
-    elseif(module STREQUAL "Com")
+    if(module STREQUAL "Com")
         target_link_libraries(${target} PRIVATE AOSAR::SchM)
     endif()
 

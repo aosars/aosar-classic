@@ -26,7 +26,7 @@ Classic 的可移植 BSW 通过模块接口和只读配置连接。集成工程�
 
 [接收契约](rx-contract.zh-CN.md)定义帧过滤、数据寿命和拒绝行为。
 
-### CAN 发送规划
+### CAN 发送
 
 Com 管理 I-PDU 数据和调度。PduR 和 LSduR 双向转换句柄，不缓存载荷。
 CanIf 选择控制器、HTH 和 CAN ID，跟踪待确认请求。驱动持有已接受的帧，直到发送完成或控制器停止。

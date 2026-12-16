@@ -11,7 +11,8 @@
 
 /**
  * @brief Start serial reception and check the initial signal values.
- * @return Zero on success.
+ * @retval 0 Reception started with the configured initial values.
+ * @retval 1 Startup failed or the initial values differed.
  */
 int receiver_start(void);
 
@@ -22,9 +23,17 @@ int receiver_start(void);
  * @param[in] status Expected status byte.
  * @param[in] wheel Expected wheel byte.
  * @param[in] battery Expected battery byte.
- * @return Zero if all signals match.
+ * @retval 0 All signals match.
+ * @retval 1 Invalid length or unexpected signal values.
  */
 int receiver_check(unsigned id, unsigned length, unsigned status,
                    unsigned wheel, unsigned battery);
+
+/**
+ * @brief Trigger an FD frame and check the signal at bit position 504.
+ * @retval 0 The received frame matches the configured FD payload.
+ * @retval 1 Transmission failed or the completed frame differed.
+ */
+int receiver_send_fd(void);
 
 #endif /* AOSAR_TEST_RECEIVER_H */

@@ -91,20 +91,25 @@ Det。开发错误报告随后必须停止执行。钩子应简短，避免阻�
 | `PduR_LSduRRxIndication` | 51 | 132 | `0x42` | `0x01`、`0x02`、`0x09` |
 | `Com_Init` | 50 | 0 | `0x01` | `0x04` |
 | `Com_RxIndication` | 50 | 0 | `0x42` | `0x01`、`0x02`、`0x03` |
+| `Com_SendSignal` | 50 | 0 | `0x0A` | `0x01`、`0x02`、`0x03` |
+| `Com_TxConfirmation` | 50 | 0 | `0x40` | `0x01`、`0x02` |
 | `Com_ReceiveSignal` | 50 | 0 | `0x0B` | `0x01`、`0x02`、`0x03` |
 
 ## SchM 与共享数据
 
-`SchM_Com.h` 提供 `SchM_Enter_Com_RxSignal` 与 `SchM_Exit_Com_RxSignal`，两者均无参数，返回
-`void`。模块专属头不分配存储。手写主机绑定只覆盖这一独占区。其他模块出现共享数据或调度主函数需求时再增加相应接口头（[RTE §6.3.2](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=827)，`SWS_Rte_07502`、`SWS_Rte_07504`，[§6.5](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=845)，`SWS_Rte_07250`、`SWS_Rte_07253`）。
+`SchM_Com.h` 提供两组无参数、返回 `void` 的独占区接口。
+`SchM_Enter_Com_RxSignal` 和 `SchM_Exit_Com_RxSignal` 保护接收信号，
+`SchM_Enter_Com_TxIPdu` 和 `SchM_Exit_Com_TxIPdu` 保护发送数据及请求标志（[RTE §6.3.2](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=827)，`SWS_Rte_07502`、`SWS_Rte_07504`，[§6.5](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=845)，`SWS_Rte_07250`、`SWS_Rte_07253`）。
 
 只保护 Com 内部信号存储（[BSW General §7.1.12](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=42)，`SWS_BSW_00038`、`SWS_BSW_00134`）。只读表和借用载荷无需共用通信栈锁。
 
 - `Com_RxIndication` 在区外验证输入并解包完整信号，每次写入单独进入独占区。
 - `Com_ReceiveSignal` 在区外检查输出地址，在区内取快照，退出后写入调用方缓冲区。
+- `Com_SendSignal` 在区内打包并更新请求标志。`Com_MainFunctionTx_Host` 在区内取快照并清除请求，
+  退出后调用 PduR。
 
 独占区内禁止调用 Det、回调、路由和阻塞操作。测试检查重复进入、未进入就退出，以及每次操作正常结束后深度是否归零。
-将来引入不同独占区时须支持按进入逆序退出的嵌套。同一区域禁止嵌套（[RTE §6.5.1](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=846)，`SWS_Rte_07252`、`SWS_Rte_CONSTR_09047`）。
+不同独占区嵌套时按进入的逆序退出。同一区域禁止嵌套（[RTE §6.5.1](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=846)，`SWS_Rte_07252`、`SWS_Rte_CONSTR_09047`）。
 
 [串行绑定](../adapters/host/host_schm.c)不加锁。[测试绑定](../tests/support/host_schm.c)记录进入次数，保留首次配对错误至重置。
 
@@ -126,7 +131,7 @@ Det。开发错误报告随后必须停止执行。钩子应简短，避免阻�
 `ComMainFunctionRx`
 实例（[ECUC_Com_10011](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=149)）。这两条路由无需周期任务、后台队列或时钟。
 
-出现超时监控、延迟处理或周期发送需求时再引入由测试显式推进的时间。调度主函数仅由调度器任务调用，无参数、返回
+主机显式调用 `Com_MainFunctionTx_Host` 推进一次发送调度。调度主函数仅由调度器任务调用，无参数、返回
 `void`、不得等待，模块未初始化时直接返回且不报错（[BSW General §7.1.11](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=41)，`SWS_BSW_00133`、`SWS_BSW_00037`，[§8.4](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=81)，`SWS_BSW_00154`、`SWS_BSW_00156`）。
 
 [ids]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=95

@@ -24,7 +24,8 @@
 - [布局测试](../tests/unit/Com/test_com_layout.c)读取 `12 34`，
   从位 0 按小端读取为 `0x3412`，从位 7 按大端读取为 `0x1234`。
   重排信号引用不影响按句柄读取，RX-01 至 RX-08 回归通过。
-- 按 [TX-01 至 TX-10](tx-contract.zh-CN.md) 验收 CAN 直接发送和异步确认。
+- [直接发送](../tests/integration/test_com_can_tx.c)已贯通至主机驱动，支持异步确认和 CAN FD。
+  后续实现超时监控，完成 [TX-01 至 TX-10](tx-contract.zh-CN.md) 验收。
   验证控制器停止和 Bus-off 时撤销待发帧。v0.2 不支持按请求主动取消。
 
 ## 收发验证后的配置自动化

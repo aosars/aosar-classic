@@ -6,7 +6,7 @@
 `AOSAR::Types` 提供[公共基础类型](../docs/foundation-types.zh-CN.md)。
 `AOSAR::Det` 实现 [Det 服务](system/Det/include/Det.h)，
 `AOSAR::SchM` 导出 [SchM 接口](system/SchM/include/SchM_Com.h)。
-串行主机通过 `AOSAR::Host` 绑定 `RxSignal` 独占区和[只读配置表](../config/README.zh-CN.md#只读接收配置表)。
+串行主机通过 `AOSAR::Host` 绑定 `RxSignal` 和 `TxIPdu` 独占区和[只读配置表](../config/README.zh-CN.md#只读接收配置表)。
 
 | CMake 目标 | 公共接口 | 只读配置 |
 | --- | --- | --- |
@@ -19,7 +19,7 @@
 [`LSduR_PduR.h`](communication/LSduR/include/LSduR_PduR.h) 声明发送请求，
 在 [`LSduR_CanIf.h`](communication/LSduR/include/LSduR_CanIf.h) 和
 [`PduR_LSduR.h`](communication/PduR/include/PduR_LSduR.h) 声明接收和确认回调。
-[PduR 发送](../docs/tx-contract.zh-CN.md)已通过 LSduR 和 CanIf 接入主机驱动。Com 的发送接口目前只有声明。
+[Com 直接发送](../docs/tx-contract.zh-CN.md)经 PduR、LSduR 和 CanIf 接入主机驱动。
 
 ## 目录与模块归属
 

@@ -8,6 +8,7 @@
 
 #include "receiver.h"
 
+#include "Aosar_HostCan.h"
 #include "CanIf.h"
 #include "CanIf_Cfg.h"
 #include "Can_GeneralTypes.h"
@@ -17,6 +18,7 @@
 #include "Det.h"
 #include "LSduR.h"
 #include "PduR.h"
+#include "SchM_Com.h"
 #include "Std_Types.h"
 
 #include <stdio.h>
@@ -47,6 +49,7 @@ int receiver_start(void)
     LSduR_Init(NULL_PTR);
     Com_Init(NULL_PTR);
     CanIf_Init(NULL_PTR);
+    Aosar_HostCanSetMode(CAN_CS_STARTED);
     CanIf_ControllerModeIndication(CANIF_CONTROLLER_ID, CAN_CS_STARTED);
     if (CanIf_SetPduMode(CANIF_CONTROLLER_ID, CANIF_TX_OFFLINE) != E_OK) {
         return 1;
@@ -72,6 +75,29 @@ int receiver_check(unsigned id, unsigned length, unsigned status,
     if (!signals_match(status, wheel, battery)) {
         fprintf(stderr, "Unexpected signal values after CAN ID 0x%03X\n", id);
         return 1;
+    }
+    return 0;
+}
+
+int receiver_send_fd(void)
+{
+    const uint8 last = 0xA5u;
+    Aosar_HostCanFrameType frame;
+
+    if (CanIf_SetPduMode(CANIF_CONTROLLER_ID, CANIF_ONLINE) != E_OK ||
+        Com_SendSignal(ComConf_ComSignal_FdByte, &last) != E_OK) {
+        return 1;
+    }
+    Com_MainFunctionTx_Host();
+    if (!Aosar_HostCanComplete(&frame) ||
+        frame.CanId != (AOSAR_CAN_FD_FLAG | 0x422u) || frame.Length != 64u ||
+        frame.Data[63] != last) {
+        return 1;
+    }
+    for (unsigned i = 0u; i < 63u; ++i) {
+        if (frame.Data[i] != 0u) {
+            return 1;
+        }
     }
     return 0;
 }

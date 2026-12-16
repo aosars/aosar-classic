@@ -17,7 +17,7 @@ typedef enum
     HOST_SCHM_IDLE,          /**< No outstanding entry. */
     HOST_SCHM_HELD,          /**< One entry awaits its matching exit. */
     HOST_SCHM_REENTRY,       /**< The same area was entered twice. */
-    HOST_SCHM_UNMATCHED_EXIT /**< An exit had no corresponding entry. */
+    HOST_SCHM_UNMATCHED_EXIT /**< Exit did not match the last entry. */
 } host_schm_state;
 
 /**

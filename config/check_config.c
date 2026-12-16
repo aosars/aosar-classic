@@ -123,44 +123,6 @@ _Static_assert(COM_RX_SIGNAL_COUNT < 65536u && COM_TX_SIGNAL_COUNT > 0u &&
                    COM_TX_SIGNAL_COUNT <= 65536u - COM_RX_SIGNAL_COUNT,
                "Com signal handles must fit Com_SignalIdType");
 
-static boolean valid_tx_signals(const Com_IPduConfigType *layout,
-                                boolean *assigned)
-{
-    uint8 occupied[COM_MAX_TX_IPDU_LENGTH] = { 0u };
-    boolean triggered = FALSE;
-
-    if (layout->Length == 0u || layout->Length > COM_MAX_TX_IPDU_LENGTH ||
-        layout->FirstRef >= COM_TX_SIGNAL_COUNT ||
-        layout->SignalCount > COM_TX_SIGNAL_COUNT - layout->FirstRef) {
-        return FALSE;
-    }
-
-    for (uint32 i = 0u; i < layout->SignalCount; ++i) {
-        const uint32 id = Com_TxSignalRefs[layout->FirstRef + i];
-
-        if (id < COM_RX_SIGNAL_COUNT) {
-            return FALSE;
-        }
-        const uint32 index = id - COM_RX_SIGNAL_COUNT;
-        if (index >= COM_TX_SIGNAL_COUNT || assigned[index]) {
-            return FALSE;
-        }
-
-        const Com_TxSignalConfigType *signal = &Com_TxSignalConfigs[index];
-        if (!Com_ReserveSignal(&signal->Layout, layout->Length, occupied)) {
-            return FALSE;
-        }
-        if (signal->TransferProperty == COM_TRIGGERED) {
-            triggered = TRUE;
-        } else if (signal->TransferProperty != COM_PENDING) {
-            return FALSE;
-        }
-        assigned[index] = TRUE;
-    }
-    /* No periodic or explicit I-PDU trigger exists in this host profile. */
-    return triggered;
-}
-
 static boolean valid_tx_route(uint32 id)
 {
     const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[id];
@@ -200,7 +162,7 @@ int main(void)
     for (uint32 id = 0u; id < COM_TX_IPDU_COUNT; ++id) {
         const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[id];
 
-        if (!valid_tx_signals(&ipdu->Layout, assigned)) {
+        if (!Com_ValidateTxIPdu(&ipdu->Layout, assigned)) {
             fprintf(stderr, "Invalid Com Tx signal list for I-PDU %u\n",
                     (unsigned)id);
             return EXIT_FAILURE;
