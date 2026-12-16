@@ -50,7 +50,7 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[COM_TX_SIGNAL_COUNT] = {
 #endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
     },
     {
-        .Layout = { 8u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 0u },
+        .Layout = { 8u, 8u, COM_LITTLE_ENDIAN, COM_SINT8, -128 },
         .TransferProperty = COM_TRIGGERED,
     },
     {

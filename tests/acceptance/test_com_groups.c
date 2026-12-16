@@ -63,11 +63,11 @@ static void tick(unsigned count)
     }
 }
 
-static void check_read(Com_SignalIdType id, uint8 status, uint16 expected)
+static void check_read(Com_SignalIdType id, uint8 status, sint32 expected)
 {
-    uint16 value = 0xFFFFu;
+    sint32 value = 0xFFFFu;
     TEST_ASSERT_EQUAL_UINT8(status, host_rx_read(id, &value));
-    TEST_ASSERT_EQUAL_HEX16(expected, value);
+    TEST_ASSERT_EQUAL_INT32(expected, value);
 }
 
 static void test_initial_groups(void)
@@ -224,6 +224,52 @@ static void test_invalidate_signal(void)
     TEST_ASSERT_EQUAL_UINT8(E_OK,
                             Com_TriggerTransmit(ComConf_ComIPdu_FdData, &pdu));
     TEST_ASSERT_EQUAL_HEX8(0u, data[62]);
+}
+
+static void test_signed_fd_transmission(void)
+{
+    const Com_SignalIdType trim_id = ComConf_ComSignal_FdTrim;
+    const Com_SignalIdType delta_id = ComConf_ComSignal_FdDeltaTx;
+    const uint8 trigger = 0x5Au;
+    const sint8 trim = -3;
+    const sint16 delta = -3;
+    Aosar_HostCanFrameType frame;
+
+    Com_IpduGroupStart(ComConf_ComIPduGroup_VehicleTx, TRUE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignal(trim_id, &trim));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignal(delta_id, &delta));
+#if COM_DEV_ERROR_DETECT == STD_OFF
+    /* Both signs of overflow must leave the previously packed values intact. */
+    const sint8 low = -65;
+    const sint16 high = 512;
+    TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
+                            Com_SendSignal(trim_id, &low));
+    TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
+                            Com_SendSignal(delta_id, &high));
+#endif /* COM_DEV_ERROR_DETECT == STD_OFF */
+    tick(1u);
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_SendSignal(ComConf_ComSignal_FdByte, &trigger));
+    tick(1u);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(64u, frame.Length);
+    /* Big-endian 0x3FD starts at bit 459. The 7-bit trim shares byte 62
+     * with FdByte's update flag. */
+    TEST_ASSERT_EQUAL_HEX8(0x0Fu, frame.Data[57]);
+    TEST_ASSERT_EQUAL_HEX8(0xF4u, frame.Data[58]);
+    TEST_ASSERT_EQUAL_HEX8(0xFDu, frame.Data[62]);
+    TEST_ASSERT_EQUAL_HEX8(trigger, frame.Data[63]);
+
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_InvalidateSignal(trim_id));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_InvalidateSignal(delta_id));
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_SendSignal(ComConf_ComSignal_FdByte, &trigger));
+    tick(1u);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_HEX8(0x08u, frame.Data[57]);
+    TEST_ASSERT_EQUAL_HEX8(0u, frame.Data[58]);
+    TEST_ASSERT_EQUAL_HEX8(0xC0u, frame.Data[62]);
 }
 
 static void test_fd_confirmation_update_bit(void)
@@ -383,6 +429,7 @@ int main(void)
     RUN_TEST(test_shared_reception);
     RUN_TEST(test_stopped_writes);
     RUN_TEST(test_invalidate_signal);
+    RUN_TEST(test_signed_fd_transmission);
     RUN_TEST(test_fd_confirmation_update_bit);
     RUN_TEST(test_shared_transmission);
     RUN_TEST(test_stop_during_timeout);

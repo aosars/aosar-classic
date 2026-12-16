@@ -114,9 +114,12 @@ int receiver_start(void)
     /* Silent still receives FD. A matching Classical ID must stay untouched. */
     const Can_HwType mailbox = { AOSAR_CAN_FD_FLAG | 0x456u, 0u,
                                  CANIF_CONTROLLER_ID };
-    uint8 data[64] = { [1] = 0xAAu, [62] = 0x34u, [63] = 0x12u };
+    uint8 data[64] = {
+        [1] = 0xAAu, [57] = 0x0Fu, [58] = 0xF4u, [62] = 0x34u, [63] = 0x12u
+    };
     const PduInfoType pdu = { data, NULL_PTR, sizeof(data) };
     uint16 tail = 0u;
+    sint16 delta = 0;
     CanIf_RxIndication(&mailbox, &pdu);
     data[63] = 0u;
     if (Com_ReceiveSignal(ComConf_ComSignal_FdTailValue, &tail) != E_OK ||
@@ -125,7 +128,8 @@ int receiver_start(void)
     }
     Com_MainFunctionRx_Host();
     if (Com_ReceiveSignal(ComConf_ComSignal_FdTailValue, &tail) != E_OK ||
-        tail != 0x1234u || !signals_match(0u, 0u, 0x42u)) {
+        Com_ReceiveSignal(ComConf_ComSignal_FdDelta, &delta) != E_OK ||
+        delta != -3 || tail != 0x1234u || !signals_match(0u, 0u, 0x42u)) {
         fputs("Unexpected initial signal values\n", stderr);
         return 1;
     }
@@ -170,8 +174,13 @@ const Com_TxTimeoutCallbackType Com_TxTimeoutCallbacks[] = { receiver_timeout,
 
 int receiver_send_fd(void)
 {
+    const sint8 trim = -1;
     const uint8 last = 0xA5u;
     Aosar_HostCanFrameType frame;
+
+    if (Com_SendSignal(ComConf_ComSignal_FdTrim, &trim) != E_OK) {
+        return 1;
+    }
 
 #if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
     /* The offline write expires at T5. Only the C99 callback can queue
@@ -197,7 +206,7 @@ int receiver_send_fd(void)
     Com_MainFunctionTx_Host();
     if (!Aosar_HostCanComplete(&frame) ||
         frame.CanId != (AOSAR_CAN_FD_FLAG | 0x422u) || frame.Length != 64u ||
-        frame.Data[62] != 0x80u || frame.Data[63] != last) {
+        frame.Data[62] != 0xFFu || frame.Data[63] != last) {
         return 1;
     }
     for (unsigned i = 0u; i < 62u; ++i) {

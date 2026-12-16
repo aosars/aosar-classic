@@ -332,6 +332,63 @@ static void test_immediate_filters(void)
     TEST_ASSERT_EQUAL_HEX8(0u, read_byte(ComConf_ComSignal_ExtNodeByte));
 }
 
+static void test_signed_filters(void)
+{
+    uint8 data[64] = { 0x5Au, 0u, 0xFDu };
+    const host_can_frame status = { { 0x123u, 0u, CANIF_CONTROLLER_ID },
+                                    HOST_CAN_STANDARD_DATA,
+                                    4u,
+                                    data,
+                                    sizeof(data) };
+    const host_can_frame fd = { { 0x456u, 0u, CANIF_CONTROLLER_ID },
+                                HOST_CAN_FD,
+                                15u,
+                                data,
+                                sizeof(data) };
+    sint8 offset = 0;
+    sint16 delta = 0;
+    /* The 7-bit mask must reject -2 despite sign extension. */
+    TEST_ASSERT_TRUE(host_rx_inject(&status));
+    data[2] = 0x7Eu;
+    TEST_ASSERT_TRUE(host_rx_inject(&status));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignal(ComConf_ComSignal_StatusOffset, &offset));
+    TEST_ASSERT_EQUAL_INT8(-3, offset);
+
+    /* The range spans zero. Out-of-range samples cannot replace a pending
+     * endpoint. Unused bits on each side are deliberately set. */
+    data[57] = 0xFEu;
+    data[58] = 0x73u; /* -100 */
+    TEST_ASSERT_TRUE(host_rx_inject(&fd));
+    data[58] = 0x6Cu; /* -101 */
+    TEST_ASSERT_TRUE(host_rx_inject(&fd));
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignal(ComConf_ComSignal_FdDelta, &delta));
+    TEST_ASSERT_EQUAL_INT16(-100, delta);
+    data[57] = 0x01u;
+    data[58] = 0x90u; /* 100 */
+    TEST_ASSERT_TRUE(host_rx_inject(&fd));
+    data[58] = 0x94u; /* 101 */
+    TEST_ASSERT_TRUE(host_rx_inject(&fd));
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignal(ComConf_ComSignal_FdDelta, &delta));
+    TEST_ASSERT_EQUAL_INT16(100, delta);
+
+    data[57] = 0x08u;
+    data[58] = 0u; /* -512 is replaced before range filtering. */
+    TEST_ASSERT_TRUE(host_rx_inject(&fd));
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignal(ComConf_ComSignal_FdDelta, &delta));
+    TEST_ASSERT_EQUAL_INT16(0, delta);
+    tick(2u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignal(ComConf_ComSignal_FdDelta, &delta));
+    TEST_ASSERT_EQUAL_INT16(-7, delta);
+}
+
 static void test_filtered_battery_fields(void)
 {
     uint8 data[] = { 0xF5u, 0x3Fu, 0x7Eu };
@@ -649,6 +706,7 @@ int main(void)
     RUN_TEST(test_invalid_notification);
     RUN_TEST(test_invalid_replacement);
     RUN_TEST(test_immediate_filters);
+    RUN_TEST(test_signed_filters);
     RUN_TEST(test_filtered_battery_fields);
     RUN_TEST(test_fd_filter_history);
     RUN_TEST(test_fd_filter_period);

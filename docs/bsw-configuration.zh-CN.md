@@ -96,7 +96,8 @@ FD 数据段 2 Mbit/s。仅将数据段改为 4 Mbit/s 可在线完成。切到 
 [接收过滤](rx-contract.zh-CN.md#信号过滤)默认关闭。
 在 `host-three` 中将 `COM_RX_FILTER` 设为 `STD_ON` 即可启用。
 `Com_RxFilters` 按信号选择算法，省略的条目默认放行。周期至少为 2，偏移须小于周期。
-范围上下限按信号位宽截断后校验。
+范围上下限按位宽截断后，依据信号类型做有符号或无符号比较。掩码比较只使用字段内的位。
+初值、无效值和超时替代值必须能直接用该字段表示。
 
 [processing]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=160
 

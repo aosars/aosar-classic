@@ -120,7 +120,9 @@ Set `HasInvalidValue` and `InvalidValue` on Tx signals. With
 On `host-three`, set `COM_RX_FILTER` to `STD_ON` to enable it. `Com_RxFilters`
 selects one algorithm per signal. Omitted entries pass all samples.
 Use a period of at least two and an offset smaller than the period.
-Validate range limits after truncating to the signal width.
+Range limits use the signedness of the field after truncation. Masked
+comparisons use the field bits only. Initial, invalid and timeout values
+must fit the field without truncation.
 
 [processing]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=160
 

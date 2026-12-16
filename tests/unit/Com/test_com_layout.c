@@ -28,7 +28,7 @@ const uint32 Com_RxIPduCount = 2u;
 const Com_SignalIdType Com_RxSignalRefs[] = { 1u, 0u };
 const Com_SignalConfigType Com_RxSignalConfigs[] = {
     { 7u, 16u, COM_BIG_ENDIAN, COM_UINT16, 0xABCDu },
-    { 0u, 16u, COM_LITTLE_ENDIAN, COM_UINT16, 0u }
+    { 0u, 16u, COM_LITTLE_ENDIAN, COM_SINT16, -32768 }
 };
 const uint32 Com_RxSignalCount = 2u;
 
@@ -79,23 +79,52 @@ static void test_network_order_and_incomplete_read(void)
     uint8 data[] = { 0x12u, 0x34u };
     PduInfoType pdu = { data, NULL_PTR, 1u };
     uint16 value = 0u;
+    sint16 signed_value = 0;
 
     Com_RxIndication(1u, &pdu);
     TEST_ASSERT_EQUAL_UINT32(0u, host_schm_entry_count());
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignal(0u, &value));
     TEST_ASSERT_EQUAL_HEX16(0xABCDu, value);
 
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignal(1u, &signed_value));
+    TEST_ASSERT_EQUAL_INT16(-32768, signed_value);
     pdu.SduLength = sizeof(data);
     Com_RxIndication(0u, &pdu);
     Com_RxIndication(1u, &pdu);
-    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignal(1u, &value));
-    TEST_ASSERT_EQUAL_HEX16(0x3412u, value);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignal(1u, &signed_value));
+    TEST_ASSERT_EQUAL_INT16(0x3412, signed_value);
+    data[0] = 0xFDu;
+    data[1] = 0xFFu;
+    Com_RxIndication(0u, &pdu);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignal(1u, &signed_value));
+    TEST_ASSERT_EQUAL_INT16(-3, signed_value);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignal(0u, &value));
     TEST_ASSERT_EQUAL_HEX16(0xABCDu, value);
     data[0] = 0u;
     Com_MainFunctionRx_Host();
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignal(0u, &value));
     TEST_ASSERT_EQUAL_HEX16(0x1234u, value);
+}
+
+static void test_integer_widths(void)
+{
+    Com_SignalConfigType field = { 0u, 1u, COM_LITTLE_ENDIAN, COM_SINT8, -1 };
+    uint8 occupied[2] = { 0u };
+    TEST_ASSERT_TRUE(Com_ReserveSignal(&field, sizeof(occupied), occupied));
+    TEST_ASSERT_EQUAL_INT32(-1, Com_FieldValue(&field, 1u));
+    TEST_ASSERT_FALSE(Com_ValueFits(&field, 1));
+    occupied[0] = 0u;
+    field.BitSize = 9u;
+    TEST_ASSERT_FALSE(Com_ReserveSignal(&field, sizeof(occupied), occupied));
+    field.Type = COM_SINT16;
+    field.BitSize = 16u;
+    TEST_ASSERT_TRUE(Com_ValueFits(&field, -32768));
+    TEST_ASSERT_TRUE(Com_ValueFits(&field, 32767));
+    TEST_ASSERT_FALSE(Com_ValueFits(&field, -32769));
+    TEST_ASSERT_FALSE(Com_ValueFits(&field, 32768));
+    field.Type = COM_UINT16;
+    TEST_ASSERT_TRUE(Com_ValueFits(&field, 65535));
+    TEST_ASSERT_FALSE(Com_ValueFits(&field, -1));
 }
 
 static void test_invalid_signal_layouts(void)
@@ -168,7 +197,7 @@ static void test_pull_clears_only_after_copy(void)
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerTransmit(0u, &pdu));
     TEST_ASSERT_EQUAL_UINT32(2u, pdu.SduLength);
     TEST_ASSERT_EQUAL_HEX8(0xA1u, data[0]);
-    TEST_ASSERT_EQUAL_HEX8(0u, data[1]);
+    TEST_ASSERT_EQUAL_HEX8(0x80u, data[1]);
     TEST_ASSERT_EQUAL_HEX8(0xA5u, data[2]);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerTransmit(0u, &pdu));
     TEST_ASSERT_EQUAL_HEX8(state, data[0]);
@@ -224,6 +253,7 @@ int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_network_order_and_incomplete_read);
+    RUN_TEST(test_integer_widths);
     RUN_TEST(test_invalid_signal_layouts);
     RUN_TEST(test_tx_deadline_configuration);
     RUN_TEST(test_pull_clears_only_after_copy);

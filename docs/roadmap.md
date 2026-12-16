@@ -60,7 +60,7 @@ or build files. C99 callers can link the C11 host libraries with
 pass on `host-three`, including independent Rx timers and update bits.
 [Mixed reception](rx-contract.md) covers immediate and deferred I-PDUs.
 Signal invalidation and all eight [receive filters](rx-contract.md#signal-filtering)
-are supported for unsigned signals, including recovery after timeout.
+support signed and unsigned 8- and 16-bit signals, including timeout recovery.
 [Tx update bits](tx-contract.md#transmit-update-bits) cover all three clearing
 events at the Com boundary. Routed pull transmission and production Dem
 integration remain open.

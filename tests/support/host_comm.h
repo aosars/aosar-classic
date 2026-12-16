@@ -143,11 +143,11 @@ boolean host_rx_inject(const host_can_frame *frame);
 /**
  * @brief Read a signal while ready, running or stopped.
  * @param[in] signal Configured Com signal handle.
- * @param[out] value Non-null uint16 output. Byte values are zero-extended.
+ * @param[out] value Non-null output covering all configured integer types.
  * @retval E_OK Com copied the current value.
  * @retval COM_SERVICE_NOT_AVAILABLE Stopped I-PDUs supply their last value.
  *         Invalid or unavailable fixture reads leave the output unchanged.
  */
-uint8 host_rx_read(Com_SignalIdType signal, uint16 *value);
+uint8 host_rx_read(Com_SignalIdType signal, sint32 *value);
 
 #endif /* AOSAR_TEST_HOST_COMM_H */

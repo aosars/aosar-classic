@@ -21,6 +21,10 @@ The [C99 caller](../tests/consumer/receiver.c) verifies a 64-byte CAN FD frame.
 While stopped, a valid write updates the buffer and returns
 `COM_SERVICE_NOT_AVAILABLE` without queuing a request.
 
+Pass the configured integer type. A signed 10-bit field accepts −512
+through 511. Com packs the low 10 bits and rejects out-of-range values
+before changing the I-PDU.
+
 1. [`Com_SendSignal`][send] returns `E_OK` when Com accepts the update.
    Com packs the field into the I-PDU, preserving adjacent bits. With
    [`DIRECT`][mode], a `PENDING` write does not request transmission.

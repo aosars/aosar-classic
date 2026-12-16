@@ -247,7 +247,7 @@ boolean host_rx_inject(const host_can_frame *frame)
     return TRUE;
 }
 
-uint8 host_rx_read(Com_SignalIdType signal, uint16 *value)
+uint8 host_rx_read(Com_SignalIdType signal, sint32 *value)
 {
     if (host_comm_busy() || fixture.device == NULL_PTR || value == NULL_PTR ||
         signal >= Com_RxSignalCount || Com_GetStatus() != COM_INIT) {
@@ -257,12 +257,34 @@ uint8 host_rx_read(Com_SignalIdType signal, uint16 *value)
     /* A valid stopped read supplies data with an unavailable status. */
     uint8 result;
     fixture.busy = TRUE;
-    if (Com_RxSignalConfigs[signal].Type == COM_UINT8) {
+    switch (Com_RxSignalConfigs[signal].Type) {
+    case COM_UINT8: {
         uint8 byte;
         result = Com_ReceiveSignal(signal, &byte);
         *value = byte;
-    } else {
-        result = Com_ReceiveSignal(signal, value);
+        break;
+    }
+    case COM_UINT16: {
+        uint16 word;
+        result = Com_ReceiveSignal(signal, &word);
+        *value = word;
+        break;
+    }
+    case COM_SINT8: {
+        sint8 byte;
+        result = Com_ReceiveSignal(signal, &byte);
+        *value = byte;
+        break;
+    }
+    case COM_SINT16: {
+        sint16 word;
+        result = Com_ReceiveSignal(signal, &word);
+        *value = word;
+        break;
+    }
+    default:
+        result = COM_SERVICE_NOT_AVAILABLE;
+        break;
     }
     fixture.busy = FALSE;
     return result;

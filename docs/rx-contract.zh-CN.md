@@ -84,11 +84,14 @@ DLC 9～15 在[经典 CAN][classic-dlc] 中均为 8 字节，在 [CAN FD][fd-dlc
 先处理[无效值][invalid]。`REPLACE` 将初值送入过滤器。`NOTIFY` 跳过过滤、刷新接收期限，
 仅派发 `COM_RX_INV`。最近有效值或初值和待发布样本均保留。
 
+[sign]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=25
 [invalid]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=39
 [processing]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=45
 [ack]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=53
 
-有效读取按配置复制 `uint8` 或 `uint16`，返回 `E_OK`。关闭开发检测后，未初始化或参数无效的直接读取返回
+字节序转换后先做[符号扩展][sign]，再处理无效值和过滤。10 位有符号字段 `0x3FD` 解码为 `-3`。
+有效读取按配置复制 `uint8`、`sint8`、`uint16` 或 `sint16`，返回 `E_OK`。
+关闭开发检测后，未初始化或参数无效的直接读取返回
 `COM_SERVICE_NOT_AVAILABLE` 并保留输出。主机停收期间仍可读取。
 按[分组设计](com-groups.zh-CN.md#分组控制)，I-PDU 停止后读取返回 `COM_SERVICE_NOT_AVAILABLE`，
 同时复制最近值或初值（[表 7.3](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=44)）。

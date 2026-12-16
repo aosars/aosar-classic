@@ -74,11 +74,11 @@ void Com_ClearTxUpdateBits(PduIdType id);
 
 /**
  * @brief Replace one validated field without disturbing its neighbors.
- * @param[in] signal Validated unsigned signal within the I-PDU.
+ * @param[in] signal Validated integer signal within the I-PDU.
  * @param[in] value Value fitting the configured bit width.
  * @param[in,out] data Writable I-PDU image owned by the caller.
  */
-void Com_PackSignal(const Com_SignalConfigType *signal, uint16 value,
+void Com_PackSignal(const Com_SignalConfigType *signal, sint32 value,
                     uint8 *data);
 #endif /* COM_TX_IPDU_COUNT > 0u */
 

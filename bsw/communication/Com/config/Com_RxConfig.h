@@ -78,7 +78,7 @@ extern const Com_RxAckConfigType Com_RxAcks[COM_RX_SIGNAL_COUNT];
 
 #if COM_RX_FILTER == STD_ON
 /**
- * @brief ComFilterAlgorithm for unsigned receive signals.
+ * @brief ComFilterAlgorithm for integer signals.
  * @see ECUC_Com_00146
  */
 typedef enum
@@ -119,15 +119,6 @@ typedef struct
 
 extern const Com_RxFilterType Com_RxFilters[COM_RX_SIGNAL_COUNT];
 
-/**
- * @brief Keep only ComBitSize parameter bits.
- * @see SWS_Com_00866
- */
-static inline uint32 Com_FilterWidthMask(Com_SignalIdType id)
-{
-    return ((uint32)1u << Com_RxSignalConfigs[id].BitSize) - 1u;
-}
-
 /** @brief Check the parameters after validating the signal width. */
 static inline boolean Com_ValidateRxFilter(Com_SignalIdType id)
 {
@@ -141,9 +132,9 @@ static inline boolean Com_ValidateRxFilter(Com_SignalIdType id)
         return TRUE;
     case COM_FILTER_NEW_IS_WITHIN:
     case COM_FILTER_NEW_IS_OUTSIDE: {
-        const uint32 mask = Com_FilterWidthMask(id);
-        return (filter->Params.Range.Min & mask) <=
-               (filter->Params.Range.Max & mask);
+        const Com_SignalConfigType *signal = &Com_RxSignalConfigs[id];
+        return Com_FieldValue(signal, filter->Params.Range.Min) <=
+               Com_FieldValue(signal, filter->Params.Range.Max);
     }
     case COM_FILTER_ONE_EVERY_N:
         /* ECUC_Com_00312, SWS_Com_CONSTR_00535. */
@@ -171,7 +162,7 @@ typedef enum
 typedef struct
 {
     Com_RxInvalidActionType Action; /**< Policy on invalid data. */
-    uint16 InvalidValue;            /**< Scalar bits marking invalid data. */
+    sint32 InvalidValue;            /**< Scalar bits marking invalid data. */
 #if COM_RX_INV_CALLBACK_COUNT > 0u
     uint16 CallbackIndex;   /**< Index in the callback table. */
     CbkHandleIdType Handle; /**< User callback ID, including zero. */
@@ -187,8 +178,7 @@ static inline boolean Com_ValidateRxInvalid(Com_SignalIdType id)
     if (config->Action == COM_INVALID_NONE) {
         return config->InvalidValue == 0u;
     }
-    if (((uint32)config->InvalidValue >> Com_RxSignalConfigs[id].BitSize) !=
-        0u) {
+    if (!Com_ValueFits(&Com_RxSignalConfigs[id], config->InvalidValue)) {
         return FALSE;
     }
 #if COM_RX_INV_CALLBACK_COUNT > 0u
@@ -201,7 +191,7 @@ static inline boolean Com_ValidateRxInvalid(Com_SignalIdType id)
 #endif /* COM_RX_INVALID == STD_ON */
 
 #if COM_RX_DM == STD_ON
-/** @brief ComRxDataTimeoutAction for an unsigned receive signal. */
+/** @brief ComRxDataTimeoutAction for an integer signal. */
 typedef enum
 {
     COM_RX_NONE,
@@ -215,7 +205,7 @@ typedef struct
     uint32 FirstTimeoutTicks;       /**< Zero waits for the first reception. */
     uint32 TimeoutTicks;            /**< Ignore FirstTimeoutTicks when zero. */
     Com_RxTimeoutActionType Action; /**< Policy on reception timeout. */
-    uint16 SubstituteValue;         /**< Scalar bits for substitution. */
+    sint32 SubstituteValue;         /**< Scalar bits for substitution. */
     boolean HasUpdateBit;     /**< Use UpdateBitPosition for this signal. */
     uint16 UpdateBitPosition; /**< Absolute LSB-first bit index. */
 #if COM_RX_TIMEOUT_CALLBACK_COUNT > 0u
@@ -270,8 +260,7 @@ Com_ValidateRxPolicy(Com_SignalIdType id, PduLengthType length, uint8 *occupied)
     }
 #endif /* COM_RX_TIMEOUT_DEM == STD_ON */
     if (policy->Action == COM_RX_SUBSTITUTE) {
-        return ((uint32)policy->SubstituteValue >>
-                Com_RxSignalConfigs[id].BitSize) == 0u;
+        return Com_ValueFits(&Com_RxSignalConfigs[id], policy->SubstituteValue);
     }
     return policy->Action == COM_RX_NONE || policy->Action == COM_RX_REPLACE;
 }

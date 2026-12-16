@@ -3,7 +3,7 @@
 
 /**
  * @file Com_Tx.c
- * @brief Update unsigned signals and schedule DIRECT I-PDUs.
+ * @brief Update integer signals and schedule DIRECT I-PDUs.
  */
 
 #include "Com.h"
@@ -50,7 +50,7 @@ static boolean Com_ValidateTxSignal(Com_SignalIdType id, uint8 service)
 
 /* Invalidation follows the same update path as a write (SWS_Com_00099).
  * Both inputs are already in the representation used by the packer. */
-static uint8 Com_StoreTxSignal(uint32 index, uint16 value)
+static uint8 Com_StoreTxSignal(uint32 index, sint32 value)
 {
     const Com_TxSignalConfigType *signal = &Com_TxSignalConfigs[index];
     Com_TxBufferType *buffer = &Com_TxBuffers[Com_TxOwners[index]];
@@ -89,12 +89,26 @@ uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr)
 
     const uint32 index = SignalId - COM_RX_SIGNAL_COUNT;
     const Com_TxSignalConfigType *signal = &Com_TxSignalConfigs[index];
-    const uint16 value = signal->Layout.Type == COM_UINT8
-                             ? *(const uint8 *)SignalDataPtr
-                             : *(const uint16 *)SignalDataPtr;
+    sint32 value;
+    switch (signal->Layout.Type) {
+    case COM_UINT8:
+        value = *(const uint8 *)SignalDataPtr;
+        break;
+    case COM_UINT16:
+        value = *(const uint16 *)SignalDataPtr;
+        break;
+    case COM_SINT8:
+        value = *(const sint8 *)SignalDataPtr;
+        break;
+    case COM_SINT16:
+        value = *(const sint16 *)SignalDataPtr;
+        break;
+    default:
+        return COM_SERVICE_NOT_AVAILABLE;
+    }
 
     /* The host rejects out-of-range values before changing the image. */
-    if (((uint32)value >> signal->Layout.BitSize) != 0u) {
+    if (!Com_ValueFits(&signal->Layout, value)) {
         COM_REPORT(COM_SID_SEND_SIGNAL, COM_E_PARAM);
         return COM_SERVICE_NOT_AVAILABLE;
     }

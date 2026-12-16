@@ -56,7 +56,7 @@ PduIdType Com_TxOwners[COM_TX_SIGNAL_COUNT];
 #include "Com_MemMap.h" /* IWYU pragma: keep */
 
 #if COM_TX_IPDU_COUNT > 0u
-void Com_PackSignal(const Com_SignalConfigType *signal, uint16 value,
+void Com_PackSignal(const Com_SignalConfigType *signal, sint32 value,
                     uint8 *data)
 {
     for (uint32 bit = 0u; bit < signal->BitSize; ++bit) {

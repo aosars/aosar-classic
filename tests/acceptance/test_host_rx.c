@@ -128,7 +128,7 @@ Std_ReturnType trace_runtime_error(uint16 module, uint8 instance, uint8 api,
     ++trace.reports;
     if (trace.reports == 1u) {
         /* Probe reentry while the outer indication is still active. */
-        uint16 value = 0xCCu;
+        sint32 value = 0xCCu;
         const uint8 result = host_rx_read(0u, &value);
         trace.reentered = host_rx_stop() || host_comm_teardown() ||
                           host_rx_inject(&frame) ||
@@ -173,7 +173,7 @@ void tearDown(void)
 
 static void check_signals(uint8 status, uint8 wheel)
 {
-    uint16 value = 0xFFu;
+    sint32 value = 0xFFu;
     TEST_ASSERT_EQUAL_UINT8(E_OK, host_rx_read(0u, &value));
     TEST_ASSERT_EQUAL_HEX16(status, value);
     TEST_ASSERT_EQUAL_UINT8(E_OK, host_rx_read(1u, &value));
@@ -232,7 +232,7 @@ static void reject_and_read(boolean reached_canif, uint8 status, uint8 wheel)
 
 static void check_closed(void)
 {
-    uint16 sentinel = 0xCCu;
+    sint32 sentinel = 0xCCu;
     TEST_ASSERT_EQUAL_INT(HOST_RX_UNINIT, host_rx_status());
     reject(FALSE);
     TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
@@ -488,8 +488,8 @@ static int invalid_input(const char *name)
     }
 
     /* With detection off, check for writes before the reads enter RxSignal. */
-    uint16 status = 0xFFu;
-    uint16 wheel = 0xFFu;
+    sint32 status = 0xFFu;
+    sint32 wheel = 0xFFu;
     if (!no_dispatch(0u) || host_rx_read(0u, &status) != E_OK ||
         host_rx_read(1u, &wheel) != E_OK || status != 0u || wheel != 0u ||
         host_schm_status() != HOST_SCHM_IDLE || host_det_count() != 0u ||

@@ -70,7 +70,9 @@ static inline boolean Com_ValidateCallbacks(void)
 typedef enum
 {
     COM_UINT8,
-    COM_UINT16
+    COM_UINT16,
+    COM_SINT8,
+    COM_SINT16
 } Com_SignalType;
 
 /** @brief Network byte order, independent of the CPU byte order. */
@@ -80,15 +82,47 @@ typedef enum
     COM_BIG_ENDIAN
 } Com_SignalEndiannessType;
 
-/** @brief One ungrouped, unsigned signal. */
+/** @brief One ungrouped integer signal. */
 typedef struct
 {
     uint16 BitPosition; /**< LSB for little endian, MSB for big endian. */
     uint8 BitSize;      /**< Nonzero width within the configured type. */
     Com_SignalEndiannessType Endianness; /**< Packing order in the I-PDU. */
     Com_SignalType Type; /**< Type used by the signal services. */
-    uint16 InitialValue; /**< Value at initialization. */
+    sint32 InitialValue; /**< Numeric value before packing. */
 } Com_SignalConfigType;
+
+/** @brief Mask for a validated field of 1 to 16 bits. */
+static inline uint32 Com_FieldMask(const Com_SignalConfigType *signal)
+{
+    return ((uint32)1u << signal->BitSize) - 1u;
+}
+
+/**
+ * @brief Interpret the low field bits as a signed or unsigned value.
+ * @pre The signal type and width have been validated.
+ * @note A sint32 holds all four application types without narrowing.
+ */
+static inline sint32 Com_FieldValue(const Com_SignalConfigType *signal,
+                                    uint32 bits)
+{
+    const uint32 mask = Com_FieldMask(signal);
+    const uint32 field = bits & mask;
+    /* Subtract the modulus for a set sign bit. Neither the shift nor a
+     * narrowing cast depends on the host's signed representation. */
+    if ((signal->Type == COM_SINT8 || signal->Type == COM_SINT16) &&
+        field > (mask >> 1u)) {
+        return (sint32)field - (sint32)(mask + 1u);
+    }
+    return (sint32)field;
+}
+
+/** @brief Require a lossless round trip through the validated field. */
+static inline boolean Com_ValueFits(const Com_SignalConfigType *signal,
+                                    sint32 value)
+{
+    return Com_FieldValue(signal, (uint32)value) == value;
+}
 
 /**
  * @brief Range in the directional reference list.
@@ -137,7 +171,7 @@ static inline boolean Com_ReserveBit(uint32 position, PduLengthType length,
 }
 
 /**
- * @brief Check an unsigned field and reserve its bits in the I-PDU.
+ * @brief Check an integer field and reserve its bits in the I-PDU.
  * @param[in] signal Non-null signal definition.
  * @param[in] limit Available bytes in both the I-PDU and occupied array.
  * @param[in,out] occupied Byte masks cleared once per I-PDU.
@@ -148,12 +182,12 @@ static inline boolean Com_ReserveSignal(const Com_SignalConfigType *signal,
 {
     /* Bound the width before testing the initial value or shifting
      * a payload bit (SWS_Com_CONSTR_00785). */
-    if ((signal->Type != COM_UINT8 && signal->Type != COM_UINT16) ||
+    const boolean byte = signal->Type == COM_UINT8 || signal->Type == COM_SINT8;
+    if ((!byte && signal->Type != COM_UINT16 && signal->Type != COM_SINT16) ||
         (signal->Endianness != COM_LITTLE_ENDIAN &&
          signal->Endianness != COM_BIG_ENDIAN) ||
-        signal->BitSize == 0u || signal->BitSize > 16u ||
-        (signal->Type == COM_UINT8 && signal->BitSize > 8u) ||
-        ((uint32)signal->InitialValue >> signal->BitSize) != 0u) {
+        signal->BitSize == 0u || signal->BitSize > (byte ? 8u : 16u) ||
+        !Com_ValueFits(signal, signal->InitialValue)) {
         return FALSE;
     }
 
