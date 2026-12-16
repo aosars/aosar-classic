@@ -13,7 +13,7 @@
 
 #include "Com_Cfg.h"
 
-#ifdef COM_TX_IPDU_COUNT
+#if COM_TX_IPDU_COUNT > 0u
 #include "Com.h"
 #include "Com_Config.h"
 #include "ComStack_Types.h"
@@ -69,7 +69,7 @@ extern const Com_SignalIdType Com_TxSignalRefs[];
 /** @brief Indexed by signal handle minus COM_RX_SIGNAL_COUNT. */
 extern const Com_TxSignalConfigType Com_TxSignalConfigs[];
 
-#ifdef COM_TX_TIMEOUT_CALLBACK_COUNT
+#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
 /**
  * @brief Check the application bindings unavailable to the build-time checker.
  * @param[in] callbacks Non-null table of COM_TX_TIMEOUT_CALLBACK_COUNT entries.
@@ -86,7 +86,7 @@ Com_ValidateTxCallbacks(const Com_TxTimeoutCallbackType *callbacks)
     }
     return TRUE;
 }
-#endif /* defined(COM_TX_TIMEOUT_CALLBACK_COUNT) */
+#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
 
 /**
  * @brief Validate one direct I-PDU and its signal bindings.
@@ -129,14 +129,14 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
         const Com_TxTimeoutNotificationType *notification =
             signal->TimeoutNotification;
         if (notification != NULL_PTR) {
-#ifdef COM_TX_TIMEOUT_CALLBACK_COUNT
+#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
             if (ipdu->TimeoutTicks == 0u ||
                 notification->CallbackIndex >= COM_TX_TIMEOUT_CALLBACK_COUNT) {
                 return FALSE;
             }
 #else
             return FALSE;
-#endif /* defined(COM_TX_TIMEOUT_CALLBACK_COUNT) */
+#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
         }
         if (!Com_ReserveSignal(&signal->Layout, layout->Length, occupied)) {
             return FALSE;
@@ -151,6 +151,6 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
     /* No periodic or explicit I-PDU trigger exists in this host profile. */
     return triggered;
 }
-#endif /* defined(COM_TX_IPDU_COUNT) */
+#endif /* COM_TX_IPDU_COUNT > 0u */
 
 #endif /* COM_TX_CONFIG_H */

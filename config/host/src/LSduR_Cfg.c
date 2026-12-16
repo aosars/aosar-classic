@@ -25,6 +25,7 @@ _Static_assert(sizeof(LSduR_RxDestinations) ==
                "Unexpected LSduR table length");
 const uint32 LSduR_RxDestinationCount = LSDUR_RX_ROUTE_COUNT;
 
+#if LSDUR_TX_ROUTE_COUNT > 0u
 const PduIdType LSduR_TxDestinations[] = {
     [LSduRConf_LSduRPathSourcePdu_Command] = CanIfConf_CanIfTxPduCfg_Command,
     [LSduRConf_LSduRPathSourcePdu_Limit] = CanIfConf_CanIfTxPduCfg_Limit,
@@ -41,3 +42,4 @@ _Static_assert(sizeof(LSduR_TxDestinations) ==
 _Static_assert(sizeof(LSduR_TxConfirmations) ==
                    LSDUR_TX_ROUTE_COUNT * sizeof(LSduR_TxConfirmations[0]),
                "Unexpected LSduR_TxConfirmations length");
+#endif /* LSDUR_TX_ROUTE_COUNT > 0u */

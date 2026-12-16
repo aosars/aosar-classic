@@ -29,17 +29,17 @@ const Com_SignalIdType Com_TxSignalRefs[COM_TX_SIGNAL_COUNT] = {
     ComConf_ComSignal_LimitValue,
 };
 
-#ifdef COM_TX_TIMEOUT_CALLBACK_COUNT
+#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
 static const Com_TxTimeoutNotificationType pending_timeout = { 0u, 0u };
-#endif /* defined(COM_TX_TIMEOUT_CALLBACK_COUNT) */
+#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
 
 const Com_TxSignalConfigType Com_TxSignalConfigs[COM_TX_SIGNAL_COUNT] = {
     {
         .Layout = { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 0u },
         .TransferProperty = COM_PENDING,
-#ifdef COM_TX_TIMEOUT_CALLBACK_COUNT
+#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
         .TimeoutNotification = &pending_timeout,
-#endif /* defined(COM_TX_TIMEOUT_CALLBACK_COUNT) */
+#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
     },
     { { 8u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 0u }, COM_TRIGGERED, NULL_PTR },
     { { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 0u }, COM_PENDING, NULL_PTR },

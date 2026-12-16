@@ -18,9 +18,9 @@
 #include "PduR_RxConfig.h"
 #include "Std_Types.h"
 
-#ifndef CANIF_TX_PDU_COUNT
+#if CANIF_TX_PDU_COUNT == 0u
 #include "Aosar_HostCan.h"
-#endif /* !defined(CANIF_TX_PDU_COUNT) */
+#endif /* CANIF_TX_PDU_COUNT == 0u */
 
 #include "host_can.h"
 #include "host_comm.h"
@@ -56,13 +56,13 @@ static void test_configured_routes(void)
 {
     uint16 expected[COM_RX_SIGNAL_COUNT];
 
-#ifndef CANIF_TX_PDU_COUNT
+#if CANIF_TX_PDU_COUNT == 0u
     /* Polling an empty mailbox must link without a transmit callback. */
     Aosar_HostCanFrameType empty = { .Length = 1u };
 
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&empty));
     TEST_ASSERT_EQUAL_UINT8(1u, empty.Length);
-#endif /* !defined(CANIF_TX_PDU_COUNT) */
+#endif /* CANIF_TX_PDU_COUNT == 0u */
 
     for (uint32 id = 0u; id < Com_RxSignalCount; ++id) {
         expected[id] = Com_RxSignalConfigs[id].InitialValue;

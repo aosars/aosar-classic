@@ -10,7 +10,7 @@
 #include "LSduR_CanIf.h"
 #include "LSduR_Cfg.h"
 
-#ifdef LSDUR_TX_ROUTE_COUNT
+#if LSDUR_TX_ROUTE_COUNT > 0u
 #include "LSduR.h"
 #include "LSduR_Internal.h"
 #include "LSduR_TxConfig.h"
@@ -71,4 +71,4 @@ void LSduR_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result)
      * controller-stop failure without tracking requests (CP_SWS_LSduR_00016). */
     PduR_LSduRTxConfirmation(LSduR_TxConfirmations[TxPduId], result);
 }
-#endif /* defined(LSDUR_TX_ROUTE_COUNT) */
+#endif /* LSDUR_TX_ROUTE_COUNT > 0u */

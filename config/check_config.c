@@ -105,9 +105,9 @@ static int check_rx(void)
 }
 
 /* A receive-only ECU may omit all transmit tables. */
-#if defined(COM_TX_IPDU_COUNT) || defined(COM_TX_SIGNAL_COUNT) || \
-    defined(PDUR_TX_ROUTE_COUNT) || defined(LSDUR_TX_ROUTE_COUNT) || \
-    defined(CANIF_TX_PDU_COUNT)
+#if COM_TX_IPDU_COUNT > 0u || COM_TX_SIGNAL_COUNT > 0u || \
+    PDUR_TX_ROUTE_COUNT > 0u || LSDUR_TX_ROUTE_COUNT > 0u || \
+    CANIF_TX_PDU_COUNT > 0u || COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
 
 _Static_assert(COM_TX_IPDU_COUNT > 0u &&
                    COM_TX_IPDU_COUNT <= COM_TX_SIGNAL_COUNT &&
@@ -156,7 +156,7 @@ int main(void)
     if (check_rx() != EXIT_SUCCESS) {
         return EXIT_FAILURE;
     }
-#ifdef COM_TX_IPDU_COUNT
+#if COM_TX_IPDU_COUNT > 0u
     boolean assigned[COM_TX_SIGNAL_COUNT] = { FALSE };
 
     for (uint32 id = 0u; id < COM_TX_IPDU_COUNT; ++id) {
@@ -180,6 +180,6 @@ int main(void)
             return EXIT_FAILURE;
         }
     }
-#endif /* defined(COM_TX_IPDU_COUNT) */
+#endif /* COM_TX_IPDU_COUNT > 0u */
     return EXIT_SUCCESS;
 }

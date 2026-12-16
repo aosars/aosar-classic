@@ -32,6 +32,7 @@ _Static_assert(sizeof(CanIf_RxPdus) ==
                "Unexpected CanIf table length");
 const uint32 CanIf_RxPduCount = CANIF_RX_PDU_COUNT;
 
+#if CANIF_TX_PDU_COUNT > 0u
 const CanIf_TxPduConfigType CanIf_TxPdus[] = {
     [CanIfConf_CanIfTxPduCfg_Command] = {
         .Hth = CANIF_HTH,
@@ -50,3 +51,4 @@ const CanIf_TxPduConfigType CanIf_TxPdus[] = {
 _Static_assert(sizeof(CanIf_TxPdus) ==
                    CANIF_TX_PDU_COUNT * sizeof(CanIf_TxPdus[0]),
                "Unexpected CanIf_TxPdus length");
+#endif /* CANIF_TX_PDU_COUNT > 0u */

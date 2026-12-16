@@ -10,15 +10,15 @@
 #include "CanIf_Cfg.h"
 #include "Std_Types.h"
 
-#ifdef CANIF_TX_PDU_COUNT
+#if CANIF_TX_PDU_COUNT > 0u
 #include "CanIf.h"
 #include "host_can_tx.h"
-#endif /* defined(CANIF_TX_PDU_COUNT) */
+#endif /* CANIF_TX_PDU_COUNT > 0u */
 
 /* Keep the callback dependency out of receive-only programs. */
 boolean Aosar_HostCanComplete(Aosar_HostCanFrameType *Frame)
 {
-#ifdef CANIF_TX_PDU_COUNT
+#if CANIF_TX_PDU_COUNT > 0u
     if (Frame == NULL_PTR || Can_Confirming || !Can_TakeTxFrame(Frame)) {
         return FALSE;
     }
@@ -32,5 +32,5 @@ boolean Aosar_HostCanComplete(Aosar_HostCanFrameType *Frame)
 #else
     (void)Frame;
     return FALSE;
-#endif /* defined(CANIF_TX_PDU_COUNT) */
+#endif /* CANIF_TX_PDU_COUNT > 0u */
 }

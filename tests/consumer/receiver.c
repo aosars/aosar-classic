@@ -79,7 +79,7 @@ int receiver_check(unsigned id, unsigned length, unsigned status,
     return 0;
 }
 
-#ifdef COM_TX_TIMEOUT_CALLBACK_COUNT
+#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
 static unsigned timeouts;
 
 static void receiver_timeout(CbkHandleIdType handle)
@@ -94,14 +94,14 @@ static void receiver_timeout(CbkHandleIdType handle)
 
 const Com_TxTimeoutCallbackType Com_TxTimeoutCallbacks[] = { receiver_timeout,
                                                              receiver_timeout };
-#endif /* defined(COM_TX_TIMEOUT_CALLBACK_COUNT) */
+#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
 
 int receiver_send_fd(void)
 {
     const uint8 last = 0xA5u;
     Aosar_HostCanFrameType frame;
 
-#ifdef COM_TX_TIMEOUT_CALLBACK_COUNT
+#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
     /* The offline write expires at T5. Only the C99 callback can queue
      * the replacement frame that reaches the driver at T6. */
     const uint8 first = 0x11u;
@@ -118,7 +118,7 @@ int receiver_send_fd(void)
     if (Com_SendSignal(ComConf_ComSignal_FdByte, &last) != E_OK) {
         return 1;
     }
-#endif /* defined(COM_TX_TIMEOUT_CALLBACK_COUNT) */
+#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
     if (CanIf_SetPduMode(CANIF_CONTROLLER_ID, CANIF_ONLINE) != E_OK) {
         return 1;
     }

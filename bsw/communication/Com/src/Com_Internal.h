@@ -28,7 +28,7 @@
 /** @brief Published by Com_Init only after both directions are ready. */
 extern boolean Com_Initialized;
 
-#ifdef COM_TX_IPDU_COUNT
+#if COM_TX_IPDU_COUNT > 0u
 /** @brief TxIPdu protects the packed bytes and trigger as one unit. */
 typedef struct
 {
@@ -58,6 +58,6 @@ extern PduIdType Com_TxOwners[COM_TX_SIGNAL_COUNT];
  */
 void Com_PackSignal(const Com_SignalConfigType *signal, uint16 value,
                     uint8 *data);
-#endif /* defined(COM_TX_IPDU_COUNT) */
+#endif /* COM_TX_IPDU_COUNT > 0u */
 
 #endif /* COM_INTERNAL_H */

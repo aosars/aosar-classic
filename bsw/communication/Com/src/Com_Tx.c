@@ -10,7 +10,7 @@
 #include "SchM_Com.h"
 #include "Com_Cfg.h"
 
-#ifdef COM_TX_IPDU_COUNT
+#if COM_TX_IPDU_COUNT > 0u
 #include "Com_Config.h"
 #include "Com_Internal.h"
 #include "Com_TxConfig.h"
@@ -67,7 +67,7 @@ uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr)
     return E_OK;
 }
 
-#ifdef COM_TX_TIMEOUT_CALLBACK_COUNT
+#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
 /* Notify every bound signal, including PENDING fields (SWS_Com_00304).
  * The user may write signals while handling the timeout. */
 static void Com_NotifyTxTimeout(const Com_IPduConfigType *layout)
@@ -84,7 +84,7 @@ static void Com_NotifyTxTimeout(const Com_IPduConfigType *layout)
         }
     }
 }
-#endif /* defined(COM_TX_TIMEOUT_CALLBACK_COUNT) */
+#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
 
 static void Com_SubmitTxIPdu(uint32 id, uint8 *data)
 {
@@ -119,18 +119,18 @@ void Com_MainFunctionTx_Host(void)
     /* The non-reentrant scheduler freezes the entire tick before dispatch.
      * A callback may trigger any I-PDU, regardless of its table position. */
     static Com_TxBufferType batch[COM_TX_IPDU_COUNT];
-#ifdef COM_TX_TIMEOUT_CALLBACK_COUNT
+#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
     static boolean expired[COM_TX_IPDU_COUNT];
-#endif /* defined(COM_TX_TIMEOUT_CALLBACK_COUNT) */
+#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
 
     SchM_Enter_Com_TxIPdu();
     for (uint32 id = 0u; id < COM_TX_IPDU_COUNT; ++id) {
         Com_TxBufferType *buffer = &Com_TxBuffers[id];
         Com_TxDeadlineType *deadline = &Com_TxDeadlines[id];
 
-#ifdef COM_TX_TIMEOUT_CALLBACK_COUNT
+#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
         expired[id] = deadline->RemainingTicks == 1u;
-#endif /* defined(COM_TX_TIMEOUT_CALLBACK_COUNT) */
+#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
         if (deadline->RemainingTicks != 0u) {
             --deadline->RemainingTicks;
         }
@@ -142,13 +142,13 @@ void Com_MainFunctionTx_Host(void)
     }
     SchM_Exit_Com_TxIPdu();
 
-#ifdef COM_TX_TIMEOUT_CALLBACK_COUNT
+#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
     for (uint32 id = 0u; id < COM_TX_IPDU_COUNT; ++id) {
         if (expired[id]) {
             Com_NotifyTxTimeout(&Com_TxIPdus[id].Layout);
         }
     }
-#endif /* defined(COM_TX_TIMEOUT_CALLBACK_COUNT) */
+#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
     for (uint32 id = 0u; id < COM_TX_IPDU_COUNT; ++id) {
         if (batch[id].Requested) {
             Com_SubmitTxIPdu(id, batch[id].Data);
@@ -175,4 +175,4 @@ void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
         SchM_Exit_Com_TxIPdu();
     }
 }
-#endif /* defined(COM_TX_IPDU_COUNT) */
+#endif /* COM_TX_IPDU_COUNT > 0u */

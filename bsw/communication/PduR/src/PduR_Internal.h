@@ -12,9 +12,7 @@
 #include "PduR.h"
 #include "Std_Types.h"
 
-#ifndef PDUR_DEV_ERROR_DETECT
 #include "PduR_Cfg.h"
-#endif /* !defined(PDUR_DEV_ERROR_DETECT) */
 
 /* Arguments must be side-effect free. Disabled reports skip evaluation. */
 #if PDUR_DEV_ERROR_DETECT == STD_ON

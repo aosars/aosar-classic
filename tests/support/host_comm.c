@@ -24,9 +24,9 @@
 #include "PduR.h"
 #include "Std_Types.h"
 
-#ifdef COM_TX_TIMEOUT_CALLBACK_COUNT
+#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
 #include "Com_TxConfig.h"
-#endif /* defined(COM_TX_TIMEOUT_CALLBACK_COUNT) */
+#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
 
 /* Only the serial test task owns this state. The busy flag rejects callback
  * reentry and provides no synchronization between threads. */
@@ -72,14 +72,14 @@ host_comm_result host_comm_prepare(host_can_device *device,
         return HOST_COMM_DRIVER_BUSY;
     }
 
-#ifdef COM_TX_TIMEOUT_CALLBACK_COUNT
+#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
     /* Com_Init has no return status. Check application bindings before
      * claiming the device, even with development reports disabled. */
     if (!Com_ValidateTxCallbacks(Com_TxTimeoutCallbacks)) {
         Det_Init(NULL_PTR);
         return HOST_COMM_BAD_CONFIG;
     }
-#endif /* defined(COM_TX_TIMEOUT_CALLBACK_COUNT) */
+#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
 
     fixture.device = device;
     device->mode = CAN_CS_STOPPED;

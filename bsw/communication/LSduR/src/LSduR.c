@@ -58,8 +58,10 @@ static boolean LSduR_ValidateConfig(void)
                            PDUR_RX_ROUTE_COUNT, inputs)) {
         return FALSE;
     }
-#ifdef LSDUR_TX_ROUTE_COUNT
+#if CANIF_TX_PDU_COUNT > 0u
     boolean writes[CANIF_TX_PDU_COUNT] = { FALSE };
+#endif /* CANIF_TX_PDU_COUNT > 0u */
+#if LSDUR_TX_ROUTE_COUNT > 0u
     boolean callbacks[PDUR_TX_ROUTE_COUNT] = { FALSE };
 
     if (!LSduR_ValidateMap(LSduR_TxDestinations, LSDUR_TX_ROUTE_COUNT,
@@ -68,7 +70,7 @@ static boolean LSduR_ValidateConfig(void)
                            PDUR_TX_ROUTE_COUNT, callbacks)) {
         return FALSE;
     }
-#endif /* defined(LSDUR_TX_ROUTE_COUNT) */
+#endif /* LSDUR_TX_ROUTE_COUNT > 0u */
     return TRUE;
 }
 

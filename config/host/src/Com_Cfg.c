@@ -51,6 +51,7 @@ _Static_assert(sizeof(Com_RxSignalConfigs) ==
 const uint32 Com_RxIPduCount = COM_RX_IPDU_COUNT;
 const uint32 Com_RxSignalCount = COM_RX_SIGNAL_COUNT;
 
+#if COM_TX_IPDU_COUNT > 0u
 const Com_TxIPduConfigType Com_TxIPdus[] = {
     [ComConf_ComIPdu_Command] = {
         .Layout = { .Length = 3u, .FirstRef = 0u, .SignalCount = 3u },
@@ -73,12 +74,12 @@ const Com_SignalIdType Com_TxSignalRefs[] = {
     ComConf_ComSignal_LimitValue,
 };
 
-#ifdef COM_TX_TIMEOUT_CALLBACK_COUNT
+#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
 /* Both Command signals share a callback but carry distinct user handles. */
 static const Com_TxTimeoutNotificationType Com_StateTimeout = { 0u, 0u };
 static const Com_TxTimeoutNotificationType Com_ByteTimeout = { 0u, 0xFFFFu };
 static const Com_TxTimeoutNotificationType Com_LimitTimeout = { 1u, 0x412u };
-#endif /* defined(COM_TX_TIMEOUT_CALLBACK_COUNT) */
+#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
 
 const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
     [ComConf_ComSignal_CommandState - COM_RX_SIGNAL_COUNT] = {
@@ -88,9 +89,9 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
             .Type = COM_UINT8, .InitialValue = 1u,
         },
         .TransferProperty = COM_PENDING,
-#ifdef COM_TX_TIMEOUT_CALLBACK_COUNT
+#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
         .TimeoutNotification = &Com_StateTimeout,
-#endif /* defined(COM_TX_TIMEOUT_CALLBACK_COUNT) */
+#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
     },
     [ComConf_ComSignal_CommandValue - COM_RX_SIGNAL_COUNT] = {
         .Layout = {
@@ -107,9 +108,9 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
             .Type = COM_UINT8, .InitialValue = 0x7Eu,
         },
         .TransferProperty = COM_TRIGGERED,
-#ifdef COM_TX_TIMEOUT_CALLBACK_COUNT
+#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
         .TimeoutNotification = &Com_ByteTimeout,
-#endif /* defined(COM_TX_TIMEOUT_CALLBACK_COUNT) */
+#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
     },
     [ComConf_ComSignal_LimitValue - COM_RX_SIGNAL_COUNT] = {
         .Layout = {
@@ -118,9 +119,9 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
             .Type = COM_UINT16, .InitialValue = 0u,
         },
         .TransferProperty = COM_TRIGGERED,
-#ifdef COM_TX_TIMEOUT_CALLBACK_COUNT
+#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
         .TimeoutNotification = &Com_LimitTimeout,
-#endif /* defined(COM_TX_TIMEOUT_CALLBACK_COUNT) */
+#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
     }
 };
 
@@ -133,3 +134,4 @@ _Static_assert(sizeof(Com_TxSignalRefs) ==
 _Static_assert(sizeof(Com_TxSignalConfigs) ==
                    COM_TX_SIGNAL_COUNT * sizeof(Com_TxSignalConfigs[0]),
                "Unexpected Com_TxSignalConfigs length");
+#endif /* COM_TX_IPDU_COUNT > 0u */

@@ -9,7 +9,7 @@
 #include "CanIf.h"
 #include "CanIf_Cfg.h"
 
-#ifdef CANIF_TX_PDU_COUNT
+#if CANIF_TX_PDU_COUNT > 0u
 #include "CanIf_Internal.h"
 #include "CanIf_TxConfig.h"
 
@@ -104,4 +104,4 @@ void CanIf_TxConfirmation(PduIdType CanTxPduId)
     }
     CanIf_FinishTx(CanTxPduId, E_OK);
 }
-#endif /* defined(CANIF_TX_PDU_COUNT) */
+#endif /* CANIF_TX_PDU_COUNT > 0u */

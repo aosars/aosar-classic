@@ -42,7 +42,7 @@ typedef uint16 Com_SignalIdType;
 /** @brief Opaque configuration type for the Com initialization interface. */
 typedef struct Com_ConfigType Com_ConfigType;
 
-#ifdef COM_TX_TIMEOUT_CALLBACK_COUNT
+#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
 /**
  * @brief Notify the application synchronously when a transmit deadline expires.
  * @param[in] ComUserCbkHandleId User handle of the affected signal. Zero is
@@ -57,7 +57,7 @@ typedef void (*Com_TxTimeoutCallbackType)(CbkHandleIdType ComUserCbkHandleId);
 /** @brief Application functions in ECU order. Every entry must be non-null. */
 extern const Com_TxTimeoutCallbackType
     Com_TxTimeoutCallbacks[COM_TX_TIMEOUT_CALLBACK_COUNT];
-#endif /* defined(COM_TX_TIMEOUT_CALLBACK_COUNT) */
+#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
 
 /**
  * @brief Load each ungrouped signal's initial value.

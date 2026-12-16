@@ -33,7 +33,7 @@ boolean Com_Initialized;
 /* Com_Init loads initial values. RxSignal protects subsequent access. */
 static uint16 Com_RxSignals[COM_RX_SIGNAL_COUNT];
 
-#ifdef COM_TX_IPDU_COUNT
+#if COM_TX_IPDU_COUNT > 0u
 Com_TxBufferType Com_TxBuffers[COM_TX_IPDU_COUNT];
 Com_TxDeadlineType Com_TxDeadlines[COM_TX_IPDU_COUNT];
 PduIdType Com_TxOwners[COM_TX_SIGNAL_COUNT];
@@ -61,11 +61,11 @@ static boolean Com_InitTx(void)
 {
     boolean assigned[COM_TX_SIGNAL_COUNT] = { FALSE };
 
-#ifdef COM_TX_TIMEOUT_CALLBACK_COUNT
+#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
     if (!Com_ValidateTxCallbacks(Com_TxTimeoutCallbacks)) {
         return FALSE;
     }
-#endif /* defined(COM_TX_TIMEOUT_CALLBACK_COUNT) */
+#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
 
     for (uint32 id = 0u; id < COM_TX_IPDU_COUNT; ++id) {
         const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[id];
@@ -99,7 +99,7 @@ static boolean Com_InitTx(void)
     }
     return TRUE;
 }
-#endif /* defined(COM_TX_IPDU_COUNT) */
+#endif /* COM_TX_IPDU_COUNT > 0u */
 
 void Com_Init(const Com_ConfigType *config)
 {
@@ -129,12 +129,12 @@ void Com_Init(const Com_ConfigType *config)
         }
         Com_RxSignals[id] = Com_RxSignalConfigs[id].InitialValue;
     }
-#ifdef COM_TX_IPDU_COUNT
+#if COM_TX_IPDU_COUNT > 0u
     if (!Com_InitTx()) {
         COM_REPORT(COM_SID_INIT, COM_E_INIT_FAILED);
         return;
     }
-#endif /* defined(COM_TX_IPDU_COUNT) */
+#endif /* COM_TX_IPDU_COUNT > 0u */
     Com_Initialized = TRUE;
 }
 

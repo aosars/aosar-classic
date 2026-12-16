@@ -10,7 +10,7 @@
 #include "PduR_LSduR.h"
 #include "PduR_Cfg.h"
 
-#ifdef PDUR_TX_ROUTE_COUNT
+#if PDUR_TX_ROUTE_COUNT > 0u
 #include "PduR.h"
 #include "PduR_Internal.h"
 #include "PduR_TxConfig.h"
@@ -68,4 +68,4 @@ void PduR_LSduRTxConfirmation(PduIdType TxPduId, Std_ReturnType result)
      * handle used for submission. Preserve the result (SWS_PduR_00627). */
     Com_TxConfirmation(PduR_TxConfirmations[TxPduId], result);
 }
-#endif /* defined(PDUR_TX_ROUTE_COUNT) */
+#endif /* PDUR_TX_ROUTE_COUNT > 0u */

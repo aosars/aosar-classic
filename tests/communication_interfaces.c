@@ -89,11 +89,11 @@ CHECK_POINTER(&LSduR_TxDestinations[0], const PduIdType *);
 CHECK_POINTER(&LSduR_TxConfirmations[0], const PduIdType *);
 CHECK_POINTER(&PduR_TxDestinations[0], const PduIdType *);
 CHECK_POINTER(&PduR_TxConfirmations[0], const PduIdType *);
-#ifdef COM_TX_IPDU_COUNT
-#ifdef COM_TX_TIMEOUT_CALLBACK_COUNT
+#if COM_TX_IPDU_COUNT > 0u
+#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
 CHECK_POINTER(Com_TxTimeoutCallbacks[0], void (*)(uint16));
-#endif /* defined(COM_TX_TIMEOUT_CALLBACK_COUNT) */
+#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
 CHECK_POINTER(&Com_TxIPdus[0], const Com_TxIPduConfigType *);
 CHECK_POINTER(&Com_TxSignalRefs[0], const Com_SignalIdType *);
 CHECK_POINTER(&Com_TxSignalConfigs[0], const Com_TxSignalConfigType *);
-#endif /* defined(COM_TX_IPDU_COUNT) */
+#endif /* COM_TX_IPDU_COUNT > 0u */

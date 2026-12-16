@@ -50,7 +50,7 @@ static boolean CanIf_ValidateConfig(void)
             return FALSE;
         }
     }
-#ifdef CANIF_TX_PDU_COUNT
+#if CANIF_TX_PDU_COUNT > 0u
     for (uint32 id = 0u; id < CANIF_TX_PDU_COUNT; ++id) {
         const CanIf_TxPduConfigType *frame = &CanIf_TxPdus[id];
 
@@ -59,7 +59,7 @@ static boolean CanIf_ValidateConfig(void)
             return FALSE;
         }
     }
-#endif /* defined(CANIF_TX_PDU_COUNT) */
+#endif /* CANIF_TX_PDU_COUNT > 0u */
     return TRUE;
 }
 
@@ -70,7 +70,7 @@ static void CanIf_ResetChannel(void)
                                          .PduMode = CANIF_OFFLINE };
 }
 
-#ifdef CANIF_TX_PDU_COUNT
+#if CANIF_TX_PDU_COUNT > 0u
 void CanIf_FinishTx(PduIdType id, Std_ReturnType result)
 {
     const CanIf_TxNotifyType notify = CanIf_Channel.Pending[id];
@@ -85,7 +85,7 @@ void CanIf_FinishTx(PduIdType id, Std_ReturnType result)
         notify(CanIf_TxPdus[id].ConfirmationId, result);
     }
 }
-#endif /* defined(CANIF_TX_PDU_COUNT) */
+#endif /* CANIF_TX_PDU_COUNT > 0u */
 
 void CanIf_Init(const CanIf_ConfigType *ConfigPtr)
 {
@@ -132,12 +132,12 @@ void CanIf_ControllerModeIndication(uint8 ControllerId,
         if (CanIf_Channel.PduMode == CANIF_ONLINE) {
             CanIf_Channel.PduMode = CANIF_TX_OFFLINE;
         }
-#ifdef CANIF_TX_PDU_COUNT
+#if CANIF_TX_PDU_COUNT > 0u
         /* Block new writes before failure callbacks (SWS_CANIF_00739). */
         for (uint32 id = 0u; id < CANIF_TX_PDU_COUNT; ++id) {
             CanIf_FinishTx((PduIdType)id, E_NOT_OK);
         }
-#endif /* defined(CANIF_TX_PDU_COUNT) */
+#endif /* CANIF_TX_PDU_COUNT > 0u */
     }
 }
 

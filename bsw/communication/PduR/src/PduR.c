@@ -49,7 +49,7 @@ static boolean PduR_ValidateConfig(void)
         assignedIPdus[comIPduId] = TRUE;
     }
 
-#ifdef PDUR_TX_ROUTE_COUNT
+#if PDUR_TX_ROUTE_COUNT > 0u
     /* Check each map independently. Only the ECU can verify the round trip
      * through LSduR and CanIf back to the originating Com I-PDU. */
     boolean writes[LSDUR_TX_ROUTE_COUNT] = { FALSE };
@@ -66,7 +66,7 @@ static boolean PduR_ValidateConfig(void)
         writes[source] = TRUE;
         callbacks[ipdu] = TRUE;
     }
-#endif /* defined(PDUR_TX_ROUTE_COUNT) */
+#endif /* PDUR_TX_ROUTE_COUNT > 0u */
     return TRUE;
 }
 

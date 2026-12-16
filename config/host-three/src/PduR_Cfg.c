@@ -25,6 +25,7 @@ _Static_assert(sizeof(PduR_RxDestinations) ==
                "Unexpected PduR table length");
 const uint32 PduR_RxDestinationCount = PDUR_RX_ROUTE_COUNT;
 
+#if PDUR_TX_ROUTE_COUNT > 0u
 const PduIdType PduR_TxDestinations[] = {
     [PduRConf_PduRSrcPdu_Command] = LSduRConf_LSduRPathSourcePdu_Command,
     [PduRConf_PduRSrcPdu_FdData] = LSduRConf_LSduRPathSourcePdu_FdData,
@@ -41,3 +42,4 @@ _Static_assert(sizeof(PduR_TxDestinations) ==
 _Static_assert(sizeof(PduR_TxConfirmations) ==
                    PDUR_TX_ROUTE_COUNT * sizeof(PduR_TxConfirmations[0]),
                "Unexpected PduR_TxConfirmations length");
+#endif /* PDUR_TX_ROUTE_COUNT > 0u */

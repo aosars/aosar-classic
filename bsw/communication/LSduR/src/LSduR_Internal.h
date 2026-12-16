@@ -12,9 +12,7 @@
 #include "LSduR.h"
 #include "Std_Types.h"
 
-#ifndef LSDUR_DEV_ERROR_DETECT
 #include "LSduR_Cfg.h"
-#endif /* !defined(LSDUR_DEV_ERROR_DETECT) */
 
 /* Arguments must be side-effect free. Disabled reports skip evaluation. */
 #if LSDUR_DEV_ERROR_DETECT == STD_ON

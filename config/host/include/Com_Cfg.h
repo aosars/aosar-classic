@@ -22,6 +22,8 @@
 #if AOSAR_HOST_TX_NOTIFICATIONS == STD_ON
 /** @brief Application supplies the Command callback followed by Limit. */
 #define COM_TX_TIMEOUT_CALLBACK_COUNT 2u
+#else
+#define COM_TX_TIMEOUT_CALLBACK_COUNT 0u
 #endif /* AOSAR_HOST_TX_NOTIFICATIONS == STD_ON */
 
 /** @brief Development reports are off by default. */

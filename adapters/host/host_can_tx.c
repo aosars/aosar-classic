@@ -36,7 +36,7 @@ void Aosar_HostCanSetMode(Can_ControllerStateType Mode)
     }
 }
 
-#ifdef CANIF_HTH
+#if CANIF_TX_PDU_COUNT > 0u
 /* Round up to the next encodable DLC. The mailbox initializer supplies
  * zero padding without reading beyond the caller's data (SWS_Can_00502). */
 static uint8 Can_WireLength(uint8 length)
@@ -53,11 +53,11 @@ static uint8 Can_WireLength(uint8 length)
     }
     return 0u;
 }
-#endif /* defined(CANIF_HTH) */
+#endif /* CANIF_TX_PDU_COUNT > 0u */
 
 Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo)
 {
-#ifdef CANIF_HTH
+#if CANIF_TX_PDU_COUNT > 0u
     if (!Can_Started || Hth != CANIF_HTH || PduInfo == NULL_PTR ||
         PduInfo->sdu == NULL_PTR ||
         (PduInfo->id & ~AOSAR_CAN_FD_FLAG) > AOSAR_CAN_STANDARD_ID_MAX) {
@@ -85,7 +85,7 @@ Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo)
     (void)Hth;
     (void)PduInfo;
     return E_NOT_OK;
-#endif /* defined(CANIF_HTH) */
+#endif /* CANIF_TX_PDU_COUNT > 0u */
 }
 
 boolean Can_TakeTxFrame(Aosar_HostCanFrameType *frame)

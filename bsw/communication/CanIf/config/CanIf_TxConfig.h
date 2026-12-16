@@ -38,7 +38,7 @@ static inline uint8 CanIf_TxLengthLimit(Can_IdType id)
                                           : AOSAR_CAN_CLASSIC_MAX_LEN;
 }
 
-#ifdef CANIF_TX_PDU_COUNT
+#if CANIF_TX_PDU_COUNT > 0u
 /** @brief Check the host HTH, standard identifier and configured size.
  * @param[in] frame Non-null transmit configuration.
  * @retval TRUE Supported HTH, identifier and payload size.
@@ -51,6 +51,6 @@ static inline boolean CanIf_IsValidTxPdu(const CanIf_TxPduConfigType *frame)
            frame->Length > 0u &&
            frame->Length <= CanIf_TxLengthLimit(frame->CanId);
 }
-#endif /* defined(CANIF_TX_PDU_COUNT) */
+#endif /* CANIF_TX_PDU_COUNT > 0u */
 
 #endif /* CANIF_TX_CONFIG_H */
