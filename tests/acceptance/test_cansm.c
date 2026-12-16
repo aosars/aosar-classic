@@ -3,7 +3,7 @@
 
 /**
  * @file test_cansm.c
- * @brief Exercise network modes and recovery with the host CAN and CAN FD driver.
+ * @brief Exercise modes, wakeup and recovery on host CAN and CAN FD.
  */
 
 #include "Aosar_HostCan.h"
@@ -34,6 +34,14 @@
 #include "SchM_CanNm.h"
 #include "SchM_OsekNm.h"
 #endif /* defined(CanIfConf_CanIfTxPduCfg_BodyNm) */
+
+#ifdef CanIfConf_CanIfTxPduCfg_FdData
+#define TEST_TX_ID     CanIfConf_CanIfTxPduCfg_FdData
+#define TEST_TX_LENGTH 64u
+#else
+#define TEST_TX_ID     CanIfConf_CanIfTxPduCfg_Command
+#define TEST_TX_LENGTH 3u
+#endif /* defined(CanIfConf_CanIfTxPduCfg_FdData) */
 
 /* Each trace is reset at the next request. Sample the PDU gate inside
  * callbacks so reversed actions cannot pass on the final state alone. */
@@ -171,13 +179,7 @@ static void test_full_silent_and_shutdown(void)
     uint8 data[64] = { 0x5Au };
     const Can_HwType mailbox = { 0x123u, 0u, CANIF_CONTROLLER_ID };
     const PduInfoType rx = { data, NULL_PTR, 4u };
-#ifdef CanIfConf_CanIfTxPduCfg_FdData
-    const PduIdType id = CanIfConf_CanIfTxPduCfg_FdData;
-    const PduInfoType tx = { data, NULL_PTR, 64u };
-#else
-    const PduIdType id = CanIfConf_CanIfTxPduCfg_Command;
-    const PduInfoType tx = { data, NULL_PTR, 3u };
-#endif /* defined(CanIfConf_CanIfTxPduCfg_FdData) */
+    const PduInfoType tx = { data, NULL_PTR, TEST_TX_LENGTH };
     Aosar_HostCanFrameType frame;
     uint8 value = 0u;
 
@@ -187,23 +189,101 @@ static void test_full_silent_and_shutdown(void)
     TEST_ASSERT_EQUAL_UINT8(COMM_FULL_COMMUNICATION, current());
 #endif /* CANSM_DEV_ERROR_DETECT == STD_OFF */
     change_to(COMM_SILENT_COMMUNICATION);
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_Transmit(id, &tx));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_Transmit(TEST_TX_ID, &tx));
     CanIf_RxIndication(&mailbox, &rx);
     TEST_ASSERT_EQUAL_UINT8(
         E_OK, Com_ReceiveSignal(ComConf_ComSignal_StatusByte, &value));
     TEST_ASSERT_EQUAL_HEX8(data[0], value);
 
     change_to(COMM_FULL_COMMUNICATION);
-    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_Transmit(id, &tx));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_Transmit(TEST_TX_ID, &tx));
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
     TEST_ASSERT_EQUAL_UINT8(tx.SduLength, frame.Length);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(data, frame.Data, frame.Length);
-    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_Transmit(id, &tx));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_Transmit(TEST_TX_ID, &tx));
     change_to(COMM_NO_COMMUNICATION);
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
     change_to(COMM_FULL_COMMUNICATION);
     change_to(COMM_SILENT_COMMUNICATION);
     change_to(COMM_NO_COMMUNICATION);
+}
+
+static void test_wakeup_from_no(void)
+{
+    uint8 bytes[TEST_TX_LENGTH] = { 0x5Au };
+    const PduInfoType tx = { bytes, NULL_PTR, sizeof(bytes) };
+    Aosar_HostCanFrameType frame;
+    uint8 status = 0u;
+    uint8 data[4] = { 0xA5u };
+    const Can_HwType mailbox = { 0x123u, 0u, CANIF_CONTROLLER_ID };
+    const PduInfoType rx = { data, NULL_PTR, sizeof(data) };
+
+    /* An EcuM abort without a ComM request must not fabricate a No. */
+    notifications = 0u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            CanSM_StartWakeupSource(CANSM_NETWORK_HANDLE));
+    check_channel(CAN_CS_SLEEP, CANIF_OFFLINE);
+    CanSM_MainFunction();
+    check_channel(CAN_CS_STARTED, CANIF_TX_OFFLINE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanSM_StopWakeupSource(CANSM_NETWORK_HANDLE));
+    check_channel(CAN_CS_STARTED, CANIF_TX_OFFLINE);
+    CanSM_MainFunction();
+    check_channel(CAN_CS_SLEEP, CANIF_OFFLINE);
+    TEST_ASSERT_EQUAL_UINT(0u, notifications);
+
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            CanSM_StartWakeupSource(CANSM_NETWORK_HANDLE));
+    CanSM_MainFunction();
+    TEST_ASSERT_TRUE(Aosar_HostCanBusOff(CANIF_CONTROLLER_ID));
+    check_channel(CAN_CS_STOPPED, CANIF_TX_OFFLINE);
+    CanSM_MainFunction();
+    check_channel(CAN_CS_STARTED, CANIF_TX_OFFLINE);
+    CanIf_RxIndication(&mailbox, &rx);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignal(ComConf_ComSignal_StatusByte, &status));
+    TEST_ASSERT_EQUAL_HEX8(data[0], status);
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(COMM_NO_COMMUNICATION, current());
+    TEST_ASSERT_EQUAL_UINT(0u, notifications);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_Transmit(TEST_TX_ID, &tx));
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+
+    change_to(COMM_FULL_COMMUNICATION);
+    /* Valid triggers outside their source states must not linger. */
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanSM_StopWakeupSource(CANSM_NETWORK_HANDLE));
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            CanSM_StartWakeupSource(CANSM_NETWORK_HANDLE));
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_Transmit(TEST_TX_ID, &tx));
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(sizeof(bytes), frame.Length);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(bytes, frame.Data, frame.Length);
+    change_to(COMM_NO_COMMUNICATION);
+    check_channel(CAN_CS_SLEEP, CANIF_OFFLINE);
+}
+
+static void test_wakeup_during_initial_shutdown(void)
+{
+    CanSM_DeInit();
+#if CANSM_DEV_ERROR_DETECT == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            CanSM_StartWakeupSource(CANSM_NETWORK_HANDLE));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            CanSM_StopWakeupSource(CANSM_NETWORK_HANDLE));
+#endif /* CANSM_DEV_ERROR_DETECT == STD_OFF */
+    CanSM_Init(NULL_PTR);
+    notifications = 0u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            CanSM_StartWakeupSource(CANSM_NETWORK_HANDLE));
+    CanSM_MainFunction();
+    check_channel(CAN_CS_STARTED, CANIF_TX_OFFLINE);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_NOT_OK,
+        CanSM_RequestComMode(CANSM_NETWORK_HANDLE, COMM_FULL_COMMUNICATION));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanSM_StopWakeupSource(CANSM_NETWORK_HANDLE));
+    CanSM_MainFunction();
+    check_channel(CAN_CS_SLEEP, CANIF_OFFLINE);
+    TEST_ASSERT_EQUAL_UINT(1u, notifications);
 }
 
 static void begin_fault(void)
@@ -230,24 +310,18 @@ static void finish_recovery(void)
 
 static void test_fault_discards_old_frame(void)
 {
-#ifdef CanIfConf_CanIfTxPduCfg_FdData
-    const PduIdType id = CanIfConf_CanIfTxPduCfg_FdData;
-    uint8 bytes[64] = { 0xA5u };
-#else
-    const PduIdType id = CanIfConf_CanIfTxPduCfg_Command;
-    uint8 bytes[3] = { 0xA5u };
-#endif /* defined(CanIfConf_CanIfTxPduCfg_FdData) */
+    uint8 bytes[TEST_TX_LENGTH] = { 0xA5u };
     const PduInfoType tx = { bytes, NULL_PTR, sizeof(bytes) };
     Aosar_HostCanFrameType frame;
     change_to(COMM_FULL_COMMUNICATION);
-    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_Transmit(id, &tx));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_Transmit(TEST_TX_ID, &tx));
     begin_fault();
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_Transmit(id, &tx));
-    CanIf_TxConfirmation(id);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_Transmit(TEST_TX_ID, &tx));
+    CanIf_TxConfirmation(TEST_TX_ID);
     finish_recovery();
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
     bytes[0] = 0x5Au;
-    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_Transmit(id, &tx));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_Transmit(TEST_TX_ID, &tx));
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
     TEST_ASSERT_EQUAL_UINT8(sizeof(bytes), frame.Length);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(bytes, frame.Data, frame.Length);
@@ -393,6 +467,8 @@ int main(void)
     PduR_Init(NULL_PTR);
     UNITY_BEGIN();
     RUN_TEST(test_full_silent_and_shutdown);
+    RUN_TEST(test_wakeup_from_no);
+    RUN_TEST(test_wakeup_during_initial_shutdown);
     RUN_TEST(test_fault_discards_old_frame);
     RUN_TEST(test_delay_across_silent);
     RUN_TEST(test_delay_across_shutdown);

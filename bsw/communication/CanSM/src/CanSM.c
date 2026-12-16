@@ -28,6 +28,8 @@
 
 /** @name Service IDs for development reports
  * @{ */
+#define CANSM_SID_START_WAKEUP    0x11u
+#define CANSM_SID_STOP_WAKEUP     0x12u
 #define CANSM_SID_DEINIT          0x14u
 #define CANSM_SID_REQUEST         0x40u
 #define CANSM_SID_GET_MODE        0x41u
@@ -145,6 +147,35 @@ static CanSM_NetworkType *CanSM_FindNetwork(NetworkHandleType network,
     return NULL_PTR;
 }
 
+Std_ReturnType CanSM_StartWakeupSource(NetworkHandleType network)
+{
+    CanSM_NetworkType *net = CanSM_FindNetwork(network, CANSM_SID_START_WAKEUP);
+    if (net == NULL_PTR) {
+        return E_NOT_OK;
+    }
+    /* Figure 7.1 has just two source states. Do not save an unrelated
+     * trigger for the next shutdown (SWS_CanSM_00607, SWS_CanSM_00616). */
+    if (net->Phase == CANSM_NO_COM || net->Phase == CANSM_INITIALIZING ||
+        net->Phase == CANSM_STOPPING || net->Phase == CANSM_SLEEPING) {
+        net->Wake = CANSM_WAKE_START;
+    }
+    return E_OK;
+}
+
+Std_ReturnType CanSM_StopWakeupSource(NetworkHandleType network)
+{
+    CanSM_NetworkType *net = CanSM_FindNetwork(network, CANSM_SID_STOP_WAKEUP);
+    if (net == NULL_PTR) {
+        return E_NOT_OK;
+    }
+    if (net->Wake == CANSM_WAKE_START) {
+        net->Wake = CANSM_WAKE_IDLE;
+    } else if (net->Wake != CANSM_WAKE_IDLE) {
+        net->Wake = CANSM_WAKE_STOP;
+    }
+    return E_OK;
+}
+
 Std_ReturnType CanSM_RequestComMode(NetworkHandleType network,
                                     ComM_ModeType mode)
 {
@@ -153,6 +184,7 @@ Std_ReturnType CanSM_RequestComMode(NetworkHandleType network,
         return E_NOT_OK;
     }
     net->Requested = mode;
+    net->NoComIndicationPending = mode == COMM_NO_COMMUNICATION;
     return E_OK;
 }
 
@@ -186,11 +218,26 @@ static void CanSM_RecordMode(uint8 controllerId, Can_ControllerStateType mode,
         CanSM_NetworkType *net = &CanSM_Networks[i];
         for (uint32 j = 0u; j < net->Config->ControllerCount; ++j) {
             if (net->Controllers[j].Id == controllerId) {
-                net->Controllers[j].Mode = mode;
-                if (serviceId == CANSM_SID_BUS_OFF &&
+                CanSM_ControllerType *controller = &net->Controllers[j];
+                /* A late indication can change the step. Keep the retry
+                 * budget of every other controller and ignore duplicates. */
+                if ((net->Phase == CANSM_STARTING ||
+                     net->Phase == CANSM_SLEEPING) &&
+                    controller->Mode != mode) {
+                    controller->WaitTicks = 0u;
+                    controller->Attempts = 0u;
+                    if (net->Wake == CANSM_WAKE_WAIT &&
+                        mode != CAN_CS_STARTED) {
+                        net->Wake = CANSM_WAKE_VALIDATING;
+                    }
+                }
+                controller->Mode = mode;
+                const boolean communicating =
                     net->Current != COMM_NO_COMMUNICATION &&
+                    net->Wake == CANSM_WAKE_IDLE &&
                     net->Phase != CANSM_STOPPING &&
-                    net->Phase != CANSM_SLEEPING) {
+                    net->Phase != CANSM_SLEEPING;
+                if (serviceId == CANSM_SID_BUS_OFF && communicating) {
                     net->BusOff = TRUE;
                 }
                 return;

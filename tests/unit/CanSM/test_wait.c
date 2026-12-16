@@ -65,6 +65,7 @@ static unsigned peer_full;
 static unsigned fault_order;
 static boolean inline_start;
 static boolean reject_stop;
+static boolean delay_sleep;
 static boolean reject_silent;
 static unsigned silent_entries;
 static unsigned online;
@@ -134,6 +135,9 @@ Std_ReturnType CanIf_SetControllerMode(uint8 ControllerId,
                                        Can_ControllerStateType ControllerMode)
 {
     check_controller(ControllerId);
+    if (ControllerMode == CAN_CS_SLEEP && ControllerId == 4u && delay_sleep) {
+        return E_OK;
+    }
     if (ControllerMode == CAN_CS_STOPPED) {
         if (ControllerId == 2u) {
             controllers[2].gate = CANIF_TX_OFFLINE;
@@ -228,6 +232,7 @@ void setUp(void)
     reject_stop = FALSE;
     reject_silent = FALSE;
     silent_entries = 0u;
+    delay_sleep = FALSE;
     inline_start = FALSE;
     reject_second_start = FALSE;
     for (uint8 id = 0u; id < 5u; ++id) {
@@ -249,6 +254,7 @@ void setUp(void)
 void tearDown(void)
 {
     reject_stop = FALSE;
+    delay_sleep = FALSE;
     TEST_ASSERT_EQUAL_UINT8(E_OK,
                             CanSM_RequestComMode(7u, COMM_NO_COMMUNICATION));
     request(COMM_NO_COMMUNICATION);
@@ -504,6 +510,136 @@ static void test_shutdown_cancels_delayed_restart(void)
     TEST_ASSERT_EQUAL_UINT(1u, failed[1]);
 }
 
+/* Hold one sleep indication so the wake trigger interrupts PRE_NOCOM. */
+static void interrupt_shutdown(void)
+{
+    delay_sleep = TRUE;
+    request(COMM_NO_COMMUNICATION);
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_INT(CAN_CS_SLEEP, controllers[1].mode);
+    TEST_ASSERT_EQUAL_INT(CAN_CS_STOPPED, controllers[4].mode);
+    delay_sleep = FALSE;
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            CanSM_StartWakeupSource(CANSM_NETWORK_HANDLE));
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_INT(CAN_CS_STARTED, controllers[1].mode);
+    TEST_ASSERT_EQUAL_INT(CAN_CS_STOPPED, controllers[4].mode);
+}
+
+static void test_late_start_during_shutdown(void)
+{
+    /* Controller 4 has accepted START but has not indicated it yet. */
+    CanSM_MainFunction();
+    delay_sleep = TRUE;
+    request(COMM_NO_COMMUNICATION);
+    CanSM_MainFunction();
+    const unsigned stops = controllers[4].stops;
+    indicate(4u, CAN_CS_STARTED);
+    delay_sleep = FALSE;
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(stops + 1u, controllers[4].stops);
+    TEST_ASSERT_EQUAL_INT(CAN_CS_SLEEP, controllers[4].mode);
+    TEST_ASSERT_EQUAL_UINT(1u, closed);
+    TEST_ASSERT_EQUAL_UINT(0u, host_det_count());
+}
+
+static void test_late_sleep_during_wakeup(void)
+{
+    inline_start = TRUE;
+    CanSM_MainFunction();
+    inline_start = FALSE;
+    interrupt_shutdown();
+
+    /* The interrupted sleep can still complete during a pending start. */
+    inline_start = TRUE;
+    indicate(4u, CAN_CS_SLEEP);
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_INT(CAN_CS_STARTED, controllers[4].mode);
+    TEST_ASSERT_EQUAL_INT(CANIF_TX_OFFLINE, controllers[4].gate);
+    TEST_ASSERT_EQUAL_UINT(2u, controllers[1].starts);
+
+    /* A stale sleep in the receive window must also rearm validation. */
+    indicate(4u, CAN_CS_SLEEP);
+    reject_stop = TRUE;
+    tick(2u);
+    TEST_ASSERT_EQUAL_INT(CAN_CS_SLEEP, controllers[4].mode);
+    reject_stop = FALSE;
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_INT(CAN_CS_STARTED, controllers[4].mode);
+    TEST_ASSERT_EQUAL_INT(CANIF_TX_OFFLINE, controllers[4].gate);
+    TEST_ASSERT_EQUAL_UINT(1u, full);
+    TEST_ASSERT_EQUAL_UINT(0u, closed);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanSM_StopWakeupSource(CANSM_NETWORK_HANDLE));
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_INT(CAN_CS_SLEEP, controllers[4].mode);
+}
+
+static void test_wakeup_during_shutdown(void)
+{
+    inline_start = TRUE;
+    CanSM_MainFunction();
+    inline_start = FALSE;
+    interrupt_shutdown();
+    /* A duplicate trigger must not reset the delayed controller's retry. */
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            CanSM_StartWakeupSource(CANSM_NETWORK_HANDLE));
+    tick(2u);
+    TEST_ASSERT_EQUAL_UINT(3u, controllers[4].starts);
+    TEST_ASSERT_EQUAL_UINT(2u, controllers[1].starts);
+    TEST_ASSERT_EQUAL_UINT(1u, full);
+    TEST_ASSERT_EQUAL_UINT(0u, closed);
+    indicate(4u, CAN_CS_STARTED);
+    tick(2u);
+    TEST_ASSERT_EQUAL_INT(CANIF_TX_OFFLINE, controllers[4].gate);
+    TEST_ASSERT_EQUAL_UINT(2u, online);
+
+    /* Full must traverse PRE_FULLCOM and await a fresh pair of starts. */
+    request(COMM_FULL_COMMUNICATION);
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(3u, controllers[1].starts);
+    TEST_ASSERT_EQUAL_UINT(4u, controllers[4].starts);
+    TEST_ASSERT_EQUAL_UINT(2u, online);
+    indicate(4u, CAN_CS_STARTED);
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(2u, full);
+    TEST_ASSERT_EQUAL_UINT(4u, online);
+    TEST_ASSERT_EQUAL_UINT(0u, closed);
+
+    interrupt_shutdown();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanSM_StopWakeupSource(CANSM_NETWORK_HANDLE));
+    CanSM_MainFunction();
+    CanSM_ControllerModeIndication(4u, CAN_CS_STARTED);
+    tick(3u);
+    check_mode(COMM_NO_COMMUNICATION);
+    TEST_ASSERT_EQUAL_UINT(1u, closed);
+    TEST_ASSERT_EQUAL_UINT(4u, online);
+    TEST_ASSERT_EQUAL_INT(CAN_CS_SLEEP, controllers[4].mode);
+    TEST_ASSERT_EQUAL_UINT(0u, host_det_count());
+}
+
+static void test_wakeup_after_rejected_stop(void)
+{
+    inline_start = TRUE;
+    CanSM_MainFunction();
+    reject_stop = TRUE;
+    request(COMM_NO_COMMUNICATION);
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_INT(CAN_CS_STARTED, controllers[4].mode);
+    TEST_ASSERT_EQUAL_INT(CANIF_TX_OFFLINE, controllers[4].gate);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            CanSM_StartWakeupSource(CANSM_NETWORK_HANDLE));
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_INT(CANIF_TX_OFFLINE, controllers[4].gate);
+    TEST_ASSERT_EQUAL_UINT(1u, controllers[1].starts);
+    /* Full exits even an unfinished validation without opening Tx early. */
+    reject_stop = FALSE;
+    request(COMM_FULL_COMMUNICATION);
+    CanSM_MainFunction();
+    check_mode(COMM_FULL_COMMUNICATION);
+    TEST_ASSERT_EQUAL_UINT(2u, full);
+    TEST_ASSERT_EQUAL_UINT(0u, closed);
+}
+
 int main(void)
 {
     Det_Init(&host_det_config);
@@ -517,5 +653,9 @@ int main(void)
     RUN_TEST(test_peer_stop_and_independent_checks);
     RUN_TEST(test_delays_and_refault);
     RUN_TEST(test_shutdown_cancels_delayed_restart);
+    RUN_TEST(test_late_start_during_shutdown);
+    RUN_TEST(test_late_sleep_during_wakeup);
+    RUN_TEST(test_wakeup_during_shutdown);
+    RUN_TEST(test_wakeup_after_rejected_stop);
     return UNITY_END();
 }

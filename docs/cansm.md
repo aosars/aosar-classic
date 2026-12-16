@@ -5,7 +5,8 @@ English | [简体中文](cansm.zh-CN.md) | [Architecture](architecture.md) |
 
 This design follows AUTOSAR CP R26-11 [CanSM Figures 7.1–7.10][bsm].
 The host [state machine](../bsw/communication/CanSM/src/CanSM_State.c) handles
-No, Silent, Full, controller retries and automatic bus-off recovery.
+No, Silent, Full, wake validation, controller retries and automatic
+bus-off recovery.
 The tick that processes a fault is cycle zero. The current Full fault
 counts toward the L2 threshold.
 
@@ -46,9 +47,13 @@ ComM modes. A controller stop alone establishes neither bus-off nor network mode
 - Full and `SILENTCOM` switch on request. Both and `SILENTCOM_BOR` accept a
   No transition via `PRE_NOCOM` to `NOCOM`. Baud changes use `CHANGE_BAUDRATE`.
 - For [wake validation][wake], EcuM calls `CanSM_StartWakeupSource` from
-  `NOCOM` or `PRE_NOCOM` to enter `WUVALIDATION`. Set the transceiver to normal,
-  stop and start controllers, then wait. Full enters `PRE_FULLCOM`.
-  `CanSM_StopWakeupSource` enters `PRE_NOCOM`.
+  `NOCOM` or `PRE_NOCOM` to enter `WUVALIDATION`. The host has no transceiver.
+  After all controllers stop and restart, `CANIF_TX_OFFLINE` permits reception.
+  Bus-off or a late sleep indication restarts only the affected controller.
+  Leave sleep via `STOPPED` and keep Tx blocked throughout validation.
+  A Full request enters `PRE_FULLCOM` and repeats the stop/start sequence.
+  `CanSM_StopWakeupSource` returns to `PRE_NOCOM` without a new BswM indication.
+  Only an outstanding No request warrants a ComM No indication.
 - [Normal shutdown][sleep] stops controllers, puts them to sleep, then sets
   the transceiver to normal and standby. With transceiver [partial networking
   (PN)][down], clear the wake flag, stop controllers, set normal then standby,
@@ -106,8 +111,9 @@ blocked. Skip L1/L2 and stay out of Full until requested.
 
 Before a voluntary switch to Silent the host blocks new writes and drains
 in-flight requests. Suppressed success callbacks could otherwise leave
-[NM](network-management.md) waiting indefinitely. Fault cleanup never waits
-for this drain. Recovery preserves [Com deadlines](tx-contract.md), discards
+[NM](network-management.md) waiting indefinitely. A stop proceeds immediately.
+If rejected, the host blocks new writes but can confirm the outstanding frame.
+Recovery preserves [Com deadlines](tx-contract.md), discards
 old frames and leaves [RX-07](rx-contract.md) ingress under explicit control.
 
 ## Optional paths
@@ -127,10 +133,10 @@ old frames and leaves [RX-07](rx-contract.md) ingress under explicit control.
 
 ## Acceptance contract
 
-SM-01 through SM-13 and SM-18 pass on the host. The [driver tests](../tests/acceptance/test_cansm.c)
+SM-01 through SM-14 and SM-18 pass on the host. The [driver tests](../tests/acceptance/test_cansm.c)
 cover Classical CAN, CAN FD and both NM protocols. The [controlled tests](../tests/unit/CanSM/test_wait.c)
 use two networks, three controllers and a Dem observer to check timing,
-event order and isolation. SM-14 through SM-17 remain open.
+event order and isolation. SM-15 through SM-17 remain open.
 
 | ID | Scenario and pass condition |
 | --- | --- |

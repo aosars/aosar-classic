@@ -35,6 +35,16 @@ typedef enum
     CANSM_SILENT_COM
 } CanSM_PhaseType;
 
+/** @brief EcuM triggers share the controller steps used by PRE_FULLCOM. */
+typedef enum
+{
+    CANSM_WAKE_IDLE,
+    CANSM_WAKE_START,
+    CANSM_WAKE_VALIDATING,
+    CANSM_WAKE_WAIT,
+    CANSM_WAKE_STOP
+} CanSM_WakeupType;
+
 /** @brief Controller observation and per-step request counters. */
 typedef struct
 {
@@ -50,8 +60,10 @@ typedef struct
     const CanSM_NetworkConfigType *Config; /**< Borrowed network table entry. */
     CanSM_ControllerType *Controllers; /**< First controller in this network. */
     CanSM_PhaseType Phase;             /**< Active state machine step. */
-    ComM_ModeType Current;   /**< Communication mode exposed to ComM. */
-    ComM_ModeType Requested; /**< Latest mode requested by ComM. */
+    CanSM_WakeupType Wake;             /**< Wakeup validation progress. */
+    ComM_ModeType Current;          /**< Communication mode exposed to ComM. */
+    ComM_ModeType Requested;        /**< Latest mode requested by ComM. */
+    boolean NoComIndicationPending; /**< Explicit No request. */
     boolean Ready;        /**< Set only on completion of the first shutdown. */
     boolean BusOff;       /**< Latched by CanIf until the next main function. */
     uint8 Retries;        /**< Consecutive Full recoveries, saturated at L2. */

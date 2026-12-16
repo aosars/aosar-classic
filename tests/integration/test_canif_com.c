@@ -131,7 +131,17 @@ int main(int argc, char **argv)
         const Det_ConfigType config = { hooks, 1u, NULL_PTR, 0u };
         Det_Init(&config);
         Det_Start();
-        if (strcmp(argv[1], "early-deinit") == 0) {
+        if (strcmp(argv[1], "wake-uninit") == 0) {
+            (void)CanSM_StartWakeupSource(CANSM_NETWORK_HANDLE);
+        } else if (strcmp(argv[1], "stop-uninit") == 0) {
+            (void)CanSM_StopWakeupSource(CANSM_NETWORK_HANDLE);
+        } else if (strcmp(argv[1], "wake-network") == 0) {
+            CanSM_Init(NULL_PTR);
+            (void)CanSM_StartWakeupSource(1u);
+        } else if (strcmp(argv[1], "stop-network") == 0) {
+            CanSM_Init(NULL_PTR);
+            (void)CanSM_StopWakeupSource(1u);
+        } else if (strcmp(argv[1], "early-deinit") == 0) {
             CanSM_Init(NULL_PTR);
             CanSM_DeInit();
         } else if (strcmp(argv[1], "bad-network") == 0) {

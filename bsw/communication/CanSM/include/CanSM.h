@@ -80,6 +80,29 @@ void CanSM_Init(const CanSM_ConfigType *ConfigPtr);
 void CanSM_DeInit(void);
 
 /**
+ * @brief Accept an EcuM trigger to start wakeup validation.
+ * @param[in] network Configured ComM channel handle.
+ * @retval E_OK Trigger accepted for an initialized, configured network.
+ * @retval E_NOT_OK Uninitialized module or unknown handle.
+ * @note Non-reentrant. Only No and its shutdown path enter validation.
+ *       Controller requests run in CanSM_MainFunction with Tx blocked.
+ * @warning Development checks terminate through Det on invalid calls.
+ * @see SWS_CanSM_00609, SWS_CanSM_00616
+ */
+Std_ReturnType CanSM_StartWakeupSource(NetworkHandleType network);
+
+/**
+ * @brief Accept an EcuM trigger to abort wakeup validation.
+ * @param[in] network Configured ComM channel handle.
+ * @retval E_OK Trigger accepted for an initialized, configured network.
+ * @retval E_NOT_OK Uninitialized module or unknown handle.
+ * @note Non-reentrant. Only an outstanding validation returns to shutdown.
+ * @warning Development checks terminate through Det on invalid calls.
+ * @see SWS_CanSM_00610, SWS_CanSM_00622
+ */
+Std_ReturnType CanSM_StopWakeupSource(NetworkHandleType network);
+
+/**
  * @brief Replace the last accepted network request.
  * @param[in] network Configured ComM channel handle.
  * @param[in] mode No, silent or full communication.

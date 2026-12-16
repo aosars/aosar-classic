@@ -49,10 +49,10 @@ or build files. C99 callers can link the C11 host libraries with
 
 ## Next · CanSM host acceptance
 
-The host passes SM-01 through SM-13 and SM-18 in the
+The host passes SM-01 through SM-14 and SM-18 in the
 [CanSM contract](cansm.md#acceptance-contract), including automatic recovery
-and in-flight writes with both NM protocols. Next, verify wakeup, PN,
-passive mode and baud changes by configuration (SM-14 to SM-17).
+and wake validation. Next, verify PN, passive mode and baud changes
+by configuration (SM-15 to SM-17).
 
 ## Configuration automation
 

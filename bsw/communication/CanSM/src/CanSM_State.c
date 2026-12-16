@@ -104,7 +104,17 @@ static boolean CanSM_ReachAll(CanSM_NetworkType *net,
 
     /* Request every lagging controller even while another is waiting. */
     for (uint32 i = 0u; i < net->Config->ControllerCount; ++i) {
-        if (!CanSM_ReachMode(&net->Controllers[i], target)) {
+        CanSM_ControllerType *controller = &net->Controllers[i];
+        /* Late indications can reverse the required transition. STARTED
+         * and SLEEP must pass through STOPPED in either direction
+         * (SWS_Can_00405, SWS_Can_00411). */
+        if (((target == CAN_CS_STARTED && controller->Mode == CAN_CS_SLEEP) ||
+             (target == CAN_CS_SLEEP && controller->Mode == CAN_CS_STARTED)) &&
+            !CanSM_ReachMode(controller, CAN_CS_STOPPED)) {
+            complete = FALSE;
+            continue;
+        }
+        if (!CanSM_ReachMode(controller, target)) {
             complete = FALSE;
         }
     }
@@ -131,10 +141,28 @@ static boolean CanSM_SetPdus(const CanSM_NetworkType *net,
     return complete;
 }
 
+static void CanSM_BlockRunning(const CanSM_NetworkType *net)
+{
+#ifdef CANSM_TX_DRAIN
+    /* Hold new writes without suppressing a pending confirmation if the
+     * stop is rejected. An accepted host stop cancels the frame inline. */
+    if (!CANSM_TX_DRAIN(TRUE)) {
+        return;
+    }
+#endif /* defined(CANSM_TX_DRAIN) */
+    for (uint32 i = 0u; i < net->Config->ControllerCount; ++i) {
+        const CanSM_ControllerType *controller = &net->Controllers[i];
+        if (controller->Mode == CAN_CS_STARTED) {
+            (void)CanIf_SetPduMode(controller->Id, CANIF_TX_OFFLINE);
+        }
+    }
+}
+
 static void CanSM_Shutdown(CanSM_NetworkType *net)
 {
     if (net->Phase != CANSM_STOPPING && net->Phase != CANSM_SLEEPING) {
         CanSM_BeginStep(net, CANSM_STOPPING);
+        CanSM_BlockRunning(net);
         BswM_CanSM_CurrentState(net->Config->Handle,
                                 CANSM_BSWM_NO_COMMUNICATION);
     }
@@ -148,15 +176,13 @@ static void CanSM_Shutdown(CanSM_NetworkType *net)
         return;
     }
 
-    /* Initial shutdown has no ComM requester (SWS_CanSM_00651). */
-    const boolean notify =
-        net->Ready && net->Requested == COMM_NO_COMMUNICATION;
-
+    /* EcuM can abort a wakeup without a ComM request (SWS_CanSM_00651). */
     net->Phase = CANSM_NO_COM;
     net->Current = COMM_NO_COMMUNICATION;
     net->Ready = TRUE;
     net->BusOff = FALSE;
-    if (notify) {
+    if (net->NoComIndicationPending) {
+        net->NoComIndicationPending = FALSE;
         ComM_CanSM_ModeIndication(net->Config->Handle, COMM_NO_COMMUNICATION);
     }
 }
@@ -197,18 +223,25 @@ static void CanSM_EnterSilent(CanSM_NetworkType *net)
     }
 }
 
+/* WUVALIDATION and PRE_FULLCOM both await stop and start indications
+ * from every controller (SWS_CanSM_00627 to SWS_CanSM_00634). */
+static boolean CanSM_StartControllers(CanSM_NetworkType *net)
+{
+    if (net->Phase == CANSM_WAKING) {
+        if (!CanSM_ReachAll(net, CAN_CS_STOPPED)) {
+            return FALSE;
+        }
+        CanSM_BeginStep(net, CANSM_STARTING);
+    }
+    return CanSM_ReachAll(net, CAN_CS_STARTED);
+}
+
 static void CanSM_Start(CanSM_NetworkType *net)
 {
     if (net->Phase == CANSM_NO_COM) {
         CanSM_BeginStep(net, CANSM_WAKING);
     }
-    if (net->Phase == CANSM_WAKING) {
-        if (!CanSM_ReachAll(net, CAN_CS_STOPPED)) {
-            return;
-        }
-        CanSM_BeginStep(net, CANSM_STARTING);
-    }
-    if (net->Phase == CANSM_STARTING && !CanSM_ReachAll(net, CAN_CS_STARTED)) {
+    if (net->Phase != CANSM_SILENT_COM && !CanSM_StartControllers(net)) {
         return;
     }
     if (net->Requested == COMM_SILENT_COMMUNICATION) {
@@ -218,8 +251,43 @@ static void CanSM_Start(CanSM_NetworkType *net)
     }
 }
 
-/* Count the current Full fault before selecting L1/L2. No transition
- * other than a successful check clears the counter (SWS_CanSM_00514, SWS_CanSM_00515). */
+static void CanSM_ValidateWakeup(CanSM_NetworkType *net)
+{
+    if (net->Wake == CANSM_WAKE_STOP) {
+        /* T_STOP_WAKEUP_SOURCE returns to PRE_NOCOM without another
+         * BswM indication (Figure 7.1). Drop the old controller waits. */
+        net->Wake = CANSM_WAKE_IDLE;
+        CanSM_BeginStep(net, CANSM_STOPPING);
+        CanSM_Shutdown(net);
+        return;
+    }
+    if (net->Wake == CANSM_WAKE_START) {
+        if (net->Phase == CANSM_INITIALIZING) {
+            BswM_CanSM_CurrentState(net->Config->Handle,
+                                    CANSM_BSWM_NO_COMMUNICATION);
+        }
+        net->Wake = CANSM_WAKE_VALIDATING;
+        CanSM_BeginStep(net, CANSM_WAKING);
+        CanSM_BlockRunning(net);
+    }
+    /* Full exits the entire validation state, including its waits. */
+    if (net->Requested == COMM_FULL_COMMUNICATION) {
+        net->Wake = CANSM_WAKE_IDLE;
+        CanSM_BeginStep(net, CANSM_WAKING);
+        CanSM_Start(net);
+    } else if (net->Wake == CANSM_WAKE_VALIDATING) {
+        /* The host has no transceiver (SWS_CanSM_00560). An interrupted
+         * sleep can leave CanIf fully offline, even after restart. */
+        if (!CanSM_StartControllers(net) ||
+            !CanSM_SetPdus(net, CANIF_TX_OFFLINE)) {
+            return;
+        }
+        net->Wake = CANSM_WAKE_WAIT;
+    }
+}
+
+/* Count this Full fault before selecting L1/L2. Only a successful
+ * check clears the counter (SWS_CanSM_00514, SWS_CanSM_00515). */
 static uint16 CanSM_Delay(CanSM_NetworkType *net)
 {
     const CanSM_NetworkConfigType *cfg = net->Config;
@@ -258,15 +326,7 @@ static void CanSM_BusOffEvent(CanSM_NetworkType *net)
     }
 #endif /* CANSM_DEM_SUPPORT == STD_ON */
     if (net->Phase == CANSM_BOR_STOPPING) {
-        /* A rejected stop restores the previous PDU mode in CanIf.
-         * Block running peers before the first stop attempt so that
-         * retry waits cannot leave them online (SWS_CanSM_00653). */
-        for (uint32 i = 0u; i < net->Config->ControllerCount; ++i) {
-            const CanSM_ControllerType *peer = &net->Controllers[i];
-            if (peer->Mode == CAN_CS_STARTED) {
-                (void)CanIf_SetPduMode(peer->Id, CANIF_TX_OFFLINE);
-            }
-        }
+        CanSM_BlockRunning(net);
         net->RecoveryTicks = CanSM_Delay(net);
     }
 }
@@ -335,6 +395,11 @@ static void CanSM_Advance(CanSM_NetworkType *net)
     }
     if (net->Phase == CANSM_BUS_OFF_CHECK && net->CheckTicks > 0u) {
         --net->CheckTicks;
+    }
+    if (net->Wake != CANSM_WAKE_IDLE) {
+        CanSM_ValidateWakeup(net);
+        CanSM_CheckTransmission(net);
+        return;
     }
     if (net->BusOff) {
         CanSM_BusOffEvent(net);
