@@ -3,11 +3,12 @@
 
 /**
  * @file CanIf.c
- * @brief Manage the CAN channel and filter received Classical CAN frames.
+ * @brief Manage the CAN channel and filter Classical CAN and CAN FD frames.
  */
 
 #include "CanIf.h"
 #include "CanIf_Cfg.h"
+#include "CanIf_Config.h"
 #include CANIF_CTRL_MODE_HEADER /* IWYU pragma: keep */
 #include "CanIf_Internal.h"
 #include "CanIf_RxConfig.h"
@@ -40,8 +41,8 @@
 #define CANIF_SID_GET_TX_CONFIRMATION 0x19u
 /** @} */
 
-/* Extended and FD flags in Can_IdType. */
-#define CANIF_FORMAT_MASK 0xC0000000u
+/* Bit 31 selects an extended identifier (SWS_Can_00416). */
+#define CANIF_EXTENDED_ID_FLAG 0x80000000u
 
 /* The host serializes controller changes with requests and callbacks. */
 #define CANIF_START_SEC_VAR_CLEARED_UNSPECIFIED
@@ -331,11 +332,12 @@ void CanIf_RxIndication(const Can_HwType *Mailbox,
         return;
     }
 
-    /* Never match an extended or FD identifier by its low eleven bits. */
-    if ((Mailbox->CanId & CANIF_FORMAT_MASK) != 0u) {
+    /* Keep the FD bit in the exact filter key (ECUC_CanIf_00598). */
+    if ((Mailbox->CanId & CANIF_EXTENDED_ID_FLAG) != 0u) {
         return;
     }
-    if (Mailbox->CanId > AOSAR_CAN_STANDARD_ID_MAX) {
+    const uint8 limit = CanIf_FrameLengthLimit(Mailbox->CanId);
+    if (limit == 0u) {
         CANIF_REPORT(CANIF_SID_RX_INDICATION, CANIF_E_PARAM_CANID);
         return;
     }
@@ -351,10 +353,9 @@ void CanIf_RxIndication(const Can_HwType *Mailbox,
             continue;
         }
 
-        /* MinLength is a lower bound (SWS_CANIF_00026). The upper bound
-         * comes from the host selection of Classical CAN. */
+        /* MinLength is a lower bound (SWS_CANIF_00026). */
         if (PduInfoPtr->SduLength < filter->MinLength ||
-            PduInfoPtr->SduLength > AOSAR_CAN_CLASSIC_MAX_LEN) {
+            PduInfoPtr->SduLength > limit) {
             /* A failed length check is a runtime error even with
              * development detection disabled (SWS_CANIF_00168). */
             (void)Det_ReportRuntimeError(CANIF_MODULE_ID, 0u,

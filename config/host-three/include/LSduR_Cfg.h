@@ -3,7 +3,7 @@
 
 /**
  * @file LSduR_Cfg.h
- * @brief Define LSduR pre-compile settings for the three-route ECU.
+ * @brief Define LSduR pre-compile settings for the host-three ECU.
  */
 
 #ifndef LSDUR_CFG_H
@@ -23,10 +23,12 @@
 #define LSDUR_NM_ROUTE_COUNT 2u
 
 /** @brief LSduR inputs selected by CanIf. */
-#define LSDUR_RX_ROUTE_COUNT                       3u
+#define LSDUR_RX_ROUTE_COUNT                       5u
 #define LSduRConf_LSduRPathSourcePdu_VehicleStatus 1u
 #define LSduRConf_LSduRPathSourcePdu_WheelData     2u
 #define LSduRConf_LSduRPathSourcePdu_BatteryData   0u
+#define LSduRConf_LSduRPathSourcePdu_FdStatus      4u
+#define LSduRConf_LSduRPathSourcePdu_FdTail        3u
 
 /** @brief Direct transmit routes and local confirmation handles. */
 #define LSDUR_TX_ROUTE_COUNT                      2u

@@ -292,7 +292,11 @@ static void rx03_buffer_reuse(void)
     reject_and_read(FALSE, 0u, 0u);
     frame.capacity = sizeof(data);
     frame.format = HOST_CAN_FD;
+    /* A short FD frame reaches CanIf but cannot match a Classical filter. */
+    reject_and_read(TRUE, 0u, 0u);
+    frame.dlc = 9u;
     reject_and_read(FALSE, 0u, 0u);
+    frame.dlc = 8u;
     frame.format = HOST_CAN_EXTENDED_DATA;
     reject_and_read(FALSE, 0u, 0u);
     frame.format = HOST_CAN_REMOTE;
@@ -350,7 +354,8 @@ static void check_stopped(void)
     TEST_ASSERT_EQUAL_INT(HOST_RX_STOPPED, host_rx_status());
     TEST_ASSERT_EQUAL_INT(CAN_CS_STARTED, driver_mode());
     memset(&trace, 0, sizeof(trace));
-    TEST_ASSERT_TRUE(host_can_decode(&device, &frame, &pdu));
+    Can_HwType mailbox;
+    TEST_ASSERT_TRUE(host_can_decode(&device, &frame, &mailbox, &pdu));
     TEST_ASSERT_EQUAL_UINT32(8u, pdu.SduLength);
     TEST_ASSERT_EQUAL_UINT(0u, trace.indications);
     TEST_ASSERT_TRUE(no_dispatch(before));

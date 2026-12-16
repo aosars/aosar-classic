@@ -234,17 +234,18 @@ boolean host_comm_teardown(void)
 
 boolean host_rx_inject(const host_can_frame *frame)
 {
+    Can_HwType mailbox;
     PduInfoType pdu;
 
     /* The controller can be started while ingress remains closed after
      * a stop request (RX-06) or bus-off recovery (RX-07). */
     if (host_comm_busy() || !fixture.ingress_open ||
-        !host_can_decode(fixture.device, frame, &pdu)) {
+        !host_can_decode(fixture.device, frame, &mailbox, &pdu)) {
         return FALSE;
     }
 
     fixture.busy = TRUE;
-    CanIf_RxIndication(&frame->mailbox, &pdu);
+    CanIf_RxIndication(&mailbox, &pdu);
     fixture.busy = FALSE;
     return TRUE;
 }

@@ -19,9 +19,8 @@
 English | [简体中文](README.zh-CN.md)
 
 AOSAR Classic provides automotive basic software (BSW) for
-[AOSAR](https://github.com/aosars/aosar). The host example receives
-Classical CAN frames and sends Classical CAN and CAN FD frames through
-Com, PduR, LSduR and CanIf.
+[AOSAR](https://github.com/aosars/aosar). The host example sends and receives
+Classical CAN and CAN FD frames through Com, PduR, LSduR and CanIf.
 
 ## Getting started
 

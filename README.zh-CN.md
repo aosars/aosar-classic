@@ -20,7 +20,7 @@
 
 AOSAR Classic 是 [AOSAR](https://github.com/aosars/aosar/blob/main/README.zh-CN.md)
 的汽车基础软件（BSW）。主机示例通过 Com、PduR、LSduR 和 CanIf
-接收经典 CAN 帧，发送经典 CAN 和 CAN FD 帧。
+收发经典 CAN 和 CAN FD 帧。
 
 ## 快速开始
 

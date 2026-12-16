@@ -6,6 +6,9 @@
  * @brief Exercise every configured path through the serial host binding.
  */
 
+#ifdef TEST_HOST_THREE
+#include "CanIf.h"
+#endif /* defined(TEST_HOST_THREE) */
 #include "CanIf_Cfg.h"
 #include "CanIf_RxConfig.h"
 #include "Can_GeneralTypes.h"
@@ -26,6 +29,12 @@
 #include "host_can.h"
 #include "host_comm.h"
 #include "unity.h"
+
+#include <string.h>
+
+/* Raw DLC in the test input is independent of the driver's decoder. */
+static const uint8 fd_lengths[] = { 0u, 1u,  2u,  3u,  4u,  5u,  6u,  7u,
+                                    8u, 12u, 16u, 20u, 24u, 32u, 48u, 64u };
 
 static host_can_device device = { CANIF_CONTROLLER_ID, CANIF_HRH_COUNT };
 
@@ -79,14 +88,19 @@ static void test_configured_routes(void)
         const PduIdType route = LSduR_RxDestinations[filter->LSduRId];
         const Com_IPduConfigType *ipdu =
             &Com_RxIPdus[PduR_RxDestinations[route]];
-        const Can_HwType mailbox = { filter->CanId, filter->Hrh,
-                                     CANIF_CONTROLLER_ID };
-        uint8 data[] = {
-            0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu
-        };
-        const host_can_frame frame = { mailbox, HOST_CAN_STANDARD_DATA,
-                                       (uint8)filter->MinLength, data,
-                                       sizeof(data) };
+        const boolean fd = (filter->CanId & AOSAR_CAN_FD_FLAG) != 0u;
+        const Can_HwType mailbox = { filter->CanId & ~AOSAR_CAN_FD_FLAG,
+                                     filter->Hrh, CANIF_CONTROLLER_ID };
+        uint8 data[AOSAR_CAN_FD_MAX_LEN];
+        uint8 dlc = 0u;
+        while (dlc < 15u && fd_lengths[dlc] < filter->MinLength) {
+            ++dlc;
+        }
+        const host_can_frame frame = { mailbox,
+                                       fd ? HOST_CAN_FD
+                                          : HOST_CAN_STANDARD_DATA,
+                                       dlc, data, sizeof(data) };
+        memset(data, 0xFF, sizeof(data));
 
 #ifdef TEST_HOST_THREE
         /* Equal handles would hide dispatch by filter index. */
@@ -104,6 +118,61 @@ static void test_configured_routes(void)
 }
 
 #ifdef TEST_HOST_THREE
+static void test_fd_reception(void)
+{
+    uint8 data[65] = { 0x55u, 0xAAu, 0u, 0x7Eu };
+    host_can_frame frame = {
+        { 0x123u, 0u, CANIF_CONTROLLER_ID }, HOST_CAN_FD, 4u, data, sizeof(data)
+    };
+    uint16 expected[COM_RX_SIGNAL_COUNT] = {
+        [ComConf_ComSignal_BatteryByte] = 0x42u,
+        [ComConf_ComSignal_FdStatusByte] = 0x7Eu,
+    };
+
+    /* Same HRH and arbitration ID, independent Classical and FD signals. */
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    TEST_ASSERT_EQUAL_HEX32(0x123u, frame.mailbox.CanId);
+    check_signals(expected);
+    data[3] = 0u;
+    frame.format = HOST_CAN_STANDARD_DATA;
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    expected[ComConf_ComSignal_StatusByte] = 0x55u;
+    check_signals(expected);
+
+    frame.format = HOST_CAN_FD;
+    frame.mailbox.CanId = 0x456u;
+    Can_HwType mailbox;
+    PduInfoType pdu;
+    for (uint8 dlc = 0u; dlc < sizeof(fd_lengths); ++dlc) {
+        frame.dlc = dlc;
+        TEST_ASSERT_TRUE(host_can_decode(&device, &frame, &mailbox, &pdu));
+        TEST_ASSERT_EQUAL_UINT32(fd_lengths[dlc], pdu.SduLength);
+        TEST_ASSERT_EQUAL_HEX32(AOSAR_CAN_FD_FLAG | 0x456u, mailbox.CanId);
+    }
+
+    frame.dlc = 15u;
+    /* Only DLC 15 carries the last two bytes. Reuse the buffer immediately. */
+    data[62] = 0x34u;
+    data[63] = 0x12u;
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    memset(data, 0, sizeof(data));
+    expected[ComConf_ComSignal_FdTailValue] = 0x1234u;
+    check_signals(expected);
+    frame.capacity = 63u;
+    TEST_ASSERT_FALSE(host_rx_inject(&frame));
+    frame.dlc = 14u;
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    check_signals(expected);
+
+    /* Malformed driver indications must not alias the standard FD route. */
+    pdu.SduLength = 65u;
+    CanIf_RxIndication(&mailbox, &pdu);
+    pdu.SduLength = 64u;
+    mailbox.CanId |= 0x80000000u;
+    CanIf_RxIndication(&mailbox, &pdu);
+    check_signals(expected);
+}
+
 static void test_battery_reception(void)
 {
     const Can_HwType mailbox = { 0x777u, 0u, CANIF_CONTROLLER_ID };
@@ -119,7 +188,7 @@ static void test_battery_reception(void)
     };
 
     TEST_ASSERT_EQUAL_UINT32(1u, CANIF_HRH_COUNT);
-    TEST_ASSERT_EQUAL_UINT32(3u, LSduR_RxDestinationCount);
+    TEST_ASSERT_EQUAL_UINT32(5u, LSduR_RxDestinationCount);
     TEST_ASSERT_TRUE(host_rx_inject(&frame));
     check_signals(expected);
 
@@ -142,6 +211,7 @@ int main(void)
     RUN_TEST(test_configured_routes);
 #ifdef TEST_HOST_THREE
     RUN_TEST(test_battery_reception);
+    RUN_TEST(test_fd_reception);
 #endif /* defined(TEST_HOST_THREE) */
     return UNITY_END();
 }

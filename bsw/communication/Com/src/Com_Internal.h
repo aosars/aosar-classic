@@ -29,7 +29,7 @@
 /** @brief TxIPdu protects the packed bytes and trigger as one unit. */
 typedef struct
 {
-    uint8 Data[COM_MAX_TX_IPDU_LENGTH]; /**< Packed bytes in wire order. */
+    uint8 Data[COM_MAX_IPDU_LENGTH]; /**< Packed bytes in wire order. */
     boolean Requested; /**< Consume once at the next transmit tick. */
 } Com_TxBufferType;
 

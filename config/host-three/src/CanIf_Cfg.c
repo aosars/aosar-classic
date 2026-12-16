@@ -3,7 +3,7 @@
 
 /**
  * @file CanIf_Cfg.c
- * @brief Bind CanIf receive and transmit handles for the three-route ECU.
+ * @brief Bind CanIf receive and transmit handles for the host-three ECU.
  */
 
 #include "CanIf_Cfg.h"
@@ -40,6 +40,18 @@ const CanIf_RxPduConfigType CanIf_RxPdus[] = {
     [CanIfConf_CanIfRxPduCfg_LegacyNm] = {
         .Hrh = 0u, .CanId = 0x622u, .MinLength = 8u,
         .LSduRId = LSDUR_RX_ROUTE_COUNT + NM_PDU_LEGACY,
+    },
+    [CanIfConf_CanIfRxPduCfg_FdStatus] = {
+        .Hrh = 0u,
+        .CanId = AOSAR_CAN_FD_FLAG | 0x123u,
+        .MinLength = 4u,
+        .LSduRId = LSduRConf_LSduRPathSourcePdu_FdStatus,
+    },
+    [CanIfConf_CanIfRxPduCfg_FdTail] = {
+        .Hrh = 0u,
+        .CanId = AOSAR_CAN_FD_FLAG | 0x456u,
+        .MinLength = 64u,
+        .LSduRId = LSduRConf_LSduRPathSourcePdu_FdTail,
     }
 };
 

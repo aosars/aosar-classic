@@ -109,7 +109,15 @@ int receiver_start(void)
         return 1;
     }
 #endif /* CANSM_TRCV_SUPPORT == STD_ON */
-    if (!signals_match(0u, 0u, 0x42u)) {
+    /* Silent still receives FD. A matching Classical ID must stay untouched. */
+    const Can_HwType mailbox = { AOSAR_CAN_FD_FLAG | 0x456u, 0u,
+                                 CANIF_CONTROLLER_ID };
+    uint8 data[64] = { [1] = 0xAAu, [62] = 0x34u, [63] = 0x12u };
+    const PduInfoType pdu = { data, NULL_PTR, sizeof(data) };
+    uint16 tail = 0u;
+    CanIf_RxIndication(&mailbox, &pdu);
+    if (Com_ReceiveSignal(ComConf_ComSignal_FdTailValue, &tail) != E_OK ||
+        tail != 0x1234u || !signals_match(0u, 0u, 0x42u)) {
         fputs("Unexpected initial signal values\n", stderr);
         return 1;
     }

@@ -12,6 +12,7 @@
 #include "Aosar_Version.h" /* IWYU pragma: export */
 
 #include "CanIf_Cfg.h"
+#include "CanIf_Config.h"
 #include "Can_GeneralTypes.h"
 #include "ComStack_Types.h"
 #include "Std_Types.h"
@@ -20,8 +21,8 @@
 typedef struct
 {
     Can_HwHandleType Hrh;    /**< Index below CANIF_HRH_COUNT. */
-    Can_IdType CanId;        /**< Standard Classical CAN ID, 0 to 0x7FF. */
-    PduLengthType MinLength; /**< Minimum payload size, 1 to 8 bytes. */
+    Can_IdType CanId;        /**< Eleven-bit ID with optional FD flag. */
+    PduLengthType MinLength; /**< Minimum bytes, 1-8 or 1-64 for FD. */
     PduIdType LSduRId;       /**< Target LSduR input handle. */
 } CanIf_RxPduConfigType;
 
@@ -34,14 +35,13 @@ extern const uint32 CanIf_RxPduCount;
 /**
  * @brief Check the local CAN fields shared by startup and host validation.
  * @param[in] filter Non-null filter from the selected ECU.
- * @return TRUE if the controller, HRH, identifier and length are valid.
+ * @retval TRUE Supported HRH, encoded identifier and minimum length.
+ * @retval FALSE Invalid HRH, identifier or minimum length.
  */
 static inline boolean CanIf_IsValidRxFilter(const CanIf_RxPduConfigType *filter)
 {
-    return filter->Hrh < CANIF_HRH_COUNT &&
-           filter->CanId <= AOSAR_CAN_STANDARD_ID_MAX &&
-           filter->MinLength > 0u &&
-           filter->MinLength <= AOSAR_CAN_CLASSIC_MAX_LEN;
+    return filter->Hrh < CANIF_HRH_COUNT && filter->MinLength > 0u &&
+           filter->MinLength <= CanIf_FrameLengthLimit(filter->CanId);
 }
 
 /**

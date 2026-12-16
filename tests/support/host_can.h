@@ -20,16 +20,16 @@ typedef enum
 {
     HOST_CAN_STANDARD_DATA, /**< Supported Classical CAN data frame. */
     HOST_CAN_EXTENDED_DATA, /**< Unsupported extended identifier. */
-    HOST_CAN_FD,            /**< Unsupported CAN FD frame. */
+    HOST_CAN_FD,            /**< Standard CAN FD data frame. */
     HOST_CAN_REMOTE         /**< Unsupported remote request. */
 } host_can_format;
 
-/** @brief Classical CAN input borrowed for one synchronous indication. */
+/** @brief CAN input borrowed for one synchronous indication. */
 typedef struct
 {
-    Can_HwType mailbox;     /**< CAN ID, hardware handle and controller. */
+    Can_HwType mailbox;     /**< Raw 11-bit ID, HRH and controller. */
     host_can_format format; /**< Only standard data frames are accepted. */
-    uint8 dlc;              /**< Raw DLC, 0 to 15. Codes 9 to 15 mean 8 B. */
+    uint8 dlc;              /**< Raw DLC, 0 to 15. Format selects byte count. */
     uint8 *data;            /**< Non-null payload owned by the caller. */
     size_t capacity;        /**< Readable bytes available at data. */
 } host_can_frame;
@@ -46,12 +46,14 @@ typedef struct
  *
  * @param[in] device Started controller that received the frame.
  * @param[in] frame Frame with a non-null payload covering the decoded length.
- * @param[out] pdu Writable descriptor borrowing the caller's data.
+ * @param[out] mailbox Non-null output with format encoded in CanId.
+ * @param[out] pdu Non-null descriptor borrowing the caller's data.
  * @retval TRUE The descriptor holds the actual byte count and no metadata.
- * @retval FALSE Invalid input or inactive device. The output is unchanged.
+ * @retval FALSE Invalid input or inactive device. Outputs unchanged.
  * @note Only host_rx_inject() may forward the descriptor to CanIf.
  */
 boolean host_can_decode(const host_can_device *device,
-                        const host_can_frame *frame, PduInfoType *pdu);
+                        const host_can_frame *frame, Can_HwType *mailbox,
+                        PduInfoType *pdu);
 
 #endif /* AOSAR_TEST_HOST_CAN_H */

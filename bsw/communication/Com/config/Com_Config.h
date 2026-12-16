@@ -14,8 +14,8 @@
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 
-/** @brief Maximum receive I-PDU size in bytes for the host subset. */
-#define COM_MAX_IPDU_LENGTH 8u
+/** @brief Maximum I-PDU size in bytes for the host subset. */
+#define COM_MAX_IPDU_LENGTH 64u
 
 /** @brief Application data type, independent of the encoded bit width. */
 typedef enum

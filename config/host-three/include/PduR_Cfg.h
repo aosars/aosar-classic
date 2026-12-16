@@ -3,7 +3,7 @@
 
 /**
  * @file PduR_Cfg.h
- * @brief Define PduR pre-compile settings for the three-route ECU.
+ * @brief Define PduR pre-compile settings for the host-three ECU.
  */
 
 #ifndef PDUR_CFG_H
@@ -20,10 +20,12 @@
 #endif /* !defined(PDUR_DEV_ERROR_DETECT) */
 
 /** @brief PduR inputs selected by LSduR. */
-#define PDUR_RX_ROUTE_COUNT              3u
-#define PduRConf_PduRSrcPdu_MotionRoute  1u
-#define PduRConf_PduRSrcPdu_StatusRoute  0u
-#define PduRConf_PduRSrcPdu_BatteryRoute 2u
+#define PDUR_RX_ROUTE_COUNT               5u
+#define PduRConf_PduRSrcPdu_MotionRoute   1u
+#define PduRConf_PduRSrcPdu_StatusRoute   0u
+#define PduRConf_PduRSrcPdu_BatteryRoute  2u
+#define PduRConf_PduRSrcPdu_FdStatusRoute 3u
+#define PduRConf_PduRSrcPdu_FdTailRoute   4u
 
 /** @brief Direct transmit routes and local confirmation handles. */
 #define PDUR_TX_ROUTE_COUNT          2u

@@ -9,6 +9,7 @@
 #include "CanSM_Cfg.h"
 #include "CanSM_NetworkConfig.h"
 #include "CanIf_Cfg.h"
+#include "CanIf_Config.h"
 #include "CanIf_RxConfig.h"
 #include "CanIf_TxConfig.h"
 #include "Com_Cfg.h"
@@ -44,7 +45,7 @@ static boolean valid_nm_path(uint32 id, const CanIf_RxPduConfigType *filter)
     const Nm_ChannelConfigType *cfg = &Nm_Channels[id];
     const LSduR_NmRouteType *route = &LSduR_NmRoutes[id];
     if (route->CanIfTxId >= CANIF_TX_PDU_COUNT || route->Bus != cfg->Bus ||
-        filter->MinLength != 8u) {
+        filter->MinLength != 8u || (filter->CanId & AOSAR_CAN_FD_FLAG) != 0u) {
         return FALSE;
     }
     const CanIf_TxPduConfigType *frame = &CanIf_TxPdus[route->CanIfTxId];
@@ -135,11 +136,12 @@ static int check_rx(void)
 
         /* A repeated route reuses at least one signal. CFG-03 also
          * requires every signal to fit the shortest accepted frame. */
-        if (!Com_ValidateRxIPdu(&Com_RxIPdus[ipdu], filter->MinLength,
+        if (Com_RxIPdus[ipdu].Length > CanIf_FrameLengthLimit(filter->CanId) ||
+            !Com_ValidateRxIPdu(&Com_RxIPdus[ipdu], filter->MinLength,
                                 assigned)) {
             fprintf(stderr,
                     "CanIf filter %u to Com I-PDU %u: "
-                    "invalid signal layout or reference (MinLength %u)\n",
+                    "invalid I-PDU or signal layout (MinLength %u)\n",
                     (unsigned)index, (unsigned)ipdu,
                     (unsigned)filter->MinLength);
             return EXIT_FAILURE;

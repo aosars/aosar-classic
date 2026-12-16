@@ -3,7 +3,7 @@
 
 /**
  * @file receiver.h
- * @brief Expose the three-route receiver without any BSW headers.
+ * @brief Expose the host-three receiver without any BSW headers.
  */
 
 #ifndef AOSAR_TEST_RECEIVER_H

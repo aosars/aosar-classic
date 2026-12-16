@@ -8,6 +8,7 @@
 
 #include "CanIf.h"
 #include "CanIf_Cfg.h"
+#include "CanIf_Config.h"
 
 #if CANIF_TX_PDU_COUNT > 0u
 #include "CanIf_Internal.h"
@@ -35,7 +36,7 @@ static boolean CanIf_CheckTxLength(const CanIf_TxPduConfigType *frame,
     /* Check the frame format before narrowing to Can_PduType.length.
      * This host excludes empty frames and disables truncation
      * (SWS_CANIF_00893, SWS_CANIF_00900). */
-    if (length == 0u || length > CanIf_TxLengthLimit(frame->CanId)) {
+    if (length == 0u || length > CanIf_FrameLengthLimit(frame->CanId)) {
         (void)Det_ReportRuntimeError(CANIF_MODULE_ID, 0u, CANIF_SID_TRANSMIT,
                                      CANIF_E_DATA_LENGTH_MISMATCH);
         return FALSE;

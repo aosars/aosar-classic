@@ -4,9 +4,9 @@
 [BSW 配置与 CMake 集成](../docs/bsw-configuration.zh-CN.md) | [路线图](../docs/roadmap.zh-CN.md)
 
 [默认手写表](host/src/)和 [YAML 草案](examples/host-rx.yaml)描述相同的两条接收路由。
-运行 `cmake --workflow --preset host-three` 验证[三路由配置](host-three/)。
-三条路由共用一个 HRH，LSduR 输入句柄均与 CanIf 过滤表下标不同。
-该配置还在三条 Com 路由之外提供两个[网络管理通道](../docs/network-management.zh-CN.md)。
+运行 `cmake --workflow --preset host-three` 验证[另一套手写配置](host-three/)。
+三条经典 CAN 和两条 CAN FD 路由通往 Com，另有两个经典 CAN [网络管理通道](../docs/network-management.zh-CN.md)。
+它们共用一个 HRH，LSduR 输入句柄均与 CanIf 过滤表下标不同。
 
 ## 手写发送配置
 
@@ -92,12 +92,15 @@ ECU 校验器核对跨层路径覆盖，各模块检查本层引用。
 
 [Com 公共布局](../bsw/communication/Com/config/Com_Config.h)描述信号与 I-PDU，
 所属表决定方向。`Length` 按字节限制 I-PDU 布局，独立于 CanIf 的 `MinLength`。
-发送调度和确认信息归发送侧。
+主机的接收 I-PDU 上限为经典 CAN 8 字节、CAN FD 64 字节。发送调度和确认信息归发送侧。
 
 [ECUC_Com_00518][refs] 允许一个 I-PDU 引用零个或多个信号。主机要求每个接收 I-PDU
 至少有一个独立信号，不支持信号组和更新位。`FirstRef` 和 `SignalCount` 指定
 `Com_RxSignalRefs` 中的引用范围。每个句柄恰好出现一次，按句柄索引定义和值，与引用顺序无关。
-[三路由配置](host-three/src/Com_Cfg.c)有三个 I-PDU 和五个信号。
+[host-three 配置](host-three/src/Com_Cfg.c)有五个接收 I-PDU 和七个信号。
+FD 路由与经典帧共用 ID，通过 `AOSAR_CAN_FD_FLAG` 区分。`0x123` 至少需要 4 字节，
+将偏移 3 的字节映射到 `FdStatusByte`。`0x456` 要求 64 字节，
+将偏移 62、63 的字节按小端映射到 `FdTailValue`。
 
 - 配置[起始位、位宽、字节序、类型和初值][fields]。支持非零位宽的 `uint8` 和 `uint16`，初值须能用该位宽表示。
   拒绝信号重叠和位宽超过类型容量的配置（[SWS_Com_CONSTR_00102 和 SWS_Com_CONSTR_00785][packing]）。

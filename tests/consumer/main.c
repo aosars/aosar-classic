@@ -3,7 +3,7 @@
 
 /**
  * @file main.c
- * @brief Verify the three-route ECU independently of its mapping tables.
+ * @brief Verify the host-three ECU independently of its mapping tables.
  */
 
 #include "receiver.h"

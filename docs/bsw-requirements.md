@@ -7,8 +7,9 @@ English | [简体中文](bsw-requirements.zh-CN.md) | [Roadmap](roadmap.md)
 
 All six modules are incomplete. The [receive](rx-contract.md) and
 [transmit](tx-contract.md) contracts cover serial execution with the
-`host` and `host-three` pre-compile tables. Both use one controller, standard
-IDs, Classical CAN reception and Classical CAN or CAN FD transmission.
+`host` and `host-three` pre-compile tables. Both use one controller and
+standard IDs. Both send Classical CAN and CAN FD. Only `host-three` also
+receives CAN FD alongside Classical CAN.
 The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
@@ -46,7 +47,7 @@ A blank field means no mapping is recorded.
 | V | Evidence insufficient for the required context |
 | N | Disabled by the profile or explicitly inapplicable, no credit |
 
-Windows and Linux host runs passed the debug, Det, three-route and release
+Windows and Linux host runs passed the debug, Det, `host-three` and release
 suites and the external C99 consumer. Use the [configuration checks][cfg]
 alongside those results. A successful build alone cannot establish that
 the ECU tables represent all standard variants.
@@ -171,7 +172,7 @@ intra-partition restriction before enabling a route.
 | I02 | P | [SWS_CANIF_00008][I02] | PDU modes and controller state |
 | I03 | H | [SWS_CANIF_00006][I03] | Standard ID and HRH filtering |
 | I04 | H | [SWS_CANIF_00026][I04] | Minimum and actual Rx length |
-| I05 | P | [ECUC_CanIf_00598][I05] | FD receive, masks and extended IDs |
+| I05 | P | [ECUC_CanIf_00598][I05] | Masks, ranges and extended IDs |
 | I06 | H | [SWS_CANIF_00005][I06] | Direct writes and Tx length |
 | I07 | H | [SWS_CANIF_00007][I07] | Confirmation and stop handling |
 | I08 | H | [SWS_CANIF_00003][I08] | Mode requests, getters and bus-off |
@@ -187,11 +188,11 @@ intra-partition restriction before enabling a route.
 | I18 | H | [SWS_CANIF_00072][I18] | Simulated transmission |
 | I19 | H | [SWS_CANIF_00867][I19] | Baud rate selection |
 
-[CanIf][canif] filters by controller, HRH and exact 11-bit ID. It drops
-FD and extended frames before comparing IDs. [Receive tests][iu] show
-that a format mismatch cannot alias a standard ID. The minimum length
-check preserves the actual length up to eight bytes. I05 needs positive
-FD reception tests for short frames and payloads up to 64 bytes.
+[CanIf][canif] matches the controller, HRH, 11-bit ID and frame format.
+[Receive tests][iu] cover unmatched frames and length checks.
+[FD tests](../tests/integration/test_config_rx.c) verify isolation from
+Classical CAN on the same ID and decode short and 64-byte frames.
+I05 still lacks masks, ranges and extended IDs.
 
 [Transmission][caniftx] checks frame and configured lengths, then calls
 `Can_Write` without buffering or truncation. One request per handle may
@@ -299,7 +300,7 @@ tables. They do not validate object-only reconfiguration.
 
 ## Recommended order
 
-1. Extend I05 to FD reception and C06 to reception monitoring.
+1. Add masks, ID ranges and extended IDs to I05 and reception monitoring to C06.
 2. Close D06 and S05 before multitasking or hardware acceptance. Revisit
    relevant N entries for each new variant, record applicable conditions,
    board and test results, and extend the matrix to unassessed clauses.

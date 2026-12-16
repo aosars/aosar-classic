@@ -12,13 +12,13 @@
 [CanSM](cansm.zh-CN.md) 和[网络管理](network-management.zh-CN.md)分别定义验收条件。
 
 Com、PduR、LSduR、CanIf 和 Det 已在主机上实现部分功能。SchM 提供独占区绑定，CAN 驱动由主机模拟。
-后续需补齐 CAN FD 接收、定时发送模式、传输协议路由和硬件验证。
+后续需补齐 定时发送模式、传输协议路由和硬件验证。
 除下列 BSW 里程碑外，平台集成还需覆盖 AUTOSAR OS、RTE 生成和 ARXML 交换。
 
 ## v0.1 主机接收与配置解耦
 
 [默认配置](../config/host/)在 Windows 和 Linux 上通过 [RX-01 至 RX-08](rx-contract.zh-CN.md)。
-[三路由配置](../config/host-three/)共用一个 HRH，过滤表下标与 LSduR 输入句柄不同。
+[host-three 配置](../config/host-three/)共用一个 HRH，过滤表下标与 LSduR 输入句柄不同。
 [集成验收](../tests/integration/test_config_rx.c)逐条检查初值、最短合法帧和信号隔离。
 
 切换 [ECU 配置](bsw-configuration.zh-CN.md)无需改动模块源码和构建文件。
@@ -26,10 +26,11 @@ Com、PduR、LSduR、CanIf 和 Det 已在主机上实现部分功能。SchM 提�
 
 ## v0.2 信号与发送
 
-- 三路由配置已通过[多信号接收](../config/README.zh-CN.md#多信号接收)验收。
+- `host-three` 已通过[多信号接收](../config/README.zh-CN.md#多信号接收)验收。
   [集成测试](../tests/integration/test_config_rx.c)将 `0x777` 的 `A5 3C 7E`
   解包为 `0x5`、`0x3CA`、`0x7E`。单独发送 `36` 时 CanIf 拒收，直接传给
   `Com_RxIndication` 时仅首个信号更新为 `0x6`。
+- `host-three` 用短 FD 帧和 64 字节 FD 帧验证与同 ID 经典帧的信号隔离，以及末两字节解包。
 - [布局测试](../tests/unit/Com/test_com_layout.c)读取 `12 34`，
   从位 0 按小端读取为 `0x3412`，从位 7 按大端读取为 `0x1234`。
   重排信号引用不影响按句柄读取，RX-01 至 RX-08 回归通过。

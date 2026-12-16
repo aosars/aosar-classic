@@ -12,6 +12,7 @@
 #include "Aosar_Version.h" /* IWYU pragma: export */
 
 #include "CanIf_Cfg.h"
+#include "CanIf_Config.h"
 #include "Can_GeneralTypes.h"
 #include "ComStack_Types.h"
 #include "Std_Types.h"
@@ -28,16 +29,6 @@ typedef struct
 /** @brief Indexed by the CanIf transmit handle saved as swPduHandle. */
 extern const CanIf_TxPduConfigType CanIf_TxPdus[];
 
-/** @brief Return the payload limit for the encoded frame format.
- * @param[in] id CAN identifier with format bits.
- * @return Maximum payload length in bytes.
- */
-static inline uint8 CanIf_TxLengthLimit(Can_IdType id)
-{
-    return (id & AOSAR_CAN_FD_FLAG) != 0u ? AOSAR_CAN_FD_MAX_LEN
-                                          : AOSAR_CAN_CLASSIC_MAX_LEN;
-}
-
 #if CANIF_TX_PDU_COUNT > 0u
 /** @brief Check the host HTH, standard identifier and configured size.
  * @param[in] frame Non-null transmit configuration.
@@ -46,10 +37,8 @@ static inline uint8 CanIf_TxLengthLimit(Can_IdType id)
  */
 static inline boolean CanIf_IsValidTxPdu(const CanIf_TxPduConfigType *frame)
 {
-    return frame->Hth == CANIF_HTH &&
-           (frame->CanId & ~AOSAR_CAN_FD_FLAG) <= AOSAR_CAN_STANDARD_ID_MAX &&
-           frame->Length > 0u &&
-           frame->Length <= CanIf_TxLengthLimit(frame->CanId);
+    return frame->Hth == CANIF_HTH && frame->Length > 0u &&
+           frame->Length <= CanIf_FrameLengthLimit(frame->CanId);
 }
 #endif /* CANIF_TX_PDU_COUNT > 0u */
 

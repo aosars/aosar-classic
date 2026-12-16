@@ -208,8 +208,9 @@ CanIf_NotifStatusType CanIf_GetTxConfirmationState(uint8 ControllerId);
  *                       SduLength counts available bytes, excluding metadata.
  * @note Reentrant. The serial host does not exercise concurrent calls.
  *       CanIf borrows both arguments and the payload read-only
- *       until return. Inactive reception, FD or extended frames and filter
- *       misses cause no dispatch. A match forwards the actual byte count.
+ *       until return. Standard IDs match by HRH, identifier and FD flag.
+ *       Inactive reception, extended frames and filter misses do not dispatch.
+ *       A match forwards the actual byte count, up to 8 or 64 for FD.
  * @warning Invalid arguments or uninitialized access stop execution when
  *          development detection is on. A matched length outside the allowed
  *          range always raises a runtime error and drops the frame.

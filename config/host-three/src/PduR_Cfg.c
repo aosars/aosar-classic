@@ -3,7 +3,7 @@
 
 /**
  * @file PduR_Cfg.c
- * @brief Bind PduR receive and transmit handles for the three-route ECU.
+ * @brief Bind PduR receive and transmit handles for the host-three ECU.
  */
 
 #include "PduR_Cfg.h"
@@ -18,6 +18,8 @@ const PduIdType PduR_RxDestinations[] = {
     [PduRConf_PduRSrcPdu_MotionRoute] = ComConf_ComIPdu_WheelIPdu,
     [PduRConf_PduRSrcPdu_StatusRoute] = ComConf_ComIPdu_StatusIPdu,
     [PduRConf_PduRSrcPdu_BatteryRoute] = ComConf_ComIPdu_BatteryIPdu,
+    [PduRConf_PduRSrcPdu_FdStatusRoute] = ComConf_ComIPdu_FdStatusIPdu,
+    [PduRConf_PduRSrcPdu_FdTailRoute] = ComConf_ComIPdu_FdTailIPdu,
 };
 
 _Static_assert(sizeof(PduR_RxDestinations) ==

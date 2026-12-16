@@ -3,7 +3,7 @@
 
 /**
  * @file LSduR_Cfg.c
- * @brief Bind LSduR receive and transmit handles for the three-route ECU.
+ * @brief Bind LSduR receive and transmit handles for the host-three ECU.
  */
 
 #include "LSduR_Cfg.h"
@@ -23,6 +23,8 @@ const PduIdType LSduR_RxDestinations[] = {
     [LSduRConf_LSduRPathSourcePdu_WheelData] = PduRConf_PduRSrcPdu_MotionRoute,
     [LSduRConf_LSduRPathSourcePdu_BatteryData] =
         PduRConf_PduRSrcPdu_BatteryRoute,
+    [LSduRConf_LSduRPathSourcePdu_FdStatus] = PduRConf_PduRSrcPdu_FdStatusRoute,
+    [LSduRConf_LSduRPathSourcePdu_FdTail] = PduRConf_PduRSrcPdu_FdTailRoute,
 };
 
 _Static_assert(sizeof(LSduR_RxDestinations) ==

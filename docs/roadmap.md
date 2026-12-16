@@ -16,14 +16,14 @@ have separate acceptance criteria.
 
 Com, PduR, LSduR, CanIf and Det have partial host implementations. SchM binds
 exclusive areas and the host simulates the CAN driver. Remaining work includes
-CAN FD reception, timed transmission modes, transport routing and real hardware
+timed transmission modes, transport routing and real hardware
 validation. Platform integration also requires AUTOSAR OS, RTE generation and
 ARXML exchange alongside the BSW milestones below.
 
 ## v0.1 Host reception and replaceable configuration
 
 The [default ECU](../config/host/) passed [RX-01 through RX-08](rx-contract.md)
-on Windows and Linux. The [three-route ECU](../config/host-three/) uses one HRH
+on Windows and Linux. The [host-three ECU](../config/host-three/) uses one HRH
 and LSduR input handles distinct from CanIf filter indices.
 [Integration tests](../tests/integration/test_config_rx.c) check initial values,
 minimum-length frames and signal isolation on each route.
@@ -35,9 +35,11 @@ or build files. C99 callers can link the C11 host libraries with
 ## v0.2 Signals and transmission
 
 - [Multi-signal reception](../config/README.md#multi-signal-reception) passes
-  on the three-route ECU. The [integration test](../tests/integration/test_config_rx.c)
+  on `host-three`. The [integration test](../tests/integration/test_config_rx.c)
   decodes `A5 3C 7E` on `0x777` as `0x5`, `0x3CA` and `0x7E`. CanIf rejects
   `36` alone. A direct `Com_RxIndication` updates only the first field to `0x6`.
+- On `host-three`, short and 64-byte FD frames share IDs with Classical CAN
+  frames. Tests verify signal isolation and decode the last two bytes.
 - [Layout tests](../tests/unit/Com/test_com_layout.c) read `12 34` as `0x3412`
   from bit 0 in little endian and `0x1234` from bit 7 in big endian.
   Reads use signal handles regardless of reference order. RX-01 through RX-08

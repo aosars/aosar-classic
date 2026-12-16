@@ -129,7 +129,7 @@
     },
     {
       "name": "host-three",
-      "displayName": "Check the three-route ECU on one HRH",
+      "displayName": "Check Classical CAN and CAN FD on one HRH",
       "steps": [
         { "type": "configure", "name": "host-three" },
         { "type": "build", "name": "host-three" },

@@ -19,9 +19,6 @@
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 
-/** @brief Maximum transmit I-PDU size in bytes for the host subset. */
-#define COM_MAX_TX_IPDU_LENGTH 64u
-
 /**
  * @brief Signal update policy for DIRECT mode.
  * @see SWS_Com_00625
@@ -99,7 +96,7 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
                                          boolean *assigned)
 {
     const Com_IPduConfigType *layout = &ipdu->Layout;
-    uint8 occupied[COM_MAX_TX_IPDU_LENGTH] = { 0u };
+    uint8 occupied[COM_MAX_IPDU_LENGTH] = { 0u };
     boolean triggered = FALSE;
 
     /* The host requires a positive first interval only when monitoring
@@ -108,7 +105,7 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
         return FALSE;
     }
 
-    if (layout->Length == 0u || layout->Length > COM_MAX_TX_IPDU_LENGTH ||
+    if (layout->Length == 0u || layout->Length > COM_MAX_IPDU_LENGTH ||
         layout->FirstRef >= COM_TX_SIGNAL_COUNT ||
         layout->SignalCount > COM_TX_SIGNAL_COUNT - layout->FirstRef) {
         return FALSE;

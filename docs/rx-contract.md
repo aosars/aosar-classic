@@ -4,10 +4,11 @@
 [Configuration and handles](../config/README.md) |
 [Module design template](../bsw/README.md)
 
-One host controller receives standard 11-bit Classical CAN data frames
-synchronously. Each of the [two routes](../config/README.md#handle-allocation-and-checks)
-updates one byte signal. A `TRUE` result from `host_rx_inject` confirms delivery
-to CanIf. Check the signal separately to establish an update.
+One host controller receives standard 11-bit data frames synchronously.
+The [default routes](../config/README.md#handle-allocation-and-checks) use
+Classical CAN. [host-three](../config/host-three/) also receives CAN FD.
+`host_rx_inject` returning `TRUE` confirms delivery to CanIf. Read the signal
+separately to verify an update.
 
 ## Public interfaces
 
@@ -25,17 +26,18 @@ are draft. Serial host cases cannot establish reentrancy.
 
 ## CanIf reception
 
-The [simulated driver](../tests/support/host_can.c) checks controller, frame
-kind, standard ID, raw DLC and buffer capacity. It maps
-[Classical CAN DLC](https://www.vector.com/dam/jcr%3A562c2c58-d7b4-4cb1-b9c6-ee44598a4d56/CAN_CANFD_For_Beginners_A4.2026-09-09-06-07-24.pdf#page=41)
-0–8 to the same byte count, 9–15 to eight bytes and rejects values above 15.
-CanIf checks the HRH.
+The [simulated driver](../tests/support/host_can.c) checks the controller,
+frame type, 11-bit ID and buffer capacity. DLC 0–8 gives the byte count.
+DLC 9–15 gives eight bytes for [Classical CAN][classic-dlc] or 12, 16, 20,
+24, 32, 48 and 64 bytes respectively for [CAN FD][fd-dlc]. Reject DLC above
+15 or a buffer shorter than the decoded length. CanIf checks the HRH.
 
 [CanIf.c](../bsw/communication/CanIf/src/CanIf.c) accepts
 [`CanIf_Init(NULL_PTR)`](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=78)
 with one pre-compile configuration. It checks the filter count, HRHs,
 standard IDs, unique keys, LSduR input assignments and minimum lengths
-of 1 to 8 bytes. Invalid configuration leaves CanIf uninitialized. Call
+of 1–8 bytes for Classical CAN or 1–64 for FD. Invalid configuration leaves
+CanIf uninitialized. Call
 [`CanIf_DeInit()`](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=79)
 only after all callbacks finish.
 
@@ -48,9 +50,9 @@ Select `CANIF_TX_OFFLINE` for reception or `CANIF_ONLINE` for both directions.
 `CANIF_TX_OFFLINE_ACTIVE` permits reception and simulates transmission.
 Stopped and sleeping controllers block delivery. Sleep resets the PDU mode to offline.
 
-Filter FD and extended frames before matching. A valid HRH without a matching
-filter is a silent miss. For a match below
-`MinLength` or above eight bytes, reject the frame and report
+Match the HRH, 11-bit ID and [FD flag in bit 30][format] exactly. Ignore
+extended frames and unmatched keys on valid HRHs. For a match below
+`MinLength` or above the format limit, reject the frame and report
 `CANIF_E_INVALID_DATA_LENGTH` once, even with development detection off.
 Forward the actual length on success ([SWS_CANIF_00829][length],
 `SWS_CANIF_00902`).
@@ -219,3 +221,7 @@ This case belongs to [configuration automation](roadmap.md) after v0.2.
 [pdur-err]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=62
 [com-err]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=75
 [length]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=61
+
+[classic-dlc]: https://www.vector.com/dam/jcr%3A562c2c58-d7b4-4cb1-b9c6-ee44598a4d56/CAN_CANFD_For_Beginners_A4.2026-09-09-06-07-24.pdf#page=41
+[fd-dlc]: https://onlinedocs.microchip.com/oxy/GUID-999BFD8D-CFE5-4F54-AF70-76475125B7FB-en-US-2/GUID-B3CCEBA7-8270-4685-9C23-8B13FD477A55.html
+[format]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=197

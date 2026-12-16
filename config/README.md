@@ -6,10 +6,10 @@ English | [简体中文](README.zh-CN.md) |
 
 The [default tables](host/src/) and [YAML draft](examples/host-rx.yaml)
 describe the same two receive routes. Run `cmake --workflow --preset host-three`
-to check a [second handwritten ECU](host-three/) with three receive routes on one
-HRH and LSduR input handles distinct from CanIf filter indices.
-The same ECU adds two [NM channels](../docs/network-management.md)
-alongside the three Com routes.
+to check a [second handwritten ECU](host-three/). One HRH serves three Classical
+CAN and two CAN FD routes to Com, plus two Classical CAN
+[NM channels](../docs/network-management.md). LSduR input handles differ from
+CanIf filter indices.
 
 ## Handwritten transmit configuration
 
@@ -117,7 +117,8 @@ Start each check from the original example.
 
 [Com layouts](../bsw/communication/Com/config/Com_Config.h) describe
 signals and I-PDUs. The owning table determines direction. `Length` bounds
-the I-PDU layout in bytes independently of CanIf's `MinLength`.
+the I-PDU layout independently of CanIf's `MinLength`. The host limits
+receive I-PDUs to eight bytes for Classical CAN and 64 for CAN FD.
 Keep scheduling and confirmation data specific to transmission.
 
 [ECUC_Com_00518][refs] allows an I-PDU to reference zero or more signals.
@@ -125,7 +126,10 @@ The host requires at least one ungrouped signal per receive I-PDU and
 supports no update bits. `FirstRef` and `SignalCount` select a range in
 `Com_RxSignalRefs`. Each handle appears once and indexes its definition
 and value independently of list order. The
-[three-route ECU](host-three/src/Com_Cfg.c) has three I-PDUs and five signals.
+[host-three ECU](host-three/src/Com_Cfg.c) has five receive I-PDUs and seven signals.
+Its FD routes reuse Classical CAN IDs with `AOSAR_CAN_FD_FLAG` set. ID `0x123`
+requires at least four bytes and maps byte 3 to `FdStatusByte`. ID `0x456`
+requires 64 bytes and maps bytes 62–63 to `FdTailValue` in little-endian order.
 
 - Configure [start bit, width, byte order, type and initial value][fields].
   Use `uint8` or `uint16` with nonzero width and an initial value that fits

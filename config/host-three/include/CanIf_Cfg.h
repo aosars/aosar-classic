@@ -3,7 +3,7 @@
 
 /**
  * @file CanIf_Cfg.h
- * @brief Define CanIf pre-compile settings for the three-route ECU.
+ * @brief Define CanIf pre-compile settings for the host-three ECU.
  */
 
 #ifndef CANIF_CFG_H
@@ -55,7 +55,7 @@
 /** @brief One controller with a single receive handle. */
 #define CANIF_CONTROLLER_ID 0u
 #define CANIF_HRH_COUNT     1u
-#define CANIF_RX_PDU_COUNT  5u
+#define CANIF_RX_PDU_COUNT  7u
 
 /** @brief Local receive filter handles. */
 #define CanIfConf_CanIfRxPduCfg_VehicleStatus 0u
@@ -63,6 +63,8 @@
 #define CanIfConf_CanIfRxPduCfg_BatteryData   2u
 #define CanIfConf_CanIfRxPduCfg_BodyNm        3u
 #define CanIfConf_CanIfRxPduCfg_LegacyNm      4u
+#define CanIfConf_CanIfRxPduCfg_FdStatus      5u
+#define CanIfConf_CanIfRxPduCfg_FdTail        6u
 
 /**
  * @brief One HTH following all HRHs.

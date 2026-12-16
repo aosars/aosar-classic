@@ -127,7 +127,7 @@ boolean host_rx_resume(void);
 boolean host_comm_teardown(void);
 
 /**
- * @brief Offer one Classical CAN frame to CanIf synchronously.
+ * @brief Offer one Classical CAN or CAN FD frame to CanIf synchronously.
  *
  * @param[in] frame Caller-owned frame and payload borrowed for this call.
  *                  A null frame or payload is rejected.

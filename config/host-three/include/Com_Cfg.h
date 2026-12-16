@@ -3,7 +3,7 @@
 
 /**
  * @file Com_Cfg.h
- * @brief Define Com pre-compile settings for the three-route ECU.
+ * @brief Define Com pre-compile settings for the host-three ECU.
  */
 
 #ifndef COM_CFG_H
@@ -32,18 +32,22 @@
 #endif /* !defined(COM_DEV_ERROR_DETECT) */
 
 /** @brief Receive I-PDUs selected by PduR. */
-#define COM_RX_IPDU_COUNT           3u
-#define ComConf_ComIPdu_StatusIPdu  2u
-#define ComConf_ComIPdu_WheelIPdu   0u
-#define ComConf_ComIPdu_BatteryIPdu 1u
+#define COM_RX_IPDU_COUNT            5u
+#define ComConf_ComIPdu_StatusIPdu   2u
+#define ComConf_ComIPdu_WheelIPdu    0u
+#define ComConf_ComIPdu_BatteryIPdu  1u
+#define ComConf_ComIPdu_FdStatusIPdu 4u
+#define ComConf_ComIPdu_FdTailIPdu   3u
 
 /** @brief Signal storage and application handles. */
-#define COM_RX_SIGNAL_COUNT              5u
+#define COM_RX_SIGNAL_COUNT              7u
 #define ComConf_ComSignal_StatusByte     1u
 #define ComConf_ComSignal_WheelByte      2u
 #define ComConf_ComSignal_BatteryByte    0u
 #define ComConf_ComSignal_BatteryState   3u
 #define ComConf_ComSignal_BatteryVoltage 4u
+#define ComConf_ComSignal_FdStatusByte   5u
+#define ComConf_ComSignal_FdTailValue    6u
 
 /** @brief Transmit I-PDUs indexed by local confirmation handle. */
 #define COM_TX_IPDU_COUNT       2u
