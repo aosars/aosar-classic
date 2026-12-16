@@ -9,6 +9,13 @@ with 1–8 bytes for Classical CAN or 1–64 for CAN FD. The configured CAN ID
 selects the format even for short payloads. The driver [pads FD frames][fd]
 with zeros to the next legal wire length when needed.
 
+The [host driver](../adapters/host/include/Aosar_HostCan.h) accepts
+`Can_Write` after `Aosar_HostCanSetMode(CAN_CS_STARTED)`. A later call to
+`Aosar_HostCanComplete` returns the frame and delivers the confirmation.
+The [driver test](../tests/integration/test_host_can_tx.c) supplies an observer
+for `CanIf_TxConfirmation`. Transmission through CanIf and the upper layers
+is pending.
+
 ## From signal update to confirmation
 
 1. [`Com_SendSignal`][send] returns `E_OK` when Com accepts the update.

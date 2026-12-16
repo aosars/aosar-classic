@@ -52,7 +52,7 @@ function(add_rx_suite mode suffix)
         ../support/host_comm.c
     )
     target_link_libraries(${target} PRIVATE
-        ${modules} ${rx_support} aosar_comm_layouts
+        ${modules} ${rx_support} aosar_comm_layouts aosar_host_can
     )
     add_dependencies(${target} aosar_check_config)
 

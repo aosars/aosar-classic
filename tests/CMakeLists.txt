@@ -103,12 +103,17 @@ add_host_test(test_schm schm_rx_signal unit/SchM/test_schm.c
 )
 add_stop_test(det test_det)
 
-add_host_test(test_config_rx configured_routes integration/test_config_rx.c
-    AOSAR::Host aosar_comm_layouts unity
-)
+function(add_controller_test target name source)
+    add_host_test(${target} ${name} ${source}
+        AOSAR::Host aosar_comm_layouts unity
+    )
+    target_sources(${target} PRIVATE support/host_comm.c support/host_can.c)
+    target_include_directories(${target} PRIVATE support)
+endfunction()
 
-target_sources(test_config_rx PRIVATE support/host_comm.c support/host_can.c)
-target_include_directories(test_config_rx PRIVATE support)
+add_controller_test(test_config_rx configured_routes
+    integration/test_config_rx.c
+)
 
 # Only the reference ECU has the fixed handles used by RX-01 through RX-08.
 file(REAL_PATH "${PROJECT_SOURCE_DIR}/config" config_root)
@@ -152,6 +157,12 @@ elseif(ecu_dir STREQUAL "${config_root}/host-three")
     target_compile_definitions(test_config_rx PRIVATE TEST_HOST_THREE)
     add_host_test(test_three_routes three_routes consumer/main.c AOSAR::Host)
     target_sources(test_three_routes PRIVATE consumer/receiver.c)
+endif()
+
+if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
+    add_controller_test(test_host_can_tx host_can_write
+        integration/test_host_can_tx.c
+    )
 endif()
 
 add_subdirectory(acceptance)

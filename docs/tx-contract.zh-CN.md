@@ -8,6 +8,12 @@
 CAN FD 支持 1～64 字节。短帧也按配置的 CAN ID 选择格式。
 驱动按需[为 FD 帧补零][fd]至最小可编码长度。
 
+[主机驱动](../adapters/host/include/Aosar_HostCan.h)在
+`Aosar_HostCanSetMode(CAN_CS_STARTED)` 后接受 `Can_Write` 请求。
+随后显式调用 `Aosar_HostCanComplete` 取回帧并触发确认。
+[驱动测试](../tests/integration/test_host_can_tx.c)提供 `CanIf_TxConfirmation` 观察函数。
+CanIf 和上层发送逻辑待实现。
+
 ## 从信号更新到发送确认
 
 1. [`Com_SendSignal`][send] 返回 `E_OK` 表示 Com 接受更新。

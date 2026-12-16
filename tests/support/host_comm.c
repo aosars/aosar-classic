@@ -10,6 +10,7 @@
 
 #include "host_can.h"
 
+#include "Aosar_HostCan.h"
 #include "Can_GeneralTypes.h"
 #include "CanIf.h"
 #include "CanIf_Cfg.h"
@@ -35,16 +36,22 @@ static struct
 /* RX-06 reuses immutable routes because neither router has DeInit. */
 static boolean routers_ready;
 
+static boolean host_comm_busy(void)
+{
+    return fixture.busy || Aosar_HostCanIsConfirming();
+}
+
 static void set_controller_mode(Can_ControllerStateType mode)
 {
     fixture.device->mode = mode;
+    Aosar_HostCanSetMode(mode);
     CanIf_ControllerModeIndication(fixture.device->controller, mode);
 }
 
 host_comm_result host_comm_prepare(host_can_device *device,
                                    const Det_ConfigType *det)
 {
-    if (fixture.busy || fixture.device != NULL_PTR) {
+    if (host_comm_busy() || fixture.device != NULL_PTR) {
         return HOST_COMM_BAD_STATE;
     }
 
@@ -62,6 +69,7 @@ host_comm_result host_comm_prepare(host_can_device *device,
 
     fixture.device = device;
     device->mode = CAN_CS_STOPPED;
+    Aosar_HostCanSetMode(device->mode);
     if (!routers_ready) {
         PduR_Init(NULL_PTR);
         LSduR_Init(NULL_PTR);
@@ -106,7 +114,7 @@ static boolean start_controller(void)
 
 boolean host_comm_start(void)
 {
-    if (fixture.busy || host_rx_status() != HOST_RX_READY) {
+    if (host_comm_busy() || host_rx_status() != HOST_RX_READY) {
         return FALSE;
     }
 
@@ -116,7 +124,7 @@ boolean host_comm_start(void)
 
 boolean host_rx_stop(void)
 {
-    if (fixture.busy || !fixture.ingress_open) {
+    if (host_comm_busy() || !fixture.ingress_open) {
         return FALSE;
     }
 
@@ -128,7 +136,7 @@ boolean host_rx_stop(void)
 boolean host_comm_bus_off(void)
 {
     /* A running controller can go bus-off even with ingress closed. */
-    if (fixture.busy || fixture.device == NULL_PTR ||
+    if (host_comm_busy() || fixture.device == NULL_PTR ||
         fixture.device->mode != CAN_CS_STARTED) {
         return FALSE;
     }
@@ -143,7 +151,7 @@ boolean host_comm_bus_off(void)
 
 boolean host_comm_recover_controller(void)
 {
-    if (fixture.busy || host_rx_status() != HOST_RX_STOPPED ||
+    if (host_comm_busy() || host_rx_status() != HOST_RX_STOPPED ||
         fixture.reason != HOST_RX_BUS_OFF ||
         fixture.device->mode != CAN_CS_STOPPED) {
         return FALSE;
@@ -155,7 +163,7 @@ boolean host_comm_recover_controller(void)
 
 boolean host_rx_resume(void)
 {
-    if (fixture.busy || host_rx_status() != HOST_RX_STOPPED ||
+    if (host_comm_busy() || host_rx_status() != HOST_RX_STOPPED ||
         fixture.device->mode != CAN_CS_STARTED) {
         return FALSE;
     }
@@ -166,7 +174,7 @@ boolean host_rx_resume(void)
 
 boolean host_comm_teardown(void)
 {
-    if (fixture.busy || fixture.device == NULL_PTR) {
+    if (host_comm_busy() || fixture.device == NULL_PTR) {
         return FALSE;
     }
 
@@ -193,7 +201,7 @@ boolean host_rx_inject(const host_can_frame *frame)
 
     /* The controller can be started while ingress remains closed after
      * a stop request (RX-06) or bus-off recovery (RX-07). */
-    if (fixture.busy || !fixture.ingress_open ||
+    if (host_comm_busy() || !fixture.ingress_open ||
         !host_can_decode(fixture.device, frame, &pdu)) {
         return FALSE;
     }
@@ -206,7 +214,7 @@ boolean host_rx_inject(const host_can_frame *frame)
 
 uint8 host_rx_read(Com_SignalIdType signal, uint16 *value)
 {
-    if (fixture.busy || fixture.device == NULL_PTR || value == NULL_PTR ||
+    if (host_comm_busy() || fixture.device == NULL_PTR || value == NULL_PTR ||
         signal >= Com_RxSignalCount) {
         return COM_SERVICE_NOT_AVAILABLE;
     }
