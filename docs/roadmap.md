@@ -4,8 +4,22 @@ English | [简体中文](roadmap.zh-CN.md) |
 [Project roadmap](https://github.com/aosars/aosar/blob/main/ROADMAP.md) |
 [Architecture](architecture.md) | [ECU configuration](../config/README.md)
 
-Milestones define acceptance criteria. Version labels imply no release dates or
-compatibility guarantees.
+The goal is full AUTOSAR Classic Platform support. Each milestone validates
+specific configurations. Version labels imply no release dates or compatibility
+guarantees.
+
+## Module coverage
+
+Track R26-11 requirements per module, including APIs, configuration variants,
+timing, diagnostics and recovery. Link applicable requirements to implementation
+and test results. Record gaps, deviations and reasons for exclusions.
+Report host and target results separately.
+
+Com, PduR, LSduR, CanIf and Det have partial host implementations. SchM binds
+exclusive areas and the host simulates the CAN driver. Remaining work includes
+CAN FD reception, timed transmission modes, transport routing and real hardware
+validation. Platform integration also requires AUTOSAR OS, RTE generation and
+ARXML exchange alongside the BSW milestones below.
 
 ## v0.1 Host reception and replaceable configuration
 
@@ -67,8 +81,9 @@ pass RX-01 through RX-09. Invalid input must stop builds even with stale files.
 ## Platform selection
 
 YTM32B1ME05 is a candidate MCU. Select a board by driver support, timing,
-resources and licensing. Assess the existing OS or FreeRTOS before Zephyr or
-AUTOSAR OS. Review storage interfaces against R26-11
+resources and licensing. An existing RTOS can support board bring-up.
+Verify AUTOSAR OS services and timing separately. Review storage interfaces
+against R26-11
 [Fee](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_FlashEEPROMEmulation.pdf),
 [MemAcc](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_MemoryAccess.pdf),
 [Mem](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_MemoryDriver.pdf).

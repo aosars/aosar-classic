@@ -3,10 +3,13 @@
 [English](architecture.md) | [项目说明](../README.zh-CN.md) |
 [配置设计](../config/README.zh-CN.md) | [Classic 路线图](roadmap.zh-CN.md)
 
-Classic 的可移植 BSW 通过模块接口和只读配置连接。集成工程选择 ECU、驱动和执行环境，
-让同一套模块可用于主机测试和 MCU。设计参考
-[AUTOSAR CP R26-11](https://www.autosar.org/standards/classic-platform/)，
-项目未声明 AUTOSAR 合规或功能安全认证。
+AOSAR Classic 以完整实现
+[AUTOSAR Classic Platform](https://www.autosar.org/standards/classic-platform/)
+为目标，以 R26-11 为基线。应用软件组件通过 RTE 相互通信并访问 BSW。
+平台范围包括服务、AUTOSAR OS、ECU 抽象层、MCAL 和复杂驱动。
+
+当前主机测试直接调用 BSW。集成工程选择 ECU 配置、驱动和执行环境。
+完成目标绑定后，主机和 MCU 可共用可移植模块。项目未声明 AUTOSAR 合规或功能安全认证。
 
 ## 通信路径与模块边界
 

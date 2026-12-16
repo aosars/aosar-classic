@@ -3,12 +3,16 @@
 [简体中文](architecture.zh-CN.md) | [Overview](../README.md) |
 [Configuration design](../config/README.md) | [Classic roadmap](roadmap.md)
 
-Portable BSW modules communicate through public interfaces and read-only
-configuration. The integration project selects the ECU, drivers and execution
-environment so the same modules can run on a host or MCU. Classic uses
-[AUTOSAR CP R26-11](https://www.autosar.org/standards/classic-platform/) as a
-reference. The project claims neither AUTOSAR conformance nor functional safety
-certification.
+AOSAR Classic targets the full
+[AUTOSAR Classic Platform](https://www.autosar.org/standards/classic-platform/)
+with R26-11 as the baseline. Application software components use the RTE to
+communicate and access BSW. The platform scope includes services, AUTOSAR OS,
+ECU abstraction, MCAL and complex drivers.
+
+The current host tests call BSW directly. The integration project selects
+the ECU configuration, drivers and execution environment. The same portable
+modules run on the host and on an MCU once target bindings are available.
+The project claims no AUTOSAR conformance or functional safety certification.
 
 ## Communication paths and module boundaries
 

@@ -4,7 +4,16 @@
 [项目路线图](https://github.com/aosars/aosar/blob/main/ROADMAP.zh-CN.md) |
 [架构设计](architecture.zh-CN.md) | [ECU 配置](../config/README.zh-CN.md)
 
-里程碑按验收条件划分，版本号不承诺发布日期或兼容性。
+目标是完整支持 AUTOSAR Classic Platform。各里程碑验证特定配置，版本号不承诺发布日期或兼容性。
+
+## 模块覆盖范围
+
+按模块跟踪 R26-11 的接口、配置变体、时序、诊断和恢复要求。
+将适用条款关联到实现和测试结果，标明缺口、偏差及不适用原因。主机和目标板分别记录验证结果。
+
+Com、PduR、LSduR、CanIf 和 Det 已在主机上实现部分功能。SchM 提供独占区绑定，CAN 驱动由主机模拟。
+后续需补齐 CAN FD 接收、定时发送模式、传输协议路由和硬件验证。
+除下列 BSW 里程碑外，平台集成还需覆盖 AUTOSAR OS、RTE 生成和 ARXML 交换。
 
 ## v0.1 主机接收与配置解耦
 
@@ -49,8 +58,8 @@
 
 ## 选型条件
 
-YTM32B1ME05 是候选 MCU。按驱动能力、时序、资源和许可选板，优先评估现有 OS 或 FreeRTOS，
-再考虑 Zephyr 或 AUTOSAR OS。存储接口参照 R26-11 的
+YTM32B1ME05 是候选 MCU。按驱动能力、时序、资源和许可选板。板级调试可复用现有 RTOS，
+AUTOSAR OS 的服务和时序须单独验证。存储接口参照 R26-11 的
 [Fee](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_FlashEEPROMEmulation.pdf)、
 [MemAcc](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_MemoryAccess.pdf)、
 [Mem](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_MemoryDriver.pdf)。
