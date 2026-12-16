@@ -136,6 +136,10 @@ if(ecu_dir STREQUAL "${config_root}/host")
     add_host_test(test_canif_com canif_com_receive integration/test_canif_com.c
         ${comm_targets} test_schm_binding ${rx_support}
     )
+elseif(ecu_dir STREQUAL "${config_root}/host-three")
+    target_compile_definitions(test_config_rx PRIVATE TEST_HOST_THREE)
+    add_host_test(test_three_routes three_routes consumer/main.c AOSAR::Host)
+    target_sources(test_three_routes PRIVATE consumer/receiver.c)
 endif()
 
 add_subdirectory(acceptance)

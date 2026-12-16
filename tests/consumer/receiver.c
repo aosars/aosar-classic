@@ -1,0 +1,77 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file receiver.c
+ * @brief Use only public Classic interfaces from a C99 application.
+ */
+
+#include "receiver.h"
+
+#include "CanIf.h"
+#include "CanIf_Cfg.h"
+#include "Can_GeneralTypes.h"
+#include "Com.h"
+#include "Com_Cfg.h"
+#include "ComStack_Types.h"
+#include "Det.h"
+#include "LSduR.h"
+#include "PduR.h"
+#include "Std_Types.h"
+
+#include <stdio.h>
+
+#if !defined(_MSC_VER) && __STDC_VERSION__ != 199901L
+#error "Compile the external receiver as C99"
+#endif /* !defined(_MSC_VER) && __STDC_VERSION__ != 199901L */
+
+static boolean matches(Com_SignalIdType id, unsigned expected)
+{
+    uint8 value = 0u;
+
+    return Com_ReceiveSignal(id, &value) == E_OK && value == expected;
+}
+
+static boolean signals_match(unsigned status, unsigned wheel, unsigned battery)
+{
+    return matches(ComConf_ComSignal_StatusByte, status) &&
+           matches(ComConf_ComSignal_WheelByte, wheel) &&
+           matches(ComConf_ComSignal_BatteryByte, battery);
+}
+
+int receiver_start(void)
+{
+    Det_Init(NULL_PTR);
+    Det_Start();
+    PduR_Init(NULL_PTR);
+    LSduR_Init(NULL_PTR);
+    Com_Init(NULL_PTR);
+    CanIf_Init(NULL_PTR);
+    CanIf_ControllerModeIndication(CANIF_CONTROLLER_ID, CAN_CS_STARTED);
+    if (CanIf_SetPduMode(CANIF_CONTROLLER_ID, CANIF_TX_OFFLINE) != E_OK) {
+        return 1;
+    }
+    if (!signals_match(0u, 0u, 0x42u)) {
+        fputs("Unexpected initial signal values\n", stderr);
+        return 1;
+    }
+    return 0;
+}
+
+int receiver_check(unsigned id, unsigned length, unsigned status,
+                   unsigned wheel, unsigned battery)
+{
+    const Can_HwType mailbox = { id, 0u, CANIF_CONTROLLER_ID };
+    uint8 data[] = { 0x5Au, 0x3Cu, 0xA5u, 0x11u };
+    const PduInfoType pdu = { data, NULL_PTR, length };
+
+    if (length > sizeof(data)) {
+        return 1;
+    }
+    CanIf_RxIndication(&mailbox, &pdu);
+    if (!signals_match(status, wheel, battery)) {
+        fprintf(stderr, "Unexpected signal values after CAN ID 0x%03X\n", id);
+        return 1;
+    }
+    return 0;
+}

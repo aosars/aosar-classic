@@ -1,0 +1,26 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file PduR_Cfg.h
+ * @brief Define PduR pre-compile settings for the three-route ECU.
+ */
+
+#ifndef PDUR_CFG_H
+#define PDUR_CFG_H
+
+/* Public switch values expand to STD_ON or STD_OFF. */
+#include "Std_Types.h" /* IWYU pragma: export */
+
+/** @brief Development reports are off by default. */
+#ifndef PDUR_DEV_ERROR_DETECT
+#define PDUR_DEV_ERROR_DETECT STD_OFF
+#endif /* !defined(PDUR_DEV_ERROR_DETECT) */
+
+/** @brief PduR inputs selected by LSduR. */
+#define PDUR_RX_ROUTE_COUNT              3u
+#define PduRConf_PduRSrcPdu_MotionRoute  1u
+#define PduRConf_PduRSrcPdu_StatusRoute  0u
+#define PduRConf_PduRSrcPdu_BatteryRoute 2u
+
+#endif /* PDUR_CFG_H */

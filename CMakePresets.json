@@ -33,6 +33,13 @@
       }
     },
     {
+      "name": "host-three",
+      "inherits": "host-debug",
+      "cacheVariables": {
+        "AOSAR_CONFIG_DIR": "${sourceDir}/config/host-three"
+      }
+    },
+    {
       "name": "host-release",
       "inherits": "host-base",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
@@ -46,6 +53,10 @@
     {
       "name": "host-debug-det",
       "configurePreset": "host-debug-det"
+    },
+    {
+      "name": "host-three",
+      "configurePreset": "host-three"
     },
     {
       "name": "host-release",
@@ -70,6 +81,11 @@
       "configurePreset": "host-debug-det"
     },
     {
+      "name": "host-three",
+      "inherits": "host-base",
+      "configurePreset": "host-three"
+    },
+    {
       "name": "host-release",
       "inherits": "host-base",
       "configurePreset": "host-release"
@@ -92,6 +108,15 @@
         { "type": "configure", "name": "host-debug-det" },
         { "type": "build", "name": "host-debug-det" },
         { "type": "test", "name": "host-debug-det" }
+      ]
+    },
+    {
+      "name": "host-three",
+      "displayName": "Check the three-route ECU on one HRH",
+      "steps": [
+        { "type": "configure", "name": "host-three" },
+        { "type": "build", "name": "host-three" },
+        { "type": "test", "name": "host-three" }
       ]
     },
     {
