@@ -1,0 +1,384 @@
+# BSW 需求覆盖矩阵
+
+[English](bsw-requirements.md) | 简体中文 | [路线图](roadmap.zh-CN.md)
+
+[可筛选矩阵](bsw-requirements.csv) · AUTOSAR CP R26-11 ·
+[网络管理](network-management.zh-CN.md)
+
+六个模块均未完整实现。[接收](rx-contract.zh-CN.md)和[发送](tx-contract.zh-CN.md)契约
+验证了 `host` 和 `host-three` 两套预编译配置下的串行行为。两者都使用单控制器、
+标准 ID，接收经典 CAN，发送经典 CAN 或 CAN FD。CAN 驱动为模拟实现，尚无 MCU、
+OS 或并发环境的验证结论。
+
+## 矩阵读法
+
+548 个独立条目涵盖 178 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
+ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。33 个主机绑定按定义去重，
+多个实例只计一次。这些数量不能换算为合规率。未列出的条款仍待评审。
+
+| 模块 | 条目 | 接口定义 | 主机绑定 | H | P | D | G | V | N |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Com | 139 | 58 | 9 | 34 | 18 | 0 | 82 | 0 | 5 |
+| PduR | 70 | 16 | 4 | 22 | 2 | 0 | 43 | 0 | 3 |
+| LSduR | 93 | 8 | 4 | 28 | 23 | 0 | 39 | 0 | 3 |
+| CanIf | 133 | 72 | 8 | 41 | 13 | 0 | 73 | 0 | 6 |
+| Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
+| SchM | 38 | 18 | 2 | 9 | 3 | 0 | 23 | 3 | 0 |
+| 跨模块 | 39 | 0 | 0 | 15 | 16 | 0 | 6 | 2 | 0 |
+| 合计 | 548 | 178 | 33 | 166 | 82 | 0 | 273 | 8 | 19 |
+
+CSV 逐条标注状态和官方 PDF 页码，并按需列出接口、主机符号和 ECUC 名称。
+下表按主题汇总，每组链接一条代表性条款，单项状态可能不同。
+`GroupSources` 和 `GroupTests` 为组内相关的仓库路径。测试也可能只验证限制或拒绝行为，
+不能证明组内每条要求均已满足。空白表示未记录对应关系。
+
+| 状态 | 含义 |
+| --- | --- |
+| H | 在限定配置内有主机证据支持该行为 |
+| P | 部分实现，或仅支持固定配置 |
+| D | 现有接口或行为与规范存在可观察差异 |
+| G | 尚缺此能力，是否必需取决于适用条件 |
+| V | 缺少要求场景下的验证证据 |
+| N | 当前配置关闭或规范明确不适用，不计为覆盖 |
+
+Windows 和 Linux 的调试、Det、三路由、发布测试及外部 C99 调用方均已通过。
+结合 [ECU 配置校验][cfg]解读这些结果。构建通过无法证明配置表覆盖全部标准变体。
+
+## Com
+
+| 组 | 状态 | 代表条款 | 评审范围 |
+| --- | --- | --- | --- |
+| C01 | P | [SWS_Com_00432][C01] | 生命周期 |
+| C02 | H | [SWS_Com_00194][C02] | 公共状态查询 |
+| C03 | H | [SWS_Com_CONSTR_00102][C03] | 无符号信号布局 |
+| C04 | P | [SWS_Com_00007][C04] | 信号类型与转换 |
+| C05 | H | [SWS_Com_00123][C05] | 立即接收与读取 |
+| C06 | G | [SWS_Com_00398][C06] | 延迟接收与接收监控 |
+| C07 | H | [SWS_Com_00197][C07] | 直接发送信号 |
+| C08 | H | [SWS_Com_00399][C08] | 发送调度与快照 |
+| C09 | P | [SWS_Com_00445][C09] | 超时配置 |
+| C10 | H | [SWS_Com_00333][C10] | 发送监控与迟到确认 |
+| C11 | N | [SWS_Com_00708][C11] | 取消发送与 Dem |
+| C12 | G | [SWS_Com_00784][C12] | 模式、重试与主动发送 |
+| C13 | G | [SWS_Com_00627][C13] | 信号组与动态信号 |
+| C14 | G | [SWS_Com_91005][C14] | 元数据与零拷贝 |
+| C15 | G | [SWS_Com_00203][C15] | 过滤、有效性与更新位 |
+| C16 | G | [SWS_Com_00001][C16] | 传输协议与按需取数 |
+| C17 | G | [SWS_Com_00400][C17] | 信号网关与大数据路径 |
+| C18 | G | [SWS_Com_91016][C18] | 其他通知与调用点 |
+| C19 | P | [SWS_Com_91014][C19] | 服务错误与诊断 |
+| C20 | G | [SWS_Com_91001][C20] | I-PDU 组 |
+
+[Com][com] 初始化未分组的 I-PDU 和各信号，未使用位固定填零。C02 独立于分组功能。
+`Com_GetStatus` 通过 `Com_StatusType` 公开生命周期状态。
+测试覆盖初始化前、初始化失败、成功和反初始化后。
+
+[布局测试][layout]覆盖 8 位和 16 位无符号存储、大小端和字段重叠。
+C05 只更新完整收到的字段。CanIf 拒收的短帧无法触发 Com 的这条分支。
+有符号、透明、浮点和动态数据仍需各自的转换和长度规则。
+
+[发送路径][comtx]每次调度为每个触发的 I-PDU 取一次快照。
+`Com_SendSignal` 返回 `E_OK` 只表示接受信号更新。正常运行时只有成功确认会提前结束监控。
+旧请求迟到的成功确认可能结束同一 I-PDU 的新计时，即使新请求已被下层拒绝。
+[超时测试][timeout]覆盖该歧义、下层拒绝和回调顺序。配置表直接给出首次和后续间隔，
+不同信号超时值的最小值推导尚未实现。当前关闭取消和 Dem 上报。
+
+后续将分组启停、接收监控与模块初始化分开验证。先覆盖保留信号值的停启、
+超时替换和更新位，再扩展周期及混合发送。
+
+## PduR
+
+| 组 | 状态 | 代表条款 | 评审范围 |
+| --- | --- | --- | --- |
+| P01 | H | [SWS_PduR_00334][P01] | 预编译启动与路由门控 |
+| P02 | H | [SWS_PduR_00362][P02] | 直接接收 |
+| P03 | H | [SWS_PduR_00406][P03] | 单播与确认 |
+| P04 | P | [SWS_PduR_00766][P04] | 路由表与句柄域 |
+| P05 | P | [SWS_PduR_00824][P05] | Det 上报 |
+| P06 | G | [SWS_PduR_00615][P06] | 路由组 |
+| P07 | G | [SWS_PduR_00164][P07] | 汇聚、分发与网关 |
+| P08 | G | [SWS_PduR_00507][P08] | 传输协议会话 |
+| P09 | G | [SWS_PduR_00369][P09] | 按需取数、取消与释放 |
+| P10 | G | [SWS_PduR_00341][P10] | 配置标识与分区 |
+| P11 | N | [SWS_PduR_00287][P11] | 零开销路由 |
+| P12 | H | [SWS_PduR_00762][P12] | 头文件版本标识 |
+
+[PduR][pdur] 校验静态路径后才允许路由。直接接收保留长度和载荷。
+[发送测试][pt]区分下层即时返回和异步确认，确认句柄单独映射。
+P05 在路由调用中用调用方模块 ID 作为 Det 实例号，主机初始化路径固定传零。
+
+P12 各头文件通过 `Aosar_Version.h` 提供软件和规范版本。
+预编译表不支持切换配置。路由组、网关队列、多播确认汇总及传输协议会话均未实现。
+当前关闭零开销路由。
+
+先验证请求在途时禁用、重新启用路由组的行为，再扩展多目的路由。
+传输协议还需单独验证缓冲区归属、分段复制、中止和最终通知。直接转发测试未覆盖这些路径。
+
+## LSduR
+
+| 组 | 状态 | 代表条款 | 评审范围 |
+| --- | --- | --- | --- |
+| L01 | H | [CP_SWS_LSduR_91006][L01] | 单状态机与启动 |
+| L02 | H | [CP_SWS_LSduR_91011][L02] | 接收透传 |
+| L03 | H | [CP_SWS_LSduR_91009][L03] | 直接发送与结果回传 |
+| L04 | P | [CP_SWS_LSduR_00006][L04] | 路径映射与生成 |
+| L05 | P | [CP_SWS_LSduR_00004][L05] | 调用方标识与错误 |
+| L06 | G | [CP_SWS_LSduR_00010][L06] | 汇聚与多播 |
+| L07 | G | [CP_SWS_LSduR_91020][L07] | 取消、按需取数与释放 |
+| L08 | G | [CP_SWS_LSduR_91008][L08] | 配置标识与分区 |
+| L09 | N | [CP_SWS_LSduR_00024][L09] | 零开销路由 |
+| L10 | H | [CP_SWS_LSduR_00003][L10] | 头文件版本标识 |
+| L11 | G | [CP_SWS_LSduR_00009][L11] | 元数据与 CDD 校验 |
+| L12 | P | [CP_SWS_LSduR_00001][L12] | 模块接口配置 |
+
+R26-11 的 [LSduR 规范][lspec]仍将关键路由要求标为草案。
+[LSduR][lsdur] 分离 CanIf 和 PduR 入口，双向转换句柄，透传载荷且不检查长度。
+[集成测试][lp]验证接收链路。发送成功和失败沿配置的确认路径回传，无需另建待确认队列。
+
+L10 与 P12 共用版本定义。配置指针使用不透明类型，尚无构建后配置更新能力。
+当前路径限定单目的和固定对端，缺少元数据兼容性校验与 CDD 命名适配。
+当前关闭零开销路由。传输协议会话归入 PduR 评审。
+
+多目的发送应验证部分接受、确认归属以及最后一次下层确认后的单次上报。
+按需取数路径启用前须校验收发双方位于同一分区。
+
+## CanIf
+
+| 组 | 状态 | 代表条款 | 评审范围 |
+| --- | --- | --- | --- |
+| I01 | H | [SWS_CANIF_00001][I01] | 初始化与通道门控 |
+| I02 | P | [SWS_CANIF_00008][I02] | PDU 模式与控制器状态 |
+| I03 | H | [SWS_CANIF_00006][I03] | 标准 ID 与 HRH 过滤 |
+| I04 | H | [SWS_CANIF_00026][I04] | 最小长度与实际接收长度 |
+| I05 | P | [ECUC_CanIf_00598][I05] | FD 接收、掩码与扩展 ID |
+| I06 | H | [SWS_CANIF_00005][I06] | 直接写入与发送长度 |
+| I07 | H | [SWS_CANIF_00007][I07] | 确认与停机清理 |
+| I08 | G | [SWS_CANIF_00003][I08] | 模式请求、查询与总线关闭 |
+| I09 | P | [SWS_CANIF_91006][I09] | 静态配置与错误处理 |
+| I10 | N | [SWS_CANIF_00063][I10] | 缓冲、截断与主动离线 |
+| I11 | G | [SWS_CANIF_00194][I11] | 读回、轮询与动态 ID |
+| I12 | G | [SWS_CANIF_00883][I12] | 按需取数、零拷贝与 CAN XL |
+| I13 | G | [SWS_CANIF_00287][I13] | 收发器、唤醒与部分网络 |
+| I14 | G | [SWS_CANIF_91001][I14] | 错误状态、计数与波特率 |
+| I15 | G | [SWS_CANIF_91005][I15] | 总线镜像与时间戳 |
+| I16 | G | [SWS_CanIf_91019][I16] | CANsec 控制与通知 |
+| I17 | H | [SWS_CANIF_00711][I17] | 模式通知转发 |
+
+[CanIf][canif] 按控制器、HRH 和 11 位 ID 精确匹配，先过滤 FD 和扩展帧。
+[接收测试][iu]验证不同格式不会因低 11 位相同而误投递。长度下限校验通过后保留实际长度，
+上限为 8 字节。I05 仍需正向验证短 FD 帧及最长 64 字节的接收。
+
+[发送路径][caniftx]检查帧格式长度和配置长度后调用 `Can_Write`，关闭缓冲和截断。
+每个句柄最多有一个待确认请求，邮箱忙不会产生新确认。最短 1 字节为主机限制。
+当前关闭主动离线模式。
+
+I07 验证进入 `CAN_CS_STOPPED` 后逐个待确认请求上报一次失败。
+I17 在本地处理后将 `CanIf_ControllerModeIndication` 转发给 CanSM。
+[主机模拟][host]仍缺少 `CanIf_ControllerBusOff`。
+应分别验证[模式转发][mode]与 [Bus-off 通知][bus]、恢复和过期确认。
+真实控制器的模式请求与查询结果也应和通知一致。
+
+## Det
+
+| 组 | 状态 | 代表条款 | 评审范围 |
+| --- | --- | --- | --- |
+| D01 | H | [SWS_Det_00008][D01] | 初始化与启动 |
+| D02 | H | [SWS_Det_00024][D02] | 初始化前报告 |
+| D03 | H | [SWS_Det_00009][D03] | 开发错误终止 |
+| D04 | H | [SWS_Det_01001][D04] | 运行时返回值与参数 |
+| D05 | P | [SWS_Det_00181][D05] | 钩子顺序与分派 |
+| D06 | V | [SWS_Det_00039][D06] | 递归与并发上报 |
+| D07 | G | [SWS_Det_00202][D07] | 服务端口与 RTE 绑定 |
+| D08 | N | [SWS_Det_00015][D08] | 钩子后可选处理 |
+| D09 | G | [ECUC_Det_00007][D09] | ECUC 模块实例 |
+| D10 | P | [SWS_Det_00037][D10] | 类型与配置 |
+
+[Det][det] 提供四个服务，[主机钩子][hooks]绑定两类回调。初始化安装回调列表，
+启动时无延后工作。初始化前，开发错误仍终止执行，运行时报告直接返回且不分派。
+[终止测试][stop]验证进程退出。退出方式由主机平台决定，未启用钩子后的可选处理。
+
+线程局部标志抑制钩子递归分派。[记录器测试][du]检查正常顺序和溢出，尚未证明并发上报
+或 ISR 抢占时的可重入性。应验证独立调用者、嵌套运行时报告和钩子内的开发错误。
+上报期间不得更换列表。虽然六个接口定义均有主机绑定，仍缺 ECUC 实例选择和 RTE 端口。
+
+## SchM
+
+| 组 | 状态 | 代表条款 | 评审范围 |
+| --- | --- | --- | --- |
+| S01 | H | [SWS_Rte_07502][S01] | Com 头文件命名与归属 |
+| S02 | H | [SWS_Rte_07506][S02] | 生成头文件契约 |
+| S03 | P | [SWS_Rte_07250][S03] | 配置的独占区 |
+| S04 | H | [SWS_Rte_07252][S04] | 嵌套与配对 |
+| S05 | V | [SWS_Rte_07578][S05] | OS 启动、任务和中断 |
+| S06 | G | [SWS_Rte_91170][S06] | 调度器生命周期 |
+| S07 | G | [SWS_Rte_08733][S07] | 服务调用与数据交换 |
+| S08 | G | [SWS_Rte_07255][S08] | 模式与确认 |
+| S09 | G | [SWS_Rte_07263][S09] | 事件与激活 |
+| S10 | G | [SWS_Rte_07093][S10] | 标定与实例数据 |
+
+依据 [RTE 的 BSW 调度器要求][rte]评审。[SchM_Com.h][schm] 声明两个独占区和
+`Com_MainFunctionTx_Host`。手写接口包含 `SchM_Com_Type.h`，
+并为 C++ 调用方提供 `extern "C"`。C++ 链接在 C 工作流之外单独验证。
+
+[配对测试][su]识别同一区域重入、无匹配退出及释放顺序错误。
+[串行绑定][serial]没有实际加锁。配对正确不能证明互斥。允许并发前须明确各区调用者和
+OS 保护机制，验证任务与 ISR 抢占及启动期间的调用。调度器生命周期和事件激活仍需 OS、
+RTE 集成。
+
+## 跨模块要求
+
+| 组 | 状态 | 代表条款 | 评审范围 |
+| --- | --- | --- | --- |
+| B01 | H | [SWS_BSW_00234][B01] | C99 接口绑定 |
+| B02 | V | [SWS_BSW_00115][B02] | MISRA C 合规 |
+| B03 | P | [SWS_BSW_00050][B03] | 初始化与拆除 |
+| B04 | P | [SWS_BSW_00255][B04] | 错误检测与上报 |
+| B05 | H | [SWS_BSW_00133][B05] | 主函数调用约束 |
+| B06 | P | [SWS_BSW_00024][B06] | 头文件与标准类型 |
+| B07 | H | [SWS_BSW_00006][B07] | 内存映射头文件 |
+| B08 | P | [SWS_BSW_00123][B08] | 编译开关 |
+| B09 | G | [SWS_BSW_00116][B09] | 配置变体与工具 |
+| B10 | P | [SWS_BSW_00038][B10] | 独占区描述 |
+
+[BSW General][general] 用于跨模块检查。B01 的[外部调用方][ex]提供了所用接口的
+编译和链接证据。启用警告的 C11 构建无法证明符合 MISRA C 2025。
+B02 仍需逐项检查规则、人工评审并记录偏差。B06 还需审查布尔运算。
+B10 已有注释和配对测试，尚无正式的 BSW 模块独占区描述。
+
+[主机生命周期控制器][host]串行执行初始化和关闭，路由表在进程内保持在线。
+测试中更换 Det 钩子不能证明 ECU 允许重复初始化。替换主机控制器前须明确初始化责任，
+验证启动失败及请求在途时的拆除行为。
+
+B07 已接入模块内存映射头文件。主机检查段标记并沿用编译器默认段。
+目标板上的实际段放置仍需核对链接映射。
+
+B08 显式比较 `COM_TX_IPDU_COUNT` 等宏的取值。主机构建覆盖零项和正数。
+工具生成的变体仍待验证。
+
+B09 分别评估预编译表替换、工具配置、链接时和构建后变体。现有校验依赖手写表，
+尚未验证仅交付目标文件和头文件时的重新配置。
+
+## 建议顺序
+
+1. 补齐 I08 和 CanSM 的 Bus-off 恢复，分别验证控制器事件、发送失败与 Com 超时。
+2. 扩展 I05 的 FD 接收和 C06 的接收监控。
+3. 在多任务或硬件验收前关闭 D06、S05 的验证缺口。每次引入配置变体时重审相关 N 项，
+   记录适用条件、板卡和测试结果，并继续补录未评审的规范条款。
+
+[lspec]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf
+[rte]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=825
+[general]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf
+[mode]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=51
+[bus]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=51
+[cfg]: ../config/check_config.c
+[com]: ../bsw/communication/Com/src/Com.c
+[layout]: ../tests/unit/Com/test_com_layout.c
+[comtx]: ../bsw/communication/Com/src/Com_Tx.c
+[timeout]: ../tests/acceptance/test_com_timeout.c
+[pdur]: ../bsw/communication/PduR/src/PduR.c
+[pt]: ../tests/integration/test_pdur_can_tx.c
+[lsdur]: ../bsw/communication/LSduR/src/LSduR.c
+[lp]: ../tests/integration/test_lsdur_pdur_com.c
+[canif]: ../bsw/communication/CanIf/src/CanIf.c
+[iu]: ../tests/unit/CanIf/test_canif.c
+[caniftx]: ../bsw/communication/CanIf/src/CanIf_Tx.c
+[host]: ../tests/support/host_comm.c
+[det]: ../bsw/system/Det/src/Det.c
+[hooks]: ../tests/support/host_det.c
+[stop]: ../tests/check_stop.cmake
+[du]: ../tests/unit/Det/test_det.c
+[schm]: ../bsw/system/SchM/include/SchM_Com.h
+[su]: ../tests/unit/SchM/test_schm.c
+[serial]: ../adapters/host/host_schm.c
+[ex]: ../tests/consumer/receiver.c
+[C01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=87
+[C02]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=91
+[C03]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=202
+[C04]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=24
+[C05]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=110
+[C06]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=116
+[C07]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=91
+[C08]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=116
+[C09]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=51
+[C10]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=48
+[C11]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=52
+[C12]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=106
+[C13]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=92
+[C14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=97
+[C15]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=103
+[C16]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=108
+[C17]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=117
+[C18]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=120
+[C19]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=75
+[C20]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=88
+[P01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=74
+[P02]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=79
+[P03]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=77
+[P04]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=30
+[P05]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=28
+[P06]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=75
+[P07]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=34
+[P08]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=83
+[P09]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=81
+[P10]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=74
+[P11]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=57
+[P12]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=25
+[L01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=36
+[L02]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=40
+[L03]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=37
+[L04]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=20
+[L05]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=18
+[L06]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=21
+[L07]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=38
+[L08]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=37
+[L09]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=25
+[L10]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=15
+[L11]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=20
+[L12]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=14
+[I01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=78
+[I02]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=89
+[I03]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=112
+[I04]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=61
+[I05]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=197
+[I06]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=82
+[I07]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=111
+[I08]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=79
+[I09]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=74
+[I10]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=41
+[I11]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=86
+[I12]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=110
+[I13]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=92
+[I14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=81
+[I15]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=105
+[I16]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=124
+[I17]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=51
+[D01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DefaultErrorTracer.pdf#page=18
+[D02]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DefaultErrorTracer.pdf#page=14
+[D03]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DefaultErrorTracer.pdf#page=19
+[D04]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DefaultErrorTracer.pdf#page=20
+[D05]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DefaultErrorTracer.pdf#page=21
+[D06]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DefaultErrorTracer.pdf#page=15
+[D07]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DefaultErrorTracer.pdf#page=23
+[D08]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DefaultErrorTracer.pdf#page=15
+[D09]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DefaultErrorTracer.pdf#page=31
+[D10]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DefaultErrorTracer.pdf#page=11
+[S01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=827
+[S02]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=829
+[S03]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=845
+[S04]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=846
+[S05]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=846
+[S06]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=877
+[S07]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=848
+[S08]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=856
+[S09]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=864
+[S10]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=867
+[B01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=35
+[B02]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=35
+[B03]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=78
+[B04]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=59
+[B05]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=41
+[B06]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=26
+[B07]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=21
+[B08]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=38
+[B09]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=36
+[B10]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=42

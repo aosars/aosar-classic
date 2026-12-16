@@ -1,0 +1,425 @@
+# BSW requirements coverage
+
+English | [简体中文](bsw-requirements.zh-CN.md) | [Roadmap](roadmap.md)
+
+[Filterable matrix](bsw-requirements.csv) · AUTOSAR CP R26-11 ·
+[Network management](network-management.md)
+
+All six modules are incomplete. The [receive](rx-contract.md) and
+[transmit](tx-contract.md) contracts cover serial execution with the
+`host` and `host-three` pre-compile tables. Both use one controller, standard
+IDs, Classical CAN reception and Classical CAN or CAN FD transmission.
+The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
+
+## Reading the matrix
+
+The 548 distinct entries cover 178 service, callback and scheduler definitions
+plus selected behavior, types, constraints, ECUC and general BSW requirements.
+The interface count includes configurable variants and user-provided hooks.
+The 33 bindings count each definition once, even with several instances.
+Neither count measures conformance. Unlisted clauses remain unassessed.
+
+| Module | Entries | Definitions | Bound | H | P | D | G | V | N |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Com | 139 | 58 | 9 | 34 | 18 | 0 | 82 | 0 | 5 |
+| PduR | 70 | 16 | 4 | 22 | 2 | 0 | 43 | 0 | 3 |
+| LSduR | 93 | 8 | 4 | 28 | 23 | 0 | 39 | 0 | 3 |
+| CanIf | 133 | 72 | 8 | 41 | 13 | 0 | 73 | 0 | 6 |
+| Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
+| SchM | 38 | 18 | 2 | 9 | 3 | 0 | 23 | 3 | 0 |
+| Shared | 39 | 0 | 0 | 15 | 16 | 0 | 6 | 2 | 0 |
+| Total | 548 | 178 | 33 | 166 | 82 | 0 | 273 | 8 | 19 |
+
+The CSV gives each requirement a status, the official PDF page and, where
+relevant, its interface, host symbol or ECUC name. The tables below summarize
+each group and link one representative clause. Individual statuses may differ.
+`GroupSources` and `GroupTests` are repository paths for the group. Tests can
+show limitations or rejection. They do not prove every row in the group.
+A blank field means no mapping is recorded.
+
+| State | Interpretation |
+| --- | --- |
+| H | Host evidence for the stated behavior within the selected profile |
+| P | Partial implementation or a fixed choice in place of configuration |
+| D | Observed difference from the specified interface or behavior |
+| G | Missing capability, possibly conditional on a future configuration |
+| V | Evidence insufficient for the required context |
+| N | Disabled by the profile or explicitly inapplicable, no credit |
+
+Windows and Linux host runs passed the debug, Det, three-route and release
+suites and the external C99 consumer. Use the [configuration checks][cfg]
+alongside those results. A successful build alone cannot establish that
+the ECU tables represent all standard variants.
+
+## Com
+
+| Group | State | Example clause | Scope |
+| --- | --- | --- | --- |
+| C01 | P | [SWS_Com_00432][C01] | Lifecycle |
+| C02 | H | [SWS_Com_00194][C02] | Public status query |
+| C03 | H | [SWS_Com_CONSTR_00102][C03] | Unsigned field layout |
+| C04 | P | [SWS_Com_00007][C04] | Signal types and conversion |
+| C05 | H | [SWS_Com_00123][C05] | Immediate receive and read |
+| C06 | G | [SWS_Com_00398][C06] | Deferred receive and Rx deadline |
+| C07 | H | [SWS_Com_00197][C07] | DIRECT signal writes |
+| C08 | H | [SWS_Com_00399][C08] | Tx scheduling and snapshots |
+| C09 | P | [SWS_Com_00445][C09] | Deadline configuration |
+| C10 | H | [SWS_Com_00333][C10] | Tx monitoring and late results |
+| C11 | N | [SWS_Com_00708][C11] | Cancellation and Dem |
+| C12 | G | [SWS_Com_00784][C12] | Modes, retries and explicit send |
+| C13 | G | [SWS_Com_00627][C13] | Groups and dynamic signals |
+| C14 | G | [SWS_Com_91005][C14] | Metadata and zero copy |
+| C15 | G | [SWS_Com_00203][C15] | Filtering, validity, update bits |
+| C16 | G | [SWS_Com_00001][C16] | Transport and pull interfaces |
+| C17 | G | [SWS_Com_00400][C17] | Gateway and large data path |
+| C18 | G | [SWS_Com_91016][C18] | Other notifications and callouts |
+| C19 | P | [SWS_Com_91014][C19] | Service errors and diagnostics |
+| C20 | G | [SWS_Com_91001][C20] | I-PDU groups |
+
+[Com][com] starts ungrouped I-PDUs, initializes fields and fixes unused bits
+to zero. C02 exposes the lifecycle through `Com_GetStatus` and
+`Com_StatusType`. Tests check the state before initialization, after
+failure, after success and after deinitialization.
+
+[Layout tests][layout] exercise unsigned 8- and 16-bit storage, both byte
+orders and overlapping fields. C05 updates only complete fields. A short
+frame rejected by CanIf cannot exercise that branch in Com. Signed, opaque,
+floating-point and dynamic data need separate conversion and length rules.
+
+[Transmission][comtx] takes one snapshot per triggered I-PDU per tick.
+`E_OK` from `Com_SendSignal` means the update was accepted. Only a successful
+confirmation ends active monitoring early.
+A late success can end a later timer on the same
+I-PDU even when the later submission failed. [Timeout tests][timeout] cover
+this ambiguity, rejection and callback ordering. The tables supply the
+effective first and subsequent intervals. Derivation of the minimum across
+different signal timeouts remains open. Cancellation and Dem are disabled.
+
+Next, separate group activation and reception monitoring from initialization.
+Exercise stop and restart with retained values, timeout substitution and
+update bits before adding cyclic or mixed transmission.
+
+## PduR
+
+| Group | State | Example clause | Scope |
+| --- | --- | --- | --- |
+| P01 | H | [SWS_PduR_00334][P01] | Precompile startup and gates |
+| P02 | H | [SWS_PduR_00362][P02] | Direct IF reception |
+| P03 | H | [SWS_PduR_00406][P03] | Singlecast and confirmation |
+| P04 | P | [SWS_PduR_00766][P04] | Route tables and ID domains |
+| P05 | P | [SWS_PduR_00824][P05] | Det reporting |
+| P06 | G | [SWS_PduR_00615][P06] | Routing path groups |
+| P07 | G | [SWS_PduR_00164][P07] | Fan-in, fan-out and gateway |
+| P08 | G | [SWS_PduR_00507][P08] | Transport protocol sessions |
+| P09 | G | [SWS_PduR_00369][P09] | Pull, cancel and buffer release |
+| P10 | G | [SWS_PduR_00341][P10] | Configuration identity and partitions |
+| P11 | N | [SWS_PduR_00287][P11] | Zero-cost routing |
+| P12 | H | [SWS_PduR_00762][P12] | Header version identifiers |
+
+[PduR][pdur] validates static paths before enabling routing. Direct
+reception preserves length and data. [Transmit tests][pt] distinguish the
+immediate lower-layer result from the later confirmation and map the return
+handle independently. P05 uses the caller's module ID as the Det instance
+on routed calls. Initialization uses a host-specific zero.
+
+P12 headers publish software and specification versions through
+`Aosar_Version.h`. The pre-compile tables
+cannot switch configurations. No routing groups, queued gateway, multicast
+aggregation or transport sessions are implemented. Zero-cost mode is off.
+
+Verify disable and re-enable with traffic in flight before adding fan-out.
+Transport needs separate tests for buffer ownership, partial copies,
+aborts and final notification. Direct IF tests do not exercise those paths.
+
+## LSduR
+
+| Group | State | Example clause | Scope |
+| --- | --- | --- | --- |
+| L01 | H | [CP_SWS_LSduR_91006][L01] | Single state machine and startup |
+| L02 | H | [CP_SWS_LSduR_91011][L02] | Receive without length checks |
+| L03 | H | [CP_SWS_LSduR_91009][L03] | Direct transmit and result |
+| L04 | P | [CP_SWS_LSduR_00006][L04] | Path mapping and generation |
+| L05 | P | [CP_SWS_LSduR_00004][L05] | Caller ID and errors |
+| L06 | G | [CP_SWS_LSduR_00010][L06] | Fan-in and multicast |
+| L07 | G | [CP_SWS_LSduR_91020][L07] | Cancel, pull and release |
+| L08 | G | [CP_SWS_LSduR_91008][L08] | Configuration ID and partitions |
+| L09 | N | [CP_SWS_LSduR_00024][L09] | Zero-cost routing |
+| L10 | H | [CP_SWS_LSduR_00003][L10] | Header version identifiers |
+| L11 | G | [CP_SWS_LSduR_00009][L11] | Metadata and CDD validation |
+| L12 | P | [CP_SWS_LSduR_00001][L12] | Module contracts |
+
+The R26-11 [LSduR specification][lspec] marks key routing requirements
+as draft. [LSduR][lsdur] separates CanIf and PduR entry points. It maps
+handles in both directions and forwards the payload without inspecting its
+length. [Integration tests][lp] exercise the receive chain. Transmit failure
+and success follow the configured return path without a second pending queue.
+
+L10 shares the P12 version definitions. An opaque configuration pointer does
+not provide post-build updates. The tables assume one destination and
+fixed peers. Missing checks include metadata compatibility and CDD naming.
+Zero-cost mode is off. Transport sessions belong to the PduR assessment.
+
+For multiple destinations, check mixed acceptance, completion ownership
+and exactly one upstream result. For pull transmission, enforce the
+intra-partition restriction before enabling a route.
+
+## CanIf
+
+| Group | State | Example clause | Scope |
+| --- | --- | --- | --- |
+| I01 | H | [SWS_CANIF_00001][I01] | Initialization and channel gate |
+| I02 | P | [SWS_CANIF_00008][I02] | PDU modes and controller state |
+| I03 | H | [SWS_CANIF_00006][I03] | Standard ID and HRH filtering |
+| I04 | H | [SWS_CANIF_00026][I04] | Minimum and actual Rx length |
+| I05 | P | [ECUC_CanIf_00598][I05] | FD receive, masks and extended IDs |
+| I06 | H | [SWS_CANIF_00005][I06] | Direct writes and Tx length |
+| I07 | H | [SWS_CANIF_00007][I07] | Confirmation and stop handling |
+| I08 | G | [SWS_CANIF_00003][I08] | Mode requests, getters and bus-off |
+| I09 | P | [SWS_CANIF_91006][I09] | Static configuration and errors |
+| I10 | N | [SWS_CANIF_00063][I10] | Buffering, truncation, active offline |
+| I11 | G | [SWS_CANIF_00194][I11] | Readback, polling and dynamic ID |
+| I12 | G | [SWS_CANIF_00883][I12] | Pull, zero copy and CAN XL |
+| I13 | G | [SWS_CANIF_00287][I13] | Transceiver, wakeup and PN |
+| I14 | G | [SWS_CANIF_91001][I14] | Error state, counters and bitrate |
+| I15 | G | [SWS_CANIF_91005][I15] | Bus mirroring and timestamps |
+| I16 | G | [SWS_CanIf_91019][I16] | CANsec control and notifications |
+| I17 | H | [SWS_CANIF_00711][I17] | Mode notification forwarding |
+
+[CanIf][canif] filters by controller, HRH and exact 11-bit ID. It drops
+FD and extended frames before comparing IDs. [Receive tests][iu] show
+that a format mismatch cannot alias a standard ID. The minimum length
+check preserves the actual length up to eight bytes. I05 needs positive
+FD reception tests for short frames and payloads up to 64 bytes.
+
+[Transmission][caniftx] checks frame and configured lengths, then calls
+`Can_Write` without buffering or truncation. One request per handle may
+be pending. A busy mailbox produces no new confirmation. The 1-byte
+minimum is a host restriction. Active offline mode is disabled.
+
+I07 covers failure once per pending request on entry to
+`CAN_CS_STOPPED`. The [host simulation][host] exercises that transition.
+I17 forwards `CanIf_ControllerModeIndication` to CanSM after local
+processing. The simulation does not deliver
+`CanIf_ControllerBusOff`. Test [mode propagation][mode] separately from
+[bus-off delivery][bus], recovery and stale completions.
+Real controller requests and reads must agree with those indications.
+
+## Det
+
+| Group | State | Example clause | Scope |
+| --- | --- | --- | --- |
+| D01 | H | [SWS_Det_00008][D01] | Initialization and start |
+| D02 | H | [SWS_Det_00024][D02] | Pre-init reports |
+| D03 | H | [SWS_Det_00009][D03] | Development stop |
+| D04 | H | [SWS_Det_01001][D04] | Runtime return and arguments |
+| D05 | P | [SWS_Det_00181][D05] | Hook order and dispatch |
+| D06 | V | [SWS_Det_00039][D06] | Recursive and concurrent reports |
+| D07 | G | [SWS_Det_00202][D07] | Service ports and RTE binding |
+| D08 | N | [SWS_Det_00015][D08] | Optional processing after hooks |
+| D09 | G | [ECUC_Det_00007][D09] | ECUC module instances |
+| D10 | P | [SWS_Det_00037][D10] | Types and configuration |
+
+[Det][det] supplies four services. [Host hooks][hooks] bind both callback
+types. Initialization installs lists and start has no deferred work.
+Before initialization, development errors still stop execution and runtime
+reports return without dispatch. [Stop tests][stop] check process exit.
+The host exit mechanism is platform specific. Extra processing is disabled.
+
+A thread-local guard suppresses nested hook dispatch. [Recorder tests][du]
+check normal ordering and overflow. They do not establish reentrancy with
+concurrent reporters or ISR preemption. Check independent callers, nested
+runtime reports and a development error inside a hook. Keep mutation of
+the lists outside reporting. ECUC instance selection and RTE ports remain
+open even though all six definitions have host bindings.
+
+## SchM
+
+| Group | State | Example clause | Scope |
+| --- | --- | --- | --- |
+| S01 | H | [SWS_Rte_07502][S01] | Com header name and ownership |
+| S02 | H | [SWS_Rte_07506][S02] | Generated header contract |
+| S03 | P | [SWS_Rte_07250][S03] | Configured exclusive areas |
+| S04 | H | [SWS_Rte_07252][S04] | Nesting and pairing |
+| S05 | V | [SWS_Rte_07578][S05] | OS startup, task and ISR contexts |
+| S06 | G | [SWS_Rte_91170][S06] | Scheduler lifecycle |
+| S07 | G | [SWS_Rte_08733][S07] | Client/server and data exchange |
+| S08 | G | [SWS_Rte_07255][S08] | Modes and acknowledgements |
+| S09 | G | [SWS_Rte_07263][S09] | Events and activation |
+| S10 | G | [SWS_Rte_07093][S10] | Calibration and instance data |
+
+Use the [RTE BSW Scheduler requirements][rte]. [SchM_Com.h][schm]
+declares two exclusive areas and `Com_MainFunctionTx_Host`. It includes
+`SchM_Com_Type.h` and guards `extern "C"` for C++ callers. The header
+is handwritten. The C++ link check runs separately from the C workflows.
+
+[Pairing tests][su] detect same-area reentry, unmatched exits and incorrect
+release order. The [serial binding][serial] performs no locking. Pairing
+does not demonstrate exclusion. Before concurrent use, specify each
+area's callers and OS mechanism, then test preemption from tasks and ISRs
+and calls during startup. Scheduler lifecycle and event activation still
+need an OS and RTE integration path.
+
+## Shared BSW requirements
+
+| Group | State | Example clause | Scope |
+| --- | --- | --- | --- |
+| B01 | H | [SWS_BSW_00234][B01] | C99 interface binding |
+| B02 | V | [SWS_BSW_00115][B02] | MISRA C compliance |
+| B03 | P | [SWS_BSW_00050][B03] | Initialization and teardown |
+| B04 | P | [SWS_BSW_00255][B04] | Detection and reporting |
+| B05 | H | [SWS_BSW_00133][B05] | Scheduled function discipline |
+| B06 | P | [SWS_BSW_00024][B06] | Headers and standard types |
+| B07 | H | [SWS_BSW_00006][B07] | Memory mapping headers |
+| B08 | P | [SWS_BSW_00123][B08] | Compile-time switches |
+| B09 | G | [SWS_BSW_00116][B09] | Configuration variants and tools |
+| B10 | P | [SWS_BSW_00038][B10] | Exclusive area descriptions |
+
+These are shared checks from [BSW General][general]. B01 has compile and
+link evidence from the [external consumer][ex] for the exercised interfaces.
+A C11 build with warnings enabled cannot establish MISRA C 2025 compliance.
+B02 requires rule coverage, review and recorded deviations. B06 still
+needs a review of boolean operations. B10 has comments and pairing tests
+but no formal BSW module description for the areas.
+
+[Serial startup][host] sequences initialization and shutdown. Router tables
+remain online for the process lifetime. Replacing Det hooks in a fixture
+does not establish that repeated initialization is valid for an ECU.
+Check initialization ownership, failed startup and teardown with pending
+work before replacing the host controller.
+
+B07 uses module memory mapping headers. The host checks section markers
+and keeps compiler defaults. Target section placement needs a linker map.
+
+B08 compares values such as `COM_TX_IPDU_COUNT` explicitly. Host builds
+cover zero and positive counts. Tool-driven variants remain open.
+
+B09 separates replaceable pre-compile tables from tool configuration and
+link-time or post-build variants. The existing checks consume handwritten
+tables. They do not validate object-only reconfiguration.
+
+## Recommended order
+
+1. Complete I08 and CanSM bus-off recovery. Verify controller events,
+   transmission failures and Com timeouts independently.
+2. Extend I05 to FD reception and C06 to reception monitoring.
+3. Close D06 and S05 before multitasking or hardware acceptance. Revisit
+   relevant N entries for each new variant, record applicable conditions,
+   board and test results, and extend the matrix to unassessed clauses.
+
+[lspec]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf
+[rte]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=825
+[general]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf
+[mode]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=51
+[bus]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=51
+[cfg]: ../config/check_config.c
+[com]: ../bsw/communication/Com/src/Com.c
+[layout]: ../tests/unit/Com/test_com_layout.c
+[comtx]: ../bsw/communication/Com/src/Com_Tx.c
+[timeout]: ../tests/acceptance/test_com_timeout.c
+[pdur]: ../bsw/communication/PduR/src/PduR.c
+[pt]: ../tests/integration/test_pdur_can_tx.c
+[lsdur]: ../bsw/communication/LSduR/src/LSduR.c
+[lp]: ../tests/integration/test_lsdur_pdur_com.c
+[canif]: ../bsw/communication/CanIf/src/CanIf.c
+[iu]: ../tests/unit/CanIf/test_canif.c
+[caniftx]: ../bsw/communication/CanIf/src/CanIf_Tx.c
+[host]: ../tests/support/host_comm.c
+[det]: ../bsw/system/Det/src/Det.c
+[hooks]: ../tests/support/host_det.c
+[stop]: ../tests/check_stop.cmake
+[du]: ../tests/unit/Det/test_det.c
+[schm]: ../bsw/system/SchM/include/SchM_Com.h
+[su]: ../tests/unit/SchM/test_schm.c
+[serial]: ../adapters/host/host_schm.c
+[ex]: ../tests/consumer/receiver.c
+[C01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=87
+[C02]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=91
+[C03]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=202
+[C04]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=24
+[C05]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=110
+[C06]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=116
+[C07]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=91
+[C08]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=116
+[C09]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=51
+[C10]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=48
+[C11]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=52
+[C12]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=106
+[C13]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=92
+[C14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=97
+[C15]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=103
+[C16]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=108
+[C17]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=117
+[C18]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=120
+[C19]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=75
+[C20]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=88
+[P01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=74
+[P02]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=79
+[P03]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=77
+[P04]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=30
+[P05]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=28
+[P06]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=75
+[P07]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=34
+[P08]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=83
+[P09]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=81
+[P10]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=74
+[P11]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=57
+[P12]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=25
+[L01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=36
+[L02]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=40
+[L03]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=37
+[L04]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=20
+[L05]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=18
+[L06]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=21
+[L07]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=38
+[L08]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=37
+[L09]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=25
+[L10]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=15
+[L11]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=20
+[L12]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=14
+[I01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=78
+[I02]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=89
+[I03]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=112
+[I04]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=61
+[I05]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=197
+[I06]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=82
+[I07]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=111
+[I08]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=79
+[I09]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=74
+[I10]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=41
+[I11]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=86
+[I12]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=110
+[I13]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=92
+[I14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=81
+[I15]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=105
+[I16]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=124
+[I17]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=51
+[D01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DefaultErrorTracer.pdf#page=18
+[D02]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DefaultErrorTracer.pdf#page=14
+[D03]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DefaultErrorTracer.pdf#page=19
+[D04]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DefaultErrorTracer.pdf#page=20
+[D05]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DefaultErrorTracer.pdf#page=21
+[D06]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DefaultErrorTracer.pdf#page=15
+[D07]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DefaultErrorTracer.pdf#page=23
+[D08]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DefaultErrorTracer.pdf#page=15
+[D09]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DefaultErrorTracer.pdf#page=31
+[D10]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DefaultErrorTracer.pdf#page=11
+[S01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=827
+[S02]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=829
+[S03]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=845
+[S04]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=846
+[S05]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=846
+[S06]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=877
+[S07]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=848
+[S08]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=856
+[S09]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=864
+[S10]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=867
+[B01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=35
+[B02]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=35
+[B03]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=78
+[B04]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=59
+[B05]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=41
+[B06]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=26
+[B07]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=21
+[B08]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=38
+[B09]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=36
+[B10]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=42

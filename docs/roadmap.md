@@ -10,10 +10,9 @@ guarantees.
 
 ## Module coverage
 
-Track R26-11 requirements per module, including APIs, configuration variants,
-timing, diagnostics and recovery. Link applicable requirements to implementation
-and test results. Record gaps, deviations and reasons for exclusions.
-Report host and target results separately.
+The [R26-11 requirements matrix](bsw-requirements.md) tracks the six
+original modules. [Network management](network-management.md) covers
+CanSM, Nm, CanNm and the OSEK NM extension separately.
 
 Com, PduR, LSduR, CanIf and Det have partial host implementations. SchM binds
 exclusive areas and the host simulates the CAN driver. Remaining work includes
@@ -46,7 +45,8 @@ or build files. C99 callers can link the C11 host libraries with
 - [TX-01 through TX-10](tx-contract.md#acceptance-criteria) pass on Windows
   and Linux across the two host configurations. They cover Classical CAN,
   64-byte CAN FD, asynchronous confirmation, [Com deadline monitoring][dm]
-  and bus-off recovery. Per-request cancellation is outside v0.2.
+  and simulated stop and recovery after bus-off. CanSM now receives
+  controller modes. Bus-off reporting and cancellation remain open.
 
 ## Configuration automation after transmission
 
@@ -67,8 +67,8 @@ pass RX-01 through RX-09. Invalid input must stop builds even with stale files.
   readback, interrupted writes, corruption recovery and wear assumptions.
 - **v0.6 State management** — Transfer startup, mode changes, shutdown, reset
   and recovery to EcuM, BswM, ComM and CanSM. Verify each transition.
-- **v0.7 Network management** — Check multi-node wakeup, keep-awake behavior,
-  timeouts, sleep and contention with CanNm.
+- **v0.7 Network management** — Extend host coverage of CanNm and direct
+  OSEK NM to multi-node interoperability, coordination and partial networking.
 - **v0.8 RTE** — Use an example application to verify port and task bindings,
   signal access, call order and error propagation.
 - **v0.9 Tool integration** — Edit, validate, preview and generate in the Rust
