@@ -168,6 +168,8 @@ if(ecu_dir STREQUAL "${config_root}/host")
     add_stop_test(cansm test_canif_com)
 elseif(ecu_dir STREQUAL "${config_root}/host-three")
     target_compile_definitions(test_config_rx PRIVATE TEST_HOST_THREE)
+    add_controller_test(test_nm network_management integration/test_nm.c)
+    target_link_libraries(test_nm PRIVATE aosar_host_det)
     add_host_test(test_three_routes three_routes consumer/main.c AOSAR::Host)
     target_sources(test_three_routes PRIVATE consumer/receiver.c)
 endif()
@@ -186,7 +188,7 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
     aosar_add_comm(tx_com Com tx_headers)
     add_host_test(test_com_timeout TX-08 acceptance/test_com_timeout.c
         tx_com AOSAR::PduR AOSAR::LSduR AOSAR::CanIf AOSAR::CanSM
-        aosar_host_can
+        aosar_host_can ${nm_targets}
         test_schm_binding AOSAR::Det tx_tables aosar_comm_layouts unity
     )
     add_dependencies(test_com_timeout tx_check_config)
@@ -201,6 +203,13 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
     )
     add_controller_test(test_host_can_tx host_can_write
         integration/test_host_can_tx.c
+    )
+    # Observe only driver completions, even when NM pulls in CanIf_Tx.c.
+    target_sources(test_host_can_tx PRIVATE
+        ../adapters/host/host_can_complete.c
+    )
+    target_compile_definitions(test_host_can_tx PRIVATE
+        CanIf_TxConfirmation=observe_driver_confirmation
     )
 endif()
 

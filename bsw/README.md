@@ -16,6 +16,10 @@ For the serial host, `AOSAR::Host` supplies `RxSignal` and `TxIPdu` bindings and
 | `AOSAR::LSduR` | [`LSduR.h`][lsdur] | [Rx][lsdur-cfg] / [Tx][lsdur-tx] |
 | `AOSAR::PduR` | [`PduR.h`][pdur] | [Rx][pdur-cfg] / [Tx][pdur-tx] |
 | `AOSAR::Com` | [`Com.h`][com] | [Rx][com-cfg] / [Tx][com-tx] |
+| `AOSAR::CanSM` | [`CanSM.h`][cansm] | [CanSM_Cfg.h][sm-cfg] |
+| `AOSAR::Nm` | [`Nm.h`][nm] | [Nm_Cfg.c][nm-cfg] |
+| `AOSAR::CanNm` | [`CanNm.h`][cannm] | [Nm_Cfg.c][nm-cfg] |
+| `AOSAR::OsekNm` | [`OsekNm.h`][oseknm] | [Nm_Cfg.c][nm-cfg] |
 
 Routers declare transmit requests in
 [`PduR_Com.h`](communication/PduR/include/PduR_Com.h) and
@@ -65,3 +69,9 @@ decision and review trigger.
 [lsdur-tx]: communication/LSduR/config/LSduR_TxConfig.h
 [pdur-tx]: communication/PduR/config/PduR_TxConfig.h
 [com-tx]: communication/Com/config/Com_TxConfig.h
+[cansm]: communication/CanSM/include/CanSM.h
+[nm]: communication/Nm/include/Nm.h
+[cannm]: communication/CanNm/include/CanNm.h
+[oseknm]: communication/OsekNm/include/OsekNm.h
+[sm-cfg]: ../config/host/include/CanSM_Cfg.h
+[nm-cfg]: ../config/host-three/src/Nm_Cfg.c

@@ -7,3 +7,8 @@ add_library(AOSAR::LSduR ALIAS aosar_lsdur)
 target_sources(aosar_lsdur PUBLIC
     FILE_SET HEADERS FILES include/LSduR_CanIf.h include/LSduR_PduR.h
 )
+if(aosar_nm_modules)
+    target_sources(aosar_lsdur PUBLIC
+        FILE_SET HEADERS FILES include/LSduR_CanNm.h include/LSduR_OsekNm.h
+    )
+endif()

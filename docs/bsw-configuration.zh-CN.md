@@ -8,6 +8,10 @@
 交叉编译 Det 时通过 `AOSAR_DET_PLATFORM_DIR` 提供 `Det_Platform.h`，由集成工程绑定 SchM。
 启用发送时，集成工程还需向 CanIf 提供 MCAL 的 `Can.h`，并链接实现 `Can_Write` 的驱动。
 
+交叉编译时，设置 `AOSAR_MEMMAP_DIR` 指向各模块 `<Module>_MemMap.h` 所在目录。
+主机沿用默认段。`Aosar_Version.h` 声明 [R26-11][release] 对应的版本 `4.12.0`，
+软件版本为 `0.0.0`。
+
 ## 配置归属
 
 | 归属 | 内容 |
@@ -18,10 +22,13 @@
 | 测试工程 | 模拟设备、调用跟踪、故障注入与非法配置 |
 
 主机在 `config/host/` 手写编译前配置。用 `<Module>_Cfg.h` 提供参数与符号，
-用 `<Module>_Cfg.c` 定义只读表。模块仅向配置编译和集成方开放表布局。
+用 `<Module>_Cfg.c` 定义只读表。表布局仅供所属模块与 ECU 集成使用。
+Nm 和各 BusNm 共用只读通道表。
 编译时核对表项数与实际数组长度。Com 分别计算 I-PDU 数和信号数。
 
-四个通信模块沿用 `Init(NULL_PTR)`。[`LSduR_PBConfigType`][lsdur] 和
+添加 `Nm_Cfg.h` 启用[网络管理](network-management.zh-CN.md)，增删后需重新配置 CMake。
+
+四个 PDU 模块和 CanSM 使用 `Init(NULL_PTR)`。[`LSduR_PBConfigType`][lsdur] 和
 [`PduR_PBConfigType`][pdur] 保持不透明。若需在模块不重新编译的情况下替换配置，
 再评估 Link-Time（`*_Lcfg.c`）。Post-Build 可支持启动选择或独立加载，
 通过初始化指针绑定 `*_PBcfg.c` 中的配置。参数值和实例数量能否变化须分别核对。
@@ -56,7 +63,7 @@ ECU 配置绑定回调函数及 [`ComUserCbkHandleId`][user]。回调参数使�
 用户回调句柄独立于信号和路由句柄，零也是有效值。
 
 无需通知时将 `TimeoutNotification` 留空。否则用 `CallbackIndex` 索引应用在链接时提供的
-`Com_TxTimeoutCallbacks`。仅在回调表非空时定义 `COM_TX_TIMEOUT_CALLBACK_COUNT`。
+`Com_TxTimeoutCallbacks`。空表将 `COM_TX_TIMEOUT_CALLBACK_COUNT` 设为零。
 
 构建检查和 `Com_Init` [共同校验](../bsw/communication/Com/config/Com_TxConfig.h)
 首次超时周期，拒绝在关闭监控的 I-PDU 上绑定通知或使用越界索引。初始化时还会拒绝空函数指针。
@@ -92,3 +99,4 @@ ECU 配置绑定回调函数及 [`ComUserCbkHandleId`][user]。回调参数使�
 [tout]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=121
 [user]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=197
 [cbk]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CommunicationStackTypes.pdf#page=18
+[release]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TR_ReleaseOverview.pdf#page=11

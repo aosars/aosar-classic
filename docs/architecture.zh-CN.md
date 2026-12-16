@@ -35,6 +35,12 @@ Com 管理 I-PDU 数据、调度和超时监控。PduR 和 LSduR 双向转换句
 CanIf 选择控制器、HTH 和 CAN ID，跟踪待确认请求。驱动持有已接受的帧，直到发送完成或控制器停止。
 [发送契约](tx-contract.zh-CN.md)定义各层复用数据和句柄的时机。
 
+### 网络管理
+
+[网络管理](network-management.zh-CN.md)使用独立的 LSduR 路由。
+Nm 按通道选择 CanNm 或直接 OSEK NM。CanSM 独立跟踪控制器模式。
+后续由 ComM 协调网络请求与通信模式。
+
 ## C 语言与接口兼容性
 
 [BSW General §7.1.1](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=35)

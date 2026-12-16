@@ -17,6 +17,9 @@
  */
 typedef uint16 PduIdType;
 
+/** @brief Communication network handle, independent of controller IDs. */
+typedef uint8 NetworkHandleType;
+
 /**
  * @brief User callback handle, independent of PDU IDs.
  * @see SWS_COMTYPE_91001

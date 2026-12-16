@@ -10,6 +10,11 @@ use, including with `BUILD_TESTING` off. When cross-compiling Det, supply
 integration project. For transmission, provide the MCAL `Can.h` to CanIf
 and link the driver that implements `Can_Write`.
 
+For cross builds, set `AOSAR_MEMMAP_DIR` to the directory containing
+`<Module>_MemMap.h` for each compiled module. The host uses default sections.
+`Aosar_Version.h` publishes [R26-11][release] as `4.12.0` and the software
+version as `0.0.0`.
+
 ## Ownership
 
 | Owner | Responsibility |
@@ -21,11 +26,14 @@ and link the driver that implements `Can_Write`.
 
 The host uses handwritten pre-compile configuration in `config/host/`.
 Use `<Module>_Cfg.h` for parameters and symbols and `<Module>_Cfg.c` for tables.
-Keep table layouts with their modules. Expose them only to configuration and
-integration code. Check counts against the actual arrays at
-compile time. Count Com I-PDUs and signals independently.
+Keep table layouts private to their owners and ECU integration. Nm and its
+BusNm implementations share one read-only channel table. Check array lengths
+at compile time. Count Com I-PDUs and signals independently.
 
-The four communication modules retain `Init(NULL_PTR)`. The router types
+Adding `Nm_Cfg.h` enables [network management](network-management.md).
+Reconfigure CMake after adding or removing it.
+
+The four PDU modules and CanSM use `Init(NULL_PTR)`. The router types
 [`LSduR_PBConfigType`][lsdur] and [`PduR_PBConfigType`][pdur] remain opaque.
 Consider Link-Time (`*_Lcfg.c`) when a prebuilt module must accept new data
 without recompilation. Post-Build sets may be selectable or independently
@@ -74,7 +82,7 @@ independent of the signal and routing IDs. Zero is valid.
 
 Leave `TimeoutNotification` null to omit a binding. Otherwise `CallbackIndex`
 selects an entry in `Com_TxTimeoutCallbacks`, supplied by the application at
-link time. Define `COM_TX_TIMEOUT_CALLBACK_COUNT` only for a nonempty table.
+link time. Set `COM_TX_TIMEOUT_CALLBACK_COUNT` to zero for an empty table.
 
 The build and `Com_Init` [check](../bsw/communication/Com/config/Com_TxConfig.h)
 the first interval, reject bindings on disabled I-PDUs and reject out-of-range
@@ -114,3 +122,4 @@ See [CMake 3.25][objects] for object propagation.
 [tout]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=121
 [user]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=197
 [cbk]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CommunicationStackTypes.pdf#page=18
+[release]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TR_ReleaseOverview.pdf#page=11

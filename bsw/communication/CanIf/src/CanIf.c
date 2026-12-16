@@ -55,7 +55,7 @@ static boolean CanIf_ValidateConfig(void)
         const CanIf_RxPduConfigType *filter = &CanIf_RxPdus[rxId];
 
         if (!CanIf_IsValidRxFilter(filter) ||
-            filter->LSduRId >= LSDUR_RX_ROUTE_COUNT ||
+            filter->LSduRId >= LSDUR_RX_ROUTE_COUNT + LSDUR_NM_ROUTE_COUNT ||
             CanIf_FirstRxConflict(rxId) != rxId) {
             return FALSE;
         }
@@ -65,7 +65,8 @@ static boolean CanIf_ValidateConfig(void)
         const CanIf_TxPduConfigType *frame = &CanIf_TxPdus[id];
 
         if (!CanIf_IsValidTxPdu(frame) ||
-            frame->ConfirmationId >= LSDUR_TX_ROUTE_COUNT) {
+            frame->ConfirmationId >=
+                LSDUR_TX_ROUTE_COUNT + LSDUR_NM_ROUTE_COUNT) {
             return FALSE;
         }
     }

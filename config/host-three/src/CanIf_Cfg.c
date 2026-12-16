@@ -11,6 +11,7 @@
 #include "CanIf_TxConfig.h"
 #include "Can_GeneralTypes.h"
 #include "LSduR_Cfg.h"
+#include "Nm_Cfg.h"
 #include "Std_Types.h"
 
 const CanIf_RxPduConfigType CanIf_RxPdus[] = {
@@ -31,6 +32,14 @@ const CanIf_RxPduConfigType CanIf_RxPdus[] = {
         .CanId = 0x777u,
         .MinLength = 3u,
         .LSduRId = LSduRConf_LSduRPathSourcePdu_BatteryData,
+    },
+    [CanIfConf_CanIfRxPduCfg_BodyNm] = {
+        .Hrh = 0u, .CanId = 0x512u, .MinLength = 8u,
+        .LSduRId = LSDUR_RX_ROUTE_COUNT + NM_PDU_BODY,
+    },
+    [CanIfConf_CanIfRxPduCfg_LegacyNm] = {
+        .Hrh = 0u, .CanId = 0x622u, .MinLength = 8u,
+        .LSduRId = LSDUR_RX_ROUTE_COUNT + NM_PDU_LEGACY,
     }
 };
 
@@ -52,6 +61,14 @@ const CanIf_TxPduConfigType CanIf_TxPdus[] = {
         .CanId = AOSAR_CAN_FD_FLAG | 0x422u,
         .Length = 64u,
         .ConfirmationId = LSduRConf_LSduRPathDestinationPdu_FdData,
+    },
+    [CanIfConf_CanIfTxPduCfg_BodyNm] = {
+        .Hth = CANIF_HTH, .CanId = 0x511u, .Length = 8u,
+        .ConfirmationId = LSDUR_TX_ROUTE_COUNT + NM_PDU_BODY,
+    },
+    [CanIfConf_CanIfTxPduCfg_LegacyNm] = {
+        .Hth = CANIF_HTH, .CanId = 0x621u, .Length = 8u,
+        .ConfirmationId = LSDUR_TX_ROUTE_COUNT + NM_PDU_LEGACY,
     }
 };
 

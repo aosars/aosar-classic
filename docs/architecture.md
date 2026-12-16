@@ -44,6 +44,13 @@ CAN ID and tracks outstanding confirmations. The driver owns the accepted
 frame until completion or controller stop. The [transmit contract](tx-contract.md)
 defines when each layer can reuse its data and handles.
 
+### Network management
+
+[Network management](network-management.md) uses dedicated LSduR routes.
+Nm selects CanNm or direct OSEK NM per channel. CanSM observes controller
+modes independently of the NM protocol. ComM will coordinate network
+requests and communication modes.
+
 ## C language and interface compatibility
 
 [BSW General §7.1.1](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=35)

@@ -9,6 +9,14 @@
 #include "LSduR.h"
 #include "LSduR_CanIf.h"
 #include "LSduR_Cfg.h"
+
+#if LSDUR_NM_ROUTE_COUNT > 0u
+#include "LSduR_NmConfig.h"
+#include "Nm_Cfg.h"
+#include "CanNm.h"
+#include "OsekNm.h"
+#include "NmStack_Types.h"
+#endif /* LSDUR_NM_ROUTE_COUNT > 0u */
 #include "LSduR_Internal.h"
 #include "LSduR_RxConfig.h"
 #include "LSduR_TxConfig.h"
@@ -80,6 +88,18 @@ static boolean LSduR_ValidateConfig(void)
         return FALSE;
     }
 #endif /* LSDUR_TX_ROUTE_COUNT > 0u */
+#if LSDUR_NM_ROUTE_COUNT > 0u
+    for (uint32 i = 0u; i < LSDUR_NM_ROUTE_COUNT; ++i) {
+        const LSduR_NmRouteType *route = &LSduR_NmRoutes[i];
+        if ((route->Bus != NM_BUSNM_CANNM &&
+             route->Bus != NM_BUSNM_GENERICNM) ||
+            route->CanIfTxId >= CANIF_TX_PDU_COUNT ||
+            writes[route->CanIfTxId]) {
+            return FALSE;
+        }
+        writes[route->CanIfTxId] = TRUE;
+    }
+#endif /* LSDUR_NM_ROUTE_COUNT > 0u */
     return TRUE;
 }
 
@@ -105,7 +125,7 @@ void LSduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
         LSDUR_REPORT(CANIF_MODULE_ID, LSDUR_SID_RX_INDICATION, LSDUR_E_UNINIT);
         return;
     }
-    if (RxPduId >= LSduR_RxDestinationCount) {
+    if (RxPduId >= LSduR_RxDestinationCount + LSDUR_NM_ROUTE_COUNT) {
         LSDUR_REPORT(CANIF_MODULE_ID, LSDUR_SID_RX_INDICATION,
                      LSDUR_E_PDU_ID_INVALID);
         return;
@@ -116,6 +136,22 @@ void LSduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
         return;
     }
 
+#if LSDUR_NM_ROUTE_COUNT > 0u
+    if (RxPduId >= LSduR_RxDestinationCount) {
+        const PduIdType id = (PduIdType)(RxPduId - LSduR_RxDestinationCount);
+#if NM_BUSNM_CANNM_ENABLED == STD_ON
+        if (LSduR_NmRoutes[id].Bus == NM_BUSNM_CANNM) {
+            CanNm_RxIndication(id, PduInfoPtr);
+        }
+#endif /* NM_BUSNM_CANNM_ENABLED == STD_ON */
+#if NM_BUSNM_OSEKNM_ENABLED == STD_ON
+        if (LSduR_NmRoutes[id].Bus == NM_BUSNM_GENERICNM) {
+            OsekNm_RxIndication(id, PduInfoPtr);
+        }
+#endif /* NM_BUSNM_OSEKNM_ENABLED == STD_ON */
+        return;
+    }
+#endif /* LSDUR_NM_ROUTE_COUNT > 0u */
     /* Direct forwarding skips the length check (CP_SWS_LSduR_00012). */
     const PduIdType pduRId = LSduR_RxDestinations[RxPduId];
     PduR_LSduRRxIndication(pduRId, PduInfoPtr);

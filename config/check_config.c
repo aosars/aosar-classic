@@ -16,6 +16,13 @@
 #include "ComStack_Types.h"
 #include "LSduR_Cfg.h"
 #include "LSduR_RxConfig.h"
+#if LSDUR_NM_ROUTE_COUNT > 0u
+#include "Can_GeneralTypes.h"
+#include "LSduR_NmConfig.h"
+#include "Nm_Config.h"
+#include "Nm_Cfg.h"
+#include "NmStack_Types.h"
+#endif /* LSDUR_NM_ROUTE_COUNT > 0u */
 #include "LSduR_TxConfig.h"
 #include "PduR_Cfg.h"
 #include "PduR_RxConfig.h"
@@ -24,6 +31,37 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+
+#if LSDUR_NM_ROUTE_COUNT > 0u
+_Static_assert(NM_CHANNEL_COUNT == LSDUR_NM_ROUTE_COUNT &&
+                   NM_CHANNEL_COUNT <= 256u,
+               "Each network needs one direct LSduR path");
+
+static boolean valid_nm_path(uint32 id, const CanIf_RxPduConfigType *filter)
+{
+    const Nm_ChannelConfigType *cfg = &Nm_Channels[id];
+    const LSduR_NmRouteType *route = &LSduR_NmRoutes[id];
+    if (route->CanIfTxId >= CANIF_TX_PDU_COUNT || route->Bus != cfg->Bus ||
+        filter->MinLength != 8u) {
+        return FALSE;
+    }
+    const CanIf_TxPduConfigType *frame = &CanIf_TxPdus[route->CanIfTxId];
+    if (!CanIf_IsValidTxPdu(frame) || frame->Length != 8u ||
+        (frame->CanId & AOSAR_CAN_FD_FLAG) != 0u ||
+        frame->ConfirmationId != LSDUR_TX_ROUTE_COUNT + id) {
+        return FALSE;
+    }
+    for (uint32 prior = 0u; prior < id; ++prior) {
+        if (Nm_Channels[prior].Network == cfg->Network) {
+            return FALSE;
+        }
+    }
+    return Nm_ValidChannel(cfg) &&
+           (cfg->Bus != NM_BUSNM_GENERICNM ||
+            ((frame->CanId & 0xFFu) == cfg->NodeId &&
+             (filter->CanId & 0xFFu) == cfg->Timing.Osek.PeerId));
+}
+#endif /* LSDUR_NM_ROUTE_COUNT > 0u */
 
 static int check_rx(void)
 {
@@ -40,7 +78,7 @@ static int check_rx(void)
 
     /* This ECU profile covers every receive handle exactly once.
      * The modules only validate their own outgoing references. */
-    if (CanIf_RxPduCount != LSduR_RxDestinationCount ||
+    if (CanIf_RxPduCount != LSduR_RxDestinationCount + LSDUR_NM_ROUTE_COUNT ||
         LSduR_RxDestinationCount != PduR_RxDestinationCount ||
         PduR_RxDestinationCount != Com_RxIPduCount) {
         fputs("Incomplete one-to-one host receive paths\n", stderr);
@@ -56,7 +94,7 @@ static int check_rx(void)
             return EXIT_FAILURE;
         }
 
-        if (input >= LSduR_RxDestinationCount) {
+        if (input >= LSduR_RxDestinationCount + LSDUR_NM_ROUTE_COUNT) {
             fprintf(stderr, "CanIf filter %u references LSduR input %u\n",
                     (unsigned)index, (unsigned)input);
             return EXIT_FAILURE;
@@ -71,6 +109,16 @@ static int check_rx(void)
             return EXIT_FAILURE;
         }
 
+#if LSDUR_NM_ROUTE_COUNT > 0u
+        if (input >= LSduR_RxDestinationCount) {
+            if (!valid_nm_path(input - LSduR_RxDestinationCount, filter)) {
+                fprintf(stderr, "Invalid NM path at filter %u\n",
+                        (unsigned)index);
+                return EXIT_FAILURE;
+            }
+            continue;
+        }
+#endif /* LSDUR_NM_ROUTE_COUNT > 0u */
         const PduIdType route = LSduR_RxDestinations[input];
         if (route >= PduR_RxDestinationCount) {
             fprintf(stderr, "Invalid LSduR route %u\n", (unsigned)input);
@@ -113,7 +161,8 @@ _Static_assert(COM_TX_IPDU_COUNT > 0u &&
                    COM_TX_IPDU_COUNT <= COM_TX_SIGNAL_COUNT &&
                    COM_TX_IPDU_COUNT == PDUR_TX_ROUTE_COUNT &&
                    PDUR_TX_ROUTE_COUNT == LSDUR_TX_ROUTE_COUNT &&
-                   LSDUR_TX_ROUTE_COUNT == CANIF_TX_PDU_COUNT,
+                   LSDUR_TX_ROUTE_COUNT + LSDUR_NM_ROUTE_COUNT ==
+                       CANIF_TX_PDU_COUNT,
                "Incomplete one-to-one host transmit paths");
 /* With one HTH, 255 HRHs would require the extended hardware range
  * (SWS_Can_00429). */

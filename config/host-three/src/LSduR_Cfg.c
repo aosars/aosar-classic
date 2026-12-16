@@ -7,7 +7,10 @@
  */
 
 #include "LSduR_Cfg.h"
+#include "Nm_Cfg.h"
 #include "LSduR_RxConfig.h"
+#include "LSduR_NmConfig.h"
+#include "NmStack_Types.h"
 #include "LSduR_TxConfig.h"
 #include "CanIf_Cfg.h"
 #include "PduR_Cfg.h"
@@ -45,3 +48,11 @@ _Static_assert(sizeof(LSduR_TxConfirmations) ==
                    LSDUR_TX_ROUTE_COUNT * sizeof(LSduR_TxConfirmations[0]),
                "Unexpected LSduR_TxConfirmations length");
 #endif /* LSDUR_TX_ROUTE_COUNT > 0u */
+
+const LSduR_NmRouteType LSduR_NmRoutes[] = {
+    [NM_PDU_BODY] = { NM_BUSNM_CANNM, CanIfConf_CanIfTxPduCfg_BodyNm },
+    [NM_PDU_LEGACY] = { NM_BUSNM_GENERICNM, CanIfConf_CanIfTxPduCfg_LegacyNm }
+};
+_Static_assert(sizeof(LSduR_NmRoutes) / sizeof(LSduR_NmRoutes[0]) ==
+                   LSDUR_NM_ROUTE_COUNT,
+               "Unexpected number of NM paths");

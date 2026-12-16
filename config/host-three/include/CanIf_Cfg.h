@@ -30,20 +30,24 @@
 /** @brief One controller with a single receive handle. */
 #define CANIF_CONTROLLER_ID 0u
 #define CANIF_HRH_COUNT     1u
-#define CANIF_RX_PDU_COUNT  3u
+#define CANIF_RX_PDU_COUNT  5u
 
 /** @brief Local receive filter handles. */
 #define CanIfConf_CanIfRxPduCfg_VehicleStatus 0u
 #define CanIfConf_CanIfRxPduCfg_WheelData     1u
 #define CanIfConf_CanIfRxPduCfg_BatteryData   2u
+#define CanIfConf_CanIfRxPduCfg_BodyNm        3u
+#define CanIfConf_CanIfRxPduCfg_LegacyNm      4u
 
 /**
  * @brief One HTH following all HRHs.
  * @see ECUC_Can_00326
  */
-#define CANIF_HTH                       CANIF_HRH_COUNT
-#define CANIF_TX_PDU_COUNT              2u
-#define CanIfConf_CanIfTxPduCfg_Command 0u
-#define CanIfConf_CanIfTxPduCfg_FdData  1u
+#define CANIF_HTH                        CANIF_HRH_COUNT
+#define CANIF_TX_PDU_COUNT               4u
+#define CanIfConf_CanIfTxPduCfg_Command  0u
+#define CanIfConf_CanIfTxPduCfg_FdData   1u
+#define CanIfConf_CanIfTxPduCfg_BodyNm   2u
+#define CanIfConf_CanIfTxPduCfg_LegacyNm 3u
 
 #endif /* CANIF_CFG_H */

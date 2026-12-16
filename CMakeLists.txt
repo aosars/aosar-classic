@@ -3,11 +3,24 @@
 cmake_minimum_required(VERSION 3.25)
 project(aosar_classic VERSION 0.0.0 LANGUAGES C)
 
+set(AOSAR_CONFIG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/config/host" CACHE PATH
+    "ECU configuration directory containing include/ and src/"
+)
+file(REAL_PATH "${AOSAR_CONFIG_DIR}" ecu_dir
+    BASE_DIRECTORY "${PROJECT_SOURCE_DIR}"
+)
+
 set(aosar_pdu_modules CanIf LSduR PduR Com)
 set(aosar_comm_modules ${aosar_pdu_modules} CanSM)
 list(TRANSFORM aosar_comm_modules PREPEND "AOSAR::"
     OUTPUT_VARIABLE comm_targets
 )
+
+if(EXISTS "${ecu_dir}/include/Nm_Cfg.h")
+    set(aosar_nm_modules Nm CanNm OsekNm)
+    set(nm_targets AOSAR::Nm AOSAR::CanNm AOSAR::OsekNm)
+    list(APPEND comm_targets ${nm_targets})
+endif()
 
 add_subdirectory(bsw)
 add_subdirectory(config)

@@ -8,6 +8,8 @@ The [default tables](host/src/) and [YAML draft](examples/host-rx.yaml)
 describe the same two receive routes. Run `cmake --workflow --preset host-three`
 to check a [second handwritten ECU](host-three/) with three receive routes on one
 HRH and LSduR input handles distinct from CanIf filter indices.
+The same ECU adds two [NM channels](../docs/network-management.md)
+alongside the three Com routes.
 
 ## Handwritten transmit configuration
 

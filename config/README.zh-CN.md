@@ -6,6 +6,7 @@
 [默认手写表](host/src/)和 [YAML 草案](examples/host-rx.yaml)描述相同的两条接收路由。
 运行 `cmake --workflow --preset host-three` 验证[三路由配置](host-three/)。
 三条路由共用一个 HRH，LSduR 输入句柄均与 CanIf 过滤表下标不同。
+该配置还在三条 Com 路由之外提供两个[网络管理通道](../docs/network-management.zh-CN.md)。
 
 ## 手写发送配置
 

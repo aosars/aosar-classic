@@ -22,7 +22,8 @@
    申请设备前核对控制器、HRH 和已配置的超时回调。
    资源不匹配或缺少回调时返回 `HOST_COMM_BAD_CONFIG`，
    设备占用返回 `HOST_COMM_DRIVER_BUSY`。两者均解除钩子、保持设备原状并允许重试，保留观察记录。
-2. **初始化**　控制器停机时按 PduR → LSduR → Com → CanIf 初始化，让 PduR 先于调用方就绪。
+2. **初始化**　控制器停机时按 PduR → LSduR → CanSM → Com → CanIf 初始化。
+   启用[网络管理](network-management.zh-CN.md)时，在开放输入前完成对应初始化。
    标准初始化服务返回 `void`，开发错误终止后没有回滚路径。进入待启动后，
    确认控制器已启动且 PDU 模式允许接收才开放输入。
 3. **停收与恢复**　主动停收只关闭输入。即使已经停收，Bus-off 仍通知 `CAN_CS_STOPPED`。

@@ -1,15 +1,6 @@
 # Copyright 2026 AOSAR
 # SPDX-License-Identifier: Apache-2.0
 
-set(AOSAR_CONFIG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/host" CACHE PATH
-    "ECU configuration directory containing include/ and src/"
-)
-
-file(REAL_PATH "${AOSAR_CONFIG_DIR}" ecu_dir
-    BASE_DIRECTORY "${PROJECT_SOURCE_DIR}"
-)
-set(ecu_dir "${ecu_dir}" PARENT_SCOPE)
-
 function(aosar_add_config_headers target)
     add_library(${target} INTERFACE)
     target_link_libraries(${target} INTERFACE AOSAR::Types)
@@ -44,11 +35,20 @@ foreach(module IN LISTS aosar_comm_modules)
     )
 endforeach()
 
+if(aosar_nm_modules)
+    target_sources(aosar_config_headers INTERFACE
+        FILE_SET HEADERS BASE_DIRS "${headers}" FILES "${headers}/Nm_Cfg.h"
+    )
+endif()
+
 function(aosar_add_config_tables target headers checker)
     add_library(${target} OBJECT)
     foreach(module IN LISTS aosar_pdu_modules)
         target_sources(${target} PRIVATE "${ecu_dir}/src/${module}_Cfg.c")
     endforeach()
+    if(aosar_nm_modules)
+        target_sources(${target} PRIVATE "${ecu_dir}/src/Nm_Cfg.c")
+    endif()
     aosar_configure_c11(${target})
     target_link_libraries(${target} PRIVATE ${headers} aosar_comm_layouts)
 

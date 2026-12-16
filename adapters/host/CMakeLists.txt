@@ -3,7 +3,7 @@
 
 if(NOT AOSAR_MEMMAP_DIR)
     set(mapping_dir "${CMAKE_CURRENT_BINARY_DIR}/memmap")
-    foreach(module IN ITEMS ${aosar_comm_modules} Det)
+    foreach(module IN ITEMS ${aosar_comm_modules} ${aosar_nm_modules} Det)
         string(TOUPPER "${module}" prefix)
         configure_file(MemMap.h.in "${mapping_dir}/${module}_MemMap.h" @ONLY)
     endforeach()

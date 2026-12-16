@@ -27,8 +27,9 @@ returns the value in a `uint16` and preserves the output on rejection.
    callback returns `HOST_COMM_BAD_CONFIG`. A device in use returns
    `HOST_COMM_DRIVER_BUSY`. In both cases detach hooks, preserve device state
    and observations, and allow retry.
-2. **Initialize** — With the controller stopped, initialize PduR → LSduR → Com
-   → CanIf so PduR precedes its callers. Standard init services return
+2. **Initialize** — With the controller stopped, initialize PduR → LSduR →
+   CanSM → Com → CanIf. Prepare [network management](network-management.md)
+   before opening ingress if used. Standard init services return
    `void`. A development stop cannot return to a rollback path. From ready,
    open ingress only after controller start and a receive-capable PDU mode.
 3. **Stop and resume** — A requested stop only closes ingress. Bus-off

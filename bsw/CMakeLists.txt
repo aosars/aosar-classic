@@ -63,6 +63,11 @@ function(aosar_add_comm target module config)
     target_link_libraries(${target} PUBLIC ${config} PRIVATE
         aosar_comm_headers aosar_memmap
     )
+    if(module IN_LIST aosar_nm_modules)
+        target_include_directories(${target} PRIVATE
+            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/communication/Nm/config"
+        )
+    endif()
     if(module STREQUAL "Com")
         target_link_libraries(${target} PRIVATE AOSAR::SchM)
     endif()
@@ -79,6 +84,8 @@ foreach(module IN LISTS aosar_comm_modules)
     option(AOSAR_${prefix}_DEV_ERROR_DETECT
         "Enable ${module} development error reporting" OFF
     )
+endforeach()
+foreach(module IN LISTS aosar_comm_modules aosar_nm_modules)
     target_include_directories(aosar_comm_headers INTERFACE
         communication/${module}/include
     )

@@ -19,6 +19,9 @@
 #define LSDUR_DEV_ERROR_DETECT STD_OFF
 #endif /* !defined(LSDUR_DEV_ERROR_DETECT) */
 
+/** @brief Additional direct BusNm paths following the PduR handles. */
+#define LSDUR_NM_ROUTE_COUNT 2u
+
 /** @brief LSduR inputs selected by CanIf. */
 #define LSDUR_RX_ROUTE_COUNT                       3u
 #define LSduRConf_LSduRPathSourcePdu_VehicleStatus 1u

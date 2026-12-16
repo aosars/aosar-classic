@@ -14,6 +14,7 @@
 #include "Com_Config.h"
 #include "Com_RxConfig.h"
 #include "ComStack_Types.h"
+#include "LSduR_Cfg.h"
 #include "LSduR_RxConfig.h"
 #include "PduR_RxConfig.h"
 #include "Std_Types.h"
@@ -73,6 +74,9 @@ static void test_configured_routes(void)
      * unpacker. Signals on other routes must retain their values. */
     for (uint32 i = 0u; i < CanIf_RxPduCount; ++i) {
         const CanIf_RxPduConfigType *filter = &CanIf_RxPdus[i];
+        if (filter->LSduRId >= LSDUR_RX_ROUTE_COUNT) {
+            continue; /* Direct BusNm paths have no Com signals. */
+        }
         const PduIdType route = LSduR_RxDestinations[filter->LSduRId];
         const Com_IPduConfigType *ipdu =
             &Com_RxIPdus[PduR_RxDestinations[route]];
@@ -116,7 +120,7 @@ static void test_battery_reception(void)
     };
 
     TEST_ASSERT_EQUAL_UINT32(1u, CANIF_HRH_COUNT);
-    TEST_ASSERT_EQUAL_UINT32(3u, CanIf_RxPduCount);
+    TEST_ASSERT_EQUAL_UINT32(3u, LSduR_RxDestinationCount);
     TEST_ASSERT_TRUE(host_rx_inject(&frame));
     check_signals(expected);
 

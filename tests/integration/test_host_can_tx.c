@@ -8,7 +8,6 @@
 
 #include "Aosar_HostCan.h"
 #include "Can.h"
-#include "CanIf.h"
 #include "CanIf_Cfg.h"
 #include "Can_GeneralTypes.h"
 #include "ComStack_Types.h"
@@ -25,7 +24,7 @@ static const Can_PduType *nextWrite;
 static Std_ReturnType nextResult;
 
 /* Observe the driver boundary without implementing CanIf routing. */
-void CanIf_TxConfirmation(PduIdType CanTxPduId)
+void observe_driver_confirmation(PduIdType CanTxPduId)
 {
     ++confirmations;
     confirmed = CanTxPduId;
