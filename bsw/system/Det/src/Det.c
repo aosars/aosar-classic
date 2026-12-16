@@ -11,6 +11,9 @@
 
 #include "Std_Types.h"
 
+#define DET_START_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Det_MemMap.h" /* IWYU pragma: keep */
+
 /* Before Det_Init both lists are empty. A development error still stops
  * execution (SWS_Det_00208). Runtime reports return without dispatch
  * (SWS_Det_00024). The host replaces lists only while reporting is idle. */
@@ -18,6 +21,12 @@ static Det_ConfigType Det_Config;
 
 /* Suppress recursive dispatch only on the thread running the current hook. */
 static DET_CONTEXT_LOCAL boolean Det_InHook;
+
+#define DET_STOP_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Det_MemMap.h" /* IWYU pragma: keep */
+
+#define DET_START_SEC_CODE
+#include "Det_MemMap.h" /* IWYU pragma: keep */
 
 static void Det_Notify(const Det_HookType *hooks, uint16 hookCount,
                        uint16 moduleId, uint8 instanceId, uint8 apiId,
@@ -68,3 +77,6 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,
                ErrorId);
     return E_OK;
 }
+
+#define DET_STOP_SEC_CODE
+#include "Det_MemMap.h" /* IWYU pragma: keep */

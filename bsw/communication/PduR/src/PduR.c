@@ -30,8 +30,17 @@
 #define PDUR_SID_RX_INDICATION 0x42u
 /** @} */
 
+#define PDUR_START_SEC_VAR_INIT_UNSPECIFIED
+#include "PduR_MemMap.h" /* IWYU pragma: keep */
+
 /* Routes remain active until process exit. */
 PduR_StateType PduR_State = PDUR_UNINIT;
+
+#define PDUR_STOP_SEC_VAR_INIT_UNSPECIFIED
+#include "PduR_MemMap.h" /* IWYU pragma: keep */
+
+#define PDUR_START_SEC_CODE
+#include "PduR_MemMap.h" /* IWYU pragma: keep */
 
 static boolean PduR_ValidateConfig(void)
 {
@@ -107,3 +116,6 @@ void PduR_LSduRRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
     const PduIdType comIPduId = PduR_RxDestinations[RxPduId];
     Com_RxIndication(comIPduId, PduInfoPtr);
 }
+
+#define PDUR_STOP_SEC_CODE
+#include "PduR_MemMap.h" /* IWYU pragma: keep */

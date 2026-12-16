@@ -1,0 +1,76 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file @module@_MemMap.h
+ * @brief Check section pairing while retaining the native host layout.
+ */
+
+/* Intentionally repeatable. Accept exactly one allocation keyword per
+ * inclusion. Cross builds provide their own module mapping headers. */
+#if (defined(@prefix@_START_SEC_CODE) + \
+     defined(@prefix@_STOP_SEC_CODE) + \
+     defined(@prefix@_START_SEC_VAR_CLEARED_UNSPECIFIED) + \
+     defined(@prefix@_STOP_SEC_VAR_CLEARED_UNSPECIFIED) + \
+     defined(@prefix@_START_SEC_VAR_INIT_UNSPECIFIED) + \
+     defined(@prefix@_STOP_SEC_VAR_INIT_UNSPECIFIED) + \
+     defined(@prefix@_START_SEC_CONST_UNSPECIFIED) + \
+     defined(@prefix@_STOP_SEC_CONST_UNSPECIFIED)) != 1
+#error "Expected exactly one @module@ memory allocation keyword"
+#elif defined(@prefix@_START_SEC_CODE)
+#undef @prefix@_START_SEC_CODE
+#ifdef AOSAR_MEMMAP_OPEN
+#error "Nested memory sections"
+#endif /* defined(AOSAR_MEMMAP_OPEN) */
+#define AOSAR_MEMMAP_OPEN
+#define @prefix@_OPEN_CODE
+#elif defined(@prefix@_STOP_SEC_CODE)
+#undef @prefix@_STOP_SEC_CODE
+#ifndef @prefix@_OPEN_CODE
+#error "Unmatched memory section end"
+#endif /* !defined(@prefix@_OPEN_CODE) */
+#undef @prefix@_OPEN_CODE
+#undef AOSAR_MEMMAP_OPEN
+#elif defined(@prefix@_START_SEC_VAR_CLEARED_UNSPECIFIED)
+#undef @prefix@_START_SEC_VAR_CLEARED_UNSPECIFIED
+#ifdef AOSAR_MEMMAP_OPEN
+#error "Nested memory sections"
+#endif /* defined(AOSAR_MEMMAP_OPEN) */
+#define AOSAR_MEMMAP_OPEN
+#define @prefix@_OPEN_VAR_CLEARED_UNSPECIFIED
+#elif defined(@prefix@_STOP_SEC_VAR_CLEARED_UNSPECIFIED)
+#undef @prefix@_STOP_SEC_VAR_CLEARED_UNSPECIFIED
+#ifndef @prefix@_OPEN_VAR_CLEARED_UNSPECIFIED
+#error "Unmatched memory section end"
+#endif /* !defined(@prefix@_OPEN_VAR_CLEARED_UNSPECIFIED) */
+#undef @prefix@_OPEN_VAR_CLEARED_UNSPECIFIED
+#undef AOSAR_MEMMAP_OPEN
+#elif defined(@prefix@_START_SEC_VAR_INIT_UNSPECIFIED)
+#undef @prefix@_START_SEC_VAR_INIT_UNSPECIFIED
+#ifdef AOSAR_MEMMAP_OPEN
+#error "Nested memory sections"
+#endif /* defined(AOSAR_MEMMAP_OPEN) */
+#define AOSAR_MEMMAP_OPEN
+#define @prefix@_OPEN_VAR_INIT_UNSPECIFIED
+#elif defined(@prefix@_STOP_SEC_VAR_INIT_UNSPECIFIED)
+#undef @prefix@_STOP_SEC_VAR_INIT_UNSPECIFIED
+#ifndef @prefix@_OPEN_VAR_INIT_UNSPECIFIED
+#error "Unmatched memory section end"
+#endif /* !defined(@prefix@_OPEN_VAR_INIT_UNSPECIFIED) */
+#undef @prefix@_OPEN_VAR_INIT_UNSPECIFIED
+#undef AOSAR_MEMMAP_OPEN
+#elif defined(@prefix@_START_SEC_CONST_UNSPECIFIED)
+#undef @prefix@_START_SEC_CONST_UNSPECIFIED
+#ifdef AOSAR_MEMMAP_OPEN
+#error "Nested memory sections"
+#endif /* defined(AOSAR_MEMMAP_OPEN) */
+#define AOSAR_MEMMAP_OPEN
+#define @prefix@_OPEN_CONST_UNSPECIFIED
+#elif defined(@prefix@_STOP_SEC_CONST_UNSPECIFIED)
+#undef @prefix@_STOP_SEC_CONST_UNSPECIFIED
+#ifndef @prefix@_OPEN_CONST_UNSPECIFIED
+#error "Unmatched memory section end"
+#endif /* !defined(@prefix@_OPEN_CONST_UNSPECIFIED) */
+#undef @prefix@_OPEN_CONST_UNSPECIFIED
+#undef AOSAR_MEMMAP_OPEN
+#endif /* @prefix@ memory section selection */

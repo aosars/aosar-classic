@@ -31,6 +31,9 @@
 #define LSDUR_SID_TX_CONFIRMATION 0x40u
 /** @} */
 
+#define LSDUR_START_SEC_CODE
+#include "LSduR_MemMap.h" /* IWYU pragma: keep */
+
 Std_ReturnType LSduR_PduRTransmit(PduIdType TxPduId,
                                   const PduInfoType *PduInfoPtr)
 {
@@ -71,4 +74,7 @@ void LSduR_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result)
      * controller-stop failure without tracking requests (CP_SWS_LSduR_00016). */
     PduR_LSduRTxConfirmation(LSduR_TxConfirmations[TxPduId], result);
 }
-#endif /* LSDUR_TX_ROUTE_COUNT > 0u */
+
+#define LSDUR_STOP_SEC_CODE
+#include "LSduR_MemMap.h" /* IWYU pragma: keep */
+#endif                    /* LSDUR_TX_ROUTE_COUNT > 0u */

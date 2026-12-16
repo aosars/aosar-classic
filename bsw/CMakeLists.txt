@@ -33,6 +33,12 @@ target_sources(aosar_types INTERFACE
         include/Can_GeneralTypes.h
 )
 
+# The ECU supplies compiler-specific mappings for cross builds.
+add_library(aosar_memmap INTERFACE)
+if(AOSAR_MEMMAP_DIR)
+    target_include_directories(aosar_memmap INTERFACE "${AOSAR_MEMMAP_DIR}")
+endif()
+
 # Peer callbacks need declarations without pulling in their implementations.
 add_library(aosar_comm_headers INTERFACE)
 target_link_libraries(aosar_comm_headers INTERFACE AOSAR::Types)
@@ -54,7 +60,9 @@ function(aosar_add_comm target module config)
         FILES "${dir}/include/${module}.h"
     )
     target_include_directories(${target} PRIVATE "${dir}/config")
-    target_link_libraries(${target} PUBLIC ${config} PRIVATE aosar_comm_headers)
+    target_link_libraries(${target} PUBLIC ${config} PRIVATE
+        aosar_comm_headers aosar_memmap
+    )
     if(module STREQUAL "Com")
         target_link_libraries(${target} PRIVATE AOSAR::SchM)
     endif()

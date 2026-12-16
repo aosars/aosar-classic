@@ -31,6 +31,9 @@
 #define PDUR_SID_TX_CONFIRMATION 0x40u
 /** @} */
 
+#define PDUR_START_SEC_CODE
+#include "PduR_MemMap.h" /* IWYU pragma: keep */
+
 Std_ReturnType PduR_ComTransmit(PduIdType TxPduId,
                                 const PduInfoType *PduInfoPtr)
 {
@@ -68,4 +71,7 @@ void PduR_LSduRTxConfirmation(PduIdType TxPduId, Std_ReturnType result)
      * handle used for submission. Preserve the result (SWS_PduR_00627). */
     Com_TxConfirmation(PduR_TxConfirmations[TxPduId], result);
 }
-#endif /* PDUR_TX_ROUTE_COUNT > 0u */
+
+#define PDUR_STOP_SEC_CODE
+#include "PduR_MemMap.h" /* IWYU pragma: keep */
+#endif                   /* PDUR_TX_ROUTE_COUNT > 0u */

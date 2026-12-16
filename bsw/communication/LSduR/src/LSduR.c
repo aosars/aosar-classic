@@ -30,8 +30,17 @@
 #define LSDUR_SID_RX_INDICATION 0x42u
 /** @} */
 
+#define LSDUR_START_SEC_VAR_INIT_UNSPECIFIED
+#include "LSduR_MemMap.h" /* IWYU pragma: keep */
+
 /* Routes remain active until process exit. */
 LSduR_StateType LSduR_State = LSDUR_UNINIT;
+
+#define LSDUR_STOP_SEC_VAR_INIT_UNSPECIFIED
+#include "LSduR_MemMap.h" /* IWYU pragma: keep */
+
+#define LSDUR_START_SEC_CODE
+#include "LSduR_MemMap.h" /* IWYU pragma: keep */
 
 /* The ECU checks end-to-end coverage. Each local map needs unique targets
  * within the receiving module's handle range. */
@@ -111,3 +120,6 @@ void LSduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
     const PduIdType pduRId = LSduR_RxDestinations[RxPduId];
     PduR_LSduRRxIndication(pduRId, PduInfoPtr);
 }
+
+#define LSDUR_STOP_SEC_CODE
+#include "LSduR_MemMap.h" /* IWYU pragma: keep */

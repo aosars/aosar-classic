@@ -1,6 +1,15 @@
 # Copyright 2026 AOSAR
 # SPDX-License-Identifier: Apache-2.0
 
+if(NOT AOSAR_MEMMAP_DIR)
+    set(mapping_dir "${CMAKE_CURRENT_BINARY_DIR}/memmap")
+    foreach(module IN ITEMS ${aosar_comm_modules} Det)
+        string(TOUPPER "${module}" prefix)
+        configure_file(MemMap.h.in "${mapping_dir}/${module}_MemMap.h" @ONLY)
+    endforeach()
+    target_include_directories(aosar_memmap INTERFACE "${mapping_dir}")
+endif()
+
 target_include_directories(aosar_det PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 
 add_library(aosar_host_schm STATIC host_schm.c)

@@ -33,7 +33,16 @@
 #define CANIF_FORMAT_MASK 0xC0000000u
 
 /* The host serializes controller changes with requests and callbacks. */
+#define CANIF_START_SEC_VAR_CLEARED_UNSPECIFIED
+#include "CanIf_MemMap.h" /* IWYU pragma: keep */
+
 CanIf_ChannelType CanIf_Channel;
+
+#define CANIF_STOP_SEC_VAR_CLEARED_UNSPECIFIED
+#include "CanIf_MemMap.h" /* IWYU pragma: keep */
+
+#define CANIF_START_SEC_CODE
+#include "CanIf_MemMap.h" /* IWYU pragma: keep */
 
 static boolean CanIf_ValidateConfig(void)
 {
@@ -227,3 +236,6 @@ void CanIf_RxIndication(const Can_HwType *Mailbox,
         return;
     }
 }
+
+#define CANIF_STOP_SEC_CODE
+#include "CanIf_MemMap.h" /* IWYU pragma: keep */

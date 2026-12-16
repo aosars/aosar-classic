@@ -26,6 +26,9 @@
 #define CANIF_SID_TX_CONFIRMATION 0x13u
 /** @} */
 
+#define CANIF_START_SEC_CODE
+#include "CanIf_MemMap.h" /* IWYU pragma: keep */
+
 static boolean CanIf_CheckTxLength(const CanIf_TxPduConfigType *frame,
                                    PduLengthType length)
 {
@@ -104,4 +107,7 @@ void CanIf_TxConfirmation(PduIdType CanTxPduId)
     }
     CanIf_FinishTx(CanTxPduId, E_OK);
 }
-#endif /* CANIF_TX_PDU_COUNT > 0u */
+
+#define CANIF_STOP_SEC_CODE
+#include "CanIf_MemMap.h" /* IWYU pragma: keep */
+#endif                    /* CANIF_TX_PDU_COUNT > 0u */

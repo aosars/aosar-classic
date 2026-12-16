@@ -26,6 +26,9 @@
 #define COM_SID_TX_CONFIRMATION 0x40u
 /** @} */
 
+#define COM_START_SEC_CODE
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+
 uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr)
 {
     if (Com_GetStatus() != COM_INIT) {
@@ -175,4 +178,7 @@ void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
         SchM_Exit_Com_TxIPdu();
     }
 }
-#endif /* COM_TX_IPDU_COUNT > 0u */
+
+#define COM_STOP_SEC_CODE
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+#endif                  /* COM_TX_IPDU_COUNT > 0u */

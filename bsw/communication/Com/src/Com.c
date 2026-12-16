@@ -27,6 +27,9 @@
 #define COM_SID_RX_INDICATION  0x42u
 /** @} */
 
+#define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+
 /* Only the serial lifecycle owner changes readiness, with no active users. */
 static Com_StatusType Com_Status;
 
@@ -38,6 +41,15 @@ Com_TxBufferType Com_TxBuffers[COM_TX_IPDU_COUNT];
 Com_TxDeadlineType Com_TxDeadlines[COM_TX_IPDU_COUNT];
 PduIdType Com_TxOwners[COM_TX_SIGNAL_COUNT];
 
+#endif /* COM_TX_IPDU_COUNT > 0u */
+
+#define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+
+#define COM_START_SEC_CODE
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+
+#if COM_TX_IPDU_COUNT > 0u
 void Com_PackSignal(const Com_SignalConfigType *signal, uint16 value,
                     uint8 *data)
 {
@@ -234,3 +246,6 @@ uint8 Com_ReceiveSignal(Com_SignalIdType SignalId, void *SignalDataPtr)
     }
     return E_OK;
 }
+
+#define COM_STOP_SEC_CODE
+#include "Com_MemMap.h" /* IWYU pragma: keep */
