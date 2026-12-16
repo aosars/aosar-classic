@@ -38,8 +38,9 @@ CanIf 选择控制器、HTH 和 CAN ID，跟踪待确认请求。驱动持有已
 ### 网络管理
 
 [网络管理](network-management.zh-CN.md)使用独立的 LSduR 路由。
-Nm 按通道选择 CanNm 或直接 OSEK NM。CanSM 独立跟踪控制器模式。
-后续由 ComM 协调网络请求与通信模式。
+Nm 按通道选择 CanNm 或直接 OSEK NM。[CanSM](cansm.zh-CN.md) 当前记录控制器模式指示。
+目标架构由 ComM 协调 Nm 请求与 CanSM 模式。CanSM 通过 CanIf 控制各 CAN 网络，
+向 ComM 和 BswM 通知模式，按配置向 Dem 报告 Bus-off。EcuM 发起唤醒验证，SchM 调度状态机。
 
 ## C 语言与接口兼容性
 

@@ -2,9 +2,7 @@
 
 [English](network-management.md) | 简体中文 | [架构设计](architecture.zh-CN.md)
 
-CanIf 处理模式切换后，[CanSM][sm] 记录控制器指示。仅凭控制器停止无法判定网络模式。
-模式请求、Bus-off 恢复和 ComM、BswM 集成仍待实现。
-
+[CanSM](cansm.zh-CN.md) 负责 CAN 网络模式与 Bus-off 恢复设计。
 [Nm][nm] 按网络句柄分派请求。每个[通道][bus]选择一个 BusNm。
 CanNm 使用标准绑定，直接 OSEK NM 通过通用接口扩展。
 接入 ComM 前，主机通过回调观察网络启动和模式变化。
@@ -60,7 +58,6 @@ CanNm 的重复报文时长必须为发送周期的正整数倍。
 
 [nm]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NetworkManagementInterface.pdf#page=15
 [bus]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NetworkManagementInterface.pdf#page=122
-[sm]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANStateManager.pdf#page=21
 [can]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANNetworkManagement.pdf#page=21
 [osek]: https://ptacts.uspto.gov/ptacts/public-informations/petitions/1479915/download-documents?artifactId=RcekDlI5iU4rHkeXxrmFCXmc0hIxR2SaItLj5Gw2Cwnue1hw0BhuDGE#page=29
 [config]: ../config/host-three/src/Nm_Cfg.c

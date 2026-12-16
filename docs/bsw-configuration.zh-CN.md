@@ -44,6 +44,24 @@ Nm 和各 BusNm 共用只读通道表。
 - CMake 为模块和调用方显式设置 `AOSAR_<MODULE>_DEV_ERROR_DETECT` 对应的开关。
   未指定时默认关闭，仍须[报告运行时错误][errors]。
 
+## CanSM 网络配置设计
+
+当前 [`CanSM_Cfg.h`](../config/host/include/CanSM_Cfg.h) 只列出受监控的控制器。
+[状态机](cansm.zh-CN.md)将按 [ECUC §10.2][sm-ecuc] 使用手写只读配置。
+
+- 全局配置 `CanSMMainFunctionTimePeriod`、`CanSMModeRequestRepetitionMax`、
+  `CanSMModeRequestRepetitionTime`。主函数周期必须为正。主机将时长向上取整为周期数，保留零延时，拒绝溢出。
+  改速、被动模式和开发错误检测按 ECU 能力选择。`CanSMPncSupport` 依赖 `ComMPncSupport`。
+- 每个 `CanSMManagerNetwork` 通过 `CanSMComMNetworkHandleRef` 引用一个通道，
+  绑定至少一个 `CanSMControllerId`、至多一个 `CanSMTransceiverId` 和可选的
+  `CANSM_E_BUS_OFF` 事件。主机拒绝重复句柄、未知引用和控制器跨网络归属。
+- 每网配置 `CanSMBorCounterL1ToL2`、`CanSMBorTimeL1`、`CanSMBorTimeL2`。
+  `CanSMBorTxConfirmationPolling` 选择 CanIf 确认轮询或 `CanSMBorTimeTxEnsured`。
+  轮询须有 CanIf 支持。`CanSMEnableBusOffDelay` 启用时须绑定延时函数和声明头。
+
+[`host-three`](network-management.zh-CN.md) 的两个 NM 通道共用一个控制器，
+用于协议和邮箱竞争测试。独立恢复验收将为两个网络分配不同控制器，另测一网多控制器。
+
 ## 发送超时配置
 
 构建前为每个 I-PDU 汇总一组[发送超时监控](tx-contract.zh-CN.md#发送超时监控)参数。
@@ -100,3 +118,4 @@ ECU 配置绑定回调函数及 [`ComUserCbkHandleId`][user]。回调参数使�
 [user]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=197
 [cbk]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CommunicationStackTypes.pdf#page=18
 [release]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TR_ReleaseOverview.pdf#page=11
+[sm-ecuc]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANStateManager.pdf#page=81

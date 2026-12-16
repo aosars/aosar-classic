@@ -2,10 +2,7 @@
 
 English | [简体中文](network-management.zh-CN.md) | [Architecture](architecture.md)
 
-[CanSM][sm] records controller indications after CanIf processes each
-transition. A stopped controller alone cannot establish the network mode.
-Mode requests, bus-off recovery and ComM/BswM integration remain open.
-
+[CanSM](cansm.md) defines CAN network modes and bus-off recovery.
 [Nm][nm] dispatches requests by network handle. Each [channel][bus] selects
 one BusNm. CanNm is a standard binding. Direct OSEK NM uses the generic
 binding as an extension. The host observers report network start and mode
@@ -73,7 +70,6 @@ and `cmake --workflow --preset host-debug-det` for [mode indications][mode].
 
 [nm]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NetworkManagementInterface.pdf#page=15
 [bus]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NetworkManagementInterface.pdf#page=122
-[sm]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANStateManager.pdf#page=21
 [can]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANNetworkManagement.pdf#page=21
 [osek]: https://ptacts.uspto.gov/ptacts/public-informations/petitions/1479915/download-documents?artifactId=RcekDlI5iU4rHkeXxrmFCXmc0hIxR2SaItLj5Gw2Cwnue1hw0BhuDGE#page=29
 [config]: ../config/host-three/src/Nm_Cfg.c

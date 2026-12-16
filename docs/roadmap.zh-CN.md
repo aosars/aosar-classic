@@ -9,7 +9,7 @@
 ## 模块覆盖范围
 
 [R26-11 需求覆盖矩阵](bsw-requirements.zh-CN.md)跟踪原有六个模块。
-[网络管理](network-management.zh-CN.md)单独记录 CanSM、Nm、CanNm 和 OSEK NM 扩展。
+[CanSM](cansm.zh-CN.md) 和[网络管理](network-management.zh-CN.md)分别定义验收条件。
 
 Com、PduR、LSduR、CanIf 和 Det 已在主机上实现部分功能。SchM 提供独占区绑定，CAN 驱动由主机模拟。
 后续需补齐 CAN FD 接收、定时发送模式、传输协议路由和硬件验证。
@@ -35,9 +35,18 @@ Com、PduR、LSduR、CanIf 和 Det 已在主机上实现部分功能。SchM 提�
   重排信号引用不影响按句柄读取，RX-01 至 RX-08 回归通过。
 - 两套主机配置在 Windows 和 Linux 上共同通过 [TX-01 至 TX-10](tx-contract.zh-CN.md#验收条件)，
   覆盖经典 CAN、64 字节 CAN FD、异步确认、[Com 发送超时监控][dm]和模拟 Bus-off 后的停机与恢复。
-  CanSM 已接收控制器模式指示。Bus-off 事件上报和按请求取消仍待实现。
+  按请求取消仍待实现。
 
-## 收发验证后的配置自动化
+## 下一步 · CanSM 主机验收
+
+按[验收契约](cansm.zh-CN.md#验收契约)推进。当前仅接入控制器模式指示。
+
+1. 先补齐驱动和 CanIf 的模式请求、查询、独立 Bus-off 通知及停止清理。
+2. 验证常规切换、重试和迟到事件（SM-01 至 SM-06、SM-18）。
+3. 验证恢复时序、多控制器和两种 NM 在途发送（SM-07 至 SM-13），回归 RX 和 TX。
+4. 按配置验证唤醒、PN、被动模式和改速（SM-14 至 SM-17）。
+
+## 配置自动化
 
 用 Rust CLI 输出替换手写类型头和配置表。通过 CFG-01 至 CFG-04，错误能定位到对象。
 重排 YAML 后输出逐字节一致。仅用生成配置全新构建并通过 RX-01 至 RX-09。

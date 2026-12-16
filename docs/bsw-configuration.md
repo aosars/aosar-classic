@@ -55,6 +55,30 @@ Assess changes to values and instance counts separately. See R26-11
 - CMake applies `AOSAR_<MODULE>_DEV_ERROR_DETECT` to modules and callers
   explicitly. Detection defaults to off. [Runtime errors][errors] still apply.
 
+## Planned CanSM networks
+
+[`CanSM_Cfg.h`](../config/host/include/CanSM_Cfg.h) currently lists monitored
+controllers. The [state machine](cansm.md) will use handwritten read-only
+configuration from [ECUC §10.2][sm-ecuc].
+
+- Set `CanSMMainFunctionTimePeriod`, `CanSMModeRequestRepetitionMax` and
+  `CanSMModeRequestRepetitionTime` globally. The host rounds up to whole
+  periods, preserves zero delay and rejects overflow. Require a positive
+  period. Configure baud changes, passive mode and development checks per ECU.
+  `CanSMPncSupport` requires `ComMPncSupport`.
+- Each `CanSMManagerNetwork` uses `CanSMComMNetworkHandleRef` to reference one
+  channel, at least one `CanSMControllerId`, at most one `CanSMTransceiverId`
+  and an optional `CANSM_E_BUS_OFF` event. Reject duplicate handles, unknown
+  references and controllers shared across host networks.
+- Set `CanSMBorCounterL1ToL2`, `CanSMBorTimeL1` and `CanSMBorTimeL2` per network.
+  `CanSMBorTxConfirmationPolling` selects CanIf polling or `CanSMBorTimeTxEnsured`.
+  Polling needs CanIf support. With `CanSMEnableBusOffDelay` enabled, bind
+  the delay function and its header.
+
+The two NM channels in [`host-three`](network-management.md) share a controller
+for protocol and mailbox contention tests. Test independent recovery on separate
+controllers and also exercise multiple controllers on one network.
+
 ## Transmit deadline configuration
 
 For [transmit monitoring](tx-contract.md#transmit-deadline-monitoring),
@@ -123,3 +147,4 @@ See [CMake 3.25][objects] for object propagation.
 [user]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=197
 [cbk]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CommunicationStackTypes.pdf#page=18
 [release]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TR_ReleaseOverview.pdf#page=11
+[sm-ecuc]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANStateManager.pdf#page=81

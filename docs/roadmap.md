@@ -11,8 +11,8 @@ guarantees.
 ## Module coverage
 
 The [R26-11 requirements matrix](bsw-requirements.md) tracks the six
-original modules. [Network management](network-management.md) covers
-CanSM, Nm, CanNm and the OSEK NM extension separately.
+original modules. [CanSM](cansm.md) and [network management](network-management.md)
+have separate acceptance criteria.
 
 Com, PduR, LSduR, CanIf and Det have partial host implementations. SchM binds
 exclusive areas and the host simulates the CAN driver. Remaining work includes
@@ -45,10 +45,22 @@ or build files. C99 callers can link the C11 host libraries with
 - [TX-01 through TX-10](tx-contract.md#acceptance-criteria) pass on Windows
   and Linux across the two host configurations. They cover Classical CAN,
   64-byte CAN FD, asynchronous confirmation, [Com deadline monitoring][dm]
-  and simulated stop and recovery after bus-off. CanSM now receives
-  controller modes. Bus-off reporting and cancellation remain open.
+  and simulated stop and recovery after bus-off. Cancellation remains open.
 
-## Configuration automation after transmission
+## Next · CanSM host acceptance
+
+Follow the [acceptance contract](cansm.md#acceptance-contract). Only
+controller mode indications are connected today.
+
+1. Complete driver and CanIf mode requests, queries, dedicated bus-off
+   notifications and stop cleanup.
+2. Verify transitions, retries and late events (SM-01 to SM-06 and SM-18).
+3. Verify recovery timing, multiple controllers and both NM protocols with
+   in-flight writes (SM-07 to SM-13). Rerun RX and TX acceptance.
+4. Verify wakeup, PN, passive mode and baud changes by configuration
+   (SM-14 to SM-17).
+
+## Configuration automation
 
 Replace the handwritten header and tables with Rust CLI output. Pass CFG-01
 through CFG-04 and identify invalid objects. Reordering YAML must produce
