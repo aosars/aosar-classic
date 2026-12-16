@@ -183,6 +183,66 @@ static void test_stopped_writes(void)
     TEST_ASSERT_EQUAL_HEX8(1u, frame.Data[0]);
 }
 
+static void test_fd_confirmation_update_bit(void)
+{
+    const Com_IpduGroupIdType group = ComConf_ComIPduGroup_VehicleTx;
+    const PduIdType id = ComConf_ComIPdu_FdData;
+    const uint8 first = 0x5Au;
+    const uint8 next = 0xA5u;
+    uint8 data[64] = { [62] = 0x11u };
+    PduInfoType pdu = { data, NULL_PTR, sizeof(data) };
+    Aosar_HostCanFrameType frame;
+
+    TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
+                            Com_SendSignal(ComConf_ComSignal_FdByte, &first));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Com_TriggerTransmit(id, &pdu));
+    TEST_ASSERT_EQUAL_HEX8(0x11u, data[62]);
+    Com_IpduGroupStart(group, FALSE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerTransmit(id, &pdu));
+    TEST_ASSERT_EQUAL_HEX8(0u, data[62]);
+    TEST_ASSERT_EQUAL_HEX8(first, data[63]);
+
+    /* An unchanged write sets the bit. Starting a second group preserves it. */
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_SendSignal(ComConf_ComSignal_FdByte, &first));
+    Com_IpduGroupStart(ComConf_ComIPduGroup_DiagnosticTx, TRUE);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerTransmit(id, &pdu));
+    TEST_ASSERT_EQUAL_HEX8(0x80u, data[62]);
+    TEST_ASSERT_TRUE(host_comm_bus_off());
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerTransmit(id, &pdu));
+    TEST_ASSERT_EQUAL_HEX8(0x80u, data[62]);
+
+    TEST_ASSERT_TRUE(host_comm_recover_controller());
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetPduMode(0u, CANIF_ONLINE));
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_SendSignal(ComConf_ComSignal_FdByte, &first));
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_SendSignal(ComConf_ComSignal_FdByte, &next));
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_HEX8(0x80u, frame.Data[62]);
+    TEST_ASSERT_EQUAL_HEX8(first, frame.Data[63]);
+    /* SWS_Com_00577 clears the live bits, keeping the next trigger and data. */
+    tick(1u);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_HEX8(0u, frame.Data[62]);
+    TEST_ASSERT_EQUAL_HEX8(next, frame.Data[63]);
+
+#if CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+    /* A simulated success reenters Com before PduR_ComTransmit returns. */
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            CanIf_SetPduMode(0u, CANIF_TX_OFFLINE_ACTIVE));
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_SendSignal(ComConf_ComSignal_FdByte, &next));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerTransmit(id, &pdu));
+    TEST_ASSERT_EQUAL_HEX8(0x80u, data[62]);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerTransmit(id, &pdu));
+    TEST_ASSERT_EQUAL_HEX8(0u, data[62]);
+#endif /* CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
+}
+
 static void test_shared_transmission(void)
 {
     const Com_IpduGroupIdType vehicle = ComConf_ComIPduGroup_VehicleTx;
@@ -206,6 +266,7 @@ static void test_shared_transmission(void)
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
     TEST_ASSERT_EQUAL_UINT8(64u, frame.Length);
     TEST_ASSERT_EQUAL_HEX32(AOSAR_CAN_FD_FLAG | 0x422u, frame.CanId);
+    TEST_ASSERT_EQUAL_HEX8(0x80u, frame.Data[62]);
     TEST_ASSERT_EQUAL_HEX8(tail, frame.Data[63]);
 
     /* GRP-07: the driver still owns an accepted write after the last stop. */
@@ -278,6 +339,7 @@ int main(void)
     RUN_TEST(test_initial_groups);
     RUN_TEST(test_shared_reception);
     RUN_TEST(test_stopped_writes);
+    RUN_TEST(test_fd_confirmation_update_bit);
     RUN_TEST(test_shared_transmission);
     RUN_TEST(test_stop_during_timeout);
     RUN_TEST(test_reinitialization);

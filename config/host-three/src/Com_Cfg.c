@@ -207,6 +207,7 @@ const Com_TxIPduConfigType Com_TxIPdus[] = {
     [ComConf_ComIPdu_FdData] = {
         .Layout = { .Length = 64u, .FirstRef = 3u, .SignalCount = 1u },
         .PduRId = PduRConf_PduRSrcPdu_FdData,
+        .ClearUpdateBit = COM_CLEAR_ON_CONFIRMATION,
         .FirstTimeoutTicks = 5u,
         .TimeoutTicks = 3u,
     }
@@ -264,6 +265,8 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
             .Type = COM_UINT8, .InitialValue = 0u,
         },
         .TransferProperty = COM_TRIGGERED,
+        .HasUpdateBit = TRUE,
+        .UpdateBitPosition = 503u,
 #if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
         .TimeoutNotification = &Com_FdByteTimeout,
 #endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */

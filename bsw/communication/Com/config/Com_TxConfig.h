@@ -30,6 +30,18 @@ typedef enum
 } Com_TransferPropertyType;
 
 /**
+ * @brief ComTxIPduClearUpdateBit policy for a normal I-PDU.
+ * @see ECUC_Com_00576
+ */
+typedef enum
+{
+    COM_NO_UPDATE_BITS,
+    COM_CLEAR_ON_TRANSMIT,
+    COM_CLEAR_ON_CONFIRMATION,
+    COM_CLEAR_ON_TRIGGER_TRANSMIT
+} Com_TxClearUpdateBitType;
+
+/**
  * @brief One synchronous COM_TX_TOUT binding.
  * @see SWS_Com_91018
  */
@@ -46,6 +58,8 @@ typedef struct
     Com_TransferPropertyType TransferProperty; /**< Effect of each update. */
     const Com_TxTimeoutNotificationType
         *TimeoutNotification; /**< Optional callback or NULL_PTR. */
+    boolean HasUpdateBit;     /**< Set the update bit on write. */
+    uint16 UpdateBitPosition; /**< Absolute LSB-first bit index. */
 } Com_TxSignalConfigType;
 
 /** @brief One direct I-PDU with precomputed deadlines in scheduler ticks. */
@@ -55,6 +69,7 @@ typedef struct
     PduIdType PduRId;          /**< PduR transmit source handle. */
     uint32 FirstTimeoutTicks;  /**< First submission after activation. */
     uint32 TimeoutTicks;       /**< Minimum enabled interval, zero disables. */
+    Com_TxClearUpdateBitType ClearUpdateBit; /**< Bit clearing policy. */
 } Com_TxIPduConfigType;
 
 /** @brief Indexed by the Com transmit confirmation handle. */
@@ -79,6 +94,14 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
     const Com_IPduConfigType *layout = &ipdu->Layout;
     uint8 occupied[COM_MAX_IPDU_LENGTH] = { 0u };
     boolean triggered = FALSE;
+    boolean hasUpdateBits = FALSE;
+
+    if (ipdu->ClearUpdateBit != COM_NO_UPDATE_BITS &&
+        ipdu->ClearUpdateBit != COM_CLEAR_ON_TRANSMIT &&
+        ipdu->ClearUpdateBit != COM_CLEAR_ON_CONFIRMATION &&
+        ipdu->ClearUpdateBit != COM_CLEAR_ON_TRIGGER_TRANSMIT) {
+        return FALSE;
+    }
 
     /* The host requires a positive first interval only when monitoring
      * is enabled. Ignore it otherwise (SWS_Com_00333). */
@@ -119,6 +142,13 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
         if (!Com_ReserveSignal(&signal->Layout, layout->Length, occupied)) {
             return FALSE;
         }
+        if (signal->HasUpdateBit) {
+            if (!Com_ReserveBit(signal->UpdateBitPosition, layout->Length,
+                                occupied)) {
+                return FALSE;
+            }
+            hasUpdateBits = TRUE;
+        }
         if (signal->TransferProperty == COM_TRIGGERED) {
             triggered = TRUE;
         } else if (signal->TransferProperty != COM_PENDING) {
@@ -126,8 +156,10 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
         }
         assigned[index] = TRUE;
     }
-    /* No periodic or explicit I-PDU trigger exists in this host profile. */
-    return triggered;
+    /* DIRECT requires a trigger. Select a clearing event only for I-PDUs
+     * that actually carry update bits. */
+    return triggered &&
+           hasUpdateBits == (ipdu->ClearUpdateBit != COM_NO_UPDATE_BITS);
 }
 #endif /* COM_TX_IPDU_COUNT > 0u */
 

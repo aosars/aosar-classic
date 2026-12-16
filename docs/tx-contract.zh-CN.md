@@ -18,7 +18,7 @@ CAN FD 支持 1～64 字节。短帧也按配置的 CAN ID 选择格式。
 停止期间，有效写入仅更新缓冲区，返回 `COM_SERVICE_NOT_AVAILABLE`，不触发发送。
 
 1. [`Com_SendSignal`][send] 返回 `E_OK` 表示 Com 接受更新。
-   Com 将信号写入 I-PDU，保留相邻位。在 [`DIRECT`][mode] 模式下，`PENDING` 信号只更新数据。
+   Com 将信号写入 I-PDU，保留相邻位。在 [`DIRECT`][mode] 模式下，`PENDING` 写入不请求发送。
    `TRIGGERED` 信号还会请求发送，即使值没有变化。
 2. 主机显式推进 [`Com_MainFunctionTx_Host`][schedule]。下一个调度周期对每个有发送请求的
    I-PDU 提交一次最新数据。最小发送间隔和重复次数均为零，[关闭自动重试][retry]。
@@ -33,6 +33,26 @@ CAN FD 支持 1～64 字节。短帧也按配置的 CAN ID 选择格式。
    `swPduHandle`。CanIf 移除待确认记录，经 `LSduR_CanIfTxConfirmation` →
    `PduR_LSduRTxConfirmation` → `Com_TxConfirmation` 上报 `E_OK`。
    各层单独映射确认句柄，原样传递结果。
+
+## 发送更新位
+
+每次有效调用 `Com_SendSignal` 都置位该信号配置的更新位，写入相同值也置位。
+初始化和 I-PDU 转为活动时清零。再启动其他所属组不影响已活动的 I-PDU。
+
+每个 I-PDU 的[清除策略][clear]作用于其全部更新位。
+
+| 策略 | 清除时机 |
+| --- | --- |
+| `Transmit` | `PduR_ComTransmit` 返回 `E_OK` 后 |
+| `Confirmation` | `Com_TxConfirmation` 上报 `E_OK` 后 |
+| `TriggerTransmit` | `Com_TriggerTransmit` 成功复制带更新位的报文后 |
+
+操作失败时保留更新位。取快照后若再次写入，清除事件仍清零当前更新位，保留新数据和待发请求。
+[按需取数][pull]不触发发送，也不消耗请求。I-PDU 已停止或缓冲区不足时返回 `E_NOT_OK`，
+描述符和载荷不变。主机直接在 Com 边界验证该回调。
+
+[clear]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=70
+[pull]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=108
 
 ## 拒绝与恢复
 

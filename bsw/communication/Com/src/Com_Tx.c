@@ -22,8 +22,9 @@
 
 /** @name Transmit service IDs for Det
  * @{ */
-#define COM_SID_SEND_SIGNAL     0x0Au
-#define COM_SID_TX_CONFIRMATION 0x40u
+#define COM_SID_SEND_SIGNAL      0x0Au
+#define COM_SID_TX_CONFIRMATION  0x40u
+#define COM_SID_TRIGGER_TRANSMIT 0x41u
 /** @} */
 
 #define COM_START_SEC_CODE
@@ -61,6 +62,11 @@ uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr)
 
     SchM_Enter_Com_TxIPdu();
     Com_PackSignal(&signal->Layout, value, buffer->Data);
+    /* A valid write counts even if the value did not change (SWS_Com_00061). */
+    if (signal->HasUpdateBit) {
+        const uint32 bit = signal->UpdateBitPosition;
+        buffer->Data[bit / 8u] |= (uint8)(1u << (bit % 8u));
+    }
     /* PENDING preserves an earlier trigger. TRIGGERED also applies when
      * the value is unchanged (SWS_Com_00625). */
 #if COM_IPDU_GROUP_COUNT > 0u
@@ -74,6 +80,43 @@ uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr)
     SchM_Exit_Com_TxIPdu();
     /* A stopped write changes only the buffered value (SWS_Com_00334). */
     return active ? E_OK : COM_SERVICE_NOT_AVAILABLE;
+}
+
+Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
+{
+    if (Com_GetStatus() != COM_INIT) {
+        COM_REPORT(COM_SID_TRIGGER_TRANSMIT, COM_E_UNINIT);
+        return E_NOT_OK;
+    }
+    if (TxPduId >= COM_TX_IPDU_COUNT) {
+        COM_REPORT(COM_SID_TRIGGER_TRANSMIT, COM_E_PARAM);
+        return E_NOT_OK;
+    }
+    if (PduInfoPtr == NULL_PTR || PduInfoPtr->SduDataPtr == NULL_PTR) {
+        COM_REPORT(COM_SID_TRIGGER_TRANSMIT, COM_E_PARAM_POINTER);
+        return E_NOT_OK;
+    }
+    const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[TxPduId];
+    if (PduInfoPtr->SduLength < ipdu->Layout.Length) {
+        return E_NOT_OK;
+    }
+
+    SchM_Enter_Com_TxIPdu();
+#if COM_IPDU_GROUP_COUNT > 0u
+    if (Com_TxBuffers[TxPduId].ActiveGroups == 0u) {
+        SchM_Exit_Com_TxIPdu();
+        return E_NOT_OK;
+    }
+#endif /* COM_IPDU_GROUP_COUNT > 0u */
+    /* Copy the marked image before consuming its bits (SWS_Com_00578). */
+    memcpy(PduInfoPtr->SduDataPtr, Com_TxBuffers[TxPduId].Data,
+           ipdu->Layout.Length);
+    if (ipdu->ClearUpdateBit == COM_CLEAR_ON_TRIGGER_TRANSMIT) {
+        Com_ClearTxUpdateBits(TxPduId);
+    }
+    SchM_Exit_Com_TxIPdu();
+    PduInfoPtr->SduLength = ipdu->Layout.Length;
+    return E_OK;
 }
 
 #if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
@@ -123,7 +166,13 @@ static void Com_SubmitTxIPdu(uint32 id, uint8 *data)
     SchM_Exit_Com_TxIPdu();
 
     /* One attempt per tick, no retry (SWS_Com_00478, SWS_Com_00467). */
-    (void)PduR_ComTransmit(ipdu->PduRId, &pdu);
+    const Std_ReturnType result = PduR_ComTransmit(ipdu->PduRId, &pdu);
+    if (result == E_OK && ipdu->ClearUpdateBit == COM_CLEAR_ON_TRANSMIT) {
+        /* PduR has accepted the snapshot (SWS_Com_00062). */
+        SchM_Enter_Com_TxIPdu();
+        Com_ClearTxUpdateBits((PduIdType)id);
+        SchM_Exit_Com_TxIPdu();
+    }
 }
 
 void Com_MainFunctionTx_Host(void)
@@ -197,6 +246,11 @@ void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
         }
 #endif /* COM_IPDU_GROUP_COUNT > 0u */
         Com_TxDeadlines[TxPduId].RemainingTicks = 0u;
+        if (Com_TxIPdus[TxPduId].ClearUpdateBit == COM_CLEAR_ON_CONFIRMATION) {
+            /* Confirmation clears all bits, even for signals rewritten
+             * since submission. Keep data and queued triggers (SWS_Com_00577). */
+            Com_ClearTxUpdateBits(TxPduId);
+        }
         SchM_Exit_Com_TxIPdu();
     }
 }

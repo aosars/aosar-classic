@@ -125,13 +125,9 @@ static inline boolean
 Com_ValidateRxPolicy(Com_SignalIdType id, PduLengthType length, uint8 *occupied)
 {
     const Com_RxPolicyType *policy = &Com_RxPolicies[id];
-    if (policy->HasUpdateBit) {
-        const uint32 byte = policy->UpdateBitPosition / 8u;
-        const uint8 mask = (uint8)(1u << (policy->UpdateBitPosition % 8u));
-        if (byte >= length || (occupied[byte] & mask) != 0u) {
-            return FALSE;
-        }
-        occupied[byte] |= mask;
+    if (policy->HasUpdateBit &&
+        !Com_ReserveBit(policy->UpdateBitPosition, length, occupied)) {
+        return FALSE;
     }
 #if COM_RX_TIMEOUT_CALLBACK_COUNT > 0u
     if (policy->Notify &&

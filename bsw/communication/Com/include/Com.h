@@ -216,7 +216,7 @@ void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
 uint8 Com_ReceiveSignal(Com_SignalIdType SignalId, void *SignalDataPtr);
 
 /**
- * @brief Pack a signal into its I-PDU and apply its transfer property.
+ * @brief Pack a signal, set its update bit and apply its transfer property.
  *
  * @param[in] SignalId Configured transmit signal handle.
  * @param[in] SignalDataPtr Non-null, aligned pointer to a readable uint8
@@ -228,9 +228,24 @@ uint8 Com_ReceiveSignal(Com_SignalIdType SignalId, void *SignalDataPtr);
  * @note Reentrant. The host schedules triggered writes on the next tick.
  * @warning Development detection stops the host on invalid arguments or
  *          uninitialized access.
- * @see SWS_Com_00197
+ * @see SWS_Com_00197, SWS_Com_00061
  */
 uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr);
+
+/**
+ * @brief Copy the active transmit I-PDU without queuing a request.
+ * @param[in] TxPduId Local transmit I-PDU handle.
+ * @param[in,out] PduInfoPtr Writable payload and capacity on entry. On
+ *                success SduLength holds the number of bytes copied.
+ * @retval E_OK Copied the current image before any configured bit clearing.
+ * @retval E_NOT_OK Invalid call, stopped I-PDU or insufficient capacity.
+ *         The descriptor and payload remain unchanged.
+ * @note Synchronous. Serialize calls for the same I-PDU.
+ * @warning Invalid handles, null pointers and uninitialized calls stop
+ *          execution when development error detection is enabled.
+ * @see SWS_Com_00001, SWS_Com_00869, SWS_Com_00884
+ */
+Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr);
 
 /**
  * @brief Process the result of an earlier I-PDU transmission.
@@ -239,7 +254,8 @@ uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr);
  * @param[in] result E_OK for success or E_NOT_OK for failure.
  * @note Reentrant for different TxPduId values only. The host serializes
  *       callbacks with transmit scheduling. Only success stops a running
- *       deadline. Neither result consumes a queued request.
+ *       deadline and clears bits configured for confirmation. Neither
+ *       result consumes a queued request.
  * @warning Invalid handles and uninitialized calls stop execution when
  *          development error detection is enabled.
  * @see SWS_Com_00124, SWS_Com_00880

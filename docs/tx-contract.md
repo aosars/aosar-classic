@@ -23,8 +23,8 @@ While stopped, a valid write updates the buffer and returns
 
 1. [`Com_SendSignal`][send] returns `E_OK` when Com accepts the update.
    Com packs the field into the I-PDU, preserving adjacent bits. With
-   [`DIRECT`][mode], a `PENDING` signal updates data only. A `TRIGGERED` signal
-   also requests transmission, even when its value is unchanged.
+   [`DIRECT`][mode], a `PENDING` write does not request transmission.
+   A `TRIGGERED` signal requests transmission even for an unchanged value.
 2. The host advances [`Com_MainFunctionTx_Host`][schedule] explicitly. At the next
    tick, submit the latest image once per requested I-PDU. Use zero minimum
    delay, zero repetitions and [no automatic retry][retry]. Take a stable
@@ -42,6 +42,29 @@ While stopped, a valid write updates the buffer and returns
    through `LSduR_CanIfTxConfirmation` → `PduR_LSduRTxConfirmation` →
    `Com_TxConfirmation`. Each hop maps the confirmation handle separately
    and preserves the result.
+
+## Transmit update bits
+
+Each valid `Com_SendSignal` sets the signal's configured update bit, even
+for an unchanged value. Initialization and activation clear all bits. Starting
+another group of an active I-PDU preserves them.
+
+The I-PDU's [clearing policy][clear] applies to all its update bits.
+
+| Policy | Clear after |
+| --- | --- |
+| `Transmit` | `PduR_ComTransmit` returns `E_OK` |
+| `Confirmation` | `Com_TxConfirmation` reports `E_OK` |
+| `TriggerTransmit` | `Com_TriggerTransmit` copies the marked image |
+
+A failed operation leaves bits set. A success clears the live bits even if
+a newer write followed the snapshot. Its data and queued trigger survive.
+[Pulling an I-PDU][pull] neither queues nor consumes a request. A stopped
+I-PDU or short buffer returns `E_NOT_OK` without changing the descriptor or
+payload. The host tests this callback directly at the Com boundary.
+
+[clear]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=70
+[pull]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=108
 
 ## Rejection and recovery
 

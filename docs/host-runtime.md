@@ -130,6 +130,7 @@ errors. The rest are development errors. Values without `0x` are decimal.
 | `Com_EnableReceptionDM` | 50 | 0 | `0x06` | `0x01`, `0x02` |
 | `Com_RxIndication` | 50 | 0 | `0x42` | `0x01`, `0x02`, `0x03` |
 | `Com_SendSignal` | 50 | 0 | `0x0A` | `0x01`, `0x02`, `0x03` |
+| `Com_TriggerTransmit` | 50 | 0 | `0x41` | `0x01`, `0x02`, `0x03` |
 | `Com_TxConfirmation` | 50 | 0 | `0x40` | `0x01`, `0x02` |
 | `Com_ReceiveSignal` | 50 | 0 | `0x0B` | `0x01`, `0x02`, `0x03` |
 

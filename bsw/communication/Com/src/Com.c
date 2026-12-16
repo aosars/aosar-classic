@@ -79,6 +79,21 @@ void Com_PackSignal(const Com_SignalConfigType *signal, uint16 value,
     }
 }
 
+void Com_ClearTxUpdateBits(PduIdType id)
+{
+    const Com_IPduConfigType *layout = &Com_TxIPdus[id].Layout;
+    for (uint32 i = 0u; i < layout->SignalCount; ++i) {
+        const uint32 index =
+            Com_TxSignalRefs[layout->FirstRef + i] - COM_RX_SIGNAL_COUNT;
+        const Com_TxSignalConfigType *signal = &Com_TxSignalConfigs[index];
+        if (signal->HasUpdateBit) {
+            const uint32 bit = signal->UpdateBitPosition;
+            const uint8 mask = (uint8)(1u << (bit % 8u));
+            Com_TxBuffers[id].Data[bit / 8u] &= (uint8)~mask;
+        }
+    }
+}
+
 /* Initial values never request transmission (SWS_Com_00217). */
 static void Com_LoadTxData(uint32 id)
 {
@@ -104,7 +119,7 @@ static boolean Com_InitTx(void)
             return FALSE;
         }
 
-        /* Unused bits start at zero and are never written. */
+        /* Clear all update bits before packing initial data (SWS_Com_00117). */
         Com_TxBuffers[id] = (Com_TxBufferType){ 0 };
         Com_TxDeadlines[id] = (Com_TxDeadlineType){ 0 };
         for (uint32 i = 0u; i < layout->SignalCount; ++i) {
@@ -219,8 +234,13 @@ static void Com_SetTxGroupMember(PduIdType id, boolean start,
     Com_TxBufferType *buffer = &Com_TxBuffers[id];
     if (start) {
         ++buffer->ActiveGroups;
-        if (buffer->ActiveGroups == 1u && initialize) {
-            Com_LoadTxData(id);
+        if (buffer->ActiveGroups == 1u) {
+            /* Activation always clears update bits, even when preserving
+             * the signal values (SWS_Com_00787). */
+            Com_ClearTxUpdateBits(id);
+            if (initialize) {
+                Com_LoadTxData(id);
+            }
         }
     } else {
         --buffer->ActiveGroups;

@@ -39,6 +39,9 @@
 | `host-three` | Command | `0x421` | 1 | `CommandByte` |
 | `host-three` | FdData | `0x422` (FD) | 1 | `FdByte` |
 
+`host-three` 的 `FdByte` 位于字节 63，其[更新位](../docs/tx-contract.zh-CN.md#发送更新位)
+为第 503 位（字节 62 的 `0x80`），成功确认后清零。默认 ECU 未配置发送更新位。
+
 `CommandState` 和 `CommandValue` 只更新数据。发送信号句柄紧接接收句柄，
 减去 `COM_RX_SIGNAL_COUNT` 后索引发送表。I-PDU 句柄按方向编号。
 两套 ECU 均以 `Com_MainFunctionTx_Host` 为基准[监控发送超时][dm]，首次 5 个周期，后续每次 3 个周期。

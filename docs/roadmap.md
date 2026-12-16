@@ -59,7 +59,9 @@ or build files. C99 callers can link the C11 host libraries with
 [GRP-01 through GRP-08 and DM-01 through DM-12](com-groups.md#acceptance-contract)
 pass on `host-three`, including independent Rx timers and update bits.
 [Mixed reception](rx-contract.md) covers immediate and deferred I-PDUs.
-Tx update bits and production Dem integration remain open.
+[Tx update bits](tx-contract.md#transmit-update-bits) cover all three clearing
+events at the Com boundary. Routed pull transmission and production Dem
+integration remain open.
 
 ## Configuration automation
 

@@ -16,10 +16,16 @@ const Com_TxIPduConfigType Com_TxIPdus[COM_TX_IPDU_COUNT] = {
     {
         .Layout = { 2u, 0u, 2u },
         .PduRId = 0u,
+        .ClearUpdateBit = COM_CLEAR_ON_TRIGGER_TRANSMIT,
         .FirstTimeoutTicks = 5u,
         .TimeoutTicks = 3u,
     },
-    { .Layout = { 2u, 2u, 2u }, .PduRId = 1u, .FirstTimeoutTicks = 1u }
+    {
+        .Layout = { 2u, 2u, 2u },
+        .PduRId = 1u,
+        .FirstTimeoutTicks = 1u,
+        .ClearUpdateBit = COM_CLEAR_ON_TRANSMIT,
+    }
 };
 
 const Com_SignalIdType Com_TxSignalRefs[COM_TX_SIGNAL_COUNT] = {
@@ -35,13 +41,28 @@ static const Com_TxTimeoutNotificationType pending_timeout = { 0u, 0u };
 
 const Com_TxSignalConfigType Com_TxSignalConfigs[COM_TX_SIGNAL_COUNT] = {
     {
-        .Layout = { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 0u },
+        .Layout = { 0u, 7u, COM_LITTLE_ENDIAN, COM_UINT8, 0u },
+        .HasUpdateBit = TRUE,
+        .UpdateBitPosition = 7u,
         .TransferProperty = COM_PENDING,
 #if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
         .TimeoutNotification = &pending_timeout,
 #endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
     },
-    { { 8u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 0u }, COM_TRIGGERED, NULL_PTR },
-    { { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 0u }, COM_PENDING, NULL_PTR },
-    { { 8u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 0u }, COM_TRIGGERED, NULL_PTR }
+    {
+        .Layout = { 8u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 0u },
+        .TransferProperty = COM_TRIGGERED,
+    },
+    {
+        .Layout = { 0u, 7u, COM_LITTLE_ENDIAN, COM_UINT8, 0u },
+        .TransferProperty = COM_PENDING,
+        .HasUpdateBit = TRUE,
+        .UpdateBitPosition = 7u,
+    },
+    {
+        .Layout = { 8u, 7u, COM_LITTLE_ENDIAN, COM_UINT8, 0u },
+        .TransferProperty = COM_TRIGGERED,
+        .HasUpdateBit = TRUE,
+        .UpdateBitPosition = 15u,
+    },
 };

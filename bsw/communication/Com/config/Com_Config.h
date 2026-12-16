@@ -112,6 +112,25 @@ static inline uint32 Com_BitPosition(const Com_SignalConfigType *signal,
 }
 
 /**
+ * @brief Reserve one physical bit for signal data or an update flag.
+ * @param[in] position LSB-zero bit index within the I-PDU.
+ * @param[in] length Configured length in bytes.
+ * @param[in,out] occupied Same byte masks as Com_ReserveSignal().
+ * @return FALSE for an out-of-range or already occupied bit.
+ */
+static inline boolean Com_ReserveBit(uint32 position, PduLengthType length,
+                                     uint8 *occupied)
+{
+    const uint32 byte = position / 8u;
+    const uint8 mask = (uint8)(1u << (position % 8u));
+    if (byte >= length || (occupied[byte] & mask) != 0u) {
+        return FALSE;
+    }
+    occupied[byte] |= mask;
+    return TRUE;
+}
+
+/**
  * @brief Check an unsigned field and reserve its bits in the I-PDU.
  * @param[in] signal Non-null signal definition.
  * @param[in] limit Available bytes in both the I-PDU and occupied array.
@@ -136,13 +155,9 @@ static inline boolean Com_ReserveSignal(const Com_SignalConfigType *signal,
      * in opposite directions (SWS_Com_CONSTR_00102). */
     for (uint32 bit = 0u; bit < signal->BitSize; ++bit) {
         const uint32 position = Com_BitPosition(signal, bit);
-        const uint32 byte = position / 8u;
-        const uint8 mask = (uint8)(1u << (position % 8u));
-
-        if (byte >= limit || (occupied[byte] & mask) != 0u) {
+        if (!Com_ReserveBit(position, limit, occupied)) {
             return FALSE;
         }
-        occupied[byte] |= mask;
     }
     return TRUE;
 }

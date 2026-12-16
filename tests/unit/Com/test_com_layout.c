@@ -33,6 +33,8 @@ const Com_SignalConfigType Com_RxSignalConfigs[] = {
 const uint32 Com_RxSignalCount = 2u;
 
 static unsigned attempts;
+static Std_ReturnType submit_result;
+static uint8 submitted[2];
 
 static void unexpected_timeout(CbkHandleIdType handle)
 {
@@ -51,11 +53,15 @@ Std_ReturnType PduR_ComTransmit(PduIdType TxPduId,
     TEST_ASSERT_EQUAL_UINT16(Com_TxIPdus[1].PduRId, TxPduId);
     TEST_ASSERT_EQUAL_UINT32(2u, PduInfoPtr->SduLength);
     ++attempts;
-    return E_NOT_OK;
+    submitted[0] = PduInfoPtr->SduDataPtr[0];
+    submitted[1] = PduInfoPtr->SduDataPtr[1];
+    return submit_result;
 }
 
 void setUp(void)
 {
+    attempts = 0u;
+    submit_result = E_NOT_OK;
     Det_Init(NULL_PTR);
     Det_Start();
     Com_Init(NULL_PTR);
@@ -138,13 +144,69 @@ static void test_tx_deadline_configuration(void)
     TEST_ASSERT_TRUE(valid_tx_ipdu(&unbound));
     unbound.TimeoutTicks = 0u;
     TEST_ASSERT_TRUE(valid_tx_ipdu(&unbound));
+    unbound.ClearUpdateBit = COM_NO_UPDATE_BITS;
+    TEST_ASSERT_FALSE(valid_tx_ipdu(&unbound));
+    unbound.ClearUpdateBit = (Com_TxClearUpdateBitType)4;
+    TEST_ASSERT_FALSE(valid_tx_ipdu(&unbound));
+}
+
+static void test_pull_clears_only_after_copy(void)
+{
+    const uint8 state = 0x21u;
+    uint8 data[] = { 0xA5u, 0xA5u, 0xA5u };
+    PduInfoType pdu = { data, NULL_PTR, 1u };
+
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignal(ComConf_ComSignal_CommandState, &state));
+    Com_MainFunctionTx_Host();
+    TEST_ASSERT_EQUAL_UINT(0u, attempts);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Com_TriggerTransmit(0u, &pdu));
+    TEST_ASSERT_EQUAL_UINT32(1u, pdu.SduLength);
+    TEST_ASSERT_EACH_EQUAL_HEX8(0xA5u, data, sizeof(data));
+
+    pdu.SduLength = sizeof(data);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerTransmit(0u, &pdu));
+    TEST_ASSERT_EQUAL_UINT32(2u, pdu.SduLength);
+    TEST_ASSERT_EQUAL_HEX8(0xA1u, data[0]);
+    TEST_ASSERT_EQUAL_HEX8(0u, data[1]);
+    TEST_ASSERT_EQUAL_HEX8(0xA5u, data[2]);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerTransmit(0u, &pdu));
+    TEST_ASSERT_EQUAL_HEX8(state, data[0]);
+    TEST_ASSERT_FALSE(Com_TxDeadlines[0].Started);
+}
+
+static void test_transmit_clears_all_marked_fields(void)
+{
+    const uint8 pending = 0x33u;
+    const uint8 trigger = 0x12u;
+    uint8 data[2];
+    PduInfoType pdu = { data, NULL_PTR, sizeof(data) };
+
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignal(ComConf_ComSignal_CommandByte, &pending));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignal(ComConf_ComSignal_LimitValue, &trigger));
+    Com_MainFunctionTx_Host();
+    /* Rejection, a pull and a confirmation all leave Transmit bits set. */
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerTransmit(1u, &pdu));
+    TEST_ASSERT_EQUAL_HEX8(0xB3u, data[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x92u, data[1]);
+    Com_TxConfirmation(1u, E_OK);
+    submit_result = E_OK;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignal(ComConf_ComSignal_LimitValue, &trigger));
+    Com_MainFunctionTx_Host();
+    TEST_ASSERT_EQUAL_UINT(2u, attempts);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(data, submitted, sizeof(data));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerTransmit(1u, &pdu));
+    TEST_ASSERT_EQUAL_HEX8(pending, data[0]);
+    TEST_ASSERT_EQUAL_HEX8(trigger, data[1]);
 }
 
 static void test_rejection_with_monitoring_disabled(void)
 {
     const uint8 value = 1u;
 
-    attempts = 0u;
     TEST_ASSERT_EQUAL_UINT8(
         E_OK, Com_SendSignal(ComConf_ComSignal_LimitValue, &value));
     Com_MainFunctionTx_Host();
@@ -164,6 +226,8 @@ int main(void)
     RUN_TEST(test_network_order_and_incomplete_read);
     RUN_TEST(test_invalid_signal_layouts);
     RUN_TEST(test_tx_deadline_configuration);
+    RUN_TEST(test_pull_clears_only_after_copy);
+    RUN_TEST(test_transmit_clears_all_marked_fields);
     RUN_TEST(test_rejection_with_monitoring_disabled);
     return UNITY_END();
 }

@@ -197,10 +197,10 @@ int receiver_send_fd(void)
     Com_MainFunctionTx_Host();
     if (!Aosar_HostCanComplete(&frame) ||
         frame.CanId != (AOSAR_CAN_FD_FLAG | 0x422u) || frame.Length != 64u ||
-        frame.Data[63] != last) {
+        frame.Data[62] != 0x80u || frame.Data[63] != last) {
         return 1;
     }
-    for (unsigned i = 0u; i < 63u; ++i) {
+    for (unsigned i = 0u; i < 62u; ++i) {
         if (frame.Data[i] != 0u) {
             return 1;
         }

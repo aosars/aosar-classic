@@ -113,6 +113,14 @@ FD 数据段 2 Mbit/s。仅将数据段改为 4 Mbit/s 可在线完成。切到 
 [groups]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=161
 [rxbase]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=149
 
+## 发送更新位
+
+按信号配置 `HasUpdateBit` 和 `UpdateBitPosition`。更新位和数据位共用占用掩码，拒绝重叠或越界。
+带更新位的 I-PDU 通过 `ClearUpdateBit` 选择[清除事件][policy]，其余使用 `COM_NO_UPDATE_BITS`。
+主机采用 `DIRECT`，重复次数为零，满足更新位约束。
+
+[policy]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=166
+
 ## 发送超时配置
 
 构建前为每个 I-PDU 汇总一组[发送超时监控](tx-contract.zh-CN.md#发送超时监控)参数。

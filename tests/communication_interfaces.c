@@ -93,6 +93,8 @@ CHECK_POINTER(&CanIf_TxConfirmation, void (*)(PduIdType));
 CHECK_POINTER(&LSduR_CanIfTxConfirmation, confirmation);
 CHECK_POINTER(&PduR_LSduRTxConfirmation, confirmation);
 CHECK_POINTER(&Com_TxConfirmation, confirmation);
+CHECK_POINTER(&Com_TriggerTransmit,
+              Std_ReturnType (*)(PduIdType, PduInfoType *));
 
 CHECK_POINTER(&CanIf_TxPdus[0], const CanIf_TxPduConfigType *);
 CHECK_POINTER(&LSduR_TxDestinations[0], const PduIdType *);

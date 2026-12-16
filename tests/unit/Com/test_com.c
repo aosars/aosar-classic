@@ -186,6 +186,10 @@ static int run_stop_case(const char *mode)
         (void)Com_SendSignal(ComConf_ComSignal_CommandByte, &value);
         return 1;
     }
+    if (strcmp(mode, "pull-uninit") == 0) {
+        (void)Com_TriggerTransmit(0u, &pdu);
+        return 1;
+    }
     if (strcmp(mode, "confirm-uninit") == 0) {
         Com_TxConfirmation(0u, E_OK);
         return 1;
@@ -200,6 +204,11 @@ static int run_stop_case(const char *mode)
     } else if (strcmp(mode, "tx-width") == 0) {
         value = 16u;
         (void)Com_SendSignal(ComConf_ComSignal_CommandState, &value);
+    } else if (strcmp(mode, "pull-id") == 0) {
+        (void)Com_TriggerTransmit(COM_TX_IPDU_COUNT, &pdu);
+    } else if (strcmp(mode, "pull-data") == 0) {
+        pdu.SduDataPtr = NULL_PTR;
+        (void)Com_TriggerTransmit(0u, &pdu);
     } else if (strcmp(mode, "confirm-id") == 0) {
         Com_TxConfirmation(COM_TX_IPDU_COUNT, E_OK);
     } else if (strcmp(mode, "pdu") == 0) {
@@ -242,6 +251,9 @@ static void test_invalid_access_preserves_storage_and_output(void)
     TEST_ASSERT_EQUAL_UINT8(
         COM_SERVICE_NOT_AVAILABLE,
         Com_SendSignal(ComConf_ComSignal_CommandState, &value));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Com_TriggerTransmit(0u, NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Com_TriggerTransmit(COM_TX_IPDU_COUNT, &pdu));
     Com_TxConfirmation(COM_TX_IPDU_COUNT, E_NOT_OK);
     Com_RxIndication(2u, &pdu);
     Com_RxIndication(0u, NULL_PTR);
@@ -267,6 +279,7 @@ static void test_invalid_access_preserves_storage_and_output(void)
         Com_SendSignal(ComConf_ComSignal_CommandByte, &value));
     Com_MainFunctionTx_Host();
     TEST_ASSERT_EQUAL_UINT(0u, attempts);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Com_TriggerTransmit(0u, &pdu));
     Com_TxConfirmation(0u, E_OK);
     pdu.SduDataPtr = &value;
     Com_RxIndication(0u, &pdu);

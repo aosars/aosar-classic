@@ -69,6 +69,12 @@ extern Com_TxDeadlineType Com_TxDeadlines[COM_TX_IPDU_COUNT];
 extern PduIdType Com_TxOwners[COM_TX_SIGNAL_COUNT];
 
 /**
+ * @brief Clear the update bits of a validated transmit I-PDU.
+ * @param[in] id Local I-PDU handle. Caller holds TxIPdu.
+ */
+void Com_ClearTxUpdateBits(PduIdType id);
+
+/**
  * @brief Replace one validated field without disturbing its neighbors.
  * @param[in] signal Validated unsigned signal within the I-PDU.
  * @param[in] value Value fitting the configured bit width.

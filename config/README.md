@@ -47,6 +47,10 @@ Com I-PDU. A receive-only ECU can omit all transmit tables.
 | `host-three` | Command | `0x421` | 1 | `CommandByte` |
 | `host-three` | FdData | `0x422` (FD) | 1 | `FdByte` |
 
+In `host-three`, `FdByte` occupies byte 63. Bit 503 (mask `0x80` in byte 62)
+is its [update bit](../docs/tx-contract.md#transmit-update-bits). Successful
+confirmation clears it. The default ECU has no Tx update bits.
+
 `CommandState` and `CommandValue` only update data. Transmit signal handles
 follow receive handles. Subtract `COM_RX_SIGNAL_COUNT` to index the transmit
 table. Each direction numbers its I-PDUs separately.
