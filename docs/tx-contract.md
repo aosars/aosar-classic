@@ -99,8 +99,9 @@ state apply. Without an invalid value, the call returns
   OR the configured conditions. With none, select true. Filters always
   preserve the write. Shadow staging leaves the selection unchanged.
 - A data-driven switch to `DIRECT`, `MIXED` or `PERIODIC` schedules the
-  next tick, even for `PENDING`. `NONE` cancels queued requests and permits
-  `Com_TriggerTransmit`. A driver-owned frame remains outstanding.
+  next tick, even for `PENDING`. `NONE` cancels pending mode requests
+  and permits `Com_TriggerTransmit`. Retries and driver-owned frames remain
+  outstanding.
 - `PERIODIC` ignores event triggers. In `MIXED` they leave the cyclic phase
   intact. Coincident requests share one submission.
 - [`Com_SwitchIpduTxMode`][switch] applies the cyclic offset on a change.

@@ -33,7 +33,7 @@ Bus-off 导致的异步失败确认不计成功，也不触发 Retry。
 两种模式共用一个 MDT，切换模式保留计时。[首个组启动][start]时重置 MDT，
 再启动其他所属组不影响计时。受阻请求保留待发。
 [Com_TriggerTransmit][pull] 取数不受 MDT 限制，也不改变计时。
-后续 [Com_TriggerIPDUSend][explicit] 主动发送须遵守 MDT，且不启动重复序列。
+规划中的[主动发送][explicit]遵守 MDT，且不启动重复序列。
 
 | 适用 MDT 的提交 | Retry 关闭 | Retry 开启 |
 | --- | --- | --- |
@@ -75,7 +75,7 @@ Bus-off 导致的异步失败确认不计成功，也不触发 Retry。
 
 - `MIXED` 监控至最后一次所需的成功确认。新事件替换序列时保留当前截止时间，
   重置条款明确限定 `DIRECT`。[第 7.2.3.4 节][repeat]
-- 模式切换清除旧模式的待发请求，保留已有重试。`NONE` 不发起新发送。
+- 模式切换清除旧模式的待发请求，保留已有重试。`NONE` 不自主发起发送。
   切入 `NONE` 时关闭监控，持续被拒的重试可能无限延续。
   [最后一个组停止][stop]时取消 Com 请求和计时。驱动已接受的帧仍待完成，停止期间忽略确认。
 - 监控到期时终止重复序列、解除 MDT 并通知一次。开启 Retry 时，先使此前所有待发请求失效，
@@ -123,7 +123,7 @@ FD 重复发送使用独立的无更新位配置。
 [inline]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=58
 [start]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=41
 [pull]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=109
-[explicit]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=105
+[explicit]: com-explicit-send.zh-CN.md
 [mdt]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=46
 [reload]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=47
 [cycle]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=39

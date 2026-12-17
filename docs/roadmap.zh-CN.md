@@ -56,6 +56,9 @@ Com 支持事件、周期、混合和静默模式。传输协议路由和硬件�
 [发送时序](com-tx-timing.zh-CN.md#验收契约)覆盖经典 CAN 与 CAN FD 的 MDT、N-Times 和 Retry。
 RET-01 至 RET-06 及 INT-01 至 INT-05 补充 TX-01 至 TX-10 基线。
 
+下一步在固定 ID 路由上验收[主动发送](com-explicit-send.zh-CN.md#验收契约)（TRG-01 至 TRG-15）。
+TRG-16 再接入元数据透传和 CanIf 的 CAN ID 选择。Callout、TP 和 Large Data Path 单独验收。
+
 ## 配置自动化
 
 用 Rust CLI 输出替换手写类型头和配置表。通过 CFG-01 至 CFG-04，错误能定位到对象。
