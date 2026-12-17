@@ -55,6 +55,10 @@
 #define CANSM_NETWORK_COUNT    1u
 #define CANSM_CONTROLLER_COUNT 1u
 
+/** @brief Omit pairwise checks for the single host network and controller. */
+#define CANSM_SINGLE_NETWORK    STD_ON
+#define CANSM_SINGLE_CONTROLLER STD_ON
+
 /** @brief Keep the last NM confirmation routable when switching to Silent. */
 #define CANSM_TX_DRAIN_HEADER "Aosar_HostCan.h"
 #define CANSM_TX_DRAIN        Aosar_HostCanDrainTx

@@ -64,7 +64,8 @@ boolean CanSM_EcuPassive;
 #define CANSM_START_SEC_CODE
 #include "CanSM_MemMap.h" /* IWYU pragma: keep */
 
-/* Validate the complete partition before publishing any network. */
+/* Counts may depend on enum constants. Only omit a duplicate check when
+ * the ECU declares a singleton and C confirms its count before startup. */
 static boolean CanSM_ValidConfig(void)
 {
     uint32 count = 0u;
@@ -77,6 +78,9 @@ static boolean CanSM_ValidConfig(void)
             return FALSE;
         }
         count += cfg->ControllerCount;
+#if defined(CANSM_SINGLE_NETWORK) && (CANSM_SINGLE_NETWORK == STD_ON)
+        _Static_assert(CANSM_NETWORK_COUNT == 1u, "Expected one network");
+#else
         for (uint32 j = 0u; j < i; ++j) {
             const CanSM_NetworkConfigType *other = &CanSM_NetworkConfigs[j];
             if (cfg->Handle == other->Handle ||
@@ -86,14 +90,19 @@ static boolean CanSM_ValidConfig(void)
                 return FALSE;
             }
         }
+#endif /* CANSM_SINGLE_NETWORK == STD_ON */
     }
-    for (uint32 i = 0u; i < CANSM_CONTROLLER_COUNT; ++i) {
+#if defined(CANSM_SINGLE_CONTROLLER) && (CANSM_SINGLE_CONTROLLER == STD_ON)
+    _Static_assert(CANSM_CONTROLLER_COUNT == 1u, "Expected one controller");
+#else
+    for (uint32 i = 1u; i < CANSM_CONTROLLER_COUNT; ++i) {
         for (uint32 j = 0u; j < i; ++j) {
             if (CanSM_ControllerIds[i] == CanSM_ControllerIds[j]) {
                 return FALSE;
             }
         }
     }
+#endif /* CANSM_SINGLE_CONTROLLER == STD_ON */
     return count == CANSM_CONTROLLER_COUNT;
 }
 
