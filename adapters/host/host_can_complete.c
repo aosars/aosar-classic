@@ -18,19 +18,20 @@
 /* Keep the callback dependency out of receive-only programs. */
 boolean Aosar_HostCanComplete(Aosar_HostCanFrameType *Frame)
 {
+    boolean completed = FALSE;
 #if CANIF_TX_PDU_COUNT > 0u
-    if (Frame == NULL_PTR || Can_Confirming || !Can_TakeTxFrame(Frame)) {
-        return FALSE;
+    if (Frame != NULL_PTR && !Can_Confirming) {
+        completed = Can_TakeTxFrame(Frame);
     }
-
-    /* The saved handle identifies this write even if the callback starts
-     * another one on the same HTH (SWS_Can_00276, SWS_Can_00016). */
-    Can_Confirming = TRUE;
-    CanIf_TxConfirmation(Frame->SwPduHandle);
-    Can_Confirming = FALSE;
-    return TRUE;
+    if (completed) {
+        /* Save the handle before the callback can reuse the same HTH
+         * (SWS_Can_00276, SWS_Can_00016). */
+        Can_Confirming = TRUE;
+        CanIf_TxConfirmation(Frame->SwPduHandle);
+        Can_Confirming = FALSE;
+    }
 #else
     (void)Frame;
-    return FALSE;
 #endif /* CANIF_TX_PDU_COUNT > 0u */
+    return completed;
 }

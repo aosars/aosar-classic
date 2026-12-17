@@ -244,8 +244,11 @@ static boolean Com_InitTx(void)
         const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[id];
         const Com_IPduConfigType *layout = &ipdu->Layout;
 
-        if (ipdu->PduRId >= PDUR_TX_ROUTE_COUNT ||
-            !Com_ValidateTxIPdu(ipdu, assigned)) {
+        boolean valid = ipdu->PduRId < PDUR_TX_ROUTE_COUNT;
+        if (valid) {
+            valid = Com_ValidateTxIPdu(ipdu, assigned);
+        }
+        if (!valid) {
             return FALSE;
         }
 
@@ -308,27 +311,27 @@ static void Com_InitGroups(void)
 void Com_Init(const Com_ConfigType *config)
 {
     Com_Status = COM_UNINIT;
-    if (config != NULL_PTR) {
-        COM_REPORT(COM_SID_INIT, COM_E_INIT_FAILED);
-        return;
-    }
-
+    boolean valid = config == NULL_PTR;
 #if COM_IPDU_GROUP_COUNT > 0u
-    if (!Com_ValidateGroups()) {
-        COM_REPORT(COM_SID_INIT, COM_E_INIT_FAILED);
-        return;
+    if (valid) {
+        valid = Com_ValidateGroups();
     }
 #endif /* COM_IPDU_GROUP_COUNT > 0u */
-    if (!Com_ValidateCallbacks() || !Com_InitRx()) {
-        COM_REPORT(COM_SID_INIT, COM_E_INIT_FAILED);
-        return;
+    if (valid) {
+        valid = Com_ValidateCallbacks();
+    }
+    if (valid) {
+        valid = Com_InitRx();
     }
 #if COM_TX_IPDU_COUNT > 0u
-    if (!Com_InitTx()) {
+    if (valid) {
+        valid = Com_InitTx();
+    }
+#endif /* COM_TX_IPDU_COUNT > 0u */
+    if (!valid) {
         COM_REPORT(COM_SID_INIT, COM_E_INIT_FAILED);
         return;
     }
-#endif /* COM_TX_IPDU_COUNT > 0u */
 #if COM_IPDU_GROUP_COUNT > 0u
     Com_InitGroups();
 #endif /* COM_IPDU_GROUP_COUNT > 0u */

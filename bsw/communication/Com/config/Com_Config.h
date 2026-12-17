@@ -430,9 +430,12 @@ static inline boolean Com_ReserveIPduSignal(const Com_SignalConfigType *signal,
 static inline boolean Com_ReserveArrayMember(const Com_SignalConfigType *field,
                                              PduLengthType length, uint8 *bits)
 {
-    return field->Type != COM_UINT8_DYN &&
-           (field->Array == NULL_PTR || field->Array->Length != 0u) &&
-           Com_ReserveSignal(field, length, bits);
+    boolean reserved = FALSE;
+    if (field->Type != COM_UINT8_DYN &&
+        (field->Array == NULL_PTR || field->Array->Length != 0u)) {
+        reserved = Com_ReserveSignal(field, length, bits);
+    }
+    return reserved;
 }
 
 /**
