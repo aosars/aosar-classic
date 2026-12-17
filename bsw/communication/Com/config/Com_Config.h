@@ -78,7 +78,8 @@ typedef enum
     COM_UINT32,
     COM_SINT32,
     COM_UINT64,
-    COM_SINT64
+    COM_SINT64,
+    COM_BOOLEAN
 } Com_SignalType;
 
 /** @brief Network byte order, independent of the CPU byte order. */
@@ -91,7 +92,7 @@ typedef enum
 /** @brief Zero- or sign-extended bits, independent of the application ABI. */
 typedef uint64 Com_SignalValueType;
 
-/** @brief One ungrouped integer signal. */
+/** @brief One ungrouped boolean or integer signal. */
 typedef struct
 {
     uint16 BitPosition; /**< LSB for little endian, MSB for big endian. */
@@ -101,10 +102,13 @@ typedef struct
     Com_SignalValueType InitialValue; /**< Extended signal value. */
 } Com_SignalConfigType;
 
-/** @brief Application width in bits, zero for an unsupported type. */
+/** @brief Maximum field width in bits, zero for an unsupported type. */
 static inline uint8 Com_TypeWidth(Com_SignalType type)
 {
     switch (type) {
+    case COM_BOOLEAN:
+        /* The host maps a boolean object to a single payload bit. */
+        return 1u;
     case COM_UINT8:
     case COM_SINT8:
         return 8u;
@@ -207,7 +211,7 @@ static inline boolean Com_ReserveBit(uint32 position, PduLengthType length,
 }
 
 /**
- * @brief Check an integer field and reserve its bits in the I-PDU.
+ * @brief Check a signal field and reserve its bits in the I-PDU.
  * @param[in] signal Non-null signal definition.
  * @param[in] limit Available bytes in both the I-PDU and occupied array.
  * @param[in,out] occupied Byte masks cleared once per I-PDU.

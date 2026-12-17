@@ -34,7 +34,7 @@ v0.1 计划覆盖
   相关条款见 `SWS_Platform_00020` 至 `00025`。
 - **`boolean`、`TRUE`、`FALSE`**　底层采用 C99 `_Bool`。两个宏使用可供预处理器判断的逻辑表达式，避免重复定义。
   禁止假定对象占一个字节或直接序列化。相关条款见 `SWS_Platform_00027`、`00034`、`00054` 至 `00056`。
-- **`float32`、`float64`**　核对 IEEE 754 binary32、binary64 表示。首版接收路径只处理整数信号。
+- **`float32`、`float64`**　核对 IEEE 754 binary32、binary64 表示。
   相关条款见 `SWS_Platform_00041`、`00042`。
 - **`VoidPtr`、`ConstVoidPtr`**　分别描述可写输出缓冲区与只读输入缓冲区。模块接口保留规范规定的具体参数类型。
   相关条款见 `SWS_Platform_91001`、`91002`。

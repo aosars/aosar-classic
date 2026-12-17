@@ -61,7 +61,8 @@ pass on `host-three`, including independent Rx timers and update bits.
 [Mixed reception](rx-contract.md) covers immediate and deferred I-PDUs.
 Signal invalidation and all eight [receive filters](rx-contract.md#signal-filtering)
 support signed and unsigned 8-, 16-, 32- and 64-bit signals, including recovery
-after timeout.
+after timeout. Single-bit `BOOLEAN` signals support the six applicable
+filters on Classical CAN and CAN FD.
 [Tx update bits](tx-contract.md#transmit-update-bits) cover all three clearing
 events at the Com boundary. Routed pull transmission and production Dem
 integration remain open.

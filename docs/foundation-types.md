@@ -44,7 +44,7 @@ types such as `long`.
   conditions. Avoid assuming a one-byte object or serializing its
   representation. See `SWS_Platform_00027`, `00034`, `00054` through `00056`.
 - **`float32`, `float64`** — Check IEEE 754 binary32 and binary64
-  representations. Initial reception handles integer signals only. See
+  representations. See
   `SWS_Platform_00041`, `00042`.
 - **`VoidPtr`, `ConstVoidPtr`** — Represent writable output and read-only
   input buffers respectively. Retain the specific parameter types in each

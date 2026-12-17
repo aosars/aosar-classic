@@ -513,6 +513,9 @@ uint8 Com_ReceiveSignal(Com_SignalIdType SignalId, void *SignalDataPtr)
     SchM_Exit_Com_RxSignal();
 
     switch (Com_RxSignalConfigs[SignalId].Type) {
+    case COM_BOOLEAN:
+        *(boolean *)SignalDataPtr = value != 0u;
+        break;
     case COM_UINT8:
         *(uint8 *)SignalDataPtr = (uint8)value;
         break;

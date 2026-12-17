@@ -74,7 +74,7 @@ void Com_ClearTxUpdateBits(PduIdType id);
 
 /**
  * @brief Replace one validated field without disturbing its neighbors.
- * @param[in] signal Validated integer signal within the I-PDU.
+ * @param[in] signal Validated signal within the I-PDU.
  * @param[in] value Value fitting the configured bit width.
  * @param[in,out] data Writable I-PDU image owned by the caller.
  */

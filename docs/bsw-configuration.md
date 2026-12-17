@@ -126,9 +126,9 @@ For a 64-bit field, `-1` sets all bits while `0xFFFFFFFF` sets only the
 low 32. Compare range limits using the signedness of the field.
 
 Initial, invalid and timeout values must fit the field without truncation.
-Store them in `Com_SignalValueType`
-with zero or sign extension to 64 bits. The application type determines
-how many bytes the signal services read or write.
+`COM_BOOLEAN` requires one bit and values of 0 or 1. Store values in
+`Com_SignalValueType` with zero or sign extension to 64 bits.
+Signal services read or write one object of the configured application type.
 
 [filter-limits]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=153
 [processing]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=160

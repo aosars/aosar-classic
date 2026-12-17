@@ -128,8 +128,9 @@ initial value and any pending sample.
 
 [Sign extension][sign] follows byte-order conversion and precedes invalid
 value handling and filtering. A 10-bit field containing `0x3FD` yields
-`-3`. A valid read copies the configured `uint8`, `sint8`, `uint16`, `sint16`,
-`uint32`, `sint32`, `uint64` or `sint64` and returns `E_OK`.
+`-3`. A valid read returns `E_OK` and copies a `boolean` or the configured
+integer type (`uint8`, `sint8`, `uint16`, `sint16`, `uint32`, `sint32`,
+`uint64` or `sint64`). Only the selected bit determines the boolean value.
 With detection off, an invalid or uninitialized direct read returns
 `COM_SERVICE_NOT_AVAILABLE` without writing output.
 Closing host ingress leaves signals readable. Under the
@@ -144,6 +145,10 @@ suppresses the normal callback and preserves published and pending data.
 The shared deadline reloads on I-PDU reception. A miss does not reload
 the signal's independent deadline.
 
+For `BOOLEAN`, [SWS_Com_CONSTR_00439][boolean-filter] permits six algorithms.
+Configuration rejects `NEW_IS_WITHIN` and `NEW_IS_OUTSIDE` for this type,
+even though both are valid for a one-bit integer.
+
 - `ALWAYS` passes every sample. `NEVER` drops every sample.
 - `MASKED_NEW_EQUALS_X` and `MASKED_NEW_DIFFERS_X` compare the masked
   value to `X`. `NEW_IS_WITHIN` includes both limits. `NEW_IS_OUTSIDE`
@@ -156,6 +161,7 @@ the signal's independent deadline.
   with `initialize = TRUE` also resets the comparison value. Adding a
   second active group changes neither.
 
+[boolean-filter]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=204
 [filter]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=26
 [history]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=27
 

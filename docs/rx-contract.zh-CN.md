@@ -90,8 +90,8 @@ DLC 9～15 在[经典 CAN][classic-dlc] 中均为 8 字节，在 [CAN FD][fd-dlc
 [ack]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=53
 
 字节序转换后先做[符号扩展][sign]，再处理无效值和过滤。10 位有符号字段 `0x3FD` 解码为 `-3`。
-有效读取按配置复制 `uint8`、`sint8`、`uint16`、`sint16`、`uint32`、`sint32`、
-`uint64` 或 `sint64`，返回 `E_OK`。
+有效读取按配置复制 `boolean`、`uint8`、`sint8`、`uint16`、`sint16`、`uint32`、`sint32`、
+`uint64` 或 `sint64`，返回 `E_OK`。布尔值仅由信号所在位决定。
 关闭开发检测后，未初始化或参数无效的直接读取返回
 `COM_SERVICE_NOT_AVAILABLE` 并保留输出。主机停收期间仍可读取。
 按[分组设计](com-groups.zh-CN.md#分组控制)，I-PDU 停止后读取返回 `COM_SERVICE_NOT_AVAILABLE`，
@@ -102,6 +102,9 @@ DLC 9～15 在[经典 CAN][classic-dlc] 中均为 8 字节，在 [CAN FD][fd-dlc
 两种模式均在收帧时逐次[过滤已更新的字段][filter]。未通过的样本不触发正常通知，
 不影响已发布值和待发布值。共享计时器随 I-PDU 接收重载，过滤未通过时不重载独立计时器。
 
+[SWS_Com_CONSTR_00439][boolean-filter] 允许 `BOOLEAN` 使用六种算法。
+配置校验拒绝该类型的 `NEW_IS_WITHIN` 和 `NEW_IS_OUTSIDE`，一位整数仍可使用这两种算法。
+
 - `ALWAYS` 全部放行，`NEVER` 全部丢弃。
 - `MASKED_NEW_EQUALS_X` 和 `MASKED_NEW_DIFFERS_X` 将掩码后的值与 `X` 比较。
   `NEW_IS_WITHIN` 包含两个端点，`NEW_IS_OUTSIDE` 排除两个端点。
@@ -111,6 +114,7 @@ DLC 9～15 在[经典 CAN][classic-dlc] 中均为 8 字节，在 [CAN FD][fd-dlc
 - `ONE_EVERY_N` 从零计数，先比较偏移再递增。I-PDU 每次转为活动时重置计数，
   仅在 `initialize = TRUE` 时同时重置比较基准。增加第二个活动组不改变两者。
 
+[boolean-filter]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=204
 [filter]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=26
 [history]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=27
 

@@ -108,6 +108,28 @@ static void test_network_order_and_incomplete_read(void)
     TEST_ASSERT_EQUAL_HEX16(0x1234u, value);
 }
 
+static void test_boolean_field(void)
+{
+    Com_SignalConfigType field = { 7u, 1u, COM_BIG_ENDIAN, COM_BOOLEAN, TRUE };
+    uint8 occupied = 0u;
+    uint8 data = 0x55u;
+
+    TEST_ASSERT_TRUE(Com_ReserveSignal(&field, 1u, &occupied));
+    TEST_ASSERT_EQUAL_HEX8(0x80u, occupied);
+    TEST_ASSERT_FALSE(Com_ReserveBit(7u, 1u, &occupied));
+    Com_PackSignal(&field, TRUE, &data);
+    TEST_ASSERT_EQUAL_HEX8(0xD5u, data);
+    Com_PackSignal(&field, FALSE, &data);
+    TEST_ASSERT_EQUAL_HEX8(0x55u, data);
+
+    occupied = 0u;
+    field.BitSize = 2u;
+    TEST_ASSERT_FALSE(Com_ReserveSignal(&field, 1u, &occupied));
+    field.BitSize = 1u;
+    field.InitialValue = 2u;
+    TEST_ASSERT_FALSE(Com_ReserveSignal(&field, 1u, &occupied));
+}
+
 static void test_integer_widths(void)
 {
     Com_SignalConfigType field = { 0u, 1u, COM_LITTLE_ENDIAN, COM_SINT8,
@@ -322,6 +344,7 @@ int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_network_order_and_incomplete_read);
+    RUN_TEST(test_boolean_field);
     RUN_TEST(test_integer_widths);
     RUN_TEST(test_32_bit_fields);
     RUN_TEST(test_64_bit_fields);

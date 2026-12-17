@@ -82,7 +82,7 @@ extern const Com_RxAckConfigType Com_RxAcks[COM_RX_SIGNAL_COUNT];
 
 #if COM_RX_FILTER == STD_ON
 /**
- * @brief ComFilterAlgorithm for integer signals.
+ * @brief Reception filter algorithms.
  * @see ECUC_Com_00146
  */
 typedef enum
@@ -126,7 +126,7 @@ extern const Com_RxFilterType Com_RxFilters[COM_RX_SIGNAL_COUNT];
 
 /**
  * @brief Validate Mask, X, Min or Max before truncating to ComBitSize.
- * @note The same limits apply to all integer signal types.
+ * @note The same limits apply to boolean and integer signals.
  * @see ECUC_Com_00235, ECUC_Com_00147, ECUC_Com_00318, ECUC_Com_00317
  */
 static inline boolean Com_FilterParameterFits(sint64 parameter)
@@ -145,9 +145,9 @@ static inline uint64 Com_FilterOrderKey(const Com_SignalConfigType *signal,
 }
 
 /** @brief Check the parameters after validating the signal width. */
-static inline boolean Com_ValidateRxFilter(Com_SignalIdType id)
+static inline boolean Com_ValidateRxFilter(const Com_SignalConfigType *signal,
+                                           const Com_RxFilterType *filter)
 {
-    const Com_RxFilterType *filter = &Com_RxFilters[id];
     switch (filter->Algorithm) {
     case COM_FILTER_ALWAYS:
     case COM_FILTER_NEVER:
@@ -160,7 +160,10 @@ static inline boolean Com_ValidateRxFilter(Com_SignalIdType id)
         return Com_FilterParameterFits(filter->Params.Masked.Mask);
     case COM_FILTER_NEW_IS_WITHIN:
     case COM_FILTER_NEW_IS_OUTSIDE: {
-        const Com_SignalConfigType *signal = &Com_RxSignalConfigs[id];
+        /* SWS_Com_CONSTR_00439 excludes both range filters for BOOLEAN. */
+        if (signal->Type == COM_BOOLEAN) {
+            return FALSE;
+        }
         const sint64 min = filter->Params.Range.Min;
         const sint64 max = filter->Params.Range.Max;
         return Com_FilterParameterFits(min) && Com_FilterParameterFits(max) &&
@@ -222,7 +225,7 @@ static inline boolean Com_ValidateRxInvalid(Com_SignalIdType id)
 #endif /* COM_RX_INVALID == STD_ON */
 
 #if COM_RX_DM == STD_ON
-/** @brief ComRxDataTimeoutAction for an integer signal. */
+/** @brief ComRxDataTimeoutAction for a received signal. */
 typedef enum
 {
     COM_RX_NONE,
@@ -336,7 +339,7 @@ static inline boolean Com_ValidateRxIPdu(const Com_RxIPduConfigType *config,
             return FALSE;
         }
 #if COM_RX_FILTER == STD_ON
-        if (!Com_ValidateRxFilter(id)) {
+        if (!Com_ValidateRxFilter(signal, &Com_RxFilters[id])) {
             return FALSE;
         }
 #endif /* COM_RX_FILTER == STD_ON */

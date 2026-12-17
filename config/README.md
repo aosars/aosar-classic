@@ -58,22 +58,25 @@ confirmation clears it. The default ECU has no Tx update bits.
 
 The Tx fields below wait for `FdByte` to trigger transmission.
 `FdTime`, `FdTimeTx`, `FdTicks` and `FdTicksTx` are unsigned.
-The other fields are signed.
+One-bit fields use `boolean`. The remaining fields are signed.
 
 | Direction | Signal | Start bit | Width | Byte order |
 | --- | --- | ---: | ---: | --- |
 | Rx | `StatusOffset` | 16 | 7 | Little |
+| Rx | `StatusReady` | 23 | 1 | Little |
 | Rx | `FdTime` | 131 | 64 | Little |
 | Rx | `FdBalance` | 211 | 64 | Big |
 | Rx | `FdTicks` | 323 | 32 | Little |
 | Rx | `FdPosition` | 363 | 32 | Big |
 | Rx | `FdDelta` | 459 | 10 | Big |
+| Rx | `FdReady` | 465 | 1 | Big |
 | Tx | `FdTimeTx` | 131 | 64 | Little |
 | Tx | `FdBalanceTx` | 211 | 64 | Big |
 | Tx | `FdTicksTx` | 323 | 32 | Little |
 | Tx | `FdPositionTx` | 363 | 32 | Big |
 | Tx | `FdTrim` | 496 | 7 | Little |
 | Tx | `FdDeltaTx` | 459 | 10 | Big |
+| Tx | `FdReadyTx` | 465 | 1 | Big |
 
 `CommandState` and `CommandValue` only update data. Transmit signal handles
 follow receive handles. Subtract `COM_RX_SIGNAL_COUNT` to index the transmit
@@ -177,7 +180,7 @@ Each receive I-PDU needs at least one individual signal.
 Signal groups remain unsupported. `FirstRef` and `SignalCount` select a range in
 `Com_RxSignalRefs`. Each handle appears once and indexes its definition
 and value independently of list order. The
-[host-three ECU](host-three/src/Com_Cfg.c) has eight Rx I-PDUs and 18 signals.
+[host-three ECU](host-three/src/Com_Cfg.c) has eight Rx I-PDUs and 20 signals.
 Its standard FD routes reuse Classical CAN IDs with `AOSAR_CAN_FD_FLAG` set.
 ID `0x123` requires at least four bytes and maps byte 3 to `FdStatusByte`.
 ID `0x456` requires 64 bytes. Bytes 62–63 hold little-endian `FdTailValue`.
@@ -185,8 +188,8 @@ Byte 59 carries the unmonitored `FdCounter`. Byte 60 carries `FdSample`
 with update bit 495 in byte 61. See [Rx deadlines](../docs/com-groups.md).
 
 - Configure [start bit, width, byte order, type and initial value][fields].
-  Use `uint8`, `sint8`, `uint16`, `sint16`, `uint32`, `sint32`, `uint64` or
-  `sint64`.
+  Use `boolean` for one bit. Integer types are `uint8`, `sint8`, `uint16`,
+  `sint16`, `uint32`, `sint32`, `uint64` or `sint64`.
   The width must be nonzero and the initial value must fit.
   Reject overlaps and widths exceeding the type
   ([SWS_Com_CONSTR_00102 and SWS_Com_CONSTR_00785][packing]).

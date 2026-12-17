@@ -91,6 +91,9 @@ uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr)
     const Com_TxSignalConfigType *signal = &Com_TxSignalConfigs[index];
     Com_SignalValueType value;
     switch (signal->Layout.Type) {
+    case COM_BOOLEAN:
+        value = *(const boolean *)SignalDataPtr ? 1u : 0u;
+        break;
     case COM_UINT8:
         value = *(const uint8 *)SignalDataPtr;
         break;

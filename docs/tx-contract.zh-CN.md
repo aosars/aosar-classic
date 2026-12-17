@@ -17,7 +17,8 @@ CAN FD 支持 1～64 字节。短帧也按配置的 CAN ID 选择格式。
 [已分组的 I-PDU](com-groups.zh-CN.md#分组控制) 需要显式启动。
 停止期间，有效写入仅更新缓冲区，返回 `COM_SERVICE_NOT_AVAILABLE`，不触发发送。
 
-写入时使用配置的整数类型。10 位有符号字段的取值范围为 −512 到 511。
+写入时使用配置的类型。`boolean` 只更新所在位，`TRUE` 写 1，`FALSE` 写 0。
+10 位有符号字段的取值范围为 −512 到 511。
 Com 只打包低 10 位，越界写入不改变 I-PDU。
 
 1. [`Com_SendSignal`][send] 返回 `E_OK` 表示 Com 接受更新。

@@ -14,7 +14,7 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 631 distinct entries cover 178 service, callback and scheduler definitions
+The 632 distinct entries cover 178 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
 The 50 bindings count each definition once, even with several instances.
@@ -22,14 +22,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Com | 215 | 58 | 19 | 133 | 20 | 0 | 57 | 0 | 5 |
+| Com | 216 | 58 | 19 | 134 | 20 | 0 | 57 | 0 | 5 |
 | PduR | 70 | 16 | 4 | 22 | 2 | 0 | 43 | 0 | 3 |
 | LSduR | 93 | 8 | 4 | 28 | 23 | 0 | 39 | 0 | 3 |
 | CanIf | 140 | 72 | 15 | 65 | 12 | 0 | 58 | 0 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 38 | 18 | 2 | 9 | 3 | 0 | 23 | 3 | 0 |
 | Shared | 39 | 0 | 0 | 15 | 16 | 0 | 6 | 2 | 0 |
-| Total | 631 | 178 | 50 | 289 | 83 | 0 | 233 | 8 | 18 |
+| Total | 632 | 178 | 50 | 290 | 83 | 0 | 233 | 8 | 18 |
 
 The CSV gives each requirement a status, the official PDF page and, where
 relevant, its interface, host symbol or ECUC name. The tables below summarize
@@ -58,7 +58,7 @@ the ECU tables represent all standard variants.
 | --- | --- | --- | --- |
 | C01 | P | [SWS_Com_00432][C01] | Lifecycle |
 | C02 | H | [SWS_Com_00194][C02] | Public status query |
-| C03 | H | [SWS_Com_CONSTR_00102][C03] | Integer field layout |
+| C03 | H | [SWS_Com_CONSTR_00102][C03] | Boolean and integer fields |
 | C04 | P | [SWS_Com_00007][C04] | Signal types and conversion |
 | C05 | H | [SWS_Com_00123][C05] | Immediate receive and read |
 | C06 | H | [SWS_Com_00398][C06] | Deferred receive and Rx deadline |
@@ -82,11 +82,11 @@ to zero. C02 exposes the lifecycle through `Com_GetStatus` and
 `Com_StatusType`. Tests check the state before initialization, after
 failure, after success and after deinitialization.
 
-[Layout tests][layout] cover signed and unsigned 8-, 16-, 32- and 64-bit
-integers, both byte orders and overlapping fields.
+[Layout tests][layout] cover single-bit booleans, signed and unsigned
+8-, 16-, 32- and 64-bit integers, both byte orders and overlapping fields.
 C05 updates only complete fields. Frames rejected by CanIf cannot exercise
 that branch in Com.
-Boolean, opaque, floating-point and dynamic data remain open.
+Opaque, floating-point and dynamic data remain open.
 
 [Transmission][comtx] takes one snapshot per triggered I-PDU per tick.
 `E_OK` from `Com_SendSignal` means the update was accepted. Only a successful
@@ -308,7 +308,7 @@ tables. They do not validate object-only reconfiguration.
 
 ## Recommended order
 
-1. Extend C04 and C15 to `BOOLEAN` with its restricted set of filters.
+1. Review floating-point conversion and filter restrictions in C04 and C15.
 2. Close D06 and S05 before multitasking or hardware acceptance. Revisit
    relevant N entries for each new variant, record applicable conditions,
    board and test results, and extend the matrix to unassessed clauses.

@@ -258,6 +258,12 @@ uint8 host_rx_read(Com_SignalIdType signal, uint64 *value)
     uint8 result;
     fixture.busy = TRUE;
     switch (Com_RxSignalConfigs[signal].Type) {
+    case COM_BOOLEAN: {
+        boolean flag;
+        result = Com_ReceiveSignal(signal, &flag);
+        *value = flag ? 1u : 0u;
+        break;
+    }
     case COM_UINT8: {
         uint8 byte;
         result = Com_ReceiveSignal(signal, &byte);

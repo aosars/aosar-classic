@@ -9,6 +9,8 @@
 #include "CanIf_Cfg.h"
 #include "Com.h"
 #include "Com_Cfg.h"
+#include "Com_Config.h"
+#include "Com_RxConfig.h"
 #include "ComStack_Types.h"
 #include "Dem.h"
 #include "SchM_Com.h"
@@ -331,6 +333,53 @@ static void test_immediate_filters(void)
     TEST_ASSERT_EQUAL_HEX8(0x7Bu, read_byte(ComConf_ComSignal_FdStatusByte));
     Com_RxIndication(ComConf_ComIPdu_ExtNodeIPdu, &pdu);
     TEST_ASSERT_EQUAL_HEX8(0u, read_byte(ComConf_ComSignal_ExtNodeByte));
+}
+
+static void test_boolean_filter_configuration(void)
+{
+    Com_SignalConfigType field = { 0u, 1u, COM_LITTLE_ENDIAN, COM_BOOLEAN,
+                                   FALSE };
+    Com_RxFilterType filter = { .Algorithm = COM_FILTER_NEW_IS_WITHIN,
+                                .Params.Range = { .Min = 0, .Max = 1 } };
+
+    /* SWS_Com_CONSTR_00439 restricts the type, independent of bit width. */
+    TEST_ASSERT_FALSE(Com_ValidateRxFilter(&field, &filter));
+    filter.Algorithm = COM_FILTER_NEW_IS_OUTSIDE;
+    TEST_ASSERT_FALSE(Com_ValidateRxFilter(&field, &filter));
+    field.Type = COM_UINT8;
+    TEST_ASSERT_TRUE(Com_ValidateRxFilter(&field, &filter));
+}
+
+static void test_boolean_filters(void)
+{
+    uint8 data[64] = { 0x5Au, [2] = 0x80u, [58] = 0x02u };
+    PduInfoType pdu = { data, NULL_PTR, 4u };
+    boolean ready = FALSE;
+
+    /* Mask and X both reduce to one bit. A miss preserves TRUE. */
+    Com_RxIndication(ComConf_ComIPdu_StatusIPdu, &pdu);
+    data[2] = 0x7Fu;
+    Com_RxIndication(ComConf_ComIPdu_StatusIPdu, &pdu);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignal(ComConf_ComSignal_StatusReady, &ready));
+    TEST_ASSERT_TRUE(ready);
+
+    /* A timeout restores FALSE. The same TRUE sample must pass again. */
+    pdu.SduLength = sizeof(data);
+    Com_RxIndication(ComConf_ComIPdu_FdTailIPdu, &pdu);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignal(ComConf_ComSignal_FdReady, &ready));
+    TEST_ASSERT_TRUE(ready);
+    tick(2u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignal(ComConf_ComSignal_FdReady, &ready));
+    TEST_ASSERT_FALSE(ready);
+    Com_RxIndication(ComConf_ComIPdu_FdTailIPdu, &pdu);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignal(ComConf_ComSignal_FdReady, &ready));
+    TEST_ASSERT_TRUE(ready);
 }
 
 static void test_signed_filters(void)
@@ -799,6 +848,8 @@ int main(void)
     RUN_TEST(test_invalid_notification);
     RUN_TEST(test_invalid_replacement);
     RUN_TEST(test_immediate_filters);
+    RUN_TEST(test_boolean_filter_configuration);
+    RUN_TEST(test_boolean_filters);
     RUN_TEST(test_signed_filters);
     RUN_TEST(test_32_bit_filters);
     RUN_TEST(test_64_bit_filters);
