@@ -183,7 +183,15 @@ static void test_autosar_node_detection(void)
 static void test_autosar_timeout_and_repeat_bit(void)
 {
     TEST_ASSERT_EQUAL_UINT8(E_OK, Nm_NetworkRequest(BODY));
-    tick(CanNm_MainFunction, 6u);
+    tick(CanNm_MainFunction, 3u);
+    expect_state(BODY, NM_STATE_REPEAT_MESSAGE, NM_MODE_NETWORK);
+    /* A second request must not extend Repeat Message or NM timeout. */
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Nm_NetworkRequest(BODY));
+    CanNm_MainFunction();
+    expect_state(BODY, NM_STATE_NORMAL_OPERATION, NM_MODE_NETWORK);
+    CanNm_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(0u, host_det_count());
+    CanNm_MainFunction();
     expect_state(BODY, NM_STATE_NORMAL_OPERATION, NM_MODE_NETWORK);
     TEST_ASSERT_EQUAL_UINT(1u, host_det_count());
     TEST_ASSERT_EQUAL_UINT8(CANNM_E_NETWORK_TIMEOUT,

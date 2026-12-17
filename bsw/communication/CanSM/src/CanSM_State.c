@@ -72,6 +72,8 @@ static void CanSM_BeginStep(CanSM_NetworkType *net, CanSM_PhaseType phase)
             controller->SleepAttempts = 0u;
         } else if (phase == CANSM_UP_NORMAL) {
             controller->SleepAttempts = 0u;
+        } else {
+            /* Keep the saved sleep attempts across intermediate steps. */
         }
 #endif /* CANSM_TRCV_SUPPORT == STD_ON */
         controller->Request = next;
@@ -479,6 +481,8 @@ static void CanSM_Start(CanSM_NetworkType *net)
         CanSM_EnterSilent(net);
     } else if (net->Requested == COMM_FULL_COMMUNICATION) {
         CanSM_EnterFull(net, FALSE);
+    } else {
+        /* CanSM_Advance handles NoCom through shutdown. */
     }
 }
 
@@ -513,6 +517,8 @@ static void CanSM_ValidateWakeup(CanSM_NetworkType *net)
                 net->Wake = CANSM_WAKE_WAIT;
             }
         }
+    } else {
+        /* Stay in CANSM_WAKE_WAIT until Full or a stop request arrives. */
     }
 }
 
@@ -589,6 +595,8 @@ static void CanSM_Recover(CanSM_NetworkType *net)
     } else if (net->Requested == COMM_FULL_COMMUNICATION) {
         net->Phase = CANSM_TX_OFF;
         CanSM_EnterFull(net, TRUE);
+    } else {
+        /* Leave NoCom to shutdown without re-enabling transmission. */
     }
 }
 

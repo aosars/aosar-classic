@@ -150,6 +150,8 @@ static inline boolean Com_ValidateTxMode(const Com_TxModeConfigType *mode,
         }
     } else if (mode->RepetitionPeriodTicks != 0u) {
         return FALSE;
+    } else {
+        /* With repetitions disabled, only base mode timing remains. */
     }
 
     switch (mode->Mode) {

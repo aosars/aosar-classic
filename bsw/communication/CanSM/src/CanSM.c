@@ -236,6 +236,8 @@ Std_ReturnType CanSM_StopWakeupSource(NetworkHandleType network)
         net->Wake = CANSM_WAKE_IDLE;
     } else if (net->Wake != CANSM_WAKE_IDLE) {
         net->Wake = CANSM_WAKE_STOP;
+    } else {
+        /* A repeated stop must not start another shutdown. */
     }
     return E_OK;
 }

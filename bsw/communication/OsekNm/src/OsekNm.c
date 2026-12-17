@@ -160,6 +160,8 @@ Std_ReturnType OsekNm_NetworkRequest(NetworkHandleType nmChannelHandle)
         OsekNm_Join(id);
     } else if (channel->State == NM_STATE_READY_SLEEP) {
         channel->State = NM_STATE_NORMAL_OPERATION;
+    } else {
+        /* Keep the schedule in effect after cancelling sleep. */
     }
     return E_OK;
 }
@@ -261,7 +263,11 @@ void OsekNm_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
             OsekNm_Prepare(TxPduId);
         } else if ((sent & OSEKNM_RING) != 0u) {
             channel->SleepOffered = TRUE;
+        } else {
+            /* Other opcodes cannot advance sleep negotiation. */
         }
+    } else {
+        /* Normal traffic and cancelled sleep offers need no handshake. */
     }
 }
 

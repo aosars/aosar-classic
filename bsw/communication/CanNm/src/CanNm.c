@@ -129,6 +129,8 @@ Std_ReturnType CanNm_NetworkRequest(NetworkHandleType nmChannelHandle)
     } else if (channel->State == NM_STATE_READY_SLEEP) {
         channel->State = NM_STATE_NORMAL_OPERATION;
         channel->Cycle = 0u;
+    } else {
+        /* Leave the active channel's timers unchanged. */
     }
     return E_OK;
 }
@@ -245,6 +247,8 @@ void CanNm_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
     } else if (channel->State != NM_STATE_BUS_SLEEP &&
                channel->State != NM_STATE_PREPARE_BUS_SLEEP) {
         channel->Timeout = Nm_Channels[TxPduId].Timing.Can.Timeout;
+    } else {
+        /* A late confirmation must not rearm the timeout during sleep. */
     }
 }
 
