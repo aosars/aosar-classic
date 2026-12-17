@@ -129,7 +129,7 @@ initial value and any pending sample.
 [Sign extension][sign] follows byte-order conversion and precedes invalid
 value handling and filtering. A 10-bit field containing `0x3FD` yields
 `-3`. A valid read copies the configured `uint8`, `sint8`, `uint16`, `sint16`,
-`uint32` or `sint32` and returns `E_OK`.
+`uint32`, `sint32`, `uint64` or `sint64` and returns `E_OK`.
 With detection off, an invalid or uninitialized direct read returns
 `COM_SERVICE_NOT_AVAILABLE` without writing output.
 Closing host ingress leaves signals readable. Under the

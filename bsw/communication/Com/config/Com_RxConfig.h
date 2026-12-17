@@ -20,6 +20,10 @@
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 
+#if COM_RX_FILTER == STD_ON
+#include <stdint.h>
+#endif /* COM_RX_FILTER == STD_ON */
+
 #if COM_RX_DM == STD_ON && COM_IPDU_GROUP_COUNT == 0u
 #error "Reception monitoring requires at least one I-PDU group"
 #endif /* COM_RX_DM == STD_ON && COM_IPDU_GROUP_COUNT == 0u */
@@ -101,13 +105,14 @@ typedef struct
     {
         struct
         {
-            uint32 Mask; /**< Bits retained for comparison. */
-            uint32 X;    /**< Reference for the masked new value. */
+            /* -1 and UINT32_MAX differ above bit 31. */
+            sint64 Mask; /**< Bits retained for comparison. */
+            sint64 X;    /**< Reference for the masked new value. */
         } Masked;        /**< Parameters for bitwise tests. */
         struct
         {
-            uint32 Min; /**< Inclusive lower limit. */
-            uint32 Max; /**< Inclusive upper limit. */
+            sint64 Min; /**< Inclusive lower limit. */
+            sint64 Max; /**< Inclusive upper limit. */
         } Range;        /**< Limits for interval tests. */
         struct
         {
@@ -118,6 +123,16 @@ typedef struct
 } Com_RxFilterType;
 
 extern const Com_RxFilterType Com_RxFilters[COM_RX_SIGNAL_COUNT];
+
+/**
+ * @brief Validate Mask, X, Min or Max before truncating to ComBitSize.
+ * @note The same limits apply to all integer signal types.
+ * @see ECUC_Com_00235, ECUC_Com_00147, ECUC_Com_00318, ECUC_Com_00317
+ */
+static inline boolean Com_FilterParameterFits(sint64 parameter)
+{
+    return parameter >= INT32_MIN && parameter <= (sint64)UINT32_MAX;
+}
 
 /* Bias the sign bit to order two's-complement fields as unsigned keys.
  * Apply the same truncation to limits and samples (SWS_Com_00866). */
@@ -136,15 +151,21 @@ static inline boolean Com_ValidateRxFilter(Com_SignalIdType id)
     switch (filter->Algorithm) {
     case COM_FILTER_ALWAYS:
     case COM_FILTER_NEVER:
+        return TRUE;
     case COM_FILTER_MASKED_NEW_EQUALS_X:
     case COM_FILTER_MASKED_NEW_DIFFERS_X:
+        return Com_FilterParameterFits(filter->Params.Masked.Mask) &&
+               Com_FilterParameterFits(filter->Params.Masked.X);
     case COM_FILTER_MASKED_NEW_DIFFERS_MASKED_OLD:
-        return TRUE;
+        return Com_FilterParameterFits(filter->Params.Masked.Mask);
     case COM_FILTER_NEW_IS_WITHIN:
     case COM_FILTER_NEW_IS_OUTSIDE: {
         const Com_SignalConfigType *signal = &Com_RxSignalConfigs[id];
-        return Com_FilterOrderKey(signal, filter->Params.Range.Min) <=
-               Com_FilterOrderKey(signal, filter->Params.Range.Max);
+        const sint64 min = filter->Params.Range.Min;
+        const sint64 max = filter->Params.Range.Max;
+        return Com_FilterParameterFits(min) && Com_FilterParameterFits(max) &&
+               Com_FilterOrderKey(signal, (uint64)min) <=
+                   Com_FilterOrderKey(signal, (uint64)max);
     }
     case COM_FILTER_ONE_EVERY_N:
         /* ECUC_Com_00312, SWS_Com_CONSTR_00535. */

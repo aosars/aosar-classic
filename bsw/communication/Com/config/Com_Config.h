@@ -76,7 +76,9 @@ typedef enum
     COM_SINT8,
     COM_SINT16,
     COM_UINT32,
-    COM_SINT32
+    COM_SINT32,
+    COM_UINT64,
+    COM_SINT64
 } Com_SignalType;
 
 /** @brief Network byte order, independent of the CPU byte order. */
@@ -112,6 +114,9 @@ static inline uint8 Com_TypeWidth(Com_SignalType type)
     case COM_UINT32:
     case COM_SINT32:
         return 32u;
+    case COM_UINT64:
+    case COM_SINT64:
+        return 64u;
     default:
         return 0u;
     }
@@ -120,7 +125,8 @@ static inline uint8 Com_TypeWidth(Com_SignalType type)
 /** @brief Whether the field needs sign extension on reception. */
 static inline boolean Com_IsSigned(Com_SignalType type)
 {
-    return type == COM_SINT8 || type == COM_SINT16 || type == COM_SINT32;
+    return type == COM_SINT8 || type == COM_SINT16 || type == COM_SINT32 ||
+           type == COM_SINT64;
 }
 
 /** @brief A nonzero validated width never shifts by the storage width. */

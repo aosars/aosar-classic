@@ -164,6 +164,38 @@ static void test_32_bit_fields(void)
     TEST_ASSERT_FALSE(Com_ReserveSignal(&field, sizeof(data), empty));
 }
 
+static void test_64_bit_fields(void)
+{
+    Com_SignalConfigType field = { 0u, 64u, COM_LITTLE_ENDIAN, COM_UINT64,
+                                   UINT64_MAX };
+    uint8 occupied[9] = { 0u };
+    uint8 data[8] = { 0u };
+    const uint8 expected[] = { 0xEFu, 0xCDu, 0xABu, 0x89u,
+                               0x67u, 0x45u, 0x23u, 0x01u };
+
+    /* A 65-bit field would fit the buffer but exceeds the application type. */
+    field.BitSize = 65u;
+    TEST_ASSERT_FALSE(Com_ReserveSignal(&field, sizeof(occupied), occupied));
+    field.BitSize = 64u;
+    TEST_ASSERT_TRUE(Com_ReserveSignal(&field, sizeof(data), occupied));
+    TEST_ASSERT_EQUAL_HEX64(UINT64_MAX, Com_FieldMask(&field));
+    Com_PackSignal(&field, UINT64_C(0x0123456789ABCDEF), data);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, data, sizeof(data));
+
+    field.BitSize = 63u;
+    TEST_ASSERT_FALSE(Com_ValueFits(&field, UINT64_MAX));
+    field.Type = COM_SINT64;
+    const uint64 sign = UINT64_C(1) << 62u;
+    TEST_ASSERT_TRUE(Com_ValueFits(&field, sign - 1u));
+    TEST_ASSERT_FALSE(Com_ValueFits(&field, sign));
+    TEST_ASSERT_EQUAL_INT64(-INT64_C(4611686018427387904),
+                            Com_SignedValue(Com_FieldValue(&field, sign)));
+    field.BitSize = 64u;
+    TEST_ASSERT_EQUAL_INT64(
+        INT64_MIN, Com_SignedValue(Com_FieldValue(&field, sign << 1u)));
+    TEST_ASSERT_EQUAL_INT64(INT64_MAX, Com_SignedValue(INT64_MAX));
+}
+
 static void test_invalid_signal_layouts(void)
 {
     const Com_RxIPduConfigType overlap = { { 2u, 0u, 2u }, COM_IMMEDIATE };
@@ -292,6 +324,7 @@ int main(void)
     RUN_TEST(test_network_order_and_incomplete_read);
     RUN_TEST(test_integer_widths);
     RUN_TEST(test_32_bit_fields);
+    RUN_TEST(test_64_bit_fields);
     RUN_TEST(test_invalid_signal_layouts);
     RUN_TEST(test_tx_deadline_configuration);
     RUN_TEST(test_pull_clears_only_after_copy);

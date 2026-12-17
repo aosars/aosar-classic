@@ -127,7 +127,7 @@ static void test_reception_during_tx_offline_and_pending_write(void)
                                     data,
                                     sizeof(data) };
     Aosar_HostCanFrameType frame;
-    sint64 value = 0u;
+    uint64 value = 0u;
 
     TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetPduMode(0u, CANIF_TX_OFFLINE));
     TEST_ASSERT_TRUE(host_rx_resume());

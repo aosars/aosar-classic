@@ -432,6 +432,56 @@ static void test_32_bit_filters(void)
     TEST_ASSERT_EQUAL_HEX32(0x80000001u, ticks);
 }
 
+static void test_64_bit_filters(void)
+{
+    uint8 data[64] = { [16] = 0xF8u, [24] = 0x07u, [26] = 0x08u };
+    const PduInfoType pdu = { data, NULL_PTR, sizeof(data) };
+    const PduIdType id = ComConf_ComIPdu_FdTailIPdu;
+    uint64 timestamp = 0u;
+    sint64 balance = 0;
+
+    /* A mask of -1 covers all 64 bits. X = UINT32_MAX only sets 32. */
+    memset(&data[17], 0xFF, 7u);
+    Com_RxIndication(id, &pdu);
+    data[20] = 0x07u;
+    memset(&data[21], 0, 4u);
+    /* The range includes both INT32_MIN and UINT32_MAX. Neither
+     * endpoint may displace the pending INT64_MIN sample. */
+    memset(&data[26], 0xFF, 4u);
+    data[30] = 0xF8u;
+    Com_RxIndication(id, &pdu);
+    memset(&data[26], 0, 4u);
+    data[30] = 0x0Fu;
+    memset(&data[31], 0xFF, 4u);
+    Com_RxIndication(id, &pdu);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignal(ComConf_ComSignal_FdTime, &timestamp));
+    TEST_ASSERT_EQUAL_HEX64(UINT64_MAX, timestamp);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignal(ComConf_ComSignal_FdBalance, &balance));
+    TEST_ASSERT_EQUAL_INT64(INT64_MIN, balance);
+
+    /* UINT64_MAX - 1 is invalid. UINT32_MAX + 1 passes NEW_IS_OUTSIDE. */
+    data[16] = 0xF0u;
+    memset(&data[17], 0xFF, 7u);
+    data[24] = 0x07u;
+    data[30] = 0x10u;
+    memset(&data[31], 0, 4u);
+    Com_RxIndication(id, &pdu);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignal(ComConf_ComSignal_FdTime, &timestamp));
+    TEST_ASSERT_EQUAL_HEX64(0u, timestamp);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignal(ComConf_ComSignal_FdBalance, &balance));
+    TEST_ASSERT_EQUAL_INT64(INT64_C(4294967296), balance);
+    tick(2u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignal(ComConf_ComSignal_FdTime, &timestamp));
+    TEST_ASSERT_EQUAL_HEX64(UINT64_C(0x8000000000000001), timestamp);
+}
+
 static void test_filtered_battery_fields(void)
 {
     uint8 data[] = { 0xF5u, 0x3Fu, 0x7Eu };
@@ -751,6 +801,7 @@ int main(void)
     RUN_TEST(test_immediate_filters);
     RUN_TEST(test_signed_filters);
     RUN_TEST(test_32_bit_filters);
+    RUN_TEST(test_64_bit_filters);
     RUN_TEST(test_filtered_battery_fields);
     RUN_TEST(test_fd_filter_history);
     RUN_TEST(test_fd_filter_period);

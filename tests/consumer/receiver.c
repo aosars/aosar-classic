@@ -115,12 +115,13 @@ int receiver_start(void)
     /* Silent still receives FD. A matching Classical ID must stay untouched. */
     const Can_HwType mailbox = { AOSAR_CAN_FD_FLAG | 0x456u, 0u,
                                  CANIF_CONTROLLER_ID };
-    uint8 data[64] = { [1] = 0xAAu,  [45] = 0x08u, [57] = 0x0Fu,
+    uint8 data[64] = { [1] = 0xAAu,  [24] = 0x04u, [45] = 0x08u, [57] = 0x0Fu,
                        [58] = 0xF4u, [62] = 0x34u, [63] = 0x12u };
     const PduInfoType pdu = { data, NULL_PTR, sizeof(data) };
     uint16 tail = 0u;
     sint16 delta = 0;
     sint32 position = 0;
+    uint64 timestamp = 0u;
     CanIf_RxIndication(&mailbox, &pdu);
     data[63] = 0u;
     if (Com_ReceiveSignal(ComConf_ComSignal_FdTailValue, &tail) != E_OK ||
@@ -131,8 +132,9 @@ int receiver_start(void)
     if (Com_ReceiveSignal(ComConf_ComSignal_FdTailValue, &tail) != E_OK ||
         Com_ReceiveSignal(ComConf_ComSignal_FdDelta, &delta) != E_OK ||
         Com_ReceiveSignal(ComConf_ComSignal_FdPosition, &position) != E_OK ||
-        position != INT32_MIN || delta != -3 || tail != 0x1234u ||
-        !signals_match(0u, 0u, 0x42u)) {
+        Com_ReceiveSignal(ComConf_ComSignal_FdTime, &timestamp) != E_OK ||
+        timestamp != (UINT64_C(1) << 63u) || position != INT32_MIN ||
+        delta != -3 || tail != 0x1234u || !signals_match(0u, 0u, 0x42u)) {
         fputs("Unexpected initial signal values\n", stderr);
         return 1;
     }
@@ -179,11 +181,13 @@ int receiver_send_fd(void)
 {
     const sint8 trim = -1;
     const uint32 ticks = 0x80000000u;
+    const sint64 balance = INT64_MIN;
     const uint8 last = 0xA5u;
     Aosar_HostCanFrameType frame;
 
     if (Com_SendSignal(ComConf_ComSignal_FdTrim, &trim) != E_OK ||
-        Com_SendSignal(ComConf_ComSignal_FdTicksTx, &ticks) != E_OK) {
+        Com_SendSignal(ComConf_ComSignal_FdTicksTx, &ticks) != E_OK ||
+        Com_SendSignal(ComConf_ComSignal_FdBalanceTx, &balance) != E_OK) {
         return 1;
     }
 
@@ -215,7 +219,8 @@ int receiver_send_fd(void)
         return 1;
     }
     for (unsigned i = 0u; i < 62u; ++i) {
-        if (frame.Data[i] != (i == 44u ? 0x04u : 0u)) {
+        const uint8 expected = i == 26u ? 0x08u : (i == 44u ? 0x04u : 0u);
+        if (frame.Data[i] != expected) {
             return 1;
         }
     }

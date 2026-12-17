@@ -85,7 +85,7 @@ Two Tx groups share a CAN FD I-PDU.
 | GRP-02 | Restart with `FALSE` retains data, `TRUE` restores initial values. |
 | GRP-03 | Starting a second group leaves active data and deadlines intact. |
 | GRP-04 | Rx continues until the last group stops, then ignores new data. |
-| GRP-05 | Stopped reads copy 8/16/32-bit values and report unavailable. |
+| GRP-05 | Stopped reads copy 8/16/32/64-bit values and report unavailable. |
 | GRP-06 | Stopped writes report unavailable. Restart sends no stale request. |
 | GRP-07 | Tx stop clears pending work. Ignore confirmations while stopped. |
 | GRP-08 | After reinit all groups are stopped. No notifications remain. |

@@ -120,12 +120,17 @@ Set `HasInvalidValue` and `InvalidValue` on Tx signals. With
 On `host-three`, set `COM_RX_FILTER` to `STD_ON` to enable it. `Com_RxFilters`
 selects one algorithm per signal. Omitted entries pass all samples.
 Use a period of at least two and an offset smaller than the period.
-Range limits use the signedness of the field after truncation. Masked
-comparisons use the field bits only. Initial, invalid and timeout values
-must fit the field without truncation. Store them in `Com_SignalValueType`
+Validate [`Mask`, `X`, `Min` and `Max`][filter-limits] against
+−2147483648 through 4294967295 before taking the low `ComBitSize` bits.
+For a 64-bit field, `-1` sets all bits while `0xFFFFFFFF` sets only the
+low 32. Compare range limits using the signedness of the field.
+
+Initial, invalid and timeout values must fit the field without truncation.
+Store them in `Com_SignalValueType`
 with zero or sign extension to 64 bits. The application type determines
 how many bytes the signal services read or write.
 
+[filter-limits]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=153
 [processing]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=160
 
 [Com groups](com-groups.md) use `Com_IpduGroups` and `Com_IpduGroupMembers`.

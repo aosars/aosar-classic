@@ -96,11 +96,16 @@ FD 数据段 2 Mbit/s。仅将数据段改为 4 Mbit/s 可在线完成。切到 
 [接收过滤](rx-contract.zh-CN.md#信号过滤)默认关闭。
 在 `host-three` 中将 `COM_RX_FILTER` 设为 `STD_ON` 即可启用。
 `Com_RxFilters` 按信号选择算法，省略的条目默认放行。周期至少为 2，偏移须小于周期。
-范围上下限按位宽截断后，依据信号类型做有符号或无符号比较。掩码比较只使用字段内的位。
+先校验[`Mask`、`X`、`Min` 和 `Max`][filter-limits] 在 −2147483648 至 4294967295
+范围内，再取低 `ComBitSize` 位。对于 64 位字段，`-1` 的所有位均为 1，
+`0xFFFFFFFF` 仅低 32 位为 1。
+范围比较遵循字段的有符号或无符号类型。
+
 初值、无效值和超时替代值必须能直接用该字段表示，
 并以 `Com_SignalValueType` 保存。无符号值补零至 64 位，有符号值做符号扩展。
 信号接口按应用类型读写相应字节数。
 
+[filter-limits]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=153
 [processing]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=160
 
 [Com 分组](com-groups.zh-CN.md)使用 `Com_IpduGroups` 和 `Com_IpduGroupMembers` 两张只读表。

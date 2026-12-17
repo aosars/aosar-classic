@@ -56,19 +56,19 @@ const Com_RxIPduConfigType Com_RxIPdus[] = {
         .SignalProcessing = COM_IMMEDIATE,
     },
     [ComConf_ComIPdu_FdTailIPdu] = {
-        .Layout = { .Length = 64u, .FirstRef = 7u, .SignalCount = 6u },
+        .Layout = { .Length = 64u, .FirstRef = 7u, .SignalCount = 8u },
         .SignalProcessing = COM_DEFERRED,
     },
     [ComConf_ComIPdu_ExtGroupIPdu] = {
-        .Layout = { .Length = 1u, .FirstRef = 13u, .SignalCount = 1u },
+        .Layout = { .Length = 1u, .FirstRef = 15u, .SignalCount = 1u },
         .SignalProcessing = COM_IMMEDIATE,
     },
     [ComConf_ComIPdu_ExtWindowIPdu] = {
-        .Layout = { .Length = 2u, .FirstRef = 14u, .SignalCount = 1u },
+        .Layout = { .Length = 2u, .FirstRef = 16u, .SignalCount = 1u },
         .SignalProcessing = COM_IMMEDIATE,
     },
     [ComConf_ComIPdu_ExtNodeIPdu] = {
-        .Layout = { .Length = 3u, .FirstRef = 15u, .SignalCount = 1u },
+        .Layout = { .Length = 3u, .FirstRef = 17u, .SignalCount = 1u },
         .SignalProcessing = COM_IMMEDIATE,
     }
 };
@@ -80,6 +80,7 @@ const Com_SignalIdType Com_RxSignalRefs[] = {
     ComConf_ComSignal_FdStatusByte,  ComConf_ComSignal_FdTailValue,
     ComConf_ComSignal_FdSample,      ComConf_ComSignal_FdCounter,
     ComConf_ComSignal_FdDelta,       ComConf_ComSignal_FdTicks,
+    ComConf_ComSignal_FdTime,        ComConf_ComSignal_FdBalance,
     ComConf_ComSignal_FdPosition,    ComConf_ComSignal_ExtGroupByte,
     ComConf_ComSignal_ExtWindowByte, ComConf_ComSignal_ExtNodeByte,
 };
@@ -112,6 +113,14 @@ const Com_SignalConfigType Com_RxSignalConfigs[] = {
     [ComConf_ComSignal_FdStatusByte] = {
         .BitPosition = 24u, .BitSize = 8u, .Endianness = COM_LITTLE_ENDIAN,
         .Type = COM_UINT8, .InitialValue = 0u,
+    },
+    [ComConf_ComSignal_FdTime] = {
+        .BitPosition = 131u, .BitSize = 64u, .Endianness = COM_LITTLE_ENDIAN,
+        .Type = COM_UINT64, .InitialValue = 0u,
+    },
+    [ComConf_ComSignal_FdBalance] = {
+        .BitPosition = 211u, .BitSize = 64u, .Endianness = COM_BIG_ENDIAN,
+        .Type = COM_SINT64, .InitialValue = 0u,
     },
     [ComConf_ComSignal_FdTicks] = {
         .BitPosition = 323u, .BitSize = 32u, .Endianness = COM_LITTLE_ENDIAN,
@@ -166,6 +175,14 @@ const Com_RxFilterType Com_RxFilters[COM_RX_SIGNAL_COUNT] = {
         .Algorithm = COM_FILTER_MASKED_NEW_DIFFERS_X,
         .Params.Masked = { .Mask = 0xFFu, .X = 0x7Eu },
     },
+    [ComConf_ComSignal_FdTime] = {
+        .Algorithm = COM_FILTER_MASKED_NEW_DIFFERS_X,
+        .Params.Masked = { .Mask = -1, .X = UINT32_MAX },
+    },
+    [ComConf_ComSignal_FdBalance] = {
+        .Algorithm = COM_FILTER_NEW_IS_OUTSIDE,
+        .Params.Range = { .Min = INT32_MIN, .Max = UINT32_MAX },
+    },
     [ComConf_ComSignal_FdTicks] = {
         .Algorithm = COM_FILTER_MASKED_NEW_DIFFERS_MASKED_OLD,
         .Params.Masked = { .Mask = 0x80000000u },
@@ -176,7 +193,7 @@ const Com_RxFilterType Com_RxFilters[COM_RX_SIGNAL_COUNT] = {
     },
     [ComConf_ComSignal_FdDelta] = {
         .Algorithm = COM_FILTER_NEW_IS_WITHIN,
-        .Params.Range = { .Min = (uint32)-100, .Max = 100u },
+        .Params.Range = { .Min = -100, .Max = 100u },
     },
     [ComConf_ComSignal_BatteryState] = {
         .Algorithm = COM_FILTER_NEW_IS_WITHIN,
@@ -208,6 +225,9 @@ const Com_RxFilterType Com_RxFilters[COM_RX_SIGNAL_COUNT] = {
 #endif /* COM_RX_FILTER == STD_ON */
 
 const Com_RxInvalidConfigType Com_RxInvalid[COM_RX_SIGNAL_COUNT] = {
+    [ComConf_ComSignal_FdTime] = {
+        .Action = COM_INVALID_REPLACE, .InvalidValue = UINT64_MAX - 1u,
+    },
     [ComConf_ComSignal_FdTicks] = {
         .Action = COM_INVALID_REPLACE, .InvalidValue = 0xFFFFFFFEu,
     },
@@ -234,6 +254,10 @@ const Com_RxInvalidConfigType Com_RxInvalid[COM_RX_SIGNAL_COUNT] = {
 /* The shared battery timer uses the two independent minima, 10 and 5.
  * The FD sample has its own timer and update bit in byte 61. */
 const Com_RxPolicyType Com_RxPolicies[COM_RX_SIGNAL_COUNT] = {
+    [ComConf_ComSignal_FdTime] = {
+        .TimeoutTicks = 3u, .Action = COM_RX_SUBSTITUTE,
+        .SubstituteValue = UINT64_C(0x8000000000000001),
+    },
     [ComConf_ComSignal_FdTicks] = {
         .TimeoutTicks = 3u, .Action = COM_RX_SUBSTITUTE,
         .SubstituteValue = 0x80000001u,
@@ -304,7 +328,7 @@ const Com_TxIPduConfigType Com_TxIPdus[] = {
         .TimeoutTicks = 3u,
     },
     [ComConf_ComIPdu_FdData] = {
-        .Layout = { .Length = 64u, .FirstRef = 3u, .SignalCount = 5u },
+        .Layout = { .Length = 64u, .FirstRef = 3u, .SignalCount = 7u },
         .PduRId = PduRConf_PduRSrcPdu_FdData,
         .ClearUpdateBit = COM_CLEAR_ON_CONFIRMATION,
         .FirstTimeoutTicks = 5u,
@@ -317,6 +341,7 @@ const Com_SignalIdType Com_TxSignalRefs[] = {
     ComConf_ComSignal_CommandValue, ComConf_ComSignal_FdByte,
     ComConf_ComSignal_FdTrim,       ComConf_ComSignal_FdDeltaTx,
     ComConf_ComSignal_FdTicksTx,    ComConf_ComSignal_FdPositionTx,
+    ComConf_ComSignal_FdTimeTx,     ComConf_ComSignal_FdBalanceTx,
 };
 
 #if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
@@ -365,6 +390,24 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
         },
         .TransferProperty = COM_PENDING,
         .HasInvalidValue = TRUE, .InvalidValue = (Com_SignalValueType)-64,
+    },
+    [ComConf_ComSignal_FdTimeTx - COM_RX_SIGNAL_COUNT] = {
+        .Layout = {
+            .BitPosition = 131u, .BitSize = 64u,
+            .Endianness = COM_LITTLE_ENDIAN,
+            .Type = COM_UINT64, .InitialValue = 0u,
+        },
+        .TransferProperty = COM_PENDING,
+        .HasInvalidValue = TRUE, .InvalidValue = UINT64_MAX - 1u,
+    },
+    [ComConf_ComSignal_FdBalanceTx - COM_RX_SIGNAL_COUNT] = {
+        .Layout = {
+            .BitPosition = 211u, .BitSize = 64u,
+            .Endianness = COM_BIG_ENDIAN,
+            .Type = COM_SINT64, .InitialValue = 0u,
+        },
+        .TransferProperty = COM_PENDING,
+        .HasInvalidValue = TRUE, .InvalidValue = (Com_SignalValueType)INT64_MIN,
     },
     [ComConf_ComSignal_FdTicksTx - COM_RX_SIGNAL_COUNT] = {
         .Layout = {

@@ -318,8 +318,9 @@ static boolean Com_PassesRxFilter(Com_SignalIdType id,
         /* Only the field bits participate, including for negative values
          * whose sign extension sets higher bits (SWS_Com_00866). */
         const uint64 mask = Com_FieldMask(&Com_RxSignalConfigs[id]);
-        const uint64 masked = value & filter->Params.Masked.Mask & mask;
-        const boolean equal = masked == (filter->Params.Masked.X & mask);
+        const uint64 masked = value & (uint64)filter->Params.Masked.Mask & mask;
+        const boolean equal =
+            masked == ((uint64)filter->Params.Masked.X & mask);
         return filter->Algorithm == COM_FILTER_MASKED_NEW_EQUALS_X ? equal
                                                                    : !equal;
     }
@@ -327,7 +328,7 @@ static boolean Com_PassesRxFilter(Com_SignalIdType id,
         const uint64 changed = (value ^ state->Change.OldValue) &
                                Com_FieldMask(&Com_RxSignalConfigs[id]);
         if (!state->Change.TimedOut &&
-            (changed & filter->Params.Masked.Mask) == 0u) {
+            (changed & (uint64)filter->Params.Masked.Mask) == 0u) {
             return FALSE;
         }
         state->Change.OldValue = value;
@@ -339,8 +340,9 @@ static boolean Com_PassesRxFilter(Com_SignalIdType id,
         const Com_SignalConfigType *signal = &Com_RxSignalConfigs[id];
         const uint64 key = Com_FilterOrderKey(signal, value);
         const boolean within =
-            Com_FilterOrderKey(signal, filter->Params.Range.Min) <= key &&
-            key <= Com_FilterOrderKey(signal, filter->Params.Range.Max);
+            Com_FilterOrderKey(signal, (uint64)filter->Params.Range.Min) <=
+                key &&
+            key <= Com_FilterOrderKey(signal, (uint64)filter->Params.Range.Max);
         return filter->Algorithm == COM_FILTER_NEW_IS_WITHIN ? within : !within;
     }
     case COM_FILTER_ONE_EVERY_N: {
@@ -519,6 +521,12 @@ uint8 Com_ReceiveSignal(Com_SignalIdType SignalId, void *SignalDataPtr)
         break;
     case COM_UINT32:
         *(uint32 *)SignalDataPtr = (uint32)value;
+        break;
+    case COM_UINT64:
+        *(uint64 *)SignalDataPtr = value;
+        break;
+    case COM_SINT64:
+        *(sint64 *)SignalDataPtr = Com_SignedValue(value);
         break;
     case COM_SINT32:
         *(sint32 *)SignalDataPtr = (sint32)Com_SignedValue(value);

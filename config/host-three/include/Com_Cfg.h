@@ -91,7 +91,7 @@
 #define ComConf_ComIPdu_ExtNodeIPdu   7u
 
 /** @brief Signal storage and application handles. */
-#define COM_RX_SIGNAL_COUNT              16u
+#define COM_RX_SIGNAL_COUNT              18u
 #define ComConf_ComSignal_StatusByte     1u
 #define ComConf_ComSignal_WheelByte      2u
 #define ComConf_ComSignal_BatteryByte    0u
@@ -108,6 +108,8 @@
 #define ComConf_ComSignal_FdDelta        13u
 #define ComConf_ComSignal_FdTicks        14u
 #define ComConf_ComSignal_FdPosition     15u
+#define ComConf_ComSignal_FdTime         16u
+#define ComConf_ComSignal_FdBalance      17u
 
 /** @brief Transmit I-PDUs indexed by local confirmation handle. */
 #define COM_TX_IPDU_COUNT       2u
@@ -115,7 +117,7 @@
 #define ComConf_ComIPdu_FdData  1u
 
 /** @brief Application transmit handles follow the receive range. */
-#define COM_TX_SIGNAL_COUNT            8u
+#define COM_TX_SIGNAL_COUNT            10u
 #define ComConf_ComSignal_CommandState (COM_RX_SIGNAL_COUNT + 0u)
 #define ComConf_ComSignal_CommandValue (COM_RX_SIGNAL_COUNT + 1u)
 #define ComConf_ComSignal_CommandByte  (COM_RX_SIGNAL_COUNT + 2u)
@@ -124,5 +126,7 @@
 #define ComConf_ComSignal_FdDeltaTx    (COM_RX_SIGNAL_COUNT + 5u)
 #define ComConf_ComSignal_FdTicksTx    (COM_RX_SIGNAL_COUNT + 6u)
 #define ComConf_ComSignal_FdPositionTx (COM_RX_SIGNAL_COUNT + 7u)
+#define ComConf_ComSignal_FdTimeTx     (COM_RX_SIGNAL_COUNT + 8u)
+#define ComConf_ComSignal_FdBalanceTx  (COM_RX_SIGNAL_COUNT + 9u)
 
 #endif /* COM_CFG_H */

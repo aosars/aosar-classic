@@ -100,6 +100,12 @@ uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr)
     case COM_UINT32:
         value = *(const uint32 *)SignalDataPtr;
         break;
+    case COM_UINT64:
+        value = *(const uint64 *)SignalDataPtr;
+        break;
+    case COM_SINT64:
+        value = (Com_SignalValueType)(*(const sint64 *)SignalDataPtr);
+        break;
     case COM_SINT32:
         value = (Com_SignalValueType)(*(const sint32 *)SignalDataPtr);
         break;
