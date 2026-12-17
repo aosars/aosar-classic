@@ -239,6 +239,8 @@ typedef struct
 {
     uint32 FirstRef;    /**< Index of the first signal reference. */
     uint32 SignalCount; /**< Number of references in the group. */
+    uint8 ArrayStart;   /**< First I-PDU byte in the serialized group. */
+    uint8 ArrayLength;  /**< Zero selects shadow access. */
 } Com_SignalGroupConfigType;
 
 /** @brief Resolve a validated reference once at initialization. */
@@ -418,6 +420,42 @@ static inline boolean Com_ReserveIPduSignal(const Com_SignalConfigType *signal,
         return Com_ReserveSignal(signal, maximum, occupied);
     }
     return Com_ReserveSignal(signal, minimum, occupied);
+}
+
+/** @brief Record only members with a fixed, nonempty wire representation. */
+static inline boolean Com_ReserveArrayMember(const Com_SignalConfigType *field,
+                                             PduLengthType length, uint8 *bits)
+{
+    return field->Type != COM_UINT8_DYN &&
+           (field->Array == NULL_PTR || field->Array->Length != 0u) &&
+           Com_ReserveSignal(field, length, bits);
+}
+
+/**
+ * @brief Require exclusive ownership of the exact byte span.
+ * @note Holes are payload too. No other signal or update bit may occupy them.
+ * @see SWS_Com_00841
+ */
+static inline boolean
+Com_ValidateArrayLayout(const Com_SignalGroupConfigType *group, boolean shadow,
+                        const uint8 *members, const uint8 *occupied,
+                        PduLengthType length)
+{
+    const uint32 start = group->ArrayStart;
+    const uint32 end = start + group->ArrayLength;
+    if (shadow) {
+        return start == 0u && end == 0u;
+    }
+    if (end == start || end > length || (members[start] & 1u) == 0u ||
+        (members[end - 1u] & 0x80u) == 0u) {
+        return FALSE;
+    }
+    for (uint32 i = 0u; i < length; ++i) {
+        if (members[i] != (i >= start && i < end ? occupied[i] : 0u)) {
+            return FALSE;
+        }
+    }
+    return TRUE;
 }
 
 #endif /* COM_CONFIG_H */

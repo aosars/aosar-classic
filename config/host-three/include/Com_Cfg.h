@@ -73,14 +73,14 @@
 
 /** @brief Directional groups with shared receive and transmit members. */
 #define COM_IPDU_GROUP_COUNT              4u
-#define COM_IPDU_GROUP_REF_COUNT          8u
+#define COM_IPDU_GROUP_REF_COUNT          10u
 #define ComConf_ComIPduGroup_VehicleRx    0u
 #define ComConf_ComIPduGroup_BatteryRx    1u
 #define ComConf_ComIPduGroup_VehicleTx    2u
 #define ComConf_ComIPduGroup_DiagnosticTx 3u
 
 /** @brief Receive I-PDUs selected by PduR. */
-#define COM_RX_IPDU_COUNT             9u
+#define COM_RX_IPDU_COUNT             10u
 #define ComConf_ComIPdu_StatusIPdu    2u
 #define ComConf_ComIPdu_WheelIPdu     0u
 #define ComConf_ComIPdu_BatteryIPdu   1u
@@ -90,17 +90,24 @@
 #define ComConf_ComIPdu_ExtWindowIPdu 6u
 #define ComConf_ComIPdu_ExtNodeIPdu   7u
 #define ComConf_ComIPdu_FdStreamIPdu  8u
+#define ComConf_ComIPdu_FdPageIPdu    9u
 
 /** @brief Signal groups use receive handles first, then transmit handles. */
-#define COM_RX_SIGNAL_GROUP_COUNT         1u
-#define COM_TX_SIGNAL_GROUP_COUNT         1u
+#define COM_ENABLE_SIGNAL_GROUP_ARRAY_API STD_ON
+#define COM_RX_SHADOW_COUNT               1u
+#define COM_TX_SHADOW_COUNT               1u
+#define COM_RX_SIGNAL_GROUP_COUNT         2u
+#define COM_TX_SIGNAL_GROUP_COUNT         2u
 #define COM_RX_MAX_GROUP_SIGNALS          3u
 #define ComConf_ComSignalGroup_FdRecord   0u
-#define ComConf_ComSignalGroup_FdRecordTx 1u
+#define ComConf_ComSignalGroup_FdPage     1u
+#define ComConf_ComSignalGroup_FdRecordTx 2u
+#define ComConf_ComSignalGroup_FdPageTx   3u
+#define COM_FD_PAGE_LENGTH                62u
 
 /** @brief Signal storage and application handles. */
-#define COM_RX_ARRAY_BYTES               143u
-#define COM_RX_SIGNAL_COUNT              29u
+#define COM_RX_ARRAY_BYTES               267u
+#define COM_RX_SIGNAL_COUNT              33u
 #define ComConf_ComSignal_StatusByte     1u
 #define ComConf_ComSignal_WheelByte      2u
 #define ComConf_ComSignal_BatteryByte    0u
@@ -130,33 +137,42 @@
 #define ComConf_ComSignal_FdCount        26u
 #define ComConf_ComSignal_FdTag          27u
 #define ComConf_ComSignal_FdMode         28u
+#define ComConf_ComSignal_FdPageSeq      29u
+#define ComConf_ComSignal_FdPageFlags    30u
+#define ComConf_ComSignal_FdPageTag      31u
+#define ComConf_ComSignal_FdPageCode     32u
 
 /** @brief Transmit I-PDUs indexed by local confirmation handle. */
-#define COM_TX_IPDU_COUNT          3u
+#define COM_TX_IPDU_COUNT          4u
 #define ComConf_ComIPdu_Command    0u
 #define ComConf_ComIPdu_FdData     1u
 #define ComConf_ComIPdu_FdStreamTx 2u
+#define ComConf_ComIPdu_FdPageTx   3u
 
 /** @brief Application transmit handles follow the receive range. */
-#define COM_TX_SIGNAL_COUNT            19u
-#define ComConf_ComSignal_CommandState (COM_RX_SIGNAL_COUNT + 0u)
-#define ComConf_ComSignal_CommandValue (COM_RX_SIGNAL_COUNT + 1u)
-#define ComConf_ComSignal_CommandByte  (COM_RX_SIGNAL_COUNT + 2u)
-#define ComConf_ComSignal_FdByte       (COM_RX_SIGNAL_COUNT + 3u)
-#define ComConf_ComSignal_FdTrim       (COM_RX_SIGNAL_COUNT + 4u)
-#define ComConf_ComSignal_FdDeltaTx    (COM_RX_SIGNAL_COUNT + 5u)
-#define ComConf_ComSignal_FdTicksTx    (COM_RX_SIGNAL_COUNT + 6u)
-#define ComConf_ComSignal_FdPositionTx (COM_RX_SIGNAL_COUNT + 7u)
-#define ComConf_ComSignal_FdTimeTx     (COM_RX_SIGNAL_COUNT + 8u)
-#define ComConf_ComSignal_FdBalanceTx  (COM_RX_SIGNAL_COUNT + 9u)
-#define ComConf_ComSignal_FdReadyTx    (COM_RX_SIGNAL_COUNT + 10u)
-#define ComConf_ComSignal_FdSpeedTx    (COM_RX_SIGNAL_COUNT + 11u)
-#define ComConf_ComSignal_FdDistanceTx (COM_RX_SIGNAL_COUNT + 12u)
-#define ComConf_ComSignal_FdRawTx      (COM_RX_SIGNAL_COUNT + 13u)
-#define ComConf_ComSignal_FdBlockTx    (COM_RX_SIGNAL_COUNT + 14u)
-#define ComConf_ComSignal_FdStreamTx   (COM_RX_SIGNAL_COUNT + 15u)
-#define ComConf_ComSignal_FdCountTx    (COM_RX_SIGNAL_COUNT + 16u)
-#define ComConf_ComSignal_FdTagTx      (COM_RX_SIGNAL_COUNT + 17u)
-#define ComConf_ComSignal_FdModeTx     (COM_RX_SIGNAL_COUNT + 18u)
+#define COM_TX_SIGNAL_COUNT             23u
+#define ComConf_ComSignal_CommandState  (COM_RX_SIGNAL_COUNT + 0u)
+#define ComConf_ComSignal_CommandValue  (COM_RX_SIGNAL_COUNT + 1u)
+#define ComConf_ComSignal_CommandByte   (COM_RX_SIGNAL_COUNT + 2u)
+#define ComConf_ComSignal_FdByte        (COM_RX_SIGNAL_COUNT + 3u)
+#define ComConf_ComSignal_FdTrim        (COM_RX_SIGNAL_COUNT + 4u)
+#define ComConf_ComSignal_FdDeltaTx     (COM_RX_SIGNAL_COUNT + 5u)
+#define ComConf_ComSignal_FdTicksTx     (COM_RX_SIGNAL_COUNT + 6u)
+#define ComConf_ComSignal_FdPositionTx  (COM_RX_SIGNAL_COUNT + 7u)
+#define ComConf_ComSignal_FdTimeTx      (COM_RX_SIGNAL_COUNT + 8u)
+#define ComConf_ComSignal_FdBalanceTx   (COM_RX_SIGNAL_COUNT + 9u)
+#define ComConf_ComSignal_FdReadyTx     (COM_RX_SIGNAL_COUNT + 10u)
+#define ComConf_ComSignal_FdSpeedTx     (COM_RX_SIGNAL_COUNT + 11u)
+#define ComConf_ComSignal_FdDistanceTx  (COM_RX_SIGNAL_COUNT + 12u)
+#define ComConf_ComSignal_FdRawTx       (COM_RX_SIGNAL_COUNT + 13u)
+#define ComConf_ComSignal_FdBlockTx     (COM_RX_SIGNAL_COUNT + 14u)
+#define ComConf_ComSignal_FdStreamTx    (COM_RX_SIGNAL_COUNT + 15u)
+#define ComConf_ComSignal_FdCountTx     (COM_RX_SIGNAL_COUNT + 16u)
+#define ComConf_ComSignal_FdTagTx       (COM_RX_SIGNAL_COUNT + 17u)
+#define ComConf_ComSignal_FdModeTx      (COM_RX_SIGNAL_COUNT + 18u)
+#define ComConf_ComSignal_FdPageSeqTx   (COM_RX_SIGNAL_COUNT + 19u)
+#define ComConf_ComSignal_FdPageFlagsTx (COM_RX_SIGNAL_COUNT + 20u)
+#define ComConf_ComSignal_FdPageTagTx   (COM_RX_SIGNAL_COUNT + 21u)
+#define ComConf_ComSignal_FdPageCodeTx  (COM_RX_SIGNAL_COUNT + 22u)
 
 #endif /* COM_CFG_H */

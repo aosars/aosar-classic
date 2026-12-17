@@ -578,6 +578,124 @@ static void test_signal_group_commit(void)
     TEST_ASSERT_EQUAL_HEX8(0xFEu, frame.Data[49]);
 }
 
+static void test_signal_group_array(void)
+{
+    const Com_SignalGroupIdType tx = ComConf_ComSignalGroup_FdPageTx;
+    const Com_SignalGroupIdType rx = ComConf_ComSignalGroup_FdPage;
+    const uint8 seq = 0xA7u;
+    uint8 page[COM_FD_PAGE_LENGTH];
+    uint8 out[COM_FD_PAGE_LENGTH + 2u];
+    uint8 pulled[64];
+    PduInfoType pdu = { pulled, NULL_PTR, sizeof(pulled) };
+    Aosar_HostCanFrameType frame;
+
+    for (uint8 i = 0u; i < sizeof(page); ++i) {
+        page[i] = (uint8)(0x40u + i);
+    }
+    TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
+                            Com_SendSignalGroupArray(tx, page));
+    Com_IpduGroupStart(ComConf_ComIPduGroup_VehicleTx, FALSE);
+    tick(1u);
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_TriggerTransmit(ComConf_ComIPdu_FdPageTx, &pdu));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(page, &pulled[2], sizeof(page));
+
+    /* An independent field precedes the update bit and the array. */
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignal(ComConf_ComSignal_FdPageSeqTx, &seq));
+    page[1] = 0x81u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignalGroupArray(tx, page));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_TriggerTransmit(ComConf_ComIPdu_FdPageTx, &pdu));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(page, &pulled[2], sizeof(page));
+    memset(page, 0, sizeof(page));
+    tick(1u);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_HEX32(AOSAR_CAN_FD_FLAG | 0x424u, frame.CanId);
+    TEST_ASSERT_EQUAL_UINT8(64u, frame.Length);
+    TEST_ASSERT_EQUAL_HEX8(seq, frame.Data[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x80u, frame.Data[1]);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(pulled, frame.Data, sizeof(pulled));
+
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_TriggerTransmit(ComConf_ComIPdu_FdPageTx, &pdu));
+    TEST_ASSERT_EQUAL_HEX8(0u, pulled[1]);
+    Com_IpduGroupStop(ComConf_ComIPduGroup_VehicleTx);
+    Com_IpduGroupStart(ComConf_ComIPduGroup_VehicleTx, TRUE);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_TriggerTransmit(ComConf_ComIPdu_FdPageTx, &pdu));
+    TEST_ASSERT_EACH_EQUAL_HEX8(0u, &pulled[4], sizeof(pulled) - 4u);
+
+    const host_can_frame incoming = { { 0x424u, 0u, CANIF_CONTROLLER_ID },
+                                      HOST_CAN_FD,
+                                      15u,
+                                      frame.Data,
+                                      sizeof(frame.Data) };
+    Com_IpduGroupStart(ComConf_ComIPduGroup_VehicleRx, TRUE);
+    TEST_ASSERT_TRUE(host_rx_inject(&incoming));
+    memcpy(page, &frame.Data[2], sizeof(page));
+    memset(frame.Data, 0, sizeof(frame.Data));
+    memset(out, 0xCC, sizeof(out));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignalGroupArray(rx, &out[1]));
+    TEST_ASSERT_EQUAL_HEX8(0x12u, out[1]);
+    TEST_ASSERT_EQUAL_HEX8(0x34u, out[2]);
+    TEST_ASSERT_TRUE(host_comm_tick(Com_MainFunctionRx_Host));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignalGroupArray(rx, &out[1]));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(page, &out[1], sizeof(page));
+    TEST_ASSERT_EQUAL_HEX8(0xCCu, out[0]);
+    TEST_ASSERT_EQUAL_HEX8(0xCCu, out[sizeof(out) - 1u]);
+}
+
+static void test_signal_group_array_access(void)
+{
+    const Com_SignalGroupIdType tx = ComConf_ComSignalGroup_FdPageTx;
+    const Com_SignalGroupIdType rx = ComConf_ComSignalGroup_FdPage;
+    uint8 page[COM_FD_PAGE_LENGTH] = { [5] = 0x9Au };
+    Aosar_HostCanFrameType frame;
+    Com_IpduGroupStart(ComConf_ComIPduGroup_VehicleTx, TRUE);
+    Com_IpduGroupStart(ComConf_ComIPduGroup_VehicleRx, TRUE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignalGroupArray(tx, page));
+#if COM_DEV_ERROR_DETECT == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE, Com_SendSignalGroup(tx));
+    TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
+                            Com_ReceiveSignalGroup(rx));
+    TEST_ASSERT_EQUAL_UINT8(
+        COM_SERVICE_NOT_AVAILABLE,
+        Com_SendSignalGroupArray(ComConf_ComSignalGroup_FdRecordTx, page));
+    TEST_ASSERT_EQUAL_UINT8(
+        COM_SERVICE_NOT_AVAILABLE,
+        Com_ReceiveSignalGroupArray(ComConf_ComSignalGroup_FdRecord, page));
+    TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
+                            Com_SendSignalGroupArray(tx, NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
+                            Com_ReceiveSignalGroupArray(rx, NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT8(
+        COM_SERVICE_NOT_AVAILABLE,
+        Com_SendSignal(ComConf_ComSignal_FdPageFlagsTx, page));
+    TEST_ASSERT_EQUAL_UINT8(
+        COM_SERVICE_NOT_AVAILABLE,
+        Com_InvalidateSignal(ComConf_ComSignal_FdPageFlagsTx));
+    TEST_ASSERT_EQUAL_UINT8(
+        COM_SERVICE_NOT_AVAILABLE,
+        Com_ReceiveSignal(ComConf_ComSignal_FdPageFlags, page));
+#endif /* COM_DEV_ERROR_DETECT == STD_OFF */
+    /* Reject scalar access before entering Com, including with Det on. */
+    check_read(ComConf_ComSignal_FdPageCode, COM_SERVICE_NOT_AVAILABLE,
+               0xFFFFu);
+    /* Invalidating the last field preserves all gap bytes. */
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_InvalidateSignalGroup(tx));
+    tick(1u);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_HEX8(0xFEu, frame.Data[63]);
+    TEST_ASSERT_EQUAL_HEX8(0x9Au, frame.Data[7]);
+    Com_IpduGroupStop(ComConf_ComIPduGroup_VehicleRx);
+    TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
+                            Com_ReceiveSignalGroupArray(rx, page));
+    TEST_ASSERT_EQUAL_HEX8(0x12u, page[0]);
+    TEST_ASSERT_EACH_EQUAL_HEX8(0u, &page[2], sizeof(page) - 2u);
+}
+
 static void test_stopped_signal_group(void)
 {
     const Com_SignalGroupIdType group = ComConf_ComSignalGroup_FdRecordTx;
@@ -893,6 +1011,8 @@ int main(void)
     RUN_TEST(test_float_fd_round_trip);
     RUN_TEST(test_fixed_array_fd_round_trip);
     RUN_TEST(test_signal_group_commit);
+    RUN_TEST(test_signal_group_array);
+    RUN_TEST(test_signal_group_array_access);
     RUN_TEST(test_stopped_signal_group);
     RUN_TEST(test_dynamic_fd_round_trip);
     RUN_TEST(test_dynamic_group_control);

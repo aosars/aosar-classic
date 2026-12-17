@@ -160,6 +160,11 @@ even when stopped. Member reads use that snapshot until another capture
 or initialized restart. Readers share the shadow and must coordinate
 refreshes across a sequence of reads.
 
+`Com_ReceiveSignalGroupArray` copies the last published wire bytes under
+`RxSignal`. The caller supplies the full configured span, including gaps.
+Stopped reads still copy those bytes and return `COM_SERVICE_NOT_AVAILABLE`.
+Initialization and replacement pack the configured values and zero gaps.
+
 ### Signal filtering
 
 [Filter each updated field][filter] on arrival in both modes. A miss

@@ -5,7 +5,7 @@
 
 [默认手写表](host/src/)和 [YAML 草案](examples/host-rx.yaml)描述相同的两条接收路由。
 运行 `cmake --workflow --preset host-three` 验证[另一套手写配置](host-three/)。
-五条标准 ID 和三条扩展 ID 路由通往 Com，另有两个经典 CAN [网络管理通道](../docs/network-management.zh-CN.md)。
+七条标准 ID 和三条扩展 ID 路由通往 Com，另有两个经典 CAN [网络管理通道](../docs/network-management.zh-CN.md)。
 它们共用一个 HRH，LSduR 输入句柄均与 CanIf 过滤表下标不同。
 
 [CanIf 过滤表](host-three/src/CanIf_Cfg.c)默认精确匹配。掩码模式下，`MaskOrUpper` 选择编码 ID 中参与比较的位。
@@ -20,8 +20,9 @@
 若该 ID 优先命中其他规则，应为这条路由选取能单独命中的测试 ID。
 
 默认 ECU 未分组。[host-three](host-three/src/Com_Cfg.c) 中，`VehicleRx` 控制
-`BatteryIPdu`、`FdTailIPdu` 和 `FdStreamIPdu`，`BatteryRx` 也包含 `BatteryIPdu`。
-`VehicleTx` 控制 `Command`、`FdData` 和 `FdStreamTx`，`DiagnosticTx` 也包含 `FdData`。
+`BatteryIPdu`、`FdTailIPdu`、`FdStreamIPdu` 和 `FdPageIPdu`。
+`VehicleTx` 控制 `Command`、`FdData`、`FdStreamTx` 和 `FdPageTx`。
+`BatteryRx` 也包含 `BatteryIPdu`，`DiagnosticTx` 也包含 `FdData`。
 在 `Com_Init` 后[启动所需组](../docs/com-groups.zh-CN.md#分组控制)。
 
 默认 ECU 全部采用 `COM_IMMEDIATE`。`host-three` 对 `VehicleRx` 成员
@@ -43,12 +44,16 @@
 | `host-three` | Command | `0x421` | 1 | `CommandByte` |
 | `host-three` | FdData | `0x422` (FD) | 1 | `FdByte` |
 | `host-three` | FdStreamTx | `0x423` (FD) | 1 | `FdStreamTx` |
+| `host-three` | FdPageTx | `0x424` (FD) | 1 | `FdPageTx` |
 
 `0x423` 收发共用一字节前缀，位 7 为更新位。`FdStreamTx` 和 `FdStream`
 从字节 1 开始，最多 63 字节。接收长度包含 CAN FD 填充。
 
 `host-three` 的 `FdByte` 位于字节 63，其[更新位](../docs/tx-contract.zh-CN.md#发送更新位)
 为第 503 位（字节 62 的 `0x80`），成功确认后清零。默认 ECU 未配置发送更新位。
+
+`0x424` 上的 `FdPageTx` 和 `FdPage` 覆盖字节 2–63。字节 0 为序号，位 15 为更新位。
+大端 `uint16` 从字节 2 开始，标签位于字节 40，标志位于字节 63。整组复制含空隙的 62 字节。
 
 `FdRecordTx` 也可触发 `FdData`，对应接收组 `FdRecord` 位于 `FdTailIPdu`。
 组更新位为位 0。成员包括从位 4 开始的 12 位计数、字节 2 处的单字节数组和从位 392
@@ -158,7 +163,7 @@ ECU 校验器核对跨层路径覆盖，各模块检查本层引用。
 [ECUC_Com_00518][refs] 允许一个 I-PDU 引用零个或多个信号。主机要求每个接收 I-PDU
 至少有一个独立信号或组成员。`FirstRef` 和 `SignalCount` 指定
 `Com_RxSignalRefs` 中的引用范围。每个句柄恰好出现一次，按句柄索引定义和值，与引用顺序无关。
-[host-three 配置](host-three/src/Com_Cfg.c)有九个接收 I-PDU 和 29 个信号。
+[host-three 配置](host-three/src/Com_Cfg.c)有十个接收 I-PDU 和 33 个信号。
 两条标准 FD 路由与经典帧共用 ID，通过 `AOSAR_CAN_FD_FLAG` 区分。`0x123` 至少需要 4 字节，
 将偏移 3 的字节映射到 `FdStatusByte`。`0x456` 要求 64 字节，
 将偏移 62、63 的字节按小端映射到 `FdTailValue`。

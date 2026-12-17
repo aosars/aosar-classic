@@ -17,10 +17,14 @@ CAN FD 支持 1～64 字节。短帧也按配置的 CAN ID 选择格式。
 [已分组的 I-PDU](com-groups.zh-CN.md#分组控制) 需要显式启动。
 停止期间，有效写入仅更新缓冲区，返回 `COM_SERVICE_NOT_AVAILABLE`，不触发发送。
 
-[信号组][shadow]的成员写入和单成员无效化只更新影子缓冲区。
+使用[影子缓冲区][shadow]时，成员写入和单成员无效化只更新缓冲区。
 `Com_SendSignalGroup` 在 `TxIPdu` 独占区内一次性提交全部成员、设置组更新位并应用组触发策略。
 `Com_InvalidateSignalGroup` 先写入已配置的成员无效值，再提交整组。同帧其他字段保持最新值。
 多个写入方须串行执行从成员写入到整组提交的完整序列。
+
+`Com_SendSignalGroupArray` 在 `TxIPdu` 内按报文顺序复制整段字节，保留空隙内容，
+并应用相同的更新位和触发策略。返回后可立即复用输入。启用数组访问的组禁止单独访问成员或操作影子缓冲区。
+整组无效化保留空隙内容。
 
 [shadow]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=54
 

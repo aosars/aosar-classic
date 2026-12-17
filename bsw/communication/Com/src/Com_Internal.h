@@ -140,8 +140,10 @@ extern PduIdType Com_TxOwners[COM_TX_SIGNAL_COUNT];
 #if COM_TX_SIGNAL_GROUP_COUNT > 0u
 /** @brief One-based shadow index per local Tx signal. Zero is standalone. */
 extern uint16 Com_TxGroupOf[COM_TX_SIGNAL_COUNT];
-extern Com_ImageType Com_TxShadows[COM_TX_SIGNAL_GROUP_COUNT];
 #endif /* COM_TX_SIGNAL_GROUP_COUNT > 0u */
+#if COM_TX_SHADOW_COUNT > 0u
+extern Com_ImageType Com_TxShadows[COM_TX_SHADOW_COUNT];
+#endif /* COM_TX_SHADOW_COUNT > 0u */
 
 /**
  * @brief Clear the update bits of a validated transmit I-PDU.

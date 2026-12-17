@@ -6,7 +6,7 @@ English | [简体中文](README.zh-CN.md) |
 
 The [default tables](host/src/) and [YAML draft](examples/host-rx.yaml)
 describe the same two receive routes. Run `cmake --workflow --preset host-three`
-to check a [second handwritten ECU](host-three/). One HRH serves five standard
+to check a [second handwritten ECU](host-three/). One HRH serves seven standard
 and three extended routes to Com, plus two Classical CAN
 [NM channels](../docs/network-management.md). LSduR input handles differ from
 CanIf filter indices.
@@ -25,8 +25,8 @@ The [route test](../tests/integration/test_config_rx.c) injects each base ID
 or lower bound. If another rule wins there, choose a test ID unique to the route.
 
 The default ECU is ungrouped. In [host-three](host-three/src/Com_Cfg.c),
-`VehicleRx` controls `BatteryIPdu`, `FdTailIPdu` and `FdStreamIPdu`.
-`VehicleTx` controls `Command`, `FdData` and `FdStreamTx`.
+`VehicleRx` controls `BatteryIPdu`, `FdTailIPdu`, `FdStreamIPdu` and `FdPageIPdu`.
+`VehicleTx` controls `Command`, `FdData`, `FdStreamTx` and `FdPageTx`.
 `BatteryRx` also owns `BatteryIPdu` and `DiagnosticTx` shares `FdData`.
 [Start the required groups](../docs/com-groups.md#group-control)
 after `Com_Init`.
@@ -53,6 +53,7 @@ Com I-PDU. A receive-only ECU can omit all transmit tables.
 | `host-three` | Command | `0x421` | 1 | `CommandByte` |
 | `host-three` | FdData | `0x422` (FD) | 1 | `FdByte` |
 | `host-three` | FdStreamTx | `0x423` (FD) | 1 | `FdStreamTx` |
+| `host-three` | FdPageTx | `0x424` (FD) | 1 | `FdPageTx` |
 
 On `0x423`, bit 7 of the one-byte prefix is the update bit.
 `FdStreamTx` and `FdStream` start at byte 1 and hold up to 63 bytes.
@@ -61,6 +62,10 @@ The received length includes CAN FD padding.
 In `host-three`, `FdByte` occupies byte 63. Bit 503 (mask `0x80` in byte 62)
 is its [update bit](../docs/tx-contract.md#transmit-update-bits). Successful
 confirmation clears it. The default ECU has no Tx update bits.
+
+On `0x424`, `FdPageTx` and `FdPage` span bytes 2–63. Byte 0 carries the
+sequence and bit 15 marks an update. The big-endian `uint16` starts at byte 2,
+the tag at byte 40 and the flags at byte 63. Copy all 62 bytes, gaps included.
 
 `FdRecordTx` also triggers `FdData`. Its peer `FdRecord` is in `FdTailIPdu`.
 Bit 0 marks the group. Its members are a 12-bit count at bit 4, a byte
@@ -196,7 +201,7 @@ Each receive I-PDU needs at least one standalone or grouped signal.
 `FirstRef` and `SignalCount` select a range in
 `Com_RxSignalRefs`. Each handle appears once and indexes its definition
 and value independently of list order. The
-[host-three ECU](host-three/src/Com_Cfg.c) has nine Rx I-PDUs and 29 signals.
+[host-three ECU](host-three/src/Com_Cfg.c) has ten Rx I-PDUs and 33 signals.
 Two FD routes reuse Classical CAN IDs with `AOSAR_CAN_FD_FLAG` set.
 ID `0x123` requires at least four bytes and maps byte 3 to `FdStatusByte`.
 ID `0x456` requires 64 bytes. Bytes 62–63 hold little-endian `FdTailValue`.

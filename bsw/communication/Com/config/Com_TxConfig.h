@@ -81,6 +81,10 @@ extern const Com_TxIPduConfigType Com_TxIPdus[];
 /** @brief Application signal handles grouped by transmit I-PDU. */
 extern const Com_SignalIdType Com_TxSignalRefs[];
 
+_Static_assert(COM_TX_SHADOW_COUNT <= COM_TX_SIGNAL_GROUP_COUNT &&
+                   (COM_ENABLE_SIGNAL_GROUP_ARRAY_API == STD_ON ||
+                    COM_TX_SHADOW_COUNT == COM_TX_SIGNAL_GROUP_COUNT),
+               "Invalid TX group access modes");
 #if COM_TX_SIGNAL_GROUP_COUNT > 0u
 extern const Com_SignalGroupConfigType
     Com_TxSignalGroups[COM_TX_SIGNAL_GROUP_COUNT];
@@ -184,15 +188,29 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
             group->FirstRef >= layout->FirstRef + layout->SignalCount) {
             continue;
         }
-        for (uint32 j = 1u; j < group->SignalCount; ++j) {
+        uint8 bits[COM_MAX_IPDU_LENGTH] = { 0u };
+        for (uint32 j = 0u; j < group->SignalCount; ++j) {
             const uint32 id = Com_TxSignalRefs[group->FirstRef + j];
             const Com_TxSignalConfigType *member =
                 &Com_TxSignalConfigs[id - COM_RX_SIGNAL_COUNT];
+            if (group->ArrayLength != 0u) {
+                const Com_SignalConfigType *field = &member->Layout;
+                if (!Com_ReserveArrayMember(field, layout->Length, bits)) {
+                    return FALSE;
+                }
+            }
+            if (j == 0u) {
+                continue;
+            }
             if (member->HasUpdateBit ||
                 member->TimeoutNotification != NULL_PTR ||
                 member->TransferProperty != COM_PENDING) {
                 return FALSE;
             }
+        }
+        if (!Com_ValidateArrayLayout(group, g + 1u <= COM_TX_SHADOW_COUNT, bits,
+                                     occupied, layout->Length)) {
+            return FALSE;
         }
     }
 #endif /* COM_TX_SIGNAL_GROUP_COUNT > 0u */

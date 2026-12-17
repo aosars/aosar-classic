@@ -491,6 +491,63 @@ static void test_signal_group_deadline(void)
     check_record(0u, 0u, 0u);
 }
 
+static void test_signal_group_array_publication(void)
+{
+    const Com_SignalGroupIdType group = ComConf_ComSignalGroup_FdPage;
+    const PduIdType id = ComConf_ComIPdu_FdPageIPdu;
+    const uint8 initial[COM_FD_PAGE_LENGTH] = { 0x12u, 0x34u };
+    uint8 out[COM_FD_PAGE_LENGTH];
+    uint8 data[64] = { [1] = 0x80u, [2] = 7u, [14] = 3u, [63] = 1u };
+    PduInfoType pdu = { data, NULL_PTR, sizeof(data) };
+    Com_RxIndication(id, &pdu);
+    data[14] = 8u;
+    data[40] = 0xACu;
+    Com_RxIndication(id, &pdu);
+    uint8 expected[COM_FD_PAGE_LENGTH];
+    memcpy(expected, &data[2], sizeof(expected));
+
+    /* A short frame, a filter miss and a clear update bit must leave the
+     * last complete pending image intact, including the gap at byte 14. */
+    data[14] = 0u;
+    pdu.SduLength = 63u;
+    Com_RxIndication(id, &pdu);
+    pdu.SduLength = sizeof(data);
+#if COM_RX_FILTER == STD_ON
+    data[63] = 0xDDu;
+    Com_RxIndication(id, &pdu);
+#endif /* COM_RX_FILTER == STD_ON */
+    data[1] = 0u;
+    data[63] = 7u;
+    Com_RxIndication(id, &pdu);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignalGroupArray(group, out));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, out, sizeof(out));
+    tick(2u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignalGroupArray(group, out));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(initial, out, sizeof(out));
+
+    data[1] = 0x80u;
+    Com_RxIndication(id, &pdu);
+    tick(1u);
+    memcpy(expected, &data[2], sizeof(expected));
+    data[14] = 0x19u;
+    Com_RxIndication(id, &pdu);
+    Com_IpduGroupStop(vehicle);
+    TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
+                            Com_ReceiveSignalGroupArray(group, out));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, out, sizeof(out));
+    Com_IpduGroupStart(vehicle, FALSE);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignalGroupArray(group, out));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, out, sizeof(out));
+
+    data[63] = 0xFEu;
+    Com_RxIndication(id, &pdu);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignalGroupArray(group, out));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(initial, out, sizeof(out));
+}
+
 static void test_dynamic_reception(void)
 {
     const Com_SignalIdType id = ComConf_ComSignal_FdStream;
@@ -1090,6 +1147,7 @@ int main(void)
     RUN_TEST(test_value_independent_filter_configuration);
     RUN_TEST(test_signal_group_snapshot);
     RUN_TEST(test_signal_group_deadline);
+    RUN_TEST(test_signal_group_array_publication);
     RUN_TEST(test_dynamic_reception);
     RUN_TEST(test_fixed_array_reception);
     RUN_TEST(test_float_filters);

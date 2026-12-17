@@ -120,7 +120,16 @@ FD 数据段 2 Mbit/s。仅将数据段改为 4 Mbit/s 可在线完成。切到 
 `Com_RxSignalGroups` 和 `Com_TxSignalGroups` 在同一 I-PDU 的引用表中选取连续成员。
 范围不能为空或重叠。首成员承载组更新位、回调、计时和传输策略。
 各成员的无效值可不同，处理动作须与首成员一致。`COM_RX_MAX_GROUP_SIGNALS`
-按最大接收组的成员数设置，至少为 1。每组独占一份按报文布局存储的影子缓冲区。
+按最大接收组的成员数设置，至少为 1。
+
+收发各自优先分配使用影子缓冲区的组句柄。两方向的组数分别由
+`COM_RX_SHADOW_COUNT` 和 `COM_TX_SHADOW_COUNT` 指定。
+`COM_ENABLE_SIGNAL_GROUP_ARRAY_API` 置 `STD_ON` 后可配置[数组访问][group-array]。
+`ArrayStart`、`ArrayLength` 指定定长成员按字节对齐的起点和跨度，与引用顺序无关。
+使用影子缓冲区时两项均为零。启用数组访问的组独占整段字节，空隙内也不得放其他信号或更新位，
+成员禁用范围过滤。`COM_RX_ARRAY_BYTES` 按整段长度计入一次，延迟接收计入两次。
+
+[group-array]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=56
 
 [filter-limits]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=153
 [processing]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=160

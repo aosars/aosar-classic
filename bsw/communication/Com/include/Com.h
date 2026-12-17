@@ -222,7 +222,7 @@ void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
 /**
  * @brief Read the published value or the last group snapshot.
  *
- * @param[in] SignalId Configured Com signal handle.
+ * @param[in] SignalId Receive handle outside serialized groups.
  * @param[out] SignalDataPtr Non-null, aligned pointer to one writable object
  *                           of the configured type. For UINT8_N provide a
  *                           buffer of at least ComSignalLength bytes.
@@ -260,7 +260,7 @@ uint8 Com_ReceiveDynSignal(Com_SignalIdType SignalId, void *SignalDataPtr,
 /**
  * @brief Write a standalone signal or stage a member in its group shadow.
  *
- * @param[in] SignalId Configured transmit signal handle.
+ * @param[in] SignalId Transmit handle outside serialized groups.
  * @param[in] SignalDataPtr Non-null, aligned pointer to the configured
  *                          type. UINT8_N reads exactly ComSignalLength
  *                          bytes. Input is borrowed until return.
@@ -295,7 +295,7 @@ uint8 Com_SendDynSignal(Com_SignalIdType SignalId, const void *SignalDataPtr,
 
 /**
  * @brief Write the invalid value to the I-PDU or group shadow.
- * @param[in] SignalId Configured transmit signal handle.
+ * @param[in] SignalId Transmit handle outside serialized groups.
  * @retval E_OK The invalid value was accepted.
  * @retval COM_SERVICE_NOT_AVAILABLE No invalid value, stopped I-PDU or invalid
  *         call. A stopped I-PDU buffers the value without triggering a send.
@@ -308,7 +308,7 @@ uint8 Com_InvalidateSignal(Com_SignalIdType SignalId);
 
 /**
  * @brief Atomically commit the group's shadow values and apply its trigger.
- * @param[in] SignalGroupId Transmit signal group handle.
+ * @param[in] SignalGroupId Transmit group configured for shadow access.
  * @retval E_OK Group committed.
  * @retval COM_SERVICE_NOT_AVAILABLE Invalid call or stopped I-PDU.
  *         Stopped I-PDUs retain the commit without triggering a send.
@@ -321,7 +321,7 @@ uint8 Com_SendSignalGroup(Com_SignalGroupIdType SignalGroupId);
 
 /**
  * @brief Snapshot the last published group for subsequent member reads.
- * @param[in] SignalGroupId Receive signal group handle.
+ * @param[in] SignalGroupId Receive group configured for shadow access.
  * @retval E_OK Snapshot updated.
  * @retval COM_SERVICE_NOT_AVAILABLE Invalid call or stopped I-PDU.
  *         Stopped I-PDUs still supply their last or initial values.
@@ -333,8 +333,42 @@ uint8 Com_SendSignalGroup(Com_SignalGroupIdType SignalGroupId);
  */
 uint8 Com_ReceiveSignalGroup(Com_SignalGroupIdType SignalGroupId);
 
+#if COM_ENABLE_SIGNAL_GROUP_ARRAY_API == STD_ON
 /**
- * @brief Set configured invalid members in the shadow and commit the group.
+ * @brief Commit the complete serialized group and apply its trigger.
+ * @param[in] SignalGroupId Transmit group configured for array access.
+ * @param[in] SignalGroupArrayPtr Non-null input of ArrayLength bytes in wire
+ *            order, including gaps. Borrowed until return.
+ * @retval E_OK Group committed.
+ * @retval COM_SERVICE_NOT_AVAILABLE Invalid call or stopped I-PDU.
+ *         Stopped I-PDUs retain the commit without requesting transmission.
+ * @note Asynchronous and reentrant.
+ * @warning Development detection stops the host on invalid arguments or
+ *          uninitialized access.
+ * @see SWS_Com_00851, SWS_Com_00852, SWS_Com_00853
+ */
+uint8 Com_SendSignalGroupArray(Com_SignalGroupIdType SignalGroupId,
+                               const uint8 *SignalGroupArrayPtr);
+
+/**
+ * @brief Copy one complete published group in wire order, including gaps.
+ * @param[in] SignalGroupId Receive group configured for array access.
+ * @param[out] SignalGroupArrayPtr Non-null buffer for ArrayLength bytes.
+ *             Invalid calls leave it unchanged.
+ * @retval E_OK Group copied.
+ * @retval COM_SERVICE_NOT_AVAILABLE Invalid call or stopped I-PDU.
+ *         Stopped I-PDUs still supply the last or initial bytes.
+ * @note Synchronous and reentrant.
+ * @warning Development detection stops the host on invalid arguments or
+ *          uninitialized access.
+ * @see SWS_Com_00854, SWS_Com_00855, SWS_Com_00856, SWS_Com_00857
+ */
+uint8 Com_ReceiveSignalGroupArray(Com_SignalGroupIdType SignalGroupId,
+                                  uint8 *SignalGroupArrayPtr);
+#endif /* COM_ENABLE_SIGNAL_GROUP_ARRAY_API == STD_ON */
+
+/**
+ * @brief Commit configured invalid members using the group access mode.
  * @param[in] SignalGroupId Transmit signal group handle.
  * @retval E_OK Group committed.
  * @retval COM_SERVICE_NOT_AVAILABLE No invalid member, stopped I-PDU or

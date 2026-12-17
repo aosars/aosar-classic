@@ -31,6 +31,7 @@ const PduIdType LSduR_RxDestinations[] = {
     [LSduRConf_LSduRPathSourcePdu_ExtNode] = PduRConf_PduRSrcPdu_ExtNodeRoute,
     [LSduRConf_LSduRPathSourcePdu_FdStreamRx] =
         PduRConf_PduRSrcPdu_FdStreamRoute,
+    [LSduRConf_LSduRPathSourcePdu_FdPageRx] = PduRConf_PduRSrcPdu_FdPageRoute,
 };
 
 _Static_assert(sizeof(LSduR_RxDestinations) ==
@@ -43,6 +44,7 @@ const PduIdType LSduR_TxDestinations[] = {
     [LSduRConf_LSduRPathSourcePdu_Command] = CanIfConf_CanIfTxPduCfg_Command,
     [LSduRConf_LSduRPathSourcePdu_FdData] = CanIfConf_CanIfTxPduCfg_FdData,
     [LSduRConf_LSduRPathSourcePdu_FdStream] = CanIfConf_CanIfTxPduCfg_FdStream,
+    [LSduRConf_LSduRPathSourcePdu_FdPage] = CanIfConf_CanIfTxPduCfg_FdPage,
 };
 
 const PduIdType LSduR_TxConfirmations[] = {
@@ -50,6 +52,7 @@ const PduIdType LSduR_TxConfirmations[] = {
     [LSduRConf_LSduRPathDestinationPdu_FdData] = PduRConf_PduRDestPdu_FdData,
     [LSduRConf_LSduRPathDestinationPdu_FdStream] =
         PduRConf_PduRDestPdu_FdStream,
+    [LSduRConf_LSduRPathDestinationPdu_FdPage] = PduRConf_PduRDestPdu_FdPage,
 };
 
 _Static_assert(sizeof(LSduR_TxDestinations) ==

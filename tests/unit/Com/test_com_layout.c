@@ -241,7 +241,8 @@ static void test_dynamic_array_layout(void)
 static void test_signal_group_ranges(void)
 {
     const Com_IPduConfigType ipdu = { 8u, 1u, 4u };
-    Com_SignalGroupConfigType groups[] = { { 1u, 2u }, { 3u, 2u } };
+    Com_SignalGroupConfigType groups[] = { { 1u, 2u, 0u, 0u },
+                                           { 3u, 2u, 0u, 0u } };
     TEST_ASSERT_TRUE(Com_ValidateSignalGroups(groups, 2u, 6u, &ipdu));
     groups[1].FirstRef = 2u;
     TEST_ASSERT_FALSE(Com_ValidateSignalGroups(groups, 2u, 6u, &ipdu));
@@ -251,6 +252,31 @@ static void test_signal_group_ranges(void)
     TEST_ASSERT_FALSE(Com_ValidateSignalGroups(groups, 2u, 6u, &ipdu));
     groups[1].SignalCount = UINT32_MAX;
     TEST_ASSERT_FALSE(Com_ValidateSignalGroups(groups, 2u, 6u, &ipdu));
+}
+
+static void test_signal_group_array_layout(void)
+{
+    Com_SignalGroupConfigType group = { 0u, 2u, 1u, 3u };
+    uint8 members[] = { 0u, 0xFFu, 0u, 0xFFu };
+    uint8 occupied[] = { 0xFFu, 0xFFu, 0u, 0xFFu };
+    TEST_ASSERT_TRUE(
+        Com_ValidateArrayLayout(&group, FALSE, members, occupied, 4u));
+    TEST_ASSERT_FALSE(
+        Com_ValidateArrayLayout(&group, TRUE, members, occupied, 4u));
+    TEST_ASSERT_FALSE(
+        Com_ValidateArrayLayout(&group, FALSE, members, occupied, 3u));
+    /* Even one unrelated bit in the gap would be overwritten. */
+    occupied[2] = 1u;
+    TEST_ASSERT_FALSE(
+        Com_ValidateArrayLayout(&group, FALSE, members, occupied, 4u));
+    occupied[2] = 0u;
+    group.ArrayLength = 1u;
+    TEST_ASSERT_FALSE(
+        Com_ValidateArrayLayout(&group, FALSE, members, occupied, 4u));
+    group.ArrayLength = 3u;
+    members[1] = occupied[1] = 0xFEu;
+    TEST_ASSERT_FALSE(
+        Com_ValidateArrayLayout(&group, FALSE, members, occupied, 4u));
 }
 
 static void test_integer_widths(void)
@@ -473,6 +499,7 @@ int main(void)
     RUN_TEST(test_fixed_array_layout);
     RUN_TEST(test_dynamic_array_layout);
     RUN_TEST(test_signal_group_ranges);
+    RUN_TEST(test_signal_group_array_layout);
     RUN_TEST(test_integer_widths);
     RUN_TEST(test_32_bit_fields);
     RUN_TEST(test_64_bit_fields);

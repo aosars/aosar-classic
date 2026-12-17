@@ -60,7 +60,13 @@ void tearDown(void)
 static void check_signals(const uint64 *expected)
 {
     for (uint32 i = 0u; i < Com_RxSignalCount; ++i) {
-        const Com_SignalIdType id = (Com_SignalIdType)i;
+        const Com_SignalIdType id = Com_RxSignalRefs[i];
+#if COM_RX_SIGNAL_GROUP_COUNT > COM_RX_SHADOW_COUNT
+        if (Com_GroupForRef(Com_RxSignalGroups, COM_RX_SIGNAL_GROUP_COUNT, i) >
+            COM_RX_SHADOW_COUNT) {
+            continue;
+        }
+#endif /* COM_RX_SIGNAL_GROUP_COUNT > COM_RX_SHADOW_COUNT */
         if (Com_RxSignalConfigs[id].Array != NULL_PTR) {
             /* Check complete arrays separately, without a scalar conversion. */
             continue;
@@ -75,6 +81,13 @@ static void check_signals(const uint64 *expected)
 static void test_configured_routes(void)
 {
     uint64 expected[COM_RX_SIGNAL_COUNT];
+
+#if COM_RX_DM == STD_ON
+    /* Walking deferred routes advances time on unrelated I-PDUs. */
+    for (uint32 g = 0u; g < COM_IPDU_GROUP_COUNT; ++g) {
+        Com_DisableReceptionDM((Com_IpduGroupIdType)g);
+    }
+#endif /* COM_RX_DM == STD_ON */
 
 #if CANIF_TX_PDU_COUNT == 0u
     /* Polling an empty mailbox must link without a transmit callback. */
@@ -158,15 +171,32 @@ static void test_configured_routes(void)
         if (config->SignalProcessing == COM_DEFERRED) {
             TEST_ASSERT_TRUE(host_comm_tick(Com_MainFunctionRx_Host));
         }
-#if COM_RX_SIGNAL_GROUP_COUNT > 0u
-        for (uint32 g = 0u; g < COM_RX_SIGNAL_GROUP_COUNT; ++g) {
+#if COM_RX_SHADOW_COUNT > 0u
+        for (uint32 g = 0u; g < COM_RX_SHADOW_COUNT; ++g) {
             TEST_ASSERT_EQUAL_UINT8(
                 E_OK, Com_ReceiveSignalGroup((Com_SignalGroupIdType)g));
         }
-#endif /* COM_RX_SIGNAL_GROUP_COUNT > 0u */
+#endif /* COM_RX_SHADOW_COUNT > 0u */
         check_signals(expected);
         for (uint32 j = 0u; j < ipdu->SignalCount; ++j) {
             const Com_SignalIdType id = Com_RxSignalRefs[ipdu->FirstRef + j];
+#if COM_RX_SIGNAL_GROUP_COUNT > COM_RX_SHADOW_COUNT
+            const uint32 ref = ipdu->FirstRef + j;
+            const uint16 group = Com_GroupForRef(
+                Com_RxSignalGroups, COM_RX_SIGNAL_GROUP_COUNT, ref);
+            if (group > COM_RX_SHADOW_COUNT) {
+                const Com_SignalGroupConfigType *configGroup =
+                    &Com_RxSignalGroups[group - 1u];
+                uint8 bytes[COM_MAX_IPDU_LENGTH];
+                TEST_ASSERT_EQUAL_UINT8(
+                    E_OK, Com_ReceiveSignalGroupArray(
+                              (Com_SignalGroupIdType)(group - 1u), bytes));
+                TEST_ASSERT_EACH_EQUAL_HEX8(0xFFu, bytes,
+                                            configGroup->ArrayLength);
+                j += configGroup->SignalCount - 1u;
+                continue;
+            }
+#endif /* COM_RX_SIGNAL_GROUP_COUNT > COM_RX_SHADOW_COUNT */
             const Com_ArrayConfigType *array = Com_RxSignalConfigs[id].Array;
             if (Com_RxSignalConfigs[id].Type == COM_UINT8_DYN) {
                 uint8 dataOut[COM_MAX_IPDU_LENGTH];

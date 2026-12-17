@@ -142,7 +142,7 @@ boolean host_rx_inject(const host_can_frame *frame);
 
 /**
  * @brief Read a scalar while ready, running or stopped.
- * @param[in] signal Configured receive scalar handle.
+ * @param[in] signal Receive scalar outside serialized groups.
  * @param[out] value Non-null output for integer or IEEE 754 bits.
  * @retval E_OK Com copied the current value.
  * @retval COM_SERVICE_NOT_AVAILABLE Stopped I-PDUs supply their last value.

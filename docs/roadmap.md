@@ -65,8 +65,8 @@ after timeout. Single-bit `BOOLEAN` signals support the six applicable
 filters on Classical CAN and CAN FD. `FLOAT32` and `FLOAT64` preserve IEEE 754
 bits. They share three filters with `UINT8_N` and `UINT8_DYN` arrays.
 Dynamic signals use the actual I-PDU length, including FD padding on
-direct reception. Signal groups support atomic commits and snapshots via
-shadow buffers. Group array access remains open.
+direct reception. Signal groups support shadow buffers and atomic
+access to serialized byte arrays.
 [Tx update bits](tx-contract.md#transmit-update-bits) cover all three clearing
 events at the Com boundary. Routed pull transmission and production Dem
 integration remain open.

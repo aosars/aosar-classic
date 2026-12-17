@@ -276,5 +276,21 @@ int receiver_send_fd(void)
         frame.Data[0] != 0x80u || frame.Data[4] != expected[3]) {
         return 1;
     }
+    uint8 page[COM_FD_PAGE_LENGTH];
+    if (Com_ReceiveSignalGroupArray(ComConf_ComSignalGroup_FdPage, page) !=
+            E_OK ||
+        page[0] != 0x12u || page[1] != 0x34u) {
+        return 1;
+    }
+    if (Com_SendSignalGroupArray(ComConf_ComSignalGroup_FdPageTx, page) !=
+        E_OK) {
+        return 1;
+    }
+    Com_MainFunctionTx_Host();
+    if (!Aosar_HostCanComplete(&frame) ||
+        frame.CanId != (AOSAR_CAN_FD_FLAG | 0x424u) || frame.Length != 64u ||
+        frame.Data[2] != 0x12u || frame.Data[3] != 0x34u) {
+        return 1;
+    }
     return 0;
 }

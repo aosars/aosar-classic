@@ -24,6 +24,7 @@ const PduIdType PduR_RxDestinations[] = {
     [PduRConf_PduRSrcPdu_ExtWindowRoute] = ComConf_ComIPdu_ExtWindowIPdu,
     [PduRConf_PduRSrcPdu_ExtNodeRoute] = ComConf_ComIPdu_ExtNodeIPdu,
     [PduRConf_PduRSrcPdu_FdStreamRoute] = ComConf_ComIPdu_FdStreamIPdu,
+    [PduRConf_PduRSrcPdu_FdPageRoute] = ComConf_ComIPdu_FdPageIPdu,
 };
 
 _Static_assert(sizeof(PduR_RxDestinations) ==
@@ -36,12 +37,14 @@ const PduIdType PduR_TxDestinations[] = {
     [PduRConf_PduRSrcPdu_Command] = LSduRConf_LSduRPathSourcePdu_Command,
     [PduRConf_PduRSrcPdu_FdData] = LSduRConf_LSduRPathSourcePdu_FdData,
     [PduRConf_PduRSrcPdu_FdStream] = LSduRConf_LSduRPathSourcePdu_FdStream,
+    [PduRConf_PduRSrcPdu_FdPage] = LSduRConf_LSduRPathSourcePdu_FdPage,
 };
 
 const PduIdType PduR_TxConfirmations[] = {
     [PduRConf_PduRDestPdu_Command] = ComConf_ComIPdu_Command,
     [PduRConf_PduRDestPdu_FdData] = ComConf_ComIPdu_FdData,
     [PduRConf_PduRDestPdu_FdStream] = ComConf_ComIPdu_FdStreamTx,
+    [PduRConf_PduRDestPdu_FdPage] = ComConf_ComIPdu_FdPageTx,
 };
 
 _Static_assert(sizeof(PduR_TxDestinations) ==

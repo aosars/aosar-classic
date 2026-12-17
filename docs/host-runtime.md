@@ -14,7 +14,9 @@ returns integer or IEEE 754 bits in a `uint64` and preserves the output
 on rejection. Read arrays with `Com_ReceiveSignal` (fixed) or
 `Com_ReceiveDynSignal` (dynamic).
 
-Group members read the snapshot taken by `Com_ReceiveSignalGroup`.
+Shadow members read the snapshot taken by `Com_ReceiveSignalGroup`.
+Use `Com_ReceiveSignalGroupArray` for serialized groups. `host_rx_read`
+rejects their members without changing the output.
 
 ## Host states
 

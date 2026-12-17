@@ -21,12 +21,17 @@ The [C99 caller](../tests/consumer/receiver.c) verifies a 64-byte CAN FD frame.
 While stopped, a valid write updates the buffer and returns
 `COM_SERVICE_NOT_AVAILABLE` without queuing a request.
 
-For a [signal group][shadow], member writes and invalidation affect only
+For a [shadow group][shadow], member writes and invalidation affect only
 its shadow. `Com_SendSignalGroup` commits all members under `TxIPdu`,
 sets the group update bit and applies the group trigger once.
 `Com_InvalidateSignalGroup` first sets members with configured invalid
 values, then commits the group. Other fields retain their latest values.
 Writers must serialize the sequence of member writes and commit.
+
+`Com_SendSignalGroupArray` copies the configured span in wire order,
+including gaps, under `TxIPdu`. It applies the same update bit and trigger.
+The caller may reuse the input immediately. Array groups reject individual
+member access and shadow operations. Group invalidation preserves gaps.
 
 [shadow]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=54
 

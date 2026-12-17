@@ -57,6 +57,10 @@ const CanIf_RxPduConfigType CanIf_RxPdus[] = {
         .Hrh = 0u, .CanId = AOSAR_CAN_FD_FLAG | 0x423u, .MinLength = 1u,
         .LSduRId = LSduRConf_LSduRPathSourcePdu_FdStreamRx,
     },
+    [CanIfConf_CanIfRxPduCfg_FdPage] = {
+        .Hrh = 0u, .CanId = AOSAR_CAN_FD_FLAG | 0x424u, .MinLength = 64u,
+        .LSduRId = LSduRConf_LSduRPathSourcePdu_FdPageRx,
+    },
     /* Overlap on purpose. The most specific match is last. */
     [CanIfConf_CanIfRxPduCfg_ExtGroup] = {
         .Hrh = 0u,
@@ -104,6 +108,10 @@ const CanIf_TxPduConfigType CanIf_TxPdus[] = {
     [CanIfConf_CanIfTxPduCfg_FdStream] = {
         .Hth = CANIF_HTH, .CanId = AOSAR_CAN_FD_FLAG | 0x423u, .Length = 64u,
         .ConfirmationId = LSduRConf_LSduRPathDestinationPdu_FdStream,
+    },
+    [CanIfConf_CanIfTxPduCfg_FdPage] = {
+        .Hth = CANIF_HTH, .CanId = AOSAR_CAN_FD_FLAG | 0x424u, .Length = 64u,
+        .ConfirmationId = LSduRConf_LSduRPathDestinationPdu_FdPage,
     },
     [CanIfConf_CanIfTxPduCfg_BodyNm] = {
         .Hth = CANIF_HTH, .CanId = 0x511u, .Length = 8u,

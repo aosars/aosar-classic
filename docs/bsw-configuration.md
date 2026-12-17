@@ -152,7 +152,16 @@ range in one I-PDU's reference list. Ranges cannot overlap. The first
 member holds the group update bit, callbacks, timing and transfer policy.
 Invalid values may differ, but their action must match the first member.
 Size `COM_RX_MAX_GROUP_SIGNALS` for the largest group, at least one.
-Each group owns a shadow in wire layout.
+
+Within each direction, shadow groups come first (`COM_RX_SHADOW_COUNT`,
+`COM_TX_SHADOW_COUNT`). Set `COM_ENABLE_SIGNAL_GROUP_ARRAY_API` to `STD_ON`
+for [array access][group-array]. `ArrayStart` and `ArrayLength` select the
+exact byte-aligned span of fixed members, independent of reference order.
+Both are zero for shadows. An array group owns the whole span, including gaps.
+Keep other signals and update bits outside. Exclude range filters.
+Count the span once in `COM_RX_ARRAY_BYTES`, twice for deferred reception.
+
+[group-array]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=56
 
 [filter-limits]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=153
 [processing]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=160
