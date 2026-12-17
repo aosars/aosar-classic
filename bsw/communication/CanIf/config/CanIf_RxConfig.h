@@ -28,12 +28,12 @@ typedef enum
 /** @brief Receive filter and length threshold on one HRH. */
 typedef struct
 {
-    Can_HwHandleType Hrh;    /**< Index below CANIF_HRH_COUNT. */
     Can_IdType CanId;        /**< Encoded ID, mask base or range lower bound. */
+    Can_IdType MaskOrUpper;  /**< Mask, raw upper ID or zero for exact. */
+    CanIf_RxMatchType Match; /**< Defaults to an exact filter. */
     PduLengthType MinLength; /**< Minimum bytes, 1-8 or 1-64 for FD. */
     PduIdType LSduRId;       /**< Target LSduR input handle. */
-    CanIf_RxMatchType Match; /**< Defaults to an exact filter. */
-    Can_IdType MaskOrUpper;  /**< Mask, raw upper ID or zero for exact. */
+    Can_HwHandleType Hrh;    /**< Index below CANIF_HRH_COUNT. */
 } CanIf_RxPduConfigType;
 
 /** @brief Filters indexed by the local CanIf receive handle. */

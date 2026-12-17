@@ -42,6 +42,7 @@ static host_can_device device = { CANIF_CONTROLLER_ID, CANIF_HRH_COUNT };
 
 void setUp(void)
 {
+    TEST_ASSERT_EQUAL_UINT32(16u, sizeof(fd_lengths) / sizeof(fd_lengths[0]));
     TEST_ASSERT_EQUAL_INT(HOST_COMM_PREPARED,
                           host_comm_prepare(&device, NULL_PTR));
     TEST_ASSERT_TRUE(host_comm_start());
@@ -244,7 +245,7 @@ static void test_fd_reception(void)
     frame.mailbox.CanId = 0x456u;
     Can_HwType mailbox;
     PduInfoType pdu;
-    for (uint8 dlc = 0u; dlc < sizeof(fd_lengths); ++dlc) {
+    for (uint8 dlc = 0u; dlc < 16u; ++dlc) {
         frame.dlc = dlc;
         TEST_ASSERT_TRUE(host_can_decode(&device, &frame, &mailbox, &pdu));
         TEST_ASSERT_EQUAL_UINT32(fd_lengths[dlc], pdu.SduLength);

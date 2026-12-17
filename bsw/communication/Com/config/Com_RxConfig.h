@@ -117,8 +117,8 @@ typedef enum
 /** @brief A configured action enables comparison with InvalidValue. */
 typedef struct
 {
-    Com_RxInvalidActionType Action;   /**< Policy on invalid data. */
     Com_SignalValueType InvalidValue; /**< Scalar bits marking invalid data. */
+    Com_RxInvalidActionType Action;   /**< Policy on invalid data. */
 #if COM_RX_INV_CALLBACK_COUNT > 0u
     uint16 CallbackIndex;   /**< Index in the callback table. */
     CbkHandleIdType Handle; /**< User callback ID, including zero. */
@@ -158,20 +158,20 @@ typedef enum
 /** @brief Receive policy indexed by signal handle. Zero disables a timeout. */
 typedef struct
 {
+    Com_SignalValueType SubstituteValue; /**< Scalar bits for substitution. */
     uint32 FirstTimeoutTicks;       /**< Zero waits for the first reception. */
     uint32 TimeoutTicks;            /**< Ignore FirstTimeoutTicks when zero. */
     Com_RxTimeoutActionType Action; /**< Policy on reception timeout. */
-    Com_SignalValueType SubstituteValue; /**< Scalar bits for substitution. */
-    boolean HasUpdateBit;     /**< Use UpdateBitPosition for this signal. */
-    uint16 UpdateBitPosition; /**< Absolute LSB-first bit index. */
-#if COM_RX_TIMEOUT_CALLBACK_COUNT > 0u
-    boolean Notify;         /**< Enable the configured callback. */
-    uint16 CallbackIndex;   /**< Index in the callback table. */
-    CbkHandleIdType Handle; /**< Application handle, including zero. */
-#endif                      /* COM_RX_TIMEOUT_CALLBACK_COUNT > 0u */
+    uint16 UpdateBitPosition;       /**< Absolute LSB-first bit index. */
 #if COM_RX_TIMEOUT_DEM == STD_ON
     uint16 TimeoutEvent; /**< COM_E_TIMEOUT event. Zero omits the binding. */
 #endif                   /* COM_RX_TIMEOUT_DEM == STD_ON */
+#if COM_RX_TIMEOUT_CALLBACK_COUNT > 0u
+    uint16 CallbackIndex;   /**< Index in the callback table. */
+    CbkHandleIdType Handle; /**< Application handle, including zero. */
+    boolean Notify;         /**< Enable the configured callback. */
+#endif                      /* COM_RX_TIMEOUT_CALLBACK_COUNT > 0u */
+    boolean HasUpdateBit;   /**< Use UpdateBitPosition for this signal. */
 } Com_RxPolicyType;
 
 extern const Com_RxPolicyType Com_RxPolicies[];

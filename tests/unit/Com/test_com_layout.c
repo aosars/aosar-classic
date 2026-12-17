@@ -350,7 +350,9 @@ static void test_64_bit_fields(void)
     TEST_ASSERT_FALSE(Com_ReserveSignal(&field, sizeof(occupied), occupied));
     field.BitSize = 64u;
     TEST_ASSERT_TRUE(Com_ReserveSignal(&field, sizeof(data), occupied));
-    TEST_ASSERT_EQUAL_HEX64(UINT64_MAX, Com_FieldMask(&field));
+    TEST_ASSERT_EQUAL_HEX64(0u, Com_FieldMask(0u));
+    TEST_ASSERT_EQUAL_HEX64(0u, Com_FieldMask(65u));
+    TEST_ASSERT_EQUAL_HEX64(UINT64_MAX, Com_FieldMask(field.BitSize));
     Com_PackSignal(&field, UINT64_C(0x0123456789ABCDEF), data);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, data, sizeof(data));
 
@@ -377,7 +379,9 @@ static void test_invalid_signal_layouts(void)
     Com_RxLayoutStateType shared = { 0 };
     Com_RxIPduConfigType invalid = Com_RxIPdus[0];
 
-    invalid.SignalProcessing = (Com_SignalProcessingType)2;
+    /* Corrupt only the low byte of the selector on the little-endian host. */
+    ((unsigned char *)&invalid.SignalProcessing)[0] = 2u;
+    TEST_ASSERT_EQUAL_UINT32(2u, invalid.SignalProcessing);
     TEST_ASSERT_FALSE(Com_ValidateRxIPdu(&invalid, 2u, &shared));
 
     /* Both definitions use the first two bytes. They cannot share an
@@ -411,7 +415,9 @@ static void test_tx_mode_configuration(void)
     TEST_ASSERT_FALSE(valid_tx_ipdu(&ipdu));
     ipdu.ModeTrue.PeriodTicks = 2u;
     TEST_ASSERT_TRUE(valid_tx_ipdu(&ipdu));
-    alternate.Mode = (Com_TxModeType)4;
+    /* Inject the first unassigned mode in the host selector byte. */
+    ((unsigned char *)&alternate.Mode)[0] = 4u;
+    TEST_ASSERT_EQUAL_UINT32(4u, alternate.Mode);
     TEST_ASSERT_FALSE(valid_tx_ipdu(&ipdu));
 }
 
@@ -482,7 +488,9 @@ static void test_tx_deadline_configuration(void)
     TEST_ASSERT_TRUE(valid_tx_ipdu(&unbound));
     unbound.ClearUpdateBit = COM_NO_UPDATE_BITS;
     TEST_ASSERT_FALSE(valid_tx_ipdu(&unbound));
-    unbound.ClearUpdateBit = (Com_TxClearUpdateBitType)4;
+    /* An unknown policy must fail independently of COM_NO_UPDATE_BITS. */
+    ((unsigned char *)&unbound.ClearUpdateBit)[0] = 4u;
+    TEST_ASSERT_EQUAL_UINT32(4u, unbound.ClearUpdateBit);
     TEST_ASSERT_FALSE(valid_tx_ipdu(&unbound));
 }
 

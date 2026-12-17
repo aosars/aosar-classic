@@ -257,7 +257,8 @@ static void CanNm_Tick(PduIdType id)
         return;
     }
     if (channel->State == NM_STATE_PREPARE_BUS_SLEEP) {
-        if (--channel->WaitSleep == 0u) {
+        --channel->WaitSleep;
+        if (channel->WaitSleep == 0u) {
             channel->State = NM_STATE_BUS_SLEEP;
             Nm_BusSleepMode(cfg->Network);
         }
@@ -265,7 +266,8 @@ static void CanNm_Tick(PduIdType id)
     }
 
     /* A quiet network permits sleep only after release (SWS_CanNm_00109). */
-    if (--channel->Timeout == 0u) {
+    --channel->Timeout;
+    if (channel->Timeout == 0u) {
         if (channel->State == NM_STATE_READY_SLEEP) {
             channel->State = NM_STATE_PREPARE_BUS_SLEEP;
             channel->WaitSleep = cfg->Timing.Can.WaitSleep;
@@ -281,7 +283,10 @@ static void CanNm_Tick(PduIdType id)
     }
 
     /* Send before closing the last repeat tick, even for one-tick cycles. */
-    if (channel->Cycle == 0u || --channel->Cycle == 0u) {
+    if (channel->Cycle != 0u) {
+        --channel->Cycle;
+    }
+    if (channel->Cycle == 0u) {
         channel->Cycle = cfg->Timing.Can.Cycle;
         if (!channel->Pending) {
             uint8 bytes[8] = { cfg->NodeId, channel->Control,
@@ -296,10 +301,13 @@ static void CanNm_Tick(PduIdType id)
             }
         }
     }
-    if (channel->State == NM_STATE_REPEAT_MESSAGE && --channel->Repeat == 0u) {
-        channel->Control = 0u;
-        channel->State = channel->Requested ? NM_STATE_NORMAL_OPERATION
-                                            : NM_STATE_READY_SLEEP;
+    if (channel->State == NM_STATE_REPEAT_MESSAGE) {
+        --channel->Repeat;
+        if (channel->Repeat == 0u) {
+            channel->Control = 0u;
+            channel->State = channel->Requested ? NM_STATE_NORMAL_OPERATION
+                                                : NM_STATE_READY_SLEEP;
+        }
     }
 }
 

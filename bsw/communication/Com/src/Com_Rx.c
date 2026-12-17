@@ -215,21 +215,17 @@ static Com_RxSampleType Com_ConfiguredRxValue(Com_SignalIdType id,
 {
     const Com_SignalConfigType *signal = &Com_RxSignalConfigs[id];
     Com_RxSampleType value = { .Scalar = signal->InitialValue };
-    if (signal->Array != NULL_PTR) {
-        value.Array = signal->Array->Initial;
-    }
 #if COM_RX_DM == STD_ON
     if (substitute) {
         value.Scalar = Com_RxPolicies[id].SubstituteValue;
-        if (signal->Array != NULL_PTR) {
-            value.Array = signal->Array->Substitute;
-        }
     }
-#else
-    (void)substitute;
 #endif /* COM_RX_DM == STD_ON */
-    if (signal->Type == COM_UINT8_N) {
-        value.Array.Length = signal->Array->Length;
+    const Com_ArrayConfigType *array = signal->Array;
+    if (array != NULL_PTR) {
+        value.Array = substitute ? array->Substitute : array->Initial;
+        if (signal->Type == COM_UINT8_N) {
+            value.Array.Length = array->Length;
+        }
     }
     return value;
 }

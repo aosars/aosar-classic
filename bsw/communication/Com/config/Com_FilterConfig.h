@@ -73,8 +73,9 @@ static inline boolean Com_FilterParameterFits(sint64 parameter)
 static inline uint64 Com_FilterMask(const Com_SignalConfigType *signal,
                                     boolean transmit)
 {
-    return transmit ? UINT64_MAX >> (64u - Com_TypeWidth(signal->Type))
-                    : Com_FieldMask(signal);
+    const uint8 width =
+        transmit ? Com_TypeWidth(signal->Type) : signal->BitSize;
+    return Com_FieldMask(width);
 }
 
 /* Bias the sign bit to order two's-complement fields as unsigned keys. */
