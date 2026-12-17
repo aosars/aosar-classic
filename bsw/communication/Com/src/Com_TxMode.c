@@ -157,6 +157,8 @@ void Com_StartTxMode(PduIdType id, boolean initialize)
             Com_TxFilters[index].Change.OldValue = signal->Layout.InitialValue;
             Com_TxFilters[index].Change.TimedOut = FALSE;
             Com_UpdateCondition(index, &buffer->Image);
+        } else {
+            /* Reuse the last filter result without consuming a sample. */
         }
     }
     /* A preserving restart resumes the previous phase if still applicable

@@ -188,6 +188,8 @@ Std_ReturnType CanIf_SetControllerMode(uint8 ControllerId,
         CanIf_Channel.PduMode = CANIF_OFFLINE;
     } else if (ControllerMode == CAN_CS_STOPPED) {
         CanIf_Channel.PduMode = CANIF_TX_OFFLINE;
+    } else {
+        /* A start request preserves the current PDU mode. */
     }
     if (Can_SetControllerMode(ControllerId, ControllerMode) != E_OK) {
         CanIf_Channel.PduMode = previous;

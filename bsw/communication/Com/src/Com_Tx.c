@@ -274,6 +274,8 @@ static uint8 Com_CommitTxGroup(Com_SignalGroupIdType id, uint8 service,
             SchM_Exit_Com_TxIPdu();
             return COM_SERVICE_NOT_AVAILABLE;
         }
+    } else {
+        /* A regular group send commits the existing shadow values. */
     }
 #if COM_TX_SHADOW_COUNT > 0u
     if (!arrayAccess) {
@@ -563,6 +565,8 @@ void Com_MainFunctionTx_Host(void)
             }
         } else if (buffer->DelayTicks != 0u) {
             --buffer->DelayTicks;
+        } else {
+            /* With MDT idle, repetitions and cyclic slots still advance. */
         }
         if (buffer->Sequence.RepetitionTicks != 0u) {
             --buffer->Sequence.RepetitionTicks;

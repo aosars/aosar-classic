@@ -392,6 +392,8 @@ static inline boolean Com_ReserveSignal(const Com_SignalConfigType *signal,
     } else if (signal->Endianness != COM_LITTLE_ENDIAN &&
                signal->Endianness != COM_BIG_ENDIAN) {
         return FALSE;
+    } else {
+        /* Both byte orders use the physical bit checks below. */
     }
 
     /* Check physical bits, including fields crossing a byte boundary

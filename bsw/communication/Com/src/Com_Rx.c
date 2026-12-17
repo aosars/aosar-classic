@@ -331,6 +331,8 @@ static void Com_StartRxSignal(Com_SignalIdType id, boolean initialize)
         Com_FilterState[id].Change.OldValue =
             Com_RxSignalConfigs[id].InitialValue;
         Com_FilterState[id].Change.TimedOut = FALSE;
+    } else {
+        /* Stateless filters and retained samples need no reset. */
     }
 #endif /* COM_RX_FILTER == STD_ON */
 }
