@@ -607,7 +607,7 @@ static void failed_write(NetworkHandleType network)
 static void test_inline_nm_confirmations(void)
 {
     Aosar_HostCanFrameType frame;
-    const Nm_ConfigType config = { 0, 0, failed_write };
+    const Nm_ConfigType config = { .TxTimeoutException = failed_write };
     failures = 0u;
     Nm_Init(&config);
     CanNm_Init(NULL_PTR);
@@ -642,7 +642,7 @@ static void check_nm(NetworkHandleType network, void (*run)(void),
                      Can_IdType canId, PduIdType handle)
 {
     Aosar_HostCanFrameType frame;
-    const Nm_ConfigType config = { 0, 0, failed_write };
+    const Nm_ConfigType config = { .TxTimeoutException = failed_write };
     failures = 0u;
     Nm_Init(&config);
     CanNm_Init(NULL_PTR);

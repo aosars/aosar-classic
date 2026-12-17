@@ -631,11 +631,14 @@ void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
     }
     SchM_Exit_Com_RxSignal();
 #endif /* COM_RX_DM == STD_ON */
-    for (uint32 i = 0u; i < ipdu->SignalCount;) {
-        const Com_SignalIdType *members = &Com_RxSignalRefs[ipdu->FirstRef + i];
+    uint32 offset = 0u;
+    while (offset < ipdu->SignalCount) {
+        const Com_SignalIdType *members =
+            &Com_RxSignalRefs[ipdu->FirstRef + offset];
         const Com_SignalIdType id = members[0];
         const uint32 count = Com_RxMemberCount(id);
-        i += count;
+        /* A skipped group still consumes all its signal references. */
+        offset += count;
 #if COM_RX_DM == STD_ON
         const Com_RxPolicyType *policy = &Com_RxPolicies[id];
         if (!Com_IsUpdated(policy, PduInfoPtr)) {

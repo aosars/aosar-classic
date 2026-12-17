@@ -20,6 +20,7 @@
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 
+#include <stddef.h>
 #include <stdint.h>
 
 /** @brief All configured notification services take one application handle. */
@@ -30,7 +31,7 @@ static inline boolean Com_CallbacksBound(const Com_CallbackType *callbacks,
                                          uint32 count)
 {
     for (uint32 i = 0u; i < count; ++i) {
-        if (callbacks[i] == 0) {
+        if (callbacks[i] == NULL) {
             return FALSE;
         }
     }

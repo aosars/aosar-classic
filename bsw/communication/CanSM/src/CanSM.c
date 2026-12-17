@@ -141,7 +141,7 @@ void CanSM_DeInit(void)
         }
     }
     for (uint32 i = 0u; i < CANSM_NETWORK_COUNT; ++i) {
-        CanSM_Networks[i] = (CanSM_NetworkType){ 0 };
+        CanSM_Networks[i] = (CanSM_NetworkType){ .Phase = CANSM_UNINITIALIZED };
     }
 }
 
