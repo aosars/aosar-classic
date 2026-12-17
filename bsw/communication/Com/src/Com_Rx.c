@@ -807,6 +807,9 @@ static uint8 Com_ReadSignal(Com_SignalIdType id, void *data, uint32 *length,
         return COM_SERVICE_NOT_AVAILABLE;
     }
 
+    /* MISRA C:2025 R11.5: the generic Com API supplies a writable object.
+     * Its byte view needs no stronger alignment than the caller provides. */
+    uint8 *dest = data;
     SchM_Enter_Com_RxSignal();
     const boolean active = Com_RxActive(id);
     const Com_SignalConfigType *signal = &Com_RxSignalConfigs[id];
@@ -836,7 +839,7 @@ static uint8 Com_ReadSignal(Com_SignalIdType id, void *data, uint32 *length,
             const uint8 *bytes = shadow == NULL_PTR
                                      ? &Com_RxArrays[source->Array.Offset]
                                      : &shadow->Data[start];
-            memcpy(data, bytes, size);
+            memcpy(dest, bytes, size);
         }
         SchM_Exit_Com_RxSignal();
         return active ? E_OK : COM_SERVICE_NOT_AVAILABLE;
@@ -849,13 +852,13 @@ static uint8 Com_ReadSignal(Com_SignalIdType id, void *data, uint32 *length,
     switch (Com_RxSignalConfigs[id].Type) {
     case COM_FLOAT32:
     case COM_FLOAT64:
-        Com_StoreFloatBits(Com_RxSignalConfigs[id].Type, value, data);
+        Com_StoreFloatBits(Com_RxSignalConfigs[id].Type, value, dest);
         break;
     case COM_BOOLEAN:
         *(boolean *)data = value != 0u;
         break;
     case COM_UINT8:
-        *(uint8 *)data = (uint8)value;
+        *dest = (uint8)value;
         break;
     case COM_UINT16:
         *(uint16 *)data = (uint16)value;

@@ -87,33 +87,58 @@ static inline boolean Com_ArraysEqual(Com_ArrayValueType left,
 }
 
 /**
- * @brief Copy a float object or opaque bytes without floating-point operations.
- * @pre Type is FLOAT32 or FLOAT64. Host floats and integers share byte order.
- * @note Preserve sign, exponent and fraction.
+ * @brief Transfer a native representation without evaluating a float.
+ * @param[out] dest Non-null destination writable for size bytes.
+ * @param[in] source Non-null, disjoint source readable for size bytes.
+ * @param[in] size Size of the matching integer object in bytes.
+ * @pre The platform maps uint8 to unsigned char for object access
+ *      (C11 6.5 paragraph 7). Opaque fields need only byte alignment.
+ */
+static inline void Com_CopyFloatBytes(uint8 *dest, const uint8 *source,
+                                      uint32 size)
+{
+    for (uint32 i = 0u; i < size; ++i) {
+        dest[i] = source[i];
+    }
+}
+
+/**
+ * @brief Load a float representation in native byte order.
+ * @param[in] type Validated COM_FLOAT32 or COM_FLOAT64.
+ * @param[in] source Non-null float or opaque bytes of the configured width.
+ * @return Unmodified bits, zero-extended for COM_FLOAT32.
+ * @pre Floats and integers of equal width share byte order.
  * @see SWS_Com_00579, SWS_Com_00580
  */
 static inline Com_SignalValueType Com_LoadFloatBits(Com_SignalType type,
-                                                    const void *source)
+                                                    const uint8 *source)
 {
     if (type == COM_FLOAT32) {
         uint32 bits;
-        memcpy(&bits, source, sizeof(bits));
+        Com_CopyFloatBytes((uint8 *)&bits, source, sizeof(bits));
         return bits;
     }
     uint64 bits;
-    memcpy(&bits, source, sizeof(bits));
+    Com_CopyFloatBytes((uint8 *)&bits, source, sizeof(bits));
     return bits;
 }
 
-/** @brief Copy exactly one FLOAT32 or FLOAT64 representation to storage. */
+/**
+ * @brief Store a float representation in native byte order.
+ * @param[in] type Validated COM_FLOAT32 or COM_FLOAT64.
+ * @param[in] value Raw bits of the configured width.
+ * @param[out] dest Non-null float or opaque storage of the configured width.
+ * @pre Floats and integers of equal width share byte order.
+ * @see SWS_Com_00579, SWS_Com_00580
+ */
 static inline void Com_StoreFloatBits(Com_SignalType type,
-                                      Com_SignalValueType value, void *dest)
+                                      Com_SignalValueType value, uint8 *dest)
 {
     if (type == COM_FLOAT32) {
-        const uint32 bits = (uint32)value;
-        memcpy(dest, &bits, sizeof(bits));
+        uint32 bits = (uint32)value;
+        Com_CopyFloatBytes(dest, (uint8 *)&bits, sizeof(bits));
     } else {
-        memcpy(dest, &value, sizeof(value));
+        Com_CopyFloatBytes(dest, (uint8 *)&value, sizeof(value));
     }
 }
 

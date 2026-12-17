@@ -112,6 +112,9 @@ static uint8 Com_UpdateSignal(Com_SignalIdType id, const void *data,
         COM_REPORT(service, COM_E_PARAM);
         return COM_SERVICE_NOT_AVAILABLE;
     }
+    /* MISRA C:2025 R11.5: the generic Com API supplies a borrowed object.
+     * Its byte view needs no stronger alignment than the caller provides. */
+    const uint8 *bytes = data;
     Com_SignalValueType value;
     switch (signal->Layout.Type) {
     case COM_UINT8_DYN:
@@ -126,7 +129,7 @@ static uint8 Com_UpdateSignal(Com_SignalIdType id, const void *data,
         break;
     case COM_FLOAT32:
     case COM_FLOAT64:
-        value = Com_LoadFloatBits(signal->Layout.Type, data);
+        value = Com_LoadFloatBits(signal->Layout.Type, bytes);
         break;
     case COM_BOOLEAN: {
         const uint8 bit = *(const boolean *)data ? 1u : 0u;
@@ -134,7 +137,7 @@ static uint8 Com_UpdateSignal(Com_SignalIdType id, const void *data,
         break;
     }
     case COM_UINT8:
-        value = *(const uint8 *)data;
+        value = *bytes;
         break;
     case COM_UINT16:
         value = *(const uint16 *)data;
@@ -169,7 +172,7 @@ static uint8 Com_UpdateSignal(Com_SignalIdType id, const void *data,
     }
 
     return Com_StoreTxSignal(index, value,
-                             (Com_ArrayValueType){ data, length });
+                             (Com_ArrayValueType){ bytes, length });
 }
 
 uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr)
