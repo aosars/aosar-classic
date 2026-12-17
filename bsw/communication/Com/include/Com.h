@@ -206,8 +206,8 @@ void Com_DisableReceptionDM(Com_IpduGroupIdType IpduGroupId);
  * @brief Receive complete signals according to the I-PDU processing mode.
  *
  * @param[in] RxPduId Com receive I-PDU handle selected by PduR.
- * @param[in] PduInfoPtr Non-null descriptor and non-null payload borrowed
- *                       read-only until the callback returns.
+ * @param[in] PduInfoPtr Non-null descriptor with a non-null payload of
+ *                       SduLength readable bytes, borrowed until return.
  * @note Reentrant only for different RxPduId values. The serial host
  *       does not exercise concurrent calls. IMMEDIATE publishes on arrival.
  *       DEFERRED stages accepted values for Com_MainFunctionRx_Host().
@@ -292,10 +292,13 @@ uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr);
 /**
  * @brief Update the dynamic tail and length in the I-PDU or group shadow.
  * @param[in] SignalId Configured UINT8_DYN transmit handle.
- * @param[in] SignalDataPtr Non-null input borrowed until return.
+ * @param[in] SignalDataPtr Non-null input borrowed until return. If Length
+ *                          does not exceed ComSignalLength, the buffer must
+ *                          contain at least Length readable bytes.
  * @param[in] Length Actual byte count, possibly zero.
  * @retval E_OK Update accepted.
- * @retval E_NOT_OK Length exceeds ComSignalLength. No update made.
+ * @retval E_NOT_OK Length exceeds ComSignalLength. No input bytes are
+ *                  read and no update is made.
  * @retval COM_SERVICE_NOT_AVAILABLE Invalid call or stopped I-PDU.
  *         A stopped I-PDU buffers a valid update without triggering a send.
  * @note Asynchronous and reentrant. Commit group writes with
@@ -397,8 +400,9 @@ uint8 Com_InvalidateSignalGroup(Com_SignalGroupIdType SignalGroupId);
 /**
  * @brief Copy the active transmit I-PDU without queuing a request.
  * @param[in] TxPduId Local transmit I-PDU handle.
- * @param[in,out] PduInfoPtr Writable payload and capacity on entry. On
- *                success SduLength holds the number of bytes copied.
+ * @param[in,out] PduInfoPtr Non-null descriptor with a non-null payload of
+ *                SduLength writable bytes. On success SduLength holds the
+ *                number of bytes copied.
  * @retval E_OK Copied the current image before any configured bit clearing.
  * @retval E_NOT_OK Invalid call, stopped I-PDU or insufficient capacity.
  *         The descriptor and payload remain unchanged.

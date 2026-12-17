@@ -796,9 +796,19 @@ static void test_dynamic_fd_round_trip(void)
         memset(frame.Data, 0xCC, sizeof(frame.Data));
         TEST_ASSERT_TRUE(host_comm_tick(Com_MainFunctionRx_Host));
         memset(out, 0xCC, sizeof(out));
-        uint32 size = sizeof(out);
+        /* Capacity includes FD padding but excludes the prefix. A short
+         * read must report the exact requirement without copying a prefix. */
+        const uint32 expected = wire[dlc - 1u] - 1u;
+        uint32 size = expected;
+        if (expected != 0u) {
+            --size;
+            TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                                    Com_ReceiveDynSignal(rx, out, &size));
+            TEST_ASSERT_EQUAL_UINT32(expected, size);
+            TEST_ASSERT_EACH_EQUAL_HEX8(0xCCu, out, sizeof(out));
+        }
         TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveDynSignal(rx, out, &size));
-        TEST_ASSERT_EQUAL_UINT32(wire[dlc - 1u] - 1u, size);
+        TEST_ASSERT_EQUAL_UINT32(expected, size);
         TEST_ASSERT_EQUAL_HEX8(0xCCu, out[size]);
         if (size != 0u) {
             TEST_ASSERT_EQUAL_HEX8_ARRAY(&pulled[1], out, size);

@@ -352,7 +352,8 @@ Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
     }
 #endif /* COM_IPDU_GROUP_COUNT > 0u */
     /* Copy the marked image before consuming its bits (SWS_Com_00578). */
-    memcpy(PduInfoPtr->SduDataPtr, Com_TxBuffers[TxPduId].Image.Data, length);
+    Com_CopyArray(PduInfoPtr->SduDataPtr, Com_TxBuffers[TxPduId].Image.Data,
+                  length);
     if (ipdu->ClearUpdateBit == COM_CLEAR_ON_TRIGGER_TRANSMIT) {
         Com_ClearTxUpdateBits(TxPduId);
     }
@@ -443,7 +444,7 @@ static Com_TxRequestType Com_RetrySource(Com_TxRequestType requests)
 static void Com_SnapshotTx(Com_ImageType *snapshot, const Com_ImageType *image)
 {
     snapshot->Length = image->Length;
-    memcpy(snapshot->Data, image->Data, image->Length);
+    Com_CopyArray(snapshot->Data, image->Data, image->Length);
 }
 
 /**

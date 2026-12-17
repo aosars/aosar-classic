@@ -439,10 +439,12 @@ static Com_RxSampleType Com_DecodeRxSignal(Com_SignalIdType id,
     Com_RxSampleType sample = { 0 };
     if (array != NULL_PTR) {
         const uint32 start = Com_StartByte(signal);
-        sample.Array.Data = &pdu->SduDataPtr[start];
         sample.Array.Length = signal->Type == COM_UINT8_DYN
                                   ? pdu->SduLength - start
                                   : array->Length;
+        if (sample.Array.Length != 0u) {
+            sample.Array.Data = &pdu->SduDataPtr[start];
+        }
     } else {
         sample.Scalar = Com_UnpackSignal(signal, pdu->SduDataPtr);
     }
@@ -450,11 +452,8 @@ static Com_RxSampleType Com_DecodeRxSignal(Com_SignalIdType id,
     const Com_RxInvalidConfigType *rule = &Com_RxInvalid[id];
     if (rule->Action != COM_INVALID_NONE) {
         const boolean match =
-            array != NULL_PTR
-                ? array->Invalid.Length == sample.Array.Length &&
-                      memcmp(array->Invalid.Data, sample.Array.Data,
-                             sample.Array.Length) == 0
-                : rule->InvalidValue == sample.Scalar;
+            (array != NULL_PTR) ? Com_ArraysEqual(array->Invalid, sample.Array)
+                                : (rule->InvalidValue == sample.Scalar);
         *invalid = *invalid || match;
     }
 #else
