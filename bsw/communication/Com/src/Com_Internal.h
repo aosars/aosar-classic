@@ -160,19 +160,19 @@ typedef struct
 /** @brief TxIPdu protects the packed bytes, length and request sources. */
 typedef struct
 {
-    Com_ImageType Image;              /**< Packed I-PDU for transmission. */
     const Com_TxModeConfigType *Mode; /**< Currently selected configuration. */
+    Com_ImageType Image;              /**< Packed I-PDU for transmission. */
     Com_TxSequenceType Sequence;      /**< Event sequence and pending credit. */
-    uint32 CycleTicks;    /**< Ticks until the next cyclic request. */
-    uint32 DelayTicks;    /**< Remaining MDT shared across mode selections. */
-    boolean CycleStarted; /**< First cyclic attempt established the phase. */
-    boolean Submitting;   /**< Current route call has not confirmed inline. */
-    boolean ReloadDelay;  /**< Pending hardware frame may reload MDT. */
-    Com_TxRequestType PendingRequests;   /**< Sources awaiting a snapshot. */
-    Com_TxRequestType ScheduledRequests; /**< Revocable sources in this tick. */
+    uint32 CycleTicks; /**< Ticks until the next cyclic request. */
+    uint32 DelayTicks; /**< Remaining MDT shared across mode selections. */
 #if COM_IPDU_GROUP_COUNT > 0u
     uint32 ActiveGroups; /**< Ungrouped I-PDUs keep one permanent owner. */
 #endif                   /* COM_IPDU_GROUP_COUNT > 0u */
+    Com_TxRequestType PendingRequests;   /**< Sources awaiting a snapshot. */
+    Com_TxRequestType ScheduledRequests; /**< Revocable sources in this tick. */
+    boolean CycleStarted; /**< First cyclic attempt established the phase. */
+    boolean Submitting;   /**< Current route call has not confirmed inline. */
+    boolean ReloadDelay;  /**< Pending hardware frame may reload MDT. */
 } Com_TxBufferType;
 
 extern Com_TxBufferType Com_TxBuffers[COM_TX_IPDU_COUNT];

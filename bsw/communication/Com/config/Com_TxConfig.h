@@ -80,17 +80,17 @@ typedef struct
 /** @brief Signal packing, trigger policy and optional timeout notification. */
 typedef struct
 {
-    Com_SignalConfigType Layout;               /**< Field and initial value. */
-    Com_TransferPropertyType TransferProperty; /**< Effect of each update. */
+    Com_SignalConfigType Layout; /**< Field and initial value. */
+    Com_SignalValueType
+        InvalidValue; /**< ComSignalDataInvalidValue, including zero. */
     const Com_TxTimeoutNotificationType
         *TimeoutNotification; /**< Optional callback or NULL_PTR. */
-    boolean HasInvalidValue;  /**< Allow invalidation of this signal. */
-    Com_SignalValueType
-        InvalidValue;         /**< ComSignalDataInvalidValue, including zero. */
-    boolean HasUpdateBit;     /**< Set the update bit on write. */
-    uint16 UpdateBitPosition; /**< Absolute LSB-first bit index. */
     const Com_FilterType
         *Filter; /**< NULL_PTR excludes this signal from TMS. */
+    Com_TransferPropertyType TransferProperty; /**< Effect of each update. */
+    uint16 UpdateBitPosition; /**< Absolute LSB-first bit index. */
+    boolean HasInvalidValue;  /**< Allow invalidation of this signal. */
+    boolean HasUpdateBit;     /**< Set the update bit on write. */
 } Com_TxSignalConfigType;
 
 /**

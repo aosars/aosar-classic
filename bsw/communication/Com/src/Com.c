@@ -93,7 +93,7 @@ boolean Com_EvaluateFilter(const Com_SignalConfigType *signal,
     }
     case COM_FILTER_MASKED_NEW_DIFFERS_MASKED_OLD: {
         const uint64 changed =
-            (value ^ state->Change.OldValue) & Com_FieldMask(signal);
+            (value ^ state->Change.OldValue) & Com_FieldMask(signal->BitSize);
         if (!state->Change.TimedOut &&
             (changed & (uint64)filter->Params.Masked.Mask) == 0u) {
             return FALSE;
@@ -250,7 +250,7 @@ static boolean Com_InitTx(void)
         }
 
         /* Clear all update bits before packing initial data (SWS_Com_00117). */
-        Com_TxBuffers[id] = (Com_TxBufferType){ 0 };
+        Com_TxBuffers[id] = (Com_TxBufferType){ .Mode = NULL_PTR };
         Com_TxDeadlines[id] = (Com_TxDeadlineType){ 0 };
         for (uint32 i = 0u; i < layout->SignalCount; ++i) {
             const uint32 index =

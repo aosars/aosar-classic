@@ -11,6 +11,7 @@
 #include "host_det.h"
 #include "unity.h"
 
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -45,8 +46,9 @@ static void test_runtime_reports_are_ordered(void)
 
 static void test_overflow_preserves_the_first_records(void)
 {
-    for (uint16 i = 0u; i < HOST_DET_CAPACITY; ++i) {
-        (void)Det_ReportRuntimeError(i, 0u, 0u, 0u);
+    TEST_ASSERT_LESS_OR_EQUAL_UINT32(UINT16_MAX, HOST_DET_CAPACITY);
+    for (uint32 i = 0u; i < HOST_DET_CAPACITY; ++i) {
+        (void)Det_ReportRuntimeError((uint16)i, 0u, 0u, 0u);
     }
     TEST_ASSERT_FALSE(host_det_overflowed());
     TEST_ASSERT_EQUAL_UINT8(E_OK, Det_ReportRuntimeError(255u, 0u, 0u, 0u));

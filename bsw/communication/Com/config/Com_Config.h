@@ -178,17 +178,21 @@ static inline boolean Com_IsSigned(Com_SignalType type)
            type == COM_SINT64;
 }
 
-/** @brief A nonzero validated width never shifts by the storage width. */
-static inline uint64 Com_FieldMask(const Com_SignalConfigType *signal)
+/** @brief Mask the low scalar bits. Unsupported widths have no bits. */
+static inline uint64 Com_FieldMask(uint8 width)
 {
-    return UINT64_MAX >> (64u - signal->BitSize);
+    uint64 mask = 0u;
+    if (width > 0u && width <= 64u) {
+        mask = UINT64_MAX >> (64u - width);
+    }
+    return mask;
 }
 
 /** @brief Extend the low field bits after byte-order conversion. */
 static inline Com_SignalValueType
 Com_FieldValue(const Com_SignalConfigType *signal, uint64 bits)
 {
-    const uint64 mask = Com_FieldMask(signal);
+    const uint64 mask = Com_FieldMask(signal->BitSize);
     const uint64 field = bits & mask;
     if (Com_IsSigned(signal->Type) && field > (mask >> 1u)) {
         return field | ~mask;

@@ -346,6 +346,14 @@ static void test_tx_runtime_errors_precede_driver_access(void)
     host_det_clear();
 }
 
+/* Inject the first reserved code in the low byte on the little-endian host. */
+static CanIf_PduModeType invalid_pdu_mode(void)
+{
+    CanIf_PduModeType mode = CANIF_OFFLINE;
+    ((unsigned char *)&mode)[0] = 0x04u;
+    return mode;
+}
+
 #ifdef TEST_DEV_ERROR_DETECT
 static Std_ReturnType observe_stop(uint16 module, uint8 instance, uint8 api,
                                    uint8 error)
@@ -399,7 +407,7 @@ static int run_stop_case(const char *mode)
     } else if (strcmp(mode, "confirm-id") == 0) {
         CanIf_TxConfirmation(CANIF_TX_PDU_COUNT);
     } else if (strcmp(mode, "mode") == 0) {
-        (void)CanIf_SetPduMode(0u, (CanIf_PduModeType)0x04u);
+        (void)CanIf_SetPduMode(0u, invalid_pdu_mode());
     } else if (strcmp(mode, "mailbox") == 0) {
         CanIf_RxIndication(NULL_PTR, &pdu);
     } else if (strcmp(mode, "pdu") == 0) {
@@ -440,8 +448,9 @@ static void test_invalid_input_cannot_dispatch_or_change_mode(void)
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_Transmit(0u, NULL_PTR));
     CanIf_TxConfirmation(CANIF_TX_PDU_COUNT);
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_SetPduMode(1u, CANIF_OFFLINE));
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
-                            CanIf_SetPduMode(0u, (CanIf_PduModeType)0x04u));
+    const CanIf_PduModeType invalid = invalid_pdu_mode();
+    TEST_ASSERT_EQUAL_UINT32(0x04u, invalid);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_SetPduMode(0u, invalid));
     CanIf_RxIndication(NULL_PTR, &pdu);
     CanIf_RxIndication(&mailbox, NULL_PTR);
     pdu.SduDataPtr = NULL_PTR;

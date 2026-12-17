@@ -589,7 +589,7 @@ static void test_signal_group_array(void)
     PduInfoType pdu = { pulled, NULL_PTR, sizeof(pulled) };
     Aosar_HostCanFrameType frame;
 
-    for (uint8 i = 0u; i < sizeof(page); ++i) {
+    for (uint32 i = 0u; i < COM_FD_PAGE_LENGTH; ++i) {
         page[i] = (uint8)(0x40u + i);
     }
     TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,

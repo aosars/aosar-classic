@@ -265,38 +265,11 @@ void OsekNm_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
     }
 }
 
-static void OsekNm_Tick(PduIdType id)
+static void OsekNm_SendNext(PduIdType id)
 {
     OsekNm_RuntimeType *channel = &OsekNm_Channels[id];
     const Nm_ChannelConfigType *cfg = &Nm_Channels[id];
 
-    if (channel->State == NM_STATE_BUS_SLEEP ||
-        (channel->Delay != 0u && --channel->Delay != 0u)) {
-        return;
-    }
-    if (channel->State == NM_STATE_PREPARE_BUS_SLEEP) {
-        channel->State = NM_STATE_BUS_SLEEP;
-        Nm_BusSleepMode(cfg->Network);
-        return;
-    }
-    if (channel->Pending) {
-        return;
-    }
-    if (channel->State == NM_STATE_OFFLINE && channel->SleepOffered) {
-        OsekNm_Prepare(id);
-        return;
-    }
-    if (channel->Next == 0u) {
-        /* A missed token invalidates the previous sleep negotiation. */
-        OsekNm_CancelSleep(id);
-        if (++channel->Misses >= cfg->Timing.Osek.RetryLimit) {
-            channel->State = NM_STATE_OFFLINE;
-            channel->Next = OSEKNM_LIMP_HOME;
-            channel->Delay = cfg->Timing.Osek.Error;
-            return;
-        }
-        channel->Next = OSEKNM_ALIVE;
-    }
     const uint8 kind = channel->Next;
     uint8 data[8] = { 0u };
     data[1] = kind;
@@ -331,6 +304,40 @@ static void OsekNm_Tick(PduIdType id)
         channel->InFlight = 0u;
         channel->Next = kind;
         channel->Delay = 0u;
+    }
+}
+
+static void OsekNm_Tick(PduIdType id)
+{
+    OsekNm_RuntimeType *channel = &OsekNm_Channels[id];
+    const Nm_ChannelConfigType *cfg = &Nm_Channels[id];
+
+    if (channel->State != NM_STATE_BUS_SLEEP && channel->Delay != 0u) {
+        --channel->Delay;
+    }
+    if (channel->State == NM_STATE_BUS_SLEEP || channel->Delay != 0u) {
+        /* The channel is asleep or its timer is still running. */
+    } else if (channel->State == NM_STATE_PREPARE_BUS_SLEEP) {
+        channel->State = NM_STATE_BUS_SLEEP;
+        Nm_BusSleepMode(cfg->Network);
+    } else if (channel->Pending) {
+        /* Wait for confirmation before advancing the ring. */
+    } else if (channel->State == NM_STATE_OFFLINE && channel->SleepOffered) {
+        OsekNm_Prepare(id);
+    } else if (channel->Next != 0u) {
+        OsekNm_SendNext(id);
+    } else {
+        /* A missed token invalidates the previous sleep negotiation. */
+        OsekNm_CancelSleep(id);
+        ++channel->Misses;
+        if (channel->Misses >= cfg->Timing.Osek.RetryLimit) {
+            channel->State = NM_STATE_OFFLINE;
+            channel->Next = OSEKNM_LIMP_HOME;
+            channel->Delay = cfg->Timing.Osek.Error;
+        } else {
+            channel->Next = OSEKNM_ALIVE;
+            OsekNm_SendNext(id);
+        }
     }
 }
 
