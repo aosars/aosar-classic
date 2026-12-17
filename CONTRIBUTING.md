@@ -1,6 +1,6 @@
 # Contributing to AOSAR Classic
 
-[简体中文](CONTRIBUTING.zh-CN.md) | English
+English | [简体中文](CONTRIBUTING.zh-CN.md)
 
 Follow the [AOSAR contribution policy](https://github.com/aosars/aosar/blob/main/CONTRIBUTING.md)
 for commits, reviews and bilingual updates. Chinese commit descriptions and
@@ -19,6 +19,19 @@ discussion are welcome.
 The [coverage workflow](.github/workflows/coverage.yml) reports line, branch and
 function coverage for `bsw/`. Download `bsw-coverage` and open `index.html` or
 import `bsw.info` into an LCOV viewer.
+
+## Documentation site
+
+In a Python 3.11 virtual environment, run
+`python -m pip install -r docs/site/requirements.txt`, then
+`python docs/site/build.py`. Pass `.build/Linux/host-coverage/report` as
+an argument to include coverage. Serve `.build/site/` at `/aosar-classic/`.
+Add both editions of new pages and register them in `docs/site/mkdocs.yml`.
+
+[Pages](.github/workflows/pages.yml) checks documentation on pull requests.
+For a public repository, select GitHub Actions in Settings → Pages, then
+run Coverage on `main`. Pages publishes only the current `main` revision
+with its matching report.
 
 ## Release workflow
 

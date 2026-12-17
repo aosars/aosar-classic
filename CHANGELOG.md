@@ -1,5 +1,5 @@
 # Changelog
 
-[简体中文](CHANGELOG.zh-CN.md) | English
+English | [简体中文](CHANGELOG.zh-CN.md)
 
 ## [Unreleased]

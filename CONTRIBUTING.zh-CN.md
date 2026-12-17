@@ -1,6 +1,6 @@
 # 参与 AOSAR Classic
 
-简体中文 | [English](CONTRIBUTING.md)
+[English](CONTRIBUTING.md) | 简体中文
 
 提交、评审与双语同步遵循 [AOSAR 贡献规范](https://github.com/aosars/aosar/blob/main/CONTRIBUTING.zh-CN.md)。
 可以用中文讨论和撰写提交说明。
@@ -15,6 +15,17 @@
 
 [覆盖率摘要](.github/workflows/coverage.yml)统计 `bsw/` 的行、分支和函数。
 下载 `bsw-coverage`，打开 `index.html` 或将 `bsw.info` 导入 LCOV 查看器。
+
+## 文档站
+
+在 Python 3.11 虚拟环境中运行 `python -m pip install -r docs/site/requirements.txt`，
+再运行 `python docs/site/build.py`。追加参数 `.build/Linux/host-coverage/report`
+即可包含覆盖率报告。将 `.build/site/` 挂载到 `/aosar-classic/`。
+新页面须提供中英文版本，并在 `docs/site/mkdocs.yml` 中登记导航。
+
+[Pages](.github/workflows/pages.yml) 在拉取请求中检查文档。
+仓库公开后，在 Settings → Pages 中选择 GitHub Actions，再在 `main` 上运行 Coverage。
+Pages 只发布 `main` 最新提交的文档及对应的覆盖率报告。
 
 ## 发布流程
 

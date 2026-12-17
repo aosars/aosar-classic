@@ -1,0 +1,15 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+:root {
+  --md-typeset-a-color: #1046f5;
+  --md-accent-fg-color: #1046f5;
+}
+
+.md-typeset h1 img {
+  width: min(100%, 21rem);
+}
+
+.md-typeset table:not([class]) {
+  font-size: .72rem;
+}

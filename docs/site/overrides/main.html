@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+
+{# The language picker already links to the translated page. Material
+   treats alternate URLs in the head as separate sites with a sitemap each. #}
+{% block site_meta %}
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="{{ config.theme.favicon | url }}">
+  {% if page and page.canonical_url %}
+    <link rel="canonical" href="{{ page.canonical_url }}">
+  {% endif %}
+{% endblock %}

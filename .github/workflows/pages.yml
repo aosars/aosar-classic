@@ -1,0 +1,74 @@
+# Copyright 2026 AOSAR
+# SPDX-License-Identifier: Apache-2.0
+name: Pages
+
+on:
+  pull_request:
+  workflow_run:
+    workflows: [Coverage]
+    branches: [main]
+    types: [completed]
+
+jobs:
+  # PRs check the documentation alone. Only consume a successful main run
+  # whose report matches the default branch snapshot checked out below.
+  build:
+    if: >-
+      github.event_name == 'pull_request' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event != 'pull_request' &&
+       github.event.workflow_run.head_sha == github.sha)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v8
+        if: github.event_name == 'workflow_run'
+        with:
+          name: bsw-coverage
+          path: report
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - name: Build documentation
+        run: |
+          python -m pip install -r docs/site/requirements.txt
+          python docs/site/build.py ${{ github.event_name == 'workflow_run' && 'report' || '' }}
+      - uses: actions/upload-pages-artifact@v5
+        if: github.event_name == 'workflow_run'
+        with:
+          path: .build/site
+
+  deploy:
+    needs: build
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.repository.visibility == 'public' &&
+      github.event.repository.has_pages
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency: github-pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check main again after waiting for the deployment slot
+        id: main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/deploy-pages@v5
+        id: deployment
+        if: steps.main.outputs.sha == github.sha

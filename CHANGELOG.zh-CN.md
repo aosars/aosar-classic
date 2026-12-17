@@ -1,5 +1,5 @@
 # 更新日志
 
-简体中文 | [English](CHANGELOG.md)
+[English](CHANGELOG.md) | 简体中文
 
 ## [Unreleased]

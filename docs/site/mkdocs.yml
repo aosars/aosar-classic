@@ -1,0 +1,96 @@
+site_name: AOSAR Classic
+site_url: https://aosars.github.io/aosar-classic/
+repo_url: https://github.com/aosars/aosar-classic
+repo_name: aosars/aosar-classic
+site_dir: ../../.build/site
+strict: true
+validation:
+  links:
+    anchors: warn
+
+theme:
+  name: material
+  custom_dir: overrides
+  font: false
+  logo: docs/assets/aosar-mark-color.svg
+  favicon: docs/assets/aosar-mark-color.svg
+  palette:
+    primary: white
+  features:
+    - navigation.sections
+    - navigation.footer
+    - content.code.copy
+
+extra_css:
+  - docs/assets/site.css
+
+markdown_extensions:
+  - toc:
+      slugify: !!python/name:markdown.extensions.toc.slugify_unicode
+      permalink: true
+  - mdx_truly_sane_lists
+  - pymdownx.highlight
+  - pymdownx.superfences
+
+plugins:
+  - search
+  - i18n:
+      languages:
+        - locale: en
+          name: English
+          default: true
+        - locale: zh
+          name: 简体中文
+          nav_translations:
+            Overview: 概览
+            Platform: 平台
+            Architecture: 架构
+            Foundation types: 基础类型
+            BSW modules: BSW 模块
+            Host runtime: 主机运行环境
+            Integration adapters: 集成适配器
+            Configuration and build: 配置与构建
+            ECU configuration: ECU 配置
+            Communication: 通信
+            Reception: 接收契约
+            Transmission: 发送契约
+            I-PDU groups: I-PDU 分组
+            Transmit timing: 发送时序
+            Network management: 网络管理
+            Verification: 验证
+            Requirements matrix: 需求覆盖矩阵
+            Coverage report: 覆盖率报告
+            Roadmap: 路线图
+            Project: 项目
+            Coding standard: 编码规范
+            Comment standard: 注释规范
+            Contributing: 贡献指南
+            Changelog: 更新日志
+            Security policy: 安全策略
+
+nav:
+  - Overview: README.md
+  - Platform:
+      - Architecture: docs/architecture.md
+      - Foundation types: docs/foundation-types.md
+      - BSW modules: bsw/README.md
+      - Host runtime: docs/host-runtime.md
+      - Integration adapters: adapters/README.md
+      - Configuration and build: docs/bsw-configuration.md
+      - ECU configuration: config/README.md
+  - Communication:
+      - Reception: docs/rx-contract.md
+      - Transmission: docs/tx-contract.md
+      - I-PDU groups: docs/com-groups.md
+      - Transmit timing: docs/com-tx-timing.md
+      - CanSM: docs/cansm.md
+      - Network management: docs/network-management.md
+  - Verification:
+      - Requirements matrix: docs/bsw-requirements.md
+      - Roadmap: docs/roadmap.md
+  - Project:
+      - Coding standard: docs/c-coding-standard.md
+      - Comment standard: docs/c-comment-standard.md
+      - Contributing: CONTRIBUTING.md
+      - Changelog: CHANGELOG.md
+      - Security policy: SECURITY.md
