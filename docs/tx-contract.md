@@ -169,7 +169,8 @@ The timer is independent of the request flag and the CanIf pending record.
 
 For `NONE` alone, activation starts the first interval and success restarts
 the regular interval. With a second, active mode, `NONE` disables monitoring.
-The following rules apply to locally initiated transmissions.
+These rules cover locally initiated transmissions without repetitions.
+[N-Times](com-tx-timing.md) monitors the entire event sequence.
 
 - [Start][dm] just before `PduR_ComTransmit`, even on immediate rejection.
   Signal writes alone never start the timer. Use `ComFirstTimeout` on the

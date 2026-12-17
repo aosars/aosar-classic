@@ -8,10 +8,11 @@ AUTOSAR CP R26-11 · 经典 CAN 和 CAN FD 的普通 I-PDU。
 TX-01 至 TX-10 保留零最小发送间隔（MDT）、零重复、关闭 Retry 的基线。
 [MDT-01](../tests/acceptance/test_com_groups.c)验证零间隔基线。
 [MDT-02 至 MDT-08](../tests/acceptance/test_com_mdt.c)覆盖两种周期设置。
-MDT-06 另通过[注入重复请求][rep]单独验证计时。NT-07 已覆盖配置校验。
-N-Times 和自动重试尚待实现。
+[NT-01 至 NT-06][nt]验证重复发送与监控，含 MDT-06。[NT-07][exclude]检查更新位。
+自动重试尚待实现。
 
-[rep]: ../tests/unit/Com/test_com_layout.c
+[nt]: ../tests/acceptance/test_com_n_times.c
+[exclude]: ../tests/acceptance/test_com_tx_modes.c
 
 ## 每个 I-PDU 独立调度
 
@@ -48,11 +49,13 @@ Bus-off 导致的异步失败确认不计成功，也不触发 Retry。
 ### 重复发送与失败重试
 
 - `DIRECT` 和 `MIXED` 的事件部分配置正重复次数 N 时，需累计 N+1 次成功确认。
-  计数器须能表示 256。按配置间隔重复发送，直至完成、被新事件替换或超时。
+  计数器须能表示 256。每次事件或重复提交尝试后重新计算间隔。
+  新事件替换旧序列及其已冻结的重复请求。被替换事件的迟到确认不计入新序列。
   模式不变时，`PENDING` 写入只更新数据。[SWS_Com_00279][repeat]、[SWS_Com_00305][repeat]
-- 周期与重复发送重合时，成功确认只计一次。`MIXED` 下，之前待确认的周期帧也可能计入新序列。
+- 周期与重复发送重合时，成功确认只计一次。`MIXED` 下，事件替换后，在途纯周期帧仍可计入新序列。
+  合并帧归属于它所服务的事件。
   仅凭 I-PDU 句柄无法区分数据版本。[SWS_Com_00494][retry]
-- Retry 开启时，提交同步返回非 `E_OK` 后，下一拍用最新提交的数据和长度重试。
+- 计划支持 Retry。开启后，提交同步返回非 `E_OK` 后，下一拍用最新提交的数据和长度重试。
   连续拒绝可连续重试，保持重复周期和监控截止时间。关闭 Retry 后，重复序列仍按原间隔继续。
   [SWS_Com_00773][retry]、[SWS_Com_00774][retry]
 

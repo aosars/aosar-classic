@@ -8,11 +8,12 @@ AUTOSAR CP R26-11 · Normal I-PDUs on Classical CAN and CAN FD.
 TX-01 through TX-10 retain zero minimum delay (MDT), zero repetitions
 and Retry off. [MDT-01](../tests/acceptance/test_com_groups.c) checks this
 baseline. [MDT-02 through MDT-08](../tests/acceptance/test_com_mdt.c)
-exercise both cyclic settings. MDT-06 also [injects a repetition request][rep]
-to isolate the timer. NT-07 checks configuration. N-Times and automatic
-retries remain pending.
+exercise both cyclic settings. [NT-01 through NT-06][nt] cover repetitions
+and deadlines, including MDT-06. [NT-07][exclude] checks update bits.
+Automatic retry remains pending.
 
-[rep]: ../tests/unit/Com/test_com_layout.c
+[nt]: ../tests/acceptance/test_com_n_times.c
+[exclude]: ../tests/acceptance/test_com_tx_modes.c
 
 ## One schedule per I-PDU
 
@@ -59,14 +60,16 @@ deferred from tick 10 to 12 still has its next due time at 20.
 
 - For `DIRECT` and the event part of `MIXED`, a positive repetition count
   N requires N+1 successful confirmations. Allow for 256. Repeat at the
-  configured interval until completion, replacement or expiry. A new event
-  replaces the sequence. In a stable mode a `PENDING` write only updates
-  data. [SWS_Com_00279][repeat], [SWS_Com_00305][repeat]
+  configured interval from each event or repetition attempt. A new event
+  replaces the sequence, including frozen repetitions. A late confirmation
+  of a replaced event earns no credit. In a stable mode a `PENDING` write
+  only updates data. [SWS_Com_00279][repeat], [SWS_Com_00305][repeat]
 - A coincident cyclic send counts once toward the sequence on success.
-  Even a previously outstanding `MIXED` cyclic confirmation can count.
+  A pending pure `MIXED` cycle can count even after event replacement.
+  A merged frame belongs to the event it served.
   The I-PDU handle cannot identify the payload version.
   [SWS_Com_00494][retry]
-- With Retry on, each synchronous return other than `E_OK` schedules a
+- Planned Retry behavior. Each synchronous return other than `E_OK` schedules a
   retry for the next Tx tick with the latest committed bytes and length.
   Preserve the repetition schedule and deadline.
   With Retry off, the sequence continues at its normal interval.

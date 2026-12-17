@@ -229,12 +229,13 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
         aosar_add_comm(mode_com Com mode_headers)
         add_com_callback_test(test_com_tx_modes com_tx_modes mode)
 
-        foreach(cyclic IN ITEMS ON OFF)
-            set(v mdt_cyclic_${cyclic})
+        function(add_com_timing_test profile cyclic)
+            string(TOUPPER "${profile}" option)
+            set(v ${profile}_cyclic_${cyclic})
             add_library(${v}_headers INTERFACE)
             target_link_libraries(${v}_headers INTERFACE tx_headers)
             target_compile_options(${v}_headers INTERFACE
-                -DAOSAR_HOST_TX_MDT=STD_ON
+                -DAOSAR_HOST_TX_${option}=STD_ON
                 -UCOM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION
                 -DCOM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION=STD_${cyclic}
             )
@@ -242,7 +243,13 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
                 ${v}_tables ${v}_headers ${v}_check_config
             )
             aosar_add_comm(${v}_com Com ${v}_headers)
-            add_com_callback_test(test_com_mdt com_${v} ${v} test_com_${v})
+            add_com_callback_test(
+                test_com_${profile} com_${v} ${v} test_com_${v}
+            )
+        endfunction()
+        foreach(cyclic IN ITEMS ON OFF)
+            add_com_timing_test(mdt ${cyclic})
+            add_com_timing_test(n_times ${cyclic})
         endforeach()
 
         add_library(dm_headers INTERFACE)

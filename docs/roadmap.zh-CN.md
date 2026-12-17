@@ -53,8 +53,8 @@ Com 支持事件、周期、混合和静默模式。传输协议路由和硬件�
 [发送更新位](tx-contract.zh-CN.md#发送更新位)已在 Com 边界验证三种清除时机。
 按需取数路由和生产 Dem 集成尚待实现。
 
-[MDT-01 至 MDT-08](com-tx-timing.zh-CN.md#验收契约)覆盖经典 CAN 和 CAN FD。
-接下来实现带超时监控的 N-Times，再接入 Retry，联合验收并回归 TX-01 至 TX-10。
+[MDT-01 至 MDT-08 和 NT-01 至 NT-07](com-tx-timing.zh-CN.md#验收契约)覆盖经典 CAN 和 CAN FD。
+接下来实现 Retry，联合验收并回归 TX-01 至 TX-10。
 
 ## 配置自动化
 

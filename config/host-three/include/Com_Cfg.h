@@ -24,6 +24,11 @@
 #define AOSAR_HOST_TX_MDT STD_OFF
 #endif /* !defined(AOSAR_HOST_TX_MDT) */
 
+/** @brief Select the N-Times routes without transmit update bits. */
+#ifndef AOSAR_HOST_TX_N_TIMES
+#define AOSAR_HOST_TX_N_TIMES STD_OFF
+#endif /* !defined(AOSAR_HOST_TX_N_TIMES) */
+
 /** @brief Transmit timeout notifications are off by default. */
 #ifndef AOSAR_HOST_TX_NOTIFICATIONS
 #define AOSAR_HOST_TX_NOTIFICATIONS STD_OFF

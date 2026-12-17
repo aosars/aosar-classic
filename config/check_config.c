@@ -194,8 +194,13 @@ static void warn_tx_window(uint32 id, const Com_TxIPduConfigType *ipdu,
         ipdu->MinimumDelayTicks > period ? ipdu->MinimumDelayTicks : period;
     const uint32 next =
         COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION == STD_ON ? first : period;
+    /* The first window starts one tick before dispatch. Later events
+     * can inherit a full MDT from a preceding attempt or confirmation. */
+    const uint32 wait =
+        ipdu->MinimumDelayTicks != 0u ? ipdu->MinimumDelayTicks : 1u;
     const uint64 span = first + (uint64)(mode->NumberOfRepetitions - 1u) * next;
-    if (ipdu->FirstTimeoutTicks <= span || ipdu->TimeoutTicks <= span) {
+    if (ipdu->FirstTimeoutTicks <= 1u + span ||
+        ipdu->TimeoutTicks <= wait + span) {
         fprintf(stderr,
                 "Warning: Com Tx I-PDU %u %s may time out before the last "
                 "repetition is confirmed\n",

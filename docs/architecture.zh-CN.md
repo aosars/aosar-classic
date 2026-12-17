@@ -41,8 +41,8 @@ Com 管理 I-PDU 数据、调度和超时监控。PduR 和 LSduR 双向转换句
 CanIf 选择控制器、HTH 和 CAN ID，跟踪待确认请求。驱动持有已接受的帧，直到发送完成或控制器停止。
 [发送契约](tx-contract.zh-CN.md)定义各层复用数据和句柄的时机。
 
-[Com 调度器](com-tx-timing.zh-CN.md)按 I-PDU 管理最小发送间隔，切换模式保留计时。
-PduR 通过返回值表示是否接受请求，确认可能在调用期间或返回后到达。
+[Com 调度器](com-tx-timing.zh-CN.md)切换模式时保留最小发送间隔计时。
+N-Times 统计成功确认，含同步确认。PduR 返回值仅表示是否接受请求。
 
 ### 网络管理
 

@@ -170,8 +170,8 @@ FD 数据段 2 Mbit/s。仅将数据段改为 4 Mbit/s 可在线完成。切到 
 ## 发送时序
 
 [发送时序契约](com-tx-timing.zh-CN.md)采用以下预编译参数。
-MDT 默认为零。`host-three` 验收通过 `AOSAR_HOST_TX_MDT` 验证两种周期设置。
-运行时支持就绪前，重复次数保持为零，Retry 保持关闭。
+MDT 和重复次数默认为零。`host-three` 通过 `AOSAR_HOST_TX_MDT` 和
+`AOSAR_HOST_TX_N_TIMES` 选择不同的验收配置。运行时支持就绪前，Retry 保持关闭。
 
 | 作用域 | AUTOSAR 参数 | 主机配置 |
 | --- | --- | --- |
@@ -184,11 +184,12 @@ MDT 默认为零。`host-three` 验收通过 `AOSAR_HOST_TX_MDT` 验证两种周
 间隔使用 `uint32` 拍，重复次数使用 `uint8`（0～255）。
 同时检查 `ModeTrue` 和 `ModeFalse`。仅 `DIRECT` 和 `MIXED` 允许正重复次数。
 只要任一模式启用重复发送，整个 I-PDU [禁止配置更新位][exclude]。
-`host-three` 的三条 FD 路由需用无更新位的配置变体验收重复发送。
+N-Times 变体的三条 FD 路由均不配置发送更新位。
 
 写表前按 `ComMainTxTimeBase` 将秒数换算为拍数，拒绝溢出和正时长换算为零的配置。
 关闭重复发送时周期填零，启用时至少为一拍。
-首次或后续监控窗口可能早于最后一次确认到期时，构建给出警告。
+构建按即时确认估算两个监控窗口。首次发送前预留一拍，后续事件还要考虑继承的完整 MDT。
+若窗口在最后一次发送前或同拍到期，构建给出警告。
 
 [cmdt]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=144
 [cretry]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=145
