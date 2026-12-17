@@ -23,6 +23,8 @@ _Static_assert(CPU_TYPE == CPU_TYPE_64 && CPU_BIT_ORDER == LSB_FIRST &&
                "x86-64 host mapping");
 
 CHECK_TYPE((uint8)0, uint8_t);
+/* Com accesses floating-point object representations through uint8. */
+CHECK_TYPE((uint8)0, unsigned char);
 CHECK_TYPE((uint16)0, uint16_t);
 CHECK_TYPE((uint32)0, uint32_t);
 CHECK_TYPE((uint64)0, uint64_t);

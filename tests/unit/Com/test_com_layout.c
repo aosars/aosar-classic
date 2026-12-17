@@ -158,6 +158,27 @@ static void test_float_layout(void)
     TEST_ASSERT_TRUE(Com_ReserveSignal(&field, sizeof(data), occupied));
     Com_PackSignal(&field, UINT64_C(0x8000000000000000), data);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(negative_zero, data, sizeof(data));
+    TEST_ASSERT_EQUAL_HEX64(UINT64_C(0x8000000000000000),
+                            Com_UnpackSignal(&field, data));
+}
+
+static void test_opaque_float_bytes(void)
+{
+    /* A uint64-aligned frame makes byte 55 unaligned for binary64. */
+    const Com_SignalConfigType field = { 55u * 8u,    64u, COM_OPAQUE,
+                                         COM_FLOAT64, 0u,  NULL_PTR };
+    const uint32 offset = field.BitPosition / 8u;
+    const uint64 payload = UINT64_C(0xFFF0123456789ABC);
+    uint64 storage[64u / sizeof(uint64)] = { 0u };
+    uint8 *data = (uint8 *)&storage;
+
+    data[offset - 1u] = 0x5Au;
+    data[offset + sizeof(payload)] = 0xA5u;
+    Com_PackSignal(&field, payload, data);
+    TEST_ASSERT_EQUAL_HEX8(0x5Au, data[offset - 1u]);
+    TEST_ASSERT_EQUAL_MEMORY(&payload, &data[offset], sizeof(payload));
+    TEST_ASSERT_EQUAL_HEX8(0xA5u, data[offset + sizeof(payload)]);
+    TEST_ASSERT_EQUAL_HEX64(payload, Com_UnpackSignal(&field, data));
 }
 
 static void test_fixed_array_layout(void)
@@ -592,6 +613,7 @@ int main(void)
     RUN_TEST(test_network_order_and_incomplete_read);
     RUN_TEST(test_boolean_field);
     RUN_TEST(test_float_layout);
+    RUN_TEST(test_opaque_float_bytes);
     RUN_TEST(test_fixed_array_layout);
     RUN_TEST(test_dynamic_array_layout);
     RUN_TEST(test_signal_group_ranges);
