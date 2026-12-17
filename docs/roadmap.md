@@ -72,9 +72,9 @@ access to serialized byte arrays.
 events at the Com boundary. Routed pull transmission and production Dem
 integration remain open.
 
-[MDT-01 through MDT-08](com-tx-timing.md#acceptance-contract) cover
-Classical CAN and CAN FD. Next, add N-Times with deadline monitoring,
-then Retry. Verify their interaction and rerun TX-01 through TX-10.
+[MDT-01 through MDT-08 and NT-01 through NT-07](com-tx-timing.md#acceptance-contract)
+cover Classical CAN and CAN FD. Next, implement Retry, verify the joint
+cases and rerun TX-01 through TX-10.
 
 ## Configuration automation
 

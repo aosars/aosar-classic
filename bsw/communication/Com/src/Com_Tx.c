@@ -411,7 +411,7 @@ static uint32 Com_SubmissionDelay(const Com_TxIPduConfigType *ipdu,
  * @brief Commit an eligible snapshot before calling the synchronous route.
  * @see SWS_Com_00698, SWS_Com_00828, SWS_Com_00062
  */
-static void Com_SubmitTxIPdu(uint32 id, Com_ImageType *snapshot)
+static void Com_SubmitTxIPdu(PduIdType id, Com_ImageType *snapshot)
 {
     const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[id];
     Com_TxBufferType *buffer = &Com_TxBuffers[id];
@@ -437,18 +437,13 @@ static void Com_SubmitTxIPdu(uint32 id, Com_ImageType *snapshot)
     buffer->DelayTicks = delay;
 #endif /* COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_OFF */
 
-    /* Start before submission, even on rejection. Repeated requests
-     * cannot extend a running deadline (SWS_Com_00878, SWS_Com_00879). */
-    if (ipdu->TimeoutTicks != 0u) {
-        Com_TxDeadlineType *deadline = &Com_TxDeadlines[id];
-
-        if (deadline->RemainingTicks == 0u) {
-            deadline->RemainingTicks = deadline->Started
-                                           ? ipdu->TimeoutTicks
-                                           : ipdu->FirstTimeoutTicks;
-            deadline->Started = TRUE;
-        }
+    /* Count time from each attempt, including rejection. An independent
+     * cyclic submission leaves the repetition schedule untouched. */
+    if (buffer->Sequence.Remaining != 0u &&
+        (requests & (COM_TX_REQUEST_EVENT | COM_TX_REQUEST_REPETITION)) != 0u) {
+        buffer->Sequence.RepetitionTicks = buffer->Mode->RepetitionPeriodTicks;
     }
+    Com_ArmTxDeadline(id, FALSE);
     SchM_Exit_Com_TxIPdu();
 
     const Std_ReturnType result = PduR_ComTransmit(ipdu->PduRId, &pdu);
@@ -459,18 +454,23 @@ static void Com_SubmitTxIPdu(uint32 id, Com_ImageType *snapshot)
          * Only a newly accepted asynchronous write owns the next callback. */
         if (buffer->Submitting) {
             buffer->ReloadDelay = delay != 0u;
+            buffer->Sequence.InFlight = requests;
         }
 #if COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_ON
         buffer->DelayTicks = delay;
 #endif /* COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_ON */
         if (ipdu->ClearUpdateBit == COM_CLEAR_ON_TRANSMIT) {
-            Com_ClearTxUpdateBits((PduIdType)id);
+            Com_ClearTxUpdateBits(id);
         }
     }
     buffer->Submitting = FALSE;
     SchM_Exit_Com_TxIPdu();
 }
 
+/**
+ * @brief Expire monitoring before merging due requests for each I-PDU.
+ * @see SWS_Com_00392, SWS_Com_00812, SWS_Com_00478
+ */
 void Com_MainFunctionTx_Host(void)
 {
     if (Com_GetStatus() != COM_INIT) {
@@ -501,8 +501,17 @@ void Com_MainFunctionTx_Host(void)
         if (timeout) {
             /* Release postponed data in this same tick (SWS_Com_00812). */
             buffer->DelayTicks = 0u;
+            if (buffer->Sequence.Remaining != 0u) {
+                Com_EndTxSequence(buffer);
+            }
         } else if (buffer->DelayTicks != 0u) {
             --buffer->DelayTicks;
+        }
+        if (buffer->Sequence.RepetitionTicks != 0u) {
+            --buffer->Sequence.RepetitionTicks;
+            if (buffer->Sequence.RepetitionTicks == 0u) {
+                buffer->PendingRequests |= COM_TX_REQUEST_REPETITION;
+            }
         }
         Com_AdvanceCycle(buffer);
         if (buffer->DelayTicks == 0u &&
@@ -530,6 +539,35 @@ void Com_MainFunctionTx_Host(void)
     }
 }
 
+/**
+ * @brief Consume one confirmation for the submitted I-PDU under TxIPdu.
+ * @see SWS_Com_00305, SWS_Com_00494, SWS_Com_00308, SWS_Com_00469
+ */
+static void Com_ConfirmTxAttempt(Com_TxBufferType *buffer,
+                                 const Com_TxIPduConfigType *ipdu,
+                                 boolean success)
+{
+    Com_TxSequenceType *sequence = &buffer->Sequence;
+    const boolean counts =
+        buffer->Submitting || sequence->InFlight != COM_TX_REQUEST_NONE;
+    if (buffer->Submitting) {
+        /* Inline delivery leaves a previous hardware write outstanding. */
+        buffer->Submitting = FALSE;
+    } else {
+        if (success && buffer->ReloadDelay && buffer->DelayTicks != 0u) {
+            buffer->DelayTicks = ipdu->MinimumDelayTicks;
+        }
+        buffer->ReloadDelay = FALSE;
+        sequence->InFlight = COM_TX_REQUEST_NONE;
+    }
+    if (success && counts && sequence->Remaining != 0u) {
+        --sequence->Remaining;
+        if (sequence->Remaining == 0u) {
+            Com_EndTxSequence(buffer);
+        }
+    }
+}
+
 void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
 {
     if (Com_GetStatus() != COM_INIT) {
@@ -546,23 +584,11 @@ void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
     const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[TxPduId];
     const boolean success = result == E_OK && Com_TxActive(buffer);
 
-    if (buffer->Submitting) {
-        /* The serial host only delivers inline confirmations inside the
-         * route call. MDT already starts in this tick on acceptance. */
-        buffer->Submitting = FALSE;
-    } else {
-        /* Consume the hardware record even on failure or while stopped.
-         * A cyclic frame cannot reload a later event's MDT when cyclic
-         * supervision is off (SWS_Com_00789, SWS_Com_00469). */
-        if (success && buffer->ReloadDelay && buffer->DelayTicks != 0u) {
-            buffer->DelayTicks = ipdu->MinimumDelayTicks;
-        }
-        buffer->ReloadDelay = FALSE;
-    }
+    Com_ConfirmTxAttempt(buffer, ipdu, success);
 
-    /* Deadline monitoring accepts any successful confirmation for the
-     * active I-PDU, independently of MDT eligibility (SWS_Com_00880). */
-    if (success) {
+    /* For N-Times only the final success ends monitoring. Ordinary sends
+     * still accept a late success for the I-PDU (SWS_Com_00880). */
+    if (success && buffer->Sequence.Remaining == 0u) {
         /* NONE-only I-PDUs expect external pulls (SWS_Com_00697). */
         Com_TxDeadlines[TxPduId].RemainingTicks =
             Com_NoneOnly(ipdu) ? ipdu->TimeoutTicks : 0u;

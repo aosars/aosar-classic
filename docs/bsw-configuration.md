@@ -213,9 +213,9 @@ are zero in other modes. The `host-three` mode tests enable
 ## Transmit timing
 
 The [timing contract](com-tx-timing.md) uses these pre-compile parameters.
-MDT defaults to zero. The `host-three` acceptance build uses
-`AOSAR_HOST_TX_MDT` to exercise both cyclic settings.
-Keep repetitions at zero and Retry off pending runtime support.
+MDT and repetitions default to zero. On `host-three`, `AOSAR_HOST_TX_MDT`
+and `AOSAR_HOST_TX_N_TIMES` select separate acceptance configurations.
+Keep Retry off pending runtime support.
 
 | Scope | AUTOSAR parameter | Host mapping |
 | --- | --- | --- |
@@ -228,13 +228,14 @@ Keep repetitions at zero and Retry off pending runtime support.
 Use `uint32` ticks and a `uint8` repetition count (0–255).
 Check `ModeTrue` and `ModeFalse`. Only `DIRECT` and `MIXED` allow positive
 counts. If either repeats, [reject all update bits][exclude] on the I-PDU.
-The three FD routes on `host-three` need an update-bit-free variant for
-repetition tests.
+The N-Times variant omits transmit update bits on all three FD routes.
 
 Convert seconds using `ComMainTxTimeBase` before writing the tables.
 Reject overflow and positive times that round to zero. Set the repetition
 period to zero when disabled and at least one tick otherwise.
-The build warns if either deadline may expire before the last confirmation.
+The build checks both deadlines assuming immediate confirmation. Allow one
+tick before the first send and up to a full MDT for subsequent events.
+Expiry on the final send tick also triggers a warning.
 
 [cmdt]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=144
 [cretry]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=145

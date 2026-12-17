@@ -142,11 +142,20 @@ typedef uint8 Com_TxRequestType;
 #define COM_TX_REQUEST_REPETITION 0x04u
 #define COM_TX_REQUEST_RETRY      0x08u
 
+/** @brief Repetitions and confirmation credit for the current selection. */
+typedef struct
+{
+    uint32 RepetitionTicks; /**< Ticks until due, zero when not counting. */
+    uint16 Remaining;       /**< Successes needed, 1 to 256 or zero if idle. */
+    Com_TxRequestType InFlight; /**< Creditable sources or NONE. */
+} Com_TxSequenceType;
+
 /** @brief TxIPdu protects the packed bytes, length and request sources. */
 typedef struct
 {
     Com_ImageType Image;              /**< Packed I-PDU for transmission. */
     const Com_TxModeConfigType *Mode; /**< Currently selected configuration. */
+    Com_TxSequenceType Sequence;      /**< Event sequence and pending credit. */
     uint32 CycleTicks;    /**< Ticks until the next cyclic request. */
     uint32 DelayTicks;    /**< Remaining MDT shared across mode selections. */
     boolean CycleStarted; /**< First cyclic attempt established the phase. */
@@ -190,10 +199,49 @@ void Com_StartTxMode(PduIdType id, boolean initialize);
 typedef struct
 {
     uint32 RemainingTicks; /**< Zero while idle or disabled. */
-    boolean Started;       /**< First submission since activation. */
+    boolean Started;       /**< First monitoring window already used. */
 } Com_TxDeadlineType;
 
 extern Com_TxDeadlineType Com_TxDeadlines[COM_TX_IPDU_COUNT];
+
+/**
+ * @brief Arm monitoring, restarting only for a new DIRECT sequence.
+ * @param[in] id Valid local Tx I-PDU handle.
+ * @param[in] restart TRUE to replace an active window.
+ * @pre The caller holds TxIPdu.
+ * @see SWS_Com_00878, SWS_Com_00879, SWS_Com_00739
+ */
+static inline void Com_ArmTxDeadline(PduIdType id, boolean restart)
+{
+    const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[id];
+    Com_TxDeadlineType *deadline = &Com_TxDeadlines[id];
+    if (ipdu->TimeoutTicks != 0u &&
+        (restart || deadline->RemainingTicks == 0u)) {
+        deadline->RemainingTicks =
+            deadline->Started ? ipdu->TimeoutTicks : ipdu->FirstTimeoutTicks;
+        deadline->Started = TRUE;
+    }
+}
+
+/**
+ * @brief Retire the event sequence, keeping independent cyclic work.
+ * @param[in,out] buffer Non-null local Tx buffer.
+ * @pre The caller holds TxIPdu.
+ * @see SWS_Com_00279, SWS_Com_00305, SWS_Com_00494
+ */
+static inline void Com_EndTxSequence(Com_TxBufferType *buffer)
+{
+    const Com_TxRequestType keep = COM_TX_REQUEST_CYCLIC | COM_TX_REQUEST_RETRY;
+    /* Only a pure cycle can outlive the event. A merged frame belongs
+     * to the retired sequence even when it also served a cyclic slot. */
+    buffer->Sequence.Remaining = 0u;
+    buffer->Sequence.RepetitionTicks = 0u;
+    if (buffer->Sequence.InFlight != COM_TX_REQUEST_CYCLIC) {
+        buffer->Sequence.InFlight = COM_TX_REQUEST_NONE;
+    }
+    buffer->PendingRequests &= keep;
+    buffer->ScheduledRequests &= keep;
+}
 
 /** @brief Built at startup and indexed by the local transmit signal index. */
 extern PduIdType Com_TxOwners[COM_TX_SIGNAL_COUNT];

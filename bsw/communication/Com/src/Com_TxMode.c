@@ -80,6 +80,29 @@ Com_SelectTxMode(const Com_TxIPduConfigType *ipdu)
 }
 
 /**
+ * @brief Start monitoring an N-Times event at the committing service.
+ * @see SWS_Com_00279, SWS_Com_00330, SWS_Com_00741, SWS_Com_00582
+ */
+static void Com_QueueTxEvent(PduIdType id)
+{
+    Com_TxBufferType *buffer = &Com_TxBuffers[id];
+    const Com_TxModeConfigType *mode = buffer->Mode;
+
+    if (mode->NumberOfRepetitions != 0u) {
+        /* Replace an unfinished event, including any frozen repetition.
+         * A pure cyclic frame preceding a MIXED event can still count. */
+        if (buffer->Sequence.Remaining != 0u) {
+            Com_EndTxSequence(buffer);
+        }
+        buffer->Sequence.Remaining = (uint16)(mode->NumberOfRepetitions + 1u);
+        Com_ArmTxDeadline(id, mode->Mode == COM_DIRECT);
+    }
+    buffer->PendingRequests = (Com_TxRequestType)((buffer->PendingRequests &
+                                                   ~COM_TX_REQUEST_REPETITION) |
+                                                  COM_TX_REQUEST_EVENT);
+}
+
+/**
  * @brief Replace mode-specific requests while preserving independent retries.
  * @see SWS_Com_00239, SWS_Com_00244, SWS_Com_00495, SWS_Com_00582
  * @see SWS_Com_00773, SWS_Com_00881
@@ -89,13 +112,14 @@ static void Com_ApplyTxMode(PduIdType id, const Com_TxModeConfigType *mode,
 {
     Com_TxBufferType *buffer = &Com_TxBuffers[id];
     buffer->Mode = mode;
+    buffer->Sequence = (Com_TxSequenceType){ 0 };
     /* A timeout callback can change modes after the snapshot was taken.
      * Initialization and the last group stop already clear both masks. */
     buffer->ScheduledRequests &= COM_TX_REQUEST_RETRY;
     buffer->PendingRequests &= COM_TX_REQUEST_RETRY;
     if (cause != COM_TX_MODE_START && mode->Mode == COM_DIRECT &&
         Com_TxActive(buffer)) {
-        buffer->PendingRequests |= COM_TX_REQUEST_EVENT;
+        Com_QueueTxEvent(id);
     }
     buffer->CycleStarted = FALSE;
     buffer->CycleTicks = 0u;
@@ -189,15 +213,14 @@ boolean Com_RequestTx(uint32 index)
     const Com_TxModeConfigType *mode = Com_SelectTxMode(&Com_TxIPdus[id]);
     if (mode != buffer->Mode) {
         Com_ApplyTxMode(id, mode, COM_TX_MODE_UPDATE);
+        if (mode->Mode == COM_DIRECT) {
+            return TRUE; /* Entering DIRECT already queued this event. */
+        }
     }
     /* PENDING preserves earlier event requests (SWS_Com_00625, SWS_Com_00741). */
     if ((mode->Mode == COM_DIRECT || mode->Mode == COM_MIXED) &&
         signal->TransferProperty == COM_TRIGGERED) {
-        /* A new event supersedes a pending repetition of older data. */
-        buffer->PendingRequests =
-            (Com_TxRequestType)((buffer->PendingRequests &
-                                 ~COM_TX_REQUEST_REPETITION) |
-                                COM_TX_REQUEST_EVENT);
+        Com_QueueTxEvent(id);
     }
     return TRUE;
 }
