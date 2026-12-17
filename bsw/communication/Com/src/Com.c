@@ -136,16 +136,16 @@ Com_SignalValueType Com_UnpackSignal(const Com_SignalConfigType *signal,
                                      const uint8 *data)
 {
     if (signal->Endianness == COM_OPAQUE) {
-        return Com_LoadFloatBits(signal->Type, &data[signal->BitPosition / 8u]);
+        return Com_LoadFloatBits(signal->Type, &data[Com_StartByte(signal)]);
     }
     uint64 bits = 0u;
 
-    for (uint32 bit = 0u; bit < signal->BitSize; ++bit) {
+    const uint32 width = signal->BitSize;
+    for (uint32 bit = 0u; bit < width; ++bit) {
         const uint32 position = Com_BitPosition(signal, bit);
         const uint64 source = data[position / 8u];
-        const uint32 shift = signal->Endianness == COM_BIG_ENDIAN
-                                 ? signal->BitSize - 1u - bit
-                                 : bit;
+        const uint32 shift =
+            signal->Endianness == COM_BIG_ENDIAN ? width - 1u - bit : bit;
 
         bits |= ((source >> (position % 8u)) & 1u) << shift;
     }
@@ -158,23 +158,22 @@ void Com_PackSignal(const Com_SignalConfigType *signal,
                     Com_SignalValueType value, uint8 *data)
 {
     if (signal->Endianness == COM_OPAQUE) {
-        Com_StoreFloatBits(signal->Type, value,
-                           &data[signal->BitPosition / 8u]);
+        Com_StoreFloatBits(signal->Type, value, &data[Com_StartByte(signal)]);
         return;
     }
 
-    for (uint32 bit = 0u; bit < signal->BitSize; ++bit) {
+    const uint32 width = signal->BitSize;
+    for (uint32 bit = 0u; bit < width; ++bit) {
         const uint32 position = Com_BitPosition(signal, bit);
-        const uint32 shift = signal->Endianness == COM_BIG_ENDIAN
-                                 ? signal->BitSize - 1u - bit
-                                 : bit;
-        const uint32 mask = 1u << (position % 8u);
+        const uint32 shift =
+            signal->Endianness == COM_BIG_ENDIAN ? width - 1u - bit : bit;
+        const uint8 mask = Com_BitMask(position);
         uint8 *byte = &data[position / 8u];
 
         if (((value >> shift) & 1u) != 0u) {
-            *byte = (uint8)(*byte | mask);
+            *byte |= mask;
         } else {
-            *byte = (uint8)(*byte & ~mask);
+            *byte &= (uint8)~mask;
         }
     }
 }
@@ -185,7 +184,7 @@ void Com_WriteField(Com_ImageType *image, const Com_SignalConfigType *signal,
     if (signal->Array == NULL_PTR) {
         Com_PackSignal(signal, scalar, image->Data);
     } else {
-        const uint32 start = signal->BitPosition / 8u;
+        const uint32 start = Com_StartByte(signal);
         uint32 size = signal->Array->Length;
         if (signal->Type == COM_UINT8_DYN) {
             size = array.Length;
@@ -201,11 +200,11 @@ void Com_ClearTxUpdateBits(PduIdType id)
     const Com_IPduConfigType *layout = &Com_TxIPdus[id].Layout;
     for (uint32 i = 0u; i < layout->SignalCount; ++i) {
         const uint32 index =
-            Com_TxSignalRefs[layout->FirstRef + i] - COM_RX_SIGNAL_COUNT;
+            Com_TxSignalIndex(Com_TxSignalRefs[layout->FirstRef + i]);
         const Com_TxSignalConfigType *signal = &Com_TxSignalConfigs[index];
         if (signal->HasUpdateBit) {
             const uint32 bit = signal->UpdateBitPosition;
-            const uint8 mask = (uint8)(1u << (bit % 8u));
+            const uint8 mask = Com_BitMask(bit);
             Com_TxBuffers[id].Image.Data[bit / 8u] &= (uint8)~mask;
         }
     }
@@ -218,7 +217,7 @@ static void Com_LoadTxData(uint32 id)
     Com_TxBuffers[id].Image = (Com_ImageType){ .Length = layout->Length };
     for (uint32 i = 0u; i < layout->SignalCount; ++i) {
         const uint32 index =
-            Com_TxSignalRefs[layout->FirstRef + i] - COM_RX_SIGNAL_COUNT;
+            Com_TxSignalIndex(Com_TxSignalRefs[layout->FirstRef + i]);
         const Com_SignalConfigType *signal = &Com_TxSignalConfigs[index].Layout;
         const Com_ArrayValueType array = signal->Array != NULL_PTR
                                              ? signal->Array->Initial
@@ -257,7 +256,7 @@ static boolean Com_InitTx(void)
         Com_TxDeadlines[id] = (Com_TxDeadlineType){ 0 };
         for (uint32 i = 0u; i < layout->SignalCount; ++i) {
             const uint32 index =
-                Com_TxSignalRefs[layout->FirstRef + i] - COM_RX_SIGNAL_COUNT;
+                Com_TxSignalIndex(Com_TxSignalRefs[layout->FirstRef + i]);
             Com_TxOwners[index] = (PduIdType)id;
 #if COM_TX_SIGNAL_GROUP_COUNT > 0u
             Com_TxGroupOf[index] =

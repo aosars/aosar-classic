@@ -48,8 +48,11 @@ _Static_assert(CANSM_MODE_REQUEST_REPETITION_TIME_MS <= 65535u &&
 /* Round up to whole main function periods without overflowing the sum. */
 static uint16 CanSM_Ticks(uint16 ms)
 {
-    return (uint16)(ms / CANSM_MAIN_FUNCTION_PERIOD_MS +
-                    (ms % CANSM_MAIN_FUNCTION_PERIOD_MS != 0u));
+    uint16 ticks = ms / CANSM_MAIN_FUNCTION_PERIOD_MS;
+    if (ms % CANSM_MAIN_FUNCTION_PERIOD_MS != 0u) {
+        ++ticks;
+    }
+    return ticks;
 }
 
 static void CanSM_BeginStep(CanSM_NetworkType *net, CanSM_PhaseType phase)

@@ -317,14 +317,15 @@ typedef struct
 static inline uint32 Com_RxStorageBytes(uint32 ref,
                                         Com_SignalProcessingType processing)
 {
-    const uint32 copies = processing == COM_DEFERRED ? 2u : 1u;
+    const uint8 copies = processing == COM_DEFERRED ? 2u : 1u;
 #if COM_RX_SIGNAL_GROUP_COUNT > 0u
     const uint16 index =
         Com_GroupForRef(Com_RxSignalGroups, COM_RX_SIGNAL_GROUP_COUNT, ref);
     if (index > COM_RX_SHADOW_COUNT) {
         const Com_SignalGroupConfigType *group =
             &Com_RxSignalGroups[index - 1u];
-        return group->FirstRef == ref ? copies * group->ArrayLength : 0u;
+        const uint32 length = group->ArrayLength;
+        return group->FirstRef == ref ? copies * length : 0u;
     }
 #endif /* COM_RX_SIGNAL_GROUP_COUNT > 0u */
     const Com_ArrayConfigType *array =
