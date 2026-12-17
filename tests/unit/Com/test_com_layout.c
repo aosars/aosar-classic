@@ -236,6 +236,13 @@ static void test_dynamic_array_layout(void)
     TEST_ASSERT_FALSE(Com_ReserveSignal(&field, 8u, freeBytes));
     array.Invalid.Length = 0u;
     TEST_ASSERT_TRUE(Com_ReserveSignal(&field, 8u, freeBytes));
+
+    /* A prefix-only frame has no tail storage, even when the configured
+     * empty invalid value has an address. */
+    const Com_ArrayValueType empty = { NULL_PTR, 0u };
+    TEST_ASSERT_TRUE(Com_ArraysEqual(array.Invalid, empty));
+    array.Invalid.Length = 1u;
+    TEST_ASSERT_FALSE(Com_ArraysEqual(array.Invalid, empty));
 }
 
 static void test_signal_group_ranges(void)

@@ -49,8 +49,14 @@ boolean Com_EvaluateFilter(const Com_SignalConfigType *signal,
                            Com_SignalValueType value, boolean transmit);
 #endif /* COM_RX_FILTER == STD_ON || COM_TX_IPDU_COUNT > 0u */
 
-/* Omitted initial and substitute arrays are zero-filled (ECUC_Com_00170,
- * ECUC_Com_10006). A zero-length signal needs no backing storage. */
+/**
+ * @brief Copy a validated byte range or zero-fill an omitted value.
+ * @param[out] dest Writable for length bytes when length is nonzero.
+ * @param[in] source Disjoint range of length readable bytes, or NULL_PTR
+ *                   for an omitted initial or substitute value.
+ * @param[in] length Byte count. Zero requires no backing storage.
+ * @see ECUC_Com_00170, ECUC_Com_10006
+ */
 static inline void Com_CopyArray(uint8 *dest, const uint8 *source,
                                  PduLengthType length)
 {
@@ -61,6 +67,23 @@ static inline void Com_CopyArray(uint8 *dest, const uint8 *source,
             memset(dest, 0, length);
         }
     }
+}
+
+/**
+ * @brief Compare array values including their actual lengths.
+ * @param[in] left First value with Length readable bytes when nonempty.
+ * @param[in] right Second value with Length readable bytes when nonempty.
+ * @retval TRUE Both values are empty or contain identical byte sequences.
+ * @retval FALSE The lengths or contents differ.
+ */
+static inline boolean Com_ArraysEqual(Com_ArrayValueType left,
+                                      Com_ArrayValueType right)
+{
+    boolean equal = left.Length == right.Length;
+    if (equal && (left.Length != 0u)) {
+        equal = memcmp(left.Data, right.Data, left.Length) == 0;
+    }
+    return equal;
 }
 
 /**
