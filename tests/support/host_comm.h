@@ -148,6 +148,6 @@ boolean host_rx_inject(const host_can_frame *frame);
  * @retval COM_SERVICE_NOT_AVAILABLE Stopped I-PDUs supply their last value.
  *         Invalid or unavailable fixture reads leave the output unchanged.
  */
-uint8 host_rx_read(Com_SignalIdType signal, sint32 *value);
+uint8 host_rx_read(Com_SignalIdType signal, sint64 *value);
 
 #endif /* AOSAR_TEST_HOST_COMM_H */

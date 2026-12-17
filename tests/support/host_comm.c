@@ -247,7 +247,7 @@ boolean host_rx_inject(const host_can_frame *frame)
     return TRUE;
 }
 
-uint8 host_rx_read(Com_SignalIdType signal, sint32 *value)
+uint8 host_rx_read(Com_SignalIdType signal, sint64 *value)
 {
     if (host_comm_busy() || fixture.device == NULL_PTR || value == NULL_PTR ||
         signal >= Com_RxSignalCount || Com_GetStatus() != COM_INIT) {
@@ -278,6 +278,18 @@ uint8 host_rx_read(Com_SignalIdType signal, sint32 *value)
     }
     case COM_SINT16: {
         sint16 word;
+        result = Com_ReceiveSignal(signal, &word);
+        *value = word;
+        break;
+    }
+    case COM_UINT32: {
+        uint32 word;
+        result = Com_ReceiveSignal(signal, &word);
+        *value = word;
+        break;
+    }
+    case COM_SINT32: {
+        sint32 word;
         result = Com_ReceiveSignal(signal, &word);
         *value = word;
         break;

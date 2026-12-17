@@ -19,6 +19,7 @@
 #include "host_schm.h"
 #include "unity.h"
 
+#include <stdint.h>
 #include <string.h>
 
 static host_can_device device = { CANIF_CONTROLLER_ID, CANIF_HRH_COUNT };
@@ -389,6 +390,48 @@ static void test_signed_filters(void)
     TEST_ASSERT_EQUAL_INT16(-7, delta);
 }
 
+static void test_32_bit_filters(void)
+{
+    uint8 data[64] = { [40] = 0xF8u, [41] = 0xFFu, [42] = 0xFFu,
+                       [43] = 0xFFu, [44] = 0x07u, [45] = 0x08u };
+    PduInfoType pdu = { data, NULL_PTR, sizeof(data) };
+    const PduIdType id = ComConf_ComIPdu_FdTailIPdu;
+    uint32 ticks = 0u;
+    sint32 position = 0;
+
+    Com_RxIndication(id, &pdu);
+    /* Bit 31 of the counter is unchanged. INT32_MAX is outside the range. */
+    data[40] = 0u;
+    data[45] = 0x07u;
+    memset(&data[46], 0xFF, 4u);
+    Com_RxIndication(id, &pdu);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignal(ComConf_ComSignal_FdTicks, &ticks));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_MAX, ticks);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignal(ComConf_ComSignal_FdPosition, &position));
+    TEST_ASSERT_EQUAL_INT32(INT32_MIN, position);
+
+    /* Replacement changes bit 31 before filtering. The missing final
+     * nibble leaves the signed field untouched. */
+    data[40] = 0xF0u;
+    data[45] = 0x0Fu;
+    pdu.SduLength = 49u;
+    Com_RxIndication(id, &pdu);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignal(ComConf_ComSignal_FdTicks, &ticks));
+    TEST_ASSERT_EQUAL_UINT32(0u, ticks);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignal(ComConf_ComSignal_FdPosition, &position));
+    TEST_ASSERT_EQUAL_INT32(INT32_MIN, position);
+    tick(2u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignal(ComConf_ComSignal_FdTicks, &ticks));
+    TEST_ASSERT_EQUAL_HEX32(0x80000001u, ticks);
+}
+
 static void test_filtered_battery_fields(void)
 {
     uint8 data[] = { 0xF5u, 0x3Fu, 0x7Eu };
@@ -707,6 +750,7 @@ int main(void)
     RUN_TEST(test_invalid_replacement);
     RUN_TEST(test_immediate_filters);
     RUN_TEST(test_signed_filters);
+    RUN_TEST(test_32_bit_filters);
     RUN_TEST(test_filtered_battery_fields);
     RUN_TEST(test_fd_filter_history);
     RUN_TEST(test_fd_filter_period);

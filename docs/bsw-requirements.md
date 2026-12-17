@@ -82,10 +82,10 @@ to zero. C02 exposes the lifecycle through `Com_GetStatus` and
 `Com_StatusType`. Tests check the state before initialization, after
 failure, after success and after deinitialization.
 
-[Layout tests][layout] cover signed and unsigned 8- and 16-bit storage,
+[Layout tests][layout] cover signed and unsigned 8-, 16- and 32-bit storage,
 both byte orders and overlapping fields. C05 updates only complete fields.
 A short frame rejected by CanIf cannot exercise that branch in Com.
-Wider integers, opaque, floating-point and dynamic data remain open.
+64-bit integers, opaque, floating-point and dynamic data remain open.
 
 [Transmission][comtx] takes one snapshot per triggered I-PDU per tick.
 `E_OK` from `Com_SendSignal` means the update was accepted. Only a successful
@@ -307,7 +307,7 @@ tables. They do not validate object-only reconfiguration.
 
 ## Recommended order
 
-1. Extend C04 and C15 to 32-bit integers.
+1. Extend C04 and C15 to 64-bit integers and check filter parameter limits.
 2. Close D06 and S05 before multitasking or hardware acceptance. Revisit
    relevant N entries for each new variant, record applicable conditions,
    board and test results, and extend the matrix to unassessed clauses.

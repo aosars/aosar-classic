@@ -50,7 +50,7 @@ static boolean Com_ValidateTxSignal(Com_SignalIdType id, uint8 service)
 
 /* Invalidation follows the same update path as a write (SWS_Com_00099).
  * Both inputs are already in the representation used by the packer. */
-static uint8 Com_StoreTxSignal(uint32 index, sint32 value)
+static uint8 Com_StoreTxSignal(uint32 index, Com_SignalValueType value)
 {
     const Com_TxSignalConfigType *signal = &Com_TxSignalConfigs[index];
     Com_TxBufferType *buffer = &Com_TxBuffers[Com_TxOwners[index]];
@@ -89,7 +89,7 @@ uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr)
 
     const uint32 index = SignalId - COM_RX_SIGNAL_COUNT;
     const Com_TxSignalConfigType *signal = &Com_TxSignalConfigs[index];
-    sint32 value;
+    Com_SignalValueType value;
     switch (signal->Layout.Type) {
     case COM_UINT8:
         value = *(const uint8 *)SignalDataPtr;
@@ -97,11 +97,17 @@ uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr)
     case COM_UINT16:
         value = *(const uint16 *)SignalDataPtr;
         break;
+    case COM_UINT32:
+        value = *(const uint32 *)SignalDataPtr;
+        break;
+    case COM_SINT32:
+        value = (Com_SignalValueType)(*(const sint32 *)SignalDataPtr);
+        break;
     case COM_SINT8:
-        value = *(const sint8 *)SignalDataPtr;
+        value = (Com_SignalValueType)(*(const sint8 *)SignalDataPtr);
         break;
     case COM_SINT16:
-        value = *(const sint16 *)SignalDataPtr;
+        value = (Com_SignalValueType)(*(const sint16 *)SignalDataPtr);
         break;
     default:
         return COM_SERVICE_NOT_AVAILABLE;

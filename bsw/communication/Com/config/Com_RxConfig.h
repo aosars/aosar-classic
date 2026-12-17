@@ -119,6 +119,16 @@ typedef struct
 
 extern const Com_RxFilterType Com_RxFilters[COM_RX_SIGNAL_COUNT];
 
+/* Bias the sign bit to order two's-complement fields as unsigned keys.
+ * Apply the same truncation to limits and samples (SWS_Com_00866). */
+static inline uint64 Com_FilterOrderKey(const Com_SignalConfigType *signal,
+                                        uint64 bits)
+{
+    const uint64 mask = Com_FieldMask(signal);
+    const uint64 sign = Com_IsSigned(signal->Type) ? ((mask >> 1u) + 1u) : 0u;
+    return (bits & mask) ^ sign;
+}
+
 /** @brief Check the parameters after validating the signal width. */
 static inline boolean Com_ValidateRxFilter(Com_SignalIdType id)
 {
@@ -133,8 +143,8 @@ static inline boolean Com_ValidateRxFilter(Com_SignalIdType id)
     case COM_FILTER_NEW_IS_WITHIN:
     case COM_FILTER_NEW_IS_OUTSIDE: {
         const Com_SignalConfigType *signal = &Com_RxSignalConfigs[id];
-        return Com_FieldValue(signal, filter->Params.Range.Min) <=
-               Com_FieldValue(signal, filter->Params.Range.Max);
+        return Com_FilterOrderKey(signal, filter->Params.Range.Min) <=
+               Com_FilterOrderKey(signal, filter->Params.Range.Max);
     }
     case COM_FILTER_ONE_EVERY_N:
         /* ECUC_Com_00312, SWS_Com_CONSTR_00535. */
@@ -161,8 +171,8 @@ typedef enum
 /** @brief A configured action enables comparison with InvalidValue. */
 typedef struct
 {
-    Com_RxInvalidActionType Action; /**< Policy on invalid data. */
-    sint32 InvalidValue;            /**< Scalar bits marking invalid data. */
+    Com_RxInvalidActionType Action;   /**< Policy on invalid data. */
+    Com_SignalValueType InvalidValue; /**< Scalar bits marking invalid data. */
 #if COM_RX_INV_CALLBACK_COUNT > 0u
     uint16 CallbackIndex;   /**< Index in the callback table. */
     CbkHandleIdType Handle; /**< User callback ID, including zero. */
@@ -205,7 +215,7 @@ typedef struct
     uint32 FirstTimeoutTicks;       /**< Zero waits for the first reception. */
     uint32 TimeoutTicks;            /**< Ignore FirstTimeoutTicks when zero. */
     Com_RxTimeoutActionType Action; /**< Policy on reception timeout. */
-    sint32 SubstituteValue;         /**< Scalar bits for substitution. */
+    Com_SignalValueType SubstituteValue; /**< Scalar bits for substitution. */
     boolean HasUpdateBit;     /**< Use UpdateBitPosition for this signal. */
     uint16 UpdateBitPosition; /**< Absolute LSB-first bit index. */
 #if COM_RX_TIMEOUT_CALLBACK_COUNT > 0u

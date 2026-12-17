@@ -31,6 +31,7 @@
 #include "host_comm.h"
 #include "unity.h"
 
+#include <stdint.h>
 #include <string.h>
 
 /* Raw DLC in the test input is independent of the driver's decoder. */
@@ -56,20 +57,20 @@ void tearDown(void)
     TEST_ASSERT_TRUE(host_comm_teardown());
 }
 
-static void check_signals(const sint32 *expected)
+static void check_signals(const sint64 *expected)
 {
     for (uint32 i = 0u; i < Com_RxSignalCount; ++i) {
         const Com_SignalIdType id = (Com_SignalIdType)i;
-        sint32 value = 0u;
+        sint64 value = 0u;
 
         TEST_ASSERT_EQUAL_UINT8(E_OK, host_rx_read(id, &value));
-        TEST_ASSERT_EQUAL_INT32(expected[id], value);
+        TEST_ASSERT_EQUAL_INT64(expected[id], value);
     }
 }
 
 static void test_configured_routes(void)
 {
-    sint32 expected[COM_RX_SIGNAL_COUNT];
+    sint64 expected[COM_RX_SIGNAL_COUNT];
 
 #if CANIF_TX_PDU_COUNT == 0u
     /* Polling an empty mailbox must link without a transmit callback. */
@@ -80,7 +81,7 @@ static void test_configured_routes(void)
 #endif /* CANIF_TX_PDU_COUNT == 0u */
 
     for (uint32 id = 0u; id < Com_RxSignalCount; ++id) {
-        expected[id] = Com_RxSignalConfigs[id].InitialValue;
+        expected[id] = Com_SignedValue(Com_RxSignalConfigs[id].InitialValue);
     }
     check_signals(expected);
 
@@ -118,19 +119,20 @@ static void test_configured_routes(void)
 #endif /* defined(TEST_HOST_THREE) */
         for (uint32 j = 0u; j < ipdu->SignalCount; ++j) {
             const Com_SignalIdType id = Com_RxSignalRefs[ipdu->FirstRef + j];
-            const uint8 width = Com_RxSignalConfigs[id].BitSize;
-            const Com_SignalType type = Com_RxSignalConfigs[id].Type;
-            const sint32 ones = type == COM_SINT8 || type == COM_SINT16
-                                    ? -1
-                                    : (sint32)(((uint32)1u << width) - 1u);
+            const Com_SignalConfigType *signal = &Com_RxSignalConfigs[id];
+            const sint64 ones =
+                Com_IsSigned(signal->Type)
+                    ? -1
+                    : (sint64)(UINT64_MAX >> (64u - signal->BitSize));
 #if COM_RX_INVALID == STD_ON
             /* An all-ones field may be the configured invalid value. */
-            if (Com_RxInvalid[id].InvalidValue == ones) {
+            if (Com_RxInvalid[id].InvalidValue == (Com_SignalValueType)ones) {
                 if (Com_RxInvalid[id].Action == COM_INVALID_NOTIFY) {
                     continue;
                 }
                 if (Com_RxInvalid[id].Action == COM_INVALID_REPLACE) {
-                    expected[id] = Com_RxSignalConfigs[id].InitialValue;
+                    expected[id] =
+                        Com_SignedValue(Com_RxSignalConfigs[id].InitialValue);
                     continue;
                 }
             }
@@ -160,7 +162,7 @@ static void test_fd_reception(void)
     host_can_frame frame = {
         { 0x123u, 0u, CANIF_CONTROLLER_ID }, HOST_CAN_FD, 4u, data, sizeof(data)
     };
-    sint32 expected[COM_RX_SIGNAL_COUNT] = {
+    sint64 expected[COM_RX_SIGNAL_COUNT] = {
         [ComConf_ComSignal_BatteryByte] = 0x42u,
         [ComConf_ComSignal_FdStatusByte] = 0x7Eu,
     };
@@ -221,7 +223,7 @@ static void test_extended_filters(void)
                              3u,
                              data,
                              sizeof(data) };
-    sint32 expected[COM_RX_SIGNAL_COUNT] = {
+    sint64 expected[COM_RX_SIGNAL_COUNT] = {
         [ComConf_ComSignal_BatteryByte] = 0x42u,
     };
 
@@ -282,7 +284,7 @@ static void test_battery_reception(void)
                              sizeof(data) };
     uint8 first = 0x36u;
     const PduInfoType partial = { &first, NULL_PTR, 1u };
-    sint32 expected[COM_RX_SIGNAL_COUNT] = {
+    sint64 expected[COM_RX_SIGNAL_COUNT] = {
         [ComConf_ComSignal_BatteryState] = 0x5u,
         [ComConf_ComSignal_BatteryVoltage] = 0x3CAu,
         [ComConf_ComSignal_BatteryByte] = 0x7Eu

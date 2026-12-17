@@ -97,7 +97,9 @@ FD 数据段 2 Mbit/s。仅将数据段改为 4 Mbit/s 可在线完成。切到 
 在 `host-three` 中将 `COM_RX_FILTER` 设为 `STD_ON` 即可启用。
 `Com_RxFilters` 按信号选择算法，省略的条目默认放行。周期至少为 2，偏移须小于周期。
 范围上下限按位宽截断后，依据信号类型做有符号或无符号比较。掩码比较只使用字段内的位。
-初值、无效值和超时替代值必须能直接用该字段表示。
+初值、无效值和超时替代值必须能直接用该字段表示，
+并以 `Com_SignalValueType` 保存。无符号值补零至 64 位，有符号值做符号扩展。
+信号接口按应用类型读写相应字节数。
 
 [processing]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=160
 

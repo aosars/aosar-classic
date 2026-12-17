@@ -90,7 +90,8 @@ DLC 9～15 在[经典 CAN][classic-dlc] 中均为 8 字节，在 [CAN FD][fd-dlc
 [ack]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=53
 
 字节序转换后先做[符号扩展][sign]，再处理无效值和过滤。10 位有符号字段 `0x3FD` 解码为 `-3`。
-有效读取按配置复制 `uint8`、`sint8`、`uint16` 或 `sint16`，返回 `E_OK`。
+有效读取按配置复制 `uint8`、`sint8`、`uint16`、`sint16`、`uint32` 或 `sint32`，
+返回 `E_OK`。
 关闭开发检测后，未初始化或参数无效的直接读取返回
 `COM_SERVICE_NOT_AVAILABLE` 并保留输出。主机停收期间仍可读取。
 按[分组设计](com-groups.zh-CN.md#分组控制)，I-PDU 停止后读取返回 `COM_SERVICE_NOT_AVAILABLE`，

@@ -78,8 +78,8 @@ void Com_ClearTxUpdateBits(PduIdType id);
  * @param[in] value Value fitting the configured bit width.
  * @param[in,out] data Writable I-PDU image owned by the caller.
  */
-void Com_PackSignal(const Com_SignalConfigType *signal, sint32 value,
-                    uint8 *data);
+void Com_PackSignal(const Com_SignalConfigType *signal,
+                    Com_SignalValueType value, uint8 *data);
 #endif /* COM_TX_IPDU_COUNT > 0u */
 
 #endif /* COM_INTERNAL_H */

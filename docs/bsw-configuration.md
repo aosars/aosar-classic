@@ -122,7 +122,9 @@ selects one algorithm per signal. Omitted entries pass all samples.
 Use a period of at least two and an offset smaller than the period.
 Range limits use the signedness of the field after truncation. Masked
 comparisons use the field bits only. Initial, invalid and timeout values
-must fit the field without truncation.
+must fit the field without truncation. Store them in `Com_SignalValueType`
+with zero or sign extension to 64 bits. The application type determines
+how many bytes the signal services read or write.
 
 [processing]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=160
 

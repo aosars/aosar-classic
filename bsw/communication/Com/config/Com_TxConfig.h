@@ -59,7 +59,8 @@ typedef struct
     const Com_TxTimeoutNotificationType
         *TimeoutNotification; /**< Optional callback or NULL_PTR. */
     boolean HasInvalidValue;  /**< Allow invalidation of this signal. */
-    sint32 InvalidValue;      /**< ComSignalDataInvalidValue, including zero. */
+    Com_SignalValueType
+        InvalidValue;         /**< ComSignalDataInvalidValue, including zero. */
     boolean HasUpdateBit;     /**< Set the update bit on write. */
     uint16 UpdateBitPosition; /**< Absolute LSB-first bit index. */
 } Com_TxSignalConfigType;

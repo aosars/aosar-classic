@@ -20,6 +20,8 @@
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 
+#include <stdint.h>
+
 /** @brief All configured notification services take one application handle. */
 typedef void (*Com_CallbackType)(CbkHandleIdType handle);
 
@@ -72,7 +74,9 @@ typedef enum
     COM_UINT8,
     COM_UINT16,
     COM_SINT8,
-    COM_SINT16
+    COM_SINT16,
+    COM_UINT32,
+    COM_SINT32
 } Com_SignalType;
 
 /** @brief Network byte order, independent of the CPU byte order. */
@@ -82,46 +86,72 @@ typedef enum
     COM_BIG_ENDIAN
 } Com_SignalEndiannessType;
 
+/** @brief Zero- or sign-extended bits, independent of the application ABI. */
+typedef uint64 Com_SignalValueType;
+
 /** @brief One ungrouped integer signal. */
 typedef struct
 {
     uint16 BitPosition; /**< LSB for little endian, MSB for big endian. */
     uint8 BitSize;      /**< Nonzero width within the configured type. */
     Com_SignalEndiannessType Endianness; /**< Packing order in the I-PDU. */
-    Com_SignalType Type; /**< Type used by the signal services. */
-    sint32 InitialValue; /**< Numeric value before packing. */
+    Com_SignalType Type;              /**< Type used by the signal services. */
+    Com_SignalValueType InitialValue; /**< Extended signal value. */
 } Com_SignalConfigType;
 
-/** @brief Mask for a validated field of 1 to 16 bits. */
-static inline uint32 Com_FieldMask(const Com_SignalConfigType *signal)
+/** @brief Application width in bits, zero for an unsupported type. */
+static inline uint8 Com_TypeWidth(Com_SignalType type)
 {
-    return ((uint32)1u << signal->BitSize) - 1u;
+    switch (type) {
+    case COM_UINT8:
+    case COM_SINT8:
+        return 8u;
+    case COM_UINT16:
+    case COM_SINT16:
+        return 16u;
+    case COM_UINT32:
+    case COM_SINT32:
+        return 32u;
+    default:
+        return 0u;
+    }
 }
 
-/**
- * @brief Interpret the low field bits as a signed or unsigned value.
- * @pre The signal type and width have been validated.
- * @note A sint32 holds all four application types without narrowing.
- */
-static inline sint32 Com_FieldValue(const Com_SignalConfigType *signal,
-                                    uint32 bits)
+/** @brief Whether the field needs sign extension on reception. */
+static inline boolean Com_IsSigned(Com_SignalType type)
 {
-    const uint32 mask = Com_FieldMask(signal);
-    const uint32 field = bits & mask;
-    /* Subtract the modulus for a set sign bit. Neither the shift nor a
-     * narrowing cast depends on the host's signed representation. */
-    if ((signal->Type == COM_SINT8 || signal->Type == COM_SINT16) &&
-        field > (mask >> 1u)) {
-        return (sint32)field - (sint32)(mask + 1u);
+    return type == COM_SINT8 || type == COM_SINT16 || type == COM_SINT32;
+}
+
+/** @brief A nonzero validated width never shifts by the storage width. */
+static inline uint64 Com_FieldMask(const Com_SignalConfigType *signal)
+{
+    return UINT64_MAX >> (64u - signal->BitSize);
+}
+
+/** @brief Extend the low field bits after byte-order conversion. */
+static inline Com_SignalValueType
+Com_FieldValue(const Com_SignalConfigType *signal, uint64 bits)
+{
+    const uint64 mask = Com_FieldMask(signal);
+    const uint64 field = bits & mask;
+    if (Com_IsSigned(signal->Type) && field > (mask >> 1u)) {
+        return field | ~mask;
     }
-    return (sint32)field;
+    return field;
+}
+
+/** @brief Recover a signed value without an out-of-range unsigned cast. */
+static inline sint64 Com_SignedValue(Com_SignalValueType value)
+{
+    return value <= (uint64)INT64_MAX ? (sint64)value : -1 - (sint64)~value;
 }
 
 /** @brief Require a lossless round trip through the validated field. */
 static inline boolean Com_ValueFits(const Com_SignalConfigType *signal,
-                                    sint32 value)
+                                    Com_SignalValueType value)
 {
-    return Com_FieldValue(signal, (uint32)value) == value;
+    return Com_FieldValue(signal, value) == value;
 }
 
 /**
@@ -182,11 +212,10 @@ static inline boolean Com_ReserveSignal(const Com_SignalConfigType *signal,
 {
     /* Bound the width before testing the initial value or shifting
      * a payload bit (SWS_Com_CONSTR_00785). */
-    const boolean byte = signal->Type == COM_UINT8 || signal->Type == COM_SINT8;
-    if ((!byte && signal->Type != COM_UINT16 && signal->Type != COM_SINT16) ||
-        (signal->Endianness != COM_LITTLE_ENDIAN &&
+    if ((signal->Endianness != COM_LITTLE_ENDIAN &&
          signal->Endianness != COM_BIG_ENDIAN) ||
-        signal->BitSize == 0u || signal->BitSize > (byte ? 8u : 16u) ||
+        signal->BitSize == 0u ||
+        signal->BitSize > Com_TypeWidth(signal->Type) ||
         !Com_ValueFits(signal, signal->InitialValue)) {
         return FALSE;
     }

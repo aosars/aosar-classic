@@ -21,6 +21,8 @@
 #include "host_schm.h"
 #include "unity.h"
 
+#include <stdint.h>
+
 static host_can_device device = { CANIF_CONTROLLER_ID, CANIF_HRH_COUNT };
 static unsigned timeouts;
 static boolean restart_on_timeout;
@@ -63,11 +65,11 @@ static void tick(unsigned count)
     }
 }
 
-static void check_read(Com_SignalIdType id, uint8 status, sint32 expected)
+static void check_read(Com_SignalIdType id, uint8 status, sint64 expected)
 {
-    sint32 value = 0xFFFFu;
+    sint64 value = 0xFFFFu;
     TEST_ASSERT_EQUAL_UINT8(status, host_rx_read(id, &value));
-    TEST_ASSERT_EQUAL_INT32(expected, value);
+    TEST_ASSERT_EQUAL_INT64(expected, value);
 }
 
 static void test_initial_groups(void)
@@ -272,6 +274,60 @@ static void test_signed_fd_transmission(void)
     TEST_ASSERT_EQUAL_HEX8(0xC0u, frame.Data[62]);
 }
 
+static void test_32_bit_fd_round_trip(void)
+{
+    const uint32 ticks = UINT32_MAX;
+    const sint32 position = INT32_MIN;
+    const uint8 trigger = 0x42u;
+    const uint8 expected[] = { 0xF8u, 0xFFu, 0xFFu, 0xFFu, 0x07u,
+                               0x08u, 0u,    0u,    0u,    0u };
+    Aosar_HostCanFrameType frame;
+    const host_can_frame incoming = { { 0x456u, 0u, CANIF_CONTROLLER_ID },
+                                      HOST_CAN_FD,
+                                      15u,
+                                      frame.Data,
+                                      sizeof(frame.Data) };
+    Com_IpduGroupStart(ComConf_ComIPduGroup_VehicleTx, TRUE);
+    Com_IpduGroupStart(ComConf_ComIPduGroup_VehicleRx, TRUE);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignal(ComConf_ComSignal_FdTicksTx, &ticks));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignal(ComConf_ComSignal_FdPositionTx, &position));
+    tick(1u);
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_SendSignal(ComConf_ComSignal_FdByte, &trigger));
+    tick(1u);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(64u, frame.Length);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, &frame.Data[40], sizeof(expected));
+
+    TEST_ASSERT_TRUE(host_rx_inject(&incoming));
+    check_read(ComConf_ComSignal_FdPosition, E_OK, 0);
+    TEST_ASSERT_TRUE(host_comm_tick(Com_MainFunctionRx_Host));
+    check_read(ComConf_ComSignal_FdTicks, E_OK, ticks);
+    check_read(ComConf_ComSignal_FdPosition, E_OK, position);
+    Com_IpduGroupStop(ComConf_ComIPduGroup_VehicleRx);
+    check_read(ComConf_ComSignal_FdTicks, COM_SERVICE_NOT_AVAILABLE, ticks);
+    check_read(ComConf_ComSignal_FdPosition, COM_SERVICE_NOT_AVAILABLE,
+               position);
+
+    const sint32 next = INT32_MAX;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignal(ComConf_ComSignal_FdPositionTx, &next));
+
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_InvalidateSignal(ComConf_ComSignal_FdTicksTx));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_InvalidateSignal(ComConf_ComSignal_FdPositionTx));
+    PduInfoType pdu = { frame.Data, NULL_PTR, sizeof(frame.Data) };
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_TriggerTransmit(ComConf_ComIPdu_FdData, &pdu));
+    TEST_ASSERT_EQUAL_HEX8(0xF0u, frame.Data[40]);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(&expected[1], &frame.Data[41],
+                                 sizeof(expected) - 1u);
+}
+
 static void test_fd_confirmation_update_bit(void)
 {
     const Com_IpduGroupIdType group = ComConf_ComIPduGroup_VehicleTx;
@@ -430,6 +486,7 @@ int main(void)
     RUN_TEST(test_stopped_writes);
     RUN_TEST(test_invalidate_signal);
     RUN_TEST(test_signed_fd_transmission);
+    RUN_TEST(test_32_bit_fd_round_trip);
     RUN_TEST(test_fd_confirmation_update_bit);
     RUN_TEST(test_shared_transmission);
     RUN_TEST(test_stop_during_timeout);

@@ -46,12 +46,17 @@
 `host-three` 的 `FdByte` 位于字节 63，其[更新位](../docs/tx-contract.zh-CN.md#发送更新位)
 为第 503 位（字节 62 的 `0x80`），成功确认后清零。默认 ECU 未配置发送更新位。
 
-两个有符号发送字段均等待 `FdByte` 触发发送。
+下表中的发送字段均等待 `FdByte` 触发发送。
+`FdTicks` 和 `FdTicksTx` 为无符号整数，其余字段为有符号整数。
 
 | 方向 | 信号 | 起始位 | 位宽 | 字节序 |
 | --- | --- | ---: | ---: | --- |
 | Rx | `StatusOffset` | 16 | 7 | 小端 |
+| Rx | `FdTicks` | 323 | 32 | 小端 |
+| Rx | `FdPosition` | 363 | 32 | 大端 |
 | Rx | `FdDelta` | 459 | 10 | 大端 |
+| Tx | `FdTicksTx` | 323 | 32 | 小端 |
+| Tx | `FdPositionTx` | 363 | 32 | 大端 |
 | Tx | `FdTrim` | 496 | 7 | 小端 |
 | Tx | `FdDeltaTx` | 459 | 10 | 大端 |
 
@@ -132,14 +137,15 @@ ECU 校验器核对跨层路径覆盖，各模块检查本层引用。
 [ECUC_Com_00518][refs] 允许一个 I-PDU 引用零个或多个信号。主机要求每个接收 I-PDU
 至少有一个独立信号，不支持信号组。`FirstRef` 和 `SignalCount` 指定
 `Com_RxSignalRefs` 中的引用范围。每个句柄恰好出现一次，按句柄索引定义和值，与引用顺序无关。
-[host-three 配置](host-three/src/Com_Cfg.c)有八个接收 I-PDU 和 14 个信号。
+[host-three 配置](host-three/src/Com_Cfg.c)有八个接收 I-PDU 和 16 个信号。
 标准 FD 路由与经典帧共用 ID，通过 `AOSAR_CAN_FD_FLAG` 区分。`0x123` 至少需要 4 字节，
 将偏移 3 的字节映射到 `FdStatusByte`。`0x456` 要求 64 字节，
 将偏移 62、63 的字节按小端映射到 `FdTailValue`。
 偏移 59 的 `FdCounter` 不受监控。偏移 60 的 `FdSample` 使用偏移 61 中的更新位 495。
 详见[接收超时监控](../docs/com-groups.zh-CN.md)。
 
-- 配置[起始位、位宽、字节序、类型和初值][fields]。支持 `uint8`、`sint8`、`uint16` 和 `sint16`。
+- 配置[起始位、位宽、字节序、类型和初值][fields]。
+  支持 `uint8`、`sint8`、`uint16`、`sint16`、`uint32` 和 `sint32`。
   位宽必须非零，初值须能用该位宽表示。
   拒绝信号重叠和位宽超过类型容量的配置（[SWS_Com_CONSTR_00102 和 SWS_Com_CONSTR_00785][packing]）。
 - 采用[锯齿形位编号][bits]，小端从最低有效位开始，大端从最高有效位开始。

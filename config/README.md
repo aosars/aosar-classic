@@ -56,12 +56,17 @@ In `host-three`, `FdByte` occupies byte 63. Bit 503 (mask `0x80` in byte 62)
 is its [update bit](../docs/tx-contract.md#transmit-update-bits). Successful
 confirmation clears it. The default ECU has no Tx update bits.
 
-Both signed Tx fields wait for `FdByte` to trigger transmission.
+The Tx fields below wait for `FdByte` to trigger transmission.
+`FdTicks` and `FdTicksTx` are unsigned. The other fields are signed.
 
 | Direction | Signal | Start bit | Width | Byte order |
 | --- | --- | ---: | ---: | --- |
 | Rx | `StatusOffset` | 16 | 7 | Little |
+| Rx | `FdTicks` | 323 | 32 | Little |
+| Rx | `FdPosition` | 363 | 32 | Big |
 | Rx | `FdDelta` | 459 | 10 | Big |
+| Tx | `FdTicksTx` | 323 | 32 | Little |
+| Tx | `FdPositionTx` | 363 | 32 | Big |
 | Tx | `FdTrim` | 496 | 7 | Little |
 | Tx | `FdDeltaTx` | 459 | 10 | Big |
 
@@ -167,7 +172,7 @@ Each receive I-PDU needs at least one individual signal.
 Signal groups remain unsupported. `FirstRef` and `SignalCount` select a range in
 `Com_RxSignalRefs`. Each handle appears once and indexes its definition
 and value independently of list order. The
-[host-three ECU](host-three/src/Com_Cfg.c) has eight Rx I-PDUs and 14 signals.
+[host-three ECU](host-three/src/Com_Cfg.c) has eight Rx I-PDUs and 16 signals.
 Its standard FD routes reuse Classical CAN IDs with `AOSAR_CAN_FD_FLAG` set.
 ID `0x123` requires at least four bytes and maps byte 3 to `FdStatusByte`.
 ID `0x456` requires 64 bytes. Bytes 62–63 hold little-endian `FdTailValue`.
@@ -175,8 +180,9 @@ Byte 59 carries the unmonitored `FdCounter`. Byte 60 carries `FdSample`
 with update bit 495 in byte 61. See [Rx deadlines](../docs/com-groups.md).
 
 - Configure [start bit, width, byte order, type and initial value][fields].
-  Use `uint8`, `sint8`, `uint16` or `sint16`. The width must be nonzero
-  and the initial value must fit. Reject overlaps and widths exceeding the type
+  Use `uint8`, `sint8`, `uint16`, `sint16`, `uint32` or `sint32`.
+  The width must be nonzero and the initial value must fit.
+  Reject overlaps and widths exceeding the type
   ([SWS_Com_CONSTR_00102 and SWS_Com_CONSTR_00785][packing]).
 - Use [sawtooth numbering][bits]. Little endian starts at the least significant
   bit, big endian at the most significant. Check every occupied bit against
