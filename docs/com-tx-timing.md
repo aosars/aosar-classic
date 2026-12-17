@@ -6,8 +6,13 @@ English | [简体中文](com-tx-timing.zh-CN.md) |
 
 AUTOSAR CP R26-11 · Normal I-PDUs on Classical CAN and CAN FD.
 TX-01 through TX-10 retain zero minimum delay (MDT), zero repetitions
-and Retry off. Configuration checks cover NT-07. The scheduler tracks
-request sources. Runtime timing and retries remain pending.
+and Retry off. [MDT-01](../tests/acceptance/test_com_groups.c) checks this
+baseline. [MDT-02 through MDT-08](../tests/acceptance/test_com_mdt.c)
+exercise both cyclic settings. MDT-06 also [injects a repetition request][rep]
+to isolate the timer. NT-07 checks configuration. N-Times and automatic
+retries remain pending.
+
+[rep]: ../tests/unit/Com/test_com_layout.c
 
 ## One schedule per I-PDU
 
@@ -40,6 +45,10 @@ A successful confirmation reloads only a running MDT. With cyclic MDT off,
 periodic sends, the cyclic part of `MIXED` and repetitions do not start
 or reload it. The initial event still qualifies.
 [MDT rules][mdt] · [Submission and confirmation][reload]
+
+The serial host tracks MDT eligibility for the one outstanding hardware
+frame per I-PDU. A rejected request or an inline confirmation leaves that
+frame's eligibility unchanged.
 
 The [first cyclic attempt][cycle] starts the period even on rejection.
 A delayed later slot retains the original phase. With period 10, a slot
@@ -105,7 +114,7 @@ For FD repetitions use a separate configuration without update bits.
 | MDT-03 | MDT 3, send at 0, confirm at 1, request at 2 yields a send at 4. |
 | MDT-04 | A late success leaves expired MDT idle. |
 | MDT-05 | Delaying tick 10 to 12 preserves tick 20. |
-| MDT-06 | Only with cyclic MDT on do cycles and repeats start MDT. |
+| MDT-06 | Cycles and repeats start or reload MDT only when enabled. |
 | MDT-07 | A mode switch or pull cannot shorten or restart MDT. |
 | MDT-08 | Tx timeout releases deferred work. Stop and restart discard it. |
 | NT-01 | N of 0, 1, 2, 255 requires 1, 2, 3, 256 successes on a clean bus. |

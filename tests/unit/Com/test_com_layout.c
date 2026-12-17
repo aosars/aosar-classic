@@ -447,6 +447,19 @@ static void test_tx_request_sources(void)
                            buffer->PendingRequests);
 }
 
+/* MDT-06 tests a repetition as an input, without scheduling a sequence. */
+static void test_repetition_delay(void)
+{
+    Com_TxBufferType *buffer = &Com_TxBuffers[1];
+    submit_result = E_OK;
+    buffer->PendingRequests = COM_TX_REQUEST_REPETITION;
+    Com_MainFunctionTx_Host();
+    TEST_ASSERT_EQUAL_UINT(1u, attempts);
+    TEST_ASSERT_EQUAL_UINT32(
+        COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION == STD_ON ? 1u : 0u,
+        buffer->DelayTicks);
+}
+
 static void test_none_only_deadline(void)
 {
     const Com_TxDeadlineType *deadline = &Com_TxDeadlines[0];
@@ -572,6 +585,7 @@ int main(void)
     RUN_TEST(test_invalid_signal_layouts);
     RUN_TEST(test_tx_mode_configuration);
     RUN_TEST(test_tx_request_sources);
+    RUN_TEST(test_repetition_delay);
     RUN_TEST(test_none_only_deadline);
     RUN_TEST(test_tx_deadline_configuration);
     RUN_TEST(test_pull_clears_only_after_copy);

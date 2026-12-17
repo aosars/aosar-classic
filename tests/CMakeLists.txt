@@ -203,8 +203,12 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
     target_link_libraries(check_interfaces PRIVATE tx_headers)
     aosar_add_config_tables(tx_tables tx_headers tx_check_config)
     aosar_add_comm(tx_com Com tx_headers)
-    function(add_com_callback_test target name variant)
-        add_host_test(${target} ${name} acceptance/${target}.c
+    function(add_com_callback_test source name variant)
+        set(target ${source})
+        if(ARGC GREATER 3)
+            set(target ${ARGV3})
+        endif()
+        add_host_test(${target} ${name} acceptance/${source}.c
             test_schm_binding AOSAR::Det ${variant}_tables
             aosar_comm_layouts unity
         )
@@ -224,6 +228,22 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
         aosar_add_config_tables(mode_tables mode_headers mode_check_config)
         aosar_add_comm(mode_com Com mode_headers)
         add_com_callback_test(test_com_tx_modes com_tx_modes mode)
+
+        foreach(cyclic IN ITEMS ON OFF)
+            set(v mdt_cyclic_${cyclic})
+            add_library(${v}_headers INTERFACE)
+            target_link_libraries(${v}_headers INTERFACE tx_headers)
+            target_compile_options(${v}_headers INTERFACE
+                -DAOSAR_HOST_TX_MDT=STD_ON
+                -UCOM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION
+                -DCOM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION=STD_${cyclic}
+            )
+            aosar_add_config_tables(
+                ${v}_tables ${v}_headers ${v}_check_config
+            )
+            aosar_add_comm(${v}_com Com ${v}_headers)
+            add_com_callback_test(test_com_mdt com_${v} ${v} test_com_${v})
+        endforeach()
 
         add_library(dm_headers INTERFACE)
         target_link_libraries(dm_headers INTERFACE AOSAR::ConfigHeaders)
