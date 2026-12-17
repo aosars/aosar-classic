@@ -60,6 +60,9 @@ ComM 的三种通信模式。控制器停止本身不能判定 Bus-off 或网络
 | 到达 No | 保存 No，仅已有明确 No 请求时通知 ComM |
 | 故障后恢复发送 | PDU 在线 → BswM Full → ComM Full |
 
+主机上，模式查询失败后必须重新确认停止。关闭或回滚时若禁发失败，下一拍重试，
+不推迟控制器停止请求。相关控制器全部禁发或停止后，才允许重新进入 Full。
+
 ## Bus-off 恢复
 
 [驱动][driver]停止故障控制器、撤销待发帧并禁止硬件自行恢复。
@@ -101,7 +104,8 @@ CanIf 置 `CANIF_TX_OFFLINE`，清发送缓存和该控制器的确认轮询记�
   若 ECU 被动，在下一次发送前重新应用被动模式。
   此过程与 `Nm_TxTimeoutException` 和 Com 超时分别处理。
 - **[ECU 被动模式][passive]**　`CanSM_SetEcuPassive` 只在 `CANIF_ONLINE` 和
-  `CANIF_TX_OFFLINE_ACTIVE` 间切换。主机初始为主动模式。被动时进入 Full 或恢复发送
+  `CANIF_TX_OFFLINE_ACTIVE` 间切换，以 CanIf 实际模式为准，保留待重试的禁发请求。
+  主机初始为主动模式。被动时进入 Full 或恢复发送
   均使用模拟发送，仍可接收。启用确认轮询时，模拟确认不能结束 `BUS_OFF_CHECK`。
   缺少真实发送确认时，待处理的波特率切换可能一直等待。
 - **[波特率][baud]**　`CanSM_SetBaudrate` 要求 Full，从 `NO_BUS_OFF` 进入切换。

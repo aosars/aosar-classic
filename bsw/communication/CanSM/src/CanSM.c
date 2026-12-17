@@ -164,8 +164,13 @@ Std_ReturnType CanSM_SetEcuPassive(boolean CanSM_Passive)
     for (uint32 i = 0u; i < CANSM_CONTROLLER_COUNT; ++i) {
         const uint8 id = CanSM_ControllerIds[i];
         CanIf_PduModeType mode;
-        if (CanIf_GetPduMode(id, &mode) != E_OK ||
-            (mode == from && CanIf_SetPduMode(id, to) != E_OK)) {
+        Std_ReturnType status = CanIf_GetPduMode(id, &mode);
+        if (status == E_OK && mode == from) {
+            /* A rejected Tx block leaves the actual gate eligible.
+             * Switching it does not cancel the scheduled block retry. */
+            status = CanIf_SetPduMode(id, to);
+        }
+        if (status != E_OK) {
             result = E_NOT_OK;
         }
     }
@@ -289,7 +294,7 @@ static void CanSM_RecordMode(uint8 controllerId, Can_ControllerStateType mode,
                         net->Wake = CANSM_WAKE_VALIDATING;
                     }
                 }
-                controller->Mode = mode;
+                CanSM_UpdateMode(controller, mode);
                 const boolean communicating =
                     net->Current != COMM_NO_COMMUNICATION &&
                     net->Wake == CANSM_WAKE_IDLE &&
