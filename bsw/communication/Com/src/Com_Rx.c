@@ -45,19 +45,6 @@ typedef struct
 } Com_RxDeadlineType;
 #endif /* COM_RX_DM == STD_ON */
 
-#if COM_RX_FILTER == STD_ON
-/** @brief Only change detection and periodic sampling need persistent state. */
-typedef union
-{
-    uint32 Occurrence; /**< Current sample index within the period. */
-    struct
-    {
-        Com_SignalValueType OldValue; /**< Last accepted bits. */
-        boolean TimedOut; /**< Accept the first sample after timeout. */
-    } Change;             /**< State for masked change detection. */
-} Com_RxFilterStateType;
-#endif /* COM_RX_FILTER == STD_ON */
-
 /* Array storage belongs to Com. A deferred array keeps its unpublished
  * bytes directly after the published value. */
 typedef union
@@ -109,7 +96,7 @@ static Com_ImageType Com_RxShadows[COM_RX_SHADOW_COUNT];
 /* C11 requires a nonzero bound even in scalar-only configurations. */
 static uint8 Com_RxArrays[COM_RX_ARRAY_BYTES > 0u ? COM_RX_ARRAY_BYTES : 1u];
 #if COM_RX_FILTER == STD_ON
-static Com_RxFilterStateType Com_FilterState[COM_RX_SIGNAL_COUNT];
+static Com_FilterStateType Com_FilterState[COM_RX_SIGNAL_COUNT];
 #endif /* COM_RX_FILTER == STD_ON */
 static Com_DeferredSignalType Com_Deferred[COM_RX_SIGNAL_COUNT];
 
@@ -494,57 +481,8 @@ static void Com_NotifyRxInvalid(Com_SignalIdType id, uint32 count)
 static boolean Com_PassesRxFilter(Com_SignalIdType id,
                                   Com_SignalValueType value)
 {
-    const Com_RxFilterType *filter = &Com_RxFilters[id];
-    Com_RxFilterStateType *state = &Com_FilterState[id];
-    switch (filter->Algorithm) {
-    case COM_FILTER_ALWAYS:
-        return TRUE;
-    case COM_FILTER_MASKED_NEW_EQUALS_X:
-    case COM_FILTER_MASKED_NEW_DIFFERS_X: {
-        /* Only the field bits participate, including for negative values
-         * whose sign extension sets higher bits (SWS_Com_00866). */
-        const uint64 mask = Com_FieldMask(&Com_RxSignalConfigs[id]);
-        const uint64 masked = value & (uint64)filter->Params.Masked.Mask & mask;
-        const boolean equal =
-            masked == ((uint64)filter->Params.Masked.X & mask);
-        return filter->Algorithm == COM_FILTER_MASKED_NEW_EQUALS_X ? equal
-                                                                   : !equal;
-    }
-    case COM_FILTER_MASKED_NEW_DIFFERS_MASKED_OLD: {
-        const uint64 changed = (value ^ state->Change.OldValue) &
-                               Com_FieldMask(&Com_RxSignalConfigs[id]);
-        if (!state->Change.TimedOut &&
-            (changed & (uint64)filter->Params.Masked.Mask) == 0u) {
-            return FALSE;
-        }
-        state->Change.OldValue = value;
-        state->Change.TimedOut = FALSE;
-        return TRUE;
-    }
-    case COM_FILTER_NEW_IS_WITHIN:
-    case COM_FILTER_NEW_IS_OUTSIDE: {
-        const Com_SignalConfigType *signal = &Com_RxSignalConfigs[id];
-        const uint64 key = Com_FilterOrderKey(signal, value);
-        const boolean within =
-            Com_FilterOrderKey(signal, (uint64)filter->Params.Range.Min) <=
-                key &&
-            key <= Com_FilterOrderKey(signal, (uint64)filter->Params.Range.Max);
-        return filter->Algorithm == COM_FILTER_NEW_IS_WITHIN ? within : !within;
-    }
-    case COM_FILTER_ONE_EVERY_N: {
-        /* Compare before incrementing, so offset zero passes the first
-         * reception. Reset before the counter can wrap (SWS_Com_00231). */
-        if (state->Occurrence == filter->Params.EveryN.Period) {
-            state->Occurrence = 0u;
-        }
-        const boolean pass = state->Occurrence == filter->Params.EveryN.Offset;
-        ++state->Occurrence;
-        return pass;
-    }
-    case COM_FILTER_NEVER:
-    default:
-        return FALSE;
-    }
+    return Com_EvaluateFilter(&Com_RxSignalConfigs[id], &Com_RxFilters[id],
+                              &Com_FilterState[id], value, FALSE);
 }
 #endif /* COM_RX_FILTER == STD_ON */
 

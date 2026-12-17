@@ -11,6 +11,9 @@
 
 #include "Com_Cfg.h"
 #include "Com_Config.h"
+#if COM_RX_FILTER == STD_ON || COM_TX_IPDU_COUNT > 0u
+#include "Com_FilterConfig.h"
+#endif /* COM_RX_FILTER == STD_ON || COM_TX_IPDU_COUNT > 0u */
 #include "Com_TxConfig.h"
 #include "ComStack_Types.h"
 #include "Std_Types.h"
@@ -26,6 +29,25 @@
 #else
 #define COM_REPORT(api, error) ((void)0)
 #endif /* COM_DEV_ERROR_DETECT == STD_ON */
+
+#if COM_RX_FILTER == STD_ON || COM_TX_IPDU_COUNT > 0u
+/** @brief Only change detection and periodic sampling need persistent state. */
+typedef union
+{
+    uint32 Occurrence; /**< Current sample index within the period. */
+    struct
+    {
+        Com_SignalValueType OldValue; /**< Last accepted bits. */
+        boolean TimedOut; /**< Accept the first sample after timeout. */
+    } Change;             /**< State for masked change detection. */
+} Com_FilterStateType;
+
+/** @brief Evaluate one validated sample while holding its direction's lock. */
+boolean Com_EvaluateFilter(const Com_SignalConfigType *signal,
+                           const Com_FilterType *filter,
+                           Com_FilterStateType *state,
+                           Com_SignalValueType value, boolean transmit);
+#endif /* COM_RX_FILTER == STD_ON || COM_TX_IPDU_COUNT > 0u */
 
 /* Omitted initial and substitute arrays are zero-filled (ECUC_Com_00170,
  * ECUC_Com_10006). A zero-length signal needs no backing storage. */
@@ -115,9 +137,11 @@ void Com_WriteField(Com_ImageType *image, const Com_SignalConfigType *signal,
 /** @brief TxIPdu protects the packed bytes and trigger as one unit. */
 typedef struct
 {
-    Com_ImageType Image; /**< Packed I-PDU for transmission. */
-    boolean Requested;   /**< Consume once at the next transmit tick. */
-    boolean Scheduled;   /**< Frozen request, revocable until submission. */
+    Com_ImageType Image;              /**< Packed I-PDU for transmission. */
+    const Com_TxModeConfigType *Mode; /**< Currently selected configuration. */
+    uint32 CycleTicks; /**< Cyclic countdown, zero if disabled. */
+    boolean Requested; /**< Consume once at the next transmit tick. */
+    boolean Scheduled; /**< Frozen request, revocable until submission. */
 #if COM_IPDU_GROUP_COUNT > 0u
     uint32 ActiveGroups; /**< Ungrouped I-PDUs keep one permanent owner. */
 #endif                   /* COM_IPDU_GROUP_COUNT > 0u */
@@ -125,11 +149,36 @@ typedef struct
 
 extern Com_TxBufferType Com_TxBuffers[COM_TX_IPDU_COUNT];
 
+static inline boolean Com_TxActive(const Com_TxBufferType *buffer)
+{
+#if COM_IPDU_GROUP_COUNT > 0u
+    return buffer->ActiveGroups != 0u;
+#else
+    (void)buffer;
+    return TRUE;
+#endif /* COM_IPDU_GROUP_COUNT > 0u */
+}
+
+static inline boolean Com_NoneOnly(const Com_TxIPduConfigType *ipdu)
+{
+    return ipdu->ModeTrue.Mode == COM_NONE &&
+           (ipdu->ModeFalse == NULL_PTR || ipdu->ModeFalse->Mode == COM_NONE);
+}
+
+/** @brief Evaluate a committed signal under TxIPdu. */
+void Com_UpdateCondition(uint32 index, const Com_ImageType *image);
+
+/** @brief Apply the transfer policy once for the entire update under TxIPdu. */
+boolean Com_RequestTx(uint32 index);
+
+/** @brief Select the starting mode from the committed data under TxIPdu. */
+void Com_StartTxMode(PduIdType id, boolean initialize);
+
 /** @brief TxIPdu protects the deadline independently of the queued image. */
 typedef struct
 {
     uint32 RemainingTicks; /**< Zero while idle or disabled. */
-    boolean Started;       /**< First interval consumed since activation. */
+    boolean Started;       /**< First submission since activation. */
 } Com_TxDeadlineType;
 
 extern Com_TxDeadlineType Com_TxDeadlines[COM_TX_IPDU_COUNT];

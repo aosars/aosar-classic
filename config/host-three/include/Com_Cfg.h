@@ -15,6 +15,10 @@
 #include "Std_Types.h" /* IWYU pragma: export */
 
 /** @brief Transmit timeout notifications are off by default. */
+#ifndef AOSAR_HOST_TX_MODES
+#define AOSAR_HOST_TX_MODES STD_OFF
+#endif /* !defined(AOSAR_HOST_TX_MODES) */
+
 #ifndef AOSAR_HOST_TX_NOTIFICATIONS
 #define AOSAR_HOST_TX_NOTIFICATIONS STD_OFF
 #endif /* !defined(AOSAR_HOST_TX_NOTIFICATIONS) */

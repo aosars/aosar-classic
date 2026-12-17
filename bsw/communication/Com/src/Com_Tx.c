@@ -3,7 +3,7 @@
 
 /**
  * @file Com_Tx.c
- * @brief Update signals and schedule DIRECT I-PDUs.
+ * @brief Update signals and schedule event-driven and cyclic I-PDUs.
  */
 
 #include "Com.h"
@@ -34,35 +34,6 @@
 
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h" /* IWYU pragma: keep */
-
-static boolean Com_TxActive(const Com_TxBufferType *buffer)
-{
-#if COM_IPDU_GROUP_COUNT > 0u
-    return buffer->ActiveGroups != 0u;
-#else
-    (void)buffer;
-    return TRUE;
-#endif /* COM_IPDU_GROUP_COUNT > 0u */
-}
-
-/* Called once per standalone write or group commit while holding TxIPdu. */
-static boolean Com_RequestTx(Com_TxBufferType *buffer,
-                             const Com_TxSignalConfigType *signal)
-{
-    /* A write or group commit counts even if the value is unchanged
-     * (SWS_Com_00061, SWS_Com_00801). */
-    if (signal->HasUpdateBit) {
-        const uint32 bit = signal->UpdateBitPosition;
-        buffer->Image.Data[bit / 8u] |= (uint8)(1u << (bit % 8u));
-    }
-    /* PENDING preserves an earlier trigger. TRIGGERED also applies when
-     * the value is unchanged (SWS_Com_00625, SWS_Com_00741). */
-    const boolean active = Com_TxActive(buffer);
-    if (active && signal->TransferProperty == COM_TRIGGERED) {
-        buffer->Requested = TRUE;
-    }
-    return active;
-}
 
 static boolean Com_ValidateTxSignal(Com_SignalIdType id, uint8 service)
 {
@@ -108,7 +79,8 @@ static uint8 Com_StoreTxSignal(uint32 index, Com_SignalValueType value,
     }
 #endif /* COM_TX_SHADOW_COUNT > 0u */
     Com_WriteField(&buffer->Image, &signal->Layout, value, array);
-    const boolean active = Com_RequestTx(buffer, signal);
+    Com_UpdateCondition(index, &buffer->Image);
+    const boolean active = Com_RequestTx(index);
     SchM_Exit_Com_TxIPdu();
     /* A stopped write changes only the buffered value (SWS_Com_00334). */
     return active ? E_OK : COM_SERVICE_NOT_AVAILABLE;
@@ -304,7 +276,10 @@ static uint8 Com_CommitTxGroup(Com_SignalGroupIdType id, uint8 service,
         }
     }
 #endif /* COM_TX_SHADOW_COUNT > 0u */
-    const boolean active = Com_RequestTx(buffer, &Com_TxSignalConfigs[first]);
+    for (uint32 i = 0u; i < group->SignalCount; ++i) {
+        Com_UpdateCondition(members[i] - COM_RX_SIGNAL_COUNT, &buffer->Image);
+    }
+    const boolean active = Com_RequestTx(first);
     SchM_Exit_Com_TxIPdu();
     return active ? E_OK : COM_SERVICE_NOT_AVAILABLE;
 #else
@@ -456,6 +431,15 @@ void Com_MainFunctionTx_Host(void)
         if (deadline->RemainingTicks != 0u) {
             --deadline->RemainingTicks;
         }
+        /* Event requests never shift the cyclic phase. Coincident requests
+         * share one snapshot and one submission (SWS_Com_00478). */
+        if (Com_TxActive(buffer) && buffer->CycleTicks != 0u) {
+            --buffer->CycleTicks;
+            if (buffer->CycleTicks == 0u) {
+                buffer->Requested = TRUE;
+                buffer->CycleTicks = buffer->Mode->PeriodTicks;
+            }
+        }
         buffer->Scheduled = buffer->Requested;
         if (buffer->Requested) {
             pending[count] = (PduIdType)id;
@@ -491,8 +475,8 @@ void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
         return;
     }
 
-    /* Confirmation identifies only the I-PDU. Even a late success stops
-     * its current timer without consuming a new trigger (SWS_Com_00880). */
+    /* Even a late success applies to the current timer. Confirmation
+     * identifies only the I-PDU (SWS_Com_00880). */
     if (result == E_OK) {
         SchM_Enter_Com_TxIPdu();
 #if COM_IPDU_GROUP_COUNT > 0u
@@ -501,8 +485,11 @@ void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
             return;
         }
 #endif /* COM_IPDU_GROUP_COUNT > 0u */
-        Com_TxDeadlines[TxPduId].RemainingTicks = 0u;
-        if (Com_TxIPdus[TxPduId].ClearUpdateBit == COM_CLEAR_ON_CONFIRMATION) {
+        /* NONE-only I-PDUs expect external pulls (SWS_Com_00697). */
+        const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[TxPduId];
+        Com_TxDeadlines[TxPduId].RemainingTicks =
+            Com_NoneOnly(ipdu) ? ipdu->TimeoutTicks : 0u;
+        if (ipdu->ClearUpdateBit == COM_CLEAR_ON_CONFIRMATION) {
             /* Confirmation clears all bits, even for signals rewritten
              * since submission. Keep data and queued triggers (SWS_Com_00577). */
             Com_ClearTxUpdateBits(TxPduId);

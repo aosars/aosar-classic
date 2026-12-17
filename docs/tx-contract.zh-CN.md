@@ -49,8 +49,8 @@ Com 只打包低 10 位，越界写入不改变 I-PDU。
 [float]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=25
 
 1. [`Com_SendSignal`][send] 返回 `E_OK` 表示 Com 接受更新。
-   Com 将信号写入 I-PDU，保留相邻位。在 [`DIRECT`][mode] 模式下，`PENDING` 写入不请求发送。
-   `TRIGGERED` 信号还会请求发送，即使值没有变化。
+   Com 写入信号并保留相邻位。保持 [`DIRECT`][mode] 或 `MIXED` 时，`PENDING` 只更新数据，
+   `TRIGGERED` 即使值不变也请求发送。
 2. 主机显式推进 [`Com_MainFunctionTx_Host`][schedule]。下一个调度周期对每个有发送请求的
    I-PDU 提交一次最新数据。最小发送间隔和重复次数均为零，[关闭自动重试][retry]。
    在 SchM 独占区内取得稳定快照，退出后再调用 PduR。
@@ -70,6 +70,22 @@ Com 只打包低 10 位，越界写入不改变 I-PDU。
 I-PDU 保持不变。
 
 [invalidate]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=103
+
+## 发送模式选择
+
+[模式测试](../tests/acceptance/test_com_tx_modes.c)覆盖以下规则。
+
+- 写入信号或提交整组时，只更新相关[条件][tms]。对已配置的条件取逻辑或，无条件时选真。
+  过滤结果不影响数据写入。暂存到影子缓冲区时不切换模式。
+- 写入使模式切到 `DIRECT`、`MIXED` 或 `PERIODIC` 时，即使属性为 `PENDING` 也在下一拍发送。
+  `NONE` 取消排队请求，允许 `Com_TriggerTransmit` 取数。驱动已接收的帧仍待确认。
+- `PERIODIC` 忽略事件触发。`MIXED` 中事件发送不改变周期相位，同一拍只提交一次。
+- [`Com_SwitchIpduTxMode`][switch] 切换模式时应用周期偏移。
+  已启动的 I-PDU 切到 `DIRECT` 时，下一拍发送一次。重复选择同一模式无效。
+  下次提交数据时重新按信号条件选择模式。
+
+[tms]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=33
+[switch]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=107
 
 ## 发送更新位
 
@@ -113,8 +129,11 @@ I-PDU 保持不变。
 
 ## 发送超时监控
 
-在零重复的 `DIRECT` 模式下，Com 为每个启用监控的 I-PDU 独立计时。
+Com 为每个启用监控的 I-PDU 独立计时。
 经典 CAN 和 CAN FD 共用[配置规则][cfg]。计时器、发送请求标志和 CanIf 待确认记录相互独立。
+
+仅配置 `NONE` 时，激活即开始首次计时，成功确认后按常规间隔重新计时。
+另有主动发送模式时，切入 `NONE` 即关闭监控。主动发送遵循以下规则。
 
 - 在调用 `PduR_ComTransmit` 前[启动计时][dm]，即使下层立即拒绝。仅写信号不计时。
   I-PDU 激活后仅首次计时使用 `ComFirstTimeout`，此后无论上次成功还是超时，均使用 `ComTimeout`。
@@ -144,7 +163,7 @@ I-PDU 保持不变。
   `0x5`、`0x3CA`、`0x7E` 得到 `A5 3C 7E`。
   从位 7 开始按大端打包 16 位值 `0x1234`，得到 `12 34`。
 - **[TX-03](../tests/integration/test_com_can_tx.c)** —
-  只更新 `PENDING` 信号不触发发送。一次调度前多次触发，只提交一帧最新数据。
+  保持 `DIRECT` 时只更新 `PENDING` 信号不触发发送。一次调度前多次触发，只提交一帧最新数据。
 - **[TX-04](../tests/integration/test_host_can_tx.c)** —
   各层使用[不同句柄](../tests/integration/test_pdur_can_tx.c)，
   在驱动端核对 HTH、CAN ID、长度和载荷。

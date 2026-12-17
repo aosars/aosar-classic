@@ -3,7 +3,7 @@
 
 /**
  * @file Com_TxConfig.h
- * @brief Describe direct transmission and deadline monitoring.
+ * @brief Describe transmission modes and deadline monitoring.
  */
 
 #ifndef COM_TX_CONFIG_H
@@ -16,11 +16,12 @@
 #if COM_TX_IPDU_COUNT > 0u
 #include "Com.h"
 #include "Com_Config.h"
+#include "Com_FilterConfig.h" /* IWYU pragma: export */
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 
 /**
- * @brief Signal update policy for DIRECT mode.
+ * @brief Signal update policy for DIRECT and the event part of MIXED.
  * @see SWS_Com_00625
  */
 typedef enum
@@ -51,6 +52,29 @@ typedef struct
     CbkHandleIdType Handle; /**< User-defined ID, including zero. */
 } Com_TxTimeoutNotificationType;
 
+/**
+ * @brief Transmission mode of a normal I-PDU.
+ * @see ECUC_Com_00137
+ */
+typedef enum
+{
+    COM_DIRECT,   /**< Event-driven, zero repetitions. */
+    COM_PERIODIC, /**< Cyclic only. */
+    COM_MIXED,    /**< Independent event and cyclic requests. */
+    COM_NONE      /**< Allow pulls without initiating transmission. */
+} Com_TxModeType;
+
+/**
+ * @brief Scheduling parameters in Com_MainFunctionTx_Host ticks.
+ * @see ECUC_Com_00178, ECUC_Com_00180
+ */
+typedef struct
+{
+    Com_TxModeType Mode; /**< Scheduling policy for this selection. */
+    uint32 PeriodTicks;  /**< Positive for PERIODIC and MIXED only. */
+    uint32 OffsetTicks;  /**< Initial cyclic delay, zero means next tick. */
+} Com_TxModeConfigType;
+
 /** @brief Signal packing, trigger policy and optional timeout notification. */
 typedef struct
 {
@@ -63,16 +87,20 @@ typedef struct
         InvalidValue;         /**< ComSignalDataInvalidValue, including zero. */
     boolean HasUpdateBit;     /**< Set the update bit on write. */
     uint16 UpdateBitPosition; /**< Absolute LSB-first bit index. */
+    const Com_FilterType
+        *Filter; /**< NULL_PTR excludes this signal from TMS. */
 } Com_TxSignalConfigType;
 
-/** @brief One direct I-PDU with precomputed deadlines in scheduler ticks. */
+/** @brief One transmit I-PDU with precomputed deadlines in scheduler ticks. */
 typedef struct
 {
     Com_IPduConfigType Layout; /**< Range in Com_TxSignalRefs. */
     PduIdType PduRId;          /**< PduR transmit source handle. */
-    uint32 FirstTimeoutTicks;  /**< First submission after activation. */
+    uint32 FirstTimeoutTicks;  /**< First interval after activation. */
     uint32 TimeoutTicks;       /**< Minimum enabled interval, zero disables. */
     Com_TxClearUpdateBitType ClearUpdateBit; /**< Bit clearing policy. */
+    Com_TxModeConfigType ModeTrue;           /**< Default is DIRECT. */
+    const Com_TxModeConfigType *ModeFalse;   /**< Optional alternate mode. */
 } Com_TxIPduConfigType;
 
 /** @brief Indexed by the Com transmit confirmation handle. */
@@ -93,8 +121,23 @@ extern const Com_SignalGroupConfigType
 /** @brief Indexed by signal handle minus COM_RX_SIGNAL_COUNT. */
 extern const Com_TxSignalConfigType Com_TxSignalConfigs[];
 
+/** @brief Check that only cyclic modes have timers. */
+static inline boolean Com_ValidateTxMode(const Com_TxModeConfigType *mode)
+{
+    switch (mode->Mode) {
+    case COM_PERIODIC:
+    case COM_MIXED:
+        return mode->PeriodTicks != 0u;
+    case COM_DIRECT:
+    case COM_NONE:
+        return mode->PeriodTicks == 0u && mode->OffsetTicks == 0u;
+    default:
+        return FALSE;
+    }
+}
+
 /**
- * @brief Validate one direct I-PDU and its signal bindings.
+ * @brief Validate one transmit I-PDU and its signal bindings.
  * @param[in] ipdu Non-null transmit configuration.
  * @param[in,out] assigned Zeroed once per ECU, one flag per transmit signal.
  * @retval TRUE Valid configuration. Signals are assigned.
@@ -106,8 +149,14 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
     const Com_IPduConfigType *layout = &ipdu->Layout;
     uint8 occupied[COM_MAX_IPDU_LENGTH] = { 0u };
     boolean hasDynamic = FALSE;
-    boolean triggered = FALSE;
+    boolean filtered = FALSE;
+    boolean always = FALSE;
     boolean hasUpdateBits = FALSE;
+
+    if (!Com_ValidateTxMode(&ipdu->ModeTrue) ||
+        (ipdu->ModeFalse != NULL_PTR && !Com_ValidateTxMode(ipdu->ModeFalse))) {
+        return FALSE;
+    }
 
     if (ipdu->ClearUpdateBit != COM_NO_UPDATE_BITS &&
         ipdu->ClearUpdateBit != COM_CLEAR_ON_TRANSMIT &&
@@ -173,9 +222,15 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
             }
             hasUpdateBits = TRUE;
         }
-        if (signal->TransferProperty == COM_TRIGGERED) {
-            triggered = TRUE;
-        } else if (signal->TransferProperty != COM_PENDING) {
+        if (signal->Filter != NULL_PTR) {
+            if (!Com_ValidateFilter(&signal->Layout, signal->Filter, TRUE)) {
+                return FALSE;
+            }
+            filtered = TRUE;
+            always = always || signal->Filter->Algorithm == COM_FILTER_ALWAYS;
+        }
+        if (signal->TransferProperty != COM_TRIGGERED &&
+            signal->TransferProperty != COM_PENDING) {
             return FALSE;
         }
         assigned[index] = TRUE;
@@ -195,6 +250,12 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
                 &Com_TxSignalConfigs[id - COM_RX_SIGNAL_COUNT];
             if (group->ArrayLength != 0u) {
                 const Com_SignalConfigType *field = &member->Layout;
+                /* Serialized groups exclude range tests (SWS_Com_00848). */
+                if (member->Filter != NULL_PTR &&
+                    (member->Filter->Algorithm == COM_FILTER_NEW_IS_WITHIN ||
+                     member->Filter->Algorithm == COM_FILTER_NEW_IS_OUTSIDE)) {
+                    return FALSE;
+                }
                 if (!Com_ReserveArrayMember(field, layout->Length, bits)) {
                     return FALSE;
                 }
@@ -214,9 +275,8 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
         }
     }
 #endif /* COM_TX_SIGNAL_GROUP_COUNT > 0u */
-    /* DIRECT requires a trigger. Select a clearing event only for I-PDUs
-     * that actually carry update bits. */
-    return triggered &&
+    /* Supply every reachable selection (SWS_Com_CONSTR_00465). */
+    return (!filtered || always || ipdu->ModeFalse != NULL_PTR) &&
            hasUpdateBits == (ipdu->ClearUpdateBit != COM_NO_UPDATE_BITS);
 }
 #endif /* COM_TX_IPDU_COUNT > 0u */

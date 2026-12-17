@@ -21,8 +21,8 @@
 #include "Std_Types.h"
 
 #if COM_RX_FILTER == STD_ON
-#include <stdint.h>
-#endif /* COM_RX_FILTER == STD_ON */
+#include "Com_FilterConfig.h" /* IWYU pragma: export */
+#endif                        /* COM_RX_FILTER == STD_ON */
 
 #if COM_RX_DM == STD_ON && COM_IPDU_GROUP_COUNT == 0u
 #error "Reception monitoring requires at least one I-PDU group"
@@ -90,109 +90,15 @@ extern const Com_RxAckConfigType Com_RxAcks[COM_RX_SIGNAL_COUNT];
 #endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
 
 #if COM_RX_FILTER == STD_ON
-/**
- * @brief Reception filter algorithms.
- * @see ECUC_Com_00146
- */
-typedef enum
-{
-    COM_FILTER_ALWAYS, /**< Also the default for an unfiltered signal. */
-    COM_FILTER_NEVER,
-    COM_FILTER_MASKED_NEW_EQUALS_X,
-    COM_FILTER_MASKED_NEW_DIFFERS_X,
-    COM_FILTER_MASKED_NEW_DIFFERS_MASKED_OLD,
-    COM_FILTER_NEW_IS_WITHIN,
-    COM_FILTER_NEW_IS_OUTSIDE,
-    COM_FILTER_ONE_EVERY_N
-} Com_FilterAlgorithmType;
-
-/** @brief Pre-compile parameters selected by Algorithm. */
-typedef struct
-{
-    Com_FilterAlgorithmType Algorithm; /**< Selects the active parameters. */
-    union
-    {
-        struct
-        {
-            /* -1 and UINT32_MAX differ above bit 31. */
-            sint64 Mask; /**< Bits retained for comparison. */
-            sint64 X;    /**< Reference for the masked new value. */
-        } Masked;        /**< Parameters for bitwise tests. */
-        struct
-        {
-            sint64 Min; /**< Inclusive lower limit. */
-            sint64 Max; /**< Inclusive upper limit. */
-        } Range;        /**< Limits for interval tests. */
-        struct
-        {
-            uint32 Period; /**< Repeating sample count, at least one. */
-            uint32 Offset; /**< Zero-based sample within Period. */
-        } EveryN;          /**< ONE_EVERY_N sampling phase. */
-    } Params;              /**< Parameters selected by Algorithm. */
-} Com_RxFilterType;
+typedef Com_FilterType Com_RxFilterType;
 
 extern const Com_RxFilterType Com_RxFilters[COM_RX_SIGNAL_COUNT];
 
-/**
- * @brief Validate Mask, X, Min or Max before truncating to ComBitSize.
- * @note The same limits apply to boolean and integer signals.
- * @see ECUC_Com_00235, ECUC_Com_00147, ECUC_Com_00318, ECUC_Com_00317
- */
-static inline boolean Com_FilterParameterFits(sint64 parameter)
-{
-    return parameter >= INT32_MIN && parameter <= (sint64)UINT32_MAX;
-}
-
-/* Bias the sign bit to order two's-complement fields as unsigned keys.
- * Apply the same truncation to limits and samples (SWS_Com_00866). */
-static inline uint64 Com_FilterOrderKey(const Com_SignalConfigType *signal,
-                                        uint64 bits)
-{
-    const uint64 mask = Com_FieldMask(signal);
-    const uint64 sign = Com_IsSigned(signal->Type) ? ((mask >> 1u) + 1u) : 0u;
-    return (bits & mask) ^ sign;
-}
-
-/** @brief Check the parameters after validating the signal width. */
+/** @brief Validate a receive filter at the network field width. */
 static inline boolean Com_ValidateRxFilter(const Com_SignalConfigType *signal,
                                            const Com_RxFilterType *filter)
 {
-    /* SWS_Com_CONSTR_00380 permits only value-independent filters. */
-    if ((Com_IsFloat(signal->Type) || Com_IsArray(signal->Type)) &&
-        filter->Algorithm != COM_FILTER_ALWAYS &&
-        filter->Algorithm != COM_FILTER_NEVER &&
-        filter->Algorithm != COM_FILTER_ONE_EVERY_N) {
-        return FALSE;
-    }
-    switch (filter->Algorithm) {
-    case COM_FILTER_ALWAYS:
-    case COM_FILTER_NEVER:
-        return TRUE;
-    case COM_FILTER_MASKED_NEW_EQUALS_X:
-    case COM_FILTER_MASKED_NEW_DIFFERS_X:
-        return Com_FilterParameterFits(filter->Params.Masked.Mask) &&
-               Com_FilterParameterFits(filter->Params.Masked.X);
-    case COM_FILTER_MASKED_NEW_DIFFERS_MASKED_OLD:
-        return Com_FilterParameterFits(filter->Params.Masked.Mask);
-    case COM_FILTER_NEW_IS_WITHIN:
-    case COM_FILTER_NEW_IS_OUTSIDE: {
-        /* SWS_Com_CONSTR_00439 excludes both range filters for BOOLEAN. */
-        if (signal->Type == COM_BOOLEAN) {
-            return FALSE;
-        }
-        const sint64 min = filter->Params.Range.Min;
-        const sint64 max = filter->Params.Range.Max;
-        return Com_FilterParameterFits(min) && Com_FilterParameterFits(max) &&
-               Com_FilterOrderKey(signal, (uint64)min) <=
-                   Com_FilterOrderKey(signal, (uint64)max);
-    }
-    case COM_FILTER_ONE_EVERY_N:
-        /* ECUC_Com_00312, SWS_Com_CONSTR_00535. */
-        return filter->Params.EveryN.Period >= 2u &&
-               filter->Params.EveryN.Offset < filter->Params.EveryN.Period;
-    default:
-        return FALSE;
-    }
+    return Com_ValidateFilter(signal, filter, FALSE);
 }
 #endif /* COM_RX_FILTER == STD_ON */
 

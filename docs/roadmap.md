@@ -15,9 +15,10 @@ original modules. [CanSM](cansm.md) and [network management](network-management.
 have separate acceptance criteria.
 
 Com, PduR, LSduR, CanIf and Det have partial host implementations. SchM binds
-exclusive areas and the host simulates the CAN driver. Remaining work includes
-timed transmission modes, transport routing and real hardware
-validation. Platform integration also requires AUTOSAR OS, RTE generation and
+exclusive areas and the host simulates the CAN driver. Com selects event,
+cyclic, mixed and silent modes. Remaining work includes repetitions,
+minimum delay, transport routing and real hardware validation.
+Platform integration also requires AUTOSAR OS, RTE generation and
 ARXML exchange alongside the BSW milestones below.
 
 ## v0.1 Host reception and replaceable configuration

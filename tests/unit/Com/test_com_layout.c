@@ -394,6 +394,40 @@ static boolean valid_tx_ipdu(const Com_TxIPduConfigType *ipdu)
     return Com_ValidateTxIPdu(ipdu, assigned);
 }
 
+static void test_tx_mode_configuration(void)
+{
+    Com_TxIPduConfigType ipdu = Com_TxIPdus[1];
+    Com_TxModeConfigType alternate = { .Mode = COM_PERIODIC };
+    ipdu.ModeFalse = &alternate;
+    TEST_ASSERT_FALSE(valid_tx_ipdu(&ipdu));
+    alternate.PeriodTicks = 1u;
+    TEST_ASSERT_TRUE(valid_tx_ipdu(&ipdu));
+    alternate.Mode = COM_NONE;
+    TEST_ASSERT_FALSE(valid_tx_ipdu(&ipdu));
+    alternate.PeriodTicks = 0u;
+    ipdu.ModeTrue.OffsetTicks = 1u;
+    TEST_ASSERT_FALSE(valid_tx_ipdu(&ipdu));
+    ipdu.ModeTrue.Mode = COM_MIXED;
+    TEST_ASSERT_FALSE(valid_tx_ipdu(&ipdu));
+    ipdu.ModeTrue.PeriodTicks = 2u;
+    TEST_ASSERT_TRUE(valid_tx_ipdu(&ipdu));
+    alternate.Mode = (Com_TxModeType)4;
+    TEST_ASSERT_FALSE(valid_tx_ipdu(&ipdu));
+}
+
+static void test_none_only_deadline(void)
+{
+    const Com_TxDeadlineType *deadline = &Com_TxDeadlines[0];
+    TEST_ASSERT_EQUAL_UINT32(5u, deadline->RemainingTicks);
+    Com_MainFunctionTx_Host();
+    TEST_ASSERT_EQUAL_UINT32(4u, deadline->RemainingTicks);
+    Com_TxConfirmation(0u, E_NOT_OK);
+    TEST_ASSERT_EQUAL_UINT32(4u, deadline->RemainingTicks);
+    Com_TxConfirmation(0u, E_OK);
+    TEST_ASSERT_EQUAL_UINT32(3u, deadline->RemainingTicks);
+    TEST_ASSERT_EQUAL_UINT(0u, attempts);
+}
+
 static void test_tx_deadline_configuration(void)
 {
     const Com_TxTimeoutCallbackType
@@ -504,6 +538,8 @@ int main(void)
     RUN_TEST(test_32_bit_fields);
     RUN_TEST(test_64_bit_fields);
     RUN_TEST(test_invalid_signal_layouts);
+    RUN_TEST(test_tx_mode_configuration);
+    RUN_TEST(test_none_only_deadline);
     RUN_TEST(test_tx_deadline_configuration);
     RUN_TEST(test_pull_clears_only_after_copy);
     RUN_TEST(test_transmit_clears_all_marked_fields);

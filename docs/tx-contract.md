@@ -60,9 +60,9 @@ or use [IpduM Multi-PDU Mapping][dynamic] outside this host profile.
 [float]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=25
 
 1. [`Com_SendSignal`][send] returns `E_OK` when Com accepts the update.
-   Com packs the field into the I-PDU, preserving adjacent bits. With
-   [`DIRECT`][mode], a `PENDING` write does not request transmission.
-   A `TRIGGERED` signal requests transmission even for an unchanged value.
+   Com packs the field into the I-PDU, preserving adjacent bits. In a stable
+   [`DIRECT`][mode] or `MIXED` mode, `PENDING` only updates data. A
+   `TRIGGERED` write requests transmission even for an unchanged value.
 2. The host advances [`Com_MainFunctionTx_Host`][schedule] explicitly. At the next
    tick, submit the latest image once per requested I-PDU. Use zero minimum
    delay, zero repetitions and [no automatic retry][retry]. Take a stable
@@ -87,6 +87,26 @@ state apply. Without an invalid value, the call returns
 `COM_SERVICE_NOT_AVAILABLE` and leaves the I-PDU unchanged.
 
 [invalidate]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=103
+
+## Transmission mode selection
+
+[Mode tests](../tests/acceptance/test_com_tx_modes.c) cover these rules.
+
+- A write or group commit updates only the affected [conditions][tms].
+  OR the configured conditions. With none, select true. Filters always
+  preserve the write. Shadow staging leaves the selection unchanged.
+- A data-driven switch to `DIRECT`, `MIXED` or `PERIODIC` schedules the
+  next tick, even for `PENDING`. `NONE` cancels queued requests and permits
+  `Com_TriggerTransmit`. A driver-owned frame remains outstanding.
+- `PERIODIC` ignores event triggers. In `MIXED` they leave the cyclic phase
+  intact. Coincident requests share one submission.
+- [`Com_SwitchIpduTxMode`][switch] applies the cyclic offset on a change.
+  Switching a running I-PDU to `DIRECT` requests one send on the next tick.
+  Repeating the selection has no effect. The next committed write evaluates
+  the signal conditions again.
+
+[tms]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=33
+[switch]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=107
 
 ## Transmit update bits
 
@@ -140,9 +160,13 @@ payload. The host tests this callback directly at the Com boundary.
 
 ## Transmit deadline monitoring
 
-For `DIRECT` with zero repetitions, Com tracks one deadline per monitored
-I-PDU. Classical CAN and CAN FD use the same [configuration rules][cfg].
+Com tracks one deadline per monitored I-PDU.
+Classical CAN and CAN FD use the same [configuration rules][cfg].
 The timer is independent of the request flag and the CanIf pending record.
+
+For `NONE` alone, activation starts the first interval and success restarts
+the regular interval. With a second, active mode, `NONE` disables monitoring.
+The following rules apply to locally initiated transmissions.
 
 - [Start][dm] just before `PduR_ComTransmit`, even on immediate rejection.
   Signal writes alone never start the timer. Use `ComFirstTimeout` on the
@@ -179,7 +203,7 @@ B was sent.
   0, 4 and 16. Values `0x5`, `0x3CA`, `0x7E` yield `A5 3C 7E`.
   A 16-bit big-endian field starting at bit 7 packs `0x1234` as `12 34`.
 - **[TX-03](../tests/integration/test_com_can_tx.c)** —
-  Updating a `PENDING` signal alone sends nothing. Multiple
+  In stable `DIRECT`, a `PENDING` write alone sends nothing. Multiple
   triggers before one tick submit one frame with the latest values.
 - **[TX-04](../tests/integration/test_host_can_tx.c)** —
   Use [different handles](../tests/integration/test_pdur_can_tx.c) across

@@ -16,6 +16,7 @@ const Com_TxIPduConfigType Com_TxIPdus[COM_TX_IPDU_COUNT] = {
     {
         .Layout = { 2u, 0u, 2u },
         .PduRId = 0u,
+        .ModeTrue = { .Mode = COM_NONE },
         .ClearUpdateBit = COM_CLEAR_ON_TRIGGER_TRANSMIT,
         .FirstTimeoutTicks = 5u,
         .TimeoutTicks = 3u,

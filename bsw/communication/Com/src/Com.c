@@ -9,6 +9,9 @@
 #include "Com.h"
 #include "Com_Cfg.h"
 #include "Com_Config.h"
+#if COM_RX_FILTER == STD_ON || COM_TX_IPDU_COUNT > 0u
+#include "Com_FilterConfig.h"
+#endif /* COM_RX_FILTER == STD_ON || COM_TX_IPDU_COUNT > 0u */
 #include "Com_Internal.h"
 #if COM_IPDU_GROUP_COUNT > 0u
 #include "Com_GroupConfig.h"
@@ -69,6 +72,63 @@ Com_ImageType Com_TxShadows[COM_TX_SHADOW_COUNT];
 
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h" /* IWYU pragma: keep */
+
+#if COM_RX_FILTER == STD_ON || COM_TX_IPDU_COUNT > 0u
+boolean Com_EvaluateFilter(const Com_SignalConfigType *signal,
+                           const Com_FilterType *filter,
+                           Com_FilterStateType *state,
+                           Com_SignalValueType value, boolean transmit)
+{
+    switch (filter->Algorithm) {
+    case COM_FILTER_ALWAYS:
+        return TRUE;
+    case COM_FILTER_MASKED_NEW_EQUALS_X:
+    case COM_FILTER_MASKED_NEW_DIFFERS_X: {
+        const uint64 mask = Com_FilterMask(signal, transmit);
+        const uint64 masked = value & (uint64)filter->Params.Masked.Mask & mask;
+        const boolean equal =
+            masked == ((uint64)filter->Params.Masked.X & mask);
+        return filter->Algorithm == COM_FILTER_MASKED_NEW_EQUALS_X ? equal
+                                                                   : !equal;
+    }
+    case COM_FILTER_MASKED_NEW_DIFFERS_MASKED_OLD: {
+        const uint64 changed =
+            (value ^ state->Change.OldValue) & Com_FieldMask(signal);
+        if (!state->Change.TimedOut &&
+            (changed & (uint64)filter->Params.Masked.Mask) == 0u) {
+            return FALSE;
+        }
+        state->Change.OldValue = value;
+        state->Change.TimedOut = FALSE;
+        return TRUE;
+    }
+    case COM_FILTER_NEW_IS_WITHIN:
+    case COM_FILTER_NEW_IS_OUTSIDE: {
+        const uint64 mask = Com_FilterMask(signal, transmit);
+        const uint64 key = Com_FilterOrderKey(signal, value, mask);
+        const boolean within =
+            Com_FilterOrderKey(signal, (uint64)filter->Params.Range.Min,
+                               mask) <= key &&
+            key <= Com_FilterOrderKey(signal, (uint64)filter->Params.Range.Max,
+                                      mask);
+        return filter->Algorithm == COM_FILTER_NEW_IS_WITHIN ? within : !within;
+    }
+    case COM_FILTER_ONE_EVERY_N: {
+        /* Compare before incrementing, so offset zero passes the first
+         * sample. Reset before the counter can wrap (SWS_Com_00231). */
+        if (state->Occurrence == filter->Params.EveryN.Period) {
+            state->Occurrence = 0u;
+        }
+        const boolean pass = state->Occurrence == filter->Params.EveryN.Offset;
+        ++state->Occurrence;
+        return pass;
+    }
+    case COM_FILTER_NEVER:
+    default:
+        return FALSE;
+    }
+}
+#endif /* COM_RX_FILTER == STD_ON || COM_TX_IPDU_COUNT > 0u */
 
 /* Opaque floats keep their byte sequence. Other floats use the integer
  * mapping of the same width (SWS_Com_00810). */
@@ -272,6 +332,11 @@ void Com_Init(const Com_ConfigType *config)
 #if COM_IPDU_GROUP_COUNT > 0u
     Com_InitGroups();
 #endif /* COM_IPDU_GROUP_COUNT > 0u */
+#if COM_TX_IPDU_COUNT > 0u
+    for (uint32 id = 0u; id < COM_TX_IPDU_COUNT; ++id) {
+        Com_StartTxMode((PduIdType)id, TRUE);
+    }
+#endif /* COM_TX_IPDU_COUNT > 0u */
     Com_Status = COM_INIT;
 }
 
@@ -295,6 +360,7 @@ static void Com_SetTxGroupMember(PduIdType id, boolean start,
             if (initialize) {
                 Com_LoadTxData(id);
             }
+            Com_StartTxMode(id, initialize);
         }
     } else {
         --buffer->ActiveGroups;

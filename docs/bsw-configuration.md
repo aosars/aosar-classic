@@ -200,8 +200,14 @@ timing, update bit and action. `host-three` uses 10 ms ticks.
 Set `HasUpdateBit` and `UpdateBitPosition` per signal. Reserve bits in the
 same mask as payload fields. Reject overlaps and out-of-range positions.
 For I-PDUs carrying update bits, select a [clearing event][policy] in
-`ClearUpdateBit`. Otherwise use `COM_NO_UPDATE_BITS`. The host uses
-`DIRECT` with zero repetitions as required for this combination.
+`ClearUpdateBit`. Otherwise use `COM_NO_UPDATE_BITS`. The host uses zero
+repetitions.
+
+`ModeTrue` defaults to `DIRECT`. Supply `ModeFalse` whenever the configured
+`Filter` conditions can all be false. `PERIODIC` and `MIXED` require positive
+`PeriodTicks`. `OffsetTicks` defaults to zero for the next tick. Both timers
+are zero in other modes. The `host-three` mode tests enable
+`AOSAR_HOST_TX_MODES`.
 
 [policy]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=166
 

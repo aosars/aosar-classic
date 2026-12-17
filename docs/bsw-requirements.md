@@ -14,22 +14,22 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 689 distinct entries cover 178 service, callback and scheduler definitions
+The 712 distinct entries cover 178 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 57 bindings count each definition once, even with several instances.
+The 58 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Com | 273 | 58 | 26 | 200 | 21 | 0 | 47 | 0 | 5 |
+| Com | 296 | 58 | 27 | 231 | 18 | 0 | 42 | 0 | 5 |
 | PduR | 70 | 16 | 4 | 22 | 2 | 0 | 43 | 0 | 3 |
 | LSduR | 93 | 8 | 4 | 28 | 23 | 0 | 39 | 0 | 3 |
 | CanIf | 140 | 72 | 15 | 65 | 12 | 0 | 58 | 0 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 38 | 18 | 2 | 9 | 3 | 0 | 23 | 3 | 0 |
 | Shared | 39 | 0 | 0 | 15 | 16 | 0 | 6 | 2 | 0 |
-| Total | 689 | 178 | 57 | 356 | 84 | 0 | 223 | 8 | 18 |
+| Total | 712 | 178 | 58 | 387 | 81 | 0 | 218 | 8 | 18 |
 
 The CSV gives each requirement a status, the official PDF page and, where
 relevant, its interface, host symbol or ECUC name. The tables below summarize
@@ -67,7 +67,7 @@ the ECU tables represent all standard variants.
 | C09 | P | [SWS_Com_00445][C09] | Deadline configuration |
 | C10 | H | [SWS_Com_00333][C10] | Tx monitoring and late results |
 | C11 | P | [SWS_Com_00708][C11] | Cancellation and Dem |
-| C12 | G | [SWS_Com_00784][C12] | Modes, retries and explicit send |
+| C12 | P | [SWS_Com_00784][C12] | Modes, retries and explicit send |
 | C13 | P | [SWS_Com_00627][C13] | Groups and dynamic signals |
 | C14 | G | [SWS_Com_91005][C14] | Metadata and zero copy |
 | C15 | P | [SWS_Com_00203][C15] | Filtering, validity, update bits |
@@ -89,12 +89,13 @@ that branch in Com.
 C04 covers IEEE 754 conversion and opaque copies of floats and byte arrays.
 C15 limits both to the three value-independent filters.
 C13 covers dynamic signals and both shadow and array access for normal
-I-PDUs. The serial host exercises atomic copies and reception filtering.
-Transmit mode selection, TP and concurrent target access remain open.
+I-PDUs. The host checks atomic copies, reception filtering and
+[transmit mode selection](../tests/acceptance/test_com_tx_modes.c).
+TP and concurrent target access remain open.
 
-[Transmission][comtx] takes one snapshot per triggered I-PDU per tick.
-`E_OK` from `Com_SendSignal` means the update was accepted. Only a successful
-confirmation ends active monitoring early.
+[Transmission][comtx] takes at most one snapshot per I-PDU per tick.
+`E_OK` from `Com_SendSignal` means the update was accepted. Switching to
+`NONE` suspends monitoring when an active alternative exists.
 A late success can end a later timer on the same
 I-PDU even when the later submission failed. [Timeout tests][timeout] cover
 this ambiguity, rejection and callback ordering. The tables supply the
@@ -312,7 +313,7 @@ tables. They do not validate object-only reconfiguration.
 
 ## Recommended order
 
-1. Review transmission mode selection for signals and groups.
+1. Review repetitions, minimum delay and retry handling.
 2. Close D06 and S05 before multitasking or hardware acceptance. Revisit
    relevant N entries for each new variant, record applicable conditions,
    board and test results, and extend the matrix to unassessed clauses.

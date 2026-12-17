@@ -119,6 +119,7 @@ CHECK_POINTER(&PduR_TxConfirmations[0], const PduIdType *);
 #if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
 CHECK_POINTER(Com_TxTimeoutCallbacks[0], void (*)(uint16));
 #endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
+CHECK_POINTER(&Com_SwitchIpduTxMode, void (*)(PduIdType, boolean));
 CHECK_POINTER(&Com_TxIPdus[0], const Com_TxIPduConfigType *);
 CHECK_POINTER(&Com_TxSignalRefs[0], const Com_SignalIdType *);
 CHECK_POINTER(&Com_TxSignalConfigs[0], const Com_TxSignalConfigType *);

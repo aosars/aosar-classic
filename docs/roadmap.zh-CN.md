@@ -12,7 +12,7 @@
 [CanSM](cansm.zh-CN.md) 和[网络管理](network-management.zh-CN.md)分别定义验收条件。
 
 Com、PduR、LSduR、CanIf 和 Det 已在主机上实现部分功能。SchM 提供独占区绑定，CAN 驱动由主机模拟。
-后续需补齐定时发送模式、传输协议路由和硬件验证。
+Com 支持事件、周期、混合和静默模式。后续需补齐重复发送、最小发送间隔、传输协议路由和硬件验证。
 除下列 BSW 里程碑外，平台集成还需覆盖 AUTOSAR OS、RTE 生成和 ARXML 交换。
 
 ## v0.1 主机接收与配置解耦

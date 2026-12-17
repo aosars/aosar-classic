@@ -160,7 +160,11 @@ FD 数据段 2 Mbit/s。仅将数据段改为 4 Mbit/s 可在线完成。切到 
 
 按信号配置 `HasUpdateBit` 和 `UpdateBitPosition`。更新位和数据位共用占用掩码，拒绝重叠或越界。
 带更新位的 I-PDU 通过 `ClearUpdateBit` 选择[清除事件][policy]，其余使用 `COM_NO_UPDATE_BITS`。
-主机采用 `DIRECT`，重复次数为零，满足更新位约束。
+主机重复次数为零。
+
+`ModeTrue` 默认为 `DIRECT`。已配置的 `Filter` 条件可能全部为假时，须提供 `ModeFalse`。
+`PERIODIC` 和 `MIXED` 要求 `PeriodTicks` 为正，`OffsetTicks` 默认为零，表示下一拍。
+其余模式两项均为零。`host-three` 的模式测试启用 `AOSAR_HOST_TX_MODES`。
 
 [policy]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=166
 

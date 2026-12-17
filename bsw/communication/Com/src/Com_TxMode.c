@@ -1,0 +1,197 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file Com_TxMode.c
+ * @brief Select the transmit schedule from committed signal conditions.
+ */
+
+#include "Com.h"
+#include "Com_Cfg.h"
+
+#if COM_TX_IPDU_COUNT > 0u
+#include "Com_Config.h"
+#include "Com_FilterConfig.h"
+#include "Com_Internal.h"
+#include "Com_TxConfig.h"
+#include "ComStack_Types.h"
+#include "SchM_Com.h"
+#include "Std_Types.h"
+
+#define COM_SID_SWITCH_IPDU_TX_MODE 0x27u
+
+/** @brief The cause determines the first request and cyclic offset. */
+typedef enum
+{
+    COM_TX_MODE_START,    /**< Establish the initial schedule. */
+    COM_TX_MODE_EXPLICIT, /**< Apply the requested mode and its offset. */
+    COM_TX_MODE_UPDATE    /**< Apply the committed data without an offset. */
+} Com_TxModeCauseType;
+
+#define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+
+/* A write changes only the conditions of the committed signals. */
+static Com_FilterStateType Com_TxFilters[COM_TX_SIGNAL_COUNT];
+static boolean Com_TxConditions[COM_TX_SIGNAL_COUNT];
+
+#define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+
+#define COM_START_SEC_CODE
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+
+/* Tx filters select the schedule without rejecting data (SWS_Com_00602).
+ * Read the committed image so shadow and serialized groups agree. */
+void Com_UpdateCondition(uint32 index, const Com_ImageType *image)
+{
+    const Com_TxSignalConfigType *signal = &Com_TxSignalConfigs[index];
+    if (signal->Filter != NULL_PTR) {
+        const Com_SignalConfigType *field = &signal->Layout;
+        const Com_SignalValueType value =
+            field->Array == NULL_PTR ? Com_UnpackSignal(field, image->Data)
+                                     : 0u;
+        Com_TxConditions[index] = Com_EvaluateFilter(
+            field, signal->Filter, &Com_TxFilters[index], value, TRUE);
+    }
+}
+
+/* No contributors means TRUE. Otherwise OR only configured conditions
+ * (SWS_Com_00676 through SWS_Com_00679). */
+static const Com_TxModeConfigType *
+Com_SelectTxMode(const Com_TxIPduConfigType *ipdu)
+{
+    if (ipdu->ModeFalse == NULL_PTR) {
+        return &ipdu->ModeTrue;
+    }
+    const Com_IPduConfigType *layout = &ipdu->Layout;
+    boolean filtered = FALSE;
+    for (uint32 i = 0u; i < layout->SignalCount; ++i) {
+        const uint32 index =
+            Com_TxSignalRefs[layout->FirstRef + i] - COM_RX_SIGNAL_COUNT;
+        if (Com_TxSignalConfigs[index].Filter != NULL_PTR) {
+            filtered = TRUE;
+            if (Com_TxConditions[index]) {
+                return &ipdu->ModeTrue;
+            }
+        }
+    }
+    return filtered ? ipdu->ModeFalse : &ipdu->ModeTrue;
+}
+
+/* Only a data-driven switch bypasses the cyclic offset. Invalidate even
+ * a frozen request if a timeout callback changes its mode (SWS_Com_00239,
+ * SWS_Com_00244, SWS_Com_00495, SWS_Com_00582, SWS_Com_00881). */
+static void Com_ApplyTxMode(PduIdType id, const Com_TxModeConfigType *mode,
+                            Com_TxModeCauseType cause)
+{
+    Com_TxBufferType *buffer = &Com_TxBuffers[id];
+    buffer->Mode = mode;
+    buffer->Scheduled = FALSE;
+    /* Entering DIRECT on a running I-PDU requests one transmission.
+     * Starting the I-PDU alone never triggers an event. */
+    buffer->Requested = cause != COM_TX_MODE_START &&
+                        mode->Mode == COM_DIRECT && Com_TxActive(buffer);
+    buffer->CycleTicks = 0u;
+    if (mode->PeriodTicks != 0u) {
+        buffer->CycleTicks =
+            cause == COM_TX_MODE_UPDATE || mode->OffsetTicks == 0u
+                ? 1u
+                : mode->OffsetTicks;
+    }
+    if (mode->Mode == COM_NONE && !Com_NoneOnly(&Com_TxIPdus[id])) {
+        /* Disable monitoring in the silent alternative (SWS_Com_00835). */
+        Com_TxDeadlines[id].RemainingTicks = 0u;
+    }
+}
+
+void Com_StartTxMode(PduIdType id, boolean initialize)
+{
+    const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[id];
+    Com_TxBufferType *buffer = &Com_TxBuffers[id];
+    const Com_IPduConfigType *layout = &ipdu->Layout;
+    for (uint32 i = 0u; i < layout->SignalCount; ++i) {
+        const uint32 index =
+            Com_TxSignalRefs[layout->FirstRef + i] - COM_RX_SIGNAL_COUNT;
+        const Com_TxSignalConfigType *signal = &Com_TxSignalConfigs[index];
+        if (signal->Filter == NULL_PTR) {
+            continue;
+        }
+        /* Initial data establishes the TMC without consuming a sample
+         * (SWS_Com_00603, SWS_Com_00604, SWS_Com_00787). */
+        if (signal->Filter->Algorithm == COM_FILTER_ONE_EVERY_N) {
+            Com_TxFilters[index].Occurrence = 0u;
+            Com_TxConditions[index] =
+                signal->Filter->Params.EveryN.Offset == 0u;
+        } else if (initialize) {
+            Com_TxFilters[index].Change.OldValue = signal->Layout.InitialValue;
+            Com_TxFilters[index].Change.TimedOut = FALSE;
+            Com_UpdateCondition(index, &buffer->Image);
+        }
+    }
+    /* A preserving restart resumes the previous phase if still applicable
+     * (SWS_Com_00222, SWS_Com_00223, SWS_Com_00229). */
+    const Com_TxModeConfigType *mode = Com_SelectTxMode(ipdu);
+    if (initialize || mode != buffer->Mode) {
+        Com_ApplyTxMode(id, mode, COM_TX_MODE_START);
+    }
+    if (Com_TxActive(buffer) && Com_NoneOnly(ipdu) &&
+        ipdu->TimeoutTicks != 0u) {
+        /* No local submission can start this timer (SWS_Com_00696). */
+        Com_TxDeadlines[id].RemainingTicks = ipdu->FirstTimeoutTicks;
+    }
+}
+
+void Com_SwitchIpduTxMode(PduIdType PduId, boolean Mode)
+{
+    if (Com_GetStatus() != COM_INIT) {
+        COM_REPORT(COM_SID_SWITCH_IPDU_TX_MODE, COM_E_UNINIT);
+        return;
+    }
+    if (PduId >= COM_TX_IPDU_COUNT) {
+        COM_REPORT(COM_SID_SWITCH_IPDU_TX_MODE, COM_E_PARAM);
+        return;
+    }
+    const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[PduId];
+    const Com_TxModeConfigType *mode = Mode ? &ipdu->ModeTrue : ipdu->ModeFalse;
+    if (mode == NULL_PTR) {
+        COM_REPORT(COM_SID_SWITCH_IPDU_TX_MODE, COM_E_PARAM);
+        return;
+    }
+    SchM_Enter_Com_TxIPdu();
+    if (mode != Com_TxBuffers[PduId].Mode) {
+        Com_ApplyTxMode(PduId, mode, COM_TX_MODE_EXPLICIT);
+    }
+    SchM_Exit_Com_TxIPdu();
+}
+
+/* Called once per standalone write or group commit while holding TxIPdu. */
+boolean Com_RequestTx(uint32 index)
+{
+    const Com_TxSignalConfigType *signal = &Com_TxSignalConfigs[index];
+    const PduIdType id = Com_TxOwners[index];
+    Com_TxBufferType *buffer = &Com_TxBuffers[id];
+    /* A write or group commit counts even if the value is unchanged
+     * (SWS_Com_00061, SWS_Com_00801). */
+    if (signal->HasUpdateBit) {
+        const uint32 bit = signal->UpdateBitPosition;
+        buffer->Image.Data[bit / 8u] |= (uint8)(1u << (bit % 8u));
+    }
+    if (!Com_TxActive(buffer)) {
+        return FALSE;
+    }
+    const Com_TxModeConfigType *mode = Com_SelectTxMode(&Com_TxIPdus[id]);
+    if (mode != buffer->Mode) {
+        Com_ApplyTxMode(id, mode, COM_TX_MODE_UPDATE);
+    }
+    /* PENDING preserves earlier event requests (SWS_Com_00625, SWS_Com_00741). */
+    if ((mode->Mode == COM_DIRECT || mode->Mode == COM_MIXED) &&
+        signal->TransferProperty == COM_TRIGGERED) {
+        buffer->Requested = TRUE;
+    }
+    return TRUE;
+}
+
+#define COM_STOP_SEC_CODE
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+#endif                  /* COM_TX_IPDU_COUNT > 0u */

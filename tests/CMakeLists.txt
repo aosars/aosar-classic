@@ -216,6 +216,15 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
     if(NOT reference_ecu)
         add_com_callback_test(test_com_groups com_groups tx)
 
+        add_library(mode_headers INTERFACE)
+        target_link_libraries(mode_headers INTERFACE tx_headers)
+        target_compile_definitions(mode_headers INTERFACE
+            AOSAR_HOST_TX_MODES=STD_ON
+        )
+        aosar_add_config_tables(mode_tables mode_headers mode_check_config)
+        aosar_add_comm(mode_com Com mode_headers)
+        add_com_callback_test(test_com_tx_modes com_tx_modes mode)
+
         add_library(dm_headers INTERFACE)
         target_link_libraries(dm_headers INTERFACE AOSAR::ConfigHeaders)
         target_compile_definitions(dm_headers INTERFACE

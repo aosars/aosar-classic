@@ -257,6 +257,20 @@ uint8 Com_ReceiveSignal(Com_SignalIdType SignalId, void *SignalDataPtr);
 uint8 Com_ReceiveDynSignal(Com_SignalIdType SignalId, void *SignalDataPtr,
                            uint32 *Length);
 
+#if COM_TX_IPDU_COUNT > 0u
+/**
+ * @brief Select a configured transmit mode until the next signal evaluation.
+ * @param[in] PduId Local transmit I-PDU handle.
+ * @param[in] Mode TRUE selects ComTxModeTrue, FALSE selects ComTxModeFalse.
+ * @note Reentrant for different I-PDUs. Switching a running I-PDU to DIRECT
+ *       requests a send on the next tick. An unchanged selection has no effect.
+ * @warning Development detection stops the host on uninitialized access,
+ *          an invalid handle or an unconfigured selection.
+ * @see SWS_Com_00784, SWS_Com_00582, SWS_Com_00881
+ */
+void Com_SwitchIpduTxMode(PduIdType PduId, boolean Mode);
+#endif /* COM_TX_IPDU_COUNT > 0u */
+
 /**
  * @brief Write a standalone signal or stage a member in its group shadow.
  *
@@ -267,7 +281,7 @@ uint8 Com_ReceiveDynSignal(Com_SignalIdType SignalId, void *SignalDataPtr,
  * @retval E_OK Update accepted. Transmission may still fail.
  * @retval COM_SERVICE_NOT_AVAILABLE A stopped I-PDU buffers the value without
  *         triggering a send. Invalid calls leave the buffer unchanged.
- * @note Reentrant. The next tick sends triggered standalone updates.
+ * @note Reentrant. The active mode determines when updates are sent.
  *       Group writes require Com_SendSignalGroup().
  * @warning Development detection stops the host on invalid arguments or
  *          uninitialized access.
@@ -285,7 +299,7 @@ uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr);
  * @retval COM_SERVICE_NOT_AVAILABLE Invalid call or stopped I-PDU.
  *         A stopped I-PDU buffers a valid update without triggering a send.
  * @note Asynchronous and reentrant. Commit group writes with
- *       Com_SendSignalGroup() before DIRECT transmission.
+ *       Com_SendSignalGroup() before transmission.
  * @warning Development detection stops the host on uninitialized access,
  *          a null input or an invalid handle.
  * @see SWS_Com_00627, SWS_Com_00757
@@ -401,12 +415,12 @@ Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr);
  * @param[in] TxPduId Com transmit I-PDU handle selected by PduR.
  * @param[in] result E_OK for success or E_NOT_OK for failure.
  * @note Reentrant for different TxPduId values only. The host serializes
- *       callbacks with transmit scheduling. Only success stops a running
- *       deadline and clears bits configured for confirmation. Neither
- *       result consumes a queued request.
+ *       callbacks with transmit scheduling. Success clears confirmation
+ *       bits and stops monitoring, or restarts it for NONE-only I-PDUs.
+ *       Neither result consumes a queued request.
  * @warning Invalid handles and uninitialized calls stop execution when
  *          development error detection is enabled.
- * @see SWS_Com_00124, SWS_Com_00880
+ * @see SWS_Com_00124, SWS_Com_00880, SWS_Com_00697
  */
 void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result);
 
