@@ -1,12 +1,13 @@
 # Com transmit timing and acceptance contract
 
 English | [简体中文](com-tx-timing.zh-CN.md) |
-[Configuration](bsw-configuration.md#planned-transmit-timing) |
+[Configuration](bsw-configuration.md#transmit-timing) |
 [Host baseline](tx-contract.md)
 
 AUTOSAR CP R26-11 · Normal I-PDUs on Classical CAN and CAN FD.
 TX-01 through TX-10 retain zero minimum delay (MDT), zero repetitions
-and Retry off. The design and cases below await implementation.
+and Retry off. Configuration checks cover NT-07. The scheduler tracks
+request sources. Runtime timing and retries remain pending.
 
 ## One schedule per I-PDU
 

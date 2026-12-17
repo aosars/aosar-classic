@@ -1,12 +1,12 @@
 # Com 发送时序与验收契约
 
 [English](com-tx-timing.md) | 简体中文 |
-[配置设计](bsw-configuration.zh-CN.md#发送时序规划) |
+[配置设计](bsw-configuration.zh-CN.md#发送时序) |
 [主机基线](tx-contract.zh-CN.md)
 
 AUTOSAR CP R26-11 · 经典 CAN 和 CAN FD 的普通 I-PDU。
 TX-01 至 TX-10 保留零最小发送间隔（MDT）、零重复、关闭 Retry 的基线。
-以下设计尚待实现和验收。
+配置校验已覆盖 NT-07，调度器已区分请求来源。运行时计时和重试尚待实现。
 
 ## 每个 I-PDU 独立调度
 

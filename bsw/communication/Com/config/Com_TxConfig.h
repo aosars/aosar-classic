@@ -58,7 +58,7 @@ typedef struct
  */
 typedef enum
 {
-    COM_DIRECT,   /**< Event-driven, zero repetitions. */
+    COM_DIRECT,   /**< Event-driven only. */
     COM_PERIODIC, /**< Cyclic only. */
     COM_MIXED,    /**< Independent event and cyclic requests. */
     COM_NONE      /**< Allow pulls without initiating transmission. */
@@ -66,13 +66,15 @@ typedef enum
 
 /**
  * @brief Scheduling parameters in Com_MainFunctionTx_Host ticks.
- * @see ECUC_Com_00178, ECUC_Com_00180
+ * @see ECUC_Com_00178, ECUC_Com_00180, ECUC_Com_00281, ECUC_Com_00282
  */
 typedef struct
 {
     Com_TxModeType Mode; /**< Scheduling policy for this selection. */
     uint32 PeriodTicks;  /**< Positive for PERIODIC and MIXED only. */
     uint32 OffsetTicks;  /**< Initial cyclic delay, zero means next tick. */
+    uint32 RepetitionPeriodTicks; /**< Spacing between event transmissions. */
+    uint8 NumberOfRepetitions; /**< Additional confirmations after the first. */
 } Com_TxModeConfigType;
 
 /** @brief Signal packing, trigger policy and optional timeout notification. */
@@ -91,13 +93,17 @@ typedef struct
         *Filter; /**< NULL_PTR excludes this signal from TMS. */
 } Com_TxSignalConfigType;
 
-/** @brief One transmit I-PDU with precomputed deadlines in scheduler ticks. */
+/**
+ * @brief Transmit I-PDU with precomputed intervals in scheduler ticks.
+ * @see ECUC_Com_00181
+ */
 typedef struct
 {
     Com_IPduConfigType Layout; /**< Range in Com_TxSignalRefs. */
     PduIdType PduRId;          /**< PduR transmit source handle. */
     uint32 FirstTimeoutTicks;  /**< First interval after activation. */
     uint32 TimeoutTicks;       /**< Minimum enabled interval, zero disables. */
+    uint32 MinimumDelayTicks;  /**< Shared by both modes, zero disables MDT. */
     Com_TxClearUpdateBitType ClearUpdateBit; /**< Bit clearing policy. */
     Com_TxModeConfigType ModeTrue;           /**< Default is DIRECT. */
     const Com_TxModeConfigType *ModeFalse;   /**< Optional alternate mode. */
@@ -108,6 +114,13 @@ extern const Com_TxIPduConfigType Com_TxIPdus[];
 
 /** @brief Application signal handles grouped by transmit I-PDU. */
 extern const Com_SignalIdType Com_TxSignalRefs[];
+
+_Static_assert(COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION == STD_ON ||
+                   COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION == STD_OFF,
+               "Invalid ComEnableMDTForCyclicTransmission");
+_Static_assert(COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_ON ||
+                   COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_OFF,
+               "Invalid ComRetryFailedTransmitRequests");
 
 _Static_assert(COM_TX_SHADOW_COUNT <= COM_TX_SIGNAL_GROUP_COUNT &&
                    (COM_ENABLE_SIGNAL_GROUP_ARRAY_API == STD_ON ||
@@ -121,9 +134,24 @@ extern const Com_SignalGroupConfigType
 /** @brief Indexed by signal handle minus COM_RX_SIGNAL_COUNT. */
 extern const Com_TxSignalConfigType Com_TxSignalConfigs[];
 
-/** @brief Check that only cyclic modes have timers. */
-static inline boolean Com_ValidateTxMode(const Com_TxModeConfigType *mode)
+/**
+ * @brief Check cyclic timing and event repetitions for one selection.
+ * @see ECUC_Com_00281, ECUC_Com_00282, SWS_Com_CONSTR_00310
+ */
+static inline boolean Com_ValidateTxMode(const Com_TxModeConfigType *mode,
+                                         boolean hasUpdateBits)
 {
+    /* Host tables use zero for unused intervals and at least one tick
+     * between repetitions. Update bits belong to the entire I-PDU. */
+    if (mode->NumberOfRepetitions != 0u) {
+        if (hasUpdateBits || mode->RepetitionPeriodTicks == 0u ||
+            (mode->Mode != COM_DIRECT && mode->Mode != COM_MIXED)) {
+            return FALSE;
+        }
+    } else if (mode->RepetitionPeriodTicks != 0u) {
+        return FALSE;
+    }
+
     switch (mode->Mode) {
     case COM_PERIODIC:
     case COM_MIXED:
@@ -152,11 +180,6 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
     boolean filtered = FALSE;
     boolean always = FALSE;
     boolean hasUpdateBits = FALSE;
-
-    if (!Com_ValidateTxMode(&ipdu->ModeTrue) ||
-        (ipdu->ModeFalse != NULL_PTR && !Com_ValidateTxMode(ipdu->ModeFalse))) {
-        return FALSE;
-    }
 
     if (ipdu->ClearUpdateBit != COM_NO_UPDATE_BITS &&
         ipdu->ClearUpdateBit != COM_CLEAR_ON_TRANSMIT &&
@@ -276,7 +299,10 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
     }
 #endif /* COM_TX_SIGNAL_GROUP_COUNT > 0u */
     /* Supply every reachable selection (SWS_Com_CONSTR_00465). */
-    return (!filtered || always || ipdu->ModeFalse != NULL_PTR) &&
+    return Com_ValidateTxMode(&ipdu->ModeTrue, hasUpdateBits) &&
+           (ipdu->ModeFalse == NULL_PTR ||
+            Com_ValidateTxMode(ipdu->ModeFalse, hasUpdateBits)) &&
+           (!filtered || always || ipdu->ModeFalse != NULL_PTR) &&
            hasUpdateBits == (ipdu->ClearUpdateBit != COM_NO_UPDATE_BITS);
 }
 #endif /* COM_TX_IPDU_COUNT > 0u */

@@ -375,11 +375,11 @@ static void Com_SubmitTxIPdu(uint32 id, Com_ImageType *snapshot)
 
     /* A group stop during notification can revoke a frozen request. */
     SchM_Enter_Com_TxIPdu();
-    if (!Com_TxBuffers[id].Scheduled) {
+    if (Com_TxBuffers[id].ScheduledRequests == COM_TX_REQUEST_NONE) {
         SchM_Exit_Com_TxIPdu();
         return;
     }
-    Com_TxBuffers[id].Scheduled = FALSE;
+    Com_TxBuffers[id].ScheduledRequests = COM_TX_REQUEST_NONE;
 
     /* Start before submission, even on rejection. Repeated requests
      * cannot extend a running deadline (SWS_Com_00878, SWS_Com_00879). */
@@ -436,17 +436,17 @@ void Com_MainFunctionTx_Host(void)
         if (Com_TxActive(buffer) && buffer->CycleTicks != 0u) {
             --buffer->CycleTicks;
             if (buffer->CycleTicks == 0u) {
-                buffer->Requested = TRUE;
+                buffer->PendingRequests |= COM_TX_REQUEST_CYCLIC;
                 buffer->CycleTicks = buffer->Mode->PeriodTicks;
             }
         }
-        buffer->Scheduled = buffer->Requested;
-        if (buffer->Requested) {
+        if (buffer->PendingRequests != COM_TX_REQUEST_NONE) {
+            buffer->ScheduledRequests = buffer->PendingRequests;
+            buffer->PendingRequests = COM_TX_REQUEST_NONE;
             pending[count] = (PduIdType)id;
             ++count;
             batch[id].Length = buffer->Image.Length;
             memcpy(batch[id].Data, buffer->Image.Data, buffer->Image.Length);
-            buffer->Requested = FALSE;
         }
     }
     SchM_Exit_Com_TxIPdu();

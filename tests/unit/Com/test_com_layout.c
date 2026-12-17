@@ -3,7 +3,7 @@
 
 /**
  * @file test_com_layout.c
- * @brief Check receive layouts and transmit deadline configuration.
+ * @brief Check Com layouts, timing parameters and transmit requests.
  */
 
 #include "Com.h"
@@ -415,6 +415,38 @@ static void test_tx_mode_configuration(void)
     TEST_ASSERT_FALSE(valid_tx_ipdu(&ipdu));
 }
 
+static void test_tx_request_sources(void)
+{
+    Com_TxBufferType *buffer = &Com_TxBuffers[1];
+    const uint8 value = 1u;
+    /* Inject a cyclic request, a repetition and an independent retry. */
+    buffer->PendingRequests = COM_TX_REQUEST_CYCLIC |
+                              COM_TX_REQUEST_REPETITION | COM_TX_REQUEST_RETRY;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignal(ComConf_ComSignal_LimitValue, &value));
+    const uint8 merged =
+        COM_TX_REQUEST_CYCLIC | COM_TX_REQUEST_EVENT | COM_TX_REQUEST_RETRY;
+    TEST_ASSERT_EQUAL_HEX8(merged, buffer->PendingRequests);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignal(ComConf_ComSignal_CommandByte, &value));
+    TEST_ASSERT_EQUAL_HEX8(merged, buffer->PendingRequests);
+    Com_MainFunctionTx_Host();
+    TEST_ASSERT_EQUAL_UINT(1u, attempts);
+    TEST_ASSERT_EQUAL_HEX8(COM_TX_REQUEST_NONE, buffer->PendingRequests);
+    TEST_ASSERT_EQUAL_HEX8(COM_TX_REQUEST_NONE, buffer->ScheduledRequests);
+
+    /* A mode switch can occur between freezing and submitting a batch. */
+    buffer->ScheduledRequests = merged;
+    buffer->PendingRequests = COM_TX_REQUEST_REPETITION;
+    Com_SwitchIpduTxMode(1u, FALSE);
+    TEST_ASSERT_EQUAL_HEX8(COM_TX_REQUEST_RETRY, buffer->ScheduledRequests);
+    TEST_ASSERT_EQUAL_HEX8(COM_TX_REQUEST_NONE, buffer->PendingRequests);
+    buffer->PendingRequests = COM_TX_REQUEST_RETRY;
+    Com_SwitchIpduTxMode(1u, TRUE);
+    TEST_ASSERT_EQUAL_HEX8(COM_TX_REQUEST_RETRY | COM_TX_REQUEST_EVENT,
+                           buffer->PendingRequests);
+}
+
 static void test_none_only_deadline(void)
 {
     const Com_TxDeadlineType *deadline = &Com_TxDeadlines[0];
@@ -539,6 +571,7 @@ int main(void)
     RUN_TEST(test_64_bit_fields);
     RUN_TEST(test_invalid_signal_layouts);
     RUN_TEST(test_tx_mode_configuration);
+    RUN_TEST(test_tx_request_sources);
     RUN_TEST(test_none_only_deadline);
     RUN_TEST(test_tx_deadline_configuration);
     RUN_TEST(test_pull_clears_only_after_copy);

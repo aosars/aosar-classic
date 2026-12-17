@@ -11,6 +11,7 @@
 #include "CanIf_Cfg.h"
 #include "Com.h"
 #include "Com_Cfg.h"
+#include "Com_TxConfig.h"
 #include "ComStack_Types.h"
 #include "SchM_Com.h"
 #include "Std_Types.h"
@@ -60,6 +61,55 @@ static void tick(uint8 length)
     } else {
         TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
         TEST_ASSERT_EQUAL_UINT8(length, frame.Length);
+    }
+}
+
+static boolean valid_timing(const Com_TxIPduConfigType *ipdu)
+{
+    boolean assigned[COM_TX_SIGNAL_COUNT] = { FALSE };
+    return Com_ValidateTxIPdu(ipdu, assigned);
+}
+
+static void test_repetition_parameters(void)
+{
+    Com_TxIPduConfigType command = Com_TxIPdus[ComConf_ComIPdu_Command];
+    Com_TxModeConfigType alternate = { .Mode = COM_DIRECT };
+    command.ModeFalse = &alternate;
+    command.MinimumDelayTicks = 3u;
+    command.ModeTrue.NumberOfRepetitions = 255u;
+    TEST_ASSERT_FALSE(valid_timing(&command));
+    command.ModeTrue.RepetitionPeriodTicks = 1u;
+    /* A tight deadline is a warning, even for 256 required confirmations. */
+    TEST_ASSERT_TRUE(valid_timing(&command));
+    alternate.RepetitionPeriodTicks = 2u;
+    TEST_ASSERT_FALSE(valid_timing(&command));
+    alternate.NumberOfRepetitions = 1u;
+    TEST_ASSERT_TRUE(valid_timing(&command));
+    alternate.Mode = COM_NONE;
+    TEST_ASSERT_FALSE(valid_timing(&command));
+    alternate.Mode = COM_PERIODIC;
+    alternate.PeriodTicks = 2u;
+    TEST_ASSERT_FALSE(valid_timing(&command));
+}
+
+/* NT-07 covers standalone, dynamic and serialized group update bits. */
+static void test_fd_repetitions_exclude_update_bits(void)
+{
+    const PduIdType ids[] = { ComConf_ComIPdu_FdData,
+                              ComConf_ComIPdu_FdStreamTx,
+                              ComConf_ComIPdu_FdPageTx };
+    const Com_TxModeConfigType repeated = { .Mode = COM_DIRECT,
+                                            .RepetitionPeriodTicks = 1u,
+                                            .NumberOfRepetitions = 1u };
+    for (unsigned i = 0u; i < sizeof(ids) / sizeof(ids[0]); ++i) {
+        Com_TxIPduConfigType fd = Com_TxIPdus[ids[i]];
+        fd.MinimumDelayTicks = 1u;
+        TEST_ASSERT_TRUE(valid_timing(&fd));
+        fd.ModeFalse = &repeated;
+        TEST_ASSERT_FALSE(valid_timing(&fd));
+        fd.ModeFalse = Com_TxIPdus[ids[i]].ModeFalse;
+        fd.ModeTrue = repeated;
+        TEST_ASSERT_FALSE(valid_timing(&fd));
     }
 }
 
@@ -242,6 +292,8 @@ static void test_dynamic_sampling(void)
 int main(void)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_repetition_parameters);
+    RUN_TEST(test_fd_repetitions_exclude_update_bits);
     RUN_TEST(test_mixed_requests);
     RUN_TEST(test_explicit_and_restart);
     RUN_TEST(test_explicit_direct);

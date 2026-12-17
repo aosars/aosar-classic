@@ -179,6 +179,31 @@ _Static_assert(COM_RX_SIGNAL_COUNT < 65536u && COM_TX_SIGNAL_COUNT > 0u &&
                    COM_TX_SIGNAL_COUNT <= 65536u - COM_RX_SIGNAL_COUNT,
                "Com signal handles must fit Com_SignalIdType");
 
+/* Estimate the event sequence without bus latency or confirmation delays.
+ * MIXED can also count cyclic confirmations, so only warn here. */
+static void warn_tx_window(uint32 id, const Com_TxIPduConfigType *ipdu,
+                           const Com_TxModeConfigType *mode)
+{
+    if (mode == NULL_PTR || mode->NumberOfRepetitions == 0u ||
+        ipdu->TimeoutTicks == 0u) {
+        return;
+    }
+
+    const uint32 period = mode->RepetitionPeriodTicks;
+    const uint32 first =
+        ipdu->MinimumDelayTicks > period ? ipdu->MinimumDelayTicks : period;
+    const uint32 next =
+        COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION == STD_ON ? first : period;
+    const uint64 span = first + (uint64)(mode->NumberOfRepetitions - 1u) * next;
+    if (ipdu->FirstTimeoutTicks <= span || ipdu->TimeoutTicks <= span) {
+        fprintf(stderr,
+                "Warning: Com Tx I-PDU %u %s may time out before the last "
+                "repetition is confirmed\n",
+                (unsigned)id,
+                mode == &ipdu->ModeTrue ? "ModeTrue" : "ModeFalse");
+    }
+}
+
 static boolean valid_tx_route(uint32 id)
 {
     const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[id];
@@ -246,10 +271,12 @@ int main(void)
         const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[id];
 
         if (!Com_ValidateTxIPdu(ipdu, assigned)) {
-            fprintf(stderr, "Invalid Com Tx layout or deadline for I-PDU %u\n",
+            fprintf(stderr, "Invalid Com Tx layout or timing for I-PDU %u\n",
                     (unsigned)id);
             return EXIT_FAILURE;
         }
+        warn_tx_window(id, ipdu, &ipdu->ModeTrue);
+        warn_tx_window(id, ipdu, ipdu->ModeFalse);
         if (!valid_tx_route(id)) {
             fprintf(stderr, "Invalid Com Tx route for I-PDU %u\n",
                     (unsigned)id);

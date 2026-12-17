@@ -62,6 +62,22 @@
 #define ComConf_ComSignal_StatusByte 0u
 #define ComConf_ComSignal_WheelByte  1u
 
+/**
+ * @brief Apply minimum delay to cyclic and repeated transmissions.
+ * @see ECUC_Com_00788
+ */
+#ifndef COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION
+#define COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION STD_ON
+#endif /* !defined(COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) */
+
+/**
+ * @brief Request a retry after a synchronous lower-layer rejection.
+ * @see ECUC_Com_00780
+ */
+#ifndef COM_RETRY_FAILED_TRANSMIT_REQUESTS
+#define COM_RETRY_FAILED_TRANSMIT_REQUESTS STD_OFF
+#endif /* !defined(COM_RETRY_FAILED_TRANSMIT_REQUESTS) */
+
 /** @brief Transmit I-PDUs indexed by local confirmation handle. */
 #define COM_TX_IPDU_COUNT       2u
 #define ComConf_ComIPdu_Command 0u

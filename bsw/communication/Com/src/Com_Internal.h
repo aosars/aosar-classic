@@ -134,14 +134,22 @@ void Com_WriteField(Com_ImageType *image, const Com_SignalConfigType *signal,
                     Com_SignalValueType scalar, Com_ArrayValueType array);
 
 #if COM_TX_IPDU_COUNT > 0u
-/** @brief TxIPdu protects the packed bytes and trigger as one unit. */
+/** @brief Sources that can share one transmission of the same I-PDU. */
+typedef uint8 Com_TxRequestType;
+#define COM_TX_REQUEST_NONE       0x00u
+#define COM_TX_REQUEST_EVENT      0x01u
+#define COM_TX_REQUEST_CYCLIC     0x02u
+#define COM_TX_REQUEST_REPETITION 0x04u
+#define COM_TX_REQUEST_RETRY      0x08u
+
+/** @brief TxIPdu protects the packed bytes, length and request sources. */
 typedef struct
 {
     Com_ImageType Image;              /**< Packed I-PDU for transmission. */
     const Com_TxModeConfigType *Mode; /**< Currently selected configuration. */
     uint32 CycleTicks; /**< Cyclic countdown, zero if disabled. */
-    boolean Requested; /**< Consume once at the next transmit tick. */
-    boolean Scheduled; /**< Frozen request, revocable until submission. */
+    Com_TxRequestType PendingRequests;   /**< Sources awaiting a snapshot. */
+    Com_TxRequestType ScheduledRequests; /**< Revocable sources in this tick. */
 #if COM_IPDU_GROUP_COUNT > 0u
     uint32 ActiveGroups; /**< Ungrouped I-PDUs keep one permanent owner. */
 #endif                   /* COM_IPDU_GROUP_COUNT > 0u */

@@ -75,8 +75,8 @@ integration remain open.
 The [transmit timing contract](com-tx-timing.md#acceptance-contract)
 defines the next steps for Classical CAN and CAN FD.
 
-1. Validate configuration and distinguish request sources.
-2. Implement MDT, then N-Times with deadline monitoring, then Retry.
+1. Implement MDT using the validated configuration and request sources.
+2. Add N-Times with deadline monitoring, then Retry.
 3. Verify their interaction and rerun TX-01 through TX-10.
 
 ## Configuration automation

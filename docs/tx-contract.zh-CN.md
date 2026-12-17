@@ -13,7 +13,7 @@ CAN FD 支持 1～64 字节。短帧也按配置的 CAN ID 选择格式。
 [C99 调用方](../tests/consumer/receiver.c)验证 64 字节 CAN FD 帧。
 
 TX-01 至 TX-10 覆盖当前主机配置。
-[MDT、N-Times 和 Retry](com-tx-timing.zh-CN.md) 的验收契约尚待实现。
+[MDT、N-Times 和 Retry](com-tx-timing.zh-CN.md) 单独验收。
 
 ## 从信号更新到发送确认
 

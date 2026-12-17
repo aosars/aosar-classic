@@ -14,11 +14,12 @@
 /* Public switch values expand to STD_ON or STD_OFF. */
 #include "Std_Types.h" /* IWYU pragma: export */
 
-/** @brief Transmit timeout notifications are off by default. */
+/** @brief Select the alternative transmit modes for host acceptance. */
 #ifndef AOSAR_HOST_TX_MODES
 #define AOSAR_HOST_TX_MODES STD_OFF
 #endif /* !defined(AOSAR_HOST_TX_MODES) */
 
+/** @brief Transmit timeout notifications are off by default. */
 #ifndef AOSAR_HOST_TX_NOTIFICATIONS
 #define AOSAR_HOST_TX_NOTIFICATIONS STD_OFF
 #endif /* !defined(AOSAR_HOST_TX_NOTIFICATIONS) */
@@ -145,6 +146,22 @@
 #define ComConf_ComSignal_FdPageFlags    30u
 #define ComConf_ComSignal_FdPageTag      31u
 #define ComConf_ComSignal_FdPageCode     32u
+
+/**
+ * @brief Apply minimum delay to cyclic and repeated transmissions.
+ * @see ECUC_Com_00788
+ */
+#ifndef COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION
+#define COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION STD_ON
+#endif /* !defined(COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) */
+
+/**
+ * @brief Request a retry after a synchronous lower-layer rejection.
+ * @see ECUC_Com_00780
+ */
+#ifndef COM_RETRY_FAILED_TRANSMIT_REQUESTS
+#define COM_RETRY_FAILED_TRANSMIT_REQUESTS STD_OFF
+#endif /* !defined(COM_RETRY_FAILED_TRANSMIT_REQUESTS) */
 
 /** @brief Transmit I-PDUs indexed by local confirmation handle. */
 #define COM_TX_IPDU_COUNT          4u

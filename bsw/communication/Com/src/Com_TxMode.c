@@ -79,19 +79,24 @@ Com_SelectTxMode(const Com_TxIPduConfigType *ipdu)
     return filtered ? ipdu->ModeFalse : &ipdu->ModeTrue;
 }
 
-/* Only a data-driven switch bypasses the cyclic offset. Invalidate even
- * a frozen request if a timeout callback changes its mode (SWS_Com_00239,
- * SWS_Com_00244, SWS_Com_00495, SWS_Com_00582, SWS_Com_00881). */
+/**
+ * @brief Replace mode-specific requests while preserving independent retries.
+ * @see SWS_Com_00239, SWS_Com_00244, SWS_Com_00495, SWS_Com_00582
+ * @see SWS_Com_00773, SWS_Com_00881
+ */
 static void Com_ApplyTxMode(PduIdType id, const Com_TxModeConfigType *mode,
                             Com_TxModeCauseType cause)
 {
     Com_TxBufferType *buffer = &Com_TxBuffers[id];
     buffer->Mode = mode;
-    buffer->Scheduled = FALSE;
-    /* Entering DIRECT on a running I-PDU requests one transmission.
-     * Starting the I-PDU alone never triggers an event. */
-    buffer->Requested = cause != COM_TX_MODE_START &&
-                        mode->Mode == COM_DIRECT && Com_TxActive(buffer);
+    /* A timeout callback can change modes after the snapshot was taken.
+     * Initialization and the last group stop already clear both masks. */
+    buffer->ScheduledRequests &= COM_TX_REQUEST_RETRY;
+    buffer->PendingRequests &= COM_TX_REQUEST_RETRY;
+    if (cause != COM_TX_MODE_START && mode->Mode == COM_DIRECT &&
+        Com_TxActive(buffer)) {
+        buffer->PendingRequests |= COM_TX_REQUEST_EVENT;
+    }
     buffer->CycleTicks = 0u;
     if (mode->PeriodTicks != 0u) {
         buffer->CycleTicks =
@@ -187,7 +192,11 @@ boolean Com_RequestTx(uint32 index)
     /* PENDING preserves earlier event requests (SWS_Com_00625, SWS_Com_00741). */
     if ((mode->Mode == COM_DIRECT || mode->Mode == COM_MIXED) &&
         signal->TransferProperty == COM_TRIGGERED) {
-        buffer->Requested = TRUE;
+        /* A new event supersedes a pending repetition of older data. */
+        buffer->PendingRequests =
+            (Com_TxRequestType)((buffer->PendingRequests &
+                                 ~COM_TX_REQUEST_REPETITION) |
+                                COM_TX_REQUEST_EVENT);
     }
     return TRUE;
 }
