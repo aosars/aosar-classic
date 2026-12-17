@@ -140,6 +140,9 @@ static boolean inline_start;
 static boolean reject_stop;
 static boolean delay_sleep;
 static boolean reject_silent;
+static boolean reject_refresh;
+static boolean reject_online;
+static boolean reject_rollback;
 static unsigned silent_entries;
 static unsigned online;
 static unsigned full;
@@ -200,6 +203,11 @@ CanIf_GetControllerMode(uint8 ControllerId,
 {
     check_controller(ControllerId);
     TEST_ASSERT_NOT_NULL(ControllerModePtr);
+    if (ControllerId == 4u && reject_refresh) {
+        /* CanIf output is unspecified after a failed query. */
+        *ControllerModePtr = CAN_CS_STOPPED;
+        return E_NOT_OK;
+    }
     *ControllerModePtr = controllers[ControllerId].mode;
     return E_OK;
 }
@@ -277,7 +285,11 @@ Std_ReturnType CanIf_SetPduMode(uint8 ControllerId,
 {
     check_controller(ControllerId);
     TEST_ASSERT_EQUAL_INT(CAN_CS_STARTED, controllers[ControllerId].mode);
-    if ((reject_passive && ControllerId == 1u &&
+    if ((reject_online && ControllerId == 4u &&
+         PduModeRequest == CANIF_ONLINE) ||
+        (reject_rollback && ControllerId == 1u &&
+         PduModeRequest == CANIF_TX_OFFLINE) ||
+        (reject_passive && ControllerId == 1u &&
          PduModeRequest == CANIF_TX_OFFLINE_ACTIVE) ||
         (reject_silent && ControllerId == 4u &&
          PduModeRequest == CANIF_TX_OFFLINE)) {
@@ -355,6 +367,9 @@ void setUp(void)
     reject_passive = FALSE;
     reject_stop = FALSE;
     reject_silent = FALSE;
+    reject_refresh = FALSE;
+    reject_online = FALSE;
+    reject_rollback = FALSE;
     silent_entries = 0u;
     delay_sleep = FALSE;
     inline_start = FALSE;
@@ -521,6 +536,68 @@ static void test_full_replaces_partial_silent(void)
     CanSM_MainFunction();
     TEST_ASSERT_EQUAL_INT(CANIF_ONLINE, controllers[1].gate);
     TEST_ASSERT_EQUAL_INT(CANIF_ONLINE, controllers[4].gate);
+}
+
+static void test_failed_refresh_cannot_skip_stop(void)
+{
+    inline_start = TRUE;
+    reject_refresh = TRUE;
+    CanSM_MainFunction();
+    reject_refresh = FALSE;
+    TEST_ASSERT_EQUAL_UINT(1u, controllers[4].stops);
+    check_mode(COMM_FULL_COMMUNICATION);
+}
+
+static void test_failed_rollback_blocks_full_entry(void)
+{
+    inline_start = TRUE;
+    reject_online = TRUE;
+    reject_rollback = TRUE;
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_INT(CANIF_ONLINE, controllers[1].gate);
+    TEST_ASSERT_EQUAL_INT(CANIF_TX_OFFLINE, controllers[4].gate);
+    reject_online = FALSE;
+#if CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+    /* The failed rollback left only controller 1 eligible for passive mode. */
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanSM_SetEcuPassive(TRUE));
+    TEST_ASSERT_EQUAL_INT(CANIF_TX_OFFLINE_ACTIVE, controllers[1].gate);
+    TEST_ASSERT_EQUAL_INT(CANIF_TX_OFFLINE, controllers[4].gate);
+#endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
+    CanSM_MainFunction();
+    check_mode(COMM_NO_COMMUNICATION);
+    TEST_ASSERT_EQUAL_UINT(0u, full);
+    TEST_ASSERT_EQUAL_UINT(1u, online);
+    reject_rollback = FALSE;
+    CanSM_MainFunction();
+    check_mode(COMM_FULL_COMMUNICATION);
+    TEST_ASSERT_EQUAL_UINT(1u, full);
+}
+
+static void test_retry_block_while_stop_waits(void)
+{
+    inline_start = TRUE;
+#if CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanSM_SetEcuPassive(TRUE));
+#endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
+    CanSM_MainFunction();
+    reject_silent = TRUE;
+    reject_stop = TRUE;
+    request(COMM_NO_COMMUNICATION);
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(2u, controllers[4].stops);
+    reject_silent = FALSE;
+#if CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+    /* Switching back to active must not cancel the next Tx block retry. */
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanSM_SetEcuPassive(FALSE));
+    TEST_ASSERT_EQUAL_INT(CANIF_TX_OFFLINE, controllers[1].gate);
+    TEST_ASSERT_EQUAL_INT(CANIF_ONLINE, controllers[4].gate);
+#endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_INT(CANIF_TX_OFFLINE, controllers[4].gate);
+    TEST_ASSERT_EQUAL_UINT(2u, controllers[4].stops);
+    reject_stop = FALSE;
+    CanSM_MainFunction();
+    check_mode(COMM_NO_COMMUNICATION);
 }
 
 static void test_peer_stop_and_independent_checks(void)
@@ -1019,6 +1096,9 @@ int main(void)
     RUN_TEST(test_missing_indication);
     RUN_TEST(test_latest_request_and_late_indication);
     RUN_TEST(test_full_replaces_partial_silent);
+    RUN_TEST(test_failed_refresh_cannot_skip_stop);
+    RUN_TEST(test_failed_rollback_blocks_full_entry);
+    RUN_TEST(test_retry_block_while_stop_waits);
     RUN_TEST(test_peer_stop_and_independent_checks);
     RUN_TEST(test_delays_and_refault);
     RUN_TEST(test_shutdown_cancels_delayed_restart);

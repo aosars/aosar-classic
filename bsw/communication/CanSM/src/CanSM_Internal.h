@@ -78,6 +78,7 @@ typedef struct
     uint8 Id;                     /**< CanIf controller handle. */
     Can_ControllerStateType Mode; /**< Last indicated controller mode. */
     CanSM_RequestType Request;    /**< Retry state for this controller. */
+    boolean TxBlockPending; /**< Retry a rejected Tx block until stopped. */
 #if CANSM_TRCV_SUPPORT == STD_ON
     uint16 SleepAttempts; /**< Missing sleep indications across PN cycles. */
 #endif                    /* CANSM_TRCV_SUPPORT == STD_ON */
@@ -111,6 +112,16 @@ typedef struct
     uint16 RecoveryTicks; /**< Tx holdoff survives Silent and shutdown. */
     uint16 CheckTicks;    /**< Remaining transmission check time. */
 } CanSM_NetworkType;
+
+/** @brief Stop and sleep close Tx even if a prior PDU request failed. */
+static inline void CanSM_UpdateMode(CanSM_ControllerType *controller,
+                                    Can_ControllerStateType mode)
+{
+    controller->Mode = mode;
+    if (mode == CAN_CS_STOPPED || mode == CAN_CS_SLEEP) {
+        controller->TxBlockPending = FALSE;
+    }
+}
 
 /** @brief All PRE_NOCOM steps accept an EcuM wakeup trigger. */
 static inline boolean CanSM_ShuttingDown(CanSM_PhaseType phase)

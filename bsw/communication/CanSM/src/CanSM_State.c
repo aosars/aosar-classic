@@ -80,8 +80,14 @@ static void CanSM_BeginStep(CanSM_NetworkType *net, CanSM_PhaseType phase)
          * and a late stop may belong to an earlier shutdown. Never poll
          * to complete a request (SWS_CanSM_00466, SWS_CanSM_00493). */
         if (phase == CANSM_STOPPING || phase == CANSM_WAKING) {
-            controller->Mode = CAN_CS_UNINIT;
-            (void)CanIf_GetControllerMode(controller->Id, &controller->Mode);
+            Can_ControllerStateType mode;
+            if (CanIf_GetControllerMode(controller->Id, &mode) != E_OK) {
+                /* Require a fresh stop. A known running controller still
+                 * needs its Tx gate closed while the stop is pending. */
+                mode = controller->Mode == CAN_CS_STARTED ? CAN_CS_STARTED
+                                                          : CAN_CS_UNINIT;
+            }
+            CanSM_UpdateMode(controller, mode);
         }
     }
 }
@@ -135,11 +141,12 @@ static boolean CanSM_ReachAll(CanSM_NetworkType *net,
         /* Late indications can reverse the required transition. STARTED
          * and SLEEP must pass through STOPPED in either direction
          * (SWS_Can_00405, SWS_Can_00411). */
-        if (((target == CAN_CS_STARTED && controller->Mode == CAN_CS_SLEEP) ||
-             (target == CAN_CS_SLEEP && controller->Mode == CAN_CS_STARTED)) &&
-            !CanSM_ReachMode(controller, CAN_CS_STOPPED)) {
-            complete = FALSE;
-            continue;
+        if ((target == CAN_CS_STARTED && controller->Mode == CAN_CS_SLEEP) ||
+            (target == CAN_CS_SLEEP && controller->Mode == CAN_CS_STARTED)) {
+            if (!CanSM_ReachMode(controller, CAN_CS_STOPPED)) {
+                complete = FALSE;
+                continue;
+            }
         }
         if (!CanSM_ReachMode(controller, target)) {
             complete = FALSE;
@@ -183,27 +190,41 @@ static boolean CanSM_StartAll(CanSM_NetworkType *net)
     return CanSM_ReachAll(net, CAN_CS_STARTED);
 }
 
-static boolean CanSM_SetPdus(const CanSM_NetworkType *net,
-                             CanIf_PduModeType mode)
+static void CanSM_BlockTx(CanSM_ControllerType *controller)
+{
+    controller->TxBlockPending =
+        CanIf_SetPduMode(controller->Id, CANIF_TX_OFFLINE) != E_OK;
+}
+
+static boolean CanSM_SetPdus(CanSM_NetworkType *net, CanIf_PduModeType mode)
 {
     boolean complete = TRUE;
-    for (uint32 i = 0u; i < net->Config->ControllerCount; ++i) {
-        if (CanIf_SetPduMode(net->Controllers[i].Id, mode) != E_OK) {
-            /* Do not leave a partially enabled transmit path. */
-            if (mode != CANIF_TX_OFFLINE) {
-                for (uint32 j = 0u; j < net->Config->ControllerCount; ++j) {
-                    (void)CanIf_SetPduMode(net->Controllers[j].Id,
-                                           CANIF_TX_OFFLINE);
-                }
-                return FALSE;
-            }
+    const uint32 count = net->Config->ControllerCount;
+    /* Finish an earlier rollback before enabling any peer. */
+    for (uint32 i = 0u; i < count; ++i) {
+        if (net->Controllers[i].TxBlockPending) {
             complete = FALSE;
+        }
+    }
+    if (complete) {
+        for (uint32 i = 0u; i < count; ++i) {
+            if (CanIf_SetPduMode(net->Controllers[i].Id, mode) != E_OK) {
+                complete = FALSE;
+                if (mode != CANIF_TX_OFFLINE) {
+                    break;
+                }
+            }
+        }
+        if (!complete && mode != CANIF_TX_OFFLINE) {
+            for (uint32 i = 0u; i < count; ++i) {
+                CanSM_BlockTx(&net->Controllers[i]);
+            }
         }
     }
     return complete;
 }
 
-static void CanSM_BlockRunning(const CanSM_NetworkType *net)
+static void CanSM_BlockRunning(CanSM_NetworkType *net)
 {
 #ifdef CANSM_TX_DRAIN
     /* Hold new writes without suppressing a pending confirmation if the
@@ -213,9 +234,9 @@ static void CanSM_BlockRunning(const CanSM_NetworkType *net)
     }
 #endif /* defined(CANSM_TX_DRAIN) */
     for (uint32 i = 0u; i < net->Config->ControllerCount; ++i) {
-        const CanSM_ControllerType *controller = &net->Controllers[i];
-        if (controller->Mode == CAN_CS_STARTED) {
-            (void)CanIf_SetPduMode(controller->Id, CANIF_TX_OFFLINE);
+        CanSM_ControllerType *controller = &net->Controllers[i];
+        if (controller->Mode == CAN_CS_STARTED && !controller->TxBlockPending) {
+            CanSM_BlockTx(controller);
         }
     }
 }
@@ -334,8 +355,10 @@ static void CanSM_Shutdown(CanSM_NetworkType *net)
         }
     }
 #endif /* CANSM_TRCV_SUPPORT == STD_ON */
-    if (net->Phase == CANSM_SLEEPING && !CanSM_ReachAll(net, CAN_CS_SLEEP)) {
-        return;
+    if (net->Phase == CANSM_SLEEPING) {
+        if (!CanSM_ReachAll(net, CAN_CS_SLEEP)) {
+            return;
+        }
     }
 #if CANSM_TRCV_SUPPORT == STD_ON
     if (pn) {
@@ -378,7 +401,11 @@ static void CanSM_EnterFull(CanSM_NetworkType *net, boolean recovered)
     }
 #endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
     /* Changing the requested mode must not shorten a Full fault delay. */
-    if (net->RecoveryTicks != 0u || !CanSM_SetPdus(net, mode)) {
+    boolean enabled = FALSE;
+    if (net->RecoveryTicks == 0u) {
+        enabled = CanSM_SetPdus(net, mode);
+    }
+    if (!enabled) {
         return;
     }
     net->Phase = CANSM_BUS_OFF_CHECK;
@@ -443,8 +470,10 @@ static void CanSM_Start(CanSM_NetworkType *net)
     if (net->Phase == CANSM_NO_COM) {
         CanSM_BeginStart(net);
     }
-    if (net->Phase != CANSM_SILENT_COM && !CanSM_StartControllers(net)) {
-        return;
+    if (net->Phase != CANSM_SILENT_COM) {
+        if (!CanSM_StartControllers(net)) {
+            return;
+        }
     }
     if (net->Requested == COMM_SILENT_COMMUNICATION) {
         CanSM_EnterSilent(net);
@@ -479,11 +508,11 @@ static void CanSM_ValidateWakeup(CanSM_NetworkType *net)
         CanSM_Start(net);
     } else if (net->Wake == CANSM_WAKE_VALIDATING) {
         /* An interrupted sleep can leave CanIf offline after restart. */
-        if (!CanSM_StartControllers(net) ||
-            !CanSM_SetPdus(net, CANIF_TX_OFFLINE)) {
-            return;
+        if (CanSM_StartControllers(net)) {
+            if (CanSM_SetPdus(net, CANIF_TX_OFFLINE)) {
+                net->Wake = CANSM_WAKE_WAIT;
+            }
         }
-        net->Wake = CANSM_WAKE_WAIT;
     }
 }
 
@@ -598,15 +627,19 @@ static void CanSM_CheckTransmission(CanSM_NetworkType *net)
  * SWS_CanSM_00655). */
 static void CanSM_RecoverTimeout(CanSM_NetworkType *net)
 {
-    if (!CanSM_RestartControllers(net) || !CanSM_SetPdus(net, CANIF_ONLINE)) {
-        return;
+    boolean ready = CanSM_RestartControllers(net);
+    if (ready) {
+        ready = CanSM_SetPdus(net, CANIF_ONLINE);
     }
 #if CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
     /* Reapply passive mode before the next sender runs. */
-    if (CanSM_EcuPassive && !CanSM_SetPdus(net, CANIF_TX_OFFLINE_ACTIVE)) {
-        return;
+    if (ready && CanSM_EcuPassive) {
+        ready = CanSM_SetPdus(net, CANIF_TX_OFFLINE_ACTIVE);
     }
 #endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
+    if (!ready) {
+        return;
+    }
     if (net->Requested == COMM_SILENT_COMMUNICATION) {
         CanSM_EnterSilent(net);
     } else {
@@ -670,6 +703,13 @@ static void CanSM_Advance(CanSM_NetworkType *net)
     if (net->Phase == CANSM_UNINITIALIZED) {
         return;
     }
+    /* A rejected block must not delay stop requests or their retries. */
+    for (uint32 i = 0u; i < net->Config->ControllerCount; ++i) {
+        CanSM_ControllerType *controller = &net->Controllers[i];
+        if (controller->TxBlockPending) {
+            CanSM_BlockTx(controller);
+        }
+    }
     /* A fresh fault wins over a simultaneous check expiry. Count elapsed
      * ticks from the fault, including time spent waiting for restarts. */
 #if CANSM_SET_BAUDRATE_API == STD_ON
@@ -705,10 +745,11 @@ static void CanSM_Advance(CanSM_NetworkType *net)
     /* Keep the timeout trigger eligible while draining, even with a
      * queued baud change. A replacement Full request cancels the hold. */
     if ((net->Phase == CANSM_NO_BUS_OFF || net->Phase == CANSM_BUS_OFF_CHECK) &&
-        net->Requested != COMM_NO_COMMUNICATION &&
-        !CANSM_TX_DRAIN(net->Requested == COMM_SILENT_COMMUNICATION)) {
-        CanSM_CheckTransmission(net);
-        return;
+        net->Requested != COMM_NO_COMMUNICATION) {
+        if (!CANSM_TX_DRAIN(net->Requested == COMM_SILENT_COMMUNICATION)) {
+            CanSM_CheckTransmission(net);
+            return;
+        }
     }
 #endif /* defined(CANSM_TX_DRAIN) */
 #if CANSM_SET_BAUDRATE_API == STD_ON

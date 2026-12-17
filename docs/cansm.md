@@ -73,6 +73,11 @@ all controllers. Sleep requests set `CANIF_OFFLINE`, stop requests set
 | Reach No | Store No, notify ComM only for an explicit No request |
 | Resume transmission | PDU online → BswM Full → ComM Full |
 
+On the host, a failed mode query requires a fresh stop indication. If a
+Tx block fails during shutdown or rollback, retry it on the next tick
+without delaying controller stops. Keep Full entry pending until all
+affected controllers are blocked or stopped.
+
 ## Bus-off recovery
 
 The [driver][driver] stops the affected controller, aborts pending frames and
@@ -128,6 +133,7 @@ old frames and leaves [RX-07](rx-contract.md) ingress under explicit control.
   Handle `Nm_TxTimeoutException` and Com deadlines separately.
 - **[ECU passive mode][passive]** — `CanSM_SetEcuPassive` switches only between
   `CANIF_ONLINE` and `CANIF_TX_OFFLINE_ACTIVE`. The host starts active.
+  Switching uses the actual CanIf mode and preserves pending Tx block retries.
   While passive, Full entry and recovery restore simulated Tx with Rx enabled.
   With polling enabled, simulated confirmations cannot finish `BUS_OFF_CHECK`.
   A queued baud change can wait indefinitely for a real confirmation.
