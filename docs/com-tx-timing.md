@@ -1,0 +1,143 @@
+# Com transmit timing and acceptance contract
+
+English | [简体中文](com-tx-timing.zh-CN.md) |
+[Configuration](bsw-configuration.md#planned-transmit-timing) |
+[Host baseline](tx-contract.md)
+
+AUTOSAR CP R26-11 · Normal I-PDUs on Classical CAN and CAN FD.
+TX-01 through TX-10 retain zero minimum delay (MDT), zero repetitions
+and Retry off. The design and cases below await implementation.
+
+## One schedule per I-PDU
+
+Keep event, cyclic, repetition and retry requests distinct until dispatch.
+Advance deadlines first, then merge eligible requests into at most one
+`PduR_ComTransmit` per I-PDU per Tx tick. Freeze bytes and actual length
+together under `TxIPdu`. Release the lock before callbacks and routing.
+A callback can revoke a frozen request by stopping its I-PDU. New writes
+take effect on the next tick. [SWS_Com_00478][once]
+
+Establish any sequence and deadline before calling PduR.
+[CanIf can confirm inline][inline] in `CANIF_TX_OFFLINE_ACTIVE`. Apply the
+return value without undoing that confirmation. A later failure confirmation
+after bus-off neither counts as success nor requests Retry.
+
+### Minimum delay
+
+One MDT spans both modes. Switching modes preserves it. The [first group
+start][start] resets it, additional owners leave it running. While blocked,
+retain pending work. [Com_TriggerTransmit][pull] bypasses MDT and leaves it
+unchanged. A future [Com_TriggerIPDUSend][explicit] must observe MDT
+without starting repetitions.
+
+| Eligible attempt | Retry off | Retry on |
+| --- | --- | --- |
+| PduR accepts | Start MDT | Start MDT |
+| PduR rejects | Start MDT | Leave MDT unchanged |
+
+A successful confirmation reloads only a running MDT. With cyclic MDT off,
+periodic sends, the cyclic part of `MIXED` and repetitions do not start
+or reload it. The initial event still qualifies.
+[MDT rules][mdt] · [Submission and confirmation][reload]
+
+The [first cyclic attempt][cycle] starts the period even on rejection.
+A delayed later slot retains the original phase. With period 10, a slot
+deferred from tick 10 to 12 still has its next due time at 20.
+[Annex B.5][phase]
+
+### Repetitions and Retry
+
+- For `DIRECT` and the event part of `MIXED`, a positive repetition count
+  N requires N+1 successful confirmations. Allow for 256. Repeat at the
+  configured interval until completion, replacement or expiry. A new event
+  replaces the sequence. In a stable mode a `PENDING` write only updates
+  data. [SWS_Com_00279][repeat], [SWS_Com_00305][repeat]
+- A coincident cyclic send counts once toward the sequence on success.
+  Even a previously outstanding `MIXED` cyclic confirmation can count.
+  The I-PDU handle cannot identify the payload version.
+  [SWS_Com_00494][retry]
+- With Retry on, each synchronous return other than `E_OK` schedules a
+  retry for the next Tx tick with the latest committed bytes and length.
+  Preserve the repetition schedule and deadline.
+  With Retry off, the sequence continues at its normal interval.
+  [SWS_Com_00773][retry], [SWS_Com_00774][retry]
+
+## Deadlines and transitions
+
+Ordinary [Tx monitoring][dm] starts on first submission, even on rejection.
+Further attempts leave the running deadline intact. For a monitored
+N-Times event, start at completion of the initiating send service, including
+a group commit. Shadow staging alone has no effect. In `DIRECT` a replacement
+event resets the deadline. Only the final success ends sequence monitoring.
+[Section 7.2.6.2.1][ntdm], [SWS_Com_00308][direct], [SWS_Com_00739][direct]
+
+The host adopts these interpretations where rules overlap.
+
+- In `MIXED` keep monitoring through the last required confirmation.
+  A replacement event keeps the current deadline. The reset rule explicitly
+  names `DIRECT`. [Section 7.2.3.4][repeat]
+- A mode change discards obsolete mode requests but preserves an existing
+  retry. `NONE` starts no new sends. Switching to `NONE` disables monitoring,
+  so a rejected retry can persist indefinitely. The [last group stop][stop]
+  cancels Com requests and timers. Frames already accepted by the driver
+  remain outstanding. Ignore confirmations while stopped.
+- At expiry stop the sequence, release MDT and notify once. With Retry on,
+  expire all previously pending requests before considering new work.
+  Otherwise submit any independent MDT-delayed request immediately.
+  Never revive an expired repetition. A fresh submission can start a new
+  deadline. [SWS_Com_00392][retry], [SWS_Com_00775][retry],
+  [SWS_Com_00812][reload]
+
+## Acceptance contract
+
+Observe submission ticks, return values, confirmations and timeout callbacks.
+Use one `Com_MainFunctionTx_Host` call per tick. Unless specified, disable
+Retry and allow enough time for the sequence to complete. Enable Retry for
+RET-02 through RET-06 and the joint cases.
+Use [the existing host routes](../config/host-three/src/Com_Cfg.c).
+For FD repetitions use a separate configuration without update bits.
+
+| Case | Expected observation |
+| --- | --- |
+| MDT-01 | Zero delay preserves the baseline. |
+| MDT-02 | Several blocked events yield one send with the latest data. |
+| MDT-03 | MDT 3, send at 0, confirm at 1, request at 2 yields a send at 4. |
+| MDT-04 | A late success leaves expired MDT idle. |
+| MDT-05 | Delaying tick 10 to 12 preserves tick 20. |
+| MDT-06 | Only with cyclic MDT on do cycles and repeats start MDT. |
+| MDT-07 | A mode switch or pull cannot shorten or restart MDT. |
+| MDT-08 | Tx timeout releases deferred work. Stop and restart discard it. |
+| NT-01 | N of 0, 1, 2, 255 requires 1, 2, 3, 256 successes on a clean bus. |
+| NT-02 | For N=2 only the third success ends the sequence. |
+| NT-03 | A new event resets the DIRECT deadline but keeps the MIXED one. |
+| NT-04 | A MIXED collision gives one submission and one credit on success. |
+| NT-05 | Neither rejection nor a failure confirmation earns credit. |
+| NT-06 | Expiry ends repetitions and produces one timeout per binding. |
+| NT-07 | Reject repetitions with update bits in either mode. |
+| RET-01 | With Retry off, rejection adds no attempt. |
+| RET-02 | Rejection leaves MDT idle. Retry next tick until accepted. |
+| RET-03 | Update 64 to 9 to 5 bytes. The accepted retry carries 5. |
+| RET-04 | Retries at 1 and 2 preserve repetitions at 5 and 10. |
+| RET-05 | Retries never extend the deadline. Expiry clears pending work. |
+| RET-06 | A retry survives a mode change to NONE and ends on last stop. |
+| INT-01 | Merge cycle and repeat after MDT. On rejection retry next tick. |
+| INT-02 | Inline success leaves no stale retry or completed sequence. |
+| INT-03 | A late MIXED cyclic success can credit a new sequence. |
+| INT-04 | Mailbox contention permits Retry. Bus-off failure does not. |
+| INT-05 | Check Classical CAN, short FD, 9 bytes padded to 12 and 64. |
+
+[once]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=35
+[inline]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=58
+[start]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=41
+[pull]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=109
+[explicit]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=105
+[mdt]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=46
+[reload]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=47
+[cycle]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=39
+[phase]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=218
+[repeat]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=37
+[retry]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=38
+[dm]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=51
+[ntdm]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=52
+[direct]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=53
+[stop]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=43

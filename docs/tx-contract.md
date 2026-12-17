@@ -15,6 +15,9 @@ LSduR and CanIf to the host driver. The
 `Aosar_HostCanComplete` to trigger asynchronous confirmation.
 The [C99 caller](../tests/consumer/receiver.c) verifies a 64-byte CAN FD frame.
 
+TX-01 through TX-10 cover the current host settings.
+[MDT, N-Times and Retry](com-tx-timing.md) have a separate planned contract.
+
 ## From signal update to confirmation
 
 [Grouped I-PDUs](com-groups.md#group-control) require an explicit start.

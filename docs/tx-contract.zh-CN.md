@@ -12,6 +12,9 @@ CAN FD 支持 1～64 字节。短帧也按配置的 CAN ID 选择格式。
 [集成测试](../tests/integration/test_com_can_tx.c)通过 `Aosar_HostCanComplete` 触发异步确认。
 [C99 调用方](../tests/consumer/receiver.c)验证 64 字节 CAN FD 帧。
 
+TX-01 至 TX-10 覆盖当前主机配置。
+[MDT、N-Times 和 Retry](com-tx-timing.zh-CN.md) 的验收契约尚待实现。
+
 ## 从信号更新到发送确认
 
 [已分组的 I-PDU](com-groups.zh-CN.md#分组控制) 需要显式启动。

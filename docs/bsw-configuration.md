@@ -211,6 +211,36 @@ are zero in other modes. The `host-three` mode tests enable
 
 [policy]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=166
 
+## Planned transmit timing
+
+The [timing contract](com-tx-timing.md) uses these pre-compile parameters.
+The current host fixes MDT and repetitions at zero and disables Retry.
+
+| Scope | AUTOSAR parameter | Planned host mapping |
+| --- | --- | --- |
+| ComGeneral | [`ComEnableMDTForCyclicTransmission`][cmdt] | Default on |
+| ComGeneral | [`ComRetryFailedTransmitRequests`][cretry] | Default off |
+| ComTxIPdu | [`ComMinimumDelayTime`][mdt] | `uint32` ticks, 0 disables |
+| ComTxMode | [`ComTxModeNumberOfRepetitions`][count] | `uint8`, 0–255 |
+| ComTxMode | [`ComTxModeRepetitionPeriod`][interval] | `uint32` ticks |
+
+Check `ModeTrue` and `ModeFalse`. Only `DIRECT` and `MIXED` allow positive
+counts. If either repeats, [reject all update bits][exclude] on the I-PDU.
+The three FD routes on `host-three` need an update-bit-free variant for
+repetition tests.
+
+Convert seconds using `ComMainTxTimeBase`. Reject overflow and positive
+times that round to zero. For repetitions the host requires at least one
+tick, although ECUC permits zero seconds. Warn if the sequence is unlikely
+to fit the first or subsequent deadline.
+
+[cmdt]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=144
+[cretry]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=145
+[mdt]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=165
+[count]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=185
+[interval]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=186
+[exclude]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=202
+
 ## Transmit deadline configuration
 
 For [transmit monitoring](tx-contract.md#transmit-deadline-monitoring),

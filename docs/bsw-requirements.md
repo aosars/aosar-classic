@@ -14,7 +14,7 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 712 distinct entries cover 178 service, callback and scheduler definitions
+The 729 distinct entries cover 178 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
 The 58 bindings count each definition once, even with several instances.
@@ -22,14 +22,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Com | 296 | 58 | 27 | 231 | 18 | 0 | 42 | 0 | 5 |
+| Com | 313 | 58 | 27 | 227 | 23 | 0 | 57 | 1 | 5 |
 | PduR | 70 | 16 | 4 | 22 | 2 | 0 | 43 | 0 | 3 |
 | LSduR | 93 | 8 | 4 | 28 | 23 | 0 | 39 | 0 | 3 |
 | CanIf | 140 | 72 | 15 | 65 | 12 | 0 | 58 | 0 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 38 | 18 | 2 | 9 | 3 | 0 | 23 | 3 | 0 |
 | Shared | 39 | 0 | 0 | 15 | 16 | 0 | 6 | 2 | 0 |
-| Total | 712 | 178 | 58 | 387 | 81 | 0 | 218 | 8 | 18 |
+| Total | 729 | 178 | 58 | 383 | 86 | 0 | 233 | 9 | 18 |
 
 The CSV gives each requirement a status, the official PDF page and, where
 relevant, its interface, host symbol or ECUC name. The tables below summarize
@@ -62,7 +62,7 @@ the ECU tables represent all standard variants.
 | C04 | P | [SWS_Com_00007][C04] | Signal types and conversion |
 | C05 | H | [SWS_Com_00123][C05] | Immediate receive and read |
 | C06 | H | [SWS_Com_00398][C06] | Deferred receive and Rx deadline |
-| C07 | H | [SWS_Com_00197][C07] | DIRECT signal writes |
+| C07 | P | [SWS_Com_00197][C07] | DIRECT signal writes |
 | C08 | H | [SWS_Com_00399][C08] | Tx scheduling and snapshots |
 | C09 | P | [SWS_Com_00445][C09] | Deadline configuration |
 | C10 | H | [SWS_Com_00333][C10] | Tx monitoring and late results |
@@ -92,6 +92,11 @@ C13 covers dynamic signals and both shadow and array access for normal
 I-PDUs. The host checks atomic copies, reception filtering and
 [transmit mode selection](../tests/acceptance/test_com_tx_modes.c).
 TP and concurrent target access remain open.
+
+C07 and C12 currently cover zero MDT, zero repetitions and Retry off.
+The [timing cases](com-tx-timing.md#acceptance-contract) are pending.
+Group activation and triggered group sends still lack the timing variants
+of `SWS_Com_00787` and `SWS_Com_00741`.
 
 [Transmission][comtx] takes at most one snapshot per I-PDU per tick.
 `E_OK` from `Com_SendSignal` means the update was accepted. Switching to
@@ -313,7 +318,7 @@ tables. They do not validate object-only reconfiguration.
 
 ## Recommended order
 
-1. Review repetitions, minimum delay and retry handling.
+1. Implement [transmit timing](com-tx-timing.md) and verify C07 and C12.
 2. Close D06 and S05 before multitasking or hardware acceptance. Revisit
    relevant N entries for each new variant, record applicable conditions,
    board and test results, and extend the matrix to unassessed clauses.

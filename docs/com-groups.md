@@ -26,8 +26,9 @@ active. An ungrouped I-PDU stays active without reception monitoring.
 Repeated starts and stops have no effect.
 
 - On [activation][start], `TRUE` restores initial values and `FALSE` retains
-  buffered values. Tx timing begins on
-  [submission](tx-contract.md#transmit-deadline-monitoring).
+  buffered values. [Tx monitoring](tx-contract.md#transmit-deadline-monitoring)
+  starts on activation for `NONE`-only I-PDUs or on submission for ordinary
+  single sends.
   Starting another group preserves active data and running timers.
 - On [last stop][stop], cancel deadlines and pending Com requests. Ignore
   incoming data and confirmations while stopped. Reads still copy the last

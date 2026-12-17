@@ -1,0 +1,120 @@
+# Com 发送时序与验收契约
+
+[English](com-tx-timing.md) | 简体中文 |
+[配置设计](bsw-configuration.zh-CN.md#发送时序规划) |
+[主机基线](tx-contract.zh-CN.md)
+
+AUTOSAR CP R26-11 · 经典 CAN 和 CAN FD 的普通 I-PDU。
+TX-01 至 TX-10 保留零最小发送间隔（MDT）、零重复、关闭 Retry 的基线。
+以下设计尚待实现和验收。
+
+## 每个 I-PDU 独立调度
+
+区分事件、周期、重复和重试请求。先处理监控到期，再合并可发送请求，
+每个 I-PDU 每拍最多调用一次 `PduR_ComTransmit`。
+在 `TxIPdu` 独占区内同时冻结数据和实际长度，退出后再调用回调和路由。
+回调可通过停止 I-PDU 撤销已冻结请求，新写入留到下一拍。[SWS_Com_00478][once]
+
+调用 PduR 前建立重复序列和监控状态。`CANIF_TX_OFFLINE_ACTIVE` 下
+[CanIf 可同步确认][inline]，处理返回值时保留已完成的确认结果。
+Bus-off 导致的异步失败确认不计成功，也不触发 Retry。
+
+### 最小发送间隔
+
+两种模式共用一个 MDT，切换模式保留计时。[首个组启动][start]时重置 MDT，
+再启动其他所属组不影响计时。受阻请求保留待发。
+[Com_TriggerTransmit][pull] 取数不受 MDT 限制，也不改变计时。
+后续 [Com_TriggerIPDUSend][explicit] 主动发送须遵守 MDT，且不启动重复序列。
+
+| 适用 MDT 的提交 | Retry 关闭 | Retry 开启 |
+| --- | --- | --- |
+| PduR 接受 | 启动 MDT | 启动 MDT |
+| PduR 拒绝 | 启动 MDT | 保持 MDT |
+
+成功确认仅重载仍在运行的 MDT。关闭周期 MDT 后，周期发送、`MIXED` 的周期部分和重复发送
+均不启动或重载 MDT。首次事件发送仍适用。[MDT 规则][mdt] · [提交与确认][reload]
+
+[首次周期提交尝试][cycle]即开始周期计时，即使下层拒绝。后续周期发送被推迟时保留原相位。
+例如周期为 10 拍，第 10 拍推迟到第 12 拍发送，下次仍在第 20 拍到期。[附录 B.5][phase]
+
+### 重复发送与失败重试
+
+- `DIRECT` 和 `MIXED` 的事件部分配置正重复次数 N 时，需累计 N+1 次成功确认。
+  计数器须能表示 256。按配置间隔重复发送，直至完成、被新事件替换或超时。
+  模式不变时，`PENDING` 写入只更新数据。[SWS_Com_00279][repeat]、[SWS_Com_00305][repeat]
+- 周期与重复发送重合时，成功确认只计一次。`MIXED` 下，之前待确认的周期帧也可能计入新序列。
+  仅凭 I-PDU 句柄无法区分数据版本。[SWS_Com_00494][retry]
+- Retry 开启时，提交同步返回非 `E_OK` 后，下一拍用最新提交的数据和长度重试。
+  连续拒绝可连续重试，保持重复周期和监控截止时间。关闭 Retry 后，重复序列仍按原间隔继续。
+  [SWS_Com_00773][retry]、[SWS_Com_00774][retry]
+
+## 超时监控与状态切换
+
+普通[发送监控][dm]从首次提交开始，下层立即拒绝也计时。后续提交不延长运行中的监控。
+受监控的 N-Times 事件从发起发送的服务完成时起计，包括整组提交。仅写影子缓冲区不计时。
+`DIRECT` 中新事件替换序列时重置监控，收到最后一次所需的成功确认才结束序列监控。
+[第 7.2.6.2.1 节][ntdm]、[SWS_Com_00308][direct]、[SWS_Com_00739][direct]
+
+以下为主机对交叉场景的处理约定。
+
+- `MIXED` 监控至最后一次所需的成功确认。新事件替换序列时保留当前截止时间，
+  重置条款明确限定 `DIRECT`。[第 7.2.3.4 节][repeat]
+- 模式切换清除旧模式的待发请求，保留已有重试。`NONE` 不发起新发送。
+  切入 `NONE` 时关闭监控，持续被拒的重试可能无限延续。
+  [最后一个组停止][stop]时取消 Com 请求和计时。驱动已接受的帧仍待完成，停止期间忽略确认。
+- 监控到期时终止重复序列、解除 MDT 并通知一次。开启 Retry 时，先使此前所有待发请求失效，
+  再处理新请求。关闭 Retry 时，立即提交仍独立有效的 MDT 延迟请求。
+  过期的重复请求不得恢复。新的提交可启动新监控。
+  [SWS_Com_00392][retry]、[SWS_Com_00775][retry]、[SWS_Com_00812][reload]
+
+## 验收契约
+
+每拍调用一次 `Com_MainFunctionTx_Host`，记录提交时刻、返回值、确认和超时回调。
+默认关闭 Retry 并为序列留足监控时间，另有约定的用例除外。
+RET-02 至 RET-06 和联合用例开启 Retry。复用[主机路由](../config/host-three/src/Com_Cfg.c)。
+FD 重复发送使用独立的无更新位配置。
+
+| 编号 | 预期结果 |
+| --- | --- |
+| MDT-01 | 零间隔保持基线行为。 |
+| MDT-02 | 受阻期间多次触发，放行时合并发送最新数据。 |
+| MDT-03 | MDT 为 3，第 0 拍发送、1 拍确认、2 拍请求，4 拍再发。 |
+| MDT-04 | MDT 已到期，迟到的成功确认不重启计时。 |
+| MDT-05 | 第 10 拍推迟至第 12 拍，保留第 20 拍的周期。 |
+| MDT-06 | 仅开启周期 MDT 时，周期和重复发送才启动 MDT。 |
+| MDT-07 | 模式切换和按需取数均不缩短或重启 MDT。 |
+| MDT-08 | 发送监控超时释放延迟请求，停组再启动不恢复旧请求。 |
+| NT-01 | 无故障时 N 为 0、1、2、255 分别成功 1、2、3、256 次。 |
+| NT-02 | N 为 2 时，第三次成功确认才结束序列。 |
+| NT-03 | 新事件重置 DIRECT 监控，保留 MIXED 的截止时间。 |
+| NT-04 | MIXED 同拍重合只提交一次，成功后只计一次。 |
+| NT-05 | 同步拒绝和失败确认均不消耗成功次数。 |
+| NT-06 | 超时后终止重复发送，每个绑定通知一次。 |
+| NT-07 | 任一模式配置重复发送时，拒绝带更新位的 I-PDU。 |
+| RET-01 | 关闭 Retry 后，下层拒绝不增加发送尝试。 |
+| RET-02 | 拒绝时不启动 MDT，下一拍重试，直至接受。 |
+| RET-03 | 长度从 64 变为 9 再变为 5，最终接受的请求携带 5 字节。 |
+| RET-04 | 第 1、2 拍重试，第 5、10 拍的重复计划不变。 |
+| RET-05 | 重试不延长监控，到期清除待发请求。 |
+| RET-06 | 已有重试在切入 NONE 后保留，最后一个组停止时取消。 |
+| INT-01 | MDT 放行时合并重复和周期请求，若被拒绝则下一拍重试。 |
+| INT-02 | 同步成功确认后无残留重试或已完成序列。 |
+| INT-03 | MIXED 迟到的周期成功确认可计入新序列。 |
+| INT-04 | 邮箱竞争可触发 Retry，Bus-off 失败确认不触发。 |
+| INT-05 | 核对经典 CAN、短 FD、9 字节补至 12 字节及 64 字节帧。 |
+
+[once]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=35
+[inline]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=58
+[start]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=41
+[pull]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=109
+[explicit]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=105
+[mdt]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=46
+[reload]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=47
+[cycle]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=39
+[phase]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=218
+[repeat]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=37
+[retry]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=38
+[dm]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=51
+[ntdm]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=52
+[direct]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=53
+[stop]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=43

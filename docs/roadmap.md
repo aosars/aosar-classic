@@ -16,8 +16,8 @@ have separate acceptance criteria.
 
 Com, PduR, LSduR, CanIf and Det have partial host implementations. SchM binds
 exclusive areas and the host simulates the CAN driver. Com selects event,
-cyclic, mixed and silent modes. Remaining work includes repetitions,
-minimum delay, transport routing and real hardware validation.
+cyclic, mixed and silent modes. Transport routing and hardware validation
+remain open.
 Platform integration also requires AUTOSAR OS, RTE generation and
 ARXML exchange alongside the BSW milestones below.
 
@@ -71,6 +71,13 @@ access to serialized byte arrays.
 [Tx update bits](tx-contract.md#transmit-update-bits) cover all three clearing
 events at the Com boundary. Routed pull transmission and production Dem
 integration remain open.
+
+The [transmit timing contract](com-tx-timing.md#acceptance-contract)
+defines the next steps for Classical CAN and CAN FD.
+
+1. Validate configuration and distinguish request sources.
+2. Implement MDT, then N-Times with deadline monitoring, then Retry.
+3. Verify their interaction and rerun TX-01 through TX-10.
 
 ## Configuration automation
 
