@@ -147,7 +147,11 @@ typedef struct
 {
     Com_ImageType Image;              /**< Packed I-PDU for transmission. */
     const Com_TxModeConfigType *Mode; /**< Currently selected configuration. */
-    uint32 CycleTicks; /**< Cyclic countdown, zero if disabled. */
+    uint32 CycleTicks;    /**< Ticks until the next cyclic request. */
+    uint32 DelayTicks;    /**< Remaining MDT shared across mode selections. */
+    boolean CycleStarted; /**< First cyclic attempt established the phase. */
+    boolean Submitting;   /**< Current route call has not confirmed inline. */
+    boolean ReloadDelay;  /**< Pending hardware frame may reload MDT. */
     Com_TxRequestType PendingRequests;   /**< Sources awaiting a snapshot. */
     Com_TxRequestType ScheduledRequests; /**< Revocable sources in this tick. */
 #if COM_IPDU_GROUP_COUNT > 0u

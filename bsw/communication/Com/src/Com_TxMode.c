@@ -97,6 +97,7 @@ static void Com_ApplyTxMode(PduIdType id, const Com_TxModeConfigType *mode,
         Com_TxActive(buffer)) {
         buffer->PendingRequests |= COM_TX_REQUEST_EVENT;
     }
+    buffer->CycleStarted = FALSE;
     buffer->CycleTicks = 0u;
     if (mode->PeriodTicks != 0u) {
         buffer->CycleTicks =

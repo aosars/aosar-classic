@@ -22,14 +22,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Com | 313 | 58 | 27 | 228 | 25 | 0 | 54 | 1 | 5 |
+| Com | 313 | 58 | 27 | 236 | 24 | 0 | 48 | 0 | 5 |
 | PduR | 70 | 16 | 4 | 22 | 2 | 0 | 43 | 0 | 3 |
 | LSduR | 93 | 8 | 4 | 28 | 23 | 0 | 39 | 0 | 3 |
 | CanIf | 140 | 72 | 15 | 65 | 12 | 0 | 58 | 0 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 38 | 18 | 2 | 9 | 3 | 0 | 23 | 3 | 0 |
 | Shared | 39 | 0 | 0 | 15 | 16 | 0 | 6 | 2 | 0 |
-| Total | 729 | 178 | 58 | 384 | 88 | 0 | 230 | 9 | 18 |
+| Total | 729 | 178 | 58 | 392 | 87 | 0 | 224 | 8 | 18 |
 
 The CSV gives each requirement a status, the official PDF page and, where
 relevant, its interface, host symbol or ECUC name. The tables below summarize
@@ -93,11 +93,10 @@ I-PDUs. The host checks atomic copies, reception filtering and
 [transmit mode selection](../tests/acceptance/test_com_tx_modes.c).
 TP and concurrent target access remain open.
 
-C07 and C12 validate timing parameters and exclude update bits for
-repetitions (NT-07). [Runtime timing](com-tx-timing.md#acceptance-contract)
-still uses zero MDT, zero repetitions and Retry off.
-Group activation and triggered group sends still lack the timing variants
-of `SWS_Com_00787` and `SWS_Com_00741`.
+C07 and C12 cover [minimum delay](com-tx-timing.md#acceptance-contract)
+and exclude update bits for repetitions (NT-07). Repetition requests are
+injected for MDT-06. N-Times, including triggered groups (`SWS_Com_00741`),
+and automatic retries remain open.
 
 [Transmission][comtx] takes at most one snapshot per I-PDU per tick.
 `E_OK` from `Com_SendSignal` means the update was accepted. Switching to

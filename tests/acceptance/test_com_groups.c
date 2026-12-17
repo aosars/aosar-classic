@@ -734,6 +734,7 @@ static void test_stopped_signal_group(void)
 #endif /* COM_DEV_ERROR_DETECT == STD_OFF */
 }
 
+/* MDT-01. With zero delay every consecutive tick may carry a new length. */
 static void test_dynamic_fd_round_trip(void)
 {
     /* The update bit occupies the prefix. The driver rounds the wire

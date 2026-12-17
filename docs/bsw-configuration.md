@@ -213,8 +213,9 @@ are zero in other modes. The `host-three` mode tests enable
 ## Transmit timing
 
 The [timing contract](com-tx-timing.md) uses these pre-compile parameters.
-The host validates these settings. Keep MDT and repetitions at zero and
-Retry off until runtime support is available.
+MDT defaults to zero. The `host-three` acceptance build uses
+`AOSAR_HOST_TX_MDT` to exercise both cyclic settings.
+Keep repetitions at zero and Retry off pending runtime support.
 
 | Scope | AUTOSAR parameter | Host mapping |
 | --- | --- | --- |

@@ -19,6 +19,11 @@
 #define AOSAR_HOST_TX_MODES STD_OFF
 #endif /* !defined(AOSAR_HOST_TX_MODES) */
 
+/** @brief Select host timing parameters for minimum delay acceptance. */
+#ifndef AOSAR_HOST_TX_MDT
+#define AOSAR_HOST_TX_MDT STD_OFF
+#endif /* !defined(AOSAR_HOST_TX_MDT) */
+
 /** @brief Transmit timeout notifications are off by default. */
 #ifndef AOSAR_HOST_TX_NOTIFICATIONS
 #define AOSAR_HOST_TX_NOTIFICATIONS STD_OFF

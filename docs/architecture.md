@@ -52,8 +52,8 @@ CAN ID and tracks outstanding confirmations. The driver owns the accepted
 frame until completion or controller stop. The [transmit contract](tx-contract.md)
 defines when each layer can reuse its data and handles.
 
-The [planned Com scheduler](com-tx-timing.md) tracks minimum delay,
-repetitions and retries per I-PDU. PduR reports acceptance on return.
+The [Com scheduler](com-tx-timing.md) enforces one minimum delay per
+I-PDU across mode changes. PduR reports acceptance on return.
 Confirmation can arrive during the call or later.
 
 ### Network management
