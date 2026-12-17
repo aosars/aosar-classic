@@ -29,6 +29,11 @@
 #define AOSAR_HOST_TX_N_TIMES STD_OFF
 #endif /* !defined(AOSAR_HOST_TX_N_TIMES) */
 
+/** @brief Select mixed and direct routes for Retry acceptance. */
+#ifndef AOSAR_HOST_TX_RETRY
+#define AOSAR_HOST_TX_RETRY STD_OFF
+#endif /* !defined(AOSAR_HOST_TX_RETRY) */
+
 /** @brief Transmit timeout notifications are off by default. */
 #ifndef AOSAR_HOST_TX_NOTIFICATIONS
 #define AOSAR_HOST_TX_NOTIFICATIONS STD_OFF

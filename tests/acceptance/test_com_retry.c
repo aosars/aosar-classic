@@ -1,0 +1,412 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file test_com_retry.c
+ * @brief Observe synchronous rejections and confirmations on one CAN mailbox.
+ */
+
+#include "Aosar_HostCan.h"
+#include "CanIf.h"
+#include "CanIf_Cfg.h"
+#include "Can_GeneralTypes.h"
+#include "Com.h"
+#include "Com_Cfg.h"
+#include "ComStack_Types.h"
+#include "PduR_Cfg.h"
+#include "PduR_Com.h"
+#include "SchM_Com.h"
+#include "Std_Types.h"
+
+#include "host_can.h"
+#include "host_comm.h"
+#include "host_schm.h"
+#include "unity.h"
+
+/* Each serial test attaches the same device and resets the timeout count.
+ * Read frame only after a successful mailbox completion. */
+static host_can_device device = { CANIF_CONTROLLER_ID, CANIF_HRH_COUNT };
+static const Com_IpduGroupIdType vehicle = ComConf_ComIPduGroup_VehicleTx;
+static const Can_IdType data_id = AOSAR_CAN_FD_FLAG | 0x422u;
+static const Can_IdType stream_id = AOSAR_CAN_FD_FLAG | 0x423u;
+static Aosar_HostCanFrameType frame;
+static unsigned timeouts;
+
+/* One observation per local PduR handle, cleared before each Tx tick. */
+static boolean attempted[PDUR_TX_ROUTE_COUNT];
+static Std_ReturnType result[PDUR_TX_ROUTE_COUNT];
+
+/** @brief Observe the Retry target's calls while using the real route. */
+Std_ReturnType trace_retry_transmit(PduIdType id, const PduInfoType *pdu)
+{
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    TEST_ASSERT_TRUE(id < PDUR_TX_ROUTE_COUNT);
+    TEST_ASSERT_FALSE(attempted[id]);
+    attempted[id] = TRUE;
+    result[id] = PduR_ComTransmit(id, pdu);
+    return result[id];
+}
+
+static void expect_attempt(PduIdType id, Std_ReturnType expected)
+{
+    TEST_ASSERT_TRUE(attempted[id]);
+    TEST_ASSERT_EQUAL_UINT8(expected, result[id]);
+}
+
+static void command_timeout(CbkHandleIdType handle)
+{
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    ++timeouts;
+    if (handle == 0u) {
+        const uint8 value = 0x55u;
+        Com_SwitchIpduTxMode(ComConf_ComIPdu_Command, FALSE);
+        Com_SwitchIpduTxMode(ComConf_ComIPdu_FdData, FALSE);
+        TEST_ASSERT_EQUAL_UINT8(
+            E_OK, Com_SendSignal(ComConf_ComSignal_FdByte, &value));
+    }
+}
+
+static void fd_timeout(CbkHandleIdType handle)
+{
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    TEST_ASSERT_EQUAL_HEX16(0x412u, handle);
+    ++timeouts;
+}
+
+const Com_TxTimeoutCallbackType Com_TxTimeoutCallbacks[] = { command_timeout,
+                                                             fd_timeout };
+
+static void set_mode(CanIf_PduModeType mode)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetPduMode(0u, mode));
+}
+
+void setUp(void)
+{
+    timeouts = 0u;
+    TEST_ASSERT_EQUAL_INT(HOST_COMM_PREPARED,
+                          host_comm_prepare(&device, NULL_PTR));
+    TEST_ASSERT_TRUE(host_comm_start());
+    Com_IpduGroupStart(vehicle, TRUE);
+    set_mode(CANIF_ONLINE);
+}
+
+void tearDown(void)
+{
+    TEST_ASSERT_TRUE(host_comm_teardown());
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    host_schm_reset();
+}
+
+static void tick(void)
+{
+    for (unsigned i = 0u; i < PDUR_TX_ROUTE_COUNT; ++i) {
+        attempted[i] = FALSE;
+    }
+    TEST_ASSERT_TRUE(host_comm_tick(Com_MainFunctionTx_Host));
+}
+
+static void idle(unsigned count)
+{
+    for (unsigned i = 0u; i < count; ++i) {
+        tick();
+        TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    }
+}
+
+static void expect_frame(Can_IdType id, uint8 length)
+{
+    tick();
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_HEX32(id, frame.CanId);
+    TEST_ASSERT_EQUAL_UINT8(length, frame.Length);
+}
+
+static void send_byte(Com_SignalIdType id, uint8 value)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignal(id, &value));
+}
+
+static void stream(uint8 length, uint8 value)
+{
+    uint8 bytes[63] = { value };
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendDynSignal(ComConf_ComSignal_FdStreamTx, bytes, length));
+}
+
+/* RET-02, RET-03, INT-05. Reject three images, then accept the latest
+ * without a new write. Only acceptance starts the three-tick event MDT. */
+static void test_latest_image(void)
+{
+    set_mode(CANIF_TX_OFFLINE);
+    stream(63u, 1u);
+    idle(1u);
+    expect_attempt(PduRConf_PduRSrcPdu_FdStream, E_NOT_OK);
+    stream(8u, 2u);
+    idle(1u);
+    expect_attempt(PduRConf_PduRSrcPdu_FdStream, E_NOT_OK);
+    stream(4u, 3u);
+    idle(1u);
+    expect_attempt(PduRConf_PduRSrcPdu_FdStream, E_NOT_OK);
+    set_mode(CANIF_ONLINE);
+    expect_frame(stream_id, 5u);
+    expect_attempt(PduRConf_PduRSrcPdu_FdStream, E_OK);
+    TEST_ASSERT_EQUAL_HEX8(0x80u, frame.Data[0]);
+    TEST_ASSERT_EQUAL_HEX8(3u, frame.Data[1]);
+    uint8 data[64];
+    PduInfoType pdu = { data, NULL_PTR, sizeof(data) };
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_TriggerTransmit(ComConf_ComIPdu_FdStreamTx, &pdu));
+    TEST_ASSERT_EQUAL_UINT32(5u, pdu.SduLength);
+    TEST_ASSERT_EQUAL_HEX8(0u, data[0]);
+    stream(8u, 4u);
+    idle(2u);
+    expect_frame(stream_id, 12u);
+    TEST_ASSERT_EQUAL_HEX8(4u, frame.Data[1]);
+    TEST_ASSERT_EQUAL_HEX8(0u, frame.Data[9]);
+    idle(3u);
+}
+
+/* RET-04. Reject T0 and T1. The T2 retry must not shift T5 or T10. */
+static void test_repetition_grid(void)
+{
+    set_mode(CANIF_TX_OFFLINE);
+    send_byte(ComConf_ComSignal_FdByte, 1u);
+    idle(1u);
+    expect_attempt(PduRConf_PduRSrcPdu_FdData, E_NOT_OK);
+    idle(1u);
+    expect_attempt(PduRConf_PduRSrcPdu_FdData, E_NOT_OK);
+    /* A PENDING update changes the retry payload without another event. */
+    const sint8 trim = 3;
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_SendSignal(ComConf_ComSignal_FdTrim, &trim));
+    set_mode(CANIF_ONLINE);
+    expect_frame(data_id, 64u);
+    expect_attempt(PduRConf_PduRSrcPdu_FdData, E_OK);
+    TEST_ASSERT_EQUAL_HEX8(3u, frame.Data[62]);
+    idle(2u);
+    expect_frame(data_id, 64u);
+    idle(4u);
+    expect_frame(data_id, 64u);
+    idle(7u);
+    TEST_ASSERT_EQUAL_UINT(0u, timeouts);
+}
+
+/* RET-05. Restore the bus exactly at expiry. Neither the outstanding
+ * retry nor a repetition may escape. A new event still gets a window. */
+static void test_expiry(void)
+{
+    set_mode(CANIF_TX_OFFLINE);
+    send_byte(ComConf_ComSignal_FdByte, 1u);
+    idle(16u);
+    TEST_ASSERT_EQUAL_UINT(0u, timeouts);
+    set_mode(CANIF_ONLINE);
+    idle(1u);
+    TEST_ASSERT_FALSE(attempted[PduRConf_PduRSrcPdu_FdData]);
+    idle(5u);
+    TEST_ASSERT_EQUAL_UINT(1u, timeouts);
+    send_byte(ComConf_ComSignal_FdByte, 2u);
+    expect_frame(data_id, 64u);
+    TEST_ASSERT_EQUAL_HEX8(2u, frame.Data[63]);
+}
+
+/* RET-06. NONE suspends monitoring even while a retry outlives the
+ * original deadline. The final owner can still cancel it. */
+static void test_silent_retry(void)
+{
+    const PduIdType id = ComConf_ComIPdu_FdData;
+    const Com_IpduGroupIdType other = ComConf_ComIPduGroup_DiagnosticTx;
+    set_mode(CANIF_TX_OFFLINE);
+    send_byte(ComConf_ComSignal_FdByte, 1u);
+    idle(1u);
+    Com_SwitchIpduTxMode(id, FALSE);
+    Com_IpduGroupStart(other, FALSE);
+    Com_IpduGroupStop(vehicle);
+    idle(18u);
+    TEST_ASSERT_EQUAL_UINT(0u, timeouts);
+    set_mode(CANIF_ONLINE);
+    expect_frame(data_id, 64u);
+    idle(5u);
+    Com_SwitchIpduTxMode(id, TRUE);
+    set_mode(CANIF_TX_OFFLINE);
+    idle(1u);
+    Com_IpduGroupStop(other);
+    Com_IpduGroupStart(vehicle, FALSE);
+    set_mode(CANIF_ONLINE);
+    idle(18u);
+    TEST_ASSERT_EQUAL_UINT(0u, timeouts);
+}
+
+/* RET-06. Replacing an N-Times event and then entering NONE cancels the
+ * fresh event. The rejected submission still owes one updated retry. */
+static void check_replacement(Com_SignalIdType signal, PduIdType id,
+                              Can_IdType can_id, uint8 length)
+{
+    set_mode(CANIF_TX_OFFLINE);
+    send_byte(signal, 1u);
+    idle(1u);
+    send_byte(signal, 2u);
+    Com_SwitchIpduTxMode(id, FALSE);
+    set_mode(CANIF_ONLINE);
+    expect_frame(can_id, length);
+    TEST_ASSERT_EQUAL_HEX8(2u, frame.Data[length - 1u]);
+    idle(18u);
+    TEST_ASSERT_EQUAL_UINT(0u, timeouts);
+}
+
+static void test_direct_replacement(void)
+{
+    check_replacement(ComConf_ComSignal_FdByte, ComConf_ComIPdu_FdData, data_id,
+                      64u);
+}
+
+static void test_mixed_replacement(void)
+{
+    send_byte(ComConf_ComSignal_CommandState, 2u);
+    check_replacement(ComConf_ComSignal_CommandByte, ComConf_ComIPdu_Command,
+                      0x421u, 3u);
+}
+
+/* INT-01. T1 confirmation blocks the T2 repetition until the T4 cycle.
+ * Reject their shared slot. T5 serves both, without moving T6 or T8. */
+static void test_mixed_collision(void)
+{
+    send_byte(ComConf_ComSignal_CommandState, 2u);
+    send_byte(ComConf_ComSignal_CommandByte, 1u);
+    tick();
+    tick();
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    set_mode(CANIF_TX_OFFLINE);
+    idle(3u);
+    set_mode(CANIF_ONLINE);
+    expect_frame(0x421u, 3u);
+#if COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION == STD_ON
+    idle(2u);
+#else
+    expect_frame(0x421u, 3u);
+    idle(1u);
+#endif /* COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION == STD_ON */
+    expect_frame(0x421u, 3u);
+    idle(3u);
+}
+
+#if CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+/* INT-02. Inline confirmation of the final retry retires the sequence
+ * before the route returns. No further retry or timeout is due. */
+static void test_inline_retry(void)
+{
+    send_byte(ComConf_ComSignal_FdByte, 1u);
+    expect_frame(data_id, 64u);
+    idle(4u);
+    expect_frame(data_id, 64u);
+    set_mode(CANIF_TX_OFFLINE);
+    idle(5u);
+    set_mode(CANIF_TX_OFFLINE_ACTIVE);
+    idle(1u);
+    set_mode(CANIF_ONLINE);
+    idle(17u);
+    TEST_ASSERT_EQUAL_UINT(0u, timeouts);
+}
+#endif /* CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
+
+/* INT-03. A retried pure cycle still counts after event replacement.
+ * Just two further successes complete the new event. */
+static void test_late_cycle(void)
+{
+    set_mode(CANIF_TX_OFFLINE);
+    send_byte(ComConf_ComSignal_CommandState, 2u);
+    idle(1u);
+    set_mode(CANIF_ONLINE);
+    tick();
+    send_byte(ComConf_ComSignal_CommandByte, 1u);
+    send_byte(ComConf_ComSignal_CommandByte, 2u);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+#if COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION == STD_ON
+    idle(2u);
+#endif /* COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION == STD_ON */
+    expect_frame(0x421u, 3u);
+    TEST_ASSERT_EQUAL_HEX8(2u, frame.Data[2]);
+    idle(2u);
+    expect_frame(0x421u, 3u);
+    idle(2u);
+}
+
+/* INT-04, INT-05. One mailbox forces the nine-byte stream to retry.
+ * Bus-off fails a later 64-byte write. That failure must not retry. */
+static void test_mailbox_and_bus_off(void)
+{
+    TEST_ASSERT_TRUE(host_rx_stop());
+    send_byte(ComConf_ComSignal_FdByte, 1u);
+    stream(8u, 2u);
+    expect_frame(data_id, 64u);
+    expect_frame(stream_id, 12u);
+    TEST_ASSERT_EQUAL_HEX8(2u, frame.Data[1]);
+    TEST_ASSERT_EQUAL_HEX8(0u, frame.Data[9]);
+    Com_SwitchIpduTxMode(ComConf_ComIPdu_FdData, FALSE);
+    stream(63u, 3u);
+    idle(2u);
+    tick();
+    TEST_ASSERT_TRUE(host_comm_bus_off());
+    TEST_ASSERT_TRUE(host_comm_recover_controller());
+    set_mode(CANIF_ONLINE);
+    idle(6u);
+}
+
+/* A T15 repetition is rejected while the last required confirmation
+ * is still outstanding. Its retry must retire with the sequence. */
+static void test_final_confirmation(void)
+{
+    send_byte(ComConf_ComSignal_FdByte, 1u);
+    expect_frame(data_id, 64u);
+    idle(4u);
+    expect_frame(data_id, 64u);
+    idle(4u);
+    tick();
+    for (unsigned i = 0u; i < 5u; ++i) {
+        tick();
+    }
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    idle(6u);
+    TEST_ASSERT_EQUAL_UINT(0u, timeouts);
+}
+
+/* At T12 Command expires. Its callback switches FdData through NONE
+ * and commits a new DIRECT event. The retry owed from T11 carries the
+ * new data at T12 and earns the first of three credits. */
+static void test_callback_replacement(void)
+{
+    set_mode(CANIF_TX_OFFLINE);
+    send_byte(ComConf_ComSignal_CommandState, 2u);
+    send_byte(ComConf_ComSignal_CommandByte, 1u);
+    idle(10u);
+    send_byte(ComConf_ComSignal_FdByte, 1u);
+    idle(1u);
+    set_mode(CANIF_ONLINE);
+    for (unsigned i = 0u; i < 3u; ++i) {
+        expect_frame(data_id, 64u);
+        expect_attempt(PduRConf_PduRSrcPdu_FdData, E_OK);
+        TEST_ASSERT_EQUAL_HEX8(0x55u, frame.Data[63]);
+        idle(4u);
+    }
+    TEST_ASSERT_EQUAL_UINT(2u, timeouts);
+}
+
+int main(void)
+{
+    UNITY_BEGIN();
+    RUN_TEST(test_latest_image);
+    RUN_TEST(test_repetition_grid);
+    RUN_TEST(test_expiry);
+    RUN_TEST(test_silent_retry);
+    RUN_TEST(test_direct_replacement);
+    RUN_TEST(test_mixed_replacement);
+    RUN_TEST(test_mixed_collision);
+#if CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+    RUN_TEST(test_inline_retry);
+#endif /* CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
+    RUN_TEST(test_late_cycle);
+    RUN_TEST(test_mailbox_and_bus_off);
+    RUN_TEST(test_final_confirmation);
+    RUN_TEST(test_callback_replacement);
+    return UNITY_END();
+}

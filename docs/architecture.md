@@ -54,7 +54,8 @@ defines when each layer can reuse its data and handles.
 
 The [Com scheduler](com-tx-timing.md) preserves minimum delay across
 mode changes. N-Times counts successful confirmations, including inline
-ones. The PduR return value reports acceptance only.
+ones. Optional Retry resubmits synchronous rejections on the next tick
+without shifting repetitions or extending the deadline.
 
 ### Network management
 
