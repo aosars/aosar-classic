@@ -27,11 +27,16 @@ and licenses.
   as in `#endif /* COM_RX_DM == STD_ON */`. Use the macro name for a header
   guard. Summarize long conditions by their key switches. After `#elif` or
   `#else`, still identify the original condition.
+- **MISRA deviations** — For each permitted exception, identify the MISRA
+  edition, rule or directive and technical justification beside the affected
+  code ([SWS_BSW_00115][misra]). A suppression alone gives no justification.
 - **State** — Describe ownership, lifetime, initial values, reset, allowed
   contexts and protection.
 - **Implementation and tests** — Explain invariants, failure consequences or
   unusual inputs before the relevant logic. State what indirect observations
   prove. Remove redundant descriptions, stale comments and commented-out code.
+
+[misra]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=35
 
 ## Functions and callbacks
 

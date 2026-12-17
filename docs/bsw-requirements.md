@@ -294,7 +294,8 @@ need an OS and RTE integration path.
 
 These are shared checks from [BSW General][general]. B01 has compile and
 link evidence from the [external consumer][ex] for the exercised interfaces.
-A C11 build with warnings enabled cannot establish MISRA C 2025 compliance.
+Compiler warnings and [clang-tidy](../.clang-tidy) cover only part of
+MISRA C:2025.
 B02 requires rule coverage, review and recorded deviations. B06 still
 needs a review of boolean operations. B10 has comments and pairing tests
 but no formal BSW module description for the areas.
