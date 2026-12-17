@@ -11,6 +11,8 @@
 
 #include "Std_Types.h"
 
+#include <stddef.h>
+
 #define DET_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Det_MemMap.h" /* IWYU pragma: keep */
 
@@ -40,7 +42,7 @@ static void Det_Notify(const Det_HookType *hooks, uint16 hookCount,
     /* Run hooks immediately in configuration order (SWS_Det_00014,
      * SWS_Det_00018), preserving the four report fields (SWS_Det_00035). */
     for (uint16 index = 0u; index < hookCount; ++index) {
-        if (hooks[index] != NULL_PTR) {
+        if (hooks[index] != NULL) {
             (void)hooks[index](moduleId, instanceId, apiId, errorId);
         }
     }
@@ -49,7 +51,10 @@ static void Det_Notify(const Det_HookType *hooks, uint16 hookCount,
 
 void Det_Init(const Det_ConfigType *ConfigPtr)
 {
-    static const Det_ConfigType emptyConfig = { 0 };
+    static const Det_ConfigType emptyConfig = {
+        .ErrorHooks = NULL_PTR,
+        .RuntimeErrorCallouts = NULL_PTR,
+    };
 
     Det_Config = ConfigPtr != NULL_PTR ? *ConfigPtr : emptyConfig;
 }

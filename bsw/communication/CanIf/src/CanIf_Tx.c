@@ -21,6 +21,8 @@
 #include "LSduR_CanIf.h"
 #include "Std_Types.h"
 
+#include <stddef.h>
+
 /** @name Transmit service IDs for Det
  * @{ */
 #define CANIF_SID_TRANSMIT        0x49u
@@ -88,7 +90,7 @@ Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
         return E_OK;
     }
 #endif /* CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
-    if (CanIf_Channel.Pending[TxPduId]) {
+    if (CanIf_Channel.Pending[TxPduId] != NULL) {
         return E_NOT_OK;
     }
 

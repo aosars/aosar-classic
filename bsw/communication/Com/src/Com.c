@@ -219,9 +219,9 @@ static void Com_LoadTxData(uint32 id)
         const uint32 index =
             Com_TxSignalIndex(Com_TxSignalRefs[layout->FirstRef + i]);
         const Com_SignalConfigType *signal = &Com_TxSignalConfigs[index].Layout;
-        const Com_ArrayValueType array = signal->Array != NULL_PTR
-                                             ? signal->Array->Initial
-                                             : (Com_ArrayValueType){ 0 };
+        const Com_ArrayValueType array =
+            signal->Array != NULL_PTR ? signal->Array->Initial
+                                      : (Com_ArrayValueType){ NULL_PTR, 0u };
         Com_WriteField(&Com_TxBuffers[id].Image, signal, signal->InitialValue,
                        array);
 #if COM_TX_SHADOW_COUNT > 0u

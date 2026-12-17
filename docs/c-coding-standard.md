@@ -54,8 +54,9 @@ selected issues. Review remaining rules and directives separately.
 ## Types, expressions and lifetime
 
 - Follow the API and [foundation types](foundation-types.md). Use `boolean` for
-  logic, `STD_ON` / `STD_OFF` for switches and `NULL_PTR` for null object
-  pointers. Map CAN IDs, HRHs, routes, I-PDUs and signals in their own domains.
+  logic and `STD_ON` / `STD_OFF` for switches. Compare pointers explicitly.
+  Use `NULL_PTR` for object pointers and `NULL` for function pointers.
+  Map CAN IDs, HRHs, routes, I-PDUs and signals in their own domains.
 - Check pointers, bounds, capacity and width before dereferencing, indexing,
   narrowing or shifting. Never cast away warnings. Check the start first, then
   compare with remaining capacity to avoid overflowing an end position.

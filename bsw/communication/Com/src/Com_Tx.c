@@ -197,7 +197,7 @@ uint8 Com_InvalidateSignal(Com_SignalIdType SignalId)
     return Com_StoreTxSignal(index, signal->InvalidValue,
                              signal->Layout.Array != NULL_PTR
                                  ? signal->Layout.Array->Invalid
-                                 : (Com_ArrayValueType){ 0 });
+                                 : (Com_ArrayValueType){ NULL_PTR, 0u });
 }
 
 #if COM_TX_SHADOW_COUNT > 0u
@@ -267,8 +267,9 @@ static uint8 Com_CommitTxGroup(Com_SignalGroupIdType id, uint8 service,
             if (member->HasInvalidValue) {
                 const Com_ArrayConfigType *array = member->Layout.Array;
                 Com_WriteField(target, &member->Layout, member->InvalidValue,
-                               array != NULL_PTR ? array->Invalid
-                                                 : (Com_ArrayValueType){ 0 });
+                               array != NULL_PTR
+                                   ? array->Invalid
+                                   : (Com_ArrayValueType){ NULL_PTR, 0u });
                 changed = TRUE;
             }
         }

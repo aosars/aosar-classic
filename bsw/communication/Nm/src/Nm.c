@@ -16,6 +16,8 @@
 #include "NmStack_Types.h"
 #include "Std_Types.h"
 
+#include <stddef.h>
+
 /** @brief Common services for standard and generic BusNm bindings. */
 typedef struct
 {
@@ -82,8 +84,9 @@ static Nm_ConfigType Nm_Notifications;
 
 void Nm_Init(const Nm_ConfigType *ConfigPtr)
 {
-    Nm_Notifications =
-        ConfigPtr != NULL_PTR ? *ConfigPtr : (Nm_ConfigType){ 0 };
+    Nm_Notifications = ConfigPtr != NULL_PTR
+                           ? *ConfigPtr
+                           : (Nm_ConfigType){ NULL, NULL, NULL };
     Nm_Initialized = TRUE;
 }
 
@@ -131,7 +134,7 @@ Std_ReturnType Nm_NetworkRelease(NetworkHandleType NetworkHandle)
 Std_ReturnType Nm_RepeatMessageRequest(NetworkHandleType NetworkHandle)
 {
     const Nm_BusApiType *bus = Nm_Bus(NetworkHandle);
-    if (bus == NULL_PTR || bus->RepeatMessageRequest == NULL_PTR) {
+    if (bus == NULL_PTR || bus->RepeatMessageRequest == NULL) {
         return E_NOT_OK;
     }
     return bus->RepeatMessageRequest(NetworkHandle);
@@ -140,7 +143,7 @@ Std_ReturnType Nm_RepeatMessageRequest(NetworkHandleType NetworkHandle)
 Std_ReturnType Nm_GetPduData(NetworkHandleType NetworkHandle, uint8 *nmPduData)
 {
     const Nm_BusApiType *bus = Nm_Bus(NetworkHandle);
-    if (bus == NULL_PTR || bus->GetPduData == NULL_PTR) {
+    if (bus == NULL_PTR || bus->GetPduData == NULL) {
         return E_NOT_OK;
     }
     return bus->GetPduData(NetworkHandle, nmPduData);
@@ -150,7 +153,7 @@ Std_ReturnType Nm_GetNodeIdentifier(NetworkHandleType NetworkHandle,
                                     uint8 *nmNodeIdPtr)
 {
     const Nm_BusApiType *bus = Nm_Bus(NetworkHandle);
-    if (bus == NULL_PTR || bus->GetNodeIdentifier == NULL_PTR) {
+    if (bus == NULL_PTR || bus->GetNodeIdentifier == NULL) {
         return E_NOT_OK;
     }
     return bus->GetNodeIdentifier(NetworkHandle, nmNodeIdPtr);
@@ -160,7 +163,7 @@ Std_ReturnType Nm_GetLocalNodeIdentifier(NetworkHandleType NetworkHandle,
                                          uint8 *nmNodeIdPtr)
 {
     const Nm_BusApiType *bus = Nm_Bus(NetworkHandle);
-    if (bus == NULL_PTR || bus->GetLocalNodeIdentifier == NULL_PTR) {
+    if (bus == NULL_PTR || bus->GetLocalNodeIdentifier == NULL) {
         return E_NOT_OK;
     }
     return bus->GetLocalNodeIdentifier(NetworkHandle, nmNodeIdPtr);
@@ -178,15 +181,14 @@ Std_ReturnType Nm_GetState(NetworkHandleType nmNetworkHandle,
 void Nm_NetworkStartIndication(NetworkHandleType nmNetworkHandle)
 {
     if (Nm_Bus(nmNetworkHandle) != NULL_PTR &&
-        Nm_Notifications.NetworkStart != NULL_PTR) {
+        Nm_Notifications.NetworkStart != NULL) {
         Nm_Notifications.NetworkStart(nmNetworkHandle);
     }
 }
 
 static void Nm_Indicate(NetworkHandleType network, Nm_ModeType mode)
 {
-    if (Nm_Bus(network) != NULL_PTR &&
-        Nm_Notifications.ModeChanged != NULL_PTR) {
+    if (Nm_Bus(network) != NULL_PTR && Nm_Notifications.ModeChanged != NULL) {
         Nm_Notifications.ModeChanged(network, mode);
     }
 }
@@ -209,7 +211,7 @@ void Nm_BusSleepMode(NetworkHandleType nmNetworkHandle)
 void Nm_TxTimeoutException(NetworkHandleType nmNetworkHandle)
 {
     if (Nm_Bus(nmNetworkHandle) != NULL_PTR &&
-        Nm_Notifications.TxTimeoutException != NULL_PTR) {
+        Nm_Notifications.TxTimeoutException != NULL) {
         Nm_Notifications.TxTimeoutException(nmNetworkHandle);
     }
 }

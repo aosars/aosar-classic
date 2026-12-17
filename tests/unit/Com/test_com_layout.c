@@ -21,6 +21,7 @@
 #include "host_schm.h"
 #include "unity.h"
 
+#include <stddef.h>
 #include <stdint.h>
 
 /* Reverse the references so neither I-PDU index is its signal handle. */
@@ -489,7 +490,8 @@ static void test_none_only_deadline(void)
 static void test_tx_deadline_configuration(void)
 {
     const Com_TxTimeoutCallbackType
-        incomplete[COM_TX_TIMEOUT_CALLBACK_COUNT] = { unexpected_timeout, 0 };
+        incomplete[COM_TX_TIMEOUT_CALLBACK_COUNT] = { unexpected_timeout,
+                                                      NULL };
     Com_TxIPduConfigType bound = Com_TxIPdus[0];
     Com_TxIPduConfigType unbound = Com_TxIPdus[1];
 

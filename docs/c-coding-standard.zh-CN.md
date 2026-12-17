@@ -38,8 +38,8 @@ BSW 模块的 C 实现须遵守 MISRA C:2025（[SWS_BSW_00115][misra]）。
 ## 类型、表达式与寿命
 
 - 按[公共类型](foundation-types.zh-CN.md)和接口契约选型。逻辑值用 `boolean`，
-  开关用 `STD_ON` / `STD_OFF`，空对象指针用 `NULL_PTR`。CAN ID、HRH、路由、
-  I-PDU 和信号句柄按各自的表转换。
+  开关用 `STD_ON` / `STD_OFF`。指针判空时显式比较，对象指针用 `NULL_PTR`，
+  函数指针用 `NULL`。CAN ID、HRH、路由、I-PDU 和信号句柄按各自的表转换。
 - 解引用、索引、窄化和移位前验证指针、容量、范围和位宽。禁止强转掩盖告警。
   检查区间时先验证起点，再与剩余容量比较，避免加法溢出。
 

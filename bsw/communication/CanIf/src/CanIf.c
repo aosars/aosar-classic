@@ -26,6 +26,8 @@
 #include "Det.h"
 #include "LSduR_CanIf.h"
 
+#include <stddef.h>
+
 /** @name Service IDs used in CanIf development and runtime reports
  * @{ */
 #define CANIF_SID_INIT                0x01u
@@ -96,10 +98,10 @@ void CanIf_FinishTx(PduIdType id, Std_ReturnType result)
 
     /* Suppress ordinary confirmations when offline (SWS_CANIF_00489).
      * Stop notifications still close every pending request. */
-    if (!notify) {
+    if (notify == NULL) {
         return;
     }
-    CanIf_Channel.Pending[id] = 0;
+    CanIf_Channel.Pending[id] = NULL;
 #if CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON
     /* Track the hardware confirmation even if PDU mode suppresses the
      * upper callback. Ignore unmatched and failed writes (SWS_CANIF_00740). */
