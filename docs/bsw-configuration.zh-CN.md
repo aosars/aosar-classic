@@ -53,6 +53,10 @@ LSduR 和 PduR 手写路由表在编译时检查条目数和源句柄位图，�
 两套配置均将网络 0 绑定到控制器 0。[状态机](cansm.zh-CN.md)每 10 ms 执行一次，每 20 ms 重试。
 每个控制器在同一步骤中重试两次后，首次超限时报告一次，随后继续重试。
 
+仅在对应数量为 1 时，才将 `CANSM_SINGLE_NETWORK` 或
+`CANSM_SINGLE_CONTROLLER` 设为 `STD_ON`。编译器分别核对数量。
+省略开关或设为 `STD_OFF` 时保留对应的查重。
+
 首次故障等待 20 ms，连续第二次起等待 50 ms。[`host`](../config/host/src/CanSM_Cfg.c)
 采用 30 ms 发送检查窗口。[`host-three`](../config/host-three/src/CanSM_Cfg.c)
 轮询发送确认，禁用轮询时使用相同的计时窗口。两者均未绑定 Dem 事件。

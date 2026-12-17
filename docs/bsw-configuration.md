@@ -67,6 +67,10 @@ Both profiles bind network 0 to controller 0. The [state machine](cansm.md)
 runs every 10 ms and retries every 20 ms. It reports the first excess
 attempt after two retries per controller and step, then keeps retrying.
 
+Set `CANSM_SINGLE_NETWORK` or `CANSM_SINGLE_CONTROLLER` to `STD_ON` only
+when the corresponding count is one. The compiler verifies each declaration.
+Omit a switch or set it to `STD_OFF` to retain that duplicate check.
+
 Both use 20 ms for L1 and 50 ms from the second consecutive fault.
 [`host`](../config/host/src/CanSM_Cfg.c) checks transmission for 30 ms.
 [`host-three`](../config/host-three/src/CanSM_Cfg.c) polls for confirmation
