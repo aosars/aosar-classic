@@ -92,7 +92,7 @@ static void Com_QueueTxEvent(PduIdType id)
         /* Replace an unfinished event, including any frozen repetition.
          * A pure cyclic frame preceding a MIXED event can still count. */
         if (buffer->Sequence.Remaining != 0u) {
-            Com_EndTxSequence(buffer);
+            Com_EndTxSequence(buffer, TRUE);
         }
         buffer->Sequence.Remaining = (uint16)(mode->NumberOfRepetitions + 1u);
         Com_ArmTxDeadline(id, mode->Mode == COM_DIRECT);
@@ -115,8 +115,8 @@ static void Com_ApplyTxMode(PduIdType id, const Com_TxModeConfigType *mode,
     buffer->Sequence = (Com_TxSequenceType){ 0 };
     /* A timeout callback can change modes after the snapshot was taken.
      * Initialization and the last group stop already clear both masks. */
-    buffer->ScheduledRequests &= COM_TX_REQUEST_RETRY;
-    buffer->PendingRequests &= COM_TX_REQUEST_RETRY;
+    buffer->ScheduledRequests &= COM_TX_RETRIES;
+    buffer->PendingRequests &= COM_TX_RETRIES;
     if (cause != COM_TX_MODE_START && mode->Mode == COM_DIRECT &&
         Com_TxActive(buffer)) {
         Com_QueueTxEvent(id);

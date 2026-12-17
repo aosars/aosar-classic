@@ -170,8 +170,9 @@ FD 数据段 2 Mbit/s。仅将数据段改为 4 Mbit/s 可在线完成。切到 
 ## 发送时序
 
 [发送时序契约](com-tx-timing.zh-CN.md)采用以下预编译参数。
-MDT 和重复次数默认为零。`host-three` 通过 `AOSAR_HOST_TX_MDT` 和
-`AOSAR_HOST_TX_N_TIMES` 选择不同的验收配置。运行时支持就绪前，Retry 保持关闭。
+MDT 和重复次数默认为零。将 `COM_RETRY_FAILED_TRANSMIT_REQUESTS` 设为 `STD_ON`，
+即可重试同步被拒的请求。`host-three` 通过 `AOSAR_HOST_TX_MDT`、`AOSAR_HOST_TX_N_TIMES`
+和 `AOSAR_HOST_TX_RETRY` 选择不同的验收表。
 
 | 作用域 | AUTOSAR 参数 | 主机配置 |
 | --- | --- | --- |

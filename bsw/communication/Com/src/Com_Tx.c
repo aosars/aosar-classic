@@ -32,6 +32,14 @@
 #define COM_SID_TRIGGER_TRANSMIT        0x41u
 /** @} */
 
+/** @brief One entry in the non-reentrant Tx tick's dispatch order. */
+typedef struct
+{
+    PduIdType Id;  /**< Local Tx I-PDU handle. */
+    boolean Retry; /**< Capture the latest image after timeout callbacks. */
+    Com_ImageType Image; /**< Stable bytes and length borrowed by PduR. */
+} Com_TxDispatchType;
+
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h" /* IWYU pragma: keep */
 
@@ -398,7 +406,7 @@ static uint32 Com_SubmissionDelay(const Com_TxIPduConfigType *ipdu,
                                   Com_TxRequestType requests)
 {
 #if COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION == STD_OFF
-    if ((requests & COM_TX_REQUEST_EVENT) == 0u) {
+    if ((requests & COM_TX_EVENT_SOURCES) == 0u) {
         return 0u;
     }
 #else
@@ -407,24 +415,58 @@ static uint32 Com_SubmissionDelay(const Com_TxIPduConfigType *ipdu,
     return ipdu->MinimumDelayTicks;
 }
 
+#if COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_ON
+/**
+ * @brief Select the owner of a rejected submission for the next Tx tick.
+ * @see SWS_Com_00773, SWS_Com_00494, SWS_Com_00789
+ */
+static Com_TxRequestType Com_RetrySource(Com_TxRequestType requests)
+{
+    /* An initial event keeps its MDT eligibility even when a repetition
+     * becomes due during consecutive rejections. */
+    if ((requests & COM_TX_EVENT_SOURCES) != 0u) {
+        return COM_TX_RETRY_EVENT;
+    }
+    if ((requests & (COM_TX_REQUEST_REPETITION | COM_TX_RETRY_REPETITION)) !=
+        0u) {
+        return COM_TX_RETRY_REPETITION;
+    }
+    return COM_TX_RETRY_CYCLIC;
+}
+#endif /* COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_ON */
+
+/* Capture length and payload under the same TxIPdu lock. */
+static void Com_SnapshotTx(Com_ImageType *snapshot, const Com_ImageType *image)
+{
+    snapshot->Length = image->Length;
+    memcpy(snapshot->Data, image->Data, image->Length);
+}
+
 /**
  * @brief Commit an eligible snapshot before calling the synchronous route.
  * @see SWS_Com_00698, SWS_Com_00828, SWS_Com_00062
  */
-static void Com_SubmitTxIPdu(PduIdType id, Com_ImageType *snapshot)
+static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
 {
+    const PduIdType id = entry->Id;
     const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[id];
     Com_TxBufferType *buffer = &Com_TxBuffers[id];
-    const PduInfoType pdu = { snapshot->Data, NULL_PTR, snapshot->Length };
 
     /* A group stop or mode change during notification can revoke the batch. */
     SchM_Enter_Com_TxIPdu();
-    const Com_TxRequestType requests = buffer->ScheduledRequests;
+    Com_TxRequestType requests = buffer->ScheduledRequests;
     if (requests == COM_TX_REQUEST_NONE) {
         SchM_Exit_Com_TxIPdu();
         return;
     }
     buffer->ScheduledRequests = COM_TX_REQUEST_NONE;
+    if (entry->Retry) {
+        /* A callback can commit a replacement event. Serve it with the
+         * retry due now, once, using the latest data (SWS_Com_00773). */
+        requests |= buffer->PendingRequests;
+        buffer->PendingRequests = COM_TX_REQUEST_NONE;
+        Com_SnapshotTx(&entry->Image, &buffer->Image);
+    }
     if (!buffer->CycleStarted && (requests & COM_TX_REQUEST_CYCLIC) != 0u) {
         buffer->CycleStarted = TRUE;
         buffer->CycleTicks = buffer->Mode->PeriodTicks;
@@ -443,9 +485,15 @@ static void Com_SubmitTxIPdu(PduIdType id, Com_ImageType *snapshot)
         (requests & (COM_TX_REQUEST_EVENT | COM_TX_REQUEST_REPETITION)) != 0u) {
         buffer->Sequence.RepetitionTicks = buffer->Mode->RepetitionPeriodTicks;
     }
-    Com_ArmTxDeadline(id, FALSE);
+    /* A retry alone cannot start a new window after a late success or
+     * a switch to NONE (SWS_Com_00774, SWS_Com_00835). */
+    if ((requests & ~COM_TX_RETRIES) != 0u) {
+        Com_ArmTxDeadline(id, FALSE);
+    }
     SchM_Exit_Com_TxIPdu();
 
+    const PduInfoType pdu = { entry->Image.Data, NULL_PTR,
+                              entry->Image.Length };
     const Std_ReturnType result = PduR_ComTransmit(ipdu->PduRId, &pdu);
 
     SchM_Enter_Com_TxIPdu();
@@ -462,6 +510,12 @@ static void Com_SubmitTxIPdu(PduIdType id, Com_ImageType *snapshot)
         if (ipdu->ClearUpdateBit == COM_CLEAR_ON_TRANSMIT) {
             Com_ClearTxUpdateBits(id);
         }
+#if COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_ON
+    } else {
+        /* Keep writes made during dispatch. The next tick snapshots the
+         * latest length and bytes together (SWS_Com_00773). */
+        buffer->PendingRequests |= Com_RetrySource(requests);
+#endif /* COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_ON */
     }
     buffer->Submitting = FALSE;
     SchM_Exit_Com_TxIPdu();
@@ -469,7 +523,7 @@ static void Com_SubmitTxIPdu(PduIdType id, Com_ImageType *snapshot)
 
 /**
  * @brief Expire monitoring before merging due requests for each I-PDU.
- * @see SWS_Com_00392, SWS_Com_00812, SWS_Com_00478
+ * @see SWS_Com_00392, SWS_Com_00812, SWS_Com_00775, SWS_Com_00478
  */
 void Com_MainFunctionTx_Host(void)
 {
@@ -477,10 +531,9 @@ void Com_MainFunctionTx_Host(void)
         return;
     }
 
-    /* The non-reentrant scheduler freezes the entire tick before dispatch.
-     * A callback may trigger any I-PDU, regardless of its table position. */
-    static Com_ImageType batch[COM_TX_IPDU_COUNT];
-    static PduIdType pending[COM_TX_IPDU_COUNT];
+    /* Freeze eligible handles and ordinary images before notifications.
+     * Only retries need the data committed up to the point of dispatch. */
+    static Com_TxDispatchType batch[COM_TX_IPDU_COUNT];
     uint32 count = 0u;
 #if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
     static boolean expired[COM_TX_IPDU_COUNT];
@@ -499,10 +552,14 @@ void Com_MainFunctionTx_Host(void)
             --deadline->RemainingTicks;
         }
         if (timeout) {
-            /* Release postponed data in this same tick (SWS_Com_00812). */
+#if COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_ON
+            /* Expire old work before advancing this tick's cyclic slot
+             * (SWS_Com_00775). */
+            buffer->PendingRequests = COM_TX_REQUEST_NONE;
+#endif /* COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_ON */
             buffer->DelayTicks = 0u;
             if (buffer->Sequence.Remaining != 0u) {
-                Com_EndTxSequence(buffer);
+                Com_EndTxSequence(buffer, FALSE);
             }
         } else if (buffer->DelayTicks != 0u) {
             --buffer->DelayTicks;
@@ -518,10 +575,13 @@ void Com_MainFunctionTx_Host(void)
             buffer->PendingRequests != COM_TX_REQUEST_NONE) {
             buffer->ScheduledRequests = buffer->PendingRequests;
             buffer->PendingRequests = COM_TX_REQUEST_NONE;
-            pending[count] = (PduIdType)id;
+            Com_TxDispatchType *entry = &batch[count];
+            entry->Id = (PduIdType)id;
+            entry->Retry = (buffer->ScheduledRequests & COM_TX_RETRIES) != 0u;
+            if (!entry->Retry) {
+                Com_SnapshotTx(&entry->Image, &buffer->Image);
+            }
             ++count;
-            batch[id].Length = buffer->Image.Length;
-            memcpy(batch[id].Data, buffer->Image.Data, buffer->Image.Length);
         }
     }
     SchM_Exit_Com_TxIPdu();
@@ -534,8 +594,7 @@ void Com_MainFunctionTx_Host(void)
     }
 #endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
     for (uint32 i = 0u; i < count; ++i) {
-        const PduIdType id = pending[i];
-        Com_SubmitTxIPdu(id, &batch[id]);
+        Com_SubmitTxIPdu(&batch[i]);
     }
 }
 
@@ -563,7 +622,7 @@ static void Com_ConfirmTxAttempt(Com_TxBufferType *buffer,
     if (success && counts && sequence->Remaining != 0u) {
         --sequence->Remaining;
         if (sequence->Remaining == 0u) {
-            Com_EndTxSequence(buffer);
+            Com_EndTxSequence(buffer, FALSE);
         }
     }
 }

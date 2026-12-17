@@ -9,8 +9,10 @@ TX-01 至 TX-10 保留零最小发送间隔（MDT）、零重复、关闭 Retry 
 [MDT-01](../tests/acceptance/test_com_groups.c)验证零间隔基线。
 [MDT-02 至 MDT-08](../tests/acceptance/test_com_mdt.c)覆盖两种周期设置。
 [NT-01 至 NT-06][nt]验证重复发送与监控，含 MDT-06。[NT-07][exclude]检查更新位。
-自动重试尚待实现。
+[RET-01](../tests/unit/Com/test_com.c)验证关闭 Retry 时的拒绝行为。
+[RET-02 至 RET-06 和 INT-01 至 INT-05][ret]开启 Retry。
 
+[ret]: ../tests/acceptance/test_com_retry.c
 [nt]: ../tests/acceptance/test_com_n_times.c
 [exclude]: ../tests/acceptance/test_com_tx_modes.c
 
@@ -18,8 +20,9 @@ TX-01 至 TX-10 保留零最小发送间隔（MDT）、零重复、关闭 Retry 
 
 区分事件、周期、重复和重试请求。先处理监控到期，再合并可发送请求，
 每个 I-PDU 每拍最多调用一次 `PduR_ComTransmit`。
-在 `TxIPdu` 独占区内同时冻结数据和实际长度，退出后再调用回调和路由。
-回调可通过停止 I-PDU 撤销已冻结请求，新写入留到下一拍。[SWS_Com_00478][once]
+在 `TxIPdu` 独占区内同时冻结数据和实际长度，在区外执行回调和路由。
+回调可通过停止 I-PDU 撤销请求。普通发送使用回调前的快照。
+到期重试在回调后取快照，合入该 I-PDU 的新事件。[SWS_Com_00478][once]
 
 调用 PduR 前建立重复序列和监控状态。`CANIF_TX_OFFLINE_ACTIVE` 下
 [CanIf 可同步确认][inline]，处理返回值时保留已完成的确认结果。
@@ -55,8 +58,10 @@ Bus-off 导致的异步失败确认不计成功，也不触发 Retry。
 - 周期与重复发送重合时，成功确认只计一次。`MIXED` 下，事件替换后，在途纯周期帧仍可计入新序列。
   合并帧归属于它所服务的事件。
   仅凭 I-PDU 句柄无法区分数据版本。[SWS_Com_00494][retry]
-- 计划支持 Retry。开启后，提交同步返回非 `E_OK` 后，下一拍用最新提交的数据和长度重试。
-  连续拒绝可连续重试，保持重复周期和监控截止时间。关闭 Retry 后，重复序列仍按原间隔继续。
+- 开启 Retry 后，若提交同步返回非 `E_OK`，下一拍使用最新提交的数据和长度重试。
+  连续重试保留原请求的 MDT 适用性、重复周期和监控截止时间。
+  新事件取消旧序列的剩余重复发送。即使随后切换模式取消新事件，已有重试仍然保留。
+  关闭 Retry 后，重复序列仍按原间隔继续。
   [SWS_Com_00773][retry]、[SWS_Com_00774][retry]
 
 ## 超时监控与状态切换
@@ -82,7 +87,7 @@ Bus-off 导致的异步失败确认不计成功，也不触发 Retry。
 
 每拍调用一次 `Com_MainFunctionTx_Host`，记录提交时刻、返回值、确认和超时回调。
 默认关闭 Retry 并为序列留足监控时间，另有约定的用例除外。
-RET-02 至 RET-06 和联合用例开启 Retry。复用[主机路由](../config/host-three/src/Com_Cfg.c)。
+复用[主机路由](../config/host-three/src/Com_Cfg.c)。
 FD 重复发送使用独立的无更新位配置。
 
 | 编号 | 预期结果 |

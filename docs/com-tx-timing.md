@@ -10,8 +10,10 @@ and Retry off. [MDT-01](../tests/acceptance/test_com_groups.c) checks this
 baseline. [MDT-02 through MDT-08](../tests/acceptance/test_com_mdt.c)
 exercise both cyclic settings. [NT-01 through NT-06][nt] cover repetitions
 and deadlines, including MDT-06. [NT-07][exclude] checks update bits.
-Automatic retry remains pending.
+[RET-01](../tests/unit/Com/test_com.c) checks rejection with Retry off.
+[RET-02 through RET-06 and INT-01 through INT-05][ret] enable Retry.
 
+[ret]: ../tests/acceptance/test_com_retry.c
 [nt]: ../tests/acceptance/test_com_n_times.c
 [exclude]: ../tests/acceptance/test_com_tx_modes.c
 
@@ -21,8 +23,9 @@ Keep event, cyclic, repetition and retry requests distinct until dispatch.
 Advance deadlines first, then merge eligible requests into at most one
 `PduR_ComTransmit` per I-PDU per Tx tick. Freeze bytes and actual length
 together under `TxIPdu`. Release the lock before callbacks and routing.
-A callback can revoke a frozen request by stopping its I-PDU. New writes
-take effect on the next tick. [SWS_Com_00478][once]
+A callback can revoke a request by stopping its I-PDU. Ordinary sends use
+the pre-callback snapshot. A due retry takes its snapshot after callbacks
+and includes any new event for that I-PDU. [SWS_Com_00478][once]
 
 Establish any sequence and deadline before calling PduR.
 [CanIf can confirm inline][inline] in `CANIF_TX_OFFLINE_ACTIVE`. Apply the
@@ -69,9 +72,11 @@ deferred from tick 10 to 12 still has its next due time at 20.
   A merged frame belongs to the event it served.
   The I-PDU handle cannot identify the payload version.
   [SWS_Com_00494][retry]
-- Planned Retry behavior. Each synchronous return other than `E_OK` schedules a
+- With Retry enabled, each synchronous return other than `E_OK` schedules a
   retry for the next Tx tick with the latest committed bytes and length.
-  Preserve the repetition schedule and deadline.
+  Preserve the original MDT eligibility, repetition schedule and deadline.
+  A replacement event cancels old repetitions but preserves a pending retry
+  even if a mode switch then cancels the new event.
   With Retry off, the sequence continues at its normal interval.
   [SWS_Com_00773][retry], [SWS_Com_00774][retry]
 
@@ -105,8 +110,7 @@ The host adopts these interpretations where rules overlap.
 
 Observe submission ticks, return values, confirmations and timeout callbacks.
 Use one `Com_MainFunctionTx_Host` call per tick. Unless specified, disable
-Retry and allow enough time for the sequence to complete. Enable Retry for
-RET-02 through RET-06 and the joint cases.
+Retry and allow enough time for the sequence to complete.
 Use [the existing host routes](../config/host-three/src/Com_Cfg.c).
 For FD repetitions use a separate configuration without update bits.
 

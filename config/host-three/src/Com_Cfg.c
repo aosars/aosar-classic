@@ -504,13 +504,13 @@ static const Com_TxModeConfigType Com_PageCycle = {
 };
 #endif /* AOSAR_HOST_TX_N_TIMES == STD_ON */
 #if AOSAR_HOST_TX_MODES == STD_ON || AOSAR_HOST_TX_MDT == STD_ON || \
-    AOSAR_HOST_TX_N_TIMES == STD_ON
+    AOSAR_HOST_TX_N_TIMES == STD_ON || AOSAR_HOST_TX_RETRY == STD_ON
 static const Com_TxModeConfigType Com_Silent = { .Mode = COM_NONE };
 static const Com_FilterType Com_CommandEnabled = {
     .Algorithm = COM_FILTER_MASKED_NEW_EQUALS_X,
     .Params.Masked = { .Mask = 0xFF, .X = 2 },
 };
-#endif /* Host transmit mode, MDT or N-Times variant */
+#endif /* Host transmit mode or timing variant */
 #if AOSAR_HOST_TX_MODES == STD_ON
 static const Com_FilterType Com_RecordEnabled = {
     .Algorithm = COM_FILTER_NEW_IS_WITHIN,
@@ -532,7 +532,10 @@ static const Com_FilterType Com_Alternate = {
 
 const Com_TxIPduConfigType Com_TxIPdus[] = {
     [ComConf_ComIPdu_Command] = {
-#if AOSAR_HOST_TX_N_TIMES == STD_ON
+#if AOSAR_HOST_TX_RETRY == STD_ON
+        .MinimumDelayTicks = 3u,
+#endif /* AOSAR_HOST_TX_RETRY == STD_ON */
+#if AOSAR_HOST_TX_N_TIMES == STD_ON || AOSAR_HOST_TX_RETRY == STD_ON
         .ModeTrue = { .Mode = COM_MIXED, .PeriodTicks = 4u,
                       .RepetitionPeriodTicks = 2u, .NumberOfRepetitions = 2u },
         .ModeFalse = &Com_Silent,
@@ -543,16 +546,19 @@ const Com_TxIPduConfigType Com_TxIPdus[] = {
 #elif AOSAR_HOST_TX_MODES == STD_ON
         .ModeTrue = { .Mode = COM_MIXED, .PeriodTicks = 3u, .OffsetTicks = 2u },
         .ModeFalse = &Com_Silent,
-#endif /* AOSAR_HOST_TX_N_TIMES == STD_ON */
+#endif /* N-Times or Retry variant */
         .Layout = { .Length = 3u, .FirstRef = 0u, .SignalCount = 3u },
         .PduRId = PduRConf_PduRSrcPdu_Command,
-#if AOSAR_HOST_TX_N_TIMES == STD_ON
+#if AOSAR_HOST_TX_RETRY == STD_ON
+        .FirstTimeoutTicks = 12u,
+        .TimeoutTicks = 12u,
+#elif AOSAR_HOST_TX_N_TIMES == STD_ON
         .FirstTimeoutTicks = 8u,
         .TimeoutTicks = 7u,
 #else
         .FirstTimeoutTicks = 5u,
         .TimeoutTicks = 3u,
-#endif /* AOSAR_HOST_TX_N_TIMES == STD_ON */
+#endif /* AOSAR_HOST_TX_RETRY == STD_ON */
     },
     [ComConf_ComIPdu_FdPageTx] = {
 #if AOSAR_HOST_TX_N_TIMES == STD_ON
@@ -576,7 +582,7 @@ const Com_TxIPduConfigType Com_TxIPdus[] = {
 #if AOSAR_HOST_TX_N_TIMES == STD_ON
         .ModeTrue = { .Mode = COM_DIRECT, .RepetitionPeriodTicks = 2u,
                       .NumberOfRepetitions = 1u },
-#elif AOSAR_HOST_TX_MDT == STD_ON
+#elif AOSAR_HOST_TX_MDT == STD_ON || AOSAR_HOST_TX_RETRY == STD_ON
         .MinimumDelayTicks = 3u,
 #elif AOSAR_HOST_TX_MODES == STD_ON
         .ModeTrue = { .Mode = COM_DIRECT },
@@ -589,7 +595,12 @@ const Com_TxIPduConfigType Com_TxIPdus[] = {
 #endif /* AOSAR_HOST_TX_N_TIMES == STD_OFF */
     },
     [ComConf_ComIPdu_FdData] = {
-#if AOSAR_HOST_TX_N_TIMES == STD_ON
+#if AOSAR_HOST_TX_RETRY == STD_ON
+        .MinimumDelayTicks = 3u,
+        .ModeTrue = { .Mode = COM_DIRECT, .RepetitionPeriodTicks = 5u,
+                      .NumberOfRepetitions = 2u },
+        .ModeFalse = &Com_Silent,
+#elif AOSAR_HOST_TX_N_TIMES == STD_ON
         .MinimumDelayTicks = 3u,
         .ModeTrue = { .Mode = COM_DIRECT, .RepetitionPeriodTicks = 2u,
                       .NumberOfRepetitions = 2u },
@@ -599,17 +610,20 @@ const Com_TxIPduConfigType Com_TxIPdus[] = {
 #elif AOSAR_HOST_TX_MODES == STD_ON
         .ModeTrue = { .Mode = COM_DIRECT },
         .ModeFalse = &Com_Silent,
-#endif /* AOSAR_HOST_TX_N_TIMES == STD_ON */
+#endif /* AOSAR_HOST_TX_RETRY == STD_ON */
         .Layout = { .Length = 64u, .FirstRef = 3u, .SignalCount = 15u },
         .PduRId = PduRConf_PduRSrcPdu_FdData,
-#if AOSAR_HOST_TX_N_TIMES == STD_ON
+#if AOSAR_HOST_TX_RETRY == STD_ON
+        .FirstTimeoutTicks = 17u,
+        .TimeoutTicks = 17u,
+#elif AOSAR_HOST_TX_N_TIMES == STD_ON
         .FirstTimeoutTicks = 10u,
         .TimeoutTicks = 11u,
 #else
         .ClearUpdateBit = COM_CLEAR_ON_CONFIRMATION,
         .FirstTimeoutTicks = 5u,
         .TimeoutTicks = 3u,
-#endif /* AOSAR_HOST_TX_N_TIMES == STD_ON */
+#endif /* AOSAR_HOST_TX_RETRY == STD_ON */
     }
 };
 
@@ -687,9 +701,9 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
             .Type = COM_UINT16,
         },
         .TransferProperty = COM_TRIGGERED,
-#if AOSAR_HOST_TX_N_TIMES == STD_OFF
+#if AOSAR_HOST_TX_N_TIMES == STD_OFF && AOSAR_HOST_TX_RETRY == STD_OFF
         .HasUpdateBit = TRUE, .UpdateBitPosition = 0u,
-#endif /* AOSAR_HOST_TX_N_TIMES == STD_OFF */
+#endif /* Neither N-Times nor Retry variant */
         .HasInvalidValue = TRUE, .InvalidValue = 0xFFEu,
     },
     [ComConf_ComSignal_FdTagTx - COM_RX_SIGNAL_COUNT] = {
@@ -711,9 +725,9 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
     },
     [ComConf_ComSignal_CommandState - COM_RX_SIGNAL_COUNT] = {
 #if AOSAR_HOST_TX_MODES == STD_ON || AOSAR_HOST_TX_MDT == STD_ON || \
-    AOSAR_HOST_TX_N_TIMES == STD_ON
+    AOSAR_HOST_TX_N_TIMES == STD_ON || AOSAR_HOST_TX_RETRY == STD_ON
         .Filter = &Com_CommandEnabled,
-#endif /* Host transmit mode, MDT or N-Times variant */
+#endif /* Host transmit mode or timing variant */
         .Layout = {
             .BitPosition = 0u, .BitSize = 4u,
             .Endianness = COM_LITTLE_ENDIAN,
@@ -860,10 +874,10 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
             .Type = COM_UINT8, .InitialValue = 0u,
         },
         .TransferProperty = COM_TRIGGERED,
-#if AOSAR_HOST_TX_N_TIMES == STD_OFF
+#if AOSAR_HOST_TX_N_TIMES == STD_OFF && AOSAR_HOST_TX_RETRY == STD_OFF
         .HasUpdateBit = TRUE,
         .UpdateBitPosition = 503u,
-#endif /* AOSAR_HOST_TX_N_TIMES == STD_OFF */
+#endif /* Neither N-Times nor Retry variant */
 #if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
         .TimeoutNotification = &Com_FdByteTimeout,
 #endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
