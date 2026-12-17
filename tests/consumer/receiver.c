@@ -148,6 +148,18 @@ int receiver_start(void)
         fputs("Unexpected initial signal values\n", stderr);
         return 1;
     }
+    const Can_HwType stream = { AOSAR_CAN_FD_FLAG | 0x423u, 0u,
+                                CANIF_CONTROLLER_ID };
+    uint8 bytes[] = { 0x80u, 0x11u, 0u };
+    const PduInfoType packet = { bytes, NULL_PTR, sizeof(bytes) };
+    uint32 size = sizeof(block);
+    CanIf_RxIndication(&stream, &packet);
+    Com_MainFunctionRx_Host();
+    if (Com_ReceiveDynSignal(ComConf_ComSignal_FdStream, block, &size) !=
+            E_OK ||
+        size != 2u || block[0] != 0x11u || block[1] != 0u) {
+        return 1;
+    }
     return 0;
 }
 
@@ -240,6 +252,16 @@ int receiver_send_fd(void)
         if (frame.Data[i] != expected[i]) {
             return 1;
         }
+    }
+    if (Com_SendDynSignal(ComConf_ComSignal_FdStreamTx, expected, 11u) !=
+        E_OK) {
+        return 1;
+    }
+    Com_MainFunctionTx_Host();
+    if (!Aosar_HostCanComplete(&frame) ||
+        frame.CanId != (AOSAR_CAN_FD_FLAG | 0x423u) || frame.Length != 12u ||
+        frame.Data[0] != 0x80u || frame.Data[4] != expected[3]) {
+        return 1;
     }
     return 0;
 }

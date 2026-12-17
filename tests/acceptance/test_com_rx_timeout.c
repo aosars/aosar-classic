@@ -387,6 +387,7 @@ static void test_value_independent_filter_configuration(void)
     static const Com_ArrayConfigType array = { .Length = 7u };
     const Com_SignalConfigType fields[] = {
         { 0u, 0u, COM_OPAQUE, COM_UINT8_N, 0u, &array },
+        { 0u, 0u, COM_OPAQUE, COM_UINT8_DYN, 0u, &array },
         { 0u, 32u, COM_LITTLE_ENDIAN, COM_FLOAT32, 0u, NULL_PTR },
         { 0u, 64u, COM_LITTLE_ENDIAN, COM_FLOAT64, 0u, NULL_PTR }
     };
@@ -411,6 +412,68 @@ static void test_value_independent_filter_configuration(void)
         filter.Params.EveryN.Offset = 2u;
         TEST_ASSERT_FALSE(Com_ValidateRxFilter(&fields[i], &filter));
     }
+}
+
+static void test_dynamic_reception(void)
+{
+    const Com_SignalIdType id = ComConf_ComSignal_FdStream;
+    const PduIdType ipdu = ComConf_ComIPdu_FdStreamIPdu;
+    uint8 data[65] = { 0x80u, 0xDEu, 0xADu, 0u };
+    const uint8 fallback[] = { 0xFFu, 0u, 0xFFu };
+    PduInfoType pdu = { data, NULL_PTR, 4u };
+    uint32 size = 4u;
+    uint8 out[4];
+
+    /* A longer value with the invalid prefix is still valid. */
+    Com_RxIndication(ipdu, &pdu);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveDynSignal(id, out, &size));
+    TEST_ASSERT_EQUAL_UINT32(1u, size);
+    TEST_ASSERT_EQUAL_HEX8(0xAAu, out[0]);
+    pdu.SduLength = 0u;
+    Com_RxIndication(ipdu, &pdu);
+    pdu.SduLength = sizeof(data);
+    Com_RxIndication(ipdu, &pdu);
+    tick(1u);
+    memset(out, 0x55, sizeof(out));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Com_ReceiveDynSignal(id, out, &size));
+    TEST_ASSERT_EQUAL_UINT32(3u, size);
+    TEST_ASSERT_EACH_EQUAL_HEX8(0x55u, out, sizeof(out));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveDynSignal(id, out, &size));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(&data[1], out, 3u);
+
+    /* Exact invalid match replaces both the length and bytes. */
+    pdu.SduLength = 3u;
+    Com_RxIndication(ipdu, &pdu);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveDynSignal(id, out, &size));
+    TEST_ASSERT_EQUAL_UINT32(1u, size);
+    TEST_ASSERT_EQUAL_HEX8(0xAAu, out[0]);
+    data[0] = 0u;
+    pdu.SduLength = 1u;
+    Com_RxIndication(ipdu, &pdu);
+    tick(2u);
+    size = sizeof(out);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveDynSignal(id, out, &size));
+    TEST_ASSERT_EQUAL_UINT32(3u, size);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(fallback, out, size);
+
+    data[0] = 0x80u;
+    Com_RxIndication(ipdu, &pdu);
+    Com_IpduGroupStop(vehicle);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
+                            Com_ReceiveDynSignal(id, out, &size));
+    TEST_ASSERT_EQUAL_UINT32(3u, size);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(fallback, out, size);
+#if COM_DEV_ERROR_DETECT == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
+                            Com_ReceiveSignal(id, out));
+    TEST_ASSERT_EQUAL_UINT8(
+        COM_SERVICE_NOT_AVAILABLE,
+        Com_ReceiveDynSignal(ComConf_ComSignal_FdBlock, out, &size));
+    TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
+                            Com_ReceiveDynSignal(id, out, NULL_PTR));
+#endif /* COM_DEV_ERROR_DETECT == STD_OFF */
 }
 
 static void test_fixed_array_reception(void)
@@ -948,6 +1011,7 @@ int main(void)
     RUN_TEST(test_boolean_filter_configuration);
     RUN_TEST(test_boolean_filters);
     RUN_TEST(test_value_independent_filter_configuration);
+    RUN_TEST(test_dynamic_reception);
     RUN_TEST(test_fixed_array_reception);
     RUN_TEST(test_float_filters);
     RUN_TEST(test_signed_filters);

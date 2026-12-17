@@ -112,6 +112,11 @@ FD 数据段 2 Mbit/s。仅将数据段改为 4 Mbit/s 可在线完成。切到 
 用 `COM_ARRAY_VALUE` 引用等长 `uint8` 数组。初值和超时替代值默认全零，无效值须显式配置。
 `COM_RX_ARRAY_BYTES` 按立即接收数组一份、延迟接收数组两份计算总字节数。
 
+`COM_UINT8_DYN` 每份按 `Array.Length` 上限预留。每个 I-PDU 至多有一个动态信号，
+按字节对齐，使用 `COM_OPAQUE`，位于其他字段和所有更新位之后。
+主机 CAN 发送路由须保留至少一个前缀字节，确保动态部分为空时载荷仍非空。
+初值、无效值和替代值可短于上限，省略的初值或替代值长度为零。
+
 [filter-limits]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=153
 [processing]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=160
 

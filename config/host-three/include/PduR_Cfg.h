@@ -20,7 +20,7 @@
 #endif /* !defined(PDUR_DEV_ERROR_DETECT) */
 
 /** @brief PduR inputs selected by LSduR. */
-#define PDUR_RX_ROUTE_COUNT                8u
+#define PDUR_RX_ROUTE_COUNT                9u
 #define PduRConf_PduRSrcPdu_MotionRoute    1u
 #define PduRConf_PduRSrcPdu_StatusRoute    0u
 #define PduRConf_PduRSrcPdu_BatteryRoute   2u
@@ -29,12 +29,15 @@
 #define PduRConf_PduRSrcPdu_ExtGroupRoute  5u
 #define PduRConf_PduRSrcPdu_ExtWindowRoute 6u
 #define PduRConf_PduRSrcPdu_ExtNodeRoute   7u
+#define PduRConf_PduRSrcPdu_FdStreamRoute  8u
 
 /** @brief Direct transmit routes and local confirmation handles. */
-#define PDUR_TX_ROUTE_COUNT          2u
-#define PduRConf_PduRSrcPdu_Command  0u
-#define PduRConf_PduRSrcPdu_FdData   1u
-#define PduRConf_PduRDestPdu_Command 1u
-#define PduRConf_PduRDestPdu_FdData  0u
+#define PDUR_TX_ROUTE_COUNT           3u
+#define PduRConf_PduRSrcPdu_Command   0u
+#define PduRConf_PduRSrcPdu_FdData    1u
+#define PduRConf_PduRSrcPdu_FdStream  2u
+#define PduRConf_PduRDestPdu_Command  1u
+#define PduRConf_PduRDestPdu_FdData   0u
+#define PduRConf_PduRDestPdu_FdStream 2u
 
 #endif /* PDUR_CFG_H */

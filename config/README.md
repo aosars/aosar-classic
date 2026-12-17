@@ -25,13 +25,14 @@ The [route test](../tests/integration/test_config_rx.c) injects each base ID
 or lower bound. If another rule wins there, choose a test ID unique to the route.
 
 The default ECU is ungrouped. In [host-three](host-three/src/Com_Cfg.c),
-`VehicleRx` controls `BatteryIPdu` and `FdTailIPdu`. `BatteryRx` also owns
-`BatteryIPdu`. `VehicleTx` controls `Command` and `FdData`. `DiagnosticTx` also
-owns `FdData`. [Start the required groups](../docs/com-groups.md#group-control)
+`VehicleRx` controls `BatteryIPdu`, `FdTailIPdu` and `FdStreamIPdu`.
+`VehicleTx` controls `Command`, `FdData` and `FdStreamTx`.
+`BatteryRx` also owns `BatteryIPdu` and `DiagnosticTx` shares `FdData`.
+[Start the required groups](../docs/com-groups.md#group-control)
 after `Com_Init`.
 
-The default ECU uses `COM_IMMEDIATE` throughout. On `host-three`, only
-`BatteryIPdu` and `FdTailIPdu` use `COM_DEFERRED`. Call `Com_MainFunctionRx_Host`
+The default ECU uses `COM_IMMEDIATE` throughout. On `host-three`, members
+of `VehicleRx` use `COM_DEFERRED`. Call `Com_MainFunctionRx_Host`
 every 10 ms to publish their data and advance reception deadlines.
 
 On `host-three`, all ones indicate invalid data for `CommandValue` and
@@ -51,6 +52,11 @@ Com I-PDU. A receive-only ECU can omit all transmit tables.
 | `host` | Limit | `0x322` | 2 | `LimitValue` |
 | `host-three` | Command | `0x421` | 1 | `CommandByte` |
 | `host-three` | FdData | `0x422` (FD) | 1 | `FdByte` |
+| `host-three` | FdStreamTx | `0x423` (FD) | 1 | `FdStreamTx` |
+
+On `0x423`, bit 7 of the one-byte prefix is the update bit.
+`FdStreamTx` and `FdStream` start at byte 1 and hold up to 63 bytes.
+The received length includes CAN FD padding.
 
 In `host-three`, `FdByte` occupies byte 63. Bit 503 (mask `0x80` in byte 62)
 is its [update bit](../docs/tx-contract.md#transmit-update-bits). Successful
@@ -187,8 +193,8 @@ Each receive I-PDU needs at least one individual signal.
 Signal groups remain unsupported. `FirstRef` and `SignalCount` select a range in
 `Com_RxSignalRefs`. Each handle appears once and indexes its definition
 and value independently of list order. The
-[host-three ECU](host-three/src/Com_Cfg.c) has eight Rx I-PDUs and 25 signals.
-Its standard FD routes reuse Classical CAN IDs with `AOSAR_CAN_FD_FLAG` set.
+[host-three ECU](host-three/src/Com_Cfg.c) has nine Rx I-PDUs and 26 signals.
+Two FD routes reuse Classical CAN IDs with `AOSAR_CAN_FD_FLAG` set.
 ID `0x123` requires at least four bytes and maps byte 3 to `FdStatusByte`.
 ID `0x456` requires 64 bytes. Bytes 62–63 hold little-endian `FdTailValue`.
 Byte 59 carries the unmonitored `FdCounter`. Byte 60 carries `FdSample`
@@ -205,7 +211,8 @@ with update bit 495 in byte 61. See [Rx deadlines](../docs/com-groups.md).
   Use `COM_OPAQUE` and a byte-aligned start bit.
 - Use [sawtooth numbering][bits]. Little endian starts at the least significant
   bit, big endian at the most significant. Check every occupied bit against
-  the I-PDU length. CFG-03 also requires all bits to fit within `minLength`.
+  the I-PDU length. CFG-03 checks fixed fields and the dynamic start
+  offset against `minLength`.
 - Use `SduLength` to update only complete signals ([SWS_Com_00574][partial]).
   Others retain their last or initial value. [Com_ReceiveSignal][read] copies
   the configured type into a matching, aligned caller buffer.

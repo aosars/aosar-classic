@@ -140,6 +140,13 @@ Omitted initial and substitute values default to zero. Invalidation
 requires explicit bytes. Size `COM_RX_ARRAY_BYTES` for one copy per
 immediate array and two per deferred array.
 
+For `COM_UINT8_DYN`, reserve the maximum `Array.Length` for each copy.
+Place one byte-aligned `COM_OPAQUE` tail after all fields and update bits.
+On host CAN Tx routes, reserve at least one prefix byte so an empty tail
+still produces a nonempty payload.
+Initial, invalid and substitute values may be shorter. Omitted initial
+and substitute values have length zero.
+
 [filter-limits]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=153
 [processing]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=160
 

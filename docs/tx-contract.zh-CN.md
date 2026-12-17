@@ -25,6 +25,16 @@ Com 只打包低 10 位，越界写入不改变 I-PDU。
 `COM_OPAQUE` 按内存顺序逐字节复制。
 对 `UINT8_N`，`Com_SendSignal` 在返回前复制 `ComSignalLength` 个字节，报文中不附加长度。
 
+`Com_SendDynSignal` 接受 0 到 `ComSignalLength` 字节。超长返回 `E_NOT_OK`，
+保留缓冲区和触发状态。调度器与 `Com_TriggerTransmit` 使用固定前缀长度加最近写入长度，
+首次写入前采用配置初值的长度。
+
+9 字节 I-PDU 在 CAN FD 上占 12 字节，直接接收时包含 3 个填充字节。
+需要精确保留长度时，应选择 DLC 能直接表示的总长度，或在主机范围外使用
+[IpduM 多 PDU 映射][dynamic]。
+
+[dynamic]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=66
+
 [float]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=25
 
 1. [`Com_SendSignal`][send] 返回 `E_OK` 表示 Com 接受更新。

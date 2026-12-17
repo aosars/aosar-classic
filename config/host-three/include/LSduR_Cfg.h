@@ -23,7 +23,7 @@
 #define LSDUR_NM_ROUTE_COUNT 2u
 
 /** @brief LSduR inputs selected by CanIf. */
-#define LSDUR_RX_ROUTE_COUNT                       8u
+#define LSDUR_RX_ROUTE_COUNT                       9u
 #define LSduRConf_LSduRPathSourcePdu_VehicleStatus 1u
 #define LSduRConf_LSduRPathSourcePdu_WheelData     2u
 #define LSduRConf_LSduRPathSourcePdu_BatteryData   0u
@@ -32,12 +32,15 @@
 #define LSduRConf_LSduRPathSourcePdu_ExtGroup      5u
 #define LSduRConf_LSduRPathSourcePdu_ExtWindow     6u
 #define LSduRConf_LSduRPathSourcePdu_ExtNode       7u
+#define LSduRConf_LSduRPathSourcePdu_FdStreamRx    8u
 
 /** @brief Direct transmit routes and local confirmation handles. */
-#define LSDUR_TX_ROUTE_COUNT                      2u
-#define LSduRConf_LSduRPathSourcePdu_Command      0u
-#define LSduRConf_LSduRPathSourcePdu_FdData       1u
-#define LSduRConf_LSduRPathDestinationPdu_Command 1u
-#define LSduRConf_LSduRPathDestinationPdu_FdData  0u
+#define LSDUR_TX_ROUTE_COUNT                       3u
+#define LSduRConf_LSduRPathSourcePdu_Command       0u
+#define LSduRConf_LSduRPathSourcePdu_FdData        1u
+#define LSduRConf_LSduRPathSourcePdu_FdStream      2u
+#define LSduRConf_LSduRPathDestinationPdu_Command  1u
+#define LSduRConf_LSduRPathDestinationPdu_FdData   0u
+#define LSduRConf_LSduRPathDestinationPdu_FdStream 2u
 
 #endif /* LSDUR_CFG_H */

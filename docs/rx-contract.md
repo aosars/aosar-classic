@@ -135,6 +135,13 @@ so signed zeros and distinct NaN payloads remain distinguishable.
 For `UINT8_N`, match all bytes and copy only complete arrays. Deferred
 reception owns a separate copy until publication. A zero-length signal
 qualifies when its start offset is at or before the received end.
+
+For `UINT8_DYN`, subtract the start byte offset from `SduLength`.
+Ignore the tail if the prefix is incomplete or the result exceeds capacity.
+An empty tail is valid. Compare length and bytes for invalidation.
+`Com_ReceiveDynSignal` returns the published length even when the output
+is too small. In that case it returns `E_NOT_OK` and copies no bytes.
+
 With detection off, an invalid or uninitialized direct read returns
 `COM_SERVICE_NOT_AVAILABLE` without writing output.
 Closing host ingress leaves signals readable. Under the
@@ -149,7 +156,7 @@ suppresses the normal callback and preserves published and pending data.
 The shared deadline reloads on I-PDU reception. A miss does not reload
 the signal's independent deadline.
 
-For `FLOAT32`, `FLOAT64` and `UINT8_N`, [SWS_Com_CONSTR_00380][filter-types]
+For `FLOAT32`, `FLOAT64`, `UINT8_N` and `UINT8_DYN`, [SWS_Com_CONSTR_00380][filter-types]
 allows only `ALWAYS`, `NEVER` and `ONE_EVERY_N`.
 For `BOOLEAN`, [SWS_Com_CONSTR_00439][filter-types] permits six algorithms.
 Configuration rejects `NEW_IS_WITHIN` and `NEW_IS_OUTSIDE` for this type,

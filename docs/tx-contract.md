@@ -32,6 +32,17 @@ Little and big endian use the same bit mapping as equal-width integers.
 For `UINT8_N`, `Com_SendSignal` copies exactly `ComSignalLength` bytes
 before returning. The payload carries no length prefix.
 
+`Com_SendDynSignal` accepts 0 to `ComSignalLength` bytes. A larger write
+returns `E_NOT_OK` without changing the buffer or trigger. The scheduler
+and `Com_TriggerTransmit` use the prefix size plus the last accepted
+length, initially the configured initial length.
+
+A 9-byte I-PDU occupies 12 bytes on CAN FD. Direct reception includes
+all three padding bytes. For exact lengths, choose a representable total
+or use [IpduM Multi-PDU Mapping][dynamic] outside this host profile.
+
+[dynamic]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=66
+
 [float]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=25
 
 1. [`Com_SendSignal`][send] returns `E_OK` when Com accepts the update.

@@ -149,7 +149,7 @@ static inline boolean Com_ValidateRxFilter(const Com_SignalConfigType *signal,
                                            const Com_RxFilterType *filter)
 {
     /* SWS_Com_CONSTR_00380 permits only value-independent filters. */
-    if ((Com_IsFloat(signal->Type) || signal->Type == COM_UINT8_N) &&
+    if ((Com_IsFloat(signal->Type) || Com_IsArray(signal->Type)) &&
         filter->Algorithm != COM_FILTER_ALWAYS &&
         filter->Algorithm != COM_FILTER_NEVER &&
         filter->Algorithm != COM_FILTER_ONE_EVERY_N) {
@@ -302,7 +302,7 @@ Com_ValidateRxPolicy(Com_SignalIdType id, PduLengthType length, uint8 *occupied)
 #endif /* COM_RX_TIMEOUT_DEM == STD_ON */
     if (policy->Action == COM_RX_SUBSTITUTE) {
         const Com_SignalConfigType *signal = &Com_RxSignalConfigs[id];
-        return signal->Type == COM_UINT8_N
+        return Com_IsArray(signal->Type)
                    ? policy->SubstituteValue == 0u
                    : Com_ValueFits(signal, policy->SubstituteValue);
     }
@@ -338,6 +338,7 @@ static inline boolean Com_ValidateRxIPdu(const Com_RxIPduConfigType *config,
 {
     const Com_IPduConfigType *ipdu = &config->Layout;
     uint8 occupied[COM_MAX_IPDU_LENGTH] = { 0u };
+    boolean hasDynamic = FALSE;
 #if COM_RX_DM == STD_ON
     boolean monitored = FALSE;
 #endif /* COM_RX_DM == STD_ON */
@@ -360,7 +361,8 @@ static inline boolean Com_ValidateRxIPdu(const Com_RxIPduConfigType *config,
         }
 
         const Com_SignalConfigType *signal = &Com_RxSignalConfigs[id];
-        if (!Com_ReserveSignal(signal, limit, occupied)) {
+        if (!Com_ReserveIPduSignal(signal, limit, ipdu->Length, &hasDynamic,
+                                   occupied)) {
             return FALSE;
         }
 #if COM_RX_FILTER == STD_ON
@@ -385,7 +387,7 @@ static inline boolean Com_ValidateRxIPdu(const Com_RxIPduConfigType *config,
             return FALSE;
         }
 #endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
-        if (signal->Type == COM_UINT8_N) {
+        if (Com_IsArray(signal->Type)) {
             const uint32 bytes =
                 Com_RxArraySize(signal->Array, config->SignalProcessing);
             if (bytes > COM_RX_ARRAY_BYTES - state->ArrayBytes) {

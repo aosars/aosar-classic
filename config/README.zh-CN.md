@@ -20,11 +20,11 @@
 若该 ID 优先命中其他规则，应为这条路由选取能单独命中的测试 ID。
 
 默认 ECU 未分组。[host-three](host-three/src/Com_Cfg.c) 中，`VehicleRx` 控制
-`BatteryIPdu` 和 `FdTailIPdu`，`BatteryRx` 也包含 `BatteryIPdu`。
-`VehicleTx` 控制 `Command` 和 `FdData`，`DiagnosticTx` 也包含 `FdData`。
+`BatteryIPdu`、`FdTailIPdu` 和 `FdStreamIPdu`，`BatteryRx` 也包含 `BatteryIPdu`。
+`VehicleTx` 控制 `Command`、`FdData` 和 `FdStreamTx`，`DiagnosticTx` 也包含 `FdData`。
 在 `Com_Init` 后[启动所需组](../docs/com-groups.zh-CN.md#分组控制)。
 
-默认 ECU 全部采用 `COM_IMMEDIATE`。`host-three` 仅对 `BatteryIPdu` 和 `FdTailIPdu`
+默认 ECU 全部采用 `COM_IMMEDIATE`。`host-three` 对 `VehicleRx` 成员
 采用 `COM_DEFERRED`。每 10 ms 调用 `Com_MainFunctionRx_Host` 更新延迟信号并推进接收超时计时。
 
 `host-three` 的 `CommandValue` 和 `FdByte` 发送时用全 1 表示无效值。
@@ -42,6 +42,10 @@
 | `host` | Limit | `0x322` | 2 | `LimitValue` |
 | `host-three` | Command | `0x421` | 1 | `CommandByte` |
 | `host-three` | FdData | `0x422` (FD) | 1 | `FdByte` |
+| `host-three` | FdStreamTx | `0x423` (FD) | 1 | `FdStreamTx` |
+
+`0x423` 收发共用一字节前缀，位 7 为更新位。`FdStreamTx` 和 `FdStream`
+从字节 1 开始，最多 63 字节。接收长度包含 CAN FD 填充。
 
 `host-three` 的 `FdByte` 位于字节 63，其[更新位](../docs/tx-contract.zh-CN.md#发送更新位)
 为第 503 位（字节 62 的 `0x80`），成功确认后清零。默认 ECU 未配置发送更新位。
@@ -152,8 +156,8 @@ ECU 校验器核对跨层路径覆盖，各模块检查本层引用。
 [ECUC_Com_00518][refs] 允许一个 I-PDU 引用零个或多个信号。主机要求每个接收 I-PDU
 至少有一个独立信号，不支持信号组。`FirstRef` 和 `SignalCount` 指定
 `Com_RxSignalRefs` 中的引用范围。每个句柄恰好出现一次，按句柄索引定义和值，与引用顺序无关。
-[host-three 配置](host-three/src/Com_Cfg.c)有八个接收 I-PDU 和 25 个信号。
-标准 FD 路由与经典帧共用 ID，通过 `AOSAR_CAN_FD_FLAG` 区分。`0x123` 至少需要 4 字节，
+[host-three 配置](host-three/src/Com_Cfg.c)有九个接收 I-PDU 和 26 个信号。
+两条标准 FD 路由与经典帧共用 ID，通过 `AOSAR_CAN_FD_FLAG` 区分。`0x123` 至少需要 4 字节，
 将偏移 3 的字节映射到 `FdStatusByte`。`0x456` 要求 64 字节，
 将偏移 62、63 的字节按小端映射到 `FdTailValue`。
 偏移 59 的 `FdCounter` 不受监控。偏移 60 的 `FdSample` 使用偏移 61 中的更新位 495。
@@ -168,7 +172,7 @@ ECU 校验器核对跨层路径覆盖，各模块检查本层引用。
 - `UINT8_N` 用 `Array.Length` 指定字节数，`BitSize` 留零。起始位须按字节对齐，
   字节序固定为 `COM_OPAQUE`。
 - 采用[锯齿形位编号][bits]，小端从最低有效位开始，大端从最高有效位开始。
-  逐位检查信号是否超出 I-PDU 长度。CFG-03 还要求所有位均落在 `minLength` 内。
+  逐位检查信号是否超出 I-PDU 长度。CFG-03 要求固定字段和动态信号的起始偏移均在 `minLength` 范围内。
 - 按 `SduLength` 只更新完整信号（[SWS_Com_00574][partial]），其余保留最近值或初值。
   [Com_ReceiveSignal][read] 按配置类型复制到调用方提供的同类型、正确对齐的缓冲区。
 

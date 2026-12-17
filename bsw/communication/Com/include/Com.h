@@ -232,6 +232,24 @@ void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
 uint8 Com_ReceiveSignal(Com_SignalIdType SignalId, void *SignalDataPtr);
 
 /**
+ * @brief Read the last published dynamic array and its actual length.
+ * @param[in] SignalId Configured UINT8_DYN receive handle.
+ * @param[out] SignalDataPtr Non-null output with the capacity in Length.
+ * @param[in,out] Length Non-null byte capacity in, required byte count out.
+ *                       Invalid calls leave both outputs unchanged.
+ * @retval E_OK Complete value copied.
+ * @retval E_NOT_OK Insufficient capacity. Only Length is updated.
+ * @retval COM_SERVICE_NOT_AVAILABLE Invalid call or stopped I-PDU.
+ *         A stopped I-PDU still supplies its buffered value.
+ * @note Synchronous and reentrant.
+ * @warning Development detection stops the host on invalid arguments or
+ *          uninitialized access.
+ * @see SWS_Com_00690, SWS_Com_00712, SWS_Com_00724
+ */
+uint8 Com_ReceiveDynSignal(Com_SignalIdType SignalId, void *SignalDataPtr,
+                           uint32 *Length);
+
+/**
  * @brief Pack a signal, set its update bit and apply its transfer property.
  *
  * @param[in] SignalId Configured transmit signal handle.
@@ -247,6 +265,23 @@ uint8 Com_ReceiveSignal(Com_SignalIdType SignalId, void *SignalDataPtr);
  * @see SWS_Com_00197, SWS_Com_00061
  */
 uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr);
+
+/**
+ * @brief Update the dynamic tail and I-PDU length together.
+ * @param[in] SignalId Configured UINT8_DYN transmit handle.
+ * @param[in] SignalDataPtr Non-null input borrowed until return.
+ * @param[in] Length Actual byte count, possibly zero.
+ * @retval E_OK Update accepted.
+ * @retval E_NOT_OK Length exceeds ComSignalLength. No update made.
+ * @retval COM_SERVICE_NOT_AVAILABLE Invalid call or stopped I-PDU.
+ *         A stopped I-PDU buffers a valid update without triggering a send.
+ * @note Asynchronous and reentrant. DIRECT sends on the next tick.
+ * @warning Development detection stops the host on uninitialized access,
+ *          a null input or an invalid handle.
+ * @see SWS_Com_00627, SWS_Com_00757
+ */
+uint8 Com_SendDynSignal(Com_SignalIdType SignalId, const void *SignalDataPtr,
+                        uint32 Length);
 
 /**
  * @brief Send the configured invalid value with the signal's transfer property.

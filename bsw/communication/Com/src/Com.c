@@ -104,14 +104,20 @@ void Com_ClearTxUpdateBits(PduIdType id)
 static void Com_LoadTxData(uint32 id)
 {
     const Com_IPduConfigType *layout = &Com_TxIPdus[id].Layout;
+    Com_TxBuffers[id].Length = layout->Length;
     for (uint32 i = 0u; i < layout->SignalCount; ++i) {
         const uint32 index =
             Com_TxSignalRefs[layout->FirstRef + i] - COM_RX_SIGNAL_COUNT;
         const Com_SignalConfigType *signal = &Com_TxSignalConfigs[index].Layout;
         uint8 *data = Com_TxBuffers[id].Data;
-        if (signal->Type == COM_UINT8_N) {
-            Com_CopyArray(&data[signal->BitPosition / 8u],
-                          signal->Array->Initial.Data, signal->Array->Length);
+        if (signal->Array != NULL_PTR) {
+            const uint32 start = signal->BitPosition / 8u;
+            uint32 size = signal->Array->Length;
+            if (signal->Type == COM_UINT8_DYN) {
+                size = signal->Array->Initial.Length;
+                Com_TxBuffers[id].Length = start + size;
+            }
+            Com_CopyArray(&data[start], signal->Array->Initial.Data, size);
         } else {
             Com_PackSignal(signal, signal->InitialValue, data);
         }

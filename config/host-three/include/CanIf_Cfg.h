@@ -55,7 +55,7 @@
 /** @brief One controller with a single receive handle. */
 #define CANIF_CONTROLLER_ID 0u
 #define CANIF_HRH_COUNT     1u
-#define CANIF_RX_PDU_COUNT  10u
+#define CANIF_RX_PDU_COUNT  11u
 
 /** @brief Local receive filter handles. */
 #define CanIfConf_CanIfRxPduCfg_VehicleStatus 0u
@@ -68,15 +68,17 @@
 #define CanIfConf_CanIfRxPduCfg_ExtGroup      7u
 #define CanIfConf_CanIfRxPduCfg_ExtWindow     8u
 #define CanIfConf_CanIfRxPduCfg_ExtNode       9u
+#define CanIfConf_CanIfRxPduCfg_FdStream      10u
 
 /**
  * @brief One HTH following all HRHs.
  * @see ECUC_Can_00326
  */
 #define CANIF_HTH                        CANIF_HRH_COUNT
-#define CANIF_TX_PDU_COUNT               4u
+#define CANIF_TX_PDU_COUNT               5u
 #define CanIfConf_CanIfTxPduCfg_Command  0u
 #define CanIfConf_CanIfTxPduCfg_FdData   1u
+#define CanIfConf_CanIfTxPduCfg_FdStream 4u
 #define CanIfConf_CanIfTxPduCfg_BodyNm   2u
 #define CanIfConf_CanIfTxPduCfg_LegacyNm 3u
 

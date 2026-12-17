@@ -204,6 +204,40 @@ static void test_fixed_array_layout(void)
     TEST_ASSERT_TRUE(Com_ReserveSignal(&field, 8u, freeBytes));
 }
 
+static void test_dynamic_array_layout(void)
+{
+    const uint8 initial[] = { 1u, 2u };
+    Com_ArrayConfigType array = { .Length = 5u,
+                                  .Initial = COM_ARRAY_VALUE(initial) };
+    Com_SignalConfigType field = {
+        8u, 0u, COM_OPAQUE, COM_UINT8_DYN, 0u, &array
+    };
+    uint8 occupied[8] = { 0u };
+    boolean dynamic = FALSE;
+    TEST_ASSERT_TRUE(Com_ReserveIPduSignal(&field, 1u, 8u, &dynamic, occupied));
+    TEST_ASSERT_TRUE(Com_ReserveBit(7u, 8u, occupied));
+    TEST_ASSERT_FALSE(Com_ReserveBit(63u, 8u, occupied));
+    array.Length = 0u;
+    array.Initial = (Com_ArrayValueType){ 0 };
+    field.BitPosition = 64u;
+    TEST_ASSERT_FALSE(
+        Com_ReserveIPduSignal(&field, 8u, 8u, &dynamic, occupied));
+
+    dynamic = FALSE;
+    field.BitPosition = 16u;
+    TEST_ASSERT_FALSE(
+        Com_ReserveIPduSignal(&field, 1u, 8u, &dynamic, occupied));
+    array.Length = 7u;
+    uint8 freeBytes[8] = { 0u };
+    TEST_ASSERT_FALSE(Com_ReserveSignal(&field, 8u, freeBytes));
+    array.Length = 1u;
+    array.Invalid.Data = initial;
+    array.Invalid.Length = sizeof(initial);
+    TEST_ASSERT_FALSE(Com_ReserveSignal(&field, 8u, freeBytes));
+    array.Invalid.Length = 0u;
+    TEST_ASSERT_TRUE(Com_ReserveSignal(&field, 8u, freeBytes));
+}
+
 static void test_integer_widths(void)
 {
     Com_SignalConfigType field = {
@@ -422,6 +456,7 @@ int main(void)
     RUN_TEST(test_boolean_field);
     RUN_TEST(test_float_layout);
     RUN_TEST(test_fixed_array_layout);
+    RUN_TEST(test_dynamic_array_layout);
     RUN_TEST(test_integer_widths);
     RUN_TEST(test_32_bit_fields);
     RUN_TEST(test_64_bit_fields);

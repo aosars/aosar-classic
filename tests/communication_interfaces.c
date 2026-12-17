@@ -62,6 +62,8 @@ CHECK_POINTER(&Com_DisableReceptionDM, void (*)(uint16));
 CHECK_POINTER(&Com_MainFunctionRx_Host, void (*)(void));
 CHECK_POINTER(&Com_RxIndication, rx_indication);
 CHECK_POINTER(&Com_ReceiveSignal, uint8 (*)(uint16, void *));
+CHECK_POINTER(&Com_ReceiveDynSignal,
+              uint8 (*)(Com_SignalIdType, void *, uint32 *));
 
 /* Renaming calls in separate translation units must preserve the ABI. */
 CHECK_POINTER(&trace_canif, can_indication);
@@ -84,6 +86,8 @@ typedef void (*confirmation)(PduIdType, Std_ReturnType);
 
 CHECK_POINTER(&Com_InvalidateSignal, uint8 (*)(Com_SignalIdType));
 CHECK_POINTER(&Com_SendSignal, uint8 (*)(Com_SignalIdType, const void *));
+CHECK_POINTER(&Com_SendDynSignal,
+              uint8 (*)(Com_SignalIdType, const void *, uint32));
 CHECK_POINTER(&Com_MainFunctionTx_Host, void (*)(void));
 CHECK_POINTER(&PduR_ComTransmit, transmit);
 CHECK_POINTER(&LSduR_PduRTransmit, transmit);

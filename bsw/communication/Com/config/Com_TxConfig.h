@@ -96,6 +96,7 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
 {
     const Com_IPduConfigType *layout = &ipdu->Layout;
     uint8 occupied[COM_MAX_IPDU_LENGTH] = { 0u };
+    boolean hasDynamic = FALSE;
     boolean triggered = FALSE;
     boolean hasUpdateBits = FALSE;
 
@@ -142,7 +143,8 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
             return FALSE;
 #endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
         }
-        if (!Com_ReserveSignal(&signal->Layout, layout->Length, occupied)) {
+        if (!Com_ReserveIPduSignal(&signal->Layout, layout->Length,
+                                   layout->Length, &hasDynamic, occupied)) {
             return FALSE;
         }
         if (signal->HasInvalidValue &&

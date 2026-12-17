@@ -183,6 +183,16 @@ static boolean valid_tx_route(uint32 id)
 {
     const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[id];
 
+    /* The host CAN route requires a nonempty payload even when the
+     * dynamic tail is empty. Check the fixed prefix after layout validation. */
+    for (uint32 i = 0u; i < ipdu->Layout.SignalCount; ++i) {
+        const uint32 signalId = Com_TxSignalRefs[ipdu->Layout.FirstRef + i];
+        const Com_SignalConfigType *field =
+            &Com_TxSignalConfigs[signalId - COM_RX_SIGNAL_COUNT].Layout;
+        if (field->Type == COM_UINT8_DYN && field->BitPosition == 0u) {
+            return FALSE;
+        }
+    }
     if (ipdu->PduRId >= PDUR_TX_ROUTE_COUNT) {
         return FALSE;
     }

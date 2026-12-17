@@ -82,7 +82,8 @@ typedef enum
     COM_BOOLEAN,
     COM_FLOAT32,
     COM_FLOAT64,
-    COM_UINT8_N
+    COM_UINT8_N,
+    COM_UINT8_DYN
 } Com_SignalType;
 
 /** @brief Network byte order, independent of the CPU byte order. */
@@ -90,7 +91,7 @@ typedef enum
 {
     COM_LITTLE_ENDIAN,
     COM_BIG_ENDIAN,
-    COM_OPAQUE /**< Byte-aligned floats and fixed arrays. */
+    COM_OPAQUE /**< Byte-aligned floats and byte arrays. */
 } Com_SignalEndiannessType;
 
 /** @brief Extended integer bits or an IEEE 754 encoding in the low bits. */
@@ -107,18 +108,18 @@ typedef struct
 #define COM_ARRAY_VALUE(bytes) { (bytes), sizeof(bytes) }
 
 /**
- * @brief Fixed-length data, without a length prefix.
+ * @brief Byte array without a length prefix.
  * @see ECUC_Com_00437
  */
 typedef struct
 {
-    PduLengthType Length;          /**< Number of supplied bytes. */
-    Com_ArrayValueType Initial;    /**< Omitted means all zeros. */
+    PduLengthType Length;          /**< Fixed size or maximum dynamic size. */
+    Com_ArrayValueType Initial;    /**< Default is zeros or empty. */
     Com_ArrayValueType Invalid;    /**< Required if invalidation is enabled. */
-    Com_ArrayValueType Substitute; /**< Omitted means all zeros. */
+    Com_ArrayValueType Substitute; /**< Default is zeros or empty. */
 } Com_ArrayConfigType;
 
-/** @brief One ungrouped scalar or fixed-length signal. */
+/** @brief One ungrouped scalar or array signal. */
 typedef struct
 {
     uint16 BitPosition; /**< MSB for big endian, LSB otherwise. */
@@ -126,8 +127,17 @@ typedef struct
     Com_SignalEndiannessType Endianness; /**< Packing order in the I-PDU. */
     Com_SignalType Type;              /**< Type used by the signal services. */
     Com_SignalValueType InitialValue; /**< Initial scalar bits. */
-    const Com_ArrayConfigType *Array; /**< Only for COM_UINT8_N. */
+    const Com_ArrayConfigType *Array; /**< Only for byte arrays. */
 } Com_SignalConfigType;
+
+/**
+ * @brief Byte arrays are always opaque.
+ * @see SWS_Com_CONSTR_00553
+ */
+static inline boolean Com_IsArray(Com_SignalType type)
+{
+    return type == COM_UINT8_N || type == COM_UINT8_DYN;
+}
 
 /** @brief Maximum field width in bits, zero for an unsupported type. */
 static inline uint8 Com_TypeWidth(Com_SignalType type)
@@ -203,7 +213,7 @@ static inline boolean Com_ValueFits(const Com_SignalConfigType *signal,
 static inline boolean Com_InvalidValueFits(const Com_SignalConfigType *signal,
                                            Com_SignalValueType scalar)
 {
-    if (signal->Type == COM_UINT8_N) {
+    if (Com_IsArray(signal->Type)) {
         return scalar == 0u && signal->Array->Invalid.Data != NULL_PTR;
     }
     return Com_ValueFits(signal, scalar);
@@ -255,12 +265,14 @@ static inline boolean Com_ReserveBit(uint32 position, PduLengthType length,
     return TRUE;
 }
 
-/** @brief An explicit array value must cover exactly ComSignalLength. */
+/** @brief Dynamic values carry their own size, including zero. */
 static inline boolean Com_ArrayValueFits(const Com_ArrayValueType *value,
-                                         PduLengthType length)
+                                         PduLengthType length, boolean dynamic)
 {
-    return value->Data == NULL_PTR ? value->Length == 0u
-                                   : value->Length == length;
+    if (value->Data == NULL_PTR) {
+        return value->Length == 0u;
+    }
+    return dynamic ? value->Length <= length : value->Length == length;
 }
 
 /** @brief Reserve whole opaque bytes, including bytes beyond bit 255. */
@@ -269,17 +281,21 @@ static inline boolean Com_ReserveArray(const Com_SignalConfigType *signal,
 {
     const Com_ArrayConfigType *array = signal->Array;
     const uint32 start = signal->BitPosition / 8u;
+    const boolean dynamic = signal->Type == COM_UINT8_DYN;
     /* SWS_Com_CONSTR_00105, SWS_Com_CONSTR_00443, SWS_Com_CONSTR_00553. */
     if (array == NULL_PTR || signal->BitSize != 0u ||
         signal->InitialValue != 0u || signal->Endianness != COM_OPAQUE ||
         signal->BitPosition % 8u != 0u || start > limit ||
         array->Length > limit - start ||
-        !Com_ArrayValueFits(&array->Initial, array->Length) ||
-        !Com_ArrayValueFits(&array->Invalid, array->Length) ||
-        !Com_ArrayValueFits(&array->Substitute, array->Length)) {
+        !Com_ArrayValueFits(&array->Initial, array->Length, dynamic) ||
+        !Com_ArrayValueFits(&array->Invalid, array->Length, dynamic) ||
+        !Com_ArrayValueFits(&array->Substitute, array->Length, dynamic)) {
         return FALSE;
     }
-    for (uint32 i = 0u; i < array->Length; ++i) {
+    /* Reserve the entire tail, including unused capacity. This also
+     * keeps update bits before the array (SWS_Com_CONSTR_00755). */
+    const uint32 size = dynamic ? limit - start : array->Length;
+    for (uint32 i = 0u; i < size; ++i) {
         if (occupied[start + i] != 0u) {
             return FALSE;
         }
@@ -298,7 +314,7 @@ static inline boolean Com_ReserveArray(const Com_SignalConfigType *signal,
 static inline boolean Com_ReserveSignal(const Com_SignalConfigType *signal,
                                         PduLengthType limit, uint8 *occupied)
 {
-    if (signal->Type == COM_UINT8_N) {
+    if (Com_IsArray(signal->Type)) {
         return Com_ReserveArray(signal, limit, occupied);
     }
     /* Float widths follow the type (ECUC_Com_00158). Check all widths
@@ -329,6 +345,27 @@ static inline boolean Com_ReserveSignal(const Com_SignalConfigType *signal,
         }
     }
     return TRUE;
+}
+
+/**
+ * @brief The prefix must fit the shortest frame. Only one dynamic
+ * tail is allowed, even with zero capacity.
+ * @see SWS_Com_CONSTR_00754
+ */
+static inline boolean Com_ReserveIPduSignal(const Com_SignalConfigType *signal,
+                                            PduLengthType minimum,
+                                            PduLengthType maximum,
+                                            boolean *hasDynamic,
+                                            uint8 *occupied)
+{
+    if (signal->Type == COM_UINT8_DYN) {
+        if (*hasDynamic || signal->BitPosition / 8u > minimum) {
+            return FALSE;
+        }
+        *hasDynamic = TRUE;
+        return Com_ReserveSignal(signal, maximum, occupied);
+    }
+    return Com_ReserveSignal(signal, minimum, occupied);
 }
 
 #endif /* COM_CONFIG_H */

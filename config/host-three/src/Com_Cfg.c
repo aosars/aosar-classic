@@ -19,16 +19,17 @@
 #include <stdint.h>
 
 const Com_IpduGroupConfigType Com_IpduGroups[] = {
-    [ComConf_ComIPduGroup_VehicleRx] = { COM_GROUP_RX, 0u, 2u },
-    [ComConf_ComIPduGroup_BatteryRx] = { COM_GROUP_RX, 2u, 1u },
-    [ComConf_ComIPduGroup_VehicleTx] = { COM_GROUP_TX, 3u, 2u },
-    [ComConf_ComIPduGroup_DiagnosticTx] = { COM_GROUP_TX, 5u, 1u },
+    [ComConf_ComIPduGroup_VehicleRx] = { COM_GROUP_RX, 0u, 3u },
+    [ComConf_ComIPduGroup_BatteryRx] = { COM_GROUP_RX, 3u, 1u },
+    [ComConf_ComIPduGroup_VehicleTx] = { COM_GROUP_TX, 4u, 3u },
+    [ComConf_ComIPduGroup_DiagnosticTx] = { COM_GROUP_TX, 7u, 1u },
 };
 
 const PduIdType Com_IpduGroupMembers[] = {
-    ComConf_ComIPdu_BatteryIPdu, ComConf_ComIPdu_FdTailIPdu,
-    ComConf_ComIPdu_BatteryIPdu, ComConf_ComIPdu_Command,
-    ComConf_ComIPdu_FdData,      ComConf_ComIPdu_FdData,
+    ComConf_ComIPdu_BatteryIPdu,  ComConf_ComIPdu_FdTailIPdu,
+    ComConf_ComIPdu_FdStreamIPdu, ComConf_ComIPdu_BatteryIPdu,
+    ComConf_ComIPdu_Command,      ComConf_ComIPdu_FdStreamTx,
+    ComConf_ComIPdu_FdData,       ComConf_ComIPdu_FdData,
 };
 
 _Static_assert(sizeof(Com_IpduGroups) ==
@@ -67,6 +68,10 @@ const Com_RxIPduConfigType Com_RxIPdus[] = {
         .Layout = { .Length = 2u, .FirstRef = 23u, .SignalCount = 1u },
         .SignalProcessing = COM_IMMEDIATE,
     },
+    [ComConf_ComIPdu_FdStreamIPdu] = {
+        .Layout = { .Length = 64u, .FirstRef = 25u, .SignalCount = 1u },
+        .SignalProcessing = COM_DEFERRED,
+    },
     [ComConf_ComIPdu_ExtNodeIPdu] = {
         .Layout = { .Length = 3u, .FirstRef = 24u, .SignalCount = 1u },
         .SignalProcessing = COM_IMMEDIATE,
@@ -86,12 +91,22 @@ const Com_SignalIdType Com_RxSignalRefs[] = {
     ComConf_ComSignal_FdSpeed,      ComConf_ComSignal_FdDistance,
     ComConf_ComSignal_FdRaw,        ComConf_ComSignal_FdBlock,
     ComConf_ComSignal_ExtGroupByte, ComConf_ComSignal_ExtWindowByte,
-    ComConf_ComSignal_ExtNodeByte,
+    ComConf_ComSignal_ExtNodeByte,  ComConf_ComSignal_FdStream,
 };
 
 /* Pre-encoded -1000.0 marks an invalid measurement in either precision. */
 #define FD_SPEED_INVALID    UINT32_C(0xC47A0000)
 #define FD_DISTANCE_INVALID UINT64_C(0xC08F400000000000)
+
+static const uint8 Com_StreamInit[] = { 0xAAu };
+static const uint8 Com_StreamInvalid[] = { 0xDEu, 0xADu };
+static const uint8 Com_StreamFallback[] = { 0xFFu, 0u, 0xFFu };
+static const Com_ArrayConfigType Com_Stream = {
+    .Length = 63u,
+    .Initial = COM_ARRAY_VALUE(Com_StreamInit),
+    .Invalid = COM_ARRAY_VALUE(Com_StreamInvalid),
+    .Substitute = COM_ARRAY_VALUE(Com_StreamFallback),
+};
 
 static const Com_ArrayConfigType Com_StatusTag = { .Length = 1u };
 static const uint8 Com_BlockInvalid[] = { 0xDEu, 0xADu, 0x00u, 0xFFu,
@@ -115,6 +130,10 @@ const Com_SignalConfigType Com_RxSignalConfigs[] = {
     [ComConf_ComSignal_StatusReady] = {
         .BitPosition = 23u, .BitSize = 1u, .Endianness = COM_LITTLE_ENDIAN,
         .Type = COM_BOOLEAN, .InitialValue = FALSE,
+    },
+    [ComConf_ComSignal_FdStream] = {
+        .BitPosition = 8u, .Endianness = COM_OPAQUE,
+        .Type = COM_UINT8_DYN, .Array = &Com_Stream,
     },
     [ComConf_ComSignal_StatusTag] = {
         .BitPosition = 8u, .Endianness = COM_OPAQUE,
@@ -288,6 +307,7 @@ const Com_RxFilterType Com_RxFilters[COM_RX_SIGNAL_COUNT] = {
 #endif /* COM_RX_FILTER == STD_ON */
 
 const Com_RxInvalidConfigType Com_RxInvalid[COM_RX_SIGNAL_COUNT] = {
+    [ComConf_ComSignal_FdStream] = { .Action = COM_INVALID_REPLACE },
     [ComConf_ComSignal_FdBlock] = { .Action = COM_INVALID_REPLACE },
     [ComConf_ComSignal_FdSpeed] = {
         .Action = COM_INVALID_REPLACE, .InvalidValue = FD_SPEED_INVALID,
@@ -326,6 +346,10 @@ const Com_RxInvalidConfigType Com_RxInvalid[COM_RX_SIGNAL_COUNT] = {
 const Com_RxPolicyType Com_RxPolicies[COM_RX_SIGNAL_COUNT] = {
     [ComConf_ComSignal_FdReady] = {
         .TimeoutTicks = 3u, .Action = COM_RX_REPLACE,
+    },
+    [ComConf_ComSignal_FdStream] = {
+        .TimeoutTicks = 3u, .Action = COM_RX_SUBSTITUTE,
+        .HasUpdateBit = TRUE, .UpdateBitPosition = 7u,
     },
     [ComConf_ComSignal_FdBlock] = {
         .TimeoutTicks = 3u, .Action = COM_RX_SUBSTITUTE,
@@ -407,6 +431,11 @@ const Com_TxIPduConfigType Com_TxIPdus[] = {
         .FirstTimeoutTicks = 5u,
         .TimeoutTicks = 3u,
     },
+    [ComConf_ComIPdu_FdStreamTx] = {
+        .Layout = { .Length = 64u, .FirstRef = 15u, .SignalCount = 1u },
+        .PduRId = PduRConf_PduRSrcPdu_FdStream,
+        .ClearUpdateBit = COM_CLEAR_ON_TRANSMIT,
+    },
     [ComConf_ComIPdu_FdData] = {
         .Layout = { .Length = 64u, .FirstRef = 3u, .SignalCount = 12u },
         .PduRId = PduRConf_PduRSrcPdu_FdData,
@@ -424,7 +453,7 @@ const Com_SignalIdType Com_TxSignalRefs[] = {
     ComConf_ComSignal_FdTimeTx,     ComConf_ComSignal_FdBalanceTx,
     ComConf_ComSignal_FdReadyTx,    ComConf_ComSignal_FdSpeedTx,
     ComConf_ComSignal_FdDistanceTx, ComConf_ComSignal_FdRawTx,
-    ComConf_ComSignal_FdBlockTx,
+    ComConf_ComSignal_FdBlockTx,    ComConf_ComSignal_FdStreamTx,
 };
 
 #if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
@@ -473,6 +502,14 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
         },
         .TransferProperty = COM_PENDING,
         .HasInvalidValue = TRUE, .InvalidValue = (Com_SignalValueType)-64,
+    },
+    [ComConf_ComSignal_FdStreamTx - COM_RX_SIGNAL_COUNT] = {
+        .Layout = {
+            .BitPosition = 8u, .Endianness = COM_OPAQUE,
+            .Type = COM_UINT8_DYN, .Array = &Com_Stream,
+        },
+        .TransferProperty = COM_TRIGGERED, .HasInvalidValue = TRUE,
+        .HasUpdateBit = TRUE, .UpdateBitPosition = 7u,
     },
     [ComConf_ComSignal_FdBlockTx - COM_RX_SIGNAL_COUNT] = {
         .Layout = {

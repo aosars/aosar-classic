@@ -511,6 +511,121 @@ static void test_fixed_array_fd_round_trip(void)
     TEST_ASSERT_EQUAL_HEX8_ARRAY(initial, &out[1], sizeof(initial));
 }
 
+static void test_dynamic_fd_round_trip(void)
+{
+    /* The update bit occupies the prefix. The driver rounds the wire
+     * size up to an encodable DLC. The receiver cannot infer padding. */
+    const uint8 wire[] = { 1u,  2u,  3u,  4u,  5u,  6u,  7u, 8u,
+                           12u, 16u, 20u, 24u, 32u, 48u, 64u };
+    const Com_SignalIdType tx = ComConf_ComSignal_FdStreamTx;
+    const Com_SignalIdType rx = ComConf_ComSignal_FdStream;
+    Aosar_HostCanFrameType frame;
+    host_can_frame incoming = { { 0x423u, 0u, CANIF_CONTROLLER_ID },
+                                HOST_CAN_FD,
+                                0u,
+                                frame.Data,
+                                sizeof(frame.Data) };
+    uint8 source[63];
+    uint8 pulled[65];
+    uint8 out[64];
+    Com_IpduGroupStart(ComConf_ComIPduGroup_VehicleTx, TRUE);
+    Com_IpduGroupStart(ComConf_ComIPduGroup_VehicleRx, TRUE);
+
+    /* Descending sizes expose stale bytes from the previous longer send. */
+    for (uint32 n = sizeof(source);; --n) {
+        uint8 dlc = 1u;
+        while (wire[dlc - 1u] < n + 1u) {
+            ++dlc;
+        }
+        incoming.dlc = dlc;
+        memset(source, 0x5Au, sizeof(source));
+        if (n != 0u) {
+            source[n - 1u] = 0u;
+        }
+        TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendDynSignal(tx, source, n));
+        TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Com_SendDynSignal(tx, source, 64u));
+        memset(pulled, 0xCC, sizeof(pulled));
+        PduInfoType pdu = { pulled, NULL_PTR, n };
+        TEST_ASSERT_EQUAL_UINT8(
+            E_NOT_OK, Com_TriggerTransmit(ComConf_ComIPdu_FdStreamTx, &pdu));
+        TEST_ASSERT_EQUAL_HEX8(0xCCu, pulled[0]);
+        pdu.SduLength = n + 1u;
+        TEST_ASSERT_EQUAL_UINT8(
+            E_OK, Com_TriggerTransmit(ComConf_ComIPdu_FdStreamTx, &pdu));
+        TEST_ASSERT_EQUAL_UINT32(n + 1u, pdu.SduLength);
+        TEST_ASSERT_EQUAL_HEX8(0x80u, pulled[0]);
+        TEST_ASSERT_EQUAL_HEX8(0xCCu, pulled[n + 1u]);
+        if (n != 0u) {
+            TEST_ASSERT_EQUAL_HEX8_ARRAY(source, &pulled[1], n);
+        }
+        memset(source, 0xCC, sizeof(source));
+        tick(1u);
+        TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+        TEST_ASSERT_EQUAL_HEX32(AOSAR_CAN_FD_FLAG | 0x423u, frame.CanId);
+        TEST_ASSERT_EQUAL_UINT8(wire[dlc - 1u], frame.Length);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(pulled, frame.Data, n + 1u);
+        for (uint32 i = n + 1u; i < frame.Length; ++i) {
+            TEST_ASSERT_EQUAL_HEX8(0u, frame.Data[i]);
+            pulled[i] = 0u;
+        }
+        TEST_ASSERT_TRUE(host_rx_inject(&incoming));
+        memset(frame.Data, 0xCC, sizeof(frame.Data));
+        TEST_ASSERT_TRUE(host_comm_tick(Com_MainFunctionRx_Host));
+        memset(out, 0xCC, sizeof(out));
+        uint32 size = sizeof(out);
+        TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveDynSignal(rx, out, &size));
+        TEST_ASSERT_EQUAL_UINT32(wire[dlc - 1u] - 1u, size);
+        TEST_ASSERT_EQUAL_HEX8(0xCCu, out[size]);
+        if (size != 0u) {
+            TEST_ASSERT_EQUAL_HEX8_ARRAY(&pulled[1], out, size);
+        }
+        if (n == 0u) {
+            break;
+        }
+    }
+}
+
+static void test_dynamic_group_control(void)
+{
+    const Com_SignalIdType id = ComConf_ComSignal_FdStreamTx;
+    const PduIdType pduId = ComConf_ComIPdu_FdStreamTx;
+    const Com_IpduGroupIdType group = ComConf_ComIPduGroup_VehicleTx;
+    const uint8 input[] = { 1u, 2u, 3u };
+    uint8 data[64];
+    PduInfoType pdu = { data, NULL_PTR, sizeof(data) };
+    Aosar_HostCanFrameType frame;
+
+    TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
+                            Com_SendDynSignal(id, input, sizeof(input)));
+    Com_IpduGroupStart(group, FALSE);
+    tick(1u);
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerTransmit(pduId, &pdu));
+    TEST_ASSERT_EQUAL_UINT32(4u, pdu.SduLength);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(input, &data[1], sizeof(input));
+    Com_IpduGroupStop(group);
+    Com_IpduGroupStart(group, TRUE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerTransmit(pduId, &pdu));
+    TEST_ASSERT_EQUAL_UINT32(2u, pdu.SduLength);
+    TEST_ASSERT_EQUAL_HEX8(0xAAu, data[1]);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Com_SendDynSignal(id, input, UINT32_MAX));
+    tick(1u);
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_InvalidateSignal(id));
+    tick(1u);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(3u, frame.Length);
+    TEST_ASSERT_EQUAL_HEX8(0xDEu, frame.Data[1]);
+    TEST_ASSERT_EQUAL_HEX8(0xADu, frame.Data[2]);
+#if COM_DEV_ERROR_DETECT == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
+                            Com_SendSignal(id, input));
+    TEST_ASSERT_EQUAL_UINT8(
+        COM_SERVICE_NOT_AVAILABLE,
+        Com_SendDynSignal(ComConf_ComSignal_FdBlockTx, input, 1u));
+#endif /* COM_DEV_ERROR_DETECT == STD_OFF */
+}
+
 static void test_fd_confirmation_update_bit(void)
 {
     const Com_IpduGroupIdType group = ComConf_ComIPduGroup_VehicleTx;
@@ -672,6 +787,8 @@ int main(void)
     RUN_TEST(test_wide_fd_round_trip);
     RUN_TEST(test_float_fd_round_trip);
     RUN_TEST(test_fixed_array_fd_round_trip);
+    RUN_TEST(test_dynamic_fd_round_trip);
+    RUN_TEST(test_dynamic_group_control);
     RUN_TEST(test_fd_confirmation_update_bit);
     RUN_TEST(test_shared_transmission);
     RUN_TEST(test_stop_during_timeout);

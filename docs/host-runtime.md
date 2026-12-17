@@ -11,7 +11,8 @@ injection and lifecycle calls without changing state.
 
 For scalars, `host_rx_read`
 returns integer or IEEE 754 bits in a `uint64` and preserves the output
-on rejection. Read `UINT8_N` directly with `Com_ReceiveSignal`.
+on rejection. Read arrays with `Com_ReceiveSignal` (fixed) or
+`Com_ReceiveDynSignal` (dynamic).
 
 ## Host states
 
@@ -157,8 +158,8 @@ no shared stack lock.
   Shared deadlines reload on arrival. Independent timers reload when the
   signal is accepted, even if publication is deferred.
 - `Com_ReceiveSignal` checks the output before entry. It snapshots scalars
-  under protection and writes them after exit. It copies arrays inside the
-  area.
+  under protection and writes them after exit. Fixed and dynamic array reads copy
+  bytes inside the area.
 - `Com_SendSignal` packs the field and updates the request under protection.
   `Com_MainFunctionTx_Host` takes a snapshot and clears the request inside
   the area, then calls PduR after exit.
