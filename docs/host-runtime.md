@@ -10,7 +10,7 @@ call `Com_SendSignal` for the next tick. The controller rejects nested ticks,
 injection and lifecycle calls without changing state.
 
 The fixture reads each signal in its configured type. `host_rx_read`
-returns zero- or sign-extended bits in a `uint64` and preserves the output
+returns integer or IEEE 754 bits in a `uint64` and preserves the output
 on rejection.
 
 ## Host states

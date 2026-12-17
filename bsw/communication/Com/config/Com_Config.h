@@ -79,27 +79,30 @@ typedef enum
     COM_SINT32,
     COM_UINT64,
     COM_SINT64,
-    COM_BOOLEAN
+    COM_BOOLEAN,
+    COM_FLOAT32,
+    COM_FLOAT64
 } Com_SignalType;
 
 /** @brief Network byte order, independent of the CPU byte order. */
 typedef enum
 {
     COM_LITTLE_ENDIAN,
-    COM_BIG_ENDIAN
+    COM_BIG_ENDIAN,
+    COM_OPAQUE /**< Byte-aligned object representation for floats. */
 } Com_SignalEndiannessType;
 
-/** @brief Zero- or sign-extended bits, independent of the application ABI. */
+/** @brief Extended integer bits or an IEEE 754 encoding in the low bits. */
 typedef uint64 Com_SignalValueType;
 
-/** @brief One ungrouped boolean or integer signal. */
+/** @brief One ungrouped scalar signal. */
 typedef struct
 {
-    uint16 BitPosition; /**< LSB for little endian, MSB for big endian. */
-    uint8 BitSize;      /**< Nonzero width within the configured type. */
+    uint16 BitPosition; /**< MSB for big endian, LSB otherwise. */
+    uint8 BitSize;      /**< Resolved width, including 32 or 64 for floats. */
     Com_SignalEndiannessType Endianness; /**< Packing order in the I-PDU. */
     Com_SignalType Type;              /**< Type used by the signal services. */
-    Com_SignalValueType InitialValue; /**< Extended signal value. */
+    Com_SignalValueType InitialValue; /**< Initial signal bits. */
 } Com_SignalConfigType;
 
 /** @brief Maximum field width in bits, zero for an unsupported type. */
@@ -115,15 +118,23 @@ static inline uint8 Com_TypeWidth(Com_SignalType type)
     case COM_UINT16:
     case COM_SINT16:
         return 16u;
+    case COM_FLOAT32:
     case COM_UINT32:
     case COM_SINT32:
         return 32u;
+    case COM_FLOAT64:
     case COM_UINT64:
     case COM_SINT64:
         return 64u;
     default:
         return 0u;
     }
+}
+
+/** @brief Floating-point signals retain their full representation. */
+static inline boolean Com_IsFloat(Com_SignalType type)
+{
+    return type == COM_FLOAT32 || type == COM_FLOAT64;
 }
 
 /** @brief Whether the field needs sign extension on reception. */
@@ -220,13 +231,21 @@ static inline boolean Com_ReserveBit(uint32 position, PduLengthType length,
 static inline boolean Com_ReserveSignal(const Com_SignalConfigType *signal,
                                         PduLengthType limit, uint8 *occupied)
 {
-    /* Bound the width before testing the initial value or shifting
-     * a payload bit (SWS_Com_CONSTR_00785). */
-    if ((signal->Endianness != COM_LITTLE_ENDIAN &&
-         signal->Endianness != COM_BIG_ENDIAN) ||
-        signal->BitSize == 0u ||
-        signal->BitSize > Com_TypeWidth(signal->Type) ||
+    /* Float widths follow the type (ECUC_Com_00158). Check all widths
+     * before computing a field mask (SWS_Com_CONSTR_00785). */
+    const uint8 width = Com_TypeWidth(signal->Type);
+    if (signal->BitSize == 0u || signal->BitSize > width ||
+        (Com_IsFloat(signal->Type) && signal->BitSize != width) ||
         !Com_ValueFits(signal, signal->InitialValue)) {
+        return FALSE;
+    }
+    if (signal->Endianness == COM_OPAQUE) {
+        /* Opaque floats occupy whole bytes (SWS_Com_00472). */
+        if (!Com_IsFloat(signal->Type) || signal->BitPosition % 8u != 0u) {
+            return FALSE;
+        }
+    } else if (signal->Endianness != COM_LITTLE_ENDIAN &&
+               signal->Endianness != COM_BIG_ENDIAN) {
         return FALSE;
     }
 

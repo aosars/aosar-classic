@@ -126,8 +126,12 @@ For a 64-bit field, `-1` sets all bits while `0xFFFFFFFF` sets only the
 low 32. Compare range limits using the signedness of the field.
 
 Initial, invalid and timeout values must fit the field without truncation.
-`COM_BOOLEAN` requires one bit and values of 0 or 1. Store values in
-`Com_SignalValueType` with zero or sign extension to 64 bits.
+`COM_BOOLEAN` uses one bit. Extend integers to `Com_SignalValueType`
+with zero or sign extension. For `COM_FLOAT32` and `COM_FLOAT64`, resolve
+`BitSize` from the type and store the exact IEEE 754 bits in the low 32
+or 64 bits. For example, binary32 −1.0 is `0xBF800000`. The host requires
+floats and integers of equal size to share byte order.
+`COM_OPAQUE` accepts byte-aligned floats and preserves their object bytes.
 Signal services read or write one object of the configured application type.
 
 [filter-limits]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=153

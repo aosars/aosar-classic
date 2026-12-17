@@ -218,7 +218,7 @@ void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
  *
  * @param[in] SignalId Configured Com signal handle.
  * @param[out] SignalDataPtr Non-null, aligned pointer to one writable object
- *                           of the configured boolean or integer type.
+ *                           of the configured scalar type.
  * @retval E_OK The signal value was copied to the caller.
  * @retval COM_SERVICE_NOT_AVAILABLE A stopped I-PDU still supplies the last or
  *         initial value. Invalid calls leave the output unchanged.
@@ -235,7 +235,7 @@ uint8 Com_ReceiveSignal(Com_SignalIdType SignalId, void *SignalDataPtr);
  *
  * @param[in] SignalId Configured transmit signal handle.
  * @param[in] SignalDataPtr Non-null, aligned pointer to the configured
- *                          boolean or integer type. Borrowed until return.
+ *                          scalar type. Borrowed until return.
  *                          The value must fit the field.
  * @retval E_OK Update accepted. Transmission may still fail.
  * @retval COM_SERVICE_NOT_AVAILABLE A stopped I-PDU buffers the value without

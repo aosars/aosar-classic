@@ -21,6 +21,10 @@
 
 #include "SchM_Com.h"
 
+_Static_assert(sizeof(float32) == sizeof(uint32) &&
+                   sizeof(float64) == sizeof(uint64),
+               "Com requires binary32 and binary64 storage");
+
 /** @name Service IDs used in Com development reports
  * @{ */
 #define COM_SID_INIT                 0x01u
@@ -59,6 +63,12 @@ PduIdType Com_TxOwners[COM_TX_SIGNAL_COUNT];
 void Com_PackSignal(const Com_SignalConfigType *signal,
                     Com_SignalValueType value, uint8 *data)
 {
+    if (signal->Endianness == COM_OPAQUE) {
+        Com_StoreFloatBits(signal->Type, value,
+                           &data[signal->BitPosition / 8u]);
+        return;
+    }
+
     for (uint32 bit = 0u; bit < signal->BitSize; ++bit) {
         const uint32 position = Com_BitPosition(signal, bit);
         const uint32 shift = signal->Endianness == COM_BIG_ENDIAN

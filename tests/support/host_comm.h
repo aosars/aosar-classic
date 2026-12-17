@@ -143,7 +143,7 @@ boolean host_rx_inject(const host_can_frame *frame);
 /**
  * @brief Read a signal while ready, running or stopped.
  * @param[in] signal Configured Com signal handle.
- * @param[out] value Non-null output for zero- or sign-extended bits.
+ * @param[out] value Non-null output for integer or IEEE 754 bits.
  * @retval E_OK Com copied the current value.
  * @retval COM_SERVICE_NOT_AVAILABLE Stopped I-PDUs supply their last value.
  *         Invalid or unavailable fixture reads leave the output unchanged.

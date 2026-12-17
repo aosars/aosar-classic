@@ -15,6 +15,8 @@
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 
+#include <string.h>
+
 /* Arguments must be side-effect free. Disabled reports skip evaluation. */
 #if COM_DEV_ERROR_DETECT == STD_ON
 #include "Com.h"
@@ -24,6 +26,37 @@
 #else
 #define COM_REPORT(api, error) ((void)0)
 #endif /* COM_DEV_ERROR_DETECT == STD_ON */
+
+/**
+ * @brief Copy a float object or opaque bytes without floating-point operations.
+ * @pre Type is FLOAT32 or FLOAT64. Host floats and integers share byte order.
+ * @note Preserve sign, exponent and fraction.
+ * @see SWS_Com_00579, SWS_Com_00580
+ */
+static inline Com_SignalValueType Com_LoadFloatBits(Com_SignalType type,
+                                                    const void *source)
+{
+    if (type == COM_FLOAT32) {
+        uint32 bits;
+        memcpy(&bits, source, sizeof(bits));
+        return bits;
+    }
+    uint64 bits;
+    memcpy(&bits, source, sizeof(bits));
+    return bits;
+}
+
+/** @brief Copy exactly one FLOAT32 or FLOAT64 representation to storage. */
+static inline void Com_StoreFloatBits(Com_SignalType type,
+                                      Com_SignalValueType value, void *dest)
+{
+    if (type == COM_FLOAT32) {
+        const uint32 bits = (uint32)value;
+        memcpy(dest, &bits, sizeof(bits));
+    } else {
+        memcpy(dest, &value, sizeof(value));
+    }
+}
 
 #if COM_IPDU_GROUP_COUNT > 0u
 /** @brief Apply one membership change while holding RxSignal. */

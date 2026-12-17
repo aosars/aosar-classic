@@ -22,6 +22,7 @@
 #include "unity.h"
 
 #include <stdint.h>
+#include <string.h>
 
 static host_can_device device = { CANIF_CONTROLLER_ID, CANIF_HRH_COUNT };
 static unsigned timeouts;
@@ -380,6 +381,82 @@ static void test_wide_fd_round_trip(void)
                                  sizeof(expected) - 1u);
 }
 
+static void test_float_fd_round_trip(void)
+{
+    /* NaN payloads cross byte boundaries in both packing orders. */
+    const uint32 speed_bits = UINT32_C(0xFFC12345);
+    const uint64 distance_bits = UINT64_C(0xFFF8123456789ABC);
+    const uint32 raw_bits = 1u; /* Smallest positive binary32 subnormal. */
+    const uint8 speed_bytes[] = { 0x28u, 0x1Au, 0x09u, 0xFEu, 0x07u };
+    const uint8 distance_bytes[] = { 0x0Fu, 0xFFu, 0x81u, 0x23u, 0x45u,
+                                     0x67u, 0x89u, 0xABu, 0xC0u };
+    float32 speed;
+    float64 distance;
+    float32 raw;
+    const uint8 trigger = 0x5Au;
+    Aosar_HostCanFrameType frame;
+    const host_can_frame incoming = { { 0x456u, 0u, CANIF_CONTROLLER_ID },
+                                      HOST_CAN_FD,
+                                      15u,
+                                      frame.Data,
+                                      sizeof(frame.Data) };
+
+    memcpy(&speed, &speed_bits, sizeof(speed));
+    memcpy(&distance, &distance_bits, sizeof(distance));
+    memcpy(&raw, &raw_bits, sizeof(raw));
+    Com_IpduGroupStart(ComConf_ComIPduGroup_VehicleTx, TRUE);
+    Com_IpduGroupStart(ComConf_ComIPduGroup_VehicleRx, TRUE);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignal(ComConf_ComSignal_FdSpeedTx, &speed));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignal(ComConf_ComSignal_FdDistanceTx, &distance));
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_SendSignal(ComConf_ComSignal_FdRawTx, &raw));
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_SendSignal(ComConf_ComSignal_FdByte, &trigger));
+    tick(1u);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(speed_bytes, &frame.Data[35],
+                                 sizeof(speed_bytes));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(distance_bytes, &frame.Data[3],
+                                 sizeof(distance_bytes));
+    TEST_ASSERT_EQUAL_MEMORY(&raw, &frame.Data[12], sizeof(raw));
+    TEST_ASSERT_TRUE(host_rx_inject(&incoming));
+    check_read(ComConf_ComSignal_FdSpeed, E_OK, 0u);
+    TEST_ASSERT_TRUE(host_comm_tick(Com_MainFunctionRx_Host));
+    check_read(ComConf_ComSignal_FdSpeed, E_OK, speed_bits);
+    check_read(ComConf_ComSignal_FdDistance, E_OK, distance_bits);
+#if COM_RX_FILTER == STD_OFF
+    check_read(ComConf_ComSignal_FdRaw, E_OK, raw_bits);
+#else
+    check_read(ComConf_ComSignal_FdRaw, E_OK, 0u);
+#endif /* COM_RX_FILTER == STD_OFF */
+
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_InvalidateSignal(ComConf_ComSignal_FdSpeedTx));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_InvalidateSignal(ComConf_ComSignal_FdDistanceTx));
+    PduInfoType pdu = { frame.Data, NULL_PTR, sizeof(frame.Data) };
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_TriggerTransmit(ComConf_ComIPdu_FdData, &pdu));
+    const uint8 invalid_speed[] = { 0u, 0u, 0xD0u, 0x23u, 0x06u };
+    const uint8 invalid_distance[] = { 0x0Cu, 0x08u, 0xF4u, 0u, 0u,
+                                       0u,    0u,    0u,    0u };
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(invalid_speed, &frame.Data[35],
+                                 sizeof(invalid_speed));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(invalid_distance, &frame.Data[3],
+                                 sizeof(invalid_distance));
+    TEST_ASSERT_TRUE(host_rx_inject(&incoming));
+    TEST_ASSERT_TRUE(host_comm_tick(Com_MainFunctionRx_Host));
+    check_read(ComConf_ComSignal_FdSpeed, E_OK, 0u);
+#if COM_RX_FILTER == STD_OFF
+    check_read(ComConf_ComSignal_FdDistance, E_OK, 0u);
+#else
+    /* ONE_EVERY_N skips the second sample after invalid replacement. */
+    check_read(ComConf_ComSignal_FdDistance, E_OK, distance_bits);
+#endif /* COM_RX_FILTER == STD_OFF */
+}
+
 static void test_fd_confirmation_update_bit(void)
 {
     const Com_IpduGroupIdType group = ComConf_ComIPduGroup_VehicleTx;
@@ -539,6 +616,7 @@ int main(void)
     RUN_TEST(test_invalidate_signal);
     RUN_TEST(test_shared_fd_bits);
     RUN_TEST(test_wide_fd_round_trip);
+    RUN_TEST(test_float_fd_round_trip);
     RUN_TEST(test_fd_confirmation_update_bit);
     RUN_TEST(test_shared_transmission);
     RUN_TEST(test_stop_during_timeout);

@@ -21,6 +21,11 @@ CAN FD 支持 1～64 字节。短帧也按配置的 CAN ID 选择格式。
 10 位有符号字段的取值范围为 −512 到 511。
 Com 只打包低 10 位，越界写入不改变 I-PDU。
 
+`float32` 和 `float64` [保留 IEEE 754 编码][float]，大小端位映射与等宽整数相同。
+`COM_OPAQUE` 按内存顺序逐字节复制。
+
+[float]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=25
+
 1. [`Com_SendSignal`][send] 返回 `E_OK` 表示 Com 接受更新。
    Com 将信号写入 I-PDU，保留相邻位。在 [`DIRECT`][mode] 模式下，`PENDING` 写入不请求发送。
    `TRIGGERED` 信号还会请求发送，即使值没有变化。

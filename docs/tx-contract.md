@@ -26,6 +26,12 @@ as 0 in the selected bit. A signed 10-bit field accepts −512
 through 511. Com packs the low 10 bits and rejects out-of-range values
 before changing the I-PDU.
 
+For `float32` and `float64`, [Com preserves the IEEE 754 encoding][float].
+Little and big endian use the same bit mapping as equal-width integers.
+`COM_OPAQUE` copies whole bytes in memory order.
+
+[float]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=25
+
 1. [`Com_SendSignal`][send] returns `E_OK` when Com accepts the update.
    Com packs the field into the I-PDU, preserving adjacent bits. With
    [`DIRECT`][mode], a `PENDING` write does not request transmission.

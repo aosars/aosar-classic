@@ -56,19 +56,19 @@ const Com_RxIPduConfigType Com_RxIPdus[] = {
         .SignalProcessing = COM_IMMEDIATE,
     },
     [ComConf_ComIPdu_FdTailIPdu] = {
-        .Layout = { .Length = 64u, .FirstRef = 8u, .SignalCount = 9u },
+        .Layout = { .Length = 64u, .FirstRef = 8u, .SignalCount = 12u },
         .SignalProcessing = COM_DEFERRED,
     },
     [ComConf_ComIPdu_ExtGroupIPdu] = {
-        .Layout = { .Length = 1u, .FirstRef = 17u, .SignalCount = 1u },
+        .Layout = { .Length = 1u, .FirstRef = 20u, .SignalCount = 1u },
         .SignalProcessing = COM_IMMEDIATE,
     },
     [ComConf_ComIPdu_ExtWindowIPdu] = {
-        .Layout = { .Length = 2u, .FirstRef = 18u, .SignalCount = 1u },
+        .Layout = { .Length = 2u, .FirstRef = 21u, .SignalCount = 1u },
         .SignalProcessing = COM_IMMEDIATE,
     },
     [ComConf_ComIPdu_ExtNodeIPdu] = {
-        .Layout = { .Length = 3u, .FirstRef = 19u, .SignalCount = 1u },
+        .Layout = { .Length = 3u, .FirstRef = 22u, .SignalCount = 1u },
         .SignalProcessing = COM_IMMEDIATE,
     }
 };
@@ -82,9 +82,15 @@ const Com_SignalIdType Com_RxSignalRefs[] = {
     ComConf_ComSignal_FdCounter,      ComConf_ComSignal_FdDelta,
     ComConf_ComSignal_FdTicks,        ComConf_ComSignal_FdTime,
     ComConf_ComSignal_FdBalance,      ComConf_ComSignal_FdPosition,
-    ComConf_ComSignal_FdReady,        ComConf_ComSignal_ExtGroupByte,
-    ComConf_ComSignal_ExtWindowByte,  ComConf_ComSignal_ExtNodeByte,
+    ComConf_ComSignal_FdReady,        ComConf_ComSignal_FdSpeed,
+    ComConf_ComSignal_FdDistance,     ComConf_ComSignal_FdRaw,
+    ComConf_ComSignal_ExtGroupByte,   ComConf_ComSignal_ExtWindowByte,
+    ComConf_ComSignal_ExtNodeByte,
 };
+
+/* Pre-encoded -1000.0 marks an invalid measurement in either precision. */
+#define FD_SPEED_INVALID    UINT32_C(0xC47A0000)
+#define FD_DISTANCE_INVALID UINT64_C(0xC08F400000000000)
 
 const Com_SignalConfigType Com_RxSignalConfigs[] = {
     [ComConf_ComSignal_StatusByte] = {
@@ -118,6 +124,18 @@ const Com_SignalConfigType Com_RxSignalConfigs[] = {
     [ComConf_ComSignal_FdStatusByte] = {
         .BitPosition = 24u, .BitSize = 8u, .Endianness = COM_LITTLE_ENDIAN,
         .Type = COM_UINT8, .InitialValue = 0u,
+    },
+    [ComConf_ComSignal_FdSpeed] = {
+        .BitPosition = 283u, .BitSize = 32u, .Endianness = COM_LITTLE_ENDIAN,
+        .Type = COM_FLOAT32, .InitialValue = 0u,
+    },
+    [ComConf_ComSignal_FdDistance] = {
+        .BitPosition = 27u, .BitSize = 64u, .Endianness = COM_BIG_ENDIAN,
+        .Type = COM_FLOAT64, .InitialValue = 0u,
+    },
+    [ComConf_ComSignal_FdRaw] = {
+        .BitPosition = 96u, .BitSize = 32u, .Endianness = COM_OPAQUE,
+        .Type = COM_FLOAT32, .InitialValue = 0u,
     },
     [ComConf_ComSignal_FdTime] = {
         .BitPosition = 131u, .BitSize = 64u, .Endianness = COM_LITTLE_ENDIAN,
@@ -192,6 +210,11 @@ const Com_RxFilterType Com_RxFilters[COM_RX_SIGNAL_COUNT] = {
         .Algorithm = COM_FILTER_MASKED_NEW_DIFFERS_X,
         .Params.Masked = { .Mask = 0xFFu, .X = 0x7Eu },
     },
+    [ComConf_ComSignal_FdDistance] = {
+        .Algorithm = COM_FILTER_ONE_EVERY_N,
+        .Params.EveryN = { .Period = 2u, .Offset = 0u },
+    },
+    [ComConf_ComSignal_FdRaw] = { .Algorithm = COM_FILTER_NEVER },
     [ComConf_ComSignal_FdTime] = {
         .Algorithm = COM_FILTER_MASKED_NEW_DIFFERS_X,
         .Params.Masked = { .Mask = -1, .X = UINT32_MAX },
@@ -242,6 +265,12 @@ const Com_RxFilterType Com_RxFilters[COM_RX_SIGNAL_COUNT] = {
 #endif /* COM_RX_FILTER == STD_ON */
 
 const Com_RxInvalidConfigType Com_RxInvalid[COM_RX_SIGNAL_COUNT] = {
+    [ComConf_ComSignal_FdSpeed] = {
+        .Action = COM_INVALID_REPLACE, .InvalidValue = FD_SPEED_INVALID,
+    },
+    [ComConf_ComSignal_FdDistance] = {
+        .Action = COM_INVALID_REPLACE, .InvalidValue = FD_DISTANCE_INVALID,
+    },
     [ComConf_ComSignal_FdTime] = {
         .Action = COM_INVALID_REPLACE, .InvalidValue = UINT64_MAX - 1u,
     },
@@ -273,6 +302,10 @@ const Com_RxInvalidConfigType Com_RxInvalid[COM_RX_SIGNAL_COUNT] = {
 const Com_RxPolicyType Com_RxPolicies[COM_RX_SIGNAL_COUNT] = {
     [ComConf_ComSignal_FdReady] = {
         .TimeoutTicks = 3u, .Action = COM_RX_REPLACE,
+    },
+    [ComConf_ComSignal_FdSpeed] = {
+        .TimeoutTicks = 3u, .Action = COM_RX_SUBSTITUTE,
+        .SubstituteValue = UINT32_C(0xBF800000), /* -1.0 */
     },
     [ComConf_ComSignal_FdTime] = {
         .TimeoutTicks = 3u, .Action = COM_RX_SUBSTITUTE,
@@ -348,7 +381,7 @@ const Com_TxIPduConfigType Com_TxIPdus[] = {
         .TimeoutTicks = 3u,
     },
     [ComConf_ComIPdu_FdData] = {
-        .Layout = { .Length = 64u, .FirstRef = 3u, .SignalCount = 8u },
+        .Layout = { .Length = 64u, .FirstRef = 3u, .SignalCount = 11u },
         .PduRId = PduRConf_PduRSrcPdu_FdData,
         .ClearUpdateBit = COM_CLEAR_ON_CONFIRMATION,
         .FirstTimeoutTicks = 5u,
@@ -362,7 +395,8 @@ const Com_SignalIdType Com_TxSignalRefs[] = {
     ComConf_ComSignal_FdTrim,       ComConf_ComSignal_FdDeltaTx,
     ComConf_ComSignal_FdTicksTx,    ComConf_ComSignal_FdPositionTx,
     ComConf_ComSignal_FdTimeTx,     ComConf_ComSignal_FdBalanceTx,
-    ComConf_ComSignal_FdReadyTx,
+    ComConf_ComSignal_FdReadyTx,    ComConf_ComSignal_FdSpeedTx,
+    ComConf_ComSignal_FdDistanceTx, ComConf_ComSignal_FdRawTx,
 };
 
 #if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
@@ -411,6 +445,32 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
         },
         .TransferProperty = COM_PENDING,
         .HasInvalidValue = TRUE, .InvalidValue = (Com_SignalValueType)-64,
+    },
+    [ComConf_ComSignal_FdSpeedTx - COM_RX_SIGNAL_COUNT] = {
+        .Layout = {
+            .BitPosition = 283u, .BitSize = 32u,
+            .Endianness = COM_LITTLE_ENDIAN,
+            .Type = COM_FLOAT32, .InitialValue = 0u,
+        },
+        .TransferProperty = COM_PENDING,
+        .HasInvalidValue = TRUE, .InvalidValue = FD_SPEED_INVALID,
+    },
+    [ComConf_ComSignal_FdDistanceTx - COM_RX_SIGNAL_COUNT] = {
+        .Layout = {
+            .BitPosition = 27u, .BitSize = 64u,
+            .Endianness = COM_BIG_ENDIAN,
+            .Type = COM_FLOAT64, .InitialValue = 0u,
+        },
+        .TransferProperty = COM_PENDING,
+        .HasInvalidValue = TRUE, .InvalidValue = FD_DISTANCE_INVALID,
+    },
+    [ComConf_ComSignal_FdRawTx - COM_RX_SIGNAL_COUNT] = {
+        .Layout = {
+            .BitPosition = 96u, .BitSize = 32u,
+            .Endianness = COM_OPAQUE,
+            .Type = COM_FLOAT32, .InitialValue = 0u,
+        },
+        .TransferProperty = COM_PENDING,
     },
     [ComConf_ComSignal_FdTimeTx - COM_RX_SIGNAL_COUNT] = {
         .Layout = {

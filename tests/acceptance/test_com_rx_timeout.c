@@ -382,6 +382,69 @@ static void test_boolean_filters(void)
     TEST_ASSERT_TRUE(ready);
 }
 
+static void test_float_filter_configuration(void)
+{
+    const Com_SignalConfigType fields[] = {
+        { 0u, 32u, COM_LITTLE_ENDIAN, COM_FLOAT32, 0u },
+        { 0u, 64u, COM_LITTLE_ENDIAN, COM_FLOAT64, 0u }
+    };
+    const Com_FilterAlgorithmType rejected[] = {
+        COM_FILTER_MASKED_NEW_EQUALS_X, COM_FILTER_MASKED_NEW_DIFFERS_X,
+        COM_FILTER_MASKED_NEW_DIFFERS_MASKED_OLD, COM_FILTER_NEW_IS_WITHIN,
+        COM_FILTER_NEW_IS_OUTSIDE
+    };
+    for (unsigned i = 0u; i < sizeof(fields) / sizeof(fields[0]); ++i) {
+        Com_RxFilterType filter = { .Algorithm = COM_FILTER_ALWAYS };
+        TEST_ASSERT_TRUE(Com_ValidateRxFilter(&fields[i], &filter));
+        filter.Algorithm = COM_FILTER_NEVER;
+        TEST_ASSERT_TRUE(Com_ValidateRxFilter(&fields[i], &filter));
+        for (unsigned j = 0u; j < sizeof(rejected) / sizeof(rejected[0]); ++j) {
+            filter.Algorithm = rejected[j];
+            TEST_ASSERT_FALSE(Com_ValidateRxFilter(&fields[i], &filter));
+        }
+        filter.Algorithm = COM_FILTER_ONE_EVERY_N;
+        filter.Params.EveryN.Period = 2u;
+        filter.Params.EveryN.Offset = 0u;
+        TEST_ASSERT_TRUE(Com_ValidateRxFilter(&fields[i], &filter));
+        filter.Params.EveryN.Offset = 2u;
+        TEST_ASSERT_FALSE(Com_ValidateRxFilter(&fields[i], &filter));
+    }
+}
+
+static void test_float_filters(void)
+{
+    uint8 data[64] = { [3] = 0x07u, [4] = 0xFFu, [12] = 1u, [39] = 0x04u };
+    const PduInfoType pdu = { data, NULL_PTR, sizeof(data) };
+    const PduIdType id = ComConf_ComIPdu_FdTailIPdu;
+    uint64 bits = 0u;
+
+    /* ALWAYS preserves negative zero. NEVER rejects the opaque sample. */
+    Com_RxIndication(id, &pdu);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            host_rx_read(ComConf_ComSignal_FdSpeed, &bits));
+    TEST_ASSERT_EQUAL_HEX32(0x80000000u, bits);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, host_rx_read(ComConf_ComSignal_FdRaw, &bits));
+    TEST_ASSERT_EQUAL_HEX32(0u, bits);
+
+    /* ONE_EVERY_N keeps positive infinity through the second sample. */
+    data[3] = 0x0Fu;
+    Com_RxIndication(id, &pdu);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            host_rx_read(ComConf_ComSignal_FdDistance, &bits));
+    TEST_ASSERT_EQUAL_HEX64(UINT64_C(0x7FF0000000000000), bits);
+    Com_RxIndication(id, &pdu);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            host_rx_read(ComConf_ComSignal_FdDistance, &bits));
+    TEST_ASSERT_EQUAL_HEX64(UINT64_C(0xFFF0000000000000), bits);
+    tick(2u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            host_rx_read(ComConf_ComSignal_FdSpeed, &bits));
+    TEST_ASSERT_EQUAL_HEX32(0xBF800000u, bits);
+}
+
 static void test_signed_filters(void)
 {
     uint8 data[64] = { 0x5Au, 0u, 0xFDu };
@@ -850,6 +913,8 @@ int main(void)
     RUN_TEST(test_immediate_filters);
     RUN_TEST(test_boolean_filter_configuration);
     RUN_TEST(test_boolean_filters);
+    RUN_TEST(test_float_filter_configuration);
+    RUN_TEST(test_float_filters);
     RUN_TEST(test_signed_filters);
     RUN_TEST(test_32_bit_filters);
     RUN_TEST(test_64_bit_filters);

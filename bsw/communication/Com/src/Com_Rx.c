@@ -263,11 +263,14 @@ static void Com_NotifyRxAck(Com_SignalIdType id, uint32 count)
 }
 #endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
 
-/* Decode before invalidation and filtering (SWS_Com_00352). */
-static Com_SignalValueType Com_DecodeRxSignal(Com_SignalIdType id,
-                                              const uint8 *data)
+/* Opaque data keeps its byte sequence. Other floats use the integer
+ * mapping of the same width (SWS_Com_00810). */
+static Com_SignalValueType Com_UnpackSignal(const Com_SignalConfigType *signal,
+                                            const uint8 *data)
 {
-    const Com_SignalConfigType *signal = &Com_RxSignalConfigs[id];
+    if (signal->Endianness == COM_OPAQUE) {
+        return Com_LoadFloatBits(signal->Type, &data[signal->BitPosition / 8u]);
+    }
     uint64 bits = 0u;
 
     for (uint32 bit = 0u; bit < signal->BitSize; ++bit) {
@@ -281,7 +284,15 @@ static Com_SignalValueType Com_DecodeRxSignal(Com_SignalIdType id,
     }
     /* Extend the network field before invalidation and filtering
      * (SWS_Com_00008, SWS_Com_00352). */
-    const Com_SignalValueType value = Com_FieldValue(signal, bits);
+    return Com_FieldValue(signal, bits);
+}
+
+/* Compare the encoded value, including the sign of zero and NaN payloads. */
+static Com_SignalValueType Com_DecodeRxSignal(Com_SignalIdType id,
+                                              const uint8 *data)
+{
+    const Com_SignalConfigType *signal = &Com_RxSignalConfigs[id];
+    const Com_SignalValueType value = Com_UnpackSignal(signal, data);
 #if COM_RX_INVALID == STD_ON
     /* REPLACE feeds the initial value to the filter (SWS_Com_00681). */
     const Com_RxInvalidConfigType *rule = &Com_RxInvalid[id];
@@ -413,7 +424,7 @@ void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
     for (uint32 i = 0u; i < ipdu->SignalCount; ++i) {
         const Com_SignalIdType id = Com_RxSignalRefs[ipdu->FirstRef + i];
         const Com_SignalConfigType *signal = &Com_RxSignalConfigs[id];
-        /* Both packing orders advance by increasing byte address.
+        /* All packing orders advance by increasing byte address.
          * Skip incomplete signals independently (SWS_Com_00574). */
         const uint32 lastBit = Com_BitPosition(signal, signal->BitSize - 1u);
         if (lastBit / 8u >= PduInfoPtr->SduLength) {
@@ -513,6 +524,11 @@ uint8 Com_ReceiveSignal(Com_SignalIdType SignalId, void *SignalDataPtr)
     SchM_Exit_Com_RxSignal();
 
     switch (Com_RxSignalConfigs[SignalId].Type) {
+    case COM_FLOAT32:
+    case COM_FLOAT64:
+        Com_StoreFloatBits(Com_RxSignalConfigs[SignalId].Type, value,
+                           SignalDataPtr);
+        break;
     case COM_BOOLEAN:
         *(boolean *)SignalDataPtr = value != 0u;
         break;

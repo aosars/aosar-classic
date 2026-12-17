@@ -48,6 +48,7 @@ Com、PduR、LSduR、CanIf 和 Det 已在主机上实现部分功能。SchM 提�
 [接收契约](rx-contract.zh-CN.md)覆盖立即与延迟接收混用。
 8、16、32、64 位有符号和无符号信号均支持无效化和 8 种[接收过滤算法](rx-contract.zh-CN.md#信号过滤)，
 覆盖无效值处理和超时恢复。经典 CAN 和 CAN FD 的单比特 `BOOLEAN` 信号支持六种适用算法。
+`FLOAT32` 和 `FLOAT64` 保留 IEEE 754 位模式，支持三种适用算法。
 [发送更新位](tx-contract.zh-CN.md#发送更新位)已在 Com 边界验证三种清除时机。
 按需取数路由和生产 Dem 集成尚待实现。
 

@@ -148,6 +148,12 @@ static inline uint64 Com_FilterOrderKey(const Com_SignalConfigType *signal,
 static inline boolean Com_ValidateRxFilter(const Com_SignalConfigType *signal,
                                            const Com_RxFilterType *filter)
 {
+    /* SWS_Com_CONSTR_00380 permits only value-independent filters. */
+    if (Com_IsFloat(signal->Type) && filter->Algorithm != COM_FILTER_ALWAYS &&
+        filter->Algorithm != COM_FILTER_NEVER &&
+        filter->Algorithm != COM_FILTER_ONE_EVERY_N) {
+        return FALSE;
+    }
     switch (filter->Algorithm) {
     case COM_FILTER_ALWAYS:
     case COM_FILTER_NEVER:

@@ -3,7 +3,7 @@
 
 /**
  * @file Com_Tx.c
- * @brief Update integer signals and schedule DIRECT I-PDUs.
+ * @brief Update scalar signals and schedule DIRECT I-PDUs.
  */
 
 #include "Com.h"
@@ -91,6 +91,10 @@ uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr)
     const Com_TxSignalConfigType *signal = &Com_TxSignalConfigs[index];
     Com_SignalValueType value;
     switch (signal->Layout.Type) {
+    case COM_FLOAT32:
+    case COM_FLOAT64:
+        value = Com_LoadFloatBits(signal->Layout.Type, SignalDataPtr);
+        break;
     case COM_BOOLEAN:
         value = *(const boolean *)SignalDataPtr ? 1u : 0u;
         break;

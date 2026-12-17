@@ -130,6 +130,33 @@ static void test_boolean_field(void)
     TEST_ASSERT_FALSE(Com_ReserveSignal(&field, 1u, &occupied));
 }
 
+static void test_float_layout(void)
+{
+    Com_SignalConfigType field = { 0u, 31u, COM_LITTLE_ENDIAN, COM_FLOAT32,
+                                   0u };
+    uint8 occupied[8] = { 0u };
+    uint8 data[8] = { 0u };
+    const uint8 negative_zero[] = { 0x80u, 0u, 0u, 0u, 0u, 0u, 0u, 0u };
+
+    TEST_ASSERT_FALSE(Com_ReserveSignal(&field, sizeof(data), occupied));
+    field.BitSize = 32u;
+    field.InitialValue = UINT64_C(1) << 32u;
+    TEST_ASSERT_FALSE(Com_ReserveSignal(&field, sizeof(data), occupied));
+    field.InitialValue = 0u;
+    field.Endianness = COM_OPAQUE;
+    field.BitPosition = 1u;
+    TEST_ASSERT_FALSE(Com_ReserveSignal(&field, sizeof(data), occupied));
+
+    field.Type = COM_FLOAT64;
+    field.Endianness = COM_BIG_ENDIAN;
+    field.BitPosition = 7u;
+    TEST_ASSERT_FALSE(Com_ReserveSignal(&field, sizeof(data), occupied));
+    field.BitSize = 64u;
+    TEST_ASSERT_TRUE(Com_ReserveSignal(&field, sizeof(data), occupied));
+    Com_PackSignal(&field, UINT64_C(0x8000000000000000), data);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(negative_zero, data, sizeof(data));
+}
+
 static void test_integer_widths(void)
 {
     Com_SignalConfigType field = { 0u, 1u, COM_LITTLE_ENDIAN, COM_SINT8,
@@ -345,6 +372,7 @@ int main(void)
     UNITY_BEGIN();
     RUN_TEST(test_network_order_and_incomplete_read);
     RUN_TEST(test_boolean_field);
+    RUN_TEST(test_float_layout);
     RUN_TEST(test_integer_widths);
     RUN_TEST(test_32_bit_fields);
     RUN_TEST(test_64_bit_fields);

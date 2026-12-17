@@ -101,8 +101,11 @@ FD 数据段 2 Mbit/s。仅将数据段改为 4 Mbit/s 可在线完成。切到 
 `0xFFFFFFFF` 仅低 32 位为 1。
 范围比较遵循字段的有符号或无符号类型。
 
-初值、无效值和超时替代值必须能直接用该字段表示。`COM_BOOLEAN` 占一位，取值为 0 或 1。
-配置值以 `Com_SignalValueType` 保存。无符号值补零至 64 位，有符号值做符号扩展。
+初值、无效值和超时替代值须能用字段直接表示。`COM_BOOLEAN` 占一位。
+整数在 `Com_SignalValueType` 中做零扩展或符号扩展。
+`COM_FLOAT32` 和 `COM_FLOAT64` 按类型确定 `BitSize`，低 32 或 64 位保存 IEEE 754 位模式。
+例如，binary32 的 −1.0 编码为 `0xBF800000`。主机要求浮点与等宽整数的字节序一致。
+`COM_OPAQUE` 接受按字节对齐的浮点字段，保留对象的原始字节。
 信号接口按应用类型读写相应字节数。
 
 [filter-limits]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=153

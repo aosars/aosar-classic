@@ -26,6 +26,8 @@
 #include "PduR.h"
 #include "Std_Types.h"
 
+#include <string.h>
+
 /* Only the serial test task owns this state. The busy flag rejects callback
  * reentry and provides no synchronization between threads. */
 static struct
@@ -258,6 +260,20 @@ uint8 host_rx_read(Com_SignalIdType signal, uint64 *value)
     uint8 result;
     fixture.busy = TRUE;
     switch (Com_RxSignalConfigs[signal].Type) {
+    case COM_FLOAT32: {
+        float32 sample;
+        uint32 bits;
+        result = Com_ReceiveSignal(signal, &sample);
+        memcpy(&bits, &sample, sizeof(bits));
+        *value = bits;
+        break;
+    }
+    case COM_FLOAT64: {
+        float64 sample;
+        result = Com_ReceiveSignal(signal, &sample);
+        memcpy(value, &sample, sizeof(*value));
+        break;
+    }
     case COM_BOOLEAN: {
         boolean flag;
         result = Com_ReceiveSignal(signal, &flag);
