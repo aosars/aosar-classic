@@ -66,12 +66,12 @@ static boolean LSduR_ValidateMap(const PduIdType *map, uint32 count,
     return TRUE;
 }
 
-static boolean LSduR_ValidateConfig(void)
+/* The caller checks the Rx count before any map access. All assignment
+ * tables are local, so rejected routes leave no persistent state. */
+static boolean LSduR_ValidateRoutes(void)
 {
     boolean inputs[PDUR_RX_ROUTE_COUNT] = { FALSE };
-
-    if (LSduR_RxDestinationCount != LSDUR_RX_ROUTE_COUNT ||
-        !LSduR_ValidateMap(LSduR_RxDestinations, LSDUR_RX_ROUTE_COUNT,
+    if (!LSduR_ValidateMap(LSduR_RxDestinations, LSDUR_RX_ROUTE_COUNT,
                            PDUR_RX_ROUTE_COUNT, inputs)) {
         return FALSE;
     }
@@ -79,11 +79,12 @@ static boolean LSduR_ValidateConfig(void)
     boolean writes[CANIF_TX_PDU_COUNT] = { FALSE };
 #endif /* CANIF_TX_PDU_COUNT > 0u */
 #if LSDUR_TX_ROUTE_COUNT > 0u
-    boolean callbacks[PDUR_TX_ROUTE_COUNT] = { FALSE };
-
     if (!LSduR_ValidateMap(LSduR_TxDestinations, LSDUR_TX_ROUTE_COUNT,
-                           CANIF_TX_PDU_COUNT, writes) ||
-        !LSduR_ValidateMap(LSduR_TxConfirmations, LSDUR_TX_ROUTE_COUNT,
+                           CANIF_TX_PDU_COUNT, writes)) {
+        return FALSE;
+    }
+    boolean callbacks[PDUR_TX_ROUTE_COUNT] = { FALSE };
+    if (!LSduR_ValidateMap(LSduR_TxConfirmations, LSDUR_TX_ROUTE_COUNT,
                            PDUR_TX_ROUTE_COUNT, callbacks)) {
         return FALSE;
     }
@@ -109,7 +110,9 @@ void LSduR_Init(const LSduR_PBConfigType *ConfigPtr)
         LSDUR_REPORT(0u, LSDUR_SID_INIT, LSDUR_E_UNINIT);
         return;
     }
-    if (ConfigPtr != NULL_PTR || !LSduR_ValidateConfig()) {
+    if (ConfigPtr != NULL_PTR ||
+        LSduR_RxDestinationCount != LSDUR_RX_ROUTE_COUNT ||
+        !LSduR_ValidateRoutes()) {
         LSDUR_REPORT(0u, LSDUR_SID_INIT, LSDUR_E_INIT_FAILED);
         return;
     }
