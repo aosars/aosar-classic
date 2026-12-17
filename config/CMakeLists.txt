@@ -42,15 +42,28 @@ if(aosar_nm_modules)
 endif()
 
 function(aosar_add_config_tables target headers checker)
+    # Count initializers without linking or running a target executable.
     add_library(${target} OBJECT)
+    add_library(${target}_rows OBJECT)
+    foreach(lib IN ITEMS ${target} ${target}_rows)
+        aosar_configure_c11(${lib})
+        target_include_directories(${lib} PRIVATE
+            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}"
+        )
+        target_link_libraries(${lib} PRIVATE ${headers} aosar_comm_layouts)
+    endforeach()
     foreach(module IN LISTS aosar_comm_modules)
         target_sources(${target} PRIVATE "${ecu_dir}/src/${module}_Cfg.c")
     endforeach()
+    target_sources(${target}_rows PRIVATE
+        "${ecu_dir}/src/CanIf_Cfg.c" "${ecu_dir}/src/Com_Cfg.c"
+    )
+    target_compile_definitions(${target}_rows PRIVATE AOSAR_COUNT_ROWS)
+    add_custom_target(${target}_count DEPENDS $<TARGET_OBJECTS:${target}_rows>)
+    add_dependencies(${target} ${target}_count)
     if(aosar_nm_modules)
         target_sources(${target} PRIVATE "${ecu_dir}/src/Nm_Cfg.c")
     endif()
-    aosar_configure_c11(${target})
-    target_link_libraries(${target} PRIVATE ${headers} aosar_comm_layouts)
 
     # Each native variant checks the same objects it links.
     if(CMAKE_CROSSCOMPILING)

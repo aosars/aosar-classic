@@ -22,6 +22,7 @@
 /** @name Nominal and CAN FD data phase rates
  * @see ECUC_Can_00471
  * @{ */
+#define CAN_BAUDRATE_CONFIG_COUNT                   3u
 #define CanConf_CanControllerBaudrateConfig_500k_2M 0u
 #define CanConf_CanControllerBaudrateConfig_500k_4M 1u
 #define CanConf_CanControllerBaudrateConfig_250k_2M 2u

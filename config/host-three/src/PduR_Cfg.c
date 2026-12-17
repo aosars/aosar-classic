@@ -13,44 +13,52 @@
 #include "Com_Cfg.h"
 #include "ComStack_Types.h"
 #include "Std_Types.h"
+#include "route_table.h"
 
-const PduIdType PduR_RxDestinations[] = {
-    [PduRConf_PduRSrcPdu_MotionRoute] = ComConf_ComIPdu_WheelIPdu,
-    [PduRConf_PduRSrcPdu_StatusRoute] = ComConf_ComIPdu_StatusIPdu,
-    [PduRConf_PduRSrcPdu_BatteryRoute] = ComConf_ComIPdu_BatteryIPdu,
-    [PduRConf_PduRSrcPdu_FdStatusRoute] = ComConf_ComIPdu_FdStatusIPdu,
-    [PduRConf_PduRSrcPdu_FdTailRoute] = ComConf_ComIPdu_FdTailIPdu,
-    [PduRConf_PduRSrcPdu_ExtGroupRoute] = ComConf_ComIPdu_ExtGroupIPdu,
-    [PduRConf_PduRSrcPdu_ExtWindowRoute] = ComConf_ComIPdu_ExtWindowIPdu,
-    [PduRConf_PduRSrcPdu_ExtNodeRoute] = ComConf_ComIPdu_ExtNodeIPdu,
-    [PduRConf_PduRSrcPdu_FdStreamRoute] = ComConf_ComIPdu_FdStreamIPdu,
-    [PduRConf_PduRSrcPdu_FdPageRoute] = ComConf_ComIPdu_FdPageIPdu,
+#define PDUR_RX_DESTINATIONS(ROW) \
+    ROW(PduRConf_PduRSrcPdu_MotionRoute, ComConf_ComIPdu_WheelIPdu) \
+    ROW(PduRConf_PduRSrcPdu_StatusRoute, ComConf_ComIPdu_StatusIPdu) \
+    ROW(PduRConf_PduRSrcPdu_BatteryRoute, ComConf_ComIPdu_BatteryIPdu) \
+    ROW(PduRConf_PduRSrcPdu_FdStatusRoute, ComConf_ComIPdu_FdStatusIPdu) \
+    ROW(PduRConf_PduRSrcPdu_FdTailRoute, ComConf_ComIPdu_FdTailIPdu) \
+    ROW(PduRConf_PduRSrcPdu_ExtGroupRoute, ComConf_ComIPdu_ExtGroupIPdu) \
+    ROW(PduRConf_PduRSrcPdu_ExtWindowRoute, ComConf_ComIPdu_ExtWindowIPdu) \
+    ROW(PduRConf_PduRSrcPdu_ExtNodeRoute, ComConf_ComIPdu_ExtNodeIPdu) \
+    ROW(PduRConf_PduRSrcPdu_FdStreamRoute, ComConf_ComIPdu_FdStreamIPdu) \
+    ROW(PduRConf_PduRSrcPdu_FdPageRoute, ComConf_ComIPdu_FdPageIPdu)
+
+const PduIdType PduR_RxDestinations[PDUR_RX_ROUTE_COUNT] = {
+    PDUR_RX_DESTINATIONS(AOSAR_ROUTE_ENTRY)
 };
 
-_Static_assert(sizeof(PduR_RxDestinations) ==
-                   PDUR_RX_ROUTE_COUNT * sizeof(PduR_RxDestinations[0]),
-               "Unexpected PduR table length");
+_Static_assert(AOSAR_ROUTES_COMPLETE(PDUR_RX_DESTINATIONS, PDUR_RX_ROUTE_COUNT),
+               "Incomplete PduR_RxDestinations");
 const uint32 PduR_RxDestinationCount = PDUR_RX_ROUTE_COUNT;
 
 #if PDUR_TX_ROUTE_COUNT > 0u
-const PduIdType PduR_TxDestinations[] = {
-    [PduRConf_PduRSrcPdu_Command] = LSduRConf_LSduRPathSourcePdu_Command,
-    [PduRConf_PduRSrcPdu_FdData] = LSduRConf_LSduRPathSourcePdu_FdData,
-    [PduRConf_PduRSrcPdu_FdStream] = LSduRConf_LSduRPathSourcePdu_FdStream,
-    [PduRConf_PduRSrcPdu_FdPage] = LSduRConf_LSduRPathSourcePdu_FdPage,
+#define PDUR_TX_DESTINATIONS(ROW) \
+    ROW(PduRConf_PduRSrcPdu_Command, LSduRConf_LSduRPathSourcePdu_Command) \
+    ROW(PduRConf_PduRSrcPdu_FdData, LSduRConf_LSduRPathSourcePdu_FdData) \
+    ROW(PduRConf_PduRSrcPdu_FdStream, LSduRConf_LSduRPathSourcePdu_FdStream) \
+    ROW(PduRConf_PduRSrcPdu_FdPage, LSduRConf_LSduRPathSourcePdu_FdPage)
+
+const PduIdType PduR_TxDestinations[PDUR_TX_ROUTE_COUNT] = {
+    PDUR_TX_DESTINATIONS(AOSAR_ROUTE_ENTRY)
 };
 
-const PduIdType PduR_TxConfirmations[] = {
-    [PduRConf_PduRDestPdu_Command] = ComConf_ComIPdu_Command,
-    [PduRConf_PduRDestPdu_FdData] = ComConf_ComIPdu_FdData,
-    [PduRConf_PduRDestPdu_FdStream] = ComConf_ComIPdu_FdStreamTx,
-    [PduRConf_PduRDestPdu_FdPage] = ComConf_ComIPdu_FdPageTx,
+#define PDUR_TX_CONFIRMATIONS(ROW) \
+    ROW(PduRConf_PduRDestPdu_Command, ComConf_ComIPdu_Command) \
+    ROW(PduRConf_PduRDestPdu_FdData, ComConf_ComIPdu_FdData) \
+    ROW(PduRConf_PduRDestPdu_FdStream, ComConf_ComIPdu_FdStreamTx) \
+    ROW(PduRConf_PduRDestPdu_FdPage, ComConf_ComIPdu_FdPageTx)
+
+const PduIdType PduR_TxConfirmations[PDUR_TX_ROUTE_COUNT] = {
+    PDUR_TX_CONFIRMATIONS(AOSAR_ROUTE_ENTRY)
 };
 
-_Static_assert(sizeof(PduR_TxDestinations) ==
-                   PDUR_TX_ROUTE_COUNT * sizeof(PduR_TxDestinations[0]),
-               "Unexpected PduR_TxDestinations length");
-_Static_assert(sizeof(PduR_TxConfirmations) ==
-                   PDUR_TX_ROUTE_COUNT * sizeof(PduR_TxConfirmations[0]),
-               "Unexpected PduR_TxConfirmations length");
+_Static_assert(AOSAR_ROUTES_COMPLETE(PDUR_TX_DESTINATIONS, PDUR_TX_ROUTE_COUNT),
+               "Incomplete PduR_TxDestinations");
+_Static_assert(AOSAR_ROUTES_COMPLETE(PDUR_TX_CONFIRMATIONS,
+                                     PDUR_TX_ROUTE_COUNT),
+               "Incomplete PduR_TxConfirmations");
 #endif /* PDUR_TX_ROUTE_COUNT > 0u */

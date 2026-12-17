@@ -29,8 +29,12 @@ version as `0.0.0`.
 The host uses handwritten pre-compile configuration in `config/host/`.
 Use `<Module>_Cfg.h` for parameters and symbols and `<Module>_Cfg.c` for tables.
 Keep table layouts private to their owners and ECU integration. Nm and its
-BusNm implementations share one read-only channel table. Check array lengths
-at compile time. Count Com I-PDUs and signals independently.
+BusNm implementations share one read-only channel table. Count Com I-PDUs
+and signals independently. Give indexed tables explicit bounds.
+Count dense CanIf and Com rows in a separate compile without indices or
+bounds, even in cross builds. Only the indexed tables are linked.
+The handwritten LSduR and PduR maps check the count and each source bit
+at compile time. This host check supports up to 64 sources per map.
 
 Adding `Nm_Cfg.h` enables [network management](network-management.md).
 Reconfigure CMake after adding or removing it.

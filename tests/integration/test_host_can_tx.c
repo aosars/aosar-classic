@@ -10,6 +10,7 @@
 #include "Can.h"
 #include "CanIf.h"
 #include "CanIf_Cfg.h"
+#include "Can_Cfg.h"
 #include "Can_GeneralTypes.h"
 #include "ComStack_Types.h"
 #include "Std_Types.h"
@@ -168,6 +169,30 @@ static void check_modes(Can_ControllerStateType expected,
     TEST_ASSERT_EQUAL_INT(expected_pdu, pdu_mode);
 }
 
+#if CAN_SET_BAUDRATE_API == STD_ON
+static void test_stopped_controller_accepts_all_baud_profiles(void)
+{
+    const uint8 id = CANIF_CONTROLLER_ID;
+    uint8 data = 0x55u;
+    const Can_PduType request = { 1u, 1u, 0x321u, &data };
+    Aosar_HostCanFrameType frame;
+
+    check_modes(CAN_CS_STOPPED, CANIF_OFFLINE);
+    for (uint16 profile = 0u; profile < CAN_BAUDRATE_CONFIG_COUNT; ++profile) {
+        TEST_ASSERT_EQUAL_UINT8(E_OK, Can_SetBaudrate(id, profile));
+        check_modes(CAN_CS_STOPPED, CANIF_OFFLINE);
+    }
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Can_SetBaudrate(id, CAN_BAUDRATE_CONFIG_COUNT));
+    check_modes(CAN_CS_STOPPED, CANIF_OFFLINE);
+    TEST_ASSERT_TRUE(host_comm_start());
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Can_Write(CANIF_HTH, &request));
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT16(CAN_BAUDRATE_CONFIG_COUNT - 1u,
+                             frame.BaudRateConfigID);
+}
+#endif /* CAN_SET_BAUDRATE_API == STD_ON */
+
 static void test_logical_sleep_requires_stop_before_start(void)
 {
     const uint8 id = CANIF_CONTROLLER_ID;
@@ -233,6 +258,9 @@ int main(void)
     RUN_TEST(test_busy_preserves_the_borrowed_frame_copy);
     RUN_TEST(test_rejection_leaves_mailbox_empty);
     RUN_TEST(test_fd_uses_the_next_wire_length_and_zero_padding);
+#if CAN_SET_BAUDRATE_API == STD_ON
+    RUN_TEST(test_stopped_controller_accepts_all_baud_profiles);
+#endif /* CAN_SET_BAUDRATE_API == STD_ON */
     RUN_TEST(test_logical_sleep_requires_stop_before_start);
     RUN_TEST(test_stop_discards_pending_writes);
     return UNITY_END();
