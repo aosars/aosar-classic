@@ -14,7 +14,7 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 729 distinct entries cover 178 service, callback and scheduler definitions
+The 744 distinct entries cover 178 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
 The 58 bindings count each definition once, even with several instances.
@@ -22,14 +22,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Com | 313 | 58 | 27 | 252 | 17 | 0 | 39 | 0 | 5 |
+| Com | 325 | 58 | 27 | 252 | 17 | 0 | 51 | 0 | 5 |
 | PduR | 70 | 16 | 4 | 22 | 2 | 0 | 43 | 0 | 3 |
 | LSduR | 93 | 8 | 4 | 28 | 23 | 0 | 39 | 0 | 3 |
-| CanIf | 140 | 72 | 15 | 65 | 12 | 0 | 58 | 0 | 5 |
+| CanIf | 143 | 72 | 15 | 65 | 12 | 0 | 61 | 0 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 38 | 18 | 2 | 9 | 3 | 0 | 23 | 3 | 0 |
 | Shared | 39 | 0 | 0 | 15 | 16 | 0 | 6 | 2 | 0 |
-| Total | 729 | 178 | 58 | 408 | 80 | 0 | 215 | 8 | 18 |
+| Total | 744 | 178 | 58 | 408 | 80 | 0 | 230 | 8 | 18 |
 
 The CSV gives each requirement a status, the official PDF page and, where
 relevant, its interface, host symbol or ECUC name. The tables below summarize
@@ -95,7 +95,9 @@ TP and concurrent target access remain open.
 
 C07, C12 and C13 cover [MDT, N-Times and Retry](com-tx-timing.md#acceptance-contract)
 for normal I-PDUs, including the exclusion of update bits with repetitions.
-Explicit I-PDU send requests remain open.
+[Explicit sends](com-explicit-send.md#acceptance-contract) remain open in
+C12. TRG-16 also depends on metadata in C14 and CAN ID selection in I11.
+The planned cases provide no host coverage yet.
 
 [Transmission][comtx] takes at most one snapshot per I-PDU per tick.
 `E_OK` from `Com_SendSignal` means the update was accepted. Switching to
@@ -317,7 +319,7 @@ tables. They do not validate object-only reconfiguration.
 
 ## Recommended order
 
-1. Complete explicit I-PDU send requests in C12.
+1. Implement fixed-ID sends in C12, then metadata support in C14 and I11.
 2. Close D06 and S05 before multitasking or hardware acceptance. Revisit
    relevant N entries for each new variant, record applicable conditions,
    board and test results, and extend the matrix to unassessed clauses.

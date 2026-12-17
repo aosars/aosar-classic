@@ -76,6 +76,11 @@ integration remain open.
 and Retry on Classical CAN and CAN FD. RET-01 through RET-06 and INT-01
 through INT-05 complement the TX-01 through TX-10 baseline.
 
+Next, verify [explicit sends](com-explicit-send.md#acceptance-contract)
+on fixed-ID routes (TRG-01 through TRG-15). TRG-16 adds metadata routing
+and CAN ID selection in CanIf. Qualify callouts, TP and Large Data Path
+separately.
+
 ## Configuration automation
 
 Replace the handwritten header and tables with Rust CLI output. Pass CFG-01

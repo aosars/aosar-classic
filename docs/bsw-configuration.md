@@ -245,6 +245,25 @@ Expiry on the final send tick also triggers a warning.
 [gap]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=186
 [exclude]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=202
 
+## Explicit send
+
+Planned [explicit sends](com-explicit-send.md) use the local Tx
+[`ComIPduHandleId`][tx-handle] and existing timing settings. Fixed-ID
+routes need no new parameters. The pre-compile switch
+[`ComMetaDataSupport`][cretry] defaults to off and gates the metadata API.
+
+For metadata routes, match item order and length across Com, PduR, LSduR
+and CanIf. Supply [one default per item][defaults]. Reserve separate
+storage only on those routes. Metadata never contributes to `SduLength`.
+
+With [`CAN_ID_32`][id-mask], masked bits come from the configured CAN ID
+and the other bits from metadata. Omit both ID and mask to take the whole
+ID from metadata. Without `CAN_ID_32` ignore the mask.
+
+[tx-handle]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=159
+[defaults]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=207
+[id-mask]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=32
+
 ## Transmit deadline configuration
 
 For [transmit monitoring](tx-contract.md#transmit-deadline-monitoring),

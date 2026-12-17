@@ -37,8 +37,8 @@ after bus-off neither counts as success nor requests Retry.
 One MDT spans both modes. Switching modes preserves it. The [first group
 start][start] resets it, additional owners leave it running. While blocked,
 retain pending work. [Com_TriggerTransmit][pull] bypasses MDT and leaves it
-unchanged. A future [Com_TriggerIPDUSend][explicit] must observe MDT
-without starting repetitions.
+unchanged. Planned [explicit sends][explicit] observe MDT without starting
+repetitions.
 
 | Eligible attempt | Retry off | Retry on |
 | --- | --- | --- |
@@ -95,8 +95,9 @@ The host adopts these interpretations where rules overlap.
   A replacement event keeps the current deadline. The reset rule explicitly
   names `DIRECT`. [Section 7.2.3.4][repeat]
 - A mode change discards obsolete mode requests but preserves an existing
-  retry. `NONE` starts no new sends. Switching to `NONE` disables monitoring,
-  so a rejected retry can persist indefinitely. The [last group stop][stop]
+  retry. Switching to `NONE` suppresses automatic sends and disables
+  monitoring, so a rejected retry can persist indefinitely.
+  The [last group stop][stop]
   cancels Com requests and timers. Frames already accepted by the driver
   remain outstanding. Ignore confirmations while stopped.
 - At expiry stop the sequence, release MDT and notify once. With Retry on,
@@ -147,7 +148,7 @@ For FD repetitions use a separate configuration without update bits.
 [inline]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=58
 [start]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=41
 [pull]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=109
-[explicit]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=105
+[explicit]: com-explicit-send.md
 [mdt]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=46
 [reload]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=47
 [cycle]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=39

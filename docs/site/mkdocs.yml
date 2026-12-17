@@ -56,6 +56,7 @@ plugins:
             Transmission: 发送契约
             I-PDU groups: I-PDU 分组
             Transmit timing: 发送时序
+            Explicit I-PDU send: I-PDU 主动发送
             Network management: 网络管理
             Verification: 验证
             Requirements matrix: 需求覆盖矩阵
@@ -83,6 +84,7 @@ nav:
       - Transmission: docs/tx-contract.md
       - I-PDU groups: docs/com-groups.md
       - Transmit timing: docs/com-tx-timing.md
+      - Explicit I-PDU send: docs/com-explicit-send.md
       - CanSM: docs/cansm.md
       - Network management: docs/network-management.md
   - Verification:

@@ -199,6 +199,22 @@ N-Times 变体的三条 FD 路由均不配置发送更新位。
 [gap]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=186
 [exclude]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=202
 
+## 主动发送
+
+规划中的[主动发送](com-explicit-send.zh-CN.md)使用 Com 本地发送句柄
+[`ComIPduHandleId`][tx-handle] 和现有时序配置。固定 ID 路由无需新增参数。
+预编译开关 [`ComMetaDataSupport`][cretry] 默认关闭，启用后才提供带元数据的接口。
+
+元数据路由须在 Com、PduR、LSduR 和 CanIf 间保持条目顺序与长度一致，
+[每项配置一个默认值][defaults]。仅为这些路由单独分配元数据空间，不计入 `SduLength`。
+
+配置 [`CAN_ID_32`][id-mask] 时，掩码置位部分取配置的 CAN ID，其余位取元数据。
+同时省略 ID 和掩码时，完整 ID 取自元数据。未配置 `CAN_ID_32` 时忽略掩码。
+
+[tx-handle]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=159
+[defaults]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=207
+[id-mask]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=32
+
 ## 发送超时配置
 
 构建前为每个 I-PDU 汇总一组[发送超时监控](tx-contract.zh-CN.md#发送超时监控)参数。
