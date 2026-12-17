@@ -59,7 +59,7 @@ static boolean Com_ValidateTxSignal(Com_SignalIdType id, uint8 service)
     }
 #if COM_TX_SIGNAL_GROUP_COUNT > COM_TX_SHADOW_COUNT
     /* Array members have no individual application access (SWS_Com_00843). */
-    if (Com_TxGroupOf[id - COM_RX_SIGNAL_COUNT] > COM_TX_SHADOW_COUNT) {
+    if (Com_TxGroupOf[Com_TxSignalIndex(id)] > COM_TX_SHADOW_COUNT) {
         COM_REPORT(service, COM_E_PARAM);
         return FALSE;
     }
@@ -105,7 +105,7 @@ static uint8 Com_UpdateSignal(Com_SignalIdType id, const void *data,
         return COM_SERVICE_NOT_AVAILABLE;
     }
 
-    const uint32 index = id - COM_RX_SIGNAL_COUNT;
+    const uint32 index = Com_TxSignalIndex(id);
     const Com_TxSignalConfigType *signal = &Com_TxSignalConfigs[index];
     if ((signal->Layout.Type == COM_UINT8_DYN) !=
         (service == COM_SID_SEND_DYN_SIGNAL)) {
@@ -128,9 +128,11 @@ static uint8 Com_UpdateSignal(Com_SignalIdType id, const void *data,
     case COM_FLOAT64:
         value = Com_LoadFloatBits(signal->Layout.Type, data);
         break;
-    case COM_BOOLEAN:
-        value = *(const boolean *)data ? 1u : 0u;
+    case COM_BOOLEAN: {
+        const uint8 bit = *(const boolean *)data ? 1u : 0u;
+        value = bit;
         break;
+    }
     case COM_UINT8:
         value = *(const uint8 *)data;
         break;
@@ -187,7 +189,7 @@ uint8 Com_InvalidateSignal(Com_SignalIdType SignalId)
     if (!Com_ValidateTxSignal(SignalId, COM_SID_INVALIDATE_SIGNAL)) {
         return COM_SERVICE_NOT_AVAILABLE;
     }
-    const uint32 index = SignalId - COM_RX_SIGNAL_COUNT;
+    const uint32 index = Com_TxSignalIndex(SignalId);
     const Com_TxSignalConfigType *signal = &Com_TxSignalConfigs[index];
     if (!signal->HasInvalidValue) {
         return COM_SERVICE_NOT_AVAILABLE;
@@ -208,7 +210,7 @@ static void Com_CommitMember(Com_ImageType *image, const Com_ImageType *shadow,
         Com_PackSignal(signal, Com_UnpackSignal(signal, shadow->Data),
                        image->Data);
     } else {
-        const uint32 start = signal->BitPosition / 8u;
+        const uint32 start = Com_StartByte(signal);
         const Com_ArrayValueType value = { &shadow->Data[start],
                                            signal->Type == COM_UINT8_DYN
                                                ? shadow->Length - start
@@ -244,7 +246,7 @@ static uint8 Com_CommitTxGroup(Com_SignalGroupIdType id, uint8 service,
         return COM_SERVICE_NOT_AVAILABLE;
     }
     const Com_SignalIdType *members = &Com_TxSignalRefs[group->FirstRef];
-    const uint32 first = members[0] - COM_RX_SIGNAL_COUNT;
+    const uint32 first = Com_TxSignalIndex(members[0]);
     Com_TxBufferType *buffer = &Com_TxBuffers[Com_TxOwners[first]];
     Com_ImageType *target = &buffer->Image;
 #if COM_TX_SHADOW_COUNT > 0u
@@ -261,7 +263,7 @@ static uint8 Com_CommitTxGroup(Com_SignalGroupIdType id, uint8 service,
         boolean changed = FALSE;
         for (uint32 i = 0u; i < group->SignalCount; ++i) {
             const Com_TxSignalConfigType *member =
-                &Com_TxSignalConfigs[members[i] - COM_RX_SIGNAL_COUNT];
+                &Com_TxSignalConfigs[Com_TxSignalIndex(members[i])];
             if (member->HasInvalidValue) {
                 const Com_ArrayConfigType *array = member->Layout.Array;
                 Com_WriteField(target, &member->Layout, member->InvalidValue,
@@ -280,14 +282,14 @@ static uint8 Com_CommitTxGroup(Com_SignalGroupIdType id, uint8 service,
 #if COM_TX_SHADOW_COUNT > 0u
     if (!arrayAccess) {
         for (uint32 i = 0u; i < group->SignalCount; ++i) {
-            const uint32 member = members[i] - COM_RX_SIGNAL_COUNT;
+            const uint32 member = Com_TxSignalIndex(members[i]);
             Com_CommitMember(&buffer->Image, target,
                              &Com_TxSignalConfigs[member].Layout);
         }
     }
 #endif /* COM_TX_SHADOW_COUNT > 0u */
     for (uint32 i = 0u; i < group->SignalCount; ++i) {
-        Com_UpdateCondition(members[i] - COM_RX_SIGNAL_COUNT, &buffer->Image);
+        Com_UpdateCondition(Com_TxSignalIndex(members[i]), &buffer->Image);
     }
     const boolean active = Com_RequestTx(first);
     SchM_Exit_Com_TxIPdu();
@@ -366,7 +368,7 @@ static void Com_NotifyTxTimeout(const Com_IPduConfigType *layout)
 {
     for (uint32 i = 0u; i < layout->SignalCount; ++i) {
         const uint32 index =
-            Com_TxSignalRefs[layout->FirstRef + i] - COM_RX_SIGNAL_COUNT;
+            Com_TxSignalIndex(Com_TxSignalRefs[layout->FirstRef + i]);
         const Com_TxTimeoutNotificationType *notification =
             Com_TxSignalConfigs[index].TimeoutNotification;
 

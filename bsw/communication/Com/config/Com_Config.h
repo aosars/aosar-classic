@@ -203,7 +203,8 @@ Com_FieldValue(const Com_SignalConfigType *signal, uint64 bits)
 /** @brief Recover a signed value without an out-of-range unsigned cast. */
 static inline sint64 Com_SignedValue(Com_SignalValueType value)
 {
-    return value <= (uint64)INT64_MAX ? (sint64)value : -1 - (sint64)~value;
+    const uint64 complement = ~value;
+    return value <= (uint64)INT64_MAX ? (sint64)value : -1 - (sint64)complement;
 }
 
 /** @brief Require a lossless round trip through the validated field. */
@@ -299,9 +300,31 @@ static inline uint32 Com_BitPosition(const Com_SignalConfigType *signal,
 {
     /* Reverse the low three bits before and after advancing to follow
      * big-endian sawtooth numbering (System Template section 6.2.2). */
-    const uint32 reverse = signal->Endianness == COM_BIG_ENDIAN ? 7u : 0u;
+    const uint32 start = signal->BitPosition;
+    const uint8 reverse = signal->Endianness == COM_BIG_ENDIAN ? 7u : 0u;
 
-    return ((signal->BitPosition ^ reverse) + offset) ^ reverse;
+    return ((start ^ reverse) + offset) ^ reverse;
+}
+
+/**
+ * @brief Locate the first byte of a signal in the I-PDU.
+ * @param[in] signal Non-null signal definition borrowed for this call.
+ * @return Zero-based byte index, possibly outside the I-PDU during validation.
+ */
+static inline uint32 Com_StartByte(const Com_SignalConfigType *signal)
+{
+    const uint32 position = signal->BitPosition;
+    return position / 8u;
+}
+
+/**
+ * @brief Select one bit within its payload byte.
+ * @param[in] position Absolute I-PDU bit index, numbered from each byte's LSB.
+ * @return Byte mask with only bit (position % 8) set.
+ */
+static inline uint8 Com_BitMask(uint32 position)
+{
+    return (uint8)(1u << (position % 8u));
 }
 
 /**
@@ -315,7 +338,7 @@ static inline boolean Com_ReserveBit(uint32 position, PduLengthType length,
                                      uint8 *occupied)
 {
     const uint32 byte = position / 8u;
-    const uint8 mask = (uint8)(1u << (position % 8u));
+    const uint8 mask = Com_BitMask(position);
     if (byte >= length || (occupied[byte] & mask) != 0u) {
         return FALSE;
     }
@@ -338,7 +361,7 @@ static inline boolean Com_ReserveArray(const Com_SignalConfigType *signal,
                                        PduLengthType limit, uint8 *occupied)
 {
     const Com_ArrayConfigType *array = signal->Array;
-    const uint32 start = signal->BitPosition / 8u;
+    const uint32 start = Com_StartByte(signal);
     const boolean dynamic = signal->Type == COM_UINT8_DYN;
     /* SWS_Com_CONSTR_00105, SWS_Com_CONSTR_00443, SWS_Com_CONSTR_00553. */
     if (array == NULL_PTR || signal->BitSize != 0u ||
@@ -419,7 +442,7 @@ static inline boolean Com_ReserveIPduSignal(const Com_SignalConfigType *signal,
                                             uint8 *occupied)
 {
     if (signal->Type == COM_UINT8_DYN) {
-        if (*hasDynamic || signal->BitPosition / 8u > minimum) {
+        if (*hasDynamic || Com_StartByte(signal) > minimum) {
             return FALSE;
         }
         *hasDynamic = TRUE;

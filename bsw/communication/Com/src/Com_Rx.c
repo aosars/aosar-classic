@@ -188,7 +188,7 @@ static boolean Com_IsUpdated(const Com_RxPolicyType *policy,
 {
     const uint32 bit = policy->UpdateBitPosition;
     return !policy->HasUpdateBit || bit / 8u >= pdu->SduLength ||
-           (pdu->SduDataPtr[bit / 8u] & (1u << (bit % 8u))) != 0u;
+           (pdu->SduDataPtr[bit / 8u] & Com_BitMask(bit)) != 0u;
 }
 #endif /* COM_RX_DM == STD_ON */
 
@@ -245,7 +245,7 @@ static uint8 *Com_RxGroupData(const Com_SignalGroupConfigType *group,
 {
     const Com_SignalIdType first = Com_RxSignalRefs[group->FirstRef];
     const uint32 offset = Com_RxSignals[first].Array.Offset;
-    return &Com_RxArrays[offset + (pending ? group->ArrayLength : 0u)];
+    return &Com_RxArrays[pending ? offset + group->ArrayLength : offset];
 }
 
 /* Build configured values in wire order. Initialize gaps to zero only
@@ -438,7 +438,7 @@ static Com_RxSampleType Com_DecodeRxSignal(Com_SignalIdType id,
     const Com_ArrayConfigType *array = signal->Array;
     Com_RxSampleType sample = { 0 };
     if (array != NULL_PTR) {
-        const uint32 start = signal->BitPosition / 8u;
+        const uint32 start = Com_StartByte(signal);
         sample.Array.Data = &pdu->SduDataPtr[start];
         sample.Array.Length = signal->Type == COM_UINT8_DYN
                                   ? pdu->SduLength - start
@@ -518,9 +518,10 @@ static boolean Com_RxFieldFits(const Com_SignalConfigType *signal,
                                PduLengthType received)
 {
     if (signal->Array == NULL_PTR) {
-        return Com_BitPosition(signal, signal->BitSize - 1u) / 8u < received;
+        const uint32 width = signal->BitSize;
+        return Com_BitPosition(signal, width - 1u) / 8u < received;
     }
-    const uint32 start = signal->BitPosition / 8u;
+    const uint32 start = Com_StartByte(signal);
     if (received < start) {
         return FALSE;
     }
@@ -816,7 +817,7 @@ static uint8 Com_ReadSignal(Com_SignalIdType id, void *data, uint32 *length,
 #endif /* COM_RX_SHADOW_COUNT > 0u */
     if (signal->Array != NULL_PTR) {
         const Com_RxStorageType *source = &Com_RxSignals[id];
-        const uint32 start = signal->BitPosition / 8u;
+        const uint32 start = Com_StartByte(signal);
         const uint32 size =
             shadow == NULL_PTR
                 ? source->Array.Length
@@ -960,18 +961,22 @@ static void Com_PublishDeferredRx(void)
         Com_DeferredSignalType *sample = &Com_Deferred[id];
 #if COM_RX_ACK_CALLBACK_COUNT > 0u
         acknowledgements[id] = sample->Pending;
+        const boolean pending = sample->Pending != 0u;
+        sample->Pending = 0u;
+#else
+        const boolean pending = sample->Pending;
+        sample->Pending = FALSE;
 #endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
 #if COM_RX_INV_CALLBACK_COUNT > 0u
         invalid[id] = sample->Invalid;
         sample->Invalid = 0u;
 #endif /* COM_RX_INV_CALLBACK_COUNT > 0u */
-        if (sample->Pending != 0u) {
+        if (pending) {
 #if COM_RX_SIGNAL_GROUP_COUNT > COM_RX_SHADOW_COUNT
             const Com_SignalGroupConfigType *group = Com_RxArrayGroup(id);
             if (group != NULL_PTR) {
                 memcpy(Com_RxGroupData(group, FALSE),
                        Com_RxGroupData(group, TRUE), group->ArrayLength);
-                sample->Pending = 0u;
                 continue;
             }
 #endif /* COM_RX_SIGNAL_GROUP_COUNT > COM_RX_SHADOW_COUNT */
@@ -988,7 +993,6 @@ static void Com_PublishDeferredRx(void)
                 Com_SetRxValue(id, 0u, value);
             }
 #endif /* COM_RX_ARRAY_BYTES > 0u */
-            sample->Pending = 0u;
         }
     }
     SchM_Exit_Com_RxSignal();

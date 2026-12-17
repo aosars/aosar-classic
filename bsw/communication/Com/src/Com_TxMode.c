@@ -68,7 +68,7 @@ Com_SelectTxMode(const Com_TxIPduConfigType *ipdu)
     boolean filtered = FALSE;
     for (uint32 i = 0u; i < layout->SignalCount; ++i) {
         const uint32 index =
-            Com_TxSignalRefs[layout->FirstRef + i] - COM_RX_SIGNAL_COUNT;
+            Com_TxSignalIndex(Com_TxSignalRefs[layout->FirstRef + i]);
         if (Com_TxSignalConfigs[index].Filter != NULL_PTR) {
             filtered = TRUE;
             if (Com_TxConditions[index]) {
@@ -94,7 +94,9 @@ static void Com_QueueTxEvent(PduIdType id)
         if (buffer->Sequence.Remaining != 0u) {
             Com_EndTxSequence(buffer, TRUE);
         }
-        buffer->Sequence.Remaining = (uint16)(mode->NumberOfRepetitions + 1u);
+        /* Include the first transmission even at 255 repetitions. */
+        buffer->Sequence.Remaining = mode->NumberOfRepetitions;
+        ++buffer->Sequence.Remaining;
         Com_ArmTxDeadline(id, mode->Mode == COM_DIRECT);
     }
     buffer->PendingRequests = (Com_TxRequestType)((buffer->PendingRequests &
@@ -142,7 +144,7 @@ void Com_StartTxMode(PduIdType id, boolean initialize)
     const Com_IPduConfigType *layout = &ipdu->Layout;
     for (uint32 i = 0u; i < layout->SignalCount; ++i) {
         const uint32 index =
-            Com_TxSignalRefs[layout->FirstRef + i] - COM_RX_SIGNAL_COUNT;
+            Com_TxSignalIndex(Com_TxSignalRefs[layout->FirstRef + i]);
         const Com_TxSignalConfigType *signal = &Com_TxSignalConfigs[index];
         if (signal->Filter == NULL_PTR) {
             continue;
@@ -207,7 +209,7 @@ boolean Com_RequestTx(uint32 index)
      * (SWS_Com_00061, SWS_Com_00801). */
     if (signal->HasUpdateBit) {
         const uint32 bit = signal->UpdateBitPosition;
-        buffer->Image.Data[bit / 8u] |= (uint8)(1u << (bit % 8u));
+        buffer->Image.Data[bit / 8u] |= Com_BitMask(bit);
     }
     if (!Com_TxActive(buffer)) {
         return FALSE;

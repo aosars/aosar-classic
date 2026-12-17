@@ -111,17 +111,17 @@ static void test_network_order_and_incomplete_read(void)
 
 static void test_boolean_field(void)
 {
-    Com_SignalConfigType field = { 7u,          1u,   COM_BIG_ENDIAN,
-                                   COM_BOOLEAN, TRUE, NULL_PTR };
+    Com_SignalConfigType field = { 7u,          1u, COM_BIG_ENDIAN,
+                                   COM_BOOLEAN, 1u, NULL_PTR };
     uint8 occupied = 0u;
     uint8 data = 0x55u;
 
     TEST_ASSERT_TRUE(Com_ReserveSignal(&field, 1u, &occupied));
     TEST_ASSERT_EQUAL_HEX8(0x80u, occupied);
     TEST_ASSERT_FALSE(Com_ReserveBit(7u, 1u, &occupied));
-    Com_PackSignal(&field, TRUE, &data);
+    Com_PackSignal(&field, 1u, &data);
     TEST_ASSERT_EQUAL_HEX8(0xD5u, data);
-    Com_PackSignal(&field, FALSE, &data);
+    Com_PackSignal(&field, 0u, &data);
     TEST_ASSERT_EQUAL_HEX8(0x55u, data);
 
     occupied = 0u;
@@ -368,6 +368,19 @@ static void test_64_bit_fields(void)
     TEST_ASSERT_EQUAL_INT64(
         INT64_MIN, Com_SignedValue(Com_FieldValue(&field, sign << 1u)));
     TEST_ASSERT_EQUAL_INT64(INT64_MAX, Com_SignedValue(INT64_MAX));
+
+    /* Place the sign bit at bit 455 and the low byte at the CAN FD limit. */
+    uint8 payload[64] = { 0u };
+    payload[55] = 0xA5u;
+    payload[63] = 0xFFu;
+    field.BitPosition = 455u;
+    field.Endianness = COM_BIG_ENDIAN;
+    Com_PackSignal(&field, UINT64_C(0x8000000000000001), payload);
+    TEST_ASSERT_EQUAL_HEX8(0xA5u, payload[55]);
+    TEST_ASSERT_EQUAL_HEX8(0x80u, payload[56]);
+    TEST_ASSERT_EQUAL_HEX8(0x01u, payload[63]);
+    TEST_ASSERT_EQUAL_INT64(INT64_MIN + 1,
+                            Com_SignedValue(Com_UnpackSignal(&field, payload)));
 }
 
 static void test_invalid_signal_layouts(void)

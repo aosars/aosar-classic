@@ -115,6 +115,18 @@ extern const Com_TxIPduConfigType Com_TxIPdus[];
 /** @brief Application signal handles grouped by transmit I-PDU. */
 extern const Com_SignalIdType Com_TxSignalRefs[];
 
+/**
+ * @brief Map a global signal handle to the transmit table.
+ * @param[in] id Global signal handle in the shared Rx and Tx ID space.
+ * @pre The handle is at or above the first transmit signal.
+ * @return Zero-based Tx index. The caller must ensure it is in range before
+ *         accessing the table.
+ */
+static inline uint32 Com_TxSignalIndex(uint32 id)
+{
+    return id - COM_RX_SIGNAL_COUNT;
+}
+
 _Static_assert(COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION == STD_ON ||
                    COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION == STD_OFF,
                "Invalid ComEnableMDTForCyclicTransmission");
@@ -214,7 +226,7 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
         if (id < COM_RX_SIGNAL_COUNT) {
             return FALSE;
         }
-        const uint32 index = id - COM_RX_SIGNAL_COUNT;
+        const uint32 index = Com_TxSignalIndex(id);
         if (index >= COM_TX_SIGNAL_COUNT || assigned[index]) {
             return FALSE;
         }
@@ -272,7 +284,7 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
         for (uint32 j = 0u; j < group->SignalCount; ++j) {
             const uint32 id = Com_TxSignalRefs[group->FirstRef + j];
             const Com_TxSignalConfigType *member =
-                &Com_TxSignalConfigs[id - COM_RX_SIGNAL_COUNT];
+                &Com_TxSignalConfigs[Com_TxSignalIndex(id)];
             if (group->ArrayLength != 0u) {
                 const Com_SignalConfigType *field = &member->Layout;
                 /* Serialized groups exclude range tests (SWS_Com_00848). */
