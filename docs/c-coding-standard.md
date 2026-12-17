@@ -8,6 +8,12 @@ style in third-party code. Fix generation defects in the model or template.
 Module specifications take precedence for names, signatures and behavior.
 Record differences in the [module design](../bsw/README.md).
 
+C implementations of BSW modules must follow MISRA C:2025
+([SWS_BSW_00115][misra]). The [clang-tidy checks](../.clang-tidy) cover
+selected issues. Review remaining rules and directives separately.
+
+[misra]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=35
+
 ## Language and file boundaries
 
 - Public headers must stand alone. Keep transitive includes, generated APIs,
@@ -60,6 +66,9 @@ if (offset > capacity || length > capacity - offset) {
 }
 ```
 
+- For `memcpy`, check compatible pointed-to types, non-overlapping ranges
+  and a byte count within both buffers (MISRA C:2025 rules 21.15, 19.1
+  and 21.18). Pointer casts cannot establish compatibility.
 - Prefer functions. In function-like macros, parenthesize expression arguments
   and the whole expression. Evaluate each argument at most once. Never rely
   on unspecified evaluation order.
