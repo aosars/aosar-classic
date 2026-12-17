@@ -146,7 +146,7 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
             return FALSE;
         }
         if (signal->HasInvalidValue &&
-            !Com_ValueFits(&signal->Layout, signal->InvalidValue)) {
+            !Com_InvalidValueFits(&signal->Layout, signal->InvalidValue)) {
             return FALSE;
         }
         if (signal->HasUpdateBit) {

@@ -29,6 +29,8 @@ before changing the I-PDU.
 For `float32` and `float64`, [Com preserves the IEEE 754 encoding][float].
 Little and big endian use the same bit mapping as equal-width integers.
 `COM_OPAQUE` copies whole bytes in memory order.
+For `UINT8_N`, `Com_SendSignal` copies exactly `ComSignalLength` bytes
+before returning. The payload carries no length prefix.
 
 [float]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=25
 

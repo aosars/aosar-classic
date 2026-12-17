@@ -41,7 +41,7 @@ static const Com_TxTimeoutNotificationType pending_timeout = { 0u, 0u };
 
 const Com_TxSignalConfigType Com_TxSignalConfigs[COM_TX_SIGNAL_COUNT] = {
     {
-        .Layout = { 0u, 7u, COM_LITTLE_ENDIAN, COM_UINT8, 0u },
+        .Layout = { 0u, 7u, COM_LITTLE_ENDIAN, COM_UINT8, 0u, NULL_PTR },
         .HasUpdateBit = TRUE,
         .UpdateBitPosition = 7u,
         .TransferProperty = COM_PENDING,
@@ -51,17 +51,17 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[COM_TX_SIGNAL_COUNT] = {
     },
     {
         .Layout = { 8u, 8u, COM_LITTLE_ENDIAN, COM_SINT8,
-                    (Com_SignalValueType)-128 },
+                    (Com_SignalValueType)-128, NULL_PTR },
         .TransferProperty = COM_TRIGGERED,
     },
     {
-        .Layout = { 0u, 7u, COM_LITTLE_ENDIAN, COM_UINT8, 0u },
+        .Layout = { 0u, 7u, COM_LITTLE_ENDIAN, COM_UINT8, 0u, NULL_PTR },
         .TransferProperty = COM_PENDING,
         .HasUpdateBit = TRUE,
         .UpdateBitPosition = 7u,
     },
     {
-        .Layout = { 8u, 7u, COM_LITTLE_ENDIAN, COM_UINT8, 0u },
+        .Layout = { 8u, 7u, COM_LITTLE_ENDIAN, COM_UINT8, 0u, NULL_PTR },
         .TransferProperty = COM_TRIGGERED,
         .HasUpdateBit = TRUE,
         .UpdateBitPosition = 15u,

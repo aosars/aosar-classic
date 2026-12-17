@@ -81,7 +81,8 @@ typedef enum
     COM_SINT64,
     COM_BOOLEAN,
     COM_FLOAT32,
-    COM_FLOAT64
+    COM_FLOAT64,
+    COM_UINT8_N
 } Com_SignalType;
 
 /** @brief Network byte order, independent of the CPU byte order. */
@@ -89,20 +90,43 @@ typedef enum
 {
     COM_LITTLE_ENDIAN,
     COM_BIG_ENDIAN,
-    COM_OPAQUE /**< Byte-aligned object representation for floats. */
+    COM_OPAQUE /**< Byte-aligned floats and fixed arrays. */
 } Com_SignalEndiannessType;
 
 /** @brief Extended integer bits or an IEEE 754 encoding in the low bits. */
 typedef uint64 Com_SignalValueType;
 
-/** @brief One ungrouped scalar signal. */
+/** @brief Read-only bytes and their actual extent in an ECU table. */
+typedef struct
+{
+    const uint8 *Data;    /**< Borrowed bytes or NULL_PTR if omitted. */
+    PduLengthType Length; /**< Number of supplied bytes. */
+} Com_ArrayValueType;
+
+/** @brief Use with a uint8 array object, never with a pointer. */
+#define COM_ARRAY_VALUE(bytes) { (bytes), sizeof(bytes) }
+
+/**
+ * @brief Fixed-length data, without a length prefix.
+ * @see ECUC_Com_00437
+ */
+typedef struct
+{
+    PduLengthType Length;          /**< Number of supplied bytes. */
+    Com_ArrayValueType Initial;    /**< Omitted means all zeros. */
+    Com_ArrayValueType Invalid;    /**< Required if invalidation is enabled. */
+    Com_ArrayValueType Substitute; /**< Omitted means all zeros. */
+} Com_ArrayConfigType;
+
+/** @brief One ungrouped scalar or fixed-length signal. */
 typedef struct
 {
     uint16 BitPosition; /**< MSB for big endian, LSB otherwise. */
-    uint8 BitSize;      /**< Resolved width, including 32 or 64 for floats. */
+    uint8 BitSize;      /**< Scalar width in bits, zero for arrays. */
     Com_SignalEndiannessType Endianness; /**< Packing order in the I-PDU. */
     Com_SignalType Type;              /**< Type used by the signal services. */
-    Com_SignalValueType InitialValue; /**< Initial signal bits. */
+    Com_SignalValueType InitialValue; /**< Initial scalar bits. */
+    const Com_ArrayConfigType *Array; /**< Only for COM_UINT8_N. */
 } Com_SignalConfigType;
 
 /** @brief Maximum field width in bits, zero for an unsupported type. */
@@ -175,6 +199,16 @@ static inline boolean Com_ValueFits(const Com_SignalConfigType *signal,
     return Com_FieldValue(signal, value) == value;
 }
 
+/** @brief Check the invalid value after validating the signal layout. */
+static inline boolean Com_InvalidValueFits(const Com_SignalConfigType *signal,
+                                           Com_SignalValueType scalar)
+{
+    if (signal->Type == COM_UINT8_N) {
+        return scalar == 0u && signal->Array->Invalid.Data != NULL_PTR;
+    }
+    return Com_ValueFits(signal, scalar);
+}
+
 /**
  * @brief Range in the directional reference list.
  * @see ECUC_Com_00518
@@ -221,6 +255,39 @@ static inline boolean Com_ReserveBit(uint32 position, PduLengthType length,
     return TRUE;
 }
 
+/** @brief An explicit array value must cover exactly ComSignalLength. */
+static inline boolean Com_ArrayValueFits(const Com_ArrayValueType *value,
+                                         PduLengthType length)
+{
+    return value->Data == NULL_PTR ? value->Length == 0u
+                                   : value->Length == length;
+}
+
+/** @brief Reserve whole opaque bytes, including bytes beyond bit 255. */
+static inline boolean Com_ReserveArray(const Com_SignalConfigType *signal,
+                                       PduLengthType limit, uint8 *occupied)
+{
+    const Com_ArrayConfigType *array = signal->Array;
+    const uint32 start = signal->BitPosition / 8u;
+    /* SWS_Com_CONSTR_00105, SWS_Com_CONSTR_00443, SWS_Com_CONSTR_00553. */
+    if (array == NULL_PTR || signal->BitSize != 0u ||
+        signal->InitialValue != 0u || signal->Endianness != COM_OPAQUE ||
+        signal->BitPosition % 8u != 0u || start > limit ||
+        array->Length > limit - start ||
+        !Com_ArrayValueFits(&array->Initial, array->Length) ||
+        !Com_ArrayValueFits(&array->Invalid, array->Length) ||
+        !Com_ArrayValueFits(&array->Substitute, array->Length)) {
+        return FALSE;
+    }
+    for (uint32 i = 0u; i < array->Length; ++i) {
+        if (occupied[start + i] != 0u) {
+            return FALSE;
+        }
+        occupied[start + i] = 0xFFu;
+    }
+    return TRUE;
+}
+
 /**
  * @brief Check a signal field and reserve its bits in the I-PDU.
  * @param[in] signal Non-null signal definition.
@@ -231,10 +298,14 @@ static inline boolean Com_ReserveBit(uint32 position, PduLengthType length,
 static inline boolean Com_ReserveSignal(const Com_SignalConfigType *signal,
                                         PduLengthType limit, uint8 *occupied)
 {
+    if (signal->Type == COM_UINT8_N) {
+        return Com_ReserveArray(signal, limit, occupied);
+    }
     /* Float widths follow the type (ECUC_Com_00158). Check all widths
      * before computing a field mask (SWS_Com_CONSTR_00785). */
     const uint8 width = Com_TypeWidth(signal->Type);
-    if (signal->BitSize == 0u || signal->BitSize > width ||
+    if (signal->Array != NULL_PTR || signal->BitSize == 0u ||
+        signal->BitSize > width ||
         (Com_IsFloat(signal->Type) && signal->BitSize != width) ||
         !Com_ValueFits(signal, signal->InitialValue)) {
         return FALSE;

@@ -92,6 +92,8 @@ DLC 9～15 在[经典 CAN][classic-dlc] 中均为 8 字节，在 [CAN FD][fd-dlc
 字节序转换后先做[符号扩展][sign]，再处理无效值和过滤。10 位有符号字段 `0x3FD` 解码为 `-3`。
 有效读取按配置类型复制一个对象，返回 `E_OK`。`boolean` 仅由信号所在位决定。
 对 `float32` 和 `float64`，主机按 IEEE 754 位模式匹配无效值，可区分正负零和不同的 NaN 载荷。
+`UINT8_N` 按全部字节匹配无效值，仅复制完整数组。延迟接收在发布前独立保存副本。
+零长度信号的起始字节偏移不超过实收长度时才参与接收。
 关闭开发检测后，未初始化或参数无效的直接读取返回
 `COM_SERVICE_NOT_AVAILABLE` 并保留输出。主机停收期间仍可读取。
 按[分组设计](com-groups.zh-CN.md#分组控制)，I-PDU 停止后读取返回 `COM_SERVICE_NOT_AVAILABLE`，
@@ -102,7 +104,7 @@ DLC 9～15 在[经典 CAN][classic-dlc] 中均为 8 字节，在 [CAN FD][fd-dlc
 两种模式均在收帧时逐次[过滤已更新的字段][filter]。未通过的样本不触发正常通知，
 不影响已发布值和待发布值。共享计时器随 I-PDU 接收重载，过滤未通过时不重载独立计时器。
 
-[SWS_Com_CONSTR_00380][filter-types] 限定 `FLOAT32` 和 `FLOAT64`
+[SWS_Com_CONSTR_00380][filter-types] 限定 `FLOAT32`、`FLOAT64` 和 `UINT8_N`
 仅可使用 `ALWAYS`、`NEVER` 和 `ONE_EVERY_N`。
 [SWS_Com_CONSTR_00439][filter-types] 允许 `BOOLEAN` 使用六种算法。
 配置校验拒绝该类型的 `NEW_IS_WITHIN` 和 `NEW_IS_OUTSIDE`，一位整数仍可使用这两种算法。

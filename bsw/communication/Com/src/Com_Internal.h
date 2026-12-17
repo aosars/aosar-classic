@@ -27,6 +27,20 @@
 #define COM_REPORT(api, error) ((void)0)
 #endif /* COM_DEV_ERROR_DETECT == STD_ON */
 
+/* Omitted initial and substitute arrays are zero-filled (ECUC_Com_00170,
+ * ECUC_Com_10006). A zero-length signal needs no backing storage. */
+static inline void Com_CopyArray(uint8 *dest, const uint8 *source,
+                                 PduLengthType length)
+{
+    if (length != 0u) {
+        if (source != NULL_PTR) {
+            memcpy(dest, source, length);
+        } else {
+            memset(dest, 0, length);
+        }
+    }
+}
+
 /**
  * @brief Copy a float object or opaque bytes without floating-point operations.
  * @pre Type is FLOAT32 or FLOAT64. Host floats and integers share byte order.
@@ -106,7 +120,7 @@ extern PduIdType Com_TxOwners[COM_TX_SIGNAL_COUNT];
 void Com_ClearTxUpdateBits(PduIdType id);
 
 /**
- * @brief Replace one validated field without disturbing its neighbors.
+ * @brief Replace one validated scalar field without disturbing its neighbors.
  * @param[in] signal Validated signal within the I-PDU.
  * @param[in] value Value fitting the configured bit width.
  * @param[in,out] data Writable I-PDU image owned by the caller.

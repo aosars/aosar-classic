@@ -9,9 +9,9 @@ Run Rx and Tx through `host_comm_tick`. A timeout callback may
 call `Com_SendSignal` for the next tick. The controller rejects nested ticks,
 injection and lifecycle calls without changing state.
 
-The fixture reads each signal in its configured type. `host_rx_read`
+For scalars, `host_rx_read`
 returns integer or IEEE 754 bits in a `uint64` and preserves the output
-on rejection.
+on rejection. Read `UINT8_N` directly with `Com_ReceiveSignal`.
 
 ## Host states
 
@@ -156,8 +156,9 @@ no shared stack lock.
   it updates filter state and publishes or stages the accepted value.
   Shared deadlines reload on arrival. Independent timers reload when the
   signal is accepted, even if publication is deferred.
-- `Com_ReceiveSignal` validates the output before entry, takes a snapshot inside
-  and copies it to the caller after exit.
+- `Com_ReceiveSignal` checks the output before entry. It snapshots scalars
+  under protection and writes them after exit. It copies arrays inside the
+  area.
 - `Com_SendSignal` packs the field and updates the request under protection.
   `Com_MainFunctionTx_Host` takes a snapshot and clears the request inside
   the area, then calls PduR after exit.

@@ -149,7 +149,8 @@ static inline boolean Com_ValidateRxFilter(const Com_SignalConfigType *signal,
                                            const Com_RxFilterType *filter)
 {
     /* SWS_Com_CONSTR_00380 permits only value-independent filters. */
-    if (Com_IsFloat(signal->Type) && filter->Algorithm != COM_FILTER_ALWAYS &&
+    if ((Com_IsFloat(signal->Type) || signal->Type == COM_UINT8_N) &&
+        filter->Algorithm != COM_FILTER_ALWAYS &&
         filter->Algorithm != COM_FILTER_NEVER &&
         filter->Algorithm != COM_FILTER_ONE_EVERY_N) {
         return FALSE;
@@ -218,7 +219,7 @@ static inline boolean Com_ValidateRxInvalid(Com_SignalIdType id)
     if (config->Action == COM_INVALID_NONE) {
         return config->InvalidValue == 0u;
     }
-    if (!Com_ValueFits(&Com_RxSignalConfigs[id], config->InvalidValue)) {
+    if (!Com_InvalidValueFits(&Com_RxSignalConfigs[id], config->InvalidValue)) {
         return FALSE;
     }
 #if COM_RX_INV_CALLBACK_COUNT > 0u
@@ -300,22 +301,40 @@ Com_ValidateRxPolicy(Com_SignalIdType id, PduLengthType length, uint8 *occupied)
     }
 #endif /* COM_RX_TIMEOUT_DEM == STD_ON */
     if (policy->Action == COM_RX_SUBSTITUTE) {
-        return Com_ValueFits(&Com_RxSignalConfigs[id], policy->SubstituteValue);
+        const Com_SignalConfigType *signal = &Com_RxSignalConfigs[id];
+        return signal->Type == COM_UINT8_N
+                   ? policy->SubstituteValue == 0u
+                   : Com_ValueFits(signal, policy->SubstituteValue);
     }
     return policy->Action == COM_RX_NONE || policy->Action == COM_RX_REPLACE;
 }
 #endif /* COM_RX_DM == STD_ON */
 
+/** @brief Ownership and byte capacity checked across the entire ECU. */
+typedef struct
+{
+    boolean Assigned
+        [COM_RX_SIGNAL_COUNT]; /**< Signals already mapped to an I-PDU. */
+    uint32 ArrayBytes;         /**< Bytes reserved by validated signals. */
+} Com_RxLayoutStateType;
+
+/** @brief Deferred arrays need a second copy until publication. */
+static inline uint32 Com_RxArraySize(const Com_ArrayConfigType *array,
+                                     Com_SignalProcessingType processing)
+{
+    return processing == COM_DEFERRED ? 2u * array->Length : array->Length;
+}
+
 /**
  * @brief Validate one signal list and mark the handles it owns.
  * @param[in] config Non-null receive list from the selected configuration.
  * @param[in] length Available bytes at startup or the route minimum at build.
- * @param[in,out] assigned Zeroed once per ECU, one flag per signal handle.
- * @return FALSE on the first invalid mapping. Discard the flags on failure.
+ * @param[in,out] state Zeroed once before validating all receive I-PDUs.
+ * @return FALSE on the first invalid mapping. Discard the state on failure.
  */
 static inline boolean Com_ValidateRxIPdu(const Com_RxIPduConfigType *config,
                                          PduLengthType length,
-                                         boolean *assigned)
+                                         Com_RxLayoutStateType *state)
 {
     const Com_IPduConfigType *ipdu = &config->Layout;
     uint8 occupied[COM_MAX_IPDU_LENGTH] = { 0u };
@@ -336,7 +355,7 @@ static inline boolean Com_ValidateRxIPdu(const Com_RxIPduConfigType *config,
     for (uint32 i = 0u; i < ipdu->SignalCount; ++i) {
         const Com_SignalIdType id = Com_RxSignalRefs[ipdu->FirstRef + i];
 
-        if (id >= Com_RxSignalCount || assigned[id]) {
+        if (id >= Com_RxSignalCount || state->Assigned[id]) {
             return FALSE;
         }
 
@@ -366,7 +385,15 @@ static inline boolean Com_ValidateRxIPdu(const Com_RxIPduConfigType *config,
             return FALSE;
         }
 #endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
-        assigned[id] = TRUE;
+        if (signal->Type == COM_UINT8_N) {
+            const uint32 bytes =
+                Com_RxArraySize(signal->Array, config->SignalProcessing);
+            if (bytes > COM_RX_ARRAY_BYTES - state->ArrayBytes) {
+                return FALSE;
+            }
+            state->ArrayBytes += bytes;
+        }
+        state->Assigned[id] = TRUE;
     }
 #if COM_RX_DM == STD_ON
     if (monitored && !Com_HasRxGroup(config)) {

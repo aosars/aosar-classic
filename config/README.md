@@ -60,6 +60,7 @@ The Tx fields below wait for `FdByte` to trigger transmission.
 
 | Direction | Signal | Type | Start bit | Width | Byte order |
 | --- | --- | --- | ---: | ---: | --- |
+| Rx | `StatusTag` | `uint8[1]` | 8 | 8 | Opaque |
 | Rx | `StatusOffset` | `sint8` | 16 | 7 | Little |
 | Rx | `StatusReady` | `boolean` | 23 | 1 | Little |
 | Rx | `FdDistance` | `float64` | 27 | 64 | Big |
@@ -69,6 +70,7 @@ The Tx fields below wait for `FdByte` to trigger transmission.
 | Rx | `FdSpeed` | `float32` | 283 | 32 | Little |
 | Rx | `FdTicks` | `uint32` | 323 | 32 | Little |
 | Rx | `FdPosition` | `sint32` | 363 | 32 | Big |
+| Rx | `FdBlock` | `uint8[7]` | 400 | 56 | Opaque |
 | Rx | `FdDelta` | `sint16` | 459 | 10 | Big |
 | Rx | `FdReady` | `boolean` | 465 | 1 | Big |
 | Tx | `FdDistanceTx` | `float64` | 27 | 64 | Big |
@@ -78,6 +80,7 @@ The Tx fields below wait for `FdByte` to trigger transmission.
 | Tx | `FdSpeedTx` | `float32` | 283 | 32 | Little |
 | Tx | `FdTicksTx` | `uint32` | 323 | 32 | Little |
 | Tx | `FdPositionTx` | `sint32` | 363 | 32 | Big |
+| Tx | `FdBlockTx` | `uint8[7]` | 400 | 56 | Opaque |
 | Tx | `FdDeltaTx` | `sint16` | 459 | 10 | Big |
 | Tx | `FdReadyTx` | `boolean` | 465 | 1 | Big |
 | Tx | `FdTrim` | `sint8` | 496 | 7 | Little |
@@ -184,7 +187,7 @@ Each receive I-PDU needs at least one individual signal.
 Signal groups remain unsupported. `FirstRef` and `SignalCount` select a range in
 `Com_RxSignalRefs`. Each handle appears once and indexes its definition
 and value independently of list order. The
-[host-three ECU](host-three/src/Com_Cfg.c) has eight Rx I-PDUs and 23 signals.
+[host-three ECU](host-three/src/Com_Cfg.c) has eight Rx I-PDUs and 25 signals.
 Its standard FD routes reuse Classical CAN IDs with `AOSAR_CAN_FD_FLAG` set.
 ID `0x123` requires at least four bytes and maps byte 3 to `FdStatusByte`.
 ID `0x456` requires 64 bytes. Bytes 62–63 hold little-endian `FdTailValue`.
@@ -195,9 +198,11 @@ with update bit 495 in byte 61. See [Rx deadlines](../docs/com-groups.md).
   Use `boolean` for one bit. Integer types are `uint8`, `sint8`, `uint16`,
   `sint16`, `uint32`, `sint32`, `uint64` or `sint64`.
   `float32` and `float64` occupy exactly 32 and 64 bits respectively.
-  The width must be nonzero and the initial value must fit.
+  The scalar width must be nonzero and the initial value must fit.
   Reject overlaps and widths exceeding the type
   ([SWS_Com_CONSTR_00102 and SWS_Com_CONSTR_00785][packing]).
+- For `UINT8_N`, set `Array.Length` in bytes and leave `BitSize` at zero.
+  Use `COM_OPAQUE` and a byte-aligned start bit.
 - Use [sawtooth numbering][bits]. Little endian starts at the least significant
   bit, big endian at the most significant. Check every occupied bit against
   the I-PDU length. CFG-03 also requires all bits to fit within `minLength`.

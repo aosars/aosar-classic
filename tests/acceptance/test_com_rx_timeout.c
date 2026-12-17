@@ -337,8 +337,8 @@ static void test_immediate_filters(void)
 
 static void test_boolean_filter_configuration(void)
 {
-    Com_SignalConfigType field = { 0u, 1u, COM_LITTLE_ENDIAN, COM_BOOLEAN,
-                                   FALSE };
+    Com_SignalConfigType field = { 0u,          1u,    COM_LITTLE_ENDIAN,
+                                   COM_BOOLEAN, FALSE, NULL_PTR };
     Com_RxFilterType filter = { .Algorithm = COM_FILTER_NEW_IS_WITHIN,
                                 .Params.Range = { .Min = 0, .Max = 1 } };
 
@@ -382,11 +382,13 @@ static void test_boolean_filters(void)
     TEST_ASSERT_TRUE(ready);
 }
 
-static void test_float_filter_configuration(void)
+static void test_value_independent_filter_configuration(void)
 {
+    static const Com_ArrayConfigType array = { .Length = 7u };
     const Com_SignalConfigType fields[] = {
-        { 0u, 32u, COM_LITTLE_ENDIAN, COM_FLOAT32, 0u },
-        { 0u, 64u, COM_LITTLE_ENDIAN, COM_FLOAT64, 0u }
+        { 0u, 0u, COM_OPAQUE, COM_UINT8_N, 0u, &array },
+        { 0u, 32u, COM_LITTLE_ENDIAN, COM_FLOAT32, 0u, NULL_PTR },
+        { 0u, 64u, COM_LITTLE_ENDIAN, COM_FLOAT64, 0u, NULL_PTR }
     };
     const Com_FilterAlgorithmType rejected[] = {
         COM_FILTER_MASKED_NEW_EQUALS_X, COM_FILTER_MASKED_NEW_DIFFERS_X,
@@ -409,6 +411,38 @@ static void test_float_filter_configuration(void)
         filter.Params.EveryN.Offset = 2u;
         TEST_ASSERT_FALSE(Com_ValidateRxFilter(&fields[i], &filter));
     }
+}
+
+static void test_fixed_array_reception(void)
+{
+    uint8 data[64] = { 0x5Au, 0xABu, [50] = 1u, [56] = 2u };
+    const uint8 initial[7] = { 0u };
+    const uint8 first[] = { 1u, 0u, 0u, 0u, 0u, 0u, 2u };
+    const uint8 fallback[] = { 0xEEu, 0u, 0u, 0u, 0u, 0u, 0x42u };
+    const Com_SignalIdType id = ComConf_ComSignal_FdBlock;
+    uint8 out[7];
+    PduInfoType pdu = { data, NULL_PTR, 2u };
+
+    Com_RxIndication(ComConf_ComIPdu_StatusIPdu, &pdu);
+    data[1] = 0u;
+    TEST_ASSERT_EQUAL_HEX8(0xABu, read_byte(ComConf_ComSignal_StatusTag));
+
+    /* The short frame must not consume the first filter occurrence. */
+    pdu.SduLength = 56u;
+    Com_RxIndication(ComConf_ComIPdu_FdTailIPdu, &pdu);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignal(id, out));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(initial, out, sizeof(out));
+    pdu.SduLength = 57u;
+    Com_RxIndication(ComConf_ComIPdu_FdTailIPdu, &pdu);
+    data[50] = 3u;
+    Com_RxIndication(ComConf_ComIPdu_FdTailIPdu, &pdu);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignal(id, out));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(first, out, sizeof(out));
+    tick(2u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignal(id, out));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(fallback, out, sizeof(out));
 }
 
 static void test_float_filters(void)
@@ -913,7 +947,8 @@ int main(void)
     RUN_TEST(test_immediate_filters);
     RUN_TEST(test_boolean_filter_configuration);
     RUN_TEST(test_boolean_filters);
-    RUN_TEST(test_float_filter_configuration);
+    RUN_TEST(test_value_independent_filter_configuration);
+    RUN_TEST(test_fixed_array_reception);
     RUN_TEST(test_float_filters);
     RUN_TEST(test_signed_filters);
     RUN_TEST(test_32_bit_filters);

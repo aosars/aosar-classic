@@ -108,6 +108,10 @@ FD 数据段 2 Mbit/s。仅将数据段改为 4 Mbit/s 可在线完成。切到 
 `COM_OPAQUE` 接受按字节对齐的浮点字段，保留对象的原始字节。
 信号接口按应用类型读写相应字节数。
 
+`COM_UINT8_N` 的 `Array.Length` 对应 `ComSignalLength`，单位为字节。
+用 `COM_ARRAY_VALUE` 引用等长 `uint8` 数组。初值和超时替代值默认全零，无效值须显式配置。
+`COM_RX_ARRAY_BYTES` 按立即接收数组一份、延迟接收数组两份计算总字节数。
+
 [filter-limits]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=153
 [processing]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=160
 

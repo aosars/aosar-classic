@@ -23,6 +23,7 @@ Com 只打包低 10 位，越界写入不改变 I-PDU。
 
 `float32` 和 `float64` [保留 IEEE 754 编码][float]，大小端位映射与等宽整数相同。
 `COM_OPAQUE` 按内存顺序逐字节复制。
+对 `UINT8_N`，`Com_SendSignal` 在返回前复制 `ComSignalLength` 个字节，报文中不附加长度。
 
 [float]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=25
 

@@ -108,7 +108,13 @@ static void Com_LoadTxData(uint32 id)
         const uint32 index =
             Com_TxSignalRefs[layout->FirstRef + i] - COM_RX_SIGNAL_COUNT;
         const Com_SignalConfigType *signal = &Com_TxSignalConfigs[index].Layout;
-        Com_PackSignal(signal, signal->InitialValue, Com_TxBuffers[id].Data);
+        uint8 *data = Com_TxBuffers[id].Data;
+        if (signal->Type == COM_UINT8_N) {
+            Com_CopyArray(&data[signal->BitPosition / 8u],
+                          signal->Array->Initial.Data, signal->Array->Length);
+        } else {
+            Com_PackSignal(signal, signal->InitialValue, data);
+        }
     }
 }
 

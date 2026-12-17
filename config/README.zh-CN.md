@@ -50,6 +50,7 @@
 
 | 方向 | 信号 | 类型 | 起始位 | 位宽 | 字节序 |
 | --- | --- | --- | ---: | ---: | --- |
+| Rx | `StatusTag` | `uint8[1]` | 8 | 8 | 原始字节 |
 | Rx | `StatusOffset` | `sint8` | 16 | 7 | 小端 |
 | Rx | `StatusReady` | `boolean` | 23 | 1 | 小端 |
 | Rx | `FdDistance` | `float64` | 27 | 64 | 大端 |
@@ -59,6 +60,7 @@
 | Rx | `FdSpeed` | `float32` | 283 | 32 | 小端 |
 | Rx | `FdTicks` | `uint32` | 323 | 32 | 小端 |
 | Rx | `FdPosition` | `sint32` | 363 | 32 | 大端 |
+| Rx | `FdBlock` | `uint8[7]` | 400 | 56 | 原始字节 |
 | Rx | `FdDelta` | `sint16` | 459 | 10 | 大端 |
 | Rx | `FdReady` | `boolean` | 465 | 1 | 大端 |
 | Tx | `FdDistanceTx` | `float64` | 27 | 64 | 大端 |
@@ -68,6 +70,7 @@
 | Tx | `FdSpeedTx` | `float32` | 283 | 32 | 小端 |
 | Tx | `FdTicksTx` | `uint32` | 323 | 32 | 小端 |
 | Tx | `FdPositionTx` | `sint32` | 363 | 32 | 大端 |
+| Tx | `FdBlockTx` | `uint8[7]` | 400 | 56 | 原始字节 |
 | Tx | `FdDeltaTx` | `sint16` | 459 | 10 | 大端 |
 | Tx | `FdReadyTx` | `boolean` | 465 | 1 | 大端 |
 | Tx | `FdTrim` | `sint8` | 496 | 7 | 小端 |
@@ -149,7 +152,7 @@ ECU 校验器核对跨层路径覆盖，各模块检查本层引用。
 [ECUC_Com_00518][refs] 允许一个 I-PDU 引用零个或多个信号。主机要求每个接收 I-PDU
 至少有一个独立信号，不支持信号组。`FirstRef` 和 `SignalCount` 指定
 `Com_RxSignalRefs` 中的引用范围。每个句柄恰好出现一次，按句柄索引定义和值，与引用顺序无关。
-[host-three 配置](host-three/src/Com_Cfg.c)有八个接收 I-PDU 和 23 个信号。
+[host-three 配置](host-three/src/Com_Cfg.c)有八个接收 I-PDU 和 25 个信号。
 标准 FD 路由与经典帧共用 ID，通过 `AOSAR_CAN_FD_FLAG` 区分。`0x123` 至少需要 4 字节，
 将偏移 3 的字节映射到 `FdStatusByte`。`0x456` 要求 64 字节，
 将偏移 62、63 的字节按小端映射到 `FdTailValue`。
@@ -160,8 +163,10 @@ ECU 校验器核对跨层路径覆盖，各模块检查本层引用。
   `boolean` 占一位。整数类型支持 `uint8`、`sint8`、`uint16`、`sint16`、
   `uint32`、`sint32`、`uint64` 和 `sint64`。
   `float32` 和 `float64` 固定占 32 位和 64 位。
-  位宽必须非零，初值须能用该位宽表示。
+  标量位宽必须非零，初值须能用该位宽表示。
   拒绝信号重叠和位宽超过类型容量的配置（[SWS_Com_CONSTR_00102 和 SWS_Com_CONSTR_00785][packing]）。
+- `UINT8_N` 用 `Array.Length` 指定字节数，`BitSize` 留零。起始位须按字节对齐，
+  字节序固定为 `COM_OPAQUE`。
 - 采用[锯齿形位编号][bits]，小端从最低有效位开始，大端从最高有效位开始。
   逐位检查信号是否超出 I-PDU 长度。CFG-03 还要求所有位均落在 `minLength` 内。
 - 按 `SduLength` 只更新完整信号（[SWS_Com_00574][partial]），其余保留最近值或初值。

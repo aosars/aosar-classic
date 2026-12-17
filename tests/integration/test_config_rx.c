@@ -61,6 +61,10 @@ static void check_signals(const uint64 *expected)
 {
     for (uint32 i = 0u; i < Com_RxSignalCount; ++i) {
         const Com_SignalIdType id = (Com_SignalIdType)i;
+        if (Com_RxSignalConfigs[id].Type == COM_UINT8_N) {
+            /* Check complete arrays separately, without a scalar conversion. */
+            continue;
+        }
         uint64 value = 0u;
 
         TEST_ASSERT_EQUAL_UINT8(E_OK, host_rx_read(id, &value));
@@ -120,6 +124,9 @@ static void test_configured_routes(void)
         for (uint32 j = 0u; j < ipdu->SignalCount; ++j) {
             const Com_SignalIdType id = Com_RxSignalRefs[ipdu->FirstRef + j];
             const Com_SignalConfigType *signal = &Com_RxSignalConfigs[id];
+            if (signal->Type == COM_UINT8_N) {
+                continue;
+            }
             const uint64 ones = Com_IsSigned(signal->Type)
                                     ? UINT64_MAX
                                     : UINT64_MAX >> (64u - signal->BitSize);
@@ -152,6 +159,15 @@ static void test_configured_routes(void)
             TEST_ASSERT_TRUE(host_comm_tick(Com_MainFunctionRx_Host));
         }
         check_signals(expected);
+        for (uint32 j = 0u; j < ipdu->SignalCount; ++j) {
+            const Com_SignalIdType id = Com_RxSignalRefs[ipdu->FirstRef + j];
+            const Com_ArrayConfigType *array = Com_RxSignalConfigs[id].Array;
+            if (array != NULL_PTR && array->Length != 0u) {
+                uint8 value[COM_MAX_IPDU_LENGTH] = { 0u };
+                TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignal(id, value));
+                TEST_ASSERT_EACH_EQUAL_HEX8(0xFFu, value, array->Length);
+            }
+        }
     }
 }
 

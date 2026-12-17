@@ -63,7 +63,8 @@ Signal invalidation and all eight [receive filters](rx-contract.md#signal-filter
 support signed and unsigned 8-, 16-, 32- and 64-bit signals, including recovery
 after timeout. Single-bit `BOOLEAN` signals support the six applicable
 filters on Classical CAN and CAN FD. `FLOAT32` and `FLOAT64` preserve IEEE 754
-bits and support all three applicable filters.
+bits. They share three filters with fixed-length `UINT8_N` arrays.
+Dynamic `UINT8_DYN` signals remain open.
 [Tx update bits](tx-contract.md#transmit-update-bits) cover all three clearing
 events at the Com boundary. Routed pull transmission and production Dem
 integration remain open.

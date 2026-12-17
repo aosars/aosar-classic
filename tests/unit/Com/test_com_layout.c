@@ -29,8 +29,9 @@ const Com_RxIPduConfigType Com_RxIPdus[] = { { { 2u, 0u, 1u }, COM_IMMEDIATE },
 const uint32 Com_RxIPduCount = 2u;
 const Com_SignalIdType Com_RxSignalRefs[] = { 1u, 0u };
 const Com_SignalConfigType Com_RxSignalConfigs[] = {
-    { 7u, 16u, COM_BIG_ENDIAN, COM_UINT16, 0xABCDu },
-    { 0u, 16u, COM_LITTLE_ENDIAN, COM_SINT16, (Com_SignalValueType)-32768 }
+    { 7u, 16u, COM_BIG_ENDIAN, COM_UINT16, 0xABCDu, NULL_PTR },
+    { 0u, 16u, COM_LITTLE_ENDIAN, COM_SINT16, (Com_SignalValueType)-32768,
+      NULL_PTR }
 };
 const uint32 Com_RxSignalCount = 2u;
 
@@ -110,7 +111,8 @@ static void test_network_order_and_incomplete_read(void)
 
 static void test_boolean_field(void)
 {
-    Com_SignalConfigType field = { 7u, 1u, COM_BIG_ENDIAN, COM_BOOLEAN, TRUE };
+    Com_SignalConfigType field = { 7u,          1u,   COM_BIG_ENDIAN,
+                                   COM_BOOLEAN, TRUE, NULL_PTR };
     uint8 occupied = 0u;
     uint8 data = 0x55u;
 
@@ -132,8 +134,8 @@ static void test_boolean_field(void)
 
 static void test_float_layout(void)
 {
-    Com_SignalConfigType field = { 0u, 31u, COM_LITTLE_ENDIAN, COM_FLOAT32,
-                                   0u };
+    Com_SignalConfigType field = { 0u,          31u, COM_LITTLE_ENDIAN,
+                                   COM_FLOAT32, 0u,  NULL_PTR };
     uint8 occupied[8] = { 0u };
     uint8 data[8] = { 0u };
     const uint8 negative_zero[] = { 0x80u, 0u, 0u, 0u, 0u, 0u, 0u, 0u };
@@ -157,10 +159,56 @@ static void test_float_layout(void)
     TEST_ASSERT_EQUAL_HEX8_ARRAY(negative_zero, data, sizeof(data));
 }
 
+static void test_fixed_array_layout(void)
+{
+    const uint8 bytes[] = { 1u, 2u };
+    Com_ArrayConfigType array = { .Length = 64u };
+    Com_SignalConfigType field = {
+        0u, 0u, COM_OPAQUE, COM_UINT8_N, 0u, &array
+    };
+    uint8 occupied[64] = { 0u };
+
+    TEST_ASSERT_TRUE(Com_ReserveSignal(&field, 64u, occupied));
+    TEST_ASSERT_FALSE(Com_ReserveBit(511u, 64u, occupied));
+    array.Length = 0u;
+    field.BitPosition = 512u;
+    TEST_ASSERT_TRUE(Com_ReserveSignal(&field, 64u, occupied));
+    field.BitPosition = 0u;
+    array.Length = 1u;
+    TEST_ASSERT_FALSE(Com_ReserveSignal(&field, 64u, occupied));
+
+    uint8 freeBytes[8] = { 0u };
+    array.Length = UINT32_MAX;
+    TEST_ASSERT_FALSE(Com_ReserveSignal(&field, 8u, freeBytes));
+    array.Length = 2u;
+    field.BitPosition = 56u;
+    TEST_ASSERT_FALSE(Com_ReserveSignal(&field, 8u, freeBytes));
+    field.BitPosition = 7u;
+    TEST_ASSERT_FALSE(Com_ReserveSignal(&field, 8u, freeBytes));
+    field.BitPosition = 48u;
+    field.Endianness = COM_BIG_ENDIAN;
+    TEST_ASSERT_FALSE(Com_ReserveSignal(&field, 8u, freeBytes));
+    field.Endianness = COM_OPAQUE;
+    field.BitSize = 16u;
+    TEST_ASSERT_FALSE(Com_ReserveSignal(&field, 8u, freeBytes));
+    field.BitSize = 0u;
+    array.Initial.Data = bytes;
+    TEST_ASSERT_FALSE(Com_ReserveSignal(&field, 8u, freeBytes));
+    array.Initial.Length = sizeof(bytes);
+    array.Invalid.Length = sizeof(bytes);
+    TEST_ASSERT_FALSE(Com_ReserveSignal(&field, 8u, freeBytes));
+    array.Invalid.Data = bytes;
+    array.Substitute.Data = bytes;
+    TEST_ASSERT_FALSE(Com_ReserveSignal(&field, 8u, freeBytes));
+    array.Substitute.Length = sizeof(bytes);
+    TEST_ASSERT_TRUE(Com_ReserveSignal(&field, 8u, freeBytes));
+}
+
 static void test_integer_widths(void)
 {
-    Com_SignalConfigType field = { 0u, 1u, COM_LITTLE_ENDIAN, COM_SINT8,
-                                   (Com_SignalValueType)-1 };
+    Com_SignalConfigType field = {
+        0u, 1u, COM_LITTLE_ENDIAN, COM_SINT8, (Com_SignalValueType)-1, NULL_PTR
+    };
     uint8 occupied[2] = { 0u };
     TEST_ASSERT_TRUE(Com_ReserveSignal(&field, sizeof(occupied), occupied));
     TEST_ASSERT_EQUAL_INT32(-1, Com_SignedValue(Com_FieldValue(&field, 1u)));
@@ -181,8 +229,8 @@ static void test_integer_widths(void)
 
 static void test_32_bit_fields(void)
 {
-    Com_SignalConfigType field = { 0u, 32u, COM_LITTLE_ENDIAN, COM_UINT32,
-                                   UINT32_MAX };
+    Com_SignalConfigType field = { 0u,         32u,        COM_LITTLE_ENDIAN,
+                                   COM_UINT32, UINT32_MAX, NULL_PTR };
     uint8 occupied[8] = { 0u };
     uint8 data[8] = { 0u };
     const uint8 expected[] = { 0xEFu, 0xCDu, 0xABu, 0x89u,
@@ -215,8 +263,8 @@ static void test_32_bit_fields(void)
 
 static void test_64_bit_fields(void)
 {
-    Com_SignalConfigType field = { 0u, 64u, COM_LITTLE_ENDIAN, COM_UINT64,
-                                   UINT64_MAX };
+    Com_SignalConfigType field = { 0u,         64u,        COM_LITTLE_ENDIAN,
+                                   COM_UINT64, UINT64_MAX, NULL_PTR };
     uint8 occupied[9] = { 0u };
     uint8 data[8] = { 0u };
     const uint8 expected[] = { 0xEFu, 0xCDu, 0xABu, 0x89u,
@@ -249,19 +297,19 @@ static void test_invalid_signal_layouts(void)
 {
     const Com_RxIPduConfigType overlap = { { 2u, 0u, 2u }, COM_IMMEDIATE };
     const Com_RxIPduConfigType short_ipdu = { { 1u, 0u, 1u }, COM_DEFERRED };
-    boolean short_layout[2] = { FALSE };
-    boolean short_frame[2] = { FALSE };
-    boolean shared[2] = { FALSE };
+    Com_RxLayoutStateType short_layout = { 0 };
+    Com_RxLayoutStateType short_frame = { 0 };
+    Com_RxLayoutStateType shared = { 0 };
     Com_RxIPduConfigType invalid = Com_RxIPdus[0];
 
     invalid.SignalProcessing = (Com_SignalProcessingType)2;
-    TEST_ASSERT_FALSE(Com_ValidateRxIPdu(&invalid, 2u, shared));
+    TEST_ASSERT_FALSE(Com_ValidateRxIPdu(&invalid, 2u, &shared));
 
     /* Both definitions use the first two bytes. They cannot share an
      * I-PDU, and neither fits a route that accepts one byte. */
-    TEST_ASSERT_FALSE(Com_ValidateRxIPdu(&Com_RxIPdus[0], 1u, short_frame));
-    TEST_ASSERT_FALSE(Com_ValidateRxIPdu(&short_ipdu, 2u, short_layout));
-    TEST_ASSERT_FALSE(Com_ValidateRxIPdu(&overlap, 2u, shared));
+    TEST_ASSERT_FALSE(Com_ValidateRxIPdu(&Com_RxIPdus[0], 1u, &short_frame));
+    TEST_ASSERT_FALSE(Com_ValidateRxIPdu(&short_ipdu, 2u, &short_layout));
+    TEST_ASSERT_FALSE(Com_ValidateRxIPdu(&overlap, 2u, &shared));
 }
 
 static boolean valid_tx_ipdu(const Com_TxIPduConfigType *ipdu)
@@ -373,6 +421,7 @@ int main(void)
     RUN_TEST(test_network_order_and_incomplete_read);
     RUN_TEST(test_boolean_field);
     RUN_TEST(test_float_layout);
+    RUN_TEST(test_fixed_array_layout);
     RUN_TEST(test_integer_widths);
     RUN_TEST(test_32_bit_fields);
     RUN_TEST(test_64_bit_fields);

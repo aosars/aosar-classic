@@ -7,7 +7,8 @@
 交付帧，解码不分派。收发调度通过 `host_comm_tick` 执行。超时回调可调用 `Com_SendSignal`
 请求下一周期发送。控制器拒绝嵌套调度、注入和生命周期操作，并保持原状态。
 
-夹具按配置类型读取信号，`host_rx_read` 用 `uint64` 保存整数或 IEEE 754 位模式，拒绝读取时保留输出。
+`host_rx_read` 用 `uint64` 保存整数或 IEEE 754 位模式，拒绝读取时保留输出。
+`UINT8_N` 直接用 `Com_ReceiveSignal` 读取。
 
 ## 主机状态
 
@@ -112,7 +113,7 @@ Det。开发错误报告随后必须停止执行。钩子应简短，避免阻�
 
 - `Com_RxIndication` 在区外校验并解码，在 `RxSignal` 内更新过滤状态并发布或暂存通过的值。
   共享计时器在收帧时重载。独立计时器在信号被接受时重载，不受延迟处理影响。
-- `Com_ReceiveSignal` 在区外检查输出地址，在区内取快照，退出后写入调用方缓冲区。
+- `Com_ReceiveSignal` 在区外检查输出地址。标量在区内取快照，退出后写入调用方缓冲区。数组在区内复制。
 - `Com_SendSignal` 在区内打包并更新请求标志。`Com_MainFunctionTx_Host` 在区内取快照并清除请求，
   退出后调用 PduR。
 

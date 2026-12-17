@@ -134,6 +134,12 @@ floats and integers of equal size to share byte order.
 `COM_OPAQUE` accepts byte-aligned floats and preserves their object bytes.
 Signal services read or write one object of the configured application type.
 
+For `COM_UINT8_N`, `Array.Length` maps to `ComSignalLength` in bytes.
+Use `COM_ARRAY_VALUE` with a `uint8` array of exactly that length.
+Omitted initial and substitute values default to zero. Invalidation
+requires explicit bytes. Size `COM_RX_ARRAY_BYTES` for one copy per
+immediate array and two per deferred array.
+
 [filter-limits]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=153
 [processing]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=160
 

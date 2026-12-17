@@ -56,8 +56,8 @@ const Com_RxIPduConfigType Com_RxIPdus[] = {
 const uint32 Com_RxIPduCount = 2u;
 const Com_SignalIdType Com_RxSignalRefs[] = { 0u, 0u };
 const Com_SignalConfigType Com_RxSignalConfigs[] = {
-    { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 0u },
-    { 8u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 0u }
+    { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 0u, NULL_PTR },
+    { 8u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 0u, NULL_PTR }
 };
 const uint32 Com_RxSignalCount = 2u;
 

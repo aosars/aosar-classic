@@ -49,6 +49,7 @@
 #define ComConf_ComIPdu_WheelIPdu  1u
 
 /** @brief Signal storage and application handles. */
+#define COM_RX_ARRAY_BYTES           0u
 #define COM_RX_SIGNAL_COUNT          2u
 #define ComConf_ComSignal_StatusByte 0u
 #define ComConf_ComSignal_WheelByte  1u

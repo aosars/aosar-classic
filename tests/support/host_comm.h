@@ -141,8 +141,8 @@ boolean host_comm_teardown(void);
 boolean host_rx_inject(const host_can_frame *frame);
 
 /**
- * @brief Read a signal while ready, running or stopped.
- * @param[in] signal Configured Com signal handle.
+ * @brief Read a scalar while ready, running or stopped.
+ * @param[in] signal Configured receive scalar handle.
  * @param[out] value Non-null output for integer or IEEE 754 bits.
  * @retval E_OK Com copied the current value.
  * @retval COM_SERVICE_NOT_AVAILABLE Stopped I-PDUs supply their last value.

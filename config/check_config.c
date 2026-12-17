@@ -71,7 +71,7 @@ static boolean valid_nm_path(uint32 id, const CanIf_RxPduConfigType *filter)
 
 static int check_rx(void)
 {
-    boolean assigned[COM_RX_SIGNAL_COUNT] = { FALSE };
+    Com_RxLayoutStateType state = { 0 };
 
     if (CanIf_RxPduCount != CANIF_RX_PDU_COUNT ||
         LSduR_RxDestinationCount != LSDUR_RX_ROUTE_COUNT ||
@@ -141,7 +141,7 @@ static int check_rx(void)
          * requires every signal to fit the shortest accepted frame. */
         if (Com_RxIPdus[ipdu].Layout.Length > CanIf_RxLengthLimit(filter) ||
             !Com_ValidateRxIPdu(&Com_RxIPdus[ipdu], filter->MinLength,
-                                assigned)) {
+                                &state)) {
             fprintf(stderr,
                     "CanIf filter %u to Com I-PDU %u: "
                     "invalid I-PDU or signal layout (MinLength %u)\n",
@@ -151,7 +151,7 @@ static int check_rx(void)
         }
     }
     for (uint32 id = 0u; id < Com_RxSignalCount; ++id) {
-        if (!assigned[id]) {
+        if (!state.Assigned[id]) {
             fprintf(stderr, "Unassigned Com signal %u\n", (unsigned)id);
             return EXIT_FAILURE;
         }

@@ -3,7 +3,7 @@
 
 /**
  * @file Com_Tx.c
- * @brief Update scalar signals and schedule DIRECT I-PDUs.
+ * @brief Update signals and schedule DIRECT I-PDUs.
  */
 
 #include "Com.h"
@@ -50,13 +50,19 @@ static boolean Com_ValidateTxSignal(Com_SignalIdType id, uint8 service)
 
 /* Invalidation follows the same update path as a write (SWS_Com_00099).
  * Both inputs are already in the representation used by the packer. */
-static uint8 Com_StoreTxSignal(uint32 index, Com_SignalValueType value)
+static uint8 Com_StoreTxSignal(uint32 index, Com_SignalValueType value,
+                               Com_ArrayValueType array)
 {
     const Com_TxSignalConfigType *signal = &Com_TxSignalConfigs[index];
     Com_TxBufferType *buffer = &Com_TxBuffers[Com_TxOwners[index]];
 
     SchM_Enter_Com_TxIPdu();
-    Com_PackSignal(&signal->Layout, value, buffer->Data);
+    if (signal->Layout.Type == COM_UINT8_N) {
+        Com_CopyArray(&buffer->Data[signal->Layout.BitPosition / 8u],
+                      array.Data, signal->Layout.Array->Length);
+    } else {
+        Com_PackSignal(&signal->Layout, value, buffer->Data);
+    }
     /* A valid write counts even if the value did not change (SWS_Com_00061). */
     if (signal->HasUpdateBit) {
         const uint32 bit = signal->UpdateBitPosition;
@@ -91,6 +97,9 @@ uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr)
     const Com_TxSignalConfigType *signal = &Com_TxSignalConfigs[index];
     Com_SignalValueType value;
     switch (signal->Layout.Type) {
+    case COM_UINT8_N:
+        value = 0u; /* Copy the borrowed bytes under TxIPdu below. */
+        break;
     case COM_FLOAT32:
     case COM_FLOAT64:
         value = Com_LoadFloatBits(signal->Layout.Type, SignalDataPtr);
@@ -127,12 +136,14 @@ uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr)
     }
 
     /* The host rejects out-of-range values before changing the image. */
-    if (!Com_ValueFits(&signal->Layout, value)) {
+    if (signal->Layout.Type != COM_UINT8_N &&
+        !Com_ValueFits(&signal->Layout, value)) {
         COM_REPORT(COM_SID_SEND_SIGNAL, COM_E_PARAM);
         return COM_SERVICE_NOT_AVAILABLE;
     }
 
-    return Com_StoreTxSignal(index, value);
+    return Com_StoreTxSignal(index, value,
+                             (Com_ArrayValueType){ SignalDataPtr, 0u });
 }
 
 uint8 Com_InvalidateSignal(Com_SignalIdType SignalId)
@@ -145,7 +156,10 @@ uint8 Com_InvalidateSignal(Com_SignalIdType SignalId)
     if (!signal->HasInvalidValue) {
         return COM_SERVICE_NOT_AVAILABLE;
     }
-    return Com_StoreTxSignal(index, signal->InvalidValue);
+    return Com_StoreTxSignal(index, signal->InvalidValue,
+                             signal->Layout.Array != NULL_PTR
+                                 ? signal->Layout.Array->Invalid
+                                 : (Com_ArrayValueType){ 0 });
 }
 
 Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
