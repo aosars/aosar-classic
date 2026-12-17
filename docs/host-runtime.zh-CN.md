@@ -10,6 +10,8 @@
 `host_rx_read` 用 `uint64` 保存整数或 IEEE 754 位模式，拒绝读取时保留输出。
 定长和变长数组分别用 `Com_ReceiveSignal`、`Com_ReceiveDynSignal` 读取。
 
+组成员读取 `Com_ReceiveSignalGroup` 保存的快照。
+
 ## 主机状态
 
 | 状态 | 注入 | 读取 |

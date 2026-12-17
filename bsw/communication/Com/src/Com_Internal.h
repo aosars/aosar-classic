@@ -87,14 +87,37 @@ boolean Com_InitRx(void);
 void Com_SetGroupDM(uint32 groupId, boolean enabled);
 #endif /* COM_RX_DM == STD_ON */
 
+/** @brief One packed I-PDU or group shadow in wire layout. */
+typedef struct
+{
+    uint8 Data[COM_MAX_IPDU_LENGTH]; /**< Packed bytes in wire order. */
+    PduLengthType Length;            /**< Current payload size in bytes. */
+} Com_ImageType;
+
+/**
+ * @brief Replace one validated scalar field without disturbing its neighbors.
+ * @param[in] signal Validated signal within the I-PDU.
+ * @param[in] value Value fitting the configured bit width.
+ * @param[in,out] data Writable I-PDU image owned by the caller.
+ */
+void Com_PackSignal(const Com_SignalConfigType *signal,
+                    Com_SignalValueType value, uint8 *data);
+
+/** @brief Decode one validated scalar field, including sign extension. */
+Com_SignalValueType Com_UnpackSignal(const Com_SignalConfigType *signal,
+                                     const uint8 *data);
+
+/** @brief Pack a validated field, changing length only for a dynamic tail. */
+void Com_WriteField(Com_ImageType *image, const Com_SignalConfigType *signal,
+                    Com_SignalValueType scalar, Com_ArrayValueType array);
+
 #if COM_TX_IPDU_COUNT > 0u
 /** @brief TxIPdu protects the packed bytes and trigger as one unit. */
 typedef struct
 {
-    uint8 Data[COM_MAX_IPDU_LENGTH]; /**< Packed bytes in wire order. */
-    PduLengthType Length; /**< Current payload size before bus padding. */
-    boolean Requested;    /**< Consume once at the next transmit tick. */
-    boolean Scheduled;    /**< Frozen request, revocable until submission. */
+    Com_ImageType Image; /**< Packed I-PDU for transmission. */
+    boolean Requested;   /**< Consume once at the next transmit tick. */
+    boolean Scheduled;   /**< Frozen request, revocable until submission. */
 #if COM_IPDU_GROUP_COUNT > 0u
     uint32 ActiveGroups; /**< Ungrouped I-PDUs keep one permanent owner. */
 #endif                   /* COM_IPDU_GROUP_COUNT > 0u */
@@ -114,20 +137,18 @@ extern Com_TxDeadlineType Com_TxDeadlines[COM_TX_IPDU_COUNT];
 /** @brief Built at startup and indexed by the local transmit signal index. */
 extern PduIdType Com_TxOwners[COM_TX_SIGNAL_COUNT];
 
+#if COM_TX_SIGNAL_GROUP_COUNT > 0u
+/** @brief One-based shadow index per local Tx signal. Zero is standalone. */
+extern uint16 Com_TxGroupOf[COM_TX_SIGNAL_COUNT];
+extern Com_ImageType Com_TxShadows[COM_TX_SIGNAL_GROUP_COUNT];
+#endif /* COM_TX_SIGNAL_GROUP_COUNT > 0u */
+
 /**
  * @brief Clear the update bits of a validated transmit I-PDU.
  * @param[in] id Local I-PDU handle. Caller holds TxIPdu.
  */
 void Com_ClearTxUpdateBits(PduIdType id);
 
-/**
- * @brief Replace one validated scalar field without disturbing its neighbors.
- * @param[in] signal Validated signal within the I-PDU.
- * @param[in] value Value fitting the configured bit width.
- * @param[in,out] data Writable I-PDU image owned by the caller.
- */
-void Com_PackSignal(const Com_SignalConfigType *signal,
-                    Com_SignalValueType value, uint8 *data);
 #endif /* COM_TX_IPDU_COUNT > 0u */
 
 #endif /* COM_INTERNAL_H */

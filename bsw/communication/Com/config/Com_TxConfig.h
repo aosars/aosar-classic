@@ -81,6 +81,11 @@ extern const Com_TxIPduConfigType Com_TxIPdus[];
 /** @brief Application signal handles grouped by transmit I-PDU. */
 extern const Com_SignalIdType Com_TxSignalRefs[];
 
+#if COM_TX_SIGNAL_GROUP_COUNT > 0u
+extern const Com_SignalGroupConfigType
+    Com_TxSignalGroups[COM_TX_SIGNAL_GROUP_COUNT];
+#endif /* COM_TX_SIGNAL_GROUP_COUNT > 0u */
+
 /** @brief Indexed by signal handle minus COM_RX_SIGNAL_COUNT. */
 extern const Com_TxSignalConfigType Com_TxSignalConfigs[];
 
@@ -119,6 +124,12 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
         return FALSE;
     }
 
+#if COM_TX_SIGNAL_GROUP_COUNT > 0u
+    if (!Com_ValidateSignalGroups(Com_TxSignalGroups, COM_TX_SIGNAL_GROUP_COUNT,
+                                  COM_TX_SIGNAL_COUNT, layout)) {
+        return FALSE;
+    }
+#endif /* COM_TX_SIGNAL_GROUP_COUNT > 0u */
     for (uint32 i = 0u; i < layout->SignalCount; ++i) {
         const uint32 id = Com_TxSignalRefs[layout->FirstRef + i];
 
@@ -165,6 +176,26 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
         }
         assigned[index] = TRUE;
     }
+#if COM_TX_SIGNAL_GROUP_COUNT > 0u
+    /* Transfer, update bit and notifications belong to the group (Table 7.5). */
+    for (uint32 g = 0u; g < COM_TX_SIGNAL_GROUP_COUNT; ++g) {
+        const Com_SignalGroupConfigType *group = &Com_TxSignalGroups[g];
+        if (group->FirstRef < layout->FirstRef ||
+            group->FirstRef >= layout->FirstRef + layout->SignalCount) {
+            continue;
+        }
+        for (uint32 j = 1u; j < group->SignalCount; ++j) {
+            const uint32 id = Com_TxSignalRefs[group->FirstRef + j];
+            const Com_TxSignalConfigType *member =
+                &Com_TxSignalConfigs[id - COM_RX_SIGNAL_COUNT];
+            if (member->HasUpdateBit ||
+                member->TimeoutNotification != NULL_PTR ||
+                member->TransferProperty != COM_PENDING) {
+                return FALSE;
+            }
+        }
+    }
+#endif /* COM_TX_SIGNAL_GROUP_COUNT > 0u */
     /* DIRECT requires a trigger. Select a clearing event only for I-PDUs
      * that actually carry update bits. */
     return triggered &&

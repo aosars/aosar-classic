@@ -119,7 +119,7 @@ typedef struct
     Com_ArrayValueType Substitute; /**< Default is zeros or empty. */
 } Com_ArrayConfigType;
 
-/** @brief One ungrouped scalar or array signal. */
+/** @brief One scalar or array field, standalone or grouped. */
 typedef struct
 {
     uint16 BitPosition; /**< MSB for big endian, LSB otherwise. */
@@ -229,6 +229,58 @@ typedef struct
     uint32 FirstRef;      /**< Index of the first signal reference. */
     uint32 SignalCount;   /**< Number of references owned by this I-PDU. */
 } Com_IPduConfigType;
+
+/**
+ * @brief Consecutive entries in one directional signal reference list.
+ * The first entry carries group-wide policies. Wire bits need not be
+ * contiguous and the order of signal handles is independent of the list.
+ */
+typedef struct
+{
+    uint32 FirstRef;    /**< Index of the first signal reference. */
+    uint32 SignalCount; /**< Number of references in the group. */
+} Com_SignalGroupConfigType;
+
+/** @brief Resolve a validated reference once at initialization. */
+static inline uint16 Com_GroupForRef(const Com_SignalGroupConfigType *groups,
+                                     uint32 count, uint32 ref)
+{
+    for (uint32 i = 0u; i < count; ++i) {
+        if (ref >= groups[i].FirstRef &&
+            ref - groups[i].FirstRef < groups[i].SignalCount) {
+            return (uint16)(i + 1u);
+        }
+    }
+    return 0u;
+}
+
+/** @brief Validate unique membership and containment in one I-PDU. */
+static inline boolean
+Com_ValidateSignalGroups(const Com_SignalGroupConfigType *groups, uint32 count,
+                         uint32 total, const Com_IPduConfigType *ipdu)
+{
+    const uint32 end = ipdu->FirstRef + ipdu->SignalCount;
+    for (uint32 i = 0u; i < count; ++i) {
+        const uint32 first = groups[i].FirstRef;
+        const uint32 size = groups[i].SignalCount;
+        if (size == 0u || first >= total || size > total - first) {
+            return FALSE;
+        }
+        if (first + size <= ipdu->FirstRef || first >= end) {
+            continue;
+        }
+        if (first < ipdu->FirstRef || size > end - first) {
+            return FALSE;
+        }
+        for (uint32 j = 0u; j < i; ++j) {
+            if (groups[j].FirstRef < first + size &&
+                first < groups[j].FirstRef + groups[j].SignalCount) {
+                return FALSE;
+            }
+        }
+    }
+    return TRUE;
+}
 
 /**
  * @brief Map a field offset to the LSB-zero bit number in the payload.

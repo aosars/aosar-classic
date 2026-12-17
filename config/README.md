@@ -62,7 +62,10 @@ In `host-three`, `FdByte` occupies byte 63. Bit 503 (mask `0x80` in byte 62)
 is its [update bit](../docs/tx-contract.md#transmit-update-bits). Successful
 confirmation clears it. The default ECU has no Tx update bits.
 
-The Tx fields below wait for `FdByte` to trigger transmission.
+`FdRecordTx` also triggers `FdData`. Its peer `FdRecord` is in `FdTailIPdu`.
+Bit 0 marks the group. Its members are a 12-bit count at bit 4, a byte
+array at byte 2 and a four-bit mode at bit 392. Both integers are
+little-endian. The standalone Tx fields below wait for an I-PDU trigger.
 
 | Direction | Signal | Type | Start bit | Width | Byte order |
 | --- | --- | --- | ---: | ---: | --- |
@@ -189,11 +192,11 @@ receive I-PDUs to eight bytes for Classical CAN and 64 for CAN FD.
 Keep scheduling and confirmation data specific to transmission.
 
 [ECUC_Com_00518][refs] allows an I-PDU to reference zero or more signals.
-Each receive I-PDU needs at least one individual signal.
-Signal groups remain unsupported. `FirstRef` and `SignalCount` select a range in
+Each receive I-PDU needs at least one standalone or grouped signal.
+`FirstRef` and `SignalCount` select a range in
 `Com_RxSignalRefs`. Each handle appears once and indexes its definition
 and value independently of list order. The
-[host-three ECU](host-three/src/Com_Cfg.c) has nine Rx I-PDUs and 26 signals.
+[host-three ECU](host-three/src/Com_Cfg.c) has nine Rx I-PDUs and 29 signals.
 Two FD routes reuse Classical CAN IDs with `AOSAR_CAN_FD_FLAG` set.
 ID `0x123` requires at least four bytes and maps byte 3 to `FdStatusByte`.
 ID `0x456` requires 64 bytes. Bytes 62–63 hold little-endian `FdTailValue`.

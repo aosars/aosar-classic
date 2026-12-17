@@ -62,6 +62,7 @@ CHECK_POINTER(&Com_DisableReceptionDM, void (*)(uint16));
 CHECK_POINTER(&Com_MainFunctionRx_Host, void (*)(void));
 CHECK_POINTER(&Com_RxIndication, rx_indication);
 CHECK_POINTER(&Com_ReceiveSignal, uint8 (*)(uint16, void *));
+CHECK_POINTER(&Com_ReceiveSignalGroup, uint8 (*)(Com_SignalGroupIdType));
 CHECK_POINTER(&Com_ReceiveDynSignal,
               uint8 (*)(Com_SignalIdType, void *, uint32 *));
 
@@ -85,6 +86,8 @@ typedef Std_ReturnType (*transmit)(PduIdType, const PduInfoType *);
 typedef void (*confirmation)(PduIdType, Std_ReturnType);
 
 CHECK_POINTER(&Com_InvalidateSignal, uint8 (*)(Com_SignalIdType));
+CHECK_POINTER(&Com_SendSignalGroup, uint8 (*)(Com_SignalGroupIdType));
+CHECK_POINTER(&Com_InvalidateSignalGroup, uint8 (*)(Com_SignalGroupIdType));
 CHECK_POINTER(&Com_SendSignal, uint8 (*)(Com_SignalIdType, const void *));
 CHECK_POINTER(&Com_SendDynSignal,
               uint8 (*)(Com_SignalIdType, const void *, uint32));

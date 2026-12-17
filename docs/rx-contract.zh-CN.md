@@ -104,6 +104,15 @@ DLC 9～15 在[经典 CAN][classic-dlc] 中均为 8 字节，在 [CAN FD][fd-dlc
 按[分组设计](com-groups.zh-CN.md#分组控制)，I-PDU 停止后读取返回 `COM_SERVICE_NOT_AVAILABLE`，
 同时复制最近值或初值（[表 7.3](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=44)）。
 
+### 信号组
+
+任一成员不完整或过滤未通过时丢弃整组。任一成员无效时对整组执行 `NOTIFY` 或 `REPLACE`。
+延迟发布、超时处理和通知均以组为单位。
+
+`Com_ReceiveSignalGroup` 在 `RxSignal` 独占区内对已发布成员取快照，停组时也会复制。
+成员读取沿用该快照，直到再次取快照或初始化重启。多个读取方共享影子缓冲区，
+须协调刷新时机，避免在一组读取中途切换快照。
+
 ### 信号过滤
 
 两种模式均在收帧时逐次[过滤已更新的字段][filter]。未通过的样本不触发正常通知，

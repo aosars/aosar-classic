@@ -41,6 +41,7 @@ static struct
     unsigned sample_invalid;   /**< Invalid FD sample notifications. */
     uint8 retained_sample;     /**< FD sample seen on invalidation. */
     unsigned status_acks;      /**< Status reception callbacks. */
+    unsigned record_acks;      /**< FD record group callbacks. */
     unsigned state_acks;       /**< Battery state reception callbacks. */
     unsigned byte_acks;        /**< Battery byte reception callbacks. */
     unsigned sample_acks;      /**< FD sample reception callbacks. */
@@ -65,6 +66,9 @@ static void receive_ack(CbkHandleIdType handle)
     case 0u:
         ++observed.status_acks;
         TEST_ASSERT_EQUAL_HEX8(0x5Au, read_byte(ComConf_ComSignal_StatusByte));
+        break;
+    case 0x713u:
+        ++observed.record_acks;
         break;
     case 0x711u:
         ++observed.state_acks;
@@ -412,6 +416,79 @@ static void test_value_independent_filter_configuration(void)
         filter.Params.EveryN.Offset = 2u;
         TEST_ASSERT_FALSE(Com_ValidateRxFilter(&fields[i], &filter));
     }
+}
+
+static void check_record(uint16 count, uint8 tag, uint8 mode)
+{
+    uint16 value;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignal(ComConf_ComSignal_FdCount, &value));
+    TEST_ASSERT_EQUAL_HEX16(count, value);
+    TEST_ASSERT_EQUAL_HEX8(tag, read_byte(ComConf_ComSignal_FdTag));
+    TEST_ASSERT_EQUAL_HEX8(mode, read_byte(ComConf_ComSignal_FdMode));
+}
+
+static void test_signal_group_snapshot(void)
+{
+    const Com_SignalGroupIdType group = ComConf_ComSignalGroup_FdRecord;
+    const PduIdType id = ComConf_ComIPdu_FdTailIPdu;
+    uint8 data[64] = { 0x31u, 0x12u, 0xABu, [49] = 4u };
+    PduInfoType pdu = { data, NULL_PTR, sizeof(data) };
+
+    Com_RxIndication(id, &pdu);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignalGroup(group));
+    check_record(0u, 0u, 0u);
+    /* Neither a partial group nor a filter miss can replace the pending one. */
+    data[1] = 0x45u;
+    data[2] = 0xCDu;
+    pdu.SduLength = 49u;
+    Com_RxIndication(id, &pdu);
+    pdu.SduLength = sizeof(data);
+    data[49] = 0xDu;
+    Com_RxIndication(id, &pdu);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.record_acks);
+    check_record(0u, 0u, 0u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignalGroup(group));
+    check_record(0x123u, 0xABu, 4u);
+
+    data[49] = 5u;
+    Com_RxIndication(id, &pdu);
+    tick(1u);
+    check_record(0x123u, 0xABu, 4u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignalGroup(group));
+    check_record(0x453u, 0xCDu, 5u);
+
+    /* A single invalid member replaces the entire group on publication. */
+    data[49] = 0xEu;
+    Com_RxIndication(id, &pdu);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(3u, observed.record_acks);
+    check_record(0x453u, 0xCDu, 5u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignalGroup(group));
+    check_record(0u, 0u, 0u);
+}
+
+static void test_signal_group_deadline(void)
+{
+    const Com_SignalGroupIdType group = ComConf_ComSignalGroup_FdRecord;
+    const PduIdType id = ComConf_ComIPdu_FdTailIPdu;
+    uint8 data[64] = { 0x31u, 0x12u, 0xABu, [49] = 4u };
+    const PduInfoType pdu = { data, NULL_PTR, sizeof(data) };
+    Com_RxIndication(id, &pdu);
+    tick(1u);
+    data[0] = 0u;
+    Com_RxIndication(id, &pdu);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignalGroup(group));
+    check_record(0x123u, 0xABu, 4u);
+    tick(1u);
+    check_record(0x123u, 0xABu, 4u);
+    Com_IpduGroupStop(vehicle);
+    TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
+                            Com_ReceiveSignalGroup(group));
+    Com_IpduGroupStart(vehicle, FALSE);
+    check_record(0u, 0u, 0u);
 }
 
 static void test_dynamic_reception(void)
@@ -1011,6 +1088,8 @@ int main(void)
     RUN_TEST(test_boolean_filter_configuration);
     RUN_TEST(test_boolean_filters);
     RUN_TEST(test_value_independent_filter_configuration);
+    RUN_TEST(test_signal_group_snapshot);
+    RUN_TEST(test_signal_group_deadline);
     RUN_TEST(test_dynamic_reception);
     RUN_TEST(test_fixed_array_reception);
     RUN_TEST(test_float_filters);

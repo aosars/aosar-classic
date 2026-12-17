@@ -91,9 +91,16 @@
 #define ComConf_ComIPdu_ExtNodeIPdu   7u
 #define ComConf_ComIPdu_FdStreamIPdu  8u
 
+/** @brief Signal groups use receive handles first, then transmit handles. */
+#define COM_RX_SIGNAL_GROUP_COUNT         1u
+#define COM_TX_SIGNAL_GROUP_COUNT         1u
+#define COM_RX_MAX_GROUP_SIGNALS          3u
+#define ComConf_ComSignalGroup_FdRecord   0u
+#define ComConf_ComSignalGroup_FdRecordTx 1u
+
 /** @brief Signal storage and application handles. */
-#define COM_RX_ARRAY_BYTES               141u
-#define COM_RX_SIGNAL_COUNT              26u
+#define COM_RX_ARRAY_BYTES               143u
+#define COM_RX_SIGNAL_COUNT              29u
 #define ComConf_ComSignal_StatusByte     1u
 #define ComConf_ComSignal_WheelByte      2u
 #define ComConf_ComSignal_BatteryByte    0u
@@ -120,6 +127,9 @@
 #define ComConf_ComSignal_StatusTag      23u
 #define ComConf_ComSignal_FdBlock        24u
 #define ComConf_ComSignal_FdStream       25u
+#define ComConf_ComSignal_FdCount        26u
+#define ComConf_ComSignal_FdTag          27u
+#define ComConf_ComSignal_FdMode         28u
 
 /** @brief Transmit I-PDUs indexed by local confirmation handle. */
 #define COM_TX_IPDU_COUNT          3u
@@ -128,7 +138,7 @@
 #define ComConf_ComIPdu_FdStreamTx 2u
 
 /** @brief Application transmit handles follow the receive range. */
-#define COM_TX_SIGNAL_COUNT            16u
+#define COM_TX_SIGNAL_COUNT            19u
 #define ComConf_ComSignal_CommandState (COM_RX_SIGNAL_COUNT + 0u)
 #define ComConf_ComSignal_CommandValue (COM_RX_SIGNAL_COUNT + 1u)
 #define ComConf_ComSignal_CommandByte  (COM_RX_SIGNAL_COUNT + 2u)
@@ -145,5 +155,8 @@
 #define ComConf_ComSignal_FdRawTx      (COM_RX_SIGNAL_COUNT + 13u)
 #define ComConf_ComSignal_FdBlockTx    (COM_RX_SIGNAL_COUNT + 14u)
 #define ComConf_ComSignal_FdStreamTx   (COM_RX_SIGNAL_COUNT + 15u)
+#define ComConf_ComSignal_FdCountTx    (COM_RX_SIGNAL_COUNT + 16u)
+#define ComConf_ComSignal_FdTagTx      (COM_RX_SIGNAL_COUNT + 17u)
+#define ComConf_ComSignal_FdModeTx     (COM_RX_SIGNAL_COUNT + 18u)
 
 #endif /* COM_CFG_H */

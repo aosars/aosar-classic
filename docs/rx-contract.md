@@ -149,6 +149,17 @@ Closing host ingress leaves signals readable. Under the
 returns `COM_SERVICE_NOT_AVAILABLE` with the last or initial value
 ([Table 7.3](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=44)).
 
+### Signal groups
+
+Discard the entire group if a member is incomplete or fails its filter.
+One invalid member selects `NOTIFY` or `REPLACE` for the group. Deferred
+publication, timeout actions and notifications operate on the whole group.
+
+`Com_ReceiveSignalGroup` snapshots all published members under `RxSignal`,
+even when stopped. Member reads use that snapshot until another capture
+or initialized restart. Readers share the shadow and must coordinate
+refreshes across a sequence of reads.
+
 ### Signal filtering
 
 [Filter each updated field][filter] on arrival in both modes. A miss

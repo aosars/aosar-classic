@@ -158,6 +158,12 @@ static void test_configured_routes(void)
         if (config->SignalProcessing == COM_DEFERRED) {
             TEST_ASSERT_TRUE(host_comm_tick(Com_MainFunctionRx_Host));
         }
+#if COM_RX_SIGNAL_GROUP_COUNT > 0u
+        for (uint32 g = 0u; g < COM_RX_SIGNAL_GROUP_COUNT; ++g) {
+            TEST_ASSERT_EQUAL_UINT8(
+                E_OK, Com_ReceiveSignalGroup((Com_SignalGroupIdType)g));
+        }
+#endif /* COM_RX_SIGNAL_GROUP_COUNT > 0u */
         check_signals(expected);
         for (uint32 j = 0u; j < ipdu->SignalCount; ++j) {
             const Com_SignalIdType id = Com_RxSignalRefs[ipdu->FirstRef + j];

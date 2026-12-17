@@ -115,11 +115,14 @@ int receiver_start(void)
     /* Silent still receives FD. A matching Classical ID must stay untouched. */
     const Can_HwType mailbox = { AOSAR_CAN_FD_FLAG | 0x456u, 0u,
                                  CANIF_CONTROLLER_ID };
-    uint8 data[64] = { [1] = 0xAAu,  [24] = 0x04u, [38] = 0xFEu, [39] = 0x01u,
-                       [45] = 0x08u, [50] = 0xECu, [56] = 0x11u, [57] = 0x0Fu,
-                       [58] = 0xF6u, [62] = 0x34u, [63] = 0x12u };
+    uint8 data[64] = { [0] = 0x11u,  [1] = 0xAAu,  [2] = 0x33u,  [24] = 0x04u,
+                       [38] = 0xFEu, [39] = 0x01u, [45] = 0x08u, [50] = 0xECu,
+                       [56] = 0x11u, [57] = 0x0Fu, [58] = 0xF6u, [62] = 0x34u,
+                       [63] = 0x12u };
     const PduInfoType pdu = { data, NULL_PTR, sizeof(data) };
     uint8 block[7];
+    uint16 count = 0u;
+    uint8 tag = 0u;
     uint16 tail = 0u;
     sint16 delta = 0;
     sint32 position = 0;
@@ -134,6 +137,12 @@ int receiver_start(void)
         return 1;
     }
     Com_MainFunctionRx_Host();
+    if (Com_ReceiveSignalGroup(ComConf_ComSignalGroup_FdRecord) != E_OK ||
+        Com_ReceiveSignal(ComConf_ComSignal_FdCount, &count) != E_OK ||
+        Com_ReceiveSignal(ComConf_ComSignal_FdTag, &tag) != E_OK ||
+        count != 0xAA1u || tag != 0x33u) {
+        return 1;
+    }
     if (Com_ReceiveSignal(ComConf_ComSignal_FdTailValue, &tail) != E_OK ||
         Com_ReceiveSignal(ComConf_ComSignal_FdDelta, &delta) != E_OK ||
         Com_ReceiveSignal(ComConf_ComSignal_FdPosition, &position) != E_OK ||
@@ -206,12 +215,16 @@ int receiver_send_fd(void)
     const sint64 balance = INT64_MIN;
     const boolean ready = TRUE;
     const float64 distance = -2.5;
-    const uint8 expected[62] = { [3] = 0x0Cu,  [5] = 0x40u, [26] = 0x08u,
-                                 [44] = 0x04u, [50] = 1u,   [56] = 0xFFu,
-                                 [58] = 0x02u };
+    const uint8 expected[62] = { [0] = 1u,    [2] = 0x33u,  [3] = 0x0Cu,
+                                 [5] = 0x40u, [26] = 0x08u, [44] = 0x04u,
+                                 [50] = 1u,   [56] = 0xFFu, [58] = 0x02u };
     const uint8 last = 0xA5u;
     Aosar_HostCanFrameType frame;
 
+    if (Com_SendSignal(ComConf_ComSignal_FdTagTx, &expected[2]) != E_OK ||
+        Com_SendSignalGroup(ComConf_ComSignalGroup_FdRecordTx) != E_OK) {
+        return 1;
+    }
     if (Com_SendSignal(ComConf_ComSignal_FdTrim, &trim) != E_OK ||
         Com_SendSignal(ComConf_ComSignal_FdTicksTx, &ticks) != E_OK ||
         Com_SendSignal(ComConf_ComSignal_FdBalanceTx, &balance) != E_OK ||

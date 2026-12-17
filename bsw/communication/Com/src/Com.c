@@ -21,6 +21,11 @@
 
 #include "SchM_Com.h"
 
+_Static_assert(COM_RX_SIGNAL_GROUP_COUNT + COM_TX_SIGNAL_GROUP_COUNT <= 65535u,
+               "Signal groups must fit the one-based shadow index");
+_Static_assert(COM_RX_MAX_GROUP_SIGNALS >= 1u &&
+                   COM_RX_MAX_GROUP_SIGNALS <= COM_RX_SIGNAL_COUNT,
+               "Invalid receive group capacity");
 _Static_assert(sizeof(float32) == sizeof(uint32) &&
                    sizeof(float64) == sizeof(uint64),
                "Com requires binary32 and binary64 storage");
@@ -50,6 +55,10 @@ uint32 Com_RxActiveGroups[COM_RX_IPDU_COUNT];
 Com_TxBufferType Com_TxBuffers[COM_TX_IPDU_COUNT];
 Com_TxDeadlineType Com_TxDeadlines[COM_TX_IPDU_COUNT];
 PduIdType Com_TxOwners[COM_TX_SIGNAL_COUNT];
+#if COM_TX_SIGNAL_GROUP_COUNT > 0u
+uint16 Com_TxGroupOf[COM_TX_SIGNAL_COUNT];
+Com_ImageType Com_TxShadows[COM_TX_SIGNAL_GROUP_COUNT];
+#endif /* COM_TX_SIGNAL_GROUP_COUNT > 0u */
 
 #endif /* COM_TX_IPDU_COUNT > 0u */
 
@@ -59,7 +68,30 @@ PduIdType Com_TxOwners[COM_TX_SIGNAL_COUNT];
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h" /* IWYU pragma: keep */
 
-#if COM_TX_IPDU_COUNT > 0u
+/* Opaque floats keep their byte sequence. Other floats use the integer
+ * mapping of the same width (SWS_Com_00810). */
+Com_SignalValueType Com_UnpackSignal(const Com_SignalConfigType *signal,
+                                     const uint8 *data)
+{
+    if (signal->Endianness == COM_OPAQUE) {
+        return Com_LoadFloatBits(signal->Type, &data[signal->BitPosition / 8u]);
+    }
+    uint64 bits = 0u;
+
+    for (uint32 bit = 0u; bit < signal->BitSize; ++bit) {
+        const uint32 position = Com_BitPosition(signal, bit);
+        const uint64 source = data[position / 8u];
+        const uint32 shift = signal->Endianness == COM_BIG_ENDIAN
+                                 ? signal->BitSize - 1u - bit
+                                 : bit;
+
+        bits |= ((source >> (position % 8u)) & 1u) << shift;
+    }
+    /* Extend the network field before invalidation and filtering
+     * (SWS_Com_00008, SWS_Com_00352). */
+    return Com_FieldValue(signal, bits);
+}
+
 void Com_PackSignal(const Com_SignalConfigType *signal,
                     Com_SignalValueType value, uint8 *data)
 {
@@ -85,6 +117,23 @@ void Com_PackSignal(const Com_SignalConfigType *signal,
     }
 }
 
+void Com_WriteField(Com_ImageType *image, const Com_SignalConfigType *signal,
+                    Com_SignalValueType scalar, Com_ArrayValueType array)
+{
+    if (signal->Array == NULL_PTR) {
+        Com_PackSignal(signal, scalar, image->Data);
+    } else {
+        const uint32 start = signal->BitPosition / 8u;
+        uint32 size = signal->Array->Length;
+        if (signal->Type == COM_UINT8_DYN) {
+            size = array.Length;
+            image->Length = start + size;
+        }
+        Com_CopyArray(&image->Data[start], array.Data, size);
+    }
+}
+
+#if COM_TX_IPDU_COUNT > 0u
 void Com_ClearTxUpdateBits(PduIdType id)
 {
     const Com_IPduConfigType *layout = &Com_TxIPdus[id].Layout;
@@ -95,7 +144,7 @@ void Com_ClearTxUpdateBits(PduIdType id)
         if (signal->HasUpdateBit) {
             const uint32 bit = signal->UpdateBitPosition;
             const uint8 mask = (uint8)(1u << (bit % 8u));
-            Com_TxBuffers[id].Data[bit / 8u] &= (uint8)~mask;
+            Com_TxBuffers[id].Image.Data[bit / 8u] &= (uint8)~mask;
         }
     }
 }
@@ -104,23 +153,24 @@ void Com_ClearTxUpdateBits(PduIdType id)
 static void Com_LoadTxData(uint32 id)
 {
     const Com_IPduConfigType *layout = &Com_TxIPdus[id].Layout;
-    Com_TxBuffers[id].Length = layout->Length;
+    Com_TxBuffers[id].Image.Length = layout->Length;
     for (uint32 i = 0u; i < layout->SignalCount; ++i) {
         const uint32 index =
             Com_TxSignalRefs[layout->FirstRef + i] - COM_RX_SIGNAL_COUNT;
         const Com_SignalConfigType *signal = &Com_TxSignalConfigs[index].Layout;
-        uint8 *data = Com_TxBuffers[id].Data;
-        if (signal->Array != NULL_PTR) {
-            const uint32 start = signal->BitPosition / 8u;
-            uint32 size = signal->Array->Length;
-            if (signal->Type == COM_UINT8_DYN) {
-                size = signal->Array->Initial.Length;
-                Com_TxBuffers[id].Length = start + size;
-            }
-            Com_CopyArray(&data[start], signal->Array->Initial.Data, size);
-        } else {
-            Com_PackSignal(signal, signal->InitialValue, data);
+        const Com_ArrayValueType array = signal->Array != NULL_PTR
+                                             ? signal->Array->Initial
+                                             : (Com_ArrayValueType){ 0 };
+        Com_WriteField(&Com_TxBuffers[id].Image, signal, signal->InitialValue,
+                       array);
+#if COM_TX_SIGNAL_GROUP_COUNT > 0u
+        /* Initialize both images on startup and initialized restart. */
+        const uint16 group = Com_TxGroupOf[index];
+        if (group != 0u) {
+            Com_WriteField(&Com_TxShadows[group - 1u], signal,
+                           signal->InitialValue, array);
         }
+#endif /* COM_TX_SIGNAL_GROUP_COUNT > 0u */
     }
 }
 
@@ -144,6 +194,11 @@ static boolean Com_InitTx(void)
             const uint32 index =
                 Com_TxSignalRefs[layout->FirstRef + i] - COM_RX_SIGNAL_COUNT;
             Com_TxOwners[index] = (PduIdType)id;
+#if COM_TX_SIGNAL_GROUP_COUNT > 0u
+            Com_TxGroupOf[index] =
+                Com_GroupForRef(Com_TxSignalGroups, COM_TX_SIGNAL_GROUP_COUNT,
+                                layout->FirstRef + i);
+#endif /* COM_TX_SIGNAL_GROUP_COUNT > 0u */
         }
         Com_LoadTxData(id);
     }

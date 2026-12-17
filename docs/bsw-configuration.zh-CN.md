@@ -117,6 +117,11 @@ FD 数据段 2 Mbit/s。仅将数据段改为 4 Mbit/s 可在线完成。切到 
 主机 CAN 发送路由须保留至少一个前缀字节，确保动态部分为空时载荷仍非空。
 初值、无效值和替代值可短于上限，省略的初值或替代值长度为零。
 
+`Com_RxSignalGroups` 和 `Com_TxSignalGroups` 在同一 I-PDU 的引用表中选取连续成员。
+范围不能为空或重叠。首成员承载组更新位、回调、计时和传输策略。
+各成员的无效值可不同，处理动作须与首成员一致。`COM_RX_MAX_GROUP_SIGNALS`
+按最大接收组的成员数设置，至少为 1。每组独占一份按报文布局存储的影子缓冲区。
+
 [filter-limits]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=153
 [processing]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=160
 

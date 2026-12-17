@@ -22,23 +22,46 @@
 
 /** @name Transmit service IDs for Det
  * @{ */
-#define COM_SID_SEND_SIGNAL       0x0Au
-#define COM_SID_SEND_DYN_SIGNAL   0x21u
-#define COM_SID_INVALIDATE_SIGNAL 0x10u
-#define COM_SID_TX_CONFIRMATION   0x40u
-#define COM_SID_TRIGGER_TRANSMIT  0x41u
+#define COM_SID_SEND_SIGNAL             0x0Au
+#define COM_SID_SEND_SIGNAL_GROUP       0x0Du
+#define COM_SID_INVALIDATE_SIGNAL_GROUP 0x1Bu
+#define COM_SID_SEND_DYN_SIGNAL         0x21u
+#define COM_SID_INVALIDATE_SIGNAL       0x10u
+#define COM_SID_TX_CONFIRMATION         0x40u
+#define COM_SID_TRIGGER_TRANSMIT        0x41u
 /** @} */
-
-/* Freeze length with the data before any callback can rewrite the
- * live I-PDU (SWS_Com_00832). */
-typedef struct
-{
-    uint8 Data[COM_MAX_IPDU_LENGTH]; /**< Payload copied for this dispatch. */
-    PduLengthType Length;            /**< Number of bytes to transmit. */
-} Com_TxSnapshotType;
 
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h" /* IWYU pragma: keep */
+
+static boolean Com_TxActive(const Com_TxBufferType *buffer)
+{
+#if COM_IPDU_GROUP_COUNT > 0u
+    return buffer->ActiveGroups != 0u;
+#else
+    (void)buffer;
+    return TRUE;
+#endif /* COM_IPDU_GROUP_COUNT > 0u */
+}
+
+/* Called once per standalone write or group commit while holding TxIPdu. */
+static boolean Com_RequestTx(Com_TxBufferType *buffer,
+                             const Com_TxSignalConfigType *signal)
+{
+    /* A write or group commit counts even if the value is unchanged
+     * (SWS_Com_00061, SWS_Com_00801). */
+    if (signal->HasUpdateBit) {
+        const uint32 bit = signal->UpdateBitPosition;
+        buffer->Image.Data[bit / 8u] |= (uint8)(1u << (bit % 8u));
+    }
+    /* PENDING preserves an earlier trigger. TRIGGERED also applies when
+     * the value is unchanged (SWS_Com_00625, SWS_Com_00741). */
+    const boolean active = Com_TxActive(buffer);
+    if (active && signal->TransferProperty == COM_TRIGGERED) {
+        buffer->Requested = TRUE;
+    }
+    return active;
+}
 
 static boolean Com_ValidateTxSignal(Com_SignalIdType id, uint8 service)
 {
@@ -66,31 +89,18 @@ static uint8 Com_StoreTxSignal(uint32 index, Com_SignalValueType value,
     Com_TxBufferType *buffer = &Com_TxBuffers[Com_TxOwners[index]];
 
     SchM_Enter_Com_TxIPdu();
-    if (signal->Layout.Array != NULL_PTR) {
-        const uint32 start = signal->Layout.BitPosition / 8u;
-        Com_CopyArray(&buffer->Data[start], array.Data, array.Length);
-        if (signal->Layout.Type == COM_UINT8_DYN) {
-            /* Exclude stale tail bytes after a shorter write (SWS_Com_00757). */
-            buffer->Length = start + array.Length;
-        }
-    } else {
-        Com_PackSignal(&signal->Layout, value, buffer->Data);
+#if COM_TX_SIGNAL_GROUP_COUNT > 0u
+    const uint16 group = Com_TxGroupOf[index];
+    if (group != 0u) {
+        Com_WriteField(&Com_TxShadows[group - 1u], &signal->Layout, value,
+                       array);
+        const boolean active = Com_TxActive(buffer);
+        SchM_Exit_Com_TxIPdu();
+        return active ? E_OK : COM_SERVICE_NOT_AVAILABLE;
     }
-    /* A valid write counts even if the value did not change (SWS_Com_00061). */
-    if (signal->HasUpdateBit) {
-        const uint32 bit = signal->UpdateBitPosition;
-        buffer->Data[bit / 8u] |= (uint8)(1u << (bit % 8u));
-    }
-    /* PENDING preserves an earlier trigger. TRIGGERED also applies when
-     * the value is unchanged (SWS_Com_00625). */
-#if COM_IPDU_GROUP_COUNT > 0u
-    const boolean active = buffer->ActiveGroups != 0u;
-#else
-    const boolean active = TRUE;
-#endif /* COM_IPDU_GROUP_COUNT > 0u */
-    if (active && signal->TransferProperty == COM_TRIGGERED) {
-        buffer->Requested = TRUE;
-    }
+#endif /* COM_TX_SIGNAL_GROUP_COUNT > 0u */
+    Com_WriteField(&buffer->Image, &signal->Layout, value, array);
+    const boolean active = Com_RequestTx(buffer, signal);
     SchM_Exit_Com_TxIPdu();
     /* A stopped write changes only the buffered value (SWS_Com_00334). */
     return active ? E_OK : COM_SERVICE_NOT_AVAILABLE;
@@ -200,6 +210,90 @@ uint8 Com_InvalidateSignal(Com_SignalIdType SignalId)
                                  : (Com_ArrayValueType){ 0 });
 }
 
+#if COM_TX_SIGNAL_GROUP_COUNT > 0u
+/* Merge only the member bits. Interleaved standalone fields and other
+ * groups may have changed since the last commit (SWS_Com_00050). */
+static void Com_CommitMember(Com_ImageType *image, const Com_ImageType *shadow,
+                             const Com_SignalConfigType *signal)
+{
+    if (signal->Array == NULL_PTR) {
+        Com_PackSignal(signal, Com_UnpackSignal(signal, shadow->Data),
+                       image->Data);
+    } else {
+        const uint32 start = signal->BitPosition / 8u;
+        const Com_ArrayValueType value = { &shadow->Data[start],
+                                           signal->Type == COM_UINT8_DYN
+                                               ? shadow->Length - start
+                                               : signal->Array->Length };
+        Com_WriteField(image, signal, 0u, value);
+    }
+}
+#endif /* COM_TX_SIGNAL_GROUP_COUNT > 0u */
+
+static uint8 Com_CommitTxGroup(Com_SignalGroupIdType id, uint8 service)
+{
+    if (Com_GetStatus() != COM_INIT) {
+        COM_REPORT(service, COM_E_UNINIT);
+        return COM_SERVICE_NOT_AVAILABLE;
+    }
+#if COM_TX_SIGNAL_GROUP_COUNT > 0u
+    const uint32 firstTx = COM_RX_SIGNAL_GROUP_COUNT;
+    if (id < firstTx || id >= firstTx + COM_TX_SIGNAL_GROUP_COUNT) {
+        COM_REPORT(service, COM_E_PARAM);
+        return COM_SERVICE_NOT_AVAILABLE;
+    }
+    const uint32 index = id - firstTx;
+    const Com_SignalGroupConfigType *group = &Com_TxSignalGroups[index];
+    const Com_SignalIdType *members = &Com_TxSignalRefs[group->FirstRef];
+    const uint32 first = members[0] - COM_RX_SIGNAL_COUNT;
+    Com_TxBufferType *buffer = &Com_TxBuffers[Com_TxOwners[first]];
+    Com_ImageType *shadow = &Com_TxShadows[index];
+
+    SchM_Enter_Com_TxIPdu();
+    if (service == COM_SID_INVALIDATE_SIGNAL_GROUP) {
+        boolean changed = FALSE;
+        for (uint32 i = 0u; i < group->SignalCount; ++i) {
+            const Com_TxSignalConfigType *member =
+                &Com_TxSignalConfigs[members[i] - COM_RX_SIGNAL_COUNT];
+            if (member->HasInvalidValue) {
+                const Com_ArrayConfigType *array = member->Layout.Array;
+                Com_WriteField(shadow, &member->Layout, member->InvalidValue,
+                               array != NULL_PTR ? array->Invalid
+                                                 : (Com_ArrayValueType){ 0 });
+                changed = TRUE;
+            }
+        }
+        if (!changed) {
+            SchM_Exit_Com_TxIPdu();
+            return COM_SERVICE_NOT_AVAILABLE;
+        }
+    }
+    for (uint32 i = 0u; i < group->SignalCount; ++i) {
+        const uint32 member = members[i] - COM_RX_SIGNAL_COUNT;
+        Com_CommitMember(&buffer->Image, shadow,
+                         &Com_TxSignalConfigs[member].Layout);
+    }
+    const boolean active = Com_RequestTx(buffer, &Com_TxSignalConfigs[first]);
+    SchM_Exit_Com_TxIPdu();
+    return active ? E_OK : COM_SERVICE_NOT_AVAILABLE;
+#else
+    (void)id;
+    (void)service;
+    COM_REPORT(service, COM_E_PARAM);
+    return COM_SERVICE_NOT_AVAILABLE;
+#endif /* COM_TX_SIGNAL_GROUP_COUNT > 0u */
+}
+
+uint8 Com_SendSignalGroup(Com_SignalGroupIdType SignalGroupId)
+{
+    return Com_CommitTxGroup(SignalGroupId, COM_SID_SEND_SIGNAL_GROUP);
+}
+
+uint8 Com_InvalidateSignalGroup(Com_SignalGroupIdType SignalGroupId)
+{
+    return Com_CommitTxGroup(SignalGroupId, COM_SID_INVALIDATE_SIGNAL_GROUP);
+}
+
 Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
 {
     if (Com_GetStatus() != COM_INIT) {
@@ -216,7 +310,7 @@ Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
     }
     const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[TxPduId];
     SchM_Enter_Com_TxIPdu();
-    const PduLengthType length = Com_TxBuffers[TxPduId].Length;
+    const PduLengthType length = Com_TxBuffers[TxPduId].Image.Length;
     if (PduInfoPtr->SduLength < length) {
         SchM_Exit_Com_TxIPdu();
         return E_NOT_OK;
@@ -228,7 +322,7 @@ Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
     }
 #endif /* COM_IPDU_GROUP_COUNT > 0u */
     /* Copy the marked image before consuming its bits (SWS_Com_00578). */
-    memcpy(PduInfoPtr->SduDataPtr, Com_TxBuffers[TxPduId].Data, length);
+    memcpy(PduInfoPtr->SduDataPtr, Com_TxBuffers[TxPduId].Image.Data, length);
     if (ipdu->ClearUpdateBit == COM_CLEAR_ON_TRIGGER_TRANSMIT) {
         Com_ClearTxUpdateBits(TxPduId);
     }
@@ -256,7 +350,7 @@ static void Com_NotifyTxTimeout(const Com_IPduConfigType *layout)
 }
 #endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
 
-static void Com_SubmitTxIPdu(uint32 id, Com_TxSnapshotType *snapshot)
+static void Com_SubmitTxIPdu(uint32 id, Com_ImageType *snapshot)
 {
     const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[id];
     const PduInfoType pdu = { snapshot->Data, NULL_PTR, snapshot->Length };
@@ -301,7 +395,7 @@ void Com_MainFunctionTx_Host(void)
 
     /* The non-reentrant scheduler freezes the entire tick before dispatch.
      * A callback may trigger any I-PDU, regardless of its table position. */
-    static Com_TxSnapshotType batch[COM_TX_IPDU_COUNT];
+    static Com_ImageType batch[COM_TX_IPDU_COUNT];
     static PduIdType pending[COM_TX_IPDU_COUNT];
     uint32 count = 0u;
 #if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
@@ -323,8 +417,8 @@ void Com_MainFunctionTx_Host(void)
         if (buffer->Requested) {
             pending[count] = (PduIdType)id;
             ++count;
-            batch[id].Length = buffer->Length;
-            memcpy(batch[id].Data, buffer->Data, buffer->Length);
+            batch[id].Length = buffer->Image.Length;
+            memcpy(batch[id].Data, buffer->Image.Data, buffer->Image.Length);
             buffer->Requested = FALSE;
         }
     }

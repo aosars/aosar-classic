@@ -21,6 +21,15 @@ The [C99 caller](../tests/consumer/receiver.c) verifies a 64-byte CAN FD frame.
 While stopped, a valid write updates the buffer and returns
 `COM_SERVICE_NOT_AVAILABLE` without queuing a request.
 
+For a [signal group][shadow], member writes and invalidation affect only
+its shadow. `Com_SendSignalGroup` commits all members under `TxIPdu`,
+sets the group update bit and applies the group trigger once.
+`Com_InvalidateSignalGroup` first sets members with configured invalid
+values, then commits the group. Other fields retain their latest values.
+Writers must serialize the sequence of member writes and commit.
+
+[shadow]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=54
+
 Pass the configured type. For `boolean`, Com writes `TRUE` as 1 and `FALSE`
 as 0 in the selected bit. A signed 10-bit field accepts −512
 through 511. Com packs the low 10 bits and rejects out-of-range values

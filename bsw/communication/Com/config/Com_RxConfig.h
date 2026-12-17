@@ -62,6 +62,11 @@ extern const uint32 Com_RxIPduCount;
 /** @brief Signal handles grouped by I-PDU, each appearing exactly once. */
 extern const Com_SignalIdType Com_RxSignalRefs[];
 
+#if COM_RX_SIGNAL_GROUP_COUNT > 0u
+extern const Com_SignalGroupConfigType
+    Com_RxSignalGroups[COM_RX_SIGNAL_GROUP_COUNT];
+#endif /* COM_RX_SIGNAL_GROUP_COUNT > 0u */
+
 /** @brief Signal definitions indexed by handle, not by reference order. */
 extern const Com_SignalConfigType Com_RxSignalConfigs[];
 
@@ -310,6 +315,64 @@ Com_ValidateRxPolicy(Com_SignalIdType id, PduLengthType length, uint8 *occupied)
 }
 #endif /* COM_RX_DM == STD_ON */
 
+#if COM_RX_SIGNAL_GROUP_COUNT > 0u
+/** @brief Validate group policies after all member handles are known valid. */
+static inline boolean Com_ValidateRxMembers(const Com_IPduConfigType *ipdu)
+{
+    if (!Com_ValidateSignalGroups(Com_RxSignalGroups, COM_RX_SIGNAL_GROUP_COUNT,
+                                  COM_RX_SIGNAL_COUNT, ipdu)) {
+        return FALSE;
+    }
+    for (uint32 g = 0u; g < COM_RX_SIGNAL_GROUP_COUNT; ++g) {
+        const Com_SignalGroupConfigType *group = &Com_RxSignalGroups[g];
+        if (group->SignalCount > COM_RX_MAX_GROUP_SIGNALS) {
+            return FALSE;
+        }
+        if (group->FirstRef < ipdu->FirstRef ||
+            group->FirstRef >= ipdu->FirstRef + ipdu->SignalCount) {
+            continue;
+        }
+#if COM_RX_DM == STD_ON || COM_RX_INVALID == STD_ON || \
+    COM_RX_ACK_CALLBACK_COUNT > 0u
+#if COM_RX_DM == STD_ON || COM_RX_INVALID == STD_ON
+        const Com_SignalIdType first = Com_RxSignalRefs[group->FirstRef];
+#endif /* COM_RX_DM == STD_ON || COM_RX_INVALID == STD_ON */
+        for (uint32 j = 1u; j < group->SignalCount; ++j) {
+            const Com_SignalIdType id = Com_RxSignalRefs[group->FirstRef + j];
+#if COM_RX_DM == STD_ON
+            const Com_RxPolicyType *policy = &Com_RxPolicies[id];
+            if (policy->HasUpdateBit || policy->TimeoutTicks != 0u ||
+                policy->FirstTimeoutTicks != 0u ||
+                policy->Action != COM_RX_NONE) {
+                return FALSE;
+            }
+            if (Com_RxPolicies[first].Action == COM_RX_SUBSTITUTE) {
+                const Com_SignalConfigType *signal = &Com_RxSignalConfigs[id];
+                if (signal->Array != NULL_PTR
+                        ? policy->SubstituteValue != 0u
+                        : !Com_ValueFits(signal, policy->SubstituteValue)) {
+                    return FALSE;
+                }
+            }
+#endif /* COM_RX_DM == STD_ON */
+#if COM_RX_INVALID == STD_ON
+            if (Com_RxInvalid[id].Action != COM_INVALID_NONE &&
+                Com_RxInvalid[id].Action != Com_RxInvalid[first].Action) {
+                return FALSE;
+            }
+#endif /* COM_RX_INVALID == STD_ON */
+#if COM_RX_ACK_CALLBACK_COUNT > 0u
+            if (Com_RxAcks[id].Notify) {
+                return FALSE;
+            }
+#endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
+        }
+#endif /* Com Rx deadlines, invalidation or acknowledgements */
+    }
+    return TRUE;
+}
+#endif /* COM_RX_SIGNAL_GROUP_COUNT > 0u */
+
 /** @brief Ownership and byte capacity checked across the entire ECU. */
 typedef struct
 {
@@ -397,6 +460,11 @@ static inline boolean Com_ValidateRxIPdu(const Com_RxIPduConfigType *config,
         }
         state->Assigned[id] = TRUE;
     }
+#if COM_RX_SIGNAL_GROUP_COUNT > 0u
+    if (!Com_ValidateRxMembers(ipdu)) {
+        return FALSE;
+    }
+#endif /* COM_RX_SIGNAL_GROUP_COUNT > 0u */
 #if COM_RX_DM == STD_ON
     if (monitored && !Com_HasRxGroup(config)) {
         return FALSE;

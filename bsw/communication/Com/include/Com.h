@@ -40,6 +40,12 @@
 typedef uint16 Com_SignalIdType;
 
 /**
+ * @brief Signal group handle, independent of I-PDU groups.
+ * @see SWS_Com_00821
+ */
+typedef uint16 Com_SignalGroupIdType;
+
+/**
  * @brief Zero-based I-PDU group handle.
  * @see SWS_Com_00822
  */
@@ -214,7 +220,7 @@ void Com_DisableReceptionDM(Com_IpduGroupIdType IpduGroupId);
 void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
 
 /**
- * @brief Copy the last published value, excluding pending deferred data.
+ * @brief Read the published value or the last group snapshot.
  *
  * @param[in] SignalId Configured Com signal handle.
  * @param[out] SignalDataPtr Non-null, aligned pointer to one writable object
@@ -227,12 +233,13 @@ void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
  *          invalid handle or null output triggers a non-returning Det report.
  * @note Reentrant. The serial host reads between injections and does not
  *       exercise concurrent calls.
+ * @note Com_ReceiveSignalGroup() refreshes the shared member snapshot.
  * @see SWS_Com_00198
  */
 uint8 Com_ReceiveSignal(Com_SignalIdType SignalId, void *SignalDataPtr);
 
 /**
- * @brief Read the last published dynamic array and its actual length.
+ * @brief Read a published dynamic array or group snapshot and its length.
  * @param[in] SignalId Configured UINT8_DYN receive handle.
  * @param[out] SignalDataPtr Non-null output with the capacity in Length.
  * @param[in,out] Length Non-null byte capacity in, required byte count out.
@@ -242,6 +249,7 @@ uint8 Com_ReceiveSignal(Com_SignalIdType SignalId, void *SignalDataPtr);
  * @retval COM_SERVICE_NOT_AVAILABLE Invalid call or stopped I-PDU.
  *         A stopped I-PDU still supplies its buffered value.
  * @note Synchronous and reentrant.
+ * @note Com_ReceiveSignalGroup() refreshes the shared member snapshot.
  * @warning Development detection stops the host on invalid arguments or
  *          uninitialized access.
  * @see SWS_Com_00690, SWS_Com_00712, SWS_Com_00724
@@ -250,7 +258,7 @@ uint8 Com_ReceiveDynSignal(Com_SignalIdType SignalId, void *SignalDataPtr,
                            uint32 *Length);
 
 /**
- * @brief Pack a signal, set its update bit and apply its transfer property.
+ * @brief Write a standalone signal or stage a member in its group shadow.
  *
  * @param[in] SignalId Configured transmit signal handle.
  * @param[in] SignalDataPtr Non-null, aligned pointer to the configured
@@ -259,7 +267,8 @@ uint8 Com_ReceiveDynSignal(Com_SignalIdType SignalId, void *SignalDataPtr,
  * @retval E_OK Update accepted. Transmission may still fail.
  * @retval COM_SERVICE_NOT_AVAILABLE A stopped I-PDU buffers the value without
  *         triggering a send. Invalid calls leave the buffer unchanged.
- * @note Reentrant. The host schedules triggered writes on the next tick.
+ * @note Reentrant. The next tick sends triggered standalone updates.
+ *       Group writes require Com_SendSignalGroup().
  * @warning Development detection stops the host on invalid arguments or
  *          uninitialized access.
  * @see SWS_Com_00197, SWS_Com_00061
@@ -267,7 +276,7 @@ uint8 Com_ReceiveDynSignal(Com_SignalIdType SignalId, void *SignalDataPtr,
 uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr);
 
 /**
- * @brief Update the dynamic tail and I-PDU length together.
+ * @brief Update the dynamic tail and length in the I-PDU or group shadow.
  * @param[in] SignalId Configured UINT8_DYN transmit handle.
  * @param[in] SignalDataPtr Non-null input borrowed until return.
  * @param[in] Length Actual byte count, possibly zero.
@@ -275,7 +284,8 @@ uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr);
  * @retval E_NOT_OK Length exceeds ComSignalLength. No update made.
  * @retval COM_SERVICE_NOT_AVAILABLE Invalid call or stopped I-PDU.
  *         A stopped I-PDU buffers a valid update without triggering a send.
- * @note Asynchronous and reentrant. DIRECT sends on the next tick.
+ * @note Asynchronous and reentrant. Commit group writes with
+ *       Com_SendSignalGroup() before DIRECT transmission.
  * @warning Development detection stops the host on uninitialized access,
  *          a null input or an invalid handle.
  * @see SWS_Com_00627, SWS_Com_00757
@@ -284,7 +294,7 @@ uint8 Com_SendDynSignal(Com_SignalIdType SignalId, const void *SignalDataPtr,
                         uint32 Length);
 
 /**
- * @brief Send the configured invalid value with the signal's transfer property.
+ * @brief Write the invalid value to the I-PDU or group shadow.
  * @param[in] SignalId Configured transmit signal handle.
  * @retval E_OK The invalid value was accepted.
  * @retval COM_SERVICE_NOT_AVAILABLE No invalid value, stopped I-PDU or invalid
@@ -295,6 +305,46 @@ uint8 Com_SendDynSignal(Com_SignalIdType SignalId, const void *SignalDataPtr,
  * @see SWS_Com_00203, SWS_Com_00642, SWS_Com_00643
  */
 uint8 Com_InvalidateSignal(Com_SignalIdType SignalId);
+
+/**
+ * @brief Atomically commit the group's shadow values and apply its trigger.
+ * @param[in] SignalGroupId Transmit signal group handle.
+ * @retval E_OK Group committed.
+ * @retval COM_SERVICE_NOT_AVAILABLE Invalid call or stopped I-PDU.
+ *         Stopped I-PDUs retain the commit without triggering a send.
+ * @note Asynchronous and reentrant. Serialize writers of the same group.
+ * @warning Development detection stops the host on invalid arguments or
+ *          uninitialized access.
+ * @see SWS_Com_00200, SWS_Com_00050
+ */
+uint8 Com_SendSignalGroup(Com_SignalGroupIdType SignalGroupId);
+
+/**
+ * @brief Snapshot the last published group for subsequent member reads.
+ * @param[in] SignalGroupId Receive signal group handle.
+ * @retval E_OK Snapshot updated.
+ * @retval COM_SERVICE_NOT_AVAILABLE Invalid call or stopped I-PDU.
+ *         Stopped I-PDUs still supply their last or initial values.
+ *         Invalid calls leave the snapshot unchanged.
+ * @note Synchronous and reentrant. Members share one snapshot per group.
+ * @warning Development detection stops the host on invalid arguments or
+ *          uninitialized access.
+ * @see SWS_Com_00201, SWS_Com_00051, SWS_Com_00461
+ */
+uint8 Com_ReceiveSignalGroup(Com_SignalGroupIdType SignalGroupId);
+
+/**
+ * @brief Set configured invalid members in the shadow and commit the group.
+ * @param[in] SignalGroupId Transmit signal group handle.
+ * @retval E_OK Group committed.
+ * @retval COM_SERVICE_NOT_AVAILABLE No invalid member, stopped I-PDU or
+ *         invalid call. A stopped I-PDU still receives the commit.
+ * @note Asynchronous and reentrant.
+ * @warning Development detection stops the host on invalid arguments or
+ *          uninitialized access.
+ * @see SWS_Com_00557, SWS_Com_00645
+ */
+uint8 Com_InvalidateSignalGroup(Com_SignalGroupIdType SignalGroupId);
 
 /**
  * @brief Copy the active transmit I-PDU without queuing a request.

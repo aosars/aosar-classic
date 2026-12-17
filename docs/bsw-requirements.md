@@ -14,22 +14,22 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 653 distinct entries cover 178 service, callback and scheduler definitions
+The 672 distinct entries cover 178 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 52 bindings count each definition once, even with several instances.
+The 55 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Com | 237 | 58 | 21 | 161 | 18 | 0 | 53 | 0 | 5 |
+| Com | 256 | 58 | 24 | 182 | 20 | 0 | 49 | 0 | 5 |
 | PduR | 70 | 16 | 4 | 22 | 2 | 0 | 43 | 0 | 3 |
 | LSduR | 93 | 8 | 4 | 28 | 23 | 0 | 39 | 0 | 3 |
 | CanIf | 140 | 72 | 15 | 65 | 12 | 0 | 58 | 0 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 38 | 18 | 2 | 9 | 3 | 0 | 23 | 3 | 0 |
 | Shared | 39 | 0 | 0 | 15 | 16 | 0 | 6 | 2 | 0 |
-| Total | 653 | 178 | 52 | 317 | 81 | 0 | 229 | 8 | 18 |
+| Total | 672 | 178 | 55 | 338 | 83 | 0 | 225 | 8 | 18 |
 
 The CSV gives each requirement a status, the official PDF page and, where
 relevant, its interface, host symbol or ECUC name. The tables below summarize
@@ -88,8 +88,9 @@ C05 updates only complete fields. Frames rejected by CanIf cannot exercise
 that branch in Com.
 C04 covers IEEE 754 conversion and opaque copies of floats and byte arrays.
 C15 limits both to the three value-independent filters.
-C13 covers dynamic signals through the normal I-PDU path. Signal groups
-and transport protocol transfers remain open.
+C13 covers dynamic signals and shadow-buffered signal groups in normal
+I-PDUs. The serial host tests interleaved calls and atomic snapshots.
+Concurrent target access, group array APIs and TP remain open.
 
 [Transmission][comtx] takes one snapshot per triggered I-PDU per tick.
 `E_OK` from `Com_SendSignal` means the update was accepted. Only a successful
@@ -105,8 +106,8 @@ and stopped I-PDUs. [DM-01 through DM-12](../tests/acceptance/test_com_rx_timeou
 cover reception deadlines, Rx update bits and a Dem test double. The same
 suite verifies immediate and deferred reception notifications.
 `Com_InvalidateSignal` and [invalid reception](rx-contract.md) cover
-ungrouped signals. [Filtering](rx-contract.md#signal-filtering) covers
-signed and unsigned fields. Signal groups remain open.
+standalone and grouped signals. A member [filter](rx-contract.md#signal-filtering)
+miss rejects the whole group.
 [Tx update bits](tx-contract.md#transmit-update-bits) cover three clearing
 events. `Com_TriggerTransmit` is tested directly. Routed pulls remain open.
 
@@ -311,7 +312,7 @@ tables. They do not validate object-only reconfiguration.
 
 ## Recommended order
 
-1. Review signal group handling in C13 and C15.
+1. Review the alternative signal group array APIs in C13.
 2. Close D06 and S05 before multitasking or hardware acceptance. Revisit
    relevant N entries for each new variant, record applicable conditions,
    board and test results, and extend the matrix to unassessed clauses.

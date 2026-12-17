@@ -48,6 +48,11 @@
 #define ComConf_ComIPdu_StatusIPdu 0u
 #define ComConf_ComIPdu_WheelIPdu  1u
 
+/** @brief Signal groups use receive handles first, then transmit handles. */
+#define COM_RX_SIGNAL_GROUP_COUNT 0u
+#define COM_TX_SIGNAL_GROUP_COUNT 0u
+#define COM_RX_MAX_GROUP_SIGNALS  1u
+
 /** @brief Signal storage and application handles. */
 #define COM_RX_ARRAY_BYTES           0u
 #define COM_RX_SIGNAL_COUNT          2u

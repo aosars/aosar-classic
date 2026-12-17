@@ -238,6 +238,21 @@ static void test_dynamic_array_layout(void)
     TEST_ASSERT_TRUE(Com_ReserveSignal(&field, 8u, freeBytes));
 }
 
+static void test_signal_group_ranges(void)
+{
+    const Com_IPduConfigType ipdu = { 8u, 1u, 4u };
+    Com_SignalGroupConfigType groups[] = { { 1u, 2u }, { 3u, 2u } };
+    TEST_ASSERT_TRUE(Com_ValidateSignalGroups(groups, 2u, 6u, &ipdu));
+    groups[1].FirstRef = 2u;
+    TEST_ASSERT_FALSE(Com_ValidateSignalGroups(groups, 2u, 6u, &ipdu));
+    groups[1].FirstRef = 4u;
+    TEST_ASSERT_FALSE(Com_ValidateSignalGroups(groups, 2u, 6u, &ipdu));
+    groups[1].SignalCount = 0u;
+    TEST_ASSERT_FALSE(Com_ValidateSignalGroups(groups, 2u, 6u, &ipdu));
+    groups[1].SignalCount = UINT32_MAX;
+    TEST_ASSERT_FALSE(Com_ValidateSignalGroups(groups, 2u, 6u, &ipdu));
+}
+
 static void test_integer_widths(void)
 {
     Com_SignalConfigType field = {
@@ -457,6 +472,7 @@ int main(void)
     RUN_TEST(test_float_layout);
     RUN_TEST(test_fixed_array_layout);
     RUN_TEST(test_dynamic_array_layout);
+    RUN_TEST(test_signal_group_ranges);
     RUN_TEST(test_integer_widths);
     RUN_TEST(test_32_bit_fields);
     RUN_TEST(test_64_bit_fields);

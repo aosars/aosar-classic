@@ -50,7 +50,9 @@
 `host-three` 的 `FdByte` 位于字节 63，其[更新位](../docs/tx-contract.zh-CN.md#发送更新位)
 为第 503 位（字节 62 的 `0x80`），成功确认后清零。默认 ECU 未配置发送更新位。
 
-下表中的发送字段均等待 `FdByte` 触发发送。
+`FdRecordTx` 也可触发 `FdData`，对应接收组 `FdRecord` 位于 `FdTailIPdu`。
+组更新位为位 0。成员包括从位 4 开始的 12 位计数、字节 2 处的单字节数组和从位 392
+开始的 4 位模式。两个整数均为小端。下表中的独立发送字段等待 I-PDU 触发。
 
 | 方向 | 信号 | 类型 | 起始位 | 位宽 | 字节序 |
 | --- | --- | --- | ---: | ---: | --- |
@@ -154,9 +156,9 @@ ECU 校验器核对跨层路径覆盖，各模块检查本层引用。
 主机的接收 I-PDU 上限为经典 CAN 8 字节、CAN FD 64 字节。发送调度和确认信息归发送侧。
 
 [ECUC_Com_00518][refs] 允许一个 I-PDU 引用零个或多个信号。主机要求每个接收 I-PDU
-至少有一个独立信号，不支持信号组。`FirstRef` 和 `SignalCount` 指定
+至少有一个独立信号或组成员。`FirstRef` 和 `SignalCount` 指定
 `Com_RxSignalRefs` 中的引用范围。每个句柄恰好出现一次，按句柄索引定义和值，与引用顺序无关。
-[host-three 配置](host-three/src/Com_Cfg.c)有九个接收 I-PDU 和 26 个信号。
+[host-three 配置](host-three/src/Com_Cfg.c)有九个接收 I-PDU 和 29 个信号。
 两条标准 FD 路由与经典帧共用 ID，通过 `AOSAR_CAN_FD_FLAG` 区分。`0x123` 至少需要 4 字节，
 将偏移 3 的字节映射到 `FdStatusByte`。`0x456` 要求 64 字节，
 将偏移 62、63 的字节按小端映射到 `FdTailValue`。

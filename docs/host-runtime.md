@@ -14,6 +14,8 @@ returns integer or IEEE 754 bits in a `uint64` and preserves the output
 on rejection. Read arrays with `Com_ReceiveSignal` (fixed) or
 `Com_ReceiveDynSignal` (dynamic).
 
+Group members read the snapshot taken by `Com_ReceiveSignalGroup`.
+
 ## Host states
 
 | State | Injection | Read |

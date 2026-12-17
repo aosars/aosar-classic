@@ -147,6 +147,13 @@ still produces a nonempty payload.
 Initial, invalid and substitute values may be shorter. Omitted initial
 and substitute values have length zero.
 
+`Com_RxSignalGroups` and `Com_TxSignalGroups` each select a nonempty
+range in one I-PDU's reference list. Ranges cannot overlap. The first
+member holds the group update bit, callbacks, timing and transfer policy.
+Invalid values may differ, but their action must match the first member.
+Size `COM_RX_MAX_GROUP_SIGNALS` for the largest group, at least one.
+Each group owns a shadow in wire layout.
+
 [filter-limits]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=153
 [processing]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=160
 
