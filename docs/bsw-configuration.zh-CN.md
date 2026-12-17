@@ -25,8 +25,10 @@ CanIf 需要 MCAL 的 `Can.h` 和驱动的 `Can_SetControllerMode`、`Can_GetCon
 
 主机在 `config/host/` 手写编译前配置。用 `<Module>_Cfg.h` 提供参数与符号，
 用 `<Module>_Cfg.c` 定义只读表。表布局仅供所属模块与 ECU 集成使用。
-Nm 和各 BusNm 共用只读通道表。
-编译时核对表项数与实际数组长度。Com 分别计算 I-PDU 数和信号数。
+Nm 和各 BusNm 共用只读通道表。Com 分别计算 I-PDU 数和信号数。
+指定下标初始化的表须显式声明长度。CanIf 和 Com 中要求填满的表另按无下标、
+无指定长度的方式编译计数，交叉编译时也检查。只链接按句柄索引的配置。
+LSduR 和 PduR 手写路由表在编译时检查条目数和源句柄位图，主机每张表最多校验 64 个源。
 
 添加 `Nm_Cfg.h` 启用[网络管理](network-management.zh-CN.md)，增删后需重新配置 CMake。
 

@@ -13,13 +13,14 @@
 #include "Com_TxConfig.h"
 #include "PduR_Cfg.h"
 #include "Std_Types.h"
+#include "config_table.h"
 
-const Com_RxIPduConfigType Com_RxIPdus[] = {
-    [ComConf_ComIPdu_StatusIPdu] = {
+const Com_RxIPduConfigType AOSAR_TABLE(Com_RxIPdus, COM_RX_IPDU_COUNT) = {
+    AOSAR_AT(ComConf_ComIPdu_StatusIPdu){
         .Layout = { .Length = 4u, .FirstRef = 0u, .SignalCount = 1u },
         .SignalProcessing = COM_IMMEDIATE,
     },
-    [ComConf_ComIPdu_WheelIPdu] = {
+    AOSAR_AT(ComConf_ComIPdu_WheelIPdu){
         .Layout = { .Length = 2u, .FirstRef = 1u, .SignalCount = 1u },
         .SignalProcessing = COM_IMMEDIATE,
     }
@@ -30,16 +31,22 @@ const Com_SignalIdType Com_RxSignalRefs[] = {
     ComConf_ComSignal_WheelByte,
 };
 
-const Com_SignalConfigType Com_RxSignalConfigs[] = {
-    [ComConf_ComSignal_StatusByte] = {
-        .BitPosition = 0u, .BitSize = 8u, .Endianness = COM_LITTLE_ENDIAN,
-        .Type = COM_UINT8, .InitialValue = 0u,
-    },
-    [ComConf_ComSignal_WheelByte] = {
-        .BitPosition = 8u, .BitSize = 8u, .Endianness = COM_LITTLE_ENDIAN,
-        .Type = COM_UINT8, .InitialValue = 0u,
-    }
-};
+const Com_SignalConfigType
+    AOSAR_TABLE(Com_RxSignalConfigs,
+                COM_RX_SIGNAL_COUNT) = { AOSAR_AT(ComConf_ComSignal_StatusByte){
+                                             .BitPosition = 0u,
+                                             .BitSize = 8u,
+                                             .Endianness = COM_LITTLE_ENDIAN,
+                                             .Type = COM_UINT8,
+                                             .InitialValue = 0u,
+                                         },
+                                         AOSAR_AT(ComConf_ComSignal_WheelByte){
+                                             .BitPosition = 8u,
+                                             .BitSize = 8u,
+                                             .Endianness = COM_LITTLE_ENDIAN,
+                                             .Type = COM_UINT8,
+                                             .InitialValue = 0u,
+                                         } };
 
 _Static_assert(sizeof(Com_RxIPdus) ==
                    COM_RX_IPDU_COUNT * sizeof(Com_RxIPdus[0]),
@@ -54,14 +61,14 @@ const uint32 Com_RxIPduCount = COM_RX_IPDU_COUNT;
 const uint32 Com_RxSignalCount = COM_RX_SIGNAL_COUNT;
 
 #if COM_TX_IPDU_COUNT > 0u
-const Com_TxIPduConfigType Com_TxIPdus[] = {
-    [ComConf_ComIPdu_Command] = {
+const Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus, COM_TX_IPDU_COUNT) = {
+    AOSAR_AT(ComConf_ComIPdu_Command){
         .Layout = { .Length = 3u, .FirstRef = 0u, .SignalCount = 3u },
         .PduRId = PduRConf_PduRSrcPdu_Command,
         .FirstTimeoutTicks = 5u,
         .TimeoutTicks = 3u,
     },
-    [ComConf_ComIPdu_Limit] = {
+    AOSAR_AT(ComConf_ComIPdu_Limit){
         .Layout = { .Length = 2u, .FirstRef = 3u, .SignalCount = 1u },
         .PduRId = PduRConf_PduRSrcPdu_Limit,
         .FirstTimeoutTicks = 5u,
@@ -83,8 +90,8 @@ static const Com_TxTimeoutNotificationType Com_ByteTimeout = { 0u, 0xFFFFu };
 static const Com_TxTimeoutNotificationType Com_LimitTimeout = { 1u, 0x412u };
 #endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
 
-const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
-    [ComConf_ComSignal_CommandState - COM_RX_SIGNAL_COUNT] = {
+const Com_TxSignalConfigType AOSAR_TABLE(Com_TxSignalConfigs, COM_TX_SIGNAL_COUNT) = {
+    AOSAR_AT(ComConf_ComSignal_CommandState - COM_RX_SIGNAL_COUNT) {
         .Layout = {
             .BitPosition = 0u, .BitSize = 4u,
             .Endianness = COM_LITTLE_ENDIAN,
@@ -95,7 +102,7 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
         .TimeoutNotification = &Com_StateTimeout,
 #endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
     },
-    [ComConf_ComSignal_CommandValue - COM_RX_SIGNAL_COUNT] = {
+    AOSAR_AT(ComConf_ComSignal_CommandValue - COM_RX_SIGNAL_COUNT) {
         .Layout = {
             .BitPosition = 4u, .BitSize = 12u,
             .Endianness = COM_LITTLE_ENDIAN,
@@ -103,7 +110,7 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
         },
         .TransferProperty = COM_PENDING,
     },
-    [ComConf_ComSignal_CommandByte - COM_RX_SIGNAL_COUNT] = {
+    AOSAR_AT(ComConf_ComSignal_CommandByte - COM_RX_SIGNAL_COUNT) {
         .Layout = {
             .BitPosition = 16u, .BitSize = 8u,
             .Endianness = COM_LITTLE_ENDIAN,
@@ -114,7 +121,7 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
         .TimeoutNotification = &Com_ByteTimeout,
 #endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
     },
-    [ComConf_ComSignal_LimitValue - COM_RX_SIGNAL_COUNT] = {
+    AOSAR_AT(ComConf_ComSignal_LimitValue - COM_RX_SIGNAL_COUNT) {
         .Layout = {
             .BitPosition = 7u, .BitSize = 16u,
             .Endianness = COM_BIG_ENDIAN,

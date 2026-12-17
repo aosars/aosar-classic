@@ -56,14 +56,14 @@ void Can_DeInit(void)
 #if CAN_SET_BAUDRATE_API == STD_ON
 Std_ReturnType Can_SetBaudrate(uint8 Controller, uint16 BaudRateConfigID)
 {
-    static const uint16 nominalKbps[] = {
+    static const uint16 nominalKbps[CAN_BAUDRATE_CONFIG_COUNT] = {
         [CanConf_CanControllerBaudrateConfig_500k_2M] = 500u,
         [CanConf_CanControllerBaudrateConfig_500k_4M] = 500u,
         [CanConf_CanControllerBaudrateConfig_250k_2M] = 250u
     };
     if (Controller != CANIF_CONTROLLER_ID || Can_Mode == CAN_CS_UNINIT ||
-        Can_Confirming ||
-        BaudRateConfigID >= sizeof(nominalKbps) / sizeof(nominalKbps[0])) {
+        Can_Confirming || BaudRateConfigID >= CAN_BAUDRATE_CONFIG_COUNT ||
+        nominalKbps[BaudRateConfigID] == 0u) {
         return E_NOT_OK;
     }
     /* Only a change of nominal bit timing needs a controller reset. */

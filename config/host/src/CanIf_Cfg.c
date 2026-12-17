@@ -11,15 +11,16 @@
 #include "CanIf_TxConfig.h"
 #include "LSduR_Cfg.h"
 #include "Std_Types.h"
+#include "config_table.h"
 
-const CanIf_RxPduConfigType CanIf_RxPdus[] = {
-    [CanIfConf_CanIfRxPduCfg_VehicleStatus] = {
+const CanIf_RxPduConfigType AOSAR_TABLE(CanIf_RxPdus, CANIF_RX_PDU_COUNT) = {
+    AOSAR_AT(CanIfConf_CanIfRxPduCfg_VehicleStatus){
         .Hrh = 0u,
         .CanId = 0x123u,
         .MinLength = 4u,
         .LSduRId = LSduRConf_LSduRPathSourcePdu_VehicleStatus,
     },
-    [CanIfConf_CanIfRxPduCfg_WheelData] = {
+    AOSAR_AT(CanIfConf_CanIfRxPduCfg_WheelData){
         .Hrh = 0u,
         .CanId = 0x456u,
         .MinLength = 2u,
@@ -33,14 +34,14 @@ _Static_assert(sizeof(CanIf_RxPdus) ==
 const uint32 CanIf_RxPduCount = CANIF_RX_PDU_COUNT;
 
 #if CANIF_TX_PDU_COUNT > 0u
-const CanIf_TxPduConfigType CanIf_TxPdus[] = {
-    [CanIfConf_CanIfTxPduCfg_Command] = {
+const CanIf_TxPduConfigType AOSAR_TABLE(CanIf_TxPdus, CANIF_TX_PDU_COUNT) = {
+    AOSAR_AT(CanIfConf_CanIfTxPduCfg_Command){
         .Hth = CANIF_HTH,
         .CanId = 0x321u,
         .Length = 3u,
         .ConfirmationId = LSduRConf_LSduRPathDestinationPdu_Command,
     },
-    [CanIfConf_CanIfTxPduCfg_Limit] = {
+    AOSAR_AT(CanIfConf_CanIfTxPduCfg_Limit){
         .Hth = CANIF_HTH,
         .CanId = 0x322u,
         .Length = 2u,

@@ -15,14 +15,16 @@
 #include "Com_TxConfig.h"
 #include "PduR_Cfg.h"
 #include "Std_Types.h"
+#include "config_table.h"
 
 #include <stdint.h>
 
-const Com_IpduGroupConfigType Com_IpduGroups[] = {
-    [ComConf_ComIPduGroup_VehicleRx] = { COM_GROUP_RX, 0u, 4u },
-    [ComConf_ComIPduGroup_BatteryRx] = { COM_GROUP_RX, 4u, 1u },
-    [ComConf_ComIPduGroup_VehicleTx] = { COM_GROUP_TX, 5u, 4u },
-    [ComConf_ComIPduGroup_DiagnosticTx] = { COM_GROUP_TX, 9u, 1u },
+const Com_IpduGroupConfigType AOSAR_TABLE(Com_IpduGroups,
+                                          COM_IPDU_GROUP_COUNT) = {
+    AOSAR_AT(ComConf_ComIPduGroup_VehicleRx){ COM_GROUP_RX, 0u, 4u },
+    AOSAR_AT(ComConf_ComIPduGroup_BatteryRx){ COM_GROUP_RX, 4u, 1u },
+    AOSAR_AT(ComConf_ComIPduGroup_VehicleTx){ COM_GROUP_TX, 5u, 4u },
+    AOSAR_AT(ComConf_ComIPduGroup_DiagnosticTx){ COM_GROUP_TX, 9u, 1u },
 };
 
 const PduIdType Com_IpduGroupMembers[] = {
@@ -40,56 +42,72 @@ _Static_assert(sizeof(Com_IpduGroupMembers) ==
                    COM_IPDU_GROUP_REF_COUNT * sizeof(Com_IpduGroupMembers[0]),
                "Unexpected Com group membership count");
 
-const Com_RxIPduConfigType Com_RxIPdus[] = {
-    [ComConf_ComIPdu_StatusIPdu] = {
+const Com_RxIPduConfigType AOSAR_TABLE(Com_RxIPdus, COM_RX_IPDU_COUNT) = {
+    AOSAR_AT(ComConf_ComIPdu_StatusIPdu){
         .Layout = { .Length = 4u, .FirstRef = 0u, .SignalCount = 4u },
         .SignalProcessing = COM_IMMEDIATE,
     },
-    [ComConf_ComIPdu_WheelIPdu] = {
+    AOSAR_AT(ComConf_ComIPdu_WheelIPdu){
         .Layout = { .Length = 2u, .FirstRef = 4u, .SignalCount = 1u },
         .SignalProcessing = COM_IMMEDIATE,
     },
-    [ComConf_ComIPdu_BatteryIPdu] = {
+    AOSAR_AT(ComConf_ComIPdu_BatteryIPdu){
         .Layout = { .Length = 3u, .FirstRef = 5u, .SignalCount = 3u },
         .SignalProcessing = COM_DEFERRED,
     },
-    [ComConf_ComIPdu_FdStatusIPdu] = {
+    AOSAR_AT(ComConf_ComIPdu_FdStatusIPdu){
         .Layout = { .Length = 4u, .FirstRef = 8u, .SignalCount = 1u },
         .SignalProcessing = COM_IMMEDIATE,
     },
-    [ComConf_ComIPdu_FdTailIPdu] = {
+    AOSAR_AT(ComConf_ComIPdu_FdTailIPdu){
         .Layout = { .Length = 64u, .FirstRef = 9u, .SignalCount = 16u },
         .SignalProcessing = COM_DEFERRED,
     },
-    [ComConf_ComIPdu_ExtGroupIPdu] = {
+    AOSAR_AT(ComConf_ComIPdu_ExtGroupIPdu){
         .Layout = { .Length = 1u, .FirstRef = 25u, .SignalCount = 1u },
         .SignalProcessing = COM_IMMEDIATE,
     },
-    [ComConf_ComIPdu_ExtWindowIPdu] = {
+    AOSAR_AT(ComConf_ComIPdu_ExtWindowIPdu){
         .Layout = { .Length = 2u, .FirstRef = 26u, .SignalCount = 1u },
         .SignalProcessing = COM_IMMEDIATE,
     },
-    [ComConf_ComIPdu_FdPageIPdu] = {
+    AOSAR_AT(ComConf_ComIPdu_FdPageIPdu){
         .Layout = { .Length = 64u, .FirstRef = 29u, .SignalCount = 4u },
         .SignalProcessing = COM_DEFERRED,
     },
-    [ComConf_ComIPdu_FdStreamIPdu] = {
+    AOSAR_AT(ComConf_ComIPdu_FdStreamIPdu){
         .Layout = { .Length = 64u, .FirstRef = 28u, .SignalCount = 1u },
         .SignalProcessing = COM_DEFERRED,
     },
-    [ComConf_ComIPdu_ExtNodeIPdu] = {
+    AOSAR_AT(ComConf_ComIPdu_ExtNodeIPdu){
         .Layout = { .Length = 3u, .FirstRef = 27u, .SignalCount = 1u },
         .SignalProcessing = COM_IMMEDIATE,
     }
 };
 
-const Com_SignalGroupConfigType Com_RxSignalGroups[] = {
-    [ComConf_ComSignalGroup_FdPage] = {
-        .FirstRef = 30u, .SignalCount = 3u,
-        .ArrayStart = 2u, .ArrayLength = COM_FD_PAGE_LENGTH,
-    },
-    [ComConf_ComSignalGroup_FdRecord] = { .FirstRef = 22u, .SignalCount = 3u },
-};
+/* The prior extern declaration fixes the group array size. Count the
+ * supplied rows in a separate literal without that bound. */
+#define COM_RX_GROUP_ROWS \
+    { \
+        AOSAR_AT(ComConf_ComSignalGroup_FdPage){ \
+            .FirstRef = 30u, \
+            .SignalCount = 3u, \
+            .ArrayStart = 2u, \
+            .ArrayLength = COM_FD_PAGE_LENGTH, \
+        }, \
+        AOSAR_AT(ComConf_ComSignalGroup_FdRecord){ .FirstRef = 22u, \
+                                                   .SignalCount = 3u }, \
+    }
+
+#ifdef AOSAR_COUNT_ROWS
+_Static_assert(sizeof((const Com_SignalGroupConfigType[])COM_RX_GROUP_ROWS) ==
+                   COM_RX_SIGNAL_GROUP_COUNT *
+                       sizeof(Com_SignalGroupConfigType),
+               "Unexpected Com_RxSignalGroups length");
+#else
+const Com_SignalGroupConfigType Com_RxSignalGroups[COM_RX_SIGNAL_GROUP_COUNT] =
+    COM_RX_GROUP_ROWS;
+#endif /* AOSAR_COUNT_ROWS */
 
 const Com_SignalIdType Com_RxSignalRefs[] = {
     ComConf_ComSignal_StatusByte,    ComConf_ComSignal_StatusOffset,
@@ -135,138 +153,229 @@ static const Com_ArrayConfigType Com_FdBlock = {
     .Substitute = COM_ARRAY_VALUE(Com_BlockFallback),
 };
 
-const Com_SignalConfigType Com_RxSignalConfigs[] = {
-    [ComConf_ComSignal_FdPageSeq] = {
-        .BitPosition = 0u, .BitSize = 8u, .Endianness = COM_LITTLE_ENDIAN,
+const Com_SignalConfigType AOSAR_TABLE(Com_RxSignalConfigs,
+                                       COM_RX_SIGNAL_COUNT) = {
+    AOSAR_AT(ComConf_ComSignal_FdPageSeq){
+        .BitPosition = 0u,
+        .BitSize = 8u,
+        .Endianness = COM_LITTLE_ENDIAN,
         .Type = COM_UINT8,
     },
-    [ComConf_ComSignal_FdPageFlags] = {
-        .BitPosition = 504u, .BitSize = 8u, .Endianness = COM_LITTLE_ENDIAN,
+    AOSAR_AT(ComConf_ComSignal_FdPageFlags){
+        .BitPosition = 504u,
+        .BitSize = 8u,
+        .Endianness = COM_LITTLE_ENDIAN,
         .Type = COM_UINT8,
     },
-    [ComConf_ComSignal_FdPageTag] = {
-        .BitPosition = 320u, .Endianness = COM_OPAQUE,
-        .Type = COM_UINT8_N, .Array = &Com_ByteArray,
+    AOSAR_AT(ComConf_ComSignal_FdPageTag){
+        .BitPosition = 320u,
+        .Endianness = COM_OPAQUE,
+        .Type = COM_UINT8_N,
+        .Array = &Com_ByteArray,
     },
-    [ComConf_ComSignal_FdPageCode] = {
-        .BitPosition = 23u, .BitSize = 16u, .Endianness = COM_BIG_ENDIAN,
-        .Type = COM_UINT16, .InitialValue = 0x1234u,
+    AOSAR_AT(ComConf_ComSignal_FdPageCode){
+        .BitPosition = 23u,
+        .BitSize = 16u,
+        .Endianness = COM_BIG_ENDIAN,
+        .Type = COM_UINT16,
+        .InitialValue = 0x1234u,
     },
-    [ComConf_ComSignal_FdCount] = {
-        .BitPosition = 4u, .BitSize = 12u, .Endianness = COM_LITTLE_ENDIAN,
+    AOSAR_AT(ComConf_ComSignal_FdCount){
+        .BitPosition = 4u,
+        .BitSize = 12u,
+        .Endianness = COM_LITTLE_ENDIAN,
         .Type = COM_UINT16,
     },
-    [ComConf_ComSignal_FdTag] = {
-        .BitPosition = 16u, .Endianness = COM_OPAQUE,
-        .Type = COM_UINT8_N, .Array = &Com_ByteArray,
+    AOSAR_AT(ComConf_ComSignal_FdTag){
+        .BitPosition = 16u,
+        .Endianness = COM_OPAQUE,
+        .Type = COM_UINT8_N,
+        .Array = &Com_ByteArray,
     },
-    [ComConf_ComSignal_FdMode] = {
-        .BitPosition = 392u, .BitSize = 4u, .Endianness = COM_LITTLE_ENDIAN,
+    AOSAR_AT(ComConf_ComSignal_FdMode){
+        .BitPosition = 392u,
+        .BitSize = 4u,
+        .Endianness = COM_LITTLE_ENDIAN,
         .Type = COM_UINT8,
     },
-    [ComConf_ComSignal_StatusByte] = {
-        .BitPosition = 0u, .BitSize = 8u, .Endianness = COM_LITTLE_ENDIAN,
-        .Type = COM_UINT8, .InitialValue = 0u,
+    AOSAR_AT(ComConf_ComSignal_StatusByte){
+        .BitPosition = 0u,
+        .BitSize = 8u,
+        .Endianness = COM_LITTLE_ENDIAN,
+        .Type = COM_UINT8,
+        .InitialValue = 0u,
     },
-    [ComConf_ComSignal_StatusOffset] = {
-        .BitPosition = 16u, .BitSize = 7u, .Endianness = COM_LITTLE_ENDIAN,
-        .Type = COM_SINT8, .InitialValue = 0,
+    AOSAR_AT(ComConf_ComSignal_StatusOffset){
+        .BitPosition = 16u,
+        .BitSize = 7u,
+        .Endianness = COM_LITTLE_ENDIAN,
+        .Type = COM_SINT8,
+        .InitialValue = 0,
     },
-    [ComConf_ComSignal_StatusReady] = {
-        .BitPosition = 23u, .BitSize = 1u, .Endianness = COM_LITTLE_ENDIAN,
-        .Type = COM_BOOLEAN, .InitialValue = FALSE,
+    AOSAR_AT(ComConf_ComSignal_StatusReady){
+        .BitPosition = 23u,
+        .BitSize = 1u,
+        .Endianness = COM_LITTLE_ENDIAN,
+        .Type = COM_BOOLEAN,
+        .InitialValue = FALSE,
     },
-    [ComConf_ComSignal_FdStream] = {
-        .BitPosition = 8u, .Endianness = COM_OPAQUE,
-        .Type = COM_UINT8_DYN, .Array = &Com_Stream,
+    AOSAR_AT(ComConf_ComSignal_FdStream){
+        .BitPosition = 8u,
+        .Endianness = COM_OPAQUE,
+        .Type = COM_UINT8_DYN,
+        .Array = &Com_Stream,
     },
-    [ComConf_ComSignal_StatusTag] = {
-        .BitPosition = 8u, .Endianness = COM_OPAQUE,
-        .Type = COM_UINT8_N, .Array = &Com_ByteArray,
+    AOSAR_AT(ComConf_ComSignal_StatusTag){
+        .BitPosition = 8u,
+        .Endianness = COM_OPAQUE,
+        .Type = COM_UINT8_N,
+        .Array = &Com_ByteArray,
     },
-    [ComConf_ComSignal_WheelByte] = {
-        .BitPosition = 8u, .BitSize = 8u, .Endianness = COM_LITTLE_ENDIAN,
-        .Type = COM_UINT8, .InitialValue = 0u,
+    AOSAR_AT(ComConf_ComSignal_WheelByte){
+        .BitPosition = 8u,
+        .BitSize = 8u,
+        .Endianness = COM_LITTLE_ENDIAN,
+        .Type = COM_UINT8,
+        .InitialValue = 0u,
     },
-    [ComConf_ComSignal_BatteryByte] = {
-        .BitPosition = 16u, .BitSize = 8u, .Endianness = COM_LITTLE_ENDIAN,
-        .Type = COM_UINT8, .InitialValue = 0x42u,
+    AOSAR_AT(ComConf_ComSignal_BatteryByte){
+        .BitPosition = 16u,
+        .BitSize = 8u,
+        .Endianness = COM_LITTLE_ENDIAN,
+        .Type = COM_UINT8,
+        .InitialValue = 0x42u,
     },
-    [ComConf_ComSignal_BatteryState] = {
-        .BitPosition = 0u, .BitSize = 4u, .Endianness = COM_LITTLE_ENDIAN,
-        .Type = COM_UINT8, .InitialValue = 0u,
+    AOSAR_AT(ComConf_ComSignal_BatteryState){
+        .BitPosition = 0u,
+        .BitSize = 4u,
+        .Endianness = COM_LITTLE_ENDIAN,
+        .Type = COM_UINT8,
+        .InitialValue = 0u,
     },
-    [ComConf_ComSignal_BatteryVoltage] = {
-        .BitPosition = 4u, .BitSize = 12u, .Endianness = COM_LITTLE_ENDIAN,
-        .Type = COM_UINT16, .InitialValue = 0u,
+    AOSAR_AT(ComConf_ComSignal_BatteryVoltage){
+        .BitPosition = 4u,
+        .BitSize = 12u,
+        .Endianness = COM_LITTLE_ENDIAN,
+        .Type = COM_UINT16,
+        .InitialValue = 0u,
     },
-    [ComConf_ComSignal_FdStatusByte] = {
-        .BitPosition = 24u, .BitSize = 8u, .Endianness = COM_LITTLE_ENDIAN,
-        .Type = COM_UINT8, .InitialValue = 0u,
+    AOSAR_AT(ComConf_ComSignal_FdStatusByte){
+        .BitPosition = 24u,
+        .BitSize = 8u,
+        .Endianness = COM_LITTLE_ENDIAN,
+        .Type = COM_UINT8,
+        .InitialValue = 0u,
     },
-    [ComConf_ComSignal_FdBlock] = {
-        .BitPosition = 400u, .Endianness = COM_OPAQUE,
-        .Type = COM_UINT8_N, .Array = &Com_FdBlock,
+    AOSAR_AT(ComConf_ComSignal_FdBlock){
+        .BitPosition = 400u,
+        .Endianness = COM_OPAQUE,
+        .Type = COM_UINT8_N,
+        .Array = &Com_FdBlock,
     },
-    [ComConf_ComSignal_FdSpeed] = {
-        .BitPosition = 283u, .BitSize = 32u, .Endianness = COM_LITTLE_ENDIAN,
-        .Type = COM_FLOAT32, .InitialValue = 0u,
+    AOSAR_AT(ComConf_ComSignal_FdSpeed){
+        .BitPosition = 283u,
+        .BitSize = 32u,
+        .Endianness = COM_LITTLE_ENDIAN,
+        .Type = COM_FLOAT32,
+        .InitialValue = 0u,
     },
-    [ComConf_ComSignal_FdDistance] = {
-        .BitPosition = 27u, .BitSize = 64u, .Endianness = COM_BIG_ENDIAN,
-        .Type = COM_FLOAT64, .InitialValue = 0u,
+    AOSAR_AT(ComConf_ComSignal_FdDistance){
+        .BitPosition = 27u,
+        .BitSize = 64u,
+        .Endianness = COM_BIG_ENDIAN,
+        .Type = COM_FLOAT64,
+        .InitialValue = 0u,
     },
-    [ComConf_ComSignal_FdRaw] = {
-        .BitPosition = 96u, .BitSize = 32u, .Endianness = COM_OPAQUE,
-        .Type = COM_FLOAT32, .InitialValue = 0u,
+    AOSAR_AT(ComConf_ComSignal_FdRaw){
+        .BitPosition = 96u,
+        .BitSize = 32u,
+        .Endianness = COM_OPAQUE,
+        .Type = COM_FLOAT32,
+        .InitialValue = 0u,
     },
-    [ComConf_ComSignal_FdTime] = {
-        .BitPosition = 131u, .BitSize = 64u, .Endianness = COM_LITTLE_ENDIAN,
-        .Type = COM_UINT64, .InitialValue = 0u,
+    AOSAR_AT(ComConf_ComSignal_FdTime){
+        .BitPosition = 131u,
+        .BitSize = 64u,
+        .Endianness = COM_LITTLE_ENDIAN,
+        .Type = COM_UINT64,
+        .InitialValue = 0u,
     },
-    [ComConf_ComSignal_FdBalance] = {
-        .BitPosition = 211u, .BitSize = 64u, .Endianness = COM_BIG_ENDIAN,
-        .Type = COM_SINT64, .InitialValue = 0u,
+    AOSAR_AT(ComConf_ComSignal_FdBalance){
+        .BitPosition = 211u,
+        .BitSize = 64u,
+        .Endianness = COM_BIG_ENDIAN,
+        .Type = COM_SINT64,
+        .InitialValue = 0u,
     },
-    [ComConf_ComSignal_FdTicks] = {
-        .BitPosition = 323u, .BitSize = 32u, .Endianness = COM_LITTLE_ENDIAN,
-        .Type = COM_UINT32, .InitialValue = 0u,
+    AOSAR_AT(ComConf_ComSignal_FdTicks){
+        .BitPosition = 323u,
+        .BitSize = 32u,
+        .Endianness = COM_LITTLE_ENDIAN,
+        .Type = COM_UINT32,
+        .InitialValue = 0u,
     },
-    [ComConf_ComSignal_FdPosition] = {
-        .BitPosition = 363u, .BitSize = 32u, .Endianness = COM_BIG_ENDIAN,
-        .Type = COM_SINT32, .InitialValue = 0u,
+    AOSAR_AT(ComConf_ComSignal_FdPosition){
+        .BitPosition = 363u,
+        .BitSize = 32u,
+        .Endianness = COM_BIG_ENDIAN,
+        .Type = COM_SINT32,
+        .InitialValue = 0u,
     },
-    [ComConf_ComSignal_FdReady] = {
-        .BitPosition = 465u, .BitSize = 1u, .Endianness = COM_BIG_ENDIAN,
-        .Type = COM_BOOLEAN, .InitialValue = FALSE,
+    AOSAR_AT(ComConf_ComSignal_FdReady){
+        .BitPosition = 465u,
+        .BitSize = 1u,
+        .Endianness = COM_BIG_ENDIAN,
+        .Type = COM_BOOLEAN,
+        .InitialValue = FALSE,
     },
-    [ComConf_ComSignal_FdDelta] = {
-        .BitPosition = 459u, .BitSize = 10u, .Endianness = COM_BIG_ENDIAN,
-        .Type = COM_SINT16, .InitialValue = 0,
+    AOSAR_AT(ComConf_ComSignal_FdDelta){
+        .BitPosition = 459u,
+        .BitSize = 10u,
+        .Endianness = COM_BIG_ENDIAN,
+        .Type = COM_SINT16,
+        .InitialValue = 0,
     },
-    [ComConf_ComSignal_FdTailValue] = {
-        .BitPosition = 496u, .BitSize = 16u, .Endianness = COM_LITTLE_ENDIAN,
-        .Type = COM_UINT16, .InitialValue = 0u,
+    AOSAR_AT(ComConf_ComSignal_FdTailValue){
+        .BitPosition = 496u,
+        .BitSize = 16u,
+        .Endianness = COM_LITTLE_ENDIAN,
+        .Type = COM_UINT16,
+        .InitialValue = 0u,
     },
-    [ComConf_ComSignal_FdSample] = {
-        .BitPosition = 480u, .BitSize = 8u, .Endianness = COM_LITTLE_ENDIAN,
-        .Type = COM_UINT8, .InitialValue = 0u,
+    AOSAR_AT(ComConf_ComSignal_FdSample){
+        .BitPosition = 480u,
+        .BitSize = 8u,
+        .Endianness = COM_LITTLE_ENDIAN,
+        .Type = COM_UINT8,
+        .InitialValue = 0u,
     },
-    [ComConf_ComSignal_FdCounter] = {
-        .BitPosition = 472u, .BitSize = 8u, .Endianness = COM_LITTLE_ENDIAN,
-        .Type = COM_UINT8, .InitialValue = 0u,
+    AOSAR_AT(ComConf_ComSignal_FdCounter){
+        .BitPosition = 472u,
+        .BitSize = 8u,
+        .Endianness = COM_LITTLE_ENDIAN,
+        .Type = COM_UINT8,
+        .InitialValue = 0u,
     },
-    [ComConf_ComSignal_ExtGroupByte] = {
-        .BitPosition = 0u, .BitSize = 8u, .Endianness = COM_LITTLE_ENDIAN,
-        .Type = COM_UINT8, .InitialValue = 0u,
+    AOSAR_AT(ComConf_ComSignal_ExtGroupByte){
+        .BitPosition = 0u,
+        .BitSize = 8u,
+        .Endianness = COM_LITTLE_ENDIAN,
+        .Type = COM_UINT8,
+        .InitialValue = 0u,
     },
-    [ComConf_ComSignal_ExtWindowByte] = {
-        .BitPosition = 8u, .BitSize = 8u, .Endianness = COM_LITTLE_ENDIAN,
-        .Type = COM_UINT8, .InitialValue = 0u,
+    AOSAR_AT(ComConf_ComSignal_ExtWindowByte){
+        .BitPosition = 8u,
+        .BitSize = 8u,
+        .Endianness = COM_LITTLE_ENDIAN,
+        .Type = COM_UINT8,
+        .InitialValue = 0u,
     },
-    [ComConf_ComSignal_ExtNodeByte] = {
-        .BitPosition = 16u, .BitSize = 8u, .Endianness = COM_LITTLE_ENDIAN,
-        .Type = COM_UINT8, .InitialValue = 0u,
+    AOSAR_AT(ComConf_ComSignal_ExtNodeByte){
+        .BitPosition = 16u,
+        .BitSize = 8u,
+        .Endianness = COM_LITTLE_ENDIAN,
+        .Type = COM_UINT8,
+        .InitialValue = 0u,
     }
 };
 
@@ -530,14 +639,16 @@ static const Com_FilterType Com_Alternate = {
 };
 #endif /* AOSAR_HOST_TX_MODES == STD_ON */
 
-const Com_TxIPduConfigType Com_TxIPdus[] = {
-    [ComConf_ComIPdu_Command] = {
+const Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus, COM_TX_IPDU_COUNT) = {
+    AOSAR_AT(ComConf_ComIPdu_Command){
 #if AOSAR_HOST_TX_RETRY == STD_ON
         .MinimumDelayTicks = 3u,
 #endif /* AOSAR_HOST_TX_RETRY == STD_ON */
 #if AOSAR_HOST_TX_N_TIMES == STD_ON || AOSAR_HOST_TX_RETRY == STD_ON
-        .ModeTrue = { .Mode = COM_MIXED, .PeriodTicks = 4u,
-                      .RepetitionPeriodTicks = 2u, .NumberOfRepetitions = 2u },
+        .ModeTrue = { .Mode = COM_MIXED,
+                      .PeriodTicks = 4u,
+                      .RepetitionPeriodTicks = 2u,
+                      .NumberOfRepetitions = 2u },
         .ModeFalse = &Com_Silent,
 #elif AOSAR_HOST_TX_MDT == STD_ON
         .MinimumDelayTicks = 4u,
@@ -560,9 +671,10 @@ const Com_TxIPduConfigType Com_TxIPdus[] = {
         .TimeoutTicks = 3u,
 #endif /* AOSAR_HOST_TX_RETRY == STD_ON */
     },
-    [ComConf_ComIPdu_FdPageTx] = {
+    AOSAR_AT(ComConf_ComIPdu_FdPageTx){
 #if AOSAR_HOST_TX_N_TIMES == STD_ON
-        .ModeTrue = { .Mode = COM_DIRECT, .RepetitionPeriodTicks = 1u,
+        .ModeTrue = { .Mode = COM_DIRECT,
+                      .RepetitionPeriodTicks = 1u,
                       .NumberOfRepetitions = 255u },
         .ModeFalse = &Com_Once,
 #elif AOSAR_HOST_TX_MDT == STD_ON
@@ -578,9 +690,10 @@ const Com_TxIPduConfigType Com_TxIPdus[] = {
         .ClearUpdateBit = COM_CLEAR_ON_TRANSMIT,
 #endif /* AOSAR_HOST_TX_N_TIMES == STD_OFF */
     },
-    [ComConf_ComIPdu_FdStreamTx] = {
+    AOSAR_AT(ComConf_ComIPdu_FdStreamTx){
 #if AOSAR_HOST_TX_N_TIMES == STD_ON
-        .ModeTrue = { .Mode = COM_DIRECT, .RepetitionPeriodTicks = 2u,
+        .ModeTrue = { .Mode = COM_DIRECT,
+                      .RepetitionPeriodTicks = 2u,
                       .NumberOfRepetitions = 1u },
 #elif AOSAR_HOST_TX_MDT == STD_ON || AOSAR_HOST_TX_RETRY == STD_ON
         .MinimumDelayTicks = 3u,
@@ -594,15 +707,17 @@ const Com_TxIPduConfigType Com_TxIPdus[] = {
         .ClearUpdateBit = COM_CLEAR_ON_TRANSMIT,
 #endif /* AOSAR_HOST_TX_N_TIMES == STD_OFF */
     },
-    [ComConf_ComIPdu_FdData] = {
+    AOSAR_AT(ComConf_ComIPdu_FdData){
 #if AOSAR_HOST_TX_RETRY == STD_ON
         .MinimumDelayTicks = 3u,
-        .ModeTrue = { .Mode = COM_DIRECT, .RepetitionPeriodTicks = 5u,
+        .ModeTrue = { .Mode = COM_DIRECT,
+                      .RepetitionPeriodTicks = 5u,
                       .NumberOfRepetitions = 2u },
         .ModeFalse = &Com_Silent,
 #elif AOSAR_HOST_TX_N_TIMES == STD_ON
         .MinimumDelayTicks = 3u,
-        .ModeTrue = { .Mode = COM_DIRECT, .RepetitionPeriodTicks = 2u,
+        .ModeTrue = { .Mode = COM_DIRECT,
+                      .RepetitionPeriodTicks = 2u,
                       .NumberOfRepetitions = 2u },
         .ModeFalse = &Com_Silent,
 #elif AOSAR_HOST_TX_MDT == STD_ON
@@ -627,15 +742,30 @@ const Com_TxIPduConfigType Com_TxIPdus[] = {
     }
 };
 
-const Com_SignalGroupConfigType Com_TxSignalGroups[] = {
-    [ComConf_ComSignalGroup_FdPageTx - COM_RX_SIGNAL_GROUP_COUNT] = {
-        .FirstRef = 20u, .SignalCount = 3u,
-        .ArrayStart = 2u, .ArrayLength = COM_FD_PAGE_LENGTH,
-    },
-    [ComConf_ComSignalGroup_FdRecordTx - COM_RX_SIGNAL_GROUP_COUNT] = {
-        .FirstRef = 15u, .SignalCount = 3u,
-    },
-};
+#define COM_TX_GROUP_ROWS \
+    { \
+        AOSAR_AT(ComConf_ComSignalGroup_FdPageTx - COM_RX_SIGNAL_GROUP_COUNT){ \
+            .FirstRef = 20u, \
+            .SignalCount = 3u, \
+            .ArrayStart = 2u, \
+            .ArrayLength = COM_FD_PAGE_LENGTH, \
+        }, \
+        AOSAR_AT(ComConf_ComSignalGroup_FdRecordTx - \
+                 COM_RX_SIGNAL_GROUP_COUNT){ \
+            .FirstRef = 15u, \
+            .SignalCount = 3u, \
+        }, \
+    }
+
+#ifdef AOSAR_COUNT_ROWS
+_Static_assert(sizeof((const Com_SignalGroupConfigType[])COM_TX_GROUP_ROWS) ==
+                   COM_TX_SIGNAL_GROUP_COUNT *
+                       sizeof(Com_SignalGroupConfigType),
+               "Unexpected Com_TxSignalGroups length");
+#else
+const Com_SignalGroupConfigType Com_TxSignalGroups[COM_TX_SIGNAL_GROUP_COUNT] =
+    COM_TX_GROUP_ROWS;
+#endif /* AOSAR_COUNT_ROWS */
 
 const Com_SignalIdType Com_TxSignalRefs[] = {
     ComConf_ComSignal_CommandByte,   ComConf_ComSignal_CommandState,
@@ -659,15 +789,15 @@ static const Com_TxTimeoutNotificationType Com_ByteTimeout = { 0u, 0xFFFFu };
 static const Com_TxTimeoutNotificationType Com_FdByteTimeout = { 1u, 0x412u };
 #endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
 
-const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
-    [ComConf_ComSignal_FdPageSeqTx - COM_RX_SIGNAL_COUNT] = {
+const Com_TxSignalConfigType AOSAR_TABLE(Com_TxSignalConfigs, COM_TX_SIGNAL_COUNT) = {
+    AOSAR_AT(ComConf_ComSignal_FdPageSeqTx - COM_RX_SIGNAL_COUNT) {
         .Layout = {
             .BitPosition = 0u, .BitSize = 8u, .Endianness = COM_LITTLE_ENDIAN,
             .Type = COM_UINT8,
         },
         .TransferProperty = COM_PENDING,
     },
-    [ComConf_ComSignal_FdPageFlagsTx - COM_RX_SIGNAL_COUNT] = {
+    AOSAR_AT(ComConf_ComSignal_FdPageFlagsTx - COM_RX_SIGNAL_COUNT) {
         .Layout = {
             .BitPosition = 504u, .BitSize = 8u, .Endianness = COM_LITTLE_ENDIAN,
             .Type = COM_UINT8,
@@ -678,14 +808,14 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
 #endif /* AOSAR_HOST_TX_N_TIMES == STD_OFF */
         .HasInvalidValue = TRUE, .InvalidValue = 0xFEu,
     },
-    [ComConf_ComSignal_FdPageTagTx - COM_RX_SIGNAL_COUNT] = {
+    AOSAR_AT(ComConf_ComSignal_FdPageTagTx - COM_RX_SIGNAL_COUNT) {
         .Layout = {
             .BitPosition = 320u, .Endianness = COM_OPAQUE,
             .Type = COM_UINT8_N, .Array = &Com_ByteArray,
         },
         .TransferProperty = COM_PENDING,
     },
-    [ComConf_ComSignal_FdPageCodeTx - COM_RX_SIGNAL_COUNT] = {
+    AOSAR_AT(ComConf_ComSignal_FdPageCodeTx - COM_RX_SIGNAL_COUNT) {
 #if AOSAR_HOST_TX_MODES == STD_ON
         .Filter = &Com_PageChanged,
 #endif /* AOSAR_HOST_TX_MODES == STD_ON */
@@ -695,7 +825,7 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
         },
         .TransferProperty = COM_PENDING,
     },
-    [ComConf_ComSignal_FdCountTx - COM_RX_SIGNAL_COUNT] = {
+    AOSAR_AT(ComConf_ComSignal_FdCountTx - COM_RX_SIGNAL_COUNT) {
         .Layout = {
             .BitPosition = 4u, .BitSize = 12u, .Endianness = COM_LITTLE_ENDIAN,
             .Type = COM_UINT16,
@@ -706,14 +836,14 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
 #endif /* Neither N-Times nor Retry variant */
         .HasInvalidValue = TRUE, .InvalidValue = 0xFFEu,
     },
-    [ComConf_ComSignal_FdTagTx - COM_RX_SIGNAL_COUNT] = {
+    AOSAR_AT(ComConf_ComSignal_FdTagTx - COM_RX_SIGNAL_COUNT) {
         .Layout = {
             .BitPosition = 16u, .Endianness = COM_OPAQUE,
             .Type = COM_UINT8_N, .Array = &Com_ByteArray,
         },
         .TransferProperty = COM_PENDING,
     },
-    [ComConf_ComSignal_FdModeTx - COM_RX_SIGNAL_COUNT] = {
+    AOSAR_AT(ComConf_ComSignal_FdModeTx - COM_RX_SIGNAL_COUNT) {
 #if AOSAR_HOST_TX_MODES == STD_ON
         .Filter = &Com_RecordEnabled,
 #endif /* AOSAR_HOST_TX_MODES == STD_ON */
@@ -723,7 +853,7 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
         },
         .TransferProperty = COM_PENDING, .HasInvalidValue = TRUE, .InvalidValue = 0xEu,
     },
-    [ComConf_ComSignal_CommandState - COM_RX_SIGNAL_COUNT] = {
+    AOSAR_AT(ComConf_ComSignal_CommandState - COM_RX_SIGNAL_COUNT) {
 #if AOSAR_HOST_TX_MODES == STD_ON || AOSAR_HOST_TX_MDT == STD_ON || \
     AOSAR_HOST_TX_N_TIMES == STD_ON || AOSAR_HOST_TX_RETRY == STD_ON
         .Filter = &Com_CommandEnabled,
@@ -738,7 +868,7 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
         .TimeoutNotification = &Com_StateTimeout,
 #endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
     },
-    [ComConf_ComSignal_CommandValue - COM_RX_SIGNAL_COUNT] = {
+    AOSAR_AT(ComConf_ComSignal_CommandValue - COM_RX_SIGNAL_COUNT) {
         .HasInvalidValue = TRUE, .InvalidValue = 0xFFFu,
         .Layout = {
             .BitPosition = 4u, .BitSize = 12u,
@@ -747,7 +877,7 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
         },
         .TransferProperty = COM_PENDING,
     },
-    [ComConf_ComSignal_CommandByte - COM_RX_SIGNAL_COUNT] = {
+    AOSAR_AT(ComConf_ComSignal_CommandByte - COM_RX_SIGNAL_COUNT) {
         .Layout = {
             .BitPosition = 16u, .BitSize = 8u,
             .Endianness = COM_LITTLE_ENDIAN,
@@ -758,7 +888,7 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
         .TimeoutNotification = &Com_ByteTimeout,
 #endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
     },
-    [ComConf_ComSignal_FdTrim - COM_RX_SIGNAL_COUNT] = {
+    AOSAR_AT(ComConf_ComSignal_FdTrim - COM_RX_SIGNAL_COUNT) {
 #if AOSAR_HOST_TX_MODES == STD_ON
         .Filter = &Com_NegativeTrim,
 #endif /* AOSAR_HOST_TX_MODES == STD_ON */
@@ -769,7 +899,7 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
         .TransferProperty = COM_PENDING,
         .HasInvalidValue = TRUE, .InvalidValue = (Com_SignalValueType)-64,
     },
-    [ComConf_ComSignal_FdStreamTx - COM_RX_SIGNAL_COUNT] = {
+    AOSAR_AT(ComConf_ComSignal_FdStreamTx - COM_RX_SIGNAL_COUNT) {
 #if AOSAR_HOST_TX_MODES == STD_ON
         .Filter = &Com_Alternate,
 #endif /* AOSAR_HOST_TX_MODES == STD_ON */
@@ -782,14 +912,14 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
         .HasUpdateBit = TRUE, .UpdateBitPosition = 7u,
 #endif /* AOSAR_HOST_TX_N_TIMES == STD_OFF */
     },
-    [ComConf_ComSignal_FdBlockTx - COM_RX_SIGNAL_COUNT] = {
+    AOSAR_AT(ComConf_ComSignal_FdBlockTx - COM_RX_SIGNAL_COUNT) {
         .Layout = {
             .BitPosition = 400u, .Endianness = COM_OPAQUE,
             .Type = COM_UINT8_N, .Array = &Com_FdBlock,
         },
         .TransferProperty = COM_PENDING, .HasInvalidValue = TRUE,
     },
-    [ComConf_ComSignal_FdSpeedTx - COM_RX_SIGNAL_COUNT] = {
+    AOSAR_AT(ComConf_ComSignal_FdSpeedTx - COM_RX_SIGNAL_COUNT) {
         .Layout = {
             .BitPosition = 283u, .BitSize = 32u,
             .Endianness = COM_LITTLE_ENDIAN,
@@ -798,7 +928,7 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
         .TransferProperty = COM_PENDING,
         .HasInvalidValue = TRUE, .InvalidValue = FD_SPEED_INVALID,
     },
-    [ComConf_ComSignal_FdDistanceTx - COM_RX_SIGNAL_COUNT] = {
+    AOSAR_AT(ComConf_ComSignal_FdDistanceTx - COM_RX_SIGNAL_COUNT) {
         .Layout = {
             .BitPosition = 27u, .BitSize = 64u,
             .Endianness = COM_BIG_ENDIAN,
@@ -807,7 +937,7 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
         .TransferProperty = COM_PENDING,
         .HasInvalidValue = TRUE, .InvalidValue = FD_DISTANCE_INVALID,
     },
-    [ComConf_ComSignal_FdRawTx - COM_RX_SIGNAL_COUNT] = {
+    AOSAR_AT(ComConf_ComSignal_FdRawTx - COM_RX_SIGNAL_COUNT) {
         .Layout = {
             .BitPosition = 96u, .BitSize = 32u,
             .Endianness = COM_OPAQUE,
@@ -815,7 +945,7 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
         },
         .TransferProperty = COM_PENDING,
     },
-    [ComConf_ComSignal_FdTimeTx - COM_RX_SIGNAL_COUNT] = {
+    AOSAR_AT(ComConf_ComSignal_FdTimeTx - COM_RX_SIGNAL_COUNT) {
         .Layout = {
             .BitPosition = 131u, .BitSize = 64u,
             .Endianness = COM_LITTLE_ENDIAN,
@@ -824,7 +954,7 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
         .TransferProperty = COM_PENDING,
         .HasInvalidValue = TRUE, .InvalidValue = UINT64_MAX - 1u,
     },
-    [ComConf_ComSignal_FdBalanceTx - COM_RX_SIGNAL_COUNT] = {
+    AOSAR_AT(ComConf_ComSignal_FdBalanceTx - COM_RX_SIGNAL_COUNT) {
         .Layout = {
             .BitPosition = 211u, .BitSize = 64u,
             .Endianness = COM_BIG_ENDIAN,
@@ -833,7 +963,7 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
         .TransferProperty = COM_PENDING,
         .HasInvalidValue = TRUE, .InvalidValue = (Com_SignalValueType)INT64_MIN,
     },
-    [ComConf_ComSignal_FdTicksTx - COM_RX_SIGNAL_COUNT] = {
+    AOSAR_AT(ComConf_ComSignal_FdTicksTx - COM_RX_SIGNAL_COUNT) {
         .Layout = {
             .BitPosition = 323u, .BitSize = 32u,
             .Endianness = COM_LITTLE_ENDIAN,
@@ -842,7 +972,7 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
         .TransferProperty = COM_PENDING,
         .HasInvalidValue = TRUE, .InvalidValue = 0xFFFFFFFEu,
     },
-    [ComConf_ComSignal_FdPositionTx - COM_RX_SIGNAL_COUNT] = {
+    AOSAR_AT(ComConf_ComSignal_FdPositionTx - COM_RX_SIGNAL_COUNT) {
         .Layout = {
             .BitPosition = 363u, .BitSize = 32u, .Endianness = COM_BIG_ENDIAN,
             .Type = COM_SINT32, .InitialValue = 0u,
@@ -850,7 +980,7 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
         .TransferProperty = COM_PENDING,
         .HasInvalidValue = TRUE, .InvalidValue = (Com_SignalValueType)INT32_MIN,
     },
-    [ComConf_ComSignal_FdReadyTx - COM_RX_SIGNAL_COUNT] = {
+    AOSAR_AT(ComConf_ComSignal_FdReadyTx - COM_RX_SIGNAL_COUNT) {
         .Layout = {
             .BitPosition = 465u, .BitSize = 1u, .Endianness = COM_BIG_ENDIAN,
             .Type = COM_BOOLEAN, .InitialValue = FALSE,
@@ -858,7 +988,7 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
         .TransferProperty = COM_PENDING,
         .HasInvalidValue = TRUE, .InvalidValue = FALSE,
     },
-    [ComConf_ComSignal_FdDeltaTx - COM_RX_SIGNAL_COUNT] = {
+    AOSAR_AT(ComConf_ComSignal_FdDeltaTx - COM_RX_SIGNAL_COUNT) {
         .Layout = {
             .BitPosition = 459u, .BitSize = 10u, .Endianness = COM_BIG_ENDIAN,
             .Type = COM_SINT16, .InitialValue = 0,
@@ -866,7 +996,7 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[] = {
         .TransferProperty = COM_PENDING,
         .HasInvalidValue = TRUE, .InvalidValue = (Com_SignalValueType)-512,
     },
-    [ComConf_ComSignal_FdByte - COM_RX_SIGNAL_COUNT] = {
+    AOSAR_AT(ComConf_ComSignal_FdByte - COM_RX_SIGNAL_COUNT) {
         .HasInvalidValue = TRUE, .InvalidValue = 0xFFu,
         .Layout = {
             .BitPosition = 504u, .BitSize = 8u,
