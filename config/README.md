@@ -44,7 +44,10 @@ invalid notifications for all ones on `StatusByte` and `FdSample`.
 
 The [transmit contract](../docs/tx-contract.md) uses separate request and
 confirmation mappings. The build follows both paths back to the originating
-Com I-PDU. A receive-only ECU can omit all transmit tables.
+Com I-PDU. A receive-only ECU sets all transmit and BusNm route counts to
+zero and omits the transmit tables. The public headers then omit transmit
+requests, confirmations and the Com transmit schedule. Receive group array
+access still follows `COM_ENABLE_SIGNAL_GROUP_ARRAY_API`.
 
 | ECU | I-PDU | CAN ID | HTH | Trigger |
 | --- | --- | --- | --- | --- |

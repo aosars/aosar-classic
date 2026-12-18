@@ -61,8 +61,6 @@ CHECK_TYPE(&Com_ReceiveSignal, uint8 (*)(uint16, void *));
 #if (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON
 CHECK_TYPE(&Com_ReceiveSignalGroupArray,
            uint8 (*)(Com_SignalGroupIdType, uint8 *));
-CHECK_TYPE(&Com_SendSignalGroupArray,
-           uint8 (*)(Com_SignalGroupIdType, const uint8 *));
 #endif /* (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON */
 CHECK_TYPE(&Com_ReceiveSignalGroup, uint8 (*)(Com_SignalGroupIdType));
 CHECK_TYPE(&Com_ReceiveDynSignal,
@@ -81,6 +79,10 @@ CHECK_TYPE(&Com_RxIPdus[0], const Com_RxIPduConfigType *);
 CHECK_TYPE(&Com_RxSignalRefs[0], const Com_SignalIdType *);
 CHECK_TYPE(&Com_RxSignalConfigs[0], const Com_SignalConfigType *);
 
+CHECK_TYPE(&Can_Write,
+           Std_ReturnType (*)(Can_HwHandleType, const Can_PduType *));
+
+#if COM_TX_IPDU_COUNT > 0u
 /** @brief Direct 1:1 request shared by the routers and CanIf. */
 typedef Std_ReturnType (*transmit)(PduIdType, const PduInfoType *);
 
@@ -89,6 +91,10 @@ typedef void (*confirmation)(PduIdType, Std_ReturnType);
 
 CHECK_TYPE(&Com_InvalidateSignal, uint8 (*)(Com_SignalIdType));
 CHECK_TYPE(&Com_SendSignalGroup, uint8 (*)(Com_SignalGroupIdType));
+#if (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON
+CHECK_TYPE(&Com_SendSignalGroupArray,
+           uint8 (*)(Com_SignalGroupIdType, const uint8 *));
+#endif /* (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON */
 CHECK_TYPE(&Com_InvalidateSignalGroup, uint8 (*)(Com_SignalGroupIdType));
 CHECK_TYPE(&Com_SendSignal, uint8 (*)(Com_SignalIdType, const void *));
 CHECK_TYPE(&Com_SendDynSignal,
@@ -97,8 +103,6 @@ CHECK_TYPE(&Com_MainFunctionTx_Host, void (*)(void));
 CHECK_TYPE(&PduR_ComTransmit, transmit);
 CHECK_TYPE(&LSduR_PduRTransmit, transmit);
 CHECK_TYPE(&CanIf_Transmit, transmit);
-CHECK_TYPE(&Can_Write,
-           Std_ReturnType (*)(Can_HwHandleType, const Can_PduType *));
 CHECK_TYPE(&CanIf_TxConfirmation, void (*)(PduIdType));
 CHECK_TYPE(&LSduR_CanIfTxConfirmation, confirmation);
 CHECK_TYPE(&PduR_LSduRTxConfirmation, confirmation);
@@ -110,7 +114,6 @@ CHECK_TYPE(&LSduR_TxDestinations[0], const PduIdType *);
 CHECK_TYPE(&LSduR_TxConfirmations[0], const PduIdType *);
 CHECK_TYPE(&PduR_TxDestinations[0], const PduIdType *);
 CHECK_TYPE(&PduR_TxConfirmations[0], const PduIdType *);
-#if COM_TX_IPDU_COUNT > 0u
 #if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
 CHECK_TYPE(Com_TxTimeoutCallbacks[0], void (*)(uint16));
 #endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */

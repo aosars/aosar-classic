@@ -26,10 +26,10 @@ typedef struct
     PduIdType ConfirmationId; /**< LSduR callback handle. */
 } CanIf_TxPduConfigType;
 
+#if CANIF_TX_PDU_COUNT > 0u
 /** @brief Indexed by the CanIf transmit handle saved as swPduHandle. */
 extern const CanIf_TxPduConfigType CanIf_TxPdus[];
 
-#if CANIF_TX_PDU_COUNT > 0u
 /** @brief Check the host HTH, standard identifier and configured size.
  * @param[in] frame Non-null transmit configuration.
  * @retval TRUE Supported HTH, identifier and payload size.

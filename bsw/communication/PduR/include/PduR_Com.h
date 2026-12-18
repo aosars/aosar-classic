@@ -12,8 +12,10 @@
 #include "Aosar_Version.h" /* IWYU pragma: export */
 
 #include "ComStack_Types.h"
+#include "PduR_Cfg.h"
 #include "Std_Types.h"
 
+#if PDUR_TX_ROUTE_COUNT > 0u
 /**
  * @brief Forward a direct transmit request to LSduR without buffering.
  *
@@ -30,5 +32,6 @@
  */
 Std_ReturnType PduR_ComTransmit(PduIdType TxPduId,
                                 const PduInfoType *PduInfoPtr);
+#endif /* PDUR_TX_ROUTE_COUNT > 0u */
 
 #endif /* PDUR_COM_H */

@@ -35,7 +35,9 @@
 ## 手写发送配置
 
 [发送契约](../docs/tx-contract.zh-CN.md)采用独立的请求和确认映射。构建时沿两条路径往返校验，
-确认须回到原 Com I-PDU。纯接收配置可省略全部发送表。
+确认须回到原 Com I-PDU。纯接收 ECU 将各层发送计数和 BusNm 路由数设为零，
+省略全部发送表。公共头文件随之移除发送请求、发送确认和 Com 发送调度入口。
+接收信号组的数组访问仍由 `COM_ENABLE_SIGNAL_GROUP_ARRAY_API` 控制。
 
 | ECU | I-PDU | CAN ID | HTH | 触发信号 |
 | --- | --- | --- | --- | --- |

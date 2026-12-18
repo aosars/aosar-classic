@@ -259,6 +259,38 @@ uint8 Com_ReceiveSignal(Com_SignalIdType SignalId, void *SignalDataPtr);
 uint8 Com_ReceiveDynSignal(Com_SignalIdType SignalId, void *SignalDataPtr,
                            uint32 *Length);
 
+/**
+ * @brief Snapshot the last published group for subsequent member reads.
+ * @param[in] SignalGroupId Receive group configured for shadow access.
+ * @retval E_OK Snapshot updated.
+ * @retval COM_SERVICE_NOT_AVAILABLE Invalid call or stopped I-PDU.
+ *         Stopped I-PDUs still supply their last or initial values.
+ *         Invalid calls leave the snapshot unchanged.
+ * @note Synchronous and reentrant. Members share one snapshot per group.
+ * @warning Development detection stops the host on invalid arguments or
+ *          uninitialized access.
+ * @see SWS_Com_00201, SWS_Com_00051, SWS_Com_00461
+ */
+uint8 Com_ReceiveSignalGroup(Com_SignalGroupIdType SignalGroupId);
+
+#if (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON
+/**
+ * @brief Copy one complete published group in wire order, including gaps.
+ * @param[in] SignalGroupId Receive group configured for array access.
+ * @param[out] SignalGroupArrayPtr Non-null buffer for ArrayLength bytes.
+ *             Invalid calls leave it unchanged.
+ * @retval E_OK Group copied.
+ * @retval COM_SERVICE_NOT_AVAILABLE Invalid call or stopped I-PDU.
+ *         Stopped I-PDUs still supply the last or initial bytes.
+ * @note Synchronous and reentrant.
+ * @warning Development detection stops the host on invalid arguments or
+ *          uninitialized access.
+ * @see SWS_Com_00854, SWS_Com_00855, SWS_Com_00856, SWS_Com_00857
+ */
+uint8 Com_ReceiveSignalGroupArray(Com_SignalGroupIdType SignalGroupId,
+                                  uint8 *SignalGroupArrayPtr);
+#endif /* (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON */
+
 #if COM_TX_IPDU_COUNT > 0u
 /**
  * @brief Select a configured transmit mode until the next signal evaluation.
@@ -271,7 +303,6 @@ uint8 Com_ReceiveDynSignal(Com_SignalIdType SignalId, void *SignalDataPtr,
  * @see SWS_Com_00784, SWS_Com_00582, SWS_Com_00881
  */
 void Com_SwitchIpduTxMode(PduIdType PduId, boolean Mode);
-#endif /* COM_TX_IPDU_COUNT > 0u */
 
 /**
  * @brief Write a standalone signal or stage a member in its group shadow.
@@ -338,20 +369,6 @@ uint8 Com_InvalidateSignal(Com_SignalIdType SignalId);
  */
 uint8 Com_SendSignalGroup(Com_SignalGroupIdType SignalGroupId);
 
-/**
- * @brief Snapshot the last published group for subsequent member reads.
- * @param[in] SignalGroupId Receive group configured for shadow access.
- * @retval E_OK Snapshot updated.
- * @retval COM_SERVICE_NOT_AVAILABLE Invalid call or stopped I-PDU.
- *         Stopped I-PDUs still supply their last or initial values.
- *         Invalid calls leave the snapshot unchanged.
- * @note Synchronous and reentrant. Members share one snapshot per group.
- * @warning Development detection stops the host on invalid arguments or
- *          uninitialized access.
- * @see SWS_Com_00201, SWS_Com_00051, SWS_Com_00461
- */
-uint8 Com_ReceiveSignalGroup(Com_SignalGroupIdType SignalGroupId);
-
 #if (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON
 /**
  * @brief Commit the complete serialized group and apply its trigger.
@@ -368,22 +385,6 @@ uint8 Com_ReceiveSignalGroup(Com_SignalGroupIdType SignalGroupId);
  */
 uint8 Com_SendSignalGroupArray(Com_SignalGroupIdType SignalGroupId,
                                const uint8 *SignalGroupArrayPtr);
-
-/**
- * @brief Copy one complete published group in wire order, including gaps.
- * @param[in] SignalGroupId Receive group configured for array access.
- * @param[out] SignalGroupArrayPtr Non-null buffer for ArrayLength bytes.
- *             Invalid calls leave it unchanged.
- * @retval E_OK Group copied.
- * @retval COM_SERVICE_NOT_AVAILABLE Invalid call or stopped I-PDU.
- *         Stopped I-PDUs still supply the last or initial bytes.
- * @note Synchronous and reentrant.
- * @warning Development detection stops the host on invalid arguments or
- *          uninitialized access.
- * @see SWS_Com_00854, SWS_Com_00855, SWS_Com_00856, SWS_Com_00857
- */
-uint8 Com_ReceiveSignalGroupArray(Com_SignalGroupIdType SignalGroupId,
-                                  uint8 *SignalGroupArrayPtr);
 #endif /* (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON */
 
 /**
@@ -429,5 +430,6 @@ Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr);
  * @see SWS_Com_00124, SWS_Com_00880, SWS_Com_00697
  */
 void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result);
+#endif /* COM_TX_IPDU_COUNT > 0u */
 
 #endif /* COM_H */
