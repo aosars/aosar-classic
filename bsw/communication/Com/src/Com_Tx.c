@@ -81,17 +81,21 @@ static uint8 Com_StoreTxSignal(uint32 index, Com_SignalValueType value,
     if (group != 0u) {
         Com_WriteField(&Com_TxShadows[group - 1u], &signal->Layout, value,
                        array);
-        const boolean active = Com_TxActive(buffer);
+#if COM_IPDU_GROUP_COUNT > 0u
+        const uint8 status =
+            Com_TxActive(buffer) ? E_OK : COM_SERVICE_NOT_AVAILABLE;
+#else
+        const uint8 status = E_OK;
+#endif /* COM_IPDU_GROUP_COUNT > 0u */
         SchM_Exit_Com_TxIPdu();
-        return active ? E_OK : COM_SERVICE_NOT_AVAILABLE;
+        return status;
     }
 #endif /* COM_TX_SHADOW_COUNT > 0u */
     Com_WriteField(&buffer->Image, &signal->Layout, value, array);
     Com_UpdateCondition(index, &buffer->Image);
-    const boolean active = Com_RequestTx(index);
+    const uint8 status = Com_RequestTx(index);
     SchM_Exit_Com_TxIPdu();
-    /* A stopped write changes only the buffered value (SWS_Com_00334). */
-    return active ? E_OK : COM_SERVICE_NOT_AVAILABLE;
+    return status;
 }
 
 static uint8 Com_UpdateSignal(Com_SignalIdType id, const void *data,
@@ -295,9 +299,9 @@ static uint8 Com_CommitTxGroup(Com_SignalGroupIdType id, uint8 service,
     for (uint32 i = 0u; i < group->SignalCount; ++i) {
         Com_UpdateCondition(Com_TxSignalIndex(members[i]), &buffer->Image);
     }
-    const boolean active = Com_RequestTx(first);
+    const uint8 status = Com_RequestTx(first);
     SchM_Exit_Com_TxIPdu();
-    return active ? E_OK : COM_SERVICE_NOT_AVAILABLE;
+    return status;
 #else
     (void)data;
     (void)id;

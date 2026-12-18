@@ -117,6 +117,8 @@ FD 数据段 2 Mbit/s。仅将数据段改为 4 Mbit/s 可在线完成。切到 
 `COM_UINT8_N` 的 `Array.Length` 对应 `ComSignalLength`，单位为字节。
 用 `COM_ARRAY_VALUE` 引用等长 `uint8` 数组。初值和超时替代值默认全零，无效值须显式配置。
 `COM_RX_ARRAY_BYTES` 按立即接收数组一份、延迟接收数组两份计算总字节数。
+容量可用枚举常量表示。仅当容量为零时，才能将 `COM_RX_ARRAY_STORAGE` 设为
+`STD_OFF`，裁剪偏移初始化和延迟数组发布。
 
 `COM_UINT8_DYN` 每份按 `Array.Length` 上限预留。每个 I-PDU 至多有一个动态信号，
 按字节对齐，使用 `COM_OPAQUE`，位于其他字段和所有更新位之后。
