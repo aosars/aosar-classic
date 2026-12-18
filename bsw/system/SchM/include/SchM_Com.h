@@ -59,12 +59,15 @@ void SchM_Exit_Com_TxIPdu(void);
 void Com_MainFunctionRx_Host(void);
 
 /**
- * @brief Advance deadlines, notify timeouts and submit queued DIRECT I-PDUs.
+ * @brief Advance Tx timers, notify timeouts and submit due I-PDUs.
  *
- * @note Non-reentrant. The scheduler calls this once per transmit tick.
- *       Return silently before Com initialization. A trigger from a timeout
- *       callback waits for the next tick. Rejected requests are not retried.
- * @see SWS_Com_00399
+ * @note Non-reentrant and non-blocking. Call only from the scheduler task,
+ *       once per Tx tick. Returns silently before Com initialization.
+ *       With Retry enabled, synchronous rejection by PduR schedules a retry
+ *       for the next tick. A failed confirmation does not.
+ *       Ordinary sends use the snapshot taken before timeout callbacks.
+ *       A due retry includes updates made by callbacks to the same I-PDU.
+ * @see SWS_Com_00399, SWS_Com_00478, SWS_Com_00773, SWS_Com_00774
  */
 void Com_MainFunctionTx_Host(void);
 

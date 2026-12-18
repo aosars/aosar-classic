@@ -295,12 +295,12 @@ static void test_mixed_collision(void)
     idle(3u);
     set_mode(CANIF_ONLINE);
     expect_frame(0x421u, 3u);
-#if COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION == STD_ON
+#if (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON
     idle(2u);
 #else
     expect_frame(0x421u, 3u);
     idle(1u);
-#endif /* COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION == STD_ON */
+#endif /* (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON */
     expect_frame(0x421u, 3u);
     idle(3u);
 }
@@ -336,9 +336,9 @@ static void test_late_cycle(void)
     send_byte(ComConf_ComSignal_CommandByte, 1u);
     send_byte(ComConf_ComSignal_CommandByte, 2u);
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
-#if COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION == STD_ON
+#if (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON
     idle(2u);
-#endif /* COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION == STD_ON */
+#endif /* (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON */
     expect_frame(0x421u, 3u);
     TEST_ASSERT_EQUAL_HEX8(2u, frame.Data[2]);
     idle(2u);

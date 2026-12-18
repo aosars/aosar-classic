@@ -4,8 +4,8 @@
 [接收契约](rx-contract.zh-CN.md) | [路线图](roadmap.zh-CN.md)
 
 [主机控制器](../tests/support/host_comm.c)在同一任务中串行执行。只有 `host_rx_inject` 能向 CanIf
-交付帧，解码不分派。收发调度通过 `host_comm_tick` 执行。超时回调可调用 `Com_SendSignal`
-请求下一周期发送。控制器拒绝嵌套调度、注入和生命周期操作，并保持原状态。
+交付帧，解码不分派。收发调度通过 `host_comm_tick` 执行。超时回调可调用 `Com_SendSignal`。
+控制器拒绝嵌套调度、注入和生命周期操作，并保持原状态。
 
 `host_rx_read` 用 `uint64` 保存整数或 IEEE 754 位模式，拒绝读取时保留输出。
 定长和变长数组分别用 `Com_ReceiveSignal`、`Com_ReceiveDynSignal` 读取。
@@ -154,6 +154,9 @@ MCU 终止策略和 ISR 处理留待目标适配。
 
 每次调用 `Com_MainFunctionTx_Host` 推进一个周期。Com 为每个[受监控的 I-PDU](tx-contract.zh-CN.md#发送超时监控)
 保存剩余周期数和首次启动标志，两者独立于载荷快照。剩余周期数为零表示未计时。
+
+以下 TX-08 基线关闭 Retry。[开启 Retry](com-tx-timing.zh-CN.md) 后，
+到期重试在回调后取快照，包含回调对该 I-PDU 的更新。
 
 1. 在 `TxIPdu` 独占区内递减运行中的计时器，记录到期事件，统一截取本轮发送请求和载荷快照。
 2. 退出独占区后通知超时。回调中新触发的请求留到下一轮，即使目标是另一个 I-PDU。

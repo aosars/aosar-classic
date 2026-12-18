@@ -145,9 +145,9 @@ static void test_group_repetitions(void)
     TEST_ASSERT_EQUAL_HEX32(AOSAR_CAN_FD_FLAG | 0x422u, frame.CanId);
     TEST_ASSERT_EQUAL_UINT8(64u, frame.Length);
     TEST_ASSERT_EQUAL_HEX8(3u, frame.Data[62]);
-#if COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION == STD_ON
+#if (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON
     idle(2u);
-#endif /* COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION == STD_ON */
+#endif /* (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON */
     expect_frame(AOSAR_CAN_FD_FLAG | 0x422u, 64u);
     idle(10u);
     TEST_ASSERT_EQUAL_UINT(0u, fd_timeouts);
@@ -183,9 +183,9 @@ static void test_inherited_delay(void)
     idle(2u);
     expect_frame(AOSAR_CAN_FD_FLAG | 0x422u, 64u);
     idle(1u);
-#if COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION == STD_ON
+#if (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON
     idle(1u);
-#endif /* COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION == STD_ON */
+#endif /* (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON */
     expect_frame(AOSAR_CAN_FD_FLAG | 0x422u, 64u);
     idle(3u);
     TEST_ASSERT_EQUAL_UINT(0u, fd_timeouts);

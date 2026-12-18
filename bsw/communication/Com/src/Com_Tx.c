@@ -36,9 +36,9 @@
 typedef struct
 {
     PduIdType Id; /**< Local Tx I-PDU handle. */
-#if COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_ON
+#if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
     boolean Retry; /**< Capture the latest image after timeout callbacks. */
-#endif             /* COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_ON */
+#endif             /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
     Com_ImageType Image; /**< Stable bytes and length borrowed by PduR. */
 } Com_TxDispatchType;
 
@@ -411,17 +411,17 @@ static void Com_AdvanceCycle(Com_TxBufferType *buffer)
 static uint32 Com_SubmissionDelay(const Com_TxIPduConfigType *ipdu,
                                   Com_TxRequestType requests)
 {
-#if COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION == STD_OFF
+#if (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_OFF
     if ((requests & COM_TX_EVENT_SOURCES) == 0u) {
         return 0u;
     }
 #else
     (void)requests;
-#endif /* COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION == STD_OFF */
+#endif /* (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_OFF */
     return ipdu->MinimumDelayTicks;
 }
 
-#if COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_ON
+#if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
 /**
  * @brief Select the owner of a rejected submission for the next Tx tick.
  * @see SWS_Com_00773, SWS_Com_00494, SWS_Com_00789
@@ -439,7 +439,7 @@ static Com_TxRequestType Com_RetrySource(Com_TxRequestType requests)
     }
     return COM_TX_RETRY_CYCLIC;
 }
-#endif /* COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_ON */
+#endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
 
 /* Capture length and payload under the same TxIPdu lock. */
 static void Com_SnapshotTx(Com_ImageType *snapshot, const Com_ImageType *image)
@@ -466,7 +466,7 @@ static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
         return;
     }
     buffer->ScheduledRequests = COM_TX_REQUEST_NONE;
-#if COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_ON
+#if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
     if (entry->Retry) {
         /* A callback can commit a replacement event. Serve it with the
          * retry due now, once, using the latest data (SWS_Com_00773). */
@@ -474,7 +474,7 @@ static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
         buffer->PendingRequests = COM_TX_REQUEST_NONE;
         Com_SnapshotTx(&entry->Image, &buffer->Image);
     }
-#endif /* COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_ON */
+#endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
     if (!buffer->CycleStarted && (requests & COM_TX_REQUEST_CYCLIC) != 0u) {
         buffer->CycleStarted = TRUE;
         buffer->CycleTicks = buffer->Mode->PeriodTicks;
@@ -482,10 +482,10 @@ static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
 
     const uint32 delay = Com_SubmissionDelay(ipdu, requests);
     buffer->Submitting = TRUE;
-#if COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_OFF
+#if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_OFF
     /* A rejected attempt also starts MDT. CanIf may confirm inline. */
     buffer->DelayTicks = delay;
-#endif /* COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_OFF */
+#endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_OFF */
 
     /* Count time from each attempt, including rejection. An independent
      * cyclic submission leaves the repetition schedule untouched. */
@@ -493,7 +493,7 @@ static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
         (requests & (COM_TX_REQUEST_EVENT | COM_TX_REQUEST_REPETITION)) != 0u) {
         buffer->Sequence.RepetitionTicks = buffer->Mode->RepetitionPeriodTicks;
     }
-#if COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_ON
+#if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
     /* A retry alone cannot start a new window after a late success or
      * a switch to NONE (SWS_Com_00774, SWS_Com_00835). */
     if ((requests & ~COM_TX_RETRIES) != 0u) {
@@ -501,7 +501,7 @@ static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
     }
 #else
     Com_ArmTxDeadline(id, FALSE);
-#endif /* COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_ON */
+#endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
     SchM_Exit_Com_TxIPdu();
 
     const PduInfoType pdu = { entry->Image.Data, NULL_PTR,
@@ -516,18 +516,18 @@ static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
             buffer->ReloadDelay = delay != 0u;
             buffer->Sequence.InFlight = requests;
         }
-#if COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_ON
+#if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
         buffer->DelayTicks = delay;
-#endif /* COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_ON */
+#endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
         if (ipdu->ClearUpdateBit == COM_CLEAR_ON_TRANSMIT) {
             Com_ClearTxUpdateBits(id);
         }
-#if COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_ON
+#if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
     } else {
         /* Keep writes made during dispatch. The next tick snapshots the
          * latest length and bytes together (SWS_Com_00773). */
         buffer->PendingRequests |= Com_RetrySource(requests);
-#endif /* COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_ON */
+#endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
     }
     buffer->Submitting = FALSE;
     SchM_Exit_Com_TxIPdu();
@@ -564,11 +564,11 @@ void Com_MainFunctionTx_Host(void)
             --deadline->RemainingTicks;
         }
         if (timeout) {
-#if COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_ON
+#if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
             /* Expire old work before advancing this tick's cyclic slot
              * (SWS_Com_00775). */
             buffer->PendingRequests = COM_TX_REQUEST_NONE;
-#endif /* COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_ON */
+#endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
             buffer->DelayTicks = 0u;
             if (buffer->Sequence.Remaining != 0u) {
                 Com_EndTxSequence(buffer, COM_TX_CYCLIC_SOURCES);
@@ -591,14 +591,14 @@ void Com_MainFunctionTx_Host(void)
             buffer->PendingRequests = COM_TX_REQUEST_NONE;
             Com_TxDispatchType *entry = &batch[count];
             entry->Id = (PduIdType)id;
-#if COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_ON
+#if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
             entry->Retry = (buffer->ScheduledRequests & COM_TX_RETRIES) != 0u;
             if (!entry->Retry) {
                 Com_SnapshotTx(&entry->Image, &buffer->Image);
             }
 #else
             Com_SnapshotTx(&entry->Image, &buffer->Image);
-#endif /* COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_ON */
+#endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
             ++count;
         }
     }
