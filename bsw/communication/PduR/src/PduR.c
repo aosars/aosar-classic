@@ -44,7 +44,7 @@ PduR_StateType PduR_State = PDUR_UNINIT;
 
 static boolean PduR_ValidateConfig(void)
 {
-    boolean assignedIPdus[COM_RX_IPDU_COUNT] = { FALSE };
+    boolean assignedIPdus[COM_RX_IPDU_COUNT] = { [0] = FALSE };
 
     if (PduR_RxDestinationCount != PDUR_RX_ROUTE_COUNT) {
         return FALSE;
@@ -61,8 +61,8 @@ static boolean PduR_ValidateConfig(void)
 #if PDUR_TX_ROUTE_COUNT > 0u
     /* Check each map independently. Only the ECU can verify the round trip
      * through LSduR and CanIf back to the originating Com I-PDU. */
-    boolean writes[LSDUR_TX_ROUTE_COUNT] = { FALSE };
-    boolean callbacks[COM_TX_IPDU_COUNT] = { FALSE };
+    boolean writes[LSDUR_TX_ROUTE_COUNT] = { [0] = FALSE };
+    boolean callbacks[COM_TX_IPDU_COUNT] = { [0] = FALSE };
 
     for (uint32 id = 0u; id < PDUR_TX_ROUTE_COUNT; ++id) {
         const PduIdType source = PduR_TxDestinations[id];

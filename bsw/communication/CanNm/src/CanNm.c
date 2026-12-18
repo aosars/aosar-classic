@@ -174,8 +174,8 @@ Std_ReturnType CanNm_GetPduData(NetworkHandleType nmChannelHandle,
         !CanNm_Channels[id].Received) {
         return E_NOT_OK;
     }
-    memcpy(nmPduDataPtr, CanNm_Channels[id].RxData,
-           sizeof(CanNm_Channels[id].RxData));
+    (void)memcpy(nmPduDataPtr, CanNm_Channels[id].RxData,
+                 sizeof(CanNm_Channels[id].RxData));
     return E_OK;
 }
 
@@ -212,7 +212,8 @@ void CanNm_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
     const Nm_ChannelConfigType *cfg = &Nm_Channels[RxPduId];
 
     /* Publish the complete frame before any wakeup callback (SWS_CanNm_00035). */
-    memcpy(channel->RxData, PduInfoPtr->SduDataPtr, sizeof(channel->RxData));
+    (void)memcpy(channel->RxData, PduInfoPtr->SduDataPtr,
+                 sizeof(channel->RxData));
     channel->Received = TRUE;
     if (channel->State == NM_STATE_BUS_SLEEP) {
         /* The upper layer decides whether to wake (SWS_CanNm_00127). */

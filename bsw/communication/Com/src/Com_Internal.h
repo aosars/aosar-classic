@@ -76,9 +76,9 @@ static inline void Com_CopyArray(uint8 *dest, const uint8 *source,
 {
     if (length != 0u) {
         if (source != NULL_PTR) {
-            memcpy(dest, source, length);
+            (void)memcpy(dest, source, length);
         } else {
-            memset(dest, 0, length);
+            (void)memset(dest, 0, length);
         }
     }
 }

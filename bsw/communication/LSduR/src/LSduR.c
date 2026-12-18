@@ -70,20 +70,20 @@ static boolean LSduR_ValidateMap(const PduIdType *map, uint32 count,
  * tables are local, so rejected routes leave no persistent state. */
 static boolean LSduR_ValidateRoutes(void)
 {
-    boolean inputs[PDUR_RX_ROUTE_COUNT] = { FALSE };
+    boolean inputs[PDUR_RX_ROUTE_COUNT] = { [0] = FALSE };
     if (!LSduR_ValidateMap(LSduR_RxDestinations, LSDUR_RX_ROUTE_COUNT,
                            PDUR_RX_ROUTE_COUNT, inputs)) {
         return FALSE;
     }
 #if CANIF_TX_PDU_COUNT > 0u
-    boolean writes[CANIF_TX_PDU_COUNT] = { FALSE };
+    boolean writes[CANIF_TX_PDU_COUNT] = { [0] = FALSE };
 #endif /* CANIF_TX_PDU_COUNT > 0u */
 #if LSDUR_TX_ROUTE_COUNT > 0u
     if (!LSduR_ValidateMap(LSduR_TxDestinations, LSDUR_TX_ROUTE_COUNT,
                            CANIF_TX_PDU_COUNT, writes)) {
         return FALSE;
     }
-    boolean callbacks[PDUR_TX_ROUTE_COUNT] = { FALSE };
+    boolean callbacks[PDUR_TX_ROUTE_COUNT] = { [0] = FALSE };
     if (!LSduR_ValidateMap(LSduR_TxConfirmations, LSDUR_TX_ROUTE_COUNT,
                            PDUR_TX_ROUTE_COUNT, callbacks)) {
         return FALSE;
