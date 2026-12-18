@@ -19,10 +19,11 @@ typedef uint8 Dem_EventStatusType;
 #define DEM_EVENT_STATUS_PREFAILED 3u
 
 /**
- * @brief Record a configured event and check notification order.
+ * @brief Observe a report attempt and check notification order.
  * @param[in] EventId Event handle in the fixture.
  * @param[in] EventStatus Status reported by the module.
- * @retval E_OK Event recorded.
+ * @retval E_OK The fixture accepted the report.
+ * @retval E_NOT_OK The fixture rejected the report.
  */
 Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
                                   Dem_EventStatusType EventStatus);

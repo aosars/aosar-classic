@@ -132,6 +132,10 @@ static boolean reject_stopped_baud;
 #endif /* (CANSM_SET_BAUDRATE_API) == STD_ON */
 static unsigned failed[3];
 static unsigned passed[3];
+/* Only the serial CanSM fixture accesses this flag, without locking.
+ * setUp clears it before each test. Once set, it rejects all Dem reports
+ * for the rest of the test. */
+static boolean reject_dem;
 static uint8 delay;
 static unsigned delay_calls;
 static unsigned peer_full;
@@ -163,7 +167,7 @@ Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
         TEST_ASSERT_EQUAL_UINT8(DEM_EVENT_STATUS_PASSED, EventStatus);
         ++passed[EventId];
     }
-    return E_OK;
+    return reject_dem ? E_NOT_OK : E_OK;
 }
 
 void test_delay(NetworkHandleType network, uint8 *delayCyclesPtr)
@@ -379,6 +383,7 @@ void setUp(void)
             (test_controller){ .mode = CAN_CS_STOPPED, .gate = CANIF_OFFLINE };
     }
     failed[1] = failed[2] = passed[1] = passed[2] = 0u;
+    reject_dem = FALSE;
     delay_calls = peer_full = fault_order = 0u;
 #if (CANSM_SET_BAUDRATE_API) == STD_ON
     reject_stopped_baud = FALSE;
@@ -665,7 +670,7 @@ static void test_peer_stop_and_independent_checks(void)
     TEST_ASSERT_EQUAL_UINT(2u, peer_full);
 }
 
-static void test_delays_and_refault(void)
+static void check_delays_and_refault(void)
 {
     CanSM_MainFunction();
     indicate(4u, CAN_CS_STARTED);
@@ -701,6 +706,17 @@ static void test_delays_and_refault(void)
     check_mode(COMM_FULL_COMMUNICATION);
     TEST_ASSERT_EQUAL_UINT(6u, delay_calls);
     TEST_ASSERT_EQUAL_UINT(6u, failed[1]);
+}
+
+static void test_delays_and_refault(void)
+{
+    check_delays_and_refault();
+}
+
+static void test_recovery_when_dem_rejects_reports(void)
+{
+    reject_dem = TRUE;
+    check_delays_and_refault();
 }
 
 static void test_shutdown_cancels_delayed_restart(void)
@@ -1101,6 +1117,7 @@ int main(void)
     RUN_TEST(test_retry_block_while_stop_waits);
     RUN_TEST(test_peer_stop_and_independent_checks);
     RUN_TEST(test_delays_and_refault);
+    RUN_TEST(test_recovery_when_dem_rejects_reports);
     RUN_TEST(test_shutdown_cancels_delayed_restart);
     RUN_TEST(test_late_start_during_shutdown);
     RUN_TEST(test_late_sleep_during_wakeup);

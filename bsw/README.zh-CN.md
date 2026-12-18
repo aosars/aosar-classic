@@ -53,6 +53,18 @@
 两者仅大小写不同，重命名任一标识符都会破坏现有调用方的兼容性。
 AUTOSAR 基线或 Com 公共接口变更时复核此偏差。
 
+### Dem 上报偏差（MISRA C:2025 D4.7）
+
+按 AUTOSAR CP R26-11 [SWS_BSW_00066 后的注记][dem]，BSW 忽略
+`Dem_SetEventStatus` 的返回值。此偏差仅适用于 CanSM 的 Bus-off 上报
+（`PREFAILED`、`PASSED`）和 Com 的接收超时监控上报（`PREPASSED`、`PREFAILED`）。
+Dem 拒绝上报时可能丢失该次样本。重试可能让过期样本参与去抖。
+
+主机测试 `can_mode_retries` 和 `com_rx_timeout` 注入 `E_NOT_OK`，
+检查上报次数、Bus-off 恢复、超时节拍和回调顺序。
+AUTOSAR 基线或 Dem 绑定变更时复核此偏差。
+
+[dem]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=65
 [canif]: communication/CanIf/include/CanIf.h
 [canif-cfg]: communication/CanIf/config/CanIf_RxConfig.h
 [lsdur]: communication/LSduR/include/LSduR.h

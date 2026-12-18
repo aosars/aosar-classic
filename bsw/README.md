@@ -64,6 +64,19 @@ decision and review trigger.
 only in case, but renaming either would break existing callers. Review this
 exception when the AUTOSAR baseline or the public Com interface changes.
 
+### Dem reporting deviation (MISRA C:2025 D4.7)
+
+Following the [note after SWS_BSW_00066][dem] in AUTOSAR CP R26-11, BSW
+ignores the return value of `Dem_SetEventStatus`. This deviation covers only
+CanSM bus-off reports (`PREFAILED`, `PASSED`) and Com receive deadline reports
+(`PREPASSED`, `PREFAILED`). Dem may miss a rejected sample. Retrying could
+feed a stale sample into debouncing.
+
+The host tests `can_mode_retries` and `com_rx_timeout` inject `E_NOT_OK`
+and check report counts, bus-off recovery, deadlines and callback order.
+Review this deviation when the AUTOSAR baseline or Dem binding changes.
+
+[dem]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=65
 [canif]: communication/CanIf/include/CanIf.h
 [canif-cfg]: communication/CanIf/config/CanIf_RxConfig.h
 [lsdur]: communication/LSduR/include/LSduR.h

@@ -27,6 +27,10 @@
 static host_can_device device = { CANIF_CONTROLLER_ID, CANIF_HRH_COUNT };
 static const Com_IpduGroupIdType vehicle = ComConf_ComIPduGroup_VehicleRx;
 static const Com_IpduGroupIdType battery = ComConf_ComIPduGroup_BatteryRx;
+/* Only the serial Com fixture accesses this flag, without locking.
+ * setUp clears it before each test. Once set, it rejects all Dem reports
+ * until the test clears it or the next setUp runs. */
+static boolean reject_dem;
 
 static struct
 {
@@ -35,8 +39,8 @@ static struct
     unsigned byte;             /**< Battery byte timeouts. */
     unsigned tail;             /**< FD tail timeouts. */
     unsigned sample;           /**< FD sample timeouts. */
-    unsigned failed;           /**< Dem failure reports. */
-    unsigned passed;           /**< Dem recovery reports. */
+    unsigned failed;           /**< Dem failure report attempts. */
+    unsigned passed;           /**< Dem recovery report attempts. */
     unsigned status_invalid;   /**< Invalid status notifications. */
     unsigned sample_invalid;   /**< Invalid FD sample notifications. */
     uint8 retained_sample;     /**< FD sample seen on invalidation. */
@@ -149,12 +153,13 @@ Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
         /* DM-10: Voltage notification must precede its Dem report. */
         TEST_ASSERT_EQUAL_UINT(observed.voltage, observed.failed);
     }
-    return E_OK;
+    return reject_dem ? E_NOT_OK : E_OK;
 }
 
 void setUp(void)
 {
     memset(&observed, 0, sizeof(observed));
+    reject_dem = FALSE;
     TEST_ASSERT_EQUAL_INT(HOST_COMM_PREPARED,
                           host_comm_prepare(&device, NULL_PTR));
     TEST_ASSERT_TRUE(host_comm_start());
@@ -1001,6 +1006,36 @@ static void test_identical_frame_and_actions(void)
     TEST_ASSERT_EQUAL_HEX8(0xA5u, observed.last_byte);
 }
 
+static void test_deadlines_when_dem_rejects_reports(void)
+{
+    reject_dem = TRUE;
+    inject_battery();
+    TEST_ASSERT_EQUAL_UINT(1u, observed.passed);
+    /* Voltage reports first. Both later signals must still be published. */
+    tick(1u);
+    TEST_ASSERT_EQUAL_HEX8(0x7Eu, observed.acknowledged_byte);
+    TEST_ASSERT_EQUAL_HEX8(5u, observed.acknowledged_state);
+    tick(3u);
+    check_battery(0u);
+    tick(1u);
+    check_battery(1u);
+    tick(4u);
+    check_battery(1u);
+    tick(1u);
+    check_battery(2u);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.passed);
+
+    /* A new frame reloads the deadline without replaying rejected reports. */
+    reject_dem = FALSE;
+    tick(2u);
+    inject_battery();
+    tick(4u);
+    check_battery(2u);
+    TEST_ASSERT_EQUAL_UINT(2u, observed.passed);
+    tick(1u);
+    check_battery(3u);
+}
+
 static void test_rejected_frames(void)
 {
     /* DM-05: neither a filter miss nor a short frame reaches Com. */
@@ -1163,6 +1198,7 @@ int main(void)
     RUN_TEST(test_pending_group_ownership);
     RUN_TEST(test_missing_frames);
     RUN_TEST(test_identical_frame_and_actions);
+    RUN_TEST(test_deadlines_when_dem_rejects_reports);
     RUN_TEST(test_rejected_frames);
     RUN_TEST(test_partial_indication);
     RUN_TEST(test_enable_and_disable);
