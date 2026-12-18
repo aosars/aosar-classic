@@ -103,7 +103,7 @@ Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
     if (Can_Write(frame->Hth, &request) != E_OK) {
         return E_NOT_OK;
     }
-    CanIf_Channel.Pending[TxPduId] = LSduR_CanIfTxConfirmation;
+    CanIf_Channel.Pending[TxPduId] = &LSduR_CanIfTxConfirmation;
     return E_OK;
 }
 

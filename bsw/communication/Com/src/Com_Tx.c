@@ -116,6 +116,7 @@ static uint8 Com_UpdateSignal(Com_SignalIdType id, const void *data,
     /* MISRA C:2025 R11.5: the generic Com API supplies a borrowed object.
      * Its byte view needs no stronger alignment than the caller provides. */
     const uint8 *bytes = data;
+    uint32 effectiveLengthBytes = length;
     Com_SignalValueType value;
     switch (signal->Layout.Type) {
     case COM_UINT8_DYN:
@@ -125,7 +126,7 @@ static uint8 Com_UpdateSignal(Com_SignalIdType id, const void *data,
         value = 0u;
         break;
     case COM_UINT8_N:
-        length = signal->Layout.Array->Length;
+        effectiveLengthBytes = signal->Layout.Array->Length;
         value = 0u; /* Copy the borrowed bytes under TxIPdu below. */
         break;
     case COM_FLOAT32:
@@ -171,8 +172,8 @@ static uint8 Com_UpdateSignal(Com_SignalIdType id, const void *data,
         COM_STOP_OR_RETURN(service, COM_E_PARAM, COM_SERVICE_NOT_AVAILABLE);
     }
 
-    return Com_StoreTxSignal(index, value,
-                             (Com_ArrayValueType){ bytes, length });
+    return Com_StoreTxSignal(
+        index, value, (Com_ArrayValueType){ bytes, effectiveLengthBytes });
 }
 
 uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr)

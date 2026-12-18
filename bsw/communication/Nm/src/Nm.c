@@ -48,22 +48,22 @@ typedef struct
 
 #if NM_BUSNM_CANNM_ENABLED == STD_ON
 static const Nm_BusApiType Nm_CanApi = {
-    .PassiveStartUp = CanNm_PassiveStartUp,
-    .NetworkRequest = CanNm_NetworkRequest,
-    .NetworkRelease = CanNm_NetworkRelease,
-    .GetState = CanNm_GetState,
-    .RepeatMessageRequest = CanNm_RepeatMessageRequest,
-    .GetPduData = CanNm_GetPduData,
-    .GetNodeIdentifier = CanNm_GetNodeIdentifier,
-    .GetLocalNodeIdentifier = CanNm_GetLocalNodeIdentifier
+    .PassiveStartUp = &CanNm_PassiveStartUp,
+    .NetworkRequest = &CanNm_NetworkRequest,
+    .NetworkRelease = &CanNm_NetworkRelease,
+    .GetState = &CanNm_GetState,
+    .RepeatMessageRequest = &CanNm_RepeatMessageRequest,
+    .GetPduData = &CanNm_GetPduData,
+    .GetNodeIdentifier = &CanNm_GetNodeIdentifier,
+    .GetLocalNodeIdentifier = &CanNm_GetLocalNodeIdentifier
 };
 #endif /* NM_BUSNM_CANNM_ENABLED == STD_ON */
 #if NM_BUSNM_OSEKNM_ENABLED == STD_ON
 static const Nm_BusApiType Nm_OsekApi = {
-    .PassiveStartUp = OsekNm_PassiveStartUp,
-    .NetworkRequest = OsekNm_NetworkRequest,
-    .NetworkRelease = OsekNm_NetworkRelease,
-    .GetState = OsekNm_GetState
+    .PassiveStartUp = &OsekNm_PassiveStartUp,
+    .NetworkRequest = &OsekNm_NetworkRequest,
+    .NetworkRelease = &OsekNm_NetworkRelease,
+    .GetState = &OsekNm_GetState
 };
 #endif /* NM_BUSNM_OSEKNM_ENABLED == STD_ON */
 

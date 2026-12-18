@@ -321,9 +321,10 @@ Std_ReturnType CanIf_SetPduMode(uint8 ControllerId,
 /* Each unconstrained bit doubles the set of accepted identifiers. */
 static uint32 CanIf_CountCombinations(Can_IdType bits)
 {
+    Can_IdType remainingBits = bits;
     uint32 count = 1u;
-    while (bits != 0u) {
-        bits &= bits - 1u;
+    while (remainingBits != 0u) {
+        remainingBits &= remainingBits - 1u;
         count *= 2u;
     }
     return count;
