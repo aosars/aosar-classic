@@ -575,6 +575,8 @@ static void CanSM_BusOffEvent(CanSM_NetworkType *net)
     }
 #if (CANSM_DEM_SUPPORT) == STD_ON
     if (net->Config->BusOffEvent != 0u) {
+        /* MISRA C:2025 D4.7 deviation per the SWS_BSW_00066 note.
+         * Ignore rejection so bus-off recovery starts on schedule. */
         (void)Dem_SetEventStatus(net->Config->BusOffEvent,
                                  DEM_EVENT_STATUS_PREFAILED);
     }
@@ -646,6 +648,8 @@ static void CanSM_CheckTransmission(CanSM_NetworkType *net)
     net->Phase = CANSM_NO_BUS_OFF;
 #if (CANSM_DEM_SUPPORT) == STD_ON
     if (net->Config->BusOffEvent != 0u) {
+        /* MISRA C:2025 D4.7 deviation per the SWS_BSW_00066 note.
+         * Ignore rejection and keep the consecutive fault count at zero. */
         (void)Dem_SetEventStatus(net->Config->BusOffEvent,
                                  DEM_EVENT_STATUS_PASSED);
     }

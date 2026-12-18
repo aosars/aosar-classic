@@ -742,6 +742,8 @@ static void Com_ProcessRxIPdu(PduIdType rxPduId, const PduInfoType *pdu)
 #endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
 #if (COM_RX_TIMEOUT_DEM) == STD_ON
         if (active && policy->TimeoutEvent != 0u) {
+            /* MISRA C:2025 D4.7 deviation per the SWS_BSW_00066 note.
+             * Ignore rejection and process the remaining signals. */
             (void)Dem_SetEventStatus(policy->TimeoutEvent,
                                      DEM_EVENT_STATUS_PREPASSED);
         }
@@ -1003,6 +1005,8 @@ static void Com_NotifyRxTimeout(Com_SignalIdType id)
 #endif /* COM_RX_TIMEOUT_CALLBACK_COUNT > 0u */
 #if (COM_RX_TIMEOUT_DEM) == STD_ON
     if (policy->TimeoutEvent != 0u) {
+        /* MISRA C:2025 D4.7 deviation per the SWS_BSW_00066 note.
+         * Ignore rejection so other timeouts are dispatched on this tick. */
         (void)Dem_SetEventStatus(policy->TimeoutEvent,
                                  DEM_EVENT_STATUS_PREFAILED);
     }
