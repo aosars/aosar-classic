@@ -196,6 +196,7 @@ typedef uint8 Com_TxRequestType;
 #define COM_TX_REQUEST_EVENT      0x01u
 #define COM_TX_REQUEST_CYCLIC     0x02u
 #define COM_TX_REQUEST_REPETITION 0x04u
+#if COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_ON
 /* Retain the rejected source for MDT and confirmation credit without
  * treating the retry as a new event, repetition or cyclic slot. */
 #define COM_TX_RETRY_CYCLIC     0x08u
@@ -204,6 +205,14 @@ typedef uint8 Com_TxRequestType;
 #define COM_TX_EVENT_SOURCES    (COM_TX_REQUEST_EVENT | COM_TX_RETRY_EVENT)
 #define COM_TX_RETRIES \
     (COM_TX_RETRY_CYCLIC | COM_TX_RETRY_EVENT | COM_TX_RETRY_REPETITION)
+#define COM_TX_CYCLIC_SOURCES (COM_TX_REQUEST_CYCLIC | COM_TX_RETRY_CYCLIC)
+/* A replacement cancels repetitions but preserves outstanding retries. */
+#define COM_TX_KEEP_ON_REPLACE (COM_TX_REQUEST_CYCLIC | COM_TX_RETRIES)
+#else
+#define COM_TX_EVENT_SOURCES   COM_TX_REQUEST_EVENT
+#define COM_TX_CYCLIC_SOURCES  COM_TX_REQUEST_CYCLIC
+#define COM_TX_KEEP_ON_REPLACE COM_TX_REQUEST_CYCLIC
+#endif /* COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_ON */
 
 /** @brief Repetitions and confirmation credit for the current selection. */
 typedef struct
@@ -294,23 +303,18 @@ static inline void Com_ArmTxDeadline(PduIdType id, boolean restart)
 /**
  * @brief Retire event credit without discarding independent cyclic work.
  * @param[in,out] buffer Non-null local Tx buffer.
- * @param[in] replacing TRUE if a new event replaces this sequence.
+ * @param[in] keep Mask of pending and scheduled sources to retain.
  * @pre The caller holds TxIPdu.
  * @see SWS_Com_00279, SWS_Com_00305, SWS_Com_00494, SWS_Com_00773
  */
 static inline void Com_EndTxSequence(Com_TxBufferType *buffer,
-                                     boolean replacing)
+                                     Com_TxRequestType keep)
 {
-    const Com_TxRequestType cyclic =
-        COM_TX_REQUEST_CYCLIC | COM_TX_RETRY_CYCLIC;
-    /* Replacement cancels repetitions. A rejected submission still needs
-     * a retry even if a subsequent mode change drops the new event. */
-    const Com_TxRequestType keep = replacing ? cyclic | COM_TX_RETRIES : cyclic;
     /* Only a pure cycle can outlive the event. A merged frame belongs
      * to the retired sequence even when it also served a cyclic slot. */
     buffer->Sequence.Remaining = 0u;
     buffer->Sequence.RepetitionTicks = 0u;
-    if ((buffer->Sequence.InFlight & ~cyclic) != 0u) {
+    if ((buffer->Sequence.InFlight & ~COM_TX_CYCLIC_SOURCES) != 0u) {
         buffer->Sequence.InFlight = COM_TX_REQUEST_NONE;
     }
     buffer->PendingRequests &= keep;

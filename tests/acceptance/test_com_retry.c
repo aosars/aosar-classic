@@ -267,6 +267,21 @@ static void test_mixed_replacement(void)
                       0x421u, 3u);
 }
 
+/* RET-06. A rejected cyclic slot survives the switch from MIXED to NONE.
+ * The mode change cancels the subsequent periodic slots. */
+static void test_cyclic_retry_in_none(void)
+{
+    set_mode(CANIF_TX_OFFLINE);
+    send_byte(ComConf_ComSignal_CommandState, 2u);
+    idle(1u);
+    expect_attempt(PduRConf_PduRSrcPdu_Command, E_NOT_OK);
+    Com_SwitchIpduTxMode(ComConf_ComIPdu_Command, FALSE);
+    set_mode(CANIF_ONLINE);
+    expect_frame(0x421u, 3u);
+    expect_attempt(PduRConf_PduRSrcPdu_Command, E_OK);
+    idle(4u);
+}
+
 /* INT-01. T1 confirmation blocks the T2 repetition until the T4 cycle.
  * Reject their shared slot. T5 serves both, without moving T6 or T8. */
 static void test_mixed_collision(void)
@@ -400,6 +415,7 @@ int main(void)
     RUN_TEST(test_silent_retry);
     RUN_TEST(test_direct_replacement);
     RUN_TEST(test_mixed_replacement);
+    RUN_TEST(test_cyclic_retry_in_none);
     RUN_TEST(test_mixed_collision);
 #if CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
     RUN_TEST(test_inline_retry);
