@@ -138,9 +138,9 @@ static void test_cyclic_phase(void)
 
     /* A purely cyclic MIXED submission starts MDT only when enabled. */
     send_byte(ComConf_ComSignal_CommandByte, 21u);
-#if COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION == STD_ON
+#if (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON
     idle(3u);
-#endif /* COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION == STD_ON */
+#endif /* (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON */
     expect_frame(0x421u, 3u);
 }
 
@@ -157,9 +157,9 @@ static void test_first_cycle_and_mode_change(void)
     idle(2u);
     expect_frame(AOSAR_CAN_FD_FLAG | 0x424u, 64u);
     idle(2u);
-#if COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION == STD_ON
+#if (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON
     idle(1u);
-#endif /* COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION == STD_ON */
+#endif /* (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON */
     expect_frame(AOSAR_CAN_FD_FLAG | 0x424u, 64u);
 }
 
@@ -180,7 +180,7 @@ static void test_inline_confirmation(void)
 }
 #endif /* CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
 
-#if COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_OFF
+#if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_OFF
 /* An event frame remains eligible after the T3 request is rejected.
  * Its T4 confirmation moves the next FD transmission from T6 to T7. */
 static void test_event_before_rejection(void)
@@ -200,7 +200,7 @@ static void test_event_before_rejection(void)
     TEST_ASSERT_EQUAL_HEX8(3u, frame.Data[1]);
 }
 
-#if COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION == STD_OFF
+#if (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_OFF
 /* MDT-06. Keep the T0 cyclic frame in hardware across a T1 event.
  * Its T2 confirmation must not extend the event's four-tick delay. */
 static void check_pending_cycle(CanIf_PduModeType mode)
@@ -231,8 +231,8 @@ static void test_cycle_before_inline_confirmation(void)
     check_pending_cycle(CANIF_TX_OFFLINE_ACTIVE);
 }
 #endif /* CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
-#endif /* COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION == STD_OFF */
-#endif /* COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_OFF */
+#endif /* (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_OFF */
+#endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_OFF */
 
 static void test_rejected_attempt(void)
 {
@@ -241,9 +241,9 @@ static void test_rejected_attempt(void)
     idle(1u);
     TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetPduMode(0u, CANIF_ONLINE));
     stream(1u, 2u);
-#if COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_OFF
+#if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_OFF
     idle(2u);
-#endif /* COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_OFF */
+#endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_OFF */
     expect_frame(AOSAR_CAN_FD_FLAG | 0x423u, 2u);
     TEST_ASSERT_EQUAL_HEX8(2u, frame.Data[1]);
 }
@@ -295,15 +295,15 @@ int main(void)
 #if CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
     RUN_TEST(test_inline_confirmation);
 #endif /* CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
-#if COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_OFF
+#if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_OFF
     RUN_TEST(test_event_before_rejection);
-#if COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION == STD_OFF
+#if (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_OFF
     RUN_TEST(test_cycle_before_rejection);
 #if CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
     RUN_TEST(test_cycle_before_inline_confirmation);
 #endif /* CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
-#endif /* COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION == STD_OFF */
-#endif /* COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_OFF */
+#endif /* (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_OFF */
+#endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_OFF */
     RUN_TEST(test_rejected_attempt);
     RUN_TEST(test_deadline_release);
     RUN_TEST(test_last_group_stop);

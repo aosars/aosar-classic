@@ -193,7 +193,7 @@ static void warn_tx_window(uint32 id, const Com_TxIPduConfigType *ipdu,
     const uint32 first =
         ipdu->MinimumDelayTicks > period ? ipdu->MinimumDelayTicks : period;
     const uint32 next =
-        COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION == STD_ON ? first : period;
+        (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON ? first : period;
     /* The first window starts one tick before dispatch. Later events
      * can inherit a full MDT from a preceding attempt or confirmation. */
     const uint32 wait =

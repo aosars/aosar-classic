@@ -6,7 +6,7 @@
 The [host controller](../tests/support/host_comm.c) runs in one task. Only
 `host_rx_inject` may deliver frames to CanIf. Decoding alone cannot dispatch.
 Run Rx and Tx through `host_comm_tick`. A timeout callback may
-call `Com_SendSignal` for the next tick. The controller rejects nested ticks,
+call `Com_SendSignal`. The controller rejects nested ticks,
 injection and lifecycle calls without changing state.
 
 For scalars, `host_rx_read`
@@ -221,6 +221,10 @@ Each call to `Com_MainFunctionTx_Host` advances one tick. For
 [monitored I-PDUs](tx-contract.md#transmit-deadline-monitoring),
 keep the remaining count and first-start flag in Com, separate from the
 payload snapshot. A zero count means idle.
+
+The TX-08 baseline below has Retry disabled. With
+[Retry enabled](com-tx-timing.md), a due retry takes its snapshot after
+callbacks and includes updates to that I-PDU.
 
 1. Under `TxIPdu`, decrement running timers, record expiries and take a
    snapshot of all requests and payloads for this tick.

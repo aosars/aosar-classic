@@ -127,12 +127,26 @@ static inline uint32 Com_TxSignalIndex(uint32 id)
     return id - COM_RX_SIGNAL_COUNT;
 }
 
-_Static_assert(COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION == STD_ON ||
-                   COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION == STD_OFF,
+/* A derived switch can evaluate differently in #if and in C. Check the
+ * selected branch before compiling the scheduler or the ECU validator. */
+#if (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON
+_Static_assert((COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON,
                "Invalid ComEnableMDTForCyclicTransmission");
-_Static_assert(COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_ON ||
-                   COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_OFF,
+#elif (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_OFF
+_Static_assert((COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_OFF,
+               "Invalid ComEnableMDTForCyclicTransmission");
+#else
+#error "Invalid ComEnableMDTForCyclicTransmission"
+#endif /* (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON */
+#if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
+_Static_assert((COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON,
                "Invalid ComRetryFailedTransmitRequests");
+#elif (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_OFF
+_Static_assert((COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_OFF,
+               "Invalid ComRetryFailedTransmitRequests");
+#else
+#error "Invalid ComRetryFailedTransmitRequests"
+#endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
 
 _Static_assert(COM_TX_SHADOW_COUNT <= COM_TX_SIGNAL_GROUP_COUNT &&
                    (COM_ENABLE_SIGNAL_GROUP_ARRAY_API == STD_ON ||

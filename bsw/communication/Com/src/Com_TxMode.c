@@ -117,13 +117,13 @@ static void Com_ApplyTxMode(PduIdType id, const Com_TxModeConfigType *mode,
     buffer->Sequence = (Com_TxSequenceType){ 0 };
     /* A timeout callback can change modes after the snapshot was taken.
      * Initialization and the last group stop already clear both masks. */
-#if COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_ON
+#if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
     buffer->ScheduledRequests &= COM_TX_RETRIES;
     buffer->PendingRequests &= COM_TX_RETRIES;
 #else
     buffer->ScheduledRequests = COM_TX_REQUEST_NONE;
     buffer->PendingRequests = COM_TX_REQUEST_NONE;
-#endif /* COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_ON */
+#endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
     if (cause != COM_TX_MODE_START && mode->Mode == COM_DIRECT &&
         Com_TxActive(buffer)) {
         Com_QueueTxEvent(id);
