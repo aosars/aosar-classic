@@ -43,10 +43,13 @@ typedef struct
         uint8 *output); /**< Read the configured local node ID. */
 } Nm_BusApiType;
 
+/* MISRA C:2025 R8.9 deviation. Nm_Bus returns pointers to these immutable
+ * tables. File scope permits CONST mapping outside the function
+ * (SWS_MemMap_00023) for each enabled protocol. */
+#if (NM_BUSNM_CANNM_ENABLED) == STD_ON
 #define NM_START_SEC_CONST_UNSPECIFIED
 #include "Nm_MemMap.h" /* IWYU pragma: keep */
 
-#if (NM_BUSNM_CANNM_ENABLED) == STD_ON
 static const Nm_BusApiType Nm_CanApi = {
     .PassiveStartUp = &CanNm_PassiveStartUp,
     .NetworkRequest = &CanNm_NetworkRequest,
@@ -57,18 +60,25 @@ static const Nm_BusApiType Nm_CanApi = {
     .GetNodeIdentifier = &CanNm_GetNodeIdentifier,
     .GetLocalNodeIdentifier = &CanNm_GetLocalNodeIdentifier
 };
-#endif /* (NM_BUSNM_CANNM_ENABLED) == STD_ON */
+
+#define NM_STOP_SEC_CONST_UNSPECIFIED
+#include "Nm_MemMap.h" /* IWYU pragma: keep */
+#endif                 /* (NM_BUSNM_CANNM_ENABLED) == STD_ON */
+
 #if (NM_BUSNM_OSEKNM_ENABLED) == STD_ON
+#define NM_START_SEC_CONST_UNSPECIFIED
+#include "Nm_MemMap.h" /* IWYU pragma: keep */
+
 static const Nm_BusApiType Nm_OsekApi = {
     .PassiveStartUp = &OsekNm_PassiveStartUp,
     .NetworkRequest = &OsekNm_NetworkRequest,
     .NetworkRelease = &OsekNm_NetworkRelease,
     .GetState = &OsekNm_GetState
 };
-#endif /* (NM_BUSNM_OSEKNM_ENABLED) == STD_ON */
 
 #define NM_STOP_SEC_CONST_UNSPECIFIED
 #include "Nm_MemMap.h" /* IWYU pragma: keep */
+#endif                 /* (NM_BUSNM_OSEKNM_ENABLED) == STD_ON */
 
 #define NM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Nm_MemMap.h" /* IWYU pragma: keep */

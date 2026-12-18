@@ -131,13 +131,24 @@ _Static_assert((CANSM_NETWORK_COUNT > 0u) &&
 #include "CanSM_MemMap.h" /* IWYU pragma: keep */
 
 CanSM_NetworkType CanSM_Networks[CANSM_NETWORK_COUNT];
+
+/* MISRA C:2025 R8.9 deviation. CanSM_Init assigns each network a slice
+ * for later controller events. File scope keeps the array in cleared
+ * storage without mapping directives inside CanSM_Init (SWS_MemMap_00023). */
 static CanSM_ControllerType CanSM_Controllers[CANSM_CONTROLLER_COUNT];
-#if (CANSM_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
-boolean CanSM_EcuPassive;
-#endif /* (CANSM_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
 
 #define CANSM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "CanSM_MemMap.h" /* IWYU pragma: keep */
+
+#if (CANSM_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
+#define CANSM_START_SEC_VAR_CLEARED_UNSPECIFIED
+#include "CanSM_MemMap.h" /* IWYU pragma: keep */
+
+boolean CanSM_EcuPassive;
+
+#define CANSM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
+#include "CanSM_MemMap.h" /* IWYU pragma: keep */
+#endif                    /* (CANSM_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
 
 #define CANSM_START_SEC_CODE
 #include "CanSM_MemMap.h" /* IWYU pragma: keep */

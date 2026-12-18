@@ -48,6 +48,27 @@ typedef struct
     Com_ImageType Image; /**< Stable bytes and length borrowed by PduR. */
 } Com_TxDispatchType;
 
+/* MISRA C:2025 R8.9 deviation. File scope maps the non-reentrant Tx tick's
+ * scratch storage outside the function (SWS_MemMap_00023). Each tick builds
+ * a fresh batch prefix and replaces every enabled timeout flag. */
+#define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+
+static Com_TxDispatchType Com_TxBatch[COM_TX_IPDU_COUNT];
+
+#define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+
+#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
+#define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+
+static boolean Com_TxExpired[COM_TX_IPDU_COUNT];
+
+#define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+#endif                  /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
+
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h" /* IWYU pragma: keep */
 
@@ -578,11 +599,7 @@ void Com_MainFunctionTx_Host(void)
 
     /* Freeze eligible handles and ordinary images before notifications.
      * Only retries need the data committed up to the point of dispatch. */
-    static Com_TxDispatchType batch[COM_TX_IPDU_COUNT];
     uint32 count = 0u;
-#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
-    static boolean expired[COM_TX_IPDU_COUNT];
-#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
 
     SchM_Enter_Com_TxIPdu();
     for (uint32 id = 0u; id < COM_TX_IPDU_COUNT; ++id) {
@@ -591,7 +608,7 @@ void Com_MainFunctionTx_Host(void)
 
         const boolean timeout = deadline->RemainingTicks == 1u;
 #if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
-        expired[id] = timeout;
+        Com_TxExpired[id] = timeout;
 #endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
         if (deadline->RemainingTicks != 0u) {
             --deadline->RemainingTicks;
@@ -622,7 +639,7 @@ void Com_MainFunctionTx_Host(void)
             (buffer->PendingRequests != COM_TX_REQUEST_NONE)) {
             buffer->ScheduledRequests = buffer->PendingRequests;
             buffer->PendingRequests = COM_TX_REQUEST_NONE;
-            Com_TxDispatchType *entry = &batch[count];
+            Com_TxDispatchType *entry = &Com_TxBatch[count];
             entry->Id = (PduIdType)id;
 #if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
             entry->Retry = (buffer->ScheduledRequests & COM_TX_RETRIES) != 0u;
@@ -639,13 +656,13 @@ void Com_MainFunctionTx_Host(void)
 
 #if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
     for (uint32 id = 0u; id < COM_TX_IPDU_COUNT; ++id) {
-        if (expired[id]) {
+        if (Com_TxExpired[id]) {
             Com_NotifyTxTimeout(&Com_TxIPdus[id].Layout);
         }
     }
 #endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
     for (uint32 i = 0u; i < count; ++i) {
-        Com_SubmitTxIPdu(&batch[i]);
+        Com_SubmitTxIPdu(&Com_TxBatch[i]);
     }
 }
 

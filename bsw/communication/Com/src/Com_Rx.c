@@ -108,32 +108,99 @@ typedef struct
 #include "Com_MemMap.h" /* IWYU pragma: keep */
 
 static Com_RxStorageType Com_RxSignals[COM_RX_SIGNAL_COUNT];
-#if COM_RX_SIGNAL_GROUP_COUNT > 0u
-static uint16 Com_RxGroupOf[COM_RX_SIGNAL_COUNT];
-#endif /* COM_RX_SIGNAL_GROUP_COUNT > 0u */
-#if COM_RX_SHADOW_COUNT > 0u
-static Com_ImageType Com_RxShadows[COM_RX_SHADOW_COUNT];
-#endif /* COM_RX_SHADOW_COUNT > 0u */
 /* One byte outside the validated budget keeps the C array valid even
  * for an ECU with zero capacity and empty fixed arrays. */
 static uint8 Com_RxArrays[COM_RX_ARRAY_BYTES + 1u];
-#if (COM_RX_FILTER) == STD_ON
-static Com_FilterStateType Com_FilterState[COM_RX_SIGNAL_COUNT];
-#endif /* (COM_RX_FILTER) == STD_ON */
 static Com_DeferredSignalType Com_DeferredSamples[COM_RX_SIGNAL_COUNT];
-
-#if COM_IPDU_GROUP_COUNT > 0u
-static PduIdType Com_RxOwners[COM_RX_SIGNAL_COUNT];
-#endif /* COM_IPDU_GROUP_COUNT > 0u */
-
-#if (COM_RX_DM) == STD_ON
-static boolean Com_GroupDM[COM_IPDU_GROUP_COUNT];
-static Com_RxDeadlineType Com_RxDeadlines[COM_RX_IPDU_COUNT];
-static uint32 Com_SignalTicks[COM_RX_SIGNAL_COUNT];
-#endif /* (COM_RX_DM) == STD_ON */
 
 #define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h" /* IWYU pragma: keep */
+
+#if COM_RX_SIGNAL_GROUP_COUNT > 0u
+#define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+
+static uint16 Com_RxGroupOf[COM_RX_SIGNAL_COUNT];
+
+#define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+#endif                  /* COM_RX_SIGNAL_GROUP_COUNT > 0u */
+
+#if COM_RX_SHADOW_COUNT > 0u
+#define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+
+static Com_ImageType Com_RxShadows[COM_RX_SHADOW_COUNT];
+
+#define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+#endif                  /* COM_RX_SHADOW_COUNT > 0u */
+
+#if (COM_RX_FILTER) == STD_ON
+#define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+
+static Com_FilterStateType Com_FilterState[COM_RX_SIGNAL_COUNT];
+
+#define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+#endif                  /* (COM_RX_FILTER) == STD_ON */
+
+#if COM_IPDU_GROUP_COUNT > 0u
+#define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+
+static PduIdType Com_RxOwners[COM_RX_SIGNAL_COUNT];
+
+#define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+#endif                  /* COM_IPDU_GROUP_COUNT > 0u */
+
+#if (COM_RX_DM) == STD_ON
+#define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+
+static boolean Com_GroupDM[COM_IPDU_GROUP_COUNT];
+static Com_RxDeadlineType Com_RxDeadlines[COM_RX_IPDU_COUNT];
+static uint32 Com_SignalTicks[COM_RX_SIGNAL_COUNT];
+
+#define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+#endif                  /* (COM_RX_DM) == STD_ON */
+
+/* MISRA C:2025 R8.9 deviation. Map the serial Rx tick's snapshots outside
+ * the functions (SWS_MemMap_00023). Each publication replaces all counts
+ * before callbacks. Only the current tick's expired ID prefix is read. */
+#if COM_RX_ACK_CALLBACK_COUNT > 0u
+#define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+
+static uint32 Com_RxAckCounts[COM_RX_SIGNAL_COUNT];
+
+#define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+#endif                  /* COM_RX_ACK_CALLBACK_COUNT > 0u */
+
+#if COM_RX_INV_CALLBACK_COUNT > 0u
+#define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+
+static uint32 Com_RxInvalidCounts[COM_RX_SIGNAL_COUNT];
+
+#define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+#endif                  /* COM_RX_INV_CALLBACK_COUNT > 0u */
+
+#if ((COM_RX_DM) == STD_ON) && \
+    ((COM_RX_TIMEOUT_CALLBACK_COUNT > 0u) || ((COM_RX_TIMEOUT_DEM) == STD_ON))
+#define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+
+static Com_SignalIdType Com_RxExpiredIds[COM_RX_SIGNAL_COUNT];
+
+#define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+#endif /* Rx deadline monitoring with timeout callbacks or Dem reporting */
 
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h" /* IWYU pragma: keep */
@@ -1044,17 +1111,11 @@ static void Com_NotifyRxTimeout(Com_SignalIdType id)
  * belongs to the next tick (SWS_Com_00301). */
 static void Com_PublishDeferredRx(void)
 {
-#if COM_RX_ACK_CALLBACK_COUNT > 0u
-    static uint32 acknowledgements[COM_RX_SIGNAL_COUNT];
-#endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
-#if COM_RX_INV_CALLBACK_COUNT > 0u
-    static uint32 invalid[COM_RX_SIGNAL_COUNT];
-#endif /* COM_RX_INV_CALLBACK_COUNT > 0u */
     SchM_Enter_Com_RxSignal();
     for (uint32 id = 0u; id < COM_RX_SIGNAL_COUNT; ++id) {
         Com_DeferredSignalType *sample = &Com_DeferredSamples[id];
 #if COM_RX_ACK_CALLBACK_COUNT > 0u
-        acknowledgements[id] = sample->Pending;
+        Com_RxAckCounts[id] = sample->Pending;
         const boolean pending = sample->Pending != 0u;
         sample->Pending = 0u;
 #else
@@ -1062,7 +1123,7 @@ static void Com_PublishDeferredRx(void)
         sample->Pending = FALSE;
 #endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
 #if COM_RX_INV_CALLBACK_COUNT > 0u
-        invalid[id] = sample->Invalid;
+        Com_RxInvalidCounts[id] = sample->Invalid;
         sample->Invalid = 0u;
 #endif /* COM_RX_INV_CALLBACK_COUNT > 0u */
         if (pending) {
@@ -1098,13 +1159,13 @@ static void Com_PublishDeferredRx(void)
 #if (COM_RX_ACK_CALLBACK_COUNT > 0u) || (COM_RX_INV_CALLBACK_COUNT > 0u)
     for (uint32 id = 0u; id < COM_RX_SIGNAL_COUNT; ++id) {
 #if COM_RX_ACK_CALLBACK_COUNT > 0u
-        if (acknowledgements[id] != 0u) {
-            Com_NotifyRxAck((Com_SignalIdType)id, acknowledgements[id]);
+        if (Com_RxAckCounts[id] != 0u) {
+            Com_NotifyRxAck((Com_SignalIdType)id, Com_RxAckCounts[id]);
         }
 #endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
 #if COM_RX_INV_CALLBACK_COUNT > 0u
-        if (invalid[id] != 0u) {
-            Com_NotifyRxInvalid((Com_SignalIdType)id, invalid[id]);
+        if (Com_RxInvalidCounts[id] != 0u) {
+            Com_NotifyRxInvalid((Com_SignalIdType)id, Com_RxInvalidCounts[id]);
         }
 #endif /* COM_RX_INV_CALLBACK_COUNT > 0u */
     }
@@ -1119,7 +1180,6 @@ void Com_MainFunctionRx_Host(void)
     Com_PublishDeferredRx();
 #if (COM_RX_DM) == STD_ON
 #if (COM_RX_TIMEOUT_CALLBACK_COUNT > 0u) || ((COM_RX_TIMEOUT_DEM) == STD_ON)
-    static Com_SignalIdType expired[COM_RX_SIGNAL_COUNT];
     uint32 count = 0u;
 #endif /* Rx timeout callbacks or Dem reporting */
     SchM_Enter_Com_RxSignal();
@@ -1151,7 +1211,7 @@ void Com_MainFunctionRx_Host(void)
                                      policy->Action);
                 }
 #if (COM_RX_TIMEOUT_CALLBACK_COUNT > 0u) || ((COM_RX_TIMEOUT_DEM) == STD_ON)
-                expired[count] = signal;
+                Com_RxExpiredIds[count] = signal;
                 ++count;
 #endif /* Rx timeout callbacks or Dem reporting */
             }
@@ -1162,7 +1222,7 @@ void Com_MainFunctionRx_Host(void)
     /* Commit the whole tick before callbacks can read data or change
      * groups. For each signal notify the user before Dem (SWS_Com_00744). */
     for (uint32 i = 0u; i < count; ++i) {
-        Com_NotifyRxTimeout(expired[i]);
+        Com_NotifyRxTimeout(Com_RxExpiredIds[i]);
     }
 #endif /* Rx timeout callbacks or Dem reporting */
 #endif /* (COM_RX_DM) == STD_ON */

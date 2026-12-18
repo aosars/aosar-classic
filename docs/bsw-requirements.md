@@ -310,8 +310,9 @@ does not establish that repeated initialization is valid for an ECU.
 Check initialization ownership, failed startup and teardown with pending
 work before replacing the host controller.
 
-B07 uses module memory mapping headers. The host checks section markers
-and keeps compiler defaults. Target section placement needs a linker map.
+B07 covers module mapping headers and host marker checks. See the
+[BSW design](../bsw/README.md) for scope and include deviations.
+Verify target sections and startup separately.
 
 B08 compares values such as `COM_TX_IPDU_COUNT` explicitly. Host builds
 cover zero and positive counts. Tool-driven variants remain open.
