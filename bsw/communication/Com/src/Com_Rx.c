@@ -860,8 +860,9 @@ static uint8 Com_ReadSignal(Com_SignalIdType id, void *data, uint32 *length,
                            COM_SERVICE_NOT_AVAILABLE);
     }
 
-    /* MISRA C:2025 R11.5: the generic Com API supplies a writable object.
-     * Its byte view needs no stronger alignment than the caller provides. */
+    /* MISRA C:2025 R11.5 deviation. The generic signal API supplies
+     * writable storage for the configured object. Its uint8 character
+     * view preserves the representation without a typed dereference. */
     uint8 *dest = data;
     SchM_Enter_Com_RxSignal();
     const uint8 status = Com_RxStatus(id);
@@ -917,33 +918,49 @@ static uint8 Com_ReadSignal(Com_SignalIdType id, void *data, uint32 *length,
     case COM_FLOAT64:
         Com_StoreFloatBits(Com_RxSignalConfigs[id].Type, value, dest);
         break;
-    case COM_BOOLEAN:
-        *(boolean *)data = value != 0u;
+    case COM_BOOLEAN: {
+        boolean sample = value != 0u;
+        Com_CopyObjectBytes(dest, (uint8 *)&sample, sizeof(sample));
         break;
+    }
     case COM_UINT8:
         *dest = (uint8)value;
         break;
-    case COM_UINT16:
-        *(uint16 *)data = (uint16)value;
+    case COM_UINT16: {
+        uint16 sample = (uint16)value;
+        Com_CopyObjectBytes(dest, (uint8 *)&sample, sizeof(sample));
         break;
-    case COM_UINT32:
-        *(uint32 *)data = (uint32)value;
+    }
+    case COM_UINT32: {
+        uint32 sample = (uint32)value;
+        Com_CopyObjectBytes(dest, (uint8 *)&sample, sizeof(sample));
         break;
-    case COM_UINT64:
-        *(uint64 *)data = value;
+    }
+    case COM_UINT64: {
+        uint64 sample = value;
+        Com_CopyObjectBytes(dest, (uint8 *)&sample, sizeof(sample));
         break;
-    case COM_SINT64:
-        *(sint64 *)data = Com_SignedValue(value);
+    }
+    case COM_SINT8: {
+        sint8 sample = (sint8)Com_SignedValue(value);
+        Com_CopyObjectBytes(dest, (uint8 *)&sample, sizeof(sample));
         break;
-    case COM_SINT32:
-        *(sint32 *)data = (sint32)Com_SignedValue(value);
+    }
+    case COM_SINT16: {
+        sint16 sample = (sint16)Com_SignedValue(value);
+        Com_CopyObjectBytes(dest, (uint8 *)&sample, sizeof(sample));
         break;
-    case COM_SINT8:
-        *(sint8 *)data = (sint8)Com_SignedValue(value);
+    }
+    case COM_SINT32: {
+        sint32 sample = (sint32)Com_SignedValue(value);
+        Com_CopyObjectBytes(dest, (uint8 *)&sample, sizeof(sample));
         break;
-    case COM_SINT16:
-        *(sint16 *)data = (sint16)Com_SignedValue(value);
+    }
+    case COM_SINT64: {
+        sint64 sample = Com_SignedValue(value);
+        Com_CopyObjectBytes(dest, (uint8 *)&sample, sizeof(sample));
         break;
+    }
     default:
         return COM_SERVICE_NOT_AVAILABLE;
     }

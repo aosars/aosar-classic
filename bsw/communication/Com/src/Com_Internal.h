@@ -101,15 +101,15 @@ static inline boolean Com_ArraysEqual(Com_ArrayValueType left,
 }
 
 /**
- * @brief Transfer a native representation without evaluating a float.
+ * @brief Copy one scalar representation without floating-point evaluation.
  * @param[out] dest Non-null destination writable for size bytes.
  * @param[in] source Non-null, disjoint source readable for size bytes.
- * @param[in] size Size of the matching integer object in bytes.
+ * @param[in] size Size of the local scalar in bytes.
  * @pre The platform maps uint8 to unsigned char for object access
  *      (C11 6.5 paragraph 7). Opaque fields need only byte alignment.
  */
-static inline void Com_CopyFloatBytes(uint8 *dest, const uint8 *source,
-                                      uint32 size)
+static inline void Com_CopyObjectBytes(uint8 *dest, const uint8 *source,
+                                       uint32 size)
 {
     for (uint32 i = 0u; i < size; ++i) {
         dest[i] = source[i];
@@ -129,11 +129,11 @@ static inline Com_SignalValueType Com_LoadFloatBits(Com_SignalType type,
 {
     if (type == COM_FLOAT32) {
         uint32 bits;
-        Com_CopyFloatBytes((uint8 *)&bits, source, sizeof(bits));
+        Com_CopyObjectBytes((uint8 *)&bits, source, sizeof(bits));
         return bits;
     }
     uint64 bits;
-    Com_CopyFloatBytes((uint8 *)&bits, source, sizeof(bits));
+    Com_CopyObjectBytes((uint8 *)&bits, source, sizeof(bits));
     return bits;
 }
 
@@ -150,9 +150,9 @@ static inline void Com_StoreFloatBits(Com_SignalType type,
 {
     if (type == COM_FLOAT32) {
         uint32 bits = (uint32)value;
-        Com_CopyFloatBytes(dest, (uint8 *)&bits, sizeof(bits));
+        Com_CopyObjectBytes(dest, (uint8 *)&bits, sizeof(bits));
     } else {
-        Com_CopyFloatBytes(dest, (uint8 *)&value, sizeof(value));
+        Com_CopyObjectBytes(dest, (uint8 *)&value, sizeof(value));
     }
 }
 

@@ -277,7 +277,13 @@ static void test_shared_fd_bits(void)
     check_read(ComConf_ComSignal_FdReady, E_OK, FALSE);
     TEST_ASSERT_TRUE(host_comm_tick(Com_MainFunctionRx_Host));
     check_read(ComConf_ComSignal_FdReady, E_OK, TRUE);
-    check_read(ComConf_ComSignal_FdDelta, E_OK, (uint64)delta);
+    /* The ten-bit field must sign-extend into exactly one sint16. */
+    sint16 samples[] = { 1234, 0, -1234 };
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignal(ComConf_ComSignal_FdDelta, &samples[1]));
+    TEST_ASSERT_EQUAL_INT16(1234, samples[0]);
+    TEST_ASSERT_EQUAL_INT16(delta, samples[1]);
+    TEST_ASSERT_EQUAL_INT16(-1234, samples[2]);
 
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_InvalidateSignal(ready_id));
     PduInfoType pdu = { frame.Data, NULL_PTR, sizeof(frame.Data) };
@@ -412,6 +418,9 @@ static void test_float_fd_round_trip(void)
         E_OK, Com_SendSignal(ComConf_ComSignal_FdDistanceTx, &distance));
     TEST_ASSERT_EQUAL_UINT8(E_OK,
                             Com_SendSignal(ComConf_ComSignal_FdRawTx, &raw));
+    /* Reuse both caller objects before scheduling the 64-byte frame. */
+    speed = 0.0F;
+    distance = 0.0;
     TEST_ASSERT_EQUAL_UINT8(E_OK,
                             Com_SendSignal(ComConf_ComSignal_FdByte, &trigger));
     tick(1u);
@@ -424,8 +433,13 @@ static void test_float_fd_round_trip(void)
     TEST_ASSERT_TRUE(host_rx_inject(&incoming));
     check_read(ComConf_ComSignal_FdSpeed, E_OK, 0u);
     TEST_ASSERT_TRUE(host_comm_tick(Com_MainFunctionRx_Host));
-    check_read(ComConf_ComSignal_FdSpeed, E_OK, speed_bits);
-    check_read(ComConf_ComSignal_FdDistance, E_OK, distance_bits);
+    /* Compare representations without evaluating either NaN. */
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignal(ComConf_ComSignal_FdSpeed, &speed));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignal(ComConf_ComSignal_FdDistance, &distance));
+    TEST_ASSERT_EQUAL_MEMORY(&speed_bits, &speed, sizeof(speed));
+    TEST_ASSERT_EQUAL_MEMORY(&distance_bits, &distance, sizeof(distance));
 #if (COM_RX_FILTER) == STD_OFF
     check_read(ComConf_ComSignal_FdRaw, E_OK, raw_bits);
 #else
