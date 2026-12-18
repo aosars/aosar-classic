@@ -9,6 +9,7 @@
 #ifndef CANSM_NETWORKCONFIG_H
 #define CANSM_NETWORKCONFIG_H
 
+#include "CanSM_Cfg.h"
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 
@@ -33,7 +34,11 @@ typedef struct
     uint16 BusOffEvent;               /**< Zero omits the optional Dem event. */
 } CanSM_NetworkConfigType;
 
-extern const CanSM_NetworkConfigType CanSM_NetworkConfigs[];
-extern const uint8 CanSM_ControllerIds[];
+/* In the unlinked row check, let existing ECU definitions with [] infer
+ * their size. A prior bound would make their sizeof assertions tautologies. */
+#ifndef AOSAR_COUNT_ROWS
+extern const CanSM_NetworkConfigType CanSM_NetworkConfigs[CANSM_NETWORK_COUNT];
+extern const uint8 CanSM_ControllerIds[CANSM_CONTROLLER_COUNT];
+#endif /* !defined(AOSAR_COUNT_ROWS) */
 
 #endif /* CANSM_NETWORKCONFIG_H */

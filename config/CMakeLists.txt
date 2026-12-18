@@ -56,7 +56,9 @@ function(aosar_add_config_tables target headers checker)
         target_sources(${target} PRIVATE "${ecu_dir}/src/${module}_Cfg.c")
     endforeach()
     target_sources(${target}_rows PRIVATE
-        "${ecu_dir}/src/CanIf_Cfg.c" "${ecu_dir}/src/Com_Cfg.c"
+        "${ecu_dir}/src/CanIf_Cfg.c"
+        "${ecu_dir}/src/CanSM_Cfg.c"
+        "${ecu_dir}/src/Com_Cfg.c"
     )
     target_compile_definitions(${target}_rows PRIVATE AOSAR_COUNT_ROWS)
     add_custom_target(${target}_count DEPENDS $<TARGET_OBJECTS:${target}_rows>)

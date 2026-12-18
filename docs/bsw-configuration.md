@@ -30,9 +30,19 @@ The host uses handwritten pre-compile configuration in `config/host/`.
 Use `<Module>_Cfg.h` for parameters and symbols and `<Module>_Cfg.c` for tables.
 Keep table layouts private to their owners and ECU integration. Nm and its
 BusNm implementations share one read-only channel table. Count Com I-PDUs
-and signals independently. Give indexed tables explicit bounds.
-Count dense CanIf and Com rows in a separate compile without indices or
-bounds, even in cross builds. Only the indexed tables are linked.
+and signals independently. Declare external arrays with their ECU bounds.
+Count dense CanIf, CanSM and Com tables without indices or bounds in the
+unlinked pass, including cross builds. Use `AOSAR_TABLE_CONST` with
+`AOSAR_TABLE(name, count)` and assert the inferred length, or count a
+compound literal as for Com signal groups. Only the count pass omits
+the dense array declarations and their dependent validators. Otherwise
+the declared bounds could hide missing rows in existing ECU tables.
+
+Clang flags private arrays used only by `sizeof`. The unlinked check uses
+`__attribute__((used))` to retain them with diagnostics enabled (MISRA C:2025
+R1.2 deviation). Linked tables use standard C11. Revisit this exception
+when changing the Clang toolchain or the counting method.
+
 The handwritten LSduR and PduR maps check the count and each source bit
 at compile time. This host check supports up to 64 sources per map.
 

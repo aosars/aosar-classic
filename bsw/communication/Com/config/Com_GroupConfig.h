@@ -33,11 +33,12 @@ typedef struct
     uint32 MemberCount; /**< Number of distinct I-PDUs in this group. */
 } Com_IpduGroupConfigType;
 
+#ifndef AOSAR_COUNT_ROWS
 /** @brief Indexed by Com_IpduGroupIdType. */
-extern const Com_IpduGroupConfigType Com_IpduGroups[];
+extern const Com_IpduGroupConfigType Com_IpduGroups[COM_IPDU_GROUP_COUNT];
 
 /** @brief Each group selects the direction for its member handles. */
-extern const PduIdType Com_IpduGroupMembers[];
+extern const PduIdType Com_IpduGroupMembers[COM_IPDU_GROUP_REF_COUNT];
 
 _Static_assert(COM_IPDU_GROUP_COUNT <= 65536u, "Group handles must fit uint16");
 
@@ -75,6 +76,7 @@ static inline boolean Com_ValidateGroups(void)
     }
     return TRUE;
 }
+#endif /* !defined(AOSAR_COUNT_ROWS) */
 #endif /* COM_IPDU_GROUP_COUNT > 0u */
 
 #endif /* COM_GROUPCONFIG_H */

@@ -10,6 +10,7 @@
 #define LSDUR_NMCONFIG_H
 
 #include "ComStack_Types.h"
+#include "LSduR_Cfg.h"
 #include "NmStack_Types.h"
 
 /** @brief One bidirectional NM path indexed by its BusNm PDU handle. */
@@ -19,7 +20,9 @@ typedef struct
     PduIdType CanIfTxId; /**< CanIf transmit PDU handle. */
 } LSduR_NmRouteType;
 
+#if LSDUR_NM_ROUTE_COUNT > 0u
 /** @brief Order also selects the receive and confirmation callbacks. */
-extern const LSduR_NmRouteType LSduR_NmRoutes[];
+extern const LSduR_NmRouteType LSduR_NmRoutes[LSDUR_NM_ROUTE_COUNT];
+#endif /* LSDUR_NM_ROUTE_COUNT > 0u */
 
 #endif /* LSDUR_NMCONFIG_H */

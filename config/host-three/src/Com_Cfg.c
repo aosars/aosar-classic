@@ -19,15 +19,16 @@
 
 #include <stdint.h>
 
-const Com_IpduGroupConfigType AOSAR_TABLE(Com_IpduGroups,
-                                          COM_IPDU_GROUP_COUNT) = {
+AOSAR_TABLE_CONST Com_IpduGroupConfigType AOSAR_TABLE(Com_IpduGroups,
+                                                      COM_IPDU_GROUP_COUNT) = {
     AOSAR_AT(ComConf_ComIPduGroup_VehicleRx){ COM_GROUP_RX, 0u, 4u },
     AOSAR_AT(ComConf_ComIPduGroup_BatteryRx){ COM_GROUP_RX, 4u, 1u },
     AOSAR_AT(ComConf_ComIPduGroup_VehicleTx){ COM_GROUP_TX, 5u, 4u },
     AOSAR_AT(ComConf_ComIPduGroup_DiagnosticTx){ COM_GROUP_TX, 9u, 1u },
 };
 
-const PduIdType Com_IpduGroupMembers[] = {
+AOSAR_TABLE_CONST PduIdType AOSAR_TABLE(Com_IpduGroupMembers,
+                                        COM_IPDU_GROUP_REF_COUNT) = {
     ComConf_ComIPdu_BatteryIPdu,  ComConf_ComIPdu_FdTailIPdu,
     ComConf_ComIPdu_FdStreamIPdu, ComConf_ComIPdu_FdPageIPdu,
     ComConf_ComIPdu_BatteryIPdu,  ComConf_ComIPdu_Command,
@@ -35,14 +36,17 @@ const PduIdType Com_IpduGroupMembers[] = {
     ComConf_ComIPdu_FdData,       ComConf_ComIPdu_FdData,
 };
 
+#ifdef AOSAR_COUNT_ROWS
 _Static_assert(sizeof(Com_IpduGroups) ==
                    COM_IPDU_GROUP_COUNT * sizeof(Com_IpduGroups[0]),
                "Unexpected Com I-PDU group count");
 _Static_assert(sizeof(Com_IpduGroupMembers) ==
                    COM_IPDU_GROUP_REF_COUNT * sizeof(Com_IpduGroupMembers[0]),
                "Unexpected Com group membership count");
+#endif /* AOSAR_COUNT_ROWS */
 
-const Com_RxIPduConfigType AOSAR_TABLE(Com_RxIPdus, COM_RX_IPDU_COUNT) = {
+AOSAR_TABLE_CONST Com_RxIPduConfigType AOSAR_TABLE(Com_RxIPdus,
+                                                   COM_RX_IPDU_COUNT) = {
     AOSAR_AT(ComConf_ComIPdu_StatusIPdu){
         .Layout = { .Length = 4u, .FirstRef = 0u, .SignalCount = 4u },
         .SignalProcessing = COM_IMMEDIATE,
@@ -109,7 +113,8 @@ const Com_SignalGroupConfigType Com_RxSignalGroups[COM_RX_SIGNAL_GROUP_COUNT] =
     COM_RX_GROUP_ROWS;
 #endif /* AOSAR_COUNT_ROWS */
 
-const Com_SignalIdType Com_RxSignalRefs[] = {
+AOSAR_TABLE_CONST Com_SignalIdType AOSAR_TABLE(Com_RxSignalRefs,
+                                               COM_RX_SIGNAL_COUNT) = {
     ComConf_ComSignal_StatusByte,    ComConf_ComSignal_StatusOffset,
     ComConf_ComSignal_StatusReady,   ComConf_ComSignal_StatusTag,
     ComConf_ComSignal_WheelByte,     ComConf_ComSignal_BatteryVoltage,
@@ -153,8 +158,8 @@ static const Com_ArrayConfigType Com_FdBlock = {
     .Substitute = COM_ARRAY_VALUE(Com_BlockFallback),
 };
 
-const Com_SignalConfigType AOSAR_TABLE(Com_RxSignalConfigs,
-                                       COM_RX_SIGNAL_COUNT) = {
+AOSAR_TABLE_CONST Com_SignalConfigType AOSAR_TABLE(Com_RxSignalConfigs,
+                                                   COM_RX_SIGNAL_COUNT) = {
     AOSAR_AT(ComConf_ComSignal_FdPageSeq){
         .BitPosition = 0u,
         .BitSize = 8u,
@@ -591,6 +596,7 @@ const Com_RxPolicyType Com_RxPolicies[COM_RX_SIGNAL_COUNT] = {
     },
 };
 
+#ifdef AOSAR_COUNT_ROWS
 _Static_assert(sizeof(Com_RxIPdus) ==
                    COM_RX_IPDU_COUNT * sizeof(Com_RxIPdus[0]),
                "Unexpected Com I-PDU count");
@@ -600,6 +606,7 @@ _Static_assert(sizeof(Com_RxSignalRefs) ==
 _Static_assert(sizeof(Com_RxSignalConfigs) ==
                    COM_RX_SIGNAL_COUNT * sizeof(Com_RxSignalConfigs[0]),
                "Unexpected Com signal count");
+#endif /* AOSAR_COUNT_ROWS */
 const uint32 Com_RxIPduCount = COM_RX_IPDU_COUNT;
 const uint32 Com_RxSignalCount = COM_RX_SIGNAL_COUNT;
 
@@ -639,7 +646,8 @@ static const Com_FilterType Com_Alternate = {
 };
 #endif /* AOSAR_HOST_TX_MODES == STD_ON */
 
-const Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus, COM_TX_IPDU_COUNT) = {
+AOSAR_TABLE_CONST Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus,
+                                                   COM_TX_IPDU_COUNT) = {
     AOSAR_AT(ComConf_ComIPdu_Command){
 #if AOSAR_HOST_TX_RETRY == STD_ON
         .MinimumDelayTicks = 3u,
@@ -767,7 +775,8 @@ const Com_SignalGroupConfigType Com_TxSignalGroups[COM_TX_SIGNAL_GROUP_COUNT] =
     COM_TX_GROUP_ROWS;
 #endif /* AOSAR_COUNT_ROWS */
 
-const Com_SignalIdType Com_TxSignalRefs[] = {
+AOSAR_TABLE_CONST Com_SignalIdType AOSAR_TABLE(Com_TxSignalRefs,
+                                               COM_TX_SIGNAL_COUNT) = {
     ComConf_ComSignal_CommandByte,   ComConf_ComSignal_CommandState,
     ComConf_ComSignal_CommandValue,  ComConf_ComSignal_FdByte,
     ComConf_ComSignal_FdTrim,        ComConf_ComSignal_FdDeltaTx,
@@ -789,7 +798,8 @@ static const Com_TxTimeoutNotificationType Com_ByteTimeout = { 0u, 0xFFFFu };
 static const Com_TxTimeoutNotificationType Com_FdByteTimeout = { 1u, 0x412u };
 #endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
 
-const Com_TxSignalConfigType AOSAR_TABLE(Com_TxSignalConfigs, COM_TX_SIGNAL_COUNT) = {
+AOSAR_TABLE_CONST Com_TxSignalConfigType
+    AOSAR_TABLE(Com_TxSignalConfigs, COM_TX_SIGNAL_COUNT) = {
     AOSAR_AT(ComConf_ComSignal_FdPageSeqTx - COM_RX_SIGNAL_COUNT) {
         .Layout = {
             .BitPosition = 0u, .BitSize = 8u, .Endianness = COM_LITTLE_ENDIAN,
@@ -1014,6 +1024,7 @@ const Com_TxSignalConfigType AOSAR_TABLE(Com_TxSignalConfigs, COM_TX_SIGNAL_COUN
     }
 };
 
+#ifdef AOSAR_COUNT_ROWS
 _Static_assert(sizeof(Com_TxIPdus) ==
                    COM_TX_IPDU_COUNT * sizeof(Com_TxIPdus[0]),
                "Unexpected Com_TxIPdus length");
@@ -1023,4 +1034,5 @@ _Static_assert(sizeof(Com_TxSignalRefs) ==
 _Static_assert(sizeof(Com_TxSignalConfigs) ==
                    COM_TX_SIGNAL_COUNT * sizeof(Com_TxSignalConfigs[0]),
                "Unexpected Com_TxSignalConfigs length");
+#endif /* AOSAR_COUNT_ROWS */
 #endif /* COM_TX_IPDU_COUNT > 0u */

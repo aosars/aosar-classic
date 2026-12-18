@@ -26,8 +26,16 @@ CanIf 需要 MCAL 的 `Can.h` 和驱动的 `Can_SetControllerMode`、`Can_GetCon
 主机在 `config/host/` 手写编译前配置。用 `<Module>_Cfg.h` 提供参数与符号，
 用 `<Module>_Cfg.c` 定义只读表。表布局仅供所属模块与 ECU 集成使用。
 Nm 和各 BusNm 共用只读通道表。Com 分别计算 I-PDU 数和信号数。
-指定下标初始化的表须显式声明长度。CanIf 和 Com 中要求填满的表另按无下标、
-无指定长度的方式编译计数，交叉编译时也检查。只链接按句柄索引的配置。
+外部数组按 ECU 配置显式声明长度。CanIf、CanSM 和 Com 中要求填满的表
+另行编译计数，去掉下标和指定长度，交叉编译时也检查。可用
+`AOSAR_TABLE_CONST` 配合 `AOSAR_TABLE(name, count)` 断言推导出的长度，
+也可像 Com 信号组那样对复合字面量计数。仅在计数时省略这些数组的声明及
+依赖它们的校验函数，避免声明长度掩盖已有 ECU 表的缺行。
+
+Clang 对仅用于 `sizeof` 的私有数组发出告警。计数时用
+`__attribute__((used))` 保留数组并保持诊断开启（MISRA C:2025 R1.2 偏差）。
+计数对象不参与链接，实际配置表使用标准 C11。更换 Clang 工具链或计数方式时复核。
+
 LSduR 和 PduR 手写路由表在编译时检查条目数和源句柄位图，主机每张表最多校验 64 个源。
 
 布尔开关在预处理和 C 编译阶段必须同为 `STD_ON` 或同为 `STD_OFF`。

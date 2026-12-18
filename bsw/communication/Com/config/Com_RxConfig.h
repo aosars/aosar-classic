@@ -85,14 +85,19 @@ typedef struct
     Com_SignalProcessingType SignalProcessing; /**< Publication timing. */
 } Com_RxIPduConfigType;
 
+#ifndef AOSAR_COUNT_ROWS
 /** @brief Receive lists indexed by the Com I-PDU handle. */
-extern const Com_RxIPduConfigType Com_RxIPdus[];
+extern const Com_RxIPduConfigType Com_RxIPdus[COM_RX_IPDU_COUNT];
+
+/** @brief Signal handles grouped by I-PDU, each appearing exactly once. */
+extern const Com_SignalIdType Com_RxSignalRefs[COM_RX_SIGNAL_COUNT];
+
+/** @brief Signal definitions indexed by handle, not by reference order. */
+extern const Com_SignalConfigType Com_RxSignalConfigs[COM_RX_SIGNAL_COUNT];
+#endif /* !defined(AOSAR_COUNT_ROWS) */
 
 /** @brief Number of entries in Com_RxIPdus. */
 extern const uint32 Com_RxIPduCount;
-
-/** @brief Signal handles grouped by I-PDU, each appearing exactly once. */
-extern const Com_SignalIdType Com_RxSignalRefs[];
 
 _Static_assert(COM_RX_SHADOW_COUNT <= COM_RX_SIGNAL_GROUP_COUNT &&
                    ((COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON ||
@@ -102,9 +107,6 @@ _Static_assert(COM_RX_SHADOW_COUNT <= COM_RX_SIGNAL_GROUP_COUNT &&
 extern const Com_SignalGroupConfigType
     Com_RxSignalGroups[COM_RX_SIGNAL_GROUP_COUNT];
 #endif /* COM_RX_SIGNAL_GROUP_COUNT > 0u */
-
-/** @brief Signal definitions indexed by handle, not by reference order. */
-extern const Com_SignalConfigType Com_RxSignalConfigs[];
 
 /** @brief Number of entries in each of the two signal tables. */
 extern const uint32 Com_RxSignalCount;
@@ -159,6 +161,7 @@ typedef struct
 
 extern const Com_RxInvalidConfigType Com_RxInvalid[COM_RX_SIGNAL_COUNT];
 
+#ifndef AOSAR_COUNT_ROWS
 /** @brief Check the value width and NOTIFY binding after layout validation. */
 static inline boolean Com_ValidateRxInvalid(Com_SignalIdType id)
 {
@@ -176,6 +179,7 @@ static inline boolean Com_ValidateRxInvalid(Com_SignalIdType id)
 #endif /* COM_RX_INV_CALLBACK_COUNT > 0u */
     return config->Action == COM_INVALID_REPLACE;
 }
+#endif /* !defined(AOSAR_COUNT_ROWS) */
 #endif /* (COM_RX_INVALID) == STD_ON */
 
 #if (COM_RX_DM) == STD_ON
@@ -206,8 +210,9 @@ typedef struct
     boolean HasUpdateBit;   /**< Use UpdateBitPosition for this signal. */
 } Com_RxPolicyType;
 
-extern const Com_RxPolicyType Com_RxPolicies[];
+extern const Com_RxPolicyType Com_RxPolicies[COM_RX_SIGNAL_COUNT];
 
+#ifndef AOSAR_COUNT_ROWS
 /** @brief Verify that a monitored I-PDU belongs to a validated Rx group. */
 static inline boolean Com_HasRxGroup(const Com_RxIPduConfigType *ipdu)
 {
@@ -256,8 +261,10 @@ Com_ValidateRxPolicy(Com_SignalIdType id, PduLengthType length, uint8 *occupied)
     }
     return policy->Action == COM_RX_NONE || policy->Action == COM_RX_REPLACE;
 }
+#endif /* !defined(AOSAR_COUNT_ROWS) */
 #endif /* (COM_RX_DM) == STD_ON */
 
+#ifndef AOSAR_COUNT_ROWS
 #if COM_RX_SIGNAL_GROUP_COUNT > 0u
 /** @brief Validate group policies after all member handles are known valid. */
 static inline boolean Com_ValidateRxMembers(const Com_IPduConfigType *ipdu,
@@ -447,5 +454,5 @@ static inline boolean Com_ValidateRxIPdu(const Com_RxIPduConfigType *config,
 #endif /* (COM_RX_DM) == STD_ON */
     return TRUE;
 }
-
+#endif /* !defined(AOSAR_COUNT_ROWS) */
 #endif /* COM_RX_CONFIG_H */

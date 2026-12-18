@@ -27,8 +27,10 @@ typedef struct
 } CanIf_TxPduConfigType;
 
 #if CANIF_TX_PDU_COUNT > 0u
+#ifndef AOSAR_COUNT_ROWS
 /** @brief Indexed by the CanIf transmit handle saved as swPduHandle. */
-extern const CanIf_TxPduConfigType CanIf_TxPdus[];
+extern const CanIf_TxPduConfigType CanIf_TxPdus[CANIF_TX_PDU_COUNT];
+#endif /* !defined(AOSAR_COUNT_ROWS) */
 
 /** @brief Check the host HTH, standard identifier and configured size.
  * @param[in] frame Non-null transmit configuration.
