@@ -52,7 +52,7 @@ static boolean PduR_ValidateConfig(void)
     for (uint32 routeId = 0u; routeId < PduR_RxDestinationCount; ++routeId) {
         const PduIdType comIPduId = PduR_RxDestinations[routeId];
 
-        if (comIPduId >= COM_RX_IPDU_COUNT || assignedIPdus[comIPduId]) {
+        if ((comIPduId >= COM_RX_IPDU_COUNT) || assignedIPdus[comIPduId]) {
             return FALSE;
         }
         assignedIPdus[comIPduId] = TRUE;
@@ -68,8 +68,8 @@ static boolean PduR_ValidateConfig(void)
         const PduIdType source = PduR_TxDestinations[id];
         const PduIdType ipdu = PduR_TxConfirmations[id];
 
-        if (source >= LSDUR_TX_ROUTE_COUNT || writes[source] ||
-            ipdu >= COM_TX_IPDU_COUNT || callbacks[ipdu]) {
+        if ((source >= LSDUR_TX_ROUTE_COUNT) || writes[source] ||
+            (ipdu >= COM_TX_IPDU_COUNT) || callbacks[ipdu]) {
             return FALSE;
         }
         writes[source] = TRUE;
@@ -84,7 +84,7 @@ void PduR_Init(const PduR_PBConfigType *ConfigPtr)
     if (PduR_State != PDUR_UNINIT) {
         PDUR_STOP_OR_RETURN_VOID(0u, PDUR_SID_INIT, PDUR_E_UNINIT);
     }
-    if (ConfigPtr != NULL_PTR || !PduR_ValidateConfig()) {
+    if ((ConfigPtr != NULL_PTR) || !PduR_ValidateConfig()) {
         PDUR_STOP_OR_RETURN_VOID(0u, PDUR_SID_INIT, PDUR_E_INIT_FAILED);
     }
 
@@ -103,7 +103,7 @@ void PduR_LSduRRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
         PDUR_STOP_OR_RETURN_VOID(LSDUR_MODULE_ID, PDUR_SID_RX_INDICATION,
                                  PDUR_E_PDU_ID_INVALID);
     }
-    if (PduInfoPtr == NULL_PTR || PduInfoPtr->SduDataPtr == NULL_PTR) {
+    if ((PduInfoPtr == NULL_PTR) || (PduInfoPtr->SduDataPtr == NULL_PTR)) {
         PDUR_STOP_OR_RETURN_VOID(LSDUR_MODULE_ID, PDUR_SID_RX_INDICATION,
                                  PDUR_E_PARAM_POINTER);
     }

@@ -40,7 +40,7 @@ static boolean CanIf_CheckTxLength(const CanIf_TxPduConfigType *frame,
     /* Check the frame format before narrowing to Can_PduType.length.
      * This host excludes empty frames and disables truncation
      * (SWS_CANIF_00893, SWS_CANIF_00900). */
-    if (length == 0u || length > CanIf_FrameLengthLimit(frame->CanId)) {
+    if ((length == 0u) || (length > CanIf_FrameLengthLimit(frame->CanId))) {
         (void)Det_ReportRuntimeError(CANIF_MODULE_ID, 0u, CANIF_SID_TRANSMIT,
                                      CANIF_E_DATA_LENGTH_MISMATCH);
         return FALSE;
@@ -62,7 +62,7 @@ Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
         CANIF_STOP_OR_RETURN(CANIF_SID_TRANSMIT, CANIF_E_INVALID_TXPDUID,
                              E_NOT_OK);
     }
-    if (PduInfoPtr == NULL_PTR || PduInfoPtr->SduDataPtr == NULL_PTR) {
+    if ((PduInfoPtr == NULL_PTR) || (PduInfoPtr->SduDataPtr == NULL_PTR)) {
         CANIF_STOP_OR_RETURN(CANIF_SID_TRANSMIT, CANIF_E_PARAM_POINTER,
                              E_NOT_OK);
     }
@@ -73,7 +73,7 @@ Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
                                      CANIF_E_STOPPED);
         return E_NOT_OK;
     }
-    if (CanIf_Channel.ControllerMode != CAN_CS_STARTED ||
+    if ((CanIf_Channel.ControllerMode != CAN_CS_STARTED) ||
         !CanIf_TxEnabled(CanIf_Channel.PduMode)) {
         return E_NOT_OK;
     }

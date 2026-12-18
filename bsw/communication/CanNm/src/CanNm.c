@@ -53,8 +53,8 @@ static CanNm_RuntimeType CanNm_Channels[NM_CHANNEL_COUNT];
 
 static boolean CanNm_Available(PduIdType id)
 {
-    return id < NM_CHANNEL_COUNT && Nm_Channels[id].Bus == NM_BUSNM_CANNM &&
-           CanNm_Channels[id].State != NM_STATE_UNINIT;
+    return (id < NM_CHANNEL_COUNT) && (Nm_Channels[id].Bus == NM_BUSNM_CANNM) &&
+           (CanNm_Channels[id].State != NM_STATE_UNINIT);
 }
 
 void CanNm_Init(const CanNm_ConfigType *cannmConfigPtr)
@@ -63,7 +63,7 @@ void CanNm_Init(const CanNm_ConfigType *cannmConfigPtr)
         return;
     }
     for (uint32 i = 0u; i < NM_CHANNEL_COUNT; ++i) {
-        if (Nm_Channels[i].Bus == NM_BUSNM_CANNM &&
+        if ((Nm_Channels[i].Bus == NM_BUSNM_CANNM) &&
             Nm_ValidCanNmTiming(&Nm_Channels[i])) {
             CanNm_Channels[i] =
                 (CanNm_RuntimeType){ .State = NM_STATE_BUS_SLEEP };
@@ -75,8 +75,8 @@ Std_ReturnType CanNm_GetState(NetworkHandleType nmChannelHandle,
                               Nm_StateType *nmStatePtr, Nm_ModeType *nmModePtr)
 {
     const PduIdType id = Nm_FindChannel(nmChannelHandle);
-    if (!CanNm_Available(id) || nmStatePtr == NULL_PTR ||
-        nmModePtr == NULL_PTR) {
+    if (!CanNm_Available(id) || (nmStatePtr == NULL_PTR) ||
+        (nmModePtr == NULL_PTR)) {
         return E_NOT_OK;
     }
     *nmStatePtr = CanNm_Channels[id].State;
@@ -88,8 +88,8 @@ static void CanNm_EnterRepeat(PduIdType id)
 {
     CanNm_RuntimeType *channel = &CanNm_Channels[id];
     const Nm_ChannelConfigType *cfg = &Nm_Channels[id];
-    const boolean waking = channel->State == NM_STATE_BUS_SLEEP ||
-                           channel->State == NM_STATE_PREPARE_BUS_SLEEP;
+    const boolean waking = (channel->State == NM_STATE_BUS_SLEEP) ||
+                           (channel->State == NM_STATE_PREPARE_BUS_SLEEP);
 
     channel->State = NM_STATE_REPEAT_MESSAGE;
     channel->Repeat = cfg->Timing.Can.Repeat;
@@ -107,8 +107,8 @@ Std_ReturnType CanNm_PassiveStartUp(NetworkHandleType nmChannelHandle)
         return E_NOT_OK;
     }
     CanNm_RuntimeType *channel = &CanNm_Channels[id];
-    if (channel->State != NM_STATE_BUS_SLEEP &&
-        channel->State != NM_STATE_PREPARE_BUS_SLEEP) {
+    if ((channel->State != NM_STATE_BUS_SLEEP) &&
+        (channel->State != NM_STATE_PREPARE_BUS_SLEEP)) {
         return E_NOT_OK;
     }
     CanNm_EnterRepeat(id);
@@ -123,8 +123,8 @@ Std_ReturnType CanNm_NetworkRequest(NetworkHandleType nmChannelHandle)
     }
     CanNm_RuntimeType *channel = &CanNm_Channels[id];
     channel->Requested = TRUE;
-    if (channel->State == NM_STATE_BUS_SLEEP ||
-        channel->State == NM_STATE_PREPARE_BUS_SLEEP) {
+    if ((channel->State == NM_STATE_BUS_SLEEP) ||
+        (channel->State == NM_STATE_PREPARE_BUS_SLEEP)) {
         CanNm_EnterRepeat(id);
     } else if (channel->State == NM_STATE_READY_SLEEP) {
         channel->State = NM_STATE_NORMAL_OPERATION;
@@ -156,8 +156,8 @@ Std_ReturnType CanNm_RepeatMessageRequest(NetworkHandleType nmChannelHandle)
         return E_NOT_OK;
     }
     CanNm_RuntimeType *channel = &CanNm_Channels[id];
-    if (channel->State != NM_STATE_NORMAL_OPERATION &&
-        channel->State != NM_STATE_READY_SLEEP) {
+    if ((channel->State != NM_STATE_NORMAL_OPERATION) &&
+        (channel->State != NM_STATE_READY_SLEEP)) {
         return E_NOT_OK;
     }
     /* Only a local request sets the bit (SWS_CanNm_00113, 00121). */
@@ -170,7 +170,7 @@ Std_ReturnType CanNm_GetPduData(NetworkHandleType nmChannelHandle,
                                 uint8 *nmPduDataPtr)
 {
     const PduIdType id = Nm_FindChannel(nmChannelHandle);
-    if (!CanNm_Available(id) || nmPduDataPtr == NULL_PTR ||
+    if (!CanNm_Available(id) || (nmPduDataPtr == NULL_PTR) ||
         !CanNm_Channels[id].Received) {
         return E_NOT_OK;
     }
@@ -183,7 +183,7 @@ Std_ReturnType CanNm_GetNodeIdentifier(NetworkHandleType nmChannelHandle,
                                        uint8 *nmNodeIdPtr)
 {
     const PduIdType id = Nm_FindChannel(nmChannelHandle);
-    if (!CanNm_Available(id) || nmNodeIdPtr == NULL_PTR ||
+    if (!CanNm_Available(id) || (nmNodeIdPtr == NULL_PTR) ||
         !CanNm_Channels[id].Received) {
         return E_NOT_OK;
     }
@@ -195,7 +195,7 @@ Std_ReturnType CanNm_GetLocalNodeIdentifier(NetworkHandleType nmChannelHandle,
                                             uint8 *nmNodeIdPtr)
 {
     const PduIdType id = Nm_FindChannel(nmChannelHandle);
-    if (!CanNm_Available(id) || nmNodeIdPtr == NULL_PTR) {
+    if (!CanNm_Available(id) || (nmNodeIdPtr == NULL_PTR)) {
         return E_NOT_OK;
     }
     *nmNodeIdPtr = Nm_Channels[id].NodeId;
@@ -204,8 +204,8 @@ Std_ReturnType CanNm_GetLocalNodeIdentifier(NetworkHandleType nmChannelHandle,
 
 void CanNm_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
 {
-    if (!CanNm_Available(RxPduId) || PduInfoPtr == NULL_PTR ||
-        PduInfoPtr->SduDataPtr == NULL_PTR || PduInfoPtr->SduLength != 8u) {
+    if (!CanNm_Available(RxPduId) || (PduInfoPtr == NULL_PTR) ||
+        (PduInfoPtr->SduDataPtr == NULL_PTR) || (PduInfoPtr->SduLength != 8u)) {
         return;
     }
     CanNm_RuntimeType *channel = &CanNm_Channels[RxPduId];
@@ -225,8 +225,8 @@ void CanNm_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
     } else {
         channel->Timeout = cfg->Timing.Can.Timeout;
         /* Node detection enabled, CBV in byte one (SWS_CanNm_00119). */
-        if (channel->State != NM_STATE_REPEAT_MESSAGE &&
-            (channel->RxData[1] & CANNM_REPEAT_REQUEST) != 0u) {
+        if ((channel->State != NM_STATE_REPEAT_MESSAGE) &&
+            ((channel->RxData[1] & CANNM_REPEAT_REQUEST) != 0u)) {
             CanNm_EnterRepeat(RxPduId);
         }
     }
@@ -245,8 +245,8 @@ void CanNm_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
     if (result != E_OK) {
         /* A negative confirmation is distinct from a rejected request. */
         Nm_TxTimeoutException(Nm_Channels[TxPduId].Network);
-    } else if (channel->State != NM_STATE_BUS_SLEEP &&
-               channel->State != NM_STATE_PREPARE_BUS_SLEEP) {
+    } else if ((channel->State != NM_STATE_BUS_SLEEP) &&
+               (channel->State != NM_STATE_PREPARE_BUS_SLEEP)) {
         channel->Timeout = Nm_Channels[TxPduId].Timing.Can.Timeout;
     } else {
         /* A late confirmation must not rearm the timeout during sleep. */

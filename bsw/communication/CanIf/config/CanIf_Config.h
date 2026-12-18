@@ -50,14 +50,14 @@ _Static_assert((CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_OFF,
  */
 static inline uint8 CanIf_FrameLengthLimit(Can_IdType id)
 {
-    const Can_IdType maxId = (id & AOSAR_CAN_EXTENDED_FLAG) != 0u
+    const Can_IdType maxId = ((id & AOSAR_CAN_EXTENDED_FLAG) != 0u)
                                  ? AOSAR_CAN_EXTENDED_ID_MAX
                                  : AOSAR_CAN_STANDARD_ID_MAX;
     if ((id & ~(AOSAR_CAN_EXTENDED_FLAG | AOSAR_CAN_FD_FLAG)) > maxId) {
         return 0u;
     }
-    return (id & AOSAR_CAN_FD_FLAG) != 0u ? AOSAR_CAN_FD_MAX_LEN
-                                          : AOSAR_CAN_CLASSIC_MAX_LEN;
+    return ((id & AOSAR_CAN_FD_FLAG) != 0u) ? AOSAR_CAN_FD_MAX_LEN
+                                            : AOSAR_CAN_CLASSIC_MAX_LEN;
 }
 
 #endif /* CANIF_CONFIG_H */

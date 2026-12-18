@@ -58,14 +58,15 @@ static OsekNm_RuntimeType OsekNm_Channels[NM_CHANNEL_COUNT];
 
 static boolean OsekNm_Available(PduIdType id)
 {
-    return id < NM_CHANNEL_COUNT && Nm_Channels[id].Bus == NM_BUSNM_GENERICNM &&
-           OsekNm_Channels[id].State != NM_STATE_UNINIT;
+    return (id < NM_CHANNEL_COUNT) &&
+           (Nm_Channels[id].Bus == NM_BUSNM_GENERICNM) &&
+           (OsekNm_Channels[id].State != NM_STATE_UNINIT);
 }
 
 void OsekNm_Init(void)
 {
     for (uint32 i = 0u; i < NM_CHANNEL_COUNT; ++i) {
-        if (Nm_Channels[i].Bus == NM_BUSNM_GENERICNM &&
+        if ((Nm_Channels[i].Bus == NM_BUSNM_GENERICNM) &&
             Nm_ValidOsekNmParameters(&Nm_Channels[i])) {
             OsekNm_Channels[i] =
                 (OsekNm_RuntimeType){ .State = NM_STATE_BUS_SLEEP };
@@ -77,8 +78,8 @@ Std_ReturnType OsekNm_GetState(NetworkHandleType nmChannelHandle,
                                Nm_StateType *nmStatePtr, Nm_ModeType *nmModePtr)
 {
     const PduIdType id = Nm_FindChannel(nmChannelHandle);
-    if (!OsekNm_Available(id) || nmStatePtr == NULL_PTR ||
-        nmModePtr == NULL_PTR) {
+    if (!OsekNm_Available(id) || (nmStatePtr == NULL_PTR) ||
+        (nmModePtr == NULL_PTR)) {
         return E_NOT_OK;
     }
     *nmStatePtr = OsekNm_Channels[id].State;
@@ -92,7 +93,7 @@ static void OsekNm_CancelSleep(PduIdType id)
 {
     OsekNm_RuntimeType *channel = &OsekNm_Channels[id];
 
-    if (channel->State == NM_STATE_OFFLINE && channel->SleepOffered) {
+    if ((channel->State == NM_STATE_OFFLINE) && channel->SleepOffered) {
         channel->Delay = Nm_Channels[id].Timing.Osek.Error;
     }
     channel->SleepOffered = FALSE;
@@ -103,8 +104,8 @@ static void OsekNm_CancelSleep(PduIdType id)
 static void OsekNm_Join(PduIdType id)
 {
     OsekNm_RuntimeType *channel = &OsekNm_Channels[id];
-    const boolean waking = channel->State == NM_STATE_BUS_SLEEP ||
-                           channel->State == NM_STATE_PREPARE_BUS_SLEEP;
+    const boolean waking = (channel->State == NM_STATE_BUS_SLEEP) ||
+                           (channel->State == NM_STATE_PREPARE_BUS_SLEEP);
 
     channel->State =
         channel->Requested ? NM_STATE_NORMAL_OPERATION : NM_STATE_READY_SLEEP;
@@ -138,8 +139,8 @@ Std_ReturnType OsekNm_PassiveStartUp(NetworkHandleType nmChannelHandle)
         return E_NOT_OK;
     }
     OsekNm_RuntimeType *channel = &OsekNm_Channels[id];
-    if (channel->State != NM_STATE_BUS_SLEEP &&
-        channel->State != NM_STATE_PREPARE_BUS_SLEEP) {
+    if ((channel->State != NM_STATE_BUS_SLEEP) &&
+        (channel->State != NM_STATE_PREPARE_BUS_SLEEP)) {
         return E_NOT_OK;
     }
     OsekNm_Join(id);
@@ -155,8 +156,8 @@ Std_ReturnType OsekNm_NetworkRequest(NetworkHandleType nmChannelHandle)
     OsekNm_RuntimeType *channel = &OsekNm_Channels[id];
     channel->Requested = TRUE;
     OsekNm_CancelSleep(id);
-    if (channel->State == NM_STATE_BUS_SLEEP ||
-        channel->State == NM_STATE_PREPARE_BUS_SLEEP) {
+    if ((channel->State == NM_STATE_BUS_SLEEP) ||
+        (channel->State == NM_STATE_PREPARE_BUS_SLEEP)) {
         OsekNm_Join(id);
     } else if (channel->State == NM_STATE_READY_SLEEP) {
         channel->State = NM_STATE_NORMAL_OPERATION;
@@ -182,8 +183,8 @@ Std_ReturnType OsekNm_NetworkRelease(NetworkHandleType nmChannelHandle)
 
 void OsekNm_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
 {
-    if (!OsekNm_Available(RxPduId) || PduInfoPtr == NULL_PTR ||
-        PduInfoPtr->SduDataPtr == NULL_PTR || PduInfoPtr->SduLength != 8u) {
+    if (!OsekNm_Available(RxPduId) || (PduInfoPtr == NULL_PTR) ||
+        (PduInfoPtr->SduDataPtr == NULL_PTR) || (PduInfoPtr->SduLength != 8u)) {
         return;
     }
     const uint8 *data = PduInfoPtr->SduDataPtr;
@@ -193,11 +194,11 @@ void OsekNm_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
     const Nm_ChannelConfigType *cfg = &Nm_Channels[RxPduId];
     OsekNm_RuntimeType *channel = &OsekNm_Channels[RxPduId];
 
-    if ((kind != OSEKNM_ALIVE && kind != OSEKNM_RING &&
-         kind != OSEKNM_LIMP_HOME) ||
-        (ack && kind != OSEKNM_RING) ||
-        (kind == OSEKNM_RING && data[0] != cfg->NodeId &&
-         data[0] != cfg->Timing.Osek.PeerId)) {
+    if (((kind != OSEKNM_ALIVE) && (kind != OSEKNM_RING) &&
+         (kind != OSEKNM_LIMP_HOME)) ||
+        (ack && (kind != OSEKNM_RING)) ||
+        ((kind == OSEKNM_RING) && (data[0] != cfg->NodeId) &&
+         (data[0] != cfg->Timing.Osek.PeerId))) {
         return;
     }
     if (channel->State == NM_STATE_BUS_SLEEP) {
@@ -213,8 +214,8 @@ void OsekNm_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
     if (!sleep) {
         OsekNm_CancelSleep(RxPduId);
     }
-    if (kind == OSEKNM_LIMP_HOME ||
-        (channel->State == NM_STATE_OFFLINE && channel->SleepOffered)) {
+    if ((kind == OSEKNM_LIMP_HOME) ||
+        ((channel->State == NM_STATE_OFFLINE) && channel->SleepOffered)) {
         return;
     }
     if (channel->State == NM_STATE_OFFLINE) {
@@ -254,7 +255,7 @@ void OsekNm_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
     if (result != E_OK) {
         channel->Next = sent & 0x07u;
         channel->Delay = 1u;
-    } else if (!channel->Requested && (sent & OSEKNM_SLEEP_IND) != 0u) {
+    } else if (!channel->Requested && ((sent & OSEKNM_SLEEP_IND) != 0u)) {
         if ((sent & OSEKNM_LIMP_HOME) != 0u) {
             /* Listen for a veto during TMax before starting TWaitBusSleep. */
             channel->SleepOffered = TRUE;
@@ -288,7 +289,7 @@ static void OsekNm_SendNext(PduIdType id)
         }
     }
     /* NMReset always announces the node with Sleep.ind clear. */
-    if (kind != OSEKNM_ALIVE && !channel->Requested) {
+    if ((kind != OSEKNM_ALIVE) && !channel->Requested) {
         data[1] |= OSEKNM_SLEEP_IND;
     }
     const PduInfoType pdu = { data, NULL_PTR, sizeof(data) };
@@ -318,17 +319,17 @@ static void OsekNm_Tick(PduIdType id)
     OsekNm_RuntimeType *channel = &OsekNm_Channels[id];
     const Nm_ChannelConfigType *cfg = &Nm_Channels[id];
 
-    if (channel->State != NM_STATE_BUS_SLEEP && channel->Delay != 0u) {
+    if ((channel->State != NM_STATE_BUS_SLEEP) && (channel->Delay != 0u)) {
         --channel->Delay;
     }
-    if (channel->State == NM_STATE_BUS_SLEEP || channel->Delay != 0u) {
+    if ((channel->State == NM_STATE_BUS_SLEEP) || (channel->Delay != 0u)) {
         /* The channel is asleep or its timer is still running. */
     } else if (channel->State == NM_STATE_PREPARE_BUS_SLEEP) {
         channel->State = NM_STATE_BUS_SLEEP;
         Nm_BusSleepMode(cfg->Network);
     } else if (channel->Pending) {
         /* Wait for confirmation before advancing the ring. */
-    } else if (channel->State == NM_STATE_OFFLINE && channel->SleepOffered) {
+    } else if ((channel->State == NM_STATE_OFFLINE) && channel->SleepOffered) {
         OsekNm_Prepare(id);
     } else if (channel->Next != 0u) {
         OsekNm_SendNext(id);

@@ -9,9 +9,9 @@
 #include "Com.h"
 #include "Com_Cfg.h"
 #include "Com_Config.h"
-#if (COM_RX_FILTER) == STD_ON || COM_TX_IPDU_COUNT > 0u
+#if ((COM_RX_FILTER) == STD_ON) || (COM_TX_IPDU_COUNT > 0u)
 #include "Com_FilterConfig.h"
-#endif /* (COM_RX_FILTER) == STD_ON || COM_TX_IPDU_COUNT > 0u */
+#endif /* ((COM_RX_FILTER) == STD_ON) || (COM_TX_IPDU_COUNT > 0u) */
 #include "Com_Internal.h"
 #if COM_IPDU_GROUP_COUNT > 0u
 #include "Com_GroupConfig.h"
@@ -24,13 +24,14 @@
 
 #include "SchM_Com.h"
 
-_Static_assert(COM_RX_SIGNAL_GROUP_COUNT + COM_TX_SIGNAL_GROUP_COUNT <= 65535u,
+_Static_assert((COM_RX_SIGNAL_GROUP_COUNT + COM_TX_SIGNAL_GROUP_COUNT) <=
+                   65535u,
                "Signal groups must fit the one-based group index");
-_Static_assert(COM_RX_MAX_GROUP_SIGNALS >= 1u &&
-                   COM_RX_MAX_GROUP_SIGNALS <= COM_RX_SIGNAL_COUNT,
+_Static_assert((COM_RX_MAX_GROUP_SIGNALS >= 1u) &&
+                   (COM_RX_MAX_GROUP_SIGNALS <= COM_RX_SIGNAL_COUNT),
                "Invalid receive group capacity");
-_Static_assert(sizeof(float32) == sizeof(uint32) &&
-                   sizeof(float64) == sizeof(uint64),
+_Static_assert((sizeof(float32) == sizeof(uint32)) &&
+                   (sizeof(float64) == sizeof(uint64)),
                "Com requires binary32 and binary64 storage");
 
 #if (COM_DEV_ERROR_DETECT) == STD_ON
@@ -75,7 +76,7 @@ Com_ImageType Com_TxShadows[COM_TX_SHADOW_COUNT];
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h" /* IWYU pragma: keep */
 
-#if (COM_RX_FILTER) == STD_ON || COM_TX_IPDU_COUNT > 0u
+#if ((COM_RX_FILTER) == STD_ON) || (COM_TX_IPDU_COUNT > 0u)
 boolean Com_EvaluateFilter(const Com_SignalConfigType *signal,
                            const Com_FilterType *filter,
                            Com_FilterStateType *state,
@@ -90,14 +91,14 @@ boolean Com_EvaluateFilter(const Com_SignalConfigType *signal,
         const uint64 masked = value & (uint64)filter->Params.Masked.Mask & mask;
         const boolean equal =
             masked == ((uint64)filter->Params.Masked.X & mask);
-        return filter->Algorithm == COM_FILTER_MASKED_NEW_EQUALS_X ? equal
-                                                                   : !equal;
+        return (filter->Algorithm == COM_FILTER_MASKED_NEW_EQUALS_X) ? equal
+                                                                     : !equal;
     }
     case COM_FILTER_MASKED_NEW_DIFFERS_MASKED_OLD: {
         const uint64 changed =
             (value ^ state->OldValue) & Com_FieldMask(signal->BitSize);
         if (!state->TimedOut &&
-            (changed & (uint64)filter->Params.Masked.Mask) == 0u) {
+            ((changed & (uint64)filter->Params.Masked.Mask) == 0u)) {
             return FALSE;
         }
         state->OldValue = value;
@@ -109,11 +110,12 @@ boolean Com_EvaluateFilter(const Com_SignalConfigType *signal,
         const uint64 mask = Com_FilterMask(signal, transmit);
         const uint64 key = Com_FilterOrderKey(signal, value, mask);
         const boolean within =
-            Com_FilterOrderKey(signal, (uint64)filter->Params.Range.Min,
-                               mask) <= key &&
-            key <= Com_FilterOrderKey(signal, (uint64)filter->Params.Range.Max,
-                                      mask);
-        return filter->Algorithm == COM_FILTER_NEW_IS_WITHIN ? within : !within;
+            (Com_FilterOrderKey(signal, (uint64)filter->Params.Range.Min,
+                                mask) <= key) &&
+            (key <= Com_FilterOrderKey(signal, (uint64)filter->Params.Range.Max,
+                                       mask));
+        return (filter->Algorithm == COM_FILTER_NEW_IS_WITHIN) ? within
+                                                               : !within;
     }
     case COM_FILTER_ONE_EVERY_N: {
         /* Compare before incrementing, so offset zero passes the first
@@ -130,7 +132,7 @@ boolean Com_EvaluateFilter(const Com_SignalConfigType *signal,
         return FALSE;
     }
 }
-#endif /* (COM_RX_FILTER) == STD_ON || COM_TX_IPDU_COUNT > 0u */
+#endif /* ((COM_RX_FILTER) == STD_ON) || (COM_TX_IPDU_COUNT > 0u) */
 
 /* Opaque floats keep their byte sequence. Other floats use the integer
  * mapping of the same width (SWS_Com_00810). */
@@ -147,7 +149,7 @@ Com_SignalValueType Com_UnpackSignal(const Com_SignalConfigType *signal,
         const uint32 position = Com_BitPosition(signal, bit);
         const uint64 source = data[position / 8u];
         const uint32 shift =
-            signal->Endianness == COM_BIG_ENDIAN ? width - 1u - bit : bit;
+            (signal->Endianness == COM_BIG_ENDIAN) ? (width - 1u - bit) : bit;
 
         bits |= ((source >> (position % 8u)) & 1u) << shift;
     }
@@ -168,7 +170,7 @@ void Com_PackSignal(const Com_SignalConfigType *signal,
     for (uint32 bit = 0u; bit < width; ++bit) {
         const uint32 position = Com_BitPosition(signal, bit);
         const uint32 shift =
-            signal->Endianness == COM_BIG_ENDIAN ? width - 1u - bit : bit;
+            (signal->Endianness == COM_BIG_ENDIAN) ? (width - 1u - bit) : bit;
         const uint8 mask = Com_BitMask(position);
         uint8 *byte = &data[position / 8u];
 
@@ -222,14 +224,14 @@ static void Com_LoadTxData(uint32 id)
             Com_TxSignalIndex(Com_TxSignalRefs[layout->FirstRef + i]);
         const Com_SignalConfigType *signal = &Com_TxSignalConfigs[index].Layout;
         const Com_ArrayValueType array =
-            signal->Array != NULL_PTR ? signal->Array->Initial
-                                      : (Com_ArrayValueType){ NULL_PTR, 0u };
+            (signal->Array != NULL_PTR) ? signal->Array->Initial
+                                        : (Com_ArrayValueType){ NULL_PTR, 0u };
         Com_WriteField(&Com_TxBuffers[id].Image, signal, signal->InitialValue,
                        array);
 #if COM_TX_SHADOW_COUNT > 0u
         /* Initialize both images on startup and initialized restart. */
         const uint16 group = Com_TxGroupOf[index];
-        if (group != 0u && group <= COM_TX_SHADOW_COUNT) {
+        if ((group != 0u) && (group <= COM_TX_SHADOW_COUNT)) {
             Com_WriteField(&Com_TxShadows[group - 1u], signal,
                            signal->InitialValue, array);
         }

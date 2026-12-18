@@ -53,7 +53,7 @@ void Det_Init(const Det_ConfigType *ConfigPtr)
         .RuntimeErrorCallouts = NULL_PTR,
     };
 
-    Det_Config = ConfigPtr != NULL_PTR ? *ConfigPtr : emptyConfig;
+    Det_Config = (ConfigPtr != NULL_PTR) ? *ConfigPtr : emptyConfig;
 }
 
 void Det_Start(void)
@@ -67,7 +67,7 @@ void Det_Start(void)
 Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId,
                                uint8 ErrorId)
 {
-    if (!Det_InHook && Det_Config.ErrorHooks != NULL_PTR) {
+    if (!Det_InHook && (Det_Config.ErrorHooks != NULL_PTR)) {
         Det_Notify(Det_Config.ErrorHooks, Det_Config.ErrorHookCount, ModuleId,
                    InstanceId, ApiId, ErrorId);
     }
@@ -77,7 +77,7 @@ Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId,
 Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,
                                       uint8 ApiId, uint8 ErrorId)
 {
-    if (!Det_InHook && Det_Config.RuntimeErrorCallouts != NULL_PTR) {
+    if (!Det_InHook && (Det_Config.RuntimeErrorCallouts != NULL_PTR)) {
         Det_Notify(Det_Config.RuntimeErrorCallouts,
                    Det_Config.RuntimeErrorCalloutCount, ModuleId, InstanceId,
                    ApiId, ErrorId);

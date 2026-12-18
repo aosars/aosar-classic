@@ -128,7 +128,7 @@ static inline void CanSM_UpdateMode(CanSM_ControllerType *controller,
                                     Can_ControllerStateType mode)
 {
     controller->Mode = mode;
-    if (mode == CAN_CS_STOPPED || mode == CAN_CS_SLEEP) {
+    if ((mode == CAN_CS_STOPPED) || (mode == CAN_CS_SLEEP)) {
         controller->TxBlockPending = FALSE;
     }
 }
@@ -136,7 +136,7 @@ static inline void CanSM_UpdateMode(CanSM_ControllerType *controller,
 /** @brief All PRE_NOCOM steps accept an EcuM wakeup trigger. */
 static inline boolean CanSM_ShuttingDown(CanSM_PhaseType phase)
 {
-    return phase >= CANSM_CLEAR_WUF && phase <= CANSM_CHECK_TIMEOUT;
+    return (phase >= CANSM_CLEAR_WUF) && (phase <= CANSM_CHECK_TIMEOUT);
 }
 
 #if (CANSM_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON

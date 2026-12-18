@@ -56,17 +56,17 @@ _Static_assert((COM_RX_TIMEOUT_DEM) == STD_OFF, "Invalid COM_RX_TIMEOUT_DEM");
 #error "Invalid COM_RX_TIMEOUT_DEM"
 #endif /* (COM_RX_TIMEOUT_DEM) == STD_ON */
 
-#if (COM_RX_DM) == STD_ON && COM_IPDU_GROUP_COUNT == 0u
+#if ((COM_RX_DM) == STD_ON) && (COM_IPDU_GROUP_COUNT == 0u)
 #error "Reception monitoring requires at least one I-PDU group"
-#endif /* (COM_RX_DM) == STD_ON && COM_IPDU_GROUP_COUNT == 0u */
-#if (COM_RX_DM) != STD_ON && \
-    (COM_RX_TIMEOUT_CALLBACK_COUNT > 0u || (COM_RX_TIMEOUT_DEM) == STD_ON)
+#endif /* ((COM_RX_DM) == STD_ON) && (COM_IPDU_GROUP_COUNT == 0u) */
+#if ((COM_RX_DM) != STD_ON) && \
+    ((COM_RX_TIMEOUT_CALLBACK_COUNT > 0u) || ((COM_RX_TIMEOUT_DEM) == STD_ON))
 #error "Receive timeout notifications require reception monitoring"
 #endif /* COM_RX_DM disabled with timeout reporting enabled */
 
-#if (COM_RX_INVALID) != STD_ON && COM_RX_INV_CALLBACK_COUNT > 0u
+#if ((COM_RX_INVALID) != STD_ON) && (COM_RX_INV_CALLBACK_COUNT > 0u)
 #error "Invalid notifications require receive invalid-value handling"
-#endif /* (COM_RX_INVALID) != STD_ON && COM_RX_INV_CALLBACK_COUNT > 0u */
+#endif /* ((COM_RX_INVALID) != STD_ON) && (COM_RX_INV_CALLBACK_COUNT > 0u) */
 
 /**
  * @brief ComIPduSignalProcessing for reception.
@@ -99,9 +99,9 @@ extern const Com_SignalConfigType Com_RxSignalConfigs[COM_RX_SIGNAL_COUNT];
 /** @brief Number of entries in Com_RxIPdus. */
 extern const uint32 Com_RxIPduCount;
 
-_Static_assert(COM_RX_SHADOW_COUNT <= COM_RX_SIGNAL_GROUP_COUNT &&
-                   ((COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON ||
-                    COM_RX_SHADOW_COUNT == COM_RX_SIGNAL_GROUP_COUNT),
+_Static_assert((COM_RX_SHADOW_COUNT <= COM_RX_SIGNAL_GROUP_COUNT) &&
+                   (((COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON) ||
+                    (COM_RX_SHADOW_COUNT == COM_RX_SIGNAL_GROUP_COUNT)),
                "Invalid RX group access modes");
 #if COM_RX_SIGNAL_GROUP_COUNT > 0u
 extern const Com_SignalGroupConfigType
@@ -243,23 +243,24 @@ Com_ValidateRxPolicy(Com_SignalIdType id, PduLengthType length, uint8 *occupied)
     }
 #if COM_RX_TIMEOUT_CALLBACK_COUNT > 0u
     if (policy->Notify &&
-        (policy->TimeoutTicks == 0u ||
-         policy->CallbackIndex >= COM_RX_TIMEOUT_CALLBACK_COUNT)) {
+        ((policy->TimeoutTicks == 0u) ||
+         (policy->CallbackIndex >= COM_RX_TIMEOUT_CALLBACK_COUNT))) {
         return FALSE;
     }
 #endif /* COM_RX_TIMEOUT_CALLBACK_COUNT > 0u */
 #if (COM_RX_TIMEOUT_DEM) == STD_ON
-    if (policy->TimeoutEvent != 0u && policy->TimeoutTicks == 0u) {
+    if ((policy->TimeoutEvent != 0u) && (policy->TimeoutTicks == 0u)) {
         return FALSE;
     }
 #endif /* (COM_RX_TIMEOUT_DEM) == STD_ON */
     if (policy->Action == COM_RX_SUBSTITUTE) {
         const Com_SignalConfigType *signal = &Com_RxSignalConfigs[id];
         return Com_IsArray(signal->Type)
-                   ? policy->SubstituteValue == 0u
+                   ? (policy->SubstituteValue == 0u)
                    : Com_ValueFits(signal, policy->SubstituteValue);
     }
-    return policy->Action == COM_RX_NONE || policy->Action == COM_RX_REPLACE;
+    return (policy->Action == COM_RX_NONE) ||
+           (policy->Action == COM_RX_REPLACE);
 }
 #endif /* !defined(AOSAR_COUNT_ROWS) */
 #endif /* (COM_RX_DM) == STD_ON */
@@ -279,13 +280,13 @@ static inline boolean Com_ValidateRxMembers(const Com_IPduConfigType *ipdu,
         if (group->SignalCount > COM_RX_MAX_GROUP_SIGNALS) {
             return FALSE;
         }
-        if (group->FirstRef < ipdu->FirstRef ||
-            group->FirstRef >= ipdu->FirstRef + ipdu->SignalCount) {
+        if ((group->FirstRef < ipdu->FirstRef) ||
+            (group->FirstRef >= (ipdu->FirstRef + ipdu->SignalCount))) {
             continue;
         }
-#if (COM_RX_DM) == STD_ON || (COM_RX_INVALID) == STD_ON
+#if ((COM_RX_DM) == STD_ON) || ((COM_RX_INVALID) == STD_ON)
         const Com_SignalIdType first = Com_RxSignalRefs[group->FirstRef];
-#endif /* (COM_RX_DM) == STD_ON || (COM_RX_INVALID) == STD_ON */
+#endif /* ((COM_RX_DM) == STD_ON) || ((COM_RX_INVALID) == STD_ON) */
         uint8 bits[COM_MAX_IPDU_LENGTH] = { 0u };
         for (uint32 j = 0u; j < group->SignalCount; ++j) {
             const Com_SignalIdType id = Com_RxSignalRefs[group->FirstRef + j];
@@ -298,8 +299,8 @@ static inline boolean Com_ValidateRxMembers(const Com_IPduConfigType *ipdu,
                 /* Range filters are excluded for arrays (SWS_Com_00848). */
                 const Com_FilterAlgorithmType algorithm =
                     Com_RxFilters[id].Algorithm;
-                if (algorithm == COM_FILTER_NEW_IS_WITHIN ||
-                    algorithm == COM_FILTER_NEW_IS_OUTSIDE) {
+                if ((algorithm == COM_FILTER_NEW_IS_WITHIN) ||
+                    (algorithm == COM_FILTER_NEW_IS_OUTSIDE)) {
                     return FALSE;
                 }
 #endif /* (COM_RX_FILTER) == STD_ON */
@@ -309,23 +310,23 @@ static inline boolean Com_ValidateRxMembers(const Com_IPduConfigType *ipdu,
             }
 #if (COM_RX_DM) == STD_ON
             const Com_RxPolicyType *policy = &Com_RxPolicies[id];
-            if (policy->HasUpdateBit || policy->TimeoutTicks != 0u ||
-                policy->FirstTimeoutTicks != 0u ||
-                policy->Action != COM_RX_NONE) {
+            if (policy->HasUpdateBit || (policy->TimeoutTicks != 0u) ||
+                (policy->FirstTimeoutTicks != 0u) ||
+                (policy->Action != COM_RX_NONE)) {
                 return FALSE;
             }
             if (Com_RxPolicies[first].Action == COM_RX_SUBSTITUTE) {
                 const Com_SignalConfigType *signal = &Com_RxSignalConfigs[id];
-                if (signal->Array != NULL_PTR
-                        ? policy->SubstituteValue != 0u
+                if ((signal->Array != NULL_PTR)
+                        ? (policy->SubstituteValue != 0u)
                         : !Com_ValueFits(signal, policy->SubstituteValue)) {
                     return FALSE;
                 }
             }
 #endif /* (COM_RX_DM) == STD_ON */
 #if (COM_RX_INVALID) == STD_ON
-            if (Com_RxInvalid[id].Action != COM_INVALID_NONE &&
-                Com_RxInvalid[id].Action != Com_RxInvalid[first].Action) {
+            if ((Com_RxInvalid[id].Action != COM_INVALID_NONE) &&
+                (Com_RxInvalid[id].Action != Com_RxInvalid[first].Action)) {
                 return FALSE;
             }
 #endif /* (COM_RX_INVALID) == STD_ON */
@@ -335,8 +336,8 @@ static inline boolean Com_ValidateRxMembers(const Com_IPduConfigType *ipdu,
             }
 #endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
         }
-        if (!Com_ValidateArrayLayout(group, g + 1u <= COM_RX_SHADOW_COUNT, bits,
-                                     occupied, ipdu->Length)) {
+        if (!Com_ValidateArrayLayout(group, (g + 1u) <= COM_RX_SHADOW_COUNT,
+                                     bits, occupied, ipdu->Length)) {
             return FALSE;
         }
     }
@@ -356,7 +357,7 @@ typedef struct
 static inline uint32 Com_RxStorageBytes(uint32 ref,
                                         Com_SignalProcessingType processing)
 {
-    const uint8 copies = processing == COM_DEFERRED ? 2u : 1u;
+    const uint8 copies = (processing == COM_DEFERRED) ? 2u : 1u;
 #if COM_RX_SIGNAL_GROUP_COUNT > 0u
     const uint16 index =
         Com_GroupForRef(Com_RxSignalGroups, COM_RX_SIGNAL_GROUP_COUNT, ref);
@@ -364,12 +365,12 @@ static inline uint32 Com_RxStorageBytes(uint32 ref,
         const Com_SignalGroupConfigType *group =
             &Com_RxSignalGroups[index - 1u];
         const uint32 length = group->ArrayLength;
-        return group->FirstRef == ref ? copies * length : 0u;
+        return (group->FirstRef == ref) ? (copies * length) : 0u;
     }
 #endif /* COM_RX_SIGNAL_GROUP_COUNT > 0u */
     const Com_ArrayConfigType *array =
         Com_RxSignalConfigs[Com_RxSignalRefs[ref]].Array;
-    return array == NULL_PTR ? 0u : copies * array->Length;
+    return (array == NULL_PTR) ? 0u : (copies * array->Length);
 }
 
 /**
@@ -390,20 +391,20 @@ static inline boolean Com_ValidateRxIPdu(const Com_RxIPduConfigType *config,
     boolean monitored = FALSE;
 #endif /* (COM_RX_DM) == STD_ON */
 
-    if ((config->SignalProcessing != COM_IMMEDIATE &&
-         config->SignalProcessing != COM_DEFERRED) ||
-        ipdu->Length == 0u || ipdu->Length > COM_MAX_IPDU_LENGTH ||
-        ipdu->SignalCount == 0u || ipdu->FirstRef >= Com_RxSignalCount ||
-        ipdu->SignalCount > Com_RxSignalCount - ipdu->FirstRef) {
+    if (((config->SignalProcessing != COM_IMMEDIATE) &&
+         (config->SignalProcessing != COM_DEFERRED)) ||
+        (ipdu->Length == 0u) || (ipdu->Length > COM_MAX_IPDU_LENGTH) ||
+        (ipdu->SignalCount == 0u) || (ipdu->FirstRef >= Com_RxSignalCount) ||
+        (ipdu->SignalCount > (Com_RxSignalCount - ipdu->FirstRef))) {
         return FALSE;
     }
 
-    const PduLengthType limit = length < ipdu->Length ? length : ipdu->Length;
+    const PduLengthType limit = (length < ipdu->Length) ? length : ipdu->Length;
 
     for (uint32 i = 0u; i < ipdu->SignalCount; ++i) {
         const Com_SignalIdType id = Com_RxSignalRefs[ipdu->FirstRef + i];
 
-        if (id >= Com_RxSignalCount || state->Assigned[id]) {
+        if ((id >= Com_RxSignalCount) || state->Assigned[id]) {
             return FALSE;
         }
 
@@ -426,17 +427,17 @@ static inline boolean Com_ValidateRxIPdu(const Com_RxIPduConfigType *config,
         if (!Com_ValidateRxPolicy(id, ipdu->Length, occupied)) {
             return FALSE;
         }
-        monitored = monitored || Com_RxPolicies[id].TimeoutTicks != 0u;
+        monitored = monitored || (Com_RxPolicies[id].TimeoutTicks != 0u);
 #endif /* (COM_RX_DM) == STD_ON */
 #if COM_RX_ACK_CALLBACK_COUNT > 0u
         if (Com_RxAcks[id].Notify &&
-            Com_RxAcks[id].CallbackIndex >= COM_RX_ACK_CALLBACK_COUNT) {
+            (Com_RxAcks[id].CallbackIndex >= COM_RX_ACK_CALLBACK_COUNT)) {
             return FALSE;
         }
 #endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
         const uint32 bytes =
             Com_RxStorageBytes(ipdu->FirstRef + i, config->SignalProcessing);
-        if (bytes > COM_RX_ARRAY_BYTES - state->ArrayBytes) {
+        if (bytes > (COM_RX_ARRAY_BYTES - state->ArrayBytes)) {
             return FALSE;
         }
         state->ArrayBytes += bytes;

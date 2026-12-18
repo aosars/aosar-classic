@@ -45,7 +45,7 @@ static uint8 CanSM_FindTransceiver(uint8 id, CanSM_NetworkType **net)
     for (uint32 i = 0u; i < CANSM_NETWORK_COUNT; ++i) {
         const CanSM_TransceiverConfigType *trcv =
             CanSM_NetworkConfigs[i].Transceiver;
-        if (trcv != NULL_PTR && trcv->Id == id) {
+        if ((trcv != NULL_PTR) && (trcv->Id == id)) {
             *net = &CanSM_Networks[i];
             return 0u;
         }
@@ -62,11 +62,11 @@ void CanSM_TransceiverModeIndication(uint8 TransceiverId,
         if (net->TrcvRequest.Attempts == 0u) {
             return;
         }
-        if ((TransceiverMode == CANTRCV_TRCVMODE_NORMAL &&
-             (net->Phase == CANSM_UP_NORMAL ||
-              net->Phase == CANSM_DOWN_NORMAL)) ||
-            (TransceiverMode == CANTRCV_TRCVMODE_STANDBY &&
-             net->Phase == CANSM_DOWN_STANDBY)) {
+        if (((TransceiverMode == CANTRCV_TRCVMODE_NORMAL) &&
+             ((net->Phase == CANSM_UP_NORMAL) ||
+              (net->Phase == CANSM_DOWN_NORMAL))) ||
+            ((TransceiverMode == CANTRCV_TRCVMODE_STANDBY) &&
+             (net->Phase == CANSM_DOWN_STANDBY))) {
             net->TrcvIndicated = TRUE;
         }
     } else {
@@ -79,7 +79,8 @@ void CanSM_ClearTrcvWufFlagIndication(uint8 Transceiver)
     CanSM_NetworkType *net;
     const uint8 error = CanSM_FindTransceiver(Transceiver, &net);
     if (error == 0u) {
-        if (net->Phase == CANSM_CLEAR_WUF && net->TrcvRequest.Attempts != 0u) {
+        if ((net->Phase == CANSM_CLEAR_WUF) &&
+            (net->TrcvRequest.Attempts != 0u)) {
             net->TrcvIndicated = TRUE;
         }
     } else {
@@ -92,9 +93,9 @@ void CanSM_CheckTransceiverWakeFlagIndication(uint8 Transceiver)
     CanSM_NetworkType *net;
     const uint8 error = CanSM_FindTransceiver(Transceiver, &net);
     if (error == 0u) {
-        if (net->TrcvRequest.Attempts != 0u &&
-            (net->Phase == CANSM_CHECK_SLEEP ||
-             net->Phase == CANSM_CHECK_TIMEOUT)) {
+        if ((net->TrcvRequest.Attempts != 0u) &&
+            ((net->Phase == CANSM_CHECK_SLEEP) ||
+             (net->Phase == CANSM_CHECK_TIMEOUT))) {
             net->TrcvIndicated = TRUE;
         }
     } else {

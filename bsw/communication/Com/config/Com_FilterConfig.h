@@ -62,7 +62,7 @@ typedef struct
  */
 static inline boolean Com_FilterParameterFits(sint64 parameter)
 {
-    return parameter >= INT32_MIN && parameter <= (sint64)UINT32_MAX;
+    return (parameter >= INT32_MIN) && (parameter <= (sint64)UINT32_MAX);
 }
 
 /**
@@ -93,18 +93,18 @@ static inline boolean Com_ValidateFilter(const Com_SignalConfigType *signal,
 {
     /* SWS_Com_CONSTR_00380 permits only value-independent filters. */
     if ((Com_IsFloat(signal->Type) || Com_IsArray(signal->Type)) &&
-        filter->Algorithm != COM_FILTER_ALWAYS &&
-        filter->Algorithm != COM_FILTER_NEVER &&
-        filter->Algorithm != COM_FILTER_ONE_EVERY_N) {
+        (filter->Algorithm != COM_FILTER_ALWAYS) &&
+        (filter->Algorithm != COM_FILTER_NEVER) &&
+        (filter->Algorithm != COM_FILTER_ONE_EVERY_N)) {
         return FALSE;
     }
     /* Zero is valid for masks and limits. Reject only nonzero unused fields. */
     const boolean hasMasked =
-        filter->Params.Masked.Mask != 0 || filter->Params.Masked.X != 0;
+        (filter->Params.Masked.Mask != 0) || (filter->Params.Masked.X != 0);
     const boolean hasRange =
-        filter->Params.Range.Min != 0 || filter->Params.Range.Max != 0;
-    const boolean hasSampling = filter->Params.EveryN.Period != 0u ||
-                                filter->Params.EveryN.Offset != 0u;
+        (filter->Params.Range.Min != 0) || (filter->Params.Range.Max != 0);
+    const boolean hasSampling = (filter->Params.EveryN.Period != 0u) ||
+                                (filter->Params.EveryN.Offset != 0u);
     switch (filter->Algorithm) {
     case COM_FILTER_ALWAYS:
     case COM_FILTER_NEVER:
@@ -115,25 +115,26 @@ static inline boolean Com_ValidateFilter(const Com_SignalConfigType *signal,
                Com_FilterParameterFits(filter->Params.Masked.Mask) &&
                Com_FilterParameterFits(filter->Params.Masked.X);
     case COM_FILTER_MASKED_NEW_DIFFERS_MASKED_OLD:
-        return !hasRange && !hasSampling && filter->Params.Masked.X == 0 &&
+        return !hasRange && !hasSampling && (filter->Params.Masked.X == 0) &&
                Com_FilterParameterFits(filter->Params.Masked.Mask);
     case COM_FILTER_NEW_IS_WITHIN:
     case COM_FILTER_NEW_IS_OUTSIDE: {
         /* SWS_Com_CONSTR_00439 excludes both range filters for BOOLEAN. */
-        if (signal->Type == COM_BOOLEAN || hasMasked || hasSampling) {
+        if ((signal->Type == COM_BOOLEAN) || hasMasked || hasSampling) {
             return FALSE;
         }
         const uint64 mask = Com_FilterMask(signal, transmit);
         const sint64 min = filter->Params.Range.Min;
         const sint64 max = filter->Params.Range.Max;
         return Com_FilterParameterFits(min) && Com_FilterParameterFits(max) &&
-               Com_FilterOrderKey(signal, (uint64)min, mask) <=
-                   Com_FilterOrderKey(signal, (uint64)max, mask);
+               (Com_FilterOrderKey(signal, (uint64)min, mask) <=
+                Com_FilterOrderKey(signal, (uint64)max, mask));
     }
     case COM_FILTER_ONE_EVERY_N:
         /* ECUC_Com_00312, SWS_Com_CONSTR_00535. */
-        return !hasMasked && !hasRange && filter->Params.EveryN.Period >= 2u &&
-               filter->Params.EveryN.Offset < filter->Params.EveryN.Period;
+        return !hasMasked && !hasRange &&
+               (filter->Params.EveryN.Period >= 2u) &&
+               (filter->Params.EveryN.Offset < filter->Params.EveryN.Period);
     default:
         return FALSE;
     }
