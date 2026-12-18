@@ -9,7 +9,7 @@
 #include "OsekNm.h"
 #include "Nm_Cfg.h"
 
-#if NM_BUSNM_OSEKNM_ENABLED == STD_ON
+#if (NM_BUSNM_OSEKNM_ENABLED) == STD_ON
 #include "SchM_OsekNm.h"
 #include "LSduR_OsekNm.h"
 #include "Nm.h"
@@ -66,7 +66,7 @@ void OsekNm_Init(void)
 {
     for (uint32 i = 0u; i < NM_CHANNEL_COUNT; ++i) {
         if (Nm_Channels[i].Bus == NM_BUSNM_GENERICNM &&
-            Nm_ValidChannel(&Nm_Channels[i])) {
+            Nm_ValidOsekNmParameters(&Nm_Channels[i])) {
             OsekNm_Channels[i] =
                 (OsekNm_RuntimeType){ .State = NM_STATE_BUS_SLEEP };
         }
@@ -358,4 +358,4 @@ void OsekNm_MainFunction(void)
 
 #define OSEKNM_STOP_SEC_CODE
 #include "OsekNm_MemMap.h" /* IWYU pragma: keep */
-#endif                     /* NM_BUSNM_OSEKNM_ENABLED == STD_ON */
+#endif                     /* (NM_BUSNM_OSEKNM_ENABLED) == STD_ON */

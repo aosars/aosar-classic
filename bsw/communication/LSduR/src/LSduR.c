@@ -138,16 +138,16 @@ void LSduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
 #if LSDUR_NM_ROUTE_COUNT > 0u
     if (RxPduId >= LSduR_RxDestinationCount) {
         const PduIdType id = (PduIdType)(RxPduId - LSduR_RxDestinationCount);
-#if NM_BUSNM_CANNM_ENABLED == STD_ON
+#if (NM_BUSNM_CANNM_ENABLED) == STD_ON
         if (LSduR_NmRoutes[id].Bus == NM_BUSNM_CANNM) {
             CanNm_RxIndication(id, PduInfoPtr);
         }
-#endif /* NM_BUSNM_CANNM_ENABLED == STD_ON */
-#if NM_BUSNM_OSEKNM_ENABLED == STD_ON
+#endif /* (NM_BUSNM_CANNM_ENABLED) == STD_ON */
+#if (NM_BUSNM_OSEKNM_ENABLED) == STD_ON
         if (LSduR_NmRoutes[id].Bus == NM_BUSNM_GENERICNM) {
             OsekNm_RxIndication(id, PduInfoPtr);
         }
-#endif /* NM_BUSNM_OSEKNM_ENABLED == STD_ON */
+#endif /* (NM_BUSNM_OSEKNM_ENABLED) == STD_ON */
         return;
     }
 #endif /* LSDUR_NM_ROUTE_COUNT > 0u */
