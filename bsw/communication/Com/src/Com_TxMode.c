@@ -155,20 +155,29 @@ void Com_StartTxMode(PduIdType id, boolean initialize)
             Com_TxFilters[index].Occurrence = 0u;
             Com_TxConditions[index] =
                 signal->Filter->Params.EveryN.Offset == 0u;
-        } else if (initialize) {
+        } else {
+#if COM_IPDU_GROUP_COUNT > 0u
+            if (!initialize) {
+                /* Reuse the last result without consuming a sample. */
+                continue;
+            }
+#endif /* COM_IPDU_GROUP_COUNT > 0u */
             Com_TxFilters[index].Change.OldValue = signal->Layout.InitialValue;
             Com_TxFilters[index].Change.TimedOut = FALSE;
             Com_UpdateCondition(index, &buffer->Image);
-        } else {
-            /* Reuse the last filter result without consuming a sample. */
         }
     }
     /* A preserving restart resumes the previous phase if still applicable
      * (SWS_Com_00222, SWS_Com_00223, SWS_Com_00229). */
     const Com_TxModeConfigType *mode = Com_SelectTxMode(ipdu);
+#if COM_IPDU_GROUP_COUNT > 0u
     if (initialize || mode != buffer->Mode) {
         Com_ApplyTxMode(id, mode, COM_TX_MODE_START);
     }
+#else
+    (void)initialize;
+    Com_ApplyTxMode(id, mode, COM_TX_MODE_START);
+#endif /* COM_IPDU_GROUP_COUNT > 0u */
     if (Com_TxActive(buffer) && Com_NoneOnly(ipdu) &&
         ipdu->TimeoutTicks != 0u) {
         /* No local submission can start this timer (SWS_Com_00696). */
@@ -200,7 +209,7 @@ void Com_SwitchIpduTxMode(PduIdType PduId, boolean Mode)
 }
 
 /* Called once per standalone write or group commit while holding TxIPdu. */
-boolean Com_RequestTx(uint32 index)
+uint8 Com_RequestTx(uint32 index)
 {
     const Com_TxSignalConfigType *signal = &Com_TxSignalConfigs[index];
     const PduIdType id = Com_TxOwners[index];
@@ -211,14 +220,17 @@ boolean Com_RequestTx(uint32 index)
         const uint32 bit = signal->UpdateBitPosition;
         buffer->Image.Data[bit / 8u] |= Com_BitMask(bit);
     }
+#if COM_IPDU_GROUP_COUNT > 0u
+    /* A stopped write changes only the buffered value (SWS_Com_00334). */
     if (!Com_TxActive(buffer)) {
-        return FALSE;
+        return COM_SERVICE_NOT_AVAILABLE;
     }
+#endif /* COM_IPDU_GROUP_COUNT > 0u */
     const Com_TxModeConfigType *mode = Com_SelectTxMode(&Com_TxIPdus[id]);
     if (mode != buffer->Mode) {
         Com_ApplyTxMode(id, mode, COM_TX_MODE_UPDATE);
         if (mode->Mode == COM_DIRECT) {
-            return TRUE; /* Entering DIRECT already queued this event. */
+            return E_OK; /* Entering DIRECT already queued this event. */
         }
     }
     /* PENDING preserves earlier event requests (SWS_Com_00625, SWS_Com_00741). */
@@ -226,7 +238,7 @@ boolean Com_RequestTx(uint32 index)
         signal->TransferProperty == COM_TRIGGERED) {
         Com_QueueTxEvent(id);
     }
-    return TRUE;
+    return E_OK;
 }
 
 #define COM_STOP_SEC_CODE

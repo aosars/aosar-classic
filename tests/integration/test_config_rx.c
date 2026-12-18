@@ -159,6 +159,7 @@ static void test_configured_routes(void)
 #if defined(TEST_HOST_THREE) && COM_RX_FILTER == STD_ON
             /* The optional host-three filters reject all ones here. */
             if (id == ComConf_ComSignal_BatteryState ||
+                id == ComConf_ComSignal_BatteryByte ||
                 id == ComConf_ComSignal_FdStatusByte ||
                 id == ComConf_ComSignal_FdRaw ||
                 id == ComConf_ComSignal_FdBalance ||

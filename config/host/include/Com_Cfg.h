@@ -57,6 +57,7 @@
 #define COM_RX_MAX_GROUP_SIGNALS          1u
 
 /** @brief Signal storage and application handles. */
+#define COM_RX_ARRAY_STORAGE         STD_OFF
 #define COM_RX_ARRAY_BYTES           0u
 #define COM_RX_SIGNAL_COUNT          2u
 #define ComConf_ComSignal_StatusByte 0u

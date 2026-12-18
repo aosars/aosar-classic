@@ -244,8 +244,13 @@ static inline boolean Com_NoneOnly(const Com_TxIPduConfigType *ipdu)
 /** @brief Evaluate a committed signal under TxIPdu. */
 void Com_UpdateCondition(uint32 index, const Com_ImageType *image);
 
-/** @brief Apply the transfer policy once for the entire update under TxIPdu. */
-boolean Com_RequestTx(uint32 index);
+/**
+ * @brief Apply the transfer policy once per committed update under TxIPdu.
+ * @param[in] index Validated local index of the first committed Tx signal.
+ * @retval E_OK The I-PDU is active, regardless of its transfer policy.
+ * @retval COM_SERVICE_NOT_AVAILABLE The stopped I-PDU retains the update.
+ */
+uint8 Com_RequestTx(uint32 index);
 
 /** @brief Select the starting mode from the committed data under TxIPdu. */
 void Com_StartTxMode(PduIdType id, boolean initialize);

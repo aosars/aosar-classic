@@ -146,7 +146,9 @@ For `COM_UINT8_N`, `Array.Length` maps to `ComSignalLength` in bytes.
 Use `COM_ARRAY_VALUE` with a `uint8` array of exactly that length.
 Omitted initial and substitute values default to zero. Invalidation
 requires explicit bytes. Size `COM_RX_ARRAY_BYTES` for one copy per
-immediate array and two per deferred array.
+immediate array and two per deferred array. The budget may use enum
+constants. Only a zero budget permits `COM_RX_ARRAY_STORAGE` to be set to
+`STD_OFF` to omit offset setup and deferred array publication.
 
 For `COM_UINT8_DYN`, reserve the maximum `Array.Length` for each copy.
 Place one byte-aligned `COM_OPAQUE` tail after all fields and update bits.

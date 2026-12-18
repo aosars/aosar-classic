@@ -33,6 +33,18 @@
 #define COM_SID_RECEIVE_DYN_SIGNAL         0x22u
 #define COM_SID_RX_INDICATION              0x42u
 
+/* A byte budget may contain enum constants. Only an explicit switch
+ * permits the preprocessor to omit array storage operations. */
+#ifndef COM_RX_ARRAY_STORAGE
+#define COM_RX_ARRAY_STORAGE STD_ON
+#endif /* !defined(COM_RX_ARRAY_STORAGE) */
+#if COM_RX_ARRAY_STORAGE == STD_OFF
+_Static_assert(COM_RX_ARRAY_BYTES == 0u,
+               "Disabled Com Rx storage requires zero bytes");
+#elif COM_RX_ARRAY_STORAGE != STD_ON
+#error "Invalid Com Rx array storage switch"
+#endif /* COM_RX_ARRAY_STORAGE == STD_OFF */
+
 #if COM_RX_DM == STD_ON
 /** @brief Shared deadline for the signals without an update bit. */
 typedef struct
@@ -93,8 +105,9 @@ static uint16 Com_RxGroupOf[COM_RX_SIGNAL_COUNT];
 #if COM_RX_SHADOW_COUNT > 0u
 static Com_ImageType Com_RxShadows[COM_RX_SHADOW_COUNT];
 #endif /* COM_RX_SHADOW_COUNT > 0u */
-/* C11 requires a nonzero bound even in scalar-only configurations. */
-static uint8 Com_RxArrays[COM_RX_ARRAY_BYTES > 0u ? COM_RX_ARRAY_BYTES : 1u];
+/* One byte outside the validated budget keeps the C array valid even
+ * for an ECU with zero capacity and empty fixed arrays. */
+static uint8 Com_RxArrays[COM_RX_ARRAY_BYTES + 1u];
 #if COM_RX_FILTER == STD_ON
 static Com_FilterStateType Com_FilterState[COM_RX_SIGNAL_COUNT];
 #endif /* COM_RX_FILTER == STD_ON */
@@ -219,10 +232,16 @@ static Com_RxSampleType Com_ConfiguredRxValue(Com_SignalIdType id,
     if (substitute) {
         value.Scalar = Com_RxPolicies[id].SubstituteValue;
     }
+#else
+    (void)substitute;
 #endif /* COM_RX_DM == STD_ON */
     const Com_ArrayConfigType *array = signal->Array;
     if (array != NULL_PTR) {
+#if COM_RX_DM == STD_ON
         value.Array = substitute ? array->Substitute : array->Initial;
+#else
+        value.Array = array->Initial;
+#endif /* COM_RX_DM == STD_ON */
         if (signal->Type == COM_UINT8_N) {
             value.Array.Length = array->Length;
         }
@@ -313,26 +332,31 @@ static uint32 Com_RxMemberCount(Com_SignalIdType id)
  * passing value only when data is reset (SWS_Com_00787, SWS_Com_00222). */
 static void Com_StartRxSignal(Com_SignalIdType id, boolean initialize)
 {
-    if (initialize) {
-        Com_ResetRxValue(id, FALSE);
-#if COM_RX_SHADOW_COUNT > 0u
-        const uint16 group = Com_RxGroupOf[id];
-        if (group != 0u && group <= COM_RX_SHADOW_COUNT) {
-            Com_SnapshotMember(&Com_RxShadows[group - 1u], id);
-        }
-#endif /* COM_RX_SHADOW_COUNT > 0u */
-    }
 #if COM_RX_FILTER == STD_ON
     const Com_FilterAlgorithmType algorithm = Com_RxFilters[id].Algorithm;
     if (algorithm == COM_FILTER_ONE_EVERY_N) {
         Com_FilterState[id].Occurrence = 0u;
-    } else if (initialize &&
-               algorithm == COM_FILTER_MASKED_NEW_DIFFERS_MASKED_OLD) {
+    }
+#endif /* COM_RX_FILTER == STD_ON */
+#if COM_IPDU_GROUP_COUNT > 0u
+    if (!initialize) {
+        return;
+    }
+#else
+    (void)initialize;
+#endif /* COM_IPDU_GROUP_COUNT > 0u */
+    Com_ResetRxValue(id, FALSE);
+#if COM_RX_SHADOW_COUNT > 0u
+    const uint16 group = Com_RxGroupOf[id];
+    if (group != 0u && group <= COM_RX_SHADOW_COUNT) {
+        Com_SnapshotMember(&Com_RxShadows[group - 1u], id);
+    }
+#endif /* COM_RX_SHADOW_COUNT > 0u */
+#if COM_RX_FILTER == STD_ON
+    if (algorithm == COM_FILTER_MASKED_NEW_DIFFERS_MASKED_OLD) {
         Com_FilterState[id].Change.OldValue =
             Com_RxSignalConfigs[id].InitialValue;
         Com_FilterState[id].Change.TimedOut = FALSE;
-    } else {
-        /* Stateless filters and retained samples need no reset. */
     }
 #endif /* COM_RX_FILTER == STD_ON */
 }
@@ -345,13 +369,13 @@ boolean Com_InitRx(void)
         return FALSE;
     }
     for (uint32 i = 0u; i < Com_RxIPduCount; ++i) {
-#if COM_RX_ARRAY_BYTES > 0u
+#if COM_RX_ARRAY_STORAGE == STD_ON
         uint32 offset = state.ArrayBytes;
-#endif /* COM_RX_ARRAY_BYTES > 0u */
+#endif /* COM_RX_ARRAY_STORAGE == STD_ON */
         if (!Com_ValidateRxIPdu(&Com_RxIPdus[i], COM_MAX_IPDU_LENGTH, &state)) {
             return FALSE;
         }
-#if COM_IPDU_GROUP_COUNT > 0u || COM_RX_ARRAY_BYTES > 0u || \
+#if COM_IPDU_GROUP_COUNT > 0u || COM_RX_ARRAY_STORAGE == STD_ON || \
     COM_RX_SIGNAL_GROUP_COUNT > 0u
         const Com_IPduConfigType *layout = &Com_RxIPdus[i].Layout;
         for (uint32 j = 0u; j < layout->SignalCount; ++j) {
@@ -364,14 +388,14 @@ boolean Com_InitRx(void)
 #if COM_IPDU_GROUP_COUNT > 0u
             Com_RxOwners[id] = (PduIdType)i;
 #endif /* COM_IPDU_GROUP_COUNT > 0u */
-#if COM_RX_ARRAY_BYTES > 0u
+#if COM_RX_ARRAY_STORAGE == STD_ON
             const uint32 bytes = Com_RxStorageBytes(
                 layout->FirstRef + j, Com_RxIPdus[i].SignalProcessing);
             if (bytes != 0u) {
                 Com_RxSignals[id].Array.Offset = offset;
                 offset += bytes;
             }
-#endif /* COM_RX_ARRAY_BYTES > 0u */
+#endif /* COM_RX_ARRAY_STORAGE == STD_ON */
         }
 #endif /* Com Rx groups or array storage configured */
     }
@@ -473,13 +497,30 @@ static void Com_NotifyRxInvalid(Com_SignalIdType id, uint32 count)
 #endif /* COM_RX_INV_CALLBACK_COUNT > 0u */
 
 #if COM_RX_FILTER == STD_ON
-/* Evaluate every eligible reception under RxSignal, including successive
- * deferred samples in one tick (SWS_Com_00302, SWS_Com_00303). */
-static boolean Com_PassesRxFilter(Com_SignalIdType id,
-                                  Com_SignalValueType value)
+/* Evaluate all members under RxSignal, even after a miss or another
+ * deferred sample in this tick (SWS_Com_00302, SWS_Com_00303). */
+static boolean Com_PassesRxFilters(const Com_SignalIdType *members,
+                                   uint32 count, const Com_RxSampleType *values,
+                                   boolean invalid)
 {
-    return Com_EvaluateFilter(&Com_RxSignalConfigs[id], &Com_RxFilters[id],
-                              &Com_FilterState[id], value, FALSE);
+#if COM_RX_INV_CALLBACK_COUNT > 0u
+    /* NOTIFY skips filtering but refreshes the deadline (SWS_Com_00680). */
+    if (invalid) {
+        return TRUE;
+    }
+#else
+    (void)invalid;
+#endif /* COM_RX_INV_CALLBACK_COUNT > 0u */
+    boolean accepted = TRUE;
+    for (uint32 i = 0u; i < count; ++i) {
+        const Com_SignalIdType id = members[i];
+        if (!Com_EvaluateFilter(&Com_RxSignalConfigs[id], &Com_RxFilters[id],
+                                &Com_FilterState[id], values[i].Scalar,
+                                FALSE)) {
+            accepted = FALSE;
+        }
+    }
+    return accepted;
 }
 #endif /* COM_RX_FILTER == STD_ON */
 
@@ -565,22 +606,38 @@ static boolean Com_DecodeMembers(const Com_SignalIdType *members, uint32 count,
 static void Com_StoreRxMembers(const Com_SignalIdType *members, uint32 count,
                                const Com_RxSampleType *values,
                                const PduInfoType *pdu, boolean deferred,
-                               boolean replace)
+                               boolean invalid, boolean replace)
 {
+#if COM_RX_INV_CALLBACK_COUNT > 0u
+    /* REPLACE already supplied the initial values. Only NOTIFY suppresses
+     * storage, preserving any pending valid sample (SWS_Com_00680). */
+    if (invalid) {
+        Com_DeferredSignalType *sample = &Com_Deferred[members[0]];
+        if (deferred && sample->Invalid < UINT32_MAX) {
+            ++sample->Invalid;
+        }
+        return;
+    }
+#else
+    (void)invalid;
+#endif /* COM_RX_INV_CALLBACK_COUNT > 0u */
 #if COM_RX_SIGNAL_GROUP_COUNT > COM_RX_SHADOW_COUNT
     const Com_SignalIdType id = members[0];
     const Com_SignalGroupConfigType *array = Com_RxArrayGroup(id);
     if (array != NULL_PTR) {
         uint8 *dest = Com_RxGroupData(array, deferred);
-        if (replace) {
-            Com_LoadRxGroup(array, dest, FALSE);
-        } else {
-            memcpy(dest, &pdu->SduDataPtr[array->ArrayStart],
-                   array->ArrayLength);
-        }
         if (deferred) {
             Com_MarkRxPending(&Com_Deferred[id]);
         }
+#if COM_RX_INVALID == STD_ON
+        if (replace) {
+            Com_LoadRxGroup(array, dest, FALSE);
+            return;
+        }
+#else
+        (void)replace;
+#endif /* COM_RX_INVALID == STD_ON */
+        memcpy(dest, &pdu->SduDataPtr[array->ArrayStart], array->ArrayLength);
         return;
     }
 #else
@@ -660,20 +717,10 @@ void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
         }
 #endif /* COM_IPDU_GROUP_COUNT > 0u */
 #if COM_RX_FILTER == STD_ON
-        /* NOTIFY skips the filter. A miss preserves both the independent
-         * deadline and any queued sample (SWS_Com_00680, SWS_Com_00396). */
-        if (!invalid) {
-            boolean accepted = TRUE;
-            for (uint32 j = 0u; j < count; ++j) {
-                /* Evaluate each occurrence even after another filter misses. */
-                if (!Com_PassesRxFilter(members[j], values[j].Scalar)) {
-                    accepted = FALSE;
-                }
-            }
-            if (!accepted) {
-                SchM_Exit_Com_RxSignal();
-                continue;
-            }
+        /* A miss preserves the deadline and queued sample (SWS_Com_00396). */
+        if (!Com_PassesRxFilters(members, count, values, invalid)) {
+            SchM_Exit_Com_RxSignal();
+            continue;
         }
 #endif /* COM_RX_FILTER == STD_ON */
 #if COM_RX_DM == STD_ON
@@ -683,15 +730,8 @@ void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
             Com_SignalTicks[id] = policy->TimeoutTicks;
         }
 #endif /* COM_RX_DM == STD_ON */
-        if (!invalid) {
-            Com_StoreRxMembers(members, count, values, PduInfoPtr, deferred,
-                               replace);
-        }
-#if COM_RX_INV_CALLBACK_COUNT > 0u
-        if (deferred && invalid && Com_Deferred[id].Invalid < UINT32_MAX) {
-            ++Com_Deferred[id].Invalid;
-        }
-#endif /* COM_RX_INV_CALLBACK_COUNT > 0u */
+        Com_StoreRxMembers(members, count, values, PduInfoPtr, deferred,
+                           invalid, replace);
         SchM_Exit_Com_RxSignal();
 #if COM_RX_INV_CALLBACK_COUNT > 0u
         if (!deferred && invalid) {
@@ -712,13 +752,16 @@ void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
     }
 }
 
-static boolean Com_RxActive(Com_SignalIdType id)
+/* Capture the service result under RxSignal, even for a stopped read. */
+static uint8 Com_RxStatus(Com_SignalIdType id)
 {
 #if COM_IPDU_GROUP_COUNT > 0u
-    return Com_RxActiveGroups[Com_RxOwners[id]] != 0u;
+    return Com_RxActiveGroups[Com_RxOwners[id]] != 0u
+               ? E_OK
+               : COM_SERVICE_NOT_AVAILABLE;
 #else
     (void)id;
-    return TRUE;
+    return E_OK;
 #endif /* COM_IPDU_GROUP_COUNT > 0u */
 }
 
@@ -736,12 +779,12 @@ uint8 Com_ReceiveSignalGroup(Com_SignalGroupIdType SignalGroupId)
 
         /* Stopped groups also refresh the snapshot (SWS_Com_00461). */
         SchM_Enter_Com_RxSignal();
-        const boolean active = Com_RxActive(members[0]);
+        const uint8 status = Com_RxStatus(members[0]);
         for (uint32 i = 0u; i < group->SignalCount; ++i) {
             Com_SnapshotMember(&Com_RxShadows[SignalGroupId], members[i]);
         }
         SchM_Exit_Com_RxSignal();
-        return active ? E_OK : COM_SERVICE_NOT_AVAILABLE;
+        return status;
     }
 #else
     (void)SignalGroupId;
@@ -768,11 +811,11 @@ uint8 Com_ReceiveSignalGroupArray(Com_SignalGroupIdType SignalGroupId,
         const Com_SignalGroupConfigType *group =
             &Com_RxSignalGroups[SignalGroupId];
         SchM_Enter_Com_RxSignal();
-        const boolean active = Com_RxActive(Com_RxSignalRefs[group->FirstRef]);
+        const uint8 status = Com_RxStatus(Com_RxSignalRefs[group->FirstRef]);
         memcpy(SignalGroupArrayPtr, Com_RxGroupData(group, FALSE),
                group->ArrayLength);
         SchM_Exit_Com_RxSignal();
-        return active ? E_OK : COM_SERVICE_NOT_AVAILABLE;
+        return status;
     }
 #else
     (void)SignalGroupId;
@@ -811,22 +854,24 @@ static uint8 Com_ReadSignal(Com_SignalIdType id, void *data, uint32 *length,
      * Its byte view needs no stronger alignment than the caller provides. */
     uint8 *dest = data;
     SchM_Enter_Com_RxSignal();
-    const boolean active = Com_RxActive(id);
+    const uint8 status = Com_RxStatus(id);
     const Com_SignalConfigType *signal = &Com_RxSignalConfigs[id];
 #if COM_RX_SHADOW_COUNT > 0u
     const uint16 group = Com_RxGroupOf[id];
     const Com_ImageType *shadow =
         group == 0u ? NULL_PTR : &Com_RxShadows[group - 1u];
-#else
-    const Com_ImageType *shadow = NULL_PTR;
 #endif /* COM_RX_SHADOW_COUNT > 0u */
     if (signal->Array != NULL_PTR) {
         const Com_RxStorageType *source = &Com_RxSignals[id];
+#if COM_RX_SHADOW_COUNT > 0u
         const uint32 start = Com_StartByte(signal);
         const uint32 size =
             shadow == NULL_PTR
                 ? source->Array.Length
                 : (dynamic ? shadow->Length - start : signal->Array->Length);
+#else
+        const uint32 size = source->Array.Length;
+#endif /* COM_RX_SHADOW_COUNT > 0u */
         if (dynamic) {
             const uint32 capacity = *length;
             *length = size;
@@ -836,17 +881,25 @@ static uint8 Com_ReadSignal(Com_SignalIdType id, void *data, uint32 *length,
             }
         }
         if (size != 0u) {
+#if COM_RX_SHADOW_COUNT > 0u
             const uint8 *bytes = shadow == NULL_PTR
                                      ? &Com_RxArrays[source->Array.Offset]
                                      : &shadow->Data[start];
+#else
+            const uint8 *bytes = &Com_RxArrays[source->Array.Offset];
+#endif /* COM_RX_SHADOW_COUNT > 0u */
             memcpy(dest, bytes, size);
         }
         SchM_Exit_Com_RxSignal();
-        return active ? E_OK : COM_SERVICE_NOT_AVAILABLE;
+        return status;
     }
+#if COM_RX_SHADOW_COUNT > 0u
     const Com_SignalValueType value =
         shadow == NULL_PTR ? Com_RxSignals[id].Scalar
                            : Com_UnpackSignal(signal, shadow->Data);
+#else
+    const Com_SignalValueType value = Com_RxSignals[id].Scalar;
+#endif /* COM_RX_SHADOW_COUNT > 0u */
     SchM_Exit_Com_RxSignal();
 
     switch (Com_RxSignalConfigs[id].Type) {
@@ -885,7 +938,7 @@ static uint8 Com_ReadSignal(Com_SignalIdType id, void *data, uint32 *length,
         return COM_SERVICE_NOT_AVAILABLE;
     }
     /* Stopped reads still supply the last or initial data (Table 7.3). */
-    return active ? E_OK : COM_SERVICE_NOT_AVAILABLE;
+    return status;
 }
 
 uint8 Com_ReceiveSignal(Com_SignalIdType SignalId, void *SignalDataPtr)
@@ -989,15 +1042,19 @@ static void Com_PublishDeferredRx(void)
             if (array == NULL_PTR) {
                 Com_RxSignals[id].Scalar = sample->Value.Scalar;
             }
-#if COM_RX_ARRAY_BYTES > 0u
+#if COM_RX_ARRAY_STORAGE == STD_ON
             else {
-                const uint32 offset =
-                    Com_RxSignals[id].Array.Offset + array->Length;
-                const Com_ArrayValueType value = { &Com_RxArrays[offset],
-                                                   sample->Value.Length };
-                Com_SetRxValue(id, 0u, value);
+                /* The staged bytes follow the full published slot, even
+                 * when the new dynamic value occupies only part of it. */
+                const uint32 offset = Com_RxSignals[id].Array.Offset;
+                const uint32 length = sample->Value.Length;
+                if (length != 0u) {
+                    memmove(&Com_RxArrays[offset],
+                            &Com_RxArrays[offset + array->Length], length);
+                }
+                Com_RxSignals[id].Array.Length = length;
             }
-#endif /* COM_RX_ARRAY_BYTES > 0u */
+#endif /* COM_RX_ARRAY_STORAGE == STD_ON */
         }
     }
     SchM_Exit_Com_RxSignal();

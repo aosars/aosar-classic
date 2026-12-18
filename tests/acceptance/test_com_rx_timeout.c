@@ -634,9 +634,14 @@ static void test_fixed_array_reception(void)
     Com_RxIndication(ComConf_ComIPdu_FdTailIPdu, &pdu);
     data[50] = 3u;
     Com_RxIndication(ComConf_ComIPdu_FdTailIPdu, &pdu);
+    /* Staging and publishing the FD block must leave the immediate tag intact. */
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignal(id, out));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(initial, out, sizeof(out));
+    TEST_ASSERT_EQUAL_HEX8(0xABu, read_byte(ComConf_ComSignal_StatusTag));
     tick(1u);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignal(id, out));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(first, out, sizeof(out));
+    TEST_ASSERT_EQUAL_HEX8(0xABu, read_byte(ComConf_ComSignal_StatusTag));
     tick(2u);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignal(id, out));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(fallback, out, sizeof(out));
