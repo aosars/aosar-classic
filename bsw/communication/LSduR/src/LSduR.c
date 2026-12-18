@@ -30,13 +30,13 @@
 
 #if (LSDUR_DEV_ERROR_DETECT) == STD_ON
 #include "CanIf.h"
-#endif /* (LSDUR_DEV_ERROR_DETECT) == STD_ON */
 
 /** @name Service IDs used in LSduR development reports
  * @{ */
 #define LSDUR_SID_INIT          0x01u
 #define LSDUR_SID_RX_INDICATION 0x42u
 /** @} */
+#endif /* (LSDUR_DEV_ERROR_DETECT) == STD_ON */
 
 #define LSDUR_START_SEC_VAR_INIT_UNSPECIFIED
 #include "LSduR_MemMap.h" /* IWYU pragma: keep */

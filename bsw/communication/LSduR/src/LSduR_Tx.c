@@ -33,15 +33,22 @@
 #include "PduR_LSduR.h"
 #if (LSDUR_DEV_ERROR_DETECT) == STD_ON
 #include "PduR.h"
+
+/**
+ * @brief Development report ID for PduR transmit requests.
+ * @see CP_SWS_LSduR_91009 (draft)
+ */
+#define LSDUR_SID_TRANSMIT 0x49u
 #endif /* (LSDUR_DEV_ERROR_DETECT) == STD_ON */
 #endif /* LSDUR_TX_ROUTE_COUNT > 0u */
 
-/** @name Transmit service IDs for Det
- * @see CP_SWS_LSduR_91009, CP_SWS_LSduR_91013
- * @{ */
-#define LSDUR_SID_TRANSMIT        0x49u
+#if (LSDUR_DEV_ERROR_DETECT) == STD_ON
+/**
+ * @brief Development report ID for CanIf confirmations, including NM routes.
+ * @see CP_SWS_LSduR_91013 (draft)
+ */
 #define LSDUR_SID_TX_CONFIRMATION 0x40u
-/** @} */
+#endif /* (LSDUR_DEV_ERROR_DETECT) == STD_ON */
 
 #define LSDUR_START_SEC_CODE
 #include "LSduR_MemMap.h" /* IWYU pragma: keep */

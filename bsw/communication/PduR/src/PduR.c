@@ -22,13 +22,13 @@
 
 #if (PDUR_DEV_ERROR_DETECT) == STD_ON
 #include "LSduR.h"
-#endif /* (PDUR_DEV_ERROR_DETECT) == STD_ON */
 
 /** @name Service IDs used in PduR development reports
  * @{ */
 #define PDUR_SID_INIT          0xF0u
 #define PDUR_SID_RX_INDICATION 0x42u
 /** @} */
+#endif /* (PDUR_DEV_ERROR_DETECT) == STD_ON */
 
 #define PDUR_START_SEC_VAR_INIT_UNSPECIFIED
 #include "PduR_MemMap.h" /* IWYU pragma: keep */

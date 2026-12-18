@@ -21,10 +21,12 @@
 #include "CanNm.h"
 #endif /* defined(CANSM_TRCV_HEADER) */
 
+#if (CANSM_DEV_ERROR_DETECT) == STD_ON
 #define CANSM_SID_CONFIRM_PN 0x06u
 #define CANSM_SID_CLEAR_WUF  0x08u
 #define CANSM_SID_TRCV_MODE  0x09u
 #define CANSM_SID_CHECK_WUF  0x0Au
+#endif /* (CANSM_DEV_ERROR_DETECT) == STD_ON */
 
 #define CANSM_START_SEC_CODE
 #include "CanSM_MemMap.h" /* IWYU pragma: keep */

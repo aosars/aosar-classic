@@ -27,11 +27,18 @@
 #include <stdint.h>
 #endif /* COM_RX_ACK_CALLBACK_COUNT > 0u || COM_RX_INV_CALLBACK_COUNT > 0u */
 
-#define COM_SID_RECEIVE_SIGNAL_GROUP       0x0Eu
-#define COM_SID_RECEIVE_SIGNAL             0x0Bu
+/** @name Service IDs for signal type checks and development reports
+ * @{ */
+#define COM_SID_RECEIVE_SIGNAL     0x0Bu
+#define COM_SID_RECEIVE_DYN_SIGNAL 0x22u
+#if (COM_DEV_ERROR_DETECT) == STD_ON
+#define COM_SID_RECEIVE_SIGNAL_GROUP 0x0Eu
+#define COM_SID_RX_INDICATION        0x42u
+#if (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON
 #define COM_SID_RECEIVE_SIGNAL_GROUP_ARRAY 0x24u
-#define COM_SID_RECEIVE_DYN_SIGNAL         0x22u
-#define COM_SID_RX_INDICATION              0x42u
+#endif /* (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON */
+#endif /* (COM_DEV_ERROR_DETECT) == STD_ON */
+/** @} */
 
 /* A byte budget may contain enum constants. Only an explicit switch
  * permits the preprocessor to omit array storage operations. */

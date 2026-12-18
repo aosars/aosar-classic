@@ -25,8 +25,10 @@
 
 /** @name Transmit service IDs for Det
  * @{ */
-#define CANIF_SID_TRANSMIT        0x49u
+#define CANIF_SID_TRANSMIT 0x49u
+#if (CANIF_DEV_ERROR_DETECT) == STD_ON
 #define CANIF_SID_TX_CONFIRMATION 0x13u
+#endif /* (CANIF_DEV_ERROR_DETECT) == STD_ON */
 /** @} */
 
 #define CANIF_START_SEC_CODE

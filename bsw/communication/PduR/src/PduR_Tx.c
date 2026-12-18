@@ -22,7 +22,6 @@
 
 #if (PDUR_DEV_ERROR_DETECT) == STD_ON
 #include "LSduR.h"
-#endif /* (PDUR_DEV_ERROR_DETECT) == STD_ON */
 
 /** @name Transmit service IDs for Det
  * @see SWS_PduR_00406, SWS_PduR_00365
@@ -30,6 +29,7 @@
 #define PDUR_SID_TRANSMIT        0x49u
 #define PDUR_SID_TX_CONFIRMATION 0x40u
 /** @} */
+#endif /* (PDUR_DEV_ERROR_DETECT) == STD_ON */
 
 #define PDUR_START_SEC_CODE
 #include "PduR_MemMap.h" /* IWYU pragma: keep */

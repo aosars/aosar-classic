@@ -30,17 +30,23 @@
 
 /** @name Service IDs used in CanIf development and runtime reports
  * @{ */
+#define CANIF_SID_RX_INDICATION 0x14u
+#if (CANIF_DEV_ERROR_DETECT) == STD_ON
 #define CANIF_SID_INIT                0x01u
 #define CANIF_SID_DEINIT              0x02u
 #define CANIF_SID_SET_CONTROLLER_MODE 0x03u
 #define CANIF_SID_GET_CONTROLLER_MODE 0x04u
-#define CANIF_SID_SET_BAUDRATE        0x27u
 #define CANIF_SID_SET_PDU_MODE        0x09u
 #define CANIF_SID_GET_PDU_MODE        0x0Au
-#define CANIF_SID_RX_INDICATION       0x14u
 #define CANIF_SID_BUS_OFF             0x16u
 #define CANIF_SID_CONTROLLER_MODE     0x17u
+#if (CANIF_SET_BAUDRATE_API) == STD_ON
+#define CANIF_SID_SET_BAUDRATE 0x27u
+#endif /* (CANIF_SET_BAUDRATE_API) == STD_ON */
+#if (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON
 #define CANIF_SID_GET_TX_CONFIRMATION 0x19u
+#endif /* (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON */
+#endif /* (CANIF_DEV_ERROR_DETECT) == STD_ON */
 /** @} */
 
 /* The host serializes controller changes with requests and callbacks. */
