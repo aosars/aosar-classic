@@ -93,13 +93,13 @@ boolean Com_EvaluateFilter(const Com_SignalConfigType *signal,
     }
     case COM_FILTER_MASKED_NEW_DIFFERS_MASKED_OLD: {
         const uint64 changed =
-            (value ^ state->Change.OldValue) & Com_FieldMask(signal->BitSize);
-        if (!state->Change.TimedOut &&
+            (value ^ state->OldValue) & Com_FieldMask(signal->BitSize);
+        if (!state->TimedOut &&
             (changed & (uint64)filter->Params.Masked.Mask) == 0u) {
             return FALSE;
         }
-        state->Change.OldValue = value;
-        state->Change.TimedOut = FALSE;
+        state->OldValue = value;
+        state->TimedOut = FALSE;
         return TRUE;
     }
     case COM_FILTER_NEW_IS_WITHIN:

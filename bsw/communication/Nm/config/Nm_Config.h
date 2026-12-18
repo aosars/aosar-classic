@@ -20,7 +20,7 @@ typedef struct
     NetworkHandleType Network; /**< Public handle, not a table index. */
     Nm_BusNmType Bus;          /**< Protocol selected for this channel. */
     uint8 NodeId;              /**< Local source node identifier. */
-    union
+    struct
     {
         struct
         {

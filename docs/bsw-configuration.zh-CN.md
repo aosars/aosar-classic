@@ -113,6 +113,7 @@ FD 数据段 2 Mbit/s。仅将数据段改为 4 Mbit/s 可在线完成。切到 
 [接收过滤](rx-contract.zh-CN.md#信号过滤)默认关闭。
 在 `host-three` 中将 `COM_RX_FILTER` 设为 `STD_ON` 即可启用。
 `Com_RxFilters` 按信号选择算法，省略的条目默认放行。周期至少为 2，偏移须小于周期。
+收发过滤器中，算法未使用的参数须为零。零掩码和区间 `[0, 0]` 均有效。
 先校验[`Mask`、`X`、`Min` 和 `Max`][filter-limits] 在 −2147483648 至 4294967295
 范围内，再取低 `ComBitSize` 位。对于 64 位字段，`-1` 的所有位均为 1，
 `0xFFFFFFFF` 仅低 32 位为 1。

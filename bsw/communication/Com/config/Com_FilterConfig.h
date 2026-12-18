@@ -34,7 +34,7 @@ typedef enum
 typedef struct
 {
     Com_FilterAlgorithmType Algorithm; /**< Selects the active parameters. */
-    union
+    struct
     {
         struct
         {
@@ -98,20 +98,29 @@ static inline boolean Com_ValidateFilter(const Com_SignalConfigType *signal,
         filter->Algorithm != COM_FILTER_ONE_EVERY_N) {
         return FALSE;
     }
+    /* Zero is valid for masks and limits. Reject only nonzero unused fields. */
+    const boolean hasMasked =
+        filter->Params.Masked.Mask != 0 || filter->Params.Masked.X != 0;
+    const boolean hasRange =
+        filter->Params.Range.Min != 0 || filter->Params.Range.Max != 0;
+    const boolean hasSampling = filter->Params.EveryN.Period != 0u ||
+                                filter->Params.EveryN.Offset != 0u;
     switch (filter->Algorithm) {
     case COM_FILTER_ALWAYS:
     case COM_FILTER_NEVER:
-        return TRUE;
+        return !hasMasked && !hasRange && !hasSampling;
     case COM_FILTER_MASKED_NEW_EQUALS_X:
     case COM_FILTER_MASKED_NEW_DIFFERS_X:
-        return Com_FilterParameterFits(filter->Params.Masked.Mask) &&
+        return !hasRange && !hasSampling &&
+               Com_FilterParameterFits(filter->Params.Masked.Mask) &&
                Com_FilterParameterFits(filter->Params.Masked.X);
     case COM_FILTER_MASKED_NEW_DIFFERS_MASKED_OLD:
-        return Com_FilterParameterFits(filter->Params.Masked.Mask);
+        return !hasRange && !hasSampling && filter->Params.Masked.X == 0 &&
+               Com_FilterParameterFits(filter->Params.Masked.Mask);
     case COM_FILTER_NEW_IS_WITHIN:
     case COM_FILTER_NEW_IS_OUTSIDE: {
         /* SWS_Com_CONSTR_00439 excludes both range filters for BOOLEAN. */
-        if (signal->Type == COM_BOOLEAN) {
+        if (signal->Type == COM_BOOLEAN || hasMasked || hasSampling) {
             return FALSE;
         }
         const uint64 mask = Com_FilterMask(signal, transmit);
@@ -123,7 +132,7 @@ static inline boolean Com_ValidateFilter(const Com_SignalConfigType *signal,
     }
     case COM_FILTER_ONE_EVERY_N:
         /* ECUC_Com_00312, SWS_Com_CONSTR_00535. */
-        return filter->Params.EveryN.Period >= 2u &&
+        return !hasMasked && !hasRange && filter->Params.EveryN.Period >= 2u &&
                filter->Params.EveryN.Offset < filter->Params.EveryN.Period;
     default:
         return FALSE;

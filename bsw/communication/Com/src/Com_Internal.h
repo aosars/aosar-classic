@@ -46,14 +46,11 @@ _Static_assert((COM_DEV_ERROR_DETECT) == STD_OFF,
 
 #if (COM_RX_FILTER) == STD_ON || COM_TX_IPDU_COUNT > 0u
 /** @brief Only change detection and periodic sampling need persistent state. */
-typedef union
+typedef struct
 {
-    uint32 Occurrence; /**< Current sample index within the period. */
-    struct
-    {
-        Com_SignalValueType OldValue; /**< Last accepted bits. */
-        boolean TimedOut; /**< Accept the first sample after timeout. */
-    } Change;             /**< State for masked change detection. */
+    Com_SignalValueType OldValue; /**< Last accepted bits. */
+    uint32 Occurrence;            /**< Sample index in the period. */
+    boolean TimedOut;             /**< Accept the first sample after timeout. */
 } Com_FilterStateType;
 
 /** @brief Evaluate one validated sample while holding its direction's lock. */
