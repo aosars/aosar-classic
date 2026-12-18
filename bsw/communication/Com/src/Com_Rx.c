@@ -111,7 +111,7 @@ static uint8 Com_RxArrays[COM_RX_ARRAY_BYTES + 1u];
 #if COM_RX_FILTER == STD_ON
 static Com_FilterStateType Com_FilterState[COM_RX_SIGNAL_COUNT];
 #endif /* COM_RX_FILTER == STD_ON */
-static Com_DeferredSignalType Com_Deferred[COM_RX_SIGNAL_COUNT];
+static Com_DeferredSignalType Com_DeferredSamples[COM_RX_SIGNAL_COUNT];
 
 #if COM_IPDU_GROUP_COUNT > 0u
 static PduIdType Com_RxOwners[COM_RX_SIGNAL_COUNT];
@@ -406,7 +406,7 @@ boolean Com_InitRx(void)
             return FALSE;
         }
         Com_StartRxSignal((Com_SignalIdType)id, TRUE);
-        Com_Deferred[id] = (Com_DeferredSignalType){ 0 };
+        Com_DeferredSamples[id] = (Com_DeferredSignalType){ 0 };
     }
 #if COM_RX_DM == STD_ON
     Com_InitRxDM();
@@ -436,7 +436,7 @@ void Com_SetRxGroupMember(PduIdType id, boolean start, boolean initialize)
             Com_StartRxSignal(signal, initialize);
         } else {
             /* The final stop revokes unpublished data (SWS_Com_00684). */
-            Com_Deferred[signal] = (Com_DeferredSignalType){ 0 };
+            Com_DeferredSamples[signal] = (Com_DeferredSignalType){ 0 };
         }
     }
 }
@@ -539,7 +539,7 @@ static void Com_MarkRxPending(Com_DeferredSignalType *sample)
 static void Com_StageRxSignal(Com_SignalIdType id,
                               const Com_RxSampleType *value)
 {
-    Com_DeferredSignalType *sample = &Com_Deferred[id];
+    Com_DeferredSignalType *sample = &Com_DeferredSamples[id];
     const Com_ArrayConfigType *array = Com_RxSignalConfigs[id].Array;
     if (array == NULL_PTR) {
         sample->Value.Scalar = value->Scalar;
@@ -612,7 +612,7 @@ static void Com_StoreRxMembers(const Com_SignalIdType *members, uint32 count,
     /* REPLACE already supplied the initial values. Only NOTIFY suppresses
      * storage, preserving any pending valid sample (SWS_Com_00680). */
     if (invalid) {
-        Com_DeferredSignalType *sample = &Com_Deferred[members[0]];
+        Com_DeferredSignalType *sample = &Com_DeferredSamples[members[0]];
         if (deferred && sample->Invalid < UINT32_MAX) {
             ++sample->Invalid;
         }
@@ -627,7 +627,7 @@ static void Com_StoreRxMembers(const Com_SignalIdType *members, uint32 count,
     if (array != NULL_PTR) {
         uint8 *dest = Com_RxGroupData(array, deferred);
         if (deferred) {
-            Com_MarkRxPending(&Com_Deferred[id]);
+            Com_MarkRxPending(&Com_DeferredSamples[id]);
         }
 #if COM_RX_INVALID == STD_ON
         if (replace) {
@@ -1018,7 +1018,7 @@ static void Com_PublishDeferredRx(void)
 #endif /* COM_RX_INV_CALLBACK_COUNT > 0u */
     SchM_Enter_Com_RxSignal();
     for (uint32 id = 0u; id < COM_RX_SIGNAL_COUNT; ++id) {
-        Com_DeferredSignalType *sample = &Com_Deferred[id];
+        Com_DeferredSignalType *sample = &Com_DeferredSamples[id];
 #if COM_RX_ACK_CALLBACK_COUNT > 0u
         acknowledgements[id] = sample->Pending;
         const boolean pending = sample->Pending != 0u;
@@ -1116,7 +1116,8 @@ void Com_MainFunctionRx_Host(void)
                                      policy->Action);
                 }
 #if COM_RX_TIMEOUT_CALLBACK_COUNT > 0u || COM_RX_TIMEOUT_DEM == STD_ON
-                expired[count++] = signal;
+                expired[count] = signal;
+                ++count;
 #endif /* COM_RX_TIMEOUT_CALLBACK_COUNT > 0u || COM_RX_TIMEOUT_DEM == STD_ON */
             }
         }

@@ -46,6 +46,13 @@
 [RX-03](../docs/rx-contract.zh-CN.md#rx-03-输入缓冲区复用)在各跳验证 8 字节。
 偏差需说明原因、影响、替代方案、结论和复查条件。
 
+### Com 命名偏差（MISRA C:2025 D4.5）
+
+[`Com.h`][com] 保留 AUTOSAR CP R26-11 规定的状态值 `COM_INIT`
+（`SWS_Com_00819`）和服务 `Com_Init`（`SWS_Com_00432`）。
+两者仅大小写不同，重命名任一标识符都会破坏现有调用方的兼容性。
+AUTOSAR 基线或 Com 公共接口变更时复核此偏差。
+
 [canif]: communication/CanIf/include/CanIf.h
 [canif-cfg]: communication/CanIf/config/CanIf_RxConfig.h
 [lsdur]: communication/LSduR/include/LSduR.h
