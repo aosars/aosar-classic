@@ -54,16 +54,15 @@ static boolean CanIf_CheckTxLength(const CanIf_TxPduConfigType *frame,
 Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
 {
     if (!CanIf_Channel.Initialized) {
-        CANIF_REPORT(CANIF_SID_TRANSMIT, CANIF_E_UNINIT);
-        return E_NOT_OK;
+        CANIF_STOP_OR_RETURN(CANIF_SID_TRANSMIT, CANIF_E_UNINIT, E_NOT_OK);
     }
     if (TxPduId >= CANIF_TX_PDU_COUNT) {
-        CANIF_REPORT(CANIF_SID_TRANSMIT, CANIF_E_INVALID_TXPDUID);
-        return E_NOT_OK;
+        CANIF_STOP_OR_RETURN(CANIF_SID_TRANSMIT, CANIF_E_INVALID_TXPDUID,
+                             E_NOT_OK);
     }
     if (PduInfoPtr == NULL_PTR || PduInfoPtr->SduDataPtr == NULL_PTR) {
-        CANIF_REPORT(CANIF_SID_TRANSMIT, CANIF_E_PARAM_POINTER);
-        return E_NOT_OK;
+        CANIF_STOP_OR_RETURN(CANIF_SID_TRANSMIT, CANIF_E_PARAM_POINTER,
+                             E_NOT_OK);
     }
 
     /* Only full offline reports a stopped channel (SWS_CANIF_00382). */
@@ -111,12 +110,11 @@ Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
 void CanIf_TxConfirmation(PduIdType CanTxPduId)
 {
     if (!CanIf_Channel.Initialized) {
-        CANIF_REPORT(CANIF_SID_TX_CONFIRMATION, CANIF_E_UNINIT);
-        return;
+        CANIF_STOP_OR_RETURN_VOID(CANIF_SID_TX_CONFIRMATION, CANIF_E_UNINIT);
     }
     if (CanTxPduId >= CANIF_TX_PDU_COUNT) {
-        CANIF_REPORT(CANIF_SID_TX_CONFIRMATION, CANIF_E_PARAM_LPDU);
-        return;
+        CANIF_STOP_OR_RETURN_VOID(CANIF_SID_TX_CONFIRMATION,
+                                  CANIF_E_PARAM_LPDU);
     }
     CanIf_FinishTx(CanTxPduId, E_OK);
 }

@@ -87,11 +87,18 @@ static int run_stop_case(const char *mode)
     config.ErrorHookCount = 2u;
     if (strcmp(mode, "after-init") == 0) {
         Det_Init(&config);
+    } else if (strcmp(mode, "in-hook") == 0) {
+        /* A nested development report must stop without dispatching the
+         * development hooks or returning to the runtime caller. */
+        const Det_HookType nested = &Det_ReportError;
+        config.RuntimeErrorCallouts = &nested;
+        config.RuntimeErrorCalloutCount = 1u;
+        Det_Init(&config);
+        return Det_ReportRuntimeError(132u, 60u, 0x42u, 2u);
     } else if (strcmp(mode, "before-init") != 0) {
         return 1;
     }
-    (void)Det_ReportError(132u, 60u, 0x42u, 2u);
-    return 1;
+    return Det_ReportError(132u, 60u, 0x42u, 2u);
 }
 
 int main(int argc, char **argv)

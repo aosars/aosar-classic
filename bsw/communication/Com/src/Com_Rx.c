@@ -654,32 +654,24 @@ static void Com_StoreRxMembers(const Com_SignalIdType *members, uint32 count,
     }
 }
 
-void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
+/**
+ * @brief Process an indication after service validation.
+ * @param[in] rxPduId Valid receive I-PDU index.
+ * @param[in] pdu Non-null frame with a non-null payload borrowed for this call.
+ */
+static void Com_ProcessRxIPdu(PduIdType rxPduId, const PduInfoType *pdu)
 {
-    if (Com_GetStatus() != COM_INIT) {
-        COM_REPORT(COM_SID_RX_INDICATION, COM_E_UNINIT);
-        return;
-    }
-    if (RxPduId >= Com_RxIPduCount) {
-        COM_REPORT(COM_SID_RX_INDICATION, COM_E_PARAM);
-        return;
-    }
-    if (PduInfoPtr == NULL_PTR || PduInfoPtr->SduDataPtr == NULL_PTR) {
-        COM_REPORT(COM_SID_RX_INDICATION, COM_E_PARAM_POINTER);
-        return;
-    }
-
-    const Com_RxIPduConfigType *config = &Com_RxIPdus[RxPduId];
+    const Com_RxIPduConfigType *config = &Com_RxIPdus[rxPduId];
     const boolean deferred = config->SignalProcessing == COM_DEFERRED;
     const Com_IPduConfigType *ipdu = &config->Layout;
 
 #if COM_RX_DM == STD_ON
     SchM_Enter_Com_RxSignal();
-    if (Com_RxActiveGroups[RxPduId] == 0u) {
+    if (Com_RxActiveGroups[rxPduId] == 0u) {
         SchM_Exit_Com_RxSignal();
         return;
     }
-    Com_RxDeadlineType *timer = &Com_RxDeadlines[RxPduId];
+    Com_RxDeadlineType *timer = &Com_RxDeadlines[rxPduId];
     /* Reload before checking field length, update bits or values
      * (SWS_Com_00715, SWS_Com_00396). */
     if (timer->Owners != 0u) {
@@ -698,20 +690,20 @@ void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
         offset += count;
 #if COM_RX_DM == STD_ON
         const Com_RxPolicyType *policy = &Com_RxPolicies[id];
-        if (!Com_IsUpdated(policy, PduInfoPtr)) {
+        if (!Com_IsUpdated(policy, pdu)) {
             continue;
         }
 #endif /* COM_RX_DM == STD_ON */
         Com_RxSampleType values[COM_RX_MAX_GROUP_SIGNALS];
         boolean invalid;
         boolean replace;
-        if (!Com_DecodeMembers(members, count, PduInfoPtr, values, &invalid,
+        if (!Com_DecodeMembers(members, count, pdu, values, &invalid,
                                &replace)) {
             continue;
         }
         SchM_Enter_Com_RxSignal();
 #if COM_IPDU_GROUP_COUNT > 0u
-        if (Com_RxActiveGroups[RxPduId] == 0u) {
+        if (Com_RxActiveGroups[rxPduId] == 0u) {
             SchM_Exit_Com_RxSignal();
             return;
         }
@@ -730,8 +722,8 @@ void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
             Com_SignalTicks[id] = policy->TimeoutTicks;
         }
 #endif /* COM_RX_DM == STD_ON */
-        Com_StoreRxMembers(members, count, values, PduInfoPtr, deferred,
-                           invalid, replace);
+        Com_StoreRxMembers(members, count, values, pdu, deferred, invalid,
+                           replace);
         SchM_Exit_Com_RxSignal();
 #if COM_RX_INV_CALLBACK_COUNT > 0u
         if (!deferred && invalid) {
@@ -752,6 +744,19 @@ void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
     }
 }
 
+void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
+{
+    if (Com_GetStatus() != COM_INIT) {
+        COM_STOP_OR_RETURN_VOID(COM_SID_RX_INDICATION, COM_E_UNINIT);
+    } else if (RxPduId >= Com_RxIPduCount) {
+        COM_STOP_OR_RETURN_VOID(COM_SID_RX_INDICATION, COM_E_PARAM);
+    } else if (PduInfoPtr == NULL_PTR || PduInfoPtr->SduDataPtr == NULL_PTR) {
+        COM_STOP_OR_RETURN_VOID(COM_SID_RX_INDICATION, COM_E_PARAM_POINTER);
+    } else {
+        Com_ProcessRxIPdu(RxPduId, PduInfoPtr);
+    }
+}
+
 /* Capture the service result under RxSignal, even for a stopped read. */
 static uint8 Com_RxStatus(Com_SignalIdType id)
 {
@@ -768,8 +773,8 @@ static uint8 Com_RxStatus(Com_SignalIdType id)
 uint8 Com_ReceiveSignalGroup(Com_SignalGroupIdType SignalGroupId)
 {
     if (Com_GetStatus() != COM_INIT) {
-        COM_REPORT(COM_SID_RECEIVE_SIGNAL_GROUP, COM_E_UNINIT);
-        return COM_SERVICE_NOT_AVAILABLE;
+        COM_STOP_OR_RETURN(COM_SID_RECEIVE_SIGNAL_GROUP, COM_E_UNINIT,
+                           COM_SERVICE_NOT_AVAILABLE);
     }
 #if COM_RX_SHADOW_COUNT > 0u
     if (SignalGroupId < COM_RX_SHADOW_COUNT) {
@@ -789,8 +794,8 @@ uint8 Com_ReceiveSignalGroup(Com_SignalGroupIdType SignalGroupId)
 #else
     (void)SignalGroupId;
 #endif /* COM_RX_SHADOW_COUNT > 0u */
-    COM_REPORT(COM_SID_RECEIVE_SIGNAL_GROUP, COM_E_PARAM);
-    return COM_SERVICE_NOT_AVAILABLE;
+    COM_STOP_OR_RETURN(COM_SID_RECEIVE_SIGNAL_GROUP, COM_E_PARAM,
+                       COM_SERVICE_NOT_AVAILABLE);
 }
 
 #if COM_ENABLE_SIGNAL_GROUP_ARRAY_API == STD_ON
@@ -798,15 +803,15 @@ uint8 Com_ReceiveSignalGroupArray(Com_SignalGroupIdType SignalGroupId,
                                   uint8 *SignalGroupArrayPtr)
 {
     if (Com_GetStatus() != COM_INIT) {
-        COM_REPORT(COM_SID_RECEIVE_SIGNAL_GROUP_ARRAY, COM_E_UNINIT);
-        return COM_SERVICE_NOT_AVAILABLE;
+        COM_STOP_OR_RETURN(COM_SID_RECEIVE_SIGNAL_GROUP_ARRAY, COM_E_UNINIT,
+                           COM_SERVICE_NOT_AVAILABLE);
     }
 #if COM_RX_SIGNAL_GROUP_COUNT > COM_RX_SHADOW_COUNT
     if (SignalGroupId < COM_RX_SIGNAL_GROUP_COUNT &&
         Com_RxSignalGroups[SignalGroupId].ArrayLength != 0u) {
         if (SignalGroupArrayPtr == NULL_PTR) {
-            COM_REPORT(COM_SID_RECEIVE_SIGNAL_GROUP_ARRAY, COM_E_PARAM_POINTER);
-            return COM_SERVICE_NOT_AVAILABLE;
+            COM_STOP_OR_RETURN(COM_SID_RECEIVE_SIGNAL_GROUP_ARRAY,
+                               COM_E_PARAM_POINTER, COM_SERVICE_NOT_AVAILABLE);
         }
         const Com_SignalGroupConfigType *group =
             &Com_RxSignalGroups[SignalGroupId];
@@ -821,8 +826,8 @@ uint8 Com_ReceiveSignalGroupArray(Com_SignalGroupIdType SignalGroupId,
     (void)SignalGroupId;
     (void)SignalGroupArrayPtr;
 #endif /* COM_RX_SIGNAL_GROUP_COUNT > COM_RX_SHADOW_COUNT */
-    COM_REPORT(COM_SID_RECEIVE_SIGNAL_GROUP_ARRAY, COM_E_PARAM);
-    return COM_SERVICE_NOT_AVAILABLE;
+    COM_STOP_OR_RETURN(COM_SID_RECEIVE_SIGNAL_GROUP_ARRAY, COM_E_PARAM,
+                       COM_SERVICE_NOT_AVAILABLE);
 }
 #endif /* COM_ENABLE_SIGNAL_GROUP_ARRAY_API == STD_ON */
 
@@ -830,24 +835,21 @@ static uint8 Com_ReadSignal(Com_SignalIdType id, void *data, uint32 *length,
                             uint8 service)
 {
     if (Com_GetStatus() != COM_INIT) {
-        COM_REPORT(service, COM_E_UNINIT);
-        return COM_SERVICE_NOT_AVAILABLE;
+        COM_STOP_OR_RETURN(service, COM_E_UNINIT, COM_SERVICE_NOT_AVAILABLE);
     }
     const boolean dynamic = service == COM_SID_RECEIVE_DYN_SIGNAL;
     if (id >= COM_RX_SIGNAL_COUNT ||
         (Com_RxSignalConfigs[id].Type == COM_UINT8_DYN) != dynamic) {
-        COM_REPORT(service, COM_E_PARAM);
-        return COM_SERVICE_NOT_AVAILABLE;
+        COM_STOP_OR_RETURN(service, COM_E_PARAM, COM_SERVICE_NOT_AVAILABLE);
     }
 #if COM_RX_SIGNAL_GROUP_COUNT > COM_RX_SHADOW_COUNT
     if (Com_RxArrayGroup(id) != NULL_PTR) {
-        COM_REPORT(service, COM_E_PARAM);
-        return COM_SERVICE_NOT_AVAILABLE;
+        COM_STOP_OR_RETURN(service, COM_E_PARAM, COM_SERVICE_NOT_AVAILABLE);
     }
 #endif /* COM_RX_SIGNAL_GROUP_COUNT > COM_RX_SHADOW_COUNT */
     if (data == NULL_PTR || (dynamic && length == NULL_PTR)) {
-        COM_REPORT(service, COM_E_PARAM_POINTER);
-        return COM_SERVICE_NOT_AVAILABLE;
+        COM_STOP_OR_RETURN(service, COM_E_PARAM_POINTER,
+                           COM_SERVICE_NOT_AVAILABLE);
     }
 
     /* MISRA C:2025 R11.5: the generic Com API supplies a writable object.

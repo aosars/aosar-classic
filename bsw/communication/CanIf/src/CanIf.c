@@ -119,8 +119,7 @@ void CanIf_Init(const CanIf_ConfigType *ConfigPtr)
 {
     CanIf_ResetChannel();
     if (ConfigPtr != NULL_PTR || !CanIf_ValidateConfig()) {
-        CANIF_REPORT(CANIF_SID_INIT, CANIF_E_INIT_FAILED);
-        return;
+        CANIF_STOP_OR_RETURN_VOID(CANIF_SID_INIT, CANIF_E_INIT_FAILED);
     }
 
     CanIf_Channel.Initialized = TRUE;
@@ -129,27 +128,22 @@ void CanIf_Init(const CanIf_ConfigType *ConfigPtr)
 void CanIf_DeInit(void)
 {
     if (!CanIf_Channel.Initialized) {
-        CANIF_REPORT(CANIF_SID_DEINIT, CANIF_E_UNINIT);
-        return;
+        CANIF_STOP_OR_RETURN_VOID(CANIF_SID_DEINIT, CANIF_E_UNINIT);
     }
 
     CanIf_ResetChannel();
 }
 
-static boolean CanIf_CheckController(uint8 controllerId, uint8 serviceId)
+/* Return the first development error, or zero for a valid controller. */
+static uint8 CanIf_ControllerError(uint8 controllerId)
 {
-#if CANIF_DEV_ERROR_DETECT != STD_ON
-    (void)serviceId;
-#endif /* CANIF_DEV_ERROR_DETECT != STD_ON */
     if (!CanIf_Channel.Initialized) {
-        CANIF_REPORT(serviceId, CANIF_E_UNINIT);
-        return FALSE;
+        return CANIF_E_UNINIT;
     }
     if (controllerId != CANIF_CONTROLLER_ID) {
-        CANIF_REPORT(serviceId, CANIF_E_PARAM_CONTROLLERID);
-        return FALSE;
+        return CANIF_E_PARAM_CONTROLLERID;
     }
-    return TRUE;
+    return 0u;
 }
 
 #if CANIF_SET_BAUDRATE_API == STD_ON
@@ -158,8 +152,9 @@ _Static_assert(CAN_SET_BAUDRATE_API == STD_ON,
 
 Std_ReturnType CanIf_SetBaudrate(uint8 ControllerId, uint16 BaudRateConfigID)
 {
-    if (!CanIf_CheckController(ControllerId, CANIF_SID_SET_BAUDRATE)) {
-        return E_NOT_OK;
+    const uint8 error = CanIf_ControllerError(ControllerId);
+    if (error != 0u) {
+        CANIF_STOP_OR_RETURN(CANIF_SID_SET_BAUDRATE, error, E_NOT_OK);
     }
     return Can_SetBaudrate(ControllerId, BaudRateConfigID);
 }
@@ -174,12 +169,13 @@ static boolean CanIf_IsControllerMode(Can_ControllerStateType mode)
 Std_ReturnType CanIf_SetControllerMode(uint8 ControllerId,
                                        Can_ControllerStateType ControllerMode)
 {
-    if (!CanIf_CheckController(ControllerId, CANIF_SID_SET_CONTROLLER_MODE)) {
-        return E_NOT_OK;
+    const uint8 error = CanIf_ControllerError(ControllerId);
+    if (error != 0u) {
+        CANIF_STOP_OR_RETURN(CANIF_SID_SET_CONTROLLER_MODE, error, E_NOT_OK);
     }
     if (!CanIf_IsControllerMode(ControllerMode)) {
-        CANIF_REPORT(CANIF_SID_SET_CONTROLLER_MODE, CANIF_E_PARAM_CTRLMODE);
-        return E_NOT_OK;
+        CANIF_STOP_OR_RETURN(CANIF_SID_SET_CONTROLLER_MODE,
+                             CANIF_E_PARAM_CTRLMODE, E_NOT_OK);
     }
 
     /* The driver may indicate the transition inline. Only an indication
@@ -204,12 +200,13 @@ Std_ReturnType
 CanIf_GetControllerMode(uint8 ControllerId,
                         Can_ControllerStateType *ControllerModePtr)
 {
-    if (!CanIf_CheckController(ControllerId, CANIF_SID_GET_CONTROLLER_MODE)) {
-        return E_NOT_OK;
+    const uint8 error = CanIf_ControllerError(ControllerId);
+    if (error != 0u) {
+        CANIF_STOP_OR_RETURN(CANIF_SID_GET_CONTROLLER_MODE, error, E_NOT_OK);
     }
     if (ControllerModePtr == NULL_PTR) {
-        CANIF_REPORT(CANIF_SID_GET_CONTROLLER_MODE, CANIF_E_PARAM_POINTER);
-        return E_NOT_OK;
+        CANIF_STOP_OR_RETURN(CANIF_SID_GET_CONTROLLER_MODE,
+                             CANIF_E_PARAM_POINTER, E_NOT_OK);
     }
     return Can_GetControllerMode(ControllerId, ControllerModePtr);
 }
@@ -235,8 +232,9 @@ static void CanIf_HandleStop(void)
 
 void CanIf_ControllerBusOff(uint8 ControllerId)
 {
-    if (!CanIf_CheckController(ControllerId, CANIF_SID_BUS_OFF)) {
-        return;
+    const uint8 error = CanIf_ControllerError(ControllerId);
+    if (error != 0u) {
+        CANIF_STOP_OR_RETURN_VOID(CANIF_SID_BUS_OFF, error);
     }
     CanIf_Channel.PduMode = CANIF_TX_OFFLINE;
     CanIf_HandleStop();
@@ -246,12 +244,13 @@ void CanIf_ControllerBusOff(uint8 ControllerId)
 void CanIf_ControllerModeIndication(uint8 ControllerId,
                                     Can_ControllerStateType ControllerMode)
 {
-    if (!CanIf_CheckController(ControllerId, CANIF_SID_CONTROLLER_MODE)) {
-        return;
+    const uint8 error = CanIf_ControllerError(ControllerId);
+    if (error != 0u) {
+        CANIF_STOP_OR_RETURN_VOID(CANIF_SID_CONTROLLER_MODE, error);
     }
     if (!CanIf_IsControllerMode(ControllerMode)) {
-        CANIF_REPORT(CANIF_SID_CONTROLLER_MODE, CANIF_E_PARAM_CTRLMODE);
-        return;
+        CANIF_STOP_OR_RETURN_VOID(CANIF_SID_CONTROLLER_MODE,
+                                  CANIF_E_PARAM_CTRLMODE);
     }
 
     if (ControllerMode == CAN_CS_STOPPED) {
@@ -269,8 +268,15 @@ void CanIf_ControllerModeIndication(uint8 ControllerId,
 #if CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON
 CanIf_NotifStatusType CanIf_GetTxConfirmationState(uint8 ControllerId)
 {
-    if (!CanIf_CheckController(ControllerId, CANIF_SID_GET_TX_CONFIRMATION)) {
+    const uint8 error = CanIf_ControllerError(ControllerId);
+    if (error != 0u) {
+        /* Polling requires a notification enum on rejection. */
+#if CANIF_DEV_ERROR_DETECT == STD_ON
+        (void)Det_ReportError(CANIF_MODULE_ID, 0u,
+                              CANIF_SID_GET_TX_CONFIRMATION, error);
+#else
         return CANIF_NO_NOTIFICATION;
+#endif /* CANIF_DEV_ERROR_DETECT == STD_ON */
     }
     return CanIf_Channel.TxConfirmation;
 }
@@ -279,12 +285,13 @@ CanIf_NotifStatusType CanIf_GetTxConfirmationState(uint8 ControllerId)
 Std_ReturnType CanIf_GetPduMode(uint8 ControllerId,
                                 CanIf_PduModeType *PduModePtr)
 {
-    if (!CanIf_CheckController(ControllerId, CANIF_SID_GET_PDU_MODE)) {
-        return E_NOT_OK;
+    const uint8 error = CanIf_ControllerError(ControllerId);
+    if (error != 0u) {
+        CANIF_STOP_OR_RETURN(CANIF_SID_GET_PDU_MODE, error, E_NOT_OK);
     }
     if (PduModePtr == NULL_PTR) {
-        CANIF_REPORT(CANIF_SID_GET_PDU_MODE, CANIF_E_PARAM_POINTER);
-        return E_NOT_OK;
+        CANIF_STOP_OR_RETURN(CANIF_SID_GET_PDU_MODE, CANIF_E_PARAM_POINTER,
+                             E_NOT_OK);
     }
     *PduModePtr = CanIf_Channel.PduMode;
     return E_OK;
@@ -293,13 +300,14 @@ Std_ReturnType CanIf_GetPduMode(uint8 ControllerId,
 Std_ReturnType CanIf_SetPduMode(uint8 ControllerId,
                                 CanIf_PduModeType PduModeRequest)
 {
-    if (!CanIf_CheckController(ControllerId, CANIF_SID_SET_PDU_MODE)) {
-        return E_NOT_OK;
+    const uint8 error = CanIf_ControllerError(ControllerId);
+    if (error != 0u) {
+        CANIF_STOP_OR_RETURN(CANIF_SID_SET_PDU_MODE, error, E_NOT_OK);
     }
     if (PduModeRequest != CANIF_OFFLINE && PduModeRequest != CANIF_TX_OFFLINE &&
         !CanIf_TxEnabled(PduModeRequest)) {
-        CANIF_REPORT(CANIF_SID_SET_PDU_MODE, CANIF_E_PARAM_PDU_MODE);
-        return E_NOT_OK;
+        CANIF_STOP_OR_RETURN(CANIF_SID_SET_PDU_MODE, CANIF_E_PARAM_PDU_MODE,
+                             E_NOT_OK);
     }
     /* Only a started controller accepts PDU mode changes (SWS_CANIF_00874). */
     if (CanIf_Channel.ControllerMode != CAN_CS_STARTED) {
@@ -382,47 +390,30 @@ static const CanIf_RxPduConfigType *CanIf_FindRxPdu(const Can_HwType *mailbox)
     return best;
 }
 
-void CanIf_RxIndication(const Can_HwType *Mailbox,
-                        const PduInfoType *PduInfoPtr)
+/**
+ * @brief Filter a frame after checking the controller and HRH.
+ * @param[in] mailbox Validated hardware context borrowed for this call.
+ * @param[in] pdu Non-null frame with a non-null borrowed payload.
+ */
+static void CanIf_FilterRxFrame(const Can_HwType *mailbox,
+                                const PduInfoType *pdu)
 {
-    if (!CanIf_Channel.Initialized) {
-        CANIF_REPORT(CANIF_SID_RX_INDICATION, CANIF_E_UNINIT);
-        return;
-    }
-    if (Mailbox == NULL_PTR || PduInfoPtr == NULL_PTR ||
-        PduInfoPtr->SduDataPtr == NULL_PTR) {
-        CANIF_REPORT(CANIF_SID_RX_INDICATION, CANIF_E_PARAM_POINTER);
-        return;
-    }
-    if (Mailbox->ControllerId != CANIF_CONTROLLER_ID) {
-        CANIF_REPORT(CANIF_SID_RX_INDICATION, CANIF_E_PARAM_CONTROLLERID);
-        return;
-    }
-    /* Invalid HRHs have a development diagnostic (SWS_CANIF_00416).
-     * A valid HRH without a matching filter is a normal miss. */
-    if (Mailbox->Hoh >= CANIF_HRH_COUNT) {
-        CANIF_REPORT(CANIF_SID_RX_INDICATION, CANIF_E_PARAM_HOH);
-        return;
-    }
-
-    const uint8 limit = CanIf_FrameLengthLimit(Mailbox->CanId);
+    const uint8 limit = CanIf_FrameLengthLimit(mailbox->CanId);
     if (limit == 0u) {
-        CANIF_REPORT(CANIF_SID_RX_INDICATION, CANIF_E_PARAM_CANID);
-        return;
+        CANIF_STOP_OR_RETURN_VOID(CANIF_SID_RX_INDICATION, CANIF_E_PARAM_CANID);
     }
     if (CanIf_Channel.ControllerMode != CAN_CS_STARTED ||
         CanIf_Channel.PduMode == CANIF_OFFLINE) {
         return;
     }
 
-    const CanIf_RxPduConfigType *filter = CanIf_FindRxPdu(Mailbox);
+    const CanIf_RxPduConfigType *filter = CanIf_FindRxPdu(mailbox);
     if (filter == NULL_PTR) {
         return;
     }
 
     /* MinLength is a lower bound (SWS_CANIF_00026). */
-    if (PduInfoPtr->SduLength < filter->MinLength ||
-        PduInfoPtr->SduLength > limit) {
+    if (pdu->SduLength < filter->MinLength || pdu->SduLength > limit) {
         /* A failed length check is a runtime error even with
          * development detection disabled (SWS_CANIF_00168). */
         (void)Det_ReportRuntimeError(CANIF_MODULE_ID, 0u,
@@ -433,7 +424,28 @@ void CanIf_RxIndication(const Can_HwType *Mailbox,
 
     /* Forward the received length even when it exceeds the minimum
      * (SWS_CANIF_00829). */
-    LSduR_CanIfRxIndication(filter->LSduRId, PduInfoPtr);
+    LSduR_CanIfRxIndication(filter->LSduRId, pdu);
+}
+
+void CanIf_RxIndication(const Can_HwType *Mailbox,
+                        const PduInfoType *PduInfoPtr)
+{
+    if (!CanIf_Channel.Initialized) {
+        CANIF_STOP_OR_RETURN_VOID(CANIF_SID_RX_INDICATION, CANIF_E_UNINIT);
+    } else if (Mailbox == NULL_PTR || PduInfoPtr == NULL_PTR ||
+               PduInfoPtr->SduDataPtr == NULL_PTR) {
+        CANIF_STOP_OR_RETURN_VOID(CANIF_SID_RX_INDICATION,
+                                  CANIF_E_PARAM_POINTER);
+    } else if (Mailbox->ControllerId != CANIF_CONTROLLER_ID) {
+        CANIF_STOP_OR_RETURN_VOID(CANIF_SID_RX_INDICATION,
+                                  CANIF_E_PARAM_CONTROLLERID);
+    } else if (Mailbox->Hoh >= CANIF_HRH_COUNT) {
+        /* Invalid HRHs have a development diagnostic (SWS_CANIF_00416).
+         * A valid HRH without a matching filter is a normal miss. */
+        CANIF_STOP_OR_RETURN_VOID(CANIF_SID_RX_INDICATION, CANIF_E_PARAM_HOH);
+    } else {
+        CanIf_FilterRxFrame(Mailbox, PduInfoPtr);
+    }
 }
 
 #define CANIF_STOP_SEC_CODE

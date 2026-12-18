@@ -328,8 +328,7 @@ void Com_Init(const Com_ConfigType *config)
     }
 #endif /* COM_TX_IPDU_COUNT > 0u */
     if (!valid) {
-        COM_REPORT(COM_SID_INIT, COM_E_INIT_FAILED);
-        return;
+        COM_STOP_OR_RETURN_VOID(COM_SID_INIT, COM_E_INIT_FAILED);
     }
 #if COM_IPDU_GROUP_COUNT > 0u
     Com_InitGroups();
@@ -385,9 +384,9 @@ static void Com_SetTxGroupMember(PduIdType id, boolean start,
 static void Com_SetGroup(uint32 id, boolean start, boolean initialize)
 {
     if (Com_Status != COM_INIT) {
-        COM_REPORT(start ? COM_SID_IPDU_GROUP_START : COM_SID_IPDU_GROUP_STOP,
-                   COM_E_UNINIT);
-        return;
+        COM_STOP_OR_RETURN_VOID(start ? COM_SID_IPDU_GROUP_START
+                                      : COM_SID_IPDU_GROUP_STOP,
+                                COM_E_UNINIT);
     }
 #if COM_IPDU_GROUP_COUNT > 0u
     if (id < COM_IPDU_GROUP_COUNT) {
@@ -425,8 +424,9 @@ static void Com_SetGroup(uint32 id, boolean start, boolean initialize)
     (void)start;
     (void)initialize;
 #endif /* COM_IPDU_GROUP_COUNT > 0u */
-    COM_REPORT(start ? COM_SID_IPDU_GROUP_START : COM_SID_IPDU_GROUP_STOP,
-               COM_E_PARAM);
+    COM_STOP_OR_RETURN_VOID(start ? COM_SID_IPDU_GROUP_START
+                                  : COM_SID_IPDU_GROUP_STOP,
+                            COM_E_PARAM);
 }
 
 void Com_IpduGroupStart(Com_IpduGroupIdType IpduGroupId, boolean initialize)
@@ -448,8 +448,7 @@ static void Com_SetReceptionDM(uint32 id, boolean enabled)
     (void)enabled;
 #endif /* COM_DEV_ERROR_DETECT == STD_ON */
     if (Com_Status != COM_INIT) {
-        COM_REPORT(service, COM_E_UNINIT);
-        return;
+        COM_STOP_OR_RETURN_VOID(service, COM_E_UNINIT);
     }
 #if COM_IPDU_GROUP_COUNT > 0u
     if (id < COM_IPDU_GROUP_COUNT) {
@@ -468,7 +467,7 @@ static void Com_SetReceptionDM(uint32 id, boolean enabled)
 #else
     (void)id;
 #endif /* COM_IPDU_GROUP_COUNT > 0u */
-    COM_REPORT(service, COM_E_PARAM);
+    COM_STOP_OR_RETURN_VOID(service, COM_E_PARAM);
 }
 
 void Com_EnableReceptionDM(Com_IpduGroupIdType IpduGroupId)
@@ -484,8 +483,7 @@ void Com_DisableReceptionDM(Com_IpduGroupIdType IpduGroupId)
 void Com_DeInit(void)
 {
     if (Com_Status != COM_INIT) {
-        COM_REPORT(COM_SID_DEINIT, COM_E_UNINIT);
-        return;
+        COM_STOP_OR_RETURN_VOID(COM_SID_DEINIT, COM_E_UNINIT);
     }
 
 #if COM_IPDU_GROUP_COUNT > 0u

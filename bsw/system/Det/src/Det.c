@@ -64,14 +64,15 @@ void Det_Start(void)
     /* The host has no deferred initialization. */
 }
 
+/* MISRA C:2025 R17.11 deviation. SWS_Det_00009 requires Std_ReturnType
+ * even though SWS_Det_00026 requires termination. R17.10 permits
+ * _Noreturn only on the void platform stop. */
 Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId,
                                uint8 ErrorId)
 {
     Det_Notify(Det_Config.ErrorHooks, Det_Config.ErrorHookCount, ModuleId,
                InstanceId, ApiId, ErrorId);
-    /* Development errors must stop execution (SWS_Det_00026).
-     * The exit status is specific to the host binding. */
-    DET_STOP_EXECUTION();
+    Aosar_DetStop();
 }
 
 Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,

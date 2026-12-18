@@ -82,12 +82,10 @@ static boolean PduR_ValidateConfig(void)
 void PduR_Init(const PduR_PBConfigType *ConfigPtr)
 {
     if (PduR_State != PDUR_UNINIT) {
-        PDUR_REPORT(0u, PDUR_SID_INIT, PDUR_E_UNINIT);
-        return;
+        PDUR_STOP_OR_RETURN_VOID(0u, PDUR_SID_INIT, PDUR_E_UNINIT);
     }
     if (ConfigPtr != NULL_PTR || !PduR_ValidateConfig()) {
-        PDUR_REPORT(0u, PDUR_SID_INIT, PDUR_E_INIT_FAILED);
-        return;
+        PDUR_STOP_OR_RETURN_VOID(0u, PDUR_SID_INIT, PDUR_E_INIT_FAILED);
     }
 
     /* Only successful initialization enables routing (SWS_PduR_00326). */
@@ -98,18 +96,16 @@ void PduR_LSduRRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
 {
     /* Block routing even when diagnostics are off (SWS_PduR_00330). */
     if (PduR_State != PDUR_ONLINE) {
-        PDUR_REPORT(LSDUR_MODULE_ID, PDUR_SID_RX_INDICATION, PDUR_E_UNINIT);
-        return;
+        PDUR_STOP_OR_RETURN_VOID(LSDUR_MODULE_ID, PDUR_SID_RX_INDICATION,
+                                 PDUR_E_UNINIT);
     }
     if (RxPduId >= PduR_RxDestinationCount) {
-        PDUR_REPORT(LSDUR_MODULE_ID, PDUR_SID_RX_INDICATION,
-                    PDUR_E_PDU_ID_INVALID);
-        return;
+        PDUR_STOP_OR_RETURN_VOID(LSDUR_MODULE_ID, PDUR_SID_RX_INDICATION,
+                                 PDUR_E_PDU_ID_INVALID);
     }
     if (PduInfoPtr == NULL_PTR || PduInfoPtr->SduDataPtr == NULL_PTR) {
-        PDUR_REPORT(LSDUR_MODULE_ID, PDUR_SID_RX_INDICATION,
-                    PDUR_E_PARAM_POINTER);
-        return;
+        PDUR_STOP_OR_RETURN_VOID(LSDUR_MODULE_ID, PDUR_SID_RX_INDICATION,
+                                 PDUR_E_PARAM_POINTER);
     }
 
     /* Direct forwarding skips the length check (SWS_PduR_00744). */

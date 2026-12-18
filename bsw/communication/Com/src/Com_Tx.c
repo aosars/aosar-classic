@@ -43,28 +43,23 @@ typedef struct
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h" /* IWYU pragma: keep */
 
-static boolean Com_ValidateTxSignal(Com_SignalIdType id, uint8 service)
+/* Report the first error at the service boundary, before accessing data. */
+static uint8 Com_TxSignalError(Com_SignalIdType id)
 {
-#if COM_DEV_ERROR_DETECT == STD_OFF
-    (void)service;
-#endif /* COM_DEV_ERROR_DETECT == STD_OFF */
     if (Com_GetStatus() != COM_INIT) {
-        COM_REPORT(service, COM_E_UNINIT);
-        return FALSE;
+        return COM_E_UNINIT;
     }
     if (id < COM_RX_SIGNAL_COUNT ||
         id >= COM_RX_SIGNAL_COUNT + COM_TX_SIGNAL_COUNT) {
-        COM_REPORT(service, COM_E_PARAM);
-        return FALSE;
+        return COM_E_PARAM;
     }
 #if COM_TX_SIGNAL_GROUP_COUNT > COM_TX_SHADOW_COUNT
     /* Array members have no individual application access (SWS_Com_00843). */
     if (Com_TxGroupOf[Com_TxSignalIndex(id)] > COM_TX_SHADOW_COUNT) {
-        COM_REPORT(service, COM_E_PARAM);
-        return FALSE;
+        return COM_E_PARAM;
     }
 #endif /* COM_TX_SIGNAL_GROUP_COUNT > COM_TX_SHADOW_COUNT */
-    return TRUE;
+    return 0u;
 }
 
 /* Invalidation follows the same update path as a write (SWS_Com_00099).
@@ -101,20 +96,20 @@ static uint8 Com_StoreTxSignal(uint32 index, Com_SignalValueType value,
 static uint8 Com_UpdateSignal(Com_SignalIdType id, const void *data,
                               uint32 length, uint8 service)
 {
-    if (!Com_ValidateTxSignal(id, service)) {
-        return COM_SERVICE_NOT_AVAILABLE;
+    const uint8 error = Com_TxSignalError(id);
+    if (error != 0u) {
+        COM_STOP_OR_RETURN(service, error, COM_SERVICE_NOT_AVAILABLE);
     }
     if (data == NULL_PTR) {
-        COM_REPORT(service, COM_E_PARAM_POINTER);
-        return COM_SERVICE_NOT_AVAILABLE;
+        COM_STOP_OR_RETURN(service, COM_E_PARAM_POINTER,
+                           COM_SERVICE_NOT_AVAILABLE);
     }
 
     const uint32 index = Com_TxSignalIndex(id);
     const Com_TxSignalConfigType *signal = &Com_TxSignalConfigs[index];
     if ((signal->Layout.Type == COM_UINT8_DYN) !=
         (service == COM_SID_SEND_DYN_SIGNAL)) {
-        COM_REPORT(service, COM_E_PARAM);
-        return COM_SERVICE_NOT_AVAILABLE;
+        COM_STOP_OR_RETURN(service, COM_E_PARAM, COM_SERVICE_NOT_AVAILABLE);
     }
     /* MISRA C:2025 R11.5: the generic Com API supplies a borrowed object.
      * Its byte view needs no stronger alignment than the caller provides. */
@@ -171,8 +166,7 @@ static uint8 Com_UpdateSignal(Com_SignalIdType id, const void *data,
     /* The host rejects out-of-range values before changing the image. */
     if (signal->Layout.Array == NULL_PTR &&
         !Com_ValueFits(&signal->Layout, value)) {
-        COM_REPORT(service, COM_E_PARAM);
-        return COM_SERVICE_NOT_AVAILABLE;
+        COM_STOP_OR_RETURN(service, COM_E_PARAM, COM_SERVICE_NOT_AVAILABLE);
     }
 
     return Com_StoreTxSignal(index, value,
@@ -193,8 +187,10 @@ uint8 Com_SendDynSignal(Com_SignalIdType SignalId, const void *SignalDataPtr,
 
 uint8 Com_InvalidateSignal(Com_SignalIdType SignalId)
 {
-    if (!Com_ValidateTxSignal(SignalId, COM_SID_INVALIDATE_SIGNAL)) {
-        return COM_SERVICE_NOT_AVAILABLE;
+    const uint8 error = Com_TxSignalError(SignalId);
+    if (error != 0u) {
+        COM_STOP_OR_RETURN(COM_SID_INVALIDATE_SIGNAL, error,
+                           COM_SERVICE_NOT_AVAILABLE);
     }
     const uint32 index = Com_TxSignalIndex(SignalId);
     const Com_TxSignalConfigType *signal = &Com_TxSignalConfigs[index];
@@ -231,26 +227,23 @@ static uint8 Com_CommitTxGroup(Com_SignalGroupIdType id, uint8 service,
                                const uint8 *data)
 {
     if (Com_GetStatus() != COM_INIT) {
-        COM_REPORT(service, COM_E_UNINIT);
-        return COM_SERVICE_NOT_AVAILABLE;
+        COM_STOP_OR_RETURN(service, COM_E_UNINIT, COM_SERVICE_NOT_AVAILABLE);
     }
 #if COM_TX_SIGNAL_GROUP_COUNT > 0u
     const uint32 firstTx = COM_RX_SIGNAL_GROUP_COUNT;
     if (id < firstTx || id >= firstTx + COM_TX_SIGNAL_GROUP_COUNT) {
-        COM_REPORT(service, COM_E_PARAM);
-        return COM_SERVICE_NOT_AVAILABLE;
+        COM_STOP_OR_RETURN(service, COM_E_PARAM, COM_SERVICE_NOT_AVAILABLE);
     }
     const uint32 index = id - firstTx;
     const Com_SignalGroupConfigType *group = &Com_TxSignalGroups[index];
     const boolean arrayAccess = group->ArrayLength != 0u;
     if (service != COM_SID_INVALIDATE_SIGNAL_GROUP &&
         (service == COM_SID_SEND_SIGNAL_GROUP_ARRAY) != arrayAccess) {
-        COM_REPORT(service, COM_E_PARAM);
-        return COM_SERVICE_NOT_AVAILABLE;
+        COM_STOP_OR_RETURN(service, COM_E_PARAM, COM_SERVICE_NOT_AVAILABLE);
     }
     if (service == COM_SID_SEND_SIGNAL_GROUP_ARRAY && data == NULL_PTR) {
-        COM_REPORT(service, COM_E_PARAM_POINTER);
-        return COM_SERVICE_NOT_AVAILABLE;
+        COM_STOP_OR_RETURN(service, COM_E_PARAM_POINTER,
+                           COM_SERVICE_NOT_AVAILABLE);
     }
     const Com_SignalIdType *members = &Com_TxSignalRefs[group->FirstRef];
     const uint32 first = Com_TxSignalIndex(members[0]);
@@ -306,8 +299,7 @@ static uint8 Com_CommitTxGroup(Com_SignalGroupIdType id, uint8 service,
     (void)data;
     (void)id;
     (void)service;
-    COM_REPORT(service, COM_E_PARAM);
-    return COM_SERVICE_NOT_AVAILABLE;
+    COM_STOP_OR_RETURN(service, COM_E_PARAM, COM_SERVICE_NOT_AVAILABLE);
 #endif /* COM_TX_SIGNAL_GROUP_COUNT > 0u */
 }
 
@@ -335,16 +327,14 @@ uint8 Com_InvalidateSignalGroup(Com_SignalGroupIdType SignalGroupId)
 Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
 {
     if (Com_GetStatus() != COM_INIT) {
-        COM_REPORT(COM_SID_TRIGGER_TRANSMIT, COM_E_UNINIT);
-        return E_NOT_OK;
+        COM_STOP_OR_RETURN(COM_SID_TRIGGER_TRANSMIT, COM_E_UNINIT, E_NOT_OK);
     }
     if (TxPduId >= COM_TX_IPDU_COUNT) {
-        COM_REPORT(COM_SID_TRIGGER_TRANSMIT, COM_E_PARAM);
-        return E_NOT_OK;
+        COM_STOP_OR_RETURN(COM_SID_TRIGGER_TRANSMIT, COM_E_PARAM, E_NOT_OK);
     }
     if (PduInfoPtr == NULL_PTR || PduInfoPtr->SduDataPtr == NULL_PTR) {
-        COM_REPORT(COM_SID_TRIGGER_TRANSMIT, COM_E_PARAM_POINTER);
-        return E_NOT_OK;
+        COM_STOP_OR_RETURN(COM_SID_TRIGGER_TRANSMIT, COM_E_PARAM_POINTER,
+                           E_NOT_OK);
     }
     const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[TxPduId];
     SchM_Enter_Com_TxIPdu();
@@ -645,12 +635,10 @@ static void Com_ConfirmTxAttempt(Com_TxBufferType *buffer,
 void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
 {
     if (Com_GetStatus() != COM_INIT) {
-        COM_REPORT(COM_SID_TX_CONFIRMATION, COM_E_UNINIT);
-        return;
+        COM_STOP_OR_RETURN_VOID(COM_SID_TX_CONFIRMATION, COM_E_UNINIT);
     }
     if (TxPduId >= COM_TX_IPDU_COUNT) {
-        COM_REPORT(COM_SID_TX_CONFIRMATION, COM_E_PARAM);
-        return;
+        COM_STOP_OR_RETURN_VOID(COM_SID_TX_CONFIRMATION, COM_E_PARAM);
     }
 
     SchM_Enter_Com_TxIPdu();

@@ -241,14 +241,15 @@ polling since start. The host verifies [automatic recovery](cansm.md).
 [Det][det] supplies four services. [Host hooks][hooks] bind both callback
 types. Initialization installs lists and start has no deferred work.
 Before initialization, development errors still stop execution and runtime
-reports return without dispatch. [Stop tests][stop] check process exit.
+reports return without dispatch. [Stop tests][stop] also check termination
+inside a runtime hook without a second hook dispatch.
 The host exit mechanism is platform specific. Extra processing is disabled.
 
 A thread-local guard suppresses nested hook dispatch. [Recorder tests][du]
 check normal ordering and overflow. They do not establish reentrancy with
-concurrent reporters or ISR preemption. Check independent callers, nested
-runtime reports and a development error inside a hook. Keep mutation of
-the lists outside reporting. ECUC instance selection and RTE ports remain
+concurrent reporters or ISR preemption. Check independent callers and nested
+runtime reports. Change lists only while reporting is idle.
+ECUC instance selection and RTE ports remain
 open even though all six definitions have host bindings.
 
 ## SchM

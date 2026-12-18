@@ -188,24 +188,23 @@ void Com_StartTxMode(PduIdType id, boolean initialize)
 void Com_SwitchIpduTxMode(PduIdType PduId, boolean Mode)
 {
     if (Com_GetStatus() != COM_INIT) {
-        COM_REPORT(COM_SID_SWITCH_IPDU_TX_MODE, COM_E_UNINIT);
-        return;
+        COM_STOP_OR_RETURN_VOID(COM_SID_SWITCH_IPDU_TX_MODE, COM_E_UNINIT);
+    } else if (PduId >= COM_TX_IPDU_COUNT) {
+        COM_STOP_OR_RETURN_VOID(COM_SID_SWITCH_IPDU_TX_MODE, COM_E_PARAM);
+    } else {
+        const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[PduId];
+        const Com_TxModeConfigType *mode =
+            Mode ? &ipdu->ModeTrue : ipdu->ModeFalse;
+        if (mode == NULL_PTR) {
+            COM_STOP_OR_RETURN_VOID(COM_SID_SWITCH_IPDU_TX_MODE, COM_E_PARAM);
+        } else {
+            SchM_Enter_Com_TxIPdu();
+            if (mode != Com_TxBuffers[PduId].Mode) {
+                Com_ApplyTxMode(PduId, mode, COM_TX_MODE_EXPLICIT);
+            }
+            SchM_Exit_Com_TxIPdu();
+        }
     }
-    if (PduId >= COM_TX_IPDU_COUNT) {
-        COM_REPORT(COM_SID_SWITCH_IPDU_TX_MODE, COM_E_PARAM);
-        return;
-    }
-    const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[PduId];
-    const Com_TxModeConfigType *mode = Mode ? &ipdu->ModeTrue : ipdu->ModeFalse;
-    if (mode == NULL_PTR) {
-        COM_REPORT(COM_SID_SWITCH_IPDU_TX_MODE, COM_E_PARAM);
-        return;
-    }
-    SchM_Enter_Com_TxIPdu();
-    if (mode != Com_TxBuffers[PduId].Mode) {
-        Com_ApplyTxMode(PduId, mode, COM_TX_MODE_EXPLICIT);
-    }
-    SchM_Exit_Com_TxIPdu();
 }
 
 /* Called once per standalone write or group commit while holding TxIPdu. */
