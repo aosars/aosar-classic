@@ -180,6 +180,16 @@ static void test_autosar_node_detection(void)
     TEST_ASSERT_EQUAL_HEX8(0x11u, node);
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Nm_RepeatMessageRequest(BODY));
     receive(0x512u, 0x12u, 0u);
+    /* Bypass the CAN length filter. Neither adjacent length may replace
+     * the stored eight bytes or report another network start. */
+    uint8 shortFrame[7] = { [0] = 0x12u };
+    uint8 longFrame[9] = { [0] = 0x12u };
+    const PduInfoType shortPdu = { shortFrame, NULL_PTR, sizeof(shortFrame) };
+    const PduInfoType longPdu = { longFrame, NULL_PTR, sizeof(longFrame) };
+    CanNm_RxIndication(NM_PDU_BODY, &shortPdu);
+    CanNm_RxIndication(NM_PDU_BODY, &longPdu);
+    TEST_ASSERT_EQUAL_UINT(1u, wakeups);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Nm_GetPduData(BODY, NULL_PTR));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Nm_GetPduData(BODY, &data[1]));
     TEST_ASSERT_EQUAL_HEX8(0xCCu, data[0]);
     TEST_ASSERT_EQUAL_HEX8(0x12u, data[1]);
@@ -235,6 +245,14 @@ static void test_osek_ring_sleep_handshake(void)
     OsekNm_MainFunction();
     complete(0x621u, 0u, 0x01u, cleared_payload);
     receive(0x622u, 0x21u, 0x02u);
+    /* Both headers address this node. Reject the lengths before replacing
+     * the six ring bytes that the next scheduled frame must forward. */
+    uint8 shortFrame[7] = { [0] = 0x21u, [1] = 0x02u };
+    uint8 longFrame[9] = { [0] = 0x21u, [1] = 0x02u };
+    const PduInfoType shortPdu = { shortFrame, NULL_PTR, sizeof(shortFrame) };
+    const PduInfoType longPdu = { longFrame, NULL_PTR, sizeof(longFrame) };
+    OsekNm_RxIndication(NM_PDU_LEGACY, &shortPdu);
+    OsekNm_RxIndication(NM_PDU_LEGACY, &longPdu);
     tick(OsekNm_MainFunction, 2u);
     complete(0x621u, 0x22u, 0x02u, received_payload);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Nm_NetworkRelease(LEGACY));

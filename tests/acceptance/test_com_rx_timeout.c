@@ -535,7 +535,7 @@ static void test_signal_group_array_publication(void)
     const uint8 initial[COM_FD_PAGE_LENGTH] = { 0x12u, 0x34u };
     uint8 out[COM_FD_PAGE_LENGTH];
     uint8 data[64] = { [1] = 0x80u, [2] = 7u, [14] = 3u, [63] = 1u };
-    PduInfoType pdu = { data, NULL_PTR, sizeof(data) };
+    const PduInfoType pdu = { data, NULL_PTR, sizeof(data) };
     Com_RxIndication(id, &pdu);
     data[14] = 8u;
     data[40] = 0xACu;
@@ -543,12 +543,14 @@ static void test_signal_group_array_publication(void)
     uint8 expected[COM_FD_PAGE_LENGTH];
     memcpy(expected, &data[2], sizeof(expected));
 
-    /* A short frame, a filter miss and a clear update bit must leave the
-     * last complete pending image intact, including the gap at byte 14. */
+    /* The final group member is at byte 63. Supply exactly 63 bytes so
+     * the missing member cannot be read from spare input capacity. */
+    uint8 shortPage[63] = { [1] = 0x80u, [2] = 7u };
+    const PduInfoType shortPdu = { shortPage, NULL_PTR, sizeof(shortPage) };
+    Com_RxIndication(id, &shortPdu);
+    /* Neither a filter miss nor a clear update bit may replace the last
+     * complete pending image, including the gap at byte 14. */
     data[14] = 0u;
-    pdu.SduLength = 63u;
-    Com_RxIndication(id, &pdu);
-    pdu.SduLength = sizeof(data);
     data[63] = 0xDDu;
     Com_RxIndication(id, &pdu);
     data[1] = 0u;
@@ -677,9 +679,11 @@ static void test_fixed_array_reception(void)
     data[1] = 0u;
     TEST_ASSERT_EQUAL_HEX8(0xABu, read_byte(ComConf_ComSignal_StatusTag));
 
-    /* The short frame must not consume the first filter occurrence. */
-    pdu.SduLength = 56u;
-    Com_RxIndication(ComConf_ComIPdu_FdTailIPdu, &pdu);
+    /* Bytes 50 through 56 form one block. A missing last byte must not
+     * consume the first filter occurrence or access a seventh byte. */
+    uint8 shortBlock[56] = { [0] = 0x5Au, [50] = 1u };
+    const PduInfoType shortPdu = { shortBlock, NULL_PTR, sizeof(shortBlock) };
+    Com_RxIndication(ComConf_ComIPdu_FdTailIPdu, &shortPdu);
     tick(1u);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignal(id, out));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(initial, out, sizeof(out));
