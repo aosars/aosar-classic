@@ -31,9 +31,9 @@
 #ifdef CANSM_GET_BUS_OFF_DELAY_HEADER
 #include CANSM_GET_BUS_OFF_DELAY_HEADER /* IWYU pragma: keep */
 #endif /* defined(CANSM_GET_BUS_OFF_DELAY_HEADER) */
-#if CANSM_DEM_SUPPORT == STD_ON
+#if (CANSM_DEM_SUPPORT) == STD_ON
 #include "Dem.h"
-#endif /* CANSM_DEM_SUPPORT == STD_ON */
+#endif /* (CANSM_DEM_SUPPORT) == STD_ON */
 
 #define CANSM_SID_MAIN_FUNCTION 0x05u
 
@@ -58,14 +58,14 @@ static uint16 CanSM_Ticks(uint16 ms)
 static void CanSM_BeginStep(CanSM_NetworkType *net, CanSM_PhaseType phase)
 {
     net->Phase = phase;
-#if CANSM_TRCV_SUPPORT == STD_ON
+#if (CANSM_TRCV_SUPPORT) == STD_ON
     net->TrcvRequest = (CanSM_RequestType){ 0 };
     net->TrcvIndicated = FALSE;
-#endif /* CANSM_TRCV_SUPPORT == STD_ON */
+#endif /* (CANSM_TRCV_SUPPORT) == STD_ON */
     for (uint32 i = 0u; i < net->Config->ControllerCount; ++i) {
         CanSM_ControllerType *controller = &net->Controllers[i];
         CanSM_RequestType next = { 0 };
-#if CANSM_TRCV_SUPPORT == STD_ON
+#if (CANSM_TRCV_SUPPORT) == STD_ON
         /* Checking the wake flag does not complete a failed sleep request.
          * Carry its retry count until sleep succeeds or wakeup intervenes. */
         if (phase == CANSM_CHECK_TIMEOUT && controller->Mode != CAN_CS_SLEEP) {
@@ -78,7 +78,7 @@ static void CanSM_BeginStep(CanSM_NetworkType *net, CanSM_PhaseType phase)
         } else {
             /* Keep the saved sleep attempts across intermediate steps. */
         }
-#endif /* CANSM_TRCV_SUPPORT == STD_ON */
+#endif /* (CANSM_TRCV_SUPPORT) == STD_ON */
         controller->Request = next;
 
         /* Refresh once at transition entry. Can_Init has no indication
@@ -160,7 +160,7 @@ static boolean CanSM_ReachAll(const CanSM_NetworkType *net,
     return complete;
 }
 
-#if CANSM_SET_BAUDRATE_API == STD_ON
+#if (CANSM_SET_BAUDRATE_API) == STD_ON
 static boolean CanSM_ApplyBaudrate(const CanSM_NetworkType *net)
 {
     boolean complete = TRUE;
@@ -173,13 +173,13 @@ static boolean CanSM_ApplyBaudrate(const CanSM_NetworkType *net)
     }
     return complete;
 }
-#endif /* CANSM_SET_BAUDRATE_API == STD_ON */
+#endif /* (CANSM_SET_BAUDRATE_API) == STD_ON */
 
 /* A rejected profile may have changed only part of the network. Even
  * after shutdown or bus-off, retry it while all controllers are stopped. */
 static boolean CanSM_StartAll(CanSM_NetworkType *net)
 {
-#if CANSM_SET_BAUDRATE_API == STD_ON
+#if (CANSM_SET_BAUDRATE_API) == STD_ON
     if (net->BaudUnresolved) {
         if (net->BaudRetryTicks > 0u) {
             return FALSE;
@@ -191,7 +191,7 @@ static boolean CanSM_StartAll(CanSM_NetworkType *net)
         }
         net->BaudUnresolved = FALSE;
     }
-#endif /* CANSM_SET_BAUDRATE_API == STD_ON */
+#endif /* (CANSM_SET_BAUDRATE_API) == STD_ON */
     return CanSM_ReachAll(net, CAN_CS_STARTED);
 }
 
@@ -247,7 +247,7 @@ static void CanSM_BlockRunning(const CanSM_NetworkType *net)
     }
 }
 
-#if CANSM_TRCV_SUPPORT == STD_ON
+#if (CANSM_TRCV_SUPPORT) == STD_ON
 /* Only a matching indication may complete a request. Arm the wait first
  * because CanIf can call back before returning (Figure 7.4). */
 static boolean CanSM_ReachTransceiver(CanSM_NetworkType *net)
@@ -298,53 +298,53 @@ static boolean CanSM_SleepExpired(const CanSM_NetworkType *net)
     }
     return expired;
 }
-#endif /* CANSM_TRCV_SUPPORT == STD_ON */
+#endif /* (CANSM_TRCV_SUPPORT) == STD_ON */
 
 static void CanSM_BeginShutdown(CanSM_NetworkType *net)
 {
-#if CANSM_SET_BAUDRATE_API == STD_ON
+#if (CANSM_SET_BAUDRATE_API) == STD_ON
     net->BaudPending = FALSE;
-#endif /* CANSM_SET_BAUDRATE_API == STD_ON */
-#if CANSM_TRCV_SUPPORT == STD_ON
+#endif /* (CANSM_SET_BAUDRATE_API) == STD_ON */
+#if (CANSM_TRCV_SUPPORT) == STD_ON
     const CanSM_TransceiverConfigType *trcv = net->Config->Transceiver;
     CanSM_BeginStep(net, trcv != NULL_PTR && trcv->PnEnabled ? CANSM_CLEAR_WUF
                                                              : CANSM_STOPPING);
 #else
     CanSM_BeginStep(net, CANSM_STOPPING);
-#endif /* CANSM_TRCV_SUPPORT == STD_ON */
+#endif /* (CANSM_TRCV_SUPPORT) == STD_ON */
     CanSM_BlockRunning(net);
 }
 
 static void CanSM_Shutdown(CanSM_NetworkType *net)
 {
-#if CANSM_TRCV_SUPPORT == STD_ON
+#if (CANSM_TRCV_SUPPORT) == STD_ON
     const CanSM_TransceiverConfigType *trcv = net->Config->Transceiver;
     const boolean pn = trcv != NULL_PTR && trcv->PnEnabled;
-#endif /* CANSM_TRCV_SUPPORT == STD_ON */
+#endif /* (CANSM_TRCV_SUPPORT) == STD_ON */
     if (!CanSM_ShuttingDown(net->Phase)) {
         CanSM_BeginShutdown(net);
         BswM_CanSM_CurrentState(net->Config->Handle,
                                 CANSM_BSWM_NO_COMMUNICATION);
     }
-#if CANSM_TRCV_SUPPORT == STD_ON
+#if (CANSM_TRCV_SUPPORT) == STD_ON
     if (net->Phase == CANSM_CLEAR_WUF) {
         if (!CanSM_ReachTransceiver(net)) {
             return;
         }
         CanSM_BeginStep(net, CANSM_STOPPING);
     }
-#endif /* CANSM_TRCV_SUPPORT == STD_ON */
+#endif /* (CANSM_TRCV_SUPPORT) == STD_ON */
     if (net->Phase == CANSM_STOPPING) {
         if (!CanSM_ReachAll(net, CAN_CS_STOPPED)) {
             return;
         }
-#if CANSM_TRCV_SUPPORT == STD_ON
+#if (CANSM_TRCV_SUPPORT) == STD_ON
         CanSM_BeginStep(net, pn ? CANSM_DOWN_NORMAL : CANSM_SLEEPING);
 #else
         CanSM_BeginStep(net, CANSM_SLEEPING);
-#endif /* CANSM_TRCV_SUPPORT == STD_ON */
+#endif /* (CANSM_TRCV_SUPPORT) == STD_ON */
     }
-#if CANSM_TRCV_SUPPORT == STD_ON
+#if (CANSM_TRCV_SUPPORT) == STD_ON
     /* A PN transceiver enters standby before controller sleep. An
      * ordinary transceiver follows sleep instead (Figures 7.4 and 7.5). */
     if (net->Phase == CANSM_SLEEPING && pn && CanSM_SleepExpired(net)) {
@@ -370,13 +370,13 @@ static void CanSM_Shutdown(CanSM_NetworkType *net)
             CanSM_BeginStep(net, CANSM_SLEEPING);
         }
     }
-#endif /* CANSM_TRCV_SUPPORT == STD_ON */
+#endif /* (CANSM_TRCV_SUPPORT) == STD_ON */
     if (net->Phase == CANSM_SLEEPING) {
         if (!CanSM_ReachAll(net, CAN_CS_SLEEP)) {
             return;
         }
     }
-#if CANSM_TRCV_SUPPORT == STD_ON
+#if (CANSM_TRCV_SUPPORT) == STD_ON
     if (pn) {
         if (net->Phase == CANSM_SLEEPING) {
             CanSM_BeginStep(net, CANSM_CHECK_SLEEP);
@@ -390,7 +390,7 @@ static void CanSM_Shutdown(CanSM_NetworkType *net)
             return;
         }
     }
-#endif /* CANSM_TRCV_SUPPORT == STD_ON */
+#endif /* (CANSM_TRCV_SUPPORT) == STD_ON */
 
     /* EcuM can abort a wakeup without a ComM request (SWS_CanSM_00651). */
     net->Phase = CANSM_NO_COM;
@@ -409,13 +409,13 @@ static void CanSM_EnterFull(CanSM_NetworkType *net, boolean recovered)
 {
     const NetworkHandleType handle = net->Config->Handle;
     CanIf_PduModeType mode = CANIF_ONLINE;
-#if CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+#if (CANSM_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
     /* Both initial Full and bus-off recovery honor the ECU request
      * before notifying observers (SWS_CanSM_00647, SWS_CanSM_00648). */
     if (CanSM_EcuPassive) {
         mode = CANIF_TX_OFFLINE_ACTIVE;
     }
-#endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
+#endif /* (CANSM_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
     /* Changing the requested mode must not shorten a Full fault delay. */
     boolean enabled = FALSE;
     if (net->RecoveryTicks == 0u) {
@@ -444,9 +444,9 @@ static void CanSM_EnterSilent(CanSM_NetworkType *net)
                                 CANSM_BSWM_SILENT_COMMUNICATION);
     }
     if (CanSM_SetPdus(net, CANIF_TX_OFFLINE)) {
-#if CANSM_SET_BAUDRATE_API == STD_ON
+#if (CANSM_SET_BAUDRATE_API) == STD_ON
         net->BaudPending = FALSE;
-#endif /* CANSM_SET_BAUDRATE_API == STD_ON */
+#endif /* (CANSM_SET_BAUDRATE_API) == STD_ON */
         net->Phase = CANSM_SILENT_COM;
         net->Current = COMM_SILENT_COMMUNICATION;
         ComM_CanSM_ModeIndication(net->Config->Handle,
@@ -458,24 +458,24 @@ static void CanSM_EnterSilent(CanSM_NetworkType *net)
  * from every controller (SWS_CanSM_00627 to SWS_CanSM_00634). */
 static void CanSM_BeginStart(CanSM_NetworkType *net)
 {
-#if CANSM_TRCV_SUPPORT == STD_ON
+#if (CANSM_TRCV_SUPPORT) == STD_ON
     CanSM_BeginStep(net, net->Config->Transceiver != NULL_PTR ? CANSM_UP_NORMAL
                                                               : CANSM_WAKING);
 #else
     CanSM_BeginStep(net, CANSM_WAKING);
-#endif /* CANSM_TRCV_SUPPORT == STD_ON */
+#endif /* (CANSM_TRCV_SUPPORT) == STD_ON */
 }
 
 static boolean CanSM_StartControllers(CanSM_NetworkType *net)
 {
-#if CANSM_TRCV_SUPPORT == STD_ON
+#if (CANSM_TRCV_SUPPORT) == STD_ON
     if (net->Phase == CANSM_UP_NORMAL) {
         if (!CanSM_ReachTransceiver(net)) {
             return FALSE;
         }
         CanSM_BeginStep(net, CANSM_WAKING);
     }
-#endif /* CANSM_TRCV_SUPPORT == STD_ON */
+#endif /* (CANSM_TRCV_SUPPORT) == STD_ON */
     if (net->Phase == CANSM_WAKING) {
         if (!CanSM_ReachAll(net, CAN_CS_STOPPED)) {
             return FALSE;
@@ -573,12 +573,12 @@ static void CanSM_BusOffEvent(CanSM_NetworkType *net)
         ComM_CanSM_ModeIndication(handle, COMM_SILENT_COMMUNICATION);
         CanSM_BeginStep(net, CANSM_BOR_STOPPING);
     }
-#if CANSM_DEM_SUPPORT == STD_ON
+#if (CANSM_DEM_SUPPORT) == STD_ON
     if (net->Config->BusOffEvent != 0u) {
         (void)Dem_SetEventStatus(net->Config->BusOffEvent,
                                  DEM_EVENT_STATUS_PREFAILED);
     }
-#endif /* CANSM_DEM_SUPPORT == STD_ON */
+#endif /* (CANSM_DEM_SUPPORT) == STD_ON */
     if (net->Phase == CANSM_BOR_STOPPING) {
         CanSM_BlockRunning(net);
         net->RecoveryTicks = CanSM_Delay(net);
@@ -623,7 +623,7 @@ static void CanSM_CheckTransmission(CanSM_NetworkType *net)
     if (net->Phase != CANSM_BUS_OFF_CHECK) {
         return;
     }
-#if CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON
+#if (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON
     if (net->Config->BorTxConfirmationPolling) {
         for (uint32 i = 0u; i < net->Config->ControllerCount; ++i) {
             if (CanIf_GetTxConfirmationState(net->Controllers[i].Id) !=
@@ -636,7 +636,7 @@ static void CanSM_CheckTransmission(CanSM_NetworkType *net)
         !net->Config->BorTxConfirmationPolling && net->CheckTicks != 0u;
 #else
     const boolean timerPending = net->CheckTicks != 0u;
-#endif /* CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON */
+#endif /* (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON */
     if (timerPending) {
         return;
     }
@@ -644,12 +644,12 @@ static void CanSM_CheckTransmission(CanSM_NetworkType *net)
     /* Only G_BUS_OFF_PASSIVE ends a series of consecutive faults. */
     net->Retries = 0u;
     net->Phase = CANSM_NO_BUS_OFF;
-#if CANSM_DEM_SUPPORT == STD_ON
+#if (CANSM_DEM_SUPPORT) == STD_ON
     if (net->Config->BusOffEvent != 0u) {
         (void)Dem_SetEventStatus(net->Config->BusOffEvent,
                                  DEM_EVENT_STATUS_PASSED);
     }
-#endif /* CANSM_DEM_SUPPORT == STD_ON */
+#endif /* (CANSM_DEM_SUPPORT) == STD_ON */
 }
 
 /* Restart without bus-off notifications. Restore ONLINE before
@@ -661,12 +661,12 @@ static void CanSM_RecoverTimeout(CanSM_NetworkType *net)
     if (ready) {
         ready = CanSM_SetPdus(net, CANIF_ONLINE);
     }
-#if CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+#if (CANSM_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
     /* Reapply passive mode before the next sender runs. */
     if (ready && CanSM_EcuPassive) {
         ready = CanSM_SetPdus(net, CANIF_TX_OFFLINE_ACTIVE);
     }
-#endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
+#endif /* (CANSM_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
     if (!ready) {
         return;
     }
@@ -677,7 +677,7 @@ static void CanSM_RecoverTimeout(CanSM_NetworkType *net)
     }
 }
 
-#if CANSM_SET_BAUDRATE_API == STD_ON
+#if (CANSM_SET_BAUDRATE_API) == STD_ON
 static void CanSM_ChangeBaudrate(CanSM_NetworkType *net)
 {
     const NetworkHandleType handle = net->Config->Handle;
@@ -726,7 +726,7 @@ static void CanSM_ChangeBaudrate(CanSM_NetworkType *net)
         CanSM_EnterFull(net, FALSE);
     }
 }
-#endif /* CANSM_SET_BAUDRATE_API == STD_ON */
+#endif /* (CANSM_SET_BAUDRATE_API) == STD_ON */
 
 static void CanSM_Advance(CanSM_NetworkType *net)
 {
@@ -742,11 +742,11 @@ static void CanSM_Advance(CanSM_NetworkType *net)
     }
     /* A fresh fault wins over a simultaneous check expiry. Count elapsed
      * ticks from the fault, including time spent waiting for restarts. */
-#if CANSM_SET_BAUDRATE_API == STD_ON
+#if (CANSM_SET_BAUDRATE_API) == STD_ON
     if (net->BaudRetryTicks > 0u) {
         --net->BaudRetryTicks;
     }
-#endif /* CANSM_SET_BAUDRATE_API == STD_ON */
+#endif /* (CANSM_SET_BAUDRATE_API) == STD_ON */
     if (net->RecoveryTicks > 0u) {
         --net->RecoveryTicks;
     }
@@ -782,7 +782,7 @@ static void CanSM_Advance(CanSM_NetworkType *net)
         }
     }
 #endif /* defined(CANSM_TX_DRAIN) */
-#if CANSM_SET_BAUDRATE_API == STD_ON
+#if (CANSM_SET_BAUDRATE_API) == STD_ON
     if ((net->Phase == CANSM_NO_BUS_OFF && net->BaudPending) ||
         net->Phase == CANSM_BAUD_STOPPING ||
         net->Phase == CANSM_BAUD_STARTING) {
@@ -790,7 +790,7 @@ static void CanSM_Advance(CanSM_NetworkType *net)
         CanSM_CheckTransmission(net);
         return;
     }
-#endif /* CANSM_SET_BAUDRATE_API == STD_ON */
+#endif /* (CANSM_SET_BAUDRATE_API) == STD_ON */
     if (net->Phase == CANSM_INITIALIZING || CanSM_ShuttingDown(net->Phase) ||
         (net->Phase != CANSM_NO_COM &&
          net->Requested == COMM_NO_COMMUNICATION)) {

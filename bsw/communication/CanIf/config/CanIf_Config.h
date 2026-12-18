@@ -9,8 +9,39 @@
 #ifndef CANIF_CONFIG_H
 #define CANIF_CONFIG_H
 
+#include "CanIf_Cfg.h"
 #include "Can_GeneralTypes.h"
 #include "Std_Types.h"
+
+#if (CANIF_SET_BAUDRATE_API) == STD_ON
+_Static_assert((CANIF_SET_BAUDRATE_API) == STD_ON,
+               "Invalid CANIF_SET_BAUDRATE_API");
+#elif (CANIF_SET_BAUDRATE_API) == STD_OFF
+_Static_assert((CANIF_SET_BAUDRATE_API) == STD_OFF,
+               "Invalid CANIF_SET_BAUDRATE_API");
+#else
+#error "Invalid CANIF_SET_BAUDRATE_API"
+#endif /* (CANIF_SET_BAUDRATE_API) == STD_ON */
+
+#if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
+_Static_assert((CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON,
+               "Invalid CANIF_TX_OFFLINE_ACTIVE_SUPPORT");
+#elif (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_OFF
+_Static_assert((CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_OFF,
+               "Invalid CANIF_TX_OFFLINE_ACTIVE_SUPPORT");
+#else
+#error "Invalid CANIF_TX_OFFLINE_ACTIVE_SUPPORT"
+#endif /* (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
+
+#if (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON
+_Static_assert((CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON,
+               "Invalid CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT");
+#elif (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_OFF
+_Static_assert((CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_OFF,
+               "Invalid CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT");
+#else
+#error "Invalid CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT"
+#endif /* (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON */
 
 /**
  * @brief Select the payload limit by format, including short FD frames.

@@ -352,7 +352,7 @@ uint8 Com_SendSignalGroup(Com_SignalGroupIdType SignalGroupId);
  */
 uint8 Com_ReceiveSignalGroup(Com_SignalGroupIdType SignalGroupId);
 
-#if COM_ENABLE_SIGNAL_GROUP_ARRAY_API == STD_ON
+#if (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON
 /**
  * @brief Commit the complete serialized group and apply its trigger.
  * @param[in] SignalGroupId Transmit group configured for array access.
@@ -384,7 +384,7 @@ uint8 Com_SendSignalGroupArray(Com_SignalGroupIdType SignalGroupId,
  */
 uint8 Com_ReceiveSignalGroupArray(Com_SignalGroupIdType SignalGroupId,
                                   uint8 *SignalGroupArrayPtr);
-#endif /* COM_ENABLE_SIGNAL_GROUP_ARRAY_API == STD_ON */
+#endif /* (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON */
 
 /**
  * @brief Commit configured invalid members using the group access mode.

@@ -512,10 +512,8 @@ static void test_signal_group_array_publication(void)
     pdu.SduLength = 63u;
     Com_RxIndication(id, &pdu);
     pdu.SduLength = sizeof(data);
-#if COM_RX_FILTER == STD_ON
     data[63] = 0xDDu;
     Com_RxIndication(id, &pdu);
-#endif /* COM_RX_FILTER == STD_ON */
     data[1] = 0u;
     data[63] = 7u;
     Com_RxIndication(id, &pdu);
@@ -599,7 +597,7 @@ static void test_dynamic_reception(void)
                             Com_ReceiveDynSignal(id, out, &size));
     TEST_ASSERT_EQUAL_UINT32(3u, size);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(fallback, out, size);
-#if COM_DEV_ERROR_DETECT == STD_OFF
+#if (COM_DEV_ERROR_DETECT) == STD_OFF
     TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
                             Com_ReceiveSignal(id, out));
     TEST_ASSERT_EQUAL_UINT8(
@@ -607,7 +605,7 @@ static void test_dynamic_reception(void)
         Com_ReceiveDynSignal(ComConf_ComSignal_FdBlock, out, &size));
     TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
                             Com_ReceiveDynSignal(id, out, NULL_PTR));
-#endif /* COM_DEV_ERROR_DETECT == STD_OFF */
+#endif /* (COM_DEV_ERROR_DETECT) == STD_OFF */
 }
 
 static void test_fixed_array_reception(void)

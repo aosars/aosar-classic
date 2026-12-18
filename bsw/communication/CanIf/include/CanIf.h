@@ -142,7 +142,7 @@ void CanIf_ControllerBusOff(uint8 ControllerId);
 void CanIf_ControllerModeIndication(uint8 ControllerId,
                                     Can_ControllerStateType ControllerMode);
 
-#if CANIF_SET_BAUDRATE_API == STD_ON
+#if (CANIF_SET_BAUDRATE_API) == STD_ON
 /**
  * @brief Forward a baud rate selection to the configured driver.
  * @param[in] ControllerId Configured CanIf controller handle.
@@ -155,7 +155,7 @@ void CanIf_ControllerModeIndication(uint8 ControllerId,
  * @see SWS_CANIF_00867, SWS_CANIF_00868, SWS_CANIF_00869
  */
 Std_ReturnType CanIf_SetBaudrate(uint8 ControllerId, uint16 BaudRateConfigID);
-#endif /* CANIF_SET_BAUDRATE_API == STD_ON */
+#endif /* (CANIF_SET_BAUDRATE_API) == STD_ON */
 
 /**
  * @brief Select a PDU mode for the started controller.
@@ -185,7 +185,7 @@ Std_ReturnType CanIf_SetPduMode(uint8 ControllerId,
 Std_ReturnType CanIf_GetPduMode(uint8 ControllerId,
                                 CanIf_PduModeType *PduModePtr);
 
-#if CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON
+#if (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON
 /**
  * @brief Poll successful writes without consuming the result.
  * @param[in] ControllerId Configured controller handle.
@@ -197,7 +197,7 @@ Std_ReturnType CanIf_GetPduMode(uint8 ControllerId,
  * @see SWS_CANIF_00734, SWS_CANIF_00739
  */
 CanIf_NotifStatusType CanIf_GetTxConfirmationState(uint8 ControllerId);
-#endif /* CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON */
+#endif /* (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON */
 
 /**
  * @brief Filter a received frame and dispatch a match to LSduR.

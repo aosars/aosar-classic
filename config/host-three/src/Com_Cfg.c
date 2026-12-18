@@ -389,7 +389,7 @@ const Com_RxAckConfigType Com_RxAcks[COM_RX_SIGNAL_COUNT] = {
 };
 #endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
 
-#if COM_RX_FILTER == STD_ON
+#if (COM_RX_FILTER) == STD_ON
 const Com_RxFilterType Com_RxFilters[COM_RX_SIGNAL_COUNT] = {
     [ComConf_ComSignal_FdPageFlags] = {
         .Algorithm = COM_FILTER_MASKED_NEW_DIFFERS_X,
@@ -467,7 +467,7 @@ const Com_RxFilterType Com_RxFilters[COM_RX_SIGNAL_COUNT] = {
     },
     [ComConf_ComSignal_ExtNodeByte] = { .Algorithm = COM_FILTER_NEVER },
 };
-#endif /* COM_RX_FILTER == STD_ON */
+#endif /* (COM_RX_FILTER) == STD_ON */
 
 const Com_RxInvalidConfigType Com_RxInvalid[COM_RX_SIGNAL_COUNT] = {
     [ComConf_ComSignal_FdPageFlags] = {
@@ -562,9 +562,9 @@ const Com_RxPolicyType Com_RxPolicies[COM_RX_SIGNAL_COUNT] = {
 #if COM_RX_TIMEOUT_CALLBACK_COUNT > 0u
         .Notify = TRUE, .Handle = 0x701u,
 #endif /* COM_RX_TIMEOUT_CALLBACK_COUNT > 0u */
-#if COM_RX_TIMEOUT_DEM == STD_ON
+#if (COM_RX_TIMEOUT_DEM) == STD_ON
         .TimeoutEvent = 1u,
-#endif /* COM_RX_TIMEOUT_DEM == STD_ON */
+#endif /* (COM_RX_TIMEOUT_DEM) == STD_ON */
     },
     [ComConf_ComSignal_BatteryByte] = {
         .FirstTimeoutTicks = 15u, .TimeoutTicks = 8u,

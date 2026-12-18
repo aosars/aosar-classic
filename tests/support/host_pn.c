@@ -9,7 +9,7 @@
 #include "CanSM_Cfg.h"
 #include "Std_Types.h"
 
-#if CANSM_TRCV_SUPPORT == STD_ON
+#if (CANSM_TRCV_SUPPORT) == STD_ON
 #include "host_pn.h"
 #include "Aosar_HostCanPn.h"
 #include "CanSM_CanIf.h"
@@ -58,4 +58,4 @@ void CanNm_ConfirmPnAvailability(NetworkHandleType nmChannelHandle)
 {
     available = nmChannelHandle == CANSM_NETWORK_HANDLE;
 }
-#endif /* CANSM_TRCV_SUPPORT == STD_ON */
+#endif /* (CANSM_TRCV_SUPPORT) == STD_ON */

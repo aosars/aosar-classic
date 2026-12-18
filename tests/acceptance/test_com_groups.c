@@ -244,7 +244,7 @@ static void test_shared_fd_bits(void)
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignal(trim_id, &trim));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignal(delta_id, &delta));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignal(ready_id, &ready));
-#if COM_DEV_ERROR_DETECT == STD_OFF
+#if (COM_DEV_ERROR_DETECT) == STD_OFF
     /* Both signs of overflow must leave the previously packed values intact. */
     const sint8 low = -65;
     const sint16 high = 512;
@@ -252,7 +252,7 @@ static void test_shared_fd_bits(void)
                             Com_SendSignal(trim_id, &low));
     TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
                             Com_SendSignal(delta_id, &high));
-#endif /* COM_DEV_ERROR_DETECT == STD_OFF */
+#endif /* (COM_DEV_ERROR_DETECT) == STD_OFF */
     tick(1u);
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
     TEST_ASSERT_EQUAL_UINT8(E_OK,
@@ -426,11 +426,11 @@ static void test_float_fd_round_trip(void)
     TEST_ASSERT_TRUE(host_comm_tick(Com_MainFunctionRx_Host));
     check_read(ComConf_ComSignal_FdSpeed, E_OK, speed_bits);
     check_read(ComConf_ComSignal_FdDistance, E_OK, distance_bits);
-#if COM_RX_FILTER == STD_OFF
+#if (COM_RX_FILTER) == STD_OFF
     check_read(ComConf_ComSignal_FdRaw, E_OK, raw_bits);
 #else
     check_read(ComConf_ComSignal_FdRaw, E_OK, 0u);
-#endif /* COM_RX_FILTER == STD_OFF */
+#endif /* (COM_RX_FILTER) == STD_OFF */
 
     TEST_ASSERT_EQUAL_UINT8(E_OK,
                             Com_InvalidateSignal(ComConf_ComSignal_FdSpeedTx));
@@ -449,12 +449,12 @@ static void test_float_fd_round_trip(void)
     TEST_ASSERT_TRUE(host_rx_inject(&incoming));
     TEST_ASSERT_TRUE(host_comm_tick(Com_MainFunctionRx_Host));
     check_read(ComConf_ComSignal_FdSpeed, E_OK, 0u);
-#if COM_RX_FILTER == STD_OFF
+#if (COM_RX_FILTER) == STD_OFF
     check_read(ComConf_ComSignal_FdDistance, E_OK, 0u);
 #else
     /* ONE_EVERY_N skips the second sample after invalid replacement. */
     check_read(ComConf_ComSignal_FdDistance, E_OK, distance_bits);
-#endif /* COM_RX_FILTER == STD_OFF */
+#endif /* (COM_RX_FILTER) == STD_OFF */
 }
 
 static void test_fixed_array_fd_round_trip(void)
@@ -502,10 +502,10 @@ static void test_fixed_array_fd_round_trip(void)
                             Com_TriggerTransmit(ComConf_ComIPdu_FdData, &pdu));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(invalid, &frame.Data[50], sizeof(invalid));
     TEST_ASSERT_TRUE(host_rx_inject(&incoming));
-#if COM_RX_FILTER == STD_ON
+#if (COM_RX_FILTER) == STD_ON
     /* ONE_EVERY_N accepts the third sample. */
     TEST_ASSERT_TRUE(host_rx_inject(&incoming));
-#endif /* COM_RX_FILTER == STD_ON */
+#endif /* (COM_RX_FILTER) == STD_ON */
     TEST_ASSERT_TRUE(host_comm_tick(Com_MainFunctionRx_Host));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignal(rx, &out[1]));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(initial, &out[1], sizeof(initial));
@@ -656,7 +656,7 @@ static void test_signal_group_array_access(void)
     Com_IpduGroupStart(ComConf_ComIPduGroup_VehicleTx, TRUE);
     Com_IpduGroupStart(ComConf_ComIPduGroup_VehicleRx, TRUE);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignalGroupArray(tx, page));
-#if COM_DEV_ERROR_DETECT == STD_OFF
+#if (COM_DEV_ERROR_DETECT) == STD_OFF
     TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE, Com_SendSignalGroup(tx));
     TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
                             Com_ReceiveSignalGroup(rx));
@@ -679,7 +679,7 @@ static void test_signal_group_array_access(void)
     TEST_ASSERT_EQUAL_UINT8(
         COM_SERVICE_NOT_AVAILABLE,
         Com_ReceiveSignal(ComConf_ComSignal_FdPageFlags, page));
-#endif /* COM_DEV_ERROR_DETECT == STD_OFF */
+#endif /* (COM_DEV_ERROR_DETECT) == STD_OFF */
     /* Reject scalar access before entering Com, including with Det on. */
     check_read(ComConf_ComSignal_FdPageCode, COM_SERVICE_NOT_AVAILABLE,
                0xFFFFu);
@@ -723,7 +723,7 @@ static void test_stopped_signal_group(void)
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
     TEST_ASSERT_EQUAL_HEX8(1u, frame.Data[0]);
     TEST_ASSERT_EQUAL_HEX8(0u, frame.Data[1]);
-#if COM_DEV_ERROR_DETECT == STD_OFF
+#if (COM_DEV_ERROR_DETECT) == STD_OFF
     TEST_ASSERT_EQUAL_UINT8(
         COM_SERVICE_NOT_AVAILABLE,
         Com_SendSignalGroup(ComConf_ComSignalGroup_FdRecord));
@@ -731,7 +731,7 @@ static void test_stopped_signal_group(void)
                             Com_ReceiveSignalGroup(group));
     TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
                             Com_InvalidateSignalGroup(UINT16_MAX));
-#endif /* COM_DEV_ERROR_DETECT == STD_OFF */
+#endif /* (COM_DEV_ERROR_DETECT) == STD_OFF */
 }
 
 /* MDT-01. With zero delay every consecutive tick may carry a new length. */
@@ -851,13 +851,13 @@ static void test_dynamic_group_control(void)
     TEST_ASSERT_EQUAL_UINT8(3u, frame.Length);
     TEST_ASSERT_EQUAL_HEX8(0xDEu, frame.Data[1]);
     TEST_ASSERT_EQUAL_HEX8(0xADu, frame.Data[2]);
-#if COM_DEV_ERROR_DETECT == STD_OFF
+#if (COM_DEV_ERROR_DETECT) == STD_OFF
     TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
                             Com_SendSignal(id, input));
     TEST_ASSERT_EQUAL_UINT8(
         COM_SERVICE_NOT_AVAILABLE,
         Com_SendDynSignal(ComConf_ComSignal_FdBlockTx, input, 1u));
-#endif /* COM_DEV_ERROR_DETECT == STD_OFF */
+#endif /* (COM_DEV_ERROR_DETECT) == STD_OFF */
 }
 
 static void test_fd_confirmation_update_bit(void)
@@ -906,7 +906,7 @@ static void test_fd_confirmation_update_bit(void)
     TEST_ASSERT_EQUAL_HEX8(0u, frame.Data[62]);
     TEST_ASSERT_EQUAL_HEX8(next, frame.Data[63]);
 
-#if CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+#if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
     /* A simulated success reenters Com before PduR_ComTransmit returns. */
     TEST_ASSERT_EQUAL_UINT8(E_OK,
                             CanIf_SetPduMode(0u, CANIF_TX_OFFLINE_ACTIVE));
@@ -917,7 +917,7 @@ static void test_fd_confirmation_update_bit(void)
     tick(1u);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerTransmit(id, &pdu));
     TEST_ASSERT_EQUAL_HEX8(0u, data[62]);
-#endif /* CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
+#endif /* (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
 }
 
 static void test_shared_transmission(void)

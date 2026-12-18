@@ -23,6 +23,16 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#if (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON
+_Static_assert((COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON,
+               "Invalid COM_ENABLE_SIGNAL_GROUP_ARRAY_API");
+#elif (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_OFF
+_Static_assert((COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_OFF,
+               "Invalid COM_ENABLE_SIGNAL_GROUP_ARRAY_API");
+#else
+#error "Invalid COM_ENABLE_SIGNAL_GROUP_ARRAY_API"
+#endif /* (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON */
+
 /** @brief All configured notification services take one application handle. */
 typedef void (*Com_CallbackType)(CbkHandleIdType handle);
 

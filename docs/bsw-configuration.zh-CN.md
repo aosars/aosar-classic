@@ -30,6 +30,9 @@ Nm 和各 BusNm 共用只读通道表。Com 分别计算 I-PDU 数和信号数�
 无指定长度的方式编译计数，交叉编译时也检查。只链接按句柄索引的配置。
 LSduR 和 PduR 手写路由表在编译时检查条目数和源句柄位图，主机每张表最多校验 64 个源。
 
+布尔开关在预处理和 C 编译阶段必须同为 `STD_ON` 或同为 `STD_OFF`。
+派生开关使用整数字面量和已定义的宏，预处理器无法解析枚举常量。
+
 添加 `Nm_Cfg.h` 启用[网络管理](network-management.zh-CN.md)，增删后需重新配置 CMake。
 
 四个 PDU 模块和 CanSM 使用 `Init(NULL_PTR)`。[`LSduR_PBConfigType`][lsdur] 和

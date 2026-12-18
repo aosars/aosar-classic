@@ -28,9 +28,9 @@
 #include "SchM_Com.h"
 #include "Std_Types.h"
 
-#if CANSM_TRCV_SUPPORT == STD_ON
+#if (CANSM_TRCV_SUPPORT) == STD_ON
 #include "../support/host_pn.h"
-#endif /* CANSM_TRCV_SUPPORT == STD_ON */
+#endif /* (CANSM_TRCV_SUPPORT) == STD_ON */
 
 #include <stdint.h>
 #include <stdio.h>
@@ -107,11 +107,11 @@ int receiver_start(void)
                       CANSM_BSWM_SILENT_COMMUNICATION)) {
         return 1;
     }
-#if CANSM_TRCV_SUPPORT == STD_ON
+#if (CANSM_TRCV_SUPPORT) == STD_ON
     if (!host_pn_available()) {
         return 1;
     }
-#endif /* CANSM_TRCV_SUPPORT == STD_ON */
+#endif /* (CANSM_TRCV_SUPPORT) == STD_ON */
     /* Silent still receives FD. A matching Classical ID must stay untouched. */
     const Can_HwType mailbox = { AOSAR_CAN_FD_FLAG | 0x456u, 0u,
                                  CANIF_CONTROLLER_ID };

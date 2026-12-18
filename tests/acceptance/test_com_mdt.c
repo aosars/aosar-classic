@@ -163,7 +163,7 @@ static void test_first_cycle_and_mode_change(void)
     expect_frame(AOSAR_CAN_FD_FLAG | 0x424u, 64u);
 }
 
-#if CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+#if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
 /* A merged event still starts MDT with cyclic supervision disabled. */
 static void test_inline_confirmation(void)
 {
@@ -178,7 +178,7 @@ static void test_inline_confirmation(void)
     expect_frame(0x421u, 3u);
     TEST_ASSERT_EQUAL_HEX8(2u, frame.Data[2]);
 }
-#endif /* CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
+#endif /* (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
 
 #if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_OFF
 /* An event frame remains eligible after the T3 request is rejected.
@@ -225,12 +225,12 @@ static void test_cycle_before_rejection(void)
     check_pending_cycle(CANIF_ONLINE);
 }
 
-#if CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+#if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
 static void test_cycle_before_inline_confirmation(void)
 {
     check_pending_cycle(CANIF_TX_OFFLINE_ACTIVE);
 }
-#endif /* CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
+#endif /* (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
 #endif /* (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_OFF */
 #endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_OFF */
 
@@ -292,16 +292,16 @@ int main(void)
     RUN_TEST(test_late_confirmation);
     RUN_TEST(test_cyclic_phase);
     RUN_TEST(test_first_cycle_and_mode_change);
-#if CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+#if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
     RUN_TEST(test_inline_confirmation);
-#endif /* CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
+#endif /* (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
 #if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_OFF
     RUN_TEST(test_event_before_rejection);
 #if (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_OFF
     RUN_TEST(test_cycle_before_rejection);
-#if CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+#if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
     RUN_TEST(test_cycle_before_inline_confirmation);
-#endif /* CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
+#endif /* (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
 #endif /* (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_OFF */
 #endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_OFF */
     RUN_TEST(test_rejected_attempt);

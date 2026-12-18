@@ -20,9 +20,9 @@
 #include "LSduR_PduR.h"
 #include "Std_Types.h"
 
-#if PDUR_DEV_ERROR_DETECT == STD_ON
+#if (PDUR_DEV_ERROR_DETECT) == STD_ON
 #include "LSduR.h"
-#endif /* PDUR_DEV_ERROR_DETECT == STD_ON */
+#endif /* (PDUR_DEV_ERROR_DETECT) == STD_ON */
 
 /** @name Transmit service IDs for Det
  * @see SWS_PduR_00406, SWS_PduR_00365

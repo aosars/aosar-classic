@@ -20,9 +20,9 @@
 
 #include "Com.h"
 
-#if PDUR_DEV_ERROR_DETECT == STD_ON
+#if (PDUR_DEV_ERROR_DETECT) == STD_ON
 #include "LSduR.h"
-#endif /* PDUR_DEV_ERROR_DETECT == STD_ON */
+#endif /* (PDUR_DEV_ERROR_DETECT) == STD_ON */
 
 /** @name Service IDs used in PduR development reports
  * @{ */

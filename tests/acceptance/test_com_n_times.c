@@ -320,7 +320,7 @@ static void test_late_replaced_event(void)
     idle(2u);
 }
 
-#if CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+#if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
 /* Only one hardware frame remains after the inline success. */
 static void test_inline_confirmation(void)
 {
@@ -333,7 +333,7 @@ static void test_inline_confirmation(void)
     expect_frame(AOSAR_CAN_FD_FLAG | 0x423u, 1u);
     idle(2u);
 }
-#endif /* CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
+#endif /* (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
 
 /* Silence past expiry proves both stops retired the sequence and timer. */
 static void test_switch_and_stop(void)
@@ -392,9 +392,9 @@ int main(void)
     RUN_TEST(test_replaced_merged_frame);
     RUN_TEST(test_failed_attempts);
     RUN_TEST(test_late_replaced_event);
-#if CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+#if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
     RUN_TEST(test_inline_confirmation);
-#endif /* CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
+#endif /* (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
     RUN_TEST(test_switch_and_stop);
     RUN_TEST(test_callback_replacement);
     return UNITY_END();

@@ -9,9 +9,9 @@
 #include "Com.h"
 #include "Com_Cfg.h"
 #include "Com_Config.h"
-#if COM_RX_FILTER == STD_ON || COM_TX_IPDU_COUNT > 0u
+#if (COM_RX_FILTER) == STD_ON || COM_TX_IPDU_COUNT > 0u
 #include "Com_FilterConfig.h"
-#endif /* COM_RX_FILTER == STD_ON || COM_TX_IPDU_COUNT > 0u */
+#endif /* (COM_RX_FILTER) == STD_ON || COM_TX_IPDU_COUNT > 0u */
 #include "Com_Internal.h"
 #if COM_IPDU_GROUP_COUNT > 0u
 #include "Com_GroupConfig.h"
@@ -73,7 +73,7 @@ Com_ImageType Com_TxShadows[COM_TX_SHADOW_COUNT];
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h" /* IWYU pragma: keep */
 
-#if COM_RX_FILTER == STD_ON || COM_TX_IPDU_COUNT > 0u
+#if (COM_RX_FILTER) == STD_ON || COM_TX_IPDU_COUNT > 0u
 boolean Com_EvaluateFilter(const Com_SignalConfigType *signal,
                            const Com_FilterType *filter,
                            Com_FilterStateType *state,
@@ -128,7 +128,7 @@ boolean Com_EvaluateFilter(const Com_SignalConfigType *signal,
         return FALSE;
     }
 }
-#endif /* COM_RX_FILTER == STD_ON || COM_TX_IPDU_COUNT > 0u */
+#endif /* (COM_RX_FILTER) == STD_ON || COM_TX_IPDU_COUNT > 0u */
 
 /* Opaque floats keep their byte sequence. Other floats use the integer
  * mapping of the same width (SWS_Com_00810). */
@@ -399,9 +399,9 @@ static void Com_SetGroup(uint32 id, boolean start, boolean initialize)
                 for (uint32 i = 0u; i < group->MemberCount; ++i) {
                     Com_SetRxGroupMember(members[i], start, initialize);
                 }
-#if COM_RX_DM == STD_ON
+#if (COM_RX_DM) == STD_ON
                 Com_SetGroupDM(id, start);
-#endif /* COM_RX_DM == STD_ON */
+#endif /* (COM_RX_DM) == STD_ON */
             }
             SchM_Exit_Com_RxSignal();
         }
@@ -441,18 +441,18 @@ void Com_IpduGroupStop(Com_IpduGroupIdType IpduGroupId)
 
 static void Com_SetReceptionDM(uint32 id, boolean enabled)
 {
-#if COM_DEV_ERROR_DETECT == STD_ON
+#if (COM_DEV_ERROR_DETECT) == STD_ON
     const uint8 service =
         enabled ? COM_SID_ENABLE_RECEPTION_DM : COM_SID_DISABLE_RECEPTION_DM;
-#elif COM_RX_DM != STD_ON
+#elif (COM_RX_DM) != STD_ON
     (void)enabled;
-#endif /* COM_DEV_ERROR_DETECT == STD_ON */
+#endif /* (COM_DEV_ERROR_DETECT) == STD_ON */
     if (Com_Status != COM_INIT) {
         COM_STOP_OR_RETURN_VOID(service, COM_E_UNINIT);
     }
 #if COM_IPDU_GROUP_COUNT > 0u
     if (id < COM_IPDU_GROUP_COUNT) {
-#if COM_RX_DM == STD_ON
+#if (COM_RX_DM) == STD_ON
         /* Tx groups do not participate (SWS_Com_00534). */
         if (Com_IpduGroups[id].Direction == COM_GROUP_RX) {
             SchM_Enter_Com_RxSignal();
@@ -461,7 +461,7 @@ static void Com_SetReceptionDM(uint32 id, boolean enabled)
             }
             SchM_Exit_Com_RxSignal();
         }
-#endif /* COM_RX_DM == STD_ON */
+#endif /* (COM_RX_DM) == STD_ON */
         return;
     }
 #else

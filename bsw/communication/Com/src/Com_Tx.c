@@ -312,14 +312,14 @@ uint8 Com_SendSignalGroup(Com_SignalGroupIdType SignalGroupId)
                              NULL_PTR);
 }
 
-#if COM_ENABLE_SIGNAL_GROUP_ARRAY_API == STD_ON
+#if (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON
 uint8 Com_SendSignalGroupArray(Com_SignalGroupIdType SignalGroupId,
                                const uint8 *SignalGroupArrayPtr)
 {
     return Com_CommitTxGroup(SignalGroupId, COM_SID_SEND_SIGNAL_GROUP_ARRAY,
                              SignalGroupArrayPtr);
 }
-#endif /* COM_ENABLE_SIGNAL_GROUP_ARRAY_API == STD_ON */
+#endif /* (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON */
 
 uint8 Com_InvalidateSignalGroup(Com_SignalGroupIdType SignalGroupId)
 {

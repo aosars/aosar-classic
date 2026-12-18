@@ -13,17 +13,17 @@
 
 const uint8 CanSM_ControllerIds[] = { CANIF_CONTROLLER_ID };
 
-#if CANSM_TRCV_SUPPORT == STD_ON
+#if (CANSM_TRCV_SUPPORT) == STD_ON
 static const CanSM_TransceiverConfigType CanSM_Transceiver = {
     .Id = CANSM_TRCV_ID, .PnEnabled = TRUE
 };
-#endif /* CANSM_TRCV_SUPPORT == STD_ON */
+#endif /* (CANSM_TRCV_SUPPORT) == STD_ON */
 
 const CanSM_NetworkConfigType CanSM_NetworkConfigs[] = { {
     .Handle = CANSM_NETWORK_HANDLE,
-#if CANSM_TRCV_SUPPORT == STD_ON
+#if (CANSM_TRCV_SUPPORT) == STD_ON
     .Transceiver = &CanSM_Transceiver,
-#endif /* CANSM_TRCV_SUPPORT == STD_ON */
+#endif /* (CANSM_TRCV_SUPPORT) == STD_ON */
     .ControllerCount = 1u,
     .BorCounterL1ToL2 = 2u,
     .BorTimeL1Ms = 20u,

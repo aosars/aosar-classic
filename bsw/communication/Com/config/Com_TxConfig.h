@@ -149,7 +149,7 @@ _Static_assert((COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_OFF,
 #endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
 
 _Static_assert(COM_TX_SHADOW_COUNT <= COM_TX_SIGNAL_GROUP_COUNT &&
-                   (COM_ENABLE_SIGNAL_GROUP_ARRAY_API == STD_ON ||
+                   ((COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON ||
                     COM_TX_SHADOW_COUNT == COM_TX_SIGNAL_GROUP_COUNT),
                "Invalid TX group access modes");
 #if COM_TX_SIGNAL_GROUP_COUNT > 0u

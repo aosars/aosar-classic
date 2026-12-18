@@ -48,7 +48,7 @@ void CanSM_ControllerBusOff(uint8 ControllerId);
  */
 void CanSM_TxTimeoutException(NetworkHandleType Channel);
 
-#if CANSM_TRCV_SUPPORT == STD_ON
+#if (CANSM_TRCV_SUPPORT) == STD_ON
 /**
  * @name Transceiver callbacks
  * @note Serialize callbacks on the host task. Unknown handles and pre-init
@@ -86,6 +86,6 @@ void CanSM_CheckTransceiverWakeFlagIndication(uint8 Transceiver);
  */
 void CanSM_ConfirmPnAvailability(uint8 TransceiverId);
 /** @} */
-#endif /* CANSM_TRCV_SUPPORT == STD_ON */
+#endif /* (CANSM_TRCV_SUPPORT) == STD_ON */
 
 #endif /* CANSM_CANIF_H */

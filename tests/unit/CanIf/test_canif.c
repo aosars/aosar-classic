@@ -58,14 +58,14 @@ void CanSM_ControllerBusOff(uint8 ControllerId)
     ++bus_offs;
 }
 
-#if CANIF_SET_BAUDRATE_API == STD_ON
+#if (CANIF_SET_BAUDRATE_API) == STD_ON
 Std_ReturnType Can_SetBaudrate(uint8 Controller, uint16 BaudRateConfigID)
 {
     TEST_ASSERT_EQUAL_UINT8(CANIF_CONTROLLER_ID, Controller);
     TEST_ASSERT_EQUAL_HEX16(0x1234u, BaudRateConfigID);
     return E_NOT_OK;
 }
-#endif /* CANIF_SET_BAUDRATE_API == STD_ON */
+#endif /* (CANIF_SET_BAUDRATE_API) == STD_ON */
 
 /* Accept requests without indicating completion until the test supplies it. */
 Std_ReturnType Can_SetControllerMode(uint8 Controller,
@@ -231,7 +231,7 @@ static void test_invalid_lengths_are_not_forwarded(void)
 static void test_simulation_keeps_pending_hardware_write(void)
 {
     CanIf_ControllerModeIndication(0u, CAN_CS_STARTED);
-#if CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+#if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
     pdu.SduLength = 2u;
     TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetPduMode(0u, CANIF_ONLINE));
     TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_Transmit(0u, &pdu));
@@ -240,19 +240,19 @@ static void test_simulation_keeps_pending_hardware_write(void)
     TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_Transmit(0u, &pdu));
     TEST_ASSERT_EQUAL_UINT(1u, successes);
     TEST_ASSERT_EQUAL_UINT(1u, writes);
-#if CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON
+#if (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON
     TEST_ASSERT_EQUAL_INT(CANIF_NO_NOTIFICATION,
                           CanIf_GetTxConfirmationState(0u));
-#endif /* CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON */
+#endif /* (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON */
     CanIf_TxConfirmation(0u);
     CanIf_TxConfirmation(0u);
     TEST_ASSERT_EQUAL_UINT(2u, successes);
     CanIf_ControllerModeIndication(0u, CAN_CS_STOPPED);
     TEST_ASSERT_EQUAL_UINT(0u, failures[0]);
-#elif CANIF_DEV_ERROR_DETECT == STD_OFF
+#elif (CANIF_DEV_ERROR_DETECT) == STD_OFF
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
                             CanIf_SetPduMode(0u, CANIF_TX_OFFLINE_ACTIVE));
-#endif /* CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
+#endif /* (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
 }
 
 static void test_stop_fails_only_accepted_requests_once(void)
@@ -285,9 +285,9 @@ static void test_request_waits_for_indication_and_bus_off_is_distinct(void)
     Can_ControllerStateType mode;
     CanIf_PduModeType pdu_mode;
 
-#if CANIF_SET_BAUDRATE_API == STD_ON
+#if (CANIF_SET_BAUDRATE_API) == STD_ON
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_SetBaudrate(0u, 0x1234u));
-#endif /* CANIF_SET_BAUDRATE_API == STD_ON */
+#endif /* (CANIF_SET_BAUDRATE_API) == STD_ON */
     TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetControllerMode(0u, CAN_CS_STARTED));
     TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_GetControllerMode(0u, &mode));
     TEST_ASSERT_EQUAL_INT(CAN_CS_STOPPED, mode);

@@ -41,10 +41,10 @@ void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
         TEST_ASSERT_EQUAL_INT(CAN_CS_STOPPED, mode);
         TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_GetPduMode(0u, &pdu_mode));
         TEST_ASSERT_EQUAL_INT(CANIF_TX_OFFLINE, pdu_mode);
-#if CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON
+#if (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON
         TEST_ASSERT_EQUAL_INT(CANIF_NO_NOTIFICATION,
                               CanIf_GetTxConfirmationState(0u));
-#endif /* CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON */
+#endif /* (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON */
     }
     ++confirmations;
     confirmed = TxPduId;
@@ -136,12 +136,12 @@ static void test_bus_off_fails_once_and_recovery_requires_online(void)
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
     TEST_ASSERT_EQUAL_UINT(1u, confirmations);
     TEST_ASSERT_EQUAL_UINT8(E_OK, PduR_ComTransmit(source, &pdu));
-#if CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON
+#if (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON
     TEST_ASSERT_EQUAL_INT(CANIF_TX_RX_NOTIFICATION,
                           CanIf_GetTxConfirmationState(0u));
     TEST_ASSERT_EQUAL_INT(CANIF_TX_RX_NOTIFICATION,
                           CanIf_GetTxConfirmationState(0u));
-#endif /* CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON */
+#endif /* (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON */
     submission = E_OK;
     resubmit = &retry;
     TEST_ASSERT_TRUE(host_comm_bus_off());
@@ -157,10 +157,10 @@ static void test_bus_off_fails_once_and_recovery_requires_online(void)
     /* Offline suppression must not mask a stale confirmation. */
     TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetPduMode(0u, CANIF_ONLINE));
     CanIf_TxConfirmation(can_handle);
-#if CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON
+#if (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON
     TEST_ASSERT_EQUAL_INT(CANIF_NO_NOTIFICATION,
                           CanIf_GetTxConfirmationState(0u));
-#endif /* CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON */
+#endif /* (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON */
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
     data[sizeof(data) - 1u] = 0x34u;
     TEST_ASSERT_EQUAL_UINT8(E_OK, PduR_ComTransmit(source, &pdu));
