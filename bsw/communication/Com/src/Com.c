@@ -33,6 +33,7 @@ _Static_assert(sizeof(float32) == sizeof(uint32) &&
                    sizeof(float64) == sizeof(uint64),
                "Com requires binary32 and binary64 storage");
 
+#if (COM_DEV_ERROR_DETECT) == STD_ON
 /** @name Service IDs used in Com development reports
  * @{ */
 #define COM_SID_INIT                 0x01u
@@ -42,6 +43,7 @@ _Static_assert(sizeof(float32) == sizeof(uint32) &&
 #define COM_SID_DISABLE_RECEPTION_DM 0x05u
 #define COM_SID_ENABLE_RECEPTION_DM  0x06u
 /** @} */
+#endif /* (COM_DEV_ERROR_DETECT) == STD_ON */
 
 #define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h" /* IWYU pragma: keep */

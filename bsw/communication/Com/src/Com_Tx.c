@@ -20,16 +20,22 @@
 
 #include <string.h>
 
-/** @name Transmit service IDs for Det
+/** @name Service IDs for signal and group access checks and development reports
  * @{ */
 #define COM_SID_SEND_SIGNAL             0x0Au
 #define COM_SID_SEND_SIGNAL_GROUP       0x0Du
 #define COM_SID_INVALIDATE_SIGNAL_GROUP 0x1Bu
-#define COM_SID_SEND_SIGNAL_GROUP_ARRAY 0x23u
 #define COM_SID_SEND_DYN_SIGNAL         0x21u
-#define COM_SID_INVALIDATE_SIGNAL       0x10u
-#define COM_SID_TX_CONFIRMATION         0x40u
-#define COM_SID_TRIGGER_TRANSMIT        0x41u
+/* Group access checks also distinguish array writes when the API is off. */
+#if (COM_TX_SIGNAL_GROUP_COUNT > 0u) || \
+    ((COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON)
+#define COM_SID_SEND_SIGNAL_GROUP_ARRAY 0x23u
+#endif /* Tx signal groups or signal group array API */
+#if (COM_DEV_ERROR_DETECT) == STD_ON
+#define COM_SID_INVALIDATE_SIGNAL 0x10u
+#define COM_SID_TX_CONFIRMATION   0x40u
+#define COM_SID_TRIGGER_TRANSMIT  0x41u
+#endif /* (COM_DEV_ERROR_DETECT) == STD_ON */
 /** @} */
 
 /** @brief One entry in the non-reentrant Tx tick's dispatch order. */

@@ -21,19 +21,25 @@
 #include "Can_GeneralTypes.h"
 #include "Std_Types.h"
 
-/** @name Service IDs for development reports
+/** @name Service IDs for controller event dispatch and development reports
  * @{ */
-#define CANSM_SID_TX_TIMEOUT      0x0Bu
-#define CANSM_SID_SET_BAUDRATE    0x0Du
-#define CANSM_SID_START_WAKEUP    0x11u
-#define CANSM_SID_STOP_WAKEUP     0x12u
-#define CANSM_SID_SET_ECU_PASSIVE 0x13u
-#define CANSM_SID_DEINIT          0x14u
-#define CANSM_SID_REQUEST         0x40u
-#define CANSM_SID_GET_MODE        0x41u
-#define CANSM_SID_INIT            0x00u
 #define CANSM_SID_BUS_OFF         0x04u
 #define CANSM_SID_CONTROLLER_MODE 0x07u
+#if (CANSM_DEV_ERROR_DETECT) == STD_ON
+#define CANSM_SID_TX_TIMEOUT   0x0Bu
+#define CANSM_SID_START_WAKEUP 0x11u
+#define CANSM_SID_STOP_WAKEUP  0x12u
+#define CANSM_SID_DEINIT       0x14u
+#define CANSM_SID_REQUEST      0x40u
+#define CANSM_SID_GET_MODE     0x41u
+#define CANSM_SID_INIT         0x00u
+#if (CANSM_SET_BAUDRATE_API) == STD_ON
+#define CANSM_SID_SET_BAUDRATE 0x0Du
+#endif /* (CANSM_SET_BAUDRATE_API) == STD_ON */
+#if (CANSM_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
+#define CANSM_SID_SET_ECU_PASSIVE 0x13u
+#endif /* (CANSM_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
+#endif /* (CANSM_DEV_ERROR_DETECT) == STD_ON */
 /** @} */
 
 /* Check the preprocessor selection against the C value before using it

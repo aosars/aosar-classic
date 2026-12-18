@@ -18,7 +18,9 @@
 #include "SchM_Com.h"
 #include "Std_Types.h"
 
+#if (COM_DEV_ERROR_DETECT) == STD_ON
 #define COM_SID_SWITCH_IPDU_TX_MODE 0x27u
+#endif /* (COM_DEV_ERROR_DETECT) == STD_ON */
 
 /** @brief The cause determines the first request and cyclic offset. */
 typedef enum
