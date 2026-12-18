@@ -71,10 +71,26 @@ static boolean CanSM_ValidConfig(void)
     uint32 count = 0u;
     for (uint32 i = 0u; i < CANSM_NETWORK_COUNT; ++i) {
         const CanSM_NetworkConfigType *cfg = &CanSM_NetworkConfigs[i];
-        if (cfg->ControllerCount == 0u ||
-            (cfg->Transceiver != NULL_PTR && CANSM_TRCV_SUPPORT != STD_ON) ||
-            (cfg->BorTxConfirmationPolling &&
-             CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT != STD_ON)) {
+        boolean invalid = cfg->ControllerCount == 0u;
+        /* A derived switch can hide an enum identifier from the preprocessor.
+         * Require C to agree with each selected branch. */
+#if CANSM_TRCV_SUPPORT == STD_ON
+        _Static_assert((CANSM_TRCV_SUPPORT) == STD_ON,
+                       "Invalid CANSM_TRCV_SUPPORT");
+#else
+        _Static_assert((CANSM_TRCV_SUPPORT) == STD_OFF,
+                       "Invalid CANSM_TRCV_SUPPORT");
+        invalid = invalid || cfg->Transceiver != NULL_PTR;
+#endif /* CANSM_TRCV_SUPPORT == STD_ON */
+#if CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON
+        _Static_assert((CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON,
+                       "Invalid CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT");
+#else
+        _Static_assert((CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_OFF,
+                       "Invalid CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT");
+        invalid = invalid || cfg->BorTxConfirmationPolling;
+#endif /* CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON */
+        if (invalid) {
             return FALSE;
         }
         count += cfg->ControllerCount;
@@ -83,10 +99,14 @@ static boolean CanSM_ValidConfig(void)
 #else
         for (uint32 j = 0u; j < i; ++j) {
             const CanSM_NetworkConfigType *other = &CanSM_NetworkConfigs[j];
-            if (cfg->Handle == other->Handle ||
-                (cfg->Transceiver != NULL_PTR &&
-                 other->Transceiver != NULL_PTR &&
-                 cfg->Transceiver->Id == other->Transceiver->Id)) {
+            boolean duplicate = cfg->Handle == other->Handle;
+#if CANSM_TRCV_SUPPORT == STD_ON
+            duplicate =
+                duplicate || (cfg->Transceiver != NULL_PTR &&
+                              other->Transceiver != NULL_PTR &&
+                              cfg->Transceiver->Id == other->Transceiver->Id);
+#endif /* CANSM_TRCV_SUPPORT == STD_ON */
+            if (duplicate) {
                 return FALSE;
             }
         }

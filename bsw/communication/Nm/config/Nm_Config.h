@@ -44,24 +44,49 @@ typedef struct
 /** @brief Dense PDU handles index the channels in both directions. */
 extern const Nm_ChannelConfigType Nm_Channels[NM_CHANNEL_COUNT];
 
-/** @brief Check channel timing before enabling any countdown. */
+/**
+ * @brief Check a channel against the enabled BusNm implementations.
+ * @param[in] cfg Non-null borrowed channel with timing selected by Bus.
+ * @retval TRUE The selected protocol and its channel parameters are valid.
+ * @retval FALSE The protocol is disabled or unknown, or a parameter is invalid.
+ */
 static inline boolean Nm_ValidChannel(const Nm_ChannelConfigType *cfg)
 {
+    boolean valid = FALSE;
+    /* Verify that C and the preprocessor select the same BusNm bindings. */
+#if NM_BUSNM_CANNM_ENABLED == STD_ON
+    _Static_assert((NM_BUSNM_CANNM_ENABLED) == STD_ON,
+                   "Invalid NM_BUSNM_CANNM_ENABLED");
     if (cfg->Bus == NM_BUSNM_CANNM) {
         /* Repeat covers complete message cycles (ECUC_CanNm_00022). */
-        return NM_BUSNM_CANNM_ENABLED == STD_ON && cfg->Timing.Can.Cycle > 0u &&
-               cfg->Timing.Can.Repeat > 0u &&
-               cfg->Timing.Can.Repeat % cfg->Timing.Can.Cycle == 0u &&
-               cfg->Timing.Can.Timeout > cfg->Timing.Can.Cycle &&
-               cfg->Timing.Can.WaitSleep > 0u;
+        valid = cfg->Timing.Can.Cycle > 0u && cfg->Timing.Can.Repeat > 0u &&
+                (cfg->Timing.Can.Repeat % cfg->Timing.Can.Cycle) == 0u &&
+                cfg->Timing.Can.Timeout > cfg->Timing.Can.Cycle &&
+                cfg->Timing.Can.WaitSleep > 0u;
     }
-    return NM_BUSNM_OSEKNM_ENABLED == STD_ON &&
-           cfg->Bus == NM_BUSNM_GENERICNM &&
-           cfg->NodeId != cfg->Timing.Osek.PeerId &&
-           cfg->Timing.Osek.Typical > 0u &&
-           cfg->Timing.Osek.Maximum > cfg->Timing.Osek.Typical &&
-           cfg->Timing.Osek.Error > 0u && cfg->Timing.Osek.WaitSleep > 0u &&
-           cfg->Timing.Osek.RetryLimit > 0u;
+#else
+    _Static_assert((NM_BUSNM_CANNM_ENABLED) == STD_OFF,
+                   "Invalid NM_BUSNM_CANNM_ENABLED");
+#endif /* NM_BUSNM_CANNM_ENABLED == STD_ON */
+#if NM_BUSNM_OSEKNM_ENABLED == STD_ON
+    _Static_assert((NM_BUSNM_OSEKNM_ENABLED) == STD_ON,
+                   "Invalid NM_BUSNM_OSEKNM_ENABLED");
+    if (cfg->Bus == NM_BUSNM_GENERICNM) {
+        valid = cfg->NodeId != cfg->Timing.Osek.PeerId &&
+                cfg->Timing.Osek.Typical > 0u &&
+                cfg->Timing.Osek.Maximum > cfg->Timing.Osek.Typical &&
+                cfg->Timing.Osek.Error > 0u &&
+                cfg->Timing.Osek.WaitSleep > 0u &&
+                cfg->Timing.Osek.RetryLimit > 0u;
+    }
+#else
+    _Static_assert((NM_BUSNM_OSEKNM_ENABLED) == STD_OFF,
+                   "Invalid NM_BUSNM_OSEKNM_ENABLED");
+#if NM_BUSNM_CANNM_ENABLED != STD_ON
+    (void)cfg;
+#endif /* NM_BUSNM_CANNM_ENABLED != STD_ON */
+#endif /* NM_BUSNM_OSEKNM_ENABLED == STD_ON */
+    return valid;
 }
 
 /** @brief Resolve a public handle. NM_CHANNEL_COUNT signals a miss. */

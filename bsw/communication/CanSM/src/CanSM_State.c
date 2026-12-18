@@ -305,16 +305,22 @@ static void CanSM_BeginShutdown(CanSM_NetworkType *net)
 #if CANSM_SET_BAUDRATE_API == STD_ON
     net->BaudPending = FALSE;
 #endif /* CANSM_SET_BAUDRATE_API == STD_ON */
+#if CANSM_TRCV_SUPPORT == STD_ON
     const CanSM_TransceiverConfigType *trcv = net->Config->Transceiver;
     CanSM_BeginStep(net, trcv != NULL_PTR && trcv->PnEnabled ? CANSM_CLEAR_WUF
                                                              : CANSM_STOPPING);
+#else
+    CanSM_BeginStep(net, CANSM_STOPPING);
+#endif /* CANSM_TRCV_SUPPORT == STD_ON */
     CanSM_BlockRunning(net);
 }
 
 static void CanSM_Shutdown(CanSM_NetworkType *net)
 {
+#if CANSM_TRCV_SUPPORT == STD_ON
     const CanSM_TransceiverConfigType *trcv = net->Config->Transceiver;
     const boolean pn = trcv != NULL_PTR && trcv->PnEnabled;
+#endif /* CANSM_TRCV_SUPPORT == STD_ON */
     if (!CanSM_ShuttingDown(net->Phase)) {
         CanSM_BeginShutdown(net);
         BswM_CanSM_CurrentState(net->Config->Handle,
@@ -332,11 +338,15 @@ static void CanSM_Shutdown(CanSM_NetworkType *net)
         if (!CanSM_ReachAll(net, CAN_CS_STOPPED)) {
             return;
         }
+#if CANSM_TRCV_SUPPORT == STD_ON
         CanSM_BeginStep(net, pn ? CANSM_DOWN_NORMAL : CANSM_SLEEPING);
+#else
+        CanSM_BeginStep(net, CANSM_SLEEPING);
+#endif /* CANSM_TRCV_SUPPORT == STD_ON */
     }
+#if CANSM_TRCV_SUPPORT == STD_ON
     /* A PN transceiver enters standby before controller sleep. An
      * ordinary transceiver follows sleep instead (Figures 7.4 and 7.5). */
-#if CANSM_TRCV_SUPPORT == STD_ON
     if (net->Phase == CANSM_SLEEPING && pn && CanSM_SleepExpired(net)) {
         CanSM_BeginStep(net, CANSM_CHECK_TIMEOUT);
     }
@@ -448,8 +458,12 @@ static void CanSM_EnterSilent(CanSM_NetworkType *net)
  * from every controller (SWS_CanSM_00627 to SWS_CanSM_00634). */
 static void CanSM_BeginStart(CanSM_NetworkType *net)
 {
+#if CANSM_TRCV_SUPPORT == STD_ON
     CanSM_BeginStep(net, net->Config->Transceiver != NULL_PTR ? CANSM_UP_NORMAL
                                                               : CANSM_WAKING);
+#else
+    CanSM_BeginStep(net, CANSM_WAKING);
+#endif /* CANSM_TRCV_SUPPORT == STD_ON */
 }
 
 static boolean CanSM_StartControllers(CanSM_NetworkType *net)
@@ -618,8 +632,12 @@ static void CanSM_CheckTransmission(CanSM_NetworkType *net)
             }
         }
     }
+    const boolean timerPending =
+        !net->Config->BorTxConfirmationPolling && net->CheckTicks != 0u;
+#else
+    const boolean timerPending = net->CheckTicks != 0u;
 #endif /* CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON */
-    if (!net->Config->BorTxConfirmationPolling && net->CheckTicks != 0u) {
+    if (timerPending) {
         return;
     }
 
