@@ -252,9 +252,11 @@ static void Com_CommitMember(Com_ImageType *image, const Com_ImageType *shadow,
 static uint8 Com_CommitTxGroup(Com_SignalGroupIdType id, uint8 service,
                                const uint8 *data)
 {
+#if (COM_TX_SIGNAL_GROUP_COUNT > 0u) || ((COM_DEV_ERROR_DETECT) == STD_ON)
     if (Com_GetStatus() != COM_INIT) {
         COM_STOP_OR_RETURN(service, COM_E_UNINIT, COM_SERVICE_NOT_AVAILABLE);
     }
+#endif /* Tx signal groups or DET */
 #if COM_TX_SIGNAL_GROUP_COUNT > 0u
     const uint32 firstTx = COM_RX_SIGNAL_GROUP_COUNT;
     if (id < firstTx || id >= firstTx + COM_TX_SIGNAL_GROUP_COUNT) {

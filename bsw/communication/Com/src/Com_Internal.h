@@ -27,12 +27,12 @@
 #include "Det.h" /* IWYU pragma: export */
 _Static_assert((COM_DEV_ERROR_DETECT) == STD_ON,
                "Invalid COM_DEV_ERROR_DETECT");
+/* MISRA C:2025 R17.11 deviation. With DET on and no applicable groups,
+ * group services and helpers can only report errors. Keep void declarations
+ * consistent across configurations and public headers compatible with C99.
+ * R17.10 precludes _Noreturn on the uint8 services and their helpers. */
 #define COM_STOP_OR_RETURN_VOID(api, error) \
     ((void)Det_ReportError(COM_MODULE_ID, 0u, (api), (error)))
-/* MISRA C:2025 R17.11 deviation. With DET on and no applicable groups,
- * group services and their helpers can only report errors. Keep their
- * signatures independent of group counts. The report never returns,
- * even when it is the final expression of a uint8 service. */
 #define COM_STOP_OR_RETURN(api, error, value) \
     return Det_ReportError(COM_MODULE_ID, 0u, (api), (error))
 #elif (COM_DEV_ERROR_DETECT) == STD_OFF

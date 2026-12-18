@@ -383,11 +383,13 @@ static void Com_SetTxGroupMember(PduIdType id, boolean start,
  * contributes at most one active owner per member (SWS_Com_00771). */
 static void Com_SetGroup(uint32 id, boolean start, boolean initialize)
 {
+#if (COM_IPDU_GROUP_COUNT > 0u) || ((COM_DEV_ERROR_DETECT) == STD_ON)
     if (Com_Status != COM_INIT) {
         COM_STOP_OR_RETURN_VOID(start ? COM_SID_IPDU_GROUP_START
                                       : COM_SID_IPDU_GROUP_STOP,
                                 COM_E_UNINIT);
     }
+#endif /* I-PDU groups or DET */
 #if COM_IPDU_GROUP_COUNT > 0u
     if (id < COM_IPDU_GROUP_COUNT) {
         const Com_IpduGroupConfigType *group = &Com_IpduGroups[id];
@@ -441,11 +443,10 @@ void Com_IpduGroupStop(Com_IpduGroupIdType IpduGroupId)
 
 static void Com_SetReceptionDM(uint32 id, boolean enabled)
 {
+#if ((COM_RX_DM) == STD_ON) || ((COM_DEV_ERROR_DETECT) == STD_ON)
 #if (COM_DEV_ERROR_DETECT) == STD_ON
     const uint8 service =
         enabled ? COM_SID_ENABLE_RECEPTION_DM : COM_SID_DISABLE_RECEPTION_DM;
-#elif (COM_RX_DM) != STD_ON
-    (void)enabled;
 #endif /* (COM_DEV_ERROR_DETECT) == STD_ON */
     if (Com_Status != COM_INIT) {
         COM_STOP_OR_RETURN_VOID(service, COM_E_UNINIT);
@@ -468,6 +469,10 @@ static void Com_SetReceptionDM(uint32 id, boolean enabled)
     (void)id;
 #endif /* COM_IPDU_GROUP_COUNT > 0u */
     COM_STOP_OR_RETURN_VOID(service, COM_E_PARAM);
+#else
+    (void)id;
+    (void)enabled;
+#endif /* reception deadline monitoring or DET */
 }
 
 void Com_EnableReceptionDM(Com_IpduGroupIdType IpduGroupId)
