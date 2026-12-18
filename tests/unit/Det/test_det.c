@@ -81,19 +81,33 @@ static Std_ReturnType observe_stop(uint16 module, uint8 instance, uint8 api,
     return E_OK;
 }
 
+/* The runtime hook already calls Det_ReportError. Give an unexpected
+ * development dispatch a visible result without reporting back to Det. */
+static Std_ReturnType unexpected_dispatch(uint16 module, uint8 instance,
+                                          uint8 api, uint8 error)
+{
+    fprintf(stderr, "unexpected development %u %u %u %u\n", (unsigned)module,
+            (unsigned)instance, (unsigned)api, (unsigned)error);
+    fflush(stderr);
+    return E_OK;
+}
+
 static int run_stop_case(const char *mode)
 {
     const Det_HookType hooks[] = { host_det_config.ErrorHooks[0],
                                    observe_stop };
     Det_ConfigType config = host_det_config;
-    config.ErrorHooks = hooks;
-    config.ErrorHookCount = 2u;
     if (strcmp(mode, "after-init") == 0) {
+        config.ErrorHooks = hooks;
+        config.ErrorHookCount = 2u;
         Det_Init(&config);
     } else if (strcmp(mode, "in-hook") == 0) {
         /* A nested development report must stop without dispatching the
          * development hooks or returning to the runtime caller. */
         const Det_HookType nested = &Det_ReportError;
+        const Det_HookType unexpected = &unexpected_dispatch;
+        config.ErrorHooks = &unexpected;
+        config.ErrorHookCount = 1u;
         config.RuntimeErrorCallouts = &nested;
         config.RuntimeErrorCalloutCount = 1u;
         Det_Init(&config);

@@ -21,6 +21,7 @@
 #include "host_schm.h"
 #include "unity.h"
 
+#include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -782,8 +783,13 @@ static void test_dynamic_fd_round_trip(void)
         TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Com_SendDynSignal(tx, source, 64u));
         memset(pulled, 0xCC, sizeof(pulled));
         PduInfoType pdu = { pulled, NULL_PTR, n };
+        /* Short buffers still require a protected length check. Verify
+         * release at each rejection before retrying with enough space. */
+        const size_t tx_entries = host_schm_entry_count();
         TEST_ASSERT_EQUAL_UINT8(
             E_NOT_OK, Com_TriggerTransmit(ComConf_ComIPdu_FdStreamTx, &pdu));
+        TEST_ASSERT_EQUAL_UINT32(tx_entries + 1u, host_schm_entry_count());
+        TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
         /* One byte short even for an empty tail. Rejection must preserve
          * the whole descriptor and buffer before the exact-size retry. */
         TEST_ASSERT_EQUAL_PTR(pulled, pdu.SduDataPtr);
@@ -819,8 +825,11 @@ static void test_dynamic_fd_round_trip(void)
         uint32 size = expected;
         if (expected != 0u) {
             --size;
+            const size_t rx_entries = host_schm_entry_count();
             TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
                                     Com_ReceiveDynSignal(rx, out, &size));
+            TEST_ASSERT_EQUAL_UINT32(rx_entries + 1u, host_schm_entry_count());
+            TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
             TEST_ASSERT_EQUAL_UINT32(expected, size);
             TEST_ASSERT_EACH_EQUAL_HEX8(0xCCu, guarded, sizeof(guarded));
         }
