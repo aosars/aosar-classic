@@ -590,8 +590,8 @@ static void test_dynamic_reception(void)
     uint8 data[65] = { 0x80u, 0xDEu, 0xADu, 0u };
     const uint8 fallback[] = { 0xFFu, 0u, 0xFFu };
     PduInfoType pdu = { data, NULL_PTR, 4u };
-    uint32 size = 4u;
     uint8 out[4];
+    uint32 size = sizeof(out);
 
     /* A longer value with the invalid prefix is still valid. */
     Com_RxIndication(ipdu, &pdu);
@@ -608,6 +608,7 @@ static void test_dynamic_reception(void)
     TEST_ASSERT_EQUAL_UINT32(3u, size);
     TEST_ASSERT_EACH_EQUAL_HEX8(0x55u, out, sizeof(out));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveDynSignal(id, out, &size));
+    TEST_ASSERT_EQUAL_UINT32(3u, size);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(&data[1], out, 3u);
 
     /* Exact invalid match replaces both the length and bytes. */
@@ -630,18 +631,35 @@ static void test_dynamic_reception(void)
     Com_RxIndication(ipdu, &pdu);
     Com_IpduGroupStop(vehicle);
     tick(1u);
+    /* A short read takes precedence over the stopped status. Clear the
+     * previous result so the retry must actually copy the retained value. */
+    memset(out, 0x55, sizeof(out));
+    size = 0u;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Com_ReceiveDynSignal(id, out, &size));
+    TEST_ASSERT_EQUAL_UINT32(sizeof(fallback), size);
+    TEST_ASSERT_EACH_EQUAL_HEX8(0x55u, out, sizeof(out));
+    size = sizeof(out);
     TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
                             Com_ReceiveDynSignal(id, out, &size));
     TEST_ASSERT_EQUAL_UINT32(3u, size);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(fallback, out, size);
+    TEST_ASSERT_EQUAL_HEX8(0x55u, out[size]);
 #if (COM_DEV_ERROR_DETECT) == STD_OFF
+    /* Invalid arguments must preserve every supplied output. */
+    memset(out, 0x55, sizeof(out));
+    size = sizeof(out);
     TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
                             Com_ReceiveSignal(id, out));
     TEST_ASSERT_EQUAL_UINT8(
         COM_SERVICE_NOT_AVAILABLE,
         Com_ReceiveDynSignal(ComConf_ComSignal_FdBlock, out, &size));
+    TEST_ASSERT_EQUAL_UINT32(sizeof(out), size);
+    TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
+                            Com_ReceiveDynSignal(id, NULL_PTR, &size));
+    TEST_ASSERT_EQUAL_UINT32(sizeof(out), size);
     TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
                             Com_ReceiveDynSignal(id, out, NULL_PTR));
+    TEST_ASSERT_EACH_EQUAL_HEX8(0x55u, out, sizeof(out));
 #endif /* (COM_DEV_ERROR_DETECT) == STD_OFF */
 }
 

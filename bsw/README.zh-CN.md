@@ -55,8 +55,8 @@
   对省略的数据补零。`Com_ArraysEqual` 仅在等长且非空时比较内容。
   `Com_ValidateRxIPdu` 按剩余容量校验 `Com_RxStorageBytes` 计算的占用量，
   包括延迟接收数组和序列化信号组的已发布区和待发布区。
-  [`com_groups`](../tests/acceptance/test_com_groups.c) 覆盖定长数组、
-  0–63 字节动态尾部，以及动态读取和 `Com_TriggerTransmit` 输出容量不足的情况。
+  [`com_groups`](../tests/acceptance/test_com_groups.c) 覆盖定长数组
+  和 `Com_TriggerTransmit` 输出容量不足的情况。
   [`com_rx_timeout`](../tests/acceptance/test_com_rx_timeout.c) 验证无效值和替代值。
 - **Com 信号组**　`Com_ValidateArrayLayout` 校验序列化范围。接收时所有成员都须完整。
   `com_groups` 验证 64 字节 CAN FD 帧内的 62 字节区间、输入复用、延迟发布和输出两端哨兵。
@@ -80,8 +80,23 @@ AUTOSAR 通用信号接口保留两处 R11.5 偏差。只有 `Com_UpdateSignal` 
 
 ### Com 缓冲区（MISRA C:2025 R18.6、R21.17、D4.11、D4.14）
 
-Com 在访问载荷前检查句柄、指针和动态长度。动态读取容量不足时仅更新独立的长度对象。
-定长数据的大小由已校验的布局确定。调用方须保证声明的容量有效，复制区间互不重叠。
+[`Com_ReadSignal`](communication/Com/src/Com_Rx.c) 检查句柄、类型和指针。
+定长数据的大小由已校验的布局确定。动态读取时，Com 在接收独占区内比较输入容量
+与已发布值或快照的长度。容量不足或读到空数组时跳过 `memcpy`。
+Com 无法推断实际分配的空间。调用方须保证复制区间互不重叠，
+复用回填长度前须核对实际容量。
+
+`host-three` 的四组调用方均使用与字节数组分离的局部 `uint32` 变量。
+`FdStream` 的前缀占一个字节，接收尾部包含 CAN FD 填充。
+
+- [分组测试](../tests/acceptance/test_com_groups.c) 发送 0–63 字节，检查容量不足时的行为，
+  核实总线帧的尾部长度后重试，并检查 63 字节输出区两端的哨兵。
+- [超时测试](../tests/acceptance/test_com_rx_timeout.c) 用 4 字节缓冲区检查替换、
+  停组读取及关闭 DET 时的非法调用。
+- [路由测试](../tests/integration/test_config_rx.c) 提供 64 字节，按 DLC 和字段偏移核对长度。
+  [外部调用方](../tests/consumer/receiver.c) 确认 1 字节缓冲区保持不变，
+  再用 7 字节缓冲区读取 2 字节。
+
 Com 在返回前将接受的写入和延迟接收样本复制到内部存储。即使稍后才确认发送，
 同步路由也须在返回前使用完发送描述符并完成载荷复制。
 
