@@ -765,7 +765,8 @@ static void test_dynamic_fd_round_trip(void)
                                 sizeof(frame.Data) };
     uint8 source[63];
     uint8 pulled[65];
-    uint8 out[64];
+    uint8 guarded[sizeof(source) + 2u];
+    uint8 *const out = &guarded[1];
     Com_IpduGroupStart(ComConf_ComIPduGroup_VehicleTx, TRUE);
     Com_IpduGroupStart(ComConf_ComIPduGroup_VehicleRx, TRUE);
 
@@ -809,9 +810,9 @@ static void test_dynamic_fd_round_trip(void)
         TEST_ASSERT_TRUE(host_rx_inject(&incoming));
         memset(frame.Data, 0xCC, sizeof(frame.Data));
         TEST_ASSERT_TRUE(host_comm_tick(Com_MainFunctionRx_Host));
-        memset(out, 0xCC, sizeof(out));
-        /* Capacity includes FD padding but excludes the prefix. A short
-         * read must report the exact requirement without copying a prefix. */
+        memset(guarded, 0xCC, sizeof(guarded));
+        /* The FD tail includes padding. Check the returned length against
+         * the known frame size before reusing it as the retry capacity. */
         const uint32 expected = wire[dlc - 1u] - 1u;
         uint32 size = expected;
         if (expected != 0u) {
@@ -819,11 +820,14 @@ static void test_dynamic_fd_round_trip(void)
             TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
                                     Com_ReceiveDynSignal(rx, out, &size));
             TEST_ASSERT_EQUAL_UINT32(expected, size);
-            TEST_ASSERT_EACH_EQUAL_HEX8(0xCCu, out, sizeof(out));
+            TEST_ASSERT_EACH_EQUAL_HEX8(0xCCu, guarded, sizeof(guarded));
         }
         TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveDynSignal(rx, out, &size));
         TEST_ASSERT_EQUAL_UINT32(expected, size);
-        TEST_ASSERT_EQUAL_HEX8(0xCCu, out[size]);
+        /* Both guards and the unused tail must survive even an empty read. */
+        TEST_ASSERT_EQUAL_HEX8(0xCCu, guarded[0]);
+        TEST_ASSERT_EACH_EQUAL_HEX8(0xCCu, &out[size],
+                                    sizeof(guarded) - 1u - size);
         if (size != 0u) {
             TEST_ASSERT_EQUAL_HEX8_ARRAY(&pulled[1], out, size);
         }

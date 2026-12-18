@@ -243,18 +243,23 @@ uint8 Com_ReceiveSignal(Com_SignalIdType SignalId, void *SignalDataPtr);
 /**
  * @brief Read a published dynamic array or group snapshot and its length.
  * @param[in] SignalId Configured UINT8_DYN receive handle.
- * @param[out] SignalDataPtr Non-null output with the capacity in Length.
- * @param[in,out] Length Non-null byte capacity in, required byte count out.
- *                       Invalid calls leave both outputs unchanged.
+ * @param[out] SignalDataPtr Writable buffer, non-null even at zero capacity.
+ * @param[in,out] Length Non-null pointer to a writable uint32. Supply the
+ *                       available bytes on each call. Receive the value length
+ *                       in bytes, which may exceed the supplied capacity.
+ * @pre Keep the buffer and length object valid and disjoint until return.
+ *      The buffer must hold at least the input capacity in bytes.
  * @retval E_OK Complete value copied.
- * @retval E_NOT_OK Insufficient capacity. Only Length is updated.
+ * @retval E_NOT_OK Insufficient capacity, even for a stopped I-PDU. Only
+ *         Length is updated. Check the buffer capacity before retrying.
  * @retval COM_SERVICE_NOT_AVAILABLE Invalid call or stopped I-PDU.
- *         A stopped I-PDU still supplies its buffered value.
- * @note Synchronous and reentrant.
+ *         Invalid calls leave both outputs unchanged. With enough space,
+ *         a stopped I-PDU still supplies its buffered value and length.
+ * @note Synchronous and reentrant. Neither pointer is retained.
  * @note Com_ReceiveSignalGroup() refreshes the shared member snapshot.
  * @warning Development detection stops the host on invalid arguments or
  *          uninitialized access.
- * @see SWS_Com_00690, SWS_Com_00712, SWS_Com_00724
+ * @see SWS_Com_00690, SWS_Com_00711, SWS_Com_00712, SWS_Com_00724
  */
 uint8 Com_ReceiveDynSignal(Com_SignalIdType SignalId, void *SignalDataPtr,
                            uint32 *Length);

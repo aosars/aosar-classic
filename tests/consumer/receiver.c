@@ -161,9 +161,19 @@ int receiver_start(void)
                                 CANIF_CONTROLLER_ID };
     uint8 bytes[] = { 0x80u, 0x11u, 0u };
     const PduInfoType packet = { bytes, NULL_PTR, sizeof(bytes) };
-    uint32 size = sizeof(block);
     CanIf_RxIndication(&stream, &packet);
     Com_MainFunctionRx_Host();
+
+    /* The required length exceeds the first buffer's capacity.
+     * Retry with the actual size of the larger buffer. */
+    uint8 small[1] = { 0xA5u };
+    uint32 size = sizeof(small);
+    if (Com_ReceiveDynSignal(ComConf_ComSignal_FdStream, small, &size) !=
+            E_NOT_OK ||
+        size != 2u || small[0] != 0xA5u) {
+        return 1;
+    }
+    size = sizeof(block);
     if (Com_ReceiveDynSignal(ComConf_ComSignal_FdStream, block, &size) !=
             E_OK ||
         size != 2u || block[0] != 0x11u || block[1] != 0u) {

@@ -68,8 +68,7 @@ The following checks apply to the `host-three` ECU.
   `Com_ValidateRxIPdu` checks the storage calculated by `Com_RxStorageBytes`
   against the remaining capacity, including both copies of deferred arrays
   and serialized groups. [`com_groups`](../tests/acceptance/test_com_groups.c)
-  exercises fixed arrays, dynamic tails of 0–63 bytes and short output buffers
-  for dynamic reads and `Com_TriggerTransmit`.
+  exercises fixed arrays and short output buffers for `Com_TriggerTransmit`.
   [`com_rx_timeout`](../tests/acceptance/test_com_rx_timeout.c) checks
   invalid and substitute values.
 - **Com groups.** `Com_ValidateArrayLayout` bounds the serialized span.
@@ -99,13 +98,29 @@ native byte order when changing the platform or adding a signal type.
 
 ### Com buffers (MISRA C:2025 R18.6, R21.17, D4.11, D4.14)
 
-Com checks handles, pointers and dynamic lengths before accessing payloads.
-A short dynamic read updates only the separate length object. Fixed sizes
-come from validated layouts. Callers must supply the stated capacity and
-keep copied ranges disjoint. Com copies accepted writes and deferred samples
-into its own storage before return. The synchronous route must consume the
-Tx descriptor and copy the payload before returning, even when confirmation
-comes later.
+[`Com_ReadSignal`](communication/Com/src/Com_Rx.c) checks the handle, type
+and pointers. Fixed sizes come from validated layouts. For dynamic reads,
+Com compares capacity with the published or snapshot length in the Rx
+exclusive area. It skips `memcpy` for short or empty reads. Callers must
+keep copied ranges disjoint and check capacity before reusing a returned
+length. Com cannot infer allocation sizes.
+
+All four `host-three` callers use a local `uint32` separate from the byte array.
+`FdStream` reserves one prefix byte. The received tail includes CAN FD padding.
+
+- [Group tests](../tests/acceptance/test_com_groups.c) send 0–63 bytes,
+  check short reads and retry with the verified wire tail length. Guards
+  surround the 63-byte output area.
+- [Timeout tests](../tests/acceptance/test_com_rx_timeout.c) check a four-byte
+  buffer on replacement, stopped reads and invalid calls with DET off.
+- [Route tests](../tests/integration/test_config_rx.c) supply 64 bytes and
+  check the length against the DLC and field offset. The
+  [external consumer](../tests/consumer/receiver.c) checks that a one-byte
+  buffer stays intact, then reads two bytes into a seven-byte buffer.
+
+Com copies accepted writes and deferred samples before return. The synchronous
+route must consume the Tx descriptor and copy the payload before returning,
+even when confirmation comes later.
 
 ### Com and Det termination deviation (MISRA C:2025 R17.11)
 

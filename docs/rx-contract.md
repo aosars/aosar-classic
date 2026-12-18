@@ -139,8 +139,11 @@ qualifies when its start offset is at or before the received end.
 For `UINT8_DYN`, subtract the start byte offset from `SduLength`.
 Ignore the tail if the prefix is incomplete or the result exceeds capacity.
 An empty tail is valid. Compare length and bytes for invalidation.
-`Com_ReceiveDynSignal` returns the published length even when the output
-is too small. In that case it returns `E_NOT_OK` and copies no bytes.
+`Com_ReceiveDynSignal` borrows a non-null byte buffer and a separate
+`uint32` length object. Supply the available capacity on each call, even
+when it is zero. If the value does not fit, only the length is updated.
+`E_NOT_OK` takes precedence over stopped status. Check the returned length
+against the actual buffer size before retrying.
 
 With detection off, an invalid or uninitialized direct read returns
 `COM_SERVICE_NOT_AVAILABLE` without writing output.
