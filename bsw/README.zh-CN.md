@@ -65,27 +65,38 @@ R20.1 偏差仅适用于按 [SWS_MemMap_00003][mapping] 在段边界重复包含
 对象归属、调度或段映射变更时复核。[主机模板][host-map]检查标记顺序并沿用默认段。
 目标平台须通过链接映射和启动测试验证实际放置、初始化及清零。
 
-### 缓冲区边界（MISRA C:2025 R21.17）
+### 缓冲区边界与生命周期
 
-以下验证适用于 `host-three` 配置。
+沿调用链核对 MISRA C:2025 R21.17、R18.1、R18.6、D4.11 和 D4.14。
+`host-three` 的 [host_can_decode](../tests/support/host_can.c) 按 DLC 解码长度并
+检查输入容量。Com 在返回前复制接受的写入和延迟接收样本。发送路由同步使用描述符，
+[Can_Write](../adapters/host/host_can_tx.c) 在返回前将载荷复制到邮箱，确认可稍后到达。
+每套目标绑定均须重新验证实际容量和生命周期。
+调用方须保证对象在使用期间有效，`memcpy` 的源和目的区间互不重叠。
 
-- **Com 信号**　`Com_ReserveArray` 按 I-PDU 剩余空间校验字段。
-  `Com_RxFieldFits` 先检查接收前缀，再计算尾部长度。`Com_CopyArray` 跳过零长度传输，
-  对省略的数据补零。`Com_ArraysEqual` 仅在等长且非空时比较内容。
-  `Com_ValidateRxIPdu` 按剩余容量校验 `Com_RxStorageBytes` 计算的占用量，
-  包括延迟接收数组和序列化信号组的已发布区和待发布区。
-  [`com_groups`](../tests/acceptance/test_com_groups.c) 覆盖定长数组
-  和 `Com_TriggerTransmit` 输出容量不足的情况。
-  [`com_rx_timeout`](../tests/acceptance/test_com_rx_timeout.c) 验证无效值和替代值。
-- **Com 信号组**　`Com_ValidateArrayLayout` 校验序列化范围。接收时所有成员都须完整。
-  `com_groups` 验证 64 字节 CAN FD 帧内的 62 字节区间、输入复用、延迟发布和输出两端哨兵。
-- **NM**　两种协议均要求接收长度为 8 字节。
-  [`network_management`](../tests/integration/test_nm.c) 核对
-  `Nm_GetPduData` 输出的全部 8 字节和两端哨兵，以及 OsekNm 转发和唤醒复位后的
-  全部 6 字节环数据。
-
-驱动须保证声明的字节数可读。调用方须按声明容量或配置的固定长度提供缓冲区，
-并保证其在调用期间有效。每套目标绑定均需重新验证这些前提。
+- **数组值**　`Com_ReserveArray` 按 I-PDU 剩余空间校验字段。
+  `Com_ArrayValueFits` 按字段容量校验配置值长度。
+  [配置值](../config/host-three/src/Com_Cfg.c) 使用静态数组，由 `COM_ARRAY_VALUE`
+  取实际大小。`Com_CopyArray` 跳过空区间，对省略的数据补零。
+  `Com_ArraysEqual` 仅比较等长且非空的数组。发送快照按当前镜像长度复制到 64 字节槽位。
+  [分组测试](../tests/acceptance/test_com_groups.c) 检查 `Com_TriggerTransmit`
+  在容量不足时保留描述符和全部输出字节。定长 FD 帧须先核实回填长度为 64 字节，
+  再将其用作下次调用的容量。
+- **延迟接收**　校验与初始化共用 `Com_RxStorageBytes`。立即接收占 1 字节，
+  延迟接收的 1、7、62、63 字节各存两份，合计 267 字节。
+  `Com_RxFieldFits` 先核对前缀再做减法。`Com_PublishDeferredRx` 仅在实际长度
+  非零时按该长度从后一份移入发布区。[接收测试](../tests/acceptance/test_com_rx_timeout.c)
+  验证偏移 50 的 7 字节块在收到 56 字节时被拒绝，收到 57 字节时可接受。
+- **组数组**　`Com_ValidateArrayLayout` 校验 `FdPage` 的字节 2–63。
+  `Com_LoadRxGroup` 使用局部镜像。`Com_DecodeMembers` 检查全部字段后，
+  `Com_StoreRxMembers` 暂存整组。`Com_PublishDeferredRx` 将 62 字节复制到
+  独立的发布区。`Com_CommitTxGroup` 和
+  `Com_ReceiveSignalGroupArray` 分别要求调用方提供 62 字节可读和可写空间。
+  测试覆盖 63 字节短 PDU、64 字节完整输入的复用及输出两端的哨兵。
+- **NM**　[网络测试](../tests/integration/test_nm.c) 直接向两个接收回调传入
+  7 和 9 字节，只有 8 字节长度有效。CanNm 保存副本，`Nm_GetPduData` 在哨兵间
+  写入 8 字节。OsekNm 在唤醒时清零 6 字节环数据，收发均复制字节 2–7。
+  拒绝错误长度后，调度发出的环帧仍须保留有效载荷。
 
 ### Com 信号对象（MISRA C:2025 R11.5、R18.1）
 
@@ -97,7 +108,7 @@ AUTOSAR 通用信号接口保留两处 R11.5 偏差。只有 `Com_UpdateSignal` 
 即使报文字段较窄，标量也按本地对象大小传递。
 浮点信号按整数位模式传递。更换平台或增加信号类型时，复核字符类型别名和本机字节序。
 
-### Com 缓冲区（MISRA C:2025 R18.6、R21.17、D4.11、D4.14）
+### Com 接收缓冲区
 
 [`Com_ReadSignal`](communication/Com/src/Com_Rx.c) 检查句柄、类型和指针。
 定长数据的大小由已校验的布局确定。动态读取时，Com 在接收独占区内比较输入容量
@@ -115,9 +126,6 @@ Com 无法推断实际分配的空间。调用方须保证复制区间互不重�
 - [路由测试](../tests/integration/test_config_rx.c) 提供 64 字节，按 DLC 和字段偏移核对长度。
   [外部调用方](../tests/consumer/receiver.c) 确认 1 字节缓冲区保持不变，
   再用 7 字节缓冲区读取 2 字节。
-
-Com 在返回前将接受的写入和延迟接收样本复制到内部存储。即使稍后才确认发送，
-同步路由也须在返回前使用完发送描述符并完成载荷复制。
 
 ### Com 与 Det 终止行为偏差（MISRA C:2025 R17.11）
 

@@ -83,32 +83,44 @@ Recheck on changes to ownership, scheduling or mapping. The
 Verify target placement, initialization and clearing with the linker map
 and startup tests.
 
-### Buffer bounds (MISRA C:2025 R21.17)
+### Buffer bounds and lifetime
 
-The following checks apply to the `host-three` ECU.
+MISRA C:2025 R21.17, R18.1, R18.6, D4.11 and D4.14 apply along the call
+path. On `host-three`, [host_can_decode](../tests/support/host_can.c) checks
+the decoded DLC against input capacity. Com copies accepted writes and
+deferred samples before return. The Tx route consumes the descriptor
+synchronously. [Can_Write](../adapters/host/host_can_tx.c) copies the
+payload into the mailbox before returning, even with later confirmation.
+Callers must keep objects live and `memcpy` ranges disjoint. Verify actual
+capacity and lifetime again for each target binding.
 
-- **Com signals.** `Com_ReserveArray` checks the field against the remaining
-  I-PDU space. `Com_RxFieldFits` checks the received prefix before deriving
-  the tail length. `Com_CopyArray` skips zero-length transfers and zero-fills
-  omitted data. `Com_ArraysEqual` compares only equal, nonzero lengths.
-  `Com_ValidateRxIPdu` checks the storage calculated by `Com_RxStorageBytes`
-  against the remaining capacity, including both copies of deferred arrays
-  and serialized groups. [`com_groups`](../tests/acceptance/test_com_groups.c)
-  exercises fixed arrays and short output buffers for `Com_TriggerTransmit`.
-  [`com_rx_timeout`](../tests/acceptance/test_com_rx_timeout.c) checks
-  invalid and substitute values.
-- **Com groups.** `Com_ValidateArrayLayout` bounds the serialized span.
-  Reception requires all members to fit. `com_groups` checks the 62-byte
-  span in a 64-byte CAN FD frame, input reuse, deferred publication and
-  both output guards.
-- **NM.** Both protocols require eight received bytes.
-  [`network_management`](../tests/integration/test_nm.c)
-  checks all eight bytes and both output guards for `Nm_GetPduData`, and
-  the six OsekNm ring bytes after forwarding and wakeup reset.
-
-The driver must supply the advertised readable bytes. Callers must provide
-valid buffers of the declared capacity or configured fixed size throughout
-the call. Verify those obligations again for each target binding.
+- **Array values.** `Com_ReserveArray` bounds fields by the remaining I-PDU
+  space. `Com_ArrayValueFits` checks configured lengths against the field.
+  [Configured values](../config/host-three/src/Com_Cfg.c) use static arrays
+  sized by `COM_ARRAY_VALUE`. `Com_CopyArray` skips empty spans and
+  zero-fills omitted data. `Com_ArraysEqual` compares equal nonzero lengths
+  only. Tx snapshots copy the current image length into a 64-byte slot.
+  [Group tests](../tests/acceptance/test_com_groups.c) check that a short
+  `Com_TriggerTransmit` leaves the descriptor and all bytes intact. Fixed
+  FD pulls must report 64 bytes before the caller reuses that capacity.
+- **Deferred Rx.** Validation and initialization both use
+  `Com_RxStorageBytes`. One immediate byte and two copies of 1, 7, 62 and
+  63 bytes consume the 267-byte budget. `Com_RxFieldFits` checks the prefix
+  before subtraction. `Com_PublishDeferredRx` moves only the actual nonzero
+  length from the next slot. [Rx tests](../tests/acceptance/test_com_rx_timeout.c)
+  reject 56 bytes and accept 57 for the seven-byte block at offset 50.
+- **Group arrays.** `Com_ValidateArrayLayout` bounds bytes 2–63 of `FdPage`.
+  `Com_LoadRxGroup` uses a local image. `Com_DecodeMembers` checks every
+  field before `Com_StoreRxMembers` stages the span. `Com_PublishDeferredRx`
+  copies 62 bytes between separate slots. `Com_CommitTxGroup` and
+  `Com_ReceiveSignalGroupArray` require 62 readable and writable caller
+  bytes respectively. Tests check a 63-byte input PDU, reuse of the
+  full 64-byte input and both output guards.
+- **NM.** [Network tests](../tests/integration/test_nm.c) pass 7 and 9 bytes
+  directly to each Rx callback. Only 8 bytes qualify. CanNm owns a copy
+  and `Nm_GetPduData` writes eight bytes between guards. OsekNm clears
+  its six ring bytes on wakeup and copies bytes 2–7 in both directions.
+  The scheduled frame must retain the valid payload after rejection.
 
 ### Com signal objects (MISRA C:2025 R11.5, R18.1)
 
@@ -122,7 +134,7 @@ Each scalar transfer uses the local object's size, even for a narrower
 wire field. Floats travel as integer bits. Recheck the character alias and
 native byte order when changing the platform or adding a signal type.
 
-### Com buffers (MISRA C:2025 R18.6, R21.17, D4.11, D4.14)
+### Com receive buffers
 
 [`Com_ReadSignal`](communication/Com/src/Com_Rx.c) checks the handle, type
 and pointers. Fixed sizes come from validated layouts. For dynamic reads,
@@ -143,10 +155,6 @@ All four `host-three` callers use a local `uint32` separate from the byte array.
   check the length against the DLC and field offset. The
   [external consumer](../tests/consumer/receiver.c) checks that a one-byte
   buffer stays intact, then reads two bytes into a seven-byte buffer.
-
-Com copies accepted writes and deferred samples before return. The synchronous
-route must consume the Tx descriptor and copy the payload before returning,
-even when confirmation comes later.
 
 ### Com and Det termination deviation (MISRA C:2025 R17.11)
 
