@@ -10,8 +10,11 @@
 #include "CanSM_NetworkConfig.h"
 #include "CanIf_Cfg.h"
 #include "Std_Types.h"
+#include "config_table.h"
 
-const uint8 CanSM_ControllerIds[] = { CANIF_CONTROLLER_ID };
+AOSAR_TABLE_CONST
+uint8 AOSAR_TABLE(CanSM_ControllerIds,
+                  CANSM_CONTROLLER_COUNT) = { CANIF_CONTROLLER_ID };
 
 #if (CANSM_TRCV_SUPPORT) == STD_ON
 static const CanSM_TransceiverConfigType CanSM_Transceiver = {
@@ -19,7 +22,8 @@ static const CanSM_TransceiverConfigType CanSM_Transceiver = {
 };
 #endif /* (CANSM_TRCV_SUPPORT) == STD_ON */
 
-const CanSM_NetworkConfigType CanSM_NetworkConfigs[] = { {
+AOSAR_TABLE_CONST CanSM_NetworkConfigType AOSAR_TABLE(CanSM_NetworkConfigs,
+                                                      CANSM_NETWORK_COUNT) = { {
     .Handle = CANSM_NETWORK_HANDLE,
 #if (CANSM_TRCV_SUPPORT) == STD_ON
     .Transceiver = &CanSM_Transceiver,
@@ -32,9 +36,11 @@ const CanSM_NetworkConfigType CanSM_NetworkConfigs[] = { {
     .BorTxConfirmationPolling = FALSE,
 } };
 
+#ifdef AOSAR_COUNT_ROWS
 _Static_assert(sizeof(CanSM_ControllerIds) / sizeof(CanSM_ControllerIds[0]) ==
                    CANSM_CONTROLLER_COUNT,
                "Unexpected controller count");
 _Static_assert(sizeof(CanSM_NetworkConfigs) / sizeof(CanSM_NetworkConfigs[0]) ==
                    CANSM_NETWORK_COUNT,
                "Unexpected network count");
+#endif /* AOSAR_COUNT_ROWS */

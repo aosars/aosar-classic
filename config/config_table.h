@@ -9,13 +9,20 @@
 #ifndef AOSAR_CONFIG_TABLE_H
 #define AOSAR_CONFIG_TABLE_H
 
-/* The unlinked check compiles the same rows in source order. Without
- * indices or a bound, sizeof counts exactly the supplied initializers.
- * Only the linked table uses the configured handles and capacity. */
+/* The count pass has no prior array bound, designators or external linkage.
+ * The linked pass uses the configured capacities and handles. */
 #ifdef AOSAR_COUNT_ROWS
+/* MISRA C:2025 R1.2 deviation for the unlinked Clang check only. Retain
+ * private arrays referenced solely by sizeof without disabling diagnostics. */
+#ifdef __clang__
+#define AOSAR_TABLE_CONST static const __attribute__((used))
+#else
+#define AOSAR_TABLE_CONST static const
+#endif /* __clang__ */
 #define AOSAR_TABLE(name, count) name[]
 #define AOSAR_AT(handle)
 #else
+#define AOSAR_TABLE_CONST        const
 #define AOSAR_TABLE(name, count) name[(count)]
 #define AOSAR_AT(handle)         [(handle)] =
 #endif /* AOSAR_COUNT_ROWS */

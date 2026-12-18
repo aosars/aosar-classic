@@ -109,12 +109,6 @@ typedef struct
     const Com_TxModeConfigType *ModeFalse;   /**< Optional alternate mode. */
 } Com_TxIPduConfigType;
 
-/** @brief Indexed by the Com transmit confirmation handle. */
-extern const Com_TxIPduConfigType Com_TxIPdus[];
-
-/** @brief Application signal handles grouped by transmit I-PDU. */
-extern const Com_SignalIdType Com_TxSignalRefs[];
-
 /**
  * @brief Map a global signal handle to the transmit table.
  * @param[in] id Global signal handle in the shared Rx and Tx ID space.
@@ -157,8 +151,15 @@ extern const Com_SignalGroupConfigType
     Com_TxSignalGroups[COM_TX_SIGNAL_GROUP_COUNT];
 #endif /* COM_TX_SIGNAL_GROUP_COUNT > 0u */
 
+#ifndef AOSAR_COUNT_ROWS
+/** @brief Indexed by the Com transmit confirmation handle. */
+extern const Com_TxIPduConfigType Com_TxIPdus[COM_TX_IPDU_COUNT];
+
+/** @brief Application signal handles grouped by transmit I-PDU. */
+extern const Com_SignalIdType Com_TxSignalRefs[COM_TX_SIGNAL_COUNT];
+
 /** @brief Indexed by signal handle minus COM_RX_SIGNAL_COUNT. */
-extern const Com_TxSignalConfigType Com_TxSignalConfigs[];
+extern const Com_TxSignalConfigType Com_TxSignalConfigs[COM_TX_SIGNAL_COUNT];
 
 /**
  * @brief Check cyclic timing and event repetitions for one selection.
@@ -333,6 +334,7 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
            (!filtered || always || ipdu->ModeFalse != NULL_PTR) &&
            hasUpdateBits == (ipdu->ClearUpdateBit != COM_NO_UPDATE_BITS);
 }
+#endif /* !defined(AOSAR_COUNT_ROWS) */
 #endif /* COM_TX_IPDU_COUNT > 0u */
 
 #endif /* COM_TX_CONFIG_H */

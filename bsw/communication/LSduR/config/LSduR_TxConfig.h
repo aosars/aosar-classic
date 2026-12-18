@@ -16,10 +16,10 @@
 
 #if LSDUR_TX_ROUTE_COUNT > 0u
 /** @brief CanIf transmit handles indexed by local source handle. */
-extern const PduIdType LSduR_TxDestinations[];
+extern const PduIdType LSduR_TxDestinations[LSDUR_TX_ROUTE_COUNT];
 
 /** @brief PduR callback handles indexed by local confirmation handle. */
-extern const PduIdType LSduR_TxConfirmations[];
+extern const PduIdType LSduR_TxConfirmations[LSDUR_TX_ROUTE_COUNT];
 #endif /* LSDUR_TX_ROUTE_COUNT > 0u */
 
 #endif /* LSDUR_TX_CONFIG_H */

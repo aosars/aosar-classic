@@ -36,9 +36,6 @@ typedef struct
     Can_HwHandleType Hrh;    /**< Index below CANIF_HRH_COUNT. */
 } CanIf_RxPduConfigType;
 
-/** @brief Filters indexed by the local CanIf receive handle. */
-extern const CanIf_RxPduConfigType CanIf_RxPdus[];
-
 /** @brief Number of entries in CanIf_RxPdus. */
 extern const uint32 CanIf_RxPduCount;
 
@@ -88,6 +85,10 @@ static inline boolean CanIf_IsValidRxFilter(const CanIf_RxPduConfigType *filter)
     }
 }
 
+#ifndef AOSAR_COUNT_ROWS
+/** @brief Filters indexed by the local CanIf receive handle. */
+extern const CanIf_RxPduConfigType CanIf_RxPdus[CANIF_RX_PDU_COUNT];
+
 /**
  * @brief Locate conflicting keys or destinations in the one-to-one mapping.
  * @param[in] rxId Filter index below CanIf_RxPduCount.
@@ -116,5 +117,5 @@ static inline uint32 CanIf_FirstRxConflict(uint32 rxId)
     }
     return rxId;
 }
-
+#endif /* !defined(AOSAR_COUNT_ROWS) */
 #endif /* CANIF_RX_CONFIG_H */
