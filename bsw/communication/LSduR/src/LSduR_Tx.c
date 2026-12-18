@@ -73,17 +73,16 @@ Std_ReturnType LSduR_PduRTransmit(PduIdType TxPduId,
                                   const PduInfoType *PduInfoPtr)
 {
     if (LSduR_State != LSDUR_ONLINE) {
-        LSDUR_REPORT(PDUR_MODULE_ID, LSDUR_SID_TRANSMIT, LSDUR_E_UNINIT);
-        return E_NOT_OK;
+        LSDUR_STOP_OR_RETURN(PDUR_MODULE_ID, LSDUR_SID_TRANSMIT, LSDUR_E_UNINIT,
+                             E_NOT_OK);
     }
     if (TxPduId >= LSDUR_TX_ROUTE_COUNT) {
-        LSDUR_REPORT(PDUR_MODULE_ID, LSDUR_SID_TRANSMIT,
-                     LSDUR_E_PDU_ID_INVALID);
-        return E_NOT_OK;
+        LSDUR_STOP_OR_RETURN(PDUR_MODULE_ID, LSDUR_SID_TRANSMIT,
+                             LSDUR_E_PDU_ID_INVALID, E_NOT_OK);
     }
     if (PduInfoPtr == NULL_PTR || PduInfoPtr->SduDataPtr == NULL_PTR) {
-        LSDUR_REPORT(PDUR_MODULE_ID, LSDUR_SID_TRANSMIT, LSDUR_E_PARAM_POINTER);
-        return E_NOT_OK;
+        LSDUR_STOP_OR_RETURN(PDUR_MODULE_ID, LSDUR_SID_TRANSMIT,
+                             LSDUR_E_PARAM_POINTER, E_NOT_OK);
     }
 
     /* CanIf checks the actual length against the configured frame format.
@@ -95,9 +94,8 @@ Std_ReturnType LSduR_PduRTransmit(PduIdType TxPduId,
 void LSduR_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result)
 {
     if (LSduR_State != LSDUR_ONLINE) {
-        LSDUR_REPORT(CANIF_MODULE_ID, LSDUR_SID_TX_CONFIRMATION,
-                     LSDUR_E_UNINIT);
-        return;
+        LSDUR_STOP_OR_RETURN_VOID(CANIF_MODULE_ID, LSDUR_SID_TX_CONFIRMATION,
+                                  LSDUR_E_UNINIT);
     }
 #if LSDUR_NM_ROUTE_COUNT > 0u
     if (TxPduId >= LSDUR_TX_ROUTE_COUNT &&
@@ -117,9 +115,8 @@ void LSduR_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result)
     }
 #endif /* LSDUR_NM_ROUTE_COUNT > 0u */
     if (TxPduId >= LSDUR_TX_ROUTE_COUNT) {
-        LSDUR_REPORT(CANIF_MODULE_ID, LSDUR_SID_TX_CONFIRMATION,
-                     LSDUR_E_PDU_ID_INVALID);
-        return;
+        LSDUR_STOP_OR_RETURN_VOID(CANIF_MODULE_ID, LSDUR_SID_TX_CONFIRMATION,
+                                  LSDUR_E_PDU_ID_INVALID);
     }
 
     /* The confirmation has its own handle space. Forward both success and

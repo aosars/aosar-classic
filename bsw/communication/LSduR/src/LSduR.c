@@ -107,14 +107,12 @@ static boolean LSduR_ValidateRoutes(void)
 void LSduR_Init(const LSduR_PBConfigType *ConfigPtr)
 {
     if (LSduR_State != LSDUR_UNINIT) {
-        LSDUR_REPORT(0u, LSDUR_SID_INIT, LSDUR_E_UNINIT);
-        return;
+        LSDUR_STOP_OR_RETURN_VOID(0u, LSDUR_SID_INIT, LSDUR_E_UNINIT);
     }
     if (ConfigPtr != NULL_PTR ||
         LSduR_RxDestinationCount != LSDUR_RX_ROUTE_COUNT ||
         !LSduR_ValidateRoutes()) {
-        LSDUR_REPORT(0u, LSDUR_SID_INIT, LSDUR_E_INIT_FAILED);
-        return;
+        LSDUR_STOP_OR_RETURN_VOID(0u, LSDUR_SID_INIT, LSDUR_E_INIT_FAILED);
     }
 
     /* Only successful initialization enables routing (CP_SWS_LSduR_00029). */
@@ -125,18 +123,16 @@ void LSduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
 {
     /* Block routing even when diagnostics are off (CP_SWS_LSduR_00031). */
     if (LSduR_State != LSDUR_ONLINE) {
-        LSDUR_REPORT(CANIF_MODULE_ID, LSDUR_SID_RX_INDICATION, LSDUR_E_UNINIT);
-        return;
+        LSDUR_STOP_OR_RETURN_VOID(CANIF_MODULE_ID, LSDUR_SID_RX_INDICATION,
+                                  LSDUR_E_UNINIT);
     }
     if (RxPduId >= LSduR_RxDestinationCount + LSDUR_NM_ROUTE_COUNT) {
-        LSDUR_REPORT(CANIF_MODULE_ID, LSDUR_SID_RX_INDICATION,
-                     LSDUR_E_PDU_ID_INVALID);
-        return;
+        LSDUR_STOP_OR_RETURN_VOID(CANIF_MODULE_ID, LSDUR_SID_RX_INDICATION,
+                                  LSDUR_E_PDU_ID_INVALID);
     }
     if (PduInfoPtr == NULL_PTR || PduInfoPtr->SduDataPtr == NULL_PTR) {
-        LSDUR_REPORT(CANIF_MODULE_ID, LSDUR_SID_RX_INDICATION,
-                     LSDUR_E_PARAM_POINTER);
-        return;
+        LSDUR_STOP_OR_RETURN_VOID(CANIF_MODULE_ID, LSDUR_SID_RX_INDICATION,
+                                  LSDUR_E_PARAM_POINTER);
     }
 
 #if LSDUR_NM_ROUTE_COUNT > 0u

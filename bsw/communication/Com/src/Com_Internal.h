@@ -20,14 +20,22 @@
 
 #include <string.h>
 
-/* Arguments must be side-effect free. Disabled reports skip evaluation. */
+/* Terminate through Det or return from the service. Use side-effect-free
+ * arguments: only the selected path is evaluated. */
 #if COM_DEV_ERROR_DETECT == STD_ON
 #include "Com.h"
 #include "Det.h" /* IWYU pragma: export */
-#define COM_REPORT(api, error) \
+#define COM_STOP_OR_RETURN_VOID(api, error) \
     ((void)Det_ReportError(COM_MODULE_ID, 0u, (api), (error)))
+/* MISRA C:2025 R17.11 deviation. With DET on and no applicable groups,
+ * group services and their helpers can only report errors. Keep their
+ * signatures independent of group counts. The report never returns,
+ * even when it is the final expression of a uint8 service. */
+#define COM_STOP_OR_RETURN(api, error, value) \
+    return Det_ReportError(COM_MODULE_ID, 0u, (api), (error))
 #else
-#define COM_REPORT(api, error) ((void)0)
+#define COM_STOP_OR_RETURN_VOID(api, error)   return
+#define COM_STOP_OR_RETURN(api, error, value) return (value)
 #endif /* COM_DEV_ERROR_DETECT == STD_ON */
 
 #if COM_RX_FILTER == STD_ON || COM_TX_IPDU_COUNT > 0u

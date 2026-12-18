@@ -76,6 +76,7 @@ void Det_Start(void);
  * @warning The host terminates even before initialization or during a hook.
  *          The caller never receives a return value.
  * @see SWS_Det_00009
+ * @see SWS_Det_00026
  */
 Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId,
                                uint8 ErrorId);

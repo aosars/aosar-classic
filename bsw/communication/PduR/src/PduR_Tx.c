@@ -38,16 +38,16 @@ Std_ReturnType PduR_ComTransmit(PduIdType TxPduId,
                                 const PduInfoType *PduInfoPtr)
 {
     if (PduR_State != PDUR_ONLINE) {
-        PDUR_REPORT(COM_MODULE_ID, PDUR_SID_TRANSMIT, PDUR_E_UNINIT);
-        return E_NOT_OK;
+        PDUR_STOP_OR_RETURN(COM_MODULE_ID, PDUR_SID_TRANSMIT, PDUR_E_UNINIT,
+                            E_NOT_OK);
     }
     if (TxPduId >= PDUR_TX_ROUTE_COUNT) {
-        PDUR_REPORT(COM_MODULE_ID, PDUR_SID_TRANSMIT, PDUR_E_PDU_ID_INVALID);
-        return E_NOT_OK;
+        PDUR_STOP_OR_RETURN(COM_MODULE_ID, PDUR_SID_TRANSMIT,
+                            PDUR_E_PDU_ID_INVALID, E_NOT_OK);
     }
     if (PduInfoPtr == NULL_PTR || PduInfoPtr->SduDataPtr == NULL_PTR) {
-        PDUR_REPORT(COM_MODULE_ID, PDUR_SID_TRANSMIT, PDUR_E_PARAM_POINTER);
-        return E_NOT_OK;
+        PDUR_STOP_OR_RETURN(COM_MODULE_ID, PDUR_SID_TRANSMIT,
+                            PDUR_E_PARAM_POINTER, E_NOT_OK);
     }
 
     /* Singlecast preserves the descriptor, length and lower-layer result
@@ -58,13 +58,12 @@ Std_ReturnType PduR_ComTransmit(PduIdType TxPduId,
 void PduR_LSduRTxConfirmation(PduIdType TxPduId, Std_ReturnType result)
 {
     if (PduR_State != PDUR_ONLINE) {
-        PDUR_REPORT(LSDUR_MODULE_ID, PDUR_SID_TX_CONFIRMATION, PDUR_E_UNINIT);
-        return;
+        PDUR_STOP_OR_RETURN_VOID(LSDUR_MODULE_ID, PDUR_SID_TX_CONFIRMATION,
+                                 PDUR_E_UNINIT);
     }
     if (TxPduId >= PDUR_TX_ROUTE_COUNT) {
-        PDUR_REPORT(LSDUR_MODULE_ID, PDUR_SID_TX_CONFIRMATION,
-                    PDUR_E_PDU_ID_INVALID);
-        return;
+        PDUR_STOP_OR_RETURN_VOID(LSDUR_MODULE_ID, PDUR_SID_TX_CONFIRMATION,
+                                 PDUR_E_PDU_ID_INVALID);
     }
 
     /* LSduR supplies the destination handle, independent of the source

@@ -14,13 +14,17 @@
 
 #include "LSduR_Cfg.h"
 
-/* Arguments must be side-effect free. Disabled reports skip evaluation. */
+/* Terminate through Det or return from the service. Use side-effect-free
+ * arguments: only the selected path is evaluated. */
 #if LSDUR_DEV_ERROR_DETECT == STD_ON
 #include "Det.h" /* IWYU pragma: export */
-#define LSDUR_REPORT(instance, api, error) \
+#define LSDUR_STOP_OR_RETURN_VOID(instance, api, error) \
     ((void)Det_ReportError(LSDUR_MODULE_ID, (instance), (api), (error)))
+#define LSDUR_STOP_OR_RETURN(instance, api, error, value) \
+    return Det_ReportError(LSDUR_MODULE_ID, (instance), (api), (error))
 #else
-#define LSDUR_REPORT(instance, api, error) ((void)0)
+#define LSDUR_STOP_OR_RETURN_VOID(instance, api, error)   return
+#define LSDUR_STOP_OR_RETURN(instance, api, error, value) return (value)
 #endif /* LSDUR_DEV_ERROR_DETECT == STD_ON */
 
 /** @brief Set once by serial startup and read by all routing services. */

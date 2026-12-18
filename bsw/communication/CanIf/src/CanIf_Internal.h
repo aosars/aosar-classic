@@ -15,13 +15,17 @@
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 
-/* Arguments must be side-effect free. Disabled reports skip evaluation. */
+/* Terminate through Det or return from the service. Use side-effect-free
+ * arguments: only the selected path is evaluated. */
 #if CANIF_DEV_ERROR_DETECT == STD_ON
 #include "Det.h" /* IWYU pragma: export */
-#define CANIF_REPORT(api, error) \
+#define CANIF_STOP_OR_RETURN_VOID(api, error) \
     ((void)Det_ReportError(CANIF_MODULE_ID, 0u, (api), (error)))
+#define CANIF_STOP_OR_RETURN(api, error, value) \
+    return Det_ReportError(CANIF_MODULE_ID, 0u, (api), (error))
 #else
-#define CANIF_REPORT(api, error) ((void)0)
+#define CANIF_STOP_OR_RETURN_VOID(api, error)   return
+#define CANIF_STOP_OR_RETURN(api, error, value) return (value)
 #endif /* CANIF_DEV_ERROR_DETECT == STD_ON */
 
 /** @brief Upper confirmation callback bound to an accepted write. */

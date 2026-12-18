@@ -14,9 +14,7 @@
 #include "CanSM_Internal.h"
 #include "CanSM_NetworkConfig.h"
 #include "Can_GeneralTypes.h"
-#if CANSM_DEV_ERROR_DETECT == STD_ON
 #include "CanSM.h"
-#endif /* CANSM_DEV_ERROR_DETECT == STD_ON */
 #ifdef CANSM_TRCV_HEADER
 #include CANSM_TRCV_HEADER
 #else
@@ -31,69 +29,85 @@
 #define CANSM_START_SEC_CODE
 #include "CanSM_MemMap.h" /* IWYU pragma: keep */
 
-static CanSM_NetworkType *CanSM_FindTransceiver(uint8 id, uint8 serviceId)
+/**
+ * @brief Find the network without terminating the calling service.
+ * @param[in] id CanIf transceiver identifier.
+ * @param[out] net Non-null output, written only on success.
+ * @return Zero on success, otherwise the development error ID.
+ */
+static uint8 CanSM_FindTransceiver(uint8 id, CanSM_NetworkType **net)
 {
-#if CANSM_DEV_ERROR_DETECT != STD_ON
-    (void)serviceId;
-#endif /* CANSM_DEV_ERROR_DETECT != STD_ON */
     if (CanSM_Networks[0].Phase == CANSM_UNINITIALIZED) {
-        CANSM_REPORT(serviceId, CANSM_E_UNINIT);
-        return NULL_PTR;
+        return CANSM_E_UNINIT;
     }
     for (uint32 i = 0u; i < CANSM_NETWORK_COUNT; ++i) {
         const CanSM_TransceiverConfigType *trcv =
             CanSM_NetworkConfigs[i].Transceiver;
         if (trcv != NULL_PTR && trcv->Id == id) {
-            return &CanSM_Networks[i];
+            *net = &CanSM_Networks[i];
+            return 0u;
         }
     }
-    CANSM_REPORT(serviceId, CANSM_E_PARAM_TRANSCEIVER);
-    return NULL_PTR;
+    return CANSM_E_PARAM_TRANSCEIVER;
 }
 
 void CanSM_TransceiverModeIndication(uint8 TransceiverId,
                                      CanTrcv_TrcvModeType TransceiverMode)
 {
-    CanSM_NetworkType *net =
-        CanSM_FindTransceiver(TransceiverId, CANSM_SID_TRCV_MODE);
-    if (net == NULL_PTR || net->TrcvRequest.Attempts == 0u) {
-        return;
-    }
-    if ((TransceiverMode == CANTRCV_TRCVMODE_NORMAL &&
-         (net->Phase == CANSM_UP_NORMAL || net->Phase == CANSM_DOWN_NORMAL)) ||
-        (TransceiverMode == CANTRCV_TRCVMODE_STANDBY &&
-         net->Phase == CANSM_DOWN_STANDBY)) {
-        net->TrcvIndicated = TRUE;
+    CanSM_NetworkType *net;
+    const uint8 error = CanSM_FindTransceiver(TransceiverId, &net);
+    if (error == 0u) {
+        if (net->TrcvRequest.Attempts == 0u) {
+            return;
+        }
+        if ((TransceiverMode == CANTRCV_TRCVMODE_NORMAL &&
+             (net->Phase == CANSM_UP_NORMAL ||
+              net->Phase == CANSM_DOWN_NORMAL)) ||
+            (TransceiverMode == CANTRCV_TRCVMODE_STANDBY &&
+             net->Phase == CANSM_DOWN_STANDBY)) {
+            net->TrcvIndicated = TRUE;
+        }
+    } else {
+        CANSM_STOP_OR_RETURN_VOID(CANSM_SID_TRCV_MODE, error);
     }
 }
 
 void CanSM_ClearTrcvWufFlagIndication(uint8 Transceiver)
 {
-    CanSM_NetworkType *net =
-        CanSM_FindTransceiver(Transceiver, CANSM_SID_CLEAR_WUF);
-    if (net != NULL_PTR && net->Phase == CANSM_CLEAR_WUF &&
-        net->TrcvRequest.Attempts != 0u) {
-        net->TrcvIndicated = TRUE;
+    CanSM_NetworkType *net;
+    const uint8 error = CanSM_FindTransceiver(Transceiver, &net);
+    if (error == 0u) {
+        if (net->Phase == CANSM_CLEAR_WUF && net->TrcvRequest.Attempts != 0u) {
+            net->TrcvIndicated = TRUE;
+        }
+    } else {
+        CANSM_STOP_OR_RETURN_VOID(CANSM_SID_CLEAR_WUF, error);
     }
 }
 
 void CanSM_CheckTransceiverWakeFlagIndication(uint8 Transceiver)
 {
-    CanSM_NetworkType *net =
-        CanSM_FindTransceiver(Transceiver, CANSM_SID_CHECK_WUF);
-    if (net != NULL_PTR && net->TrcvRequest.Attempts != 0u &&
-        (net->Phase == CANSM_CHECK_SLEEP ||
-         net->Phase == CANSM_CHECK_TIMEOUT)) {
-        net->TrcvIndicated = TRUE;
+    CanSM_NetworkType *net;
+    const uint8 error = CanSM_FindTransceiver(Transceiver, &net);
+    if (error == 0u) {
+        if (net->TrcvRequest.Attempts != 0u &&
+            (net->Phase == CANSM_CHECK_SLEEP ||
+             net->Phase == CANSM_CHECK_TIMEOUT)) {
+            net->TrcvIndicated = TRUE;
+        }
+    } else {
+        CANSM_STOP_OR_RETURN_VOID(CANSM_SID_CHECK_WUF, error);
     }
 }
 
 void CanSM_ConfirmPnAvailability(uint8 TransceiverId)
 {
-    const CanSM_NetworkType *net =
-        CanSM_FindTransceiver(TransceiverId, CANSM_SID_CONFIRM_PN);
-    if (net != NULL_PTR) {
+    CanSM_NetworkType *net;
+    const uint8 error = CanSM_FindTransceiver(TransceiverId, &net);
+    if (error == 0u) {
         CanNm_ConfirmPnAvailability(net->Config->Handle);
+    } else {
+        CANSM_STOP_OR_RETURN_VOID(CANSM_SID_CONFIRM_PN, error);
     }
 }
 

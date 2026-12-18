@@ -15,13 +15,17 @@
 #include "Rte_ComM_Type.h"
 #include "Std_Types.h"
 
-/* Disabled reports do not evaluate either argument. */
+/* Terminate through Det or return from the service. Use side-effect-free
+ * arguments: only the selected path is evaluated. */
 #if CANSM_DEV_ERROR_DETECT == STD_ON
 #include "Det.h"
-#define CANSM_REPORT(api, error) \
+#define CANSM_STOP_OR_RETURN_VOID(api, error) \
     ((void)Det_ReportError(CANSM_MODULE_ID, 0u, (api), (error)))
+#define CANSM_STOP_OR_RETURN(api, error, value) \
+    return Det_ReportError(CANSM_MODULE_ID, 0u, (api), (error))
 #else
-#define CANSM_REPORT(api, error) ((void)0)
+#define CANSM_STOP_OR_RETURN_VOID(api, error)   return
+#define CANSM_STOP_OR_RETURN(api, error, value) return (value)
 #endif /* CANSM_DEV_ERROR_DETECT == STD_ON */
 
 /** @brief Controller steps within the host network transitions. */

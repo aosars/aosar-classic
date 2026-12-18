@@ -109,8 +109,7 @@ static boolean CanSM_ValidConfig(void)
 void CanSM_Init(const CanSM_ConfigType *ConfigPtr)
 {
     if (ConfigPtr != NULL_PTR) {
-        CANSM_REPORT(CANSM_SID_INIT, CANSM_E_PARAM_POINTER);
-        return;
+        CANSM_STOP_OR_RETURN_VOID(CANSM_SID_INIT, CANSM_E_PARAM_POINTER);
     }
     if (CanSM_Networks[0].Phase != CANSM_UNINITIALIZED ||
         !CanSM_ValidConfig()) {
@@ -140,13 +139,11 @@ void CanSM_Init(const CanSM_ConfigType *ConfigPtr)
 void CanSM_DeInit(void)
 {
     if (CanSM_Networks[0].Phase == CANSM_UNINITIALIZED) {
-        CANSM_REPORT(CANSM_SID_DEINIT, CANSM_E_UNINIT);
-        return;
+        CANSM_STOP_OR_RETURN_VOID(CANSM_SID_DEINIT, CANSM_E_UNINIT);
     }
     for (uint32 i = 0u; i < CANSM_NETWORK_COUNT; ++i) {
         if (CanSM_Networks[i].Phase != CANSM_NO_COM) {
-            CANSM_REPORT(CANSM_SID_DEINIT, CANSM_E_NOT_IN_NO_COM);
-            return;
+            CANSM_STOP_OR_RETURN_VOID(CANSM_SID_DEINIT, CANSM_E_NOT_IN_NO_COM);
         }
     }
     for (uint32 i = 0u; i < CANSM_NETWORK_COUNT; ++i) {
@@ -158,8 +155,8 @@ void CanSM_DeInit(void)
 Std_ReturnType CanSM_SetEcuPassive(boolean CanSM_Passive)
 {
     if (CanSM_Networks[0].Phase == CANSM_UNINITIALIZED) {
-        CANSM_REPORT(CANSM_SID_SET_ECU_PASSIVE, CANSM_E_UNINIT);
-        return E_NOT_OK;
+        CANSM_STOP_OR_RETURN(CANSM_SID_SET_ECU_PASSIVE, CANSM_E_UNINIT,
+                             E_NOT_OK);
     }
 
     /* Query actual gates even on a repeated request. A previous switch
@@ -187,31 +184,37 @@ Std_ReturnType CanSM_SetEcuPassive(boolean CanSM_Passive)
 }
 #endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
 
-static CanSM_NetworkType *CanSM_FindNetwork(NetworkHandleType network,
-                                            uint8 serviceId)
+/**
+ * @brief Find the network without terminating the calling service.
+ * @param[in] network Public network handle.
+ * @param[out] net Non-null output, written only on success.
+ * @return Zero on success, otherwise the development error ID.
+ */
+static uint8 CanSM_FindNetwork(NetworkHandleType network,
+                               CanSM_NetworkType **net)
 {
-#if CANSM_DEV_ERROR_DETECT != STD_ON
-    (void)serviceId;
-#endif /* CANSM_DEV_ERROR_DETECT != STD_ON */
     if (CanSM_Networks[0].Phase == CANSM_UNINITIALIZED) {
-        CANSM_REPORT(serviceId, CANSM_E_UNINIT);
-        return NULL_PTR;
+        return CANSM_E_UNINIT;
     }
     for (uint32 i = 0u; i < CANSM_NETWORK_COUNT; ++i) {
         if (CanSM_Networks[i].Config->Handle == network) {
-            return &CanSM_Networks[i];
+            *net = &CanSM_Networks[i];
+            return 0u;
         }
     }
-    CANSM_REPORT(serviceId, CANSM_E_INVALID_NETWORK_HANDLE);
-    return NULL_PTR;
+    return CANSM_E_INVALID_NETWORK_HANDLE;
 }
 
 #if CANSM_SET_BAUDRATE_API == STD_ON
 Std_ReturnType CanSM_SetBaudrate(NetworkHandleType Network,
                                  uint16 BaudRateConfigID)
 {
-    CanSM_NetworkType *net = CanSM_FindNetwork(Network, CANSM_SID_SET_BAUDRATE);
-    if (net == NULL_PTR || net->Current != COMM_FULL_COMMUNICATION) {
+    CanSM_NetworkType *net;
+    const uint8 error = CanSM_FindNetwork(Network, &net);
+    if (error != 0u) {
+        CANSM_STOP_OR_RETURN(CANSM_SID_SET_BAUDRATE, error, E_NOT_OK);
+    }
+    if (net->Current != COMM_FULL_COMMUNICATION) {
         return E_NOT_OK;
     }
     net->BaudRequest = BaudRateConfigID;
@@ -222,9 +225,10 @@ Std_ReturnType CanSM_SetBaudrate(NetworkHandleType Network,
 
 Std_ReturnType CanSM_StartWakeupSource(NetworkHandleType network)
 {
-    CanSM_NetworkType *net = CanSM_FindNetwork(network, CANSM_SID_START_WAKEUP);
-    if (net == NULL_PTR) {
-        return E_NOT_OK;
+    CanSM_NetworkType *net;
+    const uint8 error = CanSM_FindNetwork(network, &net);
+    if (error != 0u) {
+        CANSM_STOP_OR_RETURN(CANSM_SID_START_WAKEUP, error, E_NOT_OK);
     }
     /* Figure 7.1 has just two source states. Do not save an unrelated
      * trigger for the next shutdown (SWS_CanSM_00607, SWS_CanSM_00616). */
@@ -237,9 +241,10 @@ Std_ReturnType CanSM_StartWakeupSource(NetworkHandleType network)
 
 Std_ReturnType CanSM_StopWakeupSource(NetworkHandleType network)
 {
-    CanSM_NetworkType *net = CanSM_FindNetwork(network, CANSM_SID_STOP_WAKEUP);
-    if (net == NULL_PTR) {
-        return E_NOT_OK;
+    CanSM_NetworkType *net;
+    const uint8 error = CanSM_FindNetwork(network, &net);
+    if (error != 0u) {
+        CANSM_STOP_OR_RETURN(CANSM_SID_STOP_WAKEUP, error, E_NOT_OK);
     }
     if (net->Wake == CANSM_WAKE_START) {
         net->Wake = CANSM_WAKE_IDLE;
@@ -254,8 +259,12 @@ Std_ReturnType CanSM_StopWakeupSource(NetworkHandleType network)
 Std_ReturnType CanSM_RequestComMode(NetworkHandleType network,
                                     ComM_ModeType mode)
 {
-    CanSM_NetworkType *net = CanSM_FindNetwork(network, CANSM_SID_REQUEST);
-    if (net == NULL_PTR || !net->Ready || mode > COMM_FULL_COMMUNICATION) {
+    CanSM_NetworkType *net;
+    const uint8 error = CanSM_FindNetwork(network, &net);
+    if (error != 0u) {
+        CANSM_STOP_OR_RETURN(CANSM_SID_REQUEST, error, E_NOT_OK);
+    }
+    if (!net->Ready || mode > COMM_FULL_COMMUNICATION) {
         return E_NOT_OK;
     }
     net->Requested = mode;
@@ -266,14 +275,14 @@ Std_ReturnType CanSM_RequestComMode(NetworkHandleType network,
 Std_ReturnType CanSM_GetCurrentComMode(NetworkHandleType network,
                                        ComM_ModeType *mode)
 {
-    const CanSM_NetworkType *net =
-        CanSM_FindNetwork(network, CANSM_SID_GET_MODE);
-    if (net == NULL_PTR) {
-        return E_NOT_OK;
+    CanSM_NetworkType *net;
+    const uint8 error = CanSM_FindNetwork(network, &net);
+    if (error != 0u) {
+        CANSM_STOP_OR_RETURN(CANSM_SID_GET_MODE, error, E_NOT_OK);
     }
     if (mode == NULL_PTR) {
-        CANSM_REPORT(CANSM_SID_GET_MODE, CANSM_E_PARAM_POINTER);
-        return E_NOT_OK;
+        CANSM_STOP_OR_RETURN(CANSM_SID_GET_MODE, CANSM_E_PARAM_POINTER,
+                             E_NOT_OK);
     }
     *mode = net->Current;
     return E_OK;
@@ -283,8 +292,7 @@ static void CanSM_RecordMode(uint8 controllerId, Can_ControllerStateType mode,
                              uint8 serviceId)
 {
     if (CanSM_Networks[0].Phase == CANSM_UNINITIALIZED) {
-        CANSM_REPORT(serviceId, CANSM_E_UNINIT);
-        return;
+        CANSM_STOP_OR_RETURN_VOID(serviceId, CANSM_E_UNINIT);
     }
 
     /* CanIf IDs need not be dense. Only main-function processing may
@@ -317,7 +325,7 @@ static void CanSM_RecordMode(uint8 controllerId, Can_ControllerStateType mode,
             }
         }
     }
-    CANSM_REPORT(serviceId, CANSM_E_PARAM_CONTROLLER);
+    CANSM_STOP_OR_RETURN_VOID(serviceId, CANSM_E_PARAM_CONTROLLER);
 }
 
 void CanSM_ControllerModeIndication(uint8 ControllerId,
@@ -333,10 +341,15 @@ void CanSM_ControllerBusOff(uint8 ControllerId)
 
 void CanSM_TxTimeoutException(NetworkHandleType Channel)
 {
-    CanSM_NetworkType *net = CanSM_FindNetwork(Channel, CANSM_SID_TX_TIMEOUT);
-    /* Figure 7.8 has no timeout transition during a bus-off check. */
-    if (net != NULL_PTR && net->Phase == CANSM_NO_BUS_OFF) {
-        net->TxTimeout = TRUE;
+    CanSM_NetworkType *net;
+    const uint8 error = CanSM_FindNetwork(Channel, &net);
+    if (error == 0u) {
+        /* Figure 7.8 has no timeout transition during a bus-off check. */
+        if (net->Phase == CANSM_NO_BUS_OFF) {
+            net->TxTimeout = TRUE;
+        }
+    } else {
+        CANSM_STOP_OR_RETURN_VOID(CANSM_SID_TX_TIMEOUT, error);
     }
 }
 
