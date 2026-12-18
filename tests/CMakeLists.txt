@@ -271,6 +271,8 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
         aosar_add_config_tables(dm_tables dm_headers dm_check_config)
         aosar_add_comm(dm_com Com dm_headers)
         add_com_callback_test(test_com_rx_timeout com_rx_timeout dm)
+        # Both fixtures validate private C11 layouts with static assertions.
+        set_property(TARGET test_nm test_com_rx_timeout PROPERTY C_STANDARD 11)
     endif()
     add_controller_test(test_com_can_tx com_can_transmit
         integration/test_com_can_tx.c

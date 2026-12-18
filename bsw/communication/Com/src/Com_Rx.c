@@ -64,7 +64,7 @@ typedef struct
 
 /* Array storage belongs to Com. A deferred array keeps its unpublished
  * bytes directly after the published value. */
-typedef union
+typedef struct
 {
     Com_SignalValueType Scalar; /**< Published scalar bits. */
     struct
@@ -85,11 +85,8 @@ typedef struct
 /* Decide every sample on arrival. Only accepted values await publication. */
 typedef struct
 {
-    union
-    {
-        Com_SignalValueType Scalar; /**< Scalar bits awaiting publication. */
-        uint32 Length;              /**< Staged byte count. */
-    } Value; /**< Latest accepted sample awaiting publication. */
+    Com_SignalValueType Scalar; /**< Scalar bits awaiting publication. */
+    uint32 LengthBytes;         /**< Array bytes awaiting publication. */
 #if COM_RX_ACK_CALLBACK_COUNT > 0u
     uint32 Pending; /**< One acknowledgement per successful reception. */
 #else
@@ -359,9 +356,8 @@ static void Com_StartRxSignal(Com_SignalIdType id, boolean initialize)
 #endif /* COM_RX_SHADOW_COUNT > 0u */
 #if (COM_RX_FILTER) == STD_ON
     if (algorithm == COM_FILTER_MASKED_NEW_DIFFERS_MASKED_OLD) {
-        Com_FilterState[id].Change.OldValue =
-            Com_RxSignalConfigs[id].InitialValue;
-        Com_FilterState[id].Change.TimedOut = FALSE;
+        Com_FilterState[id].OldValue = Com_RxSignalConfigs[id].InitialValue;
+        Com_FilterState[id].TimedOut = FALSE;
     }
 #endif /* (COM_RX_FILTER) == STD_ON */
 }
@@ -547,10 +543,10 @@ static void Com_StageRxSignal(Com_SignalIdType id,
     Com_DeferredSignalType *sample = &Com_DeferredSamples[id];
     const Com_ArrayConfigType *array = Com_RxSignalConfigs[id].Array;
     if (array == NULL_PTR) {
-        sample->Value.Scalar = value->Scalar;
+        sample->Scalar = value->Scalar;
     } else {
         const uint32 offset = Com_RxSignals[id].Array.Offset + array->Length;
-        sample->Value.Length = value->Array.Length;
+        sample->LengthBytes = value->Array.Length;
         Com_CopyArray(&Com_RxArrays[offset], value->Array.Data,
                       value->Array.Length);
     }
@@ -1004,7 +1000,7 @@ static void Com_ApplyTimeout(Com_SignalIdType id,
     /* The next eligible value passes even if unchanged (SWS_Com_00793). */
     if (Com_RxFilters[id].Algorithm ==
         COM_FILTER_MASKED_NEW_DIFFERS_MASKED_OLD) {
-        Com_FilterState[id].Change.TimedOut = TRUE;
+        Com_FilterState[id].TimedOut = TRUE;
     }
 #endif /* (COM_RX_FILTER) == STD_ON */
     if (action != COM_RX_NONE) {
@@ -1069,14 +1065,14 @@ static void Com_PublishDeferredRx(void)
 #endif /* COM_RX_SIGNAL_GROUP_COUNT > COM_RX_SHADOW_COUNT */
             const Com_ArrayConfigType *array = Com_RxSignalConfigs[id].Array;
             if (array == NULL_PTR) {
-                Com_RxSignals[id].Scalar = sample->Value.Scalar;
+                Com_RxSignals[id].Scalar = sample->Scalar;
             }
 #if (COM_RX_ARRAY_STORAGE) == STD_ON
             else {
                 /* The staged bytes follow the full published slot, even
                  * when the new dynamic value occupies only part of it. */
                 const uint32 offset = Com_RxSignals[id].Array.Offset;
-                const uint32 length = sample->Value.Length;
+                const uint32 length = sample->LengthBytes;
                 if (length != 0u) {
                     (void)memmove(&Com_RxArrays[offset],
                                   &Com_RxArrays[offset + array->Length],

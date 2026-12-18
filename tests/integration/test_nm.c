@@ -14,6 +14,7 @@
 #include "ComStack_Types.h"
 #include "Nm.h"
 #include "Nm_Cfg.h"
+#include "Nm_Config.h"
 #include "NmStack_Types.h"
 #include "OsekNm.h"
 #include "SchM_CanNm.h"
@@ -304,6 +305,17 @@ static void test_osek_missing_token_and_rejoin(void)
 #endif /* (NM_BUSNM_OSEKNM_ENABLED) == STD_ON */
 
 #if (NM_BUSNM_CANNM_ENABLED) == STD_ON && (NM_BUSNM_OSEKNM_ENABLED) == STD_ON
+static void test_channel_requires_selected_timing(void)
+{
+    Nm_ChannelConfigType channel = Nm_Channels[NM_PDU_LEGACY];
+
+    /* A peer ID matching the message cycle must not supply CanNm timers. */
+    channel.Timing.Osek.PeerId = 2u;
+    TEST_ASSERT_TRUE(Nm_ValidChannel(&channel));
+    channel.Bus = NM_BUSNM_CANNM;
+    TEST_ASSERT_FALSE(Nm_ValidChannel(&channel));
+}
+
 static void test_stop_retries_alive_and_preserves_a_deadline(void)
 {
     TEST_ASSERT_EQUAL_UINT8(E_OK, Nm_NetworkRequest(LEGACY));
@@ -370,6 +382,7 @@ int main(void)
     RUN_TEST(test_osek_missing_token_and_rejoin);
 #endif /* (NM_BUSNM_OSEKNM_ENABLED) == STD_ON */
 #if (NM_BUSNM_CANNM_ENABLED) == STD_ON && (NM_BUSNM_OSEKNM_ENABLED) == STD_ON
+    RUN_TEST(test_channel_requires_selected_timing);
     RUN_TEST(test_stop_retries_alive_and_preserves_a_deadline);
     RUN_TEST(test_networks_share_mailbox_without_sharing_state);
 #endif /* NM_BUSNM_CANNM_ENABLED && NM_BUSNM_OSEKNM_ENABLED */

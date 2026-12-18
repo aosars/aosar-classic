@@ -167,8 +167,8 @@ void Com_StartTxMode(PduIdType id, boolean initialize)
                 continue;
             }
 #endif /* COM_IPDU_GROUP_COUNT > 0u */
-            Com_TxFilters[index].Change.OldValue = signal->Layout.InitialValue;
-            Com_TxFilters[index].Change.TimedOut = FALSE;
+            Com_TxFilters[index].OldValue = signal->Layout.InitialValue;
+            Com_TxFilters[index].TimedOut = FALSE;
             Com_UpdateCondition(index, &buffer->Image);
         }
     }

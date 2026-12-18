@@ -141,6 +141,8 @@ Set `HasInvalidValue` and `InvalidValue` on Tx signals. With
 [Reception filtering](rx-contract.md#signal-filtering) defaults to off.
 On `host-three`, set `COM_RX_FILTER` to `STD_ON` to enable it. `Com_RxFilters`
 selects one algorithm per signal. Omitted entries pass all samples.
+For Rx and Tx filters, leave unused parameters at zero. A zero mask and
+the range `[0, 0]` are valid.
 Use a period of at least two and an offset smaller than the period.
 Validate [`Mask`, `X`, `Min` and `Max`][filter-limits] against
 −2147483648 through 4294967295 before taking the low `ComBitSize` bits.

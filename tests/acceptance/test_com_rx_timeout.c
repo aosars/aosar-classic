@@ -359,6 +359,34 @@ static void test_boolean_filter_configuration(void)
     TEST_ASSERT_TRUE(Com_ValidateRxFilter(&field, &filter));
 }
 
+static void test_inactive_filter_parameters(void)
+{
+    const Com_SignalConfigType field = { 0u,        4u, COM_LITTLE_ENDIAN,
+                                         COM_UINT8, 0u, NULL_PTR };
+    Com_RxFilterType filter = { .Algorithm = COM_FILTER_NEW_IS_WITHIN,
+                                .Params.Masked = { .Mask = 0xFu, .X = 0xDu } };
+
+    /* Changing the algorithm must not silently select the zero interval. */
+    TEST_ASSERT_FALSE(Com_ValidateRxFilter(&field, &filter));
+    filter.Params.Masked.Mask = 0;
+    TEST_ASSERT_FALSE(Com_ValidateRxFilter(&field, &filter));
+    filter.Algorithm = COM_FILTER_MASKED_NEW_DIFFERS_MASKED_OLD;
+    TEST_ASSERT_FALSE(Com_ValidateRxFilter(&field, &filter));
+    filter.Params.Masked.X = 0;
+    TEST_ASSERT_TRUE(Com_ValidateRxFilter(&field, &filter));
+    filter.Algorithm = COM_FILTER_NEW_IS_WITHIN;
+    TEST_ASSERT_TRUE(Com_ValidateRxFilter(&field, &filter));
+
+    filter.Params.Range.Max = 1;
+    filter.Algorithm = COM_FILTER_MASKED_NEW_EQUALS_X;
+    TEST_ASSERT_FALSE(Com_ValidateRxFilter(&field, &filter));
+    filter.Params.Range.Max = 0;
+    TEST_ASSERT_TRUE(Com_ValidateRxFilter(&field, &filter));
+    filter.Params.EveryN.Offset = 1u;
+    filter.Algorithm = COM_FILTER_ALWAYS;
+    TEST_ASSERT_FALSE(Com_ValidateRxFilter(&field, &filter));
+}
+
 static void test_boolean_filters(void)
 {
     uint8 data[64] = { 0x5Au, [2] = 0x80u, [58] = 0x02u };
@@ -414,9 +442,13 @@ static void test_value_independent_filter_configuration(void)
             filter.Algorithm = rejected[j];
             TEST_ASSERT_FALSE(Com_ValidateRxFilter(&fields[i], &filter));
         }
+        /* A mask must not supply a missing sampling period. */
+        filter.Params.Masked.Mask = 2;
         filter.Algorithm = COM_FILTER_ONE_EVERY_N;
+        TEST_ASSERT_FALSE(Com_ValidateRxFilter(&fields[i], &filter));
         filter.Params.EveryN.Period = 2u;
-        filter.Params.EveryN.Offset = 0u;
+        TEST_ASSERT_FALSE(Com_ValidateRxFilter(&fields[i], &filter));
+        filter.Params.Masked.Mask = 0;
         TEST_ASSERT_TRUE(Com_ValidateRxFilter(&fields[i], &filter));
         filter.Params.EveryN.Offset = 2u;
         TEST_ASSERT_FALSE(Com_ValidateRxFilter(&fields[i], &filter));
@@ -1181,6 +1213,7 @@ int main(void)
     RUN_TEST(test_invalid_replacement);
     RUN_TEST(test_immediate_filters);
     RUN_TEST(test_boolean_filter_configuration);
+    RUN_TEST(test_inactive_filter_parameters);
     RUN_TEST(test_boolean_filters);
     RUN_TEST(test_value_independent_filter_configuration);
     RUN_TEST(test_signal_group_snapshot);
