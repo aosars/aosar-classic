@@ -21,7 +21,8 @@
  * (SWS_Det_00024). The host replaces lists only while reporting is idle. */
 static Det_ConfigType Det_Config;
 
-/* Suppress recursive dispatch only on the thread running the current hook. */
+/* Check before entering Det_Notify so a hook cannot re-enter the dispatcher
+ * on its own thread (MISRA C:2025 R17.2). */
 static DET_CONTEXT_LOCAL boolean Det_InHook;
 
 #define DET_STOP_SEC_VAR_CLEARED_UNSPECIFIED
@@ -34,10 +35,6 @@ static void Det_Notify(const Det_HookType *hooks, uint16 hookCount,
                        uint16 moduleId, uint8 instanceId, uint8 apiId,
                        uint8 errorId)
 {
-    if (hooks == NULL_PTR || Det_InHook) {
-        return;
-    }
-
     Det_InHook = TRUE;
     /* Run hooks immediately in configuration order (SWS_Det_00014,
      * SWS_Det_00018), preserving the four report fields (SWS_Det_00035). */
@@ -70,17 +67,21 @@ void Det_Start(void)
 Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId,
                                uint8 ErrorId)
 {
-    Det_Notify(Det_Config.ErrorHooks, Det_Config.ErrorHookCount, ModuleId,
-               InstanceId, ApiId, ErrorId);
+    if (!Det_InHook && Det_Config.ErrorHooks != NULL_PTR) {
+        Det_Notify(Det_Config.ErrorHooks, Det_Config.ErrorHookCount, ModuleId,
+                   InstanceId, ApiId, ErrorId);
+    }
     Aosar_DetStop();
 }
 
 Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,
                                       uint8 ApiId, uint8 ErrorId)
 {
-    Det_Notify(Det_Config.RuntimeErrorCallouts,
-               Det_Config.RuntimeErrorCalloutCount, ModuleId, InstanceId, ApiId,
-               ErrorId);
+    if (!Det_InHook && Det_Config.RuntimeErrorCallouts != NULL_PTR) {
+        Det_Notify(Det_Config.RuntimeErrorCallouts,
+                   Det_Config.RuntimeErrorCalloutCount, ModuleId, InstanceId,
+                   ApiId, ErrorId);
+    }
     return E_OK;
 }
 

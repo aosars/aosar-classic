@@ -62,12 +62,15 @@ static void test_overflow_preserves_the_first_records(void)
     TEST_ASSERT_NULL(host_det_get(0u));
 }
 
-/* Flush only a report that the first hook actually recorded. */
+/* A runtime report inside a development hook must return E_OK without
+ * adding a second record. Only flush the original report on success. */
 static Std_ReturnType observe_stop(uint16 module, uint8 instance, uint8 api,
                                    uint8 error)
 {
+    const Std_ReturnType nested =
+        Det_ReportRuntimeError(module, instance, api, error);
     const host_det_event *event = host_det_get(0u);
-    if (host_det_count() == 1u && event != NULL_PTR &&
+    if (nested == E_OK && host_det_count() == 1u && event != NULL_PTR &&
         event->kind == HOST_DET_DEVELOPMENT && event->module_id == module &&
         event->instance_id == instance && event->api_id == api &&
         event->error_id == error) {

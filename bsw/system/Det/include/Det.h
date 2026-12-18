@@ -25,7 +25,9 @@
  * @param[in] ErrorId Error code in the reporting module.
  * @return Hook result, ignored by the dispatcher.
  * @note Hooks run in the caller's context. Keep them nonblocking and
- *       reentrant if reports can overlap. Nested reports skip dispatch.
+ *       reentrant if reports can overlap. A hook must not call its own
+ *       reporting service directly or indirectly. Reports of the other
+ *       class skip dispatch while the hook runs.
  */
 typedef Std_ReturnType (*Det_HookType)(uint16 ModuleId, uint8 InstanceId,
                                        uint8 ApiId, uint8 ErrorId);
