@@ -62,12 +62,12 @@ void setUp(void)
     TEST_ASSERT_EQUAL_INT(HOST_COMM_PREPARED,
                           host_comm_prepare(&device, &host_det_config));
     Nm_Init(&config);
-#if NM_BUSNM_CANNM_ENABLED == STD_ON
+#if (NM_BUSNM_CANNM_ENABLED) == STD_ON
     CanNm_Init(NULL_PTR);
-#endif /* NM_BUSNM_CANNM_ENABLED == STD_ON */
-#if NM_BUSNM_OSEKNM_ENABLED == STD_ON
+#endif /* (NM_BUSNM_CANNM_ENABLED) == STD_ON */
+#if (NM_BUSNM_OSEKNM_ENABLED) == STD_ON
     OsekNm_Init();
-#endif /* NM_BUSNM_OSEKNM_ENABLED == STD_ON */
+#endif /* (NM_BUSNM_OSEKNM_ENABLED) == STD_ON */
     TEST_ASSERT_TRUE(host_comm_start());
     TEST_ASSERT_EQUAL_UINT8(
         E_OK, CanIf_SetPduMode(CANIF_CONTROLLER_ID, CANIF_ONLINE));
@@ -118,7 +118,7 @@ static void tick(void (*run)(void), unsigned count)
     }
 }
 
-#if NM_BUSNM_CANNM_ENABLED == STD_ON
+#if (NM_BUSNM_CANNM_ENABLED) == STD_ON
 static void test_autosar_sleep_and_wakeup(void)
 {
     expect_state(BODY, NM_STATE_BUS_SLEEP, NM_MODE_BUS_SLEEP);
@@ -202,9 +202,9 @@ static void test_autosar_timeout_and_repeat_bit(void)
     receive(0x512u, 0x12u, 1u);
     expect_state(BODY, NM_STATE_REPEAT_MESSAGE, NM_MODE_NETWORK);
 }
-#endif /* NM_BUSNM_CANNM_ENABLED == STD_ON */
+#endif /* (NM_BUSNM_CANNM_ENABLED) == STD_ON */
 
-#if NM_BUSNM_OSEKNM_ENABLED == STD_ON
+#if (NM_BUSNM_OSEKNM_ENABLED) == STD_ON
 static void test_osek_ring_sleep_handshake(void)
 {
     TEST_ASSERT_EQUAL_UINT8(E_OK, Nm_NetworkRequest(LEGACY));
@@ -278,9 +278,9 @@ static void test_osek_missing_token_and_rejoin(void)
     OsekNm_MainFunction();
     complete(0x621u, 0u, 0x01u, 0u);
 }
-#endif /* NM_BUSNM_OSEKNM_ENABLED == STD_ON */
+#endif /* (NM_BUSNM_OSEKNM_ENABLED) == STD_ON */
 
-#if NM_BUSNM_CANNM_ENABLED == STD_ON && NM_BUSNM_OSEKNM_ENABLED == STD_ON
+#if (NM_BUSNM_CANNM_ENABLED) == STD_ON && (NM_BUSNM_OSEKNM_ENABLED) == STD_ON
 static void test_stop_retries_alive_and_preserves_a_deadline(void)
 {
     TEST_ASSERT_EQUAL_UINT8(E_OK, Nm_NetworkRequest(LEGACY));
@@ -306,6 +306,15 @@ static void test_networks_share_mailbox_without_sharing_state(void)
 {
     Nm_StateType state = NM_STATE_OFFLINE;
     Nm_ModeType mode = NM_MODE_NETWORK;
+    expect_state(BODY, NM_STATE_BUS_SLEEP, NM_MODE_BUS_SLEEP);
+    expect_state(LEGACY, NM_STATE_BUS_SLEEP, NM_MODE_BUS_SLEEP);
+    /* A query through the wrong protocol must leave both outputs intact. */
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanNm_GetState(LEGACY, &state, &mode));
+    TEST_ASSERT_EQUAL_INT(NM_STATE_OFFLINE, state);
+    TEST_ASSERT_EQUAL_INT(NM_MODE_NETWORK, mode);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, OsekNm_GetState(BODY, &state, &mode));
+    TEST_ASSERT_EQUAL_INT(NM_STATE_OFFLINE, state);
+    TEST_ASSERT_EQUAL_INT(NM_MODE_NETWORK, mode);
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Nm_GetState(0u, &state, &mode));
     TEST_ASSERT_EQUAL_INT(NM_STATE_OFFLINE, state);
     TEST_ASSERT_EQUAL_INT(NM_MODE_NETWORK, mode);
@@ -328,16 +337,16 @@ static void test_networks_share_mailbox_without_sharing_state(void)
 int main(void)
 {
     UNITY_BEGIN();
-#if NM_BUSNM_CANNM_ENABLED == STD_ON
+#if (NM_BUSNM_CANNM_ENABLED) == STD_ON
     RUN_TEST(test_autosar_sleep_and_wakeup);
     RUN_TEST(test_autosar_node_detection);
     RUN_TEST(test_autosar_timeout_and_repeat_bit);
-#endif /* NM_BUSNM_CANNM_ENABLED == STD_ON */
-#if NM_BUSNM_OSEKNM_ENABLED == STD_ON
+#endif /* (NM_BUSNM_CANNM_ENABLED) == STD_ON */
+#if (NM_BUSNM_OSEKNM_ENABLED) == STD_ON
     RUN_TEST(test_osek_ring_sleep_handshake);
     RUN_TEST(test_osek_missing_token_and_rejoin);
-#endif /* NM_BUSNM_OSEKNM_ENABLED == STD_ON */
-#if NM_BUSNM_CANNM_ENABLED == STD_ON && NM_BUSNM_OSEKNM_ENABLED == STD_ON
+#endif /* (NM_BUSNM_OSEKNM_ENABLED) == STD_ON */
+#if (NM_BUSNM_CANNM_ENABLED) == STD_ON && (NM_BUSNM_OSEKNM_ENABLED) == STD_ON
     RUN_TEST(test_stop_retries_alive_and_preserves_a_deadline);
     RUN_TEST(test_networks_share_mailbox_without_sharing_state);
 #endif /* NM_BUSNM_CANNM_ENABLED && NM_BUSNM_OSEKNM_ENABLED */

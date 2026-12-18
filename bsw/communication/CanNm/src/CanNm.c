@@ -9,7 +9,7 @@
 #include "CanNm.h"
 #include "Nm_Cfg.h"
 
-#if NM_BUSNM_CANNM_ENABLED == STD_ON
+#if (NM_BUSNM_CANNM_ENABLED) == STD_ON
 #include "SchM_CanNm.h"
 #include "LSduR_CanNm.h"
 #include "Nm.h"
@@ -64,7 +64,7 @@ void CanNm_Init(const CanNm_ConfigType *cannmConfigPtr)
     }
     for (uint32 i = 0u; i < NM_CHANNEL_COUNT; ++i) {
         if (Nm_Channels[i].Bus == NM_BUSNM_CANNM &&
-            Nm_ValidChannel(&Nm_Channels[i])) {
+            Nm_ValidCanNmTiming(&Nm_Channels[i])) {
             CanNm_Channels[i] =
                 (CanNm_RuntimeType){ .State = NM_STATE_BUS_SLEEP };
         }
@@ -326,4 +326,4 @@ void CanNm_MainFunction(void)
 
 #define CANNM_STOP_SEC_CODE
 #include "CanNm_MemMap.h" /* IWYU pragma: keep */
-#endif                    /* NM_BUSNM_CANNM_ENABLED == STD_ON */
+#endif                    /* (NM_BUSNM_CANNM_ENABLED) == STD_ON */

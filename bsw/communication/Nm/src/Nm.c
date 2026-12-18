@@ -46,7 +46,7 @@ typedef struct
 #define NM_START_SEC_CONST_UNSPECIFIED
 #include "Nm_MemMap.h" /* IWYU pragma: keep */
 
-#if NM_BUSNM_CANNM_ENABLED == STD_ON
+#if (NM_BUSNM_CANNM_ENABLED) == STD_ON
 static const Nm_BusApiType Nm_CanApi = {
     .PassiveStartUp = &CanNm_PassiveStartUp,
     .NetworkRequest = &CanNm_NetworkRequest,
@@ -57,15 +57,15 @@ static const Nm_BusApiType Nm_CanApi = {
     .GetNodeIdentifier = &CanNm_GetNodeIdentifier,
     .GetLocalNodeIdentifier = &CanNm_GetLocalNodeIdentifier
 };
-#endif /* NM_BUSNM_CANNM_ENABLED == STD_ON */
-#if NM_BUSNM_OSEKNM_ENABLED == STD_ON
+#endif /* (NM_BUSNM_CANNM_ENABLED) == STD_ON */
+#if (NM_BUSNM_OSEKNM_ENABLED) == STD_ON
 static const Nm_BusApiType Nm_OsekApi = {
     .PassiveStartUp = &OsekNm_PassiveStartUp,
     .NetworkRequest = &OsekNm_NetworkRequest,
     .NetworkRelease = &OsekNm_NetworkRelease,
     .GetState = &OsekNm_GetState
 };
-#endif /* NM_BUSNM_OSEKNM_ENABLED == STD_ON */
+#endif /* (NM_BUSNM_OSEKNM_ENABLED) == STD_ON */
 
 #define NM_STOP_SEC_CONST_UNSPECIFIED
 #include "Nm_MemMap.h" /* IWYU pragma: keep */
@@ -100,14 +100,14 @@ static const Nm_BusApiType *Nm_Bus(NetworkHandleType network)
         return NULL_PTR;
     }
     switch (Nm_Channels[id].Bus) {
-#if NM_BUSNM_CANNM_ENABLED == STD_ON
+#if (NM_BUSNM_CANNM_ENABLED) == STD_ON
     case NM_BUSNM_CANNM:
         return &Nm_CanApi;
-#endif /* NM_BUSNM_CANNM_ENABLED == STD_ON */
-#if NM_BUSNM_OSEKNM_ENABLED == STD_ON
+#endif /* (NM_BUSNM_CANNM_ENABLED) == STD_ON */
+#if (NM_BUSNM_OSEKNM_ENABLED) == STD_ON
     case NM_BUSNM_GENERICNM:
         return &Nm_OsekApi;
-#endif /* NM_BUSNM_OSEKNM_ENABLED == STD_ON */
+#endif /* (NM_BUSNM_OSEKNM_ENABLED) == STD_ON */
     default:
         return NULL_PTR;
     }

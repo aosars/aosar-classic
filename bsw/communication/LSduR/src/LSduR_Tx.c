@@ -101,16 +101,16 @@ void LSduR_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result)
     if (TxPduId >= LSDUR_TX_ROUTE_COUNT &&
         TxPduId < LSDUR_TX_ROUTE_COUNT + LSDUR_NM_ROUTE_COUNT) {
         const PduIdType id = (PduIdType)(TxPduId - LSDUR_TX_ROUTE_COUNT);
-#if NM_BUSNM_CANNM_ENABLED == STD_ON
+#if (NM_BUSNM_CANNM_ENABLED) == STD_ON
         if (LSduR_NmRoutes[id].Bus == NM_BUSNM_CANNM) {
             CanNm_TxConfirmation(id, result);
         }
-#endif /* NM_BUSNM_CANNM_ENABLED == STD_ON */
-#if NM_BUSNM_OSEKNM_ENABLED == STD_ON
+#endif /* (NM_BUSNM_CANNM_ENABLED) == STD_ON */
+#if (NM_BUSNM_OSEKNM_ENABLED) == STD_ON
         if (LSduR_NmRoutes[id].Bus == NM_BUSNM_GENERICNM) {
             OsekNm_TxConfirmation(id, result);
         }
-#endif /* NM_BUSNM_OSEKNM_ENABLED == STD_ON */
+#endif /* (NM_BUSNM_OSEKNM_ENABLED) == STD_ON */
         return;
     }
 #endif /* LSDUR_NM_ROUTE_COUNT > 0u */
