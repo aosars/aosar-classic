@@ -12,6 +12,7 @@
 #include "Aosar_Version.h" /* IWYU pragma: export */
 
 #include "ComStack_Types.h"
+#include "LSduR_Cfg.h"
 #include "Std_Types.h"
 
 /**
@@ -31,8 +32,9 @@
  */
 void LSduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
 
+#if (LSDUR_TX_ROUTE_COUNT > 0u) || (LSDUR_NM_ROUTE_COUNT > 0u)
 /**
- * @brief Map a confirmation from CanIf to PduR and preserve its result.
+ * @brief Forward a CanIf confirmation to PduR or BusNm with its result.
  *
  * @param[in] TxPduId Local confirmation handle selected by CanIf.
  * @param[in] result E_OK for success or E_NOT_OK for failure.
@@ -42,5 +44,6 @@ void LSduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
  * @see CP_SWS_LSduR_91013 (draft)
  */
 void LSduR_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result);
+#endif /* (LSDUR_TX_ROUTE_COUNT > 0u) || (LSDUR_NM_ROUTE_COUNT > 0u) */
 
 #endif /* LSDUR_CANIF_H */

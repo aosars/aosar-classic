@@ -12,11 +12,14 @@
 #include "Aosar_Version.h" /* IWYU pragma: export */
 
 #include "ComStack_Types.h"
+#include "LSduR_Cfg.h"
 
+#if LSDUR_TX_ROUTE_COUNT > 0u
 /** @brief CanIf transmit handles indexed by local source handle. */
 extern const PduIdType LSduR_TxDestinations[];
 
 /** @brief PduR callback handles indexed by local confirmation handle. */
 extern const PduIdType LSduR_TxConfirmations[];
+#endif /* LSDUR_TX_ROUTE_COUNT > 0u */
 
 #endif /* LSDUR_TX_CONFIG_H */

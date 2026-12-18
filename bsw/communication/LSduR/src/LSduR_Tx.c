@@ -20,19 +20,21 @@
 #include "NmStack_Types.h"
 #endif /* LSDUR_NM_ROUTE_COUNT > 0u */
 
-#if LSDUR_TX_ROUTE_COUNT > 0u || LSDUR_NM_ROUTE_COUNT > 0u
+#if (LSDUR_TX_ROUTE_COUNT > 0u) || (LSDUR_NM_ROUTE_COUNT > 0u)
 #include "LSduR.h"
 #include "LSduR_Internal.h"
-#include "LSduR_TxConfig.h"
 
 #include "CanIf.h"
 #include "ComStack_Types.h"
-#include "PduR_LSduR.h"
 #include "Std_Types.h"
 
+#if LSDUR_TX_ROUTE_COUNT > 0u
+#include "LSduR_TxConfig.h"
+#include "PduR_LSduR.h"
 #if (LSDUR_DEV_ERROR_DETECT) == STD_ON
 #include "PduR.h"
 #endif /* (LSDUR_DEV_ERROR_DETECT) == STD_ON */
+#endif /* LSDUR_TX_ROUTE_COUNT > 0u */
 
 /** @name Transmit service IDs for Det
  * @see CP_SWS_LSduR_91009, CP_SWS_LSduR_91013
@@ -69,6 +71,7 @@ Std_ReturnType LSduR_OsekNmTransmit(PduIdType TxPduId,
 }
 #endif /* LSDUR_NM_ROUTE_COUNT > 0u */
 
+#if LSDUR_TX_ROUTE_COUNT > 0u
 Std_ReturnType LSduR_PduRTransmit(PduIdType TxPduId,
                                   const PduInfoType *PduInfoPtr)
 {
@@ -90,6 +93,7 @@ Std_ReturnType LSduR_PduRTransmit(PduIdType TxPduId,
      * CP_SWS_LSduR_00018, CP_SWS_LSduR_00019). */
     return CanIf_Transmit(LSduR_TxDestinations[TxPduId], PduInfoPtr);
 }
+#endif /* LSDUR_TX_ROUTE_COUNT > 0u */
 
 void LSduR_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result)
 {
@@ -97,9 +101,16 @@ void LSduR_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result)
         LSDUR_STOP_OR_RETURN_VOID(CANIF_MODULE_ID, LSDUR_SID_TX_CONFIRMATION,
                                   LSDUR_E_UNINIT);
     }
+    /* Forward the result unchanged to the upper layer (CP_SWS_LSduR_00016,
+     * draft). PduR handles precede BusNm handles. */
+#if LSDUR_TX_ROUTE_COUNT > 0u
+    if (TxPduId < LSDUR_TX_ROUTE_COUNT) {
+        PduR_LSduRTxConfirmation(LSduR_TxConfirmations[TxPduId], result);
+        return;
+    }
+#endif /* LSDUR_TX_ROUTE_COUNT > 0u */
 #if LSDUR_NM_ROUTE_COUNT > 0u
-    if (TxPduId >= LSDUR_TX_ROUTE_COUNT &&
-        TxPduId < LSDUR_TX_ROUTE_COUNT + LSDUR_NM_ROUTE_COUNT) {
+    if (TxPduId < (LSDUR_TX_ROUTE_COUNT + LSDUR_NM_ROUTE_COUNT)) {
         const PduIdType id = (PduIdType)(TxPduId - LSDUR_TX_ROUTE_COUNT);
 #if (NM_BUSNM_CANNM_ENABLED) == STD_ON
         if (LSduR_NmRoutes[id].Bus == NM_BUSNM_CANNM) {
@@ -114,16 +125,10 @@ void LSduR_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result)
         return;
     }
 #endif /* LSDUR_NM_ROUTE_COUNT > 0u */
-    if (TxPduId >= LSDUR_TX_ROUTE_COUNT) {
-        LSDUR_STOP_OR_RETURN_VOID(CANIF_MODULE_ID, LSDUR_SID_TX_CONFIRMATION,
-                                  LSDUR_E_PDU_ID_INVALID);
-    }
-
-    /* The confirmation has its own handle space. Forward both success and
-     * controller-stop failure without tracking requests (CP_SWS_LSduR_00016). */
-    PduR_LSduRTxConfirmation(LSduR_TxConfirmations[TxPduId], result);
+    LSDUR_STOP_OR_RETURN_VOID(CANIF_MODULE_ID, LSDUR_SID_TX_CONFIRMATION,
+                              LSDUR_E_PDU_ID_INVALID);
 }
 
 #define LSDUR_STOP_SEC_CODE
 #include "LSduR_MemMap.h" /* IWYU pragma: keep */
-#endif /* LSDUR_TX_ROUTE_COUNT > 0u || LSDUR_NM_ROUTE_COUNT > 0u */
+#endif /* (LSDUR_TX_ROUTE_COUNT > 0u) || (LSDUR_NM_ROUTE_COUNT > 0u) */

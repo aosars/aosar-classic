@@ -9,6 +9,7 @@
 #ifndef SCHM_COM_H
 #define SCHM_COM_H
 
+#include "Com_Cfg.h"
 #include "SchM_Com_Type.h" /* IWYU pragma: export */
 
 #ifdef __cplusplus
@@ -58,6 +59,7 @@ void SchM_Exit_Com_TxIPdu(void);
  */
 void Com_MainFunctionRx_Host(void);
 
+#if COM_TX_IPDU_COUNT > 0u
 /**
  * @brief Advance Tx timers, notify timeouts and submit due I-PDUs.
  *
@@ -70,6 +72,7 @@ void Com_MainFunctionRx_Host(void);
  * @see SWS_Com_00399, SWS_Com_00478, SWS_Com_00773, SWS_Com_00774
  */
 void Com_MainFunctionTx_Host(void);
+#endif /* COM_TX_IPDU_COUNT > 0u */
 
 #ifdef __cplusplus
 }
