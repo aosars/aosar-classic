@@ -776,10 +776,12 @@ static uint8 Com_RxStatus(Com_SignalIdType id)
 
 uint8 Com_ReceiveSignalGroup(Com_SignalGroupIdType SignalGroupId)
 {
+#if (COM_RX_SHADOW_COUNT > 0u) || ((COM_DEV_ERROR_DETECT) == STD_ON)
     if (Com_GetStatus() != COM_INIT) {
         COM_STOP_OR_RETURN(COM_SID_RECEIVE_SIGNAL_GROUP, COM_E_UNINIT,
                            COM_SERVICE_NOT_AVAILABLE);
     }
+#endif /* Rx shadow groups or DET */
 #if COM_RX_SHADOW_COUNT > 0u
     if (SignalGroupId < COM_RX_SHADOW_COUNT) {
         const Com_SignalGroupConfigType *group =

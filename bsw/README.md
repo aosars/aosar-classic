@@ -107,6 +107,23 @@ into its own storage before return. The synchronous route must consume the
 Tx descriptor and copy the payload before returning, even when confirmation
 comes later.
 
+### Com and Det termination deviation (MISRA C:2025 R17.11)
+
+With DET enabled and no applicable group, Com group services and their
+helpers always stop. They report `COM_E_UNINIT` before initialization
+or after deinitialization, otherwise `COM_E_PARAM`. No failure code reaches
+the caller. With DET off, these calls leave state unchanged and the
+signal group services return `COM_SERVICE_NOT_AVAILABLE`.
+
+`Det_ReportError` must stop execution despite its `Std_ReturnType` signature
+(`SWS_Det_00009`, `SWS_Det_00026`). R17.10 excludes `_Noreturn` on this
+function and on Com's `uint8` services and helpers. For `void` group services
+and helpers, keep one declaration across configurations. They can return
+when groups exist or DET is off. Public headers must also remain usable
+in strict C99, which lacks `_Noreturn`. Only the host stop primitive `Aosar_DetStop`
+uses `_Noreturn`. Recheck when group availability, DET policy or the
+platform stop binding changes.
+
 ### Com naming deviation (MISRA C:2025 D4.5)
 
 [`Com.h`][com] retains the AUTOSAR CP R26-11 status `COM_INIT`

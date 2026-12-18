@@ -163,6 +163,8 @@ static void test_uninitialized_tick_and_restart_drop_old_requests(void)
     TEST_ASSERT_EQUAL_UINT(0u, attempts);
 }
 
+/* The default host has no I-PDU or signal groups, so even ID 0 is invalid.
+ * Until Com_Init, COM_E_UNINIT takes precedence over COM_E_PARAM. */
 #ifdef TEST_DEV_ERROR_DETECT
 static int run_stop_case(const char *mode)
 {
@@ -180,6 +182,18 @@ static int run_stop_case(const char *mode)
     }
     if (strcmp(mode, "dm-uninit") == 0) {
         Com_EnableReceptionDM(0u);
+        return 1;
+    }
+    if (strcmp(mode, "group-uninit") == 0) {
+        Com_IpduGroupStart(0u, TRUE);
+        return 1;
+    }
+    if (strcmp(mode, "rx-group-uninit") == 0) {
+        (void)Com_ReceiveSignalGroup(0u);
+        return 1;
+    }
+    if (strcmp(mode, "tx-group-uninit") == 0) {
+        (void)Com_SendSignalGroup(0u);
         return 1;
     }
     if (strcmp(mode, "tx-uninit") == 0) {
@@ -201,6 +215,12 @@ static int run_stop_case(const char *mode)
     Com_Init(NULL_PTR);
     if (strcmp(mode, "dm-id") == 0) {
         Com_DisableReceptionDM(0u);
+    } else if (strcmp(mode, "group-id") == 0) {
+        Com_IpduGroupStop(0u);
+    } else if (strcmp(mode, "rx-group-id") == 0) {
+        (void)Com_ReceiveSignalGroup(0u);
+    } else if (strcmp(mode, "tx-group-id") == 0) {
+        (void)Com_InvalidateSignalGroup(0u);
     } else if (strcmp(mode, "tx-signal") == 0) {
         (void)Com_SendSignal(ComConf_ComSignal_StatusByte, &value);
     } else if (strcmp(mode, "tx-data") == 0) {
@@ -233,6 +253,17 @@ static int run_stop_case(const char *mode)
     return 1;
 }
 #else
+/* The caller checks that the SchM entry count stays unchanged across these
+ * rejected calls, proving that none entered a Com exclusive area. */
+static void check_unavailable_groups(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
+                            Com_ReceiveSignalGroup(0u));
+    TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE, Com_SendSignalGroup(0u));
+    TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
+                            Com_InvalidateSignalGroup(0u));
+}
+
 static void test_invalid_access_preserves_storage_and_output(void)
 {
     uint8 value = 0x5Au;
@@ -244,6 +275,7 @@ static void test_invalid_access_preserves_storage_and_output(void)
     Com_IpduGroupStop(0u);
     Com_EnableReceptionDM(0u);
     Com_DisableReceptionDM(0u);
+    check_unavailable_groups();
     value = 0xA5u;
     TEST_ASSERT_EQUAL_UINT8(
         COM_SERVICE_NOT_AVAILABLE,
@@ -284,6 +316,7 @@ static void test_invalid_access_preserves_storage_and_output(void)
     Com_IpduGroupStop(0u);
     Com_EnableReceptionDM(0u);
     Com_DisableReceptionDM(0u);
+    check_unavailable_groups();
     Com_MainFunctionRx_Host();
     TEST_ASSERT_EQUAL_UINT8(
         COM_SERVICE_NOT_AVAILABLE,
