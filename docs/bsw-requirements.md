@@ -246,9 +246,12 @@ of nested reporting. A development error in a runtime hook still stops
 execution. A runtime error in a development hook returns `E_OK`.
 The host exit mechanism is platform specific. Extra processing is disabled.
 
-A thread-local guard suppresses nested hook dispatch. [Recorder tests][du]
-check normal ordering and overflow. They do not establish reentrancy with
-concurrent reporters or ISR preemption. Check independent callers.
+For MISRA C:2025 R17.2, both host hook lists end at `record`, which
+never calls Det. [Recorder tests][du] check order and overflow and bind
+each direction of nested reporting separately. The thread-local guard
+blocks a second dispatch but cannot prevent a hook from calling its own
+report service. Check every final binding for direct and indirect cycles.
+Concurrent reporting and ISR preemption remain unverified.
 Change lists only while reporting is idle.
 ECUC instance selection and RTE ports remain
 open even though all six definitions have host bindings.
@@ -275,7 +278,11 @@ declares two exclusive areas, `Com_MainFunctionRx_Host` and
 is handwritten. The C++ link check runs separately from the C workflows.
 
 [Pairing tests][su] detect same-area reentry, unmatched exits and incorrect
-release order. The [serial binding][serial] performs no locking. Pairing
+release order. For MISRA C:2025 D4.13, Com releases the matching area
+on early returns and before calling PduR, Dem or notification callbacks.
+[Short-buffer tests](../tests/acceptance/test_com_groups.c) check entry
+and release on both Rx and Tx before retrying.
+The [serial binding][serial] performs no locking. Pairing
 does not demonstrate exclusion. Before concurrent use, specify each
 area's callers and OS mechanism, then test preemption from tasks and ISRs
 and calls during startup. Scheduler lifecycle and event activation still

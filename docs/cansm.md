@@ -61,6 +61,13 @@ ComM modes. A controller stop alone establishes neither bus-off nor network mode
   and request controller sleep. Check the flag after sleep and exit. On sleep
   indication timeout check the flag and restart at the clear step.
 
+For MISRA C:2025 R1.3 and D4.1, the network configuration stays fixed
+from initialization through shutdown. Only networks with a transceiver
+enter its normal or standby steps. Only PN networks enter the wake flag
+steps, including the retry after a sleep timeout. The [two-network
+test](../tests/unit/CanSM/test_wait.c) runs a controller-only network
+alongside a PN network in the same build.
+
 Apply [mode notifications][mode] left to right. `CanIf_SetPduMode` covers
 all controllers. Sleep requests set `CANIF_OFFLINE`, stop requests set
 `CANIF_TX_OFFLINE`.

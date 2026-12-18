@@ -332,7 +332,9 @@ static void CanSM_Shutdown(CanSM_NetworkType *net)
                                 CANSM_BSWM_NO_COMMUNICATION);
     }
 #if (CANSM_TRCV_SUPPORT) == STD_ON
-    if (net->Phase == CANSM_CLEAR_WUF) {
+    /* Both initial entry and a sleep timeout clear the flag only on PN
+     * networks. Other networks go straight to controller stop. */
+    if (pn && (net->Phase == CANSM_CLEAR_WUF)) {
         if (!CanSM_ReachTransceiver(net)) {
             return;
         }
