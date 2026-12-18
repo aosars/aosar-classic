@@ -6,8 +6,9 @@
  * @brief Check section pairing while retaining the native host layout.
  */
 
-/* Intentionally repeatable. Accept exactly one allocation keyword per
- * inclusion. Cross builds provide their own module mapping headers. */
+/* MISRA C:2025 R20.1 deviation (SWS_MemMap_00003). Each inclusion
+ * selects or closes a section at its boundary. This repeatable header
+ * checks one keyword and contributes no declarations or executable code. */
 #if (defined(@prefix@_START_SEC_CODE) + \
      defined(@prefix@_STOP_SEC_CODE) + \
      defined(@prefix@_START_SEC_VAR_CLEARED_UNSPECIFIED) + \

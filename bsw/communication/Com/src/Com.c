@@ -52,26 +52,51 @@ _Static_assert((sizeof(float32) == sizeof(uint32)) &&
 /* Only the serial lifecycle owner changes readiness, with no active users. */
 static Com_StatusType Com_Status;
 
+#define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+
 #if COM_IPDU_GROUP_COUNT > 0u
+#define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+
 static boolean Com_GroupStarted[COM_IPDU_GROUP_COUNT];
 uint32 Com_RxActiveGroups[COM_RX_IPDU_COUNT];
-#endif /* COM_IPDU_GROUP_COUNT > 0u */
-
-#if COM_TX_IPDU_COUNT > 0u
-Com_TxBufferType Com_TxBuffers[COM_TX_IPDU_COUNT];
-Com_TxDeadlineType Com_TxDeadlines[COM_TX_IPDU_COUNT];
-PduIdType Com_TxOwners[COM_TX_SIGNAL_COUNT];
-#if COM_TX_SIGNAL_GROUP_COUNT > 0u
-uint16 Com_TxGroupOf[COM_TX_SIGNAL_COUNT];
-#endif /* COM_TX_SIGNAL_GROUP_COUNT > 0u */
-#if COM_TX_SHADOW_COUNT > 0u
-Com_ImageType Com_TxShadows[COM_TX_SHADOW_COUNT];
-#endif /* COM_TX_SHADOW_COUNT > 0u */
-
-#endif /* COM_TX_IPDU_COUNT > 0u */
 
 #define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h" /* IWYU pragma: keep */
+#endif                  /* COM_IPDU_GROUP_COUNT > 0u */
+
+#if COM_TX_IPDU_COUNT > 0u
+#define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+
+Com_TxBufferType Com_TxBuffers[COM_TX_IPDU_COUNT];
+Com_TxDeadlineType Com_TxDeadlines[COM_TX_IPDU_COUNT];
+PduIdType Com_TxOwners[COM_TX_SIGNAL_COUNT];
+
+#define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+
+#if COM_TX_SIGNAL_GROUP_COUNT > 0u
+#define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+
+uint16 Com_TxGroupOf[COM_TX_SIGNAL_COUNT];
+
+#define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+#endif                  /* COM_TX_SIGNAL_GROUP_COUNT > 0u */
+
+#if COM_TX_SHADOW_COUNT > 0u
+#define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+
+Com_ImageType Com_TxShadows[COM_TX_SHADOW_COUNT];
+
+#define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h" /* IWYU pragma: keep */
+#endif                  /* COM_TX_SHADOW_COUNT > 0u */
+#endif                  /* COM_TX_IPDU_COUNT > 0u */
 
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h" /* IWYU pragma: keep */

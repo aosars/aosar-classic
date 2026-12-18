@@ -13,6 +13,20 @@
 
 #include <stddef.h>
 
+/* MISRA C:2025 R8.9 deviation. Det_Init copies this immutable default
+ * for a null configuration. CONST mapping requires file scope
+ * (SWS_MemMap_00023). */
+#define DET_START_SEC_CONST_UNSPECIFIED
+#include "Det_MemMap.h" /* IWYU pragma: keep */
+
+static const Det_ConfigType Det_EmptyConfig = {
+    .ErrorHooks = NULL_PTR,
+    .RuntimeErrorCallouts = NULL_PTR,
+};
+
+#define DET_STOP_SEC_CONST_UNSPECIFIED
+#include "Det_MemMap.h" /* IWYU pragma: keep */
+
 #define DET_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Det_MemMap.h" /* IWYU pragma: keep */
 
@@ -48,12 +62,7 @@ static void Det_Notify(const Det_HookType *hooks, uint16 hookCount,
 
 void Det_Init(const Det_ConfigType *ConfigPtr)
 {
-    static const Det_ConfigType emptyConfig = {
-        .ErrorHooks = NULL_PTR,
-        .RuntimeErrorCallouts = NULL_PTR,
-    };
-
-    Det_Config = (ConfigPtr != NULL_PTR) ? *ConfigPtr : emptyConfig;
+    Det_Config = (ConfigPtr != NULL_PTR) ? *ConfigPtr : Det_EmptyConfig;
 }
 
 void Det_Start(void)

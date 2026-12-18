@@ -46,6 +46,25 @@
 [RX-03](../docs/rx-contract.zh-CN.md#rx-03-输入缓冲区复用)在各跳验证 8 字节。
 偏差需说明原因、影响、替代方案、结论和复查条件。
 
+### 内存映射偏差（MISRA C:2025 R8.9、R20.1）
+
+R8.9 偏差限于以下九个私有对象。[SWS_MemMap_00018][scope] 要求支持可配置的段分配。
+块作用域的 `static` 能保留静态寿命，但 [SWS_MemMap_00023][scope] 禁止在函数体内
+包含映射头。这些对象保留文件作用域和内部链接，各自仅由一个函数按名访问。
+
+- `VAR_CLEARED` — `CanSM_Init` 将 `CanSM_Controllers` 分片交给各网络处理后续事件。
+  Com 串行调度复用 `Com_RxAckCounts`、`Com_RxInvalidCounts`、`Com_RxExpiredIds`、
+  `Com_TxBatch` 和 `Com_TxExpired`，仅消费当拍写入的条目。
+- `CONST` — `Nm_Bus` 返回已启用的 `Nm_CanApi`、`Nm_OsekApi` 表的地址。
+  `Det_Init` 复制 `Det_EmptyConfig` 清空钩子。
+
+R20.1 偏差仅适用于按 [SWS_MemMap_00003][mapping] 在段边界重复包含的
+`<Module>_MemMap.h`。将它们移到文件开头会在对象定义前关闭映射。
+可选数据的编译条件包围整对段标记。映射头不得引入符号或可执行代码，普通头仍置于文件开头。
+
+对象归属、调度或段映射变更时复核。[主机模板][host-map]检查标记顺序并沿用默认段。
+目标平台须通过链接映射和启动测试验证实际放置、初始化及清零。
+
 ### 缓冲区边界（MISRA C:2025 R21.17）
 
 以下验证适用于 `host-three` 配置。
@@ -133,6 +152,9 @@ Dem 拒绝上报时可能丢失该次样本。重试可能让过期样本参与�
 检查上报次数、Bus-off 恢复、超时节拍和回调顺序。
 AUTOSAR 基线或 Dem 绑定变更时复核此偏差。
 
+[scope]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_MemoryMapping.pdf#page=38
+[mapping]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_MemoryMapping.pdf#page=37
+[host-map]: ../adapters/host/MemMap.h.in
 [dem]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=65
 [canif]: communication/CanIf/include/CanIf.h
 [canif-cfg]: communication/CanIf/config/CanIf_RxConfig.h

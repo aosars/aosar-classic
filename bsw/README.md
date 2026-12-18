@@ -57,6 +57,32 @@ validation. [RX-03](../docs/rx-contract.md#rx-03-input-reuse) checks eight bytes
 at each hop. For deviations record the rationale, impact, alternatives,
 decision and review trigger.
 
+### Memory mapping deviations (MISRA C:2025 R8.9, R20.1)
+
+The R8.9 deviation covers nine private objects named in one function each.
+[SWS_MemMap_00018][scope] requires configurable placement. Block-scope
+`static` preserves lifetime, but [SWS_MemMap_00023][scope] prohibits mapping
+headers inside functions. Keep internal linkage at file scope and restrict
+direct references to each object's owner.
+
+- `VAR_CLEARED` — `CanSM_Init` assigns slices of `CanSM_Controllers` to
+  networks for later events. Com's serial ticks reuse `Com_RxAckCounts`,
+  `Com_RxInvalidCounts`, `Com_RxExpiredIds`, `Com_TxBatch` and `Com_TxExpired`.
+  Only entries written for the current tick are consumed.
+- `CONST` — `Nm_Bus` returns pointers to the enabled `Nm_CanApi` and
+  `Nm_OsekApi` tables. `Det_Init` copies `Det_EmptyConfig` to clear the hooks.
+
+The R20.1 deviation covers only repeated `<Module>_MemMap.h` includes at
+section boundaries ([SWS_MemMap_00003][mapping]). Moving them to the top
+would end the selection before the mapped definitions. Guard optional data
+outside each pair. Mapping headers must not introduce symbols or executable
+code. Keep ordinary includes at the top.
+
+Recheck on changes to ownership, scheduling or mapping. The
+[host template][host-map] checks marker order and keeps default sections.
+Verify target placement, initialization and clearing with the linker map
+and startup tests.
+
 ### Buffer bounds (MISRA C:2025 R21.17)
 
 The following checks apply to the `host-three` ECU.
@@ -158,6 +184,9 @@ The host tests `can_mode_retries` and `com_rx_timeout` inject `E_NOT_OK`
 and check report counts, bus-off recovery, deadlines and callback order.
 Review this deviation when the AUTOSAR baseline or Dem binding changes.
 
+[scope]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_MemoryMapping.pdf#page=38
+[mapping]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_MemoryMapping.pdf#page=37
+[host-map]: ../adapters/host/MemMap.h.in
 [dem]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=65
 [canif]: communication/CanIf/include/CanIf.h
 [canif-cfg]: communication/CanIf/config/CanIf_RxConfig.h
