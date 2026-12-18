@@ -113,20 +113,24 @@ static uint8 Com_UpdateSignal(Com_SignalIdType id, const void *data,
         (service == COM_SID_SEND_DYN_SIGNAL)) {
         COM_STOP_OR_RETURN(service, COM_E_PARAM, COM_SERVICE_NOT_AVAILABLE);
     }
-    /* MISRA C:2025 R11.5: the generic Com API supplies a borrowed object.
-     * Its byte view needs no stronger alignment than the caller provides. */
+    /* MISRA C:2025 R11.5 deviation. The generic signal API lends a
+     * configured object until return. Only its uint8 character view
+     * crosses this boundary. Decode scalars in aligned local storage. */
     const uint8 *bytes = data;
-    uint32 effectiveLengthBytes = length;
+    Com_ArrayValueType array = { NULL_PTR, 0u };
     Com_SignalValueType value;
     switch (signal->Layout.Type) {
     case COM_UINT8_DYN:
         if (length > signal->Layout.Array->Length) {
             return E_NOT_OK;
         }
+        array.Data = bytes;
+        array.Length = length;
         value = 0u;
         break;
     case COM_UINT8_N:
-        effectiveLengthBytes = signal->Layout.Array->Length;
+        array.Data = bytes;
+        array.Length = signal->Layout.Array->Length;
         value = 0u; /* Copy the borrowed bytes under TxIPdu below. */
         break;
     case COM_FLOAT32:
@@ -134,34 +138,54 @@ static uint8 Com_UpdateSignal(Com_SignalIdType id, const void *data,
         value = Com_LoadFloatBits(signal->Layout.Type, bytes);
         break;
     case COM_BOOLEAN: {
-        const uint8 bit = *(const boolean *)data ? 1u : 0u;
+        boolean sample;
+        Com_CopyObjectBytes((uint8 *)&sample, bytes, sizeof(sample));
+        const uint8 bit = sample ? 1u : 0u;
         value = bit;
         break;
     }
     case COM_UINT8:
         value = *bytes;
         break;
-    case COM_UINT16:
-        value = *(const uint16 *)data;
+    case COM_UINT16: {
+        uint16 sample;
+        Com_CopyObjectBytes((uint8 *)&sample, bytes, sizeof(sample));
+        value = sample;
         break;
-    case COM_UINT32:
-        value = *(const uint32 *)data;
+    }
+    case COM_UINT32: {
+        uint32 sample;
+        Com_CopyObjectBytes((uint8 *)&sample, bytes, sizeof(sample));
+        value = sample;
         break;
+    }
     case COM_UINT64:
-        value = *(const uint64 *)data;
+        Com_CopyObjectBytes((uint8 *)&value, bytes, sizeof(value));
         break;
-    case COM_SINT64:
-        value = (Com_SignalValueType)(*(const sint64 *)data);
+    case COM_SINT8: {
+        sint8 sample;
+        Com_CopyObjectBytes((uint8 *)&sample, bytes, sizeof(sample));
+        value = (Com_SignalValueType)sample;
         break;
-    case COM_SINT32:
-        value = (Com_SignalValueType)(*(const sint32 *)data);
+    }
+    case COM_SINT16: {
+        sint16 sample;
+        Com_CopyObjectBytes((uint8 *)&sample, bytes, sizeof(sample));
+        value = (Com_SignalValueType)sample;
         break;
-    case COM_SINT8:
-        value = (Com_SignalValueType)(*(const sint8 *)data);
+    }
+    case COM_SINT32: {
+        sint32 sample;
+        Com_CopyObjectBytes((uint8 *)&sample, bytes, sizeof(sample));
+        value = (Com_SignalValueType)sample;
         break;
-    case COM_SINT16:
-        value = (Com_SignalValueType)(*(const sint16 *)data);
+    }
+    case COM_SINT64: {
+        sint64 sample;
+        Com_CopyObjectBytes((uint8 *)&sample, bytes, sizeof(sample));
+        value = (Com_SignalValueType)sample;
         break;
+    }
     default:
         return COM_SERVICE_NOT_AVAILABLE;
     }
@@ -172,8 +196,7 @@ static uint8 Com_UpdateSignal(Com_SignalIdType id, const void *data,
         COM_STOP_OR_RETURN(service, COM_E_PARAM, COM_SERVICE_NOT_AVAILABLE);
     }
 
-    return Com_StoreTxSignal(
-        index, value, (Com_ArrayValueType){ bytes, effectiveLengthBytes });
+    return Com_StoreTxSignal(index, value, array);
 }
 
 uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr)

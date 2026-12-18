@@ -85,6 +85,28 @@ The driver must supply the advertised readable bytes. Callers must provide
 valid buffers of the declared capacity or configured fixed size throughout
 the call. Verify those obligations again for each target binding.
 
+### Com signal objects (MISRA C:2025 R11.5, R18.1)
+
+Com retains two R11.5 deviations for the generic AUTOSAR signal APIs. Only
+`Com_UpdateSignal` and `Com_ReadSignal` convert the caller's pointer to a
+`uint8` byte view. Casting to each scalar pointer type would add R11.5
+deviations. Typed API parameters would break the AUTOSAR signatures.
+
+The caller supplies a live, aligned object of the configured type.
+Each scalar transfer uses the local object's size, even for a narrower
+wire field. Floats travel as integer bits. Recheck the character alias and
+native byte order when changing the platform or adding a signal type.
+
+### Com buffers (MISRA C:2025 R18.6, R21.17, D4.11, D4.14)
+
+Com checks handles, pointers and dynamic lengths before accessing payloads.
+A short dynamic read updates only the separate length object. Fixed sizes
+come from validated layouts. Callers must supply the stated capacity and
+keep copied ranges disjoint. Com copies accepted writes and deferred samples
+into its own storage before return. The synchronous route must consume the
+Tx descriptor and copy the payload before returning, even when confirmation
+comes later.
+
 ### Com naming deviation (MISRA C:2025 D4.5)
 
 [`Com.h`][com] retains the AUTOSAR CP R26-11 status `COM_INIT`
