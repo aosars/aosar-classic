@@ -11,9 +11,9 @@
 
 #include "Com_Cfg.h"
 #include "Com_Config.h"
-#if (COM_RX_FILTER) == STD_ON || COM_TX_IPDU_COUNT > 0u
+#if ((COM_RX_FILTER) == STD_ON) || (COM_TX_IPDU_COUNT > 0u)
 #include "Com_FilterConfig.h"
-#endif /* (COM_RX_FILTER) == STD_ON || COM_TX_IPDU_COUNT > 0u */
+#endif /* ((COM_RX_FILTER) == STD_ON) || (COM_TX_IPDU_COUNT > 0u) */
 #include "Com_TxConfig.h"
 #include "ComStack_Types.h"
 #include "Std_Types.h"
@@ -44,7 +44,7 @@ _Static_assert((COM_DEV_ERROR_DETECT) == STD_OFF,
 #error "Invalid COM_DEV_ERROR_DETECT"
 #endif /* (COM_DEV_ERROR_DETECT) == STD_ON */
 
-#if (COM_RX_FILTER) == STD_ON || COM_TX_IPDU_COUNT > 0u
+#if ((COM_RX_FILTER) == STD_ON) || (COM_TX_IPDU_COUNT > 0u)
 /** @brief Only change detection and periodic sampling need persistent state. */
 typedef struct
 {
@@ -58,7 +58,7 @@ boolean Com_EvaluateFilter(const Com_SignalConfigType *signal,
                            const Com_FilterType *filter,
                            Com_FilterStateType *state,
                            Com_SignalValueType value, boolean transmit);
-#endif /* (COM_RX_FILTER) == STD_ON || COM_TX_IPDU_COUNT > 0u */
+#endif /* ((COM_RX_FILTER) == STD_ON) || (COM_TX_IPDU_COUNT > 0u) */
 
 /**
  * @brief Copy a validated byte range or zero-fill an omitted value.
@@ -257,8 +257,9 @@ static inline boolean Com_TxActive(const Com_TxBufferType *buffer)
 
 static inline boolean Com_NoneOnly(const Com_TxIPduConfigType *ipdu)
 {
-    return ipdu->ModeTrue.Mode == COM_NONE &&
-           (ipdu->ModeFalse == NULL_PTR || ipdu->ModeFalse->Mode == COM_NONE);
+    return (ipdu->ModeTrue.Mode == COM_NONE) &&
+           ((ipdu->ModeFalse == NULL_PTR) ||
+            (ipdu->ModeFalse->Mode == COM_NONE));
 }
 
 /** @brief Evaluate a committed signal under TxIPdu. */
@@ -295,8 +296,8 @@ static inline void Com_ArmTxDeadline(PduIdType id, boolean restart)
 {
     const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[id];
     Com_TxDeadlineType *deadline = &Com_TxDeadlines[id];
-    if (ipdu->TimeoutTicks != 0u &&
-        (restart || deadline->RemainingTicks == 0u)) {
+    if ((ipdu->TimeoutTicks != 0u) &&
+        (restart || (deadline->RemainingTicks == 0u))) {
         deadline->RemainingTicks =
             deadline->Started ? ipdu->TimeoutTicks : ipdu->FirstTimeoutTicks;
         deadline->Started = TRUE;

@@ -142,9 +142,9 @@ _Static_assert((COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_OFF,
 #error "Invalid ComRetryFailedTransmitRequests"
 #endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
 
-_Static_assert(COM_TX_SHADOW_COUNT <= COM_TX_SIGNAL_GROUP_COUNT &&
-                   ((COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON ||
-                    COM_TX_SHADOW_COUNT == COM_TX_SIGNAL_GROUP_COUNT),
+_Static_assert((COM_TX_SHADOW_COUNT <= COM_TX_SIGNAL_GROUP_COUNT) &&
+                   (((COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON) ||
+                    (COM_TX_SHADOW_COUNT == COM_TX_SIGNAL_GROUP_COUNT)),
                "Invalid TX group access modes");
 #if COM_TX_SIGNAL_GROUP_COUNT > 0u
 extern const Com_SignalGroupConfigType
@@ -171,8 +171,8 @@ static inline boolean Com_ValidateTxMode(const Com_TxModeConfigType *mode,
     /* Host tables use zero for unused intervals and at least one tick
      * between repetitions. Update bits belong to the entire I-PDU. */
     if (mode->NumberOfRepetitions != 0u) {
-        if (hasUpdateBits || mode->RepetitionPeriodTicks == 0u ||
-            (mode->Mode != COM_DIRECT && mode->Mode != COM_MIXED)) {
+        if (hasUpdateBits || (mode->RepetitionPeriodTicks == 0u) ||
+            ((mode->Mode != COM_DIRECT) && (mode->Mode != COM_MIXED))) {
             return FALSE;
         }
     } else if (mode->RepetitionPeriodTicks != 0u) {
@@ -187,7 +187,7 @@ static inline boolean Com_ValidateTxMode(const Com_TxModeConfigType *mode,
         return mode->PeriodTicks != 0u;
     case COM_DIRECT:
     case COM_NONE:
-        return mode->PeriodTicks == 0u && mode->OffsetTicks == 0u;
+        return (mode->PeriodTicks == 0u) && (mode->OffsetTicks == 0u);
     default:
         return FALSE;
     }
@@ -210,22 +210,22 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
     boolean always = FALSE;
     boolean hasUpdateBits = FALSE;
 
-    if (ipdu->ClearUpdateBit != COM_NO_UPDATE_BITS &&
-        ipdu->ClearUpdateBit != COM_CLEAR_ON_TRANSMIT &&
-        ipdu->ClearUpdateBit != COM_CLEAR_ON_CONFIRMATION &&
-        ipdu->ClearUpdateBit != COM_CLEAR_ON_TRIGGER_TRANSMIT) {
+    if ((ipdu->ClearUpdateBit != COM_NO_UPDATE_BITS) &&
+        (ipdu->ClearUpdateBit != COM_CLEAR_ON_TRANSMIT) &&
+        (ipdu->ClearUpdateBit != COM_CLEAR_ON_CONFIRMATION) &&
+        (ipdu->ClearUpdateBit != COM_CLEAR_ON_TRIGGER_TRANSMIT)) {
         return FALSE;
     }
 
     /* The host requires a positive first interval only when monitoring
      * is enabled. Ignore it otherwise (SWS_Com_00333). */
-    if (ipdu->TimeoutTicks != 0u && ipdu->FirstTimeoutTicks == 0u) {
+    if ((ipdu->TimeoutTicks != 0u) && (ipdu->FirstTimeoutTicks == 0u)) {
         return FALSE;
     }
 
-    if (layout->Length == 0u || layout->Length > COM_MAX_IPDU_LENGTH ||
-        layout->FirstRef >= COM_TX_SIGNAL_COUNT ||
-        layout->SignalCount > COM_TX_SIGNAL_COUNT - layout->FirstRef) {
+    if ((layout->Length == 0u) || (layout->Length > COM_MAX_IPDU_LENGTH) ||
+        (layout->FirstRef >= COM_TX_SIGNAL_COUNT) ||
+        (layout->SignalCount > (COM_TX_SIGNAL_COUNT - layout->FirstRef))) {
         return FALSE;
     }
 
@@ -242,7 +242,7 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
             return FALSE;
         }
         const uint32 index = Com_TxSignalIndex(id);
-        if (index >= COM_TX_SIGNAL_COUNT || assigned[index]) {
+        if ((index >= COM_TX_SIGNAL_COUNT) || assigned[index]) {
             return FALSE;
         }
 
@@ -251,8 +251,8 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
             signal->TimeoutNotification;
         if (notification != NULL_PTR) {
 #if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
-            if (ipdu->TimeoutTicks == 0u ||
-                notification->CallbackIndex >= COM_TX_TIMEOUT_CALLBACK_COUNT) {
+            if ((ipdu->TimeoutTicks == 0u) || (notification->CallbackIndex >=
+                                               COM_TX_TIMEOUT_CALLBACK_COUNT)) {
                 return FALSE;
             }
 #else
@@ -279,10 +279,10 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
                 return FALSE;
             }
             filtered = TRUE;
-            always = always || signal->Filter->Algorithm == COM_FILTER_ALWAYS;
+            always = always || (signal->Filter->Algorithm == COM_FILTER_ALWAYS);
         }
-        if (signal->TransferProperty != COM_TRIGGERED &&
-            signal->TransferProperty != COM_PENDING) {
+        if ((signal->TransferProperty != COM_TRIGGERED) &&
+            (signal->TransferProperty != COM_PENDING)) {
             return FALSE;
         }
         assigned[index] = TRUE;
@@ -291,8 +291,8 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
     /* Transfer, update bit and notifications belong to the group (Table 7.5). */
     for (uint32 g = 0u; g < COM_TX_SIGNAL_GROUP_COUNT; ++g) {
         const Com_SignalGroupConfigType *group = &Com_TxSignalGroups[g];
-        if (group->FirstRef < layout->FirstRef ||
-            group->FirstRef >= layout->FirstRef + layout->SignalCount) {
+        if ((group->FirstRef < layout->FirstRef) ||
+            (group->FirstRef >= (layout->FirstRef + layout->SignalCount))) {
             continue;
         }
         uint8 bits[COM_MAX_IPDU_LENGTH] = { 0u };
@@ -303,9 +303,10 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
             if (group->ArrayLength != 0u) {
                 const Com_SignalConfigType *field = &member->Layout;
                 /* Serialized groups exclude range tests (SWS_Com_00848). */
-                if (member->Filter != NULL_PTR &&
-                    (member->Filter->Algorithm == COM_FILTER_NEW_IS_WITHIN ||
-                     member->Filter->Algorithm == COM_FILTER_NEW_IS_OUTSIDE)) {
+                if ((member->Filter != NULL_PTR) &&
+                    ((member->Filter->Algorithm == COM_FILTER_NEW_IS_WITHIN) ||
+                     (member->Filter->Algorithm ==
+                      COM_FILTER_NEW_IS_OUTSIDE))) {
                     return FALSE;
                 }
                 if (!Com_ReserveArrayMember(field, layout->Length, bits)) {
@@ -316,23 +317,23 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
                 continue;
             }
             if (member->HasUpdateBit ||
-                member->TimeoutNotification != NULL_PTR ||
-                member->TransferProperty != COM_PENDING) {
+                (member->TimeoutNotification != NULL_PTR) ||
+                (member->TransferProperty != COM_PENDING)) {
                 return FALSE;
             }
         }
-        if (!Com_ValidateArrayLayout(group, g + 1u <= COM_TX_SHADOW_COUNT, bits,
-                                     occupied, layout->Length)) {
+        if (!Com_ValidateArrayLayout(group, (g + 1u) <= COM_TX_SHADOW_COUNT,
+                                     bits, occupied, layout->Length)) {
             return FALSE;
         }
     }
 #endif /* COM_TX_SIGNAL_GROUP_COUNT > 0u */
     /* Supply every reachable selection (SWS_Com_CONSTR_00465). */
     return Com_ValidateTxMode(&ipdu->ModeTrue, hasUpdateBits) &&
-           (ipdu->ModeFalse == NULL_PTR ||
+           ((ipdu->ModeFalse == NULL_PTR) ||
             Com_ValidateTxMode(ipdu->ModeFalse, hasUpdateBits)) &&
-           (!filtered || always || ipdu->ModeFalse != NULL_PTR) &&
-           hasUpdateBits == (ipdu->ClearUpdateBit != COM_NO_UPDATE_BITS);
+           (!filtered || always || (ipdu->ModeFalse != NULL_PTR)) &&
+           (hasUpdateBits == (ipdu->ClearUpdateBit != COM_NO_UPDATE_BITS));
 }
 #endif /* !defined(AOSAR_COUNT_ROWS) */
 #endif /* COM_TX_IPDU_COUNT > 0u */

@@ -51,8 +51,8 @@ void Com_UpdateCondition(uint32 index, const Com_ImageType *image)
     if (signal->Filter != NULL_PTR) {
         const Com_SignalConfigType *field = &signal->Layout;
         const Com_SignalValueType value =
-            field->Array == NULL_PTR ? Com_UnpackSignal(field, image->Data)
-                                     : 0u;
+            (field->Array == NULL_PTR) ? Com_UnpackSignal(field, image->Data)
+                                       : 0u;
         Com_TxConditions[index] = Com_EvaluateFilter(
             field, signal->Filter, &Com_TxFilters[index], value, TRUE);
     }
@@ -126,7 +126,7 @@ static void Com_ApplyTxMode(PduIdType id, const Com_TxModeConfigType *mode,
     buffer->ScheduledRequests = COM_TX_REQUEST_NONE;
     buffer->PendingRequests = COM_TX_REQUEST_NONE;
 #endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
-    if (cause != COM_TX_MODE_START && mode->Mode == COM_DIRECT &&
+    if ((cause != COM_TX_MODE_START) && (mode->Mode == COM_DIRECT) &&
         Com_TxActive(buffer)) {
         Com_QueueTxEvent(id);
     }
@@ -134,11 +134,11 @@ static void Com_ApplyTxMode(PduIdType id, const Com_TxModeConfigType *mode,
     buffer->CycleTicks = 0u;
     if (mode->PeriodTicks != 0u) {
         buffer->CycleTicks =
-            cause == COM_TX_MODE_UPDATE || mode->OffsetTicks == 0u
+            ((cause == COM_TX_MODE_UPDATE) || (mode->OffsetTicks == 0u))
                 ? 1u
                 : mode->OffsetTicks;
     }
-    if (mode->Mode == COM_NONE && !Com_NoneOnly(&Com_TxIPdus[id])) {
+    if ((mode->Mode == COM_NONE) && !Com_NoneOnly(&Com_TxIPdus[id])) {
         /* Disable monitoring in the silent alternative (SWS_Com_00835). */
         Com_TxDeadlines[id].RemainingTicks = 0u;
     }
@@ -178,7 +178,7 @@ void Com_StartTxMode(PduIdType id, boolean initialize)
      * (SWS_Com_00222, SWS_Com_00223, SWS_Com_00229). */
     const Com_TxModeConfigType *mode = Com_SelectTxMode(ipdu);
 #if COM_IPDU_GROUP_COUNT > 0u
-    if (initialize || mode != buffer->Mode) {
+    if (initialize || (mode != buffer->Mode)) {
         Com_ApplyTxMode(id, mode, COM_TX_MODE_START);
     }
 #else
@@ -186,7 +186,7 @@ void Com_StartTxMode(PduIdType id, boolean initialize)
     Com_ApplyTxMode(id, mode, COM_TX_MODE_START);
 #endif /* COM_IPDU_GROUP_COUNT > 0u */
     if (Com_TxActive(buffer) && Com_NoneOnly(ipdu) &&
-        ipdu->TimeoutTicks != 0u) {
+        (ipdu->TimeoutTicks != 0u)) {
         /* No local submission can start this timer (SWS_Com_00696). */
         Com_TxDeadlines[id].RemainingTicks = ipdu->FirstTimeoutTicks;
     }
@@ -240,8 +240,8 @@ uint8 Com_RequestTx(uint32 index)
         }
     }
     /* PENDING preserves earlier event requests (SWS_Com_00625, SWS_Com_00741). */
-    if ((mode->Mode == COM_DIRECT || mode->Mode == COM_MIXED) &&
-        signal->TransferProperty == COM_TRIGGERED) {
+    if (((mode->Mode == COM_DIRECT) || (mode->Mode == COM_MIXED)) &&
+        (signal->TransferProperty == COM_TRIGGERED)) {
         Com_QueueTxEvent(id);
     }
     return E_OK;

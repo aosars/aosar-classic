@@ -57,8 +57,8 @@ static uint8 Com_TxSignalError(Com_SignalIdType id)
     if (Com_GetStatus() != COM_INIT) {
         return COM_E_UNINIT;
     }
-    if (id < COM_RX_SIGNAL_COUNT ||
-        id >= COM_RX_SIGNAL_COUNT + COM_TX_SIGNAL_COUNT) {
+    if ((id < COM_RX_SIGNAL_COUNT) ||
+        (id >= (COM_RX_SIGNAL_COUNT + COM_TX_SIGNAL_COUNT))) {
         return COM_E_PARAM;
     }
 #if COM_TX_SIGNAL_GROUP_COUNT > COM_TX_SHADOW_COUNT
@@ -197,7 +197,7 @@ static uint8 Com_UpdateSignal(Com_SignalIdType id, const void *data,
     }
 
     /* The host rejects out-of-range values before changing the image. */
-    if (signal->Layout.Array == NULL_PTR &&
+    if ((signal->Layout.Array == NULL_PTR) &&
         !Com_ValueFits(&signal->Layout, value)) {
         COM_STOP_OR_RETURN(service, COM_E_PARAM, COM_SERVICE_NOT_AVAILABLE);
     }
@@ -230,7 +230,7 @@ uint8 Com_InvalidateSignal(Com_SignalIdType SignalId)
         return COM_SERVICE_NOT_AVAILABLE;
     }
     return Com_StoreTxSignal(index, signal->InvalidValue,
-                             signal->Layout.Array != NULL_PTR
+                             (signal->Layout.Array != NULL_PTR)
                                  ? signal->Layout.Array->Invalid
                                  : (Com_ArrayValueType){ NULL_PTR, 0u });
 }
@@ -247,8 +247,8 @@ static void Com_CommitMember(Com_ImageType *image, const Com_ImageType *shadow,
     } else {
         const uint32 start = Com_StartByte(signal);
         const Com_ArrayValueType value = { &shadow->Data[start],
-                                           signal->Type == COM_UINT8_DYN
-                                               ? shadow->Length - start
+                                           (signal->Type == COM_UINT8_DYN)
+                                               ? (shadow->Length - start)
                                                : signal->Array->Length };
         Com_WriteField(image, signal, 0u, value);
     }
@@ -265,17 +265,17 @@ static uint8 Com_CommitTxGroup(Com_SignalGroupIdType id, uint8 service,
 #endif /* Tx signal groups or DET */
 #if COM_TX_SIGNAL_GROUP_COUNT > 0u
     const uint32 firstTx = COM_RX_SIGNAL_GROUP_COUNT;
-    if (id < firstTx || id >= firstTx + COM_TX_SIGNAL_GROUP_COUNT) {
+    if ((id < firstTx) || (id >= (firstTx + COM_TX_SIGNAL_GROUP_COUNT))) {
         COM_STOP_OR_RETURN(service, COM_E_PARAM, COM_SERVICE_NOT_AVAILABLE);
     }
     const uint32 index = id - firstTx;
     const Com_SignalGroupConfigType *group = &Com_TxSignalGroups[index];
     const boolean arrayAccess = group->ArrayLength != 0u;
-    if (service != COM_SID_INVALIDATE_SIGNAL_GROUP &&
-        (service == COM_SID_SEND_SIGNAL_GROUP_ARRAY) != arrayAccess) {
+    if ((service != COM_SID_INVALIDATE_SIGNAL_GROUP) &&
+        ((service == COM_SID_SEND_SIGNAL_GROUP_ARRAY) != arrayAccess)) {
         COM_STOP_OR_RETURN(service, COM_E_PARAM, COM_SERVICE_NOT_AVAILABLE);
     }
-    if (service == COM_SID_SEND_SIGNAL_GROUP_ARRAY && data == NULL_PTR) {
+    if ((service == COM_SID_SEND_SIGNAL_GROUP_ARRAY) && (data == NULL_PTR)) {
         COM_STOP_OR_RETURN(service, COM_E_PARAM_POINTER,
                            COM_SERVICE_NOT_AVAILABLE);
     }
@@ -290,7 +290,7 @@ static uint8 Com_CommitTxGroup(Com_SignalGroupIdType id, uint8 service,
 #endif /* COM_TX_SHADOW_COUNT > 0u */
 
     SchM_Enter_Com_TxIPdu();
-    if (arrayAccess && data != NULL_PTR) {
+    if (arrayAccess && (data != NULL_PTR)) {
         /* Include all padding, without repacking fields (SWS_Com_00846). */
         (void)memcpy(&target->Data[group->ArrayStart], data,
                      group->ArrayLength);
@@ -302,7 +302,7 @@ static uint8 Com_CommitTxGroup(Com_SignalGroupIdType id, uint8 service,
             if (member->HasInvalidValue) {
                 const Com_ArrayConfigType *array = member->Layout.Array;
                 Com_WriteField(target, &member->Layout, member->InvalidValue,
-                               array != NULL_PTR
+                               (array != NULL_PTR)
                                    ? array->Invalid
                                    : (Com_ArrayValueType){ NULL_PTR, 0u });
                 changed = TRUE;
@@ -367,7 +367,7 @@ Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
     if (TxPduId >= COM_TX_IPDU_COUNT) {
         COM_STOP_OR_RETURN(COM_SID_TRIGGER_TRANSMIT, COM_E_PARAM, E_NOT_OK);
     }
-    if (PduInfoPtr == NULL_PTR || PduInfoPtr->SduDataPtr == NULL_PTR) {
+    if ((PduInfoPtr == NULL_PTR) || (PduInfoPtr->SduDataPtr == NULL_PTR)) {
         COM_STOP_OR_RETURN(COM_SID_TRIGGER_TRANSMIT, COM_E_PARAM_POINTER,
                            E_NOT_OK);
     }
@@ -420,7 +420,7 @@ static void Com_NotifyTxTimeout(const Com_IPduConfigType *layout)
  */
 static void Com_AdvanceCycle(Com_TxBufferType *buffer)
 {
-    if (!Com_TxActive(buffer) || buffer->Mode->PeriodTicks == 0u) {
+    if (!Com_TxActive(buffer) || (buffer->Mode->PeriodTicks == 0u)) {
         return;
     }
     if (buffer->CycleTicks != 0u) {
@@ -507,7 +507,7 @@ static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
         Com_SnapshotTx(&entry->Image, &buffer->Image);
     }
 #endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
-    if (!buffer->CycleStarted && (requests & COM_TX_REQUEST_CYCLIC) != 0u) {
+    if (!buffer->CycleStarted && ((requests & COM_TX_REQUEST_CYCLIC) != 0u)) {
         buffer->CycleStarted = TRUE;
         buffer->CycleTicks = buffer->Mode->PeriodTicks;
     }
@@ -521,8 +521,9 @@ static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
 
     /* Count time from each attempt, including rejection. An independent
      * cyclic submission leaves the repetition schedule untouched. */
-    if (buffer->Sequence.Remaining != 0u &&
-        (requests & (COM_TX_REQUEST_EVENT | COM_TX_REQUEST_REPETITION)) != 0u) {
+    if ((buffer->Sequence.Remaining != 0u) &&
+        ((requests & (COM_TX_REQUEST_EVENT | COM_TX_REQUEST_REPETITION)) !=
+         0u)) {
         buffer->Sequence.RepetitionTicks = buffer->Mode->RepetitionPeriodTicks;
     }
 #if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
@@ -617,8 +618,8 @@ void Com_MainFunctionTx_Host(void)
             }
         }
         Com_AdvanceCycle(buffer);
-        if (buffer->DelayTicks == 0u &&
-            buffer->PendingRequests != COM_TX_REQUEST_NONE) {
+        if ((buffer->DelayTicks == 0u) &&
+            (buffer->PendingRequests != COM_TX_REQUEST_NONE)) {
             buffer->ScheduledRequests = buffer->PendingRequests;
             buffer->PendingRequests = COM_TX_REQUEST_NONE;
             Com_TxDispatchType *entry = &batch[count];
@@ -658,18 +659,18 @@ static void Com_ConfirmTxAttempt(Com_TxBufferType *buffer,
 {
     Com_TxSequenceType *sequence = &buffer->Sequence;
     const boolean counts =
-        buffer->Submitting || sequence->InFlight != COM_TX_REQUEST_NONE;
+        buffer->Submitting || (sequence->InFlight != COM_TX_REQUEST_NONE);
     if (buffer->Submitting) {
         /* Inline delivery leaves a previous hardware write outstanding. */
         buffer->Submitting = FALSE;
     } else {
-        if (success && buffer->ReloadDelay && buffer->DelayTicks != 0u) {
+        if (success && buffer->ReloadDelay && (buffer->DelayTicks != 0u)) {
             buffer->DelayTicks = ipdu->MinimumDelayTicks;
         }
         buffer->ReloadDelay = FALSE;
         sequence->InFlight = COM_TX_REQUEST_NONE;
     }
-    if (success && counts && sequence->Remaining != 0u) {
+    if (success && counts && (sequence->Remaining != 0u)) {
         --sequence->Remaining;
         if (sequence->Remaining == 0u) {
             Com_EndTxSequence(buffer, COM_TX_CYCLIC_SOURCES);
@@ -689,13 +690,13 @@ void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
     SchM_Enter_Com_TxIPdu();
     Com_TxBufferType *buffer = &Com_TxBuffers[TxPduId];
     const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[TxPduId];
-    const boolean success = result == E_OK && Com_TxActive(buffer);
+    const boolean success = (result == E_OK) && Com_TxActive(buffer);
 
     Com_ConfirmTxAttempt(buffer, ipdu, success);
 
     /* For N-Times only the final success ends monitoring. Ordinary sends
      * still accept a late success for the I-PDU (SWS_Com_00880). */
-    if (success && buffer->Sequence.Remaining == 0u) {
+    if (success && (buffer->Sequence.Remaining == 0u)) {
         /* NONE-only I-PDUs expect external pulls (SWS_Com_00697). */
         Com_TxDeadlines[TxPduId].RemainingTicks =
             Com_NoneOnly(ipdu) ? ipdu->TimeoutTicks : 0u;

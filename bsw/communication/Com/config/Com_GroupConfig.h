@@ -51,11 +51,12 @@ static inline boolean Com_ValidateGroups(void)
 {
     for (uint32 id = 0u; id < COM_IPDU_GROUP_COUNT; ++id) {
         const Com_IpduGroupConfigType *group = &Com_IpduGroups[id];
-        if ((group->Direction != COM_GROUP_RX &&
-             group->Direction != COM_GROUP_TX) ||
-            group->MemberCount == 0u ||
-            group->FirstRef >= COM_IPDU_GROUP_REF_COUNT ||
-            group->MemberCount > COM_IPDU_GROUP_REF_COUNT - group->FirstRef) {
+        if (((group->Direction != COM_GROUP_RX) &&
+             (group->Direction != COM_GROUP_TX)) ||
+            (group->MemberCount == 0u) ||
+            (group->FirstRef >= COM_IPDU_GROUP_REF_COUNT) ||
+            (group->MemberCount >
+             (COM_IPDU_GROUP_REF_COUNT - group->FirstRef))) {
             return FALSE;
         }
         uint32 limit = COM_RX_IPDU_COUNT;

@@ -58,7 +58,7 @@ static boolean LSduR_ValidateMap(const PduIdType *map, uint32 count,
     for (uint32 i = 0u; i < count; ++i) {
         const PduIdType target = map[i];
 
-        if (target >= limit || assigned[target]) {
+        if ((target >= limit) || assigned[target]) {
             return FALSE;
         }
         assigned[target] = TRUE;
@@ -92,9 +92,9 @@ static boolean LSduR_ValidateRoutes(void)
 #if LSDUR_NM_ROUTE_COUNT > 0u
     for (uint32 i = 0u; i < LSDUR_NM_ROUTE_COUNT; ++i) {
         const LSduR_NmRouteType *route = &LSduR_NmRoutes[i];
-        if ((route->Bus != NM_BUSNM_CANNM &&
-             route->Bus != NM_BUSNM_GENERICNM) ||
-            route->CanIfTxId >= CANIF_TX_PDU_COUNT ||
+        if (((route->Bus != NM_BUSNM_CANNM) &&
+             (route->Bus != NM_BUSNM_GENERICNM)) ||
+            (route->CanIfTxId >= CANIF_TX_PDU_COUNT) ||
             writes[route->CanIfTxId]) {
             return FALSE;
         }
@@ -109,8 +109,8 @@ void LSduR_Init(const LSduR_PBConfigType *ConfigPtr)
     if (LSduR_State != LSDUR_UNINIT) {
         LSDUR_STOP_OR_RETURN_VOID(0u, LSDUR_SID_INIT, LSDUR_E_UNINIT);
     }
-    if (ConfigPtr != NULL_PTR ||
-        LSduR_RxDestinationCount != LSDUR_RX_ROUTE_COUNT ||
+    if ((ConfigPtr != NULL_PTR) ||
+        (LSduR_RxDestinationCount != LSDUR_RX_ROUTE_COUNT) ||
         !LSduR_ValidateRoutes()) {
         LSDUR_STOP_OR_RETURN_VOID(0u, LSDUR_SID_INIT, LSDUR_E_INIT_FAILED);
     }
@@ -126,11 +126,11 @@ void LSduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
         LSDUR_STOP_OR_RETURN_VOID(CANIF_MODULE_ID, LSDUR_SID_RX_INDICATION,
                                   LSDUR_E_UNINIT);
     }
-    if (RxPduId >= LSduR_RxDestinationCount + LSDUR_NM_ROUTE_COUNT) {
+    if (RxPduId >= (LSduR_RxDestinationCount + LSDUR_NM_ROUTE_COUNT)) {
         LSDUR_STOP_OR_RETURN_VOID(CANIF_MODULE_ID, LSDUR_SID_RX_INDICATION,
                                   LSDUR_E_PDU_ID_INVALID);
     }
-    if (PduInfoPtr == NULL_PTR || PduInfoPtr->SduDataPtr == NULL_PTR) {
+    if ((PduInfoPtr == NULL_PTR) || (PduInfoPtr->SduDataPtr == NULL_PTR)) {
         LSDUR_STOP_OR_RETURN_VOID(CANIF_MODULE_ID, LSDUR_SID_RX_INDICATION,
                                   LSDUR_E_PARAM_POINTER);
     }

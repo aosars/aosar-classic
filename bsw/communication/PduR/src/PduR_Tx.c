@@ -45,7 +45,7 @@ Std_ReturnType PduR_ComTransmit(PduIdType TxPduId,
         PDUR_STOP_OR_RETURN(COM_MODULE_ID, PDUR_SID_TRANSMIT,
                             PDUR_E_PDU_ID_INVALID, E_NOT_OK);
     }
-    if (PduInfoPtr == NULL_PTR || PduInfoPtr->SduDataPtr == NULL_PTR) {
+    if ((PduInfoPtr == NULL_PTR) || (PduInfoPtr->SduDataPtr == NULL_PTR)) {
         PDUR_STOP_OR_RETURN(COM_MODULE_ID, PDUR_SID_TRANSMIT,
                             PDUR_E_PARAM_POINTER, E_NOT_OK);
     }

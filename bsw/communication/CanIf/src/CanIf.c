@@ -71,8 +71,9 @@ static boolean CanIf_ValidateConfig(void)
         const CanIf_RxPduConfigType *filter = &CanIf_RxPdus[rxId];
 
         if (!CanIf_IsValidRxFilter(filter) ||
-            filter->LSduRId >= LSDUR_RX_ROUTE_COUNT + LSDUR_NM_ROUTE_COUNT ||
-            CanIf_FirstRxConflict(rxId) != rxId) {
+            (filter->LSduRId >=
+             (LSDUR_RX_ROUTE_COUNT + LSDUR_NM_ROUTE_COUNT)) ||
+            (CanIf_FirstRxConflict(rxId) != rxId)) {
             return FALSE;
         }
     }
@@ -81,8 +82,8 @@ static boolean CanIf_ValidateConfig(void)
         const CanIf_TxPduConfigType *frame = &CanIf_TxPdus[id];
 
         if (!CanIf_IsValidTxPdu(frame) ||
-            frame->ConfirmationId >=
-                LSDUR_TX_ROUTE_COUNT + LSDUR_NM_ROUTE_COUNT) {
+            (frame->ConfirmationId >=
+             (LSDUR_TX_ROUTE_COUNT + LSDUR_NM_ROUTE_COUNT))) {
             return FALSE;
         }
     }
@@ -111,11 +112,11 @@ void CanIf_FinishTx(PduIdType id, Std_ReturnType result)
 #if (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON
     /* Track the hardware confirmation even if PDU mode suppresses the
      * upper callback. Ignore unmatched and failed writes (SWS_CANIF_00740). */
-    if (result == E_OK && CanIf_Channel.ControllerMode == CAN_CS_STARTED) {
+    if ((result == E_OK) && (CanIf_Channel.ControllerMode == CAN_CS_STARTED)) {
         CanIf_Channel.TxConfirmation = CANIF_TX_RX_NOTIFICATION;
     }
 #endif /* (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON */
-    if (result == E_NOT_OK || CanIf_TxEnabled(CanIf_Channel.PduMode)) {
+    if ((result == E_NOT_OK) || CanIf_TxEnabled(CanIf_Channel.PduMode)) {
         notify(CanIf_TxPdus[id].ConfirmationId, result);
     }
 }
@@ -124,7 +125,7 @@ void CanIf_FinishTx(PduIdType id, Std_ReturnType result)
 void CanIf_Init(const CanIf_ConfigType *ConfigPtr)
 {
     CanIf_ResetChannel();
-    if (ConfigPtr != NULL_PTR || !CanIf_ValidateConfig()) {
+    if ((ConfigPtr != NULL_PTR) || !CanIf_ValidateConfig()) {
         CANIF_STOP_OR_RETURN_VOID(CANIF_SID_INIT, CANIF_E_INIT_FAILED);
     }
 
@@ -168,8 +169,8 @@ Std_ReturnType CanIf_SetBaudrate(uint8 ControllerId, uint16 BaudRateConfigID)
 
 static boolean CanIf_IsControllerMode(Can_ControllerStateType mode)
 {
-    return mode == CAN_CS_STARTED || mode == CAN_CS_STOPPED ||
-           mode == CAN_CS_SLEEP;
+    return (mode == CAN_CS_STARTED) || (mode == CAN_CS_STOPPED) ||
+           (mode == CAN_CS_SLEEP);
 }
 
 Std_ReturnType CanIf_SetControllerMode(uint8 ControllerId,
@@ -310,7 +311,8 @@ Std_ReturnType CanIf_SetPduMode(uint8 ControllerId,
     if (error != 0u) {
         CANIF_STOP_OR_RETURN(CANIF_SID_SET_PDU_MODE, error, E_NOT_OK);
     }
-    if (PduModeRequest != CANIF_OFFLINE && PduModeRequest != CANIF_TX_OFFLINE &&
+    if ((PduModeRequest != CANIF_OFFLINE) &&
+        (PduModeRequest != CANIF_TX_OFFLINE) &&
         !CanIf_TxEnabled(PduModeRequest)) {
         CANIF_STOP_OR_RETURN(CANIF_SID_SET_PDU_MODE, CANIF_E_PARAM_PDU_MODE,
                              E_NOT_OK);
@@ -345,11 +347,11 @@ static uint32 CanIf_MaskSize(Can_IdType base, Can_IdType mask)
     if ((fixed & ~(AOSAR_CAN_STANDARD_ID_MAX | AOSAR_CAN_FD_FLAG)) == 0u) {
         size = CanIf_CountCombinations(AOSAR_CAN_STANDARD_ID_MAX & ~mask);
     }
-    if ((mask & AOSAR_CAN_EXTENDED_FLAG) == 0u ||
-        (fixed & AOSAR_CAN_EXTENDED_FLAG) != 0u) {
+    if (((mask & AOSAR_CAN_EXTENDED_FLAG) == 0u) ||
+        ((fixed & AOSAR_CAN_EXTENDED_FLAG) != 0u)) {
         size += CanIf_CountCombinations(AOSAR_CAN_EXTENDED_ID_MAX & ~mask);
     }
-    return (mask & AOSAR_CAN_FD_FLAG) == 0u ? 2u * size : size;
+    return ((mask & AOSAR_CAN_FD_FLAG) == 0u) ? (2u * size) : size;
 }
 
 /* SWS_CANIF_00852 gives exact IDs precedence over the smallest matching
@@ -384,12 +386,12 @@ static const CanIf_RxPduConfigType *CanIf_FindRxPdu(const Can_HwType *mailbox)
         } else {
             const Can_IdType upper =
                 (base & ~AOSAR_CAN_EXTENDED_ID_MAX) | bound;
-            if (id < base || id > upper) {
+            if ((id < base) || (id > upper)) {
                 continue;
             }
             size = upper - base + 1u;
         }
-        if (best == NULL_PTR || size < bestSize) {
+        if ((best == NULL_PTR) || (size < bestSize)) {
             best = filter;
             bestSize = size;
         }
@@ -409,8 +411,8 @@ static void CanIf_FilterRxFrame(const Can_HwType *mailbox,
     if (limit == 0u) {
         CANIF_STOP_OR_RETURN_VOID(CANIF_SID_RX_INDICATION, CANIF_E_PARAM_CANID);
     }
-    if (CanIf_Channel.ControllerMode != CAN_CS_STARTED ||
-        CanIf_Channel.PduMode == CANIF_OFFLINE) {
+    if ((CanIf_Channel.ControllerMode != CAN_CS_STARTED) ||
+        (CanIf_Channel.PduMode == CANIF_OFFLINE)) {
         return;
     }
 
@@ -420,7 +422,7 @@ static void CanIf_FilterRxFrame(const Can_HwType *mailbox,
     }
 
     /* MinLength is a lower bound (SWS_CANIF_00026). */
-    if (pdu->SduLength < filter->MinLength || pdu->SduLength > limit) {
+    if ((pdu->SduLength < filter->MinLength) || (pdu->SduLength > limit)) {
         /* A failed length check is a runtime error even with
          * development detection disabled (SWS_CANIF_00168). */
         (void)Det_ReportRuntimeError(CANIF_MODULE_ID, 0u,
@@ -439,8 +441,8 @@ void CanIf_RxIndication(const Can_HwType *Mailbox,
 {
     if (!CanIf_Channel.Initialized) {
         CANIF_STOP_OR_RETURN_VOID(CANIF_SID_RX_INDICATION, CANIF_E_UNINIT);
-    } else if (Mailbox == NULL_PTR || PduInfoPtr == NULL_PTR ||
-               PduInfoPtr->SduDataPtr == NULL_PTR) {
+    } else if ((Mailbox == NULL_PTR) || (PduInfoPtr == NULL_PTR) ||
+               (PduInfoPtr->SduDataPtr == NULL_PTR)) {
         CANIF_STOP_OR_RETURN_VOID(CANIF_SID_RX_INDICATION,
                                   CANIF_E_PARAM_POINTER);
     } else if (Mailbox->ControllerId != CANIF_CONTROLLER_ID) {

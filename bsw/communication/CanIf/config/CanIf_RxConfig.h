@@ -47,8 +47,8 @@ extern const uint32 CanIf_RxPduCount;
 static inline uint8 CanIf_RxLengthLimit(const CanIf_RxPduConfigType *filter)
 {
     Can_IdType id = filter->CanId;
-    if (filter->Match == CANIF_RX_MASK &&
-        (filter->MaskOrUpper & AOSAR_CAN_FD_FLAG) == 0u) {
+    if ((filter->Match == CANIF_RX_MASK) &&
+        ((filter->MaskOrUpper & AOSAR_CAN_FD_FLAG) == 0u)) {
         id &= ~AOSAR_CAN_FD_FLAG;
     }
     return CanIf_FrameLengthLimit(id);
@@ -62,8 +62,8 @@ static inline uint8 CanIf_RxLengthLimit(const CanIf_RxPduConfigType *filter)
  */
 static inline boolean CanIf_IsValidRxFilter(const CanIf_RxPduConfigType *filter)
 {
-    if (filter->Hrh >= CANIF_HRH_COUNT || filter->MinLength == 0u ||
-        filter->MinLength > CanIf_RxLengthLimit(filter)) {
+    if ((filter->Hrh >= CANIF_HRH_COUNT) || (filter->MinLength == 0u) ||
+        (filter->MinLength > CanIf_RxLengthLimit(filter))) {
         return FALSE;
     }
 
@@ -76,10 +76,10 @@ static inline boolean CanIf_IsValidRxFilter(const CanIf_RxPduConfigType *filter)
         return (bound & ~(AOSAR_CAN_EXTENDED_FLAG | AOSAR_CAN_FD_FLAG |
                           AOSAR_CAN_EXTENDED_ID_MAX)) == 0u;
     case CANIF_RX_RANGE:
-        return (filter->CanId & AOSAR_CAN_EXTENDED_ID_MAX) <= bound &&
-               bound <= ((filter->CanId & AOSAR_CAN_EXTENDED_FLAG) != 0u
-                             ? AOSAR_CAN_EXTENDED_ID_MAX
-                             : AOSAR_CAN_STANDARD_ID_MAX);
+        return ((filter->CanId & AOSAR_CAN_EXTENDED_ID_MAX) <= bound) &&
+               (bound <= (((filter->CanId & AOSAR_CAN_EXTENDED_FLAG) != 0u)
+                              ? AOSAR_CAN_EXTENDED_ID_MAX
+                              : AOSAR_CAN_STANDARD_ID_MAX));
     default:
         return FALSE;
     }
@@ -104,14 +104,14 @@ static inline uint32 CanIf_FirstRxConflict(uint32 rxId)
         if (filter->LSduRId == other->LSduRId) {
             return prior;
         }
-        if (filter->Hrh != other->Hrh || filter->Match != other->Match ||
-            filter->MaskOrUpper != other->MaskOrUpper) {
+        if ((filter->Hrh != other->Hrh) || (filter->Match != other->Match) ||
+            (filter->MaskOrUpper != other->MaskOrUpper)) {
             continue;
         }
         /* Differences outside a mask do not make a second key. */
         const Can_IdType diff = filter->CanId ^ other->CanId;
-        if (diff == 0u || (filter->Match == CANIF_RX_MASK &&
-                           (diff & filter->MaskOrUpper) == 0u)) {
+        if ((diff == 0u) || ((filter->Match == CANIF_RX_MASK) &&
+                             ((diff & filter->MaskOrUpper) == 0u))) {
             return prior;
         }
     }

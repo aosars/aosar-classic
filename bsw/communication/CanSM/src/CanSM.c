@@ -122,9 +122,9 @@ _Static_assert((CANSM_SINGLE_CONTROLLER) == STD_OFF,
 #error "Invalid CANSM_SINGLE_CONTROLLER"
 #endif /* (CANSM_SINGLE_CONTROLLER) == STD_ON */
 
-_Static_assert(CANSM_NETWORK_COUNT > 0u &&
-                   CANSM_NETWORK_COUNT <= CANSM_CONTROLLER_COUNT &&
-                   CANSM_CONTROLLER_COUNT <= 256u,
+_Static_assert((CANSM_NETWORK_COUNT > 0u) &&
+                   (CANSM_NETWORK_COUNT <= CANSM_CONTROLLER_COUNT) &&
+                   (CANSM_CONTROLLER_COUNT <= 256u),
                "Invalid controller partition");
 
 #define CANSM_START_SEC_VAR_CLEARED_UNSPECIFIED
@@ -151,7 +151,7 @@ static boolean CanSM_ValidConfig(void)
         const CanSM_NetworkConfigType *cfg = &CanSM_NetworkConfigs[i];
         boolean invalid = cfg->ControllerCount == 0u;
 #if (CANSM_TRCV_SUPPORT) == STD_OFF
-        invalid = invalid || cfg->Transceiver != NULL_PTR;
+        invalid = invalid || (cfg->Transceiver != NULL_PTR);
 #endif /* (CANSM_TRCV_SUPPORT) == STD_OFF */
 #if (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_OFF
         invalid = invalid || cfg->BorTxConfirmationPolling;
@@ -166,9 +166,9 @@ static boolean CanSM_ValidConfig(void)
             boolean duplicate = cfg->Handle == other->Handle;
 #if (CANSM_TRCV_SUPPORT) == STD_ON
             duplicate =
-                duplicate || (cfg->Transceiver != NULL_PTR &&
-                              other->Transceiver != NULL_PTR &&
-                              cfg->Transceiver->Id == other->Transceiver->Id);
+                duplicate || ((cfg->Transceiver != NULL_PTR) &&
+                              (other->Transceiver != NULL_PTR) &&
+                              (cfg->Transceiver->Id == other->Transceiver->Id));
 #endif /* (CANSM_TRCV_SUPPORT) == STD_ON */
             if (duplicate) {
                 return FALSE;
@@ -193,7 +193,7 @@ void CanSM_Init(const CanSM_ConfigType *ConfigPtr)
     if (ConfigPtr != NULL_PTR) {
         CANSM_STOP_OR_RETURN_VOID(CANSM_SID_INIT, CANSM_E_PARAM_POINTER);
     }
-    if (CanSM_Networks[0].Phase != CANSM_UNINITIALIZED ||
+    if ((CanSM_Networks[0].Phase != CANSM_UNINITIALIZED) ||
         !CanSM_ValidConfig()) {
         return;
     }
@@ -253,7 +253,7 @@ Std_ReturnType CanSM_SetEcuPassive(boolean CanSM_Passive)
         const uint8 id = CanSM_ControllerIds[i];
         CanIf_PduModeType mode;
         Std_ReturnType status = CanIf_GetPduMode(id, &mode);
-        if (status == E_OK && mode == from) {
+        if ((status == E_OK) && (mode == from)) {
             /* A rejected Tx block leaves the actual gate eligible.
              * Switching it does not cancel the scheduled block retry. */
             status = CanIf_SetPduMode(id, to);
@@ -314,7 +314,7 @@ Std_ReturnType CanSM_StartWakeupSource(NetworkHandleType network)
     }
     /* Figure 7.1 has just two source states. Do not save an unrelated
      * trigger for the next shutdown (SWS_CanSM_00607, SWS_CanSM_00616). */
-    if (net->Phase == CANSM_NO_COM || net->Phase == CANSM_INITIALIZING ||
+    if ((net->Phase == CANSM_NO_COM) || (net->Phase == CANSM_INITIALIZING) ||
         CanSM_ShuttingDown(net->Phase)) {
         net->Wake = CANSM_WAKE_START;
     }
@@ -346,7 +346,7 @@ Std_ReturnType CanSM_RequestComMode(NetworkHandleType network,
     if (error != 0u) {
         CANSM_STOP_OR_RETURN(CANSM_SID_REQUEST, error, E_NOT_OK);
     }
-    if (!net->Ready || mode > COMM_FULL_COMMUNICATION) {
+    if (!net->Ready || (mode > COMM_FULL_COMMUNICATION)) {
         return E_NOT_OK;
     }
     net->Requested = mode;
@@ -386,21 +386,21 @@ static void CanSM_RecordMode(uint8 controllerId, Can_ControllerStateType mode,
                 CanSM_ControllerType *controller = &net->Controllers[j];
                 /* A late indication can change the step. Keep the retry
                  * budget of every other controller and ignore duplicates. */
-                if ((net->Phase == CANSM_STARTING ||
-                     net->Phase == CANSM_SLEEPING) &&
-                    controller->Mode != mode) {
+                if (((net->Phase == CANSM_STARTING) ||
+                     (net->Phase == CANSM_SLEEPING)) &&
+                    (controller->Mode != mode)) {
                     controller->Request = (CanSM_RequestType){ 0 };
-                    if (net->Wake == CANSM_WAKE_WAIT &&
-                        mode != CAN_CS_STARTED) {
+                    if ((net->Wake == CANSM_WAKE_WAIT) &&
+                        (mode != CAN_CS_STARTED)) {
                         net->Wake = CANSM_WAKE_VALIDATING;
                     }
                 }
                 CanSM_UpdateMode(controller, mode);
                 const boolean communicating =
-                    net->Current != COMM_NO_COMMUNICATION &&
-                    net->Wake == CANSM_WAKE_IDLE &&
+                    (net->Current != COMM_NO_COMMUNICATION) &&
+                    (net->Wake == CANSM_WAKE_IDLE) &&
                     !CanSM_ShuttingDown(net->Phase);
-                if (serviceId == CANSM_SID_BUS_OFF && communicating) {
+                if ((serviceId == CANSM_SID_BUS_OFF) && communicating) {
                     net->BusOff = TRUE;
                 }
                 return;

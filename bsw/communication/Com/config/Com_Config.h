@@ -12,9 +12,9 @@
 #include "Aosar_Version.h" /* IWYU pragma: export */
 
 #include "Com_Cfg.h"
-#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u || \
-    COM_RX_TIMEOUT_CALLBACK_COUNT > 0u || COM_RX_ACK_CALLBACK_COUNT > 0u || \
-    COM_RX_INV_CALLBACK_COUNT > 0u
+#if (COM_TX_TIMEOUT_CALLBACK_COUNT > 0u) || \
+    (COM_RX_TIMEOUT_CALLBACK_COUNT > 0u) || \
+    (COM_RX_ACK_CALLBACK_COUNT > 0u) || (COM_RX_INV_CALLBACK_COUNT > 0u)
 #include "Com.h"
 #endif /* Com callback tables configured */
 #include "ComStack_Types.h"
@@ -147,7 +147,7 @@ typedef struct
  */
 static inline boolean Com_IsArray(Com_SignalType type)
 {
-    return type == COM_UINT8_N || type == COM_UINT8_DYN;
+    return (type == COM_UINT8_N) || (type == COM_UINT8_DYN);
 }
 
 /** @brief Maximum field width in bits, zero for an unsupported type. */
@@ -179,21 +179,21 @@ static inline uint8 Com_TypeWidth(Com_SignalType type)
 /** @brief Floating-point signals retain their full representation. */
 static inline boolean Com_IsFloat(Com_SignalType type)
 {
-    return type == COM_FLOAT32 || type == COM_FLOAT64;
+    return (type == COM_FLOAT32) || (type == COM_FLOAT64);
 }
 
 /** @brief Whether the field needs sign extension on reception. */
 static inline boolean Com_IsSigned(Com_SignalType type)
 {
-    return type == COM_SINT8 || type == COM_SINT16 || type == COM_SINT32 ||
-           type == COM_SINT64;
+    return (type == COM_SINT8) || (type == COM_SINT16) ||
+           (type == COM_SINT32) || (type == COM_SINT64);
 }
 
 /** @brief Mask the low scalar bits. Unsupported widths have no bits. */
 static inline uint64 Com_FieldMask(uint8 width)
 {
     uint64 mask = 0u;
-    if (width > 0u && width <= 64u) {
+    if ((width > 0u) && (width <= 64u)) {
         mask = UINT64_MAX >> (64u - width);
     }
     return mask;
@@ -205,7 +205,7 @@ Com_FieldValue(const Com_SignalConfigType *signal, uint64 bits)
 {
     const uint64 mask = Com_FieldMask(signal->BitSize);
     const uint64 field = bits & mask;
-    if (Com_IsSigned(signal->Type) && field > (mask >> 1u)) {
+    if (Com_IsSigned(signal->Type) && (field > (mask >> 1u))) {
         return field | ~mask;
     }
     return field;
@@ -215,7 +215,8 @@ Com_FieldValue(const Com_SignalConfigType *signal, uint64 bits)
 static inline sint64 Com_SignedValue(Com_SignalValueType value)
 {
     const uint64 complement = ~value;
-    return value <= (uint64)INT64_MAX ? (sint64)value : -1 - (sint64)complement;
+    return (value <= (uint64)INT64_MAX) ? (sint64)value
+                                        : (-1 - (sint64)complement);
 }
 
 /** @brief Require a lossless round trip through the validated field. */
@@ -230,7 +231,7 @@ static inline boolean Com_InvalidValueFits(const Com_SignalConfigType *signal,
                                            Com_SignalValueType scalar)
 {
     if (Com_IsArray(signal->Type)) {
-        return scalar == 0u && signal->Array->Invalid.Data != NULL_PTR;
+        return (scalar == 0u) && (signal->Array->Invalid.Data != NULL_PTR);
     }
     return Com_ValueFits(signal, scalar);
 }
@@ -264,8 +265,8 @@ static inline uint16 Com_GroupForRef(const Com_SignalGroupConfigType *groups,
                                      uint32 count, uint32 ref)
 {
     for (uint32 i = 0u; i < count; ++i) {
-        if (ref >= groups[i].FirstRef &&
-            ref - groups[i].FirstRef < groups[i].SignalCount) {
+        if ((ref >= groups[i].FirstRef) &&
+            ((ref - groups[i].FirstRef) < groups[i].SignalCount)) {
             return (uint16)(i + 1u);
         }
     }
@@ -281,18 +282,18 @@ Com_ValidateSignalGroups(const Com_SignalGroupConfigType *groups, uint32 count,
     for (uint32 i = 0u; i < count; ++i) {
         const uint32 first = groups[i].FirstRef;
         const uint32 size = groups[i].SignalCount;
-        if (size == 0u || first >= total || size > total - first) {
+        if ((size == 0u) || (first >= total) || (size > (total - first))) {
             return FALSE;
         }
-        if (first + size <= ipdu->FirstRef || first >= end) {
+        if (((first + size) <= ipdu->FirstRef) || (first >= end)) {
             continue;
         }
-        if (first < ipdu->FirstRef || size > end - first) {
+        if ((first < ipdu->FirstRef) || (size > (end - first))) {
             return FALSE;
         }
         for (uint32 j = 0u; j < i; ++j) {
-            if (groups[j].FirstRef < first + size &&
-                first < groups[j].FirstRef + groups[j].SignalCount) {
+            if ((groups[j].FirstRef < (first + size)) &&
+                (first < (groups[j].FirstRef + groups[j].SignalCount))) {
                 return FALSE;
             }
         }
@@ -312,7 +313,7 @@ static inline uint32 Com_BitPosition(const Com_SignalConfigType *signal,
     /* Reverse the low three bits before and after advancing to follow
      * big-endian sawtooth numbering (System Template section 6.2.2). */
     const uint32 start = signal->BitPosition;
-    const uint8 reverse = signal->Endianness == COM_BIG_ENDIAN ? 7u : 0u;
+    const uint8 reverse = (signal->Endianness == COM_BIG_ENDIAN) ? 7u : 0u;
 
     return ((start ^ reverse) + offset) ^ reverse;
 }
@@ -350,7 +351,7 @@ static inline boolean Com_ReserveBit(uint32 position, PduLengthType length,
 {
     const uint32 byte = position / 8u;
     const uint8 mask = Com_BitMask(position);
-    if (byte >= length || (occupied[byte] & mask) != 0u) {
+    if ((byte >= length) || ((occupied[byte] & mask) != 0u)) {
         return FALSE;
     }
     occupied[byte] |= mask;
@@ -364,7 +365,7 @@ static inline boolean Com_ArrayValueFits(const Com_ArrayValueType *value,
     if (value->Data == NULL_PTR) {
         return value->Length == 0u;
     }
-    return dynamic ? value->Length <= length : value->Length == length;
+    return dynamic ? (value->Length <= length) : (value->Length == length);
 }
 
 /** @brief Reserve whole opaque bytes, including bytes beyond bit 255. */
@@ -375,10 +376,10 @@ static inline boolean Com_ReserveArray(const Com_SignalConfigType *signal,
     const uint32 start = Com_StartByte(signal);
     const boolean dynamic = signal->Type == COM_UINT8_DYN;
     /* SWS_Com_CONSTR_00105, SWS_Com_CONSTR_00443, SWS_Com_CONSTR_00553. */
-    if (array == NULL_PTR || signal->BitSize != 0u ||
-        signal->InitialValue != 0u || signal->Endianness != COM_OPAQUE ||
-        signal->BitPosition % 8u != 0u || start > limit ||
-        array->Length > limit - start ||
+    if ((array == NULL_PTR) || (signal->BitSize != 0u) ||
+        (signal->InitialValue != 0u) || (signal->Endianness != COM_OPAQUE) ||
+        ((signal->BitPosition % 8u) != 0u) || (start > limit) ||
+        (array->Length > (limit - start)) ||
         !Com_ArrayValueFits(&array->Initial, array->Length, dynamic) ||
         !Com_ArrayValueFits(&array->Invalid, array->Length, dynamic) ||
         !Com_ArrayValueFits(&array->Substitute, array->Length, dynamic)) {
@@ -386,7 +387,7 @@ static inline boolean Com_ReserveArray(const Com_SignalConfigType *signal,
     }
     /* Reserve the entire tail, including unused capacity. This also
      * keeps update bits before the array (SWS_Com_CONSTR_00755). */
-    const uint32 size = dynamic ? limit - start : array->Length;
+    const uint32 size = dynamic ? (limit - start) : array->Length;
     for (uint32 i = 0u; i < size; ++i) {
         if (occupied[start + i] != 0u) {
             return FALSE;
@@ -412,19 +413,19 @@ static inline boolean Com_ReserveSignal(const Com_SignalConfigType *signal,
     /* Float widths follow the type (ECUC_Com_00158). Check all widths
      * before computing a field mask (SWS_Com_CONSTR_00785). */
     const uint8 width = Com_TypeWidth(signal->Type);
-    if (signal->Array != NULL_PTR || signal->BitSize == 0u ||
-        signal->BitSize > width ||
-        (Com_IsFloat(signal->Type) && signal->BitSize != width) ||
+    if ((signal->Array != NULL_PTR) || (signal->BitSize == 0u) ||
+        (signal->BitSize > width) ||
+        (Com_IsFloat(signal->Type) && (signal->BitSize != width)) ||
         !Com_ValueFits(signal, signal->InitialValue)) {
         return FALSE;
     }
     if (signal->Endianness == COM_OPAQUE) {
         /* Opaque floats occupy whole bytes (SWS_Com_00472). */
-        if (!Com_IsFloat(signal->Type) || signal->BitPosition % 8u != 0u) {
+        if (!Com_IsFloat(signal->Type) || ((signal->BitPosition % 8u) != 0u)) {
             return FALSE;
         }
-    } else if (signal->Endianness != COM_LITTLE_ENDIAN &&
-               signal->Endianness != COM_BIG_ENDIAN) {
+    } else if ((signal->Endianness != COM_LITTLE_ENDIAN) &&
+               (signal->Endianness != COM_BIG_ENDIAN)) {
         return FALSE;
     } else {
         /* Both byte orders use the physical bit checks below. */
@@ -453,7 +454,7 @@ static inline boolean Com_ReserveIPduSignal(const Com_SignalConfigType *signal,
                                             uint8 *occupied)
 {
     if (signal->Type == COM_UINT8_DYN) {
-        if (*hasDynamic || Com_StartByte(signal) > minimum) {
+        if (*hasDynamic || (Com_StartByte(signal) > minimum)) {
             return FALSE;
         }
         *hasDynamic = TRUE;
@@ -467,8 +468,8 @@ static inline boolean Com_ReserveArrayMember(const Com_SignalConfigType *field,
                                              PduLengthType length, uint8 *bits)
 {
     boolean reserved = FALSE;
-    if (field->Type != COM_UINT8_DYN &&
-        (field->Array == NULL_PTR || field->Array->Length != 0u)) {
+    if ((field->Type != COM_UINT8_DYN) &&
+        ((field->Array == NULL_PTR) || (field->Array->Length != 0u))) {
         reserved = Com_ReserveSignal(field, length, bits);
     }
     return reserved;
@@ -487,14 +488,14 @@ Com_ValidateArrayLayout(const Com_SignalGroupConfigType *group, boolean shadow,
     const uint32 start = group->ArrayStart;
     const uint32 end = start + group->ArrayLength;
     if (shadow) {
-        return start == 0u && end == 0u;
+        return (start == 0u) && (end == 0u);
     }
-    if (end == start || end > length || (members[start] & 1u) == 0u ||
-        (members[end - 1u] & 0x80u) == 0u) {
+    if ((end == start) || (end > length) || ((members[start] & 1u) == 0u) ||
+        ((members[end - 1u] & 0x80u) == 0u)) {
         return FALSE;
     }
     for (uint32 i = 0u; i < length; ++i) {
-        if (members[i] != (i >= start && i < end ? occupied[i] : 0u)) {
+        if (members[i] != (((i >= start) && (i < end)) ? occupied[i] : 0u)) {
             return FALSE;
         }
     }

@@ -39,9 +39,9 @@ extern const CanIf_TxPduConfigType CanIf_TxPdus[CANIF_TX_PDU_COUNT];
  */
 static inline boolean CanIf_IsValidTxPdu(const CanIf_TxPduConfigType *frame)
 {
-    return frame->Hth == CANIF_HTH && frame->Length > 0u &&
-           (frame->CanId & AOSAR_CAN_EXTENDED_FLAG) == 0u &&
-           frame->Length <= CanIf_FrameLengthLimit(frame->CanId);
+    return (frame->Hth == CANIF_HTH) && (frame->Length > 0u) &&
+           ((frame->CanId & AOSAR_CAN_EXTENDED_FLAG) == 0u) &&
+           (frame->Length <= CanIf_FrameLengthLimit(frame->CanId));
 }
 #endif /* CANIF_TX_PDU_COUNT > 0u */
 

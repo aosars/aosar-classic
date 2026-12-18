@@ -58,10 +58,10 @@ _Static_assert((NM_BUSNM_CANNM_ENABLED) == STD_ON,
 static inline boolean Nm_ValidCanNmTiming(const Nm_ChannelConfigType *cfg)
 {
     /* Repeat covers complete message cycles (ECUC_CanNm_00022). */
-    return cfg->Timing.Can.Cycle > 0u && cfg->Timing.Can.Repeat > 0u &&
-           (cfg->Timing.Can.Repeat % cfg->Timing.Can.Cycle) == 0u &&
-           cfg->Timing.Can.Timeout > cfg->Timing.Can.Cycle &&
-           cfg->Timing.Can.WaitSleep > 0u;
+    return (cfg->Timing.Can.Cycle > 0u) && (cfg->Timing.Can.Repeat > 0u) &&
+           ((cfg->Timing.Can.Repeat % cfg->Timing.Can.Cycle) == 0u) &&
+           (cfg->Timing.Can.Timeout > cfg->Timing.Can.Cycle) &&
+           (cfg->Timing.Can.WaitSleep > 0u);
 }
 #elif (NM_BUSNM_CANNM_ENABLED) == STD_OFF
 _Static_assert((NM_BUSNM_CANNM_ENABLED) == STD_OFF,
@@ -82,11 +82,11 @@ _Static_assert((NM_BUSNM_OSEKNM_ENABLED) == STD_ON,
  */
 static inline boolean Nm_ValidOsekNmParameters(const Nm_ChannelConfigType *cfg)
 {
-    return cfg->NodeId != cfg->Timing.Osek.PeerId &&
-           cfg->Timing.Osek.Typical > 0u &&
-           cfg->Timing.Osek.Maximum > cfg->Timing.Osek.Typical &&
-           cfg->Timing.Osek.Error > 0u && cfg->Timing.Osek.WaitSleep > 0u &&
-           cfg->Timing.Osek.RetryLimit > 0u;
+    return (cfg->NodeId != cfg->Timing.Osek.PeerId) &&
+           (cfg->Timing.Osek.Typical > 0u) &&
+           (cfg->Timing.Osek.Maximum > cfg->Timing.Osek.Typical) &&
+           (cfg->Timing.Osek.Error > 0u) && (cfg->Timing.Osek.WaitSleep > 0u) &&
+           (cfg->Timing.Osek.RetryLimit > 0u);
 }
 #elif (NM_BUSNM_OSEKNM_ENABLED) == STD_OFF
 _Static_assert((NM_BUSNM_OSEKNM_ENABLED) == STD_OFF,

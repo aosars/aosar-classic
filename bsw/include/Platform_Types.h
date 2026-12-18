@@ -97,9 +97,9 @@ typedef _Bool boolean;
 #endif /* !defined(FALSE) */
 /** @} */
 
-#if FLT_RADIX != 2 || FLT_MANT_DIG != 24 || FLT_MIN_EXP != -125 || \
-    FLT_MAX_EXP != 128 || DBL_MANT_DIG != 53 || DBL_MIN_EXP != -1021 || \
-    DBL_MAX_EXP != 1024
+#if (FLT_RADIX != 2) || (FLT_MANT_DIG != 24) || (FLT_MIN_EXP != -125) || \
+    (FLT_MAX_EXP != 128) || (DBL_MANT_DIG != 53) || (DBL_MIN_EXP != -1021) || \
+    (DBL_MAX_EXP != 1024)
 #error "AOSAR requires binary32 float and binary64 double"
 #endif /* FLT_* and DBL_* format checks */
 

@@ -84,7 +84,7 @@ static Nm_ConfigType Nm_Notifications;
 
 void Nm_Init(const Nm_ConfigType *ConfigPtr)
 {
-    Nm_Notifications = ConfigPtr != NULL_PTR
+    Nm_Notifications = (ConfigPtr != NULL_PTR)
                            ? *ConfigPtr
                            : (Nm_ConfigType){ NULL, NULL, NULL };
     Nm_Initialized = TRUE;
@@ -116,25 +116,25 @@ static const Nm_BusApiType *Nm_Bus(NetworkHandleType network)
 Std_ReturnType Nm_PassiveStartUp(NetworkHandleType NetworkHandle)
 {
     const Nm_BusApiType *bus = Nm_Bus(NetworkHandle);
-    return bus != NULL_PTR ? bus->PassiveStartUp(NetworkHandle) : E_NOT_OK;
+    return (bus != NULL_PTR) ? bus->PassiveStartUp(NetworkHandle) : E_NOT_OK;
 }
 
 Std_ReturnType Nm_NetworkRequest(NetworkHandleType NetworkHandle)
 {
     const Nm_BusApiType *bus = Nm_Bus(NetworkHandle);
-    return bus != NULL_PTR ? bus->NetworkRequest(NetworkHandle) : E_NOT_OK;
+    return (bus != NULL_PTR) ? bus->NetworkRequest(NetworkHandle) : E_NOT_OK;
 }
 
 Std_ReturnType Nm_NetworkRelease(NetworkHandleType NetworkHandle)
 {
     const Nm_BusApiType *bus = Nm_Bus(NetworkHandle);
-    return bus != NULL_PTR ? bus->NetworkRelease(NetworkHandle) : E_NOT_OK;
+    return (bus != NULL_PTR) ? bus->NetworkRelease(NetworkHandle) : E_NOT_OK;
 }
 
 Std_ReturnType Nm_RepeatMessageRequest(NetworkHandleType NetworkHandle)
 {
     const Nm_BusApiType *bus = Nm_Bus(NetworkHandle);
-    if (bus == NULL_PTR || bus->RepeatMessageRequest == NULL) {
+    if ((bus == NULL_PTR) || (bus->RepeatMessageRequest == NULL)) {
         return E_NOT_OK;
     }
     return bus->RepeatMessageRequest(NetworkHandle);
@@ -143,7 +143,7 @@ Std_ReturnType Nm_RepeatMessageRequest(NetworkHandleType NetworkHandle)
 Std_ReturnType Nm_GetPduData(NetworkHandleType NetworkHandle, uint8 *nmPduData)
 {
     const Nm_BusApiType *bus = Nm_Bus(NetworkHandle);
-    if (bus == NULL_PTR || bus->GetPduData == NULL) {
+    if ((bus == NULL_PTR) || (bus->GetPduData == NULL)) {
         return E_NOT_OK;
     }
     return bus->GetPduData(NetworkHandle, nmPduData);
@@ -153,7 +153,7 @@ Std_ReturnType Nm_GetNodeIdentifier(NetworkHandleType NetworkHandle,
                                     uint8 *nmNodeIdPtr)
 {
     const Nm_BusApiType *bus = Nm_Bus(NetworkHandle);
-    if (bus == NULL_PTR || bus->GetNodeIdentifier == NULL) {
+    if ((bus == NULL_PTR) || (bus->GetNodeIdentifier == NULL)) {
         return E_NOT_OK;
     }
     return bus->GetNodeIdentifier(NetworkHandle, nmNodeIdPtr);
@@ -163,7 +163,7 @@ Std_ReturnType Nm_GetLocalNodeIdentifier(NetworkHandleType NetworkHandle,
                                          uint8 *nmNodeIdPtr)
 {
     const Nm_BusApiType *bus = Nm_Bus(NetworkHandle);
-    if (bus == NULL_PTR || bus->GetLocalNodeIdentifier == NULL) {
+    if ((bus == NULL_PTR) || (bus->GetLocalNodeIdentifier == NULL)) {
         return E_NOT_OK;
     }
     return bus->GetLocalNodeIdentifier(NetworkHandle, nmNodeIdPtr);
@@ -173,22 +173,23 @@ Std_ReturnType Nm_GetState(NetworkHandleType nmNetworkHandle,
                            Nm_StateType *nmStatePtr, Nm_ModeType *nmModePtr)
 {
     const Nm_BusApiType *bus = Nm_Bus(nmNetworkHandle);
-    return bus != NULL_PTR
+    return (bus != NULL_PTR)
                ? bus->GetState(nmNetworkHandle, nmStatePtr, nmModePtr)
                : E_NOT_OK;
 }
 
 void Nm_NetworkStartIndication(NetworkHandleType nmNetworkHandle)
 {
-    if (Nm_Bus(nmNetworkHandle) != NULL_PTR &&
-        Nm_Notifications.NetworkStart != NULL) {
+    if ((Nm_Bus(nmNetworkHandle) != NULL_PTR) &&
+        (Nm_Notifications.NetworkStart != NULL)) {
         Nm_Notifications.NetworkStart(nmNetworkHandle);
     }
 }
 
 static void Nm_Indicate(NetworkHandleType network, Nm_ModeType mode)
 {
-    if (Nm_Bus(network) != NULL_PTR && Nm_Notifications.ModeChanged != NULL) {
+    if ((Nm_Bus(network) != NULL_PTR) &&
+        (Nm_Notifications.ModeChanged != NULL)) {
         Nm_Notifications.ModeChanged(network, mode);
     }
 }
@@ -210,8 +211,8 @@ void Nm_BusSleepMode(NetworkHandleType nmNetworkHandle)
 
 void Nm_TxTimeoutException(NetworkHandleType nmNetworkHandle)
 {
-    if (Nm_Bus(nmNetworkHandle) != NULL_PTR &&
-        Nm_Notifications.TxTimeoutException != NULL) {
+    if ((Nm_Bus(nmNetworkHandle) != NULL_PTR) &&
+        (Nm_Notifications.TxTimeoutException != NULL)) {
         Nm_Notifications.TxTimeoutException(nmNetworkHandle);
     }
 }

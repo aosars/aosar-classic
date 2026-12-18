@@ -57,9 +57,9 @@
 static Std_ReturnType LSduR_TransmitNm(Nm_BusNmType bus, PduIdType id,
                                        const PduInfoType *pdu)
 {
-    if (LSduR_State != LSDUR_ONLINE || id >= LSDUR_NM_ROUTE_COUNT ||
-        LSduR_NmRoutes[id].Bus != bus || pdu == NULL_PTR ||
-        pdu->SduDataPtr == NULL_PTR) {
+    if ((LSduR_State != LSDUR_ONLINE) || (id >= LSDUR_NM_ROUTE_COUNT) ||
+        (LSduR_NmRoutes[id].Bus != bus) || (pdu == NULL_PTR) ||
+        (pdu->SduDataPtr == NULL_PTR)) {
         return E_NOT_OK;
     }
     return CanIf_Transmit(LSduR_NmRoutes[id].CanIfTxId, pdu);
@@ -90,7 +90,7 @@ Std_ReturnType LSduR_PduRTransmit(PduIdType TxPduId,
         LSDUR_STOP_OR_RETURN(PDUR_MODULE_ID, LSDUR_SID_TRANSMIT,
                              LSDUR_E_PDU_ID_INVALID, E_NOT_OK);
     }
-    if (PduInfoPtr == NULL_PTR || PduInfoPtr->SduDataPtr == NULL_PTR) {
+    if ((PduInfoPtr == NULL_PTR) || (PduInfoPtr->SduDataPtr == NULL_PTR)) {
         LSDUR_STOP_OR_RETURN(PDUR_MODULE_ID, LSDUR_SID_TRANSMIT,
                              LSDUR_E_PARAM_POINTER, E_NOT_OK);
     }
