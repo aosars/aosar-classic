@@ -261,7 +261,8 @@ static uint8 Com_CommitTxGroup(Com_SignalGroupIdType id, uint8 service,
     SchM_Enter_Com_TxIPdu();
     if (arrayAccess && data != NULL_PTR) {
         /* Include all padding, without repacking fields (SWS_Com_00846). */
-        memcpy(&target->Data[group->ArrayStart], data, group->ArrayLength);
+        (void)memcpy(&target->Data[group->ArrayStart], data,
+                     group->ArrayLength);
     } else if (service == COM_SID_INVALIDATE_SIGNAL_GROUP) {
         boolean changed = FALSE;
         for (uint32 i = 0u; i < group->SignalCount; ++i) {

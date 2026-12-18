@@ -115,7 +115,7 @@ static void OsekNm_Join(PduIdType id)
     channel->SleepOffered = FALSE;
     channel->InFlight = 0u;
     if (waking) {
-        memset(channel->RingData, 0, sizeof(channel->RingData));
+        (void)memset(channel->RingData, 0, sizeof(channel->RingData));
         Nm_NetworkMode(Nm_Channels[id].Network);
     }
 }
@@ -231,7 +231,7 @@ void OsekNm_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
         return;
     }
     channel->PeerReady = sleep;
-    memcpy(channel->RingData, &data[2], sizeof(channel->RingData));
+    (void)memcpy(channel->RingData, &data[2], sizeof(channel->RingData));
     channel->Next = OSEKNM_RING;
     channel->Delay = cfg->Timing.Osek.Typical;
 }
@@ -281,7 +281,7 @@ static void OsekNm_SendNext(PduIdType id)
     data[1] = kind;
     if (kind == OSEKNM_RING) {
         data[0] = cfg->Timing.Osek.PeerId;
-        memcpy(&data[2], channel->RingData, sizeof(channel->RingData));
+        (void)memcpy(&data[2], channel->RingData, sizeof(channel->RingData));
         if (!channel->Requested && channel->PeerReady &&
             channel->SleepOffered) {
             data[1] |= OSEKNM_SLEEP_ACK;

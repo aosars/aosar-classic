@@ -46,6 +46,28 @@
 [RX-03](../docs/rx-contract.zh-CN.md#rx-03-输入缓冲区复用)在各跳验证 8 字节。
 偏差需说明原因、影响、替代方案、结论和复查条件。
 
+### 缓冲区边界（MISRA C:2025 R21.17）
+
+以下验证适用于 `host-three` 配置。
+
+- **Com 信号**　`Com_ReserveArray` 按 I-PDU 剩余空间校验字段。
+  `Com_RxFieldFits` 先检查接收前缀，再计算尾部长度。`Com_CopyArray` 跳过零长度传输，
+  对省略的数据补零。`Com_ArraysEqual` 仅在等长且非空时比较内容。
+  `Com_ValidateRxIPdu` 按剩余容量校验 `Com_RxStorageBytes` 计算的占用量，
+  包括延迟接收数组和序列化信号组的已发布区和待发布区。
+  [`com_groups`](../tests/acceptance/test_com_groups.c) 覆盖定长数组、
+  0–63 字节动态尾部，以及动态读取和 `Com_TriggerTransmit` 输出容量不足的情况。
+  [`com_rx_timeout`](../tests/acceptance/test_com_rx_timeout.c) 验证无效值和替代值。
+- **Com 信号组**　`Com_ValidateArrayLayout` 校验序列化范围。接收时所有成员都须完整。
+  `com_groups` 验证 64 字节 CAN FD 帧内的 62 字节区间、输入复用、延迟发布和输出两端哨兵。
+- **NM**　两种协议均要求接收长度为 8 字节。
+  [`network_management`](../tests/integration/test_nm.c) 核对
+  `Nm_GetPduData` 输出的全部 8 字节和两端哨兵，以及 OsekNm 转发和唤醒复位后的
+  全部 6 字节环数据。
+
+驱动须保证声明的字节数可读。调用方须按声明容量或配置的固定长度提供缓冲区，
+并保证其在调用期间有效。每套目标绑定均需重新验证这些前提。
+
 ### Com 命名偏差（MISRA C:2025 D4.5）
 
 [`Com.h`][com] 保留 AUTOSAR CP R26-11 规定的状态值 `COM_INIT`

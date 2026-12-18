@@ -284,7 +284,7 @@ static void Com_LoadRxGroup(const Com_SignalGroupConfigType *group, uint8 *dest,
         Com_WriteField(&image, &Com_RxSignalConfigs[id], value.Scalar,
                        value.Array);
     }
-    memcpy(dest, &image.Data[group->ArrayStart], group->ArrayLength);
+    (void)memcpy(dest, &image.Data[group->ArrayStart], group->ArrayLength);
 }
 #endif /* COM_RX_SIGNAL_GROUP_COUNT > COM_RX_SHADOW_COUNT */
 
@@ -642,7 +642,8 @@ static void Com_StoreRxMembers(const Com_SignalIdType *members, uint32 count,
 #else
         (void)replace;
 #endif /* (COM_RX_INVALID) == STD_ON */
-        memcpy(dest, &pdu->SduDataPtr[array->ArrayStart], array->ArrayLength);
+        (void)memcpy(dest, &pdu->SduDataPtr[array->ArrayStart],
+                     array->ArrayLength);
         return;
     }
 #else
@@ -824,8 +825,8 @@ uint8 Com_ReceiveSignalGroupArray(Com_SignalGroupIdType SignalGroupId,
             &Com_RxSignalGroups[SignalGroupId];
         SchM_Enter_Com_RxSignal();
         const uint8 status = Com_RxStatus(Com_RxSignalRefs[group->FirstRef]);
-        memcpy(SignalGroupArrayPtr, Com_RxGroupData(group, FALSE),
-               group->ArrayLength);
+        (void)memcpy(SignalGroupArrayPtr, Com_RxGroupData(group, FALSE),
+                     group->ArrayLength);
         SchM_Exit_Com_RxSignal();
         return status;
     }
@@ -897,7 +898,7 @@ static uint8 Com_ReadSignal(Com_SignalIdType id, void *data, uint32 *length,
 #else
             const uint8 *bytes = &Com_RxArrays[source->Array.Offset];
 #endif /* COM_RX_SHADOW_COUNT > 0u */
-            memcpy(dest, bytes, size);
+            (void)memcpy(dest, bytes, size);
         }
         SchM_Exit_Com_RxSignal();
         return status;
@@ -1044,8 +1045,8 @@ static void Com_PublishDeferredRx(void)
 #if COM_RX_SIGNAL_GROUP_COUNT > COM_RX_SHADOW_COUNT
             const Com_SignalGroupConfigType *group = Com_RxArrayGroup(id);
             if (group != NULL_PTR) {
-                memcpy(Com_RxGroupData(group, FALSE),
-                       Com_RxGroupData(group, TRUE), group->ArrayLength);
+                (void)memcpy(Com_RxGroupData(group, FALSE),
+                             Com_RxGroupData(group, TRUE), group->ArrayLength);
                 continue;
             }
 #endif /* COM_RX_SIGNAL_GROUP_COUNT > COM_RX_SHADOW_COUNT */
@@ -1060,8 +1061,9 @@ static void Com_PublishDeferredRx(void)
                 const uint32 offset = Com_RxSignals[id].Array.Offset;
                 const uint32 length = sample->Value.Length;
                 if (length != 0u) {
-                    memmove(&Com_RxArrays[offset],
-                            &Com_RxArrays[offset + array->Length], length);
+                    (void)memmove(&Com_RxArrays[offset],
+                                  &Com_RxArrays[offset + array->Length],
+                                  length);
                 }
                 Com_RxSignals[id].Array.Length = length;
             }

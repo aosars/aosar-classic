@@ -57,6 +57,34 @@ validation. [RX-03](../docs/rx-contract.md#rx-03-input-reuse) checks eight bytes
 at each hop. For deviations record the rationale, impact, alternatives,
 decision and review trigger.
 
+### Buffer bounds (MISRA C:2025 R21.17)
+
+The following checks apply to the `host-three` ECU.
+
+- **Com signals.** `Com_ReserveArray` checks the field against the remaining
+  I-PDU space. `Com_RxFieldFits` checks the received prefix before deriving
+  the tail length. `Com_CopyArray` skips zero-length transfers and zero-fills
+  omitted data. `Com_ArraysEqual` compares only equal, nonzero lengths.
+  `Com_ValidateRxIPdu` checks the storage calculated by `Com_RxStorageBytes`
+  against the remaining capacity, including both copies of deferred arrays
+  and serialized groups. [`com_groups`](../tests/acceptance/test_com_groups.c)
+  exercises fixed arrays, dynamic tails of 0–63 bytes and short output buffers
+  for dynamic reads and `Com_TriggerTransmit`.
+  [`com_rx_timeout`](../tests/acceptance/test_com_rx_timeout.c) checks
+  invalid and substitute values.
+- **Com groups.** `Com_ValidateArrayLayout` bounds the serialized span.
+  Reception requires all members to fit. `com_groups` checks the 62-byte
+  span in a 64-byte CAN FD frame, input reuse, deferred publication and
+  both output guards.
+- **NM.** Both protocols require eight received bytes.
+  [`network_management`](../tests/integration/test_nm.c)
+  checks all eight bytes and both output guards for `Nm_GetPduData`, and
+  the six OsekNm ring bytes after forwarding and wakeup reset.
+
+The driver must supply the advertised readable bytes. Callers must provide
+valid buffers of the declared capacity or configured fixed size throughout
+the call. Verify those obligations again for each target binding.
+
 ### Com naming deviation (MISRA C:2025 D4.5)
 
 [`Com.h`][com] retains the AUTOSAR CP R26-11 status `COM_INIT`

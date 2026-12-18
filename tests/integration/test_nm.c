@@ -25,8 +25,22 @@
 #include "host_det.h"
 #include "unity.h"
 
+#include <string.h>
+
 #define BODY   NmConf_NmChannelConfig_Body
 #define LEGACY NmConf_NmChannelConfig_Legacy
+
+/* Distinct nonzero bytes expose reordering and distinguish a cleared ring. */
+static const uint8 received_payload[6] = { 0xA5u, 0x39u, 0xC7u,
+                                           0x52u, 0x8Bu, 0xE4u };
+#if (NM_BUSNM_CANNM_ENABLED) == STD_ON
+/* CanNm sends 0xFF in each user byte, independent of received data. */
+static const uint8 cannm_fill[6] = { 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu };
+#endif /* (NM_BUSNM_CANNM_ENABLED) == STD_ON */
+#if (NM_BUSNM_OSEKNM_ENABLED) == STD_ON
+/* OsekNm clears the ring on wakeup and sends empty non-ring payloads. */
+static const uint8 cleared_payload[6] = { 0u };
+#endif /* (NM_BUSNM_OSEKNM_ENABLED) == STD_ON */
 
 static host_can_device device = { CANIF_CONTROLLER_ID, CANIF_HRH_COUNT };
 static unsigned wakeups;
@@ -91,7 +105,8 @@ static void expect_state(NetworkHandleType network, Nm_StateType expected,
 
 static void receive(Can_IdType source, uint8 first, uint8 opcode)
 {
-    uint8 data[8] = { first, opcode, 0xA5u };
+    uint8 data[8] = { [0] = first, [1] = opcode };
+    (void)memcpy(&data[2], received_payload, sizeof(received_payload));
     const host_can_frame frame = { { source, 0u, CANIF_CONTROLLER_ID },
                                    HOST_CAN_STANDARD_DATA,
                                    8u,
@@ -100,7 +115,8 @@ static void receive(Can_IdType source, uint8 first, uint8 opcode)
     TEST_ASSERT_TRUE(host_rx_inject(&frame));
 }
 
-static void complete(Can_IdType id, uint8 first, uint8 opcode, uint8 data)
+static void complete(Can_IdType id, uint8 first, uint8 opcode,
+                     const uint8 expected[6])
 {
     Aosar_HostCanFrameType frame;
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
@@ -108,7 +124,7 @@ static void complete(Can_IdType id, uint8 first, uint8 opcode, uint8 data)
     TEST_ASSERT_EQUAL_UINT8(8u, frame.Length);
     TEST_ASSERT_EQUAL_HEX8(first, frame.Data[0]);
     TEST_ASSERT_EQUAL_HEX8(opcode, frame.Data[1]);
-    TEST_ASSERT_EQUAL_HEX8(data, frame.Data[2]);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, &frame.Data[2], 6u);
 }
 
 static void tick(void (*run)(void), unsigned count)
@@ -132,9 +148,9 @@ static void test_autosar_sleep_and_wakeup(void)
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Nm_PassiveStartUp(BODY));
     expect_state(BODY, NM_STATE_REPEAT_MESSAGE, NM_MODE_NETWORK);
     CanNm_MainFunction();
-    complete(0x511u, 0x11u, 0u, 0xFFu);
+    complete(0x511u, 0x11u, 0u, cannm_fill);
     tick(CanNm_MainFunction, 2u);
-    complete(0x511u, 0x11u, 0u, 0xFFu);
+    complete(0x511u, 0x11u, 0u, cannm_fill);
     CanNm_MainFunction();
     expect_state(BODY, NM_STATE_READY_SLEEP, NM_MODE_NETWORK);
     tick(CanNm_MainFunction, 4u);
@@ -153,31 +169,38 @@ static void test_autosar_sleep_and_wakeup(void)
 
 static void test_autosar_node_detection(void)
 {
-    uint8 data[8] = { 0xFFu };
+    /* Guard both ends of the eight-byte output passed through Nm. */
+    uint8 data[10];
     uint8 node;
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Nm_GetPduData(BODY, data));
-    TEST_ASSERT_EQUAL_UINT8(0xFFu, data[0]);
+    (void)memset(data, 0xCC, sizeof(data));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Nm_GetPduData(BODY, &data[1]));
+    TEST_ASSERT_EACH_EQUAL_HEX8(0xCCu, data, sizeof(data));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Nm_GetLocalNodeIdentifier(BODY, &node));
     TEST_ASSERT_EQUAL_HEX8(0x11u, node);
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Nm_RepeatMessageRequest(BODY));
     receive(0x512u, 0x12u, 0u);
-    TEST_ASSERT_EQUAL_UINT8(E_OK, Nm_GetPduData(BODY, data));
-    TEST_ASSERT_EQUAL_HEX8(0xA5u, data[2]);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Nm_GetPduData(BODY, &data[1]));
+    TEST_ASSERT_EQUAL_HEX8(0xCCu, data[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x12u, data[1]);
+    TEST_ASSERT_EQUAL_HEX8(0u, data[2]);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(received_payload, &data[3],
+                                 sizeof(received_payload));
+    TEST_ASSERT_EQUAL_HEX8(0xCCu, data[9]);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Nm_GetNodeIdentifier(BODY, &node));
     TEST_ASSERT_EQUAL_HEX8(0x12u, node);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Nm_PassiveStartUp(BODY));
     tick(CanNm_MainFunction, 4u);
-    complete(0x511u, 0x11u, 0u, 0xFFu);
+    complete(0x511u, 0x11u, 0u, cannm_fill);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Nm_RepeatMessageRequest(BODY));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Nm_RepeatMessageRequest(BODY));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Nm_NetworkRequest(BODY));
     tick(CanNm_MainFunction, 4u);
-    complete(0x511u, 0x11u, 1u, 0xFFu);
+    complete(0x511u, 0x11u, 1u, cannm_fill);
     CanNm_MainFunction();
-    complete(0x511u, 0x11u, 0u, 0xFFu);
+    complete(0x511u, 0x11u, 0u, cannm_fill);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Nm_RepeatMessageRequest(BODY));
     CanNm_MainFunction();
-    complete(0x511u, 0x11u, 1u, 0xFFu);
+    complete(0x511u, 0x11u, 1u, cannm_fill);
 }
 
 static void test_autosar_timeout_and_repeat_bit(void)
@@ -196,7 +219,7 @@ static void test_autosar_timeout_and_repeat_bit(void)
     TEST_ASSERT_EQUAL_UINT(1u, host_det_count());
     TEST_ASSERT_EQUAL_UINT8(CANNM_E_NETWORK_TIMEOUT,
                             host_det_get(0u)->error_id);
-    complete(0x511u, 0x11u, 0u, 0xFFu);
+    complete(0x511u, 0x11u, 0u, cannm_fill);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Nm_NetworkRelease(BODY));
     expect_state(BODY, NM_STATE_READY_SLEEP, NM_MODE_NETWORK);
     receive(0x512u, 0x12u, 1u);
@@ -209,26 +232,26 @@ static void test_osek_ring_sleep_handshake(void)
 {
     TEST_ASSERT_EQUAL_UINT8(E_OK, Nm_NetworkRequest(LEGACY));
     OsekNm_MainFunction();
-    complete(0x621u, 0u, 0x01u, 0u);
+    complete(0x621u, 0u, 0x01u, cleared_payload);
     receive(0x622u, 0x21u, 0x02u);
     tick(OsekNm_MainFunction, 2u);
-    complete(0x621u, 0x22u, 0x02u, 0xA5u);
+    complete(0x621u, 0x22u, 0x02u, received_payload);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Nm_NetworkRelease(LEGACY));
     receive(0x622u, 0x21u, 0x12u);
     tick(OsekNm_MainFunction, 2u);
-    complete(0x621u, 0x22u, 0x12u, 0xA5u);
+    complete(0x621u, 0x22u, 0x12u, received_payload);
     receive(0x622u, 0x21u, 0x12u);
     tick(OsekNm_MainFunction, 2u);
     expect_state(LEGACY, NM_STATE_READY_SLEEP, NM_MODE_NETWORK);
     receive(0x622u, 0u, 0x01u);
-    complete(0x621u, 0x22u, 0x32u, 0xA5u);
+    complete(0x621u, 0x22u, 0x32u, received_payload);
     expect_state(LEGACY, NM_STATE_READY_SLEEP, NM_MODE_NETWORK);
     receive(0x622u, 0x21u, 0x12u);
     tick(OsekNm_MainFunction, 2u);
-    complete(0x621u, 0x22u, 0x12u, 0xA5u);
+    complete(0x621u, 0x22u, 0x12u, received_payload);
     receive(0x622u, 0x21u, 0x12u);
     tick(OsekNm_MainFunction, 2u);
-    complete(0x621u, 0x22u, 0x32u, 0xA5u);
+    complete(0x621u, 0x22u, 0x32u, received_payload);
     expect_state(LEGACY, NM_STATE_PREPARE_BUS_SLEEP, NM_MODE_PREPARE_BUS_SLEEP);
     tick(OsekNm_MainFunction, 3u);
     expect_state(LEGACY, NM_STATE_BUS_SLEEP, NM_MODE_BUS_SLEEP);
@@ -238,9 +261,9 @@ static void test_osek_ring_sleep_handshake(void)
     TEST_ASSERT_EQUAL_UINT(1u, wakeups);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Nm_PassiveStartUp(LEGACY));
     OsekNm_MainFunction();
-    complete(0x621u, 0u, 0x01u, 0u);
+    complete(0x621u, 0u, 0x01u, cleared_payload);
     tick(OsekNm_MainFunction, 2u);
-    complete(0x621u, 0x22u, 0x12u, 0u);
+    complete(0x621u, 0x22u, 0x12u, cleared_payload);
     TEST_ASSERT_EQUAL_UINT8(LEGACY, notified);
 }
 
@@ -249,9 +272,9 @@ static void test_osek_missing_token_and_rejoin(void)
     TEST_ASSERT_EQUAL_UINT8(E_OK, Nm_NetworkRequest(LEGACY));
     OsekNm_MainFunction();
     for (unsigned i = 0u; i < 2u; ++i) {
-        complete(0x621u, 0u, 0x01u, 0u);
+        complete(0x621u, 0u, 0x01u, cleared_payload);
         tick(OsekNm_MainFunction, 2u);
-        complete(0x621u, 0x22u, 0x02u, 0u);
+        complete(0x621u, 0x22u, 0x02u, cleared_payload);
         tick(OsekNm_MainFunction, 5u);
     }
     expect_state(LEGACY, NM_STATE_OFFLINE, NM_MODE_NETWORK);
@@ -259,24 +282,24 @@ static void test_osek_missing_token_and_rejoin(void)
     Aosar_HostCanFrameType frame;
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
     OsekNm_MainFunction();
-    complete(0x621u, 0u, 0x04u, 0u);
+    complete(0x621u, 0u, 0x04u, cleared_payload);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Nm_NetworkRelease(LEGACY));
     tick(OsekNm_MainFunction, 8u);
-    complete(0x621u, 0u, 0x14u, 0u);
+    complete(0x621u, 0u, 0x14u, cleared_payload);
     tick(OsekNm_MainFunction, 4u);
     expect_state(LEGACY, NM_STATE_OFFLINE, NM_MODE_NETWORK);
     receive(0x622u, 0u, 0x04u);
     OsekNm_MainFunction();
     expect_state(LEGACY, NM_STATE_OFFLINE, NM_MODE_NETWORK);
     tick(OsekNm_MainFunction, 7u);
-    complete(0x621u, 0u, 0x14u, 0u);
+    complete(0x621u, 0u, 0x14u, cleared_payload);
     tick(OsekNm_MainFunction, 5u);
     expect_state(LEGACY, NM_STATE_PREPARE_BUS_SLEEP, NM_MODE_PREPARE_BUS_SLEEP);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Nm_NetworkRequest(LEGACY));
     receive(0x622u, 0u, 0x01u);
     expect_state(LEGACY, NM_STATE_NORMAL_OPERATION, NM_MODE_NETWORK);
     OsekNm_MainFunction();
-    complete(0x621u, 0u, 0x01u, 0u);
+    complete(0x621u, 0u, 0x01u, cleared_payload);
 }
 #endif /* (NM_BUSNM_OSEKNM_ENABLED) == STD_ON */
 
@@ -289,7 +312,7 @@ static void test_stop_retries_alive_and_preserves_a_deadline(void)
     TEST_ASSERT_TRUE(host_comm_recover_controller());
     TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetPduMode(0u, CANIF_ONLINE));
     OsekNm_MainFunction();
-    complete(0x621u, 0u, 0x01u, 0u);
+    complete(0x621u, 0u, 0x01u, cleared_payload);
 
     TEST_ASSERT_EQUAL_UINT8(E_OK, Nm_NetworkRequest(BODY));
     CanNm_MainFunction();
@@ -325,9 +348,9 @@ static void test_networks_share_mailbox_without_sharing_state(void)
     TEST_ASSERT_EQUAL_UINT8(E_OK, Nm_NetworkRequest(LEGACY));
     CanNm_MainFunction();
     OsekNm_MainFunction();
-    complete(0x511u, 0x11u, 0u, 0xFFu);
+    complete(0x511u, 0x11u, 0u, cannm_fill);
     OsekNm_MainFunction();
-    complete(0x621u, 0u, 0x01u, 0u);
+    complete(0x621u, 0u, 0x01u, cleared_payload);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Nm_NetworkRelease(LEGACY));
     expect_state(LEGACY, NM_STATE_READY_SLEEP, NM_MODE_NETWORK);
     expect_state(BODY, NM_STATE_REPEAT_MESSAGE, NM_MODE_NETWORK);
