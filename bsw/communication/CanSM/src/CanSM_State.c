@@ -135,7 +135,7 @@ static boolean CanSM_ReachMode(CanSM_ControllerType *controller,
     return request->Accepted && controller->Mode == target;
 }
 
-static boolean CanSM_ReachAll(CanSM_NetworkType *net,
+static boolean CanSM_ReachAll(const CanSM_NetworkType *net,
                               Can_ControllerStateType target)
 {
     boolean complete = TRUE;
@@ -201,7 +201,8 @@ static void CanSM_BlockTx(CanSM_ControllerType *controller)
         CanIf_SetPduMode(controller->Id, CANIF_TX_OFFLINE) != E_OK;
 }
 
-static boolean CanSM_SetPdus(CanSM_NetworkType *net, CanIf_PduModeType mode)
+static boolean CanSM_SetPdus(const CanSM_NetworkType *net,
+                             CanIf_PduModeType mode)
 {
     boolean complete = TRUE;
     const uint32 count = net->Config->ControllerCount;
@@ -229,7 +230,7 @@ static boolean CanSM_SetPdus(CanSM_NetworkType *net, CanIf_PduModeType mode)
     return complete;
 }
 
-static void CanSM_BlockRunning(CanSM_NetworkType *net)
+static void CanSM_BlockRunning(const CanSM_NetworkType *net)
 {
 #ifdef CANSM_TX_DRAIN
     /* Hold new writes without suppressing a pending confirmation if the

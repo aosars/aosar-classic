@@ -57,6 +57,13 @@ validation. [RX-03](../docs/rx-contract.md#rx-03-input-reuse) checks eight bytes
 at each hop. For deviations record the rationale, impact, alternatives,
 decision and review trigger.
 
+### Com naming deviation (MISRA C:2025 D4.5)
+
+[`Com.h`][com] retains the AUTOSAR CP R26-11 status `COM_INIT`
+(`SWS_Com_00819`) and service `Com_Init` (`SWS_Com_00432`). The names differ
+only in case, but renaming either would break existing callers. Review this
+exception when the AUTOSAR baseline or the public Com interface changes.
+
 [canif]: communication/CanIf/include/CanIf.h
 [canif-cfg]: communication/CanIf/config/CanIf_RxConfig.h
 [lsdur]: communication/LSduR/include/LSduR.h

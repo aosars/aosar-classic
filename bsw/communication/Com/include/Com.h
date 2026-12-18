@@ -51,6 +51,8 @@ typedef uint16 Com_SignalGroupIdType;
  */
 typedef uint16 Com_IpduGroupIdType;
 
+/* MISRA C:2025 D4.5 deviation. AUTOSAR specifies both the COM_INIT
+ * status and the Com_Init service. Renaming either would break callers. */
 /**
  * @brief Availability of the Com services.
  * @see SWS_Com_00819
