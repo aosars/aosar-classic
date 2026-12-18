@@ -256,7 +256,7 @@ int main(void)
         network->ControllerCount != 1u ||
         CanSM_ControllerIds[0] != CANIF_CONTROLLER_ID ||
         (network->BorTxConfirmationPolling &&
-         CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT != STD_ON)) {
+         (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) != STD_ON)) {
         fputs("Invalid CanSM host binding\n", stderr);
         return EXIT_FAILURE;
     }

@@ -16,16 +16,22 @@
 
 /* Terminate through Det or return from the service. Use side-effect-free
  * arguments: only the selected path is evaluated. */
-#if PDUR_DEV_ERROR_DETECT == STD_ON
+#if (PDUR_DEV_ERROR_DETECT) == STD_ON
 #include "Det.h" /* IWYU pragma: export */
+_Static_assert((PDUR_DEV_ERROR_DETECT) == STD_ON,
+               "Invalid PDUR_DEV_ERROR_DETECT");
 #define PDUR_STOP_OR_RETURN_VOID(instance, api, error) \
     ((void)Det_ReportError(PDUR_MODULE_ID, (instance), (api), (error)))
 #define PDUR_STOP_OR_RETURN(instance, api, error, value) \
     return Det_ReportError(PDUR_MODULE_ID, (instance), (api), (error))
-#else
+#elif (PDUR_DEV_ERROR_DETECT) == STD_OFF
+_Static_assert((PDUR_DEV_ERROR_DETECT) == STD_OFF,
+               "Invalid PDUR_DEV_ERROR_DETECT");
 #define PDUR_STOP_OR_RETURN_VOID(instance, api, error)   return
 #define PDUR_STOP_OR_RETURN(instance, api, error, value) return (value)
-#endif /* PDUR_DEV_ERROR_DETECT == STD_ON */
+#else
+#error "Invalid PDUR_DEV_ERROR_DETECT"
+#endif /* (PDUR_DEV_ERROR_DETECT) == STD_ON */
 
 /** @brief Set once by serial startup and read by all routing services. */
 extern PduR_StateType PduR_State;

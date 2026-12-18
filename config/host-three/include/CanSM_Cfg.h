@@ -45,10 +45,10 @@
 #ifndef CANSM_TRCV_SUPPORT
 #define CANSM_TRCV_SUPPORT STD_OFF
 #endif /* !defined(CANSM_TRCV_SUPPORT) */
-#if CANSM_TRCV_SUPPORT == STD_ON
+#if (CANSM_TRCV_SUPPORT) == STD_ON
 #define CANSM_TRCV_HEADER "Aosar_HostCanPn.h"
 #define CANSM_TRCV_ID     1u
-#endif /* CANSM_TRCV_SUPPORT == STD_ON */
+#endif /* (CANSM_TRCV_SUPPORT) == STD_ON */
 
 /** @brief No Dem event is bound on the single physical host network. */
 #define CANSM_DEM_SUPPORT      STD_OFF

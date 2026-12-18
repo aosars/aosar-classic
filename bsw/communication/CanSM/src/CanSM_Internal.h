@@ -17,16 +17,22 @@
 
 /* Terminate through Det or return from the service. Use side-effect-free
  * arguments: only the selected path is evaluated. */
-#if CANSM_DEV_ERROR_DETECT == STD_ON
+#if (CANSM_DEV_ERROR_DETECT) == STD_ON
 #include "Det.h"
+_Static_assert((CANSM_DEV_ERROR_DETECT) == STD_ON,
+               "Invalid CANSM_DEV_ERROR_DETECT");
 #define CANSM_STOP_OR_RETURN_VOID(api, error) \
     ((void)Det_ReportError(CANSM_MODULE_ID, 0u, (api), (error)))
 #define CANSM_STOP_OR_RETURN(api, error, value) \
     return Det_ReportError(CANSM_MODULE_ID, 0u, (api), (error))
-#else
+#elif (CANSM_DEV_ERROR_DETECT) == STD_OFF
+_Static_assert((CANSM_DEV_ERROR_DETECT) == STD_OFF,
+               "Invalid CANSM_DEV_ERROR_DETECT");
 #define CANSM_STOP_OR_RETURN_VOID(api, error)   return
 #define CANSM_STOP_OR_RETURN(api, error, value) return (value)
-#endif /* CANSM_DEV_ERROR_DETECT == STD_ON */
+#else
+#error "Invalid CANSM_DEV_ERROR_DETECT"
+#endif /* (CANSM_DEV_ERROR_DETECT) == STD_ON */
 
 /** @brief Controller steps within the host network transitions. */
 typedef enum
@@ -83,9 +89,9 @@ typedef struct
     Can_ControllerStateType Mode; /**< Last indicated controller mode. */
     CanSM_RequestType Request;    /**< Retry state for this controller. */
     boolean TxBlockPending; /**< Retry a rejected Tx block until stopped. */
-#if CANSM_TRCV_SUPPORT == STD_ON
+#if (CANSM_TRCV_SUPPORT) == STD_ON
     uint16 SleepAttempts; /**< Missing sleep indications across PN cycles. */
-#endif                    /* CANSM_TRCV_SUPPORT == STD_ON */
+#endif                    /* (CANSM_TRCV_SUPPORT) == STD_ON */
 } CanSM_ControllerType;
 
 /** @brief Network state with an exclusive slice of the controller array. */
@@ -97,18 +103,18 @@ typedef struct
     CanSM_WakeupType Wake;             /**< Wakeup validation progress. */
     ComM_ModeType Current;   /**< Communication mode exposed to ComM. */
     ComM_ModeType Requested; /**< Latest mode requested by ComM. */
-#if CANSM_SET_BAUDRATE_API == STD_ON
+#if (CANSM_SET_BAUDRATE_API) == STD_ON
     boolean BaudPending;    /**< A new profile awaits processing. */
     boolean BaudUnresolved; /**< All controllers must agree before restart. */
     uint16 BaudRetryTicks;  /**< Ticks before retrying a profile. */
     uint16 BaudRequest;     /**< Latest request awaiting stable Full. */
     uint16 BaudTarget; /**< Retained across asynchronous stop indications. */
-#endif                 /* CANSM_SET_BAUDRATE_API == STD_ON */
+#endif                 /* (CANSM_SET_BAUDRATE_API) == STD_ON */
     boolean TxTimeout; /**< Latched only in NO_BUS_OFF. */
-#if CANSM_TRCV_SUPPORT == STD_ON
+#if (CANSM_TRCV_SUPPORT) == STD_ON
     CanSM_RequestType TrcvRequest;  /**< Transceiver retry state. */
     boolean TrcvIndicated;          /**< Expected indication received. */
-#endif                              /* CANSM_TRCV_SUPPORT == STD_ON */
+#endif                              /* (CANSM_TRCV_SUPPORT) == STD_ON */
     boolean NoComIndicationPending; /**< Explicit No request. */
     boolean Ready;        /**< Set only on completion of the first shutdown. */
     boolean BusOff;       /**< Latched by CanIf until the next main function. */
@@ -133,10 +139,10 @@ static inline boolean CanSM_ShuttingDown(CanSM_PhaseType phase)
     return phase >= CANSM_CLEAR_WUF && phase <= CANSM_CHECK_TIMEOUT;
 }
 
-#if CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+#if (CANSM_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
 /** @brief Serial ECU-wide request, reset to active by CanSM_Init. */
 extern boolean CanSM_EcuPassive;
-#endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
+#endif /* (CANSM_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
 /* The serial host task owns the network and controller state. Init
  * binds the zeroed state to the tables. DeInit clears the networks. */
 extern CanSM_NetworkType CanSM_Networks[CANSM_NETWORK_COUNT];

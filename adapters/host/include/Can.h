@@ -31,7 +31,7 @@ void Can_Init(const Can_ConfigType *Config);
  */
 void Can_DeInit(void);
 
-#if CAN_SET_BAUDRATE_API == STD_ON
+#if (CAN_SET_BAUDRATE_API) == STD_ON
 /**
  * @brief Select a nominal and FD data rate on the host controller.
  * @param[in] Controller Configured host controller.
@@ -42,7 +42,7 @@ void Can_DeInit(void);
  * @see SWS_CAN_00491, SWS_Can_00256, SWS_Can_00260
  */
 Std_ReturnType Can_SetBaudrate(uint8 Controller, uint16 BaudRateConfigID);
-#endif /* CAN_SET_BAUDRATE_API == STD_ON */
+#endif /* (CAN_SET_BAUDRATE_API) == STD_ON */
 
 /**
  * @brief Request a controller transition on the serial host.

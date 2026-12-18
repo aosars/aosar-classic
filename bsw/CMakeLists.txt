@@ -11,11 +11,12 @@ function(aosar_configure_c11 target)
         C_STANDARD_REQUIRED ON
         C_EXTENSIONS OFF
     )
+    # Undefined names in #if must not silently select the disabled path.
     if(MSVC)
-        target_compile_options(${target} PRIVATE /W4 /WX)
+        target_compile_options(${target} PRIVATE /W4 /WX /we4668)
     elseif(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(${target} PRIVATE
-            -Wall -Wextra -Wpedantic -Werror
+            -Wall -Wextra -Wpedantic -Wundef -Werror
         )
     endif()
 endfunction()

@@ -16,16 +16,22 @@
 
 /* Terminate through Det or return from the service. Use side-effect-free
  * arguments: only the selected path is evaluated. */
-#if LSDUR_DEV_ERROR_DETECT == STD_ON
+#if (LSDUR_DEV_ERROR_DETECT) == STD_ON
 #include "Det.h" /* IWYU pragma: export */
+_Static_assert((LSDUR_DEV_ERROR_DETECT) == STD_ON,
+               "Invalid LSDUR_DEV_ERROR_DETECT");
 #define LSDUR_STOP_OR_RETURN_VOID(instance, api, error) \
     ((void)Det_ReportError(LSDUR_MODULE_ID, (instance), (api), (error)))
 #define LSDUR_STOP_OR_RETURN(instance, api, error, value) \
     return Det_ReportError(LSDUR_MODULE_ID, (instance), (api), (error))
-#else
+#elif (LSDUR_DEV_ERROR_DETECT) == STD_OFF
+_Static_assert((LSDUR_DEV_ERROR_DETECT) == STD_OFF,
+               "Invalid LSDUR_DEV_ERROR_DETECT");
 #define LSDUR_STOP_OR_RETURN_VOID(instance, api, error)   return
 #define LSDUR_STOP_OR_RETURN(instance, api, error, value) return (value)
-#endif /* LSDUR_DEV_ERROR_DETECT == STD_ON */
+#else
+#error "Invalid LSDUR_DEV_ERROR_DETECT"
+#endif /* (LSDUR_DEV_ERROR_DETECT) == STD_ON */
 
 /** @brief Set once by serial startup and read by all routing services. */
 extern LSduR_StateType LSduR_State;

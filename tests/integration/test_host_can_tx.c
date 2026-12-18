@@ -169,7 +169,7 @@ static void check_modes(Can_ControllerStateType expected,
     TEST_ASSERT_EQUAL_INT(expected_pdu, pdu_mode);
 }
 
-#if CAN_SET_BAUDRATE_API == STD_ON
+#if (CAN_SET_BAUDRATE_API) == STD_ON
 static void test_stopped_controller_accepts_all_baud_profiles(void)
 {
     const uint8 id = CANIF_CONTROLLER_ID;
@@ -191,7 +191,7 @@ static void test_stopped_controller_accepts_all_baud_profiles(void)
     TEST_ASSERT_EQUAL_UINT16(CAN_BAUDRATE_CONFIG_COUNT - 1u,
                              frame.BaudRateConfigID);
 }
-#endif /* CAN_SET_BAUDRATE_API == STD_ON */
+#endif /* (CAN_SET_BAUDRATE_API) == STD_ON */
 
 static void test_logical_sleep_requires_stop_before_start(void)
 {
@@ -258,9 +258,9 @@ int main(void)
     RUN_TEST(test_busy_preserves_the_borrowed_frame_copy);
     RUN_TEST(test_rejection_leaves_mailbox_empty);
     RUN_TEST(test_fd_uses_the_next_wire_length_and_zero_padding);
-#if CAN_SET_BAUDRATE_API == STD_ON
+#if (CAN_SET_BAUDRATE_API) == STD_ON
     RUN_TEST(test_stopped_controller_accepts_all_baud_profiles);
-#endif /* CAN_SET_BAUDRATE_API == STD_ON */
+#endif /* (CAN_SET_BAUDRATE_API) == STD_ON */
     RUN_TEST(test_logical_sleep_requires_stop_before_start);
     RUN_TEST(test_stop_discards_pending_writes);
     return UNITY_END();

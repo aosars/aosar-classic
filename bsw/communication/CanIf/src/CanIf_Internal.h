@@ -17,16 +17,22 @@
 
 /* Terminate through Det or return from the service. Use side-effect-free
  * arguments: only the selected path is evaluated. */
-#if CANIF_DEV_ERROR_DETECT == STD_ON
+#if (CANIF_DEV_ERROR_DETECT) == STD_ON
 #include "Det.h" /* IWYU pragma: export */
+_Static_assert((CANIF_DEV_ERROR_DETECT) == STD_ON,
+               "Invalid CANIF_DEV_ERROR_DETECT");
 #define CANIF_STOP_OR_RETURN_VOID(api, error) \
     ((void)Det_ReportError(CANIF_MODULE_ID, 0u, (api), (error)))
 #define CANIF_STOP_OR_RETURN(api, error, value) \
     return Det_ReportError(CANIF_MODULE_ID, 0u, (api), (error))
-#else
+#elif (CANIF_DEV_ERROR_DETECT) == STD_OFF
+_Static_assert((CANIF_DEV_ERROR_DETECT) == STD_OFF,
+               "Invalid CANIF_DEV_ERROR_DETECT");
 #define CANIF_STOP_OR_RETURN_VOID(api, error)   return
 #define CANIF_STOP_OR_RETURN(api, error, value) return (value)
-#endif /* CANIF_DEV_ERROR_DETECT == STD_ON */
+#else
+#error "Invalid CANIF_DEV_ERROR_DETECT"
+#endif /* (CANIF_DEV_ERROR_DETECT) == STD_ON */
 
 /** @brief Upper confirmation callback bound to an accepted write. */
 typedef void (*CanIf_TxNotifyType)(PduIdType id, Std_ReturnType result);
@@ -37,9 +43,9 @@ typedef struct
     boolean Initialized; /**< Init completed for this channel. */
     Can_ControllerStateType ControllerMode; /**< Last controller state. */
     CanIf_PduModeType PduMode; /**< Current Rx and Tx permissions. */
-#if CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON
+#if (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON
     CanIf_NotifStatusType TxConfirmation; /**< Success latched for polling. */
-#endif /* CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON */
+#endif /* (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON */
 #if CANIF_TX_PDU_COUNT > 0u
     /* A callback exists only for an accepted request. Receive-only users
      * can link the channel without a transmit callback implementation. */
@@ -52,11 +58,11 @@ extern CanIf_ChannelType CanIf_Channel;
 /** @brief Both real and simulated transmission allow upper confirmations. */
 static inline boolean CanIf_TxEnabled(CanIf_PduModeType mode)
 {
-#if CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+#if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
     return mode == CANIF_ONLINE || mode == CANIF_TX_OFFLINE_ACTIVE;
 #else
     return mode == CANIF_ONLINE;
-#endif /* CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
+#endif /* (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
 }
 
 #if CANIF_TX_PDU_COUNT > 0u

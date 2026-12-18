@@ -28,9 +28,9 @@
 
 #include "PduR_LSduR.h"
 
-#if LSDUR_DEV_ERROR_DETECT == STD_ON
+#if (LSDUR_DEV_ERROR_DETECT) == STD_ON
 #include "CanIf.h"
-#endif /* LSDUR_DEV_ERROR_DETECT == STD_ON */
+#endif /* (LSDUR_DEV_ERROR_DETECT) == STD_ON */
 
 /** @name Service IDs used in LSduR development reports
  * @{ */

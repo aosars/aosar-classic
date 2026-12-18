@@ -36,6 +36,10 @@ bounds, even in cross builds. Only the indexed tables are linked.
 The handwritten LSduR and PduR maps check the count and each source bit
 at compile time. This host check supports up to 64 sources per map.
 
+Boolean switches must evaluate to the same `STD_ON` or `STD_OFF` value in
+the preprocessor and in C. Define derived switches using integer literals
+and defined macros. The preprocessor cannot resolve enum constants.
+
 Adding `Nm_Cfg.h` enables [network management](network-management.md).
 Reconfigure CMake after adding or removing it.
 

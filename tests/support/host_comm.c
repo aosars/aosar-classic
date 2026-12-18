@@ -74,13 +74,13 @@ host_comm_result host_comm_prepare(host_can_device *device,
         return HOST_COMM_DRIVER_BUSY;
     }
 
-#if COM_DEV_ERROR_DETECT == STD_ON
+#if (COM_DEV_ERROR_DETECT) == STD_ON
     /* Reject missing application bindings before a non-returning report. */
     if (!Com_ValidateCallbacks()) {
         Det_Init(NULL_PTR);
         return HOST_COMM_BAD_CONFIG;
     }
-#endif /* COM_DEV_ERROR_DETECT == STD_ON */
+#endif /* (COM_DEV_ERROR_DETECT) == STD_ON */
     if (!startup_complete) {
         PduR_Init(NULL_PTR);
         LSduR_Init(NULL_PTR);

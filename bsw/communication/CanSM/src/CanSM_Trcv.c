@@ -9,7 +9,7 @@
 #include "CanSM_Cfg.h"
 #include "Std_Types.h"
 
-#if CANSM_TRCV_SUPPORT == STD_ON
+#if (CANSM_TRCV_SUPPORT) == STD_ON
 #include "CanSM_CanIf.h"
 #include "CanSM_Internal.h"
 #include "CanSM_NetworkConfig.h"
@@ -113,4 +113,4 @@ void CanSM_ConfirmPnAvailability(uint8 TransceiverId)
 
 #define CANSM_STOP_SEC_CODE
 #include "CanSM_MemMap.h" /* IWYU pragma: keep */
-#endif                    /* CANSM_TRCV_SUPPORT == STD_ON */
+#endif                    /* (CANSM_TRCV_SUPPORT) == STD_ON */

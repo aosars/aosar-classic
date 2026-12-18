@@ -11,9 +11,9 @@
 
 #include "Com_Cfg.h"
 #include "Com_Config.h"
-#if COM_RX_FILTER == STD_ON || COM_TX_IPDU_COUNT > 0u
+#if (COM_RX_FILTER) == STD_ON || COM_TX_IPDU_COUNT > 0u
 #include "Com_FilterConfig.h"
-#endif /* COM_RX_FILTER == STD_ON || COM_TX_IPDU_COUNT > 0u */
+#endif /* (COM_RX_FILTER) == STD_ON || COM_TX_IPDU_COUNT > 0u */
 #include "Com_TxConfig.h"
 #include "ComStack_Types.h"
 #include "Std_Types.h"
@@ -22,9 +22,11 @@
 
 /* Terminate through Det or return from the service. Use side-effect-free
  * arguments: only the selected path is evaluated. */
-#if COM_DEV_ERROR_DETECT == STD_ON
+#if (COM_DEV_ERROR_DETECT) == STD_ON
 #include "Com.h"
 #include "Det.h" /* IWYU pragma: export */
+_Static_assert((COM_DEV_ERROR_DETECT) == STD_ON,
+               "Invalid COM_DEV_ERROR_DETECT");
 #define COM_STOP_OR_RETURN_VOID(api, error) \
     ((void)Det_ReportError(COM_MODULE_ID, 0u, (api), (error)))
 /* MISRA C:2025 R17.11 deviation. With DET on and no applicable groups,
@@ -33,12 +35,16 @@
  * even when it is the final expression of a uint8 service. */
 #define COM_STOP_OR_RETURN(api, error, value) \
     return Det_ReportError(COM_MODULE_ID, 0u, (api), (error))
-#else
+#elif (COM_DEV_ERROR_DETECT) == STD_OFF
+_Static_assert((COM_DEV_ERROR_DETECT) == STD_OFF,
+               "Invalid COM_DEV_ERROR_DETECT");
 #define COM_STOP_OR_RETURN_VOID(api, error)   return
 #define COM_STOP_OR_RETURN(api, error, value) return (value)
-#endif /* COM_DEV_ERROR_DETECT == STD_ON */
+#else
+#error "Invalid COM_DEV_ERROR_DETECT"
+#endif /* (COM_DEV_ERROR_DETECT) == STD_ON */
 
-#if COM_RX_FILTER == STD_ON || COM_TX_IPDU_COUNT > 0u
+#if (COM_RX_FILTER) == STD_ON || COM_TX_IPDU_COUNT > 0u
 /** @brief Only change detection and periodic sampling need persistent state. */
 typedef union
 {
@@ -55,7 +61,7 @@ boolean Com_EvaluateFilter(const Com_SignalConfigType *signal,
                            const Com_FilterType *filter,
                            Com_FilterStateType *state,
                            Com_SignalValueType value, boolean transmit);
-#endif /* COM_RX_FILTER == STD_ON || COM_TX_IPDU_COUNT > 0u */
+#endif /* (COM_RX_FILTER) == STD_ON || COM_TX_IPDU_COUNT > 0u */
 
 /**
  * @brief Copy a validated byte range or zero-fill an omitted value.
@@ -160,10 +166,10 @@ extern uint32 Com_RxActiveGroups[COM_RX_IPDU_COUNT];
 /** @brief Validate receive tables and initialize signals and deadlines. */
 boolean Com_InitRx(void);
 
-#if COM_RX_DM == STD_ON
+#if (COM_RX_DM) == STD_ON
 /** @brief Change a started group's contribution while holding RxSignal. */
 void Com_SetGroupDM(uint32 groupId, boolean enabled);
-#endif /* COM_RX_DM == STD_ON */
+#endif /* (COM_RX_DM) == STD_ON */
 
 /** @brief One packed I-PDU or group shadow in wire layout. */
 typedef struct

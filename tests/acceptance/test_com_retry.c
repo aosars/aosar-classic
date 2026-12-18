@@ -305,7 +305,7 @@ static void test_mixed_collision(void)
     idle(3u);
 }
 
-#if CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+#if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
 /* INT-02. Inline confirmation of the final retry retires the sequence
  * before the route returns. No further retry or timeout is due. */
 static void test_inline_retry(void)
@@ -322,7 +322,7 @@ static void test_inline_retry(void)
     idle(17u);
     TEST_ASSERT_EQUAL_UINT(0u, timeouts);
 }
-#endif /* CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
+#endif /* (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
 
 /* INT-03. A retried pure cycle still counts after event replacement.
  * Just two further successes complete the new event. */
@@ -417,9 +417,9 @@ int main(void)
     RUN_TEST(test_mixed_replacement);
     RUN_TEST(test_cyclic_retry_in_none);
     RUN_TEST(test_mixed_collision);
-#if CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+#if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
     RUN_TEST(test_inline_retry);
-#endif /* CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
+#endif /* (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
     RUN_TEST(test_late_cycle);
     RUN_TEST(test_mailbox_and_bus_off);
     RUN_TEST(test_final_confirmation);

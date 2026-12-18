@@ -81,7 +81,7 @@ void CanSM_Init(const CanSM_ConfigType *ConfigPtr);
  */
 void CanSM_DeInit(void);
 
-#if CANSM_SET_BAUDRATE_API == STD_ON
+#if (CANSM_SET_BAUDRATE_API) == STD_ON
 /**
  * @brief Request a baud profile change for every controller on a network.
  * @param[in] Network Configured ComM network handle.
@@ -96,9 +96,9 @@ void CanSM_DeInit(void);
  */
 Std_ReturnType CanSM_SetBaudrate(NetworkHandleType Network,
                                  uint16 BaudRateConfigID);
-#endif /* CANSM_SET_BAUDRATE_API == STD_ON */
+#endif /* (CANSM_SET_BAUDRATE_API) == STD_ON */
 
-#if CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+#if (CANSM_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
 /**
  * @brief Switch the ECU between real and simulated transmission.
  * @param[in] CanSM_Passive TRUE for passive operation, FALSE for active.
@@ -110,7 +110,7 @@ Std_ReturnType CanSM_SetBaudrate(NetworkHandleType Network,
  * @see SWS_CanSM_00644, SWS_CanSM_00649, SWS_CanSM_00650
  */
 Std_ReturnType CanSM_SetEcuPassive(boolean CanSM_Passive);
-#endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
+#endif /* (CANSM_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
 
 /**
  * @brief Accept an EcuM trigger to start wakeup validation.

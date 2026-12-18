@@ -83,12 +83,12 @@ static void test_configured_routes(void)
 {
     uint64 expected[COM_RX_SIGNAL_COUNT];
 
-#if COM_RX_DM == STD_ON
+#if (COM_RX_DM) == STD_ON
     /* Walking deferred routes advances time on unrelated I-PDUs. */
     for (uint32 g = 0u; g < COM_IPDU_GROUP_COUNT; ++g) {
         Com_DisableReceptionDM((Com_IpduGroupIdType)g);
     }
-#endif /* COM_RX_DM == STD_ON */
+#endif /* (COM_RX_DM) == STD_ON */
 
 #if CANIF_TX_PDU_COUNT == 0u
     /* Polling an empty mailbox must link without a transmit callback. */
@@ -144,7 +144,7 @@ static void test_configured_routes(void)
             const uint64 ones = Com_IsSigned(signal->Type)
                                     ? UINT64_MAX
                                     : UINT64_MAX >> (64u - signal->BitSize);
-#if COM_RX_INVALID == STD_ON
+#if (COM_RX_INVALID) == STD_ON
             /* An all-ones field may be the configured invalid value. */
             if (Com_RxInvalid[id].InvalidValue == ones) {
                 if (Com_RxInvalid[id].Action == COM_INVALID_NOTIFY) {
@@ -155,8 +155,8 @@ static void test_configured_routes(void)
                     continue;
                 }
             }
-#endif /* COM_RX_INVALID == STD_ON */
-#if defined(TEST_HOST_THREE) && COM_RX_FILTER == STD_ON
+#endif /* (COM_RX_INVALID) == STD_ON */
+#if defined(TEST_HOST_THREE) && (COM_RX_FILTER) == STD_ON
             /* The optional host-three filters reject all ones here. */
             if (id == ComConf_ComSignal_BatteryState ||
                 id == ComConf_ComSignal_BatteryByte ||
@@ -166,7 +166,7 @@ static void test_configured_routes(void)
                 id == ComConf_ComSignal_ExtNodeByte) {
                 continue;
             }
-#endif /* defined(TEST_HOST_THREE) && COM_RX_FILTER == STD_ON */
+#endif /* defined(TEST_HOST_THREE) && (COM_RX_FILTER) == STD_ON */
             expected[id] = ones;
         }
         TEST_ASSERT_TRUE(host_rx_inject(&frame));
@@ -315,9 +315,9 @@ static void test_extended_filters(void)
     check_signals(expected);
     frame.dlc = 3u;
     TEST_ASSERT_TRUE(host_rx_inject(&frame));
-#if COM_RX_FILTER != STD_ON
+#if (COM_RX_FILTER) != STD_ON
     expected[ComConf_ComSignal_ExtNodeByte] = 0x33u;
-#endif /* COM_RX_FILTER != STD_ON */
+#endif /* (COM_RX_FILTER) != STD_ON */
     check_signals(expected);
 
     /* A range also accepts even IDs excluded by the mask. */

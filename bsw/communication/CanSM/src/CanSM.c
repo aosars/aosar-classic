@@ -12,9 +12,9 @@
 #include "CanSM_Internal.h"
 #include "CanSM_NetworkConfig.h"
 #include "CanIf_Cfg.h"
-#if CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+#if (CANSM_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
 #include "CanIf.h"
-#endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
+#endif /* (CANSM_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
 #include "ComStack_Types.h"
 #include "Rte_ComM_Type.h"
 
@@ -36,14 +36,86 @@
 #define CANSM_SID_CONTROLLER_MODE 0x07u
 /** @} */
 
-#if CANSM_SET_BAUDRATE_API == STD_ON
-_Static_assert(CANIF_SET_BAUDRATE_API == STD_ON,
+/* Check the preprocessor selection against the C value before using it
+ * to omit services, state or validation of the network tables. */
+#if (CANSM_SET_BAUDRATE_API) == STD_ON
+_Static_assert((CANSM_SET_BAUDRATE_API) == STD_ON,
+               "Invalid CANSM_SET_BAUDRATE_API");
+_Static_assert((CANIF_SET_BAUDRATE_API) == STD_ON,
                "CanSM baud rate selection requires CanIf_SetBaudrate");
-#endif /* CANSM_SET_BAUDRATE_API == STD_ON */
-#if CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
-_Static_assert(CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON,
+#elif (CANSM_SET_BAUDRATE_API) == STD_OFF
+_Static_assert((CANSM_SET_BAUDRATE_API) == STD_OFF,
+               "Invalid CANSM_SET_BAUDRATE_API");
+#else
+#error "Invalid CANSM_SET_BAUDRATE_API"
+#endif /* (CANSM_SET_BAUDRATE_API) == STD_ON */
+
+#if (CANSM_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
+_Static_assert((CANSM_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON,
+               "Invalid CANSM_TX_OFFLINE_ACTIVE_SUPPORT");
+_Static_assert((CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON,
                "ECU passive mode requires CanIf Tx offline active support");
-#endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
+#elif (CANSM_TX_OFFLINE_ACTIVE_SUPPORT) == STD_OFF
+_Static_assert((CANSM_TX_OFFLINE_ACTIVE_SUPPORT) == STD_OFF,
+               "Invalid CANSM_TX_OFFLINE_ACTIVE_SUPPORT");
+#else
+#error "Invalid CANSM_TX_OFFLINE_ACTIVE_SUPPORT"
+#endif /* (CANSM_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
+
+#if (CANSM_DEM_SUPPORT) == STD_ON
+_Static_assert((CANSM_DEM_SUPPORT) == STD_ON, "Invalid CANSM_DEM_SUPPORT");
+#elif (CANSM_DEM_SUPPORT) == STD_OFF
+_Static_assert((CANSM_DEM_SUPPORT) == STD_OFF, "Invalid CANSM_DEM_SUPPORT");
+#else
+#error "Invalid CANSM_DEM_SUPPORT"
+#endif /* (CANSM_DEM_SUPPORT) == STD_ON */
+
+#if (CANSM_TRCV_SUPPORT) == STD_ON
+_Static_assert((CANSM_TRCV_SUPPORT) == STD_ON, "Invalid CANSM_TRCV_SUPPORT");
+#elif (CANSM_TRCV_SUPPORT) == STD_OFF
+_Static_assert((CANSM_TRCV_SUPPORT) == STD_OFF, "Invalid CANSM_TRCV_SUPPORT");
+#else
+#error "Invalid CANSM_TRCV_SUPPORT"
+#endif /* (CANSM_TRCV_SUPPORT) == STD_ON */
+
+#if (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON
+_Static_assert((CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON,
+               "Invalid CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT");
+#elif (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_OFF
+_Static_assert((CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_OFF,
+               "Invalid CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT");
+#else
+#error "Invalid CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT"
+#endif /* (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON */
+
+#ifndef CANSM_SINGLE_NETWORK
+#define CANSM_SINGLE_NETWORK STD_OFF
+#endif /* !defined(CANSM_SINGLE_NETWORK) */
+#if (CANSM_SINGLE_NETWORK) == STD_ON
+_Static_assert((CANSM_SINGLE_NETWORK) == STD_ON,
+               "Invalid CANSM_SINGLE_NETWORK");
+_Static_assert(CANSM_NETWORK_COUNT == 1u, "Expected one network");
+#elif (CANSM_SINGLE_NETWORK) == STD_OFF
+_Static_assert((CANSM_SINGLE_NETWORK) == STD_OFF,
+               "Invalid CANSM_SINGLE_NETWORK");
+#else
+#error "Invalid CANSM_SINGLE_NETWORK"
+#endif /* (CANSM_SINGLE_NETWORK) == STD_ON */
+
+#ifndef CANSM_SINGLE_CONTROLLER
+#define CANSM_SINGLE_CONTROLLER STD_OFF
+#endif /* !defined(CANSM_SINGLE_CONTROLLER) */
+#if (CANSM_SINGLE_CONTROLLER) == STD_ON
+_Static_assert((CANSM_SINGLE_CONTROLLER) == STD_ON,
+               "Invalid CANSM_SINGLE_CONTROLLER");
+_Static_assert(CANSM_CONTROLLER_COUNT == 1u, "Expected one controller");
+#elif (CANSM_SINGLE_CONTROLLER) == STD_OFF
+_Static_assert((CANSM_SINGLE_CONTROLLER) == STD_OFF,
+               "Invalid CANSM_SINGLE_CONTROLLER");
+#else
+#error "Invalid CANSM_SINGLE_CONTROLLER"
+#endif /* (CANSM_SINGLE_CONTROLLER) == STD_ON */
+
 _Static_assert(CANSM_NETWORK_COUNT > 0u &&
                    CANSM_NETWORK_COUNT <= CANSM_CONTROLLER_COUNT &&
                    CANSM_CONTROLLER_COUNT <= 256u,
@@ -54,9 +126,9 @@ _Static_assert(CANSM_NETWORK_COUNT > 0u &&
 
 CanSM_NetworkType CanSM_Networks[CANSM_NETWORK_COUNT];
 static CanSM_ControllerType CanSM_Controllers[CANSM_CONTROLLER_COUNT];
-#if CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+#if (CANSM_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
 boolean CanSM_EcuPassive;
-#endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
+#endif /* (CANSM_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
 
 #define CANSM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "CanSM_MemMap.h" /* IWYU pragma: keep */
@@ -72,49 +144,33 @@ static boolean CanSM_ValidConfig(void)
     for (uint32 i = 0u; i < CANSM_NETWORK_COUNT; ++i) {
         const CanSM_NetworkConfigType *cfg = &CanSM_NetworkConfigs[i];
         boolean invalid = cfg->ControllerCount == 0u;
-        /* A derived switch can hide an enum identifier from the preprocessor.
-         * Require C to agree with each selected branch. */
-#if CANSM_TRCV_SUPPORT == STD_ON
-        _Static_assert((CANSM_TRCV_SUPPORT) == STD_ON,
-                       "Invalid CANSM_TRCV_SUPPORT");
-#else
-        _Static_assert((CANSM_TRCV_SUPPORT) == STD_OFF,
-                       "Invalid CANSM_TRCV_SUPPORT");
+#if (CANSM_TRCV_SUPPORT) == STD_OFF
         invalid = invalid || cfg->Transceiver != NULL_PTR;
-#endif /* CANSM_TRCV_SUPPORT == STD_ON */
-#if CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON
-        _Static_assert((CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON,
-                       "Invalid CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT");
-#else
-        _Static_assert((CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_OFF,
-                       "Invalid CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT");
+#endif /* (CANSM_TRCV_SUPPORT) == STD_OFF */
+#if (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_OFF
         invalid = invalid || cfg->BorTxConfirmationPolling;
-#endif /* CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON */
+#endif /* (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_OFF */
         if (invalid) {
             return FALSE;
         }
         count += cfg->ControllerCount;
-#if defined(CANSM_SINGLE_NETWORK) && (CANSM_SINGLE_NETWORK == STD_ON)
-        _Static_assert(CANSM_NETWORK_COUNT == 1u, "Expected one network");
-#else
+#if (CANSM_SINGLE_NETWORK) == STD_OFF
         for (uint32 j = 0u; j < i; ++j) {
             const CanSM_NetworkConfigType *other = &CanSM_NetworkConfigs[j];
             boolean duplicate = cfg->Handle == other->Handle;
-#if CANSM_TRCV_SUPPORT == STD_ON
+#if (CANSM_TRCV_SUPPORT) == STD_ON
             duplicate =
                 duplicate || (cfg->Transceiver != NULL_PTR &&
                               other->Transceiver != NULL_PTR &&
                               cfg->Transceiver->Id == other->Transceiver->Id);
-#endif /* CANSM_TRCV_SUPPORT == STD_ON */
+#endif /* (CANSM_TRCV_SUPPORT) == STD_ON */
             if (duplicate) {
                 return FALSE;
             }
         }
-#endif /* CANSM_SINGLE_NETWORK == STD_ON */
+#endif /* (CANSM_SINGLE_NETWORK) == STD_OFF */
     }
-#if defined(CANSM_SINGLE_CONTROLLER) && (CANSM_SINGLE_CONTROLLER == STD_ON)
-    _Static_assert(CANSM_CONTROLLER_COUNT == 1u, "Expected one controller");
-#else
+#if (CANSM_SINGLE_CONTROLLER) == STD_OFF
     for (uint32 i = 1u; i < CANSM_CONTROLLER_COUNT; ++i) {
         for (uint32 j = 0u; j < i; ++j) {
             if (CanSM_ControllerIds[i] == CanSM_ControllerIds[j]) {
@@ -122,7 +178,7 @@ static boolean CanSM_ValidConfig(void)
             }
         }
     }
-#endif /* CANSM_SINGLE_CONTROLLER == STD_ON */
+#endif /* (CANSM_SINGLE_CONTROLLER) == STD_OFF */
     return count == CANSM_CONTROLLER_COUNT;
 }
 
@@ -136,9 +192,9 @@ void CanSM_Init(const CanSM_ConfigType *ConfigPtr)
         return;
     }
 
-#if CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+#if (CANSM_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
     CanSM_EcuPassive = FALSE;
-#endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
+#endif /* (CANSM_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
     uint32 offset = 0u;
     for (uint32 i = 0u; i < CANSM_NETWORK_COUNT; ++i) {
         const CanSM_NetworkConfigType *cfg = &CanSM_NetworkConfigs[i];
@@ -171,7 +227,7 @@ void CanSM_DeInit(void)
     }
 }
 
-#if CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON
+#if (CANSM_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
 Std_ReturnType CanSM_SetEcuPassive(boolean CanSM_Passive)
 {
     if (CanSM_Networks[0].Phase == CANSM_UNINITIALIZED) {
@@ -202,7 +258,7 @@ Std_ReturnType CanSM_SetEcuPassive(boolean CanSM_Passive)
     }
     return result;
 }
-#endif /* CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON */
+#endif /* (CANSM_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
 
 /**
  * @brief Find the network without terminating the calling service.
@@ -225,7 +281,7 @@ static uint8 CanSM_FindNetwork(NetworkHandleType network,
     return CANSM_E_INVALID_NETWORK_HANDLE;
 }
 
-#if CANSM_SET_BAUDRATE_API == STD_ON
+#if (CANSM_SET_BAUDRATE_API) == STD_ON
 Std_ReturnType CanSM_SetBaudrate(NetworkHandleType Network,
                                  uint16 BaudRateConfigID)
 {
@@ -241,7 +297,7 @@ Std_ReturnType CanSM_SetBaudrate(NetworkHandleType Network,
     net->BaudPending = TRUE;
     return E_OK;
 }
-#endif /* CANSM_SET_BAUDRATE_API == STD_ON */
+#endif /* (CANSM_SET_BAUDRATE_API) == STD_ON */
 
 Std_ReturnType CanSM_StartWakeupSource(NetworkHandleType network)
 {

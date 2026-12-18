@@ -16,9 +16,9 @@
 #include "LSduR_Cfg.h"
 
 #include "Can.h"
-#if CANIF_SET_BAUDRATE_API == STD_ON
+#if (CANIF_SET_BAUDRATE_API) == STD_ON
 #include "Can_Cfg.h"
-#endif /* CANIF_SET_BAUDRATE_API == STD_ON */
+#endif /* (CANIF_SET_BAUDRATE_API) == STD_ON */
 #include "Can_GeneralTypes.h"
 #include "ComStack_Types.h"
 #include "Std_Types.h"
@@ -102,13 +102,13 @@ void CanIf_FinishTx(PduIdType id, Std_ReturnType result)
         return;
     }
     CanIf_Channel.Pending[id] = NULL;
-#if CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON
+#if (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON
     /* Track the hardware confirmation even if PDU mode suppresses the
      * upper callback. Ignore unmatched and failed writes (SWS_CANIF_00740). */
     if (result == E_OK && CanIf_Channel.ControllerMode == CAN_CS_STARTED) {
         CanIf_Channel.TxConfirmation = CANIF_TX_RX_NOTIFICATION;
     }
-#endif /* CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON */
+#endif /* (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON */
     if (result == E_NOT_OK || CanIf_TxEnabled(CanIf_Channel.PduMode)) {
         notify(CanIf_TxPdus[id].ConfirmationId, result);
     }
@@ -146,8 +146,8 @@ static uint8 CanIf_ControllerError(uint8 controllerId)
     return 0u;
 }
 
-#if CANIF_SET_BAUDRATE_API == STD_ON
-_Static_assert(CAN_SET_BAUDRATE_API == STD_ON,
+#if (CANIF_SET_BAUDRATE_API) == STD_ON
+_Static_assert((CAN_SET_BAUDRATE_API) == STD_ON,
                "CanIf baud rate selection requires Can_SetBaudrate");
 
 Std_ReturnType CanIf_SetBaudrate(uint8 ControllerId, uint16 BaudRateConfigID)
@@ -158,7 +158,7 @@ Std_ReturnType CanIf_SetBaudrate(uint8 ControllerId, uint16 BaudRateConfigID)
     }
     return Can_SetBaudrate(ControllerId, BaudRateConfigID);
 }
-#endif /* CANIF_SET_BAUDRATE_API == STD_ON */
+#endif /* (CANIF_SET_BAUDRATE_API) == STD_ON */
 
 static boolean CanIf_IsControllerMode(Can_ControllerStateType mode)
 {
@@ -220,9 +220,9 @@ static void CanIf_HandleStop(void)
     if (CanIf_TxEnabled(CanIf_Channel.PduMode)) {
         CanIf_Channel.PduMode = CANIF_TX_OFFLINE;
     }
-#if CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON
+#if (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON
     CanIf_Channel.TxConfirmation = CANIF_NO_NOTIFICATION;
-#endif /* CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON */
+#endif /* (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON */
 #if CANIF_TX_PDU_COUNT > 0u
     for (uint32 id = 0u; id < CANIF_TX_PDU_COUNT; ++id) {
         CanIf_FinishTx((PduIdType)id, E_NOT_OK);
@@ -265,22 +265,22 @@ void CanIf_ControllerModeIndication(uint8 ControllerId,
     CANIF_DISPATCH_USER_CTRL_MODE_INDICATION_NAME(ControllerId, ControllerMode);
 }
 
-#if CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON
+#if (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON
 CanIf_NotifStatusType CanIf_GetTxConfirmationState(uint8 ControllerId)
 {
     const uint8 error = CanIf_ControllerError(ControllerId);
     if (error != 0u) {
         /* Polling requires a notification enum on rejection. */
-#if CANIF_DEV_ERROR_DETECT == STD_ON
+#if (CANIF_DEV_ERROR_DETECT) == STD_ON
         (void)Det_ReportError(CANIF_MODULE_ID, 0u,
                               CANIF_SID_GET_TX_CONFIRMATION, error);
 #else
         return CANIF_NO_NOTIFICATION;
-#endif /* CANIF_DEV_ERROR_DETECT == STD_ON */
+#endif /* (CANIF_DEV_ERROR_DETECT) == STD_ON */
     }
     return CanIf_Channel.TxConfirmation;
 }
-#endif /* CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT == STD_ON */
+#endif /* (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON */
 
 Std_ReturnType CanIf_GetPduMode(uint8 ControllerId,
                                 CanIf_PduModeType *PduModePtr)

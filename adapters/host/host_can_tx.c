@@ -18,6 +18,16 @@
 
 #include <string.h>
 
+#if (CAN_SET_BAUDRATE_API) == STD_ON
+_Static_assert((CAN_SET_BAUDRATE_API) == STD_ON,
+               "Invalid CAN_SET_BAUDRATE_API");
+#elif (CAN_SET_BAUDRATE_API) == STD_OFF
+_Static_assert((CAN_SET_BAUDRATE_API) == STD_OFF,
+               "Invalid CAN_SET_BAUDRATE_API");
+#else
+#error "Invalid CAN_SET_BAUDRATE_API"
+#endif /* (CAN_SET_BAUDRATE_API) == STD_ON */
+
 /* One host task owns the controller and mailbox. No pending frame survives
  * a stop or bus-off (SWS_Can_00282, SWS_Can_00273). */
 boolean Can_Confirming;
@@ -53,7 +63,7 @@ void Can_DeInit(void)
     }
 }
 
-#if CAN_SET_BAUDRATE_API == STD_ON
+#if (CAN_SET_BAUDRATE_API) == STD_ON
 Std_ReturnType Can_SetBaudrate(uint8 Controller, uint16 BaudRateConfigID)
 {
     static const uint16 nominalKbps[CAN_BAUDRATE_CONFIG_COUNT] = {
@@ -74,7 +84,7 @@ Std_ReturnType Can_SetBaudrate(uint8 Controller, uint16 BaudRateConfigID)
     Can_BaudRateConfigID = BaudRateConfigID;
     return E_OK;
 }
-#endif /* CAN_SET_BAUDRATE_API == STD_ON */
+#endif /* (CAN_SET_BAUDRATE_API) == STD_ON */
 
 Std_ReturnType Can_GetControllerMode(uint8 Controller,
                                      Can_ControllerStateType *ControllerModePtr)
