@@ -71,9 +71,9 @@ Std_ReturnType Can_SetBaudrate(uint8 Controller, uint16 BaudRateConfigID)
         [CanConf_CanControllerBaudrateConfig_500k_4M] = 500u,
         [CanConf_CanControllerBaudrateConfig_250k_2M] = 250u
     };
-    if (Controller != CANIF_CONTROLLER_ID || Can_Mode == CAN_CS_UNINIT ||
-        Can_Confirming || BaudRateConfigID >= CAN_BAUDRATE_CONFIG_COUNT ||
-        nominalKbps[BaudRateConfigID] == 0u) {
+    if ((Controller != (CANIF_CONTROLLER_ID)) || (Can_Mode == CAN_CS_UNINIT) ||
+        Can_Confirming || (BaudRateConfigID >= (CAN_BAUDRATE_CONFIG_COUNT)) ||
+        (nominalKbps[BaudRateConfigID] == 0u)) {
         return E_NOT_OK;
     }
     /* Only a change of nominal bit timing needs a controller reset. */
@@ -89,8 +89,8 @@ Std_ReturnType Can_SetBaudrate(uint8 Controller, uint16 BaudRateConfigID)
 Std_ReturnType Can_GetControllerMode(uint8 Controller,
                                      Can_ControllerStateType *ControllerModePtr)
 {
-    if (Controller != CANIF_CONTROLLER_ID || ControllerModePtr == NULL_PTR ||
-        Can_Mode == CAN_CS_UNINIT) {
+    if ((Controller != (CANIF_CONTROLLER_ID)) ||
+        (ControllerModePtr == NULL_PTR) || (Can_Mode == CAN_CS_UNINIT)) {
         return E_NOT_OK;
     }
     *ControllerModePtr = Can_Mode;
@@ -115,7 +115,7 @@ static boolean Can_IsTransitionValid(Can_ControllerStateType target)
 Std_ReturnType Can_SetControllerMode(uint8 Controller,
                                      Can_ControllerStateType Transition)
 {
-    if (Controller != CANIF_CONTROLLER_ID || Can_Confirming ||
+    if ((Controller != (CANIF_CONTROLLER_ID)) || Can_Confirming ||
         !Can_IsTransitionValid(Transition)) {
         return E_NOT_OK;
     }
@@ -133,8 +133,8 @@ Std_ReturnType Can_SetControllerMode(uint8 Controller,
 
 boolean Aosar_HostCanBusOff(uint8 Controller)
 {
-    if (Controller != CANIF_CONTROLLER_ID || Can_Confirming ||
-        Can_Mode != CAN_CS_STARTED) {
+    if ((Controller != (CANIF_CONTROLLER_ID)) || Can_Confirming ||
+        (Can_Mode != CAN_CS_STARTED)) {
         return FALSE;
     }
 
@@ -170,9 +170,9 @@ static uint8 Can_WireLength(uint8 length)
 Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo)
 {
 #if (CANIF_TX_PDU_COUNT) > 0u
-    if (Can_Mode != CAN_CS_STARTED || Hth != CANIF_HTH || PduInfo == NULL_PTR ||
-        PduInfo->sdu == NULL_PTR ||
-        (PduInfo->id & ~AOSAR_CAN_FD_FLAG) > AOSAR_CAN_STANDARD_ID_MAX) {
+    if ((Can_Mode != CAN_CS_STARTED) || (Hth != (CANIF_HTH)) ||
+        (PduInfo == NULL_PTR) || (PduInfo->sdu == NULL_PTR) ||
+        ((PduInfo->id & ~AOSAR_CAN_FD_FLAG) > AOSAR_CAN_STANDARD_ID_MAX)) {
         return E_NOT_OK;
     }
     const uint8 length = Can_WireLength(PduInfo->length);

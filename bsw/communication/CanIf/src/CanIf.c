@@ -147,7 +147,7 @@ static uint8 CanIf_ControllerError(uint8 controllerId)
     if (!CanIf_Channel.Initialized) {
         return CANIF_E_UNINIT;
     }
-    if (controllerId != CANIF_CONTROLLER_ID) {
+    if (controllerId != (CANIF_CONTROLLER_ID)) {
         return CANIF_E_PARAM_CONTROLLERID;
     }
     return 0u;
@@ -445,7 +445,7 @@ void CanIf_RxIndication(const Can_HwType *Mailbox,
                (PduInfoPtr->SduDataPtr == NULL_PTR)) {
         CANIF_STOP_OR_RETURN_VOID(CANIF_SID_RX_INDICATION,
                                   CANIF_E_PARAM_POINTER);
-    } else if (Mailbox->ControllerId != CANIF_CONTROLLER_ID) {
+    } else if (Mailbox->ControllerId != (CANIF_CONTROLLER_ID)) {
         CANIF_STOP_OR_RETURN_VOID(CANIF_SID_RX_INDICATION,
                                   CANIF_E_PARAM_CONTROLLERID);
     } else if (Mailbox->Hoh >= (CANIF_HRH_COUNT)) {

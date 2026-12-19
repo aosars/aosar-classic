@@ -39,13 +39,13 @@ AOSAR_TABLE_CONST CanIf_RxPduConfigType AOSAR_TABLE(CanIf_RxPdus,
         .Hrh = 0u,
         .CanId = 0x512u,
         .MinLength = 8u,
-        .LSduRId = (LSDUR_RX_ROUTE_COUNT) + NM_PDU_BODY,
+        .LSduRId = (LSDUR_RX_ROUTE_COUNT) + (NM_PDU_BODY),
     },
     AOSAR_AT(CanIfConf_CanIfRxPduCfg_LegacyNm){
         .Hrh = 0u,
         .CanId = 0x622u,
         .MinLength = 8u,
-        .LSduRId = (LSDUR_RX_ROUTE_COUNT) + NM_PDU_LEGACY,
+        .LSduRId = (LSDUR_RX_ROUTE_COUNT) + (NM_PDU_LEGACY),
     },
     AOSAR_AT(CanIfConf_CanIfRxPduCfg_FdStatus){
         .Hrh = 0u,
@@ -98,7 +98,7 @@ AOSAR_TABLE_CONST CanIf_RxPduConfigType AOSAR_TABLE(CanIf_RxPdus,
 
 #ifdef AOSAR_COUNT_ROWS
 _Static_assert(sizeof(CanIf_RxPdus) ==
-                   (CANIF_RX_PDU_COUNT) * sizeof(CanIf_RxPdus[0]),
+                   ((CANIF_RX_PDU_COUNT) * sizeof(CanIf_RxPdus[0])),
                "Unexpected CanIf table length");
 #endif /* AOSAR_COUNT_ROWS */
 const uint32 CanIf_RxPduCount = CANIF_RX_PDU_COUNT;
@@ -134,19 +134,19 @@ AOSAR_TABLE_CONST CanIf_TxPduConfigType AOSAR_TABLE(CanIf_TxPdus,
         .Hth = CANIF_HTH,
         .CanId = 0x511u,
         .Length = 8u,
-        .ConfirmationId = (LSDUR_TX_ROUTE_COUNT) + NM_PDU_BODY,
+        .ConfirmationId = (LSDUR_TX_ROUTE_COUNT) + (NM_PDU_BODY),
     },
     AOSAR_AT(CanIfConf_CanIfTxPduCfg_LegacyNm){
         .Hth = CANIF_HTH,
         .CanId = 0x621u,
         .Length = 8u,
-        .ConfirmationId = (LSDUR_TX_ROUTE_COUNT) + NM_PDU_LEGACY,
+        .ConfirmationId = (LSDUR_TX_ROUTE_COUNT) + (NM_PDU_LEGACY),
     }
 };
 
 #ifdef AOSAR_COUNT_ROWS
 _Static_assert(sizeof(CanIf_TxPdus) ==
-                   (CANIF_TX_PDU_COUNT) * sizeof(CanIf_TxPdus[0]),
+                   ((CANIF_TX_PDU_COUNT) * sizeof(CanIf_TxPdus[0])),
                "Unexpected CanIf_TxPdus length");
 #endif /* AOSAR_COUNT_ROWS */
 #endif /* (CANIF_TX_PDU_COUNT) > 0u */
