@@ -14,7 +14,7 @@
 /* Public switch values expand to STD_ON or STD_OFF. */
 #include "Std_Types.h" /* IWYU pragma: export */
 
-/** @brief Enable the CAN_ID_32 transmit profile. */
+/** @brief Enable the CAN_ID_32 profile. */
 #ifndef COM_META_DATA_SUPPORT
 #define COM_META_DATA_SUPPORT STD_OFF
 #endif /* !defined(COM_META_DATA_SUPPORT) */

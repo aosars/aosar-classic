@@ -297,14 +297,19 @@ ID from metadata. Without `CAN_ID_32` ignore the mask.
 
 ## Metadata
 
-The [planned profile](com-metadata.md) keeps one `CAN_ID_32` per selected
-PDU. Validate item types, order and sizes across [PduR][pr-meta] and
-[LSduR][ls-meta]. Each [default][md-item] references one global item and
-must fit it. Equal total lengths alone cannot establish compatibility.
+The [host profile](com-metadata.md) admits one four-byte `CAN_ID_32`
+at offset zero. Com requires a typed [default][md-item] for every slot.
+The checker follows [PduR][pr-meta] and [LSduR][ls-meta] and requires the
+same item at CanIf. The routers cannot reorder or resize it.
+`host-three` binds Rx defaults to ExtGroup and ExtWindow. The receive
+path does not yet deliver metadata.
 
+- For custom ECUs with metadata enabled, replace `Com_TxMetaDataConfigType`
+  with `Com_MetaDataConfigType`. Point `DefaultValue` at a static
+  `Com_CanId32Type` and define both counts, including zero for an unused side.
 - Check switches even on Rx-only cross builds. Count dense, unique slots
   separately with `COM_TX_METADATA_COUNT` and `COM_RX_METADATA_COUNT`.
-  Allow either count to be zero. Omit unused storage. Array APIs with
+  Omit unused storage. Array APIs with
   metadata also require `ComEnableSignalGroupArrayApi`.
 - [Dynamic Rx][rx-id] requires software filtering by mask or range.
   Preserve the actual 11-bit or 29-bit ID and both [format bits][id-type].

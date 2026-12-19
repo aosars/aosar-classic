@@ -16,6 +16,9 @@
 #include "Com_Cfg.h"
 #include "Com_Config.h"
 #include "Com_RxConfig.h"
+#if defined(TEST_HOST_THREE) && ((COM_META_DATA_SUPPORT) == STD_ON)
+#include "Com_TxConfig.h"
+#endif /* host-three metadata */
 #include "ComStack_Types.h"
 #include "LSduR_Cfg.h"
 #include "LSduR_RxConfig.h"
@@ -376,6 +379,42 @@ static void test_battery_reception(void)
 }
 #endif /* defined(TEST_HOST_THREE) */
 
+#if defined(TEST_HOST_THREE) && ((COM_META_DATA_SUPPORT) == STD_ON)
+/* META-02/03. Mutate local copies only. Com slots follow handle order,
+ * not CanIf filter order. An absent default differs from a zero ID. */
+static void test_metadata_config(void)
+{
+    Com_RxIPduConfigType rx[COM_RX_IPDU_COUNT];
+    Com_TxIPduConfigType tx[COM_TX_IPDU_COUNT];
+    (void)memcpy(rx, Com_RxIPdus, sizeof(rx));
+    (void)memcpy(tx, Com_TxIPdus, sizeof(tx));
+    TEST_ASSERT_TRUE(Com_ValidateRxMetaData(rx));
+    TEST_ASSERT_TRUE(Com_ValidateTxMetaData(tx));
+    const Com_CanId32Type zero = { { 0u } };
+    Com_MetaDataConfigType item = { .Slot = 1u, .DefaultValue = &zero };
+    rx[ComConf_ComIPdu_ExtWindowIPdu].MetaData = &item;
+    tx[ComConf_ComIPdu_FdStreamTx].MetaData = &item;
+    TEST_ASSERT_TRUE(Com_ValidateRxMetaData(rx));
+    TEST_ASSERT_TRUE(Com_ValidateTxMetaData(tx));
+    item.Slot = 0u;
+    TEST_ASSERT_FALSE(Com_ValidateRxMetaData(rx));
+    TEST_ASSERT_FALSE(Com_ValidateTxMetaData(tx));
+    item.Slot = 1u;
+    item.DefaultValue = NULL_PTR;
+    TEST_ASSERT_FALSE(Com_ValidateRxMetaData(rx));
+    TEST_ASSERT_FALSE(Com_ValidateTxMetaData(tx));
+    rx[ComConf_ComIPdu_ExtWindowIPdu].MetaData = NULL_PTR;
+    tx[ComConf_ComIPdu_FdStreamTx].MetaData = NULL_PTR;
+    TEST_ASSERT_FALSE(Com_ValidateRxMetaData(rx));
+    TEST_ASSERT_FALSE(Com_ValidateTxMetaData(tx));
+
+    CanIf_RxPduConfigType filter =
+        CanIf_RxPdus[CanIfConf_CanIfRxPduCfg_ExtNode];
+    filter.UseCanId32 = TRUE;
+    TEST_ASSERT_FALSE(CanIf_IsValidRxFilter(&filter));
+}
+#endif /* host-three metadata */
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -384,6 +423,9 @@ int main(void)
     RUN_TEST(test_battery_reception);
     RUN_TEST(test_fd_reception);
     RUN_TEST(test_extended_filters);
+#if (COM_META_DATA_SUPPORT) == STD_ON
+    RUN_TEST(test_metadata_config);
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
 #endif /* defined(TEST_HOST_THREE) */
     return UNITY_END();
 }

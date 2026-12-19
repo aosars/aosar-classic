@@ -13,6 +13,9 @@
 #include "Com_Filter.h"
 #endif /* (COM_RX_FILTER) == STD_ON */
 #include "Com_Internal.h"
+#if (COM_META_DATA_SUPPORT) == STD_ON
+#include "Com_MetaData.h"
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
 #include "Com_RxConfig.h"
 #include "ComStack_Types.h"
 #include "SchM_Com.h"
@@ -149,7 +152,10 @@ static Com_FilterStateType Com_FilterState[COM_RX_SIGNAL_COUNT];
 #include "Com_MemMap.h" /* IWYU pragma: keep */
 #endif                  /* (COM_RX_FILTER) == STD_ON */
 
-#if (COM_IPDU_GROUP_COUNT) > 0u
+/* Both stopped reads and metadata checks need the signal's parent. */
+#define COM_RX_NEEDS_OWNERS \
+    (((COM_IPDU_GROUP_COUNT) > 0u) || COM_HAS_RX_METADATA)
+#if COM_RX_NEEDS_OWNERS
 #define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h" /* IWYU pragma: keep */
 
@@ -157,7 +163,7 @@ static PduIdType Com_RxOwners[COM_RX_SIGNAL_COUNT];
 
 #define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h" /* IWYU pragma: keep */
-#endif                  /* (COM_IPDU_GROUP_COUNT) > 0u */
+#endif                  /* COM_RX_NEEDS_OWNERS */
 
 #if (COM_RX_DM) == STD_ON
 #define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
@@ -447,6 +453,11 @@ boolean Com_InitRx(void)
         (Com_RxSignalCount != (COM_RX_SIGNAL_COUNT))) {
         return FALSE;
     }
+#if (COM_META_DATA_SUPPORT) == STD_ON
+    if (!Com_ValidateRxMetaData(Com_RxIPdus)) {
+        return FALSE;
+    }
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
     for (uint32 i = 0u; i < Com_RxIPduCount; ++i) {
 #if (COM_RX_ARRAY_STORAGE) == STD_ON
         uint32 offset = state.ArrayBytes;
@@ -454,7 +465,7 @@ boolean Com_InitRx(void)
         if (!Com_ValidateRxIPdu(&Com_RxIPdus[i], COM_MAX_IPDU_LENGTH, &state)) {
             return FALSE;
         }
-#if ((COM_IPDU_GROUP_COUNT) > 0u) || ((COM_RX_ARRAY_STORAGE) == STD_ON) || \
+#if COM_RX_NEEDS_OWNERS || ((COM_RX_ARRAY_STORAGE) == STD_ON) || \
     ((COM_RX_SIGNAL_GROUP_COUNT) > 0u)
         const Com_IPduConfigType *layout = &Com_RxIPdus[i].Layout;
         for (uint32 j = 0u; j < layout->SignalCount; ++j) {
@@ -464,9 +475,9 @@ boolean Com_InitRx(void)
                 Com_GroupForRef(Com_RxSignalGroups, COM_RX_SIGNAL_GROUP_COUNT,
                                 layout->FirstRef + j);
 #endif /* (COM_RX_SIGNAL_GROUP_COUNT) > 0u */
-#if (COM_IPDU_GROUP_COUNT) > 0u
+#if COM_RX_NEEDS_OWNERS
             Com_RxOwners[id] = (PduIdType)i;
-#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
+#endif /* COM_RX_NEEDS_OWNERS */
 #if (COM_RX_ARRAY_STORAGE) == STD_ON
             const uint32 bytes = Com_RxStorageBytes(
                 layout->FirstRef + j, Com_RxIPdus[i].SignalProcessing);
@@ -476,7 +487,7 @@ boolean Com_InitRx(void)
             }
 #endif /* (COM_RX_ARRAY_STORAGE) == STD_ON */
         }
-#endif /* Com Rx groups or array storage configured */
+#endif /* Rx owner map, array storage or signal groups configured */
     }
 
     /* Do not expose any values until every signal has an owner. */
@@ -916,6 +927,73 @@ uint8 Com_ReceiveSignalGroupArray(Com_SignalGroupIdType SignalGroupId,
 }
 #endif /* (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON */
 
+/* Validate the signal domain before indexing its owner or array storage. */
+static boolean Com_ValidRxSignal(Com_SignalIdType id, boolean dynamic)
+{
+    if ((id >= (COM_RX_SIGNAL_COUNT)) ||
+        ((Com_RxSignalConfigs[id].Type == COM_UINT8_DYN) != dynamic)) {
+        return FALSE;
+    }
+#if (COM_RX_SIGNAL_GROUP_COUNT) > (COM_RX_SHADOW_COUNT)
+    if (Com_RxArrayGroup(id) != NULL_PTR) {
+        return FALSE;
+    }
+#endif /* (COM_RX_SIGNAL_GROUP_COUNT) > (COM_RX_SHADOW_COUNT) */
+    return TRUE;
+}
+
+#if (COM_META_DATA_SUPPORT) == STD_ON
+uint8 Com_CheckRxMetaData(uint8 service, uint16 id, const void *data,
+                          const uint32 *length, const uint8 *metaData)
+{
+    if (Com_GetStatus() != COM_INIT) {
+        COM_STOP_OR_RETURN(service, COM_E_UNINIT, COM_SERVICE_NOT_AVAILABLE);
+    }
+    const boolean dynamic = service == COM_SID_RX_DYN_METADATA;
+    Com_SignalIdType signal;
+    if ((service == COM_SID_RX_SIGNAL_METADATA) || dynamic) {
+        if (!Com_ValidRxSignal(id, dynamic)) {
+            COM_STOP_OR_RETURN(service, COM_E_PARAM, COM_SERVICE_NOT_AVAILABLE);
+        }
+        signal = id;
+    } else {
+#if (COM_RX_SIGNAL_GROUP_COUNT) > 0u
+        if (id >= (COM_RX_SIGNAL_GROUP_COUNT)) {
+            COM_STOP_OR_RETURN(service, COM_E_PARAM, COM_SERVICE_NOT_AVAILABLE);
+        }
+        const Com_SignalGroupConfigType *group = &Com_RxSignalGroups[id];
+#if (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON
+        const uint8 expected = (group->ArrayLength != 0u)
+                                   ? COM_SID_RX_ARRAY_METADATA
+                                   : COM_SID_RX_GROUP_METADATA;
+#else
+        const uint8 expected = COM_SID_RX_GROUP_METADATA;
+#endif /* (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON */
+        if (service != expected) {
+            COM_STOP_OR_RETURN(service, COM_E_PARAM, COM_SERVICE_NOT_AVAILABLE);
+        }
+        signal = Com_RxSignalRefs[group->FirstRef];
+#else
+        COM_STOP_OR_RETURN(service, COM_E_PARAM, COM_SERVICE_NOT_AVAILABLE);
+#endif /* (COM_RX_SIGNAL_GROUP_COUNT) > 0u */
+    }
+    if ((metaData == NULL_PTR) || (dynamic && (length == NULL_PTR)) ||
+        ((service != COM_SID_RX_GROUP_METADATA) && (data == NULL_PTR))) {
+        COM_STOP_OR_RETURN(service, COM_E_PARAM_POINTER,
+                           COM_SERVICE_NOT_AVAILABLE);
+    }
+#if COM_RX_NEEDS_OWNERS
+    if (Com_RxIPdus[Com_RxOwners[signal]].MetaData == NULL_PTR) {
+        COM_STOP_OR_RETURN(service, COM_E_PARAM, COM_SERVICE_NOT_AVAILABLE);
+    }
+    return E_OK;
+#else
+    (void)signal;
+    COM_STOP_OR_RETURN(service, COM_E_PARAM, COM_SERVICE_NOT_AVAILABLE);
+#endif /* COM_RX_NEEDS_OWNERS */
+}
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+
 static uint8 Com_ReadSignal(Com_SignalIdType id, void *data, uint32 *length,
                             uint8 service)
 {
@@ -923,15 +1001,9 @@ static uint8 Com_ReadSignal(Com_SignalIdType id, void *data, uint32 *length,
         COM_STOP_OR_RETURN(service, COM_E_UNINIT, COM_SERVICE_NOT_AVAILABLE);
     }
     const boolean dynamic = service == COM_SID_RECEIVE_DYN_SIGNAL;
-    if ((id >= (COM_RX_SIGNAL_COUNT)) ||
-        ((Com_RxSignalConfigs[id].Type == COM_UINT8_DYN) != dynamic)) {
+    if (!Com_ValidRxSignal(id, dynamic)) {
         COM_STOP_OR_RETURN(service, COM_E_PARAM, COM_SERVICE_NOT_AVAILABLE);
     }
-#if (COM_RX_SIGNAL_GROUP_COUNT) > (COM_RX_SHADOW_COUNT)
-    if (Com_RxArrayGroup(id) != NULL_PTR) {
-        COM_STOP_OR_RETURN(service, COM_E_PARAM, COM_SERVICE_NOT_AVAILABLE);
-    }
-#endif /* (COM_RX_SIGNAL_GROUP_COUNT) > (COM_RX_SHADOW_COUNT) */
     if ((data == NULL_PTR) || (dynamic && (length == NULL_PTR))) {
         COM_STOP_OR_RETURN(service, COM_E_PARAM_POINTER,
                            COM_SERVICE_NOT_AVAILABLE);

@@ -276,6 +276,11 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
         set_property(TARGET test_com_trigger_cyclic_ON
             test_com_trigger_cyclic_OFF PROPERTY C_STANDARD 11
         )
+        foreach(mode IN ITEMS ON OFF)
+            target_include_directories(test_com_trigger_cyclic_${mode} PRIVATE
+                "${PROJECT_SOURCE_DIR}/bsw/communication/Com/src"
+            )
+        endforeach()
         target_link_libraries(trigger_cyclic_ON_com PRIVATE AOSAR::Det)
         target_compile_definitions(test_com_trigger_cyclic_ON PRIVATE
             TEST_DEV_ERROR_DETECT

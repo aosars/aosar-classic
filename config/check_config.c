@@ -99,6 +99,12 @@ static int check_rx(void)
         return EXIT_FAILURE;
     }
 
+#if (COM_META_DATA_SUPPORT) == STD_ON
+    if (!Com_ValidateRxMetaData(Com_RxIPdus)) {
+        fputs("Invalid Com Rx metadata slots\n", stderr);
+        return EXIT_FAILURE;
+    }
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
     for (uint32 index = 0u; index < CanIf_RxPduCount; ++index) {
         const CanIf_RxPduConfigType *filter = &CanIf_RxPdus[index];
         const PduIdType input = filter->LSduRId;
@@ -145,6 +151,24 @@ static int check_rx(void)
             return EXIT_FAILURE;
         }
 
+#if (COM_META_DATA_SUPPORT) == STD_ON
+        /* Routers preserve the single typed item, even with remapped IDs. */
+        const Com_MetaDataConfigType *item = Com_RxIPdus[ipdu].MetaData;
+        if ((item != NULL_PTR) != filter->UseCanId32) {
+            fprintf(stderr, "CanIf filter %u: inconsistent Rx metadata\n",
+                    (unsigned)index);
+            return EXIT_FAILURE;
+        }
+        if (item != NULL_PTR) {
+            const Can_IdType defaultId =
+                CanIf_ReadCanId32(item->DefaultValue->Bytes);
+            if (CanIf_FrameLengthLimit(defaultId) == 0u) {
+                fprintf(stderr, "Invalid Rx default ID for filter %u\n",
+                        (unsigned)index);
+                return EXIT_FAILURE;
+            }
+        }
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
         /* A repeated route reuses at least one signal. CFG-03 also
          * requires every signal to fit the shortest accepted frame. */
         if (Com_RxIPdus[ipdu].Layout.Length > CanIf_RxLengthLimit(filter) ||
@@ -250,7 +274,7 @@ static boolean valid_tx_route(uint32 id)
     }
     if (frame->UseCanId32) {
         const Can_IdType defaultId =
-            CanIf_ResolveTxId(frame, ipdu->MetaData->DefaultValue);
+            CanIf_ResolveTxId(frame, ipdu->MetaData->DefaultValue->Bytes);
         if (((defaultId & AOSAR_CAN_EXTENDED_FLAG) != 0u) ||
             (frame->Length > CanIf_FrameLengthLimit(defaultId))) {
             return FALSE;
@@ -293,7 +317,7 @@ int main(void)
     }
 #if (COM_TX_IPDU_COUNT) > 0u
 #if (COM_META_DATA_SUPPORT) == STD_ON
-    if (!Com_ValidateTxMetaData()) {
+    if (!Com_ValidateTxMetaData(Com_TxIPdus)) {
         fputs("Invalid Com Tx metadata slots\n", stderr);
         return EXIT_FAILURE;
     }

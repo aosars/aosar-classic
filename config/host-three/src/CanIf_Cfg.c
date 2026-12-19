@@ -73,6 +73,9 @@ AOSAR_TABLE_CONST CanIf_RxPduConfigType AOSAR_TABLE(CanIf_RxPdus,
     },
     /* Overlap on purpose. The most specific match is last. */
     AOSAR_AT(CanIfConf_CanIfRxPduCfg_ExtGroup){
+#if (CANIF_META_DATA_SUPPORT) == STD_ON
+        .UseCanId32 = TRUE,
+#endif /* (CANIF_META_DATA_SUPPORT) == STD_ON */
         .Hrh = 0u,
         .CanId = AOSAR_CAN_EXTENDED_FLAG | 0x1FFFFF03u,
         .Match = CANIF_RX_MASK,
@@ -81,6 +84,9 @@ AOSAR_TABLE_CONST CanIf_RxPduConfigType AOSAR_TABLE(CanIf_RxPdus,
         .LSduRId = LSduRConf_LSduRPathSourcePdu_ExtGroup,
     },
     AOSAR_AT(CanIfConf_CanIfRxPduCfg_ExtWindow){
+#if (CANIF_META_DATA_SUPPORT) == STD_ON
+        .UseCanId32 = TRUE,
+#endif /* (CANIF_META_DATA_SUPPORT) == STD_ON */
         .Hrh = 0u,
         .CanId = AOSAR_CAN_EXTENDED_FLAG | AOSAR_CAN_FD_FLAG | 0x1FFFFFF9u,
         .Match = CANIF_RX_RANGE,

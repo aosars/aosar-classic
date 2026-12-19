@@ -246,7 +246,7 @@ static void Com_LoadTxData(uint32 id)
 static boolean Com_InitTx(void)
 {
 #if (COM_META_DATA_SUPPORT) == STD_ON
-    if (!Com_ValidateTxMetaData()) {
+    if (!Com_ValidateTxMetaData(Com_TxIPdus)) {
         return FALSE;
     }
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */

@@ -11,6 +11,7 @@
 
 #include "CanIf_Cfg.h"
 #include "Can_GeneralTypes.h"
+#include "Platform_Types.h"
 #include "Std_Types.h"
 
 #if (CANIF_SET_BAUDRATE_API) == STD_ON
@@ -22,6 +23,35 @@ _Static_assert((CANIF_SET_BAUDRATE_API) == STD_OFF,
 #else
 #error "Invalid CANIF_SET_BAUDRATE_API"
 #endif /* (CANIF_SET_BAUDRATE_API) == STD_ON */
+
+#if (CANIF_META_DATA_SUPPORT) == STD_ON
+_Static_assert((CANIF_META_DATA_SUPPORT) == STD_ON,
+               "Invalid CANIF_META_DATA_SUPPORT");
+
+/**
+ * @brief Decode a CAN_ID_32 item without assuming alignment.
+ * @param[in] bytes Four readable bytes borrowed from the caller until return.
+ * @return Encoded identifier including the IDE and FD flags.
+ * @see SWS_COMTYPE_00011
+ */
+static inline Can_IdType CanIf_ReadCanId32(const uint8 *bytes)
+{
+    Can_IdType value = 0u;
+    for (uint32 i = 0u; i < 4u; ++i) {
+#if CPU_BYTE_ORDER == LOW_BYTE_FIRST
+        value |= (Can_IdType)bytes[i] << (8u * i);
+#else
+        value = (value << 8u) | (Can_IdType)bytes[i];
+#endif /* CPU_BYTE_ORDER == LOW_BYTE_FIRST */
+    }
+    return value;
+}
+#elif (CANIF_META_DATA_SUPPORT) == STD_OFF
+_Static_assert((CANIF_META_DATA_SUPPORT) == STD_OFF,
+               "Invalid CANIF_META_DATA_SUPPORT");
+#else
+#error "Invalid CANIF_META_DATA_SUPPORT"
+#endif /* (CANIF_META_DATA_SUPPORT) == STD_ON */
 
 #if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
 _Static_assert((CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON,

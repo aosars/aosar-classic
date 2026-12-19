@@ -22,10 +22,10 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Com | 331 | 58 | 29 | 260 | 20 | 0 | 46 | 0 | 5 |
+| Com | 331 | 58 | 29 | 260 | 21 | 0 | 45 | 0 | 5 |
 | PduR | 72 | 16 | 4 | 24 | 2 | 0 | 43 | 0 | 3 |
 | LSduR | 93 | 8 | 4 | 30 | 23 | 0 | 37 | 0 | 3 |
-| CanIf | 152 | 72 | 15 | 72 | 13 | 0 | 61 | 1 | 5 |
+| CanIf | 152 | 72 | 15 | 73 | 13 | 0 | 60 | 1 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 68 | 17 | 17 | 55 | 11 | 0 | 0 | 2 | 0 |
@@ -33,7 +33,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 69 | 0 | 0 | 39 | 22 | 0 | 6 | 2 | 0 |
-| Total | 910 | 222 | 103 | 539 | 118 | 0 | 224 | 11 | 18 |
+| Total | 910 | 222 | 103 | 540 | 119 | 0 | 222 | 11 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -110,9 +110,10 @@ C07, C12 and C13 cover [MDT, N-Times and Retry](com-tx-timing.md#acceptance-cont
 for normal I-PDUs, including the exclusion of update bits with repetitions.
 [Explicit sends](com-explicit-send.md#acceptance-contract) cover TRG-01 through
 TRG-16. C12 and C14 pass a temporary CAN_ID_32 item through P04 and L11 to
-I11. The [metadata contract](com-metadata.md#acceptance-contract) maps
-C14 and I11 to pending META-01–24. C14 has fixed Tx defaults but no global
-item references. Persistent Tx, Rx metadata and Large Data Path remain gaps.
+I11. [META-01–04](com-metadata.md#acceptance-contract) cover configuration
+and internal checks in C14 and I11. The host binds fixed-type defaults.
+The eight public APIs, persistent Tx, Rx metadata delivery and Large Data
+Path remain gaps.
 
 [Transmission][comtx] takes at most one snapshot per I-PDU per tick.
 `E_OK` from `Com_SendSignal` means the update was accepted. Switching to
@@ -193,7 +194,7 @@ and success follow the configured return path without a second pending queue.
 
 L10 shares the P12 version definitions. An opaque configuration pointer does
 not provide post-build updates. The tables assume one destination and
-fixed peers. The host validator checks Tx metadata compatibility end to end.
+fixed peers. The host checks Rx and Tx metadata compatibility end to end.
 CDD naming remains open.
 Zero-cost mode is off. Transport sessions belong to the PduR assessment.
 

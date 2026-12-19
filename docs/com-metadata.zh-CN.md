@@ -3,8 +3,9 @@
 [English](com-metadata.md) | 简体中文 |
 [配置](bsw-configuration.zh-CN.md#元数据) | [路线图](roadmap.zh-CN.md)
 
-本设计适用于普通 I-PDU。[TRG-16](com-explicit-send.zh-CN.md#验收契约)
-已覆盖临时发送 ID。META-01 至 META-24 均待验收。
+普通 I-PDU 的[临时发送 ID](com-explicit-send.zh-CN.md#验收契约)已通过 TRG-16。
+META-01 至 META-04 覆盖配置和[内部参数校验](../bsw/communication/Com/src/Com_MetaData.h)。
+八个公共服务尚未开放，META-05 至 META-24 待验收。
 
 ## 接口
 
