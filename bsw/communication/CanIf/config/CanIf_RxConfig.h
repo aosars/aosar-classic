@@ -34,6 +34,9 @@ typedef struct
     PduLengthType MinLength; /**< Minimum bytes, 1-8 or 1-64 for FD. */
     PduIdType LSduRId;       /**< Target LSduR input handle. */
     Can_HwHandleType Hrh;    /**< Index below CANIF_HRH_COUNT. */
+#if (CANIF_META_DATA_SUPPORT) == STD_ON
+    boolean UseCanId32; /**< Dynamic L-SDU with a single CAN_ID_32 item. */
+#endif                  /* (CANIF_META_DATA_SUPPORT) == STD_ON */
 } CanIf_RxPduConfigType;
 
 /** @brief Number of entries in CanIf_RxPdus. */
@@ -70,7 +73,12 @@ static inline boolean CanIf_IsValidRxFilter(const CanIf_RxPduConfigType *filter)
     const Can_IdType bound = filter->MaskOrUpper;
     switch (filter->Match) {
     case CANIF_RX_EXACT:
+#if (CANIF_META_DATA_SUPPORT) == STD_ON
+        /* Dynamic L-SDUs require software filtering (SWS_CANIF_00847). */
+        return !filter->UseCanId32 && (bound == 0u);
+#else
         return bound == 0u;
+#endif /* (CANIF_META_DATA_SUPPORT) == STD_ON */
     case CANIF_RX_MASK:
         /* A mask may ignore IDE or FDF but bit 29 is reserved. */
         return (bound & ~(AOSAR_CAN_EXTENDED_FLAG | AOSAR_CAN_FD_FLAG |

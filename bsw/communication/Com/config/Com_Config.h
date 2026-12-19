@@ -27,6 +27,58 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#if (COM_META_DATA_SUPPORT) == STD_ON
+_Static_assert((COM_META_DATA_SUPPORT) == STD_ON, "Invalid ComMetaDataSupport");
+_Static_assert(((COM_RX_METADATA_COUNT) <= (COM_RX_IPDU_COUNT)) &&
+                   ((COM_TX_METADATA_COUNT) <= (COM_TX_IPDU_COUNT)),
+               "Invalid Com metadata capacity");
+
+/* The preprocessor sizes Tx storage and selects the Rx owner map.
+ * A C-only constant must not silently select a zero-capacity path. */
+#if (COM_RX_METADATA_COUNT) > 0
+#define COM_HAS_RX_METADATA 1
+_Static_assert((COM_RX_METADATA_COUNT) > 0, "Inconsistent Rx metadata count");
+#elif (COM_RX_METADATA_COUNT) == 0
+#define COM_HAS_RX_METADATA 0
+_Static_assert((COM_RX_METADATA_COUNT) == 0, "Inconsistent Rx metadata count");
+#else
+#error "Negative Rx metadata count"
+#endif /* (COM_RX_METADATA_COUNT) > 0 */
+
+#if (COM_TX_METADATA_COUNT) > 0
+#define COM_HAS_TX_METADATA 1
+_Static_assert((COM_TX_METADATA_COUNT) > 0, "Inconsistent Tx metadata count");
+#elif (COM_TX_METADATA_COUNT) == 0
+#define COM_HAS_TX_METADATA 0
+_Static_assert((COM_TX_METADATA_COUNT) == 0, "Inconsistent Tx metadata count");
+#else
+#error "Negative Tx metadata count"
+#endif /* (COM_TX_METADATA_COUNT) > 0 */
+
+/**
+ * @brief The host global PDU has exactly one CAN_ID_32 item, at offset zero.
+ * @see ECUC_Com_10022, ECUC_Com_10023, ECUC_Com_10024, SWS_Com_CONSTR_00891
+ */
+typedef struct
+{
+    uint8 Bytes[4]; /**< Default CAN_ID_32, in platform byte order. */
+} Com_CanId32Type;
+
+/** @brief Bind a metadata-bearing I-PDU to its mandatory default item. */
+typedef struct
+{
+    uint16 Slot; /**< Dense index in local handle order, per direction. */
+    const Com_CanId32Type *DefaultValue; /**< ECU-owned for the ECU lifetime. */
+} Com_MetaDataConfigType;
+#elif (COM_META_DATA_SUPPORT) == STD_OFF
+#define COM_HAS_RX_METADATA 0
+#define COM_HAS_TX_METADATA 0
+_Static_assert((COM_META_DATA_SUPPORT) == STD_OFF,
+               "Invalid ComMetaDataSupport");
+#else
+#error "Invalid ComMetaDataSupport"
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+
 #if (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON
 _Static_assert((COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON,
                "Invalid COM_ENABLE_SIGNAL_GROUP_ARRAY_API");

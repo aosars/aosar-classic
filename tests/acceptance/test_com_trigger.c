@@ -23,6 +23,10 @@
 #include "host_schm.h"
 #include "unity.h"
 
+#if (COM_META_DATA_SUPPORT) == STD_ON
+#include "Com_MetaData.h"
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+
 #if defined(TEST_DEV_ERROR_DETECT) && ((COM_META_DATA_SUPPORT) == STD_ON)
 #include "Det.h"
 #include "com_fixture.h"
@@ -636,6 +640,82 @@ static void test_metadata_format(void)
     complete(0x421u, 3u);
 }
 
+/* META-04. These are argument checks, not data services. No guard may
+ * read caller bytes, take SchM, change a length or queue a transmission. */
+static void test_metadata_access(void)
+{
+    uint8 bytes[64] = { 0xA5u };
+    uint8 item[4] = { 0x5Au };
+    uint32 capacity = sizeof(bytes);
+    const size_t before = host_schm_entry_count();
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_CheckRxMetaData(COM_SID_RX_SIGNAL_METADATA,
+                                                ComConf_ComSignal_ExtWindowByte,
+                                                bytes, NULL_PTR, item));
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_CheckTxMetaData(COM_SID_TX_SIGNAL_METADATA,
+                                                ComConf_ComSignal_CommandByte,
+                                                bytes, 0u, item));
+    /* One fixed prefix byte leaves 63 dynamic bytes in a full FD frame. */
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_CheckTxMetaData(COM_SID_TX_DYN_METADATA,
+                                                ComConf_ComSignal_FdStreamTx,
+                                                bytes, 63u, item));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Com_CheckTxMetaData(COM_SID_TX_DYN_METADATA,
+                                                ComConf_ComSignal_FdStreamTx,
+                                                bytes, 64u, item));
+#ifndef TEST_DEV_ERROR_DETECT
+    const uint8 rejected = COM_SERVICE_NOT_AVAILABLE;
+    TEST_ASSERT_EQUAL_UINT8(rejected,
+                            Com_CheckRxMetaData(COM_SID_RX_SIGNAL_METADATA,
+                                                COM_RX_SIGNAL_COUNT, bytes,
+                                                NULL_PTR, item));
+    TEST_ASSERT_EQUAL_UINT8(rejected,
+                            Com_CheckRxMetaData(COM_SID_RX_SIGNAL_METADATA,
+                                                ComConf_ComSignal_ExtGroupByte,
+                                                bytes, NULL_PTR, NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT8(rejected,
+                            Com_CheckRxMetaData(COM_SID_RX_DYN_METADATA,
+                                                ComConf_ComSignal_FdStream,
+                                                bytes, NULL_PTR, item));
+    /* Fixed routes have no metadata output, even with a valid buffer. */
+    TEST_ASSERT_EQUAL_UINT8(rejected,
+                            Com_CheckRxMetaData(COM_SID_RX_DYN_METADATA,
+                                                ComConf_ComSignal_FdStream,
+                                                bytes, &capacity, item));
+    TEST_ASSERT_EQUAL_UINT8(rejected,
+                            Com_CheckRxMetaData(COM_SID_RX_GROUP_METADATA,
+                                                ComConf_ComSignalGroup_FdRecord,
+                                                NULL_PTR, NULL_PTR, item));
+    TEST_ASSERT_EQUAL_UINT8(rejected,
+                            Com_CheckRxMetaData(COM_SID_RX_ARRAY_METADATA,
+                                                ComConf_ComSignalGroup_FdPage,
+                                                bytes, NULL_PTR, item));
+    TEST_ASSERT_EQUAL_UINT8(rejected,
+                            Com_CheckTxMetaData(COM_SID_TX_SIGNAL_METADATA,
+                                                ComConf_ComSignal_FdByte, bytes,
+                                                0u, item));
+    TEST_ASSERT_EQUAL_UINT8(rejected,
+                            Com_CheckTxMetaData(COM_SID_TX_DYN_METADATA,
+                                                ComConf_ComSignal_CommandByte,
+                                                bytes, 1u, item));
+    TEST_ASSERT_EQUAL_UINT8(
+        rejected, Com_CheckTxMetaData(COM_SID_TX_GROUP_METADATA,
+                                      ComConf_ComSignalGroup_FdRecordTx,
+                                      NULL_PTR, 0u, item));
+    TEST_ASSERT_EQUAL_UINT8(rejected,
+                            Com_CheckTxMetaData(COM_SID_TX_ARRAY_METADATA,
+                                                ComConf_ComSignalGroup_FdPageTx,
+                                                bytes, 0u, item));
+#endif /* !defined(TEST_DEV_ERROR_DETECT) */
+    TEST_ASSERT_EQUAL_UINT32(sizeof(bytes), capacity);
+    TEST_ASSERT_EQUAL_HEX8(0xA5u, bytes[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x5Au, item[0]);
+    TEST_ASSERT_EQUAL_UINT32(before, host_schm_entry_count());
+    idle(1u);
+}
+
 #ifdef TEST_DEV_ERROR_DETECT
 /* TRG-16. The stop hook reports only outside the exclusive area. */
 static int metadata_stop(const char *mode)
@@ -649,11 +729,51 @@ static int metadata_stop(const char *mode)
         (void)Com_TriggerIPDUSendWithMetaData(command, value);
         return 1;
     }
+    if (strcmp(mode, "rx-uninit") == 0) {
+        (void)Com_CheckRxMetaData(COM_SID_RX_SIGNAL_METADATA, 0u, NULL_PTR,
+                                  NULL_PTR, NULL_PTR);
+        return 1;
+    }
+    if (strcmp(mode, "tx-uninit") == 0) {
+        (void)Com_CheckTxMetaData(COM_SID_TX_SIGNAL_METADATA, 0u, NULL_PTR, 0u,
+                                  NULL_PTR);
+        return 1;
+    }
     Com_Init(NULL_PTR);
     if (strcmp(mode, "metadata-id") == 0) {
         (void)Com_TriggerIPDUSendWithMetaData(COM_TX_IPDU_COUNT, value);
     } else if (strcmp(mode, "metadata-null") == 0) {
         (void)Com_TriggerIPDUSendWithMetaData(command, NULL_PTR);
+    } else if (strcmp(mode, "rx-id") == 0) {
+        (void)Com_CheckRxMetaData(COM_SID_RX_SIGNAL_METADATA,
+                                  COM_RX_SIGNAL_COUNT, value, NULL_PTR, value);
+    } else if (strcmp(mode, "rx-length") == 0) {
+        (void)Com_CheckRxMetaData(COM_SID_RX_DYN_METADATA,
+                                  ComConf_ComSignal_FdStream, value, NULL_PTR,
+                                  value);
+    } else if (strcmp(mode, "rx-group") == 0) {
+        (void)Com_CheckRxMetaData(COM_SID_RX_GROUP_METADATA,
+                                  ComConf_ComSignalGroup_FdPage, NULL_PTR,
+                                  NULL_PTR, value);
+    } else if (strcmp(mode, "rx-array") == 0) {
+        (void)Com_CheckRxMetaData(COM_SID_RX_ARRAY_METADATA,
+                                  ComConf_ComSignalGroup_FdPage, NULL_PTR,
+                                  NULL_PTR, value);
+    } else if (strcmp(mode, "tx-fixed") == 0) {
+        (void)Com_CheckTxMetaData(COM_SID_TX_SIGNAL_METADATA,
+                                  ComConf_ComSignal_FdByte, value, 0u, value);
+    } else if (strcmp(mode, "tx-null") == 0) {
+        (void)Com_CheckTxMetaData(COM_SID_TX_DYN_METADATA,
+                                  ComConf_ComSignal_FdStreamTx, value, 1u,
+                                  NULL_PTR);
+    } else if (strcmp(mode, "tx-group") == 0) {
+        (void)Com_CheckTxMetaData(COM_SID_TX_GROUP_METADATA,
+                                  ComConf_ComSignalGroup_FdRecordTx, NULL_PTR,
+                                  0u, value);
+    } else if (strcmp(mode, "tx-array") == 0) {
+        (void)Com_CheckTxMetaData(COM_SID_TX_ARRAY_METADATA,
+                                  ComConf_ComSignalGroup_FdRecordTx, value, 0u,
+                                  value);
     } else {
         return 2;
     }
@@ -678,6 +798,10 @@ int main(int argc, char **argv)
     /* Reject before reading caller storage or entering the Tx area. */
     const uint8 value[4] = { 0u };
     if ((Com_TriggerIPDUSendWithMetaData(command, value) != E_NOT_OK) ||
+        (Com_CheckRxMetaData(COM_SID_RX_SIGNAL_METADATA, 0u, NULL_PTR, NULL_PTR,
+                             NULL_PTR) != COM_SERVICE_NOT_AVAILABLE) ||
+        (Com_CheckTxMetaData(COM_SID_TX_SIGNAL_METADATA, 0u, NULL_PTR, 0u,
+                             NULL_PTR) != COM_SERVICE_NOT_AVAILABLE) ||
         (host_schm_entry_count() != 0u)) {
         return 1;
     }
@@ -701,6 +825,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_expiry);
     RUN_TEST(test_dynamic_length);
 #if (COM_META_DATA_SUPPORT) == STD_ON
+    RUN_TEST(test_metadata_access);
     RUN_TEST(test_metadata_retry);
     RUN_TEST(test_metadata_selection);
     RUN_TEST(test_metadata_snapshot);

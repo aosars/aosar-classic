@@ -3,8 +3,10 @@
 English | [简体中文](com-metadata.zh-CN.md) |
 [Configuration](bsw-configuration.md#metadata) | [Roadmap](roadmap.md)
 
-Planned for normal I-PDUs. [TRG-16](com-explicit-send.md#acceptance-contract)
-already covers temporary Tx IDs. META-01 through META-24 are pending.
+For normal I-PDUs, [TRG-16](com-explicit-send.md#acceptance-contract)
+covers temporary Tx IDs. META-01 through META-04 cover configuration and
+[private argument checks](../bsw/communication/Com/src/Com_MetaData.h).
+The eight public services and META-05 through META-24 remain pending.
 
 ## Interfaces
 

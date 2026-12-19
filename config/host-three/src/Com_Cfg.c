@@ -46,6 +46,22 @@ _Static_assert(sizeof(Com_IpduGroupMembers) ==
                "Unexpected Com group membership count");
 #endif /* AOSAR_COUNT_ROWS */
 
+#if (COM_META_DATA_SUPPORT) == STD_ON
+/* The host uses little-endian encoded IDs, including IDE and FDF. */
+static const Com_CanId32Type Com_GroupDefault = { { 0x03u, 0xFFu, 0xFFu,
+                                                    0x9Fu } };
+static const Com_CanId32Type Com_WindowDefault = { { 0xF9u, 0xFFu, 0xFFu,
+                                                     0xDFu } };
+static const Com_MetaDataConfigType Com_GroupId = {
+    .Slot = 0u,
+    .DefaultValue = &Com_GroupDefault,
+};
+static const Com_MetaDataConfigType Com_WindowId = {
+    .Slot = 1u,
+    .DefaultValue = &Com_WindowDefault,
+};
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+
 AOSAR_TABLE_CONST Com_RxIPduConfigType AOSAR_TABLE(Com_RxIPdus,
                                                    COM_RX_IPDU_COUNT) = {
     AOSAR_AT(ComConf_ComIPdu_StatusIPdu){
@@ -69,10 +85,16 @@ AOSAR_TABLE_CONST Com_RxIPduConfigType AOSAR_TABLE(Com_RxIPdus,
         .SignalProcessing = COM_DEFERRED,
     },
     AOSAR_AT(ComConf_ComIPdu_ExtGroupIPdu){
+#if (COM_META_DATA_SUPPORT) == STD_ON
+        .MetaData = &Com_GroupId,
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
         .Layout = { .Length = 1u, .FirstRef = 25u, .SignalCount = 1u },
         .SignalProcessing = COM_IMMEDIATE,
     },
     AOSAR_AT(ComConf_ComIPdu_ExtWindowIPdu){
+#if (COM_META_DATA_SUPPORT) == STD_ON
+        .MetaData = &Com_WindowId,
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
         .Layout = { .Length = 2u, .FirstRef = 26u, .SignalCount = 1u },
         .SignalProcessing = COM_IMMEDIATE,
     },
@@ -655,11 +677,15 @@ static const Com_FilterType Com_Alternate = {
 
 #if (COM_META_DATA_SUPPORT) == STD_ON
 /* Platform order. Command supplies the full ID, FdStream only its low byte. */
-static const Com_TxMetaDataConfigType Com_CommandId = {
-    .Slot = 0u, .DefaultValue = { 0x21u, 0x04u, 0u, 0u }
+static const Com_CanId32Type Com_CommandDefault = { { 0x21u, 0x04u, 0u, 0u } };
+static const Com_CanId32Type Com_StreamDefault = { { 0x23u, 0u, 0u, 0u } };
+static const Com_MetaDataConfigType Com_CommandId = {
+    .Slot = 0u,
+    .DefaultValue = &Com_CommandDefault,
 };
-static const Com_TxMetaDataConfigType Com_StreamId = {
-    .Slot = 1u, .DefaultValue = { 0x23u, 0u, 0u, 0u }
+static const Com_MetaDataConfigType Com_StreamId = {
+    .Slot = 1u,
+    .DefaultValue = &Com_StreamDefault,
 };
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
 

@@ -13,6 +13,9 @@
 #if (COM_TX_IPDU_COUNT) > 0u
 #include "Com_Config.h"
 #include "Com_Internal.h"
+#if (COM_META_DATA_SUPPORT) == STD_ON
+#include "Com_MetaData.h"
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
 #include "Com_TxConfig.h"
 #include "ComStack_Types.h"
 #include "PduR_Com.h"
@@ -52,14 +55,14 @@ typedef struct
     Com_ImageType Image; /**< Stable bytes and length borrowed by PduR. */
 } Com_TxDispatchType;
 
-#if (COM_META_DATA_SUPPORT) == STD_ON
+#if COM_HAS_TX_METADATA
 /** @brief Storage owned by one configured CAN_ID_32 route. */
 typedef struct
 {
     uint8 Pending[4];   /**< Last explicit selection, valid through retry. */
     uint8 Scheduled[4]; /**< Frozen before callbacks, borrowed by PduR. */
 } Com_TxMetaDataType;
-#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+#endif /* COM_HAS_TX_METADATA */
 
 /* MISRA C:2025 R8.9 deviation. File scope maps the non-reentrant Tx tick's
  * scratch storage outside the function (SWS_MemMap_00023). Each tick builds
@@ -69,12 +72,12 @@ typedef struct
 
 static Com_TxDispatchType Com_TxBatch[COM_TX_IPDU_COUNT];
 
-#if (COM_META_DATA_SUPPORT) == STD_ON
+#if COM_HAS_TX_METADATA
 /* TxIPdu protects Pending and freezes Scheduled before callbacks. The
  * router borrows Scheduled outside the area until return. Cancellation
  * invalidates the request masks, so stale bytes cannot select an ID. */
 static Com_TxMetaDataType Com_TxMetaData[COM_TX_METADATA_COUNT];
-#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+#endif /* COM_HAS_TX_METADATA */
 
 #define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h" /* IWYU pragma: keep */
@@ -110,6 +113,65 @@ static uint8 Com_TxSignalError(Com_SignalIdType id)
 #endif /* (COM_TX_SIGNAL_GROUP_COUNT) > (COM_TX_SHADOW_COUNT) */
     return 0u;
 }
+
+#if (COM_META_DATA_SUPPORT) == STD_ON
+uint8 Com_CheckTxMetaData(uint8 service, uint16 id, const void *data,
+                          uint32 lengthBytes, const uint8 *metaData)
+{
+    uint32 index;
+    const boolean dynamic = service == COM_SID_TX_DYN_METADATA;
+    if ((service == COM_SID_TX_SIGNAL_METADATA) || dynamic) {
+        const uint8 error = Com_TxSignalError(id);
+        if (error != 0u) {
+            COM_STOP_OR_RETURN(service, error, COM_SERVICE_NOT_AVAILABLE);
+        }
+        index = Com_TxSignalIndex(id);
+        if ((Com_TxSignalConfigs[index].Layout.Type == COM_UINT8_DYN) !=
+            dynamic) {
+            COM_STOP_OR_RETURN(service, COM_E_PARAM, COM_SERVICE_NOT_AVAILABLE);
+        }
+    } else {
+        if (Com_GetStatus() != COM_INIT) {
+            COM_STOP_OR_RETURN(service, COM_E_UNINIT,
+                               COM_SERVICE_NOT_AVAILABLE);
+        }
+#if (COM_TX_SIGNAL_GROUP_COUNT) > 0u
+        const uint32 first = COM_RX_SIGNAL_GROUP_COUNT;
+        if ((id < first) || (id >= (first + (COM_TX_SIGNAL_GROUP_COUNT)))) {
+            COM_STOP_OR_RETURN(service, COM_E_PARAM, COM_SERVICE_NOT_AVAILABLE);
+        }
+        const Com_SignalGroupConfigType *group =
+            &Com_TxSignalGroups[id - first];
+#if (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON
+        const uint8 expected = (group->ArrayLength != 0u)
+                                   ? COM_SID_TX_ARRAY_METADATA
+                                   : COM_SID_TX_GROUP_METADATA;
+#else
+        const uint8 expected = COM_SID_TX_GROUP_METADATA;
+#endif /* (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON */
+        if (service != expected) {
+            COM_STOP_OR_RETURN(service, COM_E_PARAM, COM_SERVICE_NOT_AVAILABLE);
+        }
+        index = Com_TxSignalIndex(Com_TxSignalRefs[group->FirstRef]);
+#else
+        COM_STOP_OR_RETURN(service, COM_E_PARAM, COM_SERVICE_NOT_AVAILABLE);
+#endif /* (COM_TX_SIGNAL_GROUP_COUNT) > 0u */
+    }
+    if ((metaData == NULL_PTR) ||
+        ((service != COM_SID_TX_GROUP_METADATA) && (data == NULL_PTR))) {
+        COM_STOP_OR_RETURN(service, COM_E_PARAM_POINTER,
+                           COM_SERVICE_NOT_AVAILABLE);
+    }
+    if (Com_TxIPdus[Com_TxOwners[index]].MetaData == NULL_PTR) {
+        COM_STOP_OR_RETURN(service, COM_E_PARAM, COM_SERVICE_NOT_AVAILABLE);
+    }
+    if (dynamic &&
+        (lengthBytes > Com_TxSignalConfigs[index].Layout.Array->Length)) {
+        return E_NOT_OK;
+    }
+    return E_OK;
+}
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
 
 /* Invalidation follows the same update path as a write (SWS_Com_00099).
  * Both inputs are already in the representation used by the packer. */
@@ -440,15 +502,16 @@ static Std_ReturnType Com_QueueExplicitTx(PduIdType txPduId, uint8 service,
         return E_NOT_OK;
     }
 #endif /* (COM_IPDU_GROUP_COUNT) > 0u */
-#if (COM_META_DATA_SUPPORT) == STD_ON
-    const Com_TxMetaDataConfigType *item = Com_TxIPdus[txPduId].MetaData;
+#if COM_HAS_TX_METADATA
+    const Com_MetaDataConfigType *item = Com_TxIPdus[txPduId].MetaData;
     if (item != NULL_PTR) {
         /* A plain trigger supersedes an earlier temporary selection. */
         Com_CopyArray(Com_TxMetaData[item->Slot].Pending,
-                      (metaData != NULL_PTR) ? metaData : item->DefaultValue,
-                      sizeof(item->DefaultValue));
+                      (metaData != NULL_PTR) ? metaData
+                                             : item->DefaultValue->Bytes,
+                      sizeof(item->DefaultValue->Bytes));
     }
-#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+#endif /* COM_HAS_TX_METADATA */
     buffer->PendingRequests |= COM_TX_REQUEST_EXPLICIT;
     SchM_Exit_Com_TxIPdu();
     return E_OK;
@@ -660,11 +723,11 @@ static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
     SchM_Exit_Com_TxIPdu();
 
     uint8 *metaData = NULL_PTR;
-#if (COM_META_DATA_SUPPORT) == STD_ON
+#if COM_HAS_TX_METADATA
     if (ipdu->MetaData != NULL_PTR) {
         metaData = Com_TxMetaData[ipdu->MetaData->Slot].Scheduled;
     }
-#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+#endif /* COM_HAS_TX_METADATA */
     const PduInfoType pdu = { entry->Image.Data, metaData,
                               entry->Image.Length };
     const Std_ReturnType result = PduR_ComTransmit(ipdu->PduRId, &pdu);
@@ -748,17 +811,18 @@ void Com_MainFunctionTx_Host(void)
             buffer->PendingRequests = COM_TX_REQUEST_NONE;
             Com_TxDispatchType *entry = &Com_TxBatch[count];
             entry->Id = (PduIdType)id;
-#if (COM_META_DATA_SUPPORT) == STD_ON
-            const Com_TxMetaDataConfigType *item = Com_TxIPdus[id].MetaData;
+#if COM_HAS_TX_METADATA
+            const Com_MetaDataConfigType *item = Com_TxIPdus[id].MetaData;
             if (item != NULL_PTR) {
                 Com_TxMetaDataType *slot = &Com_TxMetaData[item->Slot];
                 const boolean explicitSend =
                     (buffer->ScheduledRequests & COM_TX_EXPLICIT_SOURCES) != 0u;
                 Com_CopyArray(slot->Scheduled,
-                              explicitSend ? slot->Pending : item->DefaultValue,
+                              explicitSend ? slot->Pending
+                                           : item->DefaultValue->Bytes,
                               sizeof(slot->Scheduled));
             }
-#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+#endif /* COM_HAS_TX_METADATA */
 #if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
             entry->Retry = (buffer->ScheduledRequests & COM_TX_RETRIES) != 0u;
             if (!entry->Retry) {

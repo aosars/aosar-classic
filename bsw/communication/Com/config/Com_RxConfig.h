@@ -83,11 +83,38 @@ typedef struct
 {
     Com_IPduConfigType Layout; /**< Range in Com_RxSignalRefs. */
     Com_SignalProcessingType SignalProcessing; /**< Publication timing. */
+#if (COM_META_DATA_SUPPORT) == STD_ON
+    const Com_MetaDataConfigType *MetaData; /**< NULL_PTR for fixed IDs. */
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
 } Com_RxIPduConfigType;
 
 #ifndef AOSAR_COUNT_ROWS
 /** @brief Receive lists indexed by the Com I-PDU handle. */
 extern const Com_RxIPduConfigType Com_RxIPdus[COM_RX_IPDU_COUNT];
+
+#if (COM_META_DATA_SUPPORT) == STD_ON
+/**
+ * @brief Validate sparse metadata storage before receiving a frame.
+ * @param[in] ipdus ECU-owned table of COM_RX_IPDU_COUNT entries, borrowed
+ *                  for this call. Must not be null.
+ * @retval TRUE Each configured item owns a distinct slot in handle order.
+ * @retval FALSE A default is absent or the slots do not match the count.
+ */
+static inline boolean Com_ValidateRxMetaData(const Com_RxIPduConfigType *ipdus)
+{
+    uint32 next = 0u;
+    for (uint32 id = 0u; id < (COM_RX_IPDU_COUNT); ++id) {
+        const Com_MetaDataConfigType *item = ipdus[id].MetaData;
+        if (item != NULL_PTR) {
+            if ((item->DefaultValue == NULL_PTR) || (item->Slot != next)) {
+                return FALSE;
+            }
+            ++next;
+        }
+    }
+    return next == (COM_RX_METADATA_COUNT);
+}
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
 
 /** @brief Signal handles grouped by I-PDU, each appearing exactly once. */
 extern const Com_SignalIdType Com_RxSignalRefs[COM_RX_SIGNAL_COUNT];

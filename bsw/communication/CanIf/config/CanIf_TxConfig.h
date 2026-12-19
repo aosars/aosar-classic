@@ -17,17 +17,6 @@
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 
-#if (CANIF_META_DATA_SUPPORT) == STD_ON
-#include "Platform_Types.h"
-_Static_assert((CANIF_META_DATA_SUPPORT) == STD_ON,
-               "Invalid CANIF_META_DATA_SUPPORT");
-#elif (CANIF_META_DATA_SUPPORT) == STD_OFF
-_Static_assert((CANIF_META_DATA_SUPPORT) == STD_OFF,
-               "Invalid CANIF_META_DATA_SUPPORT");
-#else
-#error "Invalid CANIF_META_DATA_SUPPORT"
-#endif /* (CANIF_META_DATA_SUPPORT) == STD_ON */
-
 /** @brief Frame on the single host controller. */
 typedef struct
 {
@@ -59,14 +48,7 @@ extern const CanIf_TxPduConfigType CanIf_TxPdus[CANIF_TX_PDU_COUNT];
 static inline Can_IdType CanIf_ResolveTxId(const CanIf_TxPduConfigType *frame,
                                            const uint8 *bytes)
 {
-    Can_IdType value = 0u;
-    for (uint32 i = 0u; i < 4u; ++i) {
-#if CPU_BYTE_ORDER == LOW_BYTE_FIRST
-        value |= (Can_IdType)bytes[i] << (8u * i);
-#else
-        value = (value << 8u) | (Can_IdType)bytes[i];
-#endif /* CPU_BYTE_ORDER == LOW_BYTE_FIRST */
-    }
+    const Can_IdType value = CanIf_ReadCanId32(bytes);
     return (frame->CanId & frame->CanIdMask) | (value & ~frame->CanIdMask);
 }
 #endif /* (CANIF_META_DATA_SUPPORT) == STD_ON */
