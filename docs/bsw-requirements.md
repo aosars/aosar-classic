@@ -14,7 +14,7 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 901 distinct entries cover 222 service, callback and scheduler definitions
+The 910 distinct entries cover 222 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
 The 103 bindings count each definition once, even with several instances.
@@ -22,10 +22,10 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Com | 326 | 58 | 29 | 260 | 19 | 0 | 42 | 0 | 5 |
+| Com | 331 | 58 | 29 | 260 | 20 | 0 | 46 | 0 | 5 |
 | PduR | 72 | 16 | 4 | 24 | 2 | 0 | 43 | 0 | 3 |
 | LSduR | 93 | 8 | 4 | 30 | 23 | 0 | 37 | 0 | 3 |
-| CanIf | 148 | 72 | 15 | 72 | 12 | 0 | 58 | 1 | 5 |
+| CanIf | 152 | 72 | 15 | 72 | 13 | 0 | 61 | 1 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 68 | 17 | 17 | 55 | 11 | 0 | 0 | 2 | 0 |
@@ -33,7 +33,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 69 | 0 | 0 | 39 | 22 | 0 | 6 | 2 | 0 |
-| Total | 901 | 222 | 103 | 539 | 116 | 0 | 217 | 11 | 18 |
+| Total | 910 | 222 | 103 | 539 | 118 | 0 | 224 | 11 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -110,7 +110,9 @@ C07, C12 and C13 cover [MDT, N-Times and Retry](com-tx-timing.md#acceptance-cont
 for normal I-PDUs, including the exclusion of update bits with repetitions.
 [Explicit sends](com-explicit-send.md#acceptance-contract) cover TRG-01 through
 TRG-16. C12 and C14 pass a temporary CAN_ID_32 item through P04 and L11 to
-I11. Persistent metadata, Rx metadata and Large Data Path remain unsupported.
+I11. The [metadata contract](com-metadata.md#acceptance-contract) maps
+C14 and I11 to pending META-01–24. C14 has fixed Tx defaults but no global
+item references. Persistent Tx, Rx metadata and Large Data Path remain gaps.
 
 [Transmission][comtx] takes at most one snapshot per I-PDU per tick.
 `E_OK` from `Com_SendSignal` means the update was accepted. Switching to
@@ -389,7 +391,7 @@ tables. They do not validate object-only reconfiguration.
 
 ## Recommended order
 
-1. Extend C14 to persistent signal metadata and receive access.
+1. Extend C14 and I11 to persistent Tx and Rx metadata.
 2. Close D06 and S05 before multitasking or hardware acceptance. Revisit
    relevant N entries for each new variant, record applicable conditions,
    board and test results, and extend the matrix to unassessed clauses.

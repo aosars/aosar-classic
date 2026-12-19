@@ -47,6 +47,9 @@ N-Times 统计成功确认，含同步确认。开启 Retry 后，下层同步�
 [主动发送](com-explicit-send.zh-CN.md)复用同一调度器，保留每次提交的请求来源直至确认。
 PduR 和 LSduR 原样传递描述符，CanIf 先合成 CAN ID，再校验帧长。
 
+按[元数据设计](com-metadata.zh-CN.md)，Com 将按 I-PDU 保存持久值。
+CanIf 负责编码 CAN ID 与元数据字节之间的转换。两级路由只透传描述符，不保留指针。
+
 ### 网络管理
 
 [网络管理](network-management.zh-CN.md)使用独立的 LSduR 路由。

@@ -279,7 +279,7 @@ routes need no new parameters. [`ComMetaDataSupport`][cretry] defaults to off.
 CanIf switches. Each selected route carries one four-byte `CAN_ID_32` in
 [platform byte order][pdu-info]. Command uses the full ID (default `0x421`).
 FdStream keeps the FD flag and upper bits with mask `0xFFFFFF00` (default
-`0x423`). The host driver accepts standard identifiers only.
+`0x423`). Host Tx supports standard IDs only.
 
 [pdu-info]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CommunicationStackTypes.pdf#page=16
 
@@ -294,6 +294,27 @@ ID from metadata. Without `CAN_ID_32` ignore the mask.
 [tx-handle]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=159
 [defaults]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=207
 [id-mask]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=32
+
+## Metadata
+
+The [planned profile](com-metadata.md) keeps one `CAN_ID_32` per selected
+PDU. Validate item types, order and sizes across [PduR][pr-meta] and
+[LSduR][ls-meta]. Each [default][md-item] references one global item and
+must fit it. Equal total lengths alone cannot establish compatibility.
+
+- Check switches even on Rx-only cross builds. Count dense, unique slots
+  separately with `COM_TX_METADATA_COUNT` and `COM_RX_METADATA_COUNT`.
+  Allow either count to be zero. Omit unused storage. Array APIs with
+  metadata also require `ComEnableSignalGroupArrayApi`.
+- [Dynamic Rx][rx-id] requires software filtering by mask or range.
+  Preserve the actual 11-bit or 29-bit ID and both [format bits][id-type].
+  Keep metadata separate from FD padding and signal byte order.
+
+[md-item]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=163
+[rx-id]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=33
+[id-type]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANDriver.pdf#page=54
+[pr-meta]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=30
+[ls-meta]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=20
 
 ## Transmit deadline configuration
 

@@ -227,7 +227,7 @@ N-Times 变体的三条 FD 路由均不配置发送更新位。
 `COM_META_DATA_SUPPORT` 和 PduR、LSduR、CanIf 对应开关。
 选定路由按[平台字节序][pdu-info]传递一个 4 字节的 `CAN_ID_32`。
 Command 采用完整 ID（默认 `0x421`）。FdStream 用掩码 `0xFFFFFF00` 保留 FD 标志和高位
-（默认 `0x423`）。主机驱动仅接受标准标识符。
+（默认 `0x423`）。主机发送仅支持标准标识符。
 
 [pdu-info]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CommunicationStackTypes.pdf#page=16
 
@@ -240,6 +240,24 @@ Command 采用完整 ID（默认 `0x421`）。FdStream 用掩码 `0xFFFFFF00` �
 [tx-handle]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=159
 [defaults]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=207
 [id-mask]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=32
+
+## 元数据
+
+[计划支持的配置](com-metadata.zh-CN.md)仍为每个选定的 PDU 配置一个 `CAN_ID_32`。
+沿 [PduR][pr-meta] 和 [LSduR][ls-meta] 校验条目类型、顺序和长度。
+每个[默认项][md-item]须引用一个全局条目，取值符合该项范围。总长度相等不足以证明兼容。
+
+- 纯接收交叉构建也检查开关。`COM_TX_METADATA_COUNT` 和 `COM_RX_METADATA_COUNT`
+  分别统计连续且唯一的槽位，任一方向可为零，未使用时不分配存储。
+  带元数据的数组接口还须启用 `ComEnableSignalGroupArrayApi`。
+- [动态接收][rx-id]要求掩码或范围软件过滤。保留实际 11 位或 29 位 ID
+  及两个[格式位][id-type]。元数据独立于 FD 填充及信号字节序。
+
+[md-item]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=163
+[rx-id]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=33
+[id-type]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANDriver.pdf#page=54
+[pr-meta]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=30
+[ls-meta]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=20
 
 ## 发送超时配置
 
