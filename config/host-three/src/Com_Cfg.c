@@ -38,10 +38,11 @@ AOSAR_TABLE_CONST PduIdType AOSAR_TABLE(Com_IpduGroupMembers,
 
 #ifdef AOSAR_COUNT_ROWS
 _Static_assert(sizeof(Com_IpduGroups) ==
-                   (COM_IPDU_GROUP_COUNT) * sizeof(Com_IpduGroups[0]),
+                   ((COM_IPDU_GROUP_COUNT) * sizeof(Com_IpduGroups[0])),
                "Unexpected Com I-PDU group count");
 _Static_assert(sizeof(Com_IpduGroupMembers) ==
-                   (COM_IPDU_GROUP_REF_COUNT) * sizeof(Com_IpduGroupMembers[0]),
+                   ((COM_IPDU_GROUP_REF_COUNT) *
+                    sizeof(Com_IpduGroupMembers[0])),
                "Unexpected Com group membership count");
 #endif /* AOSAR_COUNT_ROWS */
 
@@ -105,8 +106,8 @@ AOSAR_TABLE_CONST Com_RxIPduConfigType AOSAR_TABLE(Com_RxIPdus,
 
 #ifdef AOSAR_COUNT_ROWS
 _Static_assert(sizeof((const Com_SignalGroupConfigType[])COM_RX_GROUP_ROWS) ==
-                   (COM_RX_SIGNAL_GROUP_COUNT) *
-                       sizeof(Com_SignalGroupConfigType),
+                   ((COM_RX_SIGNAL_GROUP_COUNT) *
+                    sizeof(Com_SignalGroupConfigType)),
                "Unexpected Com_RxSignalGroups length");
 #else
 const Com_SignalGroupConfigType Com_RxSignalGroups[COM_RX_SIGNAL_GROUP_COUNT] =
@@ -598,36 +599,36 @@ const Com_RxPolicyType Com_RxPolicies[COM_RX_SIGNAL_COUNT] = {
 
 #ifdef AOSAR_COUNT_ROWS
 _Static_assert(sizeof(Com_RxIPdus) ==
-                   (COM_RX_IPDU_COUNT) * sizeof(Com_RxIPdus[0]),
+                   ((COM_RX_IPDU_COUNT) * sizeof(Com_RxIPdus[0])),
                "Unexpected Com I-PDU count");
 _Static_assert(sizeof(Com_RxSignalRefs) ==
-                   (COM_RX_SIGNAL_COUNT) * sizeof(Com_RxSignalRefs[0]),
+                   ((COM_RX_SIGNAL_COUNT) * sizeof(Com_RxSignalRefs[0])),
                "Unexpected Com signal reference count");
 _Static_assert(sizeof(Com_RxSignalConfigs) ==
-                   (COM_RX_SIGNAL_COUNT) * sizeof(Com_RxSignalConfigs[0]),
+                   ((COM_RX_SIGNAL_COUNT) * sizeof(Com_RxSignalConfigs[0])),
                "Unexpected Com signal count");
 #endif /* AOSAR_COUNT_ROWS */
 const uint32 Com_RxIPduCount = COM_RX_IPDU_COUNT;
 const uint32 Com_RxSignalCount = COM_RX_SIGNAL_COUNT;
 
 #if (COM_TX_IPDU_COUNT) > 0u
-#if AOSAR_HOST_TX_N_TIMES == STD_ON
+#if (AOSAR_HOST_TX_N_TIMES) == STD_ON
 static const Com_TxModeConfigType Com_Once = { .Mode = COM_DIRECT };
-#elif AOSAR_HOST_TX_MDT == STD_ON
+#elif (AOSAR_HOST_TX_MDT) == STD_ON
 static const Com_TxModeConfigType Com_PageCycle = {
     .Mode = COM_PERIODIC,
     .PeriodTicks = 3u,
 };
-#endif /* AOSAR_HOST_TX_N_TIMES == STD_ON */
-#if AOSAR_HOST_TX_MODES == STD_ON || AOSAR_HOST_TX_MDT == STD_ON || \
-    AOSAR_HOST_TX_N_TIMES == STD_ON || AOSAR_HOST_TX_RETRY == STD_ON
+#endif /* (AOSAR_HOST_TX_N_TIMES) == STD_ON */
+#if ((AOSAR_HOST_TX_MODES) == STD_ON) || ((AOSAR_HOST_TX_MDT) == STD_ON) || \
+    ((AOSAR_HOST_TX_N_TIMES) == STD_ON) || ((AOSAR_HOST_TX_RETRY) == STD_ON)
 static const Com_TxModeConfigType Com_Silent = { .Mode = COM_NONE };
 static const Com_FilterType Com_CommandEnabled = {
     .Algorithm = COM_FILTER_MASKED_NEW_EQUALS_X,
     .Params.Masked = { .Mask = 0xFF, .X = 2 },
 };
 #endif /* Host transmit mode or timing variant */
-#if AOSAR_HOST_TX_MODES == STD_ON
+#if (AOSAR_HOST_TX_MODES) == STD_ON
 static const Com_FilterType Com_RecordEnabled = {
     .Algorithm = COM_FILTER_NEW_IS_WITHIN,
     .Params.Range = { .Min = 3, .Max = 5 },
@@ -644,109 +645,109 @@ static const Com_FilterType Com_Alternate = {
     .Algorithm = COM_FILTER_ONE_EVERY_N,
     .Params.EveryN = { .Period = 2u, .Offset = 1u },
 };
-#endif /* AOSAR_HOST_TX_MODES == STD_ON */
+#endif /* (AOSAR_HOST_TX_MODES) == STD_ON */
 
 AOSAR_TABLE_CONST Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus,
                                                    COM_TX_IPDU_COUNT) = {
     AOSAR_AT(ComConf_ComIPdu_Command){
-#if AOSAR_HOST_TX_RETRY == STD_ON
+#if (AOSAR_HOST_TX_RETRY) == STD_ON
         .MinimumDelayTicks = 3u,
-#endif /* AOSAR_HOST_TX_RETRY == STD_ON */
-#if AOSAR_HOST_TX_N_TIMES == STD_ON || AOSAR_HOST_TX_RETRY == STD_ON
+#endif /* (AOSAR_HOST_TX_RETRY) == STD_ON */
+#if ((AOSAR_HOST_TX_N_TIMES) == STD_ON) || ((AOSAR_HOST_TX_RETRY) == STD_ON)
         .ModeTrue = { .Mode = COM_MIXED,
                       .PeriodTicks = 4u,
                       .RepetitionPeriodTicks = 2u,
                       .NumberOfRepetitions = 2u },
         .ModeFalse = &Com_Silent,
-#elif AOSAR_HOST_TX_MDT == STD_ON
+#elif (AOSAR_HOST_TX_MDT) == STD_ON
         .MinimumDelayTicks = 4u,
         .ModeTrue = { .Mode = COM_MIXED, .PeriodTicks = 10u },
         .ModeFalse = &Com_Silent,
-#elif AOSAR_HOST_TX_MODES == STD_ON
+#elif (AOSAR_HOST_TX_MODES) == STD_ON
         .ModeTrue = { .Mode = COM_MIXED, .PeriodTicks = 3u, .OffsetTicks = 2u },
         .ModeFalse = &Com_Silent,
 #endif /* N-Times or Retry variant */
         .Layout = { .Length = 3u, .FirstRef = 0u, .SignalCount = 3u },
         .PduRId = PduRConf_PduRSrcPdu_Command,
-#if AOSAR_HOST_TX_RETRY == STD_ON
+#if (AOSAR_HOST_TX_RETRY) == STD_ON
         .FirstTimeoutTicks = 12u,
         .TimeoutTicks = 12u,
-#elif AOSAR_HOST_TX_N_TIMES == STD_ON
+#elif (AOSAR_HOST_TX_N_TIMES) == STD_ON
         .FirstTimeoutTicks = 8u,
         .TimeoutTicks = 7u,
 #else
         .FirstTimeoutTicks = 5u,
         .TimeoutTicks = 3u,
-#endif /* AOSAR_HOST_TX_RETRY == STD_ON */
+#endif /* (AOSAR_HOST_TX_RETRY) == STD_ON */
     },
     AOSAR_AT(ComConf_ComIPdu_FdPageTx){
-#if AOSAR_HOST_TX_N_TIMES == STD_ON
+#if (AOSAR_HOST_TX_N_TIMES) == STD_ON
         .ModeTrue = { .Mode = COM_DIRECT,
                       .RepetitionPeriodTicks = 1u,
                       .NumberOfRepetitions = 255u },
         .ModeFalse = &Com_Once,
-#elif AOSAR_HOST_TX_MDT == STD_ON
+#elif (AOSAR_HOST_TX_MDT) == STD_ON
         .MinimumDelayTicks = 4u,
         .ModeFalse = &Com_PageCycle,
-#elif AOSAR_HOST_TX_MODES == STD_ON
+#elif (AOSAR_HOST_TX_MODES) == STD_ON
         .ModeTrue = { .Mode = COM_PERIODIC, .PeriodTicks = 3u },
         .ModeFalse = &Com_Silent,
-#endif /* AOSAR_HOST_TX_N_TIMES == STD_ON */
+#endif /* (AOSAR_HOST_TX_N_TIMES) == STD_ON */
         .Layout = { .Length = 64u, .FirstRef = 19u, .SignalCount = 4u },
         .PduRId = PduRConf_PduRSrcPdu_FdPage,
-#if AOSAR_HOST_TX_N_TIMES == STD_OFF
+#if (AOSAR_HOST_TX_N_TIMES) == STD_OFF
         .ClearUpdateBit = COM_CLEAR_ON_TRANSMIT,
-#endif /* AOSAR_HOST_TX_N_TIMES == STD_OFF */
+#endif /* (AOSAR_HOST_TX_N_TIMES) == STD_OFF */
     },
     AOSAR_AT(ComConf_ComIPdu_FdStreamTx){
-#if AOSAR_HOST_TX_N_TIMES == STD_ON
+#if (AOSAR_HOST_TX_N_TIMES) == STD_ON
         .ModeTrue = { .Mode = COM_DIRECT,
                       .RepetitionPeriodTicks = 2u,
                       .NumberOfRepetitions = 1u },
-#elif AOSAR_HOST_TX_MDT == STD_ON || AOSAR_HOST_TX_RETRY == STD_ON
+#elif ((AOSAR_HOST_TX_MDT) == STD_ON) || ((AOSAR_HOST_TX_RETRY) == STD_ON)
         .MinimumDelayTicks = 3u,
-#elif AOSAR_HOST_TX_MODES == STD_ON
+#elif (AOSAR_HOST_TX_MODES) == STD_ON
         .ModeTrue = { .Mode = COM_DIRECT },
         .ModeFalse = &Com_Silent,
-#endif /* AOSAR_HOST_TX_N_TIMES == STD_ON */
+#endif /* (AOSAR_HOST_TX_N_TIMES) == STD_ON */
         .Layout = { .Length = 64u, .FirstRef = 18u, .SignalCount = 1u },
         .PduRId = PduRConf_PduRSrcPdu_FdStream,
-#if AOSAR_HOST_TX_N_TIMES == STD_OFF
+#if (AOSAR_HOST_TX_N_TIMES) == STD_OFF
         .ClearUpdateBit = COM_CLEAR_ON_TRANSMIT,
-#endif /* AOSAR_HOST_TX_N_TIMES == STD_OFF */
+#endif /* (AOSAR_HOST_TX_N_TIMES) == STD_OFF */
     },
     AOSAR_AT(ComConf_ComIPdu_FdData){
-#if AOSAR_HOST_TX_RETRY == STD_ON
+#if (AOSAR_HOST_TX_RETRY) == STD_ON
         .MinimumDelayTicks = 3u,
         .ModeTrue = { .Mode = COM_DIRECT,
                       .RepetitionPeriodTicks = 5u,
                       .NumberOfRepetitions = 2u },
         .ModeFalse = &Com_Silent,
-#elif AOSAR_HOST_TX_N_TIMES == STD_ON
+#elif (AOSAR_HOST_TX_N_TIMES) == STD_ON
         .MinimumDelayTicks = 3u,
         .ModeTrue = { .Mode = COM_DIRECT,
                       .RepetitionPeriodTicks = 2u,
                       .NumberOfRepetitions = 2u },
         .ModeFalse = &Com_Silent,
-#elif AOSAR_HOST_TX_MDT == STD_ON
+#elif (AOSAR_HOST_TX_MDT) == STD_ON
         .MinimumDelayTicks = 7u,
-#elif AOSAR_HOST_TX_MODES == STD_ON
+#elif (AOSAR_HOST_TX_MODES) == STD_ON
         .ModeTrue = { .Mode = COM_DIRECT },
         .ModeFalse = &Com_Silent,
-#endif /* AOSAR_HOST_TX_RETRY == STD_ON */
+#endif /* (AOSAR_HOST_TX_RETRY) == STD_ON */
         .Layout = { .Length = 64u, .FirstRef = 3u, .SignalCount = 15u },
         .PduRId = PduRConf_PduRSrcPdu_FdData,
-#if AOSAR_HOST_TX_RETRY == STD_ON
+#if (AOSAR_HOST_TX_RETRY) == STD_ON
         .FirstTimeoutTicks = 17u,
         .TimeoutTicks = 17u,
-#elif AOSAR_HOST_TX_N_TIMES == STD_ON
+#elif (AOSAR_HOST_TX_N_TIMES) == STD_ON
         .FirstTimeoutTicks = 10u,
         .TimeoutTicks = 11u,
 #else
         .ClearUpdateBit = COM_CLEAR_ON_CONFIRMATION,
         .FirstTimeoutTicks = 5u,
         .TimeoutTicks = 3u,
-#endif /* AOSAR_HOST_TX_RETRY == STD_ON */
+#endif /* (AOSAR_HOST_TX_RETRY) == STD_ON */
     }
 };
 
@@ -768,8 +769,8 @@ AOSAR_TABLE_CONST Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus,
 
 #ifdef AOSAR_COUNT_ROWS
 _Static_assert(sizeof((const Com_SignalGroupConfigType[])COM_TX_GROUP_ROWS) ==
-                   (COM_TX_SIGNAL_GROUP_COUNT) *
-                       sizeof(Com_SignalGroupConfigType),
+                   ((COM_TX_SIGNAL_GROUP_COUNT) *
+                    sizeof(Com_SignalGroupConfigType)),
                "Unexpected Com_TxSignalGroups length");
 #else
 const Com_SignalGroupConfigType Com_TxSignalGroups[COM_TX_SIGNAL_GROUP_COUNT] =
@@ -814,9 +815,9 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
             .Type = COM_UINT8,
         },
         .TransferProperty = COM_TRIGGERED,
-#if AOSAR_HOST_TX_N_TIMES == STD_OFF
+#if (AOSAR_HOST_TX_N_TIMES) == STD_OFF
         .HasUpdateBit = TRUE, .UpdateBitPosition = 15u,
-#endif /* AOSAR_HOST_TX_N_TIMES == STD_OFF */
+#endif /* (AOSAR_HOST_TX_N_TIMES) == STD_OFF */
         .HasInvalidValue = TRUE, .InvalidValue = 0xFEu,
     },
     AOSAR_AT(ComConf_ComSignal_FdPageTagTx - (COM_RX_SIGNAL_COUNT)) {
@@ -827,9 +828,9 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
         .TransferProperty = COM_PENDING,
     },
     AOSAR_AT(ComConf_ComSignal_FdPageCodeTx - (COM_RX_SIGNAL_COUNT)) {
-#if AOSAR_HOST_TX_MODES == STD_ON
+#if (AOSAR_HOST_TX_MODES) == STD_ON
         .Filter = &Com_PageChanged,
-#endif /* AOSAR_HOST_TX_MODES == STD_ON */
+#endif /* (AOSAR_HOST_TX_MODES) == STD_ON */
         .Layout = {
             .BitPosition = 23u, .BitSize = 16u, .Endianness = COM_BIG_ENDIAN,
             .Type = COM_UINT16, .InitialValue = 0x1234u,
@@ -842,7 +843,7 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
             .Type = COM_UINT16,
         },
         .TransferProperty = COM_TRIGGERED,
-#if AOSAR_HOST_TX_N_TIMES == STD_OFF && AOSAR_HOST_TX_RETRY == STD_OFF
+#if ((AOSAR_HOST_TX_N_TIMES) == STD_OFF) && ((AOSAR_HOST_TX_RETRY) == STD_OFF)
         .HasUpdateBit = TRUE, .UpdateBitPosition = 0u,
 #endif /* Neither N-Times nor Retry variant */
         .HasInvalidValue = TRUE, .InvalidValue = 0xFFEu,
@@ -855,9 +856,9 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
         .TransferProperty = COM_PENDING,
     },
     AOSAR_AT(ComConf_ComSignal_FdModeTx - (COM_RX_SIGNAL_COUNT)) {
-#if AOSAR_HOST_TX_MODES == STD_ON
+#if (AOSAR_HOST_TX_MODES) == STD_ON
         .Filter = &Com_RecordEnabled,
-#endif /* AOSAR_HOST_TX_MODES == STD_ON */
+#endif /* (AOSAR_HOST_TX_MODES) == STD_ON */
         .Layout = {
             .BitPosition = 392u, .BitSize = 4u, .Endianness = COM_LITTLE_ENDIAN,
             .Type = COM_UINT8,
@@ -865,8 +866,8 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
         .TransferProperty = COM_PENDING, .HasInvalidValue = TRUE, .InvalidValue = 0xEu,
     },
     AOSAR_AT(ComConf_ComSignal_CommandState - (COM_RX_SIGNAL_COUNT)) {
-#if AOSAR_HOST_TX_MODES == STD_ON || AOSAR_HOST_TX_MDT == STD_ON || \
-    AOSAR_HOST_TX_N_TIMES == STD_ON || AOSAR_HOST_TX_RETRY == STD_ON
+#if ((AOSAR_HOST_TX_MODES) == STD_ON) || ((AOSAR_HOST_TX_MDT) == STD_ON) || \
+    ((AOSAR_HOST_TX_N_TIMES) == STD_ON) || ((AOSAR_HOST_TX_RETRY) == STD_ON)
         .Filter = &Com_CommandEnabled,
 #endif /* Host transmit mode or timing variant */
         .Layout = {
@@ -900,9 +901,9 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
 #endif /* (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u */
     },
     AOSAR_AT(ComConf_ComSignal_FdTrim - (COM_RX_SIGNAL_COUNT)) {
-#if AOSAR_HOST_TX_MODES == STD_ON
+#if (AOSAR_HOST_TX_MODES) == STD_ON
         .Filter = &Com_NegativeTrim,
-#endif /* AOSAR_HOST_TX_MODES == STD_ON */
+#endif /* (AOSAR_HOST_TX_MODES) == STD_ON */
         .Layout = {
             .BitPosition = 496u, .BitSize = 7u, .Endianness = COM_LITTLE_ENDIAN,
             .Type = COM_SINT8, .InitialValue = 0,
@@ -911,17 +912,17 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
         .HasInvalidValue = TRUE, .InvalidValue = (Com_SignalValueType)-64,
     },
     AOSAR_AT(ComConf_ComSignal_FdStreamTx - (COM_RX_SIGNAL_COUNT)) {
-#if AOSAR_HOST_TX_MODES == STD_ON
+#if (AOSAR_HOST_TX_MODES) == STD_ON
         .Filter = &Com_Alternate,
-#endif /* AOSAR_HOST_TX_MODES == STD_ON */
+#endif /* (AOSAR_HOST_TX_MODES) == STD_ON */
         .Layout = {
             .BitPosition = 8u, .Endianness = COM_OPAQUE,
             .Type = COM_UINT8_DYN, .Array = &Com_Stream,
         },
         .TransferProperty = COM_TRIGGERED, .HasInvalidValue = TRUE,
-#if AOSAR_HOST_TX_N_TIMES == STD_OFF
+#if (AOSAR_HOST_TX_N_TIMES) == STD_OFF
         .HasUpdateBit = TRUE, .UpdateBitPosition = 7u,
-#endif /* AOSAR_HOST_TX_N_TIMES == STD_OFF */
+#endif /* (AOSAR_HOST_TX_N_TIMES) == STD_OFF */
     },
     AOSAR_AT(ComConf_ComSignal_FdBlockTx - (COM_RX_SIGNAL_COUNT)) {
         .Layout = {
@@ -1015,7 +1016,7 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
             .Type = COM_UINT8, .InitialValue = 0u,
         },
         .TransferProperty = COM_TRIGGERED,
-#if AOSAR_HOST_TX_N_TIMES == STD_OFF && AOSAR_HOST_TX_RETRY == STD_OFF
+#if ((AOSAR_HOST_TX_N_TIMES) == STD_OFF) && ((AOSAR_HOST_TX_RETRY) == STD_OFF)
         .HasUpdateBit = TRUE,
         .UpdateBitPosition = 503u,
 #endif /* Neither N-Times nor Retry variant */
@@ -1027,13 +1028,13 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
 
 #ifdef AOSAR_COUNT_ROWS
 _Static_assert(sizeof(Com_TxIPdus) ==
-                   (COM_TX_IPDU_COUNT) * sizeof(Com_TxIPdus[0]),
+                   ((COM_TX_IPDU_COUNT) * sizeof(Com_TxIPdus[0])),
                "Unexpected Com_TxIPdus length");
 _Static_assert(sizeof(Com_TxSignalRefs) ==
-                   (COM_TX_SIGNAL_COUNT) * sizeof(Com_TxSignalRefs[0]),
+                   ((COM_TX_SIGNAL_COUNT) * sizeof(Com_TxSignalRefs[0])),
                "Unexpected Com_TxSignalRefs length");
 _Static_assert(sizeof(Com_TxSignalConfigs) ==
-                   (COM_TX_SIGNAL_COUNT) * sizeof(Com_TxSignalConfigs[0]),
+                   ((COM_TX_SIGNAL_COUNT) * sizeof(Com_TxSignalConfigs[0])),
                "Unexpected Com_TxSignalConfigs length");
 #endif /* AOSAR_COUNT_ROWS */
 #endif /* (COM_TX_IPDU_COUNT) > 0u */
