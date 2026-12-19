@@ -49,12 +49,14 @@ _Static_assert(((CANSM_MODE_REQUEST_REPETITION_TIME_MS) <= 65535u) &&
 #define CANSM_START_SEC_CODE
 #include "CanSM_MemMap.h" /* IWYU pragma: keep */
 
-/* Round up to whole main function periods without overflowing the sum. */
+/* Count the first millisecond separately. This preserves zero delay
+ * and avoids adding a possibly large period to the input. */
 static uint16 CanSM_Ticks(uint16 ms)
 {
-    uint16 ticks = ms / (CANSM_MAIN_FUNCTION_PERIOD_MS);
-    if ((ms % (CANSM_MAIN_FUNCTION_PERIOD_MS)) != 0u) {
-        ++ticks;
+    uint16 ticks = 0u;
+    if (ms != 0u) {
+        const uint16 remainingMs = (uint16)(ms - 1u);
+        ticks = (uint16)((remainingMs / (CANSM_MAIN_FUNCTION_PERIOD_MS)) + 1u);
     }
     return ticks;
 }
