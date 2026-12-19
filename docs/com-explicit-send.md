@@ -74,11 +74,12 @@ The host applies the [timing contract][timing] with these interpretations.
 ## Metadata and extensions
 
 Com copies four bytes before returning. The last explicit request selects
-the ID for this send and its retries. A plain trigger selects the default.
-Freeze the selection before callbacks, even when a retry reads newer payload
-bytes afterwards. Acceptance, final rejection, cancellation or expiry ends
-the override. Ordinary sends use defaults until persistent metadata APIs
-are available. A fixed route ignores non-null metadata.
+whether to override the ID for this send and its retries. Freeze any
+override before callbacks. Acceptance, final rejection, cancellation or
+expiry ends the override. Plain triggers and ordinary sends use the default.
+With [persistent metadata](com-metadata.md#transmission), they will take
+the latest committed ID with the payload, after callbacks for retries.
+A fixed route ignores non-null metadata.
 [SWS_Com_00887][meta]
 
 Run a configured Tx callout just before PduR outside the exclusive area.
