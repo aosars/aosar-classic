@@ -106,7 +106,7 @@ static const Nm_BusApiType *Nm_Bus(NetworkHandleType network)
         return NULL_PTR;
     }
     const PduIdType id = Nm_FindChannel(network);
-    if (id >= NM_CHANNEL_COUNT) {
+    if (id >= (NM_CHANNEL_COUNT)) {
         return NULL_PTR;
     }
     switch (Nm_Channels[id].Bus) {
