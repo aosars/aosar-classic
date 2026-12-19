@@ -224,7 +224,9 @@ typedef uint8 Com_TxRequestType;
 /* A replacement cancels repetitions but preserves outstanding retries. */
 #define COM_TX_KEEP_ON_REPLACE (COM_TX_REQUEST_CYCLIC | COM_TX_RETRIES)
 #else
-#define COM_TX_EVENT_SOURCES   COM_TX_REQUEST_EVENT
+#if (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_OFF
+#define COM_TX_EVENT_SOURCES COM_TX_REQUEST_EVENT
+#endif /* (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_OFF */
 #define COM_TX_CYCLIC_SOURCES  COM_TX_REQUEST_CYCLIC
 #define COM_TX_KEEP_ON_REPLACE COM_TX_REQUEST_CYCLIC
 #endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
@@ -257,15 +259,19 @@ typedef struct
 
 extern Com_TxBufferType Com_TxBuffers[COM_TX_IPDU_COUNT];
 
+#if COM_IPDU_GROUP_COUNT > 0u
+/**
+ * @brief Check transmit eligibility under TxIPdu or during initialization.
+ * @param[in] buffer Non-null Com-owned transmit buffer with initialized
+ *                   group ownership, borrowed only for this call.
+ * @retval TRUE The I-PDU is ungrouped or at least one owner is active.
+ * @retval FALSE All groups containing this I-PDU are stopped.
+ */
 static inline boolean Com_TxActive(const Com_TxBufferType *buffer)
 {
-#if COM_IPDU_GROUP_COUNT > 0u
     return buffer->ActiveGroups != 0u;
-#else
-    (void)buffer;
-    return TRUE;
-#endif /* COM_IPDU_GROUP_COUNT > 0u */
 }
+#endif /* COM_IPDU_GROUP_COUNT > 0u */
 
 static inline boolean Com_NoneOnly(const Com_TxIPduConfigType *ipdu)
 {

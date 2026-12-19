@@ -441,7 +441,13 @@ static void Com_NotifyTxTimeout(const Com_IPduConfigType *layout)
  */
 static void Com_AdvanceCycle(Com_TxBufferType *buffer)
 {
-    if (!Com_TxActive(buffer) || (buffer->Mode->PeriodTicks == 0u)) {
+#if COM_IPDU_GROUP_COUNT > 0u
+    const uint32 periodTicks =
+        Com_TxActive(buffer) ? buffer->Mode->PeriodTicks : 0u;
+#else
+    const uint32 periodTicks = buffer->Mode->PeriodTicks;
+#endif /* COM_IPDU_GROUP_COUNT > 0u */
+    if (periodTicks == 0u) {
         return;
     }
     if (buffer->CycleTicks != 0u) {
@@ -452,7 +458,7 @@ static void Com_AdvanceCycle(Com_TxBufferType *buffer)
         /* Wait at zero until the first actual attempt. Later deadlines
          * stay on the original grid even when MDT delays submission. */
         if (buffer->CycleStarted) {
-            buffer->CycleTicks = buffer->Mode->PeriodTicks;
+            buffer->CycleTicks = periodTicks;
         }
     }
 }
@@ -707,7 +713,11 @@ void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
     SchM_Enter_Com_TxIPdu();
     Com_TxBufferType *buffer = &Com_TxBuffers[TxPduId];
     const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[TxPduId];
+#if COM_IPDU_GROUP_COUNT > 0u
     const boolean success = (result == E_OK) && Com_TxActive(buffer);
+#else
+    const boolean success = result == E_OK;
+#endif /* COM_IPDU_GROUP_COUNT > 0u */
 
     Com_ConfirmTxAttempt(buffer, ipdu, success);
 

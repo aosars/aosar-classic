@@ -126,8 +126,13 @@ static void Com_ApplyTxMode(PduIdType id, const Com_TxModeConfigType *mode,
     buffer->ScheduledRequests = COM_TX_REQUEST_NONE;
     buffer->PendingRequests = COM_TX_REQUEST_NONE;
 #endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
-    if ((cause != COM_TX_MODE_START) && (mode->Mode == COM_DIRECT) &&
-        Com_TxActive(buffer)) {
+#if COM_IPDU_GROUP_COUNT > 0u
+    const boolean trigger =
+        (cause != COM_TX_MODE_START) && Com_TxActive(buffer);
+#else
+    const boolean trigger = cause != COM_TX_MODE_START;
+#endif /* COM_IPDU_GROUP_COUNT > 0u */
+    if (trigger && (mode->Mode == COM_DIRECT)) {
         Com_QueueTxEvent(id);
     }
     buffer->CycleStarted = FALSE;
@@ -181,12 +186,13 @@ void Com_StartTxMode(PduIdType id, boolean initialize)
     if (initialize || (mode != buffer->Mode)) {
         Com_ApplyTxMode(id, mode, COM_TX_MODE_START);
     }
+    const boolean monitor = Com_TxActive(buffer) && Com_NoneOnly(ipdu);
 #else
     (void)initialize;
     Com_ApplyTxMode(id, mode, COM_TX_MODE_START);
+    const boolean monitor = Com_NoneOnly(ipdu);
 #endif /* COM_IPDU_GROUP_COUNT > 0u */
-    if (Com_TxActive(buffer) && Com_NoneOnly(ipdu) &&
-        (ipdu->TimeoutTicks != 0u)) {
+    if (monitor && (ipdu->TimeoutTicks != 0u)) {
         /* No local submission can start this timer (SWS_Com_00696). */
         Com_TxDeadlines[id].RemainingTicks = ipdu->FirstTimeoutTicks;
     }
