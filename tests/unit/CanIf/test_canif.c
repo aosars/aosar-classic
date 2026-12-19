@@ -436,7 +436,11 @@ static void test_invalid_input_cannot_dispatch_or_change_mode(void)
                             CanIf_SetControllerMode(0u, CAN_CS_UNINIT));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_GetControllerMode(1u, &mode));
     TEST_ASSERT_EQUAL_INT(CAN_CS_SLEEP, mode);
+    /* The only controller is zero. Check beyond the first invalid ID
+     * so comparing against a Boolean subexpression cannot pass unnoticed. */
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_GetPduMode(1u, &pdu_mode));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_GetPduMode(2u, &pdu_mode));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_GetPduMode(255u, &pdu_mode));
     TEST_ASSERT_EQUAL_INT(CANIF_ONLINE, pdu_mode);
     CanIf_ControllerBusOff(1u);
     TEST_ASSERT_EQUAL_UINT(0u, bus_offs);
@@ -457,6 +461,8 @@ static void test_invalid_input_cannot_dispatch_or_change_mode(void)
     CanIf_RxIndication(&mailbox, &pdu);
     pdu.SduDataPtr = data;
     mailbox.ControllerId = 1u;
+    CanIf_RxIndication(&mailbox, &pdu);
+    mailbox.ControllerId = 2u;
     CanIf_RxIndication(&mailbox, &pdu);
     mailbox.ControllerId = 0u;
     mailbox.Hoh = 2u;

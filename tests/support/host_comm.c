@@ -63,8 +63,8 @@ host_comm_result host_comm_prepare(host_can_device *device,
 
     Det_Init(det);
     Det_Start();
-    if (device == NULL_PTR || device->controller != CANIF_CONTROLLER_ID ||
-        device->hrh_count != (CANIF_HRH_COUNT)) {
+    if ((device == NULL_PTR) || (device->controller != (CANIF_CONTROLLER_ID)) ||
+        (device->hrh_count != (CANIF_HRH_COUNT))) {
         Det_Init(NULL_PTR);
         return HOST_COMM_BAD_CONFIG;
     }
