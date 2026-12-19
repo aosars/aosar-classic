@@ -408,6 +408,15 @@ static void test_metadata_config(void)
     TEST_ASSERT_FALSE(Com_ValidateRxMetaData(rx));
     TEST_ASSERT_FALSE(Com_ValidateTxMetaData(tx));
 
+    /* Keep two dense I-PDU slots. A serialized group needs no staging,
+     * but moving that slot to FdRecordTx requires a shadow ID as well. */
+    item.DefaultValue = &zero;
+    tx[ComConf_ComIPdu_FdPageTx].MetaData = &item;
+    TEST_ASSERT_TRUE(Com_ValidateTxMetaData(tx));
+    tx[ComConf_ComIPdu_FdPageTx].MetaData = NULL_PTR;
+    tx[ComConf_ComIPdu_FdData].MetaData = &item;
+    TEST_ASSERT_FALSE(Com_ValidateTxMetaData(tx));
+
     CanIf_RxPduConfigType filter =
         CanIf_RxPdus[CanIfConf_CanIfRxPduCfg_ExtNode];
     filter.UseCanId32 = TRUE;

@@ -4,9 +4,10 @@ English | [简体中文](com-metadata.zh-CN.md) |
 [Configuration](bsw-configuration.md#metadata) | [Roadmap](roadmap.md)
 
 For normal I-PDUs, [TRG-16](com-explicit-send.md#acceptance-contract)
-covers temporary Tx IDs. META-01 through META-04 cover configuration and
-[private argument checks](../bsw/communication/Com/src/Com_MetaData.h).
-The eight public services and META-05 through META-24 remain pending.
+covers temporary Tx IDs. META-01 through META-14 and the Tx part of
+META-16 cover configuration, diagnostics, persistent sends and group
+commits. The four Rx services still have only
+[private checks](../bsw/communication/Com/src/Com_MetaData.h).
 
 ## Interfaces
 
@@ -107,6 +108,10 @@ rules to metadata.
   `COM_SERVICE_NOT_AVAILABLE`. Explicit triggers return `E_NOT_OK`.
 
 ## Acceptance contract
+
+[Explicit sends](../tests/acceptance/test_com_trigger.c) exercise shared
+IDs, repetitions and callback snapshots. The [MDT tests](../tests/acceptance/test_com_mdt.c)
+cover delayed selection, recovery and both group representations.
 
 Use persistent IDs A and C, temporary B and a distinct default. Observe
 PduR attempts, driver frames, reports and callback reads with Retry on

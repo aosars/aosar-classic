@@ -79,6 +79,10 @@ uint32 Com_RxActiveGroups[COM_RX_IPDU_COUNT];
 #define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h" /* IWYU pragma: keep */
 
+#if COM_HAS_TX_METADATA
+/* Restore defaults only with the payload. A preserving restart keeps both. */
+Com_CanId32Type Com_TxIds[COM_TX_METADATA_COUNT];
+#endif /* COM_HAS_TX_METADATA */
 Com_TxBufferType Com_TxBuffers[COM_TX_IPDU_COUNT];
 Com_TxDeadlineType Com_TxDeadlines[COM_TX_IPDU_COUNT];
 PduIdType Com_TxOwners[COM_TX_SIGNAL_COUNT];
@@ -100,7 +104,12 @@ uint16 Com_TxGroupOf[COM_TX_SIGNAL_COUNT];
 #define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h" /* IWYU pragma: keep */
 
+/* Each shadow belongs to one group. TxIPdu serializes staging and commit.
+ * Startup and initialized restarts reload member values and drop staged IDs. */
 Com_ImageType Com_TxShadows[COM_TX_SHADOW_COUNT];
+#if (COM_TX_METADATA_SHADOW_COUNT) > 0
+Com_TxShadowIdType Com_TxShadowIds[COM_TX_METADATA_SHADOW_COUNT];
+#endif /* (COM_TX_METADATA_SHADOW_COUNT) > 0 */
 
 #define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h" /* IWYU pragma: keep */
@@ -230,6 +239,12 @@ void Com_ClearTxUpdateBits(PduIdType id)
 static void Com_LoadTxData(uint32 id)
 {
     const Com_IPduConfigType *layout = &Com_TxIPdus[id].Layout;
+#if COM_HAS_TX_METADATA
+    const Com_MetaDataConfigType *item = Com_TxIPdus[id].MetaData;
+    if (item != NULL_PTR) {
+        Com_TxIds[item->Slot] = *item->DefaultValue;
+    }
+#endif /* COM_HAS_TX_METADATA */
     Com_TxBuffers[id].Image = (Com_ImageType){ .Length = layout->Length };
     for (uint32 i = 0u; i < layout->SignalCount; ++i) {
         const uint32 index =
@@ -246,6 +261,12 @@ static void Com_LoadTxData(uint32 id)
         if ((group != 0u) && (group <= (COM_TX_SHADOW_COUNT))) {
             Com_WriteField(&Com_TxShadows[group - 1u], signal,
                            signal->InitialValue, array);
+#if (COM_TX_METADATA_SHADOW_COUNT) > 0
+            const uint16 slot = Com_TxShadowSlots[group - 1u];
+            if (slot != 0u) {
+                Com_TxShadowIds[slot - 1u].Staged = FALSE;
+            }
+#endif /* (COM_TX_METADATA_SHADOW_COUNT) > 0 */
         }
 #endif /* (COM_TX_SHADOW_COUNT) > 0u */
     }

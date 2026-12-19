@@ -166,17 +166,25 @@ extern const Com_SignalGroupConfigType
 /** @brief Indexed by the Com transmit confirmation handle. */
 extern const Com_TxIPduConfigType Com_TxIPdus[COM_TX_IPDU_COUNT];
 
+#if (COM_TX_METADATA_SHADOW_COUNT) > 0
+/** @brief One-based staging slot per Tx shadow. Zero means a fixed route. */
+extern const uint16 Com_TxShadowSlots[COM_TX_SHADOW_COUNT];
+#endif /* (COM_TX_METADATA_SHADOW_COUNT) > 0 */
+
 #if (COM_META_DATA_SUPPORT) == STD_ON
 /**
  * @brief Validate sparse metadata storage before any request can use it.
  * @param[in] ipdus ECU-owned table of COM_TX_IPDU_COUNT entries, borrowed
  *                  for this call. Must not be null.
- * @retval TRUE Each configured item owns a distinct slot in handle order.
- * @retval FALSE A default is absent or the slots do not match the count.
+ * @retval TRUE I-PDU IDs and staged shadow IDs have separate dense slots.
+ * @retval FALSE A default is absent or either slot map is inconsistent.
  */
 static inline boolean Com_ValidateTxMetaData(const Com_TxIPduConfigType *ipdus)
 {
     uint32 next = 0u;
+#if (COM_TX_METADATA_SHADOW_COUNT) > 0
+    uint32 staged = 0u;
+#endif /* (COM_TX_METADATA_SHADOW_COUNT) > 0 */
     for (uint32 id = 0u; id < (COM_TX_IPDU_COUNT); ++id) {
         const Com_MetaDataConfigType *item = ipdus[id].MetaData;
         if (item != NULL_PTR) {
@@ -185,7 +193,39 @@ static inline boolean Com_ValidateTxMetaData(const Com_TxIPduConfigType *ipdus)
             }
             ++next;
         }
+#if COM_HAS_TX_METADATA && ((COM_TX_SHADOW_COUNT) > 0u)
+        /* Table validation runs before layout validation. Compare reference
+         * ranges without summing unchecked counts or following references.
+         * Assign slots in I-PDU order, then group order within each I-PDU. */
+        const Com_IPduConfigType *layout = &ipdus[id].Layout;
+        for (uint32 g = 0u; g < (COM_TX_SHADOW_COUNT); ++g) {
+            const uint32 ref = Com_TxSignalGroups[g].FirstRef;
+            if ((ref < layout->FirstRef) ||
+                ((ref - layout->FirstRef) >= layout->SignalCount)) {
+                continue;
+            }
+#if (COM_TX_METADATA_SHADOW_COUNT) > 0
+            uint32 expected = 0u;
+            if (item != NULL_PTR) {
+                ++staged;
+                expected = staged;
+            }
+            if (Com_TxShadowSlots[g] != expected) {
+                return FALSE;
+            }
+#else
+            if (item != NULL_PTR) {
+                return FALSE;
+            }
+#endif /* (COM_TX_METADATA_SHADOW_COUNT) > 0 */
+        }
+#endif /* Tx metadata and shadow groups */
     }
+#if (COM_TX_METADATA_SHADOW_COUNT) > 0
+    if (staged != (COM_TX_METADATA_SHADOW_COUNT)) {
+        return FALSE;
+    }
+#endif /* (COM_TX_METADATA_SHADOW_COUNT) > 0 */
     return next == (COM_TX_METADATA_COUNT);
 }
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */

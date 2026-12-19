@@ -364,6 +364,11 @@ static inline void Com_EndTxSequence(Com_TxBufferType *buffer,
     buffer->ScheduledRequests &= keep;
 }
 
+#if COM_HAS_TX_METADATA
+/** @brief Last committed ID per slot, protected with its image by TxIPdu. */
+extern Com_CanId32Type Com_TxIds[COM_TX_METADATA_COUNT];
+#endif /* COM_HAS_TX_METADATA */
+
 /** @brief Built at startup and indexed by the local transmit signal index. */
 extern PduIdType Com_TxOwners[COM_TX_SIGNAL_COUNT];
 
@@ -374,6 +379,17 @@ extern uint16 Com_TxGroupOf[COM_TX_SIGNAL_COUNT];
 #if (COM_TX_SHADOW_COUNT) > 0u
 extern Com_ImageType Com_TxShadows[COM_TX_SHADOW_COUNT];
 #endif /* (COM_TX_SHADOW_COUNT) > 0u */
+
+#if (COM_TX_METADATA_SHADOW_COUNT) > 0
+/** @brief Temporary selection for one metadata-bearing Tx shadow. */
+typedef struct
+{
+    Com_CanId32Type Id; /**< Last member ID, valid only while staged. */
+    boolean Staged; /**< Cleared by a successful commit or initialized start. */
+} Com_TxShadowIdType;
+
+extern Com_TxShadowIdType Com_TxShadowIds[COM_TX_METADATA_SHADOW_COUNT];
+#endif /* (COM_TX_METADATA_SHADOW_COUNT) > 0 */
 
 /**
  * @brief Clear the update bits of a validated transmit I-PDU.

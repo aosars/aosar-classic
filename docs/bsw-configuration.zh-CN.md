@@ -247,12 +247,16 @@ Command 采用完整 ID（默认 `0x421`）。FdStream 用掩码 `0xFFFFFF00` �
 Com 每个槽位必须引用该类型的[默认项][md-item]。校验器沿 [PduR][pr-meta] 和
 [LSduR][ls-meta] 核对 CanIf 的条目，两级路由均无法改变顺序和长度。
 `host-three` 为 ExtGroup 和 ExtWindow 配置接收默认项，尚未透传接收元数据。
+MDT 验收表还为 FdData 和 FdPage 使用 FdStream 的掩码，验证影子组和数组组发送。
 
 - 已启用元数据的自定义 ECU 将 `Com_TxMetaDataConfigType` 改为 `Com_MetaDataConfigType`，
   让 `DefaultValue` 指向静态 `Com_CanId32Type` 对象，并定义两个方向的计数。
 - 纯接收交叉构建也检查开关。`COM_TX_METADATA_COUNT` 和 `COM_RX_METADATA_COUNT`
   分别统计连续且唯一的槽位，任一方向可为零，未使用时不分配存储。
   带元数据的数组接口还须启用 `ComEnableSignalGroupArrayApi`。
+- `COM_TX_METADATA_SHADOW_COUNT` 只统计带元数据的发送影子组，默认为零。
+  非零时按本地影子组句柄提供 `Com_TxShadowSlots`。固定 ID 填零，其余按 I-PDU 句柄、
+  组句柄的顺序从一连续编号。数组组没有影子缓冲区。
 - [动态接收][rx-id]要求掩码或范围软件过滤。保留实际 11 位或 29 位 ID
   及两个[格式位][id-type]。元数据独立于 FD 填充及信号字节序。
 

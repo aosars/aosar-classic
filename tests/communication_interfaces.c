@@ -109,6 +109,16 @@ CHECK_TYPE(&PduR_LSduRTxConfirmation, confirmation);
 CHECK_TYPE(&Com_TxConfirmation, confirmation);
 CHECK_TYPE(&Com_TriggerIPDUSend, Std_ReturnType (*)(PduIdType));
 #if (COM_META_DATA_SUPPORT) == STD_ON
+CHECK_TYPE(&Com_SendSignalWithMetaData,
+           uint8 (*)(Com_SignalIdType, const void *, const uint8 *));
+CHECK_TYPE(&Com_SendDynSignalWithMetaData,
+           uint8 (*)(Com_SignalIdType, const void *, uint32, const uint8 *));
+CHECK_TYPE(&Com_SendSignalGroupWithMetaData,
+           uint8 (*)(Com_SignalGroupIdType, const uint8 *));
+#if (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON
+CHECK_TYPE(&Com_SendSignalGroupArrayWithMetaData,
+           uint8 (*)(Com_SignalGroupIdType, const uint8 *, const uint8 *));
+#endif /* (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON */
 CHECK_TYPE(&Com_TriggerIPDUSendWithMetaData,
            Std_ReturnType (*)(PduIdType, const uint8 *));
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */

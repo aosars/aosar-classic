@@ -59,9 +59,9 @@ RET-01 至 RET-06 及 INT-01 至 INT-05 补充 TX-01 至 TX-10 基线。
 [主动发送](com-explicit-send.zh-CN.md#验收契约)已通过 TRG-01 至 TRG-16，
 包括 `host-three` 通过元数据选择 CAN ID。
 
-[元数据契约](com-metadata.zh-CN.md#验收契约)已通过配置与内部错误校验（META-01～04）。
-接下来验证持久发送（05～14）、接收和 CAN FD 端到端交付（15～24）。
-META-16 的数组访问覆盖收发两侧。Callout、TP 和 Large Data Path 单独验收。
+[元数据契约](com-metadata.zh-CN.md#验收契约)已通过 META-01～14 和 META-16 发送侧。
+接下来验证接收交付、影子读取与 CAN FD 端到端行为（META-15～24）。
+Callout、TP 和 Large Data Path 单独验收。
 
 ## 配置自动化
 

@@ -642,7 +642,7 @@ static const Com_TxModeConfigType Com_PageCycle = {
     .PeriodTicks = 10u,
 };
 #elif (AOSAR_HOST_TX_MDT) == STD_ON
-static const Com_TxModeConfigType Com_PageCycle = {
+static const Com_TxModeConfigType Com_MdtCycle = {
     .Mode = COM_PERIODIC,
     .PeriodTicks = 3u,
 };
@@ -684,9 +684,25 @@ static const Com_MetaDataConfigType Com_CommandId = {
     .DefaultValue = &Com_CommandDefault,
 };
 static const Com_MetaDataConfigType Com_StreamId = {
+#if (AOSAR_HOST_TX_MDT) == STD_ON
+    .Slot = 2u,
+#else
     .Slot = 1u,
+#endif /* (AOSAR_HOST_TX_MDT) == STD_ON */
     .DefaultValue = &Com_StreamDefault,
 };
+#if (AOSAR_HOST_TX_MDT) == STD_ON
+static const Com_CanId32Type Com_PageDefault = { { 0x24u, 0u, 0u, 0u } };
+static const Com_CanId32Type Com_DataDefault = { { 0x22u, 0u, 0u, 0u } };
+static const Com_MetaDataConfigType Com_PageId = {
+    .Slot = 3u,
+    .DefaultValue = &Com_PageDefault,
+};
+static const Com_MetaDataConfigType Com_DataId = {
+    .Slot = 1u,
+    .DefaultValue = &Com_DataDefault,
+};
+#endif /* (AOSAR_HOST_TX_MDT) == STD_ON */
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
 
 AOSAR_TABLE_CONST Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus,
@@ -731,6 +747,9 @@ AOSAR_TABLE_CONST Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus,
 #endif /* (AOSAR_HOST_TX_RETRY) == STD_ON */
     },
     AOSAR_AT(ComConf_ComIPdu_FdPageTx){
+#if ((COM_META_DATA_SUPPORT) == STD_ON) && ((AOSAR_HOST_TX_MDT) == STD_ON)
+        .MetaData = &Com_PageId,
+#endif /* Metadata on MDT group routes */
 #if (AOSAR_HOST_TX_N_TIMES) == STD_ON
         .ModeTrue = { .Mode = COM_DIRECT,
                       .RepetitionPeriodTicks = 1u,
@@ -742,7 +761,7 @@ AOSAR_TABLE_CONST Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus,
         .ModeFalse = &Com_PageCycle,
 #elif (AOSAR_HOST_TX_MDT) == STD_ON
         .MinimumDelayTicks = 4u,
-        .ModeFalse = &Com_PageCycle,
+        .ModeFalse = &Com_MdtCycle,
 #elif (AOSAR_HOST_TX_MODES) == STD_ON
         .ModeTrue = { .Mode = COM_PERIODIC, .PeriodTicks = 3u },
         .ModeFalse = &Com_Silent,
@@ -774,6 +793,9 @@ AOSAR_TABLE_CONST Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus,
 #endif /* (AOSAR_HOST_TX_N_TIMES) == STD_OFF */
     },
     AOSAR_AT(ComConf_ComIPdu_FdData){
+#if ((COM_META_DATA_SUPPORT) == STD_ON) && ((AOSAR_HOST_TX_MDT) == STD_ON)
+        .MetaData = &Com_DataId,
+#endif /* Metadata on MDT group routes */
 #if (AOSAR_HOST_TX_RETRY) == STD_ON
         .MinimumDelayTicks = 3u,
 #endif /* (AOSAR_HOST_TX_RETRY) == STD_ON */
@@ -790,6 +812,7 @@ AOSAR_TABLE_CONST Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus,
         .ModeFalse = &Com_Silent,
 #elif (AOSAR_HOST_TX_MDT) == STD_ON
         .MinimumDelayTicks = 7u,
+        .ModeFalse = &Com_MdtCycle,
 #elif (AOSAR_HOST_TX_MODES) == STD_ON
         .ModeTrue = { .Mode = COM_DIRECT },
         .ModeFalse = &Com_Silent,
@@ -809,6 +832,18 @@ AOSAR_TABLE_CONST Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus,
 #endif /* Retry or explicit send variant */
     }
 };
+
+#if (COM_TX_METADATA_SHADOW_COUNT) > 0
+AOSAR_TABLE_CONST uint16 AOSAR_TABLE(Com_TxShadowSlots, COM_TX_SHADOW_COUNT) = {
+    AOSAR_AT(ComConf_ComSignalGroup_FdRecordTx -
+             (COM_RX_SIGNAL_GROUP_COUNT)) 1u,
+};
+#ifdef AOSAR_COUNT_ROWS
+_Static_assert(sizeof(Com_TxShadowSlots) ==
+                   ((COM_TX_SHADOW_COUNT) * sizeof(Com_TxShadowSlots[0])),
+               "Unexpected Com_TxShadowSlots length");
+#endif /* AOSAR_COUNT_ROWS */
+#endif /* (COM_TX_METADATA_SHADOW_COUNT) > 0 */
 
 #define COM_TX_GROUP_ROWS \
     { \

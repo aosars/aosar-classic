@@ -4,8 +4,8 @@
 [配置](bsw-configuration.zh-CN.md#元数据) | [路线图](roadmap.zh-CN.md)
 
 普通 I-PDU 的[临时发送 ID](com-explicit-send.zh-CN.md#验收契约)已通过 TRG-16。
-META-01 至 META-04 覆盖配置和[内部参数校验](../bsw/communication/Com/src/Com_MetaData.h)。
-八个公共服务尚未开放，META-05 至 META-24 待验收。
+META-01 至 META-14 和 META-16 发送侧覆盖配置、诊断、持久发送和组提交。
+四个接收服务目前只有[内部校验](../bsw/communication/Com/src/Com_MetaData.h)。
 
 ## 接口
 
@@ -84,6 +84,9 @@ LSduR 和 PduR 同步借用描述符，Com 返回前复制元数据。
   读写均返回 `COM_SERVICE_NOT_AVAILABLE`，主动触发返回 `E_NOT_OK`。
 
 ## 验收契约
+
+[主动发送测试](../tests/acceptance/test_com_trigger.c)覆盖共享 ID、重复发送和回调快照。
+[MDT 测试](../tests/acceptance/test_com_mdt.c)覆盖延迟选择、恢复和两种组访问方式。
 
 持久值 A、C 和临时值 B 均区别于默认 ID。核对 PduR 提交、驱动帧、诊断和回调读取结果。
 涉及 Retry 的场景覆盖开关两侧。META-24 发送含一字节前缀的 9 字节载荷，

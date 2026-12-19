@@ -54,8 +54,10 @@ static PduIdType route;
 static PduLengthType length;
 static uint8 submitted[64];
 #if (COM_META_DATA_SUPPORT) == STD_ON
-/* Only the snapshot test replaces the frozen stream selection on timeout. */
+/* Each setup clears the callback actions. One queues a new trigger, the
+ * other commits a shorter payload and ID while a batch is being dispatched. */
 static boolean replace_stream;
+static boolean update_stream;
 /* Four platform-order bytes, valid only on Command and FdStream attempts. */
 static uint8 submitted_id[4];
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
@@ -125,6 +127,14 @@ static void timeout(CbkHandleIdType handle)
     TEST_ASSERT_EQUAL_HEX16(0x412u, handle);
     ++timeouts;
 #if (COM_META_DATA_SUPPORT) == STD_ON
+    if (update_stream) {
+        const uint8 next[4] = { 0x73u, 0u, 0u, 0u };
+        const uint8 payload[2] = { 0xA7u, 0x6Cu };
+        TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendDynSignalWithMetaData(
+                                          ComConf_ComSignal_FdStreamTx, payload,
+                                          sizeof(payload), next));
+        return;
+    }
     if (replace_stream) {
         const uint8 next[4] = { 0x75u, 0u, 0u, 0u };
         TEST_ASSERT_EQUAL_UINT8(E_OK,
@@ -149,6 +159,7 @@ void setUp(void)
     timeouts = 0u;
 #if (COM_META_DATA_SUPPORT) == STD_ON
     replace_stream = FALSE;
+    update_stream = FALSE;
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
     TEST_ASSERT_EQUAL_INT(HOST_COMM_PREPARED,
                           host_comm_prepare(&device, NULL_PTR));
@@ -640,7 +651,160 @@ static void test_metadata_format(void)
     complete(0x421u, 3u);
 }
 
-/* META-04. These are argument checks, not data services. No guard may
+/* META-05 through META-08. In NONE neither an ID change nor a PENDING
+ * write queues a frame. All three signals share the committed selection. */
+static void test_persistent_command(void)
+{
+    const PduIdType routeId = PduRConf_PduRSrcPdu_Command;
+    const uint8 temporary[4] = { 0x31u, 0x03u, 0u, 0u };
+    _Alignas(uint32) uint8 storage[5] = { 0u, 0x51u, 0x02u, 0u, 0x40u };
+    uint16 value = 0xABCu;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignalWithMetaData(ComConf_ComSignal_CommandValue, &value,
+                                         &storage[1]));
+    storage[1] = 0x52u;
+    value = 0u;
+    idle(1u);
+    trigger(command);
+    attempt(routeId, 3u, E_OK);
+    complete(AOSAR_CAN_FD_FLAG | 0x251u, 3u);
+    TEST_ASSERT_EQUAL_HEX8(0xABu, frame.Data[1]);
+
+    const uint8 state = 1u;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignalWithMetaData(ComConf_ComSignal_CommandState, &state,
+                                         &storage[1]));
+#if (COM_DEV_ERROR_DETECT) == STD_OFF
+    /* A rejected four-bit value cannot publish its accompanying ID. */
+    const uint8 invalid = 0x10u;
+    TEST_ASSERT_EQUAL_UINT8(
+        COM_SERVICE_NOT_AVAILABLE,
+        Com_SendSignalWithMetaData(ComConf_ComSignal_CommandState, &invalid,
+                                   temporary));
+#endif /* (COM_DEV_ERROR_DETECT) == STD_OFF */
+    write_byte(ComConf_ComSignal_CommandByte, 0xA3u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_InvalidateSignal(ComConf_ComSignal_CommandValue));
+    idle(1u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_TriggerIPDUSendWithMetaData(command, temporary));
+    attempt(routeId, 3u, E_OK);
+    complete(0x331u, 3u);
+    trigger(command);
+    attempt(routeId, 3u, E_OK);
+    complete(AOSAR_CAN_FD_FLAG | 0x252u, 3u);
+    TEST_ASSERT_EQUAL_HEX8(0xFFu, frame.Data[1]);
+    TEST_ASSERT_EQUAL_HEX8(0xA3u, frame.Data[2]);
+}
+
+/* META-10. Merge cycle, event and override at T0. Only the two independent
+ * N-Times repetitions may send before T8, both with the persistent ID. */
+static void test_persistent_repetitions(void)
+{
+    const uint8 item[4] = { 0x32u, 0x03u, 0u, 0u };
+    const uint8 once[4] = { 0x33u, 0x03u, 0u, 0u };
+    const uint8 byte = 0x57u;
+    write_byte(ComConf_ComSignal_CommandState, 2u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK,
+        Com_SendSignalWithMetaData(ComConf_ComSignal_CommandByte, &byte, item));
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_TriggerIPDUSendWithMetaData(command, once));
+    for (unsigned i = 0u; i < 3u; ++i) {
+        attempt(PduRConf_PduRSrcPdu_Command, 3u, E_OK);
+        complete((i == 0u) ? 0x333u : 0x332u, 3u);
+        TEST_ASSERT_EQUAL_HEX8(byte, frame.Data[2]);
+        idle(1u);
+    }
+    idle(2u);
+}
+
+/* META-11. A second I-PDU expires at T17. Rejected work must sample
+ * the callback's new data and length, keeping only an explicit override.
+ * With Retry off the rejection is final and T17 stays idle. */
+static void check_callback_retry(boolean temporary)
+{
+    const uint8 item[4] = { 0x71u, 0u, 0u, 0u };
+    const uint8 once[4] = { 0x72u, 0u, 0u, 0u };
+    const uint8 payload[63] = { 0x85u };
+    const PduIdType id = PduRConf_PduRSrcPdu_FdStream;
+    update_stream = TRUE;
+    trigger(data);
+    attempt(PduRConf_PduRSrcPdu_FdData, 64u, E_OK);
+    idle(15u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendDynSignalWithMetaData(ComConf_ComSignal_FdStreamTx,
+                                            payload, sizeof(payload), item));
+    if (temporary) {
+        TEST_ASSERT_EQUAL_UINT8(E_OK,
+                                Com_TriggerIPDUSendWithMetaData(stream, once));
+    } else {
+        trigger(stream);
+    }
+    attempt(id, 64u, E_NOT_OK);
+    TEST_ASSERT_EQUAL_HEX8(temporary ? 0x72u : 0x71u, submitted_id[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x85u, submitted[1]);
+    TEST_ASSERT_TRUE(host_comm_bus_off());
+    TEST_ASSERT_TRUE(host_comm_recover_controller());
+    set_mode(CANIF_ONLINE);
+#if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
+    attempt(id, 3u, E_OK);
+    complete(AOSAR_CAN_FD_FLAG | (temporary ? 0x472u : 0x473u), 3u);
+    TEST_ASSERT_EQUAL_HEX8(0xA7u, frame.Data[1]);
+    TEST_ASSERT_EQUAL_HEX8(0x6Cu, frame.Data[2]);
+#else
+    idle(1u);
+#endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
+    TEST_ASSERT_EQUAL_UINT(1u, timeouts);
+    trigger(stream);
+    attempt(id, 3u, E_OK);
+    complete(AOSAR_CAN_FD_FLAG | 0x473u, 3u);
+    TEST_ASSERT_EQUAL_HEX8(0xA7u, frame.Data[1]);
+}
+
+static void test_persistent_retry(void)
+{
+    check_callback_retry(FALSE);
+}
+
+static void test_temporary_retry(void)
+{
+    check_callback_retry(TRUE);
+}
+
+/* META-11. A first attempt already captured at T17 must keep the old
+ * bytes, length and ID together even though the same callback runs. */
+static void test_persistent_snapshot(void)
+{
+    const uint8 item[4] = { 0x61u, 0u, 0u, 0u };
+    const uint8 payload[8] = { 0xA1u };
+    const uint8 rejected[4] = { 0x62u, 0u, 0u, 0u };
+    const PduIdType id = PduRConf_PduRSrcPdu_FdStream;
+    update_stream = TRUE;
+    trigger(data);
+    attempt(PduRConf_PduRSrcPdu_FdData, 64u, E_OK);
+    idle(16u);
+    TEST_ASSERT_TRUE(host_comm_bus_off());
+    TEST_ASSERT_TRUE(host_comm_recover_controller());
+    set_mode(CANIF_ONLINE);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendDynSignalWithMetaData(ComConf_ComSignal_FdStreamTx,
+                                            payload, sizeof(payload), item));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_NOT_OK, Com_SendDynSignalWithMetaData(ComConf_ComSignal_FdStreamTx,
+                                                payload, 64u, rejected));
+    trigger(stream);
+    attempt(id, 9u, E_OK);
+    TEST_ASSERT_EQUAL_UINT(1u, timeouts);
+    complete(AOSAR_CAN_FD_FLAG | 0x461u, 12u);
+    TEST_ASSERT_EQUAL_HEX8(0xA1u, frame.Data[1]);
+    TEST_ASSERT_EACH_EQUAL_HEX8(0u, &frame.Data[9], 3u);
+    trigger(stream);
+    attempt(id, 3u, E_OK);
+    complete(AOSAR_CAN_FD_FLAG | 0x473u, 3u);
+}
+
+/* META-04. Check private Rx guards and public Tx rejections. Neither may
  * read caller bytes, take SchM, change a length or queue a transmission. */
 static void test_metadata_access(void)
 {
@@ -652,18 +816,9 @@ static void test_metadata_access(void)
                             Com_CheckRxMetaData(COM_SID_RX_SIGNAL_METADATA,
                                                 ComConf_ComSignal_ExtWindowByte,
                                                 bytes, NULL_PTR, item));
-    TEST_ASSERT_EQUAL_UINT8(E_OK,
-                            Com_CheckTxMetaData(COM_SID_TX_SIGNAL_METADATA,
-                                                ComConf_ComSignal_CommandByte,
-                                                bytes, 0u, item));
-    /* One fixed prefix byte leaves 63 dynamic bytes in a full FD frame. */
-    TEST_ASSERT_EQUAL_UINT8(E_OK,
-                            Com_CheckTxMetaData(COM_SID_TX_DYN_METADATA,
-                                                ComConf_ComSignal_FdStreamTx,
-                                                bytes, 63u, item));
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
-                            Com_CheckTxMetaData(COM_SID_TX_DYN_METADATA,
-                                                ComConf_ComSignal_FdStreamTx,
+    /* One prefix byte leaves 63 dynamic bytes in a full FD frame. */
+    TEST_ASSERT_EQUAL_UINT8(
+        E_NOT_OK, Com_SendDynSignalWithMetaData(ComConf_ComSignal_FdStreamTx,
                                                 bytes, 64u, item));
 #ifndef TEST_DEV_ERROR_DETECT
     const uint8 rejected = COM_SERVICE_NOT_AVAILABLE;
@@ -692,22 +847,18 @@ static void test_metadata_access(void)
                             Com_CheckRxMetaData(COM_SID_RX_ARRAY_METADATA,
                                                 ComConf_ComSignalGroup_FdPage,
                                                 bytes, NULL_PTR, item));
-    TEST_ASSERT_EQUAL_UINT8(rejected,
-                            Com_CheckTxMetaData(COM_SID_TX_SIGNAL_METADATA,
-                                                ComConf_ComSignal_FdByte, bytes,
-                                                0u, item));
-    TEST_ASSERT_EQUAL_UINT8(rejected,
-                            Com_CheckTxMetaData(COM_SID_TX_DYN_METADATA,
-                                                ComConf_ComSignal_CommandByte,
-                                                bytes, 1u, item));
     TEST_ASSERT_EQUAL_UINT8(
-        rejected, Com_CheckTxMetaData(COM_SID_TX_GROUP_METADATA,
-                                      ComConf_ComSignalGroup_FdRecordTx,
-                                      NULL_PTR, 0u, item));
+        rejected,
+        Com_SendSignalWithMetaData(ComConf_ComSignal_FdByte, bytes, item));
+    TEST_ASSERT_EQUAL_UINT8(
+        rejected, Com_SendDynSignalWithMetaData(ComConf_ComSignal_CommandByte,
+                                                bytes, 1u, item));
     TEST_ASSERT_EQUAL_UINT8(rejected,
-                            Com_CheckTxMetaData(COM_SID_TX_ARRAY_METADATA,
-                                                ComConf_ComSignalGroup_FdPageTx,
-                                                bytes, 0u, item));
+                            Com_SendSignalGroupWithMetaData(
+                                ComConf_ComSignalGroup_FdRecordTx, item));
+    TEST_ASSERT_EQUAL_UINT8(rejected,
+                            Com_SendSignalGroupArrayWithMetaData(
+                                ComConf_ComSignalGroup_FdPageTx, bytes, item));
 #endif /* !defined(TEST_DEV_ERROR_DETECT) */
     TEST_ASSERT_EQUAL_UINT32(sizeof(bytes), capacity);
     TEST_ASSERT_EQUAL_HEX8(0xA5u, bytes[0]);
@@ -735,8 +886,7 @@ static int metadata_stop(const char *mode)
         return 1;
     }
     if (strcmp(mode, "tx-uninit") == 0) {
-        (void)Com_CheckTxMetaData(COM_SID_TX_SIGNAL_METADATA, 0u, NULL_PTR, 0u,
-                                  NULL_PTR);
+        (void)Com_SendSignalWithMetaData(0u, NULL_PTR, NULL_PTR);
         return 1;
     }
     Com_Init(NULL_PTR);
@@ -760,20 +910,17 @@ static int metadata_stop(const char *mode)
                                   ComConf_ComSignalGroup_FdPage, NULL_PTR,
                                   NULL_PTR, value);
     } else if (strcmp(mode, "tx-fixed") == 0) {
-        (void)Com_CheckTxMetaData(COM_SID_TX_SIGNAL_METADATA,
-                                  ComConf_ComSignal_FdByte, value, 0u, value);
+        (void)Com_SendSignalWithMetaData(ComConf_ComSignal_FdByte, value,
+                                         value);
     } else if (strcmp(mode, "tx-null") == 0) {
-        (void)Com_CheckTxMetaData(COM_SID_TX_DYN_METADATA,
-                                  ComConf_ComSignal_FdStreamTx, value, 1u,
-                                  NULL_PTR);
+        (void)Com_SendDynSignalWithMetaData(ComConf_ComSignal_FdStreamTx, value,
+                                            1u, NULL_PTR);
     } else if (strcmp(mode, "tx-group") == 0) {
-        (void)Com_CheckTxMetaData(COM_SID_TX_GROUP_METADATA,
-                                  ComConf_ComSignalGroup_FdRecordTx, NULL_PTR,
-                                  0u, value);
+        (void)Com_SendSignalGroupWithMetaData(ComConf_ComSignalGroup_FdRecordTx,
+                                              value);
     } else if (strcmp(mode, "tx-array") == 0) {
-        (void)Com_CheckTxMetaData(COM_SID_TX_ARRAY_METADATA,
-                                  ComConf_ComSignalGroup_FdRecordTx, value, 0u,
-                                  value);
+        (void)Com_SendSignalGroupArrayWithMetaData(
+            ComConf_ComSignalGroup_FdRecordTx, value, value);
     } else {
         return 2;
     }
@@ -800,8 +947,8 @@ int main(int argc, char **argv)
     if ((Com_TriggerIPDUSendWithMetaData(command, value) != E_NOT_OK) ||
         (Com_CheckRxMetaData(COM_SID_RX_SIGNAL_METADATA, 0u, NULL_PTR, NULL_PTR,
                              NULL_PTR) != COM_SERVICE_NOT_AVAILABLE) ||
-        (Com_CheckTxMetaData(COM_SID_TX_SIGNAL_METADATA, 0u, NULL_PTR, 0u,
-                             NULL_PTR) != COM_SERVICE_NOT_AVAILABLE) ||
+        (Com_SendSignalWithMetaData(0u, NULL_PTR, NULL_PTR) !=
+         COM_SERVICE_NOT_AVAILABLE) ||
         (host_schm_entry_count() != 0u)) {
         return 1;
     }
@@ -826,6 +973,11 @@ int main(int argc, char **argv)
     RUN_TEST(test_dynamic_length);
 #if (COM_META_DATA_SUPPORT) == STD_ON
     RUN_TEST(test_metadata_access);
+    RUN_TEST(test_persistent_command);
+    RUN_TEST(test_persistent_repetitions);
+    RUN_TEST(test_persistent_retry);
+    RUN_TEST(test_temporary_retry);
+    RUN_TEST(test_persistent_snapshot);
     RUN_TEST(test_metadata_retry);
     RUN_TEST(test_metadata_selection);
     RUN_TEST(test_metadata_snapshot);

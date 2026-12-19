@@ -62,8 +62,8 @@ without shifting repetitions or extending the deadline.
 track each source through confirmation. PduR and LSduR forward the same
 descriptor. CanIf resolves the CAN ID before checking the frame length.
 
-The [planned metadata path](com-metadata.md) keeps persistent values per
-I-PDU in Com. CanIf translates between encoded CAN IDs and metadata bytes.
+Com commits [persistent Tx metadata](com-metadata.md) with the payload
+per I-PDU. CanIf applies the CAN ID mask. Rx delivery remains planned.
 Both routers forward the descriptor without retaining pointers.
 
 ### Network management

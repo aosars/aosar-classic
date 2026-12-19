@@ -11,7 +11,7 @@
 
 /**
  * @file Com_MetaData.h
- * @brief Private argument checks for metadata access, before taking SchM.
+ * @brief Metadata service IDs and private receive argument checks.
  */
 
 #ifndef COM_META_DATA_H
@@ -56,22 +56,6 @@ uint8 Com_CheckRxMetaData(uint8 service, uint16 id, const void *data,
 #define COM_SID_TX_ARRAY_METADATA 0x50u
 #endif /* (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON */
 /** @} */
-
-/**
- * @brief Validate transmit access before inspecting any caller bytes.
- * @param[in] service Transmit service ID selecting the handle domain.
- * @param[in] id Signal or group handle in that domain.
- * @param[in] data Caller input, omitted for shadow group commit.
- * @param[in] lengthBytes Dynamic data length, ignored for other services.
- * @param[in] metaData Caller input for one CAN_ID_32 item.
- * @note Both pointers are borrowed for this call and checked for presence only.
- * @retval E_OK Access is valid. No update has been committed.
- * @retval E_NOT_OK Dynamic data exceeds its configured maximum.
- * @retval COM_SERVICE_NOT_AVAILABLE Invalid call with DET off.
- * @see SWS_Com_91009, SWS_Com_91010, SWS_Com_91011, SWS_Com_91012
- */
-uint8 Com_CheckTxMetaData(uint8 service, uint16 id, const void *data,
-                          uint32 lengthBytes, const uint8 *metaData);
 #endif /* (COM_TX_IPDU_COUNT) > 0u */
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
 

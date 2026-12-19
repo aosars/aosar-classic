@@ -79,10 +79,9 @@ through INT-05 complement the TX-01 through TX-10 baseline.
 [Explicit sends](com-explicit-send.md#acceptance-contract) pass TRG-01 through
 TRG-16, including CAN ID selection from metadata on `host-three`.
 
-[Metadata](com-metadata.md#acceptance-contract) passes META-01–04 for
-configuration and internal error checks. Next are persistent Tx (05–14)
-and Rx with CAN FD (15–24).
-Verify both directions of array access in META-16.
+[Metadata](com-metadata.md#acceptance-contract) passes META-01–14 and
+the Tx side of META-16. Next are Rx delivery, shadow reads and end-to-end
+CAN FD checks (META-15–24).
 Callouts, TP and Large Data Path follow separately.
 
 ## Configuration automation
