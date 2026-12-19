@@ -5,7 +5,7 @@ English | [简体中文](bsw-requirements.zh-CN.md) | [Roadmap](roadmap.md)
 [Filterable matrix](bsw-requirements.csv) · AUTOSAR CP R26-11 ·
 [Network management](network-management.md)
 
-All six modules are incomplete. The [receive](rx-contract.md) and
+Coverage is partial. The [receive](rx-contract.md) and
 [transmit](tx-contract.md) contracts cover serial execution with the
 `host` and `host-three` pre-compile tables. Both use one controller, receive
 Classical CAN and send Classical CAN and CAN FD with standard IDs.
@@ -14,26 +14,36 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 744 distinct entries cover 178 service, callback and scheduler definitions
+The 898 distinct entries cover 222 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 58 bindings count each definition once, even with several instances.
+The 101 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Com | 325 | 58 | 27 | 252 | 17 | 0 | 51 | 0 | 5 |
+| Com | 326 | 58 | 27 | 253 | 17 | 0 | 51 | 0 | 5 |
 | PduR | 70 | 16 | 4 | 22 | 2 | 0 | 43 | 0 | 3 |
 | LSduR | 93 | 8 | 4 | 28 | 23 | 0 | 39 | 0 | 3 |
-| CanIf | 143 | 72 | 15 | 65 | 12 | 0 | 61 | 0 | 5 |
+| CanIf | 148 | 72 | 15 | 69 | 12 | 0 | 61 | 1 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
-| SchM | 38 | 18 | 2 | 9 | 3 | 0 | 23 | 3 | 0 |
-| Shared | 39 | 0 | 0 | 15 | 16 | 0 | 6 | 2 | 0 |
-| Total | 744 | 178 | 58 | 408 | 80 | 0 | 230 | 8 | 18 |
+| SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
+| CanSM | 68 | 17 | 17 | 55 | 11 | 0 | 0 | 2 | 0 |
+| Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
+| CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
+| OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
+| Shared | 68 | 0 | 0 | 38 | 22 | 0 | 6 | 2 | 0 |
+| Total | 898 | 222 | 101 | 524 | 114 | 0 | 231 | 11 | 18 |
 
-The CSV gives each requirement a status, the official PDF page and, where
-relevant, its interface, host symbol or ECUC name. The tables below summarize
-each group and link one representative clause. Individual statuses may differ.
+For MISRA C:2025 D3.1, follow a requirement to its group, implementation
+and test paths. For the reverse check, filter by source path and verify
+the selected behavior against the linked contract. Include helpers and
+disabled paths when reviewing changes. A group match alone cannot establish
+traceability for every branch. Three OsekNm entries are project requirements.
+
+The CSV gives each requirement a status, a clause or project requirement
+link and, where relevant, its interface, host symbol or ECUC name.
+Each group links one example. Individual statuses may differ.
 `GroupSources` and `GroupTests` are repository paths for the group. Tests can
 show limitations or rejection. They do not prove every row in the group.
 A blank field means no mapping is recorded.
@@ -76,6 +86,9 @@ the ECU tables represent all standard variants.
 | C18 | P | [SWS_Com_91016][C18] | Other notifications and callouts |
 | C19 | P | [SWS_Com_91014][C19] | Service errors and diagnostics |
 | C20 | H | [SWS_Com_91001][C20] | I-PDU groups |
+
+DM-01 connects C10 (`SWS_Com_00333`) to the Rx timer in C06. GRP-06
+checks buffered writes to stopped I-PDUs in C20 (`SWS_Com_00334`).
 
 [Com][com] starts ungrouped I-PDUs, initializes fields and fixes unused bits
 to zero. C02 exposes the lifecycle through `Com_GetStatus` and
@@ -167,6 +180,9 @@ aborts and final notification. Direct IF tests do not exercise those paths.
 | L11 | G | [CP_SWS_LSduR_00009][L11] | Metadata and CDD validation |
 | L12 | P | [CP_SWS_LSduR_00001][L12] | Module contracts |
 
+L08 tests use a null configuration pointer. The opaque type alone
+does not establish post-build support.
+
 The R26-11 [LSduR specification][lspec] marks key routing requirements
 as draft. [LSduR][lsdur] separates CanIf and PduR entry points. It maps
 handles in both directions and forwards the payload without inspecting its
@@ -205,6 +221,10 @@ intra-partition restriction before enabling a route.
 | I17 | H | [SWS_CANIF_00711][I17] | Mode notification forwarding |
 | I18 | H | [SWS_CANIF_00072][I18] | Simulated transmission |
 | I19 | H | [SWS_CANIF_00867][I19] | Baud rate selection |
+
+I08 checks invalid controller IDs in `CanIf_GetPduMode` with the Det
+`pdu-ctrl-id` case. I19 still lacks the invalid controller case for baud rate
+selection. Rejecting a baud rate ID exercises a different condition.
 
 [CanIf][canif] filters 11-bit and 29-bit IDs per HRH. [Unit tests][iu] cover
 misses and length checks. [Integration tests](../tests/integration/test_config_rx.c)
@@ -288,6 +308,36 @@ area's callers and OS mechanism, then test preemption from tasks and ISRs
 and calls during startup. Scheduler lifecycle and event activation still
 need an OS and RTE integration path.
 
+## CanSM, Nm, CanNm, OsekNm
+
+| Group | State | Example clause | Scope |
+| --- | --- | --- | --- |
+| M01 | P | [SWS_CanSM_00023][M01] | Startup and shutdown · SM-01 |
+| M02 | P | [SWS_CanSM_00062][M02] | Modes · SM-02–04, 18 |
+| M03 | H | [SWS_CanSM_00396][M03] | Indications and retries · SM-05–06 |
+| M04 | H | [SWS_CanSM_00064][M04] | Bus-off recovery · SM-07–13 |
+| M05 | V | [SWS_CanSM_00609][M05] | Wakeup validation · SM-14 |
+| M06 | P | [SWS_CanSM_00399][M06] | PN and Tx timeout · SM-15 |
+| M07 | H | [SWS_CanSM_00644][M07] | Passive ECU · SM-16 |
+| M08 | H | [SWS_CanSM_00561][M08] | Baud rate · SM-17 |
+| N01 | P | [SWS_Nm_00030][N01] | Channel selection and requests |
+| N02 | P | [SWS_Nm_00037][N02] | Node and PDU services |
+| N03 | P | [SWS_Nm_00154][N03] | Mode and timeout callbacks |
+| K01 | P | [SWS_CanNm_00208][K01] | Startup and network states |
+| K02 | H | [SWS_CanNm_00219][K02] | Node detection and data |
+| K03 | P | [SWS_CanNm_00231][K03] | Reception and confirmation |
+| O01 | H | [AOSAR_OsekNm_01][O01] | Direct two-node ring |
+
+See [CanSM](cansm.md) and [network management](network-management.md).
+In SM-08 the count saturates at the threshold. A further fault must keep L2.
+M05 needs timeout evidence for both wakeup waits. M08 checks the latest
+NoCom request after the final start indication during a baud rate change.
+M06 uses a test double for the CanNm PN callback. K03 leaves the real
+service open. N01 selects CanNm on Body and OsekNm on Legacy in `host-three`.
+
+K02 checks a peer repeat request in Normal Operation and Ready Sleep
+separately. O01 checks rejoining on a peer Alive before any local restart.
+
 ## Shared BSW requirements
 
 | Group | State | Example clause | Scope |
@@ -302,8 +352,13 @@ need an OS and RTE integration path.
 | B08 | P | [SWS_BSW_00123][B08] | Compile-time switches |
 | B09 | G | [SWS_BSW_00116][B09] | Configuration variants and tools |
 | B10 | P | [SWS_BSW_00038][B10] | Exclusive area descriptions |
+| B11 | P | [SWS_BSW_00059][B11] | Published versions |
+| B12 | P | [SWS_BSW_00066][B12] | Dem reporting |
+| B13 | H | [SWS_Platform_00027][B13] | Platform types |
+| B14 | H | [SWS_Std_00005][B14] | Standard types |
+| B15 | P | [SWS_Can_00039][B15] | CAN types and modes |
 
-These are shared checks from [BSW General][general]. B01 has compile and
+Shared checks include [BSW General][general]. B01 has compile and
 link evidence from the [external consumer][ex] for the exercised interfaces.
 Compiler warnings and [clang-tidy](../.clang-tidy) cover only part of
 MISRA C:2025.
@@ -454,4 +509,24 @@ tables. They do not validate object-only reconfiguration.
 [B07]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=21
 [B08]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=38
 [B09]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=36
+[M01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANStateManager.pdf#page=62
+[M02]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANStateManager.pdf#page=63
+[M03]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANStateManager.pdf#page=70
+[M04]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANStateManager.pdf#page=69
+[M05]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANStateManager.pdf#page=65
+[M06]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANStateManager.pdf#page=71
+[M07]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANStateManager.pdf#page=68
+[M08]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANStateManager.pdf#page=67
+[N01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NetworkManagementInterface.pdf#page=62
+[N02]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NetworkManagementInterface.pdf#page=71
+[N03]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NetworkManagementInterface.pdf#page=77
+[K01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANNetworkManagement.pdf#page=52
+[K02]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANNetworkManagement.pdf#page=59
+[K03]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANNetworkManagement.pdf#page=69
+[O01]: network-management.md#oseknm
+[B11]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=92
+[B12]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=64
+[B13]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PlatformTypes.pdf#page=18
+[B14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_StandardTypes.pdf#page=14
+[B15]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANDriver.pdf#page=56
 [B10]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=42

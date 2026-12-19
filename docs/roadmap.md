@@ -10,9 +10,9 @@ guarantees.
 
 ## Module coverage
 
-The [R26-11 requirements matrix](bsw-requirements.md) tracks the six
-original modules. [CanSM](cansm.md) and [network management](network-management.md)
-have separate acceptance criteria.
+The [R26-11 requirements matrix](bsw-requirements.md) tracks module and
+project requirements. [CanSM](cansm.md) and
+[network management](network-management.md) define acceptance criteria.
 
 Com, PduR, LSduR, CanIf and Det have partial host implementations. SchM binds
 exclusive areas and the host simulates the CAN driver. Com selects event,

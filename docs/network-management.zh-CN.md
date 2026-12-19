@@ -57,6 +57,14 @@ CanNm 的重复报文时长必须为发送周期的正整数倍。
   首帧 LimpHome 等待 TError，休眠指示确认后再观察 TMax。动态成员管理和间接 NM 待实现。
 - 验证状态隔离、非法句柄、邮箱竞争和失败确认后的重试。硬件时序和外部节点互操作需单独验收。
 
+### OsekNm
+
+以下项目要求仅适用于 Legacy 通道。
+
+- `AOSAR_OsekNm_01` 交换 Alive 和 Ring 帧，双方同意后才休眠。对端否决时取消待决转换。
+- `AOSAR_OsekNm_02` 丢失令牌后进入 LimpHome，对端恢复后重新入环。
+- `AOSAR_OsekNm_03` 争用邮箱时保持通道隔离，[Bus-off 恢复](../tests/acceptance/test_cansm.c)后继续通信。
+
 [nm]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NetworkManagementInterface.pdf#page=15
 [bus]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NetworkManagementInterface.pdf#page=122
 [can]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANNetworkManagement.pdf#page=21
