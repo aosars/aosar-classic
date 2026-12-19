@@ -64,6 +64,8 @@ typedef int32_t sint32;
 typedef int64_t sint64;
 /** @} */
 
+/* MISRA C:2025 R2.3. Keep the six minimum-width types and both generic
+ * pointer aliases available to platform users in every ECU profile. */
 /** @name Minimum-width integers for internal use
  * Storage may be wider than the named width.
  * @{ */

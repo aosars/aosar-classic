@@ -11,17 +11,15 @@
 
 #include "Com_Cfg.h"
 #include "Com_Config.h"
-#if ((COM_RX_FILTER) == STD_ON) || (COM_TX_IPDU_COUNT > 0u)
-#include "Com_FilterConfig.h"
-#endif /* ((COM_RX_FILTER) == STD_ON) || (COM_TX_IPDU_COUNT > 0u) */
 #include "Com_TxConfig.h"
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 
 #include <string.h>
 
-/* Terminate through Det or return from the service. Use side-effect-free
- * arguments: only the selected path is evaluated. */
+/* MISRA C:2025 D4.9 deviation for the DET-on void report. Keep one
+ * call form: DET off must return from the caller without evaluating
+ * diagnostics. Use side-effect-free arguments on both paths. */
 #if (COM_DEV_ERROR_DETECT) == STD_ON
 #include "Com.h"
 #include "Det.h" /* IWYU pragma: export */
@@ -43,22 +41,6 @@ _Static_assert((COM_DEV_ERROR_DETECT) == STD_OFF,
 #else
 #error "Invalid COM_DEV_ERROR_DETECT"
 #endif /* (COM_DEV_ERROR_DETECT) == STD_ON */
-
-#if ((COM_RX_FILTER) == STD_ON) || (COM_TX_IPDU_COUNT > 0u)
-/** @brief Only change detection and periodic sampling need persistent state. */
-typedef struct
-{
-    Com_SignalValueType OldValue; /**< Last accepted bits. */
-    uint32 Occurrence;            /**< Sample index in the period. */
-    boolean TimedOut;             /**< Accept the first sample after timeout. */
-} Com_FilterStateType;
-
-/** @brief Evaluate one validated sample while holding its direction's lock. */
-boolean Com_EvaluateFilter(const Com_SignalConfigType *signal,
-                           const Com_FilterType *filter,
-                           Com_FilterStateType *state,
-                           Com_SignalValueType value, boolean transmit);
-#endif /* ((COM_RX_FILTER) == STD_ON) || (COM_TX_IPDU_COUNT > 0u) */
 
 /**
  * @brief Copy a validated byte range or zero-fill an omitted value.
@@ -168,6 +150,11 @@ boolean Com_InitRx(void);
 void Com_SetGroupDM(uint32 groupId, boolean enabled);
 #endif /* (COM_RX_DM) == STD_ON */
 
+/** @brief Decode one validated scalar field, including sign extension. */
+Com_SignalValueType Com_UnpackSignal(const Com_SignalConfigType *signal,
+                                     const uint8 *data);
+
+#if (COM_TX_IPDU_COUNT > 0u) || (COM_RX_SIGNAL_GROUP_COUNT > 0u)
 /** @brief One packed I-PDU or group shadow in wire layout. */
 typedef struct
 {
@@ -181,16 +168,41 @@ typedef struct
  * @param[in] value Value fitting the configured bit width.
  * @param[in,out] data Writable I-PDU image owned by the caller.
  */
-void Com_PackSignal(const Com_SignalConfigType *signal,
-                    Com_SignalValueType value, uint8 *data);
+static inline void Com_PackSignal(const Com_SignalConfigType *signal,
+                                  Com_SignalValueType value, uint8 *data)
+{
+    if (signal->Endianness == COM_OPAQUE) {
+        Com_StoreFloatBits(signal->Type, value, &data[Com_StartByte(signal)]);
+        return;
+    }
 
-/** @brief Decode one validated scalar field, including sign extension. */
-Com_SignalValueType Com_UnpackSignal(const Com_SignalConfigType *signal,
-                                     const uint8 *data);
+    const uint32 width = signal->BitSize;
+    for (uint32 bit = 0u; bit < width; ++bit) {
+        const uint32 position = Com_BitPosition(signal, bit);
+        const uint32 shift =
+            (signal->Endianness == COM_BIG_ENDIAN) ? (width - 1u - bit) : bit;
+        const uint8 mask = Com_BitMask(position);
+        uint8 *byte = &data[position / 8u];
 
-/** @brief Pack a validated field, changing length only for a dynamic tail. */
+        if (((value >> shift) & 1u) != 0u) {
+            *byte |= mask;
+        } else {
+            *byte &= (uint8)~mask;
+        }
+    }
+}
+
+/**
+ * @brief Pack one field, changing the image length only for a dynamic tail.
+ * @param[in,out] image Non-null I-PDU or shadow owned by the caller.
+ * @param[in] signal Non-null, validated field within the image.
+ * @param[in] scalar Scalar bits, ignored for arrays.
+ * @param[in] array Disjoint bytes for the fixed width or actual dynamic
+ *                  length. Omitted values use zero fill. Ignored for scalars.
+ */
 void Com_WriteField(Com_ImageType *image, const Com_SignalConfigType *signal,
                     Com_SignalValueType scalar, Com_ArrayValueType array);
+#endif /* (COM_TX_IPDU_COUNT > 0u) || (COM_RX_SIGNAL_GROUP_COUNT > 0u) */
 
 #if COM_TX_IPDU_COUNT > 0u
 /** @brief Sources that can share one transmission of the same I-PDU. */

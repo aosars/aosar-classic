@@ -24,6 +24,8 @@
 #define AOSAR_SW_PATCH_VERSION 0u
 /** @} */
 
+/* MISRA C:2025 R2.5. Integrators can check module versions before
+ * linking, even when the selected ECU does not use a module. */
 /** @name CanIf published versions
  * @see SWS_BSW_00256
  * @{ */

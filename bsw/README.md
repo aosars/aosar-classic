@@ -111,6 +111,32 @@ bindings separately.
 [tls]: https://devblogs.microsoft.com/cppblog/c11-threads-in-visual-studio-2022-version-17-8-preview-2/
 [stop-test]: ../tests/check_stop.cmake
 
+### Interface visibility and macros (MISRA C:2025)
+
+Apply these decisions per ECU and recheck them when public headers,
+consumers, signal groups, filters or error policies change.
+
+- **R2.3, R2.5** — Retain the six minimum-width integers, `VoidPtr`,
+  `ConstVoidPtr`, OS-shared `StatusType`, published module versions
+  (SWS_BSW_00059, SWS_BSW_00256), `NM_MODULE_ID` and
+  `COMM_FULL_COMMUNICATION_WITH_WAKEUP_REQUEST`. Removing names unused by
+  the host could break external builds. Host type and constant checks do
+  not establish use in a delivered ECU. Review unused names against its
+  interface list, excluding private definitions from this exception.
+- **R8.7, D4.8** — Keep scalar packing internal and expose filter state only
+  to its evaluator and owners. Some units see `Can_HwType`, `Can_PduType`,
+  `Det_ConfigType` or `Nm_ConfigType` only in prototypes. Accept that shared
+  header dependency. Opaque types would prevent existing callers from
+  constructing descriptors and configuration tables. Check the final link
+  and header dependencies for each variant.
+- **D4.9** — `COM_ARRAY_VALUE` needs the array extent before pointer decay
+  and must work in static initializers. In CanIf, CanSM, Com, LSduR and
+  PduR, the value-returning macros exit the caller. Only the DET-on
+  `*_STOP_OR_RETURN_VOID` report could be a function in isolation. Retain
+  the same call form because DET off must return from the caller and omit
+  diagnostic arguments, including IDs that may be undefined. Require
+  side-effect-free arguments and verify both paths.
+
 ### Buffer bounds and lifetime
 
 MISRA C:2025 R21.17, R18.1, R18.6, D4.11 and D4.14 apply along the call

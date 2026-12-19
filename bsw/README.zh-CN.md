@@ -89,6 +89,25 @@ R20.1 偏差仅适用于按 [SWS_MemMap_00003][mapping] 在段边界重复包含
 [tls]: https://devblogs.microsoft.com/cppblog/c11-threads-in-visual-studio-2022-version-17-8-preview-2/
 [stop-test]: ../tests/check_stop.cmake
 
+### 接口可见性与宏（MISRA C:2025）
+
+以下处置按 ECU 配置核对。公共头、使用方、信号组、过滤器或错误策略变更时复查。
+
+- **R2.3、R2.5** — 保留六个最小宽度整数类型、`VoidPtr`、`ConstVoidPtr`、
+  与 OS 共用的 `StatusType`、模块版本（SWS_BSW_00059、SWS_BSW_00256）、
+  `NM_MODULE_ID` 和 `COMM_FULL_COMMUNICATION_WITH_WAKEUP_REQUEST`。
+  删除主机未用的名称可能导致外部构建失败。主机类型和常量检查不能证明交付
+  ECU 实际使用了这些名称，须按其接口清单复核。例外不涵盖私有定义。
+- **R8.7、D4.8** — 标量打包采用内部链接，过滤状态仅对求值和管理状态的单元
+  可见。部分单元只在原型中见到 `Can_HwType`、`Can_PduType`、
+  `Det_ConfigType` 或 `Nm_ConfigType`。保留这项共享头依赖，改为不透明类型
+  会使现有调用方无法构造描述符和配置表。按变体核对最终链接和头文件依赖。
+- **D4.9** — `COM_ARRAY_VALUE` 需要在数组退化为指针前取得大小，并支持静态
+  初始化。CanIf、CanSM、Com、LSduR 和 PduR 的带返回值宏均退出调用方。
+  单独看，只有开启 DET 的 `*_STOP_OR_RETURN_VOID` 上报可改用函数。
+  关闭 DET 时须直接退出调用方并省去诊断参数，其中可能包含未定义的服务号。
+  因此保留统一调用形式，实参不得有副作用，两条路径均须验证。
+
 ### 缓冲区边界与生命周期
 
 沿调用链核对 MISRA C:2025 R21.17、R18.1、R18.6、D4.11 和 D4.14。

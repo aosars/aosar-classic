@@ -18,9 +18,10 @@
  */
 typedef uint8 ComM_ModeType;
 
-#define COMM_NO_COMMUNICATION                       0u
-#define COMM_SILENT_COMMUNICATION                   1u
-#define COMM_FULL_COMMUNICATION                     2u
+#define COMM_NO_COMMUNICATION     0u
+#define COMM_SILENT_COMMUNICATION 1u
+#define COMM_FULL_COMMUNICATION   2u
+/* MISRA C:2025 R2.5. Keep the ComM encoding even without wakeup requests. */
 #define COMM_FULL_COMMUNICATION_WITH_WAKEUP_REQUEST 3u
 
 #endif /* RTE_COMM_TYPE_H */

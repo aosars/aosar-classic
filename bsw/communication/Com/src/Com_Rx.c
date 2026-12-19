@@ -9,6 +9,9 @@
 #include "Com.h"
 #include "Com_Cfg.h"
 #include "Com_Config.h"
+#if (COM_RX_FILTER) == STD_ON
+#include "Com_Filter.h"
+#endif /* (COM_RX_FILTER) == STD_ON */
 #include "Com_Internal.h"
 #include "Com_RxConfig.h"
 #include "ComStack_Types.h"
