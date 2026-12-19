@@ -83,6 +83,34 @@ Recheck on changes to ownership, scheduling or mapping. The
 Verify target placement, initialization and clearing with the linker map
 and startup tests.
 
+### Host and build deviations
+
+These MISRA C:2025 decisions apply only to the named bindings and build
+steps. Recheck each when its toolchain or mechanism changes. Assess MCU
+bindings separately.
+
+- **D1.2 · [Clang table counts](../config/config_table.h)** —
+  `__attribute__((used))` retains private arrays referenced only by
+  `sizeof` while keeping `-Wunneeded-internal-declaration` enabled.
+  The count objects are never linked. Keep inferred bounds so missing
+  rows fail compilation.
+- **D1.2 · [Det thread storage](../adapters/host/Det_Platform.h)** —
+  Use `_Thread_local` except on native MSVC before [VS 2022 17.8][tls],
+  where `__declspec(thread)` supplies one guard per thread. A shared flag
+  could suppress another thread's report. This does not isolate ISRs.
+- **R20.5 · [Host MemMap][host-map]** — Each inclusion clears its keyword
+  with `#undef`. A matching stop also clears the module and global section
+  markers. Keeping them would reject the next valid section. This
+  exception is separate from R20.1 and covers no application macros.
+- **R21.8 · [Det stop](../adapters/host/host_det_stop.c)** —
+  `SWS_Det_00026` requires termination. Only the host uses `_Exit(70)`.
+  Returning would resume the caller and `exit` could run application
+  handlers. Flush test reports before stopping. The [stop check][stop-test]
+  requires status 70 and the expected output.
+
+[tls]: https://devblogs.microsoft.com/cppblog/c11-threads-in-visual-studio-2022-version-17-8-preview-2/
+[stop-test]: ../tests/check_stop.cmake
+
 ### Buffer bounds and lifetime
 
 MISRA C:2025 R21.17, R18.1, R18.6, D4.11 and D4.14 apply along the call

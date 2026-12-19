@@ -8,7 +8,9 @@
 
 /* MISRA C:2025 R20.1 deviation (SWS_MemMap_00003). Each inclusion
  * selects or closes a section at its boundary. This repeatable header
- * checks one keyword and contributes no declarations or executable code. */
+ * checks one keyword and contributes no declarations or executable code.
+ * MISRA C:2025 R20.5 deviation: consume each keyword with #undef and
+ * clear the open markers on STOP so the next section starts cleanly. */
 #if (defined(@prefix@_START_SEC_CODE) + \
      defined(@prefix@_STOP_SEC_CODE) + \
      defined(@prefix@_START_SEC_VAR_CLEARED_UNSPECIFIED) + \

@@ -12,7 +12,7 @@
 /* The count pass has no prior array bound, designators or external linkage.
  * The linked pass uses the configured capacities and handles. */
 #ifdef AOSAR_COUNT_ROWS
-/* MISRA C:2025 R1.2 deviation for the unlinked Clang check only. Retain
+/* MISRA C:2025 D1.2 deviation for the unlinked Clang check only. Retain
  * private arrays referenced solely by sizeof without disabling diagnostics. */
 #ifdef __clang__
 #define AOSAR_TABLE_CONST static const __attribute__((used))

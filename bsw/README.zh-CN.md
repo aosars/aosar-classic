@@ -65,6 +65,30 @@ R20.1 偏差仅适用于按 [SWS_MemMap_00003][mapping] 在段边界重复包含
 对象归属、调度或段映射变更时复核。[主机模板][host-map]检查标记顺序并沿用默认段。
 目标平台须通过链接映射和启动测试验证实际放置、初始化及清零。
 
+### 主机与构建偏差
+
+以下 MISRA C:2025 处置仅适用于列出的绑定和构建步骤。
+工具链或实现方式变化时复核对应条目，MCU 绑定单独评估。
+
+- **D1.2 · [Clang 表计数](../config/config_table.h)** —
+  用 `__attribute__((used))` 保留仅被 `sizeof` 引用的私有数组，
+  保持 `-Wunneeded-internal-declaration` 开启。计数对象不参与链接。
+  编译器根据初始化项推导数组长度，缺行时编译失败。
+- **D1.2 · [Det 线程存储](../adapters/host/Det_Platform.h)** —
+  使用 `_Thread_local`，仅在 [VS 2022 17.8][tls] 之前的原生 MSVC 上用
+  `__declspec(thread)` 为每个线程提供独立的递归标志。共享标志可能抑制其他线程的上报。
+  线程存储不能隔离 ISR。
+- **R20.5 · [主机 MemMap][host-map]** — 每次包含时用 `#undef` 清除本次段关键字。
+  段结束标记匹配后还须清除模块和全局的段状态，否则下一段合法的开始标记会被拒绝。
+  该偏差独立于 R20.1，不适用于应用宏。
+- **R21.8 · [Det 终止](../adapters/host/host_det_stop.c)** —
+  `SWS_Det_00026` 要求终止执行。仅主机使用 `_Exit(70)`。
+  直接返回会恢复调用方执行，`exit` 可能运行应用退出处理函数。
+  测试须在终止前刷新报告，[终止检查][stop-test]同时核对退出码 70 和预期输出。
+
+[tls]: https://devblogs.microsoft.com/cppblog/c11-threads-in-visual-studio-2022-version-17-8-preview-2/
+[stop-test]: ../tests/check_stop.cmake
+
 ### 缓冲区边界与生命周期
 
 沿调用链核对 MISRA C:2025 R21.17、R18.1、R18.6、D4.11 和 D4.14。
