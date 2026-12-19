@@ -11,6 +11,7 @@ Record differences in the [module design](../bsw/README.md).
 C implementations of BSW modules must follow MISRA C:2025
 ([SWS_BSW_00115][misra]). The [clang-tidy checks](../.clang-tidy) cover
 selected issues. Review remaining rules and directives separately.
+See the [host baseline](misra-baseline.md) for open items and evidence limits.
 
 [misra]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=35
 

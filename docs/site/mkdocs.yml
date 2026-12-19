@@ -60,6 +60,7 @@ plugins:
             Network management: 网络管理
             Verification: 验证
             Requirements matrix: 需求覆盖矩阵
+            MISRA baseline: MISRA 阶段基线
             Coverage report: 覆盖率报告
             Roadmap: 路线图
             Project: 项目
@@ -89,6 +90,7 @@ nav:
       - Network management: docs/network-management.md
   - Verification:
       - Requirements matrix: docs/bsw-requirements.md
+      - MISRA baseline: docs/misra-baseline.md
       - Roadmap: docs/roadmap.md
   - Project:
       - Coding standard: docs/c-coding-standard.md
