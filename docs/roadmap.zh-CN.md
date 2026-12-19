@@ -56,8 +56,8 @@ Com 支持事件、周期、混合和静默模式。传输协议路由和硬件�
 [发送时序](com-tx-timing.zh-CN.md#验收契约)覆盖经典 CAN 与 CAN FD 的 MDT、N-Times 和 Retry。
 RET-01 至 RET-06 及 INT-01 至 INT-05 补充 TX-01 至 TX-10 基线。
 
-固定 ID 路由的[主动发送](com-explicit-send.zh-CN.md#验收契约)已通过 TRG-01 至 TRG-15。
-TRG-16 再接入元数据透传和 CanIf 的 CAN ID 选择。Callout、TP 和 Large Data Path 单独验收。
+[主动发送](com-explicit-send.zh-CN.md#验收契约)已通过 TRG-01 至 TRG-16，
+包括 `host-three` 通过元数据选择 CAN ID。信号持久元数据、Callout、TP 和 Large Data Path 单独验收。
 
 ## 配置自动化
 

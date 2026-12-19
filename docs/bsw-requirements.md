@@ -14,26 +14,26 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 898 distinct entries cover 222 service, callback and scheduler definitions
+The 901 distinct entries cover 222 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 102 bindings count each definition once, even with several instances.
+The 103 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Com | 326 | 58 | 28 | 256 | 17 | 0 | 48 | 0 | 5 |
-| PduR | 70 | 16 | 4 | 22 | 2 | 0 | 43 | 0 | 3 |
-| LSduR | 93 | 8 | 4 | 28 | 23 | 0 | 39 | 0 | 3 |
-| CanIf | 148 | 72 | 15 | 69 | 12 | 0 | 61 | 1 | 5 |
+| Com | 326 | 58 | 29 | 260 | 19 | 0 | 42 | 0 | 5 |
+| PduR | 72 | 16 | 4 | 24 | 2 | 0 | 43 | 0 | 3 |
+| LSduR | 93 | 8 | 4 | 30 | 23 | 0 | 37 | 0 | 3 |
+| CanIf | 148 | 72 | 15 | 72 | 12 | 0 | 58 | 1 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 68 | 17 | 17 | 55 | 11 | 0 | 0 | 2 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
-| Shared | 68 | 0 | 0 | 38 | 22 | 0 | 6 | 2 | 0 |
-| Total | 898 | 222 | 102 | 527 | 114 | 0 | 228 | 11 | 18 |
+| Shared | 69 | 0 | 0 | 39 | 22 | 0 | 6 | 2 | 0 |
+| Total | 901 | 222 | 103 | 539 | 116 | 0 | 217 | 11 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -79,7 +79,7 @@ the ECU tables represent all standard variants.
 | C11 | P | [SWS_Com_00708][C11] | Cancellation and Dem |
 | C12 | P | [SWS_Com_00784][C12] | Modes, retries and explicit send |
 | C13 | P | [SWS_Com_00627][C13] | Groups and dynamic signals |
-| C14 | G | [SWS_Com_91005][C14] | Metadata and zero copy |
+| C14 | P | [SWS_Com_91005][C14] | Metadata and zero copy |
 | C15 | P | [SWS_Com_00203][C15] | Filtering, validity, update bits |
 | C16 | P | [SWS_Com_00001][C16] | Transport and pull interfaces |
 | C17 | G | [SWS_Com_00400][C17] | Gateway and large data path |
@@ -109,8 +109,8 @@ TP and concurrent target access remain open.
 C07, C12 and C13 cover [MDT, N-Times and Retry](com-tx-timing.md#acceptance-contract)
 for normal I-PDUs, including the exclusion of update bits with repetitions.
 [Explicit sends](com-explicit-send.md#acceptance-contract) cover TRG-01 through
-TRG-15 for fixed IDs in C12. TRG-16 still needs metadata in C14 and
-CAN ID selection in I11. Large Data Path remains unsupported.
+TRG-16. C12 and C14 pass a temporary CAN_ID_32 item through P04 and L11 to
+I11. Persistent metadata, Rx metadata and Large Data Path remain unsupported.
 
 [Transmission][comtx] takes at most one snapshot per I-PDU per tick.
 `E_OK` from `Com_SendSignal` means the update was accepted. Switching to
@@ -177,7 +177,7 @@ aborts and final notification. Direct IF tests do not exercise those paths.
 | L08 | G | [CP_SWS_LSduR_91008][L08] | Configuration ID and partitions |
 | L09 | N | [CP_SWS_LSduR_00024][L09] | Zero-cost routing |
 | L10 | H | [CP_SWS_LSduR_00003][L10] | Header version identifiers |
-| L11 | G | [CP_SWS_LSduR_00009][L11] | Metadata and CDD validation |
+| L11 | P | [CP_SWS_LSduR_00009][L11] | Metadata and CDD validation |
 | L12 | P | [CP_SWS_LSduR_00001][L12] | Module contracts |
 
 L08 tests use a null configuration pointer. The opaque type alone
@@ -191,7 +191,8 @@ and success follow the configured return path without a second pending queue.
 
 L10 shares the P12 version definitions. An opaque configuration pointer does
 not provide post-build updates. The tables assume one destination and
-fixed peers. Missing checks include metadata compatibility and CDD naming.
+fixed peers. The host validator checks Tx metadata compatibility end to end.
+CDD naming remains open.
 Zero-cost mode is off. Transport sessions belong to the PduR assessment.
 
 For multiple destinations, check mixed acceptance, completion ownership
@@ -230,7 +231,7 @@ selection. Rejecting a baud rate ID exercises a different condition.
 misses and length checks. [Integration tests](../tests/integration/test_config_rx.c)
 cover overlapping exact, masked and range filters, short FD frames and 64-byte
 payloads. I05 covers software selection on the host. Hardware filters and
-dynamic ID metadata remain outside this evidence.
+Rx ID metadata remain outside this evidence.
 
 [Transmission][caniftx] checks frame and configured lengths, then calls
 `Can_Write` without buffering or truncation. One request per handle may
@@ -240,8 +241,9 @@ minimum is a host restriction. Passive mode confirms inline without a driver cal
 The [host][host] requests and queries controller modes through CanIf.
 I08 and I17 forward [`CanIf_ControllerBusOff`][bus] and
 [`CanIf_ControllerModeIndication`][mode] to CanSM separately.
-I07 fails each pending write once on stop. I11 supports only confirmation
-polling since start. The host verifies [automatic recovery](cansm.md).
+I07 fails each pending write once on stop. I11 supports confirmation polling
+and full or masked Tx IDs from metadata, limited to standard identifiers.
+The host verifies [automatic recovery](cansm.md).
 
 ## Det
 
@@ -357,6 +359,7 @@ separately. O01 checks rejoining on a peer Alive before any local restart.
 | B13 | H | [SWS_Platform_00027][B13] | Platform types |
 | B14 | H | [SWS_Std_00005][B14] | Standard types |
 | B15 | P | [SWS_Can_00039][B15] | CAN types and modes |
+| B16 | H | [SWS_COMTYPE_00011][B16] | PDU descriptor |
 
 Shared checks include [BSW General][general]. B01 has compile and
 link evidence from the [external consumer][ex] for the exercised interfaces.
@@ -386,7 +389,7 @@ tables. They do not validate object-only reconfiguration.
 
 ## Recommended order
 
-1. Connect the metadata API in C12 with C14 and I11.
+1. Extend C14 to persistent signal metadata and receive access.
 2. Close D06 and S05 before multitasking or hardware acceptance. Revisit
    relevant N entries for each new variant, record applicable conditions,
    board and test results, and extend the matrix to unassessed clauses.
@@ -529,4 +532,5 @@ tables. They do not validate object-only reconfiguration.
 [B13]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PlatformTypes.pdf#page=18
 [B14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_StandardTypes.pdf#page=14
 [B15]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANDriver.pdf#page=56
+[B16]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CommunicationStackTypes.pdf#page=16
 [B10]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=42

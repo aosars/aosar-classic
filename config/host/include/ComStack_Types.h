@@ -42,7 +42,7 @@ typedef uint32 PduLengthType;
 typedef struct
 {
     uint8 *SduDataPtr;       /**< First payload byte. */
-    uint8 *MetaDataPtr;      /**< NULL_PTR for the fixed host identifiers. */
+    uint8 *MetaDataPtr;      /**< Platform-order items, NULL_PTR if absent. */
     PduLengthType SduLength; /**< Payload bytes, excluding metadata. */
 } PduInfoType;
 

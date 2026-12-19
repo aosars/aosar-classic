@@ -14,6 +14,11 @@
 /* Public switch values expand to STD_ON or STD_OFF. */
 #include "Std_Types.h" /* IWYU pragma: export */
 
+/** @brief Enable the CAN_ID_32 transmit profile. */
+#ifndef PDUR_META_DATA_SUPPORT
+#define PDUR_META_DATA_SUPPORT STD_OFF
+#endif /* !defined(PDUR_META_DATA_SUPPORT) */
+
 /** @brief Development reports are off by default. */
 #ifndef PDUR_DEV_ERROR_DETECT
 #define PDUR_DEV_ERROR_DETECT STD_OFF

@@ -108,7 +108,11 @@ AOSAR_TABLE_CONST CanIf_TxPduConfigType AOSAR_TABLE(CanIf_TxPdus,
                                                     CANIF_TX_PDU_COUNT) = {
     AOSAR_AT(CanIfConf_CanIfTxPduCfg_Command){
         .Hth = CANIF_HTH,
+#if (CANIF_META_DATA_SUPPORT) == STD_ON
+        .UseCanId32 = TRUE,
+#else
         .CanId = 0x421u,
+#endif /* (CANIF_META_DATA_SUPPORT) == STD_ON */
         .Length = 3u,
         .ConfirmationId = LSduRConf_LSduRPathDestinationPdu_Command,
     },
@@ -120,7 +124,13 @@ AOSAR_TABLE_CONST CanIf_TxPduConfigType AOSAR_TABLE(CanIf_TxPdus,
     },
     AOSAR_AT(CanIfConf_CanIfTxPduCfg_FdStream){
         .Hth = CANIF_HTH,
+#if (CANIF_META_DATA_SUPPORT) == STD_ON
+        .UseCanId32 = TRUE,
+        .CanId = AOSAR_CAN_FD_FLAG | 0x400u,
+        .CanIdMask = 0xFFFFFF00u,
+#else
         .CanId = AOSAR_CAN_FD_FLAG | 0x423u,
+#endif /* (CANIF_META_DATA_SUPPORT) == STD_ON */
         .Length = 64u,
         .ConfirmationId = LSduRConf_LSduRPathDestinationPdu_FdStream,
     },

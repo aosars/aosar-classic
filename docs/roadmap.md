@@ -77,9 +77,8 @@ and Retry on Classical CAN and CAN FD. RET-01 through RET-06 and INT-01
 through INT-05 complement the TX-01 through TX-10 baseline.
 
 [Explicit sends](com-explicit-send.md#acceptance-contract) pass TRG-01 through
-TRG-15 on fixed-ID routes. Next, TRG-16 adds metadata routing
-and CAN ID selection in CanIf. Qualify callouts, TP and Large Data Path
-separately.
+TRG-16, including CAN ID selection from metadata on `host-three`.
+Persistent signal metadata, callouts, TP and Large Data Path remain separate.
 
 ## Configuration automation
 

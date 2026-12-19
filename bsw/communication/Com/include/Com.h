@@ -322,6 +322,25 @@ void Com_SwitchIpduTxMode(PduIdType PduId, boolean Mode);
  */
 Std_ReturnType Com_TriggerIPDUSend(PduIdType PduId);
 
+#if (COM_META_DATA_SUPPORT) == STD_ON
+/**
+ * @brief Request one transmission with temporary I-PDU metadata.
+ * @param[in] PduId Local transmit I-PDU handle.
+ * @param[in] MetaData Non-null caller storage borrowed until return. Supply
+ *                     four readable bytes in platform order for CAN_ID_32.
+ *                     A fixed-ID I-PDU consumes no bytes.
+ * @retval E_OK Request accepted for the next eligible Tx tick.
+ * @retval E_NOT_OK Uninitialized Com, invalid handle, null pointer or stopped
+ *                  I-PDU. Development errors terminate the host with DET on.
+ * @note Synchronous, non-reentrant on the serial host. Copies metadata
+ *       under TxIPdu without waiting for the bus. Dispatch samples the
+ *       payload. The last explicit request selects metadata for retries.
+ * @see SWS_Com_00858, SWS_Com_00862, SWS_Com_00887
+ */
+Std_ReturnType Com_TriggerIPDUSendWithMetaData(PduIdType PduId,
+                                               const uint8 *MetaData);
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+
 /**
  * @brief Write a standalone signal or stage a member in its group shadow.
  *

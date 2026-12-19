@@ -246,6 +246,11 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
             )
             aosar_add_comm(${v}_com Com ${v}_headers)
             if(profile STREQUAL "trigger")
+                # Exercise both DET outcomes for the metadata service.
+                target_compile_options(${v}_headers INTERFACE
+                    -UCOM_DEV_ERROR_DETECT
+                    -DCOM_DEV_ERROR_DETECT=STD_${cyclic}
+                )
                 target_compile_definitions(${v}_com PRIVATE
                     PduR_ComTransmit=trace_trigger_transmit
                     Com_TxConfirmation=confirm_trigger_transmit
@@ -267,6 +272,24 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
         # Retry must retain explicit MDT even with cyclic MDT disabled.
         add_com_timing_test(trigger OFF ON)
         add_com_timing_test(trigger ON OFF)
+        # Offset the caller's byte array from a known C11 alignment.
+        set_property(TARGET test_com_trigger_cyclic_ON
+            test_com_trigger_cyclic_OFF PROPERTY C_STANDARD 11
+        )
+        target_link_libraries(trigger_cyclic_ON_com PRIVATE AOSAR::Det)
+        target_compile_definitions(test_com_trigger_cyclic_ON PRIVATE
+            TEST_DEV_ERROR_DETECT
+        )
+        add_test(NAME com_metadata_development_stop
+            COMMAND ${CMAKE_COMMAND}
+                "-DPROGRAM=$<TARGET_FILE:test_com_trigger_cyclic_ON>"
+                -DSUITE=metadata
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/check_stop.cmake"
+        )
+
+        set_tests_properties(com_metadata_development_stop PROPERTIES
+            SKIP_REGULAR_EXPRESSION "Metadata service disabled"
+        )
 
         add_library(dm_headers INTERFACE)
         target_link_libraries(dm_headers INTERFACE AOSAR::ConfigHeaders)
@@ -290,6 +313,7 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
     add_controller_test(test_pdur_can_tx pdur_can_transmit
         integration/test_pdur_can_tx.c
     )
+    target_link_libraries(test_pdur_can_tx PRIVATE aosar_host_det)
     add_controller_test(test_host_can_tx host_can_write
         integration/test_host_can_tx.c
     )

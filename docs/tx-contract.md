@@ -5,7 +5,7 @@ English | [简体中文](tx-contract.zh-CN.md) |
 
 The serial host uses one controller, one HTH, one mailbox and static 1:1
 [routes](../config/README.md). The AUTOSAR CP R26-11 subset uses 11-bit IDs
-with 1–8 bytes for Classical CAN or 1–64 for CAN FD. The configured CAN ID
+with 1–8 bytes for Classical CAN or 1–64 for CAN FD. The resolved CAN ID
 selects the format even for short payloads. The driver [pads FD frames][fd]
 with zeros to the next legal wire length when needed.
 
@@ -100,7 +100,7 @@ state apply. Without an invalid value, the call returns
   preserve the write. Shadow staging leaves the selection unchanged.
 - A data-driven switch to `DIRECT`, `MIXED` or `PERIODIC` schedules the
   next tick, even for `PENDING`. `NONE` cancels pending mode requests
-  and permits `Com_TriggerIPDUSend` and `Com_TriggerTransmit`. Explicit requests,
+  and permits both explicit services and `Com_TriggerTransmit`. Explicit requests,
   retries and driver-owned frames remain outstanding.
 - `PERIODIC` ignores event triggers. In `MIXED` they leave the cyclic phase
   intact. Coincident requests share one submission.
@@ -148,7 +148,8 @@ payload. The host tests this callback directly at the Com boundary.
 - Reject [excess length][len] before narrowing the byte count. Report
   `CANIF_E_DATA_LENGTH_MISMATCH` for empty or oversized frames and
   `CANIF_E_TXPDU_LENGTH_EXCEEDED` above the configured PDU length with
-  truncation disabled. Runtime reports remain enabled with DET checks off.
+  truncation disabled. On a transmit-enabled channel, check length before
+  rejecting unsupported IDs. Runtime reports remain enabled with DET checks off.
 - Before a planned switch to [`CANIF_TX_OFFLINE`][offline], drain pending
   transmissions. This mode blocks new sends and ordinary confirmations
   while allowing reception. A mode change alone cannot recall a frame.

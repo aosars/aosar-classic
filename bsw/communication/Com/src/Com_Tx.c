@@ -22,6 +22,10 @@
 
 /** @name Service IDs for signal and group access checks and development reports
  * @{ */
+#define COM_SID_TRIGGER_IPDU_SEND 0x17u
+#if (COM_META_DATA_SUPPORT) == STD_ON
+#define COM_SID_TRIGGER_IPDU_SEND_WITH_METADATA 0x28u
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
 #define COM_SID_SEND_SIGNAL             0x0Au
 #define COM_SID_SEND_SIGNAL_GROUP       0x0Du
 #define COM_SID_INVALIDATE_SIGNAL_GROUP 0x1Bu
@@ -33,7 +37,6 @@
 #endif /* Tx signal groups or signal group array API */
 #if (COM_DEV_ERROR_DETECT) == STD_ON
 #define COM_SID_INVALIDATE_SIGNAL 0x10u
-#define COM_SID_TRIGGER_IPDU_SEND 0x17u
 #define COM_SID_TX_CONFIRMATION   0x40u
 #define COM_SID_TRIGGER_TRANSMIT  0x41u
 #endif /* (COM_DEV_ERROR_DETECT) == STD_ON */
@@ -49,6 +52,15 @@ typedef struct
     Com_ImageType Image; /**< Stable bytes and length borrowed by PduR. */
 } Com_TxDispatchType;
 
+#if (COM_META_DATA_SUPPORT) == STD_ON
+/** @brief Storage owned by one configured CAN_ID_32 route. */
+typedef struct
+{
+    uint8 Pending[4];   /**< Last explicit selection, valid through retry. */
+    uint8 Scheduled[4]; /**< Frozen before callbacks, borrowed by PduR. */
+} Com_TxMetaDataType;
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+
 /* MISRA C:2025 R8.9 deviation. File scope maps the non-reentrant Tx tick's
  * scratch storage outside the function (SWS_MemMap_00023). Each tick builds
  * a fresh batch prefix and replaces every enabled timeout flag. */
@@ -56,6 +68,13 @@ typedef struct
 #include "Com_MemMap.h" /* IWYU pragma: keep */
 
 static Com_TxDispatchType Com_TxBatch[COM_TX_IPDU_COUNT];
+
+#if (COM_META_DATA_SUPPORT) == STD_ON
+/* TxIPdu protects Pending and freezes Scheduled before callbacks. The
+ * router borrows Scheduled outside the area until return. Cancellation
+ * invalidates the request masks, so stale bytes cannot select an ID. */
+static Com_TxMetaDataType Com_TxMetaData[COM_TX_METADATA_COUNT];
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
 
 #define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h" /* IWYU pragma: keep */
@@ -381,18 +400,39 @@ uint8 Com_InvalidateSignalGroup(Com_SignalGroupIdType SignalGroupId)
                              NULL_PTR);
 }
 
-Std_ReturnType Com_TriggerIPDUSend(PduIdType PduId)
+/**
+ * @brief Queue one explicit send independently of the selected mode.
+ * @param[in] txPduId Local Tx I-PDU handle, validated before table access.
+ * @param[in] service Calling service ID for error reporting.
+ * @param[in] metaData Caller-owned CAN_ID_32 bytes borrowed until return,
+ *                     or NULL_PTR for the plain service. Length is four
+ *                     bytes on configured routes and zero otherwise.
+ * @retval E_OK Request queued or merged.
+ * @retval E_NOT_OK Invalid input or stopped I-PDU.
+ * @see SWS_Com_00861, SWS_Com_00862, SWS_Com_00887
+ */
+static Std_ReturnType Com_QueueExplicitTx(PduIdType txPduId, uint8 service,
+                                          const uint8 *metaData)
 {
     if (Com_GetStatus() != COM_INIT) {
-        COM_STOP_OR_RETURN(COM_SID_TRIGGER_IPDU_SEND, COM_E_UNINIT, E_NOT_OK);
+        COM_STOP_OR_RETURN(service, COM_E_UNINIT, E_NOT_OK);
     }
-    if (PduId >= (COM_TX_IPDU_COUNT)) {
-        COM_STOP_OR_RETURN(COM_SID_TRIGGER_IPDU_SEND, COM_E_PARAM, E_NOT_OK);
+    if (txPduId >= (COM_TX_IPDU_COUNT)) {
+        COM_STOP_OR_RETURN(service, COM_E_PARAM, E_NOT_OK);
     }
+#if (COM_META_DATA_SUPPORT) == STD_ON
+    if ((service == COM_SID_TRIGGER_IPDU_SEND_WITH_METADATA) &&
+        (metaData == NULL_PTR)) {
+        COM_STOP_OR_RETURN(service, COM_E_PARAM_POINTER, E_NOT_OK);
+    }
+#else
+    (void)metaData;
+#if (COM_DEV_ERROR_DETECT) == STD_OFF
+    (void)service;
+#endif /* (COM_DEV_ERROR_DETECT) == STD_OFF */
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
 
-    /* Only ordinary I-PDUs are configured. Keep the trigger independent
-     * of the current mode and sample committed bytes at dispatch. */
-    Com_TxBufferType *buffer = &Com_TxBuffers[PduId];
+    Com_TxBufferType *buffer = &Com_TxBuffers[txPduId];
     SchM_Enter_Com_TxIPdu();
 #if (COM_IPDU_GROUP_COUNT) > 0u
     if (!Com_TxActive(buffer)) {
@@ -400,10 +440,33 @@ Std_ReturnType Com_TriggerIPDUSend(PduIdType PduId)
         return E_NOT_OK;
     }
 #endif /* (COM_IPDU_GROUP_COUNT) > 0u */
+#if (COM_META_DATA_SUPPORT) == STD_ON
+    const Com_TxMetaDataConfigType *item = Com_TxIPdus[txPduId].MetaData;
+    if (item != NULL_PTR) {
+        /* A plain trigger supersedes an earlier temporary selection. */
+        Com_CopyArray(Com_TxMetaData[item->Slot].Pending,
+                      (metaData != NULL_PTR) ? metaData : item->DefaultValue,
+                      sizeof(item->DefaultValue));
+    }
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
     buffer->PendingRequests |= COM_TX_REQUEST_EXPLICIT;
     SchM_Exit_Com_TxIPdu();
     return E_OK;
 }
+
+Std_ReturnType Com_TriggerIPDUSend(PduIdType PduId)
+{
+    return Com_QueueExplicitTx(PduId, COM_SID_TRIGGER_IPDU_SEND, NULL_PTR);
+}
+
+#if (COM_META_DATA_SUPPORT) == STD_ON
+Std_ReturnType Com_TriggerIPDUSendWithMetaData(PduIdType PduId,
+                                               const uint8 *MetaData)
+{
+    return Com_QueueExplicitTx(PduId, COM_SID_TRIGGER_IPDU_SEND_WITH_METADATA,
+                               MetaData);
+}
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
 
 Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
 {
@@ -596,7 +659,13 @@ static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
 #endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
     SchM_Exit_Com_TxIPdu();
 
-    const PduInfoType pdu = { entry->Image.Data, NULL_PTR,
+    uint8 *metaData = NULL_PTR;
+#if (COM_META_DATA_SUPPORT) == STD_ON
+    if (ipdu->MetaData != NULL_PTR) {
+        metaData = Com_TxMetaData[ipdu->MetaData->Slot].Scheduled;
+    }
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+    const PduInfoType pdu = { entry->Image.Data, metaData,
                               entry->Image.Length };
     const Std_ReturnType result = PduR_ComTransmit(ipdu->PduRId, &pdu);
 
@@ -679,6 +748,17 @@ void Com_MainFunctionTx_Host(void)
             buffer->PendingRequests = COM_TX_REQUEST_NONE;
             Com_TxDispatchType *entry = &Com_TxBatch[count];
             entry->Id = (PduIdType)id;
+#if (COM_META_DATA_SUPPORT) == STD_ON
+            const Com_TxMetaDataConfigType *item = Com_TxIPdus[id].MetaData;
+            if (item != NULL_PTR) {
+                Com_TxMetaDataType *slot = &Com_TxMetaData[item->Slot];
+                const boolean explicitSend =
+                    (buffer->ScheduledRequests & COM_TX_EXPLICIT_SOURCES) != 0u;
+                Com_CopyArray(slot->Scheduled,
+                              explicitSend ? slot->Pending : item->DefaultValue,
+                              sizeof(slot->Scheduled));
+            }
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
 #if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
             entry->Retry = (buffer->ScheduledRequests & COM_TX_RETRIES) != 0u;
             if (!entry->Retry) {

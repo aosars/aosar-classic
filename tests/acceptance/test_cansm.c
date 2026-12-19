@@ -661,7 +661,8 @@ static void check_nm(NetworkHandleType network, void (*run)(void),
     TEST_ASSERT_EQUAL_HEX32(canId, frame.CanId);
     /* A new application write cannot occupy the just-drained mailbox. */
     uint8 data[3] = { 0u };
-    const PduInfoType pdu = { data, NULL_PTR, sizeof(data) };
+    uint8 commandId[4] = { 0x21u, 0x04u, 0u, 0u };
+    const PduInfoType pdu = { data, commandId, sizeof(data) };
     TEST_ASSERT_EQUAL_UINT8(
         E_NOT_OK, CanIf_Transmit(CanIfConf_CanIfTxPduCfg_Command, &pdu));
     CanSM_MainFunction();

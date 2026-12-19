@@ -35,12 +35,14 @@
 #include "CanIf_MemMap.h" /* IWYU pragma: keep */
 
 static boolean CanIf_CheckTxLength(const CanIf_TxPduConfigType *frame,
-                                   PduLengthType length)
+                                   Can_IdType canId, PduLengthType length)
 {
-    /* Check the frame format before narrowing to Can_PduType.length.
-     * This host excludes empty frames and disables truncation
+    /* Before narrowing to Can_PduType.length, use only the FD flag so an
+     * unsupported ID cannot mask a length error or force a zero limit.
+     * The host rejects empty frames and disables truncation
      * (SWS_CANIF_00893, SWS_CANIF_00900). */
-    if ((length == 0u) || (length > CanIf_FrameLengthLimit(frame->CanId))) {
+    const Can_IdType format = canId & AOSAR_CAN_FD_FLAG;
+    if ((length == 0u) || (length > CanIf_FrameLengthLimit(format))) {
         (void)Det_ReportRuntimeError(CANIF_MODULE_ID, 0u, CANIF_SID_TRANSMIT,
                                      CANIF_E_DATA_LENGTH_MISMATCH);
         return FALSE;
@@ -67,6 +69,14 @@ Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
                              E_NOT_OK);
     }
 
+    const CanIf_TxPduConfigType *frame = &CanIf_TxPdus[TxPduId];
+#if (CANIF_META_DATA_SUPPORT) == STD_ON
+    if (frame->UseCanId32 && (PduInfoPtr->MetaDataPtr == NULL_PTR)) {
+        CANIF_STOP_OR_RETURN(CANIF_SID_TRANSMIT, CANIF_E_PARAM_POINTER,
+                             E_NOT_OK);
+    }
+#endif /* (CANIF_META_DATA_SUPPORT) == STD_ON */
+
     /* Only full offline reports a stopped channel (SWS_CANIF_00382). */
     if (CanIf_Channel.PduMode == CANIF_OFFLINE) {
         (void)Det_ReportRuntimeError(CANIF_MODULE_ID, 0u, CANIF_SID_TRANSMIT,
@@ -78,11 +88,23 @@ Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
         return E_NOT_OK;
     }
 
-    const CanIf_TxPduConfigType *frame = &CanIf_TxPdus[TxPduId];
+    Can_IdType canId = frame->CanId;
+#if (CANIF_META_DATA_SUPPORT) == STD_ON
+    if (frame->UseCanId32) {
+        canId = CanIf_ResolveTxId(frame, PduInfoPtr->MetaDataPtr);
+    }
+#endif /* (CANIF_META_DATA_SUPPORT) == STD_ON */
 
-    if (!CanIf_CheckTxLength(frame, PduInfoPtr->SduLength)) {
+    if (!CanIf_CheckTxLength(frame, canId, PduInfoPtr->SduLength)) {
         return E_NOT_OK;
     }
+#if (CANIF_META_DATA_SUPPORT) == STD_ON
+    /* Both simulated confirmation and hardware writes require an 11-bit
+     * ID. Only the FD flag may accompany the identifier on this host. */
+    if ((canId & ~AOSAR_CAN_FD_FLAG) > AOSAR_CAN_STANDARD_ID_MAX) {
+        return E_NOT_OK;
+    }
+#endif /* (CANIF_META_DATA_SUPPORT) == STD_ON */
 #if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
     if (CanIf_Channel.PduMode == CANIF_TX_OFFLINE_ACTIVE) {
         /* Confirm inline without disturbing a previous hardware write
@@ -97,7 +119,7 @@ Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
 
     const Can_PduType request = { .swPduHandle = TxPduId,
                                   .length = (uint8)PduInfoPtr->SduLength,
-                                  .id = frame->CanId,
+                                  .id = canId,
                                   .sdu = PduInfoPtr->SduDataPtr };
 
     /* No software queue. The serial driver cannot complete a write until

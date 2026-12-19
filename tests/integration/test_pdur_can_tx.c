@@ -18,10 +18,14 @@
 #include "Std_Types.h"
 #include "host_can.h"
 #include "host_comm.h"
+#include "host_det.h"
 #include "unity.h"
 
 static host_can_device device = { CANIF_CONTROLLER_ID, CANIF_HRH_COUNT };
 static const PduIdType command = PduRConf_PduRSrcPdu_Command;
+/* Direct callers supply Command's full platform-order ID on host-three.
+ * The fixed-ID profile ignores these bytes and keeps its own ID. */
+static uint8 command_id[4] = { 0x21u, 0x04u, 0u, 0u };
 static const PduIdType can_command = CanIfConf_CanIfTxPduCfg_Command;
 static unsigned confirmations;
 static PduIdType confirmed;
@@ -57,11 +61,12 @@ void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
 
 void setUp(void)
 {
+    host_det_clear();
     confirmations = 0u;
     submission = E_NOT_OK;
     resubmit = NULL_PTR;
     TEST_ASSERT_EQUAL_INT(HOST_COMM_PREPARED,
-                          host_comm_prepare(&device, NULL_PTR));
+                          host_comm_prepare(&device, &host_det_config));
     TEST_ASSERT_TRUE(host_comm_start());
     TEST_ASSERT_TRUE(host_rx_stop());
     TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetPduMode(0u, CANIF_ONLINE));
@@ -70,12 +75,67 @@ void setUp(void)
 void tearDown(void)
 {
     TEST_ASSERT_TRUE(host_comm_teardown());
+    TEST_ASSERT_FALSE(host_det_overflowed());
 }
+
+/* Borrow the complete Command descriptor until return. Each rejected
+ * request must add exactly one runtime report and no confirmation. */
+static void expect_command_error(const PduInfoType *pdu, uint8 error)
+{
+    TEST_ASSERT_FALSE(host_det_overflowed());
+    host_det_clear();
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, PduR_ComTransmit(command, pdu));
+    TEST_ASSERT_EQUAL_UINT(1u, host_det_count());
+    const host_det_event *event = host_det_get(0u);
+    TEST_ASSERT_NOT_NULL(event);
+    TEST_ASSERT_EQUAL_INT(HOST_DET_RUNTIME, event->kind);
+    TEST_ASSERT_EQUAL_UINT16(CANIF_MODULE_ID, event->module_id);
+    TEST_ASSERT_EQUAL_HEX8(0x49u, event->api_id);
+    TEST_ASSERT_EQUAL_UINT8(error, event->error_id);
+    TEST_ASSERT_EQUAL_UINT(0u, confirmations);
+}
+
+/* Offline takes precedence even when the ID would resolve to 0x800. */
+static void test_offline_precedes_id_resolution(void)
+{
+    uint8 data[3] = { 0u };
+    uint8 invalid[4] = { 0u, 0x08u, 0u, 0u };
+    const PduInfoType pdu = { data, invalid, 3u };
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetPduMode(0u, CANIF_OFFLINE));
+    expect_command_error(&pdu, CANIF_E_STOPPED);
+}
+
+#if (CANIF_META_DATA_SUPPORT) == STD_ON
+/* Command has a three-byte limit. Nine bytes exceed the Classical CAN
+ * limit but fit FD. An unsupported ID must not hide either diagnostic. */
+static void test_length_errors_with_unsupported_id(void)
+{
+    uint8 data[65] = { 0u };
+    uint8 item[4] = { 0u, 0x08u, 0u, 0u };
+    PduInfoType pdu = { data, item, 9u };
+    expect_command_error(&pdu, CANIF_E_DATA_LENGTH_MISMATCH);
+    item[3] = 0x40u;
+    expect_command_error(&pdu, CANIF_E_TXPDU_LENGTH_EXCEEDED);
+    pdu.SduLength = 65u;
+    expect_command_error(&pdu, CANIF_E_DATA_LENGTH_MISMATCH);
+    item[3] = 0x80u; /* Extended Classical CAN is also unsupported here. */
+    pdu.SduLength = 0u;
+    expect_command_error(&pdu, CANIF_E_DATA_LENGTH_MISMATCH);
+
+    /* A valid length must not produce a spurious length diagnostic. */
+    TEST_ASSERT_FALSE(host_det_overflowed());
+    host_det_clear();
+    pdu.SduLength = 3u;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, PduR_ComTransmit(command, &pdu));
+    TEST_ASSERT_EQUAL_UINT(0u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT(0u, confirmations);
+}
+#endif /* (CANIF_META_DATA_SUPPORT) == STD_ON */
 
 static void test_completion_releases_handle_before_callback(void)
 {
     uint8 data[] = { 0xA5u, 0x3Cu, 0x7Eu };
-    const PduInfoType pdu = { data, NULL_PTR, 3u };
+    const PduInfoType pdu = { data, command_id, 3u };
     const PduInfoType other = { data, NULL_PTR, 2u };
     Aosar_HostCanFrameType frame;
 
@@ -128,7 +188,8 @@ static void test_bus_off_fails_once_and_recovery_requires_online(void)
     uint8 data[3] = { 0x12u };
 #endif /* defined(PduRConf_PduRSrcPdu_FdData) */
     const PduInfoType pdu = { data, NULL_PTR, sizeof(data) };
-    const PduInfoType retry = { data, NULL_PTR, 1u };
+    /* The confirmation hook resubmits Command, even for an FD failure. */
+    const PduInfoType retry = { data, command_id, 1u };
     Aosar_HostCanFrameType frame;
 
     /* Establish history before canceling a second write of the same PDU. */
@@ -184,7 +245,7 @@ static void test_bus_off_fails_once_and_recovery_requires_online(void)
 static void test_tx_offline_consumes_completion_without_forwarding(void)
 {
     uint8 data = 0x12u;
-    const PduInfoType pdu = { &data, NULL_PTR, 1u };
+    const PduInfoType pdu = { &data, command_id, 1u };
     Aosar_HostCanFrameType frame;
 
     TEST_ASSERT_EQUAL_UINT8(E_OK, PduR_ComTransmit(command, &pdu));
@@ -218,8 +279,17 @@ static void test_fd_format_is_selected_by_configuration(void)
     TEST_ASSERT_EQUAL_UINT16(ComConf_ComIPdu_FdData, confirmed);
     TEST_ASSERT_EQUAL_UINT8(E_OK, outcome);
 
-    pdu.SduLength = 9u;
+#if ((CANIF_META_DATA_SUPPORT) == STD_ON) && \
+    ((CANIF_DEV_ERROR_DETECT) == STD_OFF)
+    /* A valid length isolates rejection of a missing CAN_ID_32 item. */
+    pdu.SduLength = 3u;
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, PduR_ComTransmit(command, &pdu));
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+#endif /* CAN_ID_32 without development stops */
+    pdu.SduLength = 9u;
+    pdu.MetaDataPtr = command_id;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, PduR_ComTransmit(command, &pdu));
+    pdu.MetaDataPtr = NULL_PTR;
     TEST_ASSERT_EQUAL_UINT8(E_OK, PduR_ComTransmit(fd, &pdu));
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
     TEST_ASSERT_EQUAL_UINT8(12u, frame.Length);
@@ -238,6 +308,10 @@ static void test_fd_format_is_selected_by_configuration(void)
 int main(void)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_offline_precedes_id_resolution);
+#if (CANIF_META_DATA_SUPPORT) == STD_ON
+    RUN_TEST(test_length_errors_with_unsupported_id);
+#endif /* (CANIF_META_DATA_SUPPORT) == STD_ON */
     RUN_TEST(test_completion_releases_handle_before_callback);
     RUN_TEST(test_bus_off_fails_once_and_recovery_requires_online);
     RUN_TEST(test_tx_offline_consumes_completion_without_forwarding);

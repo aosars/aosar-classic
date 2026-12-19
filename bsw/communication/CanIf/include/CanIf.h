@@ -227,6 +227,8 @@ void CanIf_RxIndication(const Can_HwType *Mailbox,
  * @param[in] PduInfoPtr Non-null descriptor and payload borrowed until return.
  *                       SduLength is 1 to the configured maximum, at most
  *                       8 bytes for Classical CAN or 64 for CAN FD.
+ *                       CAN_ID_32 routes also borrow four readable bytes
+ *                       at MetaDataPtr in platform order until return.
  * @retval E_OK Driver accepted the write or CanIf confirmed it inline.
  * @retval E_NOT_OK Invalid request, inactive channel or driver rejection.
  * @note Reentrant for different TxPduId values only. Requires CAN_CS_STARTED.

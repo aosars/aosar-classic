@@ -93,6 +93,28 @@ typedef struct
     boolean HasUpdateBit;     /**< Set the update bit on write. */
 } Com_TxSignalConfigType;
 
+#if (COM_META_DATA_SUPPORT) == STD_ON
+_Static_assert(((COM_META_DATA_SUPPORT) == STD_ON) &&
+                   ((COM_TX_METADATA_COUNT) > 0u) &&
+                   ((COM_TX_METADATA_COUNT) <= (COM_TX_IPDU_COUNT)),
+               "Invalid Com transmit metadata capacity");
+
+/**
+ * @brief One CAN_ID_32 item per metadata-bearing I-PDU.
+ * @see ECUC_Com_10022, SWS_Com_CONSTR_00891
+ */
+typedef struct
+{
+    uint16 Slot;           /**< Dense RAM index in transmit handle order. */
+    uint8 DefaultValue[4]; /**< CAN_ID_32 in platform byte order. */
+} Com_TxMetaDataConfigType;
+#elif (COM_META_DATA_SUPPORT) == STD_OFF
+_Static_assert((COM_META_DATA_SUPPORT) == STD_OFF,
+               "Invalid ComMetaDataSupport");
+#else
+#error "Invalid ComMetaDataSupport"
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+
 /**
  * @brief Transmit I-PDU with precomputed intervals in scheduler ticks.
  * @see ECUC_Com_00181
@@ -107,6 +129,9 @@ typedef struct
     Com_TxClearUpdateBitType ClearUpdateBit; /**< Bit clearing policy. */
     Com_TxModeConfigType ModeTrue;           /**< Default is DIRECT. */
     const Com_TxModeConfigType *ModeFalse;   /**< Optional alternate mode. */
+#if (COM_META_DATA_SUPPORT) == STD_ON
+    const Com_TxMetaDataConfigType *MetaData; /**< NULL_PTR for fixed IDs. */
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
 } Com_TxIPduConfigType;
 
 /**
@@ -154,6 +179,28 @@ extern const Com_SignalGroupConfigType
 #ifndef AOSAR_COUNT_ROWS
 /** @brief Indexed by the Com transmit confirmation handle. */
 extern const Com_TxIPduConfigType Com_TxIPdus[COM_TX_IPDU_COUNT];
+
+#if (COM_META_DATA_SUPPORT) == STD_ON
+/**
+ * @brief Validate sparse metadata storage before any request can use it.
+ * @retval TRUE Each configured item owns a distinct slot in handle order.
+ * @retval FALSE A slot is missing, duplicated or exceeds capacity.
+ */
+static inline boolean Com_ValidateTxMetaData(void)
+{
+    uint32 next = 0u;
+    for (uint32 id = 0u; id < (COM_TX_IPDU_COUNT); ++id) {
+        const Com_TxMetaDataConfigType *item = Com_TxIPdus[id].MetaData;
+        if (item != NULL_PTR) {
+            if (item->Slot != next) {
+                return FALSE;
+            }
+            ++next;
+        }
+    }
+    return next == (COM_TX_METADATA_COUNT);
+}
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
 
 /** @brief Application signal handles grouped by transmit I-PDU. */
 extern const Com_SignalIdType Com_TxSignalRefs[COM_TX_SIGNAL_COUNT];

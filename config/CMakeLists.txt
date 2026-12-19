@@ -43,7 +43,9 @@ endif()
 
 function(aosar_add_config_tables target headers checker)
     # Count initializers without linking or running a target executable.
-    add_library(${target} OBJECT)
+    add_library(${target} OBJECT
+        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/check_metadata.c"
+    )
     add_library(${target}_rows OBJECT)
     foreach(lib IN ITEMS ${target} ${target}_rows)
         aosar_configure_c11(${lib})

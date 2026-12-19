@@ -653,9 +653,22 @@ static const Com_FilterType Com_Alternate = {
 };
 #endif /* (AOSAR_HOST_TX_MODES) == STD_ON */
 
+#if (COM_META_DATA_SUPPORT) == STD_ON
+/* Platform order. Command supplies the full ID, FdStream only its low byte. */
+static const Com_TxMetaDataConfigType Com_CommandId = {
+    .Slot = 0u, .DefaultValue = { 0x21u, 0x04u, 0u, 0u }
+};
+static const Com_TxMetaDataConfigType Com_StreamId = {
+    .Slot = 1u, .DefaultValue = { 0x23u, 0u, 0u, 0u }
+};
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+
 AOSAR_TABLE_CONST Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus,
                                                    COM_TX_IPDU_COUNT) = {
     AOSAR_AT(ComConf_ComIPdu_Command){
+#if (COM_META_DATA_SUPPORT) == STD_ON
+        .MetaData = &Com_CommandId,
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
 #if (AOSAR_HOST_TX_RETRY) == STD_ON
         .MinimumDelayTicks = 3u,
 #endif /* (AOSAR_HOST_TX_RETRY) == STD_ON */
@@ -715,6 +728,9 @@ AOSAR_TABLE_CONST Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus,
 #endif /* (AOSAR_HOST_TX_N_TIMES) == STD_OFF */
     },
     AOSAR_AT(ComConf_ComIPdu_FdStreamTx){
+#if (COM_META_DATA_SUPPORT) == STD_ON
+        .MetaData = &Com_StreamId,
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
 #if (AOSAR_HOST_TX_N_TIMES) == STD_ON
         .ModeTrue = { .Mode = COM_DIRECT,
                       .RepetitionPeriodTicks = 2u,

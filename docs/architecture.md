@@ -57,7 +57,8 @@ mode changes. N-Times counts successful confirmations, including inline
 ones. Optional Retry resubmits synchronous rejections on the next tick
 without shifting repetitions or extending the deadline.
 [Explicit sends](com-explicit-send.md) share this scheduler and
-track the sources of each submission through confirmation.
+track each source through confirmation. PduR and LSduR forward the same
+descriptor. CanIf resolves the CAN ID before checking the frame length.
 
 ### Network management
 

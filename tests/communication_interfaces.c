@@ -108,6 +108,10 @@ CHECK_TYPE(&LSduR_CanIfTxConfirmation, confirmation);
 CHECK_TYPE(&PduR_LSduRTxConfirmation, confirmation);
 CHECK_TYPE(&Com_TxConfirmation, confirmation);
 CHECK_TYPE(&Com_TriggerIPDUSend, Std_ReturnType (*)(PduIdType));
+#if (COM_META_DATA_SUPPORT) == STD_ON
+CHECK_TYPE(&Com_TriggerIPDUSendWithMetaData,
+           Std_ReturnType (*)(PduIdType, const uint8 *));
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
 CHECK_TYPE(&Com_TriggerTransmit, Std_ReturnType (*)(PduIdType, PduInfoType *));
 
 CHECK_TYPE(&CanIf_TxPdus[0], const CanIf_TxPduConfigType *);

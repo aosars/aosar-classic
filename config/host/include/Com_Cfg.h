@@ -14,6 +14,11 @@
 /* Public switch values expand to STD_ON or STD_OFF. */
 #include "Std_Types.h" /* IWYU pragma: export */
 
+/** @brief Enable the CAN_ID_32 transmit profile. */
+#ifndef COM_META_DATA_SUPPORT
+#define COM_META_DATA_SUPPORT STD_OFF
+#endif /* !defined(COM_META_DATA_SUPPORT) */
+
 /** @brief Transmit timeout notifications are off by default. */
 #ifndef AOSAR_HOST_TX_NOTIFICATIONS
 #define AOSAR_HOST_TX_NOTIFICATIONS STD_OFF
