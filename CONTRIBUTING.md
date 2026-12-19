@@ -6,6 +6,25 @@ Follow the [AOSAR contribution policy](https://github.com/aosars/aosar/blob/main
 for commits, reviews and bilingual updates. Chinese commit descriptions and
 discussion are welcome.
 
+## Third-party dependencies
+
+For dependency changes, follow the [shared policy](https://github.com/aosars/aosar/blob/main/dependencies/README.md)
+and update the [local register][register]. Check release declarations with
+`python tools/check_dependencies.py --release`.
+
+Ruff is optional. The root `pyproject.toml` sets a 100-character line length
+for Python formatting.
+
+`tests/vendor/cmock` pins CMock v2.7.0. Run
+`git submodule update --init --recursive` to fetch its `vendor/unity` and
+`vendor/c_exception` submodules too. Host tests currently build only Unity
+v2.7.0 from this tree. CMock is available for future mock generation.
+Current tests do not require the generator.
+
+When updating CMock, check both nested commits and update changed entries in
+the register. Preserve the MIT terms and attribution for each component shipped
+in test packages.
+
 ## Before submitting
 
 - Follow the [C coding standard](docs/c-coding-standard.md) and
@@ -43,3 +62,5 @@ Windows and Linux and publishes both entries in full.
 Contributors must have the right to submit material under [Apache-2.0](LICENSE).
 Keep vendor SDKs, MCAL and proprietary sources outside the repository.
 Third-party software and AUTOSAR specifications retain their own terms.
+
+[register]: https://github.com/aosars/aosar-classic/blob/main/dependencies/registry.csv

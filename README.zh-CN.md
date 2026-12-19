@@ -32,6 +32,9 @@ git submodule update --init --recursive
 cmake --workflow --preset host-debug
 ```
 
+递归初始化会检出 CMock 及其子模块 Unity 和 CException。
+当前主机测试从 `tests/vendor/cmock/vendor/unity` 构建 Unity。
+
 Linux 和 WSL 安装 Clang 18、LLVM 18 和对应的编译器运行库后，
 运行 `cmake --workflow --preset host-coverage`。
 HTML 和 LCOV 报告位于 `.build/Linux/host-coverage/report/`。

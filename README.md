@@ -33,6 +33,9 @@ git submodule update --init --recursive
 cmake --workflow --preset host-debug
 ```
 
+Recursive initialization fetches CMock and its Unity and CException submodules.
+Host tests build Unity from `tests/vendor/cmock/vendor/unity`.
+
 On Linux or WSL with Clang 18, LLVM 18 and the Clang runtime, run
 `cmake --workflow --preset host-coverage`. Find HTML and LCOV reports in
 `.build/Linux/host-coverage/report/`.

@@ -23,3 +23,5 @@ Describe impact and migration for breaking changes. -->
 - [ ] 双语内容一致，链接有效 / Both languages agree and links work
 - [ ] 已区分主机与目标证据 / Distinguished host and target evidence
 - [ ] 已核对许可，无专有材料 / Verified licensing and excluded proprietary material
+- [ ] 如涉及依赖变更，已核对许可，随产品交付或再授权的组件附评审依据
+  / For dependency changes, check licensing and record review for delivery or sublicensing.

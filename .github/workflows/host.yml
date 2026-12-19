@@ -32,6 +32,9 @@ jobs:
         with:
           submodules: recursive
           persist-credentials: false
+      - name: Check dependency admission
+        if: runner.os == 'Linux'
+        run: python tools/check_dependencies.py ${{ inputs.release && '--release' || '' }}
       - name: Set up MSVC for Ninja
         if: runner.os == 'Windows'
         shell: pwsh

@@ -5,6 +5,21 @@
 提交、评审与双语同步遵循 [AOSAR 贡献规范](https://github.com/aosars/aosar/blob/main/CONTRIBUTING.zh-CN.md)。
 可以用中文讨论和撰写提交说明。
 
+## 第三方依赖
+
+依赖有变化时，按[共享规范](https://github.com/aosars/aosar/blob/main/dependencies/README.zh-CN.md)核对许可，
+更新[本仓库登记表][register]。发布前用 `python tools/check_dependencies.py --release` 核对声明。
+
+可选用 Ruff 格式化 Python 代码。仓库根目录的 `pyproject.toml` 将行宽设为 100 个字符。
+
+`tests/vendor/cmock` 固定在 CMock v2.7.0。运行
+`git submodule update --init --recursive` 可同时检出其 `vendor/unity` 和
+`vendor/c_exception`。当前主机测试只编译其中的 Unity v2.7.0。
+保留 CMock 供后续生成 Mock，现有测试不需要运行生成器。
+
+更新 CMock 时核对两个嵌套子模块的提交，按变化更新登记表。
+分发测试包时，为实际随包提供的组件保留 MIT 许可和署名。
+
 ## 提交前
 
 - 遵循 [C 编码规范](docs/c-coding-standard.zh-CN.md)和 [C 注释规范](docs/c-comment-standard.zh-CN.md)。
@@ -35,3 +50,5 @@ Pages 只发布 `main` 最新提交的文档及对应的覆盖率报告。
 
 贡献者须有权按 [Apache-2.0](LICENSE) 提交材料。厂商 SDK、MCAL 和专有源码留在仓库外。
 第三方软件与 AUTOSAR 规范遵循各自许可。
+
+[register]: https://github.com/aosars/aosar-classic/blob/main/dependencies/registry.csv
