@@ -13,6 +13,12 @@
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 
+/* Check the lower bounds against signed zero so a negative period cannot
+ * become a large unsigned divisor. The startup configuration must remain
+ * an integer constant expression for the compile-time assertion. */
+#define CANSM_TIMING_MINIMA_MET(periodMs, retryMs, retryCount) \
+    (((periodMs) > 0) && ((retryMs) >= 0) && ((retryCount) >= 0))
+
 /** @brief A CanIf transceiver reference and its CanTrcvPnEnabled setting. */
 typedef struct
 {

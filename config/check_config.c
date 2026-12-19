@@ -251,12 +251,12 @@ int main(void)
 {
     /* The current CanIf host binding owns exactly one physical bus. */
     const CanSM_NetworkConfigType *network = &CanSM_NetworkConfigs[0];
-    if (CANSM_NETWORK_COUNT != 1u || CANSM_CONTROLLER_COUNT != 1u ||
-        network->Handle != CANSM_NETWORK_HANDLE ||
-        network->ControllerCount != 1u ||
-        CanSM_ControllerIds[0] != CANIF_CONTROLLER_ID ||
+    if (((CANSM_NETWORK_COUNT) != 1u) || ((CANSM_CONTROLLER_COUNT) != 1u) ||
+        (network->Handle != (CANSM_NETWORK_HANDLE)) ||
+        (network->ControllerCount != 1u) ||
+        (CanSM_ControllerIds[0] != (CANIF_CONTROLLER_ID)) ||
         (network->BorTxConfirmationPolling &&
-         (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) != STD_ON)) {
+         ((CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) != STD_ON))) {
         fputs("Invalid CanSM host binding\n", stderr);
         return EXIT_FAILURE;
     }

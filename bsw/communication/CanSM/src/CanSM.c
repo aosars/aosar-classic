@@ -100,7 +100,7 @@ _Static_assert((CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_OFF,
 #if (CANSM_SINGLE_NETWORK) == STD_ON
 _Static_assert((CANSM_SINGLE_NETWORK) == STD_ON,
                "Invalid CANSM_SINGLE_NETWORK");
-_Static_assert(CANSM_NETWORK_COUNT == 1u, "Expected one network");
+_Static_assert((CANSM_NETWORK_COUNT) == 1u, "Expected one network");
 #elif (CANSM_SINGLE_NETWORK) == STD_OFF
 _Static_assert((CANSM_SINGLE_NETWORK) == STD_OFF,
                "Invalid CANSM_SINGLE_NETWORK");
@@ -114,7 +114,7 @@ _Static_assert((CANSM_SINGLE_NETWORK) == STD_OFF,
 #if (CANSM_SINGLE_CONTROLLER) == STD_ON
 _Static_assert((CANSM_SINGLE_CONTROLLER) == STD_ON,
                "Invalid CANSM_SINGLE_CONTROLLER");
-_Static_assert(CANSM_CONTROLLER_COUNT == 1u, "Expected one controller");
+_Static_assert((CANSM_CONTROLLER_COUNT) == 1u, "Expected one controller");
 #elif (CANSM_SINGLE_CONTROLLER) == STD_OFF
 _Static_assert((CANSM_SINGLE_CONTROLLER) == STD_OFF,
                "Invalid CANSM_SINGLE_CONTROLLER");
@@ -122,9 +122,9 @@ _Static_assert((CANSM_SINGLE_CONTROLLER) == STD_OFF,
 #error "Invalid CANSM_SINGLE_CONTROLLER"
 #endif /* (CANSM_SINGLE_CONTROLLER) == STD_ON */
 
-_Static_assert((CANSM_NETWORK_COUNT > 0u) &&
-                   (CANSM_NETWORK_COUNT <= CANSM_CONTROLLER_COUNT) &&
-                   (CANSM_CONTROLLER_COUNT <= 256u),
+_Static_assert(((CANSM_NETWORK_COUNT) > 0u) &&
+                   ((CANSM_NETWORK_COUNT) <= (CANSM_CONTROLLER_COUNT)) &&
+                   ((CANSM_CONTROLLER_COUNT) <= 256u),
                "Invalid controller partition");
 
 #define CANSM_START_SEC_VAR_CLEARED_UNSPECIFIED
@@ -158,7 +158,7 @@ boolean CanSM_EcuPassive;
 static boolean CanSM_ValidConfig(void)
 {
     uint32 count = 0u;
-    for (uint32 i = 0u; i < CANSM_NETWORK_COUNT; ++i) {
+    for (uint32 i = 0u; i < (CANSM_NETWORK_COUNT); ++i) {
         const CanSM_NetworkConfigType *cfg = &CanSM_NetworkConfigs[i];
         boolean invalid = cfg->ControllerCount == 0u;
 #if (CANSM_TRCV_SUPPORT) == STD_OFF
@@ -188,7 +188,7 @@ static boolean CanSM_ValidConfig(void)
 #endif /* (CANSM_SINGLE_NETWORK) == STD_OFF */
     }
 #if (CANSM_SINGLE_CONTROLLER) == STD_OFF
-    for (uint32 i = 1u; i < CANSM_CONTROLLER_COUNT; ++i) {
+    for (uint32 i = 1u; i < (CANSM_CONTROLLER_COUNT); ++i) {
         for (uint32 j = 0u; j < i; ++j) {
             if (CanSM_ControllerIds[i] == CanSM_ControllerIds[j]) {
                 return FALSE;
@@ -196,7 +196,7 @@ static boolean CanSM_ValidConfig(void)
         }
     }
 #endif /* (CANSM_SINGLE_CONTROLLER) == STD_OFF */
-    return count == CANSM_CONTROLLER_COUNT;
+    return count == (CANSM_CONTROLLER_COUNT);
 }
 
 void CanSM_Init(const CanSM_ConfigType *ConfigPtr)
@@ -213,7 +213,7 @@ void CanSM_Init(const CanSM_ConfigType *ConfigPtr)
     CanSM_EcuPassive = FALSE;
 #endif /* (CANSM_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
     uint32 offset = 0u;
-    for (uint32 i = 0u; i < CANSM_NETWORK_COUNT; ++i) {
+    for (uint32 i = 0u; i < (CANSM_NETWORK_COUNT); ++i) {
         const CanSM_NetworkConfigType *cfg = &CanSM_NetworkConfigs[i];
         CanSM_Networks[i] =
             (CanSM_NetworkType){ .Config = cfg,
@@ -234,12 +234,12 @@ void CanSM_DeInit(void)
     if (CanSM_Networks[0].Phase == CANSM_UNINITIALIZED) {
         CANSM_STOP_OR_RETURN_VOID(CANSM_SID_DEINIT, CANSM_E_UNINIT);
     }
-    for (uint32 i = 0u; i < CANSM_NETWORK_COUNT; ++i) {
+    for (uint32 i = 0u; i < (CANSM_NETWORK_COUNT); ++i) {
         if (CanSM_Networks[i].Phase != CANSM_NO_COM) {
             CANSM_STOP_OR_RETURN_VOID(CANSM_SID_DEINIT, CANSM_E_NOT_IN_NO_COM);
         }
     }
-    for (uint32 i = 0u; i < CANSM_NETWORK_COUNT; ++i) {
+    for (uint32 i = 0u; i < (CANSM_NETWORK_COUNT); ++i) {
         CanSM_Networks[i] = (CanSM_NetworkType){ .Phase = CANSM_UNINITIALIZED };
     }
 }
@@ -260,7 +260,7 @@ Std_ReturnType CanSM_SetEcuPassive(boolean CanSM_Passive)
     const CanIf_PduModeType to =
         CanSM_Passive ? CANIF_TX_OFFLINE_ACTIVE : CANIF_ONLINE;
     Std_ReturnType result = E_OK;
-    for (uint32 i = 0u; i < CANSM_CONTROLLER_COUNT; ++i) {
+    for (uint32 i = 0u; i < (CANSM_CONTROLLER_COUNT); ++i) {
         const uint8 id = CanSM_ControllerIds[i];
         CanIf_PduModeType mode;
         Std_ReturnType status = CanIf_GetPduMode(id, &mode);
@@ -289,7 +289,7 @@ static uint8 CanSM_FindNetwork(NetworkHandleType network,
     if (CanSM_Networks[0].Phase == CANSM_UNINITIALIZED) {
         return CANSM_E_UNINIT;
     }
-    for (uint32 i = 0u; i < CANSM_NETWORK_COUNT; ++i) {
+    for (uint32 i = 0u; i < (CANSM_NETWORK_COUNT); ++i) {
         if (CanSM_Networks[i].Config->Handle == network) {
             *net = &CanSM_Networks[i];
             return 0u;
@@ -390,7 +390,7 @@ static void CanSM_RecordMode(uint8 controllerId, Can_ControllerStateType mode,
 
     /* CanIf IDs need not be dense. Only main-function processing may
      * perform network state machine effects (SWS_CanSM_00428). */
-    for (uint32 i = 0u; i < CANSM_NETWORK_COUNT; ++i) {
+    for (uint32 i = 0u; i < (CANSM_NETWORK_COUNT); ++i) {
         CanSM_NetworkType *net = &CanSM_Networks[i];
         for (uint32 j = 0u; j < net->Config->ControllerCount; ++j) {
             if (net->Controllers[j].Id == controllerId) {

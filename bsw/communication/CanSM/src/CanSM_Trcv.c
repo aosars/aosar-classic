@@ -42,7 +42,7 @@ static uint8 CanSM_FindTransceiver(uint8 id, CanSM_NetworkType **net)
     if (CanSM_Networks[0].Phase == CANSM_UNINITIALIZED) {
         return CANSM_E_UNINIT;
     }
-    for (uint32 i = 0u; i < CANSM_NETWORK_COUNT; ++i) {
+    for (uint32 i = 0u; i < (CANSM_NETWORK_COUNT); ++i) {
         const CanSM_TransceiverConfigType *trcv =
             CanSM_NetworkConfigs[i].Transceiver;
         if ((trcv != NULL_PTR) && (trcv->Id == id)) {
