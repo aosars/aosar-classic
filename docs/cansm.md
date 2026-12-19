@@ -171,7 +171,7 @@ observes the CanNm notification and injects the Tx timeout at the CanSM API.
 | SM-05 | Inline, late, duplicate or partial indications cannot skip steps |
 | SM-06 | Retry rejection and loss, report excess, reject bad inputs safely |
 | SM-07 | Full fault fails each write once, preserves order and skips replay |
-| SM-08 | Check below, at and above threshold, refault, reset on success only |
+| SM-08 | Check L1, L2 at saturation, L2 on refault, reset only on success |
 | SM-09 | Swap delay and start order, require timer expiry or all polls |
 | SM-10 | Silent stays Tx blocked, No can interrupt recovery |
 | SM-11 | Callback values 0, positive and 255 select zero, cycles and fallback |

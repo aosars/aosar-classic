@@ -8,7 +8,7 @@
 
 ## 模块覆盖范围
 
-[R26-11 需求覆盖矩阵](bsw-requirements.zh-CN.md)跟踪原有六个模块。
+[R26-11 需求覆盖矩阵](bsw-requirements.zh-CN.md)跟踪各模块及项目要求。
 [CanSM](cansm.zh-CN.md) 和[网络管理](network-management.zh-CN.md)分别定义验收条件。
 
 Com、PduR、LSduR、CanIf 和 Det 已在主机上实现部分功能。SchM 提供独占区绑定，CAN 驱动由主机模拟。

@@ -5,29 +5,37 @@
 [可筛选矩阵](bsw-requirements.csv) · AUTOSAR CP R26-11 ·
 [网络管理](network-management.zh-CN.md)
 
-六个模块均未完整实现。[接收](rx-contract.zh-CN.md)和[发送](tx-contract.zh-CN.md)契约
+各模块均为部分实现。[接收](rx-contract.zh-CN.md)和[发送](tx-contract.zh-CN.md)契约
 验证了 `host` 和 `host-three` 两套预编译配置下的串行行为。两者都使用单控制器，接收经典 CAN，
 以标准 ID 发送经典 CAN 和 CAN FD。`host-three` 还接收 CAN FD 和扩展 ID。
 CAN 驱动为模拟实现，尚无 MCU、OS 或并发环境的验证结论。
 
 ## 矩阵读法
 
-744 个独立条目涵盖 178 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
-ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。58 个主机绑定按定义去重，
+898 个独立条目涵盖 222 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
+ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。101 个主机绑定按定义去重，
 多个实例只计一次。这些数量不能换算为合规率。未列出的条款仍待评审。
 
 | 模块 | 条目 | 接口定义 | 主机绑定 | H | P | D | G | V | N |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Com | 325 | 58 | 27 | 252 | 17 | 0 | 51 | 0 | 5 |
+| Com | 326 | 58 | 27 | 253 | 17 | 0 | 51 | 0 | 5 |
 | PduR | 70 | 16 | 4 | 22 | 2 | 0 | 43 | 0 | 3 |
 | LSduR | 93 | 8 | 4 | 28 | 23 | 0 | 39 | 0 | 3 |
-| CanIf | 143 | 72 | 15 | 65 | 12 | 0 | 61 | 0 | 5 |
+| CanIf | 148 | 72 | 15 | 69 | 12 | 0 | 61 | 1 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
-| SchM | 38 | 18 | 2 | 9 | 3 | 0 | 23 | 3 | 0 |
-| 跨模块 | 39 | 0 | 0 | 15 | 16 | 0 | 6 | 2 | 0 |
-| 合计 | 744 | 178 | 58 | 408 | 80 | 0 | 230 | 8 | 18 |
+| SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
+| CanSM | 68 | 17 | 17 | 55 | 11 | 0 | 0 | 2 | 0 |
+| Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
+| CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
+| OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
+| 跨模块 | 68 | 0 | 0 | 38 | 22 | 0 | 6 | 2 | 0 |
+| 合计 | 898 | 222 | 101 | 524 | 114 | 0 | 231 | 11 | 18 |
 
-CSV 逐条标注状态和官方 PDF 页码，并按需列出接口、主机符号和 ECUC 名称。
+核查 MISRA C:2025 D3.1 时，按条目查组、实现和测试，反向按源码路径筛选，
+对照契约确认具体行为。变更评审还应覆盖辅助函数和被裁剪的路径。
+组内路径不能证明每个分支都已追踪。OsekNm 的三项为项目要求。
+
+CSV 逐条标注状态和条款或项目要求链接，并按需列出接口、主机符号和 ECUC 名称。
 下表按主题汇总，每组链接一条代表性条款，单项状态可能不同。
 `GroupSources` 和 `GroupTests` 为组内相关的仓库路径。测试也可能只验证限制或拒绝行为，
 不能证明组内每条要求均已满足。空白表示未记录对应关系。
@@ -68,6 +76,9 @@ Windows 和 Linux 的调试、Det、`host-three`、发布测试及外部 C99 调
 | C18 | P | [SWS_Com_91016][C18] | 其他通知与调用点 |
 | C19 | P | [SWS_Com_91014][C19] | 服务错误与诊断 |
 | C20 | H | [SWS_Com_91001][C20] | I-PDU 组 |
+
+DM-01 把 C10（`SWS_Com_00333`）与 C06 的接收计时关联起来。
+GRP-06 检查 C20（`SWS_Com_00334`）中停组后的缓冲写入。
 
 [Com][com] 初始化未分组的 I-PDU 和各信号，未使用位固定填零。C02 独立于分组功能。
 `Com_GetStatus` 通过 `Com_StatusType` 公开生命周期状态。
@@ -145,6 +156,8 @@ P12 各头文件通过 `Aosar_Version.h` 提供软件和规范版本。
 | L11 | G | [CP_SWS_LSduR_00009][L11] | 元数据与 CDD 校验 |
 | L12 | P | [CP_SWS_LSduR_00001][L12] | 模块接口配置 |
 
+L08 的测试使用空配置指针。仅有不透明类型无法证明支持构建后配置。
+
 R26-11 的 [LSduR 规范][lspec]仍将关键路由要求标为草案。
 [LSduR][lsdur] 分离 CanIf 和 PduR 入口，双向转换句柄，透传载荷且不检查长度。
 [集成测试][lp]验证接收链路。发送成功和失败沿配置的确认路径回传，无需另建待确认队列。
@@ -179,6 +192,9 @@ L10 与 P12 共用版本定义。配置指针使用不透明类型，尚无构�
 | I17 | H | [SWS_CANIF_00711][I17] | 模式通知转发 |
 | I18 | H | [SWS_CANIF_00072][I18] | 模拟发送 |
 | I19 | H | [SWS_CANIF_00867][I19] | 波特率切换 |
+
+I08 的 Det 用例 `pdu-ctrl-id` 核对 `CanIf_GetPduMode` 拒绝非法控制器。
+I19 尚缺波特率切换时控制器非法的用例，拒绝非法波特率 ID 不能覆盖该条件。
 
 [CanIf][canif] 按 HRH 过滤 11 位和 29 位 ID。[单元测试][iu]覆盖未命中和长度校验。
 [集成测试](../tests/integration/test_config_rx.c)验证精确、掩码和范围规则重叠时的选择、短 FD 帧和 64 字节载荷。
@@ -247,6 +263,36 @@ I07 在停止时逐笔报告一次失败，I11 仅支持查询本次启动后的
 OS 保护机制，验证任务与 ISR 抢占及启动期间的调用。调度器生命周期和事件激活仍需 OS、
 RTE 集成。
 
+## CanSM, Nm, CanNm, OsekNm
+
+| 组 | 状态 | 代表条款 | 评审范围 |
+| --- | --- | --- | --- |
+| M01 | P | [SWS_CanSM_00023][M01] | 初始化与拆除 · SM-01 |
+| M02 | P | [SWS_CanSM_00062][M02] | 模式切换 · SM-02–04、18 |
+| M03 | H | [SWS_CanSM_00396][M03] | 指示与重试 · SM-05–06 |
+| M04 | H | [SWS_CanSM_00064][M04] | Bus-off 恢复 · SM-07–13 |
+| M05 | V | [SWS_CanSM_00609][M05] | 唤醒验证 · SM-14 |
+| M06 | P | [SWS_CanSM_00399][M06] | 部分网络与发送超时 · SM-15 |
+| M07 | H | [SWS_CanSM_00644][M07] | 被动模式 · SM-16 |
+| M08 | H | [SWS_CanSM_00561][M08] | 波特率 · SM-17 |
+| N01 | P | [SWS_Nm_00030][N01] | 通道选择与请求 |
+| N02 | P | [SWS_Nm_00037][N02] | 节点与报文服务 |
+| N03 | P | [SWS_Nm_00154][N03] | 模式与超时回调 |
+| K01 | P | [SWS_CanNm_00208][K01] | 启动与网络状态 |
+| K02 | H | [SWS_CanNm_00219][K02] | 节点检测和数据 |
+| K03 | P | [SWS_CanNm_00231][K03] | 接收与确认 |
+| O01 | H | [AOSAR_OsekNm_01][O01] | 双节点直接环 |
+
+参见 [CanSM](cansm.zh-CN.md) 和[网络管理](network-management.zh-CN.md)。
+SM-08 的计数达到阈值后饱和，再次故障仍应使用 L2。
+M05 的两个唤醒等待超时仍需单独验证。M08 在切换波特率收到最后一个启动指示后，
+核对最新的 NoCom 请求。
+M06 仅模拟 CanNm 的 PN 回调，K03 的真实服务仍缺失。
+N01 在 `host-three` 的 Body 和 Legacy 通道分别选择 CanNm 和 OsekNm。
+
+K02 分别在正常运行和待休眠状态检查对端重复请求位。
+O01 验证本地重启前收到对端 Alive 即可重新入环。
+
 ## 跨模块要求
 
 | 组 | 状态 | 代表条款 | 评审范围 |
@@ -261,6 +307,11 @@ RTE 集成。
 | B08 | P | [SWS_BSW_00123][B08] | 编译开关 |
 | B09 | G | [SWS_BSW_00116][B09] | 配置变体与工具 |
 | B10 | P | [SWS_BSW_00038][B10] | 独占区描述 |
+| B11 | P | [SWS_BSW_00059][B11] | 版本标识 |
+| B12 | P | [SWS_BSW_00066][B12] | Dem 上报 |
+| B13 | H | [SWS_Platform_00027][B13] | 平台类型 |
+| B14 | H | [SWS_Std_00005][B14] | 标准类型 |
+| B15 | P | [SWS_Can_00039][B15] | CAN 类型与模式 |
 
 [BSW General][general] 用于跨模块检查。B01 的[外部调用方][ex]提供了所用接口的
 编译和链接证据。编译器告警和 [clang-tidy](../.clang-tidy) 仅覆盖部分 MISRA C:2025 要求。
@@ -405,4 +456,24 @@ B09 分别评估预编译表替换、工具配置、链接时和构建后变体�
 [B07]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=21
 [B08]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=38
 [B09]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=36
+[M01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANStateManager.pdf#page=62
+[M02]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANStateManager.pdf#page=63
+[M03]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANStateManager.pdf#page=70
+[M04]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANStateManager.pdf#page=69
+[M05]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANStateManager.pdf#page=65
+[M06]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANStateManager.pdf#page=71
+[M07]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANStateManager.pdf#page=68
+[M08]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANStateManager.pdf#page=67
+[N01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NetworkManagementInterface.pdf#page=62
+[N02]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NetworkManagementInterface.pdf#page=71
+[N03]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NetworkManagementInterface.pdf#page=77
+[K01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANNetworkManagement.pdf#page=52
+[K02]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANNetworkManagement.pdf#page=59
+[K03]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANNetworkManagement.pdf#page=69
+[O01]: network-management.zh-CN.md#oseknm
+[B11]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=92
+[B12]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=64
+[B13]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PlatformTypes.pdf#page=18
+[B14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_StandardTypes.pdf#page=14
+[B15]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANDriver.pdf#page=56
 [B10]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=42

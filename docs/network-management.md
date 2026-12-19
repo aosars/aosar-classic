@@ -69,6 +69,17 @@ and `cmake --workflow --preset host-debug-det` for [mode indications][mode].
   after a failed confirmation. Hardware timing and interoperability with
   external nodes require separate qualification.
 
+### OsekNm
+
+These project requirements apply to the Legacy channel only.
+
+- `AOSAR_OsekNm_01` Exchange Alive and Ring frames, then require peer
+  agreement before sleep. A veto cancels the pending transition.
+- `AOSAR_OsekNm_02` On token loss, enter LimpHome and rejoin the ring
+  when the peer returns.
+- `AOSAR_OsekNm_03` Preserve channel isolation on mailbox contention and
+  resume after [Bus-off recovery](../tests/acceptance/test_cansm.c).
+
 [nm]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NetworkManagementInterface.pdf#page=15
 [bus]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NetworkManagementInterface.pdf#page=122
 [can]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANNetworkManagement.pdf#page=21

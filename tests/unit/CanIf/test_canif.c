@@ -395,6 +395,10 @@ static int run_stop_case(const char *mode)
         (void)CanIf_GetControllerMode(0u, NULL_PTR);
     } else if (strcmp(mode, "pdu-out") == 0) {
         (void)CanIf_GetPduMode(0u, NULL_PTR);
+    } else if (strcmp(mode, "pdu-ctrl-id") == 0) {
+        /* A valid output isolates the controller check (SWS_CANIF_00346). */
+        CanIf_PduModeType value = CANIF_ONLINE;
+        (void)CanIf_GetPduMode(255u, &value);
     } else if (strcmp(mode, "bus-off") == 0) {
         CanIf_ControllerBusOff(1u);
     } else if (strcmp(mode, "tx-id") == 0) {

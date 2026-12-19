@@ -214,6 +214,17 @@ static void test_autosar_node_detection(void)
     complete(0x511u, 0x11u, 1u, cannm_fill);
 }
 
+static void test_autosar_peer_repeat_in_normal_operation(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Nm_NetworkRequest(BODY));
+    tick(CanNm_MainFunction, 4u);
+    complete(0x511u, 0x11u, 0u, cannm_fill);
+    expect_state(BODY, NM_STATE_NORMAL_OPERATION, NM_MODE_NETWORK);
+    /* Keep the local request active to exercise SWS_CanNm_00119. */
+    receive(0x512u, 0x12u, 1u);
+    expect_state(BODY, NM_STATE_REPEAT_MESSAGE, NM_MODE_NETWORK);
+}
+
 static void test_autosar_timeout_and_repeat_bit(void)
 {
     TEST_ASSERT_EQUAL_UINT8(E_OK, Nm_NetworkRequest(BODY));
@@ -233,6 +244,7 @@ static void test_autosar_timeout_and_repeat_bit(void)
     complete(0x511u, 0x11u, 0u, cannm_fill);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Nm_NetworkRelease(BODY));
     expect_state(BODY, NM_STATE_READY_SLEEP, NM_MODE_NETWORK);
+    /* The same bit after release exercises SWS_CanNm_00111. */
     receive(0x512u, 0x12u, 1u);
     expect_state(BODY, NM_STATE_REPEAT_MESSAGE, NM_MODE_NETWORK);
 }
@@ -286,7 +298,7 @@ static void test_osek_ring_sleep_handshake(void)
     TEST_ASSERT_EQUAL_UINT8(LEGACY, notified);
 }
 
-static void test_osek_missing_token_and_rejoin(void)
+static void enter_osek_limp_home(void)
 {
     TEST_ASSERT_EQUAL_UINT8(E_OK, Nm_NetworkRequest(LEGACY));
     OsekNm_MainFunction();
@@ -297,6 +309,21 @@ static void test_osek_missing_token_and_rejoin(void)
         tick(OsekNm_MainFunction, 5u);
     }
     expect_state(LEGACY, NM_STATE_OFFLINE, NM_MODE_NETWORK);
+}
+
+static void test_osek_rejoin_on_peer_alive(void)
+{
+    enter_osek_limp_home();
+    /* No local restart may precede the peer Alive (AOSAR_OsekNm_02). */
+    receive(0x622u, 0u, 0x01u);
+    expect_state(LEGACY, NM_STATE_NORMAL_OPERATION, NM_MODE_NETWORK);
+    OsekNm_MainFunction();
+    complete(0x621u, 0u, 0x01u, cleared_payload);
+}
+
+static void test_osek_limp_home_sleep_and_local_restart(void)
+{
+    enter_osek_limp_home();
     tick(OsekNm_MainFunction, 7u);
     Aosar_HostCanFrameType frame;
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
@@ -393,11 +420,13 @@ int main(void)
 #if (NM_BUSNM_CANNM_ENABLED) == STD_ON
     RUN_TEST(test_autosar_sleep_and_wakeup);
     RUN_TEST(test_autosar_node_detection);
+    RUN_TEST(test_autosar_peer_repeat_in_normal_operation);
     RUN_TEST(test_autosar_timeout_and_repeat_bit);
 #endif /* (NM_BUSNM_CANNM_ENABLED) == STD_ON */
 #if (NM_BUSNM_OSEKNM_ENABLED) == STD_ON
     RUN_TEST(test_osek_ring_sleep_handshake);
-    RUN_TEST(test_osek_missing_token_and_rejoin);
+    RUN_TEST(test_osek_rejoin_on_peer_alive);
+    RUN_TEST(test_osek_limp_home_sleep_and_local_restart);
 #endif /* (NM_BUSNM_OSEKNM_ENABLED) == STD_ON */
 #if (NM_BUSNM_CANNM_ENABLED) == STD_ON && (NM_BUSNM_OSEKNM_ENABLED) == STD_ON
     RUN_TEST(test_channel_requires_selected_timing);
