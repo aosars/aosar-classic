@@ -112,7 +112,8 @@ def main():
                 text = prepare(page.with_suffix(suffix), report_url)
                 target.write_text(text, encoding="utf-8")
         shutil.copytree(ROOT / "docs/assets", src / "docs/assets")
-        shutil.copy(ROOT / "docs/bsw-requirements.csv", src / "docs")
+        for name in ("bsw-requirements.csv", "misra-baseline.csv"):
+            shutil.copy(ROOT / "docs" / name, src / "docs")
         build(config)
         if report:
             coverage(report, Path(config.site_dir))

@@ -8,6 +8,7 @@
 
 BSW 模块的 C 实现须遵守 MISRA C:2025（[SWS_BSW_00115][misra]）。
 [clang-tidy 配置](../.clang-tidy)只覆盖部分问题，其余规则和指令须另行评审。
+[主机阶段基线](misra-baseline.zh-CN.md)列出待核条目和证据范围。
 
 [misra]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=35
 
