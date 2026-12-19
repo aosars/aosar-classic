@@ -80,6 +80,11 @@ if (offset > capacity || length > capacity - offset) {
 
 - Give each function one responsibility. Separate device operations, lifecycle
   and observation. Check dependencies in integration and guard module entries.
+- Treat [MISRA C:2025 R15.5][r15-5] as advisory. Prefer one exit at the end.
+  Guard clauses and mutually exclusive results may return early when this
+  reduces nesting and leaves no cleanup or reporting pending. Share cleanup
+  after acquiring resources. Review existing exits when changing a function,
+  preserving DET reporting order and SchM pairing.
 - Check state and inputs first. Publish transitions only after dependencies
   succeed. Release only newly acquired resources on failure and preserve state
   or enter the specified failure state. All injection paths must honor the
@@ -90,6 +95,8 @@ if (offset > capacity || length > capacity - offset) {
 - Limit [exclusive areas](host-runtime.md) to essential reads and writes.
   Balance every entry on all returning paths. Call upper layers, diagnostics
   and blocking services outside the area. `volatile` cannot provide exclusion.
+
+[r15-5]: https://misra.org.uk/app/uploads/2025/03/MISRA-C-2025-ADD6.pdf#page=14
 
 ## Verification
 

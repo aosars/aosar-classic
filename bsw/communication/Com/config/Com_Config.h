@@ -12,11 +12,15 @@
 #include "Aosar_Version.h" /* IWYU pragma: export */
 
 #include "Com_Cfg.h"
-#if (COM_TX_TIMEOUT_CALLBACK_COUNT > 0u) || \
-    (COM_RX_TIMEOUT_CALLBACK_COUNT > 0u) || \
-    (COM_RX_ACK_CALLBACK_COUNT > 0u) || (COM_RX_INV_CALLBACK_COUNT > 0u)
+
+/** @brief Derive the startup binding check from the four ECU table sizes. */
+#define COM_HAS_CALLBACKS \
+    (((COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u) || \
+     ((COM_RX_TIMEOUT_CALLBACK_COUNT) > 0u) || \
+     ((COM_RX_ACK_CALLBACK_COUNT) > 0u) || ((COM_RX_INV_CALLBACK_COUNT) > 0u))
+#if COM_HAS_CALLBACKS
 #include "Com.h"
-#endif /* Com callback tables configured */
+#endif /* COM_HAS_CALLBACKS */
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 
@@ -33,10 +37,18 @@ _Static_assert((COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_OFF,
 #error "Invalid COM_ENABLE_SIGNAL_GROUP_ARRAY_API"
 #endif /* (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON */
 
+#if COM_HAS_CALLBACKS
 /** @brief All configured notification services take one application handle. */
 typedef void (*Com_CallbackType)(CbkHandleIdType handle);
 
-/** @brief Check every entry in a non-null application callback table. */
+/**
+ * @brief Check the application bindings for one notification service.
+ * @param[in] callbacks Non-null application-owned table of at least count
+ *                      entries, borrowed only for this call.
+ * @param[in] count Number of configured callbacks.
+ * @retval TRUE All entries are bound.
+ * @retval FALSE At least one entry is null.
+ */
 static inline boolean Com_CallbacksBound(const Com_CallbackType *callbacks,
                                          uint32 count)
 {
@@ -48,7 +60,11 @@ static inline boolean Com_CallbacksBound(const Com_CallbackType *callbacks,
     return TRUE;
 }
 
-/** @brief Validate application bindings unavailable to the ECU table checker. */
+/**
+ * @brief Validate application bindings unavailable to the ECU table checker.
+ * @retval TRUE All configured notification tables are complete.
+ * @retval FALSE A configured callback is missing.
+ */
 static inline boolean Com_ValidateCallbacks(void)
 {
 #if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
@@ -75,6 +91,7 @@ static inline boolean Com_ValidateCallbacks(void)
 #endif /* COM_RX_INV_CALLBACK_COUNT > 0u */
     return TRUE;
 }
+#endif /* COM_HAS_CALLBACKS */
 
 /** @brief Maximum I-PDU size in bytes for the host subset. */
 #define COM_MAX_IPDU_LENGTH 64u

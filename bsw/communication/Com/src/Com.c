@@ -324,9 +324,11 @@ void Com_Init(const Com_ConfigType *config)
         valid = Com_ValidateGroups();
     }
 #endif /* COM_IPDU_GROUP_COUNT > 0u */
+#if COM_HAS_CALLBACKS
     if (valid) {
         valid = Com_ValidateCallbacks();
     }
+#endif /* COM_HAS_CALLBACKS */
     if (valid) {
         valid = Com_InitRx();
     }
