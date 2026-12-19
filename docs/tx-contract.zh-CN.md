@@ -81,7 +81,8 @@ I-PDU 保持不变。
 - 写入信号或提交整组时，只更新相关[条件][tms]。对已配置的条件取逻辑或，无条件时选真。
   过滤结果不影响数据写入。暂存到影子缓冲区时不切换模式。
 - 写入使模式切到 `DIRECT`、`MIXED` 或 `PERIODIC` 时，即使属性为 `PENDING` 也在下一拍发送。
-  `NONE` 取消旧模式请求，允许 `Com_TriggerTransmit` 取数。已有重试保留，驱动已接收的帧仍待确认。
+  `NONE` 取消旧模式请求，允许 `Com_TriggerIPDUSend` 主动发送和 `Com_TriggerTransmit` 取数。
+  保留主动请求和重试，驱动已接收的帧仍待确认。
 - `PERIODIC` 忽略事件触发。`MIXED` 中事件发送不改变周期相位，同一拍只提交一次。
 - [`Com_SwitchIpduTxMode`][switch] 切换模式时应用周期偏移。
   已启动的 I-PDU 切到 `DIRECT` 时，下一拍发送一次。重复选择同一模式无效。

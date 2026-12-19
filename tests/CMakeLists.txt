@@ -245,7 +245,12 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
                 ${v}_tables ${v}_headers ${v}_check_config
             )
             aosar_add_comm(${v}_com Com ${v}_headers)
-            if(retry)
+            if(profile STREQUAL "trigger")
+                target_compile_definitions(${v}_com PRIVATE
+                    PduR_ComTransmit=trace_trigger_transmit
+                    Com_TxConfirmation=confirm_trigger_transmit
+                )
+            elseif(retry)
                 target_compile_definitions(${v}_com PRIVATE
                     PduR_ComTransmit=trace_retry_transmit
                 )
@@ -259,6 +264,9 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
             add_com_timing_test(n_times ${cyclic} OFF)
             add_com_timing_test(retry ${cyclic} ON)
         endforeach()
+        # Retry must retain explicit MDT even with cyclic MDT disabled.
+        add_com_timing_test(trigger OFF ON)
+        add_com_timing_test(trigger ON OFF)
 
         add_library(dm_headers INTERFACE)
         target_link_libraries(dm_headers INTERFACE AOSAR::ConfigHeaders)

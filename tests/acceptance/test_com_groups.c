@@ -921,9 +921,17 @@ static void test_fd_confirmation_update_bit(void)
     TEST_ASSERT_EQUAL_HEX8(0x80u, data[62]);
 
     TEST_ASSERT_TRUE(host_comm_recover_controller());
+    /* TRG-14. Synchronous rejection must preserve the bit and payload
+     * left by the earlier hardware failure until a successful confirmation. */
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetPduMode(0u, CANIF_TX_OFFLINE));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(id));
+    tick(1u);
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    check_fixed_fd_pull(id, &pdu);
+    TEST_ASSERT_EQUAL_HEX8(0x80u, data[62]);
+    TEST_ASSERT_EQUAL_HEX8(first, data[63]);
     TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetPduMode(0u, CANIF_ONLINE));
-    TEST_ASSERT_EQUAL_UINT8(E_OK,
-                            Com_SendSignal(ComConf_ComSignal_FdByte, &first));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(id));
     tick(1u);
     TEST_ASSERT_EQUAL_UINT8(E_OK,
                             Com_SendSignal(ComConf_ComSignal_FdByte, &next));

@@ -272,9 +272,9 @@ Expiry on the final send tick also triggers a warning.
 
 ## Explicit send
 
-Planned [explicit sends](com-explicit-send.md) use the local Tx
+[Explicit sends](com-explicit-send.md) use the local Tx
 [`ComIPduHandleId`][tx-handle] and existing timing settings. Fixed-ID
-routes need no new parameters. The pre-compile switch
+routes need no new parameters. Metadata support is planned. The pre-compile switch
 [`ComMetaDataSupport`][cretry] defaults to off and gates the metadata API.
 
 For metadata routes, match item order and length across Com, PduR, LSduR

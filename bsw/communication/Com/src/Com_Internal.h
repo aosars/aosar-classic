@@ -211,25 +211,33 @@ typedef uint8 Com_TxRequestType;
 #define COM_TX_REQUEST_EVENT      0x01u
 #define COM_TX_REQUEST_CYCLIC     0x02u
 #define COM_TX_REQUEST_REPETITION 0x04u
+#define COM_TX_REQUEST_EXPLICIT   0x40u
 #if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
 /* Retain the rejected source for MDT and confirmation credit without
  * treating the retry as a new event, repetition or cyclic slot. */
 #define COM_TX_RETRY_CYCLIC     0x08u
 #define COM_TX_RETRY_EVENT      0x10u
 #define COM_TX_RETRY_REPETITION 0x20u
-#define COM_TX_EVENT_SOURCES    (COM_TX_REQUEST_EVENT | COM_TX_RETRY_EVENT)
+#define COM_TX_RETRY_EXPLICIT   0x80u
+#define COM_TX_EXPLICIT_SOURCES \
+    (COM_TX_REQUEST_EXPLICIT | COM_TX_RETRY_EXPLICIT)
+#define COM_TX_EVENT_SOURCES (COM_TX_REQUEST_EVENT | COM_TX_RETRY_EVENT)
 #define COM_TX_RETRIES \
-    (COM_TX_RETRY_CYCLIC | COM_TX_RETRY_EVENT | COM_TX_RETRY_REPETITION)
+    (COM_TX_RETRY_CYCLIC | COM_TX_RETRY_EVENT | COM_TX_RETRY_REPETITION | \
+     COM_TX_RETRY_EXPLICIT)
 #define COM_TX_CYCLIC_SOURCES (COM_TX_REQUEST_CYCLIC | COM_TX_RETRY_CYCLIC)
-/* A replacement cancels repetitions but preserves outstanding retries. */
-#define COM_TX_KEEP_ON_REPLACE (COM_TX_REQUEST_CYCLIC | COM_TX_RETRIES)
+/* Mode changes preserve external requests and all outstanding retries. */
+#define COM_TX_KEEP_ON_SWITCH (COM_TX_REQUEST_EXPLICIT | COM_TX_RETRIES)
 #else
+#define COM_TX_EXPLICIT_SOURCES COM_TX_REQUEST_EXPLICIT
+#define COM_TX_KEEP_ON_SWITCH   COM_TX_REQUEST_EXPLICIT
 #if (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_OFF
 #define COM_TX_EVENT_SOURCES COM_TX_REQUEST_EVENT
 #endif /* (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_OFF */
-#define COM_TX_CYCLIC_SOURCES  COM_TX_REQUEST_CYCLIC
-#define COM_TX_KEEP_ON_REPLACE COM_TX_REQUEST_CYCLIC
+#define COM_TX_CYCLIC_SOURCES COM_TX_REQUEST_CYCLIC
 #endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
+#define COM_TX_KEEP_ON_REPLACE (COM_TX_REQUEST_CYCLIC | COM_TX_KEEP_ON_SWITCH)
+#define COM_TX_INDEPENDENT     (COM_TX_CYCLIC_SOURCES | COM_TX_EXPLICIT_SOURCES)
 
 /** @brief Repetitions and confirmation credit for the current selection. */
 typedef struct
@@ -253,8 +261,9 @@ typedef struct
     Com_TxRequestType PendingRequests;   /**< Sources awaiting a snapshot. */
     Com_TxRequestType ScheduledRequests; /**< Revocable sources in this tick. */
     boolean CycleStarted; /**< First cyclic attempt established the phase. */
-    boolean Submitting;   /**< Current route call has not confirmed inline. */
-    boolean ReloadDelay;  /**< Pending hardware frame may reload MDT. */
+    Com_TxRequestType
+        SubmittingRequests; /**< Sources awaiting inline result. */
+    boolean ReloadDelay;    /**< Pending hardware frame may reload MDT. */
 } Com_TxBufferType;
 
 extern Com_TxBufferType Com_TxBuffers[COM_TX_IPDU_COUNT];
@@ -308,22 +317,26 @@ extern Com_TxDeadlineType Com_TxDeadlines[COM_TX_IPDU_COUNT];
  * @param[in] id Valid local Tx I-PDU handle.
  * @param[in] restart TRUE to replace an active window.
  * @pre The caller holds TxIPdu.
- * @see SWS_Com_00878, SWS_Com_00879, SWS_Com_00739
+ * @see SWS_Com_00878, SWS_Com_00879, SWS_Com_00739, SWS_Com_00835
  */
 static inline void Com_ArmTxDeadline(PduIdType id, boolean restart)
 {
     const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[id];
     Com_TxDeadlineType *deadline = &Com_TxDeadlines[id];
+    const boolean noneOnly = Com_NoneOnly(ipdu);
     if ((ipdu->TimeoutTicks != 0u) &&
+        ((Com_TxBuffers[id].Mode->Mode != COM_NONE) || noneOnly) &&
         (restart || (deadline->RemainingTicks == 0u))) {
-        deadline->RemainingTicks =
-            deadline->Started ? ipdu->TimeoutTicks : ipdu->FirstTimeoutTicks;
+        /* NONE-only already used its first window at group start. */
+        deadline->RemainingTicks = (deadline->Started || noneOnly)
+                                       ? ipdu->TimeoutTicks
+                                       : ipdu->FirstTimeoutTicks;
         deadline->Started = TRUE;
     }
 }
 
 /**
- * @brief Retire event credit without discarding independent cyclic work.
+ * @brief Retire event credit without losing cyclic or explicit requests.
  * @param[in,out] buffer Non-null local Tx buffer.
  * @param[in] keep Mask of pending and scheduled sources to retain.
  * @pre The caller holds TxIPdu.
@@ -332,11 +345,11 @@ static inline void Com_ArmTxDeadline(PduIdType id, boolean restart)
 static inline void Com_EndTxSequence(Com_TxBufferType *buffer,
                                      Com_TxRequestType keep)
 {
-    /* Only a pure cycle can outlive the event. A merged frame belongs
-     * to the retired sequence even when it also served a cyclic slot. */
+    /* Frames serving the retired event lose credit even if merged with
+     * a cycle. Independent explicit sends never earn credit. */
     buffer->Sequence.Remaining = 0u;
     buffer->Sequence.RepetitionTicks = 0u;
-    if ((buffer->Sequence.InFlight & ~COM_TX_CYCLIC_SOURCES) != 0u) {
+    if ((buffer->Sequence.InFlight & ~COM_TX_INDEPENDENT) != 0u) {
         buffer->Sequence.InFlight = COM_TX_REQUEST_NONE;
     }
     buffer->PendingRequests &= keep;

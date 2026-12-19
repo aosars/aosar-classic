@@ -34,6 +34,11 @@
 #define AOSAR_HOST_TX_RETRY STD_OFF
 #endif /* !defined(AOSAR_HOST_TX_RETRY) */
 
+/** @brief Select the explicit I-PDU send acceptance tables. */
+#ifndef AOSAR_HOST_TX_TRIGGER
+#define AOSAR_HOST_TX_TRIGGER STD_OFF
+#endif /* !defined(AOSAR_HOST_TX_TRIGGER) */
+
 /** @brief Transmit timeout notifications are off by default. */
 #ifndef AOSAR_HOST_TX_NOTIFICATIONS
 #define AOSAR_HOST_TX_NOTIFICATIONS STD_OFF

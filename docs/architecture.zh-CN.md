@@ -44,7 +44,7 @@ CanIf 选择控制器、HTH 和 CAN ID，跟踪待确认请求。驱动持有已
 [Com 调度器](com-tx-timing.zh-CN.md)切换模式时保留最小发送间隔计时。
 N-Times 统计成功确认，含同步确认。开启 Retry 后，下层同步拒绝的请求在下一拍重试，
 不改变重复周期或延长监控期限。
-规划中的[主动发送](com-explicit-send.zh-CN.md)复用同一调度器，保留每次提交的请求来源直至确认。
+[主动发送](com-explicit-send.zh-CN.md)复用同一调度器，保留每次提交的请求来源直至确认。
 
 ### 网络管理
 

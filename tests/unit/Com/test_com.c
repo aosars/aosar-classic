@@ -204,6 +204,10 @@ static int run_stop_case(const char *mode)
         (void)Com_InvalidateSignal(ComConf_ComSignal_CommandByte);
         return 1;
     }
+    if (strcmp(mode, "send-uninit") == 0) {
+        (void)Com_TriggerIPDUSend(0u);
+        return 1;
+    }
     if (strcmp(mode, "pull-uninit") == 0) {
         (void)Com_TriggerTransmit(0u, &pdu);
         return 1;
@@ -230,6 +234,8 @@ static int run_stop_case(const char *mode)
         (void)Com_SendSignal(ComConf_ComSignal_CommandState, &value);
     } else if (strcmp(mode, "inv-id") == 0) {
         (void)Com_InvalidateSignal(ComConf_ComSignal_StatusByte);
+    } else if (strcmp(mode, "send-id") == 0) {
+        (void)Com_TriggerIPDUSend(COM_TX_IPDU_COUNT);
     } else if (strcmp(mode, "pull-id") == 0) {
         (void)Com_TriggerTransmit(COM_TX_IPDU_COUNT, &pdu);
     } else if (strcmp(mode, "pull-data") == 0) {
@@ -294,6 +300,8 @@ static void test_invalid_access_preserves_storage_and_output(void)
     TEST_ASSERT_EQUAL_UINT8(
         COM_SERVICE_NOT_AVAILABLE,
         Com_InvalidateSignal((COM_RX_SIGNAL_COUNT) + (COM_TX_SIGNAL_COUNT)));
+    /* TRG-01. An invalid Tx handle must leave the scheduler untouched. */
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Com_TriggerIPDUSend(COM_TX_IPDU_COUNT));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Com_TriggerTransmit(0u, NULL_PTR));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
                             Com_TriggerTransmit(COM_TX_IPDU_COUNT, &pdu));
@@ -326,6 +334,7 @@ static void test_invalid_access_preserves_storage_and_output(void)
     TEST_ASSERT_EQUAL_UINT8(
         COM_SERVICE_NOT_AVAILABLE,
         Com_InvalidateSignal(ComConf_ComSignal_CommandByte));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Com_TriggerIPDUSend(0u));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Com_TriggerTransmit(0u, &pdu));
     Com_TxConfirmation(0u, E_OK);
     pdu.SduDataPtr = &value;

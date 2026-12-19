@@ -3,11 +3,12 @@
 [English](com-explicit-send.md) | 简体中文 |
 [发送时序](com-tx-timing.zh-CN.md) | [配置](bsw-configuration.zh-CN.md#主动发送)
 
-**设计阶段。** TRG-01 至 TRG-16 均待验收。首阶段覆盖经典 CAN 和 CAN FD 上使用固定标识符的普通 I-PDU。
+主机已实现 `Com_TriggerIPDUSend`，覆盖经典 CAN 和 CAN FD 上固定 ID 的普通 I-PDU。
+TRG-01 至 TRG-15 已通过主机验收。元数据接口与 TRG-16 仍在规划中。
 
 ## 接口契约
 
-两个服务均为同步、不可重入接口，声明于 `Com.h`，返回 `Std_ReturnType`。
+规范为 `Com.h` 定义两个同步、不可重入的服务，返回 `Std_ReturnType`。
 [AUTOSAR CP R26-11 COM 第 8.3.3.19–20 节][api]
 
 | 服务 | 服务 ID | 输入 |
@@ -45,8 +46,8 @@
   保留原截止时间和 MDT 适用性。关闭 Retry 时拒绝也启动 MDT。
   下层接受时启动 MDT，仅具备资格的成功确认重载运行中的 MDT。失败确认不触发重试。
   [SWS_Com_00773–00775][retry]
-- 普通监控从首次提交开始，同步拒绝也计时。已有截止时间保持不变。
-  仅替换 N-Times 事件时重置 `DIRECT` 序列监控，独立主动发送成功不结束序列监控。
+- 普通监控从首次提交开始，同步拒绝也计时。独立主动请求保持已有截止时间，成功也不结束序列监控。
+  新的 `DIRECT` N-Times 事件会重置运行中的计时器，即使此前由主动请求启动。
   另有可发送模式时，切入 `NONE` 关闭监控。仅配置 `NONE` 时，组启动即监控，成功确认后重载。
   [SWS_Com_00878、00696、00697、00835][dm]、[00308、00739][direct]
 - 超时终止重复序列、解除 MDT 并通知一次。开启 Retry 时先清除旧待发请求，再处理新请求。
@@ -68,6 +69,12 @@ Large Data Path 使用 `Com_Transmit`（00932）。64 字节 FD 帧仍可属于�
 
 ## 验收契约
 
+[主动发送用例](../tests/acceptance/test_com_trigger.c)在周期 MDT 开关两侧验证实际路由。
+[服务检查](../tests/unit/Com/test_com.c)覆盖 TRG-01，
+[多组共享](../tests/acceptance/test_com_retry.c)覆盖 TRG-11。
+[仅 NONE 模式与下层取数](../tests/unit/Com/test_com_layout.c)及
+[确认清位](../tests/acceptance/test_com_groups.c)补齐 TRG-06 和 TRG-14。
+
 基于 [host-three](../config/host-three/src/Com_Cfg.c) 派生测试配置。
 逐拍记录 PduR 调用次数、载荷、返回值、确认及超时。覆盖周期 MDT 开关两侧。分别核对 Com 的逻辑长度与驱动补齐后的帧长。
 [SWS_Com_00832][meta]、[SWS_Can_00502][fd]。
@@ -76,6 +83,10 @@ Large Data Path 使用 `Com_Transmit`（00932）。64 字节 FD 帧仍可属于�
 N-Times 用例不配置更新位。TRG-09 使用 5 拍重复间隔、零 MDT，首次与常规监控均须覆盖第 10 拍。
 TRG-08、TRG-11 配置非零 MDT。TRG-12、TRG-13 及 TRG-15、TRG-16 的重试路径开启 Retry。
 TRG-16 还需启用元数据。
+
+TRG-05 将 MIXED 周期设为 8 拍，第 2、4 拍只能由重复发送触发，第 6 拍必须空闲。
+TRG-09 还需验证反向顺序。第 0 拍主动请求被拒，第 10 拍调度前发起 DIRECT 事件。
+持续拒绝所有提交时，17 拍监控的到期时刻从第 17 拍移至第 26 拍。
 
 TRG-12 使用无重复的 DIRECT 模式。第 0 拍主动发送，保留硬件帧待确认。
 第 1 拍切至 `CANIF_TX_OFFLINE_ACTIVE`，再次触发同一 I-PDU 并同步确认成功。

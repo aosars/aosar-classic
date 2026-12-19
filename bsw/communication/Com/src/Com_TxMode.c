@@ -107,7 +107,7 @@ static void Com_QueueTxEvent(PduIdType id)
 }
 
 /**
- * @brief Replace mode-specific requests while preserving independent retries.
+ * @brief Replace mode requests while preserving explicit sends and retries.
  * @see SWS_Com_00239, SWS_Com_00244, SWS_Com_00495, SWS_Com_00582
  * @see SWS_Com_00773, SWS_Com_00881
  */
@@ -119,13 +119,8 @@ static void Com_ApplyTxMode(PduIdType id, const Com_TxModeConfigType *mode,
     buffer->Sequence = (Com_TxSequenceType){ 0 };
     /* A timeout callback can change modes after the snapshot was taken.
      * Initialization and the last group stop already clear both masks. */
-#if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
-    buffer->ScheduledRequests &= COM_TX_RETRIES;
-    buffer->PendingRequests &= COM_TX_RETRIES;
-#else
-    buffer->ScheduledRequests = COM_TX_REQUEST_NONE;
-    buffer->PendingRequests = COM_TX_REQUEST_NONE;
-#endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
+    buffer->ScheduledRequests &= COM_TX_KEEP_ON_SWITCH;
+    buffer->PendingRequests &= COM_TX_KEEP_ON_SWITCH;
 #if (COM_IPDU_GROUP_COUNT) > 0u
     const boolean trigger =
         (cause != COM_TX_MODE_START) && Com_TxActive(buffer);
@@ -193,7 +188,7 @@ void Com_StartTxMode(PduIdType id, boolean initialize)
     const boolean monitor = Com_NoneOnly(ipdu);
 #endif /* (COM_IPDU_GROUP_COUNT) > 0u */
     if (monitor && (ipdu->TimeoutTicks != 0u)) {
-        /* No local submission can start this timer (SWS_Com_00696). */
+        /* Group start owns the first NONE-only window (SWS_Com_00696). */
         Com_TxDeadlines[id].RemainingTicks = ipdu->FirstTimeoutTicks;
     }
 }
