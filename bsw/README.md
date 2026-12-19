@@ -57,6 +57,39 @@ validation. [RX-03](../docs/rx-contract.md#rx-03-input-reuse) checks eight bytes
 at each hop. For deviations record the rationale, impact, alternatives,
 decision and review trigger.
 
+### MISRA C:2025 deviation review
+
+Use the records below for the named sites only. Under
+[MISRA Compliance:2020][process], apply the project's effective category.
+Mandatory violations must be corrected. Required violations need formal
+approval to remain. For Advisory items, record the decision and evidence.
+Follow stricter project rules for upgrades or formal approval.
+
+| Original category | Scope | Open decision |
+| --- | --- | --- |
+| Required | D4.7 | Review four Dem reports against the actual binding |
+| Required | R21.8 | Decide if the host stop belongs to the claimed scope |
+| Advisory | R8.9, R20.1 | Check section placement and startup on target |
+| Advisory | R2.3, R2.5, D4.8, D4.9 | Check exported names, users and macros |
+| Advisory | R11.5, R17.11, D4.5 | Check byte access, termination and names |
+| Advisory | D1.2, R20.5 | Check compiler extensions and host section markers |
+
+Keep the [source comment][general-misra] at each exception. Link the
+guideline and affected sites to the build, risk, mitigation, rejected
+alternatives and verification in the module record. For a formal deviation,
+link the decision ID, scope, approver, date and outcome. Reopen the decision
+when its assumptions change.
+
+Neither Required item has an approval recorded here. The Dem note explains
+the behavior but cannot authorize a deviation. If the host is excluded,
+record that boundary and review the target stop independently. If included,
+resolve R21.8 or obtain approval. R8.7 and the [R15.5 policy][exits] are
+outside these 13 pending reviews.
+
+[process]: https://misra.org.uk/app/uploads/2021/06/MISRA-Compliance-2020.pdf#page=20
+[general-misra]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=35
+[exits]: ../docs/c-coding-standard.md#state-and-errors
+
 ### Memory mapping deviations (MISRA C:2025 R8.9, R20.1)
 
 The R8.9 deviation covers nine private objects named in one function each.
@@ -130,8 +163,11 @@ consumers, signal groups, filters or error policies change.
   constructing descriptors and configuration tables. Check the final link
   and header dependencies for each variant.
 - **D4.9** — `COM_ARRAY_VALUE` needs the array extent before pointer decay
-  and must work in static initializers. In CanIf, CanSM, Com, LSduR and
-  PduR, the value-returning macros exit the caller. Only the DET-on
+  and must work in static initializers. CanSM uses
+  `CANSM_TIMING_MINIMA_MET` in a static assertion that requires an integer
+  constant expression. A function call cannot supply one.
+  In CanIf, CanSM, Com, LSduR and PduR, the value-returning macros
+  exit the caller. Only the DET-on
   `*_STOP_OR_RETURN_VOID` report could be a function in isolation. Retain
   the same call form because DET off must return from the caller and omit
   diagnostic arguments, including IDs that may be undefined. Require
