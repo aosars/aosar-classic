@@ -245,6 +245,11 @@ static void Com_LoadTxData(uint32 id)
 
 static boolean Com_InitTx(void)
 {
+#if (COM_META_DATA_SUPPORT) == STD_ON
+    if (!Com_ValidateTxMetaData()) {
+        return FALSE;
+    }
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
     boolean assigned[COM_TX_SIGNAL_COUNT] = { [0] = FALSE };
 
     for (uint32 id = 0u; id < (COM_TX_IPDU_COUNT); ++id) {

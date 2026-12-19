@@ -58,6 +58,10 @@ access still follows `COM_ENABLE_SIGNAL_GROUP_ARRAY_API`.
 | `host-three` | FdStreamTx | `0x423` (FD) | 1 | `FdStreamTx` |
 | `host-three` | FdPageTx | `0x424` (FD) | 1 | `FdPageTx` |
 
+On `host-three`, the table lists default IDs. A single send can replace
+the full `Command` ID or the low byte of `FdStreamTx` via
+[CAN_ID_32](../docs/com-explicit-send.md).
+
 On `0x423`, bit 7 of the one-byte prefix is the update bit.
 `FdStreamTx` and `FdStream` start at byte 1 and hold up to 63 bytes.
 The received length includes CAN FD padding.

@@ -210,6 +210,33 @@ static void test_expiry(void)
     TEST_ASSERT_EQUAL_HEX8(2u, frame.Data[63]);
 }
 
+#if (COM_META_DATA_SUPPORT) == STD_ON
+/* TRG-16. The last selection under MDT survives a switch to NONE.
+ * Stopping the final owner cancels both the request and its override. */
+static void test_delayed_metadata(void)
+{
+    const PduIdType id = ComConf_ComIPdu_Command;
+    uint8 value[4] = { 0x41u, 0x03u, 0u, 0u };
+    send_byte(ComConf_ComSignal_CommandState, 2u);
+    send_byte(ComConf_ComSignal_CommandByte, 1u);
+    expect_frame(0x421u, 3u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSendWithMetaData(id, value));
+    Com_SwitchIpduTxMode(id, FALSE);
+    idle(1u);
+    value[0] = 0x42u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSendWithMetaData(id, value));
+    value[0] = 0x43u;
+    idle(1u);
+    expect_frame(0x342u, 3u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSendWithMetaData(id, value));
+    Com_IpduGroupStop(vehicle);
+    Com_IpduGroupStart(vehicle, TRUE);
+    idle(3u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(id));
+    expect_frame(0x421u, 3u);
+}
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+
 /* TRG-11. The explicit request survives DIRECT to NONE and one owner
  * stopping during MDT. Stopping the last owner revokes the next one. */
 static void test_explicit_ownership(void)
@@ -434,6 +461,9 @@ int main(void)
     RUN_TEST(test_latest_image);
     RUN_TEST(test_repetition_grid);
     RUN_TEST(test_expiry);
+#if (COM_META_DATA_SUPPORT) == STD_ON
+    RUN_TEST(test_delayed_metadata);
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
     RUN_TEST(test_explicit_ownership);
     RUN_TEST(test_silent_retry);
     RUN_TEST(test_direct_replacement);

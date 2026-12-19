@@ -4,9 +4,9 @@ English | [简体中文](com-explicit-send.zh-CN.md) |
 [Tx timing](com-tx-timing.md) |
 [Configuration](bsw-configuration.md#explicit-send)
 
-The host implements `Com_TriggerIPDUSend` for normal I-PDUs with fixed IDs
-on Classical CAN and CAN FD. TRG-01 through TRG-15 have host evidence.
-The metadata API and TRG-16 remain planned.
+TRG-01 through TRG-16 pass for normal I-PDUs on Classical CAN and CAN FD.
+Both hosts support plain triggers. `host-three` also supports one
+`CAN_ID_32` metadata item on selected routes.
 
 ## API contract
 
@@ -73,10 +73,12 @@ The host applies the [timing contract][timing] with these interpretations.
 
 ## Metadata and extensions
 
-Copy the configured metadata length before returning. Use the override for
-this request and its retries only. Ordinary sends use the last persistent value,
-or configured defaults if none exists. When triggers merge, the last
-one selects the metadata. Release the override when its request ends.
+Com copies four bytes before returning. The last explicit request selects
+the ID for this send and its retries. A plain trigger selects the default.
+Freeze the selection before callbacks, even when a retry reads newer payload
+bytes afterwards. Acceptance, final rejection, cancellation or expiry ends
+the override. Ordinary sends use defaults until persistent metadata APIs
+are available. A fixed route ignores non-null metadata.
 [SWS_Com_00887][meta]
 
 Run a configured Tx callout just before PduR outside the exclusive area.
@@ -107,7 +109,10 @@ confirm each accepted frame in the same tick and disable MDT and Retry.
 Test N-Times without update bits. For TRG-09 set the repetition period to
 5 ticks, MDT to zero and both deadlines beyond tick 10. Set a nonzero MDT
 for TRG-08 and TRG-11. Enable Retry for TRG-12, TRG-13 and the retry paths
-of TRG-15 and TRG-16. TRG-16 needs metadata.
+of TRG-15 and TRG-16. In TRG-16 reuse the caller buffer before dispatch.
+Reject 64 bytes on FdStream, retry with 5 bytes and ID `0x4A5`, then verify
+the default `0x423`. Check complete ID selection on Command, replacement
+under MDT and isolation from triggers raised by a timeout callback.
 
 For TRG-05 set the MIXED cycle to 8 ticks. Only repeats can send at ticks
 2 and 4. Tick 6 must stay idle. For TRG-09 also reverse the order. Reject

@@ -5,7 +5,7 @@
 
 串行主机采用单控制器、单 HTH、单发送邮箱和静态 1:1 [路由](../config/README.zh-CN.md)。
 设计以 AUTOSAR CP R26-11 为依据，使用 11 位标准标识符。经典 CAN 支持 1～8 字节，
-CAN FD 支持 1～64 字节。短帧也按配置的 CAN ID 选择格式。
+CAN FD 支持 1～64 字节。短帧也按解析后的 CAN ID 选择格式。
 驱动按需[为 FD 帧补零][fd]至最小可编码长度。
 
 [Com](../bsw/communication/Com/src/Com_Tx.c) 经 PduR、LSduR 和 CanIf 将帧提交给主机驱动。
@@ -81,7 +81,7 @@ I-PDU 保持不变。
 - 写入信号或提交整组时，只更新相关[条件][tms]。对已配置的条件取逻辑或，无条件时选真。
   过滤结果不影响数据写入。暂存到影子缓冲区时不切换模式。
 - 写入使模式切到 `DIRECT`、`MIXED` 或 `PERIODIC` 时，即使属性为 `PENDING` 也在下一拍发送。
-  `NONE` 取消旧模式请求，允许 `Com_TriggerIPDUSend` 主动发送和 `Com_TriggerTransmit` 取数。
+  `NONE` 取消旧模式请求，允许两种主动发送服务和 `Com_TriggerTransmit` 取数。
   保留主动请求和重试，驱动已接收的帧仍待确认。
 - `PERIODIC` 忽略事件触发。`MIXED` 中事件发送不改变周期相位，同一拍只提交一次。
 - [`Com_SwitchIpduTxMode`][switch] 切换模式时应用周期偏移。
@@ -121,7 +121,7 @@ I-PDU 保持不变。
   每个句柄最多一笔待确认请求。仅在 `CANIF_OFFLINE` 下尝试发送时报告 `CANIF_E_STOPPED`。
 - 在缩窄长度类型前[检查长度][len]。空帧或超出帧格式上限时报告 `CANIF_E_DATA_LENGTH_MISMATCH`。
   关闭截断时，超过配置的 PDU 长度报告 `CANIF_E_TXPDU_LENGTH_EXCEEDED`。
-  关闭开发错误检测后仍报告运行时错误。
+  通道允许发送时，先检查长度，再拒绝不支持的 ID。关闭开发错误检测后仍报告运行时错误。
 - 主动切换到 [`CANIF_TX_OFFLINE`][offline] 前先完成待发请求。
   该模式禁止新发送和常规发送确认回调，仍允许接收。切换模式本身无法撤回已提交的帧。
   离线期间驱动完成发送时，CanIf 静默释放句柄。

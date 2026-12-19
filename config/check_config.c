@@ -9,6 +9,8 @@
 #include "CanSM_Cfg.h"
 #include "CanSM_NetworkConfig.h"
 #include "CanIf_Cfg.h"
+#include "CanIf_Config.h"
+#include "Can_GeneralTypes.h"
 #include "CanIf_RxConfig.h"
 #include "CanIf_TxConfig.h"
 #include "Com_Cfg.h"
@@ -22,7 +24,6 @@
 #include "LSduR_Cfg.h"
 #include "LSduR_RxConfig.h"
 #if (LSDUR_NM_ROUTE_COUNT) > 0u
-#include "Can_GeneralTypes.h"
 #include "LSduR_NmConfig.h"
 #include "Nm_Config.h"
 #include "Nm_Cfg.h"
@@ -53,6 +54,11 @@ static boolean valid_nm_path(uint32 id, const CanIf_RxPduConfigType *filter)
         return FALSE;
     }
     const CanIf_TxPduConfigType *frame = &CanIf_TxPdus[route->CanIfTxId];
+#if (CANIF_META_DATA_SUPPORT) == STD_ON
+    if (frame->UseCanId32) {
+        return FALSE;
+    }
+#endif /* (CANIF_META_DATA_SUPPORT) == STD_ON */
     if (!CanIf_IsValidTxPdu(frame) || (frame->Length != 8u) ||
         ((frame->CanId & AOSAR_CAN_FD_FLAG) != 0u) ||
         (frame->ConfirmationId != ((LSDUR_TX_ROUTE_COUNT) + id))) {
@@ -238,6 +244,19 @@ static boolean valid_tx_route(uint32 id)
         return FALSE;
     }
     const CanIf_TxPduConfigType *frame = &CanIf_TxPdus[txId];
+#if (COM_META_DATA_SUPPORT) == STD_ON
+    if ((ipdu->MetaData != NULL_PTR) != frame->UseCanId32) {
+        return FALSE;
+    }
+    if (frame->UseCanId32) {
+        const Can_IdType defaultId =
+            CanIf_ResolveTxId(frame, ipdu->MetaData->DefaultValue);
+        if (((defaultId & AOSAR_CAN_EXTENDED_FLAG) != 0u) ||
+            (frame->Length > CanIf_FrameLengthLimit(defaultId))) {
+            return FALSE;
+        }
+    }
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
     if (!CanIf_IsValidTxPdu(frame) || frame->Length != ipdu->Layout.Length ||
         frame->ConfirmationId >= (LSDUR_TX_ROUTE_COUNT)) {
         return FALSE;
@@ -273,6 +292,12 @@ int main(void)
         return EXIT_FAILURE;
     }
 #if (COM_TX_IPDU_COUNT) > 0u
+#if (COM_META_DATA_SUPPORT) == STD_ON
+    if (!Com_ValidateTxMetaData()) {
+        fputs("Invalid Com Tx metadata slots\n", stderr);
+        return EXIT_FAILURE;
+    }
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
     boolean assigned[COM_TX_SIGNAL_COUNT] = { FALSE };
 
     for (uint32 id = 0u; id < (COM_TX_IPDU_COUNT); ++id) {

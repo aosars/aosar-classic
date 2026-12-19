@@ -274,8 +274,14 @@ Expiry on the final send tick also triggers a warning.
 
 [Explicit sends](com-explicit-send.md) use the local Tx
 [`ComIPduHandleId`][tx-handle] and existing timing settings. Fixed-ID
-routes need no new parameters. Metadata support is planned. The pre-compile switch
-[`ComMetaDataSupport`][cretry] defaults to off and gates the metadata API.
+routes need no new parameters. [`ComMetaDataSupport`][cretry] defaults to off.
+`host-three` enables `COM_META_DATA_SUPPORT` with the matching PduR, LSduR and
+CanIf switches. Each selected route carries one four-byte `CAN_ID_32` in
+[platform byte order][pdu-info]. Command uses the full ID (default `0x421`).
+FdStream keeps the FD flag and upper bits with mask `0xFFFFFF00` (default
+`0x423`). The host driver accepts standard identifiers only.
+
+[pdu-info]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CommunicationStackTypes.pdf#page=16
 
 For metadata routes, match item order and length across Com, PduR, LSduR
 and CanIf. Supply [one default per item][defaults]. Reserve separate

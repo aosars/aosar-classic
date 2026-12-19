@@ -48,6 +48,10 @@
 | `host-three` | FdStreamTx | `0x423` (FD) | 1 | `FdStreamTx` |
 | `host-three` | FdPageTx | `0x424` (FD) | 1 | `FdPageTx` |
 
+`host-three` 表中列的是默认 ID。单次发送可通过
+[CAN_ID_32](../docs/com-explicit-send.zh-CN.md) 替换 `Command` 的完整 ID 或
+`FdStreamTx` 的低字节。
+
 `0x423` 收发共用一字节前缀，位 7 为更新位。`FdStreamTx` 和 `FdStream`
 从字节 1 开始，最多 63 字节。接收长度包含 CAN FD 填充。
 

@@ -14,6 +14,15 @@
 /* Public switch values expand to STD_ON or STD_OFF. */
 #include "Std_Types.h" /* IWYU pragma: export */
 
+/** @brief Enable the CAN_ID_32 transmit profile. */
+#ifndef COM_META_DATA_SUPPORT
+#define COM_META_DATA_SUPPORT STD_ON
+#endif /* !defined(COM_META_DATA_SUPPORT) */
+
+#if (COM_META_DATA_SUPPORT) == STD_ON
+#define COM_TX_METADATA_COUNT 2u /**< Command and FdStream. */
+#endif                           /* (COM_META_DATA_SUPPORT) == STD_ON */
+
 /** @brief Select the alternative transmit modes for host acceptance. */
 #ifndef AOSAR_HOST_TX_MODES
 #define AOSAR_HOST_TX_MODES STD_OFF

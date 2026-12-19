@@ -223,8 +223,13 @@ N-Times 变体的三条 FD 路由均不配置发送更新位。
 
 [主动发送](com-explicit-send.zh-CN.md)使用 Com 本地发送句柄
 [`ComIPduHandleId`][tx-handle] 和现有时序配置。固定 ID 路由无需新增参数。
-元数据支持仍在规划中。预编译开关 [`ComMetaDataSupport`][cretry] 默认关闭，
-启用后才提供带元数据的接口。
+预编译开关 [`ComMetaDataSupport`][cretry] 默认关闭。`host-three` 启用
+`COM_META_DATA_SUPPORT` 和 PduR、LSduR、CanIf 对应开关。
+选定路由按[平台字节序][pdu-info]传递一个 4 字节的 `CAN_ID_32`。
+Command 采用完整 ID（默认 `0x421`）。FdStream 用掩码 `0xFFFFFF00` 保留 FD 标志和高位
+（默认 `0x423`）。主机驱动仅接受标准标识符。
+
+[pdu-info]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CommunicationStackTypes.pdf#page=16
 
 元数据路由须在 Com、PduR、LSduR 和 CanIf 间保持条目顺序与长度一致，
 [每项配置一个默认值][defaults]。仅为这些路由单独分配元数据空间，不计入 `SduLength`。

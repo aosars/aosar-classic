@@ -45,6 +45,7 @@ CanIf 选择控制器、HTH 和 CAN ID，跟踪待确认请求。驱动持有已
 N-Times 统计成功确认，含同步确认。开启 Retry 后，下层同步拒绝的请求在下一拍重试，
 不改变重复周期或延长监控期限。
 [主动发送](com-explicit-send.zh-CN.md)复用同一调度器，保留每次提交的请求来源直至确认。
+PduR 和 LSduR 原样传递描述符，CanIf 先合成 CAN ID，再校验帧长。
 
 ### 网络管理
 

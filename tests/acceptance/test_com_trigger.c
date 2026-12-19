@@ -23,6 +23,12 @@
 #include "host_schm.h"
 #include "unity.h"
 
+#if defined(TEST_DEV_ERROR_DETECT) && ((COM_META_DATA_SUPPORT) == STD_ON)
+#include "Det.h"
+#include "com_fixture.h"
+#include <string.h>
+#endif /* DET with metadata support */
+
 static const Com_IpduGroupIdType vehicle = ComConf_ComIPduGroup_VehicleTx;
 static const PduIdType command = ComConf_ComIPdu_Command;
 static const PduIdType data = ComConf_ComIPdu_FdData;
@@ -43,6 +49,12 @@ static boolean attempted;
 static PduIdType route;
 static PduLengthType length;
 static uint8 submitted[64];
+#if (COM_META_DATA_SUPPORT) == STD_ON
+/* Only the snapshot test replaces the frozen stream selection on timeout. */
+static boolean replace_stream;
+/* Four platform-order bytes, valid only on Command and FdStream attempts. */
+static uint8 submitted_id[4];
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
 static Std_ReturnType result;
 
 /**
@@ -64,6 +76,19 @@ Std_ReturnType trace_trigger_transmit(PduIdType id, const PduInfoType *pdu)
     for (PduLengthType i = 0u; i < length; ++i) {
         submitted[i] = pdu->SduDataPtr[i];
     }
+#if (COM_META_DATA_SUPPORT) == STD_ON
+    if ((id == PduRConf_PduRSrcPdu_Command) ||
+        (id == PduRConf_PduRSrcPdu_FdStream)) {
+        TEST_ASSERT_NOT_NULL(pdu->MetaDataPtr);
+        for (unsigned i = 0u; i < sizeof(submitted_id); ++i) {
+            submitted_id[i] = pdu->MetaDataPtr[i];
+        }
+    } else {
+        TEST_ASSERT_NULL(pdu->MetaDataPtr);
+    }
+#else
+    TEST_ASSERT_NULL(pdu->MetaDataPtr);
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
     result = PduR_ComTransmit(id, pdu);
     return result;
 }
@@ -95,6 +120,14 @@ static void timeout(CbkHandleIdType handle)
     TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
     TEST_ASSERT_EQUAL_HEX16(0x412u, handle);
     ++timeouts;
+#if (COM_META_DATA_SUPPORT) == STD_ON
+    if (replace_stream) {
+        const uint8 next[4] = { 0x75u, 0u, 0u, 0u };
+        TEST_ASSERT_EQUAL_UINT8(E_OK,
+                                Com_TriggerIPDUSendWithMetaData(stream, next));
+        return;
+    }
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
     trigger(data);
 }
 
@@ -110,6 +143,9 @@ void setUp(void)
     successes = 0u;
     failures = 0u;
     timeouts = 0u;
+#if (COM_META_DATA_SUPPORT) == STD_ON
+    replace_stream = FALSE;
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
     TEST_ASSERT_EQUAL_INT(HOST_COMM_PREPARED,
                           host_comm_prepare(&device, NULL_PTR));
     TEST_ASSERT_TRUE(host_comm_start());
@@ -478,8 +514,174 @@ static void test_dynamic_length(void)
     TEST_ASSERT_EACH_EQUAL_HEX8(0u, &frame.Data[2], 3u);
 }
 
-int main(void)
+#if (COM_META_DATA_SUPPORT) == STD_ON
+/* TRG-16. The caller can reuse unaligned storage before the first tick.
+ * Even invalid high bits are ignored by the FdStream ID mask. Rejection
+ * retains the temporary selection while the payload shrinks on retry. */
+static void test_metadata_retry(void)
 {
+    const PduIdType id = PduRConf_PduRSrcPdu_FdStream;
+    const uint8 expected[4] = { 0xA5u, 0xFFu, 0xFFu, 0xFFu };
+    _Alignas(uint32) uint8 storage[5] = { 0u, 0xA5u, 0xFFu, 0xFFu, 0xFFu };
+    write_stream(63u, 0x51u);
+    set_mode(CANIF_TX_OFFLINE);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_TriggerIPDUSendWithMetaData(stream, &storage[1]));
+    storage[1] = 0x34u;
+    attempt(id, 64u, E_NOT_OK);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, submitted_id, sizeof(expected));
+    TEST_ASSERT_EQUAL_HEX8(0x51u, submitted[1]);
+    write_stream(4u, 0x52u);
+    set_mode(CANIF_ONLINE);
+#if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
+    attempt(id, 5u, E_OK);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, submitted_id, sizeof(expected));
+    complete(AOSAR_CAN_FD_FLAG | 0x4A5u, 5u);
+    TEST_ASSERT_EQUAL_HEX8(0x52u, frame.Data[1]);
+#else
+    idle(1u);
+#endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
+    trigger(stream);
+    attempt(id, 5u, E_OK);
+    complete(AOSAR_CAN_FD_FLAG | 0x423u, 5u);
+}
+
+/* TRG-16. An invalid request leaves the last accepted selection intact.
+ * Command takes all 32 bits, including FD. An ordinary MIXED event
+ * must return to its configured Classical CAN default. */
+static void test_metadata_selection(void)
+{
+    const PduIdType id = PduRConf_PduRSrcPdu_Command;
+    const uint8 classic[4] = { 0x56u, 0x03u, 0u, 0u };
+    const uint8 fd[4] = { 0x23u, 0x01u, 0u, 0x40u };
+    Com_IpduGroupStop(vehicle);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Com_TriggerIPDUSendWithMetaData(command, classic));
+    Com_IpduGroupStart(vehicle, FALSE);
+    idle(1u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_TriggerIPDUSendWithMetaData(command, classic));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSendWithMetaData(command, fd));
+#if (COM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Com_TriggerIPDUSendWithMetaData(command, NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_NOT_OK, Com_TriggerIPDUSendWithMetaData(COM_TX_IPDU_COUNT, classic));
+#endif /* (COM_DEV_ERROR_DETECT) == STD_OFF */
+    attempt(id, 3u, E_OK);
+    complete(AOSAR_CAN_FD_FLAG | 0x123u, 3u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_TriggerIPDUSendWithMetaData(command, classic));
+    trigger(command);
+    attempt(id, 3u, E_OK);
+    complete(0x421u, 3u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_TriggerIPDUSendWithMetaData(command, classic));
+    attempt(id, 3u, E_OK);
+    complete(0x356u, 3u);
+    write_byte(ComConf_ComSignal_CommandState, 2u);
+    attempt(id, 3u, E_OK);
+    complete(0x421u, 3u);
+}
+
+/* TRG-16. At T17 a timeout queues another trigger after the stream
+ * snapshot. Its selection belongs to T18 even when T17 is a retry. */
+static void test_metadata_snapshot(void)
+{
+    const uint8 first[4] = { 0x64u, 0u, 0u, 0u };
+    const PduIdType id = PduRConf_PduRSrcPdu_FdStream;
+    replace_stream = TRUE;
+    trigger(data);
+    attempt(PduRConf_PduRSrcPdu_FdData, 64u, E_OK);
+    idle(15u);
+    write_stream(8u, 0x24u);
+#if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_OFF
+    idle(1u);
+#endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_OFF */
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_TriggerIPDUSendWithMetaData(stream, first));
+#if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
+    attempt(id, 9u, E_NOT_OK);
+#endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
+    /* Free the shared mailbox without confirming the monitored I-PDU. */
+    TEST_ASSERT_TRUE(host_comm_bus_off());
+    TEST_ASSERT_TRUE(host_comm_recover_controller());
+    set_mode(CANIF_ONLINE);
+    attempt(id, 9u, E_OK);
+    TEST_ASSERT_EQUAL_UINT(1u, timeouts);
+    complete(AOSAR_CAN_FD_FLAG | 0x464u, 12u);
+    attempt(id, 9u, E_OK);
+    complete(AOSAR_CAN_FD_FLAG | 0x475u, 12u);
+}
+
+/* TRG-16. A fixed route consumes no metadata. An out-of-range standard
+ * identifier on a full-ID route cannot be accepted or confirmed inline. */
+static void test_metadata_format(void)
+{
+    const uint8 invalid[4] = { 0u, 0x08u, 0u, 0u };
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_TriggerIPDUSendWithMetaData(data, invalid));
+    expect_data();
+#if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
+    set_mode(CANIF_TX_OFFLINE_ACTIVE);
+#endif /* (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_TriggerIPDUSendWithMetaData(command, invalid));
+    attempt(PduRConf_PduRSrcPdu_Command, 3u, E_NOT_OK);
+    TEST_ASSERT_EQUAL_UINT(1u, successes);
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    set_mode(CANIF_ONLINE);
+    trigger(command);
+    attempt(PduRConf_PduRSrcPdu_Command, 3u, E_OK);
+    complete(0x421u, 3u);
+}
+
+#ifdef TEST_DEV_ERROR_DETECT
+/* TRG-16. The stop hook reports only outside the exclusive area. */
+static int metadata_stop(const char *mode)
+{
+    static const Det_HookType hooks[] = { &observe_stop };
+    const Det_ConfigType config = { hooks, 1u, NULL_PTR, 0u };
+    const uint8 value[4] = { 0u };
+    Det_Init(&config);
+    Det_Start();
+    if (strcmp(mode, "metadata-uninit") == 0) {
+        (void)Com_TriggerIPDUSendWithMetaData(command, value);
+        return 1;
+    }
+    Com_Init(NULL_PTR);
+    if (strcmp(mode, "metadata-id") == 0) {
+        (void)Com_TriggerIPDUSendWithMetaData(COM_TX_IPDU_COUNT, value);
+    } else if (strcmp(mode, "metadata-null") == 0) {
+        (void)Com_TriggerIPDUSendWithMetaData(command, NULL_PTR);
+    } else {
+        return 2;
+    }
+    return 1;
+}
+#endif /* defined(TEST_DEV_ERROR_DETECT) */
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+
+int main(int argc, char **argv)
+{
+    (void)argv;
+#if (COM_META_DATA_SUPPORT) == STD_OFF
+    if (argc == 2) {
+        return 77; /* No metadata service for the DET subprocess. */
+    }
+#elif defined(TEST_DEV_ERROR_DETECT)
+    if (argc == 2) {
+        return metadata_stop(argv[1]);
+    }
+#else
+    (void)argc;
+    /* Reject before reading caller storage or entering the Tx area. */
+    const uint8 value[4] = { 0u };
+    if ((Com_TriggerIPDUSendWithMetaData(command, value) != E_NOT_OK) ||
+        (host_schm_entry_count() != 0u)) {
+        return 1;
+    }
+#endif /* (COM_META_DATA_SUPPORT) == STD_OFF */
     UNITY_BEGIN();
     RUN_TEST(test_committed_image);
     RUN_TEST(test_periodic_phase);
@@ -498,5 +700,11 @@ int main(void)
 #endif /* (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
     RUN_TEST(test_expiry);
     RUN_TEST(test_dynamic_length);
+#if (COM_META_DATA_SUPPORT) == STD_ON
+    RUN_TEST(test_metadata_retry);
+    RUN_TEST(test_metadata_selection);
+    RUN_TEST(test_metadata_snapshot);
+    RUN_TEST(test_metadata_format);
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
     return UNITY_END();
 }
