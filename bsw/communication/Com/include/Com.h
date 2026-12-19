@@ -66,7 +66,7 @@ typedef enum
 /** @brief Opaque configuration type for the Com initialization interface. */
 typedef struct Com_ConfigType Com_ConfigType;
 
-#if COM_RX_ACK_CALLBACK_COUNT > 0u
+#if (COM_RX_ACK_CALLBACK_COUNT) > 0u
 /**
  * @brief Notify the application of a successful signal reception.
  * @param[in] ComUserCbkHandleId Configured user handle, including zero.
@@ -79,9 +79,9 @@ typedef void (*Com_RxAckCallbackType)(CbkHandleIdType ComUserCbkHandleId);
 /** @brief Application callbacks in ECU order. All entries must be bound. */
 extern const Com_RxAckCallbackType
     Com_RxAckCallbacks[COM_RX_ACK_CALLBACK_COUNT];
-#endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
+#endif /* (COM_RX_ACK_CALLBACK_COUNT) > 0u */
 
-#if COM_RX_INV_CALLBACK_COUNT > 0u
+#if (COM_RX_INV_CALLBACK_COUNT) > 0u
 /**
  * @brief Report an invalid reception without publishing the invalid value.
  * @param[in] ComUserCbkHandleId Configured user handle, including zero.
@@ -94,9 +94,9 @@ typedef void (*Com_RxInvCallbackType)(CbkHandleIdType ComUserCbkHandleId);
 /** @brief Application callbacks in ECU order. All entries must be bound. */
 extern const Com_RxInvCallbackType
     Com_RxInvCallbacks[COM_RX_INV_CALLBACK_COUNT];
-#endif /* COM_RX_INV_CALLBACK_COUNT > 0u */
+#endif /* (COM_RX_INV_CALLBACK_COUNT) > 0u */
 
-#if COM_RX_TIMEOUT_CALLBACK_COUNT > 0u
+#if (COM_RX_TIMEOUT_CALLBACK_COUNT) > 0u
 /**
  * @brief Observe a receive timeout after the configured data action.
  * @param[in] ComUserCbkHandleId User handle independent of the signal ID.
@@ -109,9 +109,9 @@ typedef void (*Com_RxTimeoutCallbackType)(CbkHandleIdType ComUserCbkHandleId);
 /** @brief Application functions in ECU order. All entries must be bound. */
 extern const Com_RxTimeoutCallbackType
     Com_RxTimeoutCallbacks[COM_RX_TIMEOUT_CALLBACK_COUNT];
-#endif /* COM_RX_TIMEOUT_CALLBACK_COUNT > 0u */
+#endif /* (COM_RX_TIMEOUT_CALLBACK_COUNT) > 0u */
 
-#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
+#if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
 /**
  * @brief Notify the application synchronously when a transmit deadline expires.
  * @param[in] ComUserCbkHandleId User handle of the affected signal. Zero is
@@ -126,7 +126,7 @@ typedef void (*Com_TxTimeoutCallbackType)(CbkHandleIdType ComUserCbkHandleId);
 /** @brief Application functions in ECU order. Every entry must be non-null. */
 extern const Com_TxTimeoutCallbackType
     Com_TxTimeoutCallbacks[COM_TX_TIMEOUT_CALLBACK_COUNT];
-#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
+#endif /* (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u */
 
 /**
  * @brief Load initial values and start only ungrouped I-PDUs.

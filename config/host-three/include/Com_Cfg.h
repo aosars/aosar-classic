@@ -39,22 +39,22 @@
 #define AOSAR_HOST_TX_NOTIFICATIONS STD_OFF
 #endif /* !defined(AOSAR_HOST_TX_NOTIFICATIONS) */
 
-#if AOSAR_HOST_TX_NOTIFICATIONS == STD_ON
+#if (AOSAR_HOST_TX_NOTIFICATIONS) == STD_ON
 /** @brief Application supplies the Command callback followed by FdByte. */
 #define COM_TX_TIMEOUT_CALLBACK_COUNT 2u
 #else
 #define COM_TX_TIMEOUT_CALLBACK_COUNT 0u
-#endif /* AOSAR_HOST_TX_NOTIFICATIONS == STD_ON */
+#endif /* (AOSAR_HOST_TX_NOTIFICATIONS) == STD_ON */
 
 /** @brief Optional application acknowledgement of accepted Rx signals. */
 #ifndef AOSAR_HOST_RX_ACK
 #define AOSAR_HOST_RX_ACK STD_OFF
 #endif /* !defined(AOSAR_HOST_RX_ACK) */
-#if AOSAR_HOST_RX_ACK == STD_ON
+#if (AOSAR_HOST_RX_ACK) == STD_ON
 #define COM_RX_ACK_CALLBACK_COUNT 1u
 #else
 #define COM_RX_ACK_CALLBACK_COUNT 0u
-#endif /* AOSAR_HOST_RX_ACK == STD_ON */
+#endif /* (AOSAR_HOST_RX_ACK) == STD_ON */
 
 /** @brief Optional reception filters for the host-three signal set. */
 #ifndef COM_RX_FILTER
@@ -66,22 +66,22 @@
 #ifndef AOSAR_HOST_RX_INV
 #define AOSAR_HOST_RX_INV STD_OFF
 #endif /* !defined(AOSAR_HOST_RX_INV) */
-#if AOSAR_HOST_RX_INV == STD_ON
+#if (AOSAR_HOST_RX_INV) == STD_ON
 #define COM_RX_INV_CALLBACK_COUNT 1u
 #else
 #define COM_RX_INV_CALLBACK_COUNT 0u
-#endif /* AOSAR_HOST_RX_INV == STD_ON */
+#endif /* (AOSAR_HOST_RX_INV) == STD_ON */
 
 /** @brief Receive intervals are in 10 ms host ticks. */
 #define COM_RX_DM STD_ON
 #ifndef AOSAR_HOST_RX_NOTIFICATIONS
 #define AOSAR_HOST_RX_NOTIFICATIONS STD_OFF
 #endif /* !defined(AOSAR_HOST_RX_NOTIFICATIONS) */
-#if AOSAR_HOST_RX_NOTIFICATIONS == STD_ON
+#if (AOSAR_HOST_RX_NOTIFICATIONS) == STD_ON
 #define COM_RX_TIMEOUT_CALLBACK_COUNT 1u
 #else
 #define COM_RX_TIMEOUT_CALLBACK_COUNT 0u
-#endif /* AOSAR_HOST_RX_NOTIFICATIONS == STD_ON */
+#endif /* (AOSAR_HOST_RX_NOTIFICATIONS) == STD_ON */
 #ifndef COM_RX_TIMEOUT_DEM
 #define COM_RX_TIMEOUT_DEM STD_OFF
 #endif /* !defined(COM_RX_TIMEOUT_DEM) */

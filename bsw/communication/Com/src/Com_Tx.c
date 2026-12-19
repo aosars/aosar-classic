@@ -59,7 +59,7 @@ static Com_TxDispatchType Com_TxBatch[COM_TX_IPDU_COUNT];
 #define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h" /* IWYU pragma: keep */
 
-#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
+#if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
 #define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h" /* IWYU pragma: keep */
 
@@ -67,7 +67,7 @@ static boolean Com_TxExpired[COM_TX_IPDU_COUNT];
 
 #define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h" /* IWYU pragma: keep */
-#endif                  /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
+#endif                  /* (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u */
 
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h" /* IWYU pragma: keep */
@@ -416,7 +416,7 @@ Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
     return E_OK;
 }
 
-#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
+#if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
 /* Notify every bound signal, including PENDING fields (SWS_Com_00304).
  * The user may write signals while handling the timeout. */
 static void Com_NotifyTxTimeout(const Com_IPduConfigType *layout)
@@ -433,7 +433,7 @@ static void Com_NotifyTxTimeout(const Com_IPduConfigType *layout)
         }
     }
 }
-#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
+#endif /* (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u */
 
 /**
  * @brief Advance the cyclic phase independently of postponed requests.
@@ -613,9 +613,9 @@ void Com_MainFunctionTx_Host(void)
         Com_TxDeadlineType *deadline = &Com_TxDeadlines[id];
 
         const boolean timeout = deadline->RemainingTicks == 1u;
-#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
+#if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
         Com_TxExpired[id] = timeout;
-#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
+#endif /* (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u */
         if (deadline->RemainingTicks != 0u) {
             --deadline->RemainingTicks;
         }
@@ -660,13 +660,13 @@ void Com_MainFunctionTx_Host(void)
     }
     SchM_Exit_Com_TxIPdu();
 
-#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
+#if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
     for (uint32 id = 0u; id < COM_TX_IPDU_COUNT; ++id) {
         if (Com_TxExpired[id]) {
             Com_NotifyTxTimeout(&Com_TxIPdus[id].Layout);
         }
     }
-#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
+#endif /* (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u */
     for (uint32 i = 0u; i < count; ++i) {
         Com_SubmitTxIPdu(&Com_TxBatch[i]);
     }

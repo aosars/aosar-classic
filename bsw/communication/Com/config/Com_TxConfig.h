@@ -250,14 +250,15 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
         const Com_TxTimeoutNotificationType *notification =
             signal->TimeoutNotification;
         if (notification != NULL_PTR) {
-#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
-            if ((ipdu->TimeoutTicks == 0u) || (notification->CallbackIndex >=
-                                               COM_TX_TIMEOUT_CALLBACK_COUNT)) {
+#if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
+            if ((ipdu->TimeoutTicks == 0u) ||
+                (notification->CallbackIndex >=
+                 (COM_TX_TIMEOUT_CALLBACK_COUNT))) {
                 return FALSE;
             }
 #else
             return FALSE;
-#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
+#endif /* (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u */
         }
         if (!Com_ReserveIPduSignal(&signal->Layout, layout->Length,
                                    layout->Length, &hasDynamic, occupied)) {

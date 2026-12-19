@@ -67,28 +67,28 @@ static inline boolean Com_CallbacksBound(const Com_CallbackType *callbacks,
  */
 static inline boolean Com_ValidateCallbacks(void)
 {
-#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
+#if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
     if (!Com_CallbacksBound(Com_TxTimeoutCallbacks,
                             COM_TX_TIMEOUT_CALLBACK_COUNT)) {
         return FALSE;
     }
-#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
-#if COM_RX_TIMEOUT_CALLBACK_COUNT > 0u
+#endif /* (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u */
+#if (COM_RX_TIMEOUT_CALLBACK_COUNT) > 0u
     if (!Com_CallbacksBound(Com_RxTimeoutCallbacks,
                             COM_RX_TIMEOUT_CALLBACK_COUNT)) {
         return FALSE;
     }
-#endif /* COM_RX_TIMEOUT_CALLBACK_COUNT > 0u */
-#if COM_RX_ACK_CALLBACK_COUNT > 0u
+#endif /* (COM_RX_TIMEOUT_CALLBACK_COUNT) > 0u */
+#if (COM_RX_ACK_CALLBACK_COUNT) > 0u
     if (!Com_CallbacksBound(Com_RxAckCallbacks, COM_RX_ACK_CALLBACK_COUNT)) {
         return FALSE;
     }
-#endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
-#if COM_RX_INV_CALLBACK_COUNT > 0u
+#endif /* (COM_RX_ACK_CALLBACK_COUNT) > 0u */
+#if (COM_RX_INV_CALLBACK_COUNT) > 0u
     if (!Com_CallbacksBound(Com_RxInvCallbacks, COM_RX_INV_CALLBACK_COUNT)) {
         return FALSE;
     }
-#endif /* COM_RX_INV_CALLBACK_COUNT > 0u */
+#endif /* (COM_RX_INV_CALLBACK_COUNT) > 0u */
     return TRUE;
 }
 #endif /* COM_HAS_CALLBACKS */

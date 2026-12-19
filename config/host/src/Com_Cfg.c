@@ -90,12 +90,12 @@ AOSAR_TABLE_CONST Com_SignalIdType AOSAR_TABLE(Com_TxSignalRefs,
     ComConf_ComSignal_LimitValue,
 };
 
-#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
+#if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
 /* Both Command signals share a callback but carry distinct user handles. */
 static const Com_TxTimeoutNotificationType Com_StateTimeout = { 0u, 0u };
 static const Com_TxTimeoutNotificationType Com_ByteTimeout = { 0u, 0xFFFFu };
 static const Com_TxTimeoutNotificationType Com_LimitTimeout = { 1u, 0x412u };
-#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
+#endif /* (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u */
 
 AOSAR_TABLE_CONST Com_TxSignalConfigType
     AOSAR_TABLE(Com_TxSignalConfigs, COM_TX_SIGNAL_COUNT) = {
@@ -106,9 +106,9 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
             .Type = COM_UINT8, .InitialValue = 1u,
         },
         .TransferProperty = COM_PENDING,
-#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
+#if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
         .TimeoutNotification = &Com_StateTimeout,
-#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
+#endif /* (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u */
     },
     AOSAR_AT(ComConf_ComSignal_CommandValue - COM_RX_SIGNAL_COUNT) {
         .Layout = {
@@ -125,9 +125,9 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
             .Type = COM_UINT8, .InitialValue = 0x7Eu,
         },
         .TransferProperty = COM_TRIGGERED,
-#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
+#if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
         .TimeoutNotification = &Com_ByteTimeout,
-#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
+#endif /* (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u */
     },
     AOSAR_AT(ComConf_ComSignal_LimitValue - COM_RX_SIGNAL_COUNT) {
         .Layout = {
@@ -136,9 +136,9 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
             .Type = COM_UINT16, .InitialValue = 0u,
         },
         .TransferProperty = COM_TRIGGERED,
-#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
+#if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
         .TimeoutNotification = &Com_LimitTimeout,
-#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
+#endif /* (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u */
     }
 };
 

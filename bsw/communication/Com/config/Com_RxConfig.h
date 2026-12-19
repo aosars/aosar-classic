@@ -59,14 +59,14 @@ _Static_assert((COM_RX_TIMEOUT_DEM) == STD_OFF, "Invalid COM_RX_TIMEOUT_DEM");
 #if ((COM_RX_DM) == STD_ON) && (COM_IPDU_GROUP_COUNT == 0u)
 #error "Reception monitoring requires at least one I-PDU group"
 #endif /* ((COM_RX_DM) == STD_ON) && (COM_IPDU_GROUP_COUNT == 0u) */
-#if ((COM_RX_DM) != STD_ON) && \
-    ((COM_RX_TIMEOUT_CALLBACK_COUNT > 0u) || ((COM_RX_TIMEOUT_DEM) == STD_ON))
+#if ((COM_RX_DM) != STD_ON) && (((COM_RX_TIMEOUT_CALLBACK_COUNT) > 0u) || \
+                                ((COM_RX_TIMEOUT_DEM) == STD_ON))
 #error "Receive timeout notifications require reception monitoring"
 #endif /* COM_RX_DM disabled with timeout reporting enabled */
 
-#if ((COM_RX_INVALID) != STD_ON) && (COM_RX_INV_CALLBACK_COUNT > 0u)
+#if ((COM_RX_INVALID) != STD_ON) && ((COM_RX_INV_CALLBACK_COUNT) > 0u)
 #error "Invalid notifications require receive invalid-value handling"
-#endif /* ((COM_RX_INVALID) != STD_ON) && (COM_RX_INV_CALLBACK_COUNT > 0u) */
+#endif /* ((COM_RX_INVALID) != STD_ON) && ((COM_RX_INV_CALLBACK_COUNT) > 0u) */
 
 /**
  * @brief ComIPduSignalProcessing for reception.
@@ -111,7 +111,7 @@ extern const Com_SignalGroupConfigType
 /** @brief Number of entries in each of the two signal tables. */
 extern const uint32 Com_RxSignalCount;
 
-#if COM_RX_ACK_CALLBACK_COUNT > 0u
+#if (COM_RX_ACK_CALLBACK_COUNT) > 0u
 /** @brief Optional COM_RX_ACK binding indexed by receive signal handle. */
 typedef struct
 {
@@ -121,7 +121,7 @@ typedef struct
 } Com_RxAckConfigType;
 
 extern const Com_RxAckConfigType Com_RxAcks[COM_RX_SIGNAL_COUNT];
-#endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
+#endif /* (COM_RX_ACK_CALLBACK_COUNT) > 0u */
 
 #if (COM_RX_FILTER) == STD_ON
 typedef Com_FilterType Com_RxFilterType;
@@ -153,10 +153,10 @@ typedef struct
 {
     Com_SignalValueType InvalidValue; /**< Scalar bits marking invalid data. */
     Com_RxInvalidActionType Action;   /**< Policy on invalid data. */
-#if COM_RX_INV_CALLBACK_COUNT > 0u
+#if (COM_RX_INV_CALLBACK_COUNT) > 0u
     uint16 CallbackIndex;   /**< Index in the callback table. */
     CbkHandleIdType Handle; /**< User callback ID, including zero. */
-#endif                      /* COM_RX_INV_CALLBACK_COUNT > 0u */
+#endif                      /* (COM_RX_INV_CALLBACK_COUNT) > 0u */
 } Com_RxInvalidConfigType;
 
 extern const Com_RxInvalidConfigType Com_RxInvalid[COM_RX_SIGNAL_COUNT];
@@ -172,11 +172,11 @@ static inline boolean Com_ValidateRxInvalid(Com_SignalIdType id)
     if (!Com_InvalidValueFits(&Com_RxSignalConfigs[id], config->InvalidValue)) {
         return FALSE;
     }
-#if COM_RX_INV_CALLBACK_COUNT > 0u
+#if (COM_RX_INV_CALLBACK_COUNT) > 0u
     if (config->Action == COM_INVALID_NOTIFY) {
-        return config->CallbackIndex < COM_RX_INV_CALLBACK_COUNT;
+        return config->CallbackIndex < (COM_RX_INV_CALLBACK_COUNT);
     }
-#endif /* COM_RX_INV_CALLBACK_COUNT > 0u */
+#endif /* (COM_RX_INV_CALLBACK_COUNT) > 0u */
     return config->Action == COM_INVALID_REPLACE;
 }
 #endif /* !defined(AOSAR_COUNT_ROWS) */
@@ -202,11 +202,11 @@ typedef struct
 #if (COM_RX_TIMEOUT_DEM) == STD_ON
     uint16 TimeoutEvent; /**< COM_E_TIMEOUT event. Zero omits the binding. */
 #endif                   /* (COM_RX_TIMEOUT_DEM) == STD_ON */
-#if COM_RX_TIMEOUT_CALLBACK_COUNT > 0u
+#if (COM_RX_TIMEOUT_CALLBACK_COUNT) > 0u
     uint16 CallbackIndex;   /**< Index in the callback table. */
     CbkHandleIdType Handle; /**< Application handle, including zero. */
     boolean Notify;         /**< Enable the configured callback. */
-#endif                      /* COM_RX_TIMEOUT_CALLBACK_COUNT > 0u */
+#endif                      /* (COM_RX_TIMEOUT_CALLBACK_COUNT) > 0u */
     boolean HasUpdateBit;   /**< Use UpdateBitPosition for this signal. */
 } Com_RxPolicyType;
 
@@ -241,13 +241,13 @@ Com_ValidateRxPolicy(Com_SignalIdType id, PduLengthType length, uint8 *occupied)
             return FALSE;
         }
     }
-#if COM_RX_TIMEOUT_CALLBACK_COUNT > 0u
+#if (COM_RX_TIMEOUT_CALLBACK_COUNT) > 0u
     if (policy->Notify &&
         ((policy->TimeoutTicks == 0u) ||
-         (policy->CallbackIndex >= COM_RX_TIMEOUT_CALLBACK_COUNT))) {
+         (policy->CallbackIndex >= (COM_RX_TIMEOUT_CALLBACK_COUNT)))) {
         return FALSE;
     }
-#endif /* COM_RX_TIMEOUT_CALLBACK_COUNT > 0u */
+#endif /* (COM_RX_TIMEOUT_CALLBACK_COUNT) > 0u */
 #if (COM_RX_TIMEOUT_DEM) == STD_ON
     if ((policy->TimeoutEvent != 0u) && (policy->TimeoutTicks == 0u)) {
         return FALSE;
@@ -330,11 +330,11 @@ static inline boolean Com_ValidateRxMembers(const Com_IPduConfigType *ipdu,
                 return FALSE;
             }
 #endif /* (COM_RX_INVALID) == STD_ON */
-#if COM_RX_ACK_CALLBACK_COUNT > 0u
+#if (COM_RX_ACK_CALLBACK_COUNT) > 0u
             if (Com_RxAcks[id].Notify) {
                 return FALSE;
             }
-#endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
+#endif /* (COM_RX_ACK_CALLBACK_COUNT) > 0u */
         }
         if (!Com_ValidateArrayLayout(group, (g + 1u) <= COM_RX_SHADOW_COUNT,
                                      bits, occupied, ipdu->Length)) {
@@ -429,12 +429,12 @@ static inline boolean Com_ValidateRxIPdu(const Com_RxIPduConfigType *config,
         }
         monitored = monitored || (Com_RxPolicies[id].TimeoutTicks != 0u);
 #endif /* (COM_RX_DM) == STD_ON */
-#if COM_RX_ACK_CALLBACK_COUNT > 0u
+#if (COM_RX_ACK_CALLBACK_COUNT) > 0u
         if (Com_RxAcks[id].Notify &&
-            (Com_RxAcks[id].CallbackIndex >= COM_RX_ACK_CALLBACK_COUNT)) {
+            (Com_RxAcks[id].CallbackIndex >= (COM_RX_ACK_CALLBACK_COUNT))) {
             return FALSE;
         }
-#endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
+#endif /* (COM_RX_ACK_CALLBACK_COUNT) > 0u */
         const uint32 bytes =
             Com_RxStorageBytes(ipdu->FirstRef + i, config->SignalProcessing);
         if (bytes > (COM_RX_ARRAY_BYTES - state->ArrayBytes)) {
