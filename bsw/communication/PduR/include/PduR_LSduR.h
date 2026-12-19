@@ -32,7 +32,7 @@
  */
 void PduR_LSduRRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
 
-#if PDUR_TX_ROUTE_COUNT > 0u
+#if (PDUR_TX_ROUTE_COUNT) > 0u
 /**
  * @brief Map a confirmation from LSduR to Com and preserve its result.
  *
@@ -44,6 +44,6 @@ void PduR_LSduRRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
  * @see SWS_PduR_00365
  */
 void PduR_LSduRTxConfirmation(PduIdType TxPduId, Std_ReturnType result);
-#endif /* PDUR_TX_ROUTE_COUNT > 0u */
+#endif /* (PDUR_TX_ROUTE_COUNT) > 0u */
 
 #endif /* PDUR_LSDUR_H */

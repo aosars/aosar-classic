@@ -13,21 +13,21 @@
 #include "CanIf_TxConfig.h"
 #include "Com_Cfg.h"
 #include "Com_Config.h"
-#if COM_IPDU_GROUP_COUNT > 0u
+#if (COM_IPDU_GROUP_COUNT) > 0u
 #include "Com_GroupConfig.h"
-#endif /* COM_IPDU_GROUP_COUNT > 0u */
+#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
 #include "Com_RxConfig.h"
 #include "Com_TxConfig.h"
 #include "ComStack_Types.h"
 #include "LSduR_Cfg.h"
 #include "LSduR_RxConfig.h"
-#if LSDUR_NM_ROUTE_COUNT > 0u
+#if (LSDUR_NM_ROUTE_COUNT) > 0u
 #include "Can_GeneralTypes.h"
 #include "LSduR_NmConfig.h"
 #include "Nm_Config.h"
 #include "Nm_Cfg.h"
 #include "NmStack_Types.h"
-#endif /* LSDUR_NM_ROUTE_COUNT > 0u */
+#endif /* (LSDUR_NM_ROUTE_COUNT) > 0u */
 #include "LSduR_TxConfig.h"
 #include "PduR_Cfg.h"
 #include "PduR_RxConfig.h"
@@ -37,24 +37,25 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#if LSDUR_NM_ROUTE_COUNT > 0u
-_Static_assert(NM_CHANNEL_COUNT == LSDUR_NM_ROUTE_COUNT &&
-                   NM_CHANNEL_COUNT <= 256u,
+#if (LSDUR_NM_ROUTE_COUNT) > 0u
+_Static_assert(((NM_CHANNEL_COUNT) == (LSDUR_NM_ROUTE_COUNT)) &&
+                   ((NM_CHANNEL_COUNT) <= 256u),
                "Each network needs one direct LSduR path");
 
 static boolean valid_nm_path(uint32 id, const CanIf_RxPduConfigType *filter)
 {
     const Nm_ChannelConfigType *cfg = &Nm_Channels[id];
     const LSduR_NmRouteType *route = &LSduR_NmRoutes[id];
-    if (route->CanIfTxId >= CANIF_TX_PDU_COUNT || route->Bus != cfg->Bus ||
-        filter->Match != CANIF_RX_EXACT || filter->MinLength != 8u ||
-        (filter->CanId & AOSAR_CAN_FD_FLAG) != 0u) {
+    if ((route->CanIfTxId >= (CANIF_TX_PDU_COUNT)) ||
+        (route->Bus != cfg->Bus) || (filter->Match != CANIF_RX_EXACT) ||
+        (filter->MinLength != 8u) ||
+        ((filter->CanId & AOSAR_CAN_FD_FLAG) != 0u)) {
         return FALSE;
     }
     const CanIf_TxPduConfigType *frame = &CanIf_TxPdus[route->CanIfTxId];
-    if (!CanIf_IsValidTxPdu(frame) || frame->Length != 8u ||
-        (frame->CanId & AOSAR_CAN_FD_FLAG) != 0u ||
-        frame->ConfirmationId != LSDUR_TX_ROUTE_COUNT + id) {
+    if (!CanIf_IsValidTxPdu(frame) || (frame->Length != 8u) ||
+        ((frame->CanId & AOSAR_CAN_FD_FLAG) != 0u) ||
+        (frame->ConfirmationId != ((LSDUR_TX_ROUTE_COUNT) + id))) {
         return FALSE;
     }
     for (uint32 prior = 0u; prior < id; ++prior) {
@@ -67,26 +68,27 @@ static boolean valid_nm_path(uint32 id, const CanIf_RxPduConfigType *filter)
             ((frame->CanId & 0xFFu) == cfg->NodeId &&
              (filter->CanId & 0xFFu) == cfg->Timing.Osek.PeerId));
 }
-#endif /* LSDUR_NM_ROUTE_COUNT > 0u */
+#endif /* (LSDUR_NM_ROUTE_COUNT) > 0u */
 
 static int check_rx(void)
 {
     Com_RxLayoutStateType state = { 0 };
 
-    if (CanIf_RxPduCount != CANIF_RX_PDU_COUNT ||
-        LSduR_RxDestinationCount != LSDUR_RX_ROUTE_COUNT ||
-        PduR_RxDestinationCount != PDUR_RX_ROUTE_COUNT ||
-        Com_RxIPduCount != COM_RX_IPDU_COUNT ||
-        Com_RxSignalCount != COM_RX_SIGNAL_COUNT) {
+    if ((CanIf_RxPduCount != (CANIF_RX_PDU_COUNT)) ||
+        (LSduR_RxDestinationCount != (LSDUR_RX_ROUTE_COUNT)) ||
+        (PduR_RxDestinationCount != (PDUR_RX_ROUTE_COUNT)) ||
+        (Com_RxIPduCount != (COM_RX_IPDU_COUNT)) ||
+        (Com_RxSignalCount != (COM_RX_SIGNAL_COUNT))) {
         fputs("Receive table counts disagree with ECU headers\n", stderr);
         return EXIT_FAILURE;
     }
 
     /* This ECU profile covers every receive handle exactly once.
      * The modules only validate their own outgoing references. */
-    if (CanIf_RxPduCount != LSduR_RxDestinationCount + LSDUR_NM_ROUTE_COUNT ||
-        LSduR_RxDestinationCount != PduR_RxDestinationCount ||
-        PduR_RxDestinationCount != Com_RxIPduCount) {
+    if ((CanIf_RxPduCount !=
+         (LSduR_RxDestinationCount + (LSDUR_NM_ROUTE_COUNT))) ||
+        (LSduR_RxDestinationCount != PduR_RxDestinationCount) ||
+        (PduR_RxDestinationCount != Com_RxIPduCount)) {
         fputs("Incomplete one-to-one host receive paths\n", stderr);
         return EXIT_FAILURE;
     }
@@ -100,7 +102,7 @@ static int check_rx(void)
             return EXIT_FAILURE;
         }
 
-        if (input >= LSduR_RxDestinationCount + LSDUR_NM_ROUTE_COUNT) {
+        if (input >= (LSduR_RxDestinationCount + (LSDUR_NM_ROUTE_COUNT))) {
             fprintf(stderr, "CanIf filter %u references LSduR input %u\n",
                     (unsigned)index, (unsigned)input);
             return EXIT_FAILURE;
@@ -115,7 +117,7 @@ static int check_rx(void)
             return EXIT_FAILURE;
         }
 
-#if LSDUR_NM_ROUTE_COUNT > 0u
+#if (LSDUR_NM_ROUTE_COUNT) > 0u
         if (input >= LSduR_RxDestinationCount) {
             if (!valid_nm_path(input - LSduR_RxDestinationCount, filter)) {
                 fprintf(stderr, "Invalid NM path at filter %u\n",
@@ -124,7 +126,7 @@ static int check_rx(void)
             }
             continue;
         }
-#endif /* LSDUR_NM_ROUTE_COUNT > 0u */
+#endif /* (LSDUR_NM_ROUTE_COUNT) > 0u */
         const PduIdType route = LSduR_RxDestinations[input];
         if (route >= PduR_RxDestinationCount) {
             fprintf(stderr, "Invalid LSduR route %u\n", (unsigned)input);
@@ -160,23 +162,24 @@ static int check_rx(void)
 }
 
 /* A receive-only ECU may omit all transmit tables. */
-#if (COM_TX_IPDU_COUNT > 0u) || (COM_TX_SIGNAL_COUNT > 0u) || \
-    (PDUR_TX_ROUTE_COUNT > 0u) || (LSDUR_TX_ROUTE_COUNT > 0u) || \
-    (CANIF_TX_PDU_COUNT > 0u) || ((COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u)
+#if ((COM_TX_IPDU_COUNT) > 0u) || ((COM_TX_SIGNAL_COUNT) > 0u) || \
+    ((PDUR_TX_ROUTE_COUNT) > 0u) || ((LSDUR_TX_ROUTE_COUNT) > 0u) || \
+    ((CANIF_TX_PDU_COUNT) > 0u) || ((COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u)
 
-_Static_assert(COM_TX_IPDU_COUNT > 0u &&
-                   COM_TX_IPDU_COUNT <= COM_TX_SIGNAL_COUNT &&
-                   COM_TX_IPDU_COUNT == PDUR_TX_ROUTE_COUNT &&
-                   PDUR_TX_ROUTE_COUNT == LSDUR_TX_ROUTE_COUNT &&
-                   LSDUR_TX_ROUTE_COUNT + LSDUR_NM_ROUTE_COUNT ==
-                       CANIF_TX_PDU_COUNT,
+_Static_assert(((COM_TX_IPDU_COUNT) > 0u) &&
+                   ((COM_TX_IPDU_COUNT) <= (COM_TX_SIGNAL_COUNT)) &&
+                   ((COM_TX_IPDU_COUNT) == (PDUR_TX_ROUTE_COUNT)) &&
+                   ((PDUR_TX_ROUTE_COUNT) == (LSDUR_TX_ROUTE_COUNT)) &&
+                   (((LSDUR_TX_ROUTE_COUNT) + (LSDUR_NM_ROUTE_COUNT)) ==
+                    (CANIF_TX_PDU_COUNT)),
                "Incomplete one-to-one host transmit paths");
 /* With one HTH, 255 HRHs would require the extended hardware range
  * (SWS_Can_00429). */
-_Static_assert(CANIF_HTH == CANIF_HRH_COUNT && CANIF_HRH_COUNT < 255u,
+_Static_assert(((CANIF_HTH) == (CANIF_HRH_COUNT)) && ((CANIF_HRH_COUNT) < 255u),
                "The host needs one HTH after the HRHs in the standard range");
-_Static_assert(COM_RX_SIGNAL_COUNT < 65536u && COM_TX_SIGNAL_COUNT > 0u &&
-                   COM_TX_SIGNAL_COUNT <= 65536u - COM_RX_SIGNAL_COUNT,
+_Static_assert(((COM_RX_SIGNAL_COUNT) < 65536u) &&
+                   ((COM_TX_SIGNAL_COUNT) > 0u) &&
+                   ((COM_TX_SIGNAL_COUNT) <= (65536u - (COM_RX_SIGNAL_COUNT))),
                "Com signal handles must fit Com_SignalIdType");
 
 /* Estimate the event sequence without bus latency or confirmation delays.
@@ -218,34 +221,34 @@ static boolean valid_tx_route(uint32 id)
     for (uint32 i = 0u; i < ipdu->Layout.SignalCount; ++i) {
         const uint32 signalId = Com_TxSignalRefs[ipdu->Layout.FirstRef + i];
         const Com_SignalConfigType *field =
-            &Com_TxSignalConfigs[signalId - COM_RX_SIGNAL_COUNT].Layout;
+            &Com_TxSignalConfigs[signalId - (COM_RX_SIGNAL_COUNT)].Layout;
         if (field->Type == COM_UINT8_DYN && field->BitPosition == 0u) {
             return FALSE;
         }
     }
-    if (ipdu->PduRId >= PDUR_TX_ROUTE_COUNT) {
+    if (ipdu->PduRId >= (PDUR_TX_ROUTE_COUNT)) {
         return FALSE;
     }
     const PduIdType source = PduR_TxDestinations[ipdu->PduRId];
-    if (source >= LSDUR_TX_ROUTE_COUNT) {
+    if (source >= (LSDUR_TX_ROUTE_COUNT)) {
         return FALSE;
     }
     const PduIdType txId = LSduR_TxDestinations[source];
-    if (txId >= CANIF_TX_PDU_COUNT) {
+    if (txId >= (CANIF_TX_PDU_COUNT)) {
         return FALSE;
     }
     const CanIf_TxPduConfigType *frame = &CanIf_TxPdus[txId];
     if (!CanIf_IsValidTxPdu(frame) || frame->Length != ipdu->Layout.Length ||
-        frame->ConfirmationId >= LSDUR_TX_ROUTE_COUNT) {
+        frame->ConfirmationId >= (LSDUR_TX_ROUTE_COUNT)) {
         return FALSE;
     }
 
     /* A round trip for every I-PDU also excludes merged host routes. */
     const PduIdType callback = LSduR_TxConfirmations[frame->ConfirmationId];
-    return callback < PDUR_TX_ROUTE_COUNT &&
-           PduR_TxConfirmations[callback] == id;
+    return (callback < (PDUR_TX_ROUTE_COUNT)) &&
+           (PduR_TxConfirmations[callback] == id);
 }
-#endif /* Tx configuration present in the receive-only ECU */
+#endif /* Any transmit table or callback configured */
 
 int main(void)
 {
@@ -260,19 +263,19 @@ int main(void)
         fputs("Invalid CanSM host binding\n", stderr);
         return EXIT_FAILURE;
     }
-#if COM_IPDU_GROUP_COUNT > 0u
+#if (COM_IPDU_GROUP_COUNT) > 0u
     if (!Com_ValidateGroups()) {
         fputs("Invalid Com I-PDU group membership\n", stderr);
         return EXIT_FAILURE;
     }
-#endif /* COM_IPDU_GROUP_COUNT > 0u */
+#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
     if (check_rx() != EXIT_SUCCESS) {
         return EXIT_FAILURE;
     }
-#if COM_TX_IPDU_COUNT > 0u
+#if (COM_TX_IPDU_COUNT) > 0u
     boolean assigned[COM_TX_SIGNAL_COUNT] = { FALSE };
 
-    for (uint32 id = 0u; id < COM_TX_IPDU_COUNT; ++id) {
+    for (uint32 id = 0u; id < (COM_TX_IPDU_COUNT); ++id) {
         const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[id];
 
         if (!Com_ValidateTxIPdu(ipdu, assigned)) {
@@ -288,13 +291,13 @@ int main(void)
             return EXIT_FAILURE;
         }
     }
-    for (uint32 i = 0u; i < COM_TX_SIGNAL_COUNT; ++i) {
+    for (uint32 i = 0u; i < (COM_TX_SIGNAL_COUNT); ++i) {
         if (!assigned[i]) {
             fprintf(stderr, "Unassigned Com Tx signal %u\n",
-                    (unsigned)(COM_RX_SIGNAL_COUNT + i));
+                    (unsigned)((COM_RX_SIGNAL_COUNT) + i));
             return EXIT_FAILURE;
         }
     }
-#endif /* COM_TX_IPDU_COUNT > 0u */
+#endif /* (COM_TX_IPDU_COUNT) > 0u */
     return EXIT_SUCCESS;
 }

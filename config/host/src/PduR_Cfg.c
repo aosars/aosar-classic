@@ -27,7 +27,7 @@ _Static_assert(AOSAR_ROUTES_COMPLETE(PDUR_RX_DESTINATIONS, PDUR_RX_ROUTE_COUNT),
                "Incomplete PduR_RxDestinations");
 const uint32 PduR_RxDestinationCount = PDUR_RX_ROUTE_COUNT;
 
-#if PDUR_TX_ROUTE_COUNT > 0u
+#if (PDUR_TX_ROUTE_COUNT) > 0u
 #define PDUR_TX_DESTINATIONS(ROW) \
     ROW(PduRConf_PduRSrcPdu_Command, LSduRConf_LSduRPathSourcePdu_Command) \
     ROW(PduRConf_PduRSrcPdu_Limit, LSduRConf_LSduRPathSourcePdu_Limit)
@@ -49,4 +49,4 @@ _Static_assert(AOSAR_ROUTES_COMPLETE(PDUR_TX_DESTINATIONS, PDUR_TX_ROUTE_COUNT),
 _Static_assert(AOSAR_ROUTES_COMPLETE(PDUR_TX_CONFIRMATIONS,
                                      PDUR_TX_ROUTE_COUNT),
                "Incomplete PduR_TxConfirmations");
-#endif /* PDUR_TX_ROUTE_COUNT > 0u */
+#endif /* (PDUR_TX_ROUTE_COUNT) > 0u */

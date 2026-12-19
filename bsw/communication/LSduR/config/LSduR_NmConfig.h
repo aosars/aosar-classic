@@ -20,9 +20,9 @@ typedef struct
     PduIdType CanIfTxId; /**< CanIf transmit PDU handle. */
 } LSduR_NmRouteType;
 
-#if LSDUR_NM_ROUTE_COUNT > 0u
+#if (LSDUR_NM_ROUTE_COUNT) > 0u
 /** @brief Order also selects the receive and confirmation callbacks. */
 extern const LSduR_NmRouteType LSduR_NmRoutes[LSDUR_NM_ROUTE_COUNT];
-#endif /* LSDUR_NM_ROUTE_COUNT > 0u */
+#endif /* (LSDUR_NM_ROUTE_COUNT) > 0u */
 
 #endif /* LSDUR_NMCONFIG_H */

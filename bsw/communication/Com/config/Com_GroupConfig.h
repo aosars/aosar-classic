@@ -11,7 +11,7 @@
 
 #include "Com_Cfg.h"
 
-#if COM_IPDU_GROUP_COUNT > 0u
+#if (COM_IPDU_GROUP_COUNT) > 0u
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 
@@ -40,7 +40,8 @@ extern const Com_IpduGroupConfigType Com_IpduGroups[COM_IPDU_GROUP_COUNT];
 /** @brief Each group selects the direction for its member handles. */
 extern const PduIdType Com_IpduGroupMembers[COM_IPDU_GROUP_REF_COUNT];
 
-_Static_assert(COM_IPDU_GROUP_COUNT <= 65536u, "Group handles must fit uint16");
+_Static_assert((COM_IPDU_GROUP_COUNT) <= 65536u,
+               "Group handles must fit uint16");
 
 /**
  * @brief Validate membership before accessing any directional I-PDU.
@@ -49,14 +50,14 @@ _Static_assert(COM_IPDU_GROUP_COUNT <= 65536u, "Group handles must fit uint16");
  */
 static inline boolean Com_ValidateGroups(void)
 {
-    for (uint32 id = 0u; id < COM_IPDU_GROUP_COUNT; ++id) {
+    for (uint32 id = 0u; id < (COM_IPDU_GROUP_COUNT); ++id) {
         const Com_IpduGroupConfigType *group = &Com_IpduGroups[id];
         if (((group->Direction != COM_GROUP_RX) &&
              (group->Direction != COM_GROUP_TX)) ||
             (group->MemberCount == 0u) ||
-            (group->FirstRef >= COM_IPDU_GROUP_REF_COUNT) ||
+            (group->FirstRef >= (COM_IPDU_GROUP_REF_COUNT)) ||
             (group->MemberCount >
-             (COM_IPDU_GROUP_REF_COUNT - group->FirstRef))) {
+             ((COM_IPDU_GROUP_REF_COUNT)-group->FirstRef))) {
             return FALSE;
         }
         uint32 limit = COM_RX_IPDU_COUNT;
@@ -78,6 +79,6 @@ static inline boolean Com_ValidateGroups(void)
     return TRUE;
 }
 #endif /* !defined(AOSAR_COUNT_ROWS) */
-#endif /* COM_IPDU_GROUP_COUNT > 0u */
+#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
 
 #endif /* COM_GROUPCONFIG_H */

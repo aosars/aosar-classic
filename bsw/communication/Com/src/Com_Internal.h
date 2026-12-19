@@ -135,12 +135,12 @@ static inline void Com_StoreFloatBits(Com_SignalType type,
     }
 }
 
-#if COM_IPDU_GROUP_COUNT > 0u
+#if (COM_IPDU_GROUP_COUNT) > 0u
 /** @brief Apply one membership change while holding RxSignal. */
 void Com_SetRxGroupMember(PduIdType id, boolean start, boolean initialize);
 
 extern uint32 Com_RxActiveGroups[COM_RX_IPDU_COUNT];
-#endif /* COM_IPDU_GROUP_COUNT > 0u */
+#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
 
 /** @brief Validate receive tables and initialize signals and deadlines. */
 boolean Com_InitRx(void);
@@ -154,7 +154,7 @@ void Com_SetGroupDM(uint32 groupId, boolean enabled);
 Com_SignalValueType Com_UnpackSignal(const Com_SignalConfigType *signal,
                                      const uint8 *data);
 
-#if (COM_TX_IPDU_COUNT > 0u) || (COM_RX_SIGNAL_GROUP_COUNT > 0u)
+#if ((COM_TX_IPDU_COUNT) > 0u) || ((COM_RX_SIGNAL_GROUP_COUNT) > 0u)
 /** @brief One packed I-PDU or group shadow in wire layout. */
 typedef struct
 {
@@ -202,9 +202,9 @@ static inline void Com_PackSignal(const Com_SignalConfigType *signal,
  */
 void Com_WriteField(Com_ImageType *image, const Com_SignalConfigType *signal,
                     Com_SignalValueType scalar, Com_ArrayValueType array);
-#endif /* (COM_TX_IPDU_COUNT > 0u) || (COM_RX_SIGNAL_GROUP_COUNT > 0u) */
+#endif /* ((COM_TX_IPDU_COUNT) > 0u) || ((COM_RX_SIGNAL_GROUP_COUNT) > 0u) */
 
-#if COM_TX_IPDU_COUNT > 0u
+#if (COM_TX_IPDU_COUNT) > 0u
 /** @brief Sources that can share one transmission of the same I-PDU. */
 typedef uint8 Com_TxRequestType;
 #define COM_TX_REQUEST_NONE       0x00u
@@ -247,9 +247,9 @@ typedef struct
     Com_TxSequenceType Sequence;      /**< Event sequence and pending credit. */
     uint32 CycleTicks; /**< Ticks until the next cyclic request. */
     uint32 DelayTicks; /**< Remaining MDT shared across mode selections. */
-#if COM_IPDU_GROUP_COUNT > 0u
+#if (COM_IPDU_GROUP_COUNT) > 0u
     uint32 ActiveGroups; /**< Ungrouped I-PDUs keep one permanent owner. */
-#endif                   /* COM_IPDU_GROUP_COUNT > 0u */
+#endif                   /* (COM_IPDU_GROUP_COUNT) > 0u */
     Com_TxRequestType PendingRequests;   /**< Sources awaiting a snapshot. */
     Com_TxRequestType ScheduledRequests; /**< Revocable sources in this tick. */
     boolean CycleStarted; /**< First cyclic attempt established the phase. */
@@ -259,7 +259,7 @@ typedef struct
 
 extern Com_TxBufferType Com_TxBuffers[COM_TX_IPDU_COUNT];
 
-#if COM_IPDU_GROUP_COUNT > 0u
+#if (COM_IPDU_GROUP_COUNT) > 0u
 /**
  * @brief Check transmit eligibility under TxIPdu or during initialization.
  * @param[in] buffer Non-null Com-owned transmit buffer with initialized
@@ -271,7 +271,7 @@ static inline boolean Com_TxActive(const Com_TxBufferType *buffer)
 {
     return buffer->ActiveGroups != 0u;
 }
-#endif /* COM_IPDU_GROUP_COUNT > 0u */
+#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
 
 static inline boolean Com_NoneOnly(const Com_TxIPduConfigType *ipdu)
 {
@@ -346,13 +346,13 @@ static inline void Com_EndTxSequence(Com_TxBufferType *buffer,
 /** @brief Built at startup and indexed by the local transmit signal index. */
 extern PduIdType Com_TxOwners[COM_TX_SIGNAL_COUNT];
 
-#if COM_TX_SIGNAL_GROUP_COUNT > 0u
+#if (COM_TX_SIGNAL_GROUP_COUNT) > 0u
 /** @brief One-based shadow index per local Tx signal. Zero is standalone. */
 extern uint16 Com_TxGroupOf[COM_TX_SIGNAL_COUNT];
-#endif /* COM_TX_SIGNAL_GROUP_COUNT > 0u */
-#if COM_TX_SHADOW_COUNT > 0u
+#endif /* (COM_TX_SIGNAL_GROUP_COUNT) > 0u */
+#if (COM_TX_SHADOW_COUNT) > 0u
 extern Com_ImageType Com_TxShadows[COM_TX_SHADOW_COUNT];
-#endif /* COM_TX_SHADOW_COUNT > 0u */
+#endif /* (COM_TX_SHADOW_COUNT) > 0u */
 
 /**
  * @brief Clear the update bits of a validated transmit I-PDU.
@@ -360,6 +360,6 @@ extern Com_ImageType Com_TxShadows[COM_TX_SHADOW_COUNT];
  */
 void Com_ClearTxUpdateBits(PduIdType id);
 
-#endif /* COM_TX_IPDU_COUNT > 0u */
+#endif /* (COM_TX_IPDU_COUNT) > 0u */
 
 #endif /* COM_INTERNAL_H */

@@ -64,7 +64,7 @@ host_comm_result host_comm_prepare(host_can_device *device,
     Det_Init(det);
     Det_Start();
     if (device == NULL_PTR || device->controller != CANIF_CONTROLLER_ID ||
-        device->hrh_count != CANIF_HRH_COUNT) {
+        device->hrh_count != (CANIF_HRH_COUNT)) {
         Det_Init(NULL_PTR);
         return HOST_COMM_BAD_CONFIG;
     }
@@ -256,17 +256,17 @@ uint8 host_rx_read(Com_SignalIdType signal, uint64 *value)
         return COM_SERVICE_NOT_AVAILABLE;
     }
 
-#if COM_RX_SIGNAL_GROUP_COUNT > COM_RX_SHADOW_COUNT
+#if (COM_RX_SIGNAL_GROUP_COUNT) > (COM_RX_SHADOW_COUNT)
     /* Array members have no scalar read service. Reject them before Det
      * or a stopped-read status can be mistaken for a valid sample. */
     for (uint32 ref = 0u; ref < Com_RxSignalCount; ++ref) {
         if (Com_RxSignalRefs[ref] == signal &&
             Com_GroupForRef(Com_RxSignalGroups, COM_RX_SIGNAL_GROUP_COUNT,
-                            ref) > COM_RX_SHADOW_COUNT) {
+                            ref) > (COM_RX_SHADOW_COUNT)) {
             return COM_SERVICE_NOT_AVAILABLE;
         }
     }
-#endif /* COM_RX_SIGNAL_GROUP_COUNT > COM_RX_SHADOW_COUNT */
+#endif /* (COM_RX_SIGNAL_GROUP_COUNT) > (COM_RX_SHADOW_COUNT) */
     /* A valid stopped read supplies data with an unavailable status. */
     uint8 result;
     fixture.busy = TRUE;

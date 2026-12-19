@@ -9,7 +9,7 @@
 #include "Com.h"
 #include "Com_Cfg.h"
 
-#if COM_TX_IPDU_COUNT > 0u
+#if (COM_TX_IPDU_COUNT) > 0u
 #include "Com_Config.h"
 #include "Com_Filter.h"
 #include "Com_Internal.h"
@@ -126,12 +126,12 @@ static void Com_ApplyTxMode(PduIdType id, const Com_TxModeConfigType *mode,
     buffer->ScheduledRequests = COM_TX_REQUEST_NONE;
     buffer->PendingRequests = COM_TX_REQUEST_NONE;
 #endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
-#if COM_IPDU_GROUP_COUNT > 0u
+#if (COM_IPDU_GROUP_COUNT) > 0u
     const boolean trigger =
         (cause != COM_TX_MODE_START) && Com_TxActive(buffer);
 #else
     const boolean trigger = cause != COM_TX_MODE_START;
-#endif /* COM_IPDU_GROUP_COUNT > 0u */
+#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
     if (trigger && (mode->Mode == COM_DIRECT)) {
         Com_QueueTxEvent(id);
     }
@@ -168,12 +168,12 @@ void Com_StartTxMode(PduIdType id, boolean initialize)
             Com_TxConditions[index] =
                 signal->Filter->Params.EveryN.Offset == 0u;
         } else {
-#if COM_IPDU_GROUP_COUNT > 0u
+#if (COM_IPDU_GROUP_COUNT) > 0u
             if (!initialize) {
                 /* Reuse the last result without consuming a sample. */
                 continue;
             }
-#endif /* COM_IPDU_GROUP_COUNT > 0u */
+#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
             Com_TxFilters[index].OldValue = signal->Layout.InitialValue;
             Com_TxFilters[index].TimedOut = FALSE;
             Com_UpdateCondition(index, &buffer->Image);
@@ -182,7 +182,7 @@ void Com_StartTxMode(PduIdType id, boolean initialize)
     /* A preserving restart resumes the previous phase if still applicable
      * (SWS_Com_00222, SWS_Com_00223, SWS_Com_00229). */
     const Com_TxModeConfigType *mode = Com_SelectTxMode(ipdu);
-#if COM_IPDU_GROUP_COUNT > 0u
+#if (COM_IPDU_GROUP_COUNT) > 0u
     if (initialize || (mode != buffer->Mode)) {
         Com_ApplyTxMode(id, mode, COM_TX_MODE_START);
     }
@@ -191,7 +191,7 @@ void Com_StartTxMode(PduIdType id, boolean initialize)
     (void)initialize;
     Com_ApplyTxMode(id, mode, COM_TX_MODE_START);
     const boolean monitor = Com_NoneOnly(ipdu);
-#endif /* COM_IPDU_GROUP_COUNT > 0u */
+#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
     if (monitor && (ipdu->TimeoutTicks != 0u)) {
         /* No local submission can start this timer (SWS_Com_00696). */
         Com_TxDeadlines[id].RemainingTicks = ipdu->FirstTimeoutTicks;
@@ -202,7 +202,7 @@ void Com_SwitchIpduTxMode(PduIdType PduId, boolean Mode)
 {
     if (Com_GetStatus() != COM_INIT) {
         COM_STOP_OR_RETURN_VOID(COM_SID_SWITCH_IPDU_TX_MODE, COM_E_UNINIT);
-    } else if (PduId >= COM_TX_IPDU_COUNT) {
+    } else if (PduId >= (COM_TX_IPDU_COUNT)) {
         COM_STOP_OR_RETURN_VOID(COM_SID_SWITCH_IPDU_TX_MODE, COM_E_PARAM);
     } else {
         const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[PduId];
@@ -232,12 +232,12 @@ uint8 Com_RequestTx(uint32 index)
         const uint32 bit = signal->UpdateBitPosition;
         buffer->Image.Data[bit / 8u] |= Com_BitMask(bit);
     }
-#if COM_IPDU_GROUP_COUNT > 0u
+#if (COM_IPDU_GROUP_COUNT) > 0u
     /* A stopped write changes only the buffered value (SWS_Com_00334). */
     if (!Com_TxActive(buffer)) {
         return COM_SERVICE_NOT_AVAILABLE;
     }
-#endif /* COM_IPDU_GROUP_COUNT > 0u */
+#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
     const Com_TxModeConfigType *mode = Com_SelectTxMode(&Com_TxIPdus[id]);
     if (mode != buffer->Mode) {
         Com_ApplyTxMode(id, mode, COM_TX_MODE_UPDATE);
@@ -255,4 +255,4 @@ uint8 Com_RequestTx(uint32 index)
 
 #define COM_STOP_SEC_CODE
 #include "Com_MemMap.h" /* IWYU pragma: keep */
-#endif                  /* COM_TX_IPDU_COUNT > 0u */
+#endif                  /* (COM_TX_IPDU_COUNT) > 0u */

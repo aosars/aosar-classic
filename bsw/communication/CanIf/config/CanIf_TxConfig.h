@@ -26,7 +26,7 @@ typedef struct
     PduIdType ConfirmationId; /**< LSduR callback handle. */
 } CanIf_TxPduConfigType;
 
-#if CANIF_TX_PDU_COUNT > 0u
+#if (CANIF_TX_PDU_COUNT) > 0u
 #ifndef AOSAR_COUNT_ROWS
 /** @brief Indexed by the CanIf transmit handle saved as swPduHandle. */
 extern const CanIf_TxPduConfigType CanIf_TxPdus[CANIF_TX_PDU_COUNT];
@@ -43,6 +43,6 @@ static inline boolean CanIf_IsValidTxPdu(const CanIf_TxPduConfigType *frame)
            ((frame->CanId & AOSAR_CAN_EXTENDED_FLAG) == 0u) &&
            (frame->Length <= CanIf_FrameLengthLimit(frame->CanId));
 }
-#endif /* CANIF_TX_PDU_COUNT > 0u */
+#endif /* (CANIF_TX_PDU_COUNT) > 0u */
 
 #endif /* CANIF_TX_CONFIG_H */

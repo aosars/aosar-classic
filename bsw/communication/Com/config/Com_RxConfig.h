@@ -56,9 +56,9 @@ _Static_assert((COM_RX_TIMEOUT_DEM) == STD_OFF, "Invalid COM_RX_TIMEOUT_DEM");
 #error "Invalid COM_RX_TIMEOUT_DEM"
 #endif /* (COM_RX_TIMEOUT_DEM) == STD_ON */
 
-#if ((COM_RX_DM) == STD_ON) && (COM_IPDU_GROUP_COUNT == 0u)
+#if ((COM_RX_DM) == STD_ON) && ((COM_IPDU_GROUP_COUNT) == 0u)
 #error "Reception monitoring requires at least one I-PDU group"
-#endif /* ((COM_RX_DM) == STD_ON) && (COM_IPDU_GROUP_COUNT == 0u) */
+#endif /* ((COM_RX_DM) == STD_ON) && ((COM_IPDU_GROUP_COUNT) == 0u) */
 #if ((COM_RX_DM) != STD_ON) && (((COM_RX_TIMEOUT_CALLBACK_COUNT) > 0u) || \
                                 ((COM_RX_TIMEOUT_DEM) == STD_ON))
 #error "Receive timeout notifications require reception monitoring"
@@ -99,14 +99,14 @@ extern const Com_SignalConfigType Com_RxSignalConfigs[COM_RX_SIGNAL_COUNT];
 /** @brief Number of entries in Com_RxIPdus. */
 extern const uint32 Com_RxIPduCount;
 
-_Static_assert((COM_RX_SHADOW_COUNT <= COM_RX_SIGNAL_GROUP_COUNT) &&
+_Static_assert(((COM_RX_SHADOW_COUNT) <= (COM_RX_SIGNAL_GROUP_COUNT)) &&
                    (((COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON) ||
-                    (COM_RX_SHADOW_COUNT == COM_RX_SIGNAL_GROUP_COUNT)),
+                    ((COM_RX_SHADOW_COUNT) == (COM_RX_SIGNAL_GROUP_COUNT))),
                "Invalid RX group access modes");
-#if COM_RX_SIGNAL_GROUP_COUNT > 0u
+#if (COM_RX_SIGNAL_GROUP_COUNT) > 0u
 extern const Com_SignalGroupConfigType
     Com_RxSignalGroups[COM_RX_SIGNAL_GROUP_COUNT];
-#endif /* COM_RX_SIGNAL_GROUP_COUNT > 0u */
+#endif /* (COM_RX_SIGNAL_GROUP_COUNT) > 0u */
 
 /** @brief Number of entries in each of the two signal tables. */
 extern const uint32 Com_RxSignalCount;
@@ -216,7 +216,7 @@ extern const Com_RxPolicyType Com_RxPolicies[COM_RX_SIGNAL_COUNT];
 /** @brief Verify that a monitored I-PDU belongs to a validated Rx group. */
 static inline boolean Com_HasRxGroup(const Com_RxIPduConfigType *ipdu)
 {
-    for (uint32 id = 0u; id < COM_IPDU_GROUP_COUNT; ++id) {
+    for (uint32 id = 0u; id < (COM_IPDU_GROUP_COUNT); ++id) {
         const Com_IpduGroupConfigType *group = &Com_IpduGroups[id];
         if (group->Direction == COM_GROUP_RX) {
             for (uint32 i = 0u; i < group->MemberCount; ++i) {
@@ -266,7 +266,7 @@ Com_ValidateRxPolicy(Com_SignalIdType id, PduLengthType length, uint8 *occupied)
 #endif /* (COM_RX_DM) == STD_ON */
 
 #ifndef AOSAR_COUNT_ROWS
-#if COM_RX_SIGNAL_GROUP_COUNT > 0u
+#if (COM_RX_SIGNAL_GROUP_COUNT) > 0u
 /** @brief Validate group policies after all member handles are known valid. */
 static inline boolean Com_ValidateRxMembers(const Com_IPduConfigType *ipdu,
                                             const uint8 *occupied)
@@ -275,9 +275,9 @@ static inline boolean Com_ValidateRxMembers(const Com_IPduConfigType *ipdu,
                                   COM_RX_SIGNAL_COUNT, ipdu)) {
         return FALSE;
     }
-    for (uint32 g = 0u; g < COM_RX_SIGNAL_GROUP_COUNT; ++g) {
+    for (uint32 g = 0u; g < (COM_RX_SIGNAL_GROUP_COUNT); ++g) {
         const Com_SignalGroupConfigType *group = &Com_RxSignalGroups[g];
-        if (group->SignalCount > COM_RX_MAX_GROUP_SIGNALS) {
+        if (group->SignalCount > (COM_RX_MAX_GROUP_SIGNALS)) {
             return FALSE;
         }
         if ((group->FirstRef < ipdu->FirstRef) ||
@@ -336,14 +336,14 @@ static inline boolean Com_ValidateRxMembers(const Com_IPduConfigType *ipdu,
             }
 #endif /* (COM_RX_ACK_CALLBACK_COUNT) > 0u */
         }
-        if (!Com_ValidateArrayLayout(group, (g + 1u) <= COM_RX_SHADOW_COUNT,
+        if (!Com_ValidateArrayLayout(group, (g + 1u) <= (COM_RX_SHADOW_COUNT),
                                      bits, occupied, ipdu->Length)) {
             return FALSE;
         }
     }
     return TRUE;
 }
-#endif /* COM_RX_SIGNAL_GROUP_COUNT > 0u */
+#endif /* (COM_RX_SIGNAL_GROUP_COUNT) > 0u */
 
 /** @brief Ownership and byte capacity checked across the entire ECU. */
 typedef struct
@@ -358,16 +358,16 @@ static inline uint32 Com_RxStorageBytes(uint32 ref,
                                         Com_SignalProcessingType processing)
 {
     const uint8 copies = (processing == COM_DEFERRED) ? 2u : 1u;
-#if COM_RX_SIGNAL_GROUP_COUNT > 0u
+#if (COM_RX_SIGNAL_GROUP_COUNT) > 0u
     const uint16 index =
         Com_GroupForRef(Com_RxSignalGroups, COM_RX_SIGNAL_GROUP_COUNT, ref);
-    if (index > COM_RX_SHADOW_COUNT) {
+    if (index > (COM_RX_SHADOW_COUNT)) {
         const Com_SignalGroupConfigType *group =
             &Com_RxSignalGroups[index - 1u];
         const uint32 length = group->ArrayLength;
         return (group->FirstRef == ref) ? (copies * length) : 0u;
     }
-#endif /* COM_RX_SIGNAL_GROUP_COUNT > 0u */
+#endif /* (COM_RX_SIGNAL_GROUP_COUNT) > 0u */
     const Com_ArrayConfigType *array =
         Com_RxSignalConfigs[Com_RxSignalRefs[ref]].Array;
     return (array == NULL_PTR) ? 0u : (copies * array->Length);
@@ -437,17 +437,17 @@ static inline boolean Com_ValidateRxIPdu(const Com_RxIPduConfigType *config,
 #endif /* (COM_RX_ACK_CALLBACK_COUNT) > 0u */
         const uint32 bytes =
             Com_RxStorageBytes(ipdu->FirstRef + i, config->SignalProcessing);
-        if (bytes > (COM_RX_ARRAY_BYTES - state->ArrayBytes)) {
+        if (bytes > ((COM_RX_ARRAY_BYTES)-state->ArrayBytes)) {
             return FALSE;
         }
         state->ArrayBytes += bytes;
         state->Assigned[id] = TRUE;
     }
-#if COM_RX_SIGNAL_GROUP_COUNT > 0u
+#if (COM_RX_SIGNAL_GROUP_COUNT) > 0u
     if (!Com_ValidateRxMembers(ipdu, occupied)) {
         return FALSE;
     }
-#endif /* COM_RX_SIGNAL_GROUP_COUNT > 0u */
+#endif /* (COM_RX_SIGNAL_GROUP_COUNT) > 0u */
 #if (COM_RX_DM) == STD_ON
     if (monitored && !Com_HasRxGroup(config)) {
         return FALSE;

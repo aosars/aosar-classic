@@ -282,7 +282,7 @@ static void test_invalid_access_preserves_storage_and_output(void)
         Com_SendSignal(ComConf_ComSignal_StatusByte, &value));
     TEST_ASSERT_EQUAL_UINT8(
         COM_SERVICE_NOT_AVAILABLE,
-        Com_SendSignal(COM_RX_SIGNAL_COUNT + COM_TX_SIGNAL_COUNT, &value));
+        Com_SendSignal((COM_RX_SIGNAL_COUNT) + (COM_TX_SIGNAL_COUNT), &value));
     TEST_ASSERT_EQUAL_UINT8(
         COM_SERVICE_NOT_AVAILABLE,
         Com_SendSignal(ComConf_ComSignal_CommandByte, NULL_PTR));
@@ -293,7 +293,7 @@ static void test_invalid_access_preserves_storage_and_output(void)
                             Com_InvalidateSignal(ComConf_ComSignal_StatusByte));
     TEST_ASSERT_EQUAL_UINT8(
         COM_SERVICE_NOT_AVAILABLE,
-        Com_InvalidateSignal(COM_RX_SIGNAL_COUNT + COM_TX_SIGNAL_COUNT));
+        Com_InvalidateSignal((COM_RX_SIGNAL_COUNT) + (COM_TX_SIGNAL_COUNT)));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Com_TriggerTransmit(0u, NULL_PTR));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
                             Com_TriggerTransmit(COM_TX_IPDU_COUNT, &pdu));

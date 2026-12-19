@@ -296,7 +296,7 @@ uint8 Com_ReceiveSignalGroupArray(Com_SignalGroupIdType SignalGroupId,
                                   uint8 *SignalGroupArrayPtr);
 #endif /* (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON */
 
-#if COM_TX_IPDU_COUNT > 0u
+#if (COM_TX_IPDU_COUNT) > 0u
 /**
  * @brief Select a configured transmit mode until the next signal evaluation.
  * @param[in] PduId Local transmit I-PDU handle.
@@ -435,6 +435,6 @@ Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr);
  * @see SWS_Com_00124, SWS_Com_00880, SWS_Com_00697
  */
 void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result);
-#endif /* COM_TX_IPDU_COUNT > 0u */
+#endif /* (COM_TX_IPDU_COUNT) > 0u */
 
 #endif /* COM_H */

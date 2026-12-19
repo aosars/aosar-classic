@@ -65,7 +65,7 @@
  * @brief One HTH following all HRHs.
  * @see ECUC_Can_00326
  */
-#define CANIF_HTH                       CANIF_HRH_COUNT
+#define CANIF_HTH                       (CANIF_HRH_COUNT)
 #define CANIF_TX_PDU_COUNT              2u
 #define CanIfConf_CanIfTxPduCfg_Command 1u
 #define CanIfConf_CanIfTxPduCfg_Limit   0u

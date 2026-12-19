@@ -97,7 +97,7 @@ Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo)
 
 void LSduR_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result)
 {
-    TEST_ASSERT_TRUE(TxPduId < CANIF_TX_PDU_COUNT);
+    TEST_ASSERT_TRUE(TxPduId < (CANIF_TX_PDU_COUNT));
     if (result == E_OK) {
         TEST_ASSERT_EQUAL_UINT8(0u, TxPduId);
         ++successes;

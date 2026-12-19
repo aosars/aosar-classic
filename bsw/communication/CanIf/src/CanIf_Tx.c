@@ -10,7 +10,7 @@
 #include "CanIf_Cfg.h"
 #include "CanIf_Config.h"
 
-#if CANIF_TX_PDU_COUNT > 0u
+#if (CANIF_TX_PDU_COUNT) > 0u
 #include "CanIf_Internal.h"
 #include "CanIf_TxConfig.h"
 
@@ -58,7 +58,7 @@ Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
     if (!CanIf_Channel.Initialized) {
         CANIF_STOP_OR_RETURN(CANIF_SID_TRANSMIT, CANIF_E_UNINIT, E_NOT_OK);
     }
-    if (TxPduId >= CANIF_TX_PDU_COUNT) {
+    if (TxPduId >= (CANIF_TX_PDU_COUNT)) {
         CANIF_STOP_OR_RETURN(CANIF_SID_TRANSMIT, CANIF_E_INVALID_TXPDUID,
                              E_NOT_OK);
     }
@@ -114,7 +114,7 @@ void CanIf_TxConfirmation(PduIdType CanTxPduId)
     if (!CanIf_Channel.Initialized) {
         CANIF_STOP_OR_RETURN_VOID(CANIF_SID_TX_CONFIRMATION, CANIF_E_UNINIT);
     }
-    if (CanTxPduId >= CANIF_TX_PDU_COUNT) {
+    if (CanTxPduId >= (CANIF_TX_PDU_COUNT)) {
         CANIF_STOP_OR_RETURN_VOID(CANIF_SID_TX_CONFIRMATION,
                                   CANIF_E_PARAM_LPDU);
     }
@@ -123,4 +123,4 @@ void CanIf_TxConfirmation(PduIdType CanTxPduId)
 
 #define CANIF_STOP_SEC_CODE
 #include "CanIf_MemMap.h" /* IWYU pragma: keep */
-#endif                    /* CANIF_TX_PDU_COUNT > 0u */
+#endif                    /* (CANIF_TX_PDU_COUNT) > 0u */

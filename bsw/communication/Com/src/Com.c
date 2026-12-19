@@ -9,14 +9,14 @@
 #include "Com.h"
 #include "Com_Cfg.h"
 #include "Com_Config.h"
-#if ((COM_RX_FILTER) == STD_ON) || (COM_TX_IPDU_COUNT > 0u)
+#if ((COM_RX_FILTER) == STD_ON) || ((COM_TX_IPDU_COUNT) > 0u)
 #include "Com_Filter.h"
 #include "Com_FilterConfig.h"
-#endif /* ((COM_RX_FILTER) == STD_ON) || (COM_TX_IPDU_COUNT > 0u) */
+#endif /* ((COM_RX_FILTER) == STD_ON) || ((COM_TX_IPDU_COUNT) > 0u) */
 #include "Com_Internal.h"
-#if COM_IPDU_GROUP_COUNT > 0u
+#if (COM_IPDU_GROUP_COUNT) > 0u
 #include "Com_GroupConfig.h"
-#endif /* COM_IPDU_GROUP_COUNT > 0u */
+#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
 #include "Com_TxConfig.h"
 #include "PduR_Cfg.h"
 
@@ -25,11 +25,11 @@
 
 #include "SchM_Com.h"
 
-_Static_assert((COM_RX_SIGNAL_GROUP_COUNT + COM_TX_SIGNAL_GROUP_COUNT) <=
+_Static_assert(((COM_RX_SIGNAL_GROUP_COUNT) + (COM_TX_SIGNAL_GROUP_COUNT)) <=
                    65535u,
                "Signal groups must fit the one-based group index");
-_Static_assert((COM_RX_MAX_GROUP_SIGNALS >= 1u) &&
-                   (COM_RX_MAX_GROUP_SIGNALS <= COM_RX_SIGNAL_COUNT),
+_Static_assert(((COM_RX_MAX_GROUP_SIGNALS) >= 1u) &&
+                   ((COM_RX_MAX_GROUP_SIGNALS) <= (COM_RX_SIGNAL_COUNT)),
                "Invalid receive group capacity");
 _Static_assert((sizeof(float32) == sizeof(uint32)) &&
                    (sizeof(float64) == sizeof(uint64)),
@@ -56,7 +56,7 @@ static Com_StatusType Com_Status;
 #define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h" /* IWYU pragma: keep */
 
-#if COM_IPDU_GROUP_COUNT > 0u
+#if (COM_IPDU_GROUP_COUNT) > 0u
 #define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h" /* IWYU pragma: keep */
 
@@ -65,9 +65,9 @@ uint32 Com_RxActiveGroups[COM_RX_IPDU_COUNT];
 
 #define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h" /* IWYU pragma: keep */
-#endif                  /* COM_IPDU_GROUP_COUNT > 0u */
+#endif                  /* (COM_IPDU_GROUP_COUNT) > 0u */
 
-#if COM_TX_IPDU_COUNT > 0u
+#if (COM_TX_IPDU_COUNT) > 0u
 #define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h" /* IWYU pragma: keep */
 
@@ -78,7 +78,7 @@ PduIdType Com_TxOwners[COM_TX_SIGNAL_COUNT];
 #define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h" /* IWYU pragma: keep */
 
-#if COM_TX_SIGNAL_GROUP_COUNT > 0u
+#if (COM_TX_SIGNAL_GROUP_COUNT) > 0u
 #define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h" /* IWYU pragma: keep */
 
@@ -86,9 +86,9 @@ uint16 Com_TxGroupOf[COM_TX_SIGNAL_COUNT];
 
 #define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h" /* IWYU pragma: keep */
-#endif                  /* COM_TX_SIGNAL_GROUP_COUNT > 0u */
+#endif                  /* (COM_TX_SIGNAL_GROUP_COUNT) > 0u */
 
-#if COM_TX_SHADOW_COUNT > 0u
+#if (COM_TX_SHADOW_COUNT) > 0u
 #define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h" /* IWYU pragma: keep */
 
@@ -96,13 +96,13 @@ Com_ImageType Com_TxShadows[COM_TX_SHADOW_COUNT];
 
 #define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h" /* IWYU pragma: keep */
-#endif                  /* COM_TX_SHADOW_COUNT > 0u */
-#endif                  /* COM_TX_IPDU_COUNT > 0u */
+#endif                  /* (COM_TX_SHADOW_COUNT) > 0u */
+#endif                  /* (COM_TX_IPDU_COUNT) > 0u */
 
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h" /* IWYU pragma: keep */
 
-#if ((COM_RX_FILTER) == STD_ON) || (COM_TX_IPDU_COUNT > 0u)
+#if ((COM_RX_FILTER) == STD_ON) || ((COM_TX_IPDU_COUNT) > 0u)
 boolean Com_EvaluateFilter(const Com_SignalConfigType *signal,
                            const Com_FilterType *filter,
                            Com_FilterStateType *state,
@@ -158,7 +158,7 @@ boolean Com_EvaluateFilter(const Com_SignalConfigType *signal,
         return FALSE;
     }
 }
-#endif /* ((COM_RX_FILTER) == STD_ON) || (COM_TX_IPDU_COUNT > 0u) */
+#endif /* ((COM_RX_FILTER) == STD_ON) || ((COM_TX_IPDU_COUNT) > 0u) */
 
 /* Opaque floats keep their byte sequence. Other floats use the integer
  * mapping of the same width (SWS_Com_00810). */
@@ -184,7 +184,7 @@ Com_SignalValueType Com_UnpackSignal(const Com_SignalConfigType *signal,
     return Com_FieldValue(signal, bits);
 }
 
-#if (COM_TX_IPDU_COUNT > 0u) || (COM_RX_SIGNAL_GROUP_COUNT > 0u)
+#if ((COM_TX_IPDU_COUNT) > 0u) || ((COM_RX_SIGNAL_GROUP_COUNT) > 0u)
 void Com_WriteField(Com_ImageType *image, const Com_SignalConfigType *signal,
                     Com_SignalValueType scalar, Com_ArrayValueType array)
 {
@@ -200,9 +200,9 @@ void Com_WriteField(Com_ImageType *image, const Com_SignalConfigType *signal,
         Com_CopyArray(&image->Data[start], array.Data, size);
     }
 }
-#endif /* (COM_TX_IPDU_COUNT > 0u) || (COM_RX_SIGNAL_GROUP_COUNT > 0u) */
+#endif /* ((COM_TX_IPDU_COUNT) > 0u) || ((COM_RX_SIGNAL_GROUP_COUNT) > 0u) */
 
-#if COM_TX_IPDU_COUNT > 0u
+#if (COM_TX_IPDU_COUNT) > 0u
 void Com_ClearTxUpdateBits(PduIdType id)
 {
     const Com_IPduConfigType *layout = &Com_TxIPdus[id].Layout;
@@ -232,14 +232,14 @@ static void Com_LoadTxData(uint32 id)
                                         : (Com_ArrayValueType){ NULL_PTR, 0u };
         Com_WriteField(&Com_TxBuffers[id].Image, signal, signal->InitialValue,
                        array);
-#if COM_TX_SHADOW_COUNT > 0u
+#if (COM_TX_SHADOW_COUNT) > 0u
         /* Initialize both images on startup and initialized restart. */
         const uint16 group = Com_TxGroupOf[index];
-        if ((group != 0u) && (group <= COM_TX_SHADOW_COUNT)) {
+        if ((group != 0u) && (group <= (COM_TX_SHADOW_COUNT))) {
             Com_WriteField(&Com_TxShadows[group - 1u], signal,
                            signal->InitialValue, array);
         }
-#endif /* COM_TX_SHADOW_COUNT > 0u */
+#endif /* (COM_TX_SHADOW_COUNT) > 0u */
     }
 }
 
@@ -247,11 +247,11 @@ static boolean Com_InitTx(void)
 {
     boolean assigned[COM_TX_SIGNAL_COUNT] = { [0] = FALSE };
 
-    for (uint32 id = 0u; id < COM_TX_IPDU_COUNT; ++id) {
+    for (uint32 id = 0u; id < (COM_TX_IPDU_COUNT); ++id) {
         const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[id];
         const Com_IPduConfigType *layout = &ipdu->Layout;
 
-        boolean valid = ipdu->PduRId < PDUR_TX_ROUTE_COUNT;
+        boolean valid = ipdu->PduRId < (PDUR_TX_ROUTE_COUNT);
         if (valid) {
             valid = Com_ValidateTxIPdu(ipdu, assigned);
         }
@@ -266,38 +266,38 @@ static boolean Com_InitTx(void)
             const uint32 index =
                 Com_TxSignalIndex(Com_TxSignalRefs[layout->FirstRef + i]);
             Com_TxOwners[index] = (PduIdType)id;
-#if COM_TX_SIGNAL_GROUP_COUNT > 0u
+#if (COM_TX_SIGNAL_GROUP_COUNT) > 0u
             Com_TxGroupOf[index] =
                 Com_GroupForRef(Com_TxSignalGroups, COM_TX_SIGNAL_GROUP_COUNT,
                                 layout->FirstRef + i);
-#endif /* COM_TX_SIGNAL_GROUP_COUNT > 0u */
+#endif /* (COM_TX_SIGNAL_GROUP_COUNT) > 0u */
         }
         Com_LoadTxData(id);
     }
 
-    for (uint32 i = 0u; i < COM_TX_SIGNAL_COUNT; ++i) {
+    for (uint32 i = 0u; i < (COM_TX_SIGNAL_COUNT); ++i) {
         if (!assigned[i]) {
             return FALSE;
         }
     }
     return TRUE;
 }
-#endif /* COM_TX_IPDU_COUNT > 0u */
+#endif /* (COM_TX_IPDU_COUNT) > 0u */
 
-#if COM_IPDU_GROUP_COUNT > 0u
+#if (COM_IPDU_GROUP_COUNT) > 0u
 /* A permanent owner keeps ungrouped I-PDUs active (SWS_Com_00840).
  * Grouped members start with no active owner (SWS_Com_00444). */
 static void Com_InitGroups(void)
 {
-    for (uint32 id = 0u; id < COM_RX_IPDU_COUNT; ++id) {
+    for (uint32 id = 0u; id < (COM_RX_IPDU_COUNT); ++id) {
         Com_RxActiveGroups[id] = 1u;
     }
-#if COM_TX_IPDU_COUNT > 0u
-    for (uint32 id = 0u; id < COM_TX_IPDU_COUNT; ++id) {
+#if (COM_TX_IPDU_COUNT) > 0u
+    for (uint32 id = 0u; id < (COM_TX_IPDU_COUNT); ++id) {
         Com_TxBuffers[id].ActiveGroups = 1u;
     }
-#endif /* COM_TX_IPDU_COUNT > 0u */
-    for (uint32 id = 0u; id < COM_IPDU_GROUP_COUNT; ++id) {
+#endif /* (COM_TX_IPDU_COUNT) > 0u */
+    for (uint32 id = 0u; id < (COM_IPDU_GROUP_COUNT); ++id) {
         const Com_IpduGroupConfigType *group = &Com_IpduGroups[id];
         Com_GroupStarted[id] = FALSE;
         for (uint32 i = 0u; i < group->MemberCount; ++i) {
@@ -305,25 +305,25 @@ static void Com_InitGroups(void)
             if (group->Direction == COM_GROUP_RX) {
                 Com_RxActiveGroups[member] = 0u;
             }
-#if COM_TX_IPDU_COUNT > 0u
+#if (COM_TX_IPDU_COUNT) > 0u
             else {
                 Com_TxBuffers[member].ActiveGroups = 0u;
             }
-#endif /* COM_TX_IPDU_COUNT > 0u */
+#endif /* (COM_TX_IPDU_COUNT) > 0u */
         }
     }
 }
-#endif /* COM_IPDU_GROUP_COUNT > 0u */
+#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
 
 void Com_Init(const Com_ConfigType *config)
 {
     Com_Status = COM_UNINIT;
     boolean valid = config == NULL_PTR;
-#if COM_IPDU_GROUP_COUNT > 0u
+#if (COM_IPDU_GROUP_COUNT) > 0u
     if (valid) {
         valid = Com_ValidateGroups();
     }
-#endif /* COM_IPDU_GROUP_COUNT > 0u */
+#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
 #if COM_HAS_CALLBACKS
     if (valid) {
         valid = Com_ValidateCallbacks();
@@ -332,22 +332,22 @@ void Com_Init(const Com_ConfigType *config)
     if (valid) {
         valid = Com_InitRx();
     }
-#if COM_TX_IPDU_COUNT > 0u
+#if (COM_TX_IPDU_COUNT) > 0u
     if (valid) {
         valid = Com_InitTx();
     }
-#endif /* COM_TX_IPDU_COUNT > 0u */
+#endif /* (COM_TX_IPDU_COUNT) > 0u */
     if (!valid) {
         COM_STOP_OR_RETURN_VOID(COM_SID_INIT, COM_E_INIT_FAILED);
     }
-#if COM_IPDU_GROUP_COUNT > 0u
+#if (COM_IPDU_GROUP_COUNT) > 0u
     Com_InitGroups();
-#endif /* COM_IPDU_GROUP_COUNT > 0u */
-#if COM_TX_IPDU_COUNT > 0u
-    for (uint32 id = 0u; id < COM_TX_IPDU_COUNT; ++id) {
+#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
+#if (COM_TX_IPDU_COUNT) > 0u
+    for (uint32 id = 0u; id < (COM_TX_IPDU_COUNT); ++id) {
         Com_StartTxMode((PduIdType)id, TRUE);
     }
-#endif /* COM_TX_IPDU_COUNT > 0u */
+#endif /* (COM_TX_IPDU_COUNT) > 0u */
     Com_Status = COM_INIT;
 }
 
@@ -356,8 +356,8 @@ Com_StatusType Com_GetStatus(void)
     return Com_Status;
 }
 
-#if COM_IPDU_GROUP_COUNT > 0u
-#if COM_TX_IPDU_COUNT > 0u
+#if (COM_IPDU_GROUP_COUNT) > 0u
+#if (COM_TX_IPDU_COUNT) > 0u
 static void Com_SetTxGroupMember(PduIdType id, boolean start,
                                  boolean initialize)
 {
@@ -386,22 +386,22 @@ static void Com_SetTxGroupMember(PduIdType id, boolean start,
         }
     }
 }
-#endif /* COM_TX_IPDU_COUNT > 0u */
-#endif /* COM_IPDU_GROUP_COUNT > 0u */
+#endif /* (COM_TX_IPDU_COUNT) > 0u */
+#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
 
 /* Check the group flag under its directional exclusive area. Each group
  * contributes at most one active owner per member (SWS_Com_00771). */
 static void Com_SetGroup(uint32 id, boolean start, boolean initialize)
 {
-#if (COM_IPDU_GROUP_COUNT > 0u) || ((COM_DEV_ERROR_DETECT) == STD_ON)
+#if ((COM_IPDU_GROUP_COUNT) > 0u) || ((COM_DEV_ERROR_DETECT) == STD_ON)
     if (Com_Status != COM_INIT) {
         COM_STOP_OR_RETURN_VOID(start ? COM_SID_IPDU_GROUP_START
                                       : COM_SID_IPDU_GROUP_STOP,
                                 COM_E_UNINIT);
     }
 #endif /* I-PDU groups or DET */
-#if COM_IPDU_GROUP_COUNT > 0u
-    if (id < COM_IPDU_GROUP_COUNT) {
+#if (COM_IPDU_GROUP_COUNT) > 0u
+    if (id < (COM_IPDU_GROUP_COUNT)) {
         const Com_IpduGroupConfigType *group = &Com_IpduGroups[id];
         const PduIdType *members = &Com_IpduGroupMembers[group->FirstRef];
         if (group->Direction == COM_GROUP_RX) {
@@ -417,7 +417,7 @@ static void Com_SetGroup(uint32 id, boolean start, boolean initialize)
             }
             SchM_Exit_Com_RxSignal();
         }
-#if COM_TX_IPDU_COUNT > 0u
+#if (COM_TX_IPDU_COUNT) > 0u
         else {
             SchM_Enter_Com_TxIPdu();
             if (Com_GroupStarted[id] != start) {
@@ -428,14 +428,14 @@ static void Com_SetGroup(uint32 id, boolean start, boolean initialize)
             }
             SchM_Exit_Com_TxIPdu();
         }
-#endif /* COM_TX_IPDU_COUNT > 0u */
+#endif /* (COM_TX_IPDU_COUNT) > 0u */
         return;
     }
 #else
     (void)id;
     (void)start;
     (void)initialize;
-#endif /* COM_IPDU_GROUP_COUNT > 0u */
+#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
     COM_STOP_OR_RETURN_VOID(start ? COM_SID_IPDU_GROUP_START
                                   : COM_SID_IPDU_GROUP_STOP,
                             COM_E_PARAM);
@@ -461,8 +461,8 @@ static void Com_SetReceptionDM(uint32 id, boolean enabled)
     if (Com_Status != COM_INIT) {
         COM_STOP_OR_RETURN_VOID(service, COM_E_UNINIT);
     }
-#if COM_IPDU_GROUP_COUNT > 0u
-    if (id < COM_IPDU_GROUP_COUNT) {
+#if (COM_IPDU_GROUP_COUNT) > 0u
+    if (id < (COM_IPDU_GROUP_COUNT)) {
 #if (COM_RX_DM) == STD_ON
         /* Tx groups do not participate (SWS_Com_00534). */
         if (Com_IpduGroups[id].Direction == COM_GROUP_RX) {
@@ -477,7 +477,7 @@ static void Com_SetReceptionDM(uint32 id, boolean enabled)
     }
 #else
     (void)id;
-#endif /* COM_IPDU_GROUP_COUNT > 0u */
+#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
     COM_STOP_OR_RETURN_VOID(service, COM_E_PARAM);
 #else
     (void)id;
@@ -501,13 +501,13 @@ void Com_DeInit(void)
         COM_STOP_OR_RETURN_VOID(COM_SID_DEINIT, COM_E_UNINIT);
     }
 
-#if COM_IPDU_GROUP_COUNT > 0u
-    for (uint32 id = 0u; id < COM_IPDU_GROUP_COUNT; ++id) {
+#if (COM_IPDU_GROUP_COUNT) > 0u
+    for (uint32 id = 0u; id < (COM_IPDU_GROUP_COUNT); ++id) {
         if (Com_GroupStarted[id]) {
             Com_IpduGroupStop((Com_IpduGroupIdType)id);
         }
     }
-#endif /* COM_IPDU_GROUP_COUNT > 0u */
+#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
     Com_Status = COM_UNINIT;
 }
 

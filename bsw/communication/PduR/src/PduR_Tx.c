@@ -10,7 +10,7 @@
 #include "PduR_LSduR.h"
 #include "PduR_Cfg.h"
 
-#if PDUR_TX_ROUTE_COUNT > 0u
+#if (PDUR_TX_ROUTE_COUNT) > 0u
 #include "PduR.h"
 #include "PduR_Internal.h"
 #include "PduR_TxConfig.h"
@@ -41,7 +41,7 @@ Std_ReturnType PduR_ComTransmit(PduIdType TxPduId,
         PDUR_STOP_OR_RETURN(COM_MODULE_ID, PDUR_SID_TRANSMIT, PDUR_E_UNINIT,
                             E_NOT_OK);
     }
-    if (TxPduId >= PDUR_TX_ROUTE_COUNT) {
+    if (TxPduId >= (PDUR_TX_ROUTE_COUNT)) {
         PDUR_STOP_OR_RETURN(COM_MODULE_ID, PDUR_SID_TRANSMIT,
                             PDUR_E_PDU_ID_INVALID, E_NOT_OK);
     }
@@ -61,7 +61,7 @@ void PduR_LSduRTxConfirmation(PduIdType TxPduId, Std_ReturnType result)
         PDUR_STOP_OR_RETURN_VOID(LSDUR_MODULE_ID, PDUR_SID_TX_CONFIRMATION,
                                  PDUR_E_UNINIT);
     }
-    if (TxPduId >= PDUR_TX_ROUTE_COUNT) {
+    if (TxPduId >= (PDUR_TX_ROUTE_COUNT)) {
         PDUR_STOP_OR_RETURN_VOID(LSDUR_MODULE_ID, PDUR_SID_TX_CONFIRMATION,
                                  PDUR_E_PDU_ID_INVALID);
     }
@@ -73,4 +73,4 @@ void PduR_LSduRTxConfirmation(PduIdType TxPduId, Std_ReturnType result)
 
 #define PDUR_STOP_SEC_CODE
 #include "PduR_MemMap.h" /* IWYU pragma: keep */
-#endif                   /* PDUR_TX_ROUTE_COUNT > 0u */
+#endif                   /* (PDUR_TX_ROUTE_COUNT) > 0u */

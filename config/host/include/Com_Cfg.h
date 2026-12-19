@@ -86,9 +86,9 @@
 
 /** @brief Application transmit handles follow the receive range. */
 #define COM_TX_SIGNAL_COUNT            4u
-#define ComConf_ComSignal_CommandState (COM_RX_SIGNAL_COUNT + 0u)
-#define ComConf_ComSignal_CommandValue (COM_RX_SIGNAL_COUNT + 1u)
-#define ComConf_ComSignal_CommandByte  (COM_RX_SIGNAL_COUNT + 2u)
-#define ComConf_ComSignal_LimitValue   (COM_RX_SIGNAL_COUNT + 3u)
+#define ComConf_ComSignal_CommandState ((COM_RX_SIGNAL_COUNT) + 0u)
+#define ComConf_ComSignal_CommandValue ((COM_RX_SIGNAL_COUNT) + 1u)
+#define ComConf_ComSignal_CommandByte  ((COM_RX_SIGNAL_COUNT) + 2u)
+#define ComConf_ComSignal_LimitValue   ((COM_RX_SIGNAL_COUNT) + 3u)
 
 #endif /* COM_CFG_H */

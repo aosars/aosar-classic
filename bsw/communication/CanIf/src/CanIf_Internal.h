@@ -47,11 +47,11 @@ typedef struct
 #if (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON
     CanIf_NotifStatusType TxConfirmation; /**< Success latched for polling. */
 #endif /* (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON */
-#if CANIF_TX_PDU_COUNT > 0u
+#if (CANIF_TX_PDU_COUNT) > 0u
     /* A callback exists only for an accepted request. Receive-only users
      * can link the channel without a transmit callback implementation. */
     CanIf_TxNotifyType Pending[CANIF_TX_PDU_COUNT]; /**< Per-PDU callbacks. */
-#endif /* CANIF_TX_PDU_COUNT > 0u */
+#endif /* (CANIF_TX_PDU_COUNT) > 0u */
 } CanIf_ChannelType;
 
 extern CanIf_ChannelType CanIf_Channel;
@@ -66,13 +66,13 @@ static inline boolean CanIf_TxEnabled(CanIf_PduModeType mode)
 #endif /* (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
 }
 
-#if CANIF_TX_PDU_COUNT > 0u
+#if (CANIF_TX_PDU_COUNT) > 0u
 /**
  * @brief Release an accepted request before notifying the upper layer.
  * @param[in] id Valid local transmit handle.
  * @param[in] result E_OK on completion or E_NOT_OK on controller stop.
  */
 void CanIf_FinishTx(PduIdType id, Std_ReturnType result);
-#endif /* CANIF_TX_PDU_COUNT > 0u */
+#endif /* (CANIF_TX_PDU_COUNT) > 0u */
 
 #endif /* CANIF_INTERNAL_H */
