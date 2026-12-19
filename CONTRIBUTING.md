@@ -82,7 +82,17 @@ The [release workflow](.github/workflows/release.yml) also
 runs `host-release` on
 Windows and Linux and publishes both entries in full.
 
-Contributors must have the right to submit material under [Apache-2.0](LICENSE).
+## Contribution licensing
+
+Submit only material you may contribute under the [applicable terms](LICENSE).
+Keep Apache-2.0 contributions under Apache-2.0. For patches to dual-licensed
+files, identify the source and permissions you can grant. Before merging into
+the dual-licensed version, maintainers must verify both MPL distribution and
+proprietary sublicensing rights. An MPL-only submission gives no automatic
+commercial sublicense and must stay out of that version until separately
+authorized. Review new files individually and include SPDX identifiers.
+
+No blanket CLA is required. Keep signed forms and ownership evidence private.
 Keep vendor SDKs, MCAL and proprietary sources outside the repository.
 Third-party software and AUTOSAR specifications retain their own terms.
 

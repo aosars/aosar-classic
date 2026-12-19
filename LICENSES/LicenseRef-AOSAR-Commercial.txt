@@ -1,0 +1,18 @@
+LicenseRef-AOSAR-Commercial
+===========================
+
+This identifier refers to a separate written commercial agreement with
+the authorized licensor. It applies only to the versions, files, recipients
+and uses covered by that agreement. The agreement supplies the terms.
+This notice, a download or an SPDX identifier grants no commercial exception.
+
+Without such an agreement, the MPL-2.0 option remains available, including
+for commercial use under its terms. Independent open-source rights and
+third-party obligations remain intact. No trademark, hardware, standards
+or third-party rights are added by this identifier.
+
+此标识指向与有权许可方另行签署的书面商业协议。具体条款及所覆盖的版本、
+文件、接收方和用途以生效协议为准。本说明、下载行为及 SPDX 标识均不授予商业例外。
+
+未签署协议时仍可按 MPL-2.0 使用，包括合规商用。独立取得的开源权利与第三方
+义务不变。此标识不额外授予商标、硬件、标准实施或第三方权利。

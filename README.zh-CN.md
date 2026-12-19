@@ -12,7 +12,7 @@
 [![CI][host-badge]][host-workflow]
 [![BSW 行覆盖率][coverage-badge]][coverage-report]
 [![版本][version-badge]](CHANGELOG.zh-CN.md)
-[![Apache-2.0][license-badge]](LICENSE)
+[![MPL-2.0 / 商业授权 · Apache-2.0][license-badge]](LICENSE)
 [![AUTOSAR CP R26-11][cp-badge]](docs/architecture.zh-CN.md)
 [![C11 · C99 API][c-badge]](docs/c-coding-standard.zh-CN.md)
 [![CMake 3.25+][cmake-badge]](CMakePresets.json)
@@ -51,7 +51,19 @@ HTML 和 LCOV 报告位于 `.build/Linux/host-coverage/report/`。
 
 ## 许可证
 
-AOSAR 自有代码和文档采用 [Apache-2.0](LICENSE)。
+请按[许可说明](LICENSE)和文件头选择适用条款。
+
+- **核心代码**　标有 `MPL-2.0 OR LicenseRef-AOSAR-Commercial` 的文件可按
+  [MPL-2.0](LICENSES/MPL-2.0.txt) 使用，包括商用。也可按覆盖该文件和用途的
+  [书面商业协议](LICENSES/LicenseRef-AOSAR-Commercial.txt)使用。下载代码不授予商业例外。
+- **其他自有材料**　除另有标注外，`config/` 中的手写配置、测试、构建脚本、
+  `adapters/host/MemMap.h.in` 和文档继续采用 [Apache-2.0](LICENSES/Apache-2.0.txt)。
+  第三方材料与子模块遵循各自条款。
+
+本次切换覆盖 `bsw/` 的 70 个和 `adapters/` 的 12 个 C 源文件与头文件，包括
+`bsw/` 内的模块配置头。先前按 Apache-2.0 取得的权利继续有效。
+按 MPL 分发二进制时，须告知接收者如何及时取得对应版本的全部受覆盖源码及修改，
+保留适用声明，遵守 MPL 第 3 节。
 
 Copyright 2026 AOSAR.
 
@@ -60,7 +72,7 @@ Copyright 2026 AOSAR.
 [coverage-badge]: https://docs.aosar.org/aosar-classic/coverage.svg
 [coverage-report]: https://docs.aosar.org/aosar-classic/coverage/
 [version-badge]: https://img.shields.io/badge/version-dev-3156a3
-[license-badge]: https://img.shields.io/badge/Apache--2.0-blue
+[license-badge]: https://img.shields.io/badge/core-MPL--2.0%20%2F%20commercial-blue
 [cp-badge]: https://img.shields.io/badge/AUTOSAR%20CP-R26--11-3156a3
 [c-badge]: https://img.shields.io/badge/C11-C99%20API-00599C
 [cmake-badge]: https://img.shields.io/badge/CMake-3.25%2B-064F8C

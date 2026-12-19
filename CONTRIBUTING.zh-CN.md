@@ -69,7 +69,14 @@ Pages 只发布 `main` 最新提交的文档及对应的覆盖率报告。
 [发布工作流](.github/workflows/release.yml)在 Windows 和 Linux 上额外运行
 `host-release`，并发布完整双语说明。
 
-贡献者须有权按 [Apache-2.0](LICENSE) 提交材料。厂商 SDK、MCAL 和专有源码留在仓库外。
+## 贡献许可
+
+按[文件许可](LICENSE)提交有权贡献的材料。Apache-2.0 文件继续按该许可贡献。
+对双许可文件的补丁，说明来源及可授予的权利。维护者合入双许可版本前须核实
+MPL 分发和专有再许可权限。仅按 MPL 提交的补丁不会自动获得商业再许可，
+未经补充授权不得合入双许可版本。新增文件单独核权并标明 SPDX。
+
+无需签署通用 CLA。请勿公开签署件或权属凭证。厂商 SDK、MCAL 和专有源码留在仓库外。
 第三方软件与 AUTOSAR 规范遵循各自许可。
 
 [register]: https://github.com/aosars/aosar-classic/blob/main/dependencies/registry.csv

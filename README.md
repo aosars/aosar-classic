@@ -12,7 +12,7 @@
 [![CI][host-badge]][host-workflow]
 [![BSW line coverage][coverage-badge]][coverage-report]
 [![Version][version-badge]](CHANGELOG.md)
-[![Apache-2.0][license-badge]](LICENSE)
+[![MPL-2.0 / commercial · Apache-2.0][license-badge]](LICENSE)
 [![AUTOSAR CP R26-11][cp-badge]](docs/architecture.md)
 [![C11 · C99 API][c-badge]](docs/c-coding-standard.md)
 [![CMake 3.25+][cmake-badge]](CMakePresets.json)
@@ -52,7 +52,22 @@ On Linux or WSL with Clang 18, LLVM 18 and the Clang runtime, run
 
 ## License
 
-AOSAR-owned code and documentation use [Apache-2.0](LICENSE).
+Check the [license guide](LICENSE) and each file header.
+
+- **Core software** — Files marked `MPL-2.0 OR LicenseRef-AOSAR-Commercial`
+  are available under [MPL-2.0](LICENSES/MPL-2.0.txt), including for commercial
+  use, or under a [written commercial agreement][commercial] covering the
+  file and intended use. Downloading grants no commercial exception.
+- **Other project materials** — Handwritten `config/` examples, tests, build
+  scripts, `adapters/host/MemMap.h.in` and documentation remain under
+  [Apache-2.0](LICENSES/Apache-2.0.txt) unless marked otherwise. Third-party
+  materials and submodules retain their own terms.
+
+This transition covers 70 C sources and headers in `bsw/` (including module
+configuration headers) and 12 in `adapters/`. Earlier Apache-2.0 grants remain
+in effect. When distributing executables under MPL, tell recipients how to
+obtain all matching covered sources including changes in a timely manner.
+Keep applicable notices and follow MPL Section 3.
 
 Copyright 2026 AOSAR.
 
@@ -61,8 +76,10 @@ Copyright 2026 AOSAR.
 [coverage-badge]: https://docs.aosar.org/aosar-classic/coverage.svg
 [coverage-report]: https://docs.aosar.org/aosar-classic/coverage/
 [version-badge]: https://img.shields.io/badge/version-dev-3156a3
-[license-badge]: https://img.shields.io/badge/Apache--2.0-blue
+[license-badge]: https://img.shields.io/badge/core-MPL--2.0%20%2F%20commercial-blue
 [cp-badge]: https://img.shields.io/badge/AUTOSAR%20CP-R26--11-3156a3
 [c-badge]: https://img.shields.io/badge/C11-C99%20API-00599C
 [cmake-badge]: https://img.shields.io/badge/CMake-3.25%2B-064F8C
 [platform-badge]: https://img.shields.io/badge/Windows%20%7C%20Linux-475569
+
+[commercial]: LICENSES/LicenseRef-AOSAR-Commercial.txt
