@@ -37,9 +37,13 @@
 
 #define CANSM_SID_MAIN_FUNCTION 0x05u
 
-_Static_assert(CANSM_MAIN_FUNCTION_PERIOD_MS > 0u, "Invalid host period");
-_Static_assert((CANSM_MODE_REQUEST_REPETITION_TIME_MS <= 65535u) &&
-                   (CANSM_MODE_REQUEST_REPETITION_MAX <= 255u),
+_Static_assert(
+    CANSM_TIMING_MINIMA_MET(CANSM_MAIN_FUNCTION_PERIOD_MS,
+                            CANSM_MODE_REQUEST_REPETITION_TIME_MS,
+                            CANSM_MODE_REQUEST_REPETITION_MAX),
+    "CanSM requires a positive period and nonnegative retry settings");
+_Static_assert(((CANSM_MODE_REQUEST_REPETITION_TIME_MS) <= 65535u) &&
+                   ((CANSM_MODE_REQUEST_REPETITION_MAX) <= 255u),
                "Invalid CanSM repetition settings");
 
 #define CANSM_START_SEC_CODE
@@ -48,8 +52,8 @@ _Static_assert((CANSM_MODE_REQUEST_REPETITION_TIME_MS <= 65535u) &&
 /* Round up to whole main function periods without overflowing the sum. */
 static uint16 CanSM_Ticks(uint16 ms)
 {
-    uint16 ticks = ms / CANSM_MAIN_FUNCTION_PERIOD_MS;
-    if ((ms % CANSM_MAIN_FUNCTION_PERIOD_MS) != 0u) {
+    uint16 ticks = ms / (CANSM_MAIN_FUNCTION_PERIOD_MS);
+    if ((ms % (CANSM_MAIN_FUNCTION_PERIOD_MS)) != 0u) {
         ++ticks;
     }
     return ticks;
@@ -110,13 +114,14 @@ static boolean CanSM_RequestDue(CanSM_RequestType *request)
     /* Arm the wait before calling out. The initial attempt is not a retry.
      * Report once per stalled step and continue at the configured interval
      * until the indication arrives (SWS_CanSM_00385). */
+    const uint16 attemptLimit = (CANSM_MODE_REQUEST_REPETITION_MAX) + 1u;
     request->WaitTicks = CanSM_Ticks(CANSM_MODE_REQUEST_REPETITION_TIME_MS);
-    if (request->Attempts == (CANSM_MODE_REQUEST_REPETITION_MAX + 1u)) {
+    if (request->Attempts == attemptLimit) {
         (void)Det_ReportRuntimeError(CANSM_MODULE_ID, 0u,
                                      CANSM_SID_MAIN_FUNCTION,
                                      CANSM_E_MODE_REQUEST_TIMEOUT);
     }
-    if (request->Attempts <= (CANSM_MODE_REQUEST_REPETITION_MAX + 1u)) {
+    if (request->Attempts <= attemptLimit) {
         ++request->Attempts;
     }
     return TRUE;
@@ -849,7 +854,7 @@ static void CanSM_Advance(CanSM_NetworkType *net)
 
 void CanSM_MainFunction(void)
 {
-    for (uint32 i = 0u; i < CANSM_NETWORK_COUNT; ++i) {
+    for (uint32 i = 0u; i < (CANSM_NETWORK_COUNT); ++i) {
         CanSM_Advance(&CanSM_Networks[i]);
     }
 }

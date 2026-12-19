@@ -37,10 +37,10 @@ AOSAR_TABLE_CONST CanSM_NetworkConfigType AOSAR_TABLE(CanSM_NetworkConfigs,
 } };
 
 #ifdef AOSAR_COUNT_ROWS
-_Static_assert(sizeof(CanSM_ControllerIds) / sizeof(CanSM_ControllerIds[0]) ==
-                   CANSM_CONTROLLER_COUNT,
+_Static_assert((sizeof(CanSM_ControllerIds) / sizeof(CanSM_ControllerIds[0])) ==
+                   (CANSM_CONTROLLER_COUNT),
                "Unexpected controller count");
-_Static_assert(sizeof(CanSM_NetworkConfigs) / sizeof(CanSM_NetworkConfigs[0]) ==
-                   CANSM_NETWORK_COUNT,
+_Static_assert((sizeof(CanSM_NetworkConfigs) /
+                sizeof(CanSM_NetworkConfigs[0])) == (CANSM_NETWORK_COUNT),
                "Unexpected network count");
 #endif /* AOSAR_COUNT_ROWS */

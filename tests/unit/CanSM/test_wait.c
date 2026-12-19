@@ -415,6 +415,17 @@ void tearDown(void)
     TEST_ASSERT_FALSE(host_det_overflowed());
 }
 
+static void test_timing_lower_bounds(void)
+{
+    /* A signed period can be negative after derivation. A wider signed
+     * retry setting can pass an unsigned upper bound on its own. */
+    TEST_ASSERT_EQUAL_INT(0, CANSM_TIMING_MINIMA_MET(0 - 1, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(0, CANSM_TIMING_MINIMA_MET(0u, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(0, CANSM_TIMING_MINIMA_MET(1u, -1LL, 0u));
+    TEST_ASSERT_EQUAL_INT(0, CANSM_TIMING_MINIMA_MET(1u, 0u, -1LL));
+    TEST_ASSERT_EQUAL_INT(1, CANSM_TIMING_MINIMA_MET(1u, 0u, 0u));
+}
+
 static void test_partial_and_duplicate_indications(void)
 {
     CanSM_MainFunction();
@@ -1129,5 +1140,6 @@ int main(void)
     RUN_TEST(test_passive_uses_each_controller_gate);
 #endif /* (CANSM_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
     RUN_TEST(test_tx_timeout_restarts_one_network);
+    RUN_TEST(test_timing_lower_bounds);
     return UNITY_END();
 }
