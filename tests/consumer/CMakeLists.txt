@@ -13,7 +13,7 @@ set(AOSAR_CONFIG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../config/host-three")
 # Keep each count expression and any trailing comment intact. Without
 # grouping, a handle comparison binds to the condition instead of the count.
 set(prefix "(1u == 0u) ? 1u :")
-foreach(module IN ITEMS Com PduR LSduR CanIf)
+foreach(module IN ITEMS Com PduR LSduR CanIf Nm)
     set(header "${AOSAR_CONFIG_DIR}/include/${module}_Cfg.h")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${header}")
     file(READ "${header}" config)

@@ -12,6 +12,7 @@
 #include "BswM_CanSM.h"
 #include "Can.h"
 #include "CanIf.h"
+#include "CanNm.h"
 #include "CanSM.h"
 #include "CanSM_Cfg.h"
 #include "CanIf_Cfg.h"
@@ -22,6 +23,10 @@
 #include "ComStack_Types.h"
 #include "Det.h"
 #include "LSduR.h"
+#include "Nm.h"
+#include "Nm_Cfg.h"
+#include "NmStack_Types.h"
+#include "OsekNm.h"
 #include "PduR.h"
 #include "Rte_ComM_Type.h"
 #include "SchM_CanSM.h"
@@ -101,6 +106,18 @@ int receiver_start(void)
     Com_IpduGroupStart(ComConf_ComIPduGroup_VehicleTx, TRUE);
     Can_Init(NULL_PTR);
     CanIf_Init(NULL_PTR);
+    Nm_Init(NULL_PTR);
+    CanNm_Init(NULL_PTR);
+    OsekNm_Init();
+
+    /* Legacy is the second channel. Both the lookup and OSEK startup
+     * must reach it before the first network request. */
+    Nm_StateType state;
+    Nm_ModeType mode;
+    if ((Nm_GetState(NmConf_NmChannelConfig_Legacy, &state, &mode) != E_OK) ||
+        (state != NM_STATE_BUS_SLEEP) || (mode != NM_MODE_BUS_SLEEP)) {
+        return 1;
+    }
     CanSM_MainFunction();
     if (!request_mode(COMM_FULL_COMMUNICATION, CANSM_BSWM_FULL_COMMUNICATION) ||
         !request_mode(COMM_SILENT_COMMUNICATION,

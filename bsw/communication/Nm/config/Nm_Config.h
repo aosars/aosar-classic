@@ -122,12 +122,13 @@ static inline boolean Nm_ValidChannel(const Nm_ChannelConfigType *cfg)
 /** @brief Resolve a public handle. NM_CHANNEL_COUNT signals a miss. */
 static inline PduIdType Nm_FindChannel(NetworkHandleType network)
 {
-    for (PduIdType id = 0u; id < NM_CHANNEL_COUNT; ++id) {
+    const PduIdType channelCount = NM_CHANNEL_COUNT;
+    for (PduIdType id = 0u; id < channelCount; ++id) {
         if (Nm_Channels[id].Network == network) {
             return id;
         }
     }
-    return NM_CHANNEL_COUNT;
+    return channelCount;
 }
 
 /** @brief Map an initialized BusNm state to its public operating mode. */

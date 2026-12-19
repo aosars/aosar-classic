@@ -53,7 +53,8 @@ static CanNm_RuntimeType CanNm_Channels[NM_CHANNEL_COUNT];
 
 static boolean CanNm_Available(PduIdType id)
 {
-    return (id < NM_CHANNEL_COUNT) && (Nm_Channels[id].Bus == NM_BUSNM_CANNM) &&
+    return (id < (NM_CHANNEL_COUNT)) &&
+           (Nm_Channels[id].Bus == NM_BUSNM_CANNM) &&
            (CanNm_Channels[id].State != NM_STATE_UNINIT);
 }
 
@@ -62,7 +63,7 @@ void CanNm_Init(const CanNm_ConfigType *cannmConfigPtr)
     if (cannmConfigPtr != NULL_PTR) {
         return;
     }
-    for (uint32 i = 0u; i < NM_CHANNEL_COUNT; ++i) {
+    for (uint32 i = 0u; i < (NM_CHANNEL_COUNT); ++i) {
         if ((Nm_Channels[i].Bus == NM_BUSNM_CANNM) &&
             Nm_ValidCanNmTiming(&Nm_Channels[i])) {
             CanNm_Channels[i] =
@@ -318,7 +319,8 @@ static void CanNm_Tick(PduIdType id)
 
 void CanNm_MainFunction(void)
 {
-    for (PduIdType id = 0u; id < NM_CHANNEL_COUNT; ++id) {
+    const PduIdType channelCount = NM_CHANNEL_COUNT;
+    for (PduIdType id = 0u; id < channelCount; ++id) {
         if (CanNm_Available(id)) {
             CanNm_Tick(id);
         }

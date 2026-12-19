@@ -58,14 +58,14 @@ static OsekNm_RuntimeType OsekNm_Channels[NM_CHANNEL_COUNT];
 
 static boolean OsekNm_Available(PduIdType id)
 {
-    return (id < NM_CHANNEL_COUNT) &&
+    return (id < (NM_CHANNEL_COUNT)) &&
            (Nm_Channels[id].Bus == NM_BUSNM_GENERICNM) &&
            (OsekNm_Channels[id].State != NM_STATE_UNINIT);
 }
 
 void OsekNm_Init(void)
 {
-    for (uint32 i = 0u; i < NM_CHANNEL_COUNT; ++i) {
+    for (uint32 i = 0u; i < (NM_CHANNEL_COUNT); ++i) {
         if ((Nm_Channels[i].Bus == NM_BUSNM_GENERICNM) &&
             Nm_ValidOsekNmParameters(&Nm_Channels[i])) {
             OsekNm_Channels[i] =
@@ -350,7 +350,8 @@ static void OsekNm_Tick(PduIdType id)
 
 void OsekNm_MainFunction(void)
 {
-    for (PduIdType id = 0u; id < NM_CHANNEL_COUNT; ++id) {
+    const PduIdType channelCount = NM_CHANNEL_COUNT;
+    for (PduIdType id = 0u; id < channelCount; ++id) {
         if (OsekNm_Available(id)) {
             OsekNm_Tick(id);
         }
