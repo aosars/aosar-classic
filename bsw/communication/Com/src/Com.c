@@ -10,6 +10,7 @@
 #include "Com_Cfg.h"
 #include "Com_Config.h"
 #if ((COM_RX_FILTER) == STD_ON) || (COM_TX_IPDU_COUNT > 0u)
+#include "Com_Filter.h"
 #include "Com_FilterConfig.h"
 #endif /* ((COM_RX_FILTER) == STD_ON) || (COM_TX_IPDU_COUNT > 0u) */
 #include "Com_Internal.h"
@@ -183,30 +184,7 @@ Com_SignalValueType Com_UnpackSignal(const Com_SignalConfigType *signal,
     return Com_FieldValue(signal, bits);
 }
 
-void Com_PackSignal(const Com_SignalConfigType *signal,
-                    Com_SignalValueType value, uint8 *data)
-{
-    if (signal->Endianness == COM_OPAQUE) {
-        Com_StoreFloatBits(signal->Type, value, &data[Com_StartByte(signal)]);
-        return;
-    }
-
-    const uint32 width = signal->BitSize;
-    for (uint32 bit = 0u; bit < width; ++bit) {
-        const uint32 position = Com_BitPosition(signal, bit);
-        const uint32 shift =
-            (signal->Endianness == COM_BIG_ENDIAN) ? (width - 1u - bit) : bit;
-        const uint8 mask = Com_BitMask(position);
-        uint8 *byte = &data[position / 8u];
-
-        if (((value >> shift) & 1u) != 0u) {
-            *byte |= mask;
-        } else {
-            *byte &= (uint8)~mask;
-        }
-    }
-}
-
+#if (COM_TX_IPDU_COUNT > 0u) || (COM_RX_SIGNAL_GROUP_COUNT > 0u)
 void Com_WriteField(Com_ImageType *image, const Com_SignalConfigType *signal,
                     Com_SignalValueType scalar, Com_ArrayValueType array)
 {
@@ -222,6 +200,7 @@ void Com_WriteField(Com_ImageType *image, const Com_SignalConfigType *signal,
         Com_CopyArray(&image->Data[start], array.Data, size);
     }
 }
+#endif /* (COM_TX_IPDU_COUNT > 0u) || (COM_RX_SIGNAL_GROUP_COUNT > 0u) */
 
 #if COM_TX_IPDU_COUNT > 0u
 void Com_ClearTxUpdateBits(PduIdType id)

@@ -14,9 +14,12 @@
 #include "NmStack_Types.h"
 #include "Std_Types.h"
 
+/* MISRA C:2025 R2.5. Publish the ID independently of local reporting. */
 /** @brief Network Management Interface identifier. */
 #define NM_MODULE_ID 29u
 
+/* MISRA C:2025 D4.8. Nm_Init callers construct this table even though
+ * bus modules only use the notification services in this header. */
 /** @brief Optional ECU notifications. Callbacks run on the caller's stack. */
 typedef struct
 {

@@ -11,7 +11,7 @@
 
 #if COM_TX_IPDU_COUNT > 0u
 #include "Com_Config.h"
-#include "Com_FilterConfig.h"
+#include "Com_Filter.h"
 #include "Com_Internal.h"
 #include "Com_TxConfig.h"
 #include "ComStack_Types.h"

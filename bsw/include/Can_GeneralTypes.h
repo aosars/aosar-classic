@@ -59,6 +59,9 @@ typedef enum
     CAN_CS_SLEEP = 0x03    /**< Controller in sleep mode. */
 } Can_ControllerStateType;
 
+/* MISRA C:2025 D4.8. Drivers and CanIf construct Can_HwType and
+ * Can_PduType directly. Keep both layouts in the shared interface
+ * even for users that only see callback or service prototypes. */
 /**
  * @brief Mailbox identity borrowed by CanIf for one receive indication.
  * @see SWS_CAN_00496

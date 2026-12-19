@@ -32,6 +32,15 @@ CHECK_TYPE((sint8)0, int8_t);
 CHECK_TYPE((sint16)0, int16_t);
 CHECK_TYPE((sint32)0, int32_t);
 CHECK_TYPE((sint64)0, int64_t);
+CHECK_TYPE((uint8_least)0, uint_least8_t);
+CHECK_TYPE((uint16_least)0, uint_least16_t);
+CHECK_TYPE((uint32_least)0, uint_least32_t);
+CHECK_TYPE((sint8_least)0, int_least8_t);
+CHECK_TYPE((sint16_least)0, int_least16_t);
+CHECK_TYPE((sint32_least)0, int_least32_t);
+CHECK_TYPE((VoidPtr)0, void *);
+CHECK_TYPE((ConstVoidPtr)0, const void *);
+CHECK_TYPE((StatusType)0, unsigned char);
 CHECK_TYPE((boolean)0, _Bool);
 _Static_assert(sizeof(float32) == 4 && sizeof(float64) == 8,
                "Floating-point widths");

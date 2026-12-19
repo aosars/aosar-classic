@@ -15,8 +15,9 @@
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 
-/* Terminate through Det or return from the service. Use side-effect-free
- * arguments: only the selected path is evaluated. */
+/* MISRA C:2025 D4.9 deviation for the DET-on void report. Keep one
+ * call form: DET off must return from the caller without evaluating
+ * diagnostics. Use side-effect-free arguments on both paths. */
 #if (CANIF_DEV_ERROR_DETECT) == STD_ON
 #include "Det.h" /* IWYU pragma: export */
 _Static_assert((CANIF_DEV_ERROR_DETECT) == STD_ON,

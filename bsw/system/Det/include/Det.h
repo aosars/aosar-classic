@@ -32,6 +32,8 @@
 typedef Std_ReturnType (*Det_HookType)(uint16 ModuleId, uint8 InstanceId,
                                        uint8 ApiId, uint8 ErrorId);
 
+/* MISRA C:2025 D4.8. Det_Init callers construct this table even though
+ * reporting modules only need the service declarations. */
 /**
  * @brief Ordered hook arrays borrowed until the next Det_Init().
  *

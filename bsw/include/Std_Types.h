@@ -17,8 +17,8 @@
  */
 typedef uint8 Std_ReturnType;
 
-/* Share StatusType and E_OK with the OS in either include order
- * (SWS_Std_00006). */
+/* MISRA C:2025 R2.3. Publish StatusType even without a host OS.
+ * Share it and E_OK in either include order (SWS_Std_00006). */
 #ifndef STATUSTYPEDEFINED
 #define STATUSTYPEDEFINED
 /** @brief Status shared with OSEK-compatible OS interfaces. */
