@@ -16,7 +16,7 @@
 [![CMake 3.25+][cmake-badge]](CMakePresets.json)
 [![Windows · Linux][platform-badge]](.github/workflows/host.yml)
 
-[English](README.md) | 简体中文 | [文档站](https://aosars.github.io/aosar-classic/zh/)
+[English](README.md) | 简体中文 | [文档站](https://docs.aosar.org/aosar-classic/zh/)
 
 AOSAR Classic 是 [AOSAR](https://github.com/aosars/aosar/blob/main/README.zh-CN.md)
 的汽车基础软件（BSW）。主机示例通过 Com、PduR、LSduR 和 CanIf
@@ -54,8 +54,8 @@ Copyright 2026 AOSAR.
 
 [host-badge]: https://github.com/aosars/aosar-classic/actions/workflows/host.yml/badge.svg?branch=main&event=push
 [host-workflow]: https://github.com/aosars/aosar-classic/actions/workflows/host.yml
-[coverage-badge]: https://aosars.github.io/aosar-classic/coverage.svg
-[coverage-report]: https://aosars.github.io/aosar-classic/coverage/
+[coverage-badge]: https://docs.aosar.org/aosar-classic/coverage.svg
+[coverage-report]: https://docs.aosar.org/aosar-classic/coverage/
 [version-badge]: https://img.shields.io/badge/version-dev-3156a3
 [license-badge]: https://img.shields.io/badge/Apache--2.0-blue
 [cp-badge]: https://img.shields.io/badge/AUTOSAR%20CP-R26--11-3156a3

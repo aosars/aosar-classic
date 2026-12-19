@@ -1,5 +1,5 @@
 site_name: AOSAR Classic
-site_url: https://aosars.github.io/aosar-classic/
+site_url: https://docs.aosar.org/aosar-classic/
 repo_url: https://github.com/aosars/aosar-classic
 repo_name: aosars/aosar-classic
 site_dir: ../../.build/site
