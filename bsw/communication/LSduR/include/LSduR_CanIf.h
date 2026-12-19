@@ -32,7 +32,7 @@
  */
 void LSduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
 
-#if (LSDUR_TX_ROUTE_COUNT > 0u) || (LSDUR_NM_ROUTE_COUNT > 0u)
+#if ((LSDUR_TX_ROUTE_COUNT) > 0u) || ((LSDUR_NM_ROUTE_COUNT) > 0u)
 /**
  * @brief Forward a CanIf confirmation to PduR or BusNm with its result.
  *
@@ -44,6 +44,6 @@ void LSduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
  * @see CP_SWS_LSduR_91013 (draft)
  */
 void LSduR_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result);
-#endif /* (LSDUR_TX_ROUTE_COUNT > 0u) || (LSDUR_NM_ROUTE_COUNT > 0u) */
+#endif /* ((LSDUR_TX_ROUTE_COUNT) > 0u) || ((LSDUR_NM_ROUTE_COUNT) > 0u) */
 
 #endif /* LSDUR_CANIF_H */

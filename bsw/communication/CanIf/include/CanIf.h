@@ -219,7 +219,7 @@ CanIf_NotifStatusType CanIf_GetTxConfirmationState(uint8 ControllerId);
 void CanIf_RxIndication(const Can_HwType *Mailbox,
                         const PduInfoType *PduInfoPtr);
 
-#if CANIF_TX_PDU_COUNT > 0u
+#if (CANIF_TX_PDU_COUNT) > 0u
 /**
  * @brief Submit a Classical CAN or CAN FD frame for real or simulated Tx.
  *
@@ -250,6 +250,6 @@ Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr);
  * @see SWS_CANIF_00007
  */
 void CanIf_TxConfirmation(PduIdType CanTxPduId);
-#endif /* CANIF_TX_PDU_COUNT > 0u */
+#endif /* (CANIF_TX_PDU_COUNT) > 0u */
 
 #endif /* CANIF_H */

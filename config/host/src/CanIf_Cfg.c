@@ -31,12 +31,12 @@ AOSAR_TABLE_CONST CanIf_RxPduConfigType AOSAR_TABLE(CanIf_RxPdus,
 
 #ifdef AOSAR_COUNT_ROWS
 _Static_assert(sizeof(CanIf_RxPdus) ==
-                   CANIF_RX_PDU_COUNT * sizeof(CanIf_RxPdus[0]),
+                   (CANIF_RX_PDU_COUNT) * sizeof(CanIf_RxPdus[0]),
                "Unexpected CanIf table length");
 #endif /* AOSAR_COUNT_ROWS */
 const uint32 CanIf_RxPduCount = CANIF_RX_PDU_COUNT;
 
-#if CANIF_TX_PDU_COUNT > 0u
+#if (CANIF_TX_PDU_COUNT) > 0u
 AOSAR_TABLE_CONST CanIf_TxPduConfigType AOSAR_TABLE(CanIf_TxPdus,
                                                     CANIF_TX_PDU_COUNT) = {
     AOSAR_AT(CanIfConf_CanIfTxPduCfg_Command){
@@ -55,7 +55,7 @@ AOSAR_TABLE_CONST CanIf_TxPduConfigType AOSAR_TABLE(CanIf_TxPdus,
 
 #ifdef AOSAR_COUNT_ROWS
 _Static_assert(sizeof(CanIf_TxPdus) ==
-                   CANIF_TX_PDU_COUNT * sizeof(CanIf_TxPdus[0]),
+                   (CANIF_TX_PDU_COUNT) * sizeof(CanIf_TxPdus[0]),
                "Unexpected CanIf_TxPdus length");
 #endif /* AOSAR_COUNT_ROWS */
-#endif /* CANIF_TX_PDU_COUNT > 0u */
+#endif /* (CANIF_TX_PDU_COUNT) > 0u */

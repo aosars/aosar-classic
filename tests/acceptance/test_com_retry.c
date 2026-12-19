@@ -40,7 +40,7 @@ static Std_ReturnType result[PDUR_TX_ROUTE_COUNT];
 Std_ReturnType trace_retry_transmit(PduIdType id, const PduInfoType *pdu)
 {
     TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
-    TEST_ASSERT_TRUE(id < PDUR_TX_ROUTE_COUNT);
+    TEST_ASSERT_TRUE(id < (PDUR_TX_ROUTE_COUNT));
     TEST_ASSERT_FALSE(attempted[id]);
     attempted[id] = TRUE;
     result[id] = PduR_ComTransmit(id, pdu);
@@ -100,7 +100,7 @@ void tearDown(void)
 
 static void tick(void)
 {
-    for (unsigned i = 0u; i < PDUR_TX_ROUTE_COUNT; ++i) {
+    for (unsigned i = 0u; i < (PDUR_TX_ROUTE_COUNT); ++i) {
         attempted[i] = FALSE;
     }
     TEST_ASSERT_TRUE(host_comm_tick(Com_MainFunctionTx_Host));

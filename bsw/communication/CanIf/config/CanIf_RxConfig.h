@@ -62,7 +62,7 @@ static inline uint8 CanIf_RxLengthLimit(const CanIf_RxPduConfigType *filter)
  */
 static inline boolean CanIf_IsValidRxFilter(const CanIf_RxPduConfigType *filter)
 {
-    if ((filter->Hrh >= CANIF_HRH_COUNT) || (filter->MinLength == 0u) ||
+    if ((filter->Hrh >= (CANIF_HRH_COUNT)) || (filter->MinLength == 0u) ||
         (filter->MinLength > CanIf_RxLengthLimit(filter))) {
         return FALSE;
     }

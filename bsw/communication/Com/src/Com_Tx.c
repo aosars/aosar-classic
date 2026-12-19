@@ -10,7 +10,7 @@
 #include "SchM_Com.h"
 #include "Com_Cfg.h"
 
-#if COM_TX_IPDU_COUNT > 0u
+#if (COM_TX_IPDU_COUNT) > 0u
 #include "Com_Config.h"
 #include "Com_Internal.h"
 #include "Com_TxConfig.h"
@@ -27,7 +27,7 @@
 #define COM_SID_INVALIDATE_SIGNAL_GROUP 0x1Bu
 #define COM_SID_SEND_DYN_SIGNAL         0x21u
 /* Group access checks also distinguish array writes when the API is off. */
-#if (COM_TX_SIGNAL_GROUP_COUNT > 0u) || \
+#if ((COM_TX_SIGNAL_GROUP_COUNT) > 0u) || \
     ((COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON)
 #define COM_SID_SEND_SIGNAL_GROUP_ARRAY 0x23u
 #endif /* Tx signal groups or signal group array API */
@@ -78,16 +78,16 @@ static uint8 Com_TxSignalError(Com_SignalIdType id)
     if (Com_GetStatus() != COM_INIT) {
         return COM_E_UNINIT;
     }
-    if ((id < COM_RX_SIGNAL_COUNT) ||
-        (id >= (COM_RX_SIGNAL_COUNT + COM_TX_SIGNAL_COUNT))) {
+    if ((id < (COM_RX_SIGNAL_COUNT)) ||
+        (id >= ((COM_RX_SIGNAL_COUNT) + (COM_TX_SIGNAL_COUNT)))) {
         return COM_E_PARAM;
     }
-#if COM_TX_SIGNAL_GROUP_COUNT > COM_TX_SHADOW_COUNT
+#if (COM_TX_SIGNAL_GROUP_COUNT) > (COM_TX_SHADOW_COUNT)
     /* Array members have no individual application access (SWS_Com_00843). */
-    if (Com_TxGroupOf[Com_TxSignalIndex(id)] > COM_TX_SHADOW_COUNT) {
+    if (Com_TxGroupOf[Com_TxSignalIndex(id)] > (COM_TX_SHADOW_COUNT)) {
         return COM_E_PARAM;
     }
-#endif /* COM_TX_SIGNAL_GROUP_COUNT > COM_TX_SHADOW_COUNT */
+#endif /* (COM_TX_SIGNAL_GROUP_COUNT) > (COM_TX_SHADOW_COUNT) */
     return 0u;
 }
 
@@ -100,21 +100,21 @@ static uint8 Com_StoreTxSignal(uint32 index, Com_SignalValueType value,
     Com_TxBufferType *buffer = &Com_TxBuffers[Com_TxOwners[index]];
 
     SchM_Enter_Com_TxIPdu();
-#if COM_TX_SHADOW_COUNT > 0u
+#if (COM_TX_SHADOW_COUNT) > 0u
     const uint16 group = Com_TxGroupOf[index];
     if (group != 0u) {
         Com_WriteField(&Com_TxShadows[group - 1u], &signal->Layout, value,
                        array);
-#if COM_IPDU_GROUP_COUNT > 0u
+#if (COM_IPDU_GROUP_COUNT) > 0u
         const uint8 status =
             Com_TxActive(buffer) ? E_OK : COM_SERVICE_NOT_AVAILABLE;
 #else
         const uint8 status = E_OK;
-#endif /* COM_IPDU_GROUP_COUNT > 0u */
+#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
         SchM_Exit_Com_TxIPdu();
         return status;
     }
-#endif /* COM_TX_SHADOW_COUNT > 0u */
+#endif /* (COM_TX_SHADOW_COUNT) > 0u */
     Com_WriteField(&buffer->Image, &signal->Layout, value, array);
     Com_UpdateCondition(index, &buffer->Image);
     const uint8 status = Com_RequestTx(index);
@@ -256,7 +256,7 @@ uint8 Com_InvalidateSignal(Com_SignalIdType SignalId)
                                  : (Com_ArrayValueType){ NULL_PTR, 0u });
 }
 
-#if COM_TX_SHADOW_COUNT > 0u
+#if (COM_TX_SHADOW_COUNT) > 0u
 /* Merge only the member bits. Interleaved standalone fields and other
  * groups may have changed since the last commit (SWS_Com_00050). */
 static void Com_CommitMember(Com_ImageType *image, const Com_ImageType *shadow,
@@ -274,19 +274,19 @@ static void Com_CommitMember(Com_ImageType *image, const Com_ImageType *shadow,
         Com_WriteField(image, signal, 0u, value);
     }
 }
-#endif /* COM_TX_SHADOW_COUNT > 0u */
+#endif /* (COM_TX_SHADOW_COUNT) > 0u */
 
 static uint8 Com_CommitTxGroup(Com_SignalGroupIdType id, uint8 service,
                                const uint8 *data)
 {
-#if (COM_TX_SIGNAL_GROUP_COUNT > 0u) || ((COM_DEV_ERROR_DETECT) == STD_ON)
+#if ((COM_TX_SIGNAL_GROUP_COUNT) > 0u) || ((COM_DEV_ERROR_DETECT) == STD_ON)
     if (Com_GetStatus() != COM_INIT) {
         COM_STOP_OR_RETURN(service, COM_E_UNINIT, COM_SERVICE_NOT_AVAILABLE);
     }
 #endif /* Tx signal groups or DET */
-#if COM_TX_SIGNAL_GROUP_COUNT > 0u
+#if (COM_TX_SIGNAL_GROUP_COUNT) > 0u
     const uint32 firstTx = COM_RX_SIGNAL_GROUP_COUNT;
-    if ((id < firstTx) || (id >= (firstTx + COM_TX_SIGNAL_GROUP_COUNT))) {
+    if ((id < firstTx) || (id >= (firstTx + (COM_TX_SIGNAL_GROUP_COUNT)))) {
         COM_STOP_OR_RETURN(service, COM_E_PARAM, COM_SERVICE_NOT_AVAILABLE);
     }
     const uint32 index = id - firstTx;
@@ -304,11 +304,11 @@ static uint8 Com_CommitTxGroup(Com_SignalGroupIdType id, uint8 service,
     const uint32 first = Com_TxSignalIndex(members[0]);
     Com_TxBufferType *buffer = &Com_TxBuffers[Com_TxOwners[first]];
     Com_ImageType *target = &buffer->Image;
-#if COM_TX_SHADOW_COUNT > 0u
+#if (COM_TX_SHADOW_COUNT) > 0u
     if (!arrayAccess) {
         target = &Com_TxShadows[index];
     }
-#endif /* COM_TX_SHADOW_COUNT > 0u */
+#endif /* (COM_TX_SHADOW_COUNT) > 0u */
 
     SchM_Enter_Com_TxIPdu();
     if (arrayAccess && (data != NULL_PTR)) {
@@ -336,7 +336,7 @@ static uint8 Com_CommitTxGroup(Com_SignalGroupIdType id, uint8 service,
     } else {
         /* A regular group send commits the existing shadow values. */
     }
-#if COM_TX_SHADOW_COUNT > 0u
+#if (COM_TX_SHADOW_COUNT) > 0u
     if (!arrayAccess) {
         for (uint32 i = 0u; i < group->SignalCount; ++i) {
             const uint32 member = Com_TxSignalIndex(members[i]);
@@ -344,7 +344,7 @@ static uint8 Com_CommitTxGroup(Com_SignalGroupIdType id, uint8 service,
                              &Com_TxSignalConfigs[member].Layout);
         }
     }
-#endif /* COM_TX_SHADOW_COUNT > 0u */
+#endif /* (COM_TX_SHADOW_COUNT) > 0u */
     for (uint32 i = 0u; i < group->SignalCount; ++i) {
         Com_UpdateCondition(Com_TxSignalIndex(members[i]), &buffer->Image);
     }
@@ -356,7 +356,7 @@ static uint8 Com_CommitTxGroup(Com_SignalGroupIdType id, uint8 service,
     (void)id;
     (void)service;
     COM_STOP_OR_RETURN(service, COM_E_PARAM, COM_SERVICE_NOT_AVAILABLE);
-#endif /* COM_TX_SIGNAL_GROUP_COUNT > 0u */
+#endif /* (COM_TX_SIGNAL_GROUP_COUNT) > 0u */
 }
 
 uint8 Com_SendSignalGroup(Com_SignalGroupIdType SignalGroupId)
@@ -385,7 +385,7 @@ Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
     if (Com_GetStatus() != COM_INIT) {
         COM_STOP_OR_RETURN(COM_SID_TRIGGER_TRANSMIT, COM_E_UNINIT, E_NOT_OK);
     }
-    if (TxPduId >= COM_TX_IPDU_COUNT) {
+    if (TxPduId >= (COM_TX_IPDU_COUNT)) {
         COM_STOP_OR_RETURN(COM_SID_TRIGGER_TRANSMIT, COM_E_PARAM, E_NOT_OK);
     }
     if ((PduInfoPtr == NULL_PTR) || (PduInfoPtr->SduDataPtr == NULL_PTR)) {
@@ -399,12 +399,12 @@ Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
         SchM_Exit_Com_TxIPdu();
         return E_NOT_OK;
     }
-#if COM_IPDU_GROUP_COUNT > 0u
+#if (COM_IPDU_GROUP_COUNT) > 0u
     if (Com_TxBuffers[TxPduId].ActiveGroups == 0u) {
         SchM_Exit_Com_TxIPdu();
         return E_NOT_OK;
     }
-#endif /* COM_IPDU_GROUP_COUNT > 0u */
+#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
     /* Copy the marked image before consuming its bits (SWS_Com_00578). */
     Com_CopyArray(PduInfoPtr->SduDataPtr, Com_TxBuffers[TxPduId].Image.Data,
                   length);
@@ -441,12 +441,12 @@ static void Com_NotifyTxTimeout(const Com_IPduConfigType *layout)
  */
 static void Com_AdvanceCycle(Com_TxBufferType *buffer)
 {
-#if COM_IPDU_GROUP_COUNT > 0u
+#if (COM_IPDU_GROUP_COUNT) > 0u
     const uint32 periodTicks =
         Com_TxActive(buffer) ? buffer->Mode->PeriodTicks : 0u;
 #else
     const uint32 periodTicks = buffer->Mode->PeriodTicks;
-#endif /* COM_IPDU_GROUP_COUNT > 0u */
+#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
     if (periodTicks == 0u) {
         return;
     }
@@ -608,7 +608,7 @@ void Com_MainFunctionTx_Host(void)
     uint32 count = 0u;
 
     SchM_Enter_Com_TxIPdu();
-    for (uint32 id = 0u; id < COM_TX_IPDU_COUNT; ++id) {
+    for (uint32 id = 0u; id < (COM_TX_IPDU_COUNT); ++id) {
         Com_TxBufferType *buffer = &Com_TxBuffers[id];
         Com_TxDeadlineType *deadline = &Com_TxDeadlines[id];
 
@@ -661,7 +661,7 @@ void Com_MainFunctionTx_Host(void)
     SchM_Exit_Com_TxIPdu();
 
 #if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
-    for (uint32 id = 0u; id < COM_TX_IPDU_COUNT; ++id) {
+    for (uint32 id = 0u; id < (COM_TX_IPDU_COUNT); ++id) {
         if (Com_TxExpired[id]) {
             Com_NotifyTxTimeout(&Com_TxIPdus[id].Layout);
         }
@@ -706,18 +706,18 @@ void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
     if (Com_GetStatus() != COM_INIT) {
         COM_STOP_OR_RETURN_VOID(COM_SID_TX_CONFIRMATION, COM_E_UNINIT);
     }
-    if (TxPduId >= COM_TX_IPDU_COUNT) {
+    if (TxPduId >= (COM_TX_IPDU_COUNT)) {
         COM_STOP_OR_RETURN_VOID(COM_SID_TX_CONFIRMATION, COM_E_PARAM);
     }
 
     SchM_Enter_Com_TxIPdu();
     Com_TxBufferType *buffer = &Com_TxBuffers[TxPduId];
     const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[TxPduId];
-#if COM_IPDU_GROUP_COUNT > 0u
+#if (COM_IPDU_GROUP_COUNT) > 0u
     const boolean success = (result == E_OK) && Com_TxActive(buffer);
 #else
     const boolean success = result == E_OK;
-#endif /* COM_IPDU_GROUP_COUNT > 0u */
+#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
 
     Com_ConfirmTxAttempt(buffer, ipdu, success);
 
@@ -738,4 +738,4 @@ void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
 
 #define COM_STOP_SEC_CODE
 #include "Com_MemMap.h" /* IWYU pragma: keep */
-#endif                  /* COM_TX_IPDU_COUNT > 0u */
+#endif                  /* (COM_TX_IPDU_COUNT) > 0u */

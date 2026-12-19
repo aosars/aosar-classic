@@ -46,36 +46,36 @@ static boolean PduR_ValidateConfig(void)
 {
     boolean assignedIPdus[COM_RX_IPDU_COUNT] = { [0] = FALSE };
 
-    if (PduR_RxDestinationCount != PDUR_RX_ROUTE_COUNT) {
+    if (PduR_RxDestinationCount != (PDUR_RX_ROUTE_COUNT)) {
         return FALSE;
     }
     for (uint32 routeId = 0u; routeId < PduR_RxDestinationCount; ++routeId) {
         const PduIdType comIPduId = PduR_RxDestinations[routeId];
 
-        if ((comIPduId >= COM_RX_IPDU_COUNT) || assignedIPdus[comIPduId]) {
+        if ((comIPduId >= (COM_RX_IPDU_COUNT)) || assignedIPdus[comIPduId]) {
             return FALSE;
         }
         assignedIPdus[comIPduId] = TRUE;
     }
 
-#if PDUR_TX_ROUTE_COUNT > 0u
+#if (PDUR_TX_ROUTE_COUNT) > 0u
     /* Check each map independently. Only the ECU can verify the round trip
      * through LSduR and CanIf back to the originating Com I-PDU. */
     boolean writes[LSDUR_TX_ROUTE_COUNT] = { [0] = FALSE };
     boolean callbacks[COM_TX_IPDU_COUNT] = { [0] = FALSE };
 
-    for (uint32 id = 0u; id < PDUR_TX_ROUTE_COUNT; ++id) {
+    for (uint32 id = 0u; id < (PDUR_TX_ROUTE_COUNT); ++id) {
         const PduIdType source = PduR_TxDestinations[id];
         const PduIdType ipdu = PduR_TxConfirmations[id];
 
-        if ((source >= LSDUR_TX_ROUTE_COUNT) || writes[source] ||
-            (ipdu >= COM_TX_IPDU_COUNT) || callbacks[ipdu]) {
+        if ((source >= (LSDUR_TX_ROUTE_COUNT)) || writes[source] ||
+            (ipdu >= (COM_TX_IPDU_COUNT)) || callbacks[ipdu]) {
             return FALSE;
         }
         writes[source] = TRUE;
         callbacks[ipdu] = TRUE;
     }
-#endif /* PDUR_TX_ROUTE_COUNT > 0u */
+#endif /* (PDUR_TX_ROUTE_COUNT) > 0u */
     return TRUE;
 }
 

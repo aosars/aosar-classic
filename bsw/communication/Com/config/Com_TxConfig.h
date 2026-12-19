@@ -13,7 +13,7 @@
 
 #include "Com_Cfg.h"
 
-#if COM_TX_IPDU_COUNT > 0u
+#if (COM_TX_IPDU_COUNT) > 0u
 #include "Com.h"
 #include "Com_Config.h"
 #include "Com_FilterConfig.h" /* IWYU pragma: export */
@@ -118,7 +118,7 @@ typedef struct
  */
 static inline uint32 Com_TxSignalIndex(uint32 id)
 {
-    return id - COM_RX_SIGNAL_COUNT;
+    return id - (COM_RX_SIGNAL_COUNT);
 }
 
 /* A derived switch can evaluate differently in #if and in C. Check the
@@ -142,14 +142,14 @@ _Static_assert((COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_OFF,
 #error "Invalid ComRetryFailedTransmitRequests"
 #endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
 
-_Static_assert((COM_TX_SHADOW_COUNT <= COM_TX_SIGNAL_GROUP_COUNT) &&
+_Static_assert(((COM_TX_SHADOW_COUNT) <= (COM_TX_SIGNAL_GROUP_COUNT)) &&
                    (((COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON) ||
-                    (COM_TX_SHADOW_COUNT == COM_TX_SIGNAL_GROUP_COUNT)),
+                    ((COM_TX_SHADOW_COUNT) == (COM_TX_SIGNAL_GROUP_COUNT))),
                "Invalid TX group access modes");
-#if COM_TX_SIGNAL_GROUP_COUNT > 0u
+#if (COM_TX_SIGNAL_GROUP_COUNT) > 0u
 extern const Com_SignalGroupConfigType
     Com_TxSignalGroups[COM_TX_SIGNAL_GROUP_COUNT];
-#endif /* COM_TX_SIGNAL_GROUP_COUNT > 0u */
+#endif /* (COM_TX_SIGNAL_GROUP_COUNT) > 0u */
 
 #ifndef AOSAR_COUNT_ROWS
 /** @brief Indexed by the Com transmit confirmation handle. */
@@ -224,25 +224,25 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
     }
 
     if ((layout->Length == 0u) || (layout->Length > COM_MAX_IPDU_LENGTH) ||
-        (layout->FirstRef >= COM_TX_SIGNAL_COUNT) ||
-        (layout->SignalCount > (COM_TX_SIGNAL_COUNT - layout->FirstRef))) {
+        (layout->FirstRef >= (COM_TX_SIGNAL_COUNT)) ||
+        (layout->SignalCount > ((COM_TX_SIGNAL_COUNT)-layout->FirstRef))) {
         return FALSE;
     }
 
-#if COM_TX_SIGNAL_GROUP_COUNT > 0u
+#if (COM_TX_SIGNAL_GROUP_COUNT) > 0u
     if (!Com_ValidateSignalGroups(Com_TxSignalGroups, COM_TX_SIGNAL_GROUP_COUNT,
                                   COM_TX_SIGNAL_COUNT, layout)) {
         return FALSE;
     }
-#endif /* COM_TX_SIGNAL_GROUP_COUNT > 0u */
+#endif /* (COM_TX_SIGNAL_GROUP_COUNT) > 0u */
     for (uint32 i = 0u; i < layout->SignalCount; ++i) {
         const uint32 id = Com_TxSignalRefs[layout->FirstRef + i];
 
-        if (id < COM_RX_SIGNAL_COUNT) {
+        if (id < (COM_RX_SIGNAL_COUNT)) {
             return FALSE;
         }
         const uint32 index = Com_TxSignalIndex(id);
-        if ((index >= COM_TX_SIGNAL_COUNT) || assigned[index]) {
+        if ((index >= (COM_TX_SIGNAL_COUNT)) || assigned[index]) {
             return FALSE;
         }
 
@@ -288,9 +288,9 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
         }
         assigned[index] = TRUE;
     }
-#if COM_TX_SIGNAL_GROUP_COUNT > 0u
+#if (COM_TX_SIGNAL_GROUP_COUNT) > 0u
     /* Transfer, update bit and notifications belong to the group (Table 7.5). */
-    for (uint32 g = 0u; g < COM_TX_SIGNAL_GROUP_COUNT; ++g) {
+    for (uint32 g = 0u; g < (COM_TX_SIGNAL_GROUP_COUNT); ++g) {
         const Com_SignalGroupConfigType *group = &Com_TxSignalGroups[g];
         if ((group->FirstRef < layout->FirstRef) ||
             (group->FirstRef >= (layout->FirstRef + layout->SignalCount))) {
@@ -323,12 +323,12 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
                 return FALSE;
             }
         }
-        if (!Com_ValidateArrayLayout(group, (g + 1u) <= COM_TX_SHADOW_COUNT,
+        if (!Com_ValidateArrayLayout(group, (g + 1u) <= (COM_TX_SHADOW_COUNT),
                                      bits, occupied, layout->Length)) {
             return FALSE;
         }
     }
-#endif /* COM_TX_SIGNAL_GROUP_COUNT > 0u */
+#endif /* (COM_TX_SIGNAL_GROUP_COUNT) > 0u */
     /* Supply every reachable selection (SWS_Com_CONSTR_00465). */
     return Com_ValidateTxMode(&ipdu->ModeTrue, hasUpdateBits) &&
            ((ipdu->ModeFalse == NULL_PTR) ||
@@ -337,6 +337,6 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
            (hasUpdateBits == (ipdu->ClearUpdateBit != COM_NO_UPDATE_BITS));
 }
 #endif /* !defined(AOSAR_COUNT_ROWS) */
-#endif /* COM_TX_IPDU_COUNT > 0u */
+#endif /* (COM_TX_IPDU_COUNT) > 0u */
 
 #endif /* COM_TX_CONFIG_H */

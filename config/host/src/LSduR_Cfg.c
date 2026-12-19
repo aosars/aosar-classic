@@ -29,7 +29,7 @@ _Static_assert(AOSAR_ROUTES_COMPLETE(LSDUR_RX_DESTINATIONS,
                "Incomplete LSduR_RxDestinations");
 const uint32 LSduR_RxDestinationCount = LSDUR_RX_ROUTE_COUNT;
 
-#if LSDUR_TX_ROUTE_COUNT > 0u
+#if (LSDUR_TX_ROUTE_COUNT) > 0u
 #define LSDUR_TX_DESTINATIONS(ROW) \
     ROW(LSduRConf_LSduRPathSourcePdu_Command, CanIfConf_CanIfTxPduCfg_Command) \
     ROW(LSduRConf_LSduRPathSourcePdu_Limit, CanIfConf_CanIfTxPduCfg_Limit)
@@ -53,4 +53,4 @@ _Static_assert(AOSAR_ROUTES_COMPLETE(LSDUR_TX_DESTINATIONS,
 _Static_assert(AOSAR_ROUTES_COMPLETE(LSDUR_TX_CONFIRMATIONS,
                                      LSDUR_TX_ROUTE_COUNT),
                "Incomplete LSduR_TxConfirmations");
-#endif /* LSDUR_TX_ROUTE_COUNT > 0u */
+#endif /* (LSDUR_TX_ROUTE_COUNT) > 0u */

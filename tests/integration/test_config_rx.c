@@ -23,9 +23,9 @@
 #include "SchM_Com.h"
 #include "Std_Types.h"
 
-#if CANIF_TX_PDU_COUNT == 0u
+#if (CANIF_TX_PDU_COUNT) == 0u
 #include "Aosar_HostCan.h"
-#endif /* CANIF_TX_PDU_COUNT == 0u */
+#endif /* (CANIF_TX_PDU_COUNT) == 0u */
 
 #include "host_can.h"
 #include "host_comm.h"
@@ -46,11 +46,11 @@ void setUp(void)
     TEST_ASSERT_EQUAL_INT(HOST_COMM_PREPARED,
                           host_comm_prepare(&device, NULL_PTR));
     TEST_ASSERT_TRUE(host_comm_start());
-#if COM_IPDU_GROUP_COUNT > 0u
-    for (uint32 id = 0u; id < COM_IPDU_GROUP_COUNT; ++id) {
+#if (COM_IPDU_GROUP_COUNT) > 0u
+    for (uint32 id = 0u; id < (COM_IPDU_GROUP_COUNT); ++id) {
         Com_IpduGroupStart((Com_IpduGroupIdType)id, TRUE);
     }
-#endif /* COM_IPDU_GROUP_COUNT > 0u */
+#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
 }
 
 void tearDown(void)
@@ -62,12 +62,12 @@ static void check_signals(const uint64 *expected)
 {
     for (uint32 i = 0u; i < Com_RxSignalCount; ++i) {
         const Com_SignalIdType id = Com_RxSignalRefs[i];
-#if COM_RX_SIGNAL_GROUP_COUNT > COM_RX_SHADOW_COUNT
+#if (COM_RX_SIGNAL_GROUP_COUNT) > (COM_RX_SHADOW_COUNT)
         if (Com_GroupForRef(Com_RxSignalGroups, COM_RX_SIGNAL_GROUP_COUNT, i) >
-            COM_RX_SHADOW_COUNT) {
+            (COM_RX_SHADOW_COUNT)) {
             continue;
         }
-#endif /* COM_RX_SIGNAL_GROUP_COUNT > COM_RX_SHADOW_COUNT */
+#endif /* (COM_RX_SIGNAL_GROUP_COUNT) > (COM_RX_SHADOW_COUNT) */
         if (Com_RxSignalConfigs[id].Array != NULL_PTR) {
             /* Check complete arrays separately, without a scalar conversion. */
             continue;
@@ -85,18 +85,18 @@ static void test_configured_routes(void)
 
 #if (COM_RX_DM) == STD_ON
     /* Walking deferred routes advances time on unrelated I-PDUs. */
-    for (uint32 g = 0u; g < COM_IPDU_GROUP_COUNT; ++g) {
+    for (uint32 g = 0u; g < (COM_IPDU_GROUP_COUNT); ++g) {
         Com_DisableReceptionDM((Com_IpduGroupIdType)g);
     }
 #endif /* (COM_RX_DM) == STD_ON */
 
-#if CANIF_TX_PDU_COUNT == 0u
+#if (CANIF_TX_PDU_COUNT) == 0u
     /* Polling an empty mailbox must link without a transmit callback. */
     Aosar_HostCanFrameType empty = { .Length = 1u };
 
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&empty));
     TEST_ASSERT_EQUAL_UINT8(1u, empty.Length);
-#endif /* CANIF_TX_PDU_COUNT == 0u */
+#endif /* (CANIF_TX_PDU_COUNT) == 0u */
 
     for (uint32 id = 0u; id < Com_RxSignalCount; ++id) {
         expected[id] = Com_RxSignalConfigs[id].InitialValue;
@@ -107,7 +107,7 @@ static void test_configured_routes(void)
      * unpacker. Signals on other routes must retain their values. */
     for (uint32 i = 0u; i < CanIf_RxPduCount; ++i) {
         const CanIf_RxPduConfigType *filter = &CanIf_RxPdus[i];
-        if (filter->LSduRId >= LSDUR_RX_ROUTE_COUNT) {
+        if (filter->LSduRId >= (LSDUR_RX_ROUTE_COUNT)) {
             continue; /* Direct BusNm paths have no Com signals. */
         }
         const PduIdType route = LSduR_RxDestinations[filter->LSduRId];
@@ -173,20 +173,20 @@ static void test_configured_routes(void)
         if (config->SignalProcessing == COM_DEFERRED) {
             TEST_ASSERT_TRUE(host_comm_tick(Com_MainFunctionRx_Host));
         }
-#if COM_RX_SHADOW_COUNT > 0u
-        for (uint32 g = 0u; g < COM_RX_SHADOW_COUNT; ++g) {
+#if (COM_RX_SHADOW_COUNT) > 0u
+        for (uint32 g = 0u; g < (COM_RX_SHADOW_COUNT); ++g) {
             TEST_ASSERT_EQUAL_UINT8(
                 E_OK, Com_ReceiveSignalGroup((Com_SignalGroupIdType)g));
         }
-#endif /* COM_RX_SHADOW_COUNT > 0u */
+#endif /* (COM_RX_SHADOW_COUNT) > 0u */
         check_signals(expected);
         for (uint32 j = 0u; j < ipdu->SignalCount; ++j) {
             const Com_SignalIdType id = Com_RxSignalRefs[ipdu->FirstRef + j];
-#if COM_RX_SIGNAL_GROUP_COUNT > COM_RX_SHADOW_COUNT
+#if (COM_RX_SIGNAL_GROUP_COUNT) > (COM_RX_SHADOW_COUNT)
             const uint32 ref = ipdu->FirstRef + j;
             const uint16 group = Com_GroupForRef(
                 Com_RxSignalGroups, COM_RX_SIGNAL_GROUP_COUNT, ref);
-            if (group > COM_RX_SHADOW_COUNT) {
+            if (group > (COM_RX_SHADOW_COUNT)) {
                 const Com_SignalGroupConfigType *configGroup =
                     &Com_RxSignalGroups[group - 1u];
                 uint8 bytes[COM_MAX_IPDU_LENGTH];
@@ -198,7 +198,7 @@ static void test_configured_routes(void)
                 j += configGroup->SignalCount - 1u;
                 continue;
             }
-#endif /* COM_RX_SIGNAL_GROUP_COUNT > COM_RX_SHADOW_COUNT */
+#endif /* (COM_RX_SIGNAL_GROUP_COUNT) > (COM_RX_SHADOW_COUNT) */
             const Com_ArrayConfigType *array = Com_RxSignalConfigs[id].Array;
             if (Com_RxSignalConfigs[id].Type == COM_UINT8_DYN) {
                 uint8 dataOut[COM_MAX_IPDU_LENGTH];

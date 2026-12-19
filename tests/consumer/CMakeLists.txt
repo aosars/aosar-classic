@@ -10,18 +10,28 @@ add_compile_definitions(
 )
 set(AOSAR_CONFIG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../config/host-three")
 
-# Only change the enabled count. Without grouping, the index check
-# compares the CAN FD callback index (1) against the condition, not 2.
-set(header "${AOSAR_CONFIG_DIR}/include/Com_Cfg.h")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${header}")
-file(READ "${header}" config)
-set(count "#define COM_TX_TIMEOUT_CALLBACK_COUNT")
-set(expr "(COM_TX_IPDU_COUNT > 0u) ? 2u : 0u")
-string(REPLACE "${count} 2u" "${count} ${expr}" derived "${config}")
-if(derived STREQUAL config)
-    message(FATAL_ERROR "Missing host-three Tx callback count fixture")
-endif()
-file(CONFIGURE OUTPUT Com_Cfg.h CONTENT "@derived@" @ONLY)
+# Keep each count expression and any trailing comment intact. Without
+# grouping, a handle comparison binds to the condition instead of the count.
+set(prefix "(1u == 0u) ? 1u :")
+foreach(module IN ITEMS Com PduR LSduR CanIf)
+    set(header "${AOSAR_CONFIG_DIR}/include/${module}_Cfg.h")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${header}")
+    file(READ "${header}" config)
+    string(REGEX REPLACE "#[ \t]*define[ \t]+([A-Z_]+_COUNT)[ \t]+"
+        "#define \\1 ${prefix} " derived "${config}")
+    if(derived STREQUAL config)
+        message(FATAL_ERROR "Missing host-three counts in ${header}")
+    endif()
+    if(module STREQUAL "Com")
+        # The CAN FD timeout must exercise index 1 of two callbacks.
+        string(FIND "${derived}"
+            "COM_TX_TIMEOUT_CALLBACK_COUNT ${prefix} 2u" index)
+        if(index EQUAL -1)
+            message(FATAL_ERROR "Missing derived Tx callback count")
+        endif()
+    endif()
+    file(CONFIGURE OUTPUT ${module}_Cfg.h CONTENT "@derived@" @ONLY)
+endforeach()
 include_directories(BEFORE "${CMAKE_CURRENT_BINARY_DIR}")
 add_subdirectory(../.. classic)
 

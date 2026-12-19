@@ -82,7 +82,7 @@ CHECK_TYPE(&Com_RxSignalConfigs[0], const Com_SignalConfigType *);
 CHECK_TYPE(&Can_Write,
            Std_ReturnType (*)(Can_HwHandleType, const Can_PduType *));
 
-#if COM_TX_IPDU_COUNT > 0u
+#if (COM_TX_IPDU_COUNT) > 0u
 /** @brief Direct 1:1 request shared by the routers and CanIf. */
 typedef Std_ReturnType (*transmit)(PduIdType, const PduInfoType *);
 
@@ -121,4 +121,4 @@ CHECK_TYPE(&Com_SwitchIpduTxMode, void (*)(PduIdType, boolean));
 CHECK_TYPE(&Com_TxIPdus[0], const Com_TxIPduConfigType *);
 CHECK_TYPE(&Com_TxSignalRefs[0], const Com_SignalIdType *);
 CHECK_TYPE(&Com_TxSignalConfigs[0], const Com_TxSignalConfigType *);
-#endif /* COM_TX_IPDU_COUNT > 0u */
+#endif /* (COM_TX_IPDU_COUNT) > 0u */

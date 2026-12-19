@@ -63,7 +63,7 @@ CanIf_ChannelType CanIf_Channel;
 
 static boolean CanIf_ValidateConfig(void)
 {
-    if (CanIf_RxPduCount != CANIF_RX_PDU_COUNT) {
+    if (CanIf_RxPduCount != (CANIF_RX_PDU_COUNT)) {
         return FALSE;
     }
 
@@ -72,22 +72,22 @@ static boolean CanIf_ValidateConfig(void)
 
         if (!CanIf_IsValidRxFilter(filter) ||
             (filter->LSduRId >=
-             (LSDUR_RX_ROUTE_COUNT + LSDUR_NM_ROUTE_COUNT)) ||
+             ((LSDUR_RX_ROUTE_COUNT) + (LSDUR_NM_ROUTE_COUNT))) ||
             (CanIf_FirstRxConflict(rxId) != rxId)) {
             return FALSE;
         }
     }
-#if CANIF_TX_PDU_COUNT > 0u
-    for (uint32 id = 0u; id < CANIF_TX_PDU_COUNT; ++id) {
+#if (CANIF_TX_PDU_COUNT) > 0u
+    for (uint32 id = 0u; id < (CANIF_TX_PDU_COUNT); ++id) {
         const CanIf_TxPduConfigType *frame = &CanIf_TxPdus[id];
 
         if (!CanIf_IsValidTxPdu(frame) ||
             (frame->ConfirmationId >=
-             (LSDUR_TX_ROUTE_COUNT + LSDUR_NM_ROUTE_COUNT))) {
+             ((LSDUR_TX_ROUTE_COUNT) + (LSDUR_NM_ROUTE_COUNT)))) {
             return FALSE;
         }
     }
-#endif /* CANIF_TX_PDU_COUNT > 0u */
+#endif /* (CANIF_TX_PDU_COUNT) > 0u */
     return TRUE;
 }
 
@@ -98,7 +98,7 @@ static void CanIf_ResetChannel(void)
                                          .PduMode = CANIF_OFFLINE };
 }
 
-#if CANIF_TX_PDU_COUNT > 0u
+#if (CANIF_TX_PDU_COUNT) > 0u
 void CanIf_FinishTx(PduIdType id, Std_ReturnType result)
 {
     const CanIf_TxNotifyType notify = CanIf_Channel.Pending[id];
@@ -120,7 +120,7 @@ void CanIf_FinishTx(PduIdType id, Std_ReturnType result)
         notify(CanIf_TxPdus[id].ConfirmationId, result);
     }
 }
-#endif /* CANIF_TX_PDU_COUNT > 0u */
+#endif /* (CANIF_TX_PDU_COUNT) > 0u */
 
 void CanIf_Init(const CanIf_ConfigType *ConfigPtr)
 {
@@ -230,11 +230,11 @@ static void CanIf_HandleStop(void)
 #if (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON
     CanIf_Channel.TxConfirmation = CANIF_NO_NOTIFICATION;
 #endif /* (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON */
-#if CANIF_TX_PDU_COUNT > 0u
-    for (uint32 id = 0u; id < CANIF_TX_PDU_COUNT; ++id) {
+#if (CANIF_TX_PDU_COUNT) > 0u
+    for (uint32 id = 0u; id < (CANIF_TX_PDU_COUNT); ++id) {
         CanIf_FinishTx((PduIdType)id, E_NOT_OK);
     }
-#endif /* CANIF_TX_PDU_COUNT > 0u */
+#endif /* (CANIF_TX_PDU_COUNT) > 0u */
 }
 
 void CanIf_ControllerBusOff(uint8 ControllerId)
@@ -448,7 +448,7 @@ void CanIf_RxIndication(const Can_HwType *Mailbox,
     } else if (Mailbox->ControllerId != CANIF_CONTROLLER_ID) {
         CANIF_STOP_OR_RETURN_VOID(CANIF_SID_RX_INDICATION,
                                   CANIF_E_PARAM_CONTROLLERID);
-    } else if (Mailbox->Hoh >= CANIF_HRH_COUNT) {
+    } else if (Mailbox->Hoh >= (CANIF_HRH_COUNT)) {
         /* Invalid HRHs have a development diagnostic (SWS_CANIF_00416).
          * A valid HRH without a matching filter is a normal miss. */
         CANIF_STOP_OR_RETURN_VOID(CANIF_SID_RX_INDICATION, CANIF_E_PARAM_HOH);
