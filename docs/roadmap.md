@@ -94,9 +94,11 @@ pass RX-01 through RX-09. Invalid input must stop builds even with stale files.
 
 ## Later milestones
 
-- **v0.3 Target integration** — On one MCU, board, OS and driver combination,
-  validate ABI, resources, startup, real CAN traffic in both directions, task
-  and ISR contention, queue pressure, latency and bus-off recovery.
+- **v0.3 Target integration** — Select one AOSAR EVB board revision, OS,
+  toolchain and driver set. Verify standalone startup without a Linux host or
+  modem. Send and receive Classical CAN frames on two channels and CAN FD
+  frames with 64-byte payloads. Check transmit confirmation, bus-off recovery,
+  ABI, resource use, task and ISR contention, queue pressure and latency.
 - **v0.4 Diagnostics** — Exercise selected UDS services through CanTp and Dcm.
   Cover single and multiple frames, flow control, timeouts, sequence errors
   and negative responses.
@@ -117,8 +119,14 @@ pass RX-01 through RX-09. Invalid input must stop builds even with stale files.
 
 ## Platform selection
 
-YTM32B1ME05 is a candidate MCU. Select a board by driver support, timing,
-resources and licensing. An existing RTOS can support board bring-up.
+AOSAR-EVB-01 Lite (HPM6P81) is under design. Pro (S32K344) is in planning.
+Neither board has completed hardware validation. Select the first target
+based on driver support, timing, resources and licensing. Reuse the portable
+BSW and acceptance tests across boards. Keep startup code, linker scripts,
+clock and interrupt setup, SchM bindings, drivers and ECU configuration in
+each board's integration project.
+
+An existing RTOS can support board bring-up.
 Verify AUTOSAR OS services and timing separately. Review storage interfaces
 against R26-11
 [Fee](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_FlashEEPROMEmulation.pdf),

@@ -71,8 +71,10 @@ META-16 的数组访问覆盖收发两侧。Callout、TP 和 Large Data Path 单
 
 ## 后续里程碑
 
-- **v0.3 目标集成**　选择一组 MCU、板卡、OS 与驱动。验证 ABI、资源占用、启动、真实 CAN 收发、
-  ISR 与任务竞争、队列压力、时延及 Bus-off 恢复。
+- **v0.3 目标集成**　选定一个 AOSAR EVB 板卡版本及配套的 OS、工具链和驱动。
+  在不连接 Linux 主机或调制解调器的情况下验证独立启动。验证双路经典 CAN 收发，以及载荷为
+  64 字节的 CAN FD 帧收发。检查发送确认、Bus-off 恢复、ABI、资源占用、ISR 与任务竞争、
+  队列压力和时延。
 - **v0.4 诊断**　用 CanTp 和 Dcm 验证选定 UDS 服务的单帧、多帧、流控、超时、异常序号与否定响应。
 - **v0.5 存储**　贯通 NvM、MemIf、Fee 和目标存储接口，验证重启读回、中断写入、损坏恢复和磨损假设。
 - **v0.6 状态管理**　由 EcuM、BswM、ComM 和 CanSM 接管启动、模式、关闭、复位和失败恢复，逐项核对状态转换。
@@ -85,8 +87,11 @@ META-16 的数组访问覆盖收发两侧。Callout、TP 和 Large Data Path 单
 
 ## 选型条件
 
-YTM32B1ME05 是候选 MCU。按驱动能力、时序、资源和许可选板。板级调试可复用现有 RTOS，
-AUTOSAR OS 的服务和时序须单独验证。存储接口参照 R26-11 的
+AOSAR-EVB-01 Lite（HPM6P81）正在设计，Pro（S32K344）处于规划阶段。两款主板均未完成实机验证。
+按驱动能力、时序、资源和许可选择首个验证目标。两款板计划共用可移植 BSW 和验收用例。
+各自的板级集成工程负责启动代码、链接脚本、时钟及中断配置、SchM 绑定、驱动和 ECU 配置。
+
+板级调试可复用现有 RTOS，AUTOSAR OS 的服务和时序须单独验证。存储接口参照 R26-11 的
 [Fee](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_FlashEEPROMEmulation.pdf)、
 [MemAcc](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_MemoryAccess.pdf)、
 [Mem](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_MemoryDriver.pdf)。
