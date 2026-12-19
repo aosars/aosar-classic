@@ -1,7 +1,8 @@
 # Classic C coding standard
 
-[简体中文](c-coding-standard.zh-CN.md) | [Comment standard](c-comment-standard.md) |
-[Architecture](architecture.md) | [Contributing](../CONTRIBUTING.md)
+English | [简体中文](c-coding-standard.zh-CN.md) |
+[Comment standard](c-comment-standard.md) | [Architecture](architecture.md) |
+[Contributing](../CONTRIBUTING.md)
 
 Apply these rules to Classic C code, tests and generated files. Keep upstream
 style in third-party code. Fix generation defects in the model or template.
@@ -29,7 +30,8 @@ See the [host baseline](misra-baseline.md) for open items and evidence limits.
 - Use unique guards for ordinary headers. Include the implementation's own
   interface first and include the owner of each declaration directly. Never
   include another module's private headers or a `.c` file.
-- Use `static` for file-local symbols and `src/` for shared internal declarations.
+- Use `static` for file-local symbols and `src/` for shared
+  internal declarations.
   Declare external objects with `extern` in headers and define them once. Keep
   tables read-only and mutable state local to its owner.
 

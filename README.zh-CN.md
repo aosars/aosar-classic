@@ -1,7 +1,9 @@
 <h1 align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/aosar-classic-dark.svg">
-    <img src="docs/assets/aosar-classic-color.svg" alt="AOSAR Classic" width="420">
+    <source media="(prefers-color-scheme: dark)"
+            srcset="docs/assets/aosar-classic-dark.svg">
+    <img src="docs/assets/aosar-classic-color.svg"
+         alt="AOSAR Classic" width="420">
   </picture>
 </h1>
 
@@ -41,7 +43,8 @@ HTML 和 LCOV 报告位于 `.build/Linux/host-coverage/report/`。
 
 ## 文档
 
-- [架构](docs/architecture.zh-CN.md) · [BSW 模块](bsw/README.zh-CN.md) · [路线图](docs/roadmap.zh-CN.md)
+- [架构](docs/architecture.zh-CN.md) · [BSW 模块](bsw/README.zh-CN.md) ·
+  [路线图](docs/roadmap.zh-CN.md)
 - [接收契约](docs/rx-contract.zh-CN.md) · [发送契约](docs/tx-contract.zh-CN.md) ·
   [ECU 配置](config/README.zh-CN.md)
 - [贡献指南](CONTRIBUTING.zh-CN.md) · [更新日志](CHANGELOG.zh-CN.md)
@@ -52,7 +55,7 @@ AOSAR 自有代码和文档采用 [Apache-2.0](LICENSE)。
 
 Copyright 2026 AOSAR.
 
-[host-badge]: https://github.com/aosars/aosar-classic/actions/workflows/host.yml/badge.svg?branch=main&event=push
+[host-badge]: https://github.com/aosars/aosar-classic/actions/workflows/host.yml/badge.svg
 [host-workflow]: https://github.com/aosars/aosar-classic/actions/workflows/host.yml
 [coverage-badge]: https://docs.aosar.org/aosar-classic/coverage.svg
 [coverage-report]: https://docs.aosar.org/aosar-classic/coverage/

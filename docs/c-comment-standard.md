@@ -1,6 +1,6 @@
 # Classic C comment standard
 
-[简体中文](c-comment-standard.zh-CN.md) |
+English | [简体中文](c-comment-standard.zh-CN.md) |
 [C coding standard](c-coding-standard.md) |
 [Module design template](../bsw/README.md) | [Contributing](../CONTRIBUTING.md)
 
@@ -20,7 +20,8 @@ and licenses.
 - **Members** — Document every struct and union member individually,
   including nested fields, function pointers and test fixtures. Use
   `/**< ... */` after the declaration. Describe meaning and any units, range,
-  zero or null semantics and indexed table. Distinguish DLC, length and capacity.
+  zero or null semantics and indexed table. Distinguish DLC,
+  length and capacity.
 - **Types and macros** — Explain purpose, enum and constant encodings,
   switch defaults and macro evaluation limits.
 - **Conditional compilation** — Label every `#endif` with its opening condition,

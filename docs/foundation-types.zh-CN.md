@@ -1,11 +1,12 @@
 # Classic 公共基础类型设计
 
-[English](foundation-types.md) | [架构](architecture.zh-CN.md) |
+[English](foundation-types.md) | 简体中文 | [架构](architecture.zh-CN.md) |
 [配置设计](../config/README.zh-CN.md) | [路线图](roadmap.zh-CN.md)
 
 ## 头文件与依赖
 
-各目标使用[基础头](../bsw/include/)和一套 [ECU 通信类型](../config/host/include/ComStack_Types.h)。
+各目标使用[基础头](../bsw/include/)和一套
+[ECU 通信类型](../config/host/include/ComStack_Types.h)。
 平台、标准和通信栈类型头禁止项目或供应商扩展
 （`SWS_Platform_00002`、`SWS_Std_00004`、`SWS_Comtype_00004`）。
 

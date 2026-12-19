@@ -22,7 +22,8 @@
 
 ## 提交前
 
-- 遵循 [C 编码规范](docs/c-coding-standard.zh-CN.md)和 [C 注释规范](docs/c-comment-standard.zh-CN.md)。
+- 遵循 [C 编码规范](docs/c-coding-standard.zh-CN.md)和
+  [C 注释规范](docs/c-comment-standard.zh-CN.md)。
   项目自有的 `CMakeLists.txt`、`*.cmake` 和预设 JSON 每行最多 80 个字符。
 - 按[快速开始](README.zh-CN.md#快速开始)运行主机测试。再运行
   `cmake --workflow --preset host-debug-det`，检查开启开发错误检测时的行为。
@@ -65,7 +66,8 @@ Pages 只发布 `main` 最新提交的文档及对应的覆盖率报告。
 
 按[共享发布流程](https://github.com/aosars/aosar/blob/main/CONTRIBUTING.zh-CN.md#发布流程)
 维护[英文](CHANGELOG.md)和[中文](CHANGELOG.zh-CN.md)更新日志。
-[发布工作流](.github/workflows/release.yml)在 Windows 和 Linux 上额外运行 `host-release`，并发布完整双语说明。
+[发布工作流](.github/workflows/release.yml)在 Windows 和 Linux 上额外运行
+`host-release`，并发布完整双语说明。
 
 贡献者须有权按 [Apache-2.0](LICENSE) 提交材料。厂商 SDK、MCAL 和专有源码留在仓库外。
 第三方软件与 AUTOSAR 规范遵循各自许可。

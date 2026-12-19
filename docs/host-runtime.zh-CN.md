@@ -1,6 +1,6 @@
 # Det、SchM 与主机执行机制
 
-[English](host-runtime.md) | [架构](architecture.zh-CN.md) |
+[English](host-runtime.md) | 简体中文 | [架构](architecture.zh-CN.md) |
 [接收契约](rx-contract.zh-CN.md) | [路线图](roadmap.zh-CN.md)
 
 [主机控制器](../tests/support/host_comm.c)在同一任务中串行执行。只有 `host_rx_inject` 能向 CanIf
@@ -32,7 +32,8 @@
    确认控制器已启动且 PDU 模式允许接收才开放输入。
 3. **停收与恢复**　主动停收只关闭输入。即使已停收，驱动仍经 `CanIf_ControllerBusOff` 上报故障。
    `host_comm_recover_controller` 恢复 `CAN_CS_STARTED` 并设置 `CANIF_TX_OFFLINE`，
-   仅由 `host_rx_resume` 重新开放输入。该模式允许接收，因此输入开关独立于 PDU 模式（[CanIf §7.19.2](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=56)，
+   仅由 `host_rx_resume` 重新开放输入。
+   该模式允许接收，因此输入开关独立于 PDU 模式（[CanIf §7.19.2](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=56)，
    `SWS_CANIF_00864`、`SWS_CANIF_00866`、`SWS_CANIF_00489`）。
 4. **拆除**　关闭输入，停止控制器，等待回调结束，依次调用 `CanIf_DeInit`、`Can_DeInit` 和 `Com_DeInit`，
    释放设备并解除 Det 钩子（[SWS_BSW_00231][deinit]）。
@@ -54,21 +55,27 @@
 `Det_Init` 和 `Det_Start` 不可重入。两个报告服务可重入。开发错误不返回，
 运行时报告返回的 `E_OK` 仅表示报告已处理。
 
-**初始化前。** 开发错误报告停止执行，运行时错误报告立即返回 `E_OK`。两者均不调用钩子、不写记录、不再上报其他错误（[Det §7.3](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DefaultErrorTracer.pdf#page=14)，`SWS_Det_00208`、`SWS_Det_00024`）。
+**初始化前。** 开发错误报告停止执行，运行时错误报告立即返回 `E_OK`。
+两者均不调用钩子、不写记录、不再上报其他错误（[Det §7.3][defaulterrortracer-p14]，
+`SWS_Det_00208`、`SWS_Det_00024`）。
 
 **初始化后。** 按配置顺序立即调用该错误类别的全部钩子，原样传递参数。可选的实现专有处理放在所有钩子之后。防止错误处理递归调用
 Det。开发错误报告随后必须停止执行。钩子应简短，避免阻塞式 I/O，并考虑 ISR
-调用场景（[Det §7.2–7.4](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DefaultErrorTracer.pdf#page=14)，`SWS_Det_00035`、`SWS_Det_00014`、`SWS_Det_00018`、`SWS_Det_00015`、`SWS_Det_00039`、`SWS_Det_00026`）。
+调用场景（[Det §7.2–7.4][defaulterrortracer-p14]，`SWS_Det_00035`、`SWS_Det_00014`、
+`SWS_Det_00018`、`SWS_Det_00015`、`SWS_Det_00039`、`SWS_Det_00026`）。
 
 **检测开关。** 各报告模块分别管理
-`DevErrorDetect`，默认关闭。开发错误用例显式开启，适用时先检查未初始化状态。关闭开发错误检测后，主机仍保护内存访问并拒绝非法输入。运行时错误报告保持有效。RX-04
+`DevErrorDetect`，默认关闭。开发错误用例显式开启，适用时先检查未初始化状态。
+关闭开发错误检测后，主机仍保护内存访问并拒绝非法输入。运行时错误报告保持有效。RX-04
 单独保持 CanIf
-长度检查开启（[BSW General §7.2](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=59)，`SWS_BSW_00255`、`SWS_BSW_00042`、`SWS_BSW_00045`、`SWS_BSW_00222`）。
+长度检查开启（[BSW General §7.2](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=59)，`SWS_BSW_00255`、`SWS_BSW_00042`、
+`SWS_BSW_00045`、`SWS_BSW_00222`）。
 
 ### 主机实现
 
 [`AOSAR::Det`](../bsw/system/Det/src/Det.c) 在 `Det_Init`
-中复制[配置结构体](../bsw/system/Det/include/Det.h)。报告期间两个钩子数组须保持有效且不可修改。空配置指针表示不配置钩子。并发调用前须完成初始化，钩子须可重入。[主机绑定](../adapters/host/Det_Platform.h)
+中复制[配置结构体](../bsw/system/Det/include/Det.h)。报告期间两个钩子数组须保持有效且不可修改。空配置指针表示不配置钩子。
+并发调用前须完成初始化，钩子须可重入。[主机绑定](../adapters/host/Det_Platform.h)
 按线程跟踪递归调用。钩子内的嵌套运行时报告跳过钩子分派并返回 `E_OK`。
 开发错误即使在钩子内触发，[主机终止函数](../adapters/host/host_det_stop.c)
 也会调用 `_Exit(70)`。线程存储与终止机制见[主机偏差](../bsw/README.zh-CN.md#主机与构建偏差)
@@ -113,9 +120,12 @@ MCU 终止策略和 ISR 处理留待目标适配。
 
 `SchM_Com.h` 提供两组无参数、返回 `void` 的独占区接口。
 `SchM_Enter_Com_RxSignal` 和 `SchM_Exit_Com_RxSignal` 保护接收信号，
-`SchM_Enter_Com_TxIPdu` 和 `SchM_Exit_Com_TxIPdu` 保护发送数据、请求标志和超时计时器（[RTE §6.3.2](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=827)，`SWS_Rte_07502`、`SWS_Rte_07504`，[§6.5](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=845)，`SWS_Rte_07250`、`SWS_Rte_07253`）。
+`SchM_Enter_Com_TxIPdu` 和 `SchM_Exit_Com_TxIPdu` 保护发送数据、
+请求标志和超时计时器（[RTE §6.3.2](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=827)，`SWS_Rte_07502`、`SWS_Rte_07504`，
+[§6.5](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=845)，`SWS_Rte_07250`、`SWS_Rte_07253`）。
 
-只保护 Com 内部信号存储（[BSW General §7.1.12](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=42)，`SWS_BSW_00038`、`SWS_BSW_00134`）。只读表和借用载荷无需共用通信栈锁。
+只保护 Com 内部信号存储（[BSW General §7.1.12](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=42)，`SWS_BSW_00038`、
+`SWS_BSW_00134`）。只读表和借用载荷无需共用通信栈锁。
 
 - `Com_RxIndication` 在区外校验并解码，在 `RxSignal` 内更新过滤状态并发布或暂存通过的值。
   共享计时器在收帧时重载。独立计时器在信号被接受时重载，不受延迟处理影响。
@@ -124,12 +134,15 @@ MCU 终止策略和 ISR 处理留待目标适配。
   退出后调用 PduR。
 
 独占区内禁止调用 Det、回调、路由和阻塞操作。测试检查重复进入、未进入就退出，以及每次操作正常结束后深度是否归零。
-不同独占区嵌套时按进入的逆序退出。同一区域禁止嵌套（[RTE §6.5.1](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=846)，`SWS_Rte_07252`、`SWS_Rte_CONSTR_09047`）。
+不同独占区嵌套时按进入的逆序退出。同一区域禁止嵌套（[RTE §6.5.1](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=846)，`SWS_Rte_07252`、
+`SWS_Rte_CONSTR_09047`）。
 
-[串行绑定](../adapters/host/host_schm.c)不加锁。[测试绑定](../tests/support/host_schm.c)记录进入次数，保留首次配对错误至重置。
+[串行绑定](../adapters/host/host_schm.c)不加锁。
+[测试绑定](../tests/support/host_schm.c)记录进入次数，保留首次配对错误至重置。
 
 目标验证须覆盖任务、第 1 类和第 2 类 ISR 上下文、OS 初始化后至 SchM
-初始化前的调用、中断状态恢复、内存可见性和适用时的跨核互斥（`SWS_Rte_07578`、`SWS_Rte_07579`）。主机配对检查无法证明并发互斥或重入性。集成
+初始化前的调用、中断状态恢复、内存可见性和适用时的跨核互斥（`SWS_Rte_07578`、`SWS_Rte_07579`）。
+主机配对检查无法证明并发互斥或重入性。集成
 [RTE §6.7](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf#page=877)
 与
 [EcuM 启动流程](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_ECUStateManager.pdf#page=37)
@@ -149,11 +162,14 @@ MCU 终止策略和 ISR 处理留待目标适配。
 `Com_MainFunctionRx_Host`。每个接收周期先发布延迟信号并通知用户，再推进超时计时。
 
 主机显式调用 `Com_MainFunctionTx_Host` 推进一次发送调度。调度主函数仅由调度器任务调用，无参数、返回
-`void`、不得等待，模块未初始化时直接返回且不报错（[BSW General §7.1.11](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=41)，`SWS_BSW_00133`、`SWS_BSW_00037`，[§8.4](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=81)，`SWS_BSW_00154`、`SWS_BSW_00156`）。
+`void`、不得等待，模块未初始化时直接返回且不报错（[BSW General §7.1.11](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=41)，
+`SWS_BSW_00133`、`SWS_BSW_00037`，[§8.4](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=81)，
+`SWS_BSW_00154`、`SWS_BSW_00156`）。
 
 ### 发送超时调度
 
-每次调用 `Com_MainFunctionTx_Host` 推进一个周期。Com 为每个[受监控的 I-PDU](tx-contract.zh-CN.md#发送超时监控)
+每次调用 `Com_MainFunctionTx_Host` 推进一个周期。
+Com 为每个[受监控的 I-PDU](tx-contract.zh-CN.md#发送超时监控)
 保存剩余周期数和首次启动标志，两者独立于载荷快照。剩余周期数为零表示未计时。
 
 以下 TX-08 基线关闭 Retry。[开启 Retry](com-tx-timing.zh-CN.md) 后，
@@ -171,3 +187,5 @@ T0 启动的 5 周期计时器在 T5 到期。若在 T5 调度前处理成功确
 [ls]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=39
 [pr]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=79
 [deinit]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=78
+
+[defaulterrortracer-p14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DefaultErrorTracer.pdf#page=14

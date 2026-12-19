@@ -1,6 +1,6 @@
 # AOSAR Classic architecture
 
-[简体中文](architecture.zh-CN.md) | [Overview](../README.md) |
+English | [简体中文](architecture.zh-CN.md) | [Overview](../README.md) |
 [Configuration design](../config/README.md) | [Classic roadmap](roadmap.md)
 
 AOSAR Classic targets the full
@@ -30,7 +30,8 @@ Each I-PDU publishes its signals on arrival or at the next receive tick.
 Each layer assigns its own handles. Keeping LSduR explicit makes the link
 mapping independently observable. Before applying the draft zero-cost option in
 [LSduR §7.2](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=25),
-verify that all routes use pre-compile configuration and that mappings, callbacks
+verify that all routes use pre-compile configuration and that
+mappings, callbacks
 and errors remain equivalent.
 
 The [receive contract](rx-contract.md) covers filtering, data lifetime and
@@ -49,7 +50,8 @@ does not start or stop a Com group.
 Com owns the I-PDU data, scheduling and deadlines. PduR and LSduR map handles
 in both directions without buffering. CanIf selects the controller, HTH and
 CAN ID and tracks outstanding confirmations. The driver owns the accepted
-frame until completion or controller stop. The [transmit contract](tx-contract.md)
+frame until completion or controller stop. The
+[transmit contract](tx-contract.md)
 defines when each layer can reuse its data and handles.
 
 The [Com scheduler](com-tx-timing.md) preserves minimum delay across
@@ -78,7 +80,8 @@ EcuM initiates wake validation and SchM schedules the state machine.
 
 [BSW General §7.1.1](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=35)
 covers external interfaces (`SWS_BSW_00234`) and MISRA C:2025 (`SWS_BSW_00115`).
-Classic uses C11 internally and strict C99 for module and application interfaces,
+Classic uses C11 internally and strict C99 for module and
+application interfaces,
 including generated code. Record MISRA scope, tool settings and deviations per
 module.
 
@@ -112,7 +115,8 @@ integration](bsw-configuration.md) for target ownership and
 
 - **BSW and SchM** — Modules declare callback contexts, reentrancy and shared
   data. SchM binds named exclusive areas to platform mechanisms.
-  [Host execution](host-runtime.md) covers scheduling, diagnostics and lifecycle.
+  [Host execution](host-runtime.md) covers scheduling,
+  diagnostics and lifecycle.
 - **OS and scheduling** — The OS supplies tasks, interrupts, events, time and
   synchronization. Integration defines main function order, periods, priorities,
   jitter and budgets. Disable event sources and drain calls before teardown.
@@ -123,7 +127,8 @@ integration](bsw-configuration.md) for target ownership and
   or copy into a bounded queue with ordering, overflow and latency rules.
 - **Board and ECU** — The board project owns clocks, pins, interrupt wiring,
   transceivers, startup and linking. The ECU project owns the communication
-  matrix, routes and task configuration. Revalidate [adapters](../adapters/README.md)
+  matrix, routes and task configuration. Revalidate
+  [adapters](../adapters/README.md)
   and resource budgets when changing MCU.
 
 ## Test levels

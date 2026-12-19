@@ -19,8 +19,9 @@ controls CanIf directly and does not schedule CanSM.
 
 Run one state machine per CAN network. Track the latest accepted request,
 current communication mode, state and substate, actual controller modes and
-fault time separately. Query CanIf for PDU modes. No, Silent and Full denote
-ComM modes. A controller stop alone establishes neither bus-off nor network mode.
+fault time separately. Query CanIf for PDU modes.
+No, Silent and Full denote ComM modes.
+A controller stop alone establishes neither bus-off nor network mode.
 
 - For [mode requests][api], `E_OK` from `CanSM_RequestComMode` means acceptance.
   Reject requests until initialization reaches `NOCOM` for the first time.

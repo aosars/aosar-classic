@@ -1,6 +1,6 @@
 # Det, SchM and host execution
 
-[简体中文](host-runtime.zh-CN.md) | [Architecture](architecture.md) |
+English | [简体中文](host-runtime.zh-CN.md) | [Architecture](architecture.md) |
 [Receive contract](rx-contract.md) | [Roadmap](roadmap.md)
 
 The [host controller](../tests/support/host_comm.c) runs in one task. Only
@@ -73,7 +73,7 @@ only confirms handling of the report.
 **Before initialization.** A development report stops execution. A runtime
 report immediately returns `E_OK`. Neither runs hooks, writes records or reports
 another error
-([Det §7.3](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DefaultErrorTracer.pdf#page=14),
+([Det §7.3][defaulterrortracer-p14],
 `SWS_Det_00208`, `SWS_Det_00024`).
 
 **After initialization.** Invoke every configured hook for the error class
@@ -81,7 +81,7 @@ immediately, in configuration order, with the original arguments. Optional
 implementation-specific work follows all hooks. Prevent recursive Det calls from
 error handling. Development reporting must then stop execution. Keep hooks short
 and free of blocking I/O, including when called from an ISR
-([Det §7.2–7.4](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DefaultErrorTracer.pdf#page=14),
+([Det §7.2–7.4][defaulterrortracer-p14],
 `SWS_Det_00035`, `SWS_Det_00014`, `SWS_Det_00018`, `SWS_Det_00015`,
 `SWS_Det_00039`, `SWS_Det_00026`).
 
@@ -164,7 +164,8 @@ no shared stack lock.
   Shared deadlines reload on arrival. Independent timers reload when the
   signal is accepted, even if publication is deferred.
 - `Com_ReceiveSignal` checks the output before entry. It snapshots scalars
-  under protection and writes them after exit. Fixed and dynamic array reads copy
+  under protection and writes them after exit. Fixed and
+  dynamic array reads copy
   bytes inside the area.
 - `Com_SendSignal` packs the field and updates the request under protection.
   `Com_MainFunctionTx_Host` takes a snapshot and clears the request inside
@@ -243,3 +244,5 @@ expires at T8.
 [ls]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=39
 [pr]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=79
 [deinit]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=78
+
+[defaulterrortracer-p14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DefaultErrorTracer.pdf#page=14

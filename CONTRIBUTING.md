@@ -31,7 +31,8 @@ in test packages.
   [comment standard](docs/c-comment-standard.md). Limit project-owned
   `CMakeLists.txt`, `*.cmake` and preset JSON files to 80 characters per line.
 - Run the [host quick start](README.md#getting-started), then
-  `cmake --workflow --preset host-debug-det` to check development error detection.
+  `cmake --workflow --preset host-debug-det` to check
+  development error detection.
 - Describe affected interfaces, configuration, errors and results in the PR.
   Update both languages and distinguish host evidence from board results.
 
@@ -77,7 +78,8 @@ with its matching report.
 
 Follow the [shared release procedure](https://github.com/aosars/aosar/blob/main/CONTRIBUTING.md#release-workflow)
 for the [English](CHANGELOG.md) and [Chinese](CHANGELOG.zh-CN.md) changelogs.
-The [release workflow](.github/workflows/release.yml) also runs `host-release` on
+The [release workflow](.github/workflows/release.yml) also
+runs `host-release` on
 Windows and Linux and publishes both entries in full.
 
 Contributors must have the right to submit material under [Apache-2.0](LICENSE).

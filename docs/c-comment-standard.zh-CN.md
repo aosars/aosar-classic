@@ -1,6 +1,6 @@
 # Classic C 注释规范
 
-[English](c-comment-standard.md) | [C 编码规范](c-coding-standard.zh-CN.md) |
+[English](c-comment-standard.md) | 简体中文 | [C 编码规范](c-coding-standard.zh-CN.md) |
 [模块设计模板](../bsw/README.zh-CN.md) | [贡献指南](../CONTRIBUTING.zh-CN.md)
 
 Classic 自有的源码、头文件、测试和生成文件使用英文注释。公共契约用 Doxygen，

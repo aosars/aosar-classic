@@ -1,6 +1,6 @@
 # Host receive contract and acceptance cases
 
-[简体中文](rx-contract.zh-CN.md) | [Architecture](architecture.md) |
+English | [简体中文](rx-contract.zh-CN.md) | [Architecture](architecture.md) |
 [Configuration and handles](../config/README.md) |
 [Module design template](../bsw/README.md)
 
@@ -22,7 +22,8 @@ separately to verify an update.
 | `Com.h` | `Com_ReceiveSignal` | `0x0B` | [SWS_Com_00198] |
 
 All five calls are synchronous. CanIf reception and signal reads are reentrant.
-The other callbacks permit reentry only for different PDU IDs. LSduR requirements
+The other callbacks permit reentry only for different PDU IDs.
+LSduR requirements
 are draft. Serial host cases cannot establish reentrancy.
 
 ## CanIf reception
@@ -49,7 +50,8 @@ Only `CAN_CS_STARTED` permits
 [`CanIf_SetPduMode`](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=89).
 Select `CANIF_TX_OFFLINE` for reception or `CANIF_ONLINE` for both directions.
 `CANIF_TX_OFFLINE_ACTIVE` permits reception and simulates transmission.
-Stopped and sleeping controllers block delivery. Sleep resets the PDU mode to offline.
+Stopped and sleeping controllers block delivery. Sleep resets the
+PDU mode to offline.
 
 On the selected HRH, compare the [encoded ID][format] (bit 31 extended,
 bit 30 FD). [Masks][mask] apply to both IDs. A closed interval keeps the
@@ -102,7 +104,8 @@ exactly once. Initialization loads each `InitialValue` by signal handle.
 An invalid selection or mapping leaves Com uninitialized and reports
 `COM_E_INIT_FAILED` (`0x04`) when detection is enabled.
 
-Both default I-PDUs are ungrouped and start at initialization ([SWS_Com_00840](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=41)).
+Both default I-PDUs are ungrouped and start at initialization
+([SWS_Com_00840](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=41)).
 Check `SduLength` and the [update bit](com-groups.md#reception-deadlines)
 on arrival. Skip incomplete fields and fields with a cleared update bit.
 Each I-PDU selects [when to publish][processing].
@@ -175,7 +178,8 @@ suppresses the normal callback and preserves published and pending data.
 The shared deadline reloads on I-PDU reception. A miss does not reload
 the signal's independent deadline.
 
-For `FLOAT32`, `FLOAT64`, `UINT8_N` and `UINT8_DYN`, [SWS_Com_CONSTR_00380][filter-types]
+For `FLOAT32`, `FLOAT64`, `UINT8_N` and `UINT8_DYN`,
+[SWS_Com_CONSTR_00380][filter-types]
 allows only `ALWAYS`, `NEVER` and `ONE_EVERY_N`.
 For `BOOLEAN`, [SWS_Com_CONSTR_00439][filter-types] permits six algorithms.
 Configuration rejects `NEW_IS_WITHIN` and `NEW_IS_OUTSIDE` for this type,

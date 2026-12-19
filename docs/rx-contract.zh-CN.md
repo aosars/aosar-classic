@@ -1,6 +1,6 @@
 # 主机接收契约与验收用例
 
-[English](rx-contract.md) | [架构](architecture.zh-CN.md) |
+[English](rx-contract.md) | 简体中文 | [架构](architecture.zh-CN.md) |
 [配置与句柄表](../config/README.zh-CN.md) | [模块设计模板](../bsw/README.zh-CN.md)
 
 主机在单个控制器上同步接收 11 位和 29 位数据帧。[默认路由](../config/README.zh-CN.md#句柄分配与校验)
@@ -50,13 +50,15 @@ DLC 9～15 在[经典 CAN][classic-dlc] 中均为 8 字节，在 [CAN FD][fd-dlc
 ## 路由
 
 在 `PduR_Init` 之后、`Com_Init` 之前调用一次
-[`LSduR_Init(NULL_PTR)`](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=36)。[LSduR.c](../bsw/communication/LSduR/src/LSduR.c)
+[`LSduR_Init(NULL_PTR)`](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=36)。
+[LSduR.c](../bsw/communication/LSduR/src/LSduR.c)
 检查预编译表所引用的 PduR 输入是否有效且无重复。映射无效或配置指针非空时保持 `LSDUR_UNINIT`，开启开发检测时报告
 `LSDUR_E_INIT_FAILED`。进入 `LSDUR_ONLINE` 后重复初始化，开启检测时报告
 `LSDUR_E_UNINIT`，关闭时保留原有路由。
 
 初始化 Com 前调用一次
-[`PduR_Init(NULL_PTR)`](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=74)。[PduR.c](../bsw/communication/PduR/src/PduR.c)
+[`PduR_Init(NULL_PTR)`](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=74)。
+[PduR.c](../bsw/communication/PduR/src/PduR.c)
 仅在预编译表包含 `PDUR_RX_ROUTE_COUNT` 项且 Com I-PDU 句柄有效、无重复时进入
 `PDUR_ONLINE`。传入非空配置指针或映射无效时保持 `PDUR_UNINIT`，开启开发检测时报告
 `PDUR_E_INIT_FAILED`。重复初始化在开启检测时报告 `PDUR_E_UNINIT`，关闭检测时保留现有路由。
@@ -124,7 +126,8 @@ DLC 9～15 在[经典 CAN][classic-dlc] 中均为 8 字节，在 [CAN FD][fd-dlc
 两种模式均在收帧时逐次[过滤已更新的字段][filter]。未通过的样本不触发正常通知，
 不影响已发布值和待发布值。共享计时器随 I-PDU 接收重载，过滤未通过时不重载独立计时器。
 
-[SWS_Com_CONSTR_00380][filter-types] 限定 `FLOAT32`、`FLOAT64`、`UINT8_N` 和 `UINT8_DYN`
+[SWS_Com_CONSTR_00380][filter-types] 限定 `FLOAT32`、`FLOAT64`、
+`UINT8_N` 和 `UINT8_DYN`
 仅可使用 `ALWAYS`、`NEVER` 和 `ONE_EVERY_N`。
 [SWS_Com_CONSTR_00439][filter-types] 允许 `BOOLEAN` 使用六种算法。
 配置校验拒绝该类型的 `NEW_IS_WITHIN` 和 `NEW_IS_OUTSIDE`，一位整数仍可使用这两种算法。
@@ -155,9 +158,11 @@ DLC 9～15 在[经典 CAN][classic-dlc] 中均为 8 字节，在 [CAN FD][fd-dlc
 [R26-11 CanIf 规范](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf)第
 47–48、61、112 页。
 
-除特别注明外，每个用例使用 `CAN0/HRH0`，独立从运行中、两信号均为 `0x00` 开始。载荷按十六进制字节顺序表示。拒绝后正常返回时，检查没有后续分派且信号与更新次数不变。开发错误终止时，仅检查终止前及终止时可观察的证据。
+除特别注明外，每个用例使用 `CAN0/HRH0`，独立从运行中、两信号均为 `0x00` 开始。载荷按十六进制字节顺序表示。
+拒绝后正常返回时，检查没有后续分派且信号与更新次数不变。开发错误终止时，仅检查终止前及终止时可观察的证据。
 
-[验收用例](../tests/acceptance/test_host_rx.c)通过[回调观察点](../tests/acceptance/rx_trace.h)
+[验收用例](../tests/acceptance/test_host_rx.c)通过
+[回调观察点](../tests/acceptance/rx_trace.h)
 核对描述符、句柄和长度。两次映射会使首尾句柄相同，RX-01 和 RX-02 必须核对中间 PduR 输入，
 否则两层都透传也会通过。只统计 Com 接收期间进入 `RxSignal` 的次数，排除读取。
 

@@ -1,6 +1,6 @@
 # AOSAR Classic 架构设计
 
-[English](architecture.md) | [项目说明](../README.zh-CN.md) |
+[English](architecture.md) | 简体中文 | [项目说明](../README.zh-CN.md) |
 [配置设计](../config/README.zh-CN.md) | [Classic 路线图](roadmap.zh-CN.md)
 
 AOSAR Classic 以完整实现

@@ -238,8 +238,9 @@ Rx ID metadata remain outside this evidence.
 
 [Transmission][caniftx] checks frame and configured lengths, then calls
 `Can_Write` without buffering or truncation. One request per handle may
-be pending. A busy mailbox produces no new confirmation. The 1-byte
-minimum is a host restriction. Passive mode confirms inline without a driver call.
+be pending. A busy mailbox produces no new confirmation.
+The 1-byte minimum is a host restriction.
+Passive mode confirms inline without a driver call.
 
 The [host][host] requests and queries controller modes through CanIf.
 I08 and I17 forward [`CanIf_ControllerBusOff`][bus] and

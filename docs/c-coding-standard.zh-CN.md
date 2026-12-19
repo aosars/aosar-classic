@@ -1,6 +1,6 @@
 # Classic C 编码规范
 
-[English](c-coding-standard.md) | [注释规范](c-comment-standard.zh-CN.md) |
+[English](c-coding-standard.md) | 简体中文 | [注释规范](c-comment-standard.zh-CN.md) |
 [架构](architecture.zh-CN.md) | [贡献指南](../CONTRIBUTING.zh-CN.md)
 
 适用于 Classic 自有 C 代码、测试和生成文件。第三方代码保留上游风格，生成问题从模型或模板修正。

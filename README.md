@@ -1,7 +1,9 @@
 <h1 align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/aosar-classic-dark.svg">
-    <img src="docs/assets/aosar-classic-color.svg" alt="AOSAR Classic" width="420">
+    <source media="(prefers-color-scheme: dark)"
+            srcset="docs/assets/aosar-classic-dark.svg">
+    <img src="docs/assets/aosar-classic-color.svg"
+         alt="AOSAR Classic" width="420">
   </picture>
 </h1>
 
@@ -24,9 +26,9 @@ Classical CAN and CAN FD frames through Com, PduR, LSduR and CanIf.
 
 ## Getting started
 
-Use CMake 3.25+, Ninja and a C11 compiler. On Windows, use Visual Studio Developer
-PowerShell. On Linux, use GCC or Clang. From the repository root, initialize the
-dependencies, then build and test the host example.
+Use CMake 3.25+, Ninja and a C11 compiler. On Windows, use Visual Studio
+Developer PowerShell. On Linux, use GCC or Clang. From the repository root,
+initialize the dependencies, then build and test the host example.
 
 ```sh
 git submodule update --init --recursive
@@ -42,7 +44,8 @@ On Linux or WSL with Clang 18, LLVM 18 and the Clang runtime, run
 
 ## Documentation
 
-- [Architecture](docs/architecture.md) · [BSW modules](bsw/README.md) · [Roadmap](docs/roadmap.md)
+- [Architecture](docs/architecture.md) · [BSW modules](bsw/README.md) ·
+  [Roadmap](docs/roadmap.md)
 - [Reception](docs/rx-contract.md) · [Transmission](docs/tx-contract.md) ·
   [ECU configuration](config/README.md)
 - [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
@@ -53,7 +56,7 @@ AOSAR-owned code and documentation use [Apache-2.0](LICENSE).
 
 Copyright 2026 AOSAR.
 
-[host-badge]: https://github.com/aosars/aosar-classic/actions/workflows/host.yml/badge.svg?branch=main&event=push
+[host-badge]: https://github.com/aosars/aosar-classic/actions/workflows/host.yml/badge.svg
 [host-workflow]: https://github.com/aosars/aosar-classic/actions/workflows/host.yml
 [coverage-badge]: https://docs.aosar.org/aosar-classic/coverage.svg
 [coverage-report]: https://docs.aosar.org/aosar-classic/coverage/

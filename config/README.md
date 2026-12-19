@@ -21,8 +21,8 @@ The extended filters overlap to exercise [priority](../docs/rx-contract.md#canif
 - The FD interval covers `0x1FFFFFF9` through `0x1FFFFFFF`.
 - The exact FD ID `0x1FFFFFFB` takes precedence over both.
 
-The [route test](../tests/integration/test_config_rx.c) injects each base ID
-or lower bound. If another rule wins there, choose a test ID unique to the route.
+The [route test](../tests/integration/test_config_rx.c) injects each base ID or
+lower bound. If another rule wins there, choose a test ID unique to the route.
 
 The default ECU is ungrouped. In [host-three](host-three/src/Com_Cfg.c),
 `VehicleRx` controls `BatteryIPdu`, `FdTailIPdu`, `FdStreamIPdu` and `FdPageIPdu`.
