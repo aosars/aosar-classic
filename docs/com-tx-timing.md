@@ -37,7 +37,7 @@ after bus-off neither counts as success nor requests Retry.
 One MDT spans both modes. Switching modes preserves it. The [first group
 start][start] resets it, additional owners leave it running. While blocked,
 retain pending work. [Com_TriggerTransmit][pull] bypasses MDT and leaves it
-unchanged. Planned [explicit sends][explicit] observe MDT without starting
+unchanged. [Explicit sends][explicit] observe MDT without starting
 repetitions.
 
 | Eligible attempt | Retry off | Retry on |
@@ -85,8 +85,9 @@ deferred from tick 10 to 12 still has its next due time at 20.
 Ordinary [Tx monitoring][dm] starts on first submission, even on rejection.
 Further attempts leave the running deadline intact. For a monitored
 N-Times event, start at completion of the initiating send service, including
-a group commit. Shadow staging alone has no effect. In `DIRECT` a replacement
-event resets the deadline. Only the final success ends sequence monitoring.
+a group commit. Shadow staging alone has no effect. Each new `DIRECT`
+N-Times event resets a running deadline, including one started by an explicit
+send. Only the final success ends sequence monitoring.
 [Section 7.2.6.2.1][ntdm], [SWS_Com_00308][direct], [SWS_Com_00739][direct]
 
 The host adopts these interpretations where rules overlap.
@@ -94,8 +95,8 @@ The host adopts these interpretations where rules overlap.
 - In `MIXED` keep monitoring through the last required confirmation.
   A replacement event keeps the current deadline. The reset rule explicitly
   names `DIRECT`. [Section 7.2.3.4][repeat]
-- A mode change discards obsolete mode requests but preserves an existing
-  retry. Switching to `NONE` suppresses automatic sends and disables
+- A mode change preserves explicit sends and retries while dropping obsolete
+  mode requests. Switching to `NONE` suppresses automatic sends and disables
   monitoring, so a rejected retry can persist indefinitely.
   The [last group stop][stop]
   cancels Com requests and timers. Frames already accepted by the driver

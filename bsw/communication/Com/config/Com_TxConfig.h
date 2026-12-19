@@ -61,7 +61,7 @@ typedef enum
     COM_DIRECT,   /**< Event-driven only. */
     COM_PERIODIC, /**< Cyclic only. */
     COM_MIXED,    /**< Independent event and cyclic requests. */
-    COM_NONE      /**< Allow pulls without initiating transmission. */
+    COM_NONE      /**< Allow pulls and explicit requests only. */
 } Com_TxModeType;
 
 /**

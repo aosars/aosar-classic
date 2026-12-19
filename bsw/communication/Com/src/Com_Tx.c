@@ -33,6 +33,7 @@
 #endif /* Tx signal groups or signal group array API */
 #if (COM_DEV_ERROR_DETECT) == STD_ON
 #define COM_SID_INVALIDATE_SIGNAL 0x10u
+#define COM_SID_TRIGGER_IPDU_SEND 0x17u
 #define COM_SID_TX_CONFIRMATION   0x40u
 #define COM_SID_TRIGGER_TRANSMIT  0x41u
 #endif /* (COM_DEV_ERROR_DETECT) == STD_ON */
@@ -380,6 +381,30 @@ uint8 Com_InvalidateSignalGroup(Com_SignalGroupIdType SignalGroupId)
                              NULL_PTR);
 }
 
+Std_ReturnType Com_TriggerIPDUSend(PduIdType PduId)
+{
+    if (Com_GetStatus() != COM_INIT) {
+        COM_STOP_OR_RETURN(COM_SID_TRIGGER_IPDU_SEND, COM_E_UNINIT, E_NOT_OK);
+    }
+    if (PduId >= (COM_TX_IPDU_COUNT)) {
+        COM_STOP_OR_RETURN(COM_SID_TRIGGER_IPDU_SEND, COM_E_PARAM, E_NOT_OK);
+    }
+
+    /* Only ordinary I-PDUs are configured. Keep the trigger independent
+     * of the current mode and sample committed bytes at dispatch. */
+    Com_TxBufferType *buffer = &Com_TxBuffers[PduId];
+    SchM_Enter_Com_TxIPdu();
+#if (COM_IPDU_GROUP_COUNT) > 0u
+    if (!Com_TxActive(buffer)) {
+        SchM_Exit_Com_TxIPdu();
+        return E_NOT_OK;
+    }
+#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
+    buffer->PendingRequests |= COM_TX_REQUEST_EXPLICIT;
+    SchM_Exit_Com_TxIPdu();
+    return E_OK;
+}
+
 Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
 {
     if (Com_GetStatus() != COM_INIT) {
@@ -465,13 +490,13 @@ static void Com_AdvanceCycle(Com_TxBufferType *buffer)
 
 /**
  * @brief Determine the MDT for one merged submission under TxIPdu.
- * @see SWS_Com_00471, SWS_Com_00789
+ * @see SWS_Com_00471, SWS_Com_00789, SWS_Com_00388
  */
 static uint32 Com_SubmissionDelay(const Com_TxIPduConfigType *ipdu,
                                   Com_TxRequestType requests)
 {
 #if (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_OFF
-    if ((requests & COM_TX_EVENT_SOURCES) == 0u) {
+    if ((requests & (COM_TX_EVENT_SOURCES | COM_TX_EXPLICIT_SOURCES)) == 0u) {
         return 0u;
     }
 #else
@@ -482,21 +507,28 @@ static uint32 Com_SubmissionDelay(const Com_TxIPduConfigType *ipdu,
 
 #if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
 /**
- * @brief Select the owner of a rejected submission for the next Tx tick.
+ * @brief Retain independent explicit and mode-specific retry sources.
  * @see SWS_Com_00773, SWS_Com_00494, SWS_Com_00789
  */
 static Com_TxRequestType Com_RetrySource(Com_TxRequestType requests)
 {
     /* An initial event keeps its MDT eligibility even when a repetition
      * becomes due during consecutive rejections. */
+    Com_TxRequestType retry = COM_TX_REQUEST_NONE;
+    if ((requests & COM_TX_EXPLICIT_SOURCES) != 0u) {
+        retry = COM_TX_RETRY_EXPLICIT;
+    }
     if ((requests & COM_TX_EVENT_SOURCES) != 0u) {
-        return COM_TX_RETRY_EVENT;
+        retry |= COM_TX_RETRY_EVENT;
+    } else if ((requests &
+                (COM_TX_REQUEST_REPETITION | COM_TX_RETRY_REPETITION)) != 0u) {
+        retry |= COM_TX_RETRY_REPETITION;
+    } else if ((requests & COM_TX_CYCLIC_SOURCES) != 0u) {
+        retry |= COM_TX_RETRY_CYCLIC;
+    } else {
+        /* An explicit request alone carries no repetition credit. */
     }
-    if ((requests & (COM_TX_REQUEST_REPETITION | COM_TX_RETRY_REPETITION)) !=
-        0u) {
-        return COM_TX_RETRY_REPETITION;
-    }
-    return COM_TX_RETRY_CYCLIC;
+    return retry;
 }
 #endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
 
@@ -527,10 +559,10 @@ static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
     buffer->ScheduledRequests = COM_TX_REQUEST_NONE;
 #if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
     if (entry->Retry) {
-        /* A callback can commit a replacement event. Serve it with the
-         * retry due now, once, using the latest data (SWS_Com_00773). */
-        requests |= buffer->PendingRequests;
-        buffer->PendingRequests = COM_TX_REQUEST_NONE;
+        /* Merge a callback's replacement event with this retry. A fresh
+         * explicit request belongs to the next tick (SWS_Com_00773). */
+        requests |= buffer->PendingRequests & COM_TX_REQUEST_EVENT;
+        buffer->PendingRequests &= COM_TX_REQUEST_EXPLICIT;
         Com_SnapshotTx(&entry->Image, &buffer->Image);
     }
 #endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
@@ -540,14 +572,14 @@ static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
     }
 
     const uint32 delay = Com_SubmissionDelay(ipdu, requests);
-    buffer->Submitting = TRUE;
+    buffer->SubmittingRequests = requests;
 #if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_OFF
     /* A rejected attempt also starts MDT. CanIf may confirm inline. */
     buffer->DelayTicks = delay;
 #endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_OFF */
 
     /* Count time from each attempt, including rejection. An independent
-     * cyclic submission leaves the repetition schedule untouched. */
+     * cyclic or explicit submission leaves the repetition grid intact. */
     if ((buffer->Sequence.Remaining != 0u) &&
         ((requests & (COM_TX_REQUEST_EVENT | COM_TX_REQUEST_REPETITION)) !=
          0u)) {
@@ -572,7 +604,7 @@ static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
     if (result == E_OK) {
         /* CanIf can confirm inline while an older hardware frame is pending.
          * Only a newly accepted asynchronous write owns the next callback. */
-        if (buffer->Submitting) {
+        if (buffer->SubmittingRequests != COM_TX_REQUEST_NONE) {
             buffer->ReloadDelay = delay != 0u;
             buffer->Sequence.InFlight = requests;
         }
@@ -589,7 +621,7 @@ static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
         buffer->PendingRequests |= Com_RetrySource(requests);
 #endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
     }
-    buffer->Submitting = FALSE;
+    buffer->SubmittingRequests = COM_TX_REQUEST_NONE;
     SchM_Exit_Com_TxIPdu();
 }
 
@@ -627,7 +659,7 @@ void Com_MainFunctionTx_Host(void)
 #endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
             buffer->DelayTicks = 0u;
             if (buffer->Sequence.Remaining != 0u) {
-                Com_EndTxSequence(buffer, COM_TX_CYCLIC_SOURCES);
+                Com_EndTxSequence(buffer, COM_TX_INDEPENDENT);
             }
         } else if (buffer->DelayTicks != 0u) {
             --buffer->DelayTicks;
@@ -681,11 +713,13 @@ static void Com_ConfirmTxAttempt(Com_TxBufferType *buffer,
                                  boolean success)
 {
     Com_TxSequenceType *sequence = &buffer->Sequence;
-    const boolean counts =
-        buffer->Submitting || (sequence->InFlight != COM_TX_REQUEST_NONE);
-    if (buffer->Submitting) {
+    const boolean inlineResult =
+        buffer->SubmittingRequests != COM_TX_REQUEST_NONE;
+    const Com_TxRequestType sources =
+        inlineResult ? buffer->SubmittingRequests : sequence->InFlight;
+    if (inlineResult) {
         /* Inline delivery leaves a previous hardware write outstanding. */
-        buffer->Submitting = FALSE;
+        buffer->SubmittingRequests = COM_TX_REQUEST_NONE;
     } else {
         if (success && buffer->ReloadDelay && (buffer->DelayTicks != 0u)) {
             buffer->DelayTicks = ipdu->MinimumDelayTicks;
@@ -693,10 +727,12 @@ static void Com_ConfirmTxAttempt(Com_TxBufferType *buffer,
         buffer->ReloadDelay = FALSE;
         sequence->InFlight = COM_TX_REQUEST_NONE;
     }
-    if (success && counts && (sequence->Remaining != 0u)) {
+    /* A standalone explicit send cannot satisfy a pending repetition. */
+    if (success && ((sources & ~COM_TX_EXPLICIT_SOURCES) != 0u) &&
+        (sequence->Remaining != 0u)) {
         --sequence->Remaining;
         if (sequence->Remaining == 0u) {
-            Com_EndTxSequence(buffer, COM_TX_CYCLIC_SOURCES);
+            Com_EndTxSequence(buffer, COM_TX_INDEPENDENT);
         }
     }
 }

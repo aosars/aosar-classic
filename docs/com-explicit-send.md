@@ -4,12 +4,13 @@ English | [简体中文](com-explicit-send.zh-CN.md) |
 [Tx timing](com-tx-timing.md) |
 [Configuration](bsw-configuration.md#explicit-send)
 
-**Design only.** TRG-01 through TRG-16 are pending. The first stage covers
-normal I-PDUs with fixed identifiers on Classical CAN and CAN FD.
+The host implements `Com_TriggerIPDUSend` for normal I-PDUs with fixed IDs
+on Classical CAN and CAN FD. TRG-01 through TRG-15 have host evidence.
+The metadata API and TRG-16 remain planned.
 
 ## API contract
 
-Both services are synchronous, non-reentrant and declared in `Com.h`.
+The two services specified for `Com.h` are synchronous and non-reentrant.
 They return `Std_ReturnType`. [AUTOSAR CP R26-11 COM sections 8.3.3.19–20][api]
 
 | Service | ID | Inputs |
@@ -60,8 +61,9 @@ The host applies the [timing contract][timing] with these interpretations.
   running timer. Failed confirmations never request Retry.
   [SWS_Com_00773–00775][retry]
 - Start ordinary monitoring at first submission, even on rejection.
-  Keep a running deadline. Reserve the `DIRECT` reset for a replacement
-  N-Times event. A standalone success cannot end sequence monitoring.
+  A standalone trigger preserves a running deadline. Its success cannot
+  end sequence monitoring. A new `DIRECT` N-Times event resets the deadline
+  even if an explicit request started the timer.
   In `NONE` with an active alternative, disable monitoring. For `NONE` alone,
   start on group activation and reload on success.
   [SWS_Com_00878, 00696, 00697, 00835][dm], [00308, 00739][direct]
@@ -88,6 +90,12 @@ be a normal I-PDU. [COM pp. 105–108][send]
 
 ## Acceptance contract
 
+[Explicit sends](../tests/acceptance/test_com_trigger.c) exercise the real
+route with cyclic MDT on or off. [Service checks](../tests/unit/Com/test_com.c)
+cover TRG-01. [Shared owners](../tests/acceptance/test_com_retry.c) cover
+TRG-11. [NONE-only and pull](../tests/unit/Com/test_com_layout.c) and
+[confirmation](../tests/acceptance/test_com_groups.c) complete TRG-06 and TRG-14.
+
 Derive test cases from [host-three](../config/host-three/src/Com_Cfg.c).
 Record PduR attempts, payloads, results, confirmations and timeouts by tick.
 Exercise both cyclic MDT settings. Check logical length at Com and padding
@@ -100,6 +108,11 @@ Test N-Times without update bits. For TRG-09 set the repetition period to
 5 ticks, MDT to zero and both deadlines beyond tick 10. Set a nonzero MDT
 for TRG-08 and TRG-11. Enable Retry for TRG-12, TRG-13 and the retry paths
 of TRG-15 and TRG-16. TRG-16 needs metadata.
+
+For TRG-05 set the MIXED cycle to 8 ticks. Only repeats can send at ticks
+2 and 4. Tick 6 must stay idle. For TRG-09 also reverse the order. Reject
+an explicit request at tick 0, then start a DIRECT event just before tick
+10. With all attempts rejected, the 17-tick deadline moves from 17 to 26.
 
 For TRG-12 use DIRECT without repetitions. Trigger a send at tick 0 and
 leave the hardware frame pending. At tick 1 switch to

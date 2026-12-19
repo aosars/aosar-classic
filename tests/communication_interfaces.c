@@ -107,6 +107,7 @@ CHECK_TYPE(&CanIf_TxConfirmation, void (*)(PduIdType));
 CHECK_TYPE(&LSduR_CanIfTxConfirmation, confirmation);
 CHECK_TYPE(&PduR_LSduRTxConfirmation, confirmation);
 CHECK_TYPE(&Com_TxConfirmation, confirmation);
+CHECK_TYPE(&Com_TriggerIPDUSend, Std_ReturnType (*)(PduIdType));
 CHECK_TYPE(&Com_TriggerTransmit, Std_ReturnType (*)(PduIdType, PduInfoType *));
 
 CHECK_TYPE(&CanIf_TxPdus[0], const CanIf_TxPduConfigType *);

@@ -39,6 +39,8 @@ const uint32 Com_RxSignalCount = 2u;
 static unsigned attempts;
 static Std_ReturnType submit_result;
 static uint8 submitted[2];
+/* Most cases exercise the second route. The NONE-only case selects zero. */
+static PduIdType expected_route;
 
 static void unexpected_timeout(CbkHandleIdType handle)
 {
@@ -54,7 +56,7 @@ Std_ReturnType PduR_ComTransmit(PduIdType TxPduId,
                                 const PduInfoType *PduInfoPtr)
 {
     TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
-    TEST_ASSERT_EQUAL_UINT16(Com_TxIPdus[1].PduRId, TxPduId);
+    TEST_ASSERT_EQUAL_UINT16(expected_route, TxPduId);
     TEST_ASSERT_EQUAL_UINT32(2u, PduInfoPtr->SduLength);
     ++attempts;
     submitted[0] = PduInfoPtr->SduDataPtr[0];
@@ -65,6 +67,7 @@ Std_ReturnType PduR_ComTransmit(PduIdType TxPduId,
 void setUp(void)
 {
     attempts = 0u;
+    expected_route = Com_TxIPdus[1].PduRId;
     submit_result = E_NOT_OK;
     Det_Init(NULL_PTR);
     Det_Start();
@@ -535,6 +538,42 @@ static void test_tx_deadline_configuration(void)
     TEST_ASSERT_FALSE(valid_tx_ipdu(&unbound));
 }
 
+/* TRG-06, TRG-14. In NONE only the first successful pull clears the
+ * CommandState update bit. The second byte is CommandValue (-128). */
+static void test_explicit_send_in_none_only(void)
+{
+    const uint8 state = 0x21u;
+    uint8 data[2];
+    PduInfoType pdu = { data, NULL_PTR, sizeof(data) };
+    expected_route = Com_TxIPdus[0].PduRId;
+    submit_result = E_NOT_OK;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignal(ComConf_ComSignal_CommandState, &state));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(0u));
+    Com_MainFunctionTx_Host();
+    TEST_ASSERT_EQUAL_UINT(1u, attempts);
+    TEST_ASSERT_EQUAL_UINT32(4u, Com_TxDeadlines[0].RemainingTicks);
+    TEST_ASSERT_EQUAL_HEX8(0xA1u, submitted[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x80u, submitted[1]);
+    submit_result = E_OK;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(0u));
+    Com_MainFunctionTx_Host();
+    TEST_ASSERT_EQUAL_UINT(2u, attempts);
+    TEST_ASSERT_EQUAL_UINT32(3u, Com_TxDeadlines[0].RemainingTicks);
+    /* Delay confirmation so the reload is observable. */
+    Com_MainFunctionTx_Host();
+    TEST_ASSERT_EQUAL_UINT32(2u, Com_TxDeadlines[0].RemainingTicks);
+    Com_TxConfirmation(0u, E_OK);
+    TEST_ASSERT_EQUAL_UINT32(3u, Com_TxDeadlines[0].RemainingTicks);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerTransmit(0u, &pdu));
+    TEST_ASSERT_EQUAL_HEX8(0xA1u, data[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x80u, data[1]);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(submitted, data, sizeof(data));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerTransmit(0u, &pdu));
+    TEST_ASSERT_EQUAL_HEX8(state, data[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x80u, data[1]);
+}
+
 static void test_pull_clears_only_after_copy(void)
 {
     const uint8 state = 0x21u;
@@ -624,6 +663,7 @@ int main(void)
     RUN_TEST(test_tx_request_sources);
     RUN_TEST(test_none_only_deadline);
     RUN_TEST(test_tx_deadline_configuration);
+    RUN_TEST(test_explicit_send_in_none_only);
     RUN_TEST(test_pull_clears_only_after_copy);
     RUN_TEST(test_transmit_clears_all_marked_fields);
     RUN_TEST(test_rejection_with_monitoring_disabled);

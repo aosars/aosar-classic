@@ -56,7 +56,7 @@ The [Com scheduler](com-tx-timing.md) preserves minimum delay across
 mode changes. N-Times counts successful confirmations, including inline
 ones. Optional Retry resubmits synchronous rejections on the next tick
 without shifting repetitions or extending the deadline.
-Planned [explicit sends](com-explicit-send.md) share this scheduler and
+[Explicit sends](com-explicit-send.md) share this scheduler and
 track the sources of each submission through confirmation.
 
 ### Network management

@@ -221,9 +221,10 @@ N-Times 变体的三条 FD 路由均不配置发送更新位。
 
 ## 主动发送
 
-规划中的[主动发送](com-explicit-send.zh-CN.md)使用 Com 本地发送句柄
+[主动发送](com-explicit-send.zh-CN.md)使用 Com 本地发送句柄
 [`ComIPduHandleId`][tx-handle] 和现有时序配置。固定 ID 路由无需新增参数。
-预编译开关 [`ComMetaDataSupport`][cretry] 默认关闭，启用后才提供带元数据的接口。
+元数据支持仍在规划中。预编译开关 [`ComMetaDataSupport`][cretry] 默认关闭，
+启用后才提供带元数据的接口。
 
 元数据路由须在 Com、PduR、LSduR 和 CanIf 间保持条目顺序与长度一致，
 [每项配置一个默认值][defaults]。仅为这些路由单独分配元数据空间，不计入 `SduLength`。

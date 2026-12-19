@@ -310,6 +310,19 @@ uint8 Com_ReceiveSignalGroupArray(Com_SignalGroupIdType SignalGroupId,
 void Com_SwitchIpduTxMode(PduIdType PduId, boolean Mode);
 
 /**
+ * @brief Request one transmission of the committed I-PDU image.
+ * @param[in] PduId Local transmit I-PDU handle.
+ * @retval E_OK Request accepted for the next eligible Tx tick.
+ * @retval E_NOT_OK Com is uninitialized or the handle is invalid or stopped.
+ * @note Synchronous, non-reentrant. MDT may defer submission. This request
+ *       neither commits group shadows nor starts a repetition sequence.
+ * @warning Development detection stops the host on uninitialized access
+ *          or an invalid handle. Stopped I-PDUs retain no request.
+ * @see SWS_Com_00348, SWS_Com_00861, SWS_Com_00388
+ */
+Std_ReturnType Com_TriggerIPDUSend(PduIdType PduId);
+
+/**
  * @brief Write a standalone signal or stage a member in its group shadow.
  *
  * @param[in] SignalId Transmit handle outside serialized groups.

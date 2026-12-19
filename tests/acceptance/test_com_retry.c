@@ -210,6 +210,28 @@ static void test_expiry(void)
     TEST_ASSERT_EQUAL_HEX8(2u, frame.Data[63]);
 }
 
+/* TRG-11. The explicit request survives DIRECT to NONE and one owner
+ * stopping during MDT. Stopping the last owner revokes the next one. */
+static void test_explicit_ownership(void)
+{
+    const PduIdType id = ComConf_ComIPdu_FdData;
+    const Com_IpduGroupIdType other = ComConf_ComIPduGroup_DiagnosticTx;
+    Com_IpduGroupStart(other, FALSE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(id));
+    expect_frame(data_id, 64u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(id));
+    Com_SwitchIpduTxMode(id, FALSE);
+    Com_IpduGroupStop(vehicle);
+    idle(2u);
+    expect_frame(data_id, 64u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(id));
+    idle(1u);
+    Com_IpduGroupStop(other);
+    Com_IpduGroupStart(vehicle, FALSE);
+    idle(5u);
+    TEST_ASSERT_EQUAL_UINT(0u, timeouts);
+}
+
 /* RET-06. NONE suspends monitoring even while a retry outlives the
  * original deadline. The final owner can still cancel it. */
 static void test_silent_retry(void)
@@ -412,6 +434,7 @@ int main(void)
     RUN_TEST(test_latest_image);
     RUN_TEST(test_repetition_grid);
     RUN_TEST(test_expiry);
+    RUN_TEST(test_explicit_ownership);
     RUN_TEST(test_silent_retry);
     RUN_TEST(test_direct_replacement);
     RUN_TEST(test_mixed_replacement);
