@@ -1,0 +1,297 @@
+{
+  "review": {
+    "scope": "ship",
+    "record": "docs/third-party.md"
+  },
+  "components": {
+    "material": {
+      "version": "9.8.2",
+      "license": "MIT",
+      "source": "https://pypi.org/project/mkdocs-material/9.8.2/",
+      "notice": "material.txt",
+      "name": "Material for MkDocs"
+    },
+    "rxjs": {
+      "version": "7.8.2",
+      "license": "Apache-2.0",
+      "source": "https://registry.npmjs.org/rxjs/-/rxjs-7.8.2.tgz",
+      "notice": "Apache-2.0.txt",
+      "name": "RxJS"
+    },
+    "tslib": {
+      "version": "2.7.0",
+      "license": "0BSD",
+      "source": "https://registry.npmjs.org/tslib/-/tslib-2.7.0.tgz",
+      "notice": "tslib.txt"
+    },
+    "focus-visible": {
+      "version": "5.2.1",
+      "license": "W3C-20150513",
+      "source": "https://registry.npmjs.org/focus-visible/-/focus-visible-5.2.1.tgz",
+      "notice": "focus-visible.txt"
+    },
+    "clipboard": {
+      "version": "2.0.11",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/clipboard/-/clipboard-2.0.11.tgz",
+      "notice": "clipboard.txt",
+      "embedded": [
+        "good-listener",
+        "delegate",
+        "select",
+        "tiny-emitter"
+      ]
+    },
+    "escape-html": {
+      "version": "1.0.3",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/escape-html/-/escape-html-1.0.3.tgz",
+      "notice": "escape-html.txt"
+    },
+    "material-design-color": {
+      "version": "2.3.2",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/material-design-color/-/material-design-color-2.3.2.tgz",
+      "notice": "material-design-color.txt"
+    },
+    "lunr": {
+      "version": "2.3.9",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/lunr/-/lunr-2.3.9.tgz",
+      "notice": "lunr.txt",
+      "name": "Lunr"
+    },
+    "lunr-languages": {
+      "version": "1.14.0",
+      "license": "MPL-1.1",
+      "source": "https://registry.npmjs.org/lunr-languages/-/lunr-languages-1.14.0.tgz",
+      "notice": "lunr-languages.txt"
+    },
+    "umd": {
+      "version": "(lunr-languages 1.14.0)",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/lunr-languages/-/lunr-languages-1.14.0.tgz",
+      "notice": "umd.txt",
+      "name": "UMD"
+    },
+    "material-icons": {
+      "version": "7.4.47",
+      "license": "Apache-2.0",
+      "source": "https://www.npmjs.com/package/@mdi/svg/v/7.4.47",
+      "notice": "material-icons.txt",
+      "name": "Material Design Icons"
+    },
+    "fontawesome": {
+      "version": "7.1.0",
+      "license": "CC-BY-4.0",
+      "source": "https://www.npmjs.com/package/@fortawesome/fontawesome-free/v/7.1.0",
+      "notice": "fontawesome.txt",
+      "name": "Font Awesome Free"
+    },
+    "good-listener": {
+      "version": "1.2.2",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/good-listener/-/good-listener-1.2.2.tgz",
+      "notice": "clipboard.txt"
+    },
+    "delegate": {
+      "version": "3.2.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/delegate/-/delegate-3.2.0.tgz",
+      "notice": "clipboard.txt"
+    },
+    "select": {
+      "version": "1.1.2",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/select/-/select-1.1.2.tgz",
+      "notice": "clipboard.txt"
+    },
+    "tiny-emitter": {
+      "version": "2.1.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/tiny-emitter/-/tiny-emitter-2.1.0.tgz",
+      "notice": "tiny-emitter.txt"
+    },
+    "llvm-cov": {
+      "version": "18.1.8",
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "source": "https://github.com/llvm/llvm-project/tree/llvmorg-18.1.8/llvm/tools/llvm-cov",
+      "notice": "llvm.txt"
+    }
+  },
+  "notices": {
+    "Apache-2.0.txt": "16ac2d60374b8c919ed1cb8f7a3d198112bfe3f0eea3b98fc81de916d6fc723c",
+    "clipboard.txt": "4ebad3552d5cc5db839838885581385f166e85a2d4607510d020a68c2a592235",
+    "escape-html.txt": "255aa557a1f55224ce522f311629c0bf20854740a67955cefd798fbd1d3d1ded",
+    "focus-visible.txt": "091dec208987baca37e9e32c8877a3656c570a9a6c0cb25ed3ce431f81ff7442",
+    "fontawesome.txt": "329f24fdba0c57714d7d202d30a74767feac6907685ee24f0abbf1bd47581a07",
+    "llvm.txt": "3340babe8ac7bc6ae294d93aa01c310a250d43d5b760e5c12954882d4e5c83c7",
+    "lunr-languages.txt": "1a2c0a1e111a34ce11f56d6b7ee6270efe616dfaa90c5858312d5052e5778d72",
+    "lunr-multi-source.txt": "b096a0e82b79c55dc83b9d7506eb871c0c4ef95324e24b1d985833dda2e0fb39",
+    "lunr-stemmer-support-source.txt": "9acfb121aae107828dc54f15cf779ef4a151cdaaade158be705a26e6e96ec618",
+    "lunr-zh-source.txt": "c84164930f3288c37c0858a2d26bf147d57ffecbd5d8b40fdca9ec1aca4d4b3d",
+    "lunr.txt": "ae33f5a0d538cd93de1136a052ffa734b59d6b28e7cfc19e03de1d8b5d9f40ea",
+    "material-design-color.txt": "9363d160bf41d46d83901a5d24fc3fe2094c2afc17b4a2378914b273977ee2de",
+    "material-icons.txt": "3bae6305bcaa6d10219b999f65c342034c2d40b1c0e8567fa08605e73ccba829",
+    "material.txt": "e1150f26b4c0f872627b39fda49ae3bd850304f2f7f3171ae0531c1f8f4dd078",
+    "tiny-emitter.txt": "3b8a7432ec29aa9a4850e3213316093ad97665fb2907c08490dc2f38e21e39cd",
+    "tslib.txt": "281a47ea6f94a1f3043a9d33a67aa758af3e2deff0e1070bf8f9c3147ffa837e",
+    "umd.txt": "5485746dcb95d5e00d18b9ea30571345dea7b61849d53835b139c526a903948d"
+  },
+  "assets": {
+    "assets/javascripts/bundle.a5f9d56c.min.js": {
+      "sha256": "b9a1ef14b5e91ad61fa8d7dd42e1f55e6af0ebd224bc8970dff0e7d7311b172f",
+      "components": [
+        "material",
+        "rxjs",
+        "tslib",
+        "focus-visible",
+        "clipboard",
+        "escape-html"
+      ]
+    },
+    "assets/javascripts/bundle.a5f9d56c.min.js.map": {
+      "sha256": "62a31dbb1fa1c1a02c3df1a7e13589f83d0df903677be858b45eb3b3f04c4b17",
+      "components": [
+        "material",
+        "rxjs",
+        "tslib",
+        "focus-visible",
+        "clipboard",
+        "escape-html"
+      ]
+    },
+    "assets/javascripts/lunr/min/lunr.multi.min.js": {
+      "sha256": "9761f475ae79f36420ff714df9950efb264effcf9230efd55b511a0de899e979",
+      "source": "lunr-multi-source.txt",
+      "components": [
+        "lunr-languages",
+        "umd"
+      ]
+    },
+    "assets/javascripts/lunr/min/lunr.stemmer.support.min.js": {
+      "sha256": "2e7213605846a18014ec750910cb18a8a4c60bb23200103b3fad9ef27b10c705",
+      "source": "lunr-stemmer-support-source.txt",
+      "components": [
+        "lunr-languages",
+        "umd"
+      ]
+    },
+    "assets/javascripts/lunr/min/lunr.zh.min.js": {
+      "sha256": "d8c5b72c36ec9c3197602546e9ba5b57ada3f725d564a551bf16eabafb548e88",
+      "source": "lunr-zh-source.txt",
+      "components": [
+        "lunr-languages",
+        "umd"
+      ]
+    },
+    "assets/javascripts/workers/search.a7633da7.min.js": {
+      "sha256": "da1b3df5e5f00cc73083c9e21ff0ec28bde85cd247057bdd05b7a167e5903bd4",
+      "components": [
+        "material",
+        "lunr"
+      ]
+    },
+    "assets/javascripts/workers/search.a7633da7.min.js.map": {
+      "sha256": "bcb8d79f2873cf66f17dcb6691f4ed3032dbf436a7b50339864da8910a55f694",
+      "components": [
+        "material",
+        "lunr"
+      ]
+    },
+    "assets/stylesheets/main.57a0d79d.min.css": {
+      "sha256": "57a0d79d880c51fe0fa86e34640429eefc664e85f1906c885beed544fd00a9ed",
+      "components": [
+        "material",
+        "material-design-color"
+      ]
+    },
+    "assets/stylesheets/main.57a0d79d.min.css.map": {
+      "sha256": "ca7866617d22173ceee1fb2e108f9b377ca7db4ab9abc5b5e5dedb20a41336b7",
+      "components": [
+        "material",
+        "material-design-color"
+      ]
+    },
+    "assets/stylesheets/palette.fb2fffe2.min.css": {
+      "sha256": "fb2fffe2c525a359e29ee030c77ffdead459d9d73888c34213d4773262a832ab",
+      "components": [
+        "material"
+      ]
+    },
+    "assets/stylesheets/palette.fb2fffe2.min.css.map": {
+      "sha256": "d88cac0538fcf659b76857c156825e274506a62df6109f1fdb4c830fa087f3ab",
+      "components": [
+        "material"
+      ]
+    }
+  },
+  "prune": {
+    "assets/images/favicon.png": "023854c43fc4b25b795ee4951c8019e3de0593ffeb6f918b5d1f2a9b47a57cfe",
+    "assets/javascripts/lunr/min/lunr.ar.min.js": "89a1dcb094a8491d968c151ab254a03195c87ff2adaa2408c769928284847125",
+    "assets/javascripts/lunr/min/lunr.da.min.js": "2a12734048eae74e0a05e5c108fdf24c2b71dfcd8da712336ca9e3d27ab92956",
+    "assets/javascripts/lunr/min/lunr.de.min.js": "bcaa7c5c19bc730c05bb91e22ae0e386e1ac4a0580c42b7d94f9b8757aadadab",
+    "assets/javascripts/lunr/min/lunr.du.min.js": "452da04fe449b9c65c61384fec582dc63824bd4e559fae2c3926a7790b68e976",
+    "assets/javascripts/lunr/min/lunr.el.min.js": "a6fd5cbbb21d127407bc31c6c4298bf92ec7e1496a1ea83d5e4add14325a0c21",
+    "assets/javascripts/lunr/min/lunr.es.min.js": "dec4ec90bd6f478ca3e65636a8e3fedf512b23d01a51a01d7e7822f67ebbaaf8",
+    "assets/javascripts/lunr/min/lunr.fi.min.js": "681541fcf5b1987ad8b00766e9c06389ecf99c3d7ae817fa891f923f691b8668",
+    "assets/javascripts/lunr/min/lunr.fr.min.js": "4dd56aa2551e770ad26ef4b85092cd31447671e0e84b39514278547f54177377",
+    "assets/javascripts/lunr/min/lunr.he.min.js": "3f7d5c28ada94d78c9bc8041e271c355800ba36dbab98ad95d57b6bc25993621",
+    "assets/javascripts/lunr/min/lunr.hi.min.js": "631fff52e3623f2dfba35af076c6b8b5a450eeffe30a5cfac7458dab77cbe0a6",
+    "assets/javascripts/lunr/min/lunr.hu.min.js": "876c969bbf4a2b84738f4e0a14922ee331cb7c2193a621f65db7f836fdd33a38",
+    "assets/javascripts/lunr/min/lunr.hy.min.js": "0efbcb902bdb7ec0dddffa5e2ba347b74c49ffc5f43fd73ffed83528eba12e95",
+    "assets/javascripts/lunr/min/lunr.it.min.js": "00a5073df2e922e5fded1c5a4d4011aec02472ab9d9182a7c6508d60b625c453",
+    "assets/javascripts/lunr/min/lunr.ja.min.js": "c4fded308f633681a6ed53b6c10d8ca5916fdfd50f6b82ec914d725be0cb8bd6",
+    "assets/javascripts/lunr/min/lunr.jp.min.js": "04114edc36dc114edce5afbb3c7f795f45c77d8673c1edcdca5675ddab5d5199",
+    "assets/javascripts/lunr/min/lunr.kn.min.js": "a064d0d7438334957a442b626140fb72f4ede8ebe17eb5c4e25682d87c88bbf8",
+    "assets/javascripts/lunr/min/lunr.ko.min.js": "73d1bdb1de4aef6c5920f516924c5ab1c440db50a6f5c6126bd0fb7cf5d37664",
+    "assets/javascripts/lunr/min/lunr.nl.min.js": "399ef26d61ed2d5806f58ea723dfaca09f4a7c9b51e315bdd17482c8e3013a3e",
+    "assets/javascripts/lunr/min/lunr.no.min.js": "57f9db9290f9ed36080755f53ee342a04f55a5954e4add915d1c301a37464573",
+    "assets/javascripts/lunr/min/lunr.pt.min.js": "3a25d2abaa23063cf13fc56c19ae4cc5050cb6215115e9d08f4a6f4b78780067",
+    "assets/javascripts/lunr/min/lunr.ro.min.js": "cfa26a8ea4293d81e8547ba2321d703a0fe9881f0721fca5f33a3f80bf156ee9",
+    "assets/javascripts/lunr/min/lunr.ru.min.js": "50ef3c0fab4a3f2d260e8973c63363aa0dcf02b559ea9d11d5f02b6197585c17",
+    "assets/javascripts/lunr/min/lunr.sa.min.js": "41c558a4355c3eae8f0a27ae870712738f14b0bd88038042ac8ab8b411e5817f",
+    "assets/javascripts/lunr/min/lunr.sv.min.js": "942b165bcc8218e3246fc4735af9b1c2f66514366d0000be051bf1bb896d413e",
+    "assets/javascripts/lunr/min/lunr.ta.min.js": "17a32dc49c27c9d27945625a7e8d066d42f64ea1ce5a5b34de427723fbf9ae2a",
+    "assets/javascripts/lunr/min/lunr.te.min.js": "079c8fcf028aeef388e98ec8607c8ea50ba9660c46797c8a119d05f8f8205838",
+    "assets/javascripts/lunr/min/lunr.th.min.js": "348461266843e316b26820004a96d3fd87a1579829d244ce510c17293eef0439",
+    "assets/javascripts/lunr/min/lunr.tr.min.js": "e8bf57b1033b8bd92ea04a94c533015aa1a7f0a8d6830194b974e94e1e4aca3c",
+    "assets/javascripts/lunr/min/lunr.vi.min.js": "2e39c3fd7305f6e66fc0424796a7696cb8e36dc0f5c3a83ea1bc44dfe3fecb56",
+    "assets/javascripts/lunr/tinyseg.js": "1b044c239610ef65fceff6039567442bb1692d413f5ee8686fee81b1a3067761",
+    "assets/javascripts/lunr/wordcut.js": "3d38fde68af348915288e45eeb338af8256c8611fa2cfef307e6ab95808b3567"
+  },
+  "icons": {
+    "menu": {
+      "component": "material-icons",
+      "sha256": "b5cde42b37442aa523d1c7cf205503eb6ef6988db30c969e99202d3ddc3f41cf"
+    },
+    "translate": {
+      "component": "material-icons",
+      "sha256": "893166afe92fb48a49692470fc87bde531a715a1f496895776b0a8d41b1e9d0e"
+    },
+    "close": {
+      "component": "material-icons",
+      "sha256": "661e4ad0c84fce45c800f6c536c8149ccdbca5d5f13ec38dcf19f0f9a03f30d9"
+    },
+    "magnify": {
+      "component": "material-icons",
+      "sha256": "8e3d35d30fdb64b0fde3240ad1f5c8d4558f693825f28a8371d1d2aee757e06d"
+    },
+    "arrow-left": {
+      "component": "material-icons",
+      "sha256": "c8ccda7efa527ad86de98ff559aa5613deaa45f5f5cbb3ff2f833b5383f7f3f7"
+    },
+    "arrow-right": {
+      "component": "material-icons",
+      "sha256": "fbb13b9dbb5f0b18fb2fa0f3df8ba760cf5503a465137eb0903b86fe7d24dd52"
+    },
+    "git-alt": {
+      "component": "fontawesome",
+      "sha256": "9b3145c9d1baa1f0f317232173909234f842b493ea192f185e26224166d6b02e"
+    }
+  },
+  "coverage": {
+    "component": "llvm-cov",
+    "sha256": "9b22a52b2e19e31f4bf7acd02f348fc2f140f82da63627b9e9261971a1099b54"
+  }
+}

@@ -7,6 +7,7 @@ import json
 import logging
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -32,7 +33,8 @@ class RepositoryLinks(Treeprocessor):
             url = urlsplit(href)
             if url.scheme or url.netloc or not url.path or url.path.startswith("/"):
                 continue
-            if url.path.endswith((".csv", ".svg")):
+            if (url.path.startswith("site/notices/") or url.path == "site/third-party.json"
+                    or url.path.endswith((".csv", ".svg"))):
                 continue
             same_language = url.path.endswith(".zh-CN.md") == page.name.endswith(".zh.md")
             if url.path.endswith(".md") and same_language:
@@ -114,9 +116,12 @@ def main():
         shutil.copytree(ROOT / "docs/assets", src / "docs/assets")
         for name in ("bsw-requirements.csv", "misra-baseline.csv"):
             shutil.copy(ROOT / "docs" / name, src / "docs")
+        shutil.copytree(HERE / "notices", src / "docs/site/notices")
+        shutil.copy(HERE / "third-party.json", src / "docs/site")
         build(config)
         if report:
             coverage(report, Path(config.site_dir))
+        subprocess.run([sys.executable, str(HERE / "check_assets.py"), "--finish-build"], check=True)
 
 
 if __name__ == "__main__":

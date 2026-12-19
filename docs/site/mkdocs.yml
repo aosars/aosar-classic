@@ -67,6 +67,7 @@ plugins:
             Project: 项目
             Coding standard: 编码规范
             Comment standard: 注释规范
+            Third-party notices: 第三方声明
             Contributing: 贡献指南
             Changelog: 更新日志
             Security policy: 安全策略
@@ -97,6 +98,7 @@ nav:
   - Project:
       - Coding standard: docs/c-coding-standard.md
       - Comment standard: docs/c-comment-standard.md
+      - Third-party notices: docs/third-party.md
       - Contributing: CONTRIBUTING.md
       - Changelog: CHANGELOG.md
       - Security policy: SECURITY.md

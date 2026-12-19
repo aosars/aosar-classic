@@ -47,6 +47,27 @@ In a Python 3.11 virtual environment, run
 an argument to include coverage. Serve `.build/site/` at `/aosar-classic/`.
 Add both editions of new pages and register them in `docs/site/mkdocs.yml`.
 
+The site ships [notices](docs/third-party.md) and editable search sources.
+Record the site distribution review in both notice pages and
+`docs/site/third-party.json`. On changes, compare the upstream lock, embedded
+code (including clipboard), maps, icons, license texts, search sources and
+LLVM stylesheet before updating digests. The build checks each language
+script against its components and source. Before pruning, it checks HTML
+links, image candidates (`srcset` and `imagesrcset`), inline styles and
+stylesheets for references to the files being removed. Check any assets
+loaded dynamically when upgrading the theme. Keep the entire `.build/site/`,
+including the matching offline inventory at `docs/site/third-party.json`.
+Check that source code shown in optional coverage reports can be published.
+
+Verify the payload from the root after building. The worker test runs English,
+Chinese and mixed queries with Node.js 20+.
+
+```sh
+python docs/site/check_assets.py
+python -B docs/site/test_assets.py
+node docs/site/test_search.mjs
+```
+
 [Pages](.github/workflows/pages.yml) checks documentation on pull requests.
 For a public repository, select GitHub Actions in Settings → Pages, then
 run Coverage on `main`. Pages publishes only the current `main` revision

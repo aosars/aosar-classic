@@ -38,6 +38,25 @@
 即可包含覆盖率报告。将 `.build/site/` 挂载到 `/aosar-classic/`。
 新页面须提供中英文版本，并在 `docs/site/mkdocs.yml` 中登记导航。
 
+[第三方声明](docs/third-party.zh-CN.md)与可编辑搜索源码随站点提供。
+在双语声明页和 `docs/site/third-party.json` 中记录站点分发评审。
+变更时先核对上游锁文件、内嵌代码（含 clipboard 内部组件）、源映射、图标、
+许可原文、搜索源码及 LLVM 样式表，再更新摘要。构建时逐个核对语言脚本的组件和对应源码。
+裁剪前检查 HTML 链接、候选图片（`srcset` 和 `imagesrcset`）、内联样式和样式表，
+发现仍引用待删除的资源时停止构建。升级主题时另行核对动态加载的资源。
+保留完整的 `.build/site/`，
+包括本次构建的离线清单 `docs/site/third-party.json`。
+如附覆盖率报告，先确认其中展示的源码允许公开。
+
+在根目录构建后验证交付目录。搜索测试用 Node.js 20+ 运行实际工作线程，
+覆盖英文、中文和混合查询。
+
+```sh
+python docs/site/check_assets.py
+python -B docs/site/test_assets.py
+node docs/site/test_search.mjs
+```
+
 [Pages](.github/workflows/pages.yml) 在拉取请求中检查文档。
 仓库公开后，在 Settings → Pages 中选择 GitHub Actions，再在 `main` 上运行 Coverage。
 Pages 只发布 `main` 最新提交的文档及对应的覆盖率报告。

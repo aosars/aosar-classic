@@ -37,10 +37,17 @@ jobs:
           path: report
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ github.token }}
+      - name: Check site notices and sources
+        run: python docs/site/check_assets.py --inputs
       - name: Build documentation
         run: |
           python -m pip install -r docs/site/requirements.txt
           python docs/site/build.py ${{ github.event_name == 'workflow_run' && 'report' || '' }}
+      - name: Verify published licenses, sources and theme assets
+        run: |
+          python docs/site/check_assets.py
+          python -B docs/site/test_assets.py
+          node docs/site/test_search.mjs
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name == 'workflow_run'
         with:
