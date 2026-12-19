@@ -12,8 +12,8 @@
 
 _Noreturn void Aosar_DetStop(void)
 {
-    /* MISRA C:2025 R21.8 deviation, host only. SWS_Det_00026 requires a
-     * stop without resuming application code. _Exit skips exit handlers
-     * and preserves the status checked by the host stop tests. */
+    /* MISRA C:2025 R21.8 deviation for this host stop only. SWS_Det_00026
+     * requires termination. _Exit skips application exit handlers and
+     * lets the stop tests distinguish status 70 from a crash. */
     _Exit(70);
 }

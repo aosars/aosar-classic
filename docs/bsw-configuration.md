@@ -38,10 +38,9 @@ compound literal as for Com signal groups. Only the count pass omits
 the dense array declarations and their dependent validators. Otherwise
 the declared bounds could hide missing rows in existing ECU tables.
 
-Clang flags private arrays used only by `sizeof`. The unlinked check uses
-`__attribute__((used))` to retain them with diagnostics enabled (MISRA C:2025
-R1.2 deviation). Linked tables use standard C11. Revisit this exception
-when changing the Clang toolchain or the counting method.
+Only the unlinked Clang count pass uses `__attribute__((used))`
+([MISRA C:2025 D1.2](../bsw/README.md#host-and-build-deviations)).
+Linked tables use standard C11.
 
 The handwritten LSduR and PduR maps check the count and each source bit
 at compile time. This host check supports up to 64 sources per map.

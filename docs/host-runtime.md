@@ -102,9 +102,9 @@ empty lists. Finish initialization before concurrent calls. Hooks must be
 reentrant. The [host binding](../adapters/host/Det_Platform.h) tracks recursion
 per thread. Nested runtime reports skip hook dispatch and return `E_OK`.
 Development errors [stop the process](../adapters/host/host_det_stop.c)
-even inside a hook. The host uses `_Exit(70)` to skip application exit
-handlers, a host-only deviation from MISRA C:2025 R21.8.
-MCU termination and ISR handling remain open.
+with `_Exit(70)` even inside a hook. See the [host deviations for thread
+storage and termination](../bsw/README.md#host-and-build-deviations)
+(MISRA C:2025 D1.2 and R21.8). MCU termination and ISR handling remain open.
 
 ### Reporting and observation
 

@@ -70,8 +70,9 @@ Det。开发错误报告随后必须停止执行。钩子应简短，避免阻�
 [`AOSAR::Det`](../bsw/system/Det/src/Det.c) 在 `Det_Init`
 中复制[配置结构体](../bsw/system/Det/include/Det.h)。报告期间两个钩子数组须保持有效且不可修改。空配置指针表示不配置钩子。并发调用前须完成初始化，钩子须可重入。[主机绑定](../adapters/host/Det_Platform.h)
 按线程跟踪递归调用。钩子内的嵌套运行时报告跳过钩子分派并返回 `E_OK`。
-开发错误即使在钩子内触发也会调用[主机终止函数](../adapters/host/host_det_stop.c)。
-该函数使用 `_Exit(70)` 跳过应用退出处理，MISRA C:2025 R21.8 偏差仅限主机。
+开发错误即使在钩子内触发，[主机终止函数](../adapters/host/host_det_stop.c)
+也会调用 `_Exit(70)`。线程存储与终止机制见[主机偏差](../bsw/README.zh-CN.md#主机与构建偏差)
+（MISRA C:2025 D1.2、R21.8）。
 MCU 终止策略和 ISR 处理留待目标适配。
 
 ### 报告与观察
