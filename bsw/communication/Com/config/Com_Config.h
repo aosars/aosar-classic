@@ -69,7 +69,7 @@ _Static_assert((COM_TX_METADATA_COUNT) == 0, "Inconsistent Tx metadata count");
  */
 typedef struct
 {
-    uint8 Bytes[4]; /**< Default CAN_ID_32, in platform byte order. */
+    uint8 Bytes[4]; /**< CAN_ID_32, in platform byte order. */
 } Com_CanId32Type;
 
 /** @brief Bind a metadata-bearing I-PDU to its mandatory default item. */
@@ -86,6 +86,22 @@ _Static_assert((COM_META_DATA_SUPPORT) == STD_OFF,
 #else
 #error "Invalid ComMetaDataSupport"
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+
+/* ECUs without metadata-bearing Tx shadows need neither a map nor RAM. */
+#ifndef COM_TX_METADATA_SHADOW_COUNT
+#define COM_TX_METADATA_SHADOW_COUNT 0u
+#endif /* !defined(COM_TX_METADATA_SHADOW_COUNT) */
+#if (COM_TX_METADATA_SHADOW_COUNT) > 0
+_Static_assert((COM_HAS_TX_METADATA == 1) &&
+                   ((COM_TX_METADATA_SHADOW_COUNT) > 0) &&
+                   ((COM_TX_METADATA_SHADOW_COUNT) <= (COM_TX_SHADOW_COUNT)),
+               "Invalid Tx metadata shadow capacity");
+#elif (COM_TX_METADATA_SHADOW_COUNT) == 0
+_Static_assert((COM_TX_METADATA_SHADOW_COUNT) == 0,
+               "Inconsistent Tx metadata shadow count");
+#else
+#error "Negative Tx metadata shadow count"
+#endif /* (COM_TX_METADATA_SHADOW_COUNT) > 0 */
 
 #if (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON
 _Static_assert((COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON,

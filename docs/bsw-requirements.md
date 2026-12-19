@@ -17,12 +17,12 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 The 910 distinct entries cover 222 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 103 bindings count each definition once, even with several instances.
+The 107 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Com | 331 | 58 | 29 | 260 | 21 | 0 | 45 | 0 | 5 |
+| Com | 331 | 58 | 33 | 265 | 20 | 0 | 41 | 0 | 5 |
 | PduR | 72 | 16 | 4 | 24 | 2 | 0 | 43 | 0 | 3 |
 | LSduR | 93 | 8 | 4 | 30 | 23 | 0 | 37 | 0 | 3 |
 | CanIf | 152 | 72 | 15 | 73 | 13 | 0 | 60 | 1 | 5 |
@@ -33,7 +33,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 69 | 0 | 0 | 39 | 22 | 0 | 6 | 2 | 0 |
-| Total | 910 | 222 | 103 | 540 | 119 | 0 | 222 | 11 | 18 |
+| Total | 910 | 222 | 107 | 545 | 118 | 0 | 218 | 11 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -110,10 +110,10 @@ C07, C12 and C13 cover [MDT, N-Times and Retry](com-tx-timing.md#acceptance-cont
 for normal I-PDUs, including the exclusion of update bits with repetitions.
 [Explicit sends](com-explicit-send.md#acceptance-contract) cover TRG-01 through
 TRG-16. C12 and C14 pass a temporary CAN_ID_32 item through P04 and L11 to
-I11. [META-01–04](com-metadata.md#acceptance-contract) cover configuration
-and internal checks in C14 and I11. The host binds fixed-type defaults.
-The eight public APIs, persistent Tx, Rx metadata delivery and Large Data
-Path remain gaps.
+I11. [META-01–14 and Tx META-16](com-metadata.md#acceptance-contract)
+cover configuration, error handling and four persistent Tx services,
+including shadow and array commits. Rx delivery and Large Data Path
+remain gaps.
 
 [Transmission][comtx] takes at most one snapshot per I-PDU per tick.
 `E_OK` from `Com_SendSignal` means the update was accepted. Switching to
@@ -393,7 +393,7 @@ tables. They do not validate object-only reconfiguration.
 
 ## Recommended order
 
-1. Extend C14 and I11 to persistent Tx and Rx metadata.
+1. Complete Rx metadata delivery for C14 and I11.
 2. Close D06 and S05 before multitasking or hardware acceptance. Revisit
    relevant N entries for each new variant, record applicable conditions,
    board and test results, and extend the matrix to unassessed clauses.

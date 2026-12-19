@@ -19,11 +19,6 @@
 #define COM_META_DATA_SUPPORT STD_ON
 #endif /* !defined(COM_META_DATA_SUPPORT) */
 
-#if (COM_META_DATA_SUPPORT) == STD_ON
-#define COM_RX_METADATA_COUNT 2u /**< ExtGroup and ExtWindow. */
-#define COM_TX_METADATA_COUNT 2u /**< Command and FdStream. */
-#endif                           /* (COM_META_DATA_SUPPORT) == STD_ON */
-
 /** @brief Select the alternative transmit modes for host acceptance. */
 #ifndef AOSAR_HOST_TX_MODES
 #define AOSAR_HOST_TX_MODES STD_OFF
@@ -33,6 +28,16 @@
 #ifndef AOSAR_HOST_TX_MDT
 #define AOSAR_HOST_TX_MDT STD_OFF
 #endif /* !defined(AOSAR_HOST_TX_MDT) */
+
+#if (COM_META_DATA_SUPPORT) == STD_ON
+#define COM_RX_METADATA_COUNT 2u /**< ExtGroup and ExtWindow. */
+#if (AOSAR_HOST_TX_MDT) == STD_ON
+#define COM_TX_METADATA_COUNT 4u /**< Also exercise both Tx group formats. */
+#define COM_TX_METADATA_SHADOW_COUNT 1u /**< FdRecordTx only. */
+#else
+#define COM_TX_METADATA_COUNT 2u /**< Command and FdStream. */
+#endif                           /* (AOSAR_HOST_TX_MDT) == STD_ON */
+#endif                           /* (COM_META_DATA_SUPPORT) == STD_ON */
 
 /** @brief Select the N-Times routes without transmit update bits. */
 #ifndef AOSAR_HOST_TX_N_TIMES

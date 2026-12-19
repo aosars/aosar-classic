@@ -302,7 +302,8 @@ at offset zero. Com requires a typed [default][md-item] for every slot.
 The checker follows [PduR][pr-meta] and [LSduR][ls-meta] and requires the
 same item at CanIf. The routers cannot reorder or resize it.
 `host-three` binds Rx defaults to ExtGroup and ExtWindow. The receive
-path does not yet deliver metadata.
+path does not yet deliver metadata. The MDT test tables also apply
+FdStream's mask to FdData and FdPage for shadow and array group sends.
 
 - For custom ECUs with metadata enabled, replace `Com_TxMetaDataConfigType`
   with `Com_MetaDataConfigType`. Point `DefaultValue` at a static
@@ -311,6 +312,11 @@ path does not yet deliver metadata.
   separately with `COM_TX_METADATA_COUNT` and `COM_RX_METADATA_COUNT`.
   Omit unused storage. Array APIs with
   metadata also require `ComEnableSignalGroupArrayApi`.
+- Count only Tx shadows on metadata routes in
+  `COM_TX_METADATA_SHADOW_COUNT` (default zero). If nonzero, provide
+  `Com_TxShadowSlots` indexed by local shadow handle. Use zero for fixed IDs
+  and consecutive slots from one in I-PDU order, then group order.
+  Serialized groups have no shadow.
 - [Dynamic Rx][rx-id] requires software filtering by mask or range.
   Preserve the actual 11-bit or 29-bit ID and both [format bits][id-type].
   Keep metadata separate from FD padding and signal byte order.

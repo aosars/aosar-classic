@@ -15,6 +15,10 @@
 #include "Std_Types.h"
 #include "config_table.h"
 
+#ifndef AOSAR_HOST_TX_MDT
+#define AOSAR_HOST_TX_MDT STD_OFF
+#endif /* !defined(AOSAR_HOST_TX_MDT) */
+
 AOSAR_TABLE_CONST CanIf_RxPduConfigType AOSAR_TABLE(CanIf_RxPdus,
                                                     CANIF_RX_PDU_COUNT) = {
     AOSAR_AT(CanIfConf_CanIfRxPduCfg_VehicleStatus){
@@ -124,7 +128,13 @@ AOSAR_TABLE_CONST CanIf_TxPduConfigType AOSAR_TABLE(CanIf_TxPdus,
     },
     AOSAR_AT(CanIfConf_CanIfTxPduCfg_FdData){
         .Hth = CANIF_HTH,
+#if ((CANIF_META_DATA_SUPPORT) == STD_ON) && ((AOSAR_HOST_TX_MDT) == STD_ON)
+        .UseCanId32 = TRUE,
+        .CanId = AOSAR_CAN_FD_FLAG | 0x400u,
+        .CanIdMask = 0xFFFFFF00u,
+#else
         .CanId = AOSAR_CAN_FD_FLAG | 0x422u,
+#endif /* Metadata on MDT group routes */
         .Length = 64u,
         .ConfirmationId = LSduRConf_LSduRPathDestinationPdu_FdData,
     },
@@ -142,7 +152,13 @@ AOSAR_TABLE_CONST CanIf_TxPduConfigType AOSAR_TABLE(CanIf_TxPdus,
     },
     AOSAR_AT(CanIfConf_CanIfTxPduCfg_FdPage){
         .Hth = CANIF_HTH,
+#if ((CANIF_META_DATA_SUPPORT) == STD_ON) && ((AOSAR_HOST_TX_MDT) == STD_ON)
+        .UseCanId32 = TRUE,
+        .CanId = AOSAR_CAN_FD_FLAG | 0x400u,
+        .CanIdMask = 0xFFFFFF00u,
+#else
         .CanId = AOSAR_CAN_FD_FLAG | 0x424u,
+#endif /* Metadata on MDT group routes */
         .Length = 64u,
         .ConfirmationId = LSduRConf_LSduRPathDestinationPdu_FdPage,
     },

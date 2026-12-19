@@ -360,7 +360,7 @@ Std_ReturnType Com_TriggerIPDUSendWithMetaData(PduIdType PduId,
  * @retval COM_SERVICE_NOT_AVAILABLE A stopped I-PDU buffers the value without
  *         triggering a send. Invalid calls leave the buffer unchanged.
  * @note Reentrant. The active mode determines when updates are sent.
- *       Group writes require Com_SendSignalGroup().
+ *       Group writes require a group commit. Plain writes retain the ID.
  * @warning Development detection stops the host on invalid arguments or
  *          uninitialized access.
  * @see SWS_Com_00197, SWS_Com_00061
@@ -380,13 +380,88 @@ uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr);
  * @retval COM_SERVICE_NOT_AVAILABLE Invalid call or stopped I-PDU.
  *         A stopped I-PDU buffers a valid update without triggering a send.
  * @note Asynchronous and reentrant. Commit group writes with
- *       Com_SendSignalGroup() before transmission.
+ *       either group send service before transmission.
  * @warning Development detection stops the host on uninitialized access,
  *          a null input or an invalid handle.
  * @see SWS_Com_00627, SWS_Com_00757
  */
 uint8 Com_SendDynSignal(Com_SignalIdType SignalId, const void *SignalDataPtr,
                         uint32 Length);
+
+#if (COM_META_DATA_SUPPORT) == STD_ON
+/**
+ * @brief Write a signal and its persistent ID, or stage both in the shadow.
+ * @param[in] SignalId Transmit handle outside serialized groups.
+ * @param[in] SignalDataPtr Non-null configured object borrowed until return.
+ *            UINT8_N requires ComSignalLength readable bytes.
+ * @param[in] MetaDataPtr Four readable CAN_ID_32 bytes in platform order,
+ *            borrowed until return.
+ * @retval E_OK Update accepted.
+ * @retval COM_SERVICE_NOT_AVAILABLE Invalid call or missing slot. A stopped
+ *         I-PDU retains a valid update but queues no transmission.
+ * @note Asynchronous and reentrant. Scheduling follows Com_SendSignal().
+ * @warning DET stops the host on invalid arguments or uninitialized access.
+ * @see SWS_Com_91009, SWS_Com_00887
+ */
+uint8 Com_SendSignalWithMetaData(Com_SignalIdType SignalId,
+                                 const void *SignalDataPtr,
+                                 const uint8 *MetaDataPtr);
+
+/**
+ * @brief Update the dynamic signal and ID together, staging group members.
+ * @param[in] SignalId Transmit UINT8_DYN handle outside serialized groups.
+ * @param[in] SignalDataPtr Non-null input borrowed until return. Provide
+ *            Length readable bytes when Length fits ComSignalLength.
+ * @param[in] Length Actual byte count, possibly zero.
+ * @param[in] MetaDataPtr Four readable CAN_ID_32 bytes in platform order,
+ *            borrowed until return.
+ * @retval E_OK Update accepted.
+ * @retval E_NOT_OK Excess length. Neither input is read or committed.
+ * @retval COM_SERVICE_NOT_AVAILABLE Invalid call or missing slot. A stopped
+ *         I-PDU retains a valid update but queues no transmission.
+ * @note Asynchronous and reentrant. Scheduling follows Com_SendDynSignal().
+ * @warning DET stops the host on invalid arguments or uninitialized access.
+ * @see SWS_Com_91010, SWS_Com_00887
+ */
+uint8 Com_SendDynSignalWithMetaData(Com_SignalIdType SignalId,
+                                    const void *SignalDataPtr, uint32 Length,
+                                    const uint8 *MetaDataPtr);
+
+/**
+ * @brief Commit the shadow and override any staged ID.
+ * @param[in] SignalGroupId Transmit group configured for shadow access.
+ * @param[in] MetaDataPtr Four readable CAN_ID_32 bytes in platform order,
+ *            borrowed until return.
+ * @retval E_OK Group and ID committed.
+ * @retval COM_SERVICE_NOT_AVAILABLE Invalid call or missing slot. A stopped
+ *         I-PDU retains a valid update but queues no transmission.
+ * @note Asynchronous and reentrant. Scheduling follows Com_SendSignalGroup().
+ * @warning DET stops the host on invalid arguments or uninitialized access.
+ * @see SWS_Com_91011, SWS_Com_00887
+ */
+uint8 Com_SendSignalGroupWithMetaData(Com_SignalGroupIdType SignalGroupId,
+                                      const uint8 *MetaDataPtr);
+
+#if (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON
+/**
+ * @brief Commit the serialized group and its persistent ID together.
+ * @param[in] SignalGroupId Transmit group configured for array access.
+ * @param[in] SignalGroupArrayPtr Non-null ArrayLength bytes in wire order,
+ *            including gaps, borrowed until return.
+ * @param[in] MetaDataPtr Four readable CAN_ID_32 bytes in platform order,
+ *            borrowed until return.
+ * @retval E_OK Group and ID committed.
+ * @retval COM_SERVICE_NOT_AVAILABLE Invalid call or missing slot. A stopped
+ *         I-PDU retains a valid update but queues no transmission.
+ * @note Asynchronous and reentrant. See Com_SendSignalGroupArray().
+ * @warning DET stops the host on invalid arguments or uninitialized access.
+ * @see SWS_Com_91012, SWS_Com_00887
+ */
+uint8 Com_SendSignalGroupArrayWithMetaData(Com_SignalGroupIdType SignalGroupId,
+                                           const uint8 *SignalGroupArrayPtr,
+                                           const uint8 *MetaDataPtr);
+#endif /* (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON */
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
 
 /**
  * @brief Write the invalid value to the I-PDU or group shadow.
@@ -402,7 +477,7 @@ uint8 Com_SendDynSignal(Com_SignalIdType SignalId, const void *SignalDataPtr,
 uint8 Com_InvalidateSignal(Com_SignalIdType SignalId);
 
 /**
- * @brief Atomically commit the group's shadow values and apply its trigger.
+ * @brief Commit the shadow values and any staged ID, then apply the trigger.
  * @param[in] SignalGroupId Transmit group configured for shadow access.
  * @retval E_OK Group committed.
  * @retval COM_SERVICE_NOT_AVAILABLE Invalid call or stopped I-PDU.
@@ -433,7 +508,7 @@ uint8 Com_SendSignalGroupArray(Com_SignalGroupIdType SignalGroupId,
 #endif /* (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON */
 
 /**
- * @brief Commit configured invalid members using the group access mode.
+ * @brief Commit invalid members and consume any staged shadow ID.
  * @param[in] SignalGroupId Transmit signal group handle.
  * @retval E_OK Group committed.
  * @retval COM_SERVICE_NOT_AVAILABLE No invalid member, stopped I-PDU or

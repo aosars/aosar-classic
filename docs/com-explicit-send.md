@@ -76,9 +76,9 @@ The host applies the [timing contract][timing] with these interpretations.
 Com copies four bytes before returning. The last explicit request selects
 whether to override the ID for this send and its retries. Freeze any
 override before callbacks. Acceptance, final rejection, cancellation or
-expiry ends the override. Plain triggers and ordinary sends use the default.
-With [persistent metadata](com-metadata.md#transmission), they will take
-the latest committed ID with the payload, after callbacks for retries.
+expiry ends the override. Plain triggers and ordinary sends take the
+[committed ID](com-metadata.md#transmission) with the payload, after
+callbacks for retries. The configured default applies until the first commit.
 A fixed route ignores non-null metadata.
 [SWS_Com_00887][meta]
 
