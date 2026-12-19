@@ -195,10 +195,10 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
     # Enable application callbacks on the selected ECU's actual tables.
     add_library(tx_headers INTERFACE)
     target_link_libraries(tx_headers INTERFACE AOSAR::ConfigHeaders)
-    # TX-08 needs callbacks even when the host explicitly disables them.
+    # This is STD_ON, but comparing only the last operand would disable it.
     target_compile_options(tx_headers INTERFACE
         -UAOSAR_HOST_TX_NOTIFICATIONS
-        -DAOSAR_HOST_TX_NOTIFICATIONS=STD_ON
+        "-DAOSAR_HOST_TX_NOTIFICATIONS=1u && 2u"
     )
     target_link_libraries(check_interfaces PRIVATE tx_headers)
     aosar_add_config_tables(tx_tables tx_headers tx_check_config)
@@ -264,8 +264,10 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
         target_link_libraries(dm_headers INTERFACE AOSAR::ConfigHeaders)
         target_compile_definitions(dm_headers INTERFACE
             COM_RX_FILTER=STD_ON
-            AOSAR_HOST_RX_ACK=STD_ON AOSAR_HOST_RX_INV=STD_ON
-            AOSAR_HOST_RX_NOTIFICATIONS=STD_ON COM_RX_TIMEOUT_DEM=STD_ON
+            "AOSAR_HOST_RX_ACK=1u && 2u"
+            "AOSAR_HOST_RX_INV=1u && 2u"
+            "AOSAR_HOST_RX_NOTIFICATIONS=1u && 2u"
+            COM_RX_TIMEOUT_DEM=STD_ON
         )
         target_include_directories(dm_headers INTERFACE support/dem)
         aosar_add_config_tables(dm_tables dm_headers dm_check_config)

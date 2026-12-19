@@ -160,9 +160,9 @@ static int check_rx(void)
 }
 
 /* A receive-only ECU may omit all transmit tables. */
-#if COM_TX_IPDU_COUNT > 0u || COM_TX_SIGNAL_COUNT > 0u || \
-    PDUR_TX_ROUTE_COUNT > 0u || LSDUR_TX_ROUTE_COUNT > 0u || \
-    CANIF_TX_PDU_COUNT > 0u || COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
+#if (COM_TX_IPDU_COUNT > 0u) || (COM_TX_SIGNAL_COUNT > 0u) || \
+    (PDUR_TX_ROUTE_COUNT > 0u) || (LSDUR_TX_ROUTE_COUNT > 0u) || \
+    (CANIF_TX_PDU_COUNT > 0u) || ((COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u)
 
 _Static_assert(COM_TX_IPDU_COUNT > 0u &&
                    COM_TX_IPDU_COUNT <= COM_TX_SIGNAL_COUNT &&

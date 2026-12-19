@@ -39,9 +39,9 @@ const Com_SignalIdType Com_TxSignalRefs[COM_TX_SIGNAL_COUNT] = {
     ComConf_ComSignal_LimitValue,
 };
 
-#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
+#if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
 static const Com_TxTimeoutNotificationType pending_timeout = { 0u, 0u };
-#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
+#endif /* (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u */
 
 const Com_TxSignalConfigType Com_TxSignalConfigs[COM_TX_SIGNAL_COUNT] = {
     {
@@ -49,9 +49,9 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[COM_TX_SIGNAL_COUNT] = {
         .HasUpdateBit = TRUE,
         .UpdateBitPosition = 7u,
         .TransferProperty = COM_PENDING,
-#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
+#if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
         .TimeoutNotification = &pending_timeout,
-#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
+#endif /* (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u */
     },
     {
         .Layout = { 8u, 8u, COM_LITTLE_ENDIAN, COM_SINT8,

@@ -512,6 +512,8 @@ static void test_tx_deadline_configuration(void)
     Com_TxIPduConfigType bound = Com_TxIPdus[0];
     Com_TxIPduConfigType unbound = Com_TxIPdus[1];
 
+    /* The null entry is outside the first binding but inside the full table. */
+    TEST_ASSERT_TRUE(Com_CallbacksBound(incomplete, 1u));
     TEST_ASSERT_FALSE(
         Com_CallbacksBound(incomplete, COM_TX_TIMEOUT_CALLBACK_COUNT));
     TEST_ASSERT_TRUE(valid_tx_ipdu(&bound));

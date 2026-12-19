@@ -384,7 +384,7 @@ AOSAR_TABLE_CONST Com_SignalConfigType AOSAR_TABLE(Com_RxSignalConfigs,
     }
 };
 
-#if COM_RX_ACK_CALLBACK_COUNT > 0u
+#if (COM_RX_ACK_CALLBACK_COUNT) > 0u
 const Com_RxAckConfigType Com_RxAcks[COM_RX_SIGNAL_COUNT] = {
     [ComConf_ComSignal_FdCount] = { TRUE, 0u, 0x713u },
     [ComConf_ComSignal_StatusByte] = { TRUE, 0u, 0u },
@@ -392,7 +392,7 @@ const Com_RxAckConfigType Com_RxAcks[COM_RX_SIGNAL_COUNT] = {
     [ComConf_ComSignal_BatteryByte] = { TRUE, 0u, 0x712u },
     [ComConf_ComSignal_FdSample] = { TRUE, 0u, 0xFFFFu },
 };
-#endif /* COM_RX_ACK_CALLBACK_COUNT > 0u */
+#endif /* (COM_RX_ACK_CALLBACK_COUNT) > 0u */
 
 #if (COM_RX_FILTER) == STD_ON
 const Com_RxFilterType Com_RxFilters[COM_RX_SIGNAL_COUNT] = {
@@ -508,14 +508,14 @@ const Com_RxInvalidConfigType Com_RxInvalid[COM_RX_SIGNAL_COUNT] = {
     [ComConf_ComSignal_FdTailValue] = {
         .Action = COM_INVALID_REPLACE, .InvalidValue = 0xFFFFu,
     },
-#if COM_RX_INV_CALLBACK_COUNT > 0u
+#if (COM_RX_INV_CALLBACK_COUNT) > 0u
     [ComConf_ComSignal_StatusByte] = {
         .Action = COM_INVALID_NOTIFY, .InvalidValue = 0xFFu, .Handle = 0u,
     },
     [ComConf_ComSignal_FdSample] = {
         .Action = COM_INVALID_NOTIFY, .InvalidValue = 0xFFu, .Handle = 0xFFFFu,
     },
-#endif /* COM_RX_INV_CALLBACK_COUNT > 0u */
+#endif /* (COM_RX_INV_CALLBACK_COUNT) > 0u */
 };
 
 /* The shared battery timer uses the two independent minima, 10 and 5.
@@ -557,16 +557,16 @@ const Com_RxPolicyType Com_RxPolicies[COM_RX_SIGNAL_COUNT] = {
     },
     [ComConf_ComSignal_BatteryState] = {
         .FirstTimeoutTicks = 10u, .TimeoutTicks = 5u,
-#if COM_RX_TIMEOUT_CALLBACK_COUNT > 0u
+#if (COM_RX_TIMEOUT_CALLBACK_COUNT) > 0u
         .Notify = TRUE, .Handle = 0u,
-#endif /* COM_RX_TIMEOUT_CALLBACK_COUNT > 0u */
+#endif /* (COM_RX_TIMEOUT_CALLBACK_COUNT) > 0u */
     },
     [ComConf_ComSignal_BatteryVoltage] = {
         .FirstTimeoutTicks = 20u, .TimeoutTicks = 10u,
         .Action = COM_RX_REPLACE,
-#if COM_RX_TIMEOUT_CALLBACK_COUNT > 0u
+#if (COM_RX_TIMEOUT_CALLBACK_COUNT) > 0u
         .Notify = TRUE, .Handle = 0x701u,
-#endif /* COM_RX_TIMEOUT_CALLBACK_COUNT > 0u */
+#endif /* (COM_RX_TIMEOUT_CALLBACK_COUNT) > 0u */
 #if (COM_RX_TIMEOUT_DEM) == STD_ON
         .TimeoutEvent = 1u,
 #endif /* (COM_RX_TIMEOUT_DEM) == STD_ON */
@@ -574,22 +574,22 @@ const Com_RxPolicyType Com_RxPolicies[COM_RX_SIGNAL_COUNT] = {
     [ComConf_ComSignal_BatteryByte] = {
         .FirstTimeoutTicks = 15u, .TimeoutTicks = 8u,
         .Action = COM_RX_SUBSTITUTE, .SubstituteValue = 0xA5u,
-#if COM_RX_TIMEOUT_CALLBACK_COUNT > 0u
+#if (COM_RX_TIMEOUT_CALLBACK_COUNT) > 0u
         .Notify = TRUE, .Handle = 0x702u,
-#endif /* COM_RX_TIMEOUT_CALLBACK_COUNT > 0u */
+#endif /* (COM_RX_TIMEOUT_CALLBACK_COUNT) > 0u */
     },
     [ComConf_ComSignal_FdTailValue] = {
         .TimeoutTicks = 3u, .Action = COM_RX_REPLACE,
-#if COM_RX_TIMEOUT_CALLBACK_COUNT > 0u
+#if (COM_RX_TIMEOUT_CALLBACK_COUNT) > 0u
         .Notify = TRUE, .Handle = 0x703u,
-#endif /* COM_RX_TIMEOUT_CALLBACK_COUNT > 0u */
+#endif /* (COM_RX_TIMEOUT_CALLBACK_COUNT) > 0u */
     },
     [ComConf_ComSignal_FdSample] = {
         .TimeoutTicks = 5u, .Action = COM_RX_REPLACE,
         .HasUpdateBit = TRUE, .UpdateBitPosition = 495u,
-#if COM_RX_TIMEOUT_CALLBACK_COUNT > 0u
+#if (COM_RX_TIMEOUT_CALLBACK_COUNT) > 0u
         .Notify = TRUE, .Handle = 0xFFFFu,
-#endif /* COM_RX_TIMEOUT_CALLBACK_COUNT > 0u */
+#endif /* (COM_RX_TIMEOUT_CALLBACK_COUNT) > 0u */
     },
     [ComConf_ComSignal_FdCounter] = {
         .FirstTimeoutTicks = 1u, .TimeoutTicks = 0u, .Action = COM_RX_REPLACE,
@@ -791,12 +791,12 @@ AOSAR_TABLE_CONST Com_SignalIdType AOSAR_TABLE(Com_TxSignalRefs,
     ComConf_ComSignal_FdPageCodeTx,
 };
 
-#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
+#if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
 /* Both Command signals share a callback but carry distinct user handles. */
 static const Com_TxTimeoutNotificationType Com_StateTimeout = { 0u, 0u };
 static const Com_TxTimeoutNotificationType Com_ByteTimeout = { 0u, 0xFFFFu };
 static const Com_TxTimeoutNotificationType Com_FdByteTimeout = { 1u, 0x412u };
-#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
+#endif /* (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u */
 
 AOSAR_TABLE_CONST Com_TxSignalConfigType
     AOSAR_TABLE(Com_TxSignalConfigs, COM_TX_SIGNAL_COUNT) = {
@@ -874,9 +874,9 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
             .Type = COM_UINT8, .InitialValue = 1u,
         },
         .TransferProperty = COM_PENDING,
-#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
+#if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
         .TimeoutNotification = &Com_StateTimeout,
-#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
+#endif /* (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u */
     },
     AOSAR_AT(ComConf_ComSignal_CommandValue - COM_RX_SIGNAL_COUNT) {
         .HasInvalidValue = TRUE, .InvalidValue = 0xFFFu,
@@ -894,9 +894,9 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
             .Type = COM_UINT8, .InitialValue = 0x7Eu,
         },
         .TransferProperty = COM_TRIGGERED,
-#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
+#if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
         .TimeoutNotification = &Com_ByteTimeout,
-#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
+#endif /* (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u */
     },
     AOSAR_AT(ComConf_ComSignal_FdTrim - COM_RX_SIGNAL_COUNT) {
 #if AOSAR_HOST_TX_MODES == STD_ON
@@ -1018,9 +1018,9 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
         .HasUpdateBit = TRUE,
         .UpdateBitPosition = 503u,
 #endif /* Neither N-Times nor Retry variant */
-#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
+#if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
         .TimeoutNotification = &Com_FdByteTimeout,
-#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
+#endif /* (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u */
     }
 };
 

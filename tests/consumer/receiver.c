@@ -201,7 +201,8 @@ int receiver_check(unsigned id, unsigned length, unsigned status,
     return 0;
 }
 
-#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
+/* Use the requested host profile so a missing table cannot skip the test. */
+#if (AOSAR_HOST_TX_NOTIFICATIONS) == STD_ON
 static unsigned timeouts;
 
 static void receiver_timeout(CbkHandleIdType handle)
@@ -216,7 +217,7 @@ static void receiver_timeout(CbkHandleIdType handle)
 
 const Com_TxTimeoutCallbackType Com_TxTimeoutCallbacks[] = { receiver_timeout,
                                                              receiver_timeout };
-#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
+#endif /* (AOSAR_HOST_TX_NOTIFICATIONS) == STD_ON */
 
 int receiver_send_fd(void)
 {
@@ -244,7 +245,7 @@ int receiver_send_fd(void)
         return 1;
     }
 
-#if COM_TX_TIMEOUT_CALLBACK_COUNT > 0u
+#if (AOSAR_HOST_TX_NOTIFICATIONS) == STD_ON
     /* The offline write expires at T5. Only the C99 callback can queue
      * the replacement frame that reaches the driver at T6. */
     const uint8 first = 0x11u;
@@ -261,7 +262,7 @@ int receiver_send_fd(void)
     if (Com_SendSignal(ComConf_ComSignal_FdByte, &last) != E_OK) {
         return 1;
     }
-#endif /* COM_TX_TIMEOUT_CALLBACK_COUNT > 0u */
+#endif /* (AOSAR_HOST_TX_NOTIFICATIONS) == STD_ON */
     if (!request_mode(COMM_FULL_COMMUNICATION, CANSM_BSWM_FULL_COMMUNICATION)) {
         return 1;
     }
