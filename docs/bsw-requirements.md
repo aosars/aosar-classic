@@ -22,7 +22,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Com | 340 | 58 | 39 | 278 | 22 | 0 | 35 | 0 | 5 |
+| Com | 340 | 58 | 39 | 282 | 21 | 0 | 32 | 0 | 5 |
 | PduR | 72 | 16 | 4 | 24 | 2 | 0 | 43 | 0 | 3 |
 | LSduR | 93 | 8 | 4 | 30 | 23 | 0 | 37 | 0 | 3 |
 | CanIf | 152 | 72 | 15 | 75 | 13 | 0 | 58 | 1 | 5 |
@@ -33,7 +33,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 69 | 0 | 0 | 39 | 22 | 0 | 6 | 2 | 0 |
-| Total | 919 | 222 | 113 | 560 | 120 | 0 | 210 | 11 | 18 |
+| Total | 919 | 222 | 113 | 564 | 119 | 0 | 207 | 11 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -115,8 +115,9 @@ diagnostics and eight metadata services, including group snapshots and
 CAN FD loopback. Large Data Path remains open.
 
 C18 [I-PDU callouts (CAL-01–24)](com-callouts.md#acceptance-contract)
-cover Rx and Tx (01–19). Pulls and integration remain open.
-CAL-22 must still verify all four permitted services (00381).
+cover Rx, Tx and direct pulls. CAL-22 exercises the four permitted
+services (00381). CAL-24 checks the nine-byte Tx and twelve-byte Rx
+images on one CAN FD loopback.
 Cross-check Rx against C05–06 and C14–15, Tx against
 C07–08, C10 and C12–15, and pulls against C16. TP veto handling
 (C16) and the Large Data Path exclusion (C17) need separate verification.

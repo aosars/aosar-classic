@@ -663,25 +663,49 @@ Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
     }
     const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[TxPduId];
     SchM_Enter_Com_TxIPdu();
-    const PduLengthType length = Com_TxBuffers[TxPduId].Image.Length;
-    if (PduInfoPtr->SduLength < length) {
-        SchM_Exit_Com_TxIPdu();
-        return E_NOT_OK;
-    }
+    const Com_TxBufferType *buffer = &Com_TxBuffers[TxPduId];
 #if (COM_IPDU_GROUP_COUNT) > 0u
-    if (Com_TxBuffers[TxPduId].ActiveGroups == 0u) {
+    if (!Com_TxActive(buffer)) {
         SchM_Exit_Com_TxIPdu();
         return E_NOT_OK;
     }
 #endif /* (COM_IPDU_GROUP_COUNT) > 0u */
+    const PduLengthType payloadBytes = buffer->Image.Length;
+    const uint8 *data = buffer->Image.Data;
+#if (COM_TX_CALLOUT_COUNT) > 0
+    Com_ImageType snapshot;
+    const uint16 slot = ipdu->TriggerTransmitCalloutSlot;
+    if (slot != 0u) {
+        /* A pull sees committed data and ID, never the queued override.
+         * Keep this call's length even if the hook writes new signals. */
+        snapshot = buffer->Image;
+        PduInfoType pdu = { snapshot.Data, NULL_PTR, payloadBytes };
+#if COM_HAS_TX_METADATA
+        Com_CanId32Type selected;
+        if (ipdu->MetaData != NULL_PTR) {
+            selected = Com_TxIds[ipdu->MetaData->Slot];
+            pdu.MetaDataPtr = selected.Bytes;
+        }
+#endif /* COM_HAS_TX_METADATA */
+        SchM_Exit_Com_TxIPdu();
+        /* The pull hook edits the copy even on a short request. Its
+         * result cannot veto delivery (SWS_Com_00766, SWS_Com_00395). */
+        (void)Com_TxIpduCallouts[slot - 1u](TxPduId, &pdu);
+        SchM_Enter_Com_TxIPdu();
+        data = snapshot.Data;
+    }
+#endif /* (COM_TX_CALLOUT_COUNT) > 0 */
+    if (PduInfoPtr->SduLength < payloadBytes) {
+        SchM_Exit_Com_TxIPdu();
+        return E_NOT_OK;
+    }
     /* Copy the marked image before consuming its bits (SWS_Com_00578). */
-    Com_CopyArray(PduInfoPtr->SduDataPtr, Com_TxBuffers[TxPduId].Image.Data,
-                  length);
+    Com_CopyArray(PduInfoPtr->SduDataPtr, data, payloadBytes);
     if (ipdu->ClearUpdateBit == COM_CLEAR_ON_TRIGGER_TRANSMIT) {
         Com_ClearTxUpdateBits(TxPduId);
     }
     SchM_Exit_Com_TxIPdu();
-    PduInfoPtr->SduLength = length;
+    PduInfoPtr->SduLength = payloadBytes;
     return E_OK;
 }
 

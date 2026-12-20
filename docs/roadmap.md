@@ -82,9 +82,8 @@ TRG-16, including CAN ID selection from metadata on `host-three`.
 [Metadata](com-metadata.md#acceptance-contract) passes META-01–24,
 including Rx shadow snapshots, deferred IDs and CAN FD loopback.
 
-[I-PDU callouts](com-callouts.md#acceptance-contract) cover configuration
-and both directions (CAL-01–19). Next, enable pull hooks and verify
-integration (20–24).
+[I-PDU callouts](com-callouts.md#acceptance-contract) cover Rx, Tx,
+direct pulls and their interactions on the host (CAL-01–24).
 TP and Large Data Path follow separately.
 
 ## Configuration automation

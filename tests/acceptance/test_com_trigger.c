@@ -24,10 +24,10 @@
 #include "host_schm.h"
 #include "unity.h"
 
-#if defined(TEST_DEV_ERROR_DETECT) && ((COM_META_DATA_SUPPORT) == STD_ON)
+#ifdef TEST_DEV_ERROR_DETECT
 #include "Det.h"
 #include "com_fixture.h"
-#endif /* DET with metadata support */
+#endif /* defined(TEST_DEV_ERROR_DETECT) */
 
 #include <stdio.h>
 #include <string.h>
@@ -93,10 +93,12 @@ static struct
     boolean unexpected; /**< Fail the DET stop check if a hook runs. */
     boolean resume;     /**< Return to MIXED after switching to NONE. */
     boolean silence;    /**< Switch Command to NONE during this dispatch. */
+    boolean queuePair;  /**< Queue Command and FdPage once at dispatch. */
     boolean writePage;  /**< Update the later retry, then veto Command. */
 } hook;
 
-static boolean tx_callout(PduIdType id, PduInfoType *pdu)
+/* Both hooks borrow a private, nonempty image on these test routes. */
+static boolean expected_tx_image(const PduInfoType *pdu)
 {
     if (hook.unexpected) {
         /* CAL-03. The stop harness checks stderr even if DET terminates. */
@@ -106,6 +108,14 @@ static boolean tx_callout(PduIdType id, PduInfoType *pdu)
     }
     TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
     TEST_ASSERT_TRUE((pdu->SduLength > 0u) && (pdu->SduLength <= 64u));
+    return TRUE;
+}
+
+static boolean tx_callout(PduIdType id, PduInfoType *pdu)
+{
+    if (!expected_tx_image(pdu)) {
+        return FALSE;
+    }
     ++hook.calls;
     hook.id = id;
     hook.bytes = pdu->SduLength;
@@ -140,6 +150,21 @@ static boolean tx_callout(PduIdType id, PduInfoType *pdu)
         TEST_ASSERT_EQUAL_UINT8(
             E_OK, Com_SendSignal(ComConf_ComSignal_CommandByte, &value));
     }
+    if (hook.queuePair && (id == command)) {
+        /* CAL-23 deliberately nests this test hook to exercise same-PDU
+         * scheduling. Clear the flag first to limit depth to two. Exclude
+         * this test-only path from ECU bindings (MISRA C:2025 R17.2). */
+        hook.queuePair = FALSE;
+#if (COM_META_DATA_SUPPORT) == STD_ON
+        const uint8 temporary[] = { 0x56u, 3u, 0u, 0u };
+        TEST_ASSERT_EQUAL_UINT8(
+            E_OK, Com_TriggerIPDUSendWithMetaData(command, temporary));
+#else
+        TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(command));
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+        TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(page));
+        return FALSE;
+    }
     if (hook.writePage && (id == command)) {
         const uint8 value = 0x83u;
         hook.writePage = FALSE;
@@ -150,7 +175,50 @@ static boolean tx_callout(PduIdType id, PduInfoType *pdu)
     return !hook.veto;
 }
 
-const Com_TxIpduCalloutType Com_TxIpduCallouts[] = { &tx_callout };
+/* Reset before each case. Keep observations only, never borrowed pointers. */
+static struct
+{
+    unsigned calls;      /**< Pull invocations since setup. */
+    PduIdType id;        /**< Last local Com handle. */
+    PduLengthType bytes; /**< Logical length before any FD padding. */
+    boolean edit;        /**< Toggle the last byte of the private image. */
+    boolean commit;      /**< Commit the staged record on the next pull. */
+#if (COM_META_DATA_SUPPORT) == STD_ON
+    uint8 address[4]; /**< Committed CAN_ID_32 on metadata routes. */
+#endif                /* (COM_META_DATA_SUPPORT) == STD_ON */
+} pull;
+
+static boolean pull_callout(PduIdType id, PduInfoType *pdu)
+{
+    if (!expected_tx_image(pdu)) {
+        return FALSE;
+    }
+    ++pull.calls;
+    pull.id = id;
+    pull.bytes = pdu->SduLength;
+#if (COM_META_DATA_SUPPORT) == STD_ON
+    if ((id == command) || (id == stream)) {
+        TEST_ASSERT_NOT_NULL(pdu->MetaDataPtr);
+        (void)memcpy(pull.address, pdu->MetaDataPtr, sizeof(pull.address));
+    } else {
+        TEST_ASSERT_NULL(pdu->MetaDataPtr);
+    }
+#else
+    TEST_ASSERT_NULL(pdu->MetaDataPtr);
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+    if (pull.edit) {
+        pdu->SduDataPtr[pull.bytes - 1u] ^= 0x80u;
+    }
+    if (pull.commit) {
+        pull.commit = FALSE;
+        TEST_ASSERT_EQUAL_UINT8(
+            E_OK, Com_SendSignalGroup(ComConf_ComSignalGroup_FdRecordTx));
+    }
+    return FALSE;
+}
+
+const Com_TxIpduCalloutType Com_TxIpduCallouts[] = { &tx_callout,
+                                                     &pull_callout };
 
 /**
  * @brief Observe one submission and forward it to the real route.
@@ -248,6 +316,7 @@ static void set_mode(CanIf_PduModeType mode)
 void setUp(void)
 {
     memset(&hook, 0, sizeof(hook));
+    memset(&pull, 0, sizeof(pull));
     successes = 0u;
     failures = 0u;
     timeouts = 0u;
@@ -332,19 +401,127 @@ static boolean valid_tx_binding(const Com_TxIPduConfigType *ipdu)
     return Com_ValidateTxIPdu(ipdu, assigned);
 }
 
-/* CAL-02. Slot zero opts out even with a table. Check the reserved
- * pull field separately with a valid Tx binding. */
+/* CAL-02. Bind either hook, both or neither. Check each index separately. */
 static void test_callout_slot(void)
 {
     Com_TxIPduConfigType ipdu = Com_TxIPdus[page];
+    TEST_ASSERT_TRUE(valid_tx_binding(&ipdu));
     ipdu.CalloutSlot = 0u;
+    TEST_ASSERT_TRUE(valid_tx_binding(&ipdu));
+    ipdu.TriggerTransmitCalloutSlot = 0u;
     TEST_ASSERT_TRUE(valid_tx_binding(&ipdu));
     ipdu.CalloutSlot = (COM_TX_CALLOUT_COUNT) + 1u;
     TEST_ASSERT_FALSE(valid_tx_binding(&ipdu));
     ipdu.CalloutSlot = 1u;
-    ipdu.TriggerTransmitCallout = &tx_callout;
+    TEST_ASSERT_TRUE(valid_tx_binding(&ipdu));
+    ipdu.TriggerTransmitCalloutSlot = (COM_TX_CALLOUT_COUNT) + 1u;
     TEST_ASSERT_FALSE(valid_tx_binding(&ipdu));
 }
+
+/* CAL-20/21. Page owns a three-tick MDT and clears its group bit on
+ * a successful pull only. The Tx hook must never see the pull copy. */
+static void test_pull_during_mdt(void)
+{
+    uint8 input[COM_FD_PAGE_LENGTH] = { 0u };
+    uint8 out[66];
+    uint8 callerId[4] = { 0xAAu, 0xBBu, 0xCCu, 0xDDu };
+    PduInfoType pdu = { &out[1], callerId, 63u };
+    memset(out, 0x5A, sizeof(out));
+    input[COM_FD_PAGE_LENGTH - 1u] = 0x23u;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignalGroupArray(ComConf_ComSignalGroup_FdPageTx, input));
+    trigger(page);
+    expect_page();
+    TEST_ASSERT_EQUAL_HEX8(0x80u, frame.Data[1]);
+    trigger(page);
+    idle(1u);
+    pull.edit = TRUE;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Com_TriggerTransmit(page, &pdu));
+    TEST_ASSERT_EQUAL_UINT(1u, pull.calls);
+    TEST_ASSERT_EQUAL_UINT16(page, pull.id);
+    TEST_ASSERT_EQUAL_UINT32(64u, pull.bytes);
+    TEST_ASSERT_EQUAL_PTR(&out[1], pdu.SduDataPtr);
+    TEST_ASSERT_EQUAL_PTR(callerId, pdu.MetaDataPtr);
+    TEST_ASSERT_EQUAL_UINT32(63u, pdu.SduLength);
+    TEST_ASSERT_EACH_EQUAL_HEX8(0x5Au, out, sizeof(out));
+
+    pdu.SduLength = 64u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerTransmit(page, &pdu));
+    TEST_ASSERT_EQUAL_UINT(2u, pull.calls);
+    TEST_ASSERT_EQUAL_UINT32(64u, pdu.SduLength);
+    TEST_ASSERT_EQUAL_HEX8(0x80u, out[2]);
+    TEST_ASSERT_EQUAL_HEX8(0xA3u, out[64]);
+    TEST_ASSERT_EQUAL_HEX8(0x5Au, out[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x5Au, out[65]);
+    TEST_ASSERT_EQUAL_UINT(3u, hook.calls);
+    idle(1u);
+    expect_page();
+    TEST_ASSERT_EQUAL_UINT(4u, hook.calls);
+    TEST_ASSERT_EQUAL_HEX8(0u, frame.Data[1]);
+    TEST_ASSERT_EQUAL_HEX8(0x23u, frame.Data[63]);
+}
+
+/* CAL-03/22. Stopped and invalid requests skip both hooks. Committing
+ * a different group's shadow from the pull produces an independent event. */
+static void test_pull_group_commit(void)
+{
+    uint8 out[64] = { 0u };
+    PduInfoType pdu = { out, NULL_PTR, sizeof(out) };
+    Com_IpduGroupStop(vehicle);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Com_TriggerTransmit(command, &pdu));
+    Com_IpduGroupStart(vehicle, FALSE);
+#if (COM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Com_TriggerTransmit(command, NULL_PTR));
+    PduInfoType missing = { NULL_PTR, NULL_PTR, 0u };
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Com_TriggerTransmit(command, &missing));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Com_TriggerTransmit(COM_TX_IPDU_COUNT, &pdu));
+#endif /* (COM_DEV_ERROR_DETECT) == STD_OFF */
+    TEST_ASSERT_EQUAL_UINT(0u, pull.calls);
+    TEST_ASSERT_EQUAL_UINT(0u, hook.calls);
+    write_byte(ComConf_ComSignal_FdModeTx, 3u);
+    pull.commit = TRUE;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerTransmit(command, &pdu));
+    TEST_ASSERT_EQUAL_UINT32(3u, pdu.SduLength);
+    TEST_ASSERT_EQUAL_UINT16(command, pull.id);
+    TEST_ASSERT_EQUAL_UINT(1u, pull.calls);
+    TEST_ASSERT_EQUAL_UINT(0u, hook.calls);
+    /* FdData has a Tx hook but no pull binding. */
+    pdu.SduLength = sizeof(out);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerTransmit(data, &pdu));
+    TEST_ASSERT_EQUAL_UINT(1u, pull.calls);
+    TEST_ASSERT_EQUAL_UINT(0u, hook.calls);
+    expect_data();
+    TEST_ASSERT_EQUAL_HEX8(3u, frame.Data[49] & 0x0Fu);
+}
+
+#if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
+/* CAL-22/23. Veto Command after queuing both services at T1. The
+ * already selected page retry cannot consume the new page request.
+ * Command is due at T2 and the page again after its MDT at T4. */
+static void test_dispatch_triggers(void)
+{
+    set_mode(CANIF_TX_OFFLINE);
+    trigger(page);
+    attempt(PduRConf_PduRSrcPdu_FdPage, 64u, E_NOT_OK);
+    set_mode(CANIF_ONLINE);
+    trigger(command);
+    hook.queuePair = TRUE;
+    expect_page();
+    TEST_ASSERT_EQUAL_UINT(7u, hook.calls);
+    attempt(PduRConf_PduRSrcPdu_Command, 3u, E_OK);
+#if (COM_META_DATA_SUPPORT) == STD_ON
+    complete(0x356u, 3u);
+#else
+    complete(0x421u, 3u);
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+    idle(1u);
+    expect_page();
+    TEST_ASSERT_EQUAL_UINT(9u, hook.calls);
+    TEST_ASSERT_EQUAL_UINT(0u, pull.calls);
+    idle(3u);
+}
+#endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
 
 /* CAL-11/13. Entry edits never reach storage or dispatch. The pending
  * sequence byte lives outside the page group and is already packed. */
@@ -925,6 +1102,14 @@ static void test_dynamic_length(void)
     uint8 bytes[64];
     PduInfoType pdu = { bytes, NULL_PTR, sizeof(bytes) };
     write_stream(8u, 0x45u);
+    /* CAL-24. The hook sees the logical bytes before CanIf padding. */
+    pull.edit = TRUE;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerTransmit(stream, &pdu));
+    TEST_ASSERT_EQUAL_UINT32(9u, pdu.SduLength);
+    TEST_ASSERT_EQUAL_UINT32(9u, pull.bytes);
+    TEST_ASSERT_EQUAL_HEX8(0x80u, bytes[8]);
+    pull.edit = FALSE;
+    pdu.SduLength = sizeof(bytes);
     trigger(stream);
     attempt(id, 9u, E_OK);
     complete(canId, 12u);
@@ -947,7 +1132,12 @@ static void test_dynamic_length(void)
     TEST_ASSERT_EQUAL_UINT(before, hook.calls);
     TEST_ASSERT_EQUAL_UINT32(64u, pdu.SduLength);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(submitted, bytes, sizeof(bytes));
+    TEST_ASSERT_EQUAL_UINT32(64u, pull.bytes);
     write_stream(4u, 0x89u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerTransmit(stream, &pdu));
+    TEST_ASSERT_EQUAL_UINT32(5u, pdu.SduLength);
+    TEST_ASSERT_EQUAL_UINT32(5u, pull.bytes);
+    TEST_ASSERT_EQUAL_HEX8(0x89u, bytes[1]);
     set_mode(CANIF_ONLINE);
 #if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_OFF
     idle(1u);
@@ -991,6 +1181,39 @@ static void test_metadata_retry(void)
     trigger(stream);
     attempt(id, 5u, E_OK);
     complete(AOSAR_CAN_FD_FLAG | 0x423u, 5u);
+}
+
+/* CAL-20/24. A queued temporary ID affects only its own submission.
+ * The pull sees the committed ID and leaves caller metadata untouched. */
+static void test_pull_metadata(void)
+{
+    const uint8 permanent[4] = { 0x54u, 4u, 0u, 0x40u };
+    const uint8 temporary[4] = { 0x77u, 4u, 0u, 0x40u };
+    const uint8 payload[4] = { 1u, 2u, 3u, 4u };
+    uint8 callerId[4] = { 0u };
+    uint8 out[8] = { 0u };
+    PduInfoType pdu = { out, callerId, sizeof(out) };
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendDynSignalWithMetaData(
+                                      ComConf_ComSignal_FdStreamTx, payload,
+                                      sizeof(payload), permanent));
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_TriggerIPDUSendWithMetaData(stream, temporary));
+    pull.edit = TRUE;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerTransmit(stream, &pdu));
+    TEST_ASSERT_EQUAL_UINT32(5u, pdu.SduLength);
+    TEST_ASSERT_EQUAL_UINT16(stream, pull.id);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(permanent, pull.address, sizeof(permanent));
+    TEST_ASSERT_EQUAL_PTR(callerId, pdu.MetaDataPtr);
+    TEST_ASSERT_EACH_EQUAL_HEX8(0u, callerId, sizeof(callerId));
+    TEST_ASSERT_EQUAL_HEX8(0x84u, out[4]);
+    TEST_ASSERT_EQUAL_UINT(1u, hook.calls);
+    attempt(PduRConf_PduRSrcPdu_FdStream, 5u, E_OK);
+    complete(AOSAR_CAN_FD_FLAG | 0x477u, 5u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(payload, &frame.Data[1], sizeof(payload));
+    trigger(stream);
+    attempt(PduRConf_PduRSrcPdu_FdStream, 5u, E_OK);
+    complete(AOSAR_CAN_FD_FLAG | 0x454u, 5u);
+    TEST_ASSERT_EQUAL_UINT(1u, pull.calls);
 }
 
 /* TRG-16. An invalid request leaves the last accepted selection intact.
@@ -1296,16 +1519,11 @@ static void test_metadata_access(void)
 }
 
 #ifdef TEST_DEV_ERROR_DETECT
-/* TRG-16. The stop hook reports only outside the exclusive area. */
+/* TRG-16 and META-04. The caller starts Det before testing Com. */
 static int metadata_stop(const char *mode)
 {
-    static const Det_HookType hooks[] = { &observe_stop };
-    const Det_ConfigType config = { hooks, 1u, NULL_PTR, 0u };
     uint8 value[4] = { 0u };
     uint8 output[4] = { 0u };
-    hook.unexpected = TRUE;
-    Det_Init(&config);
-    Det_Start();
     if (strcmp(mode, "metadata-uninit") == 0) {
         (void)Com_TriggerIPDUSendWithMetaData(command, value);
         return 1;
@@ -1363,20 +1581,62 @@ static int metadata_stop(const char *mode)
 #endif /* defined(TEST_DEV_ERROR_DETECT) */
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
 
+#ifdef TEST_DEV_ERROR_DETECT
+/* CAL-03. Pull diagnostics run with or without metadata. The stop hook
+ * reports only outside SchM. Any return from an invalid call fails. */
+static int trigger_stop(const char *mode)
+{
+    static const Det_HookType hooks[] = { &observe_stop };
+    const Det_ConfigType config = { hooks, 1u, NULL_PTR, 0u };
+    uint8 output[3] = { 0u };
+    PduInfoType pdu = { output, NULL_PTR, sizeof(output) };
+    hook.unexpected = TRUE;
+    Det_Init(&config);
+    Det_Start();
+    if (strncmp(mode, "pull-", 5u) != 0) {
+#if (COM_META_DATA_SUPPORT) == STD_ON
+        return metadata_stop(mode);
+#else
+        return 77; /* Only the metadata suite accepts this skip code. */
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+    }
+    if (strcmp(mode, "pull-uninit") == 0) {
+        (void)Com_TriggerTransmit(command, &pdu);
+        return 1;
+    }
+    Com_Init(NULL_PTR);
+    if (strcmp(mode, "pull-id") == 0) {
+        (void)Com_TriggerTransmit(COM_TX_IPDU_COUNT, &pdu);
+    } else if (strcmp(mode, "pull-data") == 0) {
+        pdu.SduDataPtr = NULL_PTR;
+        (void)Com_TriggerTransmit(command, &pdu);
+    } else if (strcmp(mode, "pull-null") == 0) {
+        (void)Com_TriggerTransmit(command, NULL_PTR);
+    } else {
+        return 2;
+    }
+    return 1;
+}
+#endif /* defined(TEST_DEV_ERROR_DETECT) */
+
 int main(int argc, char **argv)
 {
-    (void)argv;
-#if (COM_META_DATA_SUPPORT) == STD_OFF
+#ifdef TEST_DEV_ERROR_DETECT
     if (argc == 2) {
-        return 77; /* No metadata service for the DET subprocess. */
-    }
-#elif defined(TEST_DEV_ERROR_DETECT)
-    if (argc == 2) {
-        return metadata_stop(argv[1]);
+        return trigger_stop(argv[1]);
     }
 #else
     (void)argc;
+    (void)argv;
     /* Reject before reading caller storage or entering the Tx area. */
+    uint8 output[3] = { 0u };
+    PduInfoType pdu = { output, NULL_PTR, sizeof(output) };
+    if ((Com_TriggerTransmit(command, &pdu) != E_NOT_OK) ||
+        (pull.calls != 0u) || (hook.calls != 0u) ||
+        (host_schm_entry_count() != 0u)) {
+        return 1;
+    }
+#if (COM_META_DATA_SUPPORT) == STD_ON
     const uint8 value[4] = { 0u };
     if ((Com_TriggerIPDUSendWithMetaData(command, value) != E_NOT_OK) ||
         (Com_ReceiveSignalWithMetaData(0u, NULL_PTR, NULL_PTR) !=
@@ -1386,9 +1646,12 @@ int main(int argc, char **argv)
         (host_schm_entry_count() != 0u)) {
         return 1;
     }
-#endif /* (COM_META_DATA_SUPPORT) == STD_OFF */
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+#endif /* defined(TEST_DEV_ERROR_DETECT) */
     UNITY_BEGIN();
     RUN_TEST(test_callout_slot);
+    RUN_TEST(test_pull_during_mdt);
+    RUN_TEST(test_pull_group_commit);
     RUN_TEST(test_callout_image);
     RUN_TEST(test_callout_update_bit);
     RUN_TEST(test_callout_mode);
@@ -1405,6 +1668,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_callout_retry);
     RUN_TEST(test_callout_retry_credit);
     RUN_TEST(test_callout_later_retry);
+    RUN_TEST(test_dispatch_triggers);
 #endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
     RUN_TEST(test_committed_image);
     RUN_TEST(test_periodic_phase);
@@ -1432,6 +1696,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_temporary_retry);
     RUN_TEST(test_persistent_snapshot);
     RUN_TEST(test_metadata_retry);
+    RUN_TEST(test_pull_metadata);
     RUN_TEST(test_metadata_selection);
     RUN_TEST(test_metadata_snapshot);
     RUN_TEST(test_metadata_format);

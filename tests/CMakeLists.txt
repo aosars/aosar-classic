@@ -231,11 +231,17 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
 
         function(add_com_timing_test profile cyclic retry)
             string(TOUPPER "${profile}" option)
+            set(enabled "1u && 2u")
+            if(profile STREQUAL "trigger")
+                # The C assertion needs an unsigned switch. Missing outer
+                # parentheses still break comparisons with STD_OFF.
+                set(enabled "(1u == 1u) ? 1u : 0u")
+            endif()
             set(v ${profile}_cyclic_${cyclic})
             add_library(${v}_headers INTERFACE)
             target_link_libraries(${v}_headers INTERFACE tx_headers)
             target_compile_options(${v}_headers INTERFACE
-                "-DAOSAR_HOST_TX_${option}=1u && 2u"
+                "-DAOSAR_HOST_TX_${option}=${enabled}"
                 -UCOM_RETRY_FAILED_TRANSMIT_REQUESTS
                 -DCOM_RETRY_FAILED_TRANSMIT_REQUESTS=STD_${retry}
                 -UCOM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION
@@ -254,7 +260,7 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
                 target_compile_definitions(${v}_headers INTERFACE
                     AOSAR_TEST_RX_CALLOUT=STD_${cyclic}
                 )
-                # Exercise both DET outcomes for the metadata service.
+                # Exercise both DET outcomes for pull and metadata services.
                 target_compile_options(${v}_headers INTERFACE
                     -UCOM_DEV_ERROR_DETECT
                     -DCOM_DEV_ERROR_DETECT=STD_${cyclic}
@@ -288,12 +294,14 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
         target_compile_definitions(test_com_trigger_cyclic_ON PRIVATE
             TEST_DEV_ERROR_DETECT
         )
-        add_test(NAME com_metadata_development_stop
-            COMMAND ${CMAKE_COMMAND}
-                "-DPROGRAM=$<TARGET_FILE:test_com_trigger_cyclic_ON>"
-                -DSUITE=metadata
-                -P "${CMAKE_CURRENT_SOURCE_DIR}/check_stop.cmake"
-        )
+        foreach(suite IN ITEMS pull metadata)
+            add_test(NAME com_${suite}_development_stop
+                COMMAND ${CMAKE_COMMAND}
+                    "-DPROGRAM=$<TARGET_FILE:test_com_trigger_cyclic_ON>"
+                    -DSUITE=${suite}
+                    -P "${CMAKE_CURRENT_SOURCE_DIR}/check_stop.cmake"
+            )
+        endforeach()
 
         set_tests_properties(com_metadata_development_stop PROPERTIES
             SKIP_REGULAR_EXPRESSION "Metadata service disabled"
@@ -303,6 +311,7 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
         target_link_libraries(dm_headers INTERFACE AOSAR::ConfigHeaders)
         target_compile_definitions(dm_headers INTERFACE
             AOSAR_TEST_RX_METADATA=STD_ON
+            AOSAR_TEST_TX_CALLOUT=STD_ON
             AOSAR_TEST_RX_CALLOUT=STD_ON
             COM_RX_FILTER=STD_ON
             "AOSAR_HOST_RX_ACK=1u && 2u"

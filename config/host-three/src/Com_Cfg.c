@@ -22,6 +22,11 @@
 _Static_assert((AOSAR_TEST_TX_CALLOUT) ==
                    (((COM_TX_CALLOUT_COUNT) > 0) ? STD_ON : STD_OFF),
                "Inconsistent Tx callout selection");
+#if (COM_TX_CALLOUT_COUNT) > 0
+_Static_assert((AOSAR_HOST_TX_TRIGGER) ==
+                   (((COM_TX_CALLOUT_COUNT) == 2u) ? STD_ON : STD_OFF),
+               "Inconsistent pull callout selection");
+#endif /* (COM_TX_CALLOUT_COUNT) > 0 */
 _Static_assert((AOSAR_TEST_RX_CALLOUT) ==
                    (((COM_RX_CALLOUT_COUNT) > 0) ? STD_ON : STD_OFF),
                "Inconsistent Rx callout selection");
@@ -800,6 +805,9 @@ AOSAR_TABLE_CONST Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus,
 #if (COM_TX_CALLOUT_COUNT) > 0
         .CalloutSlot = 1u,
 #endif /* (COM_TX_CALLOUT_COUNT) > 0 */
+#if (COM_TX_CALLOUT_COUNT) > 1
+        .TriggerTransmitCalloutSlot = 2u,
+#endif /* (COM_TX_CALLOUT_COUNT) > 1 */
 #if (COM_META_DATA_SUPPORT) == STD_ON
         .MetaData = &Com_CommandId,
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
@@ -842,6 +850,9 @@ AOSAR_TABLE_CONST Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus,
 #if (COM_TX_CALLOUT_COUNT) > 0
         .CalloutSlot = 1u,
 #endif /* (COM_TX_CALLOUT_COUNT) > 0 */
+#if (COM_TX_CALLOUT_COUNT) > 1
+        .TriggerTransmitCalloutSlot = 2u,
+#endif /* (COM_TX_CALLOUT_COUNT) > 1 */
 #if ((COM_META_DATA_SUPPORT) == STD_ON) && ((AOSAR_HOST_TX_MDT) == STD_ON)
         .MetaData = &Com_PageId,
 #endif /* Metadata on MDT group routes */
@@ -863,14 +874,19 @@ AOSAR_TABLE_CONST Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus,
 #endif /* (AOSAR_HOST_TX_N_TIMES) == STD_ON */
         .Layout = { .Length = 64u, .FirstRef = 19u, .SignalCount = 4u },
         .PduRId = PduRConf_PduRSrcPdu_FdPage,
-#if (AOSAR_HOST_TX_N_TIMES) == STD_OFF
+#if (COM_TX_CALLOUT_COUNT) > 1
+        .ClearUpdateBit = COM_CLEAR_ON_TRIGGER_TRANSMIT,
+#elif (AOSAR_HOST_TX_N_TIMES) == STD_OFF
         .ClearUpdateBit = COM_CLEAR_ON_TRANSMIT,
-#endif /* (AOSAR_HOST_TX_N_TIMES) == STD_OFF */
+#endif /* (COM_TX_CALLOUT_COUNT) > 1 */
     },
     AOSAR_AT(ComConf_ComIPdu_FdStreamTx){
 #if (COM_TX_CALLOUT_COUNT) > 0
         .CalloutSlot = 1u,
 #endif /* (COM_TX_CALLOUT_COUNT) > 0 */
+#if (COM_TX_CALLOUT_COUNT) > 1
+        .TriggerTransmitCalloutSlot = 2u,
+#endif /* (COM_TX_CALLOUT_COUNT) > 1 */
 #if (COM_META_DATA_SUPPORT) == STD_ON
         .MetaData = &Com_StreamId,
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */

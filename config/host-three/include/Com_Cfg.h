@@ -77,12 +77,16 @@
 #define AOSAR_HOST_TX_TRIGGER STD_OFF
 #endif /* !defined(AOSAR_HOST_TX_TRIGGER) */
 
-/** @brief One Tx hook shared by the callout acceptance routes. */
+/** @brief The trigger fixture adds a separate pull hook after the Tx hook. */
 #ifndef AOSAR_TEST_TX_CALLOUT
 #define AOSAR_TEST_TX_CALLOUT STD_OFF
 #endif /* !defined(AOSAR_TEST_TX_CALLOUT) */
 #if (AOSAR_TEST_TX_CALLOUT) == STD_ON
+#if (AOSAR_HOST_TX_TRIGGER) == STD_ON
+#define COM_TX_CALLOUT_COUNT 2u
+#else
 #define COM_TX_CALLOUT_COUNT 1u
+#endif /* (AOSAR_HOST_TX_TRIGGER) == STD_ON */
 #elif (AOSAR_TEST_TX_CALLOUT) == STD_OFF
 #define COM_TX_CALLOUT_COUNT 0u
 #else
