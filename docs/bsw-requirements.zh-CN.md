@@ -18,7 +18,7 @@ ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调�
 
 | 模块 | 条目 | 接口定义 | 主机绑定 | H | P | D | G | V | N |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Com | 359 | 58 | 39 | 282 | 21 | 0 | 51 | 0 | 5 |
+| Com | 359 | 58 | 39 | 282 | 22 | 0 | 50 | 0 | 5 |
 | PduR | 85 | 16 | 5 | 29 | 2 | 0 | 51 | 0 | 3 |
 | CanTp | 37 | 0 | 0 | 0 | 0 | 0 | 37 | 0 | 0 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
@@ -29,8 +29,8 @@ ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调�
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
-| 跨模块 | 83 | 0 | 0 | 50 | 22 | 0 | 9 | 2 | 0 |
-| 合计 | 1007 | 222 | 116 | 590 | 119 | 0 | 269 | 11 | 18 |
+| 跨模块 | 83 | 0 | 0 | 53 | 22 | 0 | 6 | 2 | 0 |
+| 合计 | 1007 | 222 | 116 | 593 | 120 | 0 | 265 | 11 | 18 |
 
 核查 MISRA C:2025 D3.1 时，按条目查组、实现和测试，反向按源码路径筛选，
 对照契约确认具体行为。变更评审还应覆盖辅助函数和被裁剪的路径。
@@ -77,7 +77,7 @@ Windows 和 Linux 的调试、Det、`host-three`、发布测试及外部 C99 调
 | C18 | P | [SWS_Com_91016][C18] | 其他通知与调用点 |
 | C19 | P | [SWS_Com_91014][C19] | 服务错误与诊断 |
 | C20 | H | [SWS_Com_91001][C20] | I-PDU 组 |
-| C21 | G | [SWS_Com_00662][C21] | 缓冲式 TP 会话 |
+| C21 | P | [ECUC_Com_00761][C21] | 缓冲式 TP 会话 |
 
 DM-01 把 C10（`SWS_Com_00333`）与 C06 的接收计时关联起来。
 GRP-06 检查 C20（`SWS_Com_00334`）中停组后的缓冲写入。
@@ -130,7 +130,8 @@ CAL-23 核对首次提交（主机约定）和重试（00773）前的跨 I-PDU �
 （C13 `SWS_Com_00832`）和持久 ID（C14 `SWS_Com_00887`）后的直发行为，
 覆盖有无临时 ID 两种情况。PULL-19 另验证同步回拉及回调内提交信号组。
 
-[TP 验收计划](com-tp.zh-CN.md#验收契约)尚无运行证据。普通收发结果不能证明 TP 行为。
+[TP 验收](com-tp.zh-CN.md#验收契约)已有 B18 类型检查和 TP-01、TP-03 的部分配置证据。
+C21 仅验证接口选择和布局，尚未验证分段收发。
 
 - TP-01～04 关联 B18、C13、C21 和 P08，TP-03 核对定长配置（CONSTR_00754）。
 - TP-05～16 关联 C05～06、C13～16、C18 和 C21。TP-10 核对 00574、00575、00794，
@@ -354,7 +355,7 @@ O01 验证本地重启前收到对端 Alive 即可重新入环。
 | B15 | P | [SWS_Can_00039][B15] | CAN 类型与模式 |
 | B16 | H | [SWS_COMTYPE_00011][B16] | PDU 描述符 |
 | B17 | H | [SWS_Can_00504][B17] | CAN 驱动取数 |
-| B18 | G | [SWS_COMTYPE_00012][B18] | TP 缓冲区类型 |
+| B18 | H | [SWS_COMTYPE_00012][B18] | TP 缓冲区类型 |
 
 [BSW General][general] 用于跨模块检查。B01 的[外部调用方][ex]提供了所用接口的
 编译和链接证据。编译器告警和 [clang-tidy](../.clang-tidy) 仅覆盖部分 MISRA C:2025 要求。
@@ -426,7 +427,7 @@ B09 分别评估预编译表替换、工具配置、链接时和构建后变体�
 [C18]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=120
 [C19]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=75
 [C20]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=88
-[C21]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=59
+[C21]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=161
 [T01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=32
 [B18]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CommunicationStackTypes.pdf#page=17
 [P01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=74

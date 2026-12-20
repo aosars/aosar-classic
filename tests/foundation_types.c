@@ -56,6 +56,16 @@ _Static_assert(STD_HIGH == 1 && STD_LOW == 0 && STD_ACTIVE == 1 &&
 
 CHECK_TYPE((PduIdType)0, uint16);
 CHECK_TYPE((PduLengthType)0, uint32);
+_Static_assert(BUFREQ_OK == 0 && BUFREQ_E_NOT_OK == 1 && BUFREQ_E_BUSY == 2 &&
+                   BUFREQ_E_OVFL == 3,
+               "Transport buffer results");
+_Static_assert(TP_DATACONF == 0 && TP_DATARETRY == 1 && TP_CONFPENDING == 2,
+               "Transport data states");
+CHECK_TYPE(((RetryInfoType){ 0 }).TpDataState, TpDataStateType);
+CHECK_TYPE(((RetryInfoType){ 0 }).TxTpDataCnt, PduLengthType);
+_Static_assert(offsetof(RetryInfoType, TpDataState) <
+                   offsetof(RetryInfoType, TxTpDataCnt),
+               "Transport retry field order");
 _Static_assert(offsetof(PduInfoType, SduDataPtr) <
                        offsetof(PduInfoType, MetaDataPtr) &&
                    offsetof(PduInfoType, MetaDataPtr) <

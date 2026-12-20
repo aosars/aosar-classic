@@ -328,9 +328,15 @@ Large Data Path 禁用回调。
 
 ## 缓冲式 TP
 
-计划中的 [TP 路由](com-tp.zh-CN.md)将 [ComIPduType][tp-type] 设为 TP，
-`ComIPduLargeData` 和 [KeepLocalPduBuffer][tp-copy] 均关闭。长度和 UINT8_DYN
-不决定接口。保留现有 NORMAL 路由。TP 禁用取数回调和 TRIGGER_TRANSMIT 清位。
+Com 表改用 32 位的位号和组字节范围，需重新编译。接收表的 `SignalProcessing`
+移至末尾，请使用指定初始化器。`Layout.Type` 对应
+[ComIPduType][tp-type]，取 `COM_NORMAL`（默认）或 `COM_TP`。
+布局校验按表顺序累计 TP 容量上限，收发分别计量。[TP 回调](com-tp.zh-CN.md)接通前，
+两套主机的路由和初始化校验均将 TP 容量设为零，即使是短 TP 报文也拒绝。
+
+缓冲式 TP 要求关闭 `ComIPduLargeData` 和 [KeepLocalPduBuffer][tp-copy]。
+长度和 UINT8_DYN 不决定接口。保留现有 NORMAL 路由。
+TP 禁用取数回调和 TRIGGER_TRANSMIT 清位。
 DIRECT 或 MIXED 启用重复发送时拒绝更新位（CONSTR_00310）。
 
 - 仅为 TP 按配置的 SDU 上限分配互不重叠的静态空间。缩窄前检查总量、位号、组范围和偏移。

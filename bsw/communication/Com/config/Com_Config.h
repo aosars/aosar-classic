@@ -201,7 +201,7 @@ static inline boolean Com_ValidateCallbacks(void)
 }
 #endif /* COM_HAS_CALLBACKS */
 
-/** @brief Maximum I-PDU size in bytes for the host subset. */
+/** @brief Maximum NORMAL I-PDU size in bytes on the CAN hosts. */
 #define COM_MAX_IPDU_LENGTH 64u
 
 /** @brief Application data type, independent of the encoded bit width. */
@@ -258,7 +258,7 @@ typedef struct
 /** @brief One scalar or array field, standalone or grouped. */
 typedef struct
 {
-    uint16 BitPosition; /**< MSB for big endian, LSB otherwise. */
+    uint32 BitPosition; /**< MSB for big endian, LSB otherwise. */
     uint8 BitSize;      /**< Scalar width in bits, zero for arrays. */
     Com_SignalEndiannessType Endianness; /**< Packing order in the I-PDU. */
     Com_SignalType Type;              /**< Type used by the signal services. */
@@ -362,6 +362,16 @@ static inline boolean Com_InvalidValueFits(const Com_SignalConfigType *signal,
 }
 
 /**
+ * @brief Select the lower interface independently of length and signal type.
+ * @see ECUC_Com_00761
+ */
+typedef enum
+{
+    COM_NORMAL = 0, /**< Direct or TriggerTransmit interface. */
+    COM_TP = 1      /**< Buffered transport interface. */
+} Com_IPduType;
+
+/**
  * @brief Range in the directional reference list.
  * @see ECUC_Com_00518
  */
@@ -370,7 +380,73 @@ typedef struct
     PduLengthType Length; /**< Configured I-PDU length in bytes. */
     uint32 FirstRef;      /**< Index of the first signal reference. */
     uint32 SignalCount;   /**< Number of references owned by this I-PDU. */
+    Com_IPduType Type;    /**< Defaults to NORMAL for existing ECU tables. */
 } Com_IPduConfigType;
+
+/**
+ * @brief Reusable scratch space and packed TP storage budget per direction.
+ * @note Borrow disjoint writable masks of MaskBytes bytes from the caller.
+ * Discard the pass on any error. Reserve separate Rx and Tx storage.
+ */
+typedef struct
+{
+    uint8 *Occupied; /**< Writable signal and update masks, MaskBytes bytes. */
+    uint8 *Members;  /**< Group mask. May be NULL_PTR without local groups. */
+    PduLengthType MaskBytes;  /**< Capacity of each mask in bytes. */
+    PduLengthType TpCapacity; /**< SDU budget in bytes, zero disables TP. */
+    PduLengthType TpBytes;    /**< Next free TP byte, initially zero. */
+} Com_LayoutCheckType;
+
+/**
+ * @brief Reserve the next disjoint SDU span and reset the signal mask.
+ * @param[in] layout Non-null ECU entry borrowed for this call.
+ * @param[in,out] check Non-null caller-owned layout pass, borrowed for this call.
+ * @retval TRUE The mask covers this I-PDU. Only TP advances the offset.
+ * @retval FALSE Unknown interface or invalid size. No state changes.
+ */
+static inline boolean Com_ReserveIPdu(const Com_IPduConfigType *layout,
+                                      Com_LayoutCheckType *check)
+{
+    const PduLengthType length = layout->Length;
+    if ((length == 0u) || (length > check->MaskBytes) ||
+        (check->Occupied == NULL_PTR)) {
+        return FALSE;
+    }
+    if (layout->Type == COM_TP) {
+        if ((check->TpBytes > check->TpCapacity) ||
+            (length > (check->TpCapacity - check->TpBytes))) {
+            return FALSE;
+        }
+        check->TpBytes += length;
+    } else if ((layout->Type != COM_NORMAL) || (length > COM_MAX_IPDU_LENGTH)) {
+        return FALSE;
+    } else {
+        /* NORMAL uses the frame image, outside the TP pool. */
+    }
+    for (PduLengthType i = 0u; i < length; ++i) {
+        check->Occupied[i] = 0u;
+    }
+    return TRUE;
+}
+
+/**
+ * @brief Clear the group mask without disturbing I-PDU reservations.
+ * @param[in,out] check Non-null caller-owned pass borrowed for this call.
+ * @param[in] length Validated I-PDU size in bytes, at most MaskBytes.
+ * @retval TRUE The first length bytes of Members are cleared.
+ * @retval FALSE Missing or identical mask pointer. Neither mask changes.
+ */
+static inline boolean Com_ResetMemberMask(const Com_LayoutCheckType *check,
+                                          PduLengthType length)
+{
+    if ((check->Members == NULL_PTR) || (check->Members == check->Occupied)) {
+        return FALSE;
+    }
+    for (PduLengthType i = 0u; i < length; ++i) {
+        check->Members[i] = 0u;
+    }
+    return TRUE;
+}
 
 /**
  * @brief Consecutive entries in one directional signal reference list.
@@ -379,10 +455,10 @@ typedef struct
  */
 typedef struct
 {
-    uint32 FirstRef;    /**< Index of the first signal reference. */
-    uint32 SignalCount; /**< Number of references in the group. */
-    uint8 ArrayStart;   /**< First I-PDU byte in the serialized group. */
-    uint8 ArrayLength;  /**< Zero selects shadow access. */
+    uint32 FirstRef;           /**< Index of the first signal reference. */
+    uint32 SignalCount;        /**< Number of references in the group. */
+    PduLengthType ArrayStart;  /**< First I-PDU byte in the serialized group. */
+    PduLengthType ArrayLength; /**< Zero selects shadow access. */
 } Com_SignalGroupConfigType;
 
 /** @brief Resolve a validated reference once at initialization. */
@@ -556,6 +632,12 @@ static inline boolean Com_ReserveSignal(const Com_SignalConfigType *signal,
         /* Both byte orders use the physical bit checks below. */
     }
 
+    /* The last bit must fit even in the linearized big-endian order. */
+    const uint32 reverse = (signal->Endianness == COM_BIG_ENDIAN) ? 7u : 0u;
+    const uint32 last = (uint32)signal->BitSize - 1u;
+    if ((signal->BitPosition ^ reverse) > (UINT32_MAX - last)) {
+        return FALSE;
+    }
     /* Check physical bits, including fields crossing a byte boundary
      * in opposite directions (SWS_Com_CONSTR_00102). */
     for (uint32 bit = 0u; bit < signal->BitSize; ++bit) {
@@ -611,12 +693,15 @@ Com_ValidateArrayLayout(const Com_SignalGroupConfigType *group, boolean shadow,
                         PduLengthType length)
 {
     const uint32 start = group->ArrayStart;
-    const uint32 end = start + group->ArrayLength;
     if (shadow) {
-        return (start == 0u) && (end == 0u);
+        return (start == 0u) && (group->ArrayLength == 0u);
     }
-    if ((end == start) || (end > length) || ((members[start] & 1u) == 0u) ||
-        ((members[end - 1u] & 0x80u) == 0u)) {
+    if ((group->ArrayLength == 0u) || (start >= length) ||
+        (group->ArrayLength > (length - start))) {
+        return FALSE;
+    }
+    const uint32 end = start + group->ArrayLength;
+    if (((members[start] & 1u) == 0u) || ((members[end - 1u] & 0x80u) == 0u)) {
         return FALSE;
     }
     for (uint32 i = 0u; i < length; ++i) {

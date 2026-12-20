@@ -397,8 +397,15 @@ Direct-only tables leave `TriggerTransmit` false and omit pull maps.
 
 ## Buffered TP
 
-Planned [TP routes](com-tp.md) select [ComIPduType][tp-type] TP with
-`ComIPduLargeData` false and [KeepLocalPduBuffer][tp-copy] false.
+Rebuild Com tables for 32-bit signal and update bit positions and group spans.
+Use designated initializers for Rx entries. `SignalProcessing` now comes last.
+Set `Layout.Type` to `COM_NORMAL` (default) or `COM_TP` ([ComIPduType][tp-type]).
+The layout check packs TP maxima in table order against separate Rx and Tx
+budgets. Until the [TP callbacks](com-tp.md) are connected, both hosts
+use a zero TP budget at build and startup, rejecting even short TP entries.
+
+Buffered TP requires `ComIPduLargeData` and [KeepLocalPduBuffer][tp-copy]
+both disabled.
 Neither length nor UINT8_DYN selects the interface. Keep existing NORMAL
 routes. Exclude pull hooks and TRIGGER_TRANSMIT clearing on TP. Reject
 update bits with repetitions in DIRECT or MIXED (CONSTR_00310).

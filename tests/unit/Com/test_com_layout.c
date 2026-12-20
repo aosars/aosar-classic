@@ -26,8 +26,8 @@
 
 /* Reverse the references so neither I-PDU index is its signal handle. */
 const Com_RxIPduConfigType Com_RxIPdus[] = {
-    { .Layout = { 2u, 0u, 1u }, .SignalProcessing = COM_IMMEDIATE },
-    { .Layout = { 2u, 1u, 1u }, .SignalProcessing = COM_DEFERRED }
+    { .Layout = { 2u, 0u, 1u, COM_NORMAL }, .SignalProcessing = COM_IMMEDIATE },
+    { .Layout = { 2u, 1u, 1u, COM_NORMAL }, .SignalProcessing = COM_DEFERRED }
 };
 const uint32 Com_RxIPduCount = 2u;
 const Com_SignalIdType Com_RxSignalRefs[] = { 1u, 0u };
@@ -274,7 +274,7 @@ static void test_dynamic_array_layout(void)
 
 static void test_signal_group_ranges(void)
 {
-    const Com_IPduConfigType ipdu = { 8u, 1u, 4u };
+    const Com_IPduConfigType ipdu = { 8u, 1u, 4u, COM_NORMAL };
     Com_SignalGroupConfigType groups[] = { { 1u, 2u, 0u, 0u },
                                            { 3u, 2u, 0u, 0u } };
     TEST_ASSERT_TRUE(Com_ValidateSignalGroups(groups, 2u, 6u, &ipdu));
@@ -419,11 +419,11 @@ static void test_64_bit_fields(void)
 
 static void test_invalid_signal_layouts(void)
 {
-    const Com_RxIPduConfigType overlap = { .Layout = { 2u, 0u, 2u },
+    const Com_RxIPduConfigType overlap = { .Layout = { 2u, 0u, 2u, COM_NORMAL },
                                            .SignalProcessing = COM_IMMEDIATE };
-    const Com_RxIPduConfigType short_ipdu = { .Layout = { 1u, 0u, 1u },
-                                              .SignalProcessing =
-                                                  COM_DEFERRED };
+    const Com_RxIPduConfigType short_ipdu = {
+        .Layout = { 1u, 0u, 1u, COM_NORMAL }, .SignalProcessing = COM_DEFERRED
+    };
     Com_RxLayoutStateType short_layout = { 0 };
     Com_RxLayoutStateType short_frame = { 0 };
     Com_RxLayoutStateType shared = { 0 };
@@ -446,6 +446,142 @@ static boolean valid_tx_ipdu(const Com_TxIPduConfigType *ipdu)
     boolean assigned[COM_TX_SIGNAL_COUNT] = { FALSE };
 
     return Com_ValidateTxIPdu(ipdu, assigned);
+}
+
+static void test_tp_storage_budget(void)
+{
+    uint8 occupied[516];
+    Com_LayoutCheckType check = { .Occupied = occupied,
+                                  .MaskBytes = sizeof(occupied),
+                                  .TpCapacity = 528u };
+    Com_IPduConfigType layout = { 12u, 0u, 1u, COM_TP };
+    Com_ArrayConfigType array = { .Length = 12u };
+    Com_SignalConfigType field = {
+        0u, 0u, COM_OPAQUE, COM_UINT8_N, 0u, &array
+    };
+    boolean dynamic = FALSE;
+
+    /* A fixed array on Classical CAN still needs a transport session. */
+    TEST_ASSERT_TRUE(Com_ReserveIPdu(&layout, &check));
+    TEST_ASSERT_TRUE(
+        Com_ReserveIPduSignal(&field, 12u, 12u, &dynamic, occupied));
+    TEST_ASSERT_FALSE(dynamic);
+    TEST_ASSERT_EQUAL_UINT32(12u, check.TpBytes);
+
+    /* NORMAL reuses the mask without consuming any TP bytes. */
+    layout.Type = COM_NORMAL;
+    layout.Length = 64u;
+    TEST_ASSERT_TRUE(Com_ReserveIPdu(&layout, &check));
+    TEST_ASSERT_EQUAL_UINT32(12u, check.TpBytes);
+    layout.Length = 516u;
+    TEST_ASSERT_FALSE(Com_ReserveIPdu(&layout, &check));
+    layout.Type = COM_TP;
+    check.MaskBytes = 515u;
+    TEST_ASSERT_FALSE(Com_ReserveIPdu(&layout, &check));
+    check.MaskBytes = sizeof(occupied);
+    check.TpCapacity = 527u;
+    TEST_ASSERT_FALSE(Com_ReserveIPdu(&layout, &check));
+    TEST_ASSERT_EQUAL_UINT32(12u, check.TpBytes);
+    check.TpCapacity = 528u;
+    TEST_ASSERT_TRUE(Com_ReserveIPdu(&layout, &check));
+    TEST_ASSERT_EQUAL_UINT32(528u, check.TpBytes);
+
+    /* Only the four-byte prefix can hold the update bit. */
+    field.Type = COM_UINT8_DYN;
+    field.BitPosition = 32u;
+    array.Length = 512u;
+    TEST_ASSERT_TRUE(
+        Com_ReserveIPduSignal(&field, 4u, 516u, &dynamic, occupied));
+    TEST_ASSERT_TRUE(Com_ReserveBit(31u, 516u, occupied));
+    TEST_ASSERT_FALSE(Com_ReserveBit(32u, 516u, occupied));
+    TEST_ASSERT_FALSE(Com_ReserveBit(4127u, 516u, occupied));
+    check.TpCapacity = UINT32_MAX;
+    check.TpBytes = UINT32_MAX - 515u;
+    TEST_ASSERT_FALSE(Com_ReserveIPdu(&layout, &check));
+    TEST_ASSERT_EQUAL_UINT32(UINT32_MAX - 515u, check.TpBytes);
+}
+
+static void test_tp_group_span(void)
+{
+    uint8 occupied[516] = { 0u };
+    uint8 members[516] = { 0u };
+    Com_SignalGroupConfigType group = { 0u, 2u, 256u, 260u };
+    members[256] = 1u;
+    occupied[256] = 1u;
+    members[515] = 0x80u;
+    occupied[515] = 0x80u;
+    TEST_ASSERT_TRUE(
+        Com_ValidateArrayLayout(&group, FALSE, members, occupied, 516u));
+    group.ArrayLength = UINT32_MAX;
+    TEST_ASSERT_FALSE(
+        Com_ValidateArrayLayout(&group, FALSE, members, occupied, 516u));
+    group.ArrayStart = UINT32_MAX;
+    group.ArrayLength = 1u;
+    TEST_ASSERT_FALSE(
+        Com_ValidateArrayLayout(&group, FALSE, members, occupied, 516u));
+}
+
+/* A 16-bit bit index would move both fields into the first byte. */
+static void test_tp_wide_positions(void)
+{
+    uint8 occupied[8193] = { 0u };
+    const Com_TxSignalConfigType signal = {
+        .Layout = { 65536u, 7u, COM_LITTLE_ENDIAN, COM_UINT8, 0u, NULL_PTR },
+        .HasUpdateBit = TRUE,
+        .UpdateBitPosition = 65543u,
+    };
+    TEST_ASSERT_TRUE(
+        Com_ReserveSignal(&signal.Layout, sizeof(occupied), occupied));
+    TEST_ASSERT_TRUE(
+        Com_ReserveBit(signal.UpdateBitPosition, sizeof(occupied), occupied));
+    TEST_ASSERT_EQUAL_HEX8(0u, occupied[0]);
+    TEST_ASSERT_EQUAL_HEX8(0xFFu, occupied[8192]);
+}
+
+static boolean valid_tp_tx(const Com_TxIPduConfigType *ipdu)
+{
+    uint8 occupied[516];
+    Com_LayoutCheckType check = { .Occupied = occupied,
+                                  .MaskBytes = sizeof(occupied),
+                                  .TpCapacity = sizeof(occupied) };
+    boolean assigned[COM_TX_SIGNAL_COUNT] = { FALSE };
+    return Com_ValidateTxLayout(ipdu, assigned, &check);
+}
+
+static void test_tp_interface_selection(void)
+{
+    uint8 occupied[516];
+    Com_LayoutCheckType check = { .Occupied = occupied,
+                                  .MaskBytes = sizeof(occupied),
+                                  .TpCapacity = sizeof(occupied) };
+    Com_RxLayoutStateType state = { 0 };
+    Com_RxIPduConfigType rx = Com_RxIPdus[0];
+    Com_TxIPduConfigType tx = Com_TxIPdus[1];
+
+    /* Even a two-byte TP must never enter the current NORMAL routes. */
+    rx.Layout.Type = COM_TP;
+    tx.Layout.Type = COM_TP;
+    TEST_ASSERT_FALSE(Com_ValidateRxIPdu(&rx, 2u, &state));
+    TEST_ASSERT_FALSE(valid_tx_ipdu(&tx));
+    state = (Com_RxLayoutStateType){ 0 };
+    TEST_ASSERT_TRUE(valid_tp_tx(&tx));
+    rx.Layout.Length = 516u;
+    tx.Layout.Length = 516u;
+    /* The 16-bit field need not fit the shortest complete TP SDU. The
+     * same one-byte minimum must still reject a NORMAL route (CFG-03). */
+    TEST_ASSERT_TRUE(Com_ValidateRxLayout(&rx, 1u, &state, &check));
+    TEST_ASSERT_EQUAL_UINT32(516u, check.TpBytes);
+    TEST_ASSERT_TRUE(valid_tp_tx(&tx));
+    tx.TriggerTransmit = TRUE;
+    TEST_ASSERT_FALSE(valid_tp_tx(&tx));
+    tx.TriggerTransmit = FALSE;
+    tx.ClearUpdateBit = COM_CLEAR_ON_TRIGGER_TRANSMIT;
+    TEST_ASSERT_FALSE(valid_tp_tx(&tx));
+    /* This route has update bits, so repetitions remain invalid on TP. */
+    tx.ClearUpdateBit = COM_CLEAR_ON_TRANSMIT;
+    tx.ModeTrue.NumberOfRepetitions = 1u;
+    tx.ModeTrue.RepetitionPeriodTicks = 1u;
+    TEST_ASSERT_FALSE(valid_tp_tx(&tx));
 }
 
 static void test_tx_mode_configuration(void)
@@ -664,6 +800,10 @@ int main(void)
     RUN_TEST(test_32_bit_fields);
     RUN_TEST(test_64_bit_fields);
     RUN_TEST(test_invalid_signal_layouts);
+    RUN_TEST(test_tp_storage_budget);
+    RUN_TEST(test_tp_group_span);
+    RUN_TEST(test_tp_wide_positions);
+    RUN_TEST(test_tp_interface_selection);
     RUN_TEST(test_tx_mode_configuration);
     RUN_TEST(test_tx_request_sources);
     RUN_TEST(test_none_only_deadline);

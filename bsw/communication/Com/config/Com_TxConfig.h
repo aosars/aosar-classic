@@ -108,7 +108,7 @@ typedef struct
     const Com_FilterType
         *Filter; /**< NULL_PTR excludes this signal from TMS. */
     Com_TransferPropertyType TransferProperty; /**< Effect of each update. */
-    uint16 UpdateBitPosition; /**< Absolute LSB-first bit index. */
+    uint32 UpdateBitPosition; /**< Absolute LSB-first bit index. */
     boolean HasInvalidValue;  /**< Allow invalidation of this signal. */
     boolean HasUpdateBit;     /**< Set the update bit on write. */
 } Com_TxSignalConfigType;
@@ -288,16 +288,19 @@ static inline boolean Com_ValidateTxMode(const Com_TxModeConfigType *mode,
 
 /**
  * @brief Validate one transmit I-PDU and its signal bindings.
- * @param[in] ipdu Non-null transmit configuration.
- * @param[in,out] assigned Zeroed once per ECU, one flag per transmit signal.
+ * @param[in] ipdu Non-null ECU transmit list borrowed for this call.
+ * @param[in,out] assigned Non-null caller-owned flags, one per Tx signal,
+ * zeroed once per ECU. Assigned signals are marked during validation.
+ * @param[in,out] check Non-null Tx masks and budget borrowed for this call.
  * @retval TRUE Valid configuration. Signals are assigned.
- * @retval FALSE Invalid input. Discard the assignment flags.
+ * @retval FALSE Invalid input. Discard assignment flags and pass state.
  */
-static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
-                                         boolean *assigned)
+static inline boolean Com_ValidateTxLayout(const Com_TxIPduConfigType *ipdu,
+                                           boolean *assigned,
+                                           Com_LayoutCheckType *check)
 {
     const Com_IPduConfigType *layout = &ipdu->Layout;
-    uint8 occupied[COM_MAX_IPDU_LENGTH] = { 0u };
+    uint8 *occupied = check->Occupied;
     boolean hasDynamic = FALSE;
     boolean filtered = FALSE;
     boolean always = FALSE;
@@ -323,8 +326,26 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
         return FALSE;
     }
 
-    if ((layout->Length == 0u) || (layout->Length > COM_MAX_IPDU_LENGTH) ||
-        (layout->FirstRef >= (COM_TX_SIGNAL_COUNT)) ||
+    if (!Com_ReserveIPdu(layout, check)) {
+        return FALSE;
+    }
+    if (layout->Type == COM_TP) {
+        if (ipdu->TriggerTransmit ||
+            (ipdu->ClearUpdateBit == COM_CLEAR_ON_TRIGGER_TRANSMIT)) {
+            return FALSE;
+        }
+#if (COM_TX_CALLOUT_COUNT) > 0
+        if (ipdu->TriggerTransmitCalloutSlot != 0u) {
+            return FALSE;
+        }
+#endif /* (COM_TX_CALLOUT_COUNT) > 0 */
+#if (COM_META_DATA_SUPPORT) == STD_ON
+        if (ipdu->MetaData != NULL_PTR) {
+            return FALSE;
+        }
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+    }
+    if ((layout->FirstRef >= (COM_TX_SIGNAL_COUNT)) ||
         (layout->SignalCount > ((COM_TX_SIGNAL_COUNT)-layout->FirstRef))) {
         return FALSE;
     }
@@ -396,7 +417,10 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
             (group->FirstRef >= (layout->FirstRef + layout->SignalCount))) {
             continue;
         }
-        uint8 bits[COM_MAX_IPDU_LENGTH] = { 0u };
+        if (!Com_ResetMemberMask(check, layout->Length)) {
+            return FALSE;
+        }
+        uint8 *bits = check->Members;
         for (uint32 j = 0u; j < group->SignalCount; ++j) {
             const uint32 id = Com_TxSignalRefs[group->FirstRef + j];
             const Com_TxSignalConfigType *member =
@@ -435,6 +459,30 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
             Com_ValidateTxMode(ipdu->ModeFalse, hasUpdateBits)) &&
            (!filtered || always || (ipdu->ModeFalse != NULL_PTR)) &&
            (hasUpdateBits == (ipdu->ClearUpdateBit != COM_NO_UPDATE_BITS));
+}
+
+/**
+ * @brief Check a NORMAL route without allocating or enabling TP storage.
+ * @param[in] ipdu Non-null ECU entry borrowed for this call.
+ * @param[in,out] assigned Caller-owned flags, one per Tx signal, initially clear.
+ * @retval TRUE Valid NORMAL layout.
+ * @retval FALSE Invalid route. Discard the pass.
+ */
+static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
+                                         boolean *assigned)
+{
+    uint8 occupied[COM_MAX_IPDU_LENGTH];
+#if (COM_TX_SIGNAL_GROUP_COUNT) > 0u
+    uint8 members[COM_MAX_IPDU_LENGTH];
+#endif /* (COM_TX_SIGNAL_GROUP_COUNT) > 0u */
+    Com_LayoutCheckType check = {
+        .Occupied = occupied,
+        .MaskBytes = sizeof(occupied),
+#if (COM_TX_SIGNAL_GROUP_COUNT) > 0u
+        .Members = members,
+#endif /* (COM_TX_SIGNAL_GROUP_COUNT) > 0u */
+    };
+    return Com_ValidateTxLayout(ipdu, assigned, &check);
 }
 #endif /* !defined(AOSAR_COUNT_ROWS) */
 #endif /* (COM_TX_IPDU_COUNT) > 0u */
