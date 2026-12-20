@@ -81,8 +81,9 @@ CanIf keeps the ID selected on submission. The pull itself produces no
 confirmation. Existing CanIf mode rules still govern confirmation.
 
 For [buffered TP](com-tp.md), Com isolates each receive session from
-published and deferred values. The planned PduR route connects Com to
-CanTp. CanTp segments and reassembles messages and
+published and deferred values. Tx freezes one image per active SDU.
+PduR routes submission, copies, cancellation and the final result to
+and from a CanTp stub. The planned CanTp segments and reassembles messages and
 exchanges data and flow control frames via LSduR and CanIf. Frame results
 return to CanTp. Com sees one final result per accepted transfer.
 

@@ -86,7 +86,7 @@ function(aosar_add_comm target module config)
 
     # Runtime reports remain enabled without development checks.
     string(TOUPPER "${module}" prefix)
-    if(module MATCHES "^(CanIf|CanSM)$" OR AOSAR_${prefix}_DEV_ERROR_DETECT)
+    if(module MATCHES "^(CanIf|CanSM|Com)$" OR AOSAR_${prefix}_DEV_ERROR_DETECT)
         target_link_libraries(${target} PRIVATE AOSAR::Det)
     endif()
 endfunction()

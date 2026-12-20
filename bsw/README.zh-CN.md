@@ -54,7 +54,7 @@
 
 | 原始等级 | 范围 | 待确认事项 |
 | --- | --- | --- |
-| 要求级 | D4.7 | 按实际 Dem 绑定复核四处上报 |
+| 要求级 | D4.7 | 复核四处 Dem 上报和一处 TP 取消 |
 | 要求级 | R21.8 | 确认主机终止是否纳入声明范围 |
 | 建议级 | R8.9、R20.1 | 核查目标段放置和启动行为 |
 | 建议级 | R2.3、R2.5、D4.8、D4.9 | 核查导出名称、使用方和宏 |
@@ -75,13 +75,15 @@ R8.7 和 [R15.5 项目策略][exits] 不计入这 13 项待核条目。
 
 ### 内存映射偏差（MISRA C:2025 R8.9、R20.1）
 
-R8.9 偏差限于以下十个私有对象。[SWS_MemMap_00018][scope] 要求支持可配置的段分配。
+R8.9 偏差限于以下十三个私有对象。[SWS_MemMap_00018][scope] 要求支持可配置的段分配。
 块作用域的 `static` 能保留静态寿命，但 [SWS_MemMap_00023][scope] 禁止在函数体内
 包含映射头。这些对象保留文件作用域和内部链接，各自仅由一个函数按名访问。
 
 - `VAR_CLEARED` — `CanSM_Init` 将 `CanSM_Controllers` 分片交给各网络处理后续事件。
   Com 串行调度复用 `Com_RxAckCounts`、`Com_RxInvalidCounts`、`Com_RxExpiredIds`、
   `Com_TxBatch` 和 `Com_TxExpired`，仅消费当拍写入的条目。
+- `VAR_CLEARED` — `Com_InitTx` 绑定 `Com_TpLive`、`Com_TpFrozen` 和可选的
+  `Com_TxShadowBytes`。前两个池仅在初值打包前借作布局掩码。各切片在初始化返回后持续有效。
 - `VAR_CLEARED` — `Com_PublishRxIPdu` 用 `Com_RxNotices` 暂存 TP 或元数据路由的回调和
   Dem 报告。每次接收在过滤前清空本帧各独立信号和组首信号的条目，退出 `RxSignal` 后派发。
   仅允许条目互不重叠的不同 I-PDU 重入。
@@ -131,7 +133,7 @@ R20.1 偏差仅适用于按 [SWS_MemMap_00003][mapping] 在段边界重复包含
 - **R2.3** — 两套主机的 `ComStack_Types.h` 均公开 [B18](../docs/bsw-requirements.zh-CN.md#跨模块要求)
   的 `BufReq_ReturnType`、`TpDataStateType` 和 `RetryInfoType`。为保持 C99 接口稳定，
   不用主机开关隐藏这些名称，因此未启用 TP 时也可见。`tests/foundation_types.c`
-  只验证编码和布局，按 ECU 复核实际使用方。TP 接收测试配置已使用 `BufReq_ReturnType`。
+  只验证编码和布局，按 ECU 复核实际使用方。TP 发送测试已使用全部三种类型。
 - **R8.7、D4.8** — 标量打包采用内部链接，过滤状态仅对求值和管理状态的单元
   可见。部分单元只在原型中见到 `Can_HwType`、`Can_PduType`、
   `Det_ConfigType` 或 `Nm_ConfigType`。保留这项共享头依赖，改为不透明类型
@@ -227,6 +229,13 @@ Com 无法推断实际分配的空间。调用方须保证复制区间互不重�
 （`SWS_Com_00819`）和服务 `Com_Init`（`SWS_Com_00432`）。
 两者仅大小写不同，重命名任一标识符都会破坏现有调用方的兼容性。
 AUTOSAR 基线或 Com 公共接口变更时复核此偏差。
+
+### TP 取消偏差（MISRA C:2025 D4.7）
+
+仅 `Com_MainFunctionTx_Host` 按 SWS_Com_00708 后的说明忽略
+`PduR_ComCancelTransmit` 的返回值。拒绝可能使路由保持忙碌，重试可能误取消下一次传输。
+超时照常通知，快照保留至最终确认。[TP-30/31](../docs/com-tp.zh-CN.md#验收契约)
+验证两种返回值和同步失败确认。接入实际 CanTp 或升级规范时复核。
 
 ### Dem 上报偏差（MISRA C:2025 D4.7）
 

@@ -411,6 +411,16 @@ the largest SDU. With Rx metadata, set `TpAddressLength` to the number
 of address bytes (1–3) or zero without TP addressing. Only those leading
 bytes of the default value and of the caller's metadata are used.
 
+The [Tx ECU](../tests/unit/Com/tptx/Com_Cfg.h) uses the same slot and
+address rules. Set `COM_TX_TP_COUNT` (default zero), `COM_TX_TP_BYTES`
+per live and frozen pool and `COM_TX_TP_MAX_LENGTH` for the largest SDU.
+Budget a maximum image per shadow and per nested explicit hook preview.
+Enable `CancelOnTimeout` only with a Tx deadline. TP source handles follow
+the NORMAL range in PduR. Map each to one CanTp N-SDU and map the return
+handle separately. Set `RequiresMetaData` for addressed routes. The test
+ECU checks the peer's return handle and address requirements before
+startup. Drain old results before reusing a stopped route.
+
 Buffered TP requires `ComIPduLargeData` and [KeepLocalPduBuffer][tp-copy]
 both disabled.
 Neither length nor UINT8_DYN selects the interface. Keep existing NORMAL

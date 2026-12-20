@@ -26,6 +26,9 @@
 #include "Com_GroupConfig.h"
 #endif /* (COM_IPDU_GROUP_COUNT) > 0u */
 #include "Com_TxConfig.h"
+#if (COM_TX_TP_COUNT) > 0
+#include "PduR_Com.h"
+#endif /* (COM_TX_TP_COUNT) > 0 */
 #include "PduR_Cfg.h"
 
 #include "ComStack_Types.h"
@@ -33,12 +36,17 @@
 
 #include "SchM_Com.h"
 
+#include <string.h>
 #if (COM_TX_CALLOUT_COUNT) > 0
 #include <stddef.h>
 #endif /* (COM_TX_CALLOUT_COUNT) > 0 */
 
 #if (COM_TX_IPDU_COUNT) == 0u
 _Static_assert((COM_TX_CALLOUT_COUNT) == 0, "Tx callouts require Tx I-PDUs");
+_Static_assert((COM_TX_TP_COUNT) == 0, "Tx TP requires Tx I-PDUs");
+#elif (COM_TX_TP_COUNT) > 0
+_Static_assert((COM_TX_TP_COUNT) == (PDUR_TP_TX_ROUTE_COUNT),
+               "Each TP transmission requires a singlecast source");
 #endif /* (COM_TX_IPDU_COUNT) == 0u */
 
 _Static_assert(((COM_RX_SIGNAL_GROUP_COUNT) + (COM_TX_SIGNAL_GROUP_COUNT)) <=
@@ -91,6 +99,20 @@ uint32 Com_RxActiveGroups[COM_RX_IPDU_COUNT];
 /* Restore defaults only with the payload. A preserving restart keeps both. */
 Com_CanId32Type Com_TxIds[COM_TX_METADATA_COUNT];
 #endif /* COM_HAS_TX_METADATA */
+#if (COM_TX_TP_COUNT) > 0
+/* MISRA C:2025 R8.9. Com_InitTx binds both pools and optional shadow
+ * storage here for MemMap placement (SWS_MemMap_00023). Writes never target the
+ * frozen slice, even while the lower layer is copying (SWS_Com_00662). */
+static uint8 Com_TpLive[COM_TX_TP_BYTES];
+static uint8 Com_TpFrozen[COM_TX_TP_BYTES];
+Com_TpTxSessionType Com_TpTxSessions[COM_TX_TP_COUNT];
+#if (COM_IPDU_GROUP_COUNT) > 0u
+Com_TxTriggerType Com_TxTriggers[COM_TX_SIGNAL_COUNT];
+#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
+#if (COM_TX_SHADOW_COUNT) > 0u
+static uint8 Com_TxShadowBytes[COM_TX_SHADOW_COUNT][COM_TX_IMAGE_BYTES];
+#endif /* (COM_TX_SHADOW_COUNT) > 0u */
+#endif /* (COM_TX_TP_COUNT) > 0 */
 Com_TxBufferType Com_TxBuffers[COM_TX_IPDU_COUNT];
 Com_TxDeadlineType Com_TxDeadlines[COM_TX_IPDU_COUNT];
 PduIdType Com_TxOwners[COM_TX_SIGNAL_COUNT];
@@ -254,7 +276,8 @@ static void Com_LoadTxData(uint32 id)
         Com_TxIds[item->Slot] = *item->DefaultValue;
     }
 #endif /* COM_HAS_TX_METADATA */
-    Com_TxBuffers[id].Image = (Com_ImageType){ .Length = layout->Length };
+    Com_TxBuffers[id].Image.Length = layout->Length;
+    (void)memset(Com_TxBuffers[id].Image.Data, 0, layout->Length);
     for (uint32 i = 0u; i < layout->SignalCount; ++i) {
         const uint32 index =
             Com_TxSignalIndex(Com_TxSignalRefs[layout->FirstRef + i]);
@@ -296,26 +319,79 @@ static boolean Com_InitTx(void)
         return FALSE;
     }
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+#if (COM_TX_TP_COUNT) > 0
+    uint32 slots = 0u;
+    /* The pools are idle during configuration validation. */
+    Com_LayoutCheckType check = {
+        .Occupied = Com_TpLive,
+        .Members = Com_TpFrozen,
+        .MaskBytes = COM_TX_TP_MAX_LENGTH,
+        .TpCapacity = sizeof(Com_TpLive),
+    };
+#if (COM_TX_SHADOW_COUNT) > 0u
+    for (uint32 g = 0u; g < (COM_TX_SHADOW_COUNT); ++g) {
+        Com_TxShadows[g].Data = Com_TxShadowBytes[g];
+    }
+#endif /* (COM_TX_SHADOW_COUNT) > 0u */
+#endif /* (COM_TX_TP_COUNT) > 0 */
     boolean assigned[COM_TX_SIGNAL_COUNT] = { [0] = FALSE };
 
     for (uint32 id = 0u; id < (COM_TX_IPDU_COUNT); ++id) {
         const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[id];
         const Com_IPduConfigType *layout = &ipdu->Layout;
 
-        boolean valid = ipdu->PduRId < (PDUR_TX_ROUTE_COUNT);
-        if (valid) {
-            valid = Com_ValidateTxIPdu(ipdu, assigned);
-        }
-        if (!valid) {
+        Com_TxBufferType *buffer = &Com_TxBuffers[id];
+        *buffer = (Com_TxBufferType){ .Mode = NULL_PTR };
+#if (COM_TX_TP_COUNT) > 0
+        if (layout->Type == COM_TP) {
+            const PduLengthType offset = check.TpBytes;
+            if ((slots >= (COM_TX_TP_COUNT)) ||
+                (ipdu->TpSlot != (slots + 1u)) ||
+                (ipdu->PduRId >=
+                 ((PDUR_TX_ROUTE_COUNT) + (PDUR_TP_TX_ROUTE_COUNT)))
+#if (PDUR_TX_ROUTE_COUNT) > 0u
+                || (ipdu->PduRId < (PDUR_TX_ROUTE_COUNT))
+#endif /* (PDUR_TX_ROUTE_COUNT) > 0u */
+            ) {
+                return FALSE;
+            }
+            /* A shared source would lose the identity of the returning SDU. */
+            for (uint32 prev = 0u; prev < id; ++prev) {
+                if (ipdu->PduRId == Com_TxIPdus[prev].PduRId) {
+                    return FALSE;
+                }
+            }
+            if (!Com_ValidateTxLayout(ipdu, assigned, &check)) {
+                return FALSE;
+            }
+            buffer->Image.Data = &Com_TpLive[offset];
+            Com_TpTxSessions[slots] =
+                (Com_TpTxSessionType){ .Data = &Com_TpFrozen[offset] };
+            ++slots;
+        } else
+#endif /* (COM_TX_TP_COUNT) > 0 */
+        {
+#if (COM_TX_TP_COUNT) < (COM_TX_IPDU_COUNT)
+            if (ipdu->PduRId >= (PDUR_TX_ROUTE_COUNT)) {
+                return FALSE;
+            }
+            if (!Com_ValidateTxIPdu(ipdu, assigned)) {
+                return FALSE;
+            }
+#if (COM_TX_TP_COUNT) > 0
+            buffer->Image.Data = buffer->Frame;
+#endif /* (COM_TX_TP_COUNT) > 0 */
+#else
             return FALSE;
+#endif /* NORMAL routes */
         }
-
-        /* Clear all update bits before packing initial data (SWS_Com_00117). */
-        Com_TxBuffers[id] = (Com_TxBufferType){ .Mode = NULL_PTR };
         Com_TxDeadlines[id] = (Com_TxDeadlineType){ 0 };
         for (uint32 i = 0u; i < layout->SignalCount; ++i) {
             const uint32 index =
                 Com_TxSignalIndex(Com_TxSignalRefs[layout->FirstRef + i]);
+#if ((COM_TX_TP_COUNT) > 0) && ((COM_IPDU_GROUP_COUNT) > 0u)
+            Com_TxTriggers[index] = (Com_TxTriggerType){ 0 };
+#endif /* TP with I-PDU groups */
             Com_TxOwners[index] = (PduIdType)id;
 #if (COM_TX_SIGNAL_GROUP_COUNT) > 0u
             Com_TxGroupOf[index] =
@@ -323,13 +399,21 @@ static boolean Com_InitTx(void)
                                 layout->FirstRef + i);
 #endif /* (COM_TX_SIGNAL_GROUP_COUNT) > 0u */
         }
-        Com_LoadTxData(id);
     }
 
+#if (COM_TX_TP_COUNT) > 0
+    if (slots != (COM_TX_TP_COUNT)) {
+        return FALSE;
+    }
+#endif /* (COM_TX_TP_COUNT) > 0 */
     for (uint32 i = 0u; i < (COM_TX_SIGNAL_COUNT); ++i) {
         if (!assigned[i]) {
             return FALSE;
         }
+    }
+    /* Layout masks borrow both pools. Pack only after the final check. */
+    for (uint32 id = 0u; id < (COM_TX_IPDU_COUNT); ++id) {
+        Com_LoadTxData(id);
     }
     return TRUE;
 }
@@ -429,6 +513,25 @@ static void Com_SetTxGroupMember(PduIdType id, boolean start,
         if (buffer->ActiveGroups == 0u) {
             /* Revoke even a request selected before a timeout callback
              * (SWS_Com_00777, SWS_Com_00115). The driver owns prior writes. */
+#if (COM_TX_TP_COUNT) > 0
+            const uint16 slot = Com_TxIPdus[id].TpSlot;
+            if (slot != 0u) {
+                Com_TpTxSessionType *session = &Com_TpTxSessions[slot - 1u];
+                if (session->Phase == COM_TP_TX_ACTIVE) {
+                    session->Phase = COM_TP_TX_DRAINING;
+                }
+                buffer->ReloadDelay = FALSE;
+                const Com_IPduConfigType *layout = &Com_TxIPdus[id].Layout;
+                for (uint32 i = 0u; i < layout->SignalCount; ++i) {
+                    const uint32 index = Com_TxSignalIndex(
+                        Com_TxSignalRefs[layout->FirstRef + i]);
+                    Com_TxTriggerType *trigger = &Com_TxTriggers[index];
+                    const boolean notify =
+                        trigger->Pending || trigger->Submitted;
+                    *trigger = (Com_TxTriggerType){ .Notify = notify };
+                }
+            }
+#endif /* (COM_TX_TP_COUNT) > 0 */
             buffer->Sequence = (Com_TxSequenceType){ 0 };
             buffer->DelayTicks = 0u;
             buffer->PendingRequests = COM_TX_REQUEST_NONE;
@@ -439,6 +542,25 @@ static void Com_SetTxGroupMember(PduIdType id, boolean start,
 }
 #endif /* (COM_TX_IPDU_COUNT) > 0u */
 #endif /* (COM_IPDU_GROUP_COUNT) > 0u */
+
+#if ((COM_TX_TP_COUNT) > 0) && ((COM_IPDU_GROUP_COUNT) > 0u)
+/* Only the last group stop consumes pending trigger notifications.
+ * The serial lifecycle owner dispatches them outside TxIPdu (SWS_Com_00479). */
+static void Com_NotifyStoppedTx(PduIdType id)
+{
+    const Com_IPduConfigType *layout = &Com_TxIPdus[id].Layout;
+    for (uint32 i = 0u; i < layout->SignalCount; ++i) {
+        const uint32 index =
+            Com_TxSignalIndex(Com_TxSignalRefs[layout->FirstRef + i]);
+        const Com_TxSignalConfigType *signal = &Com_TxSignalConfigs[index];
+        Com_TxTriggerType *trigger = &Com_TxTriggers[index];
+        if (trigger->Notify) {
+            trigger->Notify = FALSE;
+            signal->ErrorCallback(signal->ErrorHandle);
+        }
+    }
+}
+#endif /* TP with I-PDU groups */
 
 /* Check the group flag under its directional exclusive area. Each group
  * contributes at most one active owner per member (SWS_Com_00771). */
@@ -478,6 +600,13 @@ static void Com_SetGroup(uint32 id, boolean start, boolean initialize)
                 }
             }
             SchM_Exit_Com_TxIPdu();
+#if (COM_TX_TP_COUNT) > 0
+            if (!start) {
+                for (uint32 i = 0u; i < group->MemberCount; ++i) {
+                    Com_NotifyStoppedTx(members[i]);
+                }
+            }
+#endif /* (COM_TX_TP_COUNT) > 0 */
         }
 #endif /* (COM_TX_IPDU_COUNT) > 0u */
         return;

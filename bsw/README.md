@@ -67,7 +67,7 @@ Follow stricter project rules for upgrades or formal approval.
 
 | Original category | Scope | Open decision |
 | --- | --- | --- |
-| Required | D4.7 | Review four Dem reports against the actual binding |
+| Required | D4.7 | Review four Dem reports and one TP cancellation |
 | Required | R21.8 | Decide if the host stop belongs to the claimed scope |
 | Advisory | R8.9, R20.1 | Check section placement and startup on target |
 | Advisory | R2.3, R2.5, D4.8, D4.9 | Check exported names, users and macros |
@@ -92,7 +92,7 @@ outside these 13 pending reviews.
 
 ### Memory mapping deviations (MISRA C:2025 R8.9, R20.1)
 
-The R8.9 deviation covers ten private objects named in one function each.
+The R8.9 deviation covers thirteen private objects named in one function each.
 [SWS_MemMap_00018][scope] requires configurable placement. Block-scope
 `static` preserves lifetime, but [SWS_MemMap_00023][scope] prohibits mapping
 headers inside functions. Keep internal linkage at file scope and restrict
@@ -102,6 +102,9 @@ direct references to each object's owner.
   networks for later events. Com's serial ticks reuse `Com_RxAckCounts`,
   `Com_RxInvalidCounts`, `Com_RxExpiredIds`, `Com_TxBatch` and `Com_TxExpired`.
   Only entries written for the current tick are consumed.
+- `VAR_CLEARED` — `Com_InitTx` binds `Com_TpLive`, `Com_TpFrozen` and
+  optional `Com_TxShadowBytes`. The first two double as layout masks only
+  before initial packing. All slices outlive the initializing call.
 - `VAR_CLEARED` — `Com_PublishRxIPdu` uses `Com_RxNotices` for TP or metadata
   routes with callbacks or Dem reporting. Each indication clears its own
   lead entries before filtering and dispatches them after leaving `RxSignal`.
@@ -165,7 +168,7 @@ consumers, signal groups, filters or error policies change.
   Keep the C99 interface stable instead of hiding the types behind a host
   switch. This exposes names before TP is active. The type checks in
   `tests/foundation_types.c` verify encodings and layout only. Recheck actual
-  users per ECU. The TP receive fixture uses `BufReq_ReturnType`.
+  users per ECU. The TP transmit fixture uses all three types.
 - **R8.7, D4.8** — Keep scalar packing internal and expose filter state only
   to its evaluator and owners. Some units see `Can_HwType`, `Can_PduType`,
   `Det_ConfigType` or `Nm_ConfigType` only in prototypes. Accept that shared
@@ -279,6 +282,15 @@ platform stop binding changes.
 (`SWS_Com_00819`) and service `Com_Init` (`SWS_Com_00432`). The names differ
 only in case, but renaming either would break existing callers. Review this
 exception when the AUTOSAR baseline or the public Com interface changes.
+
+### TP cancellation deviation (MISRA C:2025 D4.7)
+
+Only `Com_MainFunctionTx_Host` discards the result of
+`PduR_ComCancelTransmit`, as required by the note after SWS_Com_00708.
+A refusal can leave the route busy. Retrying could cancel a later transfer.
+Notify on expiry and retain the snapshot until final confirmation.
+[TP-30/31](../docs/com-tp.md#acceptance-contract) check both results and
+inline failure. Recheck with the real CanTp binding or a new baseline.
 
 ### Dem reporting deviation (MISRA C:2025 D4.7)
 

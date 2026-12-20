@@ -4,8 +4,9 @@ English | [简体中文](com-tp.zh-CN.md) |
 [Configuration](bsw-configuration.md#buffered-tp) |
 [Coverage](bsw-requirements.md#com)
 
-AUTOSAR CP R26-11. Com receives buffered SDUs from a test peer. TP
-transmission, PduR routing and CanTp remain planned. A TP I-PDU uses the
+AUTOSAR CP R26-11. Com receives buffered SDUs from a test peer and sends
+through PduR to a CanTp stub. PduR reception and CanTp frame processing
+remain planned. A TP I-PDU uses the
 [TP callbacks][api] even for a single frame (SF). Both TP and NORMAL
 use `PduR_ComTransmit`. Only NORMAL uses [pulls](com-trigger-transmit.md).
 
@@ -101,19 +102,23 @@ On expiry notify once, expire pending requests with Retry enabled and
 returns its result unchanged. A disabled route returns `E_NOT_OK` without
 calling CanTp. Com ignores the return for timeout handling.
 [Successful cancellation][cancel] can deliver a negative confirmation
-inline. Timeout alone never releases an active image.
+inline. Timeout alone never releases an active image. With Retry off,
+an inline release lets MDT-delayed work run that tick (00812). Select
+its address before timeout callbacks can queue another request.
 
 Stopping the last group stops both directions and monitoring immediately.
 Discard partial reception, cancel pending work and issue configured Tx
-error notifications. Reject copies and ignore stopped indications.
+error notifications. For N-Times, intermediate successes release the
+image but leave the user trigger unconfirmed until N+1 (00479, 00305).
+Reject copies and ignore stopped indications.
 The host must drain the old lower session before reusing the route after
 restart. A callback carries only an ID.
 
 ## Acceptance contract
 
-[Com reception](../tests/unit/Com/test_com_tp.c) covers TP-05–16 with a
-TP peer and DET on and off. Keep the peer through TP-32, then use CanTp
-with simulated CAN for TP-33–36. Check error reports,
+[Reception](../tests/unit/Com/test_com_tp.c) covers TP-05–16 and
+[transmission](../tests/unit/Com/tptx/test_tp_tx.c) covers TP-17–32
+with DET on and off. Use CanTp and simulated CAN for TP-33–36. Check error reports,
 return values, untouched outputs and recovery after rejection.
 Use normal addressing and physical communication for frame lengths.
 Place a fixed signal's update bit beyond the first chunk for TP-29.
@@ -129,7 +134,9 @@ Place a fixed signal's update bit beyond the first chunk for TP-29.
   Both read B's value and metadata. Run the Rx hook once per successful
   indication, never again at publication.
 - TP-30/31 permute IDs. Check the cancellation target, both return values
-  and the original Com ID on completion. Also test a disabled route.
+  and the original Com ID on completion. Reject swapped return handles
+  and missing required metadata. Test both Retry settings and a disabled
+  route. Combine TP-26 and TP-32 by stopping after each success.
 
 | ID | Expected result |
 | --- | --- |

@@ -73,7 +73,8 @@ The host applies the [timing contract][timing] with these interpretations.
 
 ## Metadata and extensions
 
-Com copies four bytes before returning. The last accepted trigger selects
+Com copies the configured address before returning (four CAN_ID_32 bytes
+or one to three TP bytes). The last accepted trigger selects
 whether to override the ID for this send and its retries. Freeze any
 override before timeout notifications. Acceptance, final rejection,
 cancellation or expiry ends the override. Plain triggers and ordinary

@@ -211,8 +211,12 @@ void Com_WritePackedField(uint8 *data, PduLengthType *length,
 /** @brief One packed I-PDU or group shadow in wire layout. */
 typedef struct
 {
+#if (COM_TX_TP_COUNT) > 0
+    uint8 *Data; /**< Com-owned live or shadow slice, bound during init. */
+#else
     uint8 Data[COM_MAX_IPDU_LENGTH]; /**< Packed bytes in wire order. */
-    PduLengthType Length;            /**< Current payload size in bytes. */
+#endif                    /* (COM_TX_TP_COUNT) > 0 */
+    PduLengthType Length; /**< Current payload size in bytes. */
 } Com_ImageType;
 
 /**
@@ -273,10 +277,52 @@ typedef struct
     Com_TxRequestType InFlight; /**< Creditable sources or NONE. */
 } Com_TxSequenceType;
 
+#if (COM_TX_TP_COUNT) > 0
+/** @brief Largest image needed for a hook preview or group shadow. */
+#define COM_TX_IMAGE_BYTES \
+    (((COM_TX_TP_MAX_LENGTH) > COM_MAX_IPDU_LENGTH) ? (COM_TX_TP_MAX_LENGTH) \
+                                                    : COM_MAX_IPDU_LENGTH)
+
+/** @brief A stopped route drains its old result before reuse. */
+typedef enum
+{
+    COM_TP_TX_IDLE,
+    COM_TP_TX_ACTIVE,
+    COM_TP_TX_DRAINING
+} Com_TpTxPhaseType;
+
+/** @brief The frozen image remains distinct from the writable live image. */
+typedef struct
+{
+    uint8 *Data; /**< Com-owned slice with the validated maximum capacity. */
+    PduLengthType Length;    /**< Logical bytes at submission. */
+    PduLengthType Cursor;    /**< Next byte to provide to the transport. */
+    PduLengthType Confirmed; /**< First byte still eligible for replay. */
+    Com_TpTxPhaseType Phase; /**< Protected by TxIPdu, idle at init. */
+} Com_TpTxSessionType;
+extern Com_TpTxSessionType Com_TpTxSessions[COM_TX_TP_COUNT];
+
+#if (COM_IPDU_GROUP_COUNT) > 0u
+/** @brief Keep later trigger notifications independent of final results. */
+typedef struct
+{
+    boolean Pending;   /**< User trigger not yet sampled. */
+    boolean Notify;    /**< Stop notification owned by serial group control. */
+    boolean Submitted; /**< Sampled trigger awaiting confirmation. */
+} Com_TxTriggerType;
+extern Com_TxTriggerType Com_TxTriggers[COM_TX_SIGNAL_COUNT];
+#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
+#else
+#define COM_TX_IMAGE_BYTES COM_MAX_IPDU_LENGTH
+#endif /* (COM_TX_TP_COUNT) > 0 */
+
 /** @brief TxIPdu protects the packed bytes, length and request sources. */
 typedef struct
 {
     const Com_TxModeConfigType *Mode; /**< Currently selected configuration. */
+#if ((COM_TX_TP_COUNT) > 0) && ((COM_TX_TP_COUNT) < (COM_TX_IPDU_COUNT))
+    uint8 Frame[COM_MAX_IPDU_LENGTH]; /**< NORMAL storage on mixed ECUs. */
+#endif                                /* mixed NORMAL and TP */
     Com_ImageType Image;              /**< Packed I-PDU for transmission. */
     Com_TxSequenceType Sequence;      /**< Event sequence and pending credit. */
     uint32 CycleTicks; /**< Ticks until the next cyclic request. */
@@ -379,14 +425,15 @@ static inline void Com_EndTxSequence(Com_TxBufferType *buffer,
     if ((buffer->Sequence.InFlight & ~COM_TX_INDEPENDENT) != 0u) {
         buffer->Sequence.InFlight = COM_TX_REQUEST_NONE;
     }
-#if ((COM_TRIGGER_TRANSMIT_SUPPORT) == STD_ON) && ((COM_TX_CALLOUT_COUNT) > 0)
-    /* A synchronous pull hook can start a new sequence before CanIf
-     * accepts the old write. Independent MIXED cycles keep credit. */
+#if ((COM_TX_TP_COUNT) > 0) || (((COM_TRIGGER_TRANSMIT_SUPPORT) == STD_ON) && \
+                                ((COM_TX_CALLOUT_COUNT) > 0))
+    /* Inline completion or a pull hook can retire the sequence while
+     * the lower call is still active. Independent MIXED cycles keep credit. */
     if (buffer->Submitting &&
         ((buffer->SubmittingRequests & ~COM_TX_INDEPENDENT) != 0u)) {
         buffer->SubmittingRequests = COM_TX_REQUEST_NONE;
     }
-#endif /* Routed pulls with callouts */
+#endif /* TP or routed pulls with callouts */
     buffer->PendingRequests &= keep;
     buffer->ScheduledRequests &= keep;
 }

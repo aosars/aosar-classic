@@ -74,6 +74,15 @@ typedef enum
 /** @brief Opaque configuration type for the Com initialization interface. */
 typedef struct Com_ConfigType Com_ConfigType;
 
+/** @brief A zero count omits TP transmit services and storage. */
+#ifndef COM_TX_TP_COUNT
+#define COM_TX_TP_COUNT 0u
+#endif /* !defined(COM_TX_TP_COUNT) */
+#if (COM_TX_TP_COUNT) > 0
+/** @brief A scheduled send overlapped a buffered TP transmission. */
+#define COM_E_SKIPPED_TRANSMISSION 0x05u
+#endif /* (COM_TX_TP_COUNT) > 0 */
+
 /** @brief A zero count omits TP receive services and storage. */
 #ifndef COM_RX_TP_COUNT
 #define COM_RX_TP_COUNT 0u
@@ -479,12 +488,14 @@ uint8 Com_ReceiveSignalGroupArrayWithMetaData(
 #if (COM_TX_IPDU_COUNT) > 0u
 #if (COM_TX_CALLOUT_COUNT) > 0
 /**
- * @brief Process a private NORMAL I-PDU at request, dispatch or pull.
+ * @brief Process a private I-PDU at request, dispatch or NORMAL pull.
  * @param[in] PduId Started local transmit handle.
  * @param[in,out] PduInfoPtr Non-null private image borrowed until return.
  *                Only the SduLength payload bytes may change. Preserve the
- *                descriptor and optional metadata. Edits affect only
- *                the current dispatch or pull. Entry edits are discarded.
+ *                descriptor and optional metadata. Read only the configured
+ *                address (four CAN_ID_32 bytes or one to three TP bytes).
+ *                Edits affect the current dispatch or pull only. Entry
+ *                edits are discarded.
  * @retval TRUE Accept this request or submission. Ignored for pulls.
  * @retval FALSE Veto this request or submission. Ignored for pulls.
  * @note Synchronous outside SchM in the caller's context or Tx task.
@@ -534,7 +545,8 @@ Std_ReturnType Com_TriggerIPDUSend(PduIdType PduId);
  * @brief Request one transmission with temporary I-PDU metadata.
  * @param[in] PduId Local transmit I-PDU handle.
  * @param[in] MetaData Non-null caller storage borrowed until return. Supply
- *                     four readable bytes in platform order for CAN_ID_32.
+ *                     four CAN_ID_32 bytes in platform order or the configured
+ *                     TP address (1 to 3 bytes).
  *                     A fixed-ID I-PDU consumes no bytes.
  * @retval E_OK Request accepted for the next eligible Tx tick.
  * @retval E_NOT_OK Stopped or vetoed by the Tx hook. With DET off, also
@@ -595,8 +607,9 @@ uint8 Com_SendDynSignal(Com_SignalIdType SignalId, const void *SignalDataPtr,
  * @param[in] SignalId Transmit handle outside serialized groups.
  * @param[in] SignalDataPtr Non-null configured object borrowed until return.
  *            UINT8_N requires ComSignalLength readable bytes.
- * @param[in] MetaDataPtr Four readable CAN_ID_32 bytes in platform order,
- *            borrowed until return.
+ * @param[in] MetaDataPtr Non-null caller storage borrowed until return. Supply
+ *            four CAN_ID_32 bytes in platform order or the configured
+ *            TP address (1 to 3 bytes).
  * @retval E_OK Update accepted.
  * @retval COM_SERVICE_NOT_AVAILABLE Invalid call or missing slot. A stopped
  *         I-PDU retains a valid update but queues no transmission.
@@ -614,8 +627,9 @@ uint8 Com_SendSignalWithMetaData(Com_SignalIdType SignalId,
  * @param[in] SignalDataPtr Non-null input borrowed until return. Provide
  *            Length readable bytes when Length fits ComSignalLength.
  * @param[in] Length Actual byte count, possibly zero.
- * @param[in] MetaDataPtr Four readable CAN_ID_32 bytes in platform order,
- *            borrowed until return.
+ * @param[in] MetaDataPtr Non-null caller storage borrowed until return. Supply
+ *            four CAN_ID_32 bytes in platform order or the configured
+ *            TP address (1 to 3 bytes).
  * @retval E_OK Update accepted.
  * @retval E_NOT_OK Excess length. Neither input is read or committed.
  * @retval COM_SERVICE_NOT_AVAILABLE Invalid call or missing slot. A stopped
@@ -631,8 +645,9 @@ uint8 Com_SendDynSignalWithMetaData(Com_SignalIdType SignalId,
 /**
  * @brief Commit the shadow and override any staged ID.
  * @param[in] SignalGroupId Transmit group configured for shadow access.
- * @param[in] MetaDataPtr Four readable CAN_ID_32 bytes in platform order,
- *            borrowed until return.
+ * @param[in] MetaDataPtr Non-null caller storage borrowed until return. Supply
+ *            four CAN_ID_32 bytes in platform order or the configured
+ *            TP address (1 to 3 bytes).
  * @retval E_OK Group and ID committed.
  * @retval COM_SERVICE_NOT_AVAILABLE Invalid call or missing slot. A stopped
  *         I-PDU retains a valid update but queues no transmission.
@@ -649,8 +664,9 @@ uint8 Com_SendSignalGroupWithMetaData(Com_SignalGroupIdType SignalGroupId,
  * @param[in] SignalGroupId Transmit group configured for array access.
  * @param[in] SignalGroupArrayPtr Non-null ArrayLength bytes in wire order,
  *            including gaps, borrowed until return.
- * @param[in] MetaDataPtr Four readable CAN_ID_32 bytes in platform order,
- *            borrowed until return.
+ * @param[in] MetaDataPtr Non-null caller storage borrowed until return. Supply
+ *            four CAN_ID_32 bytes in platform order or the configured
+ *            TP address (1 to 3 bytes).
  * @retval E_OK Group and ID committed.
  * @retval COM_SERVICE_NOT_AVAILABLE Invalid call or missing slot. A stopped
  *         I-PDU retains a valid update but queues no transmission.
@@ -723,7 +739,7 @@ uint8 Com_InvalidateSignalGroup(Com_SignalGroupIdType SignalGroupId);
 
 /**
  * @brief Copy a dispatched or independently requested transmit image.
- * @param[in] TxPduId Local transmit I-PDU handle.
+ * @param[in] TxPduId Local NORMAL transmit I-PDU handle.
  * @param[in,out] PduInfoPtr Non-null descriptor with a non-null payload of
  *                SduLength writable bytes. On success SduLength holds the
  *                number of bytes copied. Caller storage is borrowed only
@@ -742,10 +758,43 @@ uint8 Com_InvalidateSignalGroup(Com_SignalGroupIdType SignalGroupId);
  */
 Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr);
 
+#if (COM_TX_TP_COUNT) > 0
+/**
+ * @brief Copy one segment of the frozen TP transmit SDU.
+ * @param[in] id Com transmit handle configured for TP.
+ * @param[in] info Non-null descriptor borrowed for this call. SduDataPtr
+ * supplies SduLength writable bytes disjoint from Com storage. It may be
+ * null for a zero-byte state change or query. Metadata is not copied.
+ * @param[in] retry Borrowed state or NULL_PTR for immediate release.
+ * TxTpDataCnt rewinds bytes within the unconfirmed range.
+ * @param[out] availableDataPtr Non-null caller storage for the remaining
+ * byte count. Rejection leaves both outputs and the cursor unchanged.
+ * @retval BUFREQ_OK Copied the full request or processed a query.
+ * @retval BUFREQ_E_BUSY Insufficient remaining data.
+ * @retval BUFREQ_E_NOT_OK Invalid request or no active transfer.
+ * @note Synchronous and reentrant. DET stops on development errors.
+ * @see SWS_Com_00693, SWS_Com_00783
+ */
+BufReq_ReturnType Com_CopyTxData(PduIdType id, const PduInfoType *info,
+                                 const RetryInfoType *retry,
+                                 PduLengthType *availableDataPtr);
+
+/**
+ * @brief Release an accepted TP image on its single final result.
+ * @param[in] id Com transmit handle configured for TP.
+ * @param[in] result E_OK for success or E_NOT_OK for failure.
+ * @note Synchronous and reentrant, including inline completion. Drain old callbacks
+ * before route reuse. Stopped sessions cannot credit a later transmission.
+ * DET stops on development errors. Failed confirmations do not start Retry.
+ * @see SWS_Com_00725, SWS_Com_00937, SWS_Com_00662
+ */
+void Com_TpTxConfirmation(PduIdType id, Std_ReturnType result);
+#endif /* (COM_TX_TP_COUNT) > 0 */
+
 /**
  * @brief Process the result of an earlier I-PDU transmission.
  *
- * @param[in] TxPduId Com transmit I-PDU handle selected by PduR.
+ * @param[in] TxPduId NORMAL transmit I-PDU handle selected by PduR.
  * @param[in] result E_OK for success or E_NOT_OK for failure.
  * @note Reentrant for different TxPduId values only. The host serializes
  *       callbacks with transmit scheduling. Success clears confirmation
