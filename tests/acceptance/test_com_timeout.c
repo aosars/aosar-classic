@@ -231,7 +231,9 @@ static void test_old_success_stops_new_timer(void)
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
 }
 
-static void test_callback_cannot_replace_the_current_snapshot(void)
+/* The callback updates the selected frame before dispatch. Its newly
+ * triggered request remains due on the following tick. */
+static void test_callback_updates_data_and_defers_request(void)
 {
     Aosar_HostCanFrameType frame;
 
@@ -243,7 +245,7 @@ static void test_callback_cannot_replace_the_current_snapshot(void)
     request_command(0x22u);
     advance(1u, 1u, 0u);
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
-    TEST_ASSERT_EQUAL_HEX8(0x22u, frame.Data[2]);
+    TEST_ASSERT_EQUAL_HEX8(0x33u, frame.Data[2]);
     advance(1u, 1u, 0u);
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
     TEST_ASSERT_EQUAL_HEX8(0x33u, frame.Data[2]);
@@ -277,7 +279,7 @@ int main(void)
     RUN_TEST(test_success_then_failed_confirmation);
     RUN_TEST(test_shared_mailbox_and_late_success);
     RUN_TEST(test_old_success_stops_new_timer);
-    RUN_TEST(test_callback_cannot_replace_the_current_snapshot);
+    RUN_TEST(test_callback_updates_data_and_defers_request);
     RUN_TEST(test_callback_defers_the_other_ipdu);
     return UNITY_END();
 }

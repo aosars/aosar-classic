@@ -176,16 +176,16 @@ MCU 终止策略和 ISR 处理留待目标适配。
 Com 为每个[受监控的 I-PDU](tx-contract.zh-CN.md#发送超时监控)
 保存剩余周期数和首次启动标志，两者独立于载荷快照。剩余周期数为零表示未计时。
 
-以下 TX-08 基线关闭 Retry。[开启 Retry](com-tx-timing.zh-CN.md) 后，
-到期重试在回调后取快照，包含回调对该 I-PDU 的更新。
+TX-08 关闭 Retry。[开启 Retry](com-tx-timing.zh-CN.md) 后，
+超时通知触发的新事件还可合入到期重试。
 
-1. 在 `TxIPdu` 独占区内递减运行中的计时器，记录到期事件，统一截取本轮发送请求和载荷快照。
-2. 退出独占区后通知超时。回调中新触发的请求留到下一轮，即使目标是另一个 I-PDU。
-3. 逐个处理快照中的请求。若已启用监控且未计时，在 `TxIPdu` 内启动计时，退出后再调用 PduR。
-   成功确认在同一独占区内清零剩余周期数。
+1. 在 `TxIPdu` 内推进计时器，记录到期事件，选定本拍请求和临时覆盖值。
+2. 退出独占区后通知超时。TX-08 中的回调写入可更新本拍载荷，新触发的请求留到下一拍。
+3. 对每个仍有效的请求，在 `TxIPdu` 内采样载荷、长度和持久 ID，在区外执行发送回调。
+   路由前在区内启动已启用且空闲的计时器，退出后调用 PduR。成功确认在区内清零剩余周期数。
 
 T0 启动的 5 周期计时器在 T5 到期。若在 T5 调度前处理成功确认，则不超时。
-否则先通知超时，再提交 T5 快照中该 I-PDU 已有的请求。若仍未成功，新启动的 3 周期计时器在 T8 到期。
+否则先通知超时，再提交 T5 已选定的该 I-PDU 请求。若仍未成功，新启动的 3 周期计时器在 T8 到期。
 
 [ids]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=95
 [ls]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=39

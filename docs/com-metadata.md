@@ -56,11 +56,9 @@ a send or changes TMS. Persistence lasts in RAM.
   `Com_TriggerIPDUSendWithMetaData` overrides it for one send and its retries.
   During MDT the last accepted trigger selects plain or temporary use.
 - Under the [host timing contract](com-tx-timing.md), freeze the explicit
-  request and any override before timeout notifications. Direct sends
-  currently sample payload, length and persistent ID together under
-  `TxIPdu` before notifications for first attempts and afterwards for
-  [retries][retry]. [PULL-19](com-trigger-transmit.md#acceptance-contract)
-  requires sampling both after notifications. Overrides win.
+  request and any override before timeout notifications. After notifications
+  each first attempt or [retry][retry] samples payload, length and persistent
+  ID together under `TxIPdu` at dispatch. Overrides win.
   A callback's new explicit trigger belongs to a later tick.
 - A merged send uses the override once. Independent N-Times repetitions
   use current metadata. Mode changes preserve explicit work. Acceptance,
@@ -134,7 +132,7 @@ stay outside `SduLength`.
 | META-08 | Override A with B once. Next plain trigger sends A. |
 | META-09 | During MDT replace B or cancel it with a plain trigger. |
 | META-10 | Merge B with MIXED once. Next repeat uses A. |
-| META-11 | After callback update retry with C unless B overrides it. |
+| META-11 | First send and retry use updated C unless B overrides it. |
 | META-12 | NONE, timeout, inline confirmation and bus-off retain A. |
 | META-13 | Cyclic Tx sees no staged group data or ID. |
 | META-14 | Group send and invalidation commit C and clear staging. |
@@ -150,10 +148,11 @@ stay outside `SduLength`.
 | META-24 | FD 9→12. Short buffer changes only Length. Check guards. |
 
 - META-04 checks the service ID with DET on and unchanged outputs with DET off.
-- META-11 rejects a send with A or override B. In another I-PDU's timeout
-  callback on the next tick, commit new bytes, length and C. Both retries
-  use the new payload and length. With Retry off neither retries.
-  The next ordinary send uses C in both modes.
+- META-11 updates persistent A to C in another I-PDU's timeout notification.
+  Check 9→5 bytes on first dispatch and 64→5 on retry. The hook and PduR
+  see the new payload and selected ID. The short frame retains its FD flag.
+  B overrides only its request and retries. The next plain request uses C.
+  With Retry off a rejected request stays rejected.
 - META-14 also checks that an explicit group ID overrides and clears staged C.
   With no invalid value configured, reject group invalidation and keep staged C.
 

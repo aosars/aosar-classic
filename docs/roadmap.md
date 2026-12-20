@@ -85,9 +85,8 @@ including Rx shadow snapshots, deferred IDs and CAN FD loopback.
 direct pulls and their interactions on the host (CAL-01–24).
 
 Next, validate [routed pulls](com-trigger-transmit.md#acceptance-contract)
-in stages. Correct direct sampling of dynamic length and persistent ID,
-check configuration and handle translation, then connect CanIf and the
-driver. Verify Com submission and confirmation together
+in stages. Check configuration and handle translation, then connect
+CanIf and the driver. Verify Com submission and confirmation together
 on mixed routes (PULL-01–24). TP and Large Data Path follow separately.
 
 ## Configuration automation

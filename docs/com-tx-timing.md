@@ -24,11 +24,9 @@ Advance deadlines first, then merge eligible requests into at most one
 `PduR_ComTransmit` per I-PDU per Tx tick. Freeze bytes and actual length
 together under `TxIPdu`. Release the lock before callbacks and routing.
 A timeout notification can stop an I-PDU and revoke its request.
-The direct path currently snapshots ordinary sends before notifications.
-The [proposed timing](com-trigger-transmit.md#com-interaction) moves
-sampling to each dispatch after notifications.
-Due retries include events raised by those notifications. Each retry
-reads current data before its own [hook](com-callouts.md#transmission).
+Due retries include events raised by those notifications. After notifications
+each first attempt or retry samples current data just before its own
+[hook](com-callouts.md#transmission).
 [SWS_Com_00478][once]
 
 Establish any sequence and deadline before calling PduR.

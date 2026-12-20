@@ -22,7 +22,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Com | 340 | 58 | 39 | 280 | 21 | 2 | 32 | 0 | 5 |
+| Com | 340 | 58 | 39 | 282 | 21 | 0 | 32 | 0 | 5 |
 | PduR | 74 | 16 | 4 | 24 | 2 | 0 | 45 | 0 | 3 |
 | LSduR | 93 | 8 | 4 | 30 | 23 | 0 | 37 | 0 | 3 |
 | CanIf | 157 | 72 | 15 | 75 | 13 | 0 | 63 | 1 | 5 |
@@ -33,7 +33,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 76 | 0 | 0 | 39 | 22 | 0 | 13 | 2 | 0 |
-| Total | 933 | 222 | 113 | 562 | 119 | 2 | 221 | 11 | 18 |
+| Total | 933 | 222 | 113 | 564 | 119 | 0 | 221 | 11 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -122,7 +122,7 @@ Cross-check Rx against C05–06 and C14–15, Tx against
 C07–08, C10 and C12–15, and pulls against C16. TP veto handling
 (C16) and the Large Data Path exclusion (C17) need separate verification.
 CAL-17 separates service calls (00492) from dispatch (00719). CAL-23
-checks cross-PDU writes before a retry (00773).
+checks cross-PDU writes before first dispatch (host policy) and retry (00773).
 
 [Transmission][comtx] takes at most one dispatch snapshot per I-PDU per tick.
 `E_OK` from `Com_SendSignal` means the update was accepted. Switching to
@@ -146,11 +146,10 @@ events. `Com_TriggerTransmit` is tested directly at the Com boundary.
 remain open. Trace configuration and handles to P09, L07 and I12, driver
 pulls to B17. Joint checks with C08, C10, C12–16 and C18 are pending.
 
-PULL-19 tracks C13 `SWS_Com_00832` and C14 `SWS_Com_00887`.
-The [direct test](../tests/acceptance/test_com_trigger.c)
-`test_persistent_snapshot` demonstrates both differences. A first attempt
-still uses the old length and persistent ID after a timeout notification
-updates both. Recheck both routes once they sample current values at dispatch.
+[META-11](../tests/acceptance/test_com_trigger.c) checks direct dispatch
+after a timeout notification updates dynamic length (C13 `SWS_Com_00832`)
+and persistent ID (C14 `SWS_Com_00887`), with and without a temporary ID.
+PULL-19 remains open for routed pulls.
 
 ## PduR
 

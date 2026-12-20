@@ -66,7 +66,7 @@ RET-01 至 RET-06 及 INT-01 至 INT-05 补充 TX-01 至 TX-10 基线。
 （CAL-01～24）。
 
 下一步分阶段验收[跨模块取数](com-trigger-transmit.zh-CN.md#验收契约)。
-先修正直发的动态长度和持久 ID 采样时机，再校验配置及句柄转换。
+先校验配置及句柄转换。
 接通 CanIf 和驱动后，在混合路由上联合验证 Com 提交与确认
 （PULL-01～24）。TP 和 Large Data Path 后续单独验收。
 

@@ -426,7 +426,7 @@ static void Com_SetTxGroupMember(PduIdType id, boolean start,
     } else {
         --buffer->ActiveGroups;
         if (buffer->ActiveGroups == 0u) {
-            /* Revoke even a snapshot waiting behind a timeout callback
+            /* Revoke even a request selected before a timeout callback
              * (SWS_Com_00777, SWS_Com_00115). The driver owns prior writes. */
             buffer->Sequence = (Com_TxSequenceType){ 0 };
             buffer->DelayTicks = 0u;
