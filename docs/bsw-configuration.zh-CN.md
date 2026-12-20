@@ -280,12 +280,13 @@ MDT 验收表还为 FdData 和 FdPage 使用 FdStream 的掩码，验证影子�
   使用发送签名，可与普通发送回调并存。
 
 主机用 `Com.h` 固定声明代替可配置的[回调头文件（10001）][hook-header]。
-`COM_RX_CALLOUT_COUNT` 指定应用回调数量，默认零。启用时，
-`CalloutSlot` 从 1 开始选择 `Com_RxIpduCallouts` 中的函数，零表示跳过。
-原生检查器校验编号，应用链接类型匹配的函数表，`Com_Init` 拒绝空表项。
+`COM_RX_CALLOUT_COUNT` 和 `COM_TX_CALLOUT_COUNT` 分别指定收发回调数量，默认零。
+启用时，`CalloutSlot` 从 1 开始选择 `Com_RxIpduCallouts` 或
+`Com_TxIpduCallouts` 中的函数，零表示跳过。原生检查器校验编号，
+应用链接类型匹配的函数表，`Com_Init` 拒绝空表项。
 
-自定义表使用指定成员初始化并重新编译。调度实现前，发送表中的
-`Callout` 和 `TriggerTransmitCallout` 须留空。Large Data Path 禁用回调。
+自定义表使用指定成员初始化并重新编译。删除原发送预留字段 `Callout`，
+继续留空 `TriggerTransmitCallout`。Large Data Path 禁用回调。
 
 [hook]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=158
 [pull-hook]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=160

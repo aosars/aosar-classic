@@ -12,6 +12,7 @@
 #include "Can_GeneralTypes.h"
 #include "Com.h"
 #include "Com_Cfg.h"
+#include "Com_TxConfig.h"
 #include "ComStack_Types.h"
 #include "PduR_Cfg.h"
 #include "PduR_Com.h"
@@ -23,15 +24,13 @@
 #include "host_schm.h"
 #include "unity.h"
 
-#if (COM_RX_CALLOUT_COUNT) > 0
-#include <stdio.h>
-#endif /* (COM_RX_CALLOUT_COUNT) > 0 */
-
 #if defined(TEST_DEV_ERROR_DETECT) && ((COM_META_DATA_SUPPORT) == STD_ON)
 #include "Det.h"
 #include "com_fixture.h"
-#include <string.h>
 #endif /* DET with metadata support */
+
+#include <stdio.h>
+#include <string.h>
 
 #if (COM_RX_CALLOUT_COUNT) > 0
 /* CAL-03. The rx-missing stop test requires empty stderr. Flush before
@@ -77,6 +76,81 @@ static boolean update_stream;
 static uint8 submitted_id[4];
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
 static Std_ReturnType result;
+
+/* The serial fixture resets the hook before each case. Record only
+ * values copied during the call, never the descriptor or its pointers. */
+static struct
+{
+    unsigned calls;      /**< Service entries and dispatches since setup. */
+    PduIdType id;        /**< Last local Com handle. */
+    PduLengthType bytes; /**< Last logical payload length in bytes. */
+    uint8 first;         /**< Original byte zero, before any edit. */
+    uint8 second;        /**< Original byte one when present. */
+    boolean veto;        /**< Reject until cleared. */
+    boolean edit;    /**< Toggle the first packed byte for this call only. */
+    boolean replace; /**< Start a new FdData sequence on the next dispatch. */
+    boolean event;   /**< Trigger CommandByte once from a MIXED dispatch. */
+    boolean unexpected; /**< Fail the DET stop check if a hook runs. */
+    boolean resume;     /**< Return to MIXED after switching to NONE. */
+    boolean silence;    /**< Switch Command to NONE during this dispatch. */
+    boolean writePage;  /**< Update the later retry, then veto Command. */
+} hook;
+
+static boolean tx_callout(PduIdType id, PduInfoType *pdu)
+{
+    if (hook.unexpected) {
+        /* CAL-03. The stop harness checks stderr even if DET terminates. */
+        (void)fputs("Unexpected Tx callout", stderr);
+        (void)fflush(stderr);
+        return FALSE;
+    }
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    TEST_ASSERT_TRUE((pdu->SduLength > 0u) && (pdu->SduLength <= 64u));
+    ++hook.calls;
+    hook.id = id;
+    hook.bytes = pdu->SduLength;
+    hook.first = pdu->SduDataPtr[0];
+    if (hook.bytes > 1u) {
+        hook.second = pdu->SduDataPtr[1];
+    }
+    if (hook.edit) {
+        pdu->SduDataPtr[0] ^= 0x80u;
+    }
+    if (hook.replace && (id == data)) {
+        const uint8 value = 0x33u;
+        hook.replace = FALSE;
+        TEST_ASSERT_EQUAL_UINT8(
+            E_OK, Com_SendSignal(ComConf_ComSignal_FdByte, &value));
+    }
+    if (hook.silence && (id == command)) {
+        const uint8 state = 1u;
+        hook.silence = FALSE;
+        TEST_ASSERT_EQUAL_UINT8(
+            E_OK, Com_SendSignal(ComConf_ComSignal_CommandState, &state));
+    }
+    if (hook.resume && (id == command)) {
+        const uint8 mixed = 2u;
+        hook.resume = FALSE;
+        TEST_ASSERT_EQUAL_UINT8(
+            E_OK, Com_SendSignal(ComConf_ComSignal_CommandState, &mixed));
+    }
+    if (hook.event && (id == command)) {
+        const uint8 value = 0x66u;
+        hook.event = FALSE;
+        TEST_ASSERT_EQUAL_UINT8(
+            E_OK, Com_SendSignal(ComConf_ComSignal_CommandByte, &value));
+    }
+    if (hook.writePage && (id == command)) {
+        const uint8 value = 0x83u;
+        hook.writePage = FALSE;
+        TEST_ASSERT_EQUAL_UINT8(
+            E_OK, Com_SendSignal(ComConf_ComSignal_FdPageSeqTx, &value));
+        return FALSE;
+    }
+    return !hook.veto;
+}
+
+const Com_TxIpduCalloutType Com_TxIpduCallouts[] = { &tx_callout };
 
 /**
  * @brief Observe one submission and forward it to the real route.
@@ -141,6 +215,10 @@ static void timeout(CbkHandleIdType handle)
     TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
     TEST_ASSERT_EQUAL_HEX16(0x412u, handle);
     ++timeouts;
+    if (hook.veto) {
+        /* CAL-18 observes expiry without requesting another transmission. */
+        return;
+    }
 #if (COM_META_DATA_SUPPORT) == STD_ON
     if (update_stream) {
         const uint8 next[4] = { 0x73u, 0u, 0u, 0u };
@@ -169,6 +247,7 @@ static void set_mode(CanIf_PduModeType mode)
 
 void setUp(void)
 {
+    memset(&hook, 0, sizeof(hook));
     successes = 0u;
     failures = 0u;
     timeouts = 0u;
@@ -245,12 +324,332 @@ static void write_stream(uint8 bytes, uint8 value)
         E_OK, Com_SendDynSignal(ComConf_ComSignal_FdStreamTx, payload, bytes));
 }
 
+/* A failed validation invalidates the scratch flags. Start each check
+ * with a fresh set so a previous assignment cannot mask the result. */
+static boolean valid_tx_binding(const Com_TxIPduConfigType *ipdu)
+{
+    boolean assigned[COM_TX_SIGNAL_COUNT] = { FALSE };
+    return Com_ValidateTxIPdu(ipdu, assigned);
+}
+
+/* CAL-02. Slot zero opts out even with a table. Check the reserved
+ * pull field separately with a valid Tx binding. */
+static void test_callout_slot(void)
+{
+    Com_TxIPduConfigType ipdu = Com_TxIPdus[page];
+    ipdu.CalloutSlot = 0u;
+    TEST_ASSERT_TRUE(valid_tx_binding(&ipdu));
+    ipdu.CalloutSlot = (COM_TX_CALLOUT_COUNT) + 1u;
+    TEST_ASSERT_FALSE(valid_tx_binding(&ipdu));
+    ipdu.CalloutSlot = 1u;
+    ipdu.TriggerTransmitCallout = &tx_callout;
+    TEST_ASSERT_FALSE(valid_tx_binding(&ipdu));
+}
+
+/* CAL-11/13. Entry edits never reach storage or dispatch. The pending
+ * sequence byte lives outside the page group and is already packed. */
+static void test_callout_image(void)
+{
+    write_byte(ComConf_ComSignal_FdPageSeqTx, 0x11u);
+    hook.edit = TRUE;
+    trigger(page);
+    TEST_ASSERT_EQUAL_UINT(1u, hook.calls);
+    expect_page();
+    TEST_ASSERT_EQUAL_UINT16(page, hook.id);
+    TEST_ASSERT_EQUAL_HEX8(0x11u, hook.first);
+    TEST_ASSERT_EQUAL_HEX8(0x91u, frame.Data[0]);
+    hook.edit = FALSE;
+    trigger(page);
+    idle(2u);
+    TEST_ASSERT_EQUAL_UINT(3u, hook.calls);
+    hook.veto = TRUE;
+    idle(1u);
+    TEST_ASSERT_EQUAL_UINT(4u, hook.calls);
+    TEST_ASSERT_EQUAL_UINT(1u, successes);
+    hook.veto = FALSE;
+    trigger(page);
+    expect_page();
+    TEST_ASSERT_EQUAL_UINT(6u, hook.calls);
+    TEST_ASSERT_EQUAL_HEX8(0x11u, frame.Data[0]);
+}
+
+/* CAL-12. A veto leaves the update bit set and the mailbox empty.
+ * Only a successful submission clears the bit. Padding belongs to CanIf. */
+static void test_callout_update_bit(void)
+{
+    const PduIdType routeId = PduRConf_PduRSrcPdu_FdStream;
+    write_stream(8u, 0xA5u);
+    trigger(stream);
+    hook.veto = TRUE;
+    idle(1u);
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT(0u, successes);
+    TEST_ASSERT_EQUAL_UINT32(9u, hook.bytes);
+    TEST_ASSERT_EQUAL_HEX8(0x80u, hook.first);
+    hook.veto = FALSE;
+    trigger(stream);
+    attempt(routeId, 9u, E_OK);
+    complete(AOSAR_CAN_FD_FLAG | 0x423u, 12u);
+    TEST_ASSERT_EQUAL_HEX8(0x80u, frame.Data[0]);
+    TEST_ASSERT_EACH_EQUAL_HEX8(0u, &frame.Data[9], 3u);
+    trigger(stream);
+    attempt(routeId, 9u, E_OK);
+    complete(AOSAR_CAN_FD_FLAG | 0x423u, 12u);
+    TEST_ASSERT_EQUAL_HEX8(0u, frame.Data[0]);
+}
+
+/* CAL-14. A hook may invalidate the last mode source. A coalesced
+ * explicit request survives with the original packed image. */
+static void test_callout_mode(void)
+{
+    write_byte(ComConf_ComSignal_CommandState, 2u);
+    hook.silence = TRUE;
+    idle(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, hook.calls);
+    write_byte(ComConf_ComSignal_CommandState, 2u);
+    trigger(command);
+    hook.silence = TRUE;
+    attempt(PduRConf_PduRSrcPdu_Command, 3u, E_OK);
+    complete(0x421u, 3u);
+    TEST_ASSERT_EQUAL_HEX8(2u, frame.Data[0] & 0x0Fu);
+    idle(8u);
+}
+
+/* The new Command event repeats every two ticks. Check the next
+ * opportunity too, before the next independent cycle becomes due. */
+static void expect_command_frames(unsigned remaining)
+{
+    for (unsigned i = 0u; i < remaining; ++i) {
+        attempt(PduRConf_PduRSrcPdu_Command, 3u, E_OK);
+        complete(0x421u, 3u);
+        TEST_ASSERT_EQUAL_HEX8(0x66u, frame.Data[2]);
+        idle(1u);
+    }
+    idle(1u);
+}
+
+/* CAL-14/19. A pure T0 cycle counts toward the event raised by its
+ * hook. A cycle merged with an old event belongs to that old event.
+ * The first frame with the new value always goes out at T1. */
+static void expect_mixed_event(unsigned remaining, boolean inlineResult)
+{
+    hook.event = TRUE;
+    attempt(PduRConf_PduRSrcPdu_Command, 3u, E_OK);
+    TEST_ASSERT_NOT_EQUAL(0x66u, submitted[2]);
+    if (inlineResult) {
+        TEST_ASSERT_EQUAL_UINT(1u, successes);
+        set_mode(CANIF_ONLINE);
+    } else {
+        TEST_ASSERT_EQUAL_UINT(0u, successes);
+        complete(0x421u, 3u);
+    }
+    expect_command_frames(remaining);
+}
+
+static void test_callout_cycle_credit(void)
+{
+    write_byte(ComConf_ComSignal_CommandState, 2u);
+    expect_mixed_event(2u, FALSE);
+}
+
+/* NONE revokes the frozen cycle. Returning to MIXED in the same hook
+ * cannot make the surviving explicit request count as a cycle again. */
+static void test_callout_revoked_cycle(void)
+{
+    write_byte(ComConf_ComSignal_CommandState, 2u);
+    trigger(command);
+    hook.silence = TRUE;
+    hook.resume = TRUE;
+    expect_mixed_event(3u, FALSE);
+}
+
+static void test_callout_merged_credit(void)
+{
+    write_byte(ComConf_ComSignal_CommandState, 2u);
+    write_byte(ComConf_ComSignal_CommandByte, 0x11u);
+    expect_mixed_event(3u, FALSE);
+}
+
+/* CAL-15/19. Keep the T0 hardware write pending through the T5 veto.
+ * The late success and the T10/T15 opportunities supply exactly N+1. */
+static void test_callout_sequence(void)
+{
+    write_byte(ComConf_ComSignal_FdByte, 1u);
+    attempt(PduRConf_PduRSrcPdu_FdData, 64u, E_OK);
+    idle(4u);
+    hook.veto = TRUE;
+    idle(1u);
+    TEST_ASSERT_EQUAL_UINT(2u, hook.calls);
+    complete(AOSAR_CAN_FD_FLAG | 0x422u, 64u);
+    hook.veto = FALSE;
+    idle(4u);
+    expect_data();
+    idle(4u);
+    expect_data();
+    idle(6u);
+    TEST_ASSERT_EQUAL_UINT(4u, hook.calls);
+    TEST_ASSERT_EQUAL_UINT(3u, successes);
+    TEST_ASSERT_EQUAL_UINT(0u, timeouts);
+}
+
+/* CAL-19. Bus-off fails the first frame. No immediate retry is due,
+ * and the three remaining slots must all succeed before expiry at T17. */
+static void test_callout_bus_off(void)
+{
+    write_byte(ComConf_ComSignal_FdByte, 1u);
+    attempt(PduRConf_PduRSrcPdu_FdData, 64u, E_OK);
+    TEST_ASSERT_TRUE(host_comm_bus_off());
+    TEST_ASSERT_EQUAL_UINT(1u, failures);
+    TEST_ASSERT_TRUE(host_comm_recover_controller());
+    set_mode(CANIF_ONLINE);
+    for (unsigned i = 0u; i < 3u; ++i) {
+        idle(4u);
+        expect_data();
+    }
+    idle(2u);
+    TEST_ASSERT_EQUAL_UINT(4u, hook.calls);
+    TEST_ASSERT_EQUAL_UINT(3u, successes);
+    TEST_ASSERT_EQUAL_UINT(0u, timeouts);
+}
+
+/* CAL-18. Veto alone starts no ordinary deadline. A DIRECT sequence
+ * already armed by the write expires once after 17 ticks. */
+static void test_callout_deadline(void)
+{
+    trigger(data);
+    hook.veto = TRUE;
+    idle(18u);
+    TEST_ASSERT_EQUAL_UINT(0u, timeouts);
+    TEST_ASSERT_EQUAL_UINT(2u, hook.calls);
+    write_byte(ComConf_ComSignal_FdByte, 1u);
+    idle(16u);
+    TEST_ASSERT_EQUAL_UINT(6u, hook.calls);
+    TEST_ASSERT_EQUAL_UINT(0u, timeouts);
+    idle(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, timeouts);
+    idle(17u);
+    TEST_ASSERT_EQUAL_UINT(1u, timeouts);
+    TEST_ASSERT_EQUAL_UINT(6u, hook.calls);
+}
+
+/* The old image may still go out, but all three confirmations for
+ * the new value must follow on the five-tick repetition grid. */
+static void expect_replacement(void)
+{
+    hook.replace = TRUE;
+    expect_data();
+    TEST_ASSERT_EQUAL_HEX8(0x11u, frame.Data[63]);
+    for (unsigned i = 0u; i < 3u; ++i) {
+        expect_data();
+        TEST_ASSERT_EQUAL_HEX8(0x33u, frame.Data[63]);
+        idle(4u);
+    }
+}
+
+/* Replacing a frozen N-Times event leaves only the independent trigger.
+ * Its confirmation must not reduce the replacement's three credits. */
+static void test_callout_replacement(void)
+{
+    write_byte(ComConf_ComSignal_FdByte, 0x11u);
+    trigger(data);
+    expect_replacement();
+    idle(2u);
+    TEST_ASSERT_EQUAL_UINT(0u, timeouts);
+}
+
+#if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
+/* CAL-14/19. A T1 retry survives NONE and re-entry to MIXED. Its
+ * confirmation must not count toward a new event, regardless of order. */
+static void retry_after_mode_change(boolean confirmFirst)
+{
+    write_byte(ComConf_ComSignal_CommandState, 2u);
+    write_byte(ComConf_ComSignal_CommandByte, 0x11u);
+    set_mode(CANIF_TX_OFFLINE);
+    attempt(PduRConf_PduRSrcPdu_Command, 3u, E_NOT_OK);
+    set_mode(CANIF_ONLINE);
+    hook.silence = TRUE;
+    hook.resume = TRUE;
+    attempt(PduRConf_PduRSrcPdu_Command, 3u, E_OK);
+    TEST_ASSERT_EQUAL_HEX8(0x11u, submitted[2]);
+    if (confirmFirst) {
+        complete(0x421u, 3u);
+    }
+    write_byte(ComConf_ComSignal_CommandByte, 0x66u);
+    if (!confirmFirst) {
+        complete(0x421u, 3u);
+    }
+    /* T2 merges a cycle. T4 and T6 must both carry the new byte. */
+    expect_command_frames(3u);
+}
+
+static void test_retry_before_event(void)
+{
+    retry_after_mode_change(TRUE);
+}
+
+static void test_retry_after_event(void)
+{
+    retry_after_mode_change(FALSE);
+}
+
+/* CAL-16. The rejected payload is replaced before retry. A veto ends
+ * that retry and leaves the current update bit for the next trigger. */
+static void test_callout_retry(void)
+{
+    write_stream(63u, 0x53u);
+    trigger(stream);
+    set_mode(CANIF_TX_OFFLINE);
+    attempt(PduRConf_PduRSrcPdu_FdStream, 64u, E_NOT_OK);
+    write_stream(4u, 0x75u);
+    set_mode(CANIF_ONLINE);
+    hook.veto = TRUE;
+    idle(3u);
+    TEST_ASSERT_EQUAL_UINT(3u, hook.calls);
+    TEST_ASSERT_EQUAL_UINT32(5u, hook.bytes);
+    TEST_ASSERT_EQUAL_HEX8(0x75u, hook.second);
+    hook.veto = FALSE;
+    trigger(stream);
+    attempt(PduRConf_PduRSrcPdu_FdStream, 5u, E_OK);
+    complete(AOSAR_CAN_FD_FLAG | 0x423u, 5u);
+    TEST_ASSERT_EQUAL_HEX8(0x80u, frame.Data[0]);
+}
+
+/* A rejected event still owns a retry after replacement. Its success
+ * cannot serve the new event queued by the hook for the following tick. */
+static void test_callout_retry_credit(void)
+{
+    write_byte(ComConf_ComSignal_FdByte, 0x11u);
+    set_mode(CANIF_TX_OFFLINE);
+    attempt(PduRConf_PduRSrcPdu_FdData, 64u, E_NOT_OK);
+    set_mode(CANIF_ONLINE);
+    expect_replacement();
+    TEST_ASSERT_EQUAL_UINT(4u, successes);
+    TEST_ASSERT_EQUAL_UINT(0u, timeouts);
+}
+
+/* A retry takes its image after earlier dispatch hooks, not together
+ * with the ordinary snapshots at the start of the tick. */
+static void test_callout_later_retry(void)
+{
+    write_byte(ComConf_ComSignal_FdPageSeqTx, 0x11u);
+    trigger(page);
+    set_mode(CANIF_TX_OFFLINE);
+    attempt(PduRConf_PduRSrcPdu_FdPage, 64u, E_NOT_OK);
+    set_mode(CANIF_ONLINE);
+    trigger(command);
+    hook.writePage = TRUE;
+    expect_page();
+    TEST_ASSERT_EQUAL_HEX8(0x83u, frame.Data[0]);
+}
+#endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
+
 /* TRG-02, TRG-03. A stopped request cannot survive restart. DIRECT N=2
  * sends the committed value once and leaves the new group shadow private. */
 static void test_committed_image(void)
 {
     Com_IpduGroupStop(vehicle);
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Com_TriggerIPDUSend(data));
+    TEST_ASSERT_EQUAL_UINT(0u, hook.calls);
     Com_IpduGroupStart(vehicle, FALSE);
     idle(1u);
     write_byte(ComConf_ComSignal_FdModeTx, 3u);
@@ -303,8 +702,12 @@ static void test_mixed_credit(void)
     write_byte(ComConf_ComSignal_CommandState, 2u);
     write_byte(ComConf_ComSignal_CommandByte, 0x5Au);
     trigger(command);
+    TEST_ASSERT_EQUAL_UINT(1u, hook.calls);
     for (unsigned i = 0u; i < 3u; ++i) {
         attempt(PduRConf_PduRSrcPdu_Command, 3u, E_OK);
+        /* CAL-14. T0 merges the event, cycle and explicit request. */
+        TEST_ASSERT_EQUAL_UINT(i + 2u, hook.calls);
+        TEST_ASSERT_EQUAL_UINT16(command, hook.id);
         complete(0x421u, 3u);
         TEST_ASSERT_EQUAL_HEX8(0x5Au, frame.Data[2]);
         idle(1u);
@@ -437,7 +840,14 @@ static void test_rejection(void)
 }
 
 #if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
-/* TRG-09. The inline explicit result cannot spend the hardware event's
+static void test_inline_cycle_credit(void)
+{
+    write_byte(ComConf_ComSignal_CommandState, 2u);
+    set_mode(CANIF_TX_OFFLINE_ACTIVE);
+    expect_mixed_event(2u, TRUE);
+}
+
+/* TRG-09, CAL-19. The inline explicit result cannot spend the hardware event's
  * credit. Complete that event separately and still require both repeats. */
 static void test_inline_credit(void)
 {
@@ -463,6 +873,11 @@ static void test_inline_then_bus_off(void)
     trigger(stream);
     attempt(PduRConf_PduRSrcPdu_FdStream, 5u, E_OK);
     TEST_ASSERT_EQUAL_UINT(0u, successes);
+    /* CAL-19. A veto cannot replace the older hardware confirmation. */
+    trigger(stream);
+    hook.veto = TRUE;
+    idle(1u);
+    hook.veto = FALSE;
     set_mode(CANIF_TX_OFFLINE_ACTIVE);
     trigger(stream);
     attempt(PduRConf_PduRSrcPdu_FdStream, 5u, E_OK);
@@ -527,7 +942,9 @@ static void test_dynamic_length(void)
     TEST_ASSERT_EQUAL_HEX8(0x80u, submitted[0]);
     TEST_ASSERT_EQUAL_HEX8(0x67u, submitted[1]);
     TEST_ASSERT_EACH_EQUAL_HEX8(0u, &submitted[2], 62u);
+    const unsigned before = hook.calls;
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerTransmit(stream, &pdu));
+    TEST_ASSERT_EQUAL_UINT(before, hook.calls);
     TEST_ASSERT_EQUAL_UINT32(64u, pdu.SduLength);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(submitted, bytes, sizeof(bytes));
     write_stream(4u, 0x89u);
@@ -587,6 +1004,7 @@ static void test_metadata_selection(void)
     Com_IpduGroupStop(vehicle);
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
                             Com_TriggerIPDUSendWithMetaData(command, classic));
+    TEST_ASSERT_EQUAL_UINT(0u, hook.calls);
     Com_IpduGroupStart(vehicle, FALSE);
     idle(1u);
     TEST_ASSERT_EQUAL_UINT8(E_OK,
@@ -598,6 +1016,7 @@ static void test_metadata_selection(void)
     TEST_ASSERT_EQUAL_UINT8(
         E_NOT_OK, Com_TriggerIPDUSendWithMetaData(COM_TX_IPDU_COUNT, classic));
 #endif /* (COM_DEV_ERROR_DETECT) == STD_OFF */
+    TEST_ASSERT_EQUAL_UINT(2u, hook.calls);
     attempt(id, 3u, E_OK);
     complete(AOSAR_CAN_FD_FLAG | 0x123u, 3u);
     TEST_ASSERT_EQUAL_UINT8(E_OK,
@@ -884,6 +1303,7 @@ static int metadata_stop(const char *mode)
     const Det_ConfigType config = { hooks, 1u, NULL_PTR, 0u };
     uint8 value[4] = { 0u };
     uint8 output[4] = { 0u };
+    hook.unexpected = TRUE;
     Det_Init(&config);
     Det_Start();
     if (strcmp(mode, "metadata-uninit") == 0) {
@@ -968,6 +1388,24 @@ int main(int argc, char **argv)
     }
 #endif /* (COM_META_DATA_SUPPORT) == STD_OFF */
     UNITY_BEGIN();
+    RUN_TEST(test_callout_slot);
+    RUN_TEST(test_callout_image);
+    RUN_TEST(test_callout_update_bit);
+    RUN_TEST(test_callout_mode);
+    RUN_TEST(test_callout_cycle_credit);
+    RUN_TEST(test_callout_revoked_cycle);
+    RUN_TEST(test_callout_merged_credit);
+    RUN_TEST(test_callout_sequence);
+    RUN_TEST(test_callout_bus_off);
+    RUN_TEST(test_callout_deadline);
+    RUN_TEST(test_callout_replacement);
+#if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
+    RUN_TEST(test_retry_before_event);
+    RUN_TEST(test_retry_after_event);
+    RUN_TEST(test_callout_retry);
+    RUN_TEST(test_callout_retry_credit);
+    RUN_TEST(test_callout_later_retry);
+#endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
     RUN_TEST(test_committed_image);
     RUN_TEST(test_periodic_phase);
     RUN_TEST(test_periodic_delay);
@@ -980,6 +1418,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_rejected_delay);
     RUN_TEST(test_rejection);
 #if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
+    RUN_TEST(test_inline_cycle_credit);
     RUN_TEST(test_inline_credit);
     RUN_TEST(test_inline_then_bus_off);
 #endif /* (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */

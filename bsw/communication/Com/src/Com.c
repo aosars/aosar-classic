@@ -33,6 +33,14 @@
 
 #include "SchM_Com.h"
 
+#if (COM_TX_CALLOUT_COUNT) > 0
+#include <stddef.h>
+#endif /* (COM_TX_CALLOUT_COUNT) > 0 */
+
+#if (COM_TX_IPDU_COUNT) == 0u
+_Static_assert((COM_TX_CALLOUT_COUNT) == 0, "Tx callouts require Tx I-PDUs");
+#endif /* (COM_TX_IPDU_COUNT) == 0u */
+
 _Static_assert(((COM_RX_SIGNAL_GROUP_COUNT) + (COM_TX_SIGNAL_GROUP_COUNT)) <=
                    65535u,
                "Signal groups must fit the one-based group index");
@@ -274,6 +282,14 @@ static void Com_LoadTxData(uint32 id)
 
 static boolean Com_InitTx(void)
 {
+#if (COM_TX_CALLOUT_COUNT) > 0
+    /* The native checker validates the slots, the application links hooks. */
+    for (uint32 slot = 0u; slot < (COM_TX_CALLOUT_COUNT); ++slot) {
+        if (Com_TxIpduCallouts[slot] == NULL) {
+            return FALSE;
+        }
+    }
+#endif /* (COM_TX_CALLOUT_COUNT) > 0 */
 #if (COM_META_DATA_SUPPORT) == STD_ON
     if (!Com_ValidateTxMetaData(Com_TxIPdus)) {
         return FALSE;

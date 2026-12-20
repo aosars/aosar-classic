@@ -264,6 +264,23 @@ const Com_TxTimeoutCallbackType Com_TxTimeoutCallbacks[] = { receiver_timeout,
                                                              receiver_timeout };
 #endif /* (AOSAR_HOST_TX_NOTIFICATIONS) == STD_ON */
 
+#if (AOSAR_TEST_TX_CALLOUT) == STD_ON
+/* The C99 application must see the serialized FdPage at the local handle.
+ * Only the outgoing copy of byte zero carries this marker. */
+static boolean mark_page(PduIdType id, PduInfoType *pdu)
+{
+    if (id == ComConf_ComIPdu_FdPageTx) {
+        if ((pdu->SduLength != 64u) || (pdu->SduDataPtr[2] != 0x12u)) {
+            return FALSE;
+        }
+        pdu->SduDataPtr[0] = 0x56u;
+    }
+    return TRUE;
+}
+
+const Com_TxIpduCalloutType Com_TxIpduCallouts[] = { &mark_page };
+#endif /* (AOSAR_TEST_TX_CALLOUT) == STD_ON */
+
 int receiver_send_fd(void)
 {
     const sint8 trim = -1;
@@ -348,5 +365,10 @@ int receiver_send_fd(void)
         frame.Data[2] != 0x12u || frame.Data[3] != 0x34u) {
         return 1;
     }
+#if (AOSAR_TEST_TX_CALLOUT) == STD_ON
+    if (frame.Data[0] != 0x56u) {
+        return 1;
+    }
+#endif /* (AOSAR_TEST_TX_CALLOUT) == STD_ON */
     return 0;
 }

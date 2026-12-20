@@ -19,6 +19,9 @@
 
 #include <stdint.h>
 
+_Static_assert((AOSAR_TEST_TX_CALLOUT) ==
+                   (((COM_TX_CALLOUT_COUNT) > 0) ? STD_ON : STD_OFF),
+               "Inconsistent Tx callout selection");
 _Static_assert((AOSAR_TEST_RX_CALLOUT) ==
                    (((COM_RX_CALLOUT_COUNT) > 0) ? STD_ON : STD_OFF),
                "Inconsistent Rx callout selection");
@@ -794,6 +797,9 @@ static const Com_MetaDataConfigType Com_DataId = {
 AOSAR_TABLE_CONST Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus,
                                                    COM_TX_IPDU_COUNT) = {
     AOSAR_AT(ComConf_ComIPdu_Command){
+#if (COM_TX_CALLOUT_COUNT) > 0
+        .CalloutSlot = 1u,
+#endif /* (COM_TX_CALLOUT_COUNT) > 0 */
 #if (COM_META_DATA_SUPPORT) == STD_ON
         .MetaData = &Com_CommandId,
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
@@ -833,6 +839,9 @@ AOSAR_TABLE_CONST Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus,
 #endif /* (AOSAR_HOST_TX_RETRY) == STD_ON */
     },
     AOSAR_AT(ComConf_ComIPdu_FdPageTx){
+#if (COM_TX_CALLOUT_COUNT) > 0
+        .CalloutSlot = 1u,
+#endif /* (COM_TX_CALLOUT_COUNT) > 0 */
 #if ((COM_META_DATA_SUPPORT) == STD_ON) && ((AOSAR_HOST_TX_MDT) == STD_ON)
         .MetaData = &Com_PageId,
 #endif /* Metadata on MDT group routes */
@@ -859,6 +868,9 @@ AOSAR_TABLE_CONST Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus,
 #endif /* (AOSAR_HOST_TX_N_TIMES) == STD_OFF */
     },
     AOSAR_AT(ComConf_ComIPdu_FdStreamTx){
+#if (COM_TX_CALLOUT_COUNT) > 0
+        .CalloutSlot = 1u,
+#endif /* (COM_TX_CALLOUT_COUNT) > 0 */
 #if (COM_META_DATA_SUPPORT) == STD_ON
         .MetaData = &Com_StreamId,
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
@@ -879,6 +891,9 @@ AOSAR_TABLE_CONST Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus,
 #endif /* (AOSAR_HOST_TX_N_TIMES) == STD_OFF */
     },
     AOSAR_AT(ComConf_ComIPdu_FdData){
+#if (COM_TX_CALLOUT_COUNT) > 0
+        .CalloutSlot = 1u,
+#endif /* (COM_TX_CALLOUT_COUNT) > 0 */
 #if ((COM_META_DATA_SUPPORT) == STD_ON) && ((AOSAR_HOST_TX_MDT) == STD_ON)
         .MetaData = &Com_DataId,
 #endif /* Metadata on MDT group routes */

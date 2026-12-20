@@ -269,8 +269,9 @@ typedef struct
     Com_TxRequestType PendingRequests;   /**< Sources awaiting a snapshot. */
     Com_TxRequestType ScheduledRequests; /**< Revocable sources in this tick. */
     boolean CycleStarted; /**< First cyclic attempt established the phase. */
+    boolean Submitting;   /**< Inline result still expected during routing. */
     Com_TxRequestType
-        SubmittingRequests; /**< Sources awaiting inline result. */
+        SubmittingRequests; /**< Creditable sources while submitting. */
     boolean ReloadDelay;    /**< Pending hardware frame may reload MDT. */
 } Com_TxBufferType;
 

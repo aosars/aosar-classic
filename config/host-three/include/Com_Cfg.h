@@ -77,6 +77,18 @@
 #define AOSAR_HOST_TX_TRIGGER STD_OFF
 #endif /* !defined(AOSAR_HOST_TX_TRIGGER) */
 
+/** @brief One Tx hook shared by the callout acceptance routes. */
+#ifndef AOSAR_TEST_TX_CALLOUT
+#define AOSAR_TEST_TX_CALLOUT STD_OFF
+#endif /* !defined(AOSAR_TEST_TX_CALLOUT) */
+#if (AOSAR_TEST_TX_CALLOUT) == STD_ON
+#define COM_TX_CALLOUT_COUNT 1u
+#elif (AOSAR_TEST_TX_CALLOUT) == STD_OFF
+#define COM_TX_CALLOUT_COUNT 0u
+#else
+#error "Invalid AOSAR_TEST_TX_CALLOUT"
+#endif /* (AOSAR_TEST_TX_CALLOUT) == STD_ON */
+
 /** @brief Transmit timeout notifications are off by default. */
 #ifndef AOSAR_HOST_TX_NOTIFICATIONS
 #define AOSAR_HOST_TX_NOTIFICATIONS STD_OFF

@@ -62,7 +62,7 @@ Com 在返回前复制 4 字节。最后受理的主动请求决定本次发送�
 固定 ID 路由忽略非空元数据。
 [SWS_Com_00887][meta]
 
-按[发送 Callout 设计](com-callouts.zh-CN.md#发送)，两个主动发送服务在入队前被否决时
+配置[发送 Callout](com-callouts.zh-CN.md#发送) 后，两个主动发送服务在入队前被否决时
 返回 `E_NOT_OK`，保留已有请求。提交前否决跳过路由，不触发 Retry。
 已有监控仍可能超时。[SWS_Com_00492][send]
 

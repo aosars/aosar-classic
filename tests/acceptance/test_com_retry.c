@@ -36,6 +36,39 @@ static unsigned timeouts;
 static boolean attempted[PDUR_TX_ROUTE_COUNT];
 static Std_ReturnType result[PDUR_TX_ROUTE_COUNT];
 
+/* Serial probe for Command. Each setup restores pass-through and
+ * resets the counter. Never retain borrowed payload storage. */
+static unsigned command_calls;
+static boolean veto_command;
+static boolean edit_command;
+#if (COM_META_DATA_SUPPORT) == STD_ON
+static uint8 command_id[4];
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+
+static boolean retry_callout(PduIdType id, PduInfoType *pdu)
+{
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    if (id != ComConf_ComIPdu_Command) {
+        return TRUE;
+    }
+    ++command_calls;
+    TEST_ASSERT_EQUAL_UINT32(3u, pdu->SduLength);
+#if (COM_META_DATA_SUPPORT) == STD_ON
+    TEST_ASSERT_NOT_NULL(pdu->MetaDataPtr);
+    for (unsigned i = 0u; i < sizeof(command_id); ++i) {
+        command_id[i] = pdu->MetaDataPtr[i];
+    }
+#else
+    TEST_ASSERT_NULL(pdu->MetaDataPtr);
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+    if (edit_command) {
+        pdu->SduDataPtr[2] ^= 0x80u;
+    }
+    return !veto_command;
+}
+
+const Com_TxIpduCalloutType Com_TxIpduCallouts[] = { &retry_callout };
+
 /** @brief Observe the Retry target's calls while using the real route. */
 Std_ReturnType trace_retry_transmit(PduIdType id, const PduInfoType *pdu)
 {
@@ -83,6 +116,9 @@ static void set_mode(CanIf_PduModeType mode)
 
 void setUp(void)
 {
+    command_calls = 0u;
+    veto_command = FALSE;
+    edit_command = FALSE;
     timeouts = 0u;
     TEST_ASSERT_EQUAL_INT(HOST_COMM_PREPARED,
                           host_comm_prepare(&device, NULL_PTR));
@@ -133,6 +169,85 @@ static void stream(uint8 length, uint8 value)
     TEST_ASSERT_EQUAL_UINT8(
         E_OK, Com_SendDynSignal(ComConf_ComSignal_FdStreamTx, bytes, length));
 }
+
+#if (COM_META_DATA_SUPPORT) == STD_ON
+/* CAL-17. Command starts in NONE with a three-tick MDT. The default
+ * persistent ID is A. B belongs only to the accepted explicit request. */
+static const uint8 temporary_id[4] = { 0x31u, 0x03u, 0u, 0u };
+
+static void queue_command_pair(boolean veto_second)
+{
+    const PduIdType id = ComConf_ComIPdu_Command;
+    const uint8 persistent[4] = { 0x21u, 0x04u, 0u, 0u };
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(id));
+    expect_frame(0x421u, 3u);
+    command_calls = 0u;
+    edit_command = TRUE;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(id));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(persistent, command_id, 4u);
+    veto_command = veto_second;
+    TEST_ASSERT_EQUAL_UINT8(veto_second ? E_NOT_OK : E_OK,
+                            Com_TriggerIPDUSendWithMetaData(id, temporary_id));
+    veto_command = FALSE;
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(temporary_id, command_id, 4u);
+    idle(2u);
+    TEST_ASSERT_EQUAL_UINT(2u, command_calls);
+}
+
+static void test_callout_selection(void)
+{
+    queue_command_pair(FALSE);
+    expect_frame(0x331u, 3u);
+    TEST_ASSERT_EQUAL_UINT(3u, command_calls);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(temporary_id, command_id, 4u);
+    TEST_ASSERT_EQUAL_HEX8(0xFEu, frame.Data[2]);
+}
+
+static void test_callout_entry_veto(void)
+{
+    queue_command_pair(TRUE);
+    expect_frame(0x421u, 3u);
+    TEST_ASSERT_EQUAL_UINT(3u, command_calls);
+    TEST_ASSERT_EQUAL_HEX8(0xFEu, frame.Data[2]);
+}
+
+static void test_callout_stop(void)
+{
+    queue_command_pair(FALSE);
+    Com_IpduGroupStop(vehicle);
+    Com_IpduGroupStart(vehicle, FALSE);
+    idle(4u);
+    TEST_ASSERT_EQUAL_UINT(2u, command_calls);
+}
+
+static void test_callout_dispatch_veto(void)
+{
+    queue_command_pair(FALSE);
+    veto_command = TRUE;
+    idle(1u);
+    TEST_ASSERT_FALSE(attempted[PduRConf_PduRSrcPdu_Command]);
+    TEST_ASSERT_EQUAL_UINT(3u, command_calls);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(temporary_id, command_id, 4u);
+    veto_command = FALSE;
+    edit_command = FALSE;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(ComConf_ComIPdu_Command));
+    expect_frame(0x421u, 3u);
+    TEST_ASSERT_EQUAL_HEX8(0x7Eu, frame.Data[2]);
+}
+
+static void test_callout_rejection(void)
+{
+    queue_command_pair(FALSE);
+    set_mode(CANIF_TX_OFFLINE);
+    idle(1u);
+    expect_attempt(PduRConf_PduRSrcPdu_Command, E_NOT_OK);
+    set_mode(CANIF_ONLINE);
+    expect_frame(0x331u, 3u);
+    TEST_ASSERT_EQUAL_UINT(4u, command_calls);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(temporary_id, command_id, 4u);
+    TEST_ASSERT_EQUAL_HEX8(0xFEu, frame.Data[2]);
+}
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
 
 /* RET-02, RET-03, INT-05. Reject three images, then accept the latest
  * without a new write. Only acceptance starts the three-tick event MDT. */
@@ -463,6 +578,11 @@ int main(void)
     RUN_TEST(test_expiry);
 #if (COM_META_DATA_SUPPORT) == STD_ON
     RUN_TEST(test_delayed_metadata);
+    RUN_TEST(test_callout_selection);
+    RUN_TEST(test_callout_entry_veto);
+    RUN_TEST(test_callout_stop);
+    RUN_TEST(test_callout_dispatch_veto);
+    RUN_TEST(test_callout_rejection);
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
     RUN_TEST(test_explicit_ownership);
     RUN_TEST(test_silent_retry);

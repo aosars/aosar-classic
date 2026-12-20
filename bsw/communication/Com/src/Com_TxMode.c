@@ -99,11 +99,10 @@ static void Com_QueueTxEvent(PduIdType id)
     const Com_TxModeConfigType *mode = buffer->Mode;
 
     if (mode->NumberOfRepetitions != 0u) {
-        /* Replace an unfinished event, including any frozen repetition.
-         * A pure cyclic frame preceding a MIXED event can still count. */
-        if (buffer->Sequence.Remaining != 0u) {
-            Com_EndTxSequence(buffer, COM_TX_KEEP_ON_REPLACE);
-        }
+        /* A retry may still await confirmation after a mode switch has
+         * reset Remaining. Retire old event credit at every start, but
+         * keep a pure MIXED cycle eligible (SWS_Com_00494). */
+        Com_EndTxSequence(buffer, COM_TX_KEEP_ON_REPLACE);
         /* Include the first transmission even at 255 repetitions. */
         buffer->Sequence.Remaining = mode->NumberOfRepetitions;
         ++buffer->Sequence.Remaining;

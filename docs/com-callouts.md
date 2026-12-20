@@ -3,8 +3,8 @@
 English | [简体中文](com-callouts.zh-CN.md) |
 [Configuration](bsw-configuration.md#i-pdu-callouts) | [Roadmap](roadmap.md)
 
-The host implements Rx for NORMAL I-PDUs on Classical CAN and CAN FD.
-Tx and pull dispatch are planned. The clause numbers
+The host implements Rx and Tx for NORMAL I-PDUs on Classical CAN and CAN FD.
+Pull hooks are planned. The clause numbers
 refer to [AUTOSAR CP R26-11 COM][rx]. The host policies below define how
 these rules interact with the serial scheduler.
 
@@ -68,7 +68,8 @@ PduR. Never accumulate edits or count hook calls as transmissions.
   writes are visible to later retries in this tick. Recheck sources after
   mode changes or sequence replacement. Drop revoked sources and retain
   independent explicit requests and retries. Never credit an old event
-  to its replacement.
+  to its replacement. A pure MIXED cycle that survives the hook can count
+  toward a new event. A cycle merged with the old event cannot.
 - A dispatch veto consumes only this opportunity and its temporary ID.
   Keep later requests, the persistent ID, update bits and older in-flight
   state. No PduR call, DET error, new MDT, Retry or confirmation.
@@ -101,10 +102,9 @@ sends and temporary IDs untouched. Test directly at the Com boundary.
 
 ## Acceptance contract
 
-CAL-01–10 cover the current binding and Rx stage. The layout test
-checks both Tx fields. The external C99 consumer calls `Com_SendSignal`
-from the FD receive hook. The host rejects either non-null Tx binding until
-dispatch is implemented. CAL-11–24 remain open.
+CAL-01–19 cover Rx and Tx. The C99 consumer writes a signal from an Rx
+hook and edits a packed FD page at dispatch. A non-null pull binding is
+rejected until supported. CAL-20–24 remain open.
 
 Compare both host profiles without hooks. Use distinct
 Com and route handles, count calls and PduR submissions, and check

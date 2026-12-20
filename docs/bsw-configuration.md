@@ -342,14 +342,14 @@ optional, at most one per I-PDU. Omission skips that hook.
   signature for pulls only and can coexist with the ordinary Tx hook.
 
 The host uses a fixed declaration in `Com.h` for the [callback header
-(10001)][hook-header]. Set `COM_RX_CALLOUT_COUNT` to the number of
-application hooks (default zero). When enabled, `CalloutSlot` selects
-a one-based entry in `Com_RxIpduCallouts`. Zero bypasses the hook.
-The native checker validates slots. The application links the typed
-table and `Com_Init` rejects null entries.
+(10001)][hook-header]. Set `COM_RX_CALLOUT_COUNT` and `COM_TX_CALLOUT_COUNT`
+to the number of application hooks per direction (default zero). When
+enabled, `CalloutSlot` selects a one-based entry in `Com_RxIpduCallouts`
+or `Com_TxIpduCallouts`. Zero bypasses the hook. The native checker validates
+slots. The application links typed tables and `Com_Init` rejects null entries.
 
-Rebuild custom tables using designated initializers. Leave Tx `Callout`
-and `TriggerTransmitCallout` unset until dispatch is available.
+Rebuild custom tables with designated initializers. Remove the reserved
+Tx `Callout` field and leave `TriggerTransmitCallout` unset.
 Large Data Path excludes hooks.
 
 [hook]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=158
