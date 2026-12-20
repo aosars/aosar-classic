@@ -326,6 +326,26 @@ Large Data Path 禁用回调。
 [pull-part]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=30
 [pull-path]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=64
 
+## 缓冲式 TP
+
+计划中的 [TP 路由](com-tp.zh-CN.md)将 [ComIPduType][tp-type] 设为 TP，
+`ComIPduLargeData` 和 [KeepLocalPduBuffer][tp-copy] 均关闭。长度和 UINT8_DYN
+不决定接口。保留现有 NORMAL 路由。TP 禁用取数回调和 TRIGGER_TRANSMIT 清位。
+DIRECT 或 MIXED 启用重复发送时拒绝更新位（CONSTR_00310）。
+
+- 仅为 TP 按配置的 SDU 上限分配互不重叠的静态空间。缩窄前检查总量、位号、组范围和偏移。
+  动态尾部最多一个，按字节对齐，位于其余字段和更新位之后。
+- 分别校验 Com–PduR–CanTp 的 SDU 和 CanTp–LSduR–CanIf 的各帧。
+  核对方向、返回句柄、寻址格式、帧容量及物理多帧传输的反向流控路径。
+  功能寻址仅允许 SF。CanTp 两侧的路由数量无需相等。
+- 逐跳匹配元数据项类型、顺序和大小。CanTp 转换地址。通用连接的 N-SDU 在 Normal 下无地址项，
+  Extended 使用 N_TA，Mixed 11 使用 N_AE。Normal Fixed 使用 N_SA 和 N_TA，
+  Mixed 29 再加 N_AE。
+  仅绑定帧级 CAN_ID_32 无法描述这些 SDU 地址。
+
+[tp-type]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=161
+[tp-copy]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=207
+
 ## 发送超时配置
 
 构建前为每个 I-PDU 汇总一组[发送超时监控](tx-contract.zh-CN.md#发送超时监控)参数。

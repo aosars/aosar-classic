@@ -86,7 +86,13 @@ direct pulls and their interactions on the host (CAL-01–24).
 
 [Routed pulls](com-trigger-transmit.md#acceptance-contract) cover mixed
 Classical CAN and CAN FD paths through CanIf, LSduR, PduR and Com
-(PULL-01–24). TP and Large Data Path remain separate.
+(PULL-01–24).
+
+Next, validate [buffered TP](com-tp.md#acceptance-contract) in stages.
+Start with types and configuration, then Com Rx, Tx and PduR singlecast
+using a TP stub (TP-01–32). Integrate CanTp through LSduR for Classical
+CAN and CAN FD (TP-33–36), first with fixed addresses, then generic
+connections. Large Data Path and TP gateways remain separate.
 
 ## Configuration automation
 
@@ -102,7 +108,7 @@ pass RX-01 through RX-09. Invalid input must stop builds even with stale files.
   modem. Send and receive Classical CAN frames on two channels and CAN FD
   frames with 64-byte payloads. Check transmit confirmation, bus-off recovery,
   ABI, resource use, task and ISR contention, queue pressure and latency.
-- **v0.4 Diagnostics** — Exercise selected UDS services through CanTp and Dcm.
+- **v0.4 Diagnostics** — Add Dcm and reuse CanTp for selected UDS services.
   Cover single and multiple frames, flow control, timeouts, sequence errors
   and negative responses.
 - **v0.5 Storage** — Connect NvM, MemIf, Fee and target storage. Verify restart
