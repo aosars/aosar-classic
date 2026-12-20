@@ -5,8 +5,9 @@
  * @file test_com_tp.c
  * @brief Drive buffered Com reception directly from a TP peer.
  */
+/* Select the TP fixture before Com.h includes the ECU configuration. */
+#include "tp/Com_Cfg.h"
 #include "Com.h"
-#include "Com_Cfg.h"
 #include "Com_Config.h"
 #include "Com_GroupConfig.h"
 #include "Com_RxConfig.h"
@@ -38,7 +39,8 @@ enum
     LEFT,
     RIGHT,
     COUNT,
-    TAIL
+    TAIL,
+    TP_SIGNAL_COUNT
 };
 
 static const Com_CanId32Type address = { { 9u, 8u, 7u, 0u } };
@@ -134,8 +136,8 @@ static struct
     boolean veto;         /**< Reject the next completed SDU. */
     PduLengthType length; /**< Bytes seen at the last hook. */
     uint8 address[3];     /**< Last borrowed address copied by the hook. */
-    unsigned invalid[COM_RX_SIGNAL_COUNT]; /**< NOTIFY calls by lead handle. */
-    unsigned expired[COM_RX_SIGNAL_COUNT]; /**< Timeouts by lead handle. */
+    unsigned invalid[TP_SIGNAL_COUNT]; /**< NOTIFY calls by lead handle. */
+    unsigned expired[TP_SIGNAL_COUNT]; /**< Timeouts by lead handle. */
     unsigned acks;   /**< Number of immediate or deferred notifications. */
     uint8 values[4]; /**< Values observed inside the first callbacks. */
     uint8 ids[4];    /**< Corresponding first address bytes. */
@@ -199,6 +201,7 @@ const Com_RxTimeoutCallbackType
 
 void setUp(void)
 {
+    TEST_ASSERT_EQUAL_UINT(TP_SIGNAL_COUNT, COM_RX_SIGNAL_COUNT);
     (void)memset(&events, 0, sizeof(events));
     Det_Init(NULL_PTR);
     Det_Start();
