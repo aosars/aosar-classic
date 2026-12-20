@@ -4,7 +4,8 @@ English | [简体中文](com-tp.zh-CN.md) |
 [Configuration](bsw-configuration.md#buffered-tp) |
 [Coverage](bsw-requirements.md#com)
 
-Planned for AUTOSAR CP R26-11. A buffered TP I-PDU uses the
+AUTOSAR CP R26-11. Only the shared types and Com layout checks are in place.
+The following behavior remains planned. A buffered TP I-PDU uses the
 [TP callbacks][api] even for a single frame (SF). Both TP and NORMAL
 use `PduR_ComTransmit`. Only NORMAL uses [pulls](com-trigger-transmit.md).
 

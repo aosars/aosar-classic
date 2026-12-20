@@ -394,6 +394,48 @@ static void test_battery_reception(void)
 #endif /* defined(TEST_HOST_THREE) */
 
 #if defined(TEST_HOST_THREE) && ((COM_META_DATA_SUPPORT) == STD_ON)
+/* TP uses SDU addressing. Reuse the FD layouts without passing their frame
+ * IDs or pull hooks into the transport path. Each attempt has a fresh budget. */
+static void test_tp_frame_bindings(void)
+{
+    uint8 occupied[64];
+    uint8 members[64];
+    Com_LayoutCheckType check = { .Occupied = occupied,
+                                  .Members = members,
+                                  .MaskBytes = sizeof(occupied),
+                                  .TpCapacity = sizeof(occupied) };
+    Com_RxIPduConfigType rx = Com_RxIPdus[ComConf_ComIPdu_ExtWindowIPdu];
+    Com_TxIPduConfigType tx = Com_TxIPdus[ComConf_ComIPdu_FdStreamTx];
+    Com_RxLayoutStateType state = { 0 };
+    boolean assigned[COM_TX_SIGNAL_COUNT] = { FALSE };
+    rx.Layout.Type = COM_TP;
+    tx.Layout.Type = COM_TP;
+    tx.TriggerTransmit = FALSE;
+#if (COM_TX_CALLOUT_COUNT) > 0
+    tx.TriggerTransmitCalloutSlot = 0u;
+#endif /* (COM_TX_CALLOUT_COUNT) > 0 */
+    TEST_ASSERT_FALSE(
+        Com_ValidateRxLayout(&rx, rx.Layout.Length, &state, &check));
+    rx.MetaData = NULL_PTR;
+    state = (Com_RxLayoutStateType){ 0 };
+    check.TpBytes = 0u;
+    TEST_ASSERT_TRUE(
+        Com_ValidateRxLayout(&rx, rx.Layout.Length, &state, &check));
+    check.TpBytes = 0u;
+    TEST_ASSERT_FALSE(Com_ValidateTxLayout(&tx, assigned, &check));
+    tx.MetaData = NULL_PTR;
+    (void)memset(assigned, 0, sizeof(assigned));
+#if (COM_TX_CALLOUT_COUNT) > 0
+    tx.TriggerTransmitCalloutSlot = 1u;
+    check.TpBytes = 0u;
+    TEST_ASSERT_FALSE(Com_ValidateTxLayout(&tx, assigned, &check));
+    tx.TriggerTransmitCalloutSlot = 0u;
+    (void)memset(assigned, 0, sizeof(assigned));
+#endif /* (COM_TX_CALLOUT_COUNT) > 0 */
+    check.TpBytes = 0u;
+    TEST_ASSERT_TRUE(Com_ValidateTxLayout(&tx, assigned, &check));
+}
+
 /* META-02/03. Mutate local copies only. Com slots follow handle order,
  * not CanIf filter order. An absent default differs from a zero ID. */
 static void test_metadata_config(void)
@@ -472,6 +514,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_fd_reception);
     RUN_TEST(test_extended_filters);
 #if (COM_META_DATA_SUPPORT) == STD_ON
+    RUN_TEST(test_tp_frame_bindings);
     RUN_TEST(test_metadata_config);
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
 #endif /* defined(TEST_HOST_THREE) */

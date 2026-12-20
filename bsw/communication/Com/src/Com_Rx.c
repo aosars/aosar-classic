@@ -583,7 +583,8 @@ boolean Com_InitRx(void)
             Com_RxOwners[id] = (PduIdType)i;
 #endif /* COM_RX_NEEDS_OWNERS */
 #if (COM_RX_ARRAY_STORAGE) == STD_ON
-            const uint32 bytes = Com_RxStorageBytes(
+            /* The layout pass checked the full deferred size before narrowing. */
+            const uint32 bytes = (uint32)Com_RxStorageBytes(
                 layout->FirstRef + j, Com_RxIPdus[i].SignalProcessing);
             if (bytes != 0u) {
                 Com_RxSignals[id].Array.Offset = offset;

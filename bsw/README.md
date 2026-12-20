@@ -160,6 +160,12 @@ consumers, signal groups, filters or error policies change.
   the host could break external builds. Host type and constant checks do
   not establish use in a delivered ECU. Review unused names against its
   interface list, excluding private definitions from this exception.
+- **R2.3** — Both host `ComStack_Types.h` files publish `BufReq_ReturnType`,
+  `TpDataStateType` and `RetryInfoType` together for [B18](../docs/bsw-requirements.md#shared-bsw-requirements).
+  Keep the C99 interface stable instead of hiding the types behind a host
+  switch. This exposes names before TP is active. The type checks in
+  `tests/foundation_types.c` verify encodings and layout only. Recheck actual
+  users per ECU when binding TP callbacks.
 - **R8.7, D4.8** — Keep scalar packing internal and expose filter state only
   to its evaluator and owners. Some units see `Can_HwType`, `Can_PduType`,
   `Det_ConfigType` or `Nm_ConfigType` only in prototypes. Accept that shared

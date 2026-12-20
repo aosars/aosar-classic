@@ -32,9 +32,14 @@
 #include "Com_FilterConfig.h" /* IWYU pragma: export */
 #endif                        /* (COM_RX_FILTER) == STD_ON */
 
-#if (COM_RX_CALLOUT_COUNT) > 0
 #include <stdint.h>
 
+/* The Rx array reserves one extra byte even with a zero storage budget. */
+_Static_assert(((uint64)(COM_RX_ARRAY_BYTES) < UINT32_MAX) &&
+                   ((uint64)(COM_RX_ARRAY_BYTES) < SIZE_MAX),
+               "Com Rx array budget must leave room for the sentinel");
+
+#if (COM_RX_CALLOUT_COUNT) > 0
 _Static_assert(((COM_RX_CALLOUT_COUNT) > 0) &&
                    ((COM_RX_CALLOUT_COUNT) <= UINT16_MAX),
                "Invalid Rx callout count");
@@ -102,7 +107,6 @@ typedef enum
 typedef struct
 {
     Com_IPduConfigType Layout; /**< Range in Com_RxSignalRefs. */
-    Com_SignalProcessingType SignalProcessing; /**< Publication timing. */
 #if (COM_META_DATA_SUPPORT) == STD_ON
     const Com_MetaDataConfigType *MetaData; /**< NULL_PTR for fixed IDs. */
 #if (COM_RX_METADATA_DEFERRED_COUNT) > 0
@@ -112,6 +116,7 @@ typedef struct
 #if (COM_RX_CALLOUT_COUNT) > 0
     uint16 CalloutSlot; /**< One-based Com_RxIpduCallouts slot, zero skips. */
 #endif                  /* (COM_RX_CALLOUT_COUNT) > 0 */
+    Com_SignalProcessingType SignalProcessing; /**< Publication timing. */
 } Com_RxIPduConfigType;
 
 #ifndef AOSAR_COUNT_ROWS
@@ -305,7 +310,7 @@ typedef struct
     uint32 FirstTimeoutTicks;       /**< Zero waits for the first reception. */
     uint32 TimeoutTicks;            /**< Ignore FirstTimeoutTicks when zero. */
     Com_RxTimeoutActionType Action; /**< Policy on reception timeout. */
-    uint16 UpdateBitPosition;       /**< Absolute LSB-first bit index. */
+    uint32 UpdateBitPosition;       /**< Absolute LSB-first bit index. */
 #if (COM_RX_TIMEOUT_DEM) == STD_ON
     uint16 TimeoutEvent; /**< COM_E_TIMEOUT event. Zero omits the binding. */
 #endif                   /* (COM_RX_TIMEOUT_DEM) == STD_ON */
@@ -374,9 +379,17 @@ Com_ValidateRxPolicy(Com_SignalIdType id, PduLengthType length, uint8 *occupied)
 
 #ifndef AOSAR_COUNT_ROWS
 #if (COM_RX_SIGNAL_GROUP_COUNT) > 0u
-/** @brief Validate group policies after all member handles are known valid. */
+/**
+ * @brief Validate group policies after all member handles are known valid.
+ * @param[in] ipdu Non-null ECU layout borrowed for this call.
+ * @param[in,out] check Non-null caller-owned pass borrowed for this call.
+ * Reads Occupied and rewrites the first ipdu->Length bytes of Members
+ * for each local group. Both masks must cover the validated layout.
+ * @retval TRUE All group bindings and byte spans are valid.
+ * @retval FALSE Invalid layout or mask. Discard the scratch contents.
+ */
 static inline boolean Com_ValidateRxMembers(const Com_IPduConfigType *ipdu,
-                                            const uint8 *occupied)
+                                            const Com_LayoutCheckType *check)
 {
     if (!Com_ValidateSignalGroups(Com_RxSignalGroups, COM_RX_SIGNAL_GROUP_COUNT,
                                   COM_RX_SIGNAL_COUNT, ipdu)) {
@@ -394,7 +407,10 @@ static inline boolean Com_ValidateRxMembers(const Com_IPduConfigType *ipdu,
 #if ((COM_RX_DM) == STD_ON) || ((COM_RX_INVALID) == STD_ON)
         const Com_SignalIdType first = Com_RxSignalRefs[group->FirstRef];
 #endif /* ((COM_RX_DM) == STD_ON) || ((COM_RX_INVALID) == STD_ON) */
-        uint8 bits[COM_MAX_IPDU_LENGTH] = { 0u };
+        if (!Com_ResetMemberMask(check, ipdu->Length)) {
+            return FALSE;
+        }
+        uint8 *bits = check->Members;
         for (uint32 j = 0u; j < group->SignalCount; ++j) {
             const Com_SignalIdType id = Com_RxSignalRefs[group->FirstRef + j];
             if (group->ArrayLength != 0u) {
@@ -444,7 +460,7 @@ static inline boolean Com_ValidateRxMembers(const Com_IPduConfigType *ipdu,
 #endif /* (COM_RX_ACK_CALLBACK_COUNT) > 0u */
         }
         if (!Com_ValidateArrayLayout(group, (g + 1u) <= (COM_RX_SHADOW_COUNT),
-                                     bits, occupied, ipdu->Length)) {
+                                     bits, check->Occupied, ipdu->Length)) {
             return FALSE;
         }
     }
@@ -460,11 +476,19 @@ typedef struct
     uint32 ArrayBytes;         /**< Bytes reserved by validated signals. */
 } Com_RxLayoutStateType;
 
-/** @brief Charge one serialized span to its first reference, twice if deferred. */
-static inline uint32 Com_RxStorageBytes(uint32 ref,
+/**
+ * @brief Charge one serialized span to its first reference, twice if deferred.
+ * @param[in] ref Valid index into the ECU-owned receive reference list.
+ * @param[in] processing Publication policy for the owning I-PDU.
+ * @return Bytes required before checking the 32-bit storage budget.
+ */
+static inline uint64 Com_RxStorageBytes(uint32 ref,
                                         Com_SignalProcessingType processing)
 {
-    const uint8 copies = (processing == COM_DEFERRED) ? 2u : 1u;
+    uint64 copies = 1u;
+    if (processing == COM_DEFERRED) {
+        copies = 2u;
+    }
 #if (COM_RX_SIGNAL_GROUP_COUNT) > 0u
     const uint16 index =
         Com_GroupForRef(Com_RxSignalGroups, COM_RX_SIGNAL_GROUP_COUNT, ref);
@@ -482,17 +506,21 @@ static inline uint32 Com_RxStorageBytes(uint32 ref,
 
 /**
  * @brief Validate one signal list and mark the handles it owns.
- * @param[in] config Non-null receive list from the selected configuration.
- * @param[in] length Available bytes at startup or the route minimum at build.
- * @param[in,out] state Zeroed once before validating all receive I-PDUs.
- * @return FALSE on the first invalid mapping. Discard the state on failure.
+ * @param[in] config Non-null ECU receive list borrowed for this call.
+ * @param[in] length NORMAL route minimum in bytes, ignored for TP.
+ * @param[in,out] state Non-null caller-owned state, zeroed once per Rx pass.
+ * @param[in,out] check Non-null Rx masks and budget borrowed for this call.
+ * @retval TRUE Valid layout and capacity.
+ * @retval FALSE Invalid mapping. Discard both pass states.
+ * @see SWS_Com_00574, SWS_Com_00575, SWS_Com_00794
  */
-static inline boolean Com_ValidateRxIPdu(const Com_RxIPduConfigType *config,
-                                         PduLengthType length,
-                                         Com_RxLayoutStateType *state)
+static inline boolean Com_ValidateRxLayout(const Com_RxIPduConfigType *config,
+                                           PduLengthType length,
+                                           Com_RxLayoutStateType *state,
+                                           Com_LayoutCheckType *check)
 {
     const Com_IPduConfigType *ipdu = &config->Layout;
-    uint8 occupied[COM_MAX_IPDU_LENGTH] = { 0u };
+    uint8 *occupied = check->Occupied;
     boolean hasDynamic = FALSE;
 #if (COM_RX_DM) == STD_ON
     boolean monitored = FALSE;
@@ -503,15 +531,28 @@ static inline boolean Com_ValidateRxIPdu(const Com_RxIPduConfigType *config,
         return FALSE;
     }
 #endif /* (COM_RX_CALLOUT_COUNT) > 0 */
+    if (!Com_ReserveIPdu(ipdu, check)) {
+        return FALSE;
+    }
+#if (COM_META_DATA_SUPPORT) == STD_ON
+    /* The current CAN_ID_32 item describes a frame, not a TP address. */
+    if ((ipdu->Type == COM_TP) && (config->MetaData != NULL_PTR)) {
+        return FALSE;
+    }
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
     if (((config->SignalProcessing != COM_IMMEDIATE) &&
          (config->SignalProcessing != COM_DEFERRED)) ||
-        (ipdu->Length == 0u) || (ipdu->Length > COM_MAX_IPDU_LENGTH) ||
         (ipdu->SignalCount == 0u) || (ipdu->FirstRef >= Com_RxSignalCount) ||
         (ipdu->SignalCount > (Com_RxSignalCount - ipdu->FirstRef))) {
         return FALSE;
     }
 
-    const PduLengthType limit = (length < ipdu->Length) ? length : ipdu->Length;
+    /* Only NORMAL fields must fit the shortest frame. A complete TP SDU
+     * may end before a configured field or the dynamic tail. */
+    const PduLengthType limit =
+        ((ipdu->Type == COM_NORMAL) && (length < ipdu->Length)) ? length
+                                                                : ipdu->Length;
+    const uint32 capacity = COM_RX_ARRAY_BYTES;
 
     for (uint32 i = 0u; i < ipdu->SignalCount; ++i) {
         const Com_SignalIdType id = Com_RxSignalRefs[ipdu->FirstRef + i];
@@ -547,16 +588,18 @@ static inline boolean Com_ValidateRxIPdu(const Com_RxIPduConfigType *config,
             return FALSE;
         }
 #endif /* (COM_RX_ACK_CALLBACK_COUNT) > 0u */
-        const uint32 bytes =
+        /* One validated offset plus at most two 32-bit spans fits uint64. */
+        const uint64 total =
+            state->ArrayBytes +
             Com_RxStorageBytes(ipdu->FirstRef + i, config->SignalProcessing);
-        if (bytes > ((COM_RX_ARRAY_BYTES)-state->ArrayBytes)) {
+        if (total > capacity) {
             return FALSE;
         }
-        state->ArrayBytes += bytes;
+        state->ArrayBytes = (uint32)total;
         state->Assigned[id] = TRUE;
     }
 #if (COM_RX_SIGNAL_GROUP_COUNT) > 0u
-    if (!Com_ValidateRxMembers(ipdu, occupied)) {
+    if (!Com_ValidateRxMembers(ipdu, check)) {
         return FALSE;
     }
 #endif /* (COM_RX_SIGNAL_GROUP_COUNT) > 0u */
@@ -566,6 +609,32 @@ static inline boolean Com_ValidateRxIPdu(const Com_RxIPduConfigType *config,
     }
 #endif /* (COM_RX_DM) == STD_ON */
     return TRUE;
+}
+
+/**
+ * @brief Check a NORMAL route without allocating or enabling TP storage.
+ * @param[in] config Non-null ECU entry borrowed for this call.
+ * @param[in] length Available payload in bytes.
+ * @param[in,out] state Caller-owned receive pass, zeroed once per ECU.
+ * @retval TRUE Valid NORMAL layout.
+ * @retval FALSE Invalid route. Discard the pass.
+ */
+static inline boolean Com_ValidateRxIPdu(const Com_RxIPduConfigType *config,
+                                         PduLengthType length,
+                                         Com_RxLayoutStateType *state)
+{
+    uint8 occupied[COM_MAX_IPDU_LENGTH];
+#if (COM_RX_SIGNAL_GROUP_COUNT) > 0u
+    uint8 members[COM_MAX_IPDU_LENGTH];
+#endif /* (COM_RX_SIGNAL_GROUP_COUNT) > 0u */
+    Com_LayoutCheckType check = {
+        .Occupied = occupied,
+        .MaskBytes = sizeof(occupied),
+#if (COM_RX_SIGNAL_GROUP_COUNT) > 0u
+        .Members = members,
+#endif /* (COM_RX_SIGNAL_GROUP_COUNT) > 0u */
+    };
+    return Com_ValidateRxLayout(config, length, state, &check);
 }
 #endif /* !defined(AOSAR_COUNT_ROWS) */
 #endif /* COM_RX_CONFIG_H */

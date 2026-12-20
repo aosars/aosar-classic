@@ -88,8 +88,8 @@ direct pulls and their interactions on the host (CAL-01–24).
 Classical CAN and CAN FD paths through CanIf, LSduR, PduR and Com
 (PULL-01–24).
 
-Next, validate [buffered TP](com-tp.md#acceptance-contract) in stages.
-Start with types and configuration, then Com Rx, Tx and PduR singlecast
+[Buffered TP](com-tp.md#acceptance-contract) has shared types and Com
+layout checks. Next, validate Com Rx, Tx and PduR singlecast
 using a TP stub (TP-01–32). Integrate CanTp through LSduR for Classical
 CAN and CAN FD (TP-33–36), first with fixed addresses, then generic
 connections. Large Data Path and TP gateways remain separate.

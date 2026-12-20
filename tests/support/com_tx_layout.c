@@ -16,7 +16,7 @@ static const Com_TxModeConfigType silent = { .Mode = COM_NONE };
 
 const Com_TxIPduConfigType Com_TxIPdus[COM_TX_IPDU_COUNT] = {
     {
-        .Layout = { 2u, 0u, 2u },
+        .Layout = { 2u, 0u, 2u, COM_NORMAL },
         .PduRId = 0u,
         .ModeTrue = { .Mode = COM_NONE },
         .ClearUpdateBit = COM_CLEAR_ON_TRIGGER_TRANSMIT,
@@ -24,7 +24,7 @@ const Com_TxIPduConfigType Com_TxIPdus[COM_TX_IPDU_COUNT] = {
         .TimeoutTicks = 3u,
     },
     {
-        .Layout = { 2u, 2u, 2u },
+        .Layout = { 2u, 2u, 2u, COM_NORMAL },
         .PduRId = 1u,
         .ModeFalse = &silent,
         .FirstTimeoutTicks = 1u,

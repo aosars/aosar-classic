@@ -79,6 +79,9 @@ Windows x64 与 Linux x86-64 采用 `CPU_TYPE_64`、`LSB_FIRST`（寄存器第 0
   相关条款见 `SWS_COMTYPE_00008`、`SWS_Comtype_00010`。
 - `PduInfoType`　按顺序保留 `SduDataPtr`（`uint8*`）、`MetaDataPtr`（`uint8*`）、
   `SduLength`（`PduLengthType`）。长度仅计载荷。相关条款见 `SWS_COMTYPE_00011`。
+- `BufReq_ReturnType` 表示 TP 缓冲区请求结果。`RetryInfoType` 包含 `TpDataStateType`
+  和 `PduLengthType`，后者在 `TP_DATARETRY` 时表示回退的字节数。见
+  [B18](bsw-requirements.zh-CN.md#跨模块要求)。
 
 句柄值与表项数量分开校验。以 16 位句柄为例，若全部编号可用，最大编号 65535 对应 65536 项，数量本身已超出
 `uint16`。生成器先核对模块上限、保留值、计数类型和目标容量，再做窄化转换。公共层不统一预留 `0xFFFF`。

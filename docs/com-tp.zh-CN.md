@@ -4,7 +4,8 @@
 [配置](bsw-configuration.zh-CN.md#缓冲式-tp) |
 [需求覆盖](bsw-requirements.zh-CN.md#com)
 
-本设计待实现，依据 AUTOSAR CP R26-11。缓冲式 TP I-PDU 即使只需单帧（SF），也走
+依据 AUTOSAR CP R26-11。已实现公共类型和 Com 布局校验，以下运行行为待实现。
+缓冲式 TP I-PDU 即使只需单帧（SF），也走
 [TP 回调][api]。TP 和 NORMAL 共用 `PduR_ComTransmit`，仅 NORMAL 支持
 [按需取数](com-trigger-transmit.zh-CN.md)。
 

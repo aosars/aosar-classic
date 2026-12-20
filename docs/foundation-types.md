@@ -102,6 +102,9 @@ change them.
 - `PduInfoType` — Retain `SduDataPtr` (`uint8*`), `MetaDataPtr` (`uint8*`) and
   `SduLength` (`PduLengthType`) in that order. The length counts payload bytes
   only. See `SWS_COMTYPE_00011`.
+- `BufReq_ReturnType` reports TP buffer availability. `RetryInfoType` pairs
+  `TpDataStateType` with a `PduLengthType` rewind distance in bytes for
+  `TP_DATARETRY`. See [B18](bsw-requirements.md#shared-bsw-requirements).
 
 Validate handle values and table counts separately. If all 16-bit IDs are
 available, the last ID is 65535 but the table contains 65536 entries. That count
