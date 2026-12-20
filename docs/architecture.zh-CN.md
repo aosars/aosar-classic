@@ -63,8 +63,9 @@ Com 按立即或延迟处理方式发布 ID，并在刷新影子组时同步保�
 
 [缓冲式 TP](com-tp.zh-CN.md) 由 Com 隔离各接收会话、已发布值和待发布值。
 每个在途发送 SDU 独占一份快照。PduR 在 Com 和 CanTp 替身之间转发提交、取数、取消和最终结果。
-后续由 CanTp 负责分段和重组，经 LSduR 和 CanIf 收发数据帧和流控帧。
-帧结果返回 CanTp，Com 每次受理的传输只接收一次最终结果。
+后续由 [CanTp](cantp.zh-CN.md) 管理 N-SDU 会话，负责分段与重组。
+LSduR 在 CanTp 和 CanIf 间路由数据帧和反向流控帧，帧确认仅交给 CanTp。
+正常运行期间，PduR 向 Com 转发一次整包结束结果。
 
 ### 网络管理
 

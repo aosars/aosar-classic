@@ -14,7 +14,7 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1008 distinct entries cover 222 service, callback and scheduler definitions
+The 1144 distinct entries cover 232 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
 The 125 bindings count each definition once, even with several instances.
@@ -24,7 +24,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Com | 360 | 58 | 45 | 310 | 24 | 0 | 23 | 0 | 3 |
 | PduR | 85 | 16 | 8 | 40 | 2 | 0 | 40 | 0 | 3 |
-| CanTp | 37 | 0 | 0 | 0 | 0 | 0 | 37 | 0 | 0 |
+| CanTp | 169 | 10 | 0 | 0 | 0 | 0 | 169 | 0 | 0 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
 | CanIf | 157 | 72 | 16 | 81 | 13 | 0 | 57 | 1 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
@@ -33,8 +33,8 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
-| Shared | 83 | 0 | 0 | 53 | 22 | 0 | 6 | 2 | 0 |
-| Total | 1008 | 222 | 125 | 632 | 122 | 0 | 227 | 11 | 16 |
+| Shared | 87 | 0 | 0 | 53 | 22 | 0 | 10 | 2 | 0 |
+| Total | 1144 | 232 | 125 | 632 | 122 | 0 | 363 | 11 | 16 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -160,13 +160,14 @@ partial configuration evidence for TP-01 and TP-03. Separate ECUs cover
 [transmission through PduR](../tests/unit/Com/tptx/test_tp_tx.c) with DET
 on and off. TP stop notifications cover triggered signals only (00479).
 
-- TP-01–04 map to B18, C13, C21 and P08. TP-03 checks fixed layouts
+- TP-01–04 map to B18, B19, C13, C21 and P08. TP-03 checks fixed layouts
   (CONSTR_00754).
 - TP-05–16 map to C05–06, C13–16, C18 and C21. TP-10 checks 00574,
   00575 and 00794. TP-14 checks 00301, 00882 and 00883.
 - TP-17–32 map to C07–16, C18, C20–21 and P08–09. TP-30/31 verify
-  C11 (00708) and P09 (00710, 00722, 00700) with a stub. Recheck T01
-  (00255, 00256) with CanTp.
+  C11 (00708) and P09 (00710, 00722, 00700) with a stub. Inject refusal
+  for TP-30. TP-31 covers active cancellation (T01, 00274, 00243, 00255,
+  00256).
 
 ## PduR
 
@@ -204,14 +205,19 @@ maps, segment requests, cancellation and final confirmation.
 
 | Group | State | Example clause | Scope |
 | --- | --- | --- | --- |
-| T01 | G | [SWS_CanTp_00086][T01] | Com transport binding |
+| T01 | G | [SWS_CanTp_00208][T01] | Interfaces and lifecycle |
+| T02 | G | [SWS_CanTp_00079][T02] | Reception and flow control |
+| T03 | G | [SWS_CanTp_00086][T03] | Transmission and channels |
+| T04 | G | [SWS_CanTp_00351][T04] | Frame layout and addressing |
+| T05 | G | [SWS_CanTp_00164][T05] | Protocol timing |
+| T06 | G | [SWS_CanTp_00352][T06] | Diagnostics |
 
-[TP-33–36](com-tp.md#acceptance-contract) link P08, T01 and LSduR frame
-routing. Distinguish TP-33 frame handling (00124, 00337, 00084) from
-TP-07 at Com. TP-36 checks address direction (00332–00336) and recovery
-or timeout after BUSY (00184, 00089, 00280).
-T01 samples session, addressing and frame requirements. The
-CanTp interface inventory is pending.
+[TP-33–36](cantp.md#acceptance-contract) are planned. TP-33 covers T02,
+TP-34/35 cover T04 and TP-36 joins T01–06, B19, P08–09 and L02–04.
+T01 includes all ten interfaces in §8.3. Behavior and ECUC rows are
+selective. TP-36 checks WAIT confirmation (00341, ECUC_CanTp_00245) and
+shared routes (00248, 00094). Com peers prove neither standard addressing
+nor frame handling.
 
 ## LSduR
 
@@ -414,6 +420,7 @@ separately. O01 checks rejoining on a peer Alive before any local restart.
 | B16 | H | [SWS_COMTYPE_00011][B16] | PDU descriptor |
 | B17 | H | [SWS_Can_00504][B17] | CAN driver pulls |
 | B18 | H | [SWS_COMTYPE_00012][B18] | TP buffer types |
+| B19 | G | [ECUC_EcuC_00076][B19] | TP metadata layout |
 
 Shared checks include [BSW General][general]. B01 has compile and
 link evidence from the [external consumer][ex] for the exercised interfaces.
@@ -494,7 +501,13 @@ tables. They do not validate object-only reconfiguration.
 [C19]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=75
 [C20]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=88
 [C21]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=161
-[T01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=32
+[T01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=50
+[T02]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=27
+[T03]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=32
+[T04]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=42
+[T05]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=57
+[T06]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=45
+[B19]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_ECUConfiguration.pdf#page=194
 [B18]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CommunicationStackTypes.pdf#page=17
 [P01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=74
 [P02]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=79

@@ -1,0 +1,134 @@
+# CanTp 分段收发与流控
+
+[English](cantp.md) | 简体中文 |
+[配置](bsw-configuration.zh-CN.md#cantp) |
+[需求覆盖](bsw-requirements.zh-CN.md#cantp)
+
+依据 AUTOSAR CP R26-11，待实现。[Com TP](com-tp.zh-CN.md) 目前使用替身。
+[CanTp][sws] 遵循 ISO 15765-2，规范明确排除的要求除外（00033）。
+
+## 路由与所有权
+
+- PduR 将一个 N-SDU 路由到一个上层模块。转发[五个 TP 回调][com]时使用被调方句柄，
+  透传长度、容量和结果。Com 持有接收缓冲区和发送快照，路由层和 CanTp 不再缓存整包。
+  单帧也走 TP 回调，禁止逐帧调用 Com_TriggerTransmit。
+- [LSduR][ls] 在 CanTp 和 CanIf 之间路由数据帧与反向流控帧（FC）。
+  `LSduR_CanTpTransmit` 返回 CanIf 的结果。`CanTp_RxIndication` 和
+  `CanTp_TxConfirmation` 逐帧处理。外调前预留帧并退出 SchM 独占区，返回后复核归属。
+  同步确认不得重复推进状态或递归发完剩余帧。
+- 每通道独立维护收发状态。拒绝重复提交在途 N-SDU。关闭待发队列时拒绝向忙通道提交。
+  共享发送 N-PDU 按确认串行复用，N_As 超时后也要等原确认（00075、00248）。
+  迟到确认只释放旧帧。关停前排空会话，Shutdown 关闭连接且不通知 Com（00200、00202）。
+
+## 接收
+
+RX_DL 取首帧实际 CAN 数据长度，最小为 8。复制前检查寻址、协议控制信息（PCI）、
+长度和填充。[StartOfReception][rx] 提供单帧或首帧（SF/FF）的载荷预览及地址。
+每段载荷仅通过 CopyRxData 复制一次，排除地址、PCI 和填充。
+
+- NOT_OK 时不发 FC。OVFL 时仅 FF 回复 FC(OVFLW)。两种拒绝均不启动上层会话。
+  已受理却容不下首段时，以失败结束。
+- 容得下下一块才发 FC(CTS)。一次接收内保持 BS 和 STmin 一致。
+  BS 只计连续帧（CF），零表示放行全部剩余 CF。复制前检查序号，仅在还有数据时继续流控。
+- 每次受理的接收只结束一次。复制失败、序号错误、FC 发送失败或最终超时均返回 E_NOT_OK。
+  仅完整接收成功才刷新 Com 共享接收监控。沿用[无效处理、延迟发布和更新位规则](com-tp.zh-CN.md#接收)。
+
+## 发送
+
+受理时保存长度并复制配置的地址。每个 SF、FF、CF 均通过 [CopyTxData][tx] 取数，
+重传指针为空。BUSY 在 N_Cs 内重试。复制出错、受理后下层拒绝、帧确认失败、溢出或
+非法流控状态均终止发送并报告失败。只处理正在等待的 FC。CTS 放行下一块，WAIT 重启 N_Bs 且不发数据。
+遵守 BS 和相邻 CF 的最小间隔 STmin。
+
+仅 SF 或最后一个 CF 成功才完成整包。中间确认不得清除 Com 更新位、重载 MDT 或抵扣
+N-Times。Com Retry 只处理请求被立即拒绝的情况。WAIT 和 BUSY 期间保持
+[快照和原截止时间][dm]。取消成功产生一次失败确认，允许同步返回。
+启用 CanTpTc 时取消在途传输（00243）。对空闲句柄请求取消返回 E_NOT_OK（00254）。
+SF 接收中或末 CF 已启动 N_Cr 时拒绝取消接收。取消成功则失败指示一次（00262、00263）。
+
+## 计时与诊断
+
+`CanTp_MainFunction` 处理六类期限和 STmin（00164）。协议计时与 Com 监控独立验证。
+
+| 计时器 | 启动或重启 | 到期 |
+| --- | --- | --- |
+| N_As | 提交 SF、FF 或 CF | 发送失败，保留帧句柄 |
+| N_Ar | 提交 FC | 活动接收失败 |
+| N_Bs | FF 或非末块确认、收到 WAIT | 发送失败 |
+| N_Br | FF、非末块结束或 WAIT 确认 | WAIT 或中止 |
+| N_Cs | 每段首次取数前 | 仍 BUSY 则发送失败 |
+| N_Cr | CTS 确认或块内收到非末 CF | 接收失败 |
+
+在 FF 或非末块结束时，调用上层前启动 [N_Br][br]。每拍用零长度和空数据指针查询容量。
+足够即发 CTS。到期仍不足则发 WAIT，若再发将超过 WFTmax 则中止。
+WAIT 在途时由 N_Ar 监控，禁止再发 FC。WAIT 成功确认后开始下一轮 N_Br（00311、00341）。
+同一段的 BUSY 重试不延长 N_Cs。
+
+[CanTpNbr][nbr] 是 N_Br 与 N_Ar 的合计预算。计入调度抖动后应满足
+N_Br + N_Ar < 0.9 × N_Bs 和 N_Cs + N_As < 0.9 × N_Cr。
+
+[00352 错误表和 00361～00370][errors] 规定的运行时报告在关闭开发错误检查后仍保留。
+00229 对超时中止的分类措辞与表格不一致，项目按表将 RX_COM 和 TX_COM 作为运行时错误。
+其他协议错误导致中止时报告 CANTP_E_COM（00229）。分别核对诊断和单次结束通知。
+
+## 验收契约
+
+使用模拟 CAN 双向验证，覆盖 DET 开关两侧。检查总线字节、回调顺序和次数、诊断、
+拒绝时输出不变及后续恢复。默认物理通信、普通寻址，帧数不计 FC。主机结果不证明 MCU 时序。
+
+### TP-33 经典 CAN
+
+- 7、8、13、14 字节分别使用 SF、6+2、6+7、6+7+1。验证 12 字节定长数组和
+  CF 序号从 15 回绕到 0。功能寻址只允许 SF，拒绝多帧请求及 FF，报告 INVALID_TATYPE。
+- 验证两种缓冲区拒绝及首段容量不足。接收中收到无帧元数据且 N_AI 相同的新 SF/FF，
+  先失败结束旧会话再重启。N_AI 不同或新帧带元数据时忽略（[00124、00337][restart]）。
+  TP-07 单独验证 Com 层重复申请。
+
+### TP-34 CAN FD
+
+TX_DL 为 64 时，用 7、8 字节验证两种 SF 编码。62、63、64、125、126、520 字节
+分别用 1、2、2、2、3、9 帧。两字节 PCI 的 FF 承载 62 字节，满 CF 承载 63 字节。
+覆盖 TX_DL 取 8、12、16、20、24、32、48、64，帧内地址字节及足够容量下的
+[4095、4096 字节 FF 头切换][pci]。复制前拒绝非法 PCI 及长度不符的非末 CF。
+
+### TP-35 填充
+
+TX_DL 为 64 时发送 72 字节。末 CF 含 PCI、十字节数据和一个配置的非零填充字节。
+**进入 CanIf 前**检查长度 12，总线检查 DLC 9，Com 只收到 72 字节。关闭可选填充也要
+覆盖各 FD 长度的[向上取整][pad]。开启填充时，短 SF、末 CF 和 FC 应补至八字节，
+收到不足八字节的对应帧时报告 PADDING。短 SF 不开会话，短末 CF 立即失败结束接收，
+等待中的短 FC 立即失败结束发送，均只结束一次（00345、00346、00349）。
+
+### TP-36 流控与恢复
+
+- 覆盖 CTS、WAIT、OVFLW、非法及非预期 FC，BS 取 0、1、2、255，含末帧恰好结束一块。
+  用可控时钟从前一 CF 完成起测 STmin，覆盖 0、1、127 ms 和 100、900 µs。
+  注入 CF 丢失、重复及乱序。
+- 分别验证六个计时器到期前和到期时的行为。用替身模拟 BUSY 后恢复或超时、
+  够收 FF 却不够收下一块。核对查询和 WAIT 次数，含 WFTmax 为零。
+  延迟 WAIT 确认，期间恢复容量也不得提前发 CTS。若容量仍不足，从确认时刻核对下一次 WAIT。
+  让 LSduR 拒绝发送 FC。N_As 到期后验证帧句柄直到旧确认到达才可复用。
+- 覆盖全部[地址布局](bsw-configuration.zh-CN.md#cantp)。Normal Fixed 和 Mixed 29
+  使用不同的 A、B 地址，数据 A → B，FC B → A。地址不符的 CF 或 FC 不得推进会话。
+  双向逐字节核对元数据，Mixed 29 第五字节取非零值。拒绝截短布局及超出帧编码范围的地址。
+- 交错使用共享发送帧的通道。同一接收帧句柄允许不同的 Extended 地址。
+  拒绝有歧义的 FC 映射，以及无元数据的 Normal 接收帧跨通道共享。
+- 接入 CanTp 后重验 TP-23～29、TP-31、32，覆盖同步确认、停组重启和 Bus-off。
+  TP-30 在路由边界注入取消拒绝，验证 Com 仍锁定快照。真实 CanTp 路由启用取消且会话
+  在途时应收到一次失败确认。核对空闲取消、接收取消边界和 Shutdown 静默清理。
+  经典 CAN 和 CAN FD 各用 11 位及 29 位 ID 复验 SF 和 FF。
+
+[sws]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=22
+[com]: com-tp.zh-CN.md#路由与所有权
+[ls]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=24
+[rx]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=27
+[tx]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=32
+[dm]: com-tp.zh-CN.md#监控与停组
+[nbr]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=89
+[br]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=30
+[errors]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=45
+[restart]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=41
+[pci]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=28
+[pad]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=42
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->

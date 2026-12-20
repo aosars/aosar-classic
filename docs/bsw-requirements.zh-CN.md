@@ -12,7 +12,7 @@ CAN 驱动为模拟实现，尚无 MCU、OS 或并发环境的验证结论。
 
 ## 矩阵读法
 
-1008 个独立条目涵盖 222 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
+1144 个独立条目涵盖 232 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
 ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。125 个主机绑定按定义去重，
 多个实例只计一次。这些数量不能换算为合规率。未列出的条款仍待评审。
 
@@ -20,7 +20,7 @@ ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调�
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Com | 360 | 58 | 45 | 310 | 24 | 0 | 23 | 0 | 3 |
 | PduR | 85 | 16 | 8 | 40 | 2 | 0 | 40 | 0 | 3 |
-| CanTp | 37 | 0 | 0 | 0 | 0 | 0 | 37 | 0 | 0 |
+| CanTp | 169 | 10 | 0 | 0 | 0 | 0 | 169 | 0 | 0 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
 | CanIf | 157 | 72 | 16 | 81 | 13 | 0 | 57 | 1 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
@@ -29,8 +29,8 @@ ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调�
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
-| 跨模块 | 83 | 0 | 0 | 53 | 22 | 0 | 6 | 2 | 0 |
-| 合计 | 1008 | 222 | 125 | 632 | 122 | 0 | 227 | 11 | 16 |
+| 跨模块 | 87 | 0 | 0 | 53 | 22 | 0 | 10 | 2 | 0 |
+| 合计 | 1144 | 232 | 125 | 632 | 122 | 0 | 363 | 11 | 16 |
 
 核查 MISRA C:2025 D3.1 时，按条目查组、实现和测试，反向按源码路径筛选，
 对照契约确认具体行为。变更评审还应覆盖辅助函数和被裁剪的路径。
@@ -134,11 +134,12 @@ CAL-23 核对首次提交（主机约定）和重试（00773）前的跨 I-PDU �
 独立 ECU 分别验证 DET 开关两侧的 [Com 接收](../tests/unit/Com/test_com_tp.c)和
 [经 PduR 发送](../tests/unit/Com/tptx/test_tp_tx.c)。TP 停组错误通知仅覆盖触发型信号（00479）。
 
-- TP-01～04 关联 B18、C13、C21 和 P08，TP-03 核对定长配置（CONSTR_00754）。
+- TP-01～04 关联 B18、B19、C13、C21 和 P08，TP-03 核对定长配置（CONSTR_00754）。
 - TP-05～16 关联 C05～06、C13～16、C18 和 C21。TP-10 核对 00574、00575、00794，
   TP-14 核对 00301、00882、00883。
 - TP-17～32 关联 C07～16、C18、C20～21 和 P08～09。TP-30、31 用替身验证
-  C11 的 00708 和 P09 的 00710、00722、00700。接入 CanTp 后复核 T01 的 00255、00256。
+  C11 的 00708 和 P09 的 00710、00722、00700。TP-30 注入拒绝。
+  TP-31 核对在途取消（T01，00274、00243、00255、00256）。
 
 ## PduR
 
@@ -172,12 +173,17 @@ TP 发送使用单播。替身验证独立句柄映射、分段取数、取消�
 
 | 组 | 状态 | 代表条款 | 评审范围 |
 | --- | --- | --- | --- |
-| T01 | G | [SWS_CanTp_00086][T01] | Com 传输层绑定 |
+| T01 | G | [SWS_CanTp_00208][T01] | 接口与生命周期 |
+| T02 | G | [SWS_CanTp_00079][T02] | 接收与流控 |
+| T03 | G | [SWS_CanTp_00086][T03] | 发送与通道 |
+| T04 | G | [SWS_CanTp_00351][T04] | 帧布局与寻址 |
+| T05 | G | [SWS_CanTp_00164][T05] | 协议计时 |
+| T06 | G | [SWS_CanTp_00352][T06] | 诊断 |
 
-[TP-33～36](com-tp.zh-CN.md#验收契约)联合验证 P08、T01 和 LSduR 帧路由。
-TP-33 的首帧处理（00124、00337、00084）与 TP-07 的 Com 重复申请分开验证。
-TP-36 核对地址方向（00332～00336）和 BUSY 后恢复或超时（00184、00089、00280）。
-T01 仅选取会话、地址和帧处理条款，尚未清点 CanTp 接口。
+[TP-33～36](cantp.zh-CN.md#验收契约)待验证。TP-33 覆盖 T02，TP-34、35 覆盖 T04，
+TP-36 联合验证 T01～06、B19、P08～09 和 L02～04。T01 含第 8.3 节的十个接口，
+行为与 ECUC 条目为选摘。TP-36 核对 WAIT 确认（00341、ECUC_CanTp_00245）和
+共享路由（00248、00094）。Com 替身未验证标准地址布局和帧处理。
 
 ## LSduR
 
@@ -357,6 +363,7 @@ O01 验证本地重启前收到对端 Alive 即可重新入环。
 | B16 | H | [SWS_COMTYPE_00011][B16] | PDU 描述符 |
 | B17 | H | [SWS_Can_00504][B17] | CAN 驱动取数 |
 | B18 | H | [SWS_COMTYPE_00012][B18] | TP 缓冲区类型 |
+| B19 | G | [ECUC_EcuC_00076][B19] | TP 元数据布局 |
 
 [BSW General][general] 用于跨模块检查。B01 的[外部调用方][ex]提供了所用接口的
 编译和链接证据。编译器告警和 [clang-tidy](../.clang-tidy) 仅覆盖部分 MISRA C:2025 要求。
@@ -429,7 +436,13 @@ B09 分别评估预编译表替换、工具配置、链接时和构建后变体�
 [C19]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=75
 [C20]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=88
 [C21]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=161
-[T01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=32
+[T01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=50
+[T02]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=27
+[T03]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=32
+[T04]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=42
+[T05]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=57
+[T06]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=45
+[B19]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_ECUConfiguration.pdf#page=194
 [B18]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CommunicationStackTypes.pdf#page=17
 [P01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=74
 [P02]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=79
