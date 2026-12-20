@@ -124,7 +124,7 @@ static void Com_ApplyTxMode(PduIdType id, const Com_TxModeConfigType *mode,
     Com_TxBufferType *buffer = &Com_TxBuffers[id];
     buffer->Mode = mode;
     buffer->Sequence = (Com_TxSequenceType){ 0 };
-    /* A timeout callback can change modes after the snapshot was taken.
+    /* A timeout callback can change modes after request selection.
      * Initialization and the last group stop already clear both masks. */
     buffer->ScheduledRequests &= COM_TX_KEEP_ON_SWITCH;
     buffer->PendingRequests &= COM_TX_KEEP_ON_SWITCH;

@@ -800,26 +800,12 @@ static Com_TxRequestType Com_RetrySource(Com_TxRequestType requests)
 }
 #endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
 
-/* Sample the persistent ID, length and payload together under TxIPdu.
- * A temporary ID was frozen when this tick selected the explicit request. */
-static void Com_SnapshotTx(Com_TxDispatchType *entry)
-{
-    const Com_ImageType *image = &Com_TxBuffers[entry->Id].Image;
-    entry->Image.Length = image->Length;
-    Com_CopyArray(entry->Image.Data, image->Data, image->Length);
-#if COM_HAS_TX_METADATA
-    const Com_MetaDataConfigType *item = Com_TxIPdus[entry->Id].MetaData;
-    if ((item != NULL_PTR) && !Com_TxMetaData[item->Slot].Frozen) {
-        Com_TxMetaData[item->Slot].Scheduled = Com_TxIds[item->Slot];
-    }
-#endif /* COM_HAS_TX_METADATA */
-}
-
 /**
- * @brief Commit an eligible snapshot before calling the synchronous route.
+ * @brief Sample an eligible I-PDU before its dispatch hook and route.
  * @param[in,out] entry Non-null batch entry owned by the serial Tx tick.
  *                     Its image is borrowed only through route return.
- * @see SWS_Com_00698, SWS_Com_00828, SWS_Com_00062, SWS_Com_00719
+ * @see SWS_Com_00832, SWS_Com_00887, SWS_Com_00773, SWS_Com_00719
+ * @see SWS_Com_00698, SWS_Com_00828, SWS_Com_00062
  * @see SWS_Com_00305, SWS_Com_00494
  */
 static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
@@ -834,16 +820,19 @@ static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
         SchM_Exit_Com_TxIPdu();
         return;
     }
-#if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
-    if ((buffer->ScheduledRequests & COM_TX_RETRIES) != 0u) {
-        /* Earlier hooks may have committed a new length, payload or ID. */
-        Com_SnapshotTx(entry);
-    }
-#endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
+    /* Notifications and earlier hooks may have committed new data. Sample
+     * length, bytes and ID together before releasing TxIPdu on any attempt.
+     * Only the temporary ID selected for this request takes precedence. */
+    entry->Image.Length = buffer->Image.Length;
+    Com_CopyArray(entry->Image.Data, buffer->Image.Data, entry->Image.Length);
     uint8 *metaData = NULL_PTR;
 #if COM_HAS_TX_METADATA
     if (ipdu->MetaData != NULL_PTR) {
-        metaData = Com_TxMetaData[ipdu->MetaData->Slot].Scheduled.Bytes;
+        const uint16 slot = ipdu->MetaData->Slot;
+        if (!Com_TxMetaData[slot].Frozen) {
+            Com_TxMetaData[slot].Scheduled = Com_TxIds[slot];
+        }
+        metaData = Com_TxMetaData[slot].Scheduled.Bytes;
     }
 #endif /* COM_HAS_TX_METADATA */
 #if (COM_TX_CALLOUT_COUNT) > 0
@@ -954,8 +943,8 @@ void Com_MainFunctionTx_Host(void)
         return;
     }
 
-    /* Freeze eligible handles and ordinary images before notifications.
-     * Only retries need the data committed up to the point of dispatch. */
+    /* Select eligible requests and their explicit overrides now. Each
+     * surviving request samples its own image after notifications. */
     uint32 count = 0u;
 
     SchM_Enter_Com_TxIPdu();
@@ -1013,13 +1002,6 @@ void Com_MainFunctionTx_Host(void)
                 }
             }
 #endif /* COM_HAS_TX_METADATA */
-#if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
-            if ((buffer->ScheduledRequests & COM_TX_RETRIES) == 0u) {
-                Com_SnapshotTx(entry);
-            }
-#else
-            Com_SnapshotTx(entry);
-#endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
             ++count;
         }
     }

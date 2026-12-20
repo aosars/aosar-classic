@@ -75,9 +75,11 @@ void Com_MainFunctionRx_Host(void);
  *       once per Tx tick. Returns silently before Com initialization.
  *       With Retry enabled, synchronous rejection by PduR schedules a retry
  *       for the next tick. A failed confirmation does not.
- *       Ordinary sends use the snapshot taken before timeout callbacks.
- *       A due retry includes updates made by callbacks to the same I-PDU.
+ *       Select temporary overrides before timeout notifications. After
+ *       notifications, each attempt samples the current payload, length
+ *       and persistent ID together before its own dispatch hook.
  * @see SWS_Com_00399, SWS_Com_00478, SWS_Com_00773, SWS_Com_00774
+ * @see SWS_Com_00832, SWS_Com_00887, SWS_Com_00719
  */
 void Com_MainFunctionTx_Host(void);
 #endif /* (COM_TX_IPDU_COUNT) > 0u */

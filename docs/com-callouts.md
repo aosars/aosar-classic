@@ -59,15 +59,12 @@ directly before each PduR attempt, including [retries (00719)][pull].
 With queued dispatch these are separate calls. Only dispatch edits reach
 PduR. Never accumulate edits or count hook calls as transmissions.
 
-- The host currently freezes ordinary images and explicit overrides before
-  timeout notifications. [PULL-19](com-trigger-transmit.md#acceptance-contract)
-  requires sampling ordinary images later while keeping the override.
-  Merge events from those notifications into due retries. For [each retry
-  (00773)][retry] sample the latest committed bytes, length and [persistent
-  ID (00887)][meta] together just before its own hook. A selected temporary
-  ID still wins.
+- Freeze explicit overrides before timeout notifications. Merge events
+  from those notifications into due retries. First attempts and [retries
+  (00773)][retry] sample the latest bytes, length and [persistent ID
+  (00887)][meta] together before their own hook. Temporary IDs still win.
 - New requests raised by a dispatch hook wait for a later tick. Committed
-  writes are visible to later retries in this tick. Recheck sources after
+  writes reach later snapshots in this tick. Recheck sources after
   mode changes or sequence replacement. Drop revoked sources and retain
   independent explicit requests and retries. Never credit an old event
   to its replacement. A pure MIXED cycle that survives the hook can count
@@ -128,6 +125,7 @@ published data, notifications and timing. Use `host-three` for metadata.
   In CAL-23 reject a 64-byte FdPageTx with byte zero set to 0x11.
   On the retry tick let the earlier Command dispatch hook write 0x83
   to PENDING FdPageSeqTx via `Com_SendSignal`, then veto Command.
+  With Retry off repeat the write on FdPageTx's first attempt.
   Separately trigger both I-PDUs once from the Command dispatch hook.
   This test alone nests the hook once per service to observe queuing.
   Entry hooks issue no requests. Exclude this fixture from production
@@ -158,7 +156,7 @@ published data, notifications and timing. Use `host-three` for metadata.
 | CAL-20 | Pull FALSE still delivers edits during MDT. No ordinary Tx hook. |
 | CAL-21 | Short output runs hook once, with no copy or update-bit clear. |
 | CAL-22 | Exercise all four allowed services outside exclusive areas. |
-| CAL-23 | Retry sends 0x83 this tick. New triggers dispatch later. |
+| CAL-23 | First send or retry sends 0x83. New triggers dispatch later. |
 | CAL-24 | Check Classic CAN, short FD, 9→12 and 64 bytes on both paths. |
 
 For CAL-24 repeat [META-24](com-metadata.md#acceptance-contract).

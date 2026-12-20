@@ -34,7 +34,7 @@ Repeated starts and stops have no effect.
   incoming data and confirmations while stopped. Reads still copy the last
   or initial value. Writes update the buffer without queuing a trigger.
   Both return `COM_SERVICE_NOT_AVAILABLE`. `Com_DeInit` stops all groups.
-- A stop during a Tx timeout callback revokes unsent snapshots. Complete all
+- A stop during a Tx timeout callback revokes unsent requests. Complete all
   notifications already due and leave accepted writes with the driver.
 
 ## Reception deadlines

@@ -74,6 +74,8 @@ static boolean replace_stream;
 static boolean update_stream;
 /* Four platform-order bytes, valid only on Command and FdStream attempts. */
 static uint8 submitted_id[4];
+/* The timeout replaces the stream data after selection but before dispatch. */
+static const uint8 timeout_payload[4] = { 0xA7u, 0x6Cu, 0x43u, 0x51u };
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
 static Std_ReturnType result;
 
@@ -94,7 +96,10 @@ static struct
     boolean resume;     /**< Return to MIXED after switching to NONE. */
     boolean silence;    /**< Switch Command to NONE during this dispatch. */
     boolean queuePair;  /**< Queue Command and FdPage once at dispatch. */
-    boolean writePage;  /**< Update the later retry, then veto Command. */
+    boolean writePage;  /**< Update the later page, then veto Command. */
+#if (COM_META_DATA_SUPPORT) == STD_ON
+    uint8 streamId[4]; /**< Last FdStream CAN_ID_32 before CanIf masking. */
+#endif                 /* (COM_META_DATA_SUPPORT) == STD_ON */
 } hook;
 
 /* Both hooks borrow a private, nonempty image on these test routes. */
@@ -119,6 +124,12 @@ static boolean tx_callout(PduIdType id, PduInfoType *pdu)
     ++hook.calls;
     hook.id = id;
     hook.bytes = pdu->SduLength;
+#if (COM_META_DATA_SUPPORT) == STD_ON
+    if (id == stream) {
+        TEST_ASSERT_NOT_NULL(pdu->MetaDataPtr);
+        (void)memcpy(hook.streamId, pdu->MetaDataPtr, sizeof(hook.streamId));
+    }
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
     hook.first = pdu->SduDataPtr[0];
     if (hook.bytes > 1u) {
         hook.second = pdu->SduDataPtr[1];
@@ -290,10 +301,10 @@ static void timeout(CbkHandleIdType handle)
 #if (COM_META_DATA_SUPPORT) == STD_ON
     if (update_stream) {
         const uint8 next[4] = { 0x73u, 0u, 0u, 0u };
-        const uint8 payload[2] = { 0xA7u, 0x6Cu };
-        TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendDynSignalWithMetaData(
-                                          ComConf_ComSignal_FdStreamTx, payload,
-                                          sizeof(payload), next));
+        TEST_ASSERT_EQUAL_UINT8(
+            E_OK, Com_SendDynSignalWithMetaData(ComConf_ComSignal_FdStreamTx,
+                                                timeout_payload,
+                                                sizeof(timeout_payload), next));
         return;
     }
     if (replace_stream) {
@@ -803,22 +814,24 @@ static void test_callout_retry_credit(void)
     TEST_ASSERT_EQUAL_UINT(4u, successes);
     TEST_ASSERT_EQUAL_UINT(0u, timeouts);
 }
+#endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
 
-/* A retry takes its image after earlier dispatch hooks, not together
- * with the ordinary snapshots at the start of the tick. */
-static void test_callout_later_retry(void)
+/* Command vetoes its own dispatch after writing the already selected page.
+ * Both a first attempt and a retry must see that write in this tick. */
+static void test_callout_later_dispatch(void)
 {
     write_byte(ComConf_ComSignal_FdPageSeqTx, 0x11u);
     trigger(page);
+#if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
     set_mode(CANIF_TX_OFFLINE);
     attempt(PduRConf_PduRSrcPdu_FdPage, 64u, E_NOT_OK);
     set_mode(CANIF_ONLINE);
+#endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
     trigger(command);
     hook.writePage = TRUE;
     expect_page();
     TEST_ASSERT_EQUAL_HEX8(0x83u, frame.Data[0]);
 }
-#endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
 
 /* TRG-02, TRG-03. A stopped request cannot survive restart. DIRECT N=2
  * sends the committed value once and leaves the new group shadow private. */
@@ -1256,8 +1269,8 @@ static void test_metadata_selection(void)
     complete(0x421u, 3u);
 }
 
-/* TRG-16. At T17 a timeout queues another trigger after the stream
- * snapshot. Its selection belongs to T18 even when T17 is a retry. */
+/* TRG-16. The T17 timeout queues another trigger after the temporary
+ * ID is selected. The new ID belongs to T18 even if T17 is a retry. */
 static void test_metadata_snapshot(void)
 {
     const uint8 first[4] = { 0x64u, 0u, 0u, 0u };
@@ -1376,13 +1389,48 @@ static void test_persistent_repetitions(void)
     idle(2u);
 }
 
+/* META-11. The entry hook sees the original selection before the timeout
+ * notification. Only the temporary ID stays fixed through dispatch. */
+static void trigger_stream(boolean temporary, uint8 persistent_id)
+{
+    const uint8 once[4] = { 0x72u, 0u, 0u, 0u };
+    const uint8 expected[4] = { persistent_id, 0u, 0u, 0u };
+    const unsigned before = hook.calls;
+    if (temporary) {
+        TEST_ASSERT_EQUAL_UINT8(E_OK,
+                                Com_TriggerIPDUSendWithMetaData(stream, once));
+    } else {
+        trigger(stream);
+    }
+    TEST_ASSERT_EQUAL_UINT(before + 1u, hook.calls);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(temporary ? once : expected, hook.streamId,
+                                 sizeof(expected));
+}
+
+/* Count dispatch separately from entry so a stale hook record cannot
+ * pass. CanIf masks the ID and keeps the FD flag even at five bytes. */
+static void expect_updated_stream(uint8 low_id)
+{
+    const uint8 expected[4] = { low_id, 0u, 0u, 0u };
+    const unsigned before = hook.calls;
+    attempt(PduRConf_PduRSrcPdu_FdStream, 5u, E_OK);
+    TEST_ASSERT_EQUAL_UINT(before + 1u, hook.calls);
+    TEST_ASSERT_EQUAL_UINT16(stream, hook.id);
+    TEST_ASSERT_EQUAL_UINT32(5u, hook.bytes);
+    TEST_ASSERT_EQUAL_HEX8(timeout_payload[0], hook.second);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, hook.streamId, sizeof(expected));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, submitted_id, sizeof(expected));
+    complete(AOSAR_CAN_FD_FLAG | 0x400u | low_id, 5u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(timeout_payload, &frame.Data[1],
+                                 sizeof(timeout_payload));
+}
+
 /* META-11. A second I-PDU expires at T17. Rejected work must sample
  * the callback's new data and length, keeping only an explicit override.
  * With Retry off the rejection is final and T17 stays idle. */
 static void check_callback_retry(boolean temporary)
 {
     const uint8 item[4] = { 0x71u, 0u, 0u, 0u };
-    const uint8 once[4] = { 0x72u, 0u, 0u, 0u };
     const uint8 payload[63] = { 0x85u };
     const PduIdType id = PduRConf_PduRSrcPdu_FdStream;
     update_stream = TRUE;
@@ -1392,12 +1440,7 @@ static void check_callback_retry(boolean temporary)
     TEST_ASSERT_EQUAL_UINT8(
         E_OK, Com_SendDynSignalWithMetaData(ComConf_ComSignal_FdStreamTx,
                                             payload, sizeof(payload), item));
-    if (temporary) {
-        TEST_ASSERT_EQUAL_UINT8(E_OK,
-                                Com_TriggerIPDUSendWithMetaData(stream, once));
-    } else {
-        trigger(stream);
-    }
+    trigger_stream(temporary, item[0]);
     attempt(id, 64u, E_NOT_OK);
     TEST_ASSERT_EQUAL_HEX8(temporary ? 0x72u : 0x71u, submitted_id[0]);
     TEST_ASSERT_EQUAL_HEX8(0x85u, submitted[1]);
@@ -1405,18 +1448,13 @@ static void check_callback_retry(boolean temporary)
     TEST_ASSERT_TRUE(host_comm_recover_controller());
     set_mode(CANIF_ONLINE);
 #if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
-    attempt(id, 3u, E_OK);
-    complete(AOSAR_CAN_FD_FLAG | (temporary ? 0x472u : 0x473u), 3u);
-    TEST_ASSERT_EQUAL_HEX8(0xA7u, frame.Data[1]);
-    TEST_ASSERT_EQUAL_HEX8(0x6Cu, frame.Data[2]);
+    expect_updated_stream(temporary ? 0x72u : 0x73u);
 #else
     idle(1u);
 #endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
     TEST_ASSERT_EQUAL_UINT(1u, timeouts);
     trigger(stream);
-    attempt(id, 3u, E_OK);
-    complete(AOSAR_CAN_FD_FLAG | 0x473u, 3u);
-    TEST_ASSERT_EQUAL_HEX8(0xA7u, frame.Data[1]);
+    expect_updated_stream(0x73u);
 }
 
 static void test_persistent_retry(void)
@@ -1429,14 +1467,14 @@ static void test_temporary_retry(void)
     check_callback_retry(TRUE);
 }
 
-/* META-11. A first attempt already captured at T17 must keep the old
- * bytes, length and ID together even though the same callback runs. */
-static void test_persistent_snapshot(void)
+/* META-11. The entry hook sees the original nine bytes. The T17 timeout
+ * commits a shorter stream before its first dispatch. Only an explicit
+ * override survives for that attempt, never for the next plain trigger. */
+static void check_first_attempt(boolean temporary)
 {
     const uint8 item[4] = { 0x61u, 0u, 0u, 0u };
     const uint8 payload[8] = { 0xA1u };
     const uint8 rejected[4] = { 0x62u, 0u, 0u, 0u };
-    const PduIdType id = PduRConf_PduRSrcPdu_FdStream;
     update_stream = TRUE;
     trigger(data);
     attempt(PduRConf_PduRSrcPdu_FdData, 64u, E_OK);
@@ -1450,15 +1488,23 @@ static void test_persistent_snapshot(void)
     TEST_ASSERT_EQUAL_UINT8(
         E_NOT_OK, Com_SendDynSignalWithMetaData(ComConf_ComSignal_FdStreamTx,
                                                 payload, 64u, rejected));
-    trigger(stream);
-    attempt(id, 9u, E_OK);
+    trigger_stream(temporary, item[0]);
+    TEST_ASSERT_EQUAL_UINT32(9u, hook.bytes);
+    TEST_ASSERT_EQUAL_HEX8(0xA1u, hook.second);
+    expect_updated_stream(temporary ? 0x72u : 0x73u);
     TEST_ASSERT_EQUAL_UINT(1u, timeouts);
-    complete(AOSAR_CAN_FD_FLAG | 0x461u, 12u);
-    TEST_ASSERT_EQUAL_HEX8(0xA1u, frame.Data[1]);
-    TEST_ASSERT_EACH_EQUAL_HEX8(0u, &frame.Data[9], 3u);
     trigger(stream);
-    attempt(id, 3u, E_OK);
-    complete(AOSAR_CAN_FD_FLAG | 0x473u, 3u);
+    expect_updated_stream(0x73u);
+}
+
+static void test_persistent_snapshot(void)
+{
+    check_first_attempt(FALSE);
+}
+
+static void test_temporary_snapshot(void)
+{
+    check_first_attempt(TRUE);
 }
 
 /* META-04. Check public Rx and Tx rejections. Neither may
@@ -1667,9 +1713,9 @@ int main(int argc, char **argv)
     RUN_TEST(test_retry_after_event);
     RUN_TEST(test_callout_retry);
     RUN_TEST(test_callout_retry_credit);
-    RUN_TEST(test_callout_later_retry);
     RUN_TEST(test_dispatch_triggers);
 #endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
+    RUN_TEST(test_callout_later_dispatch);
     RUN_TEST(test_committed_image);
     RUN_TEST(test_periodic_phase);
     RUN_TEST(test_periodic_delay);
@@ -1695,6 +1741,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_persistent_retry);
     RUN_TEST(test_temporary_retry);
     RUN_TEST(test_persistent_snapshot);
+    RUN_TEST(test_temporary_snapshot);
     RUN_TEST(test_metadata_retry);
     RUN_TEST(test_pull_metadata);
     RUN_TEST(test_metadata_selection);

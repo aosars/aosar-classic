@@ -227,21 +227,21 @@ Each call to `Com_MainFunctionTx_Host` advances one tick. For
 keep the remaining count and first-start flag in Com, separate from the
 payload snapshot. A zero count means idle.
 
-The TX-08 baseline below has Retry disabled. With
-[Retry enabled](com-tx-timing.md), a due retry takes its snapshot after
-callbacks and includes updates to that I-PDU.
+TX-08 disables Retry. With [Retry enabled](com-tx-timing.md), timeout
+notifications can also merge new events into due retries.
 
-1. Under `TxIPdu`, decrement running timers, record expiries and take a
-   snapshot of all requests and payloads for this tick.
-2. Leave the area and deliver timeout notifications. A trigger from any
-   callback belongs to the next tick, even for a different I-PDU.
-3. For each request in the snapshot, start its timer under `TxIPdu` if
-   enabled and idle. Leave the area before calling PduR. A successful
-   confirmation clears the count under the same protection.
+1. Under `TxIPdu`, advance timers, record expiries and select requests
+   and their temporary overrides.
+2. Notify outside the area. In TX-08 a write can update this tick's
+   payload while its new request waits for the next tick.
+3. For each surviving request, sample bytes, length and persistent ID
+   under `TxIPdu`. Run the dispatch hook outside the area. Before routing,
+   start an enabled, idle timer under protection. Call PduR outside the
+   area. A successful confirmation clears the count under protection.
 
 A five-tick timer started at T0 expires at T5. Success processed before the
 T5 tick prevents expiry. Otherwise, notify first, then submit any request
-for the same I-PDU already in the T5 snapshot. Without success its new timer
+already selected for that I-PDU at T5. Without success its new timer
 expires at T8.
 
 [ids]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=95

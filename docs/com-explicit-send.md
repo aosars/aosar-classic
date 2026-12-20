@@ -78,7 +78,7 @@ whether to override the ID for this send and its retries. Freeze any
 override before timeout notifications. Acceptance, final rejection,
 cancellation or expiry ends the override. Plain triggers and ordinary
 sends sample the [committed ID](com-metadata.md#transmission) with the
-payload, after timeout notifications for retries. Use the default until
+payload after timeout notifications on every attempt. Use the default until
 the first commit.
 A fixed route ignores non-null metadata.
 [SWS_Com_00887][meta]
