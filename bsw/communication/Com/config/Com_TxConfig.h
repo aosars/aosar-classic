@@ -166,9 +166,9 @@ typedef struct
     uint16 TpSlot; /**< One-based in TP handle order, zero for NORMAL. */
     boolean CancelOnTimeout; /**< Ask PduR to cancel on deadline expiry. */
 #if COM_HAS_TX_METADATA
-    uint8 TpAddressLength; /**< One to three address bytes or zero if absent. */
-#endif                     /* COM_HAS_TX_METADATA */
-#endif                     /* (COM_TX_TP_COUNT) > 0 */
+    uint8 TpAddressLength;    /**< SDU address bytes (1, 2, 4, 5), else zero. */
+#endif                        /* COM_HAS_TX_METADATA */
+#endif                        /* (COM_TX_TP_COUNT) > 0 */
     uint32 FirstTimeoutTicks; /**< First interval after activation. */
     uint32 TimeoutTicks;      /**< Minimum enabled interval, zero disables. */
     uint32 MinimumDelayTicks; /**< Shared by both modes, zero disables MDT. */
@@ -380,8 +380,7 @@ static inline boolean Com_ValidateTxLayout(const Com_TxIPduConfigType *ipdu,
 #if COM_HAS_TX_METADATA
     const boolean addressed =
         (layout->Type == COM_TP) && (ipdu->MetaData != NULL_PTR);
-    if ((ipdu->TpAddressLength > 3u) ||
-        (addressed != (ipdu->TpAddressLength != 0u))) {
+    if (!Com_ValidateTpAddress(addressed, ipdu->TpAddressLength)) {
         return FALSE;
     }
 #endif /* COM_HAS_TX_METADATA */

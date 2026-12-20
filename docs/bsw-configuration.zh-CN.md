@@ -250,7 +250,8 @@ Com 每个槽位必须引用该类型的[默认项][md-item]。校验器沿 [Pdu
 MDT 验收表还为 FdData 和 FdPage 使用 FdStream 的掩码，验证影子组和数组组发送。
 
 - 已启用元数据的自定义 ECU 将 `Com_TxMetaDataConfigType` 改为 `Com_MetaDataConfigType`，
-  让 `DefaultValue` 指向静态 `Com_CanId32Type` 对象，并定义两个方向的计数。
+  让 `DefaultValue` 指向静态 `Com_MetaDataValueType` 对象，并定义两个方向的计数。
+  仅使用帧接口的 ECU 可沿用 `Com_CanId32Type`。
 - 纯接收交叉构建也检查开关。`COM_TX_METADATA_COUNT` 和 `COM_RX_METADATA_COUNT`
   分别统计连续且唯一的槽位，任一方向可为零，未使用时不分配存储。
   带元数据的数组接口还须启用 `ComEnableSignalGroupArrayApi`。
@@ -336,8 +337,12 @@ Com 表改用 32 位的位号和组字节范围，需重新编译。接收表的
 
 `COM_RX_TP_COUNT` 为 TP 接收项数，默认零。`TpSlot` 按句柄顺序从一编号，NORMAL 填零。
 `COM_RX_TP_BYTES` 容纳各项上限之和，`COM_RX_TP_MAX_LENGTH` 容纳最大 SDU。
-当前替身用 1～3 个不透明字节表示地址，无地址时长度为零。
-四字节容器容不下通用 Mixed 29 地址。接入前收发两侧均须迁移到 [CanTp 布局](#cantp)。
+
+配置表含 `TpAddressLength` 时，NORMAL 和无元数据 TP 均填零。
+其余按 [CanTp 布局](#cantp)填 1、2、4 或 5 字节。
+旧的三字节 Mixed 29 地址改为两个 16 位地址加扩展字节，重新编译全部配置表。
+Com 校验总长并仅复制相应字节。任一方向同时启用 TP 和元数据时，
+该 ECU 的元数据槽位扩至五字节。NORMAL 仍只交换四字节。
 
 [发送 ECU](../tests/unit/Com/tptx/Com_Cfg.h)沿用相同的槽位和地址规则。
 `COM_TX_TP_COUNT` 默认零。实时数据池和快照池各占 `COM_TX_TP_BYTES` 字节，

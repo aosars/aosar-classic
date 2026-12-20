@@ -92,7 +92,7 @@ const Com_IpduGroupConfigType Com_IpduGroups[COM_IPDU_GROUP_COUNT] = {
 const PduIdType Com_IpduGroupMembers[COM_IPDU_GROUP_REF_COUNT] = {
     STREAM, REPEAT, MARKED, DISABLED, CYCLE, MARKED
 };
-static const Com_CanId32Type initial = { { 7u, 8u, 9u, 0u } };
+static const Com_MetaDataValueType initial = { { 7u, 0u, 8u, 0u, 9u } };
 static const Com_MetaDataConfigType address = { 0u, &initial };
 static const Com_TxModeConfigType silent = { .Mode = COM_NONE };
 const Com_TxIPduConfigType Com_TxIPdus[COM_TX_IPDU_COUNT] = {
@@ -101,7 +101,7 @@ const Com_TxIPduConfigType Com_TxIPdus[COM_TX_IPDU_COUNT] = {
       .TpSlot = 1u,
       .CalloutSlot = 1u,
       .MetaData = &address,
-      .TpAddressLength = 3u,
+      .TpAddressLength = 5u,
       .CancelOnTimeout = TRUE,
       .MinimumDelayTicks = 3u,
       .FirstTimeoutTicks = 6u,
@@ -164,7 +164,7 @@ static const PduIdType return_ids[CANTP_TX_NSDU_COUNT] = {
 };
 
 /* Only the ECU knows the complete round trip. Validate it before either
- * module starts, including the required three-byte STREAM address. */
+ * module starts, including the required five-byte STREAM address. */
 static boolean valid_routes(const PduIdType *confirmations)
 {
     for (uint32 id = 0u; id < COM_TX_IPDU_COUNT; ++id) {
@@ -178,7 +178,7 @@ static boolean valid_routes(const PduIdType *confirmations)
             (return_ids[lower] >= PDUR_TP_TX_ROUTE_COUNT) ||
             (confirmations[return_ids[lower]] != id) ||
             (route->RequiresMetaData != (lower == LOWER_STREAM)) ||
-            (ipdu->TpAddressLength != ((lower == LOWER_STREAM) ? 3u : 0u))) {
+            (ipdu->TpAddressLength != ((lower == LOWER_STREAM) ? 5u : 0u))) {
             return FALSE;
         }
     }
@@ -209,7 +209,8 @@ static struct
     boolean inline_success; /**< Copy and confirm REPEAT before returning. */
     boolean cancel;         /**< Accept cancellation and fail STREAM inline. */
     PduLengthType length;   /**< Latest submitted STREAM length in bytes. */
-    uint8 address[3]; /**< Copied TP address, independent of caller storage. */
+    uint8 hook_extension;   /**< N_AE from the last hook, reset per test. */
+    uint8 address[5]; /**< Copied TP address, independent of caller storage. */
 } peer;
 
 static void tick(unsigned count)
@@ -270,6 +271,9 @@ static boolean hook(PduIdType id, PduInfoType *info)
 {
     TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
     TEST_ASSERT_EQUAL_UINT16(STREAM, id);
+    /* Both the preview and submission borrow a full Mixed 29 address. */
+    TEST_ASSERT_NOT_NULL(info->MetaDataPtr);
+    peer.hook_extension = info->MetaDataPtr[4];
     info->SduDataPtr[0] ^= 0x80u;
     if (peer.write_in_hook) {
         send(FLAG, 0x43u);
@@ -284,7 +288,7 @@ static void expired(CbkHandleIdType handle)
     TEST_ASSERT_EQUAL_UINT16(42u, handle);
     ++peer.timeouts;
     if (peer.trigger_on_timeout) {
-        const uint8 next[3] = { 9u, 8u, 7u };
+        const uint8 next[] = { 9u, 0u, 8u, 0u, 7u };
         TEST_ASSERT_EQUAL_UINT8(E_OK,
                                 Com_TriggerIPDUSendWithMetaData(STREAM, next));
     }
@@ -321,6 +325,34 @@ void tearDown(void)
     TEST_ASSERT_FALSE(host_det_overflowed());
 }
 
+/* TP-02. A legal address size also needs a metadata binding. */
+static boolean valid_layout(uint8 length_bytes,
+                            const Com_MetaDataConfigType *item)
+{
+    uint8 occupied[COM_TX_TP_MAX_LENGTH];
+    boolean assigned[COM_TX_SIGNAL_COUNT] = { FALSE };
+    Com_LayoutCheckType check = { .Occupied = occupied,
+                                  .MaskBytes = sizeof(occupied),
+                                  .TpCapacity = COM_TX_TP_BYTES };
+    Com_TxIPduConfigType ipdu = Com_TxIPdus[STREAM];
+    ipdu.TpAddressLength = length_bytes;
+    ipdu.MetaData = item;
+    return Com_ValidateTxLayout(&ipdu, assigned, &check);
+}
+
+static void test_address_layout(void)
+{
+    TEST_ASSERT_TRUE(valid_layout(0u, NULL_PTR));
+    TEST_ASSERT_TRUE(valid_layout(1u, &address));
+    TEST_ASSERT_TRUE(valid_layout(2u, &address));
+    TEST_ASSERT_TRUE(valid_layout(4u, &address));
+    TEST_ASSERT_TRUE(valid_layout(5u, &address));
+    TEST_ASSERT_FALSE(valid_layout(0u, &address));
+    TEST_ASSERT_FALSE(valid_layout(3u, &address));
+    TEST_ASSERT_FALSE(valid_layout(6u, &address));
+    TEST_ASSERT_FALSE(valid_layout(5u, NULL_PTR));
+}
+
 /* TP-17/18/29. The first fragment ends before the update bit. */
 static void test_frozen(void)
 {
@@ -328,18 +360,19 @@ static void test_frozen(void)
     for (unsigned i = 0u; i < sizeof(payload); ++i) {
         payload[i] = (uint8)i;
     }
-    uint8 persistent[3] = { 1u, 2u, 3u };
+    uint8 persistent[] = { 1u, 0u, 2u, 0u, 3u };
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendDynSignalWithMetaData(TAIL, payload,
                                                                 sizeof(payload),
                                                                 persistent));
     send(FLAG, 0x12u);
     tick(1u);
     TEST_ASSERT_EQUAL_UINT32(520u, peer.length);
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(persistent, peer.address, 3u);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(persistent, peer.address,
+                                  sizeof(peer.address));
     uint8 frame[521];
     copy(RETURN_STREAM, frame, 6u, NULL_PTR, BUFREQ_OK, 514u);
     TEST_ASSERT_EQUAL_HEX8(0x92u, frame[0]);
-    const uint8 replacement[3] = { 9u, 5u, 4u };
+    const uint8 replacement[] = { 9u, 0u, 5u, 0u, 4u };
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendDynSignalWithMetaData(
                                       TAIL, &payload[1], 3u, replacement));
     frame[6] = 0x5Au;
@@ -354,7 +387,8 @@ static void test_frozen(void)
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(STREAM));
     tick(3u);
     TEST_ASSERT_EQUAL_UINT32(11u, peer.length);
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(replacement, peer.address, 3u);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(replacement, peer.address,
+                                  sizeof(peer.address));
     copy(RETURN_STREAM, frame, 11u, NULL_PTR, BUFREQ_OK, 0u);
     TEST_ASSERT_BITS_LOW(1u, frame[7]);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(&payload[1], &frame[8], 3u);
@@ -371,6 +405,8 @@ static void test_retry_window(void)
     uint8 saved[4];
     send(FLAG, 0x31u);
     tick(1u);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(initial.Bytes, peer.address,
+                                  sizeof(peer.address));
     copy(RETURN_STREAM, saved, 4u, &pending, BUFREQ_OK, 4u);
     copy(RETURN_STREAM, bytes, 9u, &rewind_bytes, BUFREQ_E_BUSY, 0u);
     copy(RETURN_STREAM, NULL_PTR, 0u, &pending, BUFREQ_OK, 4u);
@@ -412,18 +448,22 @@ static void test_overlap(void)
 /* TP-22/23/25. NONE retains explicit work. Only an unexpired MDT reloads. */
 static void test_explicit(void)
 {
-    const uint8 persistent[3] = { 3u, 4u, 5u };
-    const uint8 replacement[3] = { 6u, 7u, 8u };
-    uint8 temporary[3] = { 6u, 7u, 8u };
-    TEST_ASSERT_EQUAL_UINT8(
-        E_OK, Com_SendDynSignalWithMetaData(TAIL, persistent, 3u, persistent));
+    const uint8 bytes[] = { 3u, 4u, 5u };
+    const uint8 persistent[] = { 3u, 0u, 4u, 0u, 5u };
+    const uint8 replacement[] = { 6u, 0u, 7u, 0u, 8u };
+    uint8 temporary[] = { 6u, 0u, 7u, 0u, 8u };
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendDynSignalWithMetaData(
+                                      TAIL, bytes, sizeof(bytes), persistent));
     Com_SwitchIpduTxMode(STREAM, FALSE);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(STREAM));
     tick(1u);
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(persistent, peer.address, 3u);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(persistent, peer.address,
+                                  sizeof(peer.address));
     TEST_ASSERT_EQUAL_UINT8(E_OK,
                             Com_TriggerIPDUSendWithMetaData(STREAM, temporary));
+    TEST_ASSERT_EQUAL_UINT8(temporary[4], peer.hook_extension);
     temporary[0] = 0u;
+    temporary[4] = 0u;
     /* An entry veto cannot replace the pending temporary address. */
     peer.veto = peer.hooks + 1u;
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Com_TriggerIPDUSend(STREAM));
@@ -432,7 +472,8 @@ static void test_explicit(void)
     tick(2u);
     TEST_ASSERT_EQUAL_UINT(1u, peer.sends[LOWER_STREAM]);
     tick(1u);
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(replacement, peer.address, 3u);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(replacement, peer.address,
+                                  sizeof(peer.address));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(STREAM));
     tick(4u);
     TEST_ASSERT_EQUAL_UINT(2u, peer.sends[LOWER_STREAM]);
@@ -440,7 +481,8 @@ static void test_explicit(void)
     PduR_CanTpTxConfirmation(RETURN_STREAM, E_OK);
     tick(1u);
     TEST_ASSERT_EQUAL_UINT(3u, peer.sends[LOWER_STREAM]);
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(persistent, peer.address, 3u);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(persistent, peer.address,
+                                  sizeof(peer.address));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(STREAM));
     tick(1u);
     PduR_CanTpTxConfirmation(RETURN_STREAM, E_NOT_OK);
@@ -514,8 +556,8 @@ static void test_sequence_stop(void)
  * T7 as the deadline. The expiry callback's address belongs to a later tick. */
 static void test_cancel_release(void)
 {
-    const uint8 waiting[3] = { 1u, 3u, 5u };
-    const uint8 next[3] = { 9u, 8u, 7u };
+    const uint8 waiting[] = { 1u, 0u, 3u, 0u, 5u };
+    const uint8 next[] = { 9u, 0u, 8u, 0u, 7u };
     send(FLAG, 1u);
     tick(1u);
     PduR_CanTpTxConfirmation(RETURN_STREAM, E_NOT_OK);
@@ -533,7 +575,7 @@ static void test_cancel_release(void)
 #if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_OFF
     /* SWS_Com_00812 releases the postponed request in this same tick. */
     TEST_ASSERT_EQUAL_UINT(3u, peer.sends[LOWER_STREAM]);
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(waiting, peer.address, 3u);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(waiting, peer.address, sizeof(peer.address));
     PduR_CanTpTxConfirmation(RETURN_STREAM, E_OK);
     tick(3u);
     TEST_ASSERT_EQUAL_UINT(4u, peer.sends[LOWER_STREAM]);
@@ -543,7 +585,7 @@ static void test_cancel_release(void)
     tick(1u);
     TEST_ASSERT_EQUAL_UINT(3u, peer.sends[LOWER_STREAM]);
 #endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_OFF */
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(next, peer.address, 3u);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(next, peer.address, sizeof(peer.address));
     PduR_CanTpTxConfirmation(RETURN_STREAM, E_OK);
 }
 
@@ -581,23 +623,25 @@ static void test_retry_deadline(void)
 /* TP-23/27. Keep the temporary address on Retry while sampling new data. */
 static void test_retry_address(void)
 {
-    const uint8 next[3] = { 6u, 7u, 8u };
-    const uint8 override[3] = { 0x10u, 0x20u, 0x30u };
+    const uint8 bytes[] = { 6u, 7u };
+    const uint8 next[] = { 6u, 0u, 7u, 0u, 8u };
+    const uint8 override[] = { 0x10u, 0u, 0x20u, 0u, 0x30u };
     peer.reject = TRUE;
     TEST_ASSERT_EQUAL_UINT8(E_OK,
                             Com_TriggerIPDUSendWithMetaData(STREAM, override));
     tick(1u);
     peer.reject = FALSE;
     TEST_ASSERT_EQUAL_UINT8(
-        E_OK, Com_SendDynSignalWithMetaData(TAIL, next, 2u, next));
+        E_OK, Com_SendDynSignalWithMetaData(TAIL, bytes, sizeof(bytes), next));
     tick(1u);
     TEST_ASSERT_EQUAL_UINT(2u, peer.sends[LOWER_STREAM]);
     TEST_ASSERT_EQUAL_UINT32(10u, peer.length);
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(override, peer.address, 3u);
+    TEST_ASSERT_EQUAL_UINT8(override[4], peer.hook_extension);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(override, peer.address, sizeof(peer.address));
     PduR_CanTpTxConfirmation(RETURN_STREAM, E_OK);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(STREAM));
     tick(3u);
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(next, peer.address, 3u);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(next, peer.address, sizeof(peer.address));
     PduR_CanTpTxConfirmation(RETURN_STREAM, E_OK);
 }
 
@@ -787,6 +831,7 @@ int main(int argc, char **argv)
 #if (PDUR_DEV_ERROR_DETECT) == STD_OFF
     RUN_TEST(test_missing_address);
 #endif /* (PDUR_DEV_ERROR_DETECT) == STD_OFF */
+    RUN_TEST(test_address_layout);
     RUN_TEST(test_frozen);
     RUN_TEST(test_retry_window);
     RUN_TEST(test_overlap);

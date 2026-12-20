@@ -31,7 +31,7 @@
 #define COM_RX_MAX_GROUP_SIGNALS  2u
 
 #define COM_META_DATA_SUPPORT          STD_ON
-#define COM_RX_METADATA_COUNT          2u
+#define COM_RX_METADATA_COUNT          3u
 #define COM_RX_METADATA_DEFERRED_COUNT 1u
 #define COM_RX_METADATA_SHADOW_COUNT   1u
 #define COM_TX_METADATA_COUNT          0u

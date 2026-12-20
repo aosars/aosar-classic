@@ -126,10 +126,9 @@ typedef struct
 #if (COM_RX_TP_COUNT) > 0
     uint16 TpSlot; /**< One-based TP slot in handle order, zero for NORMAL. */
 #if COM_HAS_RX_METADATA
-    uint8
-        TpAddressLength; /**< One to three SDU address bytes, zero if absent. */
-#endif                   /* COM_HAS_RX_METADATA */
-#endif                   /* (COM_RX_TP_COUNT) > 0 */
+    uint8 TpAddressLength; /**< SDU address bytes (1, 2, 4, 5), else zero. */
+#endif                     /* COM_HAS_RX_METADATA */
+#endif                     /* (COM_RX_TP_COUNT) > 0 */
 #if (COM_META_DATA_SUPPORT) == STD_ON
     const Com_MetaDataConfigType *MetaData; /**< NULL_PTR for fixed IDs. */
 #if (COM_RX_METADATA_DEFERRED_COUNT) > 0
@@ -563,11 +562,9 @@ static inline boolean Com_ValidateRxLayout(const Com_RxIPduConfigType *config,
     }
 #endif /* (COM_RX_TP_COUNT) > 0 */
 #if ((COM_RX_TP_COUNT) > 0) && COM_HAS_RX_METADATA
-    /* CAN_ID_32 is frame-only. A TP item holds the SDU address tuple. */
     const boolean addressed =
         (ipdu->Type == COM_TP) && (config->MetaData != NULL_PTR);
-    if ((config->TpAddressLength > 3u) ||
-        (addressed != (config->TpAddressLength != 0u))) {
+    if (!Com_ValidateTpAddress(addressed, config->TpAddressLength)) {
         return FALSE;
     }
 #elif (COM_META_DATA_SUPPORT) == STD_ON

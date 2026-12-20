@@ -43,23 +43,26 @@ enum
     TP_SIGNAL_COUNT
 };
 
-static const Com_CanId32Type address = { { 9u, 8u, 7u, 0u } };
-static const Com_MetaDataConfigType target = { 0u, &address };
-static const Com_MetaDataConfigType mixed = { 1u, &address };
+/* The host stores each 16-bit address in little-endian order. */
+static const Com_MetaDataValueType frame_id = { { 0x23u, 1u, 0u, 0u, 0u } };
+static const Com_MetaDataValueType address = { { 9u, 0u, 7u, 0u, 8u } };
+static const Com_MetaDataConfigType can_id = { 0u, &frame_id };
+static const Com_MetaDataConfigType extension = { 1u, &address };
+static const Com_MetaDataConfigType mixed = { 2u, &address };
 
 const Com_RxIPduConfigType Com_RxIPdus[COM_RX_IPDU_COUNT] = {
-    { .Layout = { 1u, 0u, 1u, COM_NORMAL } },
+    { .Layout = { 1u, 0u, 1u, COM_NORMAL }, .MetaData = &can_id },
     { .Layout = { 12u, 1u, 1u, COM_TP }, .TpSlot = 1u, .CalloutSlot = 1u },
     { .Layout = { 516u, 2u, 3u, COM_TP },
       .TpSlot = 2u,
       .CalloutSlot = 1u,
-      .MetaData = &target,
+      .MetaData = &extension,
       .TpAddressLength = 1u },
     { .Layout = { 516u, 5u, 4u, COM_TP },
       .TpSlot = 3u,
       .CalloutSlot = 1u,
       .MetaData = &mixed,
-      .TpAddressLength = 3u,
+      .TpAddressLength = 5u,
       .DeferredSlot = 1u,
       .SignalProcessing = COM_DEFERRED },
 };
@@ -135,7 +138,7 @@ static struct
     unsigned hooks;       /**< Completed SDUs reaching the hook. */
     boolean veto;         /**< Reject the next completed SDU. */
     PduLengthType length; /**< Bytes seen at the last hook. */
-    uint8 address[3];     /**< Last borrowed address copied by the hook. */
+    uint8 address[5];     /**< Last borrowed address copied by the hook. */
     unsigned invalid[TP_SIGNAL_COUNT]; /**< NOTIFY calls by lead handle. */
     unsigned expired[TP_SIGNAL_COUNT]; /**< Timeouts by lead handle. */
     unsigned acks;   /**< Number of immediate or deferred notifications. */
@@ -160,7 +163,7 @@ static boolean observe(PduIdType id, const PduInfoType *pdu)
 
 static void ack(CbkHandleIdType handle)
 {
-    uint8 bytes[3];
+    uint8 bytes[5];
     uint8 value;
     TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
     if (handle == LEFT) {
@@ -217,6 +220,59 @@ void tearDown(void)
     host_schm_reset();
 }
 
+/* TP-02. Vary an unmonitored layout. Monitored entries must be the ECU
+ * objects themselves for the group membership check. */
+static boolean valid_layout(const Com_RxIPduConfigType *source,
+                            uint8 length_bytes)
+{
+    uint8 occupied[COM_RX_TP_MAX_LENGTH];
+    uint8 members[COM_RX_TP_MAX_LENGTH];
+    Com_RxLayoutStateType state = { 0 };
+    Com_LayoutCheckType check = { .Occupied = occupied,
+                                  .Members = members,
+                                  .MaskBytes = sizeof(occupied),
+                                  .TpCapacity = COM_RX_TP_BYTES };
+    Com_RxIPduConfigType ipdu = *source;
+    ipdu.TpAddressLength = length_bytes;
+    return Com_ValidateRxLayout(&ipdu, 1u, &state, &check);
+}
+
+static void test_address_layout(void)
+{
+    Com_RxIPduConfigType ipdu = Com_RxIPdus[FIXED];
+    ipdu.MetaData = &extension;
+    TEST_ASSERT_TRUE(valid_layout(&ipdu, 1u));
+    TEST_ASSERT_TRUE(valid_layout(&ipdu, 2u));
+    TEST_ASSERT_TRUE(valid_layout(&ipdu, 4u));
+    TEST_ASSERT_TRUE(valid_layout(&ipdu, 5u));
+    TEST_ASSERT_FALSE(valid_layout(&ipdu, 0u));
+    TEST_ASSERT_FALSE(valid_layout(&ipdu, 3u));
+    TEST_ASSERT_FALSE(valid_layout(&ipdu, 6u));
+    TEST_ASSERT_TRUE(valid_layout(&Com_RxIPdus[FIXED], 0u));
+    TEST_ASSERT_FALSE(valid_layout(&Com_RxIPdus[FIXED], 1u));
+    TEST_ASSERT_TRUE(valid_layout(&Com_RxIPdus[NORMAL], 0u));
+    TEST_ASSERT_FALSE(valid_layout(&Com_RxIPdus[NORMAL], 4u));
+
+    /* Initial group data carries the default extension before any SDU. */
+    uint8 initial[5];
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_ReceiveSignalGroupWithMetaData(0u, initial));
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(address.Bytes, initial, sizeof(initial));
+
+    /* A NORMAL route in this same ECU still owns exactly four ID bytes. */
+    uint8 data = 34u;
+    uint8 id[] = { 0x56u, 0x34u, 0x12u, 1u };
+    const PduInfoType frame = { &data, id, 1u };
+    uint8 out[] = { 0u, 0u, 0u, 0u, 0xAAu };
+    uint8 value;
+    Com_RxIndication(NORMAL, &frame);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_ReceiveSignalWithMetaData(FRAME, &value, out));
+    TEST_ASSERT_EQUAL_UINT8(data, value);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(id, out, sizeof(id));
+    TEST_ASSERT_EQUAL_HEX8(0xAAu, out[4]);
+}
+
 static void segment(PduIdType id, uint8 *data, uint32 size, uint32 left)
 {
     PduInfoType part = { data, NULL_PTR, size };
@@ -227,7 +283,7 @@ static void segment(PduIdType id, uint8 *data, uint32 size, uint32 left)
 
 static void receive(PduIdType id, uint8 *data, uint32 size, uint8 tag)
 {
-    uint8 meta[] = { tag, 21u, 22u };
+    uint8 meta[] = { tag, 0u, 22u, 0u, 23u };
     PduInfoType info = { data, meta, size };
     PduLengthType available = 0u;
     TEST_ASSERT_EQUAL_INT(BUFREQ_OK,
@@ -402,7 +458,7 @@ static void test_deferred(void)
     for (uint32 i = 0u; i < 4u; ++i) {
         uint8 a[] = { 10u, 11u, 12u, 3u, 13u, 14u };
         uint8 b[] = { second[i], 61u, 62u, (i == 0u) ? 0u : 1u, 63u };
-        uint8 meta[4] = { 0u, 0u, 0u, 77u };
+        uint8 meta[6] = { 0u, 0u, 0u, 0u, 0u, 77u };
         uint8 out[2];
         uint32 length = sizeof(out);
         events.acks = 0u;
@@ -423,10 +479,9 @@ static void test_deferred(void)
             E_OK, Com_ReceiveDynSignalWithMetaData(TAIL, out, &length, meta));
         TEST_ASSERT_EQUAL_UINT32(2u, length);
         TEST_ASSERT_EQUAL_UINT8_ARRAY(&a[4], out, length);
-        TEST_ASSERT_EQUAL_UINT8(71u, meta[0]);
-        TEST_ASSERT_EQUAL_UINT8(21u, meta[1]);
-        TEST_ASSERT_EQUAL_UINT8(22u, meta[2]);
-        TEST_ASSERT_EQUAL_UINT8(77u, meta[3]);
+        const uint8 expected[] = { 71u, 0u, 22u, 0u, 23u };
+        TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, meta, sizeof(expected));
+        TEST_ASSERT_EQUAL_UINT8(77u, meta[5]);
     }
     TEST_ASSERT_EQUAL_UINT(8u, events.hooks);
     TEST_ASSERT_EQUAL_UINT(1u, events.invalid[LEFT]);
@@ -439,10 +494,11 @@ static void test_deferred(void)
     Com_MainFunctionRx_Host();
     TEST_ASSERT_EQUAL_UINT(2u, events.invalid[LEFT]);
     TEST_ASSERT_EQUAL_UINT8(5u, read_value(COUNT));
-    uint8 address_out[3];
+    uint8 address_out[5];
     TEST_ASSERT_EQUAL_UINT8(
         E_OK, Com_ReceiveSignalGroupWithMetaData(0u, address_out));
     TEST_ASSERT_EQUAL_UINT8(71u, address_out[0]);
+    TEST_ASSERT_EQUAL_UINT8(23u, address_out[4]);
     TEST_ASSERT_EQUAL_UINT8(50u, read_value(LEFT));
 }
 
@@ -452,7 +508,8 @@ static void test_pending_during_copy(void)
 {
     uint8 a[] = { 7u, 8u, 9u, 3u, 10u };
     uint8 b[] = { 12u, 13u, 14u, 3u, 15u, 16u };
-    uint8 meta[] = { 30u, 31u, 32u };
+    uint8 meta[] = { 30u, 0u, 31u, 0u, 32u };
+    const uint8 saved[] = { 30u, 0u, 31u, 0u, 32u };
     PduInfoType first = { b, meta, 5u };
     PduLengthType space;
     uint8 out[2];
@@ -470,6 +527,7 @@ static void test_pending_during_copy(void)
     TEST_ASSERT_EQUAL_UINT32(1u, length);
     TEST_ASSERT_EQUAL_UINT8(10u, out[0]);
     TEST_ASSERT_EQUAL_UINT8(20u, meta[0]);
+    TEST_ASSERT_EQUAL_UINT8(23u, meta[4]);
     segment(DEFERRED_RX, &b[5], 1u, 510u);
     Com_TpRxIndication(DEFERRED_RX, E_OK);
     TEST_ASSERT_EQUAL_UINT(1u, events.acks);
@@ -482,7 +540,8 @@ static void test_pending_during_copy(void)
         E_OK, Com_ReceiveDynSignalWithMetaData(TAIL, out, &length, meta));
     TEST_ASSERT_EQUAL_UINT32(2u, length);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(&b[4], out, length);
-    TEST_ASSERT_EQUAL_UINT8(30u, meta[0]);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(saved, events.address, sizeof(saved));
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(saved, meta, sizeof(saved));
 
     /* TP-10. A complete one-byte SDU cuts through the two-member group. */
     receive(DEFERRED_RX, a, 1u, 40u);
@@ -511,12 +570,13 @@ static void test_group_timer(void)
     Com_MainFunctionRx_Host();
     TEST_ASSERT_EQUAL_UINT(1u, events.expired[LEFT]);
     TEST_ASSERT_EQUAL_UINT(1u, events.acks);
-    uint8 meta[3];
+    uint8 meta[5];
     uint8 left;
     TEST_ASSERT_EQUAL_UINT8(E_OK,
                             Com_ReceiveSignalWithMetaData(LEFT, &left, meta));
     TEST_ASSERT_EQUAL_UINT8(12u, left);
     TEST_ASSERT_EQUAL_UINT8(20u, meta[0]);
+    TEST_ASSERT_EQUAL_UINT8(23u, meta[4]);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignalGroupWithMetaData(0u, meta));
     TEST_ASSERT_EQUAL_UINT8(22u, meta[0]);
     TEST_ASSERT_EQUAL_UINT8(12u, read_value(LEFT));
@@ -592,7 +652,10 @@ static void test_rejections(void)
     part.SduDataPtr = &data;
     Com_RxIndication(FIXED, &part);
     TEST_ASSERT_EQUAL_UINT(0u, events.hooks);
+    uint8 id[] = { 1u, 0u, 0u, 0u };
+    part.MetaDataPtr = id;
     Com_RxIndication(NORMAL, &part);
+    part.MetaDataPtr = NULL_PTR;
     TEST_ASSERT_EQUAL_UINT8(data, read_value(FRAME));
     TEST_ASSERT_EQUAL_INT(BUFREQ_E_NOT_OK,
                           Com_StartOfReception(DIRECT_RX, &part, 1u, &space));
@@ -637,6 +700,7 @@ int main(int argc, char **argv)
     (void)argv;
 #endif /* defined(TEST_DEV_ERROR_DETECT) */
     UNITY_BEGIN();
+    RUN_TEST(test_address_layout);
     RUN_TEST(test_sessions);
     RUN_TEST(test_dynamic);
     RUN_TEST(test_failure);

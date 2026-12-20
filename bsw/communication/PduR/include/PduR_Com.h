@@ -49,7 +49,7 @@ Std_ReturnType PduR_ComCancelTransmit(PduIdType TxPduId);
  *                       readable bytes. Pull routes allow a null SDU.
  *                       Borrow all inputs read-only until return.
  *                       Supply four CAN_ID_32 bytes in platform order or
- *                       the configured TP address (1 to 3 bytes)
+ *                       the configured TP address (1, 2, 4 or 5 bytes)
  *                       in MetaDataPtr, separate from SduLength.
  * @retval E_OK The destination accepted the request.
  * @retval E_NOT_OK Request rejected locally, by LSduR or by CanTp.

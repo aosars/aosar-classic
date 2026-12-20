@@ -182,9 +182,8 @@ typedef struct
     PduLengthType Received;  /**< Bytes committed by successful copies. */
     Com_TpRxPhaseType Phase; /**< Idle after init, abort or completion. */
 #if COM_HAS_RX_METADATA
-    uint8 Address
-        [3]; /**< Borrowed address copied at start, up to N_SA/N_TA/N_AE. */
-#endif       /* COM_HAS_RX_METADATA */
+    Com_MetaDataValueType Address; /**< SDU address saved at start. */
+#endif                             /* COM_HAS_RX_METADATA */
 } Com_TpRxSessionType;
 #endif /* (COM_RX_TP_COUNT) > 0 */
 
@@ -192,8 +191,8 @@ typedef struct
 /** @brief Last I-PDU indication, independent of accepted signal samples. */
 typedef struct
 {
-    Com_CanId32Type Value; /**< Frame ID or TP address copied on indication. */
-    uint32 Target;         /**< One-based publication slot, zero when idle. */
+    Com_MetaDataValueType Value; /**< Frame ID or SDU address at indication. */
+    uint32 Target; /**< One-based publication slot, zero when idle. */
 } Com_DeferredIdType;
 #endif /* (COM_RX_METADATA_DEFERRED_COUNT) > 0 */
 
@@ -222,12 +221,12 @@ static Com_RxNoticeType Com_RxNotices[COM_RX_SIGNAL_COUNT];
 #if COM_HAS_RX_METADATA
 /* RxSignal protects the published, pending and shadow IDs with their data.
  * Initialization resets all three before enabling any reader. */
-static Com_CanId32Type Com_RxIds[COM_RX_METADATA_COUNT];
+static Com_MetaDataValueType Com_RxIds[COM_RX_METADATA_COUNT];
 #if (COM_RX_METADATA_DEFERRED_COUNT) > 0
 static Com_DeferredIdType Com_PendingIds[COM_RX_METADATA_DEFERRED_COUNT];
 #endif /* (COM_RX_METADATA_DEFERRED_COUNT) > 0 */
 #if (COM_RX_METADATA_SHADOW_COUNT) > 0
-static Com_CanId32Type Com_ShadowIds[COM_RX_METADATA_SHADOW_COUNT];
+static Com_MetaDataValueType Com_ShadowIds[COM_RX_METADATA_SHADOW_COUNT];
 #endif /* (COM_RX_METADATA_SHADOW_COUNT) > 0 */
 #endif /* COM_HAS_RX_METADATA */
 
@@ -1008,7 +1007,7 @@ static PduLengthType Com_RxMetaBytes(const Com_RxIPduConfigType *config)
 #else
     (void)config;
 #endif /* (COM_RX_TP_COUNT) > 0 */
-    return sizeof(Com_RxIds[0].Bytes);
+    return sizeof(uint32);
 }
 #endif /* COM_HAS_RX_METADATA */
 
@@ -1070,7 +1069,7 @@ static void Com_PublishRxIPdu(PduIdType rxPduId, const PduInfoType *pdu)
     if ((config->MetaData != NULL_PTR) && (pdu != NULL_PTR)) {
         /* SWS_Com_00888 applies to the complete I-PDU. */
         const uint16 slot = config->MetaData->Slot;
-        Com_CanId32Type *dest = &Com_RxIds[slot];
+        Com_MetaDataValueType *dest = &Com_RxIds[slot];
 #if (COM_RX_METADATA_DEFERRED_COUNT) > 0
         if (deferred) {
             Com_DeferredIdType *pending =
@@ -1284,7 +1283,7 @@ BufReq_ReturnType Com_StartOfReception(PduIdType id, const PduInfoType *info,
             session->Received = 0u;
 #if COM_HAS_RX_METADATA
             if ((info != NULL_PTR) && (config->MetaData != NULL_PTR)) {
-                (void)memcpy(session->Address, info->MetaDataPtr,
+                (void)memcpy(session->Address.Bytes, info->MetaDataPtr,
                              config->TpAddressLength);
             }
 #endif /* COM_HAS_RX_METADATA */
@@ -1355,7 +1354,7 @@ void Com_TpRxIndication(PduIdType id, Std_ReturnType result)
         .SduLength = session->Received,
 #if COM_HAS_RX_METADATA
         .MetaDataPtr =
-            (config->MetaData != NULL_PTR) ? session->Address : NULL_PTR,
+            (config->MetaData != NULL_PTR) ? session->Address.Bytes : NULL_PTR,
 #endif /* COM_HAS_RX_METADATA */
     };
     SchM_Exit_Com_RxSignal();
@@ -1428,12 +1427,13 @@ static uint8 Com_CheckRxId(uint8 service, Com_SignalIdType id,
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
 
 #if COM_HAS_RX_METADATA
-/* Caller holds RxSignal and has validated the slot and four output bytes.
- * Group refresh copies the ID into the shadow before reading it back. */
+/* Caller holds RxSignal and has validated the slot. A non-null output
+ * must hold the configured frame ID or TP address. Group refresh copies
+ * the metadata into the shadow before reading it back. */
 static void Com_CopyRxId(Com_SignalIdType id, uint8 *metaData)
 {
     if (metaData != NULL_PTR) {
-        const Com_CanId32Type *source =
+        const Com_MetaDataValueType *source =
             &Com_RxIds[Com_RxIPdus[Com_RxOwners[id]].MetaData->Slot];
 #if (COM_RX_METADATA_SHADOW_COUNT) > 0
         const uint16 group = Com_RxGroupOf[id];

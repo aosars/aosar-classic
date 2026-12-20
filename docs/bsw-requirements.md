@@ -155,7 +155,7 @@ and persistent ID (C14 `SWS_Com_00887`), with and without a temporary ID.
 PULL-19 checks routed sampling and a group commit inside the pull hook.
 
 The [TP contract](com-tp.md#acceptance-contract) has B18 type checks and
-partial configuration evidence for TP-01 and TP-03. Separate ECUs cover
+partial configuration evidence for TP-01–03. Separate ECUs cover
 [Com reception](../tests/unit/Com/test_com_tp.c) and
 [transmission through PduR](../tests/unit/Com/tptx/test_tp_tx.c) with DET
 on and off. TP stop notifications cover triggered signals only (00479).
@@ -421,6 +421,9 @@ separately. O01 checks rejoining on a peer Alive before any local restart.
 | B17 | H | [SWS_Can_00504][B17] | CAN driver pulls |
 | B18 | H | [SWS_COMTYPE_00012][B18] | TP buffer types |
 | B19 | G | [ECUC_EcuC_00076][B19] | TP metadata layout |
+
+TP-02 checks total address width in Com. B19 remains open for per-item
+type, size and order checks across the route.
 
 Shared checks include [BSW General][general]. B01 has compile and
 link evidence from the [external consumer][ex] for the exercised interfaces.

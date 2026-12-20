@@ -440,7 +440,7 @@ static inline void Com_EndTxSequence(Com_TxBufferType *buffer,
 
 #if COM_HAS_TX_METADATA
 /** @brief Last committed ID per slot, protected with its image by TxIPdu. */
-extern Com_CanId32Type Com_TxIds[COM_TX_METADATA_COUNT];
+extern Com_MetaDataValueType Com_TxIds[COM_TX_METADATA_COUNT];
 #endif /* COM_HAS_TX_METADATA */
 
 /** @brief Built at startup and indexed by the local transmit signal index. */
@@ -458,7 +458,7 @@ extern Com_ImageType Com_TxShadows[COM_TX_SHADOW_COUNT];
 /** @brief Temporary selection for one metadata-bearing Tx shadow. */
 typedef struct
 {
-    Com_CanId32Type Id; /**< Last member ID, valid only while staged. */
+    Com_MetaDataValueType Id; /**< Staged member metadata. */
     boolean Staged; /**< Cleared by a successful commit or initialized start. */
 } Com_TxShadowIdType;
 
