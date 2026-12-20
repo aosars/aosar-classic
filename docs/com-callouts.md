@@ -3,7 +3,8 @@
 English | [简体中文](com-callouts.zh-CN.md) |
 [Configuration](bsw-configuration.md#i-pdu-callouts) | [Roadmap](roadmap.md)
 
-Proposed for NORMAL I-PDUs on Classical CAN and CAN FD. The clause numbers
+The host implements Rx for NORMAL I-PDUs on Classical CAN and CAN FD.
+Tx and pull dispatch are planned. The clause numbers
 refer to [AUTOSAR CP R26-11 COM][rx]. The host policies below define how
 these rules interact with the serial scheduler.
 
@@ -100,7 +101,12 @@ sends and temporary IDs untouched. Test directly at the Com boundary.
 
 ## Acceptance contract
 
-Planned cases. Compare both host profiles without hooks. Use distinct
+CAL-01–10 cover the current binding and Rx stage. The layout test
+checks both Tx fields. The external C99 consumer calls `Com_SendSignal`
+from the FD receive hook. The host rejects either non-null Tx binding until
+dispatch is implemented. CAL-11–24 remain open.
+
+Compare both host profiles without hooks. Use distinct
 Com and route handles, count calls and PduR submissions, and check
 published data, notifications and timing. Use `host-three` for metadata.
 
@@ -124,7 +130,7 @@ published data, notifications and timing. Use `host-three` for metadata.
 | Case | Expected result |
 | --- | --- |
 | CAL-01 | Absent hooks preserve existing Rx, Tx and pull behavior. |
-| CAL-02 | Reject mismatched signatures or direction. Bind both Tx hooks. |
+| CAL-02 | Reject wrong types or direction. Bind both Tx fields together. |
 | CAL-03 | Invalid services and stopped I-PDUs skip hooks. Check DET on/off. |
 | CAL-04 | Rx sees local handle and full frame beyond the CanIf minimum. |
 | CAL-05 | Immediate A passes, B vetoed. Read A and count one RxAck. |

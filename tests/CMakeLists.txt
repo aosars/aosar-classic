@@ -246,6 +246,9 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
             )
             aosar_add_comm(${v}_com Com ${v}_headers)
             if(profile STREQUAL "trigger")
+                target_compile_definitions(${v}_headers INTERFACE
+                    AOSAR_TEST_RX_CALLOUT=STD_${cyclic}
+                )
                 # Exercise both DET outcomes for the metadata service.
                 target_compile_options(${v}_headers INTERFACE
                     -UCOM_DEV_ERROR_DETECT
@@ -295,6 +298,7 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
         target_link_libraries(dm_headers INTERFACE AOSAR::ConfigHeaders)
         target_compile_definitions(dm_headers INTERFACE
             AOSAR_TEST_RX_METADATA=STD_ON
+            AOSAR_TEST_RX_CALLOUT=STD_ON
             COM_RX_FILTER=STD_ON
             "AOSAR_HOST_RX_ACK=1u && 2u"
             "AOSAR_HOST_RX_INV=1u && 2u"

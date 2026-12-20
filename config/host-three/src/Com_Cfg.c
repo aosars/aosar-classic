@@ -19,6 +19,10 @@
 
 #include <stdint.h>
 
+_Static_assert((AOSAR_TEST_RX_CALLOUT) ==
+                   (((COM_RX_CALLOUT_COUNT) > 0) ? STD_ON : STD_OFF),
+               "Inconsistent Rx callout selection");
+
 AOSAR_TABLE_CONST Com_IpduGroupConfigType AOSAR_TABLE(Com_IpduGroups,
                                                       COM_IPDU_GROUP_COUNT) = {
     AOSAR_AT(ComConf_ComIPduGroup_VehicleRx){ COM_GROUP_RX, 0u, 4u },
@@ -99,6 +103,9 @@ static const Com_MetaDataConfigType Com_WindowId = {
 AOSAR_TABLE_CONST Com_RxIPduConfigType AOSAR_TABLE(Com_RxIPdus,
                                                    COM_RX_IPDU_COUNT) = {
     AOSAR_AT(ComConf_ComIPdu_StatusIPdu){
+#if (COM_RX_CALLOUT_COUNT) > 0
+        .CalloutSlot = 1u,
+#endif /* (COM_RX_CALLOUT_COUNT) > 0 */
 #if ((COM_META_DATA_SUPPORT) == STD_ON) && ((AOSAR_TEST_RX_METADATA) == STD_ON)
         .MetaData = &Com_StatusId,
 #endif /* Metadata support and AOSAR_TEST_RX_METADATA */
@@ -110,6 +117,9 @@ AOSAR_TABLE_CONST Com_RxIPduConfigType AOSAR_TABLE(Com_RxIPdus,
         .SignalProcessing = COM_IMMEDIATE,
     },
     AOSAR_AT(ComConf_ComIPdu_BatteryIPdu){
+#if (COM_RX_CALLOUT_COUNT) > 0
+        .CalloutSlot = 1u,
+#endif /* (COM_RX_CALLOUT_COUNT) > 0 */
 #if ((COM_META_DATA_SUPPORT) == STD_ON) && ((AOSAR_TEST_RX_METADATA) == STD_ON)
         .MetaData = &Com_BatteryId,
         .DeferredSlot = 1u,
@@ -122,6 +132,9 @@ AOSAR_TABLE_CONST Com_RxIPduConfigType AOSAR_TABLE(Com_RxIPdus,
         .SignalProcessing = COM_IMMEDIATE,
     },
     AOSAR_AT(ComConf_ComIPdu_FdTailIPdu){
+#if (COM_RX_CALLOUT_COUNT) > 0
+        .CalloutSlot = 1u,
+#endif /* (COM_RX_CALLOUT_COUNT) > 0 */
 #if ((COM_META_DATA_SUPPORT) == STD_ON) && ((AOSAR_TEST_RX_METADATA) == STD_ON)
         .MetaData = &Com_FdTailId,
         .DeferredSlot = 2u,
@@ -130,6 +143,9 @@ AOSAR_TABLE_CONST Com_RxIPduConfigType AOSAR_TABLE(Com_RxIPdus,
         .SignalProcessing = COM_DEFERRED,
     },
     AOSAR_AT(ComConf_ComIPdu_ExtGroupIPdu){
+#if (COM_RX_CALLOUT_COUNT) > 0
+        .CalloutSlot = 1u,
+#endif /* (COM_RX_CALLOUT_COUNT) > 0 */
 #if (COM_META_DATA_SUPPORT) == STD_ON
         .MetaData = &Com_GroupId,
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
@@ -144,6 +160,9 @@ AOSAR_TABLE_CONST Com_RxIPduConfigType AOSAR_TABLE(Com_RxIPdus,
         .SignalProcessing = COM_IMMEDIATE,
     },
     AOSAR_AT(ComConf_ComIPdu_FdPageIPdu){
+#if (COM_RX_CALLOUT_COUNT) > 0
+        .CalloutSlot = 1u,
+#endif /* (COM_RX_CALLOUT_COUNT) > 0 */
 #if ((COM_META_DATA_SUPPORT) == STD_ON) && ((AOSAR_TEST_RX_METADATA) == STD_ON)
         .MetaData = &Com_FdPageId,
         .DeferredSlot = 4u,
@@ -152,6 +171,9 @@ AOSAR_TABLE_CONST Com_RxIPduConfigType AOSAR_TABLE(Com_RxIPdus,
         .SignalProcessing = COM_DEFERRED,
     },
     AOSAR_AT(ComConf_ComIPdu_FdStreamIPdu){
+#if (COM_RX_CALLOUT_COUNT) > 0
+        .CalloutSlot = 1u,
+#endif /* (COM_RX_CALLOUT_COUNT) > 0 */
 #if ((COM_META_DATA_SUPPORT) == STD_ON) && ((AOSAR_TEST_RX_METADATA) == STD_ON)
         .MetaData = &Com_FdStreamId,
         .DeferredSlot = 3u,

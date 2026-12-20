@@ -88,6 +88,29 @@ static boolean signals_match(unsigned status, unsigned wheel, unsigned battery)
            matches(ComConf_ComSignal_BatteryByte, battery);
 }
 
+#if (AOSAR_TEST_RX_CALLOUT) == STD_ON
+/* CAL-02. Only the final C99 application links this hook. The serial
+ * consumer expects one FD indication before the first receive tick. */
+static unsigned tail_calls;
+
+static boolean receiver_filter(PduIdType id, const PduInfoType *pdu)
+{
+    if (id == ComConf_ComIPdu_FdTailIPdu) {
+        /* A permitted call back into Com must resolve at final link.
+         * FdTrim is pending, so this write schedules no transmission. */
+        const sint8 trim = 0;
+        if ((pdu->SduLength != 64u) ||
+            (Com_SendSignal(ComConf_ComSignal_FdTrim, &trim) != E_OK)) {
+            return FALSE;
+        }
+        ++tail_calls;
+    }
+    return TRUE;
+}
+
+const Com_RxIpduCalloutType Com_RxIpduCallouts[] = { &receiver_filter };
+#endif /* (AOSAR_TEST_RX_CALLOUT) == STD_ON */
+
 int receiver_start(void)
 {
     Det_Init(NULL_PTR);
@@ -147,6 +170,11 @@ int receiver_start(void)
     boolean ready = FALSE;
     float32 speed = 0.0F;
     CanIf_RxIndication(&mailbox, &pdu);
+#if (AOSAR_TEST_RX_CALLOUT) == STD_ON
+    if (tail_calls != 1u) {
+        return 1;
+    }
+#endif /* (AOSAR_TEST_RX_CALLOUT) == STD_ON */
     data[50] = 0u;
     data[63] = 0u;
     if (Com_ReceiveSignal(ComConf_ComSignal_FdTailValue, &tail) != E_OK ||

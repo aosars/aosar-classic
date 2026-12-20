@@ -332,7 +332,7 @@ FdStream's mask to FdData and FdPage for shadow and array group sends.
 
 ## I-PDU callouts
 
-Plan to bind [synchronous callbacks](com-callouts.md) by [local Com
+Bind [synchronous callbacks](com-callouts.md) by [local Com
 handle][tx-handle] in the read-only tables. Each pre-compile name is
 optional, at most one per I-PDU. Omission skips that hook.
 
@@ -341,9 +341,16 @@ optional, at most one per I-PDU. Omission skips that hook.
 - [ComIPduTriggerTransmitCallout (00765)][pull-hook] uses the Tx
   signature for pulls only and can coexist with the ordinary Tx hook.
 
-[ComUserCbkHeaderFile (10001)][hook-header] supplies user declarations.
-Check direction, declarations and function pointer types at build time.
-Reject unresolved bindings and hooks on the Large Data Path.
+The host uses a fixed declaration in `Com.h` for the [callback header
+(10001)][hook-header]. Set `COM_RX_CALLOUT_COUNT` to the number of
+application hooks (default zero). When enabled, `CalloutSlot` selects
+a one-based entry in `Com_RxIpduCallouts`. Zero bypasses the hook.
+The native checker validates slots. The application links the typed
+table and `Com_Init` rejects null entries.
+
+Rebuild custom tables using designated initializers. Leave Tx `Callout`
+and `TriggerTransmitCallout` unset until dispatch is available.
+Large Data Path excludes hooks.
 
 [hook]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=158
 [pull-hook]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=160

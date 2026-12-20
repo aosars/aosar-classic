@@ -6,6 +6,7 @@ project(host_consumer LANGUAGES C)
 set(BUILD_TESTING OFF)
 add_compile_definitions(
     "AOSAR_HOST_TX_NOTIFICATIONS=1u && 2u"
+    AOSAR_TEST_RX_CALLOUT=STD_ON
     CANSM_TRCV_SUPPORT=STD_ON
 )
 set(AOSAR_CONFIG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../config/host-three")

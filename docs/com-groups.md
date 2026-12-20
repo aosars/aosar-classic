@@ -48,8 +48,9 @@ monitoring calls on Tx groups.
 For a zero first interval, the host suppresses that signal's timeout actions
 and notifications until first reception, even on a shared timer. Disabling
 monitoring leaves reception active.
-A successful `Com_RxIndication` [reloads][reload] the shared `ComTimeout`
-before unpacking, even for unchanged data. Only complete fields update.
+For a started I-PDU, a valid `Com_RxIndication` [reloads][reload] the shared
+`ComTimeout` before the [Rx callout](com-callouts.md), even on a veto
+or unchanged data. Only complete fields of admitted frames update.
 A frame rejected upstream never reaches this step. Closing host ingress or
 bus-off alone leaves Com group and timer states unchanged.
 

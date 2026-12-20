@@ -32,6 +32,18 @@
 #include "Com_FilterConfig.h" /* IWYU pragma: export */
 #endif                        /* (COM_RX_FILTER) == STD_ON */
 
+#if (COM_RX_CALLOUT_COUNT) > 0
+#include <stdint.h>
+
+_Static_assert(((COM_RX_CALLOUT_COUNT) > 0) &&
+                   ((COM_RX_CALLOUT_COUNT) <= UINT16_MAX),
+               "Invalid Rx callout count");
+#elif (COM_RX_CALLOUT_COUNT) == 0
+_Static_assert((COM_RX_CALLOUT_COUNT) == 0, "Inconsistent Rx callout count");
+#else
+#error "Negative Rx callout count"
+#endif /* (COM_RX_CALLOUT_COUNT) > 0 */
+
 #if (COM_RX_FILTER) == STD_ON
 _Static_assert((COM_RX_FILTER) == STD_ON, "Invalid COM_RX_FILTER");
 #elif (COM_RX_FILTER) == STD_OFF
@@ -97,6 +109,9 @@ typedef struct
     uint16 DeferredSlot; /**< One-based pending ID slot, zero if unused. */
 #endif                   /* (COM_RX_METADATA_DEFERRED_COUNT) > 0 */
 #endif                   /* (COM_META_DATA_SUPPORT) == STD_ON */
+#if (COM_RX_CALLOUT_COUNT) > 0
+    uint16 CalloutSlot; /**< One-based Com_RxIpduCallouts slot, zero skips. */
+#endif                  /* (COM_RX_CALLOUT_COUNT) > 0 */
 } Com_RxIPduConfigType;
 
 #ifndef AOSAR_COUNT_ROWS
@@ -483,6 +498,11 @@ static inline boolean Com_ValidateRxIPdu(const Com_RxIPduConfigType *config,
     boolean monitored = FALSE;
 #endif /* (COM_RX_DM) == STD_ON */
 
+#if (COM_RX_CALLOUT_COUNT) > 0
+    if (config->CalloutSlot > (COM_RX_CALLOUT_COUNT)) {
+        return FALSE;
+    }
+#endif /* (COM_RX_CALLOUT_COUNT) > 0 */
     if (((config->SignalProcessing != COM_IMMEDIATE) &&
          (config->SignalProcessing != COM_DEFERRED)) ||
         (ipdu->Length == 0u) || (ipdu->Length > COM_MAX_IPDU_LENGTH) ||
