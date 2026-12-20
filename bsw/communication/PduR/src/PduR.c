@@ -20,7 +20,11 @@
 #include "PduR_Internal.h"
 #include "PduR_RxConfig.h"
 #include "PduR_TxConfig.h"
+#include "PduR_Com.h"
 #include "Com_Cfg.h"
+#if (PDUR_TP_TX_ROUTE_COUNT) > 0
+#include "CanTp_Cfg.h"
+#endif /* (PDUR_TP_TX_ROUTE_COUNT) > 0 */
 #include "LSduR_Cfg.h"
 
 #include "ComStack_Types.h"
@@ -37,6 +41,16 @@
 #define PDUR_SID_RX_INDICATION 0x42u
 /** @} */
 #endif /* (PDUR_DEV_ERROR_DETECT) == STD_ON */
+
+#if (PDUR_TP_TX_ROUTE_COUNT) > 0
+_Static_assert(((PDUR_TP_TX_ROUTE_COUNT) > 0) &&
+                   ((PDUR_TP_TX_ROUTE_COUNT) == (COM_TX_TP_COUNT)) &&
+                   ((PDUR_TX_ROUTE_COUNT) <=
+                    (65536u - (PDUR_TP_TX_ROUTE_COUNT))),
+               "Invalid TP route count");
+#else
+_Static_assert((PDUR_TP_TX_ROUTE_COUNT) == 0, "Invalid TP route count");
+#endif /* (PDUR_TP_TX_ROUTE_COUNT) > 0 */
 
 #define PDUR_START_SEC_VAR_INIT_UNSPECIFIED
 #include "PduR_MemMap.h" /* IWYU pragma: keep */
@@ -66,12 +80,13 @@ static boolean PduR_ValidateConfig(void)
         assignedIPdus[comIPduId] = TRUE;
     }
 
+#if ((PDUR_TX_ROUTE_COUNT) > 0u) || ((PDUR_TP_TX_ROUTE_COUNT) > 0)
+    boolean callbacks[COM_TX_IPDU_COUNT] = { [0] = FALSE };
+#endif /* NORMAL or TP sources */
 #if (PDUR_TX_ROUTE_COUNT) > 0u
     /* Check each map independently. Only the ECU can verify the round trip
      * through LSduR and CanIf back to the originating Com I-PDU. */
     boolean writes[LSDUR_TX_ROUTE_COUNT] = { [0] = FALSE };
-    boolean callbacks[COM_TX_IPDU_COUNT] = { [0] = FALSE };
-
     for (uint32 id = 0u; id < (PDUR_TX_ROUTE_COUNT); ++id) {
         const PduIdType source = PduR_TxDestinations[id];
         const PduIdType ipdu = PduR_TxConfirmations[id];
@@ -84,6 +99,19 @@ static boolean PduR_ValidateConfig(void)
         callbacks[ipdu] = TRUE;
     }
 #endif /* (PDUR_TX_ROUTE_COUNT) > 0u */
+#if (PDUR_TP_TX_ROUTE_COUNT) > 0
+    boolean destinations[CANTP_TX_NSDU_COUNT] = { [0] = FALSE };
+    for (uint32 i = 0u; i < (PDUR_TP_TX_ROUTE_COUNT); ++i) {
+        const PduIdType dest = PduR_TpTxRoutes[i].CanTpId;
+        const PduIdType ipdu = PduR_TpTxConfirmations[i];
+        if ((dest >= (CANTP_TX_NSDU_COUNT)) || destinations[dest] ||
+            (ipdu >= (COM_TX_IPDU_COUNT)) || callbacks[ipdu]) {
+            return FALSE;
+        }
+        destinations[dest] = TRUE;
+        callbacks[ipdu] = TRUE;
+    }
+#endif /* (PDUR_TP_TX_ROUTE_COUNT) > 0 */
     return TRUE;
 }
 

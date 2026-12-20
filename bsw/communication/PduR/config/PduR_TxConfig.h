@@ -11,7 +11,7 @@
 
 /**
  * @file PduR_TxConfig.h
- * @brief Map direct writes to LSduR and confirmations to Com.
+ * @brief Map NORMAL and TP submissions and their independent return paths.
  */
 
 #ifndef PDUR_TX_CONFIG_H
@@ -22,6 +22,19 @@
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 #include "PduR_Cfg.h"
+
+#if defined(PDUR_TP_TX_ROUTE_COUNT) && ((PDUR_TP_TX_ROUTE_COUNT) > 0)
+/** @brief One pre-compile singlecast TP source after the NORMAL range. */
+typedef struct
+{
+    PduIdType CanTpId; /**< Lower transmit and cancellation handle. */
+    boolean Enabled;   /**< Disabled paths never invoke the lower layer. */
+    boolean RequiresMetaData; /**< An address must accompany each request. */
+} PduR_TpTxRouteType;
+extern const PduR_TpTxRouteType PduR_TpTxRoutes[PDUR_TP_TX_ROUTE_COUNT];
+/** @brief Local TP callback handle to Com transmit I-PDU. */
+extern const PduIdType PduR_TpTxConfirmations[PDUR_TP_TX_ROUTE_COUNT];
+#endif /* (PDUR_TP_TX_ROUTE_COUNT) > 0 */
 
 #if (PDUR_TX_ROUTE_COUNT) > 0u
 /** @brief LSduR transmit handles indexed by local source handle. */

@@ -28,9 +28,30 @@
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 
-#if (COM_TX_CALLOUT_COUNT) > 0
+#if ((COM_TX_TP_COUNT) > 0) && ((COM_IPDU_GROUP_COUNT) > 0u)
+#include <stddef.h>
+#endif /* TP with I-PDU groups */
+#if ((COM_TX_TP_COUNT) > 0) || ((COM_TX_CALLOUT_COUNT) > 0)
 #include <stdint.h>
+#endif /* TP or Tx callouts */
 
+#if (COM_TX_TP_COUNT) > 0
+_Static_assert(((COM_TX_TP_COUNT) > 0) &&
+                   ((COM_TX_TP_COUNT) <= (COM_TX_IPDU_COUNT)) &&
+                   ((COM_TX_TP_COUNT) <= UINT16_MAX),
+               "Invalid Tx TP session count");
+_Static_assert(((COM_TX_TP_MAX_LENGTH) > 0) &&
+                   ((COM_TX_TP_MAX_LENGTH) <= (COM_TX_TP_BYTES)) &&
+                   ((uint64)(COM_TX_TP_BYTES) <= UINT32_MAX) &&
+                   ((uint64)(COM_TX_TP_BYTES) <= SIZE_MAX),
+               "Invalid Tx TP buffer capacity");
+#elif (COM_TX_TP_COUNT) == 0
+_Static_assert((COM_TX_TP_COUNT) == 0, "Inconsistent Tx TP count");
+#else
+#error "Negative Tx TP count"
+#endif /* (COM_TX_TP_COUNT) > 0 */
+
+#if (COM_TX_CALLOUT_COUNT) > 0
 _Static_assert(((COM_TX_CALLOUT_COUNT) > 0) &&
                    ((COM_TX_CALLOUT_COUNT) <= UINT16_MAX),
                "Invalid Tx callout count");
@@ -73,7 +94,7 @@ typedef struct
 } Com_TxTimeoutNotificationType;
 
 /**
- * @brief Transmission mode of a normal I-PDU.
+ * @brief Transmission mode of a transmit I-PDU.
  * @see ECUC_Com_00137
  */
 typedef enum
@@ -97,6 +118,16 @@ typedef struct
     uint8 NumberOfRepetitions; /**< Additional confirmations after the first. */
 } Com_TxModeConfigType;
 
+#if ((COM_TX_TP_COUNT) > 0) && ((COM_IPDU_GROUP_COUNT) > 0u)
+/**
+ * @brief Notify a user of an unconfirmed trigger on last group stop.
+ * @param[in] ComUserCbkHandleId Configured signal or group handle.
+ * @note Called synchronously outside TxIPdu. Do not reenter group control.
+ * @see SWS_Com_00479, SWS_Com_91017
+ */
+typedef void (*Com_TxErrorCallbackType)(CbkHandleIdType ComUserCbkHandleId);
+#endif /* TP with I-PDU groups */
+
 /** @brief Signal packing, trigger policy and optional timeout notification. */
 typedef struct
 {
@@ -109,8 +140,12 @@ typedef struct
         *Filter; /**< NULL_PTR excludes this signal from TMS. */
     Com_TransferPropertyType TransferProperty; /**< Effect of each update. */
     uint32 UpdateBitPosition; /**< Absolute LSB-first bit index. */
-    boolean HasInvalidValue;  /**< Allow invalidation of this signal. */
-    boolean HasUpdateBit;     /**< Set the update bit on write. */
+#if ((COM_TX_TP_COUNT) > 0) && ((COM_IPDU_GROUP_COUNT) > 0u)
+    Com_TxErrorCallbackType ErrorCallback; /**< Optional TP stop callback. */
+    CbkHandleIdType ErrorHandle; /**< Application handle for ErrorCallback. */
+#endif                           /* TP with I-PDU groups */
+    boolean HasInvalidValue;     /**< Allow invalidation of this signal. */
+    boolean HasUpdateBit;        /**< Set the update bit on write. */
 } Com_TxSignalConfigType;
 
 /**
@@ -127,7 +162,14 @@ typedef struct
     uint16 CalloutSlot; /**< One-based service and dispatch hook. */
     uint16 TriggerTransmitCalloutSlot; /**< One-based pull hook. */
 #endif                                 /* (COM_TX_CALLOUT_COUNT) > 0 */
-    uint32 FirstTimeoutTicks;          /**< First interval after activation. */
+#if (COM_TX_TP_COUNT) > 0
+    uint16 TpSlot; /**< One-based in TP handle order, zero for NORMAL. */
+    boolean CancelOnTimeout; /**< Ask PduR to cancel on deadline expiry. */
+#if COM_HAS_TX_METADATA
+    uint8 TpAddressLength; /**< One to three address bytes or zero if absent. */
+#endif                     /* COM_HAS_TX_METADATA */
+#endif                     /* (COM_TX_TP_COUNT) > 0 */
+    uint32 FirstTimeoutTicks; /**< First interval after activation. */
     uint32 TimeoutTicks;      /**< Minimum enabled interval, zero disables. */
     uint32 MinimumDelayTicks; /**< Shared by both modes, zero disables MDT. */
     Com_TxClearUpdateBitType ClearUpdateBit; /**< Bit clearing policy. */
@@ -329,6 +371,21 @@ static inline boolean Com_ValidateTxLayout(const Com_TxIPduConfigType *ipdu,
     if (!Com_ReserveIPdu(layout, check)) {
         return FALSE;
     }
+#if (COM_TX_TP_COUNT) > 0
+    if (((layout->Type == COM_TP) != (ipdu->TpSlot != 0u)) ||
+        (ipdu->CancelOnTimeout &&
+         ((layout->Type != COM_TP) || (ipdu->TimeoutTicks == 0u)))) {
+        return FALSE;
+    }
+#if COM_HAS_TX_METADATA
+    const boolean addressed =
+        (layout->Type == COM_TP) && (ipdu->MetaData != NULL_PTR);
+    if ((ipdu->TpAddressLength > 3u) ||
+        (addressed != (ipdu->TpAddressLength != 0u))) {
+        return FALSE;
+    }
+#endif /* COM_HAS_TX_METADATA */
+#endif /* (COM_TX_TP_COUNT) > 0 */
     if (layout->Type == COM_TP) {
         if (ipdu->TriggerTransmit ||
             (ipdu->ClearUpdateBit == COM_CLEAR_ON_TRIGGER_TRANSMIT)) {
@@ -339,11 +396,11 @@ static inline boolean Com_ValidateTxLayout(const Com_TxIPduConfigType *ipdu,
             return FALSE;
         }
 #endif /* (COM_TX_CALLOUT_COUNT) > 0 */
-#if (COM_META_DATA_SUPPORT) == STD_ON
+#if ((COM_META_DATA_SUPPORT) == STD_ON) && ((COM_TX_TP_COUNT) == 0)
         if (ipdu->MetaData != NULL_PTR) {
             return FALSE;
         }
-#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+#endif /* No TP address storage */
     }
     if ((layout->FirstRef >= (COM_TX_SIGNAL_COUNT)) ||
         (layout->SignalCount > ((COM_TX_SIGNAL_COUNT)-layout->FirstRef))) {
@@ -370,6 +427,13 @@ static inline boolean Com_ValidateTxLayout(const Com_TxIPduConfigType *ipdu,
         const Com_TxSignalConfigType *signal = &Com_TxSignalConfigs[index];
         const Com_TxTimeoutNotificationType *notification =
             signal->TimeoutNotification;
+#if ((COM_TX_TP_COUNT) > 0) && ((COM_IPDU_GROUP_COUNT) > 0u)
+        if ((signal->ErrorCallback != NULL) &&
+            ((layout->Type != COM_TP) ||
+             (signal->TransferProperty != COM_TRIGGERED))) {
+            return FALSE;
+        }
+#endif /* TP with I-PDU groups */
         if (notification != NULL_PTR) {
 #if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
             if ((ipdu->TimeoutTicks == 0u) ||

@@ -1,0 +1,810 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file test_tp_tx.c
+ * @brief Buffered TP transmission through PduR and a serial CanTp peer.
+ */
+#include "Com_Cfg.h"
+#include "PduR_Cfg.h"
+#include "CanTp.h"
+#include "CanTp_Cfg.h"
+#include "Com.h"
+#include "Com_Config.h"
+#include "Com_GroupConfig.h"
+#include "Com_RxConfig.h"
+#include "Com_TxConfig.h"
+#include "ComStack_Types.h"
+#include "Det.h"
+#include "PduR.h"
+#include "PduR_Com.h"
+#include "PduR_CanTp.h"
+#include "PduR_RxConfig.h"
+#include "PduR_TxConfig.h"
+#include "SchM_Com.h"
+#include "Std_Types.h"
+#include "host_det.h"
+#include "host_schm.h"
+#include "unity.h"
+
+#include <string.h>
+
+enum
+{
+    STREAM,
+    CYCLE,
+    REPEAT,
+    MARKED,
+    DISABLED
+};
+enum
+{
+    FLAG = 1,
+    TAIL,
+    PERIODIC_VALUE,
+    EVENT,
+    MARK,
+    UNUSED_VALUE
+};
+enum
+{
+    RETURN_REPEAT,
+    RETURN_STREAM,
+    RETURN_MARKED,
+    RETURN_DISABLED,
+    RETURN_CYCLE
+};
+
+/* Lower IDs deliberately differ from both source and return IDs. */
+enum
+{
+    LOWER_CYCLE,
+    LOWER_DISABLED,
+    LOWER_MARKED,
+    LOWER_REPEAT,
+    LOWER_STREAM = 5
+};
+
+const PduIdType PduR_RxDestinations[PDUR_RX_ROUTE_COUNT] = { 0u };
+const uint32 PduR_RxDestinationCount = PDUR_RX_ROUTE_COUNT;
+const PduR_TpTxRouteType PduR_TpTxRoutes[PDUR_TP_TX_ROUTE_COUNT] = {
+    { LOWER_MARKED, TRUE, FALSE },
+    { LOWER_REPEAT, TRUE, FALSE },
+    { LOWER_STREAM, TRUE, TRUE },
+    { LOWER_CYCLE, TRUE, FALSE },
+    { LOWER_DISABLED, FALSE, FALSE }
+};
+const PduIdType PduR_TpTxConfirmations[PDUR_TP_TX_ROUTE_COUNT] = {
+    REPEAT, STREAM, MARKED, DISABLED, CYCLE
+};
+const Com_RxIPduConfigType Com_RxIPdus[COM_RX_IPDU_COUNT] = {
+    { .Layout = { 1u, 0u, 1u, COM_NORMAL } }
+};
+const uint32 Com_RxIPduCount = COM_RX_IPDU_COUNT;
+const uint32 Com_RxSignalCount = COM_RX_SIGNAL_COUNT;
+const Com_SignalIdType Com_RxSignalRefs[COM_RX_SIGNAL_COUNT] = { 0u };
+const Com_SignalConfigType Com_RxSignalConfigs[COM_RX_SIGNAL_COUNT] = {
+    { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 0u, NULL_PTR }
+};
+const Com_IpduGroupConfigType Com_IpduGroups[COM_IPDU_GROUP_COUNT] = {
+    { COM_GROUP_TX, 0u, 4u }, { COM_GROUP_TX, 4u, 2u }
+};
+const PduIdType Com_IpduGroupMembers[COM_IPDU_GROUP_REF_COUNT] = {
+    STREAM, REPEAT, MARKED, DISABLED, CYCLE, MARKED
+};
+static const Com_CanId32Type initial = { { 7u, 8u, 9u, 0u } };
+static const Com_MetaDataConfigType address = { 0u, &initial };
+static const Com_TxModeConfigType silent = { .Mode = COM_NONE };
+const Com_TxIPduConfigType Com_TxIPdus[COM_TX_IPDU_COUNT] = {
+    { .Layout = { 520u, 0u, 2u, COM_TP },
+      .PduRId = 2u,
+      .TpSlot = 1u,
+      .CalloutSlot = 1u,
+      .MetaData = &address,
+      .TpAddressLength = 3u,
+      .CancelOnTimeout = TRUE,
+      .MinimumDelayTicks = 3u,
+      .FirstTimeoutTicks = 6u,
+      .TimeoutTicks = 6u,
+      .ClearUpdateBit = COM_CLEAR_ON_TRANSMIT,
+      .ModeFalse = &silent },
+    { .Layout = { 8u, 2u, 1u, COM_TP },
+      .PduRId = 3u,
+      .TpSlot = 2u,
+      .MinimumDelayTicks = 3u,
+      .ModeTrue = { .Mode = COM_PERIODIC, .PeriodTicks = 2u } },
+    { .Layout = { 8u, 3u, 1u, COM_TP },
+      .PduRId = 1u,
+      .TpSlot = 3u,
+      .ModeTrue = { .Mode = COM_DIRECT,
+                    .NumberOfRepetitions = 2u,
+                    .RepetitionPeriodTicks = 2u },
+      .ModeFalse = &silent,
+      .FirstTimeoutTicks = 10u,
+      .TimeoutTicks = 10u },
+    { .Layout = { 72u, 4u, 1u, COM_TP },
+      .PduRId = 0u,
+      .TpSlot = 4u,
+      .ClearUpdateBit = COM_CLEAR_ON_CONFIRMATION },
+    { .Layout = { 8u, 5u, 1u, COM_TP }, .PduRId = 4u, .TpSlot = 5u }
+};
+static const Com_ArrayConfigType tail = { .Length = 512u };
+static const Com_TxTimeoutNotificationType timeout_binding = { 0u, 42u };
+static void stopped(CbkHandleIdType handle);
+const Com_SignalIdType Com_TxSignalRefs[COM_TX_SIGNAL_COUNT] = {
+    FLAG, TAIL, PERIODIC_VALUE, EVENT, MARK, UNUSED_VALUE
+};
+const Com_TxSignalConfigType Com_TxSignalConfigs[COM_TX_SIGNAL_COUNT] = {
+    { .Layout = { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 1u, NULL_PTR },
+      .HasUpdateBit = TRUE,
+      .UpdateBitPosition = 56u,
+      .TransferProperty = COM_TRIGGERED,
+      .TimeoutNotification = &timeout_binding,
+      .ErrorCallback = &stopped,
+      .ErrorHandle = 10u },
+    { .Layout = { 64u, 0u, COM_OPAQUE, COM_UINT8_DYN, 0u, &tail } },
+    { .Layout = { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 3u, NULL_PTR } },
+    { .Layout = { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 4u, NULL_PTR },
+      .TransferProperty = COM_TRIGGERED,
+      .ErrorCallback = &stopped,
+      .ErrorHandle = 12u },
+    { .Layout = { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 5u, NULL_PTR },
+      .TransferProperty = COM_TRIGGERED,
+      .HasUpdateBit = TRUE,
+      .UpdateBitPosition = 568u,
+      .ErrorCallback = &stopped,
+      .ErrorHandle = 11u },
+    { .Layout = { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 6u, NULL_PTR } }
+};
+
+/* Peer return handles by lower N-SDU. Handle 4 has no source route. */
+static const PduIdType return_ids[CANTP_TX_NSDU_COUNT] = {
+    RETURN_CYCLE,  RETURN_DISABLED,        RETURN_MARKED,
+    RETURN_REPEAT, PDUR_TP_TX_ROUTE_COUNT, RETURN_STREAM
+};
+
+/* Only the ECU knows the complete round trip. Validate it before either
+ * module starts, including the required three-byte STREAM address. */
+static boolean valid_routes(const PduIdType *confirmations)
+{
+    for (uint32 id = 0u; id < COM_TX_IPDU_COUNT; ++id) {
+        const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[id];
+        if (ipdu->PduRId >= PDUR_TP_TX_ROUTE_COUNT) {
+            return FALSE;
+        }
+        const PduR_TpTxRouteType *route = &PduR_TpTxRoutes[ipdu->PduRId];
+        const PduIdType lower = route->CanTpId;
+        if ((lower >= CANTP_TX_NSDU_COUNT) ||
+            (return_ids[lower] >= PDUR_TP_TX_ROUTE_COUNT) ||
+            (confirmations[return_ids[lower]] != id) ||
+            (route->RequiresMetaData != (lower == LOWER_STREAM)) ||
+            (ipdu->TpAddressLength != ((lower == LOWER_STREAM) ? 3u : 0u))) {
+            return FALSE;
+        }
+    }
+    return TRUE;
+}
+
+static void test_return_ids(void)
+{
+    /* In-range and unique, but STREAM and MARKED would exchange sessions. */
+    const PduIdType swapped[PDUR_TP_TX_ROUTE_COUNT] = { REPEAT, MARKED, STREAM,
+                                                        DISABLED, CYCLE };
+    TEST_ASSERT_FALSE(valid_routes(swapped));
+}
+
+/* Record values only. CanTp borrows the descriptor during submission. */
+static struct
+{
+    unsigned sends
+        [CANTP_TX_NSDU_COUNT]; /**< Attempts per lower N-SDU, including rejections. */
+    unsigned hooks;            /**< STREAM entry and submission calls. */
+    unsigned veto; /**< One-based hook invocation to reject, zero for none. */
+    unsigned cancels;           /**< Requests reaching CanTp. */
+    unsigned timeouts;          /**< STREAM timeout notifications. */
+    unsigned errors[3];         /**< Last group stop notifications by handle. */
+    boolean trigger_on_timeout; /**< Queue a distinct address after expiry. */
+    boolean reject;             /**< Reject the lower submission immediately. */
+    boolean write_in_hook;  /**< Queue a new trigger after sampling STREAM. */
+    boolean inline_success; /**< Copy and confirm REPEAT before returning. */
+    boolean cancel;         /**< Accept cancellation and fail STREAM inline. */
+    PduLengthType length;   /**< Latest submitted STREAM length in bytes. */
+    uint8 address[3]; /**< Copied TP address, independent of caller storage. */
+} peer;
+
+static void tick(unsigned count)
+{
+    for (unsigned i = 0u; i < count; ++i) {
+        Com_MainFunctionTx_Host();
+    }
+}
+
+static void send(Com_SignalIdType id, uint8 value)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignal(id, &value));
+}
+
+/* Every failed request must preserve the caller's available-byte output. */
+static void copy(PduIdType id, uint8 *bytes, PduLengthType length,
+                 const RetryInfoType *retry, BufReq_ReturnType expected,
+                 PduLengthType remaining)
+{
+    PduInfoType part = { bytes, NULL_PTR, length };
+    PduLengthType space = 999u;
+    TEST_ASSERT_EQUAL_INT(expected,
+                          PduR_CanTpCopyTxData(id, &part, retry, &space));
+    TEST_ASSERT_EQUAL_UINT32((expected == BUFREQ_OK) ? remaining : 999u, space);
+}
+
+Std_ReturnType CanTp_Transmit(PduIdType id, const PduInfoType *info)
+{
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    TEST_ASSERT_LESS_THAN_UINT16(CANTP_TX_NSDU_COUNT, id);
+    ++peer.sends[id];
+    if (id == LOWER_STREAM) {
+        peer.length = info->SduLength;
+        TEST_ASSERT_NOT_NULL(info->MetaDataPtr);
+        (void)memcpy(peer.address, info->MetaDataPtr, sizeof(peer.address));
+    } else if ((id == LOWER_REPEAT) && peer.inline_success) {
+        uint8 bytes[8];
+        copy(return_ids[id], bytes, sizeof(bytes), NULL_PTR, BUFREQ_OK, 0u);
+        TEST_ASSERT_EQUAL_UINT8_ARRAY(info->SduDataPtr, bytes, sizeof(bytes));
+        PduR_CanTpTxConfirmation(return_ids[id], E_OK);
+    }
+    return peer.reject ? E_NOT_OK : E_OK;
+}
+
+Std_ReturnType CanTp_CancelTransmit(PduIdType id)
+{
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    TEST_ASSERT_EQUAL_UINT16(LOWER_STREAM, id);
+    ++peer.cancels;
+    if (peer.cancel) {
+        PduR_CanTpTxConfirmation(return_ids[id], E_NOT_OK);
+        return E_OK;
+    }
+    return E_NOT_OK;
+}
+
+static boolean hook(PduIdType id, PduInfoType *info)
+{
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    TEST_ASSERT_EQUAL_UINT16(STREAM, id);
+    info->SduDataPtr[0] ^= 0x80u;
+    if (peer.write_in_hook) {
+        send(FLAG, 0x43u);
+    }
+    ++peer.hooks;
+    return peer.hooks != peer.veto;
+}
+
+static void expired(CbkHandleIdType handle)
+{
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    TEST_ASSERT_EQUAL_UINT16(42u, handle);
+    ++peer.timeouts;
+    if (peer.trigger_on_timeout) {
+        const uint8 next[3] = { 9u, 8u, 7u };
+        TEST_ASSERT_EQUAL_UINT8(E_OK,
+                                Com_TriggerIPDUSendWithMetaData(STREAM, next));
+    }
+}
+
+static void stopped(CbkHandleIdType handle)
+{
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    TEST_ASSERT_TRUE((handle >= 10u) && (handle <= 12u));
+    ++peer.errors[handle - 10u];
+}
+
+const Com_TxIpduCalloutType Com_TxIpduCallouts[COM_TX_CALLOUT_COUNT] = {
+    &hook
+};
+const Com_TxTimeoutCallbackType
+    Com_TxTimeoutCallbacks[COM_TX_TIMEOUT_CALLBACK_COUNT] = { &expired };
+
+void setUp(void)
+{
+    (void)memset(&peer, 0, sizeof(peer));
+    host_schm_reset();
+    host_det_clear();
+    Com_Init(NULL_PTR);
+    TEST_ASSERT_EQUAL_INT(COM_INIT, Com_GetStatus());
+    /* Keep Com_Init's image so later layout checks cannot mask corruption. */
+    Com_IpduGroupStart(0u, FALSE);
+}
+
+void tearDown(void)
+{
+    Com_DeInit();
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    TEST_ASSERT_FALSE(host_det_overflowed());
+}
+
+/* TP-17/18/29. The first fragment ends before the update bit. */
+static void test_frozen(void)
+{
+    uint8 payload[512];
+    for (unsigned i = 0u; i < sizeof(payload); ++i) {
+        payload[i] = (uint8)i;
+    }
+    uint8 persistent[3] = { 1u, 2u, 3u };
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendDynSignalWithMetaData(TAIL, payload,
+                                                                sizeof(payload),
+                                                                persistent));
+    send(FLAG, 0x12u);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT32(520u, peer.length);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(persistent, peer.address, 3u);
+    uint8 frame[521];
+    copy(RETURN_STREAM, frame, 6u, NULL_PTR, BUFREQ_OK, 514u);
+    TEST_ASSERT_EQUAL_HEX8(0x92u, frame[0]);
+    const uint8 replacement[3] = { 9u, 5u, 4u };
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendDynSignalWithMetaData(
+                                      TAIL, &payload[1], 3u, replacement));
+    frame[6] = 0x5Au;
+    copy(RETURN_STREAM, &frame[6], 515u, NULL_PTR, BUFREQ_E_BUSY, 0u);
+    TEST_ASSERT_EQUAL_HEX8(0x5Au, frame[6]);
+    copy(RETURN_STREAM, &frame[6], 514u, NULL_PTR, BUFREQ_OK, 0u);
+    TEST_ASSERT_BITS_HIGH(1u, frame[7]);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(payload, &frame[8], sizeof(payload));
+    TEST_ASSERT_EQUAL_UINT(1u, peer.hooks);
+    /* Acceptance alone clears the live bit, even on later failure. */
+    PduR_CanTpTxConfirmation(RETURN_STREAM, E_NOT_OK);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(STREAM));
+    tick(3u);
+    TEST_ASSERT_EQUAL_UINT32(11u, peer.length);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(replacement, peer.address, 3u);
+    copy(RETURN_STREAM, frame, 11u, NULL_PTR, BUFREQ_OK, 0u);
+    TEST_ASSERT_BITS_LOW(1u, frame[7]);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(&payload[1], &frame[8], 3u);
+    PduR_CanTpTxConfirmation(RETURN_STREAM, E_OK);
+}
+
+/* TP-18..20. A failed combined rewind and copy cannot commit the rewind. */
+static void test_retry_window(void)
+{
+    const RetryInfoType pending = { TP_CONFPENDING, 0u };
+    const RetryInfoType confirmed = { TP_DATACONF, 0u };
+    RetryInfoType rewind_bytes = { TP_DATARETRY, 4u };
+    uint8 bytes[9];
+    uint8 saved[4];
+    send(FLAG, 0x31u);
+    tick(1u);
+    copy(RETURN_STREAM, saved, 4u, &pending, BUFREQ_OK, 4u);
+    copy(RETURN_STREAM, bytes, 9u, &rewind_bytes, BUFREQ_E_BUSY, 0u);
+    copy(RETURN_STREAM, NULL_PTR, 0u, &pending, BUFREQ_OK, 4u);
+    copy(RETURN_STREAM, bytes, 4u, &rewind_bytes, BUFREQ_OK, 4u);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(saved, bytes, 4u);
+    copy(RETURN_STREAM, NULL_PTR, 0u, &confirmed, BUFREQ_OK, 4u);
+    rewind_bytes.TxTpDataCnt = 1u;
+    copy(RETURN_STREAM, bytes, 1u, &rewind_bytes, BUFREQ_E_NOT_OK, 0u);
+    copy(RETURN_STREAM, bytes, 4u, &pending, BUFREQ_OK, 0u);
+    rewind_bytes.TxTpDataCnt = 0xFFFFFFFFu;
+    copy(RETURN_STREAM, NULL_PTR, 0u, &rewind_bytes, BUFREQ_E_NOT_OK, 0u);
+    rewind_bytes.TxTpDataCnt = 1u;
+    copy(RETURN_STREAM, NULL_PTR, 0u, &rewind_bytes, BUFREQ_OK, 1u);
+    copy(RETURN_STREAM, bytes, 1u, NULL_PTR, BUFREQ_OK, 0u);
+    TEST_ASSERT_BITS_HIGH(1u, bytes[0]);
+    copy(RETURN_STREAM, bytes, 1u, &rewind_bytes, BUFREQ_E_NOT_OK, 0u);
+    PduR_CanTpTxConfirmation(RETURN_STREAM, E_OK);
+    copy(RETURN_STREAM, NULL_PTR, 0u, NULL_PTR, BUFREQ_E_NOT_OK, 0u);
+}
+
+/* TP-21. A skipped period consumes a slot on the original grid. */
+static void test_overlap(void)
+{
+    Com_IpduGroupStart(1u, TRUE);
+    tick(4u);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.sends[LOWER_CYCLE]);
+    TEST_ASSERT_EQUAL_UINT(1u, host_det_count());
+    const host_det_event *event = host_det_get(0u);
+    TEST_ASSERT_EQUAL_INT(HOST_DET_RUNTIME, event->kind);
+    TEST_ASSERT_EQUAL_UINT16(COM_MODULE_ID, event->module_id);
+    TEST_ASSERT_EQUAL_HEX8(0x19u, event->api_id);
+    TEST_ASSERT_EQUAL_HEX8(0x05u, event->error_id);
+    PduR_CanTpTxConfirmation(RETURN_CYCLE, E_OK);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(2u, peer.sends[LOWER_CYCLE]);
+    PduR_CanTpTxConfirmation(RETURN_CYCLE, E_OK);
+}
+
+/* TP-22/23/25. NONE retains explicit work. Only an unexpired MDT reloads. */
+static void test_explicit(void)
+{
+    const uint8 persistent[3] = { 3u, 4u, 5u };
+    const uint8 replacement[3] = { 6u, 7u, 8u };
+    uint8 temporary[3] = { 6u, 7u, 8u };
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendDynSignalWithMetaData(TAIL, persistent, 3u, persistent));
+    Com_SwitchIpduTxMode(STREAM, FALSE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(STREAM));
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(persistent, peer.address, 3u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_TriggerIPDUSendWithMetaData(STREAM, temporary));
+    temporary[0] = 0u;
+    /* An entry veto cannot replace the pending temporary address. */
+    peer.veto = peer.hooks + 1u;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Com_TriggerIPDUSend(STREAM));
+    tick(1u);
+    PduR_CanTpTxConfirmation(RETURN_STREAM, E_OK);
+    tick(2u);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.sends[LOWER_STREAM]);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(replacement, peer.address, 3u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(STREAM));
+    tick(4u);
+    TEST_ASSERT_EQUAL_UINT(2u, peer.sends[LOWER_STREAM]);
+    TEST_ASSERT_EQUAL_UINT(0u, host_det_count());
+    PduR_CanTpTxConfirmation(RETURN_STREAM, E_OK);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(3u, peer.sends[LOWER_STREAM]);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(persistent, peer.address, 3u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(STREAM));
+    tick(1u);
+    PduR_CanTpTxConfirmation(RETURN_STREAM, E_NOT_OK);
+    tick(2u);
+    TEST_ASSERT_EQUAL_UINT(4u, peer.sends[LOWER_STREAM]);
+    PduR_CanTpTxConfirmation(RETURN_STREAM, E_OK);
+}
+
+/* TP-24. Entry edits are disposable and neither veto queues a retry. */
+static void test_veto(void)
+{
+    peer.veto = 1u;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Com_TriggerIPDUSend(STREAM));
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.hooks);
+    peer.veto = 3u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(STREAM));
+    tick(2u);
+    TEST_ASSERT_EQUAL_UINT(3u, peer.hooks);
+    TEST_ASSERT_EQUAL_UINT(0u, peer.sends[LOWER_STREAM]);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(STREAM));
+    tick(1u);
+    uint8 first;
+    copy(RETURN_STREAM, &first, 1u, NULL_PTR, BUFREQ_OK, 7u);
+    TEST_ASSERT_EQUAL_HEX8(0x81u, first);
+    PduR_CanTpTxConfirmation(RETURN_STREAM, E_OK);
+}
+
+/* TP-26/28. The old result cannot credit the replacement sequence. */
+static void test_sequence(void)
+{
+    send(EVENT, 1u);
+    tick(1u);
+    Com_SwitchIpduTxMode(REPEAT, FALSE);
+    Com_SwitchIpduTxMode(REPEAT, TRUE);
+    send(EVENT, 2u);
+    PduR_CanTpTxConfirmation(RETURN_REPEAT, E_OK);
+    peer.inline_success = TRUE;
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(2u, peer.sends[LOWER_REPEAT]);
+    tick(3u);
+    TEST_ASSERT_EQUAL_UINT(3u, peer.sends[LOWER_REPEAT]);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(4u, peer.sends[LOWER_REPEAT]);
+    tick(6u);
+    TEST_ASSERT_EQUAL_UINT(4u, peer.sends[LOWER_REPEAT]);
+    TEST_ASSERT_EQUAL_UINT(0u, host_det_count());
+}
+
+/* TP-26/32. Only the third success confirms the user's DIRECT request.
+ * Stop after both an inline and an asynchronous intermediate result. */
+static void test_sequence_stop(void)
+{
+    for (unsigned done = 1u; done <= 3u; ++done) {
+        peer.inline_success = done == 1u;
+        send(EVENT, 0x52u);
+        for (unsigned n = 0u; n < done; ++n) {
+            tick((n == 0u) ? 1u : 2u);
+            if (!peer.inline_success) {
+                PduR_CanTpTxConfirmation(RETURN_REPEAT, E_OK);
+            }
+        }
+        Com_IpduGroupStop(0u);
+        TEST_ASSERT_EQUAL_UINT((done == 3u) ? 2u : done, peer.errors[2]);
+        Com_IpduGroupStart(0u, TRUE);
+    }
+    TEST_ASSERT_EQUAL_UINT(6u, peer.sends[LOWER_REPEAT]);
+}
+
+/* TP-25/30/31. T1 starts the deadline. T5 starts a new MDT but keeps
+ * T7 as the deadline. The expiry callback's address belongs to a later tick. */
+static void test_cancel_release(void)
+{
+    const uint8 waiting[3] = { 1u, 3u, 5u };
+    const uint8 next[3] = { 9u, 8u, 7u };
+    send(FLAG, 1u);
+    tick(1u);
+    PduR_CanTpTxConfirmation(RETURN_STREAM, E_NOT_OK);
+    tick(3u);
+    send(FLAG, 2u);
+    tick(2u);
+    TEST_ASSERT_EQUAL_UINT(2u, peer.sends[LOWER_STREAM]);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_TriggerIPDUSendWithMetaData(STREAM, waiting));
+    peer.cancel = TRUE;
+    peer.trigger_on_timeout = TRUE;
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.cancels);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.timeouts);
+#if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_OFF
+    /* SWS_Com_00812 releases the postponed request in this same tick. */
+    TEST_ASSERT_EQUAL_UINT(3u, peer.sends[LOWER_STREAM]);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(waiting, peer.address, 3u);
+    PduR_CanTpTxConfirmation(RETURN_STREAM, E_OK);
+    tick(3u);
+    TEST_ASSERT_EQUAL_UINT(4u, peer.sends[LOWER_STREAM]);
+#else
+    /* SWS_Com_00775 expires the old request before the callback. */
+    TEST_ASSERT_EQUAL_UINT(2u, peer.sends[LOWER_STREAM]);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(3u, peer.sends[LOWER_STREAM]);
+#endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_OFF */
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(next, peer.address, 3u);
+    PduR_CanTpTxConfirmation(RETURN_STREAM, E_OK);
+}
+
+#if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
+/* TP-27/30. A refused cancellation leaves the accepted snapshot readable. */
+static void test_retry_deadline(void)
+{
+    peer.reject = TRUE;
+    send(FLAG, 0x11u);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT32(8u, peer.length);
+    peer.reject = FALSE;
+    const uint8 next[3] = { 1u, 5u, 9u };
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendDynSignal(TAIL, next, 3u));
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT32(11u, peer.length);
+    TEST_ASSERT_EQUAL_UINT(2u, peer.sends[LOWER_STREAM]);
+    tick(4u);
+    TEST_ASSERT_EQUAL_UINT(0u, peer.timeouts);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.timeouts);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.cancels);
+    uint8 bytes[11];
+    copy(RETURN_STREAM, bytes, sizeof(bytes), NULL_PTR, BUFREQ_OK, 0u);
+    TEST_ASSERT_BITS_HIGH(1u, bytes[7]);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(next, &bytes[8], 3u);
+    tick(7u);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.timeouts);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.cancels);
+    PduR_CanTpTxConfirmation(RETURN_STREAM, E_NOT_OK);
+    tick(2u);
+    TEST_ASSERT_EQUAL_UINT(2u, peer.sends[LOWER_STREAM]);
+}
+
+/* TP-23/27. Keep the temporary address on Retry while sampling new data. */
+static void test_retry_address(void)
+{
+    const uint8 next[3] = { 6u, 7u, 8u };
+    const uint8 override[3] = { 0x10u, 0x20u, 0x30u };
+    peer.reject = TRUE;
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_TriggerIPDUSendWithMetaData(STREAM, override));
+    tick(1u);
+    peer.reject = FALSE;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendDynSignalWithMetaData(TAIL, next, 2u, next));
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(2u, peer.sends[LOWER_STREAM]);
+    TEST_ASSERT_EQUAL_UINT32(10u, peer.length);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(override, peer.address, 3u);
+    PduR_CanTpTxConfirmation(RETURN_STREAM, E_OK);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(STREAM));
+    tick(3u);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(next, peer.address, 3u);
+    PduR_CanTpTxConfirmation(RETURN_STREAM, E_OK);
+}
+
+#endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
+
+/* TP-28/29. A negative result keeps the bit without retrying the transfer. */
+static void test_confirmation_bit(void)
+{
+    send(MARK, 9u);
+    for (unsigned i = 0u; i < 3u; ++i) {
+        if (i != 0u) {
+            TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(MARKED));
+        }
+        tick(1u);
+        uint8 data[64];
+        copy(RETURN_MARKED, data, 64u, NULL_PTR, BUFREQ_OK, 8u);
+        copy(RETURN_MARKED, data, 8u, NULL_PTR, BUFREQ_OK, 0u);
+        TEST_ASSERT_EQUAL_UINT8((i == 2u) ? 0u : 1u, data[7] & 1u);
+        PduR_CanTpTxConfirmation(RETURN_MARKED, (i == 0u) ? E_NOT_OK : E_OK);
+        tick(1u);
+        TEST_ASSERT_EQUAL_UINT(i + 1u, peer.sends[LOWER_MARKED]);
+    }
+}
+
+/* TP-30/31. Source 2 maps to CanTp 5, return 1 maps to Com 0. */
+static void test_cancel(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, PduR_ComCancelTransmit(4u));
+    TEST_ASSERT_EQUAL_UINT(0u, peer.cancels);
+    send(FLAG, 0x52u);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, PduR_ComCancelTransmit(2u));
+    peer.cancel = TRUE;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, PduR_ComCancelTransmit(2u));
+    copy(RETURN_STREAM, NULL_PTR, 0u, NULL_PTR, BUFREQ_E_NOT_OK, 0u);
+    send(FLAG, 0x53u);
+    tick(3u);
+    TEST_ASSERT_EQUAL_UINT(2u, peer.sends[LOWER_STREAM]);
+    tick(6u);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.timeouts);
+    TEST_ASSERT_EQUAL_UINT(3u, peer.cancels);
+    copy(RETURN_STREAM, NULL_PTR, 0u, NULL_PTR, BUFREQ_E_NOT_OK, 0u);
+    tick(7u);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.timeouts);
+    TEST_ASSERT_EQUAL_UINT(2u, peer.sends[LOWER_STREAM]);
+    send(FLAG, 0x54u);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(3u, peer.sends[LOWER_STREAM]);
+    PduR_CanTpTxConfirmation(RETURN_STREAM, E_OK);
+}
+
+/* TP-32. Only the last stop drains. New writes survive the stale result. */
+static void test_stop(void)
+{
+    Com_IpduGroupStart(1u, TRUE);
+    send(MARK, 7u);
+    send(FLAG, 6u);
+    tick(1u);
+    uint8 bytes[72];
+    copy(RETURN_STREAM, bytes, 2u, NULL_PTR, BUFREQ_OK, 6u);
+    Com_IpduGroupStop(0u);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.errors[0]);
+    TEST_ASSERT_EQUAL_UINT(0u, peer.errors[1]);
+    copy(RETURN_STREAM, bytes, 1u, NULL_PTR, BUFREQ_E_NOT_OK, 0u);
+    copy(RETURN_MARKED, bytes, 1u, NULL_PTR, BUFREQ_OK, 71u);
+    Com_IpduGroupStop(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.errors[1]);
+    Com_IpduGroupStart(0u, TRUE);
+    send(MARK, 8u);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.sends[LOWER_MARKED]);
+    copy(RETURN_MARKED, bytes, 1u, NULL_PTR, BUFREQ_E_NOT_OK, 0u);
+    PduR_CanTpTxConfirmation(RETURN_MARKED, E_OK);
+    PduR_CanTpTxConfirmation(RETURN_STREAM, E_NOT_OK);
+    PduR_CanTpTxConfirmation(RETURN_CYCLE, E_NOT_OK);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(2u, peer.sends[LOWER_MARKED]);
+    copy(RETURN_MARKED, bytes, sizeof(bytes), NULL_PTR, BUFREQ_OK, 0u);
+    TEST_ASSERT_EQUAL_UINT8(8u, bytes[0]);
+    TEST_ASSERT_BITS_HIGH(1u, bytes[71]);
+    PduR_CanTpTxConfirmation(RETURN_MARKED, E_OK);
+    tick(7u);
+    TEST_ASSERT_EQUAL_UINT(0u, peer.timeouts);
+    Com_IpduGroupStop(0u);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.errors[1]);
+}
+
+/* TP-32. The old result covers only the write sampled before the hook. */
+static void test_pending_stop(void)
+{
+    send(FLAG, 0x21u);
+    peer.write_in_hook = TRUE;
+    tick(1u);
+    PduR_CanTpTxConfirmation(RETURN_STREAM, E_OK);
+    Com_IpduGroupStop(0u);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.errors[0]);
+}
+
+#if (COM_DEV_ERROR_DETECT) == STD_OFF
+/* Invalid requests leave both the caller's result and the session untouched. */
+static void test_rejections(void)
+{
+    uint8 byte = 0x5Au;
+    PduLengthType remaining = 99u;
+    PduInfoType part = { NULL_PTR, NULL_PTR, 1u };
+    send(FLAG, 7u);
+    tick(1u);
+    TEST_ASSERT_EQUAL_INT(BUFREQ_E_NOT_OK,
+                          Com_CopyTxData(STREAM, &part, NULL_PTR, &remaining));
+    TEST_ASSERT_EQUAL_INT(
+        BUFREQ_E_NOT_OK,
+        Com_CopyTxData(STREAM, NULL_PTR, NULL_PTR, &remaining));
+    part.SduDataPtr = &byte;
+    TEST_ASSERT_EQUAL_INT(BUFREQ_E_NOT_OK,
+                          Com_CopyTxData(STREAM, &part, NULL_PTR, NULL_PTR));
+    TEST_ASSERT_EQUAL_INT(
+        BUFREQ_E_NOT_OK,
+        Com_CopyTxData(COM_TX_IPDU_COUNT, &part, NULL_PTR, &remaining));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Com_TriggerTransmit(STREAM, &part));
+    Com_TxConfirmation(STREAM, E_OK);
+    PduR_CanTpTxConfirmation(RETURN_STREAM, 2u);
+    TEST_ASSERT_EQUAL_HEX8(0x5Au, byte);
+    TEST_ASSERT_EQUAL_UINT32(99u, remaining);
+    copy(RETURN_STREAM, &byte, 1u, NULL_PTR, BUFREQ_OK, 7u);
+    TEST_ASSERT_EQUAL_HEX8(0x87u, byte);
+    PduR_CanTpTxConfirmation(RETURN_STREAM, E_OK);
+    Com_DeInit();
+    TEST_ASSERT_EQUAL_INT(BUFREQ_E_NOT_OK,
+                          Com_CopyTxData(STREAM, &part, NULL_PTR, &remaining));
+    TEST_ASSERT_EQUAL_UINT32(99u, remaining);
+    Com_Init(NULL_PTR);
+}
+#endif /* (COM_DEV_ERROR_DETECT) == STD_OFF */
+
+#if (PDUR_DEV_ERROR_DETECT) == STD_OFF
+static void test_missing_address(void)
+{
+    uint8 bytes[8] = { 0u };
+    const PduInfoType info = { bytes, NULL_PTR, sizeof(bytes) };
+    TEST_ASSERT_EQUAL_UINT8(
+        E_NOT_OK, PduR_ComTransmit(Com_TxIPdus[STREAM].PduRId, &info));
+    TEST_ASSERT_EQUAL_UINT(0u, peer.sends[LOWER_STREAM]);
+}
+#endif /* (PDUR_DEV_ERROR_DETECT) == STD_OFF */
+
+int main(int argc, char **argv)
+{
+    if (!valid_routes(PduR_TpTxConfirmations)) {
+        return 1;
+    }
+#ifdef TEST_DEV_ERROR_DETECT
+    if (argc == 2) {
+        static const Det_HookType hooks[] = { &host_det_print };
+        const Det_ConfigType config = { hooks, 1u, NULL_PTR, 0u };
+        PduLengthType space;
+        Det_Init(&config);
+        Det_Start();
+        if (strcmp(argv[1], "uninit") == 0) {
+            (void)Com_CopyTxData(STREAM, NULL_PTR, NULL_PTR, &space);
+        }
+        PduR_Init(NULL_PTR);
+        Com_Init(NULL_PTR);
+        if (strcmp(argv[1], "address") == 0) {
+            uint8 bytes[8] = { 0u };
+            const PduInfoType info = { bytes, NULL_PTR, sizeof(bytes) };
+            (void)PduR_ComTransmit(Com_TxIPdus[STREAM].PduRId, &info);
+        } else if (strcmp(argv[1], "callback") == 0) {
+            PduR_CanTpTxConfirmation(PDUR_TP_TX_ROUTE_COUNT, E_OK);
+        } else if (strcmp(argv[1], "outcome") == 0) {
+            PduR_CanTpTxConfirmation(RETURN_STREAM, 2u);
+        } else if (strcmp(argv[1], "copy") == 0) {
+            (void)Com_CopyTxData(STREAM, NULL_PTR, NULL_PTR, &space);
+        } else {
+            Com_TpTxConfirmation(COM_TX_IPDU_COUNT, E_OK);
+        }
+        return 1;
+    }
+#else
+    (void)argc;
+    (void)argv;
+#endif /* defined(TEST_DEV_ERROR_DETECT) */
+    Det_Init(&host_det_config);
+    Det_Start();
+    PduR_Init(NULL_PTR);
+    UNITY_BEGIN();
+    RUN_TEST(test_return_ids);
+#if (PDUR_DEV_ERROR_DETECT) == STD_OFF
+    RUN_TEST(test_missing_address);
+#endif /* (PDUR_DEV_ERROR_DETECT) == STD_OFF */
+    RUN_TEST(test_frozen);
+    RUN_TEST(test_retry_window);
+    RUN_TEST(test_overlap);
+    RUN_TEST(test_explicit);
+    RUN_TEST(test_veto);
+    RUN_TEST(test_sequence);
+    RUN_TEST(test_sequence_stop);
+    RUN_TEST(test_cancel_release);
+#if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
+    RUN_TEST(test_retry_deadline);
+    RUN_TEST(test_retry_address);
+#endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
+    RUN_TEST(test_confirmation_bit);
+    RUN_TEST(test_cancel);
+    RUN_TEST(test_stop);
+    RUN_TEST(test_pending_stop);
+#if (COM_DEV_ERROR_DETECT) == STD_OFF
+    RUN_TEST(test_rejections);
+#endif /* (COM_DEV_ERROR_DETECT) == STD_OFF */
+    return UNITY_END();
+}

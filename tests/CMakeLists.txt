@@ -148,6 +148,23 @@ if(ecu_dir STREQUAL "${config_root}/host")
         aosar_comm_layouts
     )
     add_stop_test(com test_com_tp com_tp)
+    foreach(name IN ITEMS tp_tx tp_tx_no_retry)
+        aosar_add_config_headers(${name}_headers)
+        target_include_directories(${name}_headers INTERFACE unit/Com/tptx)
+        if(name STREQUAL "tp_tx_no_retry")
+            target_compile_definitions(${name}_headers INTERFACE
+                COM_RETRY_FAILED_TRANSMIT_REQUESTS=STD_OFF
+            )
+        endif()
+        aosar_add_comm(${name}_com Com ${name}_headers)
+        aosar_add_comm(${name}_pdur PduR ${name}_headers)
+        add_host_test(test_com_${name} com_${name} unit/Com/tptx/test_tp_tx.c
+            ${name}_com ${name}_pdur test_schm_binding aosar_host_det unity
+            aosar_comm_headers aosar_comm_layouts
+        )
+    endforeach()
+    add_stop_test(com test_com_tp_tx com_tp_tx)
+    add_stop_test(pdur test_com_tp_tx pdur_tp_tx)
     set(rx_support aosar_host_config aosar_host_det unity)
     add_host_test(test_com com_services unit/Com/test_com.c
         AOSAR::Com aosar_comm_headers test_schm_binding ${rx_support}

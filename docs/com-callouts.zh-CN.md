@@ -4,6 +4,7 @@
 [配置设计](bsw-configuration.zh-CN.md#i-pdu-callout) | [路线图](roadmap.zh-CN.md)
 
 主机已支持经典 CAN 和 CAN FD 的 NORMAL I-PDU 收发及按需取数回调。
+[缓冲式 TP](com-tp.zh-CN.md) 针对完整 SDU 执行收发回调，分段复制不触发回调。
 条款编号取自 [AUTOSAR CP R26-11 COM][rx]。主机约定说明各条款在串行调度中的交互。
 
 ## 回调契约

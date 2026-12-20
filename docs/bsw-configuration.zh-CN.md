@@ -339,6 +339,13 @@ Com 表改用 32 位的位号和组字节范围，需重新编译。接收表的
 启用接收元数据时，`TpAddressLength` 填地址字节数（1～3），无 TP 地址时填零。
 默认值和调用方元数据均只使用对应的前几个字节。
 
+[发送 ECU](../tests/unit/Com/tptx/Com_Cfg.h)沿用相同的槽位和地址规则。
+`COM_TX_TP_COUNT` 默认零。实时数据池和快照池各占 `COM_TX_TP_BYTES` 字节，
+`COM_TX_TP_MAX_LENGTH` 容纳最大 SDU。各影子区和各层主动发送回调预览按最大镜像预留空间。
+仅开启发送监控时可配置 `CancelOnTimeout`。PduR 的 TP 源句柄紧接 NORMAL 范围，
+各自映射到一个 CanTp N-SDU。回程句柄独立映射。需要地址的路由启用 `RequiresMetaData`。
+测试 ECU 在启动前核对对端回程句柄和地址要求。停组后需排空旧结果再复用路由。
+
 缓冲式 TP 要求关闭 `ComIPduLargeData` 和 [KeepLocalPduBuffer][tp-copy]。
 长度和 UINT8_DYN 不决定接口。保留现有 NORMAL 路由。
 TP 禁用取数回调和 TRIGGER_TRANSMIT 清位。

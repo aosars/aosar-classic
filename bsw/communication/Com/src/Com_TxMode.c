@@ -26,6 +26,10 @@
 #include "SchM_Com.h"
 #include "Std_Types.h"
 
+#if ((COM_TX_TP_COUNT) > 0) && ((COM_IPDU_GROUP_COUNT) > 0u)
+#include <stddef.h>
+#endif /* TP with I-PDU groups */
+
 #if (COM_DEV_ERROR_DETECT) == STD_ON
 #define COM_SID_SWITCH_IPDU_TX_MODE 0x27u
 #endif /* (COM_DEV_ERROR_DETECT) == STD_ON */
@@ -124,13 +128,14 @@ static void Com_ApplyTxMode(PduIdType id, const Com_TxModeConfigType *mode,
     Com_TxBufferType *buffer = &Com_TxBuffers[id];
     buffer->Mode = mode;
     buffer->Sequence = (Com_TxSequenceType){ 0 };
-#if ((COM_TRIGGER_TRANSMIT_SUPPORT) == STD_ON) && ((COM_TX_CALLOUT_COUNT) > 0)
+#if ((COM_TX_TP_COUNT) > 0) || (((COM_TRIGGER_TRANSMIT_SUPPORT) == STD_ON) && \
+                                ((COM_TX_CALLOUT_COUNT) > 0))
     /* A pull hook may retire the mode before CanIf accepts its frame.
      * Even a pure cycle loses credit across this mode boundary. */
     if (buffer->Submitting) {
         buffer->SubmittingRequests = COM_TX_REQUEST_NONE;
     }
-#endif /* Routed pulls with callouts */
+#endif /* TP or routed pulls with callouts */
     /* A timeout callback can change modes after request selection.
      * Initialization and the last group stop already clear both masks. */
     buffer->ScheduledRequests &= COM_TX_KEEP_ON_SWITCH;
@@ -248,6 +253,12 @@ uint8 Com_RequestTx(uint32 index)
     }
 #endif /* (COM_IPDU_GROUP_COUNT) > 0u */
     const Com_TxModeConfigType *mode = Com_SelectTxMode(&Com_TxIPdus[id]);
+#if ((COM_TX_TP_COUNT) > 0) && ((COM_IPDU_GROUP_COUNT) > 0u)
+    if ((signal->ErrorCallback != NULL) &&
+        ((mode->Mode == COM_DIRECT) || (mode->Mode == COM_MIXED))) {
+        Com_TxTriggers[index].Pending = TRUE;
+    }
+#endif /* TP with I-PDU groups */
     if (mode != buffer->Mode) {
         Com_ApplyTxMode(id, mode, COM_TX_MODE_UPDATE);
         if (mode->Mode == COM_DIRECT) {

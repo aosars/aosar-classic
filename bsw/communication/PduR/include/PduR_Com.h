@@ -23,18 +23,36 @@
 #include "PduR_Cfg.h"
 #include "Std_Types.h"
 
-#if (PDUR_TX_ROUTE_COUNT) > 0u
+/** @brief TP sources follow the NORMAL source range. */
+#ifndef PDUR_TP_TX_ROUTE_COUNT
+#define PDUR_TP_TX_ROUTE_COUNT 0u
+#endif /* !defined(PDUR_TP_TX_ROUTE_COUNT) */
+
+#if (PDUR_TP_TX_ROUTE_COUNT) > 0
 /**
- * @brief Forward a direct transmit request to LSduR without buffering.
+ * @brief Request cancellation on one enabled TP route.
+ * @param[in] TxPduId Local source handle, independent of the CanTp handle.
+ * @retval E_OK CanTp accepted cancellation and may confirm inline.
+ * @retval E_NOT_OK Disabled, rejected or invalid route.
+ * @note Synchronous. Serialize by source. DET stops on development errors.
+ * @see SWS_PduR_00769, SWS_PduR_00710, SWS_PduR_00722, SWS_PduR_00700
+ */
+Std_ReturnType PduR_ComCancelTransmit(PduIdType TxPduId);
+#endif /* (PDUR_TP_TX_ROUTE_COUNT) > 0 */
+
+#if ((PDUR_TX_ROUTE_COUNT) > 0u) || ((PDUR_TP_TX_ROUTE_COUNT) > 0)
+/**
+ * @brief Forward one transmit request to LSduR or CanTp.
  *
  * @param[in] TxPduId Local source handle selected by Com.
  * @param[in] PduInfoPtr Non-null descriptor. Direct routes require SduLength
  *                       readable bytes. Pull routes allow a null SDU.
  *                       Borrow all inputs read-only until return.
- *                       CAN_ID_32 routes require four readable bytes
+ *                       Supply four CAN_ID_32 bytes in platform order or
+ *                       the configured TP address (1 to 3 bytes)
  *                       in MetaDataPtr, separate from SduLength.
- * @retval E_OK LSduR accepted the request.
- * @retval E_NOT_OK Request rejected locally or by LSduR.
+ * @retval E_OK The destination accepted the request.
+ * @retval E_NOT_OK Request rejected locally, by LSduR or by CanTp.
  * @note Reentrant for different TxPduId values only. PduR forwards the
  *       original descriptor synchronously without checking the length.
  * @warning An offline router, invalid handle or missing input prevents
@@ -43,6 +61,6 @@
  */
 Std_ReturnType PduR_ComTransmit(PduIdType TxPduId,
                                 const PduInfoType *PduInfoPtr);
-#endif /* (PDUR_TX_ROUTE_COUNT) > 0u */
+#endif /* NORMAL or TP sources */
 
 #endif /* PDUR_COM_H */

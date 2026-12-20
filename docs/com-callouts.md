@@ -4,7 +4,8 @@ English | [简体中文](com-callouts.zh-CN.md) |
 [Configuration](bsw-configuration.md#i-pdu-callouts) | [Roadmap](roadmap.md)
 
 The host implements Rx, Tx and pull hooks for NORMAL I-PDUs on
-Classical CAN and CAN FD. The clause numbers
+Classical CAN and CAN FD. [Buffered TP](com-tp.md) runs the Rx and Tx
+hooks on complete SDUs, never on individual segment copies. The clause numbers
 refer to [AUTOSAR CP R26-11 COM][rx]. The host policies below define how
 these rules interact with the serial scheduler.
 
