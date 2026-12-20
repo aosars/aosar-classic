@@ -34,6 +34,22 @@
 
 #include <stdint.h>
 
+#if (COM_RX_TP_COUNT) > 0
+_Static_assert(((COM_RX_TP_COUNT) > 0) &&
+                   ((COM_RX_TP_COUNT) <= (COM_RX_IPDU_COUNT)) &&
+                   ((COM_RX_TP_COUNT) <= UINT16_MAX),
+               "Invalid Rx TP session count");
+_Static_assert(((COM_RX_TP_MAX_LENGTH) > 0) &&
+                   ((COM_RX_TP_MAX_LENGTH) <= (COM_RX_TP_BYTES)) &&
+                   ((uint64)(COM_RX_TP_BYTES) <= UINT32_MAX) &&
+                   ((uint64)(COM_RX_TP_BYTES) <= SIZE_MAX),
+               "Invalid Rx TP buffer capacity");
+#elif (COM_RX_TP_COUNT) == 0
+_Static_assert((COM_RX_TP_COUNT) == 0, "Inconsistent Rx TP session count");
+#else
+#error "Negative Rx TP session count"
+#endif /* (COM_RX_TP_COUNT) > 0 */
+
 /* The Rx array reserves one extra byte even with a zero storage budget. */
 _Static_assert(((uint64)(COM_RX_ARRAY_BYTES) < UINT32_MAX) &&
                    ((uint64)(COM_RX_ARRAY_BYTES) < SIZE_MAX),
@@ -107,6 +123,13 @@ typedef enum
 typedef struct
 {
     Com_IPduConfigType Layout; /**< Range in Com_RxSignalRefs. */
+#if (COM_RX_TP_COUNT) > 0
+    uint16 TpSlot; /**< One-based TP slot in handle order, zero for NORMAL. */
+#if COM_HAS_RX_METADATA
+    uint8
+        TpAddressLength; /**< One to three SDU address bytes, zero if absent. */
+#endif                   /* COM_HAS_RX_METADATA */
+#endif                   /* (COM_RX_TP_COUNT) > 0 */
 #if (COM_META_DATA_SUPPORT) == STD_ON
     const Com_MetaDataConfigType *MetaData; /**< NULL_PTR for fixed IDs. */
 #if (COM_RX_METADATA_DEFERRED_COUNT) > 0
@@ -534,12 +557,24 @@ static inline boolean Com_ValidateRxLayout(const Com_RxIPduConfigType *config,
     if (!Com_ReserveIPdu(ipdu, check)) {
         return FALSE;
     }
-#if (COM_META_DATA_SUPPORT) == STD_ON
-    /* The current CAN_ID_32 item describes a frame, not a TP address. */
+#if (COM_RX_TP_COUNT) > 0
+    if ((ipdu->Type == COM_TP) != (config->TpSlot != 0u)) {
+        return FALSE;
+    }
+#endif /* (COM_RX_TP_COUNT) > 0 */
+#if ((COM_RX_TP_COUNT) > 0) && COM_HAS_RX_METADATA
+    /* CAN_ID_32 is frame-only. A TP item holds the SDU address tuple. */
+    const boolean addressed =
+        (ipdu->Type == COM_TP) && (config->MetaData != NULL_PTR);
+    if ((config->TpAddressLength > 3u) ||
+        (addressed != (config->TpAddressLength != 0u))) {
+        return FALSE;
+    }
+#elif (COM_META_DATA_SUPPORT) == STD_ON
     if ((ipdu->Type == COM_TP) && (config->MetaData != NULL_PTR)) {
         return FALSE;
     }
-#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+#endif /* TP addresses or frame metadata only */
     if (((config->SignalProcessing != COM_IMMEDIATE) &&
          (config->SignalProcessing != COM_DEFERRED)) ||
         (ipdu->SignalCount == 0u) || (ipdu->FirstRef >= Com_RxSignalCount) ||

@@ -64,12 +64,13 @@ _Static_assert((COM_TX_METADATA_COUNT) == 0, "Inconsistent Tx metadata count");
 #endif /* (COM_TX_METADATA_COUNT) > 0 */
 
 /**
- * @brief The host global PDU has exactly one CAN_ID_32 item, at offset zero.
+ * @brief Four-byte metadata storage. NORMAL uses CAN_ID_32 at offset zero.
+ * Buffered TP Rx uses only the configured leading address bytes.
  * @see ECUC_Com_10022, ECUC_Com_10023, ECUC_Com_10024, SWS_Com_CONSTR_00891
  */
 typedef struct
 {
-    uint8 Bytes[4]; /**< CAN_ID_32, in platform byte order. */
+    uint8 Bytes[4]; /**< Platform-order frame ID or opaque SDU address. */
 } Com_CanId32Type;
 
 /** @brief Bind a metadata-bearing I-PDU to its mandatory default item. */

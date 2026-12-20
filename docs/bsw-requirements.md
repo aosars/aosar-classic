@@ -17,12 +17,12 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 The 1007 distinct entries cover 222 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 116 bindings count each definition once, even with several instances.
+The 119 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Com | 359 | 58 | 39 | 282 | 22 | 0 | 50 | 0 | 5 |
+| Com | 359 | 58 | 42 | 297 | 22 | 0 | 35 | 0 | 5 |
 | PduR | 85 | 16 | 5 | 29 | 2 | 0 | 51 | 0 | 3 |
 | CanTp | 37 | 0 | 0 | 0 | 0 | 0 | 37 | 0 | 0 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
@@ -34,7 +34,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 83 | 0 | 0 | 53 | 22 | 0 | 6 | 2 | 0 |
-| Total | 1007 | 222 | 116 | 593 | 120 | 0 | 265 | 11 | 18 |
+| Total | 1007 | 222 | 119 | 608 | 120 | 0 | 250 | 11 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -106,7 +106,7 @@ C15 limits both to the three value-independent filters.
 C13 covers dynamic signals and both shadow and array access for normal
 I-PDUs. The host checks atomic copies, reception filtering and
 [transmit mode selection](../tests/acceptance/test_com_tx_modes.c).
-TP and concurrent target access remain open.
+TP transmission and concurrent target access remain open.
 
 C07, C12 and C13 cover [MDT, N-Times and Retry](com-tx-timing.md#acceptance-contract)
 for normal I-PDUs, including the exclusion of update bits with repetitions.
@@ -121,8 +121,8 @@ cover Rx, Tx and direct pulls. CAL-22 exercises the four permitted
 services (00381). CAL-24 checks the nine-byte Tx and twelve-byte Rx
 images on one CAN FD loopback.
 Cross-check Rx against C05–06 and C14–15, Tx against
-C07–08, C10 and C12–15, and pulls against C16. TP veto handling
-(C16) and the Large Data Path exclusion (C17) need separate verification.
+C07–08, C10 and C12–15, and pulls against C16. TP-12 covers TP veto handling
+(C16). The Large Data Path exclusion (C17) needs separate verification.
 CAL-17 separates service calls (00492) from dispatch (00719). CAL-23
 checks cross-PDU writes before first dispatch (host policy) and retry (00773).
 
@@ -155,8 +155,9 @@ and persistent ID (C14 `SWS_Com_00887`), with and without a temporary ID.
 PULL-19 checks routed sampling and a group commit inside the pull hook.
 
 The [TP contract](com-tp.md#acceptance-contract) has B18 type checks and
-partial configuration evidence for TP-01 and TP-03. C21 covers interface
-selection and layout only. Segmented transfers remain unverified.
+partial configuration evidence for TP-01 and TP-03. The [TP peer](../tests/unit/Com/test_com_tp.c)
+exercises the three Com receive services in a separate ECU with DET on
+and off. This excludes PduR and CanTp.
 
 - TP-01–04 map to B18, C13, C21 and P08. TP-03 checks fixed layouts
   (CONSTR_00754).

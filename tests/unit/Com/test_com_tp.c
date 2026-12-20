@@ -1,0 +1,652 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file test_com_tp.c
+ * @brief Drive buffered Com reception directly from a TP peer.
+ */
+/* Select the TP fixture before Com.h includes the ECU configuration. */
+#include "tp/Com_Cfg.h"
+#include "Com.h"
+#include "Com_Config.h"
+#include "Com_GroupConfig.h"
+#include "Com_RxConfig.h"
+#include "ComStack_Types.h"
+#include "Det.h"
+#include "SchM_Com.h"
+#include "Std_Types.h"
+#include "host_det.h"
+#include "host_schm.h"
+#include "unity.h"
+
+#include <stdint.h>
+#include <string.h>
+
+enum
+{
+    NORMAL,
+    FIXED,
+    DIRECT_RX,
+    DEFERRED_RX
+};
+enum
+{
+    FRAME,
+    BLOCK,
+    STATE,
+    LEVEL,
+    STREAM,
+    LEFT,
+    RIGHT,
+    COUNT,
+    TAIL,
+    TP_SIGNAL_COUNT
+};
+
+static const Com_CanId32Type address = { { 9u, 8u, 7u, 0u } };
+static const Com_MetaDataConfigType target = { 0u, &address };
+static const Com_MetaDataConfigType mixed = { 1u, &address };
+
+const Com_RxIPduConfigType Com_RxIPdus[COM_RX_IPDU_COUNT] = {
+    { .Layout = { 1u, 0u, 1u, COM_NORMAL } },
+    { .Layout = { 12u, 1u, 1u, COM_TP }, .TpSlot = 1u, .CalloutSlot = 1u },
+    { .Layout = { 516u, 2u, 3u, COM_TP },
+      .TpSlot = 2u,
+      .CalloutSlot = 1u,
+      .MetaData = &target,
+      .TpAddressLength = 1u },
+    { .Layout = { 516u, 5u, 4u, COM_TP },
+      .TpSlot = 3u,
+      .CalloutSlot = 1u,
+      .MetaData = &mixed,
+      .TpAddressLength = 3u,
+      .DeferredSlot = 1u,
+      .SignalProcessing = COM_DEFERRED },
+};
+const uint32 Com_RxIPduCount = COM_RX_IPDU_COUNT;
+const uint32 Com_RxSignalCount = COM_RX_SIGNAL_COUNT;
+const Com_IpduGroupConfigType Com_IpduGroups[COM_IPDU_GROUP_COUNT] = {
+    { COM_GROUP_RX, 0u, 3u }
+};
+const PduIdType Com_IpduGroupMembers[COM_IPDU_GROUP_REF_COUNT] = { FIXED,
+                                                                   DEFERRED_RX,
+                                                                   DIRECT_RX };
+const Com_SignalGroupConfigType
+    Com_RxSignalGroups[COM_RX_SIGNAL_GROUP_COUNT] = { { 5u, 2u, 0u, 0u } };
+const uint16 Com_RxShadowSlots[COM_RX_METADATA_SHADOW_COUNT] = { 1u };
+const Com_SignalIdType Com_RxSignalRefs[COM_RX_SIGNAL_COUNT] = {
+    FRAME, BLOCK, STATE, LEVEL, STREAM, LEFT, RIGHT, COUNT, TAIL
+};
+static const Com_ArrayConfigType fixed_block = { .Length = 12u };
+static const Com_ArrayConfigType dynamic = { .Length = 512u };
+const Com_SignalConfigType Com_RxSignalConfigs[COM_RX_SIGNAL_COUNT] = {
+    { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 0u, NULL_PTR },
+    { 0u, 0u, COM_OPAQUE, COM_UINT8_N, 0u, &fixed_block },
+    { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 1u, NULL_PTR },
+    { 8u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 2u, NULL_PTR },
+    { 32u, 0u, COM_OPAQUE, COM_UINT8_DYN, 0u, &dynamic },
+    { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 3u, NULL_PTR },
+    { 8u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 4u, NULL_PTR },
+    { 16u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 5u, NULL_PTR },
+    { 32u, 0u, COM_OPAQUE, COM_UINT8_DYN, 0u, &dynamic }
+};
+const Com_RxFilterType Com_RxFilters[COM_RX_SIGNAL_COUNT] = {
+    [LEFT] = { .Algorithm = COM_FILTER_MASKED_NEW_DIFFERS_X,
+               .Params.Masked = { .Mask = 255, .X = 42 } }
+};
+const Com_RxInvalidConfigType Com_RxInvalid[COM_RX_SIGNAL_COUNT] = {
+    [STATE] = { .Action = COM_INVALID_NOTIFY,
+                .InvalidValue = 255u,
+                .Handle = STATE },
+    [LEVEL] = { .Action = COM_INVALID_REPLACE, .InvalidValue = 255u },
+    [LEFT] = { .Action = COM_INVALID_NOTIFY,
+               .InvalidValue = 255u,
+               .Handle = LEFT },
+    [COUNT] = { .Action = COM_INVALID_REPLACE, .InvalidValue = 255u }
+};
+const Com_RxPolicyType Com_RxPolicies[COM_RX_SIGNAL_COUNT] = {
+    [STATE] = { .HasUpdateBit = TRUE,
+                .UpdateBitPosition = 24u,
+                .FirstTimeoutTicks = 3u,
+                .TimeoutTicks = 3u,
+                .Notify = TRUE,
+                .Handle = STATE },
+    [LEVEL] = { .FirstTimeoutTicks = 3u,
+                .TimeoutTicks = 3u,
+                .Notify = TRUE,
+                .Handle = LEVEL },
+    [LEFT] = { .HasUpdateBit = TRUE,
+               .UpdateBitPosition = 24u,
+               .FirstTimeoutTicks = 3u,
+               .TimeoutTicks = 3u,
+               .Notify = TRUE,
+               .Handle = LEFT },
+    [TAIL] = { .HasUpdateBit = TRUE, .UpdateBitPosition = 25u }
+};
+const Com_RxAckConfigType Com_RxAcks[COM_RX_SIGNAL_COUNT] = {
+    [STATE] = { .Notify = TRUE, .Handle = STATE },
+    [LEFT] = { .Notify = TRUE, .Handle = LEFT }
+};
+
+/* Reset between cases. The hook records the assembled SDU before publication.
+ * Each acknowledgement samples data and its address outside RxSignal. */
+static struct
+{
+    unsigned hooks;       /**< Completed SDUs reaching the hook. */
+    boolean veto;         /**< Reject the next completed SDU. */
+    PduLengthType length; /**< Bytes seen at the last hook. */
+    uint8 address[3];     /**< Last borrowed address copied by the hook. */
+    unsigned invalid[TP_SIGNAL_COUNT]; /**< NOTIFY calls by lead handle. */
+    unsigned expired[TP_SIGNAL_COUNT]; /**< Timeouts by lead handle. */
+    unsigned acks;   /**< Number of immediate or deferred notifications. */
+    uint8 values[4]; /**< Values observed inside the first callbacks. */
+    uint8 ids[4];    /**< Corresponding first address bytes. */
+} events;
+
+static boolean observe(PduIdType id, const PduInfoType *pdu)
+{
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    ++events.hooks;
+    events.length = pdu->SduLength;
+    if (id == FIXED) {
+        TEST_ASSERT_NULL(pdu->MetaDataPtr);
+    } else {
+        TEST_ASSERT_NOT_NULL(pdu->MetaDataPtr);
+        (void)memcpy(events.address, pdu->MetaDataPtr,
+                     Com_RxIPdus[id].TpAddressLength);
+    }
+    return !events.veto;
+}
+
+static void ack(CbkHandleIdType handle)
+{
+    uint8 bytes[3];
+    uint8 value;
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    if (handle == LEFT) {
+        TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignalGroup(0u));
+    }
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignalWithMetaData(handle, &value, bytes));
+    if (events.acks < sizeof(events.values)) {
+        events.values[events.acks] = value;
+        events.ids[events.acks] = bytes[0];
+    }
+    ++events.acks;
+}
+
+static void invalid(CbkHandleIdType handle)
+{
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    ++events.invalid[handle];
+}
+
+static void timeout(CbkHandleIdType handle)
+{
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    ++events.expired[handle];
+}
+
+const Com_RxIpduCalloutType Com_RxIpduCallouts[COM_RX_CALLOUT_COUNT] = {
+    &observe
+};
+const Com_RxAckCallbackType Com_RxAckCallbacks[COM_RX_ACK_CALLBACK_COUNT] = {
+    &ack
+};
+const Com_RxInvCallbackType Com_RxInvCallbacks[COM_RX_INV_CALLBACK_COUNT] = {
+    &invalid
+};
+const Com_RxTimeoutCallbackType
+    Com_RxTimeoutCallbacks[COM_RX_TIMEOUT_CALLBACK_COUNT] = { &timeout };
+
+void setUp(void)
+{
+    TEST_ASSERT_EQUAL_UINT(TP_SIGNAL_COUNT, COM_RX_SIGNAL_COUNT);
+    (void)memset(&events, 0, sizeof(events));
+    Det_Init(NULL_PTR);
+    Det_Start();
+    Com_Init(NULL_PTR);
+    TEST_ASSERT_EQUAL_INT(COM_INIT, Com_GetStatus());
+    Com_IpduGroupStart(0u, TRUE);
+}
+
+void tearDown(void)
+{
+    Com_DeInit();
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    host_schm_reset();
+}
+
+static void segment(PduIdType id, uint8 *data, uint32 size, uint32 left)
+{
+    PduInfoType part = { data, NULL_PTR, size };
+    PduLengthType available = UINT32_MAX;
+    TEST_ASSERT_EQUAL_INT(BUFREQ_OK, Com_CopyRxData(id, &part, &available));
+    TEST_ASSERT_EQUAL_UINT32(left, available);
+}
+
+static void receive(PduIdType id, uint8 *data, uint32 size, uint8 tag)
+{
+    uint8 meta[] = { tag, 21u, 22u };
+    PduInfoType info = { data, meta, size };
+    PduLengthType available = 0u;
+    TEST_ASSERT_EQUAL_INT(BUFREQ_OK,
+                          Com_StartOfReception(id, &info, size, &available));
+    TEST_ASSERT_EQUAL_UINT32(516u, available);
+    segment(id, data, size, 516u - size);
+    Com_TpRxIndication(id, E_OK);
+}
+
+static uint8 read_value(Com_SignalIdType id)
+{
+    uint8 value;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignal(id, &value));
+    return value;
+}
+
+/* TP-05..09. The preview is never part of the cursor. Keep two sessions
+ * live to expose accidental reuse of the first reassembly slice. */
+static void test_sessions(void)
+{
+    uint8 block[] = { 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u };
+    uint8 out[12];
+    uint8 addr = 10u;
+    PduInfoType info = { block, &addr, 4u };
+    PduLengthType available = 77u;
+    TEST_ASSERT_EQUAL_INT(
+        BUFREQ_E_OVFL, Com_StartOfReception(FIXED, NULL_PTR, 13u, &available));
+    TEST_ASSERT_EQUAL_UINT32(77u, available);
+    TEST_ASSERT_EQUAL_INT(BUFREQ_OK,
+                          Com_StartOfReception(FIXED, &info, 12u, &available));
+    TEST_ASSERT_EQUAL_UINT32(12u, available);
+    segment(FIXED, block, 4u, 8u);
+    uint8 other[] = { 31u, 32u, 0u, 1u };
+    info.SduDataPtr = other;
+    TEST_ASSERT_EQUAL_INT(
+        BUFREQ_E_OVFL,
+        Com_StartOfReception(DIRECT_RX, &info, 517u, &available));
+    TEST_ASSERT_EQUAL_UINT32(12u, available);
+    TEST_ASSERT_EQUAL_INT(
+        BUFREQ_OK, Com_StartOfReception(DIRECT_RX, &info, 0u, &available));
+    TEST_ASSERT_EQUAL_UINT32(516u, available);
+    addr = 42u;
+    TEST_ASSERT_EQUAL_INT(
+        BUFREQ_E_NOT_OK,
+        Com_StartOfReception(DIRECT_RX, &info, 12u, &available));
+    TEST_ASSERT_EQUAL_UINT32(516u, available);
+    segment(DIRECT_RX, other, 4u, 512u);
+    other[0] = 77u;
+    info.SduDataPtr = block;
+    segment(FIXED, NULL_PTR, 0u, 8u);
+    info.SduLength = 9u;
+    TEST_ASSERT_EQUAL_INT(BUFREQ_E_NOT_OK,
+                          Com_CopyRxData(FIXED, &info, &available));
+    TEST_ASSERT_EQUAL_UINT32(516u, available);
+    segment(FIXED, NULL_PTR, 0u, 8u);
+    segment(FIXED, &block[4], 8u, 0u);
+    segment(FIXED, NULL_PTR, 0u, 0u);
+    Com_TpRxIndication(FIXED, E_OK);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignal(BLOCK, out));
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(block, out, sizeof(out));
+    Com_TpRxIndication(DIRECT_RX, E_OK);
+    TEST_ASSERT_EQUAL_UINT8(31u, read_value(STATE));
+    TEST_ASSERT_EQUAL_UINT8(32u, read_value(LEVEL));
+    TEST_ASSERT_EQUAL_UINT8(10u, events.address[0]);
+    TEST_ASSERT_EQUAL_UINT32(4u, events.length);
+    TEST_ASSERT_EQUAL_UINT(2u, events.hooks);
+    Com_TpRxIndication(DIRECT_RX, E_OK);
+    TEST_ASSERT_EQUAL_UINT(2u, events.hooks);
+
+    TEST_ASSERT_EQUAL_INT(
+        BUFREQ_OK, Com_StartOfReception(FIXED, NULL_PTR, 2u, &available));
+    TEST_ASSERT_EQUAL_INT(BUFREQ_E_NOT_OK,
+                          Com_CopyRxData(FIXED, &info, &available));
+    TEST_ASSERT_EQUAL_UINT32(12u, available);
+    segment(FIXED, block, 2u, 10u);
+    Com_TpRxIndication(FIXED, E_OK);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignal(BLOCK, out));
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(block, out, sizeof(out));
+}
+
+/* TP-10, TP-11, TP-13. A complete short SDU omits the update byte.
+ * A truncated transfer of the same two bytes is instead a failure. */
+static void test_dynamic(void)
+{
+    uint8 data[516] = { [0] = 10u, [1] = 11u, [3] = 1u };
+    uint8 out[512];
+    uint8 meta[] = { 31u, 0xAAu };
+    PduInfoType first = { data, meta, 64u };
+    PduLengthType space;
+    for (uint32 i = 4u; i < sizeof(data); ++i) {
+        data[i] = (uint8)i;
+    }
+    TEST_ASSERT_EQUAL_INT(
+        BUFREQ_OK, Com_StartOfReception(DIRECT_RX, &first, 516u, &space));
+    TEST_ASSERT_EQUAL_UINT32(516u, space);
+    for (uint32 i = 0u; i < 512u; i += 64u) {
+        segment(DIRECT_RX, &data[i], 64u, 516u - i - 64u);
+    }
+    segment(DIRECT_RX, &data[512], 4u, 0u);
+    TEST_ASSERT_EQUAL_UINT8(1u, read_value(STATE));
+    TEST_ASSERT_EQUAL_UINT(0u, events.hooks);
+    meta[0] = 99u;
+    Com_TpRxIndication(DIRECT_RX, E_OK);
+    TEST_ASSERT_EQUAL_UINT(1u, events.acks);
+    TEST_ASSERT_EQUAL_UINT8(10u, events.values[0]);
+    TEST_ASSERT_EQUAL_UINT8(31u, events.ids[0]);
+    uint32 length = sizeof(out);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveDynSignalWithMetaData(STREAM, out, &length, meta));
+    TEST_ASSERT_EQUAL_UINT32(512u, length);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(&data[4], out, length);
+    TEST_ASSERT_EQUAL_UINT8(31u, meta[0]);
+    TEST_ASSERT_EQUAL_UINT8(0xAAu, meta[1]);
+    data[0] = 12u;
+    receive(DIRECT_RX, data, 2u, 32u);
+    TEST_ASSERT_EQUAL_UINT8(12u, read_value(STATE));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveDynSignal(STREAM, out, &length));
+    TEST_ASSERT_EQUAL_UINT32(512u, length);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(&data[4], out, length);
+    receive(DIRECT_RX, data, 4u, 33u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveDynSignal(STREAM, out, &length));
+    TEST_ASSERT_EQUAL_UINT32(0u, length);
+    first.SduLength = 2u;
+    TEST_ASSERT_EQUAL_INT(BUFREQ_OK,
+                          Com_StartOfReception(DIRECT_RX, &first, 4u, &space));
+    segment(DIRECT_RX, data, 2u, 514u);
+    Com_TpRxIndication(DIRECT_RX, E_OK);
+    TEST_ASSERT_EQUAL_UINT(3u, events.hooks);
+    TEST_ASSERT_EQUAL_UINT(1u, events.invalid[STATE]);
+    TEST_ASSERT_EQUAL_UINT8(2u, read_value(LEVEL));
+}
+
+/* TP-12. Neither a failed session nor a veto can publish its address.
+ * NOTIFY retains the previous value and REPLACE restores the default. */
+static void test_failure(void)
+{
+    uint8 bytes[] = { 16u, 17u, 0u, 1u };
+    uint8 meta = 99u;
+    uint8 state;
+    PduInfoType info = { bytes, &meta, sizeof(bytes) };
+    PduLengthType space;
+    receive(DIRECT_RX, bytes, 4u, 20u);
+    TEST_ASSERT_EQUAL_INT(BUFREQ_OK,
+                          Com_StartOfReception(DIRECT_RX, &info, 4u, &space));
+    Com_TpRxIndication(DIRECT_RX, E_NOT_OK);
+    TEST_ASSERT_EQUAL_UINT(1u, events.hooks);
+    TEST_ASSERT_EQUAL_UINT(1u, events.invalid[STATE]);
+    TEST_ASSERT_EQUAL_UINT8(2u, read_value(LEVEL));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignalWithMetaData(STATE, &state, &meta));
+    TEST_ASSERT_EQUAL_UINT8(16u, state);
+    TEST_ASSERT_EQUAL_UINT8(20u, meta);
+    receive(DIRECT_RX, bytes, 4u, 21u);
+    events.veto = TRUE;
+    bytes[0] = 22u;
+    bytes[3] = 0u;
+    receive(DIRECT_RX, bytes, 4u, 23u);
+    TEST_ASSERT_EQUAL_UINT(3u, events.hooks);
+    TEST_ASSERT_EQUAL_UINT(2u, events.invalid[STATE]);
+    TEST_ASSERT_EQUAL_UINT8(2u, read_value(LEVEL));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignalWithMetaData(STATE, &state, &meta));
+    TEST_ASSERT_EQUAL_UINT8(16u, state);
+    TEST_ASSERT_EQUAL_UINT8(21u, meta);
+}
+
+/* TP-14. B either skips the group, misses its filter, selects NOTIFY or
+ * replaces A. The pending tail and the group have separate update bits. */
+static void test_deferred(void)
+{
+    const uint8 second[] = { 40u, 42u, 255u, 50u };
+    for (uint32 i = 0u; i < 4u; ++i) {
+        uint8 a[] = { 10u, 11u, 12u, 3u, 13u, 14u };
+        uint8 b[] = { second[i], 61u, 62u, (i == 0u) ? 0u : 1u, 63u };
+        uint8 meta[4] = { 0u, 0u, 0u, 77u };
+        uint8 out[2];
+        uint32 length = sizeof(out);
+        events.acks = 0u;
+        const uint8 before = read_value(LEFT);
+        receive(DEFERRED_RX, a, sizeof(a), 70u);
+        receive(DEFERRED_RX, b, sizeof(b), 71u);
+        TEST_ASSERT_EQUAL_UINT8(before, read_value(LEFT));
+        TEST_ASSERT_EQUAL_UINT(0u, events.acks);
+        Com_MainFunctionRx_Host();
+        TEST_ASSERT_EQUAL_UINT((i == 3u) ? 2u : 1u, events.acks);
+        for (unsigned j = 0u; j < events.acks; ++j) {
+            TEST_ASSERT_EQUAL_UINT8((i == 3u) ? 50u : 10u, events.values[j]);
+            TEST_ASSERT_EQUAL_UINT8(71u, events.ids[j]);
+        }
+        TEST_ASSERT_EQUAL_UINT8((i == 3u) ? 61u : 11u, read_value(RIGHT));
+        TEST_ASSERT_EQUAL_UINT8(62u, read_value(COUNT));
+        TEST_ASSERT_EQUAL_UINT8(
+            E_OK, Com_ReceiveDynSignalWithMetaData(TAIL, out, &length, meta));
+        TEST_ASSERT_EQUAL_UINT32(2u, length);
+        TEST_ASSERT_EQUAL_UINT8_ARRAY(&a[4], out, length);
+        TEST_ASSERT_EQUAL_UINT8(71u, meta[0]);
+        TEST_ASSERT_EQUAL_UINT8(21u, meta[1]);
+        TEST_ASSERT_EQUAL_UINT8(22u, meta[2]);
+        TEST_ASSERT_EQUAL_UINT8(77u, meta[3]);
+    }
+    TEST_ASSERT_EQUAL_UINT(8u, events.hooks);
+    TEST_ASSERT_EQUAL_UINT(1u, events.invalid[LEFT]);
+
+    /* Group NOTIFY and a standalone REPLACE must run even without bytes. */
+    events.veto = TRUE;
+    uint8 short_sdu[] = { 5u };
+    receive(DEFERRED_RX, short_sdu, 1u, 80u);
+    TEST_ASSERT_EQUAL_UINT8(62u, read_value(COUNT));
+    Com_MainFunctionRx_Host();
+    TEST_ASSERT_EQUAL_UINT(2u, events.invalid[LEFT]);
+    TEST_ASSERT_EQUAL_UINT8(5u, read_value(COUNT));
+    uint8 address_out[3];
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignalGroupWithMetaData(0u, address_out));
+    TEST_ASSERT_EQUAL_UINT8(71u, address_out[0]);
+    TEST_ASSERT_EQUAL_UINT8(50u, read_value(LEFT));
+}
+
+/* TP-14. The tick between B's copy and completion must still consume
+ * A's queued values, dynamic length and address, never the busy slice. */
+static void test_pending_during_copy(void)
+{
+    uint8 a[] = { 7u, 8u, 9u, 3u, 10u };
+    uint8 b[] = { 12u, 13u, 14u, 3u, 15u, 16u };
+    uint8 meta[] = { 30u, 31u, 32u };
+    PduInfoType first = { b, meta, 5u };
+    PduLengthType space;
+    uint8 out[2];
+    uint32 length = sizeof(out);
+    receive(DEFERRED_RX, a, sizeof(a), 20u);
+    TEST_ASSERT_EQUAL_INT(BUFREQ_OK, Com_StartOfReception(DEFERRED_RX, &first,
+                                                          sizeof(b), &space));
+    segment(DEFERRED_RX, b, 5u, 511u);
+    Com_MainFunctionRx_Host();
+    TEST_ASSERT_EQUAL_UINT(1u, events.acks);
+    TEST_ASSERT_EQUAL_UINT8(7u, events.values[0]);
+    TEST_ASSERT_EQUAL_UINT8(20u, events.ids[0]);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveDynSignalWithMetaData(TAIL, out, &length, meta));
+    TEST_ASSERT_EQUAL_UINT32(1u, length);
+    TEST_ASSERT_EQUAL_UINT8(10u, out[0]);
+    TEST_ASSERT_EQUAL_UINT8(20u, meta[0]);
+    segment(DEFERRED_RX, &b[5], 1u, 510u);
+    Com_TpRxIndication(DEFERRED_RX, E_OK);
+    TEST_ASSERT_EQUAL_UINT(1u, events.acks);
+    Com_MainFunctionRx_Host();
+    TEST_ASSERT_EQUAL_UINT(2u, events.acks);
+    TEST_ASSERT_EQUAL_UINT8(12u, events.values[1]);
+    TEST_ASSERT_EQUAL_UINT8(30u, events.ids[1]);
+    length = sizeof(out);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveDynSignalWithMetaData(TAIL, out, &length, meta));
+    TEST_ASSERT_EQUAL_UINT32(2u, length);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(&b[4], out, length);
+    TEST_ASSERT_EQUAL_UINT8(30u, meta[0]);
+
+    /* TP-10. A complete one-byte SDU cuts through the two-member group. */
+    receive(DEFERRED_RX, a, 1u, 40u);
+    Com_MainFunctionRx_Host();
+    TEST_ASSERT_EQUAL_UINT(2u, events.acks);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignalGroupWithMetaData(0u, meta));
+    TEST_ASSERT_EQUAL_UINT8(40u, meta[0]);
+    TEST_ASSERT_EQUAL_UINT8(12u, read_value(LEFT));
+    TEST_ASSERT_EQUAL_UINT8(13u, read_value(RIGHT));
+}
+
+/* TP-15. Neither a cleared update bit nor a filter miss may move the
+ * individual deadline, overwrite the group or refresh its snapshot. */
+static void test_group_timer(void)
+{
+    uint8 data[] = { 12u, 13u, 14u, 1u };
+    receive(DEFERRED_RX, data, 4u, 20u);
+    Com_MainFunctionRx_Host();
+    data[0] = 20u;
+    data[3] = 0u;
+    receive(DEFERRED_RX, data, 4u, 21u);
+    Com_MainFunctionRx_Host();
+    data[0] = 42u;
+    data[3] = 1u;
+    receive(DEFERRED_RX, data, 4u, 22u);
+    Com_MainFunctionRx_Host();
+    TEST_ASSERT_EQUAL_UINT(1u, events.expired[LEFT]);
+    TEST_ASSERT_EQUAL_UINT(1u, events.acks);
+    uint8 meta[3];
+    uint8 left;
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_ReceiveSignalWithMetaData(LEFT, &left, meta));
+    TEST_ASSERT_EQUAL_UINT8(12u, left);
+    TEST_ASSERT_EQUAL_UINT8(20u, meta[0]);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignalGroupWithMetaData(0u, meta));
+    TEST_ASSERT_EQUAL_UINT8(22u, meta[0]);
+    TEST_ASSERT_EQUAL_UINT8(12u, read_value(LEFT));
+}
+
+/* TP-16. Copying and failure do not restart either clock. Successful
+ * completion refreshes the shared clock even if the hook vetoes delivery. */
+static void test_shared_timer(void)
+{
+    uint8 frame[] = { 15u, 16u, 17u, 1u };
+    uint8 meta = 3u;
+    PduInfoType info = { frame, &meta, 4u };
+    PduLengthType remaining;
+    Com_MainFunctionRx_Host();
+    TEST_ASSERT_EQUAL_INT(
+        BUFREQ_OK, Com_StartOfReception(DIRECT_RX, &info, 4u, &remaining));
+    segment(DIRECT_RX, frame, 4u, 512u);
+    Com_MainFunctionRx_Host();
+    Com_TpRxIndication(DIRECT_RX, E_NOT_OK);
+    Com_MainFunctionRx_Host();
+    TEST_ASSERT_EQUAL_UINT(1u, events.expired[LEVEL]);
+    TEST_ASSERT_EQUAL_UINT(1u, events.expired[STATE]);
+    Com_MainFunctionRx_Host();
+    Com_MainFunctionRx_Host();
+    events.veto = TRUE;
+    receive(DIRECT_RX, frame, 4u, 9u);
+    Com_MainFunctionRx_Host();
+    TEST_ASSERT_EQUAL_UINT(1u, events.expired[LEVEL]);
+    TEST_ASSERT_EQUAL_UINT(2u, events.expired[STATE]);
+    Com_MainFunctionRx_Host();
+    Com_MainFunctionRx_Host();
+    TEST_ASSERT_EQUAL_UINT(2u, events.expired[LEVEL]);
+}
+
+static void test_stop(void)
+{
+    uint8 data = 1u;
+    PduInfoType part = { &data, NULL_PTR, 1u };
+    PduLengthType space;
+    TEST_ASSERT_EQUAL_INT(BUFREQ_OK,
+                          Com_StartOfReception(FIXED, NULL_PTR, 0u, &space));
+    Com_IpduGroupStop(0u);
+    TEST_ASSERT_EQUAL_INT(BUFREQ_E_NOT_OK,
+                          Com_CopyRxData(FIXED, &part, &space));
+    TEST_ASSERT_EQUAL_INT(BUFREQ_E_NOT_OK,
+                          Com_StartOfReception(FIXED, NULL_PTR, 0u, &space));
+    TEST_ASSERT_EQUAL_UINT32(12u, space);
+    Com_TpRxIndication(FIXED, E_OK);
+    TEST_ASSERT_EQUAL_UINT(0u, events.hooks);
+    Com_IpduGroupStart(0u, FALSE);
+    TEST_ASSERT_EQUAL_INT(BUFREQ_E_NOT_OK,
+                          Com_CopyRxData(FIXED, &part, &space));
+    TEST_ASSERT_EQUAL_INT(BUFREQ_OK,
+                          Com_StartOfReception(FIXED, NULL_PTR, 0u, &space));
+    Com_TpRxIndication(FIXED, E_NOT_OK);
+}
+
+#ifndef TEST_DEV_ERROR_DETECT
+static void test_rejections(void)
+{
+    PduLengthType space = 55u;
+    PduInfoType part = { NULL_PTR, NULL_PTR, 1u };
+    TEST_ASSERT_EQUAL_INT(BUFREQ_E_NOT_OK,
+                          Com_StartOfReception(NORMAL, NULL_PTR, 0u, &space));
+    TEST_ASSERT_EQUAL_INT(
+        BUFREQ_E_NOT_OK, Com_StartOfReception(DIRECT_RX, NULL_PTR, 0u, &space));
+    TEST_ASSERT_EQUAL_INT(BUFREQ_E_NOT_OK,
+                          Com_StartOfReception(FIXED, &part, 1u, &space));
+    TEST_ASSERT_EQUAL_INT(BUFREQ_E_NOT_OK,
+                          Com_CopyRxData(FIXED, NULL_PTR, &space));
+    /* Passing a NORMAL frame to a TP handle must not bypass reassembly. */
+    uint8 data = 34u;
+    part.SduDataPtr = &data;
+    Com_RxIndication(FIXED, &part);
+    TEST_ASSERT_EQUAL_UINT(0u, events.hooks);
+    Com_RxIndication(NORMAL, &part);
+    TEST_ASSERT_EQUAL_UINT8(data, read_value(FRAME));
+    TEST_ASSERT_EQUAL_INT(BUFREQ_E_NOT_OK,
+                          Com_StartOfReception(DIRECT_RX, &part, 1u, &space));
+    TEST_ASSERT_EQUAL_INT(BUFREQ_E_NOT_OK,
+                          Com_StartOfReception(FIXED, &part, 1u, NULL_PTR));
+    TEST_ASSERT_EQUAL_INT(BUFREQ_E_NOT_OK,
+                          Com_CopyRxData(FIXED, &part, NULL_PTR));
+    Com_TpRxIndication(COM_RX_IPDU_COUNT, E_OK);
+    TEST_ASSERT_EQUAL_UINT32(55u, space);
+    Com_DeInit();
+    TEST_ASSERT_EQUAL_INT(BUFREQ_E_NOT_OK,
+                          Com_StartOfReception(FIXED, NULL_PTR, 0u, &space));
+    TEST_ASSERT_EQUAL_UINT32(55u, space);
+    Com_Init(NULL_PTR);
+}
+#endif /* !defined(TEST_DEV_ERROR_DETECT) */
+
+int main(int argc, char **argv)
+{
+#ifdef TEST_DEV_ERROR_DETECT
+    if (argc == 2) {
+        static const Det_HookType hooks[] = { &host_det_print };
+        const Det_ConfigType config = { hooks, 1u, NULL_PTR, 0u };
+        PduLengthType space;
+        Det_Init(&config);
+        Det_Start();
+        if (strcmp(argv[1], "uninit") == 0) {
+            (void)Com_StartOfReception(FIXED, NULL_PTR, 0u, &space);
+        }
+        Com_Init(NULL_PTR);
+        if (strcmp(argv[1], "address") == 0) {
+            (void)Com_StartOfReception(DIRECT_RX, NULL_PTR, 0u, &space);
+        } else if (strcmp(argv[1], "copy") == 0) {
+            (void)Com_CopyRxData(FIXED, NULL_PTR, &space);
+        } else {
+            Com_TpRxIndication(NORMAL, E_OK);
+        }
+        return 1;
+    }
+#else
+    (void)argc;
+    (void)argv;
+#endif /* defined(TEST_DEV_ERROR_DETECT) */
+    UNITY_BEGIN();
+    RUN_TEST(test_sessions);
+    RUN_TEST(test_dynamic);
+    RUN_TEST(test_failure);
+    RUN_TEST(test_deferred);
+    RUN_TEST(test_pending_during_copy);
+    RUN_TEST(test_group_timer);
+    RUN_TEST(test_shared_timer);
+    RUN_TEST(test_stop);
+#ifndef TEST_DEV_ERROR_DETECT
+    RUN_TEST(test_rejections);
+#endif /* !defined(TEST_DEV_ERROR_DETECT) */
+    return UNITY_END();
+}

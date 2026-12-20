@@ -130,7 +130,7 @@ CAL-24 复用 [META-24](com-metadata.zh-CN.md#验收契约)。
 发送可见 9 字节，接收含填充共 12 字节，扣除一字节前缀后动态部分为 11 字节。
 四字节 ID 不计入 `SduLength`。
 
-后续 [TP 接收（00720、00839）][pull]在成功接收完成时执行回调，否决时执行配置的无效值处理。
+[TP 接收（00720、00839）][pull]在成功接收完成时执行回调，否决时执行配置的无效值处理。
 [Large Data Path（CONSTR_00941）][large]禁止两项回调配置。64 字节 FD 帧仍可使用 NORMAL。
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

@@ -51,6 +51,11 @@
 #if (COM_DEV_ERROR_DETECT) == STD_ON
 #define COM_SID_RX_INDICATION 0x42u
 #endif /* (COM_DEV_ERROR_DETECT) == STD_ON */
+#if (COM_RX_TP_COUNT) > 0
+#define COM_SID_TP_START      0x46u
+#define COM_SID_TP_COPY       0x44u
+#define COM_SID_TP_INDICATION 0x45u
+#endif /* (COM_RX_TP_COUNT) > 0 */
 #define COM_SID_RECEIVE_SIGNAL_GROUP 0x0Eu
 #if (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON
 #define COM_SID_RECEIVE_SIGNAL_GROUP_ARRAY 0x24u
@@ -88,6 +93,7 @@ typedef struct
 
 /* Record callbacks and Dem work in reference order. Each indication owns
  * only its I-PDU's signals. Reentry requires a different I-PDU. */
+#define COM_RX_BATCH (COM_HAS_RX_METADATA || ((COM_RX_TP_COUNT) > 0))
 #define COM_RX_HAS_NOTICES \
     (((COM_RX_ACK_CALLBACK_COUNT) > 0u) || \
      ((COM_RX_INV_CALLBACK_COUNT) > 0u) || ((COM_RX_TIMEOUT_DEM) == STD_ON))
@@ -141,11 +147,52 @@ typedef struct
 #endif              /* (COM_RX_INV_CALLBACK_COUNT) > 0u */
 } Com_DeferredSignalType;
 
+#if (COM_RX_SIGNAL_GROUP_COUNT) > 0u
+/** @brief Rx group images cover validated fields without growing Tx frames. */
+typedef struct
+{
+#if (COM_RX_TP_COUNT) > 0
+    uint8 Data[((COM_RX_TP_MAX_LENGTH) > COM_MAX_IPDU_LENGTH)
+                   ? (COM_RX_TP_MAX_LENGTH)
+                   : COM_MAX_IPDU_LENGTH]; /**< NORMAL or TP wire bytes. */
+#else
+    uint8 Data[COM_MAX_IPDU_LENGTH]; /**< Wire bytes up to the CAN FD limit. */
+#endif                    /* (COM_RX_TP_COUNT) > 0 */
+    PduLengthType Length; /**< End of a dynamic member in bytes. */
+} Com_RxImageType;
+#endif /* (COM_RX_SIGNAL_GROUP_COUNT) > 0u */
+
+#if (COM_RX_TP_COUNT) > 0
+/** @brief A finishing session owns its bytes across the unlocked hook. */
+typedef enum
+{
+    COM_TP_IDLE,
+    COM_TP_RECEIVING,
+    COM_TP_FINISHING,
+#if (COM_IPDU_GROUP_COUNT) > 0u
+    COM_TP_CANCELLED
+#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
+} Com_TpRxPhaseType;
+
+/** @brief One slot per TP receive I-PDU, protected by RxSignal. */
+typedef struct
+{
+    PduLengthType Offset;    /**< First byte in the reassembly pool. */
+    PduLengthType Expected;  /**< Declared SDU bytes, zero if unknown. */
+    PduLengthType Received;  /**< Bytes committed by successful copies. */
+    Com_TpRxPhaseType Phase; /**< Idle after init, abort or completion. */
+#if COM_HAS_RX_METADATA
+    uint8 Address
+        [3]; /**< Borrowed address copied at start, up to N_SA/N_TA/N_AE. */
+#endif       /* COM_HAS_RX_METADATA */
+} Com_TpRxSessionType;
+#endif /* (COM_RX_TP_COUNT) > 0 */
+
 #if (COM_RX_METADATA_DEFERRED_COUNT) > 0
 /** @brief Last I-PDU indication, independent of accepted signal samples. */
 typedef struct
 {
-    Com_CanId32Type Value; /**< Encoded mailbox ID copied on indication. */
+    Com_CanId32Type Value; /**< Frame ID or TP address copied on indication. */
     uint32 Target;         /**< One-based publication slot, zero when idle. */
 } Com_DeferredIdType;
 #endif /* (COM_RX_METADATA_DEFERRED_COUNT) > 0 */
@@ -153,18 +200,24 @@ typedef struct
 #define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h" /* IWYU pragma: keep */
 
+#if (COM_RX_TP_COUNT) > 0
+/* Com_InitRx assigns disjoint slices before enabling service access.
+ * Only the received prefix can be published. No borrowed pointer survives. */
+static Com_TpRxSessionType Com_TpSessions[COM_RX_TP_COUNT];
+static uint8 Com_TpBytes[COM_RX_TP_BYTES];
+#endif /* (COM_RX_TP_COUNT) > 0 */
 static Com_RxStorageType Com_RxSignals[COM_RX_SIGNAL_COUNT];
 /* One byte outside the validated budget keeps the C array valid even
  * for an ECU with zero capacity and empty fixed arrays. */
 static uint8 Com_RxArrays[(COM_RX_ARRAY_BYTES) + 1u];
 static Com_DeferredSignalType Com_DeferredSamples[COM_RX_SIGNAL_COUNT];
-#if COM_HAS_RX_METADATA && COM_RX_HAS_NOTICES
+#if COM_RX_BATCH && COM_RX_HAS_NOTICES
 /* MISRA C:2025 R8.9 deviation. File scope permits section mapping
- * outside Com_ProcessRxIPdu (SWS_MemMap_00023). Each metadata indication
+ * outside Com_PublishRxIPdu (SWS_MemMap_00023). Each batched indication
  * clears its lead entries before checking the fields and dispatches them
  * after leaving RxSignal. The cyclic task never uses this table. */
 static Com_RxNoticeType Com_RxNotices[COM_RX_SIGNAL_COUNT];
-#endif /* COM_HAS_RX_METADATA && COM_RX_HAS_NOTICES */
+#endif /* COM_RX_BATCH && COM_RX_HAS_NOTICES */
 
 #if COM_HAS_RX_METADATA
 /* RxSignal protects the published, pending and shadow IDs with their data.
@@ -195,7 +248,7 @@ static uint16 Com_RxGroupOf[COM_RX_SIGNAL_COUNT];
 #define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h" /* IWYU pragma: keep */
 
-static Com_ImageType Com_RxShadows[COM_RX_SHADOW_COUNT];
+static Com_RxImageType Com_RxShadows[COM_RX_SHADOW_COUNT];
 
 #define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h" /* IWYU pragma: keep */
@@ -417,12 +470,13 @@ static uint8 *Com_RxGroupData(const Com_SignalGroupConfigType *group,
 static void Com_LoadRxGroup(const Com_SignalGroupConfigType *group, uint8 *dest,
                             boolean substitute)
 {
-    Com_ImageType image = { 0 };
+    Com_RxImageType image = { 0 };
     for (uint32 i = 0u; i < group->SignalCount; ++i) {
         const Com_SignalIdType id = Com_RxSignalRefs[group->FirstRef + i];
         const Com_RxSampleType value = Com_ConfiguredRxValue(id, substitute);
-        Com_WriteField(&image, &Com_RxSignalConfigs[id], value.Scalar,
-                       value.Array);
+        Com_WritePackedField(image.Data, &image.Length,
+                             &Com_RxSignalConfigs[id], value.Scalar,
+                             value.Array);
     }
     (void)memcpy(dest, &image.Data[group->ArrayStart], group->ArrayLength);
 }
@@ -445,7 +499,7 @@ static void Com_ResetRxValue(Com_SignalIdType id, boolean substitute)
 
 #if (COM_RX_SHADOW_COUNT) > 0u
 /* Copy the published value, never the pending or borrowed bytes. */
-static void Com_SnapshotMember(Com_ImageType *shadow, Com_SignalIdType id)
+static void Com_SnapshotMember(Com_RxImageType *shadow, Com_SignalIdType id)
 {
     const Com_RxStorageType *source = &Com_RxSignals[id];
     const Com_SignalConfigType *signal = &Com_RxSignalConfigs[id];
@@ -454,7 +508,7 @@ static void Com_SnapshotMember(Com_ImageType *shadow, Com_SignalIdType id)
     } else {
         const Com_ArrayValueType array = { &Com_RxArrays[source->Array.Offset],
                                            source->Array.Length };
-        Com_WriteField(shadow, signal, 0u, array);
+        Com_WritePackedField(shadow->Data, &shadow->Length, signal, 0u, array);
     }
 }
 #endif /* (COM_RX_SHADOW_COUNT) > 0u */
@@ -542,6 +596,21 @@ static void Com_ResetRxId(const Com_RxIPduConfigType *config,
 boolean Com_InitRx(void)
 {
     Com_RxLayoutStateType state = { 0 };
+#if (COM_RX_TP_COUNT) > 0
+    /* Reuse the idle pool as validation scratch before any starts. */
+    uint32 slots = 0u;
+#if (COM_RX_SIGNAL_GROUP_COUNT) > 0u
+    uint8 members[COM_RX_TP_MAX_LENGTH];
+#endif /* (COM_RX_SIGNAL_GROUP_COUNT) > 0u */
+    Com_LayoutCheckType check = {
+        .Occupied = Com_TpBytes,
+#if (COM_RX_SIGNAL_GROUP_COUNT) > 0u
+        .Members = members,
+#endif /* (COM_RX_SIGNAL_GROUP_COUNT) > 0u */
+        .MaskBytes = COM_RX_TP_MAX_LENGTH,
+        .TpCapacity = sizeof(Com_TpBytes),
+    };
+#endif /* (COM_RX_TP_COUNT) > 0 */
 #if (COM_RX_CALLOUT_COUNT) > 0
     /* Only the final application links these bindings. */
     for (uint32 slot = 0u; slot < (COM_RX_CALLOUT_COUNT); ++slot) {
@@ -566,8 +635,25 @@ boolean Com_InitRx(void)
 #if COM_HAS_RX_METADATA
         Com_ResetRxId(&Com_RxIPdus[i], TRUE);
 #endif /* COM_HAS_RX_METADATA */
-        if (!Com_ValidateRxIPdu(&Com_RxIPdus[i], COM_MAX_IPDU_LENGTH, &state)) {
-            return FALSE;
+#if (COM_RX_TP_COUNT) > 0
+        if (Com_RxIPdus[i].Layout.Type == COM_TP) {
+            const PduLengthType start = check.TpBytes;
+            if ((slots >= (COM_RX_TP_COUNT)) ||
+                (Com_RxIPdus[i].TpSlot != (slots + 1u))) {
+                return FALSE;
+            }
+            if (!Com_ValidateRxLayout(&Com_RxIPdus[i], 0u, &state, &check)) {
+                return FALSE;
+            }
+            Com_TpSessions[slots] = (Com_TpRxSessionType){ .Offset = start };
+            ++slots;
+        } else
+#endif /* (COM_RX_TP_COUNT) > 0 */
+        {
+            if (!Com_ValidateRxIPdu(&Com_RxIPdus[i], COM_MAX_IPDU_LENGTH,
+                                    &state)) {
+                return FALSE;
+            }
         }
 #if COM_RX_NEEDS_OWNERS || ((COM_RX_ARRAY_STORAGE) == STD_ON) || \
     ((COM_RX_SIGNAL_GROUP_COUNT) > 0u)
@@ -595,6 +681,11 @@ boolean Com_InitRx(void)
 #endif /* Rx owner map, array storage or signal groups configured */
     }
 
+#if (COM_RX_TP_COUNT) > 0
+    if (slots != (COM_RX_TP_COUNT)) {
+        return FALSE;
+    }
+#endif /* (COM_RX_TP_COUNT) > 0 */
     /* Do not expose any values until every signal has an owner. */
     for (uint32 id = 0u; id < Com_RxSignalCount; ++id) {
         if (!state.Assigned[id]) {
@@ -627,6 +718,19 @@ void Com_SetRxGroupMember(PduIdType id, boolean start, boolean initialize)
 #if COM_HAS_RX_METADATA
     Com_ResetRxId(&Com_RxIPdus[id], start && initialize);
 #endif /* COM_HAS_RX_METADATA */
+#if (COM_RX_TP_COUNT) > 0
+    const uint16 slot = Com_RxIPdus[id].TpSlot;
+    if (!start && (slot != 0u)) {
+        Com_TpRxSessionType *session = &Com_TpSessions[slot - 1u];
+        if (session->Phase == COM_TP_RECEIVING) {
+            session->Phase = COM_TP_IDLE;
+        } else if (session->Phase == COM_TP_FINISHING) {
+            session->Phase = COM_TP_CANCELLED;
+        } else {
+            /* A cancelled hook retains its slice until it returns. */
+        }
+    }
+#endif /* (COM_RX_TP_COUNT) > 0 */
     const Com_IPduConfigType *ipdu = &Com_RxIPdus[id].Layout;
     for (uint32 i = 0u; i < ipdu->SignalCount; ++i) {
         const Com_SignalIdType signal = Com_RxSignalRefs[ipdu->FirstRef + i];
@@ -769,22 +873,35 @@ static boolean Com_RxFieldFits(const Com_SignalConfigType *signal,
 }
 
 /* A group is eligible only when all members fit (SWS_Com_00575).
- * The caller owns the PDU until this indication returns. */
+ * The caller owns the PDU until this indication returns. A failed TP
+ * session supplies NULL_PTR to select the invalid handling below. */
 static boolean Com_DecodeMembers(const Com_SignalIdType *members, uint32 count,
                                  const PduInfoType *pdu,
                                  Com_RxSampleType *values, boolean *invalid,
                                  boolean *replace)
 {
-    for (uint32 i = 0u; i < count; ++i) {
-        if (!Com_RxFieldFits(&Com_RxSignalConfigs[members[i]],
-                             pdu->SduLength)) {
+    *replace = FALSE;
+#if ((COM_RX_TP_COUNT) > 0) && ((COM_RX_INVALID) == STD_ON)
+    if (pdu == NULL_PTR) {
+        /* Failure or veto invalidates even absent fields, with no payload
+         * to decode (SWS_Com_00838, SWS_Com_00839). */
+        if (Com_RxInvalid[members[0]].Action == COM_INVALID_NONE) {
             return FALSE;
         }
-    }
-    *replace = FALSE;
-    *invalid = FALSE;
-    for (uint32 i = 0u; i < count; ++i) {
-        values[i] = Com_DecodeRxSignal(members[i], pdu, invalid);
+        *invalid = TRUE;
+    } else
+#endif /* TP Rx and invalid actions */
+    {
+        for (uint32 i = 0u; i < count; ++i) {
+            if (!Com_RxFieldFits(&Com_RxSignalConfigs[members[i]],
+                                 pdu->SduLength)) {
+                return FALSE;
+            }
+        }
+        *invalid = FALSE;
+        for (uint32 i = 0u; i < count; ++i) {
+            values[i] = Com_DecodeRxSignal(members[i], pdu, invalid);
+        }
     }
 #if (COM_RX_INVALID) == STD_ON
     /* One invalid member selects the action for the whole group
@@ -880,60 +997,77 @@ static void Com_DispatchRxNotice(Com_SignalIdType id,
 }
 #endif /* COM_RX_HAS_NOTICES */
 
+#if COM_HAS_RX_METADATA
+/* NORMAL carries a complete CAN_ID_32. TP carries only its address tuple. */
+static PduLengthType Com_RxMetaBytes(const Com_RxIPduConfigType *config)
+{
+#if (COM_RX_TP_COUNT) > 0
+    if (config->Layout.Type == COM_TP) {
+        return config->TpAddressLength;
+    }
+#else
+    (void)config;
+#endif /* (COM_RX_TP_COUNT) > 0 */
+    return sizeof(Com_RxIds[0].Bytes);
+}
+#endif /* COM_HAS_RX_METADATA */
+
+#if (COM_IPDU_GROUP_COUNT) > 0u
+/* Check under RxSignal before refreshing a deadline or publishing after
+ * the hook. A stop followed by a restart cannot revive the old session. */
+static boolean Com_RxStillActive(PduIdType id)
+{
+#if (COM_RX_TP_COUNT) > 0
+    const uint16 slot = Com_RxIPdus[id].TpSlot;
+    if ((slot != 0u) && (Com_TpSessions[slot - 1u].Phase != COM_TP_FINISHING)) {
+        return FALSE;
+    }
+#endif /* (COM_RX_TP_COUNT) > 0 */
+    return Com_RxActiveGroups[id] != 0u;
+}
+#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
+
 /**
- * @brief Process a validated frame once, including deferred reception.
+ * @brief Publish accepted fields, or apply invalid actions on TP failure.
  * @param[in] rxPduId Valid receive I-PDU index.
- * @param[in] pdu Non-null frame with a non-null payload borrowed for this call.
+ * @param[in] pdu Borrowed complete payload and metadata, NULL_PTR for a
+ * failed TP session. No upper callback runs inside RxSignal.
  */
-static void Com_ProcessRxIPdu(PduIdType rxPduId, const PduInfoType *pdu)
+static void Com_PublishRxIPdu(PduIdType rxPduId, const PduInfoType *pdu)
 {
     const Com_RxIPduConfigType *config = &Com_RxIPdus[rxPduId];
     const boolean deferred = config->SignalProcessing == COM_DEFERRED;
     const Com_IPduConfigType *ipdu = &config->Layout;
-
-#if ((COM_RX_DM) == STD_ON) || ((COM_IPDU_GROUP_COUNT) > 0u)
-    SchM_Enter_Com_RxSignal();
-#if (COM_IPDU_GROUP_COUNT) > 0u
-    if (Com_RxActiveGroups[rxPduId] == 0u) {
-        SchM_Exit_Com_RxSignal();
+#if (COM_RX_DM) == STD_ON
+    const Com_RxDeadlineType *timer = &Com_RxDeadlines[rxPduId];
+#endif /* (COM_RX_DM) == STD_ON */
+#if ((COM_RX_TP_COUNT) > 0) && ((COM_RX_INVALID) == STD_OFF)
+    if (pdu == NULL_PTR) {
         return;
     }
-#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
-#if (COM_RX_DM) == STD_ON
-    /* Figure 7.3 places only the shared deadline before the callout
-     * (SWS_Com_00715, SWS_Com_00396). */
-    Com_RxDeadlineType *timer = &Com_RxDeadlines[rxPduId];
-    if (timer->Owners != 0u) {
-        timer->Remaining = timer->Period;
-        timer->Received = TRUE;
-    }
-#endif /* (COM_RX_DM) == STD_ON */
-    SchM_Exit_Com_RxSignal();
-#endif /* Rx deadline monitoring or I-PDU groups */
-
-#if (COM_RX_CALLOUT_COUNT) > 0
-    /* SWS_Com_00700, SWS_Com_00816. The validated slot selects the
-     * application hook before any field or metadata is modified. */
-    if (config->CalloutSlot != 0u) {
-        const Com_RxIpduCalloutType callout =
-            Com_RxIpduCallouts[config->CalloutSlot - 1u];
-        if (!callout(rxPduId, pdu)) {
-            return;
-        }
-    }
-#endif /* (COM_RX_CALLOUT_COUNT) > 0 */
-#if COM_HAS_RX_METADATA
-    /* After the unlocked hook, check ownership again and commit the
-     * ID and bounded frame together, even if all fields are skipped. */
-    const boolean withId = config->MetaData != NULL_PTR;
-    if (withId) {
+#endif /* TP Rx without invalid actions */
+#if COM_RX_BATCH
+    /* Keep a complete TP session or an addressed frame atomic. */
+    const boolean batch =
+#if COM_HAS_RX_METADATA && ((COM_RX_TP_COUNT) > 0)
+        (config->MetaData != NULL_PTR) || (ipdu->Type == COM_TP);
+#elif COM_HAS_RX_METADATA
+        config->MetaData != NULL_PTR;
+#else
+        ipdu->Type == COM_TP;
+#endif /* Rx metadata or TP */
+    if (batch) {
         SchM_Enter_Com_RxSignal();
 #if (COM_IPDU_GROUP_COUNT) > 0u
-        if (Com_RxActiveGroups[rxPduId] == 0u) {
+        if (!Com_RxStillActive(rxPduId)) {
             SchM_Exit_Com_RxSignal();
             return;
         }
 #endif /* (COM_IPDU_GROUP_COUNT) > 0u */
+    }
+#endif /* COM_RX_BATCH */
+#if COM_HAS_RX_METADATA
+    if ((config->MetaData != NULL_PTR) && (pdu != NULL_PTR)) {
         /* SWS_Com_00888 applies to the complete I-PDU. */
         const uint16 slot = config->MetaData->Slot;
         Com_CanId32Type *dest = &Com_RxIds[slot];
@@ -945,7 +1079,7 @@ static void Com_ProcessRxIPdu(PduIdType rxPduId, const PduInfoType *pdu)
             dest = &pending->Value;
         }
 #endif /* (COM_RX_METADATA_DEFERRED_COUNT) > 0 */
-        (void)memcpy(dest->Bytes, pdu->MetaDataPtr, sizeof(dest->Bytes));
+        (void)memcpy(dest->Bytes, pdu->MetaDataPtr, Com_RxMetaBytes(config));
     }
 #endif /* COM_HAS_RX_METADATA */
     uint32 offset = 0u;
@@ -954,16 +1088,16 @@ static void Com_ProcessRxIPdu(PduIdType rxPduId, const PduInfoType *pdu)
             &Com_RxSignalRefs[ipdu->FirstRef + offset];
         const Com_SignalIdType id = members[0];
         const uint32 count = Com_RxMemberCount(id);
-#if COM_HAS_RX_METADATA && COM_RX_HAS_NOTICES
-        if (withId) {
+#if COM_RX_BATCH && COM_RX_HAS_NOTICES
+        if (batch) {
             Com_RxNotices[id] = (Com_RxNoticeType){ 0 };
         }
-#endif /* COM_HAS_RX_METADATA && COM_RX_HAS_NOTICES */
+#endif /* COM_RX_BATCH && COM_RX_HAS_NOTICES */
         /* A skipped group still consumes all its signal references. */
         offset += count;
 #if (COM_RX_DM) == STD_ON
         const Com_RxPolicyType *policy = &Com_RxPolicies[id];
-        if (!Com_IsUpdated(policy, pdu)) {
+        if ((pdu != NULL_PTR) && !Com_IsUpdated(policy, pdu)) {
             continue;
         }
 #endif /* (COM_RX_DM) == STD_ON */
@@ -974,13 +1108,13 @@ static void Com_ProcessRxIPdu(PduIdType rxPduId, const PduInfoType *pdu)
                                &replace)) {
             continue;
         }
-#if COM_HAS_RX_METADATA
-        if (!withId)
-#endif /* COM_HAS_RX_METADATA */
+#if COM_RX_BATCH
+        if (!batch)
+#endif /* COM_RX_BATCH */
         {
             SchM_Enter_Com_RxSignal();
 #if (COM_IPDU_GROUP_COUNT) > 0u
-            if (Com_RxActiveGroups[rxPduId] == 0u) {
+            if (!Com_RxStillActive(rxPduId)) {
                 SchM_Exit_Com_RxSignal();
                 return;
             }
@@ -989,9 +1123,9 @@ static void Com_ProcessRxIPdu(PduIdType rxPduId, const PduInfoType *pdu)
 #if (COM_RX_FILTER) == STD_ON
         /* A miss preserves the deadline and queued sample (SWS_Com_00396). */
         if (!Com_PassesRxFilters(members, count, values, invalid)) {
-#if COM_HAS_RX_METADATA
-            if (!withId)
-#endif /* COM_HAS_RX_METADATA */
+#if COM_RX_BATCH
+            if (!batch)
+#endif /* COM_RX_BATCH */
             {
                 SchM_Exit_Com_RxSignal();
             }
@@ -999,8 +1133,8 @@ static void Com_ProcessRxIPdu(PduIdType rxPduId, const PduInfoType *pdu)
         }
 #endif /* (COM_RX_FILTER) == STD_ON */
 #if (COM_RX_DM) == STD_ON
-        const boolean active =
-            (timer->Owners != 0u) && (policy->TimeoutTicks != 0u);
+        const boolean active = (pdu != NULL_PTR) && (timer->Owners != 0u) &&
+                               (policy->TimeoutTicks != 0u);
         if (active && policy->HasUpdateBit) {
             Com_SignalTicks[id] = policy->TimeoutTicks;
         }
@@ -1020,21 +1154,21 @@ static void Com_ProcessRxIPdu(PduIdType rxPduId, const PduInfoType *pdu)
 #endif /* (COM_RX_TIMEOUT_DEM) == STD_ON */
         };
 #endif /* COM_RX_HAS_NOTICES */
-#if COM_HAS_RX_METADATA
-        if (withId) {
+#if COM_RX_BATCH
+        if (batch) {
 #if COM_RX_HAS_NOTICES
             Com_RxNotices[id] = notice;
 #endif /* COM_RX_HAS_NOTICES */
             continue;
         }
-#endif /* COM_HAS_RX_METADATA */
+#endif /* COM_RX_BATCH */
         SchM_Exit_Com_RxSignal();
 #if COM_RX_HAS_NOTICES
         Com_DispatchRxNotice(id, &notice);
 #endif /* COM_RX_HAS_NOTICES */
     }
-#if COM_HAS_RX_METADATA
-    if (withId) {
+#if COM_RX_BATCH
+    if (batch) {
         SchM_Exit_Com_RxSignal();
 #if COM_RX_HAS_NOTICES
         /* A callback may read any signal, including later fields. */
@@ -1046,14 +1180,204 @@ static void Com_ProcessRxIPdu(PduIdType rxPduId, const PduInfoType *pdu)
         }
 #endif /* COM_RX_HAS_NOTICES */
     }
-#endif /* COM_HAS_RX_METADATA */
+#endif /* COM_RX_BATCH */
 }
+
+/* Only a successful complete SDU reaches the shared timer and hook. */
+static void Com_ProcessRxIPdu(PduIdType rxPduId, const PduInfoType *pdu)
+{
+#if ((COM_RX_DM) == STD_ON) || ((COM_IPDU_GROUP_COUNT) > 0u)
+    SchM_Enter_Com_RxSignal();
+#if (COM_IPDU_GROUP_COUNT) > 0u
+    if (!Com_RxStillActive(rxPduId)) {
+        SchM_Exit_Com_RxSignal();
+        return;
+    }
+#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
+#if (COM_RX_DM) == STD_ON
+    /* Figure 7.3 places only the shared deadline before the callout
+     * (SWS_Com_00715, SWS_Com_00396). */
+    Com_RxDeadlineType *timer = &Com_RxDeadlines[rxPduId];
+    if (timer->Owners != 0u) {
+        timer->Remaining = timer->Period;
+        timer->Received = TRUE;
+    }
+#endif /* (COM_RX_DM) == STD_ON */
+    SchM_Exit_Com_RxSignal();
+#endif /* Rx deadline monitoring or I-PDU groups */
+
+#if (COM_RX_CALLOUT_COUNT) > 0
+    const Com_RxIPduConfigType *config = &Com_RxIPdus[rxPduId];
+    /* SWS_Com_00700, SWS_Com_00816. The validated slot selects the
+     * application hook before any field or metadata is modified. */
+    if (config->CalloutSlot != 0u) {
+        const Com_RxIpduCalloutType callout =
+            Com_RxIpduCallouts[config->CalloutSlot - 1u];
+        if (!callout(rxPduId, pdu)) {
+#if (COM_RX_TP_COUNT) > 0
+            if (config->Layout.Type == COM_TP) {
+                Com_PublishRxIPdu(rxPduId, NULL_PTR);
+            }
+#endif /* (COM_RX_TP_COUNT) > 0 */
+            return;
+        }
+    }
+#endif /* (COM_RX_CALLOUT_COUNT) > 0 */
+    Com_PublishRxIPdu(rxPduId, pdu);
+}
+
+#if (COM_RX_TP_COUNT) > 0
+/* Keep Det's standard return type out of the buffer result enumeration.
+ * Never index the slot table until initialization and direction are known. */
+static Std_ReturnType Com_CheckTpRx(PduIdType id, uint8 service,
+                                    const PduInfoType *info,
+                                    const PduLengthType *bufferSizePtr)
+{
+    if (Com_GetStatus() != COM_INIT) {
+        COM_STOP_OR_RETURN(service, COM_E_UNINIT, E_NOT_OK);
+    }
+    if ((id >= Com_RxIPduCount) || (Com_RxIPdus[id].Layout.Type != COM_TP)) {
+        COM_STOP_OR_RETURN(service, COM_E_PARAM, E_NOT_OK);
+    }
+    if (service != COM_SID_TP_INDICATION) {
+        if ((bufferSizePtr == NULL_PTR) ||
+            ((service == COM_SID_TP_COPY) && (info == NULL_PTR)) ||
+            ((info != NULL_PTR) && (info->SduLength != 0u) &&
+             (info->SduDataPtr == NULL_PTR))) {
+            COM_STOP_OR_RETURN(service, COM_E_PARAM_POINTER, E_NOT_OK);
+        }
+#if COM_HAS_RX_METADATA
+        if ((service == COM_SID_TP_START) &&
+            (Com_RxIPdus[id].MetaData != NULL_PTR) &&
+            ((info == NULL_PTR) || (info->MetaDataPtr == NULL_PTR))) {
+            COM_STOP_OR_RETURN(service, COM_E_PARAM_POINTER, E_NOT_OK);
+        }
+#endif /* COM_HAS_RX_METADATA */
+    }
+    return E_OK;
+}
+
+BufReq_ReturnType Com_StartOfReception(PduIdType id, const PduInfoType *info,
+                                       PduLengthType TpSduLength,
+                                       PduLengthType *bufferSizePtr)
+{
+    if (Com_CheckTpRx(id, COM_SID_TP_START, info, bufferSizePtr) != E_OK) {
+        return BUFREQ_E_NOT_OK;
+    }
+    const Com_RxIPduConfigType *config = &Com_RxIPdus[id];
+    Com_TpRxSessionType *session = &Com_TpSessions[config->TpSlot - 1u];
+    const PduLengthType capacity = config->Layout.Length;
+    BufReq_ReturnType result = BUFREQ_E_NOT_OK;
+    SchM_Enter_Com_RxSignal();
+    boolean available = session->Phase == COM_TP_IDLE;
+#if (COM_IPDU_GROUP_COUNT) > 0u
+    available = available && (Com_RxActiveGroups[id] != 0u);
+#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
+    if (available) {
+        if (TpSduLength > capacity) {
+            result = BUFREQ_E_OVFL;
+        } else if ((info == NULL_PTR) || ((info->SduLength <= capacity) &&
+                                          ((TpSduLength == 0u) ||
+                                           (info->SduLength <= TpSduLength)))) {
+            /* Only CopyRxData consumes bytes, including SF and FF data. */
+            session->Expected = TpSduLength;
+            session->Received = 0u;
+#if COM_HAS_RX_METADATA
+            if ((info != NULL_PTR) && (config->MetaData != NULL_PTR)) {
+                (void)memcpy(session->Address, info->MetaDataPtr,
+                             config->TpAddressLength);
+            }
+#endif /* COM_HAS_RX_METADATA */
+            session->Phase = COM_TP_RECEIVING;
+            *bufferSizePtr = capacity;
+            result = BUFREQ_OK;
+        } else {
+            /* Inconsistent preview. Leave the slot and output untouched. */
+        }
+    }
+    SchM_Exit_Com_RxSignal();
+    return result;
+}
+
+BufReq_ReturnType Com_CopyRxData(PduIdType id, const PduInfoType *info,
+                                 PduLengthType *bufferSizePtr)
+{
+    if (Com_CheckTpRx(id, COM_SID_TP_COPY, info, bufferSizePtr) != E_OK) {
+        return BUFREQ_E_NOT_OK;
+    }
+    const Com_RxIPduConfigType *config = &Com_RxIPdus[id];
+    Com_TpRxSessionType *session = &Com_TpSessions[config->TpSlot - 1u];
+    BufReq_ReturnType result = BUFREQ_E_NOT_OK;
+    SchM_Enter_Com_RxSignal();
+    /* Start bounds Expected by capacity. Only successful copies advance
+     * Received, so neither remaining-length subtraction can wrap. */
+    if (session->Phase == COM_TP_RECEIVING) {
+        const PduLengthType size = info->SduLength;
+        const PduLengthType remaining =
+            config->Layout.Length - session->Received;
+        if ((size <= remaining) &&
+            ((session->Expected == 0u) ||
+             (size <= (session->Expected - session->Received)))) {
+            if (size != 0u) {
+                (void)memcpy(&Com_TpBytes[session->Offset + session->Received],
+                             info->SduDataPtr, size);
+                session->Received += size;
+            }
+            *bufferSizePtr = remaining - size;
+            result = BUFREQ_OK;
+        }
+    }
+    SchM_Exit_Com_RxSignal();
+    return result;
+}
+
+void Com_TpRxIndication(PduIdType id, Std_ReturnType result)
+{
+    if (Com_CheckTpRx(id, COM_SID_TP_INDICATION, NULL_PTR, NULL_PTR) != E_OK) {
+        return;
+    }
+    if ((result != E_OK) && (result != E_NOT_OK)) {
+        COM_STOP_OR_RETURN_VOID(COM_SID_TP_INDICATION, COM_E_PARAM);
+    }
+    const Com_RxIPduConfigType *config = &Com_RxIPdus[id];
+    Com_TpRxSessionType *session = &Com_TpSessions[config->TpSlot - 1u];
+    SchM_Enter_Com_RxSignal();
+    if (session->Phase != COM_TP_RECEIVING) {
+        SchM_Exit_Com_RxSignal();
+        return;
+    }
+    session->Phase = COM_TP_FINISHING;
+    const boolean complete =
+        (result == E_OK) &&
+        ((session->Expected == 0u) || (session->Received == session->Expected));
+    const PduInfoType pdu = {
+        .SduDataPtr = &Com_TpBytes[session->Offset],
+        .SduLength = session->Received,
+#if COM_HAS_RX_METADATA
+        .MetaDataPtr =
+            (config->MetaData != NULL_PTR) ? session->Address : NULL_PTR,
+#endif /* COM_HAS_RX_METADATA */
+    };
+    SchM_Exit_Com_RxSignal();
+
+    if (complete) {
+        Com_ProcessRxIPdu(id, &pdu);
+    } else {
+        Com_PublishRxIPdu(id, NULL_PTR);
+    }
+
+    SchM_Enter_Com_RxSignal();
+    session->Phase = COM_TP_IDLE;
+    SchM_Exit_Com_RxSignal();
+}
+#endif /* (COM_RX_TP_COUNT) > 0 */
 
 void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
 {
     if (Com_GetStatus() != COM_INIT) {
         COM_STOP_OR_RETURN_VOID(COM_SID_RX_INDICATION, COM_E_UNINIT);
-    } else if (RxPduId >= Com_RxIPduCount) {
+    } else if ((RxPduId >= Com_RxIPduCount) ||
+               (Com_RxIPdus[RxPduId].Layout.Type != COM_NORMAL)) {
         COM_STOP_OR_RETURN_VOID(COM_SID_RX_INDICATION, COM_E_PARAM);
     } else if ((PduInfoPtr == NULL_PTR) ||
                (PduInfoPtr->SduDataPtr == NULL_PTR)) {
@@ -1117,7 +1441,8 @@ static void Com_CopyRxId(Com_SignalIdType id, uint8 *metaData)
             source = &Com_ShadowIds[Com_RxShadowSlots[group - 1u] - 1u];
         }
 #endif /* (COM_RX_METADATA_SHADOW_COUNT) > 0 */
-        (void)memcpy(metaData, source->Bytes, sizeof(source->Bytes));
+        (void)memcpy(metaData, source->Bytes,
+                     Com_RxMetaBytes(&Com_RxIPdus[Com_RxOwners[id]]));
     }
 }
 #endif /* COM_HAS_RX_METADATA */
@@ -1291,7 +1616,7 @@ static uint8 Com_ReadSignal(Com_SignalIdType id, void *data, uint32 *length,
     const Com_SignalConfigType *signal = &Com_RxSignalConfigs[id];
 #if (COM_RX_SHADOW_COUNT) > 0u
     const uint16 group = Com_RxGroupOf[id];
-    const Com_ImageType *shadow =
+    const Com_RxImageType *shadow =
         (group == 0u) ? NULL_PTR : &Com_RxShadows[group - 1u];
 #endif /* (COM_RX_SHADOW_COUNT) > 0u */
     if (signal->Array != NULL_PTR) {

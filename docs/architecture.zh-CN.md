@@ -61,7 +61,8 @@ Com 按立即或延迟处理方式发布 ID，并在刷新影子组时同步保�
 和 PduR 同步回拉提交快照。CanIf 保持提交时选定的 ID。取数本身不产生确认，
 仍按 CanIf 模式处理确认。
 
-计划中的[缓冲式 TP](com-tp.zh-CN.md)由 Com 持有完整 I-PDU，PduR 连接 Com 和 CanTp。
+[缓冲式 TP](com-tp.zh-CN.md) 由 Com 隔离各接收会话、已发布值和待发布值。
+后续由 PduR 连接 Com 和 CanTp。
 CanTp 负责分段和重组，经 LSduR 和 CanIf 收发数据帧和流控帧。
 帧结果返回 CanTp，Com 每次受理的传输只接收一次最终结果。
 

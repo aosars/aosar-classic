@@ -331,8 +331,13 @@ Large Data Path 禁用回调。
 Com 表改用 32 位的位号和组字节范围，需重新编译。接收表的 `SignalProcessing`
 移至末尾，请使用指定初始化器。`Layout.Type` 对应
 [ComIPduType][tp-type]，取 `COM_NORMAL`（默认）或 `COM_TP`。
-布局校验按表顺序累计 TP 容量上限，收发分别计量。[TP 回调](com-tp.zh-CN.md)接通前，
-两套主机的路由和初始化校验均将 TP 容量设为零，即使是短 TP 报文也拒绝。
+布局校验按表顺序累计 TP 容量上限，收发分别计量。两套 CAN 主机保留零 TP 容量。
+[测试 ECU](../tests/unit/Com/tp/Com_Cfg.h) 独立启用 [Com 接收](com-tp.zh-CN.md)，不接 CanTp。
+
+`COM_RX_TP_COUNT` 为 TP 接收项数，默认零。`TpSlot` 按句柄顺序从一编号，NORMAL 填零。
+`COM_RX_TP_BYTES` 容纳各项上限之和，`COM_RX_TP_MAX_LENGTH` 容纳最大 SDU。
+启用接收元数据时，`TpAddressLength` 填地址字节数（1～3），无 TP 地址时填零。
+默认值和调用方元数据均只使用对应的前几个字节。
 
 缓冲式 TP 要求关闭 `ComIPduLargeData` 和 [KeepLocalPduBuffer][tp-copy]。
 长度和 UINT8_DYN 不决定接口。保留现有 NORMAL 路由。

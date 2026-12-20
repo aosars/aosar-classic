@@ -102,7 +102,7 @@ direct references to each object's owner.
   networks for later events. Com's serial ticks reuse `Com_RxAckCounts`,
   `Com_RxInvalidCounts`, `Com_RxExpiredIds`, `Com_TxBatch` and `Com_TxExpired`.
   Only entries written for the current tick are consumed.
-- `VAR_CLEARED` — `Com_ProcessRxIPdu` uses `Com_RxNotices` for metadata
+- `VAR_CLEARED` — `Com_PublishRxIPdu` uses `Com_RxNotices` for TP or metadata
   routes with callbacks or Dem reporting. Each indication clears its own
   lead entries before filtering and dispatches them after leaving `RxSignal`.
   Reentry requires a different I-PDU with disjoint entries.
@@ -165,7 +165,7 @@ consumers, signal groups, filters or error policies change.
   Keep the C99 interface stable instead of hiding the types behind a host
   switch. This exposes names before TP is active. The type checks in
   `tests/foundation_types.c` verify encodings and layout only. Recheck actual
-  users per ECU when binding TP callbacks.
+  users per ECU. The TP receive fixture uses `BufReq_ReturnType`.
 - **R8.7, D4.8** — Keep scalar packing internal and expose filter state only
   to its evaluator and owners. Some units see `Can_HwType`, `Can_PduType`,
   `Det_ConfigType` or `Nm_ConfigType` only in prototypes. Accept that shared
