@@ -23,9 +23,11 @@ Keep event, cyclic, repetition and retry requests distinct until dispatch.
 Advance deadlines first, then merge eligible requests into at most one
 `PduR_ComTransmit` per I-PDU per Tx tick. Freeze bytes and actual length
 together under `TxIPdu`. Release the lock before callbacks and routing.
-A callback can revoke a request by stopping its I-PDU. Ordinary sends use
-the pre-callback snapshot. A due retry takes its snapshot after callbacks
-and includes any new event for that I-PDU. [SWS_Com_00478][once]
+A timeout notification can stop an I-PDU and revoke its request.
+Ordinary sends use the snapshot from before timeout notifications.
+Due retries include events raised by those notifications. Each retry
+reads current data before its own [hook](com-callouts.md#transmission).
+[SWS_Com_00478][once]
 
 Establish any sequence and deadline before calling PduR.
 [CanIf can confirm inline][inline] in `CANIF_TX_OFFLINE_ACTIVE`. Apply the

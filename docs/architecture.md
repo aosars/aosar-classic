@@ -68,6 +68,12 @@ the actual mailbox ID. Com publishes it with the immediate or deferred
 data and snapshots it with shadow groups.
 Both routers forward the descriptor without retaining pointers.
 
+Planned [I-PDU callouts](com-callouts.md) run outside Com exclusive
+areas. Rx runs after shared deadline reset and before publishing or
+staging data and ID. Explicit services call the Tx hook before queuing.
+Dispatch runs it on the outgoing snapshot before PduR. Pulls use a
+separate hook.
+
 ### Network management
 
 [Network management](network-management.md) uses dedicated LSduR routes.
