@@ -21,6 +21,15 @@
 #include "Can_GeneralTypes.h"
 #include "Std_Types.h"
 
+/** @brief Driver identity and null argument diagnostic. */
+#if (CAN_DEV_ERROR_DETECT) == STD_ON
+#define CAN_MODULE_ID 80u
+#endif /* (CAN_DEV_ERROR_DETECT) == STD_ON */
+#define CAN_E_PARAM_POINTER     0x01u
+#define CAN_E_PARAM_HANDLE      0x02u
+#define CAN_E_PARAM_DATA_LENGTH 0x03u
+#define CAN_E_UNINIT            0x05u
+
 /** @brief Opaque CAN configuration. The host uses pre-compile settings. */
 typedef struct Can_ConfigType Can_ConfigType;
 
@@ -82,12 +91,18 @@ Can_GetControllerMode(uint8 Controller,
  *
  * @param[in] Hth Configured transmit hardware object on a started controller.
  * @param[in] PduInfo Standard frame with 1 to 8 readable bytes or up to 64
- *                    with AOSAR_CAN_FD_FLAG. Borrowed until return.
+ *                    with AOSAR_CAN_FD_FLAG. A null SDU requests a pull
+ *                    on enabled hardware. Borrowed until return.
  * @retval E_OK Frame and software handle copied for later confirmation.
  * @retval CAN_BUSY Mailbox occupied or held while draining. No write accepted.
  * @retval E_NOT_OK Request rejected without scheduling a confirmation.
- * @note The host serializes driver access. No callback occurs during a
- *       write. CanIf owns PDU mode checks and interprets swPduHandle.
+ * @note An idle HTH may call CanIf_TriggerTransmit synchronously.
+ *       Controller transitions and completion remain serialized.
+ * @warning With driver detection enabled, invalid handles, uninitialized
+ *          writes, excessive lengths and null inputs stop the host. A null
+ *          SDU is valid only on a pull-enabled HTH.
+ * @see SWS_Can_00216, SWS_Can_00217, SWS_Can_00218, SWS_Can_00219
+ * @see SWS_Can_00503, SWS_Can_00504, SWS_Can_00505, SWS_Can_00506
  * @see SWS_Can_00233
  */
 Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo);

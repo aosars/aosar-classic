@@ -361,10 +361,18 @@ Large Data Path excludes hooks.
 
 ## Routed pulls
 
-For the proposed [pull route](com-trigger-transmit.md), derive one delivery
+For each [pull route](com-trigger-transmit.md), derive one delivery
 choice per path from [CanIfTxPduTriggerTransmit][pull-pdu] (default false).
 Propagate it to Com and both routers. The optional Com hook slot selects
 processing independently. A shared HTH still accepts direct writes.
+
+[Host-three](../config/host-three/src/TxProvision.h) pulls FdStream and
+FdPage by default. Set the four module `*_TRIGGER_TRANSMIT_SUPPORT`
+switches and `CAN_TRIGGER_TRANSMIT_ENABLE` together. The host binds one
+Tx partition per module. Set matching `*_TX_PARTITION` values.
+Set `CAN_OBJECT_PAYLOAD_LENGTH` to the HTH capacity in bytes. When
+enabled, both routers need `*_TxPullSources` and `*_TxPullDestinations`.
+Direct-only tables leave `TriggerTransmit` false and omit pull maps.
 
 - Require [PduRTriggertransmit][pull-pdur] for both adjacent bindings,
   [CanIfTriggerTransmitSupport][pull-if] and the HTH's

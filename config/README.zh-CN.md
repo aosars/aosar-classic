@@ -34,6 +34,9 @@
 
 ## 手写发送配置
 
+`host-three` 默认由驱动同步取 FdStream 和 FdPage，其余直发。
+[供数方式](host-three/src/TxProvision.h)同时生成两级路由的正反向取数许可。
+
 [发送契约](../docs/tx-contract.zh-CN.md)采用独立的请求和确认映射。构建时沿两条路径往返校验，
 确认须回到原 Com I-PDU。纯接收 ECU 将各层发送计数和 BusNm 路由数设为零，
 省略全部发送表。公共头文件随之移除发送请求、发送确认和 Com 发送调度入口。

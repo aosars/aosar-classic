@@ -96,4 +96,10 @@
 #define ComConf_ComSignal_CommandByte  ((COM_RX_SIGNAL_COUNT) + 2u)
 #define ComConf_ComSignal_LimitValue   ((COM_RX_SIGNAL_COUNT) + 3u)
 
+/** @brief Synchronous Tx pulls in the single host partition. */
+#ifndef COM_TRIGGER_TRANSMIT_SUPPORT
+#define COM_TRIGGER_TRANSMIT_SUPPORT STD_OFF
+#endif /* !defined(COM_TRIGGER_TRANSMIT_SUPPORT) */
+#define COM_TX_PARTITION 0u
+
 #endif /* COM_CFG_H */

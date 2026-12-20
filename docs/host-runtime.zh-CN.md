@@ -95,15 +95,19 @@ MCU 终止策略和 ISR 处理留待目标适配。
 | --- | --- | --- | --- | --- |
 | CanIf / RX-04 | 60 | 0 | `0x14` | 61 |
 | `CanIf_Transmit` | 60 | 0 | `0x49` | 20、30、50、62、70、90 |
+| `Can_Write` | 80 | 0 | `0x06` | 1、2、3、5 |
+| `CanIf_TriggerTransmit` | 60 | 0 | `0x41` | 20、30、50 |
 | `CanIf_TxConfirmation` | 60 | 0 | `0x13` | 13、30 |
 | `CanIf_Init` | 60 | 0 | `0x01` | 80 |
 | `CanIf_RxIndication` | 60 | 0 | `0x14` | 10、12、15、20、30 |
 | `LSduR_Init` | 132 | 0 | `0x01` | `0x00`、`0x01` |
 | `LSduR_PduRTransmit` | 132 | 51 | `0x49` | `0x01`、`0x02`、`0x03` |
+| `LSduR_CanIfTriggerTransmit` | 132 | 60 | `0x41` | `0x01`、`0x02`、`0x03` |
 | `LSduR_CanIfTxConfirmation` | 132 | 60 | `0x40` | `0x01`、`0x02` |
 | `LSduR_CanIfRxIndication` | 132 | 60 | `0x42` | `0x01`、`0x02`、`0x03` |
 | `PduR_Init` | 51 | 0 | `0xF0` | `0x00`、`0x01` |
 | `PduR_ComTransmit` | 51 | 50 | `0x49` | `0x01`、`0x02`、`0x09` |
+| `PduR_LSduRTriggerTransmit` | 51 | 132 | `0x41` | `0x01`、`0x02`、`0x09` |
 | `PduR_LSduRTxConfirmation` | 51 | 132 | `0x40` | `0x01`、`0x02` |
 | `PduR_LSduRRxIndication` | 51 | 132 | `0x42` | `0x01`、`0x02`、`0x09` |
 | `Com_Init` | 50 | 0 | `0x01` | `0x04` |

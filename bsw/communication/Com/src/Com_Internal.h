@@ -361,6 +361,14 @@ static inline void Com_EndTxSequence(Com_TxBufferType *buffer,
     if ((buffer->Sequence.InFlight & ~COM_TX_INDEPENDENT) != 0u) {
         buffer->Sequence.InFlight = COM_TX_REQUEST_NONE;
     }
+#if ((COM_TRIGGER_TRANSMIT_SUPPORT) == STD_ON) && ((COM_TX_CALLOUT_COUNT) > 0)
+    /* A synchronous pull hook can start a new sequence before CanIf
+     * accepts the old write. Independent MIXED cycles keep credit. */
+    if (buffer->Submitting &&
+        ((buffer->SubmittingRequests & ~COM_TX_INDEPENDENT) != 0u)) {
+        buffer->SubmittingRequests = COM_TX_REQUEST_NONE;
+    }
+#endif /* Routed pulls with callouts */
     buffer->PendingRequests &= keep;
     buffer->ScheduledRequests &= keep;
 }

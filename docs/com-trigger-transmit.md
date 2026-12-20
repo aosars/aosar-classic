@@ -4,8 +4,8 @@ English | [简体中文](com-trigger-transmit.zh-CN.md) |
 [Configuration](bsw-configuration.md#routed-pulls) |
 [Callouts](com-callouts.md#triggertransmit)
 
-Proposed for serial, same-partition, 1:1 NORMAL I-PDUs on Classical CAN
-and CAN FD. Today only direct calls to Com are verified. The host keeps
+The serial host supports same-partition, 1:1 NORMAL I-PDUs on Classical
+CAN and CAN FD. The [routing tests](../tests/acceptance/test_com_pull.c) use
 one mailbox and no CanIf software queue. TP, Large Data Path, multicast
 and delayed driver pulls need separate contracts.
 
@@ -14,7 +14,7 @@ and delayed driver pulls need separate contracts.
 1. Com submits through `PduR_ComTransmit`, `LSduR_PduRTransmit` and
    [`CanIf_Transmit` (00318, 00882)][request]. On a pull route Com passes
    a valid descriptor with a null SDU pointer, logical length and selected
-   metadata. Direct routes still require data. CanIf resolves and checks
+   metadata. A supplied SDU always requests a direct write. CanIf checks
    the ID, format, length and mode before calling `Can_Write`.
 2. A busy HTH returns `CAN_BUSY` without pulling. A free, enabled HTH
    reserves the mailbox and [pulls synchronously (00503–00506)][write]
@@ -75,7 +75,8 @@ The following snapshot policy is specific to the synchronous host.
   Its data writes are visible to later snapshots in the current tick.
 - Recheck confirmation credit after the pull hook. A mode change or event
   replacement can retire an event already being submitted. Its confirmation
-  cannot advance a new sequence. Preserve pure MIXED cycle eligibility.
+  cannot advance a new sequence. A pure MIXED cycle stays eligible only
+  within its original mode.
   Limit hooks to the [four permitted services](com-callouts.md#callback-contract).
   Exclude recursive call chains and re-entry into non-reentrant services.
 
@@ -84,6 +85,8 @@ The following snapshot policy is specific to the synchronous host.
 Keep `host` as the direct baseline. Mix routes on `host-three`. Observe
 hook counts, IDs, lengths, mailbox contents, pending work and confirmations.
 
+- PULL-01 also disables all pull switches on `host-three`. Keep direct
+  Command and MDT tests. Only diagnostics for absent pull APIs may skip.
 - PULL-06 also passes a null `sdu` to `Can_Write` on a direct-only HTH.
   With driver DET on, expect [CAN_E_PARAM_POINTER and E_NOT_OK][padding]
   if reporting returns.
@@ -92,6 +95,13 @@ hook counts, IDs, lengths, mailbox contents, pending work and confirmations.
   at `CanIf_Transmit` with valid IDs. Expect `E_NOT_OK` and
   [CANIF_E_DATA_LENGTH_MISMATCH (00893)][limit] even with DET checks
   off. No driver call, pull or confirmation follows.
+- For PULL-07/09 also return 9 Classical or 257 FD bytes from a stub
+  after offering 5. Check [00218][write] before narrowing at both stages.
+  Excess length reports `CAN_E_PARAM_DATA_LENGTH` with driver DET on.
+  With DET off, expect rejection and a reusable mailbox. Zero bytes
+  remain a host rejection without a length report.
+- PULL-24 checks Rx-only `Can_Write` with driver DET on. Expect
+  `CAN_E_UNINIT` before initialization and `CAN_E_PARAM_HANDLE` after it.
 - Inject PULL-11 at `CanIf_TriggerTransmit` and PULL-13 at
   `PduR_ComTransmit` to reach these failures with valid hardware.
 - For PULL-19 select a first FdStreamTx attempt without an override.

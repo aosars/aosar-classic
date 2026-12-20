@@ -11,7 +11,7 @@
 
 /**
  * @file CanIf_Tx.c
- * @brief Submit direct writes and handle asynchronous driver confirmations.
+ * @brief Submit writes and handle asynchronous driver confirmations.
  */
 
 #include "CanIf.h"
@@ -35,6 +35,9 @@
  * @{ */
 #define CANIF_SID_TRANSMIT 0x49u
 #if (CANIF_DEV_ERROR_DETECT) == STD_ON
+#if (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
+#define CANIF_SID_TRIGGER_TRANSMIT 0x41u
+#endif /* (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
 #define CANIF_SID_TX_CONFIRMATION 0x13u
 #endif /* (CANIF_DEV_ERROR_DETECT) == STD_ON */
 /** @} */
@@ -72,7 +75,13 @@ Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
         CANIF_STOP_OR_RETURN(CANIF_SID_TRANSMIT, CANIF_E_INVALID_TXPDUID,
                              E_NOT_OK);
     }
+#if (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
+    const boolean pull = CanIf_TxPdus[TxPduId].TriggerTransmit;
+    if ((PduInfoPtr == NULL_PTR) ||
+        (!pull && (PduInfoPtr->SduDataPtr == NULL_PTR))) {
+#else
     if ((PduInfoPtr == NULL_PTR) || (PduInfoPtr->SduDataPtr == NULL_PTR)) {
+#endif /* (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
         CANIF_STOP_OR_RETURN(CANIF_SID_TRANSMIT, CANIF_E_PARAM_POINTER,
                              E_NOT_OK);
     }
@@ -125,6 +134,8 @@ Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
         return E_NOT_OK;
     }
 
+    /* Pull permission allows a null SDU. A supplied pointer still requests
+     * a direct copy (SWS_CANIF_00318, SWS_CANIF_00882). */
     const Can_PduType request = { .swPduHandle = TxPduId,
                                   .length = (uint8)PduInfoPtr->SduLength,
                                   .id = canId,
@@ -138,6 +149,27 @@ Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
     CanIf_Channel.Pending[TxPduId] = &LSduR_CanIfTxConfirmation;
     return E_OK;
 }
+
+#if (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
+Std_ReturnType CanIf_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
+{
+    if (!CanIf_Channel.Initialized) {
+        CANIF_STOP_OR_RETURN(CANIF_SID_TRIGGER_TRANSMIT, CANIF_E_UNINIT,
+                             E_NOT_OK);
+    }
+    if ((TxPduId >= (CANIF_TX_PDU_COUNT)) ||
+        !CanIf_TxPdus[TxPduId].TriggerTransmit) {
+        CANIF_STOP_OR_RETURN(CANIF_SID_TRIGGER_TRANSMIT,
+                             CANIF_E_INVALID_TXPDUID, E_NOT_OK);
+    }
+    if ((PduInfoPtr == NULL_PTR) || (PduInfoPtr->SduDataPtr == NULL_PTR)) {
+        CANIF_STOP_OR_RETURN(CANIF_SID_TRIGGER_TRANSMIT, CANIF_E_PARAM_POINTER,
+                             E_NOT_OK);
+    }
+    return LSduR_CanIfTriggerTransmit(CanIf_TxPdus[TxPduId].ConfirmationId,
+                                      PduInfoPtr);
+}
+#endif /* (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
 
 void CanIf_TxConfirmation(PduIdType CanTxPduId)
 {

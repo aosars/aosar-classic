@@ -97,8 +97,8 @@ runs the hook but returns `E_NOT_OK` with descriptor, output and update
 bits intact. A stopped I-PDU skips the hook. On success copy the edited
 image, report its length and apply [00578][bits]. On metadata routes
 the host hook sees the committed ID. Leave caller metadata, MDT, queued
-sends and temporary IDs untouched. Test directly at the Com boundary.
-For the proposed nested pull, see [routed pulls](com-trigger-transmit.md).
+sends and temporary IDs untouched. A [routed pull](com-trigger-transmit.md)
+uses the dispatch hook's edited bytes and the sampled persistent ID.
 
 ## Acceptance contract
 

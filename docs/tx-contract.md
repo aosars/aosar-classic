@@ -71,8 +71,9 @@ or use [IpduM Multi-PDU Mapping][dynamic] outside this host profile.
    delay, zero repetitions and [no automatic retry][retry]. Take a stable
    snapshot under SchM and leave the exclusive area before calling PduR.
 3. [`PduR_ComTransmit`][pdur] → [`LSduR_PduRTransmit`][lsdur] →
-   `CanIf_Transmit`. Each router converts the handle, borrows the payload
-   for the call and returns the downstream result. The LSduR rules are draft.
+   `CanIf_Transmit`. Both routers translate handles and preserve the result.
+   [Pull routes](com-trigger-transmit.md) carry a null SDU until the free
+   mailbox requests the bytes. The LSduR rules are draft.
 4. CanIf selects the HTH and CAN ID. On acceptance, [`Can_Write`][write]
    copies the frame and saves `swPduHandle` before returning `E_OK`.
    This result confirms acceptance only.

@@ -84,10 +84,9 @@ including Rx shadow snapshots, deferred IDs and CAN FD loopback.
 [I-PDU callouts](com-callouts.md#acceptance-contract) cover Rx, Tx,
 direct pulls and their interactions on the host (CAL-01–24).
 
-Next, validate [routed pulls](com-trigger-transmit.md#acceptance-contract)
-in stages. Check configuration and handle translation, then connect
-CanIf and the driver. Verify Com submission and confirmation together
-on mixed routes (PULL-01–24). TP and Large Data Path follow separately.
+[Routed pulls](com-trigger-transmit.md#acceptance-contract) cover mixed
+Classical CAN and CAN FD paths through CanIf, LSduR, PduR and Com
+(PULL-01–24). TP and Large Data Path remain separate.
 
 ## Configuration automation
 

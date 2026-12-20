@@ -36,6 +36,7 @@ typedef struct
     boolean UseCanId32;   /**< Require a four-byte CAN_ID_32 item. */
     Can_IdType CanIdMask; /**< Bits from CanId. Zero selects the full item. */
 #endif                    /* (CANIF_META_DATA_SUPPORT) == STD_ON */
+    boolean TriggerTransmit; /**< Acquire payload through the reverse path. */
 } CanIf_TxPduConfigType;
 
 #if (CANIF_TX_PDU_COUNT) > 0u
@@ -79,6 +80,7 @@ static inline boolean CanIf_IsValidTxPdu(const CanIf_TxPduConfigType *frame)
 #endif /* (CANIF_META_DATA_SUPPORT) == STD_ON */
     /* Fixed identifiers ignore the mask (SWS_CANIF_00856). */
     return (frame->Hth == (CANIF_HTH)) && (frame->Length > 0u) &&
+           (frame->Length <= (CAN_OBJECT_PAYLOAD_LENGTH)) &&
            ((maxLengthCanId & AOSAR_CAN_EXTENDED_FLAG) == 0u) &&
            (frame->Length <= CanIf_FrameLengthLimit(maxLengthCanId));
 }

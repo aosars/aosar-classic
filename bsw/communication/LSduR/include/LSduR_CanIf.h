@@ -42,6 +42,25 @@
 void LSduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
 
 #if ((LSDUR_TX_ROUTE_COUNT) > 0u) || ((LSDUR_NM_ROUTE_COUNT) > 0u)
+#if ((LSDUR_TX_ROUTE_COUNT) > 0u) && \
+    ((LSDUR_TRIGGER_TRANSMIT_SUPPORT) == STD_ON)
+/**
+ * @brief Fetch the current payload synchronously from PduR.
+ * @param[in] TxPduId Local destination handle.
+ * @param[in,out] PduInfoPtr Borrow the caller's non-null descriptor and
+ *                           non-null writable SDU until return. SduLength
+ *                           gives capacity in bytes on entry and bytes
+ *                           copied on success.
+ * @retval E_OK Payload delivered. Caller metadata is untouched.
+ * @retval E_NOT_OK Rejected. The host leaves descriptor and SDU unchanged.
+ * @note Reentrant for different handles only. No confirmation is generated.
+ * @warning Development errors terminate execution with host DET enabled.
+ * @see CP_SWS_LSduR_91014, CP_SWS_LSduR_00022, CP_SWS_LSduR_00023
+ */
+Std_ReturnType LSduR_CanIfTriggerTransmit(PduIdType TxPduId,
+                                          PduInfoType *PduInfoPtr);
+#endif /* ((LSDUR_TX_ROUTE_COUNT) > 0u) && ((LSDUR_TRIGGER_TRANSMIT_SUPPORT) == STD_ON) */
+
 /**
  * @brief Forward a CanIf confirmation to PduR or BusNm with its result.
  *

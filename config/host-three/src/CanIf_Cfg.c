@@ -14,6 +14,7 @@
 #include "Nm_Cfg.h"
 #include "Std_Types.h"
 #include "config_table.h"
+#include "TxProvision.h"
 
 /* The reception fixture also exercises deferred CAN_ID_32 routes. */
 #ifndef AOSAR_TEST_RX_METADATA
@@ -158,7 +159,8 @@ AOSAR_TABLE_CONST CanIf_TxPduConfigType AOSAR_TABLE(CanIf_TxPdus,
 #else
         .CanId = 0x421u,
 #endif /* (CANIF_META_DATA_SUPPORT) == STD_ON */
-        .Length = 3u,
+        .Length = HOST_COMMAND_BYTES,
+        .TriggerTransmit = HOST_PULL_COMMAND,
         .ConfirmationId = LSduRConf_LSduRPathDestinationPdu_Command,
     },
     AOSAR_AT(CanIfConf_CanIfTxPduCfg_FdData){
@@ -171,6 +173,7 @@ AOSAR_TABLE_CONST CanIf_TxPduConfigType AOSAR_TABLE(CanIf_TxPdus,
         .CanId = AOSAR_CAN_FD_FLAG | 0x422u,
 #endif /* Metadata on MDT group routes */
         .Length = 64u,
+        .TriggerTransmit = HOST_PULL_DATA,
         .ConfirmationId = LSduRConf_LSduRPathDestinationPdu_FdData,
     },
     AOSAR_AT(CanIfConf_CanIfTxPduCfg_FdStream){
@@ -183,6 +186,7 @@ AOSAR_TABLE_CONST CanIf_TxPduConfigType AOSAR_TABLE(CanIf_TxPdus,
         .CanId = AOSAR_CAN_FD_FLAG | 0x423u,
 #endif /* (CANIF_META_DATA_SUPPORT) == STD_ON */
         .Length = 64u,
+        .TriggerTransmit = HOST_PULL_FD,
         .ConfirmationId = LSduRConf_LSduRPathDestinationPdu_FdStream,
     },
     AOSAR_AT(CanIfConf_CanIfTxPduCfg_FdPage){
@@ -195,6 +199,7 @@ AOSAR_TABLE_CONST CanIf_TxPduConfigType AOSAR_TABLE(CanIf_TxPdus,
         .CanId = AOSAR_CAN_FD_FLAG | 0x424u,
 #endif /* Metadata on MDT group routes */
         .Length = 64u,
+        .TriggerTransmit = HOST_PULL_FD,
         .ConfirmationId = LSduRConf_LSduRPathDestinationPdu_FdPage,
     },
     AOSAR_AT(CanIfConf_CanIfTxPduCfg_BodyNm){

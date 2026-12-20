@@ -18,6 +18,12 @@
 #include "host_comm.h"
 #include "unity.h"
 
+#ifdef TEST_DEV_ERROR_DETECT
+#include "Det.h"
+#include "host_det.h"
+#include <string.h>
+#endif /* defined(TEST_DEV_ERROR_DETECT) */
+
 static host_can_device device = { CANIF_CONTROLLER_ID, CANIF_HRH_COUNT };
 static unsigned confirmations;
 static PduIdType confirmed;
@@ -100,11 +106,15 @@ static void test_rejection_leaves_mailbox_empty(void)
 
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Can_Write(CANIF_HTH, &request));
     TEST_ASSERT_TRUE(host_comm_start());
+#if (CAN_DEV_ERROR_DETECT) == STD_OFF
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Can_Write(0u, &request));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Can_Write(CANIF_HTH, NULL_PTR));
+#if (CAN_TRIGGER_TRANSMIT_ENABLE) == STD_OFF
     request.sdu = NULL_PTR;
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Can_Write(CANIF_HTH, &request));
     request.sdu = &data;
+#endif /* (CAN_TRIGGER_TRANSMIT_ENABLE) == STD_OFF */
+#endif /* (CAN_DEV_ERROR_DETECT) == STD_OFF */
     request.id = 0x800u;
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Can_Write(CANIF_HTH, &request));
     request.id = 0x80000321u;
@@ -112,11 +122,13 @@ static void test_rejection_leaves_mailbox_empty(void)
     request.id = 0x321u;
     request.length = 0u;
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Can_Write(CANIF_HTH, &request));
+#if (CAN_DEV_ERROR_DETECT) == STD_OFF
     request.length = 9u;
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Can_Write(CANIF_HTH, &request));
     request.id |= AOSAR_CAN_FD_FLAG;
     request.length = 65u;
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Can_Write(CANIF_HTH, &request));
+#endif /* (CAN_DEV_ERROR_DETECT) == STD_OFF */
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
     TEST_ASSERT_EQUAL_UINT8(7u, frame.Length);
     TEST_ASSERT_EQUAL_UINT(0u, confirmations);
@@ -246,14 +258,43 @@ static void test_stop_discards_pending_writes(void)
     TEST_ASSERT_EQUAL_UINT8(E_OK, Can_Write(CANIF_HTH, &request));
     TEST_ASSERT_TRUE(host_comm_teardown());
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+#if (CAN_DEV_ERROR_DETECT) == STD_OFF
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Can_Write(CANIF_HTH, &request));
+#endif /* (CAN_DEV_ERROR_DETECT) == STD_OFF */
     TEST_ASSERT_EQUAL_UINT(1u, confirmations);
     TEST_ASSERT_EQUAL_INT(HOST_COMM_PREPARED,
                           host_comm_prepare(&device, NULL_PTR));
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+#ifdef TEST_DEV_ERROR_DETECT
+    if (argc == 2) {
+        static const Det_HookType hooks[] = { &host_det_print };
+        const Det_ConfigType config = { hooks, 1u, NULL_PTR, 0u };
+        uint8 bytes[65] = { 0u };
+        Can_PduType request = { 0u, 1u, 0x321u, bytes };
+        if ((host_comm_prepare(&device, &config) != HOST_COMM_PREPARED) ||
+            !host_comm_start()) {
+            return 1;
+        }
+        if (strcmp(argv[1], "null") == 0) {
+            (void)Can_Write(CANIF_HTH, NULL_PTR);
+        } else if (strcmp(argv[1], "no-pull") == 0) {
+            request.sdu = NULL_PTR;
+            (void)Can_Write(CANIF_HTH, &request);
+        } else {
+            const boolean fd = strcmp(argv[1], "fd") == 0;
+            request.length = fd ? 65u : 9u;
+            request.id = fd ? AOSAR_CAN_FD_FLAG : 0u;
+            (void)Can_Write(CANIF_HTH, &request);
+        }
+        return 1;
+    }
+#else
+    (void)argc;
+    (void)argv;
+#endif /* defined(TEST_DEV_ERROR_DETECT) */
     UNITY_BEGIN();
     RUN_TEST(test_busy_preserves_the_borrowed_frame_copy);
     RUN_TEST(test_rejection_leaves_mailbox_empty);

@@ -52,7 +52,7 @@ payload and persistent metadata together under `TxIPdu`. Plain individual
 writes and invalidations preserve metadata. Metadata alone never triggers
 a send or changes TMS. Persistence lasts in RAM.
 
-- A plain trigger selects the current value when scheduled. Only
+- A plain trigger uses the persistent ID sampled at dispatch. Only
   `Com_TriggerIPDUSendWithMetaData` overrides it for one send and its retries.
   During MDT the last accepted trigger selects plain or temporary use.
 - Under the [host timing contract](com-tx-timing.md), freeze the explicit

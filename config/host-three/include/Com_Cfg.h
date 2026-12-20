@@ -82,11 +82,11 @@
 #define AOSAR_TEST_TX_CALLOUT STD_OFF
 #endif /* !defined(AOSAR_TEST_TX_CALLOUT) */
 #if (AOSAR_TEST_TX_CALLOUT) == STD_ON
-#if (AOSAR_HOST_TX_TRIGGER) == STD_ON
+#if ((AOSAR_HOST_TX_TRIGGER) == STD_ON) || ((AOSAR_HOST_TX_MDT) == STD_ON)
 #define COM_TX_CALLOUT_COUNT 2u
 #else
 #define COM_TX_CALLOUT_COUNT 1u
-#endif /* (AOSAR_HOST_TX_TRIGGER) == STD_ON */
+#endif /* Trigger or MDT timing profile */
 #elif (AOSAR_TEST_TX_CALLOUT) == STD_OFF
 #define COM_TX_CALLOUT_COUNT 0u
 #else
@@ -269,5 +269,11 @@
 #define ComConf_ComSignal_FdPageFlagsTx ((COM_RX_SIGNAL_COUNT) + 20u)
 #define ComConf_ComSignal_FdPageTagTx   ((COM_RX_SIGNAL_COUNT) + 21u)
 #define ComConf_ComSignal_FdPageCodeTx  ((COM_RX_SIGNAL_COUNT) + 22u)
+
+/** @brief Synchronous Tx pulls in the single host partition. */
+#ifndef COM_TRIGGER_TRANSMIT_SUPPORT
+#define COM_TRIGGER_TRANSMIT_SUPPORT STD_ON
+#endif /* !defined(COM_TRIGGER_TRANSMIT_SUPPORT) */
+#define COM_TX_PARTITION 0u
 
 #endif /* COM_CFG_H */

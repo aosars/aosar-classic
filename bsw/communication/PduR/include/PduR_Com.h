@@ -28,7 +28,8 @@
  * @brief Forward a direct transmit request to LSduR without buffering.
  *
  * @param[in] TxPduId Local source handle selected by Com.
- * @param[in] PduInfoPtr Non-null descriptor with SduLength readable bytes.
+ * @param[in] PduInfoPtr Non-null descriptor. Direct routes require SduLength
+ *                       readable bytes. Pull routes allow a null SDU.
  *                       Borrow all inputs read-only until return.
  *                       CAN_ID_32 routes require four readable bytes
  *                       in MetaDataPtr, separate from SduLength.
@@ -36,7 +37,7 @@
  * @retval E_NOT_OK Request rejected locally or by LSduR.
  * @note Reentrant for different TxPduId values only. PduR forwards the
  *       original descriptor synchronously without checking the length.
- * @warning An offline router, invalid handle or null pointer prevents
+ * @warning An offline router, invalid handle or missing input prevents
  *          forwarding. Development detection stops execution on the host.
  * @see SWS_PduR_00406
  */

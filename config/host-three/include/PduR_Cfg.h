@@ -43,9 +43,15 @@
 #define PduRConf_PduRSrcPdu_FdData    1u
 #define PduRConf_PduRSrcPdu_FdStream  2u
 #define PduRConf_PduRSrcPdu_FdPage    3u
-#define PduRConf_PduRDestPdu_Command  1u
-#define PduRConf_PduRDestPdu_FdData   0u
-#define PduRConf_PduRDestPdu_FdStream 2u
-#define PduRConf_PduRDestPdu_FdPage   3u
+#define PduRConf_PduRDestPdu_Command  3u
+#define PduRConf_PduRDestPdu_FdData   2u
+#define PduRConf_PduRDestPdu_FdStream 0u
+#define PduRConf_PduRDestPdu_FdPage   1u
+
+/** @brief Synchronous Tx pulls in the single host partition. */
+#ifndef PDUR_TRIGGER_TRANSMIT_SUPPORT
+#define PDUR_TRIGGER_TRANSMIT_SUPPORT STD_ON
+#endif /* !defined(PDUR_TRIGGER_TRANSMIT_SUPPORT) */
+#define PDUR_TX_PARTITION 0u
 
 #endif /* PDUR_CFG_H */

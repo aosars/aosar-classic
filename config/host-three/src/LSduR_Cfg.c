@@ -17,6 +17,7 @@
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 #include "route_table.h"
+#include "TxProvision.h"
 
 #define LSDUR_RX_DESTINATIONS(ROW) \
     ROW(LSduRConf_LSduRPathSourcePdu_VehicleStatus, \
@@ -49,27 +50,41 @@ const uint32 LSduR_RxDestinationCount = LSDUR_RX_ROUTE_COUNT;
 
 #if (LSDUR_TX_ROUTE_COUNT) > 0u
 #define LSDUR_TX_DESTINATIONS(ROW) \
-    ROW(LSduRConf_LSduRPathSourcePdu_Command, CanIfConf_CanIfTxPduCfg_Command) \
-    ROW(LSduRConf_LSduRPathSourcePdu_FdData, CanIfConf_CanIfTxPduCfg_FdData) \
+    ROW(LSduRConf_LSduRPathSourcePdu_Command, CanIfConf_CanIfTxPduCfg_Command, \
+        HOST_PULL_COMMAND) \
+    ROW(LSduRConf_LSduRPathSourcePdu_FdData, CanIfConf_CanIfTxPduCfg_FdData, \
+        HOST_PULL_DATA) \
     ROW(LSduRConf_LSduRPathSourcePdu_FdStream, \
-        CanIfConf_CanIfTxPduCfg_FdStream) \
-    ROW(LSduRConf_LSduRPathSourcePdu_FdPage, CanIfConf_CanIfTxPduCfg_FdPage)
+        CanIfConf_CanIfTxPduCfg_FdStream, HOST_PULL_FD) \
+    ROW(LSduRConf_LSduRPathSourcePdu_FdPage, CanIfConf_CanIfTxPduCfg_FdPage, \
+        HOST_PULL_FD)
 
 const PduIdType LSduR_TxDestinations[LSDUR_TX_ROUTE_COUNT] = {
-    LSDUR_TX_DESTINATIONS(AOSAR_ROUTE_ENTRY)
+    LSDUR_TX_DESTINATIONS(AOSAR_TX_ENTRY)
 };
 
 #define LSDUR_TX_CONFIRMATIONS(ROW) \
     ROW(LSduRConf_LSduRPathDestinationPdu_Command, \
-        PduRConf_PduRDestPdu_Command) \
-    ROW(LSduRConf_LSduRPathDestinationPdu_FdData, PduRConf_PduRDestPdu_FdData) \
+        PduRConf_PduRDestPdu_Command, HOST_PULL_COMMAND) \
+    ROW(LSduRConf_LSduRPathDestinationPdu_FdData, PduRConf_PduRDestPdu_FdData, \
+        HOST_PULL_DATA) \
     ROW(LSduRConf_LSduRPathDestinationPdu_FdStream, \
-        PduRConf_PduRDestPdu_FdStream) \
-    ROW(LSduRConf_LSduRPathDestinationPdu_FdPage, PduRConf_PduRDestPdu_FdPage)
+        PduRConf_PduRDestPdu_FdStream, HOST_PULL_FD) \
+    ROW(LSduRConf_LSduRPathDestinationPdu_FdPage, PduRConf_PduRDestPdu_FdPage, \
+        HOST_PULL_FD)
 
 const PduIdType LSduR_TxConfirmations[LSDUR_TX_ROUTE_COUNT] = {
-    LSDUR_TX_CONFIRMATIONS(AOSAR_ROUTE_ENTRY)
+    LSDUR_TX_CONFIRMATIONS(AOSAR_TX_ENTRY)
 };
+
+#if (LSDUR_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
+const boolean LSduR_TxPullSources[LSDUR_TX_ROUTE_COUNT] = {
+    LSDUR_TX_DESTINATIONS(AOSAR_TX_PULL)
+};
+const boolean LSduR_TxPullDestinations[LSDUR_TX_ROUTE_COUNT] = {
+    LSDUR_TX_CONFIRMATIONS(AOSAR_TX_PULL)
+};
+#endif /* (LSDUR_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
 
 _Static_assert(AOSAR_ROUTES_COMPLETE(LSDUR_TX_DESTINATIONS,
                                      LSDUR_TX_ROUTE_COUNT),

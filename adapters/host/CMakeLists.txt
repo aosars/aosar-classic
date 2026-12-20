@@ -18,12 +18,18 @@ aosar_configure_c11(aosar_host_schm)
 target_link_libraries(aosar_host_schm PUBLIC AOSAR::SchM)
 
 target_include_directories(aosar_comm_headers INTERFACE include)
+option(AOSAR_CAN_DEV_ERROR_DETECT "Report Can_Write development errors" OFF)
 add_library(aosar_host_can STATIC host_can_tx.c host_can_complete.c)
 aosar_configure_c11(aosar_host_can)
 target_link_libraries(aosar_host_can
     PUBLIC AOSAR::Types
-    PRIVATE AOSAR::ConfigHeaders aosar_comm_headers
+    PRIVATE AOSAR::ConfigHeaders aosar_comm_headers AOSAR::Det
 )
+if(AOSAR_CAN_DEV_ERROR_DETECT)
+    target_compile_definitions(aosar_host_can PUBLIC
+        CAN_DEV_ERROR_DETECT=STD_ON
+    )
+endif()
 target_sources(aosar_host_can PUBLIC
     FILE_SET HEADERS BASE_DIRS include
     FILES include/Can.h include/Can_Cfg.h include/Aosar_HostCan.h

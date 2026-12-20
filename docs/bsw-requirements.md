@@ -14,26 +14,26 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 933 distinct entries cover 222 service, callback and scheduler definitions
+The 937 distinct entries cover 222 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 113 bindings count each definition once, even with several instances.
+The 116 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Com | 340 | 58 | 39 | 282 | 21 | 0 | 32 | 0 | 5 |
-| PduR | 74 | 16 | 4 | 24 | 2 | 0 | 45 | 0 | 3 |
-| LSduR | 93 | 8 | 4 | 30 | 23 | 0 | 37 | 0 | 3 |
-| CanIf | 157 | 72 | 15 | 75 | 13 | 0 | 63 | 1 | 5 |
+| PduR | 74 | 16 | 5 | 29 | 2 | 0 | 40 | 0 | 3 |
+| LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
+| CanIf | 157 | 72 | 16 | 81 | 13 | 0 | 57 | 1 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 68 | 17 | 17 | 55 | 11 | 0 | 0 | 2 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
-| Shared | 76 | 0 | 0 | 39 | 22 | 0 | 13 | 2 | 0 |
-| Total | 933 | 222 | 113 | 564 | 119 | 0 | 221 | 11 | 18 |
+| Shared | 80 | 0 | 0 | 50 | 22 | 0 | 6 | 2 | 0 |
+| Total | 937 | 222 | 116 | 590 | 119 | 0 | 199 | 11 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -143,13 +143,14 @@ miss rejects the whole group.
 [Tx update bits](tx-contract.md#transmit-update-bits) cover three clearing
 events. `Com_TriggerTransmit` is tested directly at the Com boundary.
 [Routed pulls (PULL-01–24)](com-trigger-transmit.md#acceptance-contract)
-remain open. Trace configuration and handles to P09, L07 and I12, driver
-pulls to B17. Joint checks with C08, C10, C12–16 and C18 are pending.
+cover P09, L07, I12 and B17 on mixed single-partition routes.
+[Dispatch and pull tests](../tests/acceptance/test_com_pull.c) exercise
+C08, C10, C12–16 and C18 together.
 
 [META-11](../tests/acceptance/test_com_trigger.c) checks direct dispatch
 after a timeout notification updates dynamic length (C13 `SWS_Com_00832`)
 and persistent ID (C14 `SWS_Com_00887`), with and without a temporary ID.
-PULL-19 remains open for routed pulls.
+PULL-19 checks routed sampling and a group commit inside the pull hook.
 
 ## PduR
 
@@ -163,7 +164,7 @@ PULL-19 remains open for routed pulls.
 | P06 | G | [SWS_PduR_00615][P06] | Routing path groups |
 | P07 | G | [SWS_PduR_00164][P07] | Fan-in, fan-out and gateway |
 | P08 | G | [SWS_PduR_00507][P08] | Transport protocol sessions |
-| P09 | G | [SWS_PduR_00369][P09] | Pull, cancel and buffer release |
+| P09 | P | [SWS_PduR_00369][P09] | Pull, cancel and buffer release |
 | P10 | G | [SWS_PduR_00341][P10] | Configuration identity and partitions |
 | P11 | N | [SWS_PduR_00287][P11] | Zero-cost routing |
 | P12 | H | [SWS_PduR_00762][P12] | Header version identifiers |
@@ -193,7 +194,7 @@ aborts and final notification. Direct IF tests do not exercise those paths.
 | L04 | P | [CP_SWS_LSduR_00006][L04] | Path mapping and generation |
 | L05 | P | [CP_SWS_LSduR_00004][L05] | Caller ID and errors |
 | L06 | G | [CP_SWS_LSduR_00010][L06] | Fan-in and multicast |
-| L07 | G | [CP_SWS_LSduR_91020][L07] | Cancel, pull and release |
+| L07 | P | [CP_SWS_LSduR_91020][L07] | Cancel, pull and release |
 | L08 | G | [CP_SWS_LSduR_91008][L08] | Configuration ID and partitions |
 | L09 | N | [CP_SWS_LSduR_00024][L09] | Zero-cost routing |
 | L10 | H | [CP_SWS_LSduR_00003][L10] | Header version identifiers |
@@ -234,7 +235,7 @@ intra-partition restriction before enabling a route.
 | I09 | P | [SWS_CANIF_91006][I09] | Static configuration and errors |
 | I10 | N | [SWS_CANIF_00063][I10] | Buffering and truncation |
 | I11 | P | [SWS_CANIF_00194][I11] | Readback, polling and dynamic ID |
-| I12 | G | [SWS_CANIF_00883][I12] | Pull, zero copy and CAN XL |
+| I12 | P | [SWS_CANIF_00883][I12] | Pull, zero copy and CAN XL |
 | I13 | G | [SWS_CANIF_00287][I13] | Transceiver, wakeup and PN |
 | I14 | G | [SWS_CANIF_91001][I14] | Error state and counters |
 | I15 | G | [SWS_CANIF_91005][I15] | Bus mirroring and timestamps |
@@ -382,7 +383,7 @@ separately. O01 checks rejoining on a peer Alive before any local restart.
 | B14 | H | [SWS_Std_00005][B14] | Standard types |
 | B15 | P | [SWS_Can_00039][B15] | CAN types and modes |
 | B16 | H | [SWS_COMTYPE_00011][B16] | PDU descriptor |
-| B17 | G | [SWS_Can_00504][B17] | CAN driver pulls |
+| B17 | H | [SWS_Can_00504][B17] | CAN driver pulls |
 
 Shared checks include [BSW General][general]. B01 has compile and
 link evidence from the [external consumer][ex] for the exercised interfaces.

@@ -27,6 +27,11 @@
 #define CAN_SET_BAUDRATE_API STD_ON
 #endif /* !defined(CAN_SET_BAUDRATE_API) */
 
+/** @brief Development detection for Can_Write. */
+#ifndef CAN_DEV_ERROR_DETECT
+#define CAN_DEV_ERROR_DETECT STD_OFF
+#endif /* !defined(CAN_DEV_ERROR_DETECT) */
+
 /** @name Nominal and CAN FD data phase rates
  * @see ECUC_Can_00471
  * @{ */
