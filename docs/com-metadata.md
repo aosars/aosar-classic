@@ -56,9 +56,11 @@ a send or changes TMS. Persistence lasts in RAM.
   `Com_TriggerIPDUSendWithMetaData` overrides it for one send and its retries.
   During MDT the last accepted trigger selects plain or temporary use.
 - Under the [host timing contract](com-tx-timing.md), freeze the explicit
-  request and any override before timeout notifications. Capture payload,
-  length and persistent ID together under `TxIPdu` before those notifications
-  for ordinary sends and afterwards for [retries][retry]. Overrides win.
+  request and any override before timeout notifications. Direct sends
+  currently sample payload, length and persistent ID together under
+  `TxIPdu` before notifications for first attempts and afterwards for
+  [retries][retry]. [PULL-19](com-trigger-transmit.md#acceptance-contract)
+  requires sampling both after notifications. Overrides win.
   A callback's new explicit trigger belongs to a later tick.
 - A merged send uses the override once. Independent N-Times repetitions
   use current metadata. Mode changes preserve explicit work. Acceptance,

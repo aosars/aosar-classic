@@ -69,8 +69,7 @@ Dynamic signals use the actual I-PDU length, including FD padding on
 direct reception. Signal groups support shadow buffers and atomic
 access to serialized byte arrays.
 [Tx update bits](tx-contract.md#transmit-update-bits) cover all three clearing
-events at the Com boundary. Routed pull transmission and production Dem
-integration remain open.
+events at the Com boundary. Production Dem integration remains open.
 
 [Transmit timing](com-tx-timing.md#acceptance-contract) covers MDT, N-Times
 and Retry on Classical CAN and CAN FD. RET-01 through RET-06 and INT-01
@@ -84,7 +83,12 @@ including Rx shadow snapshots, deferred IDs and CAN FD loopback.
 
 [I-PDU callouts](com-callouts.md#acceptance-contract) cover Rx, Tx,
 direct pulls and their interactions on the host (CAL-01–24).
-TP and Large Data Path follow separately.
+
+Next, validate [routed pulls](com-trigger-transmit.md#acceptance-contract)
+in stages. Correct direct sampling of dynamic length and persistent ID,
+check configuration and handle translation, then connect CanIf and the
+driver. Verify Com submission and confirmation together
+on mixed routes (PULL-01–24). TP and Large Data Path follow separately.
 
 ## Configuration automation
 

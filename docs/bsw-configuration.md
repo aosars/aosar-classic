@@ -359,6 +359,34 @@ Large Data Path excludes hooks.
 [pull-hook]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=160
 [hook-header]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=146
 
+## Routed pulls
+
+For the proposed [pull route](com-trigger-transmit.md), derive one delivery
+choice per path from [CanIfTxPduTriggerTransmit][pull-pdu] (default false).
+Propagate it to Com and both routers. The optional Com hook slot selects
+processing independently. A shared HTH still accepts direct writes.
+
+- Require [PduRTriggertransmit][pull-pdur] for both adjacent bindings,
+  [CanIfTriggerTransmitSupport][pull-if] and the HTH's
+  [CanTriggerTransmitEnable][pull-can]. Keep NM direct.
+- Validate [PduR][pull-path] and [LSduR][pull-part] partition equality,
+  matching metadata types and frame size limits. If configured,
+  [CanObjectPayloadLength][pull-can] must fit [every PDU on the HTH][pull-size],
+  including direct and NM traffic.
+- Trace each reverse mapping to its original Com handle. Share
+  [PduRDestPduHandleId][pull-dest] with confirmation. The gateway setting
+  [PduRDestPduDataProvision][pull-gw] does not apply to local Com sends.
+
+[pull-pdur]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=115
+[pull-dest]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=128
+[pull-if]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=184
+[pull-pdu]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=193
+[pull-can]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANDriver.pdf#page=127
+[pull-size]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANDriver.pdf#page=128
+[pull-gw]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=127
+[pull-part]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=30
+[pull-path]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=64
+
 ## Transmit deadline configuration
 
 For [transmit monitoring](tx-contract.md#transmit-deadline-monitoring),

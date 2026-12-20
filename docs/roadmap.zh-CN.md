@@ -51,7 +51,7 @@ Com 支持事件、周期、混合和静默模式。传输协议路由和硬件�
 `FLOAT32` 和 `FLOAT64` 保留 IEEE 754 位模式，与 `UINT8_N`、`UINT8_DYN` 共享三种过滤算法。
 动态信号长度由实际 I-PDU 长度决定，直接接收时包含 CAN FD 填充。信号组支持影子缓冲区和整组序列化字节数组的原子访问。
 [发送更新位](tx-contract.zh-CN.md#发送更新位)已在 Com 边界验证三种清除时机。
-按需取数路由和生产 Dem 集成尚待实现。
+生产 Dem 集成尚待实现。
 
 [发送时序](com-tx-timing.zh-CN.md#验收契约)覆盖经典 CAN 与 CAN FD 的 MDT、N-Times 和 Retry。
 RET-01 至 RET-06 及 INT-01 至 INT-05 补充 TX-01 至 TX-10 基线。
@@ -64,7 +64,11 @@ RET-01 至 RET-06 及 INT-01 至 INT-05 补充 TX-01 至 TX-10 基线。
 
 [I-PDU Callout](com-callouts.zh-CN.md#验收契约) 已覆盖主机收发、直接取数及联合验收
 （CAL-01～24）。
-TP 和 Large Data Path 后续单独验收。
+
+下一步分阶段验收[跨模块取数](com-trigger-transmit.zh-CN.md#验收契约)。
+先修正直发的动态长度和持久 ID 采样时机，再校验配置及句柄转换。
+接通 CanIf 和驱动后，在混合路由上联合验证 Com 提交与确认
+（PULL-01～24）。TP 和 Large Data Path 后续单独验收。
 
 ## 配置自动化
 
