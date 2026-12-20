@@ -3,8 +3,7 @@
 [English](com-callouts.md) | 简体中文 |
 [配置设计](bsw-configuration.zh-CN.md#i-pdu-callout) | [路线图](roadmap.zh-CN.md)
 
-主机已支持经典 CAN 和 CAN FD 的 NORMAL I-PDU 收发回调。
-按需取数回调待实现。
+主机已支持经典 CAN 和 CAN FD 的 NORMAL I-PDU 收发及按需取数回调。
 条款编号取自 [AUTOSAR CP R26-11 COM][rx]。主机约定说明各条款在串行调度中的交互。
 
 ## 回调契约
@@ -79,8 +78,9 @@
 
 ## 验收契约
 
-CAL-01～19 覆盖收发回调。外部 C99 应用从接收回调写信号，在发送时修改已打包的 FD 页。
-主机暂时拒绝非空的按需取数回调。CAL-20～24 待验收。
+CAL-01～24 覆盖主机。外部 C99 应用从接收回调写信号，在发送时修改已打包的 FD 页。
+CAL-20～21 在 MDT 期间分别以 63 和 64 字节容量读取 FdPageTx。
+CAL-22 在取数回调内提交已暂存的信号组。
 
 两套主机先验证无回调基线。区分 Com 和路由句柄，核对调用次数、
 PduR 提交、发布数据、通知和时序。元数据使用 `host-three`。
@@ -95,7 +95,9 @@ PduR 提交、发布数据、通知和时序。元数据使用 `host-three`。
 - CAL-19 否决时保留旧硬件帧待确认。CAL-23 先让首字节为 0x11 的 64 字节 FdPageTx 提交被拒绝。
   重试拍内先执行 Command 提交前回调，用 `Com_SendSignal` 将 PENDING 的 FdPageSeqTx
   写为 0x83，再否决 Command。
-  另测在 Command 提交前回调中各触发一次自身及 FdPageTx，入队前回调不再触发。
+  另测在 Command 提交前回调中各触发一次自身及 FdPageTx。
+  测试中每个服务嵌套调用一次回调，入队前回调不再触发。
+  量产配置不得绑定该测试函数，实际 ECU 需按 MISRA C:2025 R17.2 核查回调图中的间接递归。
 
 | 编号 | 预期结果 |
 | --- | --- |

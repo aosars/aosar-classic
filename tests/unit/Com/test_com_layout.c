@@ -448,22 +448,6 @@ static boolean valid_tx_ipdu(const Com_TxIPduConfigType *ipdu)
     return Com_ValidateTxIPdu(ipdu, assigned);
 }
 
-/* CAL-02. The pull binding remains reserved even with a valid signature. */
-static boolean tx_callout(PduIdType id, PduInfoType *pdu)
-{
-    (void)id;
-    (void)pdu;
-    return TRUE;
-}
-
-static void test_callout_bindings(void)
-{
-    Com_TxIPduConfigType ipdu = Com_TxIPdus[1];
-    TEST_ASSERT_TRUE(valid_tx_ipdu(&ipdu));
-    ipdu.TriggerTransmitCallout = &tx_callout;
-    TEST_ASSERT_FALSE(valid_tx_ipdu(&ipdu));
-}
-
 static void test_tx_mode_configuration(void)
 {
     Com_TxIPduConfigType ipdu = Com_TxIPdus[1];
@@ -680,7 +664,6 @@ int main(void)
     RUN_TEST(test_32_bit_fields);
     RUN_TEST(test_64_bit_fields);
     RUN_TEST(test_invalid_signal_layouts);
-    RUN_TEST(test_callout_bindings);
     RUN_TEST(test_tx_mode_configuration);
     RUN_TEST(test_tx_request_sources);
     RUN_TEST(test_none_only_deadline);

@@ -28,7 +28,6 @@
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 
-#include <stddef.h>
 #if (COM_TX_CALLOUT_COUNT) > 0
 #include <stdint.h>
 
@@ -116,7 +115,7 @@ typedef struct
 
 /**
  * @brief Transmit I-PDU with precomputed intervals in scheduler ticks.
- * @note The pull binding must stay null until pull dispatch is supported.
+ * @note Both slots index Com_TxIpduCallouts independently. Zero skips a hook.
  * @see ECUC_Com_00181, ECUC_Com_00387, ECUC_Com_00765, SWS_Com_00395
  */
 typedef struct
@@ -124,9 +123,10 @@ typedef struct
     Com_IPduConfigType Layout; /**< Range in Com_TxSignalRefs. */
     PduIdType PduRId;          /**< PduR transmit source handle. */
 #if (COM_TX_CALLOUT_COUNT) > 0
-    uint16 CalloutSlot; /**< One-based Com_TxIpduCallouts slot, zero skips. */
-#endif                  /* (COM_TX_CALLOUT_COUNT) > 0 */
-    uint32 FirstTimeoutTicks; /**< First interval after activation. */
+    uint16 CalloutSlot; /**< One-based service and dispatch hook. */
+    uint16 TriggerTransmitCalloutSlot; /**< One-based pull hook. */
+#endif                                 /* (COM_TX_CALLOUT_COUNT) > 0 */
+    uint32 FirstTimeoutTicks;          /**< First interval after activation. */
     uint32 TimeoutTicks;      /**< Minimum enabled interval, zero disables. */
     uint32 MinimumDelayTicks; /**< Shared by both modes, zero disables MDT. */
     Com_TxClearUpdateBitType ClearUpdateBit; /**< Bit clearing policy. */
@@ -135,8 +135,6 @@ typedef struct
 #if (COM_META_DATA_SUPPORT) == STD_ON
     const Com_MetaDataConfigType *MetaData; /**< NULL_PTR for fixed IDs. */
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
-    Com_TxIpduCalloutType
-        TriggerTransmitCallout; /**< Reserved, must be NULL. */
 } Com_TxIPduConfigType;
 
 /**
@@ -305,14 +303,11 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
     boolean hasUpdateBits = FALSE;
 
 #if (COM_TX_CALLOUT_COUNT) > 0
-    if (ipdu->CalloutSlot > (COM_TX_CALLOUT_COUNT)) {
+    if ((ipdu->CalloutSlot > (COM_TX_CALLOUT_COUNT)) ||
+        (ipdu->TriggerTransmitCalloutSlot > (COM_TX_CALLOUT_COUNT))) {
         return FALSE;
     }
 #endif /* (COM_TX_CALLOUT_COUNT) > 0 */
-    /* Reject pull hooks until TriggerTransmit can dispatch them. */
-    if (ipdu->TriggerTransmitCallout != NULL) {
-        return FALSE;
-    }
 
     if ((ipdu->ClearUpdateBit != COM_NO_UPDATE_BITS) &&
         (ipdu->ClearUpdateBit != COM_CLEAR_ON_TRANSMIT) &&

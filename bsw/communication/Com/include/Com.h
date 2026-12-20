@@ -417,27 +417,28 @@ uint8 Com_ReceiveSignalGroupArrayWithMetaData(
 #endif /* !defined(COM_TX_CALLOUT_COUNT) */
 
 #if (COM_TX_IPDU_COUNT) > 0u
+#if (COM_TX_CALLOUT_COUNT) > 0
 /**
- * @brief Inspect or veto a packed NORMAL I-PDU before queuing or dispatch.
+ * @brief Process a private NORMAL I-PDU at request, dispatch or pull.
  * @param[in] PduId Started local transmit handle.
  * @param[in,out] PduInfoPtr Non-null private image borrowed until return.
  *                Only the SduLength payload bytes may change. Preserve the
- *                descriptor and optional metadata. Only dispatch edits
- *                reach PduR.
- * @retval TRUE Accept this request or submission.
- * @retval FALSE Veto it without a lower-layer attempt.
- * @note Synchronous outside SchM in the triggering caller or Tx task.
+ *                descriptor and optional metadata. Edits affect only
+ *                the current dispatch or pull. Entry edits are discarded.
+ * @retval TRUE Accept this request or submission. Ignored for pulls.
+ * @retval FALSE Veto this request or submission. Ignored for pulls.
+ * @note Synchronous outside SchM in the caller's context or Tx task.
  *       Never block or retain pointers. Shared hooks must tolerate different
  *       handles. Integrators must exclude recursive trigger chains.
  *       Only Com_SendSignal, Com_SendSignalGroup, Com_TriggerIPDUSend and
- *       Com_TriggerIPDUSendWithMetaData are permitted. Prevent re-entry.
+ *       Com_TriggerIPDUSendWithMetaData are permitted. Never re-enter
+ *       a non-reentrant service.
  * @see SWS_Com_00346, SWS_Com_00221, SWS_Com_00492, SWS_Com_00719
- * @see SWS_Com_00381, ECUC_Com_00387
+ * @see SWS_Com_00381, ECUC_Com_00387, ECUC_Com_00765
  */
 typedef boolean (*Com_TxIpduCalloutType)(PduIdType PduId,
                                          PduInfoType *PduInfoPtr);
 
-#if (COM_TX_CALLOUT_COUNT) > 0
 /** @brief Application-owned Tx hooks in ECU order, all non-null. */
 extern const Com_TxIpduCalloutType Com_TxIpduCallouts[COM_TX_CALLOUT_COUNT];
 #endif /* (COM_TX_CALLOUT_COUNT) > 0 */
@@ -661,18 +662,22 @@ uint8 Com_SendSignalGroupArray(Com_SignalGroupIdType SignalGroupId,
 uint8 Com_InvalidateSignalGroup(Com_SignalGroupIdType SignalGroupId);
 
 /**
- * @brief Copy the active transmit I-PDU without queuing a request.
+ * @brief Copy a transmit snapshot independently of the Tx scheduler.
  * @param[in] TxPduId Local transmit I-PDU handle.
  * @param[in,out] PduInfoPtr Non-null descriptor with a non-null payload of
  *                SduLength writable bytes. On success SduLength holds the
- *                number of bytes copied.
- * @retval E_OK Copied the current image before any configured bit clearing.
- * @retval E_NOT_OK Invalid call, stopped I-PDU or insufficient capacity.
- *         The descriptor and payload remain unchanged.
- * @note Synchronous. Serialize calls for the same I-PDU.
+ *                number of bytes copied. Caller storage is borrowed only
+ *                until return. Caller metadata is untouched.
+ * @retval E_OK Copied the edited image before configured bit clearing.
+ * @retval E_NOT_OK Stopped I-PDU or short buffer. With DET off, also
+ *                  invalid calls. No descriptor or output changes.
+ * @note Synchronous. Serialize calls for the same I-PDU. A started
+ *       I-PDU runs its pull hook even if the output is too small.
+ *       The hook cannot veto delivery. MDT and queued sends are unaffected.
  * @warning Invalid handles, null pointers and uninitialized calls stop
  *          execution when development error detection is enabled.
- * @see SWS_Com_00001, SWS_Com_00869, SWS_Com_00884
+ * @see SWS_Com_00001, SWS_Com_00647, SWS_Com_00869, SWS_Com_00884
+ * @see SWS_Com_00766, SWS_Com_00395, SWS_Com_00578, SWS_Com_00475
  */
 Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr);
 

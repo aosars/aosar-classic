@@ -3,8 +3,8 @@
 English | [简体中文](com-callouts.zh-CN.md) |
 [Configuration](bsw-configuration.md#i-pdu-callouts) | [Roadmap](roadmap.md)
 
-The host implements Rx and Tx for NORMAL I-PDUs on Classical CAN and CAN FD.
-Pull hooks are planned. The clause numbers
+The host implements Rx, Tx and pull hooks for NORMAL I-PDUs on
+Classical CAN and CAN FD. The clause numbers
 refer to [AUTOSAR CP R26-11 COM][rx]. The host policies below define how
 these rules interact with the serial scheduler.
 
@@ -102,9 +102,10 @@ sends and temporary IDs untouched. Test directly at the Com boundary.
 
 ## Acceptance contract
 
-CAL-01–19 cover Rx and Tx. The C99 consumer writes a signal from an Rx
-hook and edits a packed FD page at dispatch. A non-null pull binding is
-rejected until supported. CAL-20–24 remain open.
+CAL-01–24 cover the host. The C99 consumer writes a signal from an Rx
+hook and edits a packed FD page at dispatch. CAL-20–21 pull FdPageTx
+during MDT with 63 and 64 bytes of space. CAL-22 commits a staged group
+from the pull hook.
 
 Compare both host profiles without hooks. Use distinct
 Com and route handles, count calls and PduR submissions, and check
@@ -125,7 +126,10 @@ published data, notifications and timing. Use `host-three` for metadata.
   On the retry tick let the earlier Command dispatch hook write 0x83
   to PENDING FdPageSeqTx via `Com_SendSignal`, then veto Command.
   Separately trigger both I-PDUs once from the Command dispatch hook.
-  Avoid re-entry from the synchronous service hooks.
+  This test alone nests the hook once per service to observe queuing.
+  Entry hooks issue no requests. Exclude this fixture from production
+  and check the ECU callback graph for indirect recursion (MISRA C:2025
+  R17.2).
 
 | Case | Expected result |
 | --- | --- |

@@ -65,6 +65,21 @@ static boolean host_rx_callout(PduIdType PduId, const PduInfoType *PduInfoPtr)
 
 const Com_RxIpduCalloutType Com_RxIpduCallouts[] = { &host_rx_callout };
 
+/* CAL-24. The loopback starts with one logical frame. Reset the observed
+ * byte count per case and compare it with the padded receive length. */
+static PduLengthType tx_bytes;
+
+static boolean observe_tx(PduIdType id, PduInfoType *pdu)
+{
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    TEST_ASSERT_EQUAL_UINT16(ComConf_ComIPdu_FdStreamTx, id);
+    TEST_ASSERT_EQUAL_UINT32(0u, tx_bytes);
+    tx_bytes = pdu->SduLength;
+    return TRUE;
+}
+
+const Com_TxIpduCalloutType Com_TxIpduCallouts[] = { &observe_tx };
+
 static host_can_device device = { CANIF_CONTROLLER_ID, CANIF_HRH_COUNT };
 static const Com_IpduGroupIdType vehicle = ComConf_ComIPduGroup_VehicleRx;
 static const Com_IpduGroupIdType battery = ComConf_ComIPduGroup_BatteryRx;
@@ -222,6 +237,7 @@ void setUp(void)
     memset(&observed, 0, sizeof(observed));
     reject_dem = FALSE;
     host_rx_probe = (host_rx_observation){ 0 };
+    tx_bytes = 0u;
     TEST_ASSERT_EQUAL_INT(HOST_COMM_PREPARED,
                           host_comm_prepare(&device, NULL_PTR));
     TEST_ASSERT_TRUE(host_comm_start());
@@ -575,6 +591,7 @@ static void test_dynamic_ids(void)
     TEST_ASSERT_TRUE(host_comm_tick(Com_MainFunctionTx_Host));
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&sent));
     TEST_ASSERT_EQUAL_HEX32(0x40000422u, sent.CanId);
+    TEST_ASSERT_EQUAL_UINT32(9u, tx_bytes);
     TEST_ASSERT_EQUAL_UINT8(12u, sent.Length);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(data, &sent.Data[1], sizeof(data));
     TEST_ASSERT_EACH_EQUAL_HEX8(0u, &sent.Data[9], 3u);
@@ -1664,6 +1681,23 @@ static void test_callout_admission(void)
     Com_IpduGroupStart(battery, FALSE);
     inject_battery();
     TEST_ASSERT_EQUAL_UINT(1u, host_rx_probe.calls);
+    TEST_ASSERT_EQUAL_UINT32(3u, host_rx_probe.length);
+}
+
+/* CAL-24. A short FD frame already has a legal wire length. */
+static void test_short_fd_callout(void)
+{
+    uint8 bytes[] = { 0x80u, 1u, 2u, 3u, 4u };
+    const host_can_frame frame = { { 0x423u, 0u, CANIF_CONTROLLER_ID },
+                                   HOST_CAN_FD,
+                                   5u,
+                                   bytes,
+                                   sizeof(bytes) };
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    TEST_ASSERT_EQUAL_UINT(1u, host_rx_probe.calls);
+    TEST_ASSERT_EQUAL_UINT16(ComConf_ComIPdu_FdStreamIPdu, host_rx_probe.id);
+    TEST_ASSERT_EQUAL_UINT32(sizeof(bytes), host_rx_probe.length);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(bytes, host_rx_probe.data, sizeof(bytes));
 }
 
 /* CAL-08. The veto at tick two moves the shared deadline from three
@@ -1765,6 +1799,7 @@ int main(void)
     RUN_TEST(test_bus_off);
     RUN_TEST(test_callout_slot);
     RUN_TEST(test_callout_admission);
+    RUN_TEST(test_short_fd_callout);
     RUN_TEST(test_callout_deadlines);
     RUN_TEST(test_update_bit);
     return UNITY_END();
