@@ -115,6 +115,7 @@ MCU 终止策略和 ISR 处理留待目标适配。
 | `Com_TriggerTransmit` | 50 | 0 | `0x41` | `0x01`、`0x02`、`0x03` |
 | `Com_TxConfirmation` | 50 | 0 | `0x40` | `0x01`、`0x02` |
 | `Com_ReceiveSignal` | 50 | 0 | `0x0B` | `0x01`、`0x02`、`0x03` |
+| [接收元数据](com-metadata.zh-CN.md) | 50 | 0 | 0x49–0x4C | 0x01～03 |
 
 ## SchM 与共享数据
 
@@ -127,7 +128,10 @@ MCU 终止策略和 ISR 处理留待目标适配。
 只保护 Com 内部信号存储（[BSW General §7.1.12](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=42)，`SWS_BSW_00038`、
 `SWS_BSW_00134`）。只读表和借用载荷无需共用通信栈锁。
 
-- `Com_RxIndication` 在区外校验并解码，在 `RxSignal` 内更新过滤状态并发布或暂存通过的值。
+- `Com_RxIndication` 在区外校验参数。固定 ID 路由在区外解码，按字段或组进入
+  `RxSignal`。带元数据的路由在同一独占区内解码并发布或暂存整帧，防止 ID
+  与数据分离。退出后才通知，首字段回调也可读到同帧后续字段。
+  目标平台须核算最长 64 字节帧的独占时间。
   共享计时器在收帧时重载。独立计时器在信号被接受时重载，不受延迟处理影响。
 - `Com_ReceiveSignal` 在区外检查输出地址。标量在区内取快照，退出后写入调用方缓冲区。定长和变长数组在区内复制。
 - `Com_SendSignal` 在区内打包并更新请求标志。`Com_MainFunctionTx_Host` 在区内取快照并清除请求，

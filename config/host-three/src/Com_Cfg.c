@@ -48,16 +48,50 @@ _Static_assert(sizeof(Com_IpduGroupMembers) ==
 
 #if (COM_META_DATA_SUPPORT) == STD_ON
 /* The host uses little-endian encoded IDs, including IDE and FDF. */
+#if (AOSAR_TEST_RX_METADATA) == STD_ON
+static const Com_CanId32Type Com_BatteryDefault = { { 0x77u, 0x07u, 0u, 0u } };
+static const Com_MetaDataConfigType Com_BatteryId = {
+    .Slot = 0u,
+    .DefaultValue = &Com_BatteryDefault,
+};
+static const Com_CanId32Type Com_StatusDefault = { { 0x23u, 0x01u, 0u, 0u } };
+static const Com_MetaDataConfigType Com_StatusId = {
+    .Slot = 1u,
+    .DefaultValue = &Com_StatusDefault,
+};
+static const Com_CanId32Type Com_FdTailDefault = { { 0x56u, 0x04u, 0u,
+                                                     0x40u } };
+static const Com_MetaDataConfigType Com_FdTailId = {
+    .Slot = 2u,
+    .DefaultValue = &Com_FdTailDefault,
+};
+static const Com_CanId32Type Com_FdStreamDefault = { { 0x23u, 0x04u, 0u,
+                                                       0x40u } };
+static const Com_MetaDataConfigType Com_FdStreamId = {
+    .Slot = 5u,
+    .DefaultValue = &Com_FdStreamDefault,
+};
+static const Com_CanId32Type Com_FdPageDefault = { { 0x24u, 0x04u, 0u,
+                                                     0x40u } };
+static const Com_MetaDataConfigType Com_FdPageId = {
+    .Slot = 6u,
+    .DefaultValue = &Com_FdPageDefault,
+};
+/* The fixture inserts Battery, Status and FdTail before ExtGroup. */
+#define COM_EXT_GROUP_SLOT 3u
+#else
+#define COM_EXT_GROUP_SLOT 0u
+#endif /* (AOSAR_TEST_RX_METADATA) == STD_ON */
 static const Com_CanId32Type Com_GroupDefault = { { 0x03u, 0xFFu, 0xFFu,
                                                     0x9Fu } };
 static const Com_CanId32Type Com_WindowDefault = { { 0xF9u, 0xFFu, 0xFFu,
                                                      0xDFu } };
 static const Com_MetaDataConfigType Com_GroupId = {
-    .Slot = 0u,
+    .Slot = COM_EXT_GROUP_SLOT,
     .DefaultValue = &Com_GroupDefault,
 };
 static const Com_MetaDataConfigType Com_WindowId = {
-    .Slot = 1u,
+    .Slot = COM_EXT_GROUP_SLOT + 1u,
     .DefaultValue = &Com_WindowDefault,
 };
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
@@ -65,6 +99,9 @@ static const Com_MetaDataConfigType Com_WindowId = {
 AOSAR_TABLE_CONST Com_RxIPduConfigType AOSAR_TABLE(Com_RxIPdus,
                                                    COM_RX_IPDU_COUNT) = {
     AOSAR_AT(ComConf_ComIPdu_StatusIPdu){
+#if ((COM_META_DATA_SUPPORT) == STD_ON) && ((AOSAR_TEST_RX_METADATA) == STD_ON)
+        .MetaData = &Com_StatusId,
+#endif /* Metadata support and AOSAR_TEST_RX_METADATA */
         .Layout = { .Length = 4u, .FirstRef = 0u, .SignalCount = 4u },
         .SignalProcessing = COM_IMMEDIATE,
     },
@@ -73,6 +110,10 @@ AOSAR_TABLE_CONST Com_RxIPduConfigType AOSAR_TABLE(Com_RxIPdus,
         .SignalProcessing = COM_IMMEDIATE,
     },
     AOSAR_AT(ComConf_ComIPdu_BatteryIPdu){
+#if ((COM_META_DATA_SUPPORT) == STD_ON) && ((AOSAR_TEST_RX_METADATA) == STD_ON)
+        .MetaData = &Com_BatteryId,
+        .DeferredSlot = 1u,
+#endif /* Metadata support and AOSAR_TEST_RX_METADATA */
         .Layout = { .Length = 3u, .FirstRef = 5u, .SignalCount = 3u },
         .SignalProcessing = COM_DEFERRED,
     },
@@ -81,6 +122,10 @@ AOSAR_TABLE_CONST Com_RxIPduConfigType AOSAR_TABLE(Com_RxIPdus,
         .SignalProcessing = COM_IMMEDIATE,
     },
     AOSAR_AT(ComConf_ComIPdu_FdTailIPdu){
+#if ((COM_META_DATA_SUPPORT) == STD_ON) && ((AOSAR_TEST_RX_METADATA) == STD_ON)
+        .MetaData = &Com_FdTailId,
+        .DeferredSlot = 2u,
+#endif /* Metadata support and AOSAR_TEST_RX_METADATA */
         .Layout = { .Length = 64u, .FirstRef = 9u, .SignalCount = 16u },
         .SignalProcessing = COM_DEFERRED,
     },
@@ -99,10 +144,18 @@ AOSAR_TABLE_CONST Com_RxIPduConfigType AOSAR_TABLE(Com_RxIPdus,
         .SignalProcessing = COM_IMMEDIATE,
     },
     AOSAR_AT(ComConf_ComIPdu_FdPageIPdu){
+#if ((COM_META_DATA_SUPPORT) == STD_ON) && ((AOSAR_TEST_RX_METADATA) == STD_ON)
+        .MetaData = &Com_FdPageId,
+        .DeferredSlot = 4u,
+#endif /* Metadata support and AOSAR_TEST_RX_METADATA */
         .Layout = { .Length = 64u, .FirstRef = 29u, .SignalCount = 4u },
         .SignalProcessing = COM_DEFERRED,
     },
     AOSAR_AT(ComConf_ComIPdu_FdStreamIPdu){
+#if ((COM_META_DATA_SUPPORT) == STD_ON) && ((AOSAR_TEST_RX_METADATA) == STD_ON)
+        .MetaData = &Com_FdStreamId,
+        .DeferredSlot = 3u,
+#endif /* Metadata support and AOSAR_TEST_RX_METADATA */
         .Layout = { .Length = 64u, .FirstRef = 28u, .SignalCount = 1u },
         .SignalProcessing = COM_DEFERRED,
     },
@@ -111,6 +164,17 @@ AOSAR_TABLE_CONST Com_RxIPduConfigType AOSAR_TABLE(Com_RxIPdus,
         .SignalProcessing = COM_IMMEDIATE,
     }
 };
+
+#if (COM_RX_METADATA_SHADOW_COUNT) > 0
+AOSAR_TABLE_CONST uint16 AOSAR_TABLE(Com_RxShadowSlots, COM_RX_SHADOW_COUNT) = {
+    AOSAR_AT(ComConf_ComSignalGroup_FdRecord) 1u,
+};
+#ifdef AOSAR_COUNT_ROWS
+_Static_assert(sizeof(Com_RxShadowSlots) ==
+                   ((COM_RX_SHADOW_COUNT) * sizeof(Com_RxShadowSlots[0])),
+               "Unexpected Com_RxShadowSlots length");
+#endif /* AOSAR_COUNT_ROWS */
+#endif /* (COM_RX_METADATA_SHADOW_COUNT) > 0 */
 
 /* The prior extern declaration fixes the group array size. Count the
  * supplied rows in a separate literal without that bound. */

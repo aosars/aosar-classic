@@ -63,7 +63,9 @@ track each source through confirmation. PduR and LSduR forward the same
 descriptor. CanIf resolves the CAN ID before checking the frame length.
 
 Com commits [persistent Tx metadata](com-metadata.md) with the payload
-per I-PDU. CanIf applies the CAN ID mask. Rx delivery remains planned.
+per I-PDU. CanIf masks the Tx ID. On dynamic Rx routes it supplies
+the actual mailbox ID. Com publishes it with the immediate or deferred
+data and snapshots it with shadow groups.
 Both routers forward the descriptor without retaining pointers.
 
 ### Network management

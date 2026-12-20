@@ -142,6 +142,7 @@ errors. The rest are development errors. Values without `0x` are decimal.
 | `Com_TriggerTransmit` | 50 | 0 | `0x41` | `0x01`, `0x02`, `0x03` |
 | `Com_TxConfirmation` | 50 | 0 | `0x40` | `0x01`, `0x02` |
 | `Com_ReceiveSignal` | 50 | 0 | `0x0B` | `0x01`, `0x02`, `0x03` |
+| [Rx metadata](com-metadata.md) | 50 | 0 | 0x49–0x4C | 0x01–0x03 |
 
 ## SchM and shared data
 
@@ -159,8 +160,11 @@ Protect only Com internal signal storage
 `SWS_BSW_00038`, `SWS_BSW_00134`). Read-only tables and borrowed payloads need
 no shared stack lock.
 
-- `Com_RxIndication` validates and decodes outside the area. Under `RxSignal`
-  it updates filter state and publishes or stages the accepted value.
+- `Com_RxIndication` validates arguments outside the area. Fixed routes
+  decode outside and enter `RxSignal` per field or group. Metadata routes
+  decode and publish or stage one frame under a single lock to keep the ID
+  with its data. After exit the first callback can read later fields.
+  Targets must budget the lock duration for a full 64-byte frame.
   Shared deadlines reload on arrival. Independent timers reload when the
   signal is accepted, even if publication is deferred.
 - `Com_ReceiveSignal` checks the output before entry. It snapshots scalars

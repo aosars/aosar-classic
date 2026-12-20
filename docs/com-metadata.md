@@ -4,10 +4,9 @@ English | [简体中文](com-metadata.zh-CN.md) |
 [Configuration](bsw-configuration.md#metadata) | [Roadmap](roadmap.md)
 
 For normal I-PDUs, [TRG-16](com-explicit-send.md#acceptance-contract)
-covers temporary Tx IDs. META-01 through META-14 and the Tx part of
-META-16 cover configuration, diagnostics, persistent sends and group
-commits. The four Rx services still have only
-[private checks](../bsw/communication/Com/src/Com_MetaData.h).
+covers temporary Tx IDs. META-01 through META-24 cover configuration,
+diagnostics, persistent sends and [reception](../tests/acceptance/test_com_rx_timeout.c),
+including group snapshots and CAN FD loopback.
 
 ## Interfaces
 
@@ -138,7 +137,7 @@ stay outside `SduLength`.
 | META-15 | A later frame leaves the Rx shadow and ID intact. |
 | META-16 | Keep array gaps. Reject shadow and member access. |
 | META-17 | All Rx APIs read defaults before the first frame. |
-| META-18 | Read in IMMEDIATE callback. Reuse input on return. |
+| META-18 | First IMMEDIATE ACK reads later field and ID. Reuse input. |
 | META-19 | Defer two frames. Publish the last ID before callbacks. |
 | META-20 | New ID survives short, stale, invalid or filtered fields. |
 | META-21 | Timeout and shared stop keep ID. Only init resets it. |

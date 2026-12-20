@@ -246,7 +246,7 @@ Command 采用完整 ID（默认 `0x421`）。FdStream 用掩码 `0xFFFFFF00` �
 [主机配置](com-metadata.zh-CN.md)仅支持偏移零处一个四字节的 CAN_ID_32。
 Com 每个槽位必须引用该类型的[默认项][md-item]。校验器沿 [PduR][pr-meta] 和
 [LSduR][ls-meta] 核对 CanIf 的条目，两级路由均无法改变顺序和长度。
-`host-three` 为 ExtGroup 和 ExtWindow 配置接收默认项，尚未透传接收元数据。
+`host-three` 通过 ExtGroup 和 ExtWindow 接收实际 ID，接收测试还覆盖延迟处理和信号组。
 MDT 验收表还为 FdData 和 FdPage 使用 FdStream 的掩码，验证影子组和数组组发送。
 
 - 已启用元数据的自定义 ECU 将 `Com_TxMetaDataConfigType` 改为 `Com_MetaDataConfigType`，
@@ -254,9 +254,12 @@ MDT 验收表还为 FdData 和 FdPage 使用 FdStream 的掩码，验证影子�
 - 纯接收交叉构建也检查开关。`COM_TX_METADATA_COUNT` 和 `COM_RX_METADATA_COUNT`
   分别统计连续且唯一的槽位，任一方向可为零，未使用时不分配存储。
   带元数据的数组接口还须启用 `ComEnableSignalGroupArrayApi`。
-- `COM_TX_METADATA_SHADOW_COUNT` 只统计带元数据的发送影子组，默认为零。
-  非零时按本地影子组句柄提供 `Com_TxShadowSlots`。固定 ID 填零，其余按 I-PDU 句柄、
+- `COM_TX_METADATA_SHADOW_COUNT` 和 `COM_RX_METADATA_SHADOW_COUNT`
+  只统计带元数据的影子组，默认均为零。非零时按本地影子组句柄提供对应的
+  `Com_TxShadowSlots` 或 `Com_RxShadowSlots`。固定 ID 填零，其余按 I-PDU 句柄、
   组句柄的顺序从一连续编号。数组组没有影子缓冲区。
+- `COM_RX_METADATA_DEFERRED_COUNT` 统计带元数据的延迟接收 I-PDU，默认为零。
+  非零时按 I-PDU 句柄顺序将对应的 `DeferredSlot` 从一连续编号，其余填零。
 - [动态接收][rx-id]要求掩码或范围软件过滤。保留实际 11 位或 29 位 ID
   及两个[格式位][id-type]。元数据独立于 FD 填充及信号字节序。
 

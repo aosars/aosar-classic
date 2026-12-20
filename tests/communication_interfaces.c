@@ -66,6 +66,19 @@ CHECK_TYPE(&Com_ReceiveSignalGroup, uint8 (*)(Com_SignalGroupIdType));
 CHECK_TYPE(&Com_ReceiveDynSignal,
            uint8 (*)(Com_SignalIdType, void *, uint32 *));
 
+#if (COM_META_DATA_SUPPORT) == STD_ON
+CHECK_TYPE(&Com_ReceiveSignalWithMetaData,
+           uint8 (*)(Com_SignalIdType, void *, uint8 *));
+CHECK_TYPE(&Com_ReceiveDynSignalWithMetaData,
+           uint8 (*)(Com_SignalIdType, void *, uint32 *, uint8 *));
+CHECK_TYPE(&Com_ReceiveSignalGroupWithMetaData,
+           uint8 (*)(Com_SignalGroupIdType, uint8 *));
+#if (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON
+CHECK_TYPE(&Com_ReceiveSignalGroupArrayWithMetaData,
+           uint8 (*)(Com_SignalGroupIdType, uint8 *, uint8 *));
+#endif /* (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON */
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+
 /* Renaming calls in separate translation units must preserve the ABI. */
 CHECK_TYPE(&trace_canif, can_indication);
 CHECK_TYPE(&trace_lsdur, rx_indication);

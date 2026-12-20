@@ -92,7 +92,7 @@ outside these 13 pending reviews.
 
 ### Memory mapping deviations (MISRA C:2025 R8.9, R20.1)
 
-The R8.9 deviation covers nine private objects named in one function each.
+The R8.9 deviation covers ten private objects named in one function each.
 [SWS_MemMap_00018][scope] requires configurable placement. Block-scope
 `static` preserves lifetime, but [SWS_MemMap_00023][scope] prohibits mapping
 headers inside functions. Keep internal linkage at file scope and restrict
@@ -102,6 +102,10 @@ direct references to each object's owner.
   networks for later events. Com's serial ticks reuse `Com_RxAckCounts`,
   `Com_RxInvalidCounts`, `Com_RxExpiredIds`, `Com_TxBatch` and `Com_TxExpired`.
   Only entries written for the current tick are consumed.
+- `VAR_CLEARED` — `Com_ProcessRxIPdu` uses `Com_RxNotices` for metadata
+  routes with callbacks or Dem reporting. Each indication clears its own
+  lead entries before filtering and dispatches them after leaving `RxSignal`.
+  Reentry requires a different I-PDU with disjoint entries.
 - `CONST` — `Nm_Bus` returns pointers to the enabled `Nm_CanApi` and
   `Nm_OsekApi` tables. `Det_Init` copies `Det_EmptyConfig` to clear the hooks.
 

@@ -29,6 +29,9 @@
 #endif /* (CANIF_SET_BAUDRATE_API) == STD_ON */
 #include "Can_GeneralTypes.h"
 #include "ComStack_Types.h"
+#if (CANIF_META_DATA_SUPPORT) == STD_ON
+#include "Platform_Types.h"
+#endif /* (CANIF_META_DATA_SUPPORT) == STD_ON */
 #include "Std_Types.h"
 
 #include "Det.h"
@@ -441,6 +444,25 @@ static void CanIf_FilterRxFrame(const Can_HwType *mailbox,
 
     /* Forward the received length even when it exceeds the minimum
      * (SWS_CANIF_00829). */
+#if (CANIF_META_DATA_SUPPORT) == STD_ON
+    if (filter->UseCanId32) {
+        /* The synchronous route borrows the actual ID, including IDE and FDF,
+         * until Com copies it (SWS_CANIF_00848, SWS_COMTYPE_00011). */
+        uint8 bytes[4];
+        for (uint32 i = 0u; i < 4u; ++i) {
+#if CPU_BYTE_ORDER == LOW_BYTE_FIRST
+            bytes[i] = (uint8)(mailbox->CanId >> (8u * i));
+#else
+            bytes[3u - i] = (uint8)(mailbox->CanId >> (8u * i));
+#endif /* CPU_BYTE_ORDER == LOW_BYTE_FIRST */
+        }
+        const PduInfoType routed = { .SduDataPtr = pdu->SduDataPtr,
+                                     .MetaDataPtr = bytes,
+                                     .SduLength = pdu->SduLength };
+        LSduR_CanIfRxIndication(filter->LSduRId, &routed);
+        return;
+    }
+#endif /* (CANIF_META_DATA_SUPPORT) == STD_ON */
     LSduR_CanIfRxIndication(filter->LSduRId, pdu);
 }
 

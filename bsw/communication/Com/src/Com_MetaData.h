@@ -11,7 +11,7 @@
 
 /**
  * @file Com_MetaData.h
- * @brief Metadata service IDs and private receive argument checks.
+ * @brief Service IDs for signal and group metadata access.
  */
 
 #ifndef COM_META_DATA_H
@@ -30,21 +30,6 @@
 #define COM_SID_RX_ARRAY_METADATA 0x4Cu
 #endif /* (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON */
 /** @} */
-
-/**
- * @brief Validate receive access without reading or publishing any data.
- * @param[in] service Receive service ID selecting the handle domain.
- * @param[in] id Signal or group handle in that domain.
- * @param[in] data Caller output, omitted for shadow group capture.
- * @param[in] length Caller capacity in bytes, required only for dynamic data.
- * @param[in] metaData Caller output for one CAN_ID_32 item.
- * @note All pointers are borrowed for this call and checked for presence only.
- * @retval E_OK Access is valid. No value has been copied.
- * @retval COM_SERVICE_NOT_AVAILABLE Invalid call with DET off.
- * @see SWS_Com_91005, SWS_Com_91006, SWS_Com_91007, SWS_Com_91008
- */
-uint8 Com_CheckRxMetaData(uint8 service, uint16 id, const void *data,
-                          const uint32 *length, const uint8 *metaData);
 
 #if (COM_TX_IPDU_COUNT) > 0u
 /** @name Transmit service IDs for metadata access

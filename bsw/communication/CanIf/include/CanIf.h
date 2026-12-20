@@ -219,10 +219,12 @@ CanIf_NotifStatusType CanIf_GetTxConfirmationState(uint8 ControllerId);
  *       until return. On the selected HRH an exact ID takes precedence
  *       over a range. A length failure never selects another filter.
  *       A match forwards the actual byte count, up to 8 or 64 for FD.
+ *       On CAN_ID_32 routes, the synchronous indication borrows the
+ *       encoded mailbox ID in platform order, separate from the payload.
  * @warning Invalid arguments or uninitialized access stop execution when
  *          development detection is on. A matched length outside the allowed
  *          range always raises a runtime error and drops the frame.
- * @see SWS_CANIF_00006
+ * @see SWS_CANIF_00006, SWS_CANIF_00848, SWS_CANIF_00851
  */
 void CanIf_RxIndication(const Can_HwType *Mailbox,
                         const PduInfoType *PduInfoPtr);

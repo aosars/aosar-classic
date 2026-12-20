@@ -28,7 +28,8 @@
  *
  * @param[in] RxPduId PduR input handle selected by LSduR.
  * @param[in] PduInfoPtr Non-null descriptor with a non-null payload.
- *                       Both are borrowed read-only until return.
+ *                       Borrow the descriptor, payload and any configured
+ *                       four-byte CAN_ID_32 read-only until return.
  * @note Reentrant only for different RxPduId values. The serial host
  *       does not exercise concurrent calls. PduR forwards the original
  *       descriptor and byte count synchronously without buffering or
