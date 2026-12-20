@@ -26,6 +26,21 @@ static const Com_IpduGroupIdType vehicle = ComConf_ComIPduGroup_VehicleTx;
 static Aosar_HostCanFrameType frame;
 static unsigned timeouts;
 
+/* Serial fixture, reset before each test. Count only FdPage attempts. */
+static unsigned page_calls;
+
+static boolean mdt_callout(PduIdType id, PduInfoType *pdu)
+{
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    if (id == ComConf_ComIPdu_FdPageTx) {
+        TEST_ASSERT_EQUAL_UINT32(64u, pdu->SduLength);
+        ++page_calls;
+    }
+    return TRUE;
+}
+
+const Com_TxIpduCalloutType Com_TxIpduCallouts[] = { &mdt_callout };
+
 static void timeout(CbkHandleIdType handle)
 {
     TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
@@ -37,6 +52,7 @@ const Com_TxTimeoutCallbackType Com_TxTimeoutCallbacks[] = { timeout, timeout };
 
 void setUp(void)
 {
+    page_calls = 0u;
     timeouts = 0u;
     TEST_ASSERT_EQUAL_INT(HOST_COMM_PREPARED,
                           host_comm_prepare(&device, NULL_PTR));
@@ -142,6 +158,26 @@ static void test_cyclic_phase(void)
     idle(3u);
 #endif /* (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON */
     expect_frame(0x421u, 3u);
+}
+
+/* CAL-14. Enter PERIODIC with idle MDT. With cyclic MDT enabled,
+ * the next DIRECT opportunity waits for the first period's MDT. */
+static void test_callout_modes(void)
+{
+    const PduIdType id = ComConf_ComIPdu_FdPageTx;
+    Com_SwitchIpduTxMode(id, FALSE);
+    expect_frame(AOSAR_CAN_FD_FLAG | 0x424u, 64u);
+    TEST_ASSERT_EQUAL_UINT(1u, page_calls);
+    Com_SwitchIpduTxMode(id, TRUE);
+#if (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON
+    idle(3u);
+#endif /* (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON */
+    expect_frame(AOSAR_CAN_FD_FLAG | 0x424u, 64u);
+    idle(4u);
+    TEST_ASSERT_EQUAL_UINT(2u, page_calls);
+    Com_SwitchIpduTxMode(id, FALSE);
+    expect_frame(AOSAR_CAN_FD_FLAG | 0x424u, 64u);
+    TEST_ASSERT_EQUAL_UINT(3u, page_calls);
 }
 
 /* MDT-06 and MDT-07. DIRECT holds the first PERIODIC request until T4.
@@ -460,6 +496,7 @@ int main(void)
     RUN_TEST(test_confirmation_and_latest_image);
     RUN_TEST(test_late_confirmation);
     RUN_TEST(test_cyclic_phase);
+    RUN_TEST(test_callout_modes);
     RUN_TEST(test_first_cycle_and_mode_change);
 #if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
     RUN_TEST(test_inline_confirmation);

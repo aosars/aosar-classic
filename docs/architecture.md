@@ -70,7 +70,8 @@ Both routers forward the descriptor without retaining pointers.
 
 The [Rx callout](com-callouts.md) runs outside Com exclusive areas
 after shared deadline reset and before publishing or staging data and ID.
-Planned Tx hooks run before explicit queuing and before PduR dispatch.
+Tx hooks run outside SchM before explicit queuing and again on each
+eligible packed image before PduR dispatch. Only dispatch edits reach PduR.
 Pulls will use a separate hook.
 
 ### Network management

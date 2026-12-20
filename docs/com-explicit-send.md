@@ -83,7 +83,7 @@ the first commit.
 A fixed route ignores non-null metadata.
 [SWS_Com_00887][meta]
 
-In the [Tx callout design](com-callouts.md#transmission) either service
+With a [Tx callout](com-callouts.md#transmission), either service
 returns `E_NOT_OK` on an entry veto and preserves previous requests.
 A dispatch veto skips routing and Retry. Existing monitoring can still
 expire. [SWS_Com_00492][send]

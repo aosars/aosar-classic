@@ -83,7 +83,7 @@ TRG-16, including CAN ID selection from metadata on `host-three`.
 including Rx shadow snapshots, deferred IDs and CAN FD loopback.
 
 [I-PDU callouts](com-callouts.md#acceptance-contract) cover configuration
-and Rx (CAL-01–10). Next, enable Tx dispatch (11–19), then pulls and
+and both directions (CAL-01–19). Next, enable pull hooks and verify
 integration (20–24).
 TP and Large Data Path follow separately.
 

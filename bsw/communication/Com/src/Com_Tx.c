@@ -57,10 +57,10 @@
 typedef struct
 {
     PduIdType Id; /**< Local Tx I-PDU handle. */
-#if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
-    boolean Retry; /**< Capture the latest image after timeout callbacks. */
-#endif             /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
-    Com_ImageType Image; /**< Stable bytes and length borrowed by PduR. */
+#if (COM_TX_CALLOUT_COUNT) > 0
+    Com_TxRequestType Sources; /**< Sources before dispatch hooks run. */
+#endif                         /* (COM_TX_CALLOUT_COUNT) > 0 */
+    Com_ImageType Image;       /**< Stable bytes and length borrowed by PduR. */
 } Com_TxDispatchType;
 
 #if COM_HAS_TX_METADATA
@@ -561,8 +561,8 @@ uint8 Com_InvalidateSignalGroup(Com_SignalGroupIdType SignalGroupId)
  *                     or NULL_PTR for the plain service. Length is four
  *                     bytes on configured routes and zero otherwise.
  * @retval E_OK Request queued or merged.
- * @retval E_NOT_OK Invalid input or stopped I-PDU.
- * @see SWS_Com_00861, SWS_Com_00862, SWS_Com_00887
+ * @retval E_NOT_OK Invalid input, stopped I-PDU or callout veto.
+ * @see SWS_Com_00861, SWS_Com_00862, SWS_Com_00887, SWS_Com_00492
  */
 static Std_ReturnType Com_QueueExplicitTx(PduIdType txPduId, uint8 service,
                                           const uint8 *metaData)
@@ -595,6 +595,31 @@ static Std_ReturnType Com_QueueExplicitTx(PduIdType txPduId, uint8 service,
 #endif /* (COM_IPDU_GROUP_COUNT) > 0u */
 #if COM_HAS_TX_METADATA
     const Com_MetaDataConfigType *item = Com_TxIPdus[txPduId].MetaData;
+#endif /* COM_HAS_TX_METADATA */
+#if (COM_TX_CALLOUT_COUNT) > 0
+    const uint16 binding = Com_TxIPdus[txPduId].CalloutSlot;
+    if (binding != 0u) {
+        /* Only dispatch edits reach PduR. Keep this entry invocation
+         * separate so a dispatch hook can request another I-PDU. */
+        Com_ImageType image = buffer->Image;
+        PduInfoType pdu = { image.Data, NULL_PTR, image.Length };
+#if COM_HAS_TX_METADATA
+        Com_CanId32Type selected;
+        if (item != NULL_PTR) {
+            const uint8 *source =
+                (metaData == NULL_PTR) ? Com_TxIds[item->Slot].Bytes : metaData;
+            Com_CopyArray(selected.Bytes, source, sizeof(selected.Bytes));
+            pdu.MetaDataPtr = selected.Bytes;
+        }
+#endif /* COM_HAS_TX_METADATA */
+        SchM_Exit_Com_TxIPdu();
+        if (!Com_TxIpduCallouts[binding - 1u](txPduId, &pdu)) {
+            return E_NOT_OK;
+        }
+        SchM_Enter_Com_TxIPdu();
+    }
+#endif /* (COM_TX_CALLOUT_COUNT) > 0 */
+#if COM_HAS_TX_METADATA
     if (item != NULL_PTR) {
         /* A plain trigger supersedes an earlier temporary selection. */
         Com_TxMetaDataType *slot = &Com_TxMetaData[item->Slot];
@@ -768,7 +793,10 @@ static void Com_SnapshotTx(Com_TxDispatchType *entry)
 
 /**
  * @brief Commit an eligible snapshot before calling the synchronous route.
- * @see SWS_Com_00698, SWS_Com_00828, SWS_Com_00062
+ * @param[in,out] entry Non-null batch entry owned by the serial Tx tick.
+ *                     Its image is borrowed only through route return.
+ * @see SWS_Com_00698, SWS_Com_00828, SWS_Com_00062, SWS_Com_00719
+ * @see SWS_Com_00305, SWS_Com_00494
  */
 static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
 {
@@ -776,42 +804,82 @@ static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
     const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[id];
     Com_TxBufferType *buffer = &Com_TxBuffers[id];
 
-    /* A group stop or mode change during notification can revoke the batch. */
+    /* A notification or an earlier hook can revoke this selection. */
     SchM_Enter_Com_TxIPdu();
-    Com_TxRequestType requests = buffer->ScheduledRequests;
-    if (requests == COM_TX_REQUEST_NONE) {
+    if (buffer->ScheduledRequests == COM_TX_REQUEST_NONE) {
         SchM_Exit_Com_TxIPdu();
         return;
     }
-    buffer->ScheduledRequests = COM_TX_REQUEST_NONE;
 #if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
-    if (entry->Retry) {
-        /* Merge a callback's replacement event with this retry. A fresh
-         * explicit request belongs to the next tick (SWS_Com_00773). */
-        requests |= buffer->PendingRequests & COM_TX_REQUEST_EVENT;
-        buffer->PendingRequests &= COM_TX_REQUEST_EXPLICIT;
+    if ((buffer->ScheduledRequests & COM_TX_RETRIES) != 0u) {
+        /* Earlier hooks may have committed a new length, payload or ID. */
         Com_SnapshotTx(entry);
     }
 #endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
+    uint8 *metaData = NULL_PTR;
+#if COM_HAS_TX_METADATA
+    if (ipdu->MetaData != NULL_PTR) {
+        metaData = Com_TxMetaData[ipdu->MetaData->Slot].Scheduled.Bytes;
+    }
+#endif /* COM_HAS_TX_METADATA */
+#if (COM_TX_CALLOUT_COUNT) > 0
+    boolean accepted = TRUE;
+    if (ipdu->CalloutSlot != 0u) {
+        /* Only edits to the packed bytes survive. Never pass modified
+         * pointers, length or CAN_ID_32 to the router. */
+        PduInfoType outgoing = { entry->Image.Data, NULL_PTR,
+                                 entry->Image.Length };
+#if COM_HAS_TX_METADATA
+        Com_CanId32Type selected;
+        if (metaData != NULL_PTR) {
+            Com_CopyArray(selected.Bytes, metaData, sizeof(selected.Bytes));
+            outgoing.MetaDataPtr = selected.Bytes;
+        }
+#endif /* COM_HAS_TX_METADATA */
+        SchM_Exit_Com_TxIPdu();
+        accepted = Com_TxIpduCallouts[ipdu->CalloutSlot - 1u](id, &outgoing);
+        SchM_Enter_Com_TxIPdu();
+    }
+#endif /* (COM_TX_CALLOUT_COUNT) > 0 */
+    /* Writes from the hook may revoke a mode or replace a sequence.
+     * Later requests stay pending even if this opportunity is vetoed. */
+    const Com_TxRequestType requests = buffer->ScheduledRequests;
+    buffer->ScheduledRequests = COM_TX_REQUEST_NONE;
     if (!buffer->CycleStarted && ((requests & COM_TX_REQUEST_CYCLIC) != 0u)) {
         buffer->CycleStarted = TRUE;
         buffer->CycleTicks = buffer->Mode->PeriodTicks;
     }
 
-    const uint32 delay = Com_SubmissionDelay(ipdu, requests);
-    buffer->SubmittingRequests = requests;
-#if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_OFF
-    /* A rejected attempt also starts MDT. CanIf may confirm inline. */
-    buffer->DelayTicks = delay;
-#endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_OFF */
-
-    /* Count time from each attempt, including rejection. An independent
+    /* Count even a veto for spacing, never for credit. An independent
      * cyclic or explicit submission leaves the repetition grid intact. */
     if ((buffer->Sequence.Remaining != 0u) &&
         ((requests & (COM_TX_REQUEST_EVENT | COM_TX_REQUEST_REPETITION)) !=
          0u)) {
         buffer->Sequence.RepetitionTicks = buffer->Mode->RepetitionPeriodTicks;
     }
+#if (COM_TX_CALLOUT_COUNT) > 0
+    if (!accepted || (requests == COM_TX_REQUEST_NONE)) {
+        SchM_Exit_Com_TxIPdu();
+        return;
+    }
+#endif /* (COM_TX_CALLOUT_COUNT) > 0 */
+    const uint32 delay = Com_SubmissionDelay(ipdu, requests);
+    buffer->Submitting = TRUE;
+    buffer->SubmittingRequests = requests;
+#if (COM_TX_CALLOUT_COUNT) > 0
+    /* A surviving pure MIXED cycle may count toward a new event. A
+     * replaced event or repetition cannot, even if a merged cycle or
+     * retry survives. Its inline result still belongs to this call. */
+    if (((buffer->PendingRequests & COM_TX_REQUEST_EVENT) != 0u) &&
+        ((entry->Sources & ~COM_TX_INDEPENDENT) != 0u)) {
+        buffer->SubmittingRequests = COM_TX_REQUEST_NONE;
+    }
+#endif /* (COM_TX_CALLOUT_COUNT) > 0 */
+#if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_OFF
+    /* A rejected attempt also starts MDT. CanIf may confirm inline. */
+    buffer->DelayTicks = delay;
+#endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_OFF */
+
 #if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
     /* A retry alone cannot start a new window after a late success or
      * a switch to NONE (SWS_Com_00774, SWS_Com_00835). */
@@ -823,12 +891,6 @@ static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
 #endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
     SchM_Exit_Com_TxIPdu();
 
-    uint8 *metaData = NULL_PTR;
-#if COM_HAS_TX_METADATA
-    if (ipdu->MetaData != NULL_PTR) {
-        metaData = Com_TxMetaData[ipdu->MetaData->Slot].Scheduled.Bytes;
-    }
-#endif /* COM_HAS_TX_METADATA */
     const PduInfoType pdu = { entry->Image.Data, metaData,
                               entry->Image.Length };
     const Std_ReturnType result = PduR_ComTransmit(ipdu->PduRId, &pdu);
@@ -837,9 +899,9 @@ static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
     if (result == E_OK) {
         /* CanIf can confirm inline while an older hardware frame is pending.
          * Only a newly accepted asynchronous write owns the next callback. */
-        if (buffer->SubmittingRequests != COM_TX_REQUEST_NONE) {
+        if (buffer->Submitting) {
             buffer->ReloadDelay = delay != 0u;
-            buffer->Sequence.InFlight = requests;
+            buffer->Sequence.InFlight = buffer->SubmittingRequests;
         }
 #if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
         buffer->DelayTicks = delay;
@@ -854,7 +916,7 @@ static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
         buffer->PendingRequests |= Com_RetrySource(requests);
 #endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
     }
-    buffer->SubmittingRequests = COM_TX_REQUEST_NONE;
+    buffer->Submitting = FALSE;
     SchM_Exit_Com_TxIPdu();
 }
 
@@ -912,6 +974,9 @@ void Com_MainFunctionTx_Host(void)
             buffer->PendingRequests = COM_TX_REQUEST_NONE;
             Com_TxDispatchType *entry = &Com_TxBatch[count];
             entry->Id = (PduIdType)id;
+#if (COM_TX_CALLOUT_COUNT) > 0
+            entry->Sources = buffer->ScheduledRequests;
+#endif /* (COM_TX_CALLOUT_COUNT) > 0 */
 #if COM_HAS_TX_METADATA
             const Com_MetaDataConfigType *item = Com_TxIPdus[id].MetaData;
             if (item != NULL_PTR) {
@@ -925,8 +990,7 @@ void Com_MainFunctionTx_Host(void)
             }
 #endif /* COM_HAS_TX_METADATA */
 #if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
-            entry->Retry = (buffer->ScheduledRequests & COM_TX_RETRIES) != 0u;
-            if (!entry->Retry) {
+            if ((buffer->ScheduledRequests & COM_TX_RETRIES) == 0u) {
                 Com_SnapshotTx(entry);
             }
 #else
@@ -944,6 +1008,24 @@ void Com_MainFunctionTx_Host(void)
         }
     }
 #endif /* (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u */
+#if ((COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON) && \
+    ((COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u)
+    /* Only timeout callbacks may merge a new event into a due retry.
+     * Close this window for all handles before the first dispatch hook. */
+    SchM_Enter_Com_TxIPdu();
+    for (uint32 i = 0u; i < count; ++i) {
+        Com_TxBufferType *buffer = &Com_TxBuffers[Com_TxBatch[i].Id];
+        if ((buffer->ScheduledRequests & COM_TX_RETRIES) != 0u) {
+            buffer->ScheduledRequests |=
+                buffer->PendingRequests & COM_TX_REQUEST_EVENT;
+#if (COM_TX_CALLOUT_COUNT) > 0
+            Com_TxBatch[i].Sources = buffer->ScheduledRequests;
+#endif /* (COM_TX_CALLOUT_COUNT) > 0 */
+            buffer->PendingRequests &= COM_TX_REQUEST_EXPLICIT;
+        }
+    }
+    SchM_Exit_Com_TxIPdu();
+#endif /* Retry with Tx timeout callbacks */
     for (uint32 i = 0u; i < count; ++i) {
         Com_SubmitTxIPdu(&Com_TxBatch[i]);
     }
@@ -958,13 +1040,12 @@ static void Com_ConfirmTxAttempt(Com_TxBufferType *buffer,
                                  boolean success)
 {
     Com_TxSequenceType *sequence = &buffer->Sequence;
-    const boolean inlineResult =
-        buffer->SubmittingRequests != COM_TX_REQUEST_NONE;
+    const boolean inlineResult = buffer->Submitting;
     const Com_TxRequestType sources =
         inlineResult ? buffer->SubmittingRequests : sequence->InFlight;
     if (inlineResult) {
         /* Inline delivery leaves a previous hardware write outstanding. */
-        buffer->SubmittingRequests = COM_TX_REQUEST_NONE;
+        buffer->Submitting = FALSE;
     } else {
         if (success && buffer->ReloadDelay && (buffer->DelayTicks != 0u)) {
             buffer->DelayTicks = ipdu->MinimumDelayTicks;

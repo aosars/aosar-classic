@@ -411,7 +411,37 @@ uint8 Com_ReceiveSignalGroupArrayWithMetaData(
 #endif /* (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON */
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
 
+/** @brief No Tx hooks unless the ECU specifies an application table. */
+#ifndef COM_TX_CALLOUT_COUNT
+#define COM_TX_CALLOUT_COUNT 0u
+#endif /* !defined(COM_TX_CALLOUT_COUNT) */
+
 #if (COM_TX_IPDU_COUNT) > 0u
+/**
+ * @brief Inspect or veto a packed NORMAL I-PDU before queuing or dispatch.
+ * @param[in] PduId Started local transmit handle.
+ * @param[in,out] PduInfoPtr Non-null private image borrowed until return.
+ *                Only the SduLength payload bytes may change. Preserve the
+ *                descriptor and optional metadata. Only dispatch edits
+ *                reach PduR.
+ * @retval TRUE Accept this request or submission.
+ * @retval FALSE Veto it without a lower-layer attempt.
+ * @note Synchronous outside SchM in the triggering caller or Tx task.
+ *       Never block or retain pointers. Shared hooks must tolerate different
+ *       handles. Integrators must exclude recursive trigger chains.
+ *       Only Com_SendSignal, Com_SendSignalGroup, Com_TriggerIPDUSend and
+ *       Com_TriggerIPDUSendWithMetaData are permitted. Prevent re-entry.
+ * @see SWS_Com_00346, SWS_Com_00221, SWS_Com_00492, SWS_Com_00719
+ * @see SWS_Com_00381, ECUC_Com_00387
+ */
+typedef boolean (*Com_TxIpduCalloutType)(PduIdType PduId,
+                                         PduInfoType *PduInfoPtr);
+
+#if (COM_TX_CALLOUT_COUNT) > 0
+/** @brief Application-owned Tx hooks in ECU order, all non-null. */
+extern const Com_TxIpduCalloutType Com_TxIpduCallouts[COM_TX_CALLOUT_COUNT];
+#endif /* (COM_TX_CALLOUT_COUNT) > 0 */
+
 /**
  * @brief Select a configured transmit mode until the next signal evaluation.
  * @param[in] PduId Local transmit I-PDU handle.
@@ -428,12 +458,13 @@ void Com_SwitchIpduTxMode(PduIdType PduId, boolean Mode);
  * @brief Request one transmission of the committed I-PDU image.
  * @param[in] PduId Local transmit I-PDU handle.
  * @retval E_OK Request accepted for the next eligible Tx tick.
- * @retval E_NOT_OK Com is uninitialized or the handle is invalid or stopped.
+ * @retval E_NOT_OK Stopped or vetoed by the Tx hook. With DET off, also
+ *                  uninitialized Com or an invalid handle.
  * @note Synchronous, non-reentrant. MDT may defer submission. This request
  *       neither commits group shadows nor starts a repetition sequence.
  * @warning Development detection stops the host on uninitialized access
  *          or an invalid handle. Stopped I-PDUs retain no request.
- * @see SWS_Com_00348, SWS_Com_00861, SWS_Com_00388
+ * @see SWS_Com_00348, SWS_Com_00861, SWS_Com_00388, SWS_Com_00492
  */
 Std_ReturnType Com_TriggerIPDUSend(PduIdType PduId);
 
@@ -445,12 +476,14 @@ Std_ReturnType Com_TriggerIPDUSend(PduIdType PduId);
  *                     four readable bytes in platform order for CAN_ID_32.
  *                     A fixed-ID I-PDU consumes no bytes.
  * @retval E_OK Request accepted for the next eligible Tx tick.
- * @retval E_NOT_OK Uninitialized Com, invalid handle, null pointer or stopped
- *                  I-PDU. Development errors terminate the host with DET on.
+ * @retval E_NOT_OK Stopped or vetoed by the Tx hook. With DET off, also
+ *                  uninitialized Com, an invalid handle or a null pointer.
+ * @warning Development detection stops the host on uninitialized access,
+ *          an invalid handle or a null pointer.
  * @note Synchronous, non-reentrant on the serial host. Copies metadata
  *       under TxIPdu without waiting for the bus. Dispatch samples the
  *       payload. The last explicit request selects metadata for retries.
- * @see SWS_Com_00858, SWS_Com_00862, SWS_Com_00887
+ * @see SWS_Com_00858, SWS_Com_00862, SWS_Com_00887, SWS_Com_00492
  */
 Std_ReturnType Com_TriggerIPDUSendWithMetaData(PduIdType PduId,
                                                const uint8 *MetaData);

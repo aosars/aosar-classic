@@ -245,6 +245,11 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
                 ${v}_tables ${v}_headers ${v}_check_config
             )
             aosar_add_comm(${v}_com Com ${v}_headers)
+            if(profile MATCHES "^(trigger|mdt|retry)$")
+                target_compile_definitions(${v}_headers INTERFACE
+                    AOSAR_TEST_TX_CALLOUT=STD_ON
+                )
+            endif()
             if(profile STREQUAL "trigger")
                 target_compile_definitions(${v}_headers INTERFACE
                     AOSAR_TEST_RX_CALLOUT=STD_${cyclic}

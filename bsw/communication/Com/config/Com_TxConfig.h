@@ -29,6 +29,17 @@
 #include "Std_Types.h"
 
 #include <stddef.h>
+#if (COM_TX_CALLOUT_COUNT) > 0
+#include <stdint.h>
+
+_Static_assert(((COM_TX_CALLOUT_COUNT) > 0) &&
+                   ((COM_TX_CALLOUT_COUNT) <= UINT16_MAX),
+               "Invalid Tx callout count");
+#elif (COM_TX_CALLOUT_COUNT) == 0
+_Static_assert((COM_TX_CALLOUT_COUNT) == 0, "Inconsistent Tx callout count");
+#else
+#error "Negative Tx callout count"
+#endif /* (COM_TX_CALLOUT_COUNT) > 0 */
 
 /**
  * @brief Signal update policy for DIRECT and the event part of MIXED.
@@ -104,38 +115,28 @@ typedef struct
 } Com_TxSignalConfigType;
 
 /**
- * @brief Describe the common Tx and TriggerTransmit callout signature.
- * @param[in] PduId Local transmit handle.
- * @param[in,out] PduInfoPtr Non-null borrowed image. Only its SduLength
- *                payload bytes may change. Keep pointers and metadata.
- * @retval TRUE Allow an ordinary transmission.
- * @retval FALSE Veto an ordinary transmission.
- * @note TriggerTransmit ignores the result. Both bindings are reserved
- *       until the corresponding synchronous dispatch is supported.
- * @see SWS_Com_00346, SWS_Com_00395, ECUC_Com_00387, ECUC_Com_00765
- */
-typedef boolean (*Com_TxIpduCalloutType)(PduIdType PduId,
-                                         PduInfoType *PduInfoPtr);
-
-/**
  * @brief Transmit I-PDU with precomputed intervals in scheduler ticks.
- * @see ECUC_Com_00181
+ * @note The pull binding must stay null until pull dispatch is supported.
+ * @see ECUC_Com_00181, ECUC_Com_00387, ECUC_Com_00765, SWS_Com_00395
  */
 typedef struct
 {
     Com_IPduConfigType Layout; /**< Range in Com_TxSignalRefs. */
     PduIdType PduRId;          /**< PduR transmit source handle. */
-    uint32 FirstTimeoutTicks;  /**< First interval after activation. */
-    uint32 TimeoutTicks;       /**< Minimum enabled interval, zero disables. */
-    uint32 MinimumDelayTicks;  /**< Shared by both modes, zero disables MDT. */
+#if (COM_TX_CALLOUT_COUNT) > 0
+    uint16 CalloutSlot; /**< One-based Com_TxIpduCallouts slot, zero skips. */
+#endif                  /* (COM_TX_CALLOUT_COUNT) > 0 */
+    uint32 FirstTimeoutTicks; /**< First interval after activation. */
+    uint32 TimeoutTicks;      /**< Minimum enabled interval, zero disables. */
+    uint32 MinimumDelayTicks; /**< Shared by both modes, zero disables MDT. */
     Com_TxClearUpdateBitType ClearUpdateBit; /**< Bit clearing policy. */
     Com_TxModeConfigType ModeTrue;           /**< Default is DIRECT. */
     const Com_TxModeConfigType *ModeFalse;   /**< Optional alternate mode. */
 #if (COM_META_DATA_SUPPORT) == STD_ON
     const Com_MetaDataConfigType *MetaData; /**< NULL_PTR for fixed IDs. */
-#endif                             /* (COM_META_DATA_SUPPORT) == STD_ON */
-    Com_TxIpduCalloutType Callout; /**< NULL disables the Tx hook. */
-    Com_TxIpduCalloutType TriggerTransmitCallout; /**< NULL skips pull hook. */
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+    Com_TxIpduCalloutType
+        TriggerTransmitCallout; /**< Reserved, must be NULL. */
 } Com_TxIPduConfigType;
 
 /**
@@ -303,8 +304,13 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
     boolean always = FALSE;
     boolean hasUpdateBits = FALSE;
 
-    /* Never silently bypass a configured veto or pull transformation. */
-    if ((ipdu->Callout != NULL) || (ipdu->TriggerTransmitCallout != NULL)) {
+#if (COM_TX_CALLOUT_COUNT) > 0
+    if (ipdu->CalloutSlot > (COM_TX_CALLOUT_COUNT)) {
+        return FALSE;
+    }
+#endif /* (COM_TX_CALLOUT_COUNT) > 0 */
+    /* Reject pull hooks until TriggerTransmit can dispatch them. */
+    if (ipdu->TriggerTransmitCallout != NULL) {
         return FALSE;
     }
 

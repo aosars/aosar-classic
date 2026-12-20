@@ -448,7 +448,7 @@ static boolean valid_tx_ipdu(const Com_TxIPduConfigType *ipdu)
     return Com_ValidateTxIPdu(ipdu, assigned);
 }
 
-/* CAL-02. Only the signature is exercised until Tx dispatch is available. */
+/* CAL-02. The pull binding remains reserved even with a valid signature. */
 static boolean tx_callout(PduIdType id, PduInfoType *pdu)
 {
     (void)id;
@@ -460,13 +460,7 @@ static void test_callout_bindings(void)
 {
     Com_TxIPduConfigType ipdu = Com_TxIPdus[1];
     TEST_ASSERT_TRUE(valid_tx_ipdu(&ipdu));
-    /* Both fields accept the Tx prototype. No active ECU may silently
-     * ignore either hook while the corresponding path is missing. */
-    ipdu.Callout = &tx_callout;
-    TEST_ASSERT_FALSE(valid_tx_ipdu(&ipdu));
     ipdu.TriggerTransmitCallout = &tx_callout;
-    TEST_ASSERT_FALSE(valid_tx_ipdu(&ipdu));
-    ipdu.Callout = NULL;
     TEST_ASSERT_FALSE(valid_tx_ipdu(&ipdu));
 }
 

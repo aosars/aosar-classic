@@ -62,8 +62,8 @@ RET-01 至 RET-06 及 INT-01 至 INT-05 补充 TX-01 至 TX-10 基线。
 [元数据契约](com-metadata.zh-CN.md#验收契约)已通过 META-01～24，
 覆盖接收影子快照、延迟发布和 CAN FD 回环。
 
-[I-PDU Callout](com-callouts.zh-CN.md#验收契约) 已覆盖配置与接收（CAL-01～10）。
-下一步实现发送调度（11～19），再按需取数并联合验收（20～24）。
+[I-PDU Callout](com-callouts.zh-CN.md#验收契约) 已覆盖配置和收发（CAL-01～19）。
+下一步实现按需取数回调并联合验收（20～24）。
 TP 和 Large Data Path 后续单独验收。
 
 ## 配置自动化
