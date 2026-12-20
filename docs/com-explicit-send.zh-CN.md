@@ -55,15 +55,16 @@
 
 ## 元数据与扩展
 
-Com 在返回前复制 4 字节。最后一次主动请求决定本次发送及重试是否使用临时 ID。
-回调前冻结临时 ID，下层接受、最终拒绝、取消或超时后失效。
+Com 在返回前复制 4 字节。最后受理的主动请求决定本次发送及重试是否使用临时 ID。
+超时通知前冻结临时 ID，下层接受、最终拒绝、取消或超时后失效。
 普通触发和常规发送随载荷一起读取[持久 ID](com-metadata.zh-CN.md#发送)，
-重试时在回调后读取。首次提交前使用配置默认值。
+重试时在超时通知后读取。首次提交前使用配置默认值。
 固定 ID 路由忽略非空元数据。
 [SWS_Com_00887][meta]
 
-若配置发送 Callout，在独占区外、调用 PduR 前执行。回调中的新请求留待后续拍处理，避免递归提交。
-否决时不提交、不触发 Retry，已监控的发送仍可能超时。[SWS_Com_00492][send]、[00719、00381][callout]
+按[发送 Callout 设计](com-callouts.zh-CN.md#发送)，两个主动发送服务在入队前被否决时
+返回 `E_NOT_OK`，保留已有请求。提交前否决跳过路由，不触发 Retry。
+已有监控仍可能超时。[SWS_Com_00492][send]
 
 TP 缓冲区被锁定时，保留请求及元数据等待解锁（00867、00868）。
 Large Data Path 使用 `Com_Transmit`（00932）。64 字节 FD 帧仍可属于普通 I-PDU。
@@ -130,5 +131,4 @@ TRG-01 全部场景及 TRG-16 的空指针场景在关闭开发错误检测时�
 [dm]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=51
 [direct]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=53
 [meta]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=67
-[callout]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=129
 [fd]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANDriver.pdf#page=88

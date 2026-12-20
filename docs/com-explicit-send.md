@@ -73,19 +73,20 @@ The host applies the [timing contract][timing] with these interpretations.
 
 ## Metadata and extensions
 
-Com copies four bytes before returning. The last explicit request selects
+Com copies four bytes before returning. The last accepted trigger selects
 whether to override the ID for this send and its retries. Freeze any
-override before callbacks. Acceptance, final rejection, cancellation or
-expiry ends the override. Plain triggers and ordinary sends take the
-[committed ID](com-metadata.md#transmission) with the payload, after
-callbacks for retries. The configured default applies until the first commit.
+override before timeout notifications. Acceptance, final rejection,
+cancellation or expiry ends the override. Plain triggers and ordinary
+sends sample the [committed ID](com-metadata.md#transmission) with the
+payload, after timeout notifications for retries. Use the default until
+the first commit.
 A fixed route ignores non-null metadata.
 [SWS_Com_00887][meta]
 
-Run a configured Tx callout just before PduR outside the exclusive area.
-Queue any new trigger for a later tick to avoid recursive submission.
-A veto skips routing and creates no Retry. A monitored attempt may still
-time out. [SWS_Com_00492][send], [00719, 00381][callout]
+In the [Tx callout design](com-callouts.md#transmission) either service
+returns `E_NOT_OK` on an entry veto and preserves previous requests.
+A dispatch veto skips routing and Retry. Existing monitoring can still
+expire. [SWS_Com_00492][send]
 
 A locked TP buffer defers the request with its metadata (00867, 00868).
 Large Data Path uses `Com_Transmit` (00932). A 64-byte FD frame can still
@@ -163,5 +164,4 @@ to verify the service ID, error code and exit status 70.
 [dm]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=51
 [direct]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=53
 [meta]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=67
-[callout]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=129
 [fd]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANDriver.pdf#page=88

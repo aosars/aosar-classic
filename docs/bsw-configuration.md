@@ -330,6 +330,25 @@ FdStream's mask to FdData and FdPage for shadow and array group sends.
 [pr-meta]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=30
 [ls-meta]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=20
 
+## I-PDU callouts
+
+Plan to bind [synchronous callbacks](com-callouts.md) by [local Com
+handle][tx-handle] in the read-only tables. Each pre-compile name is
+optional, at most one per I-PDU. Omission skips that hook.
+
+- [ComIPduCallout (00387)][hook] selects the `Com_RxIpduCallout` or
+  `Com_TxIpduCallout` signature by direction.
+- [ComIPduTriggerTransmitCallout (00765)][pull-hook] uses the Tx
+  signature for pulls only and can coexist with the ordinary Tx hook.
+
+[ComUserCbkHeaderFile (10001)][hook-header] supplies user declarations.
+Check direction, declarations and function pointer types at build time.
+Reject unresolved bindings and hooks on the Large Data Path.
+
+[hook]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=158
+[pull-hook]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=160
+[hook-header]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=146
+
 ## Transmit deadline configuration
 
 For [transmit monitoring](tx-contract.md#transmit-deadline-monitoring),

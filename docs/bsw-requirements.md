@@ -14,7 +14,7 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 910 distinct entries cover 222 service, callback and scheduler definitions
+The 919 distinct entries cover 222 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
 The 111 bindings count each definition once, even with several instances.
@@ -22,7 +22,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Com | 331 | 58 | 37 | 271 | 20 | 0 | 35 | 0 | 5 |
+| Com | 340 | 58 | 37 | 271 | 20 | 0 | 44 | 0 | 5 |
 | PduR | 72 | 16 | 4 | 24 | 2 | 0 | 43 | 0 | 3 |
 | LSduR | 93 | 8 | 4 | 30 | 23 | 0 | 37 | 0 | 3 |
 | CanIf | 152 | 72 | 15 | 75 | 13 | 0 | 58 | 1 | 5 |
@@ -33,7 +33,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 69 | 0 | 0 | 39 | 22 | 0 | 6 | 2 | 0 |
-| Total | 910 | 222 | 111 | 553 | 118 | 0 | 210 | 11 | 18 |
+| Total | 919 | 222 | 111 | 553 | 118 | 0 | 219 | 11 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -113,6 +113,13 @@ TRG-16. C12 and C14 pass a temporary CAN_ID_32 item through P04 and L11 to
 I11. [META-01–24](com-metadata.md#acceptance-contract) cover configuration,
 diagnostics and eight metadata services, including group snapshots and
 CAN FD loopback. Large Data Path remains open.
+
+C18 [I-PDU callouts (CAL-01–24)](com-callouts.md#acceptance-contract)
+remain open. Cross-check Rx against C05–06 and C14–15, Tx against
+C07–08, C10 and C12–15, and pulls against C16. TP veto handling
+(C16) and the Large Data Path exclusion (C17) need separate verification.
+CAL-17 separates service calls (00492) from dispatch (00719). CAL-23
+checks cross-PDU writes before a retry (00773).
 
 [Transmission][comtx] takes at most one snapshot per I-PDU per tick.
 `E_OK` from `Com_SendSignal` means the update was accepted. Switching to

@@ -269,6 +269,23 @@ MDT 验收表还为 FdData 和 FdPage 使用 FdStream 的掩码，验证影子�
 [pr-meta]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=30
 [ls-meta]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=20
 
+## I-PDU Callout
+
+计划按 [Com 本地句柄][tx-handle]在只读配置表中绑定[同步回调](com-callouts.zh-CN.md)。
+以下两项均为预编译可选函数名，每个 I-PDU 每项最多一个，缺省跳过。
+
+- [ComIPduCallout（00387）][hook] 按方向绑定 `Com_RxIpduCallout` 或
+  `Com_TxIpduCallout` 签名。
+- [ComIPduTriggerTransmitCallout（00765）][pull-hook] 仅供发送取数，
+  使用发送签名，可与普通发送回调并存。
+
+[ComUserCbkHeaderFile（10001）][hook-header] 提供用户声明。
+构建时检查方向、声明和函数指针类型，拒绝缺失的绑定和 Large Data Path 上的回调。
+
+[hook]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=158
+[pull-hook]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=160
+[hook-header]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=146
+
 ## 发送超时配置
 
 构建前为每个 I-PDU 汇总一组[发送超时监控](tx-contract.zh-CN.md#发送超时监控)参数。
