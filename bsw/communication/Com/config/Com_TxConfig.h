@@ -121,6 +121,7 @@ typedef struct
 typedef struct
 {
     Com_IPduConfigType Layout; /**< Range in Com_TxSignalRefs. */
+    boolean TriggerTransmit;   /**< Acquire payload through the reverse path. */
     PduIdType PduRId;          /**< PduR transmit source handle. */
 #if (COM_TX_CALLOUT_COUNT) > 0
     uint16 CalloutSlot; /**< One-based service and dispatch hook. */

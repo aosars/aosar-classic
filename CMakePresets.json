@@ -27,6 +27,7 @@
       "name": "host-debug-det",
       "inherits": "host-debug",
       "cacheVariables": {
+        "AOSAR_CAN_DEV_ERROR_DETECT": "ON",
         "AOSAR_CANIF_DEV_ERROR_DETECT": "ON",
         "AOSAR_CANSM_DEV_ERROR_DETECT": "ON",
         "AOSAR_LSDUR_DEV_ERROR_DETECT": "ON",

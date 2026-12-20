@@ -58,7 +58,8 @@ Com 只打包低 10 位，越界写入不改变 I-PDU。
    I-PDU 提交一次最新数据。最小发送间隔和重复次数均为零，[关闭自动重试][retry]。
    在 SchM 独占区内取得稳定快照，退出后再调用 PduR。
 3. [`PduR_ComTransmit`][pdur] → [`LSduR_PduRTransmit`][lsdur] →
-   `CanIf_Transmit`。两层路由分别转换句柄，仅在调用期间借用载荷，原样返回下层结果。
+   `CanIf_Transmit`。两层路由分别转换句柄，原样返回下层结果。
+   [取数路由](com-trigger-transmit.zh-CN.md)传递空 SDU 指针，由空闲邮箱同步取数。
    LSduR 相关条款仍为草案。
 4. CanIf 选择 HTH 和 CAN ID。[`Can_Write`][write] 接受请求时，在返回 `E_OK`
    前复制帧并保存 `swPduHandle`。该返回值仅表示接受请求。调用返回后 Com 可复用快照。

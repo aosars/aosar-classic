@@ -234,7 +234,8 @@ void CanIf_RxIndication(const Can_HwType *Mailbox,
  * @brief Submit a Classical CAN or CAN FD frame for real or simulated Tx.
  *
  * @param[in] TxPduId CanIf transmit handle for the selected HTH and CAN ID.
- * @param[in] PduInfoPtr Non-null descriptor and payload borrowed until return.
+ * @param[in] PduInfoPtr Descriptor borrowed until return. Only pull routes
+ *                       accept a null SDU. Supplied bytes are sent directly.
  *                       SduLength is 1 to the configured maximum, at most
  *                       8 bytes for Classical CAN or 64 for CAN FD.
  *                       CAN_ID_32 routes also borrow four readable bytes
@@ -249,6 +250,24 @@ void CanIf_RxIndication(const Can_HwType *Mailbox,
  * @see SWS_CANIF_00005, SWS_CANIF_00072
  */
 Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr);
+
+#if (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
+/**
+ * @brief Fetch the current payload synchronously from LSduR.
+ * @param[in] TxPduId Local software handle saved by the driver.
+ * @param[in,out] PduInfoPtr Borrow the caller's non-null descriptor and
+ *                           non-null writable SDU until return. SduLength
+ *                           gives capacity in bytes on entry and bytes
+ *                           copied on success.
+ * @retval E_OK Payload delivered. Caller metadata is untouched.
+ * @retval E_NOT_OK Rejected. The host leaves descriptor and SDU unchanged.
+ * @note Reentrant for different handles only. No confirmation is generated.
+ * @warning Development errors terminate execution with host DET enabled.
+ * @see SWS_CANIF_00883, SWS_CANIF_00884, SWS_CANIF_00885
+ */
+Std_ReturnType CanIf_TriggerTransmit(PduIdType TxPduId,
+                                     PduInfoType *PduInfoPtr);
+#endif /* (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
 
 /**
  * @brief Complete an outstanding write and forward success to LSduR.

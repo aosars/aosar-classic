@@ -16,6 +16,7 @@
 #include "PduR_Cfg.h"
 #include "Std_Types.h"
 #include "config_table.h"
+#include "TxProvision.h"
 
 #include <stdint.h>
 
@@ -23,8 +24,9 @@ _Static_assert((AOSAR_TEST_TX_CALLOUT) ==
                    (((COM_TX_CALLOUT_COUNT) > 0) ? STD_ON : STD_OFF),
                "Inconsistent Tx callout selection");
 #if (COM_TX_CALLOUT_COUNT) > 0
-_Static_assert((AOSAR_HOST_TX_TRIGGER) ==
-                   (((COM_TX_CALLOUT_COUNT) == 2u) ? STD_ON : STD_OFF),
+_Static_assert((((AOSAR_HOST_TX_TRIGGER) == STD_ON) ||
+                ((AOSAR_HOST_TX_MDT) == STD_ON)) ==
+                   ((COM_TX_CALLOUT_COUNT) == 2u),
                "Inconsistent pull callout selection");
 #endif /* (COM_TX_CALLOUT_COUNT) > 0 */
 _Static_assert((AOSAR_TEST_RX_CALLOUT) ==
@@ -805,9 +807,9 @@ AOSAR_TABLE_CONST Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus,
 #if (COM_TX_CALLOUT_COUNT) > 0
         .CalloutSlot = 1u,
 #endif /* (COM_TX_CALLOUT_COUNT) > 0 */
-#if (COM_TX_CALLOUT_COUNT) > 1
+#if ((COM_TX_CALLOUT_COUNT) > 1) && ((AOSAR_HOST_TX_TRIGGER) == STD_ON)
         .TriggerTransmitCalloutSlot = 2u,
-#endif /* (COM_TX_CALLOUT_COUNT) > 1 */
+#endif /* Trigger profile with pull callout */
 #if (COM_META_DATA_SUPPORT) == STD_ON
         .MetaData = &Com_CommandId,
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
@@ -833,7 +835,10 @@ AOSAR_TABLE_CONST Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus,
         .ModeTrue = { .Mode = COM_MIXED, .PeriodTicks = 3u, .OffsetTicks = 2u },
         .ModeFalse = &Com_Silent,
 #endif /* Host transmit mode or timing variant */
-        .Layout = { .Length = 3u, .FirstRef = 0u, .SignalCount = 3u },
+        .Layout = { .Length = HOST_COMMAND_BYTES,
+                    .FirstRef = 0u,
+                    .SignalCount = 3u },
+        .TriggerTransmit = HOST_PULL_COMMAND,
         .PduRId = PduRConf_PduRSrcPdu_Command,
 #if (AOSAR_HOST_TX_RETRY) == STD_ON
         .FirstTimeoutTicks = 12u,
@@ -850,9 +855,9 @@ AOSAR_TABLE_CONST Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus,
 #if (COM_TX_CALLOUT_COUNT) > 0
         .CalloutSlot = 1u,
 #endif /* (COM_TX_CALLOUT_COUNT) > 0 */
-#if (COM_TX_CALLOUT_COUNT) > 1
+#if ((COM_TX_CALLOUT_COUNT) > 1) && ((AOSAR_HOST_TX_TRIGGER) == STD_ON)
         .TriggerTransmitCalloutSlot = 2u,
-#endif /* (COM_TX_CALLOUT_COUNT) > 1 */
+#endif /* Trigger profile with pull callout */
 #if ((COM_META_DATA_SUPPORT) == STD_ON) && ((AOSAR_HOST_TX_MDT) == STD_ON)
         .MetaData = &Com_PageId,
 #endif /* Metadata on MDT group routes */
@@ -873,20 +878,21 @@ AOSAR_TABLE_CONST Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus,
         .ModeFalse = &Com_Silent,
 #endif /* (AOSAR_HOST_TX_N_TIMES) == STD_ON */
         .Layout = { .Length = 64u, .FirstRef = 19u, .SignalCount = 4u },
+        .TriggerTransmit = HOST_PULL_FD,
         .PduRId = PduRConf_PduRSrcPdu_FdPage,
-#if (COM_TX_CALLOUT_COUNT) > 1
+#if ((COM_TX_CALLOUT_COUNT) > 1) && ((AOSAR_HOST_TX_TRIGGER) == STD_ON)
         .ClearUpdateBit = COM_CLEAR_ON_TRIGGER_TRANSMIT,
 #elif (AOSAR_HOST_TX_N_TIMES) == STD_OFF
         .ClearUpdateBit = COM_CLEAR_ON_TRANSMIT,
-#endif /* (COM_TX_CALLOUT_COUNT) > 1 */
+#endif /* Trigger profile with pull callout */
     },
     AOSAR_AT(ComConf_ComIPdu_FdStreamTx){
 #if (COM_TX_CALLOUT_COUNT) > 0
         .CalloutSlot = 1u,
 #endif /* (COM_TX_CALLOUT_COUNT) > 0 */
-#if (COM_TX_CALLOUT_COUNT) > 1
+#if ((COM_TX_CALLOUT_COUNT) > 1) && ((AOSAR_HOST_TX_TRIGGER) == STD_ON)
         .TriggerTransmitCalloutSlot = 2u,
-#endif /* (COM_TX_CALLOUT_COUNT) > 1 */
+#endif /* Trigger profile with pull callout */
 #if (COM_META_DATA_SUPPORT) == STD_ON
         .MetaData = &Com_StreamId,
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
@@ -901,6 +907,7 @@ AOSAR_TABLE_CONST Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus,
         .ModeFalse = &Com_Silent,
 #endif /* (AOSAR_HOST_TX_N_TIMES) == STD_ON */
         .Layout = { .Length = 64u, .FirstRef = 18u, .SignalCount = 1u },
+        .TriggerTransmit = HOST_PULL_FD,
         .PduRId = PduRConf_PduRSrcPdu_FdStream,
 #if (AOSAR_HOST_TX_N_TIMES) == STD_OFF
         .ClearUpdateBit = COM_CLEAR_ON_TRANSMIT,
@@ -910,6 +917,9 @@ AOSAR_TABLE_CONST Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus,
 #if (COM_TX_CALLOUT_COUNT) > 0
         .CalloutSlot = 1u,
 #endif /* (COM_TX_CALLOUT_COUNT) > 0 */
+#if ((COM_TX_CALLOUT_COUNT) > 0) && ((AOSAR_HOST_TX_MDT) == STD_ON)
+        .TriggerTransmitCalloutSlot = 2u,
+#endif /* MDT pull binding */
 #if ((COM_META_DATA_SUPPORT) == STD_ON) && ((AOSAR_HOST_TX_MDT) == STD_ON)
         .MetaData = &Com_DataId,
 #endif /* Metadata on MDT group routes */
@@ -935,6 +945,7 @@ AOSAR_TABLE_CONST Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus,
         .ModeFalse = &Com_Silent,
 #endif /* Host transmit mode or timing variant */
         .Layout = { .Length = 64u, .FirstRef = 3u, .SignalCount = 15u },
+        .TriggerTransmit = HOST_PULL_DATA,
         .PduRId = PduRConf_PduRSrcPdu_FdData,
 #if ((AOSAR_HOST_TX_RETRY) == STD_ON) || ((AOSAR_HOST_TX_TRIGGER) == STD_ON)
         .FirstTimeoutTicks = 17u,

@@ -42,6 +42,24 @@
 void PduR_LSduRRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
 
 #if (PDUR_TX_ROUTE_COUNT) > 0u
+#if (PDUR_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
+/**
+ * @brief Fetch the current payload synchronously from Com.
+ * @param[in] TxPduId Local destination handle.
+ * @param[in,out] PduInfoPtr Borrow the caller's non-null descriptor and
+ *                           non-null writable SDU until return. SduLength
+ *                           gives capacity in bytes on entry and bytes
+ *                           copied on success.
+ * @retval E_OK Payload delivered. Caller metadata is untouched.
+ * @retval E_NOT_OK Rejected. The host leaves descriptor and SDU unchanged.
+ * @note Reentrant for different handles only. No confirmation is generated.
+ * @warning Development errors terminate execution with host DET enabled.
+ * @see SWS_PduR_00369, SWS_PduR_00430, SWS_PduR_00661
+ */
+Std_ReturnType PduR_LSduRTriggerTransmit(PduIdType TxPduId,
+                                         PduInfoType *PduInfoPtr);
+#endif /* (PDUR_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
+
 /**
  * @brief Map a confirmation from LSduR to Com and preserve its result.
  *

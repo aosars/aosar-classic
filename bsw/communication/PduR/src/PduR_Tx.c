@@ -11,7 +11,7 @@
 
 /**
  * @file PduR_Tx.c
- * @brief Route direct I-PDU writes to LSduR and confirmations to Com.
+ * @brief Route I-PDU writes to LSduR and confirmations to Com.
  */
 
 #include "PduR_Com.h"
@@ -34,7 +34,10 @@
 /** @name Transmit service IDs for Det
  * @see SWS_PduR_00406, SWS_PduR_00365
  * @{ */
-#define PDUR_SID_TRANSMIT        0x49u
+#define PDUR_SID_TRANSMIT 0x49u
+#if (PDUR_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
+#define PDUR_SID_TRIGGER_TRANSMIT 0x41u
+#endif /* (PDUR_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
 #define PDUR_SID_TX_CONFIRMATION 0x40u
 /** @} */
 #endif /* (PDUR_DEV_ERROR_DETECT) == STD_ON */
@@ -53,7 +56,13 @@ Std_ReturnType PduR_ComTransmit(PduIdType TxPduId,
         PDUR_STOP_OR_RETURN(COM_MODULE_ID, PDUR_SID_TRANSMIT,
                             PDUR_E_PDU_ID_INVALID, E_NOT_OK);
     }
+#if (PDUR_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
+    const boolean pull = PduR_TxPullSources[TxPduId];
+    if ((PduInfoPtr == NULL_PTR) ||
+        (!pull && (PduInfoPtr->SduDataPtr == NULL_PTR))) {
+#else
     if ((PduInfoPtr == NULL_PTR) || (PduInfoPtr->SduDataPtr == NULL_PTR)) {
+#endif /* (PDUR_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
         PDUR_STOP_OR_RETURN(COM_MODULE_ID, PDUR_SID_TRANSMIT,
                             PDUR_E_PARAM_POINTER, E_NOT_OK);
     }
@@ -62,6 +71,27 @@ Std_ReturnType PduR_ComTransmit(PduIdType TxPduId,
      * (SWS_PduR_00745, SWS_PduR_00625, SWS_PduR_00626). */
     return LSduR_PduRTransmit(PduR_TxDestinations[TxPduId], PduInfoPtr);
 }
+
+#if (PDUR_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
+Std_ReturnType PduR_LSduRTriggerTransmit(PduIdType TxPduId,
+                                         PduInfoType *PduInfoPtr)
+{
+    if (PduR_State != PDUR_ONLINE) {
+        PDUR_STOP_OR_RETURN(LSDUR_MODULE_ID, PDUR_SID_TRIGGER_TRANSMIT,
+                            PDUR_E_UNINIT, E_NOT_OK);
+    }
+    if ((TxPduId >= (PDUR_TX_ROUTE_COUNT)) ||
+        !PduR_TxPullDestinations[TxPduId]) {
+        PDUR_STOP_OR_RETURN(LSDUR_MODULE_ID, PDUR_SID_TRIGGER_TRANSMIT,
+                            PDUR_E_PDU_ID_INVALID, E_NOT_OK);
+    }
+    if ((PduInfoPtr == NULL_PTR) || (PduInfoPtr->SduDataPtr == NULL_PTR)) {
+        PDUR_STOP_OR_RETURN(LSDUR_MODULE_ID, PDUR_SID_TRIGGER_TRANSMIT,
+                            PDUR_E_PARAM_POINTER, E_NOT_OK);
+    }
+    return Com_TriggerTransmit(PduR_TxConfirmations[TxPduId], PduInfoPtr);
+}
+#endif /* (PDUR_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
 
 void PduR_LSduRTxConfirmation(PduIdType TxPduId, Std_ReturnType result)
 {

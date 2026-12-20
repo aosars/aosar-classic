@@ -662,7 +662,7 @@ uint8 Com_SendSignalGroupArray(Com_SignalGroupIdType SignalGroupId,
 uint8 Com_InvalidateSignalGroup(Com_SignalGroupIdType SignalGroupId);
 
 /**
- * @brief Copy a transmit snapshot independently of the Tx scheduler.
+ * @brief Copy a dispatched or independently requested transmit image.
  * @param[in] TxPduId Local transmit I-PDU handle.
  * @param[in,out] PduInfoPtr Non-null descriptor with a non-null payload of
  *                SduLength writable bytes. On success SduLength holds the
@@ -673,6 +673,7 @@ uint8 Com_InvalidateSignalGroup(Com_SignalGroupIdType SignalGroupId);
  *                  invalid calls. No descriptor or output changes.
  * @note Synchronous. Serialize calls for the same I-PDU. A started
  *       I-PDU runs its pull hook even if the output is too small.
+ *       A nested pull uses dispatch edits and the sampled persistent ID.
  *       The hook cannot veto delivery. MDT and queued sends are unaffected.
  * @warning Invalid handles, null pointers and uninitialized calls stop
  *          execution when development error detection is enabled.

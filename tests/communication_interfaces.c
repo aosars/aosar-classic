@@ -17,13 +17,16 @@
 #include "Det.h"
 #include "CanIf.h"
 #include "CanSM_CanIf.h"
+#include "CanIf_Cfg.h"
 #include "CanIf_RxConfig.h"
 #include "CanIf_TxConfig.h"
 #include "LSduR_CanIf.h"
+#include "LSduR_Cfg.h"
 #include "LSduR_RxConfig.h"
 #include "LSduR_TxConfig.h"
 #include "LSduR_PduR.h"
 #include "PduR_LSduR.h"
+#include "PduR_Cfg.h"
 #include "PduR_RxConfig.h"
 #include "PduR_TxConfig.h"
 #include "PduR_Com.h"
@@ -135,6 +138,18 @@ CHECK_TYPE(&Com_SendSignalGroupArrayWithMetaData,
 CHECK_TYPE(&Com_TriggerIPDUSendWithMetaData,
            Std_ReturnType (*)(PduIdType, const uint8 *));
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+#if (PDUR_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
+CHECK_TYPE(&PduR_LSduRTriggerTransmit,
+           Std_ReturnType (*)(PduIdType, PduInfoType *));
+#endif /* (PDUR_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
+#if (LSDUR_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
+CHECK_TYPE(&LSduR_CanIfTriggerTransmit,
+           Std_ReturnType (*)(PduIdType, PduInfoType *));
+#endif /* (LSDUR_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
+#if (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
+CHECK_TYPE(&CanIf_TriggerTransmit,
+           Std_ReturnType (*)(PduIdType, PduInfoType *));
+#endif /* (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
 CHECK_TYPE(&Com_TriggerTransmit, Std_ReturnType (*)(PduIdType, PduInfoType *));
 
 CHECK_TYPE(&CanIf_TxPdus[0], const CanIf_TxPduConfigType *);

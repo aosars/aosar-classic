@@ -51,6 +51,13 @@
 #endif /* (LSDUR_TX_ROUTE_COUNT) > 0u */
 
 #if (LSDUR_DEV_ERROR_DETECT) == STD_ON
+#if ((LSDUR_TX_ROUTE_COUNT) > 0u) && \
+    ((LSDUR_TRIGGER_TRANSMIT_SUPPORT) == STD_ON)
+/** @brief CanIf pull service ID.
+ * @see CP_SWS_LSduR_91014 (draft)
+ */
+#define LSDUR_SID_TRIGGER_TRANSMIT 0x41u
+#endif /* ((LSDUR_TX_ROUTE_COUNT) > 0u) && ((LSDUR_TRIGGER_TRANSMIT_SUPPORT) == STD_ON) */
 /**
  * @brief Development report ID for CanIf confirmations, including NM routes.
  * @see CP_SWS_LSduR_91013 (draft)
@@ -98,7 +105,13 @@ Std_ReturnType LSduR_PduRTransmit(PduIdType TxPduId,
         LSDUR_STOP_OR_RETURN(PDUR_MODULE_ID, LSDUR_SID_TRANSMIT,
                              LSDUR_E_PDU_ID_INVALID, E_NOT_OK);
     }
+#if (LSDUR_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
+    const boolean pull = LSduR_TxPullSources[TxPduId];
+    if ((PduInfoPtr == NULL_PTR) ||
+        (!pull && (PduInfoPtr->SduDataPtr == NULL_PTR))) {
+#else
     if ((PduInfoPtr == NULL_PTR) || (PduInfoPtr->SduDataPtr == NULL_PTR)) {
+#endif /* (LSDUR_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
         LSDUR_STOP_OR_RETURN(PDUR_MODULE_ID, LSDUR_SID_TRANSMIT,
                              LSDUR_E_PARAM_POINTER, E_NOT_OK);
     }
@@ -109,6 +122,29 @@ Std_ReturnType LSduR_PduRTransmit(PduIdType TxPduId,
     return CanIf_Transmit(LSduR_TxDestinations[TxPduId], PduInfoPtr);
 }
 #endif /* (LSDUR_TX_ROUTE_COUNT) > 0u */
+
+#if ((LSDUR_TX_ROUTE_COUNT) > 0u) && \
+    ((LSDUR_TRIGGER_TRANSMIT_SUPPORT) == STD_ON)
+Std_ReturnType LSduR_CanIfTriggerTransmit(PduIdType TxPduId,
+                                          PduInfoType *PduInfoPtr)
+{
+    if (LSduR_State != LSDUR_ONLINE) {
+        LSDUR_STOP_OR_RETURN(CANIF_MODULE_ID, LSDUR_SID_TRIGGER_TRANSMIT,
+                             LSDUR_E_UNINIT, E_NOT_OK);
+    }
+    if ((TxPduId >= (LSDUR_TX_ROUTE_COUNT)) ||
+        !LSduR_TxPullDestinations[TxPduId]) {
+        LSDUR_STOP_OR_RETURN(CANIF_MODULE_ID, LSDUR_SID_TRIGGER_TRANSMIT,
+                             LSDUR_E_PDU_ID_INVALID, E_NOT_OK);
+    }
+    if ((PduInfoPtr == NULL_PTR) || (PduInfoPtr->SduDataPtr == NULL_PTR)) {
+        LSDUR_STOP_OR_RETURN(CANIF_MODULE_ID, LSDUR_SID_TRIGGER_TRANSMIT,
+                             LSDUR_E_PARAM_POINTER, E_NOT_OK);
+    }
+    return PduR_LSduRTriggerTransmit(LSduR_TxConfirmations[TxPduId],
+                                     PduInfoPtr);
+}
+#endif /* ((LSDUR_TX_ROUTE_COUNT) > 0u) && ((LSDUR_TRIGGER_TRANSMIT_SUPPORT) == STD_ON) */
 
 void LSduR_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result)
 {

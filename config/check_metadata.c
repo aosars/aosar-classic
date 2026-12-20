@@ -3,7 +3,7 @@
 
 /**
  * @file check_metadata.c
- * @brief Check the direct metadata profile even in cross builds.
+ * @brief Check the metadata and pull bindings even in cross builds.
  */
 
 #include "CanIf_Cfg.h"
@@ -23,3 +23,31 @@ _Static_assert(((PDUR_META_DATA_SUPPORT) == (COM_META_DATA_SUPPORT)) &&
                    ((LSDUR_META_DATA_SUPPORT) == (COM_META_DATA_SUPPORT)) &&
                    ((CANIF_META_DATA_SUPPORT) == (COM_META_DATA_SUPPORT)),
                "Inconsistent metadata switches");
+
+/* NORMAL singlecast on this host binds both sides of PduR, LSduR and the
+ * single HTH together. Compare preprocessor and C values in cross builds. */
+#if (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
+#define HOST_PULL_SUPPORT STD_ON
+#elif (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_OFF
+#define HOST_PULL_SUPPORT STD_OFF
+#else
+#error "Invalid CanIfTriggerTransmitSupport"
+#endif /* (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
+#if ((CAN_TRIGGER_TRANSMIT_ENABLE) != HOST_PULL_SUPPORT) || \
+    ((LSDUR_TRIGGER_TRANSMIT_SUPPORT) != HOST_PULL_SUPPORT) || \
+    ((PDUR_TRIGGER_TRANSMIT_SUPPORT) != HOST_PULL_SUPPORT) || \
+    ((COM_TRIGGER_TRANSMIT_SUPPORT) != HOST_PULL_SUPPORT)
+#error "Inconsistent pull support"
+#endif /* Host pull bindings */
+_Static_assert(((CANIF_TRIGGER_TRANSMIT_SUPPORT) == HOST_PULL_SUPPORT) &&
+                   ((CAN_TRIGGER_TRANSMIT_ENABLE) == HOST_PULL_SUPPORT) &&
+                   ((LSDUR_TRIGGER_TRANSMIT_SUPPORT) == HOST_PULL_SUPPORT) &&
+                   ((PDUR_TRIGGER_TRANSMIT_SUPPORT) == HOST_PULL_SUPPORT) &&
+                   ((COM_TRIGGER_TRANSMIT_SUPPORT) == HOST_PULL_SUPPORT),
+               "Inconsistent pull support");
+
+/* SWS_PduR_CONSTR_00842, SWS_LSduR_CONSTR_00001 (draft). */
+_Static_assert(((COM_TX_PARTITION) == (PDUR_TX_PARTITION)) &&
+                   ((PDUR_TX_PARTITION) == (LSDUR_TX_PARTITION)) &&
+                   ((LSDUR_TX_PARTITION) == (CANIF_TX_PARTITION)),
+               "Cross-partition transmission is unsupported");

@@ -89,4 +89,18 @@
 #define CanIfConf_CanIfTxPduCfg_BodyNm   2u
 #define CanIfConf_CanIfTxPduCfg_LegacyNm 3u
 
+/** @brief Synchronous Tx pulls in the single host partition. */
+#ifndef CANIF_TRIGGER_TRANSMIT_SUPPORT
+#define CANIF_TRIGGER_TRANSMIT_SUPPORT STD_ON
+#endif /* !defined(CANIF_TRIGGER_TRANSMIT_SUPPORT) */
+#define CANIF_TX_PARTITION 0u
+
+/** @brief Driver capabilities of the shared transmit hardware object. */
+#ifndef CAN_TRIGGER_TRANSMIT_ENABLE
+#define CAN_TRIGGER_TRANSMIT_ENABLE CANIF_TRIGGER_TRANSMIT_SUPPORT
+#endif /* !defined(CAN_TRIGGER_TRANSMIT_ENABLE) */
+#ifndef CAN_OBJECT_PAYLOAD_LENGTH
+#define CAN_OBJECT_PAYLOAD_LENGTH 64u
+#endif /* !defined(CAN_OBJECT_PAYLOAD_LENGTH) */
+
 #endif /* CANIF_CFG_H */

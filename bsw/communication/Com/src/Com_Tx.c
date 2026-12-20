@@ -82,6 +82,16 @@ typedef struct
 
 static Com_TxDispatchType Com_TxBatch[COM_TX_IPDU_COUNT];
 
+#if (COM_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
+/* The serial tick lends one static batch entry only while PduR runs.
+ * TxIPdu protects the binding. Independent pulls use live storage. */
+static const Com_TxDispatchType *Com_ActivePull;
+#if (COM_HAS_TX_METADATA) && ((COM_TX_CALLOUT_COUNT) > 0)
+/* Persistent ID paired with the dispatched bytes, before any override. */
+static Com_CanId32Type Com_PullId;
+#endif /* Tx metadata and callouts */
+#endif /* (COM_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
+
 #if COM_HAS_TX_METADATA
 /* TxIPdu freezes the override before callbacks. The router borrows the
  * scheduled ID outside the area until return. Cancellation
@@ -670,20 +680,32 @@ Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
         return E_NOT_OK;
     }
 #endif /* (COM_IPDU_GROUP_COUNT) > 0u */
-    const PduLengthType payloadBytes = buffer->Image.Length;
-    const uint8 *data = buffer->Image.Data;
+    const Com_ImageType *image = &buffer->Image;
+#if (COM_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
+    const boolean routed =
+        (Com_ActivePull != NULL_PTR) && (Com_ActivePull->Id == TxPduId);
+    if (routed) {
+        image = &Com_ActivePull->Image;
+    }
+#endif /* (COM_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
+    const PduLengthType payloadBytes = image->Length;
+    const uint8 *data = image->Data;
 #if (COM_TX_CALLOUT_COUNT) > 0
     Com_ImageType snapshot;
     const uint16 slot = ipdu->TriggerTransmitCalloutSlot;
     if (slot != 0u) {
-        /* A pull sees committed data and ID, never the queued override.
-         * Keep this call's length even if the hook writes new signals. */
-        snapshot = buffer->Image;
+        /* Preserve dispatch edits without exposing the batch or live
+         * storage to the hook. A temporary bus ID is never visible here. */
+        snapshot = *image;
         PduInfoType pdu = { snapshot.Data, NULL_PTR, payloadBytes };
 #if COM_HAS_TX_METADATA
         Com_CanId32Type selected;
         if (ipdu->MetaData != NULL_PTR) {
+#if (COM_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
+            selected = routed ? Com_PullId : Com_TxIds[ipdu->MetaData->Slot];
+#else
             selected = Com_TxIds[ipdu->MetaData->Slot];
+#endif /* (COM_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
             pdu.MetaDataPtr = selected.Bytes;
         }
 #endif /* COM_HAS_TX_METADATA */
@@ -695,7 +717,8 @@ Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
         data = snapshot.Data;
     }
 #endif /* (COM_TX_CALLOUT_COUNT) > 0 */
-    if (PduInfoPtr->SduLength < payloadBytes) {
+    if ((payloadBytes > ipdu->Layout.Length) ||
+        (PduInfoPtr->SduLength < payloadBytes)) {
         SchM_Exit_Com_TxIPdu();
         return E_NOT_OK;
     }
@@ -829,6 +852,11 @@ static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
 #if COM_HAS_TX_METADATA
     if (ipdu->MetaData != NULL_PTR) {
         const uint16 slot = ipdu->MetaData->Slot;
+#if ((COM_TRIGGER_TRANSMIT_SUPPORT) == STD_ON) && ((COM_TX_CALLOUT_COUNT) > 0)
+        if (ipdu->TriggerTransmit && (ipdu->TriggerTransmitCalloutSlot != 0u)) {
+            Com_PullId = Com_TxIds[slot];
+        }
+#endif /* Routed pulls with callouts */
         if (!Com_TxMetaData[slot].Frozen) {
             Com_TxMetaData[slot].Scheduled = Com_TxIds[slot];
         }
@@ -902,13 +930,21 @@ static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
 #else
     Com_ArmTxDeadline(id, FALSE);
 #endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
+    PduInfoType pdu = { entry->Image.Data, metaData, entry->Image.Length };
+#if (COM_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
+    if (ipdu->TriggerTransmit) {
+        Com_ActivePull = entry;
+        pdu.SduDataPtr = NULL_PTR;
+    }
+#endif /* (COM_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
     SchM_Exit_Com_TxIPdu();
 
-    const PduInfoType pdu = { entry->Image.Data, metaData,
-                              entry->Image.Length };
     const Std_ReturnType result = PduR_ComTransmit(ipdu->PduRId, &pdu);
 
     SchM_Enter_Com_TxIPdu();
+#if (COM_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
+    Com_ActivePull = NULL_PTR;
+#endif /* (COM_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
     if (result == E_OK) {
         /* CanIf can confirm inline while an older hardware frame is pending.
          * Only a newly accepted asynchronous write owns the next callback. */

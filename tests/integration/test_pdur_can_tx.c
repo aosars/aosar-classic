@@ -3,12 +3,16 @@
 
 /**
  * @file test_pdur_can_tx.c
- * @brief Exercise the direct PduR path through LSduR, CanIf and the driver.
+ * @brief Check direct and pulled PduR writes through the CAN stack.
  */
 
 #include "Aosar_HostCan.h"
 #include "CanIf.h"
 #include "CanIf_Cfg.h"
+#if (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
+#include "Can.h"
+#include "Can_Cfg.h"
+#endif /* (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
 #include "Can_GeneralTypes.h"
 #include "Com.h"
 #include "Com_Cfg.h"
@@ -21,6 +25,11 @@
 #include "host_det.h"
 #include "unity.h"
 
+#ifdef TEST_DEV_ERROR_DETECT
+#include "Det.h"
+#include <string.h>
+#endif /* defined(TEST_DEV_ERROR_DETECT) */
+
 static host_can_device device = { CANIF_CONTROLLER_ID, CANIF_HRH_COUNT };
 static const PduIdType command = PduRConf_PduRSrcPdu_Command;
 /* Direct callers supply Command's full platform-order ID on host-three.
@@ -32,6 +41,24 @@ static PduIdType confirmed;
 static Std_ReturnType outcome;
 static const PduInfoType *resubmit;
 static Std_ReturnType submission;
+
+#if (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
+/* The fake upper layer selects its own length regardless of the
+ * requested logical length. No direct route may invoke this callback. */
+static unsigned pulls;
+static PduLengthType supplied;
+
+Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
+{
+    ++pulls;
+    TEST_ASSERT_EQUAL_UINT16(ComConf_ComIPdu_FdStreamTx, TxPduId);
+    TEST_ASSERT_EQUAL_UINT32(64u, PduInfoPtr->SduLength);
+    TEST_ASSERT_NULL(PduInfoPtr->MetaDataPtr);
+    PduInfoPtr->SduDataPtr[0] = 0x57u;
+    PduInfoPtr->SduLength = supplied;
+    return E_OK;
+}
+#endif /* (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
 
 /* Observe results at the Com boundary without a transmit scheduler. */
 void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
@@ -63,6 +90,10 @@ void setUp(void)
 {
     host_det_clear();
     confirmations = 0u;
+#if (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
+    pulls = 0u;
+    supplied = 5u;
+#endif /* (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
     submission = E_NOT_OK;
     resubmit = NULL_PTR;
     TEST_ASSERT_EQUAL_INT(HOST_COMM_PREPARED,
@@ -305,9 +336,94 @@ static void test_fd_format_is_selected_by_configuration(void)
 }
 #endif /* defined(PduRConf_PduRSrcPdu_FdData) */
 
-int main(void)
+#if (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
+/* PULL-02, 08, 12. A busy HTH cannot start a pull. A bad result cannot
+ * be narrowed into a legal length or reserve a confirmation. */
+static void test_shared_mailbox(void)
 {
+    uint8 bytes[3] = { 0u };
+    const PduInfoType direct = { bytes, command_id, sizeof(bytes) };
+    const PduInfoType pull = { NULL_PTR, command_id, 5u };
+    const PduIdType id = PduRConf_PduRSrcPdu_FdStream;
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, PduR_ComTransmit(command, &direct));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, PduR_ComTransmit(id, &pull));
+    TEST_ASSERT_EQUAL_UINT(0u, pulls);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT16(ComConf_ComIPdu_Command, confirmed);
+    /* Even the pull-enabled route preserves a supplied SDU. */
+    bytes[0] = 0xA6u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, PduR_ComTransmit(id, &direct));
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_HEX8(0xA6u, frame.Data[0]);
+    TEST_ASSERT_EQUAL_UINT(0u, pulls);
+    /* Zero is rejected by host policy without a length diagnostic. */
+    supplied = 0u;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, PduR_ComTransmit(id, &pull));
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT(0u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT(1u, pulls);
+#if (CAN_DEV_ERROR_DETECT) == STD_OFF
+    /* A late length must be checked before narrowing 257 to one byte.
+     * Nine bytes fit the mailbox but not a Classical CAN frame. */
+    const Can_PduType classic = { CanIfConf_CanIfTxPduCfg_FdStream, 5u, 0x321u,
+                                  NULL_PTR };
+    supplied = 9u;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Can_Write(CANIF_HTH, &classic));
+    supplied = 257u;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, PduR_ComTransmit(id, &pull));
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT(0u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT(3u, pulls);
+#endif /* (CAN_DEV_ERROR_DETECT) == STD_OFF */
+    const unsigned before = pulls;
+    supplied = 5u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, PduR_ComTransmit(id, &pull));
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT(before + 1u, pulls);
+    TEST_ASSERT_EQUAL_UINT8(5u, frame.Length);
+    TEST_ASSERT_NOT_EQUAL(0u, frame.CanId & AOSAR_CAN_FD_FLAG);
+    TEST_ASSERT_EQUAL_HEX8(0x57u, frame.Data[0]);
+    TEST_ASSERT_EQUAL_UINT16(ComConf_ComIPdu_FdStreamTx, confirmed);
+    TEST_ASSERT_EQUAL_UINT(3u, confirmations);
+    supplied = 6u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, PduR_ComTransmit(id, &pull));
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(6u, frame.Length);
+    TEST_ASSERT_EQUAL_UINT(4u, confirmations);
+}
+#endif /* (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
+
+int main(int argc, char **argv)
+{
+#if defined(TEST_DEV_ERROR_DETECT) && \
+    ((CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON)
+    if (argc == 2) {
+        /* The stub reports a new byte count without writing past capacity.
+         * Both initial lengths are legal. Only the pull result is invalid. */
+        static const Det_HookType hooks[] = { &host_det_print };
+        const Det_ConfigType config = { hooks, 1u, NULL_PTR, 0u };
+        const boolean fd = strcmp(argv[1], "fd") == 0;
+        const Can_PduType request = { CanIfConf_CanIfTxPduCfg_FdStream, 5u,
+                                      fd ? AOSAR_CAN_FD_FLAG : 0u, NULL_PTR };
+        if ((host_comm_prepare(&device, &config) != HOST_COMM_PREPARED) ||
+            !host_comm_start()) {
+            return 1;
+        }
+        supplied = fd ? 257u : 9u;
+        (void)Can_Write(CANIF_HTH, &request);
+        return 1;
+    }
+#else
+    (void)argv;
+    if (argc == 2) {
+        return 77;
+    }
+#endif /* Driver diagnostics with routed pulls */
     UNITY_BEGIN();
+#if (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
+    RUN_TEST(test_shared_mailbox);
+#endif /* (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
     RUN_TEST(test_offline_precedes_id_resolution);
 #if (CANIF_META_DATA_SUPPORT) == STD_ON
     RUN_TEST(test_length_errors_with_unsupported_id);

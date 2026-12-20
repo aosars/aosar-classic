@@ -20,6 +20,7 @@
 #include "Aosar_Version.h" /* IWYU pragma: export */
 
 #include "ComStack_Types.h"
+#include "Std_Types.h"
 #include "LSduR_Cfg.h"
 
 #if (LSDUR_TX_ROUTE_COUNT) > 0u
@@ -28,6 +29,11 @@ extern const PduIdType LSduR_TxDestinations[LSDUR_TX_ROUTE_COUNT];
 
 /** @brief PduR callback handles indexed by local confirmation handle. */
 extern const PduIdType LSduR_TxConfirmations[LSDUR_TX_ROUTE_COUNT];
+#if (LSDUR_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
+/** @brief Pull permission by local source and destination handle. */
+extern const boolean LSduR_TxPullSources[LSDUR_TX_ROUTE_COUNT];
+extern const boolean LSduR_TxPullDestinations[LSDUR_TX_ROUTE_COUNT];
+#endif /* (LSDUR_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
 #endif /* (LSDUR_TX_ROUTE_COUNT) > 0u */
 
 #endif /* LSDUR_TX_CONFIG_H */

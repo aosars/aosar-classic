@@ -59,8 +59,8 @@ static boolean valid_nm_path(uint32 id, const CanIf_RxPduConfigType *filter)
         return FALSE;
     }
 #endif /* (CANIF_META_DATA_SUPPORT) == STD_ON */
-    if (!CanIf_IsValidTxPdu(frame) || (frame->Length != 8u) ||
-        ((frame->CanId & AOSAR_CAN_FD_FLAG) != 0u) ||
+    if (frame->TriggerTransmit || !CanIf_IsValidTxPdu(frame) ||
+        (frame->Length != 8u) || ((frame->CanId & AOSAR_CAN_FD_FLAG) != 0u) ||
         (frame->ConfirmationId != ((LSDUR_TX_ROUTE_COUNT) + id))) {
         return FALSE;
     }
@@ -288,8 +288,20 @@ static boolean valid_tx_route(uint32 id)
 
     /* A round trip for every I-PDU also excludes merged host routes. */
     const PduIdType callback = LSduR_TxConfirmations[frame->ConfirmationId];
-    return (callback < (PDUR_TX_ROUTE_COUNT)) &&
-           (PduR_TxConfirmations[callback] == id);
+    if ((callback >= (PDUR_TX_ROUTE_COUNT)) ||
+        (PduR_TxConfirmations[callback] != id)) {
+        return FALSE;
+    }
+#if (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
+    const boolean pull = frame->TriggerTransmit;
+    return (ipdu->TriggerTransmit == pull) &&
+           (PduR_TxPullSources[ipdu->PduRId] == pull) &&
+           (LSduR_TxPullSources[source] == pull) &&
+           (LSduR_TxPullDestinations[frame->ConfirmationId] == pull) &&
+           (PduR_TxPullDestinations[callback] == pull);
+#else
+    return !frame->TriggerTransmit && !ipdu->TriggerTransmit;
+#endif /* (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
 }
 #endif /* Any transmit table or callback configured */
 

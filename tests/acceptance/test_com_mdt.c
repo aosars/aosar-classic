@@ -39,7 +39,23 @@ static boolean mdt_callout(PduIdType id, PduInfoType *pdu)
     return TRUE;
 }
 
-const Com_TxIpduCalloutType Com_TxIpduCallouts[] = { &mdt_callout };
+/* Commit at most once, outside TxIPdu, from the FdData pull itself. */
+static boolean commit_record;
+
+static boolean mdt_pull(PduIdType id, PduInfoType *pdu)
+{
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    TEST_ASSERT_EQUAL_UINT16(ComConf_ComIPdu_FdData, id);
+    TEST_ASSERT_EQUAL_UINT32(64u, pdu->SduLength);
+    if (commit_record) {
+        commit_record = FALSE;
+        TEST_ASSERT_EQUAL_UINT8(
+            E_OK, Com_SendSignalGroup(ComConf_ComSignalGroup_FdRecordTx));
+    }
+    return FALSE;
+}
+
+const Com_TxIpduCalloutType Com_TxIpduCallouts[] = { &mdt_callout, &mdt_pull };
 
 static void timeout(CbkHandleIdType handle)
 {
@@ -52,6 +68,7 @@ const Com_TxTimeoutCallbackType Com_TxTimeoutCallbacks[] = { timeout, timeout };
 
 void setUp(void)
 {
+    commit_record = FALSE;
     page_calls = 0u;
     timeouts = 0u;
     TEST_ASSERT_EQUAL_INT(HOST_COMM_PREPARED,
@@ -179,6 +196,31 @@ static void test_callout_modes(void)
     expect_frame(AOSAR_CAN_FD_FLAG | 0x424u, 64u);
     TEST_ASSERT_EQUAL_UINT(3u, page_calls);
 }
+
+#if (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
+/* PULL-17. FdData clears on confirmation, not on either pull. */
+static void test_confirm_bit(void)
+{
+    uint8 bytes[64];
+    PduInfoType pdu = { bytes, NULL_PTR, sizeof(bytes) };
+    const PduIdType id = CanIfConf_CanIfTxPduCfg_FdData;
+    send_byte(ComConf_ComSignal_FdByte, 0x41u);
+    tick();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_TriggerTransmit(id, &pdu));
+    TEST_ASSERT_EQUAL_HEX8(0x80u, bytes[62]);
+    TEST_ASSERT_TRUE(host_comm_bus_off());
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_TriggerTransmit(id, &pdu));
+    TEST_ASSERT_EQUAL_HEX8(0x80u, bytes[62]);
+    TEST_ASSERT_TRUE(host_comm_recover_controller());
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetPduMode(0u, CANIF_ONLINE));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(ComConf_ComIPdu_FdData));
+    idle(4u);
+    expect_frame(AOSAR_CAN_FD_FLAG | 0x422u, 64u);
+    TEST_ASSERT_EQUAL_HEX8(0x80u, frame.Data[62]);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_TriggerTransmit(id, &pdu));
+    TEST_ASSERT_EQUAL_HEX8(0u, bytes[62]);
+}
+#endif /* (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
 
 /* MDT-06 and MDT-07. DIRECT holds the first PERIODIC request until T4.
  * Its three-tick phase starts there. Only cyclic MDT delays T7 to T8. */
@@ -430,6 +472,27 @@ static void test_shadow_metadata(void)
     expect_frame(AOSAR_CAN_FD_FLAG | 0x464u, 64u);
 }
 
+#if (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
+/* PULL-19. A pull-time group commit changes neither the bytes nor the
+ * identifier of the active write. Its own event waits for the seven ticks. */
+static void test_pull_commit(void)
+{
+    const uint8 item[4] = { 0x65u, 0u, 0u, 0u };
+    const uint8 value = 4u;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK,
+        Com_SendSignalWithMetaData(ComConf_ComSignal_FdModeTx, &value, item));
+    commit_record = TRUE;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(ComConf_ComIPdu_FdData));
+    expect_frame(AOSAR_CAN_FD_FLAG | 0x422u, 64u);
+    TEST_ASSERT_FALSE(commit_record);
+    TEST_ASSERT_EQUAL_HEX8(0u, frame.Data[49]);
+    idle(6u);
+    expect_frame(AOSAR_CAN_FD_FLAG | 0x465u, 64u);
+    TEST_ASSERT_EQUAL_HEX8(value, frame.Data[49]);
+}
+#endif /* (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
+
 /* A preserving start keeps stopped writes and staged IDs. Only the first
  * initializing owner resets them, alongside the payload and shadow. */
 static void test_stopped_metadata(void)
@@ -490,9 +553,15 @@ int main(void)
     RUN_TEST(test_delayed_metadata);
     RUN_TEST(test_metadata_recovery);
     RUN_TEST(test_shadow_metadata);
+#if (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
+    RUN_TEST(test_pull_commit);
+#endif /* (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
     RUN_TEST(test_stopped_metadata);
     RUN_TEST(test_array_metadata);
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+#if (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
+    RUN_TEST(test_confirm_bit);
+#endif /* (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
     RUN_TEST(test_confirmation_and_latest_image);
     RUN_TEST(test_late_confirmation);
     RUN_TEST(test_cyclic_phase);

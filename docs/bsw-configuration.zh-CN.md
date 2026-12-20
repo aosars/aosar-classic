@@ -296,9 +296,16 @@ Large Data Path 禁用回调。
 
 ## 跨模块取数
 
-[取数路由设计](com-trigger-transmit.zh-CN.md)按路径从
+[取数路由](com-trigger-transmit.zh-CN.md)按路径从
 [CanIfTxPduTriggerTransmit][pull-pdu]（默认关闭）派生供数方式，
 同步到 Com 和两级路由。Com 的可选回调槽位独立选择加工函数。共享 HTH 仍允许直接写入。
+
+[host-three](../config/host-three/src/TxProvision.h) 默认对 FdStream 和 FdPage 取数。
+四个模块的 `*_TRIGGER_TRANSMIT_SUPPORT` 与 `CAN_TRIGGER_TRANSMIT_ENABLE` 同步开关。
+主机每个模块只有一个发送分区，`*_TX_PARTITION` 须一致。
+用 `CAN_OBJECT_PAYLOAD_LENGTH` 指定 HTH 的字节容量。开启取数时，
+两个路由模块都要提供 `*_TxPullSources` 和 `*_TxPullDestinations`。
+纯直发表保留 `TriggerTransmit` 默认假值，无需取数映射。
 
 - 要求 PduR 两侧的模块绑定支持 [PduRTriggertransmit][pull-pdur]，
   开启 [CanIfTriggerTransmitSupport][pull-if] 和 HTH 的

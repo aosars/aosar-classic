@@ -39,4 +39,10 @@
 #define LSduRConf_LSduRPathDestinationPdu_Command 1u
 #define LSduRConf_LSduRPathDestinationPdu_Limit   0u
 
+/** @brief Synchronous Tx pulls in the single host partition. */
+#ifndef LSDUR_TRIGGER_TRANSMIT_SUPPORT
+#define LSDUR_TRIGGER_TRANSMIT_SUPPORT STD_OFF
+#endif /* !defined(LSDUR_TRIGGER_TRANSMIT_SUPPORT) */
+#define LSDUR_TX_PARTITION 0u
+
 #endif /* LSDUR_CFG_H */

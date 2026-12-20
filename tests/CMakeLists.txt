@@ -98,9 +98,13 @@ function(add_stop_test module target)
         endif()
         target_compile_definitions(${target} PRIVATE TEST_DEV_ERROR_DETECT)
     endif()
-    add_test(NAME ${module}_development_stop
+    set(suite ${module})
+    if(ARGC GREATER 2)
+        set(suite ${ARGV2})
+    endif()
+    add_test(NAME ${suite}_development_stop
         COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:${target}>"
-                "-DSUITE=${module}"
+                "-DSUITE=${suite}"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/check_stop.cmake"
     )
 endfunction()
@@ -122,6 +126,9 @@ endfunction()
 add_controller_test(test_config_rx configured_routes
     integration/test_config_rx.c
 )
+
+target_link_libraries(test_config_rx PRIVATE aosar_host_det)
+add_stop_test(can test_config_rx can_state)
 
 # Only the reference ECU has the fixed handles used by RX-01 through RX-08.
 file(REAL_PATH "${PROJECT_SOURCE_DIR}/config" config_root)
@@ -232,7 +239,7 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
         function(add_com_timing_test profile cyclic retry)
             string(TOUPPER "${profile}" option)
             set(enabled "1u && 2u")
-            if(profile STREQUAL "trigger")
+            if(profile MATCHES "^(trigger|mdt)$")
                 # The C assertion needs an unsigned switch. Missing outer
                 # parentheses still break comparisons with STD_OFF.
                 set(enabled "(1u == 1u) ? 1u : 0u")
@@ -286,6 +293,33 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
         # Retry must retain explicit MDT even with cyclic MDT disabled.
         add_com_timing_test(trigger OFF ON)
         add_com_timing_test(trigger ON OFF)
+        # Use the trigger schedule with pull provision and an 8-byte Command.
+        add_library(pull_headers INTERFACE)
+        target_link_libraries(pull_headers INTERFACE trigger_cyclic_OFF_headers)
+        target_compile_definitions(pull_headers INTERFACE
+            AOSAR_TEST_PULL=STD_ON
+        )
+        aosar_add_config_tables(pull_tables pull_headers pull_check_config)
+        aosar_add_comm(pull_com Com pull_headers)
+        target_compile_definitions(pull_com PRIVATE
+            Com_TxConfirmation=confirm_pull
+            PduR_ComTransmit=trace_pull
+        )
+        add_com_callback_test(test_com_pull routed_pulls pull)
+        target_link_libraries(test_com_pull PRIVATE aosar_host_det)
+        add_test(NAME pull_diagnostics
+            COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:test_com_pull>"
+                -DSUITE=route
+                "-DCANIF_DET=${AOSAR_CANIF_DEV_ERROR_DETECT}"
+                "-DLSDUR_DET=${AOSAR_LSDUR_DEV_ERROR_DETECT}"
+                "-DPDUR_DET=${AOSAR_PDUR_DEV_ERROR_DETECT}"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/check_stop.cmake"
+        )
+
+        set_tests_properties(pull_diagnostics PROPERTIES
+            SKIP_REGULAR_EXPRESSION "Routed pulls disabled"
+        )
+
         # Offset the caller's byte array from a known C11 alignment.
         set_property(TARGET test_com_trigger_cyclic_ON
             test_com_trigger_cyclic_OFF PROPERTY C_STANDARD 11
@@ -333,9 +367,19 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
         integration/test_pdur_can_tx.c
     )
     target_link_libraries(test_pdur_can_tx PRIVATE aosar_host_det)
+    if(NOT reference_ecu AND AOSAR_CAN_DEV_ERROR_DETECT)
+        add_stop_test(can test_pdur_can_tx can_pull)
+        set_tests_properties(can_pull_development_stop PROPERTIES
+            SKIP_REGULAR_EXPRESSION "Routed pulls disabled"
+        )
+    endif()
     add_controller_test(test_host_can_tx host_can_write
         integration/test_host_can_tx.c
     )
+    if(reference_ecu)
+        target_link_libraries(test_host_can_tx PRIVATE aosar_host_det)
+        add_stop_test(can test_host_can_tx)
+    endif()
     # Observe only driver completions, even when NM pulls in CanIf_Tx.c.
     target_sources(test_host_can_tx PRIVATE
         ../adapters/host/host_can_complete.c

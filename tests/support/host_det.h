@@ -67,4 +67,15 @@ boolean host_det_overflowed(void);
  */
 const host_det_event *host_det_get(size_t index);
 
+/**
+ * @brief Print and flush one diagnostic before the host stops.
+ * @param[in] module Reporting module.
+ * @param[in] instance Module instance.
+ * @param[in] api Service identifier.
+ * @param[in] error Development error.
+ * @retval E_OK The hook completed.
+ */
+Std_ReturnType host_det_print(uint16 module, uint8 instance, uint8 api,
+                              uint8 error);
+
 #endif /* AOSAR_TEST_HOST_DET_H */

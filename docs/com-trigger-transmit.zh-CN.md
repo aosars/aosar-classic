@@ -5,7 +5,7 @@
 [回调](com-callouts.zh-CN.md#triggertransmit)
 
 本设计适用于串行主机上同分区、单目的的 NORMAL I-PDU，覆盖经典 CAN 和 CAN FD。
-当前仅验证了直接调用 Com 取数。主机沿用单邮箱，关闭 CanIf 软件缓存。
+[主机验收](../tests/acceptance/test_com_pull.c)使用单邮箱，关闭 CanIf 软件缓存。
 TP、Large Data Path、多播及驱动延迟取数另行设计。
 
 ## 请求、取数与确认
@@ -13,7 +13,7 @@ TP、Large Data Path、多播及驱动延迟取数另行设计。
 1. Com 通过 `PduR_ComTransmit`、`LSduR_PduRTransmit` 和
    [`CanIf_Transmit`（00318、00882）][request]提交请求。
    取数路由传递有效描述符，SDU 指针为空，保留逻辑长度及选定的元数据。
-   直接发送仍需提供数据。CanIf 在调用 `Can_Write` 前解析并校验 ID、格式、长度和模式。
+   非空 SDU 始终直发，即使句柄支持取数。CanIf 在调用 `Can_Write` 前解析并校验 ID、格式、长度和模式。
 2. HTH 忙时返回 `CAN_BUSY`，跳过取数。启用取数的空闲 HTH 先预留邮箱，
    在 `Can_Write` 内[同步取数（00503～00506）][write]。
    此时 CanIf 可能尚未登记待确认请求。
@@ -59,7 +59,7 @@ TP、Large Data Path、多播及驱动延迟取数另行设计。
   重试保留仍适用的临时覆盖值。Callout 新排队的请求留到后续拍，
   已写入的数据对本拍稍后采样的报文可见。
 - 取数回调后复核确认归属。模式切换或新事件替换可能终止正在提交的旧事件，
-  旧确认不得抵扣新序列。保留纯 MIXED 周期帧的计数资格。
+  旧确认不得抵扣新序列。纯 MIXED 周期帧仅在原模式内保留计数资格。
   Callout 仅能调用[四个允许的服务](com-callouts.zh-CN.md#回调契约)，排除递归链及不可重入服务的重入。
 
 ## 验收契约
@@ -67,12 +67,20 @@ TP、Large Data Path、多播及驱动延迟取数另行设计。
 `host` 保留直接发送基线，`host-three` 混合两种路由。
 核对回调次数、ID、长度、邮箱内容、待发请求和确认。
 
+- PULL-01 另在 `host-three` 上关闭全部取数开关。保留 Command 直发和 MDT 测试，
+  仅跳过已裁剪取数接口的诊断用例。
 - PULL-06 另测在仅支持直发的 HTH 上向 `Can_Write` 传入空 `sdu`。
   开启驱动 DET 时[报告 CAN_E_PARAM_POINTER，若报告返回则返回 E_NOT_OK][padding]。
 - PULL-07 使用经典 CAN 测试变体，将 Command 全路径配置为 8 字节，NM 保持直发。
   PULL-07、09 分别在 `CanIf_Transmit` 用有效 ID 注入 9、65 字节，预期返回 `E_NOT_OK`，
   关闭 DET 检查仍[报告 CANIF_E_DATA_LENGTH_MISMATCH（00893）][limit]。
   不调用驱动，不取数，不产生确认。
+- PULL-07、09 另以 5 字节申请，让桩返回经典 CAN 9 字节或 FD 257 字节。
+  申请和取数后均在缩窄前检查[长度（00218）][write]。开启驱动 DET 时，
+  超长报告 `CAN_E_PARAM_DATA_LENGTH`。关闭时拒绝写入，邮箱可复用。
+  主机仍拒绝零长度且不报告长度错误。
+- PULL-24 在纯接收配置开启驱动 DET，调用 `Can_Write`。
+  初始化前报告 `CAN_E_UNINIT`，初始化后报告 `CAN_E_PARAM_HANDLE`。
 - PULL-11 从 `CanIf_TriggerTransmit` 注入短缓冲区，PULL-13 从
   `PduR_ComTransmit` 请求已停止的 I-PDU，均保留合法硬件配置。
 - PULL-19 选定无临时覆盖的 FdStreamTx 首次发送后，在提交前由另一 I-PDU 的超时通知调用

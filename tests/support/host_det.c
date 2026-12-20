@@ -12,6 +12,7 @@
 #include "Std_Types.h"
 
 #include <stddef.h>
+#include <stdio.h>
 
 /* Only the serial test task accesses this log. Preserve the earliest
  * records and keep overflow visible until host_det_clear(). */
@@ -76,4 +77,13 @@ boolean host_det_overflowed(void)
 const host_det_event *host_det_get(size_t index)
 {
     return index < count ? &events[index] : NULL_PTR;
+}
+
+Std_ReturnType host_det_print(uint16 module, uint8 instance, uint8 api,
+                              uint8 error)
+{
+    (void)printf("%u %u %u %u\n", (unsigned)module, (unsigned)instance,
+                 (unsigned)api, (unsigned)error);
+    (void)fflush(stdout);
+    return E_OK;
 }

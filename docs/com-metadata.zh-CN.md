@@ -44,7 +44,7 @@ META-01 至 META-24 覆盖配置、诊断、持久发送和[接收](../tests/acc
 普通单信号写入和单信号无效化保留元数据。元数据变化本身不触发发送或改变 TMS。
 持久值仅保存在 RAM。
 
-- 普通主动请求在调度时选取当前值。只有 `Com_TriggerIPDUSendWithMetaData`
+- 普通主动请求使用提交时采样的持久 ID。只有 `Com_TriggerIPDUSendWithMetaData`
   提供本次发送及其重试的临时值。MDT 等待期间，最后受理的主动请求决定使用当前值还是临时值。
 - 按[主机时序契约](com-tx-timing.zh-CN.md)，在超时通知前冻结本拍主动请求和临时覆盖值。
   通知后，首次发送和[重试][retry]均在各自提交前于 `TxIPdu` 内同时读取载荷、长度和持久 ID。

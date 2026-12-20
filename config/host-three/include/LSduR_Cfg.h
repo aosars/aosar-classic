@@ -51,4 +51,10 @@
 #define LSduRConf_LSduRPathDestinationPdu_FdStream 2u
 #define LSduRConf_LSduRPathDestinationPdu_FdPage   3u
 
+/** @brief Synchronous Tx pulls in the single host partition. */
+#ifndef LSDUR_TRIGGER_TRANSMIT_SUPPORT
+#define LSDUR_TRIGGER_TRANSMIT_SUPPORT STD_ON
+#endif /* !defined(LSDUR_TRIGGER_TRANSMIT_SUPPORT) */
+#define LSDUR_TX_PARTITION 0u
+
 #endif /* LSDUR_CFG_H */

@@ -40,8 +40,9 @@ const CanIf_RxPduConfigType CanIf_RxPdus[] = {
     { .CanId = 0x123u, .MinLength = 4u, .LSduRId = 1u },
 };
 const uint32 CanIf_RxPduCount = 2u;
-const CanIf_TxPduConfigType CanIf_TxPdus[] = { { CANIF_HTH, 0x321u, 3u, 0u },
-                                               { CANIF_HTH, 0x322u, 2u, 1u } };
+const CanIf_TxPduConfigType CanIf_TxPdus[] = {
+    { CANIF_HTH, 0x321u, 3u, 0u, FALSE }, { CANIF_HTH, 0x322u, 2u, 1u, FALSE }
+};
 const PduIdType LSduR_RxDestinations[] = { 0u, 0u };
 const uint32 LSduR_RxDestinationCount = 2u;
 const PduIdType LSduR_TxDestinations[] = { 1u, 0u };

@@ -26,8 +26,16 @@
 #include "SchM_Com.h"
 #include "Std_Types.h"
 
+#if defined(TEST_DEV_ERROR_DETECT) || ((CANIF_TX_PDU_COUNT) == 0u)
+#include "Can.h"
+#endif /* Driver write checks */
+#ifdef TEST_DEV_ERROR_DETECT
+#include "Det.h"
+#include "host_det.h"
+#endif /* defined(TEST_DEV_ERROR_DETECT) */
 #if (CANIF_TX_PDU_COUNT) == 0u
 #include "Aosar_HostCan.h"
+#include "Can_Cfg.h"
 #endif /* (CANIF_TX_PDU_COUNT) == 0u */
 
 #include "host_can.h"
@@ -97,6 +105,12 @@ static void test_configured_routes(void)
     /* Polling an empty mailbox must link without a transmit callback. */
     Aosar_HostCanFrameType empty = { .Length = 1u };
 
+#if (CAN_DEV_ERROR_DETECT) == STD_OFF
+    /* No HTH exists, even for a valid one-byte request. */
+    uint8 byte = 0u;
+    const Can_PduType request = { 0u, 1u, 0x321u, &byte };
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Can_Write(0u, &request));
+#endif /* (CAN_DEV_ERROR_DETECT) == STD_OFF */
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&empty));
     TEST_ASSERT_EQUAL_UINT8(1u, empty.Length);
 #endif /* (CANIF_TX_PDU_COUNT) == 0u */
@@ -424,8 +438,33 @@ static void test_metadata_config(void)
 }
 #endif /* host-three metadata */
 
-int main(void)
+int main(int argc, char **argv)
 {
+#ifdef TEST_DEV_ERROR_DETECT
+    if (argc == 2) {
+        /* Even without Tx objects, uninitialized use precedes invalid HTH.
+         * Avoid the configured HTH even in custom single-mailbox ECUs. */
+#if (CANIF_TX_PDU_COUNT) > 0u
+        const Can_HwHandleType invalid = ((CANIF_HTH) == 0u) ? 1u : 0u;
+#else
+        const Can_HwHandleType invalid = 0u;
+#endif /* (CANIF_TX_PDU_COUNT) > 0u */
+        static const Det_HookType hooks[] = { &host_det_print };
+        const Det_ConfigType config = { hooks, 1u, NULL_PTR, 0u };
+        uint8 byte = 0u;
+        const Can_PduType request = { 0u, 1u, 0x321u, &byte };
+        Det_Init(&config);
+        Det_Start();
+        if (strcmp(argv[1], "handle") == 0) {
+            Can_Init(NULL_PTR);
+        }
+        (void)Can_Write(invalid, &request);
+        return 1;
+    }
+#else
+    (void)argc;
+    (void)argv;
+#endif /* defined(TEST_DEV_ERROR_DETECT) */
     UNITY_BEGIN();
     RUN_TEST(test_configured_routes);
 #ifdef TEST_HOST_THREE

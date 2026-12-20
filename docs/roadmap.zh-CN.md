@@ -65,10 +65,8 @@ RET-01 至 RET-06 及 INT-01 至 INT-05 补充 TX-01 至 TX-10 基线。
 [I-PDU Callout](com-callouts.zh-CN.md#验收契约) 已覆盖主机收发、直接取数及联合验收
 （CAL-01～24）。
 
-下一步分阶段验收[跨模块取数](com-trigger-transmit.zh-CN.md#验收契约)。
-先校验配置及句柄转换。
-接通 CanIf 和驱动后，在混合路由上联合验证 Com 提交与确认
-（PULL-01～24）。TP 和 Large Data Path 后续单独验收。
+[跨模块取数](com-trigger-transmit.zh-CN.md#验收契约)已贯通 CanIf、LSduR、PduR 和 Com，
+覆盖经典 CAN 与 CAN FD 混合路由（PULL-01～24）。TP 和 Large Data Path 后续单独验收。
 
 ## 配置自动化
 

@@ -42,6 +42,10 @@ invalid notifications for all ones on `StatusByte` and `FdSample`.
 
 ## Handwritten transmit configuration
 
+On `host-three` the driver pulls FdStream and FdPage synchronously by
+default. Other routes send directly. [Provision](host-three/src/TxProvision.h)
+selects both directions of each router's pull permissions.
+
 The [transmit contract](../docs/tx-contract.md) uses separate request and
 confirmation mappings. The build follows both paths back to the originating
 Com I-PDU. A receive-only ECU sets all transmit and BusNm route counts to
