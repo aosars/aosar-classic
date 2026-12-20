@@ -89,10 +89,12 @@ Classical CAN and CAN FD paths through CanIf, LSduR, PduR and Com
 (PULL-01–24).
 
 [Buffered TP](com-tp.md#acceptance-contract) covers Com reception and
-transmission with test peers (TP-05–32). Next, add PduR reception and
-complete singlecast checks (TP-01–04). Integrate CanTp via LSduR for Classical
-CAN and CAN FD (TP-33–36), first with fixed addresses, then generic
-connections. Large Data Path and TP gateways remain separate.
+transmission with test peers (TP-05–32). Next, align TP metadata with
+ECUC, enable 29-bit host Tx and add PduR reception and singlecast
+validation (TP-01–04). Connect [CanTp](cantp.md#acceptance-contract)
+via LSduR. Verify Classical CAN and FD framing and padding (TP-33–35),
+then generic addressing, flow control and recovery (TP-36). Large Data
+Path and TP gateways remain separate.
 
 ## Configuration automation
 

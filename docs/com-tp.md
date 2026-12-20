@@ -29,7 +29,7 @@ Guard state with SchM, call external services and [hooks](com-callouts.md)
 outside the area and recheck ownership on return. Reject invalid IDs,
 directions, states and required pointers even with DET off.
 Use [ComStack types][types] `BufReq_ReturnType`, `TpDataStateType` and
-`RetryInfoType`. Count SDU bytes in `PduLengthType`.
+[`RetryInfoType`][retry]. Count SDU bytes in `PduLengthType`.
 
 ## Reception
 
@@ -118,7 +118,7 @@ restart. A callback carries only an ID.
 
 [Reception](../tests/unit/Com/test_com_tp.c) covers TP-05–16 and
 [transmission](../tests/unit/Com/tptx/test_tp_tx.c) covers TP-17–32
-with DET on and off. Use CanTp and simulated CAN for TP-33–36. Check error reports,
+with DET on and off. Check error reports,
 return values, untouched outputs and recovery after rejection.
 Use normal addressing and physical communication for frame lengths.
 Place a fixed signal's update bit beyond the first chunk for TP-29.
@@ -172,36 +172,13 @@ Place a fixed signal's update bit beyond the first chunk for TP-29.
 | TP-30 | Expiry notifies once. Cancel refusal keeps the image locked. |
 | TP-31 | Cancel succeeds. Inline failure releases once without retry. |
 | TP-32 | Stop mid-copy, restart and drain. Old results change no new state. |
-| TP-33 | Classical CAN 7/8 bytes use SF / FF+CF. Reject functional FF. |
-| TP-34 | FD TX_DL 64, lengths 62/63/64/125/126 need 1/2/2/2/3 data frames. |
-| TP-35 | FD 72 bytes ends with 10 data bytes, PCI and one pad at DLC 9. |
-| TP-36 | Check FC, BS and STmin. Wrong sequence aborts reception once. |
 
-CanTp routes SF, FF, consecutive frames (CF) and reverse flow control (FC)
-through LSduR. Frame confirmations go to CanTp. Check overflow FC only
-for FF. Only CanTp adds [TP padding][pad] to a valid CAN FD data length.
-Exclude PCI and padding from delivered bytes.
-
-- TP-33 distinguishes TP-07 from a [new SF or FF][restart] on a busy Rx
-  channel. Without frame metadata, the same N_AI ends the old reception
-  with failure before restarting. Ignore a different N_AI or an incoming
-  SF or FF with metadata. Neither case starts another Com session.
-- TP-36 uses distinct [addresses][address] for Normal Fixed and Mixed 29.
-  FF and CF go from A to B. FC goes from B to A. Check both
-  directions and mismatches. Extended and Mixed 11 use no N-PDU metadata.
-- TP-36 isolates N_As, N_Ar, N_Bs, N_Cs and N_Cr from Com deadlines.
-  Expect one terminal failure callback per aborted session and check
-  diagnostics separately. After N_As hold the N-PDU until frame confirmation.
-  For [N_Cs][busy] stub CopyTxData to return BUSY, then supply data before
-  expiry or stay BUSY until abort. For [N_Br][wait] provide enough space
-  for FF but too little for the next block. Check zero-byte queries and
-  FC(WAIT) up to WFTmax, then abort if still short.
+[CanTp acceptance](cantp.md#acceptance-contract) covers TP-33–36. Recheck
+addressed cases with the [ECUC layouts](bsw-configuration.md#cantp).
 
 [api]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=69
 [short]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=45
 [route]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=55
-[restart]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=41
-[busy]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=33
 [rx]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=36
 [tx]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=41
 [start]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=113
@@ -213,9 +190,7 @@ Exclude PCI and padding from delivered bytes.
 [segment]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=32
 [dm]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=52
 [cancel]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=54
-[address]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=29
-[pad]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=42
-[wait]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=30
 [types]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CommunicationStackTypes.pdf#page=17
+[retry]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CommunicationStackTypes.pdf#page=18
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

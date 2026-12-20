@@ -27,7 +27,7 @@ Com 按活动 TP I-PDU 管理会话，指针仅在调用期间借用。SchM 保�
 [回调](com-callouts.zh-CN.md)在独占区外执行，返回时复核会话归属。
 关闭 DET 仍拒绝非法句柄、方向、状态和缺失的必需指针。
 使用[通信栈类型][types] `BufReq_ReturnType`、`TpDataStateType` 和
-`RetryInfoType`。SDU 字节数用 `PduLengthType` 表示。
+[`RetryInfoType`][retry]。SDU 字节数用 `PduLengthType` 表示。
 
 ## 接收
 
@@ -87,7 +87,6 @@ N-Times 中间成功仅释放本次快照，累计 N+1 次成功才确认用户�
 
 [Com 接收测试](../tests/unit/Com/test_com_tp.c)通过 TP 替身验证 TP-05～16。
 [发送测试](../tests/unit/Com/tptx/test_tp_tx.c)覆盖 TP-17～32。
-TP-33～36 使用 CanTp 和模拟 CAN。
 覆盖 DET 开关两侧，核对错误报告、返回值、拒绝时输出不变及后续恢复。
 帧长用例采用物理通信和普通寻址。TP-29 将固定信号的更新位置于首段之后。
 
@@ -135,31 +134,13 @@ TP-33～36 使用 CanTp 和模拟 CAN。
 | TP-30 | 到期通知一次，取消被拒时快照保持锁定。 |
 | TP-31 | 取消成功，同步失败确认只释放一次，不重试。 |
 | TP-32 | 复制期间停组、重启并清理旧会话，旧结果不改变新状态。 |
-| TP-33 | 经典 CAN 7/8 字节分别走 SF 和 FF+CF，拒绝功能寻址 FF。 |
-| TP-34 | FD TX_DL 64 时，62/63/64/125/126 字节分别用 1/2/2/2/3 个数据帧。 |
-| TP-35 | FD 72 字节的末帧含 10 字节数据、PCI 和一个填充字节，DLC 为 9。 |
-| TP-36 | 核对 FC、BS 和 STmin，序号错误只中止接收一次。 |
 
-CanTp 经 LSduR 路由 SF、FF、连续帧（CF）及反向流控帧（FC）。帧确认归 CanTp。
-超长时仅 FF 回复溢出 FC。仅 CanTp 执行 [TP 填充][pad]至合法 CAN FD 长度。
-交付上层时剔除 PCI 和填充。
-
-- TP-33 区分 TP-07 和接收通道忙时的[新 SF 或 FF][restart]。帧无元数据且 N_AI 相同时，
-  先以失败结束旧接收，再开始新接收。N_AI 不同或新帧带元数据时忽略新帧，均不另启 Com 会话。
-- TP-36 在 Normal Fixed 和 Mixed 29 下使用不同的[源地址和目的地址][address]。
-  FF、CF 由 A 发往 B，FC 由 B 发往 A。核对两个方向及地址不匹配的情况。
-  Extended 和 Mixed 11 不使用 N-PDU 元数据。
-- TP-36 独立于 Com 监控分别验证 N_As、N_Ar、N_Bs、N_Cs 和 N_Cr。每个中止的会话只向上层
-  通知一次失败，诊断单独核对。N_As 超时后须等帧确认才能复用 N-PDU。
-  [N_Cs][busy] 用 CopyTxData 替身返回 BUSY，分别验证到期前恢复供数和持续 BUSY 至中止。
-  [N_Br][wait] 用容量够收 FF 却不足以接收下一块的替身，核对零长度查询和 FC(WAIT) 次数，
-  达到 WFTmax 后仍不足则中止。
+TP-33～36 见 [CanTp 验收](cantp.zh-CN.md#验收契约)。
+带地址的用例须按 [ECUC 布局](bsw-configuration.zh-CN.md#cantp)复验。
 
 [api]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=69
 [short]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=45
 [route]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=55
-[restart]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=41
-[busy]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=33
 [rx]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=36
 [tx]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=41
 [start]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=113
@@ -171,9 +152,7 @@ CanTp 经 LSduR 路由 SF、FF、连续帧（CF）及反向流控帧（FC）。�
 [segment]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=32
 [dm]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=52
 [cancel]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=54
-[address]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=29
-[pad]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=42
-[wait]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=30
 [types]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CommunicationStackTypes.pdf#page=17
+[retry]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CommunicationStackTypes.pdf#page=18
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

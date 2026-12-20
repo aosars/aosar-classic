@@ -1,0 +1,171 @@
+# CanTp segmentation and flow control
+
+English | [简体中文](cantp.zh-CN.md) |
+[Configuration](bsw-configuration.md#cantp) |
+[Coverage](bsw-requirements.md#cantp)
+
+Planned for AUTOSAR CP R26-11. [Com TP](com-tp.md) currently uses test peers.
+[CanTp][sws] applies ISO 15765-2 unless explicitly excluded (00033).
+
+## Routes and ownership
+
+- PduR routes one N-SDU to one upper layer. Forward the [five TP callbacks][com]
+  with the callee's handle, lengths, capacity and result. Com owns the Rx
+  buffer and frozen Tx image. Neither router nor CanTp stores a second SDU.
+  Use TP callbacks even for SF. Never invoke Com_TriggerTransmit per frame.
+- [LSduR][ls] routes data and reverse flow control (FC) frames between
+  CanTp and CanIf. `LSduR_CanTpTransmit` returns the CanIf result.
+  `CanTp_RxIndication` and `CanTp_TxConfirmation` handle individual frames.
+  Reserve the frame before calling out, release SchM and recheck ownership
+  on return. An inline confirmation must neither advance twice nor recurse
+  through the remaining frames.
+- Keep independent Rx and Tx state per channel. Reject a duplicate active
+  N-SDU. With pending Tx disabled, reject a busy Tx channel. Serialize a
+  shared Tx N-PDU until confirmation, even after N_As expires (00075, 00248).
+  A late result only releases the old frame. Drain before shutdown, which
+  closes connections without notifying Com (00200, 00202).
+
+## Reception
+
+Derive RX_DL from the first CAN frame, with a minimum of eight bytes.
+Validate addressing, PCI, length and padding before copying. Offer the
+single or first frame (SF/FF) payload and address to [StartOfReception][rx].
+Copy each payload once via CopyRxData, excluding addresses, PCI and padding.
+
+- On NOT_OK stop without FC. On OVFL send FC(OVFLW) only for FF.
+  Neither refusal opens an upper session. If accepted but even the first
+  payload does not fit, finish with failure.
+- Send FC(CTS) when the next block fits. Keep BS and STmin fixed for the
+  reception. BS counts consecutive frames (CF), zero permits all remaining
+  CFs. Check the sequence number before each copy. Request another block
+  only if data remains.
+- Finish each accepted reception once. A copy error, wrong sequence,
+  failed FC transmission or terminal timeout gives E_NOT_OK. Only a
+  complete success resets Com's shared Rx deadline. Apply the existing
+  [invalid, deferred and update-bit rules](com-tp.md#reception).
+
+## Transmission
+
+Accept the length and copy any configured address. Request each SF, FF or
+CF from [CopyTxData][tx] with a null retry pointer. Retry BUSY within N_Cs.
+A copy error, lower rejection after acceptance, negative frame result,
+overflow or invalid flow status ends the transfer with failure. Process
+FC only when expected. CTS grants a block. WAIT restarts N_Bs without
+sending data. Respect BS and the minimum gap between CFs (STmin).
+
+Only SF or final CF success completes the SDU. Intermediate confirmations
+cannot clear Com update bits, reload MDT or credit N-Times. Com Retry
+covers immediate request rejection. Preserve the [snapshot and deadline][dm]
+through WAIT and BUSY. Successful cancellation reports one failure, possibly
+inline. With CanTpTc enabled, cancel an active transfer (00243).
+A cancel request for an idle ID returns E_NOT_OK (00254).
+Reject Rx cancellation during SF or once N_Cr starts for the last CF.
+An accepted Rx cancellation ends with one failure indication (00262, 00263).
+
+## Timing and diagnostics
+
+`CanTp_MainFunction` services six deadlines and STmin (00164).
+Test protocol time independently of Com deadlines.
+
+| Timer | Start or restart | Expiry |
+| --- | --- | --- |
+| N_As | Submit SF, FF or CF | Fail Tx and hold the frame ID |
+| N_Ar | Submit FC | Fail active Rx |
+| N_Bs | Confirm FF or nonfinal block, receive WAIT | Fail Tx |
+| N_Br | FF, nonfinal block end or WAIT confirmation | WAIT or abort |
+| N_Cs | Before first fetch of each segment | Fail Tx if still BUSY |
+| N_Cr | CTS confirmed or another CF due in block | Fail Rx |
+
+Start [N_Br][br] before calling the upper layer at FF or a block boundary.
+Query capacity each tick with length zero and a null data pointer. Send CTS
+when ready. On expiry send WAIT unless it would exceed WFTmax, then abort.
+While WAIT awaits confirmation only N_Ar governs that frame. Do not issue
+another FC. Start the next N_Br on successful WAIT confirmation (00311,
+00341). BUSY retries never extend the current segment's N_Cs.
+
+[CanTpNbr][nbr] budgets N_Br + N_Ar together. Include scheduling jitter
+and check N_Br + N_Ar < 0.9 × N_Bs and N_Cs + N_As < 0.9 × N_Cr.
+
+[Table 00352 and 00361–00370][errors] specify runtime reports. Keep them
+with DET checks off. For an aborted timeout the project treats RX_COM
+and TX_COM as runtime errors per the table despite the wording of 00229.
+Report CANTP_E_COM for other protocol aborts (00229). Check diagnostics
+separately from the single terminal callback.
+
+## Acceptance contract
+
+Use simulated CAN in both directions with DET on and off. Assert wire bytes,
+callback order and counts, diagnostics, untouched outputs on rejection and
+recovery. Frame counts exclude FC. Use physical Normal addressing unless
+specified. Host timing cannot establish MCU timing.
+
+### TP-33 Classical CAN
+
+- At 7/8/13/14 bytes expect SF, 6+2, 6+7 and 6+7+1. Check fixed 12-byte
+  arrays and CF sequence wrap from 15 to 0. Functional addressing permits
+  SF only. Reject segmented requests and FF with INVALID_TATYPE.
+- Exercise both buffer refusals and insufficient initial capacity.
+  On a busy Rx channel a new SF/FF without frame metadata and with the
+  same N_AI fails the old reception before restart. Ignore a different
+  N_AI or a new SF/FF with metadata ([00124, 00337][restart]).
+  TP-07 exercises a second request directly at Com.
+
+### TP-34 CAN FD
+
+At TX_DL 64, check both SF encodings at 7/8 bytes. At 62/63/64/125/126/520
+bytes expect 1/2/2/2/3/9 frames. A two-byte FF header leaves 62 data bytes.
+A full CF carries 63. Check TX_DL 8, 12, 16, 20, 24, 32, 48 and 64,
+the extra address byte where used,
+and the [two/six-byte FF header][pci] at 4095/4096 with a suitable peer.
+Reject malformed PCI and inconsistent nonfinal CF lengths before copying.
+
+### TP-35 Padding
+
+At TX_DL 64, send 72 bytes. The last CF has PCI, ten data bytes and one
+configured nonzero pad. Assert 12 bytes **before** CanIf, DLC 9 on the bus
+and exactly 72 bytes at Com. Check [rounding][pad] across every FD length
+step even with optional padding off. With padding on require eight bytes
+for short SF, final CF and FC. Report PADDING on short input. Reject SF
+before opening a session. A short final CF fails Rx and a short expected
+FC fails Tx immediately, once each (00345, 00346, 00349).
+
+### TP-36 Flow control and recovery
+
+- Test CTS, WAIT, OVFLW, invalid and unexpected FC, BS 0/1/2/255, exact
+  block ends, STmin 0/1/127 ms and 100/900 µs. Measure CF spacing from
+  completion using a controlled clock. Drop, repeat and swap CFs.
+- Isolate each timer just before and at expiry. Stub BUSY then recovery
+  or expiry, and enough room for FF but not the next block. Count queries
+  and WAITs including WFTmax zero. Delay WAIT confirmation past the
+  point when space returns. Expect no early CTS. With space still short,
+  measure the next WAIT from confirmation. Reject FC at LSduR. After N_As
+  expiry, block reuse until the old confirmation releases the frame ID.
+- Exercise all [address layouts](bsw-configuration.md#cantp). For Normal
+  Fixed and Mixed 29 use distinct A → B data and B → A FC addresses.
+  Mismatched CF and FC must not advance the session. Check metadata bytes
+  in both directions, including a nonzero fifth byte for Mixed 29. Reject
+  truncated layouts and addresses outside the wire range.
+- Interleave channels sharing a Tx frame. Accept distinct Extended Rx
+  addresses on one frame ID. Reject ambiguous FC keys and cross-channel
+  sharing of a Normal Rx frame without metadata.
+- With CanTp repeat TP-23–29 and TP-31/32, including inline confirmation,
+  group restart and Bus-off. For TP-30 inject refusal at the router
+  boundary to test Com's lock. With cancellation enabled on an active
+  CanTp route expect a single failure confirmation. Check idle cancellation,
+  Rx cancellation limits and silent shutdown. Exercise SF and FF on both
+  11-bit and 29-bit IDs for Classical CAN and CAN FD.
+
+[sws]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=22
+[com]: com-tp.md#routing-and-ownership
+[ls]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=24
+[rx]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=27
+[tx]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=32
+[dm]: com-tp.md#deadlines-and-shutdown
+[nbr]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=89
+[br]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=30
+[errors]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=45
+[restart]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=41
+[pci]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=28
+[pad]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=42
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->

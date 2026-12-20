@@ -336,8 +336,8 @@ Com 表改用 32 位的位号和组字节范围，需重新编译。接收表的
 
 `COM_RX_TP_COUNT` 为 TP 接收项数，默认零。`TpSlot` 按句柄顺序从一编号，NORMAL 填零。
 `COM_RX_TP_BYTES` 容纳各项上限之和，`COM_RX_TP_MAX_LENGTH` 容纳最大 SDU。
-启用接收元数据时，`TpAddressLength` 填地址字节数（1～3），无 TP 地址时填零。
-默认值和调用方元数据均只使用对应的前几个字节。
+当前替身用 1～3 个不透明字节表示地址，无地址时长度为零。
+四字节容器容不下通用 Mixed 29 地址。接入前收发两侧均须迁移到 [CanTp 布局](#cantp)。
 
 [发送 ECU](../tests/unit/Com/tptx/Com_Cfg.h)沿用相同的槽位和地址规则。
 `COM_TX_TP_COUNT` 默认零。实时数据池和快照池各占 `COM_TX_TP_BYTES` 字节，
@@ -351,16 +351,44 @@ Com 表改用 32 位的位号和组字节范围，需重新编译。接收表的
 TP 禁用取数回调和 TRIGGER_TRANSMIT 清位。
 DIRECT 或 MIXED 启用重复发送时拒绝更新位（CONSTR_00310）。
 
-- 仅为 TP 按配置的 SDU 上限分配互不重叠的静态空间。缩窄前检查总量、位号、组范围和偏移。
-  动态尾部最多一个，按字节对齐，位于其余字段和更新位之后。
-- 分别校验 Com–PduR–CanTp 的 SDU 和 CanTp–LSduR–CanIf 的各帧。
-  核对方向、返回句柄、寻址格式、帧容量及物理多帧传输的反向流控路径。
-  功能寻址仅允许 SF。CanTp 两侧的路由数量无需相等。
-- 逐跳匹配元数据项类型、顺序和大小。CanTp 转换地址。通用连接的 N-SDU 在 Normal 下无地址项，
-  Extended 使用 N_TA，Mixed 11 使用 N_AE。Normal Fixed 使用 N_SA 和 N_TA，
-  Mixed 29 再加 N_AE。
-  仅绑定帧级 CAN_ID_32 无法描述这些 SDU 地址。
+仅为 TP 按配置的 SDU 上限分配互不重叠的静态空间。缩窄前检查总量、位号、组范围和偏移。
+动态尾部最多一个，按字节对齐，位于其余字段和更新位之后。
 
+## CanTp
+
+接入 [CanTp](cantp.zh-CN.md) 时，ECU 配置检查分别校验 Com–PduR–CanTp 的 SDU 和
+CanTp–LSduR–CanIf 的各帧。核对双向句柄、回程映射、共享通道绑定及物理多帧的反向 FC。
+两侧路由数无需相等。拒绝功能寻址多帧路由。只有 Extended、Mixed 或带元数据的接收
+N-PDU 才允许跨通道共享（[00248][share]）。FC 帧句柄与寻址信息的组合须唯一确定一个
+N-SDU（[00094][fc]）。标准或扩展 ID 与经典 CAN 或 FD 分开选择。
+Normal Fixed 和 Mixed 29 仍需补齐主机 29 位发送。
+
+通用连接按 [ECUC 项][items]和[配置顺序][order]计算 `TpAddressLength`。
+逐跳匹配类型、顺序和宽度，多字节项遵循 [PduInfoType][info] 的平台字节序。
+下表采用源地址在前、目标地址在后。固定连接的 SDU 不带元数据。
+
+| 格式 | N-SDU 元数据项 | 字节 | PCI 前 |
+| --- | --- | ---: | --- |
+| Normal | 无 | 0 | — |
+| Extended | TARGET_ADDRESS_16 | 2 | N_TA |
+| Mixed 11 | ADDRESS_EXTENSION_8 | 1 | N_AE |
+| Normal Fixed | SOURCE_ADDRESS_16 + TARGET_ADDRESS_16 | 4 | — |
+| Mixed 29 | Normal Fixed + ADDRESS_EXTENSION_8 | 5 | N_AE |
+
+CanTp 将[地址][tuple]转换为帧字段。仅动态 Normal Fixed 和 Mixed 29 使用 CAN_ID_32
+帧元数据。FC 交换源地址和目标地址。缩窄前拒绝不可编码的值。按各带地址 SDU
+的完整布局预留默认值、待发及冻结副本。NORMAL 的 CAN_ID_32 仍为四字节。
+
+TX_DL 取帧 PDU 配置长度。结合通道和调度周期校验 FD 支持、填充、BS、STmin、
+WAIT 上限、取消及六类计时器。最小间隔向上取整。通用连接要求启用动态 ID 支持。
+首版关闭待发队列。Com 超时取消仅绑定到启用 CanTpTc 的发送路由。
+
+[share]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=41
+[fc]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=39
+[items]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_ECUConfiguration.pdf#page=195
+[order]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_ECUConfiguration.pdf#page=198
+[info]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CommunicationStackTypes.pdf#page=16
+[tuple]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=28
 [tp-type]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=161
 [tp-copy]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=207
 

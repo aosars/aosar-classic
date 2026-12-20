@@ -407,9 +407,9 @@ enables [Com reception](com-tp.md) without a CanTp route.
 Set `COM_RX_TP_COUNT` to the number of TP entries (default zero). Number
 `TpSlot` from one in handle order. NORMAL entries use zero. Size
 `COM_RX_TP_BYTES` for the sum of maxima and `COM_RX_TP_MAX_LENGTH` for
-the largest SDU. With Rx metadata, set `TpAddressLength` to the number
-of address bytes (1–3) or zero without TP addressing. Only those leading
-bytes of the default value and of the caller's metadata are used.
+the largest SDU. The test peers use an opaque 1–3 byte address or zero
+bytes if absent. Their four-byte container cannot hold generic Mixed 29.
+Migrate both directions to the [CanTp layout](#cantp) before integration.
 
 The [Tx ECU](../tests/unit/Com/tptx/Com_Cfg.h) uses the same slot and
 address rules. Set `COM_TX_TP_COUNT` (default zero), `COM_TX_TP_BYTES`
@@ -427,19 +427,54 @@ Neither length nor UINT8_DYN selects the interface. Keep existing NORMAL
 routes. Exclude pull hooks and TRIGGER_TRANSMIT clearing on TP. Reject
 update bits with repetitions in DIRECT or MIXED (CONSTR_00310).
 
-- Allocate disjoint static slices by configured SDU maximum only for TP.
-  Check sums, bit positions, group spans and offsets before narrowing.
-  Allow at most one dynamic tail. When present it starts on a byte
-  boundary after all other fields and update bits.
-- Validate the Com–PduR–CanTp SDU separately from each CanTp–LSduR–CanIf
-  frame. Check direction, return IDs, address format, frame capacity and
-  reverse flow control for physical multi-frame transfers. Functional
-  addressing allows SF only. Do not equate route counts across CanTp.
-- Match metadata item types, order and size at each hop. CanTp translates
-  addresses. For generic N-SDUs, Normal uses none, Extended uses N_TA
-  and Mixed 11 uses N_AE. Normal Fixed uses N_SA and N_TA. Mixed 29 adds
-  N_AE. A CAN_ID_32 frame binding alone cannot supply this SDU contract.
+Allocate disjoint static slices by configured SDU maximum only for TP.
+Check sums, bit positions, group spans and offsets before narrowing.
+Allow at most one byte-aligned dynamic tail after all other fields and
+update bits.
 
+## CanTp
+
+For [CanTp](cantp.md), the ECU check must validate each Com–PduR–CanTp
+SDU separately from each CanTp–LSduR–CanIf frame. Check both directions,
+callback IDs, shared channels and reverse FC for physical segmentation.
+Do not equate route counts. Reject multi-frame functional routes.
+Only Extended, Mixed or metadata-bearing Rx N-PDUs may span channels
+([00248][share]). The FC frame handle and addressing information must
+identify exactly one N-SDU ([00094][fc]).
+Keep the standard/extended ID choice independent of Classical CAN/FD.
+Normal Fixed and Mixed 29 need 29-bit Tx beyond current host support.
+
+For generic connections, size `TpAddressLength` from the [ECUC items][items]
+in the configured [order][order]. Match item types, order and widths at
+each hop. Use platform byte order per [PduInfoType][info]. The profiles
+below place the source before the target. Specific SDUs use no metadata.
+
+| Format | N-SDU items | Bytes | Before PCI |
+| --- | --- | ---: | --- |
+| Normal | None | 0 | — |
+| Extended | TARGET_ADDRESS_16 | 2 | N_TA |
+| Mixed 11 | ADDRESS_EXTENSION_8 | 1 | N_AE |
+| Normal Fixed | SOURCE_ADDRESS_16 + TARGET_ADDRESS_16 | 4 | — |
+| Mixed 29 | Normal Fixed + ADDRESS_EXTENSION_8 | 5 | N_AE |
+
+CanTp translates the [address][tuple] to frame fields. Only dynamic
+Normal Fixed and Mixed 29 use CAN_ID_32 frame metadata. Swap source and
+target for FC. Reject unencodable values before narrowing. Budget each
+addressed SDU's defaults, pending and frozen copies for the full tuple.
+Keep NORMAL CAN_ID_32 at four bytes.
+
+Derive TX_DL from the frame PDU length. Check FD support, padding, BS,
+STmin, WAIT limit, cancellation and all six timers against the configured
+channel and scheduler. Round minimum delays up. Generic connections require
+dynamic ID support. Disable pending Tx initially. Bind Com timeout
+cancellation only to Tx routes with CanTpTc enabled.
+
+[share]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=41
+[fc]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=39
+[items]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_ECUConfiguration.pdf#page=195
+[order]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_ECUConfiguration.pdf#page=198
+[info]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CommunicationStackTypes.pdf#page=16
+[tuple]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=28
 [tp-type]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=161
 [tp-copy]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=207
 

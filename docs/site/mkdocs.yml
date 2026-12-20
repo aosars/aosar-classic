@@ -95,6 +95,7 @@ nav:
       - I-PDU callouts: docs/com-callouts.md
       - Routed pulls: docs/com-trigger-transmit.md
       - Buffered TP: docs/com-tp.md
+      - CanTp: docs/cantp.md
       - CanSM: docs/cansm.md
       - Network management: docs/network-management.md
   - Verification:
