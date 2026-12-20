@@ -130,7 +130,7 @@ CAL-23 核对首次提交（主机约定）和重试（00773）前的跨 I-PDU �
 （C13 `SWS_Com_00832`）和持久 ID（C14 `SWS_Com_00887`）后的直发行为，
 覆盖有无临时 ID 两种情况。PULL-19 另验证同步回拉及回调内提交信号组。
 
-[TP 验收](com-tp.zh-CN.md#验收契约)已有 B18 类型检查和 TP-01、TP-03 的部分配置证据。
+[TP 验收](com-tp.zh-CN.md#验收契约)已有 B18 类型检查和 TP-01～03 的部分配置证据。
 独立 ECU 分别验证 DET 开关两侧的 [Com 接收](../tests/unit/Com/test_com_tp.c)和
 [经 PduR 发送](../tests/unit/Com/tptx/test_tp_tx.c)。TP 停组错误通知仅覆盖触发型信号（00479）。
 
@@ -364,6 +364,8 @@ O01 验证本地重启前收到对端 Alive 即可重新入环。
 | B17 | H | [SWS_Can_00504][B17] | CAN 驱动取数 |
 | B18 | H | [SWS_COMTYPE_00012][B18] | TP 缓冲区类型 |
 | B19 | G | [ECUC_EcuC_00076][B19] | TP 元数据布局 |
+
+TP-02 在 Com 校验地址总长。B19 仍需沿路由逐项核对类型、长度和顺序。
 
 [BSW General][general] 用于跨模块检查。B01 的[外部调用方][ex]提供了所用接口的
 编译和链接证据。编译器告警和 [clang-tidy](../.clang-tidy) 仅覆盖部分 MISRA C:2025 要求。

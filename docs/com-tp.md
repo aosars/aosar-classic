@@ -123,6 +123,9 @@ return values, untouched outputs and recovery after rejection.
 Use normal addressing and physical communication for frame lengths.
 Place a fixed signal's update bit beyond the first chunk for TP-29.
 
+- TP-02 checks Com address widths in both directions. Reject three bytes,
+  oversized tuples and binding mismatches. Preserve the fifth Mixed 29 byte
+  across deferred publication, group reads, Tx hooks and retries.
 - TP-03 also accepts a fixed 12-byte UINT8_N on Classical CAN TP.
 - TP-10/11 use a four-byte prefix and a 512-byte maximum tail. Declare and
   deliver two bytes. Process the signal at offset 0 as updated despite

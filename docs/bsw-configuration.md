@@ -307,7 +307,8 @@ FdStream's mask to FdData and FdPage for shadow and array group sends.
 
 - For custom ECUs with metadata enabled, replace `Com_TxMetaDataConfigType`
   with `Com_MetaDataConfigType`. Point `DefaultValue` at a static
-  `Com_CanId32Type` and define both counts, including zero for an unused side.
+  `Com_MetaDataValueType`. Frame-only ECUs can keep `Com_CanId32Type`.
+  Define both counts, including zero for an unused side.
 - Check switches even on Rx-only cross builds. Count dense, unique slots
   separately with `COM_TX_METADATA_COUNT` and `COM_RX_METADATA_COUNT`.
   Omit unused storage. Array APIs with
@@ -407,9 +408,14 @@ enables [Com reception](com-tp.md) without a CanTp route.
 Set `COM_RX_TP_COUNT` to the number of TP entries (default zero). Number
 `TpSlot` from one in handle order. NORMAL entries use zero. Size
 `COM_RX_TP_BYTES` for the sum of maxima and `COM_RX_TP_MAX_LENGTH` for
-the largest SDU. The test peers use an opaque 1–3 byte address or zero
-bytes if absent. Their four-byte container cannot hold generic Mixed 29.
-Migrate both directions to the [CanTp layout](#cantp) before integration.
+the largest SDU.
+
+Where present, set `TpAddressLength` to zero for NORMAL and unaddressed TP.
+Otherwise use 1, 2, 4 or 5 bytes per [CanTp layout](#cantp).
+Replace old three-byte Mixed 29 tuples with two 16-bit addresses and the
+extension. Rebuild all tables. Com checks the total and copies only that
+many bytes. A direction with both TP and metadata enables five-byte slots
+for the ECU. NORMAL still exchanges four bytes.
 
 The [Tx ECU](../tests/unit/Com/tptx/Com_Cfg.h) uses the same slot and
 address rules. Set `COM_TX_TP_COUNT` (default zero), `COM_TX_TP_BYTES`

@@ -410,7 +410,7 @@ uint8 Com_ReceiveSignalGroupArray(Com_SignalGroupIdType SignalGroupId,
  * @param[in] SignalId Receive handle outside serialized groups.
  * @param[out] SignalDataPtr Non-null object as for Com_ReceiveSignal().
  * @param[out] MetaDataPtr Non-null output for the configured metadata
- *             (four CAN_ID_32 bytes or one to three TP address bytes),
+ *             (four CAN_ID_32 bytes or 1, 2, 4 or 5 TP address bytes),
  *             separate from the signal. Both outputs are borrowed until return.
  * @retval E_OK Copied the value and ID from the same snapshot.
  * @retval COM_SERVICE_NOT_AVAILABLE Stopped reads still copy both outputs.
@@ -428,7 +428,7 @@ uint8 Com_ReceiveSignalWithMetaData(Com_SignalIdType SignalId,
  * @param[out] SignalDataPtr Non-null buffer with at least *Length writable bytes.
  * @param[in,out] Length Non-null byte capacity on entry, actual size on return.
  * @param[out] MetaDataPtr Non-null output for the configured metadata
- *             (four CAN_ID_32 bytes or one to three TP address bytes).
+ *             (four CAN_ID_32 bytes or 1, 2, 4 or 5 TP address bytes).
  * @retval E_OK Copied the bytes, length and ID from the same snapshot.
  * @retval E_NOT_OK Insufficient space. Only Length changes, even if stopped.
  * @retval COM_SERVICE_NOT_AVAILABLE Stopped reads still copy all outputs.
@@ -446,7 +446,7 @@ uint8 Com_ReceiveDynSignalWithMetaData(Com_SignalIdType SignalId,
  * @brief Refresh all shadow members and return the captured ID.
  * @param[in] SignalGroupId Receive group with shadow access.
  * @param[out] MetaDataPtr Non-null output for the configured metadata
- *             (four CAN_ID_32 bytes or one to three TP address bytes),
+ *             (four CAN_ID_32 bytes or 1, 2, 4 or 5 TP address bytes),
  *             borrowed from the caller until return.
  * @retval E_OK Updated the shared shadow and copied its ID.
  * @retval COM_SERVICE_NOT_AVAILABLE Stopped reads still refresh both.
@@ -465,7 +465,7 @@ uint8 Com_ReceiveSignalGroupWithMetaData(Com_SignalGroupIdType SignalGroupId,
  * @param[out] SignalGroupArrayPtr Non-null output for ArrayLength bytes,
  *             including gaps.
  * @param[out] MetaDataPtr Non-null output for the configured metadata
- *             (four CAN_ID_32 bytes or one to three TP address bytes).
+ *             (four CAN_ID_32 bytes or 1, 2, 4 or 5 TP address bytes).
  * @retval E_OK Copied the array and ID from the same snapshot.
  * @retval COM_SERVICE_NOT_AVAILABLE Stopped reads still copy both outputs.
  *         Invalid calls including fixed routes leave both unchanged.
@@ -493,7 +493,7 @@ uint8 Com_ReceiveSignalGroupArrayWithMetaData(
  * @param[in,out] PduInfoPtr Non-null private image borrowed until return.
  *                Only the SduLength payload bytes may change. Preserve the
  *                descriptor and optional metadata. Read only the configured
- *                address (four CAN_ID_32 bytes or one to three TP bytes).
+ *                address (four CAN_ID_32 bytes or 1, 2, 4 or 5 TP bytes).
  *                Edits affect the current dispatch or pull only. Entry
  *                edits are discarded.
  * @retval TRUE Accept this request or submission. Ignored for pulls.
@@ -546,7 +546,7 @@ Std_ReturnType Com_TriggerIPDUSend(PduIdType PduId);
  * @param[in] PduId Local transmit I-PDU handle.
  * @param[in] MetaData Non-null caller storage borrowed until return. Supply
  *                     four CAN_ID_32 bytes in platform order or the configured
- *                     TP address (1 to 3 bytes).
+ *                     TP address (1, 2, 4 or 5 bytes).
  *                     A fixed-ID I-PDU consumes no bytes.
  * @retval E_OK Request accepted for the next eligible Tx tick.
  * @retval E_NOT_OK Stopped or vetoed by the Tx hook. With DET off, also
@@ -609,7 +609,7 @@ uint8 Com_SendDynSignal(Com_SignalIdType SignalId, const void *SignalDataPtr,
  *            UINT8_N requires ComSignalLength readable bytes.
  * @param[in] MetaDataPtr Non-null caller storage borrowed until return. Supply
  *            four CAN_ID_32 bytes in platform order or the configured
- *            TP address (1 to 3 bytes).
+ *            TP address (1, 2, 4 or 5 bytes).
  * @retval E_OK Update accepted.
  * @retval COM_SERVICE_NOT_AVAILABLE Invalid call or missing slot. A stopped
  *         I-PDU retains a valid update but queues no transmission.
@@ -629,7 +629,7 @@ uint8 Com_SendSignalWithMetaData(Com_SignalIdType SignalId,
  * @param[in] Length Actual byte count, possibly zero.
  * @param[in] MetaDataPtr Non-null caller storage borrowed until return. Supply
  *            four CAN_ID_32 bytes in platform order or the configured
- *            TP address (1 to 3 bytes).
+ *            TP address (1, 2, 4 or 5 bytes).
  * @retval E_OK Update accepted.
  * @retval E_NOT_OK Excess length. Neither input is read or committed.
  * @retval COM_SERVICE_NOT_AVAILABLE Invalid call or missing slot. A stopped
@@ -647,7 +647,7 @@ uint8 Com_SendDynSignalWithMetaData(Com_SignalIdType SignalId,
  * @param[in] SignalGroupId Transmit group configured for shadow access.
  * @param[in] MetaDataPtr Non-null caller storage borrowed until return. Supply
  *            four CAN_ID_32 bytes in platform order or the configured
- *            TP address (1 to 3 bytes).
+ *            TP address (1, 2, 4 or 5 bytes).
  * @retval E_OK Group and ID committed.
  * @retval COM_SERVICE_NOT_AVAILABLE Invalid call or missing slot. A stopped
  *         I-PDU retains a valid update but queues no transmission.
@@ -666,7 +666,7 @@ uint8 Com_SendSignalGroupWithMetaData(Com_SignalGroupIdType SignalGroupId,
  *            including gaps, borrowed until return.
  * @param[in] MetaDataPtr Non-null caller storage borrowed until return. Supply
  *            four CAN_ID_32 bytes in platform order or the configured
- *            TP address (1 to 3 bytes).
+ *            TP address (1, 2, 4 or 5 bytes).
  * @retval E_OK Group and ID committed.
  * @retval COM_SERVICE_NOT_AVAILABLE Invalid call or missing slot. A stopped
  *         I-PDU retains a valid update but queues no transmission.

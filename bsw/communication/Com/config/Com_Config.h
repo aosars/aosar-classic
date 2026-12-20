@@ -20,20 +20,18 @@
 #include "Aosar_Version.h" /* IWYU pragma: export */
 
 #include "Com_Cfg.h"
+#include "Com.h"
+#include "ComStack_Types.h"
+#include "Std_Types.h"
+
+#include <stddef.h>
+#include <stdint.h>
 
 /** @brief Derive the startup binding check from the four ECU table sizes. */
 #define COM_HAS_CALLBACKS \
     (((COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u) || \
      ((COM_RX_TIMEOUT_CALLBACK_COUNT) > 0u) || \
      ((COM_RX_ACK_CALLBACK_COUNT) > 0u) || ((COM_RX_INV_CALLBACK_COUNT) > 0u))
-#if COM_HAS_CALLBACKS
-#include "Com.h"
-#endif /* COM_HAS_CALLBACKS */
-#include "ComStack_Types.h"
-#include "Std_Types.h"
-
-#include <stddef.h>
-#include <stdint.h>
 
 #if (COM_META_DATA_SUPPORT) == STD_ON
 _Static_assert((COM_META_DATA_SUPPORT) == STD_ON, "Invalid ComMetaDataSupport");
@@ -63,21 +61,53 @@ _Static_assert((COM_TX_METADATA_COUNT) == 0, "Inconsistent Tx metadata count");
 #error "Negative Tx metadata count"
 #endif /* (COM_TX_METADATA_COUNT) > 0 */
 
+#if (((COM_RX_TP_COUNT) > 0) && COM_HAS_RX_METADATA) || \
+    (((COM_TX_TP_COUNT) > 0) && COM_HAS_TX_METADATA)
 /**
- * @brief Four-byte metadata storage. NORMAL uses CAN_ID_32 at offset zero.
- * Buffered TP Rx uses only the configured leading address bytes.
+ * @brief Owned storage for one frame ID or SDU address, up to Mixed 29.
+ * Only the configured prefix is exchanged with callers.
+ * @see ECUC_EcuC_00075, ECUC_EcuC_00076
+ */
+typedef struct
+{
+    uint8 Bytes[5]; /**< Items in ECU order, no padding between items. */
+} Com_MetaDataValueType;
+
+/**
+ * @brief Check the total SDU address width for the supported CanTp layouts.
+ * @param[in] addressed TRUE for a TP I-PDU with a metadata binding.
+ * @param[in] lengthBytes Configured address size, zero for NORMAL.
+ * @retval TRUE Absent or one complete address tuple.
+ * @retval FALSE Missing, unexpected or unsupported address width.
+ * @see ECUC_EcuC_00075, ECUC_EcuC_00076, SWS_CanTp_00331, SWS_CanTp_00334
+ */
+static inline boolean Com_ValidateTpAddress(boolean addressed,
+                                            uint8 lengthBytes)
+{
+    /* Mixed 11, Extended, Normal Fixed and Mixed 29 respectively. */
+    const boolean supported = (lengthBytes == 1u) || (lengthBytes == 2u) ||
+                              (lengthBytes == 4u) || (lengthBytes == 5u);
+    return addressed ? supported : (lengthBytes == 0u);
+}
+#else
+/**
+ * @brief Keep the four-byte default and slot layout on frame-only ECUs.
  * @see ECUC_Com_10022, ECUC_Com_10023, ECUC_Com_10024, SWS_Com_CONSTR_00891
  */
 typedef struct
 {
-    uint8 Bytes[4]; /**< Platform-order frame ID or opaque SDU address. */
+    uint8 Bytes[4]; /**< CAN_ID_32 in platform byte order. */
 } Com_CanId32Type;
+
+/** @brief Share the frame type when neither direction needs TP addresses. */
+typedef Com_CanId32Type Com_MetaDataValueType;
+#endif /* TP with metadata */
 
 /** @brief Bind a metadata-bearing I-PDU to its mandatory default item. */
 typedef struct
 {
     uint16 Slot; /**< Dense index in local handle order, per direction. */
-    const Com_CanId32Type *DefaultValue; /**< ECU-owned for the ECU lifetime. */
+    const Com_MetaDataValueType *DefaultValue; /**< Static ECU default. */
 } Com_MetaDataConfigType;
 #elif (COM_META_DATA_SUPPORT) == STD_OFF
 #define COM_HAS_RX_METADATA 0

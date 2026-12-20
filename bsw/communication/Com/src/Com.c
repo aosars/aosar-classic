@@ -97,7 +97,7 @@ uint32 Com_RxActiveGroups[COM_RX_IPDU_COUNT];
 
 #if COM_HAS_TX_METADATA
 /* Restore defaults only with the payload. A preserving restart keeps both. */
-Com_CanId32Type Com_TxIds[COM_TX_METADATA_COUNT];
+Com_MetaDataValueType Com_TxIds[COM_TX_METADATA_COUNT];
 #endif /* COM_HAS_TX_METADATA */
 #if (COM_TX_TP_COUNT) > 0
 /* MISRA C:2025 R8.9. Com_InitTx binds both pools and optional shadow

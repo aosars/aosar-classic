@@ -80,8 +80,8 @@ typedef struct
 /** @brief Storage for one frame ID or transport address. */
 typedef struct
 {
-    Com_CanId32Type Pending;   /**< Last temporary explicit ID. */
-    Com_CanId32Type Scheduled; /**< Frozen ID borrowed by PduR. */
+    Com_MetaDataValueType Pending;   /**< Last explicit address override. */
+    Com_MetaDataValueType Scheduled; /**< Frozen address lent to PduR. */
     boolean Temporary; /**< Pending explicit request overrides persistence. */
     boolean Frozen;    /**< Scheduled already contains this tick's override. */
 } Com_TxMetaDataType;
@@ -101,7 +101,7 @@ static Com_TxDispatchType Com_TxBatch[COM_TX_IPDU_COUNT];
 static const Com_TxDispatchType *Com_ActivePull;
 #if (COM_HAS_TX_METADATA) && ((COM_TX_CALLOUT_COUNT) > 0)
 /* Persistent ID paired with the dispatched bytes, before any override. */
-static Com_CanId32Type Com_PullId;
+static Com_MetaDataValueType Com_PullId;
 #endif /* Tx metadata and callouts */
 #endif /* (COM_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
 
@@ -189,7 +189,7 @@ static PduLengthType Com_TxMetaBytes(PduIdType id)
 #else
     (void)id;
 #endif /* (COM_TX_TP_COUNT) > 0 */
-    return sizeof(Com_TxIds[0].Bytes);
+    return sizeof(uint32);
 }
 
 /* Call only after validating the route, while holding TxIPdu. */
@@ -197,7 +197,7 @@ static void Com_StoreTxId(uint32 index, const uint8 *metaData)
 {
     const Com_MetaDataConfigType *item =
         Com_TxIPdus[Com_TxOwners[index]].MetaData;
-    Com_CanId32Type *id = &Com_TxIds[item->Slot];
+    Com_MetaDataValueType *id = &Com_TxIds[item->Slot];
     Com_CopyArray(id->Bytes, metaData, Com_TxMetaBytes(Com_TxOwners[index]));
 }
 #endif /* COM_HAS_TX_METADATA */
@@ -596,7 +596,7 @@ uint8 Com_InvalidateSignalGroup(Com_SignalGroupIdType SignalGroupId)
  * @param[in] service Calling service ID for error reporting.
  * @param[in] metaData Caller-owned address borrowed until return, or
  *                     NULL_PTR for the plain service. A configured route
- *                     reads four CAN_ID_32 bytes or 1 to 3 TP bytes.
+ *                     reads a CAN_ID_32 or the configured TP address.
  * @retval E_OK Request queued or merged.
  * @retval E_NOT_OK Invalid input, stopped I-PDU or callout veto.
  * @see SWS_Com_00861, SWS_Com_00862, SWS_Com_00887, SWS_Com_00492
@@ -642,7 +642,7 @@ static Std_ReturnType Com_QueueExplicitTx(PduIdType txPduId, uint8 service,
         Com_CopyArray(image, buffer->Image.Data, buffer->Image.Length);
         PduInfoType pdu = { image, NULL_PTR, buffer->Image.Length };
 #if COM_HAS_TX_METADATA
-        Com_CanId32Type selected;
+        Com_MetaDataValueType selected;
         if (item != NULL_PTR) {
             const uint8 *source =
                 (metaData == NULL_PTR) ? Com_TxIds[item->Slot].Bytes : metaData;
@@ -732,7 +732,7 @@ Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
         Com_CopyArray(snapshot, data, payloadBytes);
         PduInfoType pdu = { snapshot, NULL_PTR, payloadBytes };
 #if COM_HAS_TX_METADATA
-        Com_CanId32Type selected;
+        Com_MetaDataValueType selected;
         if (ipdu->MetaData != NULL_PTR) {
 #if (COM_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
             selected = routed ? Com_PullId : Com_TxIds[ipdu->MetaData->Slot];
@@ -971,7 +971,7 @@ static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
          * pointers, length or address to the router. */
         PduInfoType outgoing = { payload, NULL_PTR, entry->Length };
 #if COM_HAS_TX_METADATA
-        Com_CanId32Type selected;
+        Com_MetaDataValueType selected;
         if (metaData != NULL_PTR) {
             Com_CopyArray(selected.Bytes, metaData, Com_TxMetaBytes(id));
             outgoing.MetaDataPtr = selected.Bytes;
