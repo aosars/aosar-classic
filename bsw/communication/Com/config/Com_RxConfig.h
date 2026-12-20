@@ -93,36 +93,15 @@ typedef struct
     Com_SignalProcessingType SignalProcessing; /**< Publication timing. */
 #if (COM_META_DATA_SUPPORT) == STD_ON
     const Com_MetaDataConfigType *MetaData; /**< NULL_PTR for fixed IDs. */
-#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+#if (COM_RX_METADATA_DEFERRED_COUNT) > 0
+    uint16 DeferredSlot; /**< One-based pending ID slot, zero if unused. */
+#endif                   /* (COM_RX_METADATA_DEFERRED_COUNT) > 0 */
+#endif                   /* (COM_META_DATA_SUPPORT) == STD_ON */
 } Com_RxIPduConfigType;
 
 #ifndef AOSAR_COUNT_ROWS
 /** @brief Receive lists indexed by the Com I-PDU handle. */
 extern const Com_RxIPduConfigType Com_RxIPdus[COM_RX_IPDU_COUNT];
-
-#if (COM_META_DATA_SUPPORT) == STD_ON
-/**
- * @brief Validate sparse metadata storage before receiving a frame.
- * @param[in] ipdus ECU-owned table of COM_RX_IPDU_COUNT entries, borrowed
- *                  for this call. Must not be null.
- * @retval TRUE Each configured item owns a distinct slot in handle order.
- * @retval FALSE A default is absent or the slots do not match the count.
- */
-static inline boolean Com_ValidateRxMetaData(const Com_RxIPduConfigType *ipdus)
-{
-    uint32 next = 0u;
-    for (uint32 id = 0u; id < (COM_RX_IPDU_COUNT); ++id) {
-        const Com_MetaDataConfigType *item = ipdus[id].MetaData;
-        if (item != NULL_PTR) {
-            if ((item->DefaultValue == NULL_PTR) || (item->Slot != next)) {
-                return FALSE;
-            }
-            ++next;
-        }
-    }
-    return next == (COM_RX_METADATA_COUNT);
-}
-#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
 
 /** @brief Signal handles grouped by I-PDU, each appearing exactly once. */
 extern const Com_SignalIdType Com_RxSignalRefs[COM_RX_SIGNAL_COUNT];
@@ -142,6 +121,84 @@ _Static_assert(((COM_RX_SHADOW_COUNT) <= (COM_RX_SIGNAL_GROUP_COUNT)) &&
 extern const Com_SignalGroupConfigType
     Com_RxSignalGroups[COM_RX_SIGNAL_GROUP_COUNT];
 #endif /* (COM_RX_SIGNAL_GROUP_COUNT) > 0u */
+
+#ifndef AOSAR_COUNT_ROWS
+#if (COM_RX_METADATA_SHADOW_COUNT) > 0
+/** @brief One-based ID snapshot slots. Zero denotes a fixed-ID owner. */
+extern const uint16 Com_RxShadowSlots[COM_RX_SHADOW_COUNT];
+#endif /* (COM_RX_METADATA_SHADOW_COUNT) > 0 */
+#if (COM_META_DATA_SUPPORT) == STD_ON
+/**
+ * @brief Validate sparse metadata storage before receiving a frame.
+ * @param[in] ipdus ECU-owned table of COM_RX_IPDU_COUNT entries, borrowed
+ *                  for this call. Must not be null.
+ * @retval TRUE Each configured item owns a distinct slot in handle order.
+ * @retval FALSE A default is absent or the slots do not match the count.
+ */
+static inline boolean Com_ValidateRxMetaData(const Com_RxIPduConfigType *ipdus)
+{
+    uint32 next = 0u;
+    uint32 deferred = 0u;
+#if (COM_RX_METADATA_SHADOW_COUNT) > 0
+    uint32 shadows = 0u;
+#endif /* (COM_RX_METADATA_SHADOW_COUNT) > 0 */
+    for (uint32 id = 0u; id < (COM_RX_IPDU_COUNT); ++id) {
+        const Com_MetaDataConfigType *item = ipdus[id].MetaData;
+        if (item != NULL_PTR) {
+            if ((item->DefaultValue == NULL_PTR) || (item->Slot != next)) {
+                return FALSE;
+            }
+            ++next;
+        }
+        const boolean delayed =
+            (item != NULL_PTR) && (ipdus[id].SignalProcessing == COM_DEFERRED);
+        if (delayed) {
+            ++deferred;
+        }
+#if (COM_RX_METADATA_DEFERRED_COUNT) > 0
+        if (ipdus[id].DeferredSlot != (delayed ? deferred : 0u)) {
+            return FALSE;
+        }
+#endif /* (COM_RX_METADATA_DEFERRED_COUNT) > 0 */
+#if COM_HAS_RX_METADATA && ((COM_RX_SHADOW_COUNT) > 0u)
+        /* Table validation runs before layout validation. Compare reference
+         * ranges without summing unchecked counts or following references.
+         * Assign slots in I-PDU order, then group order within each I-PDU. */
+        const Com_IPduConfigType *layout = &ipdus[id].Layout;
+        for (uint32 g = 0u; g < (COM_RX_SHADOW_COUNT); ++g) {
+            const uint32 ref = Com_RxSignalGroups[g].FirstRef;
+            if ((ref < layout->FirstRef) ||
+                ((ref - layout->FirstRef) >= layout->SignalCount)) {
+                continue;
+            }
+#if (COM_RX_METADATA_SHADOW_COUNT) > 0
+            uint32 expected = 0u;
+            if (item != NULL_PTR) {
+                ++shadows;
+                expected = shadows;
+            }
+            if (Com_RxShadowSlots[g] != expected) {
+                return FALSE;
+            }
+#else
+            if (item != NULL_PTR) {
+                return FALSE;
+            }
+#endif /* (COM_RX_METADATA_SHADOW_COUNT) > 0 */
+        }
+#endif /* Rx metadata and shadow groups */
+    }
+#if (COM_RX_METADATA_SHADOW_COUNT) > 0
+    if (shadows != (COM_RX_METADATA_SHADOW_COUNT)) {
+        return FALSE;
+    }
+#endif /* (COM_RX_METADATA_SHADOW_COUNT) > 0 */
+    return (next == (COM_RX_METADATA_COUNT)) &&
+           (deferred == (COM_RX_METADATA_DEFERRED_COUNT));
+}
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+
+#endif /* !defined(AOSAR_COUNT_ROWS) */
 
 /** @brief Number of entries in each of the two signal tables. */
 extern const uint32 Com_RxSignalCount;

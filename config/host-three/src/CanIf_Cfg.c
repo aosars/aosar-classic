@@ -15,6 +15,11 @@
 #include "Std_Types.h"
 #include "config_table.h"
 
+/* The reception fixture also exercises deferred CAN_ID_32 routes. */
+#ifndef AOSAR_TEST_RX_METADATA
+#define AOSAR_TEST_RX_METADATA STD_OFF
+#endif /* !defined(AOSAR_TEST_RX_METADATA) */
+
 #ifndef AOSAR_HOST_TX_MDT
 #define AOSAR_HOST_TX_MDT STD_OFF
 #endif /* !defined(AOSAR_HOST_TX_MDT) */
@@ -22,6 +27,12 @@
 AOSAR_TABLE_CONST CanIf_RxPduConfigType AOSAR_TABLE(CanIf_RxPdus,
                                                     CANIF_RX_PDU_COUNT) = {
     AOSAR_AT(CanIfConf_CanIfRxPduCfg_VehicleStatus){
+#if ((CANIF_META_DATA_SUPPORT) == STD_ON) && \
+    ((AOSAR_TEST_RX_METADATA) == STD_ON)
+        .UseCanId32 = TRUE,
+        .Match = CANIF_RX_MASK,
+        .MaskOrUpper = AOSAR_CAN_EXTENDED_FLAG | AOSAR_CAN_FD_FLAG | 0x7FEu,
+#endif /* Metadata support and AOSAR_TEST_RX_METADATA */
         .Hrh = 0u,
         .CanId = 0x123u,
         .MinLength = 4u,
@@ -34,6 +45,12 @@ AOSAR_TABLE_CONST CanIf_RxPduConfigType AOSAR_TABLE(CanIf_RxPdus,
         .LSduRId = LSduRConf_LSduRPathSourcePdu_WheelData,
     },
     AOSAR_AT(CanIfConf_CanIfRxPduCfg_BatteryData){
+#if ((CANIF_META_DATA_SUPPORT) == STD_ON) && \
+    ((AOSAR_TEST_RX_METADATA) == STD_ON)
+        .UseCanId32 = TRUE,
+        .Match = CANIF_RX_RANGE,
+        .MaskOrUpper = 0x779u,
+#endif /* Metadata support and AOSAR_TEST_RX_METADATA */
         .Hrh = 0u,
         .CanId = 0x777u,
         .MinLength = 3u,
@@ -58,18 +75,36 @@ AOSAR_TABLE_CONST CanIf_RxPduConfigType AOSAR_TABLE(CanIf_RxPdus,
         .LSduRId = LSduRConf_LSduRPathSourcePdu_FdStatus,
     },
     AOSAR_AT(CanIfConf_CanIfRxPduCfg_FdTail){
+#if ((CANIF_META_DATA_SUPPORT) == STD_ON) && \
+    ((AOSAR_TEST_RX_METADATA) == STD_ON)
+        .UseCanId32 = TRUE,
+        .Match = CANIF_RX_RANGE,
+        .MaskOrUpper = 0x458u,
+#endif /* Metadata support and AOSAR_TEST_RX_METADATA */
         .Hrh = 0u,
         .CanId = AOSAR_CAN_FD_FLAG | 0x456u,
         .MinLength = 64u,
         .LSduRId = LSduRConf_LSduRPathSourcePdu_FdTail,
     },
     AOSAR_AT(CanIfConf_CanIfRxPduCfg_FdStream){
+#if ((CANIF_META_DATA_SUPPORT) == STD_ON) && \
+    ((AOSAR_TEST_RX_METADATA) == STD_ON)
+        .UseCanId32 = TRUE,
+        .Match = CANIF_RX_MASK,
+        .MaskOrUpper = AOSAR_CAN_EXTENDED_FLAG | AOSAR_CAN_FD_FLAG | 0x7FEu,
+#endif /* Metadata support and AOSAR_TEST_RX_METADATA */
         .Hrh = 0u,
         .CanId = AOSAR_CAN_FD_FLAG | 0x423u,
         .MinLength = 1u,
         .LSduRId = LSduRConf_LSduRPathSourcePdu_FdStreamRx,
     },
     AOSAR_AT(CanIfConf_CanIfRxPduCfg_FdPage){
+#if ((CANIF_META_DATA_SUPPORT) == STD_ON) && \
+    ((AOSAR_TEST_RX_METADATA) == STD_ON)
+        .UseCanId32 = TRUE,
+        .Match = CANIF_RX_RANGE,
+        .MaskOrUpper = 0x425u,
+#endif /* Metadata support and AOSAR_TEST_RX_METADATA */
         .Hrh = 0u,
         .CanId = AOSAR_CAN_FD_FLAG | 0x424u,
         .MinLength = 64u,

@@ -276,11 +276,6 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
         set_property(TARGET test_com_trigger_cyclic_ON
             test_com_trigger_cyclic_OFF PROPERTY C_STANDARD 11
         )
-        foreach(mode IN ITEMS ON OFF)
-            target_include_directories(test_com_trigger_cyclic_${mode} PRIVATE
-                "${PROJECT_SOURCE_DIR}/bsw/communication/Com/src"
-            )
-        endforeach()
         target_link_libraries(trigger_cyclic_ON_com PRIVATE AOSAR::Det)
         target_compile_definitions(test_com_trigger_cyclic_ON PRIVATE
             TEST_DEV_ERROR_DETECT
@@ -299,6 +294,7 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
         add_library(dm_headers INTERFACE)
         target_link_libraries(dm_headers INTERFACE AOSAR::ConfigHeaders)
         target_compile_definitions(dm_headers INTERFACE
+            AOSAR_TEST_RX_METADATA=STD_ON
             COM_RX_FILTER=STD_ON
             "AOSAR_HOST_RX_ACK=1u && 2u"
             "AOSAR_HOST_RX_INV=1u && 2u"

@@ -75,13 +75,16 @@ R8.7 和 [R15.5 项目策略][exits] 不计入这 13 项待核条目。
 
 ### 内存映射偏差（MISRA C:2025 R8.9、R20.1）
 
-R8.9 偏差限于以下九个私有对象。[SWS_MemMap_00018][scope] 要求支持可配置的段分配。
+R8.9 偏差限于以下十个私有对象。[SWS_MemMap_00018][scope] 要求支持可配置的段分配。
 块作用域的 `static` 能保留静态寿命，但 [SWS_MemMap_00023][scope] 禁止在函数体内
 包含映射头。这些对象保留文件作用域和内部链接，各自仅由一个函数按名访问。
 
 - `VAR_CLEARED` — `CanSM_Init` 将 `CanSM_Controllers` 分片交给各网络处理后续事件。
   Com 串行调度复用 `Com_RxAckCounts`、`Com_RxInvalidCounts`、`Com_RxExpiredIds`、
   `Com_TxBatch` 和 `Com_TxExpired`，仅消费当拍写入的条目。
+- `VAR_CLEARED` — `Com_ProcessRxIPdu` 用 `Com_RxNotices` 暂存元数据路由的回调和
+  Dem 报告。每次接收在过滤前清空本帧各独立信号和组首信号的条目，退出 `RxSignal` 后派发。
+  仅允许条目互不重叠的不同 I-PDU 重入。
 - `CONST` — `Nm_Bus` 返回已启用的 `Nm_CanApi`、`Nm_OsekApi` 表的地址。
   `Det_Init` 复制 `Det_EmptyConfig` 清空钩子。
 

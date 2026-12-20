@@ -4,8 +4,8 @@
 [配置](bsw-configuration.zh-CN.md#元数据) | [路线图](roadmap.zh-CN.md)
 
 普通 I-PDU 的[临时发送 ID](com-explicit-send.zh-CN.md#验收契约)已通过 TRG-16。
-META-01 至 META-14 和 META-16 发送侧覆盖配置、诊断、持久发送和组提交。
-四个接收服务目前只有[内部校验](../bsw/communication/Com/src/Com_MetaData.h)。
+META-01 至 META-24 覆盖配置、诊断、持久发送和[接收](../tests/acceptance/test_com_rx_timeout.c)，
+包括组快照和 CAN FD 回环。
 
 ## 接口
 
@@ -111,7 +111,7 @@ FD 填充后接收动态部分为 11 字节。四字节元数据不计入 `SduLe
 | META-15 | 新帧到达后，刷新前影子数据和 ID 不变。 |
 | META-16 | 数组组收发保留空隙，拒绝影子和成员访问。 |
 | META-17 | 首帧前四种接收接口均读到默认值。 |
-| META-18 | 立即接收回调可读新 ID，返回后可复用输入。 |
+| META-18 | 首个立即回调可读同帧后续字段和 ID，返回后可复用输入。 |
 | META-19 | 延迟接收两帧，回调前发布最后一个 ID。 |
 | META-20 | 短帧、更新位、无效值和过滤不阻止有效帧更新 ID。 |
 | META-21 | 超时、共享组停止和保留式重启均保留 ID，初始化时复位。 |

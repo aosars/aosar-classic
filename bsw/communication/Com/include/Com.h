@@ -218,6 +218,8 @@ void Com_DisableReceptionDM(Com_IpduGroupIdType IpduGroupId);
  * @param[in] RxPduId Com receive I-PDU handle selected by PduR.
  * @param[in] PduInfoPtr Non-null descriptor with a non-null payload of
  *                       SduLength readable bytes, borrowed until return.
+ *                       Configured routes also require four readable
+ *                       CAN_ID_32 bytes at MetaDataPtr in platform order.
  * @note Reentrant only for different RxPduId values. The serial host
  *       does not exercise concurrent calls. IMMEDIATE publishes on arrival.
  *       DEFERRED stages accepted values for Com_MainFunctionRx_Host().
@@ -303,6 +305,82 @@ uint8 Com_ReceiveSignalGroup(Com_SignalGroupIdType SignalGroupId);
 uint8 Com_ReceiveSignalGroupArray(Com_SignalGroupIdType SignalGroupId,
                                   uint8 *SignalGroupArrayPtr);
 #endif /* (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON */
+
+#if (COM_META_DATA_SUPPORT) == STD_ON
+/**
+ * @brief Read a signal and its published or shadow ID together.
+ * @param[in] SignalId Receive handle outside serialized groups.
+ * @param[out] SignalDataPtr Non-null object as for Com_ReceiveSignal().
+ * @param[out] MetaDataPtr Non-null output for four CAN_ID_32 bytes
+ *             in platform order,
+ *             separate from the signal. Both outputs are borrowed until return.
+ * @retval E_OK Copied the value and ID from the same snapshot.
+ * @retval COM_SERVICE_NOT_AVAILABLE Stopped reads still copy both outputs.
+ *         Invalid calls including fixed routes leave both unchanged.
+ * @note Reentrant, nonblocking task or callback read on the serial host.
+ *       Concurrent calls are untested. Development errors halt with DET enabled.
+ * @see SWS_Com_91005, SWS_Com_00888
+ */
+uint8 Com_ReceiveSignalWithMetaData(Com_SignalIdType SignalId,
+                                    void *SignalDataPtr, uint8 *MetaDataPtr);
+
+/**
+ * @brief Read a dynamic signal and its published or shadow ID together.
+ * @param[in] SignalId Dynamic receive handle outside serialized groups.
+ * @param[out] SignalDataPtr Non-null buffer with at least *Length writable bytes.
+ * @param[in,out] Length Non-null byte capacity on entry, actual size on return.
+ * @param[out] MetaDataPtr Non-null output for four CAN_ID_32 bytes
+ *             in platform order.
+ * @retval E_OK Copied the bytes, length and ID from the same snapshot.
+ * @retval E_NOT_OK Insufficient space. Only Length changes, even if stopped.
+ * @retval COM_SERVICE_NOT_AVAILABLE Stopped reads still copy all outputs.
+ *         Invalid calls including fixed routes leave all outputs unchanged.
+ * @note Reentrant, nonblocking task or callback read on the serial host.
+ *       Concurrent calls are untested. Supply disjoint caller storage
+ *       until return. Development errors halt with DET enabled.
+ * @see SWS_Com_91006
+ */
+uint8 Com_ReceiveDynSignalWithMetaData(Com_SignalIdType SignalId,
+                                       void *SignalDataPtr, uint32 *Length,
+                                       uint8 *MetaDataPtr);
+
+/**
+ * @brief Refresh all shadow members and return the captured ID.
+ * @param[in] SignalGroupId Receive group with shadow access.
+ * @param[out] MetaDataPtr Non-null output for four CAN_ID_32 bytes
+ *             in platform order,
+ *             borrowed from the caller until return.
+ * @retval E_OK Updated the shared shadow and copied its ID.
+ * @retval COM_SERVICE_NOT_AVAILABLE Stopped reads still refresh both.
+ *         Invalid calls including fixed routes change neither.
+ * @note Reentrant, nonblocking task or callback read on the serial host.
+ *       Concurrent calls are untested. Development errors halt with DET enabled.
+ * @see SWS_Com_91007
+ */
+uint8 Com_ReceiveSignalGroupWithMetaData(Com_SignalGroupIdType SignalGroupId,
+                                         uint8 *MetaDataPtr);
+
+#if (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON
+/**
+ * @brief Read the complete serialized group and its published ID.
+ * @param[in] SignalGroupId Receive group with array access.
+ * @param[out] SignalGroupArrayPtr Non-null output for ArrayLength bytes,
+ *             including gaps.
+ * @param[out] MetaDataPtr Non-null output for four CAN_ID_32 bytes
+ *             in platform order.
+ * @retval E_OK Copied the array and ID from the same snapshot.
+ * @retval COM_SERVICE_NOT_AVAILABLE Stopped reads still copy both outputs.
+ *         Invalid calls including fixed routes leave both unchanged.
+ * @note Reentrant, nonblocking task or callback read on the serial host.
+ *       Concurrent calls are untested. Supply disjoint caller storage
+ *       until return. Development errors halt with DET enabled.
+ * @see SWS_Com_91008
+ */
+uint8 Com_ReceiveSignalGroupArrayWithMetaData(
+    Com_SignalGroupIdType SignalGroupId, uint8 *SignalGroupArrayPtr,
+    uint8 *MetaDataPtr);
+#endif /* (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON */
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
 
 #if (COM_TX_IPDU_COUNT) > 0u
 /**

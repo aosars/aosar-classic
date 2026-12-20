@@ -24,13 +24,24 @@
 #define AOSAR_HOST_TX_MODES STD_OFF
 #endif /* !defined(AOSAR_HOST_TX_MODES) */
 
+/* The reception fixture also exercises deferred CAN_ID_32 routes. */
+#ifndef AOSAR_TEST_RX_METADATA
+#define AOSAR_TEST_RX_METADATA STD_OFF
+#endif /* !defined(AOSAR_TEST_RX_METADATA) */
+
 /** @brief Select host timing parameters for minimum delay acceptance. */
 #ifndef AOSAR_HOST_TX_MDT
 #define AOSAR_HOST_TX_MDT STD_OFF
 #endif /* !defined(AOSAR_HOST_TX_MDT) */
 
 #if (COM_META_DATA_SUPPORT) == STD_ON
+#if (AOSAR_TEST_RX_METADATA) == STD_ON
+#define COM_RX_METADATA_COUNT          7u
+#define COM_RX_METADATA_DEFERRED_COUNT 4u
+#define COM_RX_METADATA_SHADOW_COUNT   1u
+#else
 #define COM_RX_METADATA_COUNT 2u /**< ExtGroup and ExtWindow. */
+#endif                           /* (AOSAR_TEST_RX_METADATA) == STD_ON */
 #if (AOSAR_HOST_TX_MDT) == STD_ON
 #define COM_TX_METADATA_COUNT 4u /**< Also exercise both Tx group formats. */
 #define COM_TX_METADATA_SHADOW_COUNT 1u /**< FdRecordTx only. */

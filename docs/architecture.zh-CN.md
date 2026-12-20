@@ -48,7 +48,8 @@ N-Times 统计成功确认，含同步确认。开启 Retry 后，下层同步�
 PduR 和 LSduR 原样传递描述符，CanIf 先合成 CAN ID，再校验帧长。
 
 Com 按 I-PDU 一起提交[持久发送元数据](com-metadata.zh-CN.md)和载荷。
-CanIf 应用 CAN ID 掩码。接收元数据交付尚待实现。
+CanIf 对发送 ID 应用掩码，为动态接收路由提供实际邮箱 ID。
+Com 按立即或延迟处理方式发布 ID，并在刷新影子组时同步保存快照。
 两级路由只透传描述符，不保留指针。
 
 ### 网络管理

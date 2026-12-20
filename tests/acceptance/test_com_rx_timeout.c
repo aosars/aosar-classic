@@ -12,6 +12,11 @@
 #include "Com_Config.h"
 #include "Com_RxConfig.h"
 #include "ComStack_Types.h"
+#if (COM_META_DATA_SUPPORT) == STD_ON
+#include "Aosar_HostCan.h"
+#include "CanIf.h"
+#include "Can_GeneralTypes.h"
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
 #include "Dem.h"
 #include "SchM_Com.h"
 #include "Std_Types.h"
@@ -54,6 +59,11 @@ static struct
     uint8 acknowledged_sample; /**< Sample read in the Rx callback. */
     uint8 last_state;          /**< State read on timeout. */
     uint8 last_byte;           /**< Byte read on timeout. */
+#if (COM_META_DATA_SUPPORT) == STD_ON
+    uint8 status_tag;   /**< Last field read by the first field callback. */
+    uint8 status_id[4]; /**< ID read during the immediate callback. */
+    uint8 byte_id[4];   /**< ID read during the deferred callback. */
+#endif                  /* (COM_META_DATA_SUPPORT) == STD_ON */
 } observed;
 
 static uint8 read_byte(Com_SignalIdType id)
@@ -69,6 +79,14 @@ static void receive_ack(CbkHandleIdType handle)
     switch (handle) {
     case 0u:
         ++observed.status_acks;
+#if (COM_META_DATA_SUPPORT) == STD_ON
+        /* The notification belongs to StatusByte, but the later tag
+         * must already be visible with the same frame's ID. */
+        TEST_ASSERT_EQUAL_UINT8(
+            E_OK, Com_ReceiveSignalWithMetaData(ComConf_ComSignal_StatusTag,
+                                                &observed.status_tag,
+                                                observed.status_id));
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
         TEST_ASSERT_EQUAL_HEX8(0x5Au, read_byte(ComConf_ComSignal_StatusByte));
         break;
     case 0x713u:
@@ -80,7 +98,14 @@ static void receive_ack(CbkHandleIdType handle)
         break;
     case 0x712u:
         ++observed.byte_acks;
+#if (COM_META_DATA_SUPPORT) == STD_ON
+        TEST_ASSERT_EQUAL_UINT8(
+            E_OK, Com_ReceiveSignalWithMetaData(ComConf_ComSignal_BatteryByte,
+                                                &observed.acknowledged_byte,
+                                                observed.byte_id));
+#else
         observed.acknowledged_byte = read_byte(ComConf_ComSignal_BatteryByte);
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
         break;
     case 0xFFFFu:
         ++observed.sample_acks;
@@ -212,6 +237,281 @@ static void check_battery(unsigned count)
     TEST_ASSERT_EQUAL_UINT(count, observed.failed);
 }
 
+#if (COM_META_DATA_SUPPORT) == STD_ON
+/* The host stores CAN_ID_32 in little-endian order. Check all four bytes
+ * without relying on alignment or on the production decoder. */
+static void check_id(uint32 expected, const uint8 *item)
+{
+    for (uint32 i = 0u; i < 4u; ++i) {
+        TEST_ASSERT_EQUAL_HEX8((uint8)(expected >> (8u * i)), item[i]);
+    }
+}
+
+static void check_byte_id(Com_SignalIdType signal, uint8 status, uint8 expected,
+                          uint32 canId)
+{
+    uint8 item[4];
+    uint8 value;
+    TEST_ASSERT_EQUAL_UINT8(
+        status, Com_ReceiveSignalWithMetaData(signal, &value, item));
+    TEST_ASSERT_EQUAL_HEX8(expected, value);
+    check_id(canId, item);
+}
+
+/* META-17/18/22/23. Remapped routes must carry the actual mailbox ID
+ * through both routers, including format bits on short FD frames. */
+static void test_immediate_ids(void)
+{
+    uint8 data[4] = { 0x5Au, 0x34u, 0u, 0u };
+    host_can_frame frame = { { 0x122u, 0u, CANIF_CONTROLLER_ID },
+                             HOST_CAN_STANDARD_DATA,
+                             4u,
+                             data,
+                             sizeof(data) };
+    check_byte_id(ComConf_ComSignal_ExtGroupByte, E_OK, 0u, 0x9FFFFF03u);
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    check_id(0x122u, observed.status_id);
+    TEST_ASSERT_EQUAL_HEX8(0x34u, observed.status_tag);
+    frame.format = HOST_CAN_EXTENDED_DATA;
+    frame.mailbox.CanId = 0x1FFFFF05u;
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    frame.format = HOST_CAN_EXTENDED_FD;
+    frame.mailbox.CanId = 0x1FFFFFFAu;
+    frame.dlc = 2u;
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    memset(data, 0, sizeof(data));
+    check_byte_id(ComConf_ComSignal_StatusByte, E_OK, 0x5Au, 0x122u);
+    check_byte_id(ComConf_ComSignal_ExtGroupByte, E_OK, 0x5Au, 0x9FFFFF05u);
+    check_byte_id(ComConf_ComSignal_ExtWindowByte, E_OK, 0x34u, 0xDFFFFFFAu);
+}
+
+/* META-19/20/21. Even an indication with no complete field replaces the
+ * pending ID. A missing required item must not reset the running deadline. */
+static void test_deferred_ids(void)
+{
+    const Com_SignalIdType signal = ComConf_ComSignal_BatteryByte;
+    uint8 data[] = { 0xA5u, 0x3Cu, 0x7Eu };
+    host_can_frame frame = { { 0x778u, 0u, CANIF_CONTROLLER_ID },
+                             HOST_CAN_STANDARD_DATA,
+                             3u,
+                             data,
+                             sizeof(data) };
+    uint8 item[] = { 0x79u, 7u, 0u, 0u };
+    PduInfoType shortPdu = { data, item, 0u };
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    Com_RxIndication(ComConf_ComIPdu_BatteryIPdu, &shortPdu);
+    item[0] = 0u;
+    check_byte_id(signal, E_OK, 0x42u, 0x777u);
+    tick(1u);
+    check_id(0x779u, observed.byte_id);
+    TEST_ASSERT_EQUAL_HEX8(0x7Eu, observed.acknowledged_byte);
+    tick(3u);
+#if (COM_DEV_ERROR_DETECT) == STD_OFF
+    const PduInfoType missing = { data, NULL_PTR, sizeof(data) };
+    Com_RxIndication(ComConf_ComIPdu_BatteryIPdu, &missing);
+#endif /* (COM_DEV_ERROR_DETECT) == STD_OFF */
+    tick(1u);
+    check_battery(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.byte_acks);
+    check_byte_id(signal, E_OK, 0xA5u, 0x779u);
+
+    Com_IpduGroupStart(battery, TRUE);
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    Com_IpduGroupStop(vehicle);
+    tick(1u);
+    check_byte_id(signal, E_OK, 0x7Eu, 0x778u);
+    inject_battery();
+    Com_IpduGroupStop(battery);
+    inject_battery();
+    check_byte_id(signal, COM_SERVICE_NOT_AVAILABLE, 0x7Eu, 0x778u);
+    Com_IpduGroupStart(vehicle, FALSE);
+    tick(1u);
+    check_byte_id(signal, E_OK, 0x7Eu, 0x778u);
+    Com_IpduGroupStop(vehicle);
+    Com_IpduGroupStart(vehicle, TRUE);
+    check_byte_id(signal, E_OK, 0x42u, 0x777u);
+}
+
+/* META-15/17/20/23. A deferred publication changes the live ID, but a
+ * member must keep its shadow ID until either group service refreshes it. */
+static void test_shadow_ids(void)
+{
+    const Com_SignalGroupIdType group = ComConf_ComSignalGroup_FdRecord;
+    const Com_SignalIdType tag = ComConf_ComSignal_FdTag;
+    const Com_SignalIdType sample = ComConf_ComSignal_FdSample;
+    uint8 data[64] = {
+        [0] = 1u, [2] = 0xABu, [49] = 4u, [60] = 0x81u, [61] = 0x80u
+    };
+    host_can_frame frame = { { 0x457u, 0u, CANIF_CONTROLLER_ID },
+                             HOST_CAN_FD,
+                             15u,
+                             data,
+                             sizeof(data) };
+    uint8 item[4];
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_ReceiveSignalGroupWithMetaData(group, item));
+    check_id(0x40000456u, item);
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    tick(1u);
+    check_byte_id(tag, E_OK, 0u, 0x40000456u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignalGroup(group));
+    check_byte_id(tag, E_OK, 0xABu, 0x40000457u);
+
+    data[2] = 0xCDu;
+    data[60] = 0x92u;
+    data[61] = 0u;
+    frame.mailbox.CanId = 0x458u;
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    tick(1u);
+    check_byte_id(sample, E_OK, 0x81u, 0x40000458u);
+    check_byte_id(tag, E_OK, 0xABu, 0x40000457u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_ReceiveSignalGroupWithMetaData(group, item));
+    check_id(0x40000458u, item);
+    check_byte_id(tag, E_OK, 0xCDu, 0x40000458u);
+
+    /* A masked miss, then invalid NOTIFY. Neither updates the sample. */
+    data[61] = 0x80u;
+    data[60] = 0x82u;
+    frame.mailbox.CanId = 0x457u;
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    tick(1u);
+    check_byte_id(sample, E_OK, 0x81u, 0x40000457u);
+    data[60] = 0xFFu;
+    frame.mailbox.CanId = 0x456u;
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.sample_invalid);
+    check_byte_id(sample, E_OK, 0x81u, 0x40000456u);
+    Com_IpduGroupStop(vehicle);
+    Com_IpduGroupStart(vehicle, FALSE);
+    check_byte_id(tag, E_OK, 0xCDu, 0x40000458u);
+    Com_IpduGroupStop(vehicle);
+    Com_IpduGroupStart(vehicle, TRUE);
+    check_byte_id(tag, E_OK, 0u, 0x40000456u);
+}
+
+/* META-16/17. A serialized group includes gaps but has no shadow. */
+static void test_array_ids(void)
+{
+    const Com_SignalGroupIdType group = ComConf_ComSignalGroup_FdPage;
+    uint8 item[4];
+    uint8 out[COM_FD_PAGE_LENGTH];
+    uint8 data[64] = { [1] = 0x80u, [2] = 7u, [14] = 3u, [63] = 1u };
+    const host_can_frame frame = { { 0x425u, 0u, CANIF_CONTROLLER_ID },
+                                   HOST_CAN_FD,
+                                   15u,
+                                   data,
+                                   sizeof(data) };
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignalGroupArrayWithMetaData(group, out, item));
+    check_id(0x40000424u, item);
+    TEST_ASSERT_EQUAL_HEX8(0x12u, out[0]);
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignalGroupArrayWithMetaData(group, out, item));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(&data[2], out, sizeof(out));
+    check_id(0x40000425u, item);
+#if (COM_DEV_ERROR_DETECT) == STD_OFF
+    memset(item, 0x55, sizeof(item));
+    TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
+                            Com_ReceiveSignalGroupWithMetaData(group, item));
+    TEST_ASSERT_EQUAL_UINT8(
+        COM_SERVICE_NOT_AVAILABLE,
+        Com_ReceiveSignalWithMetaData(ComConf_ComSignal_FdPageTag, out, item));
+    TEST_ASSERT_EACH_EQUAL_HEX8(0x55u, item, sizeof(item));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(&data[2], out, sizeof(out));
+#endif /* (COM_DEV_ERROR_DETECT) == STD_OFF */
+}
+
+/* META-17/24. DLC 9 represents the prefix, eight data bytes and three
+ * padding bytes on the wire. Neither guard belongs to the output span. */
+static void test_dynamic_ids(void)
+{
+    const Com_SignalIdType signal = ComConf_ComSignal_FdStream;
+    const uint8 data[] = { 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u };
+    const uint8 address[] = { 0x22u, 4u, 0u, 0x40u };
+    Aosar_HostCanFrameType sent;
+    uint8 out[13];
+    uint8 item[6];
+    uint32 length = 11u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveDynSignalWithMetaData(
+                                      signal, &out[1], &length, &item[1]));
+    TEST_ASSERT_EQUAL_UINT32(1u, length);
+    TEST_ASSERT_EQUAL_HEX8(0xAAu, out[1]);
+    check_id(0x40000423u, &item[1]);
+
+    Com_IpduGroupStart(ComConf_ComIPduGroup_VehicleTx, TRUE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetPduMode(0u, CANIF_ONLINE));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendDynSignalWithMetaData(ComConf_ComSignal_FdStreamTx, data,
+                                            sizeof(data), address));
+    TEST_ASSERT_TRUE(host_comm_tick(Com_MainFunctionTx_Host));
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&sent));
+    TEST_ASSERT_EQUAL_HEX32(0x40000422u, sent.CanId);
+    TEST_ASSERT_EQUAL_UINT8(12u, sent.Length);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(data, &sent.Data[1], sizeof(data));
+    TEST_ASSERT_EACH_EQUAL_HEX8(0u, &sent.Data[9], 3u);
+    const host_can_frame frame = { { sent.CanId & AOSAR_CAN_STANDARD_ID_MAX, 0u,
+                                     CANIF_CONTROLLER_ID },
+                                   HOST_CAN_FD,
+                                   9u,
+                                   sent.Data,
+                                   sent.Length };
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    tick(1u);
+    length = 11u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveDynSignalWithMetaData(
+                                      signal, &out[1], &length, &item[1]));
+    TEST_ASSERT_EQUAL_UINT32(11u, length);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(&sent.Data[1], &out[1], length);
+    check_id(0x40000422u, &item[1]);
+    memset(out, 0xA5, sizeof(out));
+    memset(item, 0x55, sizeof(item));
+    for (uint32 i = 0u; i < 2u; ++i) {
+        if (i != 0u) {
+            Com_IpduGroupStop(vehicle);
+        }
+        length = 10u;
+        TEST_ASSERT_EQUAL_UINT8(
+            E_NOT_OK, Com_ReceiveDynSignalWithMetaData(signal, &out[1], &length,
+                                                       &item[1]));
+        TEST_ASSERT_EQUAL_UINT32(11u, length);
+        TEST_ASSERT_EACH_EQUAL_HEX8(0xA5u, out, sizeof(out));
+        TEST_ASSERT_EACH_EQUAL_HEX8(0x55u, item, sizeof(item));
+    }
+    TEST_ASSERT_EQUAL_UINT8(
+        COM_SERVICE_NOT_AVAILABLE,
+        Com_ReceiveDynSignalWithMetaData(signal, &out[1], &length, &item[1]));
+    TEST_ASSERT_EQUAL_UINT32(11u, length);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(&sent.Data[1], &out[1], length);
+    check_id(0x40000422u, &item[1]);
+    TEST_ASSERT_EQUAL_HEX8(0xA5u, out[0]);
+    TEST_ASSERT_EQUAL_HEX8(0xA5u, out[12]);
+    TEST_ASSERT_EQUAL_HEX8(0x55u, item[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x55u, item[5]);
+}
+
+/* Only the four deferred routes own pending slots. A shadow owner
+ * cannot silently become a fixed-ID route by moving its slot. */
+static void test_rx_metadata_layout(void)
+{
+    Com_RxIPduConfigType ipdus[COM_RX_IPDU_COUNT];
+    memcpy(ipdus, Com_RxIPdus, sizeof(ipdus));
+    TEST_ASSERT_TRUE(Com_ValidateRxMetaData(ipdus));
+    ipdus[ComConf_ComIPdu_FdTailIPdu].DeferredSlot = 1u;
+    TEST_ASSERT_FALSE(Com_ValidateRxMetaData(ipdus));
+    ipdus[ComConf_ComIPdu_FdTailIPdu].DeferredSlot = 2u;
+    ipdus[ComConf_ComIPdu_StatusIPdu].DeferredSlot = 2u;
+    TEST_ASSERT_FALSE(Com_ValidateRxMetaData(ipdus));
+    ipdus[ComConf_ComIPdu_StatusIPdu].DeferredSlot = 0u;
+    ipdus[ComConf_ComIPdu_WheelIPdu].Layout =
+        ipdus[ComConf_ComIPdu_FdTailIPdu].Layout;
+    TEST_ASSERT_FALSE(Com_ValidateRxMetaData(ipdus));
+}
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+
 static void test_mixed_reception(void)
 {
     uint8 data[] = { 0x5Au, 0u, 0u, 0u };
@@ -226,7 +526,7 @@ static void test_mixed_reception(void)
     /* A later short frame supersedes only its complete field. */
     inject_battery();
     data[0] = 6u;
-    const PduInfoType partial = { data, NULL_PTR, 1u };
+    const PduInfoType partial = { data, (uint8[4]){ 0u }, 1u };
     Com_RxIndication(ComConf_ComIPdu_BatteryIPdu, &partial);
     data[0] = 0u;
     TEST_ASSERT_EQUAL_HEX8(0x42u, read_byte(ComConf_ComSignal_BatteryByte));
@@ -333,7 +633,7 @@ static void test_invalid_replacement(void)
 static void test_immediate_filters(void)
 {
     uint8 data[4] = { 0u, 0u, 0x66u, 0x7Bu };
-    const PduInfoType pdu = { data, NULL_PTR, sizeof(data) };
+    const PduInfoType pdu = { data, (uint8[4]){ 0u }, sizeof(data) };
 
     /* Only the low eight bits of Mask and X participate. */
     Com_RxIndication(ComConf_ComIPdu_FdStatusIPdu, &pdu);
@@ -390,7 +690,7 @@ static void test_inactive_filter_parameters(void)
 static void test_boolean_filters(void)
 {
     uint8 data[64] = { 0x5Au, [2] = 0x80u, [58] = 0x02u };
-    PduInfoType pdu = { data, NULL_PTR, 4u };
+    PduInfoType pdu = { data, (uint8[4]){ 0u }, 4u };
     boolean ready = FALSE;
 
     /* Mask and X both reduce to one bit. A miss preserves TRUE. */
@@ -470,7 +770,7 @@ static void test_signal_group_snapshot(void)
     const Com_SignalGroupIdType group = ComConf_ComSignalGroup_FdRecord;
     const PduIdType id = ComConf_ComIPdu_FdTailIPdu;
     uint8 data[64] = { 0x31u, 0x12u, 0xABu, [49] = 4u };
-    PduInfoType pdu = { data, NULL_PTR, sizeof(data) };
+    PduInfoType pdu = { data, (uint8[4]){ 0u }, sizeof(data) };
 
     Com_RxIndication(id, &pdu);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignalGroup(group));
@@ -511,7 +811,7 @@ static void test_signal_group_deadline(void)
     const Com_SignalGroupIdType group = ComConf_ComSignalGroup_FdRecord;
     const PduIdType id = ComConf_ComIPdu_FdTailIPdu;
     uint8 data[64] = { 0x31u, 0x12u, 0xABu, [49] = 4u };
-    const PduInfoType pdu = { data, NULL_PTR, sizeof(data) };
+    const PduInfoType pdu = { data, (uint8[4]){ 0u }, sizeof(data) };
     Com_RxIndication(id, &pdu);
     tick(1u);
     data[0] = 0u;
@@ -535,7 +835,7 @@ static void test_signal_group_array_publication(void)
     const uint8 initial[COM_FD_PAGE_LENGTH] = { 0x12u, 0x34u };
     uint8 out[COM_FD_PAGE_LENGTH];
     uint8 data[64] = { [1] = 0x80u, [2] = 7u, [14] = 3u, [63] = 1u };
-    const PduInfoType pdu = { data, NULL_PTR, sizeof(data) };
+    const PduInfoType pdu = { data, (uint8[4]){ 0u }, sizeof(data) };
     Com_RxIndication(id, &pdu);
     data[14] = 8u;
     data[40] = 0xACu;
@@ -546,7 +846,8 @@ static void test_signal_group_array_publication(void)
     /* The final group member is at byte 63. Supply exactly 63 bytes so
      * the missing member cannot be read from spare input capacity. */
     uint8 shortPage[63] = { [1] = 0x80u, [2] = 7u };
-    const PduInfoType shortPdu = { shortPage, NULL_PTR, sizeof(shortPage) };
+    const PduInfoType shortPdu = { shortPage, (uint8[4]){ 0u },
+                                   sizeof(shortPage) };
     Com_RxIndication(id, &shortPdu);
     /* Neither a filter miss nor a clear update bit may replace the last
      * complete pending image, including the gap at byte 14. */
@@ -591,7 +892,7 @@ static void test_dynamic_reception(void)
     const PduIdType ipdu = ComConf_ComIPdu_FdStreamIPdu;
     uint8 data[65] = { 0x80u, 0xDEu, 0xADu, 0u };
     const uint8 fallback[] = { 0xFFu, 0u, 0xFFu };
-    PduInfoType pdu = { data, NULL_PTR, 4u };
+    PduInfoType pdu = { data, (uint8[4]){ 0u }, 4u };
     uint8 out[4];
     uint32 size = sizeof(out);
 
@@ -673,7 +974,7 @@ static void test_fixed_array_reception(void)
     const uint8 fallback[] = { 0xEEu, 0u, 0u, 0u, 0u, 0u, 0x42u };
     const Com_SignalIdType id = ComConf_ComSignal_FdBlock;
     uint8 out[7];
-    PduInfoType pdu = { data, NULL_PTR, 2u };
+    PduInfoType pdu = { data, (uint8[4]){ 0u }, 2u };
 
     Com_RxIndication(ComConf_ComIPdu_StatusIPdu, &pdu);
     data[1] = 0u;
@@ -682,7 +983,8 @@ static void test_fixed_array_reception(void)
     /* Bytes 50 through 56 form one block. A missing last byte must not
      * consume the first filter occurrence or access a seventh byte. */
     uint8 shortBlock[56] = { [0] = 0x5Au, [50] = 1u };
-    const PduInfoType shortPdu = { shortBlock, NULL_PTR, sizeof(shortBlock) };
+    const PduInfoType shortPdu = { shortBlock, (uint8[4]){ 0u },
+                                   sizeof(shortBlock) };
     Com_RxIndication(ComConf_ComIPdu_FdTailIPdu, &shortPdu);
     tick(1u);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignal(id, out));
@@ -707,7 +1009,7 @@ static void test_fixed_array_reception(void)
 static void test_float_filters(void)
 {
     uint8 data[64] = { [3] = 0x07u, [4] = 0xFFu, [12] = 1u, [39] = 0x04u };
-    const PduInfoType pdu = { data, NULL_PTR, sizeof(data) };
+    const PduInfoType pdu = { data, (uint8[4]){ 0u }, sizeof(data) };
     const PduIdType id = ComConf_ComIPdu_FdTailIPdu;
     uint64 bits = 0u;
 
@@ -799,7 +1101,7 @@ static void test_32_bit_filters(void)
 {
     uint8 data[64] = { [40] = 0xF8u, [41] = 0xFFu, [42] = 0xFFu,
                        [43] = 0xFFu, [44] = 0x07u, [45] = 0x08u };
-    PduInfoType pdu = { data, NULL_PTR, sizeof(data) };
+    PduInfoType pdu = { data, (uint8[4]){ 0u }, sizeof(data) };
     const PduIdType id = ComConf_ComIPdu_FdTailIPdu;
     uint32 ticks = 0u;
     sint32 position = 0;
@@ -840,7 +1142,7 @@ static void test_32_bit_filters(void)
 static void test_64_bit_filters(void)
 {
     uint8 data[64] = { [16] = 0xF8u, [24] = 0x07u, [26] = 0x08u };
-    const PduInfoType pdu = { data, NULL_PTR, sizeof(data) };
+    const PduInfoType pdu = { data, (uint8[4]){ 0u }, sizeof(data) };
     const PduIdType id = ComConf_ComIPdu_FdTailIPdu;
     uint64 timestamp = 0u;
     sint64 balance = 0;
@@ -890,7 +1192,7 @@ static void test_64_bit_filters(void)
 static void test_filtered_battery_fields(void)
 {
     uint8 data[] = { 0xF5u, 0x3Fu, 0x7Eu };
-    const PduInfoType pdu = { data, NULL_PTR, sizeof(data) };
+    const PduInfoType pdu = { data, (uint8[4]){ 0u }, sizeof(data) };
     uint16 voltage = 0u;
 
     /* The 4-bit state includes both limits. The 12-bit voltage excludes
@@ -976,7 +1278,7 @@ static void test_fd_filter_history(void)
 static void test_fd_filter_period(void)
 {
     uint8 data[64] = { 0u };
-    PduInfoType pdu = { data, NULL_PTR, 59u };
+    PduInfoType pdu = { data, (uint8[4]){ 0u }, 59u };
     /* Byte 59 is missing. The first complete occurrence still passes. */
     Com_RxIndication(ComConf_ComIPdu_FdTailIPdu, &pdu);
     pdu.SduLength = sizeof(data);
@@ -1114,7 +1416,7 @@ static void test_partial_indication(void)
 {
     /* DM-06: a short direct delivery reloads the I-PDU but not Voltage data. */
     uint8 data = 6u;
-    const PduInfoType pdu = { &data, NULL_PTR, 1u };
+    const PduInfoType pdu = { &data, (uint8[4]){ 0u }, 1u };
     uint16 value = 0u;
     inject_battery();
     tick(4u);
@@ -1215,7 +1517,7 @@ static void test_update_bit(void)
 
     /* A complete sample without byte 61 counts as updated (SWS_Com_00794). */
     uint8 data[61] = { [60] = 0x55u };
-    const PduInfoType partial = { data, NULL_PTR, sizeof(data) };
+    const PduInfoType partial = { data, (uint8[4]){ 0u }, sizeof(data) };
     tick(2u);
     Com_RxIndication(ComConf_ComIPdu_FdTailIPdu, &partial);
     TEST_ASSERT_EQUAL_HEX8(0u, read_byte(ComConf_ComSignal_FdSample));
@@ -1230,6 +1532,14 @@ static void test_update_bit(void)
 int main(void)
 {
     UNITY_BEGIN();
+#if (COM_META_DATA_SUPPORT) == STD_ON
+    RUN_TEST(test_rx_metadata_layout);
+    RUN_TEST(test_immediate_ids);
+    RUN_TEST(test_deferred_ids);
+    RUN_TEST(test_shadow_ids);
+    RUN_TEST(test_array_ids);
+    RUN_TEST(test_dynamic_ids);
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
     RUN_TEST(test_mixed_reception);
     RUN_TEST(test_invalid_notification);
     RUN_TEST(test_invalid_replacement);

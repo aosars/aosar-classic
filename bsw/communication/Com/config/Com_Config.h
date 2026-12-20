@@ -41,7 +41,7 @@ _Static_assert(((COM_RX_METADATA_COUNT) <= (COM_RX_IPDU_COUNT)) &&
                    ((COM_TX_METADATA_COUNT) <= (COM_TX_IPDU_COUNT)),
                "Invalid Com metadata capacity");
 
-/* The preprocessor sizes Tx storage and selects the Rx owner map.
+/* The preprocessor sizes metadata storage and selects the Rx owner map.
  * A C-only constant must not silently select a zero-capacity path. */
 #if (COM_RX_METADATA_COUNT) > 0
 #define COM_HAS_RX_METADATA 1
@@ -102,6 +102,38 @@ _Static_assert((COM_TX_METADATA_SHADOW_COUNT) == 0,
 #else
 #error "Negative Tx metadata shadow count"
 #endif /* (COM_TX_METADATA_SHADOW_COUNT) > 0 */
+
+/* ECUs without metadata-bearing Rx shadows need neither a map nor RAM. */
+#ifndef COM_RX_METADATA_SHADOW_COUNT
+#define COM_RX_METADATA_SHADOW_COUNT 0u
+#endif /* !defined(COM_RX_METADATA_SHADOW_COUNT) */
+#if (COM_RX_METADATA_SHADOW_COUNT) > 0
+_Static_assert((COM_HAS_RX_METADATA == 1) &&
+                   ((COM_RX_METADATA_SHADOW_COUNT) > 0) &&
+                   ((COM_RX_METADATA_SHADOW_COUNT) <= (COM_RX_SHADOW_COUNT)),
+               "Invalid Rx metadata shadow capacity");
+#elif (COM_RX_METADATA_SHADOW_COUNT) == 0
+_Static_assert((COM_RX_METADATA_SHADOW_COUNT) == 0,
+               "Inconsistent Rx metadata shadow count");
+#else
+#error "Negative Rx metadata shadow count"
+#endif /* (COM_RX_METADATA_SHADOW_COUNT) > 0 */
+
+#ifndef COM_RX_METADATA_DEFERRED_COUNT
+#define COM_RX_METADATA_DEFERRED_COUNT 0u
+#endif /* !defined(COM_RX_METADATA_DEFERRED_COUNT) */
+#if (COM_RX_METADATA_DEFERRED_COUNT) > 0
+_Static_assert((COM_HAS_RX_METADATA == 1) &&
+                   ((COM_RX_METADATA_DEFERRED_COUNT) > 0) &&
+                   ((COM_RX_METADATA_DEFERRED_COUNT) <=
+                    (COM_RX_METADATA_COUNT)),
+               "Invalid deferred Rx metadata capacity");
+#elif (COM_RX_METADATA_DEFERRED_COUNT) == 0
+_Static_assert((COM_RX_METADATA_DEFERRED_COUNT) == 0,
+               "Inconsistent deferred Rx metadata count");
+#else
+#error "Negative deferred Rx metadata count"
+#endif /* (COM_RX_METADATA_DEFERRED_COUNT) > 0 */
 
 #if (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON
 _Static_assert((COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON,
