@@ -59,7 +59,9 @@ directly before each PduR attempt, including [retries (00719)][pull].
 With queued dispatch these are separate calls. Only dispatch edits reach
 PduR. Never accumulate edits or count hook calls as transmissions.
 
-- Freeze ordinary images and explicit overrides before timeout notifications.
+- The host currently freezes ordinary images and explicit overrides before
+  timeout notifications. [PULL-19](com-trigger-transmit.md#acceptance-contract)
+  requires sampling ordinary images later while keeping the override.
   Merge events from those notifications into due retries. For [each retry
   (00773)][retry] sample the latest committed bytes, length and [persistent
   ID (00887)][meta] together just before its own hook. A selected temporary
@@ -99,6 +101,7 @@ bits intact. A stopped I-PDU skips the hook. On success copy the edited
 image, report its length and apply [00578][bits]. On metadata routes
 the host hook sees the committed ID. Leave caller metadata, MDT, queued
 sends and temporary IDs untouched. Test directly at the Com boundary.
+For the proposed nested pull, see [routed pulls](com-trigger-transmit.md).
 
 ## Acceptance contract
 

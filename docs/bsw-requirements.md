@@ -14,7 +14,7 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 919 distinct entries cover 222 service, callback and scheduler definitions
+The 933 distinct entries cover 222 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
 The 113 bindings count each definition once, even with several instances.
@@ -22,18 +22,18 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Com | 340 | 58 | 39 | 282 | 21 | 0 | 32 | 0 | 5 |
-| PduR | 72 | 16 | 4 | 24 | 2 | 0 | 43 | 0 | 3 |
+| Com | 340 | 58 | 39 | 280 | 21 | 2 | 32 | 0 | 5 |
+| PduR | 74 | 16 | 4 | 24 | 2 | 0 | 45 | 0 | 3 |
 | LSduR | 93 | 8 | 4 | 30 | 23 | 0 | 37 | 0 | 3 |
-| CanIf | 152 | 72 | 15 | 75 | 13 | 0 | 58 | 1 | 5 |
+| CanIf | 157 | 72 | 15 | 75 | 13 | 0 | 63 | 1 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 68 | 17 | 17 | 55 | 11 | 0 | 0 | 2 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
-| Shared | 69 | 0 | 0 | 39 | 22 | 0 | 6 | 2 | 0 |
-| Total | 919 | 222 | 113 | 564 | 119 | 0 | 207 | 11 | 18 |
+| Shared | 76 | 0 | 0 | 39 | 22 | 0 | 13 | 2 | 0 |
+| Total | 933 | 222 | 113 | 562 | 119 | 2 | 221 | 11 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -141,7 +141,16 @@ suite verifies immediate and deferred reception notifications.
 standalone and grouped signals. A member [filter](rx-contract.md#signal-filtering)
 miss rejects the whole group.
 [Tx update bits](tx-contract.md#transmit-update-bits) cover three clearing
-events. `Com_TriggerTransmit` is tested directly. Routed pulls remain open.
+events. `Com_TriggerTransmit` is tested directly at the Com boundary.
+[Routed pulls (PULL-01–24)](com-trigger-transmit.md#acceptance-contract)
+remain open. Trace configuration and handles to P09, L07 and I12, driver
+pulls to B17. Joint checks with C08, C10, C12–16 and C18 are pending.
+
+PULL-19 tracks C13 `SWS_Com_00832` and C14 `SWS_Com_00887`.
+The [direct test](../tests/acceptance/test_com_trigger.c)
+`test_persistent_snapshot` demonstrates both differences. A first attempt
+still uses the old length and persistent ID after a timeout notification
+updates both. Recheck both routes once they sample current values at dispatch.
 
 ## PduR
 
@@ -374,6 +383,7 @@ separately. O01 checks rejoining on a peer Alive before any local restart.
 | B14 | H | [SWS_Std_00005][B14] | Standard types |
 | B15 | P | [SWS_Can_00039][B15] | CAN types and modes |
 | B16 | H | [SWS_COMTYPE_00011][B16] | PDU descriptor |
+| B17 | G | [SWS_Can_00504][B17] | CAN driver pulls |
 
 Shared checks include [BSW General][general]. B01 has compile and
 link evidence from the [external consumer][ex] for the exercised interfaces.
@@ -546,4 +556,5 @@ tables. They do not validate object-only reconfiguration.
 [B14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_StandardTypes.pdf#page=14
 [B15]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANDriver.pdf#page=56
 [B16]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CommunicationStackTypes.pdf#page=16
+[B17]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANDriver.pdf#page=87
 [B10]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=42

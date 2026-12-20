@@ -294,6 +294,31 @@ Large Data Path 禁用回调。
 [pull-hook]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=160
 [hook-header]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=146
 
+## 跨模块取数
+
+[取数路由设计](com-trigger-transmit.zh-CN.md)按路径从
+[CanIfTxPduTriggerTransmit][pull-pdu]（默认关闭）派生供数方式，
+同步到 Com 和两级路由。Com 的可选回调槽位独立选择加工函数。共享 HTH 仍允许直接写入。
+
+- 要求 PduR 两侧的模块绑定支持 [PduRTriggertransmit][pull-pdur]，
+  开启 [CanIfTriggerTransmitSupport][pull-if] 和 HTH 的
+  [CanTriggerTransmitEnable][pull-can]。NM 保持直接发送。
+- 校验 [PduR][pull-path] 和 [LSduR][pull-part] 各段均在同一分区、元数据类型一致，
+  最大载荷符合帧格式。若配置 [CanObjectPayloadLength][pull-can]，
+  容量须覆盖[共享 HTH 上的全部 PDU][pull-size]，包括直接发送和 NM。
+- 逐条反查至原 Com 句柄，取数与确认共用 [PduRDestPduHandleId][pull-dest]。
+  本地 Com 发送不使用网关参数 [PduRDestPduDataProvision][pull-gw]。
+
+[pull-pdur]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=115
+[pull-dest]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=128
+[pull-if]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=184
+[pull-pdu]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=193
+[pull-can]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANDriver.pdf#page=127
+[pull-size]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANDriver.pdf#page=128
+[pull-gw]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=127
+[pull-part]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=30
+[pull-path]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=64
+
 ## 发送超时配置
 
 构建前为每个 I-PDU 汇总一组[发送超时监控](tx-contract.zh-CN.md#发送超时监控)参数。

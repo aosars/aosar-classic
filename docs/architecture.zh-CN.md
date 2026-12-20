@@ -57,6 +57,10 @@ Com 按立即或延迟处理方式发布 ID，并在刷新影子组时同步保�
 提交 PduR 前分别调用，仅后者的修改传给 PduR。
 按需取数对私有快照执行独立回调，不改变调度和临时 ID 选择。
 
+计划支持[跨模块取数](com-trigger-transmit.zh-CN.md)。邮箱空闲时，驱动经 CanIf、LSduR
+和 PduR 同步回拉提交快照。CanIf 保持提交时选定的 ID。取数本身不产生确认，
+仍按 CanIf 模式处理确认。
+
 ### 网络管理
 
 [网络管理](network-management.zh-CN.md)使用独立的 LSduR 路由。

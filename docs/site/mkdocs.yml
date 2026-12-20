@@ -59,6 +59,7 @@ plugins:
             Explicit I-PDU send: I-PDU 主动发送
             Com metadata: Com 元数据
             I-PDU callouts: I-PDU Callout
+            Routed pulls: 跨模块取数
             Network management: 网络管理
             Verification: 验证
             Requirements matrix: 需求覆盖矩阵
@@ -91,6 +92,7 @@ nav:
       - Explicit I-PDU send: docs/com-explicit-send.md
       - Com metadata: docs/com-metadata.md
       - I-PDU callouts: docs/com-callouts.md
+      - Routed pulls: docs/com-trigger-transmit.md
       - CanSM: docs/cansm.md
       - Network management: docs/network-management.md
   - Verification:

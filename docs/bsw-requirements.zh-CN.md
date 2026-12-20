@@ -12,24 +12,24 @@ CAN 驱动为模拟实现，尚无 MCU、OS 或并发环境的验证结论。
 
 ## 矩阵读法
 
-919 个独立条目涵盖 222 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
+933 个独立条目涵盖 222 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
 ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。113 个主机绑定按定义去重，
 多个实例只计一次。这些数量不能换算为合规率。未列出的条款仍待评审。
 
 | 模块 | 条目 | 接口定义 | 主机绑定 | H | P | D | G | V | N |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Com | 340 | 58 | 39 | 282 | 21 | 0 | 32 | 0 | 5 |
-| PduR | 72 | 16 | 4 | 24 | 2 | 0 | 43 | 0 | 3 |
+| Com | 340 | 58 | 39 | 280 | 21 | 2 | 32 | 0 | 5 |
+| PduR | 74 | 16 | 4 | 24 | 2 | 0 | 45 | 0 | 3 |
 | LSduR | 93 | 8 | 4 | 30 | 23 | 0 | 37 | 0 | 3 |
-| CanIf | 152 | 72 | 15 | 75 | 13 | 0 | 58 | 1 | 5 |
+| CanIf | 157 | 72 | 15 | 75 | 13 | 0 | 63 | 1 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 68 | 17 | 17 | 55 | 11 | 0 | 0 | 2 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
-| 跨模块 | 69 | 0 | 0 | 39 | 22 | 0 | 6 | 2 | 0 |
-| 合计 | 919 | 222 | 113 | 564 | 119 | 0 | 207 | 11 | 18 |
+| 跨模块 | 76 | 0 | 0 | 39 | 22 | 0 | 13 | 2 | 0 |
+| 合计 | 933 | 222 | 113 | 562 | 119 | 2 | 221 | 11 | 18 |
 
 核查 MISRA C:2025 D3.1 时，按条目查组、实现和测试，反向按源码路径筛选，
 对照契约确认具体行为。变更评审还应覆盖辅助函数和被裁剪的路径。
@@ -119,7 +119,15 @@ CAL-23 核对重试前的跨 I-PDU 写入（00773）。
 `Com_InvalidateSignal` 和[接收无效值处理](rx-contract.zh-CN.md)覆盖独立信号和信号组。
 任一成员[过滤](rx-contract.zh-CN.md#信号过滤)未通过时丢弃整组。
 [发送更新位](tx-contract.zh-CN.md#发送更新位)已验证三种清除时机。
-`Com_TriggerTransmit` 已直接验证，按需取数路由尚待实现。
+`Com_TriggerTransmit` 已在 Com 边界直接验证。
+[跨模块取数（PULL-01～24）](com-trigger-transmit.zh-CN.md#验收契约)尚待实现。
+配置和句柄涉及 P09、L07、I12，驱动取数涉及 B17。
+与 C08、C10、C12～16 和 C18 的联合验收仍待完成。
+
+PULL-19 跟踪 C13 的 `SWS_Com_00832` 和 C14 的 `SWS_Com_00887`。
+[直发测试](../tests/acceptance/test_com_trigger.c)中的 `test_persistent_snapshot`
+验证了现有差异。超时通知已更新动态信号和 ID，首次提交仍使用通知前的长度和持久 ID。
+直发与取数均须在提交前采样最新值，再复核这两项。
 
 ## PduR
 
@@ -325,6 +333,7 @@ O01 验证本地重启前收到对端 Alive 即可重新入环。
 | B14 | H | [SWS_Std_00005][B14] | 标准类型 |
 | B15 | P | [SWS_Can_00039][B15] | CAN 类型与模式 |
 | B16 | H | [SWS_COMTYPE_00011][B16] | PDU 描述符 |
+| B17 | G | [SWS_Can_00504][B17] | CAN 驱动取数 |
 
 [BSW General][general] 用于跨模块检查。B01 的[外部调用方][ex]提供了所用接口的
 编译和链接证据。编译器告警和 [clang-tidy](../.clang-tidy) 仅覆盖部分 MISRA C:2025 要求。
@@ -489,4 +498,5 @@ B09 分别评估预编译表替换、工具配置、链接时和构建后变体�
 [B14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_StandardTypes.pdf#page=14
 [B15]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANDriver.pdf#page=56
 [B16]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CommunicationStackTypes.pdf#page=16
+[B17]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANDriver.pdf#page=87
 [B10]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=42

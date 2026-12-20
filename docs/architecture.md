@@ -75,6 +75,11 @@ eligible packed image before PduR dispatch. Only dispatch edits reach PduR.
 A direct pull uses a separate hook on a private snapshot. It leaves
 the scheduler and temporary ID selection untouched.
 
+The planned [routed pull](com-trigger-transmit.md) lets a free mailbox
+fetch the dispatch image synchronously through CanIf, LSduR and PduR.
+CanIf keeps the ID selected on submission. The pull itself produces no
+confirmation. Existing CanIf mode rules still govern confirmation.
+
 ### Network management
 
 [Network management](network-management.md) uses dedicated LSduR routes.
