@@ -28,6 +28,8 @@
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 
+#include <stddef.h>
+
 /**
  * @brief Signal update policy for DIRECT and the event part of MIXED.
  * @see SWS_Com_00625
@@ -102,6 +104,20 @@ typedef struct
 } Com_TxSignalConfigType;
 
 /**
+ * @brief Describe the common Tx and TriggerTransmit callout signature.
+ * @param[in] PduId Local transmit handle.
+ * @param[in,out] PduInfoPtr Non-null borrowed image. Only its SduLength
+ *                payload bytes may change. Keep pointers and metadata.
+ * @retval TRUE Allow an ordinary transmission.
+ * @retval FALSE Veto an ordinary transmission.
+ * @note TriggerTransmit ignores the result. Both bindings are reserved
+ *       until the corresponding synchronous dispatch is supported.
+ * @see SWS_Com_00346, SWS_Com_00395, ECUC_Com_00387, ECUC_Com_00765
+ */
+typedef boolean (*Com_TxIpduCalloutType)(PduIdType PduId,
+                                         PduInfoType *PduInfoPtr);
+
+/**
  * @brief Transmit I-PDU with precomputed intervals in scheduler ticks.
  * @see ECUC_Com_00181
  */
@@ -117,7 +133,9 @@ typedef struct
     const Com_TxModeConfigType *ModeFalse;   /**< Optional alternate mode. */
 #if (COM_META_DATA_SUPPORT) == STD_ON
     const Com_MetaDataConfigType *MetaData; /**< NULL_PTR for fixed IDs. */
-#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+#endif                             /* (COM_META_DATA_SUPPORT) == STD_ON */
+    Com_TxIpduCalloutType Callout; /**< NULL disables the Tx hook. */
+    Com_TxIpduCalloutType TriggerTransmitCallout; /**< NULL skips pull hook. */
 } Com_TxIPduConfigType;
 
 /**
@@ -284,6 +302,11 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
     boolean filtered = FALSE;
     boolean always = FALSE;
     boolean hasUpdateBits = FALSE;
+
+    /* Never silently bypass a configured veto or pull transformation. */
+    if ((ipdu->Callout != NULL) || (ipdu->TriggerTransmitCallout != NULL)) {
+        return FALSE;
+    }
 
     if ((ipdu->ClearUpdateBit != COM_NO_UPDATE_BITS) &&
         (ipdu->ClearUpdateBit != COM_CLEAR_ON_TRANSMIT) &&

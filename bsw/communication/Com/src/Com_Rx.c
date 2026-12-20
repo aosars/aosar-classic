@@ -36,6 +36,9 @@
 #include "Dem.h"
 #endif /* (COM_RX_TIMEOUT_DEM) == STD_ON */
 
+#if (COM_RX_CALLOUT_COUNT) > 0
+#include <stddef.h>
+#endif /* (COM_RX_CALLOUT_COUNT) > 0 */
 #include <string.h>
 #if ((COM_RX_ACK_CALLBACK_COUNT) > 0u) || ((COM_RX_INV_CALLBACK_COUNT) > 0u)
 #include <stdint.h>
@@ -539,6 +542,14 @@ static void Com_ResetRxId(const Com_RxIPduConfigType *config,
 boolean Com_InitRx(void)
 {
     Com_RxLayoutStateType state = { 0 };
+#if (COM_RX_CALLOUT_COUNT) > 0
+    /* Only the final application links these bindings. */
+    for (uint32 slot = 0u; slot < (COM_RX_CALLOUT_COUNT); ++slot) {
+        if (Com_RxIpduCallouts[slot] == NULL) {
+            return FALSE;
+        }
+    }
+#endif /* (COM_RX_CALLOUT_COUNT) > 0 */
     if ((Com_RxIPduCount != (COM_RX_IPDU_COUNT)) ||
         (Com_RxSignalCount != (COM_RX_SIGNAL_COUNT))) {
         return FALSE;
@@ -869,7 +880,7 @@ static void Com_DispatchRxNotice(Com_SignalIdType id,
 #endif /* COM_RX_HAS_NOTICES */
 
 /**
- * @brief Process an indication after service validation.
+ * @brief Process a validated frame once, including deferred reception.
  * @param[in] rxPduId Valid receive I-PDU index.
  * @param[in] pdu Non-null frame with a non-null payload borrowed for this call.
  */
@@ -879,12 +890,7 @@ static void Com_ProcessRxIPdu(PduIdType rxPduId, const PduInfoType *pdu)
     const boolean deferred = config->SignalProcessing == COM_DEFERRED;
     const Com_IPduConfigType *ipdu = &config->Layout;
 
-#if COM_HAS_RX_METADATA
-    /* Hold RxSignal across the bounded frame only for dynamic IDs. Neither
-     * a reader nor a publishing tick may split the ID from later fields. */
-    const boolean withId = config->MetaData != NULL_PTR;
-#endif /* COM_HAS_RX_METADATA */
-#if ((COM_RX_DM) == STD_ON) || COM_HAS_RX_METADATA
+#if ((COM_RX_DM) == STD_ON) || ((COM_IPDU_GROUP_COUNT) > 0u)
     SchM_Enter_Com_RxSignal();
 #if (COM_IPDU_GROUP_COUNT) > 0u
     if (Com_RxActiveGroups[rxPduId] == 0u) {
@@ -892,9 +898,42 @@ static void Com_ProcessRxIPdu(PduIdType rxPduId, const PduInfoType *pdu)
         return;
     }
 #endif /* (COM_IPDU_GROUP_COUNT) > 0u */
+#if (COM_RX_DM) == STD_ON
+    /* Figure 7.3 places only the shared deadline before the callout
+     * (SWS_Com_00715, SWS_Com_00396). */
+    Com_RxDeadlineType *timer = &Com_RxDeadlines[rxPduId];
+    if (timer->Owners != 0u) {
+        timer->Remaining = timer->Period;
+        timer->Received = TRUE;
+    }
+#endif /* (COM_RX_DM) == STD_ON */
+    SchM_Exit_Com_RxSignal();
+#endif /* Rx deadline monitoring or I-PDU groups */
+
+#if (COM_RX_CALLOUT_COUNT) > 0
+    /* SWS_Com_00700, SWS_Com_00816. The validated slot selects the
+     * application hook before any field or metadata is modified. */
+    if (config->CalloutSlot != 0u) {
+        const Com_RxIpduCalloutType callout =
+            Com_RxIpduCallouts[config->CalloutSlot - 1u];
+        if (!callout(rxPduId, pdu)) {
+            return;
+        }
+    }
+#endif /* (COM_RX_CALLOUT_COUNT) > 0 */
 #if COM_HAS_RX_METADATA
-    /* SWS_Com_00888 applies to the I-PDU even if every field is skipped. */
+    /* After the unlocked hook, check ownership again and commit the
+     * ID and bounded frame together, even if all fields are skipped. */
+    const boolean withId = config->MetaData != NULL_PTR;
     if (withId) {
+        SchM_Enter_Com_RxSignal();
+#if (COM_IPDU_GROUP_COUNT) > 0u
+        if (Com_RxActiveGroups[rxPduId] == 0u) {
+            SchM_Exit_Com_RxSignal();
+            return;
+        }
+#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
+        /* SWS_Com_00888 applies to the complete I-PDU. */
         const uint16 slot = config->MetaData->Slot;
         Com_CanId32Type *dest = &Com_RxIds[slot];
 #if (COM_RX_METADATA_DEFERRED_COUNT) > 0
@@ -908,22 +947,6 @@ static void Com_ProcessRxIPdu(PduIdType rxPduId, const PduInfoType *pdu)
         (void)memcpy(dest->Bytes, pdu->MetaDataPtr, sizeof(dest->Bytes));
     }
 #endif /* COM_HAS_RX_METADATA */
-#if (COM_RX_DM) == STD_ON
-    Com_RxDeadlineType *timer = &Com_RxDeadlines[rxPduId];
-    /* Reload before checking field length, update bits or values
-     * (SWS_Com_00715, SWS_Com_00396). */
-    if (timer->Owners != 0u) {
-        timer->Remaining = timer->Period;
-        timer->Received = TRUE;
-    }
-#endif /* (COM_RX_DM) == STD_ON */
-#if COM_HAS_RX_METADATA
-    if (!withId)
-#endif /* COM_HAS_RX_METADATA */
-    {
-        SchM_Exit_Com_RxSignal();
-    }
-#endif /* Rx deadline monitoring or metadata */
     uint32 offset = 0u;
     while (offset < ipdu->SignalCount) {
         const Com_SignalIdType *members =

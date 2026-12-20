@@ -25,8 +25,10 @@
 #include <stdint.h>
 
 /* Reverse the references so neither I-PDU index is its signal handle. */
-const Com_RxIPduConfigType Com_RxIPdus[] = { { { 2u, 0u, 1u }, COM_IMMEDIATE },
-                                             { { 2u, 1u, 1u }, COM_DEFERRED } };
+const Com_RxIPduConfigType Com_RxIPdus[] = {
+    { .Layout = { 2u, 0u, 1u }, .SignalProcessing = COM_IMMEDIATE },
+    { .Layout = { 2u, 1u, 1u }, .SignalProcessing = COM_DEFERRED }
+};
 const uint32 Com_RxIPduCount = 2u;
 const Com_SignalIdType Com_RxSignalRefs[] = { 1u, 0u };
 const Com_SignalConfigType Com_RxSignalConfigs[] = {
@@ -417,8 +419,11 @@ static void test_64_bit_fields(void)
 
 static void test_invalid_signal_layouts(void)
 {
-    const Com_RxIPduConfigType overlap = { { 2u, 0u, 2u }, COM_IMMEDIATE };
-    const Com_RxIPduConfigType short_ipdu = { { 1u, 0u, 1u }, COM_DEFERRED };
+    const Com_RxIPduConfigType overlap = { .Layout = { 2u, 0u, 2u },
+                                           .SignalProcessing = COM_IMMEDIATE };
+    const Com_RxIPduConfigType short_ipdu = { .Layout = { 1u, 0u, 1u },
+                                              .SignalProcessing =
+                                                  COM_DEFERRED };
     Com_RxLayoutStateType short_layout = { 0 };
     Com_RxLayoutStateType short_frame = { 0 };
     Com_RxLayoutStateType shared = { 0 };
@@ -441,6 +446,28 @@ static boolean valid_tx_ipdu(const Com_TxIPduConfigType *ipdu)
     boolean assigned[COM_TX_SIGNAL_COUNT] = { FALSE };
 
     return Com_ValidateTxIPdu(ipdu, assigned);
+}
+
+/* CAL-02. Only the signature is exercised until Tx dispatch is available. */
+static boolean tx_callout(PduIdType id, PduInfoType *pdu)
+{
+    (void)id;
+    (void)pdu;
+    return TRUE;
+}
+
+static void test_callout_bindings(void)
+{
+    Com_TxIPduConfigType ipdu = Com_TxIPdus[1];
+    TEST_ASSERT_TRUE(valid_tx_ipdu(&ipdu));
+    /* Both fields accept the Tx prototype. No active ECU may silently
+     * ignore either hook while the corresponding path is missing. */
+    ipdu.Callout = &tx_callout;
+    TEST_ASSERT_FALSE(valid_tx_ipdu(&ipdu));
+    ipdu.TriggerTransmitCallout = &tx_callout;
+    TEST_ASSERT_FALSE(valid_tx_ipdu(&ipdu));
+    ipdu.Callout = NULL;
+    TEST_ASSERT_FALSE(valid_tx_ipdu(&ipdu));
 }
 
 static void test_tx_mode_configuration(void)
@@ -659,6 +686,7 @@ int main(void)
     RUN_TEST(test_32_bit_fields);
     RUN_TEST(test_64_bit_fields);
     RUN_TEST(test_invalid_signal_layouts);
+    RUN_TEST(test_callout_bindings);
     RUN_TEST(test_tx_mode_configuration);
     RUN_TEST(test_tx_request_sources);
     RUN_TEST(test_none_only_deadline);

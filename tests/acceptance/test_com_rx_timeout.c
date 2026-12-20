@@ -29,6 +29,42 @@
 #include <stdint.h>
 #include <string.h>
 
+/** @brief Serial test state, zeroed before each case with veto disabled. */
+typedef struct
+{
+    boolean veto;         /**< Reject subsequent frames while TRUE. */
+    boolean locked;       /**< Any call inside an exclusive area. */
+    unsigned calls;       /**< Indications reaching the hook. */
+    PduIdType id;         /**< Last local Com receive handle. */
+    PduLengthType length; /**< Last received length in bytes. */
+    uint8 data[64];       /**< Received bytes up to the CAN FD limit. */
+    uint8 can_id[4];      /**< Last supplied CAN_ID_32 in platform order. */
+} host_rx_observation;
+
+static host_rx_observation host_rx_probe;
+
+static boolean host_rx_callout(PduIdType PduId, const PduInfoType *PduInfoPtr)
+{
+    if (host_schm_status() != HOST_SCHM_IDLE) {
+        host_rx_probe.locked = TRUE;
+    }
+    ++host_rx_probe.calls;
+    host_rx_probe.id = PduId;
+    host_rx_probe.length = PduInfoPtr->SduLength;
+    if ((PduInfoPtr->SduLength > 0u) &&
+        (PduInfoPtr->SduLength <= sizeof(host_rx_probe.data))) {
+        (void)memcpy(host_rx_probe.data, PduInfoPtr->SduDataPtr,
+                     PduInfoPtr->SduLength);
+    }
+    if (PduInfoPtr->MetaDataPtr != NULL_PTR) {
+        (void)memcpy(host_rx_probe.can_id, PduInfoPtr->MetaDataPtr,
+                     sizeof(host_rx_probe.can_id));
+    }
+    return !host_rx_probe.veto;
+}
+
+const Com_RxIpduCalloutType Com_RxIpduCallouts[] = { &host_rx_callout };
+
 static host_can_device device = { CANIF_CONTROLLER_ID, CANIF_HRH_COUNT };
 static const Com_IpduGroupIdType vehicle = ComConf_ComIPduGroup_VehicleRx;
 static const Com_IpduGroupIdType battery = ComConf_ComIPduGroup_BatteryRx;
@@ -185,6 +221,7 @@ void setUp(void)
 {
     memset(&observed, 0, sizeof(observed));
     reject_dem = FALSE;
+    host_rx_probe = (host_rx_observation){ 0 };
     TEST_ASSERT_EQUAL_INT(HOST_COMM_PREPARED,
                           host_comm_prepare(&device, NULL_PTR));
     TEST_ASSERT_TRUE(host_comm_start());
@@ -193,6 +230,7 @@ void setUp(void)
 
 void tearDown(void)
 {
+    TEST_ASSERT_FALSE(host_rx_probe.locked);
     TEST_ASSERT_TRUE(host_comm_teardown());
     TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
     host_schm_reset();
@@ -256,6 +294,72 @@ static void check_byte_id(Com_SignalIdType signal, uint8 status, uint8 expected,
         status, Com_ReceiveSignalWithMetaData(signal, &value, item));
     TEST_ASSERT_EQUAL_HEX8(expected, value);
     check_id(canId, item);
+}
+
+/* CAL-04/05/07. Status uses only four bytes. A vetoed invalid value
+ * must reach the hook with the actual ID and all eight wire bytes. */
+static void test_callout_immediate(void)
+{
+    uint8 data[8] = { 0x5Au, 0x34u, 0u, 0u, 0u, 0u, 0u, 0xB7u };
+    host_can_frame frame = { { 0x122u, 0u, CANIF_CONTROLLER_ID },
+                             HOST_CAN_STANDARD_DATA,
+                             8u,
+                             data,
+                             sizeof(data) };
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    host_rx_probe.veto = TRUE;
+    frame.mailbox.CanId = 0x123u;
+    data[1] = 0x45u;
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    check_byte_id(ComConf_ComSignal_StatusTag, E_OK, 0x34u, 0x122u);
+    data[0] = 0xFFu;
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    TEST_ASSERT_EQUAL_UINT(3u, host_rx_probe.calls);
+    TEST_ASSERT_EQUAL_UINT16(ComConf_ComIPdu_StatusIPdu, host_rx_probe.id);
+    TEST_ASSERT_EQUAL_UINT32(8u, host_rx_probe.length);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(data, host_rx_probe.data, sizeof(data));
+    check_id(0x123u, host_rx_probe.can_id);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.status_acks);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.status_invalid);
+    check_byte_id(ComConf_ComSignal_StatusByte, E_OK, 0x5Au, 0x122u);
+}
+
+/* CAL-06/09. Veto B before publishing A. A third accepted frame misses
+ * every signal filter but still supplies its own I-PDU metadata. */
+static void test_callout_deferred(void)
+{
+    const Com_SignalIdType signal = ComConf_ComSignal_BatteryByte;
+    uint8 data[] = { 0xA5u, 0x3Cu, 0x7Eu };
+    host_can_frame frame = { { 0x778u, 0u, CANIF_CONTROLLER_ID },
+                             HOST_CAN_STANDARD_DATA,
+                             3u,
+                             data,
+                             sizeof(data) };
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    frame.mailbox.CanId = 0x779u;
+    data[2] = 0x11u;
+    host_rx_probe.veto = TRUE;
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    TEST_ASSERT_EQUAL_UINT(2u, host_rx_probe.calls);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.passed);
+    check_byte_id(signal, E_OK, 0x42u, 0x777u);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(2u, host_rx_probe.calls);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.byte_acks);
+    check_id(0x778u, observed.byte_id);
+    check_byte_id(signal, E_OK, 0x7Eu, 0x778u);
+
+    host_rx_probe.veto = FALSE;
+    data[0] = 0xFBu;
+    data[1] = 0x7Fu;
+    data[2] = 0xFEu;
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(3u, host_rx_probe.calls);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.byte_acks);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.state_acks);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.passed);
+    check_byte_id(signal, E_OK, 0x7Eu, 0x779u);
 }
 
 /* META-17/18/22/23. Remapped routes must carry the actual mailbox ID
@@ -357,10 +461,19 @@ static void test_shadow_ids(void)
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignalGroup(group));
     check_byte_id(tag, E_OK, 0xABu, 0x40000457u);
 
+    /* CAL-10. Neither the existing shadow nor a fresh read of the live
+     * group may contain the rejected tag or ID. */
     data[2] = 0xCDu;
+    frame.mailbox.CanId = 0x458u;
+    host_rx_probe.veto = TRUE;
+    TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    tick(1u);
+    check_byte_id(tag, E_OK, 0xABu, 0x40000457u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignalGroup(group));
+    check_byte_id(tag, E_OK, 0xABu, 0x40000457u);
+    host_rx_probe.veto = FALSE;
     data[60] = 0x92u;
     data[61] = 0u;
-    frame.mailbox.CanId = 0x458u;
     TEST_ASSERT_TRUE(host_rx_inject(&frame));
     tick(1u);
     check_byte_id(sample, E_OK, 0x81u, 0x40000458u);
@@ -413,6 +526,18 @@ static void test_array_ids(void)
         E_OK, Com_ReceiveSignalGroupArrayWithMetaData(group, out, item));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(&data[2], out, sizeof(out));
     check_id(0x40000425u, item);
+
+    /* CAL-10. A rejected alternate ID must not replace the array or gaps. */
+    uint8 changed[64] = { [1] = 0x80u, [2] = 8u, [63] = 2u };
+    const PduInfoType rejected = { changed, (uint8[4]){ 0x24u, 4u, 0u, 0x40u },
+                                   sizeof(changed) };
+    host_rx_probe.veto = TRUE;
+    Com_RxIndication(ComConf_ComIPdu_FdPageIPdu, &rejected);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignalGroupArrayWithMetaData(group, out, item));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(&data[2], out, sizeof(out));
+    check_id(0x40000425u, item);
 #if (COM_DEV_ERROR_DETECT) == STD_OFF
     memset(item, 0x55, sizeof(item));
     TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
@@ -460,6 +585,10 @@ static void test_dynamic_ids(void)
                                    sent.Data,
                                    sent.Length };
     TEST_ASSERT_TRUE(host_rx_inject(&frame));
+    TEST_ASSERT_EQUAL_UINT32(12u, host_rx_probe.length);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(sent.Data, host_rx_probe.data, sent.Length);
+    TEST_ASSERT_EQUAL_UINT16(ComConf_ComIPdu_FdStreamIPdu, host_rx_probe.id);
+    check_id(sent.CanId, host_rx_probe.can_id);
     tick(1u);
     length = 11u;
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveDynSignalWithMetaData(
@@ -1282,6 +1411,10 @@ static void test_fd_filter_period(void)
     /* Byte 59 is missing. The first complete occurrence still passes. */
     Com_RxIndication(ComConf_ComIPdu_FdTailIPdu, &pdu);
     pdu.SduLength = sizeof(data);
+    /* CAL-07. A veto must not consume the first ONE_EVERY_N slot. */
+    host_rx_probe.veto = TRUE;
+    Com_RxIndication(ComConf_ComIPdu_FdTailIPdu, &pdu);
+    host_rx_probe.veto = FALSE;
     for (uint8 i = 1u; i <= 5u; ++i) {
         data[59] = i;
         Com_RxIndication(ComConf_ComIPdu_FdTailIPdu, &pdu);
@@ -1496,6 +1629,65 @@ static void test_bus_off(void)
     check_battery(1u);
 }
 
+/* CAL-02. The checker and Com_Init share this range check. Zero skips
+ * filtering even when the application has a binding for another I-PDU. */
+static void test_callout_slot(void)
+{
+    Com_RxIPduConfigType ipdu = Com_RxIPdus[ComConf_ComIPdu_StatusIPdu];
+    Com_RxLayoutStateType valid = { 0 };
+    Com_RxLayoutStateType invalid = { 0 };
+    ipdu.CalloutSlot = 0u;
+    TEST_ASSERT_TRUE(Com_ValidateRxIPdu(&ipdu, 4u, &valid));
+    ipdu.CalloutSlot = (COM_RX_CALLOUT_COUNT) + 1u;
+    TEST_ASSERT_FALSE(Com_ValidateRxIPdu(&ipdu, 4u, &invalid));
+}
+
+/* CAL-03. Invalid services fail before the hook. Stopping the last
+ * owner also blocks a valid indication even when the bus stays online. */
+static void test_callout_admission(void)
+{
+#if (COM_DEV_ERROR_DETECT) == STD_OFF
+    const PduIdType id = ComConf_ComIPdu_BatteryIPdu;
+    uint8 data[3] = { 0u };
+    PduInfoType pdu = { data, NULL_PTR, sizeof(data) };
+    Com_RxIndication(COM_RX_IPDU_COUNT, &pdu);
+    Com_RxIndication(id, NULL_PTR);
+#if (COM_META_DATA_SUPPORT) == STD_ON
+    Com_RxIndication(id, &pdu);
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+    pdu.SduDataPtr = NULL_PTR;
+    Com_RxIndication(id, &pdu);
+#endif /* (COM_DEV_ERROR_DETECT) == STD_OFF */
+    Com_IpduGroupStop(vehicle);
+    inject_battery();
+    TEST_ASSERT_EQUAL_UINT(0u, host_rx_probe.calls);
+    Com_IpduGroupStart(battery, FALSE);
+    inject_battery();
+    TEST_ASSERT_EQUAL_UINT(1u, host_rx_probe.calls);
+}
+
+/* CAL-08. The veto at tick two moves the shared deadline from three
+ * to five. The sample's own update bit must not move its fifth tick. */
+static void test_callout_deadlines(void)
+{
+    inject_fd(0x11u, 0x80u);
+    tick(2u);
+    host_rx_probe.veto = TRUE;
+    inject_fd(0x22u, 0x80u);
+    TEST_ASSERT_EQUAL_UINT(2u, host_rx_probe.calls);
+    TEST_ASSERT_EQUAL_UINT32(64u, host_rx_probe.length);
+    TEST_ASSERT_EQUAL_HEX8(0x22u, host_rx_probe.data[60]);
+    TEST_ASSERT_EQUAL_HEX8(0x12u, host_rx_probe.data[63]);
+    tick(2u);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.tail);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.sample);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.sample_acks);
+    TEST_ASSERT_EQUAL_HEX8(0x11u, read_byte(ComConf_ComSignal_FdSample));
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.tail);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.sample);
+}
+
 static void test_update_bit(void)
 {
     /* DM-12: a cleared update bit refreshes only the shared FD deadline. */
@@ -1534,6 +1726,8 @@ int main(void)
     UNITY_BEGIN();
 #if (COM_META_DATA_SUPPORT) == STD_ON
     RUN_TEST(test_rx_metadata_layout);
+    RUN_TEST(test_callout_immediate);
+    RUN_TEST(test_callout_deferred);
     RUN_TEST(test_immediate_ids);
     RUN_TEST(test_deferred_ids);
     RUN_TEST(test_shadow_ids);
@@ -1569,6 +1763,9 @@ int main(void)
     RUN_TEST(test_enable_and_disable);
     RUN_TEST(test_shared_groups);
     RUN_TEST(test_bus_off);
+    RUN_TEST(test_callout_slot);
+    RUN_TEST(test_callout_admission);
+    RUN_TEST(test_callout_deadlines);
     RUN_TEST(test_update_bit);
     return UNITY_END();
 }

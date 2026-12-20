@@ -271,7 +271,7 @@ MDT 验收表还为 FdData 和 FdPage 使用 FdStream 的掩码，验证影子�
 
 ## I-PDU Callout
 
-计划按 [Com 本地句柄][tx-handle]在只读配置表中绑定[同步回调](com-callouts.zh-CN.md)。
+按 [Com 本地句柄][tx-handle]在只读配置表中绑定[同步回调](com-callouts.zh-CN.md)。
 以下两项均为预编译可选函数名，每个 I-PDU 每项最多一个，缺省跳过。
 
 - [ComIPduCallout（00387）][hook] 按方向绑定 `Com_RxIpduCallout` 或
@@ -279,8 +279,13 @@ MDT 验收表还为 FdData 和 FdPage 使用 FdStream 的掩码，验证影子�
 - [ComIPduTriggerTransmitCallout（00765）][pull-hook] 仅供发送取数，
   使用发送签名，可与普通发送回调并存。
 
-[ComUserCbkHeaderFile（10001）][hook-header] 提供用户声明。
-构建时检查方向、声明和函数指针类型，拒绝缺失的绑定和 Large Data Path 上的回调。
+主机用 `Com.h` 固定声明代替可配置的[回调头文件（10001）][hook-header]。
+`COM_RX_CALLOUT_COUNT` 指定应用回调数量，默认零。启用时，
+`CalloutSlot` 从 1 开始选择 `Com_RxIpduCallouts` 中的函数，零表示跳过。
+原生检查器校验编号，应用链接类型匹配的函数表，`Com_Init` 拒绝空表项。
+
+自定义表使用指定成员初始化并重新编译。调度实现前，发送表中的
+`Callout` 和 `TriggerTransmitCallout` 须留空。Large Data Path 禁用回调。
 
 [hook]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=158
 [pull-hook]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=160

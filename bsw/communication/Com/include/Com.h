@@ -74,6 +74,33 @@ typedef enum
 /** @brief Opaque configuration type for the Com initialization interface. */
 typedef struct Com_ConfigType Com_ConfigType;
 
+/** @brief No Rx hooks unless the ECU specifies an application table. */
+#ifndef COM_RX_CALLOUT_COUNT
+#define COM_RX_CALLOUT_COUNT 0u
+#endif /* !defined(COM_RX_CALLOUT_COUNT) */
+
+#if (COM_RX_CALLOUT_COUNT) > 0
+/**
+ * @brief Filter one received NORMAL I-PDU before unpacking.
+ * @param[in] PduId Local receive handle of a started I-PDU.
+ * @param[in] PduInfoPtr Non-null borrowed descriptor. The full SduLength
+ *            bytes and any configured metadata are read-only until return.
+ * @retval TRUE Process the frame.
+ * @retval FALSE Drop the frame after the shared deadline reset.
+ * @note Runs synchronously outside SchM in the Com_RxIndication caller's
+ *       context. Do not block or retain pointers. The host is serial.
+ *       Shared hooks must tolerate concurrent calls for different handles.
+ *       Only Com_SendSignal, Com_SendSignalGroup, Com_TriggerIPDUSend and
+ *       Com_TriggerIPDUSendWithMetaData may be called. Prevent cycles.
+ * @see SWS_Com_00700, SWS_Com_00816, SWS_Com_00381, ECUC_Com_00387
+ */
+typedef boolean (*Com_RxIpduCalloutType)(PduIdType PduId,
+                                         const PduInfoType *PduInfoPtr);
+
+/** @brief Application-owned Rx hooks in ECU order, all non-null. */
+extern const Com_RxIpduCalloutType Com_RxIpduCallouts[COM_RX_CALLOUT_COUNT];
+#endif /* (COM_RX_CALLOUT_COUNT) > 0 */
+
 #if (COM_RX_ACK_CALLBACK_COUNT) > 0u
 /**
  * @brief Notify the application of a successful signal reception.
@@ -223,11 +250,13 @@ void Com_DisableReceptionDM(Com_IpduGroupIdType IpduGroupId);
  * @note Reentrant only for different RxPduId values. The serial host
  *       does not exercise concurrent calls. IMMEDIATE publishes on arrival.
  *       DEFERRED stages accepted values for Com_MainFunctionRx_Host().
+ *       A configured Rx callout sees the full frame outside SchM. A veto
+ *       refreshes only active I-PDU monitoring and preserves pending data.
  *       Stopped I-PDUs, incomplete signals, cleared update bits and
  *       filter misses preserve previously accepted values.
  * @warning An uninitialized module, invalid handle or null pointer prevents
  *          the update and stops execution if development detection is on.
- * @see SWS_Com_00123
+ * @see SWS_Com_00123, SWS_Com_00700, SWS_Com_00816
  */
 void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
 

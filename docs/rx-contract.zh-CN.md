@@ -75,7 +75,8 @@ DLC 9～15 在[经典 CAN][classic-dlc] 中均为 8 字节，在 [CAN FD][fd-dlc
 `InitialValue`。配置选择或映射无效时，Com 保持未初始化，开启开发检测时报告 `COM_E_INIT_FAILED`（`0x04`）。
 
 默认配置的两个 I-PDU 均未分组，在初始化时启动（[SWS_Com_00840](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=41)）。
-收帧时检查 `SduLength` 和[更新位](com-groups.zh-CN.md#接收超时监控)，跳过不完整或更新位清零的信号。
+共享监控重置后，可选的[接收回调](com-callouts.zh-CN.md)可否决整帧（含 ID）。
+通过后检查 `SduLength` 和[更新位](com-groups.zh-CN.md#接收超时监控)，跳过不完整或更新位清零的信号。
 每个 I-PDU 独立选择[生效时机][processing]。
 
 - `COM_IMMEDIATE` 在 `Com_RxIndication` 内更新信号并调用已配置的 `COM_RX_ACK` 回调。

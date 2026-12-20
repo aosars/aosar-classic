@@ -106,7 +106,9 @@ An invalid selection or mapping leaves Com uninitialized and reports
 
 Both default I-PDUs are ungrouped and start at initialization
 ([SWS_Com_00840](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=41)).
-Check `SduLength` and the [update bit](com-groups.md#reception-deadlines)
+After shared deadline reset, an optional [Rx callout](com-callouts.md)
+may veto the entire frame, including its ID. For admitted frames,
+check `SduLength` and the [update bit](com-groups.md#reception-deadlines)
 on arrival. Skip incomplete fields and fields with a cleared update bit.
 Each I-PDU selects [when to publish][processing].
 

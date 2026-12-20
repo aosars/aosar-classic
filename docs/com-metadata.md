@@ -73,7 +73,9 @@ length checks. LSduR and PduR borrow the descriptor synchronously.
 Com copies metadata before returning. Reject a missing required item before
 changing data, notifications or timers.
 
-[SWS_Com_00888][meta] stores metadata per received I-PDU. The host publishes
+An [Rx callout](com-callouts.md) veto preserves both pending and published
+IDs. For admitted frames, [SWS_Com_00888][meta] stores metadata per I-PDU.
+The host publishes
 it with [IMMEDIATE or DEFERRED data](rx-contract.md) under `RxSignal`,
 before notifications. DEFERRED keeps the latest accepted ID separately
 until the next Rx tick, even if no signal passes filtering.

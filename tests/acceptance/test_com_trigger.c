@@ -23,11 +23,30 @@
 #include "host_schm.h"
 #include "unity.h"
 
+#if (COM_RX_CALLOUT_COUNT) > 0
+#include <stdio.h>
+#endif /* (COM_RX_CALLOUT_COUNT) > 0 */
+
 #if defined(TEST_DEV_ERROR_DETECT) && ((COM_META_DATA_SUPPORT) == STD_ON)
 #include "Det.h"
 #include "com_fixture.h"
 #include <string.h>
 #endif /* DET with metadata support */
+
+#if (COM_RX_CALLOUT_COUNT) > 0
+/* CAL-03. The rx-missing stop test requires empty stderr. Flush before
+ * Det terminates the process so a premature hook cannot pass unnoticed. */
+static boolean unexpected_rx(PduIdType id, const PduInfoType *pdu)
+{
+    (void)id;
+    (void)pdu;
+    (void)fputs("Unexpected Rx callout", stderr);
+    (void)fflush(stderr);
+    return FALSE;
+}
+
+const Com_RxIpduCalloutType Com_RxIpduCallouts[] = { &unexpected_rx };
+#endif /* (COM_RX_CALLOUT_COUNT) > 0 */
 
 static const Com_IpduGroupIdType vehicle = ComConf_ComIPduGroup_VehicleTx;
 static const PduIdType command = ComConf_ComIPdu_Command;

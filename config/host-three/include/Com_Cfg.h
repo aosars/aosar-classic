@@ -29,6 +29,18 @@
 #define AOSAR_TEST_RX_METADATA STD_OFF
 #endif /* !defined(AOSAR_TEST_RX_METADATA) */
 
+/** @brief The reception fixture shares one application hook. */
+#ifndef AOSAR_TEST_RX_CALLOUT
+#define AOSAR_TEST_RX_CALLOUT STD_OFF
+#endif /* !defined(AOSAR_TEST_RX_CALLOUT) */
+#if (AOSAR_TEST_RX_CALLOUT) == STD_ON
+#define COM_RX_CALLOUT_COUNT 1u
+#elif (AOSAR_TEST_RX_CALLOUT) == STD_OFF
+#define COM_RX_CALLOUT_COUNT 0u
+#else
+#error "Invalid AOSAR_TEST_RX_CALLOUT"
+#endif /* (AOSAR_TEST_RX_CALLOUT) == STD_ON */
+
 /** @brief Select host timing parameters for minimum delay acceptance. */
 #ifndef AOSAR_HOST_TX_MDT
 #define AOSAR_HOST_TX_MDT STD_OFF
