@@ -80,6 +80,11 @@ fetch the dispatch image synchronously through CanIf, LSduR and PduR.
 CanIf keeps the ID selected on submission. The pull itself produces no
 confirmation. Existing CanIf mode rules still govern confirmation.
 
+For [buffered TP](com-tp.md) (planned), Com owns the complete I-PDU.
+PduR connects Com to CanTp. CanTp segments and reassembles messages and
+exchanges data and flow control frames via LSduR and CanIf. Frame results
+return to CanTp. Com sees one final result per accepted transfer.
+
 ### Network management
 
 [Network management](network-management.md) uses dedicated LSduR routes.

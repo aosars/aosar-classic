@@ -12,14 +12,15 @@ CAN 驱动为模拟实现，尚无 MCU、OS 或并发环境的验证结论。
 
 ## 矩阵读法
 
-937 个独立条目涵盖 222 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
+1007 个独立条目涵盖 222 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
 ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。116 个主机绑定按定义去重，
 多个实例只计一次。这些数量不能换算为合规率。未列出的条款仍待评审。
 
 | 模块 | 条目 | 接口定义 | 主机绑定 | H | P | D | G | V | N |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Com | 340 | 58 | 39 | 282 | 21 | 0 | 32 | 0 | 5 |
-| PduR | 74 | 16 | 5 | 29 | 2 | 0 | 40 | 0 | 3 |
+| Com | 359 | 58 | 39 | 282 | 21 | 0 | 51 | 0 | 5 |
+| PduR | 85 | 16 | 5 | 29 | 2 | 0 | 51 | 0 | 3 |
+| CanTp | 37 | 0 | 0 | 0 | 0 | 0 | 37 | 0 | 0 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
 | CanIf | 157 | 72 | 16 | 81 | 13 | 0 | 57 | 1 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
@@ -28,8 +29,8 @@ ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调�
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
-| 跨模块 | 80 | 0 | 0 | 50 | 22 | 0 | 6 | 2 | 0 |
-| 合计 | 937 | 222 | 116 | 590 | 119 | 0 | 199 | 11 | 18 |
+| 跨模块 | 83 | 0 | 0 | 50 | 22 | 0 | 9 | 2 | 0 |
+| 合计 | 1007 | 222 | 116 | 590 | 119 | 0 | 269 | 11 | 18 |
 
 核查 MISRA C:2025 D3.1 时，按条目查组、实现和测试，反向按源码路径筛选，
 对照契约确认具体行为。变更评审还应覆盖辅助函数和被裁剪的路径。
@@ -76,6 +77,7 @@ Windows 和 Linux 的调试、Det、`host-three`、发布测试及外部 C99 调
 | C18 | P | [SWS_Com_91016][C18] | 其他通知与调用点 |
 | C19 | P | [SWS_Com_91014][C19] | 服务错误与诊断 |
 | C20 | H | [SWS_Com_91001][C20] | I-PDU 组 |
+| C21 | G | [SWS_Com_00662][C21] | 缓冲式 TP 会话 |
 
 DM-01 把 C10（`SWS_Com_00333`）与 C06 的接收计时关联起来。
 GRP-06 检查 C20（`SWS_Com_00334`）中停组后的缓冲写入。
@@ -128,6 +130,14 @@ CAL-23 核对首次提交（主机约定）和重试（00773）前的跨 I-PDU �
 （C13 `SWS_Com_00832`）和持久 ID（C14 `SWS_Com_00887`）后的直发行为，
 覆盖有无临时 ID 两种情况。PULL-19 另验证同步回拉及回调内提交信号组。
 
+[TP 验收计划](com-tp.zh-CN.md#验收契约)尚无运行证据。普通收发结果不能证明 TP 行为。
+
+- TP-01～04 关联 B18、C13、C21 和 P08，TP-03 核对定长配置（CONSTR_00754）。
+- TP-05～16 关联 C05～06、C13～16、C18 和 C21。TP-10 核对 00574、00575、00794，
+  TP-14 核对 00301、00882、00883。
+- TP-17～32 关联 C07～16、C18、C20～21 和 P09。TP-30、31 启用取消时复核 C11 的
+  00708、P09 的 00710、00722、00700 和 T01 的 00255、00256。
+
 ## PduR
 
 | 组 | 状态 | 代表条款 | 评审范围 |
@@ -155,6 +165,17 @@ P12 各头文件通过 `Aosar_Version.h` 提供软件和规范版本。
 
 先验证请求在途时禁用、重新启用路由组的行为，再扩展多目的路由。
 传输协议还需单独验证缓冲区归属、分段复制、中止和最终通知。直接转发测试未覆盖这些路径。
+
+## CanTp
+
+| 组 | 状态 | 代表条款 | 评审范围 |
+| --- | --- | --- | --- |
+| T01 | G | [SWS_CanTp_00086][T01] | Com 传输层绑定 |
+
+[TP-33～36](com-tp.zh-CN.md#验收契约)联合验证 P08、T01 和 LSduR 帧路由。
+TP-33 的首帧处理（00124、00337、00084）与 TP-07 的 Com 重复申请分开验证。
+TP-36 核对地址方向（00332～00336）和 BUSY 后恢复或超时（00184、00089、00280）。
+T01 仅选取会话、地址和帧处理条款，尚未清点 CanTp 接口。
 
 ## LSduR
 
@@ -333,6 +354,7 @@ O01 验证本地重启前收到对端 Alive 即可重新入环。
 | B15 | P | [SWS_Can_00039][B15] | CAN 类型与模式 |
 | B16 | H | [SWS_COMTYPE_00011][B16] | PDU 描述符 |
 | B17 | H | [SWS_Can_00504][B17] | CAN 驱动取数 |
+| B18 | G | [SWS_COMTYPE_00012][B18] | TP 缓冲区类型 |
 
 [BSW General][general] 用于跨模块检查。B01 的[外部调用方][ex]提供了所用接口的
 编译和链接证据。编译器告警和 [clang-tidy](../.clang-tidy) 仅覆盖部分 MISRA C:2025 要求。
@@ -404,6 +426,9 @@ B09 分别评估预编译表替换、工具配置、链接时和构建后变体�
 [C18]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=120
 [C19]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=75
 [C20]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=88
+[C21]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=59
+[T01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=32
+[B18]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CommunicationStackTypes.pdf#page=17
 [P01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=74
 [P02]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=79
 [P03]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=77

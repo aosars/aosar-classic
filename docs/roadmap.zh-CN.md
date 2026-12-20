@@ -66,7 +66,11 @@ RET-01 至 RET-06 及 INT-01 至 INT-05 补充 TX-01 至 TX-10 基线。
 （CAL-01～24）。
 
 [跨模块取数](com-trigger-transmit.zh-CN.md#验收契约)已贯通 CanIf、LSduR、PduR 和 Com，
-覆盖经典 CAN 与 CAN FD 混合路由（PULL-01～24）。TP 和 Large Data Path 后续单独验收。
+覆盖经典 CAN 与 CAN FD 混合路由（PULL-01～24）。
+
+下一阶段分步验收[缓冲式 TP](com-tp.zh-CN.md#验收契约)。先补齐类型和配置，再用 TP 替身
+验证 Com 接收、发送及 PduR 单播（TP-01～32）。经 LSduR 接入 CanTp，覆盖经典 CAN 和
+CAN FD（TP-33～36），先验证固定寻址，再验证通用连接。Large Data Path 和 TP 网关另行推进。
 
 ## 配置自动化
 
@@ -80,7 +84,7 @@ RET-01 至 RET-06 及 INT-01 至 INT-05 补充 TX-01 至 TX-10 基线。
   在不连接 Linux 主机或调制解调器的情况下验证独立启动。验证双路经典 CAN 收发，以及载荷为
   64 字节的 CAN FD 帧收发。检查发送确认、Bus-off 恢复、ABI、资源占用、ISR 与任务竞争、
   队列压力和时延。
-- **v0.4 诊断**　用 CanTp 和 Dcm 验证选定 UDS 服务的单帧、多帧、流控、超时、异常序号与否定响应。
+- **v0.4 诊断**　接入 Dcm，复用 CanTp 验证选定 UDS 服务的单帧、多帧、流控、超时、异常序号与否定响应。
 - **v0.5 存储**　贯通 NvM、MemIf、Fee 和目标存储接口，验证重启读回、中断写入、损坏恢复和磨损假设。
 - **v0.6 状态管理**　由 EcuM、BswM、ComM 和 CanSM 接管启动、模式、关闭、复位和失败恢复，逐项核对状态转换。
 - **v0.7 网络管理**　在 CanNm 和直接 OSEK NM 主机验收基础上，

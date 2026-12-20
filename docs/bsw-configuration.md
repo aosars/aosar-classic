@@ -395,6 +395,30 @@ Direct-only tables leave `TriggerTransmit` false and omit pull maps.
 [pull-part]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=30
 [pull-path]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=64
 
+## Buffered TP
+
+Planned [TP routes](com-tp.md) select [ComIPduType][tp-type] TP with
+`ComIPduLargeData` false and [KeepLocalPduBuffer][tp-copy] false.
+Neither length nor UINT8_DYN selects the interface. Keep existing NORMAL
+routes. Exclude pull hooks and TRIGGER_TRANSMIT clearing on TP. Reject
+update bits with repetitions in DIRECT or MIXED (CONSTR_00310).
+
+- Allocate disjoint static slices by configured SDU maximum only for TP.
+  Check sums, bit positions, group spans and offsets before narrowing.
+  Allow at most one dynamic tail. When present it starts on a byte
+  boundary after all other fields and update bits.
+- Validate the Com–PduR–CanTp SDU separately from each CanTp–LSduR–CanIf
+  frame. Check direction, return IDs, address format, frame capacity and
+  reverse flow control for physical multi-frame transfers. Functional
+  addressing allows SF only. Do not equate route counts across CanTp.
+- Match metadata item types, order and size at each hop. CanTp translates
+  addresses. For generic N-SDUs, Normal uses none, Extended uses N_TA
+  and Mixed 11 uses N_AE. Normal Fixed uses N_SA and N_TA. Mixed 29 adds
+  N_AE. A CAN_ID_32 frame binding alone cannot supply this SDU contract.
+
+[tp-type]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=161
+[tp-copy]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=207
+
 ## Transmit deadline configuration
 
 For [transmit monitoring](tx-contract.md#transmit-deadline-monitoring),
