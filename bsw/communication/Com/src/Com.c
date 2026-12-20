@@ -210,19 +210,20 @@ Com_SignalValueType Com_UnpackSignal(const Com_SignalConfigType *signal,
 }
 
 #if ((COM_TX_IPDU_COUNT) > 0u) || ((COM_RX_SIGNAL_GROUP_COUNT) > 0u)
-void Com_WriteField(Com_ImageType *image, const Com_SignalConfigType *signal,
-                    Com_SignalValueType scalar, Com_ArrayValueType array)
+void Com_WritePackedField(uint8 *data, PduLengthType *length,
+                          const Com_SignalConfigType *signal,
+                          Com_SignalValueType scalar, Com_ArrayValueType array)
 {
     if (signal->Array == NULL_PTR) {
-        Com_PackSignal(signal, scalar, image->Data);
+        Com_PackSignal(signal, scalar, data);
     } else {
         const uint32 start = Com_StartByte(signal);
         uint32 size = signal->Array->Length;
         if (signal->Type == COM_UINT8_DYN) {
             size = array.Length;
-            image->Length = start + size;
+            *length = start + size;
         }
-        Com_CopyArray(&image->Data[start], array.Data, size);
+        Com_CopyArray(&data[start], array.Data, size);
     }
 }
 #endif /* ((COM_TX_IPDU_COUNT) > 0u) || ((COM_RX_SIGNAL_GROUP_COUNT) > 0u) */

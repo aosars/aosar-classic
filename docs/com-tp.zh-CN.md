@@ -4,7 +4,7 @@
 [配置](bsw-configuration.zh-CN.md#缓冲式-tp) |
 [需求覆盖](bsw-requirements.zh-CN.md#com)
 
-依据 AUTOSAR CP R26-11。已实现公共类型和 Com 布局校验，以下运行行为待实现。
+依据 AUTOSAR CP R26-11。Com 已通过对端替身验证分段接收。TP 发送、PduR 路由和 CanTp 待实现。
 缓冲式 TP I-PDU 即使只需单帧（SF），也走
 [TP 回调][api]。TP 和 NORMAL 共用 `PduR_ComTransmit`，仅 NORMAL 支持
 [按需取数](com-trigger-transmit.zh-CN.md)。
@@ -81,7 +81,8 @@ Com 忽略取消返回值，继续处理超时。
 
 ## 验收契约
 
-以下均为计划中的主机验收。TP-01～32 使用 TP 对端替身，TP-33～36 使用 CanTp 和模拟 CAN。
+[Com 接收测试](../tests/unit/Com/test_com_tp.c)通过 TP 替身验证 TP-05～16。
+TP-32 之前沿用替身，TP-33～36 使用 CanTp 和模拟 CAN。
 覆盖 DET 开关两侧，核对错误报告、返回值、拒绝时输出不变及后续恢复。
 帧长用例采用物理通信和普通寻址。TP-29 将固定信号的更新位置于首段之后。
 

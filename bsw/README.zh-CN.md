@@ -82,7 +82,7 @@ R8.9 偏差限于以下十个私有对象。[SWS_MemMap_00018][scope] 要求支�
 - `VAR_CLEARED` — `CanSM_Init` 将 `CanSM_Controllers` 分片交给各网络处理后续事件。
   Com 串行调度复用 `Com_RxAckCounts`、`Com_RxInvalidCounts`、`Com_RxExpiredIds`、
   `Com_TxBatch` 和 `Com_TxExpired`，仅消费当拍写入的条目。
-- `VAR_CLEARED` — `Com_ProcessRxIPdu` 用 `Com_RxNotices` 暂存元数据路由的回调和
+- `VAR_CLEARED` — `Com_PublishRxIPdu` 用 `Com_RxNotices` 暂存 TP 或元数据路由的回调和
   Dem 报告。每次接收在过滤前清空本帧各独立信号和组首信号的条目，退出 `RxSignal` 后派发。
   仅允许条目互不重叠的不同 I-PDU 重入。
 - `CONST` — `Nm_Bus` 返回已启用的 `Nm_CanApi`、`Nm_OsekApi` 表的地址。
@@ -131,7 +131,7 @@ R20.1 偏差仅适用于按 [SWS_MemMap_00003][mapping] 在段边界重复包含
 - **R2.3** — 两套主机的 `ComStack_Types.h` 均公开 [B18](../docs/bsw-requirements.zh-CN.md#跨模块要求)
   的 `BufReq_ReturnType`、`TpDataStateType` 和 `RetryInfoType`。为保持 C99 接口稳定，
   不用主机开关隐藏这些名称，因此未启用 TP 时也可见。`tests/foundation_types.c`
-  只验证编码和布局，绑定 TP 回调时按 ECU 复核实际使用方。
+  只验证编码和布局，按 ECU 复核实际使用方。TP 接收测试配置已使用 `BufReq_ReturnType`。
 - **R8.7、D4.8** — 标量打包采用内部链接，过滤状态仅对求值和管理状态的单元
   可见。部分单元只在原型中见到 `Can_HwType`、`Can_PduType`、
   `Det_ConfigType` 或 `Nm_ConfigType`。保留这项共享头依赖，改为不透明类型

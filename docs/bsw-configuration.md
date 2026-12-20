@@ -401,8 +401,15 @@ Rebuild Com tables for 32-bit signal and update bit positions and group spans.
 Use designated initializers for Rx entries. `SignalProcessing` now comes last.
 Set `Layout.Type` to `COM_NORMAL` (default) or `COM_TP` ([ComIPduType][tp-type]).
 The layout check packs TP maxima in table order against separate Rx and Tx
-budgets. Until the [TP callbacks](com-tp.md) are connected, both hosts
-use a zero TP budget at build and startup, rejecting even short TP entries.
+budgets. Both CAN hosts retain a zero TP budget. The [test ECU](../tests/unit/Com/tp/Com_Cfg.h)
+enables [Com reception](com-tp.md) without a CanTp route.
+
+Set `COM_RX_TP_COUNT` to the number of TP entries (default zero). Number
+`TpSlot` from one in handle order. NORMAL entries use zero. Size
+`COM_RX_TP_BYTES` for the sum of maxima and `COM_RX_TP_MAX_LENGTH` for
+the largest SDU. With Rx metadata, set `TpAddressLength` to the number
+of address bytes (1–3) or zero without TP addressing. Only those leading
+bytes of the default value and of the caller's metadata are used.
 
 Buffered TP requires `ComIPduLargeData` and [KeepLocalPduBuffer][tp-copy]
 both disabled.

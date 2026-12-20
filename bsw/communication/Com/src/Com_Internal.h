@@ -163,13 +163,6 @@ Com_SignalValueType Com_UnpackSignal(const Com_SignalConfigType *signal,
                                      const uint8 *data);
 
 #if ((COM_TX_IPDU_COUNT) > 0u) || ((COM_RX_SIGNAL_GROUP_COUNT) > 0u)
-/** @brief One packed I-PDU or group shadow in wire layout. */
-typedef struct
-{
-    uint8 Data[COM_MAX_IPDU_LENGTH]; /**< Packed bytes in wire order. */
-    PduLengthType Length;            /**< Current payload size in bytes. */
-} Com_ImageType;
-
 /**
  * @brief Replace one validated scalar field without disturbing its neighbors.
  * @param[in] signal Validated signal within the I-PDU.
@@ -202,17 +195,42 @@ static inline void Com_PackSignal(const Com_SignalConfigType *signal,
 
 /**
  * @brief Pack one field, changing the image length only for a dynamic tail.
+ * @param[in,out] data Caller-owned writable image covering the validated field.
+ * @param[in,out] length Non-null byte count borrowed with data for this call.
+ * @param[in] signal Non-null, validated field within the image.
+ * @param[in] scalar Scalar bits, ignored for arrays.
+ * @param[in] array Disjoint bytes for the fixed width or actual dynamic
+ *                  length. Omitted values use zero fill. Ignored for scalars.
+ */
+void Com_WritePackedField(uint8 *data, PduLengthType *length,
+                          const Com_SignalConfigType *signal,
+                          Com_SignalValueType scalar, Com_ArrayValueType array);
+#endif /* ((COM_TX_IPDU_COUNT) > 0u) || ((COM_RX_SIGNAL_GROUP_COUNT) > 0u) */
+
+#if (COM_TX_IPDU_COUNT) > 0u
+/** @brief One packed I-PDU or group shadow in wire layout. */
+typedef struct
+{
+    uint8 Data[COM_MAX_IPDU_LENGTH]; /**< Packed bytes in wire order. */
+    PduLengthType Length;            /**< Current payload size in bytes. */
+} Com_ImageType;
+
+/**
+ * @brief Pack one field, changing the image length only for a dynamic tail.
  * @param[in,out] image Non-null I-PDU or shadow owned by the caller.
  * @param[in] signal Non-null, validated field within the image.
  * @param[in] scalar Scalar bits, ignored for arrays.
  * @param[in] array Disjoint bytes for the fixed width or actual dynamic
  *                  length. Omitted values use zero fill. Ignored for scalars.
  */
-void Com_WriteField(Com_ImageType *image, const Com_SignalConfigType *signal,
-                    Com_SignalValueType scalar, Com_ArrayValueType array);
-#endif /* ((COM_TX_IPDU_COUNT) > 0u) || ((COM_RX_SIGNAL_GROUP_COUNT) > 0u) */
+static inline void Com_WriteField(Com_ImageType *image,
+                                  const Com_SignalConfigType *signal,
+                                  Com_SignalValueType scalar,
+                                  Com_ArrayValueType array)
+{
+    Com_WritePackedField(image->Data, &image->Length, signal, scalar, array);
+}
 
-#if (COM_TX_IPDU_COUNT) > 0u
 /** @brief Sources that can share one transmission of the same I-PDU. */
 typedef uint8 Com_TxRequestType;
 #define COM_TX_REQUEST_NONE       0x00u

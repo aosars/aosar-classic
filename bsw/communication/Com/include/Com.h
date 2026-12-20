@@ -74,6 +74,11 @@ typedef enum
 /** @brief Opaque configuration type for the Com initialization interface. */
 typedef struct Com_ConfigType Com_ConfigType;
 
+/** @brief A zero count omits TP receive services and storage. */
+#ifndef COM_RX_TP_COUNT
+#define COM_RX_TP_COUNT 0u
+#endif /* !defined(COM_RX_TP_COUNT) */
+
 /** @brief No Rx hooks unless the ECU specifies an application table. */
 #ifndef COM_RX_CALLOUT_COUNT
 #define COM_RX_CALLOUT_COUNT 0u
@@ -81,13 +86,14 @@ typedef struct Com_ConfigType Com_ConfigType;
 
 #if (COM_RX_CALLOUT_COUNT) > 0
 /**
- * @brief Filter one received NORMAL I-PDU before unpacking.
+ * @brief Filter one complete frame or TP SDU before unpacking.
  * @param[in] PduId Local receive handle of a started I-PDU.
  * @param[in] PduInfoPtr Non-null borrowed descriptor. The full SduLength
  *            bytes and any configured metadata are read-only until return.
  * @retval TRUE Process the frame.
- * @retval FALSE Drop the frame after the shared deadline reset.
- * @note Runs synchronously outside SchM in the Com_RxIndication caller's
+ * @retval FALSE Drop a frame or apply TP invalid actions after the shared
+ *               deadline reset.
+ * @note Runs synchronously outside SchM in the receive indication caller's
  *       context. Do not block or retain pointers. The host is serial.
  *       Shared hooks must tolerate concurrent calls for different handles.
  *       Only Com_SendSignal, Com_SendSignalGroup, Com_TriggerIPDUSend and
@@ -260,6 +266,60 @@ void Com_DisableReceptionDM(Com_IpduGroupIdType IpduGroupId);
  */
 void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
 
+#if (COM_RX_TP_COUNT) > 0
+/**
+ * @brief Reserve one buffered TP reception without consuming the preview.
+ * @param[in] id Com receive handle configured for TP.
+ * @param[in] info Caller-owned preview borrowed until return. May be NULL_PTR
+ * if neither data nor addressing is supplied. Nonempty data requires a
+ * payload pointer. Supply all configured address bytes at MetaDataPtr.
+ * @param[in] TpSduLength Total payload bytes, zero if unknown.
+ * @param[out] bufferSizePtr Caller-owned length, non-null. Receives the full
+ * capacity in bytes on success only. No input or output pointer is retained.
+ * @retval BUFREQ_OK Reserved until the end indication or final group stop.
+ * @retval BUFREQ_E_OVFL The declared length exceeds the configured capacity.
+ * @retval BUFREQ_E_NOT_OK Stopped, busy or invalid request. No new session.
+ * @note Synchronous. Serialize calls on the same I-PDU.
+ * With DET enabled, development errors terminate the caller.
+ * @see SWS_Com_00691, SWS_Com_00654, SWS_Com_00655, SWS_Com_00657,
+ *      SWS_Com_00721, SWS_Com_00818, SWS_Com_00874
+ */
+BufReq_ReturnType Com_StartOfReception(PduIdType id, const PduInfoType *info,
+                                       PduLengthType TpSduLength,
+                                       PduLengthType *bufferSizePtr);
+
+/**
+ * @brief Append one segment or query the remaining capacity.
+ * @param[in] id Com receive handle with an active TP session.
+ * @param[in] info Non-null caller descriptor borrowed for this call.
+ * SduDataPtr supplies SduLength readable bytes disjoint from Com storage.
+ * For a zero-byte query SduDataPtr may be NULL_PTR.
+ * @param[out] bufferSizePtr Non-null caller storage for remaining bytes,
+ * written only on success.
+ * @retval BUFREQ_OK All bytes copied or capacity returned.
+ * @retval BUFREQ_E_NOT_OK Invalid request. No bytes copied or cursor change.
+ * @note Synchronous. Serialize calls on the same I-PDU.
+ * With DET enabled, development errors terminate the caller.
+ * @see SWS_Com_00692, SWS_Com_00782
+ */
+BufReq_ReturnType Com_CopyRxData(PduIdType id, const PduInfoType *info,
+                                 PduLengthType *bufferSizePtr);
+
+/**
+ * @brief End one TP reception. Ignore stopped or inactive sessions.
+ * @param[in] id Com receive handle configured for TP.
+ * @param[in] result E_OK for a complete SDU or E_NOT_OK on failure.
+ * A known length mismatch counts as failure. Only success refreshes shared
+ * monitoring and invokes the hook. Failure or veto applies invalid actions.
+ * @note Serialize each session through return. Distinct handles may overlap.
+ * After a stop drain old callbacks before starting another session.
+ * With DET enabled, development errors terminate the caller.
+ * @see SWS_Com_00650, SWS_Com_00935, SWS_Com_00720, SWS_Com_00838,
+ *      SWS_Com_00839, SWS_Com_00882
+ */
+void Com_TpRxIndication(PduIdType id, Std_ReturnType result);
+#endif /* (COM_RX_TP_COUNT) > 0 */
+
 /**
  * @brief Read the published value or the last group snapshot.
  *
@@ -340,8 +400,8 @@ uint8 Com_ReceiveSignalGroupArray(Com_SignalGroupIdType SignalGroupId,
  * @brief Read a signal and its published or shadow ID together.
  * @param[in] SignalId Receive handle outside serialized groups.
  * @param[out] SignalDataPtr Non-null object as for Com_ReceiveSignal().
- * @param[out] MetaDataPtr Non-null output for four CAN_ID_32 bytes
- *             in platform order,
+ * @param[out] MetaDataPtr Non-null output for the configured metadata
+ *             (four CAN_ID_32 bytes or one to three TP address bytes),
  *             separate from the signal. Both outputs are borrowed until return.
  * @retval E_OK Copied the value and ID from the same snapshot.
  * @retval COM_SERVICE_NOT_AVAILABLE Stopped reads still copy both outputs.
@@ -358,8 +418,8 @@ uint8 Com_ReceiveSignalWithMetaData(Com_SignalIdType SignalId,
  * @param[in] SignalId Dynamic receive handle outside serialized groups.
  * @param[out] SignalDataPtr Non-null buffer with at least *Length writable bytes.
  * @param[in,out] Length Non-null byte capacity on entry, actual size on return.
- * @param[out] MetaDataPtr Non-null output for four CAN_ID_32 bytes
- *             in platform order.
+ * @param[out] MetaDataPtr Non-null output for the configured metadata
+ *             (four CAN_ID_32 bytes or one to three TP address bytes).
  * @retval E_OK Copied the bytes, length and ID from the same snapshot.
  * @retval E_NOT_OK Insufficient space. Only Length changes, even if stopped.
  * @retval COM_SERVICE_NOT_AVAILABLE Stopped reads still copy all outputs.
@@ -376,8 +436,8 @@ uint8 Com_ReceiveDynSignalWithMetaData(Com_SignalIdType SignalId,
 /**
  * @brief Refresh all shadow members and return the captured ID.
  * @param[in] SignalGroupId Receive group with shadow access.
- * @param[out] MetaDataPtr Non-null output for four CAN_ID_32 bytes
- *             in platform order,
+ * @param[out] MetaDataPtr Non-null output for the configured metadata
+ *             (four CAN_ID_32 bytes or one to three TP address bytes),
  *             borrowed from the caller until return.
  * @retval E_OK Updated the shared shadow and copied its ID.
  * @retval COM_SERVICE_NOT_AVAILABLE Stopped reads still refresh both.
@@ -395,8 +455,8 @@ uint8 Com_ReceiveSignalGroupWithMetaData(Com_SignalGroupIdType SignalGroupId,
  * @param[in] SignalGroupId Receive group with array access.
  * @param[out] SignalGroupArrayPtr Non-null output for ArrayLength bytes,
  *             including gaps.
- * @param[out] MetaDataPtr Non-null output for four CAN_ID_32 bytes
- *             in platform order.
+ * @param[out] MetaDataPtr Non-null output for the configured metadata
+ *             (four CAN_ID_32 bytes or one to three TP address bytes).
  * @retval E_OK Copied the array and ID from the same snapshot.
  * @retval COM_SERVICE_NOT_AVAILABLE Stopped reads still copy both outputs.
  *         Invalid calls including fixed routes leave both unchanged.

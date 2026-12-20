@@ -139,6 +139,15 @@ if(WIN32)
 endif()
 if(ecu_dir STREQUAL "${config_root}/host")
     set(reference_ecu TRUE)
+    # Exercise TP without adding a transport route to the CAN hosts.
+    aosar_add_config_headers(tp_headers)
+    target_include_directories(tp_headers INTERFACE unit/Com/tp)
+    aosar_add_comm(tp_com Com tp_headers)
+    add_host_test(test_com_tp com_tp_rx unit/Com/test_com_tp.c
+        tp_com test_schm_binding aosar_host_det unity aosar_comm_headers
+        aosar_comm_layouts
+    )
+    add_stop_test(com test_com_tp com_tp)
     set(rx_support aosar_host_config aosar_host_det unity)
     add_host_test(test_com com_services unit/Com/test_com.c
         AOSAR::Com aosar_comm_headers test_schm_binding ${rx_support}

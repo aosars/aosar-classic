@@ -4,8 +4,8 @@ English | [简体中文](com-tp.zh-CN.md) |
 [Configuration](bsw-configuration.md#buffered-tp) |
 [Coverage](bsw-requirements.md#com)
 
-AUTOSAR CP R26-11. Only the shared types and Com layout checks are in place.
-The following behavior remains planned. A buffered TP I-PDU uses the
+AUTOSAR CP R26-11. Com receives buffered SDUs from a test peer. TP
+transmission, PduR routing and CanTp remain planned. A TP I-PDU uses the
 [TP callbacks][api] even for a single frame (SF). Both TP and NORMAL
 use `PduR_ComTransmit`. Only NORMAL uses [pulls](com-trigger-transmit.md).
 
@@ -111,8 +111,9 @@ restart. A callback carries only an ID.
 
 ## Acceptance contract
 
-Planned host tests. Use a TP peer stub through TP-32, then CanTp with
-simulated CAN for TP-33–36. Run with DET on and off. Check error reports,
+[Com reception](../tests/unit/Com/test_com_tp.c) covers TP-05–16 with a
+TP peer and DET on and off. Keep the peer through TP-32, then use CanTp
+with simulated CAN for TP-33–36. Check error reports,
 return values, untouched outputs and recovery after rejection.
 Use normal addressing and physical communication for frame lengths.
 Place a fixed signal's update bit beyond the first chunk for TP-29.

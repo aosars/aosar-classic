@@ -163,7 +163,7 @@ For CAL-24 repeat [META-24](com-metadata.md#acceptance-contract).
 Tx sees nine bytes, Rx sees twelve including padding. The one-byte prefix
 leaves eleven dynamic bytes. Four ID bytes stay outside `SduLength`.
 
-Future [TP reception (00720, 00839)][pull] calls the hook on successful
+[TP reception (00720, 00839)][pull] calls the hook on successful
 completion. A TP veto invokes configured invalid actions. [Large Data
 Path (CONSTR_00941)][large] excludes both hooks. A 64-byte FD frame
 can still use NORMAL.
