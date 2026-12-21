@@ -103,6 +103,8 @@ foreach(event IN ITEMS cts cf restart)
     )
 endforeach()
 
+add_test(NAME cantp_sev_restart COMMAND test_cantp_sev_all expiry restart)
+
 # Both CanTp builds drive the same Com and lower layers.
 foreach(profile IN ITEMS stack queued)
     set(transport cantp_${profile}_transport)

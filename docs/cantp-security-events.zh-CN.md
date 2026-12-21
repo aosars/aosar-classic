@@ -5,7 +5,8 @@
 [需求覆盖](bsw-requirements.zh-CN.md#cantp)
 
 SEV-01～04 覆盖 [R26-11 十类事件][events]的配置与主机上报接口。
-目前仅 WRONG_SN 和 TIMEOUT_CR 接入协议判定，SEV-05～20 仍为计划用例。
+SEV-05～09 通过接收协议路径验证 WFT_OVRN、TIMEOUT_A、TIMEOUT_CR 和
+WRONG_SN。SEV-10～20 仍为计划用例。
 
 非法流控状态与复制失败都可能报告 `CANTP_E_COM`，只有前者符合 INVALID_FS 的触发条件。
 

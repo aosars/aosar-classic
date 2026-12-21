@@ -100,8 +100,9 @@ PTX-01–18 cover the optional [CanTp queue](cantp-pending-tx.md)
 on Classical CAN and CAN FD with controlled peers and Com loopback.
 
 SEV-01–04 cover optional [CanTp event bindings](cantp-security-events.md)
-and the host IdsM recorder. Next, complete protocol triggers and verify
-SEV-05–20. Full IdsM processing remains separate.
+and the host IdsM recorder. SEV-05–09 cover the WAIT limit, N_Ar, N_Cr
+and wrong sequence numbers. Next, verify SEV-10–20. Full IdsM processing
+remains separate.
 
 ## Configuration automation
 
