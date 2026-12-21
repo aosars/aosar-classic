@@ -194,24 +194,17 @@ static boolean distinct_inputs(const CanTp_ConfigType *cfg,
     return prefix && (keyA < 256u) && (keyB < 256u) && (keyA != keyB);
 }
 
-/* A block with two CFs starts N_Cr before the mandatory separation.
- * No such gap exists with BS=1 or when FF plus one CF suffices.
+/* Even with BS=1, the next CTS can arrive before STmin elapses.
  * Check the shortest possible RX_DL (8 bytes) even for FD.
  * @see SWS_CanTp_00312, SWS_CanTp_00350, ECUC_CanTp_00252 */
 static boolean valid_gap(const CanTp_RxNSduType *rx)
 {
-    const uint32 encoded = rx->STmin;
-    uint32 gapUs;
-    if (encoded <= 0x7Fu) {
-        gapUs = encoded * 1000u;
-    } else if ((encoded >= 0xF1u) && (encoded <= 0xF9u)) {
-        gapUs = (encoded - 0xF0u) * 100u;
-    } else {
+    const uint32 gapUs = CanTp_SeparationUs(rx->STmin);
+    if (gapUs > CANTP_MAX_STMIN_US) {
         return FALSE;
     }
     const uint32 payload = CanTp_HasPrefix(rx->Link.Format) ? 7u : 8u;
-    return (rx->Bs == 1u) || (rx->Link.Length <= ((2u * payload) - 3u)) ||
-           (gapUs < rx->NcrUs);
+    return (rx->Link.Length <= ((2u * payload) - 3u)) || (gapUs < rx->NcrUs);
 }
 
 boolean Aosar_CheckCanTp(const CanTp_ConfigType *cfg, Aosar_TpBindingType *rx,

@@ -487,7 +487,8 @@ Use microseconds for timers. `NbrUs` includes N_Ar. Round both intervals
 up to ticks and add jitter once per interval before comparing strictly
 against 90% of the peer timeout. SF still needs N_Cs. Encode `STmin` as
 on the wire. For physical reception, check FC and the CF gap at the
-shortest possible RX_DL (8 bytes), even on FD. Each default Tx source
+shortest possible RX_DL (8 bytes), even on FD. If two CFs are possible,
+require STmin below N_Cr even with BS one. Each default Tx source
 and target must fit one byte before encoding.
 
 For [CanTp](cantp.md), the ECU check must validate each Com–PduR–CanTp

@@ -25,7 +25,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Com | 360 | 58 | 45 | 310 | 24 | 0 | 23 | 0 | 3 |
 | PduR | 85 | 16 | 11 | 50 | 2 | 0 | 30 | 0 | 3 |
-| CanTp | 178 | 10 | 8 | 48 | 109 | 0 | 21 | 0 | 0 |
+| CanTp | 178 | 10 | 8 | 72 | 95 | 0 | 11 | 0 | 0 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
 | CanIf | 157 | 72 | 16 | 81 | 13 | 0 | 57 | 1 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
@@ -35,7 +35,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 90 | 0 | 0 | 54 | 24 | 0 | 10 | 2 | 0 |
-| Total | 1156 | 232 | 136 | 691 | 233 | 0 | 205 | 11 | 16 |
+| Total | 1156 | 232 | 136 | 715 | 219 | 0 | 195 | 11 | 16 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -208,19 +208,19 @@ a gap for multicast retry (00871).
 | --- | --- | --- | --- |
 | T01 | H/P/G | [SWS_CanTp_00208][T01] | Interfaces and lifecycle |
 | T02 | H/P/G | [SWS_CanTp_00079][T02] | Reception and flow control |
-| T03 | P/G | [SWS_CanTp_00086][T03] | Transmission and channels |
+| T03 | H/P/G | [SWS_CanTp_00086][T03] | Transmission and channels |
 | T04 | H/P/G | [SWS_CanTp_00351][T04] | Frame layout and addressing |
-| T05 | H/P/G | [SWS_CanTp_00164][T05] | Protocol timing |
-| T06 | H/P/G | [SWS_CanTp_00352][T06] | Diagnostics |
+| T05 | H/P | [SWS_CanTp_00164][T05] | Protocol timing |
+| T06 | H/P | [SWS_CanTp_00352][T06] | Diagnostics |
 
 [Lifecycle tests](../tests/unit/CanTp/test_lifecycle.c) inject deadlines.
 [Frame tests](../tests/integration/cantp/test_frames.c) exercise both
-routers, SF, segmented Rx, outgoing FC, cancellation and deadlines.
-[One-way tests](../tests/unit/CanTp/test_endpoints.c) cover SF overflow,
-FD lengths through 4096 bytes and inline CTS confirmation.
-Segmented Tx, incoming FC and parameter services remain pending.
+routers, segmented transfers, BS changes, WAIT, cancellation and deadlines.
+[One-way tests](../tests/unit/CanTp/test_endpoints.c) check SF overflow,
+FD transfers through 4096 bytes, inline confirmations and STmin.
+Parameter services remain pending.
 
-[TP-33–36](cantp.md#acceptance-contract) remain partial. TP-33 covers T02,
+[TP-33–36](cantp.md#acceptance-contract) remain partial. TP-33 covers T02–03,
 TP-34/35 cover T04 and TP-36 joins T01–06, B19, P08–09 and L02–04.
 T01 includes all ten interfaces in §8.3. Behavior and ECUC rows are
 selective. TP-36 checks WAIT confirmation (00341, ECUC_CanTp_00245) and

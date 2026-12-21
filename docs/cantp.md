@@ -34,7 +34,7 @@ SWS_BSW_00264 and SWS_BSW_00073.
 both routers, CanIf and the host mailbox. On BUSY retry once per tick
 before N_Cs expires. Start N_As at submission. A request started by a
 completion callback first ages on the next tick. Drain submitted frames
-before planned offline transitions. Segmented Tx and incoming FC remain planned.
+before planned offline transitions.
 
 ## Routes and ownership
 
@@ -84,8 +84,22 @@ Accept the length and copy any configured address. Request each SF, FF or
 CF from [CopyTxData][tx] with a null retry pointer. Retry BUSY within N_Cs.
 A copy error, lower rejection after acceptance, negative frame result,
 overflow or invalid flow status ends the transfer with failure. Process
-FC only when expected. CTS grants a block. WAIT restarts N_Bs without
-sending data. Respect BS and the minimum gap between CFs (STmin).
+FC only while awaiting it on the reverse route with the matching address.
+
+- Each CTS grants a new BS and STmin. BS zero releases all remaining CFs.
+  WAIT only restarts N_Bs. Ignore its BS and STmin. WFTmax limits the
+  receiver sending WAIT.
+- CF1 can follow CTS immediately. Measure subsequent gaps from the last
+  CF confirmation, including time across block boundaries and WAIT.
+  A reserved STmin selects 127 ms for the rest of this SDU.
+- The serial host delivers confirmations at tick boundaries. Round gaps
+  up to whole periods. An asynchronous port must measure elapsed time
+  or exclude the partial first tick. Never chain CFs from confirmation.
+- Once eligible, wait for the shared frame slot and fetch under one
+  N_Cs deadline. With zero STmin inside a block the previous confirmation
+  starts N_Cs. A one-tick budget permits one attempt on the next tick.
+  If still blocked, fail then. Never retry at expiry. A busy copy consumes
+  neither sequence nor block credit.
 
 Only SF or final CF success completes the SDU. Intermediate confirmations
 cannot clear Com update bits, reload MDT or credit N-Times. Com Retry
@@ -107,8 +121,12 @@ Test protocol time independently of Com deadlines.
 | N_Ar | Submit FC | Fail active Rx |
 | N_Bs | Confirm FF or nonfinal block, receive WAIT | Fail Tx |
 | N_Br | FF, nonfinal block end or WAIT confirmation | WAIT or abort |
-| N_Cs | Before first fetch of each segment | Fail Tx if still BUSY |
+| N_Cs | Segment eligible, before copy | Fail if slot or copy still busy |
 | N_Cr | CTS confirmed or another CF due in block | Fail Rx |
+
+After the tick ages N_Bs to zero, ignore FC even inside a synchronous
+hook. At N_As expiry a late result only frees its frame. In both cases
+the main function reports the timeout and confirms failure once.
 
 Start [N_Br][br] before calling the upper layer at FF or a block boundary.
 Query capacity each tick with length zero and a null data pointer. Send CTS
@@ -181,6 +199,9 @@ FC fails Tx immediately, once each (00345, 00346, 00349).
   Repeat a CF before the next CTS confirmation and expect failure.
   Revoke capacity while CTS waits, cancel from the timeout hook and
   receive from a new source while OVFLW awaits confirmation.
+- At zero STmin compare N_Cs within a block and after CTS. Inject WAIT,
+  CTS and a final CF result from a simultaneous N_Br timeout hook.
+  Verify that neither N_Bs nor N_As expiry can be reversed.
 - Isolate each timer just before and at expiry. Stub BUSY then recovery
   or expiry, and enough room for FF but not the next block. Count queries
   and WAITs including WFTmax zero. Delay WAIT confirmation past the

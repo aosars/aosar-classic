@@ -60,6 +60,27 @@ static inline boolean CanTp_HasPrefix(CanTp_FormatType format)
            (format == CANTP_MIXED29BIT);
 }
 
+#define CANTP_MAX_STMIN_US 127000u
+
+/**
+ * @brief Decode the minimum time between consecutive frames.
+ * @param[in] code Encoded STmin from a configured or received FC.
+ * @return Microseconds, or a value above CANTP_MAX_STMIN_US for a
+ * reserved code. Reject it in configuration and clamp it on reception.
+ */
+static inline uint32 CanTp_SeparationUs(uint32 code)
+{
+    uint32 delayUs;
+    if (code <= 0x7Fu) {
+        delayUs = code * 1000u;
+    } else if ((code >= 0xF1u) && (code <= 0xF9u)) {
+        delayUs = (code - 0xF0u) * 100u;
+    } else {
+        delayUs = CANTP_MAX_STMIN_US + 1u;
+    }
+    return delayUs;
+}
+
 /** @brief N-PDU indexed by local indication or confirmation handle. */
 typedef struct
 {

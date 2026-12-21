@@ -55,7 +55,17 @@ void CanTp_MainFunction(void)
             channel->Receiver.Due = channel->Rx.Active;
 #endif /* Configured Rx N-SDUs */
 #if defined(AOSAR_CANTP_TABLES) && ((PDUR_TP_TX_ROUTE_COUNT) > 0)
-            channel->Due = channel->Tx.Active;
+            CanTp_TransmissionType *sender = &channel->Sender;
+            sender->Due = channel->Tx.Active;
+            /* Age the separation even across block boundaries and WAIT.
+             * The serial host delivers results on tick boundaries. Each
+             * later tick credits one full period, capped before addition
+             * because a later CTS may change STmin. */
+            if (sender->Consecutive) {
+                const uint32 roomUs = CANTP_MAX_STMIN_US - sender->AgeUs;
+                sender->AgeUs +=
+                    (cfg->PeriodUs < roomUs) ? cfg->PeriodUs : roomUs;
+            }
 #endif /* Configured Tx N-SDUs */
         }
 #if defined(AOSAR_CANTP_TABLES)
@@ -90,7 +100,7 @@ void CanTp_MainFunction(void)
             }
 #endif /* (PDUR_TP_RX_ROUTE_COUNT) > 0 */
 #if (PDUR_TP_TX_ROUTE_COUNT) > 0
-            if (channel->Due) {
+            if (channel->Sender.Due) {
                 CanTp_ServiceTx(channel);
             }
 #endif /* (PDUR_TP_TX_ROUTE_COUNT) > 0 */

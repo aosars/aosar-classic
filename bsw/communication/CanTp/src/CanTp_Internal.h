@@ -74,6 +74,36 @@ typedef struct
 } CanTp_ReceptionType;
 #endif /* Configured Rx N-SDUs */
 
+#if defined(AOSAR_CANTP_TABLES) && ((PDUR_TP_TX_ROUTE_COUNT) > 0)
+/** @brief The phase selects the Tx deadline and the frame owner. */
+typedef enum
+{
+    CANTP_TX_COPY, /**< Own the slot while fetching or retrying under N_Cs. */
+    CANTP_TX_CONFIRM, /**< Submitted frame waiting for confirmation (N_As). */
+    CANTP_TX_DRAINED, /**< Late result consumed, N_As abort still due. */
+    CANTP_TX_FLOW,    /**< Waiting for the peer's next FC (N_Bs). */
+    CANTP_TX_GAP,     /**< CTS granted, wait until the next CF is due. */
+    CANTP_TX_SLOT     /**< Waiting for a shared frame slot (N_Cs). */
+} CanTp_TxPhaseType;
+
+/** @brief One serial transmit session, with payload retained by PduR's caller. */
+typedef struct
+{
+    const CanTp_TxNSduType *Sdu;  /**< Borrowed ECU row, null while idle. */
+    CanTp_TxPhaseType Phase;      /**< Current deadline or separation wait. */
+    PduLengthType RemainingBytes; /**< SDU bytes not yet copied. */
+    Can_IdType CanId;             /**< Encoded data ID frozen at acceptance. */
+    uint32 SeparationUs;   /**< Effective gap including reserved fallback. */
+    uint32 AgeUs;          /**< Elapsed since CF, 127 ms cap or no prior CF. */
+    uint8 Prefix;          /**< Frozen target or extension before PCI. */
+    uint8 Sequence;        /**< Next CF sequence number modulo 16. */
+    uint8 BlockLeft;       /**< CTS credit, zero grants all when sending. */
+    boolean Consecutive;   /**< FF confirmed, subsequent data frames are CFs. */
+    boolean ReservedStmin; /**< Keep 127 ms until this SDU ends. */
+    boolean Due;           /**< Active at the start of the current tick. */
+} CanTp_TransmissionType;
+#endif /* Configured Tx N-SDUs */
+
 /** @brief Independent state for the N-SDUs assigned to one channel. */
 typedef struct
 {
@@ -83,13 +113,8 @@ typedef struct
     CanTp_ReceptionType Receiver; /**< Cleared when reception ends. */
 #endif                            /* Configured Rx N-SDUs */
 #if defined(AOSAR_CANTP_TABLES) && ((PDUR_TP_TX_ROUTE_COUNT) > 0)
-    const CanTp_TxNSduType *Sender; /**< Borrowed ECU row until completion. */
-    PduLengthType PayloadBytes;     /**< Excludes addressing and PCI. */
-    Can_IdType CanId;  /**< Frozen frame ID across busy copy attempts. */
-    uint8 Prefix;      /**< Frozen target or address extension if present. */
-    boolean Due;       /**< Already active at entry to this scheduler tick. */
-    boolean Submitted; /**< Waiting for N_As rather than N_Cs. */
-#endif                 /* Configured Tx N-SDUs */
+    CanTp_TransmissionType Sender; /**< Cleared before reporting completion. */
+#endif                             /* Configured Tx N-SDUs */
 } CanTp_ChannelType;
 
 #if defined(AOSAR_CANTP_TABLES) && ((LSDUR_TP_TX_ROUTE_COUNT) > 0)
@@ -124,11 +149,25 @@ extern CanTp_RuntimeType CanTp_Runtime;
 
 #if defined(AOSAR_CANTP_TABLES) && ((PDUR_TP_TX_ROUTE_COUNT) > 0)
 /**
- * @brief Retry a busy copy or expire the current single frame.
+ * @brief Service a due segment, retry a busy copy or expire a Tx deadline.
  * @param[in,out] channel Non-null active channel borrowed from the pool
- * for this tick. Completion releases ownership before notifying PduR.
+ * for this serial tick. On timeout report the timer and Tx error,
+ * release the SDU and confirm failure once. A submitted frame stays
+ * reserved until the lower result arrives.
  */
 void CanTp_ServiceTx(CanTp_ChannelType *channel);
+
+/**
+ * @brief Dispatch a reverse FC to its matching active sender.
+ * @param[in] rxFrameId Validated local Rx frame handle.
+ * @param[in] pdu Non-null frame and required metadata borrowed from LSduR
+ * for this call. The data length is a validated CAN or CAN FD wire length.
+ * @note Serial task only. CTS may copy, submit and complete a CF
+ * inline. WAIT renews N_Bs only before expiry.
+ * Invalid status, overflow or missing padding cause a runtime diagnostic
+ * and a negative upper confirmation. Ignore unrelated or unexpected FC.
+ */
+void CanTp_ReceiveFlow(PduIdType rxFrameId, const PduInfoType *pdu);
 #endif /* Configured Tx N-SDUs */
 
 #if defined(AOSAR_CANTP_TABLES) && ((PDUR_TP_RX_ROUTE_COUNT) > 0)
@@ -153,7 +192,8 @@ void CanTp_ConfirmFlow(CanTp_ChannelType *channel, Std_ReturnType result);
 
 #if defined(AOSAR_CANTP_TABLES)
 /* Shared service IDs for transport diagnostics.
- * @see SWS_CanTp_00213, SWS_CanTp_00215 */
+ * @see SWS_CanTp_00213, SWS_CanTp_00214, SWS_CanTp_00215 */
+#define CANTP_SID_RX      0x42u
 #define CANTP_SID_MAIN    0x06u
 #define CANTP_SID_CONFIRM 0x40u
 
