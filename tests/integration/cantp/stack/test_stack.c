@@ -1,0 +1,878 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file test_stack.c
+ * @brief TP-33 through TP-36 with Com at both ends of the host mailbox.
+ */
+#include "stack.h"
+#include "Aosar_HostCan.h"
+#include "Can.h"
+#include "CanIf.h"
+#include "CanSM_CanIf.h"
+#include "CanTp.h"
+#include "CanTp_Config.h"
+#include "Can_GeneralTypes.h"
+#include "Com.h"
+#include "ComStack_Types.h"
+#include "Com_RxConfig.h"
+#include "Com_TxConfig.h"
+#include "Det.h"
+#include "LSduR.h"
+#include "PduR.h"
+#include "Platform_Types.h"
+#include "SchM_CanTp.h"
+#include "SchM_Com.h"
+#include "Std_Types.h"
+#include "check_cantp.h"
+#include "host_det.h"
+#include "host_schm.h"
+#include "unity.h"
+
+#include <string.h>
+
+/* setUp clears these observations. The host task invokes each callback
+ * synchronously, so the fixture needs no lock. */
+static struct
+{
+    uint32 deliveries;  /**< Rx hooks before deferred publication. */
+    uint32 previews;    /**< Mixed 29 entry and submission calls. */
+    uint32 rx_timeouts; /**< Deferred tail deadline notifications. */
+    uint32 tx_timeouts; /**< Mixed 29 cancellation notifications. */
+    boolean veto;       /**< Reject Mixed 29 while set. */
+} app;
+
+/* The fixture controls controller mode directly. */
+void CanSM_ControllerModeIndication(uint8 ControllerId,
+                                    Can_ControllerStateType ControllerMode)
+{
+    (void)ControllerId;
+    (void)ControllerMode;
+}
+
+void CanSM_ControllerBusOff(uint8 ControllerId)
+{
+    (void)ControllerId;
+}
+
+static boolean observe(PduIdType id, const PduInfoType *info)
+{
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    TEST_ASSERT_TRUE((id >= CLASSIC) && (id <= MIXED));
+    TEST_ASSERT_NOT_NULL(info);
+    TEST_ASSERT_NOT_NULL(info->SduDataPtr);
+    ++app.deliveries;
+    return TRUE;
+}
+
+static boolean preview(PduIdType id, PduInfoType *info)
+{
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    TEST_ASSERT_EQUAL_UINT16(MIXED, id);
+    TEST_ASSERT_NOT_NULL(info);
+    TEST_ASSERT_NOT_NULL(info->MetaDataPtr);
+    ++app.previews;
+    return !app.veto;
+}
+
+static void rx_timeout(CbkHandleIdType handle)
+{
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    TEST_ASSERT_EQUAL_UINT16(RX_TAIL, handle);
+    ++app.rx_timeouts;
+}
+
+static void tx_timeout(CbkHandleIdType handle)
+{
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    TEST_ASSERT_EQUAL_UINT16(TX_FLAG, handle);
+    ++app.tx_timeouts;
+}
+const Com_RxIpduCalloutType Com_RxIpduCallouts[1] = { &observe };
+const Com_TxIpduCalloutType Com_TxIpduCallouts[1] = { &preview };
+const Com_RxTimeoutCallbackType Com_RxTimeoutCallbacks[1] = { &rx_timeout };
+const Com_TxTimeoutCallbackType Com_TxTimeoutCallbacks[1] = { &tx_timeout };
+
+static void online(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetControllerMode(0u, CAN_CS_STARTED));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetPduMode(0u, CANIF_ONLINE));
+}
+
+void setUp(void)
+{
+    (void)memset(&app, 0, sizeof(app));
+    tp_stop_count = 0u;
+    host_schm_reset();
+    host_det_clear();
+    Can_Init(NULL_PTR);
+    CanIf_Init(NULL_PTR);
+    CanTp_Init(&CanTp_Config);
+    Com_Init(NULL_PTR);
+    TEST_ASSERT_EQUAL_INT(COM_INIT, Com_GetStatus());
+    Com_IpduGroupStart(0u, TRUE);
+    Com_IpduGroupStart(1u, TRUE);
+    online();
+}
+
+void tearDown(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetControllerMode(0u, CAN_CS_STOPPED));
+    CanTp_Shutdown();
+    Com_DeInit();
+    CanIf_DeInit();
+    Can_DeInit();
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    TEST_ASSERT_FALSE(host_det_overflowed());
+}
+
+static void receive(Can_IdType id, uint8 *bytes, uint32 size)
+{
+    const Can_HwType mailbox = { .CanId = id };
+    const PduInfoType pdu = { .SduDataPtr = bytes, .SduLength = size };
+    CanIf_RxIndication(&mailbox, &pdu);
+}
+
+/* Complete the write before echoing it so the single host mailbox can
+ * immediately carry the reverse FC or the next data frame. */
+static void take(Aosar_HostCanFrameType *frame, Can_IdType id,
+                 uint8 length_bytes)
+{
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(frame));
+    TEST_ASSERT_EQUAL_HEX32(id, frame->CanId);
+    TEST_ASSERT_EQUAL_UINT8(length_bytes, frame->Length);
+}
+
+static void echo(Aosar_HostCanFrameType *frame)
+{
+    receive(frame->CanId, frame->Data, frame->Length);
+}
+
+static void idle(void)
+{
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+}
+
+static void trigger(PduIdType id)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(id));
+    Com_MainFunctionTx_Host();
+}
+
+static void cts(Can_IdType id, boolean padded)
+{
+    Aosar_HostCanFrameType frame;
+    take(&frame, id, padded ? 8u : 3u);
+    const uint8 grant[8] = { 0x30u, 2u, 1u, 0xA5u, 0xA5u, 0xA5u, 0xA5u, 0xA5u };
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(grant, frame.Data, frame.Length);
+    echo(&frame);
+}
+
+/* Each vector supplies its own frame count and final wire size. Compare
+ * every data byte before reassembly, including CF sequence wrap. */
+static void transfer(PduIdType id, uint32 length_bytes, uint32 frames,
+                     uint8 last_bytes)
+{
+    TEST_ASSERT_TRUE((id == FD) || (id == CLASSIC));
+    const boolean fd = id == FD;
+    const Can_IdType bus = fd ? 0x40000322u : 0x321u;
+    const uint8 dl = fd ? 64u : 8u;
+    const uint32 before = app.deliveries;
+    uint8 data[520];
+    uint8 result[520];
+    TEST_ASSERT_TRUE(length_bytes <= sizeof(data));
+    for (uint32 i = 0u; i < length_bytes; ++i) {
+        data[i] = (uint8)(i + length_bytes);
+    }
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendDynSignal(fd ? TX_FD : TX_CLASSIC, data, length_bytes));
+    trigger(id);
+    uint32 offset = 0u;
+    for (uint32 i = 0u; i < frames; ++i) {
+        Aosar_HostCanFrameType frame;
+        const boolean last = (i + 1u) == frames;
+        uint32 header = 1u;
+        if (i != 0u) {
+            if ((i % 2u) == 1u) {
+                cts(bus, !fd);
+            }
+            if (i > 1u) {
+                /* A new grant must still respect the last CF gap. */
+                idle();
+                CanTp_MainFunction();
+            }
+        }
+        take(&frame, bus, last ? last_bytes : dl);
+        if (i != 0u) {
+            TEST_ASSERT_EQUAL_HEX8(0x20u | (i & 0x0Fu), frame.Data[0]);
+        } else if (frames > 1u) {
+            TEST_ASSERT_EQUAL_HEX8(0x10u | (length_bytes >> 8u), frame.Data[0]);
+            TEST_ASSERT_EQUAL_UINT8((uint8)length_bytes, frame.Data[1]);
+            header = 2u;
+        } else if (length_bytes > 7u) {
+            TEST_ASSERT_EQUAL_UINT8(0u, frame.Data[0]);
+            TEST_ASSERT_EQUAL_UINT8(length_bytes, frame.Data[1]);
+            header = 2u;
+        } else {
+            TEST_ASSERT_EQUAL_UINT8(length_bytes, frame.Data[0]);
+        }
+        TEST_ASSERT_TRUE(offset < length_bytes);
+        const uint32 count = last ? (length_bytes - offset) : (dl - header);
+        TEST_ASSERT_TRUE(count <= (length_bytes - offset));
+        TEST_ASSERT_TRUE(header + count <= frame.Length);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(&data[offset], &frame.Data[header], count);
+        for (uint32 j = header + count; j < frame.Length; ++j) {
+            TEST_ASSERT_EQUAL_HEX8(0xA5u, frame.Data[j]);
+        }
+        offset += count;
+        TEST_ASSERT_EQUAL_UINT32(before, app.deliveries);
+        echo(&frame);
+    }
+    TEST_ASSERT_EQUAL_UINT32(before + 1u, app.deliveries);
+    uint32 size = sizeof(result);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveDynSignal(fd ? RX_FD : RX_CLASSIC, result, &size));
+    TEST_ASSERT_EQUAL_UINT32(length_bytes, size);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(data, result, size);
+    idle();
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+}
+
+/* TP-33. Optional padding covers short data and FC on the classic route. */
+static void test_classic(void)
+{
+    transfer(CLASSIC, 7u, 1u, 8u);
+    transfer(CLASSIC, 8u, 2u, 8u);
+    transfer(CLASSIC, 13u, 2u, 8u);
+    transfer(CLASSIC, 14u, 3u, 8u);
+    transfer(CLASSIC, 128u, 19u, 8u);
+}
+
+/* TP-34/35. The host represents DLC 9 as twelve wire bytes. The last
+ * CF of the 72-byte SDU includes exactly one nonzero padding byte. */
+static void test_fd(void)
+{
+    transfer(FD, 7u, 1u, 8u);
+    transfer(FD, 8u, 1u, 12u);
+    transfer(FD, 62u, 1u, 64u);
+    transfer(FD, 63u, 2u, 2u);
+    transfer(FD, 64u, 2u, 3u);
+    transfer(FD, 72u, 2u, 12u);
+    transfer(FD, 125u, 2u, 64u);
+    transfer(FD, 126u, 3u, 2u);
+    transfer(FD, 520u, 9u, 20u);
+}
+
+/* Normal Fixed uses four bytes. Mixed 29 appends N_AE to the same pair
+ * of host-order uint16 addresses. */
+static const uint8 persistent[5] = { 1u, 0u, 2u, 0u, 3u };
+static const uint8 address[5] = { 0x12u, 0u, 0x34u, 0u, 0x56u };
+
+static void tick_tx(uint8 ticks)
+{
+    for (uint8 i = 0u; i < ticks; ++i) {
+        Com_MainFunctionTx_Host();
+    }
+}
+
+/* TP-29/36. Acceptance clears the live bit before CF1. The frozen
+ * copy must still carry the bit. Only the matching address advances
+ * each direction of the Normal Fixed connection.
+ * @see SWS_CanTp_00333, SWS_CanTp_00336, SWS_Com_00062 */
+static void test_normal_fixed(void)
+{
+    const uint8 data[7] = { 1u, 2u, 3u, 4u, 5u, 6u, 7u };
+    const uint8 tag = 9u;
+    uint8 out[7];
+    uint8 meta[4];
+    uint32 size = sizeof(out);
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignal(TX_TAG, &tag));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendDynSignalWithMetaData(
+                                      TX_SHORT, data, sizeof(data), address));
+    trigger(NORMAL_FIXED);
+    take(&frame, 0x98DA3412u, 8u);
+    TEST_ASSERT_EQUAL_HEX8(0x10u, frame.Data[0]);
+    TEST_ASSERT_EQUAL_UINT8(14u, frame.Data[1]);
+    TEST_ASSERT_EQUAL_HEX8(tag, frame.Data[2]);
+    echo(&frame);
+    take(&frame, 0x98DA1234u, 3u);
+    const uint8 grant[3] = { 0x30u, 2u, 1u };
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(grant, frame.Data, sizeof(grant));
+    receive(0x98DA1334u, frame.Data, frame.Length);
+    receive(0x98DA1235u, frame.Data, frame.Length);
+    idle();
+    echo(&frame);
+    take(&frame, 0x98DA3412u, 8u);
+    /* Bit 55 belongs to CF1, beyond the first six payload bytes. */
+    TEST_ASSERT_EQUAL_HEX8(0x80u, frame.Data[1]);
+    echo(&frame);
+    CanTp_MainFunction();
+    take(&frame, 0x98DA3412u, 2u);
+    receive(0x98DA3512u, frame.Data, frame.Length);
+    receive(0x98DA3413u, frame.Data, frame.Length);
+    TEST_ASSERT_EQUAL_UINT32(0u, app.deliveries);
+    echo(&frame);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveDynSignalWithMetaData(RX_SHORT, out, &size, meta));
+    TEST_ASSERT_EQUAL_UINT32(sizeof(data), size);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(data, out, size);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(address, meta, sizeof(meta));
+    /* A failed transfer still clears on acceptance. The next SF
+     * exposes the live bit without a further tag write. */
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignal(TX_TAG, &tag));
+    trigger(NORMAL_FIXED);
+    take(&frame, 0x98DA3412u, 8u);
+    TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(3u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendDynSignal(TX_SHORT, data, 0u));
+    trigger(NORMAL_FIXED);
+    take(&frame, 0x98DA3412u, 8u);
+    TEST_ASSERT_EQUAL_UINT8(7u, frame.Data[0]);
+    TEST_ASSERT_EQUAL_UINT8(tag, frame.Data[1]);
+    TEST_ASSERT_EQUAL_UINT8(0u, frame.Data[7]);
+    echo(&frame);
+    size = sizeof(out);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveDynSignalWithMetaData(RX_SHORT, out, &size, meta));
+    TEST_ASSERT_EQUAL_UINT32(0u, size);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(address, meta, sizeof(meta));
+    TEST_ASSERT_EQUAL_UINT32(2u, app.deliveries);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+}
+
+/* TP-23-25/29/36. The temporary address and tail survive caller reuse
+ * and live writes. An unmatched FC or CF must leave both sessions intact. */
+static void test_mixed(void)
+{
+    const uint8 flag = 42u;
+    uint8 data[64];
+    uint8 temporary[5];
+    uint8 out[512];
+    uint8 meta[5];
+    uint32 size = sizeof(out);
+    Aosar_HostCanFrameType frame;
+    for (uint32 i = 0u; i < sizeof(data); ++i) {
+        data[i] = (uint8)i;
+    }
+    (void)memcpy(temporary, address, sizeof(temporary));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignal(TX_FLAG, &flag));
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_SendDynSignal(TX_TAIL, data, sizeof(data)));
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_TriggerIPDUSendWithMetaData(MIXED, temporary));
+    (void)memset(temporary, 0, sizeof(temporary));
+    tick_tx(1u);
+    TEST_ASSERT_EQUAL_UINT32(2u, app.previews);
+    take(&frame, 0xD8CE3412u, 64u);
+    const uint8 head[] = { 0x56u, 0x10u, 72u, 42u };
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(head, frame.Data, sizeof(head));
+    TEST_ASSERT_EQUAL_UINT8(1u, frame.Data[10]);
+    echo(&frame);
+    /* Replace bytes still due in CF1 before shortening the next image. */
+    const uint8 next[64] = { [0] = 0xA9u };
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_SendDynSignal(TX_TAIL, next, sizeof(next)));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendDynSignal(TX_TAIL, next, 1u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(MIXED));
+    tick_tx(1u);
+    take(&frame, 0xD8CE1234u, 4u);
+    const uint8 grant[] = { 0x56u, 0x30u, 2u, 1u };
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(grant, frame.Data, sizeof(grant));
+    receive(0xD8CE1334u, frame.Data, frame.Length);
+    receive(0xD8CE1235u, frame.Data, frame.Length);
+    idle();
+    echo(&frame);
+    take(&frame, 0xD8CE3412u, 16u);
+    TEST_ASSERT_EQUAL_HEX8(0x56u, frame.Data[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x21u, frame.Data[1]);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(&data[53], &frame.Data[2], 11u);
+    receive(0xD8CE3512u, frame.Data, frame.Length);
+    receive(0xD8CE3413u, frame.Data, frame.Length);
+    TEST_ASSERT_EQUAL_UINT32(0u, app.deliveries);
+    echo(&frame);
+    TEST_ASSERT_EQUAL_UINT32(1u, app.deliveries);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveDynSignalWithMetaData(RX_TAIL, out, &size, meta));
+    TEST_ASSERT_EQUAL_UINT32(0u, size);
+    Com_MainFunctionRx_Host();
+    size = sizeof(out);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveDynSignalWithMetaData(RX_TAIL, out, &size, meta));
+    TEST_ASSERT_EQUAL_UINT32(sizeof(data), size);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(data, out, size);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(address, meta, sizeof(meta));
+    /* Confirmation while MDT runs delays the next SF by three Com ticks. */
+    tick_tx(2u);
+    idle();
+    tick_tx(1u);
+    take(&frame, 0xD8CE0201u, 12u);
+    TEST_ASSERT_EQUAL_UINT8(3u, frame.Data[0]);
+    TEST_ASSERT_EQUAL_UINT8(0u, frame.Data[1]);
+    TEST_ASSERT_EQUAL_UINT8(9u, frame.Data[2]);
+    TEST_ASSERT_EQUAL_UINT8(0u, frame.Data[10]);
+    echo(&frame);
+    Com_MainFunctionRx_Host();
+    uint8 value = 0u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignal(RX_FLAG, &value));
+    TEST_ASSERT_EQUAL_UINT8(flag, value);
+    size = sizeof(out);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveDynSignalWithMetaData(RX_TAIL, out, &size, meta));
+    TEST_ASSERT_EQUAL_UINT32(1u, size);
+    TEST_ASSERT_EQUAL_UINT8(next[0], out[0]);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(persistent, meta, sizeof(meta));
+    TEST_ASSERT_EQUAL_UINT32(0u, app.tx_timeouts);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+}
+
+static void tick_tp(uint8 ticks)
+{
+    for (uint8 i = 0u; i < ticks; ++i) {
+        CanTp_MainFunction();
+    }
+}
+
+static void report(uint32 index, uint8 service, uint8 error)
+{
+    const host_det_event *event = host_det_get(index);
+    TEST_ASSERT_NOT_NULL(event);
+    TEST_ASSERT_EQUAL(HOST_DET_RUNTIME, event->kind);
+    TEST_ASSERT_EQUAL_UINT16(CANTP_MODULE_ID, event->module_id);
+    TEST_ASSERT_EQUAL_UINT8(0u, event->instance_id);
+    TEST_ASSERT_EQUAL_UINT8(service, event->api_id);
+    TEST_ASSERT_EQUAL_UINT8(error, event->error_id);
+}
+
+/* TP-33. Only an identical fixed N_AI may replace a busy reception.
+ * Com must release the old buffer before accepting the new FF or SF. */
+static void test_restart(void)
+{
+    uint8 ff[8] = { 0x10u, 14u, 1u, 2u, 3u, 4u, 5u, 6u };
+    uint8 other[8] = { 1u, 9u, 0u, 0u, 0u, 0u, 0u, 0u };
+    uint8 cf[8] = { 0x21u, 7u, 8u, 0u, 0u, 0u, 0u, 0u };
+    uint8 out[128];
+    uint32 size = sizeof(out);
+    Aosar_HostCanFrameType frame;
+    receive(0x321u, ff, sizeof(ff));
+    take(&frame, 0x321u, 8u);
+    receive(0x40000322u, other, 2u);
+    receive(0x40000322u, ff, sizeof(ff));
+    idle();
+    TEST_ASSERT_EQUAL_UINT32(0u, app.deliveries);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+    ff[1] = 8u;
+    ff[2] = 19u;
+    receive(0x321u, ff, sizeof(ff));
+    report(0u, 0x42u, CANTP_E_COM);
+    take(&frame, 0x321u, 8u);
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_CancelReceive(0u));
+    receive(0x321u, cf, sizeof(cf));
+    TEST_ASSERT_EQUAL(E_OK, Com_ReceiveDynSignal(RX_CLASSIC, out, &size));
+    TEST_ASSERT_EQUAL_UINT32(8u, size);
+    TEST_ASSERT_EQUAL_UINT8(19u, out[0]);
+    TEST_ASSERT_EQUAL_UINT8(8u, out[7]);
+    receive(0x321u, ff, sizeof(ff));
+    take(&frame, 0x321u, 8u);
+    receive(0x321u, other, sizeof(other));
+    report(1u, 0x42u, CANTP_E_COM);
+    size = sizeof(out);
+    TEST_ASSERT_EQUAL(E_OK, Com_ReceiveDynSignal(RX_CLASSIC, out, &size));
+    TEST_ASSERT_EQUAL_UINT32(1u, size);
+    TEST_ASSERT_EQUAL_UINT8(9u, out[0]);
+    TEST_ASSERT_EQUAL_UINT32(2u, app.deliveries);
+    TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
+}
+
+static void mixed_ff(void)
+{
+    const uint8 payload[64] = { [0] = 3u };
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendDynSignalWithMetaData(TX_TAIL, payload, sizeof(payload),
+                                            address));
+    trigger(MIXED);
+}
+
+/* TP-27/31. A pending FC on the same channel forces a real rejection.
+ * The next attempt takes fresh data but retains the original deadline. */
+static void test_retry(void)
+{
+    uint8 payload[80] = { [0] = 9u };
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_SendDynSignal(TX_FD, payload, sizeof(payload)));
+    trigger(FD);
+    take(&frame, 0x40000322u, 64u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignal(TX_FLAG, &payload[0]));
+    mixed_ff();
+    idle();
+    uint8 overflow[] = { 0x32u, 0u, 0u };
+    receive(0x40000322u, overflow, sizeof(overflow));
+    report(0u, 0x42u, CANTP_E_FC_OVERFLOW_RECEIVED);
+    report(1u, 0x42u, CANTP_E_COM);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendDynSignal(TX_TAIL, payload, sizeof(payload)));
+    tick_tx(1u);
+    take(&frame, 0xD8CE3412u, 64u);
+    /* Retry still carries the bit pending a successful confirmation. */
+    TEST_ASSERT_EQUAL_UINT8(1u, frame.Data[10]);
+    TEST_ASSERT_EQUAL_UINT8(88u, frame.Data[2]);
+    TEST_ASSERT_EQUAL_UINT8(9u, frame.Data[11]);
+    tick_tx(4u);
+    TEST_ASSERT_EQUAL_UINT32(0u, app.tx_timeouts);
+    tick_tx(1u);
+    TEST_ASSERT_EQUAL_UINT32(1u, app.tx_timeouts);
+    /* A late grant cannot resurrect the cancelled copy. */
+    uint8 grant[] = { 0x56u, 0x30u, 2u, 1u };
+    receive(0xD8CE1234u, grant, sizeof(grant));
+    tick_tp(10u);
+    idle();
+    TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
+    trigger(MIXED);
+    take(&frame, 0xD8CE3412u, 64u);
+    /* No successful confirmation arrived to clear this bit. */
+    TEST_ASSERT_EQUAL_UINT8(1u, frame.Data[10]);
+    TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(4u));
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_CancelTransmit(4u));
+    report(2u, 0x4Au, CANTP_E_OPER_NOT_SUPPORTED);
+    tick_tx(3u);
+    idle();
+    TEST_ASSERT_EQUAL_UINT32(3u, host_det_count());
+}
+
+/* TP-36. Drop the CTS, inject WAIT and lose the CF. Shared Rx DM
+ * expires during assembly. N_Cr abort and the cancelled Tx publish nothing. */
+static void test_deadlines(void)
+{
+    Aosar_HostCanFrameType frame;
+    uint8 out[512];
+    uint8 meta[5];
+    uint32 size = sizeof(out);
+    /* Start the FF after one tick. An incorrect restart shifts t3. */
+    Com_MainFunctionRx_Host();
+    mixed_ff();
+    take(&frame, 0xD8CE3412u, 64u);
+    echo(&frame);
+    take(&frame, 0xD8CE1234u, 4u);
+    frame.Data[1] = 0x31u;
+    echo(&frame);
+    for (uint8 i = 1u; i <= 7u; ++i) {
+        tick_tp(1u);
+        Com_MainFunctionRx_Host();
+        tick_tx(1u);
+        TEST_ASSERT_EQUAL_UINT32((i + 1u) / 3u, app.rx_timeouts);
+        TEST_ASSERT_EQUAL_UINT32(i / 6u, app.tx_timeouts);
+        TEST_ASSERT_EQUAL_UINT32(i < 7u ? 0u : 2u, host_det_count());
+    }
+    report(0u, 0x06u, CANTP_E_CANTPNCR_TIMEOUT_OCCURRED);
+    report(1u, 0x06u, CANTP_E_RX_COM);
+    TEST_ASSERT_EQUAL_UINT32(0u, app.deliveries);
+    idle();
+    /* The t8 abort must not postpone the t9 deadline. */
+    Com_MainFunctionRx_Host();
+    TEST_ASSERT_EQUAL_UINT32(3u, app.rx_timeouts);
+    /* Neither the partial payload nor its address may be published. */
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveDynSignalWithMetaData(RX_TAIL, out, &size, meta));
+    TEST_ASSERT_EQUAL_UINT32(0u, size);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(persistent, meta, sizeof(meta));
+    Com_MainFunctionRx_Host();
+    const uint8 value = 23u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendDynSignal(TX_TAIL, &value, 1u));
+    trigger(MIXED);
+    take(&frame, 0xD8CE3412u, 12u);
+    echo(&frame);
+    Com_MainFunctionRx_Host();
+    TEST_ASSERT_EQUAL_UINT32(1u, app.deliveries);
+    size = sizeof(out);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveDynSignalWithMetaData(RX_TAIL, out, &size, meta));
+    TEST_ASSERT_EQUAL_UINT32(1u, size);
+    TEST_ASSERT_EQUAL_UINT8(value, out[0]);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(address, meta, sizeof(meta));
+    /* Success at t10 replaces the old t12 deadline. */
+    Com_MainFunctionRx_Host();
+    TEST_ASSERT_EQUAL_UINT32(3u, app.rx_timeouts);
+    Com_MainFunctionRx_Host();
+    TEST_ASSERT_EQUAL_UINT32(4u, app.rx_timeouts);
+    TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(1u, app.tx_timeouts);
+}
+
+/* TP-28. Bus-off on a CF must not put the SDU back on the retry queue. */
+static void test_bus_off(void)
+{
+    uint8 payload[8] = { [0] = 17u };
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendDynSignal(TX_CLASSIC, payload, 8u));
+    trigger(CLASSIC);
+    take(&frame, 0x321u, 8u);
+    uint8 grant[8] = { [0] = 0x30u };
+    receive(frame.CanId, grant, sizeof(grant));
+    TEST_ASSERT_TRUE(Aosar_HostCanBusOff(0u));
+    report(0u, 0x40u, CANTP_E_COM);
+    online();
+    tick_tx(2u);
+    idle();
+    TEST_ASSERT_EQUAL_UINT32(1u, host_det_count());
+    host_det_clear();
+    transfer(CLASSIC, 8u, 2u, 8u);
+}
+
+/* TP-26/32. An old FF drains across group restart. Neither that result
+ * nor an intermediate CF can complete the new three-copy sequence. */
+static void test_repetitions(void)
+{
+    uint8 data[12] = { 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u };
+    uint8 out[12];
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignal(TX_FIXED, data));
+    tick_tx(1u);
+    Com_IpduGroupStop(1u);
+    TEST_ASSERT_EQUAL_UINT32(1u, tp_stop_count);
+    Com_IpduGroupStart(1u, TRUE);
+    data[0] = 23u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignal(TX_FIXED, data));
+    take(&frame, 0x323u, 8u);
+    TEST_ASSERT_EQUAL_UINT8(1u, frame.Data[2]);
+    uint8 grant[] = { 0x30u, 2u, 1u };
+    receive(frame.CanId, grant, sizeof(grant));
+    /* The stopped image refuses further copies. No stale CF is issued. */
+    idle();
+    report(0u, 0x42u, CANTP_E_COM);
+    TEST_ASSERT_EQUAL_UINT32(1u, host_det_count());
+    host_det_clear();
+    /* A whole success from an obsolete mode must not credit the
+     * replacement event, even though both use the same CAN handle. */
+    tick_tx(1u);
+    take(&frame, 0x323u, 8u);
+    Com_SwitchIpduTxMode(FIXED, FALSE);
+    Com_SwitchIpduTxMode(FIXED, TRUE);
+    data[0] = 24u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignal(TX_FIXED, data));
+    receive(frame.CanId, grant, sizeof(grant));
+    take(&frame, 0x323u, 7u);
+    for (uint8 i = 0u; i < 3u; ++i) {
+        if (i > 0u) {
+            tick_tx(1u);
+            idle();
+        }
+        tick_tx(1u);
+        take(&frame, 0x323u, 8u);
+        TEST_ASSERT_EQUAL_UINT8(12u, frame.Data[1]);
+        TEST_ASSERT_EQUAL_UINT8(24u, frame.Data[2]);
+        echo(&frame);
+        cts(0x323u, FALSE);
+        take(&frame, 0x323u, 7u);
+        echo(&frame);
+        TEST_ASSERT_EQUAL_UINT32(i + 1u, app.deliveries);
+        TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignal(RX_FIXED, out));
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(data, out, sizeof(data));
+    }
+    tick_tx(3u);
+    idle();
+    Com_IpduGroupStop(1u);
+    TEST_ASSERT_EQUAL_UINT32(1u, tp_stop_count);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+}
+
+/* TP-28. With no FC, Com receives the terminal result before
+ * PduR_ComTransmit returns. It must clear the update bit and release
+ * the session without leaving a pending retry.
+ * @see SWS_CANIF_00072, SWS_Com_00577 */
+static void test_inline_sf(void)
+{
+    const uint8 flag = 42u;
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_EQUAL(E_OK, CanIf_SetPduMode(0u, CANIF_TX_OFFLINE_ACTIVE));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignal(TX_FLAG, &flag));
+    trigger(MIXED);
+    TEST_ASSERT_EQUAL_UINT32(2u, app.previews);
+    idle();
+    TEST_ASSERT_EQUAL(E_OK, CanIf_SetPduMode(0u, CANIF_ONLINE));
+    tick_tx(3u);
+    idle();
+    trigger(MIXED);
+    take(&frame, 0xD8CE0201u, 12u);
+    TEST_ASSERT_EQUAL_UINT8(8u, frame.Data[2]);
+    TEST_ASSERT_EQUAL_UINT8(flag, frame.Data[3]);
+    TEST_ASSERT_EQUAL_UINT8(0u, frame.Data[10]);
+    TEST_ASSERT_EQUAL_UINT32(4u, app.previews);
+    TEST_ASSERT_EQUAL_UINT32(0u, app.tx_timeouts);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+}
+
+/* TP-28. Offline-active confirms the FF and final CF inline. Exactly
+ * two online copies must remain in the three-copy DIRECT sequence. */
+static void test_inline(void)
+{
+    const uint8 block[12] = { [0] = 17u };
+    uint8 grant[] = { 0x30u, 2u, 1u };
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_EQUAL(E_OK, CanIf_SetPduMode(0u, CANIF_TX_OFFLINE_ACTIVE));
+    TEST_ASSERT_EQUAL(E_OK, Com_SendSignal(TX_FIXED, block));
+    tick_tx(1u);
+    receive(0x323u, grant, sizeof(grant));
+    idle();
+    TEST_ASSERT_EQUAL(E_OK, CanIf_SetPduMode(0u, CANIF_ONLINE));
+    for (uint8 i = 0u; i < 2u; ++i) {
+        tick_tx(1u);
+        idle();
+        tick_tx(1u);
+        take(&frame, 0x323u, 8u);
+        TEST_ASSERT_EQUAL_UINT8(17u, frame.Data[2]);
+        receive(0x323u, grant, sizeof(grant));
+        take(&frame, 0x323u, 7u);
+    }
+    tick_tx(3u);
+    idle();
+    Com_IpduGroupStop(1u);
+    TEST_ASSERT_EQUAL_UINT32(0u, tp_stop_count);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+}
+
+/* TP-24. Check both veto points with the real CanTp mailbox. */
+static void test_veto(void)
+{
+    app.veto = TRUE;
+    TEST_ASSERT_EQUAL(E_NOT_OK, Com_TriggerIPDUSend(MIXED));
+    app.veto = FALSE;
+    TEST_ASSERT_EQUAL(E_OK, Com_TriggerIPDUSend(MIXED));
+    app.veto = TRUE;
+    tick_tx(1u);
+    app.veto = FALSE;
+    tick_tx(2u);
+    idle();
+    TEST_ASSERT_EQUAL_UINT32(3u, app.previews);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+}
+
+/* TP-36. WAIT renews N_Bs once. The terminal failure releases Com
+ * without a Retry, even if a matching CTS arrives just after expiry. */
+static void test_wait(void)
+{
+    const uint8 bytes[14] = { [0] = 1u };
+    uint8 flow[8] = { [0] = 0x31u };
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendDynSignal(TX_CLASSIC, bytes, sizeof(bytes)));
+    trigger(CLASSIC);
+    take(&frame, 0x321u, 8u);
+    tick_tp(9u);
+    receive(frame.CanId, flow, sizeof(flow));
+    tick_tp(9u);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+    tick_tp(1u);
+    report(0u, 0x06u, CANTP_E_CANTPNBS_TIMEOUT_OCCURRED);
+    report(1u, 0x06u, CANTP_E_TX_COM);
+    flow[0] = 0x30u;
+    receive(frame.CanId, flow, sizeof(flow));
+    tick_tx(2u);
+    idle();
+    TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
+    host_det_clear();
+    transfer(CLASSIC, 14u, 3u, 8u);
+}
+
+/* TP-36. Keep both extended connections live while the single CAN
+ * handle alternates owners. Distinct targets select the Rx image and
+ * distinct sources select the FC destination. */
+static void test_shared(void)
+{
+    /* Rebind only while off. Tables remain valid through tearDown. */
+    static CanTp_ConfigType cfg;
+    static CanTp_RxNSduType inputs[5];
+    static CanTp_TxNSduType outputs[5];
+    Aosar_TpBindingType rx[5];
+    Aosar_TpBindingType tx[5];
+    CanTp_Shutdown();
+    cfg = CanTp_Config;
+    TEST_ASSERT_EQUAL_UINT32(5u, cfg.Rx.Count);
+    TEST_ASSERT_EQUAL_UINT32(5u, cfg.Tx.Count);
+    (void)memcpy(inputs, cfg.Rx.Items, sizeof(inputs));
+    (void)memcpy(outputs, cfg.Tx.Items, sizeof(outputs));
+    cfg.Rx.Items = inputs;
+    cfg.Tx.Items = outputs;
+    /* Only handles 0 (dynamic) and 2 (fixed) use the shared pair. */
+    for (uint16 i = 0u; i <= 2u; i += 2u) {
+        inputs[i].Link.Format = CANTP_EXTENDED;
+        inputs[i].Link.Source = 0x12u + i;
+        inputs[i].Link.Target = 0x34u + i;
+        inputs[i].Link.DataFrame = 0u;
+        inputs[i].Link.FcSlot = 1u;
+        inputs[i].Link.Padding = TRUE;
+        outputs[i].Link = inputs[i].Link;
+    }
+    TEST_ASSERT_TRUE(Aosar_CheckCanTp(&cfg, rx, 5u, tx, 5u));
+    CanTp_Init(&cfg);
+    const uint8 classic_payload[8] = { 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u };
+    const uint8 fixed_payload[12] = { 11u, 12u, 13u, 14u, 15u, 16u,
+                                      17u, 18u, 19u, 20u, 21u, 22u };
+    uint8 out[128];
+    uint32 size = sizeof(out);
+    Aosar_HostCanFrameType first;
+    Aosar_HostCanFrameType second;
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_EQUAL(E_OK, Com_SendDynSignal(TX_CLASSIC, classic_payload,
+                                              sizeof(classic_payload)));
+    trigger(CLASSIC);
+    Com_SwitchIpduTxMode(FIXED, FALSE);
+    TEST_ASSERT_EQUAL(E_OK, Com_SendSignal(TX_FIXED, fixed_payload));
+    trigger(FIXED);
+    take(&first, 0x321u, 8u);
+    TEST_ASSERT_EQUAL_HEX8(0x34u, first.Data[0]);
+    /* Retry can now send B while A is still waiting for FC. */
+    tick_tx(1u);
+    take(&second, 0x321u, 8u);
+    TEST_ASSERT_EQUAL_HEX8(0x36u, second.Data[0]);
+    echo(&first);
+    take(&frame, 0x321u, 8u);
+    TEST_ASSERT_EQUAL_HEX8(0x12u, frame.Data[0]);
+    echo(&second);
+    take(&second, 0x321u, 8u);
+    TEST_ASSERT_EQUAL_HEX8(0x14u, second.Data[0]);
+    echo(&second);
+    take(&second, 0x321u, 8u);
+    TEST_ASSERT_EQUAL_HEX8(0x36u, second.Data[0]);
+    echo(&second);
+    echo(&frame);
+    take(&first, 0x321u, 8u);
+    TEST_ASSERT_EQUAL_HEX8(0x34u, first.Data[0]);
+    echo(&first);
+    TEST_ASSERT_EQUAL_UINT32(1u, app.deliveries);
+    CanTp_MainFunction();
+    take(&second, 0x321u, 8u);
+    TEST_ASSERT_EQUAL_HEX8(0x36u, second.Data[0]);
+    echo(&second);
+    TEST_ASSERT_EQUAL_UINT32(2u, app.deliveries);
+    TEST_ASSERT_EQUAL(E_OK, Com_ReceiveDynSignal(RX_CLASSIC, out, &size));
+    TEST_ASSERT_EQUAL_UINT32(sizeof(classic_payload), size);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(classic_payload, out, sizeof(classic_payload));
+    TEST_ASSERT_EQUAL(E_OK, Com_ReceiveSignal(RX_FIXED, out));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(fixed_payload, out, sizeof(fixed_payload));
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+}
+
+int main(void)
+{
+    Det_Init(&host_det_config);
+    Det_Start();
+    PduR_Init(NULL_PTR);
+    LSduR_Init(NULL_PTR);
+    UNITY_BEGIN();
+    RUN_TEST(test_classic);
+    RUN_TEST(test_fd);
+    RUN_TEST(test_normal_fixed);
+    RUN_TEST(test_restart);
+    RUN_TEST(test_mixed);
+    RUN_TEST(test_retry);
+    RUN_TEST(test_deadlines);
+    RUN_TEST(test_bus_off);
+    RUN_TEST(test_repetitions);
+    RUN_TEST(test_inline_sf);
+    RUN_TEST(test_inline);
+    RUN_TEST(test_veto);
+    RUN_TEST(test_wait);
+    RUN_TEST(test_shared);
+    return UNITY_END();
+}

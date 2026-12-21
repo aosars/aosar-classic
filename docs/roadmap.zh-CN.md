@@ -71,7 +71,8 @@ RET-01 至 RET-06 及 INT-01 至 INT-05 补充 TX-01 至 TX-10 基线。
 [缓冲式 TP](com-tp.zh-CN.md#验收契约)已通过替身验证单播配置和 Com–PduR 收发
 （TP-01～32）。[CanTp](cantp.zh-CN.md#验收契约) 经 LSduR 和 CanIf 路由经典 CAN
 和 CAN FD 帧，支持 29 位 ID。单帧、多帧、流控和 STmin 已有双向主机测试。
-下一步接入 Com，完成 TP-33～36 全链路验收。
+[Com 回环](../tests/integration/cantp/stack/test_stack.c)和可控替身已联合通过
+TP-33～36 验收。
 Large Data Path 和 TP 网关另行推进。
 
 ## 配置自动化

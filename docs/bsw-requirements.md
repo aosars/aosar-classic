@@ -220,11 +220,15 @@ routers, segmented transfers, BS changes, WAIT, cancellation and deadlines.
 FD transfers through 4096 bytes, inline confirmations and STmin.
 Parameter services remain pending.
 
-[TP-33–36](cantp.md#acceptance-contract) remain partial. TP-33 covers T02–03,
+[Com loopback](../tests/integration/cantp/stack/test_stack.c) and the
+controlled peers cover [TP-33–36](cantp.md#acceptance-contract) on the
+host. The [ECU tables](../tests/integration/cantp/stack/ecu.c) also run
+through the native configuration checker. TP-33 covers T02–03,
 TP-34/35 cover T04 and TP-36 joins T01–06, B19, P08–09 and L02–04.
 T01 includes all ten interfaces in §8.3. Behavior and ECUC rows are
 selective. TP-36 checks WAIT confirmation (00341, ECUC_CanTp_00245) and
-shared routes (00248, 00094). Com-only tests do not exercise frames.
+shared routes (00248, 00094). Com loopback checks C21 sessions, C15
+update bits (00062, 00577) and I18 inline SF confirmation (00072).
 
 ## LSduR
 

@@ -185,10 +185,14 @@ TP 单播直接转发五个回调，不另存 SDU。P08 仍缺多播重试处理
 WAIT、取消和超时。[单向测试](../tests/unit/CanTp/test_endpoints.c)覆盖单帧超出
 上层容量、最长 4096 字节的 FD 收发、同步确认和 STmin。参数服务待实现。
 
-[TP-33～36](cantp.zh-CN.md#验收契约)部分覆盖。TP-33 覆盖 T02～03，TP-34、35 覆盖 T04，
+[Com 回环](../tests/integration/cantp/stack/test_stack.c)和可控替身联合覆盖
+[TP-33～36](cantp.zh-CN.md#验收契约)。原生配置检查器校验同一套
+[ECU 表](../tests/integration/cantp/stack/ecu.c)。
+TP-33 覆盖 T02～03，TP-34、35 覆盖 T04，
 TP-36 联合验证 T01～06、B19、P08～09 和 L02～04。T01 含第 8.3 节的十个接口，
 行为与 ECUC 条目为选摘。TP-36 核对 WAIT 确认（00341、ECUC_CanTp_00245）和
-共享路由（00248、00094）。仅测 Com 无法验证帧处理。
+共享路由（00248、00094）。Com 回环还验证 C21 会话、C15 更新位（00062、00577）
+和 I18 单帧同步确认（00072）。
 
 ## LSduR
 
