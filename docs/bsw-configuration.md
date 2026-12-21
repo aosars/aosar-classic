@@ -454,6 +454,24 @@ update bits.
 
 ## CanTp
 
+Native builds check the read-only
+[`CanTp_Config`](../bsw/communication/CanTp/config/CanTp_Config.h) when the
+ECU supplies `src/CanTp_Cfg.c`. Bind each complete frame and N-SDU array
+with `CANTP_TABLE(array)` so its size follows the rows. Omit empty tables.
+Set the parameter API switches and directional N-SDU handle counts,
+including holes, in `CanTp_Cfg.h`. The [checker](../config/check_cantp.c)
+derives the upper bindings. Omit the peer tables. Number channels densely
+from zero. Index frames by indication or confirmation handle. `FcSlot`
+is the reverse index plus one, zero for no FC. Only local frame declarations
+are checked until LSduR and CanIf have TP endpoints.
+
+Use microseconds for timers. `NbrUs` includes N_Ar. Round both intervals
+up to ticks and add jitter once per interval before comparing strictly
+against 90% of the peer timeout. SF still needs N_Cs. Encode `STmin` as
+on the wire. For physical reception, check FC and the CF gap at the
+shortest possible RX_DL (8 bytes), even on FD. Each default Tx source
+and target must fit one byte before encoding.
+
 For [CanTp](cantp.md), the ECU check must validate each Com–PduR–CanTp
 SDU separately from each CanTp–LSduR–CanIf frame. Check both directions,
 callback IDs, shared channels and reverse FC for physical segmentation.

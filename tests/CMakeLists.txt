@@ -54,7 +54,7 @@ file(GENERATE OUTPUT "${header_dir}/header_check.h"
 add_library(check_public_headers OBJECT public_macros.c)
 foreach(module IN ITEMS AOSAR::Types AOSAR::ConfigHeaders
                         AOSAR::Det AOSAR::SchM aosar_host_can
-                        AOSAR::Host
+                        AOSAR::Host AOSAR::CanTpHeaders
                         ${comm_targets})
     target_link_libraries(check_public_headers PRIVATE ${module})
     get_target_property(headers ${module} HEADER_SET)
@@ -123,6 +123,16 @@ function(add_controller_test target name source)
     target_include_directories(${target} PRIVATE support)
 endfunction()
 
+add_library(test_cantp_check STATIC ../config/check_cantp.c)
+aosar_configure_c11(test_cantp_check)
+target_include_directories(test_cantp_check PUBLIC ../config)
+target_link_libraries(test_cantp_check PRIVATE
+    AOSAR::ConfigHeaders aosar_comm_layouts
+)
+add_host_test(test_cantp_config cantp_config unit/CanTp/test_config.c
+    test_cantp_check aosar_comm_layouts unity
+)
+
 add_controller_test(test_config_rx configured_routes
     integration/test_config_rx.c
 )
@@ -149,7 +159,7 @@ if(ecu_dir STREQUAL "${config_root}/host")
         aosar_comm_headers
         aosar_comm_layouts
     )
-    target_include_directories(test_com_tp PRIVATE "${config_root}")
+    target_link_libraries(test_com_tp PRIVATE test_cantp_check)
     add_stop_test(com test_com_tp com_tp)
     add_stop_test(pdur test_com_tp pdur_tp_rx)
     foreach(name IN ITEMS tp_tx tp_tx_no_retry)
@@ -166,7 +176,7 @@ if(ecu_dir STREQUAL "${config_root}/host")
             ${name}_com ${name}_pdur test_schm_binding aosar_host_det unity
             aosar_comm_headers aosar_comm_layouts
         )
-        target_include_directories(test_com_${name} PRIVATE "${config_root}")
+        target_link_libraries(test_com_${name} PRIVATE test_cantp_check)
     endforeach()
     add_stop_test(com test_com_tp_tx com_tp_tx)
     add_stop_test(pdur test_com_tp_tx pdur_tp_tx)

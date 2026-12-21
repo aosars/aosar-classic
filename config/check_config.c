@@ -34,6 +34,12 @@
 #include "PduR_RxConfig.h"
 #include "PduR_TxConfig.h"
 #include "Std_Types.h"
+#if defined(AOSAR_CANTP_TABLES)
+#include "CanTp_Config.h"
+#if ((COM_RX_TP_COUNT) == 0) && ((COM_TX_TP_COUNT) == 0)
+#error "CanTp tables require a TP route"
+#endif /* No TP routes */
+#endif /* AOSAR_CANTP_TABLES */
 #if ((COM_RX_TP_COUNT) > 0) || ((COM_TX_TP_COUNT) > 0)
 #include "tp_routes.h"
 #endif /* Buffered TP */
@@ -102,7 +108,12 @@ static boolean check_tp_rx_layouts(Com_RxLayoutStateType *state)
             }
         }
     }
-    return (slots == (COM_RX_TP_COUNT)) && valid_tp_rx(Aosar_TpRxBindings);
+#if !defined(AOSAR_CANTP_TABLES)
+    if (!valid_tp_rx(Aosar_TpRxBindings)) {
+        return FALSE;
+    }
+#endif /* !defined(AOSAR_CANTP_TABLES) */
+    return slots == (COM_RX_TP_COUNT);
 }
 #endif /* (COM_RX_TP_COUNT) > 0 */
 
@@ -365,6 +376,12 @@ int main(void)
         return EXIT_FAILURE;
     }
 #endif /* (COM_IPDU_GROUP_COUNT) > 0u */
+#if defined(AOSAR_CANTP_TABLES)
+    if (!valid_cantp_routes(&CanTp_Config)) {
+        fputs("Invalid CanTp configuration or TP route\n", stderr);
+        return EXIT_FAILURE;
+    }
+#endif /* AOSAR_CANTP_TABLES */
     if (check_rx() != EXIT_SUCCESS) {
         return EXIT_FAILURE;
     }
@@ -376,10 +393,12 @@ int main(void)
     }
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
 #if (COM_TX_TP_COUNT) > 0
+#if !defined(AOSAR_CANTP_TABLES)
     if (!valid_tp_tx(Aosar_TpTxBindings, PduR_TpTxConfirmations)) {
         fputs("Invalid TP transmit route\n", stderr);
         return EXIT_FAILURE;
     }
+#endif /* !defined(AOSAR_CANTP_TABLES) */
     uint8 occupied[COM_TX_TP_MAX_LENGTH];
     uint8 members[COM_TX_TP_MAX_LENGTH];
     Com_LayoutCheckType check = { .Occupied = occupied,

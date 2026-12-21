@@ -8,7 +8,11 @@
 #include "Com_Cfg.h"
 #include "PduR_Cfg.h"
 #include "CanTp.h"
-#include "CanTp_Cfg.h"
+/* CanTp.h alone must honor both ECU switches before declaring services. */
+#if ((CANTP_CHANGE_PARAMETER_API) != STD_OFF) || \
+    ((CANTP_READ_PARAMETER_API) != STD_OFF)
+#error "Unexpected CanTp receiver parameter API"
+#endif /* Tx-only CanTp peer */
 #include "Com.h"
 #include "Com_Config.h"
 #include "Com_GroupConfig.h"
@@ -25,6 +29,8 @@
 #include "Std_Types.h"
 #include "host_det.h"
 #include "host_schm.h"
+#include "CanTp_Config.h"
+#include "check_cantp.h"
 #include "tp_routes.h"
 #include "unity.h"
 
@@ -167,6 +173,67 @@ const Aosar_TpBindingType Aosar_TpTxBindings[CANTP_TX_NSDU_COUNT] = {
     [LOWER_STREAM] = { RETURN_STREAM, 520u, 5u, 64u, AOSAR_TP_RX_FC }
 };
 
+/* TP-02. Only STREAM asks Com to cancel on timeout. Use the permuted
+ * return handles to check that Tc is read from its own N-SDU. */
+static void test_cantp_cancellation(void)
+{
+    const CanTp_FrameType fc[4] = { { 4u, 0x345u, 8u, FALSE },
+                                    { 1u, 0x346u, 8u, FALSE },
+                                    { 2u, 0x40000123u, 8u, FALSE },
+                                    { 3u, 0xD8CE0102u, 8u, TRUE } };
+    const CanTp_FrameType data[4] = { { 5u, 0x456u, 8u, FALSE },
+                                      { 2u, 0x40000457u, 12u, FALSE },
+                                      { 0u, 0x40000321u, 64u, FALSE },
+                                      { 1u, 0xD8CE0201u, 64u, TRUE } };
+    CanTp_TxNSduType routes[5] = { { .Link = { .Id = LOWER_STREAM,
+                                               .CallbackId = RETURN_STREAM,
+                                               .Length = 520u,
+                                               .DataFrame = 3u,
+                                               .FcSlot = 4u,
+                                               .Format = CANTP_MIXED29BIT,
+                                               .Generic = TRUE },
+                                     .Tc = TRUE },
+                                   { .Link = { .Id = LOWER_REPEAT,
+                                               .CallbackId = RETURN_REPEAT,
+                                               .Length = 8u,
+                                               .FcSlot = 2u } },
+                                   { .Link = { .Id = LOWER_MARKED,
+                                               .CallbackId = RETURN_MARKED,
+                                               .Length = 72u,
+                                               .DataFrame = 2u,
+                                               .FcSlot = 3u } },
+                                   { .Link = { .Id = LOWER_DISABLED,
+                                               .CallbackId = RETURN_DISABLED,
+                                               .Length = 8u,
+                                               .DataFrame = 1u } },
+                                   { .Link = { .Id = LOWER_CYCLE,
+                                               .CallbackId = RETURN_CYCLE,
+                                               .Length = 8u,
+                                               .FcSlot = 1u } } };
+    for (uint32 i = 0u; i < 5u; ++i) {
+        routes[i].NasUs = 1000u;
+        routes[i].NbsUs = 10000u;
+        routes[i].NcsUs = 2000u;
+        routes[i].PeerNcrUs = 10000u;
+    }
+    const CanTp_ConfigType cfg = { .PeriodUs = 1000u,
+                                   .ChannelCount = 1u,
+                                   .FlexibleDataRate = TRUE,
+                                   .DynId = TRUE,
+                                   .GenericConnections = TRUE,
+                                   .RxFrames = CANTP_TABLE(fc),
+                                   .TxFrames = CANTP_TABLE(data),
+                                   .Tx = CANTP_TABLE(routes) };
+    TEST_ASSERT_TRUE(valid_cantp_routes(&cfg));
+    routes[0].Tc = FALSE;
+    routes[1].Tc = TRUE;
+    TEST_ASSERT_FALSE(valid_cantp_routes(&cfg));
+    routes[0].Tc = TRUE;
+    TEST_ASSERT_TRUE(valid_cantp_routes(&cfg));
+    routes[0].Link.CallbackId = PDUR_TP_TX_ROUTE_COUNT;
+    TEST_ASSERT_FALSE(valid_cantp_routes(&cfg));
+}
+
 static void test_return_ids(void)
 {
     /* In-range and unique, but STREAM and MARKED would exchange sessions. */
@@ -241,32 +308,35 @@ static void copy(PduIdType id, uint8 *bytes, PduLengthType length,
     TEST_ASSERT_EQUAL_UINT32((expected == BUFREQ_OK) ? remaining : 999u, space);
 }
 
-Std_ReturnType CanTp_Transmit(PduIdType id, const PduInfoType *info)
+Std_ReturnType CanTp_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
 {
     TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
-    TEST_ASSERT_LESS_THAN_UINT16(CANTP_TX_NSDU_COUNT, id);
-    ++peer.sends[id];
-    if (id == LOWER_STREAM) {
-        peer.length = info->SduLength;
-        TEST_ASSERT_NOT_NULL(info->MetaDataPtr);
-        (void)memcpy(peer.address, info->MetaDataPtr, sizeof(peer.address));
-    } else if ((id == LOWER_REPEAT) && peer.inline_success) {
+    TEST_ASSERT_LESS_THAN_UINT16(CANTP_TX_NSDU_COUNT, TxPduId);
+    ++peer.sends[TxPduId];
+    if (TxPduId == LOWER_STREAM) {
+        peer.length = PduInfoPtr->SduLength;
+        TEST_ASSERT_NOT_NULL(PduInfoPtr->MetaDataPtr);
+        (void)memcpy(peer.address, PduInfoPtr->MetaDataPtr,
+                     sizeof(peer.address));
+    } else if ((TxPduId == LOWER_REPEAT) && peer.inline_success) {
         uint8 bytes[8];
-        copy(Aosar_TpTxBindings[id].CallbackId, bytes, sizeof(bytes), NULL_PTR,
-             BUFREQ_OK, 0u);
-        TEST_ASSERT_EQUAL_UINT8_ARRAY(info->SduDataPtr, bytes, sizeof(bytes));
-        PduR_CanTpTxConfirmation(Aosar_TpTxBindings[id].CallbackId, E_OK);
+        copy(Aosar_TpTxBindings[TxPduId].CallbackId, bytes, sizeof(bytes),
+             NULL_PTR, BUFREQ_OK, 0u);
+        TEST_ASSERT_EQUAL_UINT8_ARRAY(PduInfoPtr->SduDataPtr, bytes,
+                                      sizeof(bytes));
+        PduR_CanTpTxConfirmation(Aosar_TpTxBindings[TxPduId].CallbackId, E_OK);
     }
     return peer.reject ? E_NOT_OK : E_OK;
 }
 
-Std_ReturnType CanTp_CancelTransmit(PduIdType id)
+Std_ReturnType CanTp_CancelTransmit(PduIdType TxPduId)
 {
     TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
-    TEST_ASSERT_EQUAL_UINT16(LOWER_STREAM, id);
+    TEST_ASSERT_EQUAL_UINT16(LOWER_STREAM, TxPduId);
     ++peer.cancels;
     if (peer.cancel) {
-        PduR_CanTpTxConfirmation(Aosar_TpTxBindings[id].CallbackId, E_NOT_OK);
+        PduR_CanTpTxConfirmation(Aosar_TpTxBindings[TxPduId].CallbackId,
+                                 E_NOT_OK);
         return E_OK;
     }
     return E_NOT_OK;
@@ -343,6 +413,39 @@ static boolean valid_layout(uint8 length_bytes,
     ipdu.TpAddressLength = length_bytes;
     ipdu.MetaData = item;
     return Com_ValidateTxLayout(&ipdu, assigned, &check);
+}
+
+/* Address items use the little-endian host order. The extension is a
+ * standalone byte, never part of the preceding 16-bit target. */
+static void test_default_address(void)
+{
+    Com_TxIPduConfigType ipdu = Com_TxIPdus[STREAM];
+    Com_MetaDataValueType value = { { 255u, 0u, 255u, 0u, 255u } };
+    Com_MetaDataConfigType item = { 0u, &value };
+    ipdu.MetaData = &item;
+    TEST_ASSERT_TRUE(valid_tp_default(&ipdu));
+    value.Bytes[0] = 0u;
+    value.Bytes[1] = 1u;
+    TEST_ASSERT_FALSE(valid_tp_default(&ipdu));
+    ipdu.TpAddressLength = 2u;
+    TEST_ASSERT_FALSE(valid_tp_default(&ipdu));
+    ipdu.TpAddressLength = 1u;
+    TEST_ASSERT_TRUE(valid_tp_default(&ipdu));
+    value.Bytes[1] = 0u;
+    value.Bytes[2] = 0u;
+    value.Bytes[3] = 1u;
+    ipdu.TpAddressLength = 5u;
+    TEST_ASSERT_FALSE(valid_tp_default(&ipdu));
+    ipdu.TpAddressLength = 4u;
+    TEST_ASSERT_FALSE(valid_tp_default(&ipdu));
+    value.Bytes[3] = 0u;
+    TEST_ASSERT_TRUE(valid_tp_default(&ipdu));
+    item.DefaultValue = NULL_PTR;
+    TEST_ASSERT_FALSE(valid_tp_default(&ipdu));
+    ipdu.MetaData = NULL_PTR;
+    TEST_ASSERT_FALSE(valid_tp_default(&ipdu));
+    ipdu.TpAddressLength = 0u;
+    TEST_ASSERT_TRUE(valid_tp_default(&ipdu));
 }
 
 static void test_address_layout(void)
@@ -833,10 +936,12 @@ int main(int argc, char **argv)
     PduR_Init(NULL_PTR);
     UNITY_BEGIN();
     RUN_TEST(test_return_ids);
+    RUN_TEST(test_cantp_cancellation);
 #if (PDUR_DEV_ERROR_DETECT) == STD_OFF
     RUN_TEST(test_missing_address);
 #endif /* (PDUR_DEV_ERROR_DETECT) == STD_OFF */
     RUN_TEST(test_address_layout);
+    RUN_TEST(test_default_address);
     RUN_TEST(test_frozen);
     RUN_TEST(test_retry_window);
     RUN_TEST(test_overlap);

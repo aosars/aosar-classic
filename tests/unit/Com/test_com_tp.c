@@ -13,6 +13,8 @@
 #include "PduR_CanTp.h"
 #include "PduR_LSduR.h"
 #include "PduR_RxConfig.h"
+#include "CanTp_Config.h"
+#include "check_cantp.h"
 #include "tp_routes.h"
 #include "Com.h"
 #include "Com_Config.h"
@@ -308,6 +310,53 @@ static void test_routes(void)
     TEST_ASSERT_FALSE(valid_tp_rx(peers));
     peers[2].Length = 0u;
     TEST_ASSERT_FALSE(valid_tp_rx(peers));
+}
+
+/* TP-02. Project actual frame declarations into the same Com fixture.
+ * The Mixed 29 tuple needs five bytes even though the CAN ID needs four. */
+static void test_cantp_bindings(void)
+{
+    const CanTp_FrameType data[3] = { { 3u, 0x321u, 8u, FALSE },
+                                      { 2u, 0xD8CE0201u, 64u, TRUE },
+                                      { 5u, 0x40000123u, 64u, FALSE } };
+    const CanTp_FrameType fc[3] = { { 0u, 0x123u, 8u, FALSE },
+                                    { 1u, 0xD8CE0102u, 8u, TRUE },
+                                    { 2u, 0x40000321u, 8u, FALSE } };
+    CanTp_RxNSduType routes[3] = { { .Link = { .Id = 0u,
+                                               .CallbackId = ROUTE_FIXED,
+                                               .Length = 12u,
+                                               .FcSlot = 1u } },
+                                   { .Link = { .Id = 2u,
+                                               .CallbackId = ROUTE_DEFERRED,
+                                               .Length = 516u,
+                                               .DataFrame = 1u,
+                                               .FcSlot = 2u,
+                                               .Format = CANTP_MIXED29BIT,
+                                               .Generic = TRUE } },
+                                   { .Link = { .Id = 3u,
+                                               .CallbackId = ROUTE_DIRECT,
+                                               .Length = 516u,
+                                               .DataFrame = 2u,
+                                               .FcSlot = 3u,
+                                               .Format = CANTP_MIXED,
+                                               .Generic = TRUE } } };
+    for (uint32 i = 0u; i < 3u; ++i) {
+        routes[i].NarUs = 1000u;
+        routes[i].NbrUs = 3000u;
+        routes[i].NcrUs = 10000u;
+        routes[i].PeerNbsUs = 10000u;
+    }
+    const CanTp_ConfigType cfg = { .PeriodUs = 1000u,
+                                   .ChannelCount = 1u,
+                                   .FlexibleDataRate = TRUE,
+                                   .DynId = TRUE,
+                                   .GenericConnections = TRUE,
+                                   .RxFrames = CANTP_TABLE(data),
+                                   .TxFrames = CANTP_TABLE(fc),
+                                   .Rx = CANTP_TABLE(routes) };
+    TEST_ASSERT_TRUE(valid_cantp_routes(&cfg));
+    routes[1].Link.Format = CANTP_NORMALFIXED;
+    TEST_ASSERT_FALSE(valid_cantp_routes(&cfg));
 }
 
 static void test_address_layout(void)
@@ -852,6 +901,7 @@ int main(int argc, char **argv)
     PduR_Init(NULL_PTR);
     UNITY_BEGIN();
     RUN_TEST(test_routes);
+    RUN_TEST(test_cantp_bindings);
 #if (PDUR_DEV_ERROR_DETECT) == STD_OFF
     RUN_TEST(test_router_rejections);
 #endif /* (PDUR_DEV_ERROR_DETECT) == STD_OFF */

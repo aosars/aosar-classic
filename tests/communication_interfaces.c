@@ -10,6 +10,8 @@
 #include "support/check_type.h"
 
 #include "Can.h"
+#include "CanTp.h"
+#include "SchM_CanTp.h"
 #include "Can_GeneralTypes.h"
 #include "SchM_Com.h"
 #include "ComStack_Types.h"
@@ -44,6 +46,23 @@ typedef void (*rx_indication)(PduIdType, const PduInfoType *);
 
 /** @brief Runtime report forwarded by the RX-04 observer. */
 typedef Std_ReturnType (*runtime_report)(uint16, uint8, uint8, uint8);
+
+CHECK_TYPE(&CanTp_Init, void (*)(const CanTp_ConfigType *));
+CHECK_TYPE(&CanTp_Shutdown, void (*)(void));
+CHECK_TYPE(&CanTp_Transmit, Std_ReturnType (*)(PduIdType, const PduInfoType *));
+CHECK_TYPE(&CanTp_CancelTransmit, Std_ReturnType (*)(PduIdType));
+CHECK_TYPE(&CanTp_CancelReceive, Std_ReturnType (*)(PduIdType));
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+CHECK_TYPE(&CanTp_ChangeParameter,
+           Std_ReturnType (*)(PduIdType, TPParameterType, uint16));
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
+#if (CANTP_READ_PARAMETER_API) == STD_ON
+CHECK_TYPE(&CanTp_ReadParameter,
+           Std_ReturnType (*)(PduIdType, TPParameterType, uint16 *));
+#endif /* (CANTP_READ_PARAMETER_API) == STD_ON */
+CHECK_TYPE(&CanTp_MainFunction, void (*)(void));
+CHECK_TYPE(&CanTp_RxIndication, rx_indication);
+CHECK_TYPE(&CanTp_TxConfirmation, void (*)(PduIdType, Std_ReturnType));
 
 CHECK_TYPE(&Det_ReportRuntimeError, runtime_report);
 CHECK_TYPE(&trace_runtime_error, runtime_report);

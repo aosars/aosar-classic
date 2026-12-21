@@ -4,7 +4,8 @@
 [配置](bsw-configuration.zh-CN.md#cantp) |
 [需求覆盖](bsw-requirements.zh-CN.md#cantp)
 
-依据 AUTOSAR CP R26-11，待实现。[Com TP](com-tp.zh-CN.md) 目前使用替身。
+基于 AUTOSAR CP R26-11。已提供[接口声明](../bsw/communication/CanTp/include/CanTp.h)
+和静态配置检查。[Com TP](com-tp.zh-CN.md) 仍使用测试对端，以下运行行为待实现。
 [CanTp][sws] 遵循 ISO 15765-2，规范明确排除的要求除外（00033）。
 
 ## 路由与所有权

@@ -8,37 +8,24 @@
 #ifndef AOSAR_TP_ROUTES_H
 #define AOSAR_TP_ROUTES_H
 
+#include "check_cantp.h"
 #include "Com_Config.h"
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 #include "PduR_Cfg.h"
 #include "CanTp_Cfg.h"
+#include "CanTp_Config.h"
 #if (COM_RX_TP_COUNT) > 0
 #include "Com_RxConfig.h"
 #include "PduR_RxConfig.h"
 #endif /* (COM_RX_TP_COUNT) > 0 */
 #if (COM_TX_TP_COUNT) > 0
 #include "Com_TxConfig.h"
+#if COM_HAS_TX_METADATA
+#include "Platform_Types.h"
+#endif /* COM_HAS_TX_METADATA */
 #include "PduR_TxConfig.h"
 #endif /* (COM_TX_TP_COUNT) > 0 */
-
-/** @brief Direction of the reverse flow-control path at the peer. */
-typedef enum
-{
-    AOSAR_TP_NO_FC, /**< Single-frame only, including functional addressing. */
-    AOSAR_TP_RX_FC, /**< Receive FC for outgoing data. */
-    AOSAR_TP_TX_FC  /**< Send FC for incoming data. */
-} Aosar_TpFcType;
-
-/** @brief SDU contract for configuration checks, never a frame route. */
-typedef struct
-{
-    PduIdType CallbackId; /**< PduR callback handle selected by this N-SDU. */
-    PduLengthType Length; /**< SDU byte limit. Zero requires a cleared row. */
-    uint8 AddressBytes;   /**< Canonical SDU tuple width, zero for normal. */
-    uint8 FrameBytes;     /**< Data frame capacity in bytes, including PCI. */
-    Aosar_TpFcType FlowControl; /**< Reverse path, independent of CAN ID. */
-} Aosar_TpBindingType;
 
 /**
  * @brief Check the remaining fields of a zero-length N-SDU binding.
@@ -63,23 +50,23 @@ static inline boolean valid_tp_frame(const Aosar_TpBindingType *peer,
                                      Aosar_TpFcType reverse)
 {
     const uint32 bytes = peer->FrameBytes;
-    if ((bytes != 8u) && (bytes != 12u) && (bytes != 16u) && (bytes != 20u) &&
-        (bytes != 24u) && (bytes != 32u) && (bytes != 48u) && (bytes != 64u)) {
+    if (!valid_tp_capacity(bytes)) {
         return FALSE;
     }
     /* Extended and both Mixed formats consume a byte before the PCI.
      * The host uses normal addressing for unaddressed SDUs. */
-    const uint32 offset =
-        ((peer->AddressBytes == 0u) || (peer->AddressBytes == 4u)) ? 0u : 1u;
-    const uint32 pci = (bytes == 8u) ? 1u : 2u;
+    const boolean prefix =
+        (peer->AddressBytes != 0u) && (peer->AddressBytes != 4u);
     return (peer->FlowControl == reverse) ||
            ((peer->FlowControl == AOSAR_TP_NO_FC) &&
-            (peer->Length <= (bytes - pci - offset)));
+            (peer->Length <= tp_sf_limit(bytes, prefix)));
 }
 
 #if (COM_RX_TP_COUNT) > 0
+#if !defined(AOSAR_CANTP_TABLES)
 /** @brief Indexed by lower receive N-SDU handle, including unused IDs. */
 extern const Aosar_TpBindingType Aosar_TpRxBindings[CANTP_RX_NSDU_COUNT];
+#endif /* !defined(AOSAR_CANTP_TABLES) */
 
 /**
  * @brief Check each receive callback and Com destination exactly once.
@@ -129,8 +116,42 @@ static inline boolean valid_tp_rx(const Aosar_TpBindingType *peers)
 #endif /* (COM_RX_TP_COUNT) > 0 */
 
 #if (COM_TX_TP_COUNT) > 0
+#if !defined(AOSAR_CANTP_TABLES)
 /** @brief Indexed by lower transmit N-SDU handle, including unused IDs. */
 extern const Aosar_TpBindingType Aosar_TpTxBindings[CANTP_TX_NSDU_COUNT];
+#endif /* !defined(AOSAR_CANTP_TABLES) */
+
+#if COM_HAS_TX_METADATA
+/**
+ * @brief Check the default SDU tuple before narrowing 16-bit addresses.
+ * @param[in] ipdu Non-null Com TP source borrowed until return.
+ * @retval TRUE Each source and target fits one CAN transport address byte.
+ * @retval FALSE Missing, malformed or unencodable address.
+ * @see ECUC_CanTp_00254, ECUC_CanTp_00255
+ */
+static inline boolean valid_tp_default(const Com_TxIPduConfigType *ipdu)
+{
+    const uint8 width = ipdu->TpAddressLength;
+    const Com_MetaDataConfigType *item = ipdu->MetaData;
+    if (item == NULL_PTR) {
+        return width == 0u;
+    }
+    if ((item->DefaultValue == NULL_PTR) ||
+        !Com_ValidateTpAddress(TRUE, width)) {
+        return FALSE;
+    }
+    /* Mixed 11 has only N_AE. Extended carries just the target.
+     * Normal Fixed and Mixed 29 put the source before the target. */
+#if CPU_BYTE_ORDER == LOW_BYTE_FIRST
+    const uint32 high = 1u;
+#else
+    const uint32 high = 0u;
+#endif /* CPU_BYTE_ORDER == LOW_BYTE_FIRST */
+    const uint8 *bytes = item->DefaultValue->Bytes;
+    return (width == 1u) ||
+           ((bytes[high] == 0u) && ((width == 2u) || (bytes[high + 2u] == 0u)));
+}
+#endif /* COM_HAS_TX_METADATA */
 
 /**
  * @brief Follow each Com TP source through the peer and back to Com.
@@ -166,6 +187,9 @@ static inline boolean valid_tp_tx(const Aosar_TpBindingType *peers,
         }
         const Aosar_TpBindingType *peer = &peers[route->CanTpId];
 #if COM_HAS_TX_METADATA
+        if (!valid_tp_default(ipdu)) {
+            return FALSE;
+        }
         const uint8 width = ipdu->TpAddressLength;
 #else
         const uint8 width = 0u;
@@ -196,5 +220,53 @@ static inline boolean valid_tp_tx(const Aosar_TpBindingType *peers,
            (count == (COM_TX_TP_COUNT)) && (count == bound);
 }
 #endif /* (COM_TX_TP_COUNT) > 0 */
+
+/**
+ * @brief Check the projected CanTp maps against Com and PduR.
+ * @param[in] cfg Non-null ECU tables borrowed for this check.
+ * @note Serial host check. Rebuild both scratch maps on each invocation
+ * to keep full 16-bit handle ranges off the stack.
+ * @retval TRUE All bindings and timeout cancellation paths agree.
+ * @retval FALSE Inconsistent transport, route or cancellation settings.
+ */
+static inline boolean valid_cantp_routes(const CanTp_ConfigType *cfg)
+{
+#if (COM_RX_TP_COUNT) > 0
+    static Aosar_TpBindingType rx[CANTP_RX_NSDU_COUNT];
+    const uint32 rxSize = CANTP_RX_NSDU_COUNT;
+#else
+    Aosar_TpBindingType *const rx = NULL_PTR;
+    const uint32 rxSize = 0u;
+#endif /* (COM_RX_TP_COUNT) > 0 */
+#if (COM_TX_TP_COUNT) > 0
+    static Aosar_TpBindingType tx[CANTP_TX_NSDU_COUNT];
+    const uint32 txSize = CANTP_TX_NSDU_COUNT;
+#else
+    Aosar_TpBindingType *const tx = NULL_PTR;
+    const uint32 txSize = 0u;
+#endif /* (COM_TX_TP_COUNT) > 0 */
+    if (!Aosar_CheckCanTp(cfg, rx, rxSize, tx, txSize)) {
+        return FALSE;
+    }
+#if (COM_RX_TP_COUNT) > 0
+    if (!valid_tp_rx(rx)) {
+        return FALSE;
+    }
+#endif /* (COM_RX_TP_COUNT) > 0 */
+#if (COM_TX_TP_COUNT) > 0
+    if (!valid_tp_tx(tx, PduR_TpTxConfirmations)) {
+        return FALSE;
+    }
+    /* The round trip proves callback and Com indices before use. */
+    for (uint32 i = 0u; i < cfg->Tx.Count; ++i) {
+        const CanTp_TxNSduType *sdu = &cfg->Tx.Items[i];
+        const PduIdType id = PduR_TpTxConfirmations[sdu->Link.CallbackId];
+        if (Com_TxIPdus[id].CancelOnTimeout && !sdu->Tc) {
+            return FALSE;
+        }
+    }
+#endif /* (COM_TX_TP_COUNT) > 0 */
+    return TRUE;
+}
 
 #endif /* AOSAR_TP_ROUTES_H */

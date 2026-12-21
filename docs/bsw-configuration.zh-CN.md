@@ -372,6 +372,19 @@ DIRECT 或 MIXED 启用重复发送时拒绝更新位（CONSTR_00310）。
 
 ## CanTp
 
+原生构建在 ECU 提供 `src/CanTp_Cfg.c` 时校验只读
+[`CanTp_Config`](../bsw/communication/CanTp/config/CanTp_Config.h)。
+用 `CANTP_TABLE(array)` 绑定完整的帧表和 N-SDU 数组，按数组推导行数，空表省略。
+在 `CanTp_Cfg.h` 中声明参数接口开关和各方向的 N-SDU 句柄数，含空位。
+[检查器](../config/check_cantp.c)按实际 N-SDU 投影上层绑定，勿重复填写对端表。
+通道从零连续编号。帧表按指示或确认句柄索引，`FcSlot` 为反向帧索引加一，零表示无 FC。
+当前只检查本地帧声明，LSduR 和 CanIf 的 TP 端点待接入后核对。
+
+计时使用微秒，`NbrUs` 包含 N_Ar。分别向上取整两个计时间隔并各计一次调度抖动，
+与对端超时的 90% 严格比较。即使只发单帧也需 N_Cs。`STmin` 采用 FC 线码。
+物理接收按最短 RX_DL（8 字节）检查反向 FC 和 CF 间隔，CAN FD 也适用。
+默认发送源地址和目标地址在编码前均须能用一个字节表示。
+
 接入 [CanTp](cantp.zh-CN.md) 时，ECU 配置检查分别校验 Com–PduR–CanTp 的 SDU 和
 CanTp–LSduR–CanIf 的各帧。核对双向句柄、回程映射、共享通道绑定及物理多帧的反向 FC。
 两侧路由数无需相等。拒绝功能寻址多帧路由。只有 Extended、Mixed 或带元数据的接收

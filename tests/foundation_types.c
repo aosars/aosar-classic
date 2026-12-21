@@ -59,6 +59,8 @@ CHECK_TYPE((PduLengthType)0, uint32);
 _Static_assert(BUFREQ_OK == 0 && BUFREQ_E_NOT_OK == 1 && BUFREQ_E_BUSY == 2 &&
                    BUFREQ_E_OVFL == 3,
                "Transport buffer results");
+_Static_assert(TP_STMIN == 0 && TP_BS == 1 && TP_BC == 2,
+               "Transport parameter selectors");
 _Static_assert(TP_DATACONF == 0 && TP_DATARETRY == 1 && TP_CONFPENDING == 2,
                "Transport data states");
 CHECK_TYPE(((RetryInfoType){ 0 }).TpDataState, TpDataStateType);

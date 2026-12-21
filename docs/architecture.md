@@ -84,9 +84,10 @@ For [buffered TP](com-tp.md), Com isolates each receive session from
 published and deferred values. Tx freezes one image per active SDU.
 PduR maps all five TP callbacks between Com and the test peer without
 storing a second SDU. Tx submission and cancellation use the lower
-N-SDU handle. [CanTp](cantp.md) will manage N-SDU sessions and
-segment or reassemble data. LSduR routes data and reverse flow
-control between CanTp and CanIf. Only CanTp consumes their confirmations.
+N-SDU handle. [CanTp](cantp.md) provides declarations and static checks.
+Session handling, segmentation and reassembly are planned. LSduR will
+route data and reverse flow control between CanTp and CanIf. Only CanTp
+consumes their confirmations.
 PduR forwards one terminal SDU result to Com during normal operation.
 
 ### Network management
