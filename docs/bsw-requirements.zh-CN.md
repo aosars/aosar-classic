@@ -12,7 +12,7 @@ CAN 驱动为模拟实现，尚无 MCU、OS 或并发环境的验证结论。
 
 ## 矩阵读法
 
-1162 个独立条目涵盖 232 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
+1235 个独立条目涵盖 232 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
 ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。138 个主机绑定按定义去重，
 多个实例只计一次。这些数量不能换算为合规率。未列出的条款仍待评审。
 
@@ -20,7 +20,7 @@ ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调�
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Com | 360 | 58 | 45 | 310 | 24 | 0 | 23 | 0 | 3 |
 | PduR | 85 | 16 | 11 | 50 | 2 | 0 | 30 | 0 | 3 |
-| CanTp | 184 | 10 | 10 | 83 | 92 | 0 | 9 | 0 | 0 |
+| CanTp | 257 | 10 | 10 | 138 | 80 | 1 | 34 | 2 | 2 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
 | CanIf | 157 | 72 | 16 | 81 | 13 | 0 | 57 | 1 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
@@ -30,7 +30,7 @@ ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调�
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | 跨模块 | 90 | 0 | 0 | 54 | 24 | 0 | 10 | 2 | 0 |
-| 合计 | 1162 | 232 | 138 | 726 | 216 | 0 | 193 | 11 | 16 |
+| 合计 | 1235 | 232 | 138 | 781 | 204 | 1 | 218 | 13 | 18 |
 
 核查 MISRA C:2025 D3.1 时，按条目查组、实现和测试，反向按源码路径筛选，
 对照契约确认具体行为。变更评审还应覆盖辅助函数和被裁剪的路径。
@@ -171,34 +171,55 @@ TP 单播直接转发五个回调，不另存 SDU。P08 仍缺多播重试处理
 
 ## CanTp
 
+[R26-11 规范][T01]正文定义了 191 个 CanTp SWS 和 66 个 ECUC 编号，
+含第 8.3 节的十个接口。每个定义只计一次，排除附录 A 的不适用映射和附录 B 的变更历史。
+统计范围不涵盖 ISO 15765-2 和 BSW 通用规范的全部要求。
+
 | 组 | 状态 | 代表条款 | 评审范围 |
 | --- | --- | --- | --- |
 | T01 | H/P/G | [SWS_CanTp_00208][T01] | 接口与生命周期 |
-| T02 | H/P/G | [SWS_CanTp_00079][T02] | 接收与流控 |
+| T02 | H/P | [SWS_CanTp_00079][T02] | 接收与流控 |
 | T03 | H/P/G | [SWS_CanTp_00086][T03] | 发送与通道 |
-| T04 | H/P/G | [SWS_CanTp_00351][T04] | 帧布局与寻址 |
+| T04 | H/P | [SWS_CanTp_00351][T04] | 帧布局与寻址 |
 | T05 | H/P | [SWS_CanTp_00164][T05] | 协议计时 |
-| T06 | H/P | [SWS_CanTp_00352][T06] | 诊断 |
+| T06 | H/P/D/V/N | [SWS_CanTp_00352][T06] | 诊断 |
+| T07 | G | [SWS_CanTp_00372][T07] | IdsM 安全事件 |
+| T08 | P/G/N | [SWS_CanTp_00147][T08] | 配置模型与工具 |
 
 [生命周期测试](../tests/unit/CanTp/test_lifecycle.c)直接设置计时状态。
 [帧测试](../tests/integration/cantp/test_frames.c)验证双层路由、多帧收发、BS 变更、
 WAIT、取消和超时。[单向测试](../tests/unit/CanTp/test_endpoints.c)覆盖单帧超出
 上层容量、最长 4096 字节的 FD 收发、同步确认和 STmin。
-TP-36 核对[接收参数](cantp.zh-CN.md#接收参数)。Rx 句柄为手写配置，
-ECUC_CanTp_00301 的符号生成待实现。
+TP-36 核对 [BS 和 STmin 动态调整](cantp.zh-CN.md#接收参数)（00091）
+及地址变更后的参数取值（00338）。只读构建在关闭修改接口后核对非零默认值。
 
 [Com 回环](../tests/integration/cantp/stack/test_stack.c)和可控替身联合覆盖
 [TP-33～36](cantp.zh-CN.md#验收契约)。原生配置检查器校验同一套
 [ECU 表](../tests/integration/cantp/stack/ecu.c)。
 TP-33 覆盖 T02～03，TP-34、35 覆盖 T04，
-TP-36 联合验证 T01～06、B19、P08～09 和 L02～04。T01 含第 8.3 节的十个接口，
-行为与 ECUC 条目为选摘。TP-36 核对 WAIT 确认（00341、ECUC_CanTp_00245）、
+TP-36 联合验证 T01～06、B19、P08～09 和 L02～04。
+TP-36 核对 WAIT 确认（00341、ECUC_CanTp_00245）、
 共享路由（00248、00094）及同通道和跨通道的接收超时钩子
 （00311、00313、00362、00366、00124）。另核对在途发送取消成功
 （00243、00255、00256）及到期时拒绝取消并保留超时诊断
 （00229、00361、00363、00365）。
 Com 回环还验证 C21 会话、C15 更新位（00062、00577）
 和 I18 单帧同步确认（00072）。
+
+### 验证边界
+
+- 串行测试未覆盖中断回调（00235～00236）。
+  `test_retry` 验证通道忙时拒绝发送（00123、00389）。
+  尚未实现待发队列（00384～00388）。
+- 超时中止的[诊断](cantp.zh-CN.md#计时与诊断)按 00352 表报告运行时错误，
+  与 00229 的开发错误措辞有差异，记为 D。缺失元数据的用例仍传入有效描述符，
+  `PduInfoPtr` 为空的检查尚缺直接用例（00321～00322）。
+- Det 报告不能证明可选的 IdsM 上报。第 7.4.3 节未定义生产错误（00291，N）。
+- [配置测试](../tests/unit/CanTp/test_config.c)校验跨通道共享接收帧（00248）
+  和功能寻址仅允许单帧的限制（00092）。测试还校验手写的通道数。
+  根据路由自动推导通道数（00289，G）、导入网络描述（00146）
+  和生成收发句柄符号（ECUC 00301/00268）仍待实现。
+  可加载配置的通道上限（ECUC 00304，N）不适用于当前构建。
 
 ## LSduR
 
@@ -459,6 +480,8 @@ B09 分别评估预编译表替换、工具配置、链接时和构建后变体�
 [T04]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=42
 [T05]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=57
 [T06]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=45
+[T07]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=47
+[T08]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=73
 [B19]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_ECUConfiguration.pdf#page=194
 [B18]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CommunicationStackTypes.pdf#page=17
 [P01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=74

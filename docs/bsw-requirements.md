@@ -15,7 +15,7 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1162 distinct entries cover 232 service, callback and scheduler definitions
+The 1235 distinct entries cover 232 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
 The 138 bindings count each definition once, even with several instances.
@@ -25,7 +25,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Com | 360 | 58 | 45 | 310 | 24 | 0 | 23 | 0 | 3 |
 | PduR | 85 | 16 | 11 | 50 | 2 | 0 | 30 | 0 | 3 |
-| CanTp | 184 | 10 | 10 | 83 | 92 | 0 | 9 | 0 | 0 |
+| CanTp | 257 | 10 | 10 | 138 | 80 | 1 | 34 | 2 | 2 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
 | CanIf | 157 | 72 | 16 | 81 | 13 | 0 | 57 | 1 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
@@ -35,7 +35,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 90 | 0 | 0 | 54 | 24 | 0 | 10 | 2 | 0 |
-| Total | 1162 | 232 | 138 | 726 | 216 | 0 | 193 | 11 | 16 |
+| Total | 1235 | 232 | 138 | 781 | 204 | 1 | 218 | 13 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -204,35 +204,60 @@ a gap for multicast retry (00871).
 
 ## CanTp
 
+The [R26-11 specification][T01] defines 191 CanTp SWS and 66 ECUC IDs
+in the main text, including ten interfaces in §8.3. Count each definition
+once. Exclude Annex A's inapplicable mapping and Annex B's change history.
+This inventory does not assess all of ISO 15765-2 or general BSW rules.
+
 | Group | State | Example clause | Scope |
 | --- | --- | --- | --- |
 | T01 | H/P/G | [SWS_CanTp_00208][T01] | Interfaces and lifecycle |
-| T02 | H/P/G | [SWS_CanTp_00079][T02] | Reception and flow control |
+| T02 | H/P | [SWS_CanTp_00079][T02] | Reception and flow control |
 | T03 | H/P/G | [SWS_CanTp_00086][T03] | Transmission and channels |
-| T04 | H/P/G | [SWS_CanTp_00351][T04] | Frame layout and addressing |
+| T04 | H/P | [SWS_CanTp_00351][T04] | Frame layout and addressing |
 | T05 | H/P | [SWS_CanTp_00164][T05] | Protocol timing |
-| T06 | H/P | [SWS_CanTp_00352][T06] | Diagnostics |
+| T06 | H/P/D/V/N | [SWS_CanTp_00352][T06] | Diagnostics |
+| T07 | G | [SWS_CanTp_00372][T07] | IdsM security events |
+| T08 | P/G/N | [SWS_CanTp_00147][T08] | Configuration model and tooling |
 
 [Lifecycle tests](../tests/unit/CanTp/test_lifecycle.c) inject deadlines.
 [Frame tests](../tests/integration/cantp/test_frames.c) exercise both
 routers, segmented transfers, BS changes, WAIT, cancellation and deadlines.
 [One-way tests](../tests/unit/CanTp/test_endpoints.c) check SF overflow,
 FD transfers through 4096 bytes, inline confirmations and STmin.
-TP-36 checks [local parameters](cantp.md#receive-parameters). Rx handles
-are handwritten. Symbol generation for ECUC_CanTp_00301 remains open.
+TP-36 checks [BS and STmin changes](cantp.md#receive-parameters) (00091)
+and lookup across address changes (00338). The read-only build checks
+nonzero defaults with the change API disabled.
 
 [Com loopback](../tests/integration/cantp/stack/test_stack.c) and the
 controlled peers cover [TP-33–36](cantp.md#acceptance-contract) on the
 host. The [ECU tables](../tests/integration/cantp/stack/ecu.c) also run
 through the native configuration checker. TP-33 covers T02–03,
 TP-34/35 cover T04 and TP-36 joins T01–06, B19, P08–09 and L02–04.
-T01 includes all ten interfaces in §8.3. Behavior and ECUC rows are
-selective. TP-36 checks WAIT confirmation (00341, ECUC_CanTp_00245),
+TP-36 checks WAIT confirmation (00341, ECUC_CanTp_00245),
 shared routes (00248, 00094) and same-channel and cross-channel Rx timeout hooks
 (00311, 00313, 00362, 00366, 00124). It checks successful cancellation during
 active Tx (00243, 00255, 00256) and preserved timeout reports when cancellation
 is rejected at expiry (00229, 00361, 00363, 00365). Com loopback checks C21
 sessions, C15 update bits (00062, 00577) and I18 inline SF confirmation (00072).
+
+### Limits of the evidence
+
+- Serial tests cannot verify interrupt callbacks (00235–00236).
+  `test_retry` checks rejection on a busy channel (00123, 00389).
+  Pending Tx (00384–00388) remains unimplemented.
+- For timeout aborts, [diagnostics](cantp.md#timing-and-diagnostics)
+  follow runtime table 00352. D records the difference from the development
+  error wording of 00229. Missing metadata tests pass a valid descriptor.
+  Null `PduInfoPtr` checks still need direct tests (00321–00322).
+- Det reports give no credit for optional IdsM reporting. Section 7.4.3
+  lists no production errors (00291, N).
+- [Configuration tests](../tests/unit/CanTp/test_config.c) check Rx frame
+  sharing across channels (00248) and the single-frame limit for functional
+  addressing (00092). They validate the handwritten channel count. Automatic
+  derivation from routes remains open (00289, G), as do network import
+  (00146) and Rx/Tx symbol generation (ECUC 00301/00268). The loadable
+  configuration limit (ECUC 00304, N) does not apply to this build.
 
 ## LSduR
 
@@ -525,6 +550,8 @@ tables. They do not validate object-only reconfiguration.
 [T04]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=42
 [T05]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=57
 [T06]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=45
+[T07]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=47
+[T08]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=73
 [B19]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_ECUConfiguration.pdf#page=194
 [B18]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CommunicationStackTypes.pdf#page=17
 [P01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=74
