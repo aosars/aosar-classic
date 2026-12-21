@@ -1,0 +1,130 @@
+# CanTp security events
+
+English | [简体中文](cantp-security-events.zh-CN.md) |
+[CanTp](cantp.md) | [Configuration](bsw-configuration.md#cantp) |
+[Coverage](bsw-requirements.md#cantp)
+
+Design only. CanTp detects [R26-11 events 00371–00383][events] at the
+protocol decision points. Invalid flow status and copy failure
+can both produce `CANTP_E_COM`. Only the former raises INVALID_FS.
+
+## Reporting
+
+For each enabled [event reference](bsw-configuration.md#cantp), import
+the local symbol from `IdsM.h` ([BSW 00251, 00258][general]). Initialize
+IdsM before traffic. Call [`IdsM_ReportSecurityEvent` (91038)][idsm]
+synchronously once per occurrence. Pass the local ID, `NULL_PTR`, size 0,
+version 1, count 1 and `NULL_PTR` for the timestamp. Pass no CAN bytes,
+addresses or borrowed pointers. IdsM owns buffering and filtering.
+
+Determine the event before clearing the session. Commit the protocol
+decision before calling IdsM. Preserve Det reports, PduR notification
+order and [frame ownership](cantp-pending-tx.md#dispatch-and-cancellation).
+For N_Ar and N_Cr, report the latched expiry from Main after any required
+Rx failure indication. A late result cannot cause another timeout report.
+On Tx abort, reserve the queue head before reporting and dispatch only
+after notifications. Keep independent events on the same tick distinct.
+
+## Interpretation
+
+- **WAIT** (00373). The catalog says exceeded, the clause says reached.
+  AOSAR uses the [local Rx limit][limit] and counts successful WAIT
+  confirmations. Report on reaching a positive limit, even if capacity
+  later recovers. Reset on CTS confirmation or a new reception. At zero,
+  report when lack of space first requires a prohibited WAIT. Keep the
+  [existing abort decision][wait] (00223) separate. Received WAIT only
+  restarts N_Bs.
+- **Unexpected PDU** (00380). AOSAR counts a valid new SF or FF for the
+  same N_AI during live segmented Rx. Apply this test independently of
+  [restart or ignore][arrival] (00124, 00337). A different address, a
+  refused FF awaiting OVFLW or an already expired session does not qualify.
+- **FC padding** (00349, 00377, 00378). For an expected, matching FC
+  with all three PCI bytes, AOSAR evaluates FS independently of the
+  [padding check][padding]. A short FC never raises the SF/CF PADDING event.
+
+## Acceptance contract
+
+Planned host tests use an IdsM recorder with the standard signature.
+Run with DET checks both off and on. Exercise Classical CAN and CAN FD.
+Unless stated otherwise, bind all ten events and expect one call
+per qualifying occurrence and none for the controls. Event names omit
+`SEV_CAN_ERROR_`, except INVALID_TATYPE which uses `SEV_CAN_`. Compare frames,
+timers, diagnostics and upper results with reporting disabled under
+identical inputs and a passive recorder on the enabled side.
+
+- **SEV-01** Omit the switch, then set it off. Build and link without
+  IdsM headers or objects. Exercise an SN error and retain Det reporting.
+- **SEV-02** Reject invalid switch values, preprocessor/C disagreement,
+  repeated bindings for one event and unresolved enabled references.
+- **SEV-03** Enable with no references, then bind only WRONG_SN by symbol.
+  Inject wrong SN and N_Cr in separate sessions. Expect silence first,
+  then only WRONG_SN. Rebuild unchanged CanTp against host headers that
+  publish the same symbol as 0 and then 256. Verify both IDs intact.
+- **SEV-04** Bind all ten events to distinct IDs unrelated to the catalog.
+  Verify all six arguments on every call. Repeat an event in a new session.
+- **SEV-05** Set WFTmax 2 and BS 1. Report WFT_OVRN on the second
+  confirmed WAIT. Grant one block with CTS, reach the limit again and
+  check no duplicate on eventual abort. Separately fail the second
+  confirmation and expect no WFT_OVRN.
+- **SEV-06** At limit 0, exhaust N_Br without space. Expect WFT_OVRN,
+  no WAIT and one Rx failure. At 1, report on the first confirmed WAIT.
+  Receiving repeated WAIT must never raise WFT_OVRN.
+- **SEV-07** Withhold CTS, WAIT and OVFLW confirmations separately.
+  Each N_Ar expiry reports TIMEOUT_A. OVFLW owns no upper reception.
+  Release each frame late without a second report.
+- **SEV-08** Withhold a CF after CTS and again after a mid-block CF in
+  separate runs. Expect TIMEOUT_CR at N_Cr expiry. Ignore late CF.
+- **SEV-09** Skip, duplicate and reorder CFs, including at a block
+  boundary. Each mismatch reports WRONG_SN. Accept 15 to 0 wrap.
+- **SEV-10** Receive matching FC(OVFLW) while awaiting FC. Expect
+  NO_BUFFER and Tx failure. Sending OVFLW locally gives no NO_BUFFER.
+- **SEV-11** For complete matching FCs with FS 3 through 15, expect
+  INVALID_FS and Tx failure. Exclude truncated FCs and copy failures.
+- **SEV-12** Expire N_Bs after FF and at a block boundary. Expect
+  TIMEOUT_BS only at the renewed deadline after WAIT. A late CTS or
+  WAIT cannot erase the event.
+- **SEV-13** During segmented Rx without frame metadata, replace the
+  same connection with a valid SF, then an FF in a separate run.
+  Expect UNEXP_PDU, one old failure and a fresh upper offer each time.
+- **SEV-14** Repeat with matching frame metadata. Expect UNEXP_PDU
+  without restart. Change the source address and expect no event.
+  In both cases finish the original reception with the expected CF.
+- **SEV-15** Enable Rx padding. A short SF reports PADDING and makes
+  no upper offer. Check both buses, including an FD route allowing 64 bytes.
+- **SEV-16** A short last CF with Rx padding enabled reports PADDING
+  and fails Rx. Use a 64-byte FD FF with only three data bytes left.
+  For both padding cases, accept legal unpadded lengths when disabled
+  and correctly padded eight-byte frames when enabled.
+- **SEV-17** A valid FF on a functional Rx handle reports INVALID_TATYPE
+  without an upper offer or FC. Exclude valid functional SF and local
+  functional multi-frame Tx rejection.
+- **SEV-18** Enable Tx padding. Receive three-byte Normal FCs while
+  awaiting FC in separate runs. CTS raises no event, OVFLW raises only
+  NO_BUFFER and FS 3 raises only INVALID_FS. Preserve the padding
+  diagnostics and one Tx failure in each run. Expect no event for
+  wrong-address FC or isolated N_As and N_Cs expiry. A legal FD length
+  above eight bytes alone triggers no event.
+  At N_Br expiry allow a first WAIT with WFTmax 2. Expect only Det
+  diagnostics. Keep all applicable Det reports in the other cases.
+- **SEV-19** Expire N_Ar or N_Cr alongside N_Bs on another channel.
+  Inject a new same-address SF from the Rx timeout hook. Expect both
+  timeout events once, no UNEXP_PDU and successful new delivery.
+- **SEV-20** Enable queueing and cancellation on B. Queue B then C
+  behind A on one channel. Expire A's N_Bs. With reporting off and
+  with passive recording, fail A once and complete B then C successfully.
+  Expect one TIMEOUT_BS only when enabled. In a separate enabled run,
+  verify B owns the channel on entry to the TIMEOUT_BS recorder and
+  cancel B there. Expect one failure each for A and B, no copy or frame
+  for B and no extra event. Start C once after both notifications.
+  Repeat with inline confirmation. Check PTX-17 ordering and exclude
+  same-handle reentry.
+
+[events]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=47
+[general]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=70
+[idsm]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_IntrusionDetectionSystemManager.pdf#page=63
+[wait]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=30
+[limit]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=91
+[arrival]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=41
+[padding]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=42
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->

@@ -535,6 +535,19 @@ When enabled, reserve one entry per unicast Tx route
 initialization. Index by table row, excluding handle holes.
 Allocate nothing when disabled or Rx-only.
 
+The proposed [security event binding](cantp-security-events.md) maps
+[CanTpEnableSecurityEventReporting][sev] to the pre-compile switch
+`CANTP_ENABLE_SECURITY_EVENT_REPORTING` (default `STD_OFF`). Apply the
+same switch checks as for the queue. When off, omit the IdsM dependency.
+In CanTpGeneral, [CanTpEnableSecurityEventRefs][refs] is optional.
+Bind each event to at most one IdsMEvent at compile time. Check enabled
+references against IdsM symbols. A missing reference suppresses just that
+event. [IdsM assigns consecutive local IDs][local], including valid ID 0.
+CanTp uses only the published symbol, never a hard-coded catalog number.
+
+[local]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_IntrusionDetectionSystemManager.pdf#page=117
+[sev]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=78
+[refs]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=81
 [pending]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=79
 
 [share]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=41

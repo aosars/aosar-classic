@@ -257,8 +257,9 @@ and cancellation (00384–00388, 00254–00256).
   `CanTp_RxIndication` (00322). With DET on, they check the service ID
   and pointer error.
   With DET off, they verify rejection and reuse of the same route.
-- Det reports give no credit for optional IdsM reporting. Section 7.4.3
-  lists no production errors (00291, N).
+- [SEV-01–20](cantp-security-events.md#acceptance-contract) are planned.
+  All 25 T07 entries remain G. Det evidence does not verify IdsM reporting.
+  Section 7.4.3 lists no production errors (00291, N).
 - [Configuration tests](../tests/unit/CanTp/test_config.c) check Rx frame
   sharing across channels (00248) and the single-frame limit for functional
   addressing (00092). They validate the handwritten channel count. Automatic
