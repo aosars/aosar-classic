@@ -22,7 +22,7 @@ function(add_frame_stack target headers routes capacity)
         LSDUR_TP_RX_ROUTE_COUNT=${routes} LSDUR_TP_TX_ROUTE_COUNT=${routes}
         LSDUR_META_DATA_SUPPORT=STD_ON PDUR_META_DATA_SUPPORT=STD_ON
     )
-    add_library(${target} STATIC ${cantp_sources}
+    add_library(${target} STATIC
         "${host}/host_can_tx.c" "${host}/host_can_complete.c"
     )
     foreach(module IN ITEMS CanIf LSduR PduR)
@@ -38,6 +38,7 @@ function(add_frame_stack target headers routes capacity)
 endfunction()
 
 add_frame_stack(frame_stack frame_headers 2u 4u)
+target_sources(frame_stack PRIVATE ${cantp_sources})
 add_frame_stack(tp_stack stack_headers 5u 5u
     "${CMAKE_CURRENT_SOURCE_DIR}/stack"
 )
@@ -56,10 +57,38 @@ foreach(event IN ITEMS cts cf restart)
     )
 endforeach()
 
-add_host_test(test_cantp_stack cantp_stack stack/test_stack.c
-    stack_com tp_stack test_schm_binding aosar_host_det test_cantp_check unity
+# Both CanTp builds drive the same Com and lower layers.
+foreach(profile IN ITEMS stack queued)
+    set(transport cantp_${profile}_transport)
+    add_library(${transport} STATIC ${cantp_sources})
+    aosar_configure_c11(${transport})
+    target_link_libraries(${transport} PUBLIC tp_stack PRIVATE aosar_memmap)
+    if(profile STREQUAL "queued")
+        target_compile_definitions(${transport} PUBLIC
+            CANTP_PENDING_TX_NSDU_SUPPORT=STD_ON
+        )
+    endif()
+    add_host_test(test_cantp_${profile} cantp_${profile} stack/test_stack.c
+        stack_com ${transport} test_schm_binding aosar_host_det
+        test_cantp_check unity
+    )
+    target_sources(test_cantp_${profile} PRIVATE stack/ecu.c)
+endforeach()
+
+# Controlled confirmations, copy budgets and sparse N-SDU handles.
+add_executable(test_cantp_pending test_pending.c ${cantp_sources})
+aosar_configure_c11(test_cantp_pending)
+target_compile_definitions(test_cantp_pending PRIVATE
+    AOSAR_CANTP_TABLES CANTP_PENDING_TX_NSDU_SUPPORT=STD_ON
+    PDUR_TP_TX_ROUTE_COUNT=5u PDUR_TP_RX_ROUTE_COUNT=1u
+    LSDUR_TP_TX_ROUTE_COUNT=2u LSDUR_TP_RX_ROUTE_COUNT=6u
 )
-target_sources(test_cantp_stack PRIVATE stack/ecu.c)
+target_link_libraries(test_cantp_pending PRIVATE
+    AOSAR::ConfigHeaders aosar_comm_headers aosar_comm_layouts
+    AOSAR::SchM aosar_memmap aosar_host_det unity
+)
+add_test(NAME cantp_pending COMMAND test_cantp_pending)
+add_stop_test(cantp test_cantp_pending cantp_pending)
 
 # Exercise sparse read-only defaults without linking the writable instance.
 add_executable(test_cantp_read_only ../../unit/CanTp/test_lifecycle.c

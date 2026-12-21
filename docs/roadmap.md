@@ -96,8 +96,8 @@ and segmented transfers, flow control and STmin in both directions.
 TP-33–36 pass with [Com loopback](../tests/integration/cantp/stack/test_stack.c)
 and controlled peers. Large Data Path and TP gateways remain separate.
 
-Next, implement the optional [CanTp queue](cantp-pending-tx.md)
-and verify PTX-01–18 with controlled peers and real Com on both buses.
+PTX-01–18 cover the optional [CanTp queue](cantp-pending-tx.md)
+on Classical CAN and CAN FD with controlled peers and Com loopback.
 
 ## Configuration automation
 

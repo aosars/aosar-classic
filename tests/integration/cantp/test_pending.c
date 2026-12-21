@@ -1,0 +1,820 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file test_pending.c
+ * @brief Control frame ownership and callbacks around pending CanTp sends.
+ */
+#include "CanTp.h"
+#include "CanTp_Config.h"
+#include "Can_GeneralTypes.h"
+#include "ComStack_Types.h"
+#include "Det.h"
+#include "LSduR_CanTp.h"
+#include "PduR_CanTp.h"
+#include "SchM_CanTp.h"
+#include "Std_Types.h"
+#include "host_det.h"
+#include "unity.h"
+
+#include <string.h>
+
+/* Sparse request IDs deliberately differ from callback rows 0..4.
+ * Row five exists only for the over-capacity initialization probe. */
+enum
+{
+    FIRST = 61,
+    SECOND = 49,
+    THIRD = 33,
+    FOURTH = 17,
+    OTHER = 5
+};
+static const PduIdType ids[5] = { FIRST, SECOND, THIRD, FOURTH, OTHER };
+static CanTp_FrameType incoming[6] = {
+    { 0u, 0x410u, 8u, FALSE }, { 1u, 0x411u, 8u, FALSE },
+    { 2u, 0x412u, 8u, FALSE }, { 3u, 0x413u, 8u, FALSE },
+    { 4u, 0x414u, 8u, FALSE }, { 5u, 0x415u, 8u, FALSE }
+};
+static const CanTp_RxNSduType rx[1] = {
+    { .Link = { .Length = 12u, .DataFrame = 5u, .FcSlot = 1u },
+      .NarUs = 3000u,
+      .NbrUs = 6000u,
+      .NcrUs = 7000u,
+      .PeerNbsUs = 10000u }
+};
+
+/* Each serial case selects the frame format before Init. No ECU table
+ * changes while the transport is running. */
+static CanTp_FrameType frames[2];
+static CanTp_TxNSduType tx[6];
+const CanTp_ConfigType CanTp_Config = { .PeriodUs = 1000u,
+                                        .ChannelCount = 2u,
+                                        .FlexibleDataRate = TRUE,
+                                        .GenericConnections = TRUE,
+                                        .DynId = TRUE,
+                                        .PaddingByte = 0xA5u,
+                                        .RxFrames = CANTP_TABLE(incoming),
+                                        .TxFrames = CANTP_TABLE(frames),
+                                        .Rx = CANTP_TABLE(rx),
+                                        .Tx = { .Items = tx, .Count = 5u } };
+
+/* Reset before every Init. The test task drives both peers synchronously. */
+static struct
+{
+    uint32 remaining[5]; /**< Upper bytes still available per callback row. */
+    uint32 copies[5];  /**< Segment requests per callback ID, including BUSY. */
+    uint32 results[5]; /**< Terminal confirmations per callback ID. */
+    Std_ReturnType last[5]; /**< Valid after the first confirmation. */
+    uint32 writes;          /**< Lower attempts including FC and refusals. */
+    uint8 data[64];         /**< Last attempt, valid through size bytes. */
+    uint32 size;            /**< Last wire length in bytes. */
+    uint32 can_id;          /**< Last dynamic CAN_ID_32 value. */
+    BufReq_ReturnType copy_result; /**< Upper copy result for row one. */
+    boolean refuse;       /**< Reject just the next lower submission. */
+    boolean inject;       /**< Queue a third row during the first result. */
+    boolean cancel;       /**< Cancel the reserved second row from that hook. */
+    boolean cancel_other; /**< Cancel channel one while confirming slot zero. */
+    boolean synchronous;  /**< Confirm within LSduR before return. */
+    boolean submitting; /**< Detect recursive submissions from confirmation. */
+    uint32 received;    /**< Completed Rx SDUs on the shared channel. */
+} peer;
+
+static void configure(void)
+{
+    const CanTp_FrameType classic = { 0u, 0x321u, 8u, FALSE };
+    const CanTp_FrameType fd = { 1u, 0x40000322u, 64u, FALSE };
+    const CanTp_FrameType flow = { 1u, 0x411u, 8u, FALSE };
+    incoming[1] = flow;
+    frames[0] = classic;
+    frames[1] = fd;
+    for (uint32 i = 0u; i < 5u; ++i) {
+        const CanTp_TxNSduType row = { .Link = { .Id = ids[i],
+                                                 .CallbackId = (PduIdType)i,
+                                                 .Length = 4096u,
+                                                 .FcSlot = i + 1u },
+                                       .Tc = TRUE,
+                                       .NasUs = 2000u,
+                                       .NbsUs = 6000u,
+                                       .NcsUs = 3000u,
+                                       .PeerNcrUs = 7000u };
+        tx[i] = row;
+    }
+    tx[4].Link.Channel = 1u;
+    tx[4].Link.DataFrame = 1u;
+    /* A valid extra binding isolates the pending pool limit from ID
+     * and channel validation in the oversized configuration. */
+    tx[5] = tx[0];
+    tx[5].Link.Id = 71u;
+    tx[5].Link.CallbackId = 5u;
+    tx[5].Link.FcSlot = 0u;
+    tx[5].Link.Length = 7u;
+}
+
+void setUp(void)
+{
+    host_det_clear();
+    (void)memset(&peer, 0, sizeof(peer));
+    configure();
+}
+
+void tearDown(void)
+{
+    CanTp_Shutdown();
+    TEST_ASSERT_FALSE(host_det_overflowed());
+}
+
+static Std_ReturnType request(PduIdType id, uint32 length_bytes, uint8 *address)
+{
+    const PduInfoType info = { .MetaDataPtr = address,
+                               .SduLength = length_bytes };
+    /* The upper peer must publish the length before inline copies.
+     * Rejected duplicates leave the accepted stream unchanged. */
+    uint32 row = 0u;
+    while ((row < 5u) && (ids[row] != id)) {
+        ++row;
+    }
+    if (row == 5u) {
+        return E_NOT_OK;
+    }
+    const uint32 saved = peer.remaining[row];
+    peer.remaining[row] = length_bytes;
+    const Std_ReturnType status = CanTp_Transmit(id, &info);
+    if (status != E_OK) {
+        peer.remaining[row] = saved;
+    }
+    return status;
+}
+
+static void send_one(PduIdType id)
+{
+    TEST_ASSERT_EQUAL(E_OK, request(id, 1u, NULL_PTR));
+}
+
+static void result(uint32 index, Std_ReturnType expected)
+{
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.results[index]);
+    TEST_ASSERT_EQUAL(expected, peer.last[index]);
+}
+
+static void report(uint32 index, uint8 service, uint8 error)
+{
+    const host_det_event *event = host_det_get(index);
+    TEST_ASSERT_NOT_NULL(event);
+    TEST_ASSERT_EQUAL(HOST_DET_RUNTIME, event->kind);
+    TEST_ASSERT_EQUAL_UINT16(CANTP_MODULE_ID, event->module_id);
+    TEST_ASSERT_EQUAL_UINT8(service, event->api_id);
+    TEST_ASSERT_EQUAL_UINT8(error, event->error_id);
+}
+
+BufReq_ReturnType PduR_CanTpCopyTxData(PduIdType id, const PduInfoType *info,
+                                       const RetryInfoType *retry,
+                                       PduLengthType *remaining)
+{
+    TEST_ASSERT_TRUE(id < 5u);
+    TEST_ASSERT_NULL(retry);
+    ++peer.copies[id];
+    if ((id == 1u) && (peer.copy_result != BUFREQ_OK)) {
+        return peer.copy_result;
+    }
+    (void)memset(info->SduDataPtr, (int)id, info->SduLength);
+    TEST_ASSERT_TRUE(info->SduLength <= peer.remaining[id]);
+    peer.remaining[id] -= info->SduLength;
+    *remaining = peer.remaining[id];
+    return BUFREQ_OK;
+}
+
+Std_ReturnType LSduR_CanTpTransmit(PduIdType id, const PduInfoType *info)
+{
+    TEST_ASSERT_FALSE(peer.submitting);
+    TEST_ASSERT_TRUE(info->SduLength <= sizeof(peer.data));
+    ++peer.writes;
+    peer.size = info->SduLength;
+    (void)memcpy(peer.data, info->SduDataPtr, peer.size);
+    if (info->MetaDataPtr != NULL_PTR) {
+        (void)memcpy(&peer.can_id, info->MetaDataPtr, sizeof(peer.can_id));
+    }
+    if (peer.refuse) {
+        peer.refuse = FALSE;
+        return E_NOT_OK;
+    }
+    if (peer.synchronous) {
+        peer.submitting = TRUE;
+        CanTp_TxConfirmation(id, E_OK);
+        peer.submitting = FALSE;
+    }
+    return E_OK;
+}
+
+void PduR_CanTpTxConfirmation(PduIdType id, Std_ReturnType status)
+{
+    TEST_ASSERT_TRUE(id < 5u);
+    ++peer.results[id];
+    peer.last[id] = status;
+    if ((id == 0u) && peer.cancel_other) {
+        TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(OTHER));
+    }
+    if ((id == 0u) && peer.inject) {
+        send_one(THIRD);
+        if (peer.cancel) {
+            TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(SECOND));
+        }
+        TEST_ASSERT_EQUAL_UINT32(1u, peer.writes);
+    }
+}
+
+/* A real local FC holds frame zero while another connection is promoted. */
+BufReq_ReturnType PduR_CanTpStartOfReception(PduIdType id,
+                                             const PduInfoType *info,
+                                             PduLengthType length,
+                                             PduLengthType *space)
+{
+    TEST_ASSERT_EQUAL_UINT16(0u, id);
+    TEST_ASSERT_NOT_NULL(info);
+    TEST_ASSERT_EQUAL_UINT32(12u, length);
+    *space = 12u;
+    return BUFREQ_OK;
+}
+
+BufReq_ReturnType PduR_CanTpCopyRxData(PduIdType id, const PduInfoType *info,
+                                       PduLengthType *space)
+{
+    TEST_ASSERT_EQUAL_UINT16(0u, id);
+    TEST_ASSERT_EQUAL_UINT32(6u, info->SduLength);
+    *space = 6u;
+    return BUFREQ_OK;
+}
+
+void PduR_CanTpRxIndication(PduIdType id, Std_ReturnType status)
+{
+    TEST_ASSERT_EQUAL_UINT16(0u, id);
+    if (peer.cancel_other) {
+        TEST_ASSERT_EQUAL(E_NOT_OK, status);
+        TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(OTHER));
+    } else {
+        TEST_ASSERT_EQUAL(E_OK, status);
+    }
+    ++peer.received;
+}
+
+static void receive(PduIdType id, uint8 *bytes, uint32 size)
+{
+    const PduInfoType pdu = { .SduDataPtr = bytes, .SduLength = size };
+    CanTp_RxIndication(id, &pdu);
+}
+
+/* PTX-04/11. Remove each possible position, then reuse the same links.
+ * A one-byte payload identifies the actual callback row on the wire. */
+static void test_fifo(void)
+{
+    CanTp_Init(&CanTp_Config);
+    for (uint32 skip = 0u; skip < 4u; ++skip) {
+        for (uint32 i = 0u; i < 4u; ++i) {
+            send_one(ids[i]);
+        }
+        if (skip != 0u) {
+            TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(ids[skip]));
+        }
+        for (uint32 i = 0u; i < 4u; ++i) {
+            if ((skip == 0u) || (skip != i)) {
+                TEST_ASSERT_EQUAL_UINT8(i, peer.data[1]);
+                CanTp_TxConfirmation(0u, E_OK);
+                CanTp_MainFunction();
+                TEST_ASSERT_EQUAL(E_OK, peer.last[i]);
+            } else {
+                TEST_ASSERT_EQUAL(E_NOT_OK, peer.last[i]);
+            }
+            TEST_ASSERT_EQUAL_UINT32(skip + 1u, peer.results[i]);
+        }
+    }
+    TEST_ASSERT_EQUAL_UINT32(13u, peer.writes);
+    send_one(FIRST);
+    send_one(SECOND);
+    TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(SECOND));
+    TEST_ASSERT_EQUAL_UINT32(5u, peer.results[1]);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.last[1]);
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_CancelTransmit(SECOND));
+    report(0u, 0x4Au, CANTP_E_OPER_NOT_SUPPORTED);
+    CanTp_TxConfirmation(0u, E_OK);
+    TEST_ASSERT_EQUAL_UINT32(14u, peer.writes);
+}
+
+/* PTX-06/07/12. Each invalid attempt must leave the same sole pending
+ * request in place, including a duplicate with a different target. */
+static void test_rejections(void)
+{
+    tx[0].Link.Format = CANTP_EXTENDED;
+    tx[0].Link.Generic = TRUE;
+    tx[1].Link = tx[0].Link;
+    tx[1].Link.Id = SECOND;
+    tx[1].Link.CallbackId = 1u;
+    tx[1].Link.FcSlot = 2u;
+    tx[1].Tc = FALSE;
+    tx[2].Link.Functional = TRUE;
+    tx[2].Link.FcSlot = 0u;
+    tx[2].Link.Length = 7u;
+    tx[3].Link.Format = CANTP_EXTENDED;
+    tx[3].Link.Generic = TRUE;
+    CanTp_Init(&CanTp_Config);
+    uint8 target[] = { 17u, 0u };
+    TEST_ASSERT_EQUAL(E_OK, request(FIRST, 1u, target));
+    TEST_ASSERT_EQUAL(E_OK, request(SECOND, 1u, target));
+    target[0] = 29u;
+    TEST_ASSERT_EQUAL(E_NOT_OK, request(FIRST, 1u, target));
+    TEST_ASSERT_EQUAL(E_NOT_OK, request(SECOND, 1u, target));
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_CancelTransmit(SECOND));
+    TEST_ASSERT_EQUAL(E_NOT_OK, request(THIRD, 0u, NULL_PTR));
+    TEST_ASSERT_EQUAL(E_NOT_OK, request(THIRD, 8u, NULL_PTR));
+    report(0u, 0x49u, CANTP_E_INVALID_TATYPE);
+    TEST_ASSERT_EQUAL(E_NOT_OK, request(FOURTH, 4097u, target));
+    target[1] = 1u;
+    TEST_ASSERT_EQUAL(E_NOT_OK, request(FOURTH, 1u, target));
+#if (CANTP_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL(E_NOT_OK, request(FOURTH, 1u, NULL_PTR));
+#endif /* (CANTP_DEV_ERROR_DETECT) == STD_OFF */
+    TEST_ASSERT_EQUAL_UINT32(1u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.results[1]);
+    CanTp_TxConfirmation(0u, E_OK);
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(17u, peer.data[0]);
+    CanTp_TxConfirmation(0u, E_OK);
+    result(0u, E_OK);
+    result(1u, E_OK);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.writes);
+}
+
+/* PTX-03/05/15/16. A waits for CTS while the local receiver starts an
+ * independent transfer. Its FC keeps the promoted B from copying. */
+static void test_shared_budget(void)
+{
+    CanTp_Init(&CanTp_Config);
+    TEST_ASSERT_EQUAL(E_OK, request(FIRST, 8u, NULL_PTR));
+    CanTp_TxConfirmation(0u, E_OK);
+    send_one(SECOND);
+    send_one(THIRD);
+    uint8 wait[] = { 0x31u, 0u, 0u };
+    receive(0u, wait, sizeof(wait));
+    send_one(OTHER);
+    CanTp_TxConfirmation(1u, E_OK);
+    result(4u, E_OK);
+    for (uint8 i = 0u; i < 4u; ++i) {
+        CanTp_MainFunction();
+    }
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.copies[1]);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.results[1]);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.writes);
+    uint8 ff[8] = { 0x10u, 12u, 1u, 2u, 3u, 4u, 5u, 6u };
+    receive(5u, ff, sizeof(ff));
+    TEST_ASSERT_EQUAL_UINT8(0x30u, peer.data[0]);
+    TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(FIRST));
+    result(0u, E_NOT_OK);
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.copies[1]);
+    CanTp_TxConfirmation(0u, E_OK);
+    uint8 cf[] = { 0x21u, 7u, 8u, 9u, 10u, 11u, 12u };
+    receive(5u, cf, sizeof(cf));
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.received);
+    peer.copy_result = BUFREQ_E_BUSY;
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.copies[1]);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.results[1]);
+    peer.copy_result = BUFREQ_OK;
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.copies[1]);
+    result(1u, E_NOT_OK);
+    report(0u, 0x06u, CANTP_E_CANTPNCS_TIMEOUT_OCCURRED);
+    report(1u, 0x06u, CANTP_E_TX_COM);
+    TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT8(2u, peer.data[1]);
+    CanTp_TxConfirmation(0u, E_OK);
+    result(2u, E_OK);
+}
+
+/* PTX-15/16. N_As releases the connection, but its outstanding frame
+ * still blocks a fresh owner on either channel until late confirmation. */
+static void test_late_frame(void)
+{
+    tx[4].Link.DataFrame = 0u;
+    CanTp_Init(&CanTp_Config);
+    send_one(FIRST);
+    send_one(SECOND);
+    TEST_ASSERT_EQUAL(E_NOT_OK, request(OTHER, 1u, NULL_PTR));
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.results[0]);
+    CanTp_MainFunction();
+    result(0u, E_NOT_OK);
+    report(0u, 0x06u, CANTP_E_CANTPNAS_TIMEOUT_OCCURRED);
+    CanTp_TxConfirmation(0u, E_NOT_OK);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.results[1]);
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(1u, peer.data[1]);
+    CanTp_TxConfirmation(0u, E_OK);
+    result(1u, E_OK);
+    send_one(OTHER);
+    CanTp_TxConfirmation(0u, E_OK);
+    result(4u, E_OK);
+}
+
+/* PTX-13/15. The N_Bs expiry dispatches exactly one successor, even
+ * when its first LSduR call is rejected and the third confirms inline. */
+static void test_flow_expiry(void)
+{
+    CanTp_Init(&CanTp_Config);
+    TEST_ASSERT_EQUAL(E_OK, request(FIRST, 8u, NULL_PTR));
+    send_one(SECOND);
+    send_one(THIRD);
+    CanTp_TxConfirmation(0u, E_OK);
+    for (uint8 i = 0u; i < 5u; ++i) {
+        CanTp_MainFunction();
+    }
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.writes);
+    peer.refuse = TRUE;
+    peer.synchronous = TRUE;
+    CanTp_MainFunction();
+    report(0u, 0x06u, CANTP_E_CANTPNBS_TIMEOUT_OCCURRED);
+    report(1u, 0x06u, CANTP_E_TX_COM);
+    report(2u, 0x06u, CANTP_E_COM);
+    result(0u, E_NOT_OK);
+    result(1u, E_NOT_OK);
+    result(2u, E_OK);
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.writes);
+}
+
+/* PTX-14. Count the terminal result that releases a draining Com image
+ * separately from the real stack's payload and ID reuse checks. */
+static void test_copy_failure(void)
+{
+    CanTp_Init(&CanTp_Config);
+    send_one(FIRST);
+    send_one(SECOND);
+    send_one(THIRD);
+    peer.copy_result = BUFREQ_E_NOT_OK;
+    CanTp_TxConfirmation(0u, E_OK);
+    CanTp_MainFunction();
+    result(0u, E_OK);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.copies[1]);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.writes);
+    TEST_ASSERT_EQUAL_UINT8(2u, peer.data[1]);
+    CanTp_TxConfirmation(0u, E_OK);
+    result(1u, E_NOT_OK);
+    result(2u, E_OK);
+}
+
+/* PTX-17. The callback may append C and optionally revoke B. Inline
+ * confirmation of B must return to LSduR before C can be submitted. */
+static void check_inline(boolean cancel)
+{
+    peer.inject = TRUE;
+    peer.cancel = cancel;
+    /* A one-tick budget must still allow the first copy. */
+    tx[1].NcsUs = 1000u;
+    tx[2].NcsUs = 1000u;
+    CanTp_Init(&CanTp_Config);
+    send_one(FIRST);
+    send_one(SECOND);
+    peer.synchronous = TRUE;
+    CanTp_TxConfirmation(0u, E_OK);
+    /* Submitting here would confirm the same handle recursively. */
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.writes);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.copies[1]);
+    CanTp_MainFunction();
+    result(0u, E_OK);
+    result(1u, cancel ? E_NOT_OK : E_OK);
+    result(2u, E_OK);
+    TEST_ASSERT_EQUAL_UINT32(cancel ? 0u : 1u, peer.copies[1]);
+    TEST_ASSERT_EQUAL_UINT8(2u, peer.data[1]);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+}
+
+static void test_inline(void)
+{
+    check_inline(FALSE);
+}
+
+static void test_revoke(void)
+{
+    check_inline(TRUE);
+}
+
+/* PTX-16/17. Channel one waits for FC on an FD transfer. A data or
+ * FC confirmation on channel zero cancels that transfer and promotes
+ * its successor. Only a different handle may confirm inside the hook.
+ * @see SWS_CanTp_00215 */
+static void check_shared_confirmation(PduIdType frame, boolean flow)
+{
+    tx[2].Link.Channel = 1u;
+    tx[2].Link.DataFrame = frame;
+    tx[2].NcsUs = 1000u;
+    CanTp_Init(&CanTp_Config);
+    TEST_ASSERT_EQUAL(E_OK, request(OTHER, 63u, NULL_PTR));
+    CanTp_TxConfirmation(1u, E_OK);
+    send_one(THIRD);
+    if (flow) {
+        uint8 ff[8] = { 0x10u, 12u, 1u, 2u, 3u, 4u, 5u, 6u };
+        receive(5u, ff, sizeof(ff));
+    } else {
+        send_one(FIRST);
+    }
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.writes);
+    peer.cancel_other = TRUE;
+    peer.synchronous = TRUE;
+    CanTp_TxConfirmation(0u, flow ? E_NOT_OK : E_OK);
+    if (flow) {
+        TEST_ASSERT_EQUAL_UINT32(1u, peer.received);
+    } else {
+        result(0u, E_OK);
+    }
+    result(4u, E_NOT_OK);
+    if (frame == 0u) {
+        TEST_ASSERT_EQUAL_UINT32(0u, peer.copies[2]);
+        TEST_ASSERT_EQUAL_UINT32(0u, peer.results[2]);
+        CanTp_MainFunction();
+    }
+    result(2u, E_OK);
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.writes);
+    TEST_ASSERT_EQUAL_UINT8(2u, peer.data[1]);
+}
+
+static void test_shared_data_confirmation(void)
+{
+    check_shared_confirmation(0u, FALSE);
+}
+
+static void test_shared_fc_confirmation(void)
+{
+    check_shared_confirmation(0u, TRUE);
+}
+
+static void test_distinct_confirmation(void)
+{
+    check_shared_confirmation(1u, FALSE);
+}
+
+/* PTX-15/17. Negative confirmation also reserves B immediately.
+ * Its one-tick N_Cs expires on the initial BUSY, without a retry. */
+static void test_deferred_budget(void)
+{
+    tx[1].NcsUs = 1000u;
+    CanTp_Init(&CanTp_Config);
+    send_one(FIRST);
+    send_one(SECOND);
+    peer.copy_result = BUFREQ_E_BUSY;
+    CanTp_TxConfirmation(0u, E_NOT_OK);
+    result(0u, E_NOT_OK);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.copies[1]);
+    TEST_ASSERT_EQUAL(E_NOT_OK, request(SECOND, 1u, NULL_PTR));
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.copies[1]);
+    result(1u, E_NOT_OK);
+    report(1u, 0x06u, CANTP_E_CANTPNCS_TIMEOUT_OCCURRED);
+    report(2u, 0x06u, CANTP_E_TX_COM);
+}
+
+/* PTX-17. A final CF can itself confirm inside LSduR. B may start
+ * only after that lower call returns, even without a prior promotion. */
+static void test_inline_final_cf(void)
+{
+    CanTp_Init(&CanTp_Config);
+    TEST_ASSERT_EQUAL(E_OK, request(FIRST, 8u, NULL_PTR));
+    CanTp_TxConfirmation(0u, E_OK);
+    send_one(SECOND);
+    peer.synchronous = TRUE;
+    uint8 grant[] = { 0x30u, 0u, 0u };
+    receive(0u, grant, sizeof(grant));
+    result(0u, E_OK);
+    result(1u, E_OK);
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.writes);
+}
+
+/* PTX-09/10. The caller overwrites the tuple immediately. Check each
+ * promoted FF and its reverse FC, including the Extended source byte. */
+static void check_address(CanTp_FormatType format)
+{
+    const boolean wide =
+        (format == CANTP_NORMALFIXED) || (format == CANTP_MIXED29BIT);
+    const boolean prefixed = format != CANTP_NORMALFIXED;
+    const uint32 slot = wide ? 1u : 0u;
+    const uint32 offset = prefixed ? 1u : 0u;
+    const uint32 limit = (wide ? 62u : 7u) - offset;
+    const uint8 prefix = (format == CANTP_EXTENDED) ? 0x12u : 0x56u;
+    uint8 tuple[] = { 0x12u, 0u, 0x34u, 0u, 0x56u };
+    if (format == CANTP_MIXED) {
+        tuple[0] = prefix;
+    }
+    if (wide) {
+        frames[1].CanId32 = TRUE;
+        frames[1].CanId =
+            (format == CANTP_NORMALFIXED) ? 0xD8DA0000u : 0xD8CE0000u;
+        incoming[1] = frames[1];
+    }
+    tx[1].Link.DataFrame = (PduIdType)slot;
+    tx[1].Link.Format = format;
+    tx[1].Link.Generic = TRUE;
+    tx[1].Link.Source = 0x31u;
+    CanTp_Init(&CanTp_Config);
+    send_one(FIRST);
+    TEST_ASSERT_EQUAL(E_OK, request(SECOND, limit, tuple));
+    CanTp_TxConfirmation(0u, E_OK);
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(wide ? 64u : 8u, peer.size);
+    TEST_ASSERT_EQUAL_UINT8(wide ? 0u : limit, peer.data[offset]);
+    if (wide) {
+        TEST_ASSERT_EQUAL_UINT8(limit, peer.data[offset + 1u]);
+    }
+    CanTp_TxConfirmation((PduIdType)slot, E_OK);
+    result(1u, E_OK);
+    send_one(FIRST);
+    TEST_ASSERT_EQUAL(E_OK, request(SECOND, limit + 1u, tuple));
+    (void)memset(tuple, 0, sizeof(tuple));
+    CanTp_TxConfirmation(0u, E_OK);
+    CanTp_MainFunction();
+    if (wide) {
+        TEST_ASSERT_EQUAL_HEX32(frames[1].CanId | 0x3412u, peer.can_id);
+    }
+    if (prefixed) {
+        TEST_ASSERT_EQUAL_UINT8(prefix, peer.data[0]);
+    }
+    TEST_ASSERT_EQUAL_UINT8(0x10u, peer.data[offset]);
+    TEST_ASSERT_EQUAL_UINT8(limit + 1u, peer.data[offset + 1u]);
+    CanTp_TxConfirmation((PduIdType)slot, E_OK);
+    uint8 grant[] = { 0u, 0x30u, 0u, 0u };
+    uint8 reverse[] = { 0u, 0u, (format == CANTP_NORMALFIXED) ? 0xDAu : 0xCEu,
+                        0xD8u };
+    const PduInfoType flow = { .SduDataPtr = &grant[1u - offset],
+                               .MetaDataPtr = wide ? reverse : NULL_PTR,
+                               .SduLength = 3u + offset };
+    CanTp_RxIndication(1u, &flow);
+    TEST_ASSERT_EQUAL_UINT32(4u, peer.writes);
+    grant[0] = (format == CANTP_EXTENDED) ? 0x31u : prefix;
+    reverse[0] = 0x34u;
+    reverse[1] = 0x12u;
+    CanTp_RxIndication(1u, &flow);
+    TEST_ASSERT_EQUAL_UINT32(5u, peer.writes);
+    TEST_ASSERT_EQUAL_UINT8(0x21u, peer.data[offset]);
+    CanTp_TxConfirmation((PduIdType)slot, E_OK);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.results[1]);
+    TEST_ASSERT_EQUAL(E_OK, peer.last[1]);
+}
+
+static void test_extended(void)
+{
+    check_address(CANTP_EXTENDED);
+}
+
+static void test_mixed(void)
+{
+    check_address(CANTP_MIXED);
+}
+
+static void test_normal_fixed(void)
+{
+    check_address(CANTP_NORMALFIXED);
+}
+
+static void test_mixed29(void)
+{
+    check_address(CANTP_MIXED29BIT);
+}
+
+/* PTX-10. Alternate frame widths. Prefix-free SF and both FF encodings
+ * must use the queued length, including all four escape length bytes. */
+static void test_wire_boundaries(void)
+{
+    tx[1].Link.DataFrame = 1u;
+    tx[0].Link.Padding = TRUE;
+    CanTp_Init(&CanTp_Config);
+    send_one(SECOND);
+    send_one(FIRST);
+    CanTp_TxConfirmation(1u, E_OK);
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(8u, peer.size);
+    TEST_ASSERT_EQUAL_HEX8(0xA5u, peer.data[7]);
+    CanTp_TxConfirmation(0u, E_OK);
+    const uint32 sizes[] = { 7u, 62u, 8u, 63u, 4095u, 4096u };
+    for (uint32 i = 0u; i < 6u; ++i) {
+        const uint16 frame = (uint16)(i % 2u);
+        const PduIdType blocker = ids[1u - frame];
+        send_one(blocker);
+        TEST_ASSERT_EQUAL(E_OK, request(ids[frame], sizes[i], NULL_PTR));
+        CanTp_TxConfirmation((PduIdType)(1u - frame), E_OK);
+        CanTp_MainFunction();
+        TEST_ASSERT_EQUAL_UINT32(frame == 0u ? 8u : 64u, peer.size);
+        if (i == 0u) {
+            TEST_ASSERT_EQUAL_UINT8(7u, peer.data[0]);
+        } else if (i == 1u) {
+            TEST_ASSERT_EQUAL_UINT8(0u, peer.data[0]);
+            TEST_ASSERT_EQUAL_UINT8(62u, peer.data[1]);
+        } else if (i == 5u) {
+            const uint8 header[] = { 0x10u, 0u, 0u, 0u, 0x10u, 0u };
+            TEST_ASSERT_EQUAL_HEX8_ARRAY(header, peer.data, sizeof(header));
+        } else {
+            TEST_ASSERT_EQUAL_UINT8(0x10u | (sizes[i] >> 8u), peer.data[0]);
+            TEST_ASSERT_EQUAL_UINT8((uint8)sizes[i], peer.data[1]);
+        }
+        CanTp_TxConfirmation(frame, E_OK);
+        if (i >= 2u) {
+            TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(ids[frame]));
+        }
+    }
+}
+
+/* PTX-01/18. Hold the channel on FC so reset has no lower confirmation
+ * to drain. An oversized table must not erase the valid queue. */
+static void hold_queue(void)
+{
+    CanTp_Init(&CanTp_Config);
+    TEST_ASSERT_EQUAL(E_OK, request(FIRST, 8u, NULL_PTR));
+    CanTp_TxConfirmation(0u, E_OK);
+    send_one(SECOND);
+}
+
+static const CanTp_ConfigType oversized = { .PeriodUs = 1000u,
+                                            .ChannelCount = 2u,
+                                            .RxFrames = CANTP_TABLE(incoming),
+                                            .TxFrames = CANTP_TABLE(frames),
+                                            .Tx = CANTP_TABLE(tx) };
+
+static void test_reset(void)
+{
+    hold_queue();
+    CanTp_Shutdown();
+    hold_queue();
+#if (CANTP_DEV_ERROR_DETECT) == STD_OFF
+    CanTp_Init(&oversized);
+    TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(FIRST));
+    TEST_ASSERT_EQUAL_UINT8(1u, peer.data[1]);
+    CanTp_TxConfirmation(0u, E_OK);
+    result(1u, E_OK);
+    CanTp_Shutdown();
+    (void)memset(&peer, 0, sizeof(peer));
+    hold_queue();
+    CanTp_Init(&CanTp_Config);
+#else
+    CanTp_Shutdown();
+    CanTp_Init(&CanTp_Config);
+#endif /* (CANTP_DEV_ERROR_DETECT) == STD_OFF */
+    send_one(FIRST);
+    CanTp_TxConfirmation(0u, E_OK);
+    result(0u, E_OK);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.copies[1]);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.results[1]);
+}
+
+#if (CANTP_DEV_ERROR_DETECT) == STD_ON
+/* The parent checks the service, error and nonreturning host stop. */
+static void development_stop(const char *mode)
+{
+    static const Det_HookType hooks[1] = { &host_det_print };
+    static const Det_ConfigType config = { hooks, 1u, NULL_PTR, 0u };
+    Det_Init(&config);
+    Det_Start();
+    configure();
+    tx[3].Link.Format = CANTP_EXTENDED;
+    tx[3].Link.Generic = TRUE;
+    hold_queue();
+    if (strcmp(mode, "metadata") == 0) {
+        (void)request(FOURTH, 1u, NULL_PTR);
+    } else if (strcmp(mode, "repeat") == 0) {
+        CanTp_Init(&CanTp_Config);
+    } else if (strcmp(mode, "capacity") == 0) {
+        CanTp_Init(&oversized);
+    } else {
+        /* Unknown modes must fail without the expected diagnostic. */
+    }
+}
+#endif /* (CANTP_DEV_ERROR_DETECT) == STD_ON */
+
+int main(int argc, char **argv)
+{
+#if (CANTP_DEV_ERROR_DETECT) == STD_ON
+    if (argc == 2) {
+        development_stop(argv[1]);
+        return 1;
+    }
+#else
+    (void)argc;
+    (void)argv;
+#endif /* (CANTP_DEV_ERROR_DETECT) == STD_ON */
+    Det_Init(&host_det_config);
+    Det_Start();
+    UNITY_BEGIN();
+    RUN_TEST(test_fifo);
+    RUN_TEST(test_rejections);
+    RUN_TEST(test_shared_budget);
+    RUN_TEST(test_late_frame);
+    RUN_TEST(test_flow_expiry);
+    RUN_TEST(test_copy_failure);
+    RUN_TEST(test_inline);
+    RUN_TEST(test_revoke);
+    RUN_TEST(test_shared_data_confirmation);
+    RUN_TEST(test_shared_fc_confirmation);
+    RUN_TEST(test_distinct_confirmation);
+    RUN_TEST(test_deferred_budget);
+    RUN_TEST(test_inline_final_cf);
+    RUN_TEST(test_extended);
+    RUN_TEST(test_mixed);
+    RUN_TEST(test_normal_fixed);
+    RUN_TEST(test_mixed29);
+    RUN_TEST(test_wire_boundaries);
+    RUN_TEST(test_reset);
+    return UNITY_END();
+}

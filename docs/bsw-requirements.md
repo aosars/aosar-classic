@@ -25,7 +25,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Com | 360 | 58 | 45 | 310 | 24 | 0 | 23 | 0 | 3 |
 | PduR | 85 | 16 | 11 | 50 | 2 | 0 | 30 | 0 | 3 |
-| CanTp | 257 | 10 | 10 | 140 | 80 | 1 | 34 | 0 | 2 |
+| CanTp | 257 | 10 | 10 | 146 | 79 | 1 | 29 | 0 | 2 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
 | CanIf | 157 | 72 | 16 | 81 | 13 | 0 | 57 | 1 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
@@ -35,7 +35,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 90 | 0 | 0 | 54 | 24 | 0 | 10 | 2 | 0 |
-| Total | 1235 | 232 | 138 | 783 | 204 | 1 | 218 | 11 | 18 |
+| Total | 1235 | 232 | 138 | 789 | 203 | 1 | 213 | 11 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -241,14 +241,15 @@ active Tx (00243, 00255, 00256) and preserved timeout reports when cancellation
 is rejected at expiry (00229, 00361, 00363, 00365). Com loopback checks C21
 sessions, C15 update bits (00062, 00577) and I18 inline SF confirmation (00072).
 
+[PTX-01–18](cantp-pending-tx.md#acceptance-contract) cover T01 and T03
+with both values of ECUC_CanTp_00330. With queueing off, `test_retry`
+checks busy-channel rejection (00123, 00389). With it on, controlled
+peers and Com loopback check admission, address retention, dispatch
+and cancellation (00384–00388, 00254–00256).
+
 ### Limits of the evidence
 
 - Serial tests cannot verify interrupt callbacks (00235–00236).
-  `test_retry` checks rejection on a busy channel (00123, 00389).
-  ECUC_CanTp_00330 remains fixed off (P). Pending Tx (00384–00388)
-  remains a gap (G). T01 and T03 reference planned
-  [PTX cases](cantp-pending-tx.md#acceptance-contract) in the topic fields.
-  Existing evidence covers only the queue-disabled profile.
 - For timeout aborts, [diagnostics](cantp.md#timing-and-diagnostics)
   follow runtime table 00352. D records the difference from the development
   error wording of 00229.

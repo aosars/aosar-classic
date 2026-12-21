@@ -526,12 +526,13 @@ channel and scheduler. Round minimum delays up. Generic connections require
 dynamic ID support. Bind Com timeout
 cancellation only to Tx routes with CanTpTc enabled.
 
-The host currently fixes [CanTpPendingTxNSduSupport][pending] off.
-The [queue design](cantp-pending-tx.md) maps this CanTpGeneral boolean
-to pre-compile `CANTP_PENDING_TX_NSDU_SUPPORT` (default `STD_OFF`).
+Set the [Tx queue](cantp-pending-tx.md) via the pre-compile switch
+`CANTP_PENDING_TX_NSDU_SUPPORT` ([CanTpPendingTxNSduSupport][pending],
+default `STD_OFF`).
 Accept only `STD_ON` or `STD_OFF` with matching preprocessor and C values.
-When enabled, reserve one static entry per Tx table row. Check capacity
-at configuration and initialization. Index by row, excluding handle holes.
+When enabled, reserve one entry per unicast Tx route
+(`PDUR_TP_TX_ROUTE_COUNT`). Check capacity at configuration and
+initialization. Index by table row, excluding handle holes.
 Allocate nothing when disabled or Rx-only.
 
 [pending]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=79

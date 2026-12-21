@@ -426,11 +426,11 @@ TX_DL 取帧 PDU 配置长度。结合通道和调度周期校验 FD 支持、�
 WAIT 上限、取消及六类计时器。最小间隔向上取整。通用连接要求启用动态 ID 支持。
 Com 超时取消仅绑定到启用 CanTpTc 的发送路由。
 
-主机当前固定关闭 [CanTpPendingTxNSduSupport][pending]。
-[队列设计](cantp-pending-tx.zh-CN.md)将 CanTpGeneral 的该布尔参数映射到预编译开关
-`CANTP_PENDING_TX_NSDU_SUPPORT`（默认 `STD_OFF`）。
+通过预编译开关 `CANTP_PENDING_TX_NSDU_SUPPORT` 配置[待发送队列](cantp-pending-tx.zh-CN.md)
+（[CanTpPendingTxNSduSupport][pending]，默认 `STD_OFF`）。
 只接受 `STD_ON` 或 `STD_OFF`，预处理与 C 求值必须一致。
-开启时按发送表每行静态预留一项，配置和初始化时均校验容量。
+开启时按单播发送路由数（`PDUR_TP_TX_ROUTE_COUNT`）静态分配，
+配置和初始化时均校验容量。
 使用行索引，跳过句柄空位。关闭或纯接收时不分配队列。
 
 [pending]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=79

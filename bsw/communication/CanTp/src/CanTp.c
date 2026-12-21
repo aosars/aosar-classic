@@ -57,6 +57,18 @@ _Static_assert((CANTP_DEV_ERROR_DETECT) == STD_OFF,
 #endif /* (CANTP_READ_PARAMETER_API) == STD_ON */
 /** @} */
 
+/* Reject switches that select different paths in preprocessing and C.
+ * @see ECUC_CanTp_00330 */
+#if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
+_Static_assert((CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON,
+               "Invalid CANTP_PENDING_TX_NSDU_SUPPORT");
+#elif (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_OFF
+_Static_assert((CANTP_PENDING_TX_NSDU_SUPPORT) == STD_OFF,
+               "Invalid CANTP_PENDING_TX_NSDU_SUPPORT");
+#else
+#error Invalid CANTP_PENDING_TX_NSDU_SUPPORT
+#endif /* CANTP_PENDING_TX_NSDU_SUPPORT */
+
 _Static_assert(((CANTP_CHANNEL_CAPACITY) > 0) &&
                    ((CANTP_CHANNEL_CAPACITY) <= 65535u),
                "Invalid CanTp channel capacity");
@@ -77,6 +89,8 @@ CanTp_RuntimeType CanTp_Runtime;
  * @see SWS_CanTp_00030, SWS_CanTp_00200, SWS_CanTp_00202, SWS_CanTp_00273 */
 static void CanTp_ResetChannels(void)
 {
+    /* Resetting every FIFO head discards all pending rows. Enqueue
+     * replaces both the request and next link before exposing a row. */
     const CanTp_ChannelType idle = { 0 };
     for (uint32 i = 0u; i < (CANTP_CHANNEL_CAPACITY); ++i) {
         CanTp_Runtime.Channels[i] = idle;
@@ -107,6 +121,9 @@ void CanTp_Init(const CanTp_ConfigType *CfgPtr)
     if (valid) {
         valid = (CfgPtr->RxFrames.Count == (LSDUR_TP_RX_ROUTE_COUNT)) &&
                 (CfgPtr->TxFrames.Count == (LSDUR_TP_TX_ROUTE_COUNT));
+#if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
+        valid = valid && (CfgPtr->Tx.Count <= (PDUR_TP_TX_ROUTE_COUNT));
+#endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
     }
 #endif /* AOSAR_CANTP_TABLES */
     if (valid) {

@@ -90,6 +90,23 @@ typedef struct
 #endif /* Configured Rx N-SDUs */
 
 #if defined(AOSAR_CANTP_TABLES) && ((PDUR_TP_TX_ROUTE_COUNT) > 0)
+/** @brief Values copied at admission. The payload remains with the caller. */
+typedef struct
+{
+    PduLengthType Length; /**< Full logical length in bytes. */
+    Can_IdType CanId;     /**< Data frame identifier including format bits. */
+    uint8 Prefix; /**< Encoded address before PCI, ignored without a prefix. */
+} CanTp_TxRequestType;
+
+#if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
+/** @brief One entry per unicast row. Only linked entries are live. */
+typedef struct
+{
+    CanTp_TxRequestType Request; /**< Immutable until removed from the FIFO. */
+    uint32 Next;                 /**< Next Tx row plus one, zero at the tail. */
+} CanTp_PendingType;
+#endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
+
 /** @brief The phase selects the Tx deadline and the frame owner. */
 typedef enum
 {
@@ -97,7 +114,7 @@ typedef enum
     CANTP_TX_CONFIRM, /**< Submitted frame waiting for confirmation (N_As). */
     CANTP_TX_DRAINED, /**< Late result consumed, N_As abort still due. */
     CANTP_TX_FLOW,    /**< Waiting for the peer's next FC (N_Bs). */
-    CANTP_TX_GAP,     /**< CTS granted, wait until the next CF is due. */
+    CANTP_TX_GAP,     /**< First attempt due after confirmation or STmin. */
     CANTP_TX_SLOT     /**< Waiting for a shared frame slot (N_Cs). */
 } CanTp_TxPhaseType;
 
@@ -128,17 +145,22 @@ typedef struct
     CanTp_ReceptionType Receiver; /**< Only PendingTimeout survives Rx end. */
 #endif                            /* Configured Rx N-SDUs */
 #if defined(AOSAR_CANTP_TABLES) && ((PDUR_TP_TX_ROUTE_COUNT) > 0)
-    CanTp_TransmissionType Sender; /**< Cleared before reporting completion. */
-#endif                             /* Configured Tx N-SDUs */
+    CanTp_TransmissionType Sender; /**< Only the active SDU owns timers. */
+#if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
+    uint32 First;        /**< Oldest pending Tx row plus one, zero if empty. */
+    boolean Dispatching; /**< Outer completion owns inline queue progress. */
+#endif                   /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
+#endif                   /* Configured Tx N-SDUs */
 } CanTp_ChannelType;
 
 #if defined(AOSAR_CANTP_TABLES) && ((LSDUR_TP_TX_ROUTE_COUNT) > 0)
 /** @brief Frame ownership survives termination until lower confirmation. */
 typedef enum
 {
-    CANTP_FRAME_FREE, /**< Available to either direction. */
-    CANTP_FRAME_BUSY, /**< Data frame or regular FC. */
-    CANTP_FRAME_OVFL  /**< Report successful OVFLW even after restart. */
+    CANTP_FRAME_FREE,      /**< Available to either direction. */
+    CANTP_FRAME_BUSY,      /**< Data frame or regular FC. */
+    CANTP_FRAME_OVFL,      /**< Report successful OVFLW even after restart. */
+    CANTP_FRAME_CONFIRMING /**< This handle is still inside its callback. */
 } CanTp_FrameStateType;
 #endif /* Configured Tx frames */
 
@@ -163,6 +185,10 @@ typedef struct
     CanTp_ParametersType
         Parameters[CANTP_PARAMETER_CAPACITY]; /**< Indexed by Rx table row. */
 #endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
+#if defined(AOSAR_CANTP_TABLES) && ((PDUR_TP_TX_ROUTE_COUNT) > 0) && \
+    ((CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON)
+    CanTp_PendingType Pending[PDUR_TP_TX_ROUTE_COUNT]; /**< Dense Tx rows. */
+#endif /* Pending Tx with configured senders */
     CanTp_ChannelType
         Channels[CANTP_CHANNEL_CAPACITY]; /**< Indexed by Link.Channel. */
 #if defined(AOSAR_CANTP_TABLES) && ((LSDUR_TP_TX_ROUTE_COUNT) > 0)
