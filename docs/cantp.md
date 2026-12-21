@@ -6,7 +6,7 @@ English | [简体中文](cantp.zh-CN.md) |
 
 The [CanTp interface](../bsw/communication/CanTp/include/CanTp.h) targets
 AUTOSAR CP R26-11. [Com TP](com-tp.md) connects through PduR on ECUs
-with single-frame routes for Classical CAN or CAN FD.
+with transport routes for Classical CAN or CAN FD.
 [CanTp][sws] applies ISO 15765-2 unless explicitly excluded (00033).
 
 ## Lifecycle
@@ -30,11 +30,11 @@ SWS_BSW_00264 and SWS_BSW_00073.
 | `CANTP_E_UNINIT` | 0x20 | Shutdown while off |
 
 [Lifecycle tests](../tests/unit/CanTp/test_lifecycle.c) seed deadlines.
-[Single-frame tests](../tests/integration/sf/test_single.c) use a Com peer,
+[Frame tests](../tests/integration/cantp/test_frames.c) use a Com peer,
 both routers, CanIf and the host mailbox. On BUSY retry once per tick
 before N_Cs expires. Start N_As at submission. A request started by a
 completion callback first ages on the next tick. Drain submitted frames
-before planned offline transitions. Segmentation and FC remain planned.
+before planned offline transitions. Segmented Tx and incoming FC remain planned.
 
 ## Routes and ownership
 
@@ -60,6 +60,7 @@ Derive RX_DL from the first CAN frame, with a minimum of eight bytes.
 Validate addressing, PCI, length and padding before copying. Offer the
 single or first frame (SF/FF) payload and address to [StartOfReception][rx].
 Offer a valid SF even when it exceeds the upper buffer (00079, 00353).
+Physical routes without a reverse FC slot accept only SF.
 Copy accepted payloads once via CopyRxData, excluding addresses, PCI and
 padding.
 
@@ -69,7 +70,9 @@ padding.
 - Send FC(CTS) when the next block fits. Keep BS and STmin fixed for the
   reception. BS counts consecutive frames (CF), zero permits all remaining
   CFs. Check the sequence number before each copy. Request another block
-  only if data remains.
+  only if data remains. Ignore a mismatched address. A wrong sequence
+  aborts even if a shorter final CF arrives early. A correct sequence
+  with an inconsistent DLC cannot refresh N_Cr.
 - Finish each accepted reception once. A copy error, wrong sequence,
   failed FC transmission or terminal timeout gives E_NOT_OK. Only a
   complete success resets Com's shared Rx deadline. Apply the existing
@@ -116,6 +119,16 @@ another FC. Start the next N_Br on successful WAIT confirmation (00311,
 
 [CanTpNbr][nbr] budgets N_Br + N_Ar together. Include scheduling jitter
 and check N_Br + N_Ar < 0.9 × N_Bs and N_Cs + N_As < 0.9 × N_Cr.
+
+Keep polling accepted receptions while CTS waits for a shared handle.
+Abort if the handle is still busy at N_Br expiry. Recheck ownership
+after reporting expiry before sending WAIT. Start N_Ar on submission.
+An OVFLW frame keeps its own deadline and leaves the receiver free.
+Its late confirmation cannot advance a new session.
+
+The four-bit sequence cannot distinguish all losses from reordering.
+For diagnostics classify a forward gap of 1–7 as loss and 8–15 as
+reordering, including duplicates. Both end the reception (00314).
 
 [Table 00352 and 00361–00370][errors] specify runtime reports. Keep them
 with DET checks off. For an aborted timeout the project treats RX_COM
@@ -165,6 +178,9 @@ FC fails Tx immediately, once each (00345, 00346, 00349).
 - Test CTS, WAIT, OVFLW, invalid and unexpected FC, BS 0/1/2/255, exact
   block ends, STmin 0/1/127 ms and 100/900 µs. Measure CF spacing from
   completion using a controlled clock. Drop, repeat and swap CFs.
+  Repeat a CF before the next CTS confirmation and expect failure.
+  Revoke capacity while CTS waits, cancel from the timeout hook and
+  receive from a new source while OVFLW awaits confirmation.
 - Isolate each timer just before and at expiry. Stub BUSY then recovery
   or expiry, and enough room for FF but not the next block. Count queries
   and WAITs including WFTmax zero. Delay WAIT confirmation past the

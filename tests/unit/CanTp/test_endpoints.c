@@ -33,8 +33,11 @@ static const CanTp_FrameType outgoing[1] = {
 static uint32 calls;
 
 #if (PDUR_TP_RX_ROUTE_COUNT) > 0
-/* A refused offer must leave this count at zero for the entire test. */
+/* Refused offers must leave both copy and FC counts at zero for SF. */
 static uint32 copies;
+static uint32 flows;    /**< Confirmed inline for each accepted FF. */
+static uint32 received; /**< Session cursor into a repeating byte pattern. */
+static uint32 expected; /**< Zero selects the refused SF fixture. */
 static const CanTp_RxNSduType rx[1] = { { .Link = { .Length = 8u,
                                                     .FcSlot = 1u },
                                           .NarUs = 1000u,
@@ -47,8 +50,13 @@ BufReq_ReturnType PduR_CanTpStartOfReception(PduIdType id,
                                              PduLengthType TpSduLength,
                                              PduLengthType *bufferSizePtr)
 {
-    (void)bufferSizePtr;
     TEST_ASSERT_EQUAL_UINT16(0u, id);
+    if (expected != 0u) {
+        TEST_ASSERT_EQUAL_UINT32(expected, TpSduLength);
+        TEST_ASSERT_EQUAL_UINT8(0u, info->SduDataPtr[0]);
+        *bufferSizePtr = expected;
+        return BUFREQ_OK;
+    }
     TEST_ASSERT_EQUAL_UINT32(9u, TpSduLength);
     TEST_ASSERT_EQUAL_UINT32(TpSduLength, info->SduLength);
     TEST_ASSERT_EQUAL_UINT8(0xA5u, info->SduDataPtr[8]);
@@ -59,18 +67,37 @@ BufReq_ReturnType PduR_CanTpStartOfReception(PduIdType id,
 BufReq_ReturnType PduR_CanTpCopyRxData(PduIdType id, const PduInfoType *info,
                                        PduLengthType *bufferSizePtr)
 {
-    (void)id;
-    (void)info;
-    (void)bufferSizePtr;
+    TEST_ASSERT_EQUAL_UINT16(0u, id);
+    TEST_ASSERT_NULL(info->MetaDataPtr);
+    TEST_ASSERT_TRUE(info->SduLength <= expected - received);
+    for (uint32 i = 0u; i < info->SduLength; ++i) {
+        TEST_ASSERT_EQUAL_UINT8((uint8)received, info->SduDataPtr[i]);
+        ++received;
+    }
+    *bufferSizePtr = expected - received;
     ++copies;
-    return BUFREQ_E_NOT_OK;
+    return BUFREQ_OK;
 }
 
 void PduR_CanTpRxIndication(PduIdType id, Std_ReturnType result)
 {
-    (void)id;
-    (void)result;
-    TEST_FAIL_MESSAGE("Refused SF never acquired a session");
+    TEST_ASSERT_EQUAL_UINT16(0u, id);
+    TEST_ASSERT_EQUAL(E_OK, result);
+    TEST_ASSERT_EQUAL_UINT32(expected, received);
+    ++calls;
+}
+
+Std_ReturnType LSduR_CanTpTransmit(PduIdType TxPduId,
+                                   const PduInfoType *PduInfoPtr)
+{
+    TEST_ASSERT_EQUAL_UINT16(0u, TxPduId);
+    TEST_ASSERT_EQUAL_UINT32(3u, PduInfoPtr->SduLength);
+    TEST_ASSERT_EQUAL_UINT8(0x30u, PduInfoPtr->SduDataPtr[0]);
+    TEST_ASSERT_EQUAL_UINT8(0u, PduInfoPtr->SduDataPtr[1]);
+    TEST_ASSERT_EQUAL_UINT8(0u, PduInfoPtr->SduDataPtr[2]);
+    ++flows;
+    CanTp_TxConfirmation(TxPduId, E_OK);
+    return E_OK;
 }
 #else
 static const CanTp_TxNSduType tx[1] = { { .Link = { .Length = 8u,
@@ -128,6 +155,8 @@ void setUp(void)
     calls = 0u;
 #if (PDUR_TP_RX_ROUTE_COUNT) > 0
     copies = 0u;
+    flows = 0u;
+    expected = 0u;
 #endif /* (PDUR_TP_RX_ROUTE_COUNT) > 0 */
     host_det_clear();
     CanTp_Init(&CanTp_Config);
@@ -154,8 +183,86 @@ static void test_reverse_frame(void)
     TEST_ASSERT_EQUAL_UINT32(1u, calls);
 #if (PDUR_TP_RX_ROUTE_COUNT) > 0
     TEST_ASSERT_EQUAL_UINT32(0u, copies);
+    TEST_ASSERT_EQUAL_UINT32(0u, flows);
 #endif /* (PDUR_TP_RX_ROUTE_COUNT) > 0 */
 }
+
+#if (PDUR_TP_RX_ROUTE_COUNT) > 0
+/* Normal addressing, BS zero. Derive the last DLC independently and
+ * fill unused bytes with a sentinel. Count through the 15 to 0 wrap.
+ * @see TP-33, TP-34, TP-35 */
+static void stream(uint32 total, uint32 width)
+{
+    const uint32 before = calls;
+    expected = total;
+    received = 0u;
+    uint32 sent = 0u;
+    uint32 index = 0u;
+    while (sent < total) {
+        uint8 bytes[64] = { 0u };
+        uint32 start = 1u;
+        if (index != 0u) {
+            bytes[0] = (uint8)(0x20u | (index % 16u));
+        } else if (total <= 4095u) {
+            bytes[0] = (uint8)(0x10u | (total >> 8u));
+            bytes[1] = (uint8)total;
+            start = 2u;
+        } else {
+            bytes[0] = 0x10u;
+            bytes[4] = 0x10u;
+            start = 6u;
+        }
+        uint32 used = start;
+        while ((used < width) && (sent < total)) {
+            bytes[used] = (uint8)sent;
+            ++used;
+            ++sent;
+        }
+        const uint32 step = (used <= 8u) ? 1u : ((used <= 24u) ? 4u : 16u);
+        const uint32 size = ((used + step - 1u) / step) * step;
+        for (uint32 i = used; i < size; ++i) {
+            bytes[i] = 0xA5u;
+        }
+        const PduInfoType frame = { .SduDataPtr = bytes, .SduLength = size };
+        CanTp_RxIndication(0u, &frame);
+        ++index;
+        TEST_ASSERT_EQUAL_UINT32(sent, received);
+    }
+    TEST_ASSERT_EQUAL_UINT32(before + 1u, calls);
+    TEST_ASSERT_EQUAL_UINT32(calls, flows);
+}
+
+static void test_fd_segments(void)
+{
+    static const CanTp_FrameType data[1] = {
+        { .CanId = AOSAR_CAN_FD_FLAG | 0x321u, .Length = 64u }
+    };
+    static const CanTp_RxNSduType large[1] = { { .Link = { .Length = 4096u,
+                                                           .FcSlot = 1u },
+                                                 .NarUs = 1000u,
+                                                 .NbrUs = 2000u,
+                                                 .NcrUs = 5000u,
+                                                 .PeerNbsUs = 10000u } };
+    static const CanTp_ConfigType cfg = { .PeriodUs = 1000u,
+                                          .ChannelCount = 1u,
+                                          .FlexibleDataRate = TRUE,
+                                          .RxFrames = CANTP_TABLE(data),
+                                          .TxFrames = CANTP_TABLE(outgoing),
+                                          .Rx = CANTP_TABLE(large) };
+    CanTp_Shutdown();
+    CanTp_Init(&cfg);
+    static const uint8 widths[8] = { 8u, 12u, 16u, 20u, 24u, 32u, 48u, 64u };
+    for (uint32 i = 0u; i < 8u; ++i) {
+        stream(520u, widths[i]);
+    }
+    /* Every last-frame rounding boundary plus a second full CF. */
+    for (uint32 size = 63u; size <= 126u; ++size) {
+        stream(size, 64u);
+    }
+    stream(4095u, 64u);
+    stream(4096u, 64u);
+}
+#endif /* (PDUR_TP_RX_ROUTE_COUNT) > 0 */
 
 int main(void)
 {
@@ -163,5 +270,8 @@ int main(void)
     Det_Start();
     UNITY_BEGIN();
     RUN_TEST(test_reverse_frame);
+#if (PDUR_TP_RX_ROUTE_COUNT) > 0
+    RUN_TEST(test_fd_segments);
+#endif /* (PDUR_TP_RX_ROUTE_COUNT) > 0 */
     return UNITY_END();
 }

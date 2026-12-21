@@ -83,10 +83,10 @@ confirmation. Existing CanIf mode rules still govern confirmation.
 For [buffered TP](com-tp.md), Com isolates each receive session from
 published and deferred values. Tx freezes one image per active SDU.
 PduR maps five TP callbacks between Com and [CanTp](cantp.md) without
-storing another SDU. LSduR routes single frames between CanTp and CanIf,
-returning each frame result to CanTp. During normal operation, PduR
-reports one terminal result per accepted SDU to Com. Segmentation and
-flow control remain planned.
+storing another SDU. LSduR routes data and flow control frames between
+CanTp and CanIf. CanTp receives SF, FF and CF, sends FC and transmits
+single frames. During normal operation, PduR reports one terminal result
+per accepted SDU to Com.
 
 ### Network management
 

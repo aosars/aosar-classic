@@ -18,21 +18,20 @@
 #include "CanTp_Config.h"
 #include "CanTp_Internal.h"
 #include "Std_Types.h"
+#if defined(AOSAR_CANTP_TABLES)
+#include "CanTp.h"
+#include "PduR_CanTp.h"
+#include "LSduR_CanTp.h"
+#endif /* AOSAR_CANTP_TABLES */
 
 #define CANTP_START_SEC_CODE
 #include "CanTp_MemMap.h" /* IWYU pragma: keep */
 
 /* A fractional last period expires on this tick. Only the protocol
  * state machine can release ownership or report a terminal result. */
-static void CanTp_Tick(CanTp_DirectionType *direction, uint32 periodUs)
+static uint32 CanTp_RemainingUs(uint32 remainingUs, uint32 periodUs)
 {
-    if (direction->Active && (direction->RemainingUs != 0u)) {
-        if (direction->RemainingUs > periodUs) {
-            direction->RemainingUs -= periodUs;
-        } else {
-            direction->RemainingUs = 0u;
-        }
-    }
+    return (remainingUs > periodUs) ? (remainingUs - periodUs) : 0u;
 }
 
 void CanTp_MainFunction(void)
@@ -44,22 +43,59 @@ void CanTp_MainFunction(void)
         const CanTp_ConfigType *cfg = CanTp_Runtime.Config;
         for (uint32 i = 0u; i < cfg->ChannelCount; ++i) {
             CanTp_ChannelType *channel = &CanTp_Runtime.Channels[i];
-            CanTp_Tick(&channel->Rx, cfg->PeriodUs);
-            CanTp_Tick(&channel->Tx, cfg->PeriodUs);
+            if (channel->Rx.Active) {
+                channel->Rx.RemainingUs =
+                    CanTp_RemainingUs(channel->Rx.RemainingUs, cfg->PeriodUs);
+            }
+            if (channel->Tx.Active) {
+                channel->Tx.RemainingUs =
+                    CanTp_RemainingUs(channel->Tx.RemainingUs, cfg->PeriodUs);
+            }
+#if defined(AOSAR_CANTP_TABLES) && ((PDUR_TP_RX_ROUTE_COUNT) > 0)
+            channel->Receiver.Due = channel->Rx.Active;
+#endif /* Configured Rx N-SDUs */
 #if defined(AOSAR_CANTP_TABLES) && ((PDUR_TP_TX_ROUTE_COUNT) > 0)
             channel->Due = channel->Tx.Active;
 #endif /* Configured Tx N-SDUs */
         }
-#if defined(AOSAR_CANTP_TABLES) && ((PDUR_TP_TX_ROUTE_COUNT) > 0)
+#if defined(AOSAR_CANTP_TABLES)
+#if ((PDUR_TP_RX_ROUTE_COUNT) > 0) && ((LSDUR_TP_TX_ROUTE_COUNT) > 0)
+        /* A refused FF owns no receiver. Age outstanding OVFLW frames
+         * before any synchronous report can submit another frame.
+         * @see SWS_CanTp_00318, SWS_CanTp_00362 */
+        uint32 expired = 0u;
+        for (uint32 i = 0u; i < cfg->TxFrames.Count; ++i) {
+            const uint32 remainingUs = CanTp_Runtime.OverflowUs[i];
+            if (remainingUs != 0u) {
+                CanTp_Runtime.OverflowUs[i] =
+                    CanTp_RemainingUs(remainingUs, cfg->PeriodUs);
+                if (CanTp_Runtime.OverflowUs[i] == 0u) {
+                    ++expired;
+                }
+            }
+        }
+        for (uint32 i = 0u; i < expired; ++i) {
+            CanTp_Report(CANTP_SID_MAIN, CANTP_E_CANTPNAR_TIMEOUT_OCCURRED);
+            CanTp_Report(CANTP_SID_MAIN, CANTP_E_RX_COM);
+        }
+#endif /* Configured Rx N-SDUs and Tx frames */
         /* A callback can replace work on a later channel. Only service
          * requests that survived from the start of this period. */
         for (uint32 i = 0u; i < cfg->ChannelCount; ++i) {
             CanTp_ChannelType *channel = &CanTp_Runtime.Channels[i];
+#if (PDUR_TP_RX_ROUTE_COUNT) > 0
+            if (channel->Receiver.Due) {
+                CanTp_ServiceRx(channel);
+                channel->Receiver.Due = FALSE;
+            }
+#endif /* (PDUR_TP_RX_ROUTE_COUNT) > 0 */
+#if (PDUR_TP_TX_ROUTE_COUNT) > 0
             if (channel->Due) {
                 CanTp_ServiceTx(channel);
             }
+#endif /* (PDUR_TP_TX_ROUTE_COUNT) > 0 */
         }
-#endif /* Configured Tx N-SDUs */
+#endif /* AOSAR_CANTP_TABLES */
     }
 }
 

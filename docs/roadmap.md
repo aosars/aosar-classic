@@ -91,10 +91,10 @@ Classical CAN and CAN FD paths through CanIf, LSduR, PduR and Com
 [Buffered TP](com-tp.md#acceptance-contract) covers singlecast validation
 and Com–PduR reception and transmission with test peers (TP-01–32).
 [CanTp](cantp.md#acceptance-contract) routes Classical CAN and CAN FD
-single frames via LSduR and CanIf, including 29-bit IDs. Next, complete
-segmentation, reassembly and padding tests (TP-33–35), then generic
-addressing, flow control and recovery (TP-36). Large Data Path and TP
-gateways remain separate.
+frames via LSduR and CanIf, including 29-bit IDs. Single-frame transfers,
+segmented reception and outgoing flow control have host tests. Next,
+implement segmented transmission, incoming flow control and STmin, then
+complete TP-33–36. Large Data Path and TP gateways remain separate.
 
 ## Configuration automation
 
