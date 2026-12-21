@@ -98,6 +98,16 @@ void CanTp_MainFunction(void)
                 CanTp_ServiceRx(channel);
                 channel->Receiver.Due = FALSE;
             }
+            /* Both expiry and an earlier same-address restart have now
+             * released the upper buffer. A Det hook may offer a new SF
+             * or FF on this very channel.
+             * @see SWS_CanTp_00362, SWS_CanTp_00366 */
+            if (channel->Receiver.PendingTimeout != 0u) {
+                const uint8 error = channel->Receiver.PendingTimeout;
+                channel->Receiver.PendingTimeout = 0u;
+                CanTp_Report(CANTP_SID_MAIN, error);
+                CanTp_Report(CANTP_SID_MAIN, CANTP_E_RX_COM);
+            }
 #endif /* (PDUR_TP_RX_ROUTE_COUNT) > 0 */
 #if (PDUR_TP_TX_ROUTE_COUNT) > 0
             if (channel->Sender.Due) {

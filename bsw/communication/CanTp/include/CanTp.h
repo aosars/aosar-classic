@@ -156,8 +156,12 @@ Std_ReturnType CanTp_CancelTransmit(PduIdType TxPduId);
  * @param[in] RxPduId Local Rx N-SDU handle.
  * @note Synchronous, non-reentrant.
  * @retval E_OK Cancelled with a negative indication.
- * @retval E_NOT_OK Cancellation rejected. A single frame or the final
- * CF with N_Cr running cannot be cancelled.
+ * @retval E_NOT_OK Rejected during synchronous segment delivery, while
+ * waiting for the final CF or after N_Ar or N_Cr expiry. A pending
+ * timeout still takes effect. An idle or refused connection reports
+ * CANTP_E_OPER_NOT_SUPPORTED.
+ * @warning Uninitialized use or an invalid handle stops execution with
+ * development checks enabled and returns E_NOT_OK otherwise.
  * @see SWS_CanTp_00257
  */
 Std_ReturnType CanTp_CancelReceive(PduIdType RxPduId);

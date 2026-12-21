@@ -226,8 +226,9 @@ host. The [ECU tables](../tests/integration/cantp/stack/ecu.c) also run
 through the native configuration checker. TP-33 covers T02–03,
 TP-34/35 cover T04 and TP-36 joins T01–06, B19, P08–09 and L02–04.
 T01 includes all ten interfaces in §8.3. Behavior and ECUC rows are
-selective. TP-36 checks WAIT confirmation (00341, ECUC_CanTp_00245) and
-shared routes (00248, 00094). Com loopback checks C21 sessions, C15
+selective. TP-36 checks WAIT confirmation (00341, ECUC_CanTp_00245),
+shared routes (00248, 00094) and same-channel and cross-channel Rx timeout hooks
+(00311, 00313, 00362, 00366, 00124). Com loopback checks C21 sessions, C15
 update bits (00062, 00577) and I18 inline SF confirmation (00072).
 
 ## LSduR

@@ -35,11 +35,12 @@
  * synchronously, so the fixture needs no lock. */
 static struct
 {
-    uint32 deliveries;  /**< Rx hooks before deferred publication. */
-    uint32 previews;    /**< Mixed 29 entry and submission calls. */
-    uint32 rx_timeouts; /**< Deferred tail deadline notifications. */
-    uint32 tx_timeouts; /**< Mixed 29 cancellation notifications. */
-    boolean veto;       /**< Reject Mixed 29 while set. */
+    uint32 deliveries;     /**< Rx hooks before deferred publication. */
+    uint32 previews;       /**< Mixed 29 entry and submission calls. */
+    uint32 rx_timeouts;    /**< Deferred tail deadline notifications. */
+    uint32 tx_timeouts;    /**< Mixed 29 cancellation notifications. */
+    boolean veto;          /**< Reject Mixed 29 while set. */
+    Can_IdType restart_id; /**< Fixed route for the timeout hook's SF. */
 } app;
 
 /* The fixture controls controller mode directly. */
@@ -484,6 +485,72 @@ static void test_restart(void)
     TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
 }
 
+/* Inject only on the specific timeout, never on the following RX_COM. */
+static Std_ReturnType restart_on_timeout(uint16 module, uint8 instance,
+                                         uint8 service, uint8 error)
+{
+    (void)instance;
+    if ((module == CANTP_MODULE_ID) && (service == 0x06u) &&
+        ((error == CANTP_E_CANTPNAR_TIMEOUT_OCCURRED) ||
+         (error == CANTP_E_CANTPNCR_TIMEOUT_OCCURRED))) {
+        /* Distinct payloads expose a stale Com value on the second run. */
+        uint8 sf[8] = { 1u, error, 0u, 0u, 0u, 0u, 0u, 0u };
+        receive(app.restart_id, sf, (app.restart_id == 0x321u) ? 8u : 2u);
+    }
+    return E_OK;
+}
+
+/* TP-36. Com must release the old buffer before the same channel's
+ * timeout hook offers an SF. Only Classical CAN uses padding here.
+ * @see SWS_CanTp_00124, SWS_CanTp_00311, SWS_CanTp_00313 */
+static void check_timeout_restart(boolean fd, boolean awaiting_cts)
+{
+    /* Det borrows the array. Keep it alive through a Unity early exit
+     * and bind the recorder only while the serial task is outside Det. */
+    static Det_HookType hooks[2] = { NULL, &restart_on_timeout };
+    const Det_ConfigType cfg = { NULL_PTR, 0u, hooks, 2u };
+    uint8 ff[8] = { 0x10u, 14u, 1u, 2u, 3u, 4u, 5u, 6u };
+    Aosar_HostCanFrameType frame;
+    const uint32 deliveries = app.deliveries;
+    const uint8 timeout = awaiting_cts ? CANTP_E_CANTPNAR_TIMEOUT_OCCURRED
+                                       : CANTP_E_CANTPNCR_TIMEOUT_OCCURRED;
+    app.restart_id = fd ? 0x40000322u : 0x321u;
+    host_det_clear();
+    receive(app.restart_id, ff, sizeof(ff));
+    if (!awaiting_cts) {
+        take(&frame, app.restart_id, fd ? 3u : 8u);
+    }
+    /* The stack ECU expires N_Ar at 2 ms and N_Cr at 7 ms. */
+    hooks[0] = host_det_config.RuntimeErrorCallouts[0];
+    Det_Init(&cfg);
+    Det_Start();
+    tick_tp(awaiting_cts ? 2u : 7u);
+    Det_Init(&host_det_config);
+    Det_Start();
+    if (awaiting_cts) {
+        take(&frame, app.restart_id, fd ? 3u : 8u);
+    }
+    TEST_ASSERT_EQUAL_HEX8(0x30u, frame.Data[0]);
+    report(0u, 0x06u, timeout);
+    report(1u, 0x06u, CANTP_E_RX_COM);
+    TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(deliveries + 1u, app.deliveries);
+    uint8 out[520];
+    uint32 size = sizeof(out);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveDynSignal(fd ? RX_FD : RX_CLASSIC, out, &size));
+    TEST_ASSERT_EQUAL_UINT32(1u, size);
+    TEST_ASSERT_EQUAL_UINT8(timeout, out[0]);
+}
+
+static void test_timeout_restart(void)
+{
+    check_timeout_restart(FALSE, TRUE);
+    check_timeout_restart(FALSE, FALSE);
+    check_timeout_restart(TRUE, TRUE);
+    check_timeout_restart(TRUE, FALSE);
+}
+
 static void mixed_ff(void)
 {
     const uint8 payload[64] = { [0] = 3u };
@@ -874,5 +941,6 @@ int main(void)
     RUN_TEST(test_veto);
     RUN_TEST(test_wait);
     RUN_TEST(test_shared);
+    RUN_TEST(test_timeout_restart);
     return UNITY_END();
 }
