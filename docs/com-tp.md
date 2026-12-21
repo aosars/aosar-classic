@@ -4,7 +4,7 @@ English | [简体中文](com-tp.zh-CN.md) |
 [Configuration](bsw-configuration.md#buffered-tp) |
 [Coverage](bsw-requirements.md#com)
 
-AUTOSAR CP R26-11. Com and a CanTp test peer exchange buffered SDUs
+AUTOSAR CP R26-11. Com and CanTp exchange buffered SDUs
 through PduR. [CanTp](cantp.md) handles frames. A TP I-PDU uses the
 [TP callbacks][api] even for a single frame (SF). Both TP and NORMAL
 use `PduR_ComTransmit`. Only NORMAL uses [pulls](com-trigger-transmit.md).

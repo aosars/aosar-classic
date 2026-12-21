@@ -93,8 +93,8 @@ and Com–PduR reception and transmission with test peers (TP-01–32).
 [CanTp](cantp.md#acceptance-contract) routes Classical CAN and CAN FD
 frames via LSduR and CanIf, including 29-bit IDs. Host tests cover single
 and segmented transfers, flow control and STmin in both directions.
-Next, complete TP-33–36 with Com across the stack. Large Data Path and TP
-gateways remain separate.
+TP-33–36 pass with [Com loopback](../tests/integration/cantp/stack/test_stack.c)
+and controlled peers. Large Data Path and TP gateways remain separate.
 
 ## Configuration automation
 

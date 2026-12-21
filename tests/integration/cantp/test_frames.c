@@ -82,6 +82,7 @@ static const CanTp_FrameType frames[2] = { { 1u, FD_ID, 64u, TRUE },
 static const CanTp_RxNSduType rx[2] = { { .Link = { .Id = 3u,
                                                     .CallbackId = 1u,
                                                     .Length = 7u,
+                                                    .Functional = TRUE,
                                                     .DataFrame = 1u,
                                                     .Padding = TRUE } },
                                         { .Link = { .Id = 1u,
@@ -93,6 +94,7 @@ static const CanTp_RxNSduType rx[2] = { { .Link = { .Id = 3u,
 static const CanTp_TxNSduType tx[2] = { { .Link = { .Id = 3u,
                                                     .CallbackId = 1u,
                                                     .Length = 7u,
+                                                    .Functional = TRUE,
                                                     .DataFrame = 1u,
                                                     .Padding = TRUE },
                                           .NasUs = 2000u,
@@ -939,6 +941,60 @@ static void ticks(uint32 count)
     }
 }
 
+/* TP-33. On this functional pair the eighth byte requires a forbidden
+ * FF. Neither direction may acquire another Com buffer.
+ * @see SWS_CanTp_00093 */
+static void test_functional_classic(void)
+{
+    PduInfoType request = { .SduLength = 7u };
+    Aosar_HostCanFrameType frame;
+    submit(2u, &request);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    const uint8 expected[7] = { 2u, 3u, 4u, 5u, 6u, 7u, 8u };
+    TEST_ASSERT_EQUAL_UINT32(0x321u, frame.CanId);
+    TEST_ASSERT_EQUAL_UINT8(8u, frame.Length);
+    TEST_ASSERT_EQUAL_UINT8(7u, frame.Data[0]);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, &frame.Data[1], sizeof(expected));
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Confirmations);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Copies);
+    receive(frame.CanId, frame.Data, frame.Length);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Offers);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
+    TEST_ASSERT_EQUAL_UINT32(sizeof(expected), peer.Length);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, peer.Bytes, sizeof(expected));
+    TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
+    TEST_ASSERT_EQUAL(E_OK, peer.TxResult);
+    request.SduLength = 8u;
+    TEST_ASSERT_EQUAL(E_NOT_OK, PduR_ComTransmit(2u, &request));
+    first(8u);
+    check_report(0u, 0x49u, CANTP_E_INVALID_TATYPE);
+    check_report(1u, 0x42u, CANTP_E_INVALID_TATYPE);
+    TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Offers);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Copies);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Confirmations);
+}
+
+/* TP-36. Both directions of the duplex session are active, with no
+ * mailbox result outstanding. Shutdown must not notify either peer.
+ * @see SWS_CanTp_00200 */
+static void test_silent_shutdown(void)
+{
+    segmented();
+    start_tx(14u);
+    first(14u);
+    complete_fc(0x30u);
+    TEST_ASSERT_EQUAL_UINT32(6u, peer.Copied);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Copies);
+    CanTp_Shutdown();
+    ticks(4u);
+    CanTp_Init(&CanTp_Config);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Confirmations);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+}
+
 /* A WAIT extends only N_Bs. The next CTS changes both BS and STmin.
  * Include the time already spent waiting since the last CF result. */
 static void test_tx_blocks(void)
@@ -1581,6 +1637,8 @@ int main(int argc, char **argv)
     RUN_TEST(test_paths);
     RUN_TEST(test_failure);
     RUN_TEST(test_classic);
+    RUN_TEST(test_functional_classic);
+    RUN_TEST(test_silent_shutdown);
     RUN_TEST(test_tx_blocks);
     RUN_TEST(test_tx_lengths);
     RUN_TEST(test_tx_separation);

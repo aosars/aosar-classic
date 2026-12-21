@@ -121,6 +121,11 @@ OVFLW 独立计时，不占用接收通道，迟到确认不推进新会话。
 使用模拟 CAN 双向验证，覆盖 DET 开关两侧。检查总线字节、回调顺序和次数、诊断、
 拒绝时输出不变及后续恢复。默认物理通信、普通寻址，帧数不计 FC。主机结果不证明 MCU 时序。
 
+[回环测试](../tests/integration/cantp/stack/test_stack.c)将已确认的数据帧和 FC
+经 CanIf 回送，两端均使用 Com、PduR、CanTp 和 LSduR。主机用总线字节数表示 DLC。
+[单向测试](../tests/unit/CanTp/test_endpoints.c)核对进入 CanIf 前的长度。
+可控替身注入 BUSY、容量变化和取消拒绝。参考主机运行 `cantp_stack` 和 `cantp_layout`。
+
 ### TP-33 经典 CAN
 
 - 7、8、13、14 字节分别使用 SF、6+2、6+7、6+7+1。验证 12 字节定长数组和

@@ -161,6 +161,13 @@ callback order and counts, diagnostics, untouched outputs on rejection and
 recovery. Frame counts exclude FC. Use physical Normal addressing unless
 specified. Host timing cannot establish MCU timing.
 
+The [loopback](../tests/integration/cantp/stack/test_stack.c) returns
+completed data and FC frames through CanIf. Both ends use Com, PduR,
+CanTp and LSduR. The host reports wire bytes in place of encoded DLC.
+The [one-way tests](../tests/unit/CanTp/test_endpoints.c) check length
+before CanIf. Controlled peers inject BUSY, capacity changes and cancel
+refusal. Run `cantp_stack` and `cantp_layout` with the reference host.
+
 ### TP-33 Classical CAN
 
 - At 7/8/13/14 bytes expect SF, 6+2, 6+7 and 6+7+1. Check fixed 12-byte

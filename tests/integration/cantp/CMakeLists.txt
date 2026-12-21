@@ -1,18 +1,6 @@
 # Copyright 2026 AOSAR
 # SPDX-License-Identifier: Apache-2.0
 
-# Pair the production transport stack and mailbox with a controllable Com peer.
-aosar_add_config_headers(frame_headers)
-target_include_directories(frame_headers INTERFACE
-    "${CMAKE_CURRENT_SOURCE_DIR}"
-)
-target_compile_definitions(frame_headers INTERFACE
-    AOSAR_CANTP_TABLES
-    CANTP_RX_NSDU_COUNT=4u CANTP_TX_NSDU_COUNT=4u
-    PDUR_TP_RX_ROUTE_COUNT=2u PDUR_TP_TX_ROUTE_COUNT=2u
-    LSDUR_TP_RX_ROUTE_COUNT=2u LSDUR_TP_TX_ROUTE_COUNT=2u
-    LSDUR_META_DATA_SUPPORT=STD_ON PDUR_META_DATA_SUPPORT=STD_ON
-)
 set(stack "${PROJECT_SOURCE_DIR}/bsw/communication")
 set(host "${PROJECT_SOURCE_DIR}/adapters/host")
 set(cantp_sources
@@ -21,19 +9,40 @@ set(cantp_sources
     "${stack}/CanTp/src/CanTp_Rx.c"
     "${stack}/CanTp/src/CanTp_Tx.c"
 )
-add_library(frame_stack STATIC ${cantp_sources}
-    "${host}/host_can_tx.c" "${host}/host_can_complete.c"
-)
-foreach(module IN ITEMS CanIf LSduR PduR)
-    target_sources(frame_stack PRIVATE
-        "${stack}/${module}/src/${module}.c"
-        "${stack}/${module}/src/${module}_Tx.c"
+# Use identical lower layers for the controlled peer and the Com ECU.
+function(add_frame_stack target headers routes capacity)
+    aosar_add_config_headers(${headers})
+    target_include_directories(${headers} INTERFACE
+        ${ARGN} "${CMAKE_CURRENT_SOURCE_DIR}"
     )
-endforeach()
-aosar_configure_c11(frame_stack)
-target_link_libraries(frame_stack PUBLIC frame_headers aosar_comm_headers
-    aosar_comm_layouts AOSAR::SchM AOSAR::Det PRIVATE aosar_memmap
+    target_compile_definitions(${headers} INTERFACE
+        AOSAR_CANTP_TABLES
+        CANTP_RX_NSDU_COUNT=${capacity} CANTP_TX_NSDU_COUNT=${capacity}
+        PDUR_TP_RX_ROUTE_COUNT=${routes} PDUR_TP_TX_ROUTE_COUNT=${routes}
+        LSDUR_TP_RX_ROUTE_COUNT=${routes} LSDUR_TP_TX_ROUTE_COUNT=${routes}
+        LSDUR_META_DATA_SUPPORT=STD_ON PDUR_META_DATA_SUPPORT=STD_ON
+    )
+    add_library(${target} STATIC ${cantp_sources}
+        "${host}/host_can_tx.c" "${host}/host_can_complete.c"
+    )
+    foreach(module IN ITEMS CanIf LSduR PduR)
+        target_sources(${target} PRIVATE
+            "${stack}/${module}/src/${module}.c"
+            "${stack}/${module}/src/${module}_Tx.c"
+        )
+    endforeach()
+    aosar_configure_c11(${target})
+    target_link_libraries(${target} PUBLIC ${headers} aosar_comm_headers
+        aosar_comm_layouts AOSAR::SchM AOSAR::Det PRIVATE aosar_memmap
+    )
+endfunction()
+
+add_frame_stack(frame_stack frame_headers 2u 4u)
+add_frame_stack(tp_stack stack_headers 5u 5u
+    "${CMAKE_CURRENT_SOURCE_DIR}/stack"
 )
+aosar_add_comm(stack_com Com stack_headers)
+
 # Keep the test binaries in the directory collected by host-coverage.
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/tests")
 add_host_test(test_cantp_frames cantp_frames test_frames.c
@@ -41,6 +50,21 @@ add_host_test(test_cantp_frames cantp_frames test_frames.c
 )
 target_include_directories(test_cantp_frames PRIVATE ../../../config)
 add_stop_test(cantp test_cantp_frames cantp_frames)
+
+add_host_test(test_cantp_stack cantp_stack stack/test_stack.c
+    stack_com tp_stack test_schm_binding aosar_host_det test_cantp_check unity
+)
+target_sources(test_cantp_stack PRIVATE stack/ecu.c)
+
+# Check the very same tables that run the loopback.
+add_executable(test_cantp_layout ../../../config/check_config.c
+    stack/ecu.c ../../../config/host/src/CanSM_Cfg.c
+)
+aosar_configure_c11(test_cantp_layout)
+target_link_libraries(test_cantp_layout PRIVATE
+    stack_headers aosar_comm_headers aosar_comm_layouts test_cantp_check
+)
+add_test(NAME cantp_layout COMMAND test_cantp_layout)
 
 # A physical data connection can require a reverse frame even when the
 # upper layer has no SDUs in that direction. Link both frame callbacks.
