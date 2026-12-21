@@ -5,7 +5,7 @@
 [需求覆盖](bsw-requirements.zh-CN.md#cantp)
 
 [CanTp 接口](../bsw/communication/CanTp/include/CanTp.h) 对照 AUTOSAR CP R26-11。
-[Com TP](com-tp.zh-CN.md) 仍使用测试对端。
+配置单帧路由后，[Com TP](com-tp.zh-CN.md) 经 PduR 接入经典 CAN 或 CAN FD。
 [CanTp][sws] 遵循 ISO 15765-2，规范明确排除的要求除外（00033）。
 
 ## 生命周期
@@ -25,8 +25,10 @@
 | `CANTP_E_ALREADY_INITIALIZED` | 0x21 | 有效配置重复初始化，复位后报告 |
 | `CANTP_E_UNINIT` | 0x20 | 已关闭时再次关闭 |
 
-[主机测试](../tests/unit/CanTp/test_lifecycle.c)直接设置计时状态。
-会话建立、超时处理和下述帧传输路径待实现。
+[生命周期测试](../tests/unit/CanTp/test_lifecycle.c)直接设置计时状态。
+[单帧测试](../tests/integration/sf/test_single.c)接入 Com 替身、两层路由、CanIf 与主机邮箱。
+取数 BUSY 时在 N_Cs 到期前每拍重试一次，提交时启动 N_As。完成回调中新建的请求
+从下一拍开始计时。计划下线前须排空已提交帧。多帧与流控待实现。
 
 ## 路由与所有权
 
@@ -45,7 +47,8 @@
 
 RX_DL 取首帧实际 CAN 数据长度，最小为 8。复制前检查寻址、协议控制信息（PCI）、
 长度和填充。[StartOfReception][rx] 提供单帧或首帧（SF/FF）的载荷预览及地址。
-每段载荷仅通过 CopyRxData 复制一次，排除地址、PCI 和填充。
+合法单帧即使超过上层缓冲区容量也交由上层判断（00079、00353）。
+受理后每段载荷仅通过 CopyRxData 复制一次，排除地址、PCI 和填充。
 
 - NOT_OK 时不发 FC。OVFL 时仅 FF 回复 FC(OVFLW)。两种拒绝均不启动上层会话。
   已受理却容不下首段时，以失败结束。

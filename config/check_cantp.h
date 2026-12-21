@@ -44,18 +44,6 @@ static inline boolean valid_tp_capacity(uint32 bytes)
 }
 
 /**
- * @brief Calculate the single-frame payload after addressing and PCI.
- * @param[in] bytes Validated CAN frame capacity in bytes.
- * @param[in] prefix TRUE for Extended or either Mixed format.
- * @return Maximum single-frame SDU size in bytes.
- */
-static inline uint32 tp_sf_limit(uint32 bytes, boolean prefix)
-{
-    const uint32 pci = (bytes == 8u) ? 1u : 2u;
-    return (bytes - pci) - (prefix ? 1u : 0u);
-}
-
-/**
  * @brief Validate static channels and project their PduR contracts.
  * @param[in] cfg Non-null ECU tables borrowed until return.
  * @param[out] rx Writable caller array of rxSize entries, null if empty.

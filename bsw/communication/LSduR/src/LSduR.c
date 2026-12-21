@@ -25,6 +25,10 @@
 #include "OsekNm.h"
 #include "NmStack_Types.h"
 #endif /* (LSDUR_NM_ROUTE_COUNT) > 0u */
+#include "LSduR_CanTp.h"
+#if (LSDUR_TP_RX_ROUTE_COUNT) > 0
+#include "CanTp.h"
+#endif /* (LSDUR_TP_RX_ROUTE_COUNT) > 0 */
 #include "LSduR_Internal.h"
 #include "LSduR_RxConfig.h"
 #include "LSduR_TxConfig.h"
@@ -83,6 +87,13 @@ static boolean LSduR_ValidateRoutes(void)
                            PDUR_RX_ROUTE_COUNT, inputs)) {
         return FALSE;
     }
+#if (LSDUR_TP_RX_ROUTE_COUNT) > 0
+    boolean rxFrames[LSDUR_TP_RX_ROUTE_COUNT] = { [0] = FALSE };
+    if (!LSduR_ValidateMap(LSduR_TpRxDestinations, LSDUR_TP_RX_ROUTE_COUNT,
+                           LSDUR_TP_RX_ROUTE_COUNT, rxFrames)) {
+        return FALSE;
+    }
+#endif /* (LSDUR_TP_RX_ROUTE_COUNT) > 0 */
 #if (CANIF_TX_PDU_COUNT) > 0u
     boolean writes[CANIF_TX_PDU_COUNT] = { [0] = FALSE };
 #endif /* (CANIF_TX_PDU_COUNT) > 0u */
@@ -97,6 +108,17 @@ static boolean LSduR_ValidateRoutes(void)
         return FALSE;
     }
 #endif /* (LSDUR_TX_ROUTE_COUNT) > 0u */
+#if (LSDUR_TP_TX_ROUTE_COUNT) > 0
+    boolean txFrames[LSDUR_TP_TX_ROUTE_COUNT] = { [0] = FALSE };
+    if (!LSduR_ValidateMap(LSduR_TpTxDestinations, LSDUR_TP_TX_ROUTE_COUNT,
+                           CANIF_TX_PDU_COUNT, writes)) {
+        return FALSE;
+    }
+    if (!LSduR_ValidateMap(LSduR_TpTxConfirmations, LSDUR_TP_TX_ROUTE_COUNT,
+                           LSDUR_TP_TX_ROUTE_COUNT, txFrames)) {
+        return FALSE;
+    }
+#endif /* (LSDUR_TP_TX_ROUTE_COUNT) > 0 */
 #if (LSDUR_NM_ROUTE_COUNT) > 0u
     for (uint32 i = 0u; i < (LSDUR_NM_ROUTE_COUNT); ++i) {
         const LSduR_NmRouteType *route = &LSduR_NmRoutes[i];
@@ -134,7 +156,8 @@ void LSduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
         LSDUR_STOP_OR_RETURN_VOID(CANIF_MODULE_ID, LSDUR_SID_RX_INDICATION,
                                   LSDUR_E_UNINIT);
     }
-    if (RxPduId >= (LSduR_RxDestinationCount + (LSDUR_NM_ROUTE_COUNT))) {
+    if (RxPduId >= (LSduR_RxDestinationCount + (LSDUR_NM_ROUTE_COUNT) +
+                    (LSDUR_TP_RX_ROUTE_COUNT))) {
         LSDUR_STOP_OR_RETURN_VOID(CANIF_MODULE_ID, LSDUR_SID_RX_INDICATION,
                                   LSDUR_E_PDU_ID_INVALID);
     }
@@ -143,6 +166,13 @@ void LSduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
                                   LSDUR_E_PARAM_POINTER);
     }
 
+#if (LSDUR_TP_RX_ROUTE_COUNT) > 0
+    const uint32 base = LSduR_RxDestinationCount + (LSDUR_NM_ROUTE_COUNT);
+    if (RxPduId >= base) {
+        CanTp_RxIndication(LSduR_TpRxDestinations[RxPduId - base], PduInfoPtr);
+        return;
+    }
+#endif /* (LSDUR_TP_RX_ROUTE_COUNT) > 0 */
 #if (LSDUR_NM_ROUTE_COUNT) > 0u
     if (RxPduId >= LSduR_RxDestinationCount) {
         const PduIdType id = (PduIdType)(RxPduId - LSduR_RxDestinationCount);

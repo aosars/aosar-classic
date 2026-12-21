@@ -109,7 +109,7 @@ function(add_stop_test module target)
     add_test(NAME ${suite}_development_stop
         COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:${target}>"
                 "-DSUITE=${suite}"
-                -P "${CMAKE_CURRENT_SOURCE_DIR}/check_stop.cmake"
+                -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/check_stop.cmake"
     )
 endfunction()
 
@@ -166,6 +166,7 @@ endif()
 
 if(ecu_dir STREQUAL "${config_root}/host")
     set(reference_ecu TRUE)
+    add_subdirectory(integration/sf)
     # Exercise TP without adding a transport route to the CAN hosts.
     aosar_add_config_headers(tp_headers)
     target_include_directories(tp_headers INTERFACE unit/Com/tp)

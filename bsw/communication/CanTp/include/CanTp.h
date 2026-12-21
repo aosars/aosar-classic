@@ -134,6 +134,7 @@ void CanTp_Shutdown(void);
  * request. CopyTxData supplies the payload. Generic routes require a
  * readable MetaDataPtr for the configured tuple (1, 2, 4 or 5 bytes).
  * @note Synchronous request, reentrant only for different TxPduIds.
+ * The current binding rejects payloads that require segmentation.
  * @retval E_OK Request accepted. Completion can be synchronous.
  * @retval E_NOT_OK Rejected without taking ownership.
  * @see SWS_CanTp_00212
@@ -155,7 +156,7 @@ Std_ReturnType CanTp_CancelTransmit(PduIdType TxPduId);
  * @param[in] RxPduId Local Rx N-SDU handle.
  * @note Synchronous, non-reentrant.
  * @retval E_OK Cancelled with a negative indication.
- * @retval E_NOT_OK Cancellation rejected.
+ * @retval E_NOT_OK Cancellation rejected. Single frames cannot be cancelled.
  * @see SWS_CanTp_00257
  */
 Std_ReturnType CanTp_CancelReceive(PduIdType RxPduId);
@@ -197,8 +198,10 @@ Std_ReturnType CanTp_ReadParameter(PduIdType id, TPParameterType parameter,
 /**
  * @brief Indicate one data or flow-control frame from LSduR.
  * @param[in] RxPduId Local Rx N-PDU handle.
- * @param[in] PduInfoPtr Non-null frame and optional CAN_ID_32 borrowed
- * from the lower layer until return. SduLength counts payload bytes.
+ * @param[in] PduInfoPtr Non-null descriptor and SduLength readable bytes
+ * borrowed from LSduR until return, including address bytes, PCI and
+ * padding. Dynamic CAN IDs require four readable CAN_ID_32 metadata bytes.
+ * Only single frames on data routes are offered to PduR.
  * @note Synchronous, reentrant only for different RxPduIds. Reject invalid
  * handles, pointers or uninitialized use and report development errors.
  * @see SWS_CanTp_00214

@@ -59,7 +59,7 @@ static inline boolean valid_tp_frame(const Aosar_TpBindingType *peer,
         (peer->AddressBytes != 0u) && (peer->AddressBytes != 4u);
     return (peer->FlowControl == reverse) ||
            ((peer->FlowControl == AOSAR_TP_NO_FC) &&
-            (peer->Length <= tp_sf_limit(bytes, prefix)));
+            (peer->Length <= CanTp_SfLimit(bytes, prefix)));
 }
 
 #if (COM_RX_TP_COUNT) > 0

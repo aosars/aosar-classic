@@ -62,6 +62,11 @@ static void CanTp_ResetChannels(void)
     for (uint32 i = 0u; i < (CANTP_CHANNEL_CAPACITY); ++i) {
         CanTp_Runtime.Channels[i] = idle;
     }
+#if defined(AOSAR_CANTP_TABLES) && ((PDUR_TP_TX_ROUTE_COUNT) > 0)
+    for (uint32 i = 0u; i < (LSDUR_TP_TX_ROUTE_COUNT); ++i) {
+        CanTp_Runtime.Reserved[i] = FALSE;
+    }
+#endif /* Configured Tx N-SDUs */
 }
 
 void CanTp_Init(const CanTp_ConfigType *CfgPtr)
@@ -69,7 +74,14 @@ void CanTp_Init(const CanTp_ConfigType *CfgPtr)
     /* The ECU checker owns wire and peer validation. Check scheduling
      * bounds before releasing any live configuration.
      * @see SWS_CanTp_00111, SWS_CanTp_00170, SWS_CanTp_00293 */
-    if (CanTp_ValidateChannels(CfgPtr)) {
+    boolean valid = CanTp_ValidateChannels(CfgPtr);
+#if defined(AOSAR_CANTP_TABLES)
+    if (valid) {
+        valid = (CfgPtr->RxFrames.Count == (LSDUR_TP_RX_ROUTE_COUNT)) &&
+                (CfgPtr->TxFrames.Count == (LSDUR_TP_TX_ROUTE_COUNT));
+    }
+#endif /* AOSAR_CANTP_TABLES */
+    if (valid) {
         CanTp_ResetChannels();
         CanTp_Runtime.Config = CfgPtr;
 #if (CANTP_DEV_ERROR_DETECT) == STD_ON

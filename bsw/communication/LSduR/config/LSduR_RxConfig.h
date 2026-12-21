@@ -11,7 +11,7 @@
 
 /**
  * @file LSduR_RxConfig.h
- * @brief Map LSduR input handles to PduR input handles.
+ * @brief Map incoming handles to PduR or CanTp.
  */
 
 #ifndef LSDUR_RX_CONFIG_H
@@ -21,6 +21,7 @@
 
 #include "ComStack_Types.h"
 #include "LSduR_Cfg.h"
+#include "LSduR_CanTp.h"
 #include "Std_Types.h"
 
 /** @brief PduR input handles indexed by LSduR input handle. */
@@ -28,5 +29,10 @@ extern const PduIdType LSduR_RxDestinations[LSDUR_RX_ROUTE_COUNT];
 
 /** @brief Number of entries in LSduR_RxDestinations. */
 extern const uint32 LSduR_RxDestinationCount;
+
+#if (LSDUR_TP_RX_ROUTE_COUNT) > 0
+/** @brief Map the TP input suffix to CanTp Rx frame handles. */
+extern const PduIdType LSduR_TpRxDestinations[LSDUR_TP_RX_ROUTE_COUNT];
+#endif /* (LSDUR_TP_RX_ROUTE_COUNT) > 0 */
 
 #endif /* LSDUR_RX_CONFIG_H */
