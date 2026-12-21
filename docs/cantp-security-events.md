@@ -5,8 +5,8 @@ English | [简体中文](cantp-security-events.zh-CN.md) |
 [Coverage](bsw-requirements.md#cantp)
 
 SEV-01–04 cover configuration and the host reporting interface for all
-ten [R26-11 events][events]. Only WRONG_SN and TIMEOUT_CR are wired to
-protocol decisions so far. SEV-05–20 remain planned.
+ten [R26-11 events][events]. SEV-05–09 verify WFT_OVRN, TIMEOUT_A,
+TIMEOUT_CR and WRONG_SN through the Rx protocol. SEV-10–20 remain planned.
 
 Invalid flow status and copy failure can both produce `CANTP_E_COM`.
 Only the former qualifies for INVALID_FS.

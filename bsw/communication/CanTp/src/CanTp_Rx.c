@@ -149,6 +149,15 @@ void CanTp_ConfirmFlow(CanTp_ChannelType *channel, Std_ReturnType result)
     } else if (rx->Flow == CANTP_WAIT) {
         ++rx->WaitCount;
         CanTp_ArmRx(channel, CANTP_RX_BUFFER, sdu->NbrUs - sdu->NarUs);
+#if ((CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON) && \
+    defined(CANTP_SECURITY_EVENT_REFS)
+        /* Count only confirmed WAITs. Capacity may still recover before
+         * the next N_Br expiry, independently of this event.
+         * @see SWS_CanTp_00373, ECUC_CanTp_00251 */
+        if (rx->WaitCount == sdu->WftMax) {
+            CanTp_ReportSecurityEvent(CANTP_SEV_WFT_OVRN);
+        }
+#endif /* Enabled security event references */
     } else {
         rx->WaitCount = 0u;
         rx->BlockLeft = rx->Bs;
@@ -292,8 +301,22 @@ void CanTp_ServiceRx(CanTp_ChannelType *channel)
                 CanTp_Flow(channel, CANTP_WAIT, CANTP_SID_MAIN);
             }
         } else {
+#if ((CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON) && \
+    defined(CANTP_SECURITY_EVENT_REFS)
+            /* Decide before releasing the upper buffer. At zero the
+             * first required WAIT is prohibited. Positive limits were
+             * already reported at confirmation.
+             * @see SWS_CanTp_00223, SWS_CanTp_00373 */
+            const boolean waitProhibited = sdu->WftMax == 0u;
+#endif /* Enabled security event references */
             CanTp_EndRx(channel, E_NOT_OK, CANTP_SID_MAIN,
                         CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
+#if ((CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON) && \
+    defined(CANTP_SECURITY_EVENT_REFS)
+            if (waitProhibited) {
+                CanTp_ReportSecurityEvent(CANTP_SEV_WFT_OVRN);
+            }
+#endif /* Enabled security event references */
         }
 #if (LSDUR_TP_TX_ROUTE_COUNT) > 0
     } else if (rx->Phase == CANTP_RX_OVERFLOW) {

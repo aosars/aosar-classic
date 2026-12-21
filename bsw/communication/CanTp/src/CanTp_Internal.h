@@ -76,7 +76,7 @@ typedef struct
     CanTp_RxPhaseType Phase;     /**< Current deadline and expected event. */
     uint32 RemainingBytes;       /**< Upper payload still missing. */
     uint32 CfBytes;   /**< Maximum CF payload derived from the FF CAN_DL. */
-    uint16 WaitCount; /**< Consecutive WAIT frames since the last CTS. */
+    uint16 WaitCount; /**< WAITs confirmed since Rx start or last CTS. */
     uint8 Sequence;   /**< Expected four-bit sequence, first CF is one. */
     uint8 Bs;         /**< CFs per CTS, zero grants all remaining CFs. */
     uint8 STmin;      /**< Local separation code for every FC. */
@@ -267,11 +267,13 @@ void CanTp_ReceiveFlow(PduIdType rxFrameId, const PduInfoType *pdu);
 void CanTp_ServiceRx(CanTp_ChannelType *channel);
 #if (LSDUR_TP_TX_ROUTE_COUNT) > 0
 /**
- * @brief Process the one matching FC confirmation after releasing its slot.
+ * @brief Process a matching FC confirmation while its slot is reserved.
  * @param[in,out] channel Non-null submitting receiver borrowed for this call.
  * @param[in] result E_OK on success or E_NOT_OK on transmission failure.
- * @note CTS opens a block and WAIT resumes capacity polling. A failed
- * FC reports a runtime error and ends the upper reception with E_NOT_OK.
+ * @note CTS resets the WAIT count and opens a block. WAIT resumes
+ * polling and can report the configured limit. Failed CTS or WAIT
+ * ends the upper reception with E_NOT_OK and reports CANTP_E_COM.
+ * @see SWS_CanTp_00373
  */
 void CanTp_ConfirmFlow(CanTp_ChannelType *channel, Std_ReturnType result);
 #endif /* (LSDUR_TP_TX_ROUTE_COUNT) > 0 */

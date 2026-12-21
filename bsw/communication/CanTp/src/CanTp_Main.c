@@ -34,6 +34,25 @@ static uint32 CanTp_RemainingUs(uint32 remainingUs, uint32 periodUs)
     return (remainingUs > periodUs) ? (remainingUs - periodUs) : 0u;
 }
 
+#if defined(AOSAR_CANTP_TABLES) && ((PDUR_TP_RX_ROUTE_COUNT) > 0)
+/* Report a latched N_Ar or N_Cr after any upper failure indication.
+ * Hooks can start a new reception, so never read the channel here.
+ * @see SWS_CanTp_00362, SWS_CanTp_00366, SWS_CanTp_00374, SWS_CanTp_00375 */
+static void CanTp_ReportRxTimeout(uint8 error)
+{
+    CanTp_Report(CANTP_SID_MAIN, error);
+    CanTp_Report(CANTP_SID_MAIN, CANTP_E_RX_COM);
+#if ((CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON) && \
+    defined(CANTP_SECURITY_EVENT_REFS)
+    if (error == CANTP_E_CANTPNAR_TIMEOUT_OCCURRED) {
+        CanTp_ReportSecurityEvent(CANTP_SEV_TIMEOUT_A);
+    } else {
+        CanTp_ReportSecurityEvent(CANTP_SEV_TIMEOUT_CR);
+    }
+#endif /* Enabled security event references */
+}
+#endif /* Configured Rx N-SDUs */
+
 void CanTp_MainFunction(void)
 {
     /* The scheduler may run before Init or after Shutdown. Neither
@@ -85,8 +104,7 @@ void CanTp_MainFunction(void)
             }
         }
         for (uint32 i = 0u; i < expired; ++i) {
-            CanTp_Report(CANTP_SID_MAIN, CANTP_E_CANTPNAR_TIMEOUT_OCCURRED);
-            CanTp_Report(CANTP_SID_MAIN, CANTP_E_RX_COM);
+            CanTp_ReportRxTimeout(CANTP_E_CANTPNAR_TIMEOUT_OCCURRED);
         }
 #endif /* Configured Rx N-SDUs and Tx frames */
         /* A callback can replace work on a later channel. Only service
@@ -105,17 +123,7 @@ void CanTp_MainFunction(void)
             if (channel->Receiver.PendingTimeout != 0u) {
                 const uint8 error = channel->Receiver.PendingTimeout;
                 channel->Receiver.PendingTimeout = 0u;
-                CanTp_Report(CANTP_SID_MAIN, error);
-                CanTp_Report(CANTP_SID_MAIN, CANTP_E_RX_COM);
-#if ((CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON) && \
-    defined(CANTP_SECURITY_EVENT_REFS)
-                /* A hook may already own a new session. Use only the
-                 * latched expiry of the old one.
-                 * @see SWS_CanTp_00375 */
-                if (error == CANTP_E_CANTPNCR_TIMEOUT_OCCURRED) {
-                    CanTp_ReportSecurityEvent(CANTP_SEV_TIMEOUT_CR);
-                }
-#endif /* Enabled security event references */
+                CanTp_ReportRxTimeout(error);
             }
 #endif /* (PDUR_TP_RX_ROUTE_COUNT) > 0 */
 #if (PDUR_TP_TX_ROUTE_COUNT) > 0
