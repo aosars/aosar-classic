@@ -38,7 +38,7 @@ cmake --workflow --preset host-debug
 Recursive initialization fetches CMock and its Unity and CException submodules.
 Host tests build Unity from `tests/vendor/cmock/vendor/unity`.
 
-On Linux or WSL with Clang 18, LLVM 18 and the Clang runtime, run
+On Linux or WSL with Clang 18, LLVM 18, the Clang runtime and GNU ld.bfd, run
 `cmake --workflow --preset host-coverage`. Find HTML and LCOV reports in
 `.build/Linux/host-coverage/report/`.
 
