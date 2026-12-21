@@ -116,8 +116,9 @@ FC only while awaiting it on the reverse route with the matching address.
 - Once eligible, wait for the shared frame slot and fetch under one
   N_Cs deadline. With zero STmin inside a block the previous confirmation
   starts N_Cs. A one-tick budget permits one attempt on the next tick.
-  If still blocked, fail then. Never retry at expiry. A busy copy consumes
-  neither sequence nor block credit.
+  Cancellation during that first copy still stops the CF. If the slot or
+  copy remains busy, fail on that tick. Never retry at expiry. A busy copy
+  consumes neither sequence nor block credit.
 
 Only SF or final CF success completes the SDU. Intermediate confirmations
 cannot clear Com update bits, reload MDT or credit N-Times. Com Retry
@@ -147,6 +148,9 @@ even inside a synchronous hook. Late data confirmations after N_As and
 late CTS or WAIT confirmations after N_Ar only release the frame.
 CanTp still reports successful OVFLW transmission (00370).
 Reject cancellation after N_Ar or N_Cr expires.
+Once N_As, N_Bs or N_Cs expires, reject cancellation with `E_NOT_OK`
+and leave the single failure confirmation and diagnostics to the main
+function. Waiting for STmin alone does not prevent cancellation.
 A same-address restart without frame metadata (00124) fails the old
 reception before the new offer. Notify PduR before reporting N_Ar or
 N_Cr so the channel's own timeout hook can reuse the Com buffer. Main
@@ -238,7 +242,12 @@ FC fails Tx immediately, once each (00345, 00346, 00349).
   receive from a new source while OVFLW awaits confirmation.
 - At zero STmin compare N_Cs within a block and after CTS. Inject WAIT,
   CTS and a final CF result from a simultaneous N_Br timeout hook.
-  Verify that neither N_Bs nor N_As expiry can be reversed.
+  Try to cancel after the late CF result. Preserve N_Bs and N_As expiry.
+- Cancel from the N_Cr hook at N_As, N_Bs and N_Cs expiry. Check no Tx
+  confirmation inside the hook, then one failure and both Tx reports.
+  Allow cancellation before expiry and during STmin.
+- With zero STmin and a one-tick N_Cs, cancel through PduR inside the
+  first copy of CF2. Check one failure and no CF2 on Classical CAN and FD.
 - From the N_Bs hook deliver a CTS result at N_Ar expiry or the final CF
   at N_Cr expiry. Check one failure, no late copy and successful reuse
   one tick before each deadline. At simultaneous OVFLW and CF timeouts,
