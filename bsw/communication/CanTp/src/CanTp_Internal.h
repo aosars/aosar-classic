@@ -238,9 +238,11 @@ void CanTp_ReportSecurityEvent(CanTp_SecurityEventType event);
 /**
  * @brief Service a due segment, retry a busy copy or expire a Tx deadline.
  * @param[in,out] channel Non-null active channel borrowed from the pool
- * for this serial tick. On timeout report the timer and Tx error,
- * release the SDU and confirm failure once. A submitted frame stays
- * reserved until the lower result arrives.
+ * for this serial tick. On timeout release the SDU, report the timer
+ * and Tx error, then confirm failure once. N_Bs expiry also reports
+ * the configured IdsM event before confirmation. A submitted frame
+ * stays reserved until the lower result arrives.
+ * @see SWS_CanTp_00379
  */
 void CanTp_ServiceTx(CanTp_ChannelType *channel);
 
@@ -252,7 +254,11 @@ void CanTp_ServiceTx(CanTp_ChannelType *channel);
  * @note Serial task only. CTS may copy, submit and complete a CF
  * inline. WAIT renews N_Bs only before expiry.
  * Invalid status, overflow or missing padding cause a runtime diagnostic
- * and a negative upper confirmation. Ignore unrelated or unexpected FC.
+ * and a negative upper confirmation. For a complete matching FC,
+ * report both missing padding and overflow if applicable. Report
+ * configured status events after Det and before the confirmation.
+ * Ignore unrelated or unexpected FC.
+ * @see SWS_CanTp_00349, SWS_CanTp_00369, SWS_CanTp_00377, SWS_CanTp_00378
  */
 void CanTp_ReceiveFlow(PduIdType rxFrameId, const PduInfoType *pdu);
 #endif /* Configured Tx N-SDUs */
