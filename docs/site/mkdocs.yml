@@ -62,6 +62,7 @@ plugins:
             Routed pulls: 跨模块取数
             Buffered TP: TP 分段收发
             CanTp pending Tx: CanTp 待发送队列
+            CanTp security events: CanTp 安全事件
             Network management: 网络管理
             Verification: 验证
             Requirements matrix: 需求覆盖矩阵
@@ -98,6 +99,7 @@ nav:
       - Buffered TP: docs/com-tp.md
       - CanTp: docs/cantp.md
       - CanTp pending Tx: docs/cantp-pending-tx.md
+      - CanTp security events: docs/cantp-security-events.md
       - CanSM: docs/cansm.md
       - Network management: docs/network-management.md
   - Verification:

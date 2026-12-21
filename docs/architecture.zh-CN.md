@@ -68,6 +68,8 @@ CanTp 双向处理 SF、FF、CF 和 FC。正常运行期间，PduR 为每个已�
 SDU 向 Com 转发一次整包结束结果。
 可选的 [CanTp 队列](cantp-pending-tx.zh-CN.md)按待发 N-SDU 保存长度和地址。
 排队期间仍由 Com 持有冻结的载荷。
+计划由 CanTp 直接向 IdsM 上报[安全事件](cantp-security-events.zh-CN.md)，
+主机用记录器独立于 Det 验证该接口。
 
 ### 网络管理
 

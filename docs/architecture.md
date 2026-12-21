@@ -89,6 +89,8 @@ During normal operation, PduR reports one terminal result
 per accepted SDU to Com.
 The optional [CanTp queue](cantp-pending-tx.md) keeps length and address
 per pending Tx N-SDU. Com owns the frozen payload even while queued.
+The proposed [CanTp event path](cantp-security-events.md) reports directly
+to IdsM. A host recorder will check the boundary independently of Det.
 
 ### Network management
 
