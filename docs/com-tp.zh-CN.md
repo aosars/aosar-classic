@@ -4,8 +4,8 @@
 [配置](bsw-configuration.zh-CN.md#缓冲式-tp) |
 [需求覆盖](bsw-requirements.zh-CN.md#com)
 
-依据 AUTOSAR CP R26-11。Com 通过替身验证分段接收，发送经 PduR 到 CanTp 替身。
-PduR 接收路由和 CanTp 帧处理待实现。
+依据 AUTOSAR CP R26-11。Com 经 PduR 与 CanTp 测试替身双向传递 SDU。
+CanTp 帧处理待实现。
 缓冲式 TP I-PDU 即使只需单帧（SF），也走
 [TP 回调][api]。TP 和 NORMAL 共用 `PduR_ComTransmit`，仅 NORMAL 支持
 [按需取数](com-trigger-transmit.zh-CN.md)。
@@ -90,9 +90,13 @@ N-Times 中间成功仅释放本次快照，累计 N+1 次成功才确认用户�
 覆盖 DET 开关两侧，核对错误报告、返回值、拒绝时输出不变及后续恢复。
 帧长用例采用物理通信和普通寻址。TP-29 将固定信号的更新位置于首段之后。
 
-- TP-02 核对 Com 收发地址长度，拒绝三字节、超长及绑定不匹配的配置。
+- TP-01 在无 TP 配置下验证两套 CAN 主机和 C99 调用方。
+  TP-04 打乱对端、PduR 和 Com 句柄，核对五个回调，包括零长度查询、溢出和失败结果。
+- TP-02 核对[单播绑定](../config/tp_routes.h)和收发地址长度，拒绝缺失或反向错误的流控路径、
+  共享回调、未引用的非空绑定、三字节、超长及绑定不匹配的配置。
   延迟发布、信号组读取、发送回调和重试都须保留 Mixed 29 的第五字节。
-- TP-03 另验证经典 CAN TP 接受仅含 12 字节定长 UINT8_N 的配置。
+- TP-03 核对[存储和位布局](../tests/unit/Com/test_com_layout.c)，
+  验证经典 CAN TP 接受 12 字节定长 UINT8_N。
 - TP-10、11 使用 4 字节前缀和最大 512 字节的动态尾部。声明并收齐 2 字节时，
   偏移 0 的单字节信号仍有效，偏移 3 的更新位按置位处理，跳过动态尾部。
   声明 4 字节却只复制 2 字节则会话失败。

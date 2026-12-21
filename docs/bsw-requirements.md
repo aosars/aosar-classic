@@ -18,13 +18,13 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 The 1144 distinct entries cover 232 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 125 bindings count each definition once, even with several instances.
+The 128 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Com | 360 | 58 | 45 | 310 | 24 | 0 | 23 | 0 | 3 |
-| PduR | 85 | 16 | 8 | 40 | 2 | 0 | 40 | 0 | 3 |
+| PduR | 85 | 16 | 11 | 50 | 2 | 0 | 30 | 0 | 3 |
 | CanTp | 169 | 10 | 0 | 0 | 0 | 0 | 169 | 0 | 0 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
 | CanIf | 157 | 72 | 16 | 81 | 13 | 0 | 57 | 1 | 5 |
@@ -35,7 +35,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 87 | 0 | 0 | 53 | 22 | 0 | 10 | 2 | 0 |
-| Total | 1144 | 232 | 125 | 632 | 122 | 0 | 363 | 11 | 16 |
+| Total | 1144 | 232 | 128 | 642 | 122 | 0 | 353 | 11 | 16 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -155,10 +155,10 @@ after a timeout notification updates dynamic length (C13 `SWS_Com_00832`)
 and persistent ID (C14 `SWS_Com_00887`), with and without a temporary ID.
 PULL-19 checks routed sampling and a group commit inside the pull hook.
 
-The [TP contract](com-tp.md#acceptance-contract) has B18 type checks and
-partial configuration evidence for TP-01–03. Separate ECUs cover
-[Com reception](../tests/unit/Com/test_com_tp.c) and
-[transmission through PduR](../tests/unit/Com/tptx/test_tp_tx.c) with DET
+The [TP contract](com-tp.md#acceptance-contract) checks B18 types,
+singlecast bindings and storage. Separate ECUs exercise PduR
+[reception](../tests/unit/Com/test_com_tp.c) and
+[transmission](../tests/unit/Com/tptx/test_tp_tx.c) with DET
 on and off. TP stop notifications cover triggered signals only (00479).
 
 - TP-01–04 map to B18, B19, C13, C21 and P08. TP-03 checks fixed layouts
@@ -195,12 +195,12 @@ on routed calls. Initialization uses a host-specific zero.
 
 P12 headers publish software and specification versions through
 `Aosar_Version.h`. The pre-compile tables
-cannot switch configurations. No routing groups, queued gateway, multicast
-aggregation or TP reception is implemented. Zero-cost mode is off.
+cannot switch configurations. Routing groups, queued gateways and
+multicast aggregation remain open. Zero-cost mode is off.
 
 Verify disable and re-enable with traffic in flight before adding fan-out.
-TP transmission uses singlecast. The peer exercises independent handle
-maps, segment requests, cancellation and final confirmation.
+TP singlecast forwards all five callbacks without buffering. P08 retains
+a gap for multicast retry (00871).
 
 ## CanTp
 
@@ -423,7 +423,7 @@ separately. O01 checks rejoining on a peer Alive before any local restart.
 | B18 | H | [SWS_COMTYPE_00012][B18] | TP buffer types |
 | B19 | G | [ECUC_EcuC_00076][B19] | TP metadata layout |
 
-TP-02 checks total address width in Com. B19 remains open for per-item
+TP-02 matches peer and Com address widths. B19 remains open for per-item
 type, size and order checks across the route.
 
 Shared checks include [BSW General][general]. B01 has compile and

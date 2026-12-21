@@ -405,7 +405,19 @@ Use designated initializers for Rx entries. `SignalProcessing` now comes last.
 Set `Layout.Type` to `COM_NORMAL` (default) or `COM_TP` ([ComIPduType][tp-type]).
 The layout check packs TP maxima in table order against separate Rx and Tx
 budgets. Both CAN hosts retain a zero TP budget. The [test ECU](../tests/unit/Com/tp/Com_Cfg.h)
-enables [Com reception](com-tp.md) without a CanTp route.
+routes SDUs from a test peer through PduR to [Com](com-tp.md).
+
+Set `PDUR_TP_RX_ROUTE_COUNT` to `COM_RX_TP_COUNT` (default zero).
+Index `PduR_TpRxRoutes` by local CanTp callback ID, separately from LSduR.
+No two sources may target the same Com I-PDU. Only start needs the address.
+
+The [host checker](../config/tp_routes.h) indexes `Aosar_TpRxBindings`
+and `Aosar_TpTxBindings` by the peer's N-SDU handles. Leave spare rows
+zero. Match SDU maxima, address widths and callbacks. The peer uses normal
+addressing for zero address bytes. Reserve one PCI byte for 8-byte frames,
+two for longer frames, and one address byte for Extended and Mixed.
+Beyond one frame, require Tx FC for Rx data and Rx FC for Tx data.
+This checks the declared path. CanTp frame routing remains planned.
 
 Set `COM_RX_TP_COUNT` to the number of TP entries (default zero). Number
 `TpSlot` from one in handle order. NORMAL entries use zero. Size

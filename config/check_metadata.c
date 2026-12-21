@@ -11,8 +11,8 @@
 #include "LSduR_Cfg.h"
 #include "PduR_Cfg.h"
 
-/* The direct routers pass one unchanged descriptor. Both ends of every
- * path must agree on either no items or a single CAN_ID_32 item.
+/* Both ends of a NORMAL path agree on no items or one CAN_ID_32.
+ * Buffered TP uses its own SDU address binding.
  * SWS_PduR_00828, CP_SWS_LSduR_00009. */
 #if ((PDUR_META_DATA_SUPPORT) != (COM_META_DATA_SUPPORT)) || \
     ((LSDUR_META_DATA_SUPPORT) != (COM_META_DATA_SUPPORT)) || \

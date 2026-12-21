@@ -3,10 +3,17 @@
 
 /**
  * @file test_com_tp.c
- * @brief Drive buffered Com reception directly from a TP peer.
+ * @brief Drive buffered Com reception through PduR from a TP peer.
  */
 /* Select the TP fixture before Com.h includes the ECU configuration. */
 #include "tp/Com_Cfg.h"
+#include "tp/PduR_Cfg.h"
+#include "CanTp_Cfg.h"
+#include "PduR.h"
+#include "PduR_CanTp.h"
+#include "PduR_LSduR.h"
+#include "PduR_RxConfig.h"
+#include "tp_routes.h"
 #include "Com.h"
 #include "Com_Config.h"
 #include "Com_GroupConfig.h"
@@ -41,6 +48,26 @@ enum
     COUNT,
     TAIL,
     TP_SIGNAL_COUNT
+};
+
+/* TP-04. Local callback IDs differ from the lower and Com handles. */
+enum
+{
+    ROUTE_DIRECT,
+    ROUTE_DEFERRED,
+    ROUTE_FIXED
+};
+const PduIdType PduR_RxDestinations[PDUR_RX_ROUTE_COUNT] = { NORMAL };
+const uint32 PduR_RxDestinationCount = PDUR_RX_ROUTE_COUNT;
+const PduR_TpRxRouteType PduR_TpRxRoutes[PDUR_TP_RX_ROUTE_COUNT] = {
+    [ROUTE_DIRECT] = { DIRECT_RX, TRUE },
+    [ROUTE_DEFERRED] = { DEFERRED_RX, TRUE },
+    [ROUTE_FIXED] = { FIXED, FALSE }
+};
+const Aosar_TpBindingType Aosar_TpRxBindings[CANTP_RX_NSDU_COUNT] = {
+    [0] = { ROUTE_FIXED, 12u, 0u, 8u, AOSAR_TP_TX_FC },
+    [2] = { ROUTE_DEFERRED, 516u, 5u, 64u, AOSAR_TP_TX_FC },
+    [3] = { ROUTE_DIRECT, 516u, 1u, 64u, AOSAR_TP_TX_FC }
 };
 
 /* The host stores each 16-bit address in little-endian order. */
@@ -237,6 +264,52 @@ static boolean valid_layout(const Com_RxIPduConfigType *source,
     return Com_ValidateRxLayout(&ipdu, 1u, &state, &check);
 }
 
+/* TP-02. Change one binding at a time. A repeated callback cannot
+ * leave another Com destination without a lower source. */
+static void test_routes(void)
+{
+    Aosar_TpBindingType peers[CANTP_RX_NSDU_COUNT];
+    (void)memcpy(peers, Aosar_TpRxBindings, sizeof(peers));
+    TEST_ASSERT_TRUE(valid_tp_rx(peers));
+    /* Spare N-SDU 1 must be empty even when every route is bound. */
+    peers[1].CallbackId = ROUTE_FIXED;
+    TEST_ASSERT_FALSE(valid_tp_rx(peers));
+    peers[1] = Aosar_TpRxBindings[1];
+    peers[1].AddressBytes = 1u;
+    TEST_ASSERT_FALSE(valid_tp_rx(peers));
+    peers[1] = Aosar_TpRxBindings[1];
+    peers[0].FlowControl = AOSAR_TP_NO_FC;
+    TEST_ASSERT_FALSE(valid_tp_rx(peers));
+    peers[0].FlowControl = AOSAR_TP_RX_FC;
+    TEST_ASSERT_FALSE(valid_tp_rx(peers));
+    peers[0].FlowControl = AOSAR_TP_NO_FC;
+    peers[0].FrameBytes = 16u;
+    TEST_ASSERT_TRUE(valid_tp_rx(peers));
+    peers[0].FrameBytes = 13u;
+    TEST_ASSERT_FALSE(valid_tp_rx(peers));
+    /* SF capacity excludes the PCI and the optional addressing byte. */
+    Aosar_TpBindingType sf = { ROUTE_FIXED, 7u, 0u, 8u, AOSAR_TP_NO_FC };
+    TEST_ASSERT_TRUE(valid_tp_frame(&sf, AOSAR_TP_TX_FC));
+    sf.AddressBytes = 1u;
+    TEST_ASSERT_FALSE(valid_tp_frame(&sf, AOSAR_TP_TX_FC));
+    sf.FrameBytes = 64u;
+    sf.Length = 61u;
+    TEST_ASSERT_TRUE(valid_tp_frame(&sf, AOSAR_TP_TX_FC));
+    sf.Length = 62u;
+    TEST_ASSERT_FALSE(valid_tp_frame(&sf, AOSAR_TP_TX_FC));
+    sf.AddressBytes = 4u;
+    TEST_ASSERT_TRUE(valid_tp_frame(&sf, AOSAR_TP_TX_FC));
+    peers[0] = Aosar_TpRxBindings[0];
+    peers[2].AddressBytes = 4u;
+    TEST_ASSERT_FALSE(valid_tp_rx(peers));
+    peers[2] = peers[3];
+    TEST_ASSERT_FALSE(valid_tp_rx(peers));
+    peers[2].CallbackId = PDUR_TP_RX_ROUTE_COUNT;
+    TEST_ASSERT_FALSE(valid_tp_rx(peers));
+    peers[2].Length = 0u;
+    TEST_ASSERT_FALSE(valid_tp_rx(peers));
+}
+
 static void test_address_layout(void)
 {
     Com_RxIPduConfigType ipdu = Com_RxIPdus[FIXED];
@@ -265,7 +338,7 @@ static void test_address_layout(void)
     const PduInfoType frame = { &data, id, 1u };
     uint8 out[] = { 0u, 0u, 0u, 0u, 0xAAu };
     uint8 value;
-    Com_RxIndication(NORMAL, &frame);
+    PduR_LSduRRxIndication(0u, &frame);
     TEST_ASSERT_EQUAL_UINT8(E_OK,
                             Com_ReceiveSignalWithMetaData(FRAME, &value, out));
     TEST_ASSERT_EQUAL_UINT8(data, value);
@@ -277,7 +350,8 @@ static void segment(PduIdType id, uint8 *data, uint32 size, uint32 left)
 {
     PduInfoType part = { data, NULL_PTR, size };
     PduLengthType available = UINT32_MAX;
-    TEST_ASSERT_EQUAL_INT(BUFREQ_OK, Com_CopyRxData(id, &part, &available));
+    TEST_ASSERT_EQUAL_INT(BUFREQ_OK,
+                          PduR_CanTpCopyRxData(id, &part, &available));
     TEST_ASSERT_EQUAL_UINT32(left, available);
 }
 
@@ -286,11 +360,11 @@ static void receive(PduIdType id, uint8 *data, uint32 size, uint8 tag)
     uint8 meta[] = { tag, 0u, 22u, 0u, 23u };
     PduInfoType info = { data, meta, size };
     PduLengthType available = 0u;
-    TEST_ASSERT_EQUAL_INT(BUFREQ_OK,
-                          Com_StartOfReception(id, &info, size, &available));
+    TEST_ASSERT_EQUAL_INT(
+        BUFREQ_OK, PduR_CanTpStartOfReception(id, &info, size, &available));
     TEST_ASSERT_EQUAL_UINT32(516u, available);
     segment(id, data, size, 516u - size);
-    Com_TpRxIndication(id, E_OK);
+    PduR_CanTpRxIndication(id, E_OK);
 }
 
 static uint8 read_value(Com_SignalIdType id)
@@ -310,56 +384,58 @@ static void test_sessions(void)
     PduInfoType info = { block, &addr, 4u };
     PduLengthType available = 77u;
     TEST_ASSERT_EQUAL_INT(
-        BUFREQ_E_OVFL, Com_StartOfReception(FIXED, NULL_PTR, 13u, &available));
+        BUFREQ_E_OVFL,
+        PduR_CanTpStartOfReception(ROUTE_FIXED, NULL_PTR, 13u, &available));
     TEST_ASSERT_EQUAL_UINT32(77u, available);
-    TEST_ASSERT_EQUAL_INT(BUFREQ_OK,
-                          Com_StartOfReception(FIXED, &info, 12u, &available));
+    TEST_ASSERT_EQUAL_INT(BUFREQ_OK, PduR_CanTpStartOfReception(
+                                         ROUTE_FIXED, &info, 12u, &available));
     TEST_ASSERT_EQUAL_UINT32(12u, available);
-    segment(FIXED, block, 4u, 8u);
+    segment(ROUTE_FIXED, block, 4u, 8u);
     uint8 other[] = { 31u, 32u, 0u, 1u };
     info.SduDataPtr = other;
     TEST_ASSERT_EQUAL_INT(
         BUFREQ_E_OVFL,
-        Com_StartOfReception(DIRECT_RX, &info, 517u, &available));
+        PduR_CanTpStartOfReception(ROUTE_DIRECT, &info, 517u, &available));
     TEST_ASSERT_EQUAL_UINT32(12u, available);
-    TEST_ASSERT_EQUAL_INT(
-        BUFREQ_OK, Com_StartOfReception(DIRECT_RX, &info, 0u, &available));
+    TEST_ASSERT_EQUAL_INT(BUFREQ_OK, PduR_CanTpStartOfReception(
+                                         ROUTE_DIRECT, &info, 0u, &available));
     TEST_ASSERT_EQUAL_UINT32(516u, available);
     addr = 42u;
     TEST_ASSERT_EQUAL_INT(
         BUFREQ_E_NOT_OK,
-        Com_StartOfReception(DIRECT_RX, &info, 12u, &available));
+        PduR_CanTpStartOfReception(ROUTE_DIRECT, &info, 12u, &available));
     TEST_ASSERT_EQUAL_UINT32(516u, available);
-    segment(DIRECT_RX, other, 4u, 512u);
+    segment(ROUTE_DIRECT, other, 4u, 512u);
     other[0] = 77u;
     info.SduDataPtr = block;
-    segment(FIXED, NULL_PTR, 0u, 8u);
+    segment(ROUTE_FIXED, NULL_PTR, 0u, 8u);
     info.SduLength = 9u;
     TEST_ASSERT_EQUAL_INT(BUFREQ_E_NOT_OK,
-                          Com_CopyRxData(FIXED, &info, &available));
+                          PduR_CanTpCopyRxData(ROUTE_FIXED, &info, &available));
     TEST_ASSERT_EQUAL_UINT32(516u, available);
-    segment(FIXED, NULL_PTR, 0u, 8u);
-    segment(FIXED, &block[4], 8u, 0u);
-    segment(FIXED, NULL_PTR, 0u, 0u);
-    Com_TpRxIndication(FIXED, E_OK);
+    segment(ROUTE_FIXED, NULL_PTR, 0u, 8u);
+    segment(ROUTE_FIXED, &block[4], 8u, 0u);
+    segment(ROUTE_FIXED, NULL_PTR, 0u, 0u);
+    PduR_CanTpRxIndication(ROUTE_FIXED, E_OK);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignal(BLOCK, out));
     TEST_ASSERT_EQUAL_UINT8_ARRAY(block, out, sizeof(out));
-    Com_TpRxIndication(DIRECT_RX, E_OK);
+    PduR_CanTpRxIndication(ROUTE_DIRECT, E_OK);
     TEST_ASSERT_EQUAL_UINT8(31u, read_value(STATE));
     TEST_ASSERT_EQUAL_UINT8(32u, read_value(LEVEL));
     TEST_ASSERT_EQUAL_UINT8(10u, events.address[0]);
     TEST_ASSERT_EQUAL_UINT32(4u, events.length);
     TEST_ASSERT_EQUAL_UINT(2u, events.hooks);
-    Com_TpRxIndication(DIRECT_RX, E_OK);
+    PduR_CanTpRxIndication(ROUTE_DIRECT, E_OK);
     TEST_ASSERT_EQUAL_UINT(2u, events.hooks);
 
     TEST_ASSERT_EQUAL_INT(
-        BUFREQ_OK, Com_StartOfReception(FIXED, NULL_PTR, 2u, &available));
+        BUFREQ_OK,
+        PduR_CanTpStartOfReception(ROUTE_FIXED, NULL_PTR, 2u, &available));
     TEST_ASSERT_EQUAL_INT(BUFREQ_E_NOT_OK,
-                          Com_CopyRxData(FIXED, &info, &available));
+                          PduR_CanTpCopyRxData(ROUTE_FIXED, &info, &available));
     TEST_ASSERT_EQUAL_UINT32(12u, available);
-    segment(FIXED, block, 2u, 10u);
-    Com_TpRxIndication(FIXED, E_OK);
+    segment(ROUTE_FIXED, block, 2u, 10u);
+    PduR_CanTpRxIndication(ROUTE_FIXED, E_OK);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignal(BLOCK, out));
     TEST_ASSERT_EQUAL_UINT8_ARRAY(block, out, sizeof(out));
 }
@@ -376,17 +452,17 @@ static void test_dynamic(void)
     for (uint32 i = 4u; i < sizeof(data); ++i) {
         data[i] = (uint8)i;
     }
-    TEST_ASSERT_EQUAL_INT(
-        BUFREQ_OK, Com_StartOfReception(DIRECT_RX, &first, 516u, &space));
+    TEST_ASSERT_EQUAL_INT(BUFREQ_OK, PduR_CanTpStartOfReception(
+                                         ROUTE_DIRECT, &first, 516u, &space));
     TEST_ASSERT_EQUAL_UINT32(516u, space);
     for (uint32 i = 0u; i < 512u; i += 64u) {
-        segment(DIRECT_RX, &data[i], 64u, 516u - i - 64u);
+        segment(ROUTE_DIRECT, &data[i], 64u, 516u - i - 64u);
     }
-    segment(DIRECT_RX, &data[512], 4u, 0u);
+    segment(ROUTE_DIRECT, &data[512], 4u, 0u);
     TEST_ASSERT_EQUAL_UINT8(1u, read_value(STATE));
     TEST_ASSERT_EQUAL_UINT(0u, events.hooks);
     meta[0] = 99u;
-    Com_TpRxIndication(DIRECT_RX, E_OK);
+    PduR_CanTpRxIndication(ROUTE_DIRECT, E_OK);
     TEST_ASSERT_EQUAL_UINT(1u, events.acks);
     TEST_ASSERT_EQUAL_UINT8(10u, events.values[0]);
     TEST_ASSERT_EQUAL_UINT8(31u, events.ids[0]);
@@ -398,19 +474,19 @@ static void test_dynamic(void)
     TEST_ASSERT_EQUAL_UINT8(31u, meta[0]);
     TEST_ASSERT_EQUAL_UINT8(0xAAu, meta[1]);
     data[0] = 12u;
-    receive(DIRECT_RX, data, 2u, 32u);
+    receive(ROUTE_DIRECT, data, 2u, 32u);
     TEST_ASSERT_EQUAL_UINT8(12u, read_value(STATE));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveDynSignal(STREAM, out, &length));
     TEST_ASSERT_EQUAL_UINT32(512u, length);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(&data[4], out, length);
-    receive(DIRECT_RX, data, 4u, 33u);
+    receive(ROUTE_DIRECT, data, 4u, 33u);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveDynSignal(STREAM, out, &length));
     TEST_ASSERT_EQUAL_UINT32(0u, length);
     first.SduLength = 2u;
-    TEST_ASSERT_EQUAL_INT(BUFREQ_OK,
-                          Com_StartOfReception(DIRECT_RX, &first, 4u, &space));
-    segment(DIRECT_RX, data, 2u, 514u);
-    Com_TpRxIndication(DIRECT_RX, E_OK);
+    TEST_ASSERT_EQUAL_INT(BUFREQ_OK, PduR_CanTpStartOfReception(
+                                         ROUTE_DIRECT, &first, 4u, &space));
+    segment(ROUTE_DIRECT, data, 2u, 514u);
+    PduR_CanTpRxIndication(ROUTE_DIRECT, E_OK);
     TEST_ASSERT_EQUAL_UINT(3u, events.hooks);
     TEST_ASSERT_EQUAL_UINT(1u, events.invalid[STATE]);
     TEST_ASSERT_EQUAL_UINT8(2u, read_value(LEVEL));
@@ -425,10 +501,10 @@ static void test_failure(void)
     uint8 state;
     PduInfoType info = { bytes, &meta, sizeof(bytes) };
     PduLengthType space;
-    receive(DIRECT_RX, bytes, 4u, 20u);
-    TEST_ASSERT_EQUAL_INT(BUFREQ_OK,
-                          Com_StartOfReception(DIRECT_RX, &info, 4u, &space));
-    Com_TpRxIndication(DIRECT_RX, E_NOT_OK);
+    receive(ROUTE_DIRECT, bytes, 4u, 20u);
+    TEST_ASSERT_EQUAL_INT(
+        BUFREQ_OK, PduR_CanTpStartOfReception(ROUTE_DIRECT, &info, 4u, &space));
+    PduR_CanTpRxIndication(ROUTE_DIRECT, E_NOT_OK);
     TEST_ASSERT_EQUAL_UINT(1u, events.hooks);
     TEST_ASSERT_EQUAL_UINT(1u, events.invalid[STATE]);
     TEST_ASSERT_EQUAL_UINT8(2u, read_value(LEVEL));
@@ -436,11 +512,11 @@ static void test_failure(void)
         E_OK, Com_ReceiveSignalWithMetaData(STATE, &state, &meta));
     TEST_ASSERT_EQUAL_UINT8(16u, state);
     TEST_ASSERT_EQUAL_UINT8(20u, meta);
-    receive(DIRECT_RX, bytes, 4u, 21u);
+    receive(ROUTE_DIRECT, bytes, 4u, 21u);
     events.veto = TRUE;
     bytes[0] = 22u;
     bytes[3] = 0u;
-    receive(DIRECT_RX, bytes, 4u, 23u);
+    receive(ROUTE_DIRECT, bytes, 4u, 23u);
     TEST_ASSERT_EQUAL_UINT(3u, events.hooks);
     TEST_ASSERT_EQUAL_UINT(2u, events.invalid[STATE]);
     TEST_ASSERT_EQUAL_UINT8(2u, read_value(LEVEL));
@@ -463,8 +539,8 @@ static void test_deferred(void)
         uint32 length = sizeof(out);
         events.acks = 0u;
         const uint8 before = read_value(LEFT);
-        receive(DEFERRED_RX, a, sizeof(a), 70u);
-        receive(DEFERRED_RX, b, sizeof(b), 71u);
+        receive(ROUTE_DEFERRED, a, sizeof(a), 70u);
+        receive(ROUTE_DEFERRED, b, sizeof(b), 71u);
         TEST_ASSERT_EQUAL_UINT8(before, read_value(LEFT));
         TEST_ASSERT_EQUAL_UINT(0u, events.acks);
         Com_MainFunctionRx_Host();
@@ -489,7 +565,7 @@ static void test_deferred(void)
     /* Group NOTIFY and a standalone REPLACE must run even without bytes. */
     events.veto = TRUE;
     uint8 short_sdu[] = { 5u };
-    receive(DEFERRED_RX, short_sdu, 1u, 80u);
+    receive(ROUTE_DEFERRED, short_sdu, 1u, 80u);
     TEST_ASSERT_EQUAL_UINT8(62u, read_value(COUNT));
     Com_MainFunctionRx_Host();
     TEST_ASSERT_EQUAL_UINT(2u, events.invalid[LEFT]);
@@ -514,10 +590,11 @@ static void test_pending_during_copy(void)
     PduLengthType space;
     uint8 out[2];
     uint32 length = sizeof(out);
-    receive(DEFERRED_RX, a, sizeof(a), 20u);
-    TEST_ASSERT_EQUAL_INT(BUFREQ_OK, Com_StartOfReception(DEFERRED_RX, &first,
-                                                          sizeof(b), &space));
-    segment(DEFERRED_RX, b, 5u, 511u);
+    receive(ROUTE_DEFERRED, a, sizeof(a), 20u);
+    TEST_ASSERT_EQUAL_INT(
+        BUFREQ_OK,
+        PduR_CanTpStartOfReception(ROUTE_DEFERRED, &first, sizeof(b), &space));
+    segment(ROUTE_DEFERRED, b, 5u, 511u);
     Com_MainFunctionRx_Host();
     TEST_ASSERT_EQUAL_UINT(1u, events.acks);
     TEST_ASSERT_EQUAL_UINT8(7u, events.values[0]);
@@ -528,8 +605,8 @@ static void test_pending_during_copy(void)
     TEST_ASSERT_EQUAL_UINT8(10u, out[0]);
     TEST_ASSERT_EQUAL_UINT8(20u, meta[0]);
     TEST_ASSERT_EQUAL_UINT8(23u, meta[4]);
-    segment(DEFERRED_RX, &b[5], 1u, 510u);
-    Com_TpRxIndication(DEFERRED_RX, E_OK);
+    segment(ROUTE_DEFERRED, &b[5], 1u, 510u);
+    PduR_CanTpRxIndication(ROUTE_DEFERRED, E_OK);
     TEST_ASSERT_EQUAL_UINT(1u, events.acks);
     Com_MainFunctionRx_Host();
     TEST_ASSERT_EQUAL_UINT(2u, events.acks);
@@ -544,7 +621,7 @@ static void test_pending_during_copy(void)
     TEST_ASSERT_EQUAL_UINT8_ARRAY(saved, meta, sizeof(saved));
 
     /* TP-10. A complete one-byte SDU cuts through the two-member group. */
-    receive(DEFERRED_RX, a, 1u, 40u);
+    receive(ROUTE_DEFERRED, a, 1u, 40u);
     Com_MainFunctionRx_Host();
     TEST_ASSERT_EQUAL_UINT(2u, events.acks);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignalGroupWithMetaData(0u, meta));
@@ -558,15 +635,15 @@ static void test_pending_during_copy(void)
 static void test_group_timer(void)
 {
     uint8 data[] = { 12u, 13u, 14u, 1u };
-    receive(DEFERRED_RX, data, 4u, 20u);
+    receive(ROUTE_DEFERRED, data, 4u, 20u);
     Com_MainFunctionRx_Host();
     data[0] = 20u;
     data[3] = 0u;
-    receive(DEFERRED_RX, data, 4u, 21u);
+    receive(ROUTE_DEFERRED, data, 4u, 21u);
     Com_MainFunctionRx_Host();
     data[0] = 42u;
     data[3] = 1u;
-    receive(DEFERRED_RX, data, 4u, 22u);
+    receive(ROUTE_DEFERRED, data, 4u, 22u);
     Com_MainFunctionRx_Host();
     TEST_ASSERT_EQUAL_UINT(1u, events.expired[LEFT]);
     TEST_ASSERT_EQUAL_UINT(1u, events.acks);
@@ -591,18 +668,18 @@ static void test_shared_timer(void)
     PduInfoType info = { frame, &meta, 4u };
     PduLengthType remaining;
     Com_MainFunctionRx_Host();
-    TEST_ASSERT_EQUAL_INT(
-        BUFREQ_OK, Com_StartOfReception(DIRECT_RX, &info, 4u, &remaining));
-    segment(DIRECT_RX, frame, 4u, 512u);
+    TEST_ASSERT_EQUAL_INT(BUFREQ_OK, PduR_CanTpStartOfReception(
+                                         ROUTE_DIRECT, &info, 4u, &remaining));
+    segment(ROUTE_DIRECT, frame, 4u, 512u);
     Com_MainFunctionRx_Host();
-    Com_TpRxIndication(DIRECT_RX, E_NOT_OK);
+    PduR_CanTpRxIndication(ROUTE_DIRECT, E_NOT_OK);
     Com_MainFunctionRx_Host();
     TEST_ASSERT_EQUAL_UINT(1u, events.expired[LEVEL]);
     TEST_ASSERT_EQUAL_UINT(1u, events.expired[STATE]);
     Com_MainFunctionRx_Host();
     Com_MainFunctionRx_Host();
     events.veto = TRUE;
-    receive(DIRECT_RX, frame, 4u, 9u);
+    receive(ROUTE_DIRECT, frame, 4u, 9u);
     Com_MainFunctionRx_Host();
     TEST_ASSERT_EQUAL_UINT(1u, events.expired[LEVEL]);
     TEST_ASSERT_EQUAL_UINT(2u, events.expired[STATE]);
@@ -616,25 +693,26 @@ static void test_stop(void)
     uint8 data = 1u;
     PduInfoType part = { &data, NULL_PTR, 1u };
     PduLengthType space;
-    TEST_ASSERT_EQUAL_INT(BUFREQ_OK,
-                          Com_StartOfReception(FIXED, NULL_PTR, 0u, &space));
+    TEST_ASSERT_EQUAL_INT(BUFREQ_OK, PduR_CanTpStartOfReception(
+                                         ROUTE_FIXED, NULL_PTR, 0u, &space));
     Com_IpduGroupStop(0u);
     TEST_ASSERT_EQUAL_INT(BUFREQ_E_NOT_OK,
-                          Com_CopyRxData(FIXED, &part, &space));
-    TEST_ASSERT_EQUAL_INT(BUFREQ_E_NOT_OK,
-                          Com_StartOfReception(FIXED, NULL_PTR, 0u, &space));
+                          PduR_CanTpCopyRxData(ROUTE_FIXED, &part, &space));
+    TEST_ASSERT_EQUAL_INT(
+        BUFREQ_E_NOT_OK,
+        PduR_CanTpStartOfReception(ROUTE_FIXED, NULL_PTR, 0u, &space));
     TEST_ASSERT_EQUAL_UINT32(12u, space);
-    Com_TpRxIndication(FIXED, E_OK);
+    PduR_CanTpRxIndication(ROUTE_FIXED, E_OK);
     TEST_ASSERT_EQUAL_UINT(0u, events.hooks);
     Com_IpduGroupStart(0u, FALSE);
     TEST_ASSERT_EQUAL_INT(BUFREQ_E_NOT_OK,
-                          Com_CopyRxData(FIXED, &part, &space));
-    TEST_ASSERT_EQUAL_INT(BUFREQ_OK,
-                          Com_StartOfReception(FIXED, NULL_PTR, 0u, &space));
-    Com_TpRxIndication(FIXED, E_NOT_OK);
+                          PduR_CanTpCopyRxData(ROUTE_FIXED, &part, &space));
+    TEST_ASSERT_EQUAL_INT(BUFREQ_OK, PduR_CanTpStartOfReception(
+                                         ROUTE_FIXED, NULL_PTR, 0u, &space));
+    PduR_CanTpRxIndication(ROUTE_FIXED, E_NOT_OK);
 }
 
-#ifndef TEST_DEV_ERROR_DETECT
+#if (COM_DEV_ERROR_DETECT) == STD_OFF
 static void test_rejections(void)
 {
     PduLengthType space = 55u;
@@ -671,10 +749,55 @@ static void test_rejections(void)
     TEST_ASSERT_EQUAL_UINT32(55u, space);
     Com_Init(NULL_PTR);
 }
-#endif /* !defined(TEST_DEV_ERROR_DETECT) */
+#endif /* (COM_DEV_ERROR_DETECT) == STD_OFF */
+
+#if (PDUR_DEV_ERROR_DETECT) == STD_OFF
+/* A rejected callback cannot advance or release the active SDU. */
+static void test_router_rejections(void)
+{
+    PduLengthType space = 77u;
+    const PduInfoType empty = { NULL_PTR, NULL_PTR, 0u };
+    const PduInfoType missing = { NULL_PTR, NULL_PTR, 1u };
+    TEST_ASSERT_EQUAL_INT(
+        BUFREQ_E_NOT_OK,
+        PduR_CanTpStartOfReception(ROUTE_DIRECT, NULL_PTR, 0u, &space));
+    TEST_ASSERT_EQUAL_INT(
+        BUFREQ_E_NOT_OK,
+        PduR_CanTpStartOfReception(ROUTE_DIRECT, &empty, 0u, &space));
+    TEST_ASSERT_EQUAL_INT(
+        BUFREQ_E_NOT_OK,
+        PduR_CanTpStartOfReception(ROUTE_FIXED, &missing, 0u, &space));
+    TEST_ASSERT_EQUAL_INT(BUFREQ_E_NOT_OK,
+                          PduR_CanTpStartOfReception(PDUR_TP_RX_ROUTE_COUNT,
+                                                     NULL_PTR, 0u, &space));
+    TEST_ASSERT_EQUAL_INT(
+        BUFREQ_E_NOT_OK,
+        PduR_CanTpStartOfReception(ROUTE_FIXED, NULL_PTR, 0u, NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT32(77u, space);
+    TEST_ASSERT_EQUAL_INT(BUFREQ_OK, PduR_CanTpStartOfReception(
+                                         ROUTE_FIXED, NULL_PTR, 0u, &space));
+    space = 77u;
+    TEST_ASSERT_EQUAL_INT(BUFREQ_E_NOT_OK,
+                          PduR_CanTpCopyRxData(ROUTE_FIXED, NULL_PTR, &space));
+    TEST_ASSERT_EQUAL_INT(BUFREQ_E_NOT_OK,
+                          PduR_CanTpCopyRxData(ROUTE_FIXED, &missing, &space));
+    TEST_ASSERT_EQUAL_INT(BUFREQ_E_NOT_OK,
+                          PduR_CanTpCopyRxData(ROUTE_FIXED, &empty, NULL_PTR));
+    TEST_ASSERT_EQUAL_INT(
+        BUFREQ_E_NOT_OK,
+        PduR_CanTpCopyRxData(PDUR_TP_RX_ROUTE_COUNT, &empty, &space));
+    PduR_CanTpRxIndication(PDUR_TP_RX_ROUTE_COUNT, E_OK);
+    TEST_ASSERT_EQUAL_UINT32(77u, space);
+    segment(ROUTE_FIXED, NULL_PTR, 0u, 12u);
+    PduR_CanTpRxIndication(ROUTE_FIXED, E_NOT_OK);
+}
+#endif /* (PDUR_DEV_ERROR_DETECT) == STD_OFF */
 
 int main(int argc, char **argv)
 {
+    if (!valid_tp_rx(Aosar_TpRxBindings)) {
+        return 1;
+    }
 #ifdef TEST_DEV_ERROR_DETECT
     if (argc == 2) {
         static const Det_HookType hooks[] = { &host_det_print };
@@ -685,8 +808,19 @@ int main(int argc, char **argv)
         if (strcmp(argv[1], "uninit") == 0) {
             (void)Com_StartOfReception(FIXED, NULL_PTR, 0u, &space);
         }
+        if (strcmp(argv[1], "rx_offline") == 0) {
+            (void)PduR_CanTpStartOfReception(ROUTE_FIXED, NULL_PTR, 0u, &space);
+        }
+        PduR_Init(NULL_PTR);
         Com_Init(NULL_PTR);
-        if (strcmp(argv[1], "address") == 0) {
+        if (strcmp(argv[1], "rx_address") == 0) {
+            (void)PduR_CanTpStartOfReception(ROUTE_DIRECT, NULL_PTR, 0u,
+                                             &space);
+        } else if (strcmp(argv[1], "rx_copy") == 0) {
+            (void)PduR_CanTpCopyRxData(ROUTE_FIXED, NULL_PTR, &space);
+        } else if (strcmp(argv[1], "rx_id") == 0) {
+            PduR_CanTpRxIndication(PDUR_TP_RX_ROUTE_COUNT, E_OK);
+        } else if (strcmp(argv[1], "address") == 0) {
             (void)Com_StartOfReception(DIRECT_RX, NULL_PTR, 0u, &space);
         } else if (strcmp(argv[1], "copy") == 0) {
             (void)Com_CopyRxData(FIXED, NULL_PTR, &space);
@@ -699,7 +833,28 @@ int main(int argc, char **argv)
     (void)argc;
     (void)argv;
 #endif /* defined(TEST_DEV_ERROR_DETECT) */
+    Det_Init(&host_det_config);
+    Det_Start();
+#if (PDUR_DEV_ERROR_DETECT) == STD_OFF
+    PduLengthType space = 77u;
+    const PduInfoType query = { NULL_PTR, NULL_PTR, 0u };
+    if (PduR_CanTpStartOfReception(ROUTE_FIXED, NULL_PTR, 0u, &space) !=
+        BUFREQ_E_NOT_OK) {
+        return 1;
+    }
+    PduR_CanTpRxIndication(ROUTE_FIXED, E_NOT_OK);
+    if ((PduR_CanTpCopyRxData(ROUTE_FIXED, &query, &space) !=
+         BUFREQ_E_NOT_OK) ||
+        (space != 77u)) {
+        return 1;
+    }
+#endif /* (PDUR_DEV_ERROR_DETECT) == STD_OFF */
+    PduR_Init(NULL_PTR);
     UNITY_BEGIN();
+    RUN_TEST(test_routes);
+#if (PDUR_DEV_ERROR_DETECT) == STD_OFF
+    RUN_TEST(test_router_rejections);
+#endif /* (PDUR_DEV_ERROR_DETECT) == STD_OFF */
     RUN_TEST(test_address_layout);
     RUN_TEST(test_sessions);
     RUN_TEST(test_dynamic);
@@ -709,8 +864,8 @@ int main(int argc, char **argv)
     RUN_TEST(test_group_timer);
     RUN_TEST(test_shared_timer);
     RUN_TEST(test_stop);
-#ifndef TEST_DEV_ERROR_DETECT
+#if (COM_DEV_ERROR_DETECT) == STD_OFF
     RUN_TEST(test_rejections);
-#endif /* !defined(TEST_DEV_ERROR_DETECT) */
+#endif /* (COM_DEV_ERROR_DETECT) == STD_OFF */
     return UNITY_END();
 }

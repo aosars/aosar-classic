@@ -334,7 +334,17 @@ Com 表改用 32 位的位号和组字节范围，需重新编译。接收表的
 移至末尾，请使用指定初始化器。`Layout.Type` 对应
 [ComIPduType][tp-type]，取 `COM_NORMAL`（默认）或 `COM_TP`。
 布局校验按表顺序累计 TP 容量上限，收发分别计量。两套 CAN 主机保留零 TP 容量。
-[测试 ECU](../tests/unit/Com/tp/Com_Cfg.h) 独立启用 [Com 接收](com-tp.zh-CN.md)，不接 CanTp。
+[测试 ECU](../tests/unit/Com/tp/Com_Cfg.h) 通过 PduR 将测试替身接到 [Com 接收](com-tp.zh-CN.md)。
+
+`PDUR_TP_RX_ROUTE_COUNT` 与 `COM_RX_TP_COUNT` 相等，默认零。
+`PduR_TpRxRoutes` 按 CanTp 使用的本地回调句柄索引，与 LSduR 分开。
+各源不得共用 Com 目的 I-PDU，仅开始接收时要求提供已配置的地址。
+
+[主机检查器](../config/tp_routes.h)按对端 N-SDU 句柄索引 `Aosar_TpRxBindings` 和
+`Aosar_TpTxBindings`，空闲项清零。核对 SDU 上限、地址宽度和回调。
+测试对端的零字节地址表示普通寻址。8 字节帧预留一个 PCI 字节，长帧预留两个，
+Extended 和 Mixed 另留一个地址字节。超过单帧容量时，接收数据需发送 FC，
+发送数据需接收 FC。这里只核对路径声明，CanTp 帧路由待实现。
 
 `COM_RX_TP_COUNT` 为 TP 接收项数，默认零。`TpSlot` 按句柄顺序从一编号，NORMAL 填零。
 `COM_RX_TP_BYTES` 容纳各项上限之和，`COM_RX_TP_MAX_LENGTH` 容纳最大 SDU。

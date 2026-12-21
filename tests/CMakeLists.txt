@@ -143,11 +143,15 @@ if(ecu_dir STREQUAL "${config_root}/host")
     aosar_add_config_headers(tp_headers)
     target_include_directories(tp_headers INTERFACE unit/Com/tp)
     aosar_add_comm(tp_com Com tp_headers)
+    aosar_add_comm(tp_pdur PduR tp_headers)
     add_host_test(test_com_tp com_tp_rx unit/Com/test_com_tp.c
-        tp_com test_schm_binding aosar_host_det unity aosar_comm_headers
+        tp_com tp_pdur test_schm_binding aosar_host_det unity
+        aosar_comm_headers
         aosar_comm_layouts
     )
+    target_include_directories(test_com_tp PRIVATE "${config_root}")
     add_stop_test(com test_com_tp com_tp)
+    add_stop_test(pdur test_com_tp pdur_tp_rx)
     foreach(name IN ITEMS tp_tx tp_tx_no_retry)
         aosar_add_config_headers(${name}_headers)
         target_include_directories(${name}_headers INTERFACE unit/Com/tptx)
@@ -162,6 +166,7 @@ if(ecu_dir STREQUAL "${config_root}/host")
             ${name}_com ${name}_pdur test_schm_binding aosar_host_det unity
             aosar_comm_headers aosar_comm_layouts
         )
+        target_include_directories(test_com_${name} PRIVATE "${config_root}")
     endforeach()
     add_stop_test(com test_com_tp_tx com_tp_tx)
     add_stop_test(pdur test_com_tp_tx pdur_tp_tx)
