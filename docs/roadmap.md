@@ -102,7 +102,8 @@ on Classical CAN and CAN FD with controlled peers and Com loopback.
 SEV-01–04 cover optional [CanTp event bindings](cantp-security-events.md)
 and the host IdsM recorder. SEV-05–09 cover the WAIT limit, N_Ar, N_Cr
 and wrong sequence numbers. SEV-10–12 cover peer overflow, invalid flow
-status and N_Bs expiry. Next, verify SEV-13–20. Full IdsM processing
+status and N_Bs expiry. SEV-13–17 cover unexpected starts, Rx padding
+and functional FF rejection. Next, verify SEV-18–20. Full IdsM processing
 remains separate.
 
 ## Configuration automation

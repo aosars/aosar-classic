@@ -81,7 +81,8 @@ PTX-01～18 通过可控替身和 Com 回环验证经典 CAN 与 CAN FD 上的
 SEV-01～04 覆盖 [CanTp 安全事件](cantp-security-events.zh-CN.md)的可选绑定
 和主机 IdsM 记录器。SEV-05～09 覆盖 WAIT 上限、N_Ar、N_Cr 和错误序号。
 SEV-10～12 覆盖对端溢出、非法流控状态和 N_Bs 到期。
-下一步验证 SEV-13～20。完整 IdsM 处理另行推进。
+SEV-13～17 覆盖非预期起始帧、接收填充和功能寻址 FF 拒绝。
+下一步验证 SEV-18～20。完整 IdsM 处理另行推进。
 
 ## 配置自动化
 

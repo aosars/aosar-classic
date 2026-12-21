@@ -205,7 +205,7 @@ void IdsM_ReportSecurityEvent(IdsM_SecurityEventIdType securityEventId,
 
 /* Consume one decision at its protocol boundary. An unbound event
  * must leave the recorder silent even when Det reports an error. */
-static void check_event(IdsM_SecurityEventIdType id)
+static void check_event_at(IdsM_SecurityEventIdType id, uint32 indications)
 {
 #if defined(TEST_SEV_ALL)
     const uint32 expected = 1u;
@@ -217,9 +217,14 @@ static void check_event(IdsM_SecurityEventIdType id)
     TEST_ASSERT_EQUAL_UINT32(expected, peer.Reports);
     if (peer.Reports != 0u) {
         TEST_ASSERT_EQUAL_UINT16(id, peer.FirstEvent);
-        TEST_ASSERT_EQUAL_UINT32(peer.Indications, peer.IndicationsAtReport);
+        TEST_ASSERT_EQUAL_UINT32(indications, peer.IndicationsAtReport);
     }
     peer.Reports = 0u;
+}
+
+static void check_event(IdsM_SecurityEventIdType id)
+{
+    check_event_at(id, peer.Indications);
 }
 
 /* All abort diagnostics precede IdsM. The failed N-SDU must still
@@ -425,9 +430,10 @@ static void check_report(uint32 index, uint8 service, uint8 error)
 }
 
 /* Both directions share the two lower slots for data and FC. The serial
- * fixture changes timing and WAIT limits only while CanTp is off. */
-static void configure_segmented(uint32 period_us, uint16 classic_waits,
-                                uint16 fd_waits)
+ * fixture changes timing, WAIT limits and padding only while CanTp is off. */
+static void configure_transport(uint32 period_us, uint16 classic_waits,
+                                uint16 fd_waits, boolean classic_padding,
+                                boolean fd_padding)
 {
     static const CanTp_TxNSduType outputs[2] = {
         { .Link = { .Id = 3u,
@@ -489,10 +495,18 @@ static void configure_segmented(uint32 period_us, uint16 classic_waits,
                                     .Tx = CANTP_TABLE(outputs) };
     CanTp_Shutdown();
     cfg.PeriodUs = period_us;
+    inputs[0].Link.Padding = classic_padding;
+    inputs[1].Link.Padding = fd_padding;
     inputs[0].WftMax = classic_waits;
     inputs[1].WftMax = fd_waits;
     CanTp_Init(&cfg);
     peer.Capacity = sizeof(peer.Bytes);
+}
+
+static void configure_segmented(uint32 period_us, uint16 classic_waits,
+                                uint16 fd_waits)
+{
+    configure_transport(period_us, classic_waits, fd_waits, TRUE, FALSE);
 }
 
 static void segmented(void)
@@ -701,6 +715,137 @@ static void test_classic_blocks(void)
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
 }
 
+/* SEV-13. A malformed FF cannot displace the receiver. Each valid
+ * replacement fails its predecessor before the next upper offer. */
+static void test_fixed_restart(void)
+{
+    segmented();
+    first(14u);
+    complete_fc(0x30u);
+    first(7u);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Offers);
+    first(8u);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Offers);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxAtOffer);
+    complete_fc(0x30u);
+    check_report(0u, 0x42u, CANTP_E_COM);
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+    check_event(IdsMConf_IdsMEvent_Unexpected);
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
+    uint8 cf[8] = { 0x21u, 7u, 8u, 0u, 0u, 0u, 0u, 0u };
+    receive(0x321u, cf, 8u);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Indications);
+    TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
+    TEST_ASSERT_EQUAL_UINT8(8u, peer.Bytes[7]);
+
+    first(14u);
+    complete_fc(0x30u);
+    uint8 sf[8] = { 1u, 42u, 0u, 0u, 0u, 0u, 0u, 0u };
+    receive(0x321u, sf, 8u);
+    TEST_ASSERT_EQUAL_UINT32(4u, peer.Offers);
+    TEST_ASSERT_EQUAL_UINT32(4u, peer.Indications);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxAtOffer);
+    TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
+    TEST_ASSERT_EQUAL_UINT8(42u, peer.Bytes[0]);
+    check_report(1u, 0x42u, CANTP_E_COM);
+    TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+    /* The replacement SF completes synchronously after the event. */
+    check_event_at(IdsMConf_IdsMEvent_Unexpected, 3u);
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
+}
+
+/* SEV-15/16. The FF delivers six bytes on Classical CAN or 61 on
+ * Mixed 29 FD. Exactly three bytes remain in both cases. */
+static void check_rx_padding(boolean fd, boolean padding, boolean short_frame)
+{
+    const Can_IdType id = fd ? (FD_ID | 0x3412u) : 0x321u;
+    const uint32 offset = fd ? 1u : 0u;
+    const uint32 size = short_frame ? (offset + 4u) : 8u;
+    const uint32 total = fd ? 64u : 9u;
+    const boolean reject = padding && short_frame;
+    uint8 data[8] = { 0u };
+    uint8 ff[64] = { 0u };
+    Aosar_HostCanFrameType frame;
+    host_det_clear();
+    configure_transport(1000u, 1u, 0u, padding, padding);
+    const uint32 offers = peer.Offers;
+    const uint32 indications = peer.Indications;
+    if (fd) {
+        data[0] = 0x56u;
+        ff[0] = 0x56u;
+    }
+    data[offset] = 3u;
+    data[offset + 3u] = 42u;
+    receive(id, data, size);
+    if (reject) {
+        TEST_ASSERT_EQUAL_UINT32(offers, peer.Offers);
+        TEST_ASSERT_EQUAL_UINT32(indications, peer.Indications);
+        check_report(0u, 0x42u, CANTP_E_PADDING);
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+        check_event(IdsMConf_IdsMEvent_Padding);
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
+    } else {
+        TEST_ASSERT_EQUAL_UINT32(offers + 1u, peer.Offers);
+        TEST_ASSERT_EQUAL_UINT32(indications + 1u, peer.Indications);
+        TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
+        TEST_ASSERT_EQUAL_UINT8(42u, peer.Bytes[2]);
+    }
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
+    const uint32 before = peer.Indications;
+    ff[offset] = 0x10u;
+    ff[offset + 1u] = (uint8)total;
+    receive(id, ff, fd ? 64u : 8u);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(0x30u, frame.Data[offset]);
+    TEST_ASSERT_EQUAL_UINT32(total - 3u, peer.Copied);
+    if (fd && reject) {
+        /* A matching short SF with metadata still fails padding, but
+         * cannot restart the granted transfer or add a Det diagnostic. */
+        receive(id, data, size);
+        TEST_ASSERT_EQUAL_UINT32(offers + 1u, peer.Offers);
+        TEST_ASSERT_EQUAL_UINT32(before, peer.Indications);
+        TEST_ASSERT_EQUAL_UINT32(1u, host_det_count());
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+        check_event(IdsMConf_IdsMEvent_Padding);
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
+    }
+    data[offset] = 0x21u;
+    receive(id, data, size);
+    TEST_ASSERT_EQUAL_UINT32(before + 1u, peer.Indications);
+    if (reject) {
+        TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
+        TEST_ASSERT_EQUAL_UINT32(total - 3u, peer.Copied);
+        check_report(1u, 0x42u, CANTP_E_PADDING);
+        check_report(2u, 0x42u, CANTP_E_COM);
+        TEST_ASSERT_EQUAL_UINT32(3u, host_det_count());
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+        check_event(IdsMConf_IdsMEvent_Padding);
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
+    } else {
+        TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
+        TEST_ASSERT_EQUAL_UINT32(total, peer.Copied);
+        TEST_ASSERT_EQUAL_UINT8(42u, peer.Bytes[total - 1u]);
+        TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+    }
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+}
+
+static void test_rx_padding(void)
+{
+    /* For each bus, reject a short frame, then accept it with padding
+     * disabled and accept the padded version with padding enabled. */
+    for (uint32 bus = 0u; bus < 2u; ++bus) {
+        const boolean fd = bus != 0u;
+        check_rx_padding(fd, TRUE, TRUE);
+        check_rx_padding(fd, FALSE, TRUE);
+        check_rx_padding(fd, TRUE, FALSE);
+    }
+}
+
 /* TP-34, TP-36. Use a 12-byte FF on a 64-byte route. Match both the
  * dynamic CAN address pair and N_AE, then reverse only the pair for FC. */
 static void test_mixed_blocks(void)
@@ -716,7 +861,25 @@ static void test_mixed_blocks(void)
     TEST_ASSERT_EQUAL_UINT8(4u, frame.Length);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(fc, frame.Data, 4u);
     TEST_ASSERT_EQUAL_UINT8(0x56u, peer.Address[4]);
+    /* SEV-14. Even a matching address must not restart this generic
+     * transfer. Different source, target and N_AE are independent. */
+    uint8 sf[3] = { 0x56u, 1u, 42u };
+    receive(FD_ID | 0x3413u, sf, 3u);
+    receive(FD_ID | 0x3512u, ff, 12u);
+    sf[0] = 0x55u;
+    receive(id, sf, 3u);
+    sf[0] = 0x56u;
+    receive(id, ff, 7u);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
     receive(id, ff, 12u);
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+    check_event(IdsMConf_IdsMEvent_Unexpected);
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
+    receive(id, sf, 3u);
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+    check_event(IdsMConf_IdsMEvent_Unexpected);
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Offers);
     uint8 cf[12] = { 0x55u, 0x21u, 10u, 11u, 12u, 13u,
                      14u,   15u,   16u, 17u, 18u, 19u };
@@ -732,6 +895,7 @@ static void test_mixed_blocks(void)
     receive(id, cf, 12u);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
     TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
     TEST_ASSERT_EQUAL_UINT8(29u, peer.Bytes[28]);
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
     TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
@@ -930,8 +1094,10 @@ static void test_wrong_cf(void)
     check_report(4u, 0x42u, CANTP_E_PADDING);
     TEST_ASSERT_EQUAL_UINT32(3u, peer.Indications);
     TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
-    /* This padding failure also reports E_COM. It is not a wrong SN. */
-    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
+    check_report(5u, 0x42u, CANTP_E_COM);
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+    check_event(IdsMConf_IdsMEvent_Padding);
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
     /* A short unpadded CF2 arriving before the full CF1 still has
      * a readable SN and must abort immediately. */
     uint8 ff[8] = { 0x56u, 0x10u, 12u, 1u, 2u, 3u, 4u, 5u };
@@ -983,6 +1149,7 @@ static void test_ff_refusal(void)
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Writes);
     CanTp_MainFunction();
     complete_fc(0x30u);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
     uint8 sf[8] = { 1u, 42u };
     receive(0x321u, sf, 8u);
     TEST_ASSERT_EQUAL_UINT32(2u, peer.Indications);
@@ -1314,7 +1481,14 @@ static void test_functional_classic(void)
     TEST_ASSERT_EQUAL(E_OK, peer.TxResult);
     request.SduLength = 8u;
     TEST_ASSERT_EQUAL(E_NOT_OK, PduR_ComTransmit(2u, &request));
+    /* SEV-17. Neither the valid SF nor a local rejection qualifies. */
+    first(7u);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
     first(8u);
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+    check_event(IdsMConf_IdsMEvent_Functional);
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
     check_report(0u, 0x49u, CANTP_E_INVALID_TATYPE);
     check_report(1u, 0x42u, CANTP_E_INVALID_TATYPE);
     TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
@@ -2045,6 +2219,53 @@ static void start_fd_block(void)
     receive(FD_ID | 0x3412u, ff, sizeof(ff));
 }
 
+/* SEV-15/17. Put both Rx handles on channel zero. The Classical
+ * functional handle still identifies its own frame errors while the
+ * Mixed 29 transfer keeps the channel and its original deadline. */
+static void test_shared_rx_events(void)
+{
+    /* Keep borrowed tables alive until shutdown. Rebind only while off. */
+    static CanTp_ConfigType cfg;
+    static CanTp_RxNSduType inputs[2];
+    CanTp_Shutdown();
+    cfg = CanTp_Config;
+    inputs[0] = rx[0];
+    inputs[1] = rx[1];
+    inputs[1].Link.Channel = 0u;
+    inputs[1].Link.Functional = FALSE;
+    inputs[1].Link.FcSlot = 1u;
+    inputs[1].NarUs = 2000u;
+    inputs[1].NbrUs = 4000u;
+    inputs[1].NcrUs = 3000u;
+    inputs[1].PeerNbsUs = 10000u;
+    cfg.Rx.Items = inputs;
+    CanTp_Init(&cfg);
+    start_fd_block();
+    complete_fd_flow(0x30u);
+    ticks(2u);
+    uint8 sf[2] = { 1u, 42u };
+    receive(0x321u, sf, 2u);
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+    check_event(IdsMConf_IdsMEvent_Padding);
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
+    first(8u);
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+    check_event(IdsMConf_IdsMEvent_Functional);
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Offers);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    ticks(1u);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
+    check_report(0u, 0x06u, CANTP_E_CANTPNCR_TIMEOUT_OCCURRED);
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+    check_event(IdsMConf_IdsMEvent_Cr);
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
+}
+
 /* SEV-05. CanIf confirms inline. A new reception starts at zero even
  * if the previous one was cancelled exactly at the positive limit. */
 static void test_fd_inline_wait(void)
@@ -2161,6 +2382,18 @@ static void test_timeout_selection(void)
         ticks(2u);
         TEST_ASSERT_EQUAL_UINT32(run, peer.Indications);
         TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
+        /* SEV-14. Ignoring a matching SF or FF must not renew N_Cr. */
+        if (run != 0u) {
+            if (run == 1u) {
+                start_fd_block();
+            } else {
+                uint8 sf[3] = { 0x56u, 1u, 42u };
+                receive(FD_ID | 0x3412u, sf, 3u);
+            }
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+            check_event(IdsMConf_IdsMEvent_Unexpected);
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
+        }
         ticks(1u);
         check_report(0u, 0x06u, CANTP_E_CANTPNCR_TIMEOUT_OCCURRED);
         check_report(1u, 0x06u, CANTP_E_RX_COM);
@@ -2477,6 +2710,7 @@ static void test_fd(void)
     request.SduLength = 62u;
     TEST_ASSERT_EQUAL(E_NOT_OK, PduR_ComTransmit(3u, &request));
     check_report(0u, 0x49u, CANTP_E_INVALID_TATYPE);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
 }
 
@@ -2485,17 +2719,26 @@ static void test_rejection(void)
     uint8 data[12] = { 2u, 1u, 2u };
     receive(0x321u, data, 3u);
     check_report(0u, 0x42u, CANTP_E_PADDING);
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+    check_event(IdsMConf_IdsMEvent_Padding);
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
     receive(FD_ID, data, 12u);
     data[1] = 0u;
     data[2] = 10u;
     receive(FD_ID, data, 12u);
     data[2] = 6u;
     receive(FD_ID, data, 12u);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
     /* A functional FF is rejected before any upper buffer request. */
     data[1] = 0x10u;
     data[2] = 62u;
     receive(FD_ID, data, 12u);
     check_report(1u, 0x42u, CANTP_E_INVALID_TATYPE);
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+    check_event(IdsMConf_IdsMEvent_Functional);
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
     data[1] = 1u;
     receive(FD_ID, data, 4u);
     data[0] = 0u;
@@ -2747,6 +2990,9 @@ int main(int argc, char **argv)
     RUN_TEST(test_parameter_addresses);
 #endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
     RUN_TEST(test_classic_blocks);
+    RUN_TEST(test_fixed_restart);
+    RUN_TEST(test_rx_padding);
+    RUN_TEST(test_shared_rx_events);
     RUN_TEST(test_mixed_blocks);
     RUN_TEST(test_wait);
     RUN_TEST(test_wait_limit);

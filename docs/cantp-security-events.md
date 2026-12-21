@@ -7,7 +7,8 @@ English | [简体中文](cantp-security-events.zh-CN.md) |
 SEV-01–04 cover configuration and the host reporting interface for all
 ten [R26-11 events][events]. SEV-05–09 verify WFT_OVRN, TIMEOUT_A,
 TIMEOUT_CR and WRONG_SN through the Rx protocol. SEV-10–12 verify
-NO_BUFFER, INVALID_FS and TIMEOUT_BS on the sending channel. SEV-13–20
+NO_BUFFER, INVALID_FS and TIMEOUT_BS on the sending channel. SEV-13–17
+verify UNEXP_PDU, PADDING and INVALID_TATYPE on reception. SEV-18–20
 remain planned.
 
 Invalid flow status and copy failure can both produce `CANTP_E_COM`.
@@ -44,6 +45,12 @@ Keep independent events on the same tick distinct.
   same N_AI during live segmented Rx. Apply this test independently of
   [restart or ignore][arrival] (00124, 00337). A different address, a
   refused FF awaiting OVFLW or an already expired session does not qualify.
+- **Rx padding** (00381, 00382). Use the received frame length, even
+  on a 64-byte route. Check final CF padding only after the expected
+  sequence number and CTS grant.
+- **Shared Rx channel** (00124, 00337, 00381, 00383). A short SF with
+  padding enabled or a valid functional FF can raise its own event even
+  when ignored. Keep the active transfer, deadline and Det reports unchanged.
 - **FC padding** (00349, 00369, 00377, 00378). For an expected, matching FC
   with all three PCI bytes, AOSAR evaluates FS independently of the
   [padding check][padding]. A short FC never raises the SF/CF PADDING event.
