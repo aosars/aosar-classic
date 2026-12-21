@@ -34,6 +34,9 @@
 #include "PduR_RxConfig.h"
 #include "PduR_TxConfig.h"
 #include "Std_Types.h"
+#if ((COM_RX_TP_COUNT) > 0) || ((COM_TX_TP_COUNT) > 0)
+#include "tp_routes.h"
+#endif /* Buffered TP */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -76,6 +79,33 @@ static boolean valid_nm_path(uint32 id, const CanIf_RxPduConfigType *filter)
 }
 #endif /* (LSDUR_NM_ROUTE_COUNT) > 0u */
 
+#if (COM_RX_TP_COUNT) > 0
+/* Validate in Com handle order, independent of the TP callback order. */
+static boolean check_tp_rx_layouts(Com_RxLayoutStateType *state)
+{
+    uint8 occupied[COM_RX_TP_MAX_LENGTH];
+    uint8 members[COM_RX_TP_MAX_LENGTH];
+    Com_LayoutCheckType check = { .Occupied = occupied,
+                                  .Members = members,
+                                  .MaskBytes = sizeof(occupied),
+                                  .TpCapacity = COM_RX_TP_BYTES };
+    uint32 slots = 0u;
+    for (uint32 id = 0u; id < Com_RxIPduCount; ++id) {
+        const Com_RxIPduConfigType *ipdu = &Com_RxIPdus[id];
+        if (ipdu->Layout.Type == COM_TP) {
+            ++slots;
+            if (ipdu->TpSlot != slots) {
+                return FALSE;
+            }
+            if (!Com_ValidateRxLayout(ipdu, 0u, state, &check)) {
+                return FALSE;
+            }
+        }
+    }
+    return (slots == (COM_RX_TP_COUNT)) && valid_tp_rx(Aosar_TpRxBindings);
+}
+#endif /* (COM_RX_TP_COUNT) > 0 */
+
 static int check_rx(void)
 {
     Com_RxLayoutStateType state = { 0 };
@@ -94,7 +124,7 @@ static int check_rx(void)
     if ((CanIf_RxPduCount !=
          (LSduR_RxDestinationCount + (LSDUR_NM_ROUTE_COUNT))) ||
         (LSduR_RxDestinationCount != PduR_RxDestinationCount) ||
-        (PduR_RxDestinationCount != Com_RxIPduCount)) {
+        ((PduR_RxDestinationCount + (COM_RX_TP_COUNT)) != Com_RxIPduCount)) {
         fputs("Incomplete one-to-one host receive paths\n", stderr);
         return EXIT_FAILURE;
     }
@@ -105,6 +135,12 @@ static int check_rx(void)
         return EXIT_FAILURE;
     }
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+#if (COM_RX_TP_COUNT) > 0
+    if (!check_tp_rx_layouts(&state)) {
+        fputs("Invalid TP receive layout or route\n", stderr);
+        return EXIT_FAILURE;
+    }
+#endif /* (COM_RX_TP_COUNT) > 0 */
     for (uint32 index = 0u; index < CanIf_RxPduCount; ++index) {
         const CanIf_RxPduConfigType *filter = &CanIf_RxPdus[index];
         const PduIdType input = filter->LSduRId;
@@ -146,7 +182,8 @@ static int check_rx(void)
         }
 
         const PduIdType ipdu = PduR_RxDestinations[route];
-        if (ipdu >= Com_RxIPduCount) {
+        if ((ipdu >= Com_RxIPduCount) ||
+            (Com_RxIPdus[ipdu].Layout.Type != COM_NORMAL)) {
             fprintf(stderr, "Invalid PduR route %u\n", (unsigned)route);
             return EXIT_FAILURE;
         }
@@ -198,15 +235,18 @@ static int check_rx(void)
 
 _Static_assert(((COM_TX_IPDU_COUNT) > 0u) &&
                    ((COM_TX_IPDU_COUNT) <= (COM_TX_SIGNAL_COUNT)) &&
-                   ((COM_TX_IPDU_COUNT) == (PDUR_TX_ROUTE_COUNT)) &&
+                   ((COM_TX_IPDU_COUNT) ==
+                    ((PDUR_TX_ROUTE_COUNT) + (COM_TX_TP_COUNT))) &&
                    ((PDUR_TX_ROUTE_COUNT) == (LSDUR_TX_ROUTE_COUNT)) &&
                    (((LSDUR_TX_ROUTE_COUNT) + (LSDUR_NM_ROUTE_COUNT)) ==
                     (CANIF_TX_PDU_COUNT)),
                "Incomplete one-to-one host transmit paths");
+#if (CANIF_TX_PDU_COUNT) > 0u
 /* With one HTH, 255 HRHs would require the extended hardware range
  * (SWS_Can_00429). */
 _Static_assert(((CANIF_HTH) == (CANIF_HRH_COUNT)) && ((CANIF_HRH_COUNT) < 255u),
                "The host needs one HTH after the HRHs in the standard range");
+#endif /* (CANIF_TX_PDU_COUNT) > 0u */
 _Static_assert(((COM_RX_SIGNAL_COUNT) < 65536u) &&
                    ((COM_TX_SIGNAL_COUNT) > 0u) &&
                    ((COM_TX_SIGNAL_COUNT) <= (65536u - (COM_RX_SIGNAL_COUNT))),
@@ -242,6 +282,7 @@ static void warn_tx_window(uint32 id, const Com_TxIPduConfigType *ipdu,
     }
 }
 
+#if (PDUR_TX_ROUTE_COUNT) > 0u
 static boolean valid_tx_route(uint32 id)
 {
     const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[id];
@@ -302,6 +343,7 @@ static boolean valid_tx_route(uint32 id)
     return !frame->TriggerTransmit && !ipdu->TriggerTransmit;
 #endif /* (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
 }
+#endif /* (PDUR_TX_ROUTE_COUNT) > 0u */
 #endif /* Any transmit table or callback configured */
 
 int main(void)
@@ -333,23 +375,48 @@ int main(void)
         return EXIT_FAILURE;
     }
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
-    boolean assigned[COM_TX_SIGNAL_COUNT] = { FALSE };
+#if (COM_TX_TP_COUNT) > 0
+    if (!valid_tp_tx(Aosar_TpTxBindings, PduR_TpTxConfirmations)) {
+        fputs("Invalid TP transmit route\n", stderr);
+        return EXIT_FAILURE;
+    }
+    uint8 occupied[COM_TX_TP_MAX_LENGTH];
+    uint8 members[COM_TX_TP_MAX_LENGTH];
+    Com_LayoutCheckType check = { .Occupied = occupied,
+                                  .Members = members,
+                                  .MaskBytes = sizeof(occupied),
+                                  .TpCapacity = COM_TX_TP_BYTES };
+    uint32 slots = 0u;
+#endif /* (COM_TX_TP_COUNT) > 0 */
+    boolean assigned[COM_TX_SIGNAL_COUNT] = { [0] = FALSE };
 
     for (uint32 id = 0u; id < (COM_TX_IPDU_COUNT); ++id) {
         const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[id];
 
-        if (!Com_ValidateTxIPdu(ipdu, assigned)) {
-            fprintf(stderr, "Invalid Com Tx layout or timing for I-PDU %u\n",
+        boolean valid;
+#if (COM_TX_TP_COUNT) > 0
+        if (ipdu->Layout.Type == COM_TP) {
+            ++slots;
+            valid = Com_ValidateTxLayout(ipdu, assigned, &check) &&
+                    (ipdu->TpSlot == slots);
+        } else
+#endif /* (COM_TX_TP_COUNT) > 0 */
+        {
+#if (PDUR_TX_ROUTE_COUNT) > 0u
+            valid = Com_ValidateTxIPdu(ipdu, assigned) && valid_tx_route(id);
+#else
+            valid = FALSE;
+#endif /* (PDUR_TX_ROUTE_COUNT) > 0u */
+        }
+        if (!valid) {
+            fprintf(stderr,
+                    "Invalid Com Tx layout, timing or route for "
+                    "I-PDU %u\n",
                     (unsigned)id);
             return EXIT_FAILURE;
         }
         warn_tx_window(id, ipdu, &ipdu->ModeTrue);
         warn_tx_window(id, ipdu, ipdu->ModeFalse);
-        if (!valid_tx_route(id)) {
-            fprintf(stderr, "Invalid Com Tx route for I-PDU %u\n",
-                    (unsigned)id);
-            return EXIT_FAILURE;
-        }
     }
     for (uint32 i = 0u; i < (COM_TX_SIGNAL_COUNT); ++i) {
         if (!assigned[i]) {

@@ -25,6 +25,7 @@
 #include "Std_Types.h"
 #include "host_det.h"
 #include "host_schm.h"
+#include "tp_routes.h"
 #include "unity.h"
 
 #include <string.h>
@@ -157,40 +158,43 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[COM_TX_SIGNAL_COUNT] = {
     { .Layout = { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 6u, NULL_PTR } }
 };
 
-/* Peer return handles by lower N-SDU. Handle 4 has no source route. */
-static const PduIdType return_ids[CANTP_TX_NSDU_COUNT] = {
-    RETURN_CYCLE,  RETURN_DISABLED,        RETURN_MARKED,
-    RETURN_REPEAT, PDUR_TP_TX_ROUTE_COUNT, RETURN_STREAM
+/* TP-04. The peer returns a separate PduR handle. N-SDU 4 is unused. */
+const Aosar_TpBindingType Aosar_TpTxBindings[CANTP_TX_NSDU_COUNT] = {
+    [LOWER_CYCLE] = { RETURN_CYCLE, 8u, 0u, 8u, AOSAR_TP_RX_FC },
+    [LOWER_DISABLED] = { RETURN_DISABLED, 8u, 0u, 12u, AOSAR_TP_NO_FC },
+    [LOWER_MARKED] = { RETURN_MARKED, 72u, 0u, 64u, AOSAR_TP_RX_FC },
+    [LOWER_REPEAT] = { RETURN_REPEAT, 8u, 0u, 8u, AOSAR_TP_RX_FC },
+    [LOWER_STREAM] = { RETURN_STREAM, 520u, 5u, 64u, AOSAR_TP_RX_FC }
 };
-
-/* Only the ECU knows the complete round trip. Validate it before either
- * module starts, including the required five-byte STREAM address. */
-static boolean valid_routes(const PduIdType *confirmations)
-{
-    for (uint32 id = 0u; id < COM_TX_IPDU_COUNT; ++id) {
-        const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[id];
-        if (ipdu->PduRId >= PDUR_TP_TX_ROUTE_COUNT) {
-            return FALSE;
-        }
-        const PduR_TpTxRouteType *route = &PduR_TpTxRoutes[ipdu->PduRId];
-        const PduIdType lower = route->CanTpId;
-        if ((lower >= CANTP_TX_NSDU_COUNT) ||
-            (return_ids[lower] >= PDUR_TP_TX_ROUTE_COUNT) ||
-            (confirmations[return_ids[lower]] != id) ||
-            (route->RequiresMetaData != (lower == LOWER_STREAM)) ||
-            (ipdu->TpAddressLength != ((lower == LOWER_STREAM) ? 5u : 0u))) {
-            return FALSE;
-        }
-    }
-    return TRUE;
-}
 
 static void test_return_ids(void)
 {
     /* In-range and unique, but STREAM and MARKED would exchange sessions. */
     const PduIdType swapped[PDUR_TP_TX_ROUTE_COUNT] = { REPEAT, MARKED, STREAM,
                                                         DISABLED, CYCLE };
-    TEST_ASSERT_FALSE(valid_routes(swapped));
+    TEST_ASSERT_FALSE(valid_tp_tx(Aosar_TpTxBindings, swapped));
+    Aosar_TpBindingType peers[CANTP_TX_NSDU_COUNT];
+    (void)memcpy(peers, Aosar_TpTxBindings, sizeof(peers));
+    /* An unreferenced N-SDU must not share STREAM's return handle. */
+    peers[4] = peers[LOWER_STREAM];
+    TEST_ASSERT_FALSE(valid_tp_tx(peers, PduR_TpTxConfirmations));
+    /* Clearing only the length leaves a stale binding in spare slot 4. */
+    peers[4].Length = 0u;
+    TEST_ASSERT_FALSE(valid_tp_tx(peers, PduR_TpTxConfirmations));
+    peers[4] = Aosar_TpTxBindings[4];
+    peers[4].FrameBytes = 8u;
+    TEST_ASSERT_FALSE(valid_tp_tx(peers, PduR_TpTxConfirmations));
+    peers[4] = Aosar_TpTxBindings[4];
+    peers[4].FlowControl = AOSAR_TP_RX_FC;
+    TEST_ASSERT_FALSE(valid_tp_tx(peers, PduR_TpTxConfirmations));
+    peers[4] = Aosar_TpTxBindings[4];
+    peers[LOWER_STREAM].FlowControl = AOSAR_TP_NO_FC;
+    TEST_ASSERT_FALSE(valid_tp_tx(peers, PduR_TpTxConfirmations));
+    peers[LOWER_STREAM].FlowControl = AOSAR_TP_TX_FC;
+    TEST_ASSERT_FALSE(valid_tp_tx(peers, PduR_TpTxConfirmations));
+    peers[LOWER_STREAM] = Aosar_TpTxBindings[LOWER_STREAM];
+    peers[LOWER_STREAM].AddressBytes = 4u;
+    TEST_ASSERT_FALSE(valid_tp_tx(peers, PduR_TpTxConfirmations));
 }
 
 /* Record values only. CanTp borrows the descriptor during submission. */
@@ -248,9 +252,10 @@ Std_ReturnType CanTp_Transmit(PduIdType id, const PduInfoType *info)
         (void)memcpy(peer.address, info->MetaDataPtr, sizeof(peer.address));
     } else if ((id == LOWER_REPEAT) && peer.inline_success) {
         uint8 bytes[8];
-        copy(return_ids[id], bytes, sizeof(bytes), NULL_PTR, BUFREQ_OK, 0u);
+        copy(Aosar_TpTxBindings[id].CallbackId, bytes, sizeof(bytes), NULL_PTR,
+             BUFREQ_OK, 0u);
         TEST_ASSERT_EQUAL_UINT8_ARRAY(info->SduDataPtr, bytes, sizeof(bytes));
-        PduR_CanTpTxConfirmation(return_ids[id], E_OK);
+        PduR_CanTpTxConfirmation(Aosar_TpTxBindings[id].CallbackId, E_OK);
     }
     return peer.reject ? E_NOT_OK : E_OK;
 }
@@ -261,7 +266,7 @@ Std_ReturnType CanTp_CancelTransmit(PduIdType id)
     TEST_ASSERT_EQUAL_UINT16(LOWER_STREAM, id);
     ++peer.cancels;
     if (peer.cancel) {
-        PduR_CanTpTxConfirmation(return_ids[id], E_NOT_OK);
+        PduR_CanTpTxConfirmation(Aosar_TpTxBindings[id].CallbackId, E_NOT_OK);
         return E_OK;
     }
     return E_NOT_OK;
@@ -789,7 +794,7 @@ static void test_missing_address(void)
 
 int main(int argc, char **argv)
 {
-    if (!valid_routes(PduR_TpTxConfirmations)) {
+    if (!valid_tp_tx(Aosar_TpTxBindings, PduR_TpTxConfirmations)) {
         return 1;
     }
 #ifdef TEST_DEV_ERROR_DETECT

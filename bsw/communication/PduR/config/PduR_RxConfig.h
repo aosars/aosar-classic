@@ -23,7 +23,19 @@
 #include "PduR_Cfg.h"
 #include "Std_Types.h"
 
-/** @brief Com I-PDU handles indexed by PduR input handle. */
+#if defined(PDUR_TP_RX_ROUTE_COUNT) && ((PDUR_TP_RX_ROUTE_COUNT) > 0)
+/** @brief One local CanTp source routed to a single Com destination. */
+typedef struct
+{
+    PduIdType ComId; /**< Destination in the Com receive handle space. */
+    boolean RequiresMetaData; /**< Require the SDU address only at start. */
+} PduR_TpRxRouteType;
+
+/** @brief Indexed by the PduR callback handle supplied by CanTp. */
+extern const PduR_TpRxRouteType PduR_TpRxRoutes[PDUR_TP_RX_ROUTE_COUNT];
+#endif /* defined(PDUR_TP_RX_ROUTE_COUNT) && ((PDUR_TP_RX_ROUTE_COUNT) > 0) */
+
+/** @brief Com I-PDU handles indexed by LSduR's PduR input handle. */
 extern const PduIdType PduR_RxDestinations[PDUR_RX_ROUTE_COUNT];
 
 /** @brief Number of entries in PduR_RxDestinations. */

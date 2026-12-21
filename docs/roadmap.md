@@ -88,11 +88,11 @@ direct pulls and their interactions on the host (CAL-01–24).
 Classical CAN and CAN FD paths through CanIf, LSduR, PduR and Com
 (PULL-01–24).
 
-[Buffered TP](com-tp.md#acceptance-contract) covers Com reception and
-transmission with test peers (TP-05–32). Com checks TP address widths.
-The host can transmit 29-bit IDs. Next, add PduR reception and
-singlecast validation (TP-01–04). Connect [CanTp](cantp.md#acceptance-contract)
-via LSduR. Verify Classical CAN and FD framing and padding (TP-33–35),
+[Buffered TP](com-tp.md#acceptance-contract) covers singlecast validation
+and Com–PduR reception and transmission with test peers (TP-01–32).
+The host can transmit 29-bit IDs. Next, connect
+[CanTp](cantp.md#acceptance-contract) via LSduR. Verify Classical CAN
+and FD framing and padding (TP-33–35),
 then generic addressing, flow control and recovery (TP-36). Large Data
 Path and TP gateways remain separate.
 

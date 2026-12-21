@@ -4,9 +4,8 @@ English | [简体中文](com-tp.zh-CN.md) |
 [Configuration](bsw-configuration.md#buffered-tp) |
 [Coverage](bsw-requirements.md#com)
 
-AUTOSAR CP R26-11. Com receives buffered SDUs from a test peer and sends
-through PduR to a CanTp stub. PduR reception and CanTp frame processing
-remain planned. A TP I-PDU uses the
+AUTOSAR CP R26-11. Com and a CanTp test peer exchange buffered SDUs
+through PduR. CanTp frame processing remains planned. A TP I-PDU uses the
 [TP callbacks][api] even for a single frame (SF). Both TP and NORMAL
 use `PduR_ComTransmit`. Only NORMAL uses [pulls](com-trigger-transmit.md).
 
@@ -123,10 +122,16 @@ return values, untouched outputs and recovery after rejection.
 Use normal addressing and physical communication for frame lengths.
 Place a fixed signal's update bit beyond the first chunk for TP-29.
 
-- TP-02 checks Com address widths in both directions. Reject three bytes,
+- TP-01 runs the two CAN profiles and the C99 consumer without TP.
+  TP-04 permutes the peer, PduR and Com handles. Check all five callbacks,
+  including zero-length queries, overflow and terminal failure.
+- TP-02 checks [singlecast bindings](../config/tp_routes.h) and address
+  widths in both directions. Reject missing or reversed FC, shared
+  callbacks, nonempty spare bindings, three bytes,
   oversized tuples and binding mismatches. Preserve the fifth Mixed 29 byte
   across deferred publication, group reads, Tx hooks and retries.
-- TP-03 also accepts a fixed 12-byte UINT8_N on Classical CAN TP.
+- TP-03 checks [storage and bit layouts](../tests/unit/Com/test_com_layout.c)
+  and accepts a fixed 12-byte UINT8_N on Classical CAN TP.
 - TP-10/11 use a four-byte prefix and a 512-byte maximum tail. Declare and
   deliver two bytes. Process the signal at offset 0 as updated despite
   its absent update bit at offset 3. Skip the tail. Declaring four but

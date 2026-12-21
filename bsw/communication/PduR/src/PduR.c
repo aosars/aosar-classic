@@ -16,6 +16,7 @@
 
 #include "PduR.h"
 #include "PduR_LSduR.h"
+#include "PduR_CanTp.h"
 #include "PduR_Cfg.h"
 #include "PduR_Internal.h"
 #include "PduR_RxConfig.h"
@@ -34,6 +35,10 @@
 
 #if (PDUR_DEV_ERROR_DETECT) == STD_ON
 #include "LSduR.h"
+#if (PDUR_TP_RX_ROUTE_COUNT) > 0
+#include "CanTp.h"
+#define PDUR_SID_TP_RX_INDICATION 0x45u
+#endif /* (PDUR_TP_RX_ROUTE_COUNT) > 0 */
 
 /** @name Service IDs used in PduR development reports
  * @{ */
@@ -41,6 +46,22 @@
 #define PDUR_SID_RX_INDICATION 0x42u
 /** @} */
 #endif /* (PDUR_DEV_ERROR_DETECT) == STD_ON */
+
+#if (PDUR_TP_RX_ROUTE_COUNT) > 0
+/* Start and copy also distinguish pointer requirements without DET. */
+#define PDUR_SID_COPY_RX_DATA 0x44u
+#define PDUR_SID_TP_START     0x46u
+_Static_assert(((PDUR_TP_RX_ROUTE_COUNT) > 0) &&
+                   ((PDUR_TP_RX_ROUTE_COUNT) <= 65535u) &&
+                   ((COM_RX_IPDU_COUNT) <= 65536u) &&
+                   (((PDUR_RX_ROUTE_COUNT) + (PDUR_TP_RX_ROUTE_COUNT)) ==
+                    (COM_RX_IPDU_COUNT)),
+               "Incomplete PduR receive paths");
+#else
+_Static_assert((PDUR_TP_RX_ROUTE_COUNT) == 0, "Invalid TP receive count");
+#endif /* (PDUR_TP_RX_ROUTE_COUNT) > 0 */
+_Static_assert((PDUR_TP_RX_ROUTE_COUNT) == (COM_RX_TP_COUNT),
+               "Inconsistent TP receive count");
 
 #if (PDUR_TP_TX_ROUTE_COUNT) > 0
 _Static_assert(((PDUR_TP_TX_ROUTE_COUNT) > 0) &&
@@ -79,6 +100,17 @@ static boolean PduR_ValidateConfig(void)
         }
         assignedIPdus[comIPduId] = TRUE;
     }
+#if (PDUR_TP_RX_ROUTE_COUNT) > 0
+    /* IF and TP share the Com receive ID space. Reject aliases so a
+     * callback can only reach its own session (SWS_PduR_00673). */
+    for (uint32 id = 0u; id < (PDUR_TP_RX_ROUTE_COUNT); ++id) {
+        const PduIdType dest = PduR_TpRxRoutes[id].ComId;
+        if ((dest >= (COM_RX_IPDU_COUNT)) || assignedIPdus[dest]) {
+            return FALSE;
+        }
+        assignedIPdus[dest] = TRUE;
+    }
+#endif /* (PDUR_TP_RX_ROUTE_COUNT) > 0 */
 
 #if ((PDUR_TX_ROUTE_COUNT) > 0u) || ((PDUR_TP_TX_ROUTE_COUNT) > 0)
     boolean callbacks[COM_TX_IPDU_COUNT] = { [0] = FALSE };
@@ -148,6 +180,69 @@ void PduR_LSduRRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
     const PduIdType comIPduId = PduR_RxDestinations[RxPduId];
     Com_RxIndication(comIPduId, PduInfoPtr);
 }
+
+#if (PDUR_TP_RX_ROUTE_COUNT) > 0
+/* Keep Det's Std_ReturnType separate from the buffer result. Only
+ * StartOfReception permits a missing descriptor or requires metadata. */
+static Std_ReturnType PduR_CheckTpRx(PduIdType id, uint8 service,
+                                     const PduInfoType *info,
+                                     const PduLengthType *bufferSizePtr)
+{
+    if (PduR_State != PDUR_ONLINE) {
+        PDUR_STOP_OR_RETURN(CANTP_MODULE_ID, service, PDUR_E_UNINIT, E_NOT_OK);
+    }
+    if (id >= (PDUR_TP_RX_ROUTE_COUNT)) {
+        PDUR_STOP_OR_RETURN(CANTP_MODULE_ID, service, PDUR_E_PDU_ID_INVALID,
+                            E_NOT_OK);
+    }
+    if ((bufferSizePtr == NULL_PTR) ||
+        ((service == PDUR_SID_COPY_RX_DATA) && (info == NULL_PTR)) ||
+        ((info != NULL_PTR) && (info->SduLength != 0u) &&
+         (info->SduDataPtr == NULL_PTR)) ||
+        ((service == PDUR_SID_TP_START) &&
+         PduR_TpRxRoutes[id].RequiresMetaData &&
+         ((info == NULL_PTR) || (info->MetaDataPtr == NULL_PTR)))) {
+        PDUR_STOP_OR_RETURN(CANTP_MODULE_ID, service, PDUR_E_PARAM_POINTER,
+                            E_NOT_OK);
+    }
+    return E_OK;
+}
+
+BufReq_ReturnType PduR_CanTpStartOfReception(PduIdType id,
+                                             const PduInfoType *info,
+                                             PduLengthType TpSduLength,
+                                             PduLengthType *bufferSizePtr)
+{
+    if (PduR_CheckTpRx(id, PDUR_SID_TP_START, info, bufferSizePtr) != E_OK) {
+        return BUFREQ_E_NOT_OK;
+    }
+    return Com_StartOfReception(PduR_TpRxRoutes[id].ComId, info, TpSduLength,
+                                bufferSizePtr);
+}
+
+BufReq_ReturnType PduR_CanTpCopyRxData(PduIdType id, const PduInfoType *info,
+                                       PduLengthType *bufferSizePtr)
+{
+    if (PduR_CheckTpRx(id, PDUR_SID_COPY_RX_DATA, info, bufferSizePtr) !=
+        E_OK) {
+        return BUFREQ_E_NOT_OK;
+    }
+    return Com_CopyRxData(PduR_TpRxRoutes[id].ComId, info, bufferSizePtr);
+}
+
+void PduR_CanTpRxIndication(PduIdType id, Std_ReturnType result)
+{
+    if (PduR_State != PDUR_ONLINE) {
+        PDUR_STOP_OR_RETURN_VOID(CANTP_MODULE_ID, PDUR_SID_TP_RX_INDICATION,
+                                 PDUR_E_UNINIT);
+    }
+    if (id >= (PDUR_TP_RX_ROUTE_COUNT)) {
+        PDUR_STOP_OR_RETURN_VOID(CANTP_MODULE_ID, PDUR_SID_TP_RX_INDICATION,
+                                 PDUR_E_PDU_ID_INVALID);
+    }
+    Com_TpRxIndication(PduR_TpRxRoutes[id].ComId, result);
+}
+#endif /* (PDUR_TP_RX_ROUTE_COUNT) > 0 */
 
 #define PDUR_STOP_SEC_CODE
 #include "PduR_MemMap.h" /* IWYU pragma: keep */
