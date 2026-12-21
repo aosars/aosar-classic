@@ -171,11 +171,14 @@ Std_ReturnType CanTp_CancelReceive(PduIdType RxPduId);
  * @brief Change a parameter for subsequent receptions.
  * @param[in] id Local Rx N-SDU handle.
  * @param[in] parameter TP_BS or TP_STMIN.
- * @param[in] value Block size in frames or encoded STmin.
+ * @param[in] value BS in CFs (0..255, zero grants all) or encoded STmin
+ * (0x00..0x7F or 0xF1..0xF9), subject to the receive timeout.
  * @note Synchronous, non-reentrant.
  * @retval E_OK Parameter changed.
- * @retval E_NOT_OK Busy or invalid request. No change.
- * @see SWS_CanTp_00302
+ * @retval E_NOT_OK Reception in progress or invalid request with DET off.
+ * No parameter changes on rejection.
+ * @warning With DET on, invalid requests stop the host. Busy is not an error.
+ * @see SWS_CanTp_00302, SWS_CanTp_00303, SWS_CanTp_00304, SWS_CanTp_00338
  */
 Std_ReturnType CanTp_ChangeParameter(PduIdType id, TPParameterType parameter,
                                      uint16 value);
@@ -185,13 +188,14 @@ Std_ReturnType CanTp_ChangeParameter(PduIdType id, TPParameterType parameter,
 
 #if (CANTP_READ_PARAMETER_API) == STD_ON
 /**
- * @brief Read the current reception parameter.
+ * @brief Read the current parameter even during reception.
  * @param[in] id Local Rx N-SDU handle.
  * @param[in] parameter TP_BS or TP_STMIN.
  * @param[out] value Non-null caller storage borrowed for this call.
  * @note Synchronous, non-reentrant.
  * @retval E_OK Stored the block size in frames or encoded STmin.
- * @retval E_NOT_OK Rejected without writing the output.
+ * @retval E_NOT_OK Invalid request with DET off. Output unchanged.
+ * @warning With DET on, invalid requests stop the host.
  * @see SWS_CanTp_00323
  */
 Std_ReturnType CanTp_ReadParameter(PduIdType id, TPParameterType parameter,

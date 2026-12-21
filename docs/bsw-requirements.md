@@ -15,17 +15,17 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1156 distinct entries cover 232 service, callback and scheduler definitions
+The 1162 distinct entries cover 232 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 136 bindings count each definition once, even with several instances.
+The 138 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Com | 360 | 58 | 45 | 310 | 24 | 0 | 23 | 0 | 3 |
 | PduR | 85 | 16 | 11 | 50 | 2 | 0 | 30 | 0 | 3 |
-| CanTp | 178 | 10 | 8 | 72 | 95 | 0 | 11 | 0 | 0 |
+| CanTp | 184 | 10 | 10 | 83 | 92 | 0 | 9 | 0 | 0 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
 | CanIf | 157 | 72 | 16 | 81 | 13 | 0 | 57 | 1 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
@@ -35,7 +35,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 90 | 0 | 0 | 54 | 24 | 0 | 10 | 2 | 0 |
-| Total | 1156 | 232 | 136 | 715 | 219 | 0 | 195 | 11 | 16 |
+| Total | 1162 | 232 | 138 | 726 | 216 | 0 | 193 | 11 | 16 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -218,7 +218,8 @@ a gap for multicast retry (00871).
 routers, segmented transfers, BS changes, WAIT, cancellation and deadlines.
 [One-way tests](../tests/unit/CanTp/test_endpoints.c) check SF overflow,
 FD transfers through 4096 bytes, inline confirmations and STmin.
-Parameter services remain pending.
+TP-36 checks [local parameters](cantp.md#receive-parameters). Rx handles
+are handwritten. Symbol generation for ECUC_CanTp_00301 remains open.
 
 [Com loopback](../tests/integration/cantp/stack/test_stack.c) and the
 controlled peers cover [TP-33–36](cantp.md#acceptance-contract) on the

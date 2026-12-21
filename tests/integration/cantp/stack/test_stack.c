@@ -35,12 +35,16 @@
  * synchronously, so the fixture needs no lock. */
 static struct
 {
-    uint32 deliveries;     /**< Rx hooks before deferred publication. */
-    uint32 previews;       /**< Mixed 29 entry and submission calls. */
-    uint32 rx_timeouts;    /**< Deferred tail deadline notifications. */
-    uint32 tx_timeouts;    /**< Mixed 29 cancellation notifications. */
-    boolean veto;          /**< Reject Mixed 29 while set. */
-    Can_IdType restart_id; /**< Fixed route for the timeout hook's SF. */
+    uint32 deliveries;  /**< Rx hooks before deferred publication. */
+    uint32 previews;    /**< Mixed 29 entry and submission calls. */
+    uint32 rx_timeouts; /**< Deferred tail deadline notifications. */
+    uint32 tx_timeouts; /**< Mixed 29 cancellation notifications. */
+    boolean veto;       /**< Reject Mixed 29 while set. */
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+    Std_ReturnType gap_result;   /**< STmin write during FD restart. */
+    Std_ReturnType other_result; /**< BS write on the idle Classic row. */
+#endif                           /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
+    Can_IdType restart_id;       /**< Fixed route for the timeout hook's SF. */
 } app;
 
 /* The fixture controls controller mode directly. */
@@ -445,6 +449,49 @@ static void report(uint32 index, uint8 service, uint8 error)
     TEST_ASSERT_EQUAL_UINT8(error, event->error_id);
 }
 
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+/* The old reception has left Com, but the replacing FD first frame
+ * already fixes the gap. The Classic row shares only the channel. */
+static Std_ReturnType change_on_restart(uint16 module, uint8 instance,
+                                        uint8 service, uint8 error)
+{
+    (void)instance;
+    if ((module == CANTP_MODULE_ID) && (service == 0x42u) &&
+        (error == CANTP_E_COM)) {
+        app.gap_result = CanTp_ChangeParameter(1u, TP_STMIN, 0xF9u);
+        app.other_result = CanTp_ChangeParameter(0u, TP_BS, 3u);
+    }
+    return E_OK;
+}
+
+static void test_fd_parameter_restart(void)
+{
+    static const Det_HookType hooks[1] = { &change_on_restart };
+    static const Det_ConfigType cfg = { NULL_PTR, 0u, hooks, 1u };
+    const Can_IdType id = 0x40000322u;
+    uint8 ff[64] = { 0u };
+    ff[0] = 0x10u;
+    ff[1] = 201u;
+    Aosar_HostCanFrameType frame;
+    receive(id, ff, sizeof(ff));
+    take(&frame, id, 3u);
+    app.other_result = E_NOT_OK;
+    Det_Init(&cfg);
+    Det_Start();
+    receive(id, ff, sizeof(ff));
+    Det_Init(&host_det_config);
+    Det_Start();
+    take(&frame, id, 3u);
+    TEST_ASSERT_EQUAL(E_NOT_OK, app.gap_result);
+    TEST_ASSERT_EQUAL(E_OK, app.other_result);
+    const uint8 expected[3] = { 0x30u, 2u, 1u };
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, frame.Data, 3u);
+    TEST_ASSERT_EQUAL(E_OK, CanTp_CancelReceive(1u));
+    TEST_ASSERT_EQUAL(E_OK, CanTp_ChangeParameter(1u, TP_STMIN, 0xF9u));
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+}
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
+
 /* TP-33. Only an identical fixed N_AI may replace a busy reception.
  * Com must release the old buffer before accepting the new FF or SF. */
 static void test_restart(void)
@@ -457,6 +504,11 @@ static void test_restart(void)
     Aosar_HostCanFrameType frame;
     receive(0x321u, ff, sizeof(ff));
     take(&frame, 0x321u, 8u);
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+    /* Both N-SDUs use channel zero. Only the active row is locked. */
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_ChangeParameter(0u, TP_BS, 3u));
+    TEST_ASSERT_EQUAL(E_OK, CanTp_ChangeParameter(1u, TP_BS, 3u));
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
     receive(0x40000322u, other, 2u);
     receive(0x40000322u, ff, sizeof(ff));
     idle();
@@ -931,6 +983,9 @@ int main(void)
     RUN_TEST(test_fd);
     RUN_TEST(test_normal_fixed);
     RUN_TEST(test_restart);
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+    RUN_TEST(test_fd_parameter_restart);
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
     RUN_TEST(test_mixed);
     RUN_TEST(test_retry);
     RUN_TEST(test_deadlines);

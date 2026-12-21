@@ -19,6 +19,10 @@
 #include "CanTp_Config.h"
 #include "CanTp_Internal.h"
 #include "Std_Types.h"
+#if ((CANTP_CHANGE_PARAMETER_API) == STD_ON) || \
+    ((CANTP_READ_PARAMETER_API) == STD_ON)
+#include "ComStack_Types.h"
+#endif /* Parameter services */
 #if defined(AOSAR_CANTP_TABLES)
 #include "LSduR_CanTp.h"
 #include "PduR_CanTp.h"
@@ -41,6 +45,17 @@ _Static_assert((CANTP_DEV_ERROR_DETECT) == STD_OFF,
 #else
 #error "Invalid CANTP_DEV_ERROR_DETECT"
 #endif /* (CANTP_DEV_ERROR_DETECT) == STD_ON */
+
+/** @name Local receive parameter service IDs
+ * @see SWS_CanTp_00302, SWS_CanTp_00323
+ * @{ */
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+#define CANTP_SID_CHANGE_PARAMETER 0x4Bu
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
+#if (CANTP_READ_PARAMETER_API) == STD_ON
+#define CANTP_SID_READ_PARAMETER 0x0Bu
+#endif /* (CANTP_READ_PARAMETER_API) == STD_ON */
+/** @} */
 
 _Static_assert(((CANTP_CHANNEL_CAPACITY) > 0) &&
                    ((CANTP_CHANNEL_CAPACITY) <= 65535u),
@@ -81,7 +96,13 @@ void CanTp_Init(const CanTp_ConfigType *CfgPtr)
     /* The ECU checker owns wire and peer validation. Check scheduling
      * bounds before releasing any live configuration.
      * @see SWS_CanTp_00111, SWS_CanTp_00170, SWS_CanTp_00293 */
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+    boolean valid = (CfgPtr != NULL_PTR) &&
+                    (CfgPtr->Rx.Count <= CANTP_PARAMETER_CAPACITY) &&
+                    CanTp_ValidateChannels(CfgPtr);
+#else
     boolean valid = CanTp_ValidateChannels(CfgPtr);
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
 #if defined(AOSAR_CANTP_TABLES)
     if (valid) {
         valid = (CfgPtr->RxFrames.Count == (LSDUR_TP_RX_ROUTE_COUNT)) &&
@@ -91,6 +112,14 @@ void CanTp_Init(const CanTp_ConfigType *CfgPtr)
     if (valid) {
         CanTp_ResetChannels();
         CanTp_Runtime.Config = CfgPtr;
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+        for (uint32 i = 0u; i < CfgPtr->Rx.Count; ++i) {
+            const CanTp_ParametersType defaults = {
+                .Bs = CfgPtr->Rx.Items[i].Bs, .STmin = CfgPtr->Rx.Items[i].STmin
+            };
+            CanTp_Runtime.Parameters[i] = defaults;
+        }
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
 #if (CANTP_DEV_ERROR_DETECT) == STD_ON
         /* Reset connections before the non-returning development stop.
          * @see SWS_CanTp_00111, SWS_CanTp_00273, SWS_BSW_00264 */
@@ -123,6 +152,102 @@ void CanTp_Shutdown(void)
     }
 #endif /* (CANTP_DEV_ERROR_DETECT) == STD_ON */
 }
+
+#if ((CANTP_CHANGE_PARAMETER_API) == STD_ON) || \
+    ((CANTP_READ_PARAMETER_API) == STD_ON)
+/**
+ * @brief Resolve a sparse local handle to a dense receive table row.
+ * @param[in] id Rx N-SDU ID, independent of frame and PduR handles.
+ * @param[in] parameter Requested receive parameter.
+ * @param[in] service Calling service ID for development diagnostics.
+ * @param[out] index Non-null caller storage borrowed for this call.
+ * @retval TRUE Found the row and validated the selector.
+ * @retval FALSE Invalid request with DET off, index untouched.
+ * @warning With DET on, invalid requests stop the host.
+ * @see SWS_CanTp_00293, SWS_CanTp_00305, SWS_CanTp_00324,
+ * SWS_CanTp_00357, SWS_CanTp_00358, ECUC_CanTp_00301
+ */
+static boolean CanTp_ParameterIndex(PduIdType id, TPParameterType parameter,
+                                    uint8 service, uint32 *index)
+{
+    const CanTp_ConfigType *cfg = CanTp_Runtime.Config;
+    if (CanTp_Invalid(cfg == NULL_PTR, service, CANTP_E_UNINIT)) {
+        return FALSE;
+    }
+    uint32 i = 0u;
+    while ((i < cfg->Rx.Count) && (cfg->Rx.Items[i].Link.Id != id)) {
+        ++i;
+    }
+    if (CanTp_Invalid(i == cfg->Rx.Count, service, CANTP_E_INVALID_RX_ID)) {
+        return FALSE;
+    }
+    if (CanTp_Invalid((parameter != TP_BS) && (parameter != TP_STMIN), service,
+                      CANTP_E_PARAM_ID)) {
+        return FALSE;
+    }
+    *index = i;
+    return TRUE;
+}
+#endif /* Parameter services */
+
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+Std_ReturnType CanTp_ChangeParameter(PduIdType id, TPParameterType parameter,
+                                     uint16 value)
+{
+    uint32 index;
+    if (!CanTp_ParameterIndex(id, parameter, CANTP_SID_CHANGE_PARAMETER,
+                              &index)) {
+        return E_NOT_OK;
+    }
+    const CanTp_RxNSduType *sdu = &CanTp_Runtime.Config->Rx.Items[index];
+    const boolean valid =
+        (parameter == TP_BS) ? (value <= 255u) : CanTp_ValidSTmin(sdu, value);
+    if (CanTp_Invalid(!valid, CANTP_SID_CHANGE_PARAMETER,
+                      CANTP_E_PARAM_CONFIG)) {
+        return E_NOT_OK;
+    }
+#if defined(AOSAR_CANTP_TABLES) && ((PDUR_TP_RX_ROUTE_COUNT) > 0)
+    /* Only this N-SDU is locked. A refused FF awaiting OVFLW has
+     * no accepted reception, and Tx and other rows remain independent.
+     * @see SWS_CanTp_00303, SWS_CanTp_00304 */
+    const CanTp_ReceptionType *rx =
+        &CanTp_Runtime.Channels[sdu->Link.Channel].Receiver;
+    if (CanTp_Runtime.Parameters[index].Restarting ||
+        ((rx->Sdu == sdu) && (rx->Phase != CANTP_RX_OVERFLOW))) {
+        return E_NOT_OK;
+    }
+#endif /* Configured Rx N-SDUs */
+    if (parameter == TP_BS) {
+        CanTp_Runtime.Parameters[index].Bs = (uint8)value;
+    } else {
+        CanTp_Runtime.Parameters[index].STmin = (uint8)value;
+    }
+    return E_OK;
+}
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
+
+#if (CANTP_READ_PARAMETER_API) == STD_ON
+Std_ReturnType CanTp_ReadParameter(PduIdType id, TPParameterType parameter,
+                                   uint16 *value)
+{
+    uint32 index;
+    if (!CanTp_ParameterIndex(id, parameter, CANTP_SID_READ_PARAMETER,
+                              &index)) {
+        return E_NOT_OK;
+    }
+    if (CanTp_Invalid(value == NULL_PTR, CANTP_SID_READ_PARAMETER,
+                      CANTP_E_PARAM_POINTER)) {
+        return E_NOT_OK;
+    }
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+    const CanTp_ParametersType *row = &CanTp_Runtime.Parameters[index];
+#else
+    const CanTp_RxNSduType *row = &CanTp_Runtime.Config->Rx.Items[index];
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
+    *value = (parameter == TP_BS) ? row->Bs : row->STmin;
+    return E_OK;
+}
+#endif /* (CANTP_READ_PARAMETER_API) == STD_ON */
 
 #define CANTP_STOP_SEC_CODE
 #include "CanTp_MemMap.h" /* IWYU pragma: keep */

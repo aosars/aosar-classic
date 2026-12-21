@@ -116,6 +116,12 @@ static void CanTp_EndRx(CanTp_ChannelType *channel, Std_ReturnType result,
     const PduIdType id = channel->Receiver.Sdu->Link.CallbackId;
     const boolean notify = channel->Receiver.Flow != CANTP_OVFL;
     CanTp_ClearRx(channel);
+    /* Complete the old grant before a diagnostic hook can change the
+     * next one or start another reception on the same row.
+     * @see SWS_CanTp_00303, SWS_CanTp_00304 */
+    if (notify) {
+        PduR_CanTpRxIndication(id, result);
+    }
     if (error != 0u) {
         CanTp_Report(service, error);
         if (error == CANTP_E_CANTPNBR_TIMEOUT_OCCURRED) {
@@ -127,9 +133,6 @@ static void CanTp_EndRx(CanTp_ChannelType *channel, Std_ReturnType result,
         } else {
             /* The failure already has its complete diagnostic. */
         }
-    }
-    if (notify) {
-        PduR_CanTpRxIndication(id, result);
     }
 }
 
@@ -148,7 +151,7 @@ void CanTp_ConfirmFlow(CanTp_ChannelType *channel, Std_ReturnType result)
         CanTp_ArmRx(channel, CANTP_RX_BUFFER, sdu->NbrUs - sdu->NarUs);
     } else {
         rx->WaitCount = 0u;
-        rx->BlockLeft = sdu->Bs;
+        rx->BlockLeft = rx->Bs;
         CanTp_ArmRx(channel, CANTP_RX_DATA, sdu->NcrUs);
     }
 }
@@ -188,8 +191,8 @@ static void CanTp_SubmitFlow(CanTp_ChannelType *channel, uint8 service)
             (link->Format == CANTP_EXTENDED) ? (uint8)link->Source : rx->Prefix;
     }
     bytes[offset] = (uint8)(0x30u | rx->Flow);
-    bytes[offset + 1u] = sdu->Bs;
-    bytes[offset + 2u] = sdu->STmin;
+    bytes[offset + 1u] = rx->Bs;
+    bytes[offset + 2u] = rx->STmin;
     const uint32 size = link->Padding ? 8u : (offset + 3u);
     for (uint32 i = offset + 3u; i < size; ++i) {
         bytes[i] = cfg->PaddingByte;
@@ -244,7 +247,7 @@ static void CanTp_Flow(CanTp_ChannelType *channel, uint8 status, uint8 service)
  * @see SWS_CanTp_00082, SWS_CanTp_00325, SWS_CanTp_00224 */
 static boolean CanTp_BlockFits(const CanTp_ReceptionType *rx, uint32 capacity)
 {
-    const uint32 bs = rx->Sdu->Bs;
+    const uint32 bs = rx->Bs;
     return (capacity >= rx->RemainingBytes) ||
            ((bs != 0u) && (capacity >= (bs * rx->CfBytes)));
 }
@@ -425,9 +428,10 @@ static void CanTp_Offer(CanTp_ChannelType *channel, PduInfoType *data,
 /* Restart only the same fixed N_AI. A frame carrying CAN_ID_32 cannot
  * replace a live session. Extended and Mixed also match the prefix.
  * @see SWS_CanTp_00124, SWS_CanTp_00337, SWS_CanTp_00166, SWS_CanTp_00093 */
-static void CanTp_StartRx(const CanTp_RxNSduType *sdu, const PduInfoType *pdu,
-                          uint8 *items, uint32 offset)
+static void CanTp_StartRx(uint32 index, const PduInfoType *pdu, uint8 *items,
+                          uint32 offset)
 {
+    const CanTp_RxNSduType *sdu = &CanTp_Runtime.Config->Rx.Items[index];
     const CanTp_ConnectionType *link = &sdu->Link;
     CanTp_ChannelType *channel = &CanTp_Runtime.Channels[link->Channel];
     CanTp_ReceptionType *rx = &channel->Receiver;
@@ -460,13 +464,34 @@ static void CanTp_StartRx(const CanTp_RxNSduType *sdu, const PduInfoType *pdu,
             rx->PendingTimeout = timeout;
         }
         const boolean report = (timeout == 0u) && (rx->Flow != CANTP_OVFL);
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+        /* EndRx clears the channel before notifying PduR and Det. The
+         * validated replacement already owns its parameters. Preserve
+         * any outer reservation across nested synchronous callbacks.
+         * @see SWS_CanTp_00303, SWS_CanTp_00304 */
+        CanTp_ParametersType *parameters = &CanTp_Runtime.Parameters[index];
+        const boolean restarting = parameters->Restarting;
+        parameters->Restarting = TRUE;
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
         CanTp_EndRx(channel, E_NOT_OK, CANTP_SID_RX, report ? CANTP_E_COM : 0u);
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+        parameters->Restarting = restarting;
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
         if (channel->Rx.Active) {
             return;
         }
     }
     channel->Rx.Active = TRUE;
     rx->Sdu = sdu;
+    /* Use one pair for capacity, all FCs and every block reload.
+     * @see SWS_CanTp_00067, SWS_CanTp_00338 */
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+    rx->Bs = CanTp_Runtime.Parameters[index].Bs;
+    rx->STmin = CanTp_Runtime.Parameters[index].STmin;
+#else
+    rx->Bs = sdu->Bs;
+    rx->STmin = sdu->STmin;
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
     rx->Prefix = prefix;
     if (CanTp_Runtime.Config->RxFrames.Items[link->DataFrame].CanId32) {
         rx->Address = CanTp_ReadItem(pdu->MetaDataPtr, 4u) & 0xFFFFu;
@@ -605,7 +630,7 @@ void CanTp_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
             }
             const uint8 pci = PduInfoPtr->SduDataPtr[offset];
             if (pci < 0x20u) {
-                CanTp_StartRx(&cfg->Rx.Items[i], PduInfoPtr, items, offset);
+                CanTp_StartRx(i, PduInfoPtr, items, offset);
             } else if (pci < 0x30u) {
                 CanTp_Consecutive(&cfg->Rx.Items[i], PduInfoPtr, offset);
             } else {

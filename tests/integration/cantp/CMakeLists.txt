@@ -61,6 +61,22 @@ add_host_test(test_cantp_stack cantp_stack stack/test_stack.c
 )
 target_sources(test_cantp_stack PRIVATE stack/ecu.c)
 
+# Exercise sparse read-only defaults without linking the writable instance.
+add_executable(test_cantp_read_only ../../unit/CanTp/test_lifecycle.c
+    "${stack}/CanTp/src/CanTp.c" "${stack}/CanTp/src/CanTp_Main.c"
+)
+aosar_configure_c11(test_cantp_read_only)
+target_include_directories(test_cantp_read_only PRIVATE "${stack}/CanTp/src")
+target_compile_options(test_cantp_read_only PRIVATE
+    -UCANTP_CHANGE_PARAMETER_API -DCANTP_CHANGE_PARAMETER_API=STD_OFF
+    -UCANTP_READ_PARAMETER_API -DCANTP_READ_PARAMETER_API=STD_ON
+)
+target_link_libraries(test_cantp_read_only PRIVATE
+    AOSAR::ConfigHeaders aosar_comm_layouts AOSAR::SchM aosar_memmap
+    test_cantp_check aosar_host_det unity
+)
+add_test(NAME cantp_read_only COMMAND test_cantp_read_only)
+
 # Check the very same tables that run the loopback.
 add_executable(test_cantp_layout ../../../config/check_config.c
     stack/ecu.c ../../../config/host/src/CanSM_Cfg.c

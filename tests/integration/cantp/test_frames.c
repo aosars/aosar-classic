@@ -122,6 +122,12 @@ const CanTp_ConfigType CanTp_Config = { .ChannelCount = 2u,
 /* One observation record per test, never retaining borrowed pointers. */
 typedef struct
 {
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+    boolean
+        ChangeOnFailure; /**< Try to change the grant in the old indication. */
+    uint32 IndicationsAtChange;  /**< Upper completions before the Det hook. */
+    Std_ReturnType ChangeResult; /**< Parameter result inside the Det hook. */
+#endif                           /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
     Std_ReturnType CancelResult; /**< Result of the synchronous cancellation. */
     uint32 Copies;               /**< Tx attempts including BUSY. */
     uint32 Confirmations;        /**< Final N-SDU results. */
@@ -223,6 +229,12 @@ BufReq_ReturnType Com_StartOfReception(PduIdType id, const PduInfoType *info,
 {
     ++peer.Offers;
     peer.RxAtOffer = peer.RxResult;
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+    if (id == 2u) {
+        /* The FF or SF owns its row before this synchronous offer. */
+        TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_ChangeParameter(3u, TP_BS, 1u));
+    }
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
     /* Com ID 2 maps to N-SDU 3. A live SF cannot be cancelled and
      * must not produce the idle-connection diagnostic. */
     if ((id == 2u) && (TpSduLength == info->SduLength)) {
@@ -279,6 +291,11 @@ void Com_TpRxIndication(PduIdType id, Std_ReturnType result)
     TEST_ASSERT_EQUAL_UINT16(peer.RxId, id);
     ++peer.Indications;
     peer.RxResult = result;
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+    if (peer.ChangeOnFailure && (result == E_NOT_OK)) {
+        peer.ChangeResult = CanTp_ChangeParameter(3u, TP_BS, 0u);
+    }
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
     if (result == E_OK) {
         TEST_ASSERT_EQUAL_UINT32(peer.Length, peer.Copied);
     }
@@ -399,16 +416,160 @@ static void first(uint8 total)
     receive(0x321u, data, 8u);
 }
 
-static void complete_fc(uint8 status)
+static void check_fc(uint8 status, uint8 bs, uint8 stmin)
 {
     Aosar_HostCanFrameType frame;
-    const uint8 expected[8] = { status, 1u,    0xF1u, 0xA5u,
+    const uint8 expected[8] = { status, bs,    stmin, 0xA5u,
                                 0xA5u,  0xA5u, 0xA5u, 0xA5u };
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
     TEST_ASSERT_EQUAL_UINT32(0x321u, frame.CanId);
     TEST_ASSERT_EQUAL_UINT8(8u, frame.Length);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, frame.Data, 8u);
 }
+
+static void complete_fc(uint8 status)
+{
+    check_fc(status, 1u, 0xF1u);
+}
+
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+/* A terminal diagnostic may set the next grant only after Com has
+ * received the old failure. Capture the order outside Unity assertions. */
+static Std_ReturnType change_on_error(uint16 module, uint8 instance,
+                                      uint8 service, uint8 error)
+{
+    (void)instance;
+    if ((module == CANTP_MODULE_ID) && (service == 0x42u) &&
+        (error == CANTP_E_DROPPED_CONSECUTIVE_FRAMES_DETECTED)) {
+        peer.IndicationsAtChange = peer.Indications;
+        peer.ChangeResult = CanTp_ChangeParameter(3u, TP_BS, 2u);
+    }
+    return E_OK;
+}
+
+static void test_parameter_recovery(void)
+{
+    static const Det_HookType hooks[1] = { &change_on_error };
+    static const Det_ConfigType cfg = { NULL_PTR, 0u, hooks, 1u };
+    segmented();
+    first(14u);
+    complete_fc(0x30u);
+    uint8 wrong[8] = { 0x22u, 7u, 8u, 9u, 10u, 11u, 12u, 13u };
+    Det_Init(&cfg);
+    Det_Start();
+    receive(0x321u, wrong, 8u);
+    Det_Init(&host_det_config);
+    Det_Start();
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.IndicationsAtChange);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
+    TEST_ASSERT_EQUAL(E_OK, peer.ChangeResult);
+    first(14u);
+    check_fc(0x30u, 2u, 0xF1u);
+}
+
+/* TP-36. The second FF already owns the row while the old Com
+ * indication runs. A rejected write must not change the new CTS. */
+static void test_parameter_restart(void)
+{
+    segmented();
+    first(14u);
+    complete_fc(0x30u);
+    peer.ChangeOnFailure = TRUE;
+    first(15u);
+    peer.ChangeOnFailure = FALSE;
+    complete_fc(0x30u);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.ChangeResult);
+    TEST_ASSERT_EQUAL_UINT32(15u, peer.Length);
+    check_report(0u, 0x42u, CANTP_E_COM);
+    TEST_ASSERT_EQUAL_UINT32(1u, host_det_count());
+    TEST_ASSERT_EQUAL(E_OK, CanTp_CancelReceive(3u));
+    TEST_ASSERT_EQUAL(E_OK, CanTp_ChangeParameter(3u, TP_BS, 0u));
+}
+
+/* TP-36. The first CF fits, but unlimited BS needs both CFs.
+ * Keep the grant unchanged through polling, confirmation and delivery. */
+static void test_parameter_block(void)
+{
+    segmented();
+    TEST_ASSERT_EQUAL(E_OK, CanTp_ChangeParameter(3u, TP_BS, 0u));
+    TEST_ASSERT_EQUAL(E_OK, CanTp_ChangeParameter(3u, TP_STMIN, 2u));
+#if (CANTP_DEV_ERROR_DETECT) == STD_OFF
+    /* A three millisecond gap would already reach N_Cr. */
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_ChangeParameter(3u, TP_STMIN, 3u));
+#endif /* (CANTP_DEV_ERROR_DETECT) == STD_OFF */
+    peer.Capacity = 13u;
+    first(14u);
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_ChangeParameter(3u, TP_BS, 1u));
+    CanTp_MainFunction();
+    CanTp_MainFunction();
+    check_report(0u, 0x06u, CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
+    check_fc(0x31u, 0u, 2u);
+    peer.Capacity = 14u;
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_ChangeParameter(3u, TP_STMIN, 0u));
+    check_fc(0x30u, 0u, 2u);
+    uint8 cf[8] = { 0x21u, 7u, 8u, 9u, 10u, 11u, 12u, 13u };
+    receive(0x321u, cf, 8u);
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_ChangeParameter(3u, TP_BS, 1u));
+#if (CANTP_READ_PARAMETER_API) == STD_ON
+    uint16 value = 0xFFFFu;
+    TEST_ASSERT_EQUAL(E_OK, CanTp_ReadParameter(3u, TP_BS, &value));
+    TEST_ASSERT_EQUAL_UINT16(0u, value);
+    TEST_ASSERT_EQUAL(E_OK, CanTp_ReadParameter(3u, TP_STMIN, &value));
+    TEST_ASSERT_EQUAL_UINT16(2u, value);
+#endif /* (CANTP_READ_PARAMETER_API) == STD_ON */
+    cf[0] = 0x22u;
+    receive(0x321u, cf, 8u);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
+    TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL(E_OK, CanTp_ChangeParameter(3u, TP_BS, 255u));
+    first(14u);
+    check_fc(0x30u, 255u, 2u);
+    TEST_ASSERT_EQUAL(E_OK, CanTp_CancelReceive(3u));
+    TEST_ASSERT_EQUAL(E_OK, CanTp_ChangeParameter(3u, TP_STMIN, 0u));
+    segmented();
+    first(8u);
+    complete_fc(0x30u);
+    TEST_ASSERT_EQUAL_UINT32(1u, host_det_count());
+}
+
+/* A generic FD row serves different address pairs. Both blocks of
+ * both transfers must use the same local parameters and reverse ID. */
+static void test_parameter_addresses(void)
+{
+    segmented();
+    TEST_ASSERT_EQUAL(E_OK, CanTp_ChangeParameter(1u, TP_BS, 1u));
+    TEST_ASSERT_EQUAL(E_OK, CanTp_ChangeParameter(1u, TP_STMIN, 0xF9u));
+    uint8 ff[12] = { 0x56u, 0x10u, 29u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u };
+    const uint8 fc[4] = { 0x56u, 0x30u, 1u, 0xF9u };
+    for (uint32 i = 0u; i < 2u; ++i) {
+        const Can_IdType id = FD_ID | (0x3412u + i);
+        receive(id, ff, 12u);
+        uint8 cf[12] = { 0x56u, 0x21u, 10u, 11u, 12u, 13u,
+                         14u,   15u,   16u, 17u, 18u, 19u };
+        for (uint32 j = 0u; j < 2u; ++j) {
+            Aosar_HostCanFrameType frame;
+            TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+            TEST_ASSERT_EQUAL_UINT32(FD_ID | (0x1234u + (i * 256u)),
+                                     frame.CanId);
+            TEST_ASSERT_EQUAL_UINT8(4u, frame.Length);
+            TEST_ASSERT_EQUAL_UINT8_ARRAY(fc, frame.Data, 4u);
+            TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_ChangeParameter(1u, TP_BS, 2u));
+            receive(id, cf, 12u);
+            cf[1] = 0x22u;
+        }
+        TEST_ASSERT_EQUAL_UINT32(i + 1u, peer.Indications);
+        TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
+    }
+    first(8u);
+    complete_fc(0x30u);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+}
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
 
 /* TP-33, TP-35. A block ending with the last CF needs no further FC. */
 static void test_classic_blocks(void)
@@ -1006,6 +1167,10 @@ static void test_tx_blocks(void)
 {
     segmented();
     start_tx(28u);
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+    /* Sharing the numeric ID with an active sender does not lock Rx. */
+    TEST_ASSERT_EQUAL(E_OK, CanTp_ChangeParameter(3u, TP_BS, 0u));
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
     /* The frame is free but the channel still waits for its first FC. */
     const PduInfoType duplicate = { .SduLength = 8u };
     TEST_ASSERT_EQUAL(E_NOT_OK, PduR_ComTransmit(2u, &duplicate));
@@ -1821,6 +1986,12 @@ int main(int argc, char **argv)
     RUN_TEST(test_tx_shared);
     RUN_TEST(test_tx_address);
 
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+    RUN_TEST(test_parameter_recovery);
+    RUN_TEST(test_parameter_restart);
+    RUN_TEST(test_parameter_block);
+    RUN_TEST(test_parameter_addresses);
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
     RUN_TEST(test_classic_blocks);
     RUN_TEST(test_mixed_blocks);
     RUN_TEST(test_wait);
