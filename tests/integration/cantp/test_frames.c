@@ -132,10 +132,11 @@ typedef struct
     uint32 Indications; /**< Final reception results. */
     PduIdType TxId;     /**< Com confirmation ID. */
     PduIdType RxId;     /**< Com receive ID. */
-    Std_ReturnType TxResult; /**< Last Tx status. */
-    Std_ReturnType RxResult; /**< Last Rx status. */
+    Std_ReturnType TxResult;  /**< Last Tx status. */
+    Std_ReturnType RxResult;  /**< Last Rx status. */
+    Std_ReturnType RxAtOffer; /**< Prior Rx result at offer, initially E_OK. */
     uint32 TotalBytes; /**< Frozen length of the sole active Tx request. */
-    uint8 LatePci; /**< FC injected by the timeout hook, zero for Tx result. */
+    uint8 LatePci; /**< Zero selects a Tx result or marks Rx injection done. */
     uint32 SuppliedBytes;     /**< Successful bytes since the last Tx result. */
     BufReq_ReturnType Supply; /**< Next CopyTxData result. */
     BufReq_ReturnType Offer;  /**< Next StartOfReception result. */
@@ -221,22 +222,26 @@ BufReq_ReturnType Com_StartOfReception(PduIdType id, const PduInfoType *info,
                                        PduLengthType *bufferSizePtr)
 {
     ++peer.Offers;
-    peer.RxId = id;
+    peer.RxAtOffer = peer.RxResult;
     /* Com ID 2 maps to N-SDU 3. A live SF cannot be cancelled and
      * must not produce the idle-connection diagnostic. */
     if ((id == 2u) && (TpSduLength == info->SduLength)) {
         TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_CancelReceive(3u));
     }
     TEST_ASSERT_TRUE(info->SduLength <= TpSduLength);
-    peer.Copied = 0u;
-    peer.Length = TpSduLength;
     if (id == 3u) {
         TEST_ASSERT_NOT_NULL(info->MetaDataPtr);
-        (void)memcpy(peer.Address, info->MetaDataPtr, sizeof(peer.Address));
     } else {
         TEST_ASSERT_NULL(info->MetaDataPtr);
     }
+    /* A refused FF on the other channel owns no upper buffer. */
     if (peer.Offer == BUFREQ_OK) {
+        peer.RxId = id;
+        peer.Copied = 0u;
+        peer.Length = TpSduLength;
+        if (id == 3u) {
+            (void)memcpy(peer.Address, info->MetaDataPtr, sizeof(peer.Address));
+        }
         *bufferSizePtr = peer.Capacity;
     }
     return peer.Offer;
@@ -1275,6 +1280,158 @@ static void test_tx_expiry(void)
     }
 }
 
+/* Each expiry probe runs in a fresh process. Keep the serial task's
+ * hook list alive through teardown even if Unity exits a hook early. */
+static void tick_with_hook(Det_HookType hook)
+{
+    static Det_HookType hooks[2] = { NULL, NULL };
+    const Det_ConfigType cfg = { NULL_PTR, 0u, hooks, 2u };
+    hooks[0] = host_det_config.RuntimeErrorCallouts[0];
+    hooks[1] = hook;
+    Det_Init(&cfg);
+    Det_Start();
+    ticks(1u);
+    Det_Init(&host_det_config);
+    Det_Start();
+}
+
+/* Complete the Mixed 29 transfer with the ten bytes after its FF. */
+static void last_fd_cf(void)
+{
+    uint8 cf[12] = { 0x56u, 0x21u, 10u, 11u, 12u, 13u,
+                     14u,   15u,   16u, 17u, 18u, 19u };
+    receive(FD_ID | 0x3412u, cf, sizeof(cf));
+}
+
+static void complete_fd_cts(void)
+{
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT32(FD_ID | 0x1234u, frame.CanId);
+    TEST_ASSERT_EQUAL_UINT8(4u, frame.Length);
+    TEST_ASSERT_EQUAL_UINT8(0x30u, frame.Data[1]);
+}
+
+/* The Classical sender expires first in dispatch order. Its N_Bs hook
+ * delivers the FD event after both timers have reached zero. */
+static Std_ReturnType deliver_rx_at_expiry(uint16 module, uint8 instance,
+                                           uint8 service, uint8 error)
+{
+    (void)instance;
+    if ((module == CANTP_MODULE_ID) && (service == 0x06u) &&
+        (error == CANTP_E_CANTPNBS_TIMEOUT_OCCURRED)) {
+        if (peer.LatePci == 0x30u) {
+            complete_fd_cts();
+        } else {
+            last_fd_cf();
+        }
+        peer.LatePci = 0u;
+    }
+    return E_OK;
+}
+
+/* TP-36. Align N_Ar (two ticks) or N_Cr (three) with N_Bs (four).
+ * The FD deadline wins even when the hook delivers a valid frame.
+ * @see SWS_CanTp_00311, SWS_CanTp_00313, SWS_CanTp_00362, SWS_CanTp_00366 */
+static void check_rx_expiry(boolean awaiting_cts)
+{
+    segmented();
+    start_tx(13u);
+    ticks(awaiting_cts ? 2u : 1u);
+    uint8 ff[12] = { 0x56u, 0x10u, 19u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u };
+    receive(FD_ID | 0x3412u, ff, sizeof(ff));
+    if (awaiting_cts) {
+        peer.LatePci = 0x30u;
+    } else {
+        complete_fd_cts();
+        peer.LatePci = 0x21u;
+        ticks(1u);
+    }
+    ticks(1u);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
+    tick_with_hook(&deliver_rx_at_expiry);
+    TEST_ASSERT_EQUAL_UINT8(0u, peer.LatePci);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Confirmations);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
+    TEST_ASSERT_EQUAL_UINT32(9u, peer.Copied);
+    check_report(0u, 0x06u, CANTP_E_CANTPNBS_TIMEOUT_OCCURRED);
+    check_report(1u, 0x06u, CANTP_E_TX_COM);
+    check_report(2u, 0x06u,
+                 awaiting_cts ? CANTP_E_CANTPNAR_TIMEOUT_OCCURRED
+                              : CANTP_E_CANTPNCR_TIMEOUT_OCCURRED);
+    check_report(3u, 0x06u, CANTP_E_RX_COM);
+
+    /* Reuse the same slot and deliver both events one tick before
+     * expiry. Neither a stale owner nor a stale timer may survive. */
+    receive(FD_ID | 0x3412u, ff, sizeof(ff));
+    ticks(1u);
+    complete_fd_cts();
+    ticks(2u);
+    last_fd_cf();
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Indications);
+    TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
+    TEST_ASSERT_EQUAL_UINT32(19u, peer.Copied);
+    TEST_ASSERT_EQUAL_UINT32(4u, host_det_count());
+}
+
+static void test_late_cts_confirmation(void)
+{
+    check_rx_expiry(TRUE);
+}
+
+static void test_late_cf(void)
+{
+    check_rx_expiry(FALSE);
+}
+
+/* An expired Classical reception cannot be cancelled. A new SF on
+ * that connection must still get its own successful indication.
+ * @see SWS_CanTp_00124, SWS_CanTp_00313 */
+static Std_ReturnType restart_at_expiry(uint16 module, uint8 instance,
+                                        uint8 service, uint8 error)
+{
+    (void)instance;
+    if ((module == CANTP_MODULE_ID) && (service == 0x06u) &&
+        (error == CANTP_E_CANTPNAR_TIMEOUT_OCCURRED)) {
+        peer.CancelResult = CanTp_CancelReceive(3u);
+        uint8 sf[8] = { 1u, 42u, 0u, 0u, 0u, 0u, 0u, 0u };
+        receive(0x321u, sf, sizeof(sf));
+    }
+    return E_OK;
+}
+
+/* The independent OVFLW deadline fires before channel dispatch.
+ * Its N_Ar and the Classical N_Cr both expire on tick three. */
+static void test_restart_at_expiry(void)
+{
+    segmented();
+    first(14u);
+    complete_fc(0x30u);
+    ticks(1u);
+    peer.Offer = BUFREQ_E_OVFL;
+    uint8 ff[8] = { 0x56u, 0x10u, 161u, 1u, 2u, 3u, 4u, 5u };
+    receive(FD_ID | 0x3412u, ff, sizeof(ff));
+    peer.Offer = BUFREQ_OK;
+    ticks(1u);
+    tick_with_hook(&restart_at_expiry);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.CancelResult);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxAtOffer);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Indications);
+    TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
+    TEST_ASSERT_EQUAL_UINT8(42u, peer.Bytes[0]);
+    check_report(0u, 0x06u, CANTP_E_CANTPNAR_TIMEOUT_OCCURRED);
+    check_report(1u, 0x06u, CANTP_E_RX_COM);
+    check_report(2u, 0x06u, CANTP_E_CANTPNCR_TIMEOUT_OCCURRED);
+    check_report(3u, 0x06u, CANTP_E_RX_COM);
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(0x32u, frame.Data[1]);
+    check_report(4u, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
+    TEST_ASSERT_EQUAL_UINT32(5u, host_det_count());
+}
+
 /* Local CTS owns the same slot as the outgoing CF. Neither the
  * cancellation nor the remote grant may release the pending CTS. */
 static void test_tx_shared(void)
@@ -1625,15 +1782,29 @@ int main(int argc, char **argv)
         trigger_error(argv[1]);
         return 1;
     }
-#else
-    (void)argc;
-    (void)argv;
 #endif /* (CANTP_DEV_ERROR_DETECT) == STD_ON */
     Det_Init(&host_det_config);
     Det_Start();
     PduR_Init(NULL_PTR);
     LSduR_Init(NULL_PTR);
     UNITY_BEGIN();
+    /* A failed assertion inside Det would bypass its recursion guard
+     * cleanup. Isolate each synchronous expiry probe from the rest. */
+    if (argc == 3) {
+        if (strcmp(argv[1], "expiry") != 0) {
+            return 1;
+        }
+        if (strcmp(argv[2], "cts") == 0) {
+            RUN_TEST(test_late_cts_confirmation);
+        } else if (strcmp(argv[2], "cf") == 0) {
+            RUN_TEST(test_late_cf);
+        } else if (strcmp(argv[2], "restart") == 0) {
+            RUN_TEST(test_restart_at_expiry);
+        } else {
+            return 1;
+        }
+        return UNITY_END();
+    }
     RUN_TEST(test_paths);
     RUN_TEST(test_failure);
     RUN_TEST(test_classic);

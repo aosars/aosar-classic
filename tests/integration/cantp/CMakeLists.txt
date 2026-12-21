@@ -50,6 +50,11 @@ add_host_test(test_cantp_frames cantp_frames test_frames.c
 )
 target_include_directories(test_cantp_frames PRIVATE ../../../config)
 add_stop_test(cantp test_cantp_frames cantp_frames)
+foreach(event IN ITEMS cts cf restart)
+    add_test(NAME cantp_rx_expiry_${event}
+        COMMAND test_cantp_frames expiry ${event}
+    )
+endforeach()
 
 add_host_test(test_cantp_stack cantp_stack stack/test_stack.c
     stack_com tp_stack test_schm_binding aosar_host_det test_cantp_check unity

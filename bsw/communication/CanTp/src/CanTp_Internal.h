@@ -71,6 +71,7 @@ typedef struct
     uint8 Prefix;     /**< Incoming N_TA or N_AE, zero for normal formats. */
     Can_IdType Address; /**< Source and target octets of a dynamic CAN ID. */
     boolean Due;        /**< Work present at the start of the scheduler tick. */
+    uint8 PendingTimeout; /**< N_Ar or N_Cr report due this tick, else zero. */
 } CanTp_ReceptionType;
 #endif /* Configured Rx N-SDUs */
 
@@ -110,7 +111,7 @@ typedef struct
     CanTp_DirectionType Rx; /**< Incoming data and outgoing FC. */
     CanTp_DirectionType Tx; /**< Outgoing data and incoming FC. */
 #if defined(AOSAR_CANTP_TABLES) && ((PDUR_TP_RX_ROUTE_COUNT) > 0)
-    CanTp_ReceptionType Receiver; /**< Cleared when reception ends. */
+    CanTp_ReceptionType Receiver; /**< Only PendingTimeout survives Rx end. */
 #endif                            /* Configured Rx N-SDUs */
 #if defined(AOSAR_CANTP_TABLES) && ((PDUR_TP_TX_ROUTE_COUNT) > 0)
     CanTp_TransmissionType Sender; /**< Cleared before reporting completion. */
@@ -174,8 +175,8 @@ void CanTp_ReceiveFlow(PduIdType rxFrameId, const PduInfoType *pdu);
 /**
  * @brief Poll capacity or expire a receive deadline on the serial task.
  * @param[in,out] channel Non-null live receiver borrowed for this tick.
- * @note Submit CTS or WAIT as needed. Report timeouts at runtime.
- * Terminal failures notify PduR once for an accepted reception.
+ * @note Submit CTS or WAIT as needed. Terminal failures notify PduR once
+ * for an accepted reception. Main reports N_Ar and N_Cr after this call.
  */
 void CanTp_ServiceRx(CanTp_ChannelType *channel);
 #if (LSDUR_TP_TX_ROUTE_COUNT) > 0

@@ -124,9 +124,16 @@ Test protocol time independently of Com deadlines.
 | N_Cs | Segment eligible, before copy | Fail if slot or copy still busy |
 | N_Cr | CTS confirmed or another CF due in block | Fail Rx |
 
-After the tick ages N_Bs to zero, ignore FC even inside a synchronous
-hook. At N_As expiry a late result only frees its frame. In both cases
-the main function reports the timeout and confirms failure once.
+Once the tick expires N_Bs or N_Cr, ignore late FC or CF respectively,
+even inside a synchronous hook. Late data confirmations after N_As and
+late CTS or WAIT confirmations after N_Ar only release the frame.
+CanTp still reports successful OVFLW transmission (00370).
+Reject cancellation after N_Ar or N_Cr expires.
+A same-address restart without frame metadata (00124) fails the old
+reception before the new offer. Notify PduR before reporting N_Ar or
+N_Cr so the channel's own timeout hook can reuse the Com buffer. Main
+reports each timeout once without failing the replacement (00311,
+00313, 00362, 00366).
 
 Start [N_Br][br] before calling the upper layer at FF or a block boundary.
 Query capacity each tick with length zero and a null data pointer. Send CTS
@@ -209,6 +216,13 @@ FC fails Tx immediately, once each (00345, 00346, 00349).
 - At zero STmin compare N_Cs within a block and after CTS. Inject WAIT,
   CTS and a final CF result from a simultaneous N_Br timeout hook.
   Verify that neither N_Bs nor N_As expiry can be reversed.
+- From the N_Bs hook deliver a CTS result at N_Ar expiry or the final CF
+  at N_Cr expiry. Check one failure, no late copy and successful reuse
+  one tick before each deadline. At simultaneous OVFLW and CF timeouts,
+  reject cancellation, accept a new SF and retain both diagnostics.
+- Inject a same-address SF from the receiver's own N_Ar and N_Cr hooks
+  on Classical CAN and CAN FD. Check one Com delivery, the new byte,
+  both diagnostics and the late CTS confirmation.
 - Isolate each timer just before and at expiry. Stub BUSY then recovery
   or expiry, and enough room for FF but not the next block. Count queries
   and WAITs including WFTmax zero. Delay WAIT confirmation past the

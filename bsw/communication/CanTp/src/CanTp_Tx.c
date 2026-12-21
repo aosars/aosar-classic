@@ -509,8 +509,13 @@ void CanTp_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
         CanTp_ChannelType *channel = &CanTp_Runtime.Channels[i];
 #if (PDUR_TP_RX_ROUTE_COUNT) > 0
         const CanTp_ReceptionType *receiver = &channel->Receiver;
+        /* After N_Ar expires the old FC no longer owns a confirmation.
+         * Fall through to release its slot or match a newer owner. The
+         * main function still owes the original reception its failure.
+         * @see SWS_CanTp_00311, SWS_CanTp_00248 */
         if ((receiver->Sdu != NULL_PTR) &&
             (receiver->Phase == CANTP_RX_CONFIRM) &&
+            (channel->Rx.RemainingUs != 0u) &&
             (receiver->Sdu->Link.FcSlot == ((uint32)TxPduId + 1u))) {
             CanTp_Runtime.Frames[TxPduId] = CANTP_FRAME_FREE;
             CanTp_ConfirmFlow(channel, result);

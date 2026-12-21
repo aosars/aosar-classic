@@ -83,9 +83,25 @@ static void CanTp_ArmRx(CanTp_ChannelType *channel, CanTp_RxPhaseType phase,
     channel->Receiver.Due = FALSE;
 }
 
+/* Between aging and dispatch, timeout takes precedence over synchronous
+ * events. N_Br still permits a final capacity poll at zero.
+ * @see SWS_CanTp_00311, SWS_CanTp_00313, SWS_CanTp_00222 */
+static uint8 CanTp_RxTimeout(const CanTp_ChannelType *channel)
+{
+    const CanTp_RxPhaseType phase = channel->Receiver.Phase;
+    if ((channel->Rx.RemainingUs != 0u) ||
+        ((phase != CANTP_RX_DATA) && (phase != CANTP_RX_CONFIRM))) {
+        return 0u;
+    }
+    return (phase == CANTP_RX_DATA) ? CANTP_E_CANTPNCR_TIMEOUT_OCCURRED
+                                    : CANTP_E_CANTPNAR_TIMEOUT_OCCURRED;
+}
+
 static void CanTp_ClearRx(CanTp_ChannelType *channel)
 {
-    const CanTp_ReceptionType idle = { 0 };
+    /* A replacement SF can finish before the original tick resumes. */
+    const CanTp_ReceptionType idle = { .PendingTimeout =
+                                           channel->Receiver.PendingTimeout };
     channel->Receiver = idle;
     channel->Rx.Active = FALSE;
     channel->Rx.RemainingUs = 0u;
@@ -102,9 +118,7 @@ static void CanTp_EndRx(CanTp_ChannelType *channel, Std_ReturnType result,
     CanTp_ClearRx(channel);
     if (error != 0u) {
         CanTp_Report(service, error);
-        if ((error == CANTP_E_CANTPNAR_TIMEOUT_OCCURRED) ||
-            (error == CANTP_E_CANTPNBR_TIMEOUT_OCCURRED) ||
-            (error == CANTP_E_CANTPNCR_TIMEOUT_OCCURRED)) {
+        if (error == CANTP_E_CANTPNBR_TIMEOUT_OCCURRED) {
             CanTp_Report(service, CANTP_E_RX_COM);
         } else if ((error == CANTP_E_DROPPED_CONSECUTIVE_FRAMES_DETECTED) ||
                    (error == CANTP_E_SWAPPED_CONSECUTIVE_FRAMES_RECEIVED) ||
@@ -283,10 +297,9 @@ void CanTp_ServiceRx(CanTp_ChannelType *channel)
         CanTp_SubmitFlow(channel, CANTP_SID_MAIN);
 #endif /* (LSDUR_TP_TX_ROUTE_COUNT) > 0 */
     } else if (expired) {
-        CanTp_EndRx(channel, E_NOT_OK, CANTP_SID_MAIN,
-                    (rx->Phase == CANTP_RX_DATA)
-                        ? CANTP_E_CANTPNCR_TIMEOUT_OCCURRED
-                        : CANTP_E_CANTPNAR_TIMEOUT_OCCURRED);
+        /* Notify PduR before main dispatches the timeout to Det. */
+        rx->PendingTimeout = CanTp_RxTimeout(channel);
+        CanTp_EndRx(channel, E_NOT_OK, CANTP_SID_MAIN, 0u);
     } else {
         /* Await confirmation or the next CF. */
     }
@@ -308,13 +321,14 @@ Std_ReturnType CanTp_CancelReceive(PduIdType RxPduId)
              * @see SWS_CanTp_00260, SWS_CanTp_00262, SWS_CanTp_00263 */
             if ((rx->Sdu != sdu) || (rx->Flow == CANTP_OVFL)) {
                 CanTp_Report(CANTP_SID_CANCEL_RX, CANTP_E_OPER_NOT_SUPPORTED);
-            } else if ((rx->Phase != CANTP_RX_DELIVER) &&
+            } else if ((CanTp_RxTimeout(channel) == 0u) &&
+                       (rx->Phase != CANTP_RX_DELIVER) &&
                        ((rx->Phase != CANTP_RX_DATA) ||
                         (rx->RemainingBytes > rx->CfBytes))) {
                 CanTp_EndRx(channel, E_NOT_OK, CANTP_SID_CANCEL_RX, 0u);
                 return E_OK;
             } else {
-                /* Synchronous delivery or already awaiting the final CF. */
+                /* Expired, delivering or already awaiting the final CF. */
             }
             return E_NOT_OK;
         }
@@ -437,10 +451,16 @@ static void CanTp_StartRx(const CanTp_RxNSduType *sdu, const PduInfoType *pdu,
         return;
     }
     if (channel->Rx.Active) {
-        /* OVFLW belongs to a refused offer. There is no active
-         * upper transfer to abort or diagnose a second time. */
-        CanTp_EndRx(channel, E_NOT_OK, CANTP_SID_RX,
-                    (rx->Flow == CANTP_OVFL) ? 0u : CANTP_E_COM);
+        /* A same-address restart must fail the old reception now.
+         * Keep its timeout for main dispatch outside any Det hook.
+         * OVFLW has no upper reception to abort.
+         * @see SWS_CanTp_00124, SWS_CanTp_00311, SWS_CanTp_00313 */
+        const uint8 timeout = CanTp_RxTimeout(channel);
+        if (timeout != 0u) {
+            rx->PendingTimeout = timeout;
+        }
+        const boolean report = (timeout == 0u) && (rx->Flow != CANTP_OVFL);
+        CanTp_EndRx(channel, E_NOT_OK, CANTP_SID_RX, report ? CANTP_E_COM : 0u);
         if (channel->Rx.Active) {
             return;
         }
@@ -475,8 +495,9 @@ static void CanTp_Consecutive(const CanTp_RxNSduType *sdu,
     const CanTp_ConnectionType *link = &sdu->Link;
     CanTp_ChannelType *channel = &CanTp_Runtime.Channels[link->Channel];
     CanTp_ReceptionType *rx = &channel->Receiver;
+    /* A late CF cannot replace a pending timeout with an SN error. */
     if ((rx->Sdu != sdu) || (rx->Phase == CANTP_RX_DELIVER) ||
-        (rx->Flow == CANTP_OVFL) ||
+        (CanTp_RxTimeout(channel) != 0u) || (rx->Flow == CANTP_OVFL) ||
         ((offset != 0u) && (pdu->SduDataPtr[0] != rx->Prefix))) {
         return;
     }
