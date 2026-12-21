@@ -117,7 +117,7 @@ static void test_rejection_leaves_mailbox_empty(void)
 #endif /* (CAN_DEV_ERROR_DETECT) == STD_OFF */
     request.id = 0x800u;
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Can_Write(CANIF_HTH, &request));
-    request.id = 0x80000321u;
+    request.id = 0xA0000321u; /* Bit 29 is reserved even with IDE set. */
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Can_Write(CANIF_HTH, &request));
     request.id = 0x321u;
     request.length = 0u;
@@ -132,6 +132,40 @@ static void test_rejection_leaves_mailbox_empty(void)
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
     TEST_ASSERT_EQUAL_UINT8(7u, frame.Length);
     TEST_ASSERT_EQUAL_UINT(0u, confirmations);
+}
+
+/* The IDE flag is independent of the numeric ID and of the FD flag.
+ * Complete a full mailbox before checking that the shorter frame is padded. */
+static void test_extended_frames(void)
+{
+    uint8 data[64] = { [0] = 0x31u, [8] = 0x42u, [11] = 0x53u, [63] = 0x64u };
+    Can_PduType request = { 7u, 8u, AOSAR_CAN_EXTENDED_FLAG | 0x321u, data };
+    Aosar_HostCanFrameType frame;
+
+    TEST_ASSERT_TRUE(host_comm_start());
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Can_Write(CANIF_HTH, &request));
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_HEX32(0x80000321u, frame.CanId);
+    TEST_ASSERT_EQUAL_UINT8(8u, frame.Length);
+
+    request.id =
+        AOSAR_CAN_EXTENDED_FLAG | AOSAR_CAN_FD_FLAG | AOSAR_CAN_EXTENDED_ID_MAX;
+    request.length = 64u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Can_Write(CANIF_HTH, &request));
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_HEX32(0xDFFFFFFFu, frame.CanId);
+    TEST_ASSERT_EQUAL_UINT8(64u, frame.Length);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(data, frame.Data, sizeof(data));
+
+    request.length = 9u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Can_Write(CANIF_HTH, &request));
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_HEX32(request.id, frame.CanId);
+    TEST_ASSERT_EQUAL_UINT8(12u, frame.Length);
+    TEST_ASSERT_EQUAL_HEX8(0x42u, frame.Data[8]);
+    TEST_ASSERT_EQUAL_HEX8(0u, frame.Data[11]);
+    TEST_ASSERT_EQUAL_UINT16(7u, confirmed);
+    TEST_ASSERT_EQUAL_UINT(3u, confirmations);
 }
 
 static void test_fd_uses_the_next_wire_length_and_zero_padding(void)
@@ -298,6 +332,7 @@ int main(int argc, char **argv)
     UNITY_BEGIN();
     RUN_TEST(test_busy_preserves_the_borrowed_frame_copy);
     RUN_TEST(test_rejection_leaves_mailbox_empty);
+    RUN_TEST(test_extended_frames);
     RUN_TEST(test_fd_uses_the_next_wire_length_and_zero_padding);
 #if (CAN_SET_BAUDRATE_API) == STD_ON
     RUN_TEST(test_stopped_controller_accepts_all_baud_profiles);

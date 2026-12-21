@@ -21,10 +21,10 @@
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 
-/** @brief Completed standard Classical CAN or CAN FD frame. */
+/** @brief Completed Classical CAN or CAN FD frame. */
 typedef struct
 {
-    Can_IdType CanId;      /**< Eleven-bit ID with optional FD flag. */
+    Can_IdType CanId;      /**< Full ID including IDE and FD flags. */
     PduIdType SwPduHandle; /**< Opaque confirmation handle from Can_Write. */
     uint8 Length;          /**< Wire length in bytes, including FD padding. */
     uint8 Data[AOSAR_CAN_FD_MAX_LEN]; /**< Payload with zero padding. */

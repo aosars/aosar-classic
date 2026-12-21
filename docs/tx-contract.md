@@ -4,10 +4,11 @@ English | [简体中文](tx-contract.zh-CN.md) |
 [Architecture](architecture.md) | [Roadmap](roadmap.md)
 
 The serial host uses one controller, one HTH, one mailbox and static 1:1
-[routes](../config/README.md). The AUTOSAR CP R26-11 subset uses 11-bit IDs
-with 1–8 bytes for Classical CAN or 1–64 for CAN FD. The resolved CAN ID
-selects the format even for short payloads. The driver [pads FD frames][fd]
-with zeros to the next legal wire length when needed.
+[routes](../config/README.md). The AUTOSAR CP R26-11 subset supports both
+11-bit and 29-bit IDs for Classical CAN (1–8 bytes) and CAN FD
+(1–64 bytes). The resolved CAN ID selects the format even for short
+payloads. The driver [pads FD frames][fd] with zeros to the next legal
+wire length when needed.
 
 [Com](../bsw/communication/Com/src/Com_Tx.c) submits frames through PduR,
 LSduR and CanIf to the host driver. The
@@ -215,7 +216,9 @@ B was sent.
 - **[TX-04](../tests/integration/test_host_can_tx.c)** —
   Use [different handles](../tests/integration/test_pdur_can_tx.c) across
   layers. Check HTH, CAN ID, length and bytes at the driver.
-  Excess length never reaches the mailbox.
+  Preserve IDE even for small IDs and check the largest 29-bit ID in
+  both formats. Reject reserved bit 29, oversized standard IDs and
+  excessive lengths before loading the mailbox.
 - **[TX-05](../tests/integration/test_pdur_can_tx.c)** —
   Change a signal after acceptance. The mailbox retains the
   original bytes. Completing the frame confirms the correct Com I-PDU once.

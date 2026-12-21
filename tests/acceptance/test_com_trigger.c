@@ -1321,6 +1321,41 @@ static void test_metadata_format(void)
     complete(0x421u, 3u);
 }
 
+/* TRG-16. A temporary extended Classical CAN address overrides the
+ * committed extended FD address for exactly one Command transmission. */
+static void test_extended_metadata(void)
+{
+    const PduIdType routeId = PduRConf_PduRSrcPdu_Command;
+    const uint8 persistent[] = { 0x34u, 0x12u, 0xDAu, 0xD8u };
+    uint8 temporary[] = { 0x12u, 0x34u, 0xDAu, 0x98u };
+    const uint16 value = 0xABCu;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignalWithMetaData(ComConf_ComSignal_CommandValue, &value,
+                                         persistent));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_TriggerIPDUSendWithMetaData(command, temporary));
+    temporary[3] = 0u;
+    attempt(routeId, 3u, E_OK);
+    complete(0x98DA3412u, 3u);
+    trigger(command);
+    attempt(routeId, 3u, E_OK);
+    complete(0xD8DA1234u, 3u);
+    TEST_ASSERT_EQUAL_HEX8(0xABu, frame.Data[1]);
+#if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
+    /* Simulated success still requires a legal ID. Bit 29 is reserved. */
+    set_mode(CANIF_TX_OFFLINE_ACTIVE);
+    trigger(command);
+    attempt(routeId, 3u, E_OK);
+    TEST_ASSERT_EQUAL_UINT(3u, successes);
+    temporary[3] = 0xF8u;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_TriggerIPDUSendWithMetaData(command, temporary));
+    attempt(routeId, 3u, E_NOT_OK);
+    TEST_ASSERT_EQUAL_UINT(3u, successes);
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+#endif /* (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
+}
+
 /* META-05 through META-08. In NONE neither an ID change nor a PENDING
  * write queues a frame. All three signals share the committed selection. */
 static void test_persistent_command(void)
@@ -1736,6 +1771,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_dynamic_length);
 #if (COM_META_DATA_SUPPORT) == STD_ON
     RUN_TEST(test_metadata_access);
+    RUN_TEST(test_extended_metadata);
     RUN_TEST(test_persistent_command);
     RUN_TEST(test_persistent_repetitions);
     RUN_TEST(test_persistent_retry);

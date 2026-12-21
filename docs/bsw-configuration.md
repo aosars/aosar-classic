@@ -279,7 +279,9 @@ routes need no new parameters. [`ComMetaDataSupport`][cretry] defaults to off.
 CanIf switches. Each selected route carries one four-byte `CAN_ID_32` in
 [platform byte order][pdu-info]. Command uses the full ID (default `0x421`).
 FdStream keeps the FD flag and upper bits with mask `0xFFFFFF00` (default
-`0x423`). Host Tx supports standard IDs only.
+`0x423`). The host HTH accepts standard and extended IDs. The mask can
+fix IDE and FD independently. Validate the resolved default and each
+transmission against the selected ID width and payload limit.
 
 [pdu-info]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CommunicationStackTypes.pdf#page=16
 
@@ -448,7 +450,7 @@ Only Extended, Mixed or metadata-bearing Rx N-PDUs may span channels
 ([00248][share]). The FC frame handle and addressing information must
 identify exactly one N-SDU ([00094][fc]).
 Keep the standard/extended ID choice independent of Classical CAN/FD.
-Normal Fixed and Mixed 29 need 29-bit Tx beyond current host support.
+Normal Fixed and Mixed 29 require extended IDs.
 
 For generic connections, size `TpAddressLength` from the [ECUC items][items]
 in the configured [order][order]. Match item types, order and widths at

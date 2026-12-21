@@ -137,6 +137,33 @@ static void test_offline_precedes_id_resolution(void)
 }
 
 #if (CANIF_META_DATA_SUPPORT) == STD_ON
+/* A second request with the same arbitration ID and a different FD flag
+ * cannot overwrite the pending frame or change its callback handle. */
+static void test_extended_command(void)
+{
+    uint8 bytes[] = { 0x71u, 0x82u, 0x93u };
+    uint8 item[] = { 0xFFu, 0xFFu, 0xFFu, 0x9Fu };
+    const PduInfoType pdu = { bytes, item, sizeof(bytes) };
+    Aosar_HostCanFrameType frame;
+
+    TEST_ASSERT_EQUAL_UINT8(E_OK, PduR_ComTransmit(command, &pdu));
+    item[3] = 0xDFu;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, PduR_ComTransmit(command, &pdu));
+    TEST_ASSERT_EQUAL_UINT(0u, confirmations);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_HEX32(0x9FFFFFFFu, frame.CanId);
+    TEST_ASSERT_EQUAL_UINT16(can_command, frame.SwPduHandle);
+    TEST_ASSERT_EQUAL_UINT16(ComConf_ComIPdu_Command, confirmed);
+    TEST_ASSERT_EQUAL_UINT(1u, confirmations);
+
+    TEST_ASSERT_EQUAL_UINT8(E_OK, PduR_ComTransmit(command, &pdu));
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_HEX32(0xDFFFFFFFu, frame.CanId);
+    TEST_ASSERT_EQUAL_UINT8(3u, frame.Length);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(bytes, frame.Data, sizeof(bytes));
+    TEST_ASSERT_EQUAL_UINT(2u, confirmations);
+}
+
 /* Command has a three-byte limit. Nine bytes exceed the Classical CAN
  * limit but fit FD. An unsupported ID must not hide either diagnostic. */
 static void test_length_errors_with_unsupported_id(void)
@@ -149,7 +176,7 @@ static void test_length_errors_with_unsupported_id(void)
     expect_command_error(&pdu, CANIF_E_TXPDU_LENGTH_EXCEEDED);
     pdu.SduLength = 65u;
     expect_command_error(&pdu, CANIF_E_DATA_LENGTH_MISMATCH);
-    item[3] = 0x80u; /* Extended Classical CAN is also unsupported here. */
+    item[3] = 0xA0u; /* Reserved bit 29 remains invalid with IDE set. */
     pdu.SduLength = 0u;
     expect_command_error(&pdu, CANIF_E_DATA_LENGTH_MISMATCH);
 
@@ -426,6 +453,7 @@ int main(int argc, char **argv)
 #endif /* (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
     RUN_TEST(test_offline_precedes_id_resolution);
 #if (CANIF_META_DATA_SUPPORT) == STD_ON
+    RUN_TEST(test_extended_command);
     RUN_TEST(test_length_errors_with_unsupported_id);
 #endif /* (CANIF_META_DATA_SUPPORT) == STD_ON */
     RUN_TEST(test_completion_releases_handle_before_callback);

@@ -11,6 +11,9 @@
 #endif /* defined(TEST_HOST_THREE) */
 #include "CanIf_Cfg.h"
 #include "CanIf_RxConfig.h"
+#ifdef TEST_HOST_THREE
+#include "CanIf_TxConfig.h"
+#endif /* defined(TEST_HOST_THREE) */
 #include "Can_GeneralTypes.h"
 #include "Com.h"
 #include "Com_Cfg.h"
@@ -393,6 +396,42 @@ static void test_battery_reception(void)
 }
 #endif /* defined(TEST_HOST_THREE) */
 
+#ifdef TEST_HOST_THREE
+/* Fixed bits must admit a legal frame. When IDE and FD are supplied by
+ * metadata, a high arbitration bit and a full FD payload can coexist. */
+static void test_tx_identifier_layout(void)
+{
+    CanIf_TxPduConfigType frame = { .Hth = CANIF_HTH,
+                                    .CanId = AOSAR_CAN_EXTENDED_FLAG |
+                                             AOSAR_CAN_EXTENDED_ID_MAX,
+                                    .Length = 8u };
+    TEST_ASSERT_TRUE(CanIf_IsValidTxPdu(&frame));
+    frame.Length = 9u;
+    TEST_ASSERT_FALSE(CanIf_IsValidTxPdu(&frame));
+    frame.CanId |= AOSAR_CAN_FD_FLAG;
+    frame.Length = 64u;
+    TEST_ASSERT_TRUE(CanIf_IsValidTxPdu(&frame));
+    frame.CanId |= 0x20000000u;
+    TEST_ASSERT_FALSE(CanIf_IsValidTxPdu(&frame));
+    frame.CanId = AOSAR_CAN_FD_FLAG | 0x800u;
+    TEST_ASSERT_FALSE(CanIf_IsValidTxPdu(&frame));
+#if (CANIF_META_DATA_SUPPORT) == STD_ON
+    frame.UseCanId32 = TRUE;
+    frame.CanId = 0x18DA0000u;
+    frame.CanIdMask = 0x3FFF0000u;
+    TEST_ASSERT_TRUE(CanIf_IsValidTxPdu(&frame));
+    const uint8 item[] = { 0x12u, 0x34u, 0u, 0xC0u };
+    TEST_ASSERT_EQUAL_HEX32(0xD8DA3412u, CanIf_ResolveTxId(&frame, item));
+    frame.CanIdMask |= AOSAR_CAN_EXTENDED_FLAG;
+    TEST_ASSERT_FALSE(CanIf_IsValidTxPdu(&frame));
+    frame.CanId |= AOSAR_CAN_EXTENDED_FLAG;
+    TEST_ASSERT_TRUE(CanIf_IsValidTxPdu(&frame));
+    frame.CanIdMask |= AOSAR_CAN_FD_FLAG;
+    TEST_ASSERT_FALSE(CanIf_IsValidTxPdu(&frame));
+#endif /* (CANIF_META_DATA_SUPPORT) == STD_ON */
+}
+#endif /* defined(TEST_HOST_THREE) */
+
 #if defined(TEST_HOST_THREE) && ((COM_META_DATA_SUPPORT) == STD_ON)
 /* TP uses SDU addressing. Reuse the FD layouts without passing their frame
  * IDs or pull hooks into the transport path. Each attempt has a fresh budget. */
@@ -513,6 +552,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_battery_reception);
     RUN_TEST(test_fd_reception);
     RUN_TEST(test_extended_filters);
+    RUN_TEST(test_tx_identifier_layout);
 #if (COM_META_DATA_SUPPORT) == STD_ON
     RUN_TEST(test_tp_frame_bindings);
     RUN_TEST(test_metadata_config);

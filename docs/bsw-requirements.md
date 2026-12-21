@@ -8,8 +8,9 @@ English | [简体中文](bsw-requirements.zh-CN.md) | [Roadmap](roadmap.md)
 Coverage is partial. The [receive](rx-contract.md) and
 [transmit](tx-contract.md) contracts cover serial execution with the
 `host` and `host-three` pre-compile tables. Both use one controller, receive
-Classical CAN and send Classical CAN and CAN FD with standard IDs.
-`host-three` also receives CAN FD and extended IDs.
+Classical CAN and send Classical CAN and CAN FD with standard IDs by
+default. `host-three` also receives CAN FD and tests extended IDs in both
+directions.
 The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
@@ -300,7 +301,7 @@ The [host][host] requests and queries controller modes through CanIf.
 I08 and I17 forward [`CanIf_ControllerBusOff`][bus] and
 [`CanIf_ControllerModeIndication`][mode] to CanSM separately.
 I07 fails each pending write once on stop. I11 supports confirmation polling
-and full or masked Tx IDs from metadata, limited to standard identifiers.
+and full or masked Tx IDs from metadata for standard and extended frames.
 The host verifies [automatic recovery](cansm.md).
 
 ## Det

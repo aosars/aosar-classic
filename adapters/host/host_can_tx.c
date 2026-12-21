@@ -194,6 +194,17 @@ static void Can_ReportWriteError(uint8 error)
 #endif /* (CAN_DEV_ERROR_DETECT) == STD_ON */
 
 #if (CANIF_TX_PDU_COUNT) > 0u
+/* Direct driver callers bypass CanIf. Reject bit 29 in both formats and
+ * bits 11 through 28 when IDE is clear. */
+static boolean Can_IsValidId(Can_IdType id)
+{
+    const Can_IdType allowed =
+        ((id & AOSAR_CAN_EXTENDED_FLAG) != 0u)
+            ? (AOSAR_CAN_EXTENDED_FLAG | AOSAR_CAN_EXTENDED_ID_MAX)
+            : AOSAR_CAN_STANDARD_ID_MAX;
+    return (id & ~(allowed | AOSAR_CAN_FD_FLAG)) == 0u;
+}
+
 /**
  * @brief Check the offered or pulled length before narrowing to a DLC input.
  * @param[in] id Resolved identifier including the CAN FD flag.
@@ -333,9 +344,7 @@ Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo)
         /* Retain E_NOT_OK when development reports are disabled. */
 #endif /* (CAN_DEV_ERROR_DETECT) == STD_ON */
     } else if (Can_CheckLength(PduInfo->id, PduInfo->length) &&
-               (Can_Mode == CAN_CS_STARTED) &&
-               ((PduInfo->id & ~AOSAR_CAN_FD_FLAG) <=
-                AOSAR_CAN_STANDARD_ID_MAX)) {
+               (Can_Mode == CAN_CS_STARTED) && Can_IsValidId(PduInfo->id)) {
         result = Can_LoadMailbox(PduInfo);
     } else {
         /* Invalid length, stopped controller or unsupported host ID. */
