@@ -206,6 +206,34 @@ typedef struct
  */
 extern CanTp_RuntimeType CanTp_Runtime;
 
+#if ((CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON) && \
+    defined(CANTP_SECURITY_EVENT_REFS)
+/** @brief Protocol decisions, independent of Det codes and IdsM IDs.
+ * @see SWS_CanTp_00371, ECUC_CanTp_00319
+ */
+typedef enum
+{
+    CANTP_SEV_WFT_OVRN,      /**< Local WAIT limit reached. */
+    CANTP_SEV_TIMEOUT_A,     /**< N_Ar expired. */
+    CANTP_SEV_TIMEOUT_CR,    /**< N_Cr expired. */
+    CANTP_SEV_WRONG_SN,      /**< Unexpected CF sequence number. */
+    CANTP_SEV_NO_BUFFER,     /**< Peer sent OVFLW. */
+    CANTP_SEV_INVALID_FS,    /**< Reserved flow status received. */
+    CANTP_SEV_TIMEOUT_BS,    /**< N_Bs expired. */
+    CANTP_SEV_UNEXP_PDU,     /**< New SF or FF during segmented Rx. */
+    CANTP_SEV_PADDING,       /**< Short SF or final CF. */
+    CANTP_SEV_INVALID_TATYPE /**< Functional multi-frame Rx. */
+} CanTp_SecurityEventType;
+
+/**
+ * @brief Report one configured occurrence synchronously without context.
+ * @param[in] event CanTp decision captured before releasing the session.
+ * Unbound events leave IdsM untouched.
+ * @see SWS_CanTp_00372, SWS_BSW_00258, SWS_IdsM_91038
+ */
+void CanTp_ReportSecurityEvent(CanTp_SecurityEventType event);
+#endif /* Enabled security event references */
+
 #if defined(AOSAR_CANTP_TABLES) && ((PDUR_TP_TX_ROUTE_COUNT) > 0)
 /**
  * @brief Service a due segment, retry a busy copy or expire a Tx deadline.

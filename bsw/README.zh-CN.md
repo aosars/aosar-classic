@@ -61,6 +61,7 @@
 | 建议级 | R2.3、R2.5、D4.8、D4.9 | 核查导出名称、使用方和宏 |
 | 建议级 | R11.5、R17.11、D4.5 | 核查字节访问、终止行为和命名 |
 | 建议级 | D1.2、R20.5 | 核查编译器扩展和主机段标记 |
+| 建议级 | R20.10 | 用 ECU 头文件核对 CanTp 事件短名 |
 
 各例外处保留[源码说明][general-misra]。在模块记录中关联条目、位置、构建、
 风险、缓解措施、未采用的替代方案和验证证据。正式偏差另关联决定编号、
@@ -68,11 +69,19 @@
 
 两项要求级均未在此登记批准。Dem 注记给出行为依据，仍须履行审批。
 若排除主机，需记录范围并单独评审目标终止机制。若纳入，需整改 R21.8 或取得批准。
-R8.7 和 [R15.5 项目策略][exits] 不计入这 13 项待核条目。
+R8.7 和 [R15.5 项目策略][exits] 不计入这 14 项待核条目。
 
 [process]: https://misra.org.uk/app/uploads/2021/06/MISRA-Compliance-2020.pdf#page=20
 [general-misra]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=35
 [exits]: ../docs/c-coding-standard.zh-CN.md#状态与错误
+
+### CanTp 事件绑定（MISRA C:2025 R20.10）
+
+仅在 [CanTp.c](communication/CanTp/src/CanTp.c) 的 `CANTP_BIND_EVENT`
+使用 `##`。直接传数值会让无关枚举或事件表编号选错事件。拼接标识符可固定两端前缀，
+无需引入生成器。局部变量声明可拒绝任一短名上的算术运算。合法短名的拼接结果与顺序无关。
+预处理器、ECU 名称或 IdsM 头文件变更时重跑
+[SEV-02～04](../docs/cantp-security-events.zh-CN.md#验收契约)。
 
 ### 内存映射偏差（MISRA C:2025 R8.9、R20.1）
 

@@ -31,8 +31,40 @@
 #include "host_det.h"
 #include "tp_frames.h"
 #include "unity.h"
+#if defined(TEST_SEV_ALL) || defined(TEST_SEV_SN) || defined(TEST_SEV_EMPTY)
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) != STD_ON
+#error Missing CanTp security event test configuration
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING */
+#endif /* Enabled test profiles */
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+#include "IdsM.h"
+#endif /* Enabled recorder */
+#if defined(TEST_SEV_ALL)
+#include "CanTp_Internal.h"
+#endif /* TEST_SEV_ALL */
 
 #include <string.h>
+
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+/* The serial peer resets both fields before each test.
+ * Count separately so an omitted report cannot masquerade as ID zero. */
+static uint32 reports;
+static IdsM_SecurityEventIdType last_event;
+
+void IdsM_ReportSecurityEvent(IdsM_SecurityEventIdType securityEventId,
+                              const uint8 *contextData, uint16 contextDataSize,
+                              uint16 contextDataVersion, uint16 count,
+                              const IdsM_TimestampDataType *timestamp)
+{
+    TEST_ASSERT_NULL(contextData);
+    TEST_ASSERT_EQUAL_UINT16(0u, contextDataSize);
+    TEST_ASSERT_EQUAL_UINT16(1u, contextDataVersion);
+    TEST_ASSERT_EQUAL_UINT16(1u, count);
+    TEST_ASSERT_NULL(timestamp);
+    ++reports;
+    last_event = securityEventId;
+}
+#endif /* Enabled recorder */
 
 /* Distinguish local N-SDU IDs, callback IDs, frame slots and CanIf IDs.
  * Frame zero is FD. The first TP source and callback slot are Classical. */
@@ -310,6 +342,10 @@ void Com_TpRxIndication(PduIdType id, Std_ReturnType result)
 
 void setUp(void)
 {
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+    reports = 0u;
+    last_event = 0u;
+#endif /* Enabled recorder */
     const Peer ready = { .Capacity = 64u };
     peer = ready;
     host_det_clear();
@@ -739,6 +775,22 @@ static void test_rx_deadlines(void)
     TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
 }
 
+/* SEV-01/03. Each dropped or swapped sequence terminates a distinct
+ * session. Only a bound WRONG_SN may reach the recorder. */
+static void check_sequence_error(uint32 index, uint8 error)
+{
+    check_report(index, 0x42u, error);
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+#if defined(TEST_SEV_EMPTY)
+    TEST_ASSERT_EQUAL_UINT32(0u, reports);
+#else
+    TEST_ASSERT_EQUAL_UINT32(1u, reports);
+    TEST_ASSERT_EQUAL_UINT16(IdsMConf_IdsMEvent_Sequence, last_event);
+#endif /* TEST_SEV_EMPTY */
+    reports = 0u;
+#endif /* Enabled recorder */
+}
+
 static void test_wrong_cf(void)
 {
     segmented();
@@ -746,7 +798,7 @@ static void test_wrong_cf(void)
     first(14u);
     complete_fc(0x30u);
     receive(0x321u, cf, 8u);
-    check_report(0u, 0x42u, CANTP_E_DROPPED_CONSECUTIVE_FRAMES_DETECTED);
+    check_sequence_error(0u, CANTP_E_DROPPED_CONSECUTIVE_FRAMES_DETECTED);
     TEST_ASSERT_EQUAL_UINT32(6u, peer.Copied);
     first(14u);
     complete_fc(0x30u);
@@ -754,7 +806,7 @@ static void test_wrong_cf(void)
     receive(0x321u, cf, 8u);
     complete_fc(0x30u);
     receive(0x321u, cf, 8u);
-    check_report(2u, 0x42u, CANTP_E_SWAPPED_CONSECUTIVE_FRAMES_RECEIVED);
+    check_sequence_error(2u, CANTP_E_SWAPPED_CONSECUTIVE_FRAMES_RECEIVED);
     TEST_ASSERT_EQUAL_UINT32(13u, peer.Copied);
     first(8u);
     complete_fc(0x30u);
@@ -762,6 +814,10 @@ static void test_wrong_cf(void)
     check_report(4u, 0x42u, CANTP_E_PADDING);
     TEST_ASSERT_EQUAL_UINT32(3u, peer.Indications);
     TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+    /* This padding failure also reports E_COM. It is not a wrong SN. */
+    TEST_ASSERT_EQUAL_UINT32(0u, reports);
+#endif /* Enabled recorder */
     /* A short unpadded CF2 arriving before the full CF1 still has
      * a readable SN and must abort immediately. */
     uint8 ff[8] = { 0x56u, 0x10u, 12u, 1u, 2u, 3u, 4u, 5u };
@@ -770,7 +826,7 @@ static void test_wrong_cf(void)
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
     uint8 last[3] = { 0x56u, 0x22u, 12u };
     receive(FD_ID, last, 3u);
-    check_report(6u, 0x42u, CANTP_E_DROPPED_CONSECUTIVE_FRAMES_DETECTED);
+    check_sequence_error(6u, CANTP_E_DROPPED_CONSECUTIVE_FRAMES_DETECTED);
     TEST_ASSERT_EQUAL_UINT32(4u, peer.Indications);
     TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
 }
@@ -1656,6 +1712,66 @@ static void complete_fd_cts(void)
     TEST_ASSERT_EQUAL_UINT8(0x30u, frame.Data[1]);
 }
 
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+/* SEV-03. Withhold CF on both buses. An SN-only binding must stay
+ * silent even though Det reports both timeout and abort. */
+static void test_timeout_selection(void)
+{
+    segmented();
+    uint8 ff[12] = { 0x56u, 0x10u, 19u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u };
+    for (uint32 bus = 0u; bus < 2u; ++bus) {
+        reports = 0u;
+        host_det_clear();
+        if (bus == 0u) {
+            first(14u);
+            complete_fc(0x30u);
+        } else {
+            receive(FD_ID | 0x3412u, ff, sizeof(ff));
+            complete_fd_cts();
+        }
+        ticks(2u);
+        TEST_ASSERT_EQUAL_UINT32(0u, reports);
+        ticks(1u);
+        check_report(0u, 0x06u, CANTP_E_CANTPNCR_TIMEOUT_OCCURRED);
+        check_report(1u, 0x06u, CANTP_E_RX_COM);
+        TEST_ASSERT_EQUAL_UINT32(bus + 1u, peer.Indications);
+        TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
+#if defined(TEST_SEV_ALL)
+        TEST_ASSERT_EQUAL_UINT32(1u, reports);
+        TEST_ASSERT_EQUAL_UINT16(IdsMConf_IdsMEvent_Cr, last_event);
+#else
+        TEST_ASSERT_EQUAL_UINT32(0u, reports);
+#endif /* TEST_SEV_ALL */
+    }
+}
+#endif /* Enabled recorder */
+
+#if defined(TEST_SEV_ALL)
+/* SEV-04 checks the reporting boundary directly. Protocol triggers
+ * have separate acceptance cases and need not share Det codes. */
+static void check_binding(CanTp_SecurityEventType event, uint16 expected)
+{
+    reports = 0u;
+    CanTp_ReportSecurityEvent(event);
+    TEST_ASSERT_EQUAL_UINT32(1u, reports);
+    TEST_ASSERT_EQUAL_UINT16(expected, last_event);
+}
+
+static void test_event_bindings(void)
+{
+    check_binding(CANTP_SEV_WFT_OVRN, IdsMConf_IdsMEvent_Wait);
+    check_binding(CANTP_SEV_TIMEOUT_A, IdsMConf_IdsMEvent_Ar);
+    check_binding(CANTP_SEV_TIMEOUT_CR, IdsMConf_IdsMEvent_Cr);
+    check_binding(CANTP_SEV_WRONG_SN, IdsMConf_IdsMEvent_Sequence);
+    check_binding(CANTP_SEV_NO_BUFFER, IdsMConf_IdsMEvent_Overflow);
+    check_binding(CANTP_SEV_INVALID_FS, IdsMConf_IdsMEvent_Status);
+    check_binding(CANTP_SEV_TIMEOUT_BS, IdsMConf_IdsMEvent_Bs);
+    check_binding(CANTP_SEV_UNEXP_PDU, IdsMConf_IdsMEvent_Unexpected);
+    check_binding(CANTP_SEV_PADDING, IdsMConf_IdsMEvent_Padding);
+    check_binding(CANTP_SEV_INVALID_TATYPE, IdsMConf_IdsMEvent_Functional);
+}
+#endif /* TEST_SEV_ALL */
+
 /* The Classical sender expires first in dispatch order. Its N_Bs hook
  * delivers the FD event after both timers have reached zero. */
 static Std_ReturnType deliver_rx_at_expiry(uint16 module, uint8 instance,
@@ -2203,6 +2319,12 @@ int main(int argc, char **argv)
     RUN_TEST(test_wait_limit);
     RUN_TEST(test_rx_deadlines);
     RUN_TEST(test_wrong_cf);
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+    RUN_TEST(test_timeout_selection);
+#endif /* Enabled recorder */
+#if defined(TEST_SEV_ALL)
+    RUN_TEST(test_event_bindings);
+#endif /* TEST_SEV_ALL */
     RUN_TEST(test_shared_slot);
     RUN_TEST(test_cancel_at_wait);
     RUN_TEST(test_shared_capacity);

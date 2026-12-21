@@ -99,9 +99,9 @@ and controlled peers. Large Data Path and TP gateways remain separate.
 PTX-01–18 cover the optional [CanTp queue](cantp-pending-tx.md)
 on Classical CAN and CAN FD with controlled peers and Com loopback.
 
-Next, bind optional [CanTp security events](cantp-security-events.md)
-and verify SEV-01–20 with a host IdsM recorder. Full IdsM processing
-remains separate.
+SEV-01–04 cover optional [CanTp event bindings](cantp-security-events.md)
+and the host IdsM recorder. Next, complete protocol triggers and verify
+SEV-05–20. Full IdsM processing remains separate.
 
 ## Configuration automation
 

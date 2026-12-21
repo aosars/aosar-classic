@@ -184,7 +184,7 @@ with DET checks off. For an aborted timeout the project treats RX_COM
 and TX_COM as runtime errors per the table despite the wording of 00229.
 Report CANTP_E_COM for other protocol aborts (00229). Check diagnostics
 separately from the single terminal callback.
-See the proposed [security events](cantp-security-events.md) for the
+See [security events](cantp-security-events.md) for the
 independent IdsM reporting rules.
 
 ## Acceptance contract

@@ -78,8 +78,9 @@ Large Data Path 和 TP 网关另行推进。
 PTX-01～18 通过可控替身和 Com 回环验证经典 CAN 与 CAN FD 上的
 可选 [CanTp 待发送队列](cantp-pending-tx.zh-CN.md)。
 
-下一步接入可选的 [CanTp 安全事件](cantp-security-events.zh-CN.md)，
-用主机 IdsM 记录器验证 SEV-01～20。完整 IdsM 处理另行推进。
+SEV-01～04 覆盖 [CanTp 安全事件](cantp-security-events.zh-CN.md)的可选绑定
+和主机 IdsM 记录器。下一步补齐协议触发条件，验证 SEV-05～20。
+完整 IdsM 处理另行推进。
 
 ## 配置自动化
 

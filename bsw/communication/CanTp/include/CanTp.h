@@ -82,6 +82,13 @@
 #define CANTP_PENDING_TX_NSDU_SUPPORT STD_OFF
 #endif /* !defined(CANTP_PENDING_TX_NSDU_SUPPORT) */
 
+/** @brief Import configured IdsM events only when enabled by the ECU.
+ * @see ECUC_CanTp_00318, SWS_BSW_00250
+ */
+#ifndef CANTP_ENABLE_SECURITY_EVENT_REPORTING
+#define CANTP_ENABLE_SECURITY_EVENT_REPORTING STD_OFF
+#endif /* !defined(CANTP_ENABLE_SECURITY_EVENT_REPORTING) */
+
 /** @name Optional pre-compile parameter services
  * @see ECUC_CanTp_00299, ECUC_CanTp_00300
  * @{ */
