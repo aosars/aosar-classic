@@ -28,7 +28,6 @@
 /** @name Receive and flow control service IDs
  * @see SWS_CanTp_00214, SWS_CanTp_00257, SWS_CanTp_00213, SWS_CanTp_00215
  * @{ */
-#define CANTP_SID_RX 0x42u
 #if (PDUR_TP_RX_ROUTE_COUNT) > 0
 /* FC status nibbles. Overflow never owns an upper session. */
 #define CANTP_CTS  0u
@@ -563,12 +562,15 @@ void CanTp_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
             CANTP_SID_RX, CANTP_E_PARAM_POINTER)) {
         return;
     }
-#if (PDUR_TP_RX_ROUTE_COUNT) > 0
     const uint32 size = PduInfoPtr->SduLength;
     if ((size == 0u) || (size > frame->Length) || (size > 64u) ||
         (size != CanTp_WireBytes(size))) {
         return;
     }
+#if (PDUR_TP_TX_ROUTE_COUNT) > 0
+    CanTp_ReceiveFlow(RxPduId, PduInfoPtr);
+#endif /* (PDUR_TP_TX_ROUTE_COUNT) > 0 */
+#if (PDUR_TP_RX_ROUTE_COUNT) > 0
     for (uint32 i = 0u; i < cfg->Rx.Count; ++i) {
         const CanTp_ConnectionType *link = &cfg->Rx.Items[i].Link;
         uint8 items[5];
@@ -586,7 +588,7 @@ void CanTp_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
             } else if (pci < 0x30u) {
                 CanTp_Consecutive(&cfg->Rx.Items[i], PduInfoPtr, offset);
             } else {
-                /* No segmented sender is waiting for FC. */
+                /* FC belongs to the reverse data direction. */
             }
             break;
         }

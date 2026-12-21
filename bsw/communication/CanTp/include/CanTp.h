@@ -134,7 +134,7 @@ void CanTp_Shutdown(void);
  * request. CopyTxData supplies the payload. Generic routes require a
  * readable MetaDataPtr for the configured tuple (1, 2, 4 or 5 bytes).
  * @note Synchronous request, reentrant only for different TxPduIds.
- * The current binding rejects payloads that require segmentation.
+ * Physical segmented transfers require a reverse flow control route.
  * @retval E_OK Request accepted. Completion can be synchronous.
  * @retval E_NOT_OK Rejected without taking ownership.
  * @see SWS_CanTp_00212
@@ -203,6 +203,9 @@ Std_ReturnType CanTp_ReadParameter(PduIdType id, TPParameterType parameter,
  * borrowed from LSduR until return, including address bytes, PCI and
  * padding. Dynamic CAN IDs require four readable CAN_ID_32 metadata bytes.
  * PduR receives each accepted data segment without PCI or padding.
+ * Ignore unexpected FC. A matching CTS can fetch and submit a CF and
+ * complete Tx inline. WAIT restarts N_Bs. A terminal FC error reports
+ * a runtime diagnostic and confirms Tx failure before return.
  * @note Synchronous, reentrant only for different RxPduIds. Reject invalid
  * handles, pointers or uninitialized use and report development errors.
  * @see SWS_CanTp_00214

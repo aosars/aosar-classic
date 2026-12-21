@@ -5,7 +5,7 @@
 [需求覆盖](bsw-requirements.zh-CN.md#com)
 
 依据 AUTOSAR CP R26-11。Com 经 PduR 与 CanTp 测试替身双向传递 SDU。
-CanTp 帧处理待实现。
+[CanTp](cantp.zh-CN.md) 负责帧处理。
 缓冲式 TP I-PDU 即使只需单帧（SF），也走
 [TP 回调][api]。TP 和 NORMAL 共用 `PduR_ComTransmit`，仅 NORMAL 支持
 [按需取数](com-trigger-transmit.zh-CN.md)。

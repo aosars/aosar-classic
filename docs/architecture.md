@@ -84,8 +84,8 @@ For [buffered TP](com-tp.md), Com isolates each receive session from
 published and deferred values. Tx freezes one image per active SDU.
 PduR maps five TP callbacks between Com and [CanTp](cantp.md) without
 storing another SDU. LSduR routes data and flow control frames between
-CanTp and CanIf. CanTp receives SF, FF and CF, sends FC and transmits
-single frames. During normal operation, PduR reports one terminal result
+CanTp and CanIf. CanTp handles SF, FF, CF and FC in both directions.
+During normal operation, PduR reports one terminal result
 per accepted SDU to Com.
 
 ### Network management

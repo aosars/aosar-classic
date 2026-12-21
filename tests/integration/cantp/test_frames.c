@@ -130,8 +130,11 @@ typedef struct
     uint32 Indications; /**< Final reception results. */
     PduIdType TxId;     /**< Com confirmation ID. */
     PduIdType RxId;     /**< Com receive ID. */
-    Std_ReturnType TxResult;  /**< Last Tx status. */
-    Std_ReturnType RxResult;  /**< Last Rx status. */
+    Std_ReturnType TxResult; /**< Last Tx status. */
+    Std_ReturnType RxResult; /**< Last Rx status. */
+    uint32 TotalBytes; /**< Frozen length of the sole active Tx request. */
+    uint8 LatePci; /**< FC injected by the timeout hook, zero for Tx result. */
+    uint32 SuppliedBytes;     /**< Successful bytes since the last Tx result. */
     BufReq_ReturnType Supply; /**< Next CopyTxData result. */
     BufReq_ReturnType Offer;  /**< Next StartOfReception result. */
     BufReq_ReturnType Write;  /**< Next CopyRxData result. */
@@ -169,6 +172,15 @@ void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
     TEST_FAIL_MESSAGE("TP frame escaped to IF");
 }
 
+/* Set the length before PduR can ask for the first segment inline.
+ * Rejected duplicates bypass this helper and keep the original cursor. */
+static void submit(PduIdType id, const PduInfoType *request)
+{
+    peer.TotalBytes = request->SduLength;
+    peer.SuppliedBytes = 0u;
+    TEST_ASSERT_EQUAL(E_OK, PduR_ComTransmit(id, request));
+}
+
 BufReq_ReturnType Com_CopyTxData(PduIdType id, const PduInfoType *info,
                                  const RetryInfoType *retry,
                                  PduLengthType *availableDataPtr)
@@ -177,15 +189,21 @@ BufReq_ReturnType Com_CopyTxData(PduIdType id, const PduInfoType *info,
     TEST_ASSERT_NULL(info->MetaDataPtr);
     ++peer.Copies;
     if (peer.Supply == BUFREQ_OK) {
+        TEST_ASSERT_TRUE(info->SduLength <=
+                         (peer.TotalBytes - peer.SuppliedBytes));
         for (uint32 i = 0u; i < info->SduLength; ++i) {
-            info->SduDataPtr[i] = (uint8)(i + id);
+            info->SduDataPtr[i] = (uint8)(peer.SuppliedBytes + i + id);
         }
-        *availableDataPtr = 0u;
+        peer.SuppliedBytes += info->SduLength;
+        *availableDataPtr = peer.TotalBytes - peer.SuppliedBytes;
     }
     return peer.Supply;
 }
 void Com_TpTxConfirmation(PduIdType id, Std_ReturnType result)
 {
+    if (result == E_OK) {
+        TEST_ASSERT_EQUAL_UINT32(peer.TotalBytes, peer.SuppliedBytes);
+    }
     ++peer.Confirmations;
     peer.TxId = id;
     peer.TxResult = result;
@@ -193,7 +211,7 @@ void Com_TpTxConfirmation(PduIdType id, Std_ReturnType result)
         peer.Chain = FALSE;
         uint8 address[5] = { 0u };
         const PduInfoType next = { .SduLength = 8u, .MetaDataPtr = address };
-        TEST_ASSERT_EQUAL(E_OK, PduR_ComTransmit(3u, &next));
+        submit(3u, &next);
     }
 }
 BufReq_ReturnType Com_StartOfReception(PduIdType id, const PduInfoType *info,
@@ -298,10 +316,34 @@ static void check_report(uint32 index, uint8 service, uint8 error)
     TEST_ASSERT_EQUAL_UINT8(error, event->error_id);
 }
 
-/* Physical Rx connections use the same two lower slots as SF Tx.
+/* Both directions share the two lower slots for data and FC.
  * One tick is 1 ms. Allow two ticks each for N_Br and N_Ar. */
 static void segmented(void)
 {
+    static const CanTp_TxNSduType outputs[2] = {
+        { .Link = { .Id = 3u,
+                    .CallbackId = 1u,
+                    .Length = 128u,
+                    .FcSlot = 2u,
+                    .DataFrame = 1u,
+                    .Padding = TRUE },
+          .NasUs = 2000u,
+          .NbsUs = 4000u,
+          .PeerNcrUs = 10000u,
+          .NcsUs = 3000u,
+          .Tc = TRUE },
+        { .Link = { .Id = 1u,
+                    .Length = 160u,
+                    .Channel = 1u,
+                    .Generic = TRUE,
+                    .Format = CANTP_MIXED29BIT,
+                    .FcSlot = 1u },
+          .NasUs = 2000u,
+          .NbsUs = 4000u,
+          .PeerNcrUs = 10000u,
+          .NcsUs = 3000u,
+          .Tc = TRUE }
+    };
     static const CanTp_RxNSduType inputs[2] = {
         { .Link = { .Id = 3u,
                     .CallbackId = 1u,
@@ -338,7 +380,7 @@ static void segmented(void)
                                           .RxFrames = CANTP_TABLE(frames),
                                           .TxFrames = CANTP_TABLE(frames),
                                           .Rx = CANTP_TABLE(inputs),
-                                          .Tx = CANTP_TABLE(tx) };
+                                          .Tx = CANTP_TABLE(outputs) };
     CanTp_Shutdown();
     CanTp_Init(&cfg);
     peer.Capacity = sizeof(peer.Bytes);
@@ -642,7 +684,7 @@ static void test_shared_slot(void)
     segmented();
     const PduInfoType request = { .SduLength = 2u };
     peer.Supply = BUFREQ_E_BUSY;
-    TEST_ASSERT_EQUAL(E_OK, PduR_ComTransmit(2u, &request));
+    submit(2u, &request);
     first(14u);
     CanTp_MainFunction();
     CanTp_MainFunction();
@@ -691,12 +733,17 @@ static void test_prefixes(void)
           .NcrUs = 3000u,
           .PeerNbsUs = 10000u }
     };
-    /* Rebind the single receiver only while the module is off. */
+    /* Send the reverse test after receiving, using the same connection
+     * key and frame slots. Only rebind while the module is off. */
+    static CanTp_TxNSduType output[1] = {
+        { .NasUs = 2000u, .NbsUs = 4000u, .NcsUs = 3000u, .PeerNcrUs = 10000u }
+    };
     static CanTp_ConfigType cfg = { .ChannelCount = 1u,
                                     .PeriodUs = 1000u,
                                     .FlexibleDataRate = TRUE,
                                     .RxFrames = CANTP_TABLE(frames),
                                     .TxFrames = CANTP_TABLE(frames),
+                                    .Tx = CANTP_TABLE(output),
                                     .Rx = { .Count = 1u } };
     const uint8 prefixes[2] = { 0x34u, 0x56u };
     const uint8 targets[2] = { 0x12u, 0x56u };
@@ -704,19 +751,36 @@ static void test_prefixes(void)
     for (uint32 i = 0u; i < 2u; ++i) {
         CanTp_Shutdown();
         cfg.Rx.Items = &inputs[i];
+        output[0].Link = inputs[i].Link;
         CanTp_Init(&cfg);
         uint8 ff[8] = { prefixes[i], 0x10u, 11u, 1u, 2u, 3u, 4u, 5u };
         receive(0x321u, ff, 8u);
         Aosar_HostCanFrameType frame;
         TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
         TEST_ASSERT_EQUAL_UINT8(4u, frame.Length);
-        const uint8 fc[4] = { targets[i], 0x30u, 255u, separation[i] };
+        uint8 fc[4] = { targets[i], 0x30u, 255u, separation[i] };
         TEST_ASSERT_EQUAL_UINT8_ARRAY(fc, frame.Data, 4u);
         uint8 cf[8] = { prefixes[i], 0x21u, 6u, 7u, 8u, 9u, 10u, 11u };
         receive(0x321u, cf, 8u);
         TEST_ASSERT_EQUAL_UINT32(i + 1u, peer.Indications);
         TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
         TEST_ASSERT_EQUAL_UINT8(11u, peer.Bytes[10]);
+
+        const PduInfoType request = { .SduLength = 11u };
+        submit(2u, &request);
+        TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+        TEST_ASSERT_EQUAL_UINT8(prefixes[i], frame.Data[0]);
+        TEST_ASSERT_EQUAL_UINT8(0x10u, frame.Data[1]);
+        fc[0] = 0x77u;
+        receive(0x321u, fc, 4u);
+        TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+        fc[0] = targets[i];
+        receive(0x321u, fc, 4u);
+        TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+        TEST_ASSERT_EQUAL_UINT8(prefixes[i], frame.Data[0]);
+        TEST_ASSERT_EQUAL_UINT8(0x21u, frame.Data[1]);
+        TEST_ASSERT_EQUAL_UINT32(i + 1u, peer.Confirmations);
+        TEST_ASSERT_EQUAL(E_OK, peer.TxResult);
     }
 }
 
@@ -762,7 +826,7 @@ static void test_shared_capacity(void)
 {
     segmented();
     const PduInfoType request = { .SduLength = 2u };
-    TEST_ASSERT_EQUAL(E_OK, PduR_ComTransmit(2u, &request));
+    submit(2u, &request);
     first(14u);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Writes);
     peer.Write = BUFREQ_E_NOT_OK;
@@ -835,7 +899,7 @@ static void test_queued_overflow(void)
 {
     segmented();
     const PduInfoType request = { .SduLength = 2u };
-    TEST_ASSERT_EQUAL(E_OK, PduR_ComTransmit(2u, &request));
+    submit(2u, &request);
     peer.Offer = BUFREQ_E_OVFL;
     first(129u);
     CanTp_MainFunction();
@@ -848,11 +912,389 @@ static void test_queued_overflow(void)
     check_report(0u, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
 }
 
+/* TP-33 and TP-36. The Com peer starts at byte two for this route.
+ * Confirm the FF before returning so that N_Bs starts at tick zero. */
+static void start_tx(uint8 total)
+{
+    const PduInfoType request = { .SduLength = total };
+    const uint8 expected[8] = { 0x10u, total, 2u, 3u, 4u, 5u, 6u, 7u };
+    Aosar_HostCanFrameType frame;
+    submit(2u, &request);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT32(0x321u, frame.CanId);
+    TEST_ASSERT_EQUAL_UINT8(8u, frame.Length);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, frame.Data, 8u);
+}
+
+static void flow(uint8 pci, uint8 block, uint8 separation)
+{
+    uint8 fc[8] = { pci, block, separation, 0u, 0u, 0u, 0u, 0u };
+    receive(0x321u, fc, 8u);
+}
+
+static void ticks(uint32 count)
+{
+    for (uint32 i = 0u; i < count; ++i) {
+        CanTp_MainFunction();
+    }
+}
+
+/* A WAIT extends only N_Bs. The next CTS changes both BS and STmin.
+ * Include the time already spent waiting since the last CF result. */
+static void test_tx_blocks(void)
+{
+    segmented();
+    start_tx(28u);
+    /* The frame is free but the channel still waits for its first FC. */
+    const PduInfoType duplicate = { .SduLength = 8u };
+    TEST_ASSERT_EQUAL(E_NOT_OK, PduR_ComTransmit(2u, &duplicate));
+    ticks(3u);
+    flow(0x31u, 0u, 0x80u);
+    ticks(3u);
+    flow(0x31u, 0u, 0x80u);
+    ticks(3u);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Copies);
+    flow(0x30u, 1u, 1u);
+    flow(0x32u, 0u, 0u); /* Unexpected before the first CF result. */
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(0x21u, frame.Data[0]);
+    TEST_ASSERT_EQUAL_UINT8(8u, frame.Data[1]);
+    ticks(1u);
+    flow(0x30u, 2u, 3u);
+    ticks(1u);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Copies);
+    ticks(1u);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(0x22u, frame.Data[0]);
+    ticks(2u);
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.Copies);
+    ticks(1u);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(0x23u, frame.Data[0]);
+    ticks(1u);
+    TEST_ASSERT_EQUAL_UINT32(4u, peer.Copies);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Confirmations);
+    flow(0x30u, 0u, 0xF9u);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    const uint8 last[8] = {
+        0x24u, 29u, 0xA5u, 0xA5u, 0xA5u, 0xA5u, 0xA5u, 0xA5u
+    };
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(last, frame.Data, 8u);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Confirmations);
+    TEST_ASSERT_EQUAL(E_OK, peer.TxResult);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+}
+
+/* BS zero and 255 both allow these full and partial final blocks.
+ * No extra FC or upper confirmation is needed at an exact boundary. */
+static void test_tx_lengths(void)
+{
+    segmented();
+    static const uint8 lengths[5] = { 8u, 12u, 13u, 14u, 128u };
+    for (uint32 i = 0u; i < 5u; ++i) {
+        start_tx(lengths[i]);
+        flow(0x30u, i == 2u ? 1u : (i == 4u ? 255u : 0u), 0u);
+        for (uint32 pos = 6u; pos < lengths[i]; pos += 7u) {
+            if (pos > 6u) {
+                ticks(1u);
+            }
+            Aosar_HostCanFrameType frame;
+            TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+            TEST_ASSERT_EQUAL_UINT8(0x20u | (((pos + 1u) / 7u) % 16u),
+                                    frame.Data[0]);
+            for (uint32 j = 0u; j < 7u; ++j) {
+                TEST_ASSERT_EQUAL_UINT8((pos + j) < lengths[i] ? pos + j + 2u
+                                                               : 0xA5u,
+                                        frame.Data[j + 1u]);
+            }
+        }
+        TEST_ASSERT_EQUAL_UINT32(i + 1u, peer.Confirmations);
+        TEST_ASSERT_EQUAL(E_OK, peer.TxResult);
+    }
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+}
+
+/* A reserved STmin remains at 127 ms across CTS changes. Inline
+ * confirmations must not recursively submit the following frame. */
+static void test_tx_separation(void)
+{
+    segmented();
+    start_tx(27u);
+    TEST_ASSERT_EQUAL(E_OK, CanIf_SetPduMode(0u, CANIF_TX_OFFLINE_ACTIVE));
+    flow(0x30u, 2u, 0x80u);
+    ticks(126u);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Copies);
+    ticks(1u);
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.Copies);
+    flow(0x30u, 1u, 0u);
+    ticks(126u);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Confirmations);
+    ticks(1u);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Confirmations);
+    TEST_ASSERT_EQUAL(E_OK, peer.TxResult);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+}
+
+static void test_tx_flow_errors(void)
+{
+    segmented();
+    start_tx(14u);
+    ticks(3u);
+    flow(0x31u, 255u, 127u);
+    ticks(3u);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Confirmations);
+    ticks(1u);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Confirmations);
+    check_report(0u, 0x06u, CANTP_E_CANTPNBS_TIMEOUT_OCCURRED);
+    check_report(1u, 0x06u, CANTP_E_TX_COM);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
+    start_tx(14u);
+    flow(0x32u, 0u, 0u);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Confirmations);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
+    check_report(2u, 0x42u, CANTP_E_FC_OVERFLOW_RECEIVED);
+    check_report(3u, 0x42u, CANTP_E_COM);
+    start_tx(14u);
+    flow(0x33u, 0u, 0u);
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.Confirmations);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
+    check_report(4u, 0x42u, CANTP_E_COM);
+    start_tx(14u);
+    uint8 short_fc[3] = { 0x30u, 0u, 0u };
+    receive(0x321u, short_fc, 3u);
+    check_report(5u, 0x42u, CANTP_E_PADDING);
+    check_report(6u, 0x42u, CANTP_E_COM);
+    TEST_ASSERT_EQUAL_UINT32(4u, peer.Copies);
+    TEST_ASSERT_EQUAL_UINT32(4u, peer.Confirmations);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
+}
+
+/* A rejected CF and a negative CF result each close only one SDU.
+ * A late confirmation cannot turn failure into success. */
+static void test_tx_lower_failure(void)
+{
+    segmented();
+    start_tx(14u);
+    TEST_ASSERT_EQUAL(E_OK, CanIf_SetPduMode(0u, CANIF_TX_OFFLINE));
+    flow(0x30u, 0u, 0u);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Confirmations);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
+    check_report(0u, 0x42u, CANTP_E_COM);
+    TEST_ASSERT_EQUAL(E_OK, CanIf_SetPduMode(0u, CANIF_ONLINE));
+    start_tx(14u);
+    flow(0x30u, 0u, 0u);
+    TEST_ASSERT_TRUE(Aosar_HostCanBusOff(0u));
+    CanTp_TxConfirmation(1u, E_OK);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Confirmations);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
+    check_report(1u, 0x40u, CANTP_E_COM);
+    TEST_ASSERT_EQUAL(E_OK, CanIf_SetControllerMode(0u, CAN_CS_STARTED));
+}
+
+static void test_tx_busy(void)
+{
+    segmented();
+    start_tx(14u);
+    peer.Supply = BUFREQ_E_BUSY;
+    flow(0x30u, 1u, 0u);
+    ticks(1u);
+    peer.Supply = BUFREQ_OK;
+    ticks(1u);
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(0x21u, frame.Data[0]);
+    TEST_ASSERT_EQUAL_UINT8(8u, frame.Data[1]);
+    ticks(1u);
+    TEST_ASSERT_EQUAL_UINT32(4u, peer.Copies);
+    peer.Supply = BUFREQ_E_BUSY;
+    flow(0x30u, 0u, 0u);
+    ticks(2u);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Confirmations);
+    ticks(1u);
+    TEST_ASSERT_EQUAL_UINT32(7u, peer.Copies);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Confirmations);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
+    check_report(0u, 0x06u, CANTP_E_CANTPNCS_TIMEOUT_OCCURRED);
+    check_report(1u, 0x06u, CANTP_E_TX_COM);
+    peer.Supply = BUFREQ_OK;
+    start_tx(14u);
+    peer.Supply = BUFREQ_E_NOT_OK;
+    flow(0x30u, 0u, 0u);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Confirmations);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
+    check_report(2u, 0x42u, CANTP_E_COM);
+}
+
+/* The next CF is eligible at CF1 confirmation for STmin zero.
+ * With a three-tick N_Cs, recovery succeeds at tick two only. */
+static void test_tx_zero_gap(void)
+{
+    segmented();
+    Aosar_HostCanFrameType frame;
+    start_tx(14u);
+    flow(0x30u, 0u, 0u);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    peer.Supply = BUFREQ_E_BUSY;
+    ticks(1u);
+    peer.Supply = BUFREQ_OK;
+    ticks(1u);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(0x22u, frame.Data[0]);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Confirmations);
+    TEST_ASSERT_EQUAL(E_OK, peer.TxResult);
+
+    start_tx(14u);
+    flow(0x30u, 2u, 0u);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    peer.Supply = BUFREQ_E_BUSY;
+    ticks(2u);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Confirmations);
+    peer.Supply = BUFREQ_OK;
+    ticks(1u);
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Confirmations);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
+    check_report(0u, 0x06u, CANTP_E_CANTPNCS_TIMEOUT_OCCURRED);
+    check_report(1u, 0x06u, CANTP_E_TX_COM);
+}
+
+/* Rx runs first after both deadlines have reached zero. Deliver the
+ * late event during the synchronous N_Br report, before Tx dispatch. */
+static Std_ReturnType deliver_at_expiry(uint16 module, uint8 instance,
+                                        uint8 service, uint8 error)
+{
+    (void)instance;
+    if ((module == CANTP_MODULE_ID) && (service == 0x06u) &&
+        (error == CANTP_E_CANTPNBR_TIMEOUT_OCCURRED)) {
+        if (peer.LatePci == 0u) {
+            Aosar_HostCanFrameType frame;
+            TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+            TEST_ASSERT_EQUAL_UINT8(0x21u, frame.Data[0]);
+        } else {
+            flow(peer.LatePci, 0u, 0u);
+        }
+    }
+    return E_OK;
+}
+
+static void test_tx_expiry(void)
+{
+    const uint8 events[3] = { 0x31u, 0x30u, 0u };
+    const Det_HookType hooks[2] = { host_det_config.RuntimeErrorCallouts[0],
+                                    &deliver_at_expiry };
+    const Det_ConfigType cfg = { NULL_PTR, 0u, hooks, 2u };
+    segmented();
+    for (uint32 i = 0u; i < 3u; ++i) {
+        const boolean data = events[i] == 0u;
+        peer.LatePci = events[i];
+        start_tx(13u);
+        if (data) {
+            flow(0x30u, 0u, 0u);
+        } else {
+            ticks(2u);
+        }
+        const uint32 before = peer.Copies;
+        peer.Capacity = 6u;
+        first(14u);
+        Det_Init(&cfg);
+        Det_Start();
+        ticks(2u);
+        Det_Init(&host_det_config);
+        Det_Start();
+        TEST_ASSERT_EQUAL_UINT32(before, peer.Copies);
+        TEST_ASSERT_EQUAL_UINT32(i + 1u, peer.Confirmations);
+        TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
+        check_report(0u, 0x06u, CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
+        check_report(1u, 0x06u,
+                     data ? CANTP_E_CANTPNAS_TIMEOUT_OCCURRED
+                          : CANTP_E_CANTPNBS_TIMEOUT_OCCURRED);
+        check_report(2u, 0x06u, CANTP_E_TX_COM);
+        /* The old data result must leave the slot free for Rx WAIT. */
+        complete_fc(0x31u);
+        TEST_ASSERT_EQUAL(E_OK, CanTp_CancelReceive(3u));
+        TEST_ASSERT_EQUAL_UINT32(3u, host_det_count());
+        TEST_ASSERT_FALSE(host_det_overflowed());
+        host_det_clear();
+    }
+}
+
+/* Local CTS owns the same slot as the outgoing CF. Neither the
+ * cancellation nor the remote grant may release the pending CTS. */
+static void test_tx_shared(void)
+{
+    segmented();
+    start_tx(14u);
+    first(13u);
+    flow(0x30u, 0u, 0u);
+    TEST_ASSERT_EQUAL(E_OK, PduR_ComCancelTransmit(2u));
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Copies);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Confirmations);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
+    complete_fc(0x30u);
+    uint8 last[8] = { 0x21u, 7u, 8u, 9u, 10u, 11u, 12u, 13u };
+    receive(0x321u, last, 8u);
+    TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
+    start_tx(14u);
+    flow(0x30u, 0u, 0u);
+    ticks(2u);
+    check_report(0u, 0x06u, CANTP_E_CANTPNAS_TIMEOUT_OCCURRED);
+    check_report(1u, 0x06u, CANTP_E_TX_COM);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Confirmations);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Confirmations);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
+}
+
+static void test_tx_address(void)
+{
+    segmented();
+#if CPU_BYTE_ORDER == LOW_BYTE_FIRST
+    uint8 tuple[5] = { 0x12u, 0u, 0x34u, 0u, 0x56u };
+#else
+    uint8 tuple[5] = { 0u, 0x12u, 0u, 0x34u, 0x56u };
+#endif /* CPU_BYTE_ORDER == LOW_BYTE_FIRST */
+    const PduInfoType request = { .SduLength = 124u, .MetaDataPtr = tuple };
+    submit(3u, &request);
+    /* Overwrite both address items regardless of platform byte order. */
+    (void)memset(tuple, 0, sizeof(tuple));
+    uint8 fc[4] = { 0x56u, 0x30u, 0u, 1u };
+    receive(FD_ID | 0x1234u, fc, 4u);
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT32(FD_ID | 0x3412u, frame.CanId);
+    TEST_ASSERT_EQUAL_UINT8(0x56u, frame.Data[0]);
+    TEST_ASSERT_EQUAL_UINT8(0x10u, frame.Data[1]);
+    TEST_ASSERT_EQUAL_UINT8(124u, frame.Data[2]);
+    receive(FD_ID | 0x3412u, fc, 4u);
+    fc[0] = 0x57u;
+    receive(FD_ID | 0x1234u, fc, 4u);
+    fc[0] = 0x56u;
+    receive(FD_ID | 0x1234u, fc, 3u);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Copies);
+    receive(FD_ID | 0x1234u, fc, 4u);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(64u, frame.Length);
+    TEST_ASSERT_EQUAL_UINT8(0x21u, frame.Data[1]);
+    ticks(1u);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT32(FD_ID | 0x3412u, frame.CanId);
+    TEST_ASSERT_EQUAL_UINT8(3u, frame.Length);
+    TEST_ASSERT_EQUAL_UINT8(0x56u, frame.Data[0]);
+    TEST_ASSERT_EQUAL_UINT8(0x22u, frame.Data[1]);
+    TEST_ASSERT_EQUAL_UINT8(126u, frame.Data[2]);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Confirmations);
+    TEST_ASSERT_EQUAL(E_OK, peer.TxResult);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+}
+
 static void test_classic(void)
 {
     const PduInfoType request = { .SduLength = 3u };
     Aosar_HostCanFrameType frame;
-    TEST_ASSERT_EQUAL(E_OK, PduR_ComTransmit(2u, &request));
+    submit(2u, &request);
     TEST_ASSERT_EQUAL(E_NOT_OK, PduR_ComTransmit(2u, &request));
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Confirmations);
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
@@ -884,7 +1326,7 @@ static void test_fd(void)
     Aosar_HostCanFrameType frame;
     for (uint32 length = 1u; length <= 61u; ++length) {
         request.SduLength = length;
-        TEST_ASSERT_EQUAL(E_OK, PduR_ComTransmit(3u, &request));
+        submit(3u, &request);
         TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
         TEST_ASSERT_EQUAL_UINT32(FD_ID | 0x3412u, frame.CanId);
         TEST_ASSERT_EQUAL_UINT8(0x56u, frame.Data[0]);
@@ -973,7 +1415,7 @@ static void test_deadlines(void)
     const PduInfoType request = { .SduLength = 7u };
     Aosar_HostCanFrameType frame;
     peer.Supply = BUFREQ_E_BUSY;
-    TEST_ASSERT_EQUAL(E_OK, PduR_ComTransmit(2u, &request));
+    submit(2u, &request);
     CanTp_MainFunction();
     CanTp_MainFunction();
     TEST_ASSERT_EQUAL_UINT32(3u, peer.Copies);
@@ -984,7 +1426,7 @@ static void test_deadlines(void)
     check_report(0u, 0x06u, CANTP_E_CANTPNCS_TIMEOUT_OCCURRED);
     check_report(1u, 0x06u, CANTP_E_TX_COM);
     peer.Supply = BUFREQ_OK;
-    TEST_ASSERT_EQUAL(E_OK, PduR_ComTransmit(2u, &request));
+    submit(2u, &request);
     CanTp_MainFunction();
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Confirmations);
     CanTp_MainFunction();
@@ -994,7 +1436,7 @@ static void test_deadlines(void)
     TEST_ASSERT_EQUAL(E_NOT_OK, PduR_ComTransmit(2u, &request));
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
     TEST_ASSERT_EQUAL_UINT32(2u, peer.Confirmations);
-    TEST_ASSERT_EQUAL(E_OK, PduR_ComTransmit(2u, &request));
+    submit(2u, &request);
     TEST_ASSERT_EQUAL(E_OK, PduR_ComCancelTransmit(2u));
     TEST_ASSERT_EQUAL_UINT32(3u, peer.Confirmations);
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
@@ -1008,7 +1450,7 @@ static void test_callback_tick(void)
     const PduInfoType request = { .SduLength = 1u };
     peer.Chain = TRUE;
     peer.Supply = BUFREQ_E_BUSY;
-    TEST_ASSERT_EQUAL(E_OK, PduR_ComTransmit(2u, &request));
+    submit(2u, &request);
     CanTp_MainFunction();
     CanTp_MainFunction();
     CanTp_MainFunction();
@@ -1028,7 +1470,7 @@ static void test_inline_and_busy(void)
     const PduInfoType request = { .SduLength = 7u, .MetaDataPtr = address };
     Aosar_HostCanFrameType frame;
     peer.Supply = BUFREQ_E_BUSY;
-    TEST_ASSERT_EQUAL(E_OK, PduR_ComTransmit(3u, &request));
+    submit(3u, &request);
     address[4] = 0x67u;
     peer.Supply = BUFREQ_OK;
     CanTp_MainFunction();
@@ -1036,14 +1478,14 @@ static void test_inline_and_busy(void)
     TEST_ASSERT_EQUAL_UINT8(0x45u, frame.Data[0]);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Confirmations);
     TEST_ASSERT_EQUAL(E_OK, CanIf_SetPduMode(0u, CANIF_TX_OFFLINE_ACTIVE));
-    TEST_ASSERT_EQUAL(E_OK, PduR_ComTransmit(2u, &request));
+    submit(2u, &request);
     TEST_ASSERT_EQUAL_UINT32(2u, peer.Confirmations);
     TEST_ASSERT_EQUAL(E_OK, peer.TxResult);
     CanTp_MainFunction();
     CanTp_MainFunction();
     TEST_ASSERT_EQUAL_UINT32(2u, peer.Confirmations);
     TEST_ASSERT_EQUAL(E_OK, CanIf_SetPduMode(0u, CANIF_TX_OFFLINE));
-    TEST_ASSERT_EQUAL(E_OK, PduR_ComTransmit(2u, &request));
+    submit(2u, &request);
     TEST_ASSERT_EQUAL_UINT32(3u, peer.Confirmations);
     TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
 }
@@ -1072,12 +1514,12 @@ static void test_failure(void)
 {
     const PduInfoType request = { .SduLength = 7u };
     peer.Supply = BUFREQ_E_NOT_OK;
-    TEST_ASSERT_EQUAL(E_OK, PduR_ComTransmit(2u, &request));
+    submit(2u, &request);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Confirmations);
     TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
     check_report(0u, 0x49u, CANTP_E_COM);
     peer.Supply = BUFREQ_OK;
-    TEST_ASSERT_EQUAL(E_OK, PduR_ComTransmit(2u, &request));
+    submit(2u, &request);
     TEST_ASSERT_TRUE(Aosar_HostCanBusOff(0u));
     TEST_ASSERT_EQUAL_UINT32(2u, peer.Confirmations);
     TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
@@ -1139,6 +1581,17 @@ int main(int argc, char **argv)
     RUN_TEST(test_paths);
     RUN_TEST(test_failure);
     RUN_TEST(test_classic);
+    RUN_TEST(test_tx_blocks);
+    RUN_TEST(test_tx_lengths);
+    RUN_TEST(test_tx_separation);
+    RUN_TEST(test_tx_flow_errors);
+    RUN_TEST(test_tx_lower_failure);
+    RUN_TEST(test_tx_busy);
+    RUN_TEST(test_tx_zero_gap);
+    RUN_TEST(test_tx_expiry);
+    RUN_TEST(test_tx_shared);
+    RUN_TEST(test_tx_address);
+
     RUN_TEST(test_classic_blocks);
     RUN_TEST(test_mixed_blocks);
     RUN_TEST(test_wait);

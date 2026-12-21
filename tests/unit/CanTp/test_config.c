@@ -200,7 +200,7 @@ static void test_fd_receive_capacity(void)
     rx->STmin = 0x7Fu;
     TEST_ASSERT_FALSE(valid());
     rx->Bs = 1u;
-    TEST_ASSERT_TRUE(valid());
+    TEST_ASSERT_FALSE(valid());
     rx->Bs = 8u;
     rx->STmin = 10u;
     TEST_ASSERT_FALSE(valid());
@@ -309,7 +309,7 @@ static void test_timing(void)
     receivers[0].Link.Length = 14u;
     TEST_ASSERT_FALSE(valid());
     receivers[0].Bs = 1u;
-    TEST_ASSERT_TRUE(valid());
+    TEST_ASSERT_FALSE(valid());
     receivers[0].Bs = 0u;
     receivers[0].STmin = 0xF9u;
     TEST_ASSERT_TRUE(valid());
