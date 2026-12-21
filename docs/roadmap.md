@@ -96,6 +96,9 @@ and segmented transfers, flow control and STmin in both directions.
 TP-33–36 pass with [Com loopback](../tests/integration/cantp/stack/test_stack.c)
 and controlled peers. Large Data Path and TP gateways remain separate.
 
+Next, implement the optional [CanTp queue](cantp-pending-tx.md)
+and verify PTX-01–18 with controlled peers and real Com on both buses.
+
 ## Configuration automation
 
 Replace the handwritten header and tables with Rust CLI output. Pass CFG-01

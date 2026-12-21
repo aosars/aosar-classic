@@ -61,6 +61,7 @@ plugins:
             I-PDU callouts: I-PDU Callout
             Routed pulls: 跨模块取数
             Buffered TP: TP 分段收发
+            CanTp pending Tx: CanTp 待发送队列
             Network management: 网络管理
             Verification: 验证
             Requirements matrix: 需求覆盖矩阵
@@ -96,6 +97,7 @@ nav:
       - Routed pulls: docs/com-trigger-transmit.md
       - Buffered TP: docs/com-tp.md
       - CanTp: docs/cantp.md
+      - CanTp pending Tx: docs/cantp-pending-tx.md
       - CanSM: docs/cansm.md
       - Network management: docs/network-management.md
   - Verification:

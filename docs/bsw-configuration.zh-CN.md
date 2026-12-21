@@ -424,7 +424,16 @@ CanTp 将[地址][tuple]转换为帧字段。仅动态 Normal Fixed 和 Mixed 29
 
 TX_DL 取帧 PDU 配置长度。结合通道和调度周期校验 FD 支持、填充、BS、STmin、
 WAIT 上限、取消及六类计时器。最小间隔向上取整。通用连接要求启用动态 ID 支持。
-首版关闭待发队列。Com 超时取消仅绑定到启用 CanTpTc 的发送路由。
+Com 超时取消仅绑定到启用 CanTpTc 的发送路由。
+
+主机当前固定关闭 [CanTpPendingTxNSduSupport][pending]。
+[队列设计](cantp-pending-tx.zh-CN.md)将 CanTpGeneral 的该布尔参数映射到预编译开关
+`CANTP_PENDING_TX_NSDU_SUPPORT`（默认 `STD_OFF`）。
+只接受 `STD_ON` 或 `STD_OFF`，预处理与 C 求值必须一致。
+开启时按发送表每行静态预留一项，配置和初始化时均校验容量。
+使用行索引，跳过句柄空位。关闭或纯接收时不分配队列。
+
+[pending]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=79
 
 [share]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=41
 [fc]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=39

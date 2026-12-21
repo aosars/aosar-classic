@@ -245,7 +245,10 @@ sessions, C15 update bits (00062, 00577) and I18 inline SF confirmation (00072).
 
 - Serial tests cannot verify interrupt callbacks (00235–00236).
   `test_retry` checks rejection on a busy channel (00123, 00389).
-  Pending Tx (00384–00388) remains unimplemented.
+  ECUC_CanTp_00330 remains fixed off (P). Pending Tx (00384–00388)
+  remains a gap (G). T01 and T03 reference planned
+  [PTX cases](cantp-pending-tx.md#acceptance-contract) in the topic fields.
+  Existing evidence covers only the queue-disabled profile.
 - For timeout aborts, [diagnostics](cantp.md#timing-and-diagnostics)
   follow runtime table 00352. D records the difference from the development
   error wording of 00229.
