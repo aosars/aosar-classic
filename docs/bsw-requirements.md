@@ -25,7 +25,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Com | 360 | 58 | 45 | 310 | 24 | 0 | 23 | 0 | 3 |
 | PduR | 85 | 16 | 11 | 50 | 2 | 0 | 30 | 0 | 3 |
-| CanTp | 257 | 10 | 10 | 146 | 79 | 1 | 29 | 0 | 2 |
+| CanTp | 257 | 10 | 10 | 159 | 82 | 1 | 13 | 0 | 2 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
 | CanIf | 157 | 72 | 16 | 81 | 13 | 0 | 57 | 1 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
@@ -35,7 +35,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 90 | 0 | 0 | 54 | 24 | 0 | 10 | 2 | 0 |
-| Total | 1235 | 232 | 138 | 789 | 203 | 1 | 213 | 11 | 18 |
+| Total | 1235 | 232 | 138 | 802 | 206 | 1 | 197 | 11 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -217,7 +217,7 @@ This inventory does not assess all of ISO 15765-2 or general BSW rules.
 | T04 | H/P | [SWS_CanTp_00351][T04] | Frame layout and addressing |
 | T05 | H/P | [SWS_CanTp_00164][T05] | Protocol timing |
 | T06 | H/P/D/N | [SWS_CanTp_00352][T06] | Diagnostics |
-| T07 | G | [SWS_CanTp_00372][T07] | IdsM security events |
+| T07 | H/P/G | [SWS_CanTp_00372][T07] | IdsM security events |
 | T08 | P/G/N | [SWS_CanTp_00147][T08] | Configuration model and tooling |
 
 [Lifecycle tests](../tests/unit/CanTp/test_lifecycle.c) inject deadlines.
@@ -257,8 +257,9 @@ and cancellation (00384–00388, 00254–00256).
   `CanTp_RxIndication` (00322). With DET on, they check the service ID
   and pointer error.
   With DET off, they verify rejection and reuse of the same route.
-- [SEV-01–20](cantp-security-events.md#acceptance-contract) are planned.
-  All 25 T07 entries remain G. Det evidence does not verify IdsM reporting.
+- [SEV-01–04](cantp-security-events.md#acceptance-contract) check all ten
+  bindings and the six IdsM arguments. Only wrong SN and N_Cr expiry
+  reach the recorder through the protocol. SEV-05–20 remain planned.
   Section 7.4.3 lists no production errors (00291, N).
 - [Configuration tests](../tests/unit/CanTp/test_config.c) check Rx frame
   sharing across channels (00248) and the single-frame limit for functional

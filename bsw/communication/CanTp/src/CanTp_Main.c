@@ -107,6 +107,15 @@ void CanTp_MainFunction(void)
                 channel->Receiver.PendingTimeout = 0u;
                 CanTp_Report(CANTP_SID_MAIN, error);
                 CanTp_Report(CANTP_SID_MAIN, CANTP_E_RX_COM);
+#if ((CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON) && \
+    defined(CANTP_SECURITY_EVENT_REFS)
+                /* A hook may already own a new session. Use only the
+                 * latched expiry of the old one.
+                 * @see SWS_CanTp_00375 */
+                if (error == CANTP_E_CANTPNCR_TIMEOUT_OCCURRED) {
+                    CanTp_ReportSecurityEvent(CANTP_SEV_TIMEOUT_CR);
+                }
+#endif /* Enabled security event references */
             }
 #endif /* (PDUR_TP_RX_ROUTE_COUNT) > 0 */
 #if (PDUR_TP_TX_ROUTE_COUNT) > 0

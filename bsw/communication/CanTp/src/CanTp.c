@@ -27,6 +27,10 @@
 #include "LSduR_CanTp.h"
 #include "PduR_CanTp.h"
 #endif /* AOSAR_CANTP_TABLES */
+#if ((CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON) && \
+    defined(CANTP_SECURITY_EVENT_REFS)
+#include "IdsM.h"
+#endif /* Enabled security event references */
 #if (CANTP_DEV_ERROR_DETECT) == STD_ON
 #include "Det.h"
 
@@ -58,7 +62,7 @@ _Static_assert((CANTP_DEV_ERROR_DETECT) == STD_OFF,
 /** @} */
 
 /* Reject switches that select different paths in preprocessing and C.
- * @see ECUC_CanTp_00330 */
+ * @see ECUC_CanTp_00330, ECUC_CanTp_00318 */
 #if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
 _Static_assert((CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON,
                "Invalid CANTP_PENDING_TX_NSDU_SUPPORT");
@@ -68,6 +72,16 @@ _Static_assert((CANTP_PENDING_TX_NSDU_SUPPORT) == STD_OFF,
 #else
 #error Invalid CANTP_PENDING_TX_NSDU_SUPPORT
 #endif /* CANTP_PENDING_TX_NSDU_SUPPORT */
+
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+_Static_assert((CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON,
+               "Invalid CANTP_ENABLE_SECURITY_EVENT_REPORTING");
+#elif (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_OFF
+_Static_assert((CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_OFF,
+               "Invalid CANTP_ENABLE_SECURITY_EVENT_REPORTING");
+#else
+#error Invalid CANTP_ENABLE_SECURITY_EVENT_REPORTING
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING */
 
 _Static_assert(((CANTP_CHANNEL_CAPACITY) > 0) &&
                    ((CANTP_CHANNEL_CAPACITY) <= 65535u),
@@ -83,6 +97,37 @@ CanTp_RuntimeType CanTp_Runtime;
 
 #define CANTP_START_SEC_CODE
 #include "CanTp_MemMap.h" /* IWYU pragma: keep */
+
+#if ((CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON) && \
+    defined(CANTP_SECURITY_EVENT_REFS)
+/* MISRA C:2025 R20.10 (Advisory). Resolve short names only in the
+ * CanTp and IdsM namespaces. The local declarator requires both to be
+ * identifiers, so trailing arithmetic cannot change either value.
+ * Each decision must be unique even if the IdsM symbols are identical.
+ * @see ECUC_CanTp_00319, SWS_BSW_00251, SWS_IdsM_91031 */
+#define CANTP_BIND_EVENT(key, name) \
+    CANTP_EVENT_CASE(CANTP_SEV_##key, IdsMConf_IdsMEvent_##name, id##key##name)
+
+/* The assertion checks the published constant before narrowing. Zero
+ * is valid, so absence has no numeric sentinel. */
+#define CANTP_EVENT_CASE(decision, id, local) \
+    case (decision): { \
+        _Static_assert((id) == (IdsM_SecurityEventIdType)(id), \
+                       "Invalid IdsM event ID"); \
+        const IdsM_SecurityEventIdType local = (id); \
+        IdsM_ReportSecurityEvent((local), NULL_PTR, 0u, 1u, 1u, NULL_PTR); \
+    } break
+
+void CanTp_ReportSecurityEvent(CanTp_SecurityEventType event)
+{
+    switch (event) {
+        CANTP_SECURITY_EVENT_REFS(CANTP_BIND_EVENT)
+    default:
+        /* The ECU omitted this event reference. */
+        break;
+    }
+}
+#endif /* Enabled security event references */
 
 /* Clear the entire pool even when the next configuration is smaller.
  * No pending direction survives or notifies PduR during a reset.

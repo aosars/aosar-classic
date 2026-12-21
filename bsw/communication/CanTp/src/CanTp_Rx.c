@@ -539,6 +539,12 @@ static void CanTp_Consecutive(const CanTp_RxNSduType *sdu,
         CanTp_EndRx(channel, E_NOT_OK, CANTP_SID_RX,
                     (gap < 8u) ? CANTP_E_DROPPED_CONSECUTIVE_FRAMES_DETECTED
                                : CANTP_E_SWAPPED_CONSECUTIVE_FRAMES_RECEIVED);
+#if ((CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON) && \
+    defined(CANTP_SECURITY_EVENT_REFS)
+        /* Both Det classifications describe one protocol event.
+         * @see SWS_CanTp_00376 */
+        CanTp_ReportSecurityEvent(CANTP_SEV_WRONG_SN);
+#endif /* Enabled security event references */
         return;
     }
     /* Check SN across block boundaries, but never copy before CTS

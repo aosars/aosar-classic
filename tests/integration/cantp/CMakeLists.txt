@@ -38,7 +38,6 @@ function(add_frame_stack target headers routes capacity)
 endfunction()
 
 add_frame_stack(frame_stack frame_headers 2u 4u)
-target_sources(frame_stack PRIVATE ${cantp_sources})
 add_frame_stack(tp_stack stack_headers 5u 5u
     "${CMAKE_CURRENT_SOURCE_DIR}/stack"
 )
@@ -46,10 +45,57 @@ aosar_add_comm(stack_com Com stack_headers)
 
 # Keep the test binaries in the directory collected by host-coverage.
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/tests")
-add_host_test(test_cantp_frames cantp_frames test_frames.c
-    frame_stack aosar_host_det unity
-)
-target_include_directories(test_cantp_frames PRIVATE ../../../config)
+# SEV-01/03/04. Reuse the same CAN peer and Det assertions. Only the
+# enabled profiles see the IdsM header and link the recorder.
+function(add_frame_test profile)
+    set(target cantp_${profile})
+    add_library(${target} STATIC ${cantp_sources})
+    aosar_configure_c11(${target})
+    target_link_libraries(${target} PUBLIC frame_stack PRIVATE aosar_memmap)
+    add_host_test(test_${target} ${target} test_frames.c
+        ${target} aosar_host_det unity
+    )
+    target_include_directories(test_${target} PRIVATE ../../../config)
+    if(ARGN)
+        target_include_directories(${target} PUBLIC security)
+        target_compile_definitions(${target} PUBLIC ${ARGN})
+        if(NOT profile STREQUAL "sev_off")
+            target_include_directories(${target} PUBLIC security/recorder)
+            target_include_directories(test_${target} PRIVATE
+                "${stack}/CanTp/src"
+            )
+        endif()
+    endif()
+endfunction()
+
+add_frame_test(frames)
+add_frame_test(sev_off TEST_SEV_OFF)
+add_frame_test(sev_empty TEST_SEV_EMPTY)
+add_frame_test(sev_zero TEST_SEV_SN TEST_SEV_ZERO)
+add_frame_test(sev_wide TEST_SEV_SN)
+add_frame_test(sev_all TEST_SEV_ALL)
+
+# SEV-02. Compile the real binding unit without linking. A positive
+# control distinguishes bad compiler arguments from rejected references.
+if(MSVC)
+    set(syntax /Zs /std:c11)
+else()
+    set(syntax -fsyntax-only -std=c11)
+endif()
+set(paths "$<TARGET_PROPERTY:cantp_sev_all,INCLUDE_DIRECTORIES>")
+foreach(probe IN ITEMS ALL INVALID MISMATCH DUPLICATE UNKNOWN RANGE
+        KEY NUMBER CATALOG DET SHIFT OFFSET)
+    add_test(NAME cantp_sev_check_${probe}
+        COMMAND "${CMAKE_C_COMPILER}" ${syntax}
+            "-I$<JOIN:${paths},;-I>" -DTEST_SEV_${probe} -DTEST_SEV_SN
+            "${stack}/CanTp/src/CanTp.c"
+        COMMAND_EXPAND_LISTS
+    )
+    if(NOT probe STREQUAL "ALL")
+        set_tests_properties(cantp_sev_check_${probe} PROPERTIES WILL_FAIL TRUE)
+    endif()
+endforeach()
+
 add_stop_test(cantp test_cantp_frames cantp_frames)
 foreach(event IN ITEMS cts cf restart)
     add_test(NAME cantp_rx_expiry_${event}

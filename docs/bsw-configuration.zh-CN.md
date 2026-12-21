@@ -433,14 +433,18 @@ Com 超时取消仅绑定到启用 CanTpTc 的发送路由。
 配置和初始化时均校验容量。
 使用行索引，跳过句柄空位。关闭或纯接收时不分配队列。
 
-计划将[安全事件](cantp-security-events.zh-CN.md)的
+将[安全事件](cantp-security-events.zh-CN.md)的
 [CanTpEnableSecurityEventReporting][sev] 映射到预编译开关
 `CANTP_ENABLE_SECURITY_EVENT_REPORTING`（默认 `STD_OFF`），
 沿用队列开关的校验规则。关闭时不依赖 IdsM。
 CanTpGeneral 下的 [CanTpEnableSecurityEventRefs][refs] 可选。
 每类事件在编译期至多绑定一个 IdsMEvent。启用时按 IdsM 符号校验引用。
 缺少引用只关闭对应事件。[IdsM 连续分配本地 ID][local]，0 也有效。
-CanTp 只引用发布的符号，禁止硬编码事件表编号。
+无绑定时在 `CanTp_Cfg.h` 中省略 `CANTP_SECURITY_EVENT_REFS`。
+否则定义 `CANTP_SECURITY_EVENT_REFS(bind)`，每类事件一行，
+例如 `bind(WRONG_SN, Sequence);`。两端只填短名，CanTp 将其解析为
+`CANTP_SEV_WRONG_SN` 和 IdsM 发布的 `IdsMConf_IdsMEvent_Sequence`。
+重复绑定同一事件、短名无法解析、填入表达式或 ID 超出 uint16 均导致编译失败。
 
 [local]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_IntrusionDetectionSystemManager.pdf#page=117
 [sev]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=78

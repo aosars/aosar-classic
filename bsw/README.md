@@ -74,6 +74,7 @@ Follow stricter project rules for upgrades or formal approval.
 | Advisory | R2.3, R2.5, D4.8, D4.9 | Check exported names, users and macros |
 | Advisory | R11.5, R17.11, D4.5 | Check byte access, termination and names |
 | Advisory | D1.2, R20.5 | Check compiler extensions and host section markers |
+| Advisory | R20.10 | Verify CanTp short names with the ECU headers |
 
 Keep the [source comment][general-misra] at each exception. Link the
 guideline and affected sites to the build, risk, mitigation, rejected
@@ -85,11 +86,21 @@ Neither Required item has an approval recorded here. The Dem note explains
 the behavior but cannot authorize a deviation. If the host is excluded,
 record that boundary and review the target stop independently. If included,
 resolve R21.8 or obtain approval. R8.7 and the [R15.5 policy][exits] are
-outside these 13 pending reviews.
+outside these 14 pending reviews.
 
 [process]: https://misra.org.uk/app/uploads/2021/06/MISRA-Compliance-2020.pdf#page=20
 [general-misra]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=35
 [exits]: ../docs/c-coding-standard.md#state-and-errors
+
+### CanTp event binding (MISRA C:2025 R20.10)
+
+Limit `##` to `CANTP_BIND_EVENT` in [CanTp.c](communication/CanTp/src/CanTp.c).
+Direct numeric arguments allowed unrelated enums and catalog IDs to select
+the wrong event. Joining identifier tokens fixes both prefixes without
+a generator. The local declarator rejects arithmetic on either name.
+For valid short names the result is independent of join order.
+Run [SEV-02–04](../docs/cantp-security-events.md#acceptance-contract)
+again when changing the preprocessor, ECU names or IdsM headers.
 
 ### Memory mapping deviations (MISRA C:2025 R8.9, R20.1)
 

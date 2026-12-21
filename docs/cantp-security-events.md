@@ -4,9 +4,12 @@ English | [简体中文](cantp-security-events.zh-CN.md) |
 [CanTp](cantp.md) | [Configuration](bsw-configuration.md#cantp) |
 [Coverage](bsw-requirements.md#cantp)
 
-Design only. CanTp detects [R26-11 events 00371–00383][events] at the
-protocol decision points. Invalid flow status and copy failure
-can both produce `CANTP_E_COM`. Only the former raises INVALID_FS.
+SEV-01–04 cover configuration and the host reporting interface for all
+ten [R26-11 events][events]. Only WRONG_SN and TIMEOUT_CR are wired to
+protocol decisions so far. SEV-05–20 remain planned.
+
+Invalid flow status and copy failure can both produce `CANTP_E_COM`.
+Only the former qualifies for INVALID_FS.
 
 ## Reporting
 
@@ -44,7 +47,7 @@ after notifications. Keep independent events on the same tick distinct.
 
 ## Acceptance contract
 
-Planned host tests use an IdsM recorder with the standard signature.
+Host tests use an IdsM recorder with the standard signature.
 Run with DET checks both off and on. Exercise Classical CAN and CAN FD.
 Unless stated otherwise, bind all ten events and expect one call
 per qualifying occurrence and none for the controls. Event names omit
@@ -56,6 +59,8 @@ identical inputs and a passive recorder on the enabled side.
   IdsM headers or objects. Exercise an SN error and retain Det reporting.
 - **SEV-02** Reject invalid switch values, preprocessor/C disagreement,
   repeated bindings for one event and unresolved enabled references.
+  Reject numeric keys, unrelated enums, catalog IDs, Det constants,
+  arithmetic on either short name and out-of-range local IDs.
 - **SEV-03** Enable with no references, then bind only WRONG_SN by symbol.
   Inject wrong SN and N_Cr in separate sessions. Expect silence first,
   then only WRONG_SN. Rebuild unchanged CanTp against host headers that
