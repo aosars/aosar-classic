@@ -273,7 +273,13 @@ Std_ReturnType CanTp_CancelTransmit(PduIdType TxPduId)
         CanTp_Report(CANTP_SID_CANCEL, CANTP_E_OPER_NOT_SUPPORTED);
         return E_NOT_OK;
     }
-    if (!sender->Tc) {
+    /* Preserve a timeout pending dispatch. GAP still owes its first CF
+     * attempt. Main clears Due before that copy, which remains cancellable
+     * even when a one-tick N_Cs has counted down to zero.
+     * @see SWS_CanTp_00361, SWS_CanTp_00363, SWS_CanTp_00365 */
+    if (!sender->Tc ||
+        (channel->Sender.Due && (channel->Tx.RemainingUs == 0u) &&
+         (channel->Sender.Phase != CANTP_TX_GAP))) {
         return E_NOT_OK;
     }
     CanTp_Finish(channel, E_NOT_OK, CANTP_SID_CANCEL, 0u);

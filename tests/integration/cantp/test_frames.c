@@ -129,10 +129,13 @@ typedef struct
     Std_ReturnType ChangeResult; /**< Parameter result inside the Det hook. */
 #endif                           /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
     Std_ReturnType CancelResult; /**< Result of the synchronous cancellation. */
-    uint32 Copies;               /**< Tx attempts including BUSY. */
-    uint32 Confirmations;        /**< Final N-SDU results. */
-    uint32 Offers;               /**< Rx buffer requests. */
-    uint32 Queries;              /**< Zero-length capacity polls. */
+    boolean CancelOnCopy;        /**< Cancel through PduR on the next copy. */
+    uint32 ConfirmationsAtCancel; /**< Tx results before the hook returns. */
+    PduIdType CancelTxId;         /**< Local Tx N-SDU for the N_Cr hook. */
+    uint32 Copies;                /**< Tx attempts including BUSY. */
+    uint32 Confirmations;         /**< Final N-SDU results. */
+    uint32 Offers;                /**< Rx buffer requests. */
+    uint32 Queries;               /**< Zero-length capacity polls. */
     uint32 Copied;      /**< Payload bytes already committed by CopyRxData. */
     uint32 Writes;      /**< Successful or rejected Rx copies. */
     uint32 Indications; /**< Final reception results. */
@@ -205,6 +208,10 @@ BufReq_ReturnType Com_CopyTxData(PduIdType id, const PduInfoType *info,
         }
         peer.SuppliedBytes += info->SduLength;
         *availableDataPtr = peer.TotalBytes - peer.SuppliedBytes;
+        if (peer.CancelOnCopy) {
+            peer.CancelOnCopy = FALSE;
+            peer.CancelResult = PduR_ComCancelTransmit(id);
+        }
     }
     return peer.Supply;
 }
@@ -340,9 +347,9 @@ static void check_report(uint32 index, uint8 service, uint8 error)
     TEST_ASSERT_EQUAL_UINT8(error, event->error_id);
 }
 
-/* Both directions share the two lower slots for data and FC.
- * One tick is 1 ms. Allow two ticks each for N_Br and N_Ar. */
-static void segmented(void)
+/* Both directions share the two lower slots for data and FC. The serial
+ * fixture sets the period only while CanTp is off. All tables stay fixed. */
+static void segmented_with_period(uint32 period_us)
 {
     static const CanTp_TxNSduType outputs[2] = {
         { .Link = { .Id = 3u,
@@ -395,19 +402,24 @@ static void segmented(void)
           .NcrUs = 3000u,
           .PeerNbsUs = 10000u }
     };
-    static const CanTp_ConfigType cfg = { .ChannelCount = 2u,
-                                          .PeriodUs = 1000u,
-                                          .PaddingByte = 0xA5u,
-                                          .FlexibleDataRate = TRUE,
-                                          .GenericConnections = TRUE,
-                                          .DynId = TRUE,
-                                          .RxFrames = CANTP_TABLE(frames),
-                                          .TxFrames = CANTP_TABLE(frames),
-                                          .Rx = CANTP_TABLE(inputs),
-                                          .Tx = CANTP_TABLE(outputs) };
+    static CanTp_ConfigType cfg = { .ChannelCount = 2u,
+                                    .PaddingByte = 0xA5u,
+                                    .FlexibleDataRate = TRUE,
+                                    .GenericConnections = TRUE,
+                                    .DynId = TRUE,
+                                    .RxFrames = CANTP_TABLE(frames),
+                                    .TxFrames = CANTP_TABLE(frames),
+                                    .Rx = CANTP_TABLE(inputs),
+                                    .Tx = CANTP_TABLE(outputs) };
     CanTp_Shutdown();
+    cfg.PeriodUs = period_us;
     CanTp_Init(&cfg);
     peer.Capacity = sizeof(peer.Bytes);
+}
+
+static void segmented(void)
+{
+    segmented_with_period(1000u);
 }
 
 static void first(uint8 total)
@@ -1397,6 +1409,9 @@ static Std_ReturnType deliver_at_expiry(uint16 module, uint8 instance,
             Aosar_HostCanFrameType frame;
             TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
             TEST_ASSERT_EQUAL_UINT8(0x21u, frame.Data[0]);
+            /* N_As expiry stays pending after the frame is released. */
+            peer.CancelResult = CanTp_CancelTransmit(3u);
+            peer.ConfirmationsAtCancel = peer.Confirmations;
         } else {
             flow(peer.LatePci, 0u, 0u);
         }
@@ -1428,6 +1443,14 @@ static void test_tx_expiry(void)
         ticks(2u);
         Det_Init(&host_det_config);
         Det_Start();
+        /* Release WAIT before checking cancellation so a failed assertion
+         * cannot leave a frame outstanding for the next test. */
+        complete_fc(0x31u);
+        TEST_ASSERT_EQUAL(E_OK, CanTp_CancelReceive(3u));
+        if (data) {
+            TEST_ASSERT_EQUAL(E_NOT_OK, peer.CancelResult);
+            TEST_ASSERT_EQUAL_UINT32(i, peer.ConfirmationsAtCancel);
+        }
         TEST_ASSERT_EQUAL_UINT32(before, peer.Copies);
         TEST_ASSERT_EQUAL_UINT32(i + 1u, peer.Confirmations);
         TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
@@ -1436,17 +1459,14 @@ static void test_tx_expiry(void)
                      data ? CANTP_E_CANTPNAS_TIMEOUT_OCCURRED
                           : CANTP_E_CANTPNBS_TIMEOUT_OCCURRED);
         check_report(2u, 0x06u, CANTP_E_TX_COM);
-        /* The old data result must leave the slot free for Rx WAIT. */
-        complete_fc(0x31u);
-        TEST_ASSERT_EQUAL(E_OK, CanTp_CancelReceive(3u));
         TEST_ASSERT_EQUAL_UINT32(3u, host_det_count());
         TEST_ASSERT_FALSE(host_det_overflowed());
         host_det_clear();
     }
 }
 
-/* Each expiry probe runs in a fresh process. Keep the serial task's
- * hook list alive through teardown even if Unity exits a hook early. */
+/* Keep the hook list alive through teardown. Probes that assert inside
+ * these hooks run in separate processes to isolate Det's recursion guard. */
 static void tick_with_hook(Det_HookType hook)
 {
     static Det_HookType hooks[2] = { NULL, NULL };
@@ -1458,6 +1478,165 @@ static void tick_with_hook(Det_HookType hook)
     ticks(1u);
     Det_Init(&host_det_config);
     Det_Start();
+}
+
+/* Rx runs before Tx on the expiry tick. Record the result here and
+ * assert outside Det so a failed test cannot strand its recursion guard. */
+static Std_ReturnType cancel_tx_at_expiry(uint16 module, uint8 instance,
+                                          uint8 service, uint8 error)
+{
+    (void)instance;
+    if ((module == CANTP_MODULE_ID) && (service == 0x06u) &&
+        (error == CANTP_E_CANTPNCR_TIMEOUT_OCCURRED)) {
+        peer.CancelResult = CanTp_CancelTransmit(peer.CancelTxId);
+        peer.ConfirmationsAtCancel = peer.Confirmations;
+    }
+    return E_OK;
+}
+
+/* TP-36. The simultaneous N_Cr report must not replace the pending
+ * Tx timeout with a successful cancellation. Both sessions fail once.
+ * @see SWS_CanTp_00229, SWS_CanTp_00361, SWS_CanTp_00363, SWS_CanTp_00365 */
+static void check_tx_expiry(PduIdType tx_id, uint8 error)
+{
+    peer.CancelTxId = tx_id;
+    peer.CancelResult = E_OK; /* A missing hook must fail the result check. */
+    const uint32 copies = peer.Copies;
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Confirmations);
+    tick_with_hook(&cancel_tx_at_expiry);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.CancelResult);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.ConfirmationsAtCancel);
+    TEST_ASSERT_EQUAL_UINT32(copies, peer.Copies);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Confirmations);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
+    check_report(0u, 0x06u, CANTP_E_CANTPNCR_TIMEOUT_OCCURRED);
+    check_report(1u, 0x06u, CANTP_E_RX_COM);
+    check_report(2u, 0x06u, error);
+    check_report(3u, 0x06u, CANTP_E_TX_COM);
+    TEST_ASSERT_EQUAL_UINT32(4u, host_det_count());
+}
+
+/* Start the two-tick FD N_As one tick into the Classical N_Cr.
+ * The overdue result only releases the FD slot for the next request.
+ * @see SWS_CanTp_00075 */
+static void test_cancel_at_nas(void)
+{
+    segmented();
+    first(14u);
+    complete_fc(0x30u);
+    ticks(1u);
+    uint8 address[5] = { 0u };
+    const PduInfoType request = { .SduLength = 61u, .MetaDataPtr = address };
+    submit(3u, &request);
+    ticks(1u);
+    check_tx_expiry(1u, CANTP_E_CANTPNAS_TIMEOUT_OCCURRED);
+    TEST_ASSERT_EQUAL_UINT16(3u, peer.TxId);
+    TEST_ASSERT_EQUAL(E_NOT_OK, PduR_ComTransmit(3u, &request));
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(64u, frame.Length);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Confirmations);
+    submit(3u, &request);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Confirmations);
+    TEST_ASSERT_EQUAL(E_OK, peer.TxResult);
+}
+
+static void test_cancel_at_nbs(void)
+{
+    segmented();
+    start_tx(13u);
+    ticks(1u); /* Three of four N_Bs ticks remain when N_Cr starts. */
+    first(14u);
+    complete_fc(0x30u);
+    ticks(2u);
+    check_tx_expiry(3u, CANTP_E_CANTPNBS_TIMEOUT_OCCURRED);
+}
+
+static void test_cancel_at_ncs(void)
+{
+    segmented();
+    start_tx(13u);
+    first(14u);
+    complete_fc(0x30u);
+    /* BUSY keeps the granted CF pending for the same three ticks as N_Cr. */
+    peer.Supply = BUFREQ_E_BUSY;
+    flow(0x30u, 0u, 0u);
+    ticks(2u);
+    check_tx_expiry(3u, CANTP_E_CANTPNCS_TIMEOUT_OCCURRED);
+}
+
+/* A live N_Bs and a nonzero STmin gap both allow cancellation.
+ * During separation the next CF has no running N_Cs yet.
+ * @see SWS_CanTp_00255, SWS_CanTp_00256 */
+static void test_cancel_before_expiry(void)
+{
+    segmented();
+    start_tx(14u);
+    ticks(3u);
+    TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(3u));
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Confirmations);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
+    start_tx(14u);
+    flow(0x30u, 0u, 5u);
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(0x21u, frame.Data[0]);
+    TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(3u));
+    ticks(5u);
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Confirmations);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+}
+
+/* With zero STmin the first fetch of CF2 is due one tick after CF1.
+ * N_Cs is exactly one tick. A synchronous cancellation during that
+ * fetch must prevent submission even if the copy returns BUFREQ_OK.
+ * @see SWS_CanTp_00167, SWS_CanTp_00243, SWS_CanTp_00255 */
+static void check_cancel_on_copy(boolean fd)
+{
+    segmented_with_period(3000u);
+    Aosar_HostCanFrameType frame;
+    if (fd) {
+        uint8 address[5] = { 0u };
+        const PduInfoType request = { .SduLength = 124u,
+                                      .MetaDataPtr = address };
+        submit(3u, &request);
+        TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+        TEST_ASSERT_EQUAL_UINT8(64u, frame.Length);
+        uint8 fc[4] = { 0u, 0x30u, 0u, 0u };
+        receive(FD_ID, fc, sizeof(fc));
+    } else {
+        start_tx(14u);
+        flow(0x30u, 0u, 0u);
+    }
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(0x21u, frame.Data[fd ? 1u : 0u]);
+    peer.CancelOnCopy = TRUE;
+    peer.CancelResult = E_NOT_OK;
+    ticks(1u);
+    /* Drain any unexpected frame so later tests start idle. */
+    const boolean sent = Aosar_HostCanComplete(&frame);
+    TEST_ASSERT_EQUAL(E_OK, peer.CancelResult);
+    TEST_ASSERT_FALSE(sent);
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.Copies);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Confirmations);
+    TEST_ASSERT_EQUAL_UINT16(fd ? 3u : 2u, peer.TxId);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+}
+
+static void test_cancel_on_classic_copy(void)
+{
+    check_cancel_on_copy(FALSE);
+}
+
+static void test_cancel_on_fd_copy(void)
+{
+    check_cancel_on_copy(TRUE);
 }
 
 /* Complete the Mixed 29 transfer with the ten bytes after its FF. */
@@ -1983,6 +2162,12 @@ int main(int argc, char **argv)
     RUN_TEST(test_tx_busy);
     RUN_TEST(test_tx_zero_gap);
     RUN_TEST(test_tx_expiry);
+    RUN_TEST(test_cancel_at_nas);
+    RUN_TEST(test_cancel_at_nbs);
+    RUN_TEST(test_cancel_at_ncs);
+    RUN_TEST(test_cancel_before_expiry);
+    RUN_TEST(test_cancel_on_classic_copy);
+    RUN_TEST(test_cancel_on_fd_copy);
     RUN_TEST(test_tx_shared);
     RUN_TEST(test_tx_address);
 
