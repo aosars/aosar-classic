@@ -344,7 +344,7 @@ Com 表改用 32 位的位号和组字节范围，需重新编译。接收表的
 `Aosar_TpTxBindings`，空闲项清零。核对 SDU 上限、地址宽度和回调。
 测试对端的零字节地址表示普通寻址。8 字节帧预留一个 PCI 字节，长帧预留两个，
 Extended 和 Mixed 另留一个地址字节。超过单帧容量时，接收数据需发送 FC，
-发送数据需接收 FC。这里只核对路径声明，CanTp 帧路由待实现。
+发送数据需接收 FC。帧端点单独校验。
 
 `COM_RX_TP_COUNT` 为 TP 接收项数，默认零。`TpSlot` 按句柄顺序从一编号，NORMAL 填零。
 `COM_RX_TP_BYTES` 容纳各项上限之和，`COM_RX_TP_MAX_LENGTH` 容纳最大 SDU。
@@ -386,7 +386,12 @@ DIRECT 或 MIXED 启用重复发送时拒绝更新位（CONSTR_00310）。
 在 `CanTp_Cfg.h` 中声明参数接口开关和各方向的 N-SDU 句柄数，含空位。
 [检查器](../config/check_cantp.c)按实际 N-SDU 投影上层绑定，勿重复填写对端表。
 通道从零连续编号。帧表按指示或确认句柄索引，`FcSlot` 为反向帧索引加一，零表示无 FC。
-当前只检查本地帧声明，LSduR 和 CanIf 的 TP 端点待接入后核对。
+
+`LSDUR_TP_RX_ROUTE_COUNT` 和 `LSDUR_TP_TX_ROUTE_COUNT` 分别等于对应方向的帧数。
+CanIf 指示和确认句柄排在 IF 与 NM 之后。`LSduRId` 从零索引本方向的 TP 表。
+接收映射到 CanTp 帧，发送映射到 CanIf 直发 PDU，确认映射回原帧。
+[帧校验](../config/tp_frames.h)要求接收最小长度为 1，固定 ID 精确匹配，发送容量一致。
+动态 ID 在两个方向开放低两字节，保留其余 ID 位和标志。
 
 计时使用微秒，`NbrUs` 包含 N_Ar。分别向上取整两个计时间隔并各计一次调度抖动，
 与对端超时的 90% 严格比较。即使只发单帧也需 N_Cs。`STmin` 采用 FC 线码。

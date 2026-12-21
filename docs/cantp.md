@@ -5,7 +5,8 @@ English | [简体中文](cantp.zh-CN.md) |
 [Coverage](bsw-requirements.md#cantp)
 
 The [CanTp interface](../bsw/communication/CanTp/include/CanTp.h) targets
-AUTOSAR CP R26-11. [Com TP](com-tp.md) still uses test peers.
+AUTOSAR CP R26-11. [Com TP](com-tp.md) connects through PduR on ECUs
+with single-frame routes for Classical CAN or CAN FD.
 [CanTp][sws] applies ISO 15765-2 unless explicitly excluded (00033).
 
 ## Lifecycle
@@ -28,8 +29,12 @@ SWS_BSW_00264 and SWS_BSW_00073.
 | `CANTP_E_ALREADY_INITIALIZED` | 0x21 | Valid repeat after reset to idle |
 | `CANTP_E_UNINIT` | 0x20 | Shutdown while off |
 
-[Host tests](../tests/unit/CanTp/test_lifecycle.c) seed deadlines directly.
-Opening sessions, reacting to expiry and the frame paths below are planned.
+[Lifecycle tests](../tests/unit/CanTp/test_lifecycle.c) seed deadlines.
+[Single-frame tests](../tests/integration/sf/test_single.c) use a Com peer,
+both routers, CanIf and the host mailbox. On BUSY retry once per tick
+before N_Cs expires. Start N_As at submission. A request started by a
+completion callback first ages on the next tick. Drain submitted frames
+before planned offline transitions. Segmentation and FC remain planned.
 
 ## Routes and ownership
 
@@ -54,7 +59,9 @@ Opening sessions, reacting to expiry and the frame paths below are planned.
 Derive RX_DL from the first CAN frame, with a minimum of eight bytes.
 Validate addressing, PCI, length and padding before copying. Offer the
 single or first frame (SF/FF) payload and address to [StartOfReception][rx].
-Copy each payload once via CopyRxData, excluding addresses, PCI and padding.
+Offer a valid SF even when it exceeds the upper buffer (00079, 00353).
+Copy accepted payloads once via CopyRxData, excluding addresses, PCI and
+padding.
 
 - On NOT_OK stop without FC. On OVFL send FC(OVFLW) only for FF.
   Neither refusal opens an upper session. If accepted but even the first

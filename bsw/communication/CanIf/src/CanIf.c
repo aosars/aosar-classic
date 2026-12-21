@@ -22,6 +22,7 @@
 #include "CanIf_RxConfig.h"
 #include "CanIf_TxConfig.h"
 #include "LSduR_Cfg.h"
+#include "LSduR_CanTp.h"
 
 #include "Can.h"
 #if (CANIF_SET_BAUDRATE_API) == STD_ON
@@ -83,7 +84,8 @@ static boolean CanIf_ValidateConfig(void)
 
         if (!CanIf_IsValidRxFilter(filter) ||
             (filter->LSduRId >=
-             ((LSDUR_RX_ROUTE_COUNT) + (LSDUR_NM_ROUTE_COUNT))) ||
+             ((LSDUR_RX_ROUTE_COUNT) + (LSDUR_NM_ROUTE_COUNT) +
+              (LSDUR_TP_RX_ROUTE_COUNT))) ||
             (CanIf_FirstRxConflict(rxId) != rxId)) {
             return FALSE;
         }
@@ -94,7 +96,8 @@ static boolean CanIf_ValidateConfig(void)
 
         if (!CanIf_IsValidTxPdu(frame) ||
             (frame->ConfirmationId >=
-             ((LSDUR_TX_ROUTE_COUNT) + (LSDUR_NM_ROUTE_COUNT)))) {
+             ((LSDUR_TX_ROUTE_COUNT) + (LSDUR_NM_ROUTE_COUNT) +
+              (LSDUR_TP_TX_ROUTE_COUNT)))) {
             return FALSE;
         }
     }

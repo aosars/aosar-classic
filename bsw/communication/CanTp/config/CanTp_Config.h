@@ -36,6 +36,30 @@ typedef enum
     CANTP_MIXED29BIT   /**< Normal Fixed plus address extension. */
 } CanTp_FormatType;
 
+/**
+ * @brief Calculate the single-frame payload after addressing and PCI.
+ * @param[in] bytes Validated CAN frame capacity in bytes.
+ * @param[in] prefix TRUE for Extended or either Mixed format.
+ * @return Maximum single-frame SDU size in bytes.
+ */
+static inline uint32 CanTp_SfLimit(uint32 bytes, boolean prefix)
+{
+    const uint32 pci = (bytes == 8u) ? 1u : 2u;
+    return (bytes - pci) - (prefix ? 1u : 0u);
+}
+
+/**
+ * @brief Identify the one-byte address before PCI.
+ * @param[in] format Configured data addressing format.
+ * @retval TRUE Extended or either Mixed format.
+ * @retval FALSE Normal or Normal Fixed.
+ */
+static inline boolean CanTp_HasPrefix(CanTp_FormatType format)
+{
+    return (format == CANTP_EXTENDED) || (format == CANTP_MIXED) ||
+           (format == CANTP_MIXED29BIT);
+}
+
 /** @brief N-PDU indexed by local indication or confirmation handle. */
 typedef struct
 {

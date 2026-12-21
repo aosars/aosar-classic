@@ -417,7 +417,7 @@ zero. Match SDU maxima, address widths and callbacks. The peer uses normal
 addressing for zero address bytes. Reserve one PCI byte for 8-byte frames,
 two for longer frames, and one address byte for Extended and Mixed.
 Beyond one frame, require Tx FC for Rx data and Rx FC for Tx data.
-This checks the declared path. CanTp frame routing remains planned.
+Validate the actual frame endpoints separately.
 
 Set `COM_RX_TP_COUNT` to the number of TP entries (default zero). Number
 `TpSlot` from one in handle order. NORMAL entries use zero. Size
@@ -472,8 +472,16 @@ Set the parameter API switches and directional N-SDU handle counts,
 including holes, in `CanTp_Cfg.h`. The [checker](../config/check_cantp.c)
 derives the upper bindings. Omit the peer tables. Number channels densely
 from zero. Index frames by indication or confirmation handle. `FcSlot`
-is the reverse index plus one, zero for no FC. Only local frame declarations
-are checked until LSduR and CanIf have TP endpoints.
+is the reverse index plus one, zero for no FC.
+
+Set `LSDUR_TP_RX_ROUTE_COUNT` and `LSDUR_TP_TX_ROUTE_COUNT` to the
+respective frame counts. CanIf indications and confirmations follow IF
+and NM handles. `LSduRId` indexes the local TP table from zero.
+Map Rx slots to CanTp frames and Tx slots to direct CanIf PDUs.
+Map confirmations back to the originating frame. The [frame checks](../config/tp_frames.h)
+require Rx minimum length one, exact fixed IDs and matching Tx capacity.
+For dynamic IDs expose both address bytes in each direction and preserve
+the remaining ID bits and flags.
 
 Use microseconds for timers. `NbrUs` includes N_Ar. Round both intervals
 up to ticks and add jitter once per interval before comparing strictly

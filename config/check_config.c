@@ -22,6 +22,7 @@
 #include "Com_TxConfig.h"
 #include "ComStack_Types.h"
 #include "LSduR_Cfg.h"
+#include "LSduR_CanTp.h"
 #include "LSduR_RxConfig.h"
 #if (LSDUR_NM_ROUTE_COUNT) > 0u
 #include "LSduR_NmConfig.h"
@@ -36,6 +37,8 @@
 #include "Std_Types.h"
 #if defined(AOSAR_CANTP_TABLES)
 #include "CanTp.h"
+#include "CanTp_Config.h"
+#include "tp_frames.h"
 #if ((COM_RX_TP_COUNT) == 0) && ((COM_TX_TP_COUNT) == 0)
 #error "CanTp tables require a TP route"
 #endif /* No TP routes */
@@ -46,6 +49,11 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+
+#if !defined(AOSAR_CANTP_TABLES) && \
+    (((LSDUR_TP_RX_ROUTE_COUNT) > 0) || ((LSDUR_TP_TX_ROUTE_COUNT) > 0))
+#error "Transport frame routes require CanTp configuration"
+#endif /* Frame routes without CanTp */
 
 #if (LSDUR_NM_ROUTE_COUNT) > 0u
 _Static_assert(((NM_CHANNEL_COUNT) == (LSDUR_NM_ROUTE_COUNT)) &&
@@ -133,7 +141,8 @@ static int check_rx(void)
     /* This ECU profile covers every receive handle exactly once.
      * The modules only validate their own outgoing references. */
     if ((CanIf_RxPduCount !=
-         (LSduR_RxDestinationCount + (LSDUR_NM_ROUTE_COUNT))) ||
+         (LSduR_RxDestinationCount + (LSDUR_NM_ROUTE_COUNT) +
+          (LSDUR_TP_RX_ROUTE_COUNT))) ||
         (LSduR_RxDestinationCount != PduR_RxDestinationCount) ||
         ((PduR_RxDestinationCount + (COM_RX_TP_COUNT)) != Com_RxIPduCount)) {
         fputs("Incomplete one-to-one host receive paths\n", stderr);
@@ -161,7 +170,8 @@ static int check_rx(void)
             return EXIT_FAILURE;
         }
 
-        if (input >= (LSduR_RxDestinationCount + (LSDUR_NM_ROUTE_COUNT))) {
+        if (input >= (LSduR_RxDestinationCount + (LSDUR_NM_ROUTE_COUNT) +
+                      (LSDUR_TP_RX_ROUTE_COUNT))) {
             fprintf(stderr, "CanIf filter %u references LSduR input %u\n",
                     (unsigned)index, (unsigned)input);
             return EXIT_FAILURE;
@@ -176,6 +186,16 @@ static int check_rx(void)
             return EXIT_FAILURE;
         }
 
+#if (LSDUR_TP_RX_ROUTE_COUNT) > 0
+        const uint32 tpBase = LSduR_RxDestinationCount + (LSDUR_NM_ROUTE_COUNT);
+        if (input >= tpBase) {
+            if (!valid_tp_input(input - tpBase, filter)) {
+                fputs("Invalid transport input\n", stderr);
+                return EXIT_FAILURE;
+            }
+            continue;
+        }
+#endif /* (LSDUR_TP_RX_ROUTE_COUNT) > 0 */
 #if (LSDUR_NM_ROUTE_COUNT) > 0u
         if (input >= LSduR_RxDestinationCount) {
             if (!valid_nm_path(input - LSduR_RxDestinationCount, filter)) {
@@ -249,8 +269,8 @@ _Static_assert(((COM_TX_IPDU_COUNT) > 0u) &&
                    ((COM_TX_IPDU_COUNT) ==
                     ((PDUR_TX_ROUTE_COUNT) + (COM_TX_TP_COUNT))) &&
                    ((PDUR_TX_ROUTE_COUNT) == (LSDUR_TX_ROUTE_COUNT)) &&
-                   (((LSDUR_TX_ROUTE_COUNT) + (LSDUR_NM_ROUTE_COUNT)) ==
-                    (CANIF_TX_PDU_COUNT)),
+                   (((LSDUR_TX_ROUTE_COUNT) + (LSDUR_NM_ROUTE_COUNT) +
+                     (LSDUR_TP_TX_ROUTE_COUNT)) == (CANIF_TX_PDU_COUNT)),
                "Incomplete one-to-one host transmit paths");
 #if (CANIF_TX_PDU_COUNT) > 0u
 /* With one HTH, 255 HRHs would require the extended hardware range
@@ -377,10 +397,18 @@ int main(void)
     }
 #endif /* (COM_IPDU_GROUP_COUNT) > 0u */
 #if defined(AOSAR_CANTP_TABLES)
-    if (!valid_cantp_routes(&CanTp_Config)) {
+    if ((CanTp_Config.RxFrames.Count != (LSDUR_TP_RX_ROUTE_COUNT)) ||
+        (CanTp_Config.TxFrames.Count != (LSDUR_TP_TX_ROUTE_COUNT)) ||
+        !valid_cantp_routes(&CanTp_Config)) {
         fputs("Invalid CanTp configuration or TP route\n", stderr);
         return EXIT_FAILURE;
     }
+#if (LSDUR_TP_TX_ROUTE_COUNT) > 0
+    if (!valid_tp_outputs(&CanTp_Config.TxFrames)) {
+        fputs("Invalid transport output\n", stderr);
+        return EXIT_FAILURE;
+    }
+#endif /* (LSDUR_TP_TX_ROUTE_COUNT) > 0 */
 #endif /* AOSAR_CANTP_TABLES */
     if (check_rx() != EXIT_SUCCESS) {
         return EXIT_FAILURE;

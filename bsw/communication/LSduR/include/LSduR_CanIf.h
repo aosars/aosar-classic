@@ -21,10 +21,11 @@
 
 #include "ComStack_Types.h"
 #include "LSduR_Cfg.h"
+#include "LSduR_CanTp.h"
 #include "Std_Types.h"
 
 /**
- * @brief Forward one received PDU to PduR.
+ * @brief Forward one received PDU to the configured upper layer.
  *
  * @param[in] RxPduId LSduR input handle selected by CanIf.
  * @param[in] PduInfoPtr Non-null descriptor with a non-null payload.
@@ -41,7 +42,8 @@
  */
 void LSduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
 
-#if ((LSDUR_TX_ROUTE_COUNT) > 0u) || ((LSDUR_NM_ROUTE_COUNT) > 0u)
+#if ((LSDUR_TX_ROUTE_COUNT) > 0u) || ((LSDUR_NM_ROUTE_COUNT) > 0u) || \
+    ((LSDUR_TP_TX_ROUTE_COUNT) > 0)
 #if ((LSDUR_TX_ROUTE_COUNT) > 0u) && \
     ((LSDUR_TRIGGER_TRANSMIT_SUPPORT) == STD_ON)
 /**
@@ -62,7 +64,7 @@ Std_ReturnType LSduR_CanIfTriggerTransmit(PduIdType TxPduId,
 #endif /* ((LSDUR_TX_ROUTE_COUNT) > 0u) && ((LSDUR_TRIGGER_TRANSMIT_SUPPORT) == STD_ON) */
 
 /**
- * @brief Forward a CanIf confirmation to PduR or BusNm with its result.
+ * @brief Forward a CanIf confirmation to PduR, BusNm or CanTp with its result.
  *
  * @param[in] TxPduId Local confirmation handle selected by CanIf.
  * @param[in] result E_OK for success or E_NOT_OK for failure.
@@ -72,6 +74,6 @@ Std_ReturnType LSduR_CanIfTriggerTransmit(PduIdType TxPduId,
  * @see CP_SWS_LSduR_91013 (draft)
  */
 void LSduR_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result);
-#endif /* ((LSDUR_TX_ROUTE_COUNT) > 0u) || ((LSDUR_NM_ROUTE_COUNT) > 0u) */
+#endif /* Any CanIf confirmation */
 
 #endif /* LSDUR_CANIF_H */

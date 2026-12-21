@@ -64,12 +64,6 @@ static boolean within_budget(const CanTp_ConfigType *cfg, uint32 firstUs,
     return (worst * 10u) < ((uint64)peerUs * 9u);
 }
 
-static boolean has_prefix(CanTp_FormatType format)
-{
-    return (format == CANTP_EXTENDED) || (format == CANTP_MIXED) ||
-           (format == CANTP_MIXED29BIT);
-}
-
 /* The host fixes SDU item order as source, target, extension where used.
  * Dynamic CAN IDs are confined to Normal Fixed and Mixed 29. */
 static boolean valid_address(const CanTp_ConnectionType *link,
@@ -146,7 +140,8 @@ static boolean bind_sdu(const CanTp_ConfigType *cfg,
          * Functional addressing permits SF only.
          * @see SWS_CanTp_00350 */
         const uint32 bytes = (receive && !link->Functional) ? 8u : data->Length;
-        if (link->Length > tp_sf_limit(bytes, has_prefix(link->Format))) {
+        if (link->Length >
+            CanTp_SfLimit(bytes, CanTp_HasPrefix(link->Format))) {
             return FALSE;
         }
     }
@@ -185,8 +180,8 @@ static boolean distinct_inputs(const CanTp_ConfigType *cfg,
     if (left != right) {
         return TRUE;
     }
-    const boolean prefix = has_prefix(a->Format);
-    if ((prefix != has_prefix(b->Format)) ||
+    const boolean prefix = CanTp_HasPrefix(a->Format);
+    if ((prefix != CanTp_HasPrefix(b->Format)) ||
         (!prefix && !cfg->RxFrames.Items[left].CanId32 &&
          (a->Channel != b->Channel))) {
         return FALSE;
@@ -214,7 +209,7 @@ static boolean valid_gap(const CanTp_RxNSduType *rx)
     } else {
         return FALSE;
     }
-    const uint32 payload = has_prefix(rx->Link.Format) ? 7u : 8u;
+    const uint32 payload = CanTp_HasPrefix(rx->Link.Format) ? 7u : 8u;
     return (rx->Bs == 1u) || (rx->Link.Length <= ((2u * payload) - 3u)) ||
            (gapUs < rx->NcrUs);
 }

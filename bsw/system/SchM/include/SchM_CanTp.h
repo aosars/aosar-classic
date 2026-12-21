@@ -20,8 +20,9 @@
 /**
  * @brief Service active channels once per configured main period.
  * @pre Invoke once per PeriodUs on the serial scheduling task.
- * @note Non-reentrant. Off-state calls are silent. An active direction's
- * remaining time saturates at zero without releasing the channel.
+ * @note Non-reentrant. Off-state calls are silent. Retry busy copies
+ * once per period. Expiry fails an active transmission once. Drain late
+ * confirmations before shutdown or a planned offline transition.
  * @see SWS_CanTp_00213, SWS_CanTp_00293, SWS_CanTp_00300
  */
 void CanTp_MainFunction(void);

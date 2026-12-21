@@ -11,7 +11,7 @@
 
 /**
  * @file LSduR_TxConfig.h
- * @brief Map direct writes to CanIf and confirmations to PduR.
+ * @brief Map writes to CanIf and confirmations to PduR or CanTp.
  */
 
 #ifndef LSDUR_TX_CONFIG_H
@@ -22,6 +22,7 @@
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 #include "LSduR_Cfg.h"
+#include "LSduR_CanTp.h"
 
 #if (LSDUR_TX_ROUTE_COUNT) > 0u
 /** @brief CanIf transmit handles indexed by local source handle. */
@@ -35,5 +36,12 @@ extern const boolean LSduR_TxPullSources[LSDUR_TX_ROUTE_COUNT];
 extern const boolean LSduR_TxPullDestinations[LSDUR_TX_ROUTE_COUNT];
 #endif /* (LSDUR_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
 #endif /* (LSDUR_TX_ROUTE_COUNT) > 0u */
+
+#if (LSDUR_TP_TX_ROUTE_COUNT) > 0
+/** @brief Map local CanTp sources to CanIf handles. */
+extern const PduIdType LSduR_TpTxDestinations[LSDUR_TP_TX_ROUTE_COUNT];
+/** @brief Map the confirmation suffix to CanTp Tx frame handles. */
+extern const PduIdType LSduR_TpTxConfirmations[LSDUR_TP_TX_ROUTE_COUNT];
+#endif /* (LSDUR_TP_TX_ROUTE_COUNT) > 0 */
 
 #endif /* LSDUR_TX_CONFIG_H */

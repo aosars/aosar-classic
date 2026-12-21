@@ -46,7 +46,20 @@ void CanTp_MainFunction(void)
             CanTp_ChannelType *channel = &CanTp_Runtime.Channels[i];
             CanTp_Tick(&channel->Rx, cfg->PeriodUs);
             CanTp_Tick(&channel->Tx, cfg->PeriodUs);
+#if defined(AOSAR_CANTP_TABLES) && ((PDUR_TP_TX_ROUTE_COUNT) > 0)
+            channel->Due = channel->Tx.Active;
+#endif /* Configured Tx N-SDUs */
         }
+#if defined(AOSAR_CANTP_TABLES) && ((PDUR_TP_TX_ROUTE_COUNT) > 0)
+        /* A callback can replace work on a later channel. Only service
+         * requests that survived from the start of this period. */
+        for (uint32 i = 0u; i < cfg->ChannelCount; ++i) {
+            CanTp_ChannelType *channel = &CanTp_Runtime.Channels[i];
+            if (channel->Due) {
+                CanTp_ServiceTx(channel);
+            }
+        }
+#endif /* Configured Tx N-SDUs */
     }
 }
 
