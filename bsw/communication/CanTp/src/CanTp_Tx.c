@@ -123,10 +123,19 @@ static uint32 *CanTp_QueueLink(CanTp_ChannelType *channel, uint32 row)
 
 /* Keep a submitted slot reserved through late confirmation. A sender
  * waiting for FC, separation or a slot owns no lower resource.
+ * rejectedPci is the first byte of a complete rejected FC PCI, or
+ * zero. Copy it before callbacks can reuse the incoming frame.
  * @see SWS_CanTp_00075, SWS_CanTp_00229, SWS_CanTp_00248 */
 static void CanTp_Release(CanTp_ChannelType *channel, Std_ReturnType result,
-                          uint8 service, uint8 error)
+                          uint8 service, uint8 error, uint8 rejectedPci)
 {
+    const boolean overflow = rejectedPci == 0x32u;
+#if ((CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON) && \
+    defined(CANTP_SECURITY_EVENT_REFS)
+    /* The FC type nibble has already been checked. FS 3..15 are
+     * reserved. Capture the cause before retiring this sender. */
+    const boolean invalidFs = rejectedPci > 0x32u;
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING && CANTP_SECURITY_EVENT_REFS */
     const CanTp_TransmissionType idle = { 0 };
     const CanTp_ConnectionType *link = &channel->Sender.Sdu->Link;
     if (channel->Sender.Phase == CANTP_TX_COPY) {
@@ -150,18 +159,39 @@ static void CanTp_Release(CanTp_ChannelType *channel, Std_ReturnType result,
     }
 #endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
     if (error != 0u) {
-        CanTp_Report(service, error);
+        /* Missing padding does not invalidate a complete FC status.
+         * Report both causes before the single protocol abort.
+         * @see SWS_CanTp_00349, SWS_CanTp_00369, SWS_CanTp_00229 */
+        const boolean padding = error == CANTP_E_PADDING;
+        if (padding) {
+            CanTp_Report(service, CANTP_E_PADDING);
+        }
+        if (overflow) {
+            CanTp_Report(service, CANTP_E_FC_OVERFLOW_RECEIVED);
+        }
+        CanTp_Report(service, padding ? CANTP_E_COM : error);
         if ((error == CANTP_E_CANTPNAS_TIMEOUT_OCCURRED) ||
             (error == CANTP_E_CANTPNBS_TIMEOUT_OCCURRED) ||
             (error == CANTP_E_CANTPNCS_TIMEOUT_OCCURRED)) {
             CanTp_Report(service, CANTP_E_TX_COM);
-        } else if ((error == CANTP_E_PADDING) ||
-                   (error == CANTP_E_FC_OVERFLOW_RECEIVED)) {
-            CanTp_Report(service, CANTP_E_COM);
-        } else {
-            /* The protocol error was already reported. */
         }
     }
+#if ((CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON) && \
+    defined(CANTP_SECURITY_EVENT_REFS)
+    /* The successor is reserved but cannot start a copy during IdsM.
+     * A complete FS remains meaningful even when padding failed. Copy
+     * errors share E_COM but have no rejected PCI.
+     * @see SWS_CanTp_00377, SWS_CanTp_00378, SWS_CanTp_00379 */
+    if (overflow) {
+        CanTp_ReportSecurityEvent(CANTP_SEV_NO_BUFFER);
+    } else if (invalidFs) {
+        CanTp_ReportSecurityEvent(CANTP_SEV_INVALID_FS);
+    } else if (error == CANTP_E_CANTPNBS_TIMEOUT_OCCURRED) {
+        CanTp_ReportSecurityEvent(CANTP_SEV_TIMEOUT_BS);
+    } else {
+        /* No report for other terminal results. */
+    }
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING && CANTP_SECURITY_EVENT_REFS */
     PduR_CanTpTxConfirmation(link->CallbackId, result);
 #if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
     channel->Dispatching = nested;
@@ -234,7 +264,7 @@ static void CanTp_SendFrame(CanTp_ChannelType *channel, uint8 service)
         return;
     }
     if (copy != BUFREQ_OK) {
-        CanTp_Release(channel, E_NOT_OK, service, CANTP_E_COM);
+        CanTp_Release(channel, E_NOT_OK, service, CANTP_E_COM, 0u);
         return;
     }
     const uint32 used = start + length;
@@ -257,7 +287,7 @@ static void CanTp_SendFrame(CanTp_ChannelType *channel, uint8 service)
     if (LSduR_CanTpTransmit(frame->LSduRId, &pdu) != E_OK) {
         CanTp_Runtime.Frames[link->DataFrame] = CANTP_FRAME_FREE;
         if ((sender->Sdu == sdu) && (sender->Phase == CANTP_TX_CONFIRM)) {
-            CanTp_Release(channel, E_NOT_OK, service, CANTP_E_COM);
+            CanTp_Release(channel, E_NOT_OK, service, CANTP_E_COM, 0u);
         }
     }
 }
@@ -302,10 +332,10 @@ static void CanTp_Dispatch(CanTp_ChannelType *channel, uint8 service)
 }
 
 /* Cancellation, FC errors and timeouts can dispatch after notification. */
-static void CanTp_Finish(CanTp_ChannelType *channel, Std_ReturnType result,
-                         uint8 service, uint8 error)
+static void CanTp_Abort(CanTp_ChannelType *channel, uint8 service, uint8 error,
+                        uint8 rejectedPci)
 {
-    CanTp_Release(channel, result, service, error);
+    CanTp_Release(channel, E_NOT_OK, service, error, rejectedPci);
 #if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
     if (channel->Tx.Active && !channel->Dispatching) {
         CanTp_Dispatch(channel, service);
@@ -418,7 +448,7 @@ Std_ReturnType CanTp_CancelTransmit(PduIdType TxPduId)
          (channel->Sender.Phase != CANTP_TX_GAP))) {
         return E_NOT_OK;
     }
-    CanTp_Finish(channel, E_NOT_OK, CANTP_SID_CANCEL, 0u);
+    CanTp_Abort(channel, CANTP_SID_CANCEL, 0u, 0u);
     return E_OK;
 }
 
@@ -464,7 +494,7 @@ static void CanTp_ConfirmData(CanTp_ChannelType *channel, Std_ReturnType result)
     } else if ((result != E_OK) || (sender->RemainingBytes == 0u)) {
         const boolean ok = result == E_OK;
         CanTp_Release(channel, ok ? E_OK : E_NOT_OK, CANTP_SID_CONFIRM,
-                      ok ? 0u : CANTP_E_COM);
+                      ok ? 0u : CANTP_E_COM, 0u);
 #if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
         if (channel->Tx.Active && !channel->Dispatching) {
             /* A new submission can confirm the same handle inline.
@@ -556,9 +586,11 @@ void CanTp_ReceiveFlow(PduIdType rxFrameId, const PduInfoType *pdu)
             continue;
         }
         const uint8 *pci = &pdu->SduDataPtr[offset];
+        const boolean complete = pdu->SduLength >= (offset + 3u);
         if (link->Padding && (pdu->SduLength < 8u)) {
-            CanTp_Finish(channel, E_NOT_OK, CANTP_SID_RX, CANTP_E_PADDING);
-        } else if (pdu->SduLength < (offset + 3u)) {
+            CanTp_Abort(channel, CANTP_SID_RX, CANTP_E_PADDING,
+                        complete ? pci[0] : 0u);
+        } else if (!complete) {
             /* Incomplete FC, leave the original deadline running. */
         } else if (pci[0] == 0x30u) {
             sender->BlockLeft = pci[1];
@@ -570,9 +602,7 @@ void CanTp_ReceiveFlow(PduIdType rxFrameId, const PduInfoType *pdu)
             sender->Due = FALSE;
             channel->Tx.RemainingUs = sender->Sdu->NbsUs;
         } else {
-            CanTp_Finish(channel, E_NOT_OK, CANTP_SID_RX,
-                         (pci[0] == 0x32u) ? CANTP_E_FC_OVERFLOW_RECEIVED
-                                           : CANTP_E_COM);
+            CanTp_Abort(channel, CANTP_SID_RX, CANTP_E_COM, pci[0]);
         }
         return;
     }
@@ -590,8 +620,8 @@ void CanTp_ServiceTx(CanTp_ChannelType *channel)
         if (channel->Tx.Active && (channel->Tx.RemainingUs == 0u) &&
             ((sender->Phase == CANTP_TX_SLOT) ||
              (sender->Phase == CANTP_TX_COPY))) {
-            CanTp_Finish(channel, E_NOT_OK, CANTP_SID_MAIN,
-                         CANTP_E_CANTPNCS_TIMEOUT_OCCURRED);
+            CanTp_Abort(channel, CANTP_SID_MAIN,
+                        CANTP_E_CANTPNCS_TIMEOUT_OCCURRED, 0u);
         }
     } else if (channel->Tx.RemainingUs == 0u) {
         /* @see SWS_CanTp_00316, SWS_CanTp_00361, SWS_CanTp_00363,
@@ -604,7 +634,7 @@ void CanTp_ServiceTx(CanTp_ChannelType *channel)
         } else {
             error = CANTP_E_CANTPNCS_TIMEOUT_OCCURRED;
         }
-        CanTp_Finish(channel, E_NOT_OK, CANTP_SID_MAIN, error);
+        CanTp_Abort(channel, CANTP_SID_MAIN, error, 0u);
     } else if ((phase == CANTP_TX_SLOT) || (phase == CANTP_TX_COPY)) {
         CanTp_TrySendFrame(channel, CANTP_SID_MAIN);
     } else {

@@ -6,7 +6,8 @@
 
 SEV-01～04 覆盖 [R26-11 十类事件][events]的配置与主机上报接口。
 SEV-05～09 通过接收协议路径验证 WFT_OVRN、TIMEOUT_A、TIMEOUT_CR 和
-WRONG_SN。SEV-10～20 仍为计划用例。
+WRONG_SN。SEV-10～12 在发送通道验证 NO_BUFFER、INVALID_FS 和 TIMEOUT_BS。
+SEV-13～20 仍为计划用例。
 
 非法流控状态与复制失败都可能报告 `CANTP_E_COM`，只有前者符合 INVALID_FS 的触发条件。
 
@@ -21,7 +22,8 @@ WRONG_SN。SEV-10～20 仍为计划用例。
 清理会话前判定事件，更新协议状态后再调用 IdsM。保留 Det 报告、PduR 通知顺序
 和[帧句柄归属](cantp-pending-tx.zh-CN.md#调度与取消)。N_Ar、N_Cr 到期时，
 主函数在完成必要的接收失败通知后，上报已记录的超时。迟到结果不重复上报。
-发送中止时先为队首预留通道，再上报，通知结束后才调度。同拍发生的独立事件分别上报。
+发送中止时先为队首预留通道，依次报告 Det 诊断、上报已配置的 IdsM 事件、
+通知 PduR 发送失败，再调度。同拍发生的独立事件分别上报。
 
 ## 项目解释
 
@@ -33,7 +35,7 @@ WRONG_SN。SEV-10～20 仍为计划用例。
 - **非预期 PDU**（00380）。AOSAR 在有效的分段接收期间，识别同一 N_AI 的
   有效新 SF 或 FF。事件判定与[重启或忽略][arrival]（00124、00337）分开。
   不同地址、已拒绝且等待 OVFLW 的 FF、已到期的会话均不计入。
-- **FC 填充**（00349、00377、00378）。等待 FC 时，若地址匹配且三个 PCI 字节齐全，
+- **FC 填充**（00349、00369、00377、00378）。等待 FC 时，若地址匹配且三个 PCI 字节齐全，
   AOSAR 独立判定 FS 和[填充错误][padding]。短 FC 不触发 SF/CF 的 PADDING 事件。
 
 ## 验收契约
@@ -82,9 +84,11 @@ WRONG_SN。SEV-10～20 仍为计划用例。
   开启时接受正确填充的 8 字节帧。
 - **SEV-17** 功能寻址接收句柄收到有效 FF 时上报 INVALID_TATYPE，不申请上层接收，
   不发 FC。合法功能寻址 SF、本地拒绝功能寻址多帧发送均不上报。
-- **SEV-18** 开启发送填充，在独立会话等待 FC 时分别接收 Normal 寻址的 3 字节 FC。
-  CTS 不上报，OVFLW 只报 NO_BUFFER，FS 为 3 时只报 INVALID_FS。
-  三者均保留填充诊断和一次发送失败通知。地址不符的 FC 和单独的 N_As、N_Cs 到期
+- **SEV-18** 开启发送填充，在独立会话等待 Normal 寻址的 FC。帧长 1～7 字节时，
+  依次报告 CANTP_E_PADDING、CANTP_E_COM，通知一次发送失败。
+  仅在 PCI 完整（帧长 3～7 字节）时判定状态。OVFLW 在两条诊断之间补报
+  CANTP_E_FC_OVERFLOW_RECEIVED，安全事件只报 NO_BUFFER。FS 为 3～15 时只报
+  INVALID_FS。CTS、WAIT 和不完整的 PCI 不触发事件。地址不符的 FC 和单独的 N_As、N_Cs 到期
   均不触发事件。合法 FD 帧不会仅因长度超过 8 字节触发事件。WFTmax 为 2 时，
   N_Br 到期允许首次 WAIT，只有 Det 诊断。其余场景也保留适用的 Det 报告。
 - **SEV-19** N_Ar 或 N_Cr 与另一通道的 N_Bs 同拍到期。

@@ -25,7 +25,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Com | 360 | 58 | 45 | 310 | 24 | 0 | 23 | 0 | 3 |
 | PduR | 85 | 16 | 11 | 50 | 2 | 0 | 30 | 0 | 3 |
-| CanTp | 257 | 10 | 10 | 163 | 80 | 1 | 11 | 0 | 2 |
+| CanTp | 257 | 10 | 10 | 166 | 80 | 1 | 8 | 0 | 2 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
 | CanIf | 157 | 72 | 16 | 81 | 13 | 0 | 57 | 1 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
@@ -35,7 +35,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 90 | 0 | 0 | 54 | 24 | 0 | 10 | 2 | 0 |
-| Total | 1235 | 232 | 138 | 806 | 204 | 1 | 195 | 11 | 18 |
+| Total | 1235 | 232 | 138 | 809 | 204 | 1 | 192 | 11 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -260,7 +260,8 @@ and cancellation (00384–00388, 00254–00256).
 - [SEV-01–04](cantp-security-events.md#acceptance-contract) check all ten
   bindings and the six IdsM arguments. SEV-05–09 verify the local WAIT
   limit, N_Ar and N_Cr expiry and wrong sequence numbers on both buses.
-  SEV-10–20 remain planned.
+  SEV-10–12 check peer overflow, reserved flow statuses and N_Bs expiry
+  after FF and at block boundaries. SEV-13–20 remain planned.
   Section 7.4.3 lists no production errors (00291, N).
 - [Configuration tests](../tests/unit/CanTp/test_config.c) check Rx frame
   sharing across channels (00248) and the single-frame limit for functional

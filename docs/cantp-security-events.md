@@ -6,7 +6,9 @@ English | [简体中文](cantp-security-events.zh-CN.md) |
 
 SEV-01–04 cover configuration and the host reporting interface for all
 ten [R26-11 events][events]. SEV-05–09 verify WFT_OVRN, TIMEOUT_A,
-TIMEOUT_CR and WRONG_SN through the Rx protocol. SEV-10–20 remain planned.
+TIMEOUT_CR and WRONG_SN through the Rx protocol. SEV-10–12 verify
+NO_BUFFER, INVALID_FS and TIMEOUT_BS on the sending channel. SEV-13–20
+remain planned.
 
 Invalid flow status and copy failure can both produce `CANTP_E_COM`.
 Only the former qualifies for INVALID_FS.
@@ -25,8 +27,9 @@ decision before calling IdsM. Preserve Det reports, PduR notification
 order and [frame ownership](cantp-pending-tx.md#dispatch-and-cancellation).
 For N_Ar and N_Cr, report the latched expiry from Main after any required
 Rx failure indication. A late result cannot cause another timeout report.
-On Tx abort, reserve the queue head before reporting and dispatch only
-after notifications. Keep independent events on the same tick distinct.
+On Tx abort, reserve the queue head, issue Det diagnostics, report the
+configured IdsM event and confirm failure to PduR before dispatching.
+Keep independent events on the same tick distinct.
 
 ## Interpretation
 
@@ -41,7 +44,7 @@ after notifications. Keep independent events on the same tick distinct.
   same N_AI during live segmented Rx. Apply this test independently of
   [restart or ignore][arrival] (00124, 00337). A different address, a
   refused FF awaiting OVFLW or an already expired session does not qualify.
-- **FC padding** (00349, 00377, 00378). For an expected, matching FC
+- **FC padding** (00349, 00369, 00377, 00378). For an expected, matching FC
   with all three PCI bytes, AOSAR evaluates FS independently of the
   [padding check][padding]. A short FC never raises the SF/CF PADDING event.
 
@@ -103,10 +106,12 @@ identical inputs and a passive recorder on the enabled side.
 - **SEV-17** A valid FF on a functional Rx handle reports INVALID_TATYPE
   without an upper offer or FC. Exclude valid functional SF and local
   functional multi-frame Tx rejection.
-- **SEV-18** Enable Tx padding. Receive three-byte Normal FCs while
-  awaiting FC in separate runs. CTS raises no event, OVFLW raises only
-  NO_BUFFER and FS 3 raises only INVALID_FS. Preserve the padding
-  diagnostics and one Tx failure in each run. Expect no event for
+- **SEV-18** Enable Tx padding. Await a Normal FC in each run. For
+  lengths 1–7, expect CANTP_E_PADDING then CANTP_E_COM and one Tx failure.
+  Only a complete PCI (3–7 bytes) qualifies for status reporting. For
+  OVFLW insert CANTP_E_FC_OVERFLOW_RECEIVED between the two diagnostics
+  and report only NO_BUFFER. FS 3–15 raises only INVALID_FS. CTS, WAIT
+  and incomplete PCI raise no event. Expect no event for
   wrong-address FC or isolated N_As and N_Cs expiry. A legal FD length
   above eight bytes alone triggers no event.
   At N_Br expiry allow a first WAIT with WFTmax 2. Expect only Det

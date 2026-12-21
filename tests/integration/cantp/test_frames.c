@@ -43,6 +43,7 @@
 #include "CanTp_Internal.h"
 #endif /* TEST_SEV_ALL */
 
+#include <stddef.h>
 #include <string.h>
 
 /* Distinguish local N-SDU IDs, callback IDs, frame slots and CanIf IDs.
@@ -149,8 +150,10 @@ typedef struct
 #if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
     IdsM_SecurityEventIdType FirstEvent; /**< First unchecked local ID. */
     IdsM_SecurityEventIdType
-        LastEvent;              /**< Last local ID when Reports is nonzero. */
-    uint32 IndicationsAtReport; /**< Rx completions at the last report. */
+        LastEvent;                /**< Last local ID when Reports is nonzero. */
+    size_t DiagnosticsAtReport;   /**< Det reports recorded before IdsM. */
+    uint32 ConfirmationsAtReport; /**< Tx completions at the last report. */
+    uint32 IndicationsAtReport;   /**< Rx completions at the last report. */
 #endif                  /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
     uint32 Offers;      /**< Rx buffer requests. */
     uint32 Queries;     /**< Zero-length capacity polls. */
@@ -163,7 +166,8 @@ typedef struct
     Std_ReturnType RxResult;  /**< Last Rx status. */
     Std_ReturnType RxAtOffer; /**< Prior Rx result at offer, initially E_OK. */
     uint32 TotalBytes; /**< Frozen length of the sole active Tx request. */
-    uint8 LatePci; /**< Zero selects a Tx result or marks Rx injection done. */
+    uint8 LatePci;     /**< Zero selects a Tx result or marks injection done. */
+    boolean LateFd;    /**< Route a late FC to the Mixed 29 sender. */
     uint32 SuppliedBytes;     /**< Successful bytes since the last Tx result. */
     BufReq_ReturnType Supply; /**< Next CopyTxData result. */
     BufReq_ReturnType Offer;  /**< Next StartOfReception result. */
@@ -192,6 +196,8 @@ void IdsM_ReportSecurityEvent(IdsM_SecurityEventIdType securityEventId,
     if (peer.Reports == 0u) {
         peer.FirstEvent = securityEventId;
     }
+    peer.DiagnosticsAtReport = host_det_count();
+    peer.ConfirmationsAtReport = peer.Confirmations;
     peer.IndicationsAtReport = peer.Indications;
     ++peer.Reports;
     peer.LastEvent = securityEventId;
@@ -199,7 +205,7 @@ void IdsM_ReportSecurityEvent(IdsM_SecurityEventIdType securityEventId,
 
 /* Consume one decision at its protocol boundary. An unbound event
  * must leave the recorder silent even when Det reports an error. */
-static void check_rx_event(IdsM_SecurityEventIdType id)
+static void check_event(IdsM_SecurityEventIdType id)
 {
 #if defined(TEST_SEV_ALL)
     const uint32 expected = 1u;
@@ -214,6 +220,17 @@ static void check_rx_event(IdsM_SecurityEventIdType id)
         TEST_ASSERT_EQUAL_UINT32(peer.Indications, peer.IndicationsAtReport);
     }
     peer.Reports = 0u;
+}
+
+/* All abort diagnostics precede IdsM. The failed N-SDU must still
+ * be awaiting its PduR confirmation when the event arrives. */
+static void check_tx_event(IdsM_SecurityEventIdType id, uint32 prior)
+{
+    if (peer.Reports != 0u) {
+        TEST_ASSERT_EQUAL_size_t(host_det_count(), peer.DiagnosticsAtReport);
+        TEST_ASSERT_EQUAL_UINT32(prior, peer.ConfirmationsAtReport);
+    }
+    check_event(id);
 }
 #endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
 
@@ -379,10 +396,13 @@ void setUp(void)
 
 void tearDown(void)
 {
-    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetControllerMode(0u, CAN_CS_STOPPED));
+    /* Unity aborts the next assertion after a failure. Finish cleanup
+     * first so the next case cannot trip the repeated Init diagnostic. */
+    const Std_ReturnType stopped = CanIf_SetControllerMode(0u, CAN_CS_STOPPED);
     CanTp_Shutdown();
     CanIf_DeInit();
     Can_DeInit();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, stopped);
     TEST_ASSERT_FALSE(host_det_overflowed());
 }
 
@@ -768,7 +788,7 @@ static void test_wait_window(void)
     reach_second_wait();
     complete_fc(0x31u);
 #if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
-    check_rx_event(IdsMConf_IdsMEvent_Wait);
+    check_event(IdsMConf_IdsMEvent_Wait);
 #endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
     /* A CTS grants exactly one CF. Its confirmation resets the streak
      * while the last payload byte still needs another block. */
@@ -780,7 +800,7 @@ static void test_wait_window(void)
     reach_second_wait();
     complete_fc(0x31u);
 #if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
-    check_rx_event(IdsMConf_IdsMEvent_Wait);
+    check_event(IdsMConf_IdsMEvent_Wait);
 #endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
     ticks(2u);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
@@ -818,7 +838,7 @@ static void test_wait_limit(void)
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
     complete_fc(0x31u);
 #if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
-    check_rx_event(IdsMConf_IdsMEvent_Wait);
+    check_event(IdsMConf_IdsMEvent_Wait);
 #endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
     CanTp_MainFunction();
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
@@ -840,7 +860,7 @@ static void test_wait_limit(void)
     check_report(3u, 0x06u, CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
     check_report(4u, 0x06u, CANTP_E_RX_COM);
 #if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
-    check_rx_event(IdsMConf_IdsMEvent_Wait);
+    check_event(IdsMConf_IdsMEvent_Wait);
 #endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
     Aosar_HostCanFrameType frame;
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
@@ -883,7 +903,7 @@ static void check_sequence_error(uint32 index, uint8 error)
 {
     check_report(index, 0x42u, error);
 #if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
-    check_rx_event(IdsMConf_IdsMEvent_Sequence);
+    check_event(IdsMConf_IdsMEvent_Sequence);
 #endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
 }
 
@@ -1222,6 +1242,10 @@ static void test_overflow_lifetime(void)
     check_report(2u, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Queries);
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+    /* Only local N_Ar expired. Sending OVFLW cannot report NO_BUFFER. */
+    check_event(IdsMConf_IdsMEvent_Ar);
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
 }
 
 /* No upper buffer exists for a queued overflow. The slot becomes
@@ -1241,6 +1265,8 @@ static void test_queued_overflow(void)
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Queries);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
     check_report(0u, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
+    /* SEV-10. A locally transmitted OVFLW is not a peer refusal. */
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
 }
 
 /* TP-33 and TP-36. The Com peer starts at byte two for this route.
@@ -1338,6 +1364,7 @@ static void test_tx_blocks(void)
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Copies);
     flow(0x30u, 1u, 1u);
     flow(0x32u, 0u, 0u); /* Unexpected before the first CF result. */
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
     Aosar_HostCanFrameType frame;
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
     TEST_ASSERT_EQUAL_UINT8(0x21u, frame.Data[0]);
@@ -1418,7 +1445,201 @@ static void test_tx_separation(void)
     TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
 }
 
-static void test_tx_flow_errors(void)
+/* Mixed 29. The FF carries 61 bytes, leaving one full CF and a
+ * final byte. Reverse only the address pair for incoming FC. */
+static void start_fd_tx(void)
+{
+#if CPU_BYTE_ORDER == LOW_BYTE_FIRST
+    uint8 tuple[5] = { 0x12u, 0u, 0x34u, 0u, 0x56u };
+#else
+    uint8 tuple[5] = { 0u, 0x12u, 0u, 0x34u, 0x56u };
+#endif /* CPU_BYTE_ORDER == LOW_BYTE_FIRST */
+    const PduInfoType request = { .SduLength = 124u, .MetaDataPtr = tuple };
+    submit(3u, &request);
+    /* Overwrite both address items regardless of platform byte order. */
+    (void)memset(tuple, 0, sizeof(tuple));
+    uint8 fc[4] = { 0x56u, 0x30u, 0u, 1u };
+    receive(FD_ID | 0x1234u, fc, 4u); /* Too early, FF still pending. */
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT32(FD_ID | 0x3412u, frame.CanId);
+    TEST_ASSERT_EQUAL_UINT8(64u, frame.Length);
+    TEST_ASSERT_EQUAL_UINT8(0x56u, frame.Data[0]);
+    TEST_ASSERT_EQUAL_UINT8(0x10u, frame.Data[1]);
+    TEST_ASSERT_EQUAL_UINT8(124u, frame.Data[2]);
+}
+
+static void tx_flow(boolean fd, uint8 pci)
+{
+    if (fd) {
+        uint8 fc[4] = { 0x56u, pci, 1u, 0u };
+        receive(FD_ID | 0x1234u, fc, sizeof(fc));
+    } else {
+        flow(pci, 1u, 0u);
+    }
+}
+
+/* Wrong address pair, wrong N_AE and missing STmin must all be
+ * ignored before the complete, matching FC. */
+static void ignored_fd_flows(uint8 pci)
+{
+    uint8 fc[4] = { 0x56u, pci, 0u, 1u };
+    receive(FD_ID | 0x3412u, fc, 4u);
+    fc[0] = 0x57u;
+    receive(FD_ID | 0x1234u, fc, 4u);
+    fc[0] = 0x56u;
+    receive(FD_ID | 0x1234u, fc, 3u);
+}
+
+/* SEV-10/11. Only the complete, matching FC terminates the request. */
+static void check_flow_status(boolean fd, uint8 pci)
+{
+    host_det_clear();
+    const uint32 before = peer.Confirmations;
+    if (fd) {
+        start_fd_tx();
+        ignored_fd_flows(pci);
+    } else {
+        start_tx(14u);
+    }
+    TEST_ASSERT_EQUAL_UINT32(before, peer.Confirmations);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
+    const uint32 copies = peer.Copies;
+    tx_flow(fd, pci);
+    TEST_ASSERT_EQUAL_UINT32(before + 1u, peer.Confirmations);
+    TEST_ASSERT_EQUAL_UINT16(fd ? 3u : 2u, peer.TxId);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
+    TEST_ASSERT_EQUAL_UINT32(copies, peer.Copies);
+    if (pci == 0x32u) {
+        check_report(0u, 0x42u, CANTP_E_FC_OVERFLOW_RECEIVED);
+        check_report(1u, 0x42u, CANTP_E_COM);
+        TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
+    } else {
+        check_report(0u, 0x42u, CANTP_E_COM);
+        TEST_ASSERT_EQUAL_UINT32(1u, host_det_count());
+    }
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+    check_tx_event((pci == 0x32u) ? IdsMConf_IdsMEvent_Overflow
+                                  : IdsMConf_IdsMEvent_Status,
+                   before);
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
+    tx_flow(fd, pci);
+    TEST_ASSERT_EQUAL_UINT32(before + 1u, peer.Confirmations);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
+}
+
+static void test_flow_status(void)
+{
+    segmented();
+    for (uint8 pci = 0x32u; pci <= 0x3Fu; ++pci) {
+        check_flow_status(FALSE, pci);
+        check_flow_status(TRUE, pci);
+    }
+}
+
+/* SEV-18. Missing padding always aborts. Only a complete Normal
+ * PCI identifies a peer status independently of that error. */
+static void check_short_flow(uint8 pci, uint8 lengthBytes)
+{
+    const boolean complete = lengthBytes >= 3u;
+    uint8 fc[8] = { pci, 0u, 0u, 0u, 0u, 0u, 0u, 0u };
+    host_det_clear();
+    const uint32 before = peer.Confirmations;
+    start_tx(14u);
+    const uint32 copies = peer.Copies;
+    receive(0x321u, fc, lengthBytes);
+    check_report(0u, 0x42u, CANTP_E_PADDING);
+    if (complete && (pci == 0x32u)) {
+        check_report(1u, 0x42u, CANTP_E_FC_OVERFLOW_RECEIVED);
+        check_report(2u, 0x42u, CANTP_E_COM);
+        TEST_ASSERT_EQUAL_UINT32(3u, host_det_count());
+    } else {
+        check_report(1u, 0x42u, CANTP_E_COM);
+        TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
+    }
+    TEST_ASSERT_EQUAL_UINT32(copies, peer.Copies);
+    TEST_ASSERT_EQUAL_UINT32(before + 1u, peer.Confirmations);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+    if (complete && (pci >= 0x32u)) {
+        check_tx_event((pci == 0x32u) ? IdsMConf_IdsMEvent_Overflow
+                                      : IdsMConf_IdsMEvent_Status,
+                       before);
+    }
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
+}
+
+static void test_short_flow(void)
+{
+    segmented();
+    for (uint8 lengthBytes = 1u; lengthBytes < 8u; ++lengthBytes) {
+        for (uint8 pci = 0x30u; pci <= 0x3Fu; ++pci) {
+            check_short_flow(pci, lengthBytes);
+        }
+    }
+}
+
+/* SEV-12. With BS one, CF1 confirmation arms a fresh N_Bs. A WAIT
+ * just before expiry renews all four ticks without another copy. */
+static void check_flow_timeout(boolean fd, boolean boundary, boolean renew)
+{
+    host_det_clear();
+    const uint32 before = peer.Confirmations;
+    if (fd) {
+        start_fd_tx();
+    } else {
+        start_tx(14u);
+    }
+    if (boundary) {
+        ticks(3u);
+        tx_flow(fd, 0x30u);
+        Aosar_HostCanFrameType frame;
+        TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+        TEST_ASSERT_EQUAL_UINT8(fd ? 64u : 8u, frame.Length);
+        TEST_ASSERT_EQUAL_UINT8(0x21u, frame.Data[fd ? 1u : 0u]);
+    }
+    const uint32 copies = peer.Copies;
+    if (renew) {
+        ticks(3u);
+        tx_flow(fd, 0x31u);
+    }
+    ticks(3u);
+    TEST_ASSERT_EQUAL_UINT32(before, peer.Confirmations);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+    ticks(1u);
+    TEST_ASSERT_EQUAL_UINT32(before + 1u, peer.Confirmations);
+    TEST_ASSERT_EQUAL_UINT16(fd ? 3u : 2u, peer.TxId);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
+    check_report(0u, 0x06u, CANTP_E_CANTPNBS_TIMEOUT_OCCURRED);
+    check_report(1u, 0x06u, CANTP_E_TX_COM);
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+    check_tx_event(IdsMConf_IdsMEvent_Bs, before);
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
+    tx_flow(fd, 0x30u);
+    tx_flow(fd, 0x31u);
+    ticks(4u);
+    TEST_ASSERT_EQUAL_UINT32(copies, peer.Copies);
+    TEST_ASSERT_EQUAL_UINT32(before + 1u, peer.Confirmations);
+    TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
+}
+
+static void test_flow_timeout(void)
+{
+    segmented();
+    for (uint32 run = 0u; run < 2u; ++run) {
+        const boolean renew = run != 0u;
+        check_flow_timeout(FALSE, FALSE, renew);
+        check_flow_timeout(FALSE, TRUE, renew);
+        check_flow_timeout(TRUE, FALSE, renew);
+        check_flow_timeout(TRUE, TRUE, renew);
+    }
+}
+
+static void test_peer_wait(void)
 {
     segmented();
     start_tx(14u);
@@ -1435,25 +1656,9 @@ static void test_tx_flow_errors(void)
     check_report(0u, 0x06u, CANTP_E_CANTPNBS_TIMEOUT_OCCURRED);
     check_report(1u, 0x06u, CANTP_E_TX_COM);
     TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
-    start_tx(14u);
-    flow(0x32u, 0u, 0u);
-    TEST_ASSERT_EQUAL_UINT32(2u, peer.Confirmations);
-    TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
-    check_report(2u, 0x42u, CANTP_E_FC_OVERFLOW_RECEIVED);
-    check_report(3u, 0x42u, CANTP_E_COM);
-    start_tx(14u);
-    flow(0x33u, 0u, 0u);
-    TEST_ASSERT_EQUAL_UINT32(3u, peer.Confirmations);
-    TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
-    check_report(4u, 0x42u, CANTP_E_COM);
-    start_tx(14u);
-    uint8 short_fc[3] = { 0x30u, 0u, 0u };
-    receive(0x321u, short_fc, 3u);
-    check_report(5u, 0x42u, CANTP_E_PADDING);
-    check_report(6u, 0x42u, CANTP_E_COM);
-    TEST_ASSERT_EQUAL_UINT32(4u, peer.Copies);
-    TEST_ASSERT_EQUAL_UINT32(4u, peer.Confirmations);
-    TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+    check_tx_event(IdsMConf_IdsMEvent_Bs, 0u);
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
 }
 
 /* A rejected CF and a negative CF result each close only one SDU.
@@ -1510,6 +1715,8 @@ static void test_tx_busy(void)
     TEST_ASSERT_EQUAL_UINT32(2u, peer.Confirmations);
     TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
     check_report(2u, 0x42u, CANTP_E_COM);
+    /* Neither N_Cs nor a copy refusal carries an invalid FC status. */
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
 }
 
 /* The next CF is eligible at CF1 confirmation for STmin zero.
@@ -1561,7 +1768,8 @@ static Std_ReturnType deliver_at_expiry(uint16 module, uint8 instance,
             peer.CancelResult = CanTp_CancelTransmit(3u);
             peer.ConfirmationsAtCancel = peer.Confirmations;
         } else {
-            flow(peer.LatePci, 0u, 0u);
+            tx_flow(peer.LateFd, peer.LatePci);
+            peer.LatePci = 0u;
         }
     }
     return E_OK;
@@ -1569,15 +1777,31 @@ static Std_ReturnType deliver_at_expiry(uint16 module, uint8 instance,
 
 static void test_tx_expiry(void)
 {
-    const uint8 events[3] = { 0x31u, 0x30u, 0u };
+    /* Both senders have the same N_Bs. The N_As control uses the
+     * Classical data confirmation instead of a peer FC. */
+    const struct
+    {
+        uint8 Pci;  /**< Late FC byte or zero for the N_As control. */
+        boolean Fd; /**< TRUE selects the Mixed 29 sender. */
+    } events[] = { { 0x31u, FALSE },
+                   { 0x30u, FALSE },
+                   { 0u, FALSE },
+                   { 0x31u, TRUE },
+                   { 0x30u, TRUE } };
     const Det_HookType hooks[2] = { host_det_config.RuntimeErrorCallouts[0],
                                     &deliver_at_expiry };
     const Det_ConfigType cfg = { NULL_PTR, 0u, hooks, 2u };
-    segmented();
-    for (uint32 i = 0u; i < 3u; ++i) {
-        const boolean data = events[i] == 0u;
-        peer.LatePci = events[i];
-        start_tx(13u);
+    /* Keep the single local WAIT below its own reporting limit. */
+    configure_segmented(1000u, 2u, 0u);
+    for (uint32 i = 0u; i < (sizeof(events) / sizeof(events[0])); ++i) {
+        const boolean data = events[i].Pci == 0u;
+        peer.LatePci = events[i].Pci;
+        peer.LateFd = events[i].Fd;
+        if (peer.LateFd) {
+            start_fd_tx();
+        } else {
+            start_tx(13u);
+        }
         if (data) {
             flow(0x30u, 0u, 0u);
         } else {
@@ -1591,9 +1815,16 @@ static void test_tx_expiry(void)
         ticks(2u);
         Det_Init(&host_det_config);
         Det_Start();
-        /* Release WAIT before checking cancellation so a failed assertion
-         * cannot leave a frame outstanding for the next test. */
+        /* Release the local WAIT before checking the late CTS or WAIT
+         * injected on the expiry tick. Only N_Bs qualifies here. */
         complete_fc(0x31u);
+        TEST_ASSERT_EQUAL_UINT8(0u, peer.LatePci);
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+        if (!data) {
+            check_tx_event(IdsMConf_IdsMEvent_Bs, i);
+        }
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
+        TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
         TEST_ASSERT_EQUAL(E_OK, CanTp_CancelReceive(3u));
         if (data) {
             TEST_ASSERT_EQUAL(E_NOT_OK, peer.CancelResult);
@@ -1828,7 +2059,7 @@ static void test_fd_inline_wait(void)
         ticks(2u);
         TEST_ASSERT_EQUAL_UINT32(run, peer.Indications);
 #if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
-        check_rx_event(IdsMConf_IdsMEvent_Wait);
+        check_event(IdsMConf_IdsMEvent_Wait);
 #endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
         TEST_ASSERT_EQUAL(E_OK, CanTp_CancelReceive(1u));
         TEST_ASSERT_EQUAL_UINT32(run + 1u, peer.Indications);
@@ -1888,7 +2119,7 @@ static void test_fc_deadlines(void)
             }
             TEST_ASSERT_EQUAL_UINT32(failures, peer.Indications);
 #if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
-            check_rx_event(IdsMConf_IdsMEvent_Ar);
+            check_event(IdsMConf_IdsMEvent_Ar);
 #endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
             if (bus == 0u) {
                 complete_fc(status);
@@ -1936,7 +2167,7 @@ static void test_timeout_selection(void)
         TEST_ASSERT_EQUAL_UINT32(run + 1u, peer.Indications);
         TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
 #if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
-        check_rx_event(IdsMConf_IdsMEvent_Cr);
+        check_event(IdsMConf_IdsMEvent_Cr);
 #endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
         const uint32 copied = peer.Copied;
         if (run == 0u) {
@@ -2141,28 +2372,10 @@ static void test_tx_shared(void)
 static void test_tx_address(void)
 {
     segmented();
-#if CPU_BYTE_ORDER == LOW_BYTE_FIRST
-    uint8 tuple[5] = { 0x12u, 0u, 0x34u, 0u, 0x56u };
-#else
-    uint8 tuple[5] = { 0u, 0x12u, 0u, 0x34u, 0x56u };
-#endif /* CPU_BYTE_ORDER == LOW_BYTE_FIRST */
-    const PduInfoType request = { .SduLength = 124u, .MetaDataPtr = tuple };
-    submit(3u, &request);
-    /* Overwrite both address items regardless of platform byte order. */
-    (void)memset(tuple, 0, sizeof(tuple));
-    uint8 fc[4] = { 0x56u, 0x30u, 0u, 1u };
-    receive(FD_ID | 0x1234u, fc, 4u);
+    start_fd_tx();
     Aosar_HostCanFrameType frame;
-    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
-    TEST_ASSERT_EQUAL_UINT32(FD_ID | 0x3412u, frame.CanId);
-    TEST_ASSERT_EQUAL_UINT8(0x56u, frame.Data[0]);
-    TEST_ASSERT_EQUAL_UINT8(0x10u, frame.Data[1]);
-    TEST_ASSERT_EQUAL_UINT8(124u, frame.Data[2]);
-    receive(FD_ID | 0x3412u, fc, 4u);
-    fc[0] = 0x57u;
-    receive(FD_ID | 0x1234u, fc, 4u);
-    fc[0] = 0x56u;
-    receive(FD_ID | 0x1234u, fc, 3u);
+    uint8 fc[4] = { 0x56u, 0x30u, 0u, 1u };
+    ignored_fd_flows(0x30u);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Copies);
     receive(FD_ID | 0x1234u, fc, 4u);
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
@@ -2510,7 +2723,10 @@ int main(int argc, char **argv)
     RUN_TEST(test_tx_blocks);
     RUN_TEST(test_tx_lengths);
     RUN_TEST(test_tx_separation);
-    RUN_TEST(test_tx_flow_errors);
+    RUN_TEST(test_peer_wait);
+    RUN_TEST(test_flow_status);
+    RUN_TEST(test_short_flow);
+    RUN_TEST(test_flow_timeout);
     RUN_TEST(test_tx_lower_failure);
     RUN_TEST(test_tx_busy);
     RUN_TEST(test_tx_zero_gap);
