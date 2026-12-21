@@ -67,8 +67,8 @@ and output. With DET enabled they report a development error and stop.
   through the remaining frames.
 - Keep independent Rx and Tx state per channel. Reject a duplicate active
   N-SDU. The host has no pending Tx queue. It rejects a new request on a
-  busy Tx channel (00123, 00389). The [matrix](bsw-requirements.md#cantp)
-  tracks the optional queue separately (00384–00388). Serialize a
+  busy Tx channel (00123, 00389). See the proposed
+  [pending Tx contract](cantp-pending-tx.md) (00384–00388). Serialize a
   shared Tx N-PDU until confirmation, even after N_As expires (00075, 00248).
   A late result only releases the old frame. Drain before shutdown, which
   closes connections without notifying Com (00200, 00202).
