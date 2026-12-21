@@ -10,7 +10,16 @@ add_compile_definitions(
     AOSAR_TEST_TX_CALLOUT=STD_ON
     CANSM_TRCV_SUPPORT=STD_ON
 )
-set(AOSAR_CONFIG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../config/host-three")
+# Exercise an IF-only ECU without a transport configuration.
+set(profile "${CMAKE_CURRENT_SOURCE_DIR}/../../config/host-three")
+set(AOSAR_CONFIG_DIR "${CMAKE_CURRENT_BINARY_DIR}/ecu")
+file(GLOB inputs CONFIGURE_DEPENDS RELATIVE "${profile}"
+    "${profile}/include/*" "${profile}/src/*"
+)
+list(REMOVE_ITEM inputs include/CanTp_Cfg.h)
+foreach(input IN LISTS inputs)
+    configure_file("${profile}/${input}" "ecu/${input}" COPYONLY)
+endforeach()
 
 # Keep each count expression and any trailing comment intact. Without
 # grouping, a handle comparison binds to the condition instead of the count.
@@ -36,6 +45,9 @@ foreach(module IN ITEMS Com PduR LSduR CanIf Nm)
 endforeach()
 include_directories(BEFORE "${CMAKE_CURRENT_BINARY_DIR}")
 add_subdirectory(../.. classic)
+if(TARGET AOSAR::CanTp)
+    message(FATAL_ERROR "Unexpected CanTp runtime for an IF-only ECU")
+endif()
 
 if(MSVC)
     set(CMAKE_C_STANDARD 11)

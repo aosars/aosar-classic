@@ -34,9 +34,6 @@ _Static_assert((CANTP_READ_PARAMETER_API) == STD_OFF,
 static boolean valid_frames(const CanTp_FrameType *frames, uint32 count,
                             boolean allowFd)
 {
-    if ((count > 65536u) || ((count == 0u) != (frames == NULL_PTR))) {
-        return FALSE;
-    }
     for (uint32 i = 0u; i < count; ++i) {
         const CanTp_FrameType *frame = &frames[i];
         const Can_IdType id = frame->CanId;
@@ -100,7 +97,6 @@ static boolean bind_sdu(const CanTp_ConfigType *cfg,
                         Aosar_TpBindingType *map, uint32 size)
 {
     if ((link->Id >= size) || (map[link->Id].Length != 0u) ||
-        (link->Length == 0u) || (link->Channel >= cfg->ChannelCount) ||
         (link->Generic && !cfg->GenericConnections) || (link->Source > 255u) ||
         (link->Target > 255u) || (link->Extension > 255u)) {
         return FALSE;
@@ -126,12 +122,6 @@ static boolean bind_sdu(const CanTp_ConfigType *cfg,
         width = 5u;
         break;
     default:
-        return FALSE;
-    }
-    const uint32 dataCount =
-        receive ? cfg->RxFrames.Count : cfg->TxFrames.Count;
-    const uint32 fcCount = receive ? cfg->TxFrames.Count : cfg->RxFrames.Count;
-    if ((link->DataFrame >= dataCount) || (link->FcSlot > fcCount)) {
         return FALSE;
     }
     const CanTp_FrameType *data = receive
@@ -229,44 +219,14 @@ static boolean valid_gap(const CanTp_RxNSduType *rx)
            (gapUs < rx->NcrUs);
 }
 
-/* The count is derived from the bindings. Reject gaps in the channel
- * numbering without allocating another channel table.
- * @see SWS_CanTp_00121, SWS_CanTp_00289 */
-static boolean channels_used(const CanTp_ConfigType *cfg)
-{
-    for (uint32 channel = 0u; channel < cfg->ChannelCount; ++channel) {
-        boolean used = FALSE;
-        for (uint32 i = 0u; i < cfg->Rx.Count; ++i) {
-            if (cfg->Rx.Items[i].Link.Channel == channel) {
-                used = TRUE;
-                break;
-            }
-        }
-        for (uint32 i = 0u; i < cfg->Tx.Count; ++i) {
-            if (cfg->Tx.Items[i].Link.Channel == channel) {
-                used = TRUE;
-                break;
-            }
-        }
-        if (!used) {
-            return FALSE;
-        }
-    }
-    return TRUE;
-}
-
 boolean Aosar_CheckCanTp(const CanTp_ConfigType *cfg, Aosar_TpBindingType *rx,
                          uint32 rxSize, Aosar_TpBindingType *tx, uint32 txSize)
 {
-    if ((cfg == NULL_PTR) || (cfg->PeriodUs == 0u) ||
-        (cfg->ChannelCount == 0u) || (cfg->GenericConnections && !cfg->DynId) ||
-        ((cfg->Rx.Count == 0u) && (cfg->Tx.Count == 0u)) || (rxSize > 65536u) ||
-        (txSize > 65536u) || (cfg->Rx.Count > rxSize) ||
-        (cfg->Tx.Count > txSize) ||
-        ((cfg->Rx.Count == 0u) != (cfg->Rx.Items == NULL_PTR)) ||
+    if ((rxSize > 65536u) || (txSize > 65536u) ||
         ((rxSize != 0u) && (rx == NULL_PTR)) ||
-        ((cfg->Tx.Count == 0u) != (cfg->Tx.Items == NULL_PTR)) ||
-        ((txSize != 0u) && (tx == NULL_PTR)) ||
+        ((txSize != 0u) && (tx == NULL_PTR)) || (cfg == NULL_PTR) ||
+        (cfg->Rx.Count > rxSize) || (cfg->Tx.Count > txSize) ||
+        !CanTp_ValidateChannels(cfg) ||
         !valid_frames(cfg->RxFrames.Items, cfg->RxFrames.Count,
                       cfg->FlexibleDataRate) ||
         !valid_frames(cfg->TxFrames.Items, cfg->TxFrames.Count,
@@ -335,5 +295,5 @@ boolean Aosar_CheckCanTp(const CanTp_ConfigType *cfg, Aosar_TpBindingType *rx,
             }
         }
     }
-    return channels_used(cfg);
+    return TRUE;
 }

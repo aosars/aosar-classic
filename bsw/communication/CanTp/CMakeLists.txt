@@ -3,10 +3,15 @@
 
 add_library(aosar_cantp_headers INTERFACE)
 add_library(AOSAR::CanTpHeaders ALIAS aosar_cantp_headers)
-target_link_libraries(aosar_cantp_headers INTERFACE AOSAR::Types)
+target_link_libraries(aosar_cantp_headers INTERFACE AOSAR::ConfigHeaders)
 target_sources(aosar_cantp_headers INTERFACE
     FILE_SET HEADERS BASE_DIRS include FILES include/CanTp.h
 )
-target_link_libraries(aosar_comm_headers INTERFACE aosar_cantp_headers)
-target_link_libraries(aosar_comm_layouts INTERFACE aosar_cantp_headers)
-target_include_directories(aosar_comm_layouts INTERFACE config)
+# Test variants supply their own configuration switches.
+target_include_directories(aosar_comm_layouts INTERFACE config include)
+
+aosar_add_comm(aosar_cantp CanTp AOSAR::ConfigHeaders)
+add_library(AOSAR::CanTp ALIAS aosar_cantp)
+target_sources(aosar_cantp PRIVATE src/CanTp_Main.c)
+target_include_directories(aosar_cantp PRIVATE config)
+target_link_libraries(aosar_cantp PUBLIC AOSAR::SchM)

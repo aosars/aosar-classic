@@ -22,6 +22,18 @@
 #include "Std_Types.h"
 #include "CanTp_Cfg.h" /* IWYU pragma: export */
 
+/** @brief Reserve one channel unless the ECU needs a larger static pool. */
+#ifndef CANTP_CHANNEL_CAPACITY
+#define CANTP_CHANNEL_CAPACITY 1u
+#endif /* !defined(CANTP_CHANNEL_CAPACITY) */
+
+/** @brief Report development errors only when requested by the ECU.
+ * @see ECUC_CanTp_00239
+ */
+#ifndef CANTP_DEV_ERROR_DETECT
+#define CANTP_DEV_ERROR_DETECT STD_OFF
+#endif /* !defined(CANTP_DEV_ERROR_DETECT) */
+
 /** @brief CAN transport layer module identifier. */
 #define CANTP_MODULE_ID 35u
 
@@ -36,6 +48,11 @@
 #define CANTP_E_INVALID_TX_ID 0x30u
 #define CANTP_E_INVALID_RX_ID 0x40u
 /** @} */
+
+/** @brief Duplicate initialization. AOSAR assigns the numeric value.
+ * @see SWS_BSW_00264, SWS_BSW_00073
+ */
+#define CANTP_E_ALREADY_INITIALIZED 0x21u
 
 /** @name Runtime errors
  * @see SWS_CanTp_00352
@@ -75,19 +92,36 @@
  */
 typedef struct CanTp_ConfigType CanTp_ConfigType;
 
+#if defined(AOSAR_CANTP_TABLES)
+/** @brief Immutable configuration supplied by the selected ECU. */
+extern const CanTp_ConfigType CanTp_Config;
+#endif /* AOSAR_CANTP_TABLES */
+
 /**
  * @brief Initialize idle transport channels.
- * @param[in] CfgPtr Non-null ECU configuration borrowed until shutdown.
- * @pre Call before any frame or SDU service. Serialize initialization.
- * @note Synchronous, non-reentrant. Report invalid ECU configuration.
- * @see SWS_CanTp_00208
+ * @param[in] CfgPtr Non-null, statically checked ECU tables borrowed
+ * unchanged until shutdown or the next successful initialization.
+ * @pre Run on the serial task with all other services excluded.
+ * Drain lower confirmations and shut down before initializing again.
+ * @post Success discards both directions on every channel. With DET off,
+ * rejection preserves the previous configuration and channel state.
+ * @note Synchronous, non-reentrant.
+ * @warning With DET on, invalid configuration reports CANTP_E_INIT_FAILED.
+ * A valid repeat resets the channels and reports CANTP_E_ALREADY_INITIALIZED.
+ * Neither development error returns.
+ * @see SWS_CanTp_00208, SWS_CanTp_00111, SWS_CanTp_00273
  */
 void CanTp_Init(const CanTp_ConfigType *CfgPtr);
 
 /**
  * @brief Close connections without notifying upper layers.
- * @pre Drain pending lower confirmations before closing the active ECU.
- * @note Synchronous, non-reentrant. Development checks report uninitialized use.
+ * @pre Run on the serial task, excluding Init, MainFunction and all
+ * other services. Drain pending lower confirmations before closing.
+ * @post All channels are idle and the configuration is released.
+ * @note Synchronous, non-reentrant. When already off with DET disabled,
+ * the call has no effect.
+ * @warning With DET on, shutdown while off reports CANTP_E_UNINIT
+ * through Det_ReportError and never returns.
  * @see SWS_CanTp_00211
  */
 void CanTp_Shutdown(void);

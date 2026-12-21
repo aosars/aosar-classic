@@ -454,6 +454,16 @@ update bits.
 
 ## CanTp
 
+Providing `include/CanTp_Cfg.h` enables the runtime. An IF-only ECU may
+omit it. A configuration source without the header is rejected.
+
+`CANTP_CHANNEL_CAPACITY` bounds the pool (1–65535, default 1). Both host
+profiles reserve two slots without enabling TP routes. `CanTp_Init`
+rechecks the period, table bounds, frame references and dense channel
+assignment. Keep the selected tables immutable until shutdown or successful
+reinitialization. Rejection preserves the old state with DET off.
+With DET on, [lifecycle errors](cantp.md#lifecycle) stop the host.
+
 Native builds check the read-only
 [`CanTp_Config`](../bsw/communication/CanTp/config/CanTp_Config.h) when the
 ECU supplies `src/CanTp_Cfg.c`. Bind each complete frame and N-SDU array

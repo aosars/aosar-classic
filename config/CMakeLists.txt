@@ -4,6 +4,9 @@
 function(aosar_add_config_headers target)
     add_library(${target} INTERFACE)
     target_link_libraries(${target} INTERFACE AOSAR::Types)
+    if(CanTp IN_LIST aosar_table_modules)
+        target_compile_definitions(${target} INTERFACE AOSAR_CANTP_TABLES)
+    endif()
     foreach(module IN LISTS aosar_comm_modules)
         string(TOUPPER "${module}" prefix)
         if(AOSAR_${prefix}_DEV_ERROR_DETECT)
@@ -54,7 +57,7 @@ function(aosar_add_config_tables target headers checker)
         )
         target_link_libraries(${lib} PRIVATE ${headers} aosar_comm_layouts)
     endforeach()
-    foreach(module IN LISTS aosar_comm_modules)
+    foreach(module IN LISTS aosar_table_modules)
         target_sources(${target} PRIVATE "${ecu_dir}/src/${module}_Cfg.c")
     endforeach()
     target_sources(${target}_rows PRIVATE
@@ -76,12 +79,10 @@ function(aosar_add_config_tables target headers checker)
     add_executable(${checker}
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/check_config.c"
     )
-    if(EXISTS "${ecu_dir}/src/CanTp_Cfg.c")
+    if(CanTp IN_LIST aosar_table_modules)
         target_sources(${checker} PRIVATE
             "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/check_cantp.c"
-            "${ecu_dir}/src/CanTp_Cfg.c"
         )
-        target_compile_definitions(${checker} PRIVATE AOSAR_CANTP_TABLES)
     endif()
     aosar_configure_c11(${checker})
     target_link_libraries(${checker} PRIVATE

@@ -90,8 +90,8 @@ Classical CAN and CAN FD paths through CanIf, LSduR, PduR and Com
 
 [Buffered TP](com-tp.md#acceptance-contract) covers singlecast validation
 and Com–PduR reception and transmission with test peers (TP-01–32).
-The host can transmit 29-bit IDs. CanTp declarations and static checks
-are available. Next, connect
+The host can transmit 29-bit IDs. CanTp supports static checks, lifecycle
+and periodic channel timing. Next, implement segmentation and connect
 [CanTp](cantp.md#acceptance-contract) via LSduR. Verify Classical CAN
 and FD framing and padding (TP-33–35),
 then generic addressing, flow control and recovery (TP-36). Large Data

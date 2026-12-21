@@ -4,9 +4,29 @@
 [配置](bsw-configuration.zh-CN.md#cantp) |
 [需求覆盖](bsw-requirements.zh-CN.md#cantp)
 
-基于 AUTOSAR CP R26-11。已提供[接口声明](../bsw/communication/CanTp/include/CanTp.h)
-和静态配置检查。[Com TP](com-tp.zh-CN.md) 仍使用测试对端，以下运行行为待实现。
+[CanTp 接口](../bsw/communication/CanTp/include/CanTp.h) 对照 AUTOSAR CP R26-11。
+[Com TP](com-tp.zh-CN.md) 仍使用测试对端。
 [CanTp][sws] 遵循 ISO 15765-2，规范明确排除的要求除外（00033）。
+
+## 生命周期
+
+初始化、主函数和关闭在同一任务串行执行。`CanTp_Init` 接收已校验的配置。
+再次初始化前须排空下层确认并关闭模块（SWS_BSW_00231）。
+关闭时静默释放配置（00030、00202）。关闭期间主函数直接返回。
+开启后每次按 `PeriodUs` 独立递减活动通道的收发计时，最小为零（00122）。
+
+用有效配置重复初始化时，先清空全部连接并回到空闲（00111、00273）。
+关闭 DET 时正常返回，开启时上报后终止主机。CanTp 00293 未分配重复初始化错误值，
+由 AOSAR 依据 SWS_BSW_00264 和 SWS_BSW_00073 补充。
+
+| 开发错误 | 值 | 触发条件 |
+| --- | --- | --- |
+| `CANTP_E_INIT_FAILED` | 0x04 | 配置无效，优先检查 |
+| `CANTP_E_ALREADY_INITIALIZED` | 0x21 | 有效配置重复初始化，复位后报告 |
+| `CANTP_E_UNINIT` | 0x20 | 已关闭时再次关闭 |
+
+[主机测试](../tests/unit/CanTp/test_lifecycle.c)直接设置计时状态。
+会话建立、超时处理和下述帧传输路径待实现。
 
 ## 路由与所有权
 

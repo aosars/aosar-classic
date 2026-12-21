@@ -4,10 +4,32 @@ English | [简体中文](cantp.zh-CN.md) |
 [Configuration](bsw-configuration.md#cantp) |
 [Coverage](bsw-requirements.md#cantp)
 
-The [declarations](../bsw/communication/CanTp/include/CanTp.h) and static
-checks target AUTOSAR CP R26-11. [Com TP](com-tp.md) still uses test
-peers. The runtime behavior below is planned.
+The [CanTp interface](../bsw/communication/CanTp/include/CanTp.h) targets
+AUTOSAR CP R26-11. [Com TP](com-tp.md) still uses test peers.
 [CanTp][sws] applies ISO 15765-2 unless explicitly excluded (00033).
+
+## Lifecycle
+
+Serialize initialization, scheduling and shutdown on one task. Pass a
+checked configuration to `CanTp_Init`. Drain lower confirmations and shut
+down before initializing again (SWS_BSW_00231). Shutdown silently releases
+the configuration (00030, 00202). The main function ignores calls while
+off. Each tick decrements active Rx and Tx timers independently by
+`PeriodUs`, saturating at zero (00122).
+
+A valid repeat resets all connections to idle (00111, 00273). With DET
+off it returns. With DET on the host stops after reporting the error.
+CanTp 00293 assigns no duplicate-init value. AOSAR assigns one under
+SWS_BSW_00264 and SWS_BSW_00073.
+
+| Development error | Value | Trigger |
+| --- | --- | --- |
+| `CANTP_E_INIT_FAILED` | 0x04 | Invalid configuration, checked first |
+| `CANTP_E_ALREADY_INITIALIZED` | 0x21 | Valid repeat after reset to idle |
+| `CANTP_E_UNINIT` | 0x20 | Shutdown while off |
+
+[Host tests](../tests/unit/CanTp/test_lifecycle.c) seed deadlines directly.
+Opening sessions, reacting to expiry and the frame paths below are planned.
 
 ## Routes and ownership
 
