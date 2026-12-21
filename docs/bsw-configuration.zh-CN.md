@@ -227,7 +227,8 @@ N-Times 变体的三条 FD 路由均不配置发送更新位。
 `COM_META_DATA_SUPPORT` 和 PduR、LSduR、CanIf 对应开关。
 选定路由按[平台字节序][pdu-info]传递一个 4 字节的 `CAN_ID_32`。
 Command 采用完整 ID（默认 `0x421`）。FdStream 用掩码 `0xFFFFFF00` 保留 FD 标志和高位
-（默认 `0x423`）。主机发送仅支持标准标识符。
+（默认 `0x423`）。主机 HTH 支持标准和扩展 ID。掩码可分别固定 IDE 和 FD 位。
+对默认值和每次发送解析出的 ID，均按所选格式校验标识符位宽和载荷长度。
 
 [pdu-info]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CommunicationStackTypes.pdf#page=16
 
@@ -366,7 +367,7 @@ CanTp–LSduR–CanIf 的各帧。核对双向句柄、回程映射、共享通�
 两侧路由数无需相等。拒绝功能寻址多帧路由。只有 Extended、Mixed 或带元数据的接收
 N-PDU 才允许跨通道共享（[00248][share]）。FC 帧句柄与寻址信息的组合须唯一确定一个
 N-SDU（[00094][fc]）。标准或扩展 ID 与经典 CAN 或 FD 分开选择。
-Normal Fixed 和 Mixed 29 仍需补齐主机 29 位发送。
+Normal Fixed 和 Mixed 29 要求使用扩展 ID。
 
 通用连接按 [ECUC 项][items]和[配置顺序][order]计算 `TpAddressLength`。
 逐跳匹配类型、顺序和宽度，多字节项遵循 [PduInfoType][info] 的平台字节序。

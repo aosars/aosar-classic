@@ -90,9 +90,9 @@ Can_GetControllerMode(uint8 Controller,
  * @brief Request a non-blocking write to one transmit mailbox.
  *
  * @param[in] Hth Configured transmit hardware object on a started controller.
- * @param[in] PduInfo Standard frame with 1 to 8 readable bytes or up to 64
- *                    with AOSAR_CAN_FD_FLAG. A null SDU requests a pull
- *                    on enabled hardware. Borrowed until return.
+ * @param[in] PduInfo Standard or extended ID with 1 to 8 readable bytes,
+ *                    or up to 64 with AOSAR_CAN_FD_FLAG. A null SDU requests
+ *                    a pull on enabled hardware. Borrowed until return.
  * @retval E_OK Frame and software handle copied for later confirmation.
  * @retval CAN_BUSY Mailbox occupied or held while draining. No write accepted.
  * @retval E_NOT_OK Request rejected without scheduling a confirmation.

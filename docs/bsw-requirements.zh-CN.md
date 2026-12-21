@@ -7,7 +7,7 @@
 
 各模块均为部分实现。[接收](rx-contract.zh-CN.md)和[发送](tx-contract.zh-CN.md)契约
 验证了 `host` 和 `host-three` 两套预编译配置下的串行行为。两者都使用单控制器，接收经典 CAN，
-以标准 ID 发送经典 CAN 和 CAN FD。`host-three` 还接收 CAN FD 和扩展 ID。
+默认以标准 ID 发送经典 CAN 和 CAN FD。`host-three` 还接收 CAN FD 并验证扩展 ID 收发。
 CAN 驱动为模拟实现，尚无 MCU、OS 或并发环境的验证结论。
 
 ## 矩阵读法
@@ -254,7 +254,7 @@ I05 的证据限于主机软件过滤，未覆盖硬件过滤。
 [主机][host]通过 CanIf 请求和查询控制器模式。I08 和 I17 分别向 CanSM 转发
 [`CanIf_ControllerBusOff`][bus] 和[`CanIf_ControllerModeIndication`][mode]。
 I07 在停止时逐笔报告一次失败。I11 支持查询本次启动后的发送确认，
-也支持从元数据提取完整或部分发送 ID，仅限标准标识符。
+也支持从元数据提取标准帧和扩展帧的完整或部分发送 ID。
 主机已验证[自动恢复](cansm.zh-CN.md)。
 
 ## Det

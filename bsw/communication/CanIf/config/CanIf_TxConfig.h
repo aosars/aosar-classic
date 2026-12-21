@@ -11,7 +11,7 @@
 
 /**
  * @file CanIf_TxConfig.h
- * @brief Bind transmit handles to standard frames and LSduR callbacks.
+ * @brief Bind transmit handles to CAN frames and LSduR callbacks.
  */
 
 #ifndef CANIF_TX_CONFIG_H
@@ -29,7 +29,7 @@
 typedef struct
 {
     Can_HwHandleType Hth;     /**< Transmit object in the driver HOH range. */
-    Can_IdType CanId;         /**< Eleven-bit ID with optional FD flag. */
+    Can_IdType CanId;         /**< 11-bit or 29-bit ID with IDE and FD flags. */
     PduLengthType Length;     /**< Configured payload size in bytes. */
     PduIdType ConfirmationId; /**< LSduR callback handle. */
 #if (CANIF_META_DATA_SUPPORT) == STD_ON
@@ -62,27 +62,29 @@ static inline Can_IdType CanIf_ResolveTxId(const CanIf_TxPduConfigType *frame,
 }
 #endif /* (CANIF_META_DATA_SUPPORT) == STD_ON */
 
-/** @brief Check the host HTH, standard identifier and configured size.
- * @param[in] frame Non-null transmit configuration.
- * @retval TRUE Supported HTH, identifier and payload size.
- * @retval FALSE Invalid HTH, identifier or payload size.
+/**
+ * @brief Check whether the host HTH and ID layout admit the configured size.
+ * @param[in] frame Non-null caller-owned configuration borrowed until return.
+ * @retval TRUE At least one legal frame format fits the configured byte count.
+ * @retval FALSE Invalid HTH, fixed ID bits or payload size.
  */
 static inline boolean CanIf_IsValidTxPdu(const CanIf_TxPduConfigType *frame)
 {
-    Can_IdType maxLengthCanId = frame->CanId;
+    Can_IdType capacityId = frame->CanId;
 #if (CANIF_META_DATA_SUPPORT) == STD_ON
     if (frame->UseCanId32) {
-        /* Check fixed bits here. A variable format bit permits up to 64
-         * bytes, subject to the actual ID on each write (SWS_CANIF_00854). */
-        maxLengthCanId = (frame->CanId & frame->CanIdMask) |
-                         (AOSAR_CAN_FD_FLAG & ~frame->CanIdMask);
+        /* Only fixed bits constrain the layout. Allow extended IDs and FD
+         * independently where metadata selects them. The default and each
+         * write must still fit their resolved format. */
+        const Can_IdType formats = AOSAR_CAN_EXTENDED_FLAG | AOSAR_CAN_FD_FLAG;
+        capacityId =
+            (frame->CanId & frame->CanIdMask) | (formats & ~frame->CanIdMask);
     }
 #endif /* (CANIF_META_DATA_SUPPORT) == STD_ON */
     /* Fixed identifiers ignore the mask (SWS_CANIF_00856). */
     return (frame->Hth == (CANIF_HTH)) && (frame->Length > 0u) &&
            (frame->Length <= (CAN_OBJECT_PAYLOAD_LENGTH)) &&
-           ((maxLengthCanId & AOSAR_CAN_EXTENDED_FLAG) == 0u) &&
-           (frame->Length <= CanIf_FrameLengthLimit(maxLengthCanId));
+           (frame->Length <= CanIf_FrameLengthLimit(capacityId));
 }
 #endif /* (CANIF_TX_PDU_COUNT) > 0u */
 

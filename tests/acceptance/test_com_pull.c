@@ -231,6 +231,14 @@ static void test_command(void)
     TEST_ASSERT_EQUAL_UINT8(
         E_OK, CanIf_TriggerTransmit(CanIfConf_CanIfTxPduCfg_Command, &pdu));
     TEST_ASSERT_EQUAL_HEX8(0x11u, bytes[2]);
+#if (COM_META_DATA_SUPPORT) == STD_ON
+    /* A pull supplies the payload without replacing the selected CAN ID. */
+    const uint8 extended[4] = { 0x12u, 0x34u, 0xDAu, 0x98u };
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_TriggerIPDUSendWithMetaData(command, extended));
+    expect_frame(0x98DA3412u, 8u);
+    TEST_ASSERT_EQUAL_UINT(2u, trace.successes);
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
 }
 
 /* PULL-07/09. Format rejection is a runtime diagnostic even without DET. */

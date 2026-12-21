@@ -116,9 +116,9 @@ Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
         return E_NOT_OK;
     }
 #if (CANIF_META_DATA_SUPPORT) == STD_ON
-    /* Both simulated confirmation and hardware writes require an 11-bit
-     * ID. Only the FD flag may accompany the identifier on this host. */
-    if ((canId & ~AOSAR_CAN_FD_FLAG) > AOSAR_CAN_STANDARD_ID_MAX) {
+    /* Check the composed ID before either inline confirmation or Can_Write.
+     * A malformed ID alone must not raise a length diagnostic. */
+    if (CanIf_FrameLengthLimit(canId) == 0u) {
         return E_NOT_OK;
     }
 #endif /* (CANIF_META_DATA_SUPPORT) == STD_ON */

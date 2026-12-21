@@ -104,7 +104,8 @@ Windows x64 与 Linux x86-64 采用 `CPU_TYPE_64`、`LSB_FIRST`（寄存器第 0
 - `Can_IdType`
   - **R26-11 约束**　`uint32`。最高两位 `00`、`01`、`10`、`11` 依次表示标准经典帧、标准 FD 帧、扩展经典帧、扩展
     FD 帧（`SWS_Can_00416`）。
-  - **主机选择**　接收 11 位和 29 位 ID，后者设置 `AOSAR_CAN_EXTENDED_FLAG`。发送使用 11 位 ID。
+  - **主机选择**　收发均支持 11 位和 29 位 ID。
+    29 位 ID 设置 `AOSAR_CAN_EXTENDED_FLAG`。保留位 bit 29 必须为零。
     `AOSAR_CAN_FD_FLAG` 标识 CAN FD，与载荷长度无关。
 - `Can_HwHandleType`
   - **R26-11 约束**　`uint8` 或 `uint16`。硬件对象数超过 255 时使用扩展范围（`SWS_Can_00429`）。

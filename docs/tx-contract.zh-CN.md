@@ -4,8 +4,8 @@
 [架构](architecture.zh-CN.md) | [路线图](roadmap.zh-CN.md)
 
 串行主机采用单控制器、单 HTH、单发送邮箱和静态 1:1 [路由](../config/README.zh-CN.md)。
-设计以 AUTOSAR CP R26-11 为依据，使用 11 位标准标识符。经典 CAN 支持 1～8 字节，
-CAN FD 支持 1～64 字节。短帧也按解析后的 CAN ID 选择格式。
+设计以 AUTOSAR CP R26-11 为依据。经典 CAN（1～8 字节）和 CAN FD（1～64 字节）
+均支持 11 位标准 ID 和 29 位扩展 ID。短帧也按解析后的 CAN ID 选择格式。
 驱动按需[为 FD 帧补零][fd]至最小可编码长度。
 
 [Com](../bsw/communication/Com/src/Com_Tx.c) 经 PduR、LSduR 和 CanIf 将帧提交给主机驱动。
@@ -173,7 +173,8 @@ Com 为每个启用监控的 I-PDU 独立计时。
 - **[TX-04](../tests/integration/test_host_can_tx.c)** —
   各层使用[不同句柄](../tests/integration/test_pdur_can_tx.c)，
   在驱动端核对 HTH、CAN ID、长度和载荷。
-  超长帧不得进入邮箱。
+  小数值扩展 ID 也须保留 IDE。经典 CAN 和 CAN FD 均验证最大 29 位 ID。
+  保留位 bit 29 置位、标准 ID 超范围或载荷超长时不得写入邮箱。
 - **[TX-05](../tests/integration/test_pdur_can_tx.c)** —
   接受请求后再更新信号，邮箱保留原始载荷。
   发送完成时，正确的 Com I-PDU 只收到一次确认。

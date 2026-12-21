@@ -275,8 +275,7 @@ static boolean valid_tx_route(uint32 id)
     if (frame->UseCanId32) {
         const Can_IdType defaultId =
             CanIf_ResolveTxId(frame, ipdu->MetaData->DefaultValue->Bytes);
-        if (((defaultId & AOSAR_CAN_EXTENDED_FLAG) != 0u) ||
-            (frame->Length > CanIf_FrameLengthLimit(defaultId))) {
+        if (frame->Length > CanIf_FrameLengthLimit(defaultId)) {
             return FALSE;
         }
     }
