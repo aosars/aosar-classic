@@ -25,7 +25,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Com | 360 | 58 | 45 | 310 | 24 | 0 | 23 | 0 | 3 |
 | PduR | 85 | 16 | 11 | 50 | 2 | 0 | 30 | 0 | 3 |
-| CanTp | 257 | 10 | 10 | 138 | 80 | 1 | 34 | 2 | 2 |
+| CanTp | 257 | 10 | 10 | 140 | 80 | 1 | 34 | 0 | 2 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
 | CanIf | 157 | 72 | 16 | 81 | 13 | 0 | 57 | 1 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
@@ -35,7 +35,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 90 | 0 | 0 | 54 | 24 | 0 | 10 | 2 | 0 |
-| Total | 1235 | 232 | 138 | 781 | 204 | 1 | 218 | 13 | 18 |
+| Total | 1235 | 232 | 138 | 783 | 204 | 1 | 218 | 11 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -216,7 +216,7 @@ This inventory does not assess all of ISO 15765-2 or general BSW rules.
 | T03 | H/P/G | [SWS_CanTp_00086][T03] | Transmission and channels |
 | T04 | H/P | [SWS_CanTp_00351][T04] | Frame layout and addressing |
 | T05 | H/P | [SWS_CanTp_00164][T05] | Protocol timing |
-| T06 | H/P/D/V/N | [SWS_CanTp_00352][T06] | Diagnostics |
+| T06 | H/P/D/N | [SWS_CanTp_00352][T06] | Diagnostics |
 | T07 | G | [SWS_CanTp_00372][T07] | IdsM security events |
 | T08 | P/G/N | [SWS_CanTp_00147][T08] | Configuration model and tooling |
 
@@ -248,8 +248,11 @@ sessions, C15 update bits (00062, 00577) and I18 inline SF confirmation (00072).
   Pending Tx (00384–00388) remains unimplemented.
 - For timeout aborts, [diagnostics](cantp.md#timing-and-diagnostics)
   follow runtime table 00352. D records the difference from the development
-  error wording of 00229. Missing metadata tests pass a valid descriptor.
-  Null `PduInfoPtr` checks still need direct tests (00321–00322).
+  error wording of 00229.
+- Frame tests pass a null `PduInfoPtr` to `CanTp_Transmit` (00321) and
+  `CanTp_RxIndication` (00322). With DET on, they check the service ID
+  and pointer error.
+  With DET off, they verify rejection and reuse of the same route.
 - Det reports give no credit for optional IdsM reporting. Section 7.4.3
   lists no production errors (00291, N).
 - [Configuration tests](../tests/unit/CanTp/test_config.c) check Rx frame

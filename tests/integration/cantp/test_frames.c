@@ -1851,6 +1851,18 @@ static void test_classic(void)
 {
     const PduInfoType request = { .SduLength = 3u };
     Aosar_HostCanFrameType frame;
+#if (CANTP_DEV_ERROR_DETECT) == STD_OFF
+    /* Use valid local handles without metadata. A null descriptor must
+     * leave the peer idle and the same route usable for the round trip.
+     * @see SWS_CanTp_00321, SWS_CanTp_00322 */
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_Transmit(3u, NULL_PTR));
+    CanTp_RxIndication(1u, NULL_PTR);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Copies);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Offers);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Confirmations);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+#endif /* (CANTP_DEV_ERROR_DETECT) == STD_OFF */
     submit(2u, &request);
     TEST_ASSERT_EQUAL(E_NOT_OK, PduR_ComTransmit(2u, &request));
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Confirmations);
@@ -2109,12 +2121,20 @@ static void trigger_error(const char *mode)
         CanTp_RxIndication(2u, &request);
     } else if (strcmp(mode, "cancel_rx") == 0) {
         (void)CanTp_CancelReceive(0u);
+    } else if (strcmp(mode, "tx_null") == 0) {
+        /* Classical Tx N-SDU 3 and Rx frame 1 need no address metadata.
+         * @see SWS_CanTp_00321, SWS_CanTp_00322 */
+        (void)CanTp_Transmit(3u, NULL_PTR);
+    } else if (strcmp(mode, "rx_null") == 0) {
+        CanTp_RxIndication(1u, NULL_PTR);
     } else if (strcmp(mode, "rx_address") == 0) {
         missing_address();
     } else if (strcmp(mode, "confirm") == 0) {
         CanTp_TxConfirmation(2u, E_OK);
-    } else {
+    } else if (strcmp(mode, "metadata") == 0) {
         (void)CanTp_Transmit(1u, &request);
+    } else {
+        /* Unknown modes must fail without a matching Det report. */
     }
 }
 #endif /* (CANTP_DEV_ERROR_DETECT) == STD_ON */
