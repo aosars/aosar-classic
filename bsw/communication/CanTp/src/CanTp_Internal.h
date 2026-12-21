@@ -20,15 +20,27 @@
 #include "CanTp.h"
 #include "CanTp_Cfg.h"
 #include "Std_Types.h"
+#if defined(AOSAR_CANTP_TABLES) || ((CANTP_DEV_ERROR_DETECT) == STD_ON)
+#include "Det.h"
+#endif /* Transport or development diagnostics */
 #if defined(AOSAR_CANTP_TABLES)
 #include "CanTp_Config.h"
 #include "Can_GeneralTypes.h"
 #include "ComStack_Types.h"
 #include "LSduR_CanTp.h"
-#include "Det.h"
 #include "Platform_Types.h"
 #include "PduR_CanTp.h"
 #endif /* AOSAR_CANTP_TABLES */
+
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+/* One dense slot per unicast route, independent of the sparse local ID.
+ * Standalone lifecycle builds have no PduR table. */
+#if defined(AOSAR_CANTP_TABLES) && ((PDUR_TP_RX_ROUTE_COUNT) > 0)
+#define CANTP_PARAMETER_CAPACITY (PDUR_TP_RX_ROUTE_COUNT)
+#else
+#define CANTP_PARAMETER_CAPACITY (CANTP_CHANNEL_CAPACITY)
+#endif /* Configured Rx N-SDUs */
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
 
 /** @brief Cleared storage must select the off state at power-up.
  * @see SWS_CanTp_00027, SWS_CanTp_00161, SWS_CanTp_00168
@@ -66,6 +78,8 @@ typedef struct
     uint32 CfBytes;   /**< Maximum CF payload derived from the FF CAN_DL. */
     uint16 WaitCount; /**< Consecutive WAIT frames since the last CTS. */
     uint8 Sequence;   /**< Expected four-bit sequence, first CF is one. */
+    uint8 Bs;         /**< CFs per CTS, zero grants all remaining CFs. */
+    uint8 STmin;      /**< Local separation code for every FC. */
     uint8 BlockLeft;  /**< Remaining CFs under this CTS, zero for unlimited. */
     uint8 Flow;       /**< Low nibble of the queued or submitted FC. */
     uint8 Prefix;     /**< Incoming N_TA or N_AE, zero for normal formats. */
@@ -128,11 +142,27 @@ typedef enum
 } CanTp_FrameStateType;
 #endif /* Configured Tx frames */
 
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+/** @brief Mutable defaults shared by all addresses of one Rx N-SDU. */
+typedef struct
+{
+    uint8 Bs;    /**< CFs per block, zero for unlimited. */
+    uint8 STmin; /**< Encoded minimum CF separation. */
+#if defined(AOSAR_CANTP_TABLES) && ((PDUR_TP_RX_ROUTE_COUNT) > 0)
+    boolean Restarting; /**< New frame owns this row during old callbacks. */
+#endif                  /* Configured Rx N-SDUs */
+} CanTp_ParametersType;
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
+
 /** @brief Module-owned state accessed only by the serial task. */
 typedef struct
 {
     CanTp_StateType State; /**< ON only after successful initialization. */
     const CanTp_ConfigType *Config; /**< Immutable ECU tables, null when off. */
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+    CanTp_ParametersType
+        Parameters[CANTP_PARAMETER_CAPACITY]; /**< Indexed by Rx table row. */
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
     CanTp_ChannelType
         Channels[CANTP_CHANNEL_CAPACITY]; /**< Indexed by Link.Channel. */
 #if defined(AOSAR_CANTP_TABLES) && ((LSDUR_TP_TX_ROUTE_COUNT) > 0)
@@ -145,7 +175,9 @@ typedef struct
 #endif                             /* Configured Tx frames */
 } CanTp_RuntimeType;
 
-/** @brief Cleared on power-up, shutdown and successful initialization. */
+/** @brief Zero-initialized at power-up. Shutdown releases all channels.
+ * Only a successful Init makes the newly loaded parameter rows accessible.
+ */
 extern CanTp_RuntimeType CanTp_Runtime;
 
 #if defined(AOSAR_CANTP_TABLES) && ((PDUR_TP_TX_ROUTE_COUNT) > 0)
@@ -191,13 +223,6 @@ void CanTp_ConfirmFlow(CanTp_ChannelType *channel, Std_ReturnType result);
 #endif /* (LSDUR_TP_TX_ROUTE_COUNT) > 0 */
 #endif /* Configured Rx N-SDUs */
 
-#if defined(AOSAR_CANTP_TABLES)
-/* Shared service IDs for transport diagnostics.
- * @see SWS_CanTp_00213, SWS_CanTp_00214, SWS_CanTp_00215 */
-#define CANTP_SID_RX      0x42u
-#define CANTP_SID_MAIN    0x06u
-#define CANTP_SID_CONFIRM 0x40u
-
 /**
  * @brief Reject a service error even when development checks are off.
  * @param[in] invalid Failed precondition.
@@ -218,6 +243,13 @@ static inline boolean CanTp_Invalid(boolean invalid, uint8 service, uint8 error)
 #endif /* (CANTP_DEV_ERROR_DETECT) == STD_ON */
     return invalid;
 }
+
+#if defined(AOSAR_CANTP_TABLES)
+/* Shared service IDs for transport diagnostics.
+ * @see SWS_CanTp_00213, SWS_CanTp_00214, SWS_CanTp_00215 */
+#define CANTP_SID_RX      0x42u
+#define CANTP_SID_MAIN    0x06u
+#define CANTP_SID_CONFIRM 0x40u
 
 /**
  * @brief Report a runtime error on the serial task regardless of DET.

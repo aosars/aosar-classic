@@ -194,19 +194,6 @@ static boolean distinct_inputs(const CanTp_ConfigType *cfg,
     return prefix && (keyA < 256u) && (keyB < 256u) && (keyA != keyB);
 }
 
-/* Even with BS=1, the next CTS can arrive before STmin elapses.
- * Check the shortest possible RX_DL (8 bytes) even for FD.
- * @see SWS_CanTp_00312, SWS_CanTp_00350, ECUC_CanTp_00252 */
-static boolean valid_gap(const CanTp_RxNSduType *rx)
-{
-    const uint32 gapUs = CanTp_SeparationUs(rx->STmin);
-    if (gapUs > CANTP_MAX_STMIN_US) {
-        return FALSE;
-    }
-    const uint32 payload = CanTp_HasPrefix(rx->Link.Format) ? 7u : 8u;
-    return (rx->Link.Length <= ((2u * payload) - 3u)) || (gapUs < rx->NcrUs);
-}
-
 boolean Aosar_CheckCanTp(const CanTp_ConfigType *cfg, Aosar_TpBindingType *rx,
                          uint32 rxSize, Aosar_TpBindingType *tx, uint32 txSize)
 {
@@ -231,14 +218,15 @@ boolean Aosar_CheckCanTp(const CanTp_ConfigType *cfg, Aosar_TpBindingType *rx,
     for (uint32 i = 0u; i < cfg->Rx.Count; ++i) {
         const CanTp_RxNSduType *sdu = &cfg->Rx.Items[i];
         const CanTp_ConnectionType *link = &sdu->Link;
-        if (!bind_sdu(cfg, link, TRUE, rx, rxSize)) {
+        if (!bind_sdu(cfg, link, TRUE, rx, rxSize) ||
+            !CanTp_ValidSTmin(sdu, sdu->STmin)) {
             return FALSE;
         }
         /* CanTpNbr includes N_Ar. Subtract only after checking the budget.
          * @see ECUC_CanTp_00245, ECUC_CanTp_00252 */
         if (link->FcSlot != 0u) {
             if ((sdu->NarUs == 0u) || (sdu->NbrUs <= sdu->NarUs) ||
-                (sdu->NcrUs == 0u) || !valid_gap(sdu) ||
+                (sdu->NcrUs == 0u) ||
                 !within_budget(cfg, sdu->NbrUs - sdu->NarUs, sdu->NarUs,
                                sdu->PeerNbsUs)) {
                 return FALSE;

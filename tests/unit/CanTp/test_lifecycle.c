@@ -10,6 +10,7 @@
 #include "CanTp_Config.h"
 #include "CanTp_Internal.h"
 #include "Can_GeneralTypes.h"
+#include "ComStack_Types.h"
 #include "Det.h"
 #include "SchM_CanTp.h"
 #include "Std_Types.h"
@@ -29,14 +30,17 @@ static const CanTp_FrameType incoming[2] = {
       FALSE }
 };
 static const CanTp_FrameType outgoing[1] = { { 5u, 0x123u, 8u, FALSE } };
-static const CanTp_RxNSduType receivers[2] = { { .Link = { .Length = 7u } },
-                                               { .Link = { .Id = 2u,
-                                                           .CallbackId = 1u,
-                                                           .Length = 62u,
-                                                           .Channel = 1u,
-                                                           .DataFrame = 1u,
-                                                           .Functional =
-                                                               TRUE } } };
+static const CanTp_RxNSduType receivers[2] = {
+    { .Link = { .Length = 7u }, .Bs = 3u, .STmin = 1u },
+    { .Link = { .Id = 2u,
+                .CallbackId = 1u,
+                .Length = 62u,
+                .Channel = 1u,
+                .DataFrame = 1u,
+                .Functional = TRUE },
+      .Bs = 17u,
+      .STmin = 0xF8u }
+};
 static const CanTp_TxNSduType senders[1] = {
     { .Link = { .Length = 7u }, .NasUs = 2000u, .NcsUs = 1000u }
 };
@@ -145,14 +149,74 @@ static void test_tick_and_reset(void)
     check_idle();
 }
 
+#if (CANTP_READ_PARAMETER_API) == STD_ON
+/* Local handle two names the second row. Handle one is a PduR
+ * callback only. The functional FD row has no CF deadline. */
+static void test_parameters(void)
+{
+    uint16 value = 0xA55Au;
+#if (CANTP_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_ReadParameter(2u, TP_BS, &value));
+    TEST_ASSERT_EQUAL_UINT16(0xA55Au, value);
+#endif /* (CANTP_DEV_ERROR_DETECT) == STD_OFF */
+    CanTp_Init(&mixed);
+    /* Different nonzero defaults catch a fixed result or a row mix-up
+     * even when the write service and its RAM are compiled out. */
+    TEST_ASSERT_EQUAL(E_OK, CanTp_ReadParameter(0u, TP_BS, &value));
+    TEST_ASSERT_EQUAL_UINT16(3u, value);
+    TEST_ASSERT_EQUAL(E_OK, CanTp_ReadParameter(0u, TP_STMIN, &value));
+    TEST_ASSERT_EQUAL_UINT16(1u, value);
+    TEST_ASSERT_EQUAL(E_OK, CanTp_ReadParameter(2u, TP_BS, &value));
+    TEST_ASSERT_EQUAL_UINT16(17u, value);
+    TEST_ASSERT_EQUAL(E_OK, CanTp_ReadParameter(2u, TP_STMIN, &value));
+    TEST_ASSERT_EQUAL_UINT16(0xF8u, value);
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+    TEST_ASSERT_EQUAL(E_OK, CanTp_ChangeParameter(2u, TP_STMIN, 0x7Fu));
+    TEST_ASSERT_EQUAL(E_OK, CanTp_ChangeParameter(2u, TP_BS, 255u));
+    TEST_ASSERT_EQUAL(E_OK, CanTp_ReadParameter(2u, TP_STMIN, &value));
+    TEST_ASSERT_EQUAL_UINT16(0x7Fu, value);
+    TEST_ASSERT_EQUAL(E_OK, CanTp_ReadParameter(2u, TP_BS, &value));
+    TEST_ASSERT_EQUAL_UINT16(255u, value);
+    TEST_ASSERT_EQUAL(E_OK, CanTp_ReadParameter(0u, TP_BS, &value));
+    TEST_ASSERT_EQUAL_UINT16(3u, value);
+    CanTp_Shutdown();
+    CanTp_Init(&mixed);
+    TEST_ASSERT_EQUAL(E_OK, CanTp_ReadParameter(2u, TP_BS, &value));
+    TEST_ASSERT_EQUAL_UINT16(17u, value);
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
+#if (CANTP_DEV_ERROR_DETECT) == STD_OFF
+    value = 0xA55Au;
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_ReadParameter(1u, TP_BS, &value));
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_ReadParameter(2u, TP_BC, &value));
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_ReadParameter(2u, TP_BS, NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT16(0xA55Au, value);
+#endif /* (CANTP_DEV_ERROR_DETECT) == STD_OFF */
+}
+#endif /* (CANTP_READ_PARAMETER_API) == STD_ON */
+
 #if (CANTP_DEV_ERROR_DETECT) == STD_OFF
 static void test_rejection(void)
 {
     CanTp_Shutdown();
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_ChangeParameter(0u, TP_BS, 1u));
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
     CanTp_Init(NULL_PTR);
     TEST_ASSERT_EQUAL(CANTP_OFF, CanTp_Runtime.State);
     CanTp_Init(&mixed);
     TEST_ASSERT_EQUAL_PTR(&mixed, CanTp_Runtime.Config);
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+    TEST_ASSERT_EQUAL(E_OK, CanTp_ChangeParameter(0u, TP_BS, 7u));
+    TEST_ASSERT_EQUAL(E_OK, CanTp_ChangeParameter(0u, TP_STMIN, 0xF1u));
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_ChangeParameter(1u, TP_BS, 5u));
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_ChangeParameter(0u, TP_BC, 5u));
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_ChangeParameter(0u, TP_BS, 256u));
+    const uint16 reserved[4] = { 0x80u, 0xF0u, 0xFAu, 0x100u };
+    for (uint32 i = 0u; i < 4u; ++i) {
+        TEST_ASSERT_EQUAL(E_NOT_OK,
+                          CanTp_ChangeParameter(0u, TP_STMIN, reserved[i]));
+    }
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
     CanTp_ChannelType *first = &CanTp_Runtime.Channels[0];
     first->Tx.Active = TRUE;
     first->Tx.RemainingUs = 1001u;
@@ -162,6 +226,33 @@ static void test_rejection(void)
                                                  .Tx = CANTP_TABLE(senders) };
     CanTp_Init(&bad_period);
     TEST_ASSERT_EQUAL_PTR(&mixed, CanTp_Runtime.Config);
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+    /* All channels fit, but a third row cannot borrow an existing
+     * parameter slot in the standalone two-slot host build. */
+    static const CanTp_RxNSduType extra[3] = {
+        { .Link = { .Length = 6u, .Format = CANTP_EXTENDED } },
+        { .Link = { .Id = 1u,
+                    .CallbackId = 1u,
+                    .Length = 6u,
+                    .Format = CANTP_EXTENDED,
+                    .Target = 1u } },
+        { .Link = { .Id = 2u,
+                    .CallbackId = 2u,
+                    .Length = 7u,
+                    .Channel = 1u,
+                    .DataFrame = 1u } }
+    };
+    static const CanTp_ConfigType too_many = { .PeriodUs = 1000u,
+                                               .ChannelCount = 2u,
+                                               .FlexibleDataRate = TRUE,
+                                               .RxFrames =
+                                                   CANTP_TABLE(incoming),
+                                               .Rx = CANTP_TABLE(extra) };
+    Aosar_TpBindingType rows[3];
+    TEST_ASSERT_TRUE(Aosar_CheckCanTp(&too_many, rows, 3u, NULL_PTR, 0u));
+    CanTp_Init(&too_many);
+    TEST_ASSERT_EQUAL_PTR(&mixed, CanTp_Runtime.Config);
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
     CanTp_ConfigType bad = mixed;
     bad.ChannelCount = 1u;
     CanTp_Init(&bad);
@@ -177,6 +268,15 @@ static void test_rejection(void)
     TEST_ASSERT_EQUAL(CANTP_ON, CanTp_Runtime.State);
     CanTp_MainFunction();
     TEST_ASSERT_EQUAL_UINT32(1u, first->Tx.RemainingUs);
+#if ((CANTP_CHANGE_PARAMETER_API) == STD_ON) && \
+    ((CANTP_READ_PARAMETER_API) == STD_ON)
+    /* Neither malformed requests nor failed reinitialization reset RAM. */
+    uint16 value = 0u;
+    TEST_ASSERT_EQUAL(E_OK, CanTp_ReadParameter(0u, TP_BS, &value));
+    TEST_ASSERT_EQUAL_UINT16(7u, value);
+    TEST_ASSERT_EQUAL(E_OK, CanTp_ReadParameter(0u, TP_STMIN, &value));
+    TEST_ASSERT_EQUAL_UINT16(0xF1u, value);
+#endif /* Both parameter services */
 }
 #else
 /* The last slot retires on the smaller configuration. Suppress the
@@ -193,14 +293,51 @@ static Std_ReturnType observe_stop(uint16 module, uint8 instance, uint8 api,
 
 /* A normal return fails the subprocess test. Only the expected Det
  * report followed by the platform stop satisfies the contract. */
-static void trigger_error(const char *mode)
+static int trigger_error(const char *mode)
 {
     static const Det_HookType hooks[1] = { &observe_stop };
     static const Det_ConfigType config = { hooks, 1u, NULL_PTR, 0u };
     Det_Init(&config);
     Det_Start();
     CanTp_MainFunction();
-    if (strcmp(mode, "null") == 0) {
+    if (strncmp(mode, "change_", 7u) == 0) {
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+        if (strcmp(mode, "change_off") == 0) {
+            (void)CanTp_ChangeParameter(2u, TP_BS, 0u);
+            return 1;
+        }
+        CanTp_Init(&mixed);
+        if (strcmp(mode, "change_id") == 0) {
+            (void)CanTp_ChangeParameter(1u, TP_BS, 0u);
+        } else if (strcmp(mode, "change_type") == 0) {
+            (void)CanTp_ChangeParameter(2u, TP_BC, 0u);
+        } else if (strcmp(mode, "change_bs") == 0) {
+            (void)CanTp_ChangeParameter(2u, TP_BS, 256u);
+        } else {
+            (void)CanTp_ChangeParameter(2u, TP_STMIN, 0x80u);
+        }
+#else
+        return 77;
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
+    } else if (strncmp(mode, "read_", 5u) == 0) {
+#if (CANTP_READ_PARAMETER_API) == STD_ON
+        uint16 value = 0u;
+        if (strcmp(mode, "read_off") == 0) {
+            (void)CanTp_ReadParameter(2u, TP_BS, &value);
+            return 1;
+        }
+        CanTp_Init(&mixed);
+        if (strcmp(mode, "read_id") == 0) {
+            (void)CanTp_ReadParameter(1u, TP_BS, &value);
+        } else if (strcmp(mode, "read_type") == 0) {
+            (void)CanTp_ReadParameter(2u, TP_BC, &value);
+        } else {
+            (void)CanTp_ReadParameter(2u, TP_BS, NULL_PTR);
+        }
+#else
+        return 77;
+#endif /* (CANTP_READ_PARAMETER_API) == STD_ON */
+    } else if (strcmp(mode, "null") == 0) {
         CanTp_Init(NULL_PTR);
     } else if (strcmp(mode, "off") == 0) {
         CanTp_Shutdown();
@@ -223,6 +360,7 @@ static void trigger_error(const char *mode)
         }
         CanTp_Init(&bad);
     }
+    return 1;
 }
 #endif /* (CANTP_DEV_ERROR_DETECT) == STD_OFF */
 
@@ -230,8 +368,7 @@ int main(int argc, char **argv)
 {
 #if (CANTP_DEV_ERROR_DETECT) == STD_ON
     if (argc == 2) {
-        trigger_error(argv[1]);
-        return 1;
+        return trigger_error(argv[1]);
     }
 #else
     (void)argc;
@@ -242,6 +379,9 @@ int main(int argc, char **argv)
     UNITY_BEGIN();
     RUN_TEST(test_power_up);
     RUN_TEST(test_tick_and_reset);
+#if (CANTP_READ_PARAMETER_API) == STD_ON
+    RUN_TEST(test_parameters);
+#endif /* (CANTP_READ_PARAMETER_API) == STD_ON */
 #if (CANTP_DEV_ERROR_DETECT) == STD_OFF
     RUN_TEST(test_rejection);
 #endif /* (CANTP_DEV_ERROR_DETECT) == STD_OFF */

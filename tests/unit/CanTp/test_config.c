@@ -188,6 +188,11 @@ static void test_fd_receive_capacity(void)
     TEST_ASSERT_TRUE(valid());
     rx->Link.Functional = TRUE;
     rx->Link.Length = 62u;
+    /* The local parameter is readable even without a reverse FC.
+     * Only the N_Cr comparison is inapplicable on this SF route. */
+    rx->STmin = 0x80u;
+    TEST_ASSERT_FALSE(valid());
+    rx->STmin = 0x7Fu;
     TEST_ASSERT_TRUE(valid());
     ++rx->Link.Length;
     TEST_ASSERT_FALSE(valid());

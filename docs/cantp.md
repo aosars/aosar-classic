@@ -36,6 +36,23 @@ before N_Cs expires. Start N_As at submission. A request started by a
 completion callback first ages on the next tick. Drain submitted frames
 before planned offline transitions.
 
+## Receive parameters
+
+`CanTp_ChangeParameter` and `CanTp_ReadParameter` take a local Rx N-SDU ID.
+Enable them independently per ECUC_CanTp_00299 and 00300. Use 00300 for
+reads despite the repeated change switch in §8.3.7. Read-only builds
+return the configured values. With changes enabled, reserve one pair per
+Rx route. Standalone builds without routes use `CANTP_CHANNEL_CAPACITY`
+as the receive row limit.
+
+BS is 0–255. Use wire codes 0x00–0x7F or 0xF1–0xF9 for STmin with the
+[static N_Cr limit](bsw-configuration.md#cantp). During reception reads
+remain available and changes to that N-SDU return `E_NOT_OK` immediately
+without DET. A valid replacement FF already protects its row while the old
+reception notifies PduR and Det. Changes apply to all addresses of the row until
+reinitialization restores the defaults. Invalid calls preserve the parameters
+and output. With DET enabled they report a development error and stop.
+
 ## Routes and ownership
 
 - PduR routes one N-SDU to one upper layer. Forward the [five TP callbacks][com]
@@ -74,7 +91,8 @@ padding.
   aborts even if a shorter final CF arrives early. A correct sequence
   with an inconsistent DLC cannot refresh N_Cr.
 - Finish each accepted reception once. A copy error, wrong sequence,
-  failed FC transmission or terminal timeout gives E_NOT_OK. Only a
+  failed FC transmission or terminal timeout gives E_NOT_OK. Notify PduR
+  before terminal diagnostics so hooks can set the next grant. Only a
   complete success resets Com's shared Rx deadline. Apply the existing
   [invalid, deferred and update-bit rules](com-tp.md#reception).
 
@@ -207,6 +225,11 @@ FC fails Tx immediately, once each (00345, 00346, 00349).
 
 ### TP-36 Flow control and recovery
 
+- Check sparse IDs, nonzero read-only defaults, invalid calls and reset.
+  During a same-address restart reject writes from the old indication and
+  diagnostic hook. Keep other rows on the same channel writable.
+  Verify capacity for BS zero on Classical CAN and inspect each
+  FC across address changes on a generic FD connection.
 - Test CTS, WAIT, OVFLW, invalid and unexpected FC, BS 0/1/2/255, exact
   block ends, STmin 0/1/127 ms and 100/900 µs. Measure CF spacing from
   completion using a controlled clock. Drop, repeat and swap CFs.
