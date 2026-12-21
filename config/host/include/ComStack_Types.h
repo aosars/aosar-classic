@@ -49,6 +49,17 @@ typedef struct
 /* MISRA C:2025 R2.3. Keep the standard TP types in both ECU headers
  * before callback integration. Recheck their users when enabling TP. */
 /**
+ * @brief Select a transport parameter independently of the N-SDU.
+ * @see SWS_COMTYPE_00031
+ */
+typedef enum
+{
+    TP_STMIN = 0x00, /**< Minimum separation time. */
+    TP_BS = 0x01,    /**< Block size. */
+    TP_BC = 0x02     /**< Bandwidth control, reserved for FlexRay TP. */
+} TPParameterType;
+
+/**
  * @brief Result of a transport buffer request.
  * @see SWS_COMTYPE_00012
  */

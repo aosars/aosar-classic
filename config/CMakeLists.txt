@@ -76,6 +76,13 @@ function(aosar_add_config_tables target headers checker)
     add_executable(${checker}
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/check_config.c"
     )
+    if(EXISTS "${ecu_dir}/src/CanTp_Cfg.c")
+        target_sources(${checker} PRIVATE
+            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/check_cantp.c"
+            "${ecu_dir}/src/CanTp_Cfg.c"
+        )
+        target_compile_definitions(${checker} PRIVATE AOSAR_CANTP_TABLES)
+    endif()
     aosar_configure_c11(${checker})
     target_link_libraries(${checker} PRIVATE
         ${target} ${headers} aosar_comm_layouts

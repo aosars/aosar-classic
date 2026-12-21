@@ -4,7 +4,9 @@ English | [简体中文](cantp.zh-CN.md) |
 [Configuration](bsw-configuration.md#cantp) |
 [Coverage](bsw-requirements.md#cantp)
 
-Planned for AUTOSAR CP R26-11. [Com TP](com-tp.md) currently uses test peers.
+The [declarations](../bsw/communication/CanTp/include/CanTp.h) and static
+checks target AUTOSAR CP R26-11. [Com TP](com-tp.md) still uses test
+peers. The runtime behavior below is planned.
 [CanTp][sws] applies ISO 15765-2 unless explicitly excluded (00033).
 
 ## Routes and ownership
