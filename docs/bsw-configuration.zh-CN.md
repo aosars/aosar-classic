@@ -372,6 +372,14 @@ DIRECT 或 MIXED 启用重复发送时拒绝更新位（CONSTR_00310）。
 
 ## CanTp
 
+提供 `include/CanTp_Cfg.h` 即启用运行库。仅用 IF 的 ECU 可省略该头文件。
+若提供配置源文件却缺少对应头文件，构建拒绝该配置。
+
+`CANTP_CHANNEL_CAPACITY` 限定静态容量（1～65535，默认 1）。两套主机均预留两个通道，
+不启用 TP 路由。`CanTp_Init` 复查周期、表边界、帧引用和通道连续性。
+配置须保持只读，直至关闭或重新初始化成功。关闭 DET 时配置被拒仍保留旧状态。
+开启 DET 时，[生命周期错误](cantp.zh-CN.md#生命周期)会终止主机。
+
 原生构建在 ECU 提供 `src/CanTp_Cfg.c` 时校验只读
 [`CanTp_Config`](../bsw/communication/CanTp/config/CanTp_Config.h)。
 用 `CANTP_TABLE(array)` 绑定完整的帧表和 N-SDU 数组，按数组推导行数，空表省略。

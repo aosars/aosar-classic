@@ -14,6 +14,7 @@
 | `AOSAR::LSduR` | [`LSduR.h`][lsdur] | [Rx][lsdur-cfg] / [Tx][lsdur-tx] |
 | `AOSAR::PduR` | [`PduR.h`][pdur] | [Rx][pdur-cfg] / [Tx][pdur-tx] |
 | `AOSAR::Com` | [`Com.h`][com] | [Rx][com-cfg] / [Tx][com-tx] |
+| `AOSAR::CanTp` | [`CanTp.h`][cantp] | [CanTp_Cfg.h][tp-cfg] |
 | `AOSAR::CanSM` | [`CanSM.h`][cansm] | [CanSM_Cfg.h][sm-cfg] |
 | `AOSAR::Nm` | [`Nm.h`][nm] | [Nm_Cfg.c][nm-cfg] |
 | `AOSAR::CanNm` | [`CanNm.h`][cannm] | [Nm_Cfg.c][nm-cfg] |
@@ -264,6 +265,8 @@ AUTOSAR 基线或 Dem 绑定变更时复核此偏差。
 [lsdur-tx]: communication/LSduR/config/LSduR_TxConfig.h
 [pdur-tx]: communication/PduR/config/PduR_TxConfig.h
 [com-tx]: communication/Com/config/Com_TxConfig.h
+[cantp]: communication/CanTp/include/CanTp.h
+[tp-cfg]: ../config/host/include/CanTp_Cfg.h
 [cansm]: communication/CanSM/include/CanSM.h
 [nm]: communication/Nm/include/Nm.h
 [cannm]: communication/CanNm/include/CanNm.h

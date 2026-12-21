@@ -52,9 +52,13 @@ file(GENERATE OUTPUT "${header_dir}/header_check.h"
     CONTENT "typedef int header_check;\n"
 )
 add_library(check_public_headers OBJECT public_macros.c)
+if(TARGET AOSAR::CanTp)
+    target_compile_definitions(check_interfaces PRIVATE TEST_CANTP)
+    target_compile_definitions(check_public_headers PRIVATE TEST_CANTP)
+endif()
 foreach(module IN ITEMS AOSAR::Types AOSAR::ConfigHeaders
                         AOSAR::Det AOSAR::SchM aosar_host_can
-                        AOSAR::Host AOSAR::CanTpHeaders
+                        AOSAR::Host
                         ${comm_targets})
     target_link_libraries(check_public_headers PRIVATE ${module})
     get_target_property(headers ${module} HEADER_SET)
@@ -123,16 +127,6 @@ function(add_controller_test target name source)
     target_include_directories(${target} PRIVATE support)
 endfunction()
 
-add_library(test_cantp_check STATIC ../config/check_cantp.c)
-aosar_configure_c11(test_cantp_check)
-target_include_directories(test_cantp_check PUBLIC ../config)
-target_link_libraries(test_cantp_check PRIVATE
-    AOSAR::ConfigHeaders aosar_comm_layouts
-)
-add_host_test(test_cantp_config cantp_config unit/CanTp/test_config.c
-    test_cantp_check aosar_comm_layouts unity
-)
-
 add_controller_test(test_config_rx configured_routes
     integration/test_config_rx.c
 )
@@ -147,6 +141,29 @@ if(WIN32)
     string(TOLOWER "${config_root}" config_root)
     string(TOLOWER "${ecu_dir}" ecu_dir)
 endif()
+
+# Both bundled ECUs reserve the two channels used by the TP fixtures.
+if(ecu_dir STREQUAL "${config_root}/host" OR
+   ecu_dir STREQUAL "${config_root}/host-three")
+    add_library(test_cantp_check STATIC ../config/check_cantp.c)
+    aosar_configure_c11(test_cantp_check)
+    target_include_directories(test_cantp_check PUBLIC ../config)
+    target_link_libraries(test_cantp_check PRIVATE
+        AOSAR::ConfigHeaders aosar_comm_layouts
+    )
+    add_host_test(test_cantp_config cantp_config unit/CanTp/test_config.c
+        test_cantp_check aosar_comm_layouts unity
+    )
+
+    add_host_test(test_cantp cantp_lifecycle unit/CanTp/test_lifecycle.c
+        AOSAR::CanTp aosar_comm_layouts test_cantp_check aosar_host_det unity
+    )
+    target_include_directories(test_cantp PRIVATE
+        ../bsw/communication/CanTp/src
+    )
+    add_stop_test(cantp test_cantp)
+endif()
+
 if(ecu_dir STREQUAL "${config_root}/host")
     set(reference_ecu TRUE)
     # Exercise TP without adding a transport route to the CAN hosts.

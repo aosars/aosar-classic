@@ -11,7 +11,16 @@ file(REAL_PATH "${AOSAR_CONFIG_DIR}" ecu_dir
 )
 
 set(aosar_pdu_modules CanIf LSduR PduR Com)
-set(aosar_comm_modules ${aosar_pdu_modules} CanSM)
+set(aosar_table_modules ${aosar_pdu_modules} CanSM)
+set(aosar_comm_modules ${aosar_table_modules})
+if(EXISTS "${ecu_dir}/include/CanTp_Cfg.h")
+    list(APPEND aosar_comm_modules CanTp)
+    if(EXISTS "${ecu_dir}/src/CanTp_Cfg.c")
+        list(APPEND aosar_table_modules CanTp)
+    endif()
+elseif(EXISTS "${ecu_dir}/src/CanTp_Cfg.c")
+    message(FATAL_ERROR "CanTp_Cfg.c requires include/CanTp_Cfg.h")
+endif()
 list(TRANSFORM aosar_comm_modules PREPEND "AOSAR::"
     OUTPUT_VARIABLE comm_targets
 )

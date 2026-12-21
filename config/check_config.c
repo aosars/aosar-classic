@@ -35,7 +35,7 @@
 #include "PduR_TxConfig.h"
 #include "Std_Types.h"
 #if defined(AOSAR_CANTP_TABLES)
-#include "CanTp_Config.h"
+#include "CanTp.h"
 #if ((COM_RX_TP_COUNT) == 0) && ((COM_TX_TP_COUNT) == 0)
 #error "CanTp tables require a TP route"
 #endif /* No TP routes */

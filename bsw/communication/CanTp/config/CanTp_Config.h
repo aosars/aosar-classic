@@ -17,7 +17,8 @@
 #ifndef CANTP_CONFIG_H
 #define CANTP_CONFIG_H
 
-#include "CanTp.h"
+#include "CanTp.h" /* IWYU pragma: export */
+#include "CanTp_Cfg.h"
 #include "Can_GeneralTypes.h"
 #include "ComStack_Types.h"
 #include "Std_Types.h"
@@ -134,9 +135,72 @@ struct CanTp_ConfigType
     CanTp_TxTableType Tx;          /**< Dense array of Tx N-SDUs. */
 };
 
-#if defined(AOSAR_CANTP_TABLES)
-/** @brief ECU-owned pre-compile tables for native checks. */
-extern const CanTp_ConfigType CanTp_Config;
-#endif /* AOSAR_CANTP_TABLES */
+/**
+ * @brief Check a channel binding against the directional frame tables.
+ * @param[in] link Non-null ECU binding borrowed for this check.
+ * @param[in] channels Number of configured channels.
+ * @param[in] dataCount Data frame handles in the SDU direction.
+ * @param[in] fcCount Reverse frame handles, zero when absent.
+ * @retval TRUE All indices fit and the SDU has nonzero capacity.
+ * @retval FALSE Invalid length, channel or frame reference.
+ */
+static inline boolean CanTp_ValidBinding(const CanTp_ConnectionType *link,
+                                         uint16 channels, uint32 dataCount,
+                                         uint32 fcCount)
+{
+    return (link->Length != 0u) && (link->Channel < channels) &&
+           (link->DataFrame < dataCount) && (link->FcSlot <= fcCount);
+}
+
+/**
+ * @brief Check the scheduling domain before publishing or projecting it.
+ * @param[in] cfg ECU tables borrowed for this check. Null is rejected.
+ * @pre Nonempty tables use CANTP_TABLE with complete arrays.
+ * @retval TRUE Each configured channel owns at least one valid binding.
+ * @retval FALSE Missing tables, invalid period, capacity or channel map.
+ * @see SWS_CanTp_00121, SWS_CanTp_00289, ECUC_CanTp_00240
+ */
+static inline boolean CanTp_ValidateChannels(const CanTp_ConfigType *cfg)
+{
+    /* Keep the comparison valid even for the full uint16 count range. */
+    const uint32 capacity = CANTP_CHANNEL_CAPACITY;
+    if ((cfg == NULL_PTR) || (cfg->PeriodUs == 0u) ||
+        (cfg->ChannelCount == 0u) || (cfg->ChannelCount > capacity) ||
+        (cfg->GenericConnections && !cfg->DynId) || (cfg->Rx.Count > 65536u) ||
+        (cfg->Tx.Count > 65536u) || (cfg->RxFrames.Count > 65536u) ||
+        (cfg->TxFrames.Count > 65536u) ||
+        ((cfg->Rx.Count == 0u) != (cfg->Rx.Items == NULL_PTR)) ||
+        ((cfg->Tx.Count == 0u) != (cfg->Tx.Items == NULL_PTR)) ||
+        ((cfg->RxFrames.Count == 0u) != (cfg->RxFrames.Items == NULL_PTR)) ||
+        ((cfg->TxFrames.Count == 0u) != (cfg->TxFrames.Items == NULL_PTR))) {
+        return FALSE;
+    }
+
+    /* Mark each shared channel once. Sparse N-SDU IDs are independent
+     * of both the dense channel range and the array indices. */
+    boolean used[CANTP_CHANNEL_CAPACITY] = { [0] = FALSE };
+    for (uint32 i = 0u; i < cfg->Rx.Count; ++i) {
+        const CanTp_ConnectionType *link = &cfg->Rx.Items[i].Link;
+        if (!CanTp_ValidBinding(link, cfg->ChannelCount, cfg->RxFrames.Count,
+                                cfg->TxFrames.Count)) {
+            return FALSE;
+        }
+        used[link->Channel] = TRUE;
+    }
+    for (uint32 i = 0u; i < cfg->Tx.Count; ++i) {
+        const CanTp_ConnectionType *link = &cfg->Tx.Items[i].Link;
+        if (!CanTp_ValidBinding(link, cfg->ChannelCount, cfg->TxFrames.Count,
+                                cfg->RxFrames.Count)) {
+            return FALSE;
+        }
+        used[link->Channel] = TRUE;
+    }
+    for (uint32 i = 0u; i < cfg->ChannelCount; ++i) {
+        if (!used[i]) {
+            return FALSE;
+        }
+    }
+    return TRUE;
+}
 
 #endif /* CANTP_CONFIG_H */
