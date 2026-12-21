@@ -166,7 +166,7 @@ endif()
 
 if(ecu_dir STREQUAL "${config_root}/host")
     set(reference_ecu TRUE)
-    add_subdirectory(integration/sf)
+    add_subdirectory(integration/cantp)
     # Exercise TP without adding a transport route to the CAN hosts.
     aosar_add_config_headers(tp_headers)
     target_include_directories(tp_headers INTERFACE unit/Com/tp)

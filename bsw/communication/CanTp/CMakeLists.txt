@@ -14,8 +14,8 @@ aosar_add_comm(aosar_cantp CanTp AOSAR::ConfigHeaders)
 add_library(AOSAR::CanTp ALIAS aosar_cantp)
 target_sources(aosar_cantp PRIVATE src/CanTp_Main.c)
 if(CanTp IN_LIST aosar_table_modules)
-    target_sources(aosar_cantp PRIVATE src/CanTp_Single.c)
-    # Single-frame runtime reports remain enabled with DET checks off.
+    target_sources(aosar_cantp PRIVATE src/CanTp_Rx.c src/CanTp_Tx.c)
+    # Transport runtime reports remain enabled with DET checks off.
     target_link_libraries(aosar_cantp PRIVATE AOSAR::Det)
 endif()
 target_include_directories(aosar_cantp PRIVATE config)

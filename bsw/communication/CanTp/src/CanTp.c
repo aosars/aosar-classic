@@ -19,6 +19,10 @@
 #include "CanTp_Config.h"
 #include "CanTp_Internal.h"
 #include "Std_Types.h"
+#if defined(AOSAR_CANTP_TABLES)
+#include "LSduR_CanTp.h"
+#include "PduR_CanTp.h"
+#endif /* AOSAR_CANTP_TABLES */
 #if (CANTP_DEV_ERROR_DETECT) == STD_ON
 #include "Det.h"
 
@@ -62,11 +66,14 @@ static void CanTp_ResetChannels(void)
     for (uint32 i = 0u; i < (CANTP_CHANNEL_CAPACITY); ++i) {
         CanTp_Runtime.Channels[i] = idle;
     }
-#if defined(AOSAR_CANTP_TABLES) && ((PDUR_TP_TX_ROUTE_COUNT) > 0)
+#if defined(AOSAR_CANTP_TABLES) && ((LSDUR_TP_TX_ROUTE_COUNT) > 0)
     for (uint32 i = 0u; i < (LSDUR_TP_TX_ROUTE_COUNT); ++i) {
-        CanTp_Runtime.Reserved[i] = FALSE;
+        CanTp_Runtime.Frames[i] = CANTP_FRAME_FREE;
+#if (PDUR_TP_RX_ROUTE_COUNT) > 0
+        CanTp_Runtime.OverflowUs[i] = 0u;
+#endif /* (PDUR_TP_RX_ROUTE_COUNT) > 0 */
     }
-#endif /* Configured Tx N-SDUs */
+#endif /* Configured Tx frames */
 }
 
 void CanTp_Init(const CanTp_ConfigType *CfgPtr)

@@ -69,9 +69,10 @@ RET-01 至 RET-06 及 INT-01 至 INT-05 补充 TX-01 至 TX-10 基线。
 覆盖经典 CAN 与 CAN FD 混合路由（PULL-01～24）。
 
 [缓冲式 TP](com-tp.zh-CN.md#验收契约)已通过替身验证单播配置和 Com–PduR 收发
-（TP-01～32）。[CanTp](cantp.zh-CN.md#验收契约) 经 LSduR 和 CanIf 收发经典 CAN
-与 CAN FD 单帧，支持 29 位 ID。下一步完成分段、重组与填充验证（TP-33～35），
-再验收通用寻址、流控和恢复（TP-36）。Large Data Path 和 TP 网关另行推进。
+（TP-01～32）。[CanTp](cantp.zh-CN.md#验收契约) 经 LSduR 和 CanIf 路由经典 CAN
+和 CAN FD 帧，支持 29 位 ID。单帧收发、多帧接收和流控发送已有主机测试。
+下一步实现多帧发送、流控接收和 STmin 调度，再完成 TP-33～36 验收。
+Large Data Path 和 TP 网关另行推进。
 
 ## 配置自动化
 

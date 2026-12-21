@@ -3,7 +3,7 @@
 
 /**
  * @file CanIf_Cfg.h
- * @brief Define CanIf pre-compile settings for the single-frame ECU.
+ * @brief Define CanIf pre-compile settings for the transport test ECU.
  */
 
 #ifndef CANIF_CFG_H
