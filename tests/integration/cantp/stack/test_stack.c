@@ -612,7 +612,147 @@ static void mixed_ff(void)
     trigger(MIXED);
 }
 
-/* TP-27/31. A pending FC on the same channel forces a real rejection.
+#if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
+/* PTX-03/08/14. FD waits for FC, freeing the mailbox but keeping channel
+ * zero. Mixed 29 has a six-tick deadline and a distinct frame handle. */
+static void queue_mixed(void)
+{
+    const uint8 data[80] = { [0] = 9u };
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_EQUAL(E_OK, Com_SendDynSignal(TX_FD, data, sizeof(data)));
+    trigger(FD);
+    take(&frame, 0x40000322u, 64u);
+    TEST_ASSERT_EQUAL(E_OK, Com_SendSignal(TX_FLAG, data));
+    mixed_ff();
+    TEST_ASSERT_EQUAL_UINT32(2u, app.previews);
+    idle();
+}
+
+static void test_frozen_pending(void)
+{
+    const uint8 next[80] = { [0] = 9u, [63] = 17u };
+    Aosar_HostCanFrameType frame;
+    queue_mixed();
+    TEST_ASSERT_EQUAL(E_OK, Com_SendDynSignal(TX_TAIL, next, sizeof(next)));
+    tick_tx(1u);
+    idle();
+    TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(1u));
+    take(&frame, 0xD8CE3412u, 64u);
+    TEST_ASSERT_EQUAL_UINT8(72u, frame.Data[2]);
+    TEST_ASSERT_EQUAL_UINT8(1u, frame.Data[10]);
+    TEST_ASSERT_EQUAL_UINT8(3u, frame.Data[11]);
+    uint8 grant[] = { 0x56u, 0x30u, 0u, 0u };
+    receive(0xD8CE1234u, grant, sizeof(grant));
+    take(&frame, 0xD8CE3412u, 16u);
+    TEST_ASSERT_EQUAL_UINT8(0x21u, frame.Data[1]);
+    TEST_ASSERT_EQUAL_UINT8(0u, frame.Data[12]);
+    TEST_ASSERT_EQUAL_UINT32(2u, app.previews);
+
+    /* Final success clears the live bit and reloads a running MDT.
+     * A subsequent explicit send gets the new tail only after the gap. */
+    trigger(MIXED);
+    idle();
+    tick_tx(1u);
+    idle();
+    tick_tx(1u);
+    take(&frame, 0xD8CE3412u, 64u);
+    TEST_ASSERT_EQUAL_UINT8(88u, frame.Data[2]);
+    TEST_ASSERT_EQUAL_UINT8(0u, frame.Data[10]);
+    TEST_ASSERT_EQUAL_UINT8(9u, frame.Data[11]);
+    TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(4u));
+}
+
+/* PTX-08. Channel one shares Normal Fixed with the three-copy route.
+ * Cancel after promotion to distinguish TRANSMIT from CONFIRMATION. */
+static void test_pending_credit(void)
+{
+    const uint8 bytes[12] = { [0] = 23u };
+    Aosar_HostCanFrameType frame;
+    trigger(FIXED);
+    take(&frame, 0x323u, 8u);
+    TEST_ASSERT_EQUAL(E_OK, Com_SendSignal(TX_TAG, bytes));
+    TEST_ASSERT_EQUAL(
+        E_OK, Com_SendDynSignalWithMetaData(TX_SHORT, bytes, 1u, address));
+    trigger(NORMAL_FIXED);
+    idle();
+    TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(2u));
+    take(&frame, 0x98DA3412u, 8u);
+    TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(3u));
+    TEST_ASSERT_EQUAL(E_OK, Com_SendDynSignal(TX_SHORT, bytes, 0u));
+    trigger(NORMAL_FIXED);
+    take(&frame, 0x98DA3412u, 8u);
+    TEST_ASSERT_EQUAL_UINT8(0u, frame.Data[7]);
+    TEST_ASSERT_EQUAL(E_OK, Com_SendDynSignal(TX_SHORT, bytes, 1u));
+    trigger(NORMAL_FIXED);
+    take(&frame, 0x98DA3412u, 8u);
+    Com_SwitchIpduTxMode(FIXED, TRUE);
+    TEST_ASSERT_EQUAL(E_OK, Com_SendSignal(TX_FIXED, bytes));
+    tick_tx(1u);
+    idle();
+    TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(3u));
+    uint8 grant[] = { 0x30u, 0u, 0u };
+    for (uint8 i = 0u; i < 3u; ++i) {
+        if (i != 0u) {
+            tick_tx(2u);
+        }
+        take(&frame, 0x323u, 8u);
+        TEST_ASSERT_EQUAL_UINT8(12u, frame.Data[1]);
+        receive(0x323u, grant, sizeof(grant));
+        take(&frame, 0x323u, 7u);
+    }
+    tick_tx(3u);
+    idle();
+}
+
+static void test_pending_deadline(void)
+{
+    queue_mixed();
+    tick_tx(5u);
+    TEST_ASSERT_EQUAL_UINT32(0u, app.tx_timeouts);
+    tick_tx(1u);
+    TEST_ASSERT_EQUAL_UINT32(1u, app.tx_timeouts);
+    TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(1u));
+    idle();
+    app.previews = 0u;
+    queue_mixed();
+    tick_tx(4u);
+    TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(1u));
+    Aosar_HostCanFrameType frame;
+    take(&frame, 0xD8CE3412u, 64u);
+    tick_tx(1u);
+    TEST_ASSERT_EQUAL_UINT32(1u, app.tx_timeouts);
+    tick_tx(1u);
+    TEST_ASSERT_EQUAL_UINT32(2u, app.tx_timeouts);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+}
+
+/* PTX-14. The old Mixed copy must fail after restart. A Classic SF
+ * proves queue progress. Only its predecessor's negative confirmation
+ * can unlock the Mixed route for the fresh payload. */
+static void test_pending_restart(void)
+{
+    const uint8 fresh = 29u;
+    Aosar_HostCanFrameType frame;
+    queue_mixed();
+    Com_IpduGroupStop(1u);
+    Com_IpduGroupStart(1u, TRUE);
+    TEST_ASSERT_EQUAL(E_OK, Com_SendDynSignal(TX_CLASSIC, &fresh, 1u));
+    trigger(CLASSIC);
+    idle();
+    TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(1u));
+    take(&frame, 0x321u, 8u);
+    TEST_ASSERT_EQUAL_UINT8(fresh, frame.Data[1]);
+    report(0u, 0x4Au, CANTP_E_COM);
+    TEST_ASSERT_EQUAL_UINT32(1u, host_det_count());
+    TEST_ASSERT_EQUAL(
+        E_OK, Com_SendDynSignalWithMetaData(TX_TAIL, &fresh, 1u, address));
+    trigger(MIXED);
+    take(&frame, 0xD8CE3412u, 12u);
+    TEST_ASSERT_EQUAL_UINT8(fresh, frame.Data[11]);
+    idle();
+}
+#else
+/* PTX-02, TP-27/31. A pending FC on the same channel forces a real rejection.
  * The next attempt takes fresh data but retains the original deadline. */
 static void test_retry(void)
 {
@@ -658,6 +798,8 @@ static void test_retry(void)
     idle();
     TEST_ASSERT_EQUAL_UINT32(3u, host_det_count());
 }
+
+#endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
 
 /* TP-36. Drop the CTS, inject WAIT and lose the CF. Shared Rx DM
  * expires during assembly. N_Cr abort and the cancelled Tx publish nothing. */
@@ -987,7 +1129,14 @@ int main(void)
     RUN_TEST(test_fd_parameter_restart);
 #endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
     RUN_TEST(test_mixed);
+#if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
+    RUN_TEST(test_frozen_pending);
+    RUN_TEST(test_pending_credit);
+    RUN_TEST(test_pending_deadline);
+    RUN_TEST(test_pending_restart);
+#else
     RUN_TEST(test_retry);
+#endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
     RUN_TEST(test_deadlines);
     RUN_TEST(test_bus_off);
     RUN_TEST(test_repetitions);

@@ -75,6 +75,13 @@
 #define CANTP_E_SWAPPED_CONSECUTIVE_FRAMES_RECEIVED 0xDAu
 /** @} */
 
+/** @brief Reject busy Tx channels unless the ECU enables pending requests.
+ * @see ECUC_CanTp_00330
+ */
+#ifndef CANTP_PENDING_TX_NSDU_SUPPORT
+#define CANTP_PENDING_TX_NSDU_SUPPORT STD_OFF
+#endif /* !defined(CANTP_PENDING_TX_NSDU_SUPPORT) */
+
 /** @name Optional pre-compile parameter services
  * @see ECUC_CanTp_00299, ECUC_CanTp_00300
  * @{ */
@@ -135,14 +142,16 @@ void CanTp_Shutdown(void);
  * readable MetaDataPtr for the configured tuple (1, 2, 4 or 5 bytes).
  * @note Synchronous request, reentrant only for different TxPduIds.
  * Physical segmented transfers require a reverse flow control route.
- * @retval E_OK Request accepted. Completion can be synchronous.
+ * When enabled, a busy channel queues a distinct ID in FIFO order.
+ * Keep the payload available through confirmation, including queue time.
+ * @retval E_OK Accepted for immediate or pending Tx. May complete inline.
  * @retval E_NOT_OK Rejected without taking ownership.
- * @see SWS_CanTp_00212
+ * @see SWS_CanTp_00212, SWS_CanTp_00387, SWS_CanTp_00388
  */
 Std_ReturnType CanTp_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr);
 
 /**
- * @brief Cancel an active transmission with cancellation enabled.
+ * @brief Cancel an active or pending transmission with cancellation enabled.
  * @param[in] TxPduId Local Tx N-SDU handle.
  * @note Synchronous, reentrant only for different TxPduIds.
  * @retval E_OK Cancelled with a negative confirmation.

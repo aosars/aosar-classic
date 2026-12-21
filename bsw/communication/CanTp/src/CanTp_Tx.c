@@ -37,23 +37,25 @@ _Static_assert((LSDUR_TP_TX_ROUTE_COUNT) > 0, "Missing transport Tx frames");
 #include "CanTp_MemMap.h" /* IWYU pragma: keep */
 
 #if (PDUR_TP_TX_ROUTE_COUNT) > 0
-static const CanTp_TxNSduType *CanTp_FindSender(PduIdType id, uint8 service)
+/* A one-based dense row fits all 65536 handles plus the empty sentinel.
+ * It also indexes the pending pool independently of sparse TxPduIds. */
+static uint32 CanTp_FindSender(PduIdType id, uint8 service)
 {
     const CanTp_ConfigType *cfg = CanTp_Runtime.Config;
     if (CanTp_Invalid(cfg == NULL_PTR, service, CANTP_E_UNINIT)) {
-        return NULL_PTR;
+        return 0u;
     }
     for (uint32 i = 0u; i < cfg->Tx.Count; ++i) {
         if (cfg->Tx.Items[i].Link.Id == id) {
-            return &cfg->Tx.Items[i];
+            return i + 1u;
         }
     }
-    return NULL_PTR;
+    return 0u;
 }
 
 /* Only encoded address fields survive the request. Never retain caller
  * data or metadata. @see SWS_CanTp_00299, SWS_CanTp_00334 */
-static boolean CanTp_Address(CanTp_ChannelType *channel,
+static boolean CanTp_Address(CanTp_TxRequestType *request,
                              const CanTp_ConnectionType *link,
                              const CanTp_FrameType *frame, const uint8 *items)
 {
@@ -84,16 +86,46 @@ static boolean CanTp_Address(CanTp_ChannelType *channel,
     if (prefix > 255u) {
         return FALSE;
     }
-    channel->Sender.CanId = id;
-    channel->Sender.Prefix = (uint8)prefix;
+    request->CanId = id;
+    request->Prefix = (uint8)prefix;
     return TRUE;
 }
+
+/* A newly admitted or promoted request starts its first copy budget
+ * without inheriting credit, timing or a due tick from the old SDU.
+ * @see SWS_CanTp_00167, SWS_CanTp_00386 */
+static void CanTp_Start(CanTp_ChannelType *channel, const CanTp_TxNSduType *sdu,
+                        const CanTp_TxRequestType *request)
+{
+    const CanTp_TransmissionType sender = { .Sdu = sdu,
+                                            .Phase = CANTP_TX_SLOT,
+                                            .RemainingBytes = request->Length,
+                                            .CanId = request->CanId,
+                                            .Prefix = request->Prefix };
+    channel->Sender = sender;
+    channel->Tx.Active = TRUE;
+    channel->Tx.RemainingUs = sdu->NcsUs;
+}
+
+#if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
+/* Return the owning link for removal, or the empty tail for insertion.
+ * At most one entry per row can be linked. No callback may intervene
+ * between lookup and mutation on the serial task. */
+static uint32 *CanTp_QueueLink(CanTp_ChannelType *channel, uint32 row)
+{
+    uint32 *link = &channel->First;
+    while ((*link != 0u) && (*link != row)) {
+        link = &CanTp_Runtime.Pending[*link - 1u].Next;
+    }
+    return link;
+}
+#endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
 
 /* Keep a submitted slot reserved through late confirmation. A sender
  * waiting for FC, separation or a slot owns no lower resource.
  * @see SWS_CanTp_00075, SWS_CanTp_00229, SWS_CanTp_00248 */
-static void CanTp_Finish(CanTp_ChannelType *channel, Std_ReturnType result,
-                         uint8 service, uint8 error)
+static void CanTp_Release(CanTp_ChannelType *channel, Std_ReturnType result,
+                          uint8 service, uint8 error)
 {
     const CanTp_TransmissionType idle = { 0 };
     const CanTp_ConnectionType *link = &channel->Sender.Sdu->Link;
@@ -103,6 +135,20 @@ static void CanTp_Finish(CanTp_ChannelType *channel, Std_ReturnType result,
     channel->Tx.Active = FALSE;
     channel->Tx.RemainingUs = 0u;
     channel->Sender = idle;
+#if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
+    const boolean nested = channel->Dispatching;
+    channel->Dispatching = TRUE;
+    /* Reserve the oldest request before hooks can submit or cancel.
+     * Its first copy waits for the previous owner's notification.
+     * @see SWS_CanTp_00386 */
+    if (channel->First != 0u) {
+        const uint32 index = channel->First - 1u;
+        const CanTp_PendingType *entry = &CanTp_Runtime.Pending[index];
+        channel->First = entry->Next;
+        CanTp_Start(channel, &CanTp_Runtime.Config->Tx.Items[index],
+                    &entry->Request);
+    }
+#endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
     if (error != 0u) {
         CanTp_Report(service, error);
         if ((error == CANTP_E_CANTPNAS_TIMEOUT_OCCURRED) ||
@@ -117,6 +163,9 @@ static void CanTp_Finish(CanTp_ChannelType *channel, Std_ReturnType result,
         }
     }
     PduR_CanTpTxConfirmation(link->CallbackId, result);
+#if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
+    channel->Dispatching = nested;
+#endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
 }
 
 /* Write the PCI in network order. The remaining byte count still holds
@@ -185,7 +234,7 @@ static void CanTp_SendFrame(CanTp_ChannelType *channel, uint8 service)
         return;
     }
     if (copy != BUFREQ_OK) {
-        CanTp_Finish(channel, E_NOT_OK, service, CANTP_E_COM);
+        CanTp_Release(channel, E_NOT_OK, service, CANTP_E_COM);
         return;
     }
     const uint32 used = start + length;
@@ -208,22 +257,73 @@ static void CanTp_SendFrame(CanTp_ChannelType *channel, uint8 service)
     if (LSduR_CanTpTransmit(frame->LSduRId, &pdu) != E_OK) {
         CanTp_Runtime.Frames[link->DataFrame] = CANTP_FRAME_FREE;
         if ((sender->Sdu == sdu) && (sender->Phase == CANTP_TX_CONFIRM)) {
-            CanTp_Finish(channel, E_NOT_OK, service, CANTP_E_COM);
+            CanTp_Release(channel, E_NOT_OK, service, CANTP_E_COM);
         }
     }
 }
 
+/* A retry owns its frame. New segments, including inline successors,
+ * must acquire theirs before copying. A blocked slot and a BUSY copy
+ * both keep the original N_Cs budget. Never submit another segment
+ * from inside a lower call or its completion hooks.
+ * @see SWS_CanTp_00386, SWS_CanTp_00343, SWS_CanTp_00087, SWS_CanTp_00248 */
+static void CanTp_Dispatch(CanTp_ChannelType *channel, uint8 service)
+{
+#if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
+    if (channel->Dispatching) {
+        return;
+    }
+    channel->Dispatching = TRUE;
+#endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
+    if (channel->Sender.Phase == CANTP_TX_COPY) {
+        CanTp_SendFrame(channel, service);
+    }
+    while (channel->Tx.Active && (channel->Sender.Phase == CANTP_TX_SLOT)) {
+        const PduIdType frame = channel->Sender.Sdu->Link.DataFrame;
+        if (CanTp_Runtime.Frames[frame] != CANTP_FRAME_FREE) {
+#if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
+            /* Another channel's callback may have promoted this SDU.
+             * Preserve its first attempt even for a one-tick N_Cs.
+             * @see SWS_CanTp_00215, SWS_CanTp_00386 */
+            if ((CanTp_Runtime.Frames[frame] == CANTP_FRAME_CONFIRMING) &&
+                !channel->Sender.Consecutive) {
+                channel->Sender.Phase = CANTP_TX_GAP;
+            }
+#endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
+            break;
+        }
+        CanTp_Runtime.Frames[frame] = CANTP_FRAME_BUSY;
+        channel->Sender.Phase = CANTP_TX_COPY;
+        CanTp_SendFrame(channel, service);
+    }
+#if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
+    channel->Dispatching = FALSE;
+#endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
+}
+
+/* Cancellation, FC errors and timeouts can dispatch after notification. */
+static void CanTp_Finish(CanTp_ChannelType *channel, Std_ReturnType result,
+                         uint8 service, uint8 error)
+{
+    CanTp_Release(channel, result, service, error);
+#if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
+    if (channel->Tx.Active && !channel->Dispatching) {
+        CanTp_Dispatch(channel, service);
+    }
+#endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
+}
+
 Std_ReturnType CanTp_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
 {
-    const CanTp_TxNSduType *sender = CanTp_FindSender(TxPduId, CANTP_SID_TX);
-    if (CanTp_Invalid(sender == NULL_PTR, CANTP_SID_TX,
-                      CANTP_E_INVALID_TX_ID)) {
+    const uint32 row = CanTp_FindSender(TxPduId, CANTP_SID_TX);
+    if (CanTp_Invalid(row == 0u, CANTP_SID_TX, CANTP_E_INVALID_TX_ID)) {
         return E_NOT_OK;
     }
     if (CanTp_Invalid(PduInfoPtr == NULL_PTR, CANTP_SID_TX,
                       CANTP_E_PARAM_POINTER)) {
         return E_NOT_OK;
     }
+    const CanTp_TxNSduType *sender = &CanTp_Runtime.Config->Tx.Items[row - 1u];
     const CanTp_ConnectionType *link = &sender->Link;
     const CanTp_FrameType *frame =
         &CanTp_Runtime.Config->TxFrames.Items[link->DataFrame];
@@ -241,39 +341,75 @@ Std_ReturnType CanTp_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
         }
     }
     CanTp_ChannelType *channel = &CanTp_Runtime.Channels[link->Channel];
-    if ((length == 0u) || (length > link->Length) || channel->Tx.Active ||
-        (CanTp_Runtime.Frames[link->DataFrame] != CANTP_FRAME_FREE)) {
+    if ((length == 0u) || (length > link->Length)) {
         return E_NOT_OK;
     }
-    if (!CanTp_Address(channel, link, frame, PduInfoPtr->MetaDataPtr)) {
+#if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
+    uint32 *tail = NULL_PTR;
+#endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
+    if (channel->Tx.Active) {
+#if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
+        /* A busy N-PDU does not prevent queueing on an active channel.
+         * @see SWS_CanTp_00206, SWS_CanTp_00384, SWS_CanTp_00387 */
+        tail = CanTp_QueueLink(channel, row);
+        if ((channel->Sender.Sdu == sender) || (*tail != 0u)) {
+            return E_NOT_OK;
+        }
+#else
+        /* @see SWS_CanTp_00123, SWS_CanTp_00389 */
+        return E_NOT_OK;
+#endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
+    } else if (CanTp_Runtime.Frames[link->DataFrame] != CANTP_FRAME_FREE) {
+        return E_NOT_OK;
+    } else {
+        /* Immediate submission can acquire the slot after validation. */
+    }
+    CanTp_TxRequestType request = { .Length = length };
+    if (!CanTp_Address(&request, link, frame, PduInfoPtr->MetaDataPtr)) {
         return E_NOT_OK;
     }
-    /* Reserve before calling the upper layer. No pending Tx queue.
-     * @see SWS_CanTp_00206, SWS_CanTp_00167, SWS_CanTp_00231 */
-    CanTp_Runtime.Frames[link->DataFrame] = CANTP_FRAME_BUSY;
-    channel->Sender.Sdu = sender;
-    channel->Sender.Phase = CANTP_TX_COPY;
-    channel->Sender.RemainingBytes = length;
-    channel->Tx.Active = TRUE;
-    channel->Tx.RemainingUs = sender->NcsUs;
-    CanTp_SendFrame(channel, CANTP_SID_TX);
+#if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
+    if (tail != NULL_PTR) {
+        /* Publish only the complete request, never borrowed pointers.
+         * @see SWS_CanTp_00385, SWS_CanTp_00388 */
+        CanTp_PendingType *entry = &CanTp_Runtime.Pending[row - 1u];
+        entry->Request = request;
+        entry->Next = 0u;
+        *tail = row;
+        return E_OK;
+    }
+#endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
+    CanTp_Start(channel, sender, &request);
+    CanTp_Dispatch(channel, CANTP_SID_TX);
     return E_OK;
 }
 
 Std_ReturnType CanTp_CancelTransmit(PduIdType TxPduId)
 {
-    const CanTp_TxNSduType *sender =
-        CanTp_FindSender(TxPduId, CANTP_SID_CANCEL);
-    if (CanTp_Invalid(sender == NULL_PTR, CANTP_SID_CANCEL,
-                      CANTP_E_INVALID_TX_ID)) {
+    const uint32 row = CanTp_FindSender(TxPduId, CANTP_SID_CANCEL);
+    if (CanTp_Invalid(row == 0u, CANTP_SID_CANCEL, CANTP_E_INVALID_TX_ID)) {
         return E_NOT_OK;
     }
+    const CanTp_TxNSduType *sender = &CanTp_Runtime.Config->Tx.Items[row - 1u];
     CanTp_ChannelType *channel = &CanTp_Runtime.Channels[sender->Link.Channel];
     if (channel->Sender.Sdu != sender) {
+#if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
+        uint32 *link = CanTp_QueueLink(channel, row);
+        if (*link != 0u) {
+            if (!sender->Tc) {
+                return E_NOT_OK;
+            }
+            /* Unlink before notifying. This ID owns no frame or timer.
+             * @see SWS_CanTp_00255, SWS_CanTp_00256 */
+            *link = CanTp_Runtime.Pending[row - 1u].Next;
+            PduR_CanTpTxConfirmation(sender->Link.CallbackId, E_NOT_OK);
+            return E_OK;
+        }
+#endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
         CanTp_Report(CANTP_SID_CANCEL, CANTP_E_OPER_NOT_SUPPORTED);
         return E_NOT_OK;
     }
-    /* Preserve a timeout pending dispatch. GAP still owes its first CF
+    /* Preserve a timeout pending dispatch. GAP still owes its first frame
      * attempt. Main clears Due before that copy, which remains cancellable
      * even when a one-tick N_Cs has counted down to zero.
      * @see SWS_CanTp_00361, SWS_CanTp_00363, SWS_CanTp_00365 */
@@ -303,7 +439,6 @@ static void CanTp_GrantCf(CanTp_ChannelType *channel)
 static void CanTp_TrySendFrame(CanTp_ChannelType *channel, uint8 service)
 {
     CanTp_TransmissionType *sender = &channel->Sender;
-    const uint32 index = sender->Sdu->Link.DataFrame;
     if (sender->Phase == CANTP_TX_GAP) {
         if (sender->AgeUs < sender->SeparationUs) {
             return;
@@ -313,14 +448,7 @@ static void CanTp_TrySendFrame(CanTp_ChannelType *channel, uint8 service)
         }
         sender->Phase = CANTP_TX_SLOT;
     }
-    if (sender->Phase == CANTP_TX_SLOT) {
-        if (CanTp_Runtime.Frames[index] != CANTP_FRAME_FREE) {
-            return;
-        }
-        CanTp_Runtime.Frames[index] = CANTP_FRAME_BUSY;
-        sender->Phase = CANTP_TX_COPY;
-    }
-    CanTp_SendFrame(channel, service);
+    CanTp_Dispatch(channel, service);
 }
 
 /* Complete one lower frame. Never chain the next CF from confirmation,
@@ -329,15 +457,23 @@ static void CanTp_TrySendFrame(CanTp_ChannelType *channel, uint8 service)
 static void CanTp_ConfirmData(CanTp_ChannelType *channel, Std_ReturnType result)
 {
     CanTp_TransmissionType *sender = &channel->Sender;
-    CanTp_Runtime.Frames[sender->Sdu->Link.DataFrame] = CANTP_FRAME_FREE;
     if (channel->Tx.RemainingUs == 0u) {
         /* The result releases the frame only. Leave the failure and
          * diagnostics to the due main tick, outside the calling hook. */
         sender->Phase = CANTP_TX_DRAINED;
-    } else if (result != E_OK) {
-        CanTp_Finish(channel, E_NOT_OK, CANTP_SID_CONFIRM, CANTP_E_COM);
-    } else if (sender->RemainingBytes == 0u) {
-        CanTp_Finish(channel, E_OK, CANTP_SID_CONFIRM, 0u);
+    } else if ((result != E_OK) || (sender->RemainingBytes == 0u)) {
+        const boolean ok = result == E_OK;
+        CanTp_Release(channel, ok ? E_OK : E_NOT_OK, CANTP_SID_CONFIRM,
+                      ok ? 0u : CANTP_E_COM);
+#if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
+        if (channel->Tx.Active && !channel->Dispatching) {
+            /* A new submission can confirm the same handle inline.
+             * Without an outer dispatch to resume, wait for Main. The
+             * zero gap allows one attempt even with a one-tick N_Cs.
+             * @see SWS_CanTp_00215, SWS_CanTp_00386 */
+            channel->Sender.Phase = CANTP_TX_GAP;
+        }
+#endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
     } else {
         const boolean first = !sender->Consecutive;
         const boolean boundary = first || (sender->BlockLeft == 1u);
@@ -490,16 +626,20 @@ void CanTp_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
         return;
     }
 #if (LSDUR_TP_TX_ROUTE_COUNT) > 0
-    if (CanTp_Runtime.Frames[TxPduId] == CANTP_FRAME_FREE) {
+    /* A hook can release another channel sharing this handle. Hold it
+     * through all notifications to prevent inline confirmation reentry.
+     * @see SWS_CanTp_00215, SWS_CanTp_00248 */
+    CanTp_FrameStateType *const slot = &CanTp_Runtime.Frames[TxPduId];
+    if ((*slot == CANTP_FRAME_FREE) || (*slot == CANTP_FRAME_CONFIRMING)) {
         return;
     }
 #if (PDUR_TP_RX_ROUTE_COUNT) > 0
-    /* A refused FF has no live upper session. Release its slot before
-     * reporting success, including a confirmation after N_Ar expiry.
+    /* A refused FF has no live upper session. Report successful
+     * transmission even after N_Ar expiry.
      * @see SWS_CanTp_00318, SWS_CanTp_00370 */
-    if (CanTp_Runtime.Frames[TxPduId] == CANTP_FRAME_OVFL) {
+    if (*slot == CANTP_FRAME_OVFL) {
         const boolean pending = CanTp_Runtime.OverflowUs[TxPduId] != 0u;
-        CanTp_Runtime.Frames[TxPduId] = CANTP_FRAME_FREE;
+        *slot = CANTP_FRAME_CONFIRMING;
         CanTp_Runtime.OverflowUs[TxPduId] = 0u;
         if (result == E_OK) {
             CanTp_Report(CANTP_SID_CONFIRM, CANTP_E_FC_OVERFLOW_TRANSMITTED);
@@ -508,6 +648,7 @@ void CanTp_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
         } else {
             /* The timeout already reported this failure. */
         }
+        *slot = CANTP_FRAME_FREE;
         return;
     }
 #endif /* (PDUR_TP_RX_ROUTE_COUNT) > 0 */
@@ -523,8 +664,9 @@ void CanTp_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
             (receiver->Phase == CANTP_RX_CONFIRM) &&
             (channel->Rx.RemainingUs != 0u) &&
             (receiver->Sdu->Link.FcSlot == ((uint32)TxPduId + 1u))) {
-            CanTp_Runtime.Frames[TxPduId] = CANTP_FRAME_FREE;
+            *slot = CANTP_FRAME_CONFIRMING;
             CanTp_ConfirmFlow(channel, result);
+            *slot = CANTP_FRAME_FREE;
             return;
         }
 #endif /* (PDUR_TP_RX_ROUTE_COUNT) > 0 */
@@ -532,7 +674,9 @@ void CanTp_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
         if (channel->Tx.Active &&
             (channel->Sender.Sdu->Link.DataFrame == TxPduId)) {
             if (channel->Sender.Phase == CANTP_TX_CONFIRM) {
+                *slot = CANTP_FRAME_CONFIRMING;
                 CanTp_ConfirmData(channel, result);
+                *slot = CANTP_FRAME_FREE;
                 return;
             } else if (channel->Sender.Phase == CANTP_TX_COPY) {
                 /* This owner has not submitted a frame yet. */
@@ -543,8 +687,8 @@ void CanTp_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
         }
 #endif /* (PDUR_TP_TX_ROUTE_COUNT) > 0 */
     }
-    /* Late confirmation of an already terminated session. */
-    CanTp_Runtime.Frames[TxPduId] = CANTP_FRAME_FREE;
+    /* Also release a late confirmation with no live owner. */
+    *slot = CANTP_FRAME_FREE;
 #else
     (void)result;
 #endif /* (LSDUR_TP_TX_ROUTE_COUNT) > 0 */

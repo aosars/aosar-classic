@@ -87,7 +87,7 @@ storing another SDU. LSduR routes data and flow control frames between
 CanTp and CanIf. CanTp handles SF, FF, CF and FC in both directions.
 During normal operation, PduR reports one terminal result
 per accepted SDU to Com.
-The proposed [CanTp queue](cantp-pending-tx.md) keeps length and address
+The optional [CanTp queue](cantp-pending-tx.md) keeps length and address
 per pending Tx N-SDU. Com owns the frozen payload even while queued.
 
 ### Network management

@@ -4,9 +4,9 @@ English | [简体中文](cantp-pending-tx.zh-CN.md) |
 [CanTp](cantp.md) | [Configuration](bsw-configuration.md#cantp) |
 [Coverage](bsw-requirements.md#cantp)
 
-Design only. The host currently rejects requests on a busy Tx channel
-(00123, 00389). [AUTOSAR CP R26-11 §7.2.3][queue] leaves ordering to
-the implementation. AOSAR selects FIFO per configured Tx channel.
+By default a busy Tx channel rejects new requests (00123, 00389).
+With queueing enabled, each channel serves requests in FIFO order.
+[AUTOSAR CP R26-11 §7.2.3][queue] leaves ordering to the implementation.
 
 ## Admission and ownership
 
@@ -32,6 +32,11 @@ On release, atomically remove the oldest request from pending and give
 it the channel (00386). Reserve it before diagnostic and completion hooks.
 After notifying the previous owner, start the surviving request at the
 first safe point without recursive dispatch or a new upper request.
+After inline confirmation, resume when the lower call returns. After
+asynchronous confirmation, submit on the next main tick to avoid
+reentering the same confirmation handle (00215). Data and FC confirmations
+hold that handle through notifications, even across channels. Other handles
+remain independent.
 Reset SN, BS and STmin. Pull via `PduR_CanTpCopyTxData` with null retry.
 A lower rejection now ends the SDU in failure (00343), without requeueing.
 
@@ -51,8 +56,10 @@ cannot release Com's image. Drain before planned shutdown.
 
 ## Acceptance contract
 
-Planned host cases. Run with DET off and on. Use real Com for image,
-retry and deadline checks. Use controlled peers for timing and reentry.
+Run with DET off and on. [Com loopback][loop] checks snapshots, retries
+and deadlines. [Controlled peers](../tests/integration/cantp/test_pending.c)
+check queue order, timing and reentry. For refused cancellation, pair
+PTX-12 with [TP-30](../tests/unit/Com/tptx/test_tp_tx.c) on image retention.
 
 - **PTX-01** Check default off, both switch values, invalid expressions,
   capacity rejection and no queue storage when off or Rx-only.
@@ -116,6 +123,11 @@ retry and deadline checks. Use controlled peers for timing and reentry.
 - **PTX-17** Submit C from A's hooks while B waits. B keeps priority.
   Repeat with B cancelled in the hook. Only C may start. Check inline
   confirmation for recursion, duplicate results and premature timer ticks.
+  Switch from asynchronous to inline confirmation on the same handle.
+  From a data or failed FC notification, cancel the active Tx on another
+  channel. Its successor must wait for the next tick on the same handle
+  but may confirm inline on a different one. A one-tick N_Cs permits
+  one copy on the next tick, no retry on BUSY.
 - **PTX-18** Seed pending requests. Shutdown and valid reinitialization
   clear them without notifying PduR. Check duplicate-init DET. With DET off,
   invalid reinitialization preserves order. No stale send after reset.
