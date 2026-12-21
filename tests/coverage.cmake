@@ -2,9 +2,14 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # Emit consistent coverage maps for inline helpers across ECU variants.
-# Discard unused sections so they do not pull in optional callback tables.
 add_compile_options(
     -fprofile-instr-generate -fcoverage-mapping
     -femit-all-decls -ffunction-sections -mllvm -runtime-counter-relocation
 )
-add_link_options(-fprofile-instr-generate -Wl,--gc-sections)
+
+# Keep each ECU's public functions and counters with their coverage maps.
+# Still discard unused local helpers that reference optional callback tables.
+add_link_options(
+    -fprofile-instr-generate -fuse-ld=bfd
+    -Wl,--gc-sections,--gc-keep-exported
+)
