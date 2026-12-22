@@ -68,6 +68,10 @@ function(add_frame_test profile)
 endfunction()
 
 add_frame_test(frames)
+# Observe both metadata boundaries with the standard two-frame transport.
+add_host_test(test_cantp_generic cantp_generic test_generic.c
+    cantp_frames test_cantp_check aosar_host_det unity
+)
 add_frame_test(sev_off TEST_SEV_OFF)
 add_frame_test(sev_empty TEST_SEV_EMPTY)
 add_frame_test(sev_zero TEST_SEV_SN TEST_SEV_ZERO)

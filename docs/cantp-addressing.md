@@ -23,8 +23,9 @@ Specific N-SDUs carry no metadata, even with both capabilities on.
 For a specific dynamic ID, encode the configured pair on Tx and match
 both octets on Rx before offering a payload or applying FC.
 The [static checker](../config/check_cantp.c) checks PF and address
-bindings. CanTp_Init checks the configured octets and consistent frame
-metadata before replacing a live configuration. Keep Normal static.
+bindings. Before replacing a live configuration, CanTp_Init checks the
+capabilities, address containers and frame metadata in both directions.
+Keep Normal static.
 Generic Extended and Mixed 11 use a payload prefix without frame metadata.
 
 Apply the [ECUC container rules][params] before building the tables.
@@ -66,6 +67,8 @@ the same N-SDU.
 These are acceptance targets. Reuse the [Com loopback][loop] and
 [controlled peers](../tests/integration/cantp/test_frames.c).
 Run protocol cases on Classical CAN and CAN FD with DET off and on.
+The [generic peer](../tests/integration/cantp/test_generic.c) observes
+N-SDU and frame metadata separately for ADR-10–15.
 
 - **ADR-01** Accept both switches off, DynId alone and both on. With both
   on, let specific and generic rows coexist.

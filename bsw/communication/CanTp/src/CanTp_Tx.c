@@ -53,8 +53,7 @@ static boolean CanTp_Address(CanTp_TxRequestType *request,
                              const CanTp_ConnectionType *link,
                              const CanTp_FrameType *frame, const uint8 *items)
 {
-    uint32 prefix =
-        (link->Format == CANTP_EXTENDED) ? link->NTa.Value : link->NAe.Value;
+    uint32 prefix = 0u;
     Can_IdType id = frame->CanId;
     if (link->Generic) {
         if (CanTp_Invalid(items == NULL_PTR, CANTP_SID_TX,
@@ -76,13 +75,15 @@ static boolean CanTp_Address(CanTp_TxRequestType *request,
         } else {
             prefix = items[0];
         }
-    } else if (frame->CanId32) {
-        /* Specific connections have no upper address items. Freeze
-         * the pair with the request, including when it waits for a slot.
-         * @see ECUC_CanTp_00302, SWS_CanTp_00335 */
-        id = (id & 0xFFFF0000u) | CanTp_ConfiguredPair(link);
     } else {
-        /* Static frames retain the complete configured CAN ID. */
+        /* Specific connections use only ECU fields. Freeze the pair
+         * with the request, including when it waits for a slot.
+         * @see ECUC_CanTp_00302, SWS_CanTp_00335 */
+        prefix = (link->Format == CANTP_EXTENDED) ? link->NTa.Value
+                                                  : link->NAe.Value;
+        if (frame->CanId32) {
+            id = (id & 0xFFFF0000u) | CanTp_ConfiguredPair(link);
+        }
     }
     if (prefix > 255u) {
         return FALSE;
