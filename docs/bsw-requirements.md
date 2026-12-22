@@ -25,7 +25,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Com | 360 | 58 | 45 | 310 | 24 | 0 | 23 | 0 | 3 |
 | PduR | 85 | 16 | 11 | 50 | 2 | 0 | 30 | 0 | 3 |
-| CanTp | 257 | 10 | 10 | 170 | 80 | 1 | 4 | 0 | 2 |
+| CanTp | 257 | 10 | 10 | 171 | 79 | 1 | 4 | 0 | 2 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
 | CanIf | 157 | 72 | 16 | 81 | 13 | 0 | 57 | 1 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
@@ -35,7 +35,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 90 | 0 | 0 | 54 | 24 | 0 | 10 | 2 | 0 |
-| Total | 1235 | 232 | 138 | 813 | 204 | 1 | 188 | 11 | 18 |
+| Total | 1235 | 232 | 138 | 814 | 203 | 1 | 188 | 11 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -217,7 +217,7 @@ This inventory does not assess all of ISO 15765-2 or general BSW rules.
 | T04 | H/P | [SWS_CanTp_00351][T04] | Frame layout and addressing |
 | T05 | H/P | [SWS_CanTp_00164][T05] | Protocol timing |
 | T06 | H/P/D/N | [SWS_CanTp_00352][T06] | Diagnostics |
-| T07 | H/P | [SWS_CanTp_00372][T07] | IdsM security events |
+| T07 | H | [SWS_CanTp_00372][T07] | IdsM security events |
 | T08 | P/G/N | [SWS_CanTp_00147][T08] | Configuration model and tooling |
 
 [Lifecycle tests](../tests/unit/CanTp/test_lifecycle.c) inject deadlines.
@@ -262,8 +262,9 @@ and cancellation (00384–00388, 00254–00256).
   limit, N_Ar and N_Cr expiry and wrong sequence numbers on both buses.
   SEV-10–12 check peer overflow, reserved flow statuses and N_Bs expiry
   after FF and at block boundaries. SEV-13–17 check same-address arrivals,
-  SF and last CF padding, and functional FF rejection. SEV-18–20 remain
-  planned.
+  SF and last CF padding, and functional FF rejection. SEV-18–20 check FC
+  event selection, simultaneous channel timeouts and promotion and
+  cancellation in the [queue tests](../tests/integration/cantp/test_pending.c).
   Section 7.4.3 lists no production errors (00291, N).
 - [Configuration tests](../tests/unit/CanTp/test_config.c) check Rx frame
   sharing across channels (00248) and the single-frame limit for functional

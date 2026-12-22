@@ -9,7 +9,9 @@ ten [R26-11 events][events]. SEV-05–09 verify WFT_OVRN, TIMEOUT_A,
 TIMEOUT_CR and WRONG_SN through the Rx protocol. SEV-10–12 verify
 NO_BUFFER, INVALID_FS and TIMEOUT_BS on the sending channel. SEV-13–17
 verify UNEXP_PDU, PADDING and INVALID_TATYPE on reception. SEV-18–20
-remain planned.
+compare flow control, simultaneous timeouts and queue promotion with
+reporting off and on across Classical CAN and CAN FD. They also check
+cancellation of the promoted request from the IdsM callback.
 
 Invalid flow status and copy failure can both produce `CANTP_E_COM`.
 Only the former qualifies for INVALID_FS.

@@ -418,7 +418,7 @@ static void receive(Can_IdType id, uint8 *bytes, uint32 size)
     CanIf_RxIndication(&mailbox, &pdu);
 }
 
-static void check_report(uint32 index, uint8 service, uint8 error)
+static void check_report(size_t index, uint8 service, uint8 error)
 {
     const host_det_event *event = host_det_get(index);
     TEST_ASSERT_NOT_NULL(event);
@@ -931,11 +931,14 @@ static void test_wait(void)
     TEST_ASSERT_EQUAL_UINT32(1u, host_det_count());
 }
 
-/* SEV-05. Each WAIT needs two capacity polls. No event is due before
+/* SEV-05/18. Each WAIT needs two capacity polls. No event is due before
  * the second positive confirmation, even at the N_Br deadline. */
 static void reach_second_wait(void)
 {
+    const size_t prior = host_det_count();
     ticks(2u);
+    TEST_ASSERT_EQUAL_size_t(prior + 1u, host_det_count());
+    check_report(prior, 0x06u, CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
     complete_fc(0x31u);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
@@ -2219,6 +2222,26 @@ static void start_fd_block(void)
     receive(FD_ID | 0x3412u, ff, sizeof(ff));
 }
 
+/* SEV-18. Nine bytes fit the FF alone. The first confirmed WAIT
+ * remains below the two-frame limit and must leave reception active. */
+static void test_fd_wait_window(void)
+{
+    configure_segmented(1000u, 2u, 2u);
+    peer.Capacity = 9u;
+    start_fd_block();
+    ticks(2u);
+    complete_fd_flow(0x31u);
+    TEST_ASSERT_EQUAL_UINT32(1u, host_det_count());
+    check_report(0u, 0x06u, CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
+    peer.Capacity = 29u;
+    ticks(1u);
+    complete_fd_flow(0x30u);
+    TEST_ASSERT_EQUAL_UINT32(1u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
+}
+
 /* SEV-15/17. Put both Rx handles on channel zero. The Classical
  * functional handle still identifies its own frame errors while the
  * Mixed 29 transfer keeps the channel and its original deadline. */
@@ -2515,6 +2538,111 @@ static void test_late_cf(void)
     check_rx_expiry(FALSE);
 }
 
+/* SEV-19. Only the receiver's own timeout may inject the new SF.
+ * Use the original callback row to select its bus and the same N_AI.
+ * @see SWS_CanTp_00374, SWS_CanTp_00375, SWS_CanTp_00380 */
+static Std_ReturnType replace_timed_out_rx(uint16 module, uint8 instance,
+                                           uint8 service, uint8 error)
+{
+    (void)instance;
+    if ((module == CANTP_MODULE_ID) && (service == 0x06u) &&
+        ((error == CANTP_E_CANTPNAR_TIMEOUT_OCCURRED) ||
+         (error == CANTP_E_CANTPNCR_TIMEOUT_OCCURRED))) {
+        if (peer.RxId == 3u) {
+            uint8 sf[3] = { 0x56u, 1u, 42u };
+            receive(FD_ID | 0x3412u, sf, sizeof(sf));
+        } else {
+            uint8 sf[8] = { 1u, 42u, 0u, 0u, 0u, 0u, 0u, 0u };
+            receive(0x321u, sf, sizeof(sf));
+        }
+    }
+    return E_OK;
+}
+
+static void confirm_rx_cts(boolean fd_rx)
+{
+    if (fd_rx) {
+        complete_fd_flow(0x30u);
+    } else {
+        complete_fc(0x30u);
+    }
+}
+
+/* Channel zero dispatches first. Swap buses to cover both orders.
+ * Align the two-tick N_Ar or three-tick N_Cr with the four-tick N_Bs.
+ * @see SWS_CanTp_00379 */
+static void check_joint_expiry(boolean fd_rx, uint8 rx_error)
+{
+    const boolean awaiting_cts = rx_error == CANTP_E_CANTPNAR_TIMEOUT_OCCURRED;
+    const Peer ready = { 0 };
+    peer = ready;
+    host_det_clear();
+    segmented();
+    if (fd_rx) {
+        start_tx(13u);
+    } else {
+        start_fd_tx();
+    }
+    ticks(awaiting_cts ? 2u : 1u);
+    if (fd_rx) {
+        start_fd_block();
+    } else {
+        first(14u);
+    }
+    if (!awaiting_cts) {
+        confirm_rx_cts(fd_rx);
+    }
+    ticks(awaiting_cts ? 1u : 2u);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Confirmations);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+    tick_with_hook(&replace_timed_out_rx);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Confirmations);
+    TEST_ASSERT_EQUAL_UINT16(fd_rx ? 2u : 3u, peer.TxId);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Offers);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Indications);
+    TEST_ASSERT_EQUAL_UINT16(fd_rx ? 3u : 2u, peer.RxId);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxAtOffer);
+    TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Copied);
+    TEST_ASSERT_EQUAL_UINT8(42u, peer.Bytes[0]);
+    const uint32 rx_index = fd_rx ? 2u : 0u;
+    const uint32 tx_index = fd_rx ? 0u : 2u;
+    check_report(rx_index, 0x06u, rx_error);
+    check_report(rx_index + 1u, 0x06u, CANTP_E_RX_COM);
+    check_report(tx_index, 0x06u, CANTP_E_CANTPNBS_TIMEOUT_OCCURRED);
+    check_report(tx_index + 1u, 0x06u, CANTP_E_TX_COM);
+#if defined(TEST_SEV_ALL)
+    const IdsM_SecurityEventIdType timeout =
+        awaiting_cts ? IdsMConf_IdsMEvent_Ar : IdsMConf_IdsMEvent_Cr;
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Reports);
+    TEST_ASSERT_EQUAL_UINT16(fd_rx ? IdsMConf_IdsMEvent_Bs : timeout,
+                             peer.FirstEvent);
+    TEST_ASSERT_EQUAL_UINT16(fd_rx ? timeout : IdsMConf_IdsMEvent_Bs,
+                             peer.LastEvent);
+    peer.Reports = 0u;
+#endif /* TEST_SEV_ALL */
+    /* A late CTS confirmation may release its slot only. */
+    if (awaiting_cts) {
+        confirm_rx_cts(fd_rx);
+    }
+    ticks(4u);
+    TEST_ASSERT_EQUAL_UINT32(4u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Indications);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Confirmations);
+}
+
+static void test_joint_expiry(void)
+{
+    check_joint_expiry(FALSE, CANTP_E_CANTPNAR_TIMEOUT_OCCURRED);
+    check_joint_expiry(FALSE, CANTP_E_CANTPNCR_TIMEOUT_OCCURRED);
+    check_joint_expiry(TRUE, CANTP_E_CANTPNAR_TIMEOUT_OCCURRED);
+    check_joint_expiry(TRUE, CANTP_E_CANTPNCR_TIMEOUT_OCCURRED);
+}
+
 /* An expired Classical reception cannot be cancelled. A new SF on
  * that connection must still get its own successful indication.
  * @see SWS_CanTp_00124, SWS_CanTp_00313 */
@@ -2783,6 +2911,9 @@ static void test_deadlines(void)
     TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
     check_report(0u, 0x06u, CANTP_E_CANTPNCS_TIMEOUT_OCCURRED);
     check_report(1u, 0x06u, CANTP_E_TX_COM);
+    /* SEV-18. Neither local copy nor data confirmation expiry is FC loss. */
+    TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
     peer.Supply = BUFREQ_OK;
     submit(2u, &request);
     CanTp_MainFunction();
@@ -2791,6 +2922,9 @@ static void test_deadlines(void)
     TEST_ASSERT_EQUAL_UINT32(2u, peer.Confirmations);
     TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
     check_report(2u, 0x06u, CANTP_E_CANTPNAS_TIMEOUT_OCCURRED);
+    check_report(3u, 0x06u, CANTP_E_TX_COM);
+    TEST_ASSERT_EQUAL_UINT32(4u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
     TEST_ASSERT_EQUAL(E_NOT_OK, PduR_ComTransmit(2u, &request));
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
     TEST_ASSERT_EQUAL_UINT32(2u, peer.Confirmations);
@@ -2951,6 +3085,8 @@ int main(int argc, char **argv)
             RUN_TEST(test_late_cts_confirmation);
         } else if (strcmp(argv[2], "cf") == 0) {
             RUN_TEST(test_late_cf);
+        } else if (strcmp(argv[2], "joint") == 0) {
+            RUN_TEST(test_joint_expiry);
         } else if (strcmp(argv[2], "restart") == 0) {
             RUN_TEST(test_restart_at_expiry);
         } else {
@@ -2997,6 +3133,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_wait);
     RUN_TEST(test_wait_limit);
     RUN_TEST(test_wait_window);
+    RUN_TEST(test_fd_wait_window);
     RUN_TEST(test_wait_failure);
     RUN_TEST(test_fd_inline_wait);
     RUN_TEST(test_fd_reorder);
