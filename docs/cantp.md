@@ -196,6 +196,9 @@ Keep polling accepted receptions while CTS waits for a shared handle.
 On the final poll, release a BUSY copy reservation on that handle if
 N_Cs has also expired. Retain the Tx failure and serve older OVFLW replies
 before CTS or WAIT. A submitted frame still requires confirmation.
+An SDU [promoted from the queue](cantp-pending-tx.md#dispatch-and-cancellation)
+yields the same handle to each final poll until its first copy, even
+after WAIT restarts N_Br. This never restarts N_Cs.
 Abort if the handle is still busy at N_Br expiry. Recheck ownership
 after reporting expiry before sending WAIT. Start N_Ar on submission.
 Release Rx immediately on overflow. Each pending OVFLW retains its FF's
