@@ -23,15 +23,9 @@
 #include "PduR_CanTp.h"
 #include "Std_Types.h"
 
-/** @name Transmit services
- * @see SWS_CanTp_00212, SWS_CanTp_00246, SWS_CanTp_00213, SWS_CanTp_00215
- * @{ */
 #if (PDUR_TP_TX_ROUTE_COUNT) > 0
-#define CANTP_SID_TX     0x49u
-#define CANTP_SID_CANCEL 0x4Au
 _Static_assert((LSDUR_TP_TX_ROUTE_COUNT) > 0, "Missing transport Tx frames");
 #endif /* (PDUR_TP_TX_ROUTE_COUNT) > 0 */
-/** @} */
 
 #define CANTP_START_SEC_CODE
 #include "CanTp_MemMap.h" /* IWYU pragma: keep */
@@ -436,6 +430,8 @@ Std_ReturnType CanTp_CancelTransmit(PduIdType TxPduId)
             return E_OK;
         }
 #endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
+        /* A known idle handle is a runtime error even with DET off.
+         * @see SWS_CanTp_00254 */
         CanTp_Report(CANTP_SID_CANCEL, CANTP_E_OPER_NOT_SUPPORTED);
         return E_NOT_OK;
     }

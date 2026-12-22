@@ -218,17 +218,23 @@ Com 无法推断实际分配的空间。调用方须保证复制区间互不重�
   [外部调用方](../tests/consumer/receiver.c) 确认 1 字节缓冲区保持不变，
   再用 7 字节缓冲区读取 2 字节。
 
-### Com 与 Det 终止行为偏差（MISRA C:2025 R17.11）
+### Com、CanTp 与 Det 终止行为偏差（MISRA C:2025 R17.11）
 
 开启 DET 且没有适用组时，Com 组服务及其内部函数必定终止执行。
 初始化前或反初始化后上报 `COM_E_UNINIT`，其余情况上报 `COM_E_PARAM`，
 调用方不会收到失败返回值。关闭 DET 后，这些调用保持状态不变，
 信号组服务返回 `COM_SERVICE_NOT_AVAILABLE`。
 
+CanTp 缺少某个 N-SDU 方向时，开启 DET 后，该方向的路由服务和
+[CanTp.c](communication/CanTp/src/CanTp.c) 中的 `CanTp_RejectUnrouted`
+必定终止执行。仅无传输表时两个帧回调也适用。
+[终止测试](../tests/check_stop.cmake)核对终止前的诊断。关闭 DET 后拒绝调用并返回，
+状态不变。路由可用性变化时复核。
+
 `Det_ReportError` 的返回类型为 `Std_ReturnType`，但必须终止执行
-（`SWS_Det_00009`、`SWS_Det_00026`）。R17.10 禁止对该函数及 Com 返回
-`uint8` 的服务和内部函数使用 `_Noreturn`。返回 `void` 的组服务和内部函数
-在配置了适用组或关闭 DET 时可以返回，因此各配置共用同一声明。
+（`SWS_Det_00009`、`SWS_Det_00026`）。R17.10 禁止对该函数及 Com、CanTp
+返回非 `void` 的服务和内部函数使用 `_Noreturn`。返回 `void` 的函数在配置了
+适用组或路由、或关闭 DET 时可以返回，因此各配置共用同一声明。
 公共头还须兼容严格 C99，该标准不支持 `_Noreturn`。
 仅主机终止函数 `Aosar_DetStop` 使用 `_Noreturn`。组配置、DET 策略或平台终止绑定
 变更时复核此偏差。

@@ -12,6 +12,13 @@
 /**
  * @file CanTp.h
  * @brief Declare CAN transport services and frame callbacks.
+ * @note Router services remain available without a linked direction.
+ * With DET off, reject unrouted handles without changing state or reading
+ * caller buffers. Frame callbacks may still serve reverse flow control.
+ * @warning With DET on, uninitialized router calls stop the host before
+ * handle checks. After initialization an unrouted handle stops the host
+ * with the matching invalid ID error.
+ * @see SWS_CanTp_00031, SWS_CanTp_00293, SWS_CanTp_00076, SWS_CanTp_00078
  */
 
 #ifndef CANTP_H
@@ -153,6 +160,9 @@ void CanTp_Shutdown(void);
  * Keep the payload available through confirmation, including queue time.
  * @retval E_OK Accepted for immediate or pending Tx. May complete inline.
  * @retval E_NOT_OK Rejected without taking ownership.
+ * @warning With DET on, uninitialized use, invalid handles and a null
+ * descriptor stop the host. Missing required metadata stops the host
+ * only if the request reaches address validation.
  * @see SWS_CanTp_00212, SWS_CanTp_00387, SWS_CanTp_00388
  */
 Std_ReturnType CanTp_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr);
@@ -163,7 +173,10 @@ Std_ReturnType CanTp_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr);
  * @note Synchronous, reentrant only for different TxPduIds.
  * @retval E_OK Cancelled with a negative confirmation.
  * @retval E_NOT_OK Cancellation rejected.
- * @see SWS_CanTp_00246
+ * @warning With DET on, uninitialized use and invalid handles stop the
+ * host. An idle handle reports CANTP_E_OPER_NOT_SUPPORTED with either
+ * DET setting and returns E_NOT_OK.
+ * @see SWS_CanTp_00246, SWS_CanTp_00254
  */
 Std_ReturnType CanTp_CancelTransmit(PduIdType TxPduId);
 
@@ -178,7 +191,7 @@ Std_ReturnType CanTp_CancelTransmit(PduIdType TxPduId);
  * CANTP_E_OPER_NOT_SUPPORTED.
  * @warning Uninitialized use or an invalid handle stops execution with
  * development checks enabled and returns E_NOT_OK otherwise.
- * @see SWS_CanTp_00257
+ * @see SWS_CanTp_00257, SWS_CanTp_00260
  */
 Std_ReturnType CanTp_CancelReceive(PduIdType RxPduId);
 
@@ -231,7 +244,8 @@ Std_ReturnType CanTp_ReadParameter(PduIdType id, TPParameterType parameter,
  * complete Tx inline. WAIT restarts N_Bs. A terminal FC error reports
  * a runtime diagnostic and confirms Tx failure before return.
  * @note Synchronous, reentrant only for different RxPduIds. Reject invalid
- * handles, pointers or uninitialized use and report development errors.
+ * handles, pointers or uninitialized use without changing state.
+ * @warning With DET on, these development errors stop the host.
  * @see SWS_CanTp_00214
  */
 void CanTp_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
@@ -241,7 +255,8 @@ void CanTp_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
  * @param[in] TxPduId Local Tx N-PDU confirmation handle.
  * @param[in] result E_OK on transmission, E_NOT_OK on failure.
  * @note Synchronous, reentrant only for different TxPduIds. Reject invalid
- * handles or uninitialized use and report development errors.
+ * handles or uninitialized use without changing state.
+ * @warning With DET on, these development errors stop the host.
  * @see SWS_CanTp_00215
  */
 void CanTp_TxConfirmation(PduIdType TxPduId, Std_ReturnType result);

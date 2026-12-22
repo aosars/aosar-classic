@@ -28,6 +28,12 @@
 #define PDUR_TP_TX_ROUTE_COUNT 0u
 #endif /* !defined(PDUR_TP_TX_ROUTE_COUNT) */
 
+/* A negative count would omit both TP dispatch and the zero-route
+ * bounds check, even when the C value passes the table assertion. */
+#if (PDUR_TP_TX_ROUTE_COUNT) < 0
+#error "Negative PDUR_TP_TX_ROUTE_COUNT"
+#endif /* (PDUR_TP_TX_ROUTE_COUNT) < 0 */
+
 #if (PDUR_TP_TX_ROUTE_COUNT) > 0
 /**
  * @brief Request cancellation on one enabled TP route.

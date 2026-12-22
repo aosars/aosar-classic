@@ -11,6 +11,14 @@ with transport routes for Classical CAN or CAN FD.
 
 ## Lifecycle
 
+An enabled CanTp exports all five router entries even without transport
+tables. Omit the missing N-SDU direction's state machine, keeping both
+frame callbacks for reverse FC on one-way routes (00076, 00078).
+Check initialization before handles. With DET on, development errors
+stop the host. With DET off, reject without side effects. Cancelling a
+valid idle N-SDU always reports `CANTP_E_OPER_NOT_SUPPORTED` and returns
+`E_NOT_OK` (00254, 00260).
+
 Serialize initialization, scheduling and shutdown on one task. Pass a
 checked configuration to `CanTp_Init`. Drain lower confirmations and shut
 down before initializing again (SWS_BSW_00231). Shutdown silently releases
@@ -27,7 +35,9 @@ SWS_BSW_00264 and SWS_BSW_00073.
 | --- | --- | --- |
 | `CANTP_E_INIT_FAILED` | 0x04 | Invalid configuration, checked first |
 | `CANTP_E_ALREADY_INITIALIZED` | 0x21 | Valid repeat after reset to idle |
-| `CANTP_E_UNINIT` | 0x20 | Shutdown while off |
+| `CANTP_E_UNINIT` | 0x20 | Router call or shutdown while off |
+| `CANTP_E_INVALID_TX_ID` | 0x30 | Unknown Tx N-SDU or confirmation ID |
+| `CANTP_E_INVALID_RX_ID` | 0x40 | Unknown Rx N-SDU or indication ID |
 
 [Lifecycle tests](../tests/unit/CanTp/test_lifecycle.c) seed deadlines.
 [Frame tests](../tests/integration/cantp/test_frames.c) use a Com peer,
