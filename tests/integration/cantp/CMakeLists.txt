@@ -72,7 +72,8 @@ add_frame_test(frames)
 add_frame_test(sev_off TEST_SEV_OFF)
 add_frame_test(sev_empty TEST_SEV_EMPTY)
 add_frame_test(sev_zero TEST_SEV_SN TEST_SEV_ZERO)
-add_frame_test(sev_wide TEST_SEV_SN)
+# Exercise the same frame cases with queueing and cross-channel FC slots.
+add_frame_test(sev_wide TEST_SEV_SN CANTP_PENDING_TX_NSDU_SUPPORT=STD_ON)
 add_frame_test(sev_all TEST_SEV_ALL)
 
 # SEV-02. Compile the real binding unit without linking. A positive

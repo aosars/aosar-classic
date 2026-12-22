@@ -293,18 +293,13 @@ static void CanTp_SendFrame(CanTp_ChannelType *channel, uint8 service)
  * @see SWS_CanTp_00386, SWS_CanTp_00343, SWS_CanTp_00087, SWS_CanTp_00248 */
 static void CanTp_Dispatch(CanTp_ChannelType *channel, uint8 service)
 {
-#if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
-    if (channel->Dispatching) {
-        return;
-    }
     channel->Dispatching = TRUE;
-#endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
     if (channel->Sender.Phase == CANTP_TX_COPY) {
         CanTp_SendFrame(channel, service);
     }
     while (channel->Tx.Active && (channel->Sender.Phase == CANTP_TX_SLOT)) {
         const PduIdType frame = channel->Sender.Sdu->Link.DataFrame;
-        if (CanTp_Runtime.Frames[frame] != CANTP_FRAME_FREE) {
+        if (!CanTp_FrameAvailable(frame)) {
 #if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
             /* Another channel's callback may have promoted this SDU.
              * Preserve its first attempt even for a one-tick N_Cs.
@@ -320,9 +315,7 @@ static void CanTp_Dispatch(CanTp_ChannelType *channel, uint8 service)
         channel->Sender.Phase = CANTP_TX_COPY;
         CanTp_SendFrame(channel, service);
     }
-#if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
     channel->Dispatching = FALSE;
-#endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
 }
 
 /* Cancellation, FC errors and timeouts can dispatch after notification. */
@@ -383,7 +376,7 @@ Std_ReturnType CanTp_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
         /* @see SWS_CanTp_00123, SWS_CanTp_00389 */
         return E_NOT_OK;
 #endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
-    } else if (CanTp_Runtime.Frames[link->DataFrame] != CANTP_FRAME_FREE) {
+    } else if (!CanTp_FrameAvailable(link->DataFrame)) {
         return E_NOT_OK;
     } else {
         /* Immediate submission can acquire the slot after validation. */
@@ -404,7 +397,13 @@ Std_ReturnType CanTp_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
     }
 #endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
     CanTp_Start(channel, sender, &request);
-    CanTp_Dispatch(channel, CANTP_SID_TX);
+    /* A cancelled copy may resubmit the same ID with either queue
+     * setting. Leave it in SLOT for the outer dispatch. Check before
+     * calling to avoid indirect recursion (MISRA C:2025 R17.2).
+     * @see SWS_CanTp_00256, SWS_CanTp_00086 */
+    if (!channel->Dispatching) {
+        CanTp_Dispatch(channel, CANTP_SID_TX);
+    }
     return E_OK;
 }
 
@@ -474,7 +473,9 @@ static void CanTp_TrySendFrame(CanTp_ChannelType *channel, uint8 service)
         }
         sender->Phase = CANTP_TX_SLOT;
     }
-    CanTp_Dispatch(channel, service);
+    if (!channel->Dispatching) {
+        CanTp_Dispatch(channel, service);
+    }
 }
 
 /* Complete one lower frame. Never chain the next CF from confirmation,

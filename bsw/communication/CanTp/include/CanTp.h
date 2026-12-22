@@ -12,6 +12,9 @@
 /**
  * @file CanTp.h
  * @brief Declare CAN transport services and frame callbacks.
+ * @note The host runs all services on one serial task. Reentrancy for
+ * different PDU IDs permits synchronous nesting on that task only.
+ * Do not call concurrently or directly from an ISR on this binding.
  * @note Router services remain available without a linked direction.
  * With DET off, reject unrouted handles without changing state or reading
  * caller buffers. Frame callbacks may still serve reverse flow control.

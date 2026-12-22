@@ -62,11 +62,10 @@ typedef struct
 /** @brief The active phase determines the receive deadline. */
 typedef enum
 {
-    CANTP_RX_DELIVER,  /**< Synchronous upper call, including SF delivery. */
-    CANTP_RX_BUFFER,   /**< Polling capacity until CTS or WAIT (N_Br). */
-    CANTP_RX_OVERFLOW, /**< Refused FF waiting to submit OVFLW. */
-    CANTP_RX_CONFIRM,  /**< FC accepted or being submitted (N_Ar). */
-    CANTP_RX_DATA      /**< Waiting for a consecutive frame (N_Cr). */
+    CANTP_RX_DELIVER, /**< Synchronous upper call, including SF delivery. */
+    CANTP_RX_BUFFER,  /**< Polling capacity until CTS or WAIT (N_Br). */
+    CANTP_RX_CONFIRM, /**< FC accepted or being submitted (N_Ar). */
+    CANTP_RX_DATA     /**< Waiting for a consecutive frame (N_Cr). */
 } CanTp_RxPhaseType;
 
 /** @brief One receiver borrows the ECU row and owns only protocol state. */
@@ -81,12 +80,25 @@ typedef struct
     uint8 Bs;         /**< CFs per CTS, zero grants all remaining CFs. */
     uint8 STmin;      /**< Local separation code for every FC. */
     uint8 BlockLeft;  /**< Remaining CFs under this CTS, zero for unlimited. */
-    uint8 Flow;       /**< Low nibble of the queued or submitted FC. */
+    uint8 Flow;       /**< CTS or WAIT while awaiting FC confirmation. */
     uint8 Prefix;     /**< Incoming N_TA or N_AE, zero for normal formats. */
     Can_IdType Address; /**< Source and target octets of a dynamic CAN ID. */
     boolean Due;        /**< Work present at the start of the scheduler tick. */
     uint8 PendingTimeout; /**< N_Ar or N_Cr report due this tick, else zero. */
 } CanTp_ReceptionType;
+
+#if (LSDUR_TP_TX_ROUTE_COUNT) > 0
+/** @brief Only the address and FC parameters survive a refused FF. */
+typedef struct
+{
+    const CanTp_RxNSduType *Sdu; /**< Borrowed ECU row, null when idle. */
+    Can_IdType Address; /**< Original source and target for the reverse ID. */
+    uint8 Prefix;       /**< Received N_TA or N_AE, zero without a prefix. */
+    uint8 Bs;           /**< CFs per block at FF arrival, zero for unlimited. */
+    uint8 STmin;        /**< Encoded separation at FF arrival, zero for none. */
+    uint8 Status;       /**< Flow status nibble. Only OVFLW can outlive Rx. */
+} CanTp_FlowType;
+#endif /* (LSDUR_TP_TX_ROUTE_COUNT) > 0 */
 #endif /* Configured Rx N-SDUs */
 
 #if defined(AOSAR_CANTP_TABLES) && ((PDUR_TP_TX_ROUTE_COUNT) > 0)
@@ -143,21 +155,27 @@ typedef struct
     CanTp_DirectionType Tx; /**< Outgoing data and incoming FC. */
 #if defined(AOSAR_CANTP_TABLES) && ((PDUR_TP_RX_ROUTE_COUNT) > 0)
     CanTp_ReceptionType Receiver; /**< Only PendingTimeout survives Rx end. */
-#endif                            /* Configured Rx N-SDUs */
+#if (LSDUR_TP_TX_ROUTE_COUNT) > 0
+    CanTp_FlowType Overflow; /**< Oldest refused FF awaiting a shared slot. */
+    uint32 OverflowRemainingUs; /**< Pending N_Br in us if Sdu is set.
+                                     Zero allows one final attempt. */
+    boolean OverflowDue;        /**< Waiting at the start of this tick. */
+#endif                          /* (LSDUR_TP_TX_ROUTE_COUNT) > 0 */
+#endif                          /* Configured Rx N-SDUs */
 #if defined(AOSAR_CANTP_TABLES) && ((PDUR_TP_TX_ROUTE_COUNT) > 0)
     CanTp_TransmissionType Sender; /**< Only the active SDU owns timers. */
+    boolean Dispatching; /**< Outer dispatch owns in-progress frame copies. */
 #if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
-    uint32 First;        /**< Oldest pending Tx row plus one, zero if empty. */
-    boolean Dispatching; /**< Outer completion owns inline queue progress. */
-#endif                   /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
-#endif                   /* Configured Tx N-SDUs */
+    uint32 First; /**< Oldest pending Tx row plus one, zero if empty. */
+#endif            /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
+#endif            /* Configured Tx N-SDUs */
 } CanTp_ChannelType;
 
 #if defined(AOSAR_CANTP_TABLES) && ((LSDUR_TP_TX_ROUTE_COUNT) > 0)
 /** @brief Frame ownership survives termination until lower confirmation. */
 typedef enum
 {
-    CANTP_FRAME_FREE,      /**< Available to either direction. */
+    CANTP_FRAME_FREE,      /**< No lower owner. Pending OVFLW has priority. */
     CANTP_FRAME_BUSY,      /**< Data frame or regular FC. */
     CANTP_FRAME_OVFL,      /**< Report successful OVFLW even after restart. */
     CANTP_FRAME_CONFIRMING /**< This handle is still inside its callback. */
@@ -265,10 +283,12 @@ void CanTp_ReceiveFlow(PduIdType rxFrameId, const PduInfoType *pdu);
 
 #if defined(AOSAR_CANTP_TABLES) && ((PDUR_TP_RX_ROUTE_COUNT) > 0)
 /**
- * @brief Poll capacity or expire a receive deadline on the serial task.
- * @param[in,out] channel Non-null live receiver borrowed for this tick.
+ * @brief Service a refused FF and any live receiver on the serial task.
+ * @param[in,out] channel Non-null module channel borrowed for this tick.
  * @note Submit CTS or WAIT as needed. Terminal failures notify PduR once
- * for an accepted reception. Main reports N_Ar and N_Cr after this call.
+ * for an accepted reception. A blocked OVFLW at N_Br expiry reports
+ * CANTP_E_CANTPNBR_TIMEOUT_OCCURRED and CANTP_E_RX_COM without notifying
+ * PduR. Main reports N_Ar and N_Cr after this call.
  */
 void CanTp_ServiceRx(CanTp_ChannelType *channel);
 #if (LSDUR_TP_TX_ROUTE_COUNT) > 0
@@ -320,6 +340,35 @@ static inline boolean CanTp_Invalid(boolean invalid, uint8 service, uint8 error)
 #if defined(AOSAR_CANTP_TABLES)
 /* Scheduler service ID. @see SWS_CanTp_00213 */
 #define CANTP_SID_MAIN 0x06u
+
+#if (LSDUR_TP_TX_ROUTE_COUNT) > 0
+/**
+ * @brief Check whether data or regular FC can acquire a Tx frame.
+ * @param[in] frame Valid local Tx N-PDU index from the active ECU table.
+ * @retval TRUE Free and no channel owes an OVFLW on this handle.
+ * @retval FALSE Reserved, submitted or still inside confirmation.
+ * @note On the serial task, a confirmation may free the handle between
+ * ticks. Preserve the refused FF's final N_Br opportunity until Main.
+ * @see SWS_CanTp_00318, SWS_CanTp_00248
+ */
+static inline boolean CanTp_FrameAvailable(uint32 frame)
+{
+    if (CanTp_Runtime.Frames[frame] != CANTP_FRAME_FREE) {
+        return FALSE;
+    }
+#if (PDUR_TP_RX_ROUTE_COUNT) > 0
+    const uint32 count = CanTp_Runtime.Config->ChannelCount;
+    for (uint32 i = 0u; i < count; ++i) {
+        const CanTp_RxNSduType *pending =
+            CanTp_Runtime.Channels[i].Overflow.Sdu;
+        if ((pending != NULL_PTR) && (pending->Link.FcSlot == (frame + 1u))) {
+            return FALSE;
+        }
+    }
+#endif /* (PDUR_TP_RX_ROUTE_COUNT) > 0 */
+    return TRUE;
+}
+#endif /* (LSDUR_TP_TX_ROUTE_COUNT) > 0 */
 
 /**
  * @brief Report a runtime error on the serial task regardless of DET.

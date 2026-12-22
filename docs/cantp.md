@@ -19,8 +19,9 @@ stop the host. With DET off, reject without side effects. Cancelling a
 valid idle N-SDU always reports `CANTP_E_OPER_NOT_SUPPORTED` and returns
 `E_NOT_OK` (00254, 00260).
 
-Serialize initialization, scheduling and shutdown on one task. Pass a
-checked configuration to `CanTp_Init`. Drain lower confirmations and shut
+Run all host calls on one task. Different IDs may nest synchronously
+where allowed. Concurrent tasks and direct ISR calls are unsupported.
+Pass a checked configuration to `CanTp_Init`. Drain confirmations and shut
 down before initializing again (SWS_BSW_00231). Shutdown silently releases
 the configuration (00030, 00202). The main function ignores calls while
 off. Each tick decrements active Rx and Tx timers independently by
@@ -72,9 +73,10 @@ and output. With DET enabled they report a development error and stop.
 - [LSduR][ls] routes data and reverse flow control (FC) frames between
   CanTp and CanIf. `LSduR_CanTpTransmit` returns the CanIf result.
   `CanTp_RxIndication` and `CanTp_TxConfirmation` handle individual frames.
-  Reserve the frame before calling out, release SchM and recheck ownership
-  on return. An inline confirmation must neither advance twice nor recurse
-  through the remaining frames.
+  Reserve the frame before calling out and recheck ownership on return.
+  Inline confirmations must not advance twice or send the rest recursively.
+  If a copy cancels and resubmits its ID, defer the new copy until the
+  old one returns, with or without the pending queue (00256).
 - Keep independent Rx and Tx state per channel. Reject a duplicate active
   N-SDU. A busy Tx channel rejects new requests by default (00123, 00389).
   The optional [Tx queue](cantp-pending-tx.md) accepts other N-SDUs
@@ -182,8 +184,13 @@ and check N_Br + N_Ar < 0.9 × N_Bs and N_Cs + N_As < 0.9 × N_Cr.
 Keep polling accepted receptions while CTS waits for a shared handle.
 Abort if the handle is still busy at N_Br expiry. Recheck ownership
 after reporting expiry before sending WAIT. Start N_Ar on submission.
-An OVFLW frame keeps its own deadline and leaves the receiver free.
-Its late confirmation cannot advance a new session.
+Each channel can hold one unsent OVFLW with the original address,
+BS, STmin and N_Br deadline (00318). Release Rx immediately. The reply
+precedes new data and CTS on that handle across channels. If a second
+refusal needs the slot between ticks, submit the first reply on its
+released handle and retain the second with its own deadline. If the old
+handle is still busy, keep the first reply and report `CANTP_E_COM`.
+After submission, N_Ar and late confirmations belong to the frame alone.
 
 The four-bit sequence cannot distinguish all losses from reordering.
 For diagnostics classify a forward gap of 1–7 as loss and 8–15 as
@@ -254,6 +261,11 @@ FC fails Tx immediately, once each (00345, 00346, 00349).
   Repeat a CF before the next CTS confirmation and expect failure.
   Revoke capacity while CTS waits, cancel from the timeout hook and
   receive from a new source while OVFLW awaits confirmation.
+  While OVFLW awaits submission, deliver a new SF on both buses.
+  Change BS and STmin. Verify the original reply address and parameters,
+  priority over new data and CTS across channels, and expiry without an
+  upper indication. Free the handle before a second refusal between ticks
+  and verify both replies in order, including distinct Mixed 29-bit peers.
 - At zero STmin compare N_Cs within a block and after CTS. Inject WAIT,
   CTS and a final CF result from a simultaneous N_Br timeout hook.
   Try to cancel after the late CF result. Preserve N_Bs and N_As expiry.
@@ -262,6 +274,8 @@ FC fails Tx immediately, once each (00345, 00346, 00349).
   Allow cancellation before expiry and during STmin.
 - With zero STmin and a one-tick N_Cs, cancel through PduR inside the
   first copy of CF2. Check one failure and no CF2 on Classical CAN and FD.
+  With three ticks, resubmit the same ID inside that copy. Return BUSY
+  for the new SF, then verify only its bytes and one success on retry.
 - From the N_Bs hook deliver a CTS result at N_Ar expiry or the final CF
   at N_Cr expiry. Check one failure, no late copy and successful reuse
   one tick before each deadline. At simultaneous OVFLW and CF timeouts,
