@@ -104,6 +104,11 @@ foreach(event IN ITEMS cts cf restart)
 endforeach()
 
 add_test(NAME cantp_sev_restart COMMAND test_cantp_sev_all expiry restart)
+foreach(profile IN ITEMS frames sev_all)
+    add_test(NAME cantp_${profile}_joint
+        COMMAND test_cantp_${profile} expiry joint
+    )
+endforeach()
 
 # Both CanTp builds drive the same Com and lower layers.
 foreach(profile IN ITEMS stack queued)
@@ -124,18 +129,27 @@ foreach(profile IN ITEMS stack queued)
 endforeach()
 
 # Controlled confirmations, copy budgets and sparse N-SDU handles.
-add_executable(test_cantp_pending test_pending.c ${cantp_sources})
-aosar_configure_c11(test_cantp_pending)
-target_compile_definitions(test_cantp_pending PRIVATE
-    AOSAR_CANTP_TABLES CANTP_PENDING_TX_NSDU_SUPPORT=STD_ON
-    PDUR_TP_TX_ROUTE_COUNT=5u PDUR_TP_RX_ROUTE_COUNT=1u
-    LSDUR_TP_TX_ROUTE_COUNT=2u LSDUR_TP_RX_ROUTE_COUNT=6u
-)
-target_link_libraries(test_cantp_pending PRIVATE
-    AOSAR::ConfigHeaders aosar_comm_headers aosar_comm_layouts
-    AOSAR::SchM aosar_memmap aosar_host_det unity
-)
-add_test(NAME cantp_pending COMMAND test_cantp_pending)
+foreach(profile IN ITEMS pending sev_pending)
+    set(target test_cantp_${profile})
+    add_executable(${target} test_pending.c ${cantp_sources})
+    aosar_configure_c11(${target})
+    target_compile_definitions(${target} PRIVATE
+        AOSAR_CANTP_TABLES CANTP_PENDING_TX_NSDU_SUPPORT=STD_ON
+        PDUR_TP_TX_ROUTE_COUNT=5u PDUR_TP_RX_ROUTE_COUNT=1u
+        LSDUR_TP_TX_ROUTE_COUNT=2u LSDUR_TP_RX_ROUTE_COUNT=6u
+    )
+    target_link_libraries(${target} PRIVATE
+        AOSAR::ConfigHeaders aosar_comm_headers aosar_comm_layouts
+        AOSAR::SchM aosar_memmap aosar_host_det unity
+    )
+    if(profile STREQUAL "sev_pending")
+        target_compile_definitions(${target} PRIVATE TEST_SEV_ALL)
+        target_include_directories(${target} BEFORE PRIVATE
+            security security/recorder "${stack}/CanTp/src"
+        )
+    endif()
+    add_test(NAME cantp_${profile} COMMAND ${target})
+endforeach()
 add_stop_test(cantp test_cantp_pending cantp_pending)
 
 # Exercise sparse read-only defaults without linking the writable instance.

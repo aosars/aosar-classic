@@ -17,6 +17,11 @@
 #include "host_det.h"
 #include "unity.h"
 
+#if defined(TEST_SEV_ALL)
+#include "CanTp_Internal.h"
+#include "IdsM.h"
+#endif /* TEST_SEV_ALL */
+
 #include <string.h>
 
 /* Sparse request IDs deliberately differ from callback rows 0..4.
@@ -70,9 +75,13 @@ static struct
     uint32 size;            /**< Last wire length in bytes. */
     uint32 can_id;          /**< Last dynamic CAN_ID_32 value. */
     BufReq_ReturnType copy_result; /**< Upper copy result for row one. */
-    boolean refuse;       /**< Reject just the next lower submission. */
-    boolean inject;       /**< Queue a third row during the first result. */
-    boolean cancel;       /**< Cancel the reserved second row from that hook. */
+    boolean refuse; /**< Reject just the next lower submission. */
+    boolean inject; /**< Queue a third row during the first result. */
+    boolean cancel; /**< Cancel B from the selected callback. */
+    boolean
+        check_promotion; /**< Check the promotion order only during SEV-20. */
+    uint32 events;       /**< IdsM reports since last FC check or peer reset. */
+    uint16 event_id;     /**< Last local ID, valid when events is nonzero. */
     boolean cancel_other; /**< Cancel channel one while confirming slot zero. */
     boolean synchronous;  /**< Confirm within LSduR before return. */
     boolean submitting; /**< Detect recursive submissions from confirmation. */
@@ -83,8 +92,10 @@ static void configure(void)
 {
     const CanTp_FrameType classic = { 0u, 0x321u, 8u, FALSE };
     const CanTp_FrameType fd = { 1u, 0x40000322u, 64u, FALSE };
-    const CanTp_FrameType flow = { 1u, 0x411u, 8u, FALSE };
-    incoming[1] = flow;
+    for (uint16 i = 0u; i < 3u; ++i) {
+        const CanTp_FrameType flow = { i, 0x410u + i, 8u, FALSE };
+        incoming[i] = flow;
+    }
     frames[0] = classic;
     frames[1] = fd;
     for (uint32 i = 0u; i < 5u; ++i) {
@@ -110,11 +121,16 @@ static void configure(void)
     tx[5].Link.Length = 7u;
 }
 
-void setUp(void)
+static void reset_peer(void)
 {
     host_det_clear();
     (void)memset(&peer, 0, sizeof(peer));
     configure();
+}
+
+void setUp(void)
+{
+    reset_peer();
 }
 
 void tearDown(void)
@@ -166,12 +182,62 @@ static void report(uint32 index, uint8 service, uint8 error)
     TEST_ASSERT_EQUAL_UINT8(error, event->error_id);
 }
 
+#if defined(TEST_SEV_ALL)
+/* SEV-20. Cancellation alone also succeeds for a queued B. Inspect
+ * ownership before the hook can change it or notify the upper layer.
+ * @see SWS_CanTp_00379, SWS_CanTp_00386 */
+void IdsM_ReportSecurityEvent(IdsM_SecurityEventIdType securityEventId,
+                              const uint8 *contextData, uint16 contextDataSize,
+                              uint16 contextDataVersion, uint16 count,
+                              const IdsM_TimestampDataType *timestamp)
+{
+    TEST_ASSERT_NULL(contextData);
+    TEST_ASSERT_EQUAL_UINT16(0u, contextDataSize);
+    TEST_ASSERT_EQUAL_UINT16(1u, contextDataVersion);
+    TEST_ASSERT_EQUAL_UINT16(1u, count);
+    TEST_ASSERT_NULL(timestamp);
+    ++peer.events;
+    peer.event_id = securityEventId;
+    /* Each short FC trial starts one FF. All Det reports, including
+     * the extra overflow diagnostic, precede IdsM and then PduR. */
+    const boolean overflow = securityEventId == IdsMConf_IdsMEvent_Overflow;
+    if (overflow || (securityEventId == IdsMConf_IdsMEvent_Status)) {
+        TEST_ASSERT_EQUAL_UINT32(overflow ? 3u : 2u, host_det_count());
+        TEST_ASSERT_EQUAL_UINT32(peer.results[0] + 1u, peer.writes);
+    }
+    if (peer.check_promotion) {
+        TEST_ASSERT_EQUAL_UINT32(1u, peer.events);
+        TEST_ASSERT_EQUAL_UINT16(IdsMConf_IdsMEvent_Bs, securityEventId);
+        TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
+        TEST_ASSERT_TRUE(CanTp_Runtime.Channels[0].Tx.Active);
+        TEST_ASSERT_EQUAL_PTR(&tx[1], CanTp_Runtime.Channels[0].Sender.Sdu);
+        TEST_ASSERT_EQUAL_UINT32(0u, peer.results[1]);
+        if (peer.cancel) {
+            TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(SECOND));
+            result(1u, E_NOT_OK);
+        }
+        TEST_ASSERT_EQUAL_UINT32(0u, peer.results[0]);
+        TEST_ASSERT_EQUAL_UINT32(0u, peer.copies[1]);
+        TEST_ASSERT_EQUAL_UINT32(0u, peer.copies[2]);
+        TEST_ASSERT_EQUAL_UINT32(1u, peer.writes);
+    }
+}
+#endif /* TEST_SEV_ALL */
+
 BufReq_ReturnType PduR_CanTpCopyTxData(PduIdType id, const PduInfoType *info,
                                        const RetryInfoType *retry,
                                        PduLengthType *remaining)
 {
     TEST_ASSERT_TRUE(id < 5u);
     TEST_ASSERT_NULL(retry);
+    if (peer.check_promotion && (id != 0u)) {
+        /* No successor can pull bytes inside its predecessor's submit. */
+        TEST_ASSERT_FALSE(peer.submitting);
+        result(0u, E_NOT_OK);
+        if (id == 2u) {
+            result(1u, peer.cancel ? E_NOT_OK : E_OK);
+        }
+    }
     ++peer.copies[id];
     if ((id == 1u) && (peer.copy_result != BUFREQ_OK)) {
         return peer.copy_result;
@@ -186,7 +252,19 @@ BufReq_ReturnType PduR_CanTpCopyTxData(PduIdType id, const PduInfoType *info,
 Std_ReturnType LSduR_CanTpTransmit(PduIdType id, const PduInfoType *info)
 {
     TEST_ASSERT_FALSE(peer.submitting);
+    TEST_ASSERT_NOT_NULL(info);
+    TEST_ASSERT_NOT_NULL(info->SduDataPtr);
+    if (peer.check_promotion) {
+        TEST_ASSERT_EQUAL_UINT16(frames[tx[0].Link.DataFrame].LSduRId, id);
+    }
     TEST_ASSERT_TRUE(info->SduLength <= sizeof(peer.data));
+    if (peer.check_promotion && (peer.writes != 0u)) {
+        /* The peer fills each SF with its callback row number. */
+        TEST_ASSERT_EQUAL_UINT32(tx[0].Link.Padding ? 8u : 2u, info->SduLength);
+        TEST_ASSERT_EQUAL_UINT8(1u, info->SduDataPtr[0]);
+        const boolean second = (peer.writes == 1u) && !peer.cancel;
+        TEST_ASSERT_EQUAL_UINT8(second ? 1u : 2u, info->SduDataPtr[1]);
+    }
     ++peer.writes;
     peer.size = info->SduLength;
     (void)memcpy(peer.data, info->SduDataPtr, peer.size);
@@ -414,6 +492,16 @@ static void test_late_frame(void)
     result(4u, E_OK);
 }
 
+static void check_bs_event(void)
+{
+#if defined(TEST_SEV_ALL)
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.events);
+    TEST_ASSERT_EQUAL_UINT16(IdsMConf_IdsMEvent_Bs, peer.event_id);
+#else
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.events);
+#endif /* TEST_SEV_ALL */
+}
+
 /* PTX-13/15. The N_Bs expiry dispatches exactly one successor, even
  * when its first LSduR call is rejected and the third confirms inline. */
 static void test_flow_expiry(void)
@@ -433,11 +521,212 @@ static void test_flow_expiry(void)
     report(0u, 0x06u, CANTP_E_CANTPNBS_TIMEOUT_OCCURRED);
     report(1u, 0x06u, CANTP_E_TX_COM);
     report(2u, 0x06u, CANTP_E_COM);
+    check_bs_event();
     result(0u, E_NOT_OK);
     result(1u, E_NOT_OK);
     result(2u, E_OK);
     TEST_ASSERT_EQUAL_UINT32(3u, peer.writes);
 }
+
+/* The frame stack uses Mixed 29 on FD. This peer also offers a
+ * Normal FD link with padding and a full-length reverse frame. */
+static void use_normal_fd(void)
+{
+    for (uint32 i = 0u; i < 3u; ++i) {
+        tx[i].Link.DataFrame = 1u;
+        tx[i].Link.Padding = TRUE;
+        incoming[i].CanId |= AOSAR_CAN_FD_FLAG;
+        incoming[i].Length = 64u;
+    }
+}
+
+/* SEV-18. Normal addressing selects the sender by the reverse frame.
+ * Slot one belongs to SECOND. Its short FC must leave FIRST waiting
+ * for the identical bytes on slot zero, even with Tx padding enabled.
+ * @see SWS_CanTp_00349, SWS_CanTp_00369, SWS_CanTp_00377, SWS_CanTp_00378 */
+static void check_fc_routing(boolean fd, uint8 pci, uint32 length_bytes)
+{
+    uint8 fc[12] = { 0 };
+    fc[0] = pci;
+    host_det_clear();
+    const uint32 before = peer.results[0];
+    TEST_ASSERT_EQUAL(E_OK, request(FIRST, fd ? 63u : 8u, NULL_PTR));
+    CanTp_TxConfirmation(fd ? 1u : 0u, E_OK);
+    if (fd) {
+        /* Twelve bytes is a legal FD length but too long for an FC. */
+        receive(0u, fc, sizeof(fc));
+    }
+    receive(1u, fc, length_bytes);
+    TEST_ASSERT_EQUAL_UINT32(before, peer.results[0]);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.results[1]);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.events);
+    receive(0u, fc, length_bytes);
+    TEST_ASSERT_EQUAL_UINT32(before + 1u, peer.results[0]);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.last[0]);
+    TEST_ASSERT_EQUAL_UINT32(before + 1u, peer.writes);
+    TEST_ASSERT_EQUAL_UINT32(before + 1u, peer.copies[0]);
+    const boolean overflow = (length_bytes >= 3u) && (pci == 0x32u);
+    report(0u, 0x42u, CANTP_E_PADDING);
+    if (overflow) {
+        report(1u, 0x42u, CANTP_E_FC_OVERFLOW_RECEIVED);
+    }
+    report(overflow ? 2u : 1u, 0x42u, CANTP_E_COM);
+    TEST_ASSERT_EQUAL_UINT32(overflow ? 3u : 2u, host_det_count());
+#if defined(TEST_SEV_ALL)
+    if ((length_bytes >= 3u) && (pci >= 0x32u)) {
+        TEST_ASSERT_EQUAL_UINT32(1u, peer.events);
+        TEST_ASSERT_EQUAL_UINT16(overflow ? IdsMConf_IdsMEvent_Overflow
+                                          : IdsMConf_IdsMEvent_Status,
+                                 peer.event_id);
+        peer.events = 0u;
+    }
+#endif /* TEST_SEV_ALL */
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.events);
+}
+
+static void check_normal_flows(boolean fd)
+{
+    if (fd) {
+        use_normal_fd();
+    } else {
+        tx[0].Link.Padding = TRUE;
+    }
+    CanTp_Init(&CanTp_Config);
+    for (uint32 length_bytes = 1u; length_bytes < 8u; ++length_bytes) {
+        for (uint8 pci = 0x30u; pci <= 0x3Fu; ++pci) {
+            check_fc_routing(fd, pci, length_bytes);
+        }
+    }
+}
+
+static void test_short_classic_flow(void)
+{
+    check_normal_flows(FALSE);
+}
+
+static void test_short_fd_flow(void)
+{
+    check_normal_flows(TRUE);
+}
+
+/* SEV-18. A blocked upper copy and an unconfirmed FF expire locally.
+ * Neither reaches the state that expects a peer FC. */
+static void test_fd_deadlines(void)
+{
+    use_normal_fd();
+    CanTp_Init(&CanTp_Config);
+    peer.copy_result = BUFREQ_E_BUSY;
+    TEST_ASSERT_EQUAL(E_OK, request(SECOND, 63u, NULL_PTR));
+    CanTp_MainFunction();
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.results[1]);
+    CanTp_MainFunction();
+    result(1u, E_NOT_OK);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.writes);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.events);
+    report(0u, 0x06u, CANTP_E_CANTPNCS_TIMEOUT_OCCURRED);
+    report(1u, 0x06u, CANTP_E_TX_COM);
+    TEST_ASSERT_EQUAL(E_OK, request(FIRST, 63u, NULL_PTR));
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.results[0]);
+    CanTp_MainFunction();
+    result(0u, E_NOT_OK);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.writes);
+    report(2u, 0x06u, CANTP_E_CANTPNAS_TIMEOUT_OCCURRED);
+    report(3u, 0x06u, CANTP_E_TX_COM);
+    CanTp_TxConfirmation(1u, E_OK);
+    result(0u, E_NOT_OK);
+    TEST_ASSERT_EQUAL_UINT32(4u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.events);
+}
+
+/* SEV-20 / PTX-17. A needs an FC after the smallest segmented SDU.
+ * B and C share its lower handle and each fits in one frame. */
+static void check_queue_timeout(boolean fd, boolean synchronous, boolean cancel)
+{
+    const PduIdType slot = fd ? 1u : 0u;
+    if (fd) {
+        use_normal_fd();
+    }
+    CanTp_Init(&CanTp_Config);
+    peer.synchronous = synchronous;
+    peer.check_promotion = TRUE;
+    peer.cancel = cancel;
+    TEST_ASSERT_EQUAL(E_OK, request(FIRST, fd ? 63u : 8u, NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT32(fd ? 64u : 8u, peer.size);
+    TEST_ASSERT_EQUAL_UINT8(0x10u, peer.data[0]);
+    send_one(SECOND);
+    send_one(THIRD);
+    if (!synchronous) {
+        CanTp_TxConfirmation(slot, E_OK);
+    }
+    for (uint8 i = 0u; i < 5u; ++i) {
+        CanTp_MainFunction();
+    }
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.writes);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.results[0]);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.events);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+    CanTp_MainFunction();
+    result(0u, E_NOT_OK);
+    if (!synchronous) {
+        if (!cancel) {
+            TEST_ASSERT_EQUAL_UINT32(2u, peer.writes);
+            TEST_ASSERT_EQUAL_UINT32(0u, peer.results[1]);
+            CanTp_TxConfirmation(slot, E_OK);
+            result(1u, E_OK);
+            TEST_ASSERT_EQUAL_UINT32(0u, peer.copies[2]);
+            CanTp_MainFunction();
+        }
+        TEST_ASSERT_EQUAL_UINT32(0u, peer.results[2]);
+        CanTp_TxConfirmation(slot, E_OK);
+    }
+    result(2u, E_OK);
+    CanTp_MainFunction();
+    result(0u, E_NOT_OK);
+    result(1u, cancel ? E_NOT_OK : E_OK);
+    result(2u, E_OK);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.copies[0]);
+    TEST_ASSERT_EQUAL_UINT32(cancel ? 0u : 1u, peer.copies[1]);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.copies[2]);
+    TEST_ASSERT_EQUAL_UINT32(cancel ? 2u : 3u, peer.writes);
+    TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
+    report(0u, 0x06u, CANTP_E_CANTPNBS_TIMEOUT_OCCURRED);
+    report(1u, 0x06u, CANTP_E_TX_COM);
+    check_bs_event();
+}
+
+static void check_both_buses(boolean synchronous, boolean cancel)
+{
+    check_queue_timeout(FALSE, synchronous, cancel);
+    TEST_ASSERT_FALSE(host_det_overflowed());
+    CanTp_Shutdown();
+    reset_peer();
+    check_queue_timeout(TRUE, synchronous, cancel);
+}
+
+static void test_queue_timeout(void)
+{
+    check_both_buses(FALSE, FALSE);
+}
+
+static void test_inline_queue_timeout(void)
+{
+    check_both_buses(TRUE, FALSE);
+}
+
+#if defined(TEST_SEV_ALL)
+static void test_cancel_on_event(void)
+{
+    check_both_buses(FALSE, TRUE);
+}
+
+static void test_inline_cancel_on_event(void)
+{
+    check_both_buses(TRUE, TRUE);
+}
+#endif /* TEST_SEV_ALL */
 
 /* PTX-14. Count the terminal result that releases a draining Com image
  * separately from the real stack's payload and ID reuse checks. */
@@ -802,6 +1091,15 @@ int main(int argc, char **argv)
     RUN_TEST(test_shared_budget);
     RUN_TEST(test_late_frame);
     RUN_TEST(test_flow_expiry);
+    RUN_TEST(test_short_classic_flow);
+    RUN_TEST(test_short_fd_flow);
+    RUN_TEST(test_fd_deadlines);
+    RUN_TEST(test_queue_timeout);
+    RUN_TEST(test_inline_queue_timeout);
+#if defined(TEST_SEV_ALL)
+    RUN_TEST(test_cancel_on_event);
+    RUN_TEST(test_inline_cancel_on_event);
+#endif /* TEST_SEV_ALL */
     RUN_TEST(test_copy_failure);
     RUN_TEST(test_inline);
     RUN_TEST(test_revoke);

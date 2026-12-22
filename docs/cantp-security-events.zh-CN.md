@@ -8,7 +8,8 @@ SEV-01～04 覆盖 [R26-11 十类事件][events]的配置与主机上报接口�
 SEV-05～09 通过接收协议路径验证 WFT_OVRN、TIMEOUT_A、TIMEOUT_CR 和
 WRONG_SN。SEV-10～12 在发送通道验证 NO_BUFFER、INVALID_FS 和 TIMEOUT_BS。
 SEV-13～17 在接收侧验证 UNEXP_PDU、PADDING 和 INVALID_TATYPE。
-SEV-18～20 仍为计划用例。
+SEV-18～20 在经典 CAN 和 CAN FD 上对照关闭和开启上报时的流控、同拍超时与队列接管，
+并验证在 IdsM 回调中取消已接管通道的请求。
 
 非法流控状态与复制失败都可能报告 `CANTP_E_COM`，只有前者符合 INVALID_FS 的触发条件。
 
