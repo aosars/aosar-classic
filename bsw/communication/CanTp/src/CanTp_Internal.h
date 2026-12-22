@@ -99,9 +99,19 @@ typedef struct
     uint8 Status;       /**< Flow status nibble. Only OVFLW can outlive Rx. */
 } CanTp_FlowType;
 
-/* Pool two refusals per provisioned channel so one shared handle can
- * absorb a burst without allocating storage per Tx data frame. */
-#define CANTP_OVERFLOW_CAPACITY (2u * (CANTP_CHANNEL_CAPACITY))
+/* Reserve two unsent replies per channel unless the ECU specifies its
+ * burst bound. One FIFO preserves arrival order on shared Tx handles.
+ * @see SWS_CanTp_00122, SWS_CanTp_00248, SWS_CanTp_00318 */
+#ifndef AOSAR_CANTP_OVFLW_QUEUE_DEPTH
+#define AOSAR_CANTP_OVFLW_QUEUE_DEPTH 2u
+#endif /* AOSAR_CANTP_OVFLW_QUEUE_DEPTH */
+
+/* Both factors fit in 16 bits. Widen before multiplying. */
+_Static_assert(((AOSAR_CANTP_OVFLW_QUEUE_DEPTH) > 0) &&
+                   ((AOSAR_CANTP_OVFLW_QUEUE_DEPTH) <= 65535u),
+               "Invalid CanTp OVFLW queue depth");
+#define CANTP_OVERFLOW_CAPACITY \
+    ((uint32)(AOSAR_CANTP_OVFLW_QUEUE_DEPTH) * (uint32)(CANTP_CHANNEL_CAPACITY))
 
 /** @brief One refused FF awaiting its own FC transmission request. */
 typedef struct

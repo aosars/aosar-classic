@@ -88,9 +88,10 @@ static struct
     uint32 size;            /**< Last wire length in bytes. */
     uint8 can_id[4];        /**< Last CAN_ID_32 item in host byte order. */
     BufReq_ReturnType copy_result; /**< Upper copy result for row one. */
-    boolean refuse; /**< Reject just the next lower submission. */
-    boolean inject; /**< Queue a third row during the first result. */
-    boolean cancel; /**< Cancel B from the selected callback. */
+    boolean refuse;    /**< Reject just the next lower submission. */
+    boolean reject_rx; /**< Refuse both Rx rows until the next peer reset. */
+    boolean inject;    /**< Queue a third row during the first result. */
+    boolean cancel;    /**< Cancel B from the selected callback. */
     boolean
         check_promotion; /**< Check the promotion order only during SEV-20. */
     uint32 events;       /**< IdsM reports since last FC check or peer reset. */
@@ -325,17 +326,19 @@ void PduR_CanTpTxConfirmation(PduIdType id, Std_ReturnType status)
 /* A real local FC holds frame zero while another connection is promoted. */
 BufReq_ReturnType PduR_CanTpStartOfReception(PduIdType id,
                                              const PduInfoType *info,
-                                             PduLengthType length,
-                                             PduLengthType *space)
+                                             PduLengthType TpSduLength,
+                                             PduLengthType *bufferSizePtr)
 {
     TEST_ASSERT_NOT_NULL(info);
+    TEST_ASSERT_NOT_NULL(info->SduDataPtr);
+    TEST_ASSERT_NOT_NULL(bufferSizePtr);
     TEST_ASSERT_NULL(info->MetaDataPtr);
-    TEST_ASSERT_EQUAL_UINT32(12u, length);
-    if (id == 1u) {
+    TEST_ASSERT_EQUAL_UINT32(12u, TpSduLength);
+    if ((id == 1u) || peer.reject_rx) {
         return BUFREQ_E_OVFL;
     }
     TEST_ASSERT_EQUAL_UINT16(0u, id);
-    *space = 12u;
+    *bufferSizePtr = 12u;
     return BUFREQ_OK;
 }
 
@@ -860,6 +863,50 @@ static void check_shared_confirmation(PduIdType frame, boolean flow)
 static void test_shared_data_confirmation(void)
 {
     check_shared_confirmation(0u, FALSE);
+}
+
+/* Frame zero is shared. Releasing channel one's oldest entry must
+ * leave channel zero's two slots full. A different BS identifies the
+ * owner on the wire even though both connections use the same CAN ID.
+ * @see SWS_CanTp_00122, SWS_CanTp_00248, SWS_CanTp_00318 */
+static void test_shared_overflow_quota(void)
+{
+    static CanTp_ConfigType cfg;
+    static CanTp_RxNSduType inputs[2];
+    cfg = CanTp_Config;
+    inputs[0] = rx[0];
+    inputs[1] = rx[1];
+    inputs[1].Bs = 1u;
+    cfg.Rx.Items = inputs;
+    CanTp_Init(&cfg);
+    peer.reject_rx = TRUE;
+    send_one(FIRST);
+    uint8 ff[8] = { 0x10u, 12u, 1u, 2u, 3u, 4u, 5u, 6u };
+    receive(4u, ff, sizeof(ff));
+    receive(5u, ff, sizeof(ff));
+    receive(5u, ff, sizeof(ff));
+    CanTp_TxConfirmation(0u, E_OK);
+    result(0u, E_OK);
+    receive(5u, ff, sizeof(ff));
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.writes);
+    TEST_ASSERT_EQUAL_UINT8(0x32u, peer.data[0]);
+    TEST_ASSERT_EQUAL_UINT8(1u, peer.data[1]);
+    report(0u, 0x42u, CANTP_E_COM);
+    /* Both pending replies retain their own three ticks of N_Br.
+     * Confirm just before N_Ar, then drain inline on the final tick. */
+    CanTp_MainFunction();
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(1u, host_det_count());
+    CanTp_TxConfirmation(0u, E_OK);
+    peer.synchronous = TRUE;
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(4u, peer.writes);
+    TEST_ASSERT_EQUAL_UINT8(0u, peer.data[1]);
+    for (uint32 i = 1u; i <= 3u; ++i) {
+        report(i, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
+    }
+    TEST_ASSERT_EQUAL_UINT32(4u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.received);
 }
 
 /* TP-36. Both N_Br deadlines have one tick left after cancellation.
@@ -1408,6 +1455,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_revoke);
     RUN_TEST(test_shared_data_confirmation);
     RUN_TEST(test_shared_fc_confirmation);
+    RUN_TEST(test_shared_overflow_quota);
     RUN_TEST(test_shared_overflow_before_cts);
     RUN_TEST(test_shared_overflow_before_data);
     RUN_TEST(test_distinct_confirmation);

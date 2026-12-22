@@ -380,6 +380,10 @@ DIRECT 或 MIXED 启用重复发送时拒绝更新位（CONSTR_00310）。
 配置须保持只读，直至关闭或重新初始化成功。关闭 DET 时配置被拒仍保留旧状态。
 开启 DET 时，[生命周期错误](cantp.zh-CN.md#生命周期)会终止主机。
 
+启用 TP 接收路由和发送帧时，`AOSAR_CANTP_OVFLW_QUEUE_DEPTH`（1～65535，默认 2）
+按通道预留待发 OVFLW 位置。按句柄释放前的最大突发量配置，通道间不再借用空位。
+核对静态内存用量并确保每条回复能在 N_Br 内提交。提交后单独监控 N_Ar。
+
 原生构建在 ECU 提供 `src/CanTp_Cfg.c` 时校验只读
 [`CanTp_Config`](../bsw/communication/CanTp/config/CanTp_Config.h)。
 用 `CANTP_TABLE(array)` 绑定完整的帧表和 N-SDU 数组，按数组推导行数，空表省略。
