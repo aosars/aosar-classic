@@ -47,15 +47,17 @@ static uint32 CanTp_FindSender(PduIdType id, uint8 service)
     return 0u;
 }
 
-/* Only encoded address fields survive the request. Never retain caller
- * data or metadata. @see SWS_CanTp_00299, SWS_CanTp_00334 */
+/* Only generic connections read metadata from the borrowed descriptor.
+ * Retain just the encoded address. @see SWS_CanTp_00299, SWS_CanTp_00334 */
 static boolean CanTp_Address(CanTp_TxRequestType *request,
                              const CanTp_ConnectionType *link,
-                             const CanTp_FrameType *frame, const uint8 *items)
+                             const CanTp_FrameType *frame,
+                             const PduInfoType *pdu)
 {
     uint32 prefix = 0u;
     Can_IdType id = frame->CanId;
     if (link->Generic) {
+        const uint8 *items = pdu->MetaDataPtr;
         if (CanTp_Invalid(items == NULL_PTR, CANTP_SID_TX,
                           CANTP_E_PARAM_POINTER)) {
             return FALSE;
@@ -390,7 +392,7 @@ Std_ReturnType CanTp_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
         /* Immediate submission can acquire the slot after validation. */
     }
     CanTp_TxRequestType request = { .Length = length };
-    if (!CanTp_Address(&request, link, frame, PduInfoPtr->MetaDataPtr)) {
+    if (!CanTp_Address(&request, link, frame, PduInfoPtr)) {
         return E_NOT_OK;
     }
 #if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON

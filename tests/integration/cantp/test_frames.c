@@ -2156,7 +2156,14 @@ static void flow(uint8 pci, uint8 block, uint8 separation)
  * @see SWS_CanTp_00093 */
 static void test_functional_classic(void)
 {
-    PduInfoType request = { .SduLength = 7u };
+    /* Conflicting bytes check that CopyTxData supplies the payload and
+     * the ECU fixes the ID. Check CanTp_Address separately for reads
+     * of the pointer fields themselves on the specific path.
+     * @see SWS_CanTp_00225, SWS_CanTp_00299 */
+    uint8 unused[8] = { 0u };
+    PduInfoType request = { .SduDataPtr = unused,
+                            .MetaDataPtr = unused,
+                            .SduLength = 7u };
     Aosar_HostCanFrameType frame;
     submit(2u, &request);
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
@@ -3155,10 +3162,98 @@ static void start_fd_block(void)
     receive(FD_ID | 0x3412u, ff, sizeof(ff));
 }
 
-#if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
-/* Channel zero releases a BUSY copy as both FC deadlines expire.
- * An inline OVFLW confirmation must leave time for channel one's CTS.
- * @see SWS_CanTp_00318, SWS_CanTp_00224, SWS_CanTp_00248 */
+/* TP-36. Start the two-tick N_Br one tick after a BUSY three-tick
+ * N_Cs. No data frame reached CanIf. The final poll must submit CTS
+ * or WAIT on the shared handle regardless of channel order.
+ * @see SWS_CanTp_00224, SWS_CanTp_00341, SWS_CanTp_00248, SWS_CanTp_00280 */
+static void check_shared_deadline(boolean fd, boolean wait)
+{
+    configure_segmented(1000u, 2u, 2u);
+    uint8 address[5] = { 0u };
+    const PduInfoType request = { .SduLength = 2u,
+                                  .MetaDataPtr = fd ? address : NULL_PTR };
+    peer.Supply = BUFREQ_E_BUSY;
+    submit(fd ? 3u : 2u, &request);
+    ticks(1u);
+    if (wait) {
+        peer.Capacity = fd ? 9u : 6u; /* Only the FF payload fits. */
+    }
+    if (fd) {
+        start_fd_block();
+    } else {
+        first(13u);
+    }
+    ticks(1u);
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Confirmations);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Queries);
+    ticks(1u);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Queries);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Confirmations);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.Copies);
+    /* The Tx timeout must leave the submitted FC awaiting confirmation.
+     * Only queued FD places the Tx channel before the Rx channel. */
+    TEST_ASSERT_EQUAL(E_NOT_OK, PduR_ComTransmit(fd ? 3u : 2u, &request));
+    const boolean txFirst = fd && ((CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON);
+    const size_t txIndex = (wait && !txFirst) ? 1u : 0u;
+    check_report(txIndex, 0x06u, CANTP_E_CANTPNCS_TIMEOUT_OCCURRED);
+    check_report(txIndex + 1u, 0x06u, CANTP_E_TX_COM);
+    if (wait) {
+        check_report(txFirst ? 2u : 0u, 0x06u,
+                     CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
+        if (fd) {
+            complete_fd_flow(0x31u);
+        } else {
+            complete_fc(0x31u);
+        }
+        peer.Capacity = sizeof(peer.Bytes);
+        ticks(1u);
+        TEST_ASSERT_EQUAL_UINT32(3u, peer.Queries);
+    }
+    if (fd) {
+        complete_fd_flow(0x30u);
+        fd_cf(1u);
+        fd_cf(2u);
+    } else {
+        complete_fc(0x30u);
+        uint8 cf[8] = { 0x21u, 7u, 8u, 9u, 10u, 11u, 12u, 13u };
+        receive(0x321u, cf, sizeof(cf));
+    }
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
+    TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
+    TEST_ASSERT_EQUAL_UINT32(fd ? 29u : 13u, peer.Copied);
+    TEST_ASSERT_EQUAL_UINT32(wait ? 3u : 2u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
+}
+
+static void test_shared_cts_deadline(void)
+{
+    check_shared_deadline(FALSE, FALSE);
+}
+
+static void test_shared_wait_deadline(void)
+{
+    check_shared_deadline(FALSE, TRUE);
+}
+
+static void test_fd_shared_cts_deadline(void)
+{
+    check_shared_deadline(TRUE, FALSE);
+}
+
+static void test_fd_shared_wait_deadline(void)
+{
+    check_shared_deadline(TRUE, TRUE);
+}
+
+/* TP-36. Both FC deadlines coincide with the BUSY copy's N_Cs.
+ * With queueing off, Rx must release its own channel's reservation
+ * before draining OVFLW. With queueing on, Tx on channel zero runs
+ * first. In both cases inline OVFLW confirmation must allow CTS.
+ * @see SWS_CanTp_00318, SWS_CanTp_00224, SWS_CanTp_00248, SWS_CanTp_00280 */
 static void test_fd_release_before_cts(void)
 {
     segmented();
@@ -3172,13 +3267,25 @@ static void test_fd_release_before_cts(void)
     peer.Offer = BUFREQ_OK;
     start_fd_block();
     TEST_ASSERT_EQUAL(E_OK, CanIf_SetPduMode(0u, CANIF_TX_OFFLINE_ACTIVE));
-    ticks(2u);
+    ticks(1u);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Queries);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Confirmations);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+    ticks(1u);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Queries);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Confirmations);
     TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
+#if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
     check_report(0u, 0x06u, CANTP_E_CANTPNCS_TIMEOUT_OCCURRED);
     check_report(1u, 0x06u, CANTP_E_TX_COM);
     check_report(2u, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
+#else
+    check_report(0u, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
+    check_report(1u, 0x06u, CANTP_E_CANTPNCS_TIMEOUT_OCCURRED);
+    check_report(2u, 0x06u, CANTP_E_TX_COM);
+#endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
+    /* Completing both CFs proves the inline CTS advanced Rx to data. */
     fd_cf(1u);
     fd_cf(2u);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
@@ -3186,7 +3293,6 @@ static void test_fd_release_before_cts(void)
     TEST_ASSERT_EQUAL_UINT32(29u, peer.Copied);
     TEST_ASSERT_EQUAL_UINT32(3u, host_det_count());
 }
-#endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
 
 /* SEV-18. Nine bytes fit the FF alone. The first confirmed WAIT
  * remains below the two-frame limit and must leave reception active. */
@@ -4293,6 +4399,10 @@ int main(int argc, char **argv)
     RUN_TEST(test_event_bindings);
 #endif /* TEST_SEV_ALL */
     RUN_TEST(test_shared_slot);
+    RUN_TEST(test_shared_cts_deadline);
+    RUN_TEST(test_shared_wait_deadline);
+    RUN_TEST(test_fd_shared_cts_deadline);
+    RUN_TEST(test_fd_shared_wait_deadline);
     RUN_TEST(test_cancel_at_wait);
     RUN_TEST(test_shared_capacity);
     RUN_TEST(test_duplicate_at_boundary);
@@ -4314,9 +4424,7 @@ int main(int argc, char **argv)
 #if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_OFF
     RUN_TEST(test_overflow_release_order);
 #endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_OFF */
-#if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
     RUN_TEST(test_fd_release_before_cts);
-#endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
     RUN_TEST(test_overflow_slot_expiry);
     RUN_TEST(test_prefixes);
     RUN_TEST(test_ff_refusal);

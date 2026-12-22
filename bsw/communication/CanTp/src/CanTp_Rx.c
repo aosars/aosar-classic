@@ -370,6 +370,30 @@ static void CanTp_NextBlock(CanTp_ChannelType *channel, uint32 capacity)
     }
 }
 
+#if ((PDUR_TP_TX_ROUTE_COUNT) > 0) && ((LSDUR_TP_TX_ROUTE_COUNT) > 0)
+/**
+ * @brief Release an expired BUSY copy before the last N_Br poll.
+ * @param[in] frame Valid local Tx N-PDU index needed for CTS or WAIT.
+ * @note COPY has no lower confirmation to drain. SLOT leaves the N_Cs
+ * failure due in channel order without freeing the next owner's frame.
+ * @see SWS_CanTp_00224, SWS_CanTp_00341, SWS_CanTp_00280, SWS_CanTp_00248
+ */
+static void CanTp_ReleaseExpiredCopy(uint32 frame)
+{
+    for (uint32 i = 0u; i < CanTp_Runtime.Config->ChannelCount; ++i) {
+        CanTp_ChannelType *owner = &CanTp_Runtime.Channels[i];
+        CanTp_TransmissionType *sender = &owner->Sender;
+        if (sender->Due && (sender->Phase == CANTP_TX_COPY) &&
+            (owner->Tx.RemainingUs == 0u) &&
+            (sender->Sdu->Link.DataFrame == frame)) {
+            sender->Phase = CANTP_TX_SLOT;
+            CanTp_Runtime.Frames[frame] = CANTP_FRAME_FREE;
+            break;
+        }
+    }
+}
+#endif /* Configured Tx N-SDUs and Tx frames */
+
 /* Query through the expiry tick. Count consecutive WAITs only and do
  * not poll while the lower layer owns a frame.
  * @see SWS_CanTp_00222, SWS_CanTp_00223, SWS_CanTp_00341,
@@ -387,7 +411,13 @@ void CanTp_ServiceRx(CanTp_ChannelType *channel)
         /* At the last poll a grant can still follow an inline OVFLW
          * confirmation from a later channel sharing this handle. */
         if (expired) {
-            CanTp_DrainOverflow(sdu->Link.FcSlot - 1u);
+            const uint32 frame = sdu->Link.FcSlot - 1u;
+#if (PDUR_TP_TX_ROUTE_COUNT) > 0
+            if (CanTp_Runtime.Frames[frame] == CANTP_FRAME_BUSY) {
+                CanTp_ReleaseExpiredCopy(frame);
+            }
+#endif /* (PDUR_TP_TX_ROUTE_COUNT) > 0 */
+            CanTp_DrainOverflow(frame);
             if (!rx->Due) {
                 return; /* A hook retired or replaced the receiver. */
             }

@@ -117,7 +117,8 @@ padding.
 
 ## Transmission
 
-Accept the length and copy any configured address. Request each SF, FF or
+Read only the length for specific connections. For generic connections,
+also copy the address from metadata (00299). Request each SF, FF or
 CF from [CopyTxData][tx] with a null retry pointer. Retry BUSY within N_Cs.
 A copy error, lower rejection after acceptance, negative frame result,
 overflow or invalid flow status ends the transfer with failure. Process
@@ -171,12 +172,14 @@ Once N_As, N_Bs or N_Cs expires, reject cancellation with `E_NOT_OK`
 and leave the single failure confirmation and diagnostics to the main
 function. Cancellation during STmin is allowed while N_Cs is live.
 A same-address restart without frame metadata (00124) fails the old
-reception before the new offer. Notify PduR before reporting N_Ar or
-N_Cr so the channel's own timeout hook can reuse the Com buffer. Main
-reports each timeout once without failing the replacement (00311,
-00313, 00362, 00366).
+reception before the new offer. For accepted receptions, notify PduR
+before reporting N_Ar or N_Cr so the timeout hook can reuse the Com buffer.
+An OVFLW has no upper grant. Its N_Ar expiry sends no indication to PduR.
+Main reports each timeout once without failing the replacement
+(00311, 00313, 00362, 00366).
 
-Start [N_Br][br] before calling the upper layer at FF or a block boundary.
+On routes with reverse FC, start [N_Br][br] before calling the upper
+layer at FF or a block boundary (00166).
 Query capacity each tick with length zero and a null data pointer. Send CTS
 when ready. If space still falls short at expiry, report N_Br (00364).
 At WFTmax zero abort with E_NOT_OK and CANTP_E_RX_COM without sending WAIT.
@@ -190,6 +193,9 @@ BUSY retries never extend the current segment's N_Cs.
 and check N_Br + N_Ar < 0.9 × N_Bs and N_Cs + N_As < 0.9 × N_Cr.
 
 Keep polling accepted receptions while CTS waits for a shared handle.
+On the final poll, release a BUSY copy reservation on that handle if
+N_Cs has also expired. Retain the Tx failure and serve older OVFLW replies
+before CTS or WAIT. A submitted frame still requires confirmation.
 Abort if the handle is still busy at N_Br expiry. Recheck ownership
 after reporting expiry before sending WAIT. Start N_Ar on submission.
 Release Rx immediately on overflow. Each pending OVFLW retains its FF's
@@ -197,8 +203,7 @@ address, BS, STmin and N_Br deadline (00318). Serve replies in order per
 handle before new data, CTS or WAIT. Different handles keep channel
 order when competing for the same mailbox. A new refusal on a released
 handle can submit the oldest reply and reuse its place between ticks.
-Before declaring N_Br expired, recheck blocked replies after Tx releases
-any unsubmitted copy reservation. Submitted frames require confirmation.
+Recheck blocked replies after Tx dispatch before declaring N_Br expired.
 One FIFO preserves order across channels sharing a handle. Each channel
 has an independent [quota](bsw-configuration.md#cantp) (00122, 00248).
 At saturation, keep earlier deadlines and report `CANTP_E_COM` for the
@@ -281,6 +286,9 @@ FC fails Tx immediately, once each (00345, 00346, 00349).
   upper indication. Release the handle before and after a second refusal.
   Check both replies in order, including distinct Mixed 29-bit peers.
   Test independent expiry, simultaneous N_Cs and N_Br expiry and shutdown.
+  On both buses align a BUSY copy's N_Cs with N_Br. Expect one Tx failure
+  and either CTS or WAIT on that tick. Restore capacity after WAIT.
+  Confirm the FC before reusing its handle and finish Rx once.
   Fill eight FD slots, reject the ninth and serve Classical CAN separately.
   After nine ticks in the queue, give the last FD reply ten full N_Ar
   ticks. Check expiry and late confirmation without an upper indication.
