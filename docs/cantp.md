@@ -184,12 +184,17 @@ and check N_Br + N_Ar < 0.9 × N_Bs and N_Cs + N_As < 0.9 × N_Cr.
 Keep polling accepted receptions while CTS waits for a shared handle.
 Abort if the handle is still busy at N_Br expiry. Recheck ownership
 after reporting expiry before sending WAIT. Start N_Ar on submission.
-Each channel can hold one unsent OVFLW with the original address,
-BS, STmin and N_Br deadline (00318). Release Rx immediately. The reply
-precedes new data and CTS on that handle across channels. If a second
-refusal needs the slot between ticks, submit the first reply on its
-released handle and retain the second with its own deadline. If the old
-handle is still busy, keep the first reply and report `CANTP_E_COM`.
+Release Rx immediately on overflow. Each pending OVFLW retains its FF's
+address, BS, STmin and N_Br deadline (00318). Serve replies in order per
+handle before new data, CTS or WAIT. Different handles keep channel
+order when competing for the same mailbox. A new refusal on a released
+handle can submit the oldest reply and reuse its place between ticks.
+Before declaring N_Br expired, recheck blocked replies after Tx releases
+any unsubmitted copy reservation. Submitted frames require confirmation.
+With TP Rx routes and Tx frames, the shared pool holds twice the channel
+capacity (four replies in the two-channel tests). Neither default host
+enables TP routes. If full and the handle is busy, report `CANTP_E_COM`
+for the new refusal without displacing old replies. Shutdown clears the pool.
 After submission, N_Ar and late confirmations belong to the frame alone.
 
 The four-bit sequence cannot distinguish all losses from reordering.
@@ -264,8 +269,20 @@ FC fails Tx immediately, once each (00345, 00346, 00349).
   While OVFLW awaits submission, deliver a new SF on both buses.
   Change BS and STmin. Verify the original reply address and parameters,
   priority over new data and CTS across channels, and expiry without an
-  upper indication. Free the handle before a second refusal between ticks
-  and verify both replies in order, including distinct Mixed 29-bit peers.
+  upper indication. Release the handle before and after a second refusal.
+  Check both replies in order, including distinct Mixed 29-bit peers.
+  Exercise independent expiry, simultaneous N_Cs and N_Br expiry, a full
+  pool, progress on another handle and shutdown. After a previous channel
+  releases the handle, inline OVFLW confirmation must allow CTS on that
+  same tick. If no more frames arrive, a refusal injected during inline
+  confirmation waits until the next tick.
+  With different handles sharing one mailbox, let channel zero's Classical
+  CTS compete with channel one's FD OVFLW. Complete the eight-byte reception.
+  Expect one lower rejection for OVFLW and no later N_Ar timeout.
+  Release both copy reservations together with refusals in reverse channel
+  order. Channel zero still goes first. With a single shared handle, confirm
+  channel one's OVFLW inline before channel zero's last-tick CTS or first
+  copy of a promoted request.
 - At zero STmin compare N_Cs within a block and after CTS. On both buses
   let STmin consume two of three ticks, return BUSY and reject retry on
   tick three. Check a shared slot after WAIT and reject cancellation

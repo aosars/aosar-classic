@@ -72,13 +72,6 @@ void CanTp_MainFunction(void)
             }
 #if defined(AOSAR_CANTP_TABLES) && ((PDUR_TP_RX_ROUTE_COUNT) > 0)
             channel->Receiver.Due = channel->Rx.Active;
-#if (LSDUR_TP_TX_ROUTE_COUNT) > 0
-            channel->OverflowDue = channel->Overflow.Sdu != NULL_PTR;
-            if (channel->OverflowDue) {
-                channel->OverflowRemainingUs = CanTp_RemainingUs(
-                    channel->OverflowRemainingUs, cfg->PeriodUs);
-            }
-#endif /* (LSDUR_TP_TX_ROUTE_COUNT) > 0 */
 #endif /* Configured Rx N-SDUs */
 #if defined(AOSAR_CANTP_TABLES) && ((PDUR_TP_TX_ROUTE_COUNT) > 0)
             CanTp_TransmissionType *sender = &channel->Sender;
@@ -99,6 +92,13 @@ void CanTp_MainFunction(void)
         /* A refused FF owns no receiver. Age outstanding OVFLW frames
          * before any synchronous report can submit another frame.
          * @see SWS_CanTp_00318, SWS_CanTp_00362 */
+        CanTp_OverflowQueueType *queue = &CanTp_Runtime.Overflow;
+        queue->Due = queue->Count;
+        for (uint32 i = 0u; i < queue->Due; ++i) {
+            CanTp_OverflowType *reply = &queue->Items[i];
+            reply->RemainingUs =
+                CanTp_RemainingUs(reply->RemainingUs, cfg->PeriodUs);
+        }
         uint32 expired = 0u;
         for (uint32 i = 0u; i < cfg->TxFrames.Count; ++i) {
             const uint32 remainingUs = CanTp_Runtime.OverflowUs[i];
@@ -119,6 +119,13 @@ void CanTp_MainFunction(void)
         for (uint32 i = 0u; i < cfg->ChannelCount; ++i) {
             CanTp_ChannelType *channel = &CanTp_Runtime.Channels[i];
 #if (PDUR_TP_RX_ROUTE_COUNT) > 0
+#if (LSDUR_TP_TX_ROUTE_COUNT) > 0
+            /* A previous channel can free the handle. An inline OVFLW
+             * confirmation then allows this channel's CTS on this tick. */
+            if (queue->Due != 0u) {
+                CanTp_ServiceOverflow(i, FALSE);
+            }
+#endif /* (LSDUR_TP_TX_ROUTE_COUNT) > 0 */
             CanTp_ServiceRx(channel);
             channel->Receiver.Due = FALSE;
             /* Both expiry and an earlier same-address restart have now
@@ -137,6 +144,16 @@ void CanTp_MainFunction(void)
             }
 #endif /* (PDUR_TP_TX_ROUTE_COUNT) > 0 */
         }
+#if ((PDUR_TP_RX_ROUTE_COUNT) > 0) && ((LSDUR_TP_TX_ROUTE_COUNT) > 0)
+        /* N_Cs may have released a BUSY copy reservation on this tick.
+         * Only the original replies get this last N_Br opportunity.
+         * @see SWS_CanTp_00318, SWS_CanTp_00248 */
+        if (queue->Due != 0u) {
+            for (uint32 i = 0u; i < cfg->ChannelCount; ++i) {
+                CanTp_ServiceOverflow(i, TRUE);
+            }
+        }
+#endif /* Configured Rx N-SDUs and Tx frames */
 #endif /* AOSAR_CANTP_TABLES */
     }
 }

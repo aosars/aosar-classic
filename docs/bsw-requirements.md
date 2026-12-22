@@ -224,6 +224,10 @@ This inventory does not assess all of ISO 15765-2 or general BSW rules.
 [Frame tests](../tests/integration/cantp/test_frames.c) exercise both
 routers, segmented transfers, BS changes, WAIT, cancellation and deadlines.
 TP-36 checks that residual STmin and BUSY share N_Cs before N_As starts.
+It also checks consecutive OVFLW replies on a busy handle within the
+[test capacity](cantp.md), independent deadlines and saturation (00318).
+[Pending tests](../tests/integration/cantp/test_pending.c) check inline
+OVFLW confirmation before another channel's CTS or first copy (00248).
 [One-way tests](../tests/unit/CanTp/test_endpoints.c) check SF overflow,
 FD transfers through 4096 bytes, inline confirmations and STmin.
 [Compile checks](../tests/integration/cantp/CMakeLists.txt) reject negative

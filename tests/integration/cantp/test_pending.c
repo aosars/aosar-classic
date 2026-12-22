@@ -40,8 +40,20 @@ static CanTp_FrameType incoming[6] = {
     { 2u, 0x412u, 8u, FALSE }, { 3u, 0x413u, 8u, FALSE },
     { 4u, 0x414u, 8u, FALSE }, { 5u, 0x415u, 8u, FALSE }
 };
-static const CanTp_RxNSduType rx[1] = {
+/* Both Rx channels reply on frame zero. Incoming frame four also
+ * carries OTHER's FC on channel one, distinguished by its PCI. */
+static const CanTp_RxNSduType rx[2] = {
     { .Link = { .Length = 12u, .DataFrame = 5u, .FcSlot = 1u },
+      .NarUs = 3000u,
+      .NbrUs = 6000u,
+      .NcrUs = 7000u,
+      .PeerNbsUs = 10000u },
+    { .Link = { .Id = 1u,
+                .CallbackId = 1u,
+                .Channel = 1u,
+                .Length = 12u,
+                .DataFrame = 4u,
+                .FcSlot = 1u },
       .NarUs = 3000u,
       .NbrUs = 6000u,
       .NcrUs = 7000u,
@@ -306,9 +318,12 @@ BufReq_ReturnType PduR_CanTpStartOfReception(PduIdType id,
                                              PduLengthType length,
                                              PduLengthType *space)
 {
-    TEST_ASSERT_EQUAL_UINT16(0u, id);
     TEST_ASSERT_NOT_NULL(info);
     TEST_ASSERT_EQUAL_UINT32(12u, length);
+    if (id == 1u) {
+        return BUFREQ_E_OVFL;
+    }
+    TEST_ASSERT_EQUAL_UINT16(0u, id);
     *space = 12u;
     return BUFREQ_OK;
 }
@@ -317,7 +332,11 @@ BufReq_ReturnType PduR_CanTpCopyRxData(PduIdType id, const PduInfoType *info,
                                        PduLengthType *space)
 {
     TEST_ASSERT_EQUAL_UINT16(0u, id);
-    TEST_ASSERT_EQUAL_UINT32(6u, info->SduLength);
+    if (info->SduLength == 0u) {
+        TEST_ASSERT_NULL(info->SduDataPtr);
+    } else {
+        TEST_ASSERT_EQUAL_UINT32(6u, info->SduLength);
+    }
     *space = 6u;
     return BUFREQ_OK;
 }
@@ -828,6 +847,59 @@ static void test_shared_data_confirmation(void)
     check_shared_confirmation(0u, FALSE);
 }
 
+/* TP-36. Both N_Br deadlines have one tick left after cancellation.
+ * Channel zero needs the same handle as channel one's older OVFLW.
+ * Inline confirmation must allow CTS and the final CF in that order.
+ * @see SWS_CanTp_00318, SWS_CanTp_00248, SWS_CanTp_00224 */
+static void test_shared_overflow_before_cts(void)
+{
+    CanTp_Init(&CanTp_Config);
+    peer.copy_result = BUFREQ_E_BUSY;
+    send_one(SECOND);
+    uint8 ff[8] = { 0x10u, 12u, 1u, 2u, 3u, 4u, 5u, 6u };
+    receive(4u, ff, sizeof(ff));
+    receive(5u, ff, sizeof(ff));
+    CanTp_MainFunction();
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(SECOND));
+    result(1u, E_NOT_OK);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.writes);
+    peer.synchronous = TRUE;
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.writes);
+    TEST_ASSERT_EQUAL_UINT8(0x30u, peer.data[0]);
+    report(0u, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
+    TEST_ASSERT_EQUAL_UINT32(1u, host_det_count());
+    uint8 cf[7] = { 0x21u, 7u, 8u, 9u, 10u, 11u, 12u };
+    receive(5u, cf, sizeof(cf));
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.received);
+}
+
+/* PTX-16. A promoted sender has just one N_Cs tick. Its first copy
+ * needs the slot released by the other channel's inline OVFLW result.
+ * @see SWS_CanTp_00386, SWS_CanTp_00248 */
+static void test_shared_overflow_before_data(void)
+{
+    tx[1].NcsUs = 1000u;
+    CanTp_Init(&CanTp_Config);
+    send_one(FIRST);
+    send_one(SECOND);
+    uint8 ff[8] = { 0x10u, 12u, 1u, 2u, 3u, 4u, 5u, 6u };
+    receive(4u, ff, sizeof(ff));
+    CanTp_TxConfirmation(0u, E_OK);
+    result(0u, E_OK);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.writes);
+    peer.synchronous = TRUE;
+    CanTp_MainFunction();
+    result(1u, E_OK);
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.writes);
+    TEST_ASSERT_EQUAL_UINT8(1u, peer.data[0]);
+    TEST_ASSERT_EQUAL_UINT8(1u, peer.data[1]);
+    report(0u, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
+    TEST_ASSERT_EQUAL_UINT32(1u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.received);
+}
+
 static void test_shared_fc_confirmation(void)
 {
     check_shared_confirmation(0u, TRUE);
@@ -1105,6 +1177,8 @@ int main(int argc, char **argv)
     RUN_TEST(test_revoke);
     RUN_TEST(test_shared_data_confirmation);
     RUN_TEST(test_shared_fc_confirmation);
+    RUN_TEST(test_shared_overflow_before_cts);
+    RUN_TEST(test_shared_overflow_before_data);
     RUN_TEST(test_distinct_confirmation);
     RUN_TEST(test_deferred_budget);
     RUN_TEST(test_inline_final_cf);
