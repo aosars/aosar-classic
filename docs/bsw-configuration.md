@@ -470,9 +470,17 @@ Size it for the largest burst before a handle becomes available.
 Channels can no longer borrow idle slots. Check static RAM and ensure
 each reply can start within N_Br. Submitted frames use N_Ar separately.
 
-Native builds check the read-only
-[`CanTp_Config`](../bsw/communication/CanTp/config/CanTp_Config.h) when the
-ECU supplies `src/CanTp_Cfg.c`. Bind each complete frame and N-SDU array
+When the ECU supplies `src/CanTp_Cfg.c`, cross builds also check
+[`CanTp_Config`](../bsw/communication/CanTp/config/CanTp_Config.h).
+CMake builds the checker with Ninja and a native C compiler using the same
+ECU directory, build type and DET options. Keep table values in the ECU
+sources. Target-only flags and compiler macros do not reach the host check.
+Cross builds skip the host adapter's single-controller and HTH numbering
+constraints. Without CanTp tables, both LSduR TP frame counts must be zero
+in preprocessing and in C.
+`CanTp_Init` rechecks the compiled capacities and timing before changing state.
+
+Bind each complete frame and N-SDU array
 with `CANTP_TABLE(array)` so its size follows the rows. Omit empty tables.
 Set `CANTP_CHANGE_PARAMETER_API` and `CANTP_READ_PARAMETER_API` independently
 in `CanTp_Cfg.h` (both default to `STD_ON`). Each must select the same

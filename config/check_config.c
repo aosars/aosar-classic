@@ -6,8 +6,10 @@
  * @brief Validate the linked host tables before using the selected ECU.
  */
 
+#if !defined(AOSAR_CROSS_ECU)
 #include "CanSM_Cfg.h"
 #include "CanSM_NetworkConfig.h"
+#endif /* !defined(AOSAR_CROSS_ECU) */
 #include "CanIf_Cfg.h"
 #include "CanIf_Config.h"
 #include "Can_GeneralTypes.h"
@@ -49,11 +51,6 @@
 
 #include <stdio.h>
 #include <stdlib.h>
-
-#if !defined(AOSAR_CANTP_TABLES) && \
-    (((LSDUR_TP_RX_ROUTE_COUNT) > 0) || ((LSDUR_TP_TX_ROUTE_COUNT) > 0))
-#error "Transport frame routes require CanTp configuration"
-#endif /* Frame routes without CanTp */
 
 #if (LSDUR_NM_ROUTE_COUNT) > 0u
 _Static_assert(((NM_CHANNEL_COUNT) == (LSDUR_NM_ROUTE_COUNT)) &&
@@ -260,25 +257,22 @@ static int check_rx(void)
     return EXIT_SUCCESS;
 }
 
-/* A receive-only ECU may omit all transmit tables. */
-#if ((COM_TX_IPDU_COUNT) > 0u) || ((COM_TX_SIGNAL_COUNT) > 0u) || \
-    ((PDUR_TX_ROUTE_COUNT) > 0u) || ((LSDUR_TX_ROUTE_COUNT) > 0u) || \
-    ((CANIF_TX_PDU_COUNT) > 0u) || ((COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u)
-
-_Static_assert(((COM_TX_IPDU_COUNT) > 0u) &&
-                   ((COM_TX_IPDU_COUNT) <= (COM_TX_SIGNAL_COUNT)) &&
+/* Reverse FC and NM consume frame slots even without any Com sender.
+ * @see SWS_CanTp_00076, SWS_CanTp_00078, SWS_CanTp_00147 */
+_Static_assert(((COM_TX_IPDU_COUNT) <= (COM_TX_SIGNAL_COUNT)) &&
                    ((COM_TX_IPDU_COUNT) ==
                     ((PDUR_TX_ROUTE_COUNT) + (COM_TX_TP_COUNT))) &&
                    ((PDUR_TX_ROUTE_COUNT) == (LSDUR_TX_ROUTE_COUNT)) &&
                    (((LSDUR_TX_ROUTE_COUNT) + (LSDUR_NM_ROUTE_COUNT) +
                      (LSDUR_TP_TX_ROUTE_COUNT)) == (CANIF_TX_PDU_COUNT)),
-               "Incomplete one-to-one host transmit paths");
-#if (CANIF_TX_PDU_COUNT) > 0u
+               "Incomplete one-to-one transmit paths");
+#if !defined(AOSAR_CROSS_ECU) && ((CANIF_TX_PDU_COUNT) > 0u)
 /* With one HTH, 255 HRHs would require the extended hardware range
  * (SWS_Can_00429). */
 _Static_assert(((CANIF_HTH) == (CANIF_HRH_COUNT)) && ((CANIF_HRH_COUNT) < 255u),
                "The host needs one HTH after the HRHs in the standard range");
-#endif /* (CANIF_TX_PDU_COUNT) > 0u */
+#endif /* Host transmit hardware */
+#if (COM_TX_IPDU_COUNT) > 0u
 _Static_assert(((COM_RX_SIGNAL_COUNT) < 65536u) &&
                    ((COM_TX_SIGNAL_COUNT) > 0u) &&
                    ((COM_TX_SIGNAL_COUNT) <= (65536u - (COM_RX_SIGNAL_COUNT))),
@@ -376,10 +370,15 @@ static boolean valid_tx_route(uint32 id)
 #endif /* (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
 }
 #endif /* (PDUR_TX_ROUTE_COUNT) > 0u */
-#endif /* Any transmit table or callback configured */
+#else
+_Static_assert(((COM_TX_SIGNAL_COUNT) == 0u) &&
+                   ((COM_TX_TIMEOUT_CALLBACK_COUNT) == 0u),
+               "Tx signals and timeout callbacks require Com Tx I-PDUs");
+#endif /* (COM_TX_IPDU_COUNT) > 0u */
 
 int main(void)
 {
+#if !defined(AOSAR_CROSS_ECU)
     /* The current CanIf host binding owns exactly one physical bus. */
     const CanSM_NetworkConfigType *network = &CanSM_NetworkConfigs[0];
     if (((CANSM_NETWORK_COUNT) != 1u) || ((CANSM_CONTROLLER_COUNT) != 1u) ||
@@ -391,6 +390,7 @@ int main(void)
         fputs("Invalid CanSM host binding\n", stderr);
         return EXIT_FAILURE;
     }
+#endif /* !defined(AOSAR_CROSS_ECU) */
 #if (COM_IPDU_GROUP_COUNT) > 0u
     if (!Com_ValidateGroups()) {
         fputs("Invalid Com I-PDU group membership\n", stderr);

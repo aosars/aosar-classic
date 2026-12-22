@@ -10,6 +10,7 @@
 #define CANIF_CFG_H
 
 #include "Aosar_Version.h" /* IWYU pragma: export */
+#include "LSduR_Cfg.h"
 
 /* Public switch values expand to STD_ON or STD_OFF. */
 #include "Std_Types.h" /* IWYU pragma: export */
@@ -24,11 +25,11 @@
 #define CANIF_DISPATCH_USER_CTRL_BUS_OFF_NAME CanSM_ControllerBusOff
 
 /* Keep the host HRHs and append the transport pairs after the IF PDUs. */
-#define CANIF_CONTROLLER_ID            0u
-#define CANIF_HRH_COUNT                2u
-#define CANIF_HTH                      CANIF_HRH_COUNT
-#define CANIF_RX_PDU_COUNT             (2u + (LSDUR_TP_RX_ROUTE_COUNT))
-#define CANIF_TX_PDU_COUNT             (2u + (LSDUR_TP_TX_ROUTE_COUNT))
+#define CANIF_CONTROLLER_ID 0u
+#define CANIF_HRH_COUNT     2u
+#define CANIF_HTH           CANIF_HRH_COUNT
+#define CANIF_RX_PDU_COUNT  (2u + (LSDUR_TP_RX_ROUTE_COUNT))
+#define CANIF_TX_PDU_COUNT  ((LSDUR_TX_ROUTE_COUNT) + (LSDUR_TP_TX_ROUTE_COUNT))
 #define CANIF_TRIGGER_TRANSMIT_SUPPORT STD_OFF
 #define CAN_TRIGGER_TRANSMIT_ENABLE    STD_OFF
 #define CAN_OBJECT_PAYLOAD_LENGTH      64u

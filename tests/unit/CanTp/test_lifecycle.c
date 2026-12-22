@@ -295,6 +295,13 @@ static void test_rejection(void)
     TEST_ASSERT_EQUAL_PTR(&mixed, CanTp_Runtime.Config);
 #endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
     CanTp_ConfigType bad = mixed;
+    /* Combined N_Br and N_Ar plus two scheduling delays reach exactly
+     * 90% of the peer budget. Rejection must preserve the live deadline. */
+    bad.JitterUs = 2500u;
+    CanTp_Init(&bad);
+    TEST_ASSERT_EQUAL_PTR(&mixed, CanTp_Runtime.Config);
+    TEST_ASSERT_EQUAL_UINT32(1001u, first->Tx.RemainingUs);
+    bad = mixed;
     bad.ChannelCount = 1u;
     CanTp_Init(&bad);
     TEST_ASSERT_EQUAL_PTR(&mixed, CanTp_Runtime.Config);

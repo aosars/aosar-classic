@@ -384,8 +384,14 @@ DIRECT 或 MIXED 启用重复发送时拒绝更新位（CONSTR_00310）。
 按通道预留待发 OVFLW 位置。按句柄释放前的最大突发量配置，通道间不再借用空位。
 核对静态内存用量并确保每条回复能在 N_Br 内提交。提交后单独监控 N_Ar。
 
-原生构建在 ECU 提供 `src/CanTp_Cfg.c` 时校验只读
+当 ECU 提供 `src/CanTp_Cfg.c` 时，交叉构建也会校验
 [`CanTp_Config`](../bsw/communication/CanTp/config/CanTp_Config.h)。
+CMake 使用 Ninja 和主机 C 编译器构建检查器，沿用同一 ECU 目录、构建类型和 DET 开关。
+表值应由 ECU 源文件确定。主机检查不继承目标专用参数和编译器宏。
+交叉构建不套用主机适配器的单控制器和 HTH 编号限制。无 CanTp 表时，
+LSduR 的收发 TP 帧计数在预处理和 C 编译阶段都必须为零。
+`CanTp_Init` 在改变状态前复核编入的容量和计时参数。
+
 用 `CANTP_TABLE(array)` 绑定完整的帧表和 N-SDU 数组，按数组推导行数，空表省略。
 在 `CanTp_Cfg.h` 中独立设置 `CANTP_CHANGE_PARAMETER_API` 和
 `CANTP_READ_PARAMETER_API`（均默认 `STD_ON`）。即使没有配置表，

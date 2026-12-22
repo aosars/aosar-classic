@@ -312,11 +312,33 @@ static inline boolean CanTp_ValidBinding(const CanTp_ConnectionType *link,
 }
 
 /**
+ * @brief Round both local timers up to ticks and allow jitter on each.
+ * @param[in] cfg ECU tables borrowed for this check with nonzero PeriodUs.
+ * @param[in] firstUs Local N_Br or N_Cs duration in microseconds.
+ * @param[in] secondUs Local N_Ar or N_As duration in microseconds.
+ * @param[in] peerUs Peer N_Bs or N_Cr timeout in microseconds.
+ * @retval TRUE Worst case stays strictly below 90% of the peer timeout.
+ * @retval FALSE Worst case reaches or exceeds 90% of the peer timeout.
+ * @see ECUC_CanTp_00245, ISO 15765-2:2024 Table 22
+ */
+static inline boolean CanTp_WithinBudget(const CanTp_ConfigType *cfg,
+                                         uint32 firstUs, uint32 secondUs,
+                                         uint32 peerUs)
+{
+    const uint64 tickUs = cfg->PeriodUs;
+    const uint64 first = ((uint64)firstUs + tickUs - 1u) / tickUs;
+    const uint64 second = ((uint64)secondUs + tickUs - 1u) / tickUs;
+    const uint64 worstUs =
+        ((first + second) * tickUs) + (2u * (uint64)cfg->JitterUs);
+    return (worstUs * 10u) < ((uint64)peerUs * 9u);
+}
+
+/**
  * @brief Check the scheduling domain before publishing or projecting it.
  * @param[in] cfg ECU tables borrowed for this check. Null is rejected.
  * @pre Nonempty tables use CANTP_TABLE with complete arrays.
  * @retval TRUE Each configured channel owns at least one valid binding.
- * @retval FALSE Missing tables, invalid period, capacity or channel map.
+ * @retval FALSE Missing tables, invalid timing, capacity or channel map.
  * @see SWS_CanTp_00121, SWS_CanTp_00289, ECUC_CanTp_00240
  */
 static inline boolean CanTp_ValidateChannels(const CanTp_ConfigType *cfg)
@@ -339,15 +361,36 @@ static inline boolean CanTp_ValidateChannels(const CanTp_ConfigType *cfg)
      * of both the dense channel range and the array indices. */
     boolean used[CANTP_CHANNEL_CAPACITY] = { [0] = FALSE };
     for (uint32 i = 0u; i < cfg->Rx.Count; ++i) {
-        const CanTp_ConnectionType *link = &cfg->Rx.Items[i].Link;
-        if (!CanTp_ValidBinding(link, cfg, TRUE)) {
+        const CanTp_RxNSduType *sdu = &cfg->Rx.Items[i];
+        const CanTp_ConnectionType *link = &sdu->Link;
+        if (!CanTp_ValidBinding(link, cfg, TRUE) ||
+            !CanTp_ValidSTmin(sdu, sdu->STmin)) {
+            return FALSE;
+        }
+        /* CanTpNbr includes N_Ar. Check before subtracting.
+         * @see ECUC_CanTp_00245, ECUC_CanTp_00277, ECUC_CanTp_00279 */
+        if ((link->FcSlot != 0u) &&
+            ((sdu->NarUs == 0u) || (sdu->NbrUs <= sdu->NarUs) ||
+             (sdu->NcrUs == 0u) ||
+             !CanTp_WithinBudget(cfg, sdu->NbrUs - sdu->NarUs, sdu->NarUs,
+                                 sdu->PeerNbsUs))) {
             return FALSE;
         }
         used[link->Channel] = TRUE;
     }
     for (uint32 i = 0u; i < cfg->Tx.Count; ++i) {
-        const CanTp_ConnectionType *link = &cfg->Tx.Items[i].Link;
-        if (!CanTp_ValidBinding(link, cfg, FALSE)) {
+        const CanTp_TxNSduType *sdu = &cfg->Tx.Items[i];
+        const CanTp_ConnectionType *link = &sdu->Link;
+        /* Even SF waits for CopyTxData and frame confirmation.
+         * @see SWS_CanTp_00167, SWS_CanTp_00086 */
+        if (!CanTp_ValidBinding(link, cfg, FALSE) || (sdu->NasUs == 0u) ||
+            (sdu->NcsUs == 0u)) {
+            return FALSE;
+        }
+        if ((link->FcSlot != 0u) &&
+            ((sdu->NbsUs == 0u) ||
+             !CanTp_WithinBudget(cfg, sdu->NcsUs, sdu->NasUs,
+                                 sdu->PeerNcrUs))) {
             return FALSE;
         }
         used[link->Channel] = TRUE;

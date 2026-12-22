@@ -202,10 +202,25 @@ foreach(profile IN ITEMS layout specific_layout)
 endforeach()
 target_compile_definitions(test_cantp_specific_layout PRIVATE TEST_SPECIFIC)
 
+# Exercise the cross build path with the supported x86-64 platform ABI.
+if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux" AND NOT AOSAR_CANTP_DEV_ERROR_DETECT)
+    add_test(NAME cantp_cross_config
+        COMMAND "${CMAKE_COMMAND}" -Droot=${PROJECT_SOURCE_DIR}
+            -Dcompiler=${CMAKE_C_COMPILER}
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cross.cmake"
+    )
+endif()
+
 # Compile the module without the native checker. On these hosts ~0u
 # has 32 bits in C and more in #if. Vary each side independently.
 function(check_cantp_setting target key c_value pp_value)
     set(probe cantp_check_${key}_${c_value}_${pp_value})
+    if(target STREQUAL "aosar_host_config")
+        set(probe ${probe}_no_tables)
+        set(source "${PROJECT_SOURCE_DIR}/config/check_metadata.c")
+    else()
+        set(source "${stack}/CanTp/src/CanTp.c")
+    endif()
     set(paths "$<TARGET_PROPERTY:${target},INCLUDE_DIRECTORIES>")
     set(defs "$<TARGET_PROPERTY:${target},COMPILE_DEFINITIONS>")
     set(others "$<FILTER:${defs},EXCLUDE,^${key}=>")
@@ -213,7 +228,7 @@ function(check_cantp_setting target key c_value pp_value)
     add_test(NAME ${probe}
         COMMAND "${CMAKE_C_COMPILER}" ${syntax}
             "-I$<JOIN:${paths},;-I>" "-D$<JOIN:${others},;-D>"
-            "-D${key}=${value}" "${stack}/CanTp/src/CanTp.c"
+            "-D${key}=${value}" "${source}"
         COMMAND_EXPAND_LISTS
     )
     if(NOT c_value EQUAL pp_value)
@@ -232,10 +247,19 @@ endforeach()
 # A physical data connection can require a reverse frame even when the
 # upper layer has no SDUs in that direction. Link both frame callbacks.
 foreach(direction IN ITEMS RX TX)
+    # Without transport tables neither the preprocessor nor C may see
+    # an LSduR frame route, even when CanTp.c omits the frame callbacks.
+    set(key LSDUR_TP_${direction}_ROUTE_COUNT)
+    check_cantp_setting(aosar_host_config ${key} 0 0)
+    check_cantp_setting(aosar_host_config ${key} 1 0)
+    check_cantp_setting(aosar_host_config ${key} 0 1)
+    check_cantp_setting(aosar_host_config ${key} 0 -1)
+
     string(TOLOWER "${direction}" name)
     set(target test_cantp_${name}_only)
     add_executable(${target} ../../unit/CanTp/test_endpoints.c ${cantp_sources})
     aosar_configure_c11(${target})
+    target_include_directories(${target} PRIVATE "${stack}/CanTp/src")
     target_compile_definitions(${target} PRIVATE
         AOSAR_CANTP_TABLES PDUR_TP_${direction}_ROUTE_COUNT=1u
         LSDUR_TP_RX_ROUTE_COUNT=1u LSDUR_TP_TX_ROUTE_COUNT=1u

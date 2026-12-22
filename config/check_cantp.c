@@ -37,19 +37,6 @@ static boolean valid_frames(const CanTp_FrameType *frames, uint32 count,
     return TRUE;
 }
 
-/* Include up to one scheduling delay per timer. Widen before rounding,
- * addition and multiplication. The bound is strict, even at equality. */
-static boolean within_budget(const CanTp_ConfigType *cfg, uint32 firstUs,
-                             uint32 secondUs, uint32 peerUs)
-{
-    const uint64 tick = cfg->PeriodUs;
-    const uint64 first = ((uint64)firstUs + tick - 1u) / tick;
-    const uint64 second = ((uint64)secondUs + tick - 1u) / tick;
-    const uint64 worst =
-        ((first + second) * tick) + (2u * (uint64)cfg->JitterUs);
-    return (worst * 10u) < ((uint64)peerUs * 9u);
-}
-
 /* PF is a host profile constraint, independent of priority and FDF.
  * For a static ID the data frame supplies any omitted octets. When
  * checking FC, data points to that frame even if the tables alias.
@@ -214,21 +201,9 @@ boolean Aosar_CheckCanTp(const CanTp_ConfigType *cfg, Aosar_TpBindingType *rx,
         tx[i] = spare;
     }
     for (uint32 i = 0u; i < cfg->Rx.Count; ++i) {
-        const CanTp_RxNSduType *sdu = &cfg->Rx.Items[i];
-        const CanTp_ConnectionType *link = &sdu->Link;
-        if (!bind_sdu(cfg, link, TRUE, rx, rxSize) ||
-            !CanTp_ValidSTmin(sdu, sdu->STmin)) {
+        const CanTp_ConnectionType *link = &cfg->Rx.Items[i].Link;
+        if (!bind_sdu(cfg, link, TRUE, rx, rxSize)) {
             return FALSE;
-        }
-        /* CanTpNbr includes N_Ar. Subtract only after checking the budget.
-         * @see ECUC_CanTp_00245, ECUC_CanTp_00252 */
-        if (link->FcSlot != 0u) {
-            if ((sdu->NarUs == 0u) || (sdu->NbrUs <= sdu->NarUs) ||
-                (sdu->NcrUs == 0u) ||
-                !within_budget(cfg, sdu->NbrUs - sdu->NarUs, sdu->NarUs,
-                               sdu->PeerNbsUs)) {
-                return FALSE;
-            }
         }
         for (uint32 j = 0u; j < i; ++j) {
             if (!distinct_inputs(cfg, link, FALSE, &cfg->Rx.Items[j].Link,
@@ -238,22 +213,12 @@ boolean Aosar_CheckCanTp(const CanTp_ConfigType *cfg, Aosar_TpBindingType *rx,
         }
     }
     for (uint32 i = 0u; i < cfg->Tx.Count; ++i) {
-        const CanTp_TxNSduType *sdu = &cfg->Tx.Items[i];
-        const CanTp_ConnectionType *link = &sdu->Link;
-        /* Even a single frame waits for CopyTxData before submission.
-         * @see SWS_CanTp_00167, SWS_CanTp_00086 */
-        if ((sdu->NasUs == 0u) || (sdu->NcsUs == 0u)) {
-            return FALSE;
-        }
+        const CanTp_ConnectionType *link = &cfg->Tx.Items[i].Link;
         if (!bind_sdu(cfg, link, FALSE, tx, txSize)) {
             return FALSE;
         }
         if (link->FcSlot == 0u) {
             continue;
-        }
-        if ((sdu->NbsUs == 0u) ||
-            !within_budget(cfg, sdu->NcsUs, sdu->NasUs, sdu->PeerNcrUs)) {
-            return FALSE;
         }
         for (uint32 j = 0u; j < i; ++j) {
             const CanTp_ConnectionType *other = &cfg->Tx.Items[j].Link;

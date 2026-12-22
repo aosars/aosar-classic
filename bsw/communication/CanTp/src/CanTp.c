@@ -191,24 +191,24 @@ static void CanTp_ResetChannels(void)
 
 void CanTp_Init(const CanTp_ConfigType *CfgPtr)
 {
-    /* The ECU checker owns wire and peer validation. Check scheduling
-     * bounds before releasing any live configuration.
+    /* The ECU checker owns wire and peer validation. Check the compiled
+     * directions before walking the tables or releasing a live session.
+     * Reverse FC uses a frame slot, not an opposite PduR N-SDU.
      * @see SWS_CanTp_00111, SWS_CanTp_00170, SWS_CanTp_00293 */
-#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
-    boolean valid = (CfgPtr != NULL_PTR) &&
-                    (CfgPtr->Rx.Count <= CANTP_PARAMETER_CAPACITY) &&
-                    CanTp_ValidateChannels(CfgPtr);
-#else
-    boolean valid = CanTp_ValidateChannels(CfgPtr);
-#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
 #if defined(AOSAR_CANTP_TABLES)
-    if (valid) {
-        valid = (CfgPtr->RxFrames.Count == (LSDUR_TP_RX_ROUTE_COUNT)) &&
-                (CfgPtr->TxFrames.Count == (LSDUR_TP_TX_ROUTE_COUNT));
-#if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
-        valid = valid && (CfgPtr->Tx.Count <= (PDUR_TP_TX_ROUTE_COUNT));
-#endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
-    }
+    const boolean valid =
+        (CfgPtr != NULL_PTR) &&
+        (CfgPtr->Rx.Count <= (PDUR_TP_RX_ROUTE_COUNT)) &&
+        (CfgPtr->Tx.Count <= (PDUR_TP_TX_ROUTE_COUNT)) &&
+        (CfgPtr->RxFrames.Count == (LSDUR_TP_RX_ROUTE_COUNT)) &&
+        (CfgPtr->TxFrames.Count == (LSDUR_TP_TX_ROUTE_COUNT)) &&
+        CanTp_ValidateChannels(CfgPtr);
+#elif (CANTP_CHANGE_PARAMETER_API) == STD_ON
+    const boolean valid = (CfgPtr != NULL_PTR) &&
+                          (CfgPtr->Rx.Count <= CANTP_PARAMETER_CAPACITY) &&
+                          CanTp_ValidateChannels(CfgPtr);
+#else
+    const boolean valid = CanTp_ValidateChannels(CfgPtr);
 #endif /* AOSAR_CANTP_TABLES */
     if (valid) {
         CanTp_ResetChannels();

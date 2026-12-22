@@ -18,6 +18,9 @@
 #include "Std_Types.h"
 #if (CANTP_DEV_ERROR_DETECT) == STD_ON
 #include "cantp_service.h"
+#include <string.h>
+#else
+#include "CanTp_Internal.h"
 #endif /* (CANTP_DEV_ERROR_DETECT) == STD_ON */
 #include "host_det.h"
 #include "unity.h"
@@ -243,6 +246,38 @@ void tearDown(void)
     TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
 }
 
+/* Keep both frame routes intact. Only the extra upper direction or the
+ * active direction's timer is invalid. Rejection must precede reinit. */
+static void init_invalid(boolean extra_direction)
+{
+    CanTp_ConfigType bad = CanTp_Config;
+#if (PDUR_TP_RX_ROUTE_COUNT) > 0
+    const CanTp_TxNSduType extra[1] = {
+        { .Link = { .Length = 1u }, .NasUs = 1000u, .NcsUs = 1000u }
+    };
+    CanTp_RxNSduType timed[1] = { rx[0] };
+    if (extra_direction) {
+        bad.Tx = (CanTp_TxTableType)CANTP_TABLE(extra);
+    } else {
+        timed[0].NbrUs = timed[0].NarUs;
+        bad.Rx = (CanTp_RxTableType)CANTP_TABLE(timed);
+    }
+#else
+    const CanTp_RxNSduType extra[1] = { { .Link = { .Length = 1u } } };
+    CanTp_TxNSduType timed[1] = { tx[0] };
+    if (extra_direction) {
+        bad.Rx = (CanTp_RxTableType)CANTP_TABLE(extra);
+    } else {
+        timed[0].NcsUs = 0u;
+        bad.Tx = (CanTp_TxTableType)CANTP_TABLE(timed);
+    }
+#endif /* (PDUR_TP_RX_ROUTE_COUNT) > 0 */
+    CanTp_Init(&bad);
+#if (CANTP_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_PTR(&CanTp_Config, CanTp_Runtime.Config);
+#endif /* (CANTP_DEV_ERROR_DETECT) == STD_OFF */
+}
+
 static void test_reverse_frame(void)
 {
 #if (PDUR_TP_TX_ROUTE_COUNT) > 0
@@ -250,6 +285,8 @@ static void test_reverse_frame(void)
     TEST_ASSERT_EQUAL(E_OK, CanTp_Transmit(0u, &request));
 #endif /* (PDUR_TP_TX_ROUTE_COUNT) > 0 */
 #if (CANTP_DEV_ERROR_DETECT) == STD_OFF
+    init_invalid(TRUE);
+    init_invalid(FALSE);
     /* Frame zero remains usable for FC even when N-SDU zero is absent
      * in the opposite direction. A live Tx must still complete below. */
 #if (PDUR_TP_RX_ROUTE_COUNT) > 0
@@ -431,7 +468,13 @@ int main(int argc, char **argv)
         Det_Init(&config);
         Det_Start();
         CanTp_Init(&CanTp_Config);
-        cantp_probe_service(argv[1], 0u, 0u);
+        if (strcmp(argv[1], "direction") == 0) {
+            init_invalid(TRUE);
+        } else if (strcmp(argv[1], "timing") == 0) {
+            init_invalid(FALSE);
+        } else {
+            cantp_probe_service(argv[1], 0u, 0u);
+        }
         return 1;
     }
 #else

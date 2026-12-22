@@ -9,7 +9,19 @@
 #include "CanIf_Cfg.h"
 #include "Com_Cfg.h"
 #include "LSduR_Cfg.h"
+#include "LSduR_CanTp.h"
 #include "PduR_Cfg.h"
+
+/* Frame routes also carry reverse FC on a one-way connection.
+ * @see SWS_CanTp_00147 */
+#if !defined(AOSAR_CANTP_TABLES)
+#if ((LSDUR_TP_RX_ROUTE_COUNT) != 0) || ((LSDUR_TP_TX_ROUTE_COUNT) != 0)
+#error "Transport frame routes require CanTp configuration"
+#endif /* Nonzero transport frame count */
+_Static_assert(((LSDUR_TP_RX_ROUTE_COUNT) == 0) &&
+                   ((LSDUR_TP_TX_ROUTE_COUNT) == 0),
+               "Transport frame routes require CanTp configuration");
+#endif /* !defined(AOSAR_CANTP_TABLES) */
 
 /* Both ends of a NORMAL path agree on no items or one CAN_ID_32.
  * Buffered TP uses its own SDU address binding.

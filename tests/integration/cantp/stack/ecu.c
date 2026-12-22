@@ -17,6 +17,7 @@
 #include "Com_GroupConfig.h"
 #include "Com_RxConfig.h"
 #include "Com_TxConfig.h"
+#include "LSduR_Cfg.h"
 #include "LSduR_RxConfig.h"
 #include "LSduR_TxConfig.h"
 #include "PduR_RxConfig.h"
@@ -24,13 +25,14 @@
 #include "Platform_Types.h"
 #include "Std_Types.h"
 
-/* The host reserves the first two handles for IF traffic. */
+/* The receive-only ECU still needs all five reverse FC transmissions. */
 const PduIdType PduR_RxDestinations[2] = { 0u, 1u };
 const uint32 PduR_RxDestinationCount = 2u;
-const PduIdType PduR_TxDestinations[2] = { 0u, 1u };
-const PduIdType PduR_TxConfirmations[2] = { 0u, 1u };
 const PduIdType LSduR_RxDestinations[2] = { 0u, 1u };
 const uint32 LSduR_RxDestinationCount = 2u;
+#if (COM_TX_IPDU_COUNT) > 0u
+const PduIdType PduR_TxDestinations[2] = { 0u, 1u };
+const PduIdType PduR_TxConfirmations[2] = { 0u, 1u };
 const PduIdType LSduR_TxDestinations[2] = { 0u, 1u };
 const PduIdType LSduR_TxConfirmations[2] = { 0u, 1u };
 
@@ -41,13 +43,16 @@ const PduR_TpTxRouteType PduR_TpTxRoutes[5] = { { 0u, TRUE, FALSE },
                                                 { 4u, TRUE, TRUE } };
 const PduIdType PduR_TpTxConfirmations[5] = { CLASSIC, FD, FIXED, NORMAL_FIXED,
                                               MIXED };
+const PduIdType LSduR_TpTxDestinations[5] = { 2u, 3u, 4u, 5u, 6u };
+#else
+const PduIdType LSduR_TpTxDestinations[5] = { 0u, 1u, 2u, 3u, 4u };
+#endif /* (COM_TX_IPDU_COUNT) > 0u */
 const PduR_TpRxRouteType PduR_TpRxRoutes[5] = { { CLASSIC, FALSE },
                                                 { FD, FALSE },
                                                 { FIXED, FALSE },
                                                 { NORMAL_FIXED, TRUE },
                                                 { MIXED, TRUE } };
 const PduIdType LSduR_TpRxDestinations[5] = { 0u, 1u, 2u, 3u, 4u };
-const PduIdType LSduR_TpTxDestinations[5] = { 2u, 3u, 4u, 5u, 6u };
 const PduIdType LSduR_TpTxConfirmations[5] = { 0u, 1u, 2u, 3u, 4u };
 
 /* ADR-07..09. The alternate ECU uses the two metadata-free Com
@@ -106,9 +111,11 @@ const CanIf_RxPduConfigType CanIf_RxPdus[7] = {
       .UseCanId32 = TRUE },
 };
 const uint32 CanIf_RxPduCount = 7u;
-const CanIf_TxPduConfigType CanIf_TxPdus[7] = {
+const CanIf_TxPduConfigType CanIf_TxPdus[CANIF_TX_PDU_COUNT] = {
+#if (LSDUR_TX_ROUTE_COUNT) > 0u
     { .CanId = 1u, .Hth = CANIF_HTH, .Length = 1u, .ConfirmationId = 0u },
     { .CanId = 2u, .Hth = CANIF_HTH, .Length = 1u, .ConfirmationId = 1u },
+#endif /* (LSDUR_TX_ROUTE_COUNT) > 0u */
     { .CanId = CLASSIC_ID,
       .Hth = CANIF_HTH,
       .Length = 8u,
@@ -116,7 +123,7 @@ const CanIf_TxPduConfigType CanIf_TxPdus[7] = {
       .UseCanId32 = TRUE,
       .CanIdMask = 0xFFFF0000u,
 #endif /* TEST_SPECIFIC */
-      .ConfirmationId = 2u },
+      .ConfirmationId = LSDUR_TX_ROUTE_COUNT },
     { .CanId = FD_ID,
       .Hth = CANIF_HTH,
       .Length = 64u,
@@ -124,18 +131,21 @@ const CanIf_TxPduConfigType CanIf_TxPdus[7] = {
       .UseCanId32 = TRUE,
       .CanIdMask = 0xFFFF0000u,
 #endif /* TEST_SPECIFIC */
-      .ConfirmationId = 3u },
-    { .CanId = 0x323u, .Hth = CANIF_HTH, .Length = 8u, .ConfirmationId = 4u },
+      .ConfirmationId = (LSDUR_TX_ROUTE_COUNT) + 1u },
+    { .CanId = 0x323u,
+      .Hth = CANIF_HTH,
+      .Length = 8u,
+      .ConfirmationId = (LSDUR_TX_ROUTE_COUNT) + 2u },
     { .CanId = NORMAL_ID,
       .Hth = CANIF_HTH,
       .Length = NORMAL_DL,
-      .ConfirmationId = 5u,
+      .ConfirmationId = (LSDUR_TX_ROUTE_COUNT) + 3u,
       .UseCanId32 = TRUE,
       .CanIdMask = 0xFFFF0000u },
     { .CanId = MIXED_ID,
       .Hth = CANIF_HTH,
       .Length = MIXED_DL,
-      .ConfirmationId = 6u,
+      .ConfirmationId = (LSDUR_TX_ROUTE_COUNT) + 4u,
       .UseCanId32 = TRUE,
       .CanIdMask = 0xFFFF0000u },
 };
@@ -235,6 +245,7 @@ static const CanTp_RxNSduType rx[5] = {
       .Bs = 2u,
       .STmin = 1u },
 };
+#if (COM_TX_IPDU_COUNT) > 0u
 static const CanTp_TxNSduType tx[5] = {
     { .Link = { .Id = 0u,
                 .CallbackId = 0u,
@@ -311,6 +322,7 @@ static const CanTp_TxNSduType tx[5] = {
       .NbsUs = 10000u,
       .PeerNcrUs = 7000u },
 };
+#endif /* (COM_TX_IPDU_COUNT) > 0u */
 const CanTp_ConfigType CanTp_Config = { .ChannelCount = 2u,
                                         .PeriodUs = 1000u,
                                         .PaddingByte = 0xA5u,
@@ -319,15 +331,23 @@ const CanTp_ConfigType CanTp_Config = { .ChannelCount = 2u,
                                         .DynId = TRUE,
                                         .RxFrames = CANTP_TABLE(frames),
                                         .TxFrames = CANTP_TABLE(frames),
-                                        .Rx = CANTP_TABLE(rx),
-                                        .Tx = CANTP_TABLE(tx) };
+#if (COM_TX_IPDU_COUNT) > 0u
+                                        .Tx = CANTP_TABLE(tx),
+#endif /* (COM_TX_IPDU_COUNT) > 0u */
+                                        .Rx = CANTP_TABLE(rx) };
 
+#if (COM_TX_IPDU_COUNT) > 0u
 const Com_IpduGroupConfigType Com_IpduGroups[2] = { { COM_GROUP_RX, 0u, 5u },
                                                     { COM_GROUP_TX, 5u, 5u } };
 const PduIdType Com_IpduGroupMembers[10] = { CLASSIC,      FD,    FIXED,
                                              NORMAL_FIXED, MIXED, CLASSIC,
                                              FD,           FIXED, NORMAL_FIXED,
                                              MIXED };
+#else
+const Com_IpduGroupConfigType Com_IpduGroups[1] = { { COM_GROUP_RX, 0u, 5u } };
+const PduIdType Com_IpduGroupMembers[5] = { CLASSIC, FD, FIXED, NORMAL_FIXED,
+                                            MIXED };
+#endif /* (COM_TX_IPDU_COUNT) > 0u */
 static const Com_MetaDataValueType initial = { { 1u, 0u, 2u, 0u, 3u } };
 static const Com_MetaDataConfigType normal = {
     0u, &initial, { COM_SOURCE_ADDRESS_16, COM_TARGET_ADDRESS_16, COM_NO_ITEM }
@@ -387,6 +407,7 @@ const Com_RxPolicyType Com_RxPolicies[9] = {
                   .Handle = RX_TAIL }
 };
 
+#if (COM_TX_IPDU_COUNT) > 0u
 static const Com_TxModeConfigType silent = { .Mode = COM_NONE };
 static const Com_TxTimeoutNotificationType timeout = { 0u, TX_FLAG };
 /* Serial application counter, reset in setUp before starting Com. */
@@ -456,3 +477,4 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[9] = {
       .TimeoutNotification = &timeout },
     { .Layout = { 64u, 0u, COM_OPAQUE, COM_UINT8_DYN, 0u, &tail } },
 };
+#endif /* (COM_TX_IPDU_COUNT) > 0u */
