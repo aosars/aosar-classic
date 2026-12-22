@@ -25,7 +25,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Com | 360 | 58 | 45 | 310 | 24 | 0 | 23 | 0 | 3 |
 | PduR | 85 | 16 | 11 | 50 | 2 | 0 | 30 | 0 | 3 |
-| CanTp | 257 | 10 | 10 | 175 | 75 | 1 | 4 | 0 | 2 |
+| CanTp | 257 | 10 | 10 | 176 | 74 | 1 | 4 | 0 | 2 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
 | CanIf | 157 | 72 | 16 | 81 | 13 | 0 | 57 | 1 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
@@ -35,7 +35,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 90 | 0 | 0 | 54 | 24 | 0 | 10 | 2 | 0 |
-| Total | 1235 | 232 | 138 | 818 | 199 | 1 | 188 | 11 | 18 |
+| Total | 1235 | 232 | 138 | 819 | 198 | 1 | 188 | 11 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -256,11 +256,18 @@ sessions, C15 update bits (00062, 00577) and I18 inline SF confirmation (00072).
 for capabilities, address containers, limits and PF in
 [test_config](../tests/unit/CanTp/test_config.c). ADR-16 checks shared keys
 and [CanIf selection](../tests/integration/cantp/test_frames.c).
-For 00330–00336 the Com loopback covers generic Normal Fixed on
-Classical CAN and Mixed 29 on CAN FD. The frame tests reuse the CD
-functional ID for physical transfers, so they do not establish PF
-consistency on the wire. Specific dynamic ID handling, live shared
-routing and item order checks remain open.
+ADR-07–09 cover specific dynamic IDs (ECUC 00302). The
+[Com loopback](../tests/integration/cantp/stack/test_stack.c) checks both
+formats on both buses, including wrong peers and reverse FC.
+`cantp_specific_layout` checks Mixed 29 on Classical CAN and Normal Fixed
+on CAN FD alongside generic routes. The
+[controlled peer](../tests/integration/cantp/test_pending.c)
+checks queued Tx and reverse OVFLW for this pair. The original pairing
+also checks deadlines and a shared Normal Fixed handle.
+ADR-13–16 and ADR-19 have partial evidence. Generic loopback (00330–00336)
+covers Normal Fixed on Classical CAN and Mixed 29 on CAN FD. The CD timing
+fixture does not prove physical PF. Generic item order and full dual-bus
+coverage remain open.
 
 [PTX-01–18](cantp-pending-tx.md#acceptance-contract) cover T01 and T03
 with both values of ECUC_CanTp_00330. With queueing off, `test_retry`

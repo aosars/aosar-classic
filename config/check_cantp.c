@@ -176,8 +176,7 @@ static boolean bind_sdu(const CanTp_ConfigType *cfg,
         const uint32 index = link->FcSlot - 1u;
         const CanTp_FrameType *fc =
             receive ? &cfg->TxFrames.Items[index] : &cfg->RxFrames.Items[index];
-        if (link->Functional || (data->CanId32 != fc->CanId32) ||
-            !valid_address(link, fc, data) ||
+        if (link->Functional || !valid_address(link, fc, data) ||
             ((data->CanId & AOSAR_CAN_FD_FLAG) !=
              (fc->CanId & AOSAR_CAN_FD_FLAG))) {
             return FALSE;

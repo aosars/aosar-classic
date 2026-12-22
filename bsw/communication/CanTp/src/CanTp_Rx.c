@@ -40,9 +40,10 @@ _Static_assert((LSDUR_TP_RX_ROUTE_COUNT) > 0, "Missing transport Rx frames");
 #if (PDUR_TP_RX_ROUTE_COUNT) > 0
 /* Match the configured address before interpreting PCI. Generic
  * connections deliver the address with StartOfReception only.
- * @see SWS_CanTp_00330, SWS_CanTp_00331 */
+ * @see ECUC_CanTp_00302, SWS_CanTp_00330, SWS_CanTp_00331 */
 static boolean CanTp_Match(const CanTp_ConnectionType *link,
-                           const PduInfoType *pdu, uint8 *items)
+                           const PduInfoType *pdu, Can_IdType address,
+                           uint8 *items)
 {
     const uint8 first = pdu->SduDataPtr[0];
     if (!link->Generic) {
@@ -60,9 +61,8 @@ static boolean CanTp_Match(const CanTp_ConnectionType *link,
         if (pdu->MetaDataPtr == NULL_PTR) {
             return FALSE;
         }
-        const Can_IdType id = CanTp_ReadItem(pdu->MetaDataPtr, 4u);
-        CanTp_WriteItem(items, 2u, id & 0xFFu);
-        CanTp_WriteItem(&items[2], 2u, (id >> 8u) & 0xFFu);
+        CanTp_WriteItem(items, 2u, address & 0xFFu);
+        CanTp_WriteItem(&items[2], 2u, address >> 8u);
         if (link->Format == CANTP_MIXED29BIT) {
             items[4] = first;
         }
@@ -185,9 +185,8 @@ static void CanTp_SubmitFlow(const CanTp_FlowType *flow, uint8 service)
     uint8 item[4];
     PduInfoType pdu = { .SduDataPtr = bytes, .SduLength = size };
     if (frame->CanId32) {
-        const Can_IdType id = (frame->CanId & 0xFFFF0000u) |
-                              ((flow->Address & 0xFFu) << 8u) |
-                              ((flow->Address >> 8u) & 0xFFu);
+        const Can_IdType id =
+            (frame->CanId & 0xFFFF0000u) | CanTp_ReversePair(flow->Address);
         CanTp_WriteItem(item, 4u, id);
         pdu.MetaDataPtr = item;
     }
@@ -539,22 +538,11 @@ static void CanTp_Offer(CanTp_ChannelType *channel, PduInfoType *data,
     }
 }
 
-/* Only the source and target octets of CAN_ID_32 identify the peer.
- * RxIndication has checked the required metadata before dispatch.
- * @see SWS_CanTp_00331, SWS_CanTp_00333 */
-static Can_IdType CanTp_RxAddress(const CanTp_ConnectionType *link,
-                                  const PduInfoType *pdu)
-{
-    return CanTp_Runtime.Config->RxFrames.Items[link->DataFrame].CanId32
-               ? (CanTp_ReadItem(pdu->MetaDataPtr, 4u) & 0xFFFFu)
-               : 0u;
-}
-
 /* Restart only the same fixed N_AI. Matching frame metadata permits
  * event reporting but never replacement. Mixed also matches N_AE.
  * @see SWS_CanTp_00124, SWS_CanTp_00337, SWS_CanTp_00166, SWS_CanTp_00093 */
 static void CanTp_StartRx(uint32 index, const PduInfoType *pdu, uint8 *items,
-                          uint32 offset)
+                          uint32 offset, Can_IdType address)
 {
     const CanTp_RxNSduType *sdu = &CanTp_Runtime.Config->Rx.Items[index];
     const CanTp_ConnectionType *link = &sdu->Link;
@@ -591,7 +579,6 @@ static void CanTp_StartRx(uint32 index, const PduInfoType *pdu, uint8 *items,
         return;
     }
     const uint8 prefix = (offset != 0u) ? pdu->SduDataPtr[0] : 0u;
-    const Can_IdType address = CanTp_RxAddress(link, pdu);
     if (channel->Rx.Active) {
         const boolean same = (rx->Sdu == sdu) &&
                              (rx->Phase != CANTP_RX_DELIVER) &&
@@ -672,7 +659,8 @@ static void CanTp_StartRx(uint32 index, const PduInfoType *pdu, uint8 *items,
  * @see SWS_CanTp_00333, SWS_CanTp_00346, SWS_CanTp_00314,
  * SWS_CanTp_00269, SWS_CanTp_00271, SWS_CanTp_00312, SWS_CanTp_00166 */
 static void CanTp_Consecutive(const CanTp_RxNSduType *sdu,
-                              const PduInfoType *pdu, uint32 offset)
+                              const PduInfoType *pdu, uint32 offset,
+                              Can_IdType address)
 {
     const CanTp_ConnectionType *link = &sdu->Link;
     CanTp_ChannelType *channel = &CanTp_Runtime.Channels[link->Channel];
@@ -683,7 +671,7 @@ static void CanTp_Consecutive(const CanTp_RxNSduType *sdu,
         ((offset != 0u) && (pdu->SduDataPtr[0] != rx->Prefix))) {
         return;
     }
-    if (CanTp_RxAddress(link, pdu) != rx->Address) {
+    if (address != rx->Address) {
         return;
     }
     const uint32 sn = (uint32)pdu->SduDataPtr[offset] & 0x0Fu;
@@ -785,22 +773,31 @@ void CanTp_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
     CanTp_ReceiveFlow(RxPduId, PduInfoPtr);
 #endif /* (PDUR_TP_TX_ROUTE_COUNT) > 0 */
 #if (PDUR_TP_RX_ROUTE_COUNT) > 0
+    /* CanIf selects the frame. Only the two low octets select a peer
+     * on a shared dynamic handle. Do not infer presence from their value.
+     * @see SWS_CanTp_00330, SWS_CanTp_00333 */
+    const Can_IdType address =
+        frame->CanId32 ? (CanTp_ReadItem(PduInfoPtr->MetaDataPtr, 4u) & 0xFFFFu)
+                       : 0u;
     for (uint32 i = 0u; i < cfg->Rx.Count; ++i) {
         const CanTp_ConnectionType *link = &cfg->Rx.Items[i].Link;
         uint8 items[5];
-        if (link->DataFrame != RxPduId) {
+        if ((link->DataFrame != RxPduId) ||
+            (frame->CanId32 && !link->Generic &&
+             (address != CanTp_ConfiguredPair(link)))) {
             continue;
         }
-        if (CanTp_Match(link, PduInfoPtr, items)) {
+        if (CanTp_Match(link, PduInfoPtr, address, items)) {
             const uint32 offset = CanTp_HasPrefix(link->Format) ? 1u : 0u;
             if (size <= offset) {
                 return;
             }
             const uint8 pci = PduInfoPtr->SduDataPtr[offset];
             if (pci < 0x20u) {
-                CanTp_StartRx(i, PduInfoPtr, items, offset);
+                CanTp_StartRx(i, PduInfoPtr, items, offset, address);
             } else if (pci < 0x30u) {
-                CanTp_Consecutive(&cfg->Rx.Items[i], PduInfoPtr, offset);
+                CanTp_Consecutive(&cfg->Rx.Items[i], PduInfoPtr, offset,
+                                  address);
             } else {
                 /* FC belongs to the reverse data direction. */
             }

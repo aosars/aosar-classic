@@ -310,7 +310,6 @@ static void test_address_sources(void)
     TEST_ASSERT_FALSE(valid());
     ecu.DynId = TRUE;
     TEST_ASSERT_TRUE(valid());
-    TEST_ASSERT_FALSE(CanTp_SupportsAddressing(&ecu));
     /* A static FC with an otherwise matching ID still loses metadata. */
     incoming[1].CanId32 = FALSE;
     TEST_ASSERT_FALSE(valid());
@@ -335,7 +334,6 @@ static void test_address_sources(void)
     TEST_ASSERT_FALSE(valid());
     rx->Generic = TRUE;
     TEST_ASSERT_TRUE(valid());
-    TEST_ASSERT_TRUE(CanTp_SupportsAddressing(&ecu));
     rx->NTa.Present = FALSE;
     TEST_ASSERT_FALSE(valid());
     rx->NTa.Present = TRUE;

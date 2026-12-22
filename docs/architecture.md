@@ -87,8 +87,8 @@ storing another SDU. LSduR routes data and flow control frames between
 CanTp and CanIf. CanTp handles SF, FF, CF and FC in both directions.
 During normal operation, PduR reports one terminal result
 per accepted SDU to Com. [CanTp addressing](cantp-addressing.md)
-maps generic N-SDU items to frame fields. Dynamic CAN_ID_32 belongs
-to the CanTp–LSduR–CanIf path.
+uses configured octets for specific dynamic IDs and N-SDU items for
+generic connections. CAN_ID_32 stays on the CanTp–LSduR–CanIf path.
 The optional [CanTp queue](cantp-pending-tx.md) keeps length and address
 per pending Tx N-SDU. Com owns the frozen payload even while queued.
 CanTp can report [security events](cantp-security-events.md) directly

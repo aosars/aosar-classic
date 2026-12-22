@@ -178,7 +178,7 @@ void CanTp_Init(const CanTp_ConfigType *CfgPtr)
 #endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
     }
 #endif /* AOSAR_CANTP_TABLES */
-    if (valid && CanTp_SupportsAddressing(CfgPtr)) {
+    if (valid) {
         CanTp_ResetChannels();
         CanTp_Runtime.Config = CfgPtr;
 #if (CANTP_CHANGE_PARAMETER_API) == STD_ON

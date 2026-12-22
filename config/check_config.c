@@ -414,13 +414,6 @@ int main(void)
     if (check_rx() != EXIT_SUCCESS) {
         return EXIT_FAILURE;
     }
-#if defined(AOSAR_CANTP_TABLES)
-    /* Check the static routes and masks before the runtime support gate. */
-    if (!CanTp_SupportsAddressing(&CanTp_Config)) {
-        fputs("Specific dynamic CanTp IDs are not supported yet\n", stderr);
-        return EXIT_FAILURE;
-    }
-#endif /* AOSAR_CANTP_TABLES */
 #if (COM_TX_IPDU_COUNT) > 0u
 #if (COM_META_DATA_SUPPORT) == STD_ON
     if (!Com_ValidateTxMetaData(Com_TxIPdus)) {

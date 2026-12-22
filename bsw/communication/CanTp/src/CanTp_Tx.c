@@ -76,6 +76,13 @@ static boolean CanTp_Address(CanTp_TxRequestType *request,
         } else {
             prefix = items[0];
         }
+    } else if (frame->CanId32) {
+        /* Specific connections have no upper address items. Freeze
+         * the pair with the request, including when it waits for a slot.
+         * @see ECUC_CanTp_00302, SWS_CanTp_00335 */
+        id = (id & 0xFFFF0000u) | CanTp_ConfiguredPair(link);
+    } else {
+        /* Static frames retain the complete configured CAN ID. */
     }
     if (prefix > 255u) {
         return FALSE;
@@ -547,10 +554,8 @@ static boolean CanTp_MatchesFlow(const CanTp_TransmissionType *sender,
             return FALSE;
         }
     }
-    if (link->Generic && ((link->Format == CANTP_NORMALFIXED) ||
-                          (link->Format == CANTP_MIXED29BIT))) {
-        const Can_IdType pair =
-            ((sender->CanId & 0xFFu) << 8u) | ((sender->CanId >> 8u) & 0xFFu);
+    if (CanTp_Runtime.Config->RxFrames.Items[link->FcSlot - 1u].CanId32) {
+        const Can_IdType pair = CanTp_ReversePair(sender->CanId);
         return (pdu->MetaDataPtr != NULL_PTR) &&
                ((CanTp_ReadItem(pdu->MetaDataPtr, 4u) & 0xFFFFu) == pair);
     }

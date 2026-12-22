@@ -44,8 +44,7 @@ static inline boolean valid_tp_peers(const CanTp_ConfigType *cfg, uint32 index,
     for (uint32 i = 0u; i < cfg->Rx.Count; ++i) {
         const CanTp_ConnectionType *link = &cfg->Rx.Items[i].Link;
         if (link->DataFrame == index) {
-            const Can_IdType id =
-                base | ((uint32)link->NTa.Value << 8u) | link->NSa.Value;
+            const Can_IdType id = base | CanTp_ConfiguredPair(link);
             if (CanIf_FindRxPdu(filters, filter->Hrh, id) != filter) {
                 return FALSE;
             }
@@ -57,7 +56,7 @@ static inline boolean valid_tp_peers(const CanTp_ConfigType *cfg, uint32 index,
         const CanTp_ConnectionType *link = &cfg->Tx.Items[i].Link;
         if (link->FcSlot == (index + 1u)) {
             const Can_IdType id =
-                base | ((uint32)link->NSa.Value << 8u) | link->NTa.Value;
+                base | CanTp_ReversePair(CanTp_ConfiguredPair(link));
             if (CanIf_FindRxPdu(filters, filter->Hrh, id) != filter) {
                 return FALSE;
             }
