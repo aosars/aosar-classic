@@ -133,7 +133,8 @@ extern const CanTp_ConfigType CanTp_Config;
  * Drain lower confirmations and shut down before initializing again.
  * @post Success discards both directions on every channel. With DET off,
  * rejection preserves the previous configuration and channel state.
- * @note Synchronous, non-reentrant.
+ * @note Synchronous, non-reentrant. Initialization checks local timing
+ * and compiled capacities. The ECU checker validates peer mappings.
  * @warning With DET on, invalid configuration reports CANTP_E_INIT_FAILED.
  * A valid repeat resets the channels and reports CANTP_E_ALREADY_INITIALIZED.
  * Neither development error returns.

@@ -1,0 +1,94 @@
+# Copyright 2026 AOSAR
+# SPDX-License-Identifier: Apache-2.0
+cmake_minimum_required(VERSION 3.25)
+
+# Assemble the five-route loopback ECU from the same tables as cantp_layout.
+# Its single source already supplies the IF, Com and router definitions.
+set(ecu "${CMAKE_CURRENT_BINARY_DIR}/ecu")
+set(host "${root}/config/host")
+set(stack "${CMAKE_CURRENT_LIST_DIR}/stack")
+file(MAKE_DIRECTORY "${ecu}/src")
+file(COPY "${host}/include" DESTINATION "${ecu}")
+# The target manages two controllers. The one-controller restriction
+# belongs to the serial host adapter, not to transport validation.
+file(READ "${host}/include/CanSM_Cfg.h" sm)
+string(REPLACE "CANSM_CONTROLLER_COUNT 1u" "CANSM_CONTROLLER_COUNT 2u"
+    sm "${sm}")
+string(REPLACE "CANSM_SINGLE_CONTROLLER STD_ON"
+    "CANSM_SINGLE_CONTROLLER STD_OFF" sm "${sm}")
+file(WRITE "${ecu}/include/CanSM_Cfg.h" "${sm}")
+file(READ "${host}/src/CanSM_Cfg.c" networks)
+string(REPLACE "{ CANIF_CONTROLLER_ID }" "{ CANIF_CONTROLLER_ID, 1u }"
+    networks "${networks}")
+string(REPLACE ".ControllerCount = 1u" ".ControllerCount = 2u"
+    networks "${networks}")
+file(WRITE "${ecu}/src/CanSM_Cfg.c" "${networks}")
+file(COPY "${stack}/stack.h" DESTINATION "${ecu}/include")
+foreach(module IN ITEMS Com CanIf PduR LSduR)
+    file(WRITE "${ecu}/src/${module}_Cfg.c" "#include \"Std_Types.h\"\n")
+endforeach()
+file(WRITE "${ecu}/include/Com_Cfg.h"
+    "#define COM_TX_PARTITION 0u\n#include \"${stack}/Com_Cfg.h\"\n")
+# A fresh checkout can give the host and fixture headers the same timestamp.
+configure_file("${CMAKE_CURRENT_LIST_DIR}/CanIf_Cfg.h"
+    "${ecu}/include/CanIf_Cfg.h" COPYONLY)
+file(WRITE "${ecu}/include/CanTp_Cfg.h"
+    "#define CANTP_RX_NSDU_COUNT 5u\n#define CANTP_TX_NSDU_COUNT 5u\n"
+    "#include \"${host}/include/CanTp_Cfg.h\"\n")
+foreach(module IN ITEMS PduR LSduR)
+    string(TOUPPER "${module}" prefix)
+    file(WRITE "${ecu}/include/${module}_Cfg.h"
+        "#define ${prefix}_META_DATA_SUPPORT STD_ON\n"
+        "#define ${prefix}_TP_RX_ROUTE_COUNT 5u\n"
+        "#define ${prefix}_TP_TX_ROUTE_COUNT 5u\n"
+        "#include \"${host}/include/${module}_Cfg.h\"\n")
+endforeach()
+
+set(table "${ecu}/src/CanTp_Cfg.c")
+file(READ "${stack}/ecu.c" valid)
+file(WRITE "${table}" "${valid}")
+execute_process(
+    COMMAND "${CMAKE_COMMAND}" -G Ninja -S "${root}" -B cross
+        -DCMAKE_SYSTEM_NAME=Generic "-DCMAKE_C_COMPILER=${compiler}"
+        "-DAOSAR_CONFIG_DIR=${ecu}"
+    COMMAND_ERROR_IS_FATAL ANY
+)
+set(build "${CMAKE_COMMAND}" --build cross --target aosar_host_config)
+execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+
+# Incremental changes must rerun the checker. An unrelated toolchain or
+# compilation failure cannot satisfy this rejection.
+string(REPLACE ".NcsUs = 3000u" ".NcsUs = 0u" invalid "${valid}")
+file(WRITE "${table}" "${invalid}")
+execute_process(COMMAND ${build} RESULT_VARIABLE status
+    OUTPUT_VARIABLE log ERROR_VARIABLE log)
+if(status EQUAL 0 OR NOT log MATCHES "Invalid CanTp configuration or TP route")
+    message(FATAL_ERROR "Expected rejection of zero N_Cs.\n${log}")
+endif()
+file(WRITE "${table}" "${valid}")
+execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+
+# Remove all Com senders but keep the five CanIf confirmations for FC.
+file(READ "${stack}/Com_Cfg.h" com)
+string(REGEX REPLACE "(COM_TX_[A-Z_]+) +[^\n]+" "\\1 0u" com "${com}")
+string(REGEX REPLACE "COM_IPDU_GROUP_COUNT +2u" "COM_IPDU_GROUP_COUNT 1u"
+    com "${com}")
+string(REGEX REPLACE "COM_IPDU_GROUP_REF_COUNT +10u"
+    "COM_IPDU_GROUP_REF_COUNT 5u" com "${com}")
+file(WRITE "${ecu}/include/Com_Cfg.h" "#define COM_TX_PARTITION 0u\n${com}")
+foreach(module IN ITEMS PduR LSduR)
+    string(TOUPPER "${module}" prefix)
+    file(READ "${host}/include/${module}_Cfg.h" header)
+    string(REGEX REPLACE "${prefix}_TX_ROUTE_COUNT +2u"
+        "${prefix}_TX_ROUTE_COUNT 0u" header "${header}")
+    if(module STREQUAL "LSduR")
+        string(PREPEND header "#define LSDUR_TP_TX_ROUTE_COUNT 5u\n")
+    endif()
+    file(WRITE "${ecu}/include/${module}_Cfg.h"
+        "#define ${prefix}_META_DATA_SUPPORT STD_ON\n"
+        "#define ${prefix}_TP_RX_ROUTE_COUNT 5u\n${header}")
+endforeach()
+file(WRITE "${ecu}/include/CanTp_Cfg.h"
+    "#define CANTP_RX_NSDU_COUNT 5u\n#define CANTP_TX_NSDU_COUNT 0u\n"
+    "#include \"${host}/include/CanTp_Cfg.h\"\n")
+execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)

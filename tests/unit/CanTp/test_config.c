@@ -544,6 +544,15 @@ static void test_timing(void)
     ++senders[0].NcsUs;
     TEST_ASSERT_FALSE(valid());
     --senders[0].NcsUs;
+    senders[0].NbsUs = 0u;
+    TEST_ASSERT_FALSE(valid());
+    senders[0].NbsUs = 10000u;
+    receivers[0].NcrUs = 0u;
+    TEST_ASSERT_FALSE(valid());
+    receivers[0].NcrUs = 10000u;
+    receivers[0].NarUs = 0u;
+    TEST_ASSERT_FALSE(valid());
+    receivers[0].NarUs = 2000u;
     receivers[0].NbrUs = receivers[0].NarUs;
     TEST_ASSERT_FALSE(valid());
     receivers[0].NbrUs = 7000u;

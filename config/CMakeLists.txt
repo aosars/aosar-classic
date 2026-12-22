@@ -72,10 +72,34 @@ function(aosar_add_config_tables target headers checker)
         target_sources(${target} PRIVATE "${ecu_dir}/src/Nm_Cfg.c")
     endif()
 
-    # Each native variant checks the same objects it links.
+    # Validate the selected ECU with a host compiler before delivering
+    # transport tables. Never execute a cross-compiled checker on the host.
     if(CMAKE_CROSSCOMPILING)
+        if(CanTp IN_LIST aosar_table_modules)
+            set(native "${CMAKE_CURRENT_BINARY_DIR}/native")
+            set(switches)
+            foreach(module IN LISTS aosar_comm_modules)
+                string(TOUPPER "${module}" prefix)
+                set(key "AOSAR_${prefix}_DEV_ERROR_DETECT")
+                list(APPEND switches "-D${key}=${${key}}")
+            endforeach()
+            add_custom_target(aosar_validate_cantp
+                COMMAND "${CMAKE_COMMAND}" -E env --unset=CC --unset=CFLAGS
+                    --unset=LDFLAGS --unset=CMAKE_TOOLCHAIN_FILE
+                    "${CMAKE_COMMAND}" -S "${PROJECT_SOURCE_DIR}" -B "${native}"
+                    -G Ninja -DBUILD_TESTING=OFF "-DAOSAR_CONFIG_DIR=${ecu_dir}"
+                    "-DCMAKE_BUILD_TYPE=$<CONFIG>" -DAOSAR_CROSS_ECU=ON
+                    ${switches}
+                COMMAND "${CMAKE_COMMAND}" --build "${native}"
+                    --target ${checker}
+                VERBATIM
+            )
+            add_dependencies(${target} aosar_validate_cantp)
+            add_dependencies(aosar_cantp aosar_validate_cantp)
+        endif()
         return()
     endif()
+    # Each native variant checks the same objects it links.
     add_executable(${checker}
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/check_config.c"
     )
@@ -83,6 +107,9 @@ function(aosar_add_config_tables target headers checker)
         target_sources(${checker} PRIVATE
             "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/check_cantp.c"
         )
+        if(AOSAR_CROSS_ECU)
+            target_compile_definitions(${checker} PRIVATE AOSAR_CROSS_ECU)
+        endif()
     endif()
     aosar_configure_c11(${checker})
     target_link_libraries(${checker} PRIVATE

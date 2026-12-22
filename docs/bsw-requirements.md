@@ -233,9 +233,15 @@ on a shared handle and inline OVFLW confirmation before another
 channel's CTS or first copy (00248).
 [One-way tests](../tests/unit/CanTp/test_endpoints.c) check SF overflow,
 FD transfers through 4096 bytes, inline confirmations and STmin.
+They reject N-SDUs in a disabled direction and invalid timing with either
+DET setting, retaining reverse FC. The [cross build](../tests/integration/cantp/cross.cmake)
+checks a five-route, two-controller ECU on Linux x86-64 (00147). It rejects
+zero N_Cs, accepts the corrected table and retains five reverse FC routes
+with Rx-only Com. Target-specific variants still need validation.
 [Compile checks](../tests/integration/cantp/CMakeLists.txt) reject negative
 PduR and LSduR TP counts in `#if` and conflicting direction selections
-in C, including reverse FC. They also check each parameter API without tables.
+in C, including reverse FC. Without tables they check both parameter APIs
+and zero LSduR TP frame counts at both stages.
 [Router probes](../tests/support/cantp_service.h) check linkage, calls
 while off and invalid handles (00031, 00293). Check idle cancellation
 with either DET setting (00254, 00260). Cross-ID reentrancy remains
