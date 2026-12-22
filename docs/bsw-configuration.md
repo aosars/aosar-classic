@@ -480,9 +480,15 @@ and NM handles. `LSduRId` indexes the local TP table from zero.
 Map Rx slots to CanTp frames and Tx slots to direct CanIf PDUs.
 Map confirmations back to the originating frame. The [frame checks](../config/tp_frames.h)
 require Rx minimum length one, exact fixed IDs and matching Tx capacity.
-Dynamic IDs currently expose both address bytes in each direction.
-The [addressing plan](cantp-addressing.md) covers specific connections
-with dynamic IDs, narrower Rx filters and PF checks.
+
+Replace scalar `Source`, `Target` and `Extension` with `NSa`, `NTa` and
+`NAe` respectively. Use `{ value, TRUE }` for each
+[required container](cantp-addressing.md#address-sources), including zero.
+Omit unused fields. With DynId off, a static 29-bit data ID supplies any
+omitted address octets. Explicit values and reverse FC must agree with it.
+Check PF separately from priority, IDE and FDF. A dynamic Rx mask may
+narrow the address only if CanIf still selects every required peer,
+including reverse FC. Specific dynamic IDs pass static checks only.
 
 Use microseconds for timers. `NbrUs` includes N_Ar. Round both intervals
 up to ticks and add jitter once per interval before comparing strictly

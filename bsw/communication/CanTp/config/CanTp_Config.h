@@ -90,6 +90,18 @@ typedef struct
     boolean CanId32;   /**< Carry a dynamic CAN_ID_32 metadata item. */
 } CanTp_FrameType;
 
+/**
+ * @brief Optional ECUC address container. Zero is a valid wire value.
+ * @note Keep Value first. Brace elision must never turn a nonzero
+ * address into a presence flag with a zero-initialized value.
+ * @see ECUC_CanTp_00139, ECUC_CanTp_00253, ECUC_CanTp_00284
+ */
+typedef struct
+{
+    uint16 Value;    /**< 0..255 before narrowing, zero when absent. */
+    boolean Present; /**< TRUE when the ECU supplies this container. */
+} CanTp_AddressType;
+
 /** @brief N-SDU binding. Address fields follow the data direction. */
 typedef struct
 {
@@ -103,9 +115,9 @@ typedef struct
     boolean Generic;         /**< Take address items from N-SDU metadata. */
     boolean Functional;      /**< Single-frame functional communication. */
     boolean Padding;         /**< Pad short frames to eight bytes. */
-    uint16 Source;           /**< Fixed data source, also Extended FC target. */
-    uint16 Target;           /**< Fixed data target. */
-    uint16 Extension;        /**< Fixed Mixed address extension. */
+    CanTp_AddressType NSa;   /**< N_SA, also the Extended FC target. */
+    CanTp_AddressType NTa;   /**< N_TA in the data direction. */
+    CanTp_AddressType NAe;   /**< N_AE for either Mixed format. */
 } CanTp_ConnectionType;
 
 /** @brief Receiver parameters in wire units and microseconds. */
@@ -265,6 +277,30 @@ static inline boolean CanTp_ValidateChannels(const CanTp_ConfigType *cfg)
     }
     for (uint32 i = 0u; i < cfg->ChannelCount; ++i) {
         if (!used[i]) {
+            return FALSE;
+        }
+    }
+    return TRUE;
+}
+
+/**
+ * @brief Keep specific dynamic IDs out of the current frame handlers.
+ * @param[in] cfg Non-null ECU tables borrowed until return.
+ * @pre CanTp_ValidateChannels has proved all frame indices.
+ * @retval TRUE Every dynamic 29-bit address pair comes from metadata.
+ * @retval FALSE A specific pair needs runtime matching or encoding.
+ */
+static inline boolean CanTp_SupportsAddressing(const CanTp_ConfigType *cfg)
+{
+    for (uint32 i = 0u; i < cfg->Rx.Count; ++i) {
+        const CanTp_ConnectionType *link = &cfg->Rx.Items[i].Link;
+        if (!link->Generic && cfg->RxFrames.Items[link->DataFrame].CanId32) {
+            return FALSE;
+        }
+    }
+    for (uint32 i = 0u; i < cfg->Tx.Count; ++i) {
+        const CanTp_ConnectionType *link = &cfg->Tx.Items[i].Link;
+        if (!link->Generic && cfg->TxFrames.Items[link->DataFrame].CanId32) {
             return FALSE;
         }
     }

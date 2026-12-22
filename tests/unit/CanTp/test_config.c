@@ -125,6 +125,7 @@ static void test_capacity(void)
     link->FcSlot = 0u;
     TEST_ASSERT_TRUE(valid());
     link->Format = CANTP_EXTENDED;
+    link->NTa.Present = TRUE;
     TEST_ASSERT_FALSE(valid());
     link->Length = 6u;
     TEST_ASSERT_TRUE(valid());
@@ -225,17 +226,40 @@ static void test_addressing(void)
 {
     CanTp_ConnectionType *link = &receivers[0].Link;
     link->Format = CANTP_MIXED29BIT;
-    link->Source = 1u;
-    link->Target = 2u;
+    link->NSa.Present = TRUE;
+    link->NTa.Present = TRUE;
+    link->NAe.Present = TRUE;
+    link->NSa.Value = 1u;
+    link->NTa.Value = 2u;
     TEST_ASSERT_FALSE(valid());
     incoming[0].CanId = AOSAR_CAN_EXTENDED_FLAG | 0x18CE0201u;
     outgoing[1].CanId = incoming[0].CanId;
     TEST_ASSERT_FALSE(valid());
     outgoing[1].CanId = AOSAR_CAN_EXTENDED_FLAG | 0x18CE0102u;
     TEST_ASSERT_TRUE(valid());
-    link->Extension = 256u;
+    /* Missing Present must not silently redirect a nonzero octet to
+     * zero, even where a static ID can supply an omitted address. */
+    link->NSa.Present = FALSE;
     TEST_ASSERT_FALSE(valid());
-    link->Extension = 0u;
+    /* Static IDs resolve omitted containers but cannot override a
+     * configured zero. Reverse FC must still swap the actual pair. */
+    link->NSa.Value = 0u;
+    link->NTa.Present = FALSE;
+    link->NTa.Value = 0u;
+    TEST_ASSERT_TRUE(valid());
+    outgoing[1].CanId = incoming[0].CanId;
+    TEST_ASSERT_FALSE(valid());
+    outgoing[1].CanId = AOSAR_CAN_EXTENDED_FLAG | 0x18CE0102u;
+    link->NSa.Present = TRUE;
+    TEST_ASSERT_FALSE(valid());
+    link->NSa.Value = 1u;
+    link->NTa.Present = TRUE;
+    TEST_ASSERT_FALSE(valid());
+    link->NTa.Value = 2u;
+    TEST_ASSERT_TRUE(valid());
+    link->NAe.Value = 256u;
+    TEST_ASSERT_FALSE(valid());
+    link->NAe.Value = 0u;
     link->Generic = TRUE;
     ecu.GenericConnections = TRUE;
     TEST_ASSERT_FALSE(valid());
@@ -249,6 +273,9 @@ static void test_addressing(void)
     TEST_ASSERT_TRUE(Aosar_CheckCanTp(&ecu, rx, 2u, tx, 2u));
     TEST_ASSERT_EQUAL_UINT8(5u, rx[1].AddressBytes);
     link->Format = CANTP_NORMALFIXED;
+    TEST_ASSERT_FALSE(valid());
+    incoming[0].CanId = AOSAR_CAN_EXTENDED_FLAG | 0x18DA0000u;
+    outgoing[1].CanId = incoming[0].CanId;
     TEST_ASSERT_TRUE(valid());
     link->Format = CANTP_MIXED;
     TEST_ASSERT_FALSE(valid());
@@ -259,6 +286,160 @@ static void test_addressing(void)
     TEST_ASSERT_TRUE(valid());
     link->Format = CANTP_STANDARD;
     TEST_ASSERT_FALSE(valid());
+}
+
+/* ADR-01..04. Separate ECU capabilities, per-frame ID transport and
+ * upper metadata. A zero container is present even on a generic row. */
+static void test_address_sources(void)
+{
+    CanTp_ConnectionType *rx = &receivers[0].Link;
+    CanTp_ConnectionType *tx = &senders[0].Link;
+    const CanTp_FrameType dynamic = { 4u, 0x98DA0000u, 8u, TRUE };
+    incoming[0] = dynamic;
+    outgoing[0] = dynamic;
+    incoming[1].CanId = dynamic.CanId;
+    outgoing[1].CanId = dynamic.CanId;
+    incoming[1].CanId32 = TRUE;
+    outgoing[1].CanId32 = TRUE;
+    rx->Format = CANTP_NORMALFIXED;
+    tx->Format = CANTP_NORMALFIXED;
+    rx->NSa.Present = TRUE;
+    rx->NTa.Present = TRUE;
+    tx->NSa.Present = TRUE;
+    tx->NTa.Present = TRUE;
+    TEST_ASSERT_FALSE(valid());
+    ecu.DynId = TRUE;
+    TEST_ASSERT_TRUE(valid());
+    TEST_ASSERT_FALSE(CanTp_SupportsAddressing(&ecu));
+    /* A static FC with an otherwise matching ID still loses metadata. */
+    incoming[1].CanId32 = FALSE;
+    TEST_ASSERT_FALSE(valid());
+    incoming[1].CanId32 = TRUE;
+    outgoing[1].CanId32 = FALSE;
+    TEST_ASSERT_FALSE(valid());
+    outgoing[1].CanId32 = TRUE;
+    rx->NSa.Present = FALSE;
+    TEST_ASSERT_FALSE(valid());
+    rx->NSa.Present = TRUE;
+    tx->NTa.Present = FALSE;
+    TEST_ASSERT_FALSE(valid());
+    tx->Generic = TRUE;
+    TEST_ASSERT_FALSE(valid());
+    ecu.GenericConnections = TRUE;
+    Aosar_TpBindingType inputs[2];
+    Aosar_TpBindingType outputs[2];
+    TEST_ASSERT_TRUE(Aosar_CheckCanTp(&ecu, inputs, 2u, outputs, 2u));
+    TEST_ASSERT_EQUAL_UINT8(0u, inputs[1].AddressBytes);
+    TEST_ASSERT_EQUAL_UINT8(4u, outputs[0].AddressBytes);
+    rx->NSa.Present = FALSE;
+    TEST_ASSERT_FALSE(valid());
+    rx->Generic = TRUE;
+    TEST_ASSERT_TRUE(valid());
+    TEST_ASSERT_TRUE(CanTp_SupportsAddressing(&ecu));
+    rx->NTa.Present = FALSE;
+    TEST_ASSERT_FALSE(valid());
+    rx->NTa.Present = TRUE;
+    tx->NSa.Present = FALSE;
+    TEST_ASSERT_FALSE(valid());
+    tx->NSa.Present = TRUE;
+    rx->NTa.Value = 255u;
+    tx->NSa.Value = 255u;
+    TEST_ASSERT_TRUE(valid());
+    tx->NSa.Value = 256u;
+    TEST_ASSERT_FALSE(valid());
+    tx->NSa.Value = 0u;
+    rx->NTa.Value = 256u;
+    TEST_ASSERT_FALSE(valid());
+    rx->NTa.Value = 0u;
+    incoming[1].CanId32 = FALSE;
+    TEST_ASSERT_FALSE(valid());
+    incoming[1].CanId32 = TRUE;
+    outgoing[1].CanId32 = FALSE;
+    TEST_ASSERT_FALSE(valid());
+}
+
+static void test_prefix_containers(void)
+{
+    CanTp_ConnectionType *link = &receivers[0].Link;
+    link->Format = CANTP_EXTENDED;
+    link->NTa.Present = TRUE;
+    TEST_ASSERT_FALSE(valid());
+    link->NSa.Present = TRUE;
+    TEST_ASSERT_TRUE(valid());
+    link->NTa.Present = FALSE;
+    TEST_ASSERT_FALSE(valid());
+    link->Format = CANTP_MIXED;
+    TEST_ASSERT_FALSE(valid());
+    link->NAe.Present = TRUE;
+    link->NAe.Value = 255u;
+    TEST_ASSERT_TRUE(valid());
+    link->NAe.Value = 256u;
+    TEST_ASSERT_FALSE(valid());
+    link->NAe.Value = 0u;
+    link->NAe.Present = FALSE;
+    link->Format = CANTP_MIXED29BIT;
+    incoming[0].CanId = 0x98CE0000u;
+    outgoing[1].CanId = 0x98CE0000u;
+    TEST_ASSERT_FALSE(valid());
+    link->NAe.Present = TRUE;
+    TEST_ASSERT_TRUE(valid());
+}
+
+/* ADR-05/06. Vary priority and FDF independently of the PF. Functional
+ * connections have neither a reverse frame nor room for a second SF. */
+static void check_pf(CanTp_FormatType format, Can_IdType physical,
+                     Can_IdType functional, uint32 limit)
+{
+    CanTp_ConnectionType *link = &senders[0].Link;
+    link->Format = format;
+    link->NAe.Present = format == CANTP_MIXED29BIT;
+    link->Length = limit;
+    link->FcSlot = 2u;
+    link->Functional = FALSE;
+    outgoing[0].CanId = physical;
+    incoming[1].CanId = physical ^ 0x04000000u;
+    TEST_ASSERT_TRUE(valid());
+    incoming[1].CanId = functional;
+    TEST_ASSERT_FALSE(valid());
+    outgoing[0].CanId = functional;
+    link->Functional = TRUE;
+    TEST_ASSERT_FALSE(valid());
+    link->FcSlot = 0u;
+    TEST_ASSERT_TRUE(valid());
+    ++link->Length;
+    TEST_ASSERT_FALSE(valid());
+    link->Length = limit;
+    outgoing[0].CanId = physical;
+    TEST_ASSERT_FALSE(valid());
+    outgoing[0].CanId = 0x123u;
+    TEST_ASSERT_FALSE(valid());
+}
+
+static void test_pf(void)
+{
+    check_pf(CANTP_NORMALFIXED, 0x98DA0000u, 0x98DB0000u, 7u);
+    check_pf(CANTP_MIXED29BIT, 0x98CE0000u, 0x98CD0000u, 6u);
+    ecu.FlexibleDataRate = TRUE;
+    outgoing[0].Length = 64u;
+    check_pf(CANTP_NORMALFIXED, 0xD8DA0000u, 0xD8DB0000u, 62u);
+    check_pf(CANTP_MIXED29BIT, 0xD8CE0000u, 0xD8CD0000u, 61u);
+}
+
+/* ADR-16. The same channel may share an indication handle between
+ * data and FC only when both decode PCI at the same offset. */
+static void test_shared_pci(void)
+{
+    CanTp_ConnectionType *tx = &senders[0].Link;
+    tx->FcSlot = 1u;
+    TEST_ASSERT_TRUE(valid());
+    tx->Format = CANTP_EXTENDED;
+    tx->NSa.Present = TRUE;
+    tx->NTa.Present = TRUE;
+    TEST_ASSERT_FALSE(valid());
+    receivers[0].Link.Format = CANTP_EXTENDED;
+    receivers[0].Link.NSa.Present = TRUE;
+    receivers[0].Link.NTa.Present = TRUE;
+    TEST_ASSERT_TRUE(valid());
 }
 
 static void test_shared_handles(void)
@@ -272,31 +453,84 @@ static void test_shared_handles(void)
     receivers[1].Link.Id = 0u;
     TEST_ASSERT_FALSE(valid());
     receivers[0].Link.Format = CANTP_EXTENDED;
+    receivers[0].Link.NSa.Present = TRUE;
+    receivers[0].Link.NTa.Present = TRUE;
     receivers[1].Link.Format = CANTP_EXTENDED;
+    receivers[1].Link.NSa.Present = TRUE;
+    receivers[1].Link.NTa.Present = TRUE;
     TEST_ASSERT_FALSE(valid());
-    receivers[1].Link.Target = 1u;
+    receivers[1].Link.NTa.Value = 1u;
     TEST_ASSERT_TRUE(valid());
     receivers[1].Link.Id = 1u;
     TEST_ASSERT_FALSE(valid());
     ecu.Rx.Count = 1u;
     ecu.Tx.Count = 2u;
     senders[0].Link.Format = CANTP_EXTENDED;
+    senders[0].Link.NSa.Present = TRUE;
+    senders[0].Link.NTa.Present = TRUE;
     senders[1] = senders[0];
     senders[1].Link.Id = 1u;
     senders[1].Link.CallbackId = 1u;
     senders[1].Link.Channel = 1u;
     /* Shared Tx frames are legal. Incoming Extended FC uses N_SA. */
-    senders[1].Link.Target = 1u;
+    senders[1].Link.NTa.Value = 1u;
     TEST_ASSERT_FALSE(valid());
-    senders[1].Link.Source = 1u;
+    senders[1].Link.NSa.Value = 1u;
     TEST_ASSERT_TRUE(valid());
     ecu.GenericConnections = TRUE;
     ecu.DynId = TRUE;
     senders[0].Link.Generic = TRUE;
     senders[1].Link.Generic = TRUE;
     TEST_ASSERT_TRUE(valid());
-    senders[1].Link.Source = 0u;
+    senders[1].Link.NSa.Value = 0u;
     TEST_ASSERT_FALSE(valid());
+}
+
+/* ADR-16. Normal Fixed keys use the pair in both directions. A Mixed
+ * FC still needs a unique N_AE even when its ID carries a distinct pair. */
+static void test_shared_pairs(void)
+{
+    ecu.DynId = TRUE;
+    ecu.GenericConnections = TRUE;
+    incoming[0].CanId = 0x98DA0000u;
+    incoming[0].CanId32 = TRUE;
+    incoming[1].CanId = incoming[0].CanId;
+    incoming[1].CanId32 = TRUE;
+    outgoing[0] = incoming[0];
+    outgoing[1] = incoming[1];
+    CanTp_ConnectionType *rx = &receivers[0].Link;
+    rx->Format = CANTP_NORMALFIXED;
+    rx->NSa.Present = TRUE;
+    rx->NSa.Value = 0x12u;
+    rx->NTa.Present = TRUE;
+    rx->NTa.Value = 0x34u;
+    senders[0].Link = *rx;
+    receivers[1] = receivers[0];
+    receivers[1].Link.Id = 0u;
+    receivers[1].Link.CallbackId = 1u;
+    ecu.Rx.Count = 2u;
+    TEST_ASSERT_FALSE(valid());
+    receivers[1].Link.NSa.Value = 0x56u;
+    TEST_ASSERT_TRUE(valid());
+    receivers[1].Link.Generic = TRUE;
+    TEST_ASSERT_FALSE(valid());
+    ecu.Rx.Count = 1u;
+    senders[1] = senders[0];
+    senders[1].Link.Id = 0u;
+    senders[1].Link.CallbackId = 1u;
+    ecu.Tx.Count = 2u;
+    TEST_ASSERT_FALSE(valid());
+    senders[1].Link.NTa.Value = 0x56u;
+    TEST_ASSERT_TRUE(valid());
+    outgoing[0].CanId = 0x98CE0000u;
+    incoming[1].CanId = outgoing[0].CanId;
+    for (uint32 i = 0u; i < 2u; ++i) {
+        senders[i].Link.Format = CANTP_MIXED29BIT;
+        senders[i].Link.NAe.Present = TRUE;
+    }
+    TEST_ASSERT_FALSE(valid());
+    senders[1].Link.NAe.Value = 1u;
+    TEST_ASSERT_TRUE(valid());
 }
 
 static void test_timing(void)
@@ -338,7 +572,12 @@ int main(void)
     RUN_TEST(test_frame_extent);
     RUN_TEST(test_fd_receive_capacity);
     RUN_TEST(test_addressing);
+    RUN_TEST(test_address_sources);
+    RUN_TEST(test_prefix_containers);
+    RUN_TEST(test_pf);
+    RUN_TEST(test_shared_pci);
     RUN_TEST(test_shared_handles);
+    RUN_TEST(test_shared_pairs);
     RUN_TEST(test_timing);
     return UNITY_END();
 }

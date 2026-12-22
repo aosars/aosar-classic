@@ -107,9 +107,9 @@ and functional FF rejection. SEV-18–20 cover FC event selection, simultaneous
 timeouts and cancellation after queue promotion. Full IdsM processing
 remains separate.
 
-Next, validate [CanTp addressing](cantp-addressing.md#acceptance-contract).
-Check address sources and PF first (ADR-01–06), then specific dynamic
-IDs and session matching (ADR-07–15). Finish shared filters, layout
+[CanTp addressing](cantp-addressing.md#acceptance-contract) checks address
+sources and PF statically (ADR-01–06). Next, verify wire behavior,
+specific dynamic IDs and session matching (ADR-07–15). Finish shared routing, layout
 checks, queue isolation and dual-bus loopback (ADR-16–20).
 
 ## Configuration automation

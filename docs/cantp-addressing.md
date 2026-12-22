@@ -16,14 +16,15 @@ frame with `CanId32`. Both capabilities default to off.
 | Normal Fixed / Mixed 29 | N-SDU address | Data and reverse FC IDs |
 | --- | --- | --- |
 | Specific, static ID | Configured | Fixed, no metadata |
-| Specific, dynamic ID (planned) | Configured | CAN_ID_32 |
+| Specific, dynamic ID (validation only) | Configured | CAN_ID_32 |
 | Generic | From Tx metadata or Rx frame | CAN_ID_32 |
 
 Specific N-SDUs carry no metadata, even with both capabilities on.
 For a specific dynamic ID, encode the configured pair on Tx and match
 both octets on Rx before offering a payload or applying FC.
-The [current check](../config/check_cantp.c) ties dynamic IDs to generic
-connections in these two formats. Keep Normal static. Generic Extended
+The [static checker](../config/check_cantp.c) accepts these bindings.
+Host integration and CanTp_Init reject them until the frame handlers
+support specific dynamic IDs. Keep Normal static. Generic Extended
 and Mixed 11 use a payload prefix without frame metadata.
 
 Apply the [ECUC container rules][params] before building the tables.

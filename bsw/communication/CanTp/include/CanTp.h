@@ -125,6 +125,8 @@ extern const CanTp_ConfigType CanTp_Config;
  * @brief Initialize idle transport channels.
  * @param[in] CfgPtr Non-null, statically checked ECU tables borrowed
  * unchanged until shutdown or the next successful initialization.
+ * Specific connections with CAN_ID_32 pass static projection only.
+ * Initialization rejects them until the frame handlers support them.
  * @pre Run on the serial task with all other services excluded.
  * Drain lower confirmations and shut down before initializing again.
  * @post Success discards both directions on every channel. With DET off,

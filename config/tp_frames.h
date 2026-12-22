@@ -23,22 +23,91 @@
 #include "Std_Types.h"
 
 #if (LSDUR_TP_RX_ROUTE_COUNT) > 0
+#if (CANIF_META_DATA_SUPPORT) == STD_ON
+/**
+ * @brief Check data and reverse FC reachability after CanIf selection.
+ * @param[in] cfg Non-null validated ECU tables borrowed until return.
+ * @param[in] index Local Rx frame handle within the table.
+ * @param[in] filters Non-null CanIf_RxPduCount rows borrowed for this call.
+ * @param[in] filter Dynamic mask row within filters, borrowed until return.
+ * @retval TRUE Each required pair resolves to this route.
+ * @retval FALSE A peer is excluded or another filter takes its frames.
+ * @see SWS_CANIF_00847, SWS_CANIF_00852
+ */
+static inline boolean valid_tp_peers(const CanTp_ConfigType *cfg, uint32 index,
+                                     const CanIf_RxPduConfigType *filters,
+                                     const CanIf_RxPduConfigType *filter)
+{
+    const Can_IdType base = filter->CanId & 0xFFFF0000u;
+    boolean bound = FALSE;
+    boolean generic = FALSE;
+    for (uint32 i = 0u; i < cfg->Rx.Count; ++i) {
+        const CanTp_ConnectionType *link = &cfg->Rx.Items[i].Link;
+        if (link->DataFrame == index) {
+            const Can_IdType id =
+                base | ((uint32)link->NTa.Value << 8u) | link->NSa.Value;
+            if (CanIf_FindRxPdu(filters, filter->Hrh, id) != filter) {
+                return FALSE;
+            }
+            bound = TRUE;
+            generic = generic || link->Generic;
+        }
+    }
+    for (uint32 i = 0u; i < cfg->Tx.Count; ++i) {
+        const CanTp_ConnectionType *link = &cfg->Tx.Items[i].Link;
+        if (link->FcSlot == (index + 1u)) {
+            const Can_IdType id =
+                base | ((uint32)link->NSa.Value << 8u) | link->NTa.Value;
+            if (CanIf_FindRxPdu(filters, filter->Hrh, id) != filter) {
+                return FALSE;
+            }
+            bound = TRUE;
+            generic = generic || link->Generic;
+        }
+    }
+    /* A spare handle has no fixed pair to justify a narrower mask. */
+    if ((!bound || generic) && ((filter->MaskOrUpper & 0xFFFFu) != 0u)) {
+        return FALSE;
+    }
+    if (generic) {
+        /* All 65536 pairs are possible. Priority is constant per filter.
+         * For an intersecting exact ID or mask, its low bits give a match.
+         * A range starts in this block or includes the block's first ID. */
+        for (uint32 i = 0u; i < CanIf_RxPduCount; ++i) {
+            const CanIf_RxPduConfigType *other = &filters[i];
+            const Can_IdType id =
+                ((other->Match == CANIF_RX_RANGE) && (other->CanId < base))
+                    ? base
+                    : (base | (other->CanId & 0xFFFFu));
+            if (CanIf_FindRxPdu(filters, filter->Hrh, id) != filter) {
+                return FALSE;
+            }
+        }
+    }
+    return TRUE;
+}
+#endif /* (CANIF_META_DATA_SUPPORT) == STD_ON */
+
 /**
  * @brief Match an input filter to its CanTp frame and address mask.
+ * @param[in] cfg Non-null validated ECU tables borrowed until return.
  * @param[in] slot Local TP slot below LSDUR_TP_RX_ROUTE_COUNT.
- * @param[in] filter Non-null validated CanIf row borrowed for this call.
+ * @param[in] filters Non-null CanIf_RxPduCount rows borrowed until return.
+ * @param[in] rxId CanIf index below CanIf_RxPduCount.
  * @pre The ECU frame table and LSduR suffix have equal counts.
  * @retval TRUE The route preserves IDE, FDF and the configured ID fields.
  * @retval FALSE Wrong destination, minimum length or addressing.
  */
-static inline boolean valid_tp_input(uint32 slot,
-                                     const CanIf_RxPduConfigType *filter)
+static inline boolean valid_tp_input(const CanTp_ConfigType *cfg, uint32 slot,
+                                     const CanIf_RxPduConfigType *filters,
+                                     uint32 rxId)
 {
+    const CanIf_RxPduConfigType *filter = &filters[rxId];
     const PduIdType index = LSduR_TpRxDestinations[slot];
-    if (index >= CanTp_Config.RxFrames.Count) {
+    if (index >= cfg->RxFrames.Count) {
         return FALSE;
     }
-    const CanTp_FrameType *frame = &CanTp_Config.RxFrames.Items[index];
+    const CanTp_FrameType *frame = &cfg->RxFrames.Items[index];
     if ((frame->LSduRId != slot) || (filter->MinLength != 1u)) {
         return FALSE;
     }
@@ -50,8 +119,9 @@ static inline boolean valid_tp_input(uint32 slot,
         const Can_IdType mask = AOSAR_CAN_EXTENDED_FLAG | AOSAR_CAN_FD_FLAG |
                                 (AOSAR_CAN_EXTENDED_ID_MAX & 0xFFFF0000u);
         return (filter->Match == CANIF_RX_MASK) &&
-               (filter->MaskOrUpper == mask) &&
-               ((filter->CanId & mask) == (frame->CanId & mask));
+               ((filter->MaskOrUpper & mask) == mask) &&
+               ((filter->CanId & mask) == (frame->CanId & mask)) &&
+               valid_tp_peers(cfg, index, filters, filter);
     }
 #endif /* (CANIF_META_DATA_SUPPORT) == STD_ON */
     return !frame->CanId32 && (filter->Match == CANIF_RX_EXACT) &&

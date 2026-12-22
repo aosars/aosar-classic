@@ -191,6 +191,8 @@ static void test_cantp_cancellation(void)
                                                .DataFrame = 3u,
                                                .FcSlot = 4u,
                                                .Format = CANTP_MIXED29BIT,
+                                               .NSa = { 0u, TRUE },
+                                               .NAe = { 0u, TRUE },
                                                .Generic = TRUE },
                                      .Tc = TRUE },
                                    { .Link = { .Id = LOWER_REPEAT,

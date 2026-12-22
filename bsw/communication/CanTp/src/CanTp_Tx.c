@@ -54,7 +54,7 @@ static boolean CanTp_Address(CanTp_TxRequestType *request,
                              const CanTp_FrameType *frame, const uint8 *items)
 {
     uint32 prefix =
-        (link->Format == CANTP_EXTENDED) ? link->Target : link->Extension;
+        (link->Format == CANTP_EXTENDED) ? link->NTa.Value : link->NAe.Value;
     Can_IdType id = frame->CanId;
     if (link->Generic) {
         if (CanTp_Invalid(items == NULL_PTR, CANTP_SID_TX,
@@ -542,7 +542,7 @@ static boolean CanTp_MatchesFlow(const CanTp_TransmissionType *sender,
     const CanTp_ConnectionType *link = &sender->Sdu->Link;
     if (offset != 0u) {
         const uint32 target =
-            (link->Format == CANTP_EXTENDED) ? link->Source : sender->Prefix;
+            (link->Format == CANTP_EXTENDED) ? link->NSa.Value : sender->Prefix;
         if (pdu->SduDataPtr[0] != target) {
             return FALSE;
         }

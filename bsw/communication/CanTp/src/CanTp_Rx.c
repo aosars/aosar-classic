@@ -49,8 +49,8 @@ static boolean CanTp_Match(const CanTp_ConnectionType *link,
         if (!CanTp_HasPrefix(link->Format)) {
             return TRUE;
         }
-        return first == ((link->Format == CANTP_EXTENDED) ? link->Target
-                                                          : link->Extension);
+        return first == ((link->Format == CANTP_EXTENDED) ? link->NTa.Value
+                                                          : link->NAe.Value);
     }
     if (link->Format == CANTP_EXTENDED) {
         CanTp_WriteItem(items, 2u, first);
@@ -172,7 +172,7 @@ static void CanTp_SubmitFlow(const CanTp_FlowType *flow, uint8 service)
     const uint32 offset = CanTp_HasPrefix(link->Format) ? 1u : 0u;
     uint8 bytes[8];
     if (offset != 0u) {
-        bytes[0] = (link->Format == CANTP_EXTENDED) ? (uint8)link->Source
+        bytes[0] = (link->Format == CANTP_EXTENDED) ? (uint8)link->NSa.Value
                                                     : flow->Prefix;
     }
     bytes[offset] = (uint8)(0x30u | flow->Status);

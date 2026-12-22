@@ -216,11 +216,13 @@ TP-36 核对 WAIT 确认（00341、ECUC_CanTp_00245）、
 Com 回环还验证 C21 会话、C15 更新位（00062、00577）
 和 I18 单帧同步确认（00072）。
 
-[ADR-01～20](cantp-addressing.zh-CN.md#验收契约)为验收目标。
-CSV 主题列关联条款，保留原证据状态。00330～00336 的 Com 回环覆盖经典 CAN 上的
+[ADR-01～06](cantp-addressing.zh-CN.md#验收契约)由
+[test_config](../tests/unit/CanTp/test_config.c)静态检查能力、地址容器、范围和 PF。
+ADR-16 检查共享键和 [CanIf 过滤选择](../tests/integration/cantp/test_frames.c)。
+00330～00336 的 Com 回环覆盖经典 CAN 上的
 通用 Normal Fixed 和 CAN FD 上的通用 Mixed 29。
-帧测试复用功能寻址 CD 进行物理传输，尚不能证明 PF 一致。
-动态 ID 固定连接、共享地址过滤和元数据项顺序校验仍待完成。
+帧测试复用功能寻址 CD 进行物理传输，尚不能证明线上的 PF 一致。
+动态 ID 固定连接的运行逻辑、共享地址实际路由和元数据项顺序校验仍待完成。
 
 [PTX-01～18](cantp-pending-tx.zh-CN.md#验收契约)覆盖 T01、T03
 和 ECUC_CanTp_00330 的两种配置。关闭时，`test_retry` 验证忙通道拒绝
