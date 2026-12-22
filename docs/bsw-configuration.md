@@ -480,8 +480,9 @@ and NM handles. `LSduRId` indexes the local TP table from zero.
 Map Rx slots to CanTp frames and Tx slots to direct CanIf PDUs.
 Map confirmations back to the originating frame. The [frame checks](../config/tp_frames.h)
 require Rx minimum length one, exact fixed IDs and matching Tx capacity.
-For dynamic IDs expose both address bytes in each direction and preserve
-the remaining ID bits and flags.
+Dynamic IDs currently expose both address bytes in each direction.
+The [addressing plan](cantp-addressing.md) covers specific connections
+with dynamic IDs, narrower Rx filters and PF checks.
 
 Use microseconds for timers. `NbrUs` includes N_Ar. Round both intervals
 up to ticks and add jitter once per interval before comparing strictly
@@ -505,8 +506,9 @@ Normal Fixed and Mixed 29 require extended IDs.
 
 For generic connections, size `TpAddressLength` from the [ECUC items][items]
 in the configured [order][order]. Match item types, order and widths at
-each hop. Use platform byte order per [PduInfoType][info]. The profiles
-below place the source before the target. Specific SDUs use no metadata.
+each hop. The checker compares total width and presence. The host fixes
+the item order below and uses [platform byte order][info]. Specific
+N-SDUs use no metadata.
 
 | Format | N-SDU items | Bytes | Before PCI |
 | --- | --- | ---: | --- |

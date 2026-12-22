@@ -252,6 +252,14 @@ active Tx (00243, 00255, 00256) and preserved timeout reports when cancellation
 is rejected at expiry (00229, 00361, 00363, 00365). Com loopback checks C21
 sessions, C15 update bits (00062, 00577) and I18 inline SF confirmation (00072).
 
+[ADR-01–20](cantp-addressing.md#acceptance-contract) are targets.
+The CSV topics map them to clauses without changing evidence status.
+For 00330–00336 the Com loopback covers generic Normal Fixed on
+Classical CAN and Mixed 29 on CAN FD. The frame tests reuse the CD
+functional ID for physical transfers, so they do not establish PF
+consistency. Specific dynamic IDs, shared address filters and item
+order checks remain open.
+
 [PTX-01–18](cantp-pending-tx.md#acceptance-contract) cover T01 and T03
 with both values of ECUC_CanTp_00330. With queueing off, `test_retry`
 checks busy-channel rejection (00123, 00389). With it on, controlled

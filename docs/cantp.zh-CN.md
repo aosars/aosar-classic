@@ -1,7 +1,7 @@
 # CanTp 分段收发与流控
 
 [English](cantp.md) | 简体中文 |
-[配置](bsw-configuration.zh-CN.md#cantp) |
+[寻址](cantp-addressing.zh-CN.md) | [配置](bsw-configuration.zh-CN.md#cantp) |
 [需求覆盖](bsw-requirements.zh-CN.md#cantp)
 
 [CanTp 接口](../bsw/communication/CanTp/include/CanTp.h) 对照 AUTOSAR CP R26-11。
