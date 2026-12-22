@@ -98,12 +98,6 @@ static void CanTp_EndRx(CanTp_ChannelType *channel, Std_ReturnType result,
         CanTp_Report(service, error);
         if (error == CANTP_E_CANTPNBR_TIMEOUT_OCCURRED) {
             CanTp_Report(service, CANTP_E_RX_COM);
-        } else if ((error == CANTP_E_DROPPED_CONSECUTIVE_FRAMES_DETECTED) ||
-                   (error == CANTP_E_SWAPPED_CONSECUTIVE_FRAMES_RECEIVED) ||
-                   (error == CANTP_E_PADDING)) {
-            CanTp_Report(service, CANTP_E_COM);
-        } else {
-            /* The failure already has its complete diagnostic. */
         }
     }
 }
@@ -589,19 +583,27 @@ static void CanTp_StartRx(uint32 index, const PduInfoType *pdu, uint32 offset,
     CanTp_ChannelType *channel = &CanTp_Runtime.Channels[link->Channel];
     CanTp_ReceptionType *rx = &channel->Receiver;
     const boolean first = pdu->SduDataPtr[offset] >= 0x10u;
-    /* Diagnose the matched frame before deciding whether it may start
-     * a reception. A short SF on an FD route also uses actual CAN_DL.
-     * @see SWS_CanTp_00345, SWS_CanTp_00381 */
+    const uint32 total = first ? CanTp_FirstLength(pdu, offset)
+                               : CanTp_SingleLength(link, pdu, offset);
+    const uint8 prefix = (offset != 0u) ? pdu->SduDataPtr[0] : 0u;
+    const boolean same = channel->Rx.Active && (rx->Sdu == sdu) &&
+                         (rx->Phase != CANTP_RX_DELIVER) &&
+                         (prefix == rx->Prefix) && (address == rx->Address);
+    const uint8 timeout = same ? CanTp_RxTimeout(channel) : 0u;
+    /* Snapshot the live session before calling Det. A complete short SF
+     * can be unexpected even though missing padding prevents a restart.
+     * @see SWS_CanTp_00345, SWS_CanTp_00381, SWS_CanTp_00380 */
     if (!first && link->Padding && (pdu->SduLength < 8u)) {
         CanTp_Report(CANTP_SID_RX, CANTP_E_PADDING);
 #if ((CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON) && \
     defined(CANTP_SECURITY_EVENT_REFS)
         CanTp_ReportSecurityEvent(CANTP_SEV_PADDING);
+        if ((total != 0u) && same && (timeout == 0u)) {
+            CanTp_ReportSecurityEvent(CANTP_SEV_UNEXP_PDU);
+        }
 #endif /* Enabled security event references */
         return;
     }
-    const uint32 total = first ? CanTp_FirstLength(pdu, offset)
-                               : CanTp_SingleLength(link, pdu, offset);
     if (total == 0u) {
         return;
     }
@@ -615,15 +617,10 @@ static void CanTp_StartRx(uint32 index, const PduInfoType *pdu, uint32 offset,
 #endif /* Enabled security event references */
         return;
     }
-    const uint8 prefix = (offset != 0u) ? pdu->SduDataPtr[0] : 0u;
     if (channel->Rx.Active) {
-        const boolean same = (rx->Sdu == sdu) &&
-                             (rx->Phase != CANTP_RX_DELIVER) &&
-                             (prefix == rx->Prefix) && (address == rx->Address);
         /* A same-address restart must fail the old reception now.
          * Keep its timeout for main dispatch outside any Det hook.
          * @see SWS_CanTp_00124, SWS_CanTp_00311, SWS_CanTp_00313 */
-        const uint8 timeout = CanTp_RxTimeout(channel);
         if (!same || (pdu->MetaDataPtr != NULL_PTR)) {
 #if ((CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON) && \
     defined(CANTP_SECURITY_EVENT_REFS)
@@ -698,6 +695,41 @@ static void CanTp_StartRx(uint32 index, const PduInfoType *pdu, uint32 offset,
     CanTp_Offer(channel, &data, total);
 }
 
+/**
+ * @brief End the reception once and report each independent CF error.
+ *
+ * @param[in,out] channel Non-null active receiver borrowed for this call.
+ *     PduR may reuse the channel during the failure indication.
+ * @param[in] gap Forward SN distance modulo 16. Zero means in order.
+ * @param[in] padding TRUE for a short final CF requiring padding.
+ * @see SWS_CanTp_00314, SWS_CanTp_00346, SWS_CanTp_00229,
+ *     SWS_CanTp_00367, SWS_CanTp_00368, SWS_CanTp_00376, SWS_CanTp_00382
+ */
+static void CanTp_RejectCf(CanTp_ChannelType *channel, uint32 gap,
+                           boolean padding)
+{
+    CanTp_EndRx(channel, E_NOT_OK, CANTP_SID_RX, 0u);
+    if (gap != 0u) {
+        /* A small forward gap suggests loss, a stale SN reordering. */
+        CanTp_Report(CANTP_SID_RX,
+                     (gap < 8u) ? CANTP_E_DROPPED_CONSECUTIVE_FRAMES_DETECTED
+                                : CANTP_E_SWAPPED_CONSECUTIVE_FRAMES_RECEIVED);
+    }
+    if (padding) {
+        CanTp_Report(CANTP_SID_RX, CANTP_E_PADDING);
+    }
+    CanTp_Report(CANTP_SID_RX, CANTP_E_COM);
+#if ((CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON) && \
+    defined(CANTP_SECURITY_EVENT_REFS)
+    if (gap != 0u) {
+        CanTp_ReportSecurityEvent(CANTP_SEV_WRONG_SN);
+    }
+    if (padding) {
+        CanTp_ReportSecurityEvent(CANTP_SEV_PADDING);
+    }
+#endif /* Enabled security event references */
+}
+
 /* Derive every CF length from the first CAN_DL. Incorrect DLC is
  * ignored without restarting N_Cr. A short padded final CF aborts.
  * @see SWS_CanTp_00333, SWS_CanTp_00346, SWS_CanTp_00314,
@@ -719,20 +751,14 @@ static void CanTp_Consecutive(const CanTp_RxNSduType *sdu,
         return;
     }
     const uint32 sn = (uint32)pdu->SduDataPtr[offset] & 0x0Fu;
-    if (sn != rx->Sequence) {
-        /* A forward gap within half the sequence space suggests loss.
-         * A stale or duplicate value suggests reordering. Both abort.
-         * @see SWS_CanTp_00367, SWS_CanTp_00368 */
-        const uint32 gap = ((sn + 16u) - rx->Sequence) & 0x0Fu;
-        CanTp_EndRx(channel, E_NOT_OK, CANTP_SID_RX,
-                    (gap < 8u) ? CANTP_E_DROPPED_CONSECUTIVE_FRAMES_DETECTED
-                               : CANTP_E_SWAPPED_CONSECUTIVE_FRAMES_RECEIVED);
-#if ((CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON) && \
-    defined(CANTP_SECURITY_EVENT_REFS)
-        /* Both Det classifications describe one protocol event.
-         * @see SWS_CanTp_00376 */
-        CanTp_ReportSecurityEvent(CANTP_SEV_WRONG_SN);
-#endif /* Enabled security event references */
+    const uint32 gap = ((sn + 16u) - rx->Sequence) & 0x0Fu;
+    /* After CTS the remaining length identifies the final CF slot,
+     * independently of the received SN. */
+    const boolean last = rx->RemainingBytes <= rx->CfBytes;
+    const boolean padding = (rx->Phase == CANTP_RX_DATA) && last &&
+                            link->Padding && (pdu->SduLength < 8u);
+    if ((gap != 0u) || padding) {
+        CanTp_RejectCf(channel, gap, padding);
         return;
     }
     /* Check SN across block boundaries, but never copy before CTS
@@ -742,20 +768,9 @@ static void CanTp_Consecutive(const CanTp_RxNSduType *sdu,
     if (rx->Phase != CANTP_RX_DATA) {
         return;
     }
-    const boolean last = rx->RemainingBytes <= rx->CfBytes;
     const uint32 count = last ? rx->RemainingBytes : rx->CfBytes;
     const uint32 start = offset + 1u;
     const uint32 used = start + count;
-    if (last && link->Padding && (pdu->SduLength < 8u)) {
-        CanTp_EndRx(channel, E_NOT_OK, CANTP_SID_RX, CANTP_E_PADDING);
-#if ((CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON) && \
-    defined(CANTP_SECURITY_EVENT_REFS)
-        /* Only the expected final CF can fail this padding check.
-         * @see SWS_CanTp_00382 */
-        CanTp_ReportSecurityEvent(CANTP_SEV_PADDING);
-#endif /* Enabled security event references */
-        return;
-    }
     const uint32 size =
         (link->Padding && (used < 8u)) ? 8u : CanTp_WireBytes(used);
     if (pdu->SduLength != size) {

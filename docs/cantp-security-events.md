@@ -42,13 +42,17 @@ Keep independent events on the same tick distinct.
   the count. At the [abort point][wait] (00223), notify PduR, report
   to Det, then report WFT_OVRN once if bound. At zero this occurs when
   N_Br expires without space. Received WAIT only restarts N_Bs.
-- **Unexpected PDU** (00380). AOSAR counts a valid new SF or FF for the
-  same N_AI during live segmented Rx. Apply this test independently of
+- **Unexpected PDU** (00380). During live segmented Rx, AOSAR counts
+  a new SF or FF with matching N_AI, valid PCI and complete frame
+  payload. Apply this test independently of
   [restart or ignore][arrival] (00124, 00337). A different address, a
   refused FF awaiting OVFLW or an already expired session does not qualify.
-- **Rx padding** (00381, 00382). Use the received frame length, even
-  on a 64-byte route. Check final CF padding only after the expected
-  sequence number and CTS grant.
+- **Rx padding** (00381, 00382). Use actual frame length even on a
+  64-byte route. AOSAR reports PADDING before UNEXP_PDU for a short
+  unexpected SF. After CTS confirmation, remaining length identifies
+  the last CF slot independently of SN. If both checks fail, notify
+  PduR once, report the SN error, padding and one E_COM to Det, then
+  WRONG_SN and PADDING to IdsM in that order (00314, 00346, 00376).
 - **Shared Rx channel** (00124, 00337). Diagnose the matched frame even
   when it cannot start a reception. A short SF with padding enabled
   (00345, 00381) or a valid functional FF (00093, 00383) reports
@@ -109,9 +113,13 @@ identical inputs and a passive recorder on the enabled side.
   In both cases finish the original reception with the expected CF.
 - **SEV-15** Enable Rx padding. A short SF reports PADDING and makes
   no upper offer. Check both buses, including an FD route allowing 64 bytes.
-  Repeat with matching metadata during an active FD reception.
+  With one N_Cr tick left, check both events for the same address,
+  only PADDING for a truncated payload or another FD source, and
+  expiry on the original tick.
 - **SEV-16** A short last CF with Rx padding enabled reports PADDING
-  and fails Rx. Use a 64-byte FD FF with only three data bytes left.
+  and fails Rx. Leave three bytes after an 8-byte or 64-byte FF.
+  Check Det and IdsM order for a skipped or stale SN. Before CTS
+  confirmation or outside the final slot, expect only the SN cause.
   For both padding cases, accept legal unpadded lengths when disabled
   and correctly padded eight-byte frames when enabled.
 - **SEV-17** A valid FF on a functional Rx handle reports INVALID_TATYPE

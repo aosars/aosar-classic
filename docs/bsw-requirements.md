@@ -302,7 +302,9 @@ and cancellation (00384–00388, 00254–00256).
   after FF and at block boundaries. SEV-13–17 check same-address arrivals,
   SF and last CF padding, and functional FF rejection. Shared Rx tests
   verify Det before optional IdsM reporting (00345, 00093, 00381, 00383)
-  without changing CTS or N_Cr. SEV-18–20 check FC
+  without changing CTS or N_Cr. Both buses exercise unexpected short
+  SFs and wrong-SN short final CFs (00376, 00380–00382), including
+  one failure indication per aborted reception. SEV-18–20 check FC
   event selection, simultaneous channel timeouts and promotion and
   cancellation in the [queue tests](../tests/integration/cantp/test_pending.c).
   Section 7.4.3 lists no production errors (00291, N).
