@@ -88,15 +88,18 @@ static struct
     uint32 size;            /**< Last wire length in bytes. */
     uint8 can_id[4];        /**< Last CAN_ID_32 item in host byte order. */
     BufReq_ReturnType copy_result; /**< Upper copy result for row one. */
-    boolean refuse;    /**< Reject just the next lower submission. */
-    boolean reject_rx; /**< Refuse both Rx rows until the next peer reset. */
-    boolean inject;    /**< Queue a third row during the first result. */
-    boolean cancel;    /**< Cancel B from the selected callback. */
+    boolean refuse;     /**< Reject just the next lower submission. */
+    boolean reject_rx;  /**< Refuse both Rx rows until the next peer reset. */
+    boolean hold_block; /**< Withhold CF space after the FF until cleared. */
+    boolean inject;     /**< Queue a third row during the first result. */
+    boolean cancel;     /**< Cancel B from the selected callback. */
     boolean
         check_promotion; /**< Check the promotion order only during SEV-20. */
     uint32 events;       /**< IdsM reports since last FC check or peer reset. */
     uint16 event_id;     /**< Last local ID, valid when events is nonzero. */
     boolean cancel_other; /**< Cancel channel one while confirming slot zero. */
+    boolean cancel_rx;    /**< Cancel THIRD then Rx from SECOND's result. */
+    uint32 polls;         /**< Zero-length Rx capacity queries since reset. */
     boolean synchronous;  /**< Confirm within LSduR before return. */
     boolean submitting; /**< Detect recursive submissions from confirmation. */
     uint32 received;    /**< Completed Rx SDUs on the shared channel. */
@@ -311,6 +314,13 @@ void PduR_CanTpTxConfirmation(PduIdType id, Std_ReturnType status)
     TEST_ASSERT_TRUE(id < 5u);
     ++peer.results[id];
     peer.last[id] = status;
+    if ((id == 1u) && peer.cancel_rx) {
+        TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(THIRD));
+        TEST_ASSERT_EQUAL(E_OK, CanTp_CancelReceive(0u));
+        /* FOURTH owns the channel but cannot run inside this callback. */
+        TEST_ASSERT_EQUAL_UINT32(0u, peer.copies[3]);
+        TEST_ASSERT_EQUAL_UINT32(0u, peer.writes);
+    }
     if ((id == 0u) && peer.cancel_other) {
         TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(OTHER));
     }
@@ -348,17 +358,20 @@ BufReq_ReturnType PduR_CanTpCopyRxData(PduIdType id, const PduInfoType *info,
     TEST_ASSERT_EQUAL_UINT16(0u, id);
     if (info->SduLength == 0u) {
         TEST_ASSERT_NULL(info->SduDataPtr);
+        ++peer.polls;
     } else {
         TEST_ASSERT_EQUAL_UINT32(6u, info->SduLength);
     }
-    *space = 6u;
+    *space = peer.hold_block ? 0u : 6u;
     return BUFREQ_OK;
 }
 
 void PduR_CanTpRxIndication(PduIdType id, Std_ReturnType status)
 {
     TEST_ASSERT_EQUAL_UINT16(0u, id);
-    if (peer.cancel_other) {
+    if (peer.cancel_rx) {
+        TEST_ASSERT_EQUAL(E_NOT_OK, status);
+    } else if (peer.cancel_other) {
         TEST_ASSERT_EQUAL(E_NOT_OK, status);
         TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(OTHER));
     } else {
@@ -575,6 +588,282 @@ static void use_normal_fd(void)
         incoming[i].CanId |= AOSAR_CAN_FD_FLAG;
         incoming[i].Length = 64u;
     }
+}
+
+/* PTX-16. SECOND holds the FC handle until tick three. Both channels
+ * need it then, regardless of service order. The configured NbrUs
+ * includes 3000 us for N_Ar. Keep the tables valid through tearDown.
+ * @see SWS_CanTp_00386, SWS_CanTp_00248, SWS_CanTp_00280 */
+static void start_promotion(boolean fd, boolean wait, PduIdType next_frame,
+                            uint32 nbr_us, boolean rx_first, uint32 ncs_us)
+{
+    static CanTp_ConfigType cfg;
+    static CanTp_RxNSduType input[1];
+    static CanTp_TxNSduType output[3];
+    if (fd) {
+        use_normal_fd();
+    } else if (next_frame == 1u) {
+        /* Only THIRD uses the independent FD handle and its reverse FC. */
+        incoming[2].CanId |= AOSAR_CAN_FD_FLAG;
+    } else {
+        /* Both senders use the default Classical CAN handle. */
+    }
+    input[0] = rx[0];
+    input[0].Link.Channel = rx_first ? 0u : 1u;
+    input[0].Link.DataFrame = 0u;
+    input[0].Link.FcSlot = fd ? 2u : 1u;
+    input[0].WftMax = 2u;
+    input[0].NbrUs = nbr_us;
+    output[0] = tx[1];
+    output[1] = tx[2];
+    output[1].Link.DataFrame = next_frame;
+    output[1].NcsUs = ncs_us;
+    output[2] = tx[3];
+    output[2].NcsUs = 1000u;
+    for (uint32 i = 0u; i < 3u; ++i) {
+        output[i].Link.Channel = rx_first ? 1u : 0u;
+    }
+    cfg = CanTp_Config;
+    cfg.Rx = (CanTp_RxTableType)CANTP_TABLE(input);
+    cfg.Tx = (CanTp_TxTableType)CANTP_TABLE(output);
+    CanTp_Init(&cfg);
+    peer.copy_result = BUFREQ_E_BUSY;
+    peer.hold_block = TRUE;
+    send_one(SECOND);
+    TEST_ASSERT_EQUAL(E_OK, request(THIRD, fd ? 62u : 1u, NULL_PTR));
+    if (peer.cancel_rx) {
+        send_one(FOURTH);
+    }
+    uint8 ff[8] = { 0x10u, 12u, 1u, 2u, 3u, 4u, 5u, 6u };
+    /* Align a one-tick N_Br with the same BUSY expiry. */
+    const boolean late_ff = nbr_us == 4000u;
+    if (!late_ff) {
+        receive(0u, ff, sizeof(ff));
+    }
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(late_ff ? 0u : 1u, peer.polls);
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(late_ff ? 0u : 2u, peer.polls);
+    if (late_ff) {
+        receive(0u, ff, sizeof(ff));
+    }
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.writes);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.results[1]);
+    /* Only the fresh poll can see space for CTS on tick three. */
+    peer.hold_block = wait;
+    CanTp_MainFunction();
+    const uint32 polls = late_ff ? 1u : 3u;
+    TEST_ASSERT_EQUAL_UINT32(peer.cancel_rx ? 2u : polls, peer.polls);
+    result(1u, E_NOT_OK);
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.copies[1]);
+    /* The earlier Rx channel reports WAIT before the Tx timeout. */
+    const uint32 first = (rx_first && wait) ? 1u : 0u;
+    report(first, 0x06u, CANTP_E_CANTPNCS_TIMEOUT_OCCURRED);
+    report(first + 1u, 0x06u, CANTP_E_TX_COM);
+}
+
+/* A successful indication requires a confirmed CTS on the Rx handle. */
+static void finish_promotion_rx(void)
+{
+    uint8 cf[7] = { 0x21u, 7u, 8u, 9u, 10u, 11u, 12u };
+    receive(0u, cf, sizeof(cf));
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.received);
+}
+
+/* One tick of N_Cs must still allow THIRD's first copy after FC
+ * confirmation. On FD a 62-byte SF occupies the full 64-byte frame.
+ * @see SWS_CanTp_00224, SWS_CanTp_00341, SWS_CanTp_00167 */
+static void check_flow_priority(boolean fd, boolean wait, boolean rx_first)
+{
+    const PduIdType frame = fd ? 1u : 0u;
+    start_promotion(fd, wait, frame, 6000u, rx_first, 1000u);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.copies[2]);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.results[2]);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.writes);
+    TEST_ASSERT_EQUAL_UINT8(wait ? 0x31u : 0x30u, peer.data[0]);
+    CanTp_TxConfirmation(frame, E_OK);
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.writes);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.copies[2]);
+    TEST_ASSERT_EQUAL_UINT32(fd ? 64u : 2u, peer.size);
+    TEST_ASSERT_EQUAL_UINT8(fd ? 0u : 1u, peer.data[0]);
+    if (fd) {
+        TEST_ASSERT_EQUAL_UINT8(62u, peer.data[1]);
+    }
+    TEST_ASSERT_EQUAL_UINT8(2u, peer.data[peer.size - 1u]);
+    CanTp_TxConfirmation(frame, E_OK);
+    result(2u, E_OK);
+    if (wait) {
+        report(rx_first ? 0u : 2u, 0x06u, CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
+        peer.hold_block = FALSE;
+        CanTp_MainFunction();
+        TEST_ASSERT_EQUAL_UINT32(3u, peer.writes);
+        TEST_ASSERT_EQUAL_UINT8(0x30u, peer.data[0]);
+        CanTp_TxConfirmation(frame, E_OK);
+    }
+    finish_promotion_rx();
+    TEST_ASSERT_EQUAL_UINT32(wait ? 3u : 2u, host_det_count());
+}
+
+static void test_classic_promotion(void)
+{
+    check_flow_priority(FALSE, FALSE, FALSE);
+}
+
+static void test_classic_wait_promotion(void)
+{
+    check_flow_priority(FALSE, TRUE, FALSE);
+}
+
+static void test_fd_promotion(void)
+{
+    check_flow_priority(TRUE, FALSE, FALSE);
+}
+
+static void test_fd_wait_promotion(void)
+{
+    check_flow_priority(TRUE, TRUE, FALSE);
+}
+
+/* PTX-16. WAIT restarts a one-tick N_Br. The next poll needs CTS
+ * before THIRD can copy. A second deferral cannot reload N_Cs.
+ * @see SWS_CanTp_00341, SWS_CanTp_00224, SWS_CanTp_00280 */
+static void check_wait_restart(boolean fd, boolean expire)
+{
+    const PduIdType frame = fd ? 1u : 0u;
+    start_promotion(fd, TRUE, frame, 4000u, FALSE, expire ? 1000u : 3000u);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.writes);
+    TEST_ASSERT_EQUAL_UINT8(0x31u, peer.data[0]);
+    report(2u, 0x06u, CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
+    CanTp_TxConfirmation(frame, E_OK);
+    peer.hold_block = FALSE;
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.polls);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.writes);
+    TEST_ASSERT_EQUAL_UINT8(0x30u, peer.data[0]);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.copies[2]);
+    TEST_ASSERT_EQUAL_UINT32(expire ? 1u : 0u, peer.results[2]);
+    CanTp_TxConfirmation(frame, E_OK);
+    CanTp_MainFunction();
+    if (expire) {
+        report(3u, 0x06u, CANTP_E_CANTPNCS_TIMEOUT_OCCURRED);
+        report(4u, 0x06u, CANTP_E_TX_COM);
+        TEST_ASSERT_EQUAL_UINT32(0u, peer.copies[2]);
+        TEST_ASSERT_EQUAL_UINT32(2u, peer.writes);
+        result(2u, E_NOT_OK);
+    } else {
+        TEST_ASSERT_EQUAL_UINT32(1u, peer.copies[2]);
+        TEST_ASSERT_EQUAL_UINT32(3u, peer.writes);
+        TEST_ASSERT_EQUAL_UINT32(fd ? 64u : 2u, peer.size);
+        CanTp_TxConfirmation(frame, E_OK);
+        result(2u, E_OK);
+    }
+    finish_promotion_rx();
+    TEST_ASSERT_EQUAL_UINT32(expire ? 5u : 3u, host_det_count());
+}
+
+static void test_classic_rx_first_cts(void)
+{
+    check_flow_priority(FALSE, FALSE, TRUE);
+}
+
+static void test_classic_rx_first_wait(void)
+{
+    check_flow_priority(FALSE, TRUE, TRUE);
+}
+
+static void test_classic_wait_restart(void)
+{
+    check_wait_restart(FALSE, FALSE);
+}
+
+static void test_classic_wait_restart_expiry(void)
+{
+    check_wait_restart(FALSE, TRUE);
+}
+
+static void test_fd_rx_first_cts(void)
+{
+    check_flow_priority(TRUE, FALSE, TRUE);
+}
+
+static void test_fd_rx_first_wait(void)
+{
+    check_flow_priority(TRUE, TRUE, TRUE);
+}
+
+static void test_fd_wait_restart(void)
+{
+    check_wait_restart(TRUE, FALSE);
+}
+
+static void test_fd_wait_restart_expiry(void)
+{
+    check_wait_restart(TRUE, TRUE);
+}
+
+/* A different handle can submit immediately, before the later CTS. */
+static void test_distinct_promotion(void)
+{
+    start_promotion(FALSE, FALSE, 1u, 6000u, FALSE, 1000u);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.writes);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.copies[2]);
+    TEST_ASSERT_EQUAL_UINT8(0x30u, peer.data[0]);
+    CanTp_TxConfirmation(1u, E_OK);
+    result(2u, E_OK);
+    CanTp_TxConfirmation(0u, E_OK);
+    finish_promotion_rx();
+    TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
+}
+
+/* One more N_Br tick lets THIRD submit now and CTS follow next tick. */
+static void test_early_promotion(void)
+{
+    start_promotion(FALSE, FALSE, 0u, 7000u, FALSE, 1000u);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.writes);
+    TEST_ASSERT_EQUAL_UINT8(1u, peer.data[0]);
+    CanTp_TxConfirmation(0u, E_OK);
+    result(2u, E_OK);
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.writes);
+    TEST_ASSERT_EQUAL_UINT8(0x30u, peer.data[0]);
+    CanTp_TxConfirmation(0u, E_OK);
+    finish_promotion_rx();
+    TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
+}
+
+/* Holding CTS through THIRD's only tick exhausts N_Cs without a copy. */
+static void test_blocked_promotion(void)
+{
+    start_promotion(FALSE, FALSE, 0u, 6000u, FALSE, 1000u);
+    TEST_ASSERT_EQUAL_UINT8(0x30u, peer.data[0]);
+    CanTp_MainFunction();
+    result(2u, E_NOT_OK);
+    report(2u, 0x06u, CANTP_E_CANTPNCS_TIMEOUT_OCCURRED);
+    report(3u, 0x06u, CANTP_E_TX_COM);
+    CanTp_TxConfirmation(0u, E_OK);
+    finish_promotion_rx();
+    result(2u, E_NOT_OK);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.writes);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.copies[2]);
+    TEST_ASSERT_EQUAL_UINT32(4u, host_det_count());
+}
+
+/* PTX-16. Cancelling THIRD promotes FOURTH before the outer callback
+ * cancels Rx. Only after both returns is the handle free for FOURTH. */
+static void test_cancelled_poll(void)
+{
+    peer.cancel_rx = TRUE;
+    start_promotion(FALSE, FALSE, 0u, 6000u, FALSE, 1000u);
+    result(2u, E_NOT_OK);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.copies[2]);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.received);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.writes);
+    TEST_ASSERT_EQUAL_UINT8(1u, peer.data[0]);
+    TEST_ASSERT_EQUAL_UINT8(3u, peer.data[1]);
+    CanTp_TxConfirmation(0u, E_OK);
+    result(3u, E_OK);
+    TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
 }
 
 /* SEV-18. Normal addressing selects the sender by the reverse frame.
@@ -1439,6 +1728,22 @@ int main(int argc, char **argv)
     RUN_TEST(test_fifo);
     RUN_TEST(test_rejections);
     RUN_TEST(test_shared_budget);
+    RUN_TEST(test_classic_promotion);
+    RUN_TEST(test_classic_wait_promotion);
+    RUN_TEST(test_fd_promotion);
+    RUN_TEST(test_fd_wait_promotion);
+    RUN_TEST(test_classic_rx_first_cts);
+    RUN_TEST(test_classic_rx_first_wait);
+    RUN_TEST(test_classic_wait_restart);
+    RUN_TEST(test_classic_wait_restart_expiry);
+    RUN_TEST(test_fd_rx_first_cts);
+    RUN_TEST(test_fd_rx_first_wait);
+    RUN_TEST(test_fd_wait_restart);
+    RUN_TEST(test_fd_wait_restart_expiry);
+    RUN_TEST(test_distinct_promotion);
+    RUN_TEST(test_early_promotion);
+    RUN_TEST(test_blocked_promotion);
+    RUN_TEST(test_cancelled_poll);
     RUN_TEST(test_late_frame);
     RUN_TEST(test_flow_expiry);
     RUN_TEST(test_short_classic_flow);

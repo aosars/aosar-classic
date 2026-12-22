@@ -155,8 +155,11 @@ typedef enum
     CANTP_TX_CONFIRM, /**< Submitted frame waiting for confirmation (N_As). */
     CANTP_TX_DRAINED, /**< Late result consumed, N_As abort still due. */
     CANTP_TX_FLOW,    /**< Waiting for the peer's next FC (N_Bs). */
-    CANTP_TX_GAP,     /**< First attempt due after confirmation or STmin. */
-    CANTP_TX_SLOT     /**< Waiting for a shared frame slot (N_Cs). */
+#if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
+    CANTP_TX_PROMOTED, /**< Dequeued, awaiting first copy under N_Cs. */
+#endif                 /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
+    CANTP_TX_GAP,      /**< First attempt deferred to Main or until STmin. */
+    CANTP_TX_SLOT      /**< Waiting for a shared frame slot (N_Cs). */
 } CanTp_TxPhaseType;
 
 /** @brief One serial transmit session, with payload retained by PduR's caller. */

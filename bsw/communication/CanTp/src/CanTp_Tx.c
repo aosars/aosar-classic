@@ -99,10 +99,11 @@ static boolean CanTp_Address(CanTp_TxRequestType *request,
  * without inheriting credit, timing or a due tick from the old SDU.
  * @see SWS_CanTp_00167, SWS_CanTp_00386 */
 static void CanTp_Start(CanTp_ChannelType *channel, const CanTp_TxNSduType *sdu,
-                        const CanTp_TxRequestType *request)
+                        const CanTp_TxRequestType *request,
+                        CanTp_TxPhaseType phase)
 {
     const CanTp_TransmissionType sender = { .Sdu = sdu,
-                                            .Phase = CANTP_TX_SLOT,
+                                            .Phase = phase,
                                             .RemainingBytes = request->Length,
                                             .CanId = request->CanId,
                                             .Prefix = request->Prefix };
@@ -123,6 +124,33 @@ static uint32 *CanTp_QueueLink(CanTp_ChannelType *channel, uint32 row)
     }
     return link;
 }
+
+#if (PDUR_TP_RX_ROUTE_COUNT) > 0
+/**
+ * @brief Check for a final N_Br poll on a promoted request's frame.
+ * @param[in] frame Valid local Tx N-PDU index.
+ * @retval TRUE A receiver still needs its last poll on this handle.
+ * @retval FALSE No such poll remains in the current main tick.
+ * @note Aging marks active receivers due before dispatch. Cancellation,
+ * replacement and FC submission clear the mark on the serial task.
+ * @see SWS_CanTp_00224, SWS_CanTp_00341, SWS_CanTp_00248
+ */
+static boolean CanTp_FinalFlowDue(PduIdType frame)
+{
+    boolean due = FALSE;
+    for (uint32 i = 0u; i < CanTp_Runtime.Config->ChannelCount; ++i) {
+        const CanTp_ChannelType *channel = &CanTp_Runtime.Channels[i];
+        const CanTp_ReceptionType *rx = &channel->Receiver;
+        if (rx->Due && (rx->Phase == CANTP_RX_BUFFER) &&
+            (channel->Rx.RemainingUs == 0u) &&
+            (rx->Sdu->Link.FcSlot == ((uint32)frame + 1u))) {
+            due = TRUE;
+            break;
+        }
+    }
+    return due;
+}
+#endif /* (PDUR_TP_RX_ROUTE_COUNT) > 0 */
 #endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
 
 /* Keep a submitted slot reserved through late confirmation. A sender
@@ -159,7 +187,7 @@ static void CanTp_Release(CanTp_ChannelType *channel, Std_ReturnType result,
         const CanTp_PendingType *entry = &CanTp_Runtime.Pending[index];
         channel->First = entry->Next;
         CanTp_Start(channel, &CanTp_Runtime.Config->Tx.Items[index],
-                    &entry->Request);
+                    &entry->Request, CANTP_TX_PROMOTED);
     }
 #endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
     if (error != 0u) {
@@ -296,6 +324,17 @@ static void CanTp_SendFrame(CanTp_ChannelType *channel, uint8 service)
     }
 }
 
+/* Both phases need a slot. Only a dequeued SDU retains first-copy
+ * eligibility while blocked, including on the final N_Cs tick. */
+static boolean CanTp_WaitsForSlot(CanTp_TxPhaseType phase)
+{
+#if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
+    return (phase == CANTP_TX_SLOT) || (phase == CANTP_TX_PROMOTED);
+#else
+    return phase == CANTP_TX_SLOT;
+#endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
+}
+
 /* A retry owns its frame. New segments, including inline successors,
  * must acquire theirs before copying. A blocked slot and a BUSY copy
  * both keep the original N_Cs budget. Never submit another segment
@@ -307,22 +346,22 @@ static void CanTp_Dispatch(CanTp_ChannelType *channel, uint8 service)
     if (channel->Sender.Phase == CANTP_TX_COPY) {
         CanTp_SendFrame(channel, service);
     }
-    while (channel->Tx.Active && (channel->Sender.Phase == CANTP_TX_SLOT)) {
-        const PduIdType frame = channel->Sender.Sdu->Link.DataFrame;
-        if (!CanTp_FrameAvailable(frame)) {
-#if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
-            /* Another channel's callback may have promoted this SDU.
-             * Preserve its first attempt even for a one-tick N_Cs.
-             * @see SWS_CanTp_00215, SWS_CanTp_00386 */
-            if ((CanTp_Runtime.Frames[frame] == CANTP_FRAME_CONFIRMING) &&
-                !channel->Sender.Consecutive) {
-                channel->Sender.Phase = CANTP_TX_GAP;
-            }
-#endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
+    CanTp_TransmissionType *sender = &channel->Sender;
+    while (channel->Tx.Active && CanTp_WaitsForSlot(sender->Phase) &&
+           CanTp_FrameAvailable(sender->Sdu->Link.DataFrame)) {
+        const PduIdType frame = sender->Sdu->Link.DataFrame;
+#if ((CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON) && \
+    ((PDUR_TP_RX_ROUTE_COUNT) > 0)
+        /* Recheck after callbacks and on each tick until the first copy.
+         * WAIT may restart N_Br for just one tick. Frame availability
+         * above covers FC already submitted by an earlier channel.
+         * @see SWS_CanTp_00341, SWS_CanTp_00224, SWS_CanTp_00248 */
+        if ((sender->Phase == CANTP_TX_PROMOTED) && CanTp_FinalFlowDue(frame)) {
             break;
         }
+#endif /* Pending Tx and configured Rx N-SDUs */
         CanTp_Runtime.Frames[frame] = CANTP_FRAME_BUSY;
-        channel->Sender.Phase = CANTP_TX_COPY;
+        sender->Phase = CANTP_TX_COPY;
         CanTp_SendFrame(channel, service);
     }
     channel->Dispatching = FALSE;
@@ -406,7 +445,7 @@ Std_ReturnType CanTp_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
         return E_OK;
     }
 #endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
-    CanTp_Start(channel, sender, &request);
+    CanTp_Start(channel, sender, &request, CANTP_TX_SLOT);
     /* A cancelled copy may resubmit the same ID with either queue
      * setting. Leave it in SLOT for the outer dispatch. Check before
      * calling to avoid indirect recursion (MISRA C:2025 R17.2).
@@ -421,6 +460,11 @@ Std_ReturnType CanTp_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
  * A promoted SDU has no preceding CF and starts with zero separation. */
 static boolean CanTp_FirstAttemptDue(const CanTp_TransmissionType *sender)
 {
+#if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
+    if (sender->Phase == CANTP_TX_PROMOTED) {
+        return TRUE;
+    }
+#endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
     return (sender->Phase == CANTP_TX_GAP) &&
            (sender->AgeUs >= sender->SeparationUs);
 }
@@ -502,10 +546,11 @@ static void CanTp_ConfirmData(CanTp_ChannelType *channel, Std_ReturnType result)
         CanTp_Release(channel, ok ? E_OK : E_NOT_OK, CANTP_SID_CONFIRM,
                       ok ? 0u : CANTP_E_COM, 0u);
 #if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
-        if (channel->Tx.Active && !channel->Dispatching) {
-            /* A new submission can confirm the same handle inline.
-             * Without an outer dispatch to resume, wait for Main. The
-             * zero gap allows one attempt even with a one-tick N_Cs.
+        if (channel->Tx.Active && !channel->Dispatching &&
+            (sender->Phase == CANTP_TX_SLOT)) {
+            /* Defer direct callback submissions to Main to avoid inline
+             * confirmation reentry. A promoted SDU already waits for
+             * Main and must retain its flow-control priority check.
              * @see SWS_CanTp_00215, SWS_CanTp_00386 */
             channel->Sender.Phase = CANTP_TX_GAP;
         }
@@ -634,7 +679,7 @@ void CanTp_ServiceTx(CanTp_ChannelType *channel)
         /* An inline callback can complete or replace the transfer.
          * Only a blocked first attempt can still owe N_Cs this tick. */
         if (channel->Tx.Active && (channel->Tx.RemainingUs == 0u) &&
-            ((sender->Phase == CANTP_TX_SLOT) ||
+            (CanTp_WaitsForSlot(sender->Phase) ||
              (sender->Phase == CANTP_TX_COPY))) {
             CanTp_Abort(channel, CANTP_SID_MAIN,
                         CANTP_E_CANTPNCS_TIMEOUT_OCCURRED, 0u);

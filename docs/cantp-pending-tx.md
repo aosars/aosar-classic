@@ -41,6 +41,12 @@ Reset SN, BS and STmin. Pull via `PduR_CanTpCopyTxData` with null retry.
 A lower rejection now ends the SDU in failure (00343), without requeueing.
 
 AOSAR starts N_Cs at promotion, before the first copy ([00167][copy]).
+After the previous owner's callbacks and on each tick before the first
+copy, give a final N_Br poll on the same handle priority. This also
+applies when WAIT restarts N_Br for one tick. In either channel order,
+the successor keeps its channel and can make its first copy on the last
+N_Cs tick if the handle is available and no final poll needs it.
+A cancelled poll, an earlier poll or a different handle adds no delay.
 Waiting for the channel consumes no protocol timer. Waiting for a shared
 frame and retrying BUSY share one N_Cs budget. Use the existing
 [frame deadlines](cantp.md#timing-and-diagnostics) thereafter. A late
@@ -119,6 +125,16 @@ PTX-12 with [TP-30](../tests/unit/Com/tptx/test_tp_tx.c) on image retention.
   it and return `BUFREQ_E_BUSY` on the first copy. At tick three do not
   retry. Report `CANTP_E_CANTPNCS_TIMEOUT_OCCURRED` and `CANTP_E_TX_COM`
   once each, confirm B once with `E_NOT_OK` and advance to C.
+  On both buses and in both channel orders, expire B's BUSY copy as Rx
+  needs CTS or WAIT on the same handle. Confirm the FC and send C on its
+  only N_Cs tick. Finish Rx, restoring capacity after WAIT.
+  Restart N_Br for one tick after WAIT and restore capacity immediately.
+  Send CTS first. With three N_Cs ticks, send C after CTS confirmation.
+  With one tick, fail C once without copying and finish Rx.
+  Withhold CTS confirmation and expect C to time out without copying.
+  Check immediate dispatch with another handle or one more N_Br tick.
+  In B's result callback, cancel C then Rx. D must submit on that
+  tick after both callbacks return.
   Separately, a late confirmation after N_As must not complete a new owner.
 - **PTX-17** Submit C from A's hooks while B waits. B keeps priority.
   Repeat with B cancelled in the hook. Only C may start. Check inline

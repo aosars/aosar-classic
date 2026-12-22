@@ -295,6 +295,8 @@ with both values of ECUC_CanTp_00330. With queueing off, `test_retry`
 checks busy-channel rejection (00123, 00389). With it on, controlled
 peers and Com loopback check admission, address retention, dispatch
 and cancellation (00384–00388, 00254–00256).
+PTX-16 checks a shared handle in both channel orders, including CTS,
+the final N_Br poll after WAIT and N_Cs expiry (T02, T05, T06).
 
 ### Limits of the evidence
 
