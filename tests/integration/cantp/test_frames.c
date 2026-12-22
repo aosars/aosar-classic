@@ -29,6 +29,7 @@
 #include "SchM_CanTp.h"
 #include "Std_Types.h"
 #include "cantp_service.h"
+#include "check_cantp.h"
 #include "host_det.h"
 #include "tp_frames.h"
 #include "unity.h"
@@ -49,6 +50,9 @@
 
 /* Distinguish local N-SDU IDs, callback IDs, frame slots and CanIf IDs.
  * Frame zero is FD. The first TP source and callback slot are Classical. */
+/* This controlled peer also reuses the functional PF in physical
+ * timing tests that bypass the ECU checker. Use the stack and static
+ * configuration cases for physical PF evidence. */
 #define FD_ID (AOSAR_CAN_EXTENDED_FLAG | AOSAR_CAN_FD_FLAG | 0x18CD0000u)
 const PduIdType PduR_RxDestinations[2] = { 0u, 1u };
 const uint32 PduR_RxDestinationCount = 2u;
@@ -66,7 +70,10 @@ const PduIdType LSduR_TpRxDestinations[2] = { 1u, 0u };
 const PduIdType LSduR_TpTxDestinations[2] = { 3u, 2u };
 const PduIdType LSduR_TpTxConfirmations[2] = { 1u, 0u };
 
-const CanIf_RxPduConfigType CanIf_RxPdus[4] = {
+/* The controlled ECU and both filter copies have two IF and two TP
+ * entries. Keep the extent independent of other ECUs' header defaults. */
+#define FRAME_RX_COUNT 4u
+const CanIf_RxPduConfigType CanIf_RxPdus[FRAME_RX_COUNT] = {
     { .CanId = 1u, .MinLength = 1u },
     { .CanId = 2u, .MinLength = 1u, .LSduRId = 1u },
     { .CanId = FD_ID,
@@ -77,7 +84,7 @@ const CanIf_RxPduConfigType CanIf_RxPdus[4] = {
       .UseCanId32 = TRUE },
     { .CanId = 0x321u, .MinLength = 1u, .LSduRId = 2u }
 };
-const uint32 CanIf_RxPduCount = 4u;
+const uint32 CanIf_RxPduCount = FRAME_RX_COUNT;
 const CanIf_TxPduConfigType CanIf_TxPdus[4] = {
     { .CanId = 1u, .Hth = CANIF_HTH, .Length = 1u },
     { .CanId = 2u, .Hth = CANIF_HTH, .Length = 1u, .ConfirmationId = 1u },
@@ -103,6 +110,8 @@ static const CanTp_RxNSduType rx[2] = { { .Link = { .Id = 3u,
                                                     .Channel = 1u,
                                                     .Generic = TRUE,
                                                     .Format = CANTP_MIXED29BIT,
+                                                    .NTa = { 0u, TRUE },
+                                                    .NAe = { 0u, TRUE },
                                                     .Functional = TRUE } } };
 static const CanTp_TxNSduType tx[2] = { { .Link = { .Id = 3u,
                                                     .CallbackId = 1u,
@@ -118,6 +127,8 @@ static const CanTp_TxNSduType tx[2] = { { .Link = { .Id = 3u,
                                                     .Channel = 1u,
                                                     .Generic = TRUE,
                                                     .Format = CANTP_MIXED29BIT,
+                                                    .NSa = { 0u, TRUE },
+                                                    .NAe = { 0u, TRUE },
                                                     .Functional = TRUE },
                                           .NasUs = 2000u,
                                           .NcsUs = 3000u } };
@@ -490,6 +501,8 @@ static void configure_transport(uint32 period_us, uint16 classic_waits,
 #endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_OFF */
                     .Generic = TRUE,
                     .Format = CANTP_MIXED29BIT,
+                    .NSa = { 0u, TRUE },
+                    .NAe = { 0u, TRUE },
                     .FcSlot = 1u },
           .NasUs = 2000u,
           .NbsUs = 4000u,
@@ -515,6 +528,8 @@ static void configure_transport(uint32 period_us, uint16 classic_waits,
                                                       .Generic = TRUE,
                                                       .Format =
                                                           CANTP_MIXED29BIT,
+                                                      .NTa = { 0u, TRUE },
+                                                      .NAe = { 0u, TRUE },
                                                       .FcSlot = 1u },
                                             .Bs = 2u,
                                             .STmin = 1u,
@@ -1264,8 +1279,8 @@ static void test_prefixes(void)
                     .DataFrame = 1u,
                     .FcSlot = 2u,
                     .Format = CANTP_EXTENDED,
-                    .Source = 0x12u,
-                    .Target = 0x34u },
+                    .NSa = { 0x12u, TRUE },
+                    .NTa = { 0x34u, TRUE } },
           .Bs = 255u,
           .STmin = 127u,
           .NarUs = 2000u,
@@ -1278,7 +1293,7 @@ static void test_prefixes(void)
                     .DataFrame = 1u,
                     .FcSlot = 2u,
                     .Format = CANTP_MIXED,
-                    .Extension = 0x56u },
+                    .NAe = { 0x56u, TRUE } },
           .Bs = 255u,
           .STmin = 0xF9u,
           .NarUs = 2000u,
@@ -3679,12 +3694,21 @@ static void test_inline_and_busy(void)
  * cannot prove that the confirmation returns to the same local frame. */
 static void test_paths(void)
 {
-    TEST_ASSERT_TRUE(valid_tp_input(0u, &CanIf_RxPdus[3]));
-    TEST_ASSERT_TRUE(valid_tp_input(1u, &CanIf_RxPdus[2]));
-    CanIf_RxPduConfigType filter = CanIf_RxPdus[2];
-    filter.MaskOrUpper |= 1u;
-    TEST_ASSERT_FALSE(valid_tp_input(1u, &filter));
-    TEST_ASSERT_FALSE(valid_tp_input(0u, &CanIf_RxPdus[2]));
+    TEST_ASSERT_TRUE(valid_tp_input(&CanTp_Config, 0u, CanIf_RxPdus, 3u));
+    TEST_ASSERT_TRUE(valid_tp_input(&CanTp_Config, 1u, CanIf_RxPdus, 2u));
+    CanIf_RxPduConfigType filters[FRAME_RX_COUNT];
+    (void)memcpy(filters, CanIf_RxPdus, sizeof(filters));
+    filters[2].MaskOrUpper |= 1u;
+    TEST_ASSERT_FALSE(valid_tp_input(&CanTp_Config, 1u, filters, 2u));
+    /* The generic route must also receive peers outside its defaults. */
+    filters[2] = CanIf_RxPdus[2];
+    filters[0].CanId = FD_ID | 0x3412u;
+    TEST_ASSERT_FALSE(valid_tp_input(&CanTp_Config, 1u, filters, 2u));
+    filters[0].Match = CANIF_RX_RANGE;
+    filters[0].CanId = FD_ID - 1u;
+    filters[0].MaskOrUpper = (FD_ID & AOSAR_CAN_EXTENDED_ID_MAX) + 1u;
+    TEST_ASSERT_FALSE(valid_tp_input(&CanTp_Config, 1u, filters, 2u));
+    TEST_ASSERT_FALSE(valid_tp_input(&CanTp_Config, 0u, CanIf_RxPdus, 2u));
     TEST_ASSERT_TRUE(valid_tp_outputs(&CanTp_Config.TxFrames));
     CanTp_FrameType wrong[2] = { frames[0], frames[1] };
     const CanTp_FrameTableType table = CANTP_TABLE(wrong);
@@ -3693,6 +3717,80 @@ static void test_paths(void)
     wrong[0] = frames[0];
     wrong[0].Length = 48u;
     TEST_ASSERT_FALSE(valid_tp_outputs(&table));
+}
+
+/* ADR-16. This check uses only the static projection. Two senders
+ * reach TA 0x34. An incoming FC on the same handle targets the local
+ * data source, so its pair must be checked in the opposite direction. */
+static void test_peer_mask(void)
+{
+    CanTp_RxNSduType inputs[2] = { { .Link = { .Length = 7u,
+                                               .Format = CANTP_NORMALFIXED,
+                                               .NSa = { 0x12u, TRUE },
+                                               .NTa = { 0x34u, TRUE } } },
+                                   { .Link = { .Id = 1u,
+                                               .CallbackId = 1u,
+                                               .Length = 7u,
+                                               .Format = CANTP_NORMALFIXED,
+                                               .NSa = { 0x56u, TRUE },
+                                               .NTa = { 0x34u, TRUE } } } };
+    CanTp_TxNSduType outputs[1] = { { .Link = { .Length = 8u,
+                                                .Format = CANTP_NORMALFIXED,
+                                                .FcSlot = 1u,
+                                                .NSa = { 0x34u, TRUE },
+                                                .NTa = { 0x78u, TRUE } },
+                                      .NasUs = 2000u,
+                                      .NcsUs = 3000u,
+                                      .NbsUs = 4000u,
+                                      .PeerNcrUs = 10000u } };
+    const CanTp_FrameType data[2] = { { 1u, 0x98DA0000u, 8u, TRUE },
+                                      frames[1] };
+    const CanTp_ConfigType cfg = { .PeriodUs = 1000u,
+                                   .ChannelCount = 1u,
+                                   .DynId = TRUE,
+                                   .Rx = CANTP_TABLE(inputs),
+                                   .Tx = CANTP_TABLE(outputs),
+                                   .RxFrames = CANTP_TABLE(data),
+                                   .TxFrames = CANTP_TABLE(data) };
+    Aosar_TpBindingType projected_rx[2];
+    Aosar_TpBindingType projected_tx[1];
+    TEST_ASSERT_TRUE(
+        Aosar_CheckCanTp(&cfg, projected_rx, 2u, projected_tx, 1u));
+    CanIf_RxPduConfigType filters[FRAME_RX_COUNT];
+    (void)memcpy(filters, CanIf_RxPdus, sizeof(filters));
+    filters[2].CanId = 0x98DA3412u;
+    filters[2].MaskOrUpper = 0xDFFFFF00u;
+    TEST_ASSERT_TRUE(valid_tp_input(&cfg, 1u, filters, 2u));
+    /* A more specific mask on this HRH can steal just the second peer. */
+    filters[0].Match = CANIF_RX_MASK;
+    filters[0].MaskOrUpper = 0xDFFFFFFFu;
+    filters[0].CanId = 0x98DA3456u;
+    TEST_ASSERT_FALSE(valid_tp_input(&cfg, 1u, filters, 2u));
+    filters[0].CanId = 0x98DA3457u;
+    TEST_ASSERT_TRUE(valid_tp_input(&cfg, 1u, filters, 2u));
+    outputs[0].Link.NSa.Value = 0x78u;
+    TEST_ASSERT_FALSE(valid_tp_input(&cfg, 1u, filters, 2u));
+    outputs[0].Link.NSa.Value = 0x34u;
+    inputs[1].Link.NTa.Value = 0x78u;
+    TEST_ASSERT_FALSE(valid_tp_input(&cfg, 1u, filters, 2u));
+    inputs[1].Link.NTa.Value = 0x34u;
+    filters[2].MaskOrUpper = 0xDFFFFFFFu;
+    TEST_ASSERT_FALSE(valid_tp_input(&cfg, 1u, filters, 2u));
+    filters[2].MaskOrUpper = 0xDFFF0000u;
+    TEST_ASSERT_TRUE(valid_tp_input(&cfg, 1u, filters, 2u));
+    /* Unreferenced dynamic frames cannot narrow either address byte. */
+    CanTp_ConfigType spare = cfg;
+    spare.Rx.Count = 0u;
+    spare.Rx.Items = NULL_PTR;
+    outputs[0].Link.FcSlot = 0u;
+    outputs[0].Link.Length = 7u;
+    TEST_ASSERT_TRUE(Aosar_CheckCanTp(&spare, NULL_PTR, 0u, projected_tx, 1u));
+    filters[2].MaskOrUpper = 0xDFFFFF00u;
+    TEST_ASSERT_FALSE(valid_tp_input(&spare, 1u, filters, 2u));
+    outputs[0].Link.FcSlot = 1u;
+    outputs[0].Link.Length = 8u;
+    filters[2].MaskOrUpper = 0xDFFE0000u;
+    TEST_ASSERT_FALSE(valid_tp_input(&cfg, 1u, filters, 2u));
 }
 
 static void test_failure(void)
@@ -3784,6 +3882,7 @@ int main(int argc, char **argv)
         return UNITY_END();
     }
     RUN_TEST(test_paths);
+    RUN_TEST(test_peer_mask);
     RUN_TEST(test_failure);
     RUN_TEST(test_idle_cancellation);
     RUN_TEST(test_classic);

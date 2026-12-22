@@ -316,12 +316,12 @@ static void test_routes(void)
  * The Mixed 29 tuple needs five bytes even though the CAN ID needs four. */
 static void test_cantp_bindings(void)
 {
-    const CanTp_FrameType data[3] = { { 3u, 0x321u, 8u, FALSE },
-                                      { 2u, 0xD8CE0201u, 64u, TRUE },
-                                      { 5u, 0x40000123u, 64u, FALSE } };
-    const CanTp_FrameType fc[3] = { { 0u, 0x123u, 8u, FALSE },
-                                    { 1u, 0xD8CE0102u, 8u, TRUE },
-                                    { 2u, 0x40000321u, 8u, FALSE } };
+    CanTp_FrameType data[3] = { { 3u, 0x321u, 8u, FALSE },
+                                { 2u, 0xD8CE0201u, 64u, TRUE },
+                                { 5u, 0x40000123u, 64u, FALSE } };
+    CanTp_FrameType fc[3] = { { 0u, 0x123u, 8u, FALSE },
+                              { 1u, 0xD8CE0102u, 8u, TRUE },
+                              { 2u, 0x40000321u, 8u, FALSE } };
     CanTp_RxNSduType routes[3] = { { .Link = { .Id = 0u,
                                                .CallbackId = ROUTE_FIXED,
                                                .Length = 12u,
@@ -332,6 +332,8 @@ static void test_cantp_bindings(void)
                                                .DataFrame = 1u,
                                                .FcSlot = 2u,
                                                .Format = CANTP_MIXED29BIT,
+                                               .NTa = { 0u, TRUE },
+                                               .NAe = { 0u, TRUE },
                                                .Generic = TRUE } },
                                    { .Link = { .Id = 3u,
                                                .CallbackId = ROUTE_DIRECT,
@@ -339,6 +341,7 @@ static void test_cantp_bindings(void)
                                                .DataFrame = 2u,
                                                .FcSlot = 3u,
                                                .Format = CANTP_MIXED,
+                                               .NAe = { 0u, TRUE },
                                                .Generic = TRUE } } };
     for (uint32 i = 0u; i < 3u; ++i) {
         routes[i].NarUs = 1000u;
@@ -355,7 +358,14 @@ static void test_cantp_bindings(void)
                                    .TxFrames = CANTP_TABLE(fc),
                                    .Rx = CANTP_TABLE(routes) };
     TEST_ASSERT_TRUE(valid_cantp_routes(&cfg));
+    /* Keep both PFs valid so only the four vs five byte layout fails. */
+    data[1].CanId = 0xD8DA0201u;
+    fc[1].CanId = 0xD8DA0102u;
     routes[1].Link.Format = CANTP_NORMALFIXED;
+    routes[1].Link.NAe.Present = FALSE;
+    Aosar_TpBindingType projected[CANTP_RX_NSDU_COUNT];
+    TEST_ASSERT_TRUE(
+        Aosar_CheckCanTp(&cfg, projected, CANTP_RX_NSDU_COUNT, NULL_PTR, 0u));
     TEST_ASSERT_FALSE(valid_cantp_routes(&cfg));
 }
 

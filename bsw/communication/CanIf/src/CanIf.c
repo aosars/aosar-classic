@@ -340,79 +340,6 @@ Std_ReturnType CanIf_SetPduMode(uint8 ControllerId,
     return E_OK;
 }
 
-/* Each unconstrained bit doubles the set of accepted identifiers. */
-static uint32 CanIf_CountCombinations(Can_IdType bits)
-{
-    Can_IdType remainingBits = bits;
-    uint32 count = 1u;
-    while (remainingBits != 0u) {
-        remainingBits &= remainingBits - 1u;
-        count *= 2u;
-    }
-    return count;
-}
-
-/* Count legal wire IDs only. A mask may span both identifier widths. */
-static uint32 CanIf_MaskSize(Can_IdType base, Can_IdType mask)
-{
-    const Can_IdType fixed = base & mask;
-    uint32 size = 0u;
-
-    if ((fixed & ~(AOSAR_CAN_STANDARD_ID_MAX | AOSAR_CAN_FD_FLAG)) == 0u) {
-        size = CanIf_CountCombinations(AOSAR_CAN_STANDARD_ID_MAX & ~mask);
-    }
-    if (((mask & AOSAR_CAN_EXTENDED_FLAG) == 0u) ||
-        ((fixed & AOSAR_CAN_EXTENDED_FLAG) != 0u)) {
-        size += CanIf_CountCombinations(AOSAR_CAN_EXTENDED_ID_MAX & ~mask);
-    }
-    return ((mask & AOSAR_CAN_FD_FLAG) == 0u) ? (2u * size) : size;
-}
-
-/* SWS_CANIF_00852 gives exact IDs precedence over the smallest matching
- * range. Equal sizes keep the lower receive handle. */
-static const CanIf_RxPduConfigType *CanIf_FindRxPdu(const Can_HwType *mailbox)
-{
-    const CanIf_RxPduConfigType *best = NULL_PTR;
-    const Can_IdType id = mailbox->CanId;
-    uint32 bestSize = 0u;
-
-    for (uint32 i = 0u; i < CanIf_RxPduCount; ++i) {
-        const CanIf_RxPduConfigType *filter = &CanIf_RxPdus[i];
-        if (filter->Hrh != mailbox->Hoh) {
-            continue;
-        }
-
-        const Can_IdType base = filter->CanId;
-        const Can_IdType bound = filter->MaskOrUpper;
-        uint32 size;
-        if (filter->Match == CANIF_RX_EXACT) {
-            if (id == base) {
-                return filter;
-            }
-            continue;
-        }
-        if (filter->Match == CANIF_RX_MASK) {
-            /* Apply the mask to both IDs (SWS_CANIF_00877). */
-            if (((id ^ base) & bound) != 0u) {
-                continue;
-            }
-            size = CanIf_MaskSize(base, bound);
-        } else {
-            const Can_IdType upper =
-                (base & ~AOSAR_CAN_EXTENDED_ID_MAX) | bound;
-            if ((id < base) || (id > upper)) {
-                continue;
-            }
-            size = upper - base + 1u;
-        }
-        if ((best == NULL_PTR) || (size < bestSize)) {
-            best = filter;
-            bestSize = size;
-        }
-    }
-    return best;
-}
-
 /**
  * @brief Filter a frame after checking the controller and HRH.
  * @param[in] mailbox Validated hardware context borrowed for this call.
@@ -430,7 +357,8 @@ static void CanIf_FilterRxFrame(const Can_HwType *mailbox,
         return;
     }
 
-    const CanIf_RxPduConfigType *filter = CanIf_FindRxPdu(mailbox);
+    const CanIf_RxPduConfigType *filter =
+        CanIf_FindRxPdu(CanIf_RxPdus, mailbox->Hoh, mailbox->CanId);
     if (filter == NULL_PTR) {
         return;
     }

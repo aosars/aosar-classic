@@ -391,8 +391,13 @@ DIRECT 或 MIXED 启用重复发送时拒绝更新位（CONSTR_00310）。
 CanIf 指示和确认句柄排在 IF 与 NM 之后。`LSduRId` 从零索引本方向的 TP 表。
 接收映射到 CanTp 帧，发送映射到 CanIf 直发 PDU，确认映射回原帧。
 [帧校验](../config/tp_frames.h)要求接收最小长度为 1，固定 ID 精确匹配，发送容量一致。
-动态 ID 目前在两个方向开放低两字节。
-[寻址契约](cantp-addressing.zh-CN.md)计划支持动态 ID 固定连接、更窄的接收过滤和 PF 校验。
+
+将标量 `Source`、`Target`、`Extension` 分别改为 `NSa`、`NTa`、`NAe`。
+按[地址容器要求](cantp-addressing.zh-CN.md#地址来源)用 `{ value, TRUE }` 表示已配置，
+零值也要显式填写。未用字段可省略。
+关闭 DynId 时，静态 29 位数据 ID 可提供省略的地址字节，显式值和反向 FC 必须与之相符。
+PF 与优先级、IDE 和 FDF 分开检查。收窄动态接收掩码后，CanIf 仍须能选中全部要求的
+地址，包括反向 FC。动态 ID 固定连接目前仅支持静态校验。
 
 计时使用微秒，`NbrUs` 包含 N_Ar。分别向上取整两个计时间隔并各计一次调度抖动，
 与对端超时的 90% 严格比较。N_Cs 已含剩余 STmin，再加 N_As。

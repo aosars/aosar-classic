@@ -1057,8 +1057,10 @@ static void test_shared(void)
     /* Only handles 0 (dynamic) and 2 (fixed) use the shared pair. */
     for (uint16 i = 0u; i <= 2u; i += 2u) {
         inputs[i].Link.Format = CANTP_EXTENDED;
-        inputs[i].Link.Source = 0x12u + i;
-        inputs[i].Link.Target = 0x34u + i;
+        inputs[i].Link.NSa.Present = TRUE;
+        inputs[i].Link.NSa.Value = 0x12u + i;
+        inputs[i].Link.NTa.Present = TRUE;
+        inputs[i].Link.NTa.Value = 0x34u + i;
         inputs[i].Link.DataFrame = 0u;
         inputs[i].Link.FcSlot = 1u;
         inputs[i].Link.Padding = TRUE;

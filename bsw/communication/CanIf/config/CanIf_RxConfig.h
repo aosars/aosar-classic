@@ -106,6 +106,95 @@ static inline boolean CanIf_IsValidRxFilter(const CanIf_RxPduConfigType *filter)
 extern const CanIf_RxPduConfigType CanIf_RxPdus[CANIF_RX_PDU_COUNT];
 
 /**
+ * @brief Count choices for unconstrained bits in a CAN ID.
+ * @param[in] bits Variable arbitration bits, at most 29.
+ * @return Number of possible arbitration IDs.
+ */
+static inline uint32 CanIf_CountCombinations(Can_IdType bits)
+{
+    Can_IdType remainingBits = bits;
+    uint32 count = 1u;
+    while (remainingBits != 0u) {
+        remainingBits &= remainingBits - 1u;
+        count *= 2u;
+    }
+    return count;
+}
+
+/**
+ * @brief Count legal wire IDs across both identifier widths.
+ * @param[in] base Encoded identifier including IDE and FDF.
+ * @param[in] mask Bits constrained by the filter.
+ * @return Number of matching identifiers including frame formats.
+ */
+static inline uint32 CanIf_MaskSize(Can_IdType base, Can_IdType mask)
+{
+    const Can_IdType fixed = base & mask;
+    uint32 size = 0u;
+
+    if ((fixed & ~(AOSAR_CAN_STANDARD_ID_MAX | AOSAR_CAN_FD_FLAG)) == 0u) {
+        size = CanIf_CountCombinations(AOSAR_CAN_STANDARD_ID_MAX & ~mask);
+    }
+    if (((mask & AOSAR_CAN_EXTENDED_FLAG) == 0u) ||
+        ((fixed & AOSAR_CAN_EXTENDED_FLAG) != 0u)) {
+        size += CanIf_CountCombinations(AOSAR_CAN_EXTENDED_ID_MAX & ~mask);
+    }
+    return ((mask & AOSAR_CAN_FD_FLAG) == 0u) ? (2u * size) : size;
+}
+
+/**
+ * @brief Select the exact ID or smallest matching set, in handle order.
+ * @param[in] filters Non-null table of CanIf_RxPduCount rows borrowed
+ *                    until return.
+ * @param[in] hrh Hardware receive handle on this controller.
+ * @param[in] id Encoded frame ID including IDE and FDF.
+ * @return Borrowed row in filters, or NULL_PTR when no filter matches.
+ * @see SWS_CANIF_00852, SWS_CANIF_00877
+ */
+static inline const CanIf_RxPduConfigType *
+CanIf_FindRxPdu(const CanIf_RxPduConfigType *filters, Can_HwHandleType hrh,
+                Can_IdType id)
+{
+    const CanIf_RxPduConfigType *best = NULL_PTR;
+    uint32 bestSize = 0u;
+
+    for (uint32 i = 0u; i < CanIf_RxPduCount; ++i) {
+        const CanIf_RxPduConfigType *filter = &filters[i];
+        if (filter->Hrh != hrh) {
+            continue;
+        }
+
+        const Can_IdType base = filter->CanId;
+        const Can_IdType bound = filter->MaskOrUpper;
+        uint32 size;
+        if (filter->Match == CANIF_RX_EXACT) {
+            if (id == base) {
+                return filter;
+            }
+            continue;
+        }
+        if (filter->Match == CANIF_RX_MASK) {
+            if (((id ^ base) & bound) != 0u) {
+                continue;
+            }
+            size = CanIf_MaskSize(base, bound);
+        } else {
+            const Can_IdType upper =
+                (base & ~AOSAR_CAN_EXTENDED_ID_MAX) | bound;
+            if ((id < base) || (id > upper)) {
+                continue;
+            }
+            size = upper - base + 1u;
+        }
+        if ((best == NULL_PTR) || (size < bestSize)) {
+            best = filter;
+            bestSize = size;
+        }
+    }
+    return best;
+}
+
+/**
  * @brief Locate conflicting keys or destinations in the one-to-one mapping.
  * @param[in] rxId Filter index below CanIf_RxPduCount.
  * @return First conflicting index, or rxId if the filter is unique.

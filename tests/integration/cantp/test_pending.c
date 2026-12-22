@@ -400,6 +400,8 @@ static void test_fifo(void)
 static void test_rejections(void)
 {
     tx[0].Link.Format = CANTP_EXTENDED;
+    tx[0].Link.NSa.Present = TRUE;
+    tx[0].Link.NTa.Present = TRUE;
     tx[0].Link.Generic = TRUE;
     tx[1].Link = tx[0].Link;
     tx[1].Link.Id = SECOND;
@@ -410,6 +412,8 @@ static void test_rejections(void)
     tx[2].Link.FcSlot = 0u;
     tx[2].Link.Length = 7u;
     tx[3].Link.Format = CANTP_EXTENDED;
+    tx[3].Link.NSa.Present = TRUE;
+    tx[3].Link.NTa.Present = TRUE;
     tx[3].Link.Generic = TRUE;
     CanTp_Init(&CanTp_Config);
     uint8 target[] = { 17u, 0u };
@@ -962,6 +966,8 @@ static void check_address(CanTp_FormatType format)
         tuple[0] = prefix;
     }
     if (wide) {
+        /* Keep the unrelated Normal sender on a fixed frame. */
+        tx[4].Link.DataFrame = 0u;
         frames[1].CanId32 = TRUE;
         frames[1].CanId =
             (format == CANTP_NORMALFIXED) ? 0xD8DA0000u : 0xD8CE0000u;
@@ -970,7 +976,11 @@ static void check_address(CanTp_FormatType format)
     tx[1].Link.DataFrame = (PduIdType)slot;
     tx[1].Link.Format = format;
     tx[1].Link.Generic = TRUE;
-    tx[1].Link.Source = 0x31u;
+    tx[1].Link.NSa.Present = TRUE;
+    tx[1].Link.NSa.Value = 0x31u;
+    tx[1].Link.NTa.Present = format == CANTP_EXTENDED;
+    tx[1].Link.NAe.Present =
+        (format == CANTP_MIXED) || (format == CANTP_MIXED29BIT);
     CanTp_Init(&CanTp_Config);
     send_one(FIRST);
     TEST_ASSERT_EQUAL(E_OK, request(SECOND, limit, tuple));
@@ -1130,6 +1140,8 @@ static void development_stop(const char *mode)
     Det_Start();
     configure();
     tx[3].Link.Format = CANTP_EXTENDED;
+    tx[3].Link.NSa.Present = TRUE;
+    tx[3].Link.NTa.Present = TRUE;
     tx[3].Link.Generic = TRUE;
     hold_queue();
     if (strcmp(mode, "metadata") == 0) {

@@ -53,9 +53,8 @@ function(add_frame_test profile)
     aosar_configure_c11(${target})
     target_link_libraries(${target} PUBLIC frame_stack PRIVATE aosar_memmap)
     add_host_test(test_${target} ${target} test_frames.c
-        ${target} aosar_host_det unity
+        ${target} test_cantp_check aosar_host_det unity
     )
-    target_include_directories(test_${target} PRIVATE ../../../config)
     if(ARGN)
         target_include_directories(${target} PUBLIC security)
         target_compile_definitions(${target} PUBLIC ${ARGN})

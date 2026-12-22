@@ -32,14 +32,17 @@ _Static_assert((CANTP_READ_PARAMETER_API) == STD_OFF,
 /* The frame index is the callback handle. Multiple connections may use
  * that handle, but two rows must not name the same LSduR endpoint. */
 static boolean valid_frames(const CanTp_FrameType *frames, uint32 count,
-                            boolean allowFd)
+                            const CanTp_ConfigType *cfg)
 {
     for (uint32 i = 0u; i < count; ++i) {
         const CanTp_FrameType *frame = &frames[i];
         const Can_IdType id = frame->CanId;
         const boolean fd = (id & AOSAR_CAN_FD_FLAG) != 0u;
         if (!valid_tp_capacity(frame->Length) ||
-            (frame->Length > CanIf_FrameLengthLimit(id)) || (fd && !allowFd)) {
+            (frame->Length > CanIf_FrameLengthLimit(id)) ||
+            (fd && !cfg->FlexibleDataRate) ||
+            (frame->CanId32 &&
+             (!cfg->DynId || ((id & AOSAR_CAN_EXTENDED_FLAG) == 0u)))) {
             return FALSE;
         }
         for (uint32 j = 0u; j < i; ++j) {
@@ -64,25 +67,69 @@ static boolean within_budget(const CanTp_ConfigType *cfg, uint32 firstUs,
     return (worst * 10u) < ((uint64)peerUs * 9u);
 }
 
-/* The host fixes SDU item order as source, target, extension where used.
- * Dynamic CAN IDs are confined to Normal Fixed and Mixed 29. */
-static boolean valid_address(const CanTp_ConnectionType *link,
-                             const CanTp_FrameType *frame, boolean reverse)
+/* Keep missing containers distinct from explicit zero, including when
+ * a generic transfer will supply its own address.
+ * @see ECUC_CanTp_00254, ECUC_CanTp_00255, ECUC_CanTp_00285 */
+static boolean valid_octet(const CanTp_AddressType *address)
 {
-    const boolean extended = (frame->CanId & AOSAR_CAN_EXTENDED_FLAG) != 0u;
-    const boolean pair = (link->Format == CANTP_NORMALFIXED) ||
-                         (link->Format == CANTP_MIXED29BIT);
-    if ((frame->CanId32 != (link->Generic && pair)) ||
-        ((link->Format == CANTP_MIXED) && extended) || (pair && !extended)) {
+    return address->Present ? (address->Value <= 255u) : (address->Value == 0u);
+}
+
+/* With DynId, a generic peer can omit the remote container only.
+ * Specific dynamic routes must resolve both octets without SDU metadata.
+ * @see ECUC_CanTp_00139, ECUC_CanTp_00253, ECUC_CanTp_00284 */
+static boolean valid_containers(const CanTp_ConnectionType *link,
+                                boolean receive, boolean dynId)
+{
+    if (!valid_octet(&link->NSa) || !valid_octet(&link->NTa) ||
+        !valid_octet(&link->NAe)) {
         return FALSE;
     }
-    if (pair && !link->Generic) {
-        const uint32 source = reverse ? link->Target : link->Source;
-        const uint32 target = reverse ? link->Source : link->Target;
-        return ((frame->CanId & 0xFFu) == source) &&
-               (((frame->CanId >> 8u) & 0xFFu) == target);
+    if (link->Format == CANTP_EXTENDED) {
+        return link->NTa.Present && (link->Functional || link->NSa.Present);
+    }
+    if (((link->Format == CANTP_MIXED) || (link->Format == CANTP_MIXED29BIT)) &&
+        !link->NAe.Present) {
+        return FALSE;
+    }
+    if (dynId && ((link->Format == CANTP_NORMALFIXED) ||
+                  (link->Format == CANTP_MIXED29BIT))) {
+        return (link->NSa.Present || (link->Generic && receive)) &&
+               (link->NTa.Present || (link->Generic && !receive));
     }
     return TRUE;
+}
+
+/* PF is a host profile constraint, independent of priority and FDF.
+ * For a static ID the data frame supplies any omitted octets. When
+ * checking FC, data points to that frame even if the tables alias.
+ * @see ECUC_CanTp_00302, ECUC_CanTp_00303, SWS_CanTp_00335 */
+static boolean valid_address(const CanTp_ConnectionType *link,
+                             const CanTp_FrameType *frame,
+                             const CanTp_FrameType *data)
+{
+    const boolean extended = (frame->CanId & AOSAR_CAN_EXTENDED_FLAG) != 0u;
+    const boolean mixed = link->Format == CANTP_MIXED29BIT;
+    if (!mixed && (link->Format != CANTP_NORMALFIXED)) {
+        return !frame->CanId32 && ((link->Format != CANTP_MIXED) || !extended);
+    }
+    const uint32 pf = (frame->CanId >> 16u) & 0xFFu;
+    const uint32 expected = mixed ? (link->Functional ? 0xCDu : 0xCEu)
+                                  : (link->Functional ? 0xDBu : 0xDAu);
+    if (!extended || (pf != expected) || (link->Generic && !frame->CanId32)) {
+        return FALSE;
+    }
+    if (frame->CanId32) {
+        return TRUE;
+    }
+    const uint32 source = frame->CanId & 0xFFu;
+    const uint32 target = (frame->CanId >> 8u) & 0xFFu;
+    if (data != NULL_PTR) {
+        return (source == ((data->CanId >> 8u) & 0xFFu)) &&
+               (target == (data->CanId & 0xFFu));
+    }
+    return (!link->NSa.Present || (link->NSa.Value == source)) &&
+           (!link->NTa.Present || (link->NTa.Value == target));
 }
 
 /* Local IDs can have holes. A nonzero projected length marks ownership. */
@@ -91,8 +138,8 @@ static boolean bind_sdu(const CanTp_ConfigType *cfg,
                         Aosar_TpBindingType *map, uint32 size)
 {
     if ((link->Id >= size) || (map[link->Id].Length != 0u) ||
-        (link->Generic && !cfg->GenericConnections) || (link->Source > 255u) ||
-        (link->Target > 255u) || (link->Extension > 255u)) {
+        (link->Generic && !cfg->GenericConnections) ||
+        !valid_containers(link, receive, cfg->DynId)) {
         return FALSE;
     }
     uint8 width;
@@ -121,7 +168,7 @@ static boolean bind_sdu(const CanTp_ConfigType *cfg,
     const CanTp_FrameType *data = receive
                                       ? &cfg->RxFrames.Items[link->DataFrame]
                                       : &cfg->TxFrames.Items[link->DataFrame];
-    if (!valid_address(link, data, FALSE)) {
+    if (!valid_address(link, data, NULL_PTR)) {
         return FALSE;
     }
     Aosar_TpFcType flow = AOSAR_TP_NO_FC;
@@ -129,7 +176,8 @@ static boolean bind_sdu(const CanTp_ConfigType *cfg,
         const uint32 index = link->FcSlot - 1u;
         const CanTp_FrameType *fc =
             receive ? &cfg->TxFrames.Items[index] : &cfg->RxFrames.Items[index];
-        if (link->Functional || !valid_address(link, fc, TRUE) ||
+        if (link->Functional || (data->CanId32 != fc->CanId32) ||
+            !valid_address(link, fc, data) ||
             ((data->CanId & AOSAR_CAN_FD_FLAG) !=
              (fc->CanId & AOSAR_CAN_FD_FLAG))) {
             return FALSE;
@@ -160,12 +208,12 @@ static boolean bind_sdu(const CanTp_ConfigType *cfg,
 static uint32 prefix_key(const CanTp_ConnectionType *link, boolean fc)
 {
     if (fc && (link->Format == CANTP_EXTENDED)) {
-        return link->Source;
+        return link->NSa.Value;
     }
     if (link->Generic) {
         return 256u; /* Wildcard beyond the validated one-byte range. */
     }
-    return (link->Format == CANTP_EXTENDED) ? link->Target : link->Extension;
+    return (link->Format == CANTP_EXTENDED) ? link->NTa.Value : link->NAe.Value;
 }
 
 /* Check only incoming keys. Tx frames can be shared until confirmation.
@@ -189,6 +237,14 @@ static boolean distinct_inputs(const CanTp_ConfigType *cfg,
     if (aFc != bFc) {
         return TRUE;
     }
+    /* Specific data and Normal Fixed FC keys include the CAN ID pair.
+     * Mixed FC must remain unique by handle and N_AE alone. Generic
+     * pairs cover all peers, so they cannot disambiguate two rows. */
+    if (cfg->RxFrames.Items[left].CanId32 && (!aFc || !prefix) && !a->Generic &&
+        !b->Generic &&
+        ((a->NSa.Value != b->NSa.Value) || (a->NTa.Value != b->NTa.Value))) {
+        return TRUE;
+    }
     const uint32 keyA = prefix_key(a, aFc);
     const uint32 keyB = prefix_key(b, bFc);
     return prefix && (keyA < 256u) && (keyB < 256u) && (keyA != keyB);
@@ -202,10 +258,8 @@ boolean Aosar_CheckCanTp(const CanTp_ConfigType *cfg, Aosar_TpBindingType *rx,
         ((txSize != 0u) && (tx == NULL_PTR)) || (cfg == NULL_PTR) ||
         (cfg->Rx.Count > rxSize) || (cfg->Tx.Count > txSize) ||
         !CanTp_ValidateChannels(cfg) ||
-        !valid_frames(cfg->RxFrames.Items, cfg->RxFrames.Count,
-                      cfg->FlexibleDataRate) ||
-        !valid_frames(cfg->TxFrames.Items, cfg->TxFrames.Count,
-                      cfg->FlexibleDataRate)) {
+        !valid_frames(cfg->RxFrames.Items, cfg->RxFrames.Count, cfg) ||
+        !valid_frames(cfg->TxFrames.Items, cfg->TxFrames.Count, cfg)) {
         return FALSE;
     }
     const Aosar_TpBindingType spare = { 0 };

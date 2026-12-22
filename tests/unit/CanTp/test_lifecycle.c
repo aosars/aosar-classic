@@ -64,6 +64,22 @@ static const CanTp_ConfigType classical = { .PeriodUs = 250u,
                                             .TxFrames = CANTP_TABLE(outgoing),
                                             .Tx = CANTP_TABLE(senders) };
 
+/* A valid static projection cannot yet run a specific dynamic ID.
+ * Refuse the replacement before clearing the live Tx deadline. */
+static const CanTp_FrameType dynamic[1] = { { 5u, 0x98DA0000u, 8u, TRUE } };
+static const CanTp_TxNSduType specific[1] = { { .Link = { .Length = 7u,
+                                                          .Format =
+                                                              CANTP_NORMALFIXED,
+                                                          .NSa = { 0u, TRUE },
+                                                          .NTa = { 0u, TRUE } },
+                                                .NasUs = 2000u,
+                                                .NcsUs = 1000u } };
+static const CanTp_ConfigType staged = { .PeriodUs = 250u,
+                                         .ChannelCount = 1u,
+                                         .DynId = TRUE,
+                                         .TxFrames = CANTP_TABLE(dynamic),
+                                         .Tx = CANTP_TABLE(specific) };
+
 void setUp(void)
 {
     host_det_clear();
@@ -241,18 +257,27 @@ static void test_rejection(void)
                                                  .TxFrames =
                                                      CANTP_TABLE(outgoing),
                                                  .Tx = CANTP_TABLE(senders) };
+    Aosar_TpBindingType projected[1];
+    TEST_ASSERT_TRUE(Aosar_CheckCanTp(&staged, NULL_PTR, 0u, projected, 1u));
+    CanTp_Init(&staged);
+    TEST_ASSERT_EQUAL_PTR(&mixed, CanTp_Runtime.Config);
+    TEST_ASSERT_EQUAL_UINT32(1001u, first->Tx.RemainingUs);
     CanTp_Init(&bad_period);
     TEST_ASSERT_EQUAL_PTR(&mixed, CanTp_Runtime.Config);
 #if (CANTP_CHANGE_PARAMETER_API) == STD_ON
     /* All channels fit, but a third row cannot borrow an existing
      * parameter slot in the standalone two-slot host build. */
     static const CanTp_RxNSduType extra[3] = {
-        { .Link = { .Length = 6u, .Format = CANTP_EXTENDED } },
+        { .Link = { .Length = 6u,
+                    .Format = CANTP_EXTENDED,
+                    .NSa = { 0u, TRUE },
+                    .NTa = { 0u, TRUE } } },
         { .Link = { .Id = 1u,
                     .CallbackId = 1u,
                     .Length = 6u,
                     .Format = CANTP_EXTENDED,
-                    .Target = 1u } },
+                    .NSa = { 0u, TRUE },
+                    .NTa = { 1u, TRUE } } },
         { .Link = { .Id = 2u,
                     .CallbackId = 2u,
                     .Length = 7u,
@@ -361,6 +386,8 @@ static int trigger_error(const char *mode)
 #else
         return 77;
 #endif /* (CANTP_READ_PARAMETER_API) == STD_ON */
+    } else if (strcmp(mode, "specific") == 0) {
+        CanTp_Init(&staged);
     } else if (strcmp(mode, "null") == 0) {
         CanTp_Init(NULL_PTR);
     } else if (strcmp(mode, "off") == 0) {
