@@ -387,7 +387,7 @@ static uint32 CanTp_FirstLength(const PduInfoType *pdu, uint32 offset)
 }
 
 /* CAN_DL selects the PCI encoding. An escaped SF must require that DLC.
- * @see SWS_CanTp_00350, SWS_CanTp_00116, SWS_CanTp_00345 */
+ * @see SWS_CanTp_00350, SWS_CanTp_00116 */
 static uint32 CanTp_SingleLength(const CanTp_ConnectionType *link,
                                  const PduInfoType *pdu, uint32 offset)
 {
@@ -401,10 +401,6 @@ static uint32 CanTp_SingleLength(const CanTp_ConnectionType *link,
             return 0u;
         }
         return length;
-    }
-    if (link->Padding && (size < 8u)) {
-        CanTp_Report(CANTP_SID_RX, CANTP_E_PADDING);
-        return 0u;
     }
     const uint32 available = size - (offset + 1u);
     return ((pci <= available) && (link->Padding || (pci == available))) ? pci
@@ -448,8 +444,19 @@ static void CanTp_Offer(CanTp_ChannelType *channel, PduInfoType *data,
     }
 }
 
-/* Restart only the same fixed N_AI. A frame carrying CAN_ID_32 cannot
- * replace a live session. Extended and Mixed also match the prefix.
+/* Only the source and target octets of CAN_ID_32 identify the peer.
+ * RxIndication has checked the required metadata before dispatch.
+ * @see SWS_CanTp_00331, SWS_CanTp_00333 */
+static Can_IdType CanTp_RxAddress(const CanTp_ConnectionType *link,
+                                  const PduInfoType *pdu)
+{
+    return CanTp_Runtime.Config->RxFrames.Items[link->DataFrame].CanId32
+               ? (CanTp_ReadItem(pdu->MetaDataPtr, 4u) & 0xFFFFu)
+               : 0u;
+}
+
+/* Restart only the same fixed N_AI. Matching frame metadata permits
+ * event reporting but never replacement. Mixed also matches N_AE.
  * @see SWS_CanTp_00124, SWS_CanTp_00337, SWS_CanTp_00166, SWS_CanTp_00093 */
 static void CanTp_StartRx(uint32 index, const PduInfoType *pdu, uint8 *items,
                           uint32 offset)
@@ -459,19 +466,41 @@ static void CanTp_StartRx(uint32 index, const PduInfoType *pdu, uint8 *items,
     CanTp_ChannelType *channel = &CanTp_Runtime.Channels[link->Channel];
     CanTp_ReceptionType *rx = &channel->Receiver;
     const uint8 prefix = (offset != 0u) ? pdu->SduDataPtr[0] : 0u;
-    if (channel->Rx.Active && (rx->Flow != CANTP_OVFL) &&
-        ((rx->Sdu != sdu) || (rx->Phase == CANTP_RX_DELIVER) ||
-         (pdu->MetaDataPtr != NULL_PTR) || (prefix != rx->Prefix))) {
+    const Can_IdType address = CanTp_RxAddress(link, pdu);
+    const boolean busy = channel->Rx.Active && (rx->Flow != CANTP_OVFL);
+    const boolean same = (rx->Sdu == sdu) && (rx->Phase != CANTP_RX_DELIVER) &&
+                         (prefix == rx->Prefix) && (address == rx->Address);
+    const boolean ignore = busy && (!same || (pdu->MetaDataPtr != NULL_PTR));
+    const boolean first = pdu->SduDataPtr[offset] >= 0x10u;
+    /* Frame errors belong to the matched handle even if another N-SDU
+     * owns the channel. Keep ignored frames silent at Det and PduR.
+     * Check the actual CAN_DL even on a 64-byte route.
+     * @see SWS_CanTp_00345, SWS_CanTp_00381 */
+    if (!first && link->Padding && (pdu->SduLength < 8u)) {
+        if (!ignore) {
+            CanTp_Report(CANTP_SID_RX, CANTP_E_PADDING);
+        }
+#if ((CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON) && \
+    defined(CANTP_SECURITY_EVENT_REFS)
+        CanTp_ReportSecurityEvent(CANTP_SEV_PADDING);
+#endif /* Enabled security event references */
         return;
     }
-    const boolean first = pdu->SduDataPtr[offset] >= 0x10u;
     const uint32 total = first ? CanTp_FirstLength(pdu, offset)
                                : CanTp_SingleLength(link, pdu, offset);
     if (total == 0u) {
         return;
     }
     if (first && link->Functional) {
-        CanTp_Report(CANTP_SID_RX, CANTP_E_INVALID_TATYPE);
+        if (!ignore) {
+            CanTp_Report(CANTP_SID_RX, CANTP_E_INVALID_TATYPE);
+        }
+#if ((CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON) && \
+    defined(CANTP_SECURITY_EVENT_REFS)
+        /* Only a valid incoming FF qualifies, never a local Tx rejection.
+         * @see SWS_CanTp_00383 */
+        CanTp_ReportSecurityEvent(CANTP_SEV_INVALID_TATYPE);
+#endif /* Enabled security event references */
         return;
     }
     if (first && (link->FcSlot == 0u)) {
@@ -483,6 +512,17 @@ static void CanTp_StartRx(uint32 index, const PduInfoType *pdu, uint8 *items,
          * OVFLW has no upper reception to abort.
          * @see SWS_CanTp_00124, SWS_CanTp_00311, SWS_CanTp_00313 */
         const uint8 timeout = CanTp_RxTimeout(channel);
+        if (ignore) {
+#if ((CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON) && \
+    defined(CANTP_SECURITY_EVENT_REFS)
+            /* Leave the original N_Cr and block state untouched.
+             * @see SWS_CanTp_00337, SWS_CanTp_00380 */
+            if (same && (timeout == 0u)) {
+                CanTp_ReportSecurityEvent(CANTP_SEV_UNEXP_PDU);
+            }
+#endif /* Enabled security event references */
+            return;
+        }
         if (timeout != 0u) {
             rx->PendingTimeout = timeout;
         }
@@ -497,6 +537,14 @@ static void CanTp_StartRx(uint32 index, const PduInfoType *pdu, uint8 *items,
         parameters->Restarting = TRUE;
 #endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
         CanTp_EndRx(channel, E_NOT_OK, CANTP_SID_RX, report ? CANTP_E_COM : 0u);
+#if ((CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON) && \
+    defined(CANTP_SECURITY_EVENT_REFS)
+        /* Keep the replacement's parameter reservation across IdsM.
+         * @see SWS_CanTp_00380 */
+        if (report) {
+            CanTp_ReportSecurityEvent(CANTP_SEV_UNEXP_PDU);
+        }
+#endif /* Enabled security event references */
 #if (CANTP_CHANGE_PARAMETER_API) == STD_ON
         parameters->Restarting = restarting;
 #endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
@@ -516,9 +564,7 @@ static void CanTp_StartRx(uint32 index, const PduInfoType *pdu, uint8 *items,
     rx->STmin = sdu->STmin;
 #endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
     rx->Prefix = prefix;
-    if (CanTp_Runtime.Config->RxFrames.Items[link->DataFrame].CanId32) {
-        rx->Address = CanTp_ReadItem(pdu->MetaDataPtr, 4u) & 0xFFFFu;
-    }
+    rx->Address = address;
     uint32 header = offset + ((pdu->SduLength > 8u) ? 2u : 1u);
     uint32 length = total;
     if (first) {
@@ -549,8 +595,7 @@ static void CanTp_Consecutive(const CanTp_RxNSduType *sdu,
         ((offset != 0u) && (pdu->SduDataPtr[0] != rx->Prefix))) {
         return;
     }
-    if (CanTp_Runtime.Config->RxFrames.Items[link->DataFrame].CanId32 &&
-        ((CanTp_ReadItem(pdu->MetaDataPtr, 4u) & 0xFFFFu) != rx->Address)) {
+    if (CanTp_RxAddress(link, pdu) != rx->Address) {
         return;
     }
     const uint32 sn = (uint32)pdu->SduDataPtr[offset] & 0x0Fu;
@@ -583,6 +628,12 @@ static void CanTp_Consecutive(const CanTp_RxNSduType *sdu,
     const uint32 used = start + count;
     if (last && link->Padding && (pdu->SduLength < 8u)) {
         CanTp_EndRx(channel, E_NOT_OK, CANTP_SID_RX, CANTP_E_PADDING);
+#if ((CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON) && \
+    defined(CANTP_SECURITY_EVENT_REFS)
+        /* Only the expected final CF can fail this padding check.
+         * @see SWS_CanTp_00382 */
+        CanTp_ReportSecurityEvent(CANTP_SEV_PADDING);
+#endif /* Enabled security event references */
         return;
     }
     const uint32 size =
