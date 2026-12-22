@@ -273,7 +273,9 @@ and cancellation (00384–00388, 00254–00256).
   limit, N_Ar and N_Cr expiry and wrong sequence numbers on both buses.
   SEV-10–12 check peer overflow, reserved flow statuses and N_Bs expiry
   after FF and at block boundaries. SEV-13–17 check same-address arrivals,
-  SF and last CF padding, and functional FF rejection. SEV-18–20 check FC
+  SF and last CF padding, and functional FF rejection. Shared Rx tests
+  verify Det before optional IdsM reporting (00345, 00093, 00381, 00383)
+  without changing CTS or N_Cr. SEV-18–20 check FC
   event selection, simultaneous channel timeouts and promotion and
   cancellation in the [queue tests](../tests/integration/cantp/test_pending.c).
   Section 7.4.3 lists no production errors (00291, N).

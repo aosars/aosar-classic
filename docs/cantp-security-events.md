@@ -50,9 +50,11 @@ Keep independent events on the same tick distinct.
 - **Rx padding** (00381, 00382). Use the received frame length, even
   on a 64-byte route. Check final CF padding only after the expected
   sequence number and CTS grant.
-- **Shared Rx channel** (00124, 00337, 00381, 00383). A short SF with
-  padding enabled or a valid functional FF can raise its own event even
-  when ignored. Keep the active transfer, deadline and Det reports unchanged.
+- **Shared Rx channel** (00124, 00337). Diagnose the matched frame even
+  when it cannot start a reception. A short SF with padding enabled
+  (00345, 00381) or a valid functional FF (00093, 00383) reports
+  `CANTP_E_PADDING` or `CANTP_E_INVALID_TATYPE` to Det once, then reports
+  the corresponding event to IdsM if enabled and bound.
 - **FC padding** (00349, 00369, 00377, 00378). For an expected, matching FC
   with all three PCI bytes, AOSAR evaluates FS independently of the
   [padding check][padding]. A short FC never raises the SF/CF PADDING event.
@@ -108,6 +110,7 @@ identical inputs and a passive recorder on the enabled side.
   In both cases finish the original reception with the expected CF.
 - **SEV-15** Enable Rx padding. A short SF reports PADDING and makes
   no upper offer. Check both buses, including an FD route allowing 64 bytes.
+  Repeat with matching metadata during an active FD reception.
 - **SEV-16** A short last CF with Rx padding enabled reports PADDING
   and fails Rx. Use a 64-byte FD FF with only three data bytes left.
   For both padding cases, accept legal unpadded lengths when disabled
@@ -115,6 +118,9 @@ identical inputs and a passive recorder on the enabled side.
 - **SEV-17** A valid FF on a functional Rx handle reports INVALID_TATYPE
   without an upper offer or FC. Exclude valid functional SF and local
   functional multi-frame Tx rejection.
+  For SEV-15 and SEV-17, inject Classical errors one tick before FD
+  N_Cr expiry and verify the original deadline. Inject FD errors around
+  Classical CTS confirmation and verify the original eight bytes.
 - **SEV-18** Enable Tx padding. Await a Normal FC in each run. For
   lengths 1–7, expect CANTP_E_PADDING then CANTP_E_COM and one Tx failure.
   Only a complete PCI (3–7 bytes) qualifies for status reporting. For

@@ -446,6 +446,22 @@ static void check_report(size_t index, uint8 service, uint8 error)
     TEST_ASSERT_EQUAL_UINT8(error, event->error_id);
 }
 
+/* Each SF padding error or valid functional FF adds one Det diagnostic
+ * before its optional IdsM report. Neither ends the current reception.
+ * @see SWS_CanTp_00345, SWS_CanTp_00093, SWS_CanTp_00381, SWS_CanTp_00383 */
+static void check_rx_frame_error(size_t index, uint8 error)
+{
+    check_report(index, 0x42u, error);
+    TEST_ASSERT_EQUAL_size_t(index + 1u, host_det_count());
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+    if (peer.Reports != 0u) {
+        TEST_ASSERT_EQUAL_size_t(host_det_count(), peer.DiagnosticsAtReport);
+    }
+    check_event((error == CANTP_E_PADDING) ? IdsMConf_IdsMEvent_Padding
+                                           : IdsMConf_IdsMEvent_Functional);
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
+}
+
 /* The queue-enabled profile swaps Tx channels but keeps the same two
  * frame handles. Each FC then competes with data from another channel.
  * Change timing, WAIT limits and padding only while CanTp is off. */
@@ -806,10 +822,7 @@ static void check_rx_padding(boolean fd, boolean padding, boolean short_frame)
     if (reject) {
         TEST_ASSERT_EQUAL_UINT32(offers, peer.Offers);
         TEST_ASSERT_EQUAL_UINT32(indications, peer.Indications);
-        check_report(0u, 0x42u, CANTP_E_PADDING);
-#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
-        check_event(IdsMConf_IdsMEvent_Padding);
-#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
+        check_rx_frame_error(0u, CANTP_E_PADDING);
     } else {
         TEST_ASSERT_EQUAL_UINT32(offers + 1u, peer.Offers);
         TEST_ASSERT_EQUAL_UINT32(indications + 1u, peer.Indications);
@@ -825,15 +838,11 @@ static void check_rx_padding(boolean fd, boolean padding, boolean short_frame)
     TEST_ASSERT_EQUAL_UINT8(0x30u, frame.Data[offset]);
     TEST_ASSERT_EQUAL_UINT32(total - 3u, peer.Copied);
     if (fd && reject) {
-        /* A matching short SF with metadata still fails padding, but
-         * cannot restart the granted transfer or add a Det diagnostic. */
+        /* With matching metadata the SF still needs its own diagnostic. */
         receive(id, data, size);
         TEST_ASSERT_EQUAL_UINT32(offers + 1u, peer.Offers);
         TEST_ASSERT_EQUAL_UINT32(before, peer.Indications);
-        TEST_ASSERT_EQUAL_UINT32(1u, host_det_count());
-#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
-        check_event(IdsMConf_IdsMEvent_Padding);
-#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
+        check_rx_frame_error(1u, CANTP_E_PADDING);
     }
     data[offset] = 0x21u;
     receive(id, data, size);
@@ -841,9 +850,10 @@ static void check_rx_padding(boolean fd, boolean padding, boolean short_frame)
     if (reject) {
         TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
         TEST_ASSERT_EQUAL_UINT32(total - 3u, peer.Copied);
-        check_report(1u, 0x42u, CANTP_E_PADDING);
-        check_report(2u, 0x42u, CANTP_E_COM);
-        TEST_ASSERT_EQUAL_UINT32(3u, host_det_count());
+        const size_t prior = fd ? 2u : 1u;
+        check_report(prior, 0x42u, CANTP_E_PADDING);
+        check_report(prior + 1u, 0x42u, CANTP_E_COM);
+        TEST_ASSERT_EQUAL_size_t(prior + 2u, host_det_count());
 #if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
         check_event(IdsMConf_IdsMEvent_Padding);
 #endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
@@ -2855,10 +2865,9 @@ static void test_fd_wait_window(void)
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
 }
 
-/* SEV-15/17. Put both Rx handles on channel zero. The Classical
- * functional handle still identifies its own frame errors while the
- * Mixed 29 transfer keeps the channel and its original deadline. */
-static void test_shared_rx_events(void)
+/* Bind both receivers to channel zero. Only the physical owner has
+ * a reverse FC route. The other handle requires padded functional SF. */
+static void configure_shared_rx(boolean fd_owner)
 {
     /* Keep borrowed tables alive until shutdown. Rebind only while off. */
     static CanTp_ConfigType cfg;
@@ -2868,27 +2877,33 @@ static void test_shared_rx_events(void)
     inputs[0] = rx[0];
     inputs[1] = rx[1];
     inputs[1].Link.Channel = 0u;
-    inputs[1].Link.Functional = FALSE;
-    inputs[1].Link.FcSlot = 1u;
-    inputs[1].NarUs = 2000u;
-    inputs[1].NbrUs = 4000u;
-    inputs[1].NcrUs = 3000u;
-    inputs[1].PeerNbsUs = 10000u;
+    inputs[1].Link.Padding = !fd_owner;
+    CanTp_RxNSduType *owner = &inputs[fd_owner ? 1u : 0u];
+    owner->Link.Functional = FALSE;
+    owner->Link.Length = 61u;
+    owner->Link.FcSlot = (uint32)owner->Link.DataFrame + 1u;
+    owner->NarUs = 2000u;
+    owner->NbrUs = 4000u;
+    owner->NcrUs = 3000u;
+    owner->PeerNbsUs = 10000u;
     cfg.Rx.Items = inputs;
     CanTp_Init(&cfg);
+}
+
+/* SEV-15/17. Classical errors cannot refresh the Mixed 29 deadline.
+ * One tick remains when both frames arrive. */
+static void test_shared_rx_events(void)
+{
+    configure_shared_rx(TRUE);
     start_fd_block();
     complete_fd_flow(0x30u);
     ticks(2u);
     uint8 sf[2] = { 1u, 42u };
     receive(0x321u, sf, 2u);
-#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
-    check_event(IdsMConf_IdsMEvent_Padding);
-#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
+    check_rx_frame_error(0u, CANTP_E_PADDING);
     first(8u);
-#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
-    check_event(IdsMConf_IdsMEvent_Functional);
-#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
-    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+    check_rx_frame_error(1u, CANTP_E_INVALID_TATYPE);
+    TEST_ASSERT_EQUAL_UINT32(9u, peer.Copied);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Offers);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
     Aosar_HostCanFrameType frame;
@@ -2896,10 +2911,43 @@ static void test_shared_rx_events(void)
     ticks(1u);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
     TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
-    check_report(0u, 0x06u, CANTP_E_CANTPNCR_TIMEOUT_OCCURRED);
+    check_report(2u, 0x06u, CANTP_E_CANTPNCR_TIMEOUT_OCCURRED);
+    check_report(3u, 0x06u, CANTP_E_RX_COM);
+    TEST_ASSERT_EQUAL_UINT32(4u, host_det_count());
 #if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
     check_event(IdsMConf_IdsMEvent_Cr);
 #endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
+}
+
+/* SEV-15/17. Inject FD errors before and after the Classical CTS
+ * confirmation. A padded functional SF must stay silent in between. */
+static void test_shared_fd_errors(void)
+{
+    configure_shared_rx(FALSE);
+    first(8u);
+    uint8 sf[8] = { 0x56u, 1u, 42u, 0u, 0u, 0u, 0u, 0u };
+    receive(FD_ID | 0x3412u, sf, 3u);
+    /* Drain the mailbox before asserting so failures stay local. */
+    check_fc(0x30u, 0u, 0u);
+    check_rx_frame_error(0u, CANTP_E_PADDING);
+    receive(FD_ID | 0x3412u, sf, sizeof(sf));
+    TEST_ASSERT_EQUAL_UINT32(1u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
+    start_fd_block();
+    check_rx_frame_error(1u, CANTP_E_INVALID_TATYPE);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Offers);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
+    uint8 cf[8] = { 0x21u, 7u, 8u, 0u, 0u, 0u, 0u, 0u };
+    receive(0x321u, cf, sizeof(cf));
+    const uint8 expected[8] = { 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u };
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
+    TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
+    TEST_ASSERT_EQUAL_UINT32(sizeof(expected), peer.Copied);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, peer.Bytes, sizeof(expected));
+    TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
 }
 
 /* SEV-05. CanIf confirms inline. A new reception starts at zero even
@@ -3777,6 +3825,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_fixed_restart);
     RUN_TEST(test_rx_padding);
     RUN_TEST(test_shared_rx_events);
+    RUN_TEST(test_shared_fd_errors);
     RUN_TEST(test_mixed_blocks);
     RUN_TEST(test_wait);
     RUN_TEST(test_wait_limit);

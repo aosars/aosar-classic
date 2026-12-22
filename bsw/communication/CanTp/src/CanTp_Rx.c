@@ -560,21 +560,12 @@ static void CanTp_StartRx(uint32 index, const PduInfoType *pdu, uint8 *items,
     const CanTp_ConnectionType *link = &sdu->Link;
     CanTp_ChannelType *channel = &CanTp_Runtime.Channels[link->Channel];
     CanTp_ReceptionType *rx = &channel->Receiver;
-    const uint8 prefix = (offset != 0u) ? pdu->SduDataPtr[0] : 0u;
-    const Can_IdType address = CanTp_RxAddress(link, pdu);
-    const boolean same = (rx->Sdu == sdu) && (rx->Phase != CANTP_RX_DELIVER) &&
-                         (prefix == rx->Prefix) && (address == rx->Address);
-    const boolean ignore =
-        channel->Rx.Active && (!same || (pdu->MetaDataPtr != NULL_PTR));
     const boolean first = pdu->SduDataPtr[offset] >= 0x10u;
-    /* Frame errors belong to the matched handle even if another N-SDU
-     * owns the channel. Keep ignored frames silent at Det and PduR.
-     * Check the actual CAN_DL even on a 64-byte route.
+    /* Diagnose the matched frame before deciding whether it may start
+     * a reception. A short SF on an FD route also uses actual CAN_DL.
      * @see SWS_CanTp_00345, SWS_CanTp_00381 */
     if (!first && link->Padding && (pdu->SduLength < 8u)) {
-        if (!ignore) {
-            CanTp_Report(CANTP_SID_RX, CANTP_E_PADDING);
-        }
+        CanTp_Report(CANTP_SID_RX, CANTP_E_PADDING);
 #if ((CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON) && \
     defined(CANTP_SECURITY_EVENT_REFS)
         CanTp_ReportSecurityEvent(CANTP_SEV_PADDING);
@@ -587,9 +578,7 @@ static void CanTp_StartRx(uint32 index, const PduInfoType *pdu, uint8 *items,
         return;
     }
     if (first && link->Functional) {
-        if (!ignore) {
-            CanTp_Report(CANTP_SID_RX, CANTP_E_INVALID_TATYPE);
-        }
+        CanTp_Report(CANTP_SID_RX, CANTP_E_INVALID_TATYPE);
 #if ((CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON) && \
     defined(CANTP_SECURITY_EVENT_REFS)
         /* Only a valid incoming FF qualifies, never a local Tx rejection.
@@ -601,12 +590,17 @@ static void CanTp_StartRx(uint32 index, const PduInfoType *pdu, uint8 *items,
     if (first && (link->FcSlot == 0u)) {
         return;
     }
+    const uint8 prefix = (offset != 0u) ? pdu->SduDataPtr[0] : 0u;
+    const Can_IdType address = CanTp_RxAddress(link, pdu);
     if (channel->Rx.Active) {
+        const boolean same = (rx->Sdu == sdu) &&
+                             (rx->Phase != CANTP_RX_DELIVER) &&
+                             (prefix == rx->Prefix) && (address == rx->Address);
         /* A same-address restart must fail the old reception now.
          * Keep its timeout for main dispatch outside any Det hook.
          * @see SWS_CanTp_00124, SWS_CanTp_00311, SWS_CanTp_00313 */
         const uint8 timeout = CanTp_RxTimeout(channel);
-        if (ignore) {
+        if (!same || (pdu->MetaDataPtr != NULL_PTR)) {
 #if ((CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON) && \
     defined(CANTP_SECURITY_EVENT_REFS)
             /* Leave the original N_Cr and block state untouched.
