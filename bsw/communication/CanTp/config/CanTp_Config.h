@@ -216,22 +216,39 @@ struct CanTp_ConfigType
 };
 
 /**
- * @brief Check channel indices and the address source used at runtime.
+ * @brief Keep an omitted ECU address distinct from explicit zero.
+ * @param[in] address Non-null container borrowed for this check.
+ * @retval TRUE The container is empty or holds a wire octet.
+ * @retval FALSE The value is out of range or supplied without presence.
+ * @see ECUC_CanTp_00254, ECUC_CanTp_00255, ECUC_CanTp_00285
+ */
+static inline boolean CanTp_ValidOctet(const CanTp_AddressType *address)
+{
+    return address->Present ? (address->Value <= 255u) : (address->Value == 0u);
+}
+
+/**
+ * @brief Check the address sources before reading any frame or N-SDU items.
  * @param[in] link Non-null binding borrowed for this check.
  * @param[in] cfg Non-null ECU tables borrowed for this check.
- * @param[in] data Non-null data frame table borrowed for this check.
- * @param[in] fc Non-null reverse frame table borrowed for this check.
- * @retval TRUE All indices fit and specific dynamic octets are usable.
- * @retval FALSE Invalid binding or missing address information.
- * @see ECUC_CanTp_00302, ECUC_CanTp_00254, ECUC_CanTp_00255
+ * @param[in] receive TRUE for an Rx N-SDU, FALSE for Tx.
+ * @retval TRUE Frame slots and configured address sources agree.
+ * @retval FALSE Invalid binding, metadata format or address container.
+ * @see ECUC_CanTp_00302, ECUC_CanTp_00303, ECUC_CanTp_00139,
+ *      ECUC_CanTp_00253, ECUC_CanTp_00284
  */
 static inline boolean CanTp_ValidBinding(const CanTp_ConnectionType *link,
                                          const CanTp_ConfigType *cfg,
-                                         const CanTp_FrameTableType *data,
-                                         const CanTp_FrameTableType *fc)
+                                         boolean receive)
 {
+    const CanTp_FrameTableType *data =
+        receive ? &cfg->RxFrames : &cfg->TxFrames;
+    const CanTp_FrameTableType *fc = receive ? &cfg->TxFrames : &cfg->RxFrames;
     if ((link->Length == 0u) || (link->Channel >= cfg->ChannelCount) ||
-        (link->DataFrame >= data->Count) || (link->FcSlot > fc->Count)) {
+        (link->DataFrame >= data->Count) || (link->FcSlot > fc->Count) ||
+        (link->Generic && !cfg->GenericConnections) ||
+        !CanTp_ValidOctet(&link->NSa) || !CanTp_ValidOctet(&link->NTa) ||
+        !CanTp_ValidOctet(&link->NAe)) {
         return FALSE;
     }
     const boolean dynamic = data->Items[link->DataFrame].CanId32;
@@ -239,16 +256,37 @@ static inline boolean CanTp_ValidBinding(const CanTp_ConnectionType *link,
         (dynamic != fc->Items[link->FcSlot - 1u].CanId32)) {
         return FALSE;
     }
-    if (!link->Generic && dynamic) {
-        /* Never encode an absent octet as zero or let a wide value
-         * spill into another address field. PF and masks are ECU checks. */
-        return cfg->DynId && link->NSa.Present && link->NTa.Present &&
-               (link->NSa.Value <= 255u) && (link->NTa.Value <= 255u) &&
-               ((link->Format == CANTP_NORMALFIXED) ||
-                ((link->Format == CANTP_MIXED29BIT) && link->NAe.Present &&
-                 (link->NAe.Value <= 255u)));
+    /* Only the 29-bit formats translate between a frame ID and two
+     * 16-bit N-SDU items. A generic row may omit the remote container. */
+    boolean valid;
+    switch (link->Format) {
+    case CANTP_STANDARD:
+        valid = !dynamic && !link->Generic;
+        break;
+    case CANTP_EXTENDED:
+        valid = !dynamic && link->NTa.Present &&
+                (link->Functional || link->NSa.Present);
+        break;
+    case CANTP_MIXED:
+        valid = !dynamic && link->NAe.Present;
+        break;
+    case CANTP_NORMALFIXED:
+    case CANTP_MIXED29BIT:
+        if ((link->Format == CANTP_MIXED29BIT) && !link->NAe.Present) {
+            valid = FALSE;
+        } else if (!cfg->DynId) {
+            valid = !dynamic;
+        } else {
+            valid = (!link->Generic || dynamic) &&
+                    (link->NSa.Present || (link->Generic && receive)) &&
+                    (link->NTa.Present || (link->Generic && !receive));
+        }
+        break;
+    default:
+        valid = FALSE;
+        break;
     }
-    return TRUE;
+    return valid;
 }
 
 /**
@@ -280,14 +318,14 @@ static inline boolean CanTp_ValidateChannels(const CanTp_ConfigType *cfg)
     boolean used[CANTP_CHANNEL_CAPACITY] = { [0] = FALSE };
     for (uint32 i = 0u; i < cfg->Rx.Count; ++i) {
         const CanTp_ConnectionType *link = &cfg->Rx.Items[i].Link;
-        if (!CanTp_ValidBinding(link, cfg, &cfg->RxFrames, &cfg->TxFrames)) {
+        if (!CanTp_ValidBinding(link, cfg, TRUE)) {
             return FALSE;
         }
         used[link->Channel] = TRUE;
     }
     for (uint32 i = 0u; i < cfg->Tx.Count; ++i) {
         const CanTp_ConnectionType *link = &cfg->Tx.Items[i].Link;
-        if (!CanTp_ValidBinding(link, cfg, &cfg->TxFrames, &cfg->RxFrames)) {
+        if (!CanTp_ValidBinding(link, cfg, FALSE)) {
             return FALSE;
         }
         used[link->Channel] = TRUE;

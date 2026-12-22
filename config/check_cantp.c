@@ -67,39 +67,6 @@ static boolean within_budget(const CanTp_ConfigType *cfg, uint32 firstUs,
     return (worst * 10u) < ((uint64)peerUs * 9u);
 }
 
-/* Keep missing containers distinct from explicit zero, including when
- * a generic transfer will supply its own address.
- * @see ECUC_CanTp_00254, ECUC_CanTp_00255, ECUC_CanTp_00285 */
-static boolean valid_octet(const CanTp_AddressType *address)
-{
-    return address->Present ? (address->Value <= 255u) : (address->Value == 0u);
-}
-
-/* With DynId, a generic peer can omit the remote container only.
- * Specific dynamic routes must resolve both octets without SDU metadata.
- * @see ECUC_CanTp_00139, ECUC_CanTp_00253, ECUC_CanTp_00284 */
-static boolean valid_containers(const CanTp_ConnectionType *link,
-                                boolean receive, boolean dynId)
-{
-    if (!valid_octet(&link->NSa) || !valid_octet(&link->NTa) ||
-        !valid_octet(&link->NAe)) {
-        return FALSE;
-    }
-    if (link->Format == CANTP_EXTENDED) {
-        return link->NTa.Present && (link->Functional || link->NSa.Present);
-    }
-    if (((link->Format == CANTP_MIXED) || (link->Format == CANTP_MIXED29BIT)) &&
-        !link->NAe.Present) {
-        return FALSE;
-    }
-    if (dynId && ((link->Format == CANTP_NORMALFIXED) ||
-                  (link->Format == CANTP_MIXED29BIT))) {
-        return (link->NSa.Present || (link->Generic && receive)) &&
-               (link->NTa.Present || (link->Generic && !receive));
-    }
-    return TRUE;
-}
-
 /* PF is a host profile constraint, independent of priority and FDF.
  * For a static ID the data frame supplies any omitted octets. When
  * checking FC, data points to that frame even if the tables alias.
@@ -111,12 +78,12 @@ static boolean valid_address(const CanTp_ConnectionType *link,
     const boolean extended = (frame->CanId & AOSAR_CAN_EXTENDED_FLAG) != 0u;
     const boolean mixed = link->Format == CANTP_MIXED29BIT;
     if (!mixed && (link->Format != CANTP_NORMALFIXED)) {
-        return !frame->CanId32 && ((link->Format != CANTP_MIXED) || !extended);
+        return (link->Format != CANTP_MIXED) || !extended;
     }
     const uint32 pf = (frame->CanId >> 16u) & 0xFFu;
     const uint32 expected = mixed ? (link->Functional ? 0xCDu : 0xCEu)
                                   : (link->Functional ? 0xDBu : 0xDAu);
-    if (!extended || (pf != expected) || (link->Generic && !frame->CanId32)) {
+    if (!extended || (pf != expected)) {
         return FALSE;
     }
     if (frame->CanId32) {
@@ -137,17 +104,12 @@ static boolean bind_sdu(const CanTp_ConfigType *cfg,
                         const CanTp_ConnectionType *link, boolean receive,
                         Aosar_TpBindingType *map, uint32 size)
 {
-    if ((link->Id >= size) || (map[link->Id].Length != 0u) ||
-        (link->Generic && !cfg->GenericConnections) ||
-        !valid_containers(link, receive, cfg->DynId)) {
+    if ((link->Id >= size) || (map[link->Id].Length != 0u)) {
         return FALSE;
     }
     uint8 width;
     switch (link->Format) {
     case CANTP_STANDARD:
-        if (link->Generic) {
-            return FALSE;
-        }
         width = 0u;
         break;
     case CANTP_EXTENDED:

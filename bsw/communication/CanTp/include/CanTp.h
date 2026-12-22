@@ -126,7 +126,9 @@ extern const CanTp_ConfigType CanTp_Config;
  * @param[in] CfgPtr Non-null, statically checked ECU tables borrowed
  * unchanged until shutdown or the next successful initialization.
  * Specific CAN_ID_32 routes use configured address octets and no
- * N-SDU metadata. Data and reverse FC must agree on frame metadata.
+ * N-SDU metadata. Generic connections require both capabilities and
+ * use CAN_ID_32 only for Normal Fixed and Mixed 29. Data and reverse
+ * FC must agree on frame metadata.
  * @pre Run on the serial task with all other services excluded.
  * Drain lower confirmations and shut down before initializing again.
  * @post Success discards both directions on every channel. With DET off,
@@ -159,6 +161,8 @@ void CanTp_Shutdown(void);
  * SduLength excludes metadata. SduDataPtr may be null for a length-only
  * request. CopyTxData supplies the payload. Generic routes require a
  * readable MetaDataPtr for the configured tuple (1, 2, 4 or 5 bytes).
+ * The address is copied at acceptance. Each 16-bit item is in platform
+ * order and must fit one wire octet.
  * @note Synchronous request, reentrant only for different TxPduIds.
  * Physical segmented transfers require a reverse flow control route.
  * When enabled, a busy channel queues a distinct ID in FIFO order.
@@ -168,7 +172,7 @@ void CanTp_Shutdown(void);
  * @warning With DET on, uninitialized use, invalid handles and a null
  * descriptor stop the host. Missing required metadata stops the host
  * only if the request reaches address validation.
- * @see SWS_CanTp_00212, SWS_CanTp_00387, SWS_CanTp_00388
+ * @see SWS_CanTp_00212, SWS_CanTp_00334, SWS_CanTp_00387, SWS_CanTp_00388
  */
 Std_ReturnType CanTp_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr);
 
@@ -246,13 +250,15 @@ Std_ReturnType CanTp_ReadParameter(PduIdType id, TPParameterType parameter,
  * borrowed from LSduR until return, including address bytes, PCI and
  * padding. Dynamic CAN IDs require four readable CAN_ID_32 metadata bytes.
  * PduR receives each accepted data segment without PCI or padding.
+ * Generic N-SDU items are borrowed only for StartOfReception. Wrong
+ * CF or FC addresses never advance or extend the session.
  * Ignore unexpected FC. A matching CTS can fetch and submit a CF and
  * complete Tx inline. WAIT restarts N_Bs. A terminal FC error reports
  * a runtime diagnostic and confirms Tx failure before return.
  * @note Synchronous, reentrant only for different RxPduIds. Reject invalid
  * handles, pointers or uninitialized use without changing state.
  * @warning With DET on, these development errors stop the host.
- * @see SWS_CanTp_00214
+ * @see SWS_CanTp_00214, SWS_CanTp_00331, SWS_CanTp_00333, SWS_CanTp_00336
  */
 void CanTp_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
 

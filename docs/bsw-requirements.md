@@ -25,7 +25,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Com | 360 | 58 | 45 | 310 | 24 | 0 | 23 | 0 | 3 |
 | PduR | 85 | 16 | 11 | 50 | 2 | 0 | 30 | 0 | 3 |
-| CanTp | 257 | 10 | 10 | 176 | 74 | 1 | 4 | 0 | 2 |
+| CanTp | 257 | 10 | 10 | 177 | 73 | 1 | 4 | 0 | 2 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
 | CanIf | 157 | 72 | 16 | 81 | 13 | 0 | 57 | 1 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
@@ -35,7 +35,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 90 | 0 | 0 | 54 | 24 | 0 | 10 | 2 | 0 |
-| Total | 1235 | 232 | 138 | 819 | 198 | 1 | 188 | 11 | 18 |
+| Total | 1235 | 232 | 138 | 820 | 197 | 1 | 188 | 11 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -264,10 +264,14 @@ on CAN FD alongside generic routes. The
 [controlled peer](../tests/integration/cantp/test_pending.c)
 checks queued Tx and reverse OVFLW for this pair. The original pairing
 also checks deadlines and a shared Normal Fixed handle.
-ADR-13–16 and ADR-19 have partial evidence. Generic loopback (00330–00336)
-covers Normal Fixed on Classical CAN and Mixed 29 on CAN FD. The CD timing
-fixture does not prove physical PF. Generic item order and full dual-bus
-coverage remain open.
+
+[ADR-10–15](../tests/integration/cantp/test_generic.c) exercise all four
+generic formats on both buses at the PduR and LSduR boundaries (ECUC 00303,
+SWS 00330–00337, 00124). Check platform items, reverse FC, unchanged N_Cr and
+N_Bs on mismatch and restart by frame metadata presence. Generic Com
+loopback covers Normal Fixed on Classical CAN and Mixed 29 on CAN FD.
+ADR-16 and ADR-19 remain partial. Configured item order and the other two
+generic Com pairings are still open.
 
 [PTX-01–18](cantp-pending-tx.md#acceptance-contract) cover T01 and T03
 with both values of ECUC_CanTp_00330. With queueing off, `test_retry`

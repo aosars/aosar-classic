@@ -20,7 +20,7 @@ AUTOSAR CP R26-11 的[通用连接][model]可不指定通信端点，寻址格�
 即使两项能力都开启，固定连接的 N-SDU 仍不带元数据。
 固定连接用动态 ID 时，发送编码配置地址对，接收在上交载荷或处理 FC 前核对两个地址字节。
 [静态校验](../config/check_cantp.c)检查 PF 和地址绑定。
-CanTp_Init 替换当前配置前复查固定连接的动态地址字节和帧元数据一致性。
+CanTp_Init 替换当前配置前检查能力开关、地址容器和双向帧元数据一致性。
 Normal 保持静态。通用 Extended 和 Mixed 11 使用载荷前缀，帧不带元数据。
 
 生成配置表前按 [ECUC 容器规则][params]检查地址。
@@ -55,6 +55,8 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
 
 以下为验收目标。复用 [Com 回环][loop]和[可控替身](../tests/integration/cantp/test_frames.c)。
 协议用例覆盖经典 CAN、CAN FD 和 DET 开关两侧。
+[通用连接对端](../tests/integration/cantp/test_generic.c)在 ADR-10～15
+分别核对 N-SDU 和帧元数据。
 
 - **ADR-01** 接受全关、仅开 DynId 和全开。全开时允许固定连接与通用连接共存。
 - **ADR-02** 拒绝未开 DynId 就启用通用连接、使用未启用的能力、通用 Normal 及数据帧与 FC
