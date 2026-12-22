@@ -196,8 +196,9 @@ WAIT、取消和超时。TP-36 核对启动 N_As 前，剩余 STmin 和取数忙
 另一通道可发送 CTS 或首次取数（00248）。
 [单向测试](../tests/unit/CanTp/test_endpoints.c)覆盖单帧超出
 上层容量、最长 4096 字节的 FD 收发、同步确认和 STmin。
-[编译检查](../tests/integration/cantp/CMakeLists.txt)拒绝在 `#if` 中为负的
-PduR TP 路由计数，即使 C 表达式求值为零。
+[编译检查](../tests/integration/cantp/CMakeLists.txt)覆盖 PduR 和 LSduR 的 TP 路由，
+含反向 FC。若 `#if` 中计数为负，或预处理和 C 编译选用的方向不一致，构建失败。
+无表时分别检查两个参数接口开关。
 [路由测试](../tests/support/cantp_service.h)核对链接、关闭状态调用和无效句柄
 （00031、00293）。DET 开关两侧均检查空闲取消（00254、00260）。
 00212、00214、00215、00246 的不同 ID 重入仍待验证。

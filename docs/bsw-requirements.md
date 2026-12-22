@@ -234,7 +234,8 @@ channel's CTS or first copy (00248).
 [One-way tests](../tests/unit/CanTp/test_endpoints.c) check SF overflow,
 FD transfers through 4096 bytes, inline confirmations and STmin.
 [Compile checks](../tests/integration/cantp/CMakeLists.txt) reject negative
-PduR TP route counts in `#if` even when C evaluates them to zero.
+PduR and LSduR TP counts in `#if` and conflicting direction selections
+in C, including reverse FC. They also check each parameter API without tables.
 [Router probes](../tests/support/cantp_service.h) check linkage, calls
 while off and invalid handles (00031, 00293). Check idle cancellation
 with either DET setting (00254, 00260). Cross-ID reentrancy remains

@@ -12,23 +12,6 @@
 #include "Can_GeneralTypes.h"
 #include "Std_Types.h"
 
-/* A derived switch must have the same value in the preprocessor and C. */
-#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
-_Static_assert((CANTP_CHANGE_PARAMETER_API) == STD_ON,
-               "Invalid CANTP_CHANGE_PARAMETER_API");
-#else
-_Static_assert((CANTP_CHANGE_PARAMETER_API) == STD_OFF,
-               "Invalid CANTP_CHANGE_PARAMETER_API");
-#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
-
-#if (CANTP_READ_PARAMETER_API) == STD_ON
-_Static_assert((CANTP_READ_PARAMETER_API) == STD_ON,
-               "Invalid CANTP_READ_PARAMETER_API");
-#else
-_Static_assert((CANTP_READ_PARAMETER_API) == STD_OFF,
-               "Invalid CANTP_READ_PARAMETER_API");
-#endif /* (CANTP_READ_PARAMETER_API) == STD_ON */
-
 /* The frame index is the callback handle. Multiple connections may use
  * that handle, but two rows must not name the same LSduR endpoint. */
 static boolean valid_frames(const CanTp_FrameType *frames, uint32 count,

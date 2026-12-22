@@ -23,6 +23,28 @@
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 
+/* CanTp.h rejects non-Boolean preprocessing values. Both the C11 module
+ * and the native checker must see the same selection in C. Strict C99
+ * callers can still inspect the layout without compiling C11 assertions.
+ * @see ECUC_CanTp_00299, ECUC_CanTp_00300 */
+#if defined(__STDC_VERSION__) && (__STDC_VERSION__ >= 201112L)
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+_Static_assert((CANTP_CHANGE_PARAMETER_API) == STD_ON,
+               "Invalid CANTP_CHANGE_PARAMETER_API");
+#else
+_Static_assert((CANTP_CHANGE_PARAMETER_API) == STD_OFF,
+               "Invalid CANTP_CHANGE_PARAMETER_API");
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
+
+#if (CANTP_READ_PARAMETER_API) == STD_ON
+_Static_assert((CANTP_READ_PARAMETER_API) == STD_ON,
+               "Invalid CANTP_READ_PARAMETER_API");
+#else
+_Static_assert((CANTP_READ_PARAMETER_API) == STD_OFF,
+               "Invalid CANTP_READ_PARAMETER_API");
+#endif /* (CANTP_READ_PARAMETER_API) == STD_ON */
+#endif /* C11 or later */
+
 /**
  * @brief Network addressing independent of the CAN FD flag.
  * @see ECUC_CanTp_00281, ECUC_CanTp_00262

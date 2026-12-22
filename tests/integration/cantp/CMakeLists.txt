@@ -202,6 +202,33 @@ foreach(profile IN ITEMS layout specific_layout)
 endforeach()
 target_compile_definitions(test_cantp_specific_layout PRIVATE TEST_SPECIFIC)
 
+# Compile the module without the native checker. On these hosts ~0u
+# has 32 bits in C and more in #if. Vary each side independently.
+function(check_cantp_setting target key c_value pp_value)
+    set(probe cantp_check_${key}_${c_value}_${pp_value})
+    set(paths "$<TARGET_PROPERTY:${target},INCLUDE_DIRECTORIES>")
+    set(defs "$<TARGET_PROPERTY:${target},COMPILE_DEFINITIONS>")
+    set(others "$<FILTER:${defs},EXCLUDE,^${key}=>")
+    set(value "(((~0u)==4294967295u)?${c_value}:${pp_value})")
+    add_test(NAME ${probe}
+        COMMAND "${CMAKE_C_COMPILER}" ${syntax}
+            "-I$<JOIN:${paths},;-I>" "-D$<JOIN:${others},;-D>"
+            "-D${key}=${value}" "${stack}/CanTp/src/CanTp.c"
+        COMMAND_EXPAND_LISTS
+    )
+    if(NOT c_value EQUAL pp_value)
+        set_tests_properties(${probe} PROPERTIES WILL_FAIL TRUE)
+    endif()
+endfunction()
+
+foreach(api IN ITEMS CANTP_CHANGE_PARAMETER_API CANTP_READ_PARAMETER_API)
+    check_cantp_setting(aosar_cantp ${api} 0 0)
+    check_cantp_setting(aosar_cantp ${api} 1 1)
+    check_cantp_setting(aosar_cantp ${api} 1 0)
+    check_cantp_setting(aosar_cantp ${api} 0 1)
+    check_cantp_setting(aosar_cantp ${api} 0 2)
+endforeach()
+
 # A physical data connection can require a reverse frame even when the
 # upper layer has no SDUs in that direction. Link both frame callbacks.
 foreach(direction IN ITEMS RX TX)
@@ -220,27 +247,18 @@ foreach(direction IN ITEMS RX TX)
     add_test(NAME cantp_${name}_only COMMAND ${target})
     add_stop_test(cantp ${target} cantp_${name}_only)
 
-    # On these hosts ~0u is 32 bits in C but wider in #if. Both probes
-    # give zero in C. Only the negative preprocessing result must fail.
-    set(paths "$<TARGET_PROPERTY:${target},INCLUDE_DIRECTORIES>")
-    set(defs "$<TARGET_PROPERTY:${target},COMPILE_DEFINITIONS>")
+    # The missing N-SDU direction can still carry reverse FC frames.
     if(direction STREQUAL "RX")
         set(missing TX)
     else()
         set(missing RX)
     endif()
-    foreach(count IN ITEMS 0 -1)
-        set(probe cantp_${name}_only_count_${count})
-        set(value "((~0u==4294967295u)?0:${count})")
-        add_test(NAME ${probe}
-            COMMAND "${CMAKE_C_COMPILER}" ${syntax}
-                "-I$<JOIN:${paths},;-I>" "-D$<JOIN:${defs},;-D>"
-                "-DPDUR_TP_${missing}_ROUTE_COUNT=${value}"
-                "${stack}/CanTp/src/CanTp.c"
-            COMMAND_EXPAND_LISTS
-        )
-        if(count LESS 0)
-            set_tests_properties(${probe} PROPERTIES WILL_FAIL TRUE)
-        endif()
+    foreach(key IN ITEMS PDUR_TP_${missing}_ROUTE_COUNT
+                         LSDUR_TP_${missing}_ROUTE_COUNT)
+        check_cantp_setting(${target} ${key} 0 0)
+        check_cantp_setting(${target} ${key} 1 1)
+        check_cantp_setting(${target} ${key} 0 -1)
+        check_cantp_setting(${target} ${key} 1 0)
+        check_cantp_setting(${target} ${key} 0 1)
     endforeach()
 endforeach()

@@ -89,6 +89,38 @@ _Static_assert(((CANTP_CHANNEL_CAPACITY) > 0) &&
                    ((CANTP_CHANNEL_CAPACITY) <= 65535u),
                "Invalid CanTp channel capacity");
 
+#if defined(AOSAR_CANTP_TABLES)
+/* A standalone transport can be linked to a peer instead of PduR.
+ * Check the compiled directions here too. A reverse FC frame does
+ * not require an upper N-SDU in the same direction.
+ * @see SWS_CanTp_00076, SWS_CanTp_00078, SWS_CanTp_00147 */
+#if (PDUR_TP_RX_ROUTE_COUNT) > 0
+_Static_assert((PDUR_TP_RX_ROUTE_COUNT) > 0, "Missing Rx N-SDUs");
+#else
+_Static_assert((PDUR_TP_RX_ROUTE_COUNT) == 0, "Unexpected Rx N-SDUs");
+#endif /* (PDUR_TP_RX_ROUTE_COUNT) > 0 */
+#if (PDUR_TP_TX_ROUTE_COUNT) > 0
+_Static_assert((PDUR_TP_TX_ROUTE_COUNT) > 0, "Missing Tx N-SDUs");
+#else
+_Static_assert((PDUR_TP_TX_ROUTE_COUNT) == 0, "Unexpected Tx N-SDUs");
+#endif /* (PDUR_TP_TX_ROUTE_COUNT) > 0 */
+
+#if (LSDUR_TP_RX_ROUTE_COUNT) > 0
+_Static_assert((LSDUR_TP_RX_ROUTE_COUNT) > 0, "Missing Rx frames");
+#elif (LSDUR_TP_RX_ROUTE_COUNT) == 0
+_Static_assert((LSDUR_TP_RX_ROUTE_COUNT) == 0, "Unexpected Rx frames");
+#else
+#error Negative LSDUR_TP_RX_ROUTE_COUNT
+#endif /* (LSDUR_TP_RX_ROUTE_COUNT) > 0 */
+#if (LSDUR_TP_TX_ROUTE_COUNT) > 0
+_Static_assert((LSDUR_TP_TX_ROUTE_COUNT) > 0, "Missing Tx frames");
+#elif (LSDUR_TP_TX_ROUTE_COUNT) == 0
+_Static_assert((LSDUR_TP_TX_ROUTE_COUNT) == 0, "Unexpected Tx frames");
+#else
+#error Negative LSDUR_TP_TX_ROUTE_COUNT
+#endif /* (LSDUR_TP_TX_ROUTE_COUNT) > 0 */
+#endif /* AOSAR_CANTP_TABLES */
+
 #define CANTP_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "CanTp_MemMap.h" /* IWYU pragma: keep */
 
