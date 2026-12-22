@@ -25,7 +25,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Com | 360 | 58 | 45 | 310 | 24 | 0 | 23 | 0 | 3 |
 | PduR | 85 | 16 | 11 | 50 | 2 | 0 | 30 | 0 | 3 |
-| CanTp | 257 | 10 | 10 | 177 | 73 | 1 | 4 | 0 | 2 |
+| CanTp | 257 | 10 | 10 | 176 | 74 | 1 | 4 | 0 | 2 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
 | CanIf | 157 | 72 | 16 | 81 | 13 | 0 | 57 | 1 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
@@ -35,7 +35,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 90 | 0 | 0 | 54 | 28 | 0 | 6 | 2 | 0 |
-| Total | 1235 | 232 | 138 | 820 | 201 | 1 | 184 | 11 | 18 |
+| Total | 1235 | 232 | 138 | 819 | 202 | 1 | 184 | 11 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -224,10 +224,13 @@ This inventory does not assess all of ISO 15765-2 or general BSW rules.
 [Frame tests](../tests/integration/cantp/test_frames.c) exercise both
 routers, segmented transfers, BS changes, WAIT, cancellation and deadlines.
 TP-36 checks that residual STmin and BUSY share N_Cs before N_As starts.
-It also checks consecutive OVFLW replies on a busy handle within the
-[test capacity](cantp.md), independent deadlines and saturation (00318).
-[Pending tests](../tests/integration/cantp/test_pending.c) check inline
-OVFLW confirmation before another channel's CTS or first copy (00248).
+It also checks OVFLW isolation, N_Br and N_Ar on both buses (00122).
+Physical SF-only routes offer valid FFs (00079). Mark 00318 partial
+because [missing FC routes and saturation](cantp.md#reception) prevent
+some replies.
+[Pending tests](../tests/integration/cantp/test_pending.c) check quotas
+on a shared handle and inline OVFLW confirmation before another
+channel's CTS or first copy (00248).
 [One-way tests](../tests/unit/CanTp/test_endpoints.c) check SF overflow,
 FD transfers through 4096 bytes, inline confirmations and STmin.
 [Compile checks](../tests/integration/cantp/CMakeLists.txt) reject negative

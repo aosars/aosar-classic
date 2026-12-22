@@ -1748,9 +1748,10 @@ static void test_fd_overflow_at_release(void)
     check_overflow_pair(TRUE, DATA_BUSY);
 }
 
-/* Two provisioned channels give four waiting slots. The fifth FF
- * finds the data handle busy. The sixth can release the oldest reply
- * immediately and reuse its place without losing the Mixed extension. */
+/* The ninth refusal exceeds this channel's eight slots. The tenth
+ * can reuse the oldest slot between ticks. Its reply must still get
+ * the last N_Br opportunity, eight periods after the burst.
+ * @see SWS_CanTp_00318, SWS_CanTp_00332 */
 static void test_overflow_capacity(void)
 {
     configure_segmented(250u, 1u, 0u);
@@ -1758,7 +1759,7 @@ static void test_overflow_capacity(void)
     const PduInfoType request = { .SduLength = 2u, .MetaDataPtr = address };
     submit(3u, &request);
     peer.Offer = BUFREQ_E_OVFL;
-    for (uint8 i = 1u; i <= 5u; ++i) {
+    for (uint8 i = 1u; i <= 9u; ++i) {
         oversized_fd_first(0x3412u, i);
     }
     TEST_ASSERT_EQUAL_UINT32(1u, host_det_count());
@@ -1766,9 +1767,9 @@ static void test_overflow_capacity(void)
     Aosar_HostCanFrameType frame;
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Confirmations);
-    oversized_fd_first(0x3412u, 6u);
-    const uint8 extensions[5] = { 1u, 2u, 3u, 4u, 6u };
-    for (uint32 i = 0u; i < 5u; ++i) {
+    oversized_fd_first(0x3412u, 10u);
+    const uint8 extensions[9] = { 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 10u };
+    for (uint32 i = 0u; i < 9u; ++i) {
         TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
         TEST_ASSERT_EQUAL_UINT32(FD_ID | 0x1234u, frame.CanId);
         TEST_ASSERT_EQUAL_UINT8(extensions[i], frame.Data[0]);
@@ -1777,9 +1778,114 @@ static void test_overflow_capacity(void)
         ticks(1u);
     }
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
-    TEST_ASSERT_EQUAL_UINT32(6u, peer.Offers);
-    TEST_ASSERT_EQUAL_UINT32(6u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(10u, peer.Offers);
+    TEST_ASSERT_EQUAL_UINT32(10u, host_det_count());
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
+}
+
+/* Hold both handles in CopyTxData. A full Mixed 29 burst leaves the
+ * Classical channel independent, even with Tx channels interchanged.
+ * Release the Classical handle before tick one and FD before tick two.
+ * The last FD reply has one of ten N_Br ticks left at submission.
+ * @see SWS_CanTp_00122, SWS_CanTp_00248, SWS_CanTp_00318, SWS_CanTp_00362 */
+static void test_overflow_isolation(void)
+{
+    configure_segmented(200u, 1u, 0u);
+    uint8 address[5] = { 0u };
+    const PduInfoType classic = { .SduLength = 2u };
+    const PduInfoType fd = { .SduLength = 2u, .MetaDataPtr = address };
+    peer.Supply = BUFREQ_E_BUSY;
+    submit(2u, &classic);
+    submit(3u, &fd);
+    peer.Offer = BUFREQ_E_OVFL;
+    for (uint8 i = 1u; i <= 8u; ++i) {
+        oversized_fd_first(0x3412u, i);
+    }
+    first(129u);
+    TEST_ASSERT_EQUAL_UINT32(9u, peer.Offers);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+    TEST_ASSERT_EQUAL(E_OK, PduR_ComCancelTransmit(2u));
+    ticks(1u);
+    complete_fc(0x32u);
+    check_report(0u, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
+    TEST_ASSERT_EQUAL(E_OK, PduR_ComCancelTransmit(3u));
+    Aosar_HostCanFrameType frame;
+    for (uint8 i = 1u; i < 8u; ++i) {
+        ticks(1u);
+        TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+        TEST_ASSERT_EQUAL_UINT32(FD_ID | 0x1234u, frame.CanId);
+        TEST_ASSERT_EQUAL_UINT8(i, frame.Data[0]);
+        TEST_ASSERT_EQUAL_UINT8(0x32u, frame.Data[1]);
+        check_report(i, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
+    }
+    /* Submit at tick nine. Only the next ten ticks count towards
+     * N_Ar. A late confirmation releases the frame, never an Rx grant. */
+    ticks(1u);
+    ticks(9u);
+    TEST_ASSERT_EQUAL_UINT32(8u, host_det_count());
+    ticks(1u);
+    check_report(8u, 0x06u, CANTP_E_CANTPNAR_TIMEOUT_OCCURRED);
+    check_report(9u, 0x06u, CANTP_E_RX_COM);
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+    check_event(IdsMConf_IdsMEvent_Ar);
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT32(FD_ID | 0x1234u, frame.CanId);
+    TEST_ASSERT_EQUAL_UINT8(8u, frame.Data[0]);
+    TEST_ASSERT_EQUAL_UINT8(0x32u, frame.Data[1]);
+    check_report(10u, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
+    ticks(1u);
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT32(11u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Queries);
+}
+
+/* Physical SF-only routes have no reverse FC. The FF preview still
+ * reaches PduR. Only an upper grant needs a failure indication.
+ * @see SWS_CanTp_00079, SWS_CanTp_00081, SWS_CanTp_00318, ECUC_CanTp_00259 */
+static void test_first_without_fc(void)
+{
+    static CanTp_ConfigType cfg;
+    static CanTp_RxNSduType inputs[2];
+    CanTp_Shutdown();
+    cfg = CanTp_Config;
+    inputs[0] = rx[0];
+    inputs[1] = rx[1];
+    inputs[0].Link.Functional = FALSE;
+    inputs[1].Link.Functional = FALSE;
+    inputs[1].Link.Length = 6u;
+    cfg.Rx.Items = inputs;
+    CanTp_Init(&cfg);
+    peer.Offer = BUFREQ_E_NOT_OK;
+    first(8u);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Offers);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+    peer.Offer = BUFREQ_E_OVFL;
+    first(8u);
+    oversized_fd_first(0x3412u, 0x56u);
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.Offers);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
+    check_report(0u, 0x42u, CANTP_E_COM);
+    check_report(1u, 0x42u, CANTP_E_COM);
+    peer.Offer = BUFREQ_OK;
+    first(8u);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Writes);
+    check_report(2u, 0x42u, CANTP_E_COM);
+    /* No orphaned FC, poll or timeout may affect the next SF. */
+    ticks(4u);
+    uint8 sf[3] = { 0x56u, 1u, 42u };
+    receive(FD_ID | 0x3412u, sf, sizeof(sf));
+    TEST_ASSERT_EQUAL_UINT32(5u, peer.Offers);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Indications);
+    TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
+    TEST_ASSERT_EQUAL_UINT8(42u, peer.Bytes[0]);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Queries);
+    TEST_ASSERT_EQUAL_UINT32(3u, host_det_count());
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
 }
 
 /* Release the handle between ticks. A second FF needs its own CTS,
@@ -4051,6 +4157,8 @@ int main(int argc, char **argv)
     RUN_TEST(test_blocked_overflow_pair);
     RUN_TEST(test_fd_blocked_overflow_pair);
     RUN_TEST(test_overflow_capacity);
+    RUN_TEST(test_overflow_isolation);
+    RUN_TEST(test_first_without_fc);
     RUN_TEST(test_overflow_handles);
     RUN_TEST(test_overflow_at_release);
     RUN_TEST(test_fd_overflow_at_release);

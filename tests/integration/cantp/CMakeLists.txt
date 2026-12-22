@@ -38,6 +38,10 @@ function(add_frame_stack target headers routes capacity)
 endfunction()
 
 add_frame_stack(frame_stack frame_headers 2u 4u)
+# The burst test can drain eight replies in one 2 ms N_Br at 250 us.
+target_compile_definitions(frame_headers INTERFACE
+    AOSAR_CANTP_OVFLW_QUEUE_DEPTH=8u
+)
 add_frame_stack(tp_stack stack_headers 5u 5u
     "${CMAKE_CURRENT_SOURCE_DIR}/stack"
 )

@@ -226,14 +226,33 @@ static CanTp_FlowType CanTp_TakeOverflow(uint32 index)
     return reply;
 }
 
-/* The caller checked capacity or removed an older entry. New replies
- * always follow the entries already aged by Main. */
-static void CanTp_QueueOverflow(const CanTp_FlowType *flow, uint32 remainingUs)
+/**
+ * @brief Append after the aged prefix within the channel's quota.
+ * @param[in] flow Non-null refusal borrowed for this call. Copy its grant
+ * and address. The ECU owns the referenced row until shutdown.
+ * @param[in] remainingUs Original N_Br budget in microseconds.
+ * @retval TRUE The queue owns the reply.
+ * @retval FALSE This channel has exhausted its configured burst allowance.
+ * @see SWS_CanTp_00122, SWS_CanTp_00318
+ */
+static boolean CanTp_QueueOverflow(const CanTp_FlowType *flow,
+                                   uint32 remainingUs)
 {
     CanTp_OverflowQueueType *queue = &CanTp_Runtime.Overflow;
+    uint32 used = 0u;
+    for (uint32 i = 0u; i < queue->Count; ++i) {
+        if (queue->Items[i].Flow.Sdu->Link.Channel == flow->Sdu->Link.Channel) {
+            ++used;
+        }
+    }
+    /* Each validated channel can own at most its share of the array. */
+    if (used >= (AOSAR_CANTP_OVFLW_QUEUE_DEPTH)) {
+        return FALSE;
+    }
     queue->Items[queue->Count].Flow = *flow;
     queue->Items[queue->Count].RemainingUs = remainingUs;
     ++queue->Count;
+    return TRUE;
 }
 
 /* A confirmation between ticks may have freed this handle. Queue the
@@ -244,18 +263,22 @@ static void CanTp_RequestOverflow(const CanTp_FlowType *flow,
                                   uint32 remainingUs, uint8 service)
 {
     const uint32 frame = flow->Sdu->Link.FcSlot - 1u;
+    boolean queued;
     if (CanTp_Runtime.Frames[frame] == CANTP_FRAME_FREE) {
         const uint32 first = CanTp_FirstOverflow(frame);
         if (first == CanTp_Runtime.Overflow.Count) {
             CanTp_SubmitFlow(flow, service);
-        } else {
-            const CanTp_FlowType previous = CanTp_TakeOverflow(first);
-            CanTp_QueueOverflow(flow, remainingUs);
-            CanTp_SubmitFlow(&previous, service);
+            return;
         }
-    } else if (CanTp_Runtime.Overflow.Count < CANTP_OVERFLOW_CAPACITY) {
-        CanTp_QueueOverflow(flow, remainingUs);
+        /* The oldest entry can belong to a different channel. Its
+         * removal only restores capacity for its original owner. */
+        const CanTp_FlowType previous = CanTp_TakeOverflow(first);
+        queued = CanTp_QueueOverflow(flow, remainingUs);
+        CanTp_SubmitFlow(&previous, service);
     } else {
+        queued = CanTp_QueueOverflow(flow, remainingUs);
+    }
+    if (!queued) {
         /* Never evict an earlier refusal or extend its N_Br. */
         CanTp_Report(service, CANTP_E_COM);
     }
@@ -522,16 +545,25 @@ static void CanTp_Offer(CanTp_ChannelType *channel, PduInfoType *data,
     PduLengthType capacity = 0u;
     const BufReq_ReturnType offer =
         PduR_CanTpStartOfReception(link->CallbackId, data, total, &capacity);
-    if (offer != BUFREQ_OK) {
-        if (first && (offer == BUFREQ_E_OVFL)) {
+    if (first && (offer == BUFREQ_E_OVFL)) {
+        if (link->FcSlot != 0u) {
             CanTp_Flow(channel, CANTP_OVFL, CANTP_SID_RX);
         } else {
+            /* A physical SF-only route has no reverse N-PDU. A refused
+             * FF still owns no upper buffer or confirmation timer.
+             * @see ECUC_CanTp_00259, SWS_CanTp_00229 */
             CanTp_ClearRx(channel);
+            CanTp_Report(CANTP_SID_RX, CANTP_E_COM);
         }
         return;
     }
+    if (offer != BUFREQ_OK) {
+        CanTp_ClearRx(channel);
+        return;
+    }
     data->MetaDataPtr = NULL_PTR;
-    if ((capacity < data->SduLength) || (total > link->Length)) {
+    if ((first && (link->FcSlot == 0u)) || (capacity < data->SduLength) ||
+        (total > link->Length)) {
         CanTp_EndRx(channel, E_NOT_OK, CANTP_SID_RX, CANTP_E_COM);
         return;
     }
@@ -581,9 +613,6 @@ static void CanTp_StartRx(uint32 index, const PduInfoType *pdu, uint32 offset,
          * @see SWS_CanTp_00383 */
         CanTp_ReportSecurityEvent(CANTP_SEV_INVALID_TATYPE);
 #endif /* Enabled security event references */
-        return;
-    }
-    if (first && (link->FcSlot == 0u)) {
         return;
     }
     const uint8 prefix = (offset != 0u) ? pdu->SduDataPtr[0] : 0u;
@@ -654,7 +683,10 @@ static void CanTp_StartRx(uint32 index, const PduInfoType *pdu, uint32 offset,
         header = offset + ((total > 4095u) ? 6u : 2u);
         length = pdu->SduLength - header;
         rx->CfBytes = pdu->SduLength - (offset + 1u);
-        CanTp_ArmRx(channel, CANTP_RX_DELIVER, sdu->NbrUs - sdu->NarUs);
+        /* SF-only routes have no configured N_Br or N_Ar. */
+        if (link->FcSlot != 0u) {
+            CanTp_ArmRx(channel, CANTP_RX_DELIVER, sdu->NbrUs - sdu->NarUs);
+        }
     }
     PduInfoType data = { .SduDataPtr = &pdu->SduDataPtr[header],
                          .SduLength = length };

@@ -92,11 +92,15 @@ Derive RX_DL from the first CAN frame, with a minimum of eight bytes.
 Validate addressing, PCI, length and padding before copying. Offer the
 single or first frame (SF/FF) payload and address to [StartOfReception][rx].
 Offer a valid SF even when it exceeds the upper buffer (00079, 00353).
-Physical routes without a reverse FC slot accept only SF.
+Physical routes without a reverse FC slot can complete only SF.
+Still offer a valid FF (00079). On NOT_OK stop silently. On OVFL
+report `CANTP_E_COM` without an upper indication. On OK release the
+grant once with E_NOT_OK and report the same error. Never copy FF
+data or wait for FC on these routes.
 Copy accepted payloads once via CopyRxData, excluding addresses, PCI and
 padding.
 
-- On NOT_OK stop without FC. On OVFL send FC(OVFLW) only for FF.
+- On NOT_OK stop without FC. On OVFL reply only to FF with an FC route.
   Neither refusal opens an upper session. If accepted but even the first
   payload does not fit, finish with failure.
 - Send FC(CTS) when the next block fits. Keep BS and STmin fixed for the
@@ -195,10 +199,11 @@ order when competing for the same mailbox. A new refusal on a released
 handle can submit the oldest reply and reuse its place between ticks.
 Before declaring N_Br expired, recheck blocked replies after Tx releases
 any unsubmitted copy reservation. Submitted frames require confirmation.
-With TP Rx routes and Tx frames, the shared pool holds twice the channel
-capacity (four replies in the two-channel tests). Neither default host
-enables TP routes. If full and the handle is busy, report `CANTP_E_COM`
-for the new refusal without displacing old replies. Shutdown clears the pool.
+One FIFO preserves order across channels sharing a handle. Each channel
+has an independent [quota](bsw-configuration.md#cantp) (00122, 00248).
+At saturation, keep earlier deadlines and report `CANTP_E_COM` for the
+unsaved reply. Shutdown clears the FIFO. Without an FC route or a free
+slot, the host cannot guarantee the reply required by 00318.
 After submission, N_Ar and late confirmations belong to the frame alone.
 
 The four-bit sequence cannot distinguish all losses from reordering.
@@ -275,9 +280,14 @@ FC fails Tx immediately, once each (00345, 00346, 00349).
   priority over new data and CTS across channels, and expiry without an
   upper indication. Release the handle before and after a second refusal.
   Check both replies in order, including distinct Mixed 29-bit peers.
-  Exercise independent expiry, simultaneous N_Cs and N_Br expiry, a full
-  pool, progress on another handle and shutdown. After a previous channel
-  releases the handle, inline OVFLW confirmation must allow CTS on that
+  Test independent expiry, simultaneous N_Cs and N_Br expiry and shutdown.
+  Fill eight FD slots, reject the ninth and serve Classical CAN separately.
+  After nine ticks in the queue, give the last FD reply ten full N_Ar
+  ticks. Check expiry and late confirmation without an upper indication.
+  On a shared handle, releasing one channel's slot cannot increase another
+  channel's quota. Verify inline drain on the final N_Br tick.
+  After a previous channel releases the handle, inline OVFLW
+  confirmation must allow CTS on that
   same tick. If no more frames arrive, a refusal injected during inline
   confirmation waits until the next tick.
   With different handles sharing one mailbox, let channel zero's Classical

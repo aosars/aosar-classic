@@ -464,6 +464,12 @@ assignment. Keep the selected tables immutable until shutdown or successful
 reinitialization. Rejection preserves the old state with DET off.
 With DET on, [lifecycle errors](cantp.md#lifecycle) stop the host.
 
+With TP Rx routes and Tx frames, `AOSAR_CANTP_OVFLW_QUEUE_DEPTH`
+(1–65535, default 2) reserves unsent OVFLW replies per channel.
+Size it for the largest burst before a handle becomes available.
+Channels can no longer borrow idle slots. Check static RAM and ensure
+each reply can start within N_Br. Submitted frames use N_Ar separately.
+
 Native builds check the read-only
 [`CanTp_Config`](../bsw/communication/CanTp/config/CanTp_Config.h) when the
 ECU supplies `src/CanTp_Cfg.c`. Bind each complete frame and N-SDU array
