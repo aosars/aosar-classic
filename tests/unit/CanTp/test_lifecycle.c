@@ -64,13 +64,12 @@ static const CanTp_ConfigType classical = { .PeriodUs = 250u,
                                             .TxFrames = CANTP_TABLE(outgoing),
                                             .Tx = CANTP_TABLE(senders) };
 
-/* A valid static projection cannot yet run a specific dynamic ID.
+/* An omitted source must not silently select the valid address zero.
  * Refuse the replacement before clearing the live Tx deadline. */
 static const CanTp_FrameType dynamic[1] = { { 5u, 0x98DA0000u, 8u, TRUE } };
 static const CanTp_TxNSduType specific[1] = { { .Link = { .Length = 7u,
                                                           .Format =
                                                               CANTP_NORMALFIXED,
-                                                          .NSa = { 0u, TRUE },
                                                           .NTa = { 0u, TRUE } },
                                                 .NasUs = 2000u,
                                                 .NcsUs = 1000u } };
@@ -258,7 +257,7 @@ static void test_rejection(void)
                                                      CANTP_TABLE(outgoing),
                                                  .Tx = CANTP_TABLE(senders) };
     Aosar_TpBindingType projected[1];
-    TEST_ASSERT_TRUE(Aosar_CheckCanTp(&staged, NULL_PTR, 0u, projected, 1u));
+    TEST_ASSERT_FALSE(Aosar_CheckCanTp(&staged, NULL_PTR, 0u, projected, 1u));
     CanTp_Init(&staged);
     TEST_ASSERT_EQUAL_PTR(&mixed, CanTp_Runtime.Config);
     TEST_ASSERT_EQUAL_UINT32(1001u, first->Tx.RemainingUs);

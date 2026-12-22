@@ -216,20 +216,39 @@ struct CanTp_ConfigType
 };
 
 /**
- * @brief Check a channel binding against the directional frame tables.
- * @param[in] link Non-null ECU binding borrowed for this check.
- * @param[in] channels Number of configured channels.
- * @param[in] dataCount Data frame handles in the SDU direction.
- * @param[in] fcCount Reverse frame handles, zero when absent.
- * @retval TRUE All indices fit and the SDU has nonzero capacity.
- * @retval FALSE Invalid length, channel or frame reference.
+ * @brief Check channel indices and the address source used at runtime.
+ * @param[in] link Non-null binding borrowed for this check.
+ * @param[in] cfg Non-null ECU tables borrowed for this check.
+ * @param[in] data Non-null data frame table borrowed for this check.
+ * @param[in] fc Non-null reverse frame table borrowed for this check.
+ * @retval TRUE All indices fit and specific dynamic octets are usable.
+ * @retval FALSE Invalid binding or missing address information.
+ * @see ECUC_CanTp_00302, ECUC_CanTp_00254, ECUC_CanTp_00255
  */
 static inline boolean CanTp_ValidBinding(const CanTp_ConnectionType *link,
-                                         uint16 channels, uint32 dataCount,
-                                         uint32 fcCount)
+                                         const CanTp_ConfigType *cfg,
+                                         const CanTp_FrameTableType *data,
+                                         const CanTp_FrameTableType *fc)
 {
-    return (link->Length != 0u) && (link->Channel < channels) &&
-           (link->DataFrame < dataCount) && (link->FcSlot <= fcCount);
+    if ((link->Length == 0u) || (link->Channel >= cfg->ChannelCount) ||
+        (link->DataFrame >= data->Count) || (link->FcSlot > fc->Count)) {
+        return FALSE;
+    }
+    const boolean dynamic = data->Items[link->DataFrame].CanId32;
+    if ((link->FcSlot != 0u) &&
+        (dynamic != fc->Items[link->FcSlot - 1u].CanId32)) {
+        return FALSE;
+    }
+    if (!link->Generic && dynamic) {
+        /* Never encode an absent octet as zero or let a wide value
+         * spill into another address field. PF and masks are ECU checks. */
+        return cfg->DynId && link->NSa.Present && link->NTa.Present &&
+               (link->NSa.Value <= 255u) && (link->NTa.Value <= 255u) &&
+               ((link->Format == CANTP_NORMALFIXED) ||
+                ((link->Format == CANTP_MIXED29BIT) && link->NAe.Present &&
+                 (link->NAe.Value <= 255u)));
+    }
+    return TRUE;
 }
 
 /**
@@ -261,16 +280,14 @@ static inline boolean CanTp_ValidateChannels(const CanTp_ConfigType *cfg)
     boolean used[CANTP_CHANNEL_CAPACITY] = { [0] = FALSE };
     for (uint32 i = 0u; i < cfg->Rx.Count; ++i) {
         const CanTp_ConnectionType *link = &cfg->Rx.Items[i].Link;
-        if (!CanTp_ValidBinding(link, cfg->ChannelCount, cfg->RxFrames.Count,
-                                cfg->TxFrames.Count)) {
+        if (!CanTp_ValidBinding(link, cfg, &cfg->RxFrames, &cfg->TxFrames)) {
             return FALSE;
         }
         used[link->Channel] = TRUE;
     }
     for (uint32 i = 0u; i < cfg->Tx.Count; ++i) {
         const CanTp_ConnectionType *link = &cfg->Tx.Items[i].Link;
-        if (!CanTp_ValidBinding(link, cfg->ChannelCount, cfg->TxFrames.Count,
-                                cfg->RxFrames.Count)) {
+        if (!CanTp_ValidBinding(link, cfg, &cfg->TxFrames, &cfg->RxFrames)) {
             return FALSE;
         }
         used[link->Channel] = TRUE;
@@ -284,27 +301,24 @@ static inline boolean CanTp_ValidateChannels(const CanTp_ConfigType *cfg)
 }
 
 /**
- * @brief Keep specific dynamic IDs out of the current frame handlers.
- * @param[in] cfg Non-null ECU tables borrowed until return.
- * @pre CanTp_ValidateChannels has proved all frame indices.
- * @retval TRUE Every dynamic 29-bit address pair comes from metadata.
- * @retval FALSE A specific pair needs runtime matching or encoding.
+ * @brief Pack the configured data address without the upper CAN ID bits.
+ * @param[in] link Non-null validated connection borrowed until return.
+ * @return N_TA in bits 15..8 and N_SA in bits 7..0.
  */
-static inline boolean CanTp_SupportsAddressing(const CanTp_ConfigType *cfg)
+static inline Can_IdType CanTp_ConfiguredPair(const CanTp_ConnectionType *link)
 {
-    for (uint32 i = 0u; i < cfg->Rx.Count; ++i) {
-        const CanTp_ConnectionType *link = &cfg->Rx.Items[i].Link;
-        if (!link->Generic && cfg->RxFrames.Items[link->DataFrame].CanId32) {
-            return FALSE;
-        }
-    }
-    for (uint32 i = 0u; i < cfg->Tx.Count; ++i) {
-        const CanTp_ConnectionType *link = &cfg->Tx.Items[i].Link;
-        if (!link->Generic && cfg->TxFrames.Items[link->DataFrame].CanId32) {
-            return FALSE;
-        }
-    }
-    return TRUE;
+    return ((Can_IdType)link->NTa.Value << 8u) | link->NSa.Value;
+}
+
+/**
+ * @brief Exchange the two address octets for reverse flow control.
+ * @param[in] id Data CAN ID or its low 16 bits.
+ * @return FC address without priority, PF or frame flags.
+ * @see SWS_CanTp_00332, SWS_CanTp_00336
+ */
+static inline Can_IdType CanTp_ReversePair(Can_IdType id)
+{
+    return ((id & 0xFFu) << 8u) | ((id >> 8u) & 0xFFu);
 }
 
 #endif /* CANTP_CONFIG_H */

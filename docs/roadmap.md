@@ -108,9 +108,10 @@ timeouts and cancellation after queue promotion. Full IdsM processing
 remains separate.
 
 [CanTp addressing](cantp-addressing.md#acceptance-contract) checks address
-sources and PF statically (ADR-01–06). Next, verify wire behavior,
-specific dynamic IDs and session matching (ADR-07–15). Finish shared routing, layout
-checks, queue isolation and dual-bus loopback (ADR-16–20).
+sources and PF statically (ADR-01–06). Specific dynamic IDs work in both
+directions (ADR-07–09). Next, finish generic addressing and session
+matching (ADR-10–15), shared routing, layout checks, queue isolation
+and dual-bus loopback (ADR-16–20).
 
 ## Configuration automation
 

@@ -54,11 +54,37 @@ const PduIdType LSduR_TpTxConfirmations[5] = { 0u, 1u, 2u, 3u, 4u };
 #define NORMAL_ID 0x98DA0000u
 #define MIXED_ID  0xD8CE0000u
 
+/* ADR-07..09. The alternate ECU uses the two metadata-free Com
+ * routes for specific dynamic IDs. Nonzero template octets must
+ * disappear on Tx. Rx admits any pair so CanTp must check it. */
+#if defined(TEST_SPECIFIC)
+#define CLASSIC_ID 0x94CE55AAu
+#define FD_ID      0xD4DA55AAu
+#else
+#define CLASSIC_ID 0x321u
+#define FD_ID      0x40000322u
+#endif /* TEST_SPECIFIC */
+
 const CanIf_RxPduConfigType CanIf_RxPdus[7] = {
     { .CanId = 1u, .MinLength = 1u, .LSduRId = 0u },
     { .CanId = 2u, .MinLength = 1u, .LSduRId = 1u },
-    { .CanId = 0x321u, .MinLength = 1u, .LSduRId = 2u },
-    { .CanId = 0x40000322u, .MinLength = 1u, .LSduRId = 3u },
+#if defined(TEST_SPECIFIC)
+    { .CanId = 0x94CE0000u,
+      .MinLength = 1u,
+      .LSduRId = 2u,
+      .Match = CANIF_RX_MASK,
+      .MaskOrUpper = 0xDFFF0000u,
+      .UseCanId32 = TRUE },
+    { .CanId = 0xD4DA0000u,
+      .MinLength = 1u,
+      .LSduRId = 3u,
+      .Match = CANIF_RX_MASK,
+      .MaskOrUpper = 0xDFFF0000u,
+      .UseCanId32 = TRUE },
+#else
+    { .CanId = CLASSIC_ID, .MinLength = 1u, .LSduRId = 2u },
+    { .CanId = FD_ID, .MinLength = 1u, .LSduRId = 3u },
+#endif /* TEST_SPECIFIC */
     { .CanId = 0x323u, .MinLength = 1u, .LSduRId = 4u },
     { .CanId = NORMAL_ID,
       .MinLength = 1u,
@@ -77,10 +103,21 @@ const uint32 CanIf_RxPduCount = 7u;
 const CanIf_TxPduConfigType CanIf_TxPdus[7] = {
     { .CanId = 1u, .Hth = CANIF_HTH, .Length = 1u, .ConfirmationId = 0u },
     { .CanId = 2u, .Hth = CANIF_HTH, .Length = 1u, .ConfirmationId = 1u },
-    { .CanId = 0x321u, .Hth = CANIF_HTH, .Length = 8u, .ConfirmationId = 2u },
-    { .CanId = 0x40000322u,
+    { .CanId = CLASSIC_ID,
+      .Hth = CANIF_HTH,
+      .Length = 8u,
+#if defined(TEST_SPECIFIC)
+      .UseCanId32 = TRUE,
+      .CanIdMask = 0xFFFF0000u,
+#endif /* TEST_SPECIFIC */
+      .ConfirmationId = 2u },
+    { .CanId = FD_ID,
       .Hth = CANIF_HTH,
       .Length = 64u,
+#if defined(TEST_SPECIFIC)
+      .UseCanId32 = TRUE,
+      .CanIdMask = 0xFFFF0000u,
+#endif /* TEST_SPECIFIC */
       .ConfirmationId = 3u },
     { .CanId = 0x323u, .Hth = CANIF_HTH, .Length = 8u, .ConfirmationId = 4u },
     { .CanId = NORMAL_ID,
@@ -97,11 +134,18 @@ const CanIf_TxPduConfigType CanIf_TxPdus[7] = {
       .CanIdMask = 0xFFFF0000u },
 };
 
-static const CanTp_FrameType frames[5] = { { 0u, 0x321u, 8u, FALSE },
-                                           { 1u, 0x40000322u, 64u, FALSE },
-                                           { 2u, 0x323u, 8u, FALSE },
-                                           { 3u, NORMAL_ID, 8u, TRUE },
-                                           { 4u, MIXED_ID, 64u, TRUE } };
+static const CanTp_FrameType frames[5] = {
+#if defined(TEST_SPECIFIC)
+    { 0u, CLASSIC_ID, 8u, TRUE },
+    { 1u, FD_ID, 64u, TRUE },
+#else
+    { 0u, CLASSIC_ID, 8u, FALSE },
+    { 1u, FD_ID, 64u, FALSE },
+#endif /* TEST_SPECIFIC */
+    { 2u, 0x323u, 8u, FALSE },
+    { 3u, NORMAL_ID, 8u, TRUE },
+    { 4u, MIXED_ID, 64u, TRUE }
+};
 
 /* Classic and FD compete with Mixed 29 for the same Tx channel. */
 static const CanTp_RxNSduType rx[5] = {
@@ -109,6 +153,12 @@ static const CanTp_RxNSduType rx[5] = {
                 .CallbackId = 0u,
                 .Length = 128u,
                 .Channel = 0u,
+#if defined(TEST_SPECIFIC)
+                .NSa = { 0x12u, TRUE },
+                .NTa = { 0x34u, TRUE },
+                .Format = CANTP_MIXED29BIT,
+                .NAe = { 0x56u, TRUE },
+#endif /* TEST_SPECIFIC */
                 .DataFrame = 0u,
                 .FcSlot = 1u,
                 .Padding = TRUE },
@@ -122,6 +172,11 @@ static const CanTp_RxNSduType rx[5] = {
                 .CallbackId = 1u,
                 .Length = 520u,
                 .Channel = 0u,
+#if defined(TEST_SPECIFIC)
+                .NSa = { 0x12u, TRUE },
+                .NTa = { 0x34u, TRUE },
+                .Format = CANTP_NORMALFIXED,
+#endif /* TEST_SPECIFIC */
                 .DataFrame = 1u,
                 .FcSlot = 2u },
       .NarUs = 2000u,
@@ -179,6 +234,12 @@ static const CanTp_TxNSduType tx[5] = {
                 .CallbackId = 0u,
                 .Length = 128u,
                 .Channel = 0u,
+#if defined(TEST_SPECIFIC)
+                .NSa = { 0x12u, TRUE },
+                .NTa = { 0x34u, TRUE },
+                .Format = CANTP_MIXED29BIT,
+                .NAe = { 0x56u, TRUE },
+#endif /* TEST_SPECIFIC */
                 .DataFrame = 0u,
                 .FcSlot = 1u,
                 .Padding = TRUE },
@@ -191,6 +252,11 @@ static const CanTp_TxNSduType tx[5] = {
                 .CallbackId = 1u,
                 .Length = 520u,
                 .Channel = 0u,
+#if defined(TEST_SPECIFIC)
+                .NSa = { 0x12u, TRUE },
+                .NTa = { 0x34u, TRUE },
+                .Format = CANTP_NORMALFIXED,
+#endif /* TEST_SPECIFIC */
                 .DataFrame = 1u,
                 .FcSlot = 2u },
       .Tc = TRUE,

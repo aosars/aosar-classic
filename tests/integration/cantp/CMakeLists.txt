@@ -168,15 +168,26 @@ target_link_libraries(test_cantp_read_only PRIVATE
 )
 add_test(NAME cantp_read_only COMMAND test_cantp_read_only)
 
-# Check the very same tables that run the loopback.
-add_executable(test_cantp_layout ../../../config/check_config.c
-    stack/ecu.c ../../../config/host/src/CanSM_Cfg.c
+# ADR-07..09. Run the alternate five-route ECU through the same
+# validator and real Com loopback as the default tables.
+add_host_test(test_cantp_specific cantp_specific stack/test_stack.c
+    stack_com cantp_stack_transport test_schm_binding aosar_host_det
+    test_cantp_check unity
 )
-aosar_configure_c11(test_cantp_layout)
-target_link_libraries(test_cantp_layout PRIVATE
-    stack_headers aosar_comm_headers aosar_comm_layouts test_cantp_check
-)
-add_test(NAME cantp_layout COMMAND test_cantp_layout)
+target_sources(test_cantp_specific PRIVATE stack/ecu.c)
+target_compile_definitions(test_cantp_specific PRIVATE TEST_SPECIFIC)
+foreach(profile IN ITEMS layout specific_layout)
+    set(target test_cantp_${profile})
+    add_executable(${target} ../../../config/check_config.c
+        stack/ecu.c ../../../config/host/src/CanSM_Cfg.c
+    )
+    aosar_configure_c11(${target})
+    target_link_libraries(${target} PRIVATE
+        stack_headers aosar_comm_headers aosar_comm_layouts test_cantp_check
+    )
+    add_test(NAME cantp_${profile} COMMAND ${target})
+endforeach()
+target_compile_definitions(test_cantp_specific_layout PRIVATE TEST_SPECIFIC)
 
 # A physical data connection can require a reverse frame even when the
 # upper layer has no SDUs in that direction. Link both frame callbacks.

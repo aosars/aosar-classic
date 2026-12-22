@@ -488,7 +488,9 @@ Omit unused fields. With DynId off, a static 29-bit data ID supplies any
 omitted address octets. Explicit values and reverse FC must agree with it.
 Check PF separately from priority, IDE and FDF. A dynamic Rx mask may
 narrow the address only if CanIf still selects every required peer,
-including reverse FC. Specific dynamic IDs pass static checks only.
+including reverse FC. For specific dynamic IDs set `DynId` and `CanId32`,
+leave `Generic` off and supply both address octets plus `NAe` for Mixed 29.
+Keep metadata on the frame path only.
 
 Use microseconds for timers. `NbrUs` includes N_Ar. Round both intervals
 up to ticks and add jitter once per interval before comparing strictly

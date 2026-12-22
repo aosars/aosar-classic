@@ -63,7 +63,8 @@ static const CanTp_RxNSduType rx[2] = {
 /* Each serial case selects the frame format before Init. No ECU table
  * changes while the transport is running. */
 static CanTp_FrameType frames[2];
-static CanTp_TxNSduType tx[6];
+static CanTp_TxNSduType tx[5];
+static CanTp_TxNSduType extra[6];
 const CanTp_ConfigType CanTp_Config = { .PeriodUs = 1000u,
                                         .ChannelCount = 2u,
                                         .FlexibleDataRate = TRUE,
@@ -73,7 +74,7 @@ const CanTp_ConfigType CanTp_Config = { .PeriodUs = 1000u,
                                         .RxFrames = CANTP_TABLE(incoming),
                                         .TxFrames = CANTP_TABLE(frames),
                                         .Rx = CANTP_TABLE(rx),
-                                        .Tx = { .Items = tx, .Count = 5u } };
+                                        .Tx = CANTP_TABLE(tx) };
 
 /* Reset before every Init. The test task drives both peers synchronously. */
 static struct
@@ -85,7 +86,7 @@ static struct
     uint32 writes;          /**< Lower attempts including FC and refusals. */
     uint8 data[64];         /**< Last attempt, valid through size bytes. */
     uint32 size;            /**< Last wire length in bytes. */
-    uint32 can_id;          /**< Last dynamic CAN_ID_32 value. */
+    uint8 can_id[4];        /**< Last CAN_ID_32 item in host byte order. */
     BufReq_ReturnType copy_result; /**< Upper copy result for row one. */
     boolean refuse; /**< Reject just the next lower submission. */
     boolean inject; /**< Queue a third row during the first result. */
@@ -126,11 +127,14 @@ static void configure(void)
     tx[4].Link.DataFrame = 1u;
     /* A valid extra binding isolates the pending pool limit from ID
      * and channel validation in the oversized configuration. */
-    tx[5] = tx[0];
-    tx[5].Link.Id = 71u;
-    tx[5].Link.CallbackId = 5u;
-    tx[5].Link.FcSlot = 0u;
-    tx[5].Link.Length = 7u;
+    for (uint32 i = 0u; i < CanTp_Config.Tx.Count; ++i) {
+        extra[i] = tx[i];
+    }
+    extra[5] = tx[0];
+    extra[5].Link.Id = 71u;
+    extra[5].Link.CallbackId = 5u;
+    extra[5].Link.FcSlot = 0u;
+    extra[5].Link.Length = 7u;
 }
 
 static void reset_peer(void)
@@ -280,8 +284,14 @@ Std_ReturnType LSduR_CanTpTransmit(PduIdType id, const PduInfoType *info)
     ++peer.writes;
     peer.size = info->SduLength;
     (void)memcpy(peer.data, info->SduDataPtr, peer.size);
-    if (info->MetaDataPtr != NULL_PTR) {
-        (void)memcpy(&peer.can_id, info->MetaDataPtr, sizeof(peer.can_id));
+    /* The two LSduR handles in this fixture equal the frame slots. */
+    TEST_ASSERT_TRUE(id < 2u);
+    TEST_ASSERT_EQUAL_UINT16(id, frames[id].LSduRId);
+    if (frames[id].CanId32) {
+        TEST_ASSERT_NOT_NULL(info->MetaDataPtr);
+        (void)memcpy(peer.can_id, info->MetaDataPtr, sizeof(peer.can_id));
+    } else {
+        TEST_ASSERT_NULL(info->MetaDataPtr);
     }
     if (peer.refuse) {
         peer.refuse = FALSE;
@@ -319,6 +329,7 @@ BufReq_ReturnType PduR_CanTpStartOfReception(PduIdType id,
                                              PduLengthType *space)
 {
     TEST_ASSERT_NOT_NULL(info);
+    TEST_ASSERT_NULL(info->MetaDataPtr);
     TEST_ASSERT_EQUAL_UINT32(12u, length);
     if (id == 1u) {
         return BUFREQ_E_OVFL;
@@ -999,7 +1010,10 @@ static void check_address(CanTp_FormatType format)
     CanTp_TxConfirmation(0u, E_OK);
     CanTp_MainFunction();
     if (wide) {
-        TEST_ASSERT_EQUAL_HEX32(frames[1].CanId | 0x3412u, peer.can_id);
+        const uint8 expected[4] = {
+            0x12u, 0x34u, (format == CANTP_NORMALFIXED) ? 0xDAu : 0xCEu, 0xD8u
+        };
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, peer.can_id, 4u);
     }
     if (prefixed) {
         TEST_ASSERT_EQUAL_UINT8(prefix, peer.data[0]);
@@ -1024,6 +1038,107 @@ static void check_address(CanTp_FormatType format)
     CanTp_TxConfirmation((PduIdType)slot, E_OK);
     TEST_ASSERT_EQUAL_UINT32(2u, peer.results[1]);
     TEST_ASSERT_EQUAL(E_OK, peer.last[1]);
+}
+
+/* ADR-07..09. Queue Mixed 29 on Classic and Normal Fixed on FD. The
+ * queued sender has no N-SDU metadata. Nonzero template octets must be
+ * replaced even when the configured source is zero. An eight-byte FF
+ * rejected by the upper peer returns OVFLW at our own priority. */
+static void specific_queue(boolean mixed)
+{
+    /* Rebuilt before Init and borrowed through Shutdown in tearDown.
+     * The serial peer never mutates these rows during a transfer. */
+    static CanTp_ConfigType cfg;
+    static CanTp_RxNSduType input[1];
+    static CanTp_TxNSduType output[2];
+    const uint32 offset = mixed ? 1u : 0u;
+    const uint32 base = mixed ? 0x94CE0000u : 0xD4DA0000u;
+    const uint32 length = mixed ? 7u : 63u;
+    const CanTp_FrameType frame = { 1u, base | 0xABCDu, mixed ? 8u : 64u,
+                                    TRUE };
+    frames[1] = frame;
+    incoming[1] = frame;
+    incoming[1].CanId ^= 0x04000000u;
+    /* Only the blocker and the queued transfer belong to this ECU. */
+    output[0] = tx[0];
+    output[1] = tx[1];
+    CanTp_ConnectionType *link = &output[1].Link;
+    link->DataFrame = 1u;
+    link->Format = mixed ? CANTP_MIXED29BIT : CANTP_NORMALFIXED;
+    link->NSa = (CanTp_AddressType){ 0u, TRUE };
+    link->NTa = (CanTp_AddressType){ 255u, TRUE };
+    if (mixed) {
+        link->NAe = (CanTp_AddressType){ 0x56u, TRUE };
+    }
+    input[0] = rx[1];
+    input[0].Link = *link;
+    input[0].Link.Id = 1u;
+    input[0].Link.Channel = 1u;
+    input[0].Link.Length = 12u;
+    cfg = CanTp_Config;
+    cfg.Rx = (CanTp_RxTableType)CANTP_TABLE(input);
+    cfg.Tx = (CanTp_TxTableType)CANTP_TABLE(output);
+    CanTp_Init(&cfg);
+    send_one(FIRST);
+    TEST_ASSERT_EQUAL(E_OK, request(SECOND, length, NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.writes);
+    CanTp_TxConfirmation(0u, E_OK);
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.writes);
+    /* Host CAN_ID_32 items are little endian. Check each byte without
+     * using the encoder or relying on alignment of the borrowed item. */
+    const uint8 pf = mixed ? 0xCEu : 0xDAu;
+    const uint8 upper = mixed ? 0x94u : 0xD4u;
+    const uint8 expected[4] = { 0u, 0xFFu, pf, upper };
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, peer.can_id, 4u);
+    if (mixed) {
+        TEST_ASSERT_EQUAL_HEX8(0x56u, peer.data[0]);
+    }
+    TEST_ASSERT_EQUAL_HEX8(0x10u, peer.data[offset]);
+    TEST_ASSERT_EQUAL_UINT8(length, peer.data[offset + 1u]);
+    CanTp_TxConfirmation(1u, E_OK);
+    uint8 grant[4] = { 0x56u, 0x30u, 0u, 0u };
+    uint8 item[4] = { 0xFFu, 0u, pf, mixed ? 0x90u : 0xD0u };
+    const PduInfoType flow = { .SduDataPtr = &grant[1u - offset],
+                               .MetaDataPtr = item,
+                               .SduLength = 3u + offset };
+    CanTp_RxIndication(1u, &flow);
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.writes);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, peer.can_id, 4u);
+    if (mixed) {
+        TEST_ASSERT_EQUAL_HEX8(0x56u, peer.data[0]);
+    }
+    TEST_ASSERT_EQUAL_HEX8(0x21u, peer.data[offset]);
+    CanTp_TxConfirmation(1u, E_OK);
+    result(1u, E_OK);
+    uint8 ff[9] = { 0x56u, 0x10u, 12u, 1u, 2u, 3u, 4u, 5u, 6u };
+    item[0] = 0u;
+    item[1] = 0xFFu;
+    const PduInfoType start = { .SduDataPtr = &ff[1u - offset],
+                                .MetaDataPtr = item,
+                                .SduLength = 8u };
+    CanTp_RxIndication(1u, &start);
+    TEST_ASSERT_EQUAL_UINT32(4u, peer.writes);
+    const uint8 reverse[4] = { 0xFFu, 0u, pf, upper };
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(reverse, peer.can_id, 4u);
+    if (mixed) {
+        TEST_ASSERT_EQUAL_HEX8(0x56u, peer.data[0]);
+    }
+    TEST_ASSERT_EQUAL_HEX8(0x32u, peer.data[offset]);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+    CanTp_TxConfirmation(1u, E_OK);
+    report(0u, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
+    TEST_ASSERT_EQUAL_UINT32(1u, host_det_count());
+}
+
+static void test_specific_fd(void)
+{
+    specific_queue(FALSE);
+}
+
+static void test_specific_classic(void)
+{
+    specific_queue(TRUE);
 }
 
 static void test_extended(void)
@@ -1102,7 +1217,7 @@ static const CanTp_ConfigType oversized = { .PeriodUs = 1000u,
                                             .ChannelCount = 2u,
                                             .RxFrames = CANTP_TABLE(incoming),
                                             .TxFrames = CANTP_TABLE(frames),
-                                            .Tx = CANTP_TABLE(tx) };
+                                            .Tx = CANTP_TABLE(extra) };
 
 static void test_reset(void)
 {
@@ -1198,6 +1313,8 @@ int main(int argc, char **argv)
     RUN_TEST(test_mixed);
     RUN_TEST(test_normal_fixed);
     RUN_TEST(test_mixed29);
+    RUN_TEST(test_specific_classic);
+    RUN_TEST(test_specific_fd);
     RUN_TEST(test_wire_boundaries);
     RUN_TEST(test_reset);
     return UNITY_END();
