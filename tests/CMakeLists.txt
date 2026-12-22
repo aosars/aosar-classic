@@ -210,6 +210,15 @@ if(ecu_dir STREQUAL "${config_root}/host")
     target_include_directories(test_com_layout PRIVATE
         ../bsw/communication/Com/src
     )
+    add_host_test(test_com_frame_tx com_frame_tx unit/Com/test_frame_tx.c
+        AOSAR::ConfigHeaders aosar_comm_headers aosar_comm_layouts unity
+    )
+    target_sources(test_com_frame_tx PRIVATE support/com_tx_layout.c)
+    target_compile_definitions(test_com_frame_tx PRIVATE
+        COM_META_DATA_SUPPORT=STD_ON COM_RX_METADATA_COUNT=1u
+        COM_RX_TP_COUNT=1u COM_RX_TP_BYTES=8u COM_RX_TP_MAX_LENGTH=8u
+        COM_TX_METADATA_COUNT=1u
+    )
     add_host_test(test_lsdur lsdur_forward unit/LSduR/test_lsdur.c
         AOSAR::LSduR aosar_comm_headers ${rx_support}
     )

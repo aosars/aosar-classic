@@ -3,7 +3,7 @@
 
 /**
  * @file test_generic.c
- * @brief ADR-10..15 at the CanTp N-SDU and N-PDU boundaries.
+ * @brief ADR-10..15 and ADR-19 at the CanTp N-SDU and N-PDU boundaries.
  */
 #include "CanTp.h"
 #include "CanTp_Config.h"
@@ -193,7 +193,7 @@ void PduR_CanTpRxIndication(PduIdType id, Std_ReturnType result)
 /* ADR-10..12. Use physical PF, independent FC priority and defaults
  * distinct from the caller. Extended alone retains the configured
  * source as its reverse target. */
-static void bind_route(CanTp_FormatType format, boolean fd)
+static void bind_route(CanTp_FormatType format, boolean fd, uint8 frame_bytes)
 {
     const boolean wide =
         (format == CANTP_NORMALFIXED) || (format == CANTP_MIXED29BIT);
@@ -201,7 +201,7 @@ static void bind_route(CanTp_FormatType format, boolean fd)
     const Can_IdType base =
         (format == CANTP_NORMALFIXED) ? 0x98DA0000u : 0x98CE0000u;
     const CanTp_FrameType data = { 0u, flags | (wide ? base : 0x321u),
-                                   fd ? 64u : 8u, wide };
+                                   frame_bytes, wide };
     const CanTp_FrameType flow = {
         1u, flags | (wide ? (base ^ 0x04000000u) : 0x322u), 8u, wide
     };
@@ -278,7 +278,8 @@ static void take(Frame *frame, uint8 pci)
     TEST_ASSERT_EQUAL_UINT16(flow ? 1u : 0u, frame->handle);
     TEST_ASSERT_TRUE(frame->length > offset);
     if (frames[0].CanId32) {
-        const uint8 upper = frames[0].Length == 64u ? 0xD8u : 0x98u;
+        const uint8 upper =
+            (frames[0].CanId & AOSAR_CAN_FD_FLAG) != 0u ? 0xD8u : 0x98u;
         const uint8 item[4] = { peer.tuple[flow ? 2u : 0u],
                                 peer.tuple[flow ? 0u : 2u],
                                 format == CANTP_NORMALFIXED ? 0xDAu : 0xCEu,
@@ -468,7 +469,7 @@ static void reject_wide_items(void)
 static void exercise(CanTp_FormatType format, uint8 tupleBytes)
 {
     for (uint32 i = 0u; i < 2u; ++i) {
-        bind_route(format, i != 0u);
+        bind_route(format, i != 0u, (i == 0u) ? 8u : 64u);
         TEST_ASSERT_EQUAL_UINT8(tupleBytes, peer.width);
         reject_wide_items();
         Frame sf;
@@ -489,6 +490,117 @@ static void exercise(CanTp_FormatType format, uint8 tupleBytes)
             setUp();
         }
     }
+}
+
+/* Check each result before a new transfer can overwrite it. */
+static void completed(uint32 count, uint32 payload_bytes)
+{
+    TEST_ASSERT_EQUAL_UINT32(count, peer.confirmations);
+    TEST_ASSERT_EQUAL_UINT32(count, peer.offers);
+    TEST_ASSERT_EQUAL_UINT32(count, peer.indications);
+    TEST_ASSERT_EQUAL_UINT32(payload_bytes, peer.received);
+    TEST_ASSERT_EQUAL(E_OK, peer.rxResult);
+    TEST_ASSERT_EQUAL(E_OK, peer.txResult);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+}
+
+/* ADR-19. Use the short FD sender's frames unchanged on an FD route
+ * allowing 64 bytes. A full intermediate CF exposes incorrect RX_DL.
+ * @see SWS_CanTp_00350 */
+static void short_fd(CanTp_FormatType format, Frame *sf, uint8 limit)
+{
+    Frame ff;
+    Frame fc;
+    Frame cf;
+    Frame last;
+    start_pair(&ff, &fc, 0x34u);
+    echo(&fc);
+    take(&cf, 0x21u);
+    echo(&cf);
+    CanTp_MainFunction();
+    take(&last, 0x22u);
+    echo(&last);
+    TEST_ASSERT_EQUAL_UINT32(8u, cf.length);
+    completed(3u, 2u * limit);
+    tearDown();
+    setUp();
+    bind_route(format, TRUE, 64u);
+    peer.tuple[0] = 0x33u;
+    peer.tuple[2] = 0x34u;
+    peer.tuple[4] = 0x35u;
+    echo(sf);
+    TEST_ASSERT_EQUAL_UINT32(limit, peer.received);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.indications);
+    TEST_ASSERT_EQUAL(E_OK, peer.rxResult);
+    echo(&ff);
+    take(&fc, 0x30u);
+    /* A valid FD size can still exceed the FF's negotiated RX_DL. */
+    const uint32 received = peer.received;
+    cf.length = 12u;
+    echo(&cf);
+    TEST_ASSERT_EQUAL_UINT32(received, peer.received);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.indications);
+    cf.length = 8u;
+    echo(&cf);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.indications);
+    echo(&last);
+    TEST_ASSERT_EQUAL_UINT32(2u * limit, peer.received);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.indications);
+    TEST_ASSERT_EQUAL(E_OK, peer.rxResult);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+}
+
+/* ADR-19. Use limits independent of CanTp_SfLimit. FD at TX_DL 8
+ * must still use the short SF encoding despite the FDF flag.
+ * @see SWS_CanTp_00354 */
+static void boundaries(boolean mixed)
+{
+    const uint32 offset = mixed ? 1u : 0u;
+    const CanTp_FormatType format =
+        mixed ? CANTP_MIXED29BIT : CANTP_NORMALFIXED;
+    for (uint32 i = 0u; i < 3u; ++i) {
+        const boolean large = i == 2u;
+        const uint8 frame_bytes = large ? 64u : 8u;
+        const uint8 limit = (uint8)((large ? 62u : 7u) - offset);
+        bind_route(format, i != 0u, frame_bytes);
+        Frame sf;
+        submit(limit, 0x34u);
+        take(&sf, large ? 0u : limit);
+        TEST_ASSERT_EQUAL_UINT32(frame_bytes, sf.length);
+        if (large) {
+            TEST_ASSERT_EQUAL_UINT8(limit, sf.data[offset + 1u]);
+        }
+        echo(&sf);
+        completed(1u, limit);
+        Frame frame;
+        submit((uint32)limit + 1u, 0x34u);
+        take(&frame, 0x10u);
+        TEST_ASSERT_EQUAL_UINT32(frame_bytes, frame.length);
+        TEST_ASSERT_EQUAL_UINT8((uint32)limit + 1u, frame.data[offset + 1u]);
+        echo(&frame);
+        take(&frame, 0x30u);
+        echo(&frame);
+        take(&frame, 0x21u);
+        echo(&frame);
+        completed(2u, (uint32)limit + 1u);
+        if (i == 1u) {
+            short_fd(format, &sf, limit);
+        }
+        if (!large) {
+            tearDown();
+            setUp();
+        }
+    }
+}
+
+static void test_normal_limits(void)
+{
+    boundaries(FALSE);
+}
+
+static void test_mixed_limits(void)
+{
+    boundaries(TRUE);
 }
 
 static void test_normal_fixed(void)
@@ -520,5 +632,7 @@ int main(void)
     RUN_TEST(test_mixed_29);
     RUN_TEST(test_extended);
     RUN_TEST(test_mixed_11);
+    RUN_TEST(test_normal_limits);
+    RUN_TEST(test_mixed_limits);
     return UNITY_END();
 }

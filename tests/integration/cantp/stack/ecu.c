@@ -50,19 +50,25 @@ const PduIdType LSduR_TpRxDestinations[5] = { 0u, 1u, 2u, 3u, 4u };
 const PduIdType LSduR_TpTxDestinations[5] = { 2u, 3u, 4u, 5u, 6u };
 const PduIdType LSduR_TpTxConfirmations[5] = { 0u, 1u, 2u, 3u, 4u };
 
-/* The generic IDs leave SA and TA to the session. FC swaps the two. */
-#define NORMAL_ID 0x98DA0000u
-#define MIXED_ID  0xD8CE0000u
-
 /* ADR-07..09. The alternate ECU uses the two metadata-free Com
  * routes for specific dynamic IDs. Nonzero template octets must
  * disappear on Tx. Rx admits any pair so CanTp must check it. */
 #if defined(TEST_SPECIFIC)
 #define CLASSIC_ID 0x94CE55AAu
 #define FD_ID      0xD4DA55AAu
+/* ADR-20. Swap the bus for each generic route, keeping the two
+ * specific routes above at a distinct priority. */
+#define NORMAL_ID 0xD8DA0000u
+#define NORMAL_DL 64u
+#define MIXED_ID  0x98CE0000u
+#define MIXED_DL  8u
 #else
 #define CLASSIC_ID 0x321u
 #define FD_ID      0x40000322u
+#define NORMAL_ID  0x98DA0000u
+#define NORMAL_DL  8u
+#define MIXED_ID   0xD8CE0000u
+#define MIXED_DL   64u
 #endif /* TEST_SPECIFIC */
 
 const CanIf_RxPduConfigType CanIf_RxPdus[7] = {
@@ -122,13 +128,13 @@ const CanIf_TxPduConfigType CanIf_TxPdus[7] = {
     { .CanId = 0x323u, .Hth = CANIF_HTH, .Length = 8u, .ConfirmationId = 4u },
     { .CanId = NORMAL_ID,
       .Hth = CANIF_HTH,
-      .Length = 8u,
+      .Length = NORMAL_DL,
       .ConfirmationId = 5u,
       .UseCanId32 = TRUE,
       .CanIdMask = 0xFFFF0000u },
     { .CanId = MIXED_ID,
       .Hth = CANIF_HTH,
-      .Length = 64u,
+      .Length = MIXED_DL,
       .ConfirmationId = 6u,
       .UseCanId32 = TRUE,
       .CanIdMask = 0xFFFF0000u },
@@ -143,8 +149,8 @@ static const CanTp_FrameType frames[5] = {
     { 1u, FD_ID, 64u, FALSE },
 #endif /* TEST_SPECIFIC */
     { 2u, 0x323u, 8u, FALSE },
-    { 3u, NORMAL_ID, 8u, TRUE },
-    { 4u, MIXED_ID, 64u, TRUE }
+    { 3u, NORMAL_ID, NORMAL_DL, TRUE },
+    { 4u, MIXED_ID, MIXED_DL, TRUE }
 };
 
 /* Classic and FD compete with Mixed 29 for the same Tx channel. */
@@ -199,7 +205,7 @@ static const CanTp_RxNSduType rx[5] = {
       .STmin = 1u },
     { .Link = { .Id = 3u,
                 .CallbackId = 3u,
-                .Length = 14u,
+                .Length = 63u,
                 .Channel = 1u,
                 .DataFrame = 3u,
                 .FcSlot = 4u,
@@ -277,7 +283,7 @@ static const CanTp_TxNSduType tx[5] = {
       .PeerNcrUs = 7000u },
     { .Link = { .Id = 3u,
                 .CallbackId = 3u,
-                .Length = 14u,
+                .Length = 63u,
                 .Channel = 1u,
                 .DataFrame = 3u,
                 .FcSlot = 4u,
@@ -323,12 +329,18 @@ const PduIdType Com_IpduGroupMembers[10] = { CLASSIC,      FD,    FIXED,
                                              FD,           FIXED, NORMAL_FIXED,
                                              MIXED };
 static const Com_MetaDataValueType initial = { { 1u, 0u, 2u, 0u, 3u } };
-static const Com_MetaDataConfigType normal = { 0u, &initial };
-static const Com_MetaDataConfigType mixed = { 1u, &initial };
+static const Com_MetaDataConfigType normal = {
+    0u, &initial, { COM_SOURCE_ADDRESS_16, COM_TARGET_ADDRESS_16, COM_NO_ITEM }
+};
+static const Com_MetaDataConfigType mixed = {
+    1u,
+    &initial,
+    { COM_SOURCE_ADDRESS_16, COM_TARGET_ADDRESS_16, COM_ADDRESS_EXTENSION_8 }
+};
 static const Com_ArrayConfigType classic = { .Length = 128u };
 static const Com_ArrayConfigType fd = { .Length = 520u };
 static const Com_ArrayConfigType fixed_array = { .Length = 12u };
-static const Com_ArrayConfigType normal_fixed_tail = { .Length = 7u };
+static const Com_ArrayConfigType normal_fixed_tail = { .Length = 56u };
 static const Com_ArrayConfigType tail = { .Length = 512u };
 
 const Com_RxIPduConfigType Com_RxIPdus[7] = {
@@ -337,7 +349,7 @@ const Com_RxIPduConfigType Com_RxIPdus[7] = {
     { .Layout = { 128u, 2u, 1u, COM_TP }, .TpSlot = 1u, .CalloutSlot = 1u },
     { .Layout = { 520u, 3u, 1u, COM_TP }, .TpSlot = 2u, .CalloutSlot = 1u },
     { .Layout = { 12u, 4u, 1u, COM_TP }, .TpSlot = 3u, .CalloutSlot = 1u },
-    { .Layout = { 14u, 5u, 2u, COM_TP },
+    { .Layout = { 63u, 5u, 2u, COM_TP },
       .TpSlot = 4u,
       .MetaData = &normal,
       .TpAddressLength = 4u,
@@ -398,7 +410,7 @@ const Com_TxIPduConfigType Com_TxIPdus[7] = {
                     .NumberOfRepetitions = 2u,
                     .RepetitionPeriodTicks = 2u },
       .ModeFalse = &silent },
-    { .Layout = { 14u, 5u, 2u, COM_TP },
+    { .Layout = { 63u, 5u, 2u, COM_TP },
       .PduRId = 5u,
       .TpSlot = 4u,
       .MetaData = &normal,

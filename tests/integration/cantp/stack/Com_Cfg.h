@@ -16,8 +16,8 @@
 #define COM_TX_SIGNAL_COUNT                    9u
 #define COM_RX_TP_COUNT                        5u
 #define COM_TX_TP_COUNT                        5u
-#define COM_RX_TP_BYTES                        (128u + 520u + 12u + 14u + 520u)
-#define COM_TX_TP_BYTES                        (128u + 520u + 12u + 14u + 520u)
+#define COM_RX_TP_BYTES                        (128u + 520u + 12u + 63u + 520u)
+#define COM_TX_TP_BYTES                        (128u + 520u + 12u + 63u + 520u)
 #define COM_RX_TP_MAX_LENGTH                   520u
 #define COM_TX_TP_MAX_LENGTH                   520u
 #define COM_RX_METADATA_COUNT                  2u
@@ -42,7 +42,7 @@
 #define COM_RETRY_FAILED_TRANSMIT_REQUESTS     STD_ON
 
 /* The deferred tail needs separate pending and published storage. */
-#define COM_RX_ARRAY_BYTES             (128u + 520u + 12u + 7u + (2u * 512u))
+#define COM_RX_ARRAY_BYTES             (128u + 520u + 12u + 56u + (2u * 512u))
 #define COM_RX_MAX_GROUP_SIGNALS       1u
 #define COM_IPDU_GROUP_REF_COUNT       10u
 #define COM_RX_METADATA_DEFERRED_COUNT 1u

@@ -56,7 +56,9 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
 以下为验收目标。复用 [Com 回环][loop]和[可控替身](../tests/integration/cantp/test_frames.c)。
 协议用例覆盖经典 CAN、CAN FD 和 DET 开关两侧。
 [通用连接对端](../tests/integration/cantp/test_generic.c)在 ADR-10～15
-分别核对 N-SDU 和帧元数据。
+分别核对 N-SDU 和帧元数据，在 ADR-19 核对 FD 短帧。
+[排队对端](../tests/integration/cantp/test_pending.c)在 ADR-18 检查换址。
+两套 Com 回环在 ADR-20 统计 PduR 向 Com 转交的结束结果。
 
 - **ADR-01** 接受全关、仅开 DynId 和全开。全开时允许固定连接与通用连接共存。
 - **ADR-02** 拒绝未开 DynId 就启用通用连接、使用未启用的能力、通用 Normal 及数据帧与 FC
@@ -93,7 +95,7 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   [载荷][payload]冻结至确认。出队时核对原地址。启用发送取消，分别验证等待 FC 时取消和 N_Bs 到期，
   应收到一次 E_NOT_OK 确认。再经同一路由更换 TA。新 FF 确认后忽略旧反向地址对的 CTS，
   接受新地址对的 CTS。Extended 仅改变数据帧 TA 时无法区分这两种回复。
-- **ADR-19** TX_DL 依次取 8 和 64（仅 FD）。Normal Fixed / Mixed 29 的 SF 上限分别为
+- **ADR-19** 两种总线均测 TX_DL 8，FD 另测 64。Normal Fixed / Mixed 29 的 SF 上限分别为
   7 / 6 和 62 / 61。支持物理多帧时再加一字节应发 FF。另在 64 字节 FD 路由接收
   CAN_DL 为 8、SF_DL 为 7 / 6 的单帧。再以 8 字节 FF 起始，核对后续 CF 按 RX_DL 8
   处理。分别检查 IDE 和 FDF。

@@ -34,8 +34,8 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
-| Shared | 90 | 0 | 0 | 54 | 24 | 0 | 10 | 2 | 0 |
-| Total | 1235 | 232 | 138 | 820 | 197 | 1 | 188 | 11 | 18 |
+| Shared | 90 | 0 | 0 | 54 | 28 | 0 | 6 | 2 | 0 |
+| Total | 1235 | 232 | 138 | 820 | 201 | 1 | 184 | 11 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -268,10 +268,11 @@ also checks deadlines and a shared Normal Fixed handle.
 [ADR-10–15](../tests/integration/cantp/test_generic.c) exercise all four
 generic formats on both buses at the PduR and LSduR boundaries (ECUC 00303,
 SWS 00330–00337, 00124). Check platform items, reverse FC, unchanged N_Cr and
-N_Bs on mismatch and restart by frame metadata presence. Generic Com
-loopback covers Normal Fixed on Classical CAN and Mixed 29 on CAN FD.
-ADR-16 and ADR-19 remain partial. Configured item order and the other two
-generic Com pairings are still open.
+N_Bs on mismatch and restart by frame metadata presence.
+ADR-16–20 check shared peer selection, ordered metadata (B19), queued
+address replacement after cancellation or N_Bs expiry, SF limits and
+short FD receptions. Both Com loopbacks count the final Tx and Rx calls
+for each 29-bit format on Classical CAN and CAN FD.
 
 [PTX-01–18](cantp-pending-tx.md#acceptance-contract) cover T01 and T03
 with both values of ECUC_CanTp_00330. With queueing off, `test_retry`
@@ -508,10 +509,11 @@ separately. O01 checks rejoining on a peer Alive before any local restart.
 | B16 | H | [SWS_COMTYPE_00011][B16] | PDU descriptor |
 | B17 | H | [SWS_Can_00504][B17] | CAN driver pulls |
 | B18 | H | [SWS_COMTYPE_00012][B18] | TP buffer types |
-| B19 | G | [ECUC_EcuC_00076][B19] | TP metadata layout |
+| B19 | P | [ECUC_EcuC_00076][B19] | TP metadata layout |
 
-TP-02 matches peer and Com address widths. B19 remains open for per-item
-type, size and order checks across the route.
+TP-02 and ADR-17 check Com item types and order against the CanTp tuple
+and keep CAN_ID_32 on the frame path. B19 is partial. The host derives
+each item width from its type and supports only the listed layouts.
 
 Shared checks include [BSW General][general]. B01 has compile and
 link evidence from the [external consumer][ex] for the exercised interfaces.

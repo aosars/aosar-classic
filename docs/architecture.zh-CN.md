@@ -66,7 +66,7 @@ Com 按立即或延迟处理方式发布 ID，并在刷新影子组时同步保�
 五个 TP 回调，不另存 SDU。LSduR 在 CanTp 和 CanIf 间路由数据帧和流控帧。
 CanTp 双向处理 SF、FF、CF 和 FC。正常运行期间，PduR 为每个已受理的
 SDU 向 Com 转发一次整包结束结果。[CanTp 寻址](cantp-addressing.zh-CN.md)对动态 ID
-固定连接使用配置地址，对通用连接使用 N-SDU 地址项。
+固定连接使用配置地址，对通用连接使用 N-SDU 地址项。Com 按 N-SDU 布局核对配置项顺序。
 CAN_ID_32 仅用于 CanTp、LSduR 和 CanIf 之间。
 可选的 [CanTp 队列](cantp-pending-tx.zh-CN.md)按待发 N-SDU 保存长度和地址。
 排队期间仍由 Com 持有冻结的载荷。

@@ -75,9 +75,17 @@ const Aosar_TpBindingType Aosar_TpRxBindings[CANTP_RX_NSDU_COUNT] = {
 /* The host stores each 16-bit address in little-endian order. */
 static const Com_MetaDataValueType frame_id = { { 0x23u, 1u, 0u, 0u, 0u } };
 static const Com_MetaDataValueType address = { { 9u, 0u, 7u, 0u, 8u } };
-static const Com_MetaDataConfigType can_id = { 0u, &frame_id };
-static const Com_MetaDataConfigType extension = { 1u, &address };
-static const Com_MetaDataConfigType mixed = { 2u, &address };
+static const Com_MetaDataConfigType can_id = {
+    0u, &frame_id, { COM_CAN_ID_32, COM_NO_ITEM, COM_NO_ITEM }
+};
+static const Com_MetaDataConfigType extension = {
+    1u, &address, { COM_ADDRESS_EXTENSION_8, COM_NO_ITEM, COM_NO_ITEM }
+};
+static const Com_MetaDataConfigType mixed = {
+    2u,
+    &address,
+    { COM_SOURCE_ADDRESS_16, COM_TARGET_ADDRESS_16, COM_ADDRESS_EXTENSION_8 }
+};
 
 const Com_RxIPduConfigType Com_RxIPdus[COM_RX_IPDU_COUNT] = {
     { .Layout = { 1u, 0u, 1u, COM_NORMAL }, .MetaData = &can_id },
@@ -374,9 +382,22 @@ static void test_address_layout(void)
     Com_RxIPduConfigType ipdu = Com_RxIPdus[FIXED];
     ipdu.MetaData = &extension;
     TEST_ASSERT_TRUE(valid_layout(&ipdu, 1u));
-    TEST_ASSERT_TRUE(valid_layout(&ipdu, 2u));
-    TEST_ASSERT_TRUE(valid_layout(&ipdu, 4u));
+    /* ADR-17. A frame ID is not a pair, even at the same width. */
+    ipdu.MetaData = &can_id;
+    TEST_ASSERT_FALSE(valid_layout(&ipdu, 4u));
+    Com_MetaDataConfigType item = mixed;
+    ipdu.MetaData = &item;
     TEST_ASSERT_TRUE(valid_layout(&ipdu, 5u));
+    TEST_ASSERT_FALSE(valid_layout(&ipdu, 4u));
+    item.Items[2] = COM_NO_ITEM;
+    TEST_ASSERT_TRUE(valid_layout(&ipdu, 4u));
+    TEST_ASSERT_FALSE(valid_layout(&ipdu, 5u));
+    item.Items[0] = COM_TARGET_ADDRESS_16;
+    item.Items[1] = COM_SOURCE_ADDRESS_16;
+    TEST_ASSERT_FALSE(valid_layout(&ipdu, 4u));
+    item.Items[1] = COM_NO_ITEM;
+    TEST_ASSERT_TRUE(valid_layout(&ipdu, 2u));
+    TEST_ASSERT_FALSE(valid_layout(&ipdu, 1u));
     TEST_ASSERT_FALSE(valid_layout(&ipdu, 0u));
     TEST_ASSERT_FALSE(valid_layout(&ipdu, 3u));
     TEST_ASSERT_FALSE(valid_layout(&ipdu, 6u));
@@ -384,6 +405,9 @@ static void test_address_layout(void)
     TEST_ASSERT_FALSE(valid_layout(&Com_RxIPdus[FIXED], 1u));
     TEST_ASSERT_TRUE(valid_layout(&Com_RxIPdus[NORMAL], 0u));
     TEST_ASSERT_FALSE(valid_layout(&Com_RxIPdus[NORMAL], 4u));
+    ipdu = Com_RxIPdus[NORMAL];
+    ipdu.MetaData = &extension;
+    TEST_ASSERT_FALSE(valid_layout(&ipdu, 0u));
 
     /* Initial group data carries the default extension before any SDU. */
     uint8 initial[5];

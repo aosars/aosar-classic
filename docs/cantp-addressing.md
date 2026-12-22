@@ -68,7 +68,10 @@ These are acceptance targets. Reuse the [Com loopback][loop] and
 [controlled peers](../tests/integration/cantp/test_frames.c).
 Run protocol cases on Classical CAN and CAN FD with DET off and on.
 The [generic peer](../tests/integration/cantp/test_generic.c) observes
-N-SDU and frame metadata separately for ADR-10–15.
+N-SDU and frame metadata separately for ADR-10–15 and checks short FD
+frames for ADR-19. The [queued peer](../tests/integration/cantp/test_pending.c)
+checks address reuse for ADR-18. Both Com loopbacks count terminal calls
+at the PduR/Com boundary for ADR-20.
 
 - **ADR-01** Accept both switches off, DynId alone and both on. With both
   on, let specific and generic rows coexist.
@@ -126,7 +129,7 @@ N-SDU and frame metadata separately for ADR-10–15.
   After the new FF confirmation, ignore CTS with the old reversed pair
   and accept the new one. Extended cannot distinguish these replies
   by a change in data TA alone.
-- **ADR-19** Set TX_DL to 8 then 64 (FD only). Normal Fixed / Mixed 29
+- **ADR-19** Use TX_DL 8 on both buses and 64 on FD. Normal Fixed / Mixed 29
   SF limits are 7 / 6 then 62 / 61. With physical multi-frame support,
   one more byte requires FF. On a 64-byte FD route receive SF_DL 7 / 6
   with CAN_DL 8. Also start with an eight-byte FF and verify RX_DL 8

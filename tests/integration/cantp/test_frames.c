@@ -3698,6 +3698,17 @@ static void test_paths(void)
     TEST_ASSERT_TRUE(valid_tp_input(&CanTp_Config, 1u, CanIf_RxPdus, 2u));
     CanIf_RxPduConfigType filters[FRAME_RX_COUNT];
     (void)memcpy(filters, CanIf_RxPdus, sizeof(filters));
+    /* ADR-17/19. Keep the LSduR route unchanged while removing
+     * the item or changing only one of the two frame flags. */
+    filters[2].UseCanId32 = FALSE;
+    TEST_ASSERT_FALSE(valid_tp_input(&CanTp_Config, 1u, filters, 2u));
+    filters[2] = CanIf_RxPdus[2];
+    filters[2].CanId ^= AOSAR_CAN_EXTENDED_FLAG;
+    TEST_ASSERT_FALSE(valid_tp_input(&CanTp_Config, 1u, filters, 2u));
+    filters[2] = CanIf_RxPdus[2];
+    filters[2].CanId ^= AOSAR_CAN_FD_FLAG;
+    TEST_ASSERT_FALSE(valid_tp_input(&CanTp_Config, 1u, filters, 2u));
+    filters[2] = CanIf_RxPdus[2];
     filters[2].MaskOrUpper |= 1u;
     TEST_ASSERT_FALSE(valid_tp_input(&CanTp_Config, 1u, filters, 2u));
     /* The generic route must also receive peers outside its defaults. */
@@ -3712,6 +3723,9 @@ static void test_paths(void)
     TEST_ASSERT_TRUE(valid_tp_outputs(&CanTp_Config.TxFrames));
     CanTp_FrameType wrong[2] = { frames[0], frames[1] };
     const CanTp_FrameTableType table = CANTP_TABLE(wrong);
+    wrong[0].CanId32 = FALSE;
+    TEST_ASSERT_FALSE(valid_tp_outputs(&table));
+    wrong[0] = frames[0];
     wrong[0].LSduRId = 0u;
     TEST_ASSERT_FALSE(valid_tp_outputs(&table));
     wrong[0] = frames[0];
