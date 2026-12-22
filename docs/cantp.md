@@ -154,7 +154,7 @@ Test protocol time independently of Com deadlines.
 | N_As | Submit SF, FF or CF | Fail Tx and hold the frame ID |
 | N_Ar | Submit FC | Fail active Rx |
 | N_Bs | Confirm FF or nonfinal block, receive WAIT | Fail Tx |
-| N_Br | FF, nonfinal block end or WAIT confirmation | WAIT or abort |
+| N_Br | FF, nonfinal block or WAIT below limit | WAIT or abort |
 | N_Cs | SDU start, CTS or in-block CF result | Fail if still blocked |
 | N_Cr | CTS confirmed or another CF due in block | Fail Rx |
 
@@ -174,10 +174,13 @@ reports each timeout once without failing the replacement (00311,
 
 Start [N_Br][br] before calling the upper layer at FF or a block boundary.
 Query capacity each tick with length zero and a null data pointer. Send CTS
-when ready. On expiry send WAIT unless it would exceed WFTmax, then abort.
-While WAIT awaits confirmation only N_Ar governs that frame. Do not issue
-another FC. Start the next N_Br on successful WAIT confirmation (00311,
-00341). BUSY retries never extend the current segment's N_Cs.
+when ready. If space still falls short at expiry, report N_Br (00364).
+At WFTmax zero abort with E_NOT_OK and CANTP_E_RX_COM without sending WAIT.
+Otherwise send WAIT and monitor only N_Ar until confirmation (00311).
+AOSAR counts successful confirmations. Below the limit restart N_Br
+(00341). At the limit immediately end Rx with E_NOT_OK and CANTP_E_COM
+(00223, 00229), even if space returned in flight. Do not poll again.
+BUSY retries never extend the current segment's N_Cs.
 
 [CanTpNbr][nbr] budgets N_Br + N_Ar together. Include scheduling jitter
 and check N_Br + N_Ar < 0.9 × N_Bs and N_Cs + N_As < 0.9 × N_Cr.
@@ -307,10 +310,11 @@ FC fails Tx immediately, once each (00345, 00346, 00349).
   both diagnostics and the late CTS confirmation.
 - Isolate each timer just before and at expiry. Stub BUSY then recovery
   or expiry, and enough room for FF but not the next block. Count queries
-  and WAITs including WFTmax zero. Delay WAIT confirmation past the
-  point when space returns. Expect no early CTS. With space still short,
-  measure the next WAIT from confirmation. Reject FC at LSduR. After N_As
-  expiry, block reuse until the old confirmation releases the frame ID.
+  and WAITs at limits 0, 1, 2 and 65535. No CTS before confirmation.
+  Below the limit measure the next WAIT from confirmation. At the limit
+  check immediate failure, no further query and no extra N_Br expiry.
+  Reject FC at LSduR. After N_As expiry, block reuse until the old
+  confirmation releases the frame ID.
 - Exercise all [address layouts](bsw-configuration.md#cantp). For Normal
   Fixed and Mixed 29 use distinct A → B data and B → A FC addresses.
   Mismatched CF and FC must not advance the session. Check metadata bytes

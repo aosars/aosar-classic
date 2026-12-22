@@ -332,10 +332,11 @@ void CanTp_DrainOverflow(uint32 frame);
  * @brief Process a matching FC confirmation while its slot is reserved.
  * @param[in,out] channel Non-null submitting receiver borrowed for this call.
  * @param[in] result E_OK on success or E_NOT_OK on transmission failure.
- * @note CTS resets the WAIT count and opens a block. WAIT resumes
- * polling and can report the configured limit. Failed CTS or WAIT
- * ends the upper reception with E_NOT_OK and reports CANTP_E_COM.
- * @see SWS_CanTp_00373
+ * @note CTS resets the WAIT count and opens a block. A confirmed WAIT
+ * resumes polling only below the limit. Reaching it or failing either
+ * frame ends Rx with E_NOT_OK and CANTP_E_COM. Only reaching the limit
+ * qualifies for WFT_OVRN.
+ * @see SWS_CanTp_00223, SWS_CanTp_00341, SWS_CanTp_00373
  */
 void CanTp_ConfirmFlow(CanTp_ChannelType *channel, Std_ReturnType result);
 #endif /* (LSDUR_TP_TX_ROUTE_COUNT) > 0 */

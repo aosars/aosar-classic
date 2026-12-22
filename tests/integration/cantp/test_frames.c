@@ -173,8 +173,9 @@ typedef struct
     uint32 Copied;      /**< Payload bytes already committed by CopyRxData. */
     uint32 Writes;      /**< Successful or rejected Rx copies. */
     uint32 Indications; /**< Final reception results. */
-    PduIdType TxId;     /**< Com confirmation ID. */
-    PduIdType RxId;     /**< Com receive ID. */
+    size_t DetAtIndication;   /**< Det reports before the last Rx result. */
+    PduIdType TxId;           /**< Com confirmation ID. */
+    PduIdType RxId;           /**< Com receive ID. */
     Std_ReturnType TxResult;  /**< Last Tx status. */
     Std_ReturnType RxResult;  /**< Last Rx status. */
     Std_ReturnType RxAtOffer; /**< Prior Rx result at offer, initially E_OK. */
@@ -238,6 +239,15 @@ static void check_event_at(IdsM_SecurityEventIdType id, uint32 indications)
 static void check_event(IdsM_SecurityEventIdType id)
 {
     check_event_at(id, peer.Indications);
+}
+
+/* At the limit, both the Rx indication and Det must precede IdsM. */
+static void check_wait_event(void)
+{
+    if (peer.Reports != 0u) {
+        TEST_ASSERT_EQUAL_size_t(host_det_count(), peer.DiagnosticsAtReport);
+    }
+    check_event(IdsMConf_IdsMEvent_Wait);
 }
 
 /* All abort diagnostics precede IdsM. The failed N-SDU must still
@@ -403,6 +413,7 @@ BufReq_ReturnType Com_CopyRxData(PduIdType id, const PduInfoType *info,
 void Com_TpRxIndication(PduIdType id, Std_ReturnType result)
 {
     TEST_ASSERT_EQUAL_UINT16(peer.RxId, id);
+    peer.DetAtIndication = host_det_count();
     ++peer.Indications;
     peer.RxResult = result;
 #if (CANTP_CHANGE_PARAMETER_API) == STD_ON
@@ -657,7 +668,7 @@ static void test_parameter_restart(void)
  * Keep the grant unchanged through polling, confirmation and delivery. */
 static void test_parameter_block(void)
 {
-    segmented();
+    configure_segmented(1000u, 2u, 0u);
     TEST_ASSERT_EQUAL(E_OK, CanTp_ChangeParameter(3u, TP_BS, 0u));
     TEST_ASSERT_EQUAL(E_OK, CanTp_ChangeParameter(3u, TP_STMIN, 2u));
 #if (CANTP_DEV_ERROR_DETECT) == STD_OFF
@@ -953,7 +964,7 @@ static void test_mixed_blocks(void)
  * WAIT. Replenishing just the remaining byte suffices for the last CTS. */
 static void test_wait(void)
 {
-    segmented();
+    configure_segmented(1000u, 2u, 0u);
     peer.Capacity = 13u;
     first(14u);
     complete_fc(0x30u);
@@ -979,18 +990,33 @@ static void test_wait(void)
     TEST_ASSERT_EQUAL_UINT32(1u, host_det_count());
 }
 
-/* SEV-05/18. Each WAIT needs two capacity polls. No event is due before
- * the second positive confirmation, even at the N_Br deadline. */
+/* SEV-05/18. Delay the first WAIT confirmation by one N_Ar tick.
+ * Both N_Br polls must occur after confirmation. */
 static void reach_second_wait(void)
 {
     const size_t prior = host_det_count();
-    ticks(2u);
+    const uint32 queries = peer.Queries;
+    Aosar_HostCanFrameType frame;
+    ticks(1u);
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT32(queries + 1u, peer.Queries);
+    ticks(1u);
     TEST_ASSERT_EQUAL_size_t(prior + 1u, host_det_count());
     check_report(prior, 0x06u, CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
+    TEST_ASSERT_EQUAL_UINT32(queries + 2u, peer.Queries);
+    ticks(1u);
+    TEST_ASSERT_EQUAL_UINT32(queries + 2u, peer.Queries);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
     complete_fc(0x31u);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
-    ticks(2u);
+    ticks(1u);
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_size_t(prior + 1u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(queries + 3u, peer.Queries);
+    ticks(1u);
+    TEST_ASSERT_EQUAL_size_t(prior + 2u, host_det_count());
+    check_report(prior + 1u, 0x06u, CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
+    TEST_ASSERT_EQUAL_UINT32(queries + 4u, peer.Queries);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
 }
@@ -1000,11 +1026,9 @@ static void test_wait_window(void)
     configure_segmented(1000u, 2u, 0u);
     peer.Capacity = 6u;
     first(14u);
-    reach_second_wait();
+    ticks(2u);
     complete_fc(0x31u);
-#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
-    check_event(IdsMConf_IdsMEvent_Wait);
-#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
     /* A CTS grants exactly one CF. Its confirmation resets the streak
      * while the last payload byte still needs another block. */
     peer.Capacity = 13u;
@@ -1014,18 +1038,43 @@ static void test_wait_window(void)
     receive(0x321u, cf, sizeof(cf));
     reach_second_wait();
     complete_fc(0x31u);
-#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
-    check_event(IdsMConf_IdsMEvent_Wait);
-#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
-    ticks(2u);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
     TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
-    TEST_ASSERT_EQUAL_UINT32(6u, host_det_count());
-    for (uint32 i = 0u; i < 5u; ++i) {
-        check_report(i, 0x06u, CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
+    TEST_ASSERT_EQUAL_size_t(4u, host_det_count());
+    check_report(0u, 0x06u, CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
+    check_report(3u, 0x40u, CANTP_E_COM);
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+    check_wait_event();
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
+}
+
+/* ECUC_CanTp_00251. Exercise the full counter without retaining
+ * thousands of N_Br diagnostics in the bounded host recorder. */
+static void test_wait_max(void)
+{
+    configure_segmented(1000u, 65535u, 0u);
+    peer.Capacity = 6u;
+    TEST_ASSERT_EQUAL(E_OK, CanIf_SetPduMode(0u, CANIF_TX_OFFLINE_ACTIVE));
+    first(14u);
+    for (uint32 i = 1u; i < 65535u; ++i) {
+        ticks(2u);
+        TEST_ASSERT_EQUAL_size_t(1u, host_det_count());
+        host_det_clear();
     }
-    check_report(5u, 0x06u, CANTP_E_RX_COM);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
+    ticks(2u);
+    TEST_ASSERT_EQUAL_UINT32(2u * 65535u, peer.Queries);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
+    TEST_ASSERT_EQUAL_size_t(2u, host_det_count());
+    check_report(0u, 0x06u, CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
+    TEST_ASSERT_EQUAL_size_t(1u, peer.DetAtIndication);
+    check_report(1u, 0x40u, CANTP_E_COM);
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+    check_wait_event();
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
+    TEST_ASSERT_EQUAL(E_OK, CanIf_SetPduMode(0u, CANIF_ONLINE));
 }
 
 static void test_wait_failure(void)
@@ -1043,6 +1092,23 @@ static void test_wait_failure(void)
     TEST_ASSERT_EQUAL(E_OK, CanIf_SetControllerMode(0u, CAN_CS_STARTED));
 }
 
+/* A cancelled reception no longer owns the pending terminal WAIT. */
+static void test_wait_cancel(void)
+{
+    segmented();
+    peer.Capacity = 6u;
+    first(14u);
+    ticks(2u);
+    TEST_ASSERT_EQUAL(E_OK, CanTp_CancelReceive(3u));
+    complete_fc(0x31u);
+    ticks(2u);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
+    TEST_ASSERT_EQUAL_size_t(1u, host_det_count());
+    check_report(0u, 0x06u, CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
+}
+
 /* SEV-06. The Classical limit is one and the FD limit is zero. */
 static void test_wait_limit(void)
 {
@@ -1051,31 +1117,42 @@ static void test_wait_limit(void)
     first(14u);
     ticks(3u);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
-    complete_fc(0x31u);
-#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
-    check_event(IdsMConf_IdsMEvent_Wait);
-#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
-    CanTp_MainFunction();
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
-    CanTp_MainFunction();
-    TEST_ASSERT_EQUAL_UINT32(4u, peer.Queries);
+    /* Space returns while WAIT is in flight. At the limit its successful
+     * confirmation must still end Rx before another poll can send CTS. */
+    peer.Capacity = 14u;
+    complete_fc(0x31u);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
     TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
-    check_report(1u, 0x06u, CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
-    check_report(2u, 0x06u, CANTP_E_RX_COM);
+    check_report(0u, 0x06u, CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
+    TEST_ASSERT_EQUAL_size_t(1u, peer.DetAtIndication);
+    check_report(1u, 0x40u, CANTP_E_COM);
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+    check_wait_event();
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
+    ticks(2u);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Queries);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
+    TEST_ASSERT_EQUAL_size_t(2u, host_det_count());
+    peer.Capacity = 6u;
     /* The FD channel permits no WAIT at all. */
     uint8 ff[8] = { 0x56u, 0x10u, 12u, 1u, 2u, 3u, 4u, 5u };
     receive(FD_ID, ff, 8u);
     CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.Queries);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
     CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(4u, peer.Queries);
     TEST_ASSERT_EQUAL_UINT32(2u, peer.Indications);
     TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
-    check_report(3u, 0x06u, CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
-    check_report(4u, 0x06u, CANTP_E_RX_COM);
+    TEST_ASSERT_EQUAL_size_t(2u, peer.DetAtIndication);
+    check_report(2u, 0x06u, CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
+    check_report(3u, 0x06u, CANTP_E_RX_COM);
+    TEST_ASSERT_EQUAL_size_t(4u, host_det_count());
 #if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
-    check_event(IdsMConf_IdsMEvent_Wait);
+    check_wait_event();
 #endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
     Aosar_HostCanFrameType frame;
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
@@ -2965,8 +3042,8 @@ static void test_shared_fd_errors(void)
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
 }
 
-/* SEV-05. CanIf confirms inline. A new reception starts at zero even
- * if the previous one was cancelled exactly at the positive limit. */
+/* SEV-05. Inline confirmation ends Rx before returning to the scheduler.
+ * The next reception starts a fresh WAIT count on the same channel. */
 static void test_fd_inline_wait(void)
 {
     configure_segmented(1000u, 0u, 2u);
@@ -2976,13 +3053,19 @@ static void test_fd_inline_wait(void)
         start_fd_block();
         ticks(2u);
         TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
-        ticks(2u);
         TEST_ASSERT_EQUAL_UINT32(run, peer.Indications);
-#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
-        check_event(IdsMConf_IdsMEvent_Wait);
-#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
-        TEST_ASSERT_EQUAL(E_OK, CanTp_CancelReceive(1u));
+        ticks(2u);
         TEST_ASSERT_EQUAL_UINT32(run + 1u, peer.Indications);
+        TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
+        TEST_ASSERT_EQUAL_size_t(3u, host_det_count());
+        check_report(0u, 0x06u, CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
+        check_report(1u, 0x06u, CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
+        TEST_ASSERT_EQUAL_size_t(2u, peer.DetAtIndication);
+        check_report(2u, 0x40u, CANTP_E_COM);
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+        check_wait_event();
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
+        host_det_clear();
     }
     TEST_ASSERT_EQUAL(E_OK, CanIf_SetPduMode(0u, CANIF_ONLINE));
 }
@@ -3942,9 +4025,11 @@ int main(int argc, char **argv)
     RUN_TEST(test_mixed_blocks);
     RUN_TEST(test_wait);
     RUN_TEST(test_wait_limit);
+    RUN_TEST(test_wait_max);
     RUN_TEST(test_wait_window);
     RUN_TEST(test_fd_wait_window);
     RUN_TEST(test_wait_failure);
+    RUN_TEST(test_wait_cancel);
     RUN_TEST(test_fd_inline_wait);
     RUN_TEST(test_fd_reorder);
     RUN_TEST(test_fc_deadlines);

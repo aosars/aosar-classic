@@ -108,9 +108,31 @@ static void CanTp_EndRx(CanTp_ChannelType *channel, Std_ReturnType result,
     }
 }
 
+/**
+ * @brief End reception at the local consecutive WAIT limit.
+ *
+ * Zero aborts at N_Br expiry. A positive limit is reached on successful
+ * confirmation, so there is no second timeout to diagnose.
+ *
+ * @param[in,out] channel Non-null active channel borrowed for this call.
+ *     Callbacks may reuse it once the old reception is retired.
+ * @param[in] service Service ID of the expiry or confirmation.
+ * @param[in] error Runtime error identifying the cause of the abort.
+ * @see SWS_CanTp_00223, SWS_CanTp_00229, SWS_CanTp_00373, ECUC_CanTp_00251
+ */
+static void CanTp_AbortAtWaitLimit(CanTp_ChannelType *channel, uint8 service,
+                                   uint8 error)
+{
+    CanTp_EndRx(channel, E_NOT_OK, service, error);
+#if ((CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON) && \
+    defined(CANTP_SECURITY_EVENT_REFS)
+    CanTp_ReportSecurityEvent(CANTP_SEV_WFT_OVRN);
+#endif /* Enabled security event references */
+}
+
 #if (LSDUR_TP_TX_ROUTE_COUNT) > 0
 /* Confirmation can arrive inside LSduR_CanTpTransmit. Only CTS opens
- * a block. WAIT restarts the receiver's part of the combined budget.
+ * a block. Only a successful WAIT below the limit restarts N_Br.
  * @see SWS_CanTp_00311, SWS_CanTp_00312, SWS_CanTp_00341, SWS_CanTp_00355 */
 void CanTp_ConfirmFlow(CanTp_ChannelType *channel, Std_ReturnType result)
 {
@@ -119,17 +141,13 @@ void CanTp_ConfirmFlow(CanTp_ChannelType *channel, Std_ReturnType result)
     if (result != E_OK) {
         CanTp_EndRx(channel, E_NOT_OK, CANTP_SID_CONFIRM, CANTP_E_COM);
     } else if (rx->Flow == CANTP_WAIT) {
+        /* A WAIT is issued only below the limit, including at UINT16_MAX. */
         ++rx->WaitCount;
-        CanTp_ArmRx(channel, CANTP_RX_BUFFER, sdu->NbrUs - sdu->NarUs);
-#if ((CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON) && \
-    defined(CANTP_SECURITY_EVENT_REFS)
-        /* Count only confirmed WAITs. Capacity may still recover before
-         * the next N_Br expiry, independently of this event.
-         * @see SWS_CanTp_00373, ECUC_CanTp_00251 */
         if (rx->WaitCount == sdu->WftMax) {
-            CanTp_ReportSecurityEvent(CANTP_SEV_WFT_OVRN);
+            CanTp_AbortAtWaitLimit(channel, CANTP_SID_CONFIRM, CANTP_E_COM);
+        } else {
+            CanTp_ArmRx(channel, CANTP_RX_BUFFER, sdu->NbrUs - sdu->NarUs);
         }
-#endif /* Enabled security event references */
     } else {
         rx->WaitCount = 0u;
         rx->BlockLeft = rx->Bs;
@@ -373,28 +391,14 @@ void CanTp_ServiceRx(CanTp_ChannelType *channel)
             CanTp_Flow(channel, CANTP_CTS, CANTP_SID_MAIN);
         } else if (!expired) {
             /* Keep the original N_Br deadline. */
-        } else if (rx->WaitCount < sdu->WftMax) {
+        } else if (sdu->WftMax == 0u) {
+            CanTp_AbortAtWaitLimit(channel, CANTP_SID_MAIN,
+                                   CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
+        } else {
             CanTp_Report(CANTP_SID_MAIN, CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
             if (rx->Due) {
                 CanTp_Flow(channel, CANTP_WAIT, CANTP_SID_MAIN);
             }
-        } else {
-#if ((CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON) && \
-    defined(CANTP_SECURITY_EVENT_REFS)
-            /* Decide before releasing the upper buffer. At zero the
-             * first required WAIT is prohibited. Positive limits were
-             * already reported at confirmation.
-             * @see SWS_CanTp_00223, SWS_CanTp_00373 */
-            const boolean waitProhibited = sdu->WftMax == 0u;
-#endif /* Enabled security event references */
-            CanTp_EndRx(channel, E_NOT_OK, CANTP_SID_MAIN,
-                        CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
-#if ((CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON) && \
-    defined(CANTP_SECURITY_EVENT_REFS)
-            if (waitProhibited) {
-                CanTp_ReportSecurityEvent(CANTP_SEV_WFT_OVRN);
-            }
-#endif /* Enabled security event references */
         }
     } else if (expired) {
         /* Notify PduR before main dispatches the timeout to Det. */
