@@ -125,19 +125,23 @@ typedef struct
  * @brief Check a local FC gap before narrowing it to a wire byte.
  * @param[in] rx Non-null receive row borrowed for this check.
  * @param[in] code Encoded STmin from the ECU table or parameter service.
- * @retval TRUE Valid encoding and enough time for another CF.
- * @retval FALSE Reserved code or gap reaching N_Cr when two CFs may follow.
+ * @retval TRUE Valid encoding within the local receiver's timing limit.
+ * @retval FALSE Reserved code or gap consuming at least 90% of N_Cr
+ *               when two CFs may follow.
  * @see SWS_CanTp_00305, SWS_CanTp_00312, SWS_CanTp_00350, ECUC_CanTp_00252
  */
 static inline boolean CanTp_ValidSTmin(const CanTp_RxNSduType *rx, uint32 code)
 {
     const uint32 gapUs = CanTp_SeparationUs(code);
     /* Even with BS=1 the next CTS may precede the end of STmin.
-     * Assume the shortest FF (8 bytes), including on CAN FD. */
+     * Assume the shortest FF (8 bytes), including on CAN FD. The gap
+     * alone must leave room for the peer's copy and transmission time.
+     * @see ISO 15765-2:2024 Table 22 */
     const uint32 payload = CanTp_HasPrefix(rx->Link.Format) ? 7u : 8u;
     return (gapUs <= CANTP_MAX_STMIN_US) &&
            ((rx->Link.FcSlot == 0u) ||
-            (rx->Link.Length <= ((2u * payload) - 3u)) || (gapUs < rx->NcrUs));
+            (rx->Link.Length <= ((2u * payload) - 3u)) ||
+            (((uint64)gapUs * 10u) < ((uint64)rx->NcrUs * 9u)));
 }
 
 /** @brief Sender parameters in microseconds. */
@@ -147,7 +151,7 @@ typedef struct
     boolean Tc;                /**< Allow CanTp_CancelTransmit. */
     uint32 NasUs;              /**< Data frame confirmation timeout. */
     uint32 NbsUs;              /**< FC reception timeout. */
-    uint32 NcsUs;              /**< Upper-layer copy deadline. */
+    uint32 NcsUs;              /**< Copy budget including residual STmin. */
     uint32 PeerNcrUs; /**< Receiver CF timeout for budget validation. */
 } CanTp_TxNSduType;
 

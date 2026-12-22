@@ -210,6 +210,14 @@ static void test_fd_receive_capacity(void)
     rx->STmin = 10u;
     TEST_ASSERT_FALSE(valid());
     rx->STmin = 9u;
+    /* STmin alone reaches 90% of N_Cr, before any frame time. */
+    TEST_ASSERT_FALSE(valid());
+    rx->STmin = 8u;
+    TEST_ASSERT_TRUE(valid());
+    rx->NcrUs = 1000u;
+    rx->STmin = 0xF9u;
+    TEST_ASSERT_FALSE(valid());
+    ++rx->NcrUs;
     TEST_ASSERT_TRUE(valid());
 }
 

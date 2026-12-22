@@ -382,12 +382,11 @@ static void test_fd_segments(void)
 {
     /* With N_Cs equal to one tick the first zero-gap attempt must
      * still progress, including after synchronous confirmations. */
-    static const CanTp_TxNSduType large[1] = { { .Link = { .Length = 4096u,
-                                                           .FcSlot = 1u },
-                                                 .NasUs = 1000u,
-                                                 .NbsUs = 5000u,
-                                                 .NcsUs = 100u,
-                                                 .PeerNcrUs = 10000u } };
+    CanTp_TxNSduType large[1] = { { .Link = { .Length = 4096u, .FcSlot = 1u },
+                                    .NasUs = 1000u,
+                                    .NbsUs = 5000u,
+                                    .NcsUs = 100u,
+                                    .PeerNcrUs = 10000u } };
     CanTp_FrameType data[1] = { { .CanId = AOSAR_CAN_FD_FLAG | 0x322u } };
     const CanTp_ConfigType cfg = { .PeriodUs = 100u,
                                    .ChannelCount = 1u,
@@ -405,10 +404,16 @@ static void test_fd_segments(void)
     }
     send_stream(7u, 0u, 0u);
     send_stream(8u, 0u, 0u);
+    send_stream(4095u, 0u, 1u);
+    /* Keep one-tick coverage above. Give the longer gaps a budget
+     * that also leaves N_As inside 90% of the peer deadline. */
+    CanTp_Shutdown();
+    large[0].NcsUs = 127000u;
+    large[0].PeerNcrUs = 150000u;
+    CanTp_Init(&cfg);
     for (uint32 length = 62u; length <= 126u; ++length) {
         send_stream(length, 0xF9u, 9u);
     }
-    send_stream(4095u, 0u, 1u);
     send_stream(4096u, 1u, 10u);
     send_stream(126u, 127u, 1270u);
     /* Release the borrowed table before this fixture leaves scope. */

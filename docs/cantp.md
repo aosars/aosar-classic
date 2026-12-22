@@ -127,12 +127,12 @@ FC only while awaiting it on the reverse route with the matching address.
 - The serial host delivers confirmations at tick boundaries. Round gaps
   up to whole periods. An asynchronous port must measure elapsed time
   or exclude the partial first tick. Never chain CFs from confirmation.
-- Once eligible, wait for the shared frame slot and fetch under one
-  N_Cs deadline. With zero STmin inside a block the previous confirmation
-  starts N_Cs. A one-tick budget permits one attempt on the next tick.
-  Cancellation during that first copy still stops the CF. If the slot or
-  copy remains busy, fail on that tick. Never retry at expiry. A busy copy
-  consumes neither sequence nor block credit.
+- Start N_Cs on CTS or the preceding in-block CF confirmation
+  (ISO 15765-2:2024, Table 22). The remaining gap, shared slot and copy
+  share this deadline. On the last tick allow a first attempt only if
+  STmin is met. Cancellation during that copy still stops the CF.
+  Fail if the gap, slot or copy still blocks submission. Never retry at
+  expiry. BUSY consumes neither sequence nor block credit.
 
 Only SF or final CF success completes the SDU. Intermediate confirmations
 cannot clear Com update bits, reload MDT or credit N-Times. Com Retry
@@ -154,7 +154,7 @@ Test protocol time independently of Com deadlines.
 | N_Ar | Submit FC | Fail active Rx |
 | N_Bs | Confirm FF or nonfinal block, receive WAIT | Fail Tx |
 | N_Br | FF, nonfinal block end or WAIT confirmation | WAIT or abort |
-| N_Cs | Segment eligible, before copy | Fail if slot or copy still busy |
+| N_Cs | SDU start, CTS or in-block CF result | Fail if still blocked |
 | N_Cr | CTS confirmed or another CF due in block | Fail Rx |
 
 Once the tick expires N_Bs or N_Cr, ignore late FC or CF respectively,
@@ -164,7 +164,7 @@ CanTp still reports successful OVFLW transmission (00370).
 Reject cancellation after N_Ar or N_Cr expires.
 Once N_As, N_Bs or N_Cs expires, reject cancellation with `E_NOT_OK`
 and leave the single failure confirmation and diagnostics to the main
-function. Waiting for STmin alone does not prevent cancellation.
+function. Cancellation during STmin is allowed while N_Cs is live.
 A same-address restart without frame metadata (00124) fails the old
 reception before the new offer. Notify PduR before reporting N_Ar or
 N_Cr so the channel's own timeout hook can reuse the Com buffer. Main
@@ -266,12 +266,16 @@ FC fails Tx immediately, once each (00345, 00346, 00349).
   priority over new data and CTS across channels, and expiry without an
   upper indication. Free the handle before a second refusal between ticks
   and verify both replies in order, including distinct Mixed 29-bit peers.
-- At zero STmin compare N_Cs within a block and after CTS. Inject WAIT,
+- At zero STmin compare N_Cs within a block and after CTS. On both buses
+  let STmin consume two of three ticks, return BUSY and reject retry on
+  tick three. Check a shared slot after WAIT and reject cancellation
+  when N_Cs expires before STmin. Start a fresh N_As after submission
+  on the last tick. Inject WAIT,
   CTS and a final CF result from a simultaneous N_Br timeout hook.
   Try to cancel after the late CF result. Preserve N_Bs and N_As expiry.
 - Cancel from the N_Cr hook at N_As, N_Bs and N_Cs expiry. Check no Tx
   confirmation inside the hook, then one failure and both Tx reports.
-  Allow cancellation before expiry and during STmin.
+  Allow cancellation before expiry, including during STmin.
 - With zero STmin and a one-tick N_Cs, cancel through PduR inside the
   first copy of CF2. Check one failure and no CF2 on Classical CAN and FD.
   With three ticks, resubmit the same ID inside that copy. Return BUSY
