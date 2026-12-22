@@ -160,12 +160,12 @@ void CanTp_ConfirmFlow(CanTp_ChannelType *channel, Std_ReturnType result)
 /* The FC goes back to the data source. Preserve the configured CAN
  * format and priority. Mixed retains the extension from the FF.
  * @see SWS_CanTp_00332, SWS_CanTp_00067, SWS_CanTp_00347, SWS_CanTp_00342 */
-static void CanTp_SubmitFlow(CanTp_ChannelType *channel,
-                             const CanTp_FlowType *flow, uint8 service)
+static void CanTp_SubmitFlow(const CanTp_FlowType *flow, uint8 service)
 {
-    CanTp_ReceptionType *rx = &channel->Receiver;
     const CanTp_RxNSduType *sdu = flow->Sdu;
     const CanTp_ConnectionType *link = &sdu->Link;
+    CanTp_ChannelType *channel = &CanTp_Runtime.Channels[link->Channel];
+    CanTp_ReceptionType *rx = &channel->Receiver;
     const CanTp_ConfigType *cfg = CanTp_Runtime.Config;
     const uint32 index = link->FcSlot - 1u;
     const CanTp_FrameType *frame = &cfg->TxFrames.Items[index];
@@ -213,48 +213,94 @@ static void CanTp_SubmitFlow(CanTp_ChannelType *channel,
     }
 }
 
-/* A lower confirmation may have freed the old slot between ticks.
- * Publish the new reply before submitting the old one, since even an
- * inline confirmation may offer a new FF. Never age this new N_Br in
- * a tick already in progress.
- * @see SWS_CanTp_00318, SWS_CanTp_00248 */
-static void CanTp_DeferOverflow(CanTp_ChannelType *channel,
-                                const CanTp_FlowType *flow, uint32 remainingUs,
-                                uint8 service)
+/* Remove a live row before any callout. Entries appended during a
+ * tick are outside the aged prefix even after compaction. */
+static CanTp_FlowType CanTp_TakeOverflow(uint32 index)
 {
-    const CanTp_FlowType previous = channel->Overflow;
-    if (previous.Sdu != NULL_PTR) {
-        const uint32 index = previous.Sdu->Link.FcSlot - 1u;
-        if (CanTp_Runtime.Frames[index] != CANTP_FRAME_FREE) {
-            /* A second blocked refusal cannot replace the oldest one. */
-            CanTp_Report(service, CANTP_E_COM);
-            return;
-        }
+    CanTp_OverflowQueueType *queue = &CanTp_Runtime.Overflow;
+    const CanTp_FlowType reply = queue->Items[index].Flow;
+    --queue->Count;
+    if (index < queue->Due) {
+        --queue->Due;
     }
-    channel->Overflow = *flow;
-    channel->OverflowRemainingUs = remainingUs;
-    channel->OverflowDue = FALSE;
-    if (previous.Sdu != NULL_PTR) {
-        CanTp_SubmitFlow(channel, &previous, service);
+    for (uint32 i = index; i < queue->Count; ++i) {
+        queue->Items[i] = queue->Items[i + 1u];
+    }
+    return reply;
+}
+
+/* The caller checked capacity or removed an older entry. New replies
+ * always follow the entries already aged by Main. */
+static void CanTp_QueueOverflow(const CanTp_FlowType *flow, uint32 remainingUs)
+{
+    CanTp_OverflowQueueType *queue = &CanTp_Runtime.Overflow;
+    queue->Items[queue->Count].Flow = *flow;
+    queue->Items[queue->Count].RemainingUs = remainingUs;
+    ++queue->Count;
+}
+
+/* A confirmation between ticks may have freed this handle. Queue the
+ * new reply before submitting the oldest one, so a synchronous hook
+ * observes the new obligation and cannot take its place.
+ * @see SWS_CanTp_00318, SWS_CanTp_00248, SWS_CanTp_00332 */
+static void CanTp_RequestOverflow(const CanTp_FlowType *flow,
+                                  uint32 remainingUs, uint8 service)
+{
+    const uint32 frame = flow->Sdu->Link.FcSlot - 1u;
+    if (CanTp_Runtime.Frames[frame] == CANTP_FRAME_FREE) {
+        const uint32 first = CanTp_FirstOverflow(frame);
+        if (first == CanTp_Runtime.Overflow.Count) {
+            CanTp_SubmitFlow(flow, service);
+        } else {
+            const CanTp_FlowType previous = CanTp_TakeOverflow(first);
+            CanTp_QueueOverflow(flow, remainingUs);
+            CanTp_SubmitFlow(&previous, service);
+        }
+    } else if (CanTp_Runtime.Overflow.Count < CANTP_OVERFLOW_CAPACITY) {
+        CanTp_QueueOverflow(flow, remainingUs);
+    } else {
+        /* Never evict an earlier refusal or extend its N_Br. */
+        CanTp_Report(service, CANTP_E_COM);
     }
 }
 
-/* The last N_Br tick may still submit. Retire before any synchronous
- * hook so neither a new Rx nor a new refusal belongs to the old FF.
- * @see SWS_CanTp_00318, SWS_CanTp_00248, ECUC_CanTp_00245 */
-static void CanTp_ServiceOverflow(CanTp_ChannelType *channel)
+void CanTp_DrainOverflow(uint32 frame)
 {
-    const CanTp_FlowType reply = channel->Overflow;
-    const uint32 index = reply.Sdu->Link.FcSlot - 1u;
-    if (CanTp_Runtime.Frames[index] == CANTP_FRAME_FREE) {
-        channel->Overflow.Sdu = NULL_PTR;
-        CanTp_SubmitFlow(channel, &reply, CANTP_SID_MAIN);
-    } else if (channel->OverflowRemainingUs == 0u) {
-        channel->Overflow.Sdu = NULL_PTR;
-        CanTp_Report(CANTP_SID_MAIN, CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
-        CanTp_Report(CANTP_SID_MAIN, CANTP_E_RX_COM);
-    } else {
-        /* Keep the original address and deadline. */
+    /* Re-read ownership and the aged prefix after each callout. */
+    while (CanTp_Runtime.Frames[frame] == CANTP_FRAME_FREE) {
+        const uint32 first = CanTp_FirstOverflow(frame);
+        if (first >= CanTp_Runtime.Overflow.Due) {
+            break;
+        }
+        const CanTp_FlowType reply = CanTp_TakeOverflow(first);
+        CanTp_SubmitFlow(&reply, CANTP_SID_MAIN);
+    }
+}
+
+void CanTp_ServiceOverflow(uint32 channelIndex, boolean finalPass)
+{
+    const CanTp_OverflowQueueType *queue = &CanTp_Runtime.Overflow;
+    uint32 i = 0u;
+    while (i < queue->Due) {
+        const CanTp_OverflowType *pending = &queue->Items[i];
+        const CanTp_ConnectionType *link = &pending->Flow.Sdu->Link;
+        const uint32 frame = link->FcSlot - 1u;
+        /* Different handles compete for the mailbox in channel order.
+         * On one handle serve the oldest reply across all channels.
+         * Restart after removal because a hook can change the queue. */
+        if (link->Channel != channelIndex) {
+            ++i;
+        } else if (CanTp_Runtime.Frames[frame] == CANTP_FRAME_FREE) {
+            CanTp_DrainOverflow(frame);
+            i = 0u;
+        } else if (finalPass && (pending->RemainingUs == 0u)) {
+            (void)CanTp_TakeOverflow(i);
+            CanTp_Report(CANTP_SID_MAIN, CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
+            CanTp_Report(CANTP_SID_MAIN, CANTP_E_RX_COM);
+            i = 0u;
+        } else {
+            ++i;
+        }
     }
 }
 #endif /* (LSDUR_TP_TX_ROUTE_COUNT) > 0 */
@@ -274,11 +320,9 @@ static void CanTp_Flow(CanTp_ChannelType *channel, uint8 status, uint8 service)
     if (status == CANTP_OVFL) {
         /* A refused FF owns no upper buffer, even while its FC waits. */
         CanTp_ClearRx(channel);
-    }
-    if (CanTp_FrameAvailable(index)) {
-        CanTp_SubmitFlow(channel, &flow, service);
-    } else if (status == CANTP_OVFL) {
-        CanTp_DeferOverflow(channel, &flow, remainingUs, service);
+        CanTp_RequestOverflow(&flow, remainingUs, service);
+    } else if (CanTp_FrameAvailable(index)) {
+        CanTp_SubmitFlow(&flow, service);
     } else if (remainingUs == 0u) {
         /* A WAIT request already reported the N_Br expiry. */
         CanTp_EndRx(channel, E_NOT_OK, service,
@@ -318,11 +362,6 @@ static void CanTp_NextBlock(CanTp_ChannelType *channel, uint32 capacity)
  * SWS_CanTp_00362, SWS_CanTp_00364, SWS_CanTp_00366 */
 void CanTp_ServiceRx(CanTp_ChannelType *channel)
 {
-#if (LSDUR_TP_TX_ROUTE_COUNT) > 0
-    if (channel->OverflowDue) {
-        CanTp_ServiceOverflow(channel);
-    }
-#endif /* (LSDUR_TP_TX_ROUTE_COUNT) > 0 */
     if (!channel->Receiver.Due) {
         return;
     }
@@ -330,6 +369,16 @@ void CanTp_ServiceRx(CanTp_ChannelType *channel)
     const CanTp_RxNSduType *sdu = rx->Sdu;
     const boolean expired = channel->Rx.RemainingUs == 0u;
     if (rx->Phase == CANTP_RX_BUFFER) {
+#if (LSDUR_TP_TX_ROUTE_COUNT) > 0
+        /* At the last poll a grant can still follow an inline OVFLW
+         * confirmation from a later channel sharing this handle. */
+        if (expired) {
+            CanTp_DrainOverflow(sdu->Link.FcSlot - 1u);
+            if (!rx->Due) {
+                return; /* A hook retired or replaced the receiver. */
+            }
+        }
+#endif /* (LSDUR_TP_TX_ROUTE_COUNT) > 0 */
         const PduInfoType query = { 0 };
         PduLengthType capacity = 0u;
         const BufReq_ReturnType result =

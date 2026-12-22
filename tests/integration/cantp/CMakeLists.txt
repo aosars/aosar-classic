@@ -98,7 +98,7 @@ foreach(probe IN ITEMS ALL INVALID MISMATCH DUPLICATE UNKNOWN RANGE
 endforeach()
 
 add_stop_test(cantp test_cantp_frames cantp_frames)
-foreach(event IN ITEMS cts cf restart)
+foreach(event IN ITEMS cts cf restart overflow)
     add_test(NAME cantp_rx_expiry_${event}
         COMMAND test_cantp_frames expiry ${event}
     )
@@ -136,7 +136,7 @@ foreach(profile IN ITEMS pending sev_pending)
     aosar_configure_c11(${target})
     target_compile_definitions(${target} PRIVATE
         AOSAR_CANTP_TABLES CANTP_PENDING_TX_NSDU_SUPPORT=STD_ON
-        PDUR_TP_TX_ROUTE_COUNT=5u PDUR_TP_RX_ROUTE_COUNT=1u
+        PDUR_TP_TX_ROUTE_COUNT=5u PDUR_TP_RX_ROUTE_COUNT=2u
         LSDUR_TP_TX_ROUTE_COUNT=2u LSDUR_TP_RX_ROUTE_COUNT=6u
     )
     target_link_libraries(${target} PRIVATE

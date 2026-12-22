@@ -610,6 +610,16 @@ void CanTp_ServiceTx(CanTp_ChannelType *channel)
 {
     CanTp_TransmissionType *sender = &channel->Sender;
     const CanTp_TxPhaseType phase = sender->Phase;
+#if (PDUR_TP_RX_ROUTE_COUNT) > 0
+    /* Preserve the Rx mailbox turn. Only a last-tick first attempt
+     * needs another channel's replies to clear this handle now. */
+    if ((channel->Tx.RemainingUs == 0u) && CanTp_FirstAttemptDue(sender)) {
+        CanTp_DrainOverflow(sender->Sdu->Link.DataFrame);
+        if (!sender->Due) {
+            return; /* A synchronous hook retired or replaced this sender. */
+        }
+    }
+#endif /* (PDUR_TP_RX_ROUTE_COUNT) > 0 */
     sender->Due = FALSE;
     if (CanTp_FirstAttemptDue(sender)) {
         CanTp_TrySendFrame(channel, CANTP_SID_MAIN);

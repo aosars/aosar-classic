@@ -1408,14 +1408,21 @@ static void test_duplicate_at_boundary(void)
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
 }
 
+/* One byte beyond the Mixed 29 route. Keep the original peer and
+ * extension observable when the FC is deferred. */
+static void oversized_fd_first(Can_IdType address, uint8 extension)
+{
+    uint8 ff[8] = { extension, 0x10u, 161u, 1u, 2u, 3u, 4u, 5u };
+    receive(FD_ID | address, ff, sizeof(ff));
+}
+
 /* A refused generic FF must not block a new source. Its OVFLW still
  * needs independent N_Ar supervision and its own address on the bus. */
 static void test_overflow_lifetime(void)
 {
     segmented();
     peer.Offer = BUFREQ_E_OVFL;
-    uint8 ff[8] = { 0x56u, 0x10u, 161u, 1u, 2u, 3u, 4u, 5u };
-    receive(FD_ID | 0x3412u, ff, 8u);
+    oversized_fd_first(0x3412u, 0x56u);
     peer.Offer = BUFREQ_OK;
     uint8 sf[3] = { 0x56u, 1u, 42u };
     receive(FD_ID | 0x3423u, sf, 3u);
@@ -1453,8 +1460,7 @@ static void check_queued_overflow(boolean fd)
     submit(fd ? 3u : 2u, &request);
     peer.Offer = BUFREQ_E_OVFL;
     if (fd) {
-        uint8 ff[8] = { 0x56u, 0x10u, 161u, 1u, 2u, 3u, 4u, 5u };
-        receive(FD_ID | 0x3412u, ff, sizeof(ff));
+        oversized_fd_first(0x3412u, 0x56u);
     } else {
         first(129u);
     }
@@ -1515,65 +1521,163 @@ static void test_fd_queued_overflow(void)
     check_queued_overflow(TRUE);
 }
 
-/* TP-36. Data confirmation releases the slot between ticks. A second
- * refused FF must not lose either reply. Mixed 29-bit peers use distinct
- * source addresses and extensions so swapping the two is observable.
- * @see SWS_CanTp_00318, SWS_CanTp_00332, SWS_CanTp_00370 */
-static void check_overflow_pair(boolean fd)
+/* TP-36. DATA_BUSY holds the slot without submitting a frame. Its
+ * N_Cs and the first N_Br expire together, even across Tx channels. */
+typedef enum
+{
+    DATA_BEFORE_SECOND_FF,
+    DATA_AFTER_SECOND_FF,
+    DATA_BUSY
+} data_release;
+
+/* Use distinct Mixed addresses and change the grant between FFs so
+ * both the destination and the order of the replies are observable.
+ * @see SWS_CanTp_00318, SWS_CanTp_00332, SWS_CanTp_00365, SWS_CanTp_00370 */
+static void check_overflow_pair(boolean fd, data_release release)
 {
     segmented();
     uint8 address[5] = { 0u };
     const PduInfoType request = { .SduLength = 2u,
                                   .MetaDataPtr = fd ? address : NULL_PTR };
+    if (release == DATA_BUSY) {
+        peer.Supply = BUFREQ_E_BUSY;
+    }
     submit(fd ? 3u : 2u, &request);
+    if (release == DATA_BUSY) {
+        ticks(1u);
+    }
     peer.Offer = BUFREQ_E_OVFL;
     Aosar_HostCanFrameType frame;
-    const Can_IdType sources[2] = { 0x3412u, 0x3423u };
-    const Can_IdType targets[2] = { 0x1234u, 0x2334u };
-    const uint8 extensions[2] = { 0x56u, 0x67u };
-    for (uint32 i = 0u; i < 2u; ++i) {
-        if (i == 1u) {
-            ticks(1u);
-            TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
-        }
-        if (fd) {
-            uint8 ff[8] = { extensions[i], 0x10u, 161u, 1u, 2u, 3u, 4u, 5u };
-            receive(FD_ID | sources[i], ff, sizeof(ff));
-        } else {
-            first(129u);
-        }
+    if (fd) {
+        oversized_fd_first(0x3412u, 0x56u);
+    } else {
+        first(129u);
+    }
+    ticks(1u);
+    if (release == DATA_BEFORE_SECOND_FF) {
+        TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    }
+    const uint8 bs = fd ? 2u : 1u;
+    const uint8 gap = fd ? 1u : 0xF1u;
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+    const PduIdType rx_nsdu_id = fd ? 1u : 3u;
+    const uint8 next_bs = 5u;
+    const uint8 next_gap = 0u;
+    TEST_ASSERT_EQUAL(E_OK, CanTp_ChangeParameter(rx_nsdu_id, TP_BS, next_bs));
+    TEST_ASSERT_EQUAL(E_OK,
+                      CanTp_ChangeParameter(rx_nsdu_id, TP_STMIN, next_gap));
+#else
+    const uint8 next_bs = bs;
+    const uint8 next_gap = gap;
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
+    if (fd) {
+        oversized_fd_first(0x3423u, 0x67u);
+    } else {
+        first(130u);
     }
     TEST_ASSERT_EQUAL_UINT32(2u, peer.Offers);
-    /* Keep the first reply outstanding through its original N_Br
-     * deadline. The second refusal still has one tick of its own. */
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+    if (release == DATA_AFTER_SECOND_FF) {
+        TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    }
+    /* At the first deadline the second reply still has one tick. */
     ticks(1u);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Confirmations);
+    const uint32 prior = (release == DATA_BUSY) ? 2u : 0u;
+    if (release == DATA_BUSY) {
+        TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
+        check_report(0u, 0x06u, CANTP_E_CANTPNCS_TIMEOUT_OCCURRED);
+        check_report(1u, 0x06u, CANTP_E_TX_COM);
+    } else {
+        TEST_ASSERT_EQUAL(E_OK, peer.TxResult);
+    }
     for (uint32 i = 0u; i < 2u; ++i) {
+        const uint8 block = (i == 0u) ? bs : next_bs;
+        const uint8 stmin = (i == 0u) ? gap : next_gap;
         if (fd) {
-            const uint8 expected[4] = { extensions[i], 0x32u, 2u, 1u };
+            const uint8 expected[4] = { (i == 0u) ? 0x56u : 0x67u, 0x32u, block,
+                                        stmin };
+            const Can_IdType target = (i == 0u) ? 0x1234u : 0x2334u;
             TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
-            TEST_ASSERT_EQUAL_UINT32(FD_ID | targets[i], frame.CanId);
+            TEST_ASSERT_EQUAL_UINT32(FD_ID | target, frame.CanId);
             TEST_ASSERT_EQUAL_UINT8(4u, frame.Length);
             TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, frame.Data,
                                           sizeof(expected));
         } else {
-            complete_fc(0x32u);
+            check_fc(0x32u, block, stmin);
         }
-        check_report(i, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
+        check_report(prior + i, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
         ticks(1u);
     }
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
-    TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(prior + 2u, host_det_count());
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Queries);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
 }
 
 static void test_overflow_pair(void)
 {
-    check_overflow_pair(FALSE);
+    check_overflow_pair(FALSE, DATA_BEFORE_SECOND_FF);
 }
 
 static void test_fd_overflow_pair(void)
 {
-    check_overflow_pair(TRUE);
+    check_overflow_pair(TRUE, DATA_BEFORE_SECOND_FF);
+}
+
+static void test_blocked_overflow_pair(void)
+{
+    check_overflow_pair(FALSE, DATA_AFTER_SECOND_FF);
+}
+
+static void test_fd_blocked_overflow_pair(void)
+{
+    check_overflow_pair(TRUE, DATA_AFTER_SECOND_FF);
+}
+
+static void test_overflow_at_release(void)
+{
+    check_overflow_pair(FALSE, DATA_BUSY);
+}
+
+static void test_fd_overflow_at_release(void)
+{
+    check_overflow_pair(TRUE, DATA_BUSY);
+}
+
+/* Two provisioned channels give four waiting slots. The fifth FF
+ * finds the data handle busy. The sixth can release the oldest reply
+ * immediately and reuse its place without losing the Mixed extension. */
+static void test_overflow_capacity(void)
+{
+    configure_segmented(250u, 1u, 0u);
+    uint8 address[5] = { 0u };
+    const PduInfoType request = { .SduLength = 2u, .MetaDataPtr = address };
+    submit(3u, &request);
+    peer.Offer = BUFREQ_E_OVFL;
+    for (uint8 i = 1u; i <= 5u; ++i) {
+        oversized_fd_first(0x3412u, i);
+    }
+    TEST_ASSERT_EQUAL_UINT32(1u, host_det_count());
+    check_report(0u, 0x42u, CANTP_E_COM);
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Confirmations);
+    oversized_fd_first(0x3412u, 6u);
+    const uint8 extensions[5] = { 1u, 2u, 3u, 4u, 6u };
+    for (uint32 i = 0u; i < 5u; ++i) {
+        TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+        TEST_ASSERT_EQUAL_UINT32(FD_ID | 0x1234u, frame.CanId);
+        TEST_ASSERT_EQUAL_UINT8(extensions[i], frame.Data[0]);
+        TEST_ASSERT_EQUAL_UINT8(0x32u, frame.Data[1]);
+        check_report(i + 1u, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
+        ticks(1u);
+    }
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT32(6u, peer.Offers);
+    TEST_ASSERT_EQUAL_UINT32(6u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
 }
 
 /* Release the handle between ticks. A second FF needs its own CTS,
@@ -1604,9 +1708,36 @@ static void test_overflow_before_cts(void)
     check_report(0u, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
 }
 
-/* BUSY holds the slot beyond N_Br without a lower transmission. A
- * second refusal cannot replace the first or renew its deadline. */
-static void test_overflow_slot_expiry(void)
+#if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_OFF
+/* Both channels release their own copy reservations at N_Cs expiry.
+ * Reverse the refusal order to expose global FIFO mailbox arbitration. */
+static void test_overflow_release_order(void)
+{
+    segmented();
+    uint8 address[5] = { 0u };
+    const PduInfoType classic = { .SduLength = 2u };
+    const PduInfoType fd = { .SduLength = 2u, .MetaDataPtr = address };
+    peer.Supply = BUFREQ_E_BUSY;
+    submit(2u, &classic);
+    submit(3u, &fd);
+    ticks(2u);
+    peer.Offer = BUFREQ_E_OVFL;
+    oversized_fd_first(0x3412u, 0x56u);
+    first(129u);
+    ticks(1u);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Confirmations);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
+    complete_fc(0x32u);
+    check_report(4u, 0x06u, CANTP_E_COM);
+    check_report(5u, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
+    TEST_ASSERT_EQUAL_UINT32(6u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
+}
+#endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_OFF */
+
+/* Reserve the Classical slot without occupying the CAN mailbox,
+ * then refuse a first frame that needs the same slot for its reply. */
+static void hold_classic_overflow(void)
 {
     segmented();
     const PduInfoType request = { .SduLength = 2u };
@@ -1614,13 +1745,30 @@ static void test_overflow_slot_expiry(void)
     submit(2u, &request);
     peer.Offer = BUFREQ_E_OVFL;
     first(129u);
+}
+
+/* BUSY outlasts only the first N_Br. Cancellation frees the slot in
+ * time for the second reply, without reviving the expired one. */
+static void test_overflow_slot_expiry(void)
+{
+    hold_classic_overflow();
     ticks(1u);
+    /* A revived first reply would still carry BS 1. */
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+    const uint8 next_bs = 5u;
+    TEST_ASSERT_EQUAL(E_OK, CanTp_ChangeParameter(3u, TP_BS, next_bs));
+#else
+    const uint8 next_bs = 1u;
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
     first(130u);
-    check_report(0u, 0x42u, CANTP_E_COM);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
     ticks(1u);
-    check_report(1u, 0x06u, CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
-    check_report(2u, 0x06u, CANTP_E_RX_COM);
+    check_report(0u, 0x06u, CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
+    check_report(1u, 0x06u, CANTP_E_RX_COM);
     TEST_ASSERT_EQUAL(E_OK, PduR_ComCancelTransmit(2u));
+    ticks(1u);
+    check_fc(0x32u, next_bs, 0xF1u);
+    check_report(2u, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
     ticks(2u);
     Aosar_HostCanFrameType frame;
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
@@ -1839,6 +1987,56 @@ static void start_fd_tx(void)
     TEST_ASSERT_EQUAL_UINT8(0x56u, frame.Data[0]);
     TEST_ASSERT_EQUAL_UINT8(0x10u, frame.Data[1]);
     TEST_ASSERT_EQUAL_UINT8(124u, frame.Data[2]);
+}
+
+/* TP-36. Channel zero can grant CTS just as the FD data confirmation
+ * frees channel one's FC handle. Different handles share one mailbox.
+ * The later channel's lower rejection must not start an N_Ar timeout.
+ * @see SWS_CanTp_00224, SWS_CanTp_00248, SWS_CanTp_00318, SWS_CanTp_00229 */
+static void test_overflow_channel_order(void)
+{
+    segmented();
+#if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
+    /* FD Tx is also on channel zero. CF2 becomes eligible on the CTS
+     * tick but still has N_Cs budget to wait for its own handle. */
+    start_fd_tx();
+    uint8 fc[4] = { 0x56u, 0x30u, 0u, 1u };
+    receive(FD_ID | 0x1234u, fc, sizeof(fc));
+#else
+    uint8 address[5] = { 0u };
+    const PduInfoType request = { .SduLength = 2u, .MetaDataPtr = address };
+    submit(3u, &request);
+#endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
+    peer.Offer = BUFREQ_E_OVFL;
+    oversized_fd_first(0x3412u, 0x56u);
+    peer.Offer = BUFREQ_OK;
+    peer.Capacity = 6u; /* Only the Classical FF fits until the next poll. */
+    first(8u);
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+#if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
+    TEST_ASSERT_EQUAL_UINT8(0x21u, frame.Data[1]);
+#endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
+    peer.Capacity = 8u;
+    ticks(1u);
+    complete_fc(0x30u);
+    check_report(0u, 0x06u, CANTP_E_COM);
+    uint8 cf[8] = { 0x21u, 7u, 8u, 0u, 0u, 0u, 0u, 0u };
+    receive(0x321u, cf, sizeof(cf));
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
+    TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
+    TEST_ASSERT_EQUAL_UINT32(8u, peer.Copied);
+    ticks(1u);
+#if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(0x22u, frame.Data[1]);
+#endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Confirmations);
+    TEST_ASSERT_EQUAL(E_OK, peer.TxResult);
+    ticks(1u);
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT32(1u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
 }
 
 static void tx_flow(boolean fd, uint8 pci)
@@ -2307,6 +2505,38 @@ static void tick_with_hook(Det_HookType hook)
     Det_Start();
 }
 
+/* Inject one more refusal while the first confirmation owns its slot. */
+static Std_ReturnType refuse_on_confirmation(uint16 module, uint8 instance,
+                                             uint8 service, uint8 error)
+{
+    (void)instance;
+    if ((module == CANTP_MODULE_ID) && (service == 0x40u) &&
+        (error == CANTP_E_FC_OVERFLOW_TRANSMITTED) && (peer.Offers == 2u)) {
+        first(131u);
+    }
+    return E_OK;
+}
+
+/* Inline confirmations can drain both old replies at their deadline.
+ * The third FF received by the hook belongs to the next period. */
+static void test_inline_overflow(void)
+{
+    hold_classic_overflow();
+    first(130u);
+    ticks(1u);
+    TEST_ASSERT_EQUAL(E_OK, PduR_ComCancelTransmit(2u));
+    TEST_ASSERT_EQUAL(E_OK, CanIf_SetPduMode(0u, CANIF_TX_OFFLINE_ACTIVE));
+    tick_with_hook(&refuse_on_confirmation);
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.Offers);
+    TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
+    ticks(1u);
+    TEST_ASSERT_EQUAL_UINT32(3u, host_det_count());
+    for (uint32 i = 0u; i < 3u; ++i) {
+        check_report(i, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
+    }
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
+}
+
 /* Rx runs before Tx on the expiry tick. Record the result here and
  * assert outside Det so a failed test cannot strand its recursion guard. */
 static Std_ReturnType cancel_tx_at_expiry(uint16 module, uint8 instance,
@@ -2533,12 +2763,77 @@ static void complete_fd_flow(uint8 status)
     TEST_ASSERT_EQUAL_UINT8(status, frame.Data[1]);
 }
 
+/* A busy Classical data owner cannot hold up the second FD reply.
+ * Reset before the Classical reply's last tick must discard it. */
+static void test_overflow_handles(void)
+{
+    hold_classic_overflow();
+    oversized_fd_first(0x3412u, 0x56u);
+    oversized_fd_first(0x3412u, 0x56u);
+    complete_fd_flow(0x32u);
+    ticks(1u);
+    complete_fd_flow(0x32u);
+    TEST_ASSERT_EQUAL(E_OK, PduR_ComCancelTransmit(2u));
+    /* A second reset in Init would hide missing shutdown cleanup. */
+#if defined(TEST_SEV_ALL)
+    TEST_ASSERT_EQUAL_UINT32(1u, CanTp_Runtime.Overflow.Count);
+    TEST_ASSERT_EQUAL_UINT32(1u, CanTp_Runtime.Overflow.Due);
+#endif /* TEST_SEV_ALL */
+    CanTp_Shutdown();
+#if defined(TEST_SEV_ALL)
+    TEST_ASSERT_EQUAL_UINT32(0u, CanTp_Runtime.Overflow.Count);
+    TEST_ASSERT_EQUAL_UINT32(0u, CanTp_Runtime.Overflow.Due);
+#endif /* TEST_SEV_ALL */
+    CanTp_Init(&CanTp_Config);
+    ticks(2u);
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.Offers);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
+    TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
+    check_report(0u, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
+    check_report(1u, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
+}
+
 /* Nine initial bytes leave exactly two full CFs on this Mixed 29 route. */
 static void start_fd_block(void)
 {
     uint8 ff[12] = { 0x56u, 0x10u, 29u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u };
     receive(FD_ID | 0x3412u, ff, sizeof(ff));
 }
+
+#if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
+/* Channel zero releases a BUSY copy as both FC deadlines expire.
+ * An inline OVFLW confirmation must leave time for channel one's CTS.
+ * @see SWS_CanTp_00318, SWS_CanTp_00224, SWS_CanTp_00248 */
+static void test_fd_release_before_cts(void)
+{
+    segmented();
+    uint8 address[5] = { 0u };
+    const PduInfoType request = { .SduLength = 2u, .MetaDataPtr = address };
+    peer.Supply = BUFREQ_E_BUSY;
+    submit(3u, &request);
+    ticks(1u);
+    peer.Offer = BUFREQ_E_OVFL;
+    oversized_fd_first(0x3412u, 0x56u);
+    peer.Offer = BUFREQ_OK;
+    start_fd_block();
+    TEST_ASSERT_EQUAL(E_OK, CanIf_SetPduMode(0u, CANIF_TX_OFFLINE_ACTIVE));
+    ticks(2u);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Confirmations);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
+    check_report(0u, 0x06u, CANTP_E_CANTPNCS_TIMEOUT_OCCURRED);
+    check_report(1u, 0x06u, CANTP_E_TX_COM);
+    check_report(2u, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
+    fd_cf(1u);
+    fd_cf(2u);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
+    TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
+    TEST_ASSERT_EQUAL_UINT32(29u, peer.Copied);
+    TEST_ASSERT_EQUAL_UINT32(3u, host_det_count());
+}
+#endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
 
 /* SEV-18. Nine bytes fit the FF alone. The first confirmed WAIT
  * remains below the two-frame limit and must leave reception active. */
@@ -2986,8 +3281,7 @@ static void test_restart_at_expiry(void)
     complete_fc(0x30u);
     ticks(1u);
     peer.Offer = BUFREQ_E_OVFL;
-    uint8 ff[8] = { 0x56u, 0x10u, 161u, 1u, 2u, 3u, 4u, 5u };
-    receive(FD_ID | 0x3412u, ff, sizeof(ff));
+    oversized_fd_first(0x3412u, 0x56u);
     peer.Offer = BUFREQ_OK;
     ticks(1u);
     tick_with_hook(&restart_at_expiry);
@@ -3434,6 +3728,8 @@ int main(int argc, char **argv)
             RUN_TEST(test_joint_expiry);
         } else if (strcmp(argv[2], "restart") == 0) {
             RUN_TEST(test_restart_at_expiry);
+        } else if (strcmp(argv[2], "overflow") == 0) {
+            RUN_TEST(test_inline_overflow);
         } else {
             return 1;
         }
@@ -3505,7 +3801,20 @@ int main(int argc, char **argv)
     RUN_TEST(test_fd_queued_overflow);
     RUN_TEST(test_overflow_pair);
     RUN_TEST(test_fd_overflow_pair);
+    RUN_TEST(test_blocked_overflow_pair);
+    RUN_TEST(test_fd_blocked_overflow_pair);
+    RUN_TEST(test_overflow_capacity);
+    RUN_TEST(test_overflow_handles);
+    RUN_TEST(test_overflow_at_release);
+    RUN_TEST(test_fd_overflow_at_release);
     RUN_TEST(test_overflow_before_cts);
+    RUN_TEST(test_overflow_channel_order);
+#if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_OFF
+    RUN_TEST(test_overflow_release_order);
+#endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_OFF */
+#if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
+    RUN_TEST(test_fd_release_before_cts);
+#endif /* (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON */
     RUN_TEST(test_overflow_slot_expiry);
     RUN_TEST(test_prefixes);
     RUN_TEST(test_ff_refusal);

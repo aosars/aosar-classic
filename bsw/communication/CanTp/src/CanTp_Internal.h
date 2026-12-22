@@ -91,13 +91,32 @@ typedef struct
 /** @brief Only the address and FC parameters survive a refused FF. */
 typedef struct
 {
-    const CanTp_RxNSduType *Sdu; /**< Borrowed ECU row, null when idle. */
+    const CanTp_RxNSduType *Sdu; /**< Non-null ECU row borrowed while live. */
     Can_IdType Address; /**< Original source and target for the reverse ID. */
     uint8 Prefix;       /**< Received N_TA or N_AE, zero without a prefix. */
     uint8 Bs;           /**< CFs per block at FF arrival, zero for unlimited. */
     uint8 STmin;        /**< Encoded separation at FF arrival, zero for none. */
     uint8 Status;       /**< Flow status nibble. Only OVFLW can outlive Rx. */
 } CanTp_FlowType;
+
+/* Pool two refusals per provisioned channel so one shared handle can
+ * absorb a burst without allocating storage per Tx data frame. */
+#define CANTP_OVERFLOW_CAPACITY (2u * (CANTP_CHANNEL_CAPACITY))
+
+/** @brief One refused FF awaiting its own FC transmission request. */
+typedef struct
+{
+    CanTp_FlowType Flow; /**< Original reply, no borrowed frame bytes. */
+    uint32 RemainingUs;  /**< N_Br in us, zero permits one final attempt. */
+} CanTp_OverflowType;
+
+/** @brief Compact arrival order. Only the first Count entries are live. */
+typedef struct
+{
+    CanTp_OverflowType Items[CANTP_OVERFLOW_CAPACITY]; /**< Oldest first. */
+    uint32 Count; /**< Pending replies, zero when empty, at most capacity. */
+    uint32 Due;   /**< Leading entries aged this tick, zero to Count. */
+} CanTp_OverflowQueueType;
 #endif /* (LSDUR_TP_TX_ROUTE_COUNT) > 0 */
 #endif /* Configured Rx N-SDUs */
 
@@ -155,13 +174,7 @@ typedef struct
     CanTp_DirectionType Tx; /**< Outgoing data and incoming FC. */
 #if defined(AOSAR_CANTP_TABLES) && ((PDUR_TP_RX_ROUTE_COUNT) > 0)
     CanTp_ReceptionType Receiver; /**< Only PendingTimeout survives Rx end. */
-#if (LSDUR_TP_TX_ROUTE_COUNT) > 0
-    CanTp_FlowType Overflow; /**< Oldest refused FF awaiting a shared slot. */
-    uint32 OverflowRemainingUs; /**< Pending N_Br in us if Sdu is set.
-                                     Zero allows one final attempt. */
-    boolean OverflowDue;        /**< Waiting at the start of this tick. */
-#endif                          /* (LSDUR_TP_TX_ROUTE_COUNT) > 0 */
-#endif                          /* Configured Rx N-SDUs */
+#endif                            /* Configured Rx N-SDUs */
 #if defined(AOSAR_CANTP_TABLES) && ((PDUR_TP_TX_ROUTE_COUNT) > 0)
     CanTp_TransmissionType Sender; /**< Only the active SDU owns timers. */
     boolean Dispatching; /**< Outer dispatch owns in-progress frame copies. */
@@ -213,6 +226,7 @@ typedef struct
     CanTp_FrameStateType
         Frames[LSDUR_TP_TX_ROUTE_COUNT]; /**< Includes late confirmations. */
 #if (PDUR_TP_RX_ROUTE_COUNT) > 0
+    CanTp_OverflowQueueType Overflow; /**< Unsent replies across channels. */
     uint32 OverflowUs
         [LSDUR_TP_TX_ROUTE_COUNT]; /**< OVFLW N_Ar, zero if idle or expired. */
 #endif                             /* (PDUR_TP_RX_ROUTE_COUNT) > 0 */
@@ -283,15 +297,37 @@ void CanTp_ReceiveFlow(PduIdType rxFrameId, const PduInfoType *pdu);
 
 #if defined(AOSAR_CANTP_TABLES) && ((PDUR_TP_RX_ROUTE_COUNT) > 0)
 /**
- * @brief Service a refused FF and any live receiver on the serial task.
+ * @brief Service a live receiver on the serial task.
  * @param[in,out] channel Non-null module channel borrowed for this tick.
  * @note Submit CTS or WAIT as needed. Terminal failures notify PduR once
- * for an accepted reception. A blocked OVFLW at N_Br expiry reports
- * CANTP_E_CANTPNBR_TIMEOUT_OCCURRED and CANTP_E_RX_COM without notifying
- * PduR. Main reports N_Ar and N_Cr after this call.
+ * for an accepted reception. Main reports N_Ar and N_Cr after this call.
  */
 void CanTp_ServiceRx(CanTp_ChannelType *channel);
 #if (LSDUR_TP_TX_ROUTE_COUNT) > 0
+/**
+ * @brief Submit pending replies in arrival order per Tx handle.
+ * @param[in] channelIndex Valid zero-based channel in the active ECU.
+ * @param[in] finalPass TRUE after all channels have run. FALSE before
+ * servicing the channel that received the refused FF.
+ * @note On the serial task, retain blocked replies until the final pass
+ * at N_Br expiry. Then discard with the timeout and CANTP_E_RX_COM.
+ * Lower rejection frees the slot, stops N_Ar and reports CANTP_E_COM
+ * without retry. Neither failure notifies PduR. Synchronous hooks can
+ * append work for the next tick.
+ * @see SWS_CanTp_00318, SWS_CanTp_00248, SWS_CanTp_00364
+ */
+void CanTp_ServiceOverflow(uint32 channelIndex, boolean finalPass);
+
+/**
+ * @brief Submit aged OVFLW replies on one free handle in FIFO order.
+ * @param[in] frame Valid local Tx N-PDU index in the active ECU.
+ * @note Only on the serial task. A lower rejection discards the reply
+ * with CANTP_E_COM. An asynchronous submission blocks further replies.
+ * Recheck the caller's session after synchronous callbacks.
+ * @see SWS_CanTp_00318, SWS_CanTp_00248
+ */
+void CanTp_DrainOverflow(uint32 frame);
+
 /**
  * @brief Process a matching FC confirmation while its slot is reserved.
  * @param[in,out] channel Non-null submitting receiver borrowed for this call.
@@ -342,11 +378,29 @@ static inline boolean CanTp_Invalid(boolean invalid, uint8 service, uint8 error)
 #define CANTP_SID_MAIN 0x06u
 
 #if (LSDUR_TP_TX_ROUTE_COUNT) > 0
+#if (PDUR_TP_RX_ROUTE_COUNT) > 0
+/**
+ * @brief Locate the oldest unsent OVFLW for a shared handle.
+ * @param[in] frame Valid local Tx N-PDU index in the active ECU table.
+ * @return Queue index or the current Count if no reply is pending.
+ */
+static inline uint32 CanTp_FirstOverflow(uint32 frame)
+{
+    const CanTp_OverflowQueueType *queue = &CanTp_Runtime.Overflow;
+    uint32 i = 0u;
+    while ((i < queue->Count) &&
+           (queue->Items[i].Flow.Sdu->Link.FcSlot != (frame + 1u))) {
+        ++i;
+    }
+    return i;
+}
+#endif /* (PDUR_TP_RX_ROUTE_COUNT) > 0 */
+
 /**
  * @brief Check whether data or regular FC can acquire a Tx frame.
  * @param[in] frame Valid local Tx N-PDU index from the active ECU table.
  * @retval TRUE Free and no channel owes an OVFLW on this handle.
- * @retval FALSE Reserved, submitted or still inside confirmation.
+ * @retval FALSE Reserved, submitted, confirming or awaiting OVFLW.
  * @note On the serial task, a confirmation may free the handle between
  * ticks. Preserve the refused FF's final N_Br opportunity until Main.
  * @see SWS_CanTp_00318, SWS_CanTp_00248
@@ -357,16 +411,10 @@ static inline boolean CanTp_FrameAvailable(uint32 frame)
         return FALSE;
     }
 #if (PDUR_TP_RX_ROUTE_COUNT) > 0
-    const uint32 count = CanTp_Runtime.Config->ChannelCount;
-    for (uint32 i = 0u; i < count; ++i) {
-        const CanTp_RxNSduType *pending =
-            CanTp_Runtime.Channels[i].Overflow.Sdu;
-        if ((pending != NULL_PTR) && (pending->Link.FcSlot == (frame + 1u))) {
-            return FALSE;
-        }
-    }
-#endif /* (PDUR_TP_RX_ROUTE_COUNT) > 0 */
+    return CanTp_FirstOverflow(frame) == CanTp_Runtime.Overflow.Count;
+#else
     return TRUE;
+#endif /* (PDUR_TP_RX_ROUTE_COUNT) > 0 */
 }
 #endif /* (LSDUR_TP_TX_ROUTE_COUNT) > 0 */
 

@@ -143,6 +143,11 @@ static void CanTp_ResetChannels(void)
         CanTp_Runtime.Channels[i] = idle;
     }
 #if defined(AOSAR_CANTP_TABLES) && ((LSDUR_TP_TX_ROUTE_COUNT) > 0)
+#if (PDUR_TP_RX_ROUTE_COUNT) > 0
+    /* Discard borrowed ECU rows before releasing the configuration. */
+    CanTp_Runtime.Overflow.Count = 0u;
+    CanTp_Runtime.Overflow.Due = 0u;
+#endif /* (PDUR_TP_RX_ROUTE_COUNT) > 0 */
     for (uint32 i = 0u; i < (LSDUR_TP_TX_ROUTE_COUNT); ++i) {
         CanTp_Runtime.Frames[i] = CANTP_FRAME_FREE;
 #if (PDUR_TP_RX_ROUTE_COUNT) > 0

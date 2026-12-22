@@ -189,6 +189,10 @@ TP 单播直接转发五个回调，不另存 SDU。P08 仍缺多播重试处理
 [生命周期测试](../tests/unit/CanTp/test_lifecycle.c)直接设置计时状态。
 [帧测试](../tests/integration/cantp/test_frames.c)验证双层路由、多帧收发、BS 变更、
 WAIT、取消和超时。TP-36 核对启动 N_As 前，剩余 STmin 和取数忙共用 N_Cs。
+另核对句柄忙时[测试容量](cantp.zh-CN.md)内连续拒收的 OVFLW 回复、
+独立截止时间和队列满时的处理（00318）。
+[待发测试](../tests/integration/cantp/test_pending.c)验证 OVFLW 同步确认后
+另一通道可发送 CTS 或首次取数（00248）。
 [单向测试](../tests/unit/CanTp/test_endpoints.c)覆盖单帧超出
 上层容量、最长 4096 字节的 FD 收发、同步确认和 STmin。
 [编译检查](../tests/integration/cantp/CMakeLists.txt)拒绝在 `#if` 中为负的
