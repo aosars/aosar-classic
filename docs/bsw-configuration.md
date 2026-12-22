@@ -474,14 +474,19 @@ Native builds check the read-only
 [`CanTp_Config`](../bsw/communication/CanTp/config/CanTp_Config.h) when the
 ECU supplies `src/CanTp_Cfg.c`. Bind each complete frame and N-SDU array
 with `CANTP_TABLE(array)` so its size follows the rows. Omit empty tables.
-Set the parameter API switches and directional N-SDU handle counts,
-including holes, in `CanTp_Cfg.h`. The [checker](../config/check_cantp.c)
-derives the upper bindings. Omit the peer tables. Number channels densely
+Set `CANTP_CHANGE_PARAMETER_API` and `CANTP_READ_PARAMETER_API` independently
+in `CanTp_Cfg.h` (both default to `STD_ON`). Each must select the same
+`STD_ON` or `STD_OFF` in preprocessing and C, even without tables.
+In the same header, count N-SDU handles per direction, including holes.
+The [checker](../config/check_cantp.c) derives the upper bindings.
+Omit the peer tables. Number channels densely
 from zero. Index frames by indication or confirmation handle. `FcSlot`
 is the reverse index plus one, zero for no FC.
 
 Set `LSDUR_TP_RX_ROUTE_COUNT` and `LSDUR_TP_TX_ROUTE_COUNT` to the
-respective frame counts. CanIf indications and confirmations follow IF
+respective frame counts. For both PduR and LSduR, preprocessing and C
+must agree on zero versus positive counts per direction. Include reverse
+FC frames even for one-way data. CanIf indications and confirmations follow IF
 and NM handles. `LSduRId` indexes the local TP table from zero.
 Map Rx slots to CanTp frames and Tx slots to direct CanIf PDUs.
 Map confirmations back to the originating frame. The [frame checks](../config/tp_frames.h)

@@ -387,11 +387,16 @@ DIRECT 或 MIXED 启用重复发送时拒绝更新位（CONSTR_00310）。
 原生构建在 ECU 提供 `src/CanTp_Cfg.c` 时校验只读
 [`CanTp_Config`](../bsw/communication/CanTp/config/CanTp_Config.h)。
 用 `CANTP_TABLE(array)` 绑定完整的帧表和 N-SDU 数组，按数组推导行数，空表省略。
-在 `CanTp_Cfg.h` 中声明参数接口开关和各方向的 N-SDU 句柄数，含空位。
+在 `CanTp_Cfg.h` 中独立设置 `CANTP_CHANGE_PARAMETER_API` 和
+`CANTP_READ_PARAMETER_API`（均默认 `STD_ON`）。即使没有配置表，
+预处理和 C 编译也必须对每个开关选中相同的 `STD_ON` 或 `STD_OFF`。
+在同一头文件中声明各方向的 N-SDU 句柄数，包含空位。
 [检查器](../config/check_cantp.c)按实际 N-SDU 投影上层绑定，勿重复填写对端表。
 通道从零连续编号。帧表按指示或确认句柄索引，`FcSlot` 为反向帧索引加一，零表示无 FC。
 
 `LSDUR_TP_RX_ROUTE_COUNT` 和 `LSDUR_TP_TX_ROUTE_COUNT` 分别等于对应方向的帧数。
+PduR 和 LSduR 各方向计数为零或为正的判断在预处理与 C 编译时必须一致。
+即使数据单向传输，也要计入反向 FC 帧。
 CanIf 指示和确认句柄排在 IF 与 NM 之后。`LSduRId` 从零索引本方向的 TP 表。
 接收映射到 CanTp 帧，发送映射到 CanIf 直发 PDU，确认映射回原帧。
 [帧校验](../config/tp_frames.h)要求接收最小长度为 1，固定 ID 精确匹配，发送容量一致。
