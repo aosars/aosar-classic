@@ -15,6 +15,7 @@
 #include "SchM_CanTp.h"
 #include "Std_Types.h"
 #include "check_cantp.h"
+#include "cantp_service.h"
 #include "host_det.h"
 #include "unity.h"
 
@@ -198,6 +199,7 @@ static void test_parameters(void)
 static void test_rejection(void)
 {
     CanTp_Shutdown();
+    cantp_check_rejection(0u, 0u);
 #if (CANTP_CHANGE_PARAMETER_API) == STD_ON
     TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_ChangeParameter(0u, TP_BS, 1u));
 #endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
@@ -220,6 +222,11 @@ static void test_rejection(void)
     CanTp_ChannelType *first = &CanTp_Runtime.Channels[0];
     first->Tx.Active = TRUE;
     first->Tx.RemainingUs = 1001u;
+    /* Local ID zero exists in the borrowed layout but has no linked
+     * route. Even a confirmation must leave the seeded deadline intact. */
+    cantp_check_rejection(0u, 0u);
+    TEST_ASSERT_TRUE(first->Tx.Active);
+    TEST_ASSERT_EQUAL_UINT32(1001u, first->Tx.RemainingUs);
     static const CanTp_ConfigType bad_period = { .ChannelCount = 1u,
                                                  .TxFrames =
                                                      CANTP_TABLE(outgoing),
@@ -300,7 +307,12 @@ static int trigger_error(const char *mode)
     Det_Init(&config);
     Det_Start();
     CanTp_MainFunction();
-    if (strncmp(mode, "change_", 7u) == 0) {
+    if (strncmp(mode, "off_", 4u) == 0) {
+        cantp_probe_service(&mode[4], 0u, 0u);
+    } else if (strncmp(mode, "id_", 3u) == 0) {
+        CanTp_Init(&mixed);
+        cantp_probe_service(&mode[3], 0u, 0u);
+    } else if (strncmp(mode, "change_", 7u) == 0) {
 #if (CANTP_CHANGE_PARAMETER_API) == STD_ON
         if (strcmp(mode, "change_off") == 0) {
             (void)CanTp_ChangeParameter(2u, TP_BS, 0u);

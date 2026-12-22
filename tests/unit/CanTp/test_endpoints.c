@@ -16,6 +16,9 @@
 #include "SchM_CanTp.h"
 #endif /* (PDUR_TP_TX_ROUTE_COUNT) > 0 */
 #include "Std_Types.h"
+#if (CANTP_DEV_ERROR_DETECT) == STD_ON
+#include "cantp_service.h"
+#endif /* (CANTP_DEV_ERROR_DETECT) == STD_ON */
 #include "host_det.h"
 #include "unity.h"
 #include "../../support/check_type.h"
@@ -246,6 +249,17 @@ static void test_reverse_frame(void)
     const PduInfoType request = { .SduLength = 8u };
     TEST_ASSERT_EQUAL(E_OK, CanTp_Transmit(0u, &request));
 #endif /* (PDUR_TP_TX_ROUTE_COUNT) > 0 */
+#if (CANTP_DEV_ERROR_DETECT) == STD_OFF
+    /* Frame zero remains usable for FC even when N-SDU zero is absent
+     * in the opposite direction. A live Tx must still complete below. */
+#if (PDUR_TP_RX_ROUTE_COUNT) > 0
+    const PduInfoType request = { .SduLength = 1u };
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_Transmit(0u, &request));
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_CancelTransmit(0u));
+#else
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_CancelReceive(0u));
+#endif /* (PDUR_TP_RX_ROUTE_COUNT) > 0 */
+#endif /* (CANTP_DEV_ERROR_DETECT) == STD_OFF */
     /* The 9-byte SF exceeds the upper capacity but fits on the wire.
      * The reverse-only endpoint has no session and must stay silent. */
     uint8 bytes[12] = { 0u, 9u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 0xA5u, 0u };
@@ -403,8 +417,22 @@ static void test_fd_segments(void)
 }
 #endif /* (PDUR_TP_RX_ROUTE_COUNT) > 0 */
 
-int main(void)
+int main(int argc, char **argv)
 {
+#if (CANTP_DEV_ERROR_DETECT) == STD_ON
+    if (argc == 2) {
+        static const Det_HookType hooks[1] = { &host_det_print };
+        static const Det_ConfigType config = { hooks, 1u, NULL_PTR, 0u };
+        Det_Init(&config);
+        Det_Start();
+        CanTp_Init(&CanTp_Config);
+        cantp_probe_service(argv[1], 0u, 0u);
+        return 1;
+    }
+#else
+    (void)argc;
+    (void)argv;
+#endif /* (CANTP_DEV_ERROR_DETECT) == STD_ON */
     Det_Init(&host_det_config);
     Det_Start();
     UNITY_BEGIN();

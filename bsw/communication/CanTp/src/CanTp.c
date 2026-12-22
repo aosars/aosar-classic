@@ -19,14 +19,16 @@
 #include "CanTp_Config.h"
 #include "CanTp_Internal.h"
 #include "Std_Types.h"
-#if ((CANTP_CHANGE_PARAMETER_API) == STD_ON) || \
-    ((CANTP_READ_PARAMETER_API) == STD_ON)
-#include "ComStack_Types.h"
-#endif /* Parameter services */
 #if defined(AOSAR_CANTP_TABLES)
 #include "LSduR_CanTp.h"
 #include "PduR_CanTp.h"
 #endif /* AOSAR_CANTP_TABLES */
+#if !defined(AOSAR_CANTP_TABLES) || ((PDUR_TP_TX_ROUTE_COUNT) == 0) || \
+    ((PDUR_TP_RX_ROUTE_COUNT) == 0) || \
+    ((CANTP_CHANGE_PARAMETER_API) == STD_ON) || \
+    ((CANTP_READ_PARAMETER_API) == STD_ON)
+#include "ComStack_Types.h"
+#endif /* Router rejection or parameter services */
 #if ((CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON) && \
     defined(CANTP_SECURITY_EVENT_REFS)
 #include "IdsM.h"
@@ -310,6 +312,74 @@ Std_ReturnType CanTp_ReadParameter(PduIdType id, TPParameterType parameter,
     return E_OK;
 }
 #endif /* (CANTP_READ_PARAMETER_API) == STD_ON */
+
+#if !defined(AOSAR_CANTP_TABLES) || ((PDUR_TP_TX_ROUTE_COUNT) == 0) || \
+    ((PDUR_TP_RX_ROUTE_COUNT) == 0)
+/* A layout used for scheduling or parameter access cannot supply a
+ * missing route. Check initialization first, without reading caller data.
+ * MISRA C:2025 R17.11 deviation. With DET on these unrouted services
+ * and their helper always stop. R17.10 excludes _Noreturn on non-void
+ * functions. Keep callback declarations compatible with C99 and DET off.
+ * @see SWS_CanTp_00031, SWS_CanTp_00293, SWS_CanTp_00254, SWS_CanTp_00260 */
+static Std_ReturnType CanTp_RejectUnrouted(uint8 service, uint8 error)
+{
+#if (CANTP_DEV_ERROR_DETECT) == STD_ON
+    const uint8 reason =
+        (CanTp_Runtime.Config == NULL_PTR) ? CANTP_E_UNINIT : error;
+    return Det_ReportError(CANTP_MODULE_ID, 0u, service, reason);
+#else
+    (void)service;
+    (void)error;
+    return E_NOT_OK;
+#endif /* (CANTP_DEV_ERROR_DETECT) == STD_ON */
+}
+#endif /* No transport tables or a missing N-SDU direction */
+
+#if !defined(AOSAR_CANTP_TABLES) || ((PDUR_TP_TX_ROUTE_COUNT) == 0)
+Std_ReturnType CanTp_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
+{
+    (void)TxPduId;
+    (void)PduInfoPtr;
+    return CanTp_RejectUnrouted(CANTP_SID_TX, CANTP_E_INVALID_TX_ID);
+}
+
+Std_ReturnType CanTp_CancelTransmit(PduIdType TxPduId)
+{
+    (void)TxPduId;
+    return CanTp_RejectUnrouted(CANTP_SID_CANCEL, CANTP_E_INVALID_TX_ID);
+}
+#endif /* No linked Tx N-SDUs */
+
+#if !defined(AOSAR_CANTP_TABLES) || ((PDUR_TP_RX_ROUTE_COUNT) == 0)
+Std_ReturnType CanTp_CancelReceive(PduIdType RxPduId)
+{
+    (void)RxPduId;
+    return CanTp_RejectUnrouted(CANTP_SID_CANCEL_RX, CANTP_E_INVALID_RX_ID);
+}
+#endif /* No linked Rx N-SDUs */
+
+#if !defined(AOSAR_CANTP_TABLES)
+/* With tables, both callbacks stay in the transport units. Even a
+ * one-way data route can require the other direction for FC.
+ * @see SWS_CanTp_00076, SWS_CanTp_00078 */
+void CanTp_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
+{
+    (void)RxPduId;
+    (void)PduInfoPtr;
+#if (CANTP_DEV_ERROR_DETECT) == STD_ON
+    (void)CanTp_RejectUnrouted(CANTP_SID_RX, CANTP_E_INVALID_RX_ID);
+#endif /* (CANTP_DEV_ERROR_DETECT) == STD_ON */
+}
+
+void CanTp_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
+{
+    (void)TxPduId;
+    (void)result;
+#if (CANTP_DEV_ERROR_DETECT) == STD_ON
+    (void)CanTp_RejectUnrouted(CANTP_SID_CONFIRM, CANTP_E_INVALID_TX_ID);
+#endif /* (CANTP_DEV_ERROR_DETECT) == STD_ON */
+}
+#endif /* !defined(AOSAR_CANTP_TABLES) */
 
 #define CANTP_STOP_SEC_CODE
 #include "CanTp_MemMap.h" /* IWYU pragma: keep */

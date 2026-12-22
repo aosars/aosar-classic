@@ -271,7 +271,7 @@ All four `host-three` callers use a local `uint32` separate from the byte array.
   [external consumer](../tests/consumer/receiver.c) checks that a one-byte
   buffer stays intact, then reads two bytes into a seven-byte buffer.
 
-### Com and Det termination deviation (MISRA C:2025 R17.11)
+### Com, CanTp and Det termination deviation (MISRA C:2025 R17.11)
 
 With DET enabled and no applicable group, Com group services and their
 helpers always stop. They report `COM_E_UNINIT` before initialization
@@ -279,11 +279,18 @@ or after deinitialization, otherwise `COM_E_PARAM`. No failure code reaches
 the caller. With DET off, these calls leave state unchanged and the
 signal group services return `COM_SERVICE_NOT_AVAILABLE`.
 
+When a CanTp N-SDU direction is absent, its router services and
+`CanTp_RejectUnrouted` in [CanTp.c](communication/CanTp/src/CanTp.c) always
+stop with DET on. This includes both frame callbacks only in builds without
+transport tables. [Stop tests](../tests/check_stop.cmake) verify the
+diagnostic before termination. With DET off, rejection returns without
+changing state. Recheck when route availability changes.
+
 `Det_ReportError` must stop execution despite its `Std_ReturnType` signature
 (`SWS_Det_00009`, `SWS_Det_00026`). R17.10 excludes `_Noreturn` on this
-function and on Com's `uint8` services and helpers. For `void` group services
-and helpers, keep one declaration across configurations. They can return
-when groups exist or DET is off. Public headers must also remain usable
+function and on non-void Com and CanTp services and helpers. Keep the same
+`void` declarations across builds. Those calls can return when the group
+or route exists or DET is off. Public headers must also remain usable
 in strict C99, which lacks `_Noreturn`. Only the host stop primitive `Aosar_DetStop`
 uses `_Noreturn`. Recheck when group availability, DET policy or the
 platform stop binding changes.

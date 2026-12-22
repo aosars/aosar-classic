@@ -306,12 +306,20 @@ static inline boolean CanTp_Invalid(boolean invalid, uint8 service, uint8 error)
     return invalid;
 }
 
-#if defined(AOSAR_CANTP_TABLES)
-/* Shared service IDs for transport diagnostics.
- * @see SWS_CanTp_00213, SWS_CanTp_00214, SWS_CanTp_00215 */
+/* Keep the same service IDs when a direction has no linked routes.
+ * @see SWS_CanTp_00212, SWS_CanTp_00246, SWS_CanTp_00257,
+ * SWS_CanTp_00214, SWS_CanTp_00215 */
+#define CANTP_SID_TX        0x49u
+#define CANTP_SID_CANCEL    0x4Au
+#define CANTP_SID_CANCEL_RX 0x4Cu
+#if defined(AOSAR_CANTP_TABLES) || ((CANTP_DEV_ERROR_DETECT) == STD_ON)
 #define CANTP_SID_RX      0x42u
-#define CANTP_SID_MAIN    0x06u
 #define CANTP_SID_CONFIRM 0x40u
+#endif /* Linked frames or development diagnostics */
+
+#if defined(AOSAR_CANTP_TABLES)
+/* Scheduler service ID. @see SWS_CanTp_00213 */
+#define CANTP_SID_MAIN 0x06u
 
 /**
  * @brief Report a runtime error on the serial task regardless of DET.

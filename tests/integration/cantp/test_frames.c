@@ -28,6 +28,7 @@
 #include "PduR_TxConfig.h"
 #include "SchM_CanTp.h"
 #include "Std_Types.h"
+#include "cantp_service.h"
 #include "host_det.h"
 #include "tp_frames.h"
 #include "unity.h"
@@ -2754,11 +2755,32 @@ static void test_tx_address(void)
     TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
 }
 
+/* Idle is a runtime error even with development checks off. Neither
+ * request owns an upper session to complete.
+ * @see SWS_CanTp_00254, SWS_CanTp_00260, SWS_CanTp_00352 */
+static void test_idle_cancellation(void)
+{
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_CancelTransmit(3u));
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_CancelReceive(3u));
+    TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
+    check_report(0u, 0x4Au, CANTP_E_OPER_NOT_SUPPORTED);
+    check_report(1u, 0x4Cu, CANTP_E_OPER_NOT_SUPPORTED);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Confirmations);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
+}
+
 static void test_classic(void)
 {
     const PduInfoType request = { .SduLength = 3u };
     Aosar_HostCanFrameType frame;
 #if (CANTP_DEV_ERROR_DETECT) == STD_OFF
+    /* Exercise all five services while off, then the holes in the
+     * initialized tables. The round trip below proves recovery.
+     * @see SWS_CanTp_00031, SWS_CanTp_00293 */
+    CanTp_Shutdown();
+    cantp_check_rejection(3u, 1u);
+    CanTp_Init(&CanTp_Config);
+    cantp_check_rejection(0u, 2u);
     /* Use valid local handles without metadata. A null descriptor must
      * leave the peer idle and the same route usable for the round trip.
      * @see SWS_CanTp_00321, SWS_CanTp_00322 */
@@ -2771,6 +2793,12 @@ static void test_classic(void)
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
 #endif /* (CANTP_DEV_ERROR_DETECT) == STD_OFF */
     submit(2u, &request);
+#if (CANTP_DEV_ERROR_DETECT) == STD_OFF
+    /* An invalid cancellation or confirmation must leave the pending
+     * frame owned until the host supplies the real confirmation. */
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_CancelTransmit(0u));
+    CanTp_TxConfirmation(2u, E_NOT_OK);
+#endif /* (CANTP_DEV_ERROR_DETECT) == STD_OFF */
     TEST_ASSERT_EQUAL(E_NOT_OK, PduR_ComTransmit(2u, &request));
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Confirmations);
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
@@ -2803,6 +2831,12 @@ static void test_fd(void)
     for (uint32 length = 1u; length <= 61u; ++length) {
         request.SduLength = length;
         submit(3u, &request);
+        if (length == 1u) {
+            /* A duplicate is rejected before the missing address can
+             * trigger DET. The original FD frame retains its tuple. */
+            const PduInfoType duplicate = { .SduLength = 1u };
+            TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_Transmit(1u, &duplicate));
+        }
         TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
         TEST_ASSERT_EQUAL_UINT32(FD_ID | 0x3412u, frame.CanId);
         TEST_ASSERT_EQUAL_UINT8(0x56u, frame.Data[0]);
@@ -3033,17 +3067,13 @@ static void trigger_error(const char *mode)
     const PduInfoType request = { .SduLength = 1u };
     Det_Init(&config);
     Det_Start();
-    if (strcmp(mode, "uninit") == 0) {
-        (void)CanTp_Transmit(3u, &request);
+    if (strncmp(mode, "off_", 4u) == 0) {
+        cantp_probe_service(&mode[4], 3u, 1u);
         return;
     }
     CanTp_Init(&CanTp_Config);
-    if (strcmp(mode, "tx") == 0) {
-        (void)CanTp_Transmit(0u, &request);
-    } else if (strcmp(mode, "rx") == 0) {
-        CanTp_RxIndication(2u, &request);
-    } else if (strcmp(mode, "cancel_rx") == 0) {
-        (void)CanTp_CancelReceive(0u);
+    if (strncmp(mode, "id_", 3u) == 0) {
+        cantp_probe_service(&mode[3], 0u, 2u);
     } else if (strcmp(mode, "tx_null") == 0) {
         /* Classical Tx N-SDU 3 and Rx frame 1 need no address metadata.
          * @see SWS_CanTp_00321, SWS_CanTp_00322 */
@@ -3052,8 +3082,6 @@ static void trigger_error(const char *mode)
         CanTp_RxIndication(1u, NULL_PTR);
     } else if (strcmp(mode, "rx_address") == 0) {
         missing_address();
-    } else if (strcmp(mode, "confirm") == 0) {
-        CanTp_TxConfirmation(2u, E_OK);
     } else if (strcmp(mode, "metadata") == 0) {
         (void)CanTp_Transmit(1u, &request);
     } else {
@@ -3096,6 +3124,7 @@ int main(int argc, char **argv)
     }
     RUN_TEST(test_paths);
     RUN_TEST(test_failure);
+    RUN_TEST(test_idle_cancellation);
     RUN_TEST(test_classic);
     RUN_TEST(test_functional_classic);
     RUN_TEST(test_silent_shutdown);

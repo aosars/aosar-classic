@@ -25,19 +25,14 @@
 #include "PduR_CanTp.h"
 #include "Std_Types.h"
 
-/** @name Receive and flow control service IDs
- * @see SWS_CanTp_00214, SWS_CanTp_00257, SWS_CanTp_00213, SWS_CanTp_00215
- * @{ */
 #if (PDUR_TP_RX_ROUTE_COUNT) > 0
 /* FC status nibbles. Overflow never owns an upper session. */
 #define CANTP_CTS  0u
 #define CANTP_WAIT 1u
 #define CANTP_OVFL 2u
 
-#define CANTP_SID_CANCEL_RX 0x4Cu
 _Static_assert((LSDUR_TP_RX_ROUTE_COUNT) > 0, "Missing transport Rx frames");
 #endif /* (PDUR_TP_RX_ROUTE_COUNT) > 0 */
-/** @} */
 
 #define CANTP_START_SEC_CODE
 #include "CanTp_MemMap.h" /* IWYU pragma: keep */

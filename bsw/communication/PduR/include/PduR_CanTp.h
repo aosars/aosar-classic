@@ -26,6 +26,12 @@
 #define PDUR_TP_RX_ROUTE_COUNT 0u
 #endif /* !defined(PDUR_TP_RX_ROUTE_COUNT) */
 
+/* A negative count selects neither receive callbacks nor CanTp's
+ * zero-route rejection. Wider preprocessing can hide it from C. */
+#if (PDUR_TP_RX_ROUTE_COUNT) < 0
+#error "Negative PDUR_TP_RX_ROUTE_COUNT"
+#endif /* (PDUR_TP_RX_ROUTE_COUNT) < 0 */
+
 #if (PDUR_TP_RX_ROUTE_COUNT) > 0
 /**
  * @brief Offer the first frame to the mapped Com receive I-PDU.

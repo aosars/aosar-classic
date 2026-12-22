@@ -10,6 +10,12 @@
 
 ## 生命周期
 
+启用 CanTp 后，即使没有传输表也保留五个路由入口。单向配置裁掉缺失方向的
+N-SDU 状态机，保留两个帧回调用于反向流控（00076、00078）。
+先检查初始化状态，再检查句柄。开发错误在开启 DET 时终止主机，关闭时拒绝调用且
+不改变状态。取消有效但空闲的 N-SDU 始终上报 `CANTP_E_OPER_NOT_SUPPORTED`
+并返回 `E_NOT_OK`（00254、00260）。
+
 初始化、主函数和关闭在同一任务串行执行。`CanTp_Init` 接收已校验的配置。
 再次初始化前须排空下层确认并关闭模块（SWS_BSW_00231）。
 关闭时静默释放配置（00030、00202）。关闭期间主函数直接返回。
@@ -23,7 +29,9 @@
 | --- | --- | --- |
 | `CANTP_E_INIT_FAILED` | 0x04 | 配置无效，优先检查 |
 | `CANTP_E_ALREADY_INITIALIZED` | 0x21 | 有效配置重复初始化，复位后报告 |
-| `CANTP_E_UNINIT` | 0x20 | 已关闭时再次关闭 |
+| `CANTP_E_UNINIT` | 0x20 | 关闭状态下调用路由入口或关闭服务 |
+| `CANTP_E_INVALID_TX_ID` | 0x30 | 发送 N-SDU 或确认句柄无效 |
+| `CANTP_E_INVALID_RX_ID` | 0x40 | 接收 N-SDU 或指示句柄无效 |
 
 [生命周期测试](../tests/unit/CanTp/test_lifecycle.c)直接设置计时状态。
 [帧测试](../tests/integration/cantp/test_frames.c)接入 Com 替身、两层路由、CanIf 与主机邮箱。

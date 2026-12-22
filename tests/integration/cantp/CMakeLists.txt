@@ -194,4 +194,29 @@ foreach(direction IN ITEMS RX TX)
         AOSAR::SchM aosar_memmap aosar_host_det unity
     )
     add_test(NAME cantp_${name}_only COMMAND ${target})
+    add_stop_test(cantp ${target} cantp_${name}_only)
+
+    # On these hosts ~0u is 32 bits in C but wider in #if. Both probes
+    # give zero in C. Only the negative preprocessing result must fail.
+    set(paths "$<TARGET_PROPERTY:${target},INCLUDE_DIRECTORIES>")
+    set(defs "$<TARGET_PROPERTY:${target},COMPILE_DEFINITIONS>")
+    if(direction STREQUAL "RX")
+        set(missing TX)
+    else()
+        set(missing RX)
+    endif()
+    foreach(count IN ITEMS 0 -1)
+        set(probe cantp_${name}_only_count_${count})
+        set(value "((~0u==4294967295u)?0:${count})")
+        add_test(NAME ${probe}
+            COMMAND "${CMAKE_C_COMPILER}" ${syntax}
+                "-I$<JOIN:${paths},;-I>" "-D$<JOIN:${defs},;-D>"
+                "-DPDUR_TP_${missing}_ROUTE_COUNT=${value}"
+                "${stack}/CanTp/src/CanTp.c"
+            COMMAND_EXPAND_LISTS
+        )
+        if(count LESS 0)
+            set_tests_properties(${probe} PROPERTIES WILL_FAIL TRUE)
+        endif()
+    endforeach()
 endforeach()
