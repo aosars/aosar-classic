@@ -159,8 +159,8 @@ void CanTp_Shutdown(void);
  * @brief Submit an N-SDU for transmission.
  * @param[in] TxPduId Local Tx N-SDU handle.
  * @param[in] PduInfoPtr Non-null descriptor borrowed for this call.
- * SduLength excludes metadata. SduDataPtr may be null for a length-only
- * request. CopyTxData supplies the payload. Generic routes require a
+ * Specific routes read only SduLength. It excludes metadata. SduDataPtr
+ * may be null. CopyTxData supplies the payload. Generic routes require a
  * readable MetaDataPtr for the configured tuple (1, 2, 4 or 5 bytes).
  * The address is copied at acceptance. Each 16-bit item is in platform
  * order and must fit one wire octet.
@@ -173,7 +173,8 @@ void CanTp_Shutdown(void);
  * @warning With DET on, uninitialized use, invalid handles and a null
  * descriptor stop the host. Missing required metadata stops the host
  * only if the request reaches address validation.
- * @see SWS_CanTp_00212, SWS_CanTp_00334, SWS_CanTp_00387, SWS_CanTp_00388
+ * @see SWS_CanTp_00212, SWS_CanTp_00299, SWS_CanTp_00334,
+ * SWS_CanTp_00387, SWS_CanTp_00388
  */
 Std_ReturnType CanTp_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr);
 
