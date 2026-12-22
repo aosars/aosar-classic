@@ -276,8 +276,7 @@ Std_ReturnType CanTp_ChangeParameter(PduIdType id, TPParameterType parameter,
      * @see SWS_CanTp_00303, SWS_CanTp_00304 */
     const CanTp_ReceptionType *rx =
         &CanTp_Runtime.Channels[sdu->Link.Channel].Receiver;
-    if (CanTp_Runtime.Parameters[index].Restarting ||
-        ((rx->Sdu == sdu) && (rx->Phase != CANTP_RX_OVERFLOW))) {
+    if (CanTp_Runtime.Parameters[index].Restarting || (rx->Sdu == sdu)) {
         return E_NOT_OK;
     }
 #endif /* Configured Rx N-SDUs */

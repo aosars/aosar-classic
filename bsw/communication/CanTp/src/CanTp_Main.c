@@ -72,6 +72,13 @@ void CanTp_MainFunction(void)
             }
 #if defined(AOSAR_CANTP_TABLES) && ((PDUR_TP_RX_ROUTE_COUNT) > 0)
             channel->Receiver.Due = channel->Rx.Active;
+#if (LSDUR_TP_TX_ROUTE_COUNT) > 0
+            channel->OverflowDue = channel->Overflow.Sdu != NULL_PTR;
+            if (channel->OverflowDue) {
+                channel->OverflowRemainingUs = CanTp_RemainingUs(
+                    channel->OverflowRemainingUs, cfg->PeriodUs);
+            }
+#endif /* (LSDUR_TP_TX_ROUTE_COUNT) > 0 */
 #endif /* Configured Rx N-SDUs */
 #if defined(AOSAR_CANTP_TABLES) && ((PDUR_TP_TX_ROUTE_COUNT) > 0)
             CanTp_TransmissionType *sender = &channel->Sender;
@@ -112,10 +119,8 @@ void CanTp_MainFunction(void)
         for (uint32 i = 0u; i < cfg->ChannelCount; ++i) {
             CanTp_ChannelType *channel = &CanTp_Runtime.Channels[i];
 #if (PDUR_TP_RX_ROUTE_COUNT) > 0
-            if (channel->Receiver.Due) {
-                CanTp_ServiceRx(channel);
-                channel->Receiver.Due = FALSE;
-            }
+            CanTp_ServiceRx(channel);
+            channel->Receiver.Due = FALSE;
             /* Both expiry and an earlier same-address restart have now
              * released the upper buffer. A Det hook may offer a new SF
              * or FF on this very channel.
