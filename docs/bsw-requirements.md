@@ -223,6 +223,7 @@ This inventory does not assess all of ISO 15765-2 or general BSW rules.
 [Lifecycle tests](../tests/unit/CanTp/test_lifecycle.c) inject deadlines.
 [Frame tests](../tests/integration/cantp/test_frames.c) exercise both
 routers, segmented transfers, BS changes, WAIT, cancellation and deadlines.
+TP-36 checks that residual STmin and BUSY share N_Cs before N_As starts.
 [One-way tests](../tests/unit/CanTp/test_endpoints.c) check SF overflow,
 FD transfers through 4096 bytes, inline confirmations and STmin.
 [Compile checks](../tests/integration/cantp/CMakeLists.txt) reject negative

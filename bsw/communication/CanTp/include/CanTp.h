@@ -204,7 +204,8 @@ Std_ReturnType CanTp_CancelReceive(PduIdType RxPduId);
  * @param[in] id Local Rx N-SDU handle.
  * @param[in] parameter TP_BS or TP_STMIN.
  * @param[in] value BS in CFs (0..255, zero grants all) or encoded STmin
- * (0x00..0x7F or 0xF1..0xF9), subject to the receive timeout.
+ * (0x00..0x7F or 0xF1..0xF9). When two CFs are possible, the decoded
+ * gap must be strictly below 90% of N_Cr on this host.
  * @note Synchronous, non-reentrant.
  * @retval E_OK Parameter changed.
  * @retval E_NOT_OK Reception in progress or invalid request with DET off.

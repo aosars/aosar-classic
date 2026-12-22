@@ -407,6 +407,14 @@ Std_ReturnType CanTp_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
     return E_OK;
 }
 
+/* A first attempt may use the last N_Cs tick only if STmin is met.
+ * A promoted SDU has no preceding CF and starts with zero separation. */
+static boolean CanTp_FirstAttemptDue(const CanTp_TransmissionType *sender)
+{
+    return (sender->Phase == CANTP_TX_GAP) &&
+           (sender->AgeUs >= sender->SeparationUs);
+}
+
 Std_ReturnType CanTp_CancelTransmit(PduIdType TxPduId)
 {
     const uint32 row = CanTp_FindSender(TxPduId, CANTP_SID_CANCEL);
@@ -434,44 +442,35 @@ Std_ReturnType CanTp_CancelTransmit(PduIdType TxPduId)
         CanTp_Report(CANTP_SID_CANCEL, CANTP_E_OPER_NOT_SUPPORTED);
         return E_NOT_OK;
     }
-    /* Preserve a timeout pending dispatch. GAP still owes its first frame
-     * attempt. Main clears Due before that copy, which remains cancellable
-     * even when a one-tick N_Cs has counted down to zero.
+    /* Preserve an expired deadline even if STmin still blocks the CF.
+     * Main clears Due before an eligible first copy, which remains
+     * cancellable even when a one-tick N_Cs has counted down to zero.
      * @see SWS_CanTp_00361, SWS_CanTp_00363, SWS_CanTp_00365 */
     if (!sender->Tc ||
         (channel->Sender.Due && (channel->Tx.RemainingUs == 0u) &&
-         (channel->Sender.Phase != CANTP_TX_GAP))) {
+         !CanTp_FirstAttemptDue(&channel->Sender))) {
         return E_NOT_OK;
     }
     CanTp_Abort(channel, CANTP_SID_CANCEL, 0u, 0u);
     return E_OK;
 }
 
-/* CF credit starts N_Cs immediately for zero separation. Keep the
- * first attempt distinct from retries so even a one-tick budget permits
- * one fetch without recursive submission from an inline confirmation. */
+/* Start N_Cs at CTS or the preceding in-block CF confirmation. Any
+ * remaining STmin, slot contention and BUSY retries share that budget.
+ * @see ISO 15765-2:2024 Table 22, SWS_CanTp_00167, ECUC_CanTp_00265 */
 static void CanTp_GrantCf(CanTp_ChannelType *channel)
 {
-    CanTp_TransmissionType *sender = &channel->Sender;
-    sender->Phase = CANTP_TX_GAP;
-    channel->Tx.RemainingUs =
-        (sender->SeparationUs == 0u) ? sender->Sdu->NcsUs : 0u;
+    channel->Sender.Phase = CANTP_TX_GAP;
+    channel->Tx.RemainingUs = channel->Sender.Sdu->NcsUs;
 }
 
 /* A frame may also carry a receiver's FC. Acquire it before consuming
- * Com's frozen payload. Slot contention and BUSY share one copy budget.
+ * Com's frozen payload. Leave inline submissions to the outer dispatch.
  * @see SWS_CanTp_00167, SWS_CanTp_00248 */
 static void CanTp_TrySendFrame(CanTp_ChannelType *channel, uint8 service)
 {
-    CanTp_TransmissionType *sender = &channel->Sender;
-    if (sender->Phase == CANTP_TX_GAP) {
-        if (sender->AgeUs < sender->SeparationUs) {
-            return;
-        }
-        if (sender->SeparationUs != 0u) {
-            channel->Tx.RemainingUs = sender->Sdu->NcsUs;
-        }
-        sender->Phase = CANTP_TX_SLOT;
+    if (channel->Sender.Phase == CANTP_TX_GAP) {
+        channel->Sender.Phase = CANTP_TX_SLOT;
     }
     if (!channel->Dispatching) {
         CanTp_Dispatch(channel, service);
@@ -594,7 +593,9 @@ void CanTp_ReceiveFlow(PduIdType rxFrameId, const PduInfoType *pdu)
             CanTp_SetSeparation(sender, pci[2]);
             sender->Due = FALSE;
             CanTp_GrantCf(channel);
-            CanTp_TrySendFrame(channel, CANTP_SID_RX);
+            if (CanTp_FirstAttemptDue(sender)) {
+                CanTp_TrySendFrame(channel, CANTP_SID_RX);
+            }
         } else if (pci[0] == 0x31u) {
             sender->Due = FALSE;
             channel->Tx.RemainingUs = sender->Sdu->NbsUs;
@@ -610,7 +611,7 @@ void CanTp_ServiceTx(CanTp_ChannelType *channel)
     CanTp_TransmissionType *sender = &channel->Sender;
     const CanTp_TxPhaseType phase = sender->Phase;
     sender->Due = FALSE;
-    if (phase == CANTP_TX_GAP) {
+    if (CanTp_FirstAttemptDue(sender)) {
         CanTp_TrySendFrame(channel, CANTP_SID_MAIN);
         /* An inline callback can complete or replace the transfer.
          * Only a blocked first attempt can still owe N_Cs this tick. */
@@ -635,7 +636,7 @@ void CanTp_ServiceTx(CanTp_ChannelType *channel)
     } else if ((phase == CANTP_TX_SLOT) || (phase == CANTP_TX_COPY)) {
         CanTp_TrySendFrame(channel, CANTP_SID_MAIN);
     } else {
-        /* Waiting for a frame result or a matching FC. */
+        /* Waiting for STmin, a frame result or a matching FC. */
     }
 }
 #endif /* (PDUR_TP_TX_ROUTE_COUNT) > 0 */

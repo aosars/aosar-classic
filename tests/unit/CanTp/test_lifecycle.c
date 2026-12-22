@@ -32,7 +32,14 @@ static const CanTp_FrameType incoming[2] = {
 };
 static const CanTp_FrameType outgoing[1] = { { 5u, 0x123u, 8u, FALSE } };
 static const CanTp_RxNSduType receivers[2] = {
-    { .Link = { .Length = 7u }, .Bs = 3u, .STmin = 1u },
+    /* Fourteen bytes require two CFs, so STmin must fit N_Cr. */
+    { .Link = { .Length = 14u, .FcSlot = 1u },
+      .Bs = 3u,
+      .STmin = 1u,
+      .NarUs = 2000u,
+      .NbrUs = 4000u,
+      .NcrUs = 10000u,
+      .PeerNbsUs = 10000u },
     { .Link = { .Id = 2u,
                 .CallbackId = 1u,
                 .Length = 62u,
@@ -210,6 +217,9 @@ static void test_rejection(void)
 #if (CANTP_CHANGE_PARAMETER_API) == STD_ON
     TEST_ASSERT_EQUAL(E_OK, CanTp_ChangeParameter(0u, TP_BS, 7u));
     TEST_ASSERT_EQUAL(E_OK, CanTp_ChangeParameter(0u, TP_STMIN, 0xF1u));
+    /* The wire code is valid, but the gap alone reaches 90% of N_Cr.
+     * The readback below must still return the preceding 100 us. */
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_ChangeParameter(0u, TP_STMIN, 9u));
     TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_ChangeParameter(1u, TP_BS, 5u));
     TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_ChangeParameter(0u, TP_BC, 5u));
     TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_ChangeParameter(0u, TP_BS, 256u));
@@ -325,6 +335,8 @@ static int trigger_error(const char *mode)
             (void)CanTp_ChangeParameter(2u, TP_BC, 0u);
         } else if (strcmp(mode, "change_bs") == 0) {
             (void)CanTp_ChangeParameter(2u, TP_BS, 256u);
+        } else if (strcmp(mode, "change_gap") == 0) {
+            (void)CanTp_ChangeParameter(0u, TP_STMIN, 9u);
         } else {
             (void)CanTp_ChangeParameter(2u, TP_STMIN, 0x80u);
         }

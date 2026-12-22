@@ -451,9 +451,9 @@ static void check_report(size_t index, uint8 service, uint8 error)
  * Change timing, WAIT limits and padding only while CanTp is off. */
 static void configure_transport(uint32 period_us, uint16 classic_waits,
                                 uint16 fd_waits, boolean classic_padding,
-                                boolean fd_padding)
+                                boolean fd_padding, uint32 classic_ncs_us)
 {
-    static const CanTp_TxNSduType outputs[2] = {
+    static CanTp_TxNSduType outputs[2] = {
         { .Link = { .Id = 3u,
                     .CallbackId = 1u,
                     .Length = 128u,
@@ -465,8 +465,7 @@ static void configure_transport(uint32 period_us, uint16 classic_waits,
                     .Padding = TRUE },
           .NasUs = 2000u,
           .NbsUs = 4000u,
-          .PeerNcrUs = 10000u,
-          .NcsUs = 3000u,
+          .PeerNcrUs = 150000u, /* Allow the 127 ms fallback test. */
           .Tc = TRUE },
         { .Link = { .Id = 1u,
                     .Length = 160u,
@@ -518,6 +517,7 @@ static void configure_transport(uint32 period_us, uint16 classic_waits,
                                     .Tx = CANTP_TABLE(outputs) };
     CanTp_Shutdown();
     cfg.PeriodUs = period_us;
+    outputs[0].NcsUs = classic_ncs_us;
     inputs[0].Link.Padding = classic_padding;
     inputs[1].Link.Padding = fd_padding;
     inputs[0].WftMax = classic_waits;
@@ -529,7 +529,7 @@ static void configure_transport(uint32 period_us, uint16 classic_waits,
 static void configure_segmented(uint32 period_us, uint16 classic_waits,
                                 uint16 fd_waits)
 {
-    configure_transport(period_us, classic_waits, fd_waits, TRUE, FALSE);
+    configure_transport(period_us, classic_waits, fd_waits, TRUE, FALSE, 3000u);
 }
 
 static void segmented(void)
@@ -793,7 +793,7 @@ static void check_rx_padding(boolean fd, boolean padding, boolean short_frame)
     uint8 ff[64] = { 0u };
     Aosar_HostCanFrameType frame;
     host_det_clear();
-    configure_transport(1000u, 1u, 0u, padding, padding);
+    configure_transport(1000u, 1u, 0u, padding, padding, 3000u);
     const uint32 offers = peer.Offers;
     const uint32 indications = peer.Indications;
     if (fd) {
@@ -1747,6 +1747,10 @@ static void test_tx_blocks(void)
     ticks(2u);
     TEST_ASSERT_EQUAL_UINT32(3u, peer.Copies);
     ticks(1u);
+    /* CF3 is eligible exactly at N_Cs. Its submission starts a fresh
+     * two-tick N_As. A confirmation one tick later must still succeed. */
+    TEST_ASSERT_EQUAL_UINT32(4u, peer.Copies);
+    ticks(1u);
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
     TEST_ASSERT_EQUAL_UINT8(0x23u, frame.Data[0]);
     ticks(1u);
@@ -1796,7 +1800,7 @@ static void test_tx_lengths(void)
  * confirmations must not recursively submit the following frame. */
 static void test_tx_separation(void)
 {
-    segmented();
+    configure_transport(1000u, 1u, 0u, TRUE, FALSE, 127000u);
     start_tx(27u);
     TEST_ASSERT_EQUAL(E_OK, CanIf_SetPduMode(0u, CANIF_TX_OFFLINE_ACTIVE));
     flow(0x30u, 2u, 0x80u);
@@ -2120,6 +2124,82 @@ static void test_tx_zero_gap(void)
     check_report(1u, 0x06u, CANTP_E_TX_COM);
 }
 
+/* Both kinds of contention end the SDU once without submitting CF2. */
+static void check_cf_timeout(uint32 copies)
+{
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT32(copies, peer.Copies);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Confirmations);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
+    check_report(0u, 0x06u, CANTP_E_CANTPNCS_TIMEOUT_OCCURRED);
+    check_report(1u, 0x06u, CANTP_E_TX_COM);
+    TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
+}
+
+/* TP-36. STmin consumes two of three N_Cs ticks. A BUSY first fetch
+ * cannot be retried on tick three, even if Com is ready by then.
+ * @see SWS_CanTp_00167, SWS_CanTp_00184, SWS_CanTp_00280 */
+static void check_cf_budget(boolean fd)
+{
+    segmented();
+    if (fd) {
+        start_fd_tx();
+        uint8 fc[4] = { 0x56u, 0x30u, 0u, 2u };
+        receive(FD_ID | 0x1234u, fc, sizeof(fc));
+    } else {
+        start_tx(14u);
+        flow(0x30u, 0u, 2u);
+    }
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(0x21u, frame.Data[fd ? 1u : 0u]);
+    peer.Supply = BUFREQ_E_BUSY;
+    ticks(1u);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Copies);
+    ticks(1u);
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.Copies);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Confirmations);
+    peer.Supply = BUFREQ_OK;
+    ticks(1u);
+    check_cf_timeout(3u);
+}
+
+static void test_classic_cf_budget(void)
+{
+    check_cf_budget(FALSE);
+}
+
+static void test_fd_cf_budget(void)
+{
+    check_cf_budget(TRUE);
+}
+
+/* WAIT ages the gap but not the next N_Cs. After CTS the remaining
+ * two ticks of STmin and one tick of contention exhaust the budget.
+ * @see SWS_CanTp_00248, SWS_CanTp_00315, SWS_CanTp_00280 */
+static void test_cf_shared_budget(void)
+{
+    segmented();
+    start_tx(14u);
+    flow(0x30u, 1u, 0u);
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    ticks(2u);
+    flow(0x31u, 0u, 0u);
+    ticks(2u);
+    flow(0x30u, 0u, 6u);
+    ticks(1u);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Copies);
+    first(13u); /* The local CTS owns the shared handle at eligibility. */
+    ticks(1u);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Confirmations);
+    complete_fc(0x30u);
+    ticks(1u);
+    check_cf_timeout(2u);
+}
+
 /* Rx runs first after both deadlines have reached zero. Deliver the
  * late event during the synchronous N_Br report, before Tx dispatch. */
 static Std_ReturnType deliver_at_expiry(uint16 module, uint8 instance,
@@ -2315,8 +2395,26 @@ static void test_cancel_at_ncs(void)
     check_tx_expiry(3u, CANTP_E_CANTPNCS_TIMEOUT_OCCURRED);
 }
 
+/* A four-tick gap cannot fit in three ticks. The simultaneous N_Cr
+ * hook cannot cancel the expired N_Cs or cause an early CF. */
+static void test_cancel_at_gap_expiry(void)
+{
+    segmented();
+    start_tx(14u);
+    flow(0x30u, 0u, 4u);
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    first(14u);
+    complete_fc(0x30u);
+    ticks(2u);
+    check_tx_expiry(3u, CANTP_E_CANTPNCS_TIMEOUT_OCCURRED);
+    ticks(1u);
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Copies);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Confirmations);
+}
+
 /* A live N_Bs and a nonzero STmin gap both allow cancellation.
- * During separation the next CF has no running N_Cs yet.
  * @see SWS_CanTp_00255, SWS_CanTp_00256 */
 static void test_cancel_before_expiry(void)
 {
@@ -3357,10 +3455,14 @@ int main(int argc, char **argv)
     RUN_TEST(test_tx_lower_failure);
     RUN_TEST(test_tx_busy);
     RUN_TEST(test_tx_zero_gap);
+    RUN_TEST(test_classic_cf_budget);
+    RUN_TEST(test_fd_cf_budget);
+    RUN_TEST(test_cf_shared_budget);
     RUN_TEST(test_tx_expiry);
     RUN_TEST(test_cancel_at_nas);
     RUN_TEST(test_cancel_at_nbs);
     RUN_TEST(test_cancel_at_ncs);
+    RUN_TEST(test_cancel_at_gap_expiry);
     RUN_TEST(test_cancel_before_expiry);
     RUN_TEST(test_cancel_on_classic_copy);
     RUN_TEST(test_cancel_on_fd_copy);
