@@ -245,7 +245,9 @@ controlled peers cover [TP-33–36](cantp.md#acceptance-contract) on the
 host. The [ECU tables](../tests/integration/cantp/stack/ecu.c) also run
 through the native configuration checker. TP-33 covers T02–03,
 TP-34/35 cover T04 and TP-36 joins T01–06, B19, P08–09 and L02–04.
-TP-36 checks WAIT confirmation (00341, ECUC_CanTp_00245),
+In TP-36, `test_frames.c` verifies local WAIT confirmation and abort
+(00223, 00341, 00364, 00373, ECUC_CanTp_00245/00251). The Com loopback
+injects peer WAIT to check N_Bs. TP-36 also checks
 shared routes (00248, 00094) and same-channel and cross-channel Rx timeout hooks
 (00311, 00313, 00362, 00366, 00124). It checks successful cancellation during
 active Tx (00243, 00255, 00256) and preserved timeout reports when cancellation

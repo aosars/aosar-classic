@@ -37,12 +37,11 @@ Keep independent events on the same tick distinct.
 ## Interpretation
 
 - **WAIT** (00373). The catalog says exceeded, the clause says reached.
-  AOSAR uses the [local Rx limit][limit] and counts successful WAIT
-  confirmations. Report on reaching a positive limit, even if capacity
-  later recovers. Reset on CTS confirmation or a new reception. At zero,
-  report when lack of space first requires a prohibited WAIT. Keep the
-  [existing abort decision][wait] (00223) separate. Received WAIT only
-  restarts N_Bs.
+  AOSAR counts consecutive successful WAIT confirmations against the
+  [local Rx limit][limit]. CTS confirmation or a new reception resets
+  the count. At the [abort point][wait] (00223), notify PduR, report
+  to Det, then report WFT_OVRN once if bound. At zero this occurs when
+  N_Br expires without space. Received WAIT only restarts N_Bs.
 - **Unexpected PDU** (00380). AOSAR counts a valid new SF or FF for the
   same N_AI during live segmented Rx. Apply this test independently of
   [restart or ignore][arrival] (00124, 00337). A different address, a
@@ -81,13 +80,13 @@ identical inputs and a passive recorder on the enabled side.
   publish the same symbol as 0 and then 256. Verify both IDs intact.
 - **SEV-04** Bind all ten events to distinct IDs unrelated to the catalog.
   Verify all six arguments on every call. Repeat an event in a new session.
-- **SEV-05** Set WFTmax 2 and BS 1. Report WFT_OVRN on the second
-  confirmed WAIT. Grant one block with CTS, reach the limit again and
-  check no duplicate on eventual abort. Separately fail the second
-  confirmation and expect no WFT_OVRN.
-- **SEV-06** At limit 0, exhaust N_Br without space. Expect WFT_OVRN,
-  no WAIT and one Rx failure. At 1, report on the first confirmed WAIT.
-  Receiving repeated WAIT must never raise WFT_OVRN.
+- **SEV-05** Set WFTmax 2 and BS 1. Confirm one WAIT, then CTS and one
+  CF. Only the second consecutive WAIT confirmation in the new block
+  ends Rx and reports WFT_OVRN. On FD check inline abort and restart.
+  Failed confirmation or a late one after cancellation raises no WFT_OVRN.
+- **SEV-06** At zero, exhaust N_Br without space. Expect no WAIT, one
+  Rx failure and one WFT_OVRN. At 1 restore space in flight. Expect both
+  on the first successful confirmation. Peer WAIT never raises WFT_OVRN.
 - **SEV-07** Withhold CTS, WAIT and OVFLW confirmations separately.
   Each N_Ar expiry reports TIMEOUT_A. OVFLW owns no upper reception.
   Release each frame late without a second report.
