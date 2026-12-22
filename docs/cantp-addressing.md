@@ -1,0 +1,146 @@
+# CanTp addressing and dynamic CAN IDs
+
+English | [简体中文](cantp-addressing.zh-CN.md) |
+[CanTp](cantp.md) | [Configuration](bsw-configuration.md#cantp) |
+[Coverage](bsw-requirements.md#cantp)
+
+## Address sources
+
+In AUTOSAR CP R26-11 a [generic connection][model] can leave a peer
+unspecified. The addressing format and physical or functional type stay
+fixed. [ECUC_CanTp_00302 and 00303][flags] enable two separate capabilities.
+`DynId` permits frame metadata. `GenericConnections` requires `DynId` and
+permits N-SDU metadata. Select each connection with `Generic` and each
+frame with `CanId32`. Both capabilities default to off.
+
+| Normal Fixed / Mixed 29 | N-SDU address | Data and reverse FC IDs |
+| --- | --- | --- |
+| Specific, static ID | Configured | Fixed, no metadata |
+| Specific, dynamic ID (planned) | Configured | CAN_ID_32 |
+| Generic | From Tx metadata or Rx frame | CAN_ID_32 |
+
+Specific N-SDUs carry no metadata, even with both capabilities on.
+For a specific dynamic ID, encode the configured pair on Tx and match
+both octets on Rx before offering a payload or applying FC.
+The [current check](../config/check_cantp.c) ties dynamic IDs to generic
+connections in these two formats. Keep Normal static. Generic Extended
+and Mixed 11 use a payload prefix without frame metadata.
+
+Apply the [ECUC container rules][params] before building the tables.
+For both 29-bit formats with `DynId`, require Rx N_TA and Tx N_SA.
+With generic support off also require Rx N_SA and Tx N_TA. Extended
+requires N_TA and, for physical traffic, N_SA. Both Mixed formats require
+N_AE. Preserve explicit zero. Resolve specific addresses completely and
+keep generic runtime items authoritative for each transfer.
+
+## Frame mapping
+
+The host adopts the following [29-bit mapping][pf]. Check the PDU format
+(PF) independently of priority, IDE and FDF. A functional route permits
+only SF and has no FC. A physical FC uses the same format and bus type.
+
+| Format | Physical PF | Functional PF | Before PCI |
+| --- | --- | --- | --- |
+| Normal Fixed | 0xDA | 0xDB | — |
+| Mixed 29 | 0xCE | 0xCD | N_AE |
+
+In the CAN ID, bits 15–8 hold N_TA and 7–0 hold N_SA. For Mixed 29 with
+SA 0x12, TA 0x34 and AE 0x56, data uses `0x18CE3412` and FC `0x18CE1234`.
+Both start with 0x56. These IDs exclude the Can_IdType flags.
+Preserve the configured upper ID bits and flags. In the [CanIf Tx mask][mask],
+set bits select the configured ID. Leave variable address bits clear.
+Rx filters may narrow the accepted addresses only where the route fixes them.
+Keep all peers reachable and check remaining fixed bits in CanTp.
+
+On [Rx][rx], match the frame handle, PCI position, role and configured
+address fields before selecting a connection. Snapshot SF/FF addresses
+and pass generic items only at StartOfReception. On [Tx][tx], freeze the
+address at acceptance, including while queued. Match CF against the FF
+and FC against the reversed pair, retaining N_AE. Reject ambiguous routes
+at configuration time. A shared handle never grants another session for
+the same N-SDU.
+
+## Acceptance contract
+
+These are acceptance targets. Reuse the [Com loopback][loop] and
+[controlled peers](../tests/integration/cantp/test_frames.c).
+Run protocol cases on Classical CAN and CAN FD with DET off and on.
+
+- **ADR-01** Accept both switches off, DynId alone and both on. With both
+  on, let specific and generic rows coexist.
+- **ADR-02** Reject generic support without DynId, use of either disabled
+  capability, generic Normal and mismatched data/FC metadata. Require
+  CAN_ID_32 on every configured generic Normal Fixed or Mixed 29 frame.
+- **ADR-03** Omit each required address in turn and reject the configuration.
+  Repeat with explicit zero and accept it.
+- **ADR-04** Accept 255. Reject 256 in static fields and Tx defaults.
+  Reject a runtime SA or TA above 255 before queueing or writing a frame.
+- **ADR-05** Normal Fixed accepts DA physical and DB functional. Reject
+  wrong PF, standard IDs, functional multi-frame routes and functional FC.
+  A functional FF or segmented Tx request reports CANTP_E_INVALID_TATYPE.
+- **ADR-06** Repeat ADR-05 with CE physical and CD functional for Mixed 29.
+  Check reverse PF and vary priority independently.
+- **ADR-07** For both specific dynamic formats, transmit without upper
+  metadata. Verify configured SA/TA on SF, FF and every CF, including
+  the configured AE prefix for Mixed 29.
+- **ADR-08** Accept only the configured pair and any required prefix on
+  specific dynamic Rx. Deliver no N-SDU metadata.
+- **ADR-09** Check both FC directions for specific dynamic sessions.
+  Swap SA/TA, retain AE where present and reject wrong reverse bindings.
+- **ADR-10** Round-trip generic Normal Fixed. Compare two 16-bit items
+  in platform order and the four-byte frame ID separately.
+- **ADR-11** Repeat with Mixed 29. Verify the nonzero fifth byte before
+  PCI on every frame including FC. Only four bytes carry the frame ID.
+- **ADR-12** Vary generic Tx metadata between transfers. Check the SF,
+  FF and CF prefix and the item at StartOfReception. Extended uses TA
+  (TARGET_ADDRESS_16 in platform order) and returns FC to the data source.
+  Mixed 11 uses AE (ADDRESS_EXTENSION_8) on data and FC. Neither frame
+  format uses CAN_ID_32.
+- **ADR-13** Vary each applicable SA, TA or AE alone on CF. Keep SN and N_Cr
+  unchanged. Accept the correct CF or expire on the original deadline.
+- **ADR-14** Repeat on FC. Wrong CTS, WAIT and OVFLW must neither advance
+  nor abort Tx nor extend N_Bs.
+- **ADR-15** During [active Rx][busy] before expiry, inject a valid SF/FF.
+  Without frame metadata, fail the old Rx before a same-address restart.
+  Ignore other addresses and all starts with frame metadata, even on
+  a specific N-SDU. Preserve the original deadline on ignore.
+- **ADR-16** Share a dynamic Normal Fixed Rx handle between specific
+  routes to TA 0x34 from SA 0x12 and 0x56. Accept a software mask fixing
+  TA and leaving SA open. Route each source once and ignore a third.
+  Reject masks excluding either peer, overlapping keys and conflicting
+  PCI positions. For Extended and Mixed, the [FC][fc] handle and prefix
+  must identify one N-SDU. Reject two Mixed 29 Tx rows sharing both FC
+  handle and AE, even with different address pairs.
+- **ADR-17** At configuration time reject missing, short or reordered items on
+  either route. Check types even for equal widths (pair vs CAN_ID_32).
+- **ADR-18** Queue generic Normal Fixed and Mixed 29 in separate runs.
+  Overwrite only the caller's metadata after acceptance. Keep the
+  [payload][payload] frozen through confirmation. Check the original
+  address at promotion. With Tx cancellation enabled, run both cases.
+  Cancel while awaiting FC or let N_Bs expire.
+  Expect one E_NOT_OK confirmation. Change TA on the same route.
+  After the new FF confirmation, ignore CTS with the old reversed pair
+  and accept the new one. Extended cannot distinguish these replies
+  by a change in data TA alone.
+- **ADR-19** Set TX_DL to 8 then 64 (FD only). Normal Fixed / Mixed 29
+  SF limits are 7 / 6 then 62 / 61. With physical multi-frame support,
+  one more byte requires FF. On a 64-byte FD route receive SF_DL 7 / 6
+  with CAN_DL 8. Also start with an eight-byte FF and verify RX_DL 8
+  on subsequent CFs. Check IDE and FDF separately.
+- **ADR-20** Loop both 29-bit formats through Com, PduR, CanTp, LSduR
+  and CanIf on both buses. Check wire IDs, reverse FC, payload, address
+  delivery and one terminal result per accepted transfer.
+
+[model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
+[flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77
+[params]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=104
+[rx]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=28
+[tx]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=32
+[busy]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=41
+[mask]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=32
+[pf]: https://can-isotp.readthedocs.io/en/latest/isotp/addressing.html
+[fc]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=39
+[payload]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=52
+[loop]: ../tests/integration/cantp/stack/test_stack.c
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->

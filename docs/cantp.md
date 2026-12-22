@@ -1,6 +1,7 @@
 # CanTp segmentation and flow control
 
 English | [简体中文](cantp.zh-CN.md) |
+[Addressing](cantp-addressing.md) |
 [Configuration](bsw-configuration.md#cantp) |
 [Coverage](bsw-requirements.md#cantp)
 

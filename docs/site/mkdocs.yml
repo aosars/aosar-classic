@@ -61,6 +61,7 @@ plugins:
             I-PDU callouts: I-PDU Callout
             Routed pulls: 跨模块取数
             Buffered TP: TP 分段收发
+            CanTp addressing: CanTp 寻址
             CanTp pending Tx: CanTp 待发送队列
             CanTp security events: CanTp 安全事件
             Network management: 网络管理
@@ -98,6 +99,7 @@ nav:
       - Routed pulls: docs/com-trigger-transmit.md
       - Buffered TP: docs/com-tp.md
       - CanTp: docs/cantp.md
+      - CanTp addressing: docs/cantp-addressing.md
       - CanTp pending Tx: docs/cantp-pending-tx.md
       - CanTp security events: docs/cantp-security-events.md
       - CanSM: docs/cansm.md

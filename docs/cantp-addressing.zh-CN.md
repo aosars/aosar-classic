@@ -1,0 +1,112 @@
+# CanTp 寻址与动态 CAN ID
+
+[English](cantp-addressing.md) | 简体中文 |
+[CanTp](cantp.zh-CN.md) | [配置](bsw-configuration.zh-CN.md#cantp) |
+[需求覆盖](bsw-requirements.zh-CN.md#cantp)
+
+## 地址来源
+
+AUTOSAR CP R26-11 的[通用连接][model]可不指定通信端点，寻址格式和物理或功能寻址类型保持固定。
+[ECUC_CanTp_00302、00303][flags] 分别定义两项能力。
+`DynId` 允许帧携带元数据。`GenericConnections` 依赖 `DynId`，允许 N-SDU 携带元数据。
+两项能力默认关闭。每条连接用 `Generic` 选择地址来源，每帧用 `CanId32` 选择是否传递 ID。
+
+| Normal Fixed / Mixed 29 | N-SDU 地址 | 数据帧和反向 FC 的 ID |
+| --- | --- | --- |
+| 固定连接、静态 ID | 配置给出 | 固定，无元数据 |
+| 固定连接、动态 ID（待实现） | 配置给出 | CAN_ID_32 |
+| 通用连接 | 发送取元数据，接收取帧 | CAN_ID_32 |
+
+即使两项能力都开启，固定连接的 N-SDU 仍不带元数据。
+固定连接用动态 ID 时，发送编码配置地址对，接收在上交载荷或处理 FC 前核对两个地址字节。
+[现有校验](../config/check_cantp.c)在这两种格式下将动态 ID 绑定到通用连接。
+Normal 保持静态。通用 Extended 和 Mixed 11 使用载荷前缀，帧不带元数据。
+
+生成配置表前按 [ECUC 容器规则][params]检查地址。
+两种 29 位格式开启 `DynId` 时，接收必配 N_TA，发送必配 N_SA。
+关闭通用连接支持时，接收还需 N_SA，发送还需 N_TA。
+Extended 必配 N_TA，物理寻址还需 N_SA。两种 Mixed 均需 N_AE。
+保留显式零值。固定连接须能确定完整地址，通用连接的动态项以本次传输值为准。
+
+## 帧映射
+
+主机采用下列 [29 位映射][pf]。PDU 格式（PF）与优先级、IDE、FDF 分开校验。
+功能寻址仅允许 SF，不配置 FC。物理寻址的 FC 与数据帧使用相同寻址格式和总线类型。
+
+| 格式 | 物理 PF | 功能 PF | PCI 前 |
+| --- | --- | --- | --- |
+| Normal Fixed | 0xDA | 0xDB | — |
+| Mixed 29 | 0xCE | 0xCD | N_AE |
+
+CAN ID 的位 15～8 为 N_TA，位 7～0 为 N_SA。
+Mixed 29 取 SA 0x12、TA 0x34、AE 0x56 时，数据帧用 `0x18CE3412`，
+FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志。
+保留配置的 ID 高位和标志。[CanIf 发送掩码][mask]置位处取配置 ID，可变地址位清零。
+接收过滤器仅可对路由已固定的地址位收窄匹配范围。
+确保所有配置对端均可到达，剩余固定位由 CanTp 核对。
+
+[接收][rx]按帧句柄、PCI 位置、帧用途和固定地址字段选定连接。
+保存 SF/FF 地址，仅在 StartOfReception 传递通用地址项。
+[发送][tx]在受理时冻结地址，排队期间仍保留。CF 核对首帧地址，FC 核对反向地址，N_AE 保持不变。
+配置时拒绝有歧义的路由。即使共享句柄，同一 N-SDU 也不能并行建立多个会话。
+
+## 验收契约
+
+以下为验收目标。复用 [Com 回环][loop]和[可控替身](../tests/integration/cantp/test_frames.c)。
+协议用例覆盖经典 CAN、CAN FD 和 DET 开关两侧。
+
+- **ADR-01** 接受全关、仅开 DynId 和全开。全开时允许固定连接与通用连接共存。
+- **ADR-02** 拒绝未开 DynId 就启用通用连接、使用未启用的能力、通用 Normal 及数据帧与 FC
+  元数据配置不一致。通用 Normal Fixed、Mixed 29 的数据帧和 FC 均需 CAN_ID_32。
+- **ADR-03** 逐项省略必配地址，配置应被拒绝。改为显式零值后应通过。
+- **ADR-04** 接受 255，拒绝静态字段及发送默认值中的 256。
+  运行时 SA 或 TA 超过 255 时，在入队或发帧前拒绝。
+- **ADR-05** Normal Fixed 接受物理 DA 和功能 DB。拒绝错误 PF、标准帧 ID、
+  功能寻址多帧路由及功能寻址 FC。功能寻址收到 FF 或请求分段发送时上报 CANTP_E_INVALID_TATYPE。
+- **ADR-06** Mixed 29 按物理 CE、功能 CD 重复 ADR-05。核对反向 PF，独立改变优先级。
+- **ADR-07** 两种动态 ID 固定连接均不带上层元数据发送。核对 SF、FF 和每个 CF 的配置源、目标地址，
+  Mixed 29 还须核对配置的 AE 前缀。
+- **ADR-08** 动态 ID 固定连接仅接收地址对和所需前缀匹配的帧。上交 N-SDU 时不带元数据。
+- **ADR-09** 核对动态 ID 固定连接双向 FC。交换 SA、TA，有 AE 时保留它，拒绝不一致的反向绑定。
+- **ADR-10** 通用 Normal Fixed 回环分别核对平台字节序的两个 16 位地址项和四字节帧 ID。
+- **ADR-11** 通用 Mixed 29 重复回环。非零第五字节应出现在包括 FC 在内的每帧 PCI 前。
+  帧 ID 仍只用四字节。
+- **ADR-12** 在两次通用连接传输间改变发送元数据，核对 SF、FF、CF 前缀及 StartOfReception
+  收到的地址项。Extended 使用 TA（平台字节序的 TARGET_ADDRESS_16），FC 返回数据源。
+  Mixed 11 数据帧和 FC 均用 AE（ADDRESS_EXTENSION_8）。两种帧格式均不使用 CAN_ID_32。
+- **ADR-13** 逐次只改 CF 适用的 SA、TA 或 AE 之一。序号和 N_Cr 不变，后续正确 CF 可接收，
+  否则按原期限超时。
+- **ADR-14** 对 FC 重复错址检查。错址 CTS、WAIT、OVFLW 均不得推进或终止发送，也不得延长 N_Bs。
+- **ADR-15** [接收中][busy]且尚未超时时注入合法 SF/FF。无帧元数据且同地址时，
+  先失败结束旧接收再重启。忽略其他地址及所有带帧元数据的新起始帧，保持原期限，固定连接也适用。
+- **ADR-16** 两条 Normal Fixed 固定连接共享动态接收句柄，TA 均为 0x34，SA 为 0x12 和 0x56。
+  接受固定 TA、开放 SA 的软件过滤掩码。两个源各命中一条路由，忽略第三个源。
+  拒绝排除任一对端的掩码、重叠匹配条件和冲突的 PCI 位置。
+  Extended 和 Mixed 的 [FC][fc] 句柄和前缀须唯一确定 N-SDU。两条 Mixed 29 发送路由的
+  FC 句柄和 AE 均相同时，即使地址对不同也要拒绝。
+- **ADR-17** 配置时拒绝任一段路由的元数据项缺失、截短、类型或顺序错误。
+  区分四字节地址对和 CAN_ID_32。
+- **ADR-18** 分别将通用 Normal Fixed 和 Mixed 29 请求入队。受理后只覆写调用方的元数据，
+  [载荷][payload]冻结至确认。出队时核对原地址。启用发送取消，分别验证等待 FC 时取消和 N_Bs 到期，
+  应收到一次 E_NOT_OK 确认。再经同一路由更换 TA。新 FF 确认后忽略旧反向地址对的 CTS，
+  接受新地址对的 CTS。Extended 仅改变数据帧 TA 时无法区分这两种回复。
+- **ADR-19** TX_DL 依次取 8 和 64（仅 FD）。Normal Fixed / Mixed 29 的 SF 上限分别为
+  7 / 6 和 62 / 61。支持物理多帧时再加一字节应发 FF。另在 64 字节 FD 路由接收
+  CAN_DL 为 8、SF_DL 为 7 / 6 的单帧。再以 8 字节 FF 起始，核对后续 CF 按 RX_DL 8
+  处理。分别检查 IDE 和 FDF。
+- **ADR-20** 两种 29 位格式在两种总线上经 Com、PduR、CanTp、LSduR、CanIf 回环。
+  核对线上 ID、反向 FC、载荷、地址交付和每次受理后唯一的结束结果。
+
+[model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
+[flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77
+[params]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=104
+[rx]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=28
+[tx]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=32
+[busy]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=41
+[mask]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=32
+[pf]: https://can-isotp.readthedocs.io/en/latest/isotp/addressing.html
+[fc]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=39
+[payload]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=52
+[loop]: ../tests/integration/cantp/stack/test_stack.c
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
