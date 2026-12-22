@@ -100,7 +100,11 @@ const PduIdType Com_IpduGroupMembers[COM_IPDU_GROUP_REF_COUNT] = {
     STREAM, REPEAT, MARKED, DISABLED, CYCLE, MARKED
 };
 static const Com_MetaDataValueType initial = { { 7u, 0u, 8u, 0u, 9u } };
-static const Com_MetaDataConfigType address = { 0u, &initial };
+static const Com_MetaDataConfigType address = {
+    0u,
+    &initial,
+    { COM_SOURCE_ADDRESS_16, COM_TARGET_ADDRESS_16, COM_ADDRESS_EXTENSION_8 }
+};
 static const Com_TxModeConfigType silent = { .Mode = COM_NONE };
 const Com_TxIPduConfigType Com_TxIPdus[COM_TX_IPDU_COUNT] = {
     { .Layout = { 520u, 0u, 2u, COM_TP },
@@ -423,21 +427,29 @@ static void test_default_address(void)
 {
     Com_TxIPduConfigType ipdu = Com_TxIPdus[STREAM];
     Com_MetaDataValueType value = { { 255u, 0u, 255u, 0u, 255u } };
-    Com_MetaDataConfigType item = { 0u, &value };
+    Com_MetaDataConfigType item = address;
+    item.DefaultValue = &value;
     ipdu.MetaData = &item;
     TEST_ASSERT_TRUE(valid_tp_default(&ipdu));
     value.Bytes[0] = 0u;
     value.Bytes[1] = 1u;
     TEST_ASSERT_FALSE(valid_tp_default(&ipdu));
+    item.Items[0] = COM_TARGET_ADDRESS_16;
+    item.Items[1] = COM_NO_ITEM;
+    item.Items[2] = COM_NO_ITEM;
     ipdu.TpAddressLength = 2u;
     TEST_ASSERT_FALSE(valid_tp_default(&ipdu));
+    item.Items[0] = COM_ADDRESS_EXTENSION_8;
     ipdu.TpAddressLength = 1u;
     TEST_ASSERT_TRUE(valid_tp_default(&ipdu));
     value.Bytes[1] = 0u;
     value.Bytes[2] = 0u;
     value.Bytes[3] = 1u;
+    item = address;
+    item.DefaultValue = &value;
     ipdu.TpAddressLength = 5u;
     TEST_ASSERT_FALSE(valid_tp_default(&ipdu));
+    item.Items[2] = COM_NO_ITEM;
     ipdu.TpAddressLength = 4u;
     TEST_ASSERT_FALSE(valid_tp_default(&ipdu));
     value.Bytes[3] = 0u;
@@ -450,12 +462,57 @@ static void test_default_address(void)
     TEST_ASSERT_TRUE(valid_tp_default(&ipdu));
 }
 
+/* ADR-17. This ECU has TP only on Tx. The NORMAL receive path
+ * still shares its item representation with the TP sender. Validate
+ * each candidate with a fresh layout pass, before slot assignment. */
+static void test_frame_items(void)
+{
+    Com_RxIPduConfigType input = Com_RxIPdus[0];
+    Com_MetaDataConfigType item = address;
+    input.MetaData = &item;
+    item.Items[2] = COM_NO_ITEM;
+    Com_RxLayoutStateType state = { 0 };
+    TEST_ASSERT_FALSE(Com_ValidateRxIPdu(&input, 1u, &state));
+    item.Items[0] = COM_CAN_ID_32;
+    state = (Com_RxLayoutStateType){ 0 };
+    TEST_ASSERT_FALSE(Com_ValidateRxIPdu(&input, 1u, &state));
+    item.Items[1] = COM_NO_ITEM;
+    state = (Com_RxLayoutStateType){ 0 };
+    TEST_ASSERT_TRUE(Com_ValidateRxIPdu(&input, 1u, &state));
+
+    /* Reuse the cycle signal in a frame layout to exercise Tx as well. */
+    Com_TxIPduConfigType output = Com_TxIPdus[CYCLE];
+    output.Layout.Type = COM_NORMAL;
+    output.TpSlot = 0u;
+    output.MetaData = &item;
+    boolean assigned[COM_TX_SIGNAL_COUNT] = { [0] = FALSE };
+    TEST_ASSERT_TRUE(Com_ValidateTxIPdu(&output, assigned));
+    (void)memset(assigned, 0, sizeof(assigned));
+    item.Items[0] = COM_SOURCE_ADDRESS_16;
+    item.Items[1] = COM_TARGET_ADDRESS_16;
+    TEST_ASSERT_FALSE(Com_ValidateTxIPdu(&output, assigned));
+}
+
 static void test_address_layout(void)
 {
     TEST_ASSERT_TRUE(valid_layout(0u, NULL_PTR));
-    TEST_ASSERT_TRUE(valid_layout(1u, &address));
-    TEST_ASSERT_TRUE(valid_layout(2u, &address));
-    TEST_ASSERT_TRUE(valid_layout(4u, &address));
+    /* ADR-17. Check the unused suffix as well as equal-width items. */
+    Com_MetaDataConfigType item = address;
+    TEST_ASSERT_FALSE(valid_layout(4u, &item));
+    item.Items[2] = COM_NO_ITEM;
+    TEST_ASSERT_TRUE(valid_layout(4u, &item));
+    TEST_ASSERT_FALSE(valid_layout(5u, &item));
+    item.Items[0] = COM_TARGET_ADDRESS_16;
+    item.Items[1] = COM_SOURCE_ADDRESS_16;
+    TEST_ASSERT_FALSE(valid_layout(4u, &item));
+    item.Items[1] = COM_NO_ITEM;
+    TEST_ASSERT_TRUE(valid_layout(2u, &item));
+    item.Items[0] = COM_ADDRESS_EXTENSION_8;
+    TEST_ASSERT_TRUE(valid_layout(1u, &item));
+    item.Items[0] = COM_CAN_ID_32;
+    TEST_ASSERT_FALSE(valid_layout(4u, &item));
+    item.Items[0] = COM_NO_ITEM;
+    TEST_ASSERT_FALSE(valid_layout(4u, &item));
     TEST_ASSERT_TRUE(valid_layout(5u, &address));
     TEST_ASSERT_FALSE(valid_layout(0u, &address));
     TEST_ASSERT_FALSE(valid_layout(3u, &address));
@@ -942,6 +999,7 @@ int main(int argc, char **argv)
 #if (PDUR_DEV_ERROR_DETECT) == STD_OFF
     RUN_TEST(test_missing_address);
 #endif /* (PDUR_DEV_ERROR_DETECT) == STD_OFF */
+    RUN_TEST(test_frame_items);
     RUN_TEST(test_address_layout);
     RUN_TEST(test_default_address);
     RUN_TEST(test_frozen);

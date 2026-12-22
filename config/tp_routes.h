@@ -99,6 +99,9 @@ static inline boolean valid_tp_rx(const Aosar_TpBindingType *peers)
         const Com_RxIPduConfigType *ipdu = &Com_RxIPdus[id];
 #if COM_HAS_RX_METADATA
         const uint8 width = ipdu->TpAddressLength;
+        if (!Com_ValidateTpAddress(TRUE, ipdu->MetaData, width)) {
+            return FALSE;
+        }
 #else
         const uint8 width = 0u;
 #endif /* COM_HAS_RX_METADATA */
@@ -137,7 +140,7 @@ static inline boolean valid_tp_default(const Com_TxIPduConfigType *ipdu)
         return width == 0u;
     }
     if ((item->DefaultValue == NULL_PTR) ||
-        !Com_ValidateTpAddress(TRUE, width)) {
+        !Com_ValidateTpAddress(TRUE, item, width)) {
         return FALSE;
     }
     /* Mixed 11 has only N_AE. Extended carries just the target.

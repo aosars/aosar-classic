@@ -42,6 +42,11 @@ add_frame_stack(tp_stack stack_headers 5u 5u
     "${CMAKE_CURRENT_SOURCE_DIR}/stack"
 )
 aosar_add_comm(stack_com Com stack_headers)
+# Count PduR terminal calls before forwarding to the real Com instance.
+target_compile_definitions(tp_stack PRIVATE
+    Com_TpRxIndication=stack_record_rx_indication
+    Com_TpTxConfirmation=stack_record_tx_confirmation
+)
 
 # Keep the test binaries in the directory collected by host-coverage.
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/tests")

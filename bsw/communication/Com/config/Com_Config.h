@@ -61,8 +61,11 @@ _Static_assert((COM_TX_METADATA_COUNT) == 0, "Inconsistent Tx metadata count");
 #error "Negative Tx metadata count"
 #endif /* (COM_TX_METADATA_COUNT) > 0 */
 
-#if (((COM_RX_TP_COUNT) > 0) && COM_HAS_RX_METADATA) || \
-    (((COM_TX_TP_COUNT) > 0) && COM_HAS_TX_METADATA)
+/* The item layout is shared even when only one direction carries TP. */
+#define COM_HAS_TP_METADATA \
+    ((((COM_RX_TP_COUNT) > 0) && COM_HAS_RX_METADATA) || \
+     (((COM_TX_TP_COUNT) > 0) && COM_HAS_TX_METADATA))
+#if COM_HAS_TP_METADATA
 /**
  * @brief Owned storage for one frame ID or SDU address, up to Mixed 29.
  * Only the configured prefix is exchanged with callers.
@@ -73,22 +76,17 @@ typedef struct
     uint8 Bytes[5]; /**< Items in ECU order, no padding between items. */
 } Com_MetaDataValueType;
 
-/**
- * @brief Check the total SDU address width for the supported CanTp layouts.
- * @param[in] addressed TRUE for a TP I-PDU with a metadata binding.
- * @param[in] lengthBytes Configured address size, zero for NORMAL.
- * @retval TRUE Absent or one complete address tuple.
- * @retval FALSE Missing, unexpected or unsupported address width.
- * @see ECUC_EcuC_00075, ECUC_EcuC_00076, SWS_CanTp_00331, SWS_CanTp_00334
+/** @brief Ordered EcuC items for ECUs with TP address metadata.
+ * @see ECUC_EcuC_00075, ECUC_EcuC_00076
  */
-static inline boolean Com_ValidateTpAddress(boolean addressed,
-                                            uint8 lengthBytes)
+typedef enum
 {
-    /* Mixed 11, Extended, Normal Fixed and Mixed 29 respectively. */
-    const boolean supported = (lengthBytes == 1u) || (lengthBytes == 2u) ||
-                              (lengthBytes == 4u) || (lengthBytes == 5u);
-    return addressed ? supported : (lengthBytes == 0u);
-}
+    COM_NO_ITEM,             /**< Unused trailing position. */
+    COM_SOURCE_ADDRESS_16,   /**< N_SA in platform byte order. */
+    COM_TARGET_ADDRESS_16,   /**< N_TA in platform byte order. */
+    COM_ADDRESS_EXTENSION_8, /**< N_AE before the PCI. */
+    COM_CAN_ID_32            /**< Frame identifier, never an N-SDU address. */
+} Com_MetaDataItemType;
 #else
 /**
  * @brief Keep the four-byte default and slot layout on frame-only ECUs.
@@ -101,15 +99,55 @@ typedef struct
 
 /** @brief Share the frame type when neither direction needs TP addresses. */
 typedef Com_CanId32Type Com_MetaDataValueType;
-#endif /* TP with metadata */
+#endif /* COM_HAS_TP_METADATA */
 
 /** @brief Bind a metadata-bearing I-PDU to its mandatory default item. */
 typedef struct
 {
     uint16 Slot; /**< Dense index in local handle order, per direction. */
     const Com_MetaDataValueType *DefaultValue; /**< Static ECU default. */
+#if COM_HAS_TP_METADATA
+    Com_MetaDataItemType Items[3]; /**< Ordered items, then COM_NO_ITEM. */
+#endif                             /* COM_HAS_TP_METADATA */
 } Com_MetaDataConfigType;
+
+#if COM_HAS_TP_METADATA
+/**
+ * @brief Match the complete host item sequence, including unused positions.
+ * @param[in] transport TRUE for a TP I-PDU, FALSE for a frame I-PDU.
+ * @param[in] item ECU binding borrowed for this check, null if unaddressed.
+ * @param[in] lengthBytes N-SDU address bytes, zero on frame routes.
+ * @retval TRUE The binding matches the configured route and byte count.
+ * @retval FALSE Missing, extra, reordered or incompatible items.
+ * @see ECUC_EcuC_00075, ECUC_EcuC_00076, constr_5059, TPS_ECUC_06086
+ * @see SWS_CanTp_00331, SWS_CanTp_00334
+ */
+static inline boolean Com_ValidateTpAddress(boolean transport,
+                                            const Com_MetaDataConfigType *item,
+                                            uint8 lengthBytes)
+{
+    if (item == NULL_PTR) {
+        return lengthBytes == 0u;
+    }
+    const Com_MetaDataItemType *items = item->Items;
+    if (transport && ((lengthBytes == 4u) || (lengthBytes == 5u))) {
+        const Com_MetaDataItemType last =
+            (lengthBytes == 5u) ? COM_ADDRESS_EXTENSION_8 : COM_NO_ITEM;
+        return (items[0] == COM_SOURCE_ADDRESS_16) &&
+               (items[1] == COM_TARGET_ADDRESS_16) && (items[2] == last);
+    }
+    if ((items[1] != COM_NO_ITEM) || (items[2] != COM_NO_ITEM)) {
+        return FALSE;
+    }
+    if (!transport) {
+        return (lengthBytes == 0u) && (items[0] == COM_CAN_ID_32);
+    }
+    return ((lengthBytes == 1u) && (items[0] == COM_ADDRESS_EXTENSION_8)) ||
+           ((lengthBytes == 2u) && (items[0] == COM_TARGET_ADDRESS_16));
+}
+#endif /* COM_HAS_TP_METADATA */
 #elif (COM_META_DATA_SUPPORT) == STD_OFF
+#define COM_HAS_TP_METADATA 0
 #define COM_HAS_RX_METADATA 0
 #define COM_HAS_TX_METADATA 0
 _Static_assert((COM_META_DATA_SUPPORT) == STD_OFF,

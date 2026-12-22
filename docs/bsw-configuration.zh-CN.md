@@ -416,8 +416,11 @@ N-SDU（[00094][fc]）。标准或扩展 ID 与经典 CAN 或 FD 分开选择。
 Normal Fixed 和 Mixed 29 要求使用扩展 ID。
 
 通用连接按 [ECUC 项][items]和[配置顺序][order]计算 `TpAddressLength`。
-逐跳匹配类型、顺序和宽度。当前检查器核对总宽度和有无元数据。
-主机按下表固定项顺序，多字节项采用[平台字节序][info]。固定连接的 N-SDU 不带元数据。
+逐跳匹配类型、顺序和宽度。启用 TP 地址的 ECU 须按下表填写
+`Com_MetaDataConfigType.Items` 并重新编译配置表。尾部空位填 `COM_NO_ITEM`。
+NORMAL 帧 ID 单独使用 `COM_CAN_ID_32`。项宽由类型确定，长项在前。
+等宽地址按主机约定先源后目标，项内采用[平台字节序][info]。
+固定连接的 N-SDU 不带元数据。PduR 和 LSduR 分别原样转发对应布局。
 
 | 格式 | N-SDU 元数据项 | 字节 | PCI 前 |
 | --- | --- | ---: | --- |

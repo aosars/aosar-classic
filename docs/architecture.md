@@ -88,7 +88,8 @@ CanTp and CanIf. CanTp handles SF, FF, CF and FC in both directions.
 During normal operation, PduR reports one terminal result
 per accepted SDU to Com. [CanTp addressing](cantp-addressing.md)
 uses configured octets for specific dynamic IDs and N-SDU items for
-generic connections. CAN_ID_32 stays on the CanTp–LSduR–CanIf path.
+generic connections. Com checks the configured item sequence against
+the N-SDU layout. CAN_ID_32 stays on the CanTp–LSduR–CanIf path.
 The optional [CanTp queue](cantp-pending-tx.md) keeps length and address
 per pending Tx N-SDU. Com owns the frozen payload even while queued.
 CanTp can report [security events](cantp-security-events.md) directly

@@ -514,9 +514,12 @@ Normal Fixed and Mixed 29 require extended IDs.
 
 For generic connections, size `TpAddressLength` from the [ECUC items][items]
 in the configured [order][order]. Match item types, order and widths at
-each hop. The checker compares total width and presence. The host fixes
-the item order below and uses [platform byte order][info]. Specific
-N-SDUs use no metadata.
+each hop. In ECUs with TP address support, rebuild metadata bindings with
+`Com_MetaDataConfigType.Items` in the order below. Fill trailing positions
+with `COM_NO_ITEM`. Use `COM_CAN_ID_32` alone for a NORMAL frame ID.
+Longer items precede shorter ones. The host orders equal-width addresses
+source first. Use [platform byte order][info] within each item. Specific N-SDUs
+use no metadata. PduR and LSduR forward the respective layouts unchanged.
 
 | Format | N-SDU items | Bytes | Before PCI |
 | --- | --- | ---: | --- |

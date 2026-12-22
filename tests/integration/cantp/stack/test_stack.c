@@ -9,6 +9,8 @@
 #include "Aosar_HostCan.h"
 #include "Can.h"
 #include "CanIf.h"
+#include "CanIf_Cfg.h"
+#include "CanIf_RxConfig.h"
 #include "CanSM_CanIf.h"
 #include "CanTp.h"
 #include "CanTp_Config.h"
@@ -27,6 +29,7 @@
 #include "check_cantp.h"
 #include "host_det.h"
 #include "host_schm.h"
+#include "tp_frames.h"
 #include "unity.h"
 
 #include <string.h>
@@ -35,17 +38,41 @@
  * synchronously, so the fixture needs no lock. */
 static struct
 {
-    uint32 deliveries;  /**< Rx hooks before deferred publication. */
-    uint32 previews;    /**< Mixed 29 entry and submission calls. */
-    uint32 rx_timeouts; /**< Deferred tail deadline notifications. */
-    uint32 tx_timeouts; /**< Mixed 29 cancellation notifications. */
-    boolean veto;       /**< Reject Mixed 29 while set. */
+    uint32 indications;   /**< PduR terminal calls, including failed Rx. */
+    uint32 confirmations; /**< PduR terminal calls, including failed Tx. */
+    PduIdType rx_id; /**< Last Com destination when indications is nonzero. */
+    PduIdType tx_id; /**< Last Com source when confirmations is nonzero. */
+    Std_ReturnType rx_result; /**< Last indicated Rx status. */
+    Std_ReturnType tx_result; /**< Last confirmed Tx status. */
+    uint32 deliveries;        /**< Rx hooks before deferred publication. */
+    uint32 previews;          /**< Mixed 29 entry and submission calls. */
+    uint32 rx_timeouts;       /**< Deferred tail deadline notifications. */
+    uint32 tx_timeouts;       /**< Mixed 29 cancellation notifications. */
+    boolean veto;             /**< Reject Mixed 29 while set. */
 #if (CANTP_CHANGE_PARAMETER_API) == STD_ON
     Std_ReturnType gap_result;   /**< STmin write during FD restart. */
     Std_ReturnType other_result; /**< BS write on the idle Classic row. */
 #endif                           /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
     Can_IdType restart_id;       /**< Fixed route for the timeout hook's SF. */
 } app;
+
+/* Count at the actual PduR/Com boundary. Com silently ignores a
+ * duplicate confirmation for an already released transfer. */
+void stack_record_rx_indication(PduIdType id, Std_ReturnType result)
+{
+    ++app.indications;
+    app.rx_id = id;
+    app.rx_result = result;
+    Com_TpRxIndication(id, result);
+}
+
+void stack_record_tx_confirmation(PduIdType id, Std_ReturnType result)
+{
+    ++app.confirmations;
+    app.tx_id = id;
+    app.tx_result = result;
+    Com_TpTxConfirmation(id, result);
+}
 
 /* The fixture controls controller mode directly. */
 void CanSM_ControllerModeIndication(uint8 ControllerId,
@@ -1264,7 +1291,7 @@ static void specific_transfer(boolean fd, boolean mixed, Can_IdType data_id,
 }
 
 /* The alternate ECU binds these two connections at link time,
- * alongside the unchanged generic rows. No runtime rebinding. */
+ * alongside the complementary generic rows. No runtime rebinding. */
 static void test_specific_classic_mixed(void)
 {
     specific_transfer(FALSE, TRUE, 0x94CE3412u, 0x94CE1234u);
@@ -1352,17 +1379,199 @@ static void test_specific_classic_expiry(void)
     specific_deadlines(FALSE);
 }
 
+/* ADR-16. Both sources use the same frame and target. Check the
+ * narrowed filter against both routes, then pass the frames through
+ * the installed broader filter so CanTp must reject the third peer.
+ * @see SWS_CanTp_00328, SWS_CANIF_00847 */
+static void shared_sources(boolean fd)
+{
+    /* Rebind only the transport while stopped. Static tables are
+     * borrowed through teardown. No outgoing SDU needs this FC slot. */
+    static CanTp_ConfigType cfg;
+    static CanTp_RxNSduType inputs[2];
+    CanTp_Shutdown();
+    cfg = CanTp_Config;
+    cfg.ChannelCount = 1u;
+    cfg.Tx = (CanTp_TxTableType){ 0 };
+    cfg.Rx = (CanTp_RxTableType)CANTP_TABLE(inputs);
+    for (uint16 i = 0u; i < 2u; ++i) {
+        inputs[i] = CanTp_Config.Rx.Items[i];
+        CanTp_ConnectionType *link = &inputs[i].Link;
+        link->DataFrame = 3u;
+        link->FcSlot = 4u;
+        link->Padding = FALSE;
+        link->Format = CANTP_NORMALFIXED;
+        link->NSa = (CanTp_AddressType){ (i == 0u) ? 0x12u : 0x56u, TRUE };
+        link->NTa = (CanTp_AddressType){ 0x34u, TRUE };
+        link->NAe = (CanTp_AddressType){ 0 };
+    }
+    Aosar_TpBindingType peers[2];
+    TEST_ASSERT_TRUE(Aosar_CheckCanTp(&cfg, peers, 2u, NULL_PTR, 0u));
+    CanIf_RxPduConfigType filters[CANIF_RX_PDU_COUNT];
+    (void)memcpy(filters, CanIf_RxPdus, sizeof(filters));
+    const Can_IdType base = fd ? 0xD8DA3400u : 0x98DA3400u;
+    /* Resolve the CanIf row independently of the Com handle. */
+    uint32 filter = 0u;
+    while ((filter < (CANIF_RX_PDU_COUNT)) && (filters[filter].LSduRId != 5u)) {
+        ++filter;
+    }
+    TEST_ASSERT_TRUE(filter < (CANIF_RX_PDU_COUNT));
+    filters[filter].CanId = base;
+    filters[filter].MaskOrUpper = 0xDFFFFF00u;
+    TEST_ASSERT_TRUE(valid_tp_input(&cfg, 3u, filters, filter));
+    filters[filter].MaskOrUpper = 0xDFFFFFFFu;
+    filters[filter].CanId = base | 0x12u;
+    TEST_ASSERT_FALSE(valid_tp_input(&cfg, 3u, filters, filter));
+    filters[filter].CanId = base | 0x56u;
+    TEST_ASSERT_FALSE(valid_tp_input(&cfg, 3u, filters, filter));
+    CanTp_Init(&cfg);
+    uint8 sf[2] = { 1u, 0xA1u };
+    receive(base | 0x12u, sf, sizeof(sf));
+    TEST_ASSERT_EQUAL_UINT32(1u, app.indications);
+    TEST_ASSERT_EQUAL_UINT16(CLASSIC, app.rx_id);
+    sf[1] = 0xB2u;
+    receive(base | 0x56u, sf, sizeof(sf));
+    TEST_ASSERT_EQUAL_UINT32(2u, app.indications);
+    TEST_ASSERT_EQUAL_UINT16(FD, app.rx_id);
+    sf[1] = 0xC3u;
+    receive(base | 0x78u, sf, sizeof(sf));
+    TEST_ASSERT_EQUAL_UINT32(2u, app.indications);
+    TEST_ASSERT_EQUAL_UINT32(2u, app.deliveries);
+    uint8 out = 0u;
+    uint32 size = sizeof(out);
+    TEST_ASSERT_EQUAL(E_OK, Com_ReceiveDynSignal(RX_CLASSIC, &out, &size));
+    TEST_ASSERT_EQUAL_UINT32(1u, size);
+    TEST_ASSERT_EQUAL_HEX8(0xA1u, out);
+    size = sizeof(out);
+    TEST_ASSERT_EQUAL(E_OK, Com_ReceiveDynSignal(RX_FD, &out, &size));
+    TEST_ASSERT_EQUAL_UINT32(1u, size);
+    TEST_ASSERT_EQUAL_HEX8(0xB2u, out);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+    idle();
+}
+
+/* ADR-20. Send one FF and one CF through every layer. The Normal
+ * Fixed image has a seven-byte prefix, Mixed 29 has eight. Check
+ * the final result on each side of the last frame echo separately.
+ * @see SWS_CanTp_00331, SWS_CanTp_00332, SWS_CanTp_00335 */
+static void generic_transfer(boolean mixed, boolean fd)
+{
+    const PduIdType id = mixed ? MIXED : NORMAL_FIXED;
+    const Com_SignalIdType tx = mixed ? TX_TAIL : TX_SHORT;
+    const Com_SignalIdType rx = mixed ? RX_TAIL : RX_SHORT;
+    const Can_IdType base =
+        (mixed ? 0x98CE0000u : 0x98DA0000u) | (fd ? AOSAR_CAN_FD_FLAG : 0u);
+    const uint32 offset = mixed ? 1u : 0u;
+    /* On FD choose the first segmented size (62 or 63 total).
+     * On Classic the shortest nonempty tail already needs a CF. */
+    const uint32 tail_bytes = fd ? (mixed ? 54u : 56u) : 1u;
+    const uint8 tag = 0x73u;
+    TEST_ASSERT_EQUAL(E_OK, Com_SendSignal(mixed ? TX_FLAG : TX_TAG, &tag));
+    uint8 data[56];
+    for (uint32 i = 0u; i < tail_bytes; ++i) {
+        data[i] = (uint8)(0xA0u + i);
+    }
+    TEST_ASSERT_EQUAL(
+        E_OK, Com_SendDynSignalWithMetaData(tx, data, tail_bytes, address));
+    trigger(id);
+    Aosar_HostCanFrameType frame;
+    take(&frame, base | 0x3412u, fd ? 64u : 8u);
+    TEST_ASSERT_EQUAL_HEX8(0x10u, frame.Data[offset]);
+    TEST_ASSERT_EQUAL_UINT8(tail_bytes + 7u + offset, frame.Data[offset + 1u]);
+    if (mixed) {
+        TEST_ASSERT_EQUAL_HEX8(0x56u, frame.Data[0]);
+    }
+    TEST_ASSERT_EQUAL_HEX8(tag, frame.Data[offset + 2u]);
+    echo(&frame);
+    take(&frame, base | 0x1234u, mixed ? 4u : 3u);
+    const uint8 grant[4] = { 0x56u, 0x30u, 2u, 1u };
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(&grant[1u - offset], frame.Data, frame.Length);
+    echo(&frame);
+    TEST_ASSERT_EQUAL_UINT32(0u, app.confirmations);
+    take(&frame, base | 0x3412u, fd ? (mixed ? 3u : 2u) : (mixed ? 6u : 3u));
+    if (mixed) {
+        TEST_ASSERT_EQUAL_HEX8(0x56u, frame.Data[0]);
+    }
+    TEST_ASSERT_EQUAL_HEX8(0x21u, frame.Data[offset]);
+    TEST_ASSERT_EQUAL_UINT32(1u, app.confirmations);
+    TEST_ASSERT_EQUAL_UINT16(id, app.tx_id);
+    TEST_ASSERT_EQUAL(E_OK, app.tx_result);
+    TEST_ASSERT_EQUAL_UINT32(0u, app.indications);
+    echo(&frame);
+    CanTp_MainFunction();
+    Com_MainFunctionRx_Host();
+    Com_MainFunctionTx_Host();
+    idle();
+    TEST_ASSERT_EQUAL_UINT32(1u, app.deliveries);
+    TEST_ASSERT_EQUAL_UINT32(1u, app.indications);
+    TEST_ASSERT_EQUAL_UINT32(1u, app.confirmations);
+    TEST_ASSERT_EQUAL_UINT16(id, app.rx_id);
+    TEST_ASSERT_EQUAL(E_OK, app.rx_result);
+    uint8 received_tag = 0u;
+    TEST_ASSERT_EQUAL(
+        E_OK, Com_ReceiveSignal(mixed ? RX_FLAG : RX_TAG, &received_tag));
+    TEST_ASSERT_EQUAL_HEX8(tag, received_tag);
+    uint8 out[56];
+    uint8 meta[5] = { [4] = 0xA5u };
+    uint32 size = sizeof(out);
+    TEST_ASSERT_EQUAL(E_OK,
+                      Com_ReceiveDynSignalWithMetaData(rx, out, &size, meta));
+    TEST_ASSERT_EQUAL_UINT32(tail_bytes, size);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(data, out, size);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(address, meta, 4u + offset);
+    if (!mixed) {
+        TEST_ASSERT_EQUAL_HEX8(0xA5u, meta[4]);
+    }
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+}
+
+static void test_generic_fd_normal(void)
+{
+    generic_transfer(FALSE, TRUE);
+}
+
+static void test_generic_classic_normal(void)
+{
+    generic_transfer(FALSE, FALSE);
+}
+
+static void test_generic_fd_mixed(void)
+{
+    generic_transfer(TRUE, TRUE);
+}
+
+static void test_generic_classic_mixed(void)
+{
+    generic_transfer(TRUE, FALSE);
+}
+
+static void test_shared_classic(void)
+{
+    shared_sources(FALSE);
+}
+
+static void test_shared_fd(void)
+{
+    shared_sources(TRUE);
+}
+
 /* Select the cases independently of the ECU values under test. */
 static void run_stack(boolean specific)
 {
     if (specific) {
         RUN_TEST(test_specific_classic_mixed);
         RUN_TEST(test_specific_fd_normal);
+        RUN_TEST(test_generic_fd_normal);
+        RUN_TEST(test_generic_classic_mixed);
+        RUN_TEST(test_shared_fd);
         return;
     }
     RUN_TEST(test_classic);
     RUN_TEST(test_fd);
     RUN_TEST(test_normal_fixed);
+    RUN_TEST(test_generic_classic_normal);
+    RUN_TEST(test_generic_fd_mixed);
+    RUN_TEST(test_shared_classic);
     RUN_TEST(test_specific_normal);
     RUN_TEST(test_specific_mixed);
     RUN_TEST(test_specific_fd_expiry);

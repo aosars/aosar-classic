@@ -9,6 +9,8 @@
 #define TEST_TP_STACK_H
 
 #include "Com_Cfg.h"
+#include "ComStack_Types.h"
+#include "Std_Types.h"
 #include "Platform_Types.h"
 
 /* Com uses separate PDU domains and one shared signal ID space.
@@ -44,5 +46,19 @@ enum
 
 /** @brief Unfinished repetition errors since serial test setup. */
 extern uint32 tp_stop_count;
+
+/**
+ * @brief Record the PduR delivery and synchronously forward it to Com.
+ * @param[in] id Destination Com receive handle.
+ * @param[in] result Final reception status.
+ */
+void stack_record_rx_indication(PduIdType id, Std_ReturnType result);
+
+/**
+ * @brief Record the PduR confirmation and synchronously forward it to Com.
+ * @param[in] id Source Com transmit handle.
+ * @param[in] result Final transmission status.
+ */
+void stack_record_tx_confirmation(PduIdType id, Std_ReturnType result);
 
 #endif /* TEST_TP_STACK_H */

@@ -1040,6 +1040,110 @@ static void check_address(CanTp_FormatType format)
     TEST_ASSERT_EQUAL(E_OK, peer.last[1]);
 }
 
+/* ADR-18. Only the borrowed address is recycled. CopyTxData keeps
+ * providing the same row bytes until the terminal confirmation.
+ * @see SWS_CanTp_00334, SWS_CanTp_00336, SWS_CanTp_00385 */
+static void queued_restart(boolean mixed, boolean fd, boolean cancel)
+{
+    const uint32 offset = mixed ? 1u : 0u;
+    const uint32 length = (fd ? 63u : 8u) - offset;
+    const uint8 pf = mixed ? 0xCEu : 0xDAu;
+    const uint8 flags = fd ? 0xD8u : 0x98u;
+    const Can_IdType base = mixed ? 0x98CE0000u : 0x98DA0000u;
+    const CanTp_FrameType frame = { 1u, fd ? (base | AOSAR_CAN_FD_FLAG) : base,
+                                    fd ? 64u : 8u, TRUE };
+    frames[1] = frame;
+    incoming[1] = frame;
+    tx[4].Link.DataFrame = 0u;
+    CanTp_ConnectionType *link = &tx[1].Link;
+    link->DataFrame = 1u;
+    link->Format = mixed ? CANTP_MIXED29BIT : CANTP_NORMALFIXED;
+    link->Generic = TRUE;
+    link->NSa.Present = TRUE;
+    link->NAe.Present = mixed;
+    CanTp_Init(&CanTp_Config);
+
+    uint8 tuple[5] = { 0x12u, 0u, 0x34u, 0u, 0x56u };
+    send_one(FIRST);
+    TEST_ASSERT_EQUAL(E_OK, request(SECOND, length, tuple));
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.copies[1]);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.writes);
+    (void)memset(tuple, 0, sizeof(tuple));
+    CanTp_TxConfirmation(0u, E_OK);
+    CanTp_MainFunction();
+    result(0u, E_OK);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.writes);
+    const uint8 original[4] = { 0x12u, 0x34u, pf, flags };
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(original, peer.can_id, sizeof(original));
+    TEST_ASSERT_EQUAL_UINT8(frame.Length, peer.size);
+    if (mixed) {
+        TEST_ASSERT_EQUAL_HEX8(0x56u, peer.data[0]);
+    }
+    TEST_ASSERT_EQUAL_HEX8(0x10u, peer.data[offset]);
+    TEST_ASSERT_EQUAL_UINT8(length, peer.data[offset + 1u]);
+    CanTp_TxConfirmation(1u, E_OK);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.results[1]);
+    if (cancel) {
+        TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(SECOND));
+        TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+    } else {
+        for (uint32 i = 0u; i < 6u; ++i) {
+            TEST_ASSERT_EQUAL_UINT32(0u, peer.results[1]);
+            CanTp_MainFunction();
+        }
+        report(0u, 0x06u, CANTP_E_CANTPNBS_TIMEOUT_OCCURRED);
+        report(1u, 0x06u, CANTP_E_TX_COM);
+        check_bs_event();
+    }
+    result(1u, E_NOT_OK);
+    const uint8 next[4] = { 0x12u, 0x78u, pf, flags };
+    uint8 changed[5] = { 0x12u, 0u, 0x78u, 0u, 0x56u };
+    TEST_ASSERT_EQUAL(E_OK, request(SECOND, length, changed));
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.writes);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(next, peer.can_id, sizeof(next));
+    TEST_ASSERT_EQUAL_HEX8(0x10u, peer.data[offset]);
+    if (mixed) {
+        TEST_ASSERT_EQUAL_HEX8(0x56u, peer.data[0]);
+    }
+    CanTp_TxConfirmation(1u, E_OK);
+    uint8 grant[4] = { 0x56u, 0x30u, 0u, 0u };
+    uint8 reverse[4] = { 0x34u, 0x12u, pf, flags };
+    const PduInfoType flow = { .SduDataPtr = &grant[1u - offset],
+                               .MetaDataPtr = reverse,
+                               .SduLength = 3u + offset };
+    CanTp_RxIndication(1u, &flow);
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.writes);
+    result(1u, E_NOT_OK);
+    reverse[0] = 0x78u;
+    CanTp_RxIndication(1u, &flow);
+    TEST_ASSERT_EQUAL_UINT32(4u, peer.writes);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(next, peer.can_id, sizeof(next));
+    if (mixed) {
+        TEST_ASSERT_EQUAL_HEX8(0x56u, peer.data[0]);
+    }
+    TEST_ASSERT_EQUAL_HEX8(0x21u, peer.data[offset]);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.remaining[1]);
+    result(1u, E_NOT_OK);
+    CanTp_TxConfirmation(1u, E_OK);
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.results[1]);
+    TEST_ASSERT_EQUAL(E_OK, peer.last[1]);
+    TEST_ASSERT_EQUAL_UINT32(4u, peer.writes);
+    TEST_ASSERT_EQUAL_UINT32(cancel ? 0u : 2u, host_det_count());
+}
+
+static void test_queued_restart(void)
+{
+    /* Three independent choices, with a fresh channel for each case. */
+    for (uint32 i = 0u; i < 8u; ++i) {
+        if (i != 0u) {
+            tearDown();
+            setUp();
+        }
+        queued_restart((i & 1u) != 0u, (i & 2u) != 0u, (i & 4u) != 0u);
+    }
+}
+
 /* ADR-07..09. Queue Mixed 29 on Classic and Normal Fixed on FD. The
  * queued sender has no N-SDU metadata. Nonzero template octets must be
  * replaced even when the configured source is zero. An eight-byte FF
@@ -1313,6 +1417,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_mixed);
     RUN_TEST(test_normal_fixed);
     RUN_TEST(test_mixed29);
+    RUN_TEST(test_queued_restart);
     RUN_TEST(test_specific_classic);
     RUN_TEST(test_specific_fd);
     RUN_TEST(test_wire_boundaries);

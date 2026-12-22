@@ -110,8 +110,9 @@ remains separate.
 [CanTp addressing](cantp-addressing.md#acceptance-contract) checks address
 sources and PF statically (ADR-01–06). Specific dynamic IDs work in both
 directions (ADR-07–09). Generic addressing and session matching pass on
-both buses at the CanTp boundaries (ADR-10–15). Next, finish shared
-routing, layout checks, queue isolation and Com loopback (ADR-16–20).
+both buses at the CanTp boundaries (ADR-10–15). Shared routing, item
+order, queue isolation, frame limits and Com loopback pass on the host
+(ADR-16–20).
 
 ## Configuration automation
 

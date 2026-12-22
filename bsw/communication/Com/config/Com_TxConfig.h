@@ -377,14 +377,22 @@ static inline boolean Com_ValidateTxLayout(const Com_TxIPduConfigType *ipdu,
          ((layout->Type != COM_TP) || (ipdu->TimeoutTicks == 0u)))) {
         return FALSE;
     }
-#if COM_HAS_TX_METADATA
-    const boolean addressed =
-        (layout->Type == COM_TP) && (ipdu->MetaData != NULL_PTR);
-    if (!Com_ValidateTpAddress(addressed, ipdu->TpAddressLength)) {
+#endif /* (COM_TX_TP_COUNT) > 0 */
+#if COM_HAS_TP_METADATA
+#if ((COM_TX_TP_COUNT) > 0) && COM_HAS_TX_METADATA
+    const uint8 addressBytes = ipdu->TpAddressLength;
+#else
+    const uint8 addressBytes = 0u;
+#endif /* ((COM_TX_TP_COUNT) > 0) && COM_HAS_TX_METADATA */
+    if (!Com_ValidateTpAddress(layout->Type == COM_TP, ipdu->MetaData,
+                               addressBytes)) {
         return FALSE;
     }
-#endif /* COM_HAS_TX_METADATA */
-#endif /* (COM_TX_TP_COUNT) > 0 */
+#elif ((COM_META_DATA_SUPPORT) == STD_ON) && ((COM_TX_TP_COUNT) == 0)
+    if ((layout->Type == COM_TP) && (ipdu->MetaData != NULL_PTR)) {
+        return FALSE;
+    }
+#endif /* TP addresses or frame metadata only */
     if (layout->Type == COM_TP) {
         if (ipdu->TriggerTransmit ||
             (ipdu->ClearUpdateBit == COM_CLEAR_ON_TRIGGER_TRANSMIT)) {
@@ -395,11 +403,6 @@ static inline boolean Com_ValidateTxLayout(const Com_TxIPduConfigType *ipdu,
             return FALSE;
         }
 #endif /* (COM_TX_CALLOUT_COUNT) > 0 */
-#if ((COM_META_DATA_SUPPORT) == STD_ON) && ((COM_TX_TP_COUNT) == 0)
-        if (ipdu->MetaData != NULL_PTR) {
-            return FALSE;
-        }
-#endif /* No TP address storage */
     }
     if ((layout->FirstRef >= (COM_TX_SIGNAL_COUNT)) ||
         (layout->SignalCount > ((COM_TX_SIGNAL_COUNT)-layout->FirstRef))) {

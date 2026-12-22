@@ -561,10 +561,14 @@ static inline boolean Com_ValidateRxLayout(const Com_RxIPduConfigType *config,
         return FALSE;
     }
 #endif /* (COM_RX_TP_COUNT) > 0 */
+#if COM_HAS_TP_METADATA
 #if ((COM_RX_TP_COUNT) > 0) && COM_HAS_RX_METADATA
-    const boolean addressed =
-        (ipdu->Type == COM_TP) && (config->MetaData != NULL_PTR);
-    if (!Com_ValidateTpAddress(addressed, config->TpAddressLength)) {
+    const uint8 addressBytes = config->TpAddressLength;
+#else
+    const uint8 addressBytes = 0u;
+#endif /* ((COM_RX_TP_COUNT) > 0) && COM_HAS_RX_METADATA */
+    if (!Com_ValidateTpAddress(ipdu->Type == COM_TP, config->MetaData,
+                               addressBytes)) {
         return FALSE;
     }
 #elif (COM_META_DATA_SUPPORT) == STD_ON
