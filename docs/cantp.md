@@ -303,9 +303,10 @@ FC fails Tx immediately, once each (00345, 00346, 00349).
   ticks. Check expiry and late confirmation without an upper indication.
   On a shared handle, releasing one channel's slot cannot increase another
   channel's quota. Verify inline drain on the final N_Br tick.
-  With two replies queued behind another channel, confirm inline and
-  admit a fourth refusal. Repeat with delayed confirmation, lower
-  rejection and a nested refusal. Check order and diagnostics.
+  On both buses queue two replies behind one or two from another channel.
+  Confirm inline until one slot opens. Check BS order and that two replies
+  remain for the next tick. Check diagnostics for delayed confirmation,
+  lower rejection and a nested refusal.
   On both buses expire an OVFLW during a new same-address FF. Confirm
   late, send CTS on the final N_Br tick and complete only the new SDU.
   A late negative result releases the handle without another error

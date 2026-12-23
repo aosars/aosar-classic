@@ -151,7 +151,8 @@ void CanTp_ConfirmFlow(CanTp_ChannelType *channel, Std_ReturnType result)
 
 /* The FC goes back to the data source. Preserve the configured CAN
  * format and priority. Mixed retains the extension from the FF.
- * Return TRUE only when the lower layer accepted the submission.
+ * Handle rejection here. Return TRUE only if the accepted frame
+ * released its handle inline so the caller may continue dispatch.
  * @see SWS_CanTp_00332, SWS_CanTp_00067, SWS_CanTp_00347, SWS_CanTp_00342 */
 static boolean CanTp_SubmitFlow(const CanTp_FlowType *flow, uint8 service)
 {
@@ -193,7 +194,7 @@ static boolean CanTp_SubmitFlow(const CanTp_FlowType *flow, uint8 service)
         CanTp_ArmRx(channel, CANTP_RX_CONFIRM, sdu->NarUs);
     }
     if (LSduR_CanTpTransmit(frame->LSduRId, &pdu) == E_OK) {
-        return TRUE;
+        return CanTp_Runtime.Frames[index] == CANTP_FRAME_FREE;
     }
     CanTp_Runtime.Frames[index] = CANTP_FRAME_FREE;
     if (overflow) {
@@ -289,9 +290,8 @@ static void CanTp_RequestOverflow(const CanTp_FlowType *flow,
          * Continue only after inline release with no new reply ahead
          * of us. Each pass consumes one of the original entries. */
         const uint32 pending = CanTp_OverflowCount(frame);
-        const boolean accepted = CanTp_SubmitFlow(&previous, service);
-        if (!accepted || (CanTp_Runtime.Frames[frame] != CANTP_FRAME_FREE) ||
-            (CanTp_OverflowCount(frame) != pending)) {
+        const boolean released = CanTp_SubmitFlow(&previous, service);
+        if (!released || (CanTp_OverflowCount(frame) != pending)) {
             CanTp_Report(service, CANTP_E_COM);
             return;
         }
