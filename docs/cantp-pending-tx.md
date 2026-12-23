@@ -142,7 +142,8 @@ PTX-12 with [TP-30](../tests/unit/Com/tptx/test_tp_tx.c) on image retention.
   Switch from asynchronous to inline confirmation on the same handle.
   From a data or failed FC notification, cancel the active Tx on another
   channel. Its successor must wait for the next tick on the same handle
-  but may confirm inline on a different one. A one-tick N_Cs permits
+  but may confirm inline on a different one. Check both handle choices
+  inside each notification before it returns. A one-tick N_Cs permits
   one copy on the next tick, no retry on BUSY.
 - **PTX-18** Seed pending requests. Shutdown and valid reinitialization
   clear them without notifying PduR. Check duplicate-init DET. With DET off,
@@ -155,6 +156,12 @@ PTX-12 with [TP-30](../tests/unit/Com/tptx/test_tp_tx.c) on image retention.
   Repeat the refusals one tick before N_Cs, N_As and N_Bs expire.
   CTS, WAIT and OVFLW before FF confirmation have no effect. Inject WAIT
   again on the last N_As tick and check that the FF still times out.
+- **PTX-20** On both buses, submit B while copying A's SF (00212).
+  Cancel A before its confirmation. In A's result callback, submit C
+  and cancel the promoted B (00246). Neither cancellation may copy B.
+  A's late confirmation frees the slot for C. Check one failure each
+  for A and B, then one success for C. In PTX-17, check inside the
+  callback that only a distinct frame handle can confirm inline (00215).
 
 [queue]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=26
 [api]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=52

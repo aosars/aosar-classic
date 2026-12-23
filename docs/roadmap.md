@@ -98,7 +98,8 @@ and controlled peers. Large Data Path and TP gateways remain separate.
 
 TP-37 uses controlled peers to check unexpected frames and shared Rx
 channels. TP-38 checks full blocks and consecutive WAIT limits.
-PTX-01–19 cover the optional [CanTp queue](cantp-pending-tx.md)
+TP-39 checks offline parameter updates and nested reception.
+PTX-01–20 cover the optional [CanTp queue](cantp-pending-tx.md)
 on Classical CAN and CAN FD with controlled peers and Com loopback.
 
 SEV-01–04 cover optional [CanTp event bindings](cantp-security-events.md)
@@ -117,6 +118,7 @@ order, queue isolation, frame limits and Com loopback pass on the host
 (ADR-16–20). Derivation and initialization share checks for frame capacity,
 bus type, ID width and static address pairs (ADR-21–22).
 ADR-23 checks sparse N-SDU IDs, PduR callbacks and LSduR frame handles.
+ADR-24 checks FC selection across Extended and Mixed 11 senders.
 
 ## Configuration automation
 

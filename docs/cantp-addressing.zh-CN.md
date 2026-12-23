@@ -118,6 +118,11 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   收发两侧分别拒绝 ID 4、回调 2 和 LSduR 槽 2。拒绝错误配置替换时，
   保留活动发送和排队请求。原生投影检查拒绝同向 N-SDU ID 重复绑定，
   即使两行使用不同帧句柄。收发两个方向可复用同一编号。
+- **ADR-24** 两条发送连接跨通道共享数据帧和接收 FC 句柄，两种总线均验证。
+  两种表项顺序下，Mixed 11 的 N_AE 仅与 Extended 数据目标相同时允许，
+  与数据源相同时拒绝。运行时使用三个不同地址，忽略发给数据目标的 CTS，
+  先放行 Mixed，再放行 Extended。逐字节核对各自的末帧 CF（经典 CAN 5 字节、
+  FD 4 字节）及确认。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

@@ -106,7 +106,8 @@ AOSAR 将待发请求纳入[取消范围][cancel]（00254～00256）。
   同步确认时验证无递归、无重复通知、无提前扣拍。
   同一句柄从异步确认切到同步确认。在数据帧确认或流控帧失败通知中，
   取消另一通道的在途发送。后继请求复用同一句柄时须等到下一拍，
-  使用不同句柄时可同步确认。N_Cs 为一拍时，下一拍允许取数一次，BUSY 不重试。
+  使用不同句柄时可同步确认。两种通知都在回调返回前核对这两种句柄的结果。
+  N_Cs 为一拍时，下一拍允许取数一次，BUSY 不重试。
 - **PTX-18** 预置待发请求，关闭和有效重初始化均清队且不通知 PduR。核对重复初始化的 DET。
   关闭 DET 时无效重初始化保留原顺序。复位后不发送旧请求。
 - **PTX-19** 两种总线上均关闭在途和待发 ID 的 CanTpTc。在 FF、等待 FC、CF、
@@ -115,6 +116,10 @@ AOSAR 将待发请求纳入[取消范围][cancel]（00254～00256）。
   核对取数次数、先进先出顺序和每个请求唯一的结果。在 N_Cs、N_As、N_Bs 到期前
   一拍重复验证拒绝。FF 确认前的 CTS、WAIT 和 OVFLW 均无效。在 N_As 最后一拍
   再注入 WAIT，核对 FF 仍按原期限超时。
+- **PTX-20** 两种总线均在 A 的 SF 取数期间提交 B（00212）。在确认前取消 A，
+  从 A 的结果回调提交 C 并取消刚出队的 B（00246）。两次取消期间都不得为 B 取数。
+  A 的迟到确认释放帧槽后由 C 发送。核对 A、B 各失败一次，C 成功一次。
+  PTX-17 另在回调内核对仅不同帧句柄可同步确认（00215）。
 
 [queue]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=26
 [api]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=52

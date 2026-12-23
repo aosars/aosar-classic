@@ -412,6 +412,24 @@ Controlled peers exercise [Table 1](https://www.autosar.org/fileadmin/standards/
   RX_DL 12 and BS 2, require 20 free bytes for the first block and only
   one for the final byte. Check BS and STmin on both WAIT and CTS (00067).
 
+### TP-39 Offline updates and nested reception
+
+The [controlled peer](../tests/integration/cantp/test_pending.c) checks
+both buses, including an eight-byte FD first frame.
+
+- Drain confirmations, shut down and select tables A, B, then A again
+  (00169). Keep IDs, frame formats and capacities fixed. In each run,
+  check the CTS and finish the SDU. BS and STmin must follow the table
+  (0/0, 3/0xF3, 0/0) even after a local BS override.
+- Before confirming CTS for frame 5, indicate an FF on frame 4 (00214).
+  Its OVFLW must wait for the shared slot. Check one overflow report and
+  one successful completion for the original reception.
+
+TP-39 and PTX-17/20 use bounded reentry in the serial test peer to
+exercise different IDs. Keep these hooks out of production bindings.
+Review each ECU callback graph for indirect recursion under MISRA C:2025
+R17.2. ISR preemption remains untested.
+
 [sws]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=22
 [com]: com-tp.md#routing-and-ownership
 [ls]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=24
