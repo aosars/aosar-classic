@@ -600,6 +600,11 @@ require STmin below 90% of N_Cr even with BS one. This local check
 cannot verify the remote sender's clock or N_As. Each default Tx source
 and target must fit one byte before encoding.
 
+Keep [timing arithmetic](cantp.md#tp-44-timing-budgets-and-sequence-errors)
+wide enough for tick rounding, twice `JitterUs` and the products in the
+90% comparison. Compare the rounded budget with the peer timeout in
+microseconds. Rounding the peer timeout up can hide a budget overrun.
+
 For [CanTp](cantp.md), the ECU check must validate each Com–PduR–CanTp
 SDU separately from each CanTp–LSduR–CanIf frame. Check both directions,
 callback IDs, shared channels and reverse FC for physical segmentation.

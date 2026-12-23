@@ -10,6 +10,7 @@
 #include "Std_Types.h"
 #include "check_cantp.h"
 #include "unity.h"
+#include <stdint.h>
 
 /* Each test owns a fresh ECU. Frame indices deliberately differ from
  * LSduR handles and the receive N-SDU leaves a hole at index zero. */
@@ -1113,6 +1114,86 @@ static void test_rounded_budgets(void)
     }
 }
 
+/* TP-44. Each side needs 3.6 billion us. Either comparison product
+ * exceeds 32 bits. Round before comparing and charge both jitter terms.
+ * @see ECUC_CanTp_00245, ECUC_CanTp_00277, ECUC_CanTp_00263,
+ *      ECUC_CanTp_00265, SWS_CanTp_00147 */
+static void test_wide_budgets(void)
+{
+    for (uint32 bus = 0u; bus < 2u; ++bus) {
+        if (bus != 0u) {
+            use_fd_frames();
+        }
+        receivers[0].NarUs = 1800000000u;
+        receivers[0].NbrUs = 3600000000u;
+        senders[0].NcsUs = 1800000000u;
+        senders[0].NasUs = 1800000000u;
+        receivers[0].PeerNbsUs = 4000000001u;
+        senders[0].PeerNcrUs = 4000000001u;
+        TEST_ASSERT_TRUE(valid());
+        --receivers[0].PeerNbsUs;
+        TEST_ASSERT_FALSE(valid());
+        ++receivers[0].PeerNbsUs;
+        --senders[0].PeerNcrUs;
+        TEST_ASSERT_FALSE(valid());
+        ++senders[0].PeerNcrUs;
+        /* Rounding the peer up to the next tick would hide this
+         * overrun. Doubling the second jitter must not wrap to zero. */
+        ecu.JitterUs = 1u;
+        TEST_ASSERT_FALSE(valid());
+        ecu.JitterUs = 0x80000000u;
+        TEST_ASSERT_FALSE(valid());
+        ecu.JitterUs = 0u;
+        /* Unequal high words also expose truncating both products. */
+        receivers[0].PeerNbsUs = 300000000u;
+        TEST_ASSERT_FALSE(valid());
+        receivers[0].PeerNbsUs = 4000000001u;
+        /* Round each phase past UINT32_MAX separately. The opposite
+         * phase alone would fit if the rounded duration wrapped. */
+        receivers[0].NarUs = 1u;
+        receivers[0].NbrUs = UINT32_MAX;
+        TEST_ASSERT_FALSE(valid());
+        receivers[0].NarUs = UINT32_MAX - 1u;
+        TEST_ASSERT_FALSE(valid());
+        receivers[0].NarUs = 1u;
+        receivers[0].NbrUs = 2000u;
+        TEST_ASSERT_TRUE(valid());
+        senders[0].NcsUs = UINT32_MAX;
+        TEST_ASSERT_FALSE(valid());
+        senders[0].NcsUs = 1000u;
+        TEST_ASSERT_TRUE(valid());
+        senders[0].NasUs = UINT32_MAX;
+        TEST_ASSERT_FALSE(valid());
+    }
+}
+
+/* TP-44. A second CF first becomes possible at 14 bytes (12 with
+ * an address prefix). Even a 64-byte FD route can receive an 8-byte FF.
+ * @see ECUC_CanTp_00252, ECUC_CanTp_00279, SWS_CanTp_00350 */
+static void test_stmin_budget(void)
+{
+    receivers[0].Bs = 1u;
+    receivers[0].STmin = 0xF9u;
+    for (uint32 bus = 0u; bus < 2u; ++bus) {
+        if (bus != 0u) {
+            use_fd_frames();
+            incoming[0].Length = 64u;
+        }
+        for (uint32 prefix = 0u; prefix < 2u; ++prefix) {
+            CanTp_ConnectionType *link = &receivers[0].Link;
+            link->Format = (prefix == 0u) ? CANTP_STANDARD : CANTP_MIXED;
+            link->NAe.Present = prefix != 0u;
+            link->Length = (prefix == 0u) ? 13u : 11u;
+            receivers[0].NcrUs = 1000u;
+            TEST_ASSERT_TRUE(valid());
+            ++link->Length;
+            TEST_ASSERT_FALSE(valid());
+            ++receivers[0].NcrUs;
+            TEST_ASSERT_TRUE(valid());
+        }
+    }
+}
+
 static void test_timing(void)
 {
     ecu.PeriodUs = 0u;
@@ -1180,5 +1261,7 @@ int main(void)
     RUN_TEST(test_shared_prefixes);
     RUN_TEST(test_timing);
     RUN_TEST(test_rounded_budgets);
+    RUN_TEST(test_wide_budgets);
+    RUN_TEST(test_stmin_budget);
     return UNITY_END();
 }

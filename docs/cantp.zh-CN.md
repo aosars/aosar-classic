@@ -387,6 +387,36 @@ STmin 为 2 ms 时，第 3 拍才允许复制下一个 CF。首次返回 BUSY �
 再检查迟到确认触发的溢出报告。被拒首帧未取得上层缓冲区，只有新接收
 获得一次终止通知。核对 CTS 和全部重组字节，再等一个 N_Cr 确认没有重复通知。
 
+### TP-44 计时预算与序号异常
+
+在经典 CAN 和 CAN FD 上，[配置测试](../tests/unit/CanTp/test_config.c)以
+4,000,000,001 µs 为对端时限，允许 3,600,000,000 µs 的预算。将任一方向的对端
+时限减少 1 µs，恰好达到 90% 时拒绝。保留原时限，每段只加 1 µs 抖动也已超预算。
+分别检查双倍抖动和 N_Br、N_Ar、N_Cs、N_As 向上取整超出 32 位的情况，
+超预算配置均须被拒绝。这里验证算术边界。
+[交叉构建](../tests/integration/cantp/cross.cmake)在推导通道数时，还会拒绝
+达到 90% 的接收预算和等于 `UINT32_MAX` µs 的 N_Cs。
+
+BS 为 1 时，STmin 取 `0xF9`（900 µs），恰好达到 1000 µs 的 N_Cr 的 90%。
+检查从最多一个 CF 到可能需要两个 CF 的边界，Standard 为 13/14 字节，
+Mixed 11 为 11/12 字节，64 字节 FD 数据槽也适用。N_Cr 增至 1001 µs 后，
+Standard 的 14 字节和 Mixed 11 的 12 字节均可通过。
+
+[队列测试](../tests/integration/cantp/test_pending.c)在等待 CTS 确认时尝试换入
+接收预算为 9 ms 的表，在等待 CF 时尝试计入两次 650 µs 抖动，将发送预算增至
+6.3 ms。每次只有一侧恰好达到 90%。关闭 DET 时，保留接收参数，完成接收，
+排队发送仍在原 N_Bs 到期的 6 ms 处启动。开启 DET 时，两种无效表均须先报告
+`CANTP_E_INIT_FAILED` 并停止，优先于重复初始化诊断。
+
+关闭 DET 时，在 N_Ar 和 N_Cr 到期前一拍分别重试上述无效换表。两者仍在原定的
+3 ms 和 7 ms 到期，各向上层通知一次失败，再依次报告计时器超时和
+`CANTP_E_RX_COM`。绑定 IdsM 时核对对应事件。迟到的 CTS 确认只能释放帧。
+
+[帧测试](../tests/integration/cantp/test_frames.c)在期望 SN 为 15 且距 N_Cr 到期
+还剩一拍时，逐一注入 15 种错误序号。回绕后期望 SN 为 0 时再测一轮。
+期望 15 时，收到 6 和 7 分别代表向前相差 7 和 8，按本地规则报告丢帧和乱序。
+核对先通知上层一次失败，再报告 Det。正确 CF 迟到后不得再复制数据或追加超时报告。
+
 [sws]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=22
 [com]: com-tp.zh-CN.md#路由与所有权
 [ls]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=24
