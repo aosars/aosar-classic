@@ -41,7 +41,8 @@ const PduR_TpTxRouteType PduR_TpTxRoutes[5] = { { 0u, TRUE, FALSE },
                                                 { 1u, TRUE, FALSE },
                                                 { 2u, TRUE, FALSE },
                                                 { 3u, TRUE, TRUE },
-                                                { 4u, TRUE, TRUE } };
+                                                { STACK_MIXED_NSDU, TRUE,
+                                                  TRUE } };
 const PduIdType PduR_TpTxConfirmations[5] = { CLASSIC, FD, FIXED, NORMAL_FIXED,
                                               MIXED };
 const PduIdType LSduR_TpTxDestinations[5] = { 2u, 3u, 4u, 5u, 6u };
@@ -229,7 +230,7 @@ static const CanTp_RxNSduType rx[5] = {
       .PeerNbsUs = 10000u,
       .Bs = 2u,
       .STmin = 1u },
-    { .Link = { .Id = 4u,
+    { .Link = { .Id = STACK_MIXED_NSDU,
                 .CallbackId = 4u,
                 .Length = 520u,
                 .Channel = 0u,
@@ -307,7 +308,7 @@ static const CanTp_TxNSduType tx[5] = {
       .NcsUs = 3000u,
       .NbsUs = 10000u,
       .PeerNcrUs = 7000u },
-    { .Link = { .Id = 4u,
+    { .Link = { .Id = STACK_MIXED_NSDU,
                 .CallbackId = 4u,
                 .Length = 520u,
                 .Channel = 0u,

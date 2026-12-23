@@ -135,11 +135,21 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   排队的回复仍须保留原前缀。每次只结束匹配的发送，均无上层接收通知。
 - **ADR-27** 经典 CAN 和 8 字节 CAN FD 均在同一接收句柄上复用 Standard 数据与 FC、
   Mixed 11 数据和 Extended FC（00328）。两种带地址的用途都用 `0x40`，
-  由下一字节区分 SF、FF、CF 和 FC。核对两种接收表顺序、缺失 PCI、
-  两次授权和最终确认。将 Standard FC 移至另一句柄后，允许 Extended 目标地址
-  `0x30`。[原生检查器](../config/check_cantp.c)按[各用途的范围](bsw-configuration.zh-CN.md)
+  由下一字节区分 SF、FF、CF 和 FC。两种接收表顺序下，缺失 PCI 均不得调用上层
+  或写入下层。核对复制的字节、两次授权和最终确认。将 Standard FC 移至另一句柄后，
+  允许 Extended 目标地址 `0x30`，并确认 CTS 发往源地址 `0x40`。
+  [原生检查器](../config/check_cantp.c)按[各用途的范围](bsw-configuration.zh-CN.md)
   检查 `0x2F`、`0x30`、`0x3F`、`0x40` 和通配地址。仅接收的交叉构建只把
   Mixed 11 的 N_AE 从 `0x40` 改成 `0x2F`，须拒绝配置。
+- **ADR-28** 在 [Com 回环](../tests/integration/cantp/stack/test_stack.c)中，
+  Mixed 29 收发均使用 ID 65535，回调和帧索引仍为 4。经典 CAN 和 64 字节 CAN FD
+  均验证分段传输、BS 读写和取消接收。关闭 DET 时，使用 ID 4 或 65534 取消
+  不得影响活动接收。另在 FD 上验证取消发送。两个方向均须能编译 65536 个槽位的
+  配置，拒绝负数和超限值。[交叉构建](../tests/integration/cantp/cross.cmake)
+  分别把单侧数量减至 65535，通道推导须失败。恢复数量后，拒绝指向空位的 PduR 发送路由。
+  [PduR 测试](../tests/unit/Com/tptx/test_pdur_ids.c)验证互异目标
+  0、31、32、65534 和 65535 可以共存。将 65534 改为 65535 后，开启 DET 时须报告
+  `PDUR_E_INIT_FAILED`，关闭 DET 时连有效的 IF 路由也不得转发。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

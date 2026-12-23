@@ -64,6 +64,9 @@ _Static_assert((PDUR_TP_RX_ROUTE_COUNT) == (COM_RX_TP_COUNT),
                "Inconsistent TP receive count");
 
 #if (PDUR_TP_TX_ROUTE_COUNT) > 0
+_Static_assert(((uint64)(CANTP_TX_NSDU_COUNT) > 0u) &&
+                   ((uint64)(CANTP_TX_NSDU_COUNT) <= 65536u),
+               "Invalid CanTp Tx N-SDU count");
 _Static_assert(((PDUR_TP_TX_ROUTE_COUNT) > 0) &&
                    ((PDUR_TP_TX_ROUTE_COUNT) == (COM_TX_TP_COUNT)) &&
                    ((PDUR_TX_ROUTE_COUNT) <=
@@ -132,15 +135,20 @@ static boolean PduR_ValidateConfig(void)
     }
 #endif /* (PDUR_TX_ROUTE_COUNT) > 0u */
 #if (PDUR_TP_TX_ROUTE_COUNT) > 0
-    boolean destinations[CANTP_TX_NSDU_COUNT] = { [0] = FALSE };
+    /* Keep one bit per possible CanTp ID, including holes. The bitmap
+     * alone uses 8 KiB for the full ID space.
+     * @see ECUC_CanTp_00268 */
+    uint32 destinations[((uint32)(CANTP_TX_NSDU_COUNT) + 31u) / 32u] = { 0u };
     for (uint32 i = 0u; i < (PDUR_TP_TX_ROUTE_COUNT); ++i) {
-        const PduIdType dest = PduR_TpTxRoutes[i].CanTpId;
+        const uint32 dest = PduR_TpTxRoutes[i].CanTpId;
         const PduIdType ipdu = PduR_TpTxConfirmations[i];
-        if ((dest >= (CANTP_TX_NSDU_COUNT)) || destinations[dest] ||
+        const uint32 mask = (uint32)1u << (dest % 32u);
+        if ((dest >= (uint32)(CANTP_TX_NSDU_COUNT)) ||
+            ((destinations[dest / 32u] & mask) != 0u) ||
             (ipdu >= (COM_TX_IPDU_COUNT)) || callbacks[ipdu]) {
             return FALSE;
         }
-        destinations[dest] = TRUE;
+        destinations[dest / 32u] |= mask;
         callbacks[ipdu] = TRUE;
     }
 #endif /* (PDUR_TP_TX_ROUTE_COUNT) > 0 */

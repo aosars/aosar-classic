@@ -36,6 +36,18 @@ _Static_assert(((CANTP_CHANNEL_CAPACITY) > 0) &&
                    ((CANTP_CHANNEL_CAPACITY) <= 65535u),
                "Invalid CanTp channel capacity");
 
+/* Counts include holes. A 16-bit ID can select slot 65535, so its
+ * exclusive upper bound needs one more bit. Zero permits an empty side.
+ * @see ECUC_CanTp_00301, ECUC_CanTp_00268 */
+#if defined(CANTP_RX_NSDU_COUNT)
+_Static_assert((uint64)(CANTP_RX_NSDU_COUNT) <= 65536u,
+               "Invalid CanTp Rx N-SDU count");
+#endif /* CANTP_RX_NSDU_COUNT */
+#if defined(CANTP_TX_NSDU_COUNT)
+_Static_assert((uint64)(CANTP_TX_NSDU_COUNT) <= 65536u,
+               "Invalid CanTp Tx N-SDU count");
+#endif /* CANTP_TX_NSDU_COUNT */
+
 #if defined(CANTP_MAIN_FUNCTION_PERIOD_US)
 _Static_assert(((CANTP_MAIN_FUNCTION_PERIOD_US) > 0) &&
                    ((uint64)(CANTP_MAIN_FUNCTION_PERIOD_US) <= UINT32_MAX),

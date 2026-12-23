@@ -185,10 +185,11 @@ static inline boolean valid_tp_tx(const Aosar_TpBindingType *peers,
             return FALSE;
         }
         const PduR_TpTxRouteType *route = &PduR_TpTxRoutes[source];
-        if (route->CanTpId >= (CANTP_TX_NSDU_COUNT)) {
+        const uint32 destination = route->CanTpId;
+        if (destination >= (CANTP_TX_NSDU_COUNT)) {
             return FALSE;
         }
-        const Aosar_TpBindingType *peer = &peers[route->CanTpId];
+        const Aosar_TpBindingType *peer = &peers[destination];
 #if COM_HAS_TX_METADATA
         if (!valid_tp_default(ipdu)) {
             return FALSE;

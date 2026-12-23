@@ -186,12 +186,27 @@ at the PduR/Com boundary for ADR-20.
 - **ADR-27** On Classical CAN and eight-byte CAN FD, share one input
   among Standard data and FC, Mixed 11 data and Extended FC (00328).
   With both addressed roles using `0x40`, distinguish SF, FF, CF and FC by
-  the next byte. Check both Rx row orders, a missing PCI, both grants
-  and final confirmations. Move Standard FC off the handle and accept
-  Extended target `0x30`. In the [native checker](../config/check_cantp.c),
+  the next byte. In both Rx row orders, a missing PCI must cause no
+  upper calls or lower writes. Verify copied bytes, both grants and
+  final confirmations. Move Standard FC off the handle, accept Extended
+  target `0x30` and check the CTS targets source `0x40`.
+  In the [native checker](../config/check_cantp.c),
   test `0x2F`, `0x30`, `0x3F`, `0x40` and wildcards against the
   [role ranges](bsw-configuration.md). In an Rx-only cross build,
   change only Mixed 11 N_AE from `0x40` to `0x2F` and require rejection.
+- **ADR-28** In the [Com loopback](../tests/integration/cantp/stack/test_stack.c),
+  use ID 65535 for Mixed 29 Rx and Tx with callback and frame index 4.
+  Verify segmented transfers on Classical CAN and 64-byte CAN FD,
+  BS access and Rx cancellation. With DET off, IDs 4 and 65534 must
+  leave the active reception intact. Check Tx cancellation on FD.
+  Compile both directions with 65536 slots and reject negative or
+  oversized counts. In the [cross build](../tests/integration/cantp/cross.cmake)
+  shrink each count independently to 65535 and require channel derivation
+  to fail. Restore both counts and reject a PduR target in a hole.
+  The [PduR test](../tests/unit/Com/tptx/test_pdur_ids.c) accepts distinct
+  targets 0, 31, 32, 65534 and 65535. Replacing 65534 with 65535 must
+  trigger `PDUR_E_INIT_FAILED` with DET on and block even a valid IF
+  route with DET off.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

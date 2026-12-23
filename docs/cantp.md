@@ -51,6 +51,9 @@ before planned offline transitions.
 ## Receive parameters
 
 `CanTp_ChangeParameter` and `CanTp_ReadParameter` take a local Rx N-SDU ID.
+Use the same ID for `CanTp_CancelReceive`. In the [ADR-28 loopback](cantp-addressing.md#acceptance-contract)
+ID 65535 selects the fifth route. Passing its callback index 4 instead
+must leave reception intact with DET off.
 Enable them independently per ECUC_CanTp_00299 and 00300. Use 00300 for
 reads despite the repeated change switch in §8.3.7. Read-only builds
 return the configured values. With changes enabled, reserve one pair per

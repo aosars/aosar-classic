@@ -92,6 +92,9 @@ static struct
     uint32 overflows;     /**< Recorded OVFLW attempts during forced refusal. */
     boolean reject_rx;    /**< Refuse both Rx rows until the next peer reset. */
     PduIdType offer_id;   /**< PduR destination of the latest Rx offer. */
+    uint32 offers;        /**< StartOfReception calls including refusals. */
+    uint32 rx_copies;     /**< Nonempty CopyRxData calls since reset. */
+    uint8 rx_data[6];     /**< Payload of the most recent nonempty copy. */
     uint32 offer_bytes;   /**< Expected payload length at the next offer. */
     uint32 copy_bytes;    /**< Expected payload in a nonempty Rx copy. */
     boolean hold_block;   /**< Withhold CF space after the FF until cleared. */
@@ -399,6 +402,7 @@ BufReq_ReturnType PduR_CanTpStartOfReception(PduIdType id,
     TEST_ASSERT_NOT_NULL(bufferSizePtr);
     TEST_ASSERT_NULL(info->MetaDataPtr);
     TEST_ASSERT_EQUAL_UINT32(peer.offer_bytes, TpSduLength);
+    ++peer.offers;
     peer.offer_id = id;
     if ((id == 1u) || peer.reject_rx) {
         return BUFREQ_E_OVFL;
@@ -417,6 +421,10 @@ BufReq_ReturnType PduR_CanTpCopyRxData(PduIdType id, const PduInfoType *info,
         ++peer.polls;
     } else {
         TEST_ASSERT_EQUAL_UINT32(peer.copy_bytes, info->SduLength);
+        TEST_ASSERT_NOT_NULL(info->SduDataPtr);
+        TEST_ASSERT_TRUE(info->SduLength <= sizeof(peer.rx_data));
+        (void)memcpy(peer.rx_data, info->SduDataPtr, info->SduLength);
+        ++peer.rx_copies;
     }
     *space = peer.hold_block ? 0u : 6u;
     return BUFREQ_OK;
@@ -2123,7 +2131,7 @@ static void use_fd_eight(void)
  * Mixed 11 data and Extended FC at byte one. Both addressed roles
  * use 0x40. Only the PCI after it distinguishes a grant from data.
  * @see SWS_CanTp_00328, SWS_CanTp_00094, SWS_CanTp_00095, SWS_CanTp_00248 */
-static void check_pci_offsets(boolean fd, uint32 mixed)
+static void check_pci_offsets(boolean fd, uint32 addressed_index)
 {
     static CanTp_ConfigType cfg;
     static CanTp_RxNSduType inputs[2];
@@ -2132,11 +2140,11 @@ static void check_pci_offsets(boolean fd, uint32 mixed)
     }
     cfg = CanTp_Config;
     cfg.Rx.Items = inputs;
-    inputs[mixed] = rx[0];
-    inputs[mixed].Link.Format = CANTP_MIXED;
-    inputs[mixed].Link.NAe = (CanTp_AddressType){ 0x40u, TRUE };
-    inputs[1u - mixed] = rx[1];
-    inputs[1u - mixed].Link.DataFrame = 5u;
+    inputs[addressed_index] = rx[0];
+    inputs[addressed_index].Link.Format = CANTP_MIXED;
+    inputs[addressed_index].Link.NAe = (CanTp_AddressType){ 0x40u, TRUE };
+    inputs[1u - addressed_index] = rx[1];
+    inputs[1u - addressed_index].Link.DataFrame = 5u;
     tx[0].Link.Format = CANTP_EXTENDED;
     tx[0].Link.NSa = (CanTp_AddressType){ 0x40u, TRUE };
     tx[0].Link.NTa = (CanTp_AddressType){ 0x41u, TRUE };
@@ -2157,13 +2165,24 @@ static void check_pci_offsets(boolean fd, uint32 mixed)
     uint8 sf[8] = { 0x40u, 6u, 1u, 2u, 3u, 4u, 5u, 6u };
     peer.offer_bytes = 6u;
     receive(5u, sf, 1u);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.offers);
+    TEST_ASSERT_EQUAL_UINT16(1u, peer.offer_id);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.rx_copies);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.polls);
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.writes);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.received);
     receive(5u, sf, sizeof(sf));
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.offers);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.rx_copies);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(&sf[2], peer.rx_data, 6u);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.received);
     uint8 ff[8] = { 0x40u, 0x10u, 11u, 1u, 2u, 3u, 4u, 5u };
     peer.offer_bytes = 11u;
     peer.copy_bytes = 5u;
     receive(5u, ff, sizeof(ff));
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.offers);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.rx_copies);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(&ff[3], peer.rx_data, 5u);
     TEST_ASSERT_EQUAL_UINT16(0u, peer.offer_id);
     TEST_ASSERT_EQUAL_UINT32(4u, peer.writes);
     const uint8 cts[4] = { 0x40u, 0x30u, 0u, 0u };
@@ -2173,6 +2192,8 @@ static void check_pci_offsets(boolean fd, uint32 mixed)
     uint8 cf[8] = { 0x40u, 0x21u, 6u, 7u, 8u, 9u, 10u, 11u };
     peer.copy_bytes = 6u;
     receive(5u, cf, sizeof(cf));
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.rx_copies);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(&cf[2], peer.rx_data, 6u);
     TEST_ASSERT_EQUAL_UINT32(2u, peer.received);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.copies[0]);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.copies[4]);
@@ -2197,30 +2218,44 @@ static void check_pci_offsets(boolean fd, uint32 mixed)
      * Extended data target. The reply still targets source 0x40. */
     CanTp_Shutdown();
     tx[4].Link.FcSlot = 5u;
-    inputs[mixed].Link.Format = CANTP_EXTENDED;
-    inputs[mixed].Link.NAe = (CanTp_AddressType){ 0u, FALSE };
-    inputs[mixed].Link.NTa = (CanTp_AddressType){ 0x30u, TRUE };
-    inputs[mixed].Link.NSa = (CanTp_AddressType){ 0x40u, TRUE };
+    inputs[addressed_index].Link.Format = CANTP_EXTENDED;
+    inputs[addressed_index].Link.NAe = (CanTp_AddressType){ 0u, FALSE };
+    inputs[addressed_index].Link.NTa = (CanTp_AddressType){ 0x30u, TRUE };
+    inputs[addressed_index].Link.NSa = (CanTp_AddressType){ 0x40u, TRUE };
     CanTp_Init(&cfg);
     sf[0] = 0x30u;
     peer.offer_bytes = 6u;
     receive(5u, sf, sizeof(sf));
     TEST_ASSERT_EQUAL_UINT32(3u, peer.received);
     TEST_ASSERT_EQUAL_UINT32(6u, peer.writes);
+    ff[0] = 0x30u;
+    peer.offer_bytes = 11u;
+    peer.copy_bytes = 5u;
+    receive(5u, ff, sizeof(ff));
+    TEST_ASSERT_EQUAL_UINT32(7u, peer.writes);
+    TEST_ASSERT_EQUAL_UINT32(sizeof(cts), peer.size);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(cts, peer.data, sizeof(cts));
+    CanTp_TxConfirmation(0u, E_OK);
+    cf[0] = 0x30u;
+    peer.copy_bytes = 6u;
+    receive(5u, cf, sizeof(cf));
+    TEST_ASSERT_EQUAL_UINT32(4u, peer.received);
+    TEST_ASSERT_EQUAL_UINT32(5u, peer.offers);
+    TEST_ASSERT_EQUAL_UINT32(6u, peer.rx_copies);
     TEST_ASSERT_EQUAL_UINT32(1u, host_det_count());
 }
 
 static void test_pci_offsets(void)
 {
-    for (uint32 mixed = 0u; mixed < 2u; ++mixed) {
-        if (mixed != 0u) {
+    for (uint32 addressed_index = 0u; addressed_index < 2u; ++addressed_index) {
+        if (addressed_index != 0u) {
             CanTp_Shutdown();
             reset_peer();
         }
-        check_pci_offsets(FALSE, mixed);
+        check_pci_offsets(FALSE, addressed_index);
         CanTp_Shutdown();
         reset_peer();
-        check_pci_offsets(TRUE, mixed);
+        check_pci_offsets(TRUE, addressed_index);
     }
 }
 
