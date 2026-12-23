@@ -133,6 +133,7 @@ ADR-30 checks 16-bit frame handles and the capacity shared by IF, NM and TP.
 ADR-31 checks data and FC routing with independently numbered confirmations.
 ADR-32 checks separate Rx and Tx frame tables and recovery after CTS failure.
 ADR-33 checks block grants and WAIT across all supported frame capacities.
+ADR-34 checks consecutive WAITs, late confirmation and unequal Rx/Tx lengths.
 
 ## Configuration automation
 
