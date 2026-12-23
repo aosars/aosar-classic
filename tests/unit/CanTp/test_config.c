@@ -707,6 +707,40 @@ static void test_shared_pci(void)
     TEST_ASSERT_FALSE(valid());
 }
 
+/* ADR-23. A second data and reverse pair may have its own N-SDU ID.
+ * It cannot take the first ID, even with distinct frame handles.
+ * The same numeric ID is legal in the opposite direction.
+ * @see SWS_CanTp_00035, ECUC_CanTp_00301, ECUC_CanTp_00268 */
+static void test_unique_sdu(void)
+{
+    receivers[1] = receivers[0];
+    senders[1] = senders[0];
+    const CanTp_ConnectionType other = {
+        .CallbackId = 1u, .Length = 12u, .DataFrame = 1u, .FcSlot = 1u
+    };
+    receivers[1].Link = other;
+    senders[1].Link = other;
+    senders[1].Link.Id = 1u;
+    ecu.Rx.Count = 2u;
+    ecu.Tx.Count = 2u;
+    for (uint32 i = 0u; i < 2u; ++i) {
+        ecu.FlexibleDataRate = i != 0u;
+        const Can_IdType flags = ecu.FlexibleDataRate ? AOSAR_CAN_FD_FLAG : 0u;
+        for (uint32 j = 0u; j < 2u; ++j) {
+            incoming[j].CanId |= flags;
+            outgoing[j].CanId |= flags;
+        }
+        TEST_ASSERT_TRUE(valid());
+        receivers[1].Link.Id = 1u;
+        TEST_ASSERT_FALSE(valid());
+        receivers[1].Link.Id = 0u;
+        senders[1].Link.Id = 0u;
+        TEST_ASSERT_FALSE(valid());
+        senders[1].Link.Id = 1u;
+        TEST_ASSERT_TRUE(valid());
+    }
+}
+
 static void test_shared_handles(void)
 {
     ecu.ChannelCount = 2u;
@@ -916,6 +950,7 @@ int main(void)
     RUN_TEST(test_rx_pf);
     RUN_TEST(test_tx_pf);
     RUN_TEST(test_shared_pci);
+    RUN_TEST(test_unique_sdu);
     RUN_TEST(test_shared_handles);
     RUN_TEST(test_shared_pairs);
     RUN_TEST(test_shared_prefixes);

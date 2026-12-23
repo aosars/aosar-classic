@@ -115,6 +115,7 @@ both buses at the CanTp boundaries (ADR-10–15). Shared routing, item
 order, queue isolation, frame limits and Com loopback pass on the host
 (ADR-16–20). Derivation and initialization share checks for frame capacity,
 bus type, ID width and static address pairs (ADR-21–22).
+ADR-23 checks sparse N-SDU IDs, PduR callbacks and LSduR frame handles.
 
 ## Configuration automation
 

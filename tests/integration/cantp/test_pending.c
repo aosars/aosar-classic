@@ -128,14 +128,14 @@ static void configure(void)
         tx[i] = row;
     }
     tx[4].Link.Channel = 1u;
-    /* A valid extra binding isolates the pending pool limit from ID
-     * and channel validation in the oversized configuration. */
+    /* Keep each individual handle in range. The row count alone must
+     * exceed the compiled capacity before projection checks aliases. */
     for (uint32 i = 0u; i < CanTp_Config.Tx.Count; ++i) {
         extra[i] = tx[i];
     }
     extra[5] = tx[0];
     extra[5].Link.Id = 71u;
-    extra[5].Link.CallbackId = 5u;
+    extra[5].Link.CallbackId = 0u;
     extra[5].Link.FcSlot = 0u;
     extra[5].Link.Length = 7u;
 }
@@ -1972,6 +1972,19 @@ static const CanTp_ConfigType oversized = { .PeriodUs = 1000u,
                                             .TxFrames = CANTP_TABLE(frames),
                                             .Tx = CANTP_TABLE(extra) };
 
+/* ADR-23. The sixth callback is outside PduR even with only five rows.
+ * Keep the active request and the queued successor intact. */
+static void init_bad_callback(void)
+{
+    static CanTp_ConfigType bad;
+    static CanTp_TxNSduType invalid[5];
+    (void)memcpy(invalid, tx, sizeof(invalid));
+    invalid[4].Link.CallbackId = 5u;
+    bad = CanTp_Config;
+    bad.Tx = (CanTp_TxTableType)CANTP_TABLE(invalid);
+    CanTp_Init(&bad);
+}
+
 static void test_reset(void)
 {
     TEST_ASSERT_TRUE(CanTp_ValidateChannels(&oversized));
@@ -1980,6 +1993,7 @@ static void test_reset(void)
     hold_queue();
 #if (CANTP_DEV_ERROR_DETECT) == STD_OFF
     CanTp_Init(&oversized);
+    init_bad_callback();
     TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(FIRST));
     TEST_ASSERT_EQUAL_UINT8(1u, peer.data[1]);
     CanTp_TxConfirmation(0u, E_OK);
@@ -2019,6 +2033,8 @@ static void development_stop(const char *mode)
         CanTp_Init(&CanTp_Config);
     } else if (strcmp(mode, "capacity") == 0) {
         CanTp_Init(&oversized);
+    } else if (strcmp(mode, "callback") == 0) {
+        init_bad_callback();
     } else {
         /* Unknown modes must fail without the expected diagnostic. */
     }

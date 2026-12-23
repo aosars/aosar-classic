@@ -6,6 +6,8 @@
  * @brief Link both frame callbacks with only one upper data direction.
  */
 #include "CanTp.h"
+/* ADR-23. Check the one-way ECU before PduR_CanTp.h supplies the
+ * missing direction's default route count. */
 #include "CanTp_Config.h"
 #include "Can_GeneralTypes.h"
 #include "ComStack_Types.h"
@@ -272,6 +274,12 @@ static void init_invalid(boolean extra_direction)
         bad.Tx = (CanTp_TxTableType)CANTP_TABLE(timed);
     }
 #endif /* (PDUR_TP_RX_ROUTE_COUNT) > 0 */
+#if (CANTP_DEV_ERROR_DETECT) == STD_OFF
+    /* Check the shared validator independently of Init's row limit. */
+    TEST_ASSERT_TRUE(CanTp_ValidateChannels(&CanTp_Config));
+    TEST_ASSERT_EQUAL_UINT16(0u, CanTp_DeriveChannelCount(&bad));
+    TEST_ASSERT_FALSE(CanTp_ValidateChannels(&bad));
+#endif /* (CANTP_DEV_ERROR_DETECT) == STD_OFF */
     CanTp_Init(&bad);
 #if (CANTP_DEV_ERROR_DETECT) == STD_OFF
     TEST_ASSERT_EQUAL_PTR(&CanTp_Config, CanTp_Runtime.Config);

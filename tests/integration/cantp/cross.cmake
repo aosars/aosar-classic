@@ -96,6 +96,11 @@ reject_table(".NcsUs = 3000u" ".NcsUs = 0u")
 reject_table(".FlexibleDataRate = TRUE" ".FlexibleDataRate = FALSE")
 reject_table("FD_ID, 64u, FALSE" "FD_ID, 9u, FALSE")
 # Require the derivation diagnostic before the native CanIf route check.
+reject_table(".Id = 4u" ".Id = 5u" "Check AOSAR_CANTP_CHANNEL_COUNT")
+reject_table(".CallbackId = 1u" ".CallbackId = 5u"
+    "Check AOSAR_CANTP_CHANNEL_COUNT")
+reject_table("0u, CLASSIC_ID, 8u, FALSE" "5u, CLASSIC_ID, 8u, FALSE"
+    "Check AOSAR_CANTP_CHANNEL_COUNT")
 reject_table("NORMAL_ID, NORMAL_DL, TRUE"
     "(NORMAL_ID & AOSAR_CAN_FD_FLAG) | 0x123u, NORMAL_DL, TRUE"
     "Check AOSAR_CANTP_CHANNEL_COUNT")

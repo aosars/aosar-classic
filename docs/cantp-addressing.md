@@ -156,6 +156,12 @@ at the PduR/Com boundary for ADR-20.
   changing a running session. Check the physical and functional PF values
   separately during native validation.
 
+- **ADR-23** With four local N-SDU slots and two callbacks, admit ID 3
+  with callback 1. Reject ID 4, callback 2 and LSduR slot 2 independently
+  in each direction. Reject a bad replacement without losing active or
+  queued Tx. During native projection, reject a second binding for one
+  N-SDU ID even on different frame handles. Rx and Tx can reuse the number.
+
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77
 [params]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=104

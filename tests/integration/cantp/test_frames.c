@@ -4525,6 +4525,42 @@ static void test_peer_mask(void)
     TEST_ASSERT_FALSE(valid_tp_input(&cfg, 1u, filters, 2u));
 }
 
+/* ADR-23. The local ID space has four slots, the PduR and LSduR
+ * tables have two. Each bound applies independently in each direction.
+ * @see SWS_CanTp_00147, ECUC_CanTp_00301, ECUC_CanTp_00268 */
+static void test_route_bounds(void)
+{
+    CanTp_RxNSduType inputs[2] = { rx[0], rx[1] };
+    CanTp_TxNSduType outputs[2] = { tx[0], tx[1] };
+    CanTp_FrameType incoming[2] = { frames[0], frames[1] };
+    CanTp_FrameType outgoing[2] = { frames[0], frames[1] };
+    CanTp_ConfigType cfg = CanTp_Config;
+    cfg.Rx = (CanTp_RxTableType)CANTP_TABLE(inputs);
+    cfg.Tx = (CanTp_TxTableType)CANTP_TABLE(outputs);
+    cfg.RxFrames = (CanTp_FrameTableType)CANTP_TABLE(incoming);
+    cfg.TxFrames = (CanTp_FrameTableType)CANTP_TABLE(outgoing);
+    TEST_ASSERT_TRUE(CanTp_ValidateChannels(&cfg));
+    for (uint32 i = 0u; i < 2u; ++i) {
+        CanTp_ConnectionType *const links[2] = { &inputs[i].Link,
+                                                 &outputs[i].Link };
+        CanTp_FrameType *const routes[2] = { &incoming[i], &outgoing[i] };
+        for (uint32 j = 0u; j < 2u; ++j) {
+            CanTp_ConnectionType *link = links[j];
+            const CanTp_ConnectionType saved = *link;
+            link->CallbackId = 2u;
+            TEST_ASSERT_FALSE(CanTp_ValidateChannels(&cfg));
+            *link = saved;
+            link->Id = 4u;
+            TEST_ASSERT_FALSE(CanTp_ValidateChannels(&cfg));
+            *link = saved;
+            routes[j]->LSduRId = 2u;
+            TEST_ASSERT_FALSE(CanTp_ValidateChannels(&cfg));
+            *routes[j] = frames[i];
+            TEST_ASSERT_TRUE(CanTp_ValidateChannels(&cfg));
+        }
+    }
+}
+
 static void test_failure(void)
 {
     const PduInfoType request = { .SduLength = 7u };
@@ -4614,6 +4650,7 @@ int main(int argc, char **argv)
         return UNITY_END();
     }
     RUN_TEST(test_paths);
+    RUN_TEST(test_route_bounds);
     RUN_TEST(test_peer_mask);
     RUN_TEST(test_failure);
     RUN_TEST(test_idle_cancellation);
