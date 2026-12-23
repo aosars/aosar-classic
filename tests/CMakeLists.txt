@@ -162,6 +162,24 @@ if(ecu_dir STREQUAL "${config_root}/host" OR
         ../bsw/communication/CanTp/src
     )
     add_stop_test(cantp test_cantp)
+
+    # Compile the checker and module with the same Classic-only ECU switch.
+    add_executable(test_cantp_classic unit/CanTp/test_classic.c
+        ../config/check_cantp.c ../bsw/communication/CanTp/src/CanTp.c
+        ../bsw/communication/CanTp/src/CanTp_Main.c
+    )
+    aosar_configure_c11(test_cantp_classic)
+    target_include_directories(test_cantp_classic PRIVATE ../config)
+    target_compile_options(test_cantp_classic PRIVATE
+        -UCANTP_FLEXIBLE_DATA_RATE_SUPPORT -DCANTP_FLEXIBLE_DATA_RATE_SUPPORT=STD_OFF
+        -UCANTP_CHANGE_PARAMETER_API -DCANTP_CHANGE_PARAMETER_API=STD_ON
+        -UCANTP_READ_PARAMETER_API -DCANTP_READ_PARAMETER_API=STD_ON
+    )
+    target_link_libraries(test_cantp_classic PRIVATE
+        AOSAR::ConfigHeaders aosar_comm_layouts AOSAR::SchM aosar_memmap
+        aosar_host_det unity
+    )
+    add_test(NAME cantp_classic COMMAND test_cantp_classic)
 endif()
 
 if(ecu_dir STREQUAL "${config_root}/host")

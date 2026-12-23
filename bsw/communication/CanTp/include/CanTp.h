@@ -85,6 +85,17 @@
 #define CANTP_E_SWAPPED_CONSECUTIVE_FRAMES_RECEIVED 0xDAu
 /** @} */
 
+/** @brief Permit ECU tables to enable CAN FD, including eight-byte frames.
+ * @see ECUC_CanTp_00305
+ */
+#ifndef CANTP_FLEXIBLE_DATA_RATE_SUPPORT
+#define CANTP_FLEXIBLE_DATA_RATE_SUPPORT STD_ON
+#endif /* !defined(CANTP_FLEXIBLE_DATA_RATE_SUPPORT) */
+#if ((CANTP_FLEXIBLE_DATA_RATE_SUPPORT) != STD_ON) && \
+    ((CANTP_FLEXIBLE_DATA_RATE_SUPPORT) != STD_OFF)
+#error "Invalid CANTP_FLEXIBLE_DATA_RATE_SUPPORT"
+#endif /* Invalid FD switch */
+
 /** @brief Reject busy Tx channels unless the ECU enables pending requests.
  * @see ECUC_CanTp_00330
  */

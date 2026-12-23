@@ -167,6 +167,12 @@ at the PduR/Com boundary for ADR-20.
   source. At runtime use three distinct addresses. Ignore a CTS for the
   data target, then grant Mixed and Extended in turn. Check each complete
   final CF (five bytes on Classical CAN, four on FD) and its confirmation.
+- **ADR-25** [Disable FD at compile time](../tests/unit/CanTp/test_classic.c).
+  Accept a Classical CAN table. Reject FD permission with or without an
+  eight-byte FD slot. With DET off, a rejected replacement preserves the
+  current BS. In the [cross build](../tests/integration/cantp/cross.cmake),
+  switch only the ECU header off and back on. The same mixed table must
+  fail channel derivation and then build again.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

@@ -25,7 +25,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Com | 360 | 58 | 45 | 310 | 24 | 0 | 23 | 0 | 3 |
 | PduR | 85 | 16 | 11 | 50 | 2 | 0 | 30 | 0 | 3 |
-| CanTp | 257 | 10 | 10 | 202 | 49 | 1 | 3 | 0 | 2 |
+| CanTp | 257 | 10 | 10 | 205 | 46 | 1 | 3 | 0 | 2 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
 | CanIf | 157 | 72 | 16 | 81 | 13 | 0 | 57 | 1 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
@@ -35,7 +35,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 90 | 0 | 0 | 54 | 28 | 0 | 6 | 2 | 0 |
-| Total | 1235 | 232 | 138 | 845 | 177 | 1 | 183 | 11 | 18 |
+| Total | 1235 | 232 | 138 | 848 | 174 | 1 | 183 | 11 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -287,6 +287,10 @@ It covers both row orders for overlapping prefixes and distinct Extended
 FC targets on Classical CAN and CAN FD (00094, 00328). ADR-21 checks
 capacity and FDF during channel derivation, native validation and
 [initialization](../tests/unit/CanTp/test_lifecycle.c) (00147, ECUC 00305).
+[ADR-25](cantp-addressing.md#acceptance-contract) checks the default-on
+FD switch, rejects unsupported table settings and exercises a header-only
+change in the cross build (ECUC 00305). Keep 00147 partial until the
+configuration tool checks the full ECUC model.
 Together, ADR-01–20 and ADR-22 cover all five Rx/Tx addressing formats,
 physical and functional communication (ECUC 00281/00262, 00250/00270),
 and the required N_TA, N_SA and N_AE containers and octet limits
@@ -333,8 +337,11 @@ accept wire codes and do not convert ECUC seconds.
 unexpected frames and shared Rx ownership (00057, 00288). Together with
 generic addressing and PTX-19 it checks duplicate IDs with the queue
 off and on (00206, 00287). Invalid replacement of a live configuration
-preserves the active Tx deadline through the DET hook. This covers only
-one class of errors under 00008, which remains partial.
+preserves the active Tx deadline through the DET hook.
+[TP-40](cantp.md#tp-40-sequence-wrap-and-recovery) checks OFF and ON
+across invalid initialization, sequence errors and N_Cr expiry (00008)
+and verifies all 16 runtime error values (00352). The four-bit SN only
+supports a local classification of loss and reordering (00367–00368, P).
 
 [ADR-24](cantp-addressing.md#acceptance-contract) checks incoming FC
 selection across Extended and Mixed 11. Cross builds reject ambiguous
