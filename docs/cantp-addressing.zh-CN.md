@@ -170,7 +170,7 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   接收允许 65524 个 TP 槽位，发送允许 65530 个，各多一个均拒绝。
   这些编译检查不链接或运行满容量 ECU 表。
 - **ADR-31** 在[五路 ECU](../tests/integration/cantp/stack/ecu.c) 中，错开每个
-  CanTp 帧的本地编号、LSduR 槽位、CanIf 发送行和确认槽位，后三者均按 TP 段内
+  CanTp 发送帧的本地编号、LSduR 槽位、CanIf 发送行和确认槽位，后三者均按 TP 段内
   偏移计。在经典 CAN 和 CAN FD 上检查总线 ID、载荷和反向 CTS。确认 CTS 或
   中间数据帧时收发均保持活动。末帧写确认只完成一次发送，末帧回环只完成一次
   接收，均须在预期的 Com 句柄上返回 `E_OK`。
@@ -180,6 +180,17 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   误入 IF 区间。仅发送反向 FC 时再次交换确认目标。
   [帧测试](../tests/integration/cantp/test_frames.c)还单独改错接收槽位并保持 FD
   过滤器不变，再单独改错发送 CAN ID 并保持确认路径不变。
+- **ADR-32** 独立配置收发帧表。经典 CAN、FD 和定长路由的接收索引依次为
+  2、0、1，发送索引依次为 0、1、2。每条路由按接收索引接收数据和对端 FC，
+  按发送索引发送数据和反向 FC。分别在开启和关闭排队时验证
+  [回环](../tests/integration/cantp/stack/test_stack.c)，包括 TP-43 的迟到 OVFLW 确认。
+  CTS 待确认时，忽略与入站 FF 同号的空闲发送句柄上的确认。关闭 DET 时还须
+  忽略 5 和 65535。两种总线均分别在第 1 拍和第 2 拍 N_Ar 到期后触发总线关闭。
+  前者报告发送失败，后者仅报告超时和接收通信错误。接收只通知一次失败，
+  发送仍等到第 10 拍原 N_Bs 到期才通知一次失败。不得发布部分载荷，随后须能
+  成功重做分段传输。交叉构建按方向分别拒绝反向 FC 总线类型不符和无效 FD 长度。
+  另行拒绝越界的路由目标。两条 IF 和五条 TP 路由时拒绝确认 ID 7 和 65535，
+  仅有五个 FC 发送端点时拒绝确认 ID 5。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

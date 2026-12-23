@@ -233,7 +233,7 @@ at the PduR/Com boundary for ADR-20.
   65524 Rx and 65530 Tx slots and reject one more in each direction.
   These probes do not link or run full-size ECU tables.
 - **ADR-31** In the [five-route ECU](../tests/integration/cantp/stack/ecu.c),
-  give each CanTp frame a different LSduR slot, CanIf Tx row and confirmation
+  give each CanTp Tx frame a different LSduR slot, CanIf Tx row and confirmation
   slot within the TP suffix. On Classical CAN and CAN FD, check the wire ID,
   payload and reverse CTS. A CTS or intermediate data confirmation leaves
   both transfers open. The last write completes Tx once and its echo
@@ -247,6 +247,23 @@ at the PduR/Com boundary for ADR-20.
   with only reverse FC transmissions. The [frame tests](../tests/integration/cantp/test_frames.c)
   also change just the Rx slot while keeping the FD filter, then just
   the Tx CAN ID while keeping the confirmation path.
+- **ADR-32** Use separate Rx and Tx frame tables. The Classical CAN, FD
+  and fixed-length routes use Rx indices 2, 0 and 1 and Tx indices 0, 1
+  and 2 respectively. For each route, receive data and incoming FC on
+  the Rx index. Send data and reverse FC on the Tx index. Check the
+  [loopback](../tests/integration/cantp/stack/test_stack.c) with and
+  without queueing, including the late OVFLW confirmation from TP-43.
+  While CTS is pending, ignore a confirmation on the idle Tx handle
+  numbered like the incoming FF. With DET off, also ignore 5 and 65535.
+  On each bus, force bus-off at tick 1 or just after N_Ar expires at
+  tick 2. The first case reports a failed write. The second reports
+  only the timeout and Rx communication error. Fail Rx once, keep Tx
+  waiting until the original N_Bs expires at tick 10 and fail Tx once.
+  Publish no partial payload. Repeat the segmented transfer successfully.
+  In the cross build reject a reverse FC on the other bus and an invalid
+  FD length independently in each direction. Reject out-of-range router
+  destinations and confirmation IDs 7 and 65535 with two IF and five TP
+  rows. With only five FC outputs, reject confirmation ID 5.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

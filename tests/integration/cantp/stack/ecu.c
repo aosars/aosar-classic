@@ -26,7 +26,7 @@
 #include "Platform_Types.h"
 #include "Std_Types.h"
 
-/* ADR-31. For frame i the TP slot is i+1, the CanIf Tx row within
+/* ADR-31. For Tx frame i the TP slot is i+1, the CanIf Tx row within
  * the TP suffix is i+2 and the confirmation slot is i+3 (modulo five).
  * The receive-only ECU drops the two IF Tx rows but still sends FC. */
 const PduIdType PduR_RxDestinations[2] = { 0u, 1u };
@@ -56,15 +56,16 @@ const PduR_TpRxRouteType PduR_TpRxRoutes[5] = { { CLASSIC, FALSE },
                                                 { FIXED, FALSE },
                                                 { NORMAL_FIXED, TRUE },
                                                 { MIXED, TRUE } };
-const PduIdType LSduR_TpRxDestinations[5] = { 4u, 0u, 1u, 2u, 3u };
+const PduIdType LSduR_TpRxDestinations[5] = { 4u, 2u, 0u, 1u, 3u };
 const PduIdType LSduR_TpTxConfirmations[5] = { 2u, 3u, 4u, 0u, 1u };
 
 /* ADR-07..09. The alternate ECU uses the two metadata-free Com
  * routes for specific dynamic IDs. Nonzero template octets must
  * disappear on Tx. Rx admits any pair so CanTp must check it. */
 #if defined(TEST_SPECIFIC)
-#define CLASSIC_ID 0x94CE55AAu
-#define FD_ID      0xD4DA55AAu
+#define SPECIFIC_CAN_ID_32 TRUE
+#define CLASSIC_ID         0x94CE55AAu
+#define FD_ID              0xD4DA55AAu
 /* ADR-20. Swap the bus for each generic route, keeping the two
  * specific routes above at a distinct priority. */
 #define NORMAL_ID 0xD8DA0000u
@@ -72,12 +73,13 @@ const PduIdType LSduR_TpTxConfirmations[5] = { 2u, 3u, 4u, 0u, 1u };
 #define MIXED_ID  0x98CE0000u
 #define MIXED_DL  8u
 #else
-#define CLASSIC_ID 0x321u
-#define FD_ID      0x40000322u
-#define NORMAL_ID  0x98DA0000u
-#define NORMAL_DL  8u
-#define MIXED_ID   0xD8CE0000u
-#define MIXED_DL   64u
+#define SPECIFIC_CAN_ID_32 FALSE
+#define CLASSIC_ID         0x321u
+#define FD_ID              0x40000322u
+#define NORMAL_ID          0x98DA0000u
+#define NORMAL_DL          8u
+#define MIXED_ID           0xD8CE0000u
+#define MIXED_DL           64u
 #endif /* TEST_SPECIFIC */
 
 const CanIf_RxPduConfigType CanIf_RxPdus[7] = {
@@ -154,14 +156,18 @@ const CanIf_TxPduConfigType CanIf_TxPdus[CANIF_TX_PDU_COUNT] = {
       .ConfirmationId = LSDUR_TX_ROUTE_COUNT },
 };
 
-static const CanTp_FrameType frames[5] = {
-#if defined(TEST_SPECIFIC)
-    { 1u, CLASSIC_ID, 8u, TRUE },
-    { 2u, FD_ID, 64u, TRUE },
-#else
-    { 1u, CLASSIC_ID, 8u, FALSE },
-    { 2u, FD_ID, 64u, FALSE },
-#endif /* TEST_SPECIFIC */
+/* ADR-32. Rotate the first three Rx rows. Data indexes the local
+ * direction. FcSlot indexes the opposite direction from one. */
+static const CanTp_FrameType rx_frames[5] = {
+    { 2u, FD_ID, 64u, SPECIFIC_CAN_ID_32 },
+    { 3u, 0x323u, 8u, FALSE },
+    { 1u, CLASSIC_ID, 8u, SPECIFIC_CAN_ID_32 },
+    { 4u, NORMAL_ID, NORMAL_DL, TRUE },
+    { 0u, MIXED_ID, MIXED_DL, TRUE }
+};
+static const CanTp_FrameType tx_frames[5] = {
+    { 1u, CLASSIC_ID, 8u, SPECIFIC_CAN_ID_32 },
+    { 2u, FD_ID, 64u, SPECIFIC_CAN_ID_32 },
     { 3u, 0x323u, 8u, FALSE },
     { 4u, NORMAL_ID, NORMAL_DL, TRUE },
     { 0u, MIXED_ID, MIXED_DL, TRUE }
@@ -179,7 +185,7 @@ static const CanTp_RxNSduType rx[5] = {
                 .Format = CANTP_MIXED29BIT,
                 .NAe = { 0x56u, TRUE },
 #endif /* TEST_SPECIFIC */
-                .DataFrame = 0u,
+                .DataFrame = 2u,
                 .FcSlot = 1u,
                 .Padding = TRUE },
       .NarUs = 2000u,
@@ -197,7 +203,7 @@ static const CanTp_RxNSduType rx[5] = {
                 .NTa = { 0x34u, TRUE },
                 .Format = CANTP_NORMALFIXED,
 #endif /* TEST_SPECIFIC */
-                .DataFrame = 1u,
+                .DataFrame = 0u,
                 .FcSlot = 2u },
       .NarUs = 2000u,
       .NbrUs = 4000u,
@@ -209,7 +215,7 @@ static const CanTp_RxNSduType rx[5] = {
                 .CallbackId = 2u,
                 .Length = 12u,
                 .Channel = 1u,
-                .DataFrame = 2u,
+                .DataFrame = 1u,
                 .FcSlot = 3u },
       .NarUs = 2000u,
       .NbrUs = 4000u,
@@ -262,7 +268,7 @@ static const CanTp_TxNSduType tx[5] = {
                 .NAe = { 0x56u, TRUE },
 #endif /* TEST_SPECIFIC */
                 .DataFrame = 0u,
-                .FcSlot = 1u,
+                .FcSlot = 3u,
                 .Padding = TRUE },
       .Tc = TRUE,
       .NasUs = 2000u,
@@ -279,7 +285,7 @@ static const CanTp_TxNSduType tx[5] = {
                 .Format = CANTP_NORMALFIXED,
 #endif /* TEST_SPECIFIC */
                 .DataFrame = 1u,
-                .FcSlot = 2u },
+                .FcSlot = 1u },
       .Tc = TRUE,
       .NasUs = 2000u,
       .NcsUs = 3000u,
@@ -290,7 +296,7 @@ static const CanTp_TxNSduType tx[5] = {
                 .Length = 12u,
                 .Channel = 1u,
                 .DataFrame = 2u,
-                .FcSlot = 3u },
+                .FcSlot = 2u },
       .Tc = TRUE,
       .NasUs = 2000u,
       .NcsUs = 3000u,
@@ -334,8 +340,8 @@ const CanTp_ConfigType CanTp_Config = {
     .FlexibleDataRate = TRUE,
     .GenericConnections = TRUE,
     .DynId = TRUE,
-    .RxFrames = CANTP_TABLE(frames),
-    .TxFrames = CANTP_TABLE(frames),
+    .RxFrames = CANTP_TABLE(rx_frames),
+    .TxFrames = CANTP_TABLE(tx_frames),
 #if (COM_TX_IPDU_COUNT) > 0u
     .Tx = CANTP_TABLE(tx),
 #endif /* (COM_TX_IPDU_COUNT) > 0u */

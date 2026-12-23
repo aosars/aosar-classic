@@ -119,11 +119,6 @@ reject_table("AOSAR_CANTP_CHANNEL_COUNT" "0u")
 reject_table("CANTP_TABLE(tx)" "{ .Items = tx, .Count = 6u }")
 reject_table(".NcsUs = 3000u" ".NcsUs = 0u")
 reject_table(".FlexibleDataRate = TRUE" ".FlexibleDataRate = FALSE")
-reject_table("FD_ID, 64u, FALSE" "FD_ID, 9u, FALSE")
-# In range, but two Standard connections would take the same incoming
-# FC or data frame. Require the native check in the cross build too.
-reject_table(".FcSlot = 3u" ".FcSlot = 1u")
-reject_table(".DataFrame = 2u" ".DataFrame = 0u")
 # Require the derivation diagnostic before the native CanIf route check.
 # ADR-28. Shrink only one ID space. Its last active ID no longer fits.
 file(WRITE "${table}" "${valid}")
@@ -136,33 +131,39 @@ endforeach()
 file(WRITE "${ecu}/include/CanTp_Cfg.h" "${settings}")
 execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
 reject_table("{ STACK_MIXED_NSDU," "{ 65534u,")
-# ADR-29. Corrupt only one direction so Rx cannot mask a missing Tx check.
-function(reject_alias side type old new)
-    string(REGEX MATCH "static const CanTp_${type} [^;]+;" rows "${valid}")
+# ADR-29/32. Change one direction at a time, even when the two frame
+# tables contain the same endpoints in a different order.
+function(reject_rows type name old new)
+    string(REGEX MATCH "static const CanTp_${type} ${name}[^;]+;" rows
+        "${valid}")
     if(NOT rows)
-        message(FATAL_ERROR "Missing ${type} fixture")
+        message(FATAL_ERROR "Missing ${name} fixture")
     endif()
     string(REPLACE "${old}" "${new}" bad "${rows}")
-    if(type STREQUAL "FrameType")
-        # Both directions normally use frames. Keep the other side intact.
-        string(REPLACE "frames[" "alias_frames[" bad "${bad}")
-        string(REPLACE "${rows}" "${rows}\n${bad}" split "${valid}")
-        string(REPLACE ".${side}Frames = CANTP_TABLE(frames)"
-            ".${side}Frames = CANTP_TABLE(alias_frames)" invalid "${split}")
-    else()
-        string(REPLACE "${rows}" "${bad}" invalid "${valid}")
-    endif()
+    string(REPLACE "${rows}" "${bad}" invalid "${valid}")
     file(WRITE "${table}" "${invalid}")
-    expect_rejection("${side} ${new}" "Check AOSAR_CANTP_CHANNEL_COUNT")
+    expect_rejection("${name} ${new}" ${ARGN})
 endfunction()
+# Two Standard connections claim the same incoming data or FC handle.
+reject_rows(RxNSduType rx ".DataFrame = 1u" ".DataFrame = 2u")
+reject_rows(TxNSduType tx ".FcSlot = 2u" ".FcSlot = 3u")
+# Using the data index for reverse FC selects the other bus in each case.
+set(derive "Check AOSAR_CANTP_CHANNEL_COUNT")
+reject_rows(RxNSduType rx ".FcSlot = 2u" ".FcSlot = 1u" "${derive}")
+reject_rows(TxNSduType tx ".FcSlot = 3u" ".FcSlot = 1u" "${derive}")
 foreach(side IN ITEMS Rx Tx)
-    reject_alias(${side} ${side}NSduType ".Id = STACK_MIXED_NSDU" ".Id = 0u")
-    reject_alias(${side} ${side}NSduType ".CallbackId = 4u" ".CallbackId = 0u")
-    reject_alias(${side} FrameType "0u, MIXED_ID" "1u, MIXED_ID")
+    string(TOLOWER "${side}" name)
+    reject_rows(${side}NSduType ${name} ".Id = STACK_MIXED_NSDU" ".Id = 0u"
+        "${derive}")
+    reject_rows(${side}NSduType ${name} ".CallbackId = 4u" ".CallbackId = 0u"
+        "${derive}")
+    reject_rows(FrameType ${name}_frames "0u, MIXED_ID" "1u, MIXED_ID"
+        "${derive}")
+    reject_rows(FrameType ${name}_frames "FD_ID, 64u" "FD_ID, 9u" "${derive}")
 endforeach()
 reject_table(".CallbackId = 1u" ".CallbackId = 5u"
     "Check AOSAR_CANTP_CHANNEL_COUNT")
-reject_table("1u, CLASSIC_ID, 8u, FALSE" "5u, CLASSIC_ID, 8u, FALSE"
+reject_table("1u, CLASSIC_ID, 8u" "5u, CLASSIC_ID, 8u"
     "Check AOSAR_CANTP_CHANNEL_COUNT")
 reject_table("NORMAL_ID, NORMAL_DL, TRUE"
     "(NORMAL_ID & AOSAR_CAN_FD_FLAG) | 0x123u, NORMAL_DL, TRUE"
@@ -182,7 +183,9 @@ function(reject_frame direction old new)
 endfunction()
 reject_frame(input "CLASSIC_ID, .MinLength = 1u" "CLASSIC_ID, .MinLength = 2u")
 reject_frame(input "FD_ID, .MinLength" "0x40000324u, .MinLength")
-reject_frame(input "4u, 0u, 1u, 2u, 3u" "0u, 4u, 1u, 2u, 3u")
+reject_frame(input "4u, 2u, 0u, 1u, 3u" "2u, 4u, 0u, 1u, 3u")
+reject_frame(input "4u, 2u, 0u, 1u, 3u" "5u, 2u, 0u, 1u, 3u")
+reject_frame(output "3u, 4u, 5u, 6u, 2u" "7u, 4u, 5u, 6u, 2u")
 # Swap two eight-byte outputs with distinct IDs and confirmations.
 reject_frame(output "3u, 4u, 5u, 6u, 2u" "3u, 6u, 5u, 4u, 2u")
 reject_frame(output ".Length = 64u," ".Length = 48u,")
@@ -190,8 +193,11 @@ reject_frame(output ".Length = MIXED_DL,"
     ".Length = MIXED_DL, .TriggerTransmit = TRUE,")
 reject_frame(output ".CanIdMask = 0xFFFF0000u" ".CanIdMask = 0xFFFF0001u")
 reject_frame(output "2u, 3u, 4u, 0u, 1u" "2u, 3u, 4u, 1u, 0u")
-reject_frame(output ".ConfirmationId = LSDUR_TX_ROUTE_COUNT }"
-    ".ConfirmationId = 1u }")
+# Last IF handle, first past the TP suffix and the largest 16-bit ID.
+foreach(id IN ITEMS 1u 7u 65535u)
+    reject_frame(output ".ConfirmationId = LSDUR_TX_ROUTE_COUNT }"
+        ".ConfirmationId = ${id} }")
+endforeach()
 file(WRITE "${table}" "${valid}")
 execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
 
@@ -224,10 +230,14 @@ execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
 # its original frame. Swap the first two confirmation targets.
 reject_frame(output "2u, 3u, 4u, 0u, 1u" "3u, 2u, 4u, 0u, 1u")
 
+# With no IF Tx prefix the first invalid confirmation moves to five.
+reject_frame(output ".ConfirmationId = LSDUR_TX_ROUTE_COUNT }"
+    ".ConfirmationId = 5u }")
+
 # ADR-26. Two independent data handles share one outgoing FC. With no
 # upper Tx rows, only the reply prefix can cause this collision.
-string(REPLACE ".DataFrame = 0u,"
-    ".DataFrame = 0u, .Format = CANTP_EXTENDED,
+string(REPLACE ".DataFrame = 2u,"
+    ".DataFrame = 2u, .Format = CANTP_EXTENDED,
      .NSa = { 0u, TRUE }, .NTa = { 1u, TRUE }," replies "${valid}")
 string(REPLACE ".FcSlot = 3u"
     ".FcSlot = 1u, .Format = CANTP_MIXED, .NAe = { 1u, TRUE }"
@@ -241,8 +251,8 @@ expect_rejection("duplicate outgoing FC prefix")
 
 # ADR-27. Share a Standard data handle with a Mixed 11 receiver.
 # Changing just N_AE to a CF byte must invalidate the same build.
-string(REPLACE ".DataFrame = 2u,"
-    ".DataFrame = 0u, .Format = CANTP_MIXED, .NAe = { 0x40u, TRUE },"
+string(REPLACE ".DataFrame = 1u,"
+    ".DataFrame = 2u, .Format = CANTP_MIXED, .NAe = { 0x40u, TRUE },"
     offsets "${valid}")
 file(WRITE "${table}" "${offsets}")
 execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
