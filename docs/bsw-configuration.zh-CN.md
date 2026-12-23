@@ -459,6 +459,9 @@ PduR 和 LSduR 各方向计数为零或为正的判断在预处理与 C 编译�
 即使数据单向传输，也要计入反向 FC 帧。
 CanIf 指示和确认句柄排在 IF 与 NM 之后。`LSduRId` 从零索引本方向的 TP 表。
 接收映射到 CanTp 帧，发送映射到 CanIf 直发 PDU，确认映射回原帧。
+CanIf 发送行号可以与 `ConfirmationId` 不同。先检查确认句柄属于 TP 区间，
+再减去 IF 和 NM 数量。数据帧和反向 FC 均以此槽位查
+`LSduR_TpTxConfirmations`（[ADR-31](cantp-addressing.zh-CN.md#验收契约)）。
 [帧校验](../config/tp_frames.h)要求接收最小长度为 1，固定 ID 精确匹配，发送容量一致。
 
 将标量 `Source`、`Target`、`Extension` 分别改为 `NSa`、`NTa`、`NAe`。

@@ -232,6 +232,21 @@ at the PduR/Com boundary for ADR-20.
   reserve two NM handles plus ten Rx or four Tx IF handles. Accept
   65524 Rx and 65530 Tx slots and reject one more in each direction.
   These probes do not link or run full-size ECU tables.
+- **ADR-31** In the [five-route ECU](../tests/integration/cantp/stack/ecu.c),
+  give each CanTp frame a different LSduR slot, CanIf Tx row and confirmation
+  slot within the TP suffix. On Classical CAN and CAN FD, check the wire ID,
+  payload and reverse CTS. A CTS or intermediate data confirmation leaves
+  both transfers open. The last write completes Tx once and its echo
+  completes Rx once, each on the expected Com handle with `E_OK`.
+  In the [cross build](../tests/integration/cantp/cross.cmake), keep the
+  CanTp table valid and require the native checker to identify the failing
+  direction. Swap Rx destinations, equal-capacity Tx destinations or
+  confirmation targets. Also check a wrong Rx ID or minimum length,
+  an undersized FD output, a pull-only PDU, a mask that fixes an address
+  bit and a confirmation in the IF prefix. Repeat the confirmation swap
+  with only reverse FC transmissions. The [frame tests](../tests/integration/cantp/test_frames.c)
+  also change just the Rx slot while keeping the FD filter, then just
+  the Tx CAN ID while keeping the confirmation path.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

@@ -365,9 +365,16 @@ rejects overlapping address and PCI ranges, including in the cross build.
 ADR-29 also checks spare frame endpoints. [ADR-30](cantp-addressing.md#acceptance-contract)
 exercises data and FC through local ID 65535 and checks both PduR callback
 directions at 65535 with controlled peers. It compiles CanIf, LSduR and
-the ECU checker at the shared handle limit. Generating symbolic IDs
-(00258, 00273, 00286, 00287), resolving Pdu references (00241, 00261)
-and complete tool checks (SWS 00147) remain open.
+the ECU checker at the shared handle limit.
+
+[ADR-31](cantp-addressing.md#acceptance-contract) checks the four data
+and FC bindings (ECUC 00256, 00259, 00271, 00274) with different frame,
+router and confirmation handles on both buses. The native checker rejects
+misrouted inputs, outputs and confirmations, including an FC-only return
+path. This covers handwritten tables. Generating symbolic IDs (00258,
+00273, 00286, 00287), resolving N-PDU and N-SDU references (00257, 00260,
+00272, 00275 and 00241, 00261) and complete tool checks (SWS 00147)
+remain open.
 
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation
