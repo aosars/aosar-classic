@@ -46,26 +46,34 @@ endif()
 
 # Compile the actual ECU initializers with a placeholder, then publish
 # the derived constant only to the final table compilation.
-function(aosar_cantp_channels target source headers)
+function(aosar_cantp_channels target headers)
     set(dir "${CMAKE_CURRENT_BINARY_DIR}/channels/${target}/$<CONFIG>")
     set(header "${dir}/CanTp_Channels.h")
     set(script "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/derive_cantp.cmake")
     set(probe "${CMAKE_CURRENT_BINARY_DIR}/channels/probe")
-    file(CONFIGURE OUTPUT "${probe}/CanTp_Channels.h"
-        CONTENT "#define AOSAR_CANTP_CHANNEL_COUNT 0u\n"
+    set(template "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/CanTp_Channels.h.in")
+    set(count 0)
+    configure_file("${template}" "${probe}/CanTp_Channels.h" @ONLY
+        NEWLINE_STYLE LF
+    )
+    # Reconfigure on a missing placeholder even in incremental native builds.
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+        "${probe}/CanTp_Channels.h"
     )
     add_executable(${target}_probe
-        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/derive_cantp.c" "${source}"
+        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/derive_cantp.c" ${ARGN}
     )
     aosar_configure_c11(${target}_probe)
-    target_include_directories(${target}_probe BEFORE PRIVATE "${probe}")
+    target_include_directories(${target}_probe BEFORE PRIVATE
+        "${probe}" "${CMAKE_CURRENT_FUNCTION_LIST_DIR}"
+    )
     target_link_libraries(${target}_probe PRIVATE
         ${headers} aosar_comm_headers aosar_comm_layouts
     )
     add_custom_command(OUTPUT "${header}"
         COMMAND "${CMAKE_COMMAND}" "-Dprobe=$<TARGET_FILE:${target}_probe>"
             "-Doutput=${header}" -P "${script}"
-        DEPENDS ${target}_probe "${script}" VERBATIM
+        DEPENDS ${target}_probe "${script}" "${template}" VERBATIM
     )
     add_custom_target(${target}_generate DEPENDS "${header}")
     add_library(${target} INTERFACE)
@@ -86,36 +94,43 @@ function(aosar_add_config_tables target headers checker)
         )
         target_link_libraries(${lib} PRIVATE ${headers} aosar_comm_layouts)
     endforeach()
+    # A bounded array referenced by CanTp can live in another ECU object.
+    set(tables)
     foreach(module IN LISTS aosar_table_modules)
-        target_sources(${target} PRIVATE "${ecu_dir}/src/${module}_Cfg.c")
+        list(APPEND tables "${ecu_dir}/src/${module}_Cfg.c")
     endforeach()
+    if(aosar_nm_modules)
+        list(APPEND tables "${ecu_dir}/src/Nm_Cfg.c")
+    endif()
+    target_sources(${target} PRIVATE ${tables})
     target_sources(${target}_rows PRIVATE
         "${ecu_dir}/src/CanIf_Cfg.c"
         "${ecu_dir}/src/CanSM_Cfg.c"
         "${ecu_dir}/src/Com_Cfg.c"
     )
     target_compile_definitions(${target}_rows PRIVATE AOSAR_COUNT_ROWS)
+    # Ninja needs the objects. Make also needs their producing target.
     add_custom_target(${target}_count DEPENDS $<TARGET_OBJECTS:${target}_rows>)
+    add_dependencies(${target}_count ${target}_rows)
     add_dependencies(${target} ${target}_count)
-    if(aosar_nm_modules)
-        target_sources(${target} PRIVATE "${ecu_dir}/src/Nm_Cfg.c")
-    endif()
 
     # Validate the selected ECU with a host compiler before delivering
     # transport tables. Never execute a cross-compiled checker on the host.
     if(CMAKE_CROSSCOMPILING)
         if(CanTp IN_LIST aosar_table_modules)
             set(native "${CMAKE_CURRENT_BINARY_DIR}/native/$<CONFIG>")
-            target_include_directories(${target} BEFORE PRIVATE
-                "${native}/config/channels/${target}_channels/$<CONFIG>"
-            )
+            set(dir "${native}/config/channels/${target}_channels/$<CONFIG>")
+            target_include_directories(${target} BEFORE PRIVATE "${dir}")
             set(switches)
             foreach(module IN LISTS aosar_comm_modules)
                 string(TOUPPER "${module}" prefix)
                 set(key "AOSAR_${prefix}_DEV_ERROR_DETECT")
                 list(APPEND switches "-D${key}=${${key}}")
             endforeach()
+            # A route in another object can change the generated header
+            # without changing any other input of the target CanTp table.
             add_custom_target(aosar_validate_cantp
+                BYPRODUCTS "${dir}/CanTp_Channels.h"
                 COMMAND "${CMAKE_COMMAND}" -E env --unset=CC --unset=CFLAGS
                     --unset=LDFLAGS --unset=CMAKE_TOOLCHAIN_FILE
                     "${CMAKE_COMMAND}" -S "${PROJECT_SOURCE_DIR}" -B "${native}"
@@ -136,9 +151,7 @@ function(aosar_add_config_tables target headers checker)
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/check_config.c"
     )
     if(CanTp IN_LIST aosar_table_modules)
-        aosar_cantp_channels(${target}_channels
-            "${ecu_dir}/src/CanTp_Cfg.c" ${headers}
-        )
+        aosar_cantp_channels(${target}_channels ${headers} ${tables})
         target_link_libraries(${target} PRIVATE ${target}_channels)
         target_sources(${checker} PRIVATE
             "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/check_cantp.c"

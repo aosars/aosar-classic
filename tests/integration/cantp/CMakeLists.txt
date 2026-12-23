@@ -126,8 +126,8 @@ foreach(profile IN ITEMS frames sev_all sev_wide)
     )
 endforeach()
 
-aosar_cantp_channels(stack_channels stack/ecu.c stack_headers)
-aosar_cantp_channels(specific_channels stack/ecu.c stack_headers)
+aosar_cantp_channels(stack_channels stack_headers stack/ecu.c)
+aosar_cantp_channels(specific_channels stack_headers stack/ecu.c)
 target_compile_definitions(specific_channels_probe PRIVATE TEST_SPECIFIC)
 
 # Both CanTp builds drive the same Com and lower layers.

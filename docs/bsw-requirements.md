@@ -329,11 +329,12 @@ the final N_Br poll after WAIT and N_Cs expiry (T02, T05, T06).
   sharing across channels (00248) and the single-frame limit for functional
   addressing (00092). The [native tool](../config/derive_cantp.c) derives
   the channel count from both directions (00289). The Com loopback checks
-  the compiled value on both buses. The [cross build](../tests/integration/cantp/cross.cmake)
-  changes routes without a clean build and rejects gaps, excess channels
-  and literal counts. Network import (00146) and Rx/Tx symbol generation
-  (ECUC 00301/00268) remain open. The loadable
-  configuration limit (ECUC 00304, N) does not apply to this build.
+  the compiled value on both buses. The
+  [cross build](../tests/integration/cantp/cross.cmake) checks the target
+  object after a route changes in a header or a separate ECU source file.
+  It rejects gaps, excess channels and literal counts. Network import
+  (00146) and Rx/Tx symbol generation (ECUC 00301/00268) remain open.
+  The loadable configuration limit (ECUC 00304, N) does not apply here.
 
 ## LSduR
 

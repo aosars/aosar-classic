@@ -465,6 +465,8 @@ count with `.ChannelCount = AOSAR_CANTP_CHANNEL_COUNT`. Assign each Rx and
 Tx N-SDU a `Link.Channel`. Use consecutive indices starting at zero.
 The native tool compiles the same tables with a zero placeholder and
 counts shared indices once across both directions (SWS_CanTp_00289).
+The probe links all selected ECU tables. If another configuration file
+defines an array, declare it with its full bound in a shared header.
 An empty map, a gap or an index outside the pool fails the build.
 The generated header stays in the build tree. Use the macro only for
 `ChannelCount`. Keep routing independent of the result.

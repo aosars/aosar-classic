@@ -438,6 +438,7 @@ static inline uint16 CanTp_DeriveChannelCount(const CanTp_ConfigType *cfg)
 /**
  * @brief Recheck the generated count before publishing or projecting it.
  * @param[in] cfg ECU tables borrowed for this check. Null is rejected.
+ * @pre Nonempty tables use CANTP_TABLE with complete arrays.
  * @retval TRUE The nonempty routing matches the generated count.
  * @retval FALSE Invalid tables or stale channel count.
  * @see SWS_CanTp_00121, SWS_CanTp_00289
