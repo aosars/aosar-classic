@@ -503,6 +503,13 @@ The [checker](../config/check_cantp.c) derives the upper bindings.
 Omit the peer tables. Number channels densely
 from zero. Index frames by indication or confirmation handle. `FcSlot`
 is the reverse index plus one, zero for no FC.
+Channel derivation, the native checker and `CanTp_Init` validate every
+frame slot, including spares. Configure a capacity of 8 bytes for Classical
+CAN. CAN FD allows 8, 12, 16, 20, 24, 32, 48 or 64 bytes and requires
+`FlexibleDataRate` even at 8 bytes. Data and reverse FC must agree on FDF
+but can have different capacities. These limits describe the configured
+capacity. Shorter frames remain valid on the wire.
+
 The native checker and `CanTp_Init` enforce the same SF limit without FC.
 Physical Rx allows seven payload bytes, six with an address prefix, even
 on CAN FD because a peer can start with an eight-byte FF. Configure a

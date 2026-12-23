@@ -127,7 +127,6 @@ static void configure(void)
         tx[i] = row;
     }
     tx[4].Link.Channel = 1u;
-    tx[4].Link.DataFrame = 1u;
     /* A valid extra binding isolates the pending pool limit from ID
      * and channel validation in the oversized configuration. */
     for (uint32 i = 0u; i < CanTp_Config.Tx.Count; ++i) {
@@ -490,11 +489,23 @@ static void test_rejections(void)
     TEST_ASSERT_EQUAL_UINT32(2u, peer.writes);
 }
 
+/* Only channel zero receives data in these cases. Reuse frame four
+ * for OTHER's FD flow control without a second Classical CAN binding. */
+static void init_fd_other(void)
+{
+    static CanTp_ConfigType cfg;
+    cfg = CanTp_Config;
+    cfg.Rx.Count = 1u;
+    tx[4].Link.DataFrame = 1u;
+    incoming[4].CanId |= AOSAR_CAN_FD_FLAG;
+    CanTp_Init(&cfg);
+}
+
 /* PTX-03/05/15/16. A waits for CTS while the local receiver starts an
  * independent transfer. Its FC keeps the promoted B from copying. */
 static void test_shared_budget(void)
 {
-    CanTp_Init(&CanTp_Config);
+    init_fd_other();
     TEST_ASSERT_EQUAL(E_OK, request(FIRST, 8u, NULL_PTR));
     CanTp_TxConfirmation(0u, E_OK);
     send_one(SECOND);
@@ -541,7 +552,6 @@ static void test_shared_budget(void)
  * still blocks a fresh owner on either channel until late confirmation. */
 static void test_late_frame(void)
 {
-    tx[4].Link.DataFrame = 0u;
     CanTp_Init(&CanTp_Config);
     send_one(FIRST);
     send_one(SECOND);
@@ -1138,8 +1148,11 @@ static void check_shared_confirmation(PduIdType frame, boolean flow)
 {
     tx[2].Link.Channel = 1u;
     tx[2].Link.DataFrame = frame;
+    if (frame == 1u) {
+        incoming[2].CanId |= AOSAR_CAN_FD_FLAG;
+    }
     tx[2].NcsUs = 1000u;
-    CanTp_Init(&CanTp_Config);
+    init_fd_other();
     TEST_ASSERT_EQUAL(E_OK, request(OTHER, 63u, NULL_PTR));
     CanTp_TxConfirmation(1u, E_OK);
     send_one(THIRD);
@@ -1223,6 +1236,7 @@ static void fill_shared_overflow_quota(boolean fd, uint32 older)
         }
         inputs[0].Link.FcSlot = 2u;
         inputs[1].Link.FcSlot = 2u;
+        tx[4].Link.DataFrame = 1u;
     }
     inputs[1].Bs = 1u;
     cfg.Rx.Items = inputs;
@@ -1496,8 +1510,6 @@ static void check_address(CanTp_FormatType format)
         tuple[0] = prefix;
     }
     if (wide) {
-        /* Keep the unrelated Normal sender on a fixed frame. */
-        tx[4].Link.DataFrame = 0u;
         frames[1].CanId32 = TRUE;
         frames[1].CanId =
             (format == CANTP_NORMALFIXED) ? 0xD8DA0000u : 0xD8CE0000u;
@@ -1573,7 +1585,6 @@ static void queued_restart(boolean mixed, boolean fd, boolean cancel)
                                     fd ? 64u : 8u, TRUE };
     frames[1] = frame;
     incoming[1] = frame;
-    tx[4].Link.DataFrame = 0u;
     CanTp_ConnectionType *link = &tx[1].Link;
     link->DataFrame = 1u;
     link->Format = mixed ? CANTP_MIXED29BIT : CANTP_NORMALFIXED;
@@ -1789,6 +1800,7 @@ static void test_mixed29(void)
 static void test_wire_boundaries(void)
 {
     tx[1].Link.DataFrame = 1u;
+    incoming[1].CanId |= AOSAR_CAN_FD_FLAG;
     tx[0].Link.Padding = TRUE;
     CanTp_Init(&CanTp_Config);
     send_one(SECOND);
@@ -1838,12 +1850,14 @@ static void hold_queue(void)
 
 static const CanTp_ConfigType oversized = { .PeriodUs = 1000u,
                                             .ChannelCount = 2u,
+                                            .FlexibleDataRate = TRUE,
                                             .RxFrames = CANTP_TABLE(incoming),
                                             .TxFrames = CANTP_TABLE(frames),
                                             .Tx = CANTP_TABLE(extra) };
 
 static void test_reset(void)
 {
+    TEST_ASSERT_TRUE(CanTp_ValidateChannels(&oversized));
     hold_queue();
     CanTp_Shutdown();
     hold_queue();

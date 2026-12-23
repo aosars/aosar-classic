@@ -186,6 +186,46 @@ static void test_capacity(void)
     TEST_ASSERT_FALSE(valid());
 }
 
+/* ADR-21. Exercise each table as data and as reverse FC. The FDF
+ * flags must agree even when the capacities differ. */
+static void check_frame_pair(CanTp_FrameType *data, CanTp_FrameType *flow)
+{
+    data->Length = 12u;
+    TEST_ASSERT_FALSE(CanTp_ValidateChannels(&ecu));
+    data->Length = 8u;
+    flow->Length = 12u;
+    TEST_ASSERT_FALSE(CanTp_ValidateChannels(&ecu));
+    flow->Length = 8u;
+    data->CanId |= AOSAR_CAN_FD_FLAG;
+    flow->CanId |= AOSAR_CAN_FD_FLAG;
+    TEST_ASSERT_FALSE(CanTp_ValidateChannels(&ecu));
+    TEST_ASSERT_FALSE(valid());
+    ecu.FlexibleDataRate = TRUE;
+    TEST_ASSERT_TRUE(valid());
+    flow->CanId &= ~AOSAR_CAN_FD_FLAG;
+    TEST_ASSERT_FALSE(CanTp_ValidateChannels(&ecu));
+    TEST_ASSERT_FALSE(valid());
+    flow->CanId |= AOSAR_CAN_FD_FLAG;
+    data->Length = 9u;
+    TEST_ASSERT_FALSE(CanTp_ValidateChannels(&ecu));
+    data->Length = 64u;
+    TEST_ASSERT_TRUE(valid());
+    flow->Length = 63u;
+    TEST_ASSERT_FALSE(CanTp_ValidateChannels(&ecu));
+    flow->Length = 12u;
+    TEST_ASSERT_TRUE(valid());
+}
+
+static void test_rx_frame_pair(void)
+{
+    check_frame_pair(&incoming[0], &outgoing[1]);
+}
+
+static void test_tx_frame_pair(void)
+{
+    check_frame_pair(&outgoing[0], &incoming[1]);
+}
+
 static void test_frame_extent(void)
 {
     /* The third row is not referenced by any connection. It must still
@@ -199,12 +239,17 @@ static void test_frame_extent(void)
     TEST_ASSERT_FALSE(Aosar_CheckCanTp(&local, rx, 2u, tx, 2u));
     frames[2].LSduRId = 5u;
     TEST_ASSERT_TRUE(Aosar_CheckCanTp(&local, rx, 2u, tx, 2u));
+    frames[2].CanId |= AOSAR_CAN_FD_FLAG;
+    TEST_ASSERT_FALSE(CanTp_ValidateChannels(&local));
+    frames[2].CanId = incoming[0].CanId;
     local.RxFrames = ecu.RxFrames;
     local.TxFrames = table;
     frames[2].LSduRId = frames[1].LSduRId;
     TEST_ASSERT_FALSE(Aosar_CheckCanTp(&local, rx, 2u, tx, 2u));
     frames[2].LSduRId = 5u;
     TEST_ASSERT_TRUE(Aosar_CheckCanTp(&local, rx, 2u, tx, 2u));
+    frames[2].Length = 0u;
+    TEST_ASSERT_FALSE(CanTp_ValidateChannels(&local));
 }
 
 /* Init and the native checker must agree even without any FC timers.
@@ -504,13 +549,18 @@ static void test_pf(void)
     check_pf(CANTP_MIXED29BIT, 0xD8CE0000u, 0xD8CD0000u, 61u);
 }
 
-/* ADR-16. The same channel may share an indication handle between
- * data and FC only when both decode PCI at the same offset. */
+/* ADR-16. Data and FC need the same PCI offset. An unprefixed
+ * static handle must also stay on one channel. */
 static void test_shared_pci(void)
 {
     CanTp_ConnectionType *tx = &senders[0].Link;
     tx->FcSlot = 1u;
     TEST_ASSERT_TRUE(valid());
+    ecu.ChannelCount = 2u;
+    tx->Channel = 1u;
+    TEST_ASSERT_FALSE(valid());
+    ecu.ChannelCount = 1u;
+    tx->Channel = 0u;
     tx->Format = CANTP_EXTENDED;
     tx->NSa.Present = TRUE;
     tx->NTa.Present = TRUE;
@@ -519,6 +569,11 @@ static void test_shared_pci(void)
     receivers[0].Link.NSa.Present = TRUE;
     receivers[0].Link.NTa.Present = TRUE;
     TEST_ASSERT_TRUE(valid());
+    ecu.ChannelCount = 2u;
+    tx->Channel = 1u;
+    TEST_ASSERT_TRUE(valid());
+    receivers[0].Link.Format = CANTP_STANDARD;
+    TEST_ASSERT_FALSE(valid());
 }
 
 static void test_shared_handles(void)
@@ -601,6 +656,9 @@ static void test_shared_pairs(void)
     TEST_ASSERT_FALSE(valid());
     senders[1].Link.NTa.Value = 0x56u;
     TEST_ASSERT_TRUE(valid());
+    senders[0].Link.Generic = TRUE;
+    TEST_ASSERT_FALSE(valid());
+    senders[0].Link.Generic = FALSE;
     outgoing[0].CanId = 0x98CE0000u;
     incoming[1].CanId = outgoing[0].CanId;
     for (uint32 i = 0u; i < 2u; ++i) {
@@ -610,6 +668,62 @@ static void test_shared_pairs(void)
     TEST_ASSERT_FALSE(valid());
     senders[1].Link.NAe.Value = 1u;
     TEST_ASSERT_TRUE(valid());
+    senders[1].Link.Generic = TRUE;
+    TEST_ASSERT_FALSE(valid());
+}
+
+/* ADR-16. Put the generic row in each position. Extended FC always
+ * uses the fixed N_SA, while Mixed FC can match any N_AE. */
+static void check_shared_prefixes(void)
+{
+    for (uint32 i = 0u; i < 2u; ++i) {
+        CanTp_ConnectionType *rx = &receivers[i].Link;
+        CanTp_ConnectionType *tx = &senders[i].Link;
+        tx->Generic = TRUE;
+        TEST_ASSERT_TRUE(valid());
+        rx->Generic = TRUE;
+        TEST_ASSERT_FALSE(valid());
+        rx->Generic = FALSE;
+        tx->Format = CANTP_MIXED;
+        TEST_ASSERT_FALSE(valid());
+        tx->Generic = FALSE;
+        TEST_ASSERT_TRUE(valid());
+        tx->Format = CANTP_EXTENDED;
+    }
+}
+
+static void test_shared_prefixes(void)
+{
+    ecu.ChannelCount = 2u;
+    ecu.GenericConnections = TRUE;
+    ecu.DynId = TRUE;
+    ecu.Rx.Count = 2u;
+    ecu.Tx.Count = 2u;
+    receivers[1] = receivers[0];
+    senders[1] = senders[0];
+    CanTp_ConnectionType link = { .Length = 12u,
+                                  .FcSlot = 2u,
+                                  .Format = CANTP_EXTENDED,
+                                  .NSa = { 0u, TRUE },
+                                  .NTa = { 0u, TRUE },
+                                  .NAe = { 0u, TRUE } };
+    receivers[0].Link = link;
+    senders[0].Link = link;
+    link.Id = 1u;
+    link.CallbackId = 1u;
+    link.Channel = 1u;
+    link.NSa.Value = 255u;
+    link.NTa.Value = 255u;
+    link.NAe.Value = 255u;
+    receivers[1].Link = link;
+    senders[1].Link = link;
+    check_shared_prefixes();
+    ecu.FlexibleDataRate = TRUE;
+    for (uint32 i = 0u; i < 2u; ++i) {
+        incoming[i].CanId |= AOSAR_CAN_FD_FLAG;
+        outgoing[i].CanId |= AOSAR_CAN_FD_FLAG;
+    }
+    check_shared_prefixes();
 }
 
 static void test_timing(void)
@@ -658,6 +772,8 @@ int main(void)
     RUN_TEST(test_channel_count);
     RUN_TEST(test_projection);
     RUN_TEST(test_capacity);
+    RUN_TEST(test_rx_frame_pair);
+    RUN_TEST(test_tx_frame_pair);
     RUN_TEST(test_frame_extent);
     RUN_TEST(test_no_reverse_fc);
     RUN_TEST(test_fd_receive_capacity);
@@ -668,6 +784,7 @@ int main(void)
     RUN_TEST(test_shared_pci);
     RUN_TEST(test_shared_handles);
     RUN_TEST(test_shared_pairs);
+    RUN_TEST(test_shared_prefixes);
     RUN_TEST(test_timing);
     return UNITY_END();
 }

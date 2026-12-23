@@ -244,8 +244,9 @@ and a missing reverse FC for physical multi-frame Rx (ECUC 00259).
 The original route survives rejected reinitialization with DET off.
 The [cross build](../tests/integration/cantp/cross.cmake)
 checks a five-route, two-controller ECU on Linux x86-64 (00147). It rejects
-zero N_Cs, accepts the corrected table and retains five reverse FC routes
-with Rx-only Com. Target-specific variants still need validation.
+zero N_Cs, disabled FD support on FD routes and a nine-byte FD capacity.
+It accepts the corrected table and retains five reverse FC routes with
+Rx-only Com. Target-specific variants still need validation.
 [Compile checks](../tests/integration/cantp/CMakeLists.txt) reject negative
 PduR and LSduR TP counts in `#if` and conflicting direction selections
 in C, including reverse FC. Without tables they check both parameter APIs
@@ -276,6 +277,12 @@ sessions, C15 update bits (00062, 00577) and I18 inline SF confirmation (00072).
 for capabilities, address containers, limits and PF in
 [test_config](../tests/unit/CanTp/test_config.c). ADR-16 checks shared keys
 and [CanIf selection](../tests/integration/cantp/test_frames.c).
+It covers both row orders for overlapping prefixes and distinct Extended
+FC targets on Classical CAN and CAN FD (00094, 00328). ADR-21 checks
+capacity and FDF during channel derivation, native validation and
+[initialization](../tests/unit/CanTp/test_lifecycle.c) (00147, ECUC 00305).
+The host uses explicit C tables. ECUC defaults and PduLength import
+(00354) still require configuration tooling.
 ADR-07–09 cover specific dynamic IDs (ECUC 00302). The
 [Com loopback](../tests/integration/cantp/stack/test_stack.c) checks both
 formats on both buses, including wrong peers and reverse FC.

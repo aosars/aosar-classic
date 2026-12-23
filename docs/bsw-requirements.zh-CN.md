@@ -204,7 +204,8 @@ OVFLW 确认超时会报告 N_Ar，不再通知上层（00311，P）。
 DET 开关两侧均拒绝已裁剪方向的 N-SDU、非法计时参数及缺少反向 FC 的物理多帧接收
 （ECUC 00259）。关闭 DET 时，拒绝重新初始化后仍保留原路由。
 [交叉构建](../tests/integration/cantp/cross.cmake)在 Linux x86-64 上检查五路双控制器 ECU，
-拒绝为零的 N_Cs，接受修正后的配置，并在 Com 纯接收时保留五路反向 FC（00147）。
+拒绝为零的 N_Cs、关闭 FD 支持的 FD 路由和 9 字节 FD 容量。
+接受修正后的配置，并在 Com 纯接收时保留五路反向 FC（00147）。
 目标专用变体仍需验证。
 [编译检查](../tests/integration/cantp/CMakeLists.txt)覆盖 PduR 和 LSduR 的 TP 路由，
 含反向 FC。若 `#if` 中计数为负，或预处理和 C 编译选用的方向不一致，构建失败。
@@ -233,6 +234,10 @@ Com 回环还验证 C21 会话、C15 更新位（00062、00577）
 [ADR-01～06](cantp-addressing.zh-CN.md#验收契约)由
 [test_config](../tests/unit/CanTp/test_config.c)静态检查能力、地址容器、范围和 PF。
 ADR-16 检查共享键和 [CanIf 过滤选择](../tests/integration/cantp/test_frames.c)。
+经典 CAN 和 CAN FD 均按两种表项顺序检查前缀重叠和 Extended FC 目标地址不同的情况
+（00094、00328）。ADR-21 检查通道推导、原生校验与
+[初始化](../tests/unit/CanTp/test_lifecycle.c)时的容量和 FDF（00147、ECUC 00305）。
+主机使用显式 C 表，ECUC 默认值和 PduLength 导入（00354）仍需配置工具支持。
 ADR-07～09 覆盖动态 ID 固定连接（ECUC 00302）。
 [Com 回环](../tests/integration/cantp/stack/test_stack.c)在两种总线上检查两种格式，
 包括错址和反向流控。`cantp_specific_layout` 校验经典 CAN 的 Mixed 29 和 CAN FD 的
