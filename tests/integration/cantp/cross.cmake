@@ -50,21 +50,48 @@ file(WRITE "${table}" "${valid}")
 execute_process(
     COMMAND "${CMAKE_COMMAND}" -G Ninja -S "${root}" -B cross
         -DCMAKE_SYSTEM_NAME=Generic "-DCMAKE_C_COMPILER=${compiler}"
+        -DCMAKE_C_FLAGS=-DTEST_CROSS_TARGET
         "-DAOSAR_CONFIG_DIR=${ecu}"
     COMMAND_ERROR_IS_FATAL ANY
 )
 set(build "${CMAKE_COMMAND}" --build cross --target aosar_host_config)
 execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
 
-# Incremental changes must rerun the checker. An unrelated toolchain or
-# compilation failure cannot satisfy this rejection.
-string(REPLACE ".NcsUs = 3000u" ".NcsUs = 0u" invalid "${valid}")
-file(WRITE "${table}" "${invalid}")
-execute_process(COMMAND ${build} RESULT_VARIABLE status
-    OUTPUT_VARIABLE log ERROR_VARIABLE log)
-if(status EQUAL 0 OR NOT log MATCHES "Invalid CanTp configuration or TP route")
-    message(FATAL_ERROR "Expected rejection of zero N_Cs.\n${log}")
-endif()
+# A header-only route change must regenerate the count and recompile
+# both ECU objects. The native checker rejects stale counts in either direction.
+string(REPLACE ".Channel = 1u" ".Channel = SECOND_CHANNEL" routes "${valid}")
+file(READ "${ecu}/include/CanTp_Cfg.h" settings)
+file(WRITE "${table}" "${routes}" [=[
+#if defined(TEST_CROSS_TARGET)
+_Static_assert(AOSAR_CANTP_CHANNEL_COUNT == (SECOND_CHANNEL + 1u),
+               "Stale channel count in target tables");
+#endif /* TEST_CROSS_TARGET */
+]=])
+foreach(channel IN ITEMS 0 1)
+    file(WRITE "${ecu}/include/CanTp_Cfg.h"
+        "${settings}#define SECOND_CHANNEL ${channel}u\n")
+    execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+endforeach()
+
+file(WRITE "${ecu}/include/CanTp_Cfg.h" "${settings}")
+
+# An unrelated toolchain or compilation failure cannot satisfy a rejection.
+function(reject_table old new)
+    string(REPLACE "${old}" "${new}" invalid "${valid}")
+    file(WRITE "${table}" "${invalid}")
+    execute_process(COMMAND ${build} RESULT_VARIABLE status
+        OUTPUT_VARIABLE log ERROR_VARIABLE log)
+    if(status EQUAL 0 OR
+       NOT log MATCHES "Invalid CanTp configuration or TP route")
+        message(FATAL_ERROR "Expected rejection of ${new}.\n${log}")
+    endif()
+endfunction()
+reject_table(".Channel = 0u" ".Channel = 1u")
+reject_table(".Channel = 1u" ".Channel = 2u")
+reject_table("AOSAR_CANTP_CHANNEL_COUNT" "2u")
+reject_table("AOSAR_CANTP_CHANNEL_COUNT" "0u")
+reject_table("CANTP_TABLE(tx)" "{ .Items = tx, .Count = 6u }")
+reject_table(".NcsUs = 3000u" ".NcsUs = 0u")
 file(WRITE "${table}" "${valid}")
 execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
 
@@ -92,3 +119,48 @@ file(WRITE "${ecu}/include/CanTp_Cfg.h"
     "#define CANTP_RX_NSDU_COUNT 5u\n#define CANTP_TX_NSDU_COUNT 0u\n"
     "#include \"${host}/include/CanTp_Cfg.h\"\n")
 execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+
+# Split the one-way ECU across two configuration objects. Changing only
+# PduR's array must also rebuild the count in the CanTp object.
+string(REGEX MATCH "static const CanTp_RxNSduType rx[^;]+;" rows "${valid}")
+if(NOT rows)
+    message(FATAL_ERROR "Missing Rx fixture")
+endif()
+file(WRITE "${ecu}/include/receivers.h" [=[
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file receivers.h
+ * @brief Share the complete Rx array across two ECU objects.
+ */
+#ifndef TEST_RECEIVERS_H
+#define TEST_RECEIVERS_H
+#include "CanTp_Config.h"
+extern const CanTp_RxNSduType rx[5];
+#endif /* TEST_RECEIVERS_H */
+]=])
+string(REPLACE "${rows}" "" split "${valid}")
+file(WRITE "${table}" "#include \"receivers.h\"\n${split}")
+string(REPLACE "static const" "const" rows "${rows}")
+foreach(channel IN ITEMS 1 0)
+    string(REPLACE ".Channel = 1u" ".Channel = ${channel}u" rx "${rows}")
+    file(WRITE "${ecu}/src/PduR_Cfg.c" [=[
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file PduR_Cfg.c
+ * @brief Supply Rx bindings to the CanTp configuration object.
+ */
+#include "receivers.h"
+]=] "${rx}\n")
+    execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+    # Generic uses .obj, while the nested Linux checker uses .o.
+    file(GLOB_RECURSE object "cross/CanTp_Cfg.c.obj")
+    file(SHA256 "${object}" current)
+    if(current STREQUAL previous)
+        message(FATAL_ERROR "Target still contains the previous channel count")
+    endif()
+    set(previous "${current}")
+endforeach()

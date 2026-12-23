@@ -9,6 +9,7 @@
 #include "CanIf_Cfg.h"
 #include "CanIf_RxConfig.h"
 #include "CanIf_TxConfig.h"
+#include <CanTp_Channels.h>
 #include "CanTp_Config.h"
 #include "Com.h"
 #include "ComStack_Types.h"
@@ -323,18 +324,20 @@ static const CanTp_TxNSduType tx[5] = {
       .PeerNcrUs = 7000u },
 };
 #endif /* (COM_TX_IPDU_COUNT) > 0u */
-const CanTp_ConfigType CanTp_Config = { .ChannelCount = 2u,
-                                        .PeriodUs = 1000u,
-                                        .PaddingByte = 0xA5u,
-                                        .FlexibleDataRate = TRUE,
-                                        .GenericConnections = TRUE,
-                                        .DynId = TRUE,
-                                        .RxFrames = CANTP_TABLE(frames),
-                                        .TxFrames = CANTP_TABLE(frames),
+const CanTp_ConfigType CanTp_Config = {
+    .ChannelCount = AOSAR_CANTP_CHANNEL_COUNT,
+    .PeriodUs = 1000u,
+    .PaddingByte = 0xA5u,
+    .FlexibleDataRate = TRUE,
+    .GenericConnections = TRUE,
+    .DynId = TRUE,
+    .RxFrames = CANTP_TABLE(frames),
+    .TxFrames = CANTP_TABLE(frames),
 #if (COM_TX_IPDU_COUNT) > 0u
-                                        .Tx = CANTP_TABLE(tx),
+    .Tx = CANTP_TABLE(tx),
 #endif /* (COM_TX_IPDU_COUNT) > 0u */
-                                        .Rx = CANTP_TABLE(rx) };
+    .Rx = CANTP_TABLE(rx),
+};
 
 #if (COM_TX_IPDU_COUNT) > 0u
 const Com_IpduGroupConfigType Com_IpduGroups[2] = { { COM_GROUP_RX, 0u, 5u },

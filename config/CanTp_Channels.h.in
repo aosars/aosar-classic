@@ -1,0 +1,15 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file CanTp_Channels.h
+ * @brief Channel count derived from the ECU routing tables.
+ * @see SWS_CanTp_00289
+ */
+#ifndef AOSAR_CANTP_CHANNELS_H
+#define AOSAR_CANTP_CHANNELS_H
+
+/** @brief Dense channel count. Only the native probe uses zero. */
+#define AOSAR_CANTP_CHANNEL_COUNT @count@u
+
+#endif /* AOSAR_CANTP_CHANNELS_H */

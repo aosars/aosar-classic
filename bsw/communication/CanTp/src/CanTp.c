@@ -85,10 +85,6 @@ _Static_assert((CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_OFF,
 #error Invalid CANTP_ENABLE_SECURITY_EVENT_REPORTING
 #endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING */
 
-_Static_assert(((CANTP_CHANNEL_CAPACITY) > 0) &&
-                   ((CANTP_CHANNEL_CAPACITY) <= 65535u),
-               "Invalid CanTp channel capacity");
-
 #if defined(AOSAR_CANTP_TABLES)
 /* A standalone transport can be linked to a peer instead of PduR.
  * Check the compiled directions here too. A reverse FC frame does
