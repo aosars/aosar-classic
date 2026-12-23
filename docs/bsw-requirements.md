@@ -321,15 +321,21 @@ short FD receptions. Both Com loopbacks count the final Tx and Rx calls
 for each 29-bit format on Classical CAN and CAN FD.
 
 [ADR-23](cantp-addressing.md#acceptance-contract) checks the three handle
-ranges independently. For 00035 the native checker rejects duplicate
-N-SDU IDs within a direction. Each Tx row selects one data frame for
+ranges independently. For 00035 each Tx row selects one data frame for
 SF, FF and CF. Each Rx row selects at most one reverse FC frame. The
 frame tests follow both through permuted LSduR slots. ADR-28 verifies
 the full 16-bit N-SDU ID range at its upper boundary and rejects
 unbound PduR targets. Both buses exercise ID 65535 against a five-route
-Com configuration. Keep ECUC 00301, 00268, 00241, 00261 and SWS 00147
-partial pending symbolic ID generation, Pdu reference resolution and
-full ECUC checks.
+Com configuration.
+
+ADR-29 rejects duplicate N-SDU IDs, PduR callbacks and LSduR endpoints
+within each direction during channel derivation, native validation and
+initialization. The [lifecycle test](../tests/unit/CanTp/test_lifecycle.c)
+checks the old configuration and Tx deadline after Rx aliases. The
+[queued peer](../tests/integration/cantp/test_pending.c) checks Tx aliases
+during active Rx and Tx on both buses. The host still lacks symbolic
+ID generation, Pdu reference resolution and full ECUC checks. Keep ECUC
+00301, 00268, 00241, 00261 and SWS 00147 partial.
 
 [TP-38](cantp.md#tp-38-block-size-and-consecutive-waits) covers BS
 (ECUC 00276) and WFTmax (00251) on both buses. The one-way peer counts
@@ -356,8 +362,8 @@ Standard, Extended and Mixed 11 sharing one input at different PCI
 offsets in both row orders. Together with shared Tx confirmations this
 covers unambiguous N-PDU reuse on the host (00328). The native checker
 rejects overlapping address and PCI ranges, including in the cross build.
-ECUC ID generation and complete tool checks remain open (00258, 00273,
-00287, SWS 00147).
+ADR-29 also checks spare frame endpoints. ECUC ID generation and complete
+tool checks remain open (00258, 00273, 00286, 00287, SWS 00147).
 
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation

@@ -298,6 +298,27 @@ static void test_rejection(void)
     CanTp_ChannelType *first = &CanTp_Runtime.Channels[0];
     first->Tx.Active = TRUE;
     first->Tx.RemainingUs = 1001u;
+    /* ADR-29. Each alias is confined to Rx. Even the independent Tx
+     * must keep its state and deadline after each rejected replacement. */
+    CanTp_RxNSduType inputs[2] = { receivers[0], receivers[1] };
+    CanTp_FrameType frames[2] = { incoming[0], incoming[1] };
+    CanTp_ConfigType alias = mixed;
+    alias.Rx.Items = inputs;
+    alias.RxFrames.Items = frames;
+    TEST_ASSERT_TRUE(CanTp_ValidateChannels(&alias));
+    inputs[1].Link.Id = inputs[0].Link.Id;
+    CanTp_Init(&alias);
+    TEST_ASSERT_EQUAL_PTR(&mixed, CanTp_Runtime.Config);
+    inputs[1] = receivers[1];
+    inputs[1].Link.CallbackId = inputs[0].Link.CallbackId;
+    CanTp_Init(&alias);
+    TEST_ASSERT_EQUAL_PTR(&mixed, CanTp_Runtime.Config);
+    inputs[1] = receivers[1];
+    frames[1].LSduRId = frames[0].LSduRId;
+    CanTp_Init(&alias);
+    TEST_ASSERT_EQUAL_PTR(&mixed, CanTp_Runtime.Config);
+    TEST_ASSERT_TRUE(first->Tx.Active);
+    TEST_ASSERT_EQUAL_UINT32(1001u, first->Tx.RemainingUs);
     init_mismatched_fc(&wrong_bus);
     TEST_ASSERT_EQUAL_PTR(&mixed, CanTp_Runtime.Config);
     TEST_ASSERT_TRUE(first->Tx.Active);

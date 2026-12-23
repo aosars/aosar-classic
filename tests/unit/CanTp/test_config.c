@@ -236,6 +236,7 @@ static void test_frame_extent(void)
     Aosar_TpBindingType rx[2];
     Aosar_TpBindingType tx[2];
     local.RxFrames = table;
+    TEST_ASSERT_FALSE(CanTp_ValidateChannels(&local));
     TEST_ASSERT_FALSE(Aosar_CheckCanTp(&local, rx, 2u, tx, 2u));
     frames[2].LSduRId = 5u;
     TEST_ASSERT_TRUE(Aosar_CheckCanTp(&local, rx, 2u, tx, 2u));
@@ -245,6 +246,7 @@ static void test_frame_extent(void)
     local.RxFrames = ecu.RxFrames;
     local.TxFrames = table;
     frames[2].LSduRId = frames[1].LSduRId;
+    TEST_ASSERT_FALSE(CanTp_ValidateChannels(&local));
     TEST_ASSERT_FALSE(Aosar_CheckCanTp(&local, rx, 2u, tx, 2u));
     frames[2].LSduRId = 5u;
     TEST_ASSERT_TRUE(Aosar_CheckCanTp(&local, rx, 2u, tx, 2u));
@@ -707,8 +709,8 @@ static void test_shared_pci(void)
     TEST_ASSERT_FALSE(valid());
 }
 
-/* ADR-23. A second data and reverse pair may have its own N-SDU ID.
- * It cannot take the first ID, even with distinct frame handles.
+/* ADR-23/29. A second data and reverse pair needs its own N-SDU ID
+ * and PduR callback, even with distinct frame handles.
  * The same numeric ID is legal in the opposite direction.
  * @see SWS_CanTp_00035, ECUC_CanTp_00301, ECUC_CanTp_00268 */
 static void test_unique_sdu(void)
@@ -732,13 +734,57 @@ static void test_unique_sdu(void)
         }
         TEST_ASSERT_TRUE(valid());
         receivers[1].Link.Id = 1u;
+        TEST_ASSERT_FALSE(CanTp_ValidateChannels(&ecu));
         TEST_ASSERT_FALSE(valid());
         receivers[1].Link.Id = 0u;
         senders[1].Link.Id = 0u;
+        TEST_ASSERT_FALSE(CanTp_ValidateChannels(&ecu));
         TEST_ASSERT_FALSE(valid());
         senders[1].Link.Id = 1u;
+        receivers[1].Link.CallbackId = 0u;
+        TEST_ASSERT_FALSE(valid());
+        receivers[1].Link.CallbackId = 1u;
+        senders[1].Link.CallbackId = 0u;
+        TEST_ASSERT_FALSE(valid());
+        senders[1].Link.CallbackId = 1u;
         TEST_ASSERT_TRUE(valid());
     }
+}
+
+/* ADR-29. The first row is in the last group. Unsorted IDs sharing
+ * a bit position in different groups are distinct. */
+static void test_sparse_handles(void)
+{
+    const PduIdType ids[5] = { 65535u, 1023u, 0u, 1024u, 65534u };
+    CanTp_RxNSduType inputs[5];
+    CanTp_FrameType frames[5];
+    for (uint32 i = 0u; i < 5u; ++i) {
+        inputs[i] = receivers[0];
+        inputs[i].Link.Id = ids[i];
+        inputs[i].Link.CallbackId = ids[4u - i];
+        inputs[i].Link.DataFrame = (PduIdType)i;
+        frames[i] = incoming[0];
+        frames[i].LSduRId = ids[i];
+    }
+    CanTp_ConfigType local = ecu;
+    local.Rx = (CanTp_RxTableType)CANTP_TABLE(inputs);
+    local.RxFrames = (CanTp_FrameTableType)CANTP_TABLE(frames);
+    TEST_ASSERT_TRUE(CanTp_ValidateChannels(&local));
+    /* The first and last rows both belong to the highest group.
+     * Visiting that group first would skip the middle duplicate. */
+    inputs[2].Link.Id = 1024u;
+    TEST_ASSERT_FALSE(CanTp_ValidateChannels(&local));
+    inputs[2].Link.Id = 0u;
+    inputs[4].Link.Id = 65535u;
+    TEST_ASSERT_FALSE(CanTp_ValidateChannels(&local));
+    inputs[4].Link.Id = 65534u;
+    inputs[0].Link.CallbackId = 65535u;
+    TEST_ASSERT_FALSE(CanTp_ValidateChannels(&local));
+    inputs[0].Link.CallbackId = 65534u;
+    frames[4].LSduRId = 65535u;
+    TEST_ASSERT_FALSE(CanTp_ValidateChannels(&local));
+    frames[4].LSduRId = 65534u;
+    TEST_ASSERT_TRUE(CanTp_ValidateChannels(&local));
 }
 
 static void test_shared_handles(void)
@@ -1128,6 +1174,7 @@ int main(void)
     RUN_TEST(test_shared_pci);
     RUN_TEST(test_pci_ranges);
     RUN_TEST(test_unique_sdu);
+    RUN_TEST(test_sparse_handles);
     RUN_TEST(test_shared_handles);
     RUN_TEST(test_shared_pairs);
     RUN_TEST(test_shared_prefixes);

@@ -514,6 +514,71 @@ static inline boolean CanTp_WithinBudget(const CanTp_ConfigType *cfg,
     return (worstUs * 10u) < ((uint64)peerUs * 9u);
 }
 
+/** @brief Independent namespaces within one direction of the host ECU. */
+typedef enum
+{
+    CANTP_LOCAL_NSDU,    /**< Sparse N-SDU ID selected by the caller. */
+    CANTP_PDUR_CALLBACK, /**< Singlecast start, copy or confirmation route. */
+    CANTP_LSDUR_ENDPOINT /**< One lower route per frame, including spares. */
+} CanTp_HandleKindType;
+
+/** @brief Number of handles covered by one temporary bitmap. */
+#define CANTP_HANDLES_PER_GROUP 1024u
+
+/**
+ * @brief Check one 16-bit namespace without allocating a full ID map.
+ * @param[in] cfg Non-null ECU tables with validated extents, borrowed
+ * until return.
+ * @param[in] receive TRUE for Rx, FALSE for Tx.
+ * @param[in] kind Select the row field that must be unique.
+ * @retval TRUE No two rows claim the same handle.
+ * @retval FALSE Duplicate handle within this direction and namespace.
+ * @note Multiple N-SDUs may still select the same data or FC frame.
+ * @see SWS_CanTp_00035, SWS_CanTp_00147, SWS_CanTp_00248, SWS_CanTp_00328
+ */
+static inline boolean CanTp_UniqueHandles(const CanTp_ConfigType *cfg,
+                                          boolean receive,
+                                          CanTp_HandleKindType kind)
+{
+    const CanTp_FrameTableType *frames =
+        receive ? &cfg->RxFrames : &cfg->TxFrames;
+    const uint32 rows = receive ? cfg->Rx.Count : cfg->Tx.Count;
+    const uint32 count = (kind == CANTP_LSDUR_ENDPOINT) ? frames->Count : rows;
+    /* Reuse 128 bytes for each occupied group of 1024 IDs. Unsorted
+     * rows need at most 64 passes. Skip empty groups between sparse IDs. */
+    const uint32 groups = 65536u / CANTP_HANDLES_PER_GROUP;
+    uint32 group = 0u;
+    while (group < groups) {
+        uint32 seen[CANTP_HANDLES_PER_GROUP / 32u] = { 0u };
+        uint32 next = groups;
+        for (uint32 i = 0u; i < count; ++i) {
+            uint32 id;
+            if (kind == CANTP_LSDUR_ENDPOINT) {
+                id = frames->Items[i].LSduRId;
+            } else {
+                const CanTp_ConnectionType *link =
+                    receive ? &cfg->Rx.Items[i].Link : &cfg->Tx.Items[i].Link;
+                id = (kind == CANTP_LOCAL_NSDU) ? link->Id : link->CallbackId;
+            }
+            const uint32 block = id / CANTP_HANDLES_PER_GROUP;
+            if (block == group) {
+                const uint32 word = (id % CANTP_HANDLES_PER_GROUP) / 32u;
+                const uint32 mask = (uint32)1u << (id % 32u);
+                if ((seen[word] & mask) != 0u) {
+                    return FALSE;
+                }
+                seen[word] |= mask;
+            } else if ((block > group) && (block < next)) {
+                next = block;
+            } else {
+                /* Earlier groups are complete. Later groups can wait. */
+            }
+        }
+        group = next;
+    }
+    return TRUE;
+}
+
 /**
  * @brief Derive the dense channel range from both N-SDU tables.
  * @param[in] cfg ECU tables borrowed for this check. Null is rejected.
@@ -549,6 +614,14 @@ static inline uint16 CanTp_DeriveChannelCount(const CanTp_ConfigType *cfg)
         ((cfg->TxFrames.Count == 0u) != (cfg->TxFrames.Items == NULL_PTR)) ||
         !CanTp_ValidFrames(&cfg->RxFrames, cfg) ||
         !CanTp_ValidFrames(&cfg->TxFrames, cfg)) {
+        return 0u;
+    }
+    if (!CanTp_UniqueHandles(cfg, TRUE, CANTP_LSDUR_ENDPOINT) ||
+        !CanTp_UniqueHandles(cfg, FALSE, CANTP_LSDUR_ENDPOINT) ||
+        !CanTp_UniqueHandles(cfg, TRUE, CANTP_LOCAL_NSDU) ||
+        !CanTp_UniqueHandles(cfg, FALSE, CANTP_LOCAL_NSDU) ||
+        !CanTp_UniqueHandles(cfg, TRUE, CANTP_PDUR_CALLBACK) ||
+        !CanTp_UniqueHandles(cfg, FALSE, CANTP_PDUR_CALLBACK)) {
         return 0u;
     }
 

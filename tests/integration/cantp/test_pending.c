@@ -138,8 +138,8 @@ static void configure(void)
         tx[i] = row;
     }
     tx[4].Link.Channel = 1u;
-    /* Keep each individual handle in range. The row count alone must
-     * exceed the compiled capacity before projection checks aliases. */
+    /* Six senders cannot own five callbacks. Rejection alone does not
+     * distinguish the row limit from the duplicate callback check. */
     for (uint32 i = 0u; i < CanTp_Config.Tx.Count; ++i) {
         extra[i] = tx[i];
     }
@@ -2436,11 +2436,37 @@ static void init_bad_period(const CanTp_ConfigType *cfg)
     CanTp_Init(&bad);
 }
 
+/* ADR-23/29. Change one sparse ID or callback on the other channel.
+ * Keep the active request and the queued successor intact. */
+static void init_bad_sender(PduIdType id, PduIdType callback)
+{
+    static CanTp_ConfigType bad;
+    static CanTp_TxNSduType invalid[5];
+    (void)memcpy(invalid, tx, sizeof(invalid));
+    invalid[4].Link.Id = id;
+    invalid[4].Link.CallbackId = callback;
+    bad = CanTp_Config;
+    bad.Tx = (CanTp_TxTableType)CANTP_TABLE(invalid);
+    CanTp_Init(&bad);
+}
+
+/* The spare Tx frame must not take the shared data and FC endpoint. */
+static void init_bad_endpoint(void)
+{
+    static CanTp_ConfigType bad;
+    static CanTp_FrameType invalid[2];
+    (void)memcpy(invalid, frames, sizeof(invalid));
+    invalid[1].LSduRId = invalid[0].LSduRId;
+    bad = CanTp_Config;
+    bad.TxFrames = (CanTp_FrameTableType)CANTP_TABLE(invalid);
+    CanTp_Init(&bad);
+}
+
 #if (CANTP_DEV_ERROR_DETECT) == STD_OFF
-/* TP-42. Reject the table while waiting for the CTS confirmation and
+/* TP-42/ADR-29. Reject tables while waiting for the CTS confirmation and
  * again while waiting for the CF. Keep the original N_Bs and its queue.
  * @see SWS_CanTp_00008, SWS_CanTp_00164, ECUC_CanTp_00240 */
-static void check_rejected_period(boolean fd)
+static void check_rejected_tables(boolean fd)
 {
     if (fd) {
         use_fd_eight();
@@ -2462,9 +2488,12 @@ static void check_rejected_period(boolean fd)
 #endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
     CanTp_MainFunction();
     init_bad_period(&CanTp_Config);
+    init_bad_endpoint();
     CanTp_TxConfirmation(0u, E_OK);
     CanTp_MainFunction();
     init_bad_period(&CanTp_Config);
+    init_bad_sender(SECOND, tx[4].Link.CallbackId);
+    init_bad_sender(OTHER, tx[1].Link.CallbackId);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.received);
     uint8 cf[7] = { 0x21u, 7u, 8u, 9u, 10u, 11u, 12u };
     receive(5u, cf, sizeof(cf));
@@ -2494,12 +2523,12 @@ static void check_rejected_period(boolean fd)
     result(1u, E_OK);
 }
 
-static void test_rejected_period(void)
+static void test_rejected_tables(void)
 {
-    check_rejected_period(FALSE);
+    check_rejected_tables(FALSE);
     CanTp_Shutdown();
     reset_peer();
-    check_rejected_period(TRUE);
+    check_rejected_tables(TRUE);
 }
 #endif /* (CANTP_DEV_ERROR_DETECT) == STD_OFF */
 
@@ -2601,28 +2630,15 @@ static const CanTp_ConfigType oversized = { .PeriodUs = 1000u,
                                             .TxFrames = CANTP_TABLE(frames),
                                             .Tx = CANTP_TABLE(extra) };
 
-/* ADR-23. The sixth callback is outside PduR even with only five rows.
- * Keep the active request and the queued successor intact. */
-static void init_bad_callback(void)
-{
-    static CanTp_ConfigType bad;
-    static CanTp_TxNSduType invalid[5];
-    (void)memcpy(invalid, tx, sizeof(invalid));
-    invalid[4].Link.CallbackId = 5u;
-    bad = CanTp_Config;
-    bad.Tx = (CanTp_TxTableType)CANTP_TABLE(invalid);
-    CanTp_Init(&bad);
-}
-
 static void test_reset(void)
 {
-    TEST_ASSERT_TRUE(CanTp_ValidateChannels(&oversized));
+    TEST_ASSERT_FALSE(CanTp_ValidateChannels(&oversized));
     hold_queue();
     CanTp_Shutdown();
     hold_queue();
 #if (CANTP_DEV_ERROR_DETECT) == STD_OFF
     CanTp_Init(&oversized);
-    init_bad_callback();
+    init_bad_sender(OTHER, 5u);
     init_bad_period(&CanTp_Config);
     TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(FIRST));
     TEST_ASSERT_EQUAL_UINT8(1u, peer.data[1]);
@@ -2645,18 +2661,32 @@ static void test_reset(void)
 
 #if (CANTP_DEV_ERROR_DETECT) == STD_ON
 /* The parent checks the service, error and nonreturning host stop. */
-static void development_stop(const char *mode)
+static void development_stop(const char *mode, boolean fd)
 {
     static const Det_HookType hooks[1] = { &host_det_print };
     static const Det_ConfigType config = { hooks, 1u, NULL_PTR, 0u };
     Det_Init(&config);
     Det_Start();
     configure();
+    if (fd) {
+        use_fd_eight();
+    }
     tx[3].Link.Format = CANTP_EXTENDED;
     tx[3].Link.NSa.Present = TRUE;
     tx[3].Link.NTa.Present = TRUE;
     tx[3].Link.Generic = TRUE;
     hold_queue();
+    if (fd) {
+        /* ADR-29. Keep the CTS outstanding for an endpoint alias.
+         * Check sender aliases while waiting for the first CF. */
+        receive_quota_ff(5u);
+        if ((peer.writes != 2u) || (peer.data[0] != 0x30u)) {
+            return;
+        }
+        if (strcmp(mode, "duplicate_endpoint") != 0) {
+            CanTp_TxConfirmation(0u, E_OK);
+        }
+    }
     if (strcmp(mode, "metadata") == 0) {
         (void)request(FOURTH, 1u, NULL_PTR);
     } else if (strcmp(mode, "repeat") == 0) {
@@ -2664,7 +2694,13 @@ static void development_stop(const char *mode)
     } else if (strcmp(mode, "capacity") == 0) {
         CanTp_Init(&oversized);
     } else if (strcmp(mode, "callback") == 0) {
-        init_bad_callback();
+        init_bad_sender(OTHER, 5u);
+    } else if (strcmp(mode, "duplicate_id") == 0) {
+        init_bad_sender(SECOND, tx[4].Link.CallbackId);
+    } else if (strcmp(mode, "duplicate_callback") == 0) {
+        init_bad_sender(OTHER, tx[1].Link.CallbackId);
+    } else if (strcmp(mode, "duplicate_endpoint") == 0) {
+        init_bad_endpoint();
     } else if (strcmp(mode, "period") == 0) {
         init_bad_period(&CanTp_Config);
     } else {
@@ -2677,7 +2713,11 @@ int main(int argc, char **argv)
 {
 #if (CANTP_DEV_ERROR_DETECT) == STD_ON
     if (argc == 2) {
-        development_stop(argv[1]);
+        development_stop(argv[1], FALSE);
+        return 1;
+    }
+    if ((argc == 3) && (strcmp(argv[1], "fd") == 0)) {
+        development_stop(argv[2], TRUE);
         return 1;
     }
 #else
@@ -2757,7 +2797,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_postbuild);
     RUN_TEST(test_channel_timing);
 #if (CANTP_DEV_ERROR_DETECT) == STD_OFF
-    RUN_TEST(test_rejected_period);
+    RUN_TEST(test_rejected_tables);
 #endif /* (CANTP_DEV_ERROR_DETECT) == STD_OFF */
     RUN_TEST(test_nested_offer);
     RUN_TEST(test_reset);

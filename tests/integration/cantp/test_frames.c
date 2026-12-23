@@ -4752,7 +4752,7 @@ static void test_peer_mask(void)
     TEST_ASSERT_FALSE(valid_tp_input(&cfg, 1u, filters, 2u));
 }
 
-/* ADR-23. The local ID space has four slots, the PduR and LSduR
+/* ADR-23/29. The local ID space has four slots, the PduR and LSduR
  * tables have two. Each bound applies independently in each direction.
  * @see SWS_CanTp_00147, ECUC_CanTp_00301, ECUC_CanTp_00268 */
 static void test_route_bounds(void)
@@ -4773,6 +4773,8 @@ static void test_route_bounds(void)
         CanTp_FrameType *const routes[2] = { &incoming[i], &outgoing[i] };
         for (uint32 j = 0u; j < 2u; ++j) {
             CanTp_ConnectionType *link = links[j];
+            const CanTp_ConnectionType *other =
+                (j == 0u) ? &rx[1u - i].Link : &tx[1u - i].Link;
             const CanTp_ConnectionType saved = *link;
             link->CallbackId = 2u;
             TEST_ASSERT_FALSE(CanTp_ValidateChannels(&cfg));
@@ -4782,7 +4784,15 @@ static void test_route_bounds(void)
             *link = saved;
             routes[j]->LSduRId = 2u;
             TEST_ASSERT_FALSE(CanTp_ValidateChannels(&cfg));
+            routes[j]->LSduRId = frames[1u - i].LSduRId;
+            TEST_ASSERT_FALSE(CanTp_ValidateChannels(&cfg));
             *routes[j] = frames[i];
+            link->Id = other->Id;
+            TEST_ASSERT_FALSE(CanTp_ValidateChannels(&cfg));
+            *link = saved;
+            link->CallbackId = other->CallbackId;
+            TEST_ASSERT_FALSE(CanTp_ValidateChannels(&cfg));
+            *link = saved;
             TEST_ASSERT_TRUE(CanTp_ValidateChannels(&cfg));
         }
     }

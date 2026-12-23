@@ -207,6 +207,18 @@ at the PduR/Com boundary for ADR-20.
   targets 0, 31, 32, 65534 and 65535. Replacing 65534 with 65535 must
   trigger `PDUR_E_INIT_FAILED` with DET on and block even a valid IF
   route with DET off.
+- **ADR-29** Check each direction for duplicate N-SDU IDs, PduR callbacks
+  and LSduR frame endpoints. Include spare frames, unsorted IDs across
+  1023/1024 and duplicates at 65535. Accept independent Rx and Tx reuse
+  and shared data or FC frame indices. In the cross build inject each
+  duplicate separately into Rx and Tx. Require all six cases to fail
+  during channel derivation.
+  On Classical CAN and CAN FD, try invalid tables while waiting for CTS
+  confirmation and a CF. With DET off, finish Rx, preserve BS and STmin,
+  expire the original N_Bs on time and confirm the queued successor once.
+  With DET on, expect `CANTP_E_INIT_FAILED` before the repeat-init check.
+  Keep Tx active on both buses. On FD also keep Rx waiting for CTS
+  confirmation for an endpoint duplicate or a CF for a sender duplicate.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77
