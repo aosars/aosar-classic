@@ -106,19 +106,32 @@ static uint32 prefix_key(const CanTp_ConnectionType *link, boolean fc)
     return (link->Format == CANTP_EXTENDED) ? link->NTa.Value : link->NAe.Value;
 }
 
-/* A wildcard overlaps every valid prefix. Mixed 29 FC must remain
- * unique even when the CAN ID carries a different address pair.
- * @see SWS_CanTp_00094, SWS_CanTp_00283 */
-static boolean distinct_prefixes(const CanTp_ConnectionType *a,
-                                 const CanTp_ConnectionType *b, boolean fc)
+/* At different PCI offsets the address must not look like the other
+ * role's PCI. Reserve all SF/FF/CF and FC codes, including invalid FS.
+ * A wildcard can match any of them.
+ * @see SWS_CanTp_00328, SWS_CanTp_00094, SWS_CanTp_00283, SWS_CanTp_00284 */
+static boolean distinct_pci(const CanTp_ConnectionType *a, boolean aFc,
+                            const CanTp_ConnectionType *b, boolean bFc)
 {
-    const uint32 keyA = prefix_key(a, fc);
-    const uint32 keyB = prefix_key(b, fc);
+    const boolean prefix = CanTp_HasPrefix(a->Format);
+    if (prefix != CanTp_HasPrefix(b->Format)) {
+        const uint32 key = prefix ? prefix_key(a, aFc) : prefix_key(b, bFc);
+        const boolean plainFc = prefix ? bFc : aFc;
+        return (key < 256u) &&
+               (plainFc ? ((key & 0xF0u) != 0x30u) : (key >= 0x30u));
+    }
+    if (aFc != bFc) {
+        return TRUE;
+    }
+    if (!prefix) {
+        return FALSE;
+    }
+    const uint32 keyA = prefix_key(a, aFc);
+    const uint32 keyB = prefix_key(b, bFc);
     return (keyA < 256u) && (keyB < 256u) && (keyA != keyB);
 }
 
-/* Check incoming keys. Tx frames can be shared until confirmation.
- * Data and FC have different PCI types but must agree on the PCI offset.
+/* Only addressing or metadata permits sharing an input across channels.
  * @see SWS_CanTp_00094, SWS_CanTp_00248 */
 static boolean distinct_inputs(const CanTp_ConfigType *cfg,
                                const CanTp_ConnectionType *a, boolean aFc,
@@ -129,23 +142,21 @@ static boolean distinct_inputs(const CanTp_ConfigType *cfg,
     if (left != right) {
         return TRUE;
     }
-    const boolean prefix = CanTp_HasPrefix(a->Format);
-    if ((prefix != CanTp_HasPrefix(b->Format)) ||
-        (!prefix && !cfg->RxFrames.Items[left].CanId32 &&
-         (a->Channel != b->Channel))) {
+    const boolean prefixed =
+        CanTp_HasPrefix(a->Format) || CanTp_HasPrefix(b->Format);
+    if (!prefixed && !cfg->RxFrames.Items[left].CanId32 &&
+        (a->Channel != b->Channel)) {
         return FALSE;
-    }
-    if (aFc != bFc) {
-        return TRUE;
     }
     /* Specific data and Normal Fixed FC keys include the CAN ID pair.
      * Mixed FC must remain unique by handle and N_AE alone. Generic
      * pairs cover all peers, so they cannot disambiguate two rows. */
-    if (cfg->RxFrames.Items[left].CanId32 && (!aFc || !prefix) && !a->Generic &&
-        !b->Generic && (CanTp_ConfiguredPair(a) != CanTp_ConfiguredPair(b))) {
+    if ((aFc == bFc) && cfg->RxFrames.Items[left].CanId32 &&
+        (!aFc || !prefixed) && !a->Generic && !b->Generic &&
+        (CanTp_ConfiguredPair(a) != CanTp_ConfiguredPair(b))) {
         return TRUE;
     }
-    return prefix && distinct_prefixes(a, b, aFc);
+    return distinct_pci(a, aFc, b, bFc);
 }
 
 boolean Aosar_CheckCanTp(const CanTp_ConfigType *cfg, Aosar_TpBindingType *rx,
@@ -182,9 +193,9 @@ boolean Aosar_CheckCanTp(const CanTp_ConfigType *cfg, Aosar_TpBindingType *rx,
              * independently of the incoming data handle.
              * @see SWS_CanTp_00094, SWS_CanTp_00248, SWS_CanTp_00328 */
             if ((link->FcSlot != 0u) && (link->FcSlot == other->FcSlot) &&
-                CanTp_HasPrefix(link->Format) &&
-                CanTp_HasPrefix(other->Format) &&
-                !distinct_prefixes(link, other, TRUE)) {
+                (CanTp_HasPrefix(link->Format) ||
+                 CanTp_HasPrefix(other->Format)) &&
+                !distinct_pci(link, TRUE, other, TRUE)) {
                 return FALSE;
             }
         }

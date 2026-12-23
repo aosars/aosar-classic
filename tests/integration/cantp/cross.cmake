@@ -171,6 +171,18 @@ string(REPLACE ".NAe = { 1u, TRUE }" ".NAe = { 0u, TRUE }"
 file(WRITE "${table}" "${collision}")
 expect_rejection("duplicate outgoing FC prefix")
 
+# ADR-27. Share a Standard data handle with a Mixed 11 receiver.
+# Changing just N_AE to a CF byte must invalidate the same build.
+string(REPLACE ".DataFrame = 2u,"
+    ".DataFrame = 0u, .Format = CANTP_MIXED, .NAe = { 0x40u, TRUE },"
+    offsets "${valid}")
+file(WRITE "${table}" "${offsets}")
+execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+string(REPLACE ".NAe = { 0x40u, TRUE }" ".NAe = { 0x2Fu, TRUE }"
+    collision "${offsets}")
+file(WRITE "${table}" "${collision}")
+expect_rejection("address overlaps Standard data PCI")
+
 # Split the one-way ECU across two configuration objects. Changing only
 # PduR's array must also rebuild the count in the CanTp object.
 string(REGEX MATCH "static const CanTp_RxNSduType rx[^;]+;" rows "${valid}")

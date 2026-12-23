@@ -904,13 +904,17 @@ void CanTp_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
                 return;
             }
             const uint8 pci = PduInfoPtr->SduDataPtr[offset];
+            /* An unprefixed row can precede a data route whose address
+             * occupies this byte. Only a data PCI consumes the frame.
+             * @see SWS_CanTp_00328, SWS_CanTp_00284, SWS_CanTp_00095 */
+            if (pci >= 0x30u) {
+                continue;
+            }
             if (pci < 0x20u) {
                 CanTp_StartRx(i, PduInfoPtr, offset, address);
-            } else if (pci < 0x30u) {
+            } else {
                 CanTp_Consecutive(&cfg->Rx.Items[i], PduInfoPtr, offset,
                                   address);
-            } else {
-                /* FC belongs to the reverse data direction. */
             }
             break;
         }

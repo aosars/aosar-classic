@@ -470,15 +470,19 @@ reports at each expiry. The caller supplies no channel or timeout (00286).
 The TP-41 peer advances a simulated free-running timer in 250 µs steps.
 It calls `CanTp_MainFunction` only at 1 ms task boundaries and checks
 both channels between calls (00164, 00300). With DET off, trying to
-install a 500 µs table at 2 ms preserves both deadlines. A separate case
-checks the queued successor. With DET on, the period mismatch reports
+install a 500 µs table at 2 ms preserves both deadlines. On both buses
+reject the table while waiting for CTS confirmation and again while
+waiting for a CF. Complete reception once, read back BS 7 and STmin
+`0xF2`, then check the queued sender starts at the original 6 ms N_Bs
+expiry. With DET on, the period mismatch reports
 `CANTP_E_INIT_FAILED` before the repeated initialization check.
 
 With a 700 µs period, the [frame tests](../tests/integration/cantp/test_frames.c)
 exercise Classical CAN and Mixed 29 CAN FD. Each 2 ms N_Br and N_Ar
 interval takes three ticks, including WAIT followed by a missing
-confirmation. Align N_Ar or N_Cr (five ticks) with N_Bs (six ticks)
-and check both failures. A 2 ms STmin allows the next CF copy on tick
+confirmation. Align N_Ar or N_Cr with N_Bs and check both failures.
+The expected N_Bs, N_Ar and N_Cr counts are 4, 2 and 3 at 1 ms and
+6, 3 and 5 at 700 µs. A 2 ms STmin allows the next CF copy on tick
 three. A BUSY retry on tick four can start a fresh three-tick N_As.
 If still busy, fail on tick five at N_Cs expiry without copying again.
 

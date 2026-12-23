@@ -680,8 +680,8 @@ static void test_tx_pf(void)
     check_pf_direction(FALSE);
 }
 
-/* ADR-16. Data and FC need the same PCI offset. An unprefixed
- * static handle must also stay on one channel. */
+/* ADR-16. Prefix zero overlaps unprefixed data. A shared handle
+ * with only unprefixed static roles must stay on one channel. */
 static void test_shared_pci(void)
 {
     CanTp_ConnectionType *tx = &senders[0].Link;
@@ -929,6 +929,83 @@ static void use_fd_frames(void)
     }
 }
 
+/* ADR-27. A fixed prefix must be outside the other role's PCI range.
+ * Test both row orders, with independent data and reverse FC keys.
+ * @see SWS_CanTp_00328, SWS_CanTp_00248, SWS_CanTp_00094, SWS_CanTp_00095 */
+static void check_pci_ranges(uint32 index)
+{
+    CanTp_ConnectionType *rx = &receivers[index].Link;
+    CanTp_ConnectionType *tx = &senders[index].Link;
+    const CanTp_ConnectionType saved_rx = *rx;
+    const CanTp_ConnectionType saved_tx = *tx;
+    rx->Format = CANTP_EXTENDED;
+    rx->NTa = (CanTp_AddressType){ 0x30u, TRUE };
+    rx->NSa = (CanTp_AddressType){ 0x2Fu, TRUE };
+    tx->Format = CANTP_MIXED;
+    tx->NAe = (CanTp_AddressType){ 0x40u, TRUE };
+    TEST_ASSERT_TRUE(valid());
+    rx->NTa.Value = 0x2Fu;
+    TEST_ASSERT_FALSE(valid());
+    rx->NTa.Value = 0x30u;
+    rx->Generic = TRUE;
+    TEST_ASSERT_FALSE(valid());
+    rx->Generic = FALSE;
+    rx->NSa.Value = 0x30u;
+    TEST_ASSERT_FALSE(valid());
+    rx->NSa.Value = 0x40u;
+    TEST_ASSERT_TRUE(valid());
+    tx->NAe.Value = 0x3Fu;
+    TEST_ASSERT_FALSE(valid());
+    tx->NAe.Value = 0x2Fu;
+    TEST_ASSERT_TRUE(valid());
+    tx->Generic = TRUE;
+    TEST_ASSERT_FALSE(valid());
+    tx->Generic = FALSE;
+
+    /* Put the two data and two FC roles on the same input. */
+    senders[0].Link.FcSlot = 1u;
+    senders[1].Link.FcSlot = 1u;
+    tx->NAe.Value = 0x40u;
+    TEST_ASSERT_FALSE(valid());
+    rx->NTa.Value = 0x40u;
+    TEST_ASSERT_TRUE(valid());
+    tx->NAe.Value = 0x2Fu;
+    TEST_ASSERT_FALSE(valid());
+    tx->Format = CANTP_EXTENDED;
+    tx->Generic = TRUE;
+    tx->NTa = (CanTp_AddressType){ 0x30u, TRUE };
+    tx->NSa = (CanTp_AddressType){ 0x40u, TRUE };
+    ecu.ChannelCount = 2u;
+    rx->Channel = 1u;
+    tx->Channel = 1u;
+    TEST_ASSERT_TRUE(valid());
+    tx->NSa.Value = 0x30u;
+    TEST_ASSERT_FALSE(valid());
+    ecu.ChannelCount = 1u;
+    senders[1u - index].Link.FcSlot = 2u;
+    *rx = saved_rx;
+    *tx = saved_tx;
+}
+
+static void test_pci_ranges(void)
+{
+    ecu.GenericConnections = TRUE;
+    ecu.DynId = TRUE;
+    ecu.Rx.Count = 2u;
+    ecu.Tx.Count = 2u;
+    receivers[1] = receivers[0];
+    receivers[1].Link.Id = 0u;
+    receivers[1].Link.CallbackId = 1u;
+    senders[1] = senders[0];
+    senders[1].Link.Id = 1u;
+    senders[1].Link.CallbackId = 1u;
+    check_pci_ranges(0u);
+    check_pci_ranges(1u);
+    use_fd_frames();
+    check_pci_ranges(0u);
+    check_pci_ranges(1u);
+}
+
 static void test_shared_prefixes(void)
 {
     ecu.ChannelCount = 2u;
@@ -1049,6 +1126,7 @@ int main(void)
     RUN_TEST(test_rx_pf);
     RUN_TEST(test_tx_pf);
     RUN_TEST(test_shared_pci);
+    RUN_TEST(test_pci_ranges);
     RUN_TEST(test_unique_sdu);
     RUN_TEST(test_shared_handles);
     RUN_TEST(test_shared_pairs);

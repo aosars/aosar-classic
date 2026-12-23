@@ -25,7 +25,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Com | 360 | 58 | 45 | 310 | 24 | 0 | 23 | 0 | 3 |
 | PduR | 85 | 16 | 11 | 50 | 2 | 0 | 30 | 0 | 3 |
-| CanTp | 257 | 10 | 10 | 211 | 40 | 1 | 3 | 0 | 2 |
+| CanTp | 257 | 10 | 10 | 212 | 39 | 1 | 3 | 0 | 2 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
 | CanIf | 157 | 72 | 16 | 81 | 13 | 0 | 57 | 1 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
@@ -35,7 +35,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 90 | 0 | 0 | 54 | 28 | 0 | 6 | 2 | 0 |
-| Total | 1235 | 232 | 138 | 854 | 168 | 1 | 183 | 11 | 18 |
+| Total | 1235 | 232 | 138 | 855 | 167 | 1 | 183 | 11 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -347,9 +347,12 @@ supports a local classification of loss and reordering (00367–00368, P).
 selection across Extended and Mixed 11. Cross builds reject ambiguous
 Standard data and FC handles. ADR-26 adds outgoing FC prefix checks in
 the native validator and Rx-only cross build. The [loopback peer](../tests/integration/cantp/test_pending.c)
-distinguishes shared replies on both buses (00094). Keep 00328 partial
-because the host requires a common PCI offset on a shared input.
-The ECUC ID generation and complete tool checks remain open (00273,
+distinguishes shared replies on both buses (00094). ADR-27 checks
+Standard, Extended and Mixed 11 sharing one input at different PCI
+offsets in both row orders. Together with shared Tx confirmations this
+covers unambiguous N-PDU reuse on the host (00328). The native checker
+rejects overlapping address and PCI ranges, including in the cross build.
+ECUC ID generation and complete tool checks remain open (00258, 00273,
 00287, SWS 00147).
 
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks

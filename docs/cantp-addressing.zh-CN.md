@@ -87,7 +87,7 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   先失败结束旧接收再重启。忽略其他地址及所有带帧元数据的新起始帧，保持原期限，固定连接也适用。
 - **ADR-16** 两条 Normal Fixed 固定连接共享动态接收句柄，TA 均为 0x34，SA 为 0x12 和 0x56。
   接受固定 TA、开放 SA 的软件过滤掩码。两个源各命中一条路由，忽略第三个源。
-  拒绝排除任一对端的掩码、重叠匹配条件和冲突的 PCI 位置。
+  拒绝排除任一对端的掩码、重叠匹配条件以及与 PCI 冲突的地址。
   Extended 和 Mixed 的 [FC][fc] 句柄和前缀须唯一确定 N-SDU。两条 Mixed 29 发送路由的
   FC 句柄和 AE 均相同时，即使地址对不同也要拒绝。
   两种总线均将通用连接分别放在固定连接之前和之后。若数据帧或 Mixed FC 的通配前缀
@@ -133,6 +133,13 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   仅接收的交叉构建也须检出前缀冲突。两种总线均按两种顺序回送 Mixed 11 和
   Extended 的 OVFLW，分别核对共享的 LSduR 句柄和确认槽。复用输入缓冲区后，
   排队的回复仍须保留原前缀。每次只结束匹配的发送，均无上层接收通知。
+- **ADR-27** 经典 CAN 和 8 字节 CAN FD 均在同一接收句柄上复用 Standard 数据与 FC、
+  Mixed 11 数据和 Extended FC（00328）。两种带地址的用途都用 `0x40`，
+  由下一字节区分 SF、FF、CF 和 FC。核对两种接收表顺序、缺失 PCI、
+  两次授权和最终确认。将 Standard FC 移至另一句柄后，允许 Extended 目标地址
+  `0x30`。[原生检查器](../config/check_cantp.c)按[各用途的范围](bsw-configuration.zh-CN.md)
+  检查 `0x2F`、`0x30`、`0x3F`、`0x40` 和通配地址。仅接收的交叉构建只把
+  Mixed 11 的 N_AE 从 `0x40` 改成 `0x2F`，须拒绝配置。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

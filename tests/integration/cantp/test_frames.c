@@ -4184,26 +4184,32 @@ static void confirm_rx_cts(boolean fd_rx)
     }
 }
 
+typedef struct
+{
+    uint32 period_us; /**< Simulated main function period in microseconds. */
+    uint32 bs_ticks;  /**< Calls until the 4 ms N_Bs expires. */
+    uint32 ar_ticks;  /**< Calls until the 2 ms N_Ar expires. */
+    uint32 cr_ticks;  /**< Calls until the 3 ms N_Cr expires. */
+} JointExpiry;
+
 /* Swap buses to cover both orders and the shared-channel case.
  * TP-42. Align N_Ar or N_Cr with N_Bs after rounding each deadline.
  * @see SWS_CanTp_00379, SWS_CanTp_00164, ECUC_CanTp_00264, ECUC_CanTp_00279 */
-static void check_joint_expiry(boolean fd_rx, uint8 rx_error, uint32 period_us)
+static void check_joint_expiry(boolean fd_rx, uint8 rx_error,
+                               const JointExpiry *timing)
 {
     const boolean awaiting_cts = rx_error == CANTP_E_CANTPNAR_TIMEOUT_OCCURRED;
-    const uint32 bs_ticks = (period_us == 1000u) ? 4u : 6u;
-    const uint32 ar_ticks = (period_us == 1000u) ? 2u : 3u;
-    const uint32 cr_ticks = (period_us == 1000u) ? 3u : 5u;
-    const uint32 rx_ticks = awaiting_cts ? ar_ticks : cr_ticks;
+    const uint32 rx_ticks = awaiting_cts ? timing->ar_ticks : timing->cr_ticks;
     const Peer ready = { 0 };
     peer = ready;
     host_det_clear();
-    configure_segmented(period_us, 1u, 0u);
+    configure_segmented(timing->period_us, 1u, 0u);
     if (fd_rx) {
         start_tx(13u);
     } else {
         start_fd_tx();
     }
-    ticks(bs_ticks - rx_ticks);
+    ticks(timing->bs_ticks - rx_ticks);
     if (fd_rx) {
         start_fd_block();
     } else {
@@ -4233,7 +4239,7 @@ static void check_joint_expiry(boolean fd_rx, uint8 rx_error, uint32 period_us)
     if (awaiting_cts) {
         confirm_rx_cts(fd_rx);
     }
-    ticks(bs_ticks);
+    ticks(timing->bs_ticks);
     TEST_ASSERT_EQUAL_UINT32(4u, host_det_count());
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
     TEST_ASSERT_EQUAL_UINT32(2u, peer.Indications);
@@ -4242,12 +4248,14 @@ static void check_joint_expiry(boolean fd_rx, uint8 rx_error, uint32 period_us)
 
 static void test_joint_expiry(void)
 {
-    for (uint32 i = 0u; i < 2u; ++i) {
-        const uint32 period = (i == 0u) ? 1000u : 700u;
-        check_joint_expiry(FALSE, CANTP_E_CANTPNAR_TIMEOUT_OCCURRED, period);
-        check_joint_expiry(FALSE, CANTP_E_CANTPNCR_TIMEOUT_OCCURRED, period);
-        check_joint_expiry(TRUE, CANTP_E_CANTPNAR_TIMEOUT_OCCURRED, period);
-        check_joint_expiry(TRUE, CANTP_E_CANTPNCR_TIMEOUT_OCCURRED, period);
+    static const JointExpiry cases[] = { { 1000u, 4u, 2u, 3u },
+                                         { 700u, 6u, 3u, 5u } };
+    for (uint32 i = 0u; i < (sizeof(cases) / sizeof(cases[0])); ++i) {
+        const JointExpiry *const timing = &cases[i];
+        check_joint_expiry(FALSE, CANTP_E_CANTPNAR_TIMEOUT_OCCURRED, timing);
+        check_joint_expiry(FALSE, CANTP_E_CANTPNCR_TIMEOUT_OCCURRED, timing);
+        check_joint_expiry(TRUE, CANTP_E_CANTPNAR_TIMEOUT_OCCURRED, timing);
+        check_joint_expiry(TRUE, CANTP_E_CANTPNCR_TIMEOUT_OCCURRED, timing);
     }
 }
 
