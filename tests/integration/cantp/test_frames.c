@@ -181,9 +181,10 @@ typedef struct
     Std_ReturnType TxResult;  /**< Last Tx status. */
     Std_ReturnType RxResult;  /**< Last Rx status. */
     Std_ReturnType RxAtOffer; /**< Prior Rx result at offer, initially E_OK. */
-    uint32 TotalBytes; /**< Frozen length of the sole active Tx request. */
-    uint8 LatePci;     /**< Zero selects a Tx result or marks injection done. */
-    boolean LateFd;    /**< Route a late FC to the Mixed 29 sender. */
+    uint32 TotalBytes;  /**< Frozen length of the sole active Tx request. */
+    boolean TxFirst[2]; /**< Opposite sender runs before this Rx row. */
+    uint8 LatePci;  /**< Zero selects a Tx result or marks injection done. */
+    boolean LateFd; /**< Route a late FC to the Mixed 29 sender. */
     uint32 SuppliedBytes;     /**< Successful bytes since the last Tx result. */
     BufReq_ReturnType Supply; /**< Next CopyTxData result. */
     BufReq_ReturnType Offer;  /**< Next StartOfReception result. */
@@ -561,6 +562,8 @@ static void configure_transport(uint32 period_us, uint16 classic_waits,
                                     .Rx = CANTP_TABLE(inputs),
                                     .Tx = CANTP_TABLE(outputs) };
     CanTp_Shutdown();
+    peer.TxFirst[0] = outputs[1].Link.Channel < inputs[0].Link.Channel;
+    peer.TxFirst[1] = outputs[0].Link.Channel < inputs[1].Link.Channel;
     cfg.PeriodUs = period_us;
     outputs[0].NcsUs = classic_ncs_us;
     inputs[0].Link.Padding = classic_padding;
@@ -2004,12 +2007,13 @@ static void test_first_without_fc(void)
     CanTp_Init(&cfg);
     peer.Offer = BUFREQ_E_NOT_OK;
     first(8u);
-    TEST_ASSERT_EQUAL_UINT32(1u, peer.Offers);
+    oversized_fd_first(0x3412u, 0x56u);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Offers);
     TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
     peer.Offer = BUFREQ_E_OVFL;
     first(8u);
     oversized_fd_first(0x3412u, 0x56u);
-    TEST_ASSERT_EQUAL_UINT32(3u, peer.Offers);
+    TEST_ASSERT_EQUAL_UINT32(4u, peer.Offers);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
     check_report(0u, 0x42u, CANTP_E_COM);
     check_report(1u, 0x42u, CANTP_E_COM);
@@ -2017,18 +2021,22 @@ static void test_first_without_fc(void)
     first(8u);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
     TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
+    oversized_fd_first(0x3412u, 0x56u);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Indications);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Writes);
     check_report(2u, 0x42u, CANTP_E_COM);
+    check_report(3u, 0x42u, CANTP_E_COM);
     /* No orphaned FC, poll or timeout may affect the next SF. */
     ticks(4u);
     uint8 sf[3] = { 0x56u, 1u, 42u };
     receive(FD_ID | 0x3412u, sf, sizeof(sf));
-    TEST_ASSERT_EQUAL_UINT32(5u, peer.Offers);
-    TEST_ASSERT_EQUAL_UINT32(2u, peer.Indications);
+    TEST_ASSERT_EQUAL_UINT32(7u, peer.Offers);
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.Indications);
     TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
     TEST_ASSERT_EQUAL_UINT8(42u, peer.Bytes[0]);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Queries);
-    TEST_ASSERT_EQUAL_UINT32(3u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(4u, host_det_count());
     Aosar_HostCanFrameType frame;
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
 }
@@ -3498,6 +3506,72 @@ static void test_fc_deadlines(void)
     }
 }
 
+/* The old OVFLW reaches N_Ar while the same sender's new reception
+ * still has one N_Br tick. Only the new FF owns an upper buffer.
+ * @see SWS_CanTp_00311, SWS_CanTp_00318, SWS_Com_00818 */
+static void check_overflow_restart(boolean fd)
+{
+    segmented();
+    peer.Offer = BUFREQ_E_OVFL;
+    if (fd) {
+        start_fd_block();
+    } else {
+        first(8u);
+    }
+    ticks(1u);
+    peer.Offer = BUFREQ_OK;
+    if (fd) {
+        start_fd_block();
+    } else {
+        first(8u);
+    }
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Offers);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Writes);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+    ticks(1u);
+    check_report(0u, 0x06u, CANTP_E_CANTPNAR_TIMEOUT_OCCURRED);
+    check_report(1u, 0x06u, CANTP_E_RX_COM);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Queries);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+    check_event(IdsMConf_IdsMEvent_Ar);
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
+    if (fd) {
+        complete_fd_flow(0x32u);
+    } else {
+        complete_fc(0x32u);
+    }
+    check_report(2u, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
+    ticks(1u);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Queries);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
+    if (fd) {
+        complete_fd_flow(0x30u);
+        fd_cf(1u);
+        fd_cf(2u);
+    } else {
+        complete_fc(0x30u);
+        uint8 cf[8] = { 0x21u, 7u, 8u, 0u, 0u, 0u, 0u, 0u };
+        receive(0x321u, cf, sizeof(cf));
+    }
+    ticks(3u);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
+    TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
+    TEST_ASSERT_EQUAL_UINT32(fd ? 29u : 8u, peer.Copied);
+    TEST_ASSERT_EQUAL_UINT32(3u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
+}
+
+static void test_overflow_restart(void)
+{
+    check_overflow_restart(FALSE);
+}
+
+static void test_fd_overflow_restart(void)
+{
+    check_overflow_restart(TRUE);
+}
+
 /* SEV-03/08. A valid mid-block CF restarts the full N_Cr interval.
  * Late data cannot deliver another result or overwrite the old prefix. */
 static void test_timeout_selection(void)
@@ -3580,8 +3654,31 @@ static void test_event_bindings(void)
 }
 #endif /* TEST_SEV_ALL */
 
-/* The Classical sender expires first in dispatch order. Its N_Bs hook
- * delivers the FD event after both timers have reached zero. */
+/* Dispatch follows channel order, with Rx first on a shared channel. */
+static void check_expiry_reports(boolean fd_rx, uint8 rx_error)
+{
+    const boolean tx_first = peer.TxFirst[fd_rx ? 1u : 0u];
+    const uint32 rx_index = tx_first ? 2u : 0u;
+    const uint32 tx_index = tx_first ? 0u : 2u;
+    check_report(rx_index, 0x06u, rx_error);
+    check_report(rx_index + 1u, 0x06u, CANTP_E_RX_COM);
+    check_report(tx_index, 0x06u, CANTP_E_CANTPNBS_TIMEOUT_OCCURRED);
+    check_report(tx_index + 1u, 0x06u, CANTP_E_TX_COM);
+#if defined(TEST_SEV_ALL)
+    const IdsM_SecurityEventIdType timeout =
+        (rx_error == CANTP_E_CANTPNAR_TIMEOUT_OCCURRED) ? IdsMConf_IdsMEvent_Ar
+                                                        : IdsMConf_IdsMEvent_Cr;
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Reports);
+    TEST_ASSERT_EQUAL_UINT16(tx_first ? IdsMConf_IdsMEvent_Bs : timeout,
+                             peer.FirstEvent);
+    TEST_ASSERT_EQUAL_UINT16(tx_first ? timeout : IdsMConf_IdsMEvent_Bs,
+                             peer.LastEvent);
+    peer.Reports = 0u;
+#endif /* TEST_SEV_ALL */
+}
+
+/* Both timers have reached zero. Depending on the channel mapping, the
+ * N_Bs hook delivers the FD event before or after Rx dispatch. */
 static Std_ReturnType deliver_rx_at_expiry(uint16 module, uint8 instance,
                                            uint8 service, uint8 error)
 {
@@ -3624,12 +3721,9 @@ static void check_rx_expiry(boolean awaiting_cts)
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
     TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
     TEST_ASSERT_EQUAL_UINT32(9u, peer.Copied);
-    check_report(0u, 0x06u, CANTP_E_CANTPNBS_TIMEOUT_OCCURRED);
-    check_report(1u, 0x06u, CANTP_E_TX_COM);
-    check_report(2u, 0x06u,
-                 awaiting_cts ? CANTP_E_CANTPNAR_TIMEOUT_OCCURRED
-                              : CANTP_E_CANTPNCR_TIMEOUT_OCCURRED);
-    check_report(3u, 0x06u, CANTP_E_RX_COM);
+    check_expiry_reports(TRUE, awaiting_cts
+                                   ? CANTP_E_CANTPNAR_TIMEOUT_OCCURRED
+                                   : CANTP_E_CANTPNCR_TIMEOUT_OCCURRED);
 
     /* Reuse the same slot and deliver both events one tick before
      * expiry. Neither a stale owner nor a stale timer may survive. */
@@ -3684,7 +3778,7 @@ static void confirm_rx_cts(boolean fd_rx)
     }
 }
 
-/* Channel zero dispatches first. Swap buses to cover both orders.
+/* Swap buses to cover both orders and the shared-channel case.
  * Align the two-tick N_Ar or three-tick N_Cr with the four-tick N_Bs.
  * @see SWS_CanTp_00379 */
 static void check_joint_expiry(boolean fd_rx, uint8 rx_error)
@@ -3724,22 +3818,7 @@ static void check_joint_expiry(boolean fd_rx, uint8 rx_error)
     TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Copied);
     TEST_ASSERT_EQUAL_UINT8(42u, peer.Bytes[0]);
-    const uint32 rx_index = fd_rx ? 2u : 0u;
-    const uint32 tx_index = fd_rx ? 0u : 2u;
-    check_report(rx_index, 0x06u, rx_error);
-    check_report(rx_index + 1u, 0x06u, CANTP_E_RX_COM);
-    check_report(tx_index, 0x06u, CANTP_E_CANTPNBS_TIMEOUT_OCCURRED);
-    check_report(tx_index + 1u, 0x06u, CANTP_E_TX_COM);
-#if defined(TEST_SEV_ALL)
-    const IdsM_SecurityEventIdType timeout =
-        awaiting_cts ? IdsMConf_IdsMEvent_Ar : IdsMConf_IdsMEvent_Cr;
-    TEST_ASSERT_EQUAL_UINT32(2u, peer.Reports);
-    TEST_ASSERT_EQUAL_UINT16(fd_rx ? IdsMConf_IdsMEvent_Bs : timeout,
-                             peer.FirstEvent);
-    TEST_ASSERT_EQUAL_UINT16(fd_rx ? timeout : IdsMConf_IdsMEvent_Bs,
-                             peer.LastEvent);
-    peer.Reports = 0u;
-#endif /* TEST_SEV_ALL */
+    check_expiry_reports(fd_rx, rx_error);
     /* A late CTS confirmation may release its slot only. */
     if (awaiting_cts) {
         confirm_rx_cts(fd_rx);
@@ -4392,6 +4471,8 @@ int main(int argc, char **argv)
     RUN_TEST(test_fd_inline_wait);
     RUN_TEST(test_fd_reorder);
     RUN_TEST(test_fc_deadlines);
+    RUN_TEST(test_overflow_restart);
+    RUN_TEST(test_fd_overflow_restart);
     RUN_TEST(test_rx_deadlines);
     RUN_TEST(test_wrong_cf);
     RUN_TEST(test_timeout_selection);

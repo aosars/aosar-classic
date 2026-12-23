@@ -193,13 +193,16 @@ WAIT、取消和超时。TP-36 核对启动 N_As 前，剩余 STmin 和取数忙
 可复用已到期的 BUSY 取数预约（00224、00341）。无反向 FC 的物理路由也提交合法 FF
 （00079），但不启动 N_Br（00166，P）。上层拒绝 FF 时未授予缓冲区，
 OVFLW 确认超时会报告 N_Ar，不再通知上层（00311，P）。
+两种总线的同地址新 FF 均可在迟到确认后继续并完成。
 [无反向 FC 或配额耗尽](cantp.zh-CN.md#接收)会导致部分回复
 无法发送，00318 记为 P。
-[待发测试](../tests/integration/cantp/test_pending.c)验证共享句柄配额及 OVFLW 同步确认后
-另一通道可发送 CTS 或首次取数（00248）。
+[待发测试](../tests/integration/cantp/test_pending.c)核对同步确认、延迟确认、嵌套拒收及
+下层拒绝（00342）时的共享句柄配额。OVFLW 同步确认后，另一通道可发送 CTS
+或首次取数（00248）。
 [单向测试](../tests/unit/CanTp/test_endpoints.c)覆盖单帧超出
 上层容量、最长 4096 字节的 FD 收发、同步确认和 STmin。
-DET 开关两侧均拒绝已裁剪方向的 N-SDU 和非法计时参数，保留反向 FC。
+DET 开关两侧均拒绝已裁剪方向的 N-SDU、非法计时参数及缺少反向 FC 的物理多帧接收
+（ECUC 00259）。关闭 DET 时，拒绝重新初始化后仍保留原路由。
 [交叉构建](../tests/integration/cantp/cross.cmake)在 Linux x86-64 上检查五路双控制器 ECU，
 拒绝为零的 N_Cs，接受修正后的配置，并在 Com 纯接收时保留五路反向 FC（00147）。
 目标专用变体仍需验证。

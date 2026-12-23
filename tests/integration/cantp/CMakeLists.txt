@@ -114,10 +114,13 @@ foreach(event IN ITEMS cts cf restart overflow)
     add_test(NAME cantp_rx_expiry_${event}
         COMMAND test_cantp_frames expiry ${event}
     )
+    add_test(NAME cantp_sev_wide_expiry_${event}
+        COMMAND test_cantp_sev_wide expiry ${event}
+    )
 endforeach()
 
 add_test(NAME cantp_sev_restart COMMAND test_cantp_sev_all expiry restart)
-foreach(profile IN ITEMS frames sev_all)
+foreach(profile IN ITEMS frames sev_all sev_wide)
     add_test(NAME cantp_${profile}_joint
         COMMAND test_cantp_${profile} expiry joint
     )

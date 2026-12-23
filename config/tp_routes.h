@@ -50,7 +50,7 @@ static inline boolean valid_tp_frame(const Aosar_TpBindingType *peer,
                                      Aosar_TpFcType reverse)
 {
     const uint32 bytes = peer->FrameBytes;
-    if (!valid_tp_capacity(bytes)) {
+    if (!CanTp_ValidCapacity(bytes)) {
         return FALSE;
     }
     /* Extended and both Mixed formats consume a byte before the PCI.

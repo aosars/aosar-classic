@@ -35,12 +35,8 @@ enum
     OTHER = 5
 };
 static const PduIdType ids[5] = { FIRST, SECOND, THIRD, FOURTH, OTHER };
-static CanTp_FrameType incoming[6] = {
-    { 0u, 0x410u, 8u, FALSE }, { 1u, 0x411u, 8u, FALSE },
-    { 2u, 0x412u, 8u, FALSE }, { 3u, 0x413u, 8u, FALSE },
-    { 4u, 0x414u, 8u, FALSE }, { 5u, 0x415u, 8u, FALSE }
-};
-/* Both Rx channels reply on frame zero. Incoming frame four also
+static CanTp_FrameType incoming[6];
+/* By default both Rx channels reply on frame zero. Frame four also
  * carries OTHER's FC on channel one, distinguished by its PCI. */
 static const CanTp_RxNSduType rx[2] = {
     { .Link = { .Length = 12u, .DataFrame = 5u, .FcSlot = 1u },
@@ -88,11 +84,14 @@ static struct
     uint32 size;            /**< Last wire length in bytes. */
     uint8 can_id[4];        /**< Last CAN_ID_32 item in host byte order. */
     BufReq_ReturnType copy_result; /**< Upper copy result for row one. */
-    boolean refuse;     /**< Reject just the next lower submission. */
-    boolean reject_rx;  /**< Refuse both Rx rows until the next peer reset. */
-    boolean hold_block; /**< Withhold CF space after the FF until cleared. */
-    boolean inject;     /**< Queue a third row during the first result. */
-    boolean cancel;     /**< Cancel B from the selected callback. */
+    boolean refuse;       /**< Reject just the next lower submission. */
+    boolean nested_rx;    /**< Offer one FF before confirming an OVFLW. */
+    uint8 overflow_bs[5]; /**< Shared FC owners in submission order. */
+    uint32 overflows;     /**< Recorded OVFLW attempts during forced refusal. */
+    boolean reject_rx;    /**< Refuse both Rx rows until the next peer reset. */
+    boolean hold_block;   /**< Withhold CF space after the FF until cleared. */
+    boolean inject;       /**< Queue a third row during the first result. */
+    boolean cancel;       /**< Cancel B from the selected callback. */
     boolean
         check_promotion; /**< Check the promotion order only during SEV-20. */
     uint32 events;       /**< IdsM reports since last FC check or peer reset. */
@@ -109,7 +108,7 @@ static void configure(void)
 {
     const CanTp_FrameType classic = { 0u, 0x321u, 8u, FALSE };
     const CanTp_FrameType fd = { 1u, 0x40000322u, 64u, FALSE };
-    for (uint16 i = 0u; i < 3u; ++i) {
+    for (uint16 i = 0u; i < 6u; ++i) {
         const CanTp_FrameType flow = { i, 0x410u + i, 8u, FALSE };
         incoming[i] = flow;
     }
@@ -269,6 +268,17 @@ BufReq_ReturnType PduR_CanTpCopyTxData(PduIdType id, const PduInfoType *info,
     return BUFREQ_OK;
 }
 
+/* Offer the same 12-byte SDU with an eight-byte Classical FF or a
+ * twelve-byte FD FF. Both require a reverse FC. */
+static void receive_quota_ff(PduIdType id)
+{
+    uint8 ff[12] = { 0x10u, 12u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u };
+    TEST_ASSERT_TRUE((id == 4u) || (id == 5u));
+    const uint32 size = (incoming[id].Length == 8u) ? 8u : 12u;
+    const PduInfoType frame = { .SduDataPtr = ff, .SduLength = size };
+    CanTp_RxIndication(id, &frame);
+}
+
 Std_ReturnType LSduR_CanTpTransmit(PduIdType id, const PduInfoType *info)
 {
     TEST_ASSERT_FALSE(peer.submitting);
@@ -288,6 +298,12 @@ Std_ReturnType LSduR_CanTpTransmit(PduIdType id, const PduInfoType *info)
     ++peer.writes;
     peer.size = info->SduLength;
     (void)memcpy(peer.data, info->SduDataPtr, peer.size);
+    if (peer.reject_rx && (peer.data[0] == 0x32u)) {
+        TEST_ASSERT_TRUE(peer.size >= 3u);
+        TEST_ASSERT_TRUE(peer.overflows < sizeof(peer.overflow_bs));
+        peer.overflow_bs[peer.overflows] = peer.data[1];
+        ++peer.overflows;
+    }
     /* The two LSduR handles in this fixture equal the frame slots. */
     TEST_ASSERT_TRUE(id < 2u);
     TEST_ASSERT_EQUAL_UINT16(id, frames[id].LSduRId);
@@ -303,6 +319,10 @@ Std_ReturnType LSduR_CanTpTransmit(PduIdType id, const PduInfoType *info)
     }
     if (peer.synchronous) {
         peer.submitting = TRUE;
+        if (peer.nested_rx) {
+            peer.nested_rx = FALSE;
+            receive_quota_ff(4u);
+        }
         CanTp_TxConfirmation(id, E_OK);
         peer.submitting = FALSE;
     }
@@ -1154,29 +1174,74 @@ static void test_shared_data_confirmation(void)
     check_shared_confirmation(0u, FALSE);
 }
 
-/* Frame zero is shared. Releasing channel one's oldest entry must
+/* A late negative result releases the old OVFLW without reporting
+ * another failure or consuming the replacement's CTS confirmation.
+ * @see SWS_CanTp_00311, SWS_CanTp_00370, SWS_Com_00818 */
+static void test_late_overflow_failure(void)
+{
+    CanTp_Init(&CanTp_Config);
+    peer.reject_rx = TRUE;
+    receive_quota_ff(5u);
+    TEST_ASSERT_EQUAL_UINT8(0x32u, peer.data[0]);
+    CanTp_MainFunction();
+    CanTp_MainFunction();
+    peer.reject_rx = FALSE;
+    receive_quota_ff(5u);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+    CanTp_MainFunction();
+    report(0u, 0x06u, CANTP_E_CANTPNAR_TIMEOUT_OCCURRED);
+    report(1u, 0x06u, CANTP_E_RX_COM);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.writes);
+    CanTp_TxConfirmation(0u, E_NOT_OK);
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.writes);
+    TEST_ASSERT_EQUAL_UINT8(0x30u, peer.data[0]);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.received);
+    CanTp_TxConfirmation(0u, E_OK);
+    uint8 cf[7] = { 0x21u, 7u, 8u, 9u, 10u, 11u, 12u };
+    receive(5u, cf, sizeof(cf));
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.received);
+    TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
+}
+
+/* Both channels share one FC handle. Serving channel one must
  * leave channel zero's two slots full. A different BS identifies the
  * owner on the wire even though both connections use the same CAN ID.
  * @see SWS_CanTp_00122, SWS_CanTp_00248, SWS_CanTp_00318 */
-static void test_shared_overflow_quota(void)
+static void fill_shared_overflow_quota(boolean fd, uint32 older)
 {
     static CanTp_ConfigType cfg;
     static CanTp_RxNSduType inputs[2];
     cfg = CanTp_Config;
     inputs[0] = rx[0];
     inputs[1] = rx[1];
+    if (fd) {
+        use_normal_fd();
+        for (uint32 i = 4u; i <= 5u; ++i) {
+            incoming[i].CanId |= AOSAR_CAN_FD_FLAG;
+            incoming[i].Length = 64u;
+        }
+        inputs[0].Link.FcSlot = 2u;
+        inputs[1].Link.FcSlot = 2u;
+    }
     inputs[1].Bs = 1u;
     cfg.Rx.Items = inputs;
     CanTp_Init(&cfg);
     peer.reject_rx = TRUE;
     send_one(FIRST);
-    uint8 ff[8] = { 0x10u, 12u, 1u, 2u, 3u, 4u, 5u, 6u };
-    receive(4u, ff, sizeof(ff));
-    receive(5u, ff, sizeof(ff));
-    receive(5u, ff, sizeof(ff));
-    CanTp_TxConfirmation(0u, E_OK);
+    for (uint32 i = 0u; i < older; ++i) {
+        receive_quota_ff(4u);
+    }
+    receive_quota_ff(5u);
+    receive_quota_ff(5u);
+    CanTp_TxConfirmation(fd ? 1u : 0u, E_OK);
     result(0u, E_OK);
-    receive(5u, ff, sizeof(ff));
+}
+
+static void check_shared_overflow_quota(boolean fd)
+{
+    fill_shared_overflow_quota(fd, 1u);
+    receive_quota_ff(5u);
     TEST_ASSERT_EQUAL_UINT32(2u, peer.writes);
     TEST_ASSERT_EQUAL_UINT8(0x32u, peer.data[0]);
     TEST_ASSERT_EQUAL_UINT8(1u, peer.data[1]);
@@ -1186,7 +1251,7 @@ static void test_shared_overflow_quota(void)
     CanTp_MainFunction();
     CanTp_MainFunction();
     TEST_ASSERT_EQUAL_UINT32(1u, host_det_count());
-    CanTp_TxConfirmation(0u, E_OK);
+    CanTp_TxConfirmation(fd ? 1u : 0u, E_OK);
     peer.synchronous = TRUE;
     CanTp_MainFunction();
     TEST_ASSERT_EQUAL_UINT32(4u, peer.writes);
@@ -1195,7 +1260,125 @@ static void test_shared_overflow_quota(void)
         report(i, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
     }
     TEST_ASSERT_EQUAL_UINT32(4u, host_det_count());
+    const uint8 expected[] = { 1u, 0u, 0u };
+    TEST_ASSERT_EQUAL_UINT32(sizeof(expected), peer.overflows);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, peer.overflow_bs, sizeof(expected));
     TEST_ASSERT_EQUAL_UINT32(0u, peer.received);
+}
+
+static void test_shared_overflow_quota(void)
+{
+    check_shared_overflow_quota(FALSE);
+}
+
+static void test_fd_shared_overflow_quota(void)
+{
+    check_shared_overflow_quota(TRUE);
+}
+
+/* Only submit through the first channel-zero reply. Its place holds
+ * the new refusal. Leave two replies for the next scheduler tick. */
+static void check_inline_overflow_quota(boolean fd, uint32 older)
+{
+    fill_shared_overflow_quota(fd, older);
+    peer.synchronous = TRUE;
+    receive_quota_ff(5u);
+    TEST_ASSERT_EQUAL_UINT32(older + 2u, peer.writes);
+    TEST_ASSERT_EQUAL_UINT32(older + 1u, peer.overflows);
+    TEST_ASSERT_EQUAL_UINT32(older + 1u, host_det_count());
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(older + 4u, peer.writes);
+    TEST_ASSERT_EQUAL_UINT32(older + 3u, peer.overflows);
+    for (uint32 i = 0u; i < peer.overflows; ++i) {
+        TEST_ASSERT_EQUAL_UINT8((i < older) ? 1u : 0u, peer.overflow_bs[i]);
+        report(i, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
+    }
+    TEST_ASSERT_EQUAL_UINT32(peer.overflows, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.received);
+}
+
+static void test_inline_overflow_quota(void)
+{
+    check_inline_overflow_quota(FALSE, 1u);
+}
+
+static void test_fd_inline_overflow_quota(void)
+{
+    check_inline_overflow_quota(TRUE, 1u);
+}
+
+static void test_both_quotas_full(void)
+{
+    check_inline_overflow_quota(FALSE, 2u);
+}
+
+static void test_fd_both_quotas_full(void)
+{
+    check_inline_overflow_quota(TRUE, 2u);
+}
+
+/* A nested refusal uses channel one's released quota. Do not let
+ * the outer FF displace that reply or drain new work recursively. */
+static void check_nested_overflow_quota(boolean fd)
+{
+    fill_shared_overflow_quota(fd, 1u);
+    peer.nested_rx = TRUE;
+    peer.synchronous = TRUE;
+    receive_quota_ff(5u);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.writes);
+    report(0u, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
+    report(1u, 0x42u, CANTP_E_COM);
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(5u, peer.writes);
+    TEST_ASSERT_EQUAL_UINT8(1u, peer.data[1]);
+    TEST_ASSERT_EQUAL_UINT32(5u, host_det_count());
+    const uint8 expected[] = { 1u, 0u, 0u, 1u };
+    TEST_ASSERT_EQUAL_UINT32(sizeof(expected), peer.overflows);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, peer.overflow_bs, sizeof(expected));
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.received);
+}
+
+static void test_nested_overflow_quota(void)
+{
+    check_nested_overflow_quota(FALSE);
+}
+
+static void test_fd_nested_overflow_quota(void)
+{
+    check_nested_overflow_quota(TRUE);
+}
+
+/* A lower rejection terminates just that FC. Keep the older queued
+ * replies for their own service opportunity.
+ * @see SWS_CanTp_00342 */
+static void check_rejected_overflow_quota(boolean fd)
+{
+    fill_shared_overflow_quota(fd, 1u);
+    peer.refuse = TRUE;
+    receive_quota_ff(5u);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.writes);
+    report(0u, 0x42u, CANTP_E_COM);
+    report(1u, 0x42u, CANTP_E_COM);
+    peer.synchronous = TRUE;
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(4u, peer.writes);
+    report(2u, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
+    report(3u, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
+    TEST_ASSERT_EQUAL_UINT32(4u, host_det_count());
+    const uint8 expected[] = { 1u, 0u, 0u };
+    TEST_ASSERT_EQUAL_UINT32(sizeof(expected), peer.overflows);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, peer.overflow_bs, sizeof(expected));
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.received);
+}
+
+static void test_rejected_overflow_quota(void)
+{
+    check_rejected_overflow_quota(FALSE);
+}
+
+static void test_fd_rejected_overflow_quota(void)
+{
+    check_rejected_overflow_quota(TRUE);
 }
 
 /* TP-36. Both N_Br deadlines have one tick left after cancellation.
@@ -1760,7 +1943,17 @@ int main(int argc, char **argv)
     RUN_TEST(test_revoke);
     RUN_TEST(test_shared_data_confirmation);
     RUN_TEST(test_shared_fc_confirmation);
+    RUN_TEST(test_late_overflow_failure);
     RUN_TEST(test_shared_overflow_quota);
+    RUN_TEST(test_fd_shared_overflow_quota);
+    RUN_TEST(test_inline_overflow_quota);
+    RUN_TEST(test_fd_inline_overflow_quota);
+    RUN_TEST(test_both_quotas_full);
+    RUN_TEST(test_fd_both_quotas_full);
+    RUN_TEST(test_nested_overflow_quota);
+    RUN_TEST(test_fd_nested_overflow_quota);
+    RUN_TEST(test_rejected_overflow_quota);
+    RUN_TEST(test_fd_rejected_overflow_quota);
     RUN_TEST(test_shared_overflow_before_cts);
     RUN_TEST(test_shared_overflow_before_data);
     RUN_TEST(test_distinct_confirmation);

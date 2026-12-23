@@ -59,6 +59,19 @@ typedef enum
 } CanTp_FormatType;
 
 /**
+ * @brief Check the ISO-TP frame payload capacity.
+ * @param[in] bytes Configured frame size including PCI.
+ * @retval TRUE Legal Classical CAN or CAN FD size.
+ * @retval FALSE Unsupported size.
+ */
+static inline boolean CanTp_ValidCapacity(uint32 bytes)
+{
+    return (bytes == 8u) || (bytes == 12u) || (bytes == 16u) ||
+           (bytes == 20u) || (bytes == 24u) || (bytes == 32u) ||
+           (bytes == 48u) || (bytes == 64u);
+}
+
+/**
  * @brief Calculate the single-frame payload after addressing and PCI.
  * @param[in] bytes Validated CAN frame capacity in bytes.
  * @param[in] prefix TRUE for Extended or either Mixed format.
@@ -250,14 +263,15 @@ static inline boolean CanTp_ValidOctet(const CanTp_AddressType *address)
 }
 
 /**
- * @brief Check the address sources before reading any frame or N-SDU items.
+ * @brief Check frame slots, single-frame limits and address sources.
  * @param[in] link Non-null binding borrowed for this check.
  * @param[in] cfg Non-null ECU tables borrowed for this check.
  * @param[in] receive TRUE for an Rx N-SDU, FALSE for Tx.
  * @retval TRUE Frame slots and configured address sources agree.
  * @retval FALSE Invalid binding, metadata format or address container.
  * @see ECUC_CanTp_00302, ECUC_CanTp_00303, ECUC_CanTp_00139,
- *      ECUC_CanTp_00253, ECUC_CanTp_00284
+ *      ECUC_CanTp_00253, ECUC_CanTp_00284, ECUC_CanTp_00259,
+ *      SWS_CanTp_00350
  */
 static inline boolean CanTp_ValidBinding(const CanTp_ConnectionType *link,
                                          const CanTp_ConfigType *cfg,
@@ -273,9 +287,22 @@ static inline boolean CanTp_ValidBinding(const CanTp_ConnectionType *link,
         !CanTp_ValidOctet(&link->NAe)) {
         return FALSE;
     }
-    const boolean dynamic = data->Items[link->DataFrame].CanId32;
-    if ((link->FcSlot != 0u) &&
-        (dynamic != fc->Items[link->FcSlot - 1u].CanId32)) {
+    const CanTp_FrameType *frame = &data->Items[link->DataFrame];
+    const boolean dynamic = frame->CanId32;
+    if (link->FcSlot == 0u) {
+        /* Physical Rx must allow for an eight-byte FF even on CAN FD.
+         * Functional Rx and local Tx can use the full SF capacity. */
+        const uint32 bytes =
+            (receive && !link->Functional) ? 8u : frame->Length;
+        const boolean fd = (frame->CanId & AOSAR_CAN_FD_FLAG) != 0u;
+        if (!CanTp_ValidCapacity(frame->Length) ||
+            (fd && !cfg->FlexibleDataRate) || (!fd && (frame->Length > 8u)) ||
+            (link->Length >
+             CanTp_SfLimit(bytes, CanTp_HasPrefix(link->Format)))) {
+            return FALSE;
+        }
+    } else if (link->Functional ||
+               (dynamic != fc->Items[link->FcSlot - 1u].CanId32)) {
         return FALSE;
     }
     /* Only the 29-bit formats translate between a frame ID and two

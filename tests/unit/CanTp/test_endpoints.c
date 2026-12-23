@@ -278,6 +278,22 @@ static void init_invalid(boolean extra_direction)
 #endif /* (CANTP_DEV_ERROR_DETECT) == STD_OFF */
 }
 
+#if (PDUR_TP_RX_ROUTE_COUNT) > 0
+/* An eight-byte payload fits in one FD SF, but a peer can use an
+ * eight-byte FF. Reinit must preserve the live reverse route. */
+static void init_missing_fc(void)
+{
+    CanTp_ConfigType bad = CanTp_Config;
+    CanTp_RxNSduType input[1] = { rx[0] };
+    input[0].Link.FcSlot = 0u;
+    bad.Rx = (CanTp_RxTableType)CANTP_TABLE(input);
+    CanTp_Init(&bad);
+#if (CANTP_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_PTR(&CanTp_Config, CanTp_Runtime.Config);
+#endif /* (CANTP_DEV_ERROR_DETECT) == STD_OFF */
+}
+#endif /* (PDUR_TP_RX_ROUTE_COUNT) > 0 */
+
 static void test_reverse_frame(void)
 {
 #if (PDUR_TP_TX_ROUTE_COUNT) > 0
@@ -287,6 +303,9 @@ static void test_reverse_frame(void)
 #if (CANTP_DEV_ERROR_DETECT) == STD_OFF
     init_invalid(TRUE);
     init_invalid(FALSE);
+#if (PDUR_TP_RX_ROUTE_COUNT) > 0
+    init_missing_fc();
+#endif /* (PDUR_TP_RX_ROUTE_COUNT) > 0 */
     /* Frame zero remains usable for FC even when N-SDU zero is absent
      * in the opposite direction. A live Tx must still complete below. */
 #if (PDUR_TP_RX_ROUTE_COUNT) > 0
@@ -472,6 +491,10 @@ int main(int argc, char **argv)
             init_invalid(TRUE);
         } else if (strcmp(argv[1], "timing") == 0) {
             init_invalid(FALSE);
+#if (PDUR_TP_RX_ROUTE_COUNT) > 0
+        } else if (strcmp(argv[1], "missing_fc") == 0) {
+            init_missing_fc();
+#endif /* (PDUR_TP_RX_ROUTE_COUNT) > 0 */
         } else {
             cantp_probe_service(argv[1], 0u, 0u);
         }

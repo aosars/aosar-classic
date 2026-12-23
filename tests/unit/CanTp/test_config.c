@@ -121,6 +121,7 @@ static void test_capacity(void)
     CanTp_ConnectionType *link = &senders[0].Link;
     link->Functional = TRUE;
     link->Length = 7u;
+    TEST_ASSERT_FALSE(CanTp_ValidateChannels(&ecu));
     TEST_ASSERT_FALSE(valid());
     link->FcSlot = 0u;
     TEST_ASSERT_TRUE(valid());
@@ -143,8 +144,10 @@ static void test_capacity(void)
         outgoing[0].Length = sizes[i];
         /* Extended addressing uses one byte in addition to the PCI. */
         link->Length = (uint32)sizes[i] - ((i == 0u) ? 2u : 3u);
+        TEST_ASSERT_TRUE(CanTp_ValidateChannels(&ecu));
         TEST_ASSERT_TRUE(valid());
         ++link->Length;
+        TEST_ASSERT_FALSE(CanTp_ValidateChannels(&ecu));
         TEST_ASSERT_FALSE(valid());
     }
     link->Length = 1u;
@@ -171,6 +174,53 @@ static void test_frame_extent(void)
     TEST_ASSERT_FALSE(Aosar_CheckCanTp(&local, rx, 2u, tx, 2u));
     frames[2].LSduRId = 5u;
     TEST_ASSERT_TRUE(Aosar_CheckCanTp(&local, rx, 2u, tx, 2u));
+}
+
+/* Init and the native checker must agree even without any FC timers.
+ * @see ECUC_CanTp_00259, SWS_CanTp_00350 */
+static void test_no_reverse_fc(void)
+{
+    CanTp_RxNSduType *rx = &receivers[0];
+    rx->Link.FcSlot = 0u;
+    rx->NarUs = 0u;
+    rx->NbrUs = 0u;
+    rx->NcrUs = 0u;
+    rx->PeerNbsUs = 0u;
+    for (uint32 bus = 0u; bus < 2u; ++bus) {
+        if (bus != 0u) {
+            ecu.FlexibleDataRate = TRUE;
+            incoming[0].CanId |= AOSAR_CAN_FD_FLAG;
+            incoming[0].Length = 64u;
+        }
+        for (uint32 prefix = 0u; prefix < 2u; ++prefix) {
+            rx->Link.Format = (prefix == 0u) ? CANTP_STANDARD : CANTP_MIXED;
+            rx->Link.NAe.Present = prefix != 0u;
+            rx->Link.Functional = FALSE;
+            rx->Link.Length = 7u - prefix;
+            TEST_ASSERT_TRUE(CanTp_ValidateChannels(&ecu));
+            TEST_ASSERT_TRUE(valid());
+            ++rx->Link.Length;
+            TEST_ASSERT_FALSE(CanTp_ValidateChannels(&ecu));
+            TEST_ASSERT_FALSE(valid());
+            rx->Link.Functional = TRUE;
+            rx->Link.Length = ((bus == 0u) ? 7u : 62u) - prefix;
+            TEST_ASSERT_TRUE(CanTp_ValidateChannels(&ecu));
+            TEST_ASSERT_TRUE(valid());
+            ++rx->Link.Length;
+            TEST_ASSERT_FALSE(CanTp_ValidateChannels(&ecu));
+            TEST_ASSERT_FALSE(valid());
+        }
+    }
+    rx->Link.Length = 1u;
+    incoming[0].Length = 0u;
+    TEST_ASSERT_FALSE(CanTp_ValidateChannels(&ecu));
+    incoming[0].Length = 63u;
+    TEST_ASSERT_FALSE(CanTp_ValidateChannels(&ecu));
+    incoming[0].Length = 64u;
+    ecu.FlexibleDataRate = FALSE;
+    TEST_ASSERT_FALSE(CanTp_ValidateChannels(&ecu));
+    incoming[0].CanId = 0x321u;
+    TEST_ASSERT_FALSE(CanTp_ValidateChannels(&ecu));
 }
 
 static void test_fd_receive_capacity(void)
@@ -577,6 +627,7 @@ int main(void)
     RUN_TEST(test_projection);
     RUN_TEST(test_capacity);
     RUN_TEST(test_frame_extent);
+    RUN_TEST(test_no_reverse_fc);
     RUN_TEST(test_fd_receive_capacity);
     RUN_TEST(test_addressing);
     RUN_TEST(test_address_sources);
