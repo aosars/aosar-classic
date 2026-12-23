@@ -387,12 +387,25 @@ microseconds. EcuC length derivation, conversion from seconds (ECUC
 
 [ADR-33](cantp-addressing.md#acceptance-contract) checks separate Rx and
 Tx capacities and rejects a stale CanIf output (00147, 00354 and ECUC
-00256, 00257, 00274, 00275). All supported FD widths and Classical CAN
-exercise RX_DL, padding and delivery (00350, 00351, 00116). With BS 2,
+00256, 00257, 00274, 00275). All widths exercise RX_DL and delivery
+(00350, 00116). At TX_DL 8 the final CF stays at five bytes on either
+bus. Larger FD widths exercise rounding from nine to twelve bytes
+and exclusion of the three pad bytes (00351, 00116). With BS 2,
 zero-length polls, WAIT and CTS follow the available payload space
-(00082, 00222, 00224, 00278, 00325, 00341). This covers observable
-N_Br timing on routes with FC (00166, ECUC 00245, 00277). It leaves
-the no-FC case, ECUC generation and full ISO coverage (00033) open.
+(00082, 00222, 00224, 00278, 00325, 00341). Both WAITs and both CTS
+frames retain BS, STmin and the reversed address (00067, 00332).
+Each N_Br expiry with insufficient space reports a runtime error (00364).
+
+[ADR-34](cantp-addressing.md#acceptance-contract) also checks Rx 12
+with Tx 64 against CanIf (00147, 00354 and the same four ECUC bindings).
+Separate N_Br and N_Ar windows exercise polling and WAIT confirmation
+(00166, 00222, 00341, ECUC 00245, 00277). Withhold the second WAIT
+confirmation until Rx fails (00311, 00362). A late confirmation leaves
+N_Bs running from the first WAIT indication until Tx fails (00315,
+00316, 00363, ECUC 00264). These tests use encoded STmin (ECUC 00252)
+and microsecond timers. The no-FC and refused-FF exceptions, ECUC
+generation and conversion from seconds, and full ISO coverage (00033)
+remain open.
 
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation

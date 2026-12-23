@@ -272,14 +272,26 @@ at the PduR/Com boundary for ADR-20.
   follow an FF with two full CFs and a short final CF. With BS 2, start
   one byte short of the first block and grant exactly enough on the
   second N_Br poll. After CF2, stay one byte short of the tail through
-  expiry. Expect one WAIT and no poll while its confirmation is pending.
-  Confirm after one tick, then grant the tail on the second poll.
-  Check the reversed address, BS and STmin on all three replies. On FD
-  above 8 bytes, change the three pad bytes of the 12-byte final CF and
-  verify only the payload reaches the upper layer.
+  two consecutive expiries. Confirm each WAIT after two ticks with no
+  polls in flight. Grant the tail on the second poll after the second
+  confirmation. Check eight polls and four replies, each with reversed
+  addresses, BS 2 and STmin 1 ms. With TX_DL 8 the five-byte final CF
+  stays unpadded. On FD above 8 bytes, change the three pad bytes of
+  the 12-byte final CF and verify only the payload reaches the upper layer.
   In the [cross build](../tests/integration/cantp/cross.cmake), shorten
   only the CanTp FD output to 12 bytes. Reject the stale 64-byte CanIf
   output, then accept a matching 12-byte output with Rx still at 64.
+- **ADR-34** Use a 1 ms task period and a combined 5 ms budget for the
+  same 18 cases. Allow two ticks for N_Br and three for N_Ar. Before
+  the successful transfer, leave the buffer one byte short after the FF.
+  Confirm the first WAIT after two ticks and deliver it to the sender.
+  Hold the second WAIT until N_Ar expires. Expect one failed Rx indication
+  and no more polls. Confirm late without delivering the frame. Expect
+  one failed Tx confirmation ten ticks after the first WAIT reached the
+  sender (N_Bs). Check the runtime error and service ID at each expiry.
+  Reuse the route for ADR-33 without reinitializing.
+  In the same cross build, accept Rx 12 with Tx and CanIf at 64 bytes.
+  Reject shortening only the CanIf output to match Rx.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

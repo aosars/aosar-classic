@@ -196,6 +196,15 @@ reject_frame(output "3u, 4u, 5u, 6u, 2u" "7u, 4u, 5u, 6u, 2u")
 # Swap two eight-byte outputs with distinct IDs and confirmations.
 reject_frame(output "3u, 4u, 5u, 6u, 2u" "3u, 6u, 5u, 4u, 2u")
 reject_frame(output ".Length = 64u," ".Length = 48u,")
+# ADR-34. Shortening Rx alone must leave the 64-byte output valid.
+# Matching CanIf to Rx instead of Tx must fail in the same build.
+change_rows(short_rx FrameType rx_frames "FD_ID, 64u" "FD_ID, 12u")
+file(WRITE "${table}" "${short_rx}")
+execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+string(REPLACE ".Length = 64u," ".Length = 12u," wrong_side "${short_rx}")
+file(WRITE "${table}" "${wrong_side}")
+expect_failure("CanIf matches Rx instead of Tx" "Invalid transport output")
+
 # ADR-33. A shorter legal TX_DL must agree with CanIf. Keep the Rx
 # ceiling at 64 throughout both builds of the same ECU.
 change_rows(short_tx FrameType tx_frames "FD_ID, 64u" "FD_ID, 12u")

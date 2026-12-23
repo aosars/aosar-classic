@@ -550,6 +550,11 @@ For the last block, grant only the remaining payload. Exclude PCI, the
 address prefix and DLC padding from the buffer calculation
 ([ADR-33](cantp-addressing.md#acceptance-contract)).
 
+Match the CanIf output length to the routed CanTp **Tx** frame.
+For FD with Rx 12 and Tx 64, the output must be 64 bytes. Reversing
+those capacities requires a 12-byte output
+([ADR-34](cantp-addressing.md#acceptance-contract)).
+
 Set `CANTP_FLEXIBLE_DATA_RATE_SUPPORT` in `CanTp_Cfg.h` (ECUC 00305,
 default `STD_ON`). With `STD_OFF`, every table must set `FlexibleDataRate`
 to false, even if all current slots are Classical CAN. With `STD_ON`,

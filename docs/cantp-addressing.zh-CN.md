@@ -196,13 +196,23 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   反向 FC 容量保持 8 字节。核对收发容量映射、最大单帧以及多一字节时的分段。
   在[通用寻址回环](../tests/integration/cantp/test_generic.c)中，FF 后发送两帧
   满长 CF 和一帧短尾 CF。BS 为 2，初始缓冲区比首块需求少一字节，在 N_Br
-  第二次轮询时恰好够用。第二帧 CF 后，尾块缓冲区始终少一字节直至超时。
-  应发送一次 WAIT，待确认期间不轮询。一拍后确认 WAIT，再在第二次轮询时
-  恰好提供尾块空间。三次回复均核对反向地址、BS 和 STmin。FD 的 TX_DL
-  大于 8 时，修改 12 字节末帧的三个填充字节，验证上层只收到有效载荷。
+  第二次轮询时恰好够用。第二帧 CF 后，尾块缓冲区持续少一字节，直至连续
+  两次超时。每次 WAIT 均在两拍后确认，待确认期间不轮询。第二次确认后的
+  第二次轮询才恰好提供尾块空间。共检查八次轮询、四次回复，每次回复均
+  核对反向地址、BS 为 2、STmin 为 1 ms。TX_DL 为 8 时，5 字节末帧不补齐。
+  FD 的 TX_DL 大于 8 时，修改 12 字节末帧的三个填充字节，验证上层只收到
+  有效载荷。
   [交叉构建](../tests/integration/cantp/cross.cmake)先单独将 CanTp 的 FD 发送
   容量改为 12 字节，须拒绝仍为 64 字节的 CanIf 发送配置。保持接收上限为
   64 字节，将 CanIf 发送容量同步为 12 字节后应通过。
+- **ADR-34** 同样的 18 组用例采用 1 ms 任务周期，5 ms 合计预算中 N_Br 占
+  两拍，N_Ar 占三拍。在成功传输前，先让 FF 后的缓冲区少一字节。首次 WAIT
+  两拍后确认并送达发送端。第二次 WAIT 保持待确认直至 N_Ar 超时。接收端
+  应只指示一次失败并停止轮询。随后补交迟到确认，帧不送达发送端。发送端
+  应在收到首次 WAIT 后第十拍因 N_Bs 超时只确认一次失败。逐次检查超时的
+  运行时错误和服务 ID。无需重新初始化，在同一路由继续验证 ADR-33。
+  同一交叉构建中，接收容量为 12 字节、发送和 CanIf 输出均为 64 字节时
+  应通过。单独缩短 CanIf 输出以匹配接收容量时应拒绝。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77
