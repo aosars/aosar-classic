@@ -514,6 +514,16 @@ callbacks, even when LSduR carries reverse FC. Check `LSduRId` against the frame
 count, including spare rows. Standalone test peers without an N-SDU
 count can use the full `PduIdType` range.
 
+With tables enabled, CanTp accepts at most 65536 PduR TP callbacks and
+65536 LSduR TP frames per direction. A local data frame ID of 65535
+uses row 65535. To select the same ID for reverse FC, set `FcSlot` to
+65536. Zero means no FC. In an integrated ECU, reserve the IF and NM
+prefixes first. The CanIf-facing LSduR input and confirmation tables
+each have 65536 addressable slots in total. Check the remaining capacity
+separately for Rx and Tx. For example, `host-three` reserves two NM
+handles plus ten Rx and four Tx IF handles, leaving at most 65524 Rx and
+65530 Tx slots for TP. Other modules can impose tighter limits.
+
 Channel derivation, the [native checker](../config/check_cantp.c) and
 `CanTp_Init` check three sets of handles independently for Rx and Tx.
 Each N-SDU needs its own `Id` and singlecast PduR `CallbackId`. Each frame

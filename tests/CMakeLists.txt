@@ -187,8 +187,10 @@ if(ecu_dir STREQUAL "${config_root}/host" OR
     # positive control checks the ECU declaration and header isolation.
     if(MSVC)
         set(public_syntax /Zs /std:c11)
+        set(syntax /Zs /std:c11)
     else()
         set(public_syntax -fsyntax-only -std=c99 -pedantic-errors)
+        set(syntax -fsyntax-only -std=c11)
     endif()
     set(paths "$<TARGET_PROPERTY:check_public_headers,INCLUDE_DIRECTORIES>")
     set(defs "$<TARGET_PROPERTY:check_public_headers,COMPILE_DEFINITIONS>")
@@ -207,6 +209,37 @@ if(ecu_dir STREQUAL "${config_root}/host" OR
                 WILL_FAIL TRUE
             )
         endif()
+    endforeach()
+
+    # ADR-30. Reserve IF and NM before assigning the TP suffix.
+    # The alternate ECU has 10 Rx IF, 4 Tx IF and 2 NM routes.
+    if(ecu_dir STREQUAL "${config_root}/host")
+        set(rx_slots 65534)
+        set(tx_slots 65534)
+    else()
+        set(rx_slots 65524)
+        set(tx_slots 65530)
+    endif()
+    set(paths "$<TARGET_PROPERTY:aosar_host_config,INCLUDE_DIRECTORIES>")
+    set(defs "$<TARGET_PROPERTY:aosar_host_config,COMPILE_DEFINITIONS>")
+    foreach(direction IN ITEMS rx tx)
+        string(TOUPPER "${direction}" key)
+        set(limit ${${direction}_slots})
+        math(EXPR excess "${limit} + 1")
+        foreach(count IN ITEMS ${limit} ${excess})
+            set(probe cantp_check_${direction}_suffix_${count})
+            add_test(NAME ${probe}
+                COMMAND "${CMAKE_C_COMPILER}" ${syntax}
+                    "-I$<JOIN:${paths},;-I>" "-D$<JOIN:${defs},;-D>"
+                    -DAOSAR_CANTP_TABLES
+                    "-DLSDUR_TP_${key}_ROUTE_COUNT=${count}u"
+                    "${PROJECT_SOURCE_DIR}/config/check_metadata.c"
+                COMMAND_EXPAND_LISTS
+            )
+            if(count GREATER limit)
+                set_tests_properties(${probe} PROPERTIES WILL_FAIL TRUE)
+            endif()
+        endforeach()
     endforeach()
 endif()
 

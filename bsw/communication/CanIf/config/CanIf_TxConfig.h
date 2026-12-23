@@ -45,6 +45,17 @@ typedef struct
 extern const CanIf_TxPduConfigType CanIf_TxPdus[CANIF_TX_PDU_COUNT];
 #endif /* !defined(AOSAR_COUNT_ROWS) */
 
+/**
+ * @brief Check a transmit index in the width of the table count.
+ * @param[in] id CanIf transmit index. The last valid ID can be 65535.
+ * @retval TRUE The index selects a configured frame.
+ * @retval FALSE The index reaches or exceeds the exclusive upper bound.
+ */
+static inline boolean CanIf_IsValidTxId(uint32 id)
+{
+    return id < (CANIF_TX_PDU_COUNT);
+}
+
 #if (CANIF_META_DATA_SUPPORT) == STD_ON
 /**
  * @brief Compose the identifier including frame format flags.

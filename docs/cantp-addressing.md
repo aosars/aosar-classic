@@ -219,6 +219,19 @@ at the PduR/Com boundary for ADR-20.
   With DET on, expect `CANTP_E_INIT_FAILED` before the repeat-init check.
   Keep Tx active on both buses. On FD also keep Rx waiting for CTS
   confirmation for an endpoint duplicate or a CF for a sender duplicate.
+- **ADR-30** In the [controlled loopback](../tests/unit/CanTp/test_limits.c),
+  swap local IDs 65534 and 65535 between data and FC on Classical CAN
+  and CAN FD. Use PduR callback 65535 on both sides. Ignore indications
+  and confirmations on the low LSduR source handles. Reject `FcSlot`
+  65537 during validation. With DET off, attempt that replacement while
+  CTS awaits confirmation. Check the original payload and exactly one
+  completion per direction. Compile each local route count at 65536 and
+  reject 65537. With two IF handles, accept 65534 TP slots and reject
+  65535 in each CanIf-facing table. Compile CanIf, LSduR and the native
+  checker with the same two IF handles and 65534 TP slots. On `host-three`,
+  reserve two NM handles plus ten Rx or four Tx IF handles. Accept
+  65524 Rx and 65530 Tx slots and reject one more in each direction.
+  These probes do not link or run full-size ECU tables.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

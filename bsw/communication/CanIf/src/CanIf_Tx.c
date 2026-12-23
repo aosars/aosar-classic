@@ -71,7 +71,7 @@ Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
     if (!CanIf_Channel.Initialized) {
         CANIF_STOP_OR_RETURN(CANIF_SID_TRANSMIT, CANIF_E_UNINIT, E_NOT_OK);
     }
-    if (TxPduId >= (CANIF_TX_PDU_COUNT)) {
+    if (!CanIf_IsValidTxId(TxPduId)) {
         CANIF_STOP_OR_RETURN(CANIF_SID_TRANSMIT, CANIF_E_INVALID_TXPDUID,
                              E_NOT_OK);
     }
@@ -157,8 +157,7 @@ Std_ReturnType CanIf_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
         CANIF_STOP_OR_RETURN(CANIF_SID_TRIGGER_TRANSMIT, CANIF_E_UNINIT,
                              E_NOT_OK);
     }
-    if ((TxPduId >= (CANIF_TX_PDU_COUNT)) ||
-        !CanIf_TxPdus[TxPduId].TriggerTransmit) {
+    if (!CanIf_IsValidTxId(TxPduId) || !CanIf_TxPdus[TxPduId].TriggerTransmit) {
         CANIF_STOP_OR_RETURN(CANIF_SID_TRIGGER_TRANSMIT,
                              CANIF_E_INVALID_TXPDUID, E_NOT_OK);
     }
@@ -176,7 +175,7 @@ void CanIf_TxConfirmation(PduIdType CanTxPduId)
     if (!CanIf_Channel.Initialized) {
         CANIF_STOP_OR_RETURN_VOID(CANIF_SID_TX_CONFIRMATION, CANIF_E_UNINIT);
     }
-    if (CanTxPduId >= (CANIF_TX_PDU_COUNT)) {
+    if (!CanIf_IsValidTxId(CanTxPduId)) {
         CANIF_STOP_OR_RETURN_VOID(CANIF_SID_TX_CONFIRMATION,
                                   CANIF_E_PARAM_LPDU);
     }

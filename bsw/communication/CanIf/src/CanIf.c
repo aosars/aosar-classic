@@ -79,25 +79,26 @@ static boolean CanIf_ValidateConfig(void)
         return FALSE;
     }
 
+    /* IF, NM and TP share 16-bit handles. Their count can be 65536. */
+    const uint32 inputs = (LSDUR_RX_ROUTE_COUNT) + (LSDUR_NM_ROUTE_COUNT) +
+                          (LSDUR_TP_RX_ROUTE_COUNT);
     for (uint32 rxId = 0u; rxId < CanIf_RxPduCount; ++rxId) {
         const CanIf_RxPduConfigType *filter = &CanIf_RxPdus[rxId];
 
-        if (!CanIf_IsValidRxFilter(filter) ||
-            (filter->LSduRId >=
-             ((LSDUR_RX_ROUTE_COUNT) + (LSDUR_NM_ROUTE_COUNT) +
-              (LSDUR_TP_RX_ROUTE_COUNT))) ||
+        if (!CanIf_IsValidRxFilter(filter) || (filter->LSduRId >= inputs) ||
             (CanIf_FirstRxConflict(rxId) != rxId)) {
             return FALSE;
         }
     }
 #if (CANIF_TX_PDU_COUNT) > 0u
+    const uint32 confirmations = (LSDUR_TX_ROUTE_COUNT) +
+                                 (LSDUR_NM_ROUTE_COUNT) +
+                                 (LSDUR_TP_TX_ROUTE_COUNT);
     for (uint32 id = 0u; id < (CANIF_TX_PDU_COUNT); ++id) {
         const CanIf_TxPduConfigType *frame = &CanIf_TxPdus[id];
 
         if (!CanIf_IsValidTxPdu(frame) ||
-            (frame->ConfirmationId >=
-             ((LSDUR_TX_ROUTE_COUNT) + (LSDUR_NM_ROUTE_COUNT) +
-              (LSDUR_TP_TX_ROUTE_COUNT)))) {
+            (frame->ConfirmationId >= confirmations)) {
             return FALSE;
         }
     }

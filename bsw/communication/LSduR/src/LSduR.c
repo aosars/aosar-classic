@@ -120,12 +120,12 @@ static boolean LSduR_ValidateRoutes(void)
     }
 #endif /* (LSDUR_TP_TX_ROUTE_COUNT) > 0 */
 #if (LSDUR_NM_ROUTE_COUNT) > 0u
+    const uint32 writeCount = CANIF_TX_PDU_COUNT;
     for (uint32 i = 0u; i < (LSDUR_NM_ROUTE_COUNT); ++i) {
         const LSduR_NmRouteType *route = &LSduR_NmRoutes[i];
         if (((route->Bus != NM_BUSNM_CANNM) &&
              (route->Bus != NM_BUSNM_GENERICNM)) ||
-            (route->CanIfTxId >= (CANIF_TX_PDU_COUNT)) ||
-            writes[route->CanIfTxId]) {
+            (route->CanIfTxId >= writeCount) || writes[route->CanIfTxId]) {
             return FALSE;
         }
         writes[route->CanIfTxId] = TRUE;

@@ -11,6 +11,9 @@
 #include "LSduR_Cfg.h"
 #include "LSduR_CanTp.h"
 #include "PduR_Cfg.h"
+#if defined(AOSAR_CANTP_TABLES)
+#include "Std_Types.h"
+#endif /* AOSAR_CANTP_TABLES */
 
 /* Frame routes also carry reverse FC on a one-way connection.
  * @see SWS_CanTp_00147 */
@@ -21,6 +24,25 @@
 _Static_assert(((LSDUR_TP_RX_ROUTE_COUNT) == 0) &&
                    ((LSDUR_TP_TX_ROUTE_COUNT) == 0),
                "Transport frame routes require CanTp configuration");
+#else
+/* CanIf addresses the entire LSduR input or confirmation table with
+ * one PduIdType. Reserve IF and NM handles before counting TP slots.
+ * @see SWS_CanTp_00147, ECUC_CanTp_00258, ECUC_CanTp_00273,
+ *      ECUC_CanTp_00286, ECUC_CanTp_00287 */
+_Static_assert((uint64)(LSDUR_NM_ROUTE_COUNT) <= 65536u &&
+                   (uint64)(LSDUR_RX_ROUTE_COUNT) <=
+                       (65536u - (LSDUR_NM_ROUTE_COUNT)) &&
+                   (uint64)(LSDUR_TP_RX_ROUTE_COUNT) <=
+                       (65536u - (LSDUR_NM_ROUTE_COUNT) -
+                        (LSDUR_RX_ROUTE_COUNT)),
+               "LSduR inputs exceed the CanIf handle range");
+_Static_assert((uint64)(LSDUR_NM_ROUTE_COUNT) <= 65536u &&
+                   (uint64)(LSDUR_TX_ROUTE_COUNT) <=
+                       (65536u - (LSDUR_NM_ROUTE_COUNT)) &&
+                   (uint64)(LSDUR_TP_TX_ROUTE_COUNT) <=
+                       (65536u - (LSDUR_NM_ROUTE_COUNT) -
+                        (LSDUR_TX_ROUTE_COUNT)),
+               "LSduR confirmations exceed the CanIf handle range");
 #endif /* !defined(AOSAR_CANTP_TABLES) */
 
 /* Both ends of a NORMAL path agree on no items or one CAN_ID_32.

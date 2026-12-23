@@ -139,13 +139,14 @@ static inline boolean valid_tp_input(const CanTp_ConfigType *cfg, uint32 slot,
 static inline boolean valid_tp_outputs(const CanTp_FrameTableType *frames)
 {
     const uint32 base = (LSDUR_TX_ROUTE_COUNT) + (LSDUR_NM_ROUTE_COUNT);
+    const uint32 slots = LSDUR_TP_TX_ROUTE_COUNT;
     for (uint32 index = 0u; index < frames->Count; ++index) {
         const CanTp_FrameType *frame = &frames->Items[index];
-        if (frame->LSduRId >= (LSDUR_TP_TX_ROUTE_COUNT)) {
+        if (frame->LSduRId >= slots) {
             return FALSE;
         }
         const PduIdType id = LSduR_TpTxDestinations[frame->LSduRId];
-        if (id >= (CANIF_TX_PDU_COUNT)) {
+        if (!CanIf_IsValidTxId(id)) {
             return FALSE;
         }
         const CanIf_TxPduConfigType *out = &CanIf_TxPdus[id];
@@ -153,8 +154,7 @@ static inline boolean valid_tp_outputs(const CanTp_FrameTableType *frames)
         const uint32 slot = callback - base;
         if (!CanIf_IsValidTxPdu(out) || out->TriggerTransmit ||
             (out->Length != frame->Length) || (out->CanId != frame->CanId) ||
-            (slot >= (LSDUR_TP_TX_ROUTE_COUNT)) ||
-            (LSduR_TpTxConfirmations[slot] != index)) {
+            (slot >= slots) || (LSduR_TpTxConfirmations[slot] != index)) {
             return FALSE;
         }
 #if (CANIF_META_DATA_SUPPORT) == STD_ON
