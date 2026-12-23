@@ -55,9 +55,10 @@ static uint32 calls;
 #if (PDUR_TP_RX_ROUTE_COUNT) > 0
 /* Refused offers must leave both copy and FC counts at zero for SF. */
 static uint32 copies;
-static uint32 flows;    /**< Confirmed inline for each accepted FF. */
-static uint32 received; /**< Session cursor into a repeating byte pattern. */
-static uint32 expected; /**< Zero selects the refused SF fixture. */
+static uint32 flows;     /**< CTS frames confirmed inline. */
+static uint8 block_size; /**< Expected BS in each CTS. */
+static uint32 received;  /**< Session cursor into a repeating byte pattern. */
+static uint32 expected;  /**< Zero selects the refused SF fixture. */
 static const CanTp_RxNSduType rx[1] = { { .Link = { .Length = 8u,
                                                     .FcSlot = 1u },
                                           .NarUs = 1000u,
@@ -113,7 +114,7 @@ Std_ReturnType LSduR_CanTpTransmit(PduIdType TxPduId,
     TEST_ASSERT_EQUAL_UINT16(0u, TxPduId);
     TEST_ASSERT_EQUAL_UINT32(3u, PduInfoPtr->SduLength);
     TEST_ASSERT_EQUAL_UINT8(0x30u, PduInfoPtr->SduDataPtr[0]);
-    TEST_ASSERT_EQUAL_UINT8(0u, PduInfoPtr->SduDataPtr[1]);
+    TEST_ASSERT_EQUAL_UINT8(block_size, PduInfoPtr->SduDataPtr[1]);
     TEST_ASSERT_EQUAL_UINT8(0u, PduInfoPtr->SduDataPtr[2]);
     ++flows;
     CanTp_TxConfirmation(TxPduId, E_OK);
@@ -233,6 +234,7 @@ void setUp(void)
 #if (PDUR_TP_RX_ROUTE_COUNT) > 0
     copies = 0u;
     flows = 0u;
+    block_size = 0u;
     expected = 0u;
 #else
     total_bytes = 0u;
@@ -338,12 +340,13 @@ static void test_reverse_frame(void)
 }
 
 #if (PDUR_TP_RX_ROUTE_COUNT) > 0
-/* Normal addressing, BS zero. Derive the last DLC independently and
- * fill unused bytes with a sentinel. Count through the 15 to 0 wrap.
- * @see TP-33, TP-34, TP-35 */
+/* Normal addressing, BS zero or 255. Derive the last DLC independently
+ * and count through the 15 to 0 sequence number wrap.
+ * @see SWS_CanTp_00278, SWS_CanTp_00067, ECUC_CanTp_00276 */
 static void stream(uint32 total, uint32 width)
 {
     const uint32 before = calls;
+    uint32 expected_flows = flows + 1u;
     expected = total;
     received = 0u;
     uint32 sent = 0u;
@@ -359,7 +362,9 @@ static void stream(uint32 total, uint32 width)
             start = 2u;
         } else {
             bytes[0] = 0x10u;
-            bytes[4] = 0x10u;
+            /* All extended lengths in this fixture fit in 16 bits. */
+            bytes[4] = (uint8)(total >> 8u);
+            bytes[5] = (uint8)total;
             start = 6u;
         }
         uint32 used = start;
@@ -374,11 +379,49 @@ static void stream(uint32 total, uint32 width)
         }
         const PduInfoType frame = { .SduDataPtr = bytes, .SduLength = size };
         CanTp_RxIndication(0u, &frame);
+        /* At most 256 CFs in the BS 255 cases. No extra CTS when the
+         * last payload byte falls exactly on the block boundary. */
+        if ((block_size == 255u) && (index == 255u) && (sent < total)) {
+            ++expected_flows;
+        }
+        TEST_ASSERT_EQUAL_UINT32(expected_flows, flows);
         ++index;
         TEST_ASSERT_EQUAL_UINT32(sent, received);
     }
     TEST_ASSERT_EQUAL_UINT32(before + 1u, calls);
-    TEST_ASSERT_EQUAL_UINT32(calls, flows);
+}
+
+/* TP-38. The Classical FF carries six bytes. The 32-bit FD FF carries
+ * 58. Compare exact blocks with a one-byte tail after 255 full CFs. */
+static void test_max_block(void)
+{
+    static CanTp_FrameType data[1];
+    static CanTp_FrameType flow[1];
+    static CanTp_RxNSduType input[1];
+    static CanTp_ConfigType cfg;
+    for (uint32 i = 0u; i < 2u; ++i) {
+        const boolean fd = i != 0u;
+        const uint32 full = fd ? 16123u : 1791u;
+        CanTp_Shutdown();
+        data[0] = incoming[0];
+        data[0].CanId = fd ? (AOSAR_CAN_FD_FLAG | 0x321u) : 0x321u;
+        data[0].Length = fd ? 64u : 8u;
+        flow[0] = outgoing[0];
+        flow[0].CanId = fd ? (AOSAR_CAN_FD_FLAG | 0x322u) : 0x322u;
+        flow[0].Length = 8u;
+        input[0] = rx[0];
+        input[0].Link.Length = full + 1u;
+        input[0].Bs = 255u;
+        cfg = CanTp_Config;
+        cfg.FlexibleDataRate = fd;
+        cfg.RxFrames = (CanTp_FrameTableType)CANTP_TABLE(data);
+        cfg.TxFrames = (CanTp_FrameTableType)CANTP_TABLE(flow);
+        cfg.Rx = (CanTp_RxTableType)CANTP_TABLE(input);
+        CanTp_Init(&cfg);
+        block_size = 255u;
+        stream(full, data[0].Length);
+        stream(full + 1u, data[0].Length);
+    }
 }
 
 static void test_fd_segments(void)
@@ -516,6 +559,9 @@ int main(int argc, char **argv)
     Det_Start();
     UNITY_BEGIN();
     RUN_TEST(test_reverse_frame);
+#if (PDUR_TP_RX_ROUTE_COUNT) > 0
+    RUN_TEST(test_max_block);
+#endif /* (PDUR_TP_RX_ROUTE_COUNT) > 0 */
     RUN_TEST(test_fd_segments);
     return UNITY_END();
 }

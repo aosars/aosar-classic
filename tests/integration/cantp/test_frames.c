@@ -1023,6 +1023,17 @@ static void test_short_final_wrong_sn(void)
     }
 }
 
+/* TP-38. WFTmax is local. Both WAIT and CTS keep BS 2 and STmin 1. */
+static void check_fd_grant(uint8 status)
+{
+    Aosar_HostCanFrameType frame;
+    const uint8 expected[4] = { 0x56u, status, 2u, 1u };
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT32(FD_ID | 0x1234u, frame.CanId);
+    TEST_ASSERT_EQUAL_UINT8(4u, frame.Length);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, frame.Data, 4u);
+}
+
 /* TP-34, TP-36. Use a 12-byte FF on a 64-byte route. Match both the
  * dynamic CAN address pair and N_AE, then reverse only the pair for FC. */
 static void test_mixed_blocks(void)
@@ -1032,11 +1043,7 @@ static void test_mixed_blocks(void)
     uint8 ff[12] = { 0x56u, 0x10u, 29u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u };
     receive(id, ff, 12u);
     Aosar_HostCanFrameType frame;
-    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
-    TEST_ASSERT_EQUAL_UINT32(FD_ID | 0x1234u, frame.CanId);
-    const uint8 fc[4] = { 0x56u, 0x30u, 2u, 1u };
-    TEST_ASSERT_EQUAL_UINT8(4u, frame.Length);
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(fc, frame.Data, 4u);
+    check_fd_grant(0x30u);
     TEST_ASSERT_EQUAL_UINT8(0x56u, peer.Address[4]);
     /* SEV-14. Even a matching address must not restart this generic
      * transfer. Different source, target and N_AE are independent. */
@@ -1168,12 +1175,18 @@ static void test_wait_window(void)
 
 /* ECUC_CanTp_00251. Exercise the full counter without retaining
  * thousands of N_Br diagnostics in the bounded host recorder. */
-static void test_wait_max(void)
+static void check_wait_max(boolean fd)
 {
-    configure_segmented(1000u, 65535u, 0u);
-    peer.Capacity = 6u;
+    configure_segmented(1000u, fd ? 0u : 65535u, fd ? 65535u : 0u);
     TEST_ASSERT_EQUAL(E_OK, CanIf_SetPduMode(0u, CANIF_TX_OFFLINE_ACTIVE));
-    first(14u);
+    if (fd) {
+        uint8 ff[12] = { 0x56u, 0x10u, 29u };
+        peer.Capacity = 9u;
+        receive(FD_ID | 0x3412u, ff, sizeof(ff));
+    } else {
+        peer.Capacity = 6u;
+        first(14u);
+    }
     for (uint32 i = 1u; i < 65535u; ++i) {
         ticks(2u);
         TEST_ASSERT_EQUAL_size_t(1u, host_det_count());
@@ -1193,6 +1206,16 @@ static void test_wait_max(void)
     check_wait_event();
 #endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
     TEST_ASSERT_EQUAL(E_OK, CanIf_SetPduMode(0u, CANIF_ONLINE));
+}
+
+static void test_wait_max(void)
+{
+    check_wait_max(FALSE);
+}
+
+static void test_fd_wait_max(void)
+{
+    check_wait_max(TRUE);
 }
 
 static void test_wait_failure(void)
@@ -3303,23 +3326,45 @@ static void test_fd_release_before_cts(void)
     TEST_ASSERT_EQUAL_UINT32(3u, host_det_count());
 }
 
-/* SEV-18. Nine bytes fit the FF alone. The first confirmed WAIT
- * remains below the two-frame limit and must leave reception active. */
+/* TP-38. One byte short of a complete block. A confirmed CTS between
+ * two WAITs must reset the streak even on the last one-byte block.
+ * @see SWS_CanTp_00223, SWS_CanTp_00325, ECUC_CanTp_00251 */
 static void test_fd_wait_window(void)
 {
-    configure_segmented(1000u, 2u, 2u);
+    configure_segmented(1000u, 0u, 2u);
     peer.Capacity = 9u;
-    start_fd_block();
-    ticks(2u);
-    complete_fd_flow(0x31u);
+    uint8 ff[12] = { 0x56u, 0x10u, 30u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u };
+    receive(FD_ID | 0x3412u, ff, sizeof(ff));
+    ticks(1u);
+    peer.Capacity = 28u;
+    ticks(1u);
+    check_fd_grant(0x31u);
     TEST_ASSERT_EQUAL_UINT32(1u, host_det_count());
     check_report(0u, 0x06u, CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
     peer.Capacity = 29u;
     ticks(1u);
-    complete_fd_flow(0x30u);
-    TEST_ASSERT_EQUAL_UINT32(1u, host_det_count());
+    check_fd_grant(0x30u);
+    fd_cf(1u);
+    ticks(1u);
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.Queries);
+    fd_cf(2u);
+    TEST_ASSERT_EQUAL_UINT32(29u, peer.Copied);
+    ticks(2u);
+    check_fd_grant(0x31u);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
+    check_report(1u, 0x06u, CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
+    peer.Capacity = 30u;
+    ticks(1u);
+    check_fd_grant(0x30u);
+    uint8 last[3] = { 0x56u, 0x23u, 30u };
+    receive(FD_ID | 0x3412u, last, sizeof(last));
+    TEST_ASSERT_EQUAL_UINT32(6u, peer.Queries);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
+    TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
+    TEST_ASSERT_EQUAL_UINT8(30u, peer.Bytes[29]);
+    TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
 }
 
@@ -4704,6 +4749,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_wait);
     RUN_TEST(test_wait_limit);
     RUN_TEST(test_wait_max);
+    RUN_TEST(test_fd_wait_max);
     RUN_TEST(test_wait_window);
     RUN_TEST(test_fd_wait_window);
     RUN_TEST(test_wait_failure);

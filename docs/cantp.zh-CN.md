@@ -293,6 +293,18 @@ FC 和末 CF 的填充区（00059、ECUC 00298）。FD 帧实际使用十字节�
 - 同一发送 ID 已占用时，即使换址也拒绝重复请求（00206、00287）。收发 ID 空间
   相互独立。取消遭拒后，原 FD 单帧仍应收到一次成功确认。
 
+### TP-38 块大小与连续 WAIT
+
+- BS 为零时，一次 CTS 放行全部剩余 CF。BS 为 255 时，跨多次序号回绕计数。
+  经典 CAN 的 FF 携带 6 字节，加上 255 帧各 7 字节的 CF，共 1791 字节。
+  FD 帧长为 64 字节且 FF 使用扩展长度时，58 加上 255 乘以 63，共 16123 字节。
+  两种情况恰好满块都无需再发 CTS。多一字节时，第 255 个 CF 后须立即发出
+  第二个 CTS，收完后仅通知一次成功（00278）。
+- 两种总线均连续同步确认 65535 个 WAIT，仅在最后一次确认时通知一次失败。
+  WFTmax 只在本地使用，CTS 确认后清零连续计数（00223、00341）。
+  Mixed 29 在 RX_DL 为 12、BS 为 2 时，首块需要 20 字节可用空间，
+  尾块只需剩余的 1 字节。逐帧核对 WAIT 和 CTS 中的 BS、STmin（00067）。
+
 [sws]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=22
 [com]: com-tp.zh-CN.md#路由与所有权
 [ls]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=24

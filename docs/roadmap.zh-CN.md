@@ -76,6 +76,7 @@ TP-33～36 验收。
 Large Data Path 和 TP 网关另行推进。
 
 TP-37 用可控替身验证异常帧和共享接收通道。
+TP-38 检查满块边界和连续 WAIT 上限。
 PTX-01～19 通过可控替身和 Com 回环验证经典 CAN 与 CAN FD 上的
 可选 [CanTp 待发送队列](cantp-pending-tx.zh-CN.md)。
 
