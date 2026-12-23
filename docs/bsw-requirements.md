@@ -424,6 +424,15 @@ The cross build checks Rx 48 with Tx 16 and the one-microsecond
 boundary of the peer budget (00147, 00354, ECUC 00245, 00264).
 This still uses handwritten frame lengths and timers in microseconds.
 
+[ADR-37](cantp-addressing.md#acceptance-contract) checks that a late
+WAIT confirmation after both timeouts leaves each direction with one
+failure notification and its original diagnostics (00311, 00315, 00316,
+00362, 00363). The cross build checks the peer budget on each Rx route
+with and without jitter (ECUC 00245, 00277, 00264) and swaps the 12-
+and 32-byte FD capacities (00147, 00354). The six partial requirements
+remain open for the unbuffered OVFLW case, ECUC time conversion and
+configuration tool checks, including frame length derivation from EcuC.
+
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation
 types (00285, 00296) and table-driven channel timing (00286). The public

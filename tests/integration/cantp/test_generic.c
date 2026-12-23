@@ -730,13 +730,14 @@ static void poll_block(uint32 end, uint32 offset, boolean wait)
     echo(&fc);
 }
 
-/* ADR-34..36. Deliver one or two WAITs a tick after each confirmation.
- * Lose the next WAIT. Either late result releases its frame without
- * reviving Rx. Time the full N_Bs from the last delivered WAIT.
+/* ADR-34..37. Deliver one or two WAITs a tick after each confirmation.
+ * Lose the next WAIT. Return its result after Rx expiry or after both
+ * directions expire. Neither result may revive a completed transfer.
  * @see SWS_CanTp_00311, SWS_CanTp_00315, SWS_CanTp_00316,
  *      SWS_CanTp_00362, SWS_CanTp_00363 */
 static void expire_wait(uint32 total, uint32 offset, uint32 nbs_ticks,
-                        uint32 delivered, Std_ReturnType late_result)
+                        uint32 delivered, Std_ReturnType late_result,
+                        boolean after_tx)
 {
     const uint32 prior = peer.indications;
     const uint32 polls = peer.polls;
@@ -756,14 +757,16 @@ static void expire_wait(uint32 total, uint32 offset, uint32 nbs_ticks,
     TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
     expect_error(0u, 0x06u, CANTP_E_CANTPNAR_TIMEOUT_OCCURRED);
     expect_error(1u, 0x06u, CANTP_E_RX_COM);
-    take_result(&frame, 0x31u, late_result);
+    if (!after_tx) {
+        take_result(&frame, 0x31u, late_result);
+    }
     /* Since the last WAIT, one N_Br tick and three N_Ar ticks elapsed.
      * Neither the diagnostic nor the callback may precede expiry. */
     for (uint32 elapsed = 4u; elapsed < nbs_ticks; ++elapsed) {
         TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
         TEST_ASSERT_EQUAL_UINT32(prior, peer.confirmations);
         TEST_ASSERT_EQUAL_UINT32(prior + 1u, peer.indications);
-        TEST_ASSERT_FALSE(peer.pending);
+        TEST_ASSERT_EQUAL(after_tx, peer.pending);
         CanTp_MainFunction();
     }
     TEST_ASSERT_EQUAL_UINT32(prior + 1u, peer.confirmations);
@@ -772,6 +775,13 @@ static void expire_wait(uint32 total, uint32 offset, uint32 nbs_ticks,
     expect_error(2u, 0x06u, CANTP_E_CANTPNBS_TIMEOUT_OCCURRED);
     expect_error(3u, 0x06u, CANTP_E_TX_COM);
     TEST_ASSERT_EQUAL_UINT32(prior + 1u, peer.indications);
+    if (after_tx) {
+        take_result(&frame, 0x31u, late_result);
+        CanTp_MainFunction();
+        TEST_ASSERT_EQUAL_UINT32(4u, host_det_count());
+        TEST_ASSERT_EQUAL_UINT32(prior + 1u, peer.indications);
+        TEST_ASSERT_EQUAL_UINT32(prior + 1u, peer.confirmations);
+    }
     TEST_ASSERT_EQUAL_UINT32(polls + (2u * (delivered + 1u)), peer.polls);
     TEST_ASSERT_FALSE(peer.pending);
     TEST_ASSERT_FALSE(host_det_overflowed());
@@ -829,7 +839,7 @@ static void check_blocks(uint32 width, uint32 offset)
     peer.initial = 0u;
 }
 
-/* ADR-19/33..36. FD at TX_DL 8 still uses the short SF encoding.
+/* ADR-19/33..37. FD at TX_DL 8 still uses the short SF encoding.
  * Supply the expected N_Bs tick independently of timer arithmetic.
  * @see SWS_CanTp_00354, ECUC_CanTp_00264 */
 static void boundaries(boolean mixed, uint32 nbs_us, uint32 nbs_ticks)
@@ -885,8 +895,10 @@ static void boundaries(boolean mixed, uint32 nbs_us, uint32 nbs_ticks)
         echo(&frame);
         completed(2u, total);
         for (uint32 waits = 1u; waits <= 2u; ++waits) {
-            expire_wait(total, offset, nbs_ticks, waits, E_OK);
-            expire_wait(total, offset, nbs_ticks, waits, E_NOT_OK);
+            expire_wait(total, offset, nbs_ticks, waits, E_OK, FALSE);
+            expire_wait(total, offset, nbs_ticks, waits, E_NOT_OK, FALSE);
+            expire_wait(total, offset, nbs_ticks, waits, E_OK, TRUE);
+            expire_wait(total, offset, nbs_ticks, waits, E_NOT_OK, TRUE);
         }
         check_blocks(frame_bytes, offset);
         if (i == 1u) {

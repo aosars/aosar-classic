@@ -230,6 +230,13 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   交叉构建还验证接收 48 字节、发送 16 字节时，CanIf 输出为 16 字节应通过，
   改为 48 字节应拒绝。本地接收预算为 4000 微秒时，对端 N_Bs 为 4444 微秒
   应拒绝，4445 微秒应通过。
+- **ADR-37** 重复 ADR-36 的场景，将未确认的 WAIT 保留到 N_Ar 和 N_Bs
+  均已超时。分别补交成功和失败确认，再运行一拍。两种结果都不得引发额外的
+  回调、诊断、缓冲区轮询或发帧。两个确认时点在经典 CAN 和 CAN FD 上
+  共覆盖 576 种组合。交叉构建每次只缩短五条接收路由中一条的对端 N_Bs。
+  无抖动时，每条路由都应拒绝 4444 微秒。每个计时器计入 1 微秒抖动时，
+  都应拒绝 4446 微秒。两组时限分别增加 1 微秒后均应通过。交换 12 和
+  32 字节的 FD 收发容量后再测一次，CanIf 输出始终应与发送容量一致。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

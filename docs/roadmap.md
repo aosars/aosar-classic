@@ -136,6 +136,8 @@ ADR-33 checks block grants and WAIT across all supported frame capacities.
 ADR-34 checks consecutive WAITs, late confirmation and unequal Rx/Tx lengths.
 ADR-35 checks N_Bs renewal on WAIT delivery and two shorter FD capacities.
 ADR-36 checks the full N_Bs after each WAIT, tick rounding and peer budgets.
+ADR-37 checks late WAIT confirmations after both timeouts, per-route
+jitter budgets and both directions of the 12/32-byte FD pairing.
 
 ## Configuration automation
 

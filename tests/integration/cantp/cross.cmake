@@ -110,13 +110,6 @@ reject_table(".PeriodUs = 1000u" ".PeriodUs = 500u"
 # TP-44. Reject equality on Rx and an N_Cs that rounds past UINT32_MAX.
 reject_table(".NbrUs = 4000u" ".NbrUs = 9000u"
     "Check AOSAR_CANTP_CHANNEL_COUNT")
-# ADR-36. The 4000 us Rx budget must fit below 90% of the peer
-# timeout in microseconds, even when both peer values round to five ticks.
-reject_table(".PeerNbsUs = 10000u" ".PeerNbsUs = 4444u"
-    "Check AOSAR_CANTP_CHANNEL_COUNT")
-string(REPLACE ".PeerNbsUs = 10000u" ".PeerNbsUs = 4445u" fits "${valid}")
-file(WRITE "${table}" "${fits}")
-execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
 reject_table(".NcsUs = 3000u" ".NcsUs = 4294967295u"
     "Check AOSAR_CANTP_CHANNEL_COUNT")
 reject_table(".Channel = 0u" ".Channel = 1u")
@@ -175,6 +168,40 @@ foreach(side IN ITEMS Rx Tx)
         "${derive}")
     reject_rows(FrameType ${name}_frames "FD_ID, 64u" "FD_ID, 9u" "${derive}")
 endforeach()
+# ADR-36/37. Each of the two local timers incurs jitter. Compare their
+# combined budget with 90% of the unrounded peer timeout. Start with all
+# five routes just inside the limit, then shorten one peer at a time.
+function(check_peer_budget jitter fits short)
+    string(REPLACE ".PeriodUs = 1000u,"
+        ".PeriodUs = 1000u, .JitterUs = ${jitter}u," valid "${valid}")
+    set(field ".PeerNbsUs = ${fits}u")
+    change_rows(valid RxNSduType rx ".PeerNbsUs = 10000u" "${field}")
+    file(WRITE "${table}" "${valid}")
+    execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+    # Advance past each original field without carrying the failure forward.
+    string(LENGTH "${field}" width)
+    set(prefix "")
+    set(rest "${valid}")
+    foreach(row RANGE 0 4)
+        string(FIND "${rest}" "${field}" pos)
+        if(pos LESS 0)
+            message(FATAL_ERROR "Missing peer budget in Rx row ${row}")
+        endif()
+        string(SUBSTRING "${rest}" 0 ${pos} before)
+        math(EXPR next "${pos} + ${width}")
+        string(SUBSTRING "${rest}" ${next} -1 rest)
+        file(WRITE "${table}" "${prefix}${before}.PeerNbsUs = ${short}u${rest}")
+        expect_rejection("Rx row ${row}, peer ${short} us" "${derive}")
+        string(APPEND prefix "${before}${field}")
+    endforeach()
+    string(FIND "${rest}" "${field}" extra)
+    if(NOT extra EQUAL -1)
+        message(FATAL_ERROR "Unexpected extra Rx peer budget")
+    endif()
+endfunction()
+check_peer_budget(0 4445 4444)
+check_peer_budget(1 4447 4446)
+
 reject_table(".CallbackId = 1u" ".CallbackId = 5u"
     "Check AOSAR_CANTP_CHANNEL_COUNT")
 reject_table("1u, CLASSIC_ID, 8u" "5u, CLASSIC_ID, 8u"
@@ -212,7 +239,7 @@ string(REPLACE ".Length = 64u," ".Length = 12u," wrong_side "${short_rx}")
 file(WRITE "${table}" "${wrong_side}")
 expect_failure("CanIf matches Rx instead of Tx" "Invalid transport output")
 
-# ADR-35/36. Change both tables locally. CanIf must match Tx, even
+# ADR-35..37. Change both tables locally. CanIf must match Tx, even
 # when the Rx capacity is larger.
 function(check_fd_pair rx_bytes tx_bytes)
     change_rows(valid FrameType rx_frames "FD_ID, 64u" "FD_ID, ${rx_bytes}u")
@@ -227,6 +254,8 @@ function(check_fd_pair rx_bytes tx_bytes)
 endfunction()
 check_fd_pair(16 48)
 check_fd_pair(48 16)
+check_fd_pair(12 32)
+check_fd_pair(32 12)
 
 # ADR-33. A shorter legal TX_DL must agree with CanIf. Keep the Rx
 # ceiling at 64 throughout both builds of the same ECU.
