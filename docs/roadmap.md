@@ -124,6 +124,7 @@ ADR-23 checks sparse N-SDU IDs, PduR callbacks and LSduR frame handles.
 ADR-24 checks FC selection across Extended and Mixed 11 senders.
 ADR-25 checks the pre-compile FD switch during configuration and initialization.
 ADR-26 checks shared outgoing FC prefixes and loops replies back to both senders.
+ADR-27 checks shared data and FC inputs with PCI at different offsets.
 
 ## Configuration automation
 

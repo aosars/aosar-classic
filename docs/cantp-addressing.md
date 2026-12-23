@@ -116,8 +116,8 @@ at the PduR/Com boundary for ADR-20.
 - **ADR-16** Share a dynamic Normal Fixed Rx handle between specific
   routes to TA 0x34 from SA 0x12 and 0x56. Accept a software mask fixing
   TA and leaving SA open. Route each source once and ignore a third.
-  Reject masks excluding either peer, overlapping keys and conflicting
-  PCI positions. For Extended and Mixed, the [FC][fc] handle and prefix
+  Reject masks excluding either peer, overlapping keys and addresses
+  that collide with a PCI. For Extended and Mixed, the [FC][fc] handle and prefix
   must identify one N-SDU. Reject two Mixed 29 Tx rows sharing both FC
   handle and AE, even with different address pairs.
   On both buses, place a generic row before and after a specific row.
@@ -183,6 +183,15 @@ at the PduR/Com boundary for ADR-20.
   from the confirmation slot. The queued reply must retain its prefix
   after reuse of the input buffer. Each reply must end only the matching
   transmission, with no upper Rx indication.
+- **ADR-27** On Classical CAN and eight-byte CAN FD, share one input
+  among Standard data and FC, Mixed 11 data and Extended FC (00328).
+  With both addressed roles using `0x40`, distinguish SF, FF, CF and FC by
+  the next byte. Check both Rx row orders, a missing PCI, both grants
+  and final confirmations. Move Standard FC off the handle and accept
+  Extended target `0x30`. In the [native checker](../config/check_cantp.c),
+  test `0x2F`, `0x30`, `0x3F`, `0x40` and wildcards against the
+  [role ranges](bsw-configuration.md). In an Rx-only cross build,
+  change only Mixed 11 N_AE from `0x40` to `0x2F` and require rejection.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

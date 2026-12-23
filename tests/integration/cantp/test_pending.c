@@ -92,6 +92,8 @@ static struct
     uint32 overflows;     /**< Recorded OVFLW attempts during forced refusal. */
     boolean reject_rx;    /**< Refuse both Rx rows until the next peer reset. */
     PduIdType offer_id;   /**< PduR destination of the latest Rx offer. */
+    uint32 offer_bytes;   /**< Expected payload length at the next offer. */
+    uint32 copy_bytes;    /**< Expected payload in a nonempty Rx copy. */
     boolean hold_block;   /**< Withhold CF space after the FF until cleared. */
     boolean queue_on_copy; /**< Submit SECOND during FIRST's first copy. */
     boolean inject;        /**< Queue a third row during the first result. */
@@ -110,6 +112,8 @@ static struct
 
 static void configure(void)
 {
+    peer.offer_bytes = 12u;
+    peer.copy_bytes = 6u;
     const CanTp_FrameType classic = { 0u, 0x321u, 8u, FALSE };
     const CanTp_FrameType fd = { 1u, 0x40000322u, 64u, FALSE };
     for (uint16 i = 0u; i < 6u; ++i) {
@@ -394,7 +398,7 @@ BufReq_ReturnType PduR_CanTpStartOfReception(PduIdType id,
     TEST_ASSERT_NOT_NULL(info->SduDataPtr);
     TEST_ASSERT_NOT_NULL(bufferSizePtr);
     TEST_ASSERT_NULL(info->MetaDataPtr);
-    TEST_ASSERT_EQUAL_UINT32(12u, TpSduLength);
+    TEST_ASSERT_EQUAL_UINT32(peer.offer_bytes, TpSduLength);
     peer.offer_id = id;
     if ((id == 1u) || peer.reject_rx) {
         return BUFREQ_E_OVFL;
@@ -412,7 +416,7 @@ BufReq_ReturnType PduR_CanTpCopyRxData(PduIdType id, const PduInfoType *info,
         TEST_ASSERT_NULL(info->SduDataPtr);
         ++peer.polls;
     } else {
-        TEST_ASSERT_EQUAL_UINT32(6u, info->SduLength);
+        TEST_ASSERT_EQUAL_UINT32(peer.copy_bytes, info->SduLength);
     }
     *space = peer.hold_block ? 0u : 6u;
     return BUFREQ_OK;
@@ -2115,6 +2119,111 @@ static void use_fd_eight(void)
     }
 }
 
+/* ADR-27. Handle five carries Standard data and FC at byte zero,
+ * Mixed 11 data and Extended FC at byte one. Both addressed roles
+ * use 0x40. Only the PCI after it distinguishes a grant from data.
+ * @see SWS_CanTp_00328, SWS_CanTp_00094, SWS_CanTp_00095, SWS_CanTp_00248 */
+static void check_pci_offsets(boolean fd, uint32 mixed)
+{
+    static CanTp_ConfigType cfg;
+    static CanTp_RxNSduType inputs[2];
+    if (fd) {
+        use_fd_eight();
+    }
+    cfg = CanTp_Config;
+    cfg.Rx.Items = inputs;
+    inputs[mixed] = rx[0];
+    inputs[mixed].Link.Format = CANTP_MIXED;
+    inputs[mixed].Link.NAe = (CanTp_AddressType){ 0x40u, TRUE };
+    inputs[1u - mixed] = rx[1];
+    inputs[1u - mixed].Link.DataFrame = 5u;
+    tx[0].Link.Format = CANTP_EXTENDED;
+    tx[0].Link.NSa = (CanTp_AddressType){ 0x40u, TRUE };
+    tx[0].Link.NTa = (CanTp_AddressType){ 0x41u, TRUE };
+    tx[0].Link.FcSlot = 6u;
+    tx[4].Link.FcSlot = 6u;
+    CanTp_Init(&cfg);
+    receive_quota_ff(5u);
+    TEST_ASSERT_EQUAL_UINT16(1u, peer.offer_id);
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.size);
+    TEST_ASSERT_EQUAL_UINT8(0x32u, peer.data[0]);
+    CanTp_TxConfirmation(0u, E_OK);
+    report(0u, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
+
+    TEST_ASSERT_EQUAL(E_OK, request(FIRST, 11u, NULL_PTR));
+    CanTp_TxConfirmation(0u, E_OK);
+    TEST_ASSERT_EQUAL(E_OK, request(OTHER, 12u, NULL_PTR));
+    CanTp_TxConfirmation(0u, E_OK);
+    uint8 sf[8] = { 0x40u, 6u, 1u, 2u, 3u, 4u, 5u, 6u };
+    peer.offer_bytes = 6u;
+    receive(5u, sf, 1u);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.received);
+    receive(5u, sf, sizeof(sf));
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.received);
+    uint8 ff[8] = { 0x40u, 0x10u, 11u, 1u, 2u, 3u, 4u, 5u };
+    peer.offer_bytes = 11u;
+    peer.copy_bytes = 5u;
+    receive(5u, ff, sizeof(ff));
+    TEST_ASSERT_EQUAL_UINT16(0u, peer.offer_id);
+    TEST_ASSERT_EQUAL_UINT32(4u, peer.writes);
+    const uint8 cts[4] = { 0x40u, 0x30u, 0u, 0u };
+    TEST_ASSERT_EQUAL_UINT32(sizeof(cts), peer.size);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(cts, peer.data, sizeof(cts));
+    CanTp_TxConfirmation(0u, E_OK);
+    uint8 cf[8] = { 0x40u, 0x21u, 6u, 7u, 8u, 9u, 10u, 11u };
+    peer.copy_bytes = 6u;
+    receive(5u, cf, sizeof(cf));
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.received);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.copies[0]);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.copies[4]);
+
+    uint8 grant[4] = { 0x40u, 0x30u, 0u, 0u };
+    receive(5u, grant, sizeof(grant));
+    TEST_ASSERT_EQUAL_UINT32(5u, peer.writes);
+    TEST_ASSERT_EQUAL_UINT8(0x41u, peer.data[0]);
+    TEST_ASSERT_EQUAL_UINT8(0x21u, peer.data[1]);
+    CanTp_TxConfirmation(0u, E_OK);
+    result(0u, E_OK);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.results[4]);
+    receive(5u, &grant[1], 3u);
+    TEST_ASSERT_EQUAL_UINT32(6u, peer.writes);
+    TEST_ASSERT_EQUAL_UINT8(0x21u, peer.data[0]);
+    CanTp_TxConfirmation(0u, E_OK);
+    result(4u, E_OK);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.received);
+    TEST_ASSERT_EQUAL_UINT32(1u, host_det_count());
+
+    /* With the Standard FC on another input, even 0x30 is a valid
+     * Extended data target. The reply still targets source 0x40. */
+    CanTp_Shutdown();
+    tx[4].Link.FcSlot = 5u;
+    inputs[mixed].Link.Format = CANTP_EXTENDED;
+    inputs[mixed].Link.NAe = (CanTp_AddressType){ 0u, FALSE };
+    inputs[mixed].Link.NTa = (CanTp_AddressType){ 0x30u, TRUE };
+    inputs[mixed].Link.NSa = (CanTp_AddressType){ 0x40u, TRUE };
+    CanTp_Init(&cfg);
+    sf[0] = 0x30u;
+    peer.offer_bytes = 6u;
+    receive(5u, sf, sizeof(sf));
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.received);
+    TEST_ASSERT_EQUAL_UINT32(6u, peer.writes);
+    TEST_ASSERT_EQUAL_UINT32(1u, host_det_count());
+}
+
+static void test_pci_offsets(void)
+{
+    for (uint32 mixed = 0u; mixed < 2u; ++mixed) {
+        if (mixed != 0u) {
+            CanTp_Shutdown();
+            reset_peer();
+        }
+        check_pci_offsets(FALSE, mixed);
+        CanTp_Shutdown();
+        reset_peer();
+        check_pci_offsets(TRUE, mixed);
+    }
+}
+
 /* ADR-26. Return two actual FCs through the same incoming handle. The
  * second refusal waits for confirmation of the first. Queue each format
  * in turn and check the saved prefix after releasing the input buffer.
@@ -2291,6 +2400,73 @@ static void init_bad_period(const CanTp_ConfigType *cfg)
     bad.PeriodUs = 500u;
     CanTp_Init(&bad);
 }
+
+#if (CANTP_DEV_ERROR_DETECT) == STD_OFF
+/* TP-42. Reject the table while waiting for the CTS confirmation and
+ * again while waiting for the CF. Keep the original N_Bs and its queue.
+ * @see SWS_CanTp_00008, SWS_CanTp_00164, ECUC_CanTp_00240 */
+static void check_rejected_period(boolean fd)
+{
+    if (fd) {
+        use_fd_eight();
+    }
+    CanTp_Init(&CanTp_Config);
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+    TEST_ASSERT_EQUAL(E_OK, CanTp_ChangeParameter(0u, TP_BS, 7u));
+    TEST_ASSERT_EQUAL(E_OK, CanTp_ChangeParameter(0u, TP_STMIN, 0xF2u));
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
+    TEST_ASSERT_EQUAL(E_OK, request(FIRST, 12u, NULL_PTR));
+    CanTp_TxConfirmation(0u, E_OK);
+    send_one(SECOND);
+    receive_quota_ff(5u);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.writes);
+    TEST_ASSERT_EQUAL_UINT8(0x30u, peer.data[0]);
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+    TEST_ASSERT_EQUAL_UINT8(7u, peer.data[1]);
+    TEST_ASSERT_EQUAL_UINT8(0xF2u, peer.data[2]);
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
+    CanTp_MainFunction();
+    init_bad_period(&CanTp_Config);
+    CanTp_TxConfirmation(0u, E_OK);
+    CanTp_MainFunction();
+    init_bad_period(&CanTp_Config);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.received);
+    uint8 cf[7] = { 0x21u, 7u, 8u, 9u, 10u, 11u, 12u };
+    receive(5u, cf, sizeof(cf));
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.received);
+#if ((CANTP_CHANGE_PARAMETER_API) == STD_ON) && \
+    ((CANTP_READ_PARAMETER_API) == STD_ON)
+    uint16 value = 0u;
+    TEST_ASSERT_EQUAL(E_OK, CanTp_ReadParameter(0u, TP_BS, &value));
+    TEST_ASSERT_EQUAL_UINT16(7u, value);
+    TEST_ASSERT_EQUAL(E_OK, CanTp_ReadParameter(0u, TP_STMIN, &value));
+    TEST_ASSERT_EQUAL_UINT16(0xF2u, value);
+#endif /* ChangeParameter and ReadParameter enabled */
+    for (uint32 i = 0u; i < 3u; ++i) {
+        CanTp_MainFunction();
+    }
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.results[0]);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.copies[1]);
+    CanTp_MainFunction();
+    result(0u, E_NOT_OK);
+    TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
+    report(0u, 0x06u, CANTP_E_CANTPNBS_TIMEOUT_OCCURRED);
+    report(1u, 0x06u, CANTP_E_TX_COM);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.copies[1]);
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.writes);
+    CanTp_TxConfirmation(0u, E_OK);
+    result(1u, E_OK);
+}
+
+static void test_rejected_period(void)
+{
+    check_rejected_period(FALSE);
+    CanTp_Shutdown();
+    reset_peer();
+    check_rejected_period(TRUE);
+}
+#endif /* (CANTP_DEV_ERROR_DETECT) == STD_OFF */
 
 /* TP-41/42. The callers keep the same sparse IDs and start both senders
  * before either expires. Change only the N_Bs values while off. The
@@ -2479,6 +2655,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_fifo);
     RUN_TEST(test_shared_grants);
     RUN_TEST(test_shared_replies);
+    RUN_TEST(test_pci_offsets);
     RUN_TEST(test_nested_requests);
     RUN_TEST(test_rejections);
     RUN_TEST(test_disabled_cancel);
@@ -2544,6 +2721,9 @@ int main(int argc, char **argv)
     RUN_TEST(test_wire_boundaries);
     RUN_TEST(test_postbuild);
     RUN_TEST(test_channel_timing);
+#if (CANTP_DEV_ERROR_DETECT) == STD_OFF
+    RUN_TEST(test_rejected_period);
+#endif /* (CANTP_DEV_ERROR_DETECT) == STD_OFF */
     RUN_TEST(test_nested_offer);
     RUN_TEST(test_reset);
     return UNITY_END();

@@ -582,6 +582,14 @@ Choose a separate reply handle if these prefixes overlap. Different
 data handles or CAN ID pairs alone cannot resolve the collision.
 Check each table before initialization. Pairwise route checks stay in
 the native checker.
+
+For [shared inputs](cantp-addressing.md#acceptance-contract) with PCI at
+different offsets, the fixed address byte must fall outside every
+unprefixed role's PCI range. Reserve `0x00–0x2F` for data and `0x30–0x3F`
+for FC, including invalid flow statuses. A wildcard overlaps both ranges.
+Apply the FC range to shared outgoing replies as well. For Extended FC,
+use the fixed data source even when the data target is generic.
+
 Keep the standard/extended ID choice independent of Classical CAN/FD.
 Mixed 11 requires standard IDs. Normal Fixed and Mixed 29 require extended
 IDs. Channel derivation and initialization check static FC reversal and
