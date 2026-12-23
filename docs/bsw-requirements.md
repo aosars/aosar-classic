@@ -25,7 +25,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Com | 360 | 58 | 45 | 310 | 24 | 0 | 23 | 0 | 3 |
 | PduR | 85 | 16 | 11 | 50 | 2 | 0 | 30 | 0 | 3 |
-| CanTp | 257 | 10 | 10 | 194 | 57 | 1 | 3 | 0 | 2 |
+| CanTp | 257 | 10 | 10 | 197 | 54 | 1 | 3 | 0 | 2 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
 | CanIf | 157 | 72 | 16 | 81 | 13 | 0 | 57 | 1 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
@@ -35,7 +35,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 90 | 0 | 0 | 54 | 28 | 0 | 6 | 2 | 0 |
-| Total | 1235 | 232 | 138 | 837 | 185 | 1 | 183 | 11 | 18 |
+| Total | 1235 | 232 | 138 | 840 | 182 | 1 | 183 | 11 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -309,6 +309,19 @@ ADR-16–20 check shared peer selection, ordered metadata (B19), queued
 address replacement after cancellation or N_Bs expiry, SF limits and
 short FD receptions. Both Com loopbacks count the final Tx and Rx calls
 for each 29-bit format on Classical CAN and CAN FD.
+
+[ADR-23](cantp-addressing.md#acceptance-contract) checks the three handle
+ranges independently. For 00035 the native checker rejects duplicate
+N-SDU IDs within a direction. Each Tx row selects one data frame for
+SF, FF and CF. Each Rx row selects at most one reverse FC frame. The
+frame tests follow both through permuted LSduR slots. Generation of
+symbolic IDs and complete ECUC consistency checks (00147) remain open.
+
+[TP-38](cantp.md#tp-38-block-size-and-consecutive-waits) covers BS
+(ECUC 00276) and WFTmax (00251) on both buses. The one-way peer counts
+CFs to the 255-frame boundary. The frame peer checks the 65535-WAIT
+limit and CTS reset. STmin (00252) remains partial because the tables
+accept wire codes and do not convert ECUC seconds.
 
 [TP-37](cantp.md#tp-37-channel-ownership-and-unexpected-frames) checks
 unexpected frames and shared Rx ownership (00057, 00288). Together with

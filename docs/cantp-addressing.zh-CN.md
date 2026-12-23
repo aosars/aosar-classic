@@ -114,6 +114,11 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   包括显式零值。即使省略地址容器，FC 也须反转实际地址对。允许优先级不同。
   不匹配的替换配置须在改变活动会话前被拒绝。物理和功能寻址的 PF 由原生检查器另行校验。
 
+- **ADR-23** 配置四个本地 N-SDU 槽和两个回调，允许 ID 3 使用回调 1。
+  收发两侧分别拒绝 ID 4、回调 2 和 LSduR 槽 2。拒绝错误配置替换时，
+  保留活动发送和排队请求。原生投影检查拒绝同向 N-SDU ID 重复绑定，
+  即使两行使用不同帧句柄。收发两个方向可复用同一编号。
+
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77
 [params]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=104

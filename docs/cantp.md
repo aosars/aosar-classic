@@ -398,6 +398,20 @@ Controlled peers exercise [Table 1](https://www.autosar.org/fileadmin/standards/
   ID spaces. After a refused cancellation, check that the original FD SF
   still receives one successful confirmation.
 
+### TP-38 Block size and consecutive WAITs
+
+- With BS zero, one CTS grants all remaining CFs. With BS 255, count
+  through sequence number wraps. On Classical CAN, six FF bytes plus
+  255 seven-byte CFs carry 1791 bytes. With a 64-byte FD frame and the
+  extended FF length, 58 plus 255 times 63 gives 16123 bytes. Neither
+  exact block needs another CTS. Add one byte and require a second CTS
+  immediately after CF 255, then one successful indication (00278).
+- On both buses, confirm 65535 consecutive WAITs inline. Require a
+  single failure on the last confirmation. WFTmax stays local.
+  A confirmed CTS resets the count (00223, 00341). For Mixed 29 with
+  RX_DL 12 and BS 2, require 20 free bytes for the first block and only
+  one for the final byte. Check BS and STmin on both WAIT and CTS (00067).
+
 [sws]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=22
 [com]: com-tp.md#routing-and-ownership
 [ls]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=24

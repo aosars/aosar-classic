@@ -21,6 +21,9 @@
 #include "CanTp_Cfg.h"
 #include "Can_GeneralTypes.h"
 #include "ComStack_Types.h"
+#if defined(AOSAR_CANTP_TABLES)
+#include "PduR_Cfg.h"
+#endif /* AOSAR_CANTP_TABLES */
 #include "Std_Types.h"
 
 /* CanTp.h rejects non-Boolean preprocessing values. Both the C11 module
@@ -272,7 +275,7 @@ static inline boolean CanTp_ValidOctet(const CanTp_AddressType *address)
  * borrowed for this check.
  * @param[in] cfg Non-null ECU capability settings borrowed for this check.
  * @retval TRUE All IDs, sizes and metadata match the ECU capabilities.
- * @retval FALSE Invalid ID, capacity, FDF or CAN_ID_32 binding.
+ * @retval FALSE Invalid ID, LSduR slot, capacity, FDF or CAN_ID_32 binding.
  * @see SWS_Can_00416, ECUC_CanTp_00302, ECUC_CanTp_00305,
  *      SWS_CanTp_00147, SWS_CanTp_00351
  */
@@ -281,6 +284,13 @@ static inline boolean CanTp_ValidFrames(const CanTp_FrameTableType *table,
 {
     for (uint32 i = 0u; i < table->Count; ++i) {
         const CanTp_FrameType *frame = &table->Items[i];
+#if defined(AOSAR_CANTP_TABLES)
+        /* The compiled LSduR TP suffix has one slot per local frame.
+         * Its order may differ from CanTp callback order. */
+        if (frame->LSduRId >= table->Count) {
+            return FALSE;
+        }
+#endif /* AOSAR_CANTP_TABLES */
         const boolean fd = (frame->CanId & AOSAR_CAN_FD_FLAG) != 0u;
         const boolean extended = (frame->CanId & AOSAR_CAN_EXTENDED_FLAG) != 0u;
         const Can_IdType maxId =
@@ -349,7 +359,7 @@ static inline boolean CanTp_ValidAddress(const CanTp_ConnectionType *link,
  * Both frame tables must have passed CanTp_ValidFrames.
  * @param[in] receive TRUE for an Rx N-SDU, FALSE for Tx.
  * @retval TRUE Frame slots and configured address sources agree.
- * @retval FALSE Invalid binding, metadata format or address container.
+ * @retval FALSE Invalid handle, binding, metadata or address container.
  * @see ECUC_CanTp_00302, ECUC_CanTp_00303, ECUC_CanTp_00139,
  *      ECUC_CanTp_00253, ECUC_CanTp_00284, ECUC_CanTp_00259,
  *      SWS_CanTp_00350
@@ -362,6 +372,37 @@ static inline boolean CanTp_ValidBinding(const CanTp_ConnectionType *link,
         receive ? &cfg->RxFrames : &cfg->TxFrames;
     const CanTp_FrameTableType *fc = receive ? &cfg->TxFrames : &cfg->RxFrames;
     const uint32 capacity = CANTP_CHANNEL_CAPACITY;
+#if defined(AOSAR_CANTP_TABLES)
+    /* An omitted PduR direction has no callbacks, regardless of whether
+     * the PduR service headers have already supplied their zero defaults.
+     * Standalone peers may omit the sparse N-SDU projection entirely.
+     * @see ECUC_CanTp_00301, ECUC_CanTp_00268, SWS_CanTp_00147 */
+#if defined(PDUR_TP_RX_ROUTE_COUNT)
+    const uint32 rxCallbacks = PDUR_TP_RX_ROUTE_COUNT;
+#else
+    const uint32 rxCallbacks = 0u;
+#endif /* PDUR_TP_RX_ROUTE_COUNT */
+#if defined(PDUR_TP_TX_ROUTE_COUNT)
+    const uint32 txCallbacks = PDUR_TP_TX_ROUTE_COUNT;
+#else
+    const uint32 txCallbacks = 0u;
+#endif /* PDUR_TP_TX_ROUTE_COUNT */
+    if (link->CallbackId >= (receive ? rxCallbacks : txCallbacks)) {
+        return FALSE;
+    }
+#if defined(CANTP_RX_NSDU_COUNT)
+    const uint32 rxIds = CANTP_RX_NSDU_COUNT;
+    if (receive && (link->Id >= rxIds)) {
+        return FALSE;
+    }
+#endif /* CANTP_RX_NSDU_COUNT */
+#if defined(CANTP_TX_NSDU_COUNT)
+    const uint32 txIds = CANTP_TX_NSDU_COUNT;
+    if (!receive && (link->Id >= txIds)) {
+        return FALSE;
+    }
+#endif /* CANTP_TX_NSDU_COUNT */
+#endif /* AOSAR_CANTP_TABLES */
     if ((link->Length == 0u) || (link->Channel >= capacity) ||
         (link->DataFrame >= data->Count) || (link->FcSlot > fc->Count) ||
         (link->Generic && !cfg->GenericConnections) ||

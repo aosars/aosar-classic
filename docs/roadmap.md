@@ -97,7 +97,8 @@ TP-33–36 pass with [Com loopback](../tests/integration/cantp/stack/test_stack.
 and controlled peers. Large Data Path and TP gateways remain separate.
 
 TP-37 uses controlled peers to check unexpected frames and shared Rx
-channels. PTX-01–19 cover the optional [CanTp queue](cantp-pending-tx.md)
+channels. TP-38 checks full blocks and consecutive WAIT limits.
+PTX-01–19 cover the optional [CanTp queue](cantp-pending-tx.md)
 on Classical CAN and CAN FD with controlled peers and Com loopback.
 
 SEV-01–04 cover optional [CanTp event bindings](cantp-security-events.md)
@@ -115,6 +116,7 @@ both buses at the CanTp boundaries (ADR-10–15). Shared routing, item
 order, queue isolation, frame limits and Com loopback pass on the host
 (ADR-16–20). Derivation and initialization share checks for frame capacity,
 bus type, ID width and static address pairs (ADR-21–22).
+ADR-23 checks sparse N-SDU IDs, PduR callbacks and LSduR frame handles.
 
 ## Configuration automation
 

@@ -499,7 +499,14 @@ Set `CANTP_CHANGE_PARAMETER_API` and `CANTP_READ_PARAMETER_API` independently
 in `CanTp_Cfg.h` (both default to `STD_ON`). Each must select the same
 `STD_ON` or `STD_OFF` in preprocessing and C, even without tables.
 In the same header, count N-SDU handles per direction, including holes.
-The [checker](../config/check_cantp.c) derives the upper bindings.
+With ECU tables, channel derivation and initialization check each `Id`
+against its declared N-SDU count and each `CallbackId` against the PduR
+TP route count for that direction. An omitted PduR count means zero
+callbacks, even when LSduR carries reverse FC. Check `LSduRId` against the frame
+count, including spare rows. Standalone test peers without an N-SDU
+count can use the full `PduIdType` range. The [native checker](../config/check_cantp.c)
+derives the upper bindings, verifies uniqueness and checks the actual
+routes across modules.
 Omit the peer tables. Number channels densely
 from zero. Index frames by indication or confirmation handle. `FcSlot`
 is the reverse index plus one, zero for no FC.
