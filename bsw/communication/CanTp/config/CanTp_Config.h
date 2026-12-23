@@ -268,7 +268,8 @@ static inline boolean CanTp_ValidOctet(const CanTp_AddressType *address)
 
 /**
  * @brief Check each frame once, including spare callback handles.
- * @param[in] table Non-null frame table with validated extent.
+ * @param[in] table Non-null caller-owned table with validated extent,
+ * borrowed for this check.
  * @param[in] allowFd Permit FDF even for an eight-byte capacity.
  * @retval TRUE All capacities match the configured bus formats.
  * @retval FALSE Unsupported capacity or disabled CAN FD.
@@ -291,7 +292,8 @@ static inline boolean CanTp_ValidFrames(const CanTp_FrameTableType *table,
 /**
  * @brief Check frame slots, single-frame limits and address sources.
  * @param[in] link Non-null binding borrowed for this check.
- * @param[in] cfg Non-null ECU tables with validated frame capacities.
+ * @param[in] cfg Non-null caller-owned ECU tables with validated frame
+ * capacities, borrowed for this check.
  * @param[in] receive TRUE for an Rx N-SDU, FALSE for Tx.
  * @retval TRUE Frame slots and configured address sources agree.
  * @retval FALSE Invalid binding, metadata format or address container.

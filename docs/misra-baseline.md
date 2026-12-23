@@ -60,7 +60,8 @@ The remaining 18 need evidence from a delivery configuration.
 At [dd977b6][base], 157 Clang 18 tests passed under ASan and UBSan on
 WSL x86-64. This includes debug (37), Det (42), three routes (20), release
 (37), three routes with five Det switches on (20) and the C99 consumer (1).
-Cases repeat across configurations. All 264 BSW compile commands passed
+Cases repeat across configurations.
+All 264 BSW compile commands passed
 with undefined macro, parentheses, conversion and sign conversion warnings
 treated as errors.
 

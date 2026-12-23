@@ -343,11 +343,21 @@ static void test_rejection(void)
 #endif /* Both parameter services */
 }
 #else
-/* The last slot retires on the smaller configuration. Suppress the
- * expected diagnostic line if Det observes a connection still owned. */
+/* Set only by the fc_bus subprocess before replacing a live table. */
+static boolean check_replacement;
+
+/* A valid replacement retires the last slot. An invalid one must
+ * preserve the live configuration and deadline through the Det hook. */
 static Std_ReturnType observe_stop(uint16 module, uint8 instance, uint8 api,
                                    uint8 error)
 {
+    if (check_replacement &&
+        ((CanTp_Runtime.State != CANTP_ON) ||
+         (CanTp_Runtime.Config != &mixed) ||
+         !CanTp_Runtime.Channels[0].Tx.Active ||
+         (CanTp_Runtime.Channels[0].Tx.RemainingUs != 1001u))) {
+        return E_NOT_OK;
+    }
     if ((error == CANTP_E_ALREADY_INITIALIZED) &&
         CanTp_Runtime.Channels[1].Rx.Active) {
         return E_NOT_OK;
@@ -411,6 +421,10 @@ static int trigger_error(const char *mode)
     } else if (strcmp(mode, "specific") == 0) {
         CanTp_Init(&staged);
     } else if (strcmp(mode, "fc_bus") == 0) {
+        CanTp_Init(&mixed);
+        CanTp_Runtime.Channels[0].Tx.Active = TRUE;
+        CanTp_Runtime.Channels[0].Tx.RemainingUs = 1001u;
+        check_replacement = TRUE;
         init_mismatched_fc();
     } else if (strcmp(mode, "null") == 0) {
         CanTp_Init(NULL_PTR);

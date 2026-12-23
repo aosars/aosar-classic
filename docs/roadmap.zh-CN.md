@@ -75,7 +75,8 @@ RET-01 至 RET-06 及 INT-01 至 INT-05 补充 TX-01 至 TX-10 基线。
 TP-33～36 验收。
 Large Data Path 和 TP 网关另行推进。
 
-PTX-01～18 通过可控替身和 Com 回环验证经典 CAN 与 CAN FD 上的
+TP-37 用可控替身验证异常帧和共享接收通道。
+PTX-01～19 通过可控替身和 Com 回环验证经典 CAN 与 CAN FD 上的
 可选 [CanTp 待发送队列](cantp-pending-tx.zh-CN.md)。
 
 SEV-01～04 覆盖 [CanTp 安全事件](cantp-security-events.zh-CN.md)的可选绑定

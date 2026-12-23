@@ -3322,9 +3322,9 @@ static void test_fd_wait_window(void)
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
 }
 
-/* Bind both receivers to channel zero. Only the physical owner has
- * a reverse FC route. The other handle requires padded functional SF. */
-static void configure_shared_rx(boolean fd_owner)
+/* Bind both receivers to channel zero. A physical row has reverse FC.
+ * A functional row requires a padded SF. */
+static void configure_shared_rx(boolean classic_physical, boolean fd_physical)
 {
     /* Keep borrowed tables alive until shutdown. Rebind only while off. */
     static CanTp_ConfigType cfg;
@@ -3334,24 +3334,217 @@ static void configure_shared_rx(boolean fd_owner)
     inputs[0] = rx[0];
     inputs[1] = rx[1];
     inputs[1].Link.Channel = 0u;
-    inputs[1].Link.Padding = !fd_owner;
-    CanTp_RxNSduType *owner = &inputs[fd_owner ? 1u : 0u];
-    owner->Link.Functional = FALSE;
-    owner->Link.Length = 61u;
-    owner->Link.FcSlot = (uint32)owner->Link.DataFrame + 1u;
-    owner->NarUs = 2000u;
-    owner->NbrUs = 4000u;
-    owner->NcrUs = 3000u;
-    owner->PeerNbsUs = 10000u;
+    inputs[1].Link.Padding = !fd_physical;
+    for (uint32 i = 0u; i < 2u; ++i) {
+        if ((i == 0u) ? classic_physical : fd_physical) {
+            CanTp_RxNSduType *row = &inputs[i];
+            row->Link.Functional = FALSE;
+            row->Link.Length = 61u;
+            row->Link.FcSlot = (uint32)row->Link.DataFrame + 1u;
+            row->NarUs = 2000u;
+            row->NbrUs = 4000u;
+            row->NcrUs = 3000u;
+            row->PeerNbsUs = 10000u;
+        }
+    }
     cfg.Rx.Items = inputs;
     CanTp_Init(&cfg);
+}
+
+static void offer_sf(boolean fd)
+{
+    if (fd) {
+        uint8 sf[3] = { 0x56u, 1u, 42u };
+        receive(FD_ID | 0x3412u, sf, sizeof(sf));
+    } else {
+        uint8 sf[8] = { 1u, 42u };
+        receive(0x321u, sf, sizeof(sf));
+    }
+}
+
+static void offer_ff(boolean fd)
+{
+    if (fd) {
+        start_fd_block();
+    } else {
+        first(13u);
+    }
+}
+
+static void offer_cf(boolean fd)
+{
+    if (fd) {
+        fd_cf(1u);
+    } else {
+        uint8 cf[8] = { 0x21u, 7u, 8u, 9u, 10u, 11u, 12u, 13u };
+        receive(0x321u, cf, sizeof(cf));
+    }
+}
+
+static void confirm_shared_cts(boolean fd)
+{
+    if (fd) {
+        complete_fd_flow(0x30u);
+    } else {
+        check_fc(0x30u, 0u, 0u);
+    }
+}
+
+/* TP-37. Both physical rows can start a reception. While one owns
+ * the channel, only its CF after CTS confirmation may copy bytes.
+ * @see SWS_CanTp_00124, SWS_CanTp_00287, SWS_CanTp_00288, SWS_CanTp_00057 */
+static void check_shared_owner(boolean fd)
+{
+    configure_shared_rx(TRUE, TRUE);
+    offer_ff(fd);
+    offer_ff(!fd);
+    offer_cf(fd);
+    TEST_ASSERT_EQUAL_UINT32(fd ? 9u : 6u, peer.Copied);
+    confirm_shared_cts(fd);
+    ticks(2u);
+    offer_sf(!fd);
+    offer_ff(!fd);
+    offer_cf(!fd);
+    /* No local sender is waiting for a grant on this connection. */
+    for (uint8 pci = 0x30u; pci <= 0x32u; ++pci) {
+        tx_flow(fd, pci);
+    }
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Offers);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
+    TEST_ASSERT_EQUAL_UINT16(fd ? 3u : 2u, peer.RxId);
+    TEST_ASSERT_EQUAL_UINT32(fd ? 9u : 6u, peer.Copied);
+    offer_cf(fd);
+    if (fd) {
+        fd_cf(2u);
+    }
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
+    TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
+    TEST_ASSERT_EQUAL_UINT32(fd ? 29u : 13u, peer.Copied);
+    offer_sf(!fd);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Offers);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Indications);
+    TEST_ASSERT_EQUAL_UINT16(fd ? 2u : 3u, peer.RxId);
+    TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
+    TEST_ASSERT_EQUAL_UINT8(42u, peer.Bytes[0]);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
+
+    /* Reverse ownership. Valid traffic from the previous owner cannot
+     * restart N_Cr on the last tick of the new reception. */
+    offer_ff(!fd);
+    confirm_shared_cts(!fd);
+    ticks(2u);
+    offer_sf(fd);
+    offer_ff(fd);
+    offer_cf(fd);
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.Offers);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Indications);
+    TEST_ASSERT_EQUAL_UINT32(fd ? 6u : 9u, peer.Copied);
+    ticks(1u);
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.Indications);
+    TEST_ASSERT_EQUAL_UINT16(fd ? 2u : 3u, peer.RxId);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
+    check_report(0u, 0x06u, CANTP_E_CANTPNCR_TIMEOUT_OCCURRED);
+    check_report(1u, 0x06u, CANTP_E_RX_COM);
+    TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+    check_event(IdsMConf_IdsMEvent_Cr);
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
+}
+
+static void test_classic_owner(void)
+{
+    check_shared_owner(FALSE);
+}
+
+static void test_fd_owner(void)
+{
+    check_shared_owner(TRUE);
+}
+
+/* TP-37. Use the same numeric Rx and Tx ID in their respective
+ * directions. Neither an unrelated PCI nor a new Rx may renew N_Bs.
+ * @see SWS_CanTp_00057, SWS_CanTp_00008, SWS_CanTp_00287 */
+static void check_arrivals(boolean fd)
+{
+    segmented();
+    offer_cf(fd);
+    for (uint8 pci = 0x30u; pci <= 0x32u; ++pci) {
+        tx_flow(fd, pci);
+    }
+    tx_flow(fd, 0x40u);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Offers);
+    if (fd) {
+        start_fd_tx();
+    } else {
+        start_tx(14u);
+    }
+    ticks(1u);
+    offer_cf(fd);
+    offer_sf(fd);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
+    TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
+    TEST_ASSERT_EQUAL_UINT8(42u, peer.Bytes[0]);
+    ticks(1u);
+    offer_ff(fd);
+    if (fd) {
+        complete_fd_flow(0x30u);
+    } else {
+        complete_fc(0x30u);
+    }
+    /* Start N_Cr two ticks after N_Bs. Inject unknown PCI one tick
+     * before each deadline, first on the reverse address, then data. */
+    ticks(1u);
+    tx_flow(fd, 0x40u);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Offers);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Confirmations);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+    ticks(1u);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Confirmations);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
+    check_report(0u, 0x06u, CANTP_E_CANTPNBS_TIMEOUT_OCCURRED);
+    check_report(1u, 0x06u, CANTP_E_TX_COM);
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+    check_tx_event(IdsMConf_IdsMEvent_Bs, 0u);
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
+    if (fd) {
+        uint8 unknown[3] = { 0x56u, 0xF0u, 0u };
+        receive(FD_ID | 0x3412u, unknown, sizeof(unknown));
+    } else {
+        flow(0xF0u, 0u, 0u);
+    }
+    ticks(1u);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Indications);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Confirmations);
+    check_report(2u, 0x06u, CANTP_E_CANTPNCR_TIMEOUT_OCCURRED);
+    check_report(3u, 0x06u, CANTP_E_RX_COM);
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+    check_event(IdsMConf_IdsMEvent_Cr);
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
+    offer_sf(fd);
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.Indications);
+    TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
+    TEST_ASSERT_EQUAL_UINT32(4u, host_det_count());
+}
+
+static void test_classic_arrivals(void)
+{
+    check_arrivals(FALSE);
+}
+
+static void test_fd_arrivals(void)
+{
+    check_arrivals(TRUE);
 }
 
 /* SEV-15/17. Classical errors cannot refresh the Mixed 29 deadline.
  * One tick remains when both frames arrive. */
 static void test_shared_rx_events(void)
 {
-    configure_shared_rx(TRUE);
+    configure_shared_rx(FALSE, TRUE);
     start_fd_block();
     complete_fd_flow(0x30u);
     ticks(2u);
@@ -3380,7 +3573,7 @@ static void test_shared_rx_events(void)
  * confirmation. A padded functional SF must stay silent in between. */
 static void test_shared_fd_errors(void)
 {
-    configure_shared_rx(FALSE);
+    configure_shared_rx(TRUE, FALSE);
     first(8u);
     uint8 sf[8] = { 0x56u, 1u, 42u, 0u, 0u, 0u, 0u, 0u };
     receive(FD_ID | 0x3412u, sf, 3u);
@@ -4025,6 +4218,10 @@ static void test_fd(void)
         request.SduLength = length;
         submit(3u, &request);
         if (length == 1u) {
+            /* Com ID 3 maps to Tx N-SDU 1 with cancellation disabled.
+             * @see SWS_CanTp_00242, ECUC_CanTp_00282 */
+            TEST_ASSERT_EQUAL(E_NOT_OK, PduR_ComCancelTransmit(3u));
+            TEST_ASSERT_EQUAL_UINT32(0u, peer.Confirmations);
             /* A duplicate is rejected before the missing address can
              * trigger DET. The original FD frame retains its tuple. */
             const PduInfoType duplicate = { .SduLength = 1u };
@@ -4055,6 +4252,7 @@ static void test_fd(void)
         TEST_ASSERT_EQUAL_UINT32(length, peer.Confirmations);
         TEST_ASSERT_EQUAL_UINT16(3u, peer.RxId);
         TEST_ASSERT_EQUAL_UINT16(3u, peer.TxId);
+        TEST_ASSERT_EQUAL(E_OK, peer.TxResult);
         TEST_ASSERT_EQUAL_UINT32(length, peer.Length);
         TEST_ASSERT_EQUAL_UINT8_ARRAY(tuple, peer.Address, 5u);
         for (uint32 i = 0u; i < length; ++i) {
@@ -4460,6 +4658,10 @@ int main(int argc, char **argv)
     RUN_TEST(test_short_final_wrong_sn);
     RUN_TEST(test_shared_rx_events);
     RUN_TEST(test_shared_fd_errors);
+    RUN_TEST(test_classic_owner);
+    RUN_TEST(test_fd_owner);
+    RUN_TEST(test_classic_arrivals);
+    RUN_TEST(test_fd_arrivals);
     RUN_TEST(test_mixed_blocks);
     RUN_TEST(test_wait);
     RUN_TEST(test_wait_limit);

@@ -96,7 +96,8 @@ and segmented transfers, flow control and STmin in both directions.
 TP-33–36 pass with [Com loopback](../tests/integration/cantp/stack/test_stack.c)
 and controlled peers. Large Data Path and TP gateways remain separate.
 
-PTX-01–18 cover the optional [CanTp queue](cantp-pending-tx.md)
+TP-37 uses controlled peers to check unexpected frames and shared Rx
+channels. PTX-01–19 cover the optional [CanTp queue](cantp-pending-tx.md)
 on Classical CAN and CAN FD with controlled peers and Com loopback.
 
 SEV-01–04 cover optional [CanTp event bindings](cantp-security-events.md)

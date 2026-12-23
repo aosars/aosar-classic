@@ -25,7 +25,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Com | 360 | 58 | 45 | 310 | 24 | 0 | 23 | 0 | 3 |
 | PduR | 85 | 16 | 11 | 50 | 2 | 0 | 30 | 0 | 3 |
-| CanTp | 257 | 10 | 10 | 175 | 76 | 1 | 3 | 0 | 2 |
+| CanTp | 257 | 10 | 10 | 180 | 71 | 1 | 3 | 0 | 2 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
 | CanIf | 157 | 72 | 16 | 81 | 13 | 0 | 57 | 1 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
@@ -35,7 +35,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 90 | 0 | 0 | 54 | 28 | 0 | 6 | 2 | 0 |
-| Total | 1235 | 232 | 138 | 818 | 204 | 1 | 183 | 11 | 18 |
+| Total | 1235 | 232 | 138 | 823 | 199 | 1 | 183 | 11 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -301,13 +301,23 @@ address replacement after cancellation or N_Bs expiry, SF limits and
 short FD receptions. Both Com loopbacks count the final Tx and Rx calls
 for each 29-bit format on Classical CAN and CAN FD.
 
-[PTX-01–18](cantp-pending-tx.md#acceptance-contract) cover T01 and T03
+[TP-37](cantp.md#tp-37-channel-ownership-and-unexpected-frames) checks
+unexpected frames and shared Rx ownership (00057, 00288). Together with
+generic addressing and PTX-19 it checks duplicate IDs with the queue
+off and on (00206, 00287). Invalid replacement of a live configuration
+preserves the active Tx deadline through the DET hook. This covers only
+one class of errors under 00008, which remains partial.
+
+[PTX-01–19](cantp-pending-tx.md#acceptance-contract) cover T01 and T03
 with both values of ECUC_CanTp_00330. With queueing off, `test_retry`
 checks busy-channel rejection (00123, 00389). With it on, controlled
 peers and Com loopback check admission, address retention, dispatch
 and cancellation (00384–00388, 00254–00256).
 PTX-16 checks a shared handle in both channel orders, including CTS,
 the final N_Br poll after WAIT and N_Cs expiry (T02, T05, T06).
+PTX-19 and the PduR cancellation test cover both static CanTpTc settings
+per Tx N-SDU (00242, ECUC 00282). Evidence covers handwritten pre-compile
+tables. ECUC generation remains outside this profile.
 
 ### Limits of the evidence
 
