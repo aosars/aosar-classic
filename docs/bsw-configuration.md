@@ -574,6 +574,11 @@ Map confirmations back to the originating frame. The CanIf Tx row and its
 before subtracting the IF and NM counts. Use that slot in
 `LSduR_TpTxConfirmations` for both data and reverse FC
 ([ADR-31](cantp-addressing.md#acceptance-contract)).
+For an Rx N-SDU, `DataFrame` indexes `RxFrames` and a nonzero `FcSlot`
+selects `TxFrames[FcSlot - 1]`. Reverse the tables for a Tx N-SDU.
+The indices may differ even in loopback. Validate each frame against
+its own table and both frames against the same bus type
+([ADR-32](cantp-addressing.md#acceptance-contract)).
 The [frame checks](../config/tp_frames.h) require Rx minimum length one,
 exact fixed IDs and matching Tx capacity.
 

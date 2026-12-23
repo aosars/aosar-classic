@@ -3,7 +3,7 @@
 
 /**
  * @file test_stack.c
- * @brief TP-33 through TP-36 and TP-43 with Com on the host mailbox.
+ * @brief Com loopback, independent frame routes and FC failure recovery.
  */
 #include "stack.h"
 #include "Aosar_HostCan.h"
@@ -560,6 +560,85 @@ static void test_classic_overflow(void)
 static void test_fd_overflow(void)
 {
     check_long_overflow(TRUE);
+}
+
+/* ADR-32. The FF has been confirmed. Fail the CTS before N_Ar or
+ * deliver its negative confirmation after Rx has already timed out.
+ * Neither result can finish Tx or restart its ten-tick N_Bs.
+ * @see SWS_CanTp_00215, SWS_CanTp_00311, SWS_CanTp_00315, SWS_CanTp_00316 */
+static void lose_cts(boolean fd, boolean expired)
+{
+    const PduIdType id = fd ? FD : CLASSIC;
+    const uint32 size = fd ? 63u : 8u;
+    const uint8 data[63] = { 1u };
+    Aosar_HostCanFrameType ff;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendDynSignal(fd ? TX_FD : TX_CLASSIC, data, size));
+    trigger(id);
+    take(&ff, fd ? 0x40000322u : 0x321u, fd ? 64u : 8u);
+    TEST_ASSERT_EQUAL_HEX8(0x10u, ff.Data[0]);
+    echo(&ff);
+    /* The incoming FF index names an idle Tx frame. Neither it nor
+     * an out-of-range callback may confirm the pending CTS. */
+    CanTp_TxConfirmation(fd ? 0u : 2u, E_OK);
+#if (CANTP_DEV_ERROR_DETECT) == STD_OFF
+    CanTp_TxConfirmation(5u, E_NOT_OK);
+    CanTp_TxConfirmation(65535u, E_NOT_OK);
+#endif /* (CANTP_DEV_ERROR_DETECT) == STD_OFF */
+    tick_tp(1u);
+    TEST_ASSERT_EQUAL_UINT32(0u, app.indications);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+    if (expired) {
+        tick_tp(1u);
+        TEST_ASSERT_EQUAL_UINT32(1u, app.indications);
+        report(0u, 0x06u, CANTP_E_CANTPNAR_TIMEOUT_OCCURRED);
+        report(1u, 0x06u, CANTP_E_RX_COM);
+    }
+    TEST_ASSERT_TRUE(Aosar_HostCanBusOff(0u));
+    if (!expired) {
+        report(0u, 0x40u, CANTP_E_COM);
+    }
+    const uint32 errors = expired ? 2u : 1u;
+    TEST_ASSERT_EQUAL_UINT32(errors, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(1u, app.indications);
+    TEST_ASSERT_EQUAL_UINT16(id, app.rx_id);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, app.rx_result);
+    online();
+    tick_tp(expired ? 7u : 8u);
+    idle();
+    TEST_ASSERT_EQUAL_UINT32(errors, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(0u, app.confirmations);
+    tick_tp(1u);
+    report(errors, 0x06u, CANTP_E_CANTPNBS_TIMEOUT_OCCURRED);
+    report(errors + 1u, 0x06u, CANTP_E_TX_COM);
+    TEST_ASSERT_EQUAL_UINT32(errors + 2u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(1u, app.confirmations);
+    TEST_ASSERT_EQUAL_UINT16(id, app.tx_id);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, app.tx_result);
+    TEST_ASSERT_EQUAL_UINT32(1u, app.indications);
+    TEST_ASSERT_EQUAL_UINT32(0u, app.deliveries);
+    host_det_clear();
+    transfer(id, size, 2u, fd ? 2u : 8u);
+}
+
+static void test_classic_cts_failure(void)
+{
+    lose_cts(FALSE, FALSE);
+}
+
+static void test_fd_cts_failure(void)
+{
+    lose_cts(TRUE, FALSE);
+}
+
+static void test_classic_late_cts_failure(void)
+{
+    lose_cts(FALSE, TRUE);
+}
+
+static void test_fd_late_cts_failure(void)
+{
+    lose_cts(TRUE, TRUE);
 }
 
 /* TP-43. With FC the low word still matches Com on each bus.
@@ -1206,17 +1285,19 @@ static void test_shared(void)
     (void)memcpy(outputs, cfg.Tx.Items, sizeof(outputs));
     cfg.Rx.Items = inputs;
     cfg.Tx.Items = outputs;
-    /* Only handles 0 (dynamic) and 2 (fixed) use the shared pair. */
+    /* Both N-SDUs use the Classic route, Rx frame 2 and Tx frame 0. */
     for (uint16 i = 0u; i <= 2u; i += 2u) {
         inputs[i].Link.Format = CANTP_EXTENDED;
         inputs[i].Link.NSa.Present = TRUE;
         inputs[i].Link.NSa.Value = 0x12u + i;
         inputs[i].Link.NTa.Present = TRUE;
         inputs[i].Link.NTa.Value = 0x34u + i;
-        inputs[i].Link.DataFrame = 0u;
+        inputs[i].Link.DataFrame = 2u;
         inputs[i].Link.FcSlot = 1u;
         inputs[i].Link.Padding = TRUE;
         outputs[i].Link = inputs[i].Link;
+        outputs[i].Link.DataFrame = 0u;
+        outputs[i].Link.FcSlot = 3u;
     }
     TEST_ASSERT_TRUE(valid_cantp_routes(&cfg));
     CanTp_Init(&cfg);
@@ -1739,6 +1820,10 @@ static void run_stack(boolean specific)
     RUN_TEST(test_fd);
     RUN_TEST(test_classic_overflow);
     RUN_TEST(test_fd_overflow);
+    RUN_TEST(test_classic_cts_failure);
+    RUN_TEST(test_fd_cts_failure);
+    RUN_TEST(test_classic_late_cts_failure);
+    RUN_TEST(test_fd_late_cts_failure);
     RUN_TEST(test_sdu_length_projection);
     RUN_TEST(test_normal_fixed);
     RUN_TEST(test_generic_classic_normal);

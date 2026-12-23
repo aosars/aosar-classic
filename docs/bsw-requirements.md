@@ -376,6 +376,15 @@ path. This covers handwritten tables. Generating symbolic IDs (00258,
 00272, 00275 and 00241, 00261) and complete tool checks (SWS 00147)
 remain open.
 
+[ADR-32](cantp-addressing.md#acceptance-contract) separates Rx and Tx
+frame numbering for those four bindings. It checks FD capacity (00354),
+reverse FC selection and confirmation bounds (00215), including the
+OVFLW path (00318). On both buses a failed CTS before or after N_Ar
+expiry leaves the sender's original N_Bs deadline intact (00311, 00315,
+00316, 00362, 00363). The tests use handwritten frame lengths and
+microseconds. EcuC length derivation, conversion from seconds (ECUC
+00277, 00264) and the existing exceptions for refused FFs remain open.
+
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation
 types (00285, 00296) and table-driven channel timing (00286). The public

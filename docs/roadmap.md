@@ -131,6 +131,7 @@ ADR-28 checks sparse N-SDU IDs up to 65535 through PduR and CanTp.
 ADR-29 rejects duplicate route handles before replacing an active table.
 ADR-30 checks 16-bit frame handles and the capacity shared by IF, NM and TP.
 ADR-31 checks data and FC routing with independently numbered confirmations.
+ADR-32 checks separate Rx and Tx frame tables and recovery after CTS failure.
 
 ## Configuration automation
 
