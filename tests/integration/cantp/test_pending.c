@@ -107,6 +107,7 @@ static struct
     uint16 event_id;     /**< Last local ID, valid when events is nonzero. */
     boolean cancel_other; /**< Cancel channel one while confirming slot zero. */
     boolean cancel_rx;    /**< Cancel THIRD then Rx from SECOND's result. */
+    boolean rx_timeout;   /**< Expect one Rx failure before timeout reports. */
     uint32 polls;         /**< Zero-length Rx capacity queries since reset. */
     boolean synchronous;  /**< Confirm within LSduR before return. */
     boolean submitting; /**< Detect recursive submissions from confirmation. */
@@ -433,7 +434,10 @@ BufReq_ReturnType PduR_CanTpCopyRxData(PduIdType id, const PduInfoType *info,
 void PduR_CanTpRxIndication(PduIdType id, Std_ReturnType status)
 {
     TEST_ASSERT_EQUAL_UINT16(0u, id);
-    if (peer.cancel_rx) {
+    if (peer.rx_timeout) {
+        TEST_ASSERT_EQUAL(E_NOT_OK, status);
+        TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+    } else if (peer.cancel_rx) {
         TEST_ASSERT_EQUAL(E_NOT_OK, status);
     } else if (peer.cancel_other) {
         TEST_ASSERT_EQUAL(E_NOT_OK, status);
@@ -2436,6 +2440,24 @@ static void init_bad_period(const CanTp_ConfigType *cfg)
     CanTp_Init(&bad);
 }
 
+/* TP-44. Reach exactly 90% on just one side. The Rx budget includes
+ * N_Ar. Two delays of 650 us bring Tx to 6300 us while Rx still fits.
+ * @see ECUC_CanTp_00245, ECUC_CanTp_00263, ECUC_CanTp_00265 */
+static void init_bad_budget(boolean receive_side)
+{
+    static CanTp_ConfigType bad;
+    static CanTp_RxNSduType inputs[2];
+    bad = CanTp_Config;
+    if (receive_side) {
+        (void)memcpy(inputs, rx, sizeof(inputs));
+        inputs[0].NbrUs = 9000u;
+        bad.Rx = (CanTp_RxTableType)CANTP_TABLE(inputs);
+    } else {
+        bad.JitterUs = 650u;
+    }
+    CanTp_Init(&bad);
+}
+
 /* ADR-23/29. Change one sparse ID or callback on the other channel.
  * Keep the active request and the queued successor intact. */
 static void init_bad_sender(PduIdType id, PduIdType callback)
@@ -2463,7 +2485,55 @@ static void init_bad_endpoint(void)
 }
 
 #if (CANTP_DEV_ERROR_DETECT) == STD_OFF
-/* TP-42/ADR-29. Reject tables while waiting for the CTS confirmation and
+/* TP-44. Reject a budget one tick before the original N_Ar or N_Cr
+ * deadline. Neither rejection nor a late CTS confirmation may renew it.
+ * @see SWS_CanTp_00311, SWS_CanTp_00313, SWS_CanTp_00362, SWS_CanTp_00366 */
+static void check_rx_deadline(boolean awaiting_cts)
+{
+    const uint32 before = peer.received;
+    const uint32 writes = peer.writes;
+    const uint32 ticks = awaiting_cts ? 3u : 7u;
+    host_det_clear();
+    peer.events = 0u;
+    receive_quota_ff(5u);
+    TEST_ASSERT_EQUAL_UINT32(writes + 1u, peer.writes);
+    TEST_ASSERT_EQUAL_UINT8(0x30u, peer.data[0]);
+    if (!awaiting_cts) {
+        CanTp_TxConfirmation(0u, E_OK);
+    }
+    for (uint32 i = 1u; i < ticks; ++i) {
+        CanTp_MainFunction();
+    }
+    init_bad_budget(awaiting_cts);
+    TEST_ASSERT_EQUAL_UINT32(before, peer.received);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.events);
+    peer.rx_timeout = TRUE;
+    CanTp_MainFunction();
+    peer.rx_timeout = FALSE;
+    TEST_ASSERT_EQUAL_UINT32(before + 1u, peer.received);
+    report(0u, 0x06u,
+           awaiting_cts ? CANTP_E_CANTPNAR_TIMEOUT_OCCURRED
+                        : CANTP_E_CANTPNCR_TIMEOUT_OCCURRED);
+    report(1u, 0x06u, CANTP_E_RX_COM);
+    if (awaiting_cts) {
+        CanTp_TxConfirmation(0u, E_OK);
+    }
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(before + 1u, peer.received);
+    TEST_ASSERT_EQUAL_UINT32(writes + 1u, peer.writes);
+    TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
+#if defined(TEST_SEV_ALL)
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.events);
+    TEST_ASSERT_EQUAL_UINT16(awaiting_cts ? IdsMConf_IdsMEvent_Ar
+                                          : IdsMConf_IdsMEvent_Cr,
+                             peer.event_id);
+#else
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.events);
+#endif /* TEST_SEV_ALL */
+}
+
+/* TP-42/44, ADR-29. Reject tables while awaiting CTS confirmation and
  * again while waiting for the CF. Keep the original N_Bs and its queue.
  * @see SWS_CanTp_00008, SWS_CanTp_00164, ECUC_CanTp_00240 */
 static void check_rejected_tables(boolean fd)
@@ -2487,10 +2557,12 @@ static void check_rejected_tables(boolean fd)
     TEST_ASSERT_EQUAL_UINT8(0xF2u, peer.data[2]);
 #endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
     CanTp_MainFunction();
+    init_bad_budget(TRUE);
     init_bad_period(&CanTp_Config);
     init_bad_endpoint();
     CanTp_TxConfirmation(0u, E_OK);
     CanTp_MainFunction();
+    init_bad_budget(FALSE);
     init_bad_period(&CanTp_Config);
     init_bad_sender(SECOND, tx[4].Link.CallbackId);
     init_bad_sender(OTHER, tx[1].Link.CallbackId);
@@ -2521,6 +2593,9 @@ static void check_rejected_tables(boolean fd)
     TEST_ASSERT_EQUAL_UINT32(3u, peer.writes);
     CanTp_TxConfirmation(0u, E_OK);
     result(1u, E_OK);
+    check_bs_event();
+    check_rx_deadline(TRUE);
+    check_rx_deadline(FALSE);
 }
 
 static void test_rejected_tables(void)
@@ -2676,14 +2751,16 @@ static void development_stop(const char *mode, boolean fd)
     tx[3].Link.NTa.Present = TRUE;
     tx[3].Link.Generic = TRUE;
     hold_queue();
-    if (fd) {
-        /* ADR-29. Keep the CTS outstanding for an endpoint alias.
-         * Check sender aliases while waiting for the first CF. */
+    const boolean rx_budget = strcmp(mode, "rx_budget") == 0;
+    const boolean tx_budget = strcmp(mode, "tx_budget") == 0;
+    if (fd || rx_budget || tx_budget) {
+        /* ADR-29/TP-44. Keep CTS outstanding for an endpoint alias or
+         * invalid Rx budget. Check Tx while waiting for the first CF. */
         receive_quota_ff(5u);
         if ((peer.writes != 2u) || (peer.data[0] != 0x30u)) {
             return;
         }
-        if (strcmp(mode, "duplicate_endpoint") != 0) {
+        if ((strcmp(mode, "duplicate_endpoint") != 0) && !rx_budget) {
             CanTp_TxConfirmation(0u, E_OK);
         }
     }
@@ -2703,6 +2780,8 @@ static void development_stop(const char *mode, boolean fd)
         init_bad_endpoint();
     } else if (strcmp(mode, "period") == 0) {
         init_bad_period(&CanTp_Config);
+    } else if (rx_budget || tx_budget) {
+        init_bad_budget(rx_budget);
     } else {
         /* Unknown modes must fail without the expected diagnostic. */
     }

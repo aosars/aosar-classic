@@ -390,6 +390,15 @@ exceptions still apply (00166, 00318, 00311). Checking full Rx and Tx
 lengths in C covers part of 00147 and ECUC 00241 and 00261. Resolving
 Pdu references and converting ECUC time values (00245, 00277) remain open.
 
+[TP-44](cantp.md#tp-44-timing-budgets-and-sequence-errors) checks wide
+timing calculations, STmin and rejection before replacing active tables
+(00147, ECUC 00240, 00245, 00252, 00263–00265, 00277, 00279). Rejected
+tables preserve N_Ar and N_Cr on an accepted reception (00311, 00313).
+The exception for OVFLW without an upper grant remains. The host
+checks C tables and wire codes. ECUC input conversion remains open.
+Testing every wrong SN on both sides of wrap checks the diagnostic
+boundary without identifying the physical cause (00367–00368, P).
+
 [PTX-01–20](cantp-pending-tx.md#acceptance-contract) cover T01 and T03
 with both values of ECUC_CanTp_00330. With queueing off, `test_retry`
 checks busy-channel rejection (00123, 00389). With it on, controlled

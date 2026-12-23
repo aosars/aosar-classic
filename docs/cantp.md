@@ -519,6 +519,44 @@ report on late confirmation. The refused FF owns no upper buffer.
 Only the new reception gets a terminal indication. Check CTS, all
 reassembled bytes and silence for a further N_Cr interval.
 
+### TP-44 Timing budgets and sequence errors
+
+On Classical CAN and CAN FD the [configuration tests](../tests/unit/CanTp/test_config.c)
+accept 3,600,000,000 µs against a peer timeout of 4,000,000,001 µs.
+Reduce either peer timeout by 1 µs and reject equality at 90%. With the
+original timeout, even 1 µs of jitter per phase exceeds the budget.
+Double the jitter and round N_Br, N_Ar, N_Cs and N_As past 32 bits
+in separate cases. Each excessive budget must still fail validation.
+These are arithmetic checks.
+The [cross build](../tests/integration/cantp/cross.cmake) also rejects
+an Rx budget at 90% and an N_Cs of `UINT32_MAX` µs during channel derivation.
+
+With BS one, STmin `0xF9` (900 µs) reaches 90% of a 1000 µs N_Cr.
+Check the transition from one possible CF to two at 13/14 bytes for
+Standard and 11/12 for Mixed 11, even with a 64-byte FD data slot.
+Raising N_Cr to 1001 µs admits 14 bytes for Standard and 12 for Mixed 11.
+
+The [pending tests](../tests/integration/cantp/test_pending.c) try a
+9 ms Rx budget while CTS awaits confirmation. While waiting for a CF,
+two 650 µs jitter allowances bring Tx to 6.3 ms. Each replacement
+reaches exactly 90% on one side. With DET off, preserve the receive
+parameters, finish Rx and start the queued sender at the original 6 ms
+N_Bs deadline. With DET on, each invalid table must stop at
+`CANTP_E_INIT_FAILED` before the repeated initialization diagnostic.
+
+With DET off, repeat the rejected replacements one tick before N_Ar
+and N_Cr expire. Expect one failed indication at the original 3 ms and
+7 ms deadlines respectively, followed by the timer diagnostic and
+`CANTP_E_RX_COM`. Check the corresponding IdsM event when bound.
+A late CTS confirmation must only release the frame.
+
+The [frame tests](../tests/integration/cantp/test_frames.c) inject all
+15 wrong SNs with 15 expected one tick before N_Cr expiry, then again
+with zero expected after wrap. With 15 expected, SN 6 means a forward
+gap of seven and SN 7 a gap of eight. Verify the respective loss and
+reordering reports, one failed indication before Det and no further
+copy or timeout after the correct CF arrives late.
+
 [sws]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=22
 [com]: com-tp.md#routing-and-ownership
 [ls]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=24

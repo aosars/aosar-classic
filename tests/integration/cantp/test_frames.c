@@ -1340,10 +1340,11 @@ static void check_sequence_error(uint32 index, uint8 error)
 #endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
 }
 
-/* TP-40. Reach SN zero with eight-byte frames on both buses. Mixed 29
+/* TP-40/44. Stop after CF14 or CF15 on both buses. Mixed 29
  * carries one fewer byte per frame and needs a new CTS every second CF. */
-static void reach_wrap(boolean fd)
+static void reach_wrap(boolean fd, boolean before_wrap)
 {
+    const uint32 last = before_wrap ? 14u : 15u;
     const Can_IdType id = fd ? (FD_ID | 0x3412u) : 0x321u;
     uint8 data[8] = { 0x56u, 0x10u, 101u };
     if (fd) {
@@ -1353,7 +1354,7 @@ static void reach_wrap(boolean fd)
         first(118u);
         complete_fc(0x30u);
     }
-    for (uint8 sn = 1u; sn <= 15u; ++sn) {
+    for (uint32 sn = 1u; sn <= last; ++sn) {
         data[fd ? 1u : 0u] = (uint8)(0x20u | sn);
         receive(id, data, 8u);
         if (!fd) {
@@ -1364,7 +1365,50 @@ static void reach_wrap(boolean fd)
             /* The second CF still belongs to the current block. */
         }
     }
-    TEST_ASSERT_EQUAL_UINT32(fd ? 95u : 111u, peer.Copied);
+    const uint32 copied = fd ? (5u + (6u * last)) : (6u + (7u * last));
+    TEST_ASSERT_EQUAL_UINT32(copied, peer.Copied);
+}
+
+/* TP-44. With SN 15 due, a gap of 1 through 15 appears as SN 0
+ * through 14. Inject it one tick before N_Cr expiry. Repeat with
+ * SN zero due immediately after the wrap. The expected CF arriving
+ * after the abort cannot write data or trigger another indication.
+ * @see SWS_CanTp_00314, SWS_CanTp_00367, SWS_CanTp_00368 */
+static void check_wrap_errors(boolean fd, boolean before_wrap)
+{
+    const Can_IdType id = fd ? (FD_ID | 0x3412u) : 0x321u;
+    const uint32 offset = fd ? 1u : 0u;
+    uint8 cf[8] = { 0x56u };
+    for (uint8 gap = 1u; gap <= 15u; ++gap) {
+        host_det_clear();
+        const uint32 before = peer.Indications;
+        reach_wrap(fd, before_wrap);
+        const uint8 sn = before_wrap ? (uint8)(gap - 1u) : gap;
+        if (before_wrap) {
+            ticks(2u);
+        }
+        TEST_ASSERT_EQUAL_UINT32(before, peer.Indications);
+        TEST_ASSERT_EQUAL_size_t(0u, host_det_count());
+        const uint32 writes = peer.Writes;
+        cf[offset] = (uint8)(0x20u | sn);
+        receive(id, cf, 8u);
+        TEST_ASSERT_EQUAL_UINT32(before + 1u, peer.Indications);
+        TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
+        TEST_ASSERT_EQUAL_size_t(0u, peer.DetAtIndication);
+        check_sequence_error(
+            0u, (gap <= 7u) ? CANTP_E_DROPPED_CONSECUTIVE_FRAMES_DETECTED
+                            : CANTP_E_SWAPPED_CONSECUTIVE_FRAMES_RECEIVED);
+        check_report(1u, 0x42u, CANTP_E_COM);
+#if defined(TEST_SEV_ALL)
+        TEST_ASSERT_EQUAL(CANTP_ON, CanTp_Runtime.State);
+#endif /* TEST_SEV_ALL */
+        cf[offset] = before_wrap ? 0x2Fu : 0x20u;
+        receive(id, cf, 8u);
+        ticks(3u);
+        TEST_ASSERT_EQUAL_UINT32(writes, peer.Writes);
+        TEST_ASSERT_EQUAL_UINT32(before + 1u, peer.Indications);
+        TEST_ASSERT_EQUAL_size_t(2u, host_det_count());
+    }
 }
 
 /* TP-40. A wrong SN ends only this reception. Without another Init,
@@ -1378,30 +1422,8 @@ static void test_sequence_wrap(void)
         const Can_IdType id = fd ? (FD_ID | 0x3412u) : 0x321u;
         const uint32 offset = fd ? 1u : 0u;
         uint8 cf[8] = { 0x56u, 0u, 0u, 0u, 0u, 0u, 0u, 0xABu };
-        for (uint8 sn = 1u; sn <= 15u; ++sn) {
-            host_det_clear();
-            const uint32 before = peer.Indications;
-            reach_wrap(fd);
-            const uint32 writes = peer.Writes;
-            cf[offset] = (uint8)(0x20u | sn);
-            receive(id, cf, 8u);
-            TEST_ASSERT_EQUAL_UINT32(before + 1u, peer.Indications);
-            TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
-            TEST_ASSERT_EQUAL_size_t(0u, peer.DetAtIndication);
-            check_sequence_error(
-                0u, (sn <= 7u) ? CANTP_E_DROPPED_CONSECUTIVE_FRAMES_DETECTED
-                               : CANTP_E_SWAPPED_CONSECUTIVE_FRAMES_RECEIVED);
-            check_report(1u, 0x42u, CANTP_E_COM);
-#if defined(TEST_SEV_ALL)
-            TEST_ASSERT_EQUAL(CANTP_ON, CanTp_Runtime.State);
-#endif /* TEST_SEV_ALL */
-            cf[offset] = 0x20u;
-            receive(id, cf, 8u);
-            ticks(3u);
-            TEST_ASSERT_EQUAL_UINT32(writes, peer.Writes);
-            TEST_ASSERT_EQUAL_UINT32(before + 1u, peer.Indications);
-            TEST_ASSERT_EQUAL_size_t(2u, host_det_count());
-        }
+        check_wrap_errors(fd, TRUE);
+        check_wrap_errors(fd, FALSE);
         host_det_clear();
         const uint32 before = peer.Indications;
         start_final_block(fd);
@@ -1418,7 +1440,7 @@ static void test_sequence_wrap(void)
 #if defined(TEST_SEV_ALL)
         TEST_ASSERT_EQUAL(CANTP_ON, CanTp_Runtime.State);
 #endif /* TEST_SEV_ALL */
-        reach_wrap(fd);
+        reach_wrap(fd, FALSE);
         cf[offset] = 0x20u;
         receive(id, cf, 8u);
         TEST_ASSERT_EQUAL_UINT32(before + 2u, peer.Indications);

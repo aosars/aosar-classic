@@ -104,6 +104,11 @@ execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
 # TP-42. Both periods fit the budgets. Only the task binding disagrees.
 reject_table(".PeriodUs = 1000u" ".PeriodUs = 500u"
     "Check AOSAR_CANTP_CHANNEL_COUNT")
+# TP-44. Reject equality on Rx and an N_Cs that rounds past UINT32_MAX.
+reject_table(".NbrUs = 4000u" ".NbrUs = 9000u"
+    "Check AOSAR_CANTP_CHANNEL_COUNT")
+reject_table(".NcsUs = 3000u" ".NcsUs = 4294967295u"
+    "Check AOSAR_CANTP_CHANNEL_COUNT")
 reject_table(".Channel = 0u" ".Channel = 1u")
 reject_table(".Channel = 1u" ".Channel = 2u")
 reject_table("AOSAR_CANTP_CHANNEL_COUNT" "2u")
