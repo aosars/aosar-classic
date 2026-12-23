@@ -415,6 +415,15 @@ N_Bs starts on delivery. Neither the failure callback nor the diagnostic
 may precede expiry at six or ten ticks (00315, 00316, 00363, ECUC 00264).
 The cross build checks Tx 48 against CanIf with Rx 16 (00147, 00354).
 
+[ADR-36](cantp-addressing.md#acceptance-contract) checks a full N_Bs
+after one or two WAIT indications without CTS, including fractional
+periods (00315, 00316, 00363, ECUC 00264). Polling and WAIT continue
+until the next WAIT goes unconfirmed (00222, 00341, 00364). Both late
+results preserve the single N_Ar failure (00311, 00362, ECUC 00277).
+The cross build checks Rx 48 with Tx 16 and the one-microsecond
+boundary of the peer budget (00147, 00354, ECUC 00245, 00264).
+This still uses handwritten frame lengths and timers in microseconds.
+
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation
 types (00285, 00296) and table-driven channel timing (00286). The public

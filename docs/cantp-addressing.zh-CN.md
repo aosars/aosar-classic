@@ -221,6 +221,15 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   重新启动 N_Bs，发送端才能接受 CTS。
   在交叉构建中，分别配置 FD 接收容量为 16 字节、发送容量为 48 字节。
   CanIf 输出为 48 字节时应通过，改为 16 字节时应拒绝。
+- **ADR-36** 在 ADR-33 的每条路由上，送达一次或两次 WAIT，随后丢失下一次
+  WAIT。每次送达都比本地确认晚一拍。在没有 CTS 的情况下，从发送端最后
+  收到的 WAIT 起核对完整的 N_Bs。任务周期为 1 ms 时，6000、6001、9999、
+  10000 微秒应分别在第 6、7、10、10 拍到期。发送回调和诊断均不得提前。
+  每种情况分两次传输，在 N_Ar 超时后分别给丢失的 WAIT 补交 E_OK 和
+  E_NOT_OK，每次传输均只指示一次接收失败。
+  交叉构建还验证接收 48 字节、发送 16 字节时，CanIf 输出为 16 字节应通过，
+  改为 48 字节应拒绝。本地接收预算为 4000 微秒时，对端 N_Bs 为 4444 微秒
+  应拒绝，4445 微秒应通过。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

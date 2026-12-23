@@ -110,6 +110,13 @@ reject_table(".PeriodUs = 1000u" ".PeriodUs = 500u"
 # TP-44. Reject equality on Rx and an N_Cs that rounds past UINT32_MAX.
 reject_table(".NbrUs = 4000u" ".NbrUs = 9000u"
     "Check AOSAR_CANTP_CHANNEL_COUNT")
+# ADR-36. The 4000 us Rx budget must fit below 90% of the peer
+# timeout in microseconds, even when both peer values round to five ticks.
+reject_table(".PeerNbsUs = 10000u" ".PeerNbsUs = 4444u"
+    "Check AOSAR_CANTP_CHANNEL_COUNT")
+string(REPLACE ".PeerNbsUs = 10000u" ".PeerNbsUs = 4445u" fits "${valid}")
+file(WRITE "${table}" "${fits}")
+execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
 reject_table(".NcsUs = 3000u" ".NcsUs = 4294967295u"
     "Check AOSAR_CANTP_CHANNEL_COUNT")
 reject_table(".Channel = 0u" ".Channel = 1u")
@@ -205,18 +212,21 @@ string(REPLACE ".Length = 64u," ".Length = 12u," wrong_side "${short_rx}")
 file(WRITE "${table}" "${wrong_side}")
 expect_failure("CanIf matches Rx instead of Tx" "Invalid transport output")
 
-# ADR-35. Change both tables locally. Only the Tx length matches CanIf.
-block()
-    change_rows(valid FrameType rx_frames "FD_ID, 64u" "FD_ID, 16u")
-    change_rows(pair FrameType tx_frames "FD_ID, 64u" "FD_ID, 48u")
-    string(REPLACE ".Length = 64u," ".Length = 48u," matched "${pair}")
+# ADR-35/36. Change both tables locally. CanIf must match Tx, even
+# when the Rx capacity is larger.
+function(check_fd_pair rx_bytes tx_bytes)
+    change_rows(valid FrameType rx_frames "FD_ID, 64u" "FD_ID, ${rx_bytes}u")
+    change_rows(pair FrameType tx_frames "FD_ID, 64u" "FD_ID, ${tx_bytes}u")
+    string(REPLACE ".Length = 64u," ".Length = ${tx_bytes}u," matched "${pair}")
     file(WRITE "${table}" "${matched}")
     execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
-    string(REPLACE ".Length = 64u," ".Length = 16u," wrong_side "${pair}")
-    file(WRITE "${table}" "${wrong_side}")
-    expect_failure("CanIf matches 16-byte Rx instead of 48-byte Tx"
+    string(REPLACE ".Length = 64u," ".Length = ${rx_bytes}u," wrong "${pair}")
+    file(WRITE "${table}" "${wrong}")
+    expect_failure("CanIf matches Rx ${rx_bytes} instead of Tx ${tx_bytes}"
         "Invalid transport output")
-endblock()
+endfunction()
+check_fd_pair(16 48)
+check_fd_pair(48 16)
 
 # ADR-33. A shorter legal TX_DL must agree with CanIf. Keep the Rx
 # ceiling at 64 throughout both builds of the same ECU.

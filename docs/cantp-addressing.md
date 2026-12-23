@@ -303,6 +303,17 @@ at the PduR/Com boundary for ADR-20.
   must renew N_Bs for CTS to be accepted.
   In the cross build, configure separate FD tables for Rx 16 and Tx 48.
   Accept a 48-byte CanIf output and reject a 16-byte output.
+- **ADR-36** For each ADR-33 route, deliver one or two WAITs and lose
+  the next one. Deliver each WAIT one tick after local confirmation.
+  With no CTS, measure the entire N_Bs from the last WAIT received.
+  At a 1 ms period, expect expiry on ticks 6, 7, 10 and 10 for 6000,
+  6001, 9999 and 10000 microseconds respectively. Check that neither
+  the Tx callback nor the diagnostic arrives early. For each case,
+  confirm the lost WAIT after N_Ar expiry with E_OK and E_NOT_OK in
+  separate transfers. Expect just one Rx failure per transfer.
+  In the cross build, also accept Rx 48 and Tx 16 with a 16-byte CanIf
+  output and reject a 48-byte output. With a 4000 us local Rx budget,
+  reject a peer N_Bs of 4444 us and accept 4445 us.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

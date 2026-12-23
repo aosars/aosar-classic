@@ -628,6 +628,10 @@ Keep [timing arithmetic](cantp.md#tp-44-timing-budgets-and-sequence-errors)
 wide enough for tick rounding, twice `JitterUs` and the products in the
 90% comparison. Compare the rounded budget with the peer timeout in
 microseconds. Rounding the peer timeout up can hide a budget overrun.
+For example, at a 1 ms period with no jitter, N_Br and N_Ar of 2 ms
+each require a peer N_Bs of at least 4445 microseconds. Both 4444 and
+4445 microseconds expire on tick five, but only the latter leaves the
+required margin ([ADR-36](cantp-addressing.md#acceptance-contract)).
 
 For [CanTp](cantp.md), the ECU check must validate each Com–PduR–CanTp
 SDU separately from each CanTp–LSduR–CanIf frame. Check both directions,
