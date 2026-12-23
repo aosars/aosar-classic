@@ -35,7 +35,7 @@ static void test_classic_only(void)
     };
     static const CanTp_RxNSduType rx[1] = { { .Link = { .Length = 7u },
                                               .Bs = 3u } };
-    static const CanTp_ConfigType classic = { .PeriodUs = 1000u,
+    static const CanTp_ConfigType classic = { .PeriodUs = 500u,
                                               .ChannelCount = 1u,
                                               .RxFrames = CANTP_TABLE(standard),
                                               .Rx = CANTP_TABLE(rx) };
@@ -44,8 +44,15 @@ static void test_classic_only(void)
     CanTp_Init(&classic);
     TEST_ASSERT_EQUAL(E_OK, CanTp_ChangeParameter(0u, TP_BS, 5u));
 
-    /* Reject the unsupported capability even before an FD row is added. */
+    /* TP-42. A nonzero period can still disagree with the task.
+     * @see ECUC_CanTp_00240, SWS_CanTp_00147 */
     CanTp_ConfigType candidate = classic;
+    candidate.PeriodUs = 1000u;
+    TEST_ASSERT_FALSE(Aosar_CheckCanTp(&candidate, row, 1u, NULL_PTR, 0u));
+    TEST_ASSERT_EQUAL_UINT16(0u, CanTp_DeriveChannelCount(&candidate));
+
+    /* Reject the unsupported capability even before an FD row is added. */
+    candidate = classic;
     candidate.FlexibleDataRate = TRUE;
     TEST_ASSERT_FALSE(Aosar_CheckCanTp(&candidate, row, 1u, NULL_PTR, 0u));
     candidate.RxFrames.Items = fd;

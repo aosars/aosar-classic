@@ -25,7 +25,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Com | 360 | 58 | 45 | 310 | 24 | 0 | 23 | 0 | 3 |
 | PduR | 85 | 16 | 11 | 50 | 2 | 0 | 30 | 0 | 3 |
-| CanTp | 257 | 10 | 10 | 210 | 41 | 1 | 3 | 0 | 2 |
+| CanTp | 257 | 10 | 10 | 211 | 40 | 1 | 3 | 0 | 2 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
 | CanIf | 157 | 72 | 16 | 81 | 13 | 0 | 57 | 1 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
@@ -35,7 +35,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 90 | 0 | 0 | 54 | 28 | 0 | 6 | 2 | 0 |
-| Total | 1235 | 232 | 138 | 853 | 169 | 1 | 183 | 11 | 18 |
+| Total | 1235 | 232 | 138 | 854 | 168 | 1 | 183 | 11 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -357,6 +357,13 @@ the public configuration type (00340), private channel and implementation
 types (00285, 00296) and table-driven channel timing (00286). The public
 caller can pass the configuration without seeing its fields. Tests use
 microseconds for N_Bs. ECUC seconds conversion remains open (ECUC 00264).
+
+[TP-42](cantp.md#tp-42-task-period-and-deadline-rounding) covers the
+serial task with a simulated timer and checks all six deadlines and STmin
+on both buses (00164, 00300). A declared task period constrains table
+selection in the native checker, cross build and initialization. Keep
+ECUC 00240 and the timing parameters partial until seconds conversion
+is supported. Target scheduling and jitter remain unmeasured.
 
 [PTX-01–20](cantp-pending-tx.md#acceptance-contract) cover T01 and T03
 with both values of ECUC_CanTp_00330. With queueing off, `test_retry`

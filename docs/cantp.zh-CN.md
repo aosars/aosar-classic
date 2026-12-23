@@ -345,6 +345,25 @@ TP-39 和 PTX-17/20 由串行测试替身按不同 ID 注入有界重入。量�
 核对超时顺序反转、每个发送方只收到一次失败确认及到期时的两条 Det 报告。
 调用方无需传入通道编号或超时参数（00286）。
 
+### TP-42 任务周期与超时取整
+
+TP-41 对端用 250 µs 步长模拟自由运行计时器，仅在每个 1 ms 任务周期边界调用
+`CanTp_MainFunction`，并在两次调用之间检查两个通道（00164、00300）。
+关闭 DET 时，在 2 ms 处尝试换入 500 µs 的表，两个截止时刻均保持不变。
+另一个用例检查排队的后继请求。开启 DET 时，周期不匹配优先于重复初始化检查，
+报告 `CANTP_E_INIT_FAILED`。
+
+周期为 700 µs 时，[帧测试](../tests/integration/cantp/test_frames.c)覆盖经典 CAN
+和 Mixed 29 CAN FD。2 ms 的 N_Br 和 N_Ar 各占 3 拍，包括发送 WAIT 后未收到确认。
+让 N_Ar 或占 5 拍的 N_Cr 与占 6 拍的 N_Bs 同时到期，检查收发两侧的失败通知。
+STmin 为 2 ms 时，第 3 拍才允许复制下一个 CF。首次返回 BUSY 后，若第 4 拍重试成功，
+则重新开始为期 3 拍的 N_As。若仍忙，第 5 拍 N_Cs 到期，直接失败，不再复制。
+
+[预算测试](../tests/unit/CanTp/test_config.c)将 1401 和 2799 µs 分别向上取整，
+合计 7 拍。每段再计 700 µs 抖动，总时长为 6300 µs。收发两侧均拒绝恰好达到对端
+7000 µs 时限 90% 的配置，对端时限增至 7001 µs 时允许通过。以上为逻辑时间，
+目标任务延迟和时钟精度仍需实测。
+
 [sws]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=22
 [com]: com-tp.zh-CN.md#路由与所有权
 [ls]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=24

@@ -2282,10 +2282,21 @@ static void check_postbuild(boolean fd)
     TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
 }
 
-/* TP-41. The callers keep the same sparse IDs and start both senders
+/* A shorter period still meets the peer budgets but would slow down
+ * every deadline on the fixed 1 ms task. @see ECUC_CanTp_00240 */
+static void init_bad_period(const CanTp_ConfigType *cfg)
+{
+    static CanTp_ConfigType bad;
+    bad = *cfg;
+    bad.PeriodUs = 500u;
+    CanTp_Init(&bad);
+}
+
+/* TP-41/42. The callers keep the same sparse IDs and start both senders
  * before either expires. Change only the N_Bs values while off. The
  * earlier failure must follow the shorter timeout on either channel.
- * @see SWS_CanTp_00285, SWS_CanTp_00286, SWS_CanTp_00340, ECUC_CanTp_00264 */
+ * @see SWS_CanTp_00285, SWS_CanTp_00286, SWS_CanTp_00340, ECUC_CanTp_00264,
+ *      SWS_CanTp_00164, ECUC_CanTp_00240 */
 static void check_channel_timing(boolean fd)
 {
     static CanTp_ConfigType alternate;
@@ -2305,27 +2316,39 @@ static void check_channel_timing(boolean fd)
             host_det_clear();
             peer.events = 0u;
         }
-        CanTp_Init((i == 0u) ? &CanTp_Config : &alternate);
+        const CanTp_ConfigType *const cfg =
+            (i == 0u) ? &CanTp_Config : &alternate;
+        CanTp_Init(cfg);
         TEST_ASSERT_EQUAL(E_OK, request(FIRST, 12u, NULL_PTR));
         CanTp_TxConfirmation(0u, E_OK);
         TEST_ASSERT_EQUAL(E_OK, request(OTHER, 12u, NULL_PTR));
         CanTp_TxConfirmation(0u, E_OK);
         const uint32 early = (i == 0u) ? 0u : 4u;
         const uint32 late = (i == 0u) ? 4u : 0u;
-        for (uint32 tick = 1u; tick <= 6u; ++tick) {
-            CanTp_MainFunction();
-            const uint32 failures = (tick < 3u) ? 0u : ((tick < 6u) ? 1u : 2u);
+        /* A simulated free-running timer advances in 250 us steps. */
+        for (uint32 us = 250u; us <= 6000u; us += 250u) {
+            if ((us % (CANTP_MAIN_FUNCTION_PERIOD_US)) == 0u) {
+                CanTp_MainFunction();
+            }
+#if (CANTP_DEV_ERROR_DETECT) == STD_OFF
+            /* Reject a replacement without restarting either N_Bs. */
+            if (us == 2000u) {
+                init_bad_period(cfg);
+            }
+#endif /* (CANTP_DEV_ERROR_DETECT) == STD_OFF */
+            const uint32 failures =
+                (us < 3000u) ? 0u : ((us < 6000u) ? 1u : 2u);
             TEST_ASSERT_EQUAL_UINT32(2u * failures, host_det_count());
-            TEST_ASSERT_EQUAL_UINT32(i + ((tick >= 3u) ? 1u : 0u),
+            TEST_ASSERT_EQUAL_UINT32(i + ((us >= 3000u) ? 1u : 0u),
                                      peer.results[early]);
-            TEST_ASSERT_EQUAL_UINT32(i + ((tick == 6u) ? 1u : 0u),
+            TEST_ASSERT_EQUAL_UINT32(i + ((us == 6000u) ? 1u : 0u),
                                      peer.results[late]);
-            if ((tick == 3u) || (tick == 6u)) {
-                const uint32 index = (tick == 3u) ? 0u : 2u;
+            if ((us == 3000u) || (us == 6000u)) {
+                const uint32 index = (us == 3000u) ? 0u : 2u;
                 report(index, 0x06u, CANTP_E_CANTPNBS_TIMEOUT_OCCURRED);
                 report(index + 1u, 0x06u, CANTP_E_TX_COM);
                 TEST_ASSERT_EQUAL(E_NOT_OK,
-                                  peer.last[(tick == 3u) ? early : late]);
+                                  peer.last[(us == 3000u) ? early : late]);
                 check_bs_event();
                 peer.events = 0u;
             }
@@ -2389,6 +2412,7 @@ static void test_reset(void)
 #if (CANTP_DEV_ERROR_DETECT) == STD_OFF
     CanTp_Init(&oversized);
     init_bad_callback();
+    init_bad_period(&CanTp_Config);
     TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(FIRST));
     TEST_ASSERT_EQUAL_UINT8(1u, peer.data[1]);
     CanTp_TxConfirmation(0u, E_OK);
@@ -2430,6 +2454,8 @@ static void development_stop(const char *mode)
         CanTp_Init(&oversized);
     } else if (strcmp(mode, "callback") == 0) {
         init_bad_callback();
+    } else if (strcmp(mode, "period") == 0) {
+        init_bad_period(&CanTp_Config);
     } else {
         /* Unknown modes must fail without the expected diagnostic. */
     }

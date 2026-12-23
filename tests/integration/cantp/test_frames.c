@@ -2818,12 +2818,9 @@ static void check_cf_timeout(uint32 copies)
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
 }
 
-/* TP-36. STmin consumes two of three N_Cs ticks. A BUSY first fetch
- * cannot be retried on tick three, even if Com is ready by then.
- * @see SWS_CanTp_00167, SWS_CanTp_00184, SWS_CanTp_00280 */
-static void check_cf_budget(boolean fd)
+/* Confirm CF1 with a 2 ms gap before the last byte on either bus. */
+static void start_cf_gap(boolean fd)
 {
-    segmented();
     if (fd) {
         start_fd_tx();
         uint8 fc[4] = { 0x56u, 0x30u, 0u, 2u };
@@ -2835,6 +2832,15 @@ static void check_cf_budget(boolean fd)
     Aosar_HostCanFrameType frame;
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
     TEST_ASSERT_EQUAL_UINT8(0x21u, frame.Data[fd ? 1u : 0u]);
+}
+
+/* TP-36. STmin consumes two of three N_Cs ticks. A BUSY first fetch
+ * cannot be retried on tick three, even if Com is ready by then.
+ * @see SWS_CanTp_00167, SWS_CanTp_00184, SWS_CanTp_00280 */
+static void check_cf_budget(boolean fd)
+{
+    segmented();
+    start_cf_gap(fd);
     peer.Supply = BUFREQ_E_BUSY;
     ticks(1u);
     TEST_ASSERT_EQUAL_UINT32(2u, peer.Copies);
@@ -2854,6 +2860,61 @@ static void test_classic_cf_budget(void)
 static void test_fd_cf_budget(void)
 {
     check_cf_budget(TRUE);
+}
+
+/* TP-42. At 700 us per tick, STmin releases CF2 on tick three.
+ * A retry on tick four either succeeds and starts a fresh N_As or
+ * stays BUSY until N_Cs expires on tick five.
+ * @see SWS_CanTp_00164, SWS_CanTp_00300, ECUC_CanTp_00263, ECUC_CanTp_00265 */
+static void check_fractional_cf(boolean fd, boolean ready_on_retry)
+{
+    const Peer ready = { 0 };
+    peer = ready;
+    host_det_clear();
+    configure_segmented(700u, 1u, 0u);
+    start_cf_gap(fd);
+    peer.Supply = BUFREQ_E_BUSY;
+    ticks(2u);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Copies);
+    ticks(1u);
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.Copies);
+    if (ready_on_retry) {
+        peer.Supply = BUFREQ_OK;
+    }
+    ticks(1u);
+    TEST_ASSERT_EQUAL_UINT32(4u, peer.Copies);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Confirmations);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+    if (!ready_on_retry) {
+        peer.Supply = BUFREQ_OK;
+        ticks(1u);
+        check_cf_timeout(4u);
+        return;
+    }
+    ticks(2u);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Confirmations);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+    ticks(1u);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Confirmations);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
+    check_report(0u, 0x06u, CANTP_E_CANTPNAS_TIMEOUT_OCCURRED);
+    check_report(1u, 0x06u, CANTP_E_TX_COM);
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(0x22u, frame.Data[fd ? 1u : 0u]);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Confirmations);
+    TEST_ASSERT_EQUAL_UINT16(fd ? 3u : 2u, peer.TxId);
+    TEST_ASSERT_EQUAL_UINT32(4u, peer.Copies);
+    TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
+}
+
+static void test_fractional_cf(void)
+{
+    for (uint32 bus = 0u; bus < 2u; ++bus) {
+        check_fractional_cf(bus != 0u, FALSE);
+        check_fractional_cf(bus != 0u, TRUE);
+    }
 }
 
 /* WAIT ages the gap but not the next N_Cs. After CTS the remaining
@@ -3782,11 +3843,12 @@ static void test_fd_reorder(void)
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
 }
 
-/* SEV-07. Withhold confirmation through both N_Ar ticks. An OVFLW
- * has only a frame owner, so it cannot produce an upper failure. */
-static void test_fc_deadlines(void)
+/* SEV-07/TP-42. Withhold confirmation through N_Ar. An OVFLW has
+ * only a frame owner, so it cannot produce an upper failure.
+ * @see SWS_CanTp_00311, SWS_CanTp_00318, ECUC_CanTp_00245, ECUC_CanTp_00277 */
+static void check_fc_deadlines(uint32 period_us, uint32 phase_ticks)
 {
-    configure_segmented(1000u, 1u, 1u);
+    configure_segmented(period_us, 1u, 1u);
     uint32 failures = 0u;
     for (uint32 bus = 0u; bus < 2u; ++bus) {
         for (uint8 status = 0x30u; status <= 0x32u; ++status) {
@@ -3799,11 +3861,16 @@ static void test_fc_deadlines(void)
                 start_fd_block();
             }
             if (status == 0x31u) {
-                ticks(2u);
+                const uint32 queries = peer.Queries;
+                ticks(phase_ticks - 1u);
+                TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+                ticks(1u);
+                TEST_ASSERT_EQUAL_UINT32(queries + phase_ticks, peer.Queries);
+                TEST_ASSERT_EQUAL_UINT32(1u, host_det_count());
                 check_report(0u, 0x06u, CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
                 host_det_clear();
             }
-            ticks(1u);
+            ticks(phase_ticks - 1u);
             TEST_ASSERT_EQUAL_UINT32(failures, peer.Indications);
             TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
             TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
@@ -3833,6 +3900,16 @@ static void test_fc_deadlines(void)
             TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
         }
     }
+}
+
+static void test_fc_deadlines(void)
+{
+    check_fc_deadlines(1000u, 2u);
+}
+
+static void test_fractional_fc(void)
+{
+    check_fc_deadlines(700u, 3u);
 }
 
 /* The old OVFLW reaches N_Ar while the same sender's new reception
@@ -4108,21 +4185,25 @@ static void confirm_rx_cts(boolean fd_rx)
 }
 
 /* Swap buses to cover both orders and the shared-channel case.
- * Align the two-tick N_Ar or three-tick N_Cr with the four-tick N_Bs.
- * @see SWS_CanTp_00379 */
-static void check_joint_expiry(boolean fd_rx, uint8 rx_error)
+ * TP-42. Align N_Ar or N_Cr with N_Bs after rounding each deadline.
+ * @see SWS_CanTp_00379, SWS_CanTp_00164, ECUC_CanTp_00264, ECUC_CanTp_00279 */
+static void check_joint_expiry(boolean fd_rx, uint8 rx_error, uint32 period_us)
 {
     const boolean awaiting_cts = rx_error == CANTP_E_CANTPNAR_TIMEOUT_OCCURRED;
+    const uint32 bs_ticks = (period_us == 1000u) ? 4u : 6u;
+    const uint32 ar_ticks = (period_us == 1000u) ? 2u : 3u;
+    const uint32 cr_ticks = (period_us == 1000u) ? 3u : 5u;
+    const uint32 rx_ticks = awaiting_cts ? ar_ticks : cr_ticks;
     const Peer ready = { 0 };
     peer = ready;
     host_det_clear();
-    segmented();
+    configure_segmented(period_us, 1u, 0u);
     if (fd_rx) {
         start_tx(13u);
     } else {
         start_fd_tx();
     }
-    ticks(awaiting_cts ? 2u : 1u);
+    ticks(bs_ticks - rx_ticks);
     if (fd_rx) {
         start_fd_block();
     } else {
@@ -4131,7 +4212,7 @@ static void check_joint_expiry(boolean fd_rx, uint8 rx_error)
     if (!awaiting_cts) {
         confirm_rx_cts(fd_rx);
     }
-    ticks(awaiting_cts ? 1u : 2u);
+    ticks(rx_ticks - 1u);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Confirmations);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
@@ -4152,7 +4233,7 @@ static void check_joint_expiry(boolean fd_rx, uint8 rx_error)
     if (awaiting_cts) {
         confirm_rx_cts(fd_rx);
     }
-    ticks(4u);
+    ticks(bs_ticks);
     TEST_ASSERT_EQUAL_UINT32(4u, host_det_count());
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
     TEST_ASSERT_EQUAL_UINT32(2u, peer.Indications);
@@ -4161,10 +4242,13 @@ static void check_joint_expiry(boolean fd_rx, uint8 rx_error)
 
 static void test_joint_expiry(void)
 {
-    check_joint_expiry(FALSE, CANTP_E_CANTPNAR_TIMEOUT_OCCURRED);
-    check_joint_expiry(FALSE, CANTP_E_CANTPNCR_TIMEOUT_OCCURRED);
-    check_joint_expiry(TRUE, CANTP_E_CANTPNAR_TIMEOUT_OCCURRED);
-    check_joint_expiry(TRUE, CANTP_E_CANTPNCR_TIMEOUT_OCCURRED);
+    for (uint32 i = 0u; i < 2u; ++i) {
+        const uint32 period = (i == 0u) ? 1000u : 700u;
+        check_joint_expiry(FALSE, CANTP_E_CANTPNAR_TIMEOUT_OCCURRED, period);
+        check_joint_expiry(FALSE, CANTP_E_CANTPNCR_TIMEOUT_OCCURRED, period);
+        check_joint_expiry(TRUE, CANTP_E_CANTPNAR_TIMEOUT_OCCURRED, period);
+        check_joint_expiry(TRUE, CANTP_E_CANTPNCR_TIMEOUT_OCCURRED, period);
+    }
 }
 
 /* An expired Classical reception cannot be cancelled. A new SF on
@@ -4804,6 +4888,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_tx_zero_gap);
     RUN_TEST(test_classic_cf_budget);
     RUN_TEST(test_fd_cf_budget);
+    RUN_TEST(test_fractional_cf);
     RUN_TEST(test_cf_shared_budget);
     RUN_TEST(test_tx_expiry);
     RUN_TEST(test_cancel_at_nas);
@@ -4847,6 +4932,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_fd_inline_wait);
     RUN_TEST(test_fd_reorder);
     RUN_TEST(test_fc_deadlines);
+    RUN_TEST(test_fractional_fc);
     RUN_TEST(test_overflow_restart);
     RUN_TEST(test_fd_overflow_restart);
     RUN_TEST(test_rx_deadlines);

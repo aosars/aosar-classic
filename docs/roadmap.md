@@ -101,6 +101,7 @@ channels. TP-38 checks full blocks and consecutive WAIT limits.
 TP-39 checks offline parameter updates and nested reception.
 TP-40 checks sequence wrap, diagnostic values and recovery without reinitialization.
 TP-41 checks the public configuration boundary and per-channel N_Bs expiry.
+TP-42 checks task period consistency and tick rounding for six timers and STmin.
 PTX-01–20 cover the optional [CanTp queue](cantp-pending-tx.md)
 on Classical CAN and CAN FD with controlled peers and Com loopback.
 

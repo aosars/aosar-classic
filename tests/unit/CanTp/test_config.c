@@ -920,6 +920,15 @@ static void check_shared_prefixes(void)
     }
 }
 
+static void use_fd_frames(void)
+{
+    ecu.FlexibleDataRate = TRUE;
+    for (uint32 i = 0u; i < 2u; ++i) {
+        incoming[i].CanId |= AOSAR_CAN_FD_FLAG;
+        outgoing[i].CanId |= AOSAR_CAN_FD_FLAG;
+    }
+}
+
 static void test_shared_prefixes(void)
 {
     ecu.ChannelCount = 2u;
@@ -948,12 +957,37 @@ static void test_shared_prefixes(void)
     receivers[1].Link = link;
     senders[1].Link = link;
     check_shared_prefixes();
-    ecu.FlexibleDataRate = TRUE;
-    for (uint32 i = 0u; i < 2u; ++i) {
-        incoming[i].CanId |= AOSAR_CAN_FD_FLAG;
-        outgoing[i].CanId |= AOSAR_CAN_FD_FLAG;
-    }
+    use_fd_frames();
     check_shared_prefixes();
+}
+
+/* TP-42. The sum is six ticks but the two phases need three and four.
+ * Two jitter allowances of 700 us reach exactly 90% of 7000 us.
+ * @see ECUC_CanTp_00240, ECUC_CanTp_00245, ECUC_CanTp_00277,
+ *      ECUC_CanTp_00263, ECUC_CanTp_00265 */
+static void test_rounded_budgets(void)
+{
+    ecu.PeriodUs = 700u;
+    receivers[0].NarUs = 1401u;
+    receivers[0].NbrUs = 4200u;
+    senders[0].NcsUs = 1401u;
+    senders[0].NasUs = 2799u;
+    for (uint32 bus = 0u; bus < 2u; ++bus) {
+        if (bus != 0u) {
+            use_fd_frames();
+        }
+        receivers[0].PeerNbsUs = 7000u;
+        senders[0].PeerNcrUs = 7000u;
+        ecu.JitterUs = 699u;
+        TEST_ASSERT_TRUE(valid());
+        ecu.JitterUs = 700u;
+        ++senders[0].PeerNcrUs;
+        TEST_ASSERT_FALSE(valid());
+        ++receivers[0].PeerNbsUs;
+        TEST_ASSERT_TRUE(valid());
+        --senders[0].PeerNcrUs;
+        TEST_ASSERT_FALSE(valid());
+    }
 }
 
 static void test_timing(void)
@@ -1020,5 +1054,6 @@ int main(void)
     RUN_TEST(test_shared_pairs);
     RUN_TEST(test_shared_prefixes);
     RUN_TEST(test_timing);
+    RUN_TEST(test_rounded_budgets);
     return UNITY_END();
 }

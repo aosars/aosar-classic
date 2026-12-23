@@ -155,6 +155,7 @@ foreach(profile IN ITEMS pending sev_pending)
     aosar_configure_c11(${target})
     target_compile_definitions(${target} PRIVATE
         AOSAR_CANTP_TABLES CANTP_PENDING_TX_NSDU_SUPPORT=STD_ON
+        CANTP_MAIN_FUNCTION_PERIOD_US=1000u
         PDUR_TP_TX_ROUTE_COUNT=5u PDUR_TP_RX_ROUTE_COUNT=2u
         LSDUR_TP_TX_ROUTE_COUNT=2u LSDUR_TP_RX_ROUTE_COUNT=6u
     )
