@@ -92,6 +92,8 @@ reject_table("AOSAR_CANTP_CHANNEL_COUNT" "2u")
 reject_table("AOSAR_CANTP_CHANNEL_COUNT" "0u")
 reject_table("CANTP_TABLE(tx)" "{ .Items = tx, .Count = 6u }")
 reject_table(".NcsUs = 3000u" ".NcsUs = 0u")
+reject_table(".FlexibleDataRate = TRUE" ".FlexibleDataRate = FALSE")
+reject_table("FD_ID, 64u, FALSE" "FD_ID, 9u, FALSE")
 file(WRITE "${table}" "${valid}")
 execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
 

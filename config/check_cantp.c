@@ -14,16 +14,13 @@
 
 /* The frame index is the callback handle. Multiple connections may use
  * that handle, but two rows must not name the same LSduR endpoint. */
-static boolean valid_frames(const CanTp_FrameType *frames, uint32 count,
-                            const CanTp_ConfigType *cfg)
+static boolean valid_endpoints(const CanTp_FrameType *frames, uint32 count,
+                               const CanTp_ConfigType *cfg)
 {
     for (uint32 i = 0u; i < count; ++i) {
         const CanTp_FrameType *frame = &frames[i];
         const Can_IdType id = frame->CanId;
-        const boolean fd = (id & AOSAR_CAN_FD_FLAG) != 0u;
-        if (!CanTp_ValidCapacity(frame->Length) ||
-            (frame->Length > CanIf_FrameLengthLimit(id)) ||
-            (fd && !cfg->FlexibleDataRate) ||
+        if ((frame->Length > CanIf_FrameLengthLimit(id)) ||
             (frame->CanId32 &&
              (!cfg->DynId || ((id & AOSAR_CAN_EXTENDED_FLAG) == 0u)))) {
             return FALSE;
@@ -108,9 +105,7 @@ static boolean bind_sdu(const CanTp_ConfigType *cfg,
         const uint32 index = link->FcSlot - 1u;
         const CanTp_FrameType *fc =
             receive ? &cfg->TxFrames.Items[index] : &cfg->RxFrames.Items[index];
-        if (!valid_address(link, fc, data) ||
-            ((data->CanId & AOSAR_CAN_FD_FLAG) !=
-             (fc->CanId & AOSAR_CAN_FD_FLAG))) {
+        if (!valid_address(link, fc, data)) {
             return FALSE;
         }
         flow = receive ? AOSAR_TP_TX_FC : AOSAR_TP_RX_FC;
@@ -163,13 +158,15 @@ static boolean distinct_inputs(const CanTp_ConfigType *cfg,
      * Mixed FC must remain unique by handle and N_AE alone. Generic
      * pairs cover all peers, so they cannot disambiguate two rows. */
     if (cfg->RxFrames.Items[left].CanId32 && (!aFc || !prefix) && !a->Generic &&
-        !b->Generic &&
-        ((a->NSa.Value != b->NSa.Value) || (a->NTa.Value != b->NTa.Value))) {
+        !b->Generic && (CanTp_ConfiguredPair(a) != CanTp_ConfiguredPair(b))) {
         return TRUE;
+    }
+    if (!prefix) {
+        return FALSE;
     }
     const uint32 keyA = prefix_key(a, aFc);
     const uint32 keyB = prefix_key(b, bFc);
-    return prefix && (keyA < 256u) && (keyB < 256u) && (keyA != keyB);
+    return (keyA < 256u) && (keyB < 256u) && (keyA != keyB);
 }
 
 boolean Aosar_CheckCanTp(const CanTp_ConfigType *cfg, Aosar_TpBindingType *rx,
@@ -180,8 +177,8 @@ boolean Aosar_CheckCanTp(const CanTp_ConfigType *cfg, Aosar_TpBindingType *rx,
         ((txSize != 0u) && (tx == NULL_PTR)) || (cfg == NULL_PTR) ||
         (cfg->Rx.Count > rxSize) || (cfg->Tx.Count > txSize) ||
         !CanTp_ValidateChannels(cfg) ||
-        !valid_frames(cfg->RxFrames.Items, cfg->RxFrames.Count, cfg) ||
-        !valid_frames(cfg->TxFrames.Items, cfg->TxFrames.Count, cfg)) {
+        !valid_endpoints(cfg->RxFrames.Items, cfg->RxFrames.Count, cfg) ||
+        !valid_endpoints(cfg->TxFrames.Items, cfg->TxFrames.Count, cfg)) {
         return FALSE;
     }
     const Aosar_TpBindingType spare = { 0 };

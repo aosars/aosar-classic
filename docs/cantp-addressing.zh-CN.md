@@ -89,6 +89,9 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   拒绝排除任一对端的掩码、重叠匹配条件和冲突的 PCI 位置。
   Extended 和 Mixed 的 [FC][fc] 句柄和前缀须唯一确定 N-SDU。两条 Mixed 29 发送路由的
   FC 句柄和 AE 均相同时，即使地址对不同也要拒绝。
+  两种总线均将通用连接分别放在固定连接之前和之后。若数据帧或 Mixed FC 的通配前缀
+  与固定连接重叠则拒绝。Extended FC 的数据源地址不同时允许共享。
+  显式地址包括 0x00 和 0xFF。
 - **ADR-17** 配置时拒绝任一段路由的元数据项缺失、截短、类型或顺序错误。
   区分四字节地址对和 CAN_ID_32。
 - **ADR-18** 分别将通用 Normal Fixed 和 Mixed 29 请求入队。受理后只覆写调用方的元数据，
@@ -101,6 +104,10 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   处理。分别检查 IDE 和 FDF。
 - **ADR-20** 两种 29 位格式在两种总线上经 Com、PduR、CanTp、LSduR、CanIf 回环。
   核对线上 ID、反向 FC、载荷、地址交付和每次受理后唯一的结束结果。
+- **ADR-21** 双向检查[帧容量](bsw-configuration.zh-CN.md#cantp)，包括备用槽。
+  拒绝关闭 FD 支持时的 8 字节 FD 帧、非法容量和 FDF 不一致的配置。
+  允许 64 字节 FD 数据帧配 8 字节 FD 流控帧。替换配置无效时，
+  开启 DET 应报告 `CANTP_E_INIT_FAILED`，关闭 DET 应保留原配置和活动传输的期限。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

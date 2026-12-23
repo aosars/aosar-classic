@@ -267,9 +267,31 @@ static inline boolean CanTp_ValidOctet(const CanTp_AddressType *address)
 }
 
 /**
+ * @brief Check each frame once, including spare callback handles.
+ * @param[in] table Non-null frame table with validated extent.
+ * @param[in] allowFd Permit FDF even for an eight-byte capacity.
+ * @retval TRUE All capacities match the configured bus formats.
+ * @retval FALSE Unsupported capacity or disabled CAN FD.
+ * @see ECUC_CanTp_00305, SWS_CanTp_00147, SWS_CanTp_00351
+ */
+static inline boolean CanTp_ValidFrames(const CanTp_FrameTableType *table,
+                                        boolean allowFd)
+{
+    for (uint32 i = 0u; i < table->Count; ++i) {
+        const CanTp_FrameType *frame = &table->Items[i];
+        const boolean fd = (frame->CanId & AOSAR_CAN_FD_FLAG) != 0u;
+        if (!CanTp_ValidCapacity(frame->Length) ||
+            (fd ? !allowFd : (frame->Length != 8u))) {
+            return FALSE;
+        }
+    }
+    return TRUE;
+}
+
+/**
  * @brief Check frame slots, single-frame limits and address sources.
  * @param[in] link Non-null binding borrowed for this check.
- * @param[in] cfg Non-null ECU tables borrowed for this check.
+ * @param[in] cfg Non-null ECU tables with validated frame capacities.
  * @param[in] receive TRUE for an Rx N-SDU, FALSE for Tx.
  * @retval TRUE Frame slots and configured address sources agree.
  * @retval FALSE Invalid binding, metadata format or address container.
@@ -299,16 +321,17 @@ static inline boolean CanTp_ValidBinding(const CanTp_ConnectionType *link,
          * Functional Rx and local Tx can use the full SF capacity. */
         const uint32 bytes =
             (receive && !link->Functional) ? 8u : frame->Length;
-        const boolean fd = (frame->CanId & AOSAR_CAN_FD_FLAG) != 0u;
-        if (!CanTp_ValidCapacity(frame->Length) ||
-            (fd && !cfg->FlexibleDataRate) || (!fd && (frame->Length > 8u)) ||
-            (link->Length >
-             CanTp_SfLimit(bytes, CanTp_HasPrefix(link->Format)))) {
+        const boolean prefix = CanTp_HasPrefix(link->Format);
+        if (link->Length > CanTp_SfLimit(bytes, prefix)) {
             return FALSE;
         }
-    } else if (link->Functional ||
-               (dynamic != fc->Items[link->FcSlot - 1u].CanId32)) {
-        return FALSE;
+    } else {
+        const CanTp_FrameType *flow = &fc->Items[link->FcSlot - 1u];
+        if (link->Functional || (dynamic != flow->CanId32) ||
+            ((frame->CanId & AOSAR_CAN_FD_FLAG) !=
+             (flow->CanId & AOSAR_CAN_FD_FLAG))) {
+            return FALSE;
+        }
     }
     /* Only the 29-bit formats translate between a frame ID and two
      * 16-bit N-SDU items. A generic row may omit the remote container. */
@@ -381,7 +404,9 @@ static inline uint16 CanTp_DeriveChannelCount(const CanTp_ConfigType *cfg)
         ((cfg->Rx.Count == 0u) != (cfg->Rx.Items == NULL_PTR)) ||
         ((cfg->Tx.Count == 0u) != (cfg->Tx.Items == NULL_PTR)) ||
         ((cfg->RxFrames.Count == 0u) != (cfg->RxFrames.Items == NULL_PTR)) ||
-        ((cfg->TxFrames.Count == 0u) != (cfg->TxFrames.Items == NULL_PTR))) {
+        ((cfg->TxFrames.Count == 0u) != (cfg->TxFrames.Items == NULL_PTR)) ||
+        !CanTp_ValidFrames(&cfg->RxFrames, cfg->FlexibleDataRate) ||
+        !CanTp_ValidFrames(&cfg->TxFrames, cfg->FlexibleDataRate)) {
         return 0u;
     }
 

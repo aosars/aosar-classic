@@ -118,6 +118,10 @@ at the PduR/Com boundary for ADR-20.
   PCI positions. For Extended and Mixed, the [FC][fc] handle and prefix
   must identify one N-SDU. Reject two Mixed 29 Tx rows sharing both FC
   handle and AE, even with different address pairs.
+  On both buses, place a generic row before and after a specific row.
+  Reject a wildcard data prefix or Mixed FC prefix that overlaps the
+  specific row. Allow Extended FC when the configured data sources differ.
+  Include 0x00 and 0xFF as explicit addresses.
 - **ADR-17** At configuration time reject missing, short or reordered items on
   either route. Check types even for equal widths (pair vs CAN_ID_32).
 - **ADR-18** Queue generic Normal Fixed and Mixed 29 in separate runs.
@@ -137,6 +141,11 @@ at the PduR/Com boundary for ADR-20.
 - **ADR-20** Loop both 29-bit formats through Com, PduR, CanTp, LSduR
   and CanIf on both buses. Check wire IDs, reverse FC, payload, address
   delivery and one terminal result per accepted transfer.
+- **ADR-21** Check [frame capacities](bsw-configuration.md#cantp) in both
+  directions, including spare slots. Reject disabled FD at 8 bytes, illegal
+  capacities and mismatched FDF. Accept 64-byte FD data with an 8-byte FD
+  FC slot. On invalid replacement, expect `CANTP_E_INIT_FAILED` with DET
+  on. With DET off, preserve the active configuration and deadline.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

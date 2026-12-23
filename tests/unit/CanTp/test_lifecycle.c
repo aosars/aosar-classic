@@ -217,6 +217,18 @@ static void test_parameters(void)
 }
 #endif /* (CANTP_READ_PARAMETER_API) == STD_ON */
 
+/* ADR-21. Replace only the reverse frame. Both capacities are legal,
+ * but the Classical CAN receiver cannot reply over CAN FD. */
+static void init_mismatched_fc(void)
+{
+    static const CanTp_FrameType flow[1] = { { 5u, AOSAR_CAN_FD_FLAG | 0x123u,
+                                               8u, FALSE } };
+    static CanTp_ConfigType bad;
+    bad = mixed;
+    bad.TxFrames = (CanTp_FrameTableType)CANTP_TABLE(flow);
+    CanTp_Init(&bad);
+}
+
 #if (CANTP_DEV_ERROR_DETECT) == STD_OFF
 static void test_rejection(void)
 {
@@ -247,6 +259,10 @@ static void test_rejection(void)
     CanTp_ChannelType *first = &CanTp_Runtime.Channels[0];
     first->Tx.Active = TRUE;
     first->Tx.RemainingUs = 1001u;
+    init_mismatched_fc();
+    TEST_ASSERT_EQUAL_PTR(&mixed, CanTp_Runtime.Config);
+    TEST_ASSERT_TRUE(first->Tx.Active);
+    TEST_ASSERT_EQUAL_UINT32(1001u, first->Tx.RemainingUs);
     /* Local ID zero exists in the borrowed layout but has no linked
      * route. Even a confirmation must leave the seeded deadline intact. */
     cantp_check_rejection(0u, 0u);
@@ -394,6 +410,8 @@ static int trigger_error(const char *mode)
 #endif /* (CANTP_READ_PARAMETER_API) == STD_ON */
     } else if (strcmp(mode, "specific") == 0) {
         CanTp_Init(&staged);
+    } else if (strcmp(mode, "fc_bus") == 0) {
+        init_mismatched_fc();
     } else if (strcmp(mode, "null") == 0) {
         CanTp_Init(NULL_PTR);
     } else if (strcmp(mode, "off") == 0) {
