@@ -135,6 +135,7 @@ ADR-32 checks separate Rx and Tx frame tables and recovery after CTS failure.
 ADR-33 checks block grants and WAIT across all supported frame capacities.
 ADR-34 checks consecutive WAITs, late confirmation and unequal Rx/Tx lengths.
 ADR-35 checks N_Bs renewal on WAIT delivery and two shorter FD capacities.
+ADR-36 checks the full N_Bs after each WAIT, tick rounding and peer budgets.
 
 ## Configuration automation
 
