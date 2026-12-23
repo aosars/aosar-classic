@@ -29,7 +29,7 @@
 /* CanTp.h rejects non-Boolean preprocessing values. Both the C11 module
  * and the native checker must see the same selection in C. Strict C99
  * callers can still inspect the layout without compiling C11 assertions.
- * @see ECUC_CanTp_00299, ECUC_CanTp_00300 */
+ * @see ECUC_CanTp_00299, ECUC_CanTp_00300, ECUC_CanTp_00305 */
 #if defined(__STDC_VERSION__) && (__STDC_VERSION__ >= 201112L)
 _Static_assert(((CANTP_CHANNEL_CAPACITY) > 0) &&
                    ((CANTP_CHANNEL_CAPACITY) <= 65535u),
@@ -50,6 +50,14 @@ _Static_assert((CANTP_READ_PARAMETER_API) == STD_ON,
 _Static_assert((CANTP_READ_PARAMETER_API) == STD_OFF,
                "Invalid CANTP_READ_PARAMETER_API");
 #endif /* (CANTP_READ_PARAMETER_API) == STD_ON */
+
+#if (CANTP_FLEXIBLE_DATA_RATE_SUPPORT) == STD_ON
+_Static_assert((CANTP_FLEXIBLE_DATA_RATE_SUPPORT) == STD_ON,
+               "Invalid CANTP_FLEXIBLE_DATA_RATE_SUPPORT");
+#else
+_Static_assert((CANTP_FLEXIBLE_DATA_RATE_SUPPORT) == STD_OFF,
+               "Invalid CANTP_FLEXIBLE_DATA_RATE_SUPPORT");
+#endif /* (CANTP_FLEXIBLE_DATA_RATE_SUPPORT) == STD_ON */
 #endif /* C11 or later */
 
 /**
@@ -496,6 +504,13 @@ static inline boolean CanTp_WithinBudget(const CanTp_ConfigType *cfg,
  */
 static inline uint16 CanTp_DeriveChannelCount(const CanTp_ConfigType *cfg)
 {
+#if (CANTP_FLEXIBLE_DATA_RATE_SUPPORT) == STD_OFF
+    /* A replacement table cannot enable a disabled ECU capability.
+     * @see ECUC_CanTp_00305 */
+    if ((cfg != NULL_PTR) && cfg->FlexibleDataRate) {
+        return 0u;
+    }
+#endif /* (CANTP_FLEXIBLE_DATA_RATE_SUPPORT) == STD_OFF */
     if ((cfg == NULL_PTR) || (cfg->PeriodUs == 0u) ||
         (cfg->GenericConnections && !cfg->DynId) || (cfg->Rx.Count > 65536u) ||
         (cfg->Tx.Count > 65536u) || (cfg->RxFrames.Count > 65536u) ||

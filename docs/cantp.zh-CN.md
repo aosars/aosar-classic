@@ -318,6 +318,18 @@ FC 和末 CF 的填充区（00059、ECUC 00298）。FD 帧实际使用十字节�
 TP-39 和 PTX-17/20 由串行测试替身按不同 ID 注入有界重入。量产配置不得绑定这些钩子，
 各 ECU 的回调图仍须按 MISRA C:2025 R17.2 单独核查间接递归。尚未验证 ISR 抢占。
 
+### TP-40 序号回绕与恢复
+
+[生命周期测试](../tests/unit/CanTp/test_lifecycle.c)逐项核对表 00352 的 16 个运行时错误码。
+关闭 DET 时，初始化失败后模块保持关闭，运行中拒绝换表后模块保持开启（00008）。
+
+[帧测试](../tests/integration/cantp/test_frames.c)在经典 CAN 和 Mixed 29 CAN FD 上
+依次发送 CF1 至 CF15，再遍历回绕处的全部序号。期望序号为 0 时，1～7 报缺帧
+（0xD7），8～15 报乱序（0xDA）。每次错误只结束一次接收，随后 Det 依次报告
+序号错误和 COM。迟到的 CF0 不会写入数据或再次通知完成。无需重新初始化，
+新接收在第 3 个 1 ms 周期超时，再下一次接收以 CF0 正常结束，验证模块仍处于开启状态。
+仅凭首次错误序号无法区分丢帧和延迟到达，00367 和 00368 保留为部分覆盖。
+
 [sws]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=22
 [com]: com-tp.zh-CN.md#路由与所有权
 [ls]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=24

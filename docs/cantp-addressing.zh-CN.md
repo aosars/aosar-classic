@@ -123,6 +123,10 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   与数据源相同时拒绝。运行时使用三个不同地址，忽略发给数据目标的 CTS，
   先放行 Mixed，再放行 Extended。逐字节核对各自的末帧 CF（经典 CAN 5 字节、
   FD 4 字节）及确认。
+- **ADR-25** [预编译关闭 FD](../tests/unit/CanTp/test_classic.c) 时接受经典 CAN 表。
+  无论是否含 8 字节 FD 槽，均拒绝声明启用 FD 的表。关闭 DET 时，拒绝换表后
+  保持原 BS。[交叉构建](../tests/integration/cantp/cross.cmake)只改 ECU 头文件，
+  关闭再恢复 FD，同一张混合表应先在通道推导时被拒绝，再成功构建。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

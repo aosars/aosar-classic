@@ -517,6 +517,13 @@ CAN. CAN FD allows 8, 12, 16, 20, 24, 32, 48 or 64 bytes and requires
 but can have different capacities. These limits describe the configured
 capacity. Shorter frames remain valid on the wire.
 
+Set `CANTP_FLEXIBLE_DATA_RATE_SUPPORT` in `CanTp_Cfg.h` (ECUC 00305,
+default `STD_ON`). With `STD_OFF`, every table must set `FlexibleDataRate`
+to false, even if all current slots are Classical CAN. With `STD_ON`,
+each table still opts into FD independently. Channel derivation, the
+native checker and `CanTp_Init` enforce this limit before accepting a
+table. The switch leaves the table layout and shared frame code unchanged.
+
 The native checker and `CanTp_Init` enforce the same SF limit without FC.
 Physical Rx allows seven payload bytes, six with an address prefix, even
 on CAN FD because a peer can start with an eight-byte FF. Configure a

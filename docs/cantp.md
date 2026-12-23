@@ -430,6 +430,22 @@ exercise different IDs. Keep these hooks out of production bindings.
 Review each ECU callback graph for indirect recursion under MISRA C:2025
 R17.2. ISR preemption remains untested.
 
+### TP-40 Sequence wrap and recovery
+
+[Lifecycle tests](../tests/unit/CanTp/test_lifecycle.c) compare all 16
+runtime error values with table 00352. With DET off, invalid initialization
+leaves the module off and a failed replacement keeps it on (00008).
+
+On Classical CAN and Mixed 29 CAN FD, the [frame tests](../tests/integration/cantp/test_frames.c)
+send CFs 1 through 15 and try every SN at wrap. With zero expected,
+1–7 report a gap (0xD7) and 8–15 report reordering (0xDA). Each error
+ends the reception once before Det reports the sequence error and COM.
+A late CF0 cannot write data or trigger a second completion. Without
+reinitialization, a fresh reception expires on the third 1 ms tick and
+the next completes with CF0. This checks that the module stays on.
+The first wrong SN alone cannot distinguish a missing frame from a
+delayed one. Keep 00367 and 00368 partial.
+
 [sws]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=22
 [com]: com-tp.md#routing-and-ownership
 [ls]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=24

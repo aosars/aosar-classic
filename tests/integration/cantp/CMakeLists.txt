@@ -245,7 +245,8 @@ function(check_cantp_setting target key c_value pp_value)
     endif()
 endfunction()
 
-foreach(api IN ITEMS CANTP_CHANGE_PARAMETER_API CANTP_READ_PARAMETER_API)
+foreach(api IN ITEMS CANTP_CHANGE_PARAMETER_API CANTP_READ_PARAMETER_API
+                     CANTP_FLEXIBLE_DATA_RATE_SUPPORT)
     check_cantp_setting(aosar_cantp ${api} 0 0)
     check_cantp_setting(aosar_cantp ${api} 1 1)
     check_cantp_setting(aosar_cantp ${api} 1 0)

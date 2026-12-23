@@ -1340,6 +1340,96 @@ static void check_sequence_error(uint32 index, uint8 error)
 #endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
 }
 
+/* TP-40. Reach SN zero with eight-byte frames on both buses. Mixed 29
+ * carries one fewer byte per frame and needs a new CTS every second CF. */
+static void reach_wrap(boolean fd)
+{
+    const Can_IdType id = fd ? (FD_ID | 0x3412u) : 0x321u;
+    uint8 data[8] = { 0x56u, 0x10u, 101u };
+    if (fd) {
+        receive(id, data, 8u);
+        check_fd_grant(0x30u);
+    } else {
+        first(118u);
+        complete_fc(0x30u);
+    }
+    for (uint8 sn = 1u; sn <= 15u; ++sn) {
+        data[fd ? 1u : 0u] = (uint8)(0x20u | sn);
+        receive(id, data, 8u);
+        if (!fd) {
+            complete_fc(0x30u);
+        } else if ((sn % 2u) == 0u) {
+            check_fd_grant(0x30u);
+        } else {
+            /* The second CF still belongs to the current block. */
+        }
+    }
+    TEST_ASSERT_EQUAL_UINT32(fd ? 95u : 111u, peer.Copied);
+}
+
+/* TP-40. A wrong SN ends only this reception. Without another Init,
+ * expire a fresh N_Cr and then complete a valid wrap on the same route.
+ * @see SWS_CanTp_00008, SWS_CanTp_00367, SWS_CanTp_00368 */
+static void test_sequence_wrap(void)
+{
+    segmented();
+    for (uint32 bus = 0u; bus < 2u; ++bus) {
+        const boolean fd = bus != 0u;
+        const Can_IdType id = fd ? (FD_ID | 0x3412u) : 0x321u;
+        const uint32 offset = fd ? 1u : 0u;
+        uint8 cf[8] = { 0x56u, 0u, 0u, 0u, 0u, 0u, 0u, 0xABu };
+        for (uint8 sn = 1u; sn <= 15u; ++sn) {
+            host_det_clear();
+            const uint32 before = peer.Indications;
+            reach_wrap(fd);
+            const uint32 writes = peer.Writes;
+            cf[offset] = (uint8)(0x20u | sn);
+            receive(id, cf, 8u);
+            TEST_ASSERT_EQUAL_UINT32(before + 1u, peer.Indications);
+            TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
+            TEST_ASSERT_EQUAL_size_t(0u, peer.DetAtIndication);
+            check_sequence_error(
+                0u, (sn <= 7u) ? CANTP_E_DROPPED_CONSECUTIVE_FRAMES_DETECTED
+                               : CANTP_E_SWAPPED_CONSECUTIVE_FRAMES_RECEIVED);
+            check_report(1u, 0x42u, CANTP_E_COM);
+#if defined(TEST_SEV_ALL)
+            TEST_ASSERT_EQUAL(CANTP_ON, CanTp_Runtime.State);
+#endif /* TEST_SEV_ALL */
+            cf[offset] = 0x20u;
+            receive(id, cf, 8u);
+            ticks(3u);
+            TEST_ASSERT_EQUAL_UINT32(writes, peer.Writes);
+            TEST_ASSERT_EQUAL_UINT32(before + 1u, peer.Indications);
+            TEST_ASSERT_EQUAL_size_t(2u, host_det_count());
+        }
+        host_det_clear();
+        const uint32 before = peer.Indications;
+        start_final_block(fd);
+        ticks(2u);
+        TEST_ASSERT_EQUAL_UINT32(before, peer.Indications);
+        ticks(1u);
+        TEST_ASSERT_EQUAL_UINT32(before + 1u, peer.Indications);
+        TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
+        check_report(0u, 0x06u, CANTP_E_CANTPNCR_TIMEOUT_OCCURRED);
+        check_report(1u, 0x06u, CANTP_E_RX_COM);
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+        check_event(IdsMConf_IdsMEvent_Cr);
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
+#if defined(TEST_SEV_ALL)
+        TEST_ASSERT_EQUAL(CANTP_ON, CanTp_Runtime.State);
+#endif /* TEST_SEV_ALL */
+        reach_wrap(fd);
+        cf[offset] = 0x20u;
+        receive(id, cf, 8u);
+        TEST_ASSERT_EQUAL_UINT32(before + 2u, peer.Indications);
+        TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
+        TEST_ASSERT_EQUAL_UINT32(fd ? 101u : 118u, peer.Copied);
+        TEST_ASSERT_EQUAL_UINT8(0xABu, peer.Bytes[peer.Copied - 1u]);
+        TEST_ASSERT_EQUAL_size_t(2u, host_det_count());
+        TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
+    }
+}
+
 static void test_wrong_cf(void)
 {
     segmented();
@@ -4761,6 +4851,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_fd_overflow_restart);
     RUN_TEST(test_rx_deadlines);
     RUN_TEST(test_wrong_cf);
+    RUN_TEST(test_sequence_wrap);
     RUN_TEST(test_timeout_selection);
 #if defined(TEST_SEV_ALL)
     RUN_TEST(test_event_bindings);

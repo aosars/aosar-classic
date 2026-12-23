@@ -106,6 +106,28 @@ static void check_idle(void)
     }
 }
 
+/* Compare the public values with the R26-11 table independently of the
+ * symbolic Det expectations in the frame tests. @see SWS_CanTp_00352 */
+static void test_runtime_errors(void)
+{
+    TEST_ASSERT_EQUAL_UINT(0x70u, CANTP_E_PADDING);
+    TEST_ASSERT_EQUAL_UINT(0x90u, CANTP_E_INVALID_TATYPE);
+    TEST_ASSERT_EQUAL_UINT(0xA0u, CANTP_E_OPER_NOT_SUPPORTED);
+    TEST_ASSERT_EQUAL_UINT(0xB0u, CANTP_E_COM);
+    TEST_ASSERT_EQUAL_UINT(0xC0u, CANTP_E_RX_COM);
+    TEST_ASSERT_EQUAL_UINT(0xD0u, CANTP_E_TX_COM);
+    TEST_ASSERT_EQUAL_UINT(0xD1u, CANTP_E_CANTPNAR_TIMEOUT_OCCURRED);
+    TEST_ASSERT_EQUAL_UINT(0xD2u, CANTP_E_CANTPNAS_TIMEOUT_OCCURRED);
+    TEST_ASSERT_EQUAL_UINT(0xD3u, CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
+    TEST_ASSERT_EQUAL_UINT(0xD4u, CANTP_E_CANTPNBS_TIMEOUT_OCCURRED);
+    TEST_ASSERT_EQUAL_UINT(0xD5u, CANTP_E_CANTPNCR_TIMEOUT_OCCURRED);
+    TEST_ASSERT_EQUAL_UINT(0xD6u, CANTP_E_CANTPNCS_TIMEOUT_OCCURRED);
+    TEST_ASSERT_EQUAL_UINT(0xD7u, CANTP_E_DROPPED_CONSECUTIVE_FRAMES_DETECTED);
+    TEST_ASSERT_EQUAL_UINT(0xD8u, CANTP_E_FC_OVERFLOW_RECEIVED);
+    TEST_ASSERT_EQUAL_UINT(0xD9u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
+    TEST_ASSERT_EQUAL_UINT(0xDAu, CANTP_E_SWAPPED_CONSECUTIVE_FRAMES_RECEIVED);
+}
+
 static void test_power_up(void)
 {
     Aosar_TpBindingType rx[3];
@@ -251,6 +273,11 @@ static void test_rejection(void)
 #endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
     CanTp_Init(NULL_PTR);
     TEST_ASSERT_EQUAL(CANTP_OFF, CanTp_Runtime.State);
+    CanTp_Init(&staged);
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL(CANTP_OFF, CanTp_Runtime.State);
+    TEST_ASSERT_NULL(CanTp_Runtime.Config);
+    check_idle();
     CanTp_Init(&mixed);
     TEST_ASSERT_EQUAL_PTR(&mixed, CanTp_Runtime.Config);
 #if (CANTP_CHANGE_PARAMETER_API) == STD_ON
@@ -495,6 +522,7 @@ int main(int argc, char **argv)
     Det_Start();
     UNITY_BEGIN();
     RUN_TEST(test_power_up);
+    RUN_TEST(test_runtime_errors);
     RUN_TEST(test_tick_and_reset);
 #if (CANTP_READ_PARAMETER_API) == STD_ON
     RUN_TEST(test_parameters);

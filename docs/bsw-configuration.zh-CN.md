@@ -420,6 +420,12 @@ LSduR 的收发 TP 帧计数在预处理和 C 编译阶段都必须为零。
 即使容量为 8 字节也须开启 `FlexibleDataRate`。数据帧和反向 FC 的 FDF 必须一致，
 容量可不同。线上实际帧长可以小于配置容量。
 
+在 `CanTp_Cfg.h` 中设置 `CANTP_FLEXIBLE_DATA_RATE_SUPPORT`（ECUC 00305，
+默认 `STD_ON`）。设为 `STD_OFF` 时，即使当前帧槽全部使用经典 CAN，各表也必须将
+`FlexibleDataRate` 置为假。设为 `STD_ON` 时，各表仍须单独启用 FD。
+通道推导、原生检查器与 `CanTp_Init` 均在接受配置前检查这一限制。
+开关不改变表布局，收发仍复用原有帧处理代码。
+
 无 FC 时，原生检查器与 `CanTp_Init` 执行相同的单帧上限。物理接收最多 7 字节，
 带地址前缀时最多 6 字节。CAN FD 对端也可能以 8 字节 FF 起始，因此同样受限。
 更大的物理接收上限须配置反向 FC 及其定时参数。功能寻址的 `FcSlot` 必须为零。

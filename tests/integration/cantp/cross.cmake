@@ -76,17 +76,30 @@ endforeach()
 file(WRITE "${ecu}/include/CanTp_Cfg.h" "${settings}")
 
 # An unrelated toolchain or compilation failure cannot satisfy a rejection.
-function(reject_table old new)
-    string(REPLACE "${old}" "${new}" invalid "${valid}")
-    file(WRITE "${table}" "${invalid}")
+function(expect_rejection label)
     execute_process(COMMAND ${build} RESULT_VARIABLE status
         OUTPUT_VARIABLE log ERROR_VARIABLE log)
     if(status EQUAL 0 OR
        NOT log MATCHES "Invalid CanTp configuration or TP route" OR
-       (ARGC GREATER 2 AND NOT log MATCHES "${ARGV2}"))
-        message(FATAL_ERROR "Expected rejection of ${new}.\n${log}")
+       (ARGC GREATER 1 AND NOT log MATCHES "${ARGV1}"))
+        message(FATAL_ERROR "Expected rejection of ${label}.\n${log}")
     endif()
 endfunction()
+function(reject_table old new)
+    string(REPLACE "${old}" "${new}" invalid "${valid}")
+    file(WRITE "${table}" "${invalid}")
+    expect_rejection("${new}" ${ARGN})
+endfunction()
+
+# Only the ECU header changes. Recheck the same mixed table in both builds.
+file(WRITE "${table}" "${valid}")
+execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+file(WRITE "${ecu}/include/CanTp_Cfg.h"
+    "${settings}#define CANTP_FLEXIBLE_DATA_RATE_SUPPORT STD_OFF\n")
+expect_rejection("FD disabled" "Check AOSAR_CANTP_CHANNEL_COUNT")
+file(WRITE "${ecu}/include/CanTp_Cfg.h" "${settings}")
+execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+
 reject_table(".Channel = 0u" ".Channel = 1u")
 reject_table(".Channel = 1u" ".Channel = 2u")
 reject_table("AOSAR_CANTP_CHANNEL_COUNT" "2u")
