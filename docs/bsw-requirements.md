@@ -362,8 +362,12 @@ Standard, Extended and Mixed 11 sharing one input at different PCI
 offsets in both row orders. Together with shared Tx confirmations this
 covers unambiguous N-PDU reuse on the host (00328). The native checker
 rejects overlapping address and PCI ranges, including in the cross build.
-ADR-29 also checks spare frame endpoints. ECUC ID generation and complete
-tool checks remain open (00258, 00273, 00286, 00287, SWS 00147).
+ADR-29 also checks spare frame endpoints. [ADR-30](cantp-addressing.md#acceptance-contract)
+exercises data and FC through local ID 65535 and checks both PduR callback
+directions at 65535 with controlled peers. It compiles CanIf, LSduR and
+the ECU checker at the shared handle limit. Generating symbolic IDs
+(00258, 00273, 00286, 00287), resolving Pdu references (00241, 00261)
+and complete tool checks (SWS 00147) remain open.
 
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation

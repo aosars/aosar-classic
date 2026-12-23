@@ -159,6 +159,16 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   后继排队请求只确认一次。开启 DET 时须先于重复初始化检查报告
   `CANTP_E_INIT_FAILED`。此时两种总线均保持发送活动。FD 还同时保持接收活动，
   端点重复时等待 CTS 确认，发送方 ID 或回调重复时等待 CF。
+- **ADR-30** 在[受控回环](../tests/unit/CanTp/test_limits.c)中，分别在经典 CAN
+  和 CAN FD 上交换数据帧与 FC 的本地 ID 65534、65535。两端均使用 PduR 回调
+  65535。忽略误用 LSduR 低位源句柄的指示和确认。校验时拒绝 `FcSlot` 为
+  65537 的配置。关闭 DET 时，在 CTS 等待确认期间尝试换入这份配置。核对原始
+  载荷，收发各完成一次。分别编译各本地路由数，接受 65536，拒绝 65537。
+  另行检查面向 CanIf 的两张表，各预留两个 IF 句柄时允许 65534 个 TP 槽位，
+  拒绝 65535 个。用相同的两个 IF 句柄和 65534 个 TP 槽位编译 CanIf、LSduR
+  和原生检查器。`host-three` 预留两个 NM 句柄及接收十个、发送四个 IF 句柄，
+  接收允许 65524 个 TP 槽位，发送允许 65530 个，各多一个均拒绝。
+  这些编译检查不链接或运行满容量 ECU 表。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

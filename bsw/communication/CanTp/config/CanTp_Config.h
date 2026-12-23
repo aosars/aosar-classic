@@ -22,6 +22,7 @@
 #include "Can_GeneralTypes.h"
 #include "ComStack_Types.h"
 #if defined(AOSAR_CANTP_TABLES)
+#include "LSduR_Cfg.h"
 #include "PduR_Cfg.h"
 #endif /* AOSAR_CANTP_TABLES */
 #include "Std_Types.h"
@@ -47,6 +48,30 @@ _Static_assert((uint64)(CANTP_RX_NSDU_COUNT) <= 65536u,
 _Static_assert((uint64)(CANTP_TX_NSDU_COUNT) <= 65536u,
                "Invalid CanTp Tx N-SDU count");
 #endif /* CANTP_TX_NSDU_COUNT */
+
+/* Callback and frame counts are independent of sparse N-SDU IDs.
+ * Check the C extents before reserving storage, including for a peer
+ * without the full ECU checker. An omitted direction is empty.
+ * @see SWS_CanTp_00147, ECUC_CanTp_00258, ECUC_CanTp_00273,
+ *      ECUC_CanTp_00286, ECUC_CanTp_00287 */
+#if defined(AOSAR_CANTP_TABLES)
+#if defined(PDUR_TP_RX_ROUTE_COUNT)
+_Static_assert((uint64)(PDUR_TP_RX_ROUTE_COUNT) <= 65536u,
+               "Invalid CanTp Rx callback count");
+#endif /* PDUR_TP_RX_ROUTE_COUNT */
+#if defined(PDUR_TP_TX_ROUTE_COUNT)
+_Static_assert((uint64)(PDUR_TP_TX_ROUTE_COUNT) <= 65536u,
+               "Invalid CanTp Tx callback count");
+#endif /* PDUR_TP_TX_ROUTE_COUNT */
+#if defined(LSDUR_TP_RX_ROUTE_COUNT)
+_Static_assert((uint64)(LSDUR_TP_RX_ROUTE_COUNT) <= 65536u,
+               "Invalid CanTp Rx frame count");
+#endif /* LSDUR_TP_RX_ROUTE_COUNT */
+#if defined(LSDUR_TP_TX_ROUTE_COUNT)
+_Static_assert((uint64)(LSDUR_TP_TX_ROUTE_COUNT) <= 65536u,
+               "Invalid CanTp Tx frame count");
+#endif /* LSDUR_TP_TX_ROUTE_COUNT */
+#endif /* AOSAR_CANTP_TABLES */
 
 #if defined(CANTP_MAIN_FUNCTION_PERIOD_US)
 _Static_assert(((CANTP_MAIN_FUNCTION_PERIOD_US) > 0) &&

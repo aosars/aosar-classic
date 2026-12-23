@@ -109,7 +109,8 @@ Std_ReturnType LSduR_CanTpTransmit(PduIdType TxPduId,
         LSDUR_STOP_OR_RETURN(CANTP_MODULE_ID, LSDUR_SID_TRANSMIT,
                              LSDUR_E_UNINIT, E_NOT_OK);
     }
-    if (TxPduId >= (LSDUR_TP_TX_ROUTE_COUNT)) {
+    const uint32 tpCount = LSDUR_TP_TX_ROUTE_COUNT;
+    if (TxPduId >= tpCount) {
         LSDUR_STOP_OR_RETURN(CANTP_MODULE_ID, LSDUR_SID_TRANSMIT,
                              LSDUR_E_PDU_ID_INVALID, E_NOT_OK);
     }

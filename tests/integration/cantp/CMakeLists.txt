@@ -10,7 +10,7 @@ set(cantp_sources
     "${stack}/CanTp/src/CanTp_Tx.c"
 )
 # Use identical lower layers for the controlled peer and the Com ECU.
-function(add_frame_stack target headers routes capacity)
+function(add_frame_headers headers routes capacity frames)
     aosar_add_config_headers(${headers})
     target_include_directories(${headers} INTERFACE
         ${ARGN} "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -19,9 +19,13 @@ function(add_frame_stack target headers routes capacity)
         AOSAR_CANTP_TABLES
         CANTP_RX_NSDU_COUNT=${capacity} CANTP_TX_NSDU_COUNT=${capacity}
         PDUR_TP_RX_ROUTE_COUNT=${routes} PDUR_TP_TX_ROUTE_COUNT=${routes}
-        LSDUR_TP_RX_ROUTE_COUNT=${routes} LSDUR_TP_TX_ROUTE_COUNT=${routes}
+        LSDUR_TP_RX_ROUTE_COUNT=${frames} LSDUR_TP_TX_ROUTE_COUNT=${frames}
         LSDUR_META_DATA_SUPPORT=STD_ON PDUR_META_DATA_SUPPORT=STD_ON
     )
+endfunction()
+
+function(add_frame_stack target headers routes capacity)
+    add_frame_headers(${headers} ${routes} ${capacity} ${routes} ${ARGN})
     add_library(${target} STATIC
         "${host}/host_can_tx.c" "${host}/host_can_complete.c"
     )
@@ -46,6 +50,22 @@ target_compile_definitions(frame_headers INTERFACE
 add_frame_stack(tp_stack stack_headers 5u 65536u
     "${CMAKE_CURRENT_SOURCE_DIR}/stack"
 )
+# ADR-30. Compile real comparisons with project warnings at 2 IF +
+# 65534 TP slots. No full-size ECU tables are linked or executed.
+add_frame_headers(full_headers 5u 65536u 65534u
+    "${CMAKE_CURRENT_SOURCE_DIR}/stack"
+)
+add_library(test_cantp_full_routes OBJECT
+    ../../../config/check_config.c ../../../config/check_metadata.c
+    "${stack}/CanIf/src/CanIf.c" "${stack}/CanIf/src/CanIf_Tx.c"
+    "${stack}/LSduR/src/LSduR.c" "${stack}/LSduR/src/LSduR_Tx.c"
+)
+aosar_configure_c11(test_cantp_full_routes)
+target_compile_definitions(test_cantp_full_routes PRIVATE COM_TX_PARTITION=0u)
+target_link_libraries(test_cantp_full_routes PRIVATE full_headers
+    aosar_comm_headers aosar_comm_layouts AOSAR::SchM AOSAR::Det aosar_memmap
+)
+
 aosar_add_comm(stack_com Com stack_headers)
 # Count PduR terminal calls before forwarding to the real Com instance.
 target_compile_definitions(tp_stack PRIVATE
@@ -91,11 +111,6 @@ add_frame_test(sev_all TEST_SEV_ALL)
 
 # SEV-02. Compile the real binding unit without linking. A positive
 # control distinguishes bad compiler arguments from rejected references.
-if(MSVC)
-    set(syntax /Zs /std:c11)
-else()
-    set(syntax -fsyntax-only -std=c11)
-endif()
 set(paths "$<TARGET_PROPERTY:cantp_sev_all,INCLUDE_DIRECTORIES>")
 foreach(probe IN ITEMS ALL INVALID MISMATCH DUPLICATE UNKNOWN RANGE
         KEY NUMBER CATALOG DET SHIFT OFFSET)
@@ -174,6 +189,22 @@ foreach(profile IN ITEMS pending sev_pending)
 endforeach()
 add_stop_test(cantp test_cantp_pending cantp_pending)
 
+# ADR-30. Exercise the full local handle range with controlled peers.
+add_executable(test_cantp_limits ../../unit/CanTp/test_limits.c
+    ${cantp_sources}
+)
+aosar_configure_c11(test_cantp_limits)
+target_compile_definitions(test_cantp_limits PRIVATE
+    AOSAR_CANTP_TABLES
+    PDUR_TP_RX_ROUTE_COUNT=65536u PDUR_TP_TX_ROUTE_COUNT=65536u
+    LSDUR_TP_RX_ROUTE_COUNT=65536u LSDUR_TP_TX_ROUTE_COUNT=65536u
+)
+target_link_libraries(test_cantp_limits PRIVATE
+    AOSAR::ConfigHeaders aosar_comm_headers aosar_comm_layouts
+    AOSAR::SchM aosar_memmap aosar_host_det unity
+)
+add_test(NAME cantp_limits COMMAND test_cantp_limits)
+
 # Exercise sparse read-only defaults without linking the writable instance.
 add_executable(test_cantp_read_only ../../unit/CanTp/test_lifecycle.c
     "${stack}/CanTp/src/CanTp.c" "${stack}/CanTp/src/CanTp_Main.c"
@@ -242,7 +273,7 @@ function(check_cantp_setting target key c_value pp_value)
             "-D${key}=${value}" "${source}"
         COMMAND_EXPAND_LISTS
     )
-    if(NOT c_value EQUAL pp_value)
+    if(NOT c_value EQUAL pp_value OR c_value GREATER 65536)
         set_tests_properties(${probe} PROPERTIES WILL_FAIL TRUE)
     endif()
 endfunction()
@@ -303,5 +334,10 @@ foreach(direction IN ITEMS RX TX)
         check_cantp_setting(${target} ${key} 0 -1)
         check_cantp_setting(${target} ${key} 1 0)
         check_cantp_setting(${target} ${key} 0 1)
+        # ADR-30. The peer can use all 16 bits. Check the C extent even
+        # when preprocessing selects the same nonempty direction.
+        check_cantp_setting(${target} ${key} 65536 65536)
+        check_cantp_setting(${target} ${key} 65537 65537)
+        check_cantp_setting(${target} ${key} 65537 65536)
     endforeach()
 endforeach()
