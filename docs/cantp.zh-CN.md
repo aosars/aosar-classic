@@ -371,6 +371,22 @@ STmin 为 2 ms 时，第 3 拍才允许复制下一个 CF。首次返回 BUSY �
 7000 µs 时限 90% 的配置，对端时限增至 7001 µs 时允许通过。以上为逻辑时间，
 目标任务延迟和时钟精度仍需实测。
 
+### TP-43 扩展首帧长度
+
+在经典 CAN 和 CAN FD 上，[受控对端](../tests/unit/CanTp/test_limits.c)用固定向量
+逐字节核对 FF_DL 为 `0x81234567` 和 `0xFFFFFFFF` 的 6 字节首帧头。
+对 8 和 12 字节帧，复制前须调用一次 StartOfReception，传入完整总长和最初的
+2 和 6 字节载荷。BS 为零时，首帧复制后只提供剩余长度低 16 位对应的容量。
+两次 N_Br 轮询均使用零长度和空数据指针。第一拍还差 1 字节，继续等待。
+第二拍到期时容量恰好足够，发送 CTS。核对首个 CF 后，收发各取消一次。对端按需生成字节，
+测试验证长度字段，未传完整的数 GiB 报文。
+
+[全栈测试](../tests/integration/cantp/stack/test_stack.c)检查忽略使用扩展编码的
+4095，并由 Com 拒收 `0x01000008`。1 ms 后在同一句柄开始合法接收。
+到 2 ms 时，原 OVFLW 的 N_Ar 超时。依次检查超时和接收通信错误报告，
+再检查迟到确认触发的溢出报告。被拒首帧未取得上层缓冲区，只有新接收
+获得一次终止通知。核对 CTS 和全部重组字节，再等一个 N_Cr 确认没有重复通知。
+
 [sws]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=22
 [com]: com-tp.zh-CN.md#路由与所有权
 [ls]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=24
