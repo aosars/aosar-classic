@@ -95,6 +95,10 @@ reject_table("CANTP_TABLE(tx)" "{ .Items = tx, .Count = 6u }")
 reject_table(".NcsUs = 3000u" ".NcsUs = 0u")
 reject_table(".FlexibleDataRate = TRUE" ".FlexibleDataRate = FALSE")
 reject_table("FD_ID, 64u, FALSE" "FD_ID, 9u, FALSE")
+# In range, but two Standard connections would take the same incoming
+# FC or data frame. Require the native check in the cross build too.
+reject_table(".FcSlot = 3u" ".FcSlot = 1u")
+reject_table(".DataFrame = 2u" ".DataFrame = 0u")
 # Require the derivation diagnostic before the native CanIf route check.
 reject_table(".Id = 4u" ".Id = 5u" "Check AOSAR_CANTP_CHANNEL_COUNT")
 reject_table(".CallbackId = 1u" ".CallbackId = 5u"

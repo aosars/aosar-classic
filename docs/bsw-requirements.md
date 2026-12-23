@@ -25,7 +25,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Com | 360 | 58 | 45 | 310 | 24 | 0 | 23 | 0 | 3 |
 | PduR | 85 | 16 | 11 | 50 | 2 | 0 | 30 | 0 | 3 |
-| CanTp | 257 | 10 | 10 | 197 | 54 | 1 | 3 | 0 | 2 |
+| CanTp | 257 | 10 | 10 | 202 | 49 | 1 | 3 | 0 | 2 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
 | CanIf | 157 | 72 | 16 | 81 | 13 | 0 | 57 | 1 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
@@ -35,7 +35,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 90 | 0 | 0 | 54 | 28 | 0 | 6 | 2 | 0 |
-| Total | 1235 | 232 | 138 | 840 | 182 | 1 | 183 | 11 | 18 |
+| Total | 1235 | 232 | 138 | 845 | 177 | 1 | 183 | 11 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -253,8 +253,14 @@ in C, including reverse FC. Without tables they check both parameter APIs
 and zero LSduR TP frame counts at both stages.
 [Router probes](../tests/support/cantp_service.h) check linkage, calls
 while off and invalid handles (00031, 00293). Check idle cancellation
-with either DET setting (00254, 00260). Cross-ID reentrancy remains
-unverified for 00212, 00214, 00215 and 00246.
+with either DET setting (00254, 00260).
+[TP-39](cantp.md#tp-39-offline-updates-and-nested-reception) verifies
+post-build parameter updates while off (00169) and nested Rx indications
+on different handles (00214).
+The [controlled peer](../tests/integration/cantp/test_pending.c)
+checks different-ID Transmit and CancelTransmit in PTX-20 (00212, 00246)
+and nested TxConfirmation in PTX-17 (00215). H covers synchronous calls
+on the serial host. Variant loading and interrupt concurrency remain open.
 TP-36 checks [BS and STmin changes](cantp.md#receive-parameters) (00091)
 and lookup across address changes (00338). The read-only build checks
 nonzero defaults with the change API disabled.
@@ -330,7 +336,13 @@ off and on (00206, 00287). Invalid replacement of a live configuration
 preserves the active Tx deadline through the DET hook. This covers only
 one class of errors under 00008, which remains partial.
 
-[PTX-01–19](cantp-pending-tx.md#acceptance-contract) cover T01 and T03
+[ADR-24](cantp-addressing.md#acceptance-contract) checks incoming FC
+selection across Extended and Mixed 11. Cross builds reject ambiguous
+Standard data and FC handles. Keep 00094 and 00328 partial. These checks
+do not establish peer-side selection for shared outgoing FC, and the host
+requires a common PCI offset on a shared input.
+
+[PTX-01–20](cantp-pending-tx.md#acceptance-contract) cover T01 and T03
 with both values of ECUC_CanTp_00330. With queueing off, `test_retry`
 checks busy-channel rejection (00123, 00389). With it on, controlled
 peers and Com loopback check admission, address retention, dispatch

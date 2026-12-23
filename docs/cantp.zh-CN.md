@@ -305,6 +305,19 @@ FC 和末 CF 的填充区（00059、ECUC 00298）。FD 帧实际使用十字节�
   Mixed 29 在 RX_DL 为 12、BS 为 2 时，首块需要 20 字节可用空间，
   尾块只需剩余的 1 字节。逐帧核对 WAIT 和 CTS 中的 BS、STmin（00067）。
 
+### TP-39 停机换表与嵌套接收
+
+[可控替身](../tests/integration/cantp/test_pending.c)覆盖两种总线，含 8 字节 FD 首帧。
+
+- 排空确认后关闭模块，按 A、B、A 的顺序选表（00169）。保持 ID、帧格式和容量不变。
+  每次核对 CTS 并收完整包。即使上次动态修改过 BS，BS 和 STmin 也要依次恢复为
+  表中的 0/0、3/0xF3、0/0。
+- 在帧 5 的 CTS 确认前，嵌套指示帧 4 的 FF（00214）。其 OVFLW 须等待共享槽释放。
+  核对一次溢出发送报告和原接收的一次成功通知。
+
+TP-39 和 PTX-17/20 由串行测试替身按不同 ID 注入有界重入。量产配置不得绑定这些钩子，
+各 ECU 的回调图仍须按 MISRA C:2025 R17.2 单独核查间接递归。尚未验证 ISR 抢占。
+
 [sws]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=22
 [com]: com-tp.zh-CN.md#路由与所有权
 [ls]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=24

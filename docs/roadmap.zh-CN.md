@@ -77,7 +77,8 @@ Large Data Path 和 TP 网关另行推进。
 
 TP-37 用可控替身验证异常帧和共享接收通道。
 TP-38 检查满块边界和连续 WAIT 上限。
-PTX-01～19 通过可控替身和 Com 回环验证经典 CAN 与 CAN FD 上的
+TP-39 检查停机更新参数和嵌套接收。
+PTX-01～20 通过可控替身和 Com 回环验证经典 CAN 与 CAN FD 上的
 可选 [CanTp 待发送队列](cantp-pending-tx.zh-CN.md)。
 
 SEV-01～04 覆盖 [CanTp 安全事件](cantp-security-events.zh-CN.md)的可选绑定
@@ -93,6 +94,7 @@ SEV-18～20 覆盖流控事件筛选、同拍超时和队列接管后的取消�
 共享路由、项顺序、队列隔离、帧长边界和 Com 回环（ADR-16～20）已通过主机验收。
 通道推导和初始化共用帧容量、总线类型、ID 位宽和静态地址对校验（ADR-21～22）。
 ADR-23 检查稀疏 N-SDU ID、PduR 回调和 LSduR 帧句柄。
+ADR-24 检查 Extended 和 Mixed 11 发送方共享 FC 时的选路。
 
 ## 配置自动化
 

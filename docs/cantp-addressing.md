@@ -161,6 +161,12 @@ at the PduR/Com boundary for ADR-20.
   in each direction. Reject a bad replacement without losing active or
   queued Tx. During native projection, reject a second binding for one
   N-SDU ID even on different frame handles. Rx and Tx can reuse the number.
+- **ADR-24** Two senders on different channels share data and incoming FC
+  handles on both buses. In either row order, accept a Mixed 11 N_AE
+  matching only the Extended data target and reject a match with the
+  source. At runtime use three distinct addresses. Ignore a CTS for the
+  data target, then grant Mixed and Extended in turn. Check each complete
+  final CF (five bytes on Classical CAN, four on FD) and its confirmation.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

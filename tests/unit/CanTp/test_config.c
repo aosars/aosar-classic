@@ -853,6 +853,13 @@ static void check_shared_prefixes(void)
         TEST_ASSERT_FALSE(valid());
         tx->Generic = FALSE;
         TEST_ASSERT_TRUE(valid());
+        /* Extended FC targets the data source. Mixed uses N_AE even
+         * when the other row uses a different addressing format.
+         * @see SWS_CanTp_00094, SWS_CanTp_00328 */
+        const uint16 saved = tx->NAe.Value;
+        tx->NAe.Value = senders[1u - i].Link.NSa.Value;
+        TEST_ASSERT_FALSE(valid());
+        tx->NAe.Value = saved;
         tx->Format = CANTP_EXTENDED;
     }
 }
@@ -882,6 +889,10 @@ static void test_shared_prefixes(void)
     link.NAe.Value = 255u;
     receivers[1].Link = link;
     senders[1].Link = link;
+    /* ADR-24. Each Mixed N_AE initially equals the other sender's
+     * data target, never its source. Only the source selects FC. */
+    senders[0].Link.NTa.Value = 255u;
+    senders[1].Link.NTa.Value = 0u;
     check_shared_prefixes();
     ecu.FlexibleDataRate = TRUE;
     for (uint32 i = 0u; i < 2u; ++i) {
