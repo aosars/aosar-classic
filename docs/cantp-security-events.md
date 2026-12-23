@@ -138,9 +138,11 @@ identical inputs and a passive recorder on the enabled side.
   above eight bytes alone triggers no event.
   At N_Br expiry allow a first WAIT with WFTmax 2. Expect only Det
   diagnostics. Keep all applicable Det reports in the other cases.
-- **SEV-19** Expire N_Ar or N_Cr alongside N_Bs on another channel.
-  Inject a new same-address SF from the Rx timeout hook. Expect both
-  timeout events once, no UNEXP_PDU and successful new delivery.
+- **SEV-19** Expire N_Ar or N_Cr alongside N_Bs. Inject a same-address
+  SF from the Rx timeout hook. Check delivery, no UNEXP_PDU and each
+  mapped timeout once. Check Det in channel order, Rx before Tx on a
+  shared channel. The queue-enabled `sev_wide` maps only wrong sequence
+  numbers, so both timeouts leave IdsM silent.
 - **SEV-20** Enable queueing and cancellation on B. Queue B then C
   behind A on one channel. Expire A's N_Bs. With reporting off and
   with passive recording, fail A once and complete B then C successfully.
