@@ -284,14 +284,25 @@ at the PduR/Com boundary for ADR-20.
 - **ADR-34** Use a 1 ms task period and a combined 5 ms budget for the
   same 18 cases. Allow two ticks for N_Br and three for N_Ar. Before
   the successful transfer, leave the buffer one byte short after the FF.
-  Confirm the first WAIT after two ticks and deliver it to the sender.
+  Confirm the first WAIT after two ticks. Deliver it one tick later,
+  after the first poll of the next N_Br window.
   Hold the second WAIT until N_Ar expires. Expect one failed Rx indication
-  and no more polls. Confirm late without delivering the frame. Expect
-  one failed Tx confirmation ten ticks after the first WAIT reached the
-  sender (N_Bs). Check the runtime error and service ID at each expiry.
+  and no more polls. Confirm late with E_OK without delivering the frame.
+  With N_Bs at 10 ms, expect one failed Tx confirmation ten ticks after
+  the first WAIT reached the sender. Check the runtime error and service
+  ID at each expiry.
   Reuse the route for ADR-33 without reinitializing.
   In the same cross build, accept Rx 12 with Tx and CanIf at 64 bytes.
   Reject shortening only the CanIf output to match Rx.
+- **ADR-35** Repeat ADR-34 and ADR-33 with N_Bs set to 6 ms and a late
+  E_NOT_OK for the lost WAIT. In both runs, the late result must leave
+  the Rx failure count unchanged. Check each tick until N_Bs expires.
+  Neither the timeout report nor the Tx callback may arrive early.
+  On the successful retry, CTS arrives six ticks after the first WAIT
+  and two after the second. With the shorter budget the second WAIT
+  must renew N_Bs for CTS to be accepted.
+  In the cross build, configure separate FD tables for Rx 16 and Tx 48.
+  Accept a 48-byte CanIf output and reject a 16-byte output.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

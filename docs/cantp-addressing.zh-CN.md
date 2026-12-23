@@ -207,12 +207,20 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   64 字节，将 CanIf 发送容量同步为 12 字节后应通过。
 - **ADR-34** 同样的 18 组用例采用 1 ms 任务周期，5 ms 合计预算中 N_Br 占
   两拍，N_Ar 占三拍。在成功传输前，先让 FF 后的缓冲区少一字节。首次 WAIT
-  两拍后确认并送达发送端。第二次 WAIT 保持待确认直至 N_Ar 超时。接收端
-  应只指示一次失败并停止轮询。随后补交迟到确认，帧不送达发送端。发送端
-  应在收到首次 WAIT 后第十拍因 N_Bs 超时只确认一次失败。逐次检查超时的
+  两拍后确认，再过一拍，完成下一轮 N_Br 的首次轮询后才送达发送端。
+  第二次 WAIT 保持待确认直至 N_Ar 超时。接收端应只指示一次失败并停止轮询。
+  随后补交迟到的 E_OK 确认，帧不送达发送端。N_Bs 为 10 ms 时，发送端
+  应在收到首次 WAIT 后第十拍因超时只确认一次失败。逐次检查超时的
   运行时错误和服务 ID。无需重新初始化，在同一路由继续验证 ADR-33。
   同一交叉构建中，接收容量为 12 字节、发送和 CanIf 输出均为 64 字节时
   应通过。单独缩短 CanIf 输出以匹配接收容量时应拒绝。
+- **ADR-35** 将 N_Bs 缩短到 6 ms，丢失的 WAIT 迟到确认改为 E_NOT_OK，
+  重复 ADR-34 和 ADR-33。两种迟到结果均不得改变接收失败次数。逐拍检查
+  直至 N_Bs 到期，超时报告和发送回调均不得提前。成功重试时，CTS 在首次
+  WAIT 后六拍、第二次 WAIT 后两拍送达。采用较短预算时，只有第二次 WAIT
+  重新启动 N_Bs，发送端才能接受 CTS。
+  在交叉构建中，分别配置 FD 接收容量为 16 字节、发送容量为 48 字节。
+  CanIf 输出为 48 字节时应通过，改为 16 字节时应拒绝。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77
