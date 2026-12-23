@@ -8,25 +8,15 @@
 #include "check_cantp.h"
 #include "CanTp.h"
 #include "CanTp_Config.h"
-#include "CanIf_Config.h"
-#include "Can_GeneralTypes.h"
 #include "Std_Types.h"
 
 /* The frame index is the callback handle. Multiple connections may use
  * that handle, but two rows must not name the same LSduR endpoint. */
-static boolean valid_endpoints(const CanTp_FrameType *frames, uint32 count,
-                               const CanTp_ConfigType *cfg)
+static boolean valid_endpoints(const CanTp_FrameType *frames, uint32 count)
 {
     for (uint32 i = 0u; i < count; ++i) {
-        const CanTp_FrameType *frame = &frames[i];
-        const Can_IdType id = frame->CanId;
-        if ((frame->Length > CanIf_FrameLengthLimit(id)) ||
-            (frame->CanId32 &&
-             (!cfg->DynId || ((id & AOSAR_CAN_EXTENDED_FLAG) == 0u)))) {
-            return FALSE;
-        }
         for (uint32 j = 0u; j < i; ++j) {
-            if (frames[j].LSduRId == frame->LSduRId) {
+            if (frames[j].LSduRId == frames[i].LSduRId) {
                 return FALSE;
             }
         }
@@ -35,35 +25,18 @@ static boolean valid_endpoints(const CanTp_FrameType *frames, uint32 count,
 }
 
 /* PF is a host profile constraint, independent of priority and FDF.
- * For a static ID the data frame supplies any omitted octets. When
- * checking FC, data points to that frame even if the tables alias.
- * @see ECUC_CanTp_00302, ECUC_CanTp_00303, SWS_CanTp_00335 */
-static boolean valid_address(const CanTp_ConnectionType *link,
-                             const CanTp_FrameType *frame,
-                             const CanTp_FrameType *data)
+ * @see ECUC_CanTp_00250, ECUC_CanTp_00270 */
+static boolean valid_pf(const CanTp_ConnectionType *link,
+                        const CanTp_FrameType *frame)
 {
-    const boolean extended = (frame->CanId & AOSAR_CAN_EXTENDED_FLAG) != 0u;
     const boolean mixed = link->Format == CANTP_MIXED29BIT;
     if (!mixed && (link->Format != CANTP_NORMALFIXED)) {
-        return (link->Format != CANTP_MIXED) || !extended;
+        return TRUE;
     }
     const uint32 pf = (frame->CanId >> 16u) & 0xFFu;
     const uint32 expected = mixed ? (link->Functional ? 0xCDu : 0xCEu)
                                   : (link->Functional ? 0xDBu : 0xDAu);
-    if (!extended || (pf != expected)) {
-        return FALSE;
-    }
-    if (frame->CanId32) {
-        return TRUE;
-    }
-    const uint32 source = frame->CanId & 0xFFu;
-    const uint32 target = (frame->CanId >> 8u) & 0xFFu;
-    if (data != NULL_PTR) {
-        return (source == ((data->CanId >> 8u) & 0xFFu)) &&
-               (target == (data->CanId & 0xFFu));
-    }
-    return (!link->NSa.Present || (link->NSa.Value == source)) &&
-           (!link->NTa.Present || (link->NTa.Value == target));
+    return pf == expected;
 }
 
 /* Local IDs can have holes. A nonzero projected length marks ownership. */
@@ -97,7 +70,7 @@ static boolean bind_sdu(const CanTp_ConfigType *cfg,
     const CanTp_FrameType *data = receive
                                       ? &cfg->RxFrames.Items[link->DataFrame]
                                       : &cfg->TxFrames.Items[link->DataFrame];
-    if (!valid_address(link, data, NULL_PTR)) {
+    if (!valid_pf(link, data)) {
         return FALSE;
     }
     Aosar_TpFcType flow = AOSAR_TP_NO_FC;
@@ -105,7 +78,7 @@ static boolean bind_sdu(const CanTp_ConfigType *cfg,
         const uint32 index = link->FcSlot - 1u;
         const CanTp_FrameType *fc =
             receive ? &cfg->TxFrames.Items[index] : &cfg->RxFrames.Items[index];
-        if (!valid_address(link, fc, data)) {
+        if (!valid_pf(link, fc)) {
             return FALSE;
         }
         flow = receive ? AOSAR_TP_TX_FC : AOSAR_TP_RX_FC;
@@ -177,8 +150,8 @@ boolean Aosar_CheckCanTp(const CanTp_ConfigType *cfg, Aosar_TpBindingType *rx,
         ((txSize != 0u) && (tx == NULL_PTR)) || (cfg == NULL_PTR) ||
         (cfg->Rx.Count > rxSize) || (cfg->Tx.Count > txSize) ||
         !CanTp_ValidateChannels(cfg) ||
-        !valid_endpoints(cfg->RxFrames.Items, cfg->RxFrames.Count, cfg) ||
-        !valid_endpoints(cfg->TxFrames.Items, cfg->TxFrames.Count, cfg)) {
+        !valid_endpoints(cfg->RxFrames.Items, cfg->RxFrames.Count) ||
+        !valid_endpoints(cfg->TxFrames.Items, cfg->TxFrames.Count)) {
         return FALSE;
     }
     const Aosar_TpBindingType spare = { 0 };

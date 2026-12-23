@@ -3,7 +3,7 @@
 
 /**
  * @file test_generic.c
- * @brief ADR-10..15 and ADR-19 at the CanTp N-SDU and N-PDU boundaries.
+ * @brief Generic addressing and padding at CanTp SDU and PDU boundaries.
  */
 #include "CanTp.h"
 #include "CanTp_Config.h"
@@ -193,7 +193,8 @@ void PduR_CanTpRxIndication(PduIdType id, Std_ReturnType result)
 /* ADR-10..12. Use physical PF, independent FC priority and defaults
  * distinct from the caller. Extended alone retains the configured
  * source as its reverse target. */
-static void bind_route(CanTp_FormatType format, boolean fd, uint8 frame_bytes)
+static void prepare_route(CanTp_FormatType format, boolean fd,
+                          uint8 frame_bytes)
 {
     const boolean wide =
         (format == CANTP_NORMALFIXED) || (format == CANTP_MIXED29BIT);
@@ -227,23 +228,35 @@ static void bind_route(CanTp_FormatType format, boolean fd, uint8 frame_bytes)
                                       .PeerNcrUs = 7000u };
     rx[0] = input;
     tx[0] = output;
+}
+
+/* Keep the selected table alive through tearDown. */
+static void start_route(const CanTp_ConfigType *cfg)
+{
+    const boolean wide = frames[0].CanId32;
     Aosar_TpBindingType in[1];
     Aosar_TpBindingType out[1];
-    TEST_ASSERT_TRUE(Aosar_CheckCanTp(&CanTp_Config, in, 1u, out, 1u));
+    TEST_ASSERT_TRUE(Aosar_CheckCanTp(cfg, in, 1u, out, 1u));
     peer.width = in[0].AddressBytes;
     TEST_ASSERT_EQUAL_UINT8(peer.width, out[0].AddressBytes);
     /* The same admission checks run on targets without the host
      * route checker. A consistent but wrong frame layout must fail. */
-    CanTp_ConfigType disabled = CanTp_Config;
+    CanTp_ConfigType disabled = *cfg;
     disabled.GenericConnections = FALSE;
     TEST_ASSERT_FALSE(CanTp_ValidateChannels(&disabled));
     frames[0].CanId32 = !wide;
     frames[1].CanId32 = !wide;
-    TEST_ASSERT_FALSE(CanTp_ValidateChannels(&CanTp_Config));
+    TEST_ASSERT_FALSE(CanTp_ValidateChannels(cfg));
     frames[0].CanId32 = wide;
     frames[1].CanId32 = wide;
-    CanTp_Init(&CanTp_Config);
+    CanTp_Init(cfg);
     peer.initialized = TRUE;
+}
+
+static void bind_route(CanTp_FormatType format, boolean fd, uint8 frame_bytes)
+{
+    prepare_route(format, fd, frame_bytes);
+    start_route(&CanTp_Config);
 }
 
 /* The host stores each uint16 item low byte first. Vary the tuple
@@ -512,6 +525,87 @@ static void completed(uint32 count, uint32 payload_bytes)
     TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
 }
 
+/* TP-35. Check every spare octet before changing it for the return trip.
+ * No filler may reach CopyRxData or change FC processing.
+ * @see SWS_CanTp_00059, SWS_CanTp_00116, SWS_CanTp_00351, ECUC_CanTp_00298 */
+static void echo_padded(Frame *frame, uint32 used, uint32 wire, uint8 fill)
+{
+    TEST_ASSERT_EQUAL_UINT32(wire, frame->length);
+    for (uint32 i = used; i < wire; ++i) {
+        TEST_ASSERT_EQUAL_HEX8(fill, frame->data[i]);
+        frame->data[i] = 0x5Au;
+    }
+    echo(frame);
+}
+
+/* TP-35. Run SF and FF/CTS/final CF on the same physical route.
+ * For FD, ten occupied bytes always require DLC 9 (twelve bytes).
+ * @see SWS_CanTp_00344, SWS_CanTp_00347, SWS_CanTp_00348,
+ *      ECUC_CanTp_00249, ECUC_CanTp_00269 */
+static void padding_transfer(boolean large, boolean pad, uint8 fill,
+                             uint32 prior)
+{
+    const uint32 offset = rx[0].Link.Format == CANTP_NORMALFIXED ? 0u : 1u;
+    const uint32 sf = large ? (8u - offset) : 2u;
+    const uint32 used = large ? 10u : (offset + 3u);
+    const uint32 wire = large ? 12u : (pad ? 8u : used);
+    Frame frame;
+    submit(sf, 0x34u);
+    take(&frame, large ? 0u : 2u);
+    if (large) {
+        TEST_ASSERT_EQUAL_UINT8(sf, frame.data[offset + 1u]);
+    }
+    echo_padded(&frame, used, wire, fill);
+    completed(prior + 1u, sf);
+
+    const uint32 first = (uint32)frames[0].Length - offset - 2u;
+    const uint32 total = first + (used - offset - 1u);
+    submit(total, 0x34u);
+    take(&frame, 0x10u);
+    TEST_ASSERT_EQUAL_UINT32(frames[0].Length, frame.length);
+    echo(&frame);
+    take(&frame, 0x30u);
+    TEST_ASSERT_EQUAL_UINT8(0u, frame.data[offset + 1u]);
+    TEST_ASSERT_EQUAL_UINT8(0u, frame.data[offset + 2u]);
+    echo_padded(&frame, offset + 3u, pad ? 8u : (offset + 3u), fill);
+    take(&frame, 0x21u);
+    echo_padded(&frame, used, wire, fill);
+    completed(prior + 2u, total);
+}
+
+static void check_padding(CanTp_FormatType format, boolean fd)
+{
+    static CanTp_ConfigType cfg;
+    for (uint32 i = 0u; i < 3u; ++i) {
+        const boolean pad = i != 0u;
+        const uint8 fill = i == 1u ? 0u : 0xFFu;
+        prepare_route(format, fd, fd ? 64u : 8u);
+        rx[0].Link.Padding = pad;
+        tx[0].Link.Padding = pad;
+        cfg = CanTp_Config;
+        cfg.PaddingByte = fill;
+        start_route(&cfg);
+        padding_transfer(FALSE, pad, fill, 0u);
+        if (fd) {
+            padding_transfer(TRUE, pad, fill, 2u);
+        }
+        if (i != 2u) {
+            tearDown();
+            setUp();
+        }
+    }
+}
+
+static void test_classic_padding(void)
+{
+    check_padding(CANTP_NORMALFIXED, FALSE);
+}
+
+static void test_fd_padding(void)
+{
+    check_padding(CANTP_MIXED29BIT, TRUE);
+}
+
 /* ADR-19. Use the short FD sender's frames unchanged on an FD route
  * allowing 64 bytes. A full intermediate CF exposes incorrect RX_DL.
  * @see SWS_CanTp_00350 */
@@ -642,5 +736,7 @@ int main(void)
     RUN_TEST(test_mixed_11);
     RUN_TEST(test_normal_limits);
     RUN_TEST(test_mixed_limits);
+    RUN_TEST(test_classic_padding);
+    RUN_TEST(test_fd_padding);
     return UNITY_END();
 }

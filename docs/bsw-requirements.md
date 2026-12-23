@@ -25,7 +25,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Com | 360 | 58 | 45 | 310 | 24 | 0 | 23 | 0 | 3 |
 | PduR | 85 | 16 | 11 | 50 | 2 | 0 | 30 | 0 | 3 |
-| CanTp | 257 | 10 | 10 | 180 | 71 | 1 | 3 | 0 | 2 |
+| CanTp | 257 | 10 | 10 | 194 | 57 | 1 | 3 | 0 | 2 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
 | CanIf | 157 | 72 | 16 | 81 | 13 | 0 | 57 | 1 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
@@ -35,7 +35,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 90 | 0 | 0 | 54 | 28 | 0 | 6 | 2 | 0 |
-| Total | 1235 | 232 | 138 | 823 | 199 | 1 | 183 | 11 | 18 |
+| Total | 1235 | 232 | 138 | 837 | 185 | 1 | 183 | 11 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -281,8 +281,17 @@ It covers both row orders for overlapping prefixes and distinct Extended
 FC targets on Classical CAN and CAN FD (00094, 00328). ADR-21 checks
 capacity and FDF during channel derivation, native validation and
 [initialization](../tests/unit/CanTp/test_lifecycle.c) (00147, ECUC 00305).
-The host uses explicit C tables. ECUC defaults and PduLength import
-(00354) still require configuration tooling.
+Together, ADR-01–20 and ADR-22 cover all five Rx/Tx addressing formats,
+physical and functional communication (ECUC 00281/00262, 00250/00270),
+and the required N_TA, N_SA and N_AE containers and octet limits
+(00139/00255, 00253/00254, 00284/00285). Derivation and initialization
+check ID width, static pairs and CAN_ID_32 capability. The native checker
+also enforces the host PF rules.
+The [TP-35 loopback](cantp.md#tp-35-padding) checks frame fill, short
+padding switches and FD rounding (00059, ECUC 00298/00249/00269).
+These checks cover handwritten tables, including changes while stopped.
+Variant loading and generation, ECUC defaults and PduLength import
+(00354) remain outside this profile.
 ADR-07–09 cover specific dynamic IDs (ECUC 00302). The
 [Com loopback](../tests/integration/cantp/stack/test_stack.c) checks both
 formats on both buses, including wrong peers and reverse FC.

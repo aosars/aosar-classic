@@ -448,7 +448,10 @@ CanTp–LSduR–CanIf 的各帧。核对双向句柄、回程映射、共享通�
 两侧路由数无需相等。拒绝功能寻址多帧路由。只有 Extended、Mixed 或带元数据的接收
 N-PDU 才允许跨通道共享（[00248][share]）。FC 帧句柄与寻址信息的组合须唯一确定一个
 N-SDU（[00094][fc]）。标准或扩展 ID 与经典 CAN 或 FD 分开选择。
-Normal Fixed 和 Mixed 29 要求使用扩展 ID。
+Mixed 11 要求标准 ID，Normal Fixed 和 Mixed 29 要求扩展 ID。
+通道推导和初始化双向校验静态 FC 地址反转和 ID 位宽。包括备用槽在内，
+去掉 IDE 和 FDF 后，标准 ID 上限为 `0x7FF`，扩展 ID 上限为 `0x1FFFFFFF`。
+凡启用 `CanId32` 均须开启 `DynId` 并使用扩展 ID。原生 ECU 检查器另行校验主机 PF 映射。
 
 通用连接按 [ECUC 项][items]和[配置顺序][order]计算 `TpAddressLength`。
 逐跳匹配类型、顺序和宽度。启用 TP 地址的 ECU 须按下表填写

@@ -270,19 +270,26 @@ static inline boolean CanTp_ValidOctet(const CanTp_AddressType *address)
  * @brief Check each frame once, including spare callback handles.
  * @param[in] table Non-null caller-owned table with validated extent,
  * borrowed for this check.
- * @param[in] allowFd Permit FDF even for an eight-byte capacity.
- * @retval TRUE All capacities match the configured bus formats.
- * @retval FALSE Unsupported capacity or disabled CAN FD.
- * @see ECUC_CanTp_00305, SWS_CanTp_00147, SWS_CanTp_00351
+ * @param[in] cfg Non-null ECU capability settings borrowed for this check.
+ * @retval TRUE All IDs, sizes and metadata match the ECU capabilities.
+ * @retval FALSE Invalid ID, capacity, FDF or CAN_ID_32 binding.
+ * @see SWS_Can_00416, ECUC_CanTp_00302, ECUC_CanTp_00305,
+ *      SWS_CanTp_00147, SWS_CanTp_00351
  */
 static inline boolean CanTp_ValidFrames(const CanTp_FrameTableType *table,
-                                        boolean allowFd)
+                                        const CanTp_ConfigType *cfg)
 {
     for (uint32 i = 0u; i < table->Count; ++i) {
         const CanTp_FrameType *frame = &table->Items[i];
         const boolean fd = (frame->CanId & AOSAR_CAN_FD_FLAG) != 0u;
-        if (!CanTp_ValidCapacity(frame->Length) ||
-            (fd ? !allowFd : (frame->Length != 8u))) {
+        const boolean extended = (frame->CanId & AOSAR_CAN_EXTENDED_FLAG) != 0u;
+        const Can_IdType maxId =
+            extended ? AOSAR_CAN_EXTENDED_ID_MAX : AOSAR_CAN_STANDARD_ID_MAX;
+        const Can_IdType id =
+            frame->CanId & ~(AOSAR_CAN_EXTENDED_FLAG | AOSAR_CAN_FD_FLAG);
+        if ((id > maxId) || !CanTp_ValidCapacity(frame->Length) ||
+            (fd ? !cfg->FlexibleDataRate : (frame->Length != 8u)) ||
+            (frame->CanId32 && (!cfg->DynId || !extended))) {
             return FALSE;
         }
     }
@@ -290,10 +297,56 @@ static inline boolean CanTp_ValidFrames(const CanTp_FrameTableType *table,
 }
 
 /**
+ * @brief Exchange the two address octets for reverse flow control.
+ * @param[in] id Data CAN ID or its low 16 bits.
+ * @return FC address without priority, PF or frame flags.
+ * @see SWS_CanTp_00332, SWS_CanTp_00336
+ */
+static inline Can_IdType CanTp_ReversePair(Can_IdType id)
+{
+    return ((id & 0xFFu) << 8u) | ((id >> 8u) & 0xFFu);
+}
+
+/**
+ * @brief Check ID width and static address octets independently of PF.
+ * @param[in] link Non-null connection borrowed for this check.
+ * @param[in] frame Non-null frame borrowed for this check.
+ * @param[in] data Null for data, otherwise the borrowed data frame for FC.
+ * @retval TRUE The format and fixed address fields agree.
+ * @retval FALSE Wrong ID width, address or reverse pair.
+ * @see ECUC_CanTp_00281, ECUC_CanTp_00262, ECUC_CanTp_00254, ECUC_CanTp_00255
+ */
+static inline boolean CanTp_ValidAddress(const CanTp_ConnectionType *link,
+                                         const CanTp_FrameType *frame,
+                                         const CanTp_FrameType *data)
+{
+    const boolean extended = (frame->CanId & AOSAR_CAN_EXTENDED_FLAG) != 0u;
+    if ((link->Format != CANTP_NORMALFIXED) &&
+        (link->Format != CANTP_MIXED29BIT)) {
+        return (link->Format != CANTP_MIXED) || !extended;
+    }
+    if (!extended) {
+        return FALSE;
+    }
+    if (frame->CanId32) {
+        return TRUE;
+    }
+    /* Static data supplies omitted octets. FC reverses the actual ID,
+     * even when no N_SA or N_TA container was provided. */
+    if (data != NULL_PTR) {
+        return (frame->CanId & 0xFFFFu) == CanTp_ReversePair(data->CanId);
+    }
+    const uint32 source = frame->CanId & 0xFFu;
+    const uint32 target = (frame->CanId >> 8u) & 0xFFu;
+    return (!link->NSa.Present || (link->NSa.Value == source)) &&
+           (!link->NTa.Present || (link->NTa.Value == target));
+}
+
+/**
  * @brief Check frame slots, single-frame limits and address sources.
  * @param[in] link Non-null binding borrowed for this check.
- * @param[in] cfg Non-null caller-owned ECU tables with validated frame
- * capacities, borrowed for this check.
+ * @param[in] cfg Non-null ECU configuration borrowed for this check.
+ * Both frame tables must have passed CanTp_ValidFrames.
  * @param[in] receive TRUE for an Rx N-SDU, FALSE for Tx.
  * @retval TRUE Frame slots and configured address sources agree.
  * @retval FALSE Invalid binding, metadata format or address container.
@@ -317,6 +370,9 @@ static inline boolean CanTp_ValidBinding(const CanTp_ConnectionType *link,
         return FALSE;
     }
     const CanTp_FrameType *frame = &data->Items[link->DataFrame];
+    if (!CanTp_ValidAddress(link, frame, NULL_PTR)) {
+        return FALSE;
+    }
     const boolean dynamic = frame->CanId32;
     if (link->FcSlot == 0u) {
         /* Physical Rx must allow for an eight-byte FF even on CAN FD.
@@ -330,6 +386,7 @@ static inline boolean CanTp_ValidBinding(const CanTp_ConnectionType *link,
     } else {
         const CanTp_FrameType *flow = &fc->Items[link->FcSlot - 1u];
         if (link->Functional || (dynamic != flow->CanId32) ||
+            !CanTp_ValidAddress(link, flow, frame) ||
             ((frame->CanId & AOSAR_CAN_FD_FLAG) !=
              (flow->CanId & AOSAR_CAN_FD_FLAG))) {
             return FALSE;
@@ -353,12 +410,11 @@ static inline boolean CanTp_ValidBinding(const CanTp_ConnectionType *link,
     case CANTP_MIXED29BIT:
         if ((link->Format == CANTP_MIXED29BIT) && !link->NAe.Present) {
             valid = FALSE;
-        } else if (!cfg->DynId) {
-            valid = !dynamic;
         } else {
-            valid = (!link->Generic || dynamic) &&
-                    (link->NSa.Present || (link->Generic && receive)) &&
-                    (link->NTa.Present || (link->Generic && !receive));
+            valid = !cfg->DynId ||
+                    ((!link->Generic || dynamic) &&
+                     (link->NSa.Present || (link->Generic && receive)) &&
+                     (link->NTa.Present || (link->Generic && !receive)));
         }
         break;
     default:
@@ -407,8 +463,8 @@ static inline uint16 CanTp_DeriveChannelCount(const CanTp_ConfigType *cfg)
         ((cfg->Tx.Count == 0u) != (cfg->Tx.Items == NULL_PTR)) ||
         ((cfg->RxFrames.Count == 0u) != (cfg->RxFrames.Items == NULL_PTR)) ||
         ((cfg->TxFrames.Count == 0u) != (cfg->TxFrames.Items == NULL_PTR)) ||
-        !CanTp_ValidFrames(&cfg->RxFrames, cfg->FlexibleDataRate) ||
-        !CanTp_ValidFrames(&cfg->TxFrames, cfg->FlexibleDataRate)) {
+        !CanTp_ValidFrames(&cfg->RxFrames, cfg) ||
+        !CanTp_ValidFrames(&cfg->TxFrames, cfg)) {
         return 0u;
     }
 
@@ -486,17 +542,6 @@ static inline boolean CanTp_ValidateChannels(const CanTp_ConfigType *cfg)
 static inline Can_IdType CanTp_ConfiguredPair(const CanTp_ConnectionType *link)
 {
     return ((Can_IdType)link->NTa.Value << 8u) | link->NSa.Value;
-}
-
-/**
- * @brief Exchange the two address octets for reverse flow control.
- * @param[in] id Data CAN ID or its low 16 bits.
- * @return FC address without priority, PF or frame flags.
- * @see SWS_CanTp_00332, SWS_CanTp_00336
- */
-static inline Can_IdType CanTp_ReversePair(Can_IdType id)
-{
-    return ((id & 0xFFu) << 8u) | ((id >> 8u) & 0xFFu);
 }
 
 #endif /* CANTP_CONFIG_H */

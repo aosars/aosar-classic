@@ -22,9 +22,11 @@ frame with `CanId32`. Both capabilities default to off.
 Specific N-SDUs carry no metadata, even with both capabilities on.
 For a specific dynamic ID, encode the configured pair on Tx and match
 both octets on Rx before offering a payload or applying FC.
-The [static checker](../config/check_cantp.c) checks PF and address
-bindings. Before replacing a live configuration, CanTp_Init checks the
-capabilities, address containers and frame metadata in both directions.
+Channel derivation, the [native checker](../config/check_cantp.c) and
+`CanTp_Init` share the ID width, static address and metadata checks.
+For every frame slot, strip only IDE and FDF before checking the 11-bit
+or 29-bit limit. Reserved bit 29 must be zero.
+The native checker also verifies PF and rejects ambiguous routes.
 Keep Normal static.
 Generic Extended and Mixed 11 use a payload prefix without frame metadata.
 
@@ -146,6 +148,13 @@ at the PduR/Com boundary for ADR-20.
   capacities and mismatched FDF. Accept 64-byte FD data with an 8-byte FD
   FC slot. On invalid replacement, expect `CANTP_E_INIT_FAILED` with DET
   on. With DET off, preserve the active configuration and deadline.
+- **ADR-22** Check data and reverse FC in both directions on both buses.
+  Mixed 11 uses standard IDs. Normal Fixed and Mixed 29 use extended IDs.
+  A static pair must agree with each supplied address octet, including
+  zero. Reverse the actual pair for FC even if a container is absent.
+  Permit independent priorities. Reject a mismatched replacement before
+  changing a running session. Check the physical and functional PF values
+  separately during native validation.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

@@ -19,8 +19,9 @@ AUTOSAR CP R26-11 的[通用连接][model]可不指定通信端点，寻址格�
 
 即使两项能力都开启，固定连接的 N-SDU 仍不带元数据。
 固定连接用动态 ID 时，发送编码配置地址对，接收在上交载荷或处理 FC 前核对两个地址字节。
-[静态校验](../config/check_cantp.c)检查 PF 和地址绑定。
-CanTp_Init 替换当前配置前检查能力开关、地址容器和双向帧元数据一致性。
+通道推导、[原生检查器](../config/check_cantp.c)和 `CanTp_Init` 共用 ID 位宽、
+静态地址和元数据检查。每个帧槽仅去掉 IDE 和 FDF 标志后校验 11 位或 29 位上限，
+保留位（bit 29）必须为零。原生检查器还校验 PF 并拒绝有歧义的路由。
 Normal 保持静态。通用 Extended 和 Mixed 11 使用载荷前缀，帧不带元数据。
 
 生成配置表前按 [ECUC 容器规则][params]检查地址。
@@ -108,6 +109,10 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   拒绝关闭 FD 支持时的 8 字节 FD 帧、非法容量和 FDF 不一致的配置。
   允许 64 字节 FD 数据帧配 8 字节 FD 流控帧。替换配置无效时，
   开启 DET 应报告 `CANTP_E_INIT_FAILED`，关闭 DET 应保留原配置和活动传输的期限。
+- **ADR-22** 两种总线均双向检查数据和反向 FC。Mixed 11 使用标准 ID，
+  Normal Fixed 和 Mixed 29 使用扩展 ID。静态地址对须与每个已填地址字节一致，
+  包括显式零值。即使省略地址容器，FC 也须反转实际地址对。允许优先级不同。
+  不匹配的替换配置须在改变活动会话前被拒绝。物理和功能寻址的 PF 由原生检查器另行校验。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77
