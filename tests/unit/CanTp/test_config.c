@@ -759,6 +759,9 @@ static void test_shared_handles(void)
     receivers[1].Link.NTa.Present = TRUE;
     TEST_ASSERT_FALSE(valid());
     receivers[1].Link.NTa.Value = 1u;
+    /* Distinct data targets alone cannot separate the reverse replies. */
+    TEST_ASSERT_FALSE(valid());
+    receivers[1].Link.NSa.Value = 2u;
     TEST_ASSERT_TRUE(valid());
     receivers[1].Link.Id = 1u;
     TEST_ASSERT_FALSE(valid());
@@ -835,6 +838,58 @@ static void test_shared_pairs(void)
     TEST_ASSERT_TRUE(valid());
     senders[1].Link.Generic = TRUE;
     TEST_ASSERT_FALSE(valid());
+
+    /* ADR-26. The reverse CAN ID pair also differs on outgoing FC.
+     * A shared Mixed 29 handle still needs distinct extensions. */
+    ecu.Tx = (CanTp_TxTableType){ 0 };
+    ecu.Rx.Count = 2u;
+    receivers[1].Link.Generic = FALSE;
+    incoming[0].CanId = outgoing[0].CanId;
+    outgoing[1].CanId = incoming[0].CanId;
+    for (uint32 i = 0u; i < 2u; ++i) {
+        receivers[i].Link.Format = CANTP_MIXED29BIT;
+        receivers[i].Link.NAe.Present = TRUE;
+    }
+    for (uint32 i = 0u; i < 2u; ++i) {
+        const CanTp_RxNSduType saved = receivers[0];
+        receivers[0] = receivers[1];
+        receivers[1] = saved;
+        TEST_ASSERT_FALSE(valid());
+        receivers[1].Link.NAe.Value = 1u;
+        TEST_ASSERT_TRUE(valid());
+        receivers[1].Link.NAe.Value = 0u;
+    }
+    for (uint32 i = 0u; i < 2u; ++i) {
+        receivers[i].Link.FcSlot = 0u;
+        receivers[i].Link.Length = 6u;
+    }
+    TEST_ASSERT_TRUE(valid());
+}
+
+/* ADR-26. Different data handles isolate collisions on the reply.
+ * Generic Extended still replies to its fixed source. Mixed uses the
+ * received N_AE, which a generic row cannot constrain.
+ * @see SWS_CanTp_00094, SWS_CanTp_00283, SWS_CanTp_00328 */
+static void check_reply_prefixes(uint32 i)
+{
+    CanTp_ConnectionType *link = &receivers[i].Link;
+    const CanTp_ConnectionType saved = *link;
+    const CanTp_ConnectionType *other = &receivers[1u - i].Link;
+    link->DataFrame = 1u;
+    link->Generic = TRUE;
+    TEST_ASSERT_TRUE(valid());
+    link->NSa.Value = other->NSa.Value;
+    TEST_ASSERT_FALSE(valid());
+    link->Format = CANTP_MIXED;
+    TEST_ASSERT_FALSE(valid());
+    link->Generic = FALSE;
+    link->NAe.Value = other->NTa.Value;
+    TEST_ASSERT_TRUE(valid());
+    link->NAe.Value = other->NSa.Value;
+    TEST_ASSERT_FALSE(valid());
+    link->FcSlot = 1u;
+    TEST_ASSERT_TRUE(valid());
+    *link = saved;
 }
 
 /* ADR-16. Put the generic row in each position. Extended FC always
@@ -861,6 +916,7 @@ static void check_shared_prefixes(void)
         TEST_ASSERT_FALSE(valid());
         tx->NAe.Value = saved;
         tx->Format = CANTP_EXTENDED;
+        check_reply_prefixes(i);
     }
 }
 
@@ -873,11 +929,13 @@ static void test_shared_prefixes(void)
     ecu.Tx.Count = 2u;
     receivers[1] = receivers[0];
     senders[1] = senders[0];
+    /* ADR-24. Each Mixed N_AE initially equals the other row's
+     * data target, never its source. Only the source selects FC. */
     CanTp_ConnectionType link = { .Length = 12u,
                                   .FcSlot = 2u,
                                   .Format = CANTP_EXTENDED,
                                   .NSa = { 0u, TRUE },
-                                  .NTa = { 0u, TRUE },
+                                  .NTa = { 255u, TRUE },
                                   .NAe = { 0u, TRUE } };
     receivers[0].Link = link;
     senders[0].Link = link;
@@ -885,14 +943,10 @@ static void test_shared_prefixes(void)
     link.CallbackId = 1u;
     link.Channel = 1u;
     link.NSa.Value = 255u;
-    link.NTa.Value = 255u;
+    link.NTa.Value = 0u;
     link.NAe.Value = 255u;
     receivers[1].Link = link;
     senders[1].Link = link;
-    /* ADR-24. Each Mixed N_AE initially equals the other sender's
-     * data target, never its source. Only the source selects FC. */
-    senders[0].Link.NTa.Value = 255u;
-    senders[1].Link.NTa.Value = 0u;
     check_shared_prefixes();
     ecu.FlexibleDataRate = TRUE;
     for (uint32 i = 0u; i < 2u; ++i) {

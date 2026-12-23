@@ -446,6 +446,25 @@ the next completes with CF0. This checks that the module stays on.
 The first wrong SN alone cannot distinguish a missing frame from a
 delayed one. Keep 00367 and 00368 partial.
 
+### TP-41 Public configuration and channel timing
+
+Neither built-in host ECU supplies CanTp tables. For each public include
+path and set of compile definitions, the [caller](../tests/unit/CanTp/public.c)
+adds `AOSAR_CANTP_TABLES` to simulate an ECU with tables. Using only
+`CanTp.h`, it passes `&CanTp_Config` to `CanTp_Init` and checks that
+neither private header is discoverable. Separate probes must fail to size
+the opaque structure, name the channel type or access runtime storage.
+These syntax checks use C99 (C11 on MSVC) and cover the public header
+boundary (00285, 00296, 00340). ECU integration still needs the table
+layout. Linker symbol visibility is outside this test.
+
+On Classical CAN and eight-byte CAN FD, the [peer](../tests/integration/cantp/test_pending.c)
+starts two segmented sends by N-SDU IDs 61 and 5. Both await FC after
+confirmation of their FFs. With a 1 ms tick, N_Bs of 2500 and 6000 µs
+expire on ticks 3 and 6. Shut down and swap just these budgets. Check
+the reversed order, one failed confirmation per sender and both Det
+reports at each expiry. The caller supplies no channel or timeout (00286).
+
 [sws]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=22
 [com]: com-tp.md#routing-and-ownership
 [ls]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=24

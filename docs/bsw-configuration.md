@@ -568,6 +568,13 @@ Do not equate route counts. Reject multi-frame functional routes.
 Only Extended, Mixed or metadata-bearing Rx N-PDUs may span channels
 ([00248][share]). The FC frame handle and addressing information must
 identify exactly one N-SDU ([00094][fc]).
+For prefixed FCs the native checker compares both incoming and outgoing
+bindings. On one handle, compare the Extended data source with the
+other source or Mixed N_AE. Generic Mixed can supply any extension.
+Choose a separate reply handle if these prefixes overlap. Different
+data handles or CAN ID pairs alone cannot resolve the collision.
+Check each table before initialization. Pairwise route checks stay in
+the native checker.
 Keep the standard/extended ID choice independent of Classical CAN/FD.
 Mixed 11 requires standard IDs. Normal Fixed and Mixed 29 require extended
 IDs. Channel derivation and initialization check static FC reversal and

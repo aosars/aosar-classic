@@ -93,7 +93,7 @@ static boolean bind_sdu(const CanTp_ConfigType *cfg,
 }
 
 /* Only the data target is dynamic on a generic Extended connection.
- * Incoming FC still selects the fixed data source.
+ * In either direction the FC target is the fixed data source.
  * @see SWS_CanTp_00334, SWS_CanTp_00094 */
 static uint32 prefix_key(const CanTp_ConnectionType *link, boolean fc)
 {
@@ -106,7 +106,18 @@ static uint32 prefix_key(const CanTp_ConnectionType *link, boolean fc)
     return (link->Format == CANTP_EXTENDED) ? link->NTa.Value : link->NAe.Value;
 }
 
-/* Check only incoming keys. Tx frames can be shared until confirmation.
+/* A wildcard overlaps every valid prefix. Mixed 29 FC must remain
+ * unique even when the CAN ID carries a different address pair.
+ * @see SWS_CanTp_00094, SWS_CanTp_00283 */
+static boolean distinct_prefixes(const CanTp_ConnectionType *a,
+                                 const CanTp_ConnectionType *b, boolean fc)
+{
+    const uint32 keyA = prefix_key(a, fc);
+    const uint32 keyB = prefix_key(b, fc);
+    return (keyA < 256u) && (keyB < 256u) && (keyA != keyB);
+}
+
+/* Check incoming keys. Tx frames can be shared until confirmation.
  * Data and FC have different PCI types but must agree on the PCI offset.
  * @see SWS_CanTp_00094, SWS_CanTp_00248 */
 static boolean distinct_inputs(const CanTp_ConfigType *cfg,
@@ -134,12 +145,7 @@ static boolean distinct_inputs(const CanTp_ConfigType *cfg,
         !b->Generic && (CanTp_ConfiguredPair(a) != CanTp_ConfiguredPair(b))) {
         return TRUE;
     }
-    if (!prefix) {
-        return FALSE;
-    }
-    const uint32 keyA = prefix_key(a, aFc);
-    const uint32 keyB = prefix_key(b, bFc);
-    return (keyA < 256u) && (keyB < 256u) && (keyA != keyB);
+    return prefix && distinct_prefixes(a, b, aFc);
 }
 
 boolean Aosar_CheckCanTp(const CanTp_ConfigType *cfg, Aosar_TpBindingType *rx,
@@ -167,8 +173,18 @@ boolean Aosar_CheckCanTp(const CanTp_ConfigType *cfg, Aosar_TpBindingType *rx,
             return FALSE;
         }
         for (uint32 j = 0u; j < i; ++j) {
-            if (!distinct_inputs(cfg, link, FALSE, &cfg->Rx.Items[j].Link,
-                                 FALSE)) {
+            const CanTp_ConnectionType *other = &cfg->Rx.Items[j].Link;
+            if (!distinct_inputs(cfg, link, FALSE, other, FALSE)) {
+                return FALSE;
+            }
+            /* Serializing the shared confirmation cannot distinguish two
+             * identical FC prefixes at the peer. Check the reply handle
+             * independently of the incoming data handle.
+             * @see SWS_CanTp_00094, SWS_CanTp_00248, SWS_CanTp_00328 */
+            if ((link->FcSlot != 0u) && (link->FcSlot == other->FcSlot) &&
+                CanTp_HasPrefix(link->Format) &&
+                CanTp_HasPrefix(other->Format) &&
+                !distinct_prefixes(link, other, TRUE)) {
                 return FALSE;
             }
         }

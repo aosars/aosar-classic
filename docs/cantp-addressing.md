@@ -173,6 +173,16 @@ at the PduR/Com boundary for ADR-20.
   current BS. In the [cross build](../tests/integration/cantp/cross.cmake),
   switch only the ECU header off and back on. The same mixed table must
   fail channel derivation and then build again.
+- **ADR-26** Check the reverse FC prefix even when two Rx rows use
+  different data handles. Accept distinct Extended sources or Mixed
+  extensions. Reject overlaps in both row orders, including a generic
+  Mixed wildcard and equal Mixed 29 extensions on different CAN ID pairs.
+  Allow separate FC handles and absent replies. Check the same collision
+  in an Rx-only cross build. On both buses, loop back Mixed 11 and Extended
+  OVFLW replies in both orders. Verify the shared LSduR handle separately
+  from the confirmation slot. The queued reply must retain its prefix
+  after reuse of the input buffer. Each reply must end only the matching
+  transmission, with no upper Rx indication.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

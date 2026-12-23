@@ -100,6 +100,7 @@ TP-37 uses controlled peers to check unexpected frames and shared Rx
 channels. TP-38 checks full blocks and consecutive WAIT limits.
 TP-39 checks offline parameter updates and nested reception.
 TP-40 checks sequence wrap, diagnostic values and recovery without reinitialization.
+TP-41 checks the public configuration boundary and per-channel N_Bs expiry.
 PTX-01–20 cover the optional [CanTp queue](cantp-pending-tx.md)
 on Classical CAN and CAN FD with controlled peers and Com loopback.
 
@@ -121,6 +122,7 @@ bus type, ID width and static address pairs (ADR-21–22).
 ADR-23 checks sparse N-SDU IDs, PduR callbacks and LSduR frame handles.
 ADR-24 checks FC selection across Extended and Mixed 11 senders.
 ADR-25 checks the pre-compile FD switch during configuration and initialization.
+ADR-26 checks shared outgoing FC prefixes and loops replies back to both senders.
 
 ## Configuration automation
 

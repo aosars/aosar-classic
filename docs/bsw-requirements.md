@@ -25,7 +25,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Com | 360 | 58 | 45 | 310 | 24 | 0 | 23 | 0 | 3 |
 | PduR | 85 | 16 | 11 | 50 | 2 | 0 | 30 | 0 | 3 |
-| CanTp | 257 | 10 | 10 | 205 | 46 | 1 | 3 | 0 | 2 |
+| CanTp | 257 | 10 | 10 | 210 | 41 | 1 | 3 | 0 | 2 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
 | CanIf | 157 | 72 | 16 | 81 | 13 | 0 | 57 | 1 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
@@ -35,7 +35,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 90 | 0 | 0 | 54 | 28 | 0 | 6 | 2 | 0 |
-| Total | 1235 | 232 | 138 | 848 | 174 | 1 | 183 | 11 | 18 |
+| Total | 1235 | 232 | 138 | 853 | 169 | 1 | 183 | 11 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -213,7 +213,7 @@ This inventory does not assess all of ISO 15765-2 or general BSW rules.
 | --- | --- | --- | --- |
 | T01 | H/P/G | [SWS_CanTp_00208][T01] | Interfaces and lifecycle |
 | T02 | H/P | [SWS_CanTp_00079][T02] | Reception and flow control |
-| T03 | H/P | [SWS_CanTp_00086][T03] | Transmission and channels |
+| T03 | H | [SWS_CanTp_00086][T03] | Transmission and channels |
 | T04 | H/P | [SWS_CanTp_00351][T04] | Frame layout and addressing |
 | T05 | H/P | [SWS_CanTp_00164][T05] | Protocol timing |
 | T06 | H/P/D/N | [SWS_CanTp_00352][T06] | Diagnostics |
@@ -345,9 +345,18 @@ supports a local classification of loss and reordering (00367–00368, P).
 
 [ADR-24](cantp-addressing.md#acceptance-contract) checks incoming FC
 selection across Extended and Mixed 11. Cross builds reject ambiguous
-Standard data and FC handles. Keep 00094 and 00328 partial. These checks
-do not establish peer-side selection for shared outgoing FC, and the host
-requires a common PCI offset on a shared input.
+Standard data and FC handles. ADR-26 adds outgoing FC prefix checks in
+the native validator and Rx-only cross build. The [loopback peer](../tests/integration/cantp/test_pending.c)
+distinguishes shared replies on both buses (00094). Keep 00328 partial
+because the host requires a common PCI offset on a shared input.
+The ECUC ID generation and complete tool checks remain open (00273,
+00287, SWS 00147).
+
+[TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
+the public configuration type (00340), private channel and implementation
+types (00285, 00296) and table-driven channel timing (00286). The public
+caller can pass the configuration without seeing its fields. Tests use
+microseconds for N_Bs. ECUC seconds conversion remains open (ECUC 00264).
 
 [PTX-01–20](cantp-pending-tx.md#acceptance-contract) cover T01 and T03
 with both values of ECUC_CanTp_00330. With queueing off, `test_retry`
