@@ -51,6 +51,9 @@ static void test_classic_only(void)
     candidate.RxFrames.Items = fd;
     TEST_ASSERT_EQUAL_UINT16(0u, CanTp_DeriveChannelCount(&candidate));
     TEST_ASSERT_FALSE(Aosar_CheckCanTp(&candidate, row, 1u, NULL_PTR, 0u));
+    /* Reading back 5 instead of the table default 3 proves that rejecting
+     * the replacement preserved the live BS. With DET on, invalid Init
+     * stops execution, so only the original override is read back. */
 #if (CANTP_DEV_ERROR_DETECT) == STD_OFF
     CanTp_Init(&candidate);
 #endif /* (CANTP_DEV_ERROR_DETECT) == STD_OFF */

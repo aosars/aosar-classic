@@ -152,6 +152,21 @@ file(WRITE "${ecu}/include/CanTp_Cfg.h"
     "#include \"${host}/include/CanTp_Cfg.h\"\n")
 execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
 
+# ADR-26. Two independent data handles share one outgoing FC. With no
+# upper Tx rows, only the reply prefix can cause this collision.
+string(REPLACE ".DataFrame = 0u,"
+    ".DataFrame = 0u, .Format = CANTP_EXTENDED,
+     .NSa = { 0u, TRUE }, .NTa = { 1u, TRUE }," replies "${valid}")
+string(REPLACE ".FcSlot = 3u"
+    ".FcSlot = 1u, .Format = CANTP_MIXED, .NAe = { 1u, TRUE }"
+    replies "${replies}")
+file(WRITE "${table}" "${replies}")
+execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+string(REPLACE ".NAe = { 1u, TRUE }" ".NAe = { 0u, TRUE }"
+    collision "${replies}")
+file(WRITE "${table}" "${collision}")
+expect_rejection("duplicate outgoing FC prefix")
+
 # Split the one-way ECU across two configuration objects. Changing only
 # PduR's array must also rebuild the count in the CanTp object.
 string(REGEX MATCH "static const CanTp_RxNSduType rx[^;]+;" rows "${valid}")

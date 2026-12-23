@@ -81,6 +81,7 @@ static struct
     uint32 results[5]; /**< Terminal confirmations per callback ID. */
     Std_ReturnType last[5]; /**< Valid after the first confirmation. */
     uint32 writes;          /**< Lower attempts including FC and refusals. */
+    PduIdType write_id;     /**< LSduR handle of the last attempt. */
     uint8 data[64];         /**< Last attempt, valid through size bytes. */
     uint32 size;            /**< Last wire length in bytes. */
     uint8 can_id[4];        /**< Last CAN_ID_32 item in host byte order. */
@@ -90,6 +91,7 @@ static struct
     uint8 overflow_bs[5]; /**< Shared FC owners in submission order. */
     uint32 overflows;     /**< Recorded OVFLW attempts during forced refusal. */
     boolean reject_rx;    /**< Refuse both Rx rows until the next peer reset. */
+    PduIdType offer_id;   /**< PduR destination of the latest Rx offer. */
     boolean hold_block;   /**< Withhold CF space after the FF until cleared. */
     boolean queue_on_copy; /**< Submit SECOND during FIRST's first copy. */
     boolean inject;        /**< Queue a third row during the first result. */
@@ -221,9 +223,17 @@ void IdsM_ReportSecurityEvent(IdsM_SecurityEventIdType securityEventId,
     /* Each short FC trial starts one FF. All Det reports, including
      * the extra overflow diagnostic, precede IdsM and then PduR. */
     const boolean overflow = securityEventId == IdsMConf_IdsMEvent_Overflow;
-    if (overflow || (securityEventId == IdsMConf_IdsMEvent_Status)) {
+    if (overflow && peer.reject_rx) {
+        /* ADR-26. Each looped-back refusal adds one Tx and two Rx
+         * diagnostics before IdsM and the matching upper confirmation. */
+        TEST_ASSERT_EQUAL_UINT32(3u * peer.events, host_det_count());
+        TEST_ASSERT_EQUAL_UINT32(peer.events - 1u,
+                                 peer.results[0] + peer.results[4]);
+    } else if (overflow || (securityEventId == IdsMConf_IdsMEvent_Status)) {
         TEST_ASSERT_EQUAL_UINT32(overflow ? 3u : 2u, host_det_count());
         TEST_ASSERT_EQUAL_UINT32(peer.results[0] + 1u, peer.writes);
+    } else {
+        /* Other events are checked by the requesting scenario. */
     }
     if (peer.check_promotion) {
         TEST_ASSERT_EQUAL_UINT32(1u, peer.events);
@@ -303,6 +313,7 @@ Std_ReturnType LSduR_CanTpTransmit(PduIdType id, const PduInfoType *info)
         TEST_ASSERT_EQUAL_UINT8(second ? 1u : 2u, info->SduDataPtr[1]);
     }
     ++peer.writes;
+    peer.write_id = id;
     peer.size = info->SduLength;
     (void)memcpy(peer.data, info->SduDataPtr, peer.size);
     if (peer.reject_rx && (peer.data[0] == 0x32u)) {
@@ -311,10 +322,10 @@ Std_ReturnType LSduR_CanTpTransmit(PduIdType id, const PduInfoType *info)
         peer.overflow_bs[peer.overflows] = peer.data[1];
         ++peer.overflows;
     }
-    /* The two LSduR handles in this fixture equal the frame slots. */
-    TEST_ASSERT_TRUE(id < 2u);
-    TEST_ASSERT_EQUAL_UINT16(id, frames[id].LSduRId);
-    if (frames[id].CanId32) {
+    /* LSduR routes a lower handle back to the CanTp confirmation slot. */
+    const PduIdType slot = (id == frames[0].LSduRId) ? 0u : 1u;
+    TEST_ASSERT_EQUAL_UINT16(id, frames[slot].LSduRId);
+    if (frames[slot].CanId32) {
         TEST_ASSERT_NOT_NULL(info->MetaDataPtr);
         (void)memcpy(peer.can_id, info->MetaDataPtr, sizeof(peer.can_id));
     } else {
@@ -330,7 +341,7 @@ Std_ReturnType LSduR_CanTpTransmit(PduIdType id, const PduInfoType *info)
             peer.nested_rx = FALSE;
             receive_quota_ff(4u);
         }
-        CanTp_TxConfirmation(id, E_OK);
+        CanTp_TxConfirmation(slot, E_OK);
         peer.submitting = FALSE;
     }
     return E_OK;
@@ -384,6 +395,7 @@ BufReq_ReturnType PduR_CanTpStartOfReception(PduIdType id,
     TEST_ASSERT_NOT_NULL(bufferSizePtr);
     TEST_ASSERT_NULL(info->MetaDataPtr);
     TEST_ASSERT_EQUAL_UINT32(12u, TpSduLength);
+    peer.offer_id = id;
     if ((id == 1u) || peer.reject_rx) {
         return BUFREQ_E_OVFL;
     }
@@ -651,9 +663,20 @@ static void check_shared_cf(boolean fd, uint8 prefix, uint8 row)
     TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, peer.data, size);
 }
 
-/* ADR-24. Two simultaneous senders share both frame handles. A grant
- * for Mixed must pass the earlier Extended row. Only the Extended
- * source may grant its CF, never the target used on the data frame.
+/* ADR-24/26. Both senders share data and FC handles. */
+static void share_senders(void)
+{
+    tx[0].Link.Format = CANTP_EXTENDED;
+    tx[0].Link.NSa = (CanTp_AddressType){ 0u, TRUE };
+    tx[0].Link.NTa = (CanTp_AddressType){ 1u, TRUE };
+    tx[4].Link.DataFrame = tx[0].Link.DataFrame;
+    tx[4].Link.FcSlot = tx[0].Link.FcSlot;
+    tx[4].Link.Format = CANTP_MIXED;
+    tx[4].Link.NAe = (CanTp_AddressType){ 255u, TRUE };
+}
+
+/* ADR-24. A grant for Mixed must pass the earlier Extended row. Only
+ * the Extended source may grant its CF, never the target on the data frame.
  * @see SWS_CanTp_00094, SWS_CanTp_00283, SWS_CanTp_00328 */
 static void check_shared_grants(boolean fd)
 {
@@ -663,13 +686,7 @@ static void check_shared_grants(boolean fd)
     }
     const PduIdType slot = fd ? 1u : 0u;
     const uint32 length = fd ? 63u : 8u;
-    tx[0].Link.Format = CANTP_EXTENDED;
-    tx[0].Link.NSa = (CanTp_AddressType){ 0u, TRUE };
-    tx[0].Link.NTa = (CanTp_AddressType){ 1u, TRUE };
-    tx[4].Link.DataFrame = slot;
-    tx[4].Link.FcSlot = 1u;
-    tx[4].Link.Format = CANTP_MIXED;
-    tx[4].Link.NAe = (CanTp_AddressType){ 255u, TRUE };
+    share_senders();
     CanTp_Init(&CanTp_Config);
     TEST_ASSERT_EQUAL(E_OK, request(FIRST, length, NULL_PTR));
     CanTp_TxConfirmation(slot, E_OK);
@@ -2098,6 +2115,98 @@ static void use_fd_eight(void)
     }
 }
 
+/* ADR-26. Return two actual FCs through the same incoming handle. The
+ * second refusal waits for confirmation of the first. Queue each format
+ * in turn and check the saved prefix after releasing the input buffer.
+ * @see SWS_CanTp_00094, SWS_CanTp_00248, SWS_CanTp_00328 */
+static void check_shared_replies(boolean fd, uint32 first)
+{
+    static CanTp_ConfigType cfg;
+    static CanTp_RxNSduType inputs[2];
+    if (fd) {
+        use_fd_eight();
+    }
+    share_senders();
+    /* Confirmation slot zero uses lower handle one. */
+    frames[0].LSduRId = 1u;
+    frames[1].LSduRId = 0u;
+    cfg = CanTp_Config;
+    cfg.Rx.Items = inputs;
+    inputs[0] = rx[0];
+    inputs[0].Link.Format = CANTP_EXTENDED;
+    inputs[0].Link.NSa = tx[0].Link.NSa;
+    inputs[0].Link.NTa = tx[0].Link.NTa;
+    inputs[1] = rx[1];
+    inputs[1].Link.DataFrame = 5u;
+    inputs[1].Link.Format = CANTP_MIXED;
+    inputs[1].Link.NAe = tx[4].Link.NAe;
+    inputs[1].Bs = 1u;
+    CanTp_Init(&cfg);
+    peer.reject_rx = TRUE;
+    const uint32 senders[2] = { 0u, 4u };
+    uint8 offers[2][8];
+    for (uint32 i = 0u; i < 2u; ++i) {
+        TEST_ASSERT_EQUAL(E_OK, request(ids[senders[i]], 12u, NULL_PTR));
+        TEST_ASSERT_EQUAL_UINT16(1u, peer.write_id);
+        TEST_ASSERT_EQUAL_UINT32(8u, peer.size);
+        (void)memcpy(offers[i], peer.data, sizeof(offers[i]));
+        CanTp_TxConfirmation(0u, E_OK);
+    }
+    const uint32 order[2] = { first, 1u - first };
+    for (uint32 i = 0u; i < 2u; ++i) {
+        const uint32 row = order[i];
+        receive(5u, offers[row], sizeof(offers[row]));
+        TEST_ASSERT_EQUAL_UINT16(row, peer.offer_id);
+        offers[row][0] = 0x55u;
+    }
+    const uint8 replies[2][4] = { { 0u, 0x32u, 0u, 0u },
+                                  { 255u, 0x32u, 1u, 0u } };
+    for (uint32 i = 0u; i < 2u; ++i) {
+        TEST_ASSERT_EQUAL_UINT32(3u + i, peer.writes);
+        TEST_ASSERT_EQUAL_UINT16(1u, peer.write_id);
+        TEST_ASSERT_EQUAL_UINT32(4u, peer.size);
+        TEST_ASSERT_EQUAL_UINT8_ARRAY(replies[order[i]], peer.data, peer.size);
+        TEST_ASSERT_EQUAL_UINT32(3u * i, host_det_count());
+        CanTp_TxConfirmation(0u, E_OK);
+        TEST_ASSERT_EQUAL_UINT32(3u * i + 1u, host_det_count());
+        receive(0u, peer.data, peer.size);
+        result(senders[order[i]], E_NOT_OK);
+        if (i == 0u) {
+            const uint32 queued = senders[order[1]];
+            TEST_ASSERT_EQUAL_UINT32(0u, peer.results[queued]);
+        }
+        report(3u * i, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
+        report(3u * i + 1u, 0x42u, CANTP_E_FC_OVERFLOW_RECEIVED);
+        report(3u * i + 2u, 0x42u, CANTP_E_COM);
+        CanTp_MainFunction();
+    }
+    result(0u, E_NOT_OK);
+    result(4u, E_NOT_OK);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.copies[0]);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.copies[4]);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.received);
+    TEST_ASSERT_EQUAL_UINT32(4u, peer.writes);
+    TEST_ASSERT_EQUAL_UINT32(6u, host_det_count());
+#if defined(TEST_SEV_ALL)
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.events);
+    TEST_ASSERT_EQUAL_UINT16(IdsMConf_IdsMEvent_Overflow, peer.event_id);
+#endif /* TEST_SEV_ALL */
+}
+
+static void test_shared_replies(void)
+{
+    for (uint32 first = 0u; first < 2u; ++first) {
+        if (first != 0u) {
+            CanTp_Shutdown();
+            reset_peer();
+        }
+        check_shared_replies(FALSE, first);
+        CanTp_Shutdown();
+        reset_peer();
+        check_shared_replies(TRUE, first);
+    }
+}
+
 /* TP-39. The CTS for frame five is still in LSduR when frame four
  * arrives. Its refusal must not steal the CTS or abort the outer Rx.
  * @see SWS_CanTp_00214, SWS_CanTp_00248, SWS_CanTp_00318 */
@@ -2171,6 +2280,66 @@ static void check_postbuild(boolean fd)
 #endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
     }
     TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+}
+
+/* TP-41. The callers keep the same sparse IDs and start both senders
+ * before either expires. Change only the N_Bs values while off. The
+ * earlier failure must follow the shorter timeout on either channel.
+ * @see SWS_CanTp_00285, SWS_CanTp_00286, SWS_CanTp_00340, ECUC_CanTp_00264 */
+static void check_channel_timing(boolean fd)
+{
+    static CanTp_ConfigType alternate;
+    static CanTp_TxNSduType outputs[5];
+    if (fd) {
+        use_fd_eight();
+    }
+    tx[0].NbsUs = 2500u;
+    alternate = CanTp_Config;
+    (void)memcpy(outputs, tx, sizeof(outputs));
+    alternate.Tx.Items = outputs;
+    outputs[0].NbsUs = 6000u;
+    outputs[4].NbsUs = 2500u;
+    for (uint32 i = 0u; i < 2u; ++i) {
+        if (i != 0u) {
+            CanTp_Shutdown();
+            host_det_clear();
+            peer.events = 0u;
+        }
+        CanTp_Init((i == 0u) ? &CanTp_Config : &alternate);
+        TEST_ASSERT_EQUAL(E_OK, request(FIRST, 12u, NULL_PTR));
+        CanTp_TxConfirmation(0u, E_OK);
+        TEST_ASSERT_EQUAL(E_OK, request(OTHER, 12u, NULL_PTR));
+        CanTp_TxConfirmation(0u, E_OK);
+        const uint32 early = (i == 0u) ? 0u : 4u;
+        const uint32 late = (i == 0u) ? 4u : 0u;
+        for (uint32 tick = 1u; tick <= 6u; ++tick) {
+            CanTp_MainFunction();
+            const uint32 failures = (tick < 3u) ? 0u : ((tick < 6u) ? 1u : 2u);
+            TEST_ASSERT_EQUAL_UINT32(2u * failures, host_det_count());
+            TEST_ASSERT_EQUAL_UINT32(i + ((tick >= 3u) ? 1u : 0u),
+                                     peer.results[early]);
+            TEST_ASSERT_EQUAL_UINT32(i + ((tick == 6u) ? 1u : 0u),
+                                     peer.results[late]);
+            if ((tick == 3u) || (tick == 6u)) {
+                const uint32 index = (tick == 3u) ? 0u : 2u;
+                report(index, 0x06u, CANTP_E_CANTPNBS_TIMEOUT_OCCURRED);
+                report(index + 1u, 0x06u, CANTP_E_TX_COM);
+                TEST_ASSERT_EQUAL(E_NOT_OK,
+                                  peer.last[(tick == 3u) ? early : late]);
+                check_bs_event();
+                peer.events = 0u;
+            }
+        }
+        TEST_ASSERT_EQUAL_UINT32(4u, host_det_count());
+    }
+}
+
+static void test_channel_timing(void)
+{
+    check_channel_timing(FALSE);
+    CanTp_Shutdown();
+    reset_peer();
+    check_channel_timing(TRUE);
 }
 
 static void test_postbuild(void)
@@ -2283,6 +2452,7 @@ int main(int argc, char **argv)
     UNITY_BEGIN();
     RUN_TEST(test_fifo);
     RUN_TEST(test_shared_grants);
+    RUN_TEST(test_shared_replies);
     RUN_TEST(test_nested_requests);
     RUN_TEST(test_rejections);
     RUN_TEST(test_disabled_cancel);
@@ -2347,6 +2517,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_specific_fd);
     RUN_TEST(test_wire_boundaries);
     RUN_TEST(test_postbuild);
+    RUN_TEST(test_channel_timing);
     RUN_TEST(test_nested_offer);
     RUN_TEST(test_reset);
     return UNITY_END();

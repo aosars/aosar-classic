@@ -171,7 +171,8 @@ if(ecu_dir STREQUAL "${config_root}/host" OR
     aosar_configure_c11(test_cantp_classic)
     target_include_directories(test_cantp_classic PRIVATE ../config)
     target_compile_options(test_cantp_classic PRIVATE
-        -UCANTP_FLEXIBLE_DATA_RATE_SUPPORT -DCANTP_FLEXIBLE_DATA_RATE_SUPPORT=STD_OFF
+        -UCANTP_FLEXIBLE_DATA_RATE_SUPPORT
+        -DCANTP_FLEXIBLE_DATA_RATE_SUPPORT=STD_OFF
         -UCANTP_CHANGE_PARAMETER_API -DCANTP_CHANGE_PARAMETER_API=STD_ON
         -UCANTP_READ_PARAMETER_API -DCANTP_READ_PARAMETER_API=STD_ON
     )
@@ -180,6 +181,32 @@ if(ecu_dir STREQUAL "${config_root}/host" OR
         aosar_host_det unity
     )
     add_test(NAME cantp_classic COMMAND test_cantp_classic)
+
+    # TP-41. Simulate tables on each host's public include path. The
+    # positive control checks the ECU declaration and header isolation.
+    if(MSVC)
+        set(public_syntax /Zs /std:c11)
+    else()
+        set(public_syntax -fsyntax-only -std=c99 -pedantic-errors)
+    endif()
+    set(paths "$<TARGET_PROPERTY:check_public_headers,INCLUDE_DIRECTORIES>")
+    set(defs "$<TARGET_PROPERTY:check_public_headers,COMPILE_DEFINITIONS>")
+    foreach(probe IN ITEMS init layout channel runtime)
+        string(TOUPPER "${probe}" key)
+        add_test(NAME cantp_public_${probe}
+            COMMAND "${CMAKE_C_COMPILER}" ${public_syntax}
+                "-I$<JOIN:${paths},;-I>" "-D$<JOIN:${defs},;-D>"
+                -DAOSAR_CANTP_TABLES
+                -DTEST_CANTP_${key}
+                "${CMAKE_CURRENT_SOURCE_DIR}/unit/CanTp/public.c"
+            COMMAND_EXPAND_LISTS
+        )
+        if(NOT probe STREQUAL "init")
+            set_tests_properties(cantp_public_${probe} PROPERTIES
+                WILL_FAIL TRUE
+            )
+        endif()
+    endforeach()
 endif()
 
 if(ecu_dir STREQUAL "${config_root}/host")

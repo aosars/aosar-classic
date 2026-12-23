@@ -127,6 +127,12 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   无论是否含 8 字节 FD 槽，均拒绝声明启用 FD 的表。关闭 DET 时，拒绝换表后
   保持原 BS。[交叉构建](../tests/integration/cantp/cross.cmake)只改 ECU 头文件，
   关闭再恢复 FD，同一张混合表应先在通道推导时被拒绝，再成功构建。
+- **ADR-26** 两条接收连接使用不同数据句柄时也要检查反向 FC 前缀。允许彼此不同的
+  Extended 源地址或 Mixed 地址扩展，两种表项顺序下均拒绝冲突，包括通用 Mixed 通配
+  和不同 CAN ID 地址对使用相同 Mixed 29 扩展。允许分用不同 FC 句柄或均无反向 FC。
+  仅接收的交叉构建也须检出前缀冲突。两种总线均按两种顺序回送 Mixed 11 和
+  Extended 的 OVFLW，分别核对共享的 LSduR 句柄和确认槽。复用输入缓冲区后，
+  排队的回复仍须保留原前缀。每次只结束匹配的发送，均无上层接收通知。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

@@ -330,6 +330,21 @@ TP-39 和 PTX-17/20 由串行测试替身按不同 ID 注入有界重入。量�
 新接收在第 3 个 1 ms 周期超时，再下一次接收以 CF0 正常结束，验证模块仍处于开启状态。
 仅凭首次错误序号无法区分丢帧和延迟到达，00367 和 00368 保留为部分覆盖。
 
+### TP-41 公共配置接口与通道计时
+
+两套内置主机 ECU 均未提供 CanTp 配置表。[调用方](../tests/unit/CanTp/public.c)
+沿用各自的公共头文件搜索路径和编译宏，另定义 `AOSAR_CANTP_TABLES` 模拟带表 ECU。
+仅包含 `CanTp.h` 即可将 `&CanTp_Config` 传给 `CanTp_Init`，且搜索路径中应找不到
+两个私有头文件。分别尝试求不透明结构的大小、使用通道类型和访问运行状态，均应
+编译失败。语法检查使用 C99（MSVC 使用 C11），覆盖公共头文件边界
+（00285、00296、00340）。ECU 集成仍需表布局，未验证链接器符号隔离。
+
+[测试对端](../tests/integration/cantp/test_pending.c)在经典 CAN 和 8 字节 CAN FD 上
+按 N-SDU ID 61 和 5 发起两次分段发送，两个 FF 确认后均等待 FC。主周期为 1 ms 时，
+2500 和 6000 µs 的 N_Bs 分别在第 3 和第 6 个周期到期。停机后只交换这两个时限，
+核对超时顺序反转、每个发送方只收到一次失败确认及到期时的两条 Det 报告。
+调用方无需传入通道编号或超时参数（00286）。
+
 [sws]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=22
 [com]: com-tp.zh-CN.md#路由与所有权
 [ls]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=24
