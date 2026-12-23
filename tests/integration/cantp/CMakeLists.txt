@@ -42,7 +42,8 @@ add_frame_stack(frame_stack frame_headers 2u 4u)
 target_compile_definitions(frame_headers INTERFACE
     AOSAR_CANTP_OVFLW_QUEUE_DEPTH=8u
 )
-add_frame_stack(tp_stack stack_headers 5u 5u
+# ADR-28. Five callbacks, with the last N-SDU at the 16-bit limit.
+add_frame_stack(tp_stack stack_headers 5u 65536u
     "${CMAKE_CURRENT_SOURCE_DIR}/stack"
 )
 aosar_add_comm(stack_com Com stack_headers)
@@ -281,6 +282,13 @@ foreach(direction IN ITEMS RX TX)
     )
     add_test(NAME cantp_${name}_only COMMAND ${target})
     add_stop_test(cantp ${target} cantp_${name}_only)
+
+    # ADR-28. The ID space is a C constant. It can include holes up to
+    # ID 65535, but no handle can ever select a 65537th entry.
+    set(key CANTP_${direction}_NSDU_COUNT)
+    check_cantp_setting(${target} ${key} 65536 65536)
+    check_cantp_setting(${target} ${key} 65537 65536)
+    check_cantp_setting(${target} ${key} -1 0)
 
     # The missing N-SDU direction can still carry reverse FC frames.
     if(direction STREQUAL "RX")

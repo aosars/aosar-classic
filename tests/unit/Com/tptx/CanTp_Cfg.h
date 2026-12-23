@@ -13,6 +13,8 @@
 /* The Tx peer implements no receiver parameter services. */
 #define CANTP_CHANGE_PARAMETER_API STD_OFF
 #define CANTP_READ_PARAMETER_API   STD_OFF
-#define CANTP_TX_NSDU_COUNT        6u
+#ifndef CANTP_TX_NSDU_COUNT
+#define CANTP_TX_NSDU_COUNT 6u
+#endif /* CANTP_TX_NSDU_COUNT */
 
 #endif /* CANTP_CFG_H */

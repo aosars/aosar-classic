@@ -324,8 +324,12 @@ for each 29-bit format on Classical CAN and CAN FD.
 ranges independently. For 00035 the native checker rejects duplicate
 N-SDU IDs within a direction. Each Tx row selects one data frame for
 SF, FF and CF. Each Rx row selects at most one reverse FC frame. The
-frame tests follow both through permuted LSduR slots. Generation of
-symbolic IDs and complete ECUC consistency checks (00147) remain open.
+frame tests follow both through permuted LSduR slots. ADR-28 verifies
+the full 16-bit N-SDU ID range at its upper boundary and rejects
+unbound PduR targets. Both buses exercise ID 65535 against a five-route
+Com configuration. Keep ECUC 00301, 00268, 00241, 00261 and SWS 00147
+partial pending symbolic ID generation, Pdu reference resolution and
+full ECUC checks.
 
 [TP-38](cantp.md#tp-38-block-size-and-consecutive-waits) covers BS
 (ECUC 00276) and WFTmax (00251) on both buses. The one-way peer counts

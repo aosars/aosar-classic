@@ -244,6 +244,24 @@ if(ecu_dir STREQUAL "${config_root}/host")
     endforeach()
     add_stop_test(com test_com_tp_tx com_tp_tx)
     add_stop_test(pdur test_com_tp_tx pdur_tp_tx)
+
+    # ADR-28. Reuse the five Tx routes without allocating a full Com peer.
+    aosar_add_comm(tp_ids_pdur PduR tp_tx_headers)
+    target_compile_definitions(tp_ids_pdur PUBLIC CANTP_TX_NSDU_COUNT=65536u)
+    foreach(name IN ITEMS pdur_sparse pdur_duplicate)
+        add_executable(test_${name} unit/Com/tptx/test_pdur_ids.c)
+        target_link_libraries(test_${name} PRIVATE tp_ids_pdur aosar_host_det
+            aosar_comm_headers aosar_comm_layouts
+        )
+    endforeach()
+    target_compile_definitions(test_pdur_duplicate PRIVATE TEST_DUPLICATE_TP)
+    add_test(NAME pdur_sparse COMMAND test_pdur_sparse)
+    if(AOSAR_PDUR_DEV_ERROR_DETECT)
+        add_stop_test(pdur test_pdur_duplicate pdur_duplicate)
+    else()
+        add_test(NAME pdur_duplicate COMMAND test_pdur_duplicate)
+    endif()
+
     set(rx_support aosar_host_config aosar_host_det unity)
     add_host_test(test_com com_services unit/Com/test_com.c
         AOSAR::Com aosar_comm_headers test_schm_binding ${rx_support}

@@ -33,7 +33,7 @@ file(WRITE "${ecu}/include/Com_Cfg.h"
 configure_file("${CMAKE_CURRENT_LIST_DIR}/CanIf_Cfg.h"
     "${ecu}/include/CanIf_Cfg.h" COPYONLY)
 file(WRITE "${ecu}/include/CanTp_Cfg.h"
-    "#define CANTP_RX_NSDU_COUNT 5u\n#define CANTP_TX_NSDU_COUNT 5u\n"
+    "#define CANTP_RX_NSDU_COUNT 65536u\n#define CANTP_TX_NSDU_COUNT 65536u\n"
     "#define CANTP_MAIN_FUNCTION_PERIOD_US 1000u\n"
     "#include \"${host}/include/CanTp_Cfg.h\"\n")
 foreach(module IN ITEMS PduR LSduR)
@@ -117,7 +117,17 @@ reject_table("FD_ID, 64u, FALSE" "FD_ID, 9u, FALSE")
 reject_table(".FcSlot = 3u" ".FcSlot = 1u")
 reject_table(".DataFrame = 2u" ".DataFrame = 0u")
 # Require the derivation diagnostic before the native CanIf route check.
-reject_table(".Id = 4u" ".Id = 5u" "Check AOSAR_CANTP_CHANNEL_COUNT")
+# ADR-28. Shrink only one ID space. Its last active ID no longer fits.
+file(WRITE "${table}" "${valid}")
+foreach(direction IN ITEMS RX TX)
+    set(key "CANTP_${direction}_NSDU_COUNT")
+    string(REPLACE "${key} 65536u" "${key} 65535u" short "${settings}")
+    file(WRITE "${ecu}/include/CanTp_Cfg.h" "${short}")
+    expect_rejection("${key}" "Check AOSAR_CANTP_CHANNEL_COUNT")
+endforeach()
+file(WRITE "${ecu}/include/CanTp_Cfg.h" "${settings}")
+execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+reject_table("{ STACK_MIXED_NSDU," "{ 65534u,")
 reject_table(".CallbackId = 1u" ".CallbackId = 5u"
     "Check AOSAR_CANTP_CHANNEL_COUNT")
 reject_table("0u, CLASSIC_ID, 8u, FALSE" "5u, CLASSIC_ID, 8u, FALSE"
@@ -152,7 +162,7 @@ foreach(module IN ITEMS PduR LSduR)
         "#define ${prefix}_TP_RX_ROUTE_COUNT 5u\n${header}")
 endforeach()
 file(WRITE "${ecu}/include/CanTp_Cfg.h"
-    "#define CANTP_RX_NSDU_COUNT 5u\n#define CANTP_TX_NSDU_COUNT 0u\n"
+    "#define CANTP_RX_NSDU_COUNT 65536u\n#define CANTP_TX_NSDU_COUNT 0u\n"
     "#include \"${host}/include/CanTp_Cfg.h\"\n")
 execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
 
@@ -217,6 +227,7 @@ foreach(channel IN ITEMS 1 0)
  * @brief Supply Rx bindings to the CanTp configuration object.
  */
 #include "receivers.h"
+#include "stack.h"
 ]=] "${rx}\n")
     execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
     # Generic uses .obj, while the nested Linux checker uses .o.

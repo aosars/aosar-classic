@@ -498,7 +498,15 @@ with `CANTP_TABLE(array)` so its size follows the rows. Omit empty tables.
 Set `CANTP_CHANGE_PARAMETER_API` and `CANTP_READ_PARAMETER_API` independently
 in `CanTp_Cfg.h` (both default to `STD_ON`). Each must select the same
 `STD_ON` or `STD_OFF` in preprocessing and C, even without tables.
-In the same header, count N-SDU handles per direction, including holes.
+In the same header, set `CANTP_RX_NSDU_COUNT` and `CANTP_TX_NSDU_COUNT`
+to the size of each local ID space, including holes. Use zero for an
+empty direction. The largest legal ID, 65535, requires a count of 65536
+(ECUC 00301, 00268). A hole does not create a route. PduR checks Tx
+destinations with one bit per possible ID, rounded to 32-bit words.
+At 65536 slots the bitmap alone uses 8 KiB of stack. Measure the full
+initialization call chain in the target build, including other local
+arrays and any interrupts sharing that stack. Use compact IDs when
+stack space is limited.
 With ECU tables, channel derivation and initialization check each `Id`
 against its declared N-SDU count and each `CallbackId` against the PduR
 TP route count for that direction. An omitted PduR count means zero

@@ -30,6 +30,7 @@
 #include "host_det.h"
 #include "host_schm.h"
 #include "tp_frames.h"
+#include "tp_routes.h"
 #include "unity.h"
 
 #include <string.h>
@@ -691,7 +692,7 @@ static void test_frozen_pending(void)
     TEST_ASSERT_EQUAL_UINT8(88u, frame.Data[2]);
     TEST_ASSERT_EQUAL_UINT8(0u, frame.Data[10]);
     TEST_ASSERT_EQUAL_UINT8(9u, frame.Data[11]);
-    TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(4u));
+    TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(STACK_MIXED_NSDU));
 }
 
 /* PTX-08. Channel one shares Normal Fixed with the three-copy route.
@@ -823,8 +824,8 @@ static void test_retry(void)
     take(&frame, 0xD8CE3412u, 64u);
     /* No successful confirmation arrived to clear this bit. */
     TEST_ASSERT_EQUAL_UINT8(1u, frame.Data[10]);
-    TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(4u));
-    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_CancelTransmit(4u));
+    TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(STACK_MIXED_NSDU));
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_CancelTransmit(STACK_MIXED_NSDU));
     report(2u, 0x4Au, CANTP_E_OPER_NOT_SUPPORTED);
     tick_tx(3u);
     idle();
@@ -1076,8 +1077,6 @@ static void test_shared(void)
     static CanTp_ConfigType cfg;
     static CanTp_RxNSduType inputs[5];
     static CanTp_TxNSduType outputs[5];
-    Aosar_TpBindingType rx[5];
-    Aosar_TpBindingType tx[5];
     CanTp_Shutdown();
     cfg = CanTp_Config;
     TEST_ASSERT_EQUAL_UINT32(5u, cfg.Rx.Count);
@@ -1098,7 +1097,7 @@ static void test_shared(void)
         inputs[i].Link.Padding = TRUE;
         outputs[i].Link = inputs[i].Link;
     }
-    TEST_ASSERT_TRUE(Aosar_CheckCanTp(&cfg, rx, 5u, tx, 5u));
+    TEST_ASSERT_TRUE(valid_cantp_routes(&cfg));
     CanTp_Init(&cfg);
     const uint8 classic_payload[8] = { 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u };
     const uint8 fixed_payload[12] = { 11u, 12u, 13u, 14u, 15u, 16u,
@@ -1526,6 +1525,50 @@ static void generic_transfer(boolean mixed, boolean fd)
     TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
 }
 
+/* ADR-28. Handle 65535 selects the fifth row on either bus. A hole or
+ * a frame index cannot select that reception. Only the configured ID
+ * can change its grant or cancel it before the final CF.
+ * @see ECUC_CanTp_00301, ECUC_CanTp_00268, SWS_CanTp_00260 */
+static void test_last_nsdu(void)
+{
+#if defined(TEST_SPECIFIC)
+    const Can_IdType base = 0x98CE0000u;
+    const uint32 size = 8u;
+#else
+    const Can_IdType base = 0xD8CE0000u;
+    const uint32 size = 64u;
+#endif /* TEST_SPECIFIC */
+    uint8 ff[64] = { 0x56u, 0x10u, 201u };
+    Aosar_HostCanFrameType frame;
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+    const uint8 bs = 3u;
+    TEST_ASSERT_EQUAL(E_OK, CanTp_ChangeParameter(STACK_MIXED_NSDU, TP_BS, bs));
+#else
+    const uint8 bs = 2u;
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
+    receive(base | 0x3412u, ff, size);
+    take(&frame, base | 0x1234u, 4u);
+    const uint8 grant[4] = { 0x56u, 0x30u, bs, 1u };
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(grant, frame.Data, sizeof(grant));
+#if (CANTP_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_CancelReceive(4u));
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_CancelReceive(65534u));
+#endif /* (CANTP_DEV_ERROR_DETECT) == STD_OFF */
+#if (CANTP_READ_PARAMETER_API) == STD_ON
+    uint16 value = 0u;
+    TEST_ASSERT_EQUAL(E_OK,
+                      CanTp_ReadParameter(STACK_MIXED_NSDU, TP_BS, &value));
+    TEST_ASSERT_EQUAL_UINT16(bs, value);
+#endif /* (CANTP_READ_PARAMETER_API) == STD_ON */
+    TEST_ASSERT_EQUAL_UINT32(0u, app.indications);
+    TEST_ASSERT_EQUAL(E_OK, CanTp_CancelReceive(STACK_MIXED_NSDU));
+    TEST_ASSERT_EQUAL_UINT32(1u, app.indications);
+    TEST_ASSERT_EQUAL_UINT16(MIXED, app.rx_id);
+    TEST_ASSERT_EQUAL(E_NOT_OK, app.rx_result);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+    idle();
+}
+
 static void test_generic_fd_normal(void)
 {
     generic_transfer(FALSE, TRUE);
@@ -1559,6 +1602,7 @@ static void test_shared_fd(void)
 /* Select the cases independently of the ECU values under test. */
 static void run_stack(boolean specific)
 {
+    RUN_TEST(test_last_nsdu);
     if (specific) {
         RUN_TEST(test_specific_classic_mixed);
         RUN_TEST(test_specific_fd_normal);
