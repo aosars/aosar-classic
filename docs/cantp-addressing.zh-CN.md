@@ -191,6 +191,18 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   成功重做分段传输。交叉构建按方向分别拒绝反向 FC 总线类型不符和无效 FD 长度。
   另行拒绝越界的路由目标。两条 IF 和五条 TP 路由时拒绝确认 ID 7 和 65535，
   仅有五个 FC 发送端点时拒绝确认 ID 5。
+- **ADR-33** Normal Fixed 和 Mixed 29 均覆盖经典 CAN 的 8 字节及 CAN FD 的
+  8、12、16、20、24、32、48、64 字节 TX_DL。FD 接收上限保持 64 字节，
+  反向 FC 容量保持 8 字节。核对收发容量映射、最大单帧以及多一字节时的分段。
+  在[通用寻址回环](../tests/integration/cantp/test_generic.c)中，FF 后发送两帧
+  满长 CF 和一帧短尾 CF。BS 为 2，初始缓冲区比首块需求少一字节，在 N_Br
+  第二次轮询时恰好够用。第二帧 CF 后，尾块缓冲区始终少一字节直至超时。
+  应发送一次 WAIT，待确认期间不轮询。一拍后确认 WAIT，再在第二次轮询时
+  恰好提供尾块空间。三次回复均核对反向地址、BS 和 STmin。FD 的 TX_DL
+  大于 8 时，修改 12 字节末帧的三个填充字节，验证上层只收到有效载荷。
+  [交叉构建](../tests/integration/cantp/cross.cmake)先单独将 CanTp 的 FD 发送
+  容量改为 12 字节，须拒绝仍为 64 字节的 CanIf 发送配置。保持接收上限为
+  64 字节，将 CanIf 发送容量同步为 12 字节后应通过。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

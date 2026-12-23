@@ -438,6 +438,11 @@ LSduR TP 帧。本地数据帧 ID 65535 直接使用行索引 65535。反向 FC 
 即使容量为 8 字节也须开启 `FlexibleDataRate`。数据帧和反向 FC 的 FDF 必须一致，
 容量可不同。线上实际帧长可以小于配置容量。
 
+接收上限与 TX_DL 独立。例如，接收上限为 64 字节的 FD 路由可以收到 12 字节
+的 FF。BS 为 2 时，后续两帧满长 CF 的有效载荷在 Normal Fixed 下共 22 字节，
+在 Mixed 29 下共 20 字节。末块只需剩余载荷空间。计算缓冲区需求时排除 PCI、
+地址前缀和 DLC 填充（[ADR-33](cantp-addressing.zh-CN.md#验收契约)）。
+
 在 `CanTp_Cfg.h` 中设置 `CANTP_FLEXIBLE_DATA_RATE_SUPPORT`（ECUC 00305，
 默认 `STD_ON`）。设为 `STD_OFF` 时，即使当前帧槽全部使用经典 CAN，各表也必须将
 `FlexibleDataRate` 置为假。设为 `STD_ON` 时，各表仍须单独启用 FD。

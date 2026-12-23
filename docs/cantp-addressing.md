@@ -264,6 +264,22 @@ at the PduR/Com boundary for ADR-20.
   FD length independently in each direction. Reject out-of-range router
   destinations and confirmation IDs 7 and 65535 with two IF and five TP
   rows. With only five FC outputs, reject confirmation ID 5.
+- **ADR-33** Run Normal Fixed and Mixed 29 on Classical CAN at 8 bytes
+  and on CAN FD at each TX_DL of 8, 12, 16, 20, 24, 32, 48 and 64.
+  Keep the FD Rx ceiling at 64 and the reverse FC capacity at 8. Check
+  both projected capacities, the largest SF and a payload one byte larger.
+  In the [generic loopback](../tests/integration/cantp/test_generic.c),
+  follow an FF with two full CFs and a short final CF. With BS 2, start
+  one byte short of the first block and grant exactly enough on the
+  second N_Br poll. After CF2, stay one byte short of the tail through
+  expiry. Expect one WAIT and no poll while its confirmation is pending.
+  Confirm after one tick, then grant the tail on the second poll.
+  Check the reversed address, BS and STmin on all three replies. On FD
+  above 8 bytes, change the three pad bytes of the 12-byte final CF and
+  verify only the payload reaches the upper layer.
+  In the [cross build](../tests/integration/cantp/cross.cmake), shorten
+  only the CanTp FD output to 12 bytes. Reject the stale 64-byte CanIf
+  output, then accept a matching 12-byte output with Rx still at 64.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

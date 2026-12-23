@@ -543,6 +543,13 @@ CAN. CAN FD allows 8, 12, 16, 20, 24, 32, 48 or 64 bytes and requires
 but can have different capacities. These limits describe the configured
 capacity. Shorter frames remain valid on the wire.
 
+Keep the Rx ceiling separate from TX_DL. For example, an FD receiver
+configured for 64 bytes can receive a 12-byte FF. With BS 2 the next
+two full CFs need 22 payload bytes for Normal Fixed or 20 for Mixed 29.
+For the last block, grant only the remaining payload. Exclude PCI, the
+address prefix and DLC padding from the buffer calculation
+([ADR-33](cantp-addressing.md#acceptance-contract)).
+
 Set `CANTP_FLEXIBLE_DATA_RATE_SUPPORT` in `CanTp_Cfg.h` (ECUC 00305,
 default `STD_ON`). With `STD_OFF`, every table must set `FlexibleDataRate`
 to false, even if all current slots are Classical CAN. With `STD_ON`,
