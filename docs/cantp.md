@@ -28,6 +28,9 @@ the configuration (00030, 00202). The main function ignores calls while
 off. Each tick decrements active Rx and Tx timers independently by
 `PeriodUs`, saturating at zero (00122).
 
+[ADR-29](cantp-addressing.md#acceptance-contract) checks duplicate route
+handles before resetting any connection. With DET off a rejected table
+leaves the active configuration, parameters, timers and queue intact.
 A valid repeat resets all connections to idle (00111, 00273). With DET
 off it returns. With DET on the host stops after reporting the error.
 CanTp 00293 assigns no duplicate-init value. AOSAR assigns one under

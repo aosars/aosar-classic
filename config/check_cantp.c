@@ -10,20 +10,6 @@
 #include "CanTp_Config.h"
 #include "Std_Types.h"
 
-/* The frame index is the callback handle. Multiple connections may use
- * that handle, but two rows must not name the same LSduR endpoint. */
-static boolean valid_endpoints(const CanTp_FrameType *frames, uint32 count)
-{
-    for (uint32 i = 0u; i < count; ++i) {
-        for (uint32 j = 0u; j < i; ++j) {
-            if (frames[j].LSduRId == frames[i].LSduRId) {
-                return FALSE;
-            }
-        }
-    }
-    return TRUE;
-}
-
 /* PF is a host profile constraint, independent of priority and FDF.
  * @see ECUC_CanTp_00250, ECUC_CanTp_00270 */
 static boolean valid_pf(const CanTp_ConnectionType *link,
@@ -166,9 +152,7 @@ boolean Aosar_CheckCanTp(const CanTp_ConfigType *cfg, Aosar_TpBindingType *rx,
         ((rxSize != 0u) && (rx == NULL_PTR)) ||
         ((txSize != 0u) && (tx == NULL_PTR)) || (cfg == NULL_PTR) ||
         (cfg->Rx.Count > rxSize) || (cfg->Tx.Count > txSize) ||
-        !CanTp_ValidateChannels(cfg) ||
-        !valid_endpoints(cfg->RxFrames.Items, cfg->RxFrames.Count) ||
-        !valid_endpoints(cfg->TxFrames.Items, cfg->TxFrames.Count)) {
+        !CanTp_ValidateChannels(cfg)) {
         return FALSE;
     }
     const Aosar_TpBindingType spare = { 0 };

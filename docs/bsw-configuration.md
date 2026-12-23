@@ -512,9 +512,17 @@ against its declared N-SDU count and each `CallbackId` against the PduR
 TP route count for that direction. An omitted PduR count means zero
 callbacks, even when LSduR carries reverse FC. Check `LSduRId` against the frame
 count, including spare rows. Standalone test peers without an N-SDU
-count can use the full `PduIdType` range. The [native checker](../config/check_cantp.c)
-derives the upper bindings, verifies uniqueness and checks the actual
-routes across modules.
+count can use the full `PduIdType` range.
+
+Channel derivation, the [native checker](../config/check_cantp.c) and
+`CanTp_Init` check three sets of handles independently for Rx and Tx.
+Each N-SDU needs its own `Id` and singlecast PduR `CallbackId`. Each frame
+row needs its own `LSduRId`, even if unused. To share a frame, reference
+the same row from multiple connections. Numbers may repeat across sets
+and directions. The CanTp check reuses a 128-byte bitmap for groups of
+1024 handles, skipping gaps after the first pass. Each set needs at most
+64 passes. Include the complete call chain in the target stack budget.
+The native checker also verifies the actual routes across modules.
 Omit the peer tables. Number channels densely
 from zero. Index frames by indication or confirmation handle. `FcSlot`
 is the reverse index plus one, zero for no FC.

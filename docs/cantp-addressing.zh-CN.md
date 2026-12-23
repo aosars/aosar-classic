@@ -150,6 +150,15 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   [PduR 测试](../tests/unit/Com/tptx/test_pdur_ids.c)验证互异目标
   0、31、32、65534 和 65535 可以共存。将 65534 改为 65535 后，开启 DET 时须报告
   `PDUR_E_INIT_FAILED`，关闭 DET 时连有效的 IF 路由也不得转发。
+- **ADR-29** 分方向检查 N-SDU ID、PduR 回调和 LSduR 帧端点重复，涵盖备用帧、
+  跨 1023/1024 的乱序 ID 和重复的 65535。允许收发复用同一数值，多条连接可引用
+  同一数据或 FC 帧索引。交叉构建分别向收发两侧单独注入三类重复，六种情况
+  都须在通道推导时失败。
+  在经典 CAN 和 CAN FD 上，分别在等待 CTS 确认和 CF 时尝试换入无效表。
+  关闭 DET 时接收须正常完成，BS 和 STmin 保持不变，原 N_Bs 按时到期，
+  后继排队请求只确认一次。开启 DET 时须先于重复初始化检查报告
+  `CANTP_E_INIT_FAILED`。此时两种总线均保持发送活动。FD 还同时保持接收活动，
+  端点重复时等待 CTS 确认，发送方 ID 或回调重复时等待 CF。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

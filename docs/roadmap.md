@@ -126,6 +126,7 @@ ADR-25 checks the pre-compile FD switch during configuration and initialization.
 ADR-26 checks shared outgoing FC prefixes and loops replies back to both senders.
 ADR-27 checks shared data and FC inputs with PCI at different offsets.
 ADR-28 checks sparse N-SDU IDs up to 65535 through PduR and CanTp.
+ADR-29 rejects duplicate route handles before replacing an active table.
 
 ## Configuration automation
 
