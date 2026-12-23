@@ -28,6 +28,10 @@
  * callers can still inspect the layout without compiling C11 assertions.
  * @see ECUC_CanTp_00299, ECUC_CanTp_00300 */
 #if defined(__STDC_VERSION__) && (__STDC_VERSION__ >= 201112L)
+_Static_assert(((CANTP_CHANNEL_CAPACITY) > 0) &&
+                   ((CANTP_CHANNEL_CAPACITY) <= 65535u),
+               "Invalid CanTp channel capacity");
+
 #if (CANTP_CHANGE_PARAMETER_API) == STD_ON
 _Static_assert((CANTP_CHANGE_PARAMETER_API) == STD_ON,
                "Invalid CANTP_CHANGE_PARAMETER_API");
@@ -239,7 +243,7 @@ struct CanTp_ConfigType
 {
     uint32 PeriodUs;               /**< Main function period. */
     uint32 JitterUs;               /**< Maximum delay per scheduled timer. */
-    uint16 ChannelCount;           /**< Independent connection channels. */
+    uint16 ChannelCount;           /**< Channel count derived from Rx and Tx. */
     uint8 PaddingByte;             /**< Fill value for CAN and FD padding. */
     boolean FlexibleDataRate;      /**< Permit FD frames, even at DLC 8. */
     boolean DynId;                 /**< Allow frame metadata. */
@@ -280,7 +284,8 @@ static inline boolean CanTp_ValidBinding(const CanTp_ConnectionType *link,
     const CanTp_FrameTableType *data =
         receive ? &cfg->RxFrames : &cfg->TxFrames;
     const CanTp_FrameTableType *fc = receive ? &cfg->TxFrames : &cfg->RxFrames;
-    if ((link->Length == 0u) || (link->Channel >= cfg->ChannelCount) ||
+    const uint32 capacity = CANTP_CHANNEL_CAPACITY;
+    if ((link->Length == 0u) || (link->Channel >= capacity) ||
         (link->DataFrame >= data->Count) || (link->FcSlot > fc->Count) ||
         (link->Generic && !cfg->GenericConnections) ||
         !CanTp_ValidOctet(&link->NSa) || !CanTp_ValidOctet(&link->NTa) ||
@@ -361,19 +366,15 @@ static inline boolean CanTp_WithinBudget(const CanTp_ConfigType *cfg,
 }
 
 /**
- * @brief Check the scheduling domain before publishing or projecting it.
+ * @brief Derive the dense channel range from both N-SDU tables.
  * @param[in] cfg ECU tables borrowed for this check. Null is rejected.
  * @pre Nonempty tables use CANTP_TABLE with complete arrays.
- * @retval TRUE Each configured channel owns at least one valid binding.
- * @retval FALSE Missing tables, invalid timing, capacity or channel map.
+ * @return Number of channels, or zero for invalid or empty tables.
  * @see SWS_CanTp_00121, SWS_CanTp_00289, ECUC_CanTp_00240
  */
-static inline boolean CanTp_ValidateChannels(const CanTp_ConfigType *cfg)
+static inline uint16 CanTp_DeriveChannelCount(const CanTp_ConfigType *cfg)
 {
-    /* Keep the comparison valid even for the full uint16 count range. */
-    const uint32 capacity = CANTP_CHANNEL_CAPACITY;
     if ((cfg == NULL_PTR) || (cfg->PeriodUs == 0u) ||
-        (cfg->ChannelCount == 0u) || (cfg->ChannelCount > capacity) ||
         (cfg->GenericConnections && !cfg->DynId) || (cfg->Rx.Count > 65536u) ||
         (cfg->Tx.Count > 65536u) || (cfg->RxFrames.Count > 65536u) ||
         (cfg->TxFrames.Count > 65536u) ||
@@ -381,7 +382,7 @@ static inline boolean CanTp_ValidateChannels(const CanTp_ConfigType *cfg)
         ((cfg->Tx.Count == 0u) != (cfg->Tx.Items == NULL_PTR)) ||
         ((cfg->RxFrames.Count == 0u) != (cfg->RxFrames.Items == NULL_PTR)) ||
         ((cfg->TxFrames.Count == 0u) != (cfg->TxFrames.Items == NULL_PTR))) {
-        return FALSE;
+        return 0u;
     }
 
     /* Mark each shared channel once. Sparse N-SDU IDs are independent
@@ -392,7 +393,7 @@ static inline boolean CanTp_ValidateChannels(const CanTp_ConfigType *cfg)
         const CanTp_ConnectionType *link = &sdu->Link;
         if (!CanTp_ValidBinding(link, cfg, TRUE) ||
             !CanTp_ValidSTmin(sdu, sdu->STmin)) {
-            return FALSE;
+            return 0u;
         }
         /* CanTpNbr includes N_Ar. Check before subtracting.
          * @see ECUC_CanTp_00245, ECUC_CanTp_00277, ECUC_CanTp_00279 */
@@ -401,7 +402,7 @@ static inline boolean CanTp_ValidateChannels(const CanTp_ConfigType *cfg)
              (sdu->NcrUs == 0u) ||
              !CanTp_WithinBudget(cfg, sdu->NbrUs - sdu->NarUs, sdu->NarUs,
                                  sdu->PeerNbsUs))) {
-            return FALSE;
+            return 0u;
         }
         used[link->Channel] = TRUE;
     }
@@ -412,22 +413,41 @@ static inline boolean CanTp_ValidateChannels(const CanTp_ConfigType *cfg)
          * @see SWS_CanTp_00167, SWS_CanTp_00086 */
         if (!CanTp_ValidBinding(link, cfg, FALSE) || (sdu->NasUs == 0u) ||
             (sdu->NcsUs == 0u)) {
-            return FALSE;
+            return 0u;
         }
         if ((link->FcSlot != 0u) &&
             ((sdu->NbsUs == 0u) ||
              !CanTp_WithinBudget(cfg, sdu->NcsUs, sdu->NasUs,
                                  sdu->PeerNcrUs))) {
-            return FALSE;
+            return 0u;
         }
         used[link->Channel] = TRUE;
     }
-    for (uint32 i = 0u; i < cfg->ChannelCount; ++i) {
-        if (!used[i]) {
-            return FALSE;
+    uint32 count = 0u;
+    for (uint32 i = 0u; i < (CANTP_CHANNEL_CAPACITY); ++i) {
+        if (used[i]) {
+            if (i != count) {
+                return 0u;
+            }
+            ++count;
         }
     }
-    return TRUE;
+    return (uint16)count;
+}
+
+/**
+ * @brief Recheck the generated count before publishing or projecting it.
+ * @param[in] cfg ECU tables borrowed for this check. Null is rejected.
+ * @retval TRUE The nonempty routing matches the generated count.
+ * @retval FALSE Invalid tables or stale channel count.
+ * @see SWS_CanTp_00121, SWS_CanTp_00289
+ */
+static inline boolean CanTp_ValidateChannels(const CanTp_ConfigType *cfg)
+{
+    const uint32 capacity = CANTP_CHANNEL_CAPACITY;
+    return (cfg != NULL_PTR) && (cfg->ChannelCount != 0u) &&
+           (cfg->ChannelCount <= capacity) &&
+           (cfg->ChannelCount == CanTp_DeriveChannelCount(cfg));
 }
 
 /**

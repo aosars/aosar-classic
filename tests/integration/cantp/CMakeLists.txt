@@ -126,6 +126,10 @@ foreach(profile IN ITEMS frames sev_all sev_wide)
     )
 endforeach()
 
+aosar_cantp_channels(stack_channels stack/ecu.c stack_headers)
+aosar_cantp_channels(specific_channels stack/ecu.c stack_headers)
+target_compile_definitions(specific_channels_probe PRIVATE TEST_SPECIFIC)
+
 # Both CanTp builds drive the same Com and lower layers.
 foreach(profile IN ITEMS stack queued)
     set(transport cantp_${profile}_transport)
@@ -138,7 +142,7 @@ foreach(profile IN ITEMS stack queued)
         )
     endif()
     add_host_test(test_cantp_${profile} cantp_${profile} stack/test_stack.c
-        stack_com ${transport} test_schm_binding aosar_host_det
+        stack_channels stack_com ${transport} test_schm_binding aosar_host_det
         test_cantp_check unity
     )
     target_sources(test_cantp_${profile} PRIVATE stack/ecu.c)
@@ -187,8 +191,8 @@ add_test(NAME cantp_read_only COMMAND test_cantp_read_only)
 # ADR-07..09. Run the alternate five-route ECU through the same
 # validator and real Com loopback as the default tables.
 add_host_test(test_cantp_specific cantp_specific stack/test_stack.c
-    stack_com cantp_stack_transport test_schm_binding aosar_host_det
-    test_cantp_check unity
+    specific_channels stack_com cantp_stack_transport test_schm_binding
+    aosar_host_det test_cantp_check unity
 )
 target_sources(test_cantp_specific PRIVATE stack/ecu.c)
 target_compile_definitions(test_cantp_specific PRIVATE TEST_SPECIFIC)
@@ -203,6 +207,8 @@ foreach(profile IN ITEMS layout specific_layout)
     )
     add_test(NAME cantp_${profile} COMMAND ${target})
 endforeach()
+target_link_libraries(test_cantp_layout PRIVATE stack_channels)
+target_link_libraries(test_cantp_specific_layout PRIVATE specific_channels)
 target_compile_definitions(test_cantp_specific_layout PRIVATE TEST_SPECIFIC)
 
 # Exercise the cross build path with the supported x86-64 platform ABI.

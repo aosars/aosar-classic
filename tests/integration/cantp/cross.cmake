@@ -56,15 +56,32 @@ execute_process(
 set(build "${CMAKE_COMMAND}" --build cross --target aosar_host_config)
 execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
 
-# Incremental changes must rerun the checker. An unrelated toolchain or
-# compilation failure cannot satisfy this rejection.
-string(REPLACE ".NcsUs = 3000u" ".NcsUs = 0u" invalid "${valid}")
-file(WRITE "${table}" "${invalid}")
-execute_process(COMMAND ${build} RESULT_VARIABLE status
-    OUTPUT_VARIABLE log ERROR_VARIABLE log)
-if(status EQUAL 0 OR NOT log MATCHES "Invalid CanTp configuration or TP route")
-    message(FATAL_ERROR "Expected rejection of zero N_Cs.\n${log}")
-endif()
+# A header-only route change must regenerate the count and recompile
+# both ECU objects. The native checker rejects stale counts in either direction.
+string(REPLACE ".Channel = 1u" ".Channel = SECOND_CHANNEL" routes "${valid}")
+file(WRITE "${table}" "#include \"routes.h\"\n${routes}")
+foreach(channel IN ITEMS 0 1)
+    file(WRITE "${ecu}/include/routes.h" "#define SECOND_CHANNEL ${channel}u\n")
+    execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+endforeach()
+
+# An unrelated toolchain or compilation failure cannot satisfy a rejection.
+function(reject_table old new)
+    string(REPLACE "${old}" "${new}" invalid "${valid}")
+    file(WRITE "${table}" "${invalid}")
+    execute_process(COMMAND ${build} RESULT_VARIABLE status
+        OUTPUT_VARIABLE log ERROR_VARIABLE log)
+    if(status EQUAL 0 OR
+       NOT log MATCHES "Invalid CanTp configuration or TP route")
+        message(FATAL_ERROR "Expected rejection of ${new}.\n${log}")
+    endif()
+endfunction()
+reject_table(".Channel = 0u" ".Channel = 1u")
+reject_table(".Channel = 1u" ".Channel = 2u")
+reject_table("AOSAR_CANTP_CHANNEL_COUNT" "2u")
+reject_table("AOSAR_CANTP_CHANNEL_COUNT" "0u")
+reject_table("CANTP_TABLE(tx)" "{ .Items = tx, .Count = 6u }")
+reject_table(".NcsUs = 3000u" ".NcsUs = 0u")
 file(WRITE "${table}" "${valid}")
 execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
 

@@ -143,6 +143,7 @@ void setUp(void)
     host_det_clear();
     Can_Init(NULL_PTR);
     CanIf_Init(NULL_PTR);
+    TEST_ASSERT_EQUAL_UINT16(2u, CanTp_Config.ChannelCount);
     CanTp_Init(&CanTp_Config);
     Com_Init(NULL_PTR);
     TEST_ASSERT_EQUAL_INT(COM_INIT, Com_GetStatus());

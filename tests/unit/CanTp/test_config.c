@@ -70,6 +70,37 @@ static boolean valid(void)
     return Aosar_CheckCanTp(&ecu, rx, 2u, tx, 2u);
 }
 
+static void test_channel_count(void)
+{
+    /* The two directions can share a channel despite sparse handles. */
+    ecu.ChannelCount = 0u;
+    TEST_ASSERT_EQUAL_UINT16(1u, CanTp_DeriveChannelCount(&ecu));
+    TEST_ASSERT_FALSE(CanTp_ValidateChannels(&ecu));
+    receivers[0].Link.Channel = 1u;
+    TEST_ASSERT_EQUAL_UINT16(2u, CanTp_DeriveChannelCount(&ecu));
+    TEST_ASSERT_EQUAL_UINT16(0u, ecu.ChannelCount);
+    ecu.ChannelCount = 1u;
+    TEST_ASSERT_FALSE(CanTp_ValidateChannels(&ecu));
+    ecu.ChannelCount = 2u;
+    TEST_ASSERT_TRUE(CanTp_ValidateChannels(&ecu));
+
+    /* Channel zero is missing, then the Tx row exceeds static capacity. */
+    senders[0].Link.Channel = 1u;
+    TEST_ASSERT_EQUAL_UINT16(0u, CanTp_DeriveChannelCount(&ecu));
+    senders[0].Link.Channel = 65535u;
+    TEST_ASSERT_EQUAL_UINT16(0u, CanTp_DeriveChannelCount(&ecu));
+    senders[0].Link.Channel = 0u;
+    ecu.Rx.Count = 0u;
+    TEST_ASSERT_EQUAL_UINT16(0u, CanTp_DeriveChannelCount(&ecu));
+    ecu.Rx.Items = NULL_PTR;
+    TEST_ASSERT_EQUAL_UINT16(1u, CanTp_DeriveChannelCount(&ecu));
+    TEST_ASSERT_FALSE(CanTp_ValidateChannels(&ecu));
+    ecu.Tx.Count = 0u;
+    ecu.Tx.Items = NULL_PTR;
+    TEST_ASSERT_EQUAL_UINT16(0u, CanTp_DeriveChannelCount(&ecu));
+    TEST_ASSERT_EQUAL_UINT16(0u, CanTp_DeriveChannelCount(NULL_PTR));
+}
+
 static void test_projection(void)
 {
     Aosar_TpBindingType rx[2];
@@ -624,6 +655,7 @@ static void test_timing(void)
 int main(void)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_channel_count);
     RUN_TEST(test_projection);
     RUN_TEST(test_capacity);
     RUN_TEST(test_frame_extent);

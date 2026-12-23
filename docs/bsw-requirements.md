@@ -25,7 +25,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Com | 360 | 58 | 45 | 310 | 24 | 0 | 23 | 0 | 3 |
 | PduR | 85 | 16 | 11 | 50 | 2 | 0 | 30 | 0 | 3 |
-| CanTp | 257 | 10 | 10 | 174 | 76 | 1 | 4 | 0 | 2 |
+| CanTp | 257 | 10 | 10 | 175 | 76 | 1 | 3 | 0 | 2 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
 | CanIf | 157 | 72 | 16 | 81 | 13 | 0 | 57 | 1 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
@@ -35,7 +35,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 90 | 0 | 0 | 54 | 28 | 0 | 6 | 2 | 0 |
-| Total | 1235 | 232 | 138 | 817 | 204 | 1 | 184 | 11 | 18 |
+| Total | 1235 | 232 | 138 | 818 | 204 | 1 | 183 | 11 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -213,7 +213,7 @@ This inventory does not assess all of ISO 15765-2 or general BSW rules.
 | --- | --- | --- | --- |
 | T01 | H/P/G | [SWS_CanTp_00208][T01] | Interfaces and lifecycle |
 | T02 | H/P | [SWS_CanTp_00079][T02] | Reception and flow control |
-| T03 | H/P/G | [SWS_CanTp_00086][T03] | Transmission and channels |
+| T03 | H/P | [SWS_CanTp_00086][T03] | Transmission and channels |
 | T04 | H/P | [SWS_CanTp_00351][T04] | Frame layout and addressing |
 | T05 | H/P | [SWS_CanTp_00164][T05] | Protocol timing |
 | T06 | H/P/D/N | [SWS_CanTp_00352][T06] | Diagnostics |
@@ -327,9 +327,12 @@ the final N_Br poll after WAIT and N_Cs expiry (T02, T05, T06).
   Section 7.4.3 lists no production errors (00291, N).
 - [Configuration tests](../tests/unit/CanTp/test_config.c) check Rx frame
   sharing across channels (00248) and the single-frame limit for functional
-  addressing (00092). They validate the handwritten channel count. Automatic
-  derivation from routes remains open (00289, G), as do network import
-  (00146) and Rx/Tx symbol generation (ECUC 00301/00268). The loadable
+  addressing (00092). The [native tool](../config/derive_cantp.c) derives
+  the channel count from both directions (00289). The Com loopback checks
+  the compiled value on both buses. The [cross build](../tests/integration/cantp/cross.cmake)
+  changes routes without a clean build and rejects gaps, excess channels
+  and literal counts. Network import (00146) and Rx/Tx symbol generation
+  (ECUC 00301/00268) remain open. The loadable
   configuration limit (ECUC 00304, N) does not apply to this build.
 
 ## LSduR

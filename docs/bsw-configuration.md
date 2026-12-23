@@ -458,10 +458,21 @@ Providing `include/CanTp_Cfg.h` enables the runtime. An IF-only ECU may
 omit it. A configuration source without the header is rejected.
 
 `CANTP_CHANNEL_CAPACITY` bounds the pool (1–65535, default 1). Both host
-profiles reserve two slots without enabling TP routes. `CanTp_Init`
-rechecks the period, table bounds, frame references and dense channel
-assignment. Keep the selected tables immutable until shutdown or successful
-reinitialization. Rejection preserves the old state with DET off.
+profiles reserve two slots without enabling TP routes.
+
+In `src/CanTp_Cfg.c`, include `<CanTp_Channels.h>` and replace any literal
+count with `.ChannelCount = AOSAR_CANTP_CHANNEL_COUNT`. Assign each Rx and
+Tx N-SDU a `Link.Channel`. Use consecutive indices starting at zero.
+The native tool compiles the same tables with a zero placeholder and
+counts shared indices once across both directions (SWS_CanTp_00289).
+An empty map, a gap or an index outside the pool fails the build.
+The generated header stays in the build tree. Use the macro only for
+`ChannelCount`. Keep routing independent of the result.
+
+`CanTp_Init` rechecks the generated count against the routes along with
+the period, table bounds and frame references. Keep the selected tables
+immutable until shutdown or successful reinitialization. Rejection preserves
+the old state with DET off.
 With DET on, [lifecycle errors](cantp.md#lifecycle) stop the host.
 
 With TP Rx routes and Tx frames, `AOSAR_CANTP_OVFLW_QUEUE_DEPTH`

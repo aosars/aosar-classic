@@ -44,6 +44,35 @@ if(aosar_nm_modules)
     )
 endif()
 
+# Compile the actual ECU initializers with a placeholder, then publish
+# the derived constant only to the final table compilation.
+function(aosar_cantp_channels target source headers)
+    set(dir "${CMAKE_CURRENT_BINARY_DIR}/channels/${target}/$<CONFIG>")
+    set(header "${dir}/CanTp_Channels.h")
+    set(script "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/derive_cantp.cmake")
+    set(probe "${CMAKE_CURRENT_BINARY_DIR}/channels/probe")
+    file(CONFIGURE OUTPUT "${probe}/CanTp_Channels.h"
+        CONTENT "#define AOSAR_CANTP_CHANNEL_COUNT 0u\n"
+    )
+    add_executable(${target}_probe
+        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/derive_cantp.c" "${source}"
+    )
+    aosar_configure_c11(${target}_probe)
+    target_include_directories(${target}_probe BEFORE PRIVATE "${probe}")
+    target_link_libraries(${target}_probe PRIVATE
+        ${headers} aosar_comm_headers aosar_comm_layouts
+    )
+    add_custom_command(OUTPUT "${header}"
+        COMMAND "${CMAKE_COMMAND}" "-Dprobe=$<TARGET_FILE:${target}_probe>"
+            "-Doutput=${header}" -P "${script}"
+        DEPENDS ${target}_probe "${script}" VERBATIM
+    )
+    add_custom_target(${target}_generate DEPENDS "${header}")
+    add_library(${target} INTERFACE)
+    add_dependencies(${target} ${target}_generate)
+    target_include_directories(${target} INTERFACE "${dir}")
+endfunction()
+
 function(aosar_add_config_tables target headers checker)
     # Count initializers without linking or running a target executable.
     add_library(${target} OBJECT
@@ -76,7 +105,10 @@ function(aosar_add_config_tables target headers checker)
     # transport tables. Never execute a cross-compiled checker on the host.
     if(CMAKE_CROSSCOMPILING)
         if(CanTp IN_LIST aosar_table_modules)
-            set(native "${CMAKE_CURRENT_BINARY_DIR}/native")
+            set(native "${CMAKE_CURRENT_BINARY_DIR}/native/$<CONFIG>")
+            target_include_directories(${target} BEFORE PRIVATE
+                "${native}/config/channels/${target}_channels/$<CONFIG>"
+            )
             set(switches)
             foreach(module IN LISTS aosar_comm_modules)
                 string(TOUPPER "${module}" prefix)
@@ -104,6 +136,10 @@ function(aosar_add_config_tables target headers checker)
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/check_config.c"
     )
     if(CanTp IN_LIST aosar_table_modules)
+        aosar_cantp_channels(${target}_channels
+            "${ecu_dir}/src/CanTp_Cfg.c" ${headers}
+        )
+        target_link_libraries(${target} PRIVATE ${target}_channels)
         target_sources(${checker} PRIVATE
             "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/check_cantp.c"
         )
