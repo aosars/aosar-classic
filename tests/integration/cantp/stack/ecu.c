@@ -26,7 +26,9 @@
 #include "Platform_Types.h"
 #include "Std_Types.h"
 
-/* The receive-only ECU still needs all five reverse FC transmissions. */
+/* ADR-31. For frame i the TP slot is i+1, the CanIf Tx row within
+ * the TP suffix is i+2 and the confirmation slot is i+3 (modulo five).
+ * The receive-only ECU drops the two IF Tx rows but still sends FC. */
 const PduIdType PduR_RxDestinations[2] = { 0u, 1u };
 const uint32 PduR_RxDestinationCount = 2u;
 const PduIdType LSduR_RxDestinations[2] = { 0u, 1u };
@@ -45,17 +47,17 @@ const PduR_TpTxRouteType PduR_TpTxRoutes[5] = { { 0u, TRUE, FALSE },
                                                   TRUE } };
 const PduIdType PduR_TpTxConfirmations[5] = { CLASSIC, FD, FIXED, NORMAL_FIXED,
                                               MIXED };
-const PduIdType LSduR_TpTxDestinations[5] = { 2u, 3u, 4u, 5u, 6u };
+const PduIdType LSduR_TpTxDestinations[5] = { 3u, 4u, 5u, 6u, 2u };
 #else
-const PduIdType LSduR_TpTxDestinations[5] = { 0u, 1u, 2u, 3u, 4u };
+const PduIdType LSduR_TpTxDestinations[5] = { 1u, 2u, 3u, 4u, 0u };
 #endif /* (COM_TX_IPDU_COUNT) > 0u */
 const PduR_TpRxRouteType PduR_TpRxRoutes[5] = { { CLASSIC, FALSE },
                                                 { FD, FALSE },
                                                 { FIXED, FALSE },
                                                 { NORMAL_FIXED, TRUE },
                                                 { MIXED, TRUE } };
-const PduIdType LSduR_TpRxDestinations[5] = { 0u, 1u, 2u, 3u, 4u };
-const PduIdType LSduR_TpTxConfirmations[5] = { 0u, 1u, 2u, 3u, 4u };
+const PduIdType LSduR_TpRxDestinations[5] = { 4u, 0u, 1u, 2u, 3u };
+const PduIdType LSduR_TpTxConfirmations[5] = { 2u, 3u, 4u, 0u, 1u };
 
 /* ADR-07..09. The alternate ECU uses the two metadata-free Com
  * routes for specific dynamic IDs. Nonzero template octets must
@@ -84,30 +86,30 @@ const CanIf_RxPduConfigType CanIf_RxPdus[7] = {
 #if defined(TEST_SPECIFIC)
     { .CanId = 0x94CE0000u,
       .MinLength = 1u,
-      .LSduRId = 2u,
+      .LSduRId = 3u,
       .Match = CANIF_RX_MASK,
       .MaskOrUpper = 0xDFFF0000u,
       .UseCanId32 = TRUE },
     { .CanId = 0xD4DA0000u,
       .MinLength = 1u,
-      .LSduRId = 3u,
+      .LSduRId = 4u,
       .Match = CANIF_RX_MASK,
       .MaskOrUpper = 0xDFFF0000u,
       .UseCanId32 = TRUE },
 #else
-    { .CanId = CLASSIC_ID, .MinLength = 1u, .LSduRId = 2u },
-    { .CanId = FD_ID, .MinLength = 1u, .LSduRId = 3u },
+    { .CanId = CLASSIC_ID, .MinLength = 1u, .LSduRId = 3u },
+    { .CanId = FD_ID, .MinLength = 1u, .LSduRId = 4u },
 #endif /* TEST_SPECIFIC */
-    { .CanId = 0x323u, .MinLength = 1u, .LSduRId = 4u },
+    { .CanId = 0x323u, .MinLength = 1u, .LSduRId = 5u },
     { .CanId = NORMAL_ID,
       .MinLength = 1u,
-      .LSduRId = 5u,
+      .LSduRId = 6u,
       .Match = CANIF_RX_MASK,
       .MaskOrUpper = 0xDFFF0000u,
       .UseCanId32 = TRUE },
     { .CanId = MIXED_ID,
       .MinLength = 1u,
-      .LSduRId = 6u,
+      .LSduRId = 2u,
       .Match = CANIF_RX_MASK,
       .MaskOrUpper = 0xDFFF0000u,
       .UseCanId32 = TRUE },
@@ -118,6 +120,18 @@ const CanIf_TxPduConfigType CanIf_TxPdus[CANIF_TX_PDU_COUNT] = {
     { .CanId = 1u, .Hth = CANIF_HTH, .Length = 1u, .ConfirmationId = 0u },
     { .CanId = 2u, .Hth = CANIF_HTH, .Length = 1u, .ConfirmationId = 1u },
 #endif /* (LSDUR_TX_ROUTE_COUNT) > 0u */
+    { .CanId = NORMAL_ID,
+      .Hth = CANIF_HTH,
+      .Length = NORMAL_DL,
+      .ConfirmationId = (LSDUR_TX_ROUTE_COUNT) + 1u,
+      .UseCanId32 = TRUE,
+      .CanIdMask = 0xFFFF0000u },
+    { .CanId = MIXED_ID,
+      .Hth = CANIF_HTH,
+      .Length = MIXED_DL,
+      .ConfirmationId = (LSDUR_TX_ROUTE_COUNT) + 2u,
+      .UseCanId32 = TRUE,
+      .CanIdMask = 0xFFFF0000u },
     { .CanId = CLASSIC_ID,
       .Hth = CANIF_HTH,
       .Length = 8u,
@@ -125,7 +139,7 @@ const CanIf_TxPduConfigType CanIf_TxPdus[CANIF_TX_PDU_COUNT] = {
       .UseCanId32 = TRUE,
       .CanIdMask = 0xFFFF0000u,
 #endif /* TEST_SPECIFIC */
-      .ConfirmationId = LSDUR_TX_ROUTE_COUNT },
+      .ConfirmationId = (LSDUR_TX_ROUTE_COUNT) + 3u },
     { .CanId = FD_ID,
       .Hth = CANIF_HTH,
       .Length = 64u,
@@ -133,36 +147,24 @@ const CanIf_TxPduConfigType CanIf_TxPdus[CANIF_TX_PDU_COUNT] = {
       .UseCanId32 = TRUE,
       .CanIdMask = 0xFFFF0000u,
 #endif /* TEST_SPECIFIC */
-      .ConfirmationId = (LSDUR_TX_ROUTE_COUNT) + 1u },
+      .ConfirmationId = (LSDUR_TX_ROUTE_COUNT) + 4u },
     { .CanId = 0x323u,
       .Hth = CANIF_HTH,
       .Length = 8u,
-      .ConfirmationId = (LSDUR_TX_ROUTE_COUNT) + 2u },
-    { .CanId = NORMAL_ID,
-      .Hth = CANIF_HTH,
-      .Length = NORMAL_DL,
-      .ConfirmationId = (LSDUR_TX_ROUTE_COUNT) + 3u,
-      .UseCanId32 = TRUE,
-      .CanIdMask = 0xFFFF0000u },
-    { .CanId = MIXED_ID,
-      .Hth = CANIF_HTH,
-      .Length = MIXED_DL,
-      .ConfirmationId = (LSDUR_TX_ROUTE_COUNT) + 4u,
-      .UseCanId32 = TRUE,
-      .CanIdMask = 0xFFFF0000u },
+      .ConfirmationId = LSDUR_TX_ROUTE_COUNT },
 };
 
 static const CanTp_FrameType frames[5] = {
 #if defined(TEST_SPECIFIC)
-    { 0u, CLASSIC_ID, 8u, TRUE },
-    { 1u, FD_ID, 64u, TRUE },
+    { 1u, CLASSIC_ID, 8u, TRUE },
+    { 2u, FD_ID, 64u, TRUE },
 #else
-    { 0u, CLASSIC_ID, 8u, FALSE },
-    { 1u, FD_ID, 64u, FALSE },
+    { 1u, CLASSIC_ID, 8u, FALSE },
+    { 2u, FD_ID, 64u, FALSE },
 #endif /* TEST_SPECIFIC */
-    { 2u, 0x323u, 8u, FALSE },
-    { 3u, NORMAL_ID, NORMAL_DL, TRUE },
-    { 4u, MIXED_ID, MIXED_DL, TRUE }
+    { 3u, 0x323u, 8u, FALSE },
+    { 4u, NORMAL_ID, NORMAL_DL, TRUE },
+    { 0u, MIXED_ID, MIXED_DL, TRUE }
 };
 
 /* Classic and FD compete with Mixed 29 for the same Tx channel. */

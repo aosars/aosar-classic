@@ -77,14 +77,17 @@ endforeach()
 file(WRITE "${ecu}/include/CanTp_Cfg.h" "${settings}")
 
 # An unrelated toolchain or compilation failure cannot satisfy a rejection.
-function(expect_rejection label)
+function(expect_failure label diagnostic)
     execute_process(COMMAND ${build} RESULT_VARIABLE status
         OUTPUT_VARIABLE log ERROR_VARIABLE log)
-    if(status EQUAL 0 OR
-       NOT log MATCHES "Invalid CanTp configuration or TP route" OR
-       (ARGC GREATER 1 AND NOT log MATCHES "${ARGV1}"))
+    if(status EQUAL 0 OR NOT log MATCHES "${diagnostic}" OR
+       (ARGC GREATER 2 AND NOT log MATCHES "${ARGV2}"))
         message(FATAL_ERROR "Expected rejection of ${label}.\n${log}")
     endif()
+endfunction()
+function(expect_rejection label)
+    expect_failure("${label}" "Invalid CanTp configuration or TP route"
+        ${ARGN})
 endfunction()
 function(reject_table old new)
     string(REPLACE "${old}" "${new}" invalid "${valid}")
@@ -155,11 +158,11 @@ endfunction()
 foreach(side IN ITEMS Rx Tx)
     reject_alias(${side} ${side}NSduType ".Id = STACK_MIXED_NSDU" ".Id = 0u")
     reject_alias(${side} ${side}NSduType ".CallbackId = 4u" ".CallbackId = 0u")
-    reject_alias(${side} FrameType "4u, MIXED_ID" "0u, MIXED_ID")
+    reject_alias(${side} FrameType "0u, MIXED_ID" "1u, MIXED_ID")
 endforeach()
 reject_table(".CallbackId = 1u" ".CallbackId = 5u"
     "Check AOSAR_CANTP_CHANNEL_COUNT")
-reject_table("0u, CLASSIC_ID, 8u, FALSE" "5u, CLASSIC_ID, 8u, FALSE"
+reject_table("1u, CLASSIC_ID, 8u, FALSE" "5u, CLASSIC_ID, 8u, FALSE"
     "Check AOSAR_CANTP_CHANNEL_COUNT")
 reject_table("NORMAL_ID, NORMAL_DL, TRUE"
     "(NORMAL_ID & AOSAR_CAN_FD_FLAG) | 0x123u, NORMAL_DL, TRUE"
@@ -167,6 +170,28 @@ reject_table("NORMAL_ID, NORMAL_DL, TRUE"
 reject_table("NORMAL_ID, NORMAL_DL, TRUE"
     "(NORMAL_ID | 0x20000000u), NORMAL_DL, TRUE"
     "Check AOSAR_CANTP_CHANNEL_COUNT")
+file(WRITE "${table}" "${valid}")
+execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+
+# ADR-31. Leave CanTp intact. Require the native frame check to fail
+# even when the router still has unique, in-range destinations.
+function(reject_frame direction old new)
+    string(REPLACE "${old}" "${new}" invalid "${valid}")
+    file(WRITE "${table}" "${invalid}")
+    expect_failure("${new}" "Invalid transport ${direction}")
+endfunction()
+reject_frame(input "CLASSIC_ID, .MinLength = 1u" "CLASSIC_ID, .MinLength = 2u")
+reject_frame(input "FD_ID, .MinLength" "0x40000324u, .MinLength")
+reject_frame(input "4u, 0u, 1u, 2u, 3u" "0u, 4u, 1u, 2u, 3u")
+# Swap two eight-byte outputs with distinct IDs and confirmations.
+reject_frame(output "3u, 4u, 5u, 6u, 2u" "3u, 6u, 5u, 4u, 2u")
+reject_frame(output ".Length = 64u," ".Length = 48u,")
+reject_frame(output ".Length = MIXED_DL,"
+    ".Length = MIXED_DL, .TriggerTransmit = TRUE,")
+reject_frame(output ".CanIdMask = 0xFFFF0000u" ".CanIdMask = 0xFFFF0001u")
+reject_frame(output "2u, 3u, 4u, 0u, 1u" "2u, 3u, 4u, 1u, 0u")
+reject_frame(output ".ConfirmationId = LSDUR_TX_ROUTE_COUNT }"
+    ".ConfirmationId = 1u }")
 file(WRITE "${table}" "${valid}")
 execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
 
@@ -194,6 +219,10 @@ file(WRITE "${ecu}/include/CanTp_Cfg.h"
     "#define CANTP_RX_NSDU_COUNT 65536u\n#define CANTP_TX_NSDU_COUNT 0u\n"
     "#include \"${host}/include/CanTp_Cfg.h\"\n")
 execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+
+# ADR-31. With only reverse FC left, slot zero must still return to
+# its original frame. Swap the first two confirmation targets.
+reject_frame(output "2u, 3u, 4u, 0u, 1u" "3u, 2u, 4u, 0u, 1u")
 
 # ADR-26. Two independent data handles share one outgoing FC. With no
 # upper Tx rows, only the reply prefix can cause this collision.

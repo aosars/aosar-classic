@@ -4695,6 +4695,15 @@ static void test_paths(void)
     wrong[0] = frames[0];
     wrong[0].LSduRId = 0u;
     TEST_ASSERT_FALSE(valid_tp_outputs(&table));
+    /* ADR-31. Keep the matching FD filter and corrupt only the Rx slot.
+     * Then keep the entire Tx confirmation path and change only the ID. */
+    CanTp_ConfigType cfg = CanTp_Config;
+    cfg.RxFrames = table;
+    TEST_ASSERT_FALSE(valid_tp_input(&cfg, 1u, CanIf_RxPdus, 2u));
+    wrong[0] = frames[0];
+    TEST_ASSERT_TRUE(valid_tp_input(&cfg, 1u, CanIf_RxPdus, 2u));
+    wrong[0].CanId ^= 0x10000u;
+    TEST_ASSERT_FALSE(valid_tp_outputs(&table));
     wrong[0] = frames[0];
     wrong[0].Length = 48u;
     TEST_ASSERT_FALSE(valid_tp_outputs(&table));

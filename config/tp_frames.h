@@ -151,6 +151,9 @@ static inline boolean valid_tp_outputs(const CanTp_FrameTableType *frames)
         }
         const CanIf_TxPduConfigType *out = &CanIf_TxPdus[id];
         const uint32 callback = out->ConfirmationId;
+        if (callback < base) {
+            return FALSE;
+        }
         const uint32 slot = callback - base;
         if (!CanIf_IsValidTxPdu(out) || out->TriggerTransmit ||
             (out->Length != frame->Length) || (out->CanId != frame->CanId) ||

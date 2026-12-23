@@ -129,6 +129,8 @@ ADR-26 checks shared outgoing FC prefixes and loops replies back to both senders
 ADR-27 checks shared data and FC inputs with PCI at different offsets.
 ADR-28 checks sparse N-SDU IDs up to 65535 through PduR and CanTp.
 ADR-29 rejects duplicate route handles before replacing an active table.
+ADR-30 checks 16-bit frame handles and the capacity shared by IF, NM and TP.
+ADR-31 checks data and FC routing with independently numbered confirmations.
 
 ## Configuration automation
 

@@ -169,6 +169,17 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   和原生检查器。`host-three` 预留两个 NM 句柄及接收十个、发送四个 IF 句柄，
   接收允许 65524 个 TP 槽位，发送允许 65530 个，各多一个均拒绝。
   这些编译检查不链接或运行满容量 ECU 表。
+- **ADR-31** 在[五路 ECU](../tests/integration/cantp/stack/ecu.c) 中，错开每个
+  CanTp 帧的本地编号、LSduR 槽位、CanIf 发送行和确认槽位，后三者均按 TP 段内
+  偏移计。在经典 CAN 和 CAN FD 上检查总线 ID、载荷和反向 CTS。确认 CTS 或
+  中间数据帧时收发均保持活动。末帧写确认只完成一次发送，末帧回环只完成一次
+  接收，均须在预期的 Com 句柄上返回 `E_OK`。
+  [交叉构建](../tests/integration/cantp/cross.cmake)保持 CanTp 表有效，要求原生
+  检查器指出出错方向。分别交换接收目标、等容量发送目标或确认目标。另行检查
+  接收 ID 或最小长度错误、FD 发送容量不足、拉取式发送、掩码固定地址位及确认
+  误入 IF 区间。仅发送反向 FC 时再次交换确认目标。
+  [帧测试](../tests/integration/cantp/test_frames.c)还单独改错接收槽位并保持 FD
+  过滤器不变，再单独改错发送 CAN ID 并保持确认路径不变。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

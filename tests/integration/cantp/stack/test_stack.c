@@ -21,6 +21,7 @@
 #include "Com_TxConfig.h"
 #include "Det.h"
 #include "LSduR.h"
+#include "LSduR_RxConfig.h"
 #include "PduR.h"
 #include "Platform_Types.h"
 #include "SchM_CanTp.h"
@@ -217,6 +218,8 @@ static void transfer(PduIdType id, uint32 length_bytes, uint32 frames,
     const Can_IdType bus = fd ? 0x40000322u : 0x321u;
     const uint8 dl = fd ? 64u : 8u;
     const uint32 before = app.deliveries;
+    const uint32 sent = app.confirmations;
+    const uint32 received = app.indications;
     uint8 data[520];
     uint8 result[520];
     TEST_ASSERT_TRUE(length_bytes <= sizeof(data));
@@ -241,7 +244,12 @@ static void transfer(PduIdType id, uint32 length_bytes, uint32 frames,
                 CanTp_MainFunction();
             }
         }
+        /* ADR-31. Confirming a CTS or intermediate data frame must
+         * leave both upper transfers open. Only the last write ends Tx. */
+        TEST_ASSERT_EQUAL_UINT32(sent, app.confirmations);
         take(&frame, bus, last ? last_bytes : dl);
+        TEST_ASSERT_EQUAL_UINT32(last ? (sent + 1u) : sent, app.confirmations);
+        TEST_ASSERT_EQUAL_UINT32(received, app.indications);
         if (i != 0u) {
             TEST_ASSERT_EQUAL_HEX8(0x20u | (i & 0x0Fu), frame.Data[0]);
         } else if (frames > 1u) {
@@ -268,6 +276,12 @@ static void transfer(PduIdType id, uint32 length_bytes, uint32 frames,
         echo(&frame);
     }
     TEST_ASSERT_EQUAL_UINT32(before + 1u, app.deliveries);
+    TEST_ASSERT_EQUAL_UINT32(sent + 1u, app.confirmations);
+    TEST_ASSERT_EQUAL_UINT16(id, app.tx_id);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, app.tx_result);
+    TEST_ASSERT_EQUAL_UINT32(received + 1u, app.indications);
+    TEST_ASSERT_EQUAL_UINT16(id, app.rx_id);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, app.rx_result);
     uint32 size = sizeof(result);
     TEST_ASSERT_EQUAL_UINT8(
         E_OK, Com_ReceiveDynSignal(fd ? RX_FD : RX_CLASSIC, result, &size));
@@ -1517,20 +1531,23 @@ static void shared_sources(boolean fd)
     CanIf_RxPduConfigType filters[CANIF_RX_PDU_COUNT];
     (void)memcpy(filters, CanIf_RxPdus, sizeof(filters));
     const Can_IdType base = fd ? 0xD8DA3400u : 0x98DA3400u;
-    /* Resolve the CanIf row independently of the Com handle. */
+    /* ADR-31. The CanIf indication includes the two IF inputs. */
+    const uint32 slot = cfg.RxFrames.Items[3].LSduRId;
+    const uint32 input = LSduR_RxDestinationCount + slot;
     uint32 filter = 0u;
-    while ((filter < (CANIF_RX_PDU_COUNT)) && (filters[filter].LSduRId != 5u)) {
+    while ((filter < (CANIF_RX_PDU_COUNT)) &&
+           (filters[filter].LSduRId != input)) {
         ++filter;
     }
     TEST_ASSERT_TRUE(filter < (CANIF_RX_PDU_COUNT));
     filters[filter].CanId = base;
     filters[filter].MaskOrUpper = 0xDFFFFF00u;
-    TEST_ASSERT_TRUE(valid_tp_input(&cfg, 3u, filters, filter));
+    TEST_ASSERT_TRUE(valid_tp_input(&cfg, slot, filters, filter));
     filters[filter].MaskOrUpper = 0xDFFFFFFFu;
     filters[filter].CanId = base | 0x12u;
-    TEST_ASSERT_FALSE(valid_tp_input(&cfg, 3u, filters, filter));
+    TEST_ASSERT_FALSE(valid_tp_input(&cfg, slot, filters, filter));
     filters[filter].CanId = base | 0x56u;
-    TEST_ASSERT_FALSE(valid_tp_input(&cfg, 3u, filters, filter));
+    TEST_ASSERT_FALSE(valid_tp_input(&cfg, slot, filters, filter));
     CanTp_Init(&cfg);
     uint8 sf[2] = { 1u, 0xA1u };
     receive(base | 0x12u, sf, sizeof(sf));

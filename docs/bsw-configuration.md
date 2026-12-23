@@ -569,8 +569,13 @@ must agree on zero versus positive counts per direction. Include reverse
 FC frames even for one-way data. CanIf indications and confirmations follow IF
 and NM handles. `LSduRId` indexes the local TP table from zero.
 Map Rx slots to CanTp frames and Tx slots to direct CanIf PDUs.
-Map confirmations back to the originating frame. The [frame checks](../config/tp_frames.h)
-require Rx minimum length one, exact fixed IDs and matching Tx capacity.
+Map confirmations back to the originating frame. The CanIf Tx row and its
+`ConfirmationId` can differ. Check that the latter belongs to the TP suffix
+before subtracting the IF and NM counts. Use that slot in
+`LSduR_TpTxConfirmations` for both data and reverse FC
+([ADR-31](cantp-addressing.md#acceptance-contract)).
+The [frame checks](../config/tp_frames.h) require Rx minimum length one,
+exact fixed IDs and matching Tx capacity.
 
 Replace scalar `Source`, `Target` and `Extension` with `NSa`, `NTa` and
 `NAe` respectively. Use `{ value, TRUE }` for each
