@@ -248,6 +248,17 @@ static void test_frame_extent(void)
     TEST_ASSERT_FALSE(Aosar_CheckCanTp(&local, rx, 2u, tx, 2u));
     frames[2].LSduRId = 5u;
     TEST_ASSERT_TRUE(Aosar_CheckCanTp(&local, rx, 2u, tx, 2u));
+    frames[2].CanId32 = TRUE;
+    local.DynId = TRUE;
+    TEST_ASSERT_FALSE(CanTp_ValidateChannels(&local));
+    frames[2].CanId = AOSAR_CAN_EXTENDED_FLAG | 0x1FFFFFFFu;
+    TEST_ASSERT_TRUE(CanTp_ValidateChannels(&local));
+    frames[2].CanId |= 0x20000000u;
+    TEST_ASSERT_FALSE(CanTp_ValidateChannels(&local));
+    frames[2].CanId = AOSAR_CAN_EXTENDED_FLAG | 0x1FFFFFFFu;
+    local.DynId = FALSE;
+    TEST_ASSERT_FALSE(CanTp_ValidateChannels(&local));
+    frames[2].CanId32 = FALSE;
     frames[2].Length = 0u;
     TEST_ASSERT_FALSE(CanTp_ValidateChannels(&local));
 }
@@ -482,71 +493,191 @@ static void test_address_sources(void)
     TEST_ASSERT_FALSE(valid());
 }
 
-static void test_prefix_containers(void)
+/* ADR-22. Compare derivation, channel validation and native projection. */
+static void check_binding(boolean expected)
 {
-    CanTp_ConnectionType *link = &receivers[0].Link;
-    link->Format = CANTP_EXTENDED;
-    link->NTa.Present = TRUE;
-    TEST_ASSERT_FALSE(valid());
-    link->NSa.Present = TRUE;
-    TEST_ASSERT_TRUE(valid());
-    link->NTa.Present = FALSE;
-    TEST_ASSERT_FALSE(valid());
-    link->Format = CANTP_MIXED;
-    TEST_ASSERT_FALSE(valid());
-    link->NAe.Present = TRUE;
-    link->NAe.Value = 255u;
-    TEST_ASSERT_TRUE(valid());
-    link->NAe.Value = 256u;
-    TEST_ASSERT_FALSE(valid());
-    link->NAe.Value = 0u;
-    link->NAe.Present = FALSE;
-    link->Format = CANTP_MIXED29BIT;
-    incoming[0].CanId = 0x98CE0000u;
-    outgoing[1].CanId = 0x98CE0000u;
-    TEST_ASSERT_FALSE(valid());
-    link->NAe.Present = TRUE;
-    TEST_ASSERT_TRUE(valid());
+    TEST_ASSERT_EQUAL_UINT16(expected ? 1u : 0u,
+                             CanTp_DeriveChannelCount(&ecu));
+    TEST_ASSERT_EQUAL(expected, CanTp_ValidateChannels(&ecu));
+    TEST_ASSERT_EQUAL(expected, valid());
 }
 
-/* ADR-05/06. Vary priority and FDF independently of the PF. Functional
- * connections have neither a reverse frame nor room for a second SF. */
-static void check_pf(CanTp_FormatType format, Can_IdType physical,
-                     Can_IdType functional, uint32 limit)
+/* ADR-03/04. Extended requires N_TA and, for physical traffic, N_SA.
+ * Mixed requires N_AE even if its value is zero.
+ * @see ECUC_CanTp_00139, ECUC_CanTp_00253, ECUC_CanTp_00284 */
+static void test_prefix_containers(void)
 {
-    CanTp_ConnectionType *link = &senders[0].Link;
+    CanTp_ConnectionType *const links[2] = { &receivers[0].Link,
+                                             &senders[0].Link };
+    for (uint32 i = 0u; i < 2u; ++i) {
+        CanTp_ConnectionType *link = links[i];
+        link->Format = CANTP_EXTENDED;
+        link->Length = 6u;
+        link->NTa.Present = TRUE;
+        check_binding(FALSE);
+        link->NSa.Present = TRUE;
+        check_binding(TRUE);
+        link->NTa.Present = FALSE;
+        check_binding(FALSE);
+        link->NSa.Present = FALSE;
+        link->Functional = TRUE;
+        link->FcSlot = 0u;
+        check_binding(FALSE);
+        link->NTa.Present = TRUE;
+        check_binding(TRUE);
+        link->NTa.Present = FALSE;
+        link->Format = CANTP_MIXED;
+        check_binding(FALSE);
+        link->NAe.Present = TRUE;
+        link->NAe.Value = 255u;
+        check_binding(TRUE);
+        link->NAe.Value = 256u;
+        check_binding(FALSE);
+        link->NAe.Value = 0u;
+        check_binding(TRUE);
+    }
+}
+
+/* ADR-22. Check ID limits independently on data and FC frames.
+ * Use distinct priorities and the two extreme address octets.
+ * @see ECUC_CanTp_00281, ECUC_CanTp_00262, ECUC_CanTp_00254,
+ *      ECUC_CanTp_00255, ECUC_CanTp_00285 */
+static void check_static_pair(CanTp_ConnectionType *link, CanTp_FrameType *data,
+                              CanTp_FrameType *flow, boolean fd)
+{
+    const Can_IdType flags = fd ? AOSAR_CAN_FD_FLAG : 0u;
+    ecu.FlexibleDataRate = fd;
+    data->Length = fd ? 64u : 8u;
+    link->NAe.Present = TRUE;
+    link->NAe.Value = 255u;
+    link->Format = CANTP_MIXED;
+    data->CanId = flags | 0x7FFu;
+    flow->CanId = flags | 0x7FFu;
+    check_binding(TRUE);
+    data->CanId = flags | 0x800u;
+    check_binding(FALSE);
+    data->CanId = flags | 0x321u;
+    flow->CanId = flags | 0x800u;
+    check_binding(FALSE);
+    flow->CanId = flags | 0x123u;
+    check_binding(TRUE);
+    flow->CanId |= AOSAR_CAN_EXTENDED_FLAG;
+    check_binding(FALSE);
+    flow->CanId = flags | 0x123u;
+    data->CanId |= AOSAR_CAN_EXTENDED_FLAG;
+    check_binding(FALSE);
+
+    for (uint32 i = 0u; i < 2u; ++i) {
+        const boolean mixed = i != 0u;
+        const Can_IdType base = flags | (mixed ? 0x98CE0000u : 0x98DA0000u);
+        link->Format = mixed ? CANTP_MIXED29BIT : CANTP_NORMALFIXED;
+        link->NAe.Present = mixed;
+        link->NAe.Value = mixed ? 255u : 0u;
+        link->NSa.Present = TRUE;
+        link->NTa.Present = TRUE;
+        link->NSa.Value = 255u;
+        link->NTa.Value = 0u;
+        data->CanId = base | 0xFFu;
+        flow->CanId = (base ^ 0x04000000u) | 0xFF00u;
+        check_binding(TRUE);
+        data->CanId |= 0x20000000u;
+        check_binding(FALSE);
+        data->CanId = base | 0xFFu;
+        flow->CanId |= 0x20000000u;
+        check_binding(FALSE);
+        flow->CanId = (base ^ 0x04000000u) | 0xFF00u;
+        check_binding(TRUE);
+        if (mixed) {
+            link->NAe.Value = 0u;
+            link->NAe.Present = FALSE;
+            check_binding(FALSE);
+            link->NAe.Present = TRUE;
+            check_binding(TRUE);
+        }
+        link->NTa.Value = 1u;
+        check_binding(FALSE);
+        link->NTa.Value = 0u;
+        link->NSa.Value = 0u;
+        check_binding(FALSE);
+        link->NSa.Present = FALSE;
+        check_binding(TRUE);
+        flow->CanId = data->CanId;
+        check_binding(FALSE);
+        flow->CanId = base | 0xFF00u;
+        data->CanId = flags | 0xFFu;
+        check_binding(FALSE);
+        data->CanId = base | 1u;
+        flow->CanId = flags | 0x100u;
+        check_binding(FALSE);
+    }
+}
+
+static void test_rx_static_pair(void)
+{
+    check_static_pair(&receivers[0].Link, &incoming[0], &outgoing[1], FALSE);
+    check_static_pair(&receivers[0].Link, &incoming[0], &outgoing[1], TRUE);
+}
+
+static void test_tx_static_pair(void)
+{
+    check_static_pair(&senders[0].Link, &outgoing[0], &incoming[1], FALSE);
+    check_static_pair(&senders[0].Link, &outgoing[0], &incoming[1], TRUE);
+}
+
+/* ADR-05/06/22. PF is a host rule. A functional row has no reverse
+ * frame and cannot exceed its SF capacity.
+ * @see ECUC_CanTp_00250, ECUC_CanTp_00270, SWS_CanTp_00092 */
+static void check_pf(boolean receive, CanTp_FormatType format,
+                     Can_IdType physical, Can_IdType functional, uint32 limit)
+{
+    CanTp_ConnectionType *link =
+        receive ? &receivers[0].Link : &senders[0].Link;
+    CanTp_FrameType *data = receive ? &incoming[0] : &outgoing[0];
+    CanTp_FrameType *flow = receive ? &outgoing[1] : &incoming[1];
+    data->Length = ecu.FlexibleDataRate ? 64u : 8u;
     link->Format = format;
     link->NAe.Present = format == CANTP_MIXED29BIT;
     link->Length = limit;
     link->FcSlot = 2u;
     link->Functional = FALSE;
-    outgoing[0].CanId = physical;
-    incoming[1].CanId = physical ^ 0x04000000u;
-    TEST_ASSERT_TRUE(valid());
-    incoming[1].CanId = functional;
+    data->CanId = physical;
+    flow->CanId = physical ^ 0x04000000u;
+    check_binding(TRUE);
+    flow->CanId = functional;
+    TEST_ASSERT_TRUE(CanTp_ValidateChannels(&ecu));
     TEST_ASSERT_FALSE(valid());
-    outgoing[0].CanId = functional;
+    data->CanId = functional;
     link->Functional = TRUE;
-    TEST_ASSERT_FALSE(valid());
+    check_binding(FALSE);
     link->FcSlot = 0u;
-    TEST_ASSERT_TRUE(valid());
+    check_binding(TRUE);
     ++link->Length;
-    TEST_ASSERT_FALSE(valid());
+    check_binding(FALSE);
     link->Length = limit;
-    outgoing[0].CanId = physical;
+    data->CanId = physical;
+    TEST_ASSERT_TRUE(CanTp_ValidateChannels(&ecu));
     TEST_ASSERT_FALSE(valid());
-    outgoing[0].CanId = 0x123u;
-    TEST_ASSERT_FALSE(valid());
+    data->CanId = 0x123u;
+    check_binding(FALSE);
 }
 
-static void test_pf(void)
+static void check_pf_direction(boolean receive)
 {
-    check_pf(CANTP_NORMALFIXED, 0x98DA0000u, 0x98DB0000u, 7u);
-    check_pf(CANTP_MIXED29BIT, 0x98CE0000u, 0x98CD0000u, 6u);
+    check_pf(receive, CANTP_NORMALFIXED, 0x98DA0000u, 0x98DB0000u, 7u);
+    check_pf(receive, CANTP_MIXED29BIT, 0x98CE0000u, 0x98CD0000u, 6u);
     ecu.FlexibleDataRate = TRUE;
-    outgoing[0].Length = 64u;
-    check_pf(CANTP_NORMALFIXED, 0xD8DA0000u, 0xD8DB0000u, 62u);
-    check_pf(CANTP_MIXED29BIT, 0xD8CE0000u, 0xD8CD0000u, 61u);
+    check_pf(receive, CANTP_NORMALFIXED, 0xD8DA0000u, 0xD8DB0000u, 62u);
+    check_pf(receive, CANTP_MIXED29BIT, 0xD8CE0000u, 0xD8CD0000u, 61u);
+}
+
+static void test_rx_pf(void)
+{
+    check_pf_direction(TRUE);
+}
+
+static void test_tx_pf(void)
+{
+    check_pf_direction(FALSE);
 }
 
 /* ADR-16. Data and FC need the same PCI offset. An unprefixed
@@ -780,7 +911,10 @@ int main(void)
     RUN_TEST(test_addressing);
     RUN_TEST(test_address_sources);
     RUN_TEST(test_prefix_containers);
-    RUN_TEST(test_pf);
+    RUN_TEST(test_rx_static_pair);
+    RUN_TEST(test_tx_static_pair);
+    RUN_TEST(test_rx_pf);
+    RUN_TEST(test_tx_pf);
     RUN_TEST(test_shared_pci);
     RUN_TEST(test_shared_handles);
     RUN_TEST(test_shared_pairs);

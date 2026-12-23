@@ -217,15 +217,27 @@ static void test_parameters(void)
 }
 #endif /* (CANTP_READ_PARAMETER_API) == STD_ON */
 
-/* ADR-21. Replace only the reverse frame. Both capacities are legal,
- * but the Classical CAN receiver cannot reply over CAN FD. */
-static void init_mismatched_fc(void)
+/* ADR-21/22. The last FC reverses the pair correctly but sets bit 29. */
+static const CanTp_FrameType wrong_bus = { 5u, AOSAR_CAN_FD_FLAG | 0x123u, 8u,
+                                           FALSE };
+static const CanTp_FrameType same_pair = { 5u, 0x98DA3412u, 8u, FALSE };
+static const CanTp_FrameType reserved_bit = { 5u, 0xB8DA1234u, 8u, FALSE };
+
+static void init_mismatched_fc(const CanTp_FrameType *flow)
 {
-    static const CanTp_FrameType flow[1] = { { 5u, AOSAR_CAN_FD_FLAG | 0x123u,
-                                               8u, FALSE } };
+    static const CanTp_FrameType data[1] = { { 4u, 0x98DA3412u, 8u, FALSE } };
+    static CanTp_RxNSduType input[1];
     static CanTp_ConfigType bad;
-    bad = mixed;
-    bad.TxFrames = (CanTp_FrameTableType)CANTP_TABLE(flow);
+    if (flow == &wrong_bus) {
+        bad = mixed;
+    } else {
+        bad = classical;
+        input[0] = receivers[0];
+        input[0].Link.Format = CANTP_NORMALFIXED;
+        bad.Rx = (CanTp_RxTableType)CANTP_TABLE(input);
+        bad.RxFrames = (CanTp_FrameTableType)CANTP_TABLE(data);
+    }
+    bad.TxFrames.Items = flow;
     CanTp_Init(&bad);
 }
 
@@ -259,7 +271,15 @@ static void test_rejection(void)
     CanTp_ChannelType *first = &CanTp_Runtime.Channels[0];
     first->Tx.Active = TRUE;
     first->Tx.RemainingUs = 1001u;
-    init_mismatched_fc();
+    init_mismatched_fc(&wrong_bus);
+    TEST_ASSERT_EQUAL_PTR(&mixed, CanTp_Runtime.Config);
+    TEST_ASSERT_TRUE(first->Tx.Active);
+    TEST_ASSERT_EQUAL_UINT32(1001u, first->Tx.RemainingUs);
+    init_mismatched_fc(&same_pair);
+    TEST_ASSERT_EQUAL_PTR(&mixed, CanTp_Runtime.Config);
+    TEST_ASSERT_TRUE(first->Tx.Active);
+    TEST_ASSERT_EQUAL_UINT32(1001u, first->Tx.RemainingUs);
+    init_mismatched_fc(&reserved_bit);
     TEST_ASSERT_EQUAL_PTR(&mixed, CanTp_Runtime.Config);
     TEST_ASSERT_TRUE(first->Tx.Active);
     TEST_ASSERT_EQUAL_UINT32(1001u, first->Tx.RemainingUs);
@@ -343,7 +363,7 @@ static void test_rejection(void)
 #endif /* Both parameter services */
 }
 #else
-/* Set only by the fc_bus subprocess before replacing a live table. */
+/* Set by the reverse-frame probes before replacing a live table. */
 static boolean check_replacement;
 
 /* A valid replacement retires the last slot. An invalid one must
@@ -420,12 +440,20 @@ static int trigger_error(const char *mode)
 #endif /* (CANTP_READ_PARAMETER_API) == STD_ON */
     } else if (strcmp(mode, "specific") == 0) {
         CanTp_Init(&staged);
-    } else if (strcmp(mode, "fc_bus") == 0) {
+    } else if ((strcmp(mode, "fc_bus") == 0) ||
+               (strcmp(mode, "fc_pair") == 0) ||
+               (strcmp(mode, "fc_width") == 0)) {
         CanTp_Init(&mixed);
         CanTp_Runtime.Channels[0].Tx.Active = TRUE;
         CanTp_Runtime.Channels[0].Tx.RemainingUs = 1001u;
         check_replacement = TRUE;
-        init_mismatched_fc();
+        if (strcmp(mode, "fc_bus") == 0) {
+            init_mismatched_fc(&wrong_bus);
+        } else if (strcmp(mode, "fc_pair") == 0) {
+            init_mismatched_fc(&same_pair);
+        } else {
+            init_mismatched_fc(&reserved_bit);
+        }
     } else if (strcmp(mode, "null") == 0) {
         CanTp_Init(NULL_PTR);
     } else if (strcmp(mode, "off") == 0) {

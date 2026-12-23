@@ -82,7 +82,8 @@ function(reject_table old new)
     execute_process(COMMAND ${build} RESULT_VARIABLE status
         OUTPUT_VARIABLE log ERROR_VARIABLE log)
     if(status EQUAL 0 OR
-       NOT log MATCHES "Invalid CanTp configuration or TP route")
+       NOT log MATCHES "Invalid CanTp configuration or TP route" OR
+       (ARGC GREATER 2 AND NOT log MATCHES "${ARGV2}"))
         message(FATAL_ERROR "Expected rejection of ${new}.\n${log}")
     endif()
 endfunction()
@@ -94,6 +95,13 @@ reject_table("CANTP_TABLE(tx)" "{ .Items = tx, .Count = 6u }")
 reject_table(".NcsUs = 3000u" ".NcsUs = 0u")
 reject_table(".FlexibleDataRate = TRUE" ".FlexibleDataRate = FALSE")
 reject_table("FD_ID, 64u, FALSE" "FD_ID, 9u, FALSE")
+# Require the derivation diagnostic before the native CanIf route check.
+reject_table("NORMAL_ID, NORMAL_DL, TRUE"
+    "(NORMAL_ID & AOSAR_CAN_FD_FLAG) | 0x123u, NORMAL_DL, TRUE"
+    "Check AOSAR_CANTP_CHANNEL_COUNT")
+reject_table("NORMAL_ID, NORMAL_DL, TRUE"
+    "(NORMAL_ID | 0x20000000u), NORMAL_DL, TRUE"
+    "Check AOSAR_CANTP_CHANNEL_COUNT")
 file(WRITE "${table}" "${valid}")
 execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
 

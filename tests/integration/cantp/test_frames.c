@@ -1512,6 +1512,7 @@ static void test_prefixes(void)
     static CanTp_ConfigType cfg = { .ChannelCount = 1u,
                                     .PeriodUs = 1000u,
                                     .FlexibleDataRate = TRUE,
+                                    .DynId = TRUE, /* Spare CAN_ID_32 slot. */
                                     .RxFrames = CANTP_TABLE(frames),
                                     .TxFrames = CANTP_TABLE(frames),
                                     .Tx = CANTP_TABLE(output),

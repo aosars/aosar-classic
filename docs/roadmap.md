@@ -113,7 +113,8 @@ sources and PF statically (ADR-01–06). Specific dynamic IDs work in both
 directions (ADR-07–09). Generic addressing and session matching pass on
 both buses at the CanTp boundaries (ADR-10–15). Shared routing, item
 order, queue isolation, frame limits and Com loopback pass on the host
-(ADR-16–20).
+(ADR-16–20). Derivation and initialization share checks for frame capacity,
+bus type, ID width and static address pairs (ADR-21–22).
 
 ## Configuration automation
 

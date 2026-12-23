@@ -555,7 +555,12 @@ Only Extended, Mixed or metadata-bearing Rx N-PDUs may span channels
 ([00248][share]). The FC frame handle and addressing information must
 identify exactly one N-SDU ([00094][fc]).
 Keep the standard/extended ID choice independent of Classical CAN/FD.
-Normal Fixed and Mixed 29 require extended IDs.
+Mixed 11 requires standard IDs. Normal Fixed and Mixed 29 require extended
+IDs. Channel derivation and initialization check static FC reversal and
+enforce the ID limits in both directions, including spare slots. Excluding
+IDE and FDF, the maximum is `0x7FF` for standard IDs and `0x1FFFFFFF` for
+extended IDs. Every slot with `CanId32` requires `DynId` and
+an extended ID. The native ECU checker also enforces the host PF mapping.
 
 For generic connections, size `TpAddressLength` from the [ECUC items][items]
 in the configured [order][order]. Match item types, order and widths at

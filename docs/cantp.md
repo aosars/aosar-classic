@@ -279,6 +279,13 @@ for short SF, final CF and FC. Report PADDING on short input. Reject SF
 before opening a session. A short final CF fails Rx and a short expected
 FC fails Tx immediately, once each (00345, 00346, 00349).
 
+At the LSduR boundary, loop Normal Fixed on Classical CAN and Mixed 29
+on CAN FD. Switch short-frame padding off and on. With it on, check
+every unused SF, FC and final CF byte with `PaddingByte` set to 0x00
+and 0xFF in turn (00059, ECUC 00298). On FD, ten used bytes still
+require twelve wire bytes with either setting. Change the fill before
+reception and check the payload, address and terminal results (00116).
+
 ### TP-36 Flow control and recovery
 
 - Check sparse IDs, nonzero read-only defaults, invalid calls and reset.
