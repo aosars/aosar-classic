@@ -490,6 +490,12 @@ The [checker](../config/check_cantp.c) derives the upper bindings.
 Omit the peer tables. Number channels densely
 from zero. Index frames by indication or confirmation handle. `FcSlot`
 is the reverse index plus one, zero for no FC.
+The native checker and `CanTp_Init` enforce the same SF limit without FC.
+Physical Rx allows seven payload bytes, six with an address prefix, even
+on CAN FD because a peer can start with an eight-byte FF. Configure a
+reverse FC and its timers for larger physical Rx limits. Functional
+routes require zero `FcSlot`. Functional Rx and local Tx can use the
+configured SF capacity (62 or 61 bytes in a 64-byte FD frame).
 
 Set `LSDUR_TP_RX_ROUTE_COUNT` and `LSDUR_TP_TX_ROUTE_COUNT` to the
 respective frame counts. For both PduR and LSduR, preprocessing and C

@@ -31,19 +31,6 @@ typedef struct
 } Aosar_TpBindingType;
 
 /**
- * @brief Check the ISO-TP frame payload capacity.
- * @param[in] bytes Configured frame size including PCI.
- * @retval TRUE Legal Classical CAN or CAN FD size.
- * @retval FALSE Unsupported size.
- */
-static inline boolean valid_tp_capacity(uint32 bytes)
-{
-    return (bytes == 8u) || (bytes == 12u) || (bytes == 16u) ||
-           (bytes == 20u) || (bytes == 24u) || (bytes == 32u) ||
-           (bytes == 48u) || (bytes == 64u);
-}
-
-/**
  * @brief Validate static channels and project their PduR contracts.
  * @param[in] cfg Non-null ECU tables borrowed until return.
  * @param[out] rx Writable caller array of rxSize entries, null if empty.

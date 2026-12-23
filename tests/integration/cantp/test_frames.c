@@ -2007,12 +2007,13 @@ static void test_first_without_fc(void)
     CanTp_Init(&cfg);
     peer.Offer = BUFREQ_E_NOT_OK;
     first(8u);
-    TEST_ASSERT_EQUAL_UINT32(1u, peer.Offers);
+    oversized_fd_first(0x3412u, 0x56u);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Offers);
     TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
     peer.Offer = BUFREQ_E_OVFL;
     first(8u);
     oversized_fd_first(0x3412u, 0x56u);
-    TEST_ASSERT_EQUAL_UINT32(3u, peer.Offers);
+    TEST_ASSERT_EQUAL_UINT32(4u, peer.Offers);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
     check_report(0u, 0x42u, CANTP_E_COM);
     check_report(1u, 0x42u, CANTP_E_COM);
@@ -2020,18 +2021,22 @@ static void test_first_without_fc(void)
     first(8u);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
     TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
+    oversized_fd_first(0x3412u, 0x56u);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Indications);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Writes);
     check_report(2u, 0x42u, CANTP_E_COM);
+    check_report(3u, 0x42u, CANTP_E_COM);
     /* No orphaned FC, poll or timeout may affect the next SF. */
     ticks(4u);
     uint8 sf[3] = { 0x56u, 1u, 42u };
     receive(FD_ID | 0x3412u, sf, sizeof(sf));
-    TEST_ASSERT_EQUAL_UINT32(5u, peer.Offers);
-    TEST_ASSERT_EQUAL_UINT32(2u, peer.Indications);
+    TEST_ASSERT_EQUAL_UINT32(7u, peer.Offers);
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.Indications);
     TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
     TEST_ASSERT_EQUAL_UINT8(42u, peer.Bytes[0]);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Queries);
-    TEST_ASSERT_EQUAL_UINT32(3u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(4u, host_det_count());
     Aosar_HostCanFrameType frame;
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
 }

@@ -21,7 +21,7 @@ static boolean valid_frames(const CanTp_FrameType *frames, uint32 count,
         const CanTp_FrameType *frame = &frames[i];
         const Can_IdType id = frame->CanId;
         const boolean fd = (id & AOSAR_CAN_FD_FLAG) != 0u;
-        if (!valid_tp_capacity(frame->Length) ||
+        if (!CanTp_ValidCapacity(frame->Length) ||
             (frame->Length > CanIf_FrameLengthLimit(id)) ||
             (fd && !cfg->FlexibleDataRate) ||
             (frame->CanId32 &&
@@ -108,21 +108,12 @@ static boolean bind_sdu(const CanTp_ConfigType *cfg,
         const uint32 index = link->FcSlot - 1u;
         const CanTp_FrameType *fc =
             receive ? &cfg->TxFrames.Items[index] : &cfg->RxFrames.Items[index];
-        if (link->Functional || !valid_address(link, fc, data) ||
+        if (!valid_address(link, fc, data) ||
             ((data->CanId & AOSAR_CAN_FD_FLAG) !=
              (fc->CanId & AOSAR_CAN_FD_FLAG))) {
             return FALSE;
         }
         flow = receive ? AOSAR_TP_TX_FC : AOSAR_TP_RX_FC;
-    } else {
-        /* A physical sender can select an eight-byte FF even on FD.
-         * Functional addressing permits SF only.
-         * @see SWS_CanTp_00350 */
-        const uint32 bytes = (receive && !link->Functional) ? 8u : data->Length;
-        if (link->Length >
-            CanTp_SfLimit(bytes, CanTp_HasPrefix(link->Format))) {
-            return FALSE;
-        }
     }
     Aosar_TpBindingType *peer = &map[link->Id];
     peer->CallbackId = link->CallbackId;

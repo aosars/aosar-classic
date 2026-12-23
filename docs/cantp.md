@@ -96,7 +96,8 @@ Physical routes without a reverse FC slot can complete only SF.
 Still offer a valid FF (00079). On NOT_OK stop silently. On OVFL
 report `CANTP_E_COM` without an upper indication. On OK release the
 grant once with E_NOT_OK and report the same error. Never copy FF
-data or wait for FC on these routes.
+data or wait for FC on these routes. Leave N_Br inactive. SF-only
+routes need no N_Br or N_Ar configuration.
 Copy accepted payloads once via CopyRxData, excluding addresses, PCI and
 padding.
 
