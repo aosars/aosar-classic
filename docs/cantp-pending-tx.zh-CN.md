@@ -109,6 +109,12 @@ AOSAR 将待发请求纳入[取消范围][cancel]（00254～00256）。
   使用不同句柄时可同步确认。N_Cs 为一拍时，下一拍允许取数一次，BUSY 不重试。
 - **PTX-18** 预置待发请求，关闭和有效重初始化均清队且不通知 PduR。核对重复初始化的 DET。
   关闭 DET 时无效重初始化保留原顺序。复位后不发送旧请求。
+- **PTX-19** 两种总线上均关闭在途和待发 ID 的 CanTpTc。在 FF、等待 FC、CF、
+  STmin、出队及等待 SF 确认期间拒绝取消和重复请求。第三个 ID 启用 Tc，
+  等前一请求发出后再取消第三个请求。
+  核对取数次数、先进先出顺序和每个请求唯一的结果。在 N_Cs、N_As、N_Bs 到期前
+  一拍重复验证拒绝。FF 确认前的 CTS、WAIT 和 OVFLW 均无效。在 N_As 最后一拍
+  再注入 WAIT，核对 FF 仍按原期限超时。
 
 [queue]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=26
 [api]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=52

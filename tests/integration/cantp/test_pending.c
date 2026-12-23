@@ -22,6 +22,7 @@
 #include "IdsM.h"
 #endif /* TEST_SEV_ALL */
 
+#include <stddef.h>
 #include <string.h>
 
 /* Sparse request IDs deliberately differ from callback rows 0..4.
@@ -620,6 +621,105 @@ static void use_normal_fd(void)
     }
 }
 
+/* PTX-19. Tc is off for this row. Neither cancellation nor a duplicate
+ * may advance the stream or signal completion.
+ * @see SWS_CanTp_00242, ECUC_CanTp_00282, SWS_CanTp_00206, SWS_CanTp_00287 */
+static void reject_changes(uint32 row)
+{
+    const size_t reports = host_det_count();
+    const uint32 copies = peer.copies[row];
+    const uint32 writes = peer.writes;
+    const uint32 remaining = peer.remaining[row];
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_CancelTransmit(ids[row]));
+    TEST_ASSERT_EQUAL(E_NOT_OK, request(ids[row], 2u, NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT32(remaining, peer.remaining[row]);
+    TEST_ASSERT_EQUAL_UINT32(copies, peer.copies[row]);
+    TEST_ASSERT_EQUAL_UINT32(writes, peer.writes);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.results[row]);
+    TEST_ASSERT_EQUAL_size_t(reports, host_det_count());
+}
+
+static void init_disabled_cancel(boolean fd)
+{
+    if (fd) {
+        use_normal_fd();
+    }
+    tx[0].Tc = FALSE;
+    tx[1].Tc = FALSE;
+    CanTp_Init(&CanTp_Config);
+}
+
+/* PTX-19. Keep FIRST queued behind SECOND through FF, N_Bs, two CFs
+ * and a two-tick STmin. A third row still supports cancellation.
+ * @see SWS_CanTp_00057, SWS_CanTp_00255, SWS_CanTp_00386 */
+static void check_disabled_cancel(boolean fd)
+{
+    const PduIdType slot = fd ? 1u : 0u;
+    init_disabled_cancel(fd);
+    TEST_ASSERT_EQUAL(E_OK, request(SECOND, fd ? 126u : 14u, NULL_PTR));
+    TEST_ASSERT_EQUAL_HEX8(0x10u, peer.data[0]);
+    send_one(FIRST);
+    send_one(THIRD);
+    reject_changes(1u);
+    reject_changes(0u);
+    /* A matching FC before FF confirmation cannot grant or abort Tx. */
+    uint8 fc[8] = { 0x30u, 0u, 2u };
+    for (uint8 pci = 0x30u; pci <= 0x32u; ++pci) {
+        fc[0] = pci;
+        receive(1u, fc, sizeof(fc));
+    }
+    CanTp_TxConfirmation(slot, E_OK);
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.writes);
+    reject_changes(1u);
+    fc[0] = 0x30u;
+    receive(1u, fc, sizeof(fc));
+    TEST_ASSERT_EQUAL_HEX8(0x21u, peer.data[0]);
+    reject_changes(1u);
+    CanTp_TxConfirmation(slot, E_OK);
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.writes);
+    reject_changes(1u);
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.writes);
+    TEST_ASSERT_EQUAL_HEX8(0x22u, peer.data[0]);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.remaining[1]);
+    reject_changes(1u);
+    CanTp_TxConfirmation(slot, E_OK);
+    result(1u, E_OK);
+    /* FIRST is promoted, then owns an outstanding SF. */
+    reject_changes(0u);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.copies[0]);
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_HEX8(1u, peer.data[0]);
+    TEST_ASSERT_EQUAL_UINT8(0u, peer.data[1]);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.copies[0]);
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.copies[1]);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.copies[2]);
+    /* Keep THIRD pending until FIRST wins the slot to expose reordering. */
+    TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(THIRD));
+    result(2u, E_NOT_OK);
+    reject_changes(0u);
+    CanTp_TxConfirmation(slot, E_OK);
+    CanTp_MainFunction();
+    result(0u, E_OK);
+    result(1u, E_OK);
+    result(2u, E_NOT_OK);
+    TEST_ASSERT_EQUAL_UINT32(4u, peer.writes);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.events);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+}
+
+static void test_disabled_cancel(void)
+{
+    check_disabled_cancel(FALSE);
+}
+
+static void test_fd_disabled_cancel(void)
+{
+    check_disabled_cancel(TRUE);
+}
+
 /* PTX-16. SECOND holds the FC handle until tick three. Both channels
  * need it then, regardless of service order. The configured NbrUs
  * includes 3000 us for N_Ar. Keep the tables valid through tearDown.
@@ -966,35 +1066,50 @@ static void test_short_fd_flow(void)
     check_normal_flows(TRUE);
 }
 
-/* SEV-18. A blocked upper copy and an unconfirmed FF expire locally.
- * Neither reaches the state that expects a peer FC. */
-static void test_fd_deadlines(void)
+/* SEV-18 / PTX-19. A blocked upper copy and an unconfirmed FF expire locally.
+ * A refused change one tick before expiry must leave N_Cs and N_As
+ * intact. Neither failure reaches the state that expects a peer FC.
+ * @see SWS_CanTp_00057, SWS_CanTp_00361, SWS_CanTp_00365 */
+static void check_disabled_deadlines(boolean fd)
 {
-    use_normal_fd();
-    CanTp_Init(&CanTp_Config);
+    const uint32 length = fd ? 63u : 8u;
+    init_disabled_cancel(fd);
     peer.copy_result = BUFREQ_E_BUSY;
-    TEST_ASSERT_EQUAL(E_OK, request(SECOND, 63u, NULL_PTR));
+    TEST_ASSERT_EQUAL(E_OK, request(SECOND, length, NULL_PTR));
     CanTp_MainFunction();
     CanTp_MainFunction();
-    TEST_ASSERT_EQUAL_UINT32(0u, peer.results[1]);
+    reject_changes(1u);
     CanTp_MainFunction();
     result(1u, E_NOT_OK);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.writes);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.events);
     report(0u, 0x06u, CANTP_E_CANTPNCS_TIMEOUT_OCCURRED);
     report(1u, 0x06u, CANTP_E_TX_COM);
-    TEST_ASSERT_EQUAL(E_OK, request(FIRST, 63u, NULL_PTR));
+    TEST_ASSERT_EQUAL(E_OK, request(FIRST, length, NULL_PTR));
     CanTp_MainFunction();
-    TEST_ASSERT_EQUAL_UINT32(0u, peer.results[0]);
+    reject_changes(0u);
+    /* FIRST has one N_As tick left. An early WAIT must not load N_Bs. */
+    uint8 wait[8] = { 0x31u };
+    receive(0u, wait, sizeof(wait));
     CanTp_MainFunction();
     result(0u, E_NOT_OK);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.writes);
     report(2u, 0x06u, CANTP_E_CANTPNAS_TIMEOUT_OCCURRED);
     report(3u, 0x06u, CANTP_E_TX_COM);
-    CanTp_TxConfirmation(1u, E_OK);
+    CanTp_TxConfirmation(fd ? 1u : 0u, E_OK);
     result(0u, E_NOT_OK);
     TEST_ASSERT_EQUAL_UINT32(4u, host_det_count());
     TEST_ASSERT_EQUAL_UINT32(0u, peer.events);
+}
+
+static void test_classic_deadlines(void)
+{
+    check_disabled_deadlines(FALSE);
+}
+
+static void test_fd_deadlines(void)
+{
+    check_disabled_deadlines(TRUE);
 }
 
 /* SEV-20 / PTX-17. A needs an FC after the smallest segmented SDU.
@@ -1005,6 +1120,7 @@ static void check_queue_timeout(boolean fd, boolean synchronous, boolean cancel)
     if (fd) {
         use_normal_fd();
     }
+    tx[0].Tc = FALSE;
     CanTp_Init(&CanTp_Config);
     peer.synchronous = synchronous;
     peer.check_promotion = TRUE;
@@ -1020,6 +1136,7 @@ static void check_queue_timeout(boolean fd, boolean synchronous, boolean cancel)
     for (uint8 i = 0u; i < 5u; ++i) {
         CanTp_MainFunction();
     }
+    reject_changes(0u);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.writes);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.results[0]);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.events);
@@ -1924,6 +2041,8 @@ int main(int argc, char **argv)
     UNITY_BEGIN();
     RUN_TEST(test_fifo);
     RUN_TEST(test_rejections);
+    RUN_TEST(test_disabled_cancel);
+    RUN_TEST(test_fd_disabled_cancel);
     RUN_TEST(test_shared_budget);
     RUN_TEST(test_classic_promotion);
     RUN_TEST(test_classic_wait_promotion);
@@ -1945,6 +2064,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_flow_expiry);
     RUN_TEST(test_short_classic_flow);
     RUN_TEST(test_short_fd_flow);
+    RUN_TEST(test_classic_deadlines);
     RUN_TEST(test_fd_deadlines);
     RUN_TEST(test_queue_timeout);
     RUN_TEST(test_inline_queue_timeout);

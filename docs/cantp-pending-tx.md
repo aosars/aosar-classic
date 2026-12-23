@@ -147,6 +147,14 @@ PTX-12 with [TP-30](../tests/unit/Com/tptx/test_tp_tx.c) on image retention.
 - **PTX-18** Seed pending requests. Shutdown and valid reinitialization
   clear them without notifying PduR. Check duplicate-init DET. With DET off,
   invalid reinitialization preserves order. No stale send after reset.
+- **PTX-19** On both buses, disable CanTpTc for the active and queued
+  IDs. Reject cancellation and duplicate requests through FF, FC wait,
+  CF, STmin, promotion and SF confirmation. Keep the third ID queued
+  until its predecessor sends, then cancel it with Tc enabled. Check
+  copy counts, FIFO order and one result per request.
+  Repeat the refusals one tick before N_Cs, N_As and N_Bs expire.
+  CTS, WAIT and OVFLW before FF confirmation have no effect. Inject WAIT
+  again on the last N_As tick and check that the FF still times out.
 
 [queue]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=26
 [api]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=52

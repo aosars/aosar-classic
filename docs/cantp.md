@@ -145,7 +145,10 @@ Only SF or final CF success completes the SDU. Intermediate confirmations
 cannot clear Com update bits, reload MDT or credit N-Times. Com Retry
 covers immediate request rejection. Preserve the [snapshot and deadline][dm]
 through WAIT and BUSY. Successful cancellation reports one failure, possibly
-inline. With CanTpTc enabled, cancel an active transfer (00243).
+inline. Each Tx N-SDU has a static CanTpTc switch (00242, ECUC 00282).
+When enabled, cancel an active transfer (00243). When disabled, return
+E_NOT_OK for an active or queued request and leave its deadline, data
+and position intact. The rejected call generates no confirmation.
 A cancel request for an idle ID returns E_NOT_OK (00254).
 Reject Rx cancellation during SF or once N_Cr starts for the last CF.
 An accepted Rx cancellation ends with one failure indication (00262, 00263).
@@ -364,6 +367,29 @@ FC fails Tx immediately, once each (00345, 00346, 00349).
   CanTp route expect a single failure confirmation. Check idle cancellation,
   Rx cancellation limits and silent shutdown. Exercise SF and FF on both
   11-bit and 29-bit IDs for Classical CAN and CAN FD.
+
+### TP-37 Channel ownership and unexpected frames
+
+Controlled peers exercise [Table 1](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=43)
+(00057) on Classical CAN and CAN FD.
+
+- Ignore unknown PCI types, CF without an active reception and FC outside
+  the wait for a grant. While Tx waits for FC, accept an SF and then an FF.
+  Inject unknown types just before N_Bs and N_Cr expire. Check the original
+  deadlines, one failure per direction and a successful subsequent SF.
+- For an active reception, check CF sequence numbers. A valid SF or FF
+  with the same N_AI and no metadata fails the old reception and starts
+  another. With metadata, ignore the new start (00124, 00337).
+- Let each of two physical routes own the same Rx channel in turn.
+  The other route cannot copy data, replace the owner or obtain an upper
+  buffer until release (00288). After the routes swap roles, traffic from
+  the previous owner must leave the last N_Cr tick intact. The Mixed 29
+  timing fixture reuses PF `0xCD`. The stack and configuration tests check
+  the physical PF `0xCE` separately.
+- Reject a second Tx request for an occupied ID even with a different
+  address (00206, 00287). Rx and Tx use separate
+  ID spaces. After a refused cancellation, check that the original FD SF
+  still receives one successful confirmation.
 
 [sws]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=22
 [com]: com-tp.md#routing-and-ownership

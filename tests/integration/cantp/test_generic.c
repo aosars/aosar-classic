@@ -364,6 +364,14 @@ static void round_trip(uint8 target, Frame *sf, Frame *cf)
     Frame ff;
     Frame fc;
     start_pair(&ff, &fc, target);
+    /* Changing the address cannot start a second session for this ID.
+     * The original FC and both CFs must still use the accepted tuple.
+     * @see SWS_CanTp_00206, SWS_CanTp_00287, SWS_CanTp_00334 */
+    uint8 other[5];
+    (void)memcpy(other, peer.tuple, sizeof(other));
+    other[frames[0].CanId32 ? 2u : 0u] ^= 1u;
+    const PduInfoType duplicate = { .SduLength = 1u, .MetaDataPtr = other };
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_Transmit(0u, &duplicate));
     wrong_flow(&fc);
     echo(&fc);
     take(cf, 0x21u);
