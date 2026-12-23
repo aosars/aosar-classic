@@ -4190,13 +4190,13 @@ typedef struct
     uint32 bs_ticks;  /**< Calls until the 4 ms N_Bs expires. */
     uint32 ar_ticks;  /**< Calls until the 2 ms N_Ar expires. */
     uint32 cr_ticks;  /**< Calls until the 3 ms N_Cr expires. */
-} JointExpiry;
+} joint_expiry;
 
 /* Swap buses to cover both orders and the shared-channel case.
  * TP-42. Align N_Ar or N_Cr with N_Bs after rounding each deadline.
  * @see SWS_CanTp_00379, SWS_CanTp_00164, ECUC_CanTp_00264, ECUC_CanTp_00279 */
 static void check_joint_expiry(boolean fd_rx, uint8 rx_error,
-                               const JointExpiry *timing)
+                               const joint_expiry *timing)
 {
     const boolean awaiting_cts = rx_error == CANTP_E_CANTPNAR_TIMEOUT_OCCURRED;
     const uint32 rx_ticks = awaiting_cts ? timing->ar_ticks : timing->cr_ticks;
@@ -4248,10 +4248,10 @@ static void check_joint_expiry(boolean fd_rx, uint8 rx_error,
 
 static void test_joint_expiry(void)
 {
-    static const JointExpiry cases[] = { { 1000u, 4u, 2u, 3u },
-                                         { 700u, 6u, 3u, 5u } };
+    static const joint_expiry cases[] = { { 1000u, 4u, 2u, 3u },
+                                          { 700u, 6u, 3u, 5u } };
     for (uint32 i = 0u; i < (sizeof(cases) / sizeof(cases[0])); ++i) {
-        const JointExpiry *const timing = &cases[i];
+        const joint_expiry *const timing = &cases[i];
         check_joint_expiry(FALSE, CANTP_E_CANTPNAR_TIMEOUT_OCCURRED, timing);
         check_joint_expiry(FALSE, CANTP_E_CANTPNCR_TIMEOUT_OCCURRED, timing);
         check_joint_expiry(TRUE, CANTP_E_CANTPNAR_TIMEOUT_OCCURRED, timing);
