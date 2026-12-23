@@ -382,6 +382,14 @@ selection in the native checker, cross build and initialization. Keep
 ECUC 00240 and the timing parameters partial until seconds conversion
 is supported. Target scheduling and jitter remain unmeasured.
 
+[TP-43](cantp.md#tp-43-extended-first-frame-lengths) checks 32-bit
+FF_DL, BS zero at N_Br expiry and the lifetime of an unconfirmed OVFLW
+on both buses. ISO coverage and ECUC frame length derivation remain
+partial (00033, 00354). The no-FC, reply capacity and upper buffer
+exceptions still apply (00166, 00318, 00311). Checking full Rx and Tx
+lengths in C covers part of 00147 and ECUC 00241 and 00261. Resolving
+Pdu references and converting ECUC time values (00245, 00277) remain open.
+
 [PTX-01–20](cantp-pending-tx.md#acceptance-contract) cover T01 and T03
 with both values of ECUC_CanTp_00330. With queueing off, `test_retry`
 checks busy-channel rejection (00123, 00389). With it on, controlled

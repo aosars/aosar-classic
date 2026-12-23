@@ -498,6 +498,27 @@ the total reaches 6300 µs. Reject equality with 90% of a 7000 µs peer
 timeout in either direction. Accept 7001 µs. These are logical times.
 Target task latency and clock accuracy still need measurement.
 
+### TP-43 Extended first frame lengths
+
+On Classical CAN and CAN FD the [controlled peer](../tests/unit/CanTp/test_limits.c)
+checks the six header bytes for FF_DL `0x81234567` and `0xFFFFFFFF`
+against fixed vectors. Before any copy, one StartOfReception call must
+see the full length and the first two or six payload bytes in 8- or
+12-byte frames. With BS zero, offer just the low 16 bits of the remaining
+length after the FF. Both N_Br polls use zero length and a null data
+pointer. Hold CTS when one byte short on the first tick and send it
+on the second, final tick with exactly enough space. Check the first CF
+and cancel each direction once. The peer generates bytes on demand.
+This exercises the length field without transferring gigabytes.
+
+The [stack tests](../tests/integration/cantp/stack/test_stack.c) ignore
+an escaped 4095 and let Com refuse `0x01000008`. Start a valid reception
+on the same handle 1 ms later. At 2 ms the old OVFLW reaches N_Ar.
+Check the timeout and Rx communication reports, then the overflow
+report on late confirmation. The refused FF owns no upper buffer.
+Only the new reception gets a terminal indication. Check CTS, all
+reassembled bytes and silence for a further N_Cr interval.
+
 [sws]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=22
 [com]: com-tp.md#routing-and-ownership
 [ls]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=24

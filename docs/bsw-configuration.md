@@ -557,6 +557,12 @@ reverse FC and its timers for larger physical Rx limits. Functional
 routes require zero `FcSlot`. Functional Rx and local Tx can use the
 configured SF capacity (62 or 61 bytes in a 64-byte FD frame).
 
+Use all 32 bits of `Link.Length` for the N-SDU payload limit. Without
+FC, 65537 bytes cannot fit even though the low word is one. With FC,
+the native checker compares the full limit with the Com I-PDU length
+in each direction. [TP-43](cantp.md#tp-43-extended-first-frame-lengths)
+adds 65536 to one limit at a time while leaving frame capacities intact.
+
 Set `LSDUR_TP_RX_ROUTE_COUNT` and `LSDUR_TP_TX_ROUTE_COUNT` to the
 respective frame counts. For both PduR and LSduR, preprocessing and C
 must agree on zero versus positive counts per direction. Include reverse

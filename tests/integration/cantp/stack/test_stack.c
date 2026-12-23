@@ -3,7 +3,7 @@
 
 /**
  * @file test_stack.c
- * @brief TP-33 through TP-36 with Com at both ends of the host mailbox.
+ * @brief TP-33 through TP-36 and TP-43 with Com on the host mailbox.
  */
 #include "stack.h"
 #include "Aosar_HostCan.h"
@@ -480,6 +480,113 @@ static void report(uint32 index, uint8 service, uint8 error)
     TEST_ASSERT_EQUAL_UINT8(0u, event->instance_id);
     TEST_ASSERT_EQUAL_UINT8(service, event->api_id);
     TEST_ASSERT_EQUAL_UINT8(error, event->error_id);
+}
+
+/* TP-43. Com refuses the long FF before granting a buffer. The next
+ * reception must survive both N_Ar expiry and a late confirmation
+ * on the same FC handle.
+ * @see SWS_CanTp_00318, SWS_CanTp_00311, SWS_CanTp_00166 */
+static void check_long_overflow(boolean fd)
+{
+    const Can_IdType id = fd ? 0x40000322u : 0x321u;
+    const uint8 width = fd ? 12u : 8u;
+    uint8 invalid[12] = { 0x10u, 0u, 0u, 0u, 0x0Fu, 0xFFu };
+    uint8 oversized[12] = { 0x10u, 0u, 1u, 0u, 0u, 8u };
+    uint8 first[12] = { 0x10u, width, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u };
+    receive(id, invalid, width);
+    idle();
+    receive(id, oversized, width);
+    tick_tp(1u);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(0u, app.indications);
+    receive(id, first, width);
+    tick_tp(1u);
+    report(0u, 0x06u, CANTP_E_CANTPNAR_TIMEOUT_OCCURRED);
+    report(1u, 0x06u, CANTP_E_RX_COM);
+    TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(0u, app.indications);
+    Aosar_HostCanFrameType frame;
+    take(&frame, id, fd ? 3u : 8u);
+    const uint8 reply[8] = { 0x32u, 2u, 1u, 0xA5u, 0xA5u, 0xA5u, 0xA5u, 0xA5u };
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(reply, frame.Data, frame.Length);
+    report(2u, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
+    TEST_ASSERT_EQUAL_UINT32(0u, app.indications);
+    TEST_ASSERT_EQUAL_UINT32(0u, app.deliveries);
+    idle();
+    tick_tp(1u);
+    cts(id, !fd);
+    uint8 last[8] = {
+        0x21u, (uint8)(width - 1u), width, 0xA5u, 0xA5u, 0xA5u, 0xA5u, 0xA5u
+    };
+    receive(id, last, fd ? 3u : 8u);
+    TEST_ASSERT_EQUAL_UINT32(1u, app.indications);
+    TEST_ASSERT_EQUAL_UINT16(fd ? FD : CLASSIC, app.rx_id);
+    TEST_ASSERT_EQUAL(E_OK, app.rx_result);
+    TEST_ASSERT_EQUAL_UINT32(1u, app.deliveries);
+    TEST_ASSERT_EQUAL_UINT32(0u, app.confirmations);
+    uint8 out[12];
+    uint32 size = sizeof(out);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveDynSignal(fd ? RX_FD : RX_CLASSIC, out, &size));
+    TEST_ASSERT_EQUAL_UINT32(width, size);
+    for (uint32 i = 0u; i < size; ++i) {
+        TEST_ASSERT_EQUAL_UINT8(i + 1u, out[i]);
+    }
+    tick_tp(7u);
+    TEST_ASSERT_EQUAL_UINT32(1u, app.indications);
+    TEST_ASSERT_EQUAL_UINT32(3u, host_det_count());
+    idle();
+}
+
+static void test_classic_overflow(void)
+{
+    check_long_overflow(FALSE);
+}
+
+static void test_fd_overflow(void)
+{
+    check_long_overflow(TRUE);
+}
+
+/* TP-43. With FC the low word still matches Com on each bus.
+ * Without FC even the local check must distinguish 65537 from 1.
+ * @see SWS_CanTp_00147, ECUC_CanTp_00241, ECUC_CanTp_00261 */
+static void test_sdu_length_projection(void)
+{
+    CanTp_RxNSduType inputs[5];
+    CanTp_TxNSduType outputs[5];
+    CanTp_ConfigType cfg = CanTp_Config;
+    TEST_ASSERT_EQUAL_UINT32(5u, cfg.Rx.Count);
+    TEST_ASSERT_EQUAL_UINT32(5u, cfg.Tx.Count);
+    TEST_ASSERT_NOT_NULL(cfg.Rx.Items);
+    TEST_ASSERT_NOT_NULL(cfg.Tx.Items);
+    (void)memcpy(inputs, cfg.Rx.Items, sizeof(inputs));
+    (void)memcpy(outputs, cfg.Tx.Items, sizeof(outputs));
+    cfg.Rx.Items = inputs;
+    cfg.Tx.Items = outputs;
+    TEST_ASSERT_TRUE(valid_cantp_routes(&cfg));
+    for (uint32 i = 0u; i < 2u; ++i) {
+        inputs[i].Link.Length += 65536u;
+        TEST_ASSERT_TRUE(CanTp_ValidateChannels(&cfg));
+        TEST_ASSERT_FALSE(valid_cantp_routes(&cfg));
+        inputs[i] = CanTp_Config.Rx.Items[i];
+        outputs[i].Link.Length += 65536u;
+        TEST_ASSERT_TRUE(CanTp_ValidateChannels(&cfg));
+        TEST_ASSERT_FALSE(valid_cantp_routes(&cfg));
+        outputs[i] = CanTp_Config.Tx.Items[i];
+        TEST_ASSERT_TRUE(valid_cantp_routes(&cfg));
+        inputs[i].Link.FcSlot = 0u;
+        outputs[i].Link.FcSlot = 0u;
+        inputs[i].Link.Length = 1u;
+        outputs[i].Link.Length = 1u;
+        TEST_ASSERT_TRUE(CanTp_ValidateChannels(&cfg));
+        inputs[i].Link.Length = 65537u;
+        TEST_ASSERT_FALSE(CanTp_ValidateChannels(&cfg));
+        inputs[i] = CanTp_Config.Rx.Items[i];
+        outputs[i].Link.Length = 65537u;
+        TEST_ASSERT_FALSE(CanTp_ValidateChannels(&cfg));
+        outputs[i] = CanTp_Config.Tx.Items[i];
+    }
 }
 
 #if (CANTP_CHANGE_PARAMETER_API) == STD_ON
@@ -1613,6 +1720,9 @@ static void run_stack(boolean specific)
     }
     RUN_TEST(test_classic);
     RUN_TEST(test_fd);
+    RUN_TEST(test_classic_overflow);
+    RUN_TEST(test_fd_overflow);
+    RUN_TEST(test_sdu_length_projection);
     RUN_TEST(test_normal_fixed);
     RUN_TEST(test_generic_classic_normal);
     RUN_TEST(test_generic_fd_mixed);
