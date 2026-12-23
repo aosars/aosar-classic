@@ -151,8 +151,9 @@ void CanTp_ConfirmFlow(CanTp_ChannelType *channel, Std_ReturnType result)
 
 /* The FC goes back to the data source. Preserve the configured CAN
  * format and priority. Mixed retains the extension from the FF.
+ * Return TRUE only when the lower layer accepted the submission.
  * @see SWS_CanTp_00332, SWS_CanTp_00067, SWS_CanTp_00347, SWS_CanTp_00342 */
-static void CanTp_SubmitFlow(const CanTp_FlowType *flow, uint8 service)
+static boolean CanTp_SubmitFlow(const CanTp_FlowType *flow, uint8 service)
 {
     const CanTp_RxNSduType *sdu = flow->Sdu;
     const CanTp_ConnectionType *link = &sdu->Link;
@@ -191,17 +192,19 @@ static void CanTp_SubmitFlow(const CanTp_FlowType *flow, uint8 service)
         CanTp_Runtime.Frames[index] = CANTP_FRAME_BUSY;
         CanTp_ArmRx(channel, CANTP_RX_CONFIRM, sdu->NarUs);
     }
-    if (LSduR_CanTpTransmit(frame->LSduRId, &pdu) != E_OK) {
-        CanTp_Runtime.Frames[index] = CANTP_FRAME_FREE;
-        if (overflow) {
-            CanTp_Runtime.OverflowUs[index] = 0u;
-            CanTp_Report(service, CANTP_E_COM);
-        } else if ((rx->Sdu == sdu) && (rx->Phase == CANTP_RX_CONFIRM)) {
-            CanTp_EndRx(channel, E_NOT_OK, service, CANTP_E_COM);
-        } else {
-            /* The receiver was already retired by a synchronous callback. */
-        }
+    if (LSduR_CanTpTransmit(frame->LSduRId, &pdu) == E_OK) {
+        return TRUE;
     }
+    CanTp_Runtime.Frames[index] = CANTP_FRAME_FREE;
+    if (overflow) {
+        CanTp_Runtime.OverflowUs[index] = 0u;
+        CanTp_Report(service, CANTP_E_COM);
+    } else if ((rx->Sdu == sdu) && (rx->Phase == CANTP_RX_CONFIRM)) {
+        CanTp_EndRx(channel, E_NOT_OK, service, CANTP_E_COM);
+    } else {
+        /* The receiver was already retired by a synchronous callback. */
+    }
+    return FALSE;
 }
 
 /* Remove a live row before any callout. Entries appended during a
@@ -249,6 +252,20 @@ static boolean CanTp_QueueOverflow(const CanTp_FlowType *flow,
     return TRUE;
 }
 
+/* On quota exhaustion, detect a new refusal from a synchronous hook.
+ * Other handles can change independently during the same callout. */
+static uint32 CanTp_OverflowCount(uint32 frame)
+{
+    const CanTp_OverflowQueueType *queue = &CanTp_Runtime.Overflow;
+    uint32 count = 0u;
+    for (uint32 i = 0u; i < queue->Count; ++i) {
+        if (queue->Items[i].Flow.Sdu->Link.FcSlot == (frame + 1u)) {
+            ++count;
+        }
+    }
+    return count;
+}
+
 /* A confirmation between ticks may have freed this handle. Queue the
  * new reply before submitting the oldest one, so a synchronous hook
  * observes the new obligation and cannot take its place.
@@ -257,23 +274,29 @@ static void CanTp_RequestOverflow(const CanTp_FlowType *flow,
                                   uint32 remainingUs, uint8 service)
 {
     const uint32 frame = flow->Sdu->Link.FcSlot - 1u;
-    boolean queued;
-    if (CanTp_Runtime.Frames[frame] == CANTP_FRAME_FREE) {
+    while (CanTp_Runtime.Frames[frame] == CANTP_FRAME_FREE) {
         const uint32 first = CanTp_FirstOverflow(frame);
         if (first == CanTp_Runtime.Overflow.Count) {
-            CanTp_SubmitFlow(flow, service);
+            (void)CanTp_SubmitFlow(flow, service);
             return;
         }
-        /* The oldest entry can belong to a different channel. Its
-         * removal only restores capacity for its original owner. */
         const CanTp_FlowType previous = CanTp_TakeOverflow(first);
-        queued = CanTp_QueueOverflow(flow, remainingUs);
-        CanTp_SubmitFlow(&previous, service);
-    } else {
-        queued = CanTp_QueueOverflow(flow, remainingUs);
+        if (CanTp_QueueOverflow(flow, remainingUs)) {
+            (void)CanTp_SubmitFlow(&previous, service);
+            return;
+        }
+        /* Removing another channel's reply did not restore our quota.
+         * Continue only after inline release with no new reply ahead
+         * of us. Each pass consumes one of the original entries. */
+        const uint32 pending = CanTp_OverflowCount(frame);
+        const boolean accepted = CanTp_SubmitFlow(&previous, service);
+        if (!accepted || (CanTp_Runtime.Frames[frame] != CANTP_FRAME_FREE) ||
+            (CanTp_OverflowCount(frame) != pending)) {
+            CanTp_Report(service, CANTP_E_COM);
+            return;
+        }
     }
-    if (!queued) {
-        /* Never evict an earlier refusal or extend its N_Br. */
+    if (!CanTp_QueueOverflow(flow, remainingUs)) {
         CanTp_Report(service, CANTP_E_COM);
     }
 }
@@ -287,7 +310,7 @@ void CanTp_DrainOverflow(uint32 frame)
             break;
         }
         const CanTp_FlowType reply = CanTp_TakeOverflow(first);
-        CanTp_SubmitFlow(&reply, CANTP_SID_MAIN);
+        (void)CanTp_SubmitFlow(&reply, CANTP_SID_MAIN);
     }
 }
 
@@ -336,7 +359,7 @@ static void CanTp_Flow(CanTp_ChannelType *channel, uint8 status, uint8 service)
         CanTp_ClearRx(channel);
         CanTp_RequestOverflow(&flow, remainingUs, service);
     } else if (CanTp_FrameAvailable(index)) {
-        CanTp_SubmitFlow(&flow, service);
+        (void)CanTp_SubmitFlow(&flow, service);
     } else if (remainingUs == 0u) {
         /* A WAIT request already reported the N_Br expiry. */
         CanTp_EndRx(channel, E_NOT_OK, service,

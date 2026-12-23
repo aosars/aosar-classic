@@ -175,7 +175,9 @@ function. Cancellation during STmin is allowed while N_Cs is live.
 A same-address restart without frame metadata (00124) fails the old
 reception before the new offer. For accepted receptions, notify PduR
 before reporting N_Ar or N_Cr so the timeout hook can reuse the Com buffer.
-An OVFLW has no upper grant. Its N_Ar expiry sends no indication to PduR.
+An OVFLW has no upper grant (SWS_Com_00818). Its N_Ar expiry reports
+the timer error and RX_COM without notifying PduR, even when a new FF
+at the same address already owns the buffer.
 Main reports each timeout once without failing the replacement
 (00311, 00313, 00362, 00366).
 
@@ -210,7 +212,10 @@ handle can submit the oldest reply and reuse its place between ticks.
 Recheck blocked replies after Tx dispatch before declaring N_Br expired.
 One FIFO preserves order across channels sharing a handle. Each channel
 has an independent [quota](bsw-configuration.md#cantp) (00122, 00248).
-At saturation, keep earlier deadlines and report `CANTP_E_COM` for the
+If another channel's oldest reply releases the handle inline while our
+quota is full, continue in FIFO order until a slot opens. Stop on lower
+rejection, an outstanding confirmation or a new refusal queued by a hook
+on this handle. Keep earlier deadlines and report `CANTP_E_COM` for the
 unsaved reply. Shutdown clears the FIFO. Without an FC route or a free
 slot, the host cannot guarantee the reply required by 00318.
 After submission, N_Ar and late confirmations belong to the frame alone.
@@ -298,6 +303,13 @@ FC fails Tx immediately, once each (00345, 00346, 00349).
   ticks. Check expiry and late confirmation without an upper indication.
   On a shared handle, releasing one channel's slot cannot increase another
   channel's quota. Verify inline drain on the final N_Br tick.
+  With two replies queued behind another channel, confirm inline and
+  admit a fourth refusal. Repeat with delayed confirmation, lower
+  rejection and a nested refusal. Check order and diagnostics.
+  On both buses expire an OVFLW during a new same-address FF. Confirm
+  late, send CTS on the final N_Br tick and complete only the new SDU.
+  A late negative result releases the handle without another error
+  or a successful transmission report.
   After a previous channel releases the handle, inline OVFLW
   confirmation must allow CTS on that
   same tick. If no more frames arrive, a refusal injected during inline

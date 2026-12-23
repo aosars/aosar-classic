@@ -3506,6 +3506,72 @@ static void test_fc_deadlines(void)
     }
 }
 
+/* The old OVFLW reaches N_Ar while the same sender's new reception
+ * still has one N_Br tick. Only the new FF owns an upper buffer.
+ * @see SWS_CanTp_00311, SWS_CanTp_00318, SWS_Com_00818 */
+static void check_overflow_restart(boolean fd)
+{
+    segmented();
+    peer.Offer = BUFREQ_E_OVFL;
+    if (fd) {
+        start_fd_block();
+    } else {
+        first(8u);
+    }
+    ticks(1u);
+    peer.Offer = BUFREQ_OK;
+    if (fd) {
+        start_fd_block();
+    } else {
+        first(8u);
+    }
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Offers);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Writes);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+    ticks(1u);
+    check_report(0u, 0x06u, CANTP_E_CANTPNAR_TIMEOUT_OCCURRED);
+    check_report(1u, 0x06u, CANTP_E_RX_COM);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Queries);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
+#if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+    check_event(IdsMConf_IdsMEvent_Ar);
+#endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
+    if (fd) {
+        complete_fd_flow(0x32u);
+    } else {
+        complete_fc(0x32u);
+    }
+    check_report(2u, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
+    ticks(1u);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Queries);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
+    if (fd) {
+        complete_fd_flow(0x30u);
+        fd_cf(1u);
+        fd_cf(2u);
+    } else {
+        complete_fc(0x30u);
+        uint8 cf[8] = { 0x21u, 7u, 8u, 0u, 0u, 0u, 0u, 0u };
+        receive(0x321u, cf, sizeof(cf));
+    }
+    ticks(3u);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
+    TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
+    TEST_ASSERT_EQUAL_UINT32(fd ? 29u : 8u, peer.Copied);
+    TEST_ASSERT_EQUAL_UINT32(3u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
+}
+
+static void test_overflow_restart(void)
+{
+    check_overflow_restart(FALSE);
+}
+
+static void test_fd_overflow_restart(void)
+{
+    check_overflow_restart(TRUE);
+}
+
 /* SEV-03/08. A valid mid-block CF restarts the full N_Cr interval.
  * Late data cannot deliver another result or overwrite the old prefix. */
 static void test_timeout_selection(void)
@@ -4405,6 +4471,8 @@ int main(int argc, char **argv)
     RUN_TEST(test_fd_inline_wait);
     RUN_TEST(test_fd_reorder);
     RUN_TEST(test_fc_deadlines);
+    RUN_TEST(test_overflow_restart);
+    RUN_TEST(test_fd_overflow_restart);
     RUN_TEST(test_rx_deadlines);
     RUN_TEST(test_wrong_cf);
     RUN_TEST(test_timeout_selection);

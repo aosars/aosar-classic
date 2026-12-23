@@ -229,16 +229,20 @@ CTS and WAIT can use an expired BUSY reservation on the last N_Br tick
 (00224, 00341). Physical routes without reverse FC offer valid FFs
 (00079) without starting N_Br (00166, P). An OVFLW timeout reports N_Ar
 without an upper indication because the FF was refused and no buffer
-was granted (00311, P). Mark 00318 partial
+was granted (00311, P). A new FF at that address still completes after
+the late confirmation on both buses. Mark 00318 partial
 because [missing FC routes and saturation](cantp.md#reception) prevent
 some replies.
 [Pending tests](../tests/integration/cantp/test_pending.c) check quotas
-on a shared handle and inline OVFLW confirmation before another
-channel's CTS or first copy (00248).
+on a shared handle under inline and delayed confirmations, nested offers
+and lower rejection (00342). Inline OVFLW confirmation can also precede
+another channel's CTS or first copy (00248).
 [One-way tests](../tests/unit/CanTp/test_endpoints.c) check SF overflow,
 FD transfers through 4096 bytes, inline confirmations and STmin.
-They reject N-SDUs in a disabled direction and invalid timing with either
-DET setting, retaining reverse FC. The [cross build](../tests/integration/cantp/cross.cmake)
+With either DET setting they reject a disabled direction, invalid timing
+and a missing reverse FC for physical multi-frame Rx (ECUC 00259).
+The original route survives rejected reinitialization with DET off.
+The [cross build](../tests/integration/cantp/cross.cmake)
 checks a five-route, two-controller ECU on Linux x86-64 (00147). It rejects
 zero N_Cs, accepts the corrected table and retains five reverse FC routes
 with Rx-only Com. Target-specific variants still need validation.
