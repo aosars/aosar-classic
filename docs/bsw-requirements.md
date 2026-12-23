@@ -385,6 +385,15 @@ expiry leaves the sender's original N_Bs deadline intact (00311, 00315,
 microseconds. EcuC length derivation, conversion from seconds (ECUC
 00277, 00264) and the existing exceptions for refused FFs remain open.
 
+[ADR-33](cantp-addressing.md#acceptance-contract) checks separate Rx and
+Tx capacities and rejects a stale CanIf output (00147, 00354 and ECUC
+00256, 00257, 00274, 00275). All supported FD widths and Classical CAN
+exercise RX_DL, padding and delivery (00350, 00351, 00116). With BS 2,
+zero-length polls, WAIT and CTS follow the available payload space
+(00082, 00222, 00224, 00278, 00325, 00341). This covers observable
+N_Br timing on routes with FC (00166, ECUC 00245, 00277). It leaves
+the no-FC case, ECUC generation and full ISO coverage (00033) open.
+
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation
 types (00285, 00296) and table-driven channel timing (00286). The public

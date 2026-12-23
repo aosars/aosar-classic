@@ -53,7 +53,9 @@ static struct
     boolean pending;      /**< Lower confirmation outstanding. */
     uint32 length;        /**< Requested payload bytes, excluding address. */
     uint32 sent;          /**< Payload bytes provided to this sender. */
-    uint32 capacity;      /**< Upper buffer bytes granted at the last offer. */
+    uint32 initial;       /**< First grant. Zero selects the full SDU. */
+    uint32 capacity;      /**< Total writable bytes including prior copies. */
+    uint32 polls;         /**< Zero-length CopyRxData calls since setup. */
     uint32 received;      /**< Bytes copied since the latest accepted offer. */
     uint8 tuple[5];       /**< Expected platform items for the next offer. */
     uint8 width;          /**< Configured N-SDU metadata bytes. */
@@ -157,9 +159,10 @@ BufReq_ReturnType PduR_CanTpStartOfReception(PduIdType id,
         TEST_ASSERT_EQUAL(E_NOT_OK, peer.rxResult);
     }
     ++peer.offers;
-    peer.capacity = TpSduLength;
+    peer.capacity = (peer.initial == 0u) ? TpSduLength : peer.initial;
+    TEST_ASSERT_TRUE(peer.capacity <= TpSduLength);
     peer.received = 0u;
-    *bufferSizePtr = TpSduLength;
+    *bufferSizePtr = peer.capacity;
     return BUFREQ_OK;
 }
 
@@ -171,6 +174,9 @@ BufReq_ReturnType PduR_CanTpCopyRxData(PduIdType id, const PduInfoType *info,
     TEST_ASSERT_NOT_NULL(bufferSizePtr);
     if (info->SduLength != 0u) {
         TEST_ASSERT_NOT_NULL(info->SduDataPtr);
+    } else {
+        TEST_ASSERT_NULL(info->SduDataPtr);
+        ++peer.polls;
     }
     TEST_ASSERT_NULL(info->MetaDataPtr);
     TEST_ASSERT_TRUE(peer.received <= peer.capacity);
@@ -237,6 +243,8 @@ static void start_route(const CanTp_ConfigType *cfg)
     Aosar_TpBindingType in[1];
     Aosar_TpBindingType out[1];
     TEST_ASSERT_TRUE(Aosar_CheckCanTp(cfg, in, 1u, out, 1u));
+    TEST_ASSERT_EQUAL_UINT8(cfg->RxFrames.Items[0].Length, in[0].FrameBytes);
+    TEST_ASSERT_EQUAL_UINT8(cfg->TxFrames.Items[0].Length, out[0].FrameBytes);
     peer.width = in[0].AddressBytes;
     TEST_ASSERT_EQUAL_UINT8(peer.width, out[0].AddressBytes);
     /* The same admission checks run on targets without the host
@@ -283,7 +291,7 @@ static void submit(uint32 payloadBytes, uint8 target)
  * the priority comes from the reverse frame, not from the FF. */
 static void take(Frame *frame, uint8 pci)
 {
-    const boolean flow = pci == 0x30u;
+    const boolean flow = (pci == 0x30u) || (pci == 0x31u);
     const CanTp_FormatType format = rx[0].Link.Format;
     const uint32 offset = (format == CANTP_NORMALFIXED) ? 0u : 1u;
     TEST_ASSERT_TRUE(peer.pending);
@@ -406,6 +414,7 @@ static void expect_error(size_t index, uint8 error)
 {
     const host_det_event *event = host_det_get(index);
     TEST_ASSERT_NOT_NULL(event);
+    TEST_ASSERT_EQUAL(HOST_DET_RUNTIME, event->kind);
     TEST_ASSERT_EQUAL_UINT16(CANTP_MODULE_ID, event->module_id);
     TEST_ASSERT_EQUAL_UINT8(error, event->error_id);
 }
@@ -623,7 +632,7 @@ static void short_fd(CanTp_FormatType format, Frame *sf, uint8 limit)
     take(&last, 0x22u);
     echo(&last);
     TEST_ASSERT_EQUAL_UINT32(8u, cf.length);
-    completed(3u, 2u * limit);
+    completed(4u, 2u * limit);
     tearDown();
     setUp();
     bind_route(format, TRUE, 64u);
@@ -652,7 +661,90 @@ static void short_fd(CanTp_FormatType format, Frame *sf, uint8 limit)
     TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
 }
 
-/* ADR-19. Use limits independent of CanTp_SfLimit. FD at TX_DL 8
+/* ADR-33. At the last N_Br poll, grant exactly the payload bytes
+ * needed for CTS or keep the buffer one byte short to force WAIT.
+ * @see SWS_CanTp_00166, SWS_CanTp_00224, SWS_CanTp_00325, SWS_CanTp_00341 */
+static void poll_block(uint32 end, uint32 offset, boolean wait)
+{
+    const uint32 polls = peer.polls;
+    const uint32 received = peer.received;
+    TEST_ASSERT_FALSE(peer.pending);
+    TEST_ASSERT_EQUAL_UINT32(end - 1u, peer.capacity);
+    CanTp_MainFunction();
+    TEST_ASSERT_FALSE(peer.pending);
+    TEST_ASSERT_EQUAL_UINT32(polls + 1u, peer.polls);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+    if (!wait) {
+        peer.capacity = end;
+    }
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(polls + 2u, peer.polls);
+    TEST_ASSERT_EQUAL_UINT32(received, peer.received);
+    if (wait) {
+        TEST_ASSERT_TRUE(peer.pending);
+        TEST_ASSERT_EQUAL_UINT32(1u, host_det_count());
+        expect_error(0u, CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
+        host_det_clear();
+        /* No capacity poll while WAIT still awaits confirmation. */
+        CanTp_MainFunction();
+        TEST_ASSERT_EQUAL_UINT32(polls + 2u, peer.polls);
+    }
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.confirmations);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.indications);
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.offers);
+    Frame fc;
+    take(&fc, wait ? 0x31u : 0x30u);
+    TEST_ASSERT_EQUAL_UINT32(offset + 3u, fc.length);
+    TEST_ASSERT_EQUAL_UINT8(2u, fc.data[offset + 1u]);
+    TEST_ASSERT_EQUAL_UINT8(0u, fc.data[offset + 2u]);
+    echo(&fc);
+}
+
+/* ADR-33. Two full CFs followed by a partial block. For FD widths
+ * above eight, nine occupied bytes need twelve on the wire. Only
+ * the final payload bytes count toward the second grant.
+ * @see SWS_CanTp_00082, SWS_CanTp_00350, SWS_CanTp_00116 */
+static void check_blocks(uint32 width, uint32 offset)
+{
+    const uint32 first = width - offset - 2u;
+    const uint32 cf = width - offset - 1u;
+    const uint32 boundary = first + (2u * cf);
+    const uint32 used = (width > 8u) ? 9u : 5u;
+    const uint32 total = boundary + (used - offset - 1u);
+    TEST_ASSERT_TRUE(total <= 255u);
+    peer.initial = boundary - 1u;
+    submit(total, 0x35u);
+    Frame frame;
+    take(&frame, 0x10u);
+    TEST_ASSERT_EQUAL_UINT32(width, frame.length);
+    TEST_ASSERT_EQUAL_UINT8(total, frame.data[offset + 1u]);
+    echo(&frame);
+    TEST_ASSERT_EQUAL_UINT32(first, peer.received);
+    poll_block(boundary, offset, FALSE);
+    take(&frame, 0x21u);
+    TEST_ASSERT_EQUAL_UINT32(width, frame.length);
+    echo(&frame);
+    TEST_ASSERT_EQUAL_UINT32(first + cf, peer.received);
+    CanTp_MainFunction();
+    take(&frame, 0x22u);
+    TEST_ASSERT_EQUAL_UINT32(width, frame.length);
+    peer.capacity = total - 1u;
+    echo(&frame);
+    TEST_ASSERT_EQUAL_UINT32(boundary, peer.received);
+    poll_block(total, offset, TRUE);
+    poll_block(total, offset, FALSE);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.confirmations);
+    take(&frame, 0x23u);
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.confirmations);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.indications);
+    echo_padded(&frame, used, (width > 8u) ? 12u : 5u, 0u);
+    completed(3u, total);
+    TEST_ASSERT_EQUAL_UINT32(6u, peer.polls);
+    TEST_ASSERT_FALSE(peer.pending);
+    peer.initial = 0u;
+}
+
+/* ADR-19/33. Use limits independent of CanTp_SfLimit. FD at TX_DL 8
  * must still use the short SF encoding despite the FDF flag.
  * @see SWS_CanTp_00354 */
 static void boundaries(boolean mixed)
@@ -660,11 +752,27 @@ static void boundaries(boolean mixed)
     const uint32 offset = mixed ? 1u : 0u;
     const CanTp_FormatType format =
         mixed ? CANTP_MIXED29BIT : CANTP_NORMALFIXED;
-    for (uint32 i = 0u; i < 3u; ++i) {
-        const boolean large = i == 2u;
-        const uint8 frame_bytes = large ? 64u : 8u;
-        const uint8 limit = (uint8)((large ? 62u : 7u) - offset);
-        bind_route(format, i != 0u, frame_bytes);
+    static const uint8 widths[9] = {
+        8u, 8u, 12u, 16u, 20u, 24u, 32u, 48u, 64u
+    };
+    static CanTp_FrameType incoming[2];
+    static CanTp_ConfigType cfg;
+    for (uint32 i = 0u; i < 9u; ++i) {
+        const uint32 frame_bytes = widths[i];
+        const boolean large = frame_bytes > 8u;
+        const uint8 limit = (uint8)(frame_bytes - offset - (large ? 2u : 1u));
+        prepare_route(format, i != 0u, widths[i]);
+        rx[0].Bs = 2u;
+        rx[0].WftMax = 2u;
+        /* Up to 62 FF bytes, two 63-byte CFs and an eight-byte tail. */
+        rx[0].Link.Length = 196u;
+        tx[0].Link.Length = 196u;
+        incoming[0] = frames[0];
+        incoming[0].Length = (i == 0u) ? 8u : 64u;
+        incoming[1] = frames[1];
+        cfg = CanTp_Config;
+        cfg.RxFrames = (CanTp_FrameTableType)CANTP_TABLE(incoming);
+        start_route(&cfg);
         Frame sf;
         submit(limit, 0x34u);
         take(&sf, large ? 0u : limit);
@@ -685,10 +793,11 @@ static void boundaries(boolean mixed)
         take(&frame, 0x21u);
         echo(&frame);
         completed(2u, (uint32)limit + 1u);
+        check_blocks(frame_bytes, offset);
         if (i == 1u) {
             short_fd(format, &sf, limit);
         }
-        if (!large) {
+        if (i != 8u) {
             tearDown();
             setUp();
         }

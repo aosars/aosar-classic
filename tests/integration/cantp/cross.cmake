@@ -133,14 +133,21 @@ execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
 reject_table("{ STACK_MIXED_NSDU," "{ 65534u,")
 # ADR-29/32. Change one direction at a time, even when the two frame
 # tables contain the same endpoints in a different order.
-function(reject_rows type name old new)
+function(change_rows result type name old new)
     string(REGEX MATCH "static const CanTp_${type} ${name}[^;]+;" rows
         "${valid}")
     if(NOT rows)
         message(FATAL_ERROR "Missing ${name} fixture")
     endif()
     string(REPLACE "${old}" "${new}" bad "${rows}")
-    string(REPLACE "${rows}" "${bad}" invalid "${valid}")
+    if(rows STREQUAL bad)
+        message(FATAL_ERROR "Missing ${old} in ${name}")
+    endif()
+    string(REPLACE "${rows}" "${bad}" changed "${valid}")
+    set(${result} "${changed}" PARENT_SCOPE)
+endfunction()
+function(reject_rows type name old new)
+    change_rows(invalid "${type}" "${name}" "${old}" "${new}")
     file(WRITE "${table}" "${invalid}")
     expect_rejection("${name} ${new}" ${ARGN})
 endfunction()
@@ -189,6 +196,15 @@ reject_frame(output "3u, 4u, 5u, 6u, 2u" "7u, 4u, 5u, 6u, 2u")
 # Swap two eight-byte outputs with distinct IDs and confirmations.
 reject_frame(output "3u, 4u, 5u, 6u, 2u" "3u, 6u, 5u, 4u, 2u")
 reject_frame(output ".Length = 64u," ".Length = 48u,")
+# ADR-33. A shorter legal TX_DL must agree with CanIf. Keep the Rx
+# ceiling at 64 throughout both builds of the same ECU.
+change_rows(short_tx FrameType tx_frames "FD_ID, 64u" "FD_ID, 12u")
+file(WRITE "${table}" "${short_tx}")
+expect_failure("stale CanIf FD length" "Invalid transport output")
+string(REPLACE ".Length = 64u," ".Length = 12u," matched "${short_tx}")
+file(WRITE "${table}" "${matched}")
+execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+
 reject_frame(output ".Length = MIXED_DL,"
     ".Length = MIXED_DL, .TriggerTransmit = TRUE,")
 reject_frame(output ".CanIdMask = 0xFFFF0000u" ".CanIdMask = 0xFFFF0001u")
