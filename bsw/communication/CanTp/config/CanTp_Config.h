@@ -25,6 +25,7 @@
 #include "PduR_Cfg.h"
 #endif /* AOSAR_CANTP_TABLES */
 #include "Std_Types.h"
+#include <stdint.h>
 
 /* CanTp.h rejects non-Boolean preprocessing values. Both the C11 module
  * and the native checker must see the same selection in C. Strict C99
@@ -34,6 +35,12 @@
 _Static_assert(((CANTP_CHANNEL_CAPACITY) > 0) &&
                    ((CANTP_CHANNEL_CAPACITY) <= 65535u),
                "Invalid CanTp channel capacity");
+
+#if defined(CANTP_MAIN_FUNCTION_PERIOD_US)
+_Static_assert(((CANTP_MAIN_FUNCTION_PERIOD_US) > 0) &&
+                   ((uint64)(CANTP_MAIN_FUNCTION_PERIOD_US) <= UINT32_MAX),
+               "Invalid CanTp task period");
+#endif /* CANTP_MAIN_FUNCTION_PERIOD_US */
 
 #if (CANTP_CHANGE_PARAMETER_API) == STD_ON
 _Static_assert((CANTP_CHANGE_PARAMETER_API) == STD_ON,
@@ -504,15 +511,24 @@ static inline boolean CanTp_WithinBudget(const CanTp_ConfigType *cfg,
  */
 static inline uint16 CanTp_DeriveChannelCount(const CanTp_ConfigType *cfg)
 {
+    if ((cfg == NULL_PTR) || (cfg->PeriodUs == 0u)) {
+        return 0u;
+    }
+#if defined(CANTP_MAIN_FUNCTION_PERIOD_US)
+    /* Selecting another table cannot change the scheduled task period.
+     * @see ECUC_CanTp_00240, SWS_CanTp_00164, SWS_CanTp_00300 */
+    if (cfg->PeriodUs != (CANTP_MAIN_FUNCTION_PERIOD_US)) {
+        return 0u;
+    }
+#endif /* CANTP_MAIN_FUNCTION_PERIOD_US */
 #if (CANTP_FLEXIBLE_DATA_RATE_SUPPORT) == STD_OFF
     /* A replacement table cannot enable a disabled ECU capability.
      * @see ECUC_CanTp_00305 */
-    if ((cfg != NULL_PTR) && cfg->FlexibleDataRate) {
+    if (cfg->FlexibleDataRate) {
         return 0u;
     }
 #endif /* (CANTP_FLEXIBLE_DATA_RATE_SUPPORT) == STD_OFF */
-    if ((cfg == NULL_PTR) || (cfg->PeriodUs == 0u) ||
-        (cfg->GenericConnections && !cfg->DynId) || (cfg->Rx.Count > 65536u) ||
+    if ((cfg->GenericConnections && !cfg->DynId) || (cfg->Rx.Count > 65536u) ||
         (cfg->Tx.Count > 65536u) || (cfg->RxFrames.Count > 65536u) ||
         (cfg->TxFrames.Count > 65536u) ||
         ((cfg->Rx.Count == 0u) != (cfg->Rx.Items == NULL_PTR)) ||

@@ -551,6 +551,13 @@ including reverse FC. For specific dynamic IDs set `DynId` and `CanId32`,
 leave `Generic` off and supply both address octets plus `NAe` for Mixed 29.
 Keep metadata on the frame path only.
 
+For a fixed task, define `CANTP_MAIN_FUNCTION_PERIOD_US` in `CanTp_Cfg.h`
+as a positive integer in microseconds that fits `uint32`. Use the same
+constant for the scheduler and each table's `PeriodUs` (ECUC 00240).
+Channel derivation, native validation and `CanTp_Init` reject a mismatch
+before activation. Without the macro, the existing nonzero table period
+applies. The integrator must match the task to the selected table.
+
 Use microseconds for timers. `NbrUs` includes N_Ar. Round both intervals
 up to ticks and add jitter once per interval before comparing strictly
 against 90% of the peer timeout. Include residual STmin in N_Cs before

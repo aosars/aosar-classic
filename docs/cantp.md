@@ -465,6 +465,29 @@ expire on ticks 3 and 6. Shut down and swap just these budgets. Check
 the reversed order, one failed confirmation per sender and both Det
 reports at each expiry. The caller supplies no channel or timeout (00286).
 
+### TP-42 Task period and deadline rounding
+
+The TP-41 peer advances a simulated free-running timer in 250 µs steps.
+It calls `CanTp_MainFunction` only at 1 ms task boundaries and checks
+both channels between calls (00164, 00300). With DET off, trying to
+install a 500 µs table at 2 ms preserves both deadlines. A separate case
+checks the queued successor. With DET on, the period mismatch reports
+`CANTP_E_INIT_FAILED` before the repeated initialization check.
+
+With a 700 µs period, the [frame tests](../tests/integration/cantp/test_frames.c)
+exercise Classical CAN and Mixed 29 CAN FD. Each 2 ms N_Br and N_Ar
+interval takes three ticks, including WAIT followed by a missing
+confirmation. Align N_Ar or N_Cr (five ticks) with N_Bs (six ticks)
+and check both failures. A 2 ms STmin allows the next CF copy on tick
+three. A BUSY retry on tick four can start a fresh three-tick N_As.
+If still busy, fail on tick five at N_Cs expiry without copying again.
+
+The [budget tests](../tests/unit/CanTp/test_config.c) round 1401 and
+2799 µs separately to seven ticks in total. With 700 µs jitter per phase
+the total reaches 6300 µs. Reject equality with 90% of a 7000 µs peer
+timeout in either direction. Accept 7001 µs. These are logical times.
+Target task latency and clock accuracy still need measurement.
+
 [sws]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=22
 [com]: com-tp.md#routing-and-ownership
 [ls]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=24

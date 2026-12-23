@@ -171,6 +171,7 @@ if(ecu_dir STREQUAL "${config_root}/host" OR
     aosar_configure_c11(test_cantp_classic)
     target_include_directories(test_cantp_classic PRIVATE ../config)
     target_compile_options(test_cantp_classic PRIVATE
+        -DCANTP_MAIN_FUNCTION_PERIOD_US=500u
         -UCANTP_FLEXIBLE_DATA_RATE_SUPPORT
         -DCANTP_FLEXIBLE_DATA_RATE_SUPPORT=STD_OFF
         -UCANTP_CHANGE_PARAMETER_API -DCANTP_CHANGE_PARAMETER_API=STD_ON

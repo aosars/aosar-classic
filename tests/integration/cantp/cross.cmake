@@ -34,6 +34,7 @@ configure_file("${CMAKE_CURRENT_LIST_DIR}/CanIf_Cfg.h"
     "${ecu}/include/CanIf_Cfg.h" COPYONLY)
 file(WRITE "${ecu}/include/CanTp_Cfg.h"
     "#define CANTP_RX_NSDU_COUNT 5u\n#define CANTP_TX_NSDU_COUNT 5u\n"
+    "#define CANTP_MAIN_FUNCTION_PERIOD_US 1000u\n"
     "#include \"${host}/include/CanTp_Cfg.h\"\n")
 foreach(module IN ITEMS PduR LSduR)
     string(TOUPPER "${module}" prefix)
@@ -100,6 +101,9 @@ expect_rejection("FD disabled" "Check AOSAR_CANTP_CHANNEL_COUNT")
 file(WRITE "${ecu}/include/CanTp_Cfg.h" "${settings}")
 execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
 
+# TP-42. Both periods fit the budgets. Only the task binding disagrees.
+reject_table(".PeriodUs = 1000u" ".PeriodUs = 500u"
+    "Check AOSAR_CANTP_CHANNEL_COUNT")
 reject_table(".Channel = 0u" ".Channel = 1u")
 reject_table(".Channel = 1u" ".Channel = 2u")
 reject_table("AOSAR_CANTP_CHANNEL_COUNT" "2u")
