@@ -407,6 +407,14 @@ and microsecond timers. The no-FC and refused-FF exceptions, ECUC
 generation and conversion from seconds, and full ISO coverage (00033)
 remain open.
 
+[ADR-35](cantp-addressing.md#acceptance-contract) separates the local
+WAIT confirmation from its delivery by one N_Br poll (00222, 00341,
+ECUC 00245). After the next WAIT times out, a late success or failure
+leaves the single Rx failure intact (00311, 00362, ECUC 00277).
+N_Bs starts on delivery. Neither the failure callback nor the diagnostic
+may precede expiry at six or ten ticks (00315, 00316, 00363, ECUC 00264).
+The cross build checks Tx 48 against CanIf with Rx 16 (00147, 00354).
+
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation
 types (00285, 00296) and table-driven channel timing (00286). The public

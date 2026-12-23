@@ -445,7 +445,9 @@ LSduR TP 帧。本地数据帧 ID 65535 直接使用行索引 65535。反向 FC 
 
 CanIf 输出长度须匹配路由指向的 CanTp **发送帧**。FD 接收容量为 12 字节、
 发送容量为 64 字节时，输出须为 64 字节。收发容量对调时，输出须为 12 字节
-（[ADR-34](cantp-addressing.zh-CN.md#验收契约)）。
+（[ADR-34](cantp-addressing.zh-CN.md#验收契约)）。两者都小于 64 字节时
+同样适用。接收 16 字节、发送 48 字节时，输出应为 48 字节
+（[ADR-35](cantp-addressing.zh-CN.md#验收契约)）。
 
 在 `CanTp_Cfg.h` 中设置 `CANTP_FLEXIBLE_DATA_RATE_SUPPORT`（ECUC 00305，
 默认 `STD_ON`）。设为 `STD_OFF` 时，即使当前帧槽全部使用经典 CAN，各表也必须将

@@ -292,7 +292,7 @@ static void submit(uint32 payloadBytes, uint8 target)
 
 /* Compare the frame item independently of the upper tuple. On FC
  * the priority comes from the reverse frame, not from the FF. */
-static void take(Frame *frame, uint8 pci)
+static void take_result(Frame *frame, uint8 pci, Std_ReturnType result)
 {
     const boolean flow = (pci == 0x30u) || (pci == 0x31u);
     const CanTp_FormatType format = rx[0].Link.Format;
@@ -318,7 +318,12 @@ static void take(Frame *frame, uint8 pci)
     }
     TEST_ASSERT_EQUAL_HEX8(pci, frame->data[offset]);
     peer.pending = FALSE;
-    CanTp_TxConfirmation(frame->handle, E_OK);
+    CanTp_TxConfirmation(frame->handle, result);
+}
+
+static void take(Frame *frame, uint8 pci)
+{
+    take_result(frame, pci, E_OK);
 }
 
 static void echo(Frame *frame)
@@ -666,11 +671,13 @@ static void short_fd(CanTp_FormatType format, Frame *sf, uint8 limit)
     TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
 }
 
-/* ADR-33/34. At the last N_Br poll, grant exactly the payload bytes
+/* ADR-33..35. At the last N_Br poll, grant exactly the payload bytes
  * needed for CTS or keep the buffer one byte short to force WAIT.
+ * Deliver an optional previous WAIT one tick after its confirmation.
  * @see SWS_CanTp_00166, SWS_CanTp_00224, SWS_CanTp_00325,
  *      SWS_CanTp_00341, SWS_CanTp_00364 */
-static void poll_capacity(uint32 end, uint32 offset, boolean wait)
+static void poll_capacity(uint32 end, uint32 offset, boolean wait,
+                          Frame *previous_wait)
 {
     const uint32 prior = peer.indications;
     const uint32 polls = peer.polls;
@@ -681,6 +688,10 @@ static void poll_capacity(uint32 end, uint32 offset, boolean wait)
     TEST_ASSERT_FALSE(peer.pending);
     TEST_ASSERT_EQUAL_UINT32(polls + 1u, peer.polls);
     TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+    if (previous_wait != NULL_PTR) {
+        TEST_ASSERT_EQUAL_UINT32(prior, peer.confirmations);
+        echo(previous_wait);
+    }
     if (!wait) {
         peer.capacity = end;
     }
@@ -693,7 +704,7 @@ static void poll_capacity(uint32 end, uint32 offset, boolean wait)
         expect_error(0u, 0x06u, CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
         TEST_ASSERT_FALSE(host_det_overflowed());
         host_det_clear();
-        /* Only N_Ar runs until WAIT confirmation. Leave one tick. */
+        /* Rx monitors N_Ar without polling. Tx still ages N_Bs. */
         for (uint32 i = 0u; i < 2u; ++i) {
             CanTp_MainFunction();
             TEST_ASSERT_EQUAL_UINT32(polls + 2u, peer.polls);
@@ -713,41 +724,46 @@ static void poll_capacity(uint32 end, uint32 offset, boolean wait)
  * @see SWS_CanTp_00067, SWS_CanTp_00332 */
 static void poll_block(uint32 end, uint32 offset, boolean wait)
 {
-    poll_capacity(end, offset, wait);
+    poll_capacity(end, offset, wait, NULL_PTR);
     Frame fc;
     take(&fc, wait ? 0x31u : 0x30u);
     echo(&fc);
 }
 
-/* ADR-34. Lose the second WAIT after the FF. A late confirmation
- * releases the frame but cannot revive Rx or extend the sender's
- * ten ticks of N_Bs measured from the first WAIT indication.
- * @see SWS_CanTp_00311, SWS_CanTp_00315, SWS_CanTp_00362,
- *      SWS_CanTp_00363 */
-static void expire_wait(uint32 total, uint32 offset)
+/* ADR-34/35. Lose the second WAIT after the FF. Either late result
+ * releases the frame without reviving Rx. The first WAIT indication
+ * starts N_Bs one tick after local confirmation.
+ * @see SWS_CanTp_00311, SWS_CanTp_00315, SWS_CanTp_00316,
+ *      SWS_CanTp_00362, SWS_CanTp_00363 */
+static void expire_wait(uint32 total, uint32 offset, Std_ReturnType late_result)
 {
     const uint32 prior = peer.indications;
     const uint32 polls = peer.polls;
+    const uint32 nbs_ticks = tx[0].NbsUs / CanTp_Config.PeriodUs;
     peer.initial = total - 1u;
     submit(total, 0x36u);
     Frame frame;
     take(&frame, 0x10u);
     echo(&frame);
-    poll_block(total, offset, TRUE);
-    poll_capacity(total, offset, TRUE);
+    poll_capacity(total, offset, TRUE, NULL_PTR);
+    take(&frame, 0x31u);
+    poll_capacity(total, offset, TRUE, &frame);
     CanTp_MainFunction();
     TEST_ASSERT_EQUAL_UINT32(prior + 1u, peer.indications);
     TEST_ASSERT_EQUAL(E_NOT_OK, peer.rxResult);
     TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
     expect_error(0u, 0x06u, CANTP_E_CANTPNAR_TIMEOUT_OCCURRED);
     expect_error(1u, 0x06u, CANTP_E_RX_COM);
-    take(&frame, 0x31u);
-    /* Two N_Br polls and three N_Ar ticks consumed half of N_Bs. */
-    for (uint32 i = 0u; i < 4u; ++i) {
+    take_result(&frame, 0x31u, late_result);
+    /* Since WAIT delivery, one N_Br tick and three N_Ar ticks elapsed.
+     * Neither the diagnostic nor the callback may precede expiry. */
+    for (uint32 elapsed = 4u; elapsed < nbs_ticks; ++elapsed) {
+        TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
+        TEST_ASSERT_EQUAL_UINT32(prior, peer.confirmations);
+        TEST_ASSERT_EQUAL_UINT32(prior + 1u, peer.indications);
+        TEST_ASSERT_FALSE(peer.pending);
         CanTp_MainFunction();
     }
-    TEST_ASSERT_EQUAL_UINT32(prior, peer.confirmations);
-    CanTp_MainFunction();
     TEST_ASSERT_EQUAL_UINT32(prior + 1u, peer.confirmations);
     TEST_ASSERT_EQUAL(E_NOT_OK, peer.txResult);
     TEST_ASSERT_EQUAL_UINT32(4u, host_det_count());
@@ -761,7 +777,7 @@ static void expire_wait(uint32 total, uint32 offset)
     peer.initial = 0u;
 }
 
-/* ADR-33/34. Two full CFs followed by a partial block. For FD widths
+/* ADR-33..35. Two full CFs followed by a partial block. For FD widths
  * above eight, nine occupied bytes need twelve on the wire. Only
  * the final payload bytes count toward the second grant.
  * @see SWS_CanTp_00082, SWS_CanTp_00350, SWS_CanTp_00116 */
@@ -795,6 +811,8 @@ static void check_blocks(uint32 width, uint32 offset)
     peer.capacity = total - 1u;
     echo(&frame);
     TEST_ASSERT_EQUAL_UINT32(boundary, peer.received);
+    /* With six ticks of N_Bs, CTS would arrive at expiry unless the
+     * second WAIT renewed the sender's deadline. */
     poll_block(total, offset, TRUE);
     poll_block(total, offset, TRUE);
     poll_block(total, offset, FALSE);
@@ -809,10 +827,10 @@ static void check_blocks(uint32 width, uint32 offset)
     peer.initial = 0u;
 }
 
-/* ADR-19/33/34. Use limits independent of CanTp_SfLimit. FD at TX_DL 8
+/* ADR-19/33..35. Use limits independent of CanTp_SfLimit. FD at TX_DL 8
  * must still use the short SF encoding despite the FDF flag.
  * @see SWS_CanTp_00354 */
-static void boundaries(boolean mixed)
+static void boundaries(boolean mixed, uint32 nbs_us, Std_ReturnType late_result)
 {
     const uint32 offset = mixed ? 1u : 0u;
     const CanTp_FormatType format =
@@ -832,6 +850,8 @@ static void boundaries(boolean mixed)
         rx[0].WftMax = 3u;
         rx[0].NarUs = 3000u;
         rx[0].NbrUs = 5000u;
+        rx[0].PeerNbsUs = nbs_us;
+        tx[0].NbsUs = nbs_us;
         /* Up to 62 FF bytes, two 63-byte CFs and an eight-byte tail. */
         rx[0].Link.Length = 196u;
         tx[0].Link.Length = 196u;
@@ -861,7 +881,7 @@ static void boundaries(boolean mixed)
         take(&frame, 0x21u);
         echo(&frame);
         completed(2u, (uint32)limit + 1u);
-        expire_wait((uint32)limit + 1u, offset);
+        expire_wait((uint32)limit + 1u, offset, late_result);
         check_blocks(frame_bytes, offset);
         if (i == 1u) {
             short_fd(format, &sf, limit);
@@ -875,12 +895,22 @@ static void boundaries(boolean mixed)
 
 static void test_normal_limits(void)
 {
-    boundaries(FALSE);
+    boundaries(FALSE, 10000u, E_OK);
 }
 
 static void test_mixed_limits(void)
 {
-    boundaries(TRUE);
+    boundaries(TRUE, 10000u, E_OK);
+}
+
+static void test_normal_wait_deadline(void)
+{
+    boundaries(FALSE, 6000u, E_NOT_OK);
+}
+
+static void test_mixed_wait_deadline(void)
+{
+    boundaries(TRUE, 6000u, E_NOT_OK);
 }
 
 static void test_normal_fixed(void)
@@ -914,6 +944,8 @@ int main(void)
     RUN_TEST(test_mixed_11);
     RUN_TEST(test_normal_limits);
     RUN_TEST(test_mixed_limits);
+    RUN_TEST(test_normal_wait_deadline);
+    RUN_TEST(test_mixed_wait_deadline);
     RUN_TEST(test_classic_padding);
     RUN_TEST(test_fd_padding);
     return UNITY_END();

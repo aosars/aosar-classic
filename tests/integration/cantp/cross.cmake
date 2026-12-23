@@ -205,6 +205,19 @@ string(REPLACE ".Length = 64u," ".Length = 12u," wrong_side "${short_rx}")
 file(WRITE "${table}" "${wrong_side}")
 expect_failure("CanIf matches Rx instead of Tx" "Invalid transport output")
 
+# ADR-35. Change both tables locally. Only the Tx length matches CanIf.
+block()
+    change_rows(valid FrameType rx_frames "FD_ID, 64u" "FD_ID, 16u")
+    change_rows(pair FrameType tx_frames "FD_ID, 64u" "FD_ID, 48u")
+    string(REPLACE ".Length = 64u," ".Length = 48u," matched "${pair}")
+    file(WRITE "${table}" "${matched}")
+    execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+    string(REPLACE ".Length = 64u," ".Length = 16u," wrong_side "${pair}")
+    file(WRITE "${table}" "${wrong_side}")
+    expect_failure("CanIf matches 16-byte Rx instead of 48-byte Tx"
+        "Invalid transport output")
+endblock()
+
 # ADR-33. A shorter legal TX_DL must agree with CanIf. Keep the Rx
 # ceiling at 64 throughout both builds of the same ECU.
 change_rows(short_tx FrameType tx_frames "FD_ID, 64u" "FD_ID, 12u")
