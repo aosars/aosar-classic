@@ -603,6 +603,15 @@ open. Descending IDs across word and group boundaries strengthen
 00147 and ECUC 00301/00268. Tool-generated IDs and configuration
 validation remain partial. The 00229 deviation still applies.
 
+[ADR-55](cantp-addressing.md#acceptance-contract) checks independent
+CF gaps and cancellation with two CFs left (00261–00263, 00312–00313,
+00366, ECUC 00279). After late CTS confirmation, both addresses
+exercise the ADR-54 BS and delivery checks, including reuse after
+N_Ar expiry (00215, 00311, 00338, 00362, ECUC 00277). Distinct markers
+check that each CF supplies fresh data on reuse (00269). Two more
+descending ID pairs extend 00147 and ECUC 00301/00268. The six
+partial items and the 00229 deviation retain their ADR-54 limits.
+
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation
 types (00285, 00296) and table-driven channel timing (00286). The public

@@ -342,6 +342,10 @@ check_sparse_bindings(65533 64512 65536)
 # boundary. Keep both occupied IDs in range through each repair.
 check_sparse_bindings(65504 65503 65507)
 check_sparse_bindings(64512 64511 65536)
+# ADR-55. Repeat at interior boundaries with both capacity orders.
+# The smaller space leaves one free ID below its original last ID.
+check_sparse_bindings(65472 65471 65475)
+check_sparse_bindings(63488 63487 63491)
 # Read the dense bindings back in the same build directory.
 check_id_spaces(65536 65536 RESTORE)
 

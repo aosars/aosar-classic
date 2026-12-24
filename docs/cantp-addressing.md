@@ -606,6 +606,30 @@ at the PduR/Com boundary for ADR-20.
   descending IDs across the final bitmap word and group boundaries.
   After shrinking either direction, reject each of the four occupied
   IDs before repairing row five and repeating the ADR-52 readback.
+- **ADR-55** In the [Mixed 29 loopbacks](../tests/integration/cantp/stack/test_stack.c),
+  vary the gaps before CF5 and non-final CF6 independently from one
+  through six ticks. For each of the 36 pairs, finish with a full or
+  one-byte CF7 on tick six of its own N_Cr. Read back the last byte
+  of each CF from Com, including CF5 and CF6. Use a different marker
+  for each gap pair and address. Withhold CF6 in separate runs.
+  On tick six, cancellation succeeds if CF7 is still due and fails
+  if CF6 is final. Successful cancellation gives one failed Rx
+  indication, no timeout and no Com delivery. Keep the tick-seven
+  expiry runs independent.
+  Before CF7, cancel with the CTS pending or let N_Ar expire. Add
+  successful and failed callbacks after 3, 6, 8 and 254 ticks to the
+  previous delays. With no observation delay, start a new reception
+  as soon as the callback returns and the controller is online. Repeat
+  the setup for each address and each ending. Check the grant after
+  CF2 with BS 2 and finish on CF3 or CF4 with a one-byte tail. Check
+  metadata and payload. Keep separate marker ranges for the retired
+  transfer and each address on reuse. This exposes stale CF1 or CF2
+  data even if the address and timing are unchanged.
+  With changes disabled, keep BS 1. With changes
+  enabled, also cancel again on the original address after the BS 2
+  grant, including after N_Ar expiry.
+  The [cross build](../tests/integration/cantp/cross.cmake) repeats
+  the descending ID checks at an earlier word and group boundary.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

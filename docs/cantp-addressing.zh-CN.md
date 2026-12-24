@@ -451,6 +451,24 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   [交叉构建](../tests/integration/cantp/cross.cmake)检查降序 ID 跨越
   最后一个位图字和最后一个分组的边界。分别缩减收发容量，逐一拒绝
   四个已占用的 ID，再修正第五行并重复 ADR-52 的读回检查。
+- **ADR-55** 在 [Mixed 29 回环](../tests/integration/cantp/stack/test_stack.c)
+  中，CF5 和非末帧 CF6 之前的间隔各自从一拍变到六拍。36 种组合均以满载
+  或单字节 CF7 收尾，末帧在自身 N_Cr 的第六拍交付。从 Com 读回每个 CF
+  的最后一个字节，包括 CF5 和 CF6。不同间隔组合及地址使用不同标记。
+  另行停发 CF6，第六拍尝试取消。若还需 CF7 则取消成功，若 CF6 是末帧
+  则拒绝取消。
+  取消成功时只通知一次接收失败，不得超时或交付给 Com。第七拍到期
+  的用例独立运行。
+  在 CF7 的 CTS 尚未确认时取消接收或让 N_Ar 到期。新增延迟 3、6、8、
+  254 拍的成功和失败确认。观察时间为零时，确认返回且控制器在线后
+  同拍启动新接收。每个地址和每种收尾方式都重新建立前置状态。BS 为 2
+  时检查 CF2 后的续发许可，以单字节 CF3 或 CF4 收尾并核对元数据和载荷。
+  旧接收与两个地址上的新接收分别使用独立的标记区间。即使地址和间隔
+  不变，也能检出沿用旧 CF1 或 CF2 载荷的情况。
+  禁用参数修改时保持 BS 1。允许修改时，还在原地址按 BS 2 取得续发许可
+  后再次取消，包括此前 N_Ar 到期的情况。
+  [交叉构建](../tests/integration/cantp/cross.cmake)在更靠前的字边界
+  和分组边界重复降序 ID 检查。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77
