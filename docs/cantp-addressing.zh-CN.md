@@ -469,6 +469,19 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   后再次取消，包括此前 N_Ar 到期的情况。
   [交叉构建](../tests/integration/cantp/cross.cmake)在更靠前的字边界
   和分组边界重复降序 ID 检查。
+- **ADR-56** 在经典 CAN 和 64 字节 CAN FD 的
+  [Mixed 29 回环](../tests/integration/cantp/stack/test_stack.c)中，
+  复用 ADR-55 的 36 组间隔。CF6 后一拍确认 CTS，停发 CF7。新 N_Cr
+  第六拍拒绝取消，第七拍仅通知一次失败，先报告 N_Cr 再报告 RX_COM，
+  不得向 Com 交付。缺失的 CF7 为满载时在原地址恢复，为单字节时在
+  第二地址恢复。两种新接收均以 CF4 收尾，核对各 CF 标记和元数据。
+  在取消或 N_Ar 超时后，新增延迟 4、5、9、11、127、128、253 拍的
+  成功和失败确认。允许修改 BS 时，分别以两个地址首次复用句柄，
+  在 CF2 后按 BS 2 获得续发许可时再次取消，此时还需至少两帧。
+  [CTest](../tests/integration/cantp/CMakeLists.txt) 另运行禁用参数修改的
+  `cantp_fixed_specific` 和 `cantp_fixed_stack`，此时 Mixed 29 取消用例
+  保持 BS 1。[交叉构建](../tests/integration/cantp/cross.cmake)
+  反转 ADR-54 跨字 ID 对的顺序，并增加从第 60 组到第 59 组的检查。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

@@ -497,11 +497,18 @@ static void report(uint32 index, uint8 service, uint8 error)
     TEST_ASSERT_EQUAL_UINT8(error, event->error_id);
 }
 
-/* TP-43. Com refuses the long FF before granting a buffer. The next
- * reception must survive both N_Ar expiry and a late confirmation
- * on the same FC handle.
- * @see SWS_CanTp_00318, SWS_CanTp_00311, SWS_CanTp_00166 */
-static void check_long_overflow(boolean fd)
+/* ADR-56. Completion of an OVFLW without an upper buffer. */
+typedef enum
+{
+    OVFLW_FAILED,       /**< Bus-off one tick before N_Ar expires. */
+    OVFLW_LATE_FAILURE, /**< Bus-off after the N_Ar diagnostics. */
+    OVFLW_LATE_SUCCESS  /**< Successful confirmation after N_Ar expiry. */
+} OverflowCompletion;
+
+/* TP-43/ADR-56. A second FF owns the Com buffer when the old OVFLW
+ * completes. A late failure must not add another diagnostic.
+ * @see SWS_CanTp_00318, SWS_CanTp_00311, SWS_CanTp_00370, SWS_CanTp_00362 */
+static void check_long_overflow(boolean fd, OverflowCompletion completion)
 {
     const Can_IdType id = fd ? 0x40000322u : 0x321u;
     const uint8 width = fd ? 12u : 8u;
@@ -515,16 +522,35 @@ static void check_long_overflow(boolean fd)
     TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
     TEST_ASSERT_EQUAL_UINT32(0u, app.indications);
     receive(id, first, width);
-    tick_tp(1u);
-    report(0u, 0x06u, CANTP_E_CANTPNAR_TIMEOUT_OCCURRED);
-    report(1u, 0x06u, CANTP_E_RX_COM);
-    TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
+    const boolean expired = completion != OVFLW_FAILED;
+    if (expired) {
+        tick_tp(1u);
+        report(0u, 0x06u, CANTP_E_CANTPNAR_TIMEOUT_OCCURRED);
+        report(1u, 0x06u, CANTP_E_RX_COM);
+    }
+    TEST_ASSERT_EQUAL_UINT32(expired ? 2u : 0u, host_det_count());
     TEST_ASSERT_EQUAL_UINT32(0u, app.indications);
-    Aosar_HostCanFrameType frame;
-    take(&frame, id, fd ? 3u : 8u);
-    const uint8 reply[8] = { 0x32u, 2u, 1u, 0xA5u, 0xA5u, 0xA5u, 0xA5u, 0xA5u };
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(reply, frame.Data, frame.Length);
-    report(2u, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
+    uint32 errors;
+    if (completion == OVFLW_LATE_SUCCESS) {
+        Aosar_HostCanFrameType frame;
+        take(&frame, id, fd ? 3u : 8u);
+        const uint8 reply[8] = { 0x32u, 2u,    1u,    0xA5u,
+                                 0xA5u, 0xA5u, 0xA5u, 0xA5u };
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(reply, frame.Data, frame.Length);
+        report(2u, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
+        errors = 3u;
+    } else {
+        TEST_ASSERT_FALSE(Aosar_HostCanDrainTx(TRUE));
+        TEST_ASSERT_TRUE(Aosar_HostCanBusOff(0u));
+        if (!expired) {
+            report(0u, 0x40u, CANTP_E_COM);
+        }
+        errors = expired ? 2u : 1u;
+        TEST_ASSERT_EQUAL_UINT32(errors, host_det_count());
+        TEST_ASSERT_EQUAL_UINT32(0u, app.indications);
+        online();
+    }
+    TEST_ASSERT_EQUAL_UINT32(errors, host_det_count());
     TEST_ASSERT_EQUAL_UINT32(0u, app.indications);
     TEST_ASSERT_EQUAL_UINT32(0u, app.deliveries);
     idle();
@@ -549,18 +575,38 @@ static void check_long_overflow(boolean fd)
     }
     tick_tp(7u);
     TEST_ASSERT_EQUAL_UINT32(1u, app.indications);
-    TEST_ASSERT_EQUAL_UINT32(3u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(errors, host_det_count());
     idle();
 }
 
 static void test_classic_overflow(void)
 {
-    check_long_overflow(FALSE);
+    check_long_overflow(FALSE, OVFLW_LATE_SUCCESS);
 }
 
 static void test_fd_overflow(void)
 {
-    check_long_overflow(TRUE);
+    check_long_overflow(TRUE, OVFLW_LATE_SUCCESS);
+}
+
+static void test_classic_overflow_failure(void)
+{
+    check_long_overflow(FALSE, OVFLW_FAILED);
+}
+
+static void test_fd_overflow_failure(void)
+{
+    check_long_overflow(TRUE, OVFLW_FAILED);
+}
+
+static void test_classic_late_overflow_failure(void)
+{
+    check_long_overflow(FALSE, OVFLW_LATE_FAILURE);
+}
+
+static void test_fd_late_overflow_failure(void)
+{
+    check_long_overflow(TRUE, OVFLW_LATE_FAILURE);
 }
 
 /* ADR-32. The FF has been confirmed. Fail the CTS before N_Ar or
@@ -1902,8 +1948,8 @@ static void check_retired_rx(Can_IdType id, uint8 extension, uint8 bs,
                                     cts.observationTicks);
 }
 
-/* ADR-49/55. Cancellation is possible with the last CTS pending
- * or with two CFs left in a live N_Cr interval.
+/* ADR-49/55/56. Cancel with the last CTS pending or with at least
+ * two CFs left in a live N_Cr interval.
  * @see SWS_CanTp_00261, SWS_CanTp_00262, SWS_CanTp_00263 */
 static void cancel_mixed_rx(uint8 bs)
 {
@@ -1927,7 +1973,8 @@ static void wait_before_expiry(uint8 ticks)
 /* Termination point for the Mixed 29 block sequence. */
 typedef enum
 {
-    CANCEL_AFTER_CTS,               /**< Cancel with multiple CFs left. */
+    CANCEL_AFTER_CTS,               /**< Original address after a grant. */
+    CANCEL_SECOND_AFTER_CTS,        /**< Second address after a grant. */
     CANCEL_BEFORE_CTS_CONFIRMATION, /**< Cancel with the last CTS pending. */
     CANCEL_NONFINAL_CF,             /**< Cancel with CF6 and CF7 due. */
     EXPIRE_CTS,                     /**< Withhold the CTS confirmation. */
@@ -1979,7 +2026,7 @@ typedef struct
 
 static const MixedSpacing no_spacing = { 0u, 0u, 0u };
 
-/* ADR-48 to ADR-55. A completed transfer may use either address.
+/* ADR-48 to ADR-56. Reuse either address for delivery or cancellation.
  * @see SWS_CanTp_00262, SWS_CanTp_00263, SWS_CanTp_00269,
  * SWS_CanTp_00278, SWS_CanTp_00338, ECUC_CanTp_00276 */
 static void run_mixed_blocks(uint32 length, uint32 frames, uint8 bs,
@@ -1990,9 +2037,11 @@ static void run_mixed_blocks(uint32 length, uint32 frames, uint8 bs,
     TEST_ASSERT_TRUE(spacing.cf5GapTicks <= 6u);
     TEST_ASSERT_TRUE(spacing.cf6GapTicks <= 6u);
     TEST_ASSERT_TRUE(spacing.cancelDelayTicks <= 1u);
-    const boolean second =
+    const boolean finishSecond =
         (end == FINISH_SECOND_FULL_CF) || (end == FINISH_SECOND_ONE_BYTE_CF);
-    const boolean complete = second || (end == FINISH_ORIGINAL_ONE_BYTE_CF);
+    const boolean second = finishSecond || (end == CANCEL_SECOND_AFTER_CTS);
+    const boolean complete =
+        finishSecond || (end == FINISH_ORIGINAL_ONE_BYTE_CF);
     /* An aborted transfer and its first reuse can share an address
      * and both gaps. Keep their CF markers in separate ranges.
      * The largest marker is 0xC0 + 8 * 6 + 6 + 7, below 256. */
@@ -2066,10 +2115,11 @@ static void run_mixed_blocks(uint32 length, uint32 frames, uint8 bs,
         }
         check_retired_rx(reply, extension, bs, cts);
         host_det_clear();
-    } else if (end == CANCEL_AFTER_CTS) {
+    } else if ((end == CANCEL_AFTER_CTS) || (end == CANCEL_SECOND_AFTER_CTS)) {
         check_mixed_cts(reply, extension, bs);
         TEST_ASSERT_EQUAL_UINT32(before, app.indications);
-        TEST_ASSERT_EQUAL(E_OK, CanTp_CancelReceive(STACK_CANCEL_RX_NSDU));
+        cancel_mixed_rx(bs);
+        TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
     } else {
         /* The final CF completes reception without a further grant. */
     }
@@ -2109,6 +2159,27 @@ static void run_mixed_blocks(uint32 length, uint32 frames, uint8 bs,
     idle();
 }
 
+/* With BS 2, CF3 needs a grant after CF2. CF4 can finish the second
+ * block exactly. With changes disabled the configured BS stays 1.
+ * @see SWS_CanTp_00338, SWS_CanTp_00278 */
+static void check_mixed_reuse(uint8 bs, uint32 frames, MixedEnd end)
+{
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+    const uint8 next = 2u;
+#else
+    const uint8 next = bs;
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
+    /* Mixed 29 FF carries one byte less than a full CF. The one-byte
+     * last CF makes the total an exact multiple of the CF capacity. */
+    TEST_ASSERT_TRUE((frames == 3u) || (frames == 4u));
+    const uint32 cfBytes = (uint32)mixed_dl - 2u;
+    run_mixed_blocks(frames * cfBytes, frames, next, end, no_spacing,
+                     confirmed_cts);
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+    change_mixed_bs(bs);
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
+}
+
 /* Preserve immediate transfers and repeat the final CF6/CF7 at
  * the last live tick. Only a new block needs CTS confirmation.
  * @see SWS_CanTp_00262, SWS_CanTp_00312 */
@@ -2125,29 +2196,19 @@ static void check_mixed_blocks(uint32 length, uint32 frames, uint8 bs,
                 const MixedSpacing spacing = { gapTicks, cf6Ticks, 0u };
                 run_mixed_blocks(length, frames, bs, end, spacing,
                                  confirmed_cts);
+                /* ADR-56. Withhold CF7 after the same two gaps. The
+                 * CTS after CF6 starts a fresh seven-tick N_Cr. */
+                if (frames == 7u) {
+                    run_mixed_blocks(length, 6u, bs, EXPIRE_FINAL_CF, spacing,
+                                     confirmed_cts);
+                    check_mixed_reuse(bs, 4u,
+                                      (end == FINISH_SECOND_FULL_CF)
+                                          ? FINISH_ORIGINAL_ONE_BYTE_CF
+                                          : FINISH_SECOND_ONE_BYTE_CF);
+                }
             }
         }
     }
-}
-
-/* With BS 2, CF3 needs a grant after CF2. CF4 can finish the second
- * block exactly. With changes disabled the configured BS stays 1.
- * @see SWS_CanTp_00338, SWS_CanTp_00278 */
-static void check_mixed_reuse(uint8 bs, uint32 frames, MixedEnd end)
-{
-#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
-    const uint8 next = 2u;
-#else
-    const uint8 next = bs;
-#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
-    /* Mixed 29 FF carries one byte less than a full CF. The one-byte
-     * last CF makes the total an exact multiple of the CF capacity. */
-    TEST_ASSERT_TRUE((frames == 3u) || (frames == 4u));
-    const uint32 cfBytes = (uint32)mixed_dl - 2u;
-    check_mixed_blocks(frames * cfBytes, frames, next, end);
-#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
-    change_mixed_bs(bs);
-#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
 }
 
 /* ADR-54/55. With CF6 and CF7 due, cancel on tick six in a separate
@@ -2181,10 +2242,16 @@ static void check_retired_grant(uint32 length, uint8 bs, MixedEnd end,
         check_mixed_reuse(bs, frames, FINISH_ORIGINAL_ONE_BYTE_CF);
     }
 #if (CANTP_CHANGE_PARAMETER_API) == STD_ON
-    run_mixed_blocks(length, 6u, bs, end, spacing, cts);
-    /* Even on FD, 256 - 61 - 2 * 62 leaves two CFs. */
-    check_mixed_blocks(256u, 2u, 2u, CANCEL_AFTER_CTS);
-    change_mixed_bs(bs);
+    /* Even on FD, 256 - 61 - 2 * 62 leaves two CFs. Cancel the first
+     * reuse on each address after the renewed BS 2 grant. */
+    const MixedEnd cancellations[] = { CANCEL_AFTER_CTS,
+                                       CANCEL_SECOND_AFTER_CTS };
+    for (size_t i = 0u; i < (sizeof(cancellations) / sizeof(cancellations[0]));
+         ++i) {
+        run_mixed_blocks(length, 6u, bs, end, spacing, cts);
+        check_mixed_blocks(256u, 2u, 2u, cancellations[i]);
+        change_mixed_bs(bs);
+    }
 #endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
 }
 
@@ -2195,14 +2262,14 @@ static void check_cts_outcome(uint32 length, uint8 bs, CtsTiming cts)
     check_retired_grant(length, bs, EXPIRE_CTS, 0u, cts);
 }
 
-/* ADR-51 to ADR-55. Test both callbacks on either side of the
+/* ADR-51 to ADR-56. Test both callbacks on either side of the
  * N_Ar and N_Cr intervals and at the upper end of the delay range.
  * @see SWS_CanTp_00215, SWS_CanTp_00311, SWS_CanTp_00312 */
 static void check_cf7_recovery(uint32 length, uint8 bs)
 {
-    static const uint8 delays[] = {
-        0u, 1u, 2u, 3u, 6u, 7u, 8u, 10u, 254u, 255u
-    };
+    static const uint8 delays[] = { 0u,   1u,   2u,   3u,   4u,  5u,
+                                    6u,   7u,   8u,   9u,   10u, 11u,
+                                    127u, 128u, 253u, 254u, 255u };
     for (size_t i = 0u; i < (sizeof(delays) / sizeof(delays[0])); ++i) {
         const CtsTiming success = { CTS_SUCCESS, delays[i], 0u };
         const CtsTiming failure = { CTS_FAILURE, delays[i], 0u };
@@ -2409,6 +2476,10 @@ static void run_stack(boolean specific)
     RUN_TEST(test_fd);
     RUN_TEST(test_classic_overflow);
     RUN_TEST(test_fd_overflow);
+    RUN_TEST(test_classic_overflow_failure);
+    RUN_TEST(test_fd_overflow_failure);
+    RUN_TEST(test_classic_late_overflow_failure);
+    RUN_TEST(test_fd_late_overflow_failure);
     RUN_TEST(test_classic_cts_failure);
     RUN_TEST(test_fd_cts_failure);
     RUN_TEST(test_classic_late_cts_failure);

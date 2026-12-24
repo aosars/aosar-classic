@@ -612,6 +612,16 @@ check that each CF supplies fresh data on reuse (00269). Two more
 descending ID pairs extend 00147 and ECUC 00301/00268. The six
 partial items and the 00229 deviation retain their ADR-54 limits.
 
+[ADR-56](cantp-addressing.md#acceptance-contract) checks CF7 expiry
+(00262, 00312–00313, 00366, ECUC 00279), cancellation on both reused
+addresses (00261–00263, 00338) and fixed BS (ECUC 00276, 00299, 00300).
+OVFLW failure before and after N_Ar expiry extends 00311, 00318,
+00362, 00370 and ECUC 00277. Retain the 00229 deviation. The no-buffer
+notification policy, missing FC routes and queue saturation still
+limit coverage. The additional ID orders extend 00147 and
+ECUC 00301/00268. Conversion from ECUC seconds and tool-generated
+configuration remain outside the seven partial items' host evidence.
+
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation
 types (00285, 00296) and table-driven channel timing (00286). The public
