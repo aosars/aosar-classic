@@ -168,6 +168,18 @@ function(check_stmin)
     file(WRITE "${table}" "${valid}")
     execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
     reject_rows(RxNSduType rx ".STmin = 0xF9u" ".STmin = 0xFAu" "${derive}")
+
+    # ADR-42. Keep local N_Cr at 150 ms. The independent Tx budget
+    # of 130 ms plus 2 ms just fits a peer N_Cr of 146667 us.
+    change_rows(valid RxNSduType rx ".STmin = 0xF9u" ".STmin = 0x7Fu")
+    change_rows(valid TxNSduType tx ".NcsUs = 3000u" ".NcsUs = 130000u")
+    change_rows(valid TxNSduType tx
+        ".PeerNcrUs = 7000u" ".PeerNcrUs = 146667u")
+    file(WRITE "${table}" "${valid}")
+    execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+    reject_rows(TxNSduType tx
+        ".PeerNcrUs = 146667u" ".PeerNcrUs = 146666u" "${derive}")
+    reject_rows(TxNSduType tx ".NcsUs = 130000u" ".NcsUs = 130001u" "${derive}")
 endfunction()
 check_stmin()
 

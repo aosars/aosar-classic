@@ -378,6 +378,20 @@ at the PduR/Com boundary for ADR-20.
   cannot shorten the 127 ms fallback. CF2 must start on the last N_Cs
   tick (1270). Without changing parameters, use another address on the
   same row for the next SDU and check that CF2 resumes after 300 µs.
+- **ADR-42** Keep the 100 µs task and BS one. Extend N_Cs to 130 ms.
+  Across the same two formats and nine bus and length combinations,
+  delay confirmation and delivery of the second CTS after CF1. With
+  0x7F followed by 0xF3, delays of one, three and four ticks leave
+  two, zero and zero ticks before CF2. With 0x80 followed by 0xF3,
+  a one-tick delay leaves 1269 ticks of the 127 ms fallback.
+  Count from the second CTS for the remaining checks. If the last
+  byte is ready, submit CF2 on tick 1269. Otherwise require one Tx
+  copy attempt returning BUSY per tick from 1269 through 1299.
+  Check that no Rx poll occurs and neither payload cursor advances
+  so an Rx callback cannot mask a missing retry. Supply the byte on
+  tick 1300. N_Cs must expire without another attempt. N_Cr expires
+  on tick 1500. Check both failures and their diagnostics, then send
+  to another address on the same row with the original 300 µs gap.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

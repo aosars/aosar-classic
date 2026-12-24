@@ -683,6 +683,16 @@ With STmin set to 0x7F, accept N_Cr values of 477218588, 477218589
 and 4294967295 µs. The first two straddle the point where multiplying
 N_Cr by nine exceeds 32 bits. The last is the maximum host value.
 
+[ADR-42](cantp-addressing.md#acceptance-contract) keeps the local
+`NcrUs` at 150000 µs while checking the Tx route's `PeerNcrUs`.
+With N_Cs and N_As at 130000 and 2000 µs, reject 146666 µs and
+accept 146667 µs. In the incremental cross build, adding 1 µs to
+N_Cs invalidates that accepted pair. In the native check, move 1 µs
+between the two timers in either direction. Rounding each timer up
+to 100 µs raises their combined budget to 132100 µs. Reject 146777 µs
+and accept 146778 µs. With the original split and 6 µs jitter per
+timer, reject equality at 146680 µs and accept 146681 µs.
+
 For [CanTp](cantp.md), the ECU check must validate each Com–PduR–CanTp
 SDU separately from each CanTp–LSduR–CanIf frame. Check both directions,
 callback IDs, shared channels and reverse FC for physical segmentation.

@@ -277,6 +277,17 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   第二个 CTS 不得缩短 127 毫秒的回退间隔，CF2 应在 N_Cs 的最后一拍
   （第 1270 拍）发出。不再修改参数，在同一路由上换用另一个地址发送
   下一条 N-SDU，验证 CF2 间隔恢复为 300 微秒。
+- **ADR-42** 保持 100 微秒周期和 BS 为 1，将 N_Cs 放宽到 130 毫秒。
+  沿用上述两种寻址格式和九种总线与帧长组合，在 CF1 确认后延迟第二个
+  CTS 的确认和交付。第一个 CTS 为 0x7F、第二个为 0xF3 时，分别延迟
+  1、3、4 拍，CF2 还需等待 2、0、0 拍。第一个 CTS 改为 0x80 时，
+  延迟一拍后，127 毫秒的回退间隔还剩 1269 拍。
+  以下从第二个 CTS 起计拍。若末字节已就绪，第 1269 拍应提交 CF2。
+  若末字节尚未就绪，第 1269 至 1299 拍每拍应有一次发送取数返回 BUSY。
+  逐拍确认无接收轮询，收发游标均未推进，防止接收回调掩盖发送重试缺失。
+  第 1300 拍数据就绪时，N_Cs 应到期，不再取数。第 1500 拍 N_Cr 到期。
+  核对收发失败通知及诊断后，在同一路由上换地址发送，确认间隔恢复为
+  300 微秒。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77
