@@ -684,6 +684,10 @@ at the PduR/Com boundary for ADR-20.
   59392 and 65408 and read back both repairs and restorations.
   Isolate failed pair and rejected budget output. Verify the next
   reception after cleanup with development checks off and on.
+- **ADR-61** Verify the final copy and notification after up to
+  seven full blocks, with and without a trailing byte. Check all
+  [16 N_Ar and N_Br tick pairs](cantp.md) on both buses. Repeat
+  the previous ID checks in ascending order.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

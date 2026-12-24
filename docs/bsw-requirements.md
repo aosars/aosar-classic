@@ -667,6 +667,15 @@ notification. Keep the nine partial ratings and the 00229 deviation.
 The [failure probe](../tests/integration/cantp/stack/check_sweep.cmake)
 checks host fixture cleanup and output isolation only.
 
+[ADR-61](cantp-addressing.md#acceptance-contract) extends the
+[callback checks](../tests/integration/cantp/test_frames.c) through
+CF15 (00166, 00312, ECUC 00279). The [loopback](cantp.md) covers
+all 16 pairs of one to four ticks for polling, OVFLW confirmation,
+diagnostics and recovery (00222, 00311, 00318, 00362, 00364, 00370,
+ECUC 00245/00277). The [ascending IDs](bsw-configuration.md) extend
+00147 and ECUC 00301/00268. The nine partial ratings and the 00229
+deviation retain the limits above.
+
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation
 types (00285, 00296) and table-driven channel timing (00286). The public

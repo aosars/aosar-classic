@@ -3563,10 +3563,11 @@ static void test_fd_wait_window(void)
 /**
  * @brief Check raw timers at rejected and accepted FF offers and each
  *        copy on both buses. No poll is needed with room for all blocks.
- * @param[in] length Mixed 29 payload in bytes, 29, 30, 49 or 50.
+ * @param[in] length Mixed 29 payload in bytes, 9 or 10 plus 20 per
+ *                   full block, with one to seven full blocks.
  * @param[in] classicUs Local Classical CAN N_Br in microseconds.
  * @param[in] fdUs Local CAN FD N_Br in microseconds.
- * @note ADR-59/60. Both rows add 2000 microseconds for N_Ar.
+ * @note ADR-59/60/61. Both rows add 2000 microseconds for N_Ar.
  * @see SWS_CanTp_00166, SWS_CanTp_00312, ECUC_CanTp_00245
  */
 static void check_timer_pair(uint8 length, uint32 classicUs, uint32 fdUs)
@@ -3609,11 +3610,11 @@ static void check_timer_pair(uint8 length, uint32 classicUs, uint32 fdUs)
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
     TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
 
-    /* Mixed 29, BS 2. Nine FF bytes, then one or two full blocks
-     * of ten-byte CFs, optionally followed by a single byte.
+    /* Mixed 29, BS 2. Each full block adds two ten-byte CFs to the
+     * nine FF bytes. An optional one-byte tail fits through SN 15.
      * Rounding up (length - 9) / 10 gives length / 10 here. */
-    TEST_ASSERT_TRUE((length == 29u) || (length == 30u) || (length == 49u) ||
-                     (length == 50u));
+    TEST_ASSERT_TRUE((length >= 29u) && (length <= 150u));
+    TEST_ASSERT_TRUE(((length % 20u) == 9u) || ((length % 20u) == 10u));
     const uint32 cfCount = (uint32)length / 10u;
     const Can_IdType id = FD_ID | 0x3412u;
     uint8 ff[12] = { 0x56u, 0x10u, length, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u };
@@ -3644,6 +3645,7 @@ static void check_timer_pair(uint8 length, uint32 classicUs, uint32 fdUs)
         }
         receive(id, data, count + 2u);
         TEST_ASSERT_EQUAL_UINT32(offset + count, peer.Copied);
+        TEST_ASSERT_EQUAL_UINT32((sn == cfCount) ? 2u : 1u, peer.Indications);
     }
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
     for (uint32 j = 0u; j < length; ++j) {
@@ -3659,12 +3661,18 @@ static void check_timer_pair(uint8 length, uint32 classicUs, uint32 fdUs)
 
 static void test_timer_at_upper_entry(void)
 {
-    static const uint8 lengths[] = { 29u, 49u, 50u };
+    static const uint8 lengths[] = { 29u,  49u,  50u,  69u,  70u,  89u, 90u,
+                                     109u, 110u, 129u, 130u, 149u, 150u };
     check_timer_pair(30u, 1700u, 2250u);
     for (size_t i = 0u; i < (sizeof(lengths) / sizeof(lengths[0])); ++i) {
         tearDown();
         setUp();
-        check_timer_pair(lengths[i], 1001u, 1999u);
+        if (lengths[i] <= 50u) {
+            check_timer_pair(lengths[i], 1001u, 1999u);
+        } else {
+            /* Cross the 1 ms and 2 ms thresholds in opposite directions. */
+            check_timer_pair(lengths[i], 999u, 2001u);
+        }
     }
 }
 
