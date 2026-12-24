@@ -364,6 +364,9 @@ check_sparse_bindings(65408 65407 65411)
 # ADR-61. Cross the same group and word boundaries in ascending order.
 check_sparse_bindings(59391 59392 59395)
 check_sparse_bindings(65407 65408 65411)
+# ADR-62. Descend across the preceding 1024-ID group and 32-bit word.
+check_sparse_bindings(58368 58367 58371)
+check_sparse_bindings(65376 65375 65379)
 # Read the dense bindings back in the same build directory.
 check_id_spaces(65536 65536 RESTORE)
 

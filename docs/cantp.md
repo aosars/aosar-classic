@@ -268,7 +268,7 @@ copy and the last CF of a non-final block see that same budget
 first CF inside the FD block reloads 3000 µs (00312). The final CF
 on either bus sees zero. Only the controlled peer reads private state.
 
-The Com loopback checks 16 budgets at a 1 ms task period. Subtract
+The Com loopback checks 16 base budgets at a 1 ms task period. Subtract
 N_Ar from CanTpNbr before rounding either interval up to ticks.
 
 | CanTpNbr (µs) | N_Ar (µs) | Local N_Br (µs) | N_Ar ticks | N_Br ticks |
@@ -290,7 +290,7 @@ N_Ar from CanTpNbr before rounding either interval up to ticks.
 | 5350 | 3100 | 2250 | 4 | 3 |
 | 8000 | 4000 | 4000 | 4 | 4 |
 
-Only `cantp_stack` runs all 32,896 pairs of replacement FF and old
+`cantp_stack` runs all 32,896 pairs of replacement FF and old
 OVFLW confirmation ticks with 0 ≤ FF ≤ confirmation ≤ 255. Sixteen
 budgets, two buses and two results give 2,105,344 cases. If N_Br
 expires first, only the new reception fails. A failed old write
@@ -313,6 +313,24 @@ At 150 bytes, CF14 starts N_Br before the copy. A further CTS
 allows CF15 to deliver byte 150. Check the notification count
 after each CF. The local N_Br values are 999 µs on Classical CAN
 and 2001 µs on CAN FD. The callbacks must see the raw values.
+
+ADR-62 binds each FD length range, both local N_Br values and
+the FD wait in one table. Keep the 14 one-tick cases. For every
+length from 10 to 160 bytes, pair a 14-byte Classical CAN message
+(1000 µs) with a Mixed 29 FD message (2000 µs). Wait two ticks
+before each FD CF. At the copy callback, expect a fresh 3000 µs
+N_Cr inside a block, N_Br at a nonfinal block end and zero on the
+last CF. At 160 bytes CF15 reloads N_Cr and CF16 delivers one byte
+with SN 0. A tail of seven to ten bytes needs a 12-byte frame
+including address and PCI. Check that no filler reaches the peer.
+
+With CanTp DET off, `cantp_sweep_edges` completes two grids at a
+1 ms period. Pair each N_Ar with every local N_Br in the same set,
+first {1, 1001, 2001, 3001} µs, then {1000, 2000, 3000, 4000} µs.
+Nine pairs already appear in the table. The remaining 23 add
+3,026,432 cases, for 5,131,776 across the two tests. Both use the
+same polling, diagnostic order and recovery checks. With DET on,
+`cantp_stack` still checks all 16 rounded deadline pairs.
 
 The loopback pairs each N_Ar duration of one to four ticks with
 each N_Br duration in that range. For example, the same 4002 µs

@@ -190,6 +190,8 @@ ADR-60 checks repeated full blocks and final CFs, extends the OVFLW
 sweep to eight budgets and tests two more sparse ID boundaries.
 ADR-61 extends the callback checks to CF15, completes the 16 tick
 pairs for OVFLW and checks both ID boundaries in ascending order.
+ADR-62 checks all FD lengths from 10 to 160 bytes, both ends of
+the timer intervals and two more descending ID pairs.
 
 ## Configuration automation
 

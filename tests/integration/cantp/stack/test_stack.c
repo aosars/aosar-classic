@@ -563,7 +563,7 @@ static void check_polls(uint32 count, PduIdType id)
     }
 }
 
-/* TP-43/ADR-57 to ADR-61. The old OVFLW still owns the mailbox when
+/* TP-43/ADR-57 to ADR-62. The old OVFLW still owns the mailbox when
  * another FF claims the Com buffer.
  * @see SWS_CanTp_00318, SWS_CanTp_00311, SWS_CanTp_00370, SWS_CanTp_00362,
  * SWS_CanTp_00166, SWS_CanTp_00364, ECUC_CanTp_00245 */
@@ -754,7 +754,7 @@ static void print_overflow_case(void)
     }
 }
 
-/* ADR-59/60/61. Run each ordered pair of byte-sized offsets once per bus,
+/* ADR-59 to ADR-62. Run each ordered pair of byte-sized offsets once per bus,
  * budget and result. Wider loop counters include tick 255 without wrap.
  * Pass a non-null static budget so it survives a failed assertion.
  * Validate the candidate while Unity still owns a live default stack.
@@ -795,6 +795,15 @@ static void sweep_overflow(boolean fd, Std_ReturnType result,
     setUp();
 }
 
+/* Pass a non-null static row for failure reporting in tearDown. */
+static void sweep_budget(const OverflowBudget *budget)
+{
+    sweep_overflow(FALSE, E_OK, budget);
+    sweep_overflow(TRUE, E_OK, budget);
+    sweep_overflow(FALSE, E_NOT_OK, budget);
+    sweep_overflow(TRUE, E_NOT_OK, budget);
+}
+
 static void test_overflow_sweep(void)
 {
     /* ADR-61. Group by N_Ar, then N_Br. Each rounded tick count
@@ -810,10 +819,43 @@ static void test_overflow_sweep(void)
         { 3100u, 5350u, 4u, 3u }, { 4000u, 8000u, 4u, 4u }
     };
     for (size_t i = 0u; i < (sizeof(budgets) / sizeof(budgets[0])); ++i) {
-        sweep_overflow(FALSE, E_OK, &budgets[i]);
-        sweep_overflow(TRUE, E_OK, &budgets[i]);
-        sweep_overflow(FALSE, E_NOT_OK, &budgets[i]);
-        sweep_overflow(TRUE, E_NOT_OK, &budgets[i]);
+        sweep_budget(&budgets[i]);
+    }
+}
+
+static void test_overflow_edges(void)
+{
+    /* ADR-62. Complete both 4 by 4 grids without repeating ADR-61 rows.
+     * Store N_Ar and the combined budget. Expect ticks independently. */
+    static const OverflowBudget edges[] = {
+        /* Lower endpoints of the two local intervals, 1 + 1000 * k us. */
+        { 1u, 2u, 1u, 1u },
+        { 1u, 1002u, 1u, 2u },
+        { 1u, 2002u, 1u, 3u },
+        { 1u, 3002u, 1u, 4u },
+        { 1001u, 1002u, 2u, 1u },
+        { 1001u, 2002u, 2u, 2u },
+        { 2001u, 2002u, 3u, 1u },
+        { 3001u, 3002u, 4u, 1u },
+        { 3001u, 5002u, 4u, 3u },
+        { 3001u, 6002u, 4u, 4u },
+        /* Upper endpoints, 1000 + 1000 * k us. */
+        { 1000u, 3000u, 1u, 2u },
+        { 1000u, 4000u, 1u, 3u },
+        { 1000u, 5000u, 1u, 4u },
+        { 2000u, 3000u, 2u, 1u },
+        { 2000u, 5000u, 2u, 3u },
+        { 2000u, 6000u, 2u, 4u },
+        { 3000u, 4000u, 3u, 1u },
+        { 3000u, 5000u, 3u, 2u },
+        { 3000u, 6000u, 3u, 3u },
+        { 3000u, 7000u, 3u, 4u },
+        { 4000u, 5000u, 4u, 1u },
+        { 4000u, 6000u, 4u, 2u },
+        { 4000u, 7000u, 4u, 3u }
+    };
+    for (size_t i = 0u; i < (sizeof(edges) / sizeof(edges[0])); ++i) {
+        sweep_budget(&edges[i]);
     }
 }
 
@@ -2779,6 +2821,10 @@ int main(int argc, char **argv)
     LSduR_Init(NULL_PTR);
     UNITY_BEGIN();
 #if defined(TEST_OVERFLOW_SWEEP)
+    if ((argc == 2) && (strcmp(argv[1], "sweep-edges") == 0)) {
+        RUN_TEST(test_overflow_edges);
+        return UNITY_END();
+    }
     if ((argc == 2) && (strcmp(argv[1], "sweep-failures") == 0)) {
         RUN_TEST(probe_pair);
         RUN_TEST(probe_unrelated);

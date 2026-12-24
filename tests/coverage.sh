@@ -17,7 +17,9 @@ for preset in host-debug host-debug-det host-three; do
     cmake --preset "$preset" -B "$build" \
         -DCMAKE_PROJECT_INCLUDE="$PWD/tests/coverage.cmake"
     cmake --build "$build"
-    ctest --test-dir "$build" --output-on-failure --no-tests=error
+    # The two CanTp sweeps and the cross build use separate processes.
+    ctest --test-dir "$build" --parallel "${CTEST_PARALLEL_LEVEL:-3}" \
+        --output-on-failure --no-tests=error
     for exe in "$build"/tests/{,acceptance/}test_*; do
         if [[ -f "$exe" && -x "$exe" ]]; then
             objects+=(-object "$exe")

@@ -511,6 +511,9 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
 - **ADR-61** 在最多七个满块后分别以块末和额外一个字节结束，
   验证末帧复制和上层通知。两种总线均核对[全部 16 组计时配对](cantp.zh-CN.md)，
   并将上一组 ID 改为升序复测。
+- **ADR-62** 检查 10～160 字节的每种 Mixed 29 长度，包括 CF16 的
+  SN 0。两种总线均验证[两组计时端点](cantp.zh-CN.md)，并在
+  [ID 位图](bsw-configuration.zh-CN.md)中倒序跨过 58368 和 65376 两处边界。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

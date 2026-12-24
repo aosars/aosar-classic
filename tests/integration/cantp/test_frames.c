@@ -3560,17 +3560,25 @@ static void test_fd_wait_window(void)
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
 }
 
+/* Pair a fixed 14-byte Classical CAN message with each FD length. */
+typedef struct
+{
+    uint8 first;      /**< First Mixed 29 payload length, 10 to 160 bytes. */
+    uint8 last;       /**< Inclusive end of the range, first to 160 bytes. */
+    uint8 gapTicks;   /**< Main cycles before each FD CF, one or two. */
+    uint32 classicUs; /**< Local Classical CAN N_Br in microseconds. */
+    uint32 fdUs;      /**< Local CAN FD N_Br in microseconds. */
+} TimerCase;
+
 /**
  * @brief Check raw timers at rejected and accepted FF offers and each
  *        copy on both buses. No poll is needed with room for all blocks.
- * @param[in] length Mixed 29 payload in bytes, 9 or 10 plus 20 per
- *                   full block, with one to seven full blocks.
- * @param[in] classicUs Local Classical CAN N_Br in microseconds.
- * @param[in] fdUs Local CAN FD N_Br in microseconds.
- * @note ADR-59/60/61. Both rows add 2000 microseconds for N_Ar.
+ * @param[in] test Non-null row borrowed for this call.
+ * @param[in] length Mixed 29 payload size in bytes within the case range.
+ * @note ADR-59 to ADR-62. Both rows add 2000 microseconds for N_Ar.
  * @see SWS_CanTp_00166, SWS_CanTp_00312, ECUC_CanTp_00245
  */
-static void check_timer_pair(uint8 length, uint32 classicUs, uint32 fdUs)
+static void check_timer_pair(const TimerCase *test, uint8 length)
 {
     static CanTp_ConfigType cfg;
     static CanTp_RxNSduType inputs[2];
@@ -3582,14 +3590,14 @@ static void check_timer_pair(uint8 length, uint32 classicUs, uint32 fdUs)
     TEST_ASSERT_NOT_NULL(cfg.Rx.Items);
     (void)memcpy(inputs, cfg.Rx.Items, sizeof(inputs));
     cfg.Rx.Items = inputs;
-    inputs[0].NbrUs = 2000u + classicUs;
-    inputs[1].NbrUs = 2000u + fdUs;
+    inputs[0].NbrUs = 2000u + test->classicUs;
+    inputs[1].NbrUs = 2000u + test->fdUs;
     CanTp_Init(&cfg);
     TEST_ASSERT_EQUAL_UINT32(2u, cfg.ChannelCount);
     peer.CheckTimer = TRUE;
 
     /* BS 1. CF1 ends a block and CF2 ends the message. */
-    peer.ExpectedUs = classicUs;
+    peer.ExpectedUs = test->classicUs;
     peer.Offer = BUFREQ_E_NOT_OK;
     first(14u);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Writes);
@@ -3610,15 +3618,13 @@ static void check_timer_pair(uint8 length, uint32 classicUs, uint32 fdUs)
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
     TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
 
-    /* Mixed 29, BS 2. Each full block adds two ten-byte CFs to the
-     * nine FF bytes. An optional one-byte tail fits through SN 15.
-     * Rounding up (length - 9) / 10 gives length / 10 here. */
-    TEST_ASSERT_TRUE((length >= 29u) && (length <= 150u));
-    TEST_ASSERT_TRUE(((length % 20u) == 9u) || ((length % 20u) == 10u));
+    /* With nine FF bytes, ceil((length - 9) / 10) is length / 10.
+     * Mixed 29, BS 2. CF16 wraps to SN 0 at 160 bytes. */
+    TEST_ASSERT_TRUE((length >= 10u) && (length <= 160u));
     const uint32 cfCount = (uint32)length / 10u;
     const Can_IdType id = FD_ID | 0x3412u;
     uint8 ff[12] = { 0x56u, 0x10u, length, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u };
-    peer.ExpectedUs = fdUs;
+    peer.ExpectedUs = test->fdUs;
     peer.Offer = BUFREQ_E_NOT_OK;
     receive(id, ff, sizeof(ff));
     TEST_ASSERT_EQUAL_UINT32(3u, peer.Writes);
@@ -3632,18 +3638,20 @@ static void check_timer_pair(uint8 length, uint32 classicUs, uint32 fdUs)
         } else {
             check_fd_grant(0x30u);
         }
-        ticks(1u);
-        peer.ExpectedUs = blockEnd ? fdUs : 3000u;
+        ticks(test->gapTicks);
+        peer.ExpectedUs = blockEnd ? test->fdUs : 3000u;
         if (sn == cfCount) {
             peer.ExpectedUs = 0u;
         }
         const uint32 offset = 9u + ((sn - 1u) * 10u);
-        const uint32 count = ((sn == cfCount) && !blockEnd) ? 1u : 10u;
-        uint8 data[12] = { 0x56u, (uint8)(0x20u | sn) };
+        const uint32 count = (sn == cfCount) ? ((uint32)length - offset) : 10u;
+        uint8 data[12] = { 0x56u, (uint8)(0x20u | (sn & 0x0Fu)) };
         for (uint32 j = 0u; j < count; ++j) {
             data[2u + j] = (uint8)(offset + j + 1u);
         }
-        receive(id, data, count + 2u);
+        /* The address and PCI leave six bytes at DLC 8. Longer tails
+         * use DLC 9. Only the declared payload may reach the peer. */
+        receive(id, data, (count > 6u) ? 12u : (count + 2u));
         TEST_ASSERT_EQUAL_UINT32(offset + count, peer.Copied);
         TEST_ASSERT_EQUAL_UINT32((sn == cfCount) ? 2u : 1u, peer.Indications);
     }
@@ -3661,17 +3669,22 @@ static void check_timer_pair(uint8 length, uint32 classicUs, uint32 fdUs)
 
 static void test_timer_at_upper_entry(void)
 {
-    static const uint8 lengths[] = { 29u,  49u,  50u,  69u,  70u,  89u, 90u,
-                                     109u, 110u, 129u, 130u, 149u, 150u };
-    check_timer_pair(30u, 1700u, 2250u);
-    for (size_t i = 0u; i < (sizeof(lengths) / sizeof(lengths[0])); ++i) {
-        tearDown();
-        setUp();
-        if (lengths[i] <= 50u) {
-            check_timer_pair(lengths[i], 1001u, 1999u);
-        } else {
-            /* Cross the 1 ms and 2 ms thresholds in opposite directions. */
-            check_timer_pair(lengths[i], 999u, 2001u);
+    static const TimerCase cases[] = {
+        { 30u, 30u, 1u, 1700u, 2250u },  { 29u, 29u, 1u, 1001u, 1999u },
+        { 49u, 50u, 1u, 1001u, 1999u },  { 69u, 70u, 1u, 999u, 2001u },
+        { 89u, 90u, 1u, 999u, 2001u },   { 109u, 110u, 1u, 999u, 2001u },
+        { 129u, 130u, 1u, 999u, 2001u }, { 149u, 150u, 1u, 999u, 2001u },
+        { 10u, 160u, 2u, 1000u, 2000u }
+    };
+    for (size_t i = 0u; i < (sizeof(cases) / sizeof(cases[0])); ++i) {
+        const TimerCase *test = &cases[i];
+        TEST_ASSERT_TRUE(test->first <= test->last);
+        for (uint32 n = test->first; n <= test->last; ++n) {
+            if ((i != 0u) || (n != test->first)) {
+                tearDown();
+                setUp();
+            }
+            check_timer_pair(test, (uint8)n);
         }
     }
 }
