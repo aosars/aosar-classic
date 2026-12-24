@@ -146,8 +146,8 @@ aosar_cantp_channels(stack_channels stack_headers stack/ecu.c)
 aosar_cantp_channels(specific_channels stack_headers stack/ecu.c)
 target_compile_definitions(specific_channels_probe PRIVATE TEST_SPECIFIC)
 
-# Both CanTp builds drive the same Com and lower layers.
-foreach(profile IN ITEMS stack queued)
+# The CanTp variants drive the same Com and lower layers.
+foreach(profile IN ITEMS stack queued fixed)
     set(transport cantp_${profile}_transport)
     add_library(${transport} STATIC ${cantp_sources})
     aosar_configure_c11(${transport})
@@ -156,32 +156,33 @@ foreach(profile IN ITEMS stack queued)
         target_compile_definitions(${transport} PUBLIC
             CANTP_PENDING_TX_NSDU_SUPPORT=STD_ON
         )
+    elseif(profile STREQUAL "fixed")
+        target_compile_options(${transport} PUBLIC
+            -UCANTP_CHANGE_PARAMETER_API -DCANTP_CHANGE_PARAMETER_API=STD_OFF
+        )
     endif()
 endforeach()
 
 # ADR-46/47. PduR binds the Tx ID at link time. Reuse the transport
 # libraries and channel counts since only the fifth route's IDs vary.
+function(add_stack_case name channels transport rx tx)
+    add_host_test(test_${name} ${name} stack/test_stack.c
+        ${channels} stack_com ${transport} test_schm_binding
+        aosar_host_det test_cantp_check unity
+    )
+    target_sources(test_${name} PRIVATE stack/ecu.c)
+    target_compile_definitions(test_${name} PRIVATE
+        STACK_CANCEL_RX_NSDU=${rx}u STACK_MIXED_TX_NSDU=${tx}u ${ARGN}
+    )
+endfunction()
+
 function(add_stack_pair suffix rx tx)
-    foreach(profile IN ITEMS stack queued specific)
-        set(name "cantp_${profile}${suffix}")
-        set(options)
-        set(channels stack_channels)
-        set(transport cantp_stack_transport)
-        if(profile STREQUAL "specific")
-            set(channels specific_channels)
-            set(options TEST_SPECIFIC)
-        elseif(profile STREQUAL "queued")
-            set(transport cantp_queued_transport)
-        endif()
-        add_host_test(test_${name} ${name} stack/test_stack.c
-            ${channels} stack_com ${transport} test_schm_binding
-            aosar_host_det test_cantp_check unity
-        )
-        target_sources(test_${name} PRIVATE stack/ecu.c)
-        target_compile_definitions(test_${name} PRIVATE
-            STACK_CANCEL_RX_NSDU=${rx}u STACK_MIXED_TX_NSDU=${tx}u ${options}
-        )
-    endforeach()
+    add_stack_case(cantp_stack${suffix} stack_channels
+        cantp_stack_transport ${rx} ${tx})
+    add_stack_case(cantp_queued${suffix} stack_channels
+        cantp_queued_transport ${rx} ${tx})
+    add_stack_case(cantp_specific${suffix} specific_channels
+        cantp_stack_transport ${rx} ${tx} TEST_SPECIFIC)
 endfunction()
 add_stack_pair("" 65534 65535)
 add_stack_pair(_reverse 65535 65534)
@@ -189,6 +190,12 @@ add_stack_pair(_dense_rx 4 65535)
 add_stack_pair(_dense_tx 65534 4)
 add_stack_pair(_ids_31_32 31 32)
 add_stack_pair(_ids_32_31 32 31)
+
+# ADR-56. Exercise fixed BS 1 on both buses with one existing ID pair.
+add_stack_case(cantp_fixed_stack stack_channels
+    cantp_fixed_transport 65534 65535)
+add_stack_case(cantp_fixed_specific specific_channels
+    cantp_fixed_transport 65534 65535 TEST_SPECIFIC)
 
 # Controlled confirmations, copy budgets and sparse N-SDU handles.
 foreach(profile IN ITEMS pending sev_pending)

@@ -346,6 +346,9 @@ check_sparse_bindings(64512 64511 65536)
 # The smaller space leaves one free ID below its original last ID.
 check_sparse_bindings(65472 65471 65475)
 check_sparse_bindings(63488 63487 63491)
+# ADR-56. Reverse the ADR-54 word pair and cross groups 60 and 59.
+check_sparse_bindings(65503 65504 65507)
+check_sparse_bindings(61440 61439 61443)
 # Read the dense bindings back in the same build directory.
 check_id_spaces(65536 65536 RESTORE)
 

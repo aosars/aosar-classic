@@ -630,6 +630,23 @@ at the PduR/Com boundary for ADR-20.
   grant, including after N_Ar expiry.
   The [cross build](../tests/integration/cantp/cross.cmake) repeats
   the descending ID checks at an earlier word and group boundary.
+- **ADR-56** Repeat the 36 ADR-55 gap pairs in the
+  [Mixed 29 loopbacks](../tests/integration/cantp/stack/test_stack.c)
+  on Classical CAN and 64-byte CAN FD. After CF6, confirm CTS one tick
+  later and withhold CF7. Reject cancellation on tick six of the new
+  N_Cr. On tick seven require one failed indication, N_Cr then RX_COM,
+  and no Com delivery. For a missing full CF7, recover on the original
+  address. For a missing one-byte CF7, recover on the second address.
+  Finish both transfers on CF4 and verify each CF marker and metadata.
+  Add successful and failed CTS callbacks delayed by 4, 5, 9, 11, 127,
+  128 and 253 ticks after cancellation or N_Ar expiry. With BS changes
+  enabled, independently reuse each address and cancel again after
+  the BS 2 grant following CF2. Two CFs or more still remain.
+  [CTest](../tests/integration/cantp/CMakeLists.txt) also runs
+  `cantp_fixed_specific` and `cantp_fixed_stack` with parameter changes
+  disabled. The Mixed 29 cancellation fixture then keeps BS 1.
+  The [cross build](../tests/integration/cantp/cross.cmake) reverses
+  the ADR-54 word pair and adds the group 60 to 59 transition.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

@@ -176,6 +176,8 @@ ADR-54 adds non-final CF6 expiry, CTS delays up to 255 ticks and
 duplicate checks across bitmap word and group boundaries.
 ADR-55 checks 36 CF gap pairs, cancellation with two CFs left,
 first reuse on either address and two more bitmap boundaries.
+ADR-56 adds CF7 timeout and recovery, cancellation on both reused
+addresses, fixed-BS loopbacks, OVFLW failures and two ID orders.
 
 ## Configuration automation
 

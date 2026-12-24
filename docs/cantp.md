@@ -226,6 +226,14 @@ ADR-55 varies the two CF gaps independently. On tick six of N_Cr,
 two pending CFs still allow cancellation. One pending CF requires
 rejection. After a late CTS callback, the original and second
 addresses must both use the new BS on their first transfer.
+ADR-56 checks N_Cr expiry after CF6 for all 36 spacing pairs.
+It also exercises OVFLW on Classical CAN and 12-byte CAN FD.
+The replacement FF arrives on tick one of the old N_Ar. Bus-off
+on that tick reports only CANTP_E_COM. Once N_Ar expires on tick two,
+a failed confirmation adds no error to the timeout reports. Only a
+successful confirmation adds CANTP_E_FC_OVERFLOW_TRANSMITTED.
+In all three cases the new reception completes once with its own
+payload.
 
 On routes with reverse FC, start [N_Br][br] before calling the upper
 layer at FF or a block boundary (00166).
