@@ -437,6 +437,20 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   65535/65536、65536/65535 时将 65532 排在 64512 前，两侧均为 65536
   时将 65533 排在 64512 前。分别缩减收发容量，逐一拒绝四个已占用
   的 ID，修正第五行。每次修正和恢复后重复 ADR-52 的读回检查。
+- **ADR-54** 经典 CAN 和 64 字节 CAN FD 的
+  [Mixed 29 回环](../tests/integration/cantp/stack/test_stack.c)
+  将 CF4 到 CF5 的间隔逐一设为一至六拍。若 CF6 不是末帧，收到它之前
+  也等待相同拍数。满载或单字节末帧 CF6、CF7 均在各自 N_Cr 的第六拍
+  交付。另在还差一帧或两帧时停发 CF6，仅当 CF6 是末帧时尝试取消。
+  两种情况均须在第七拍仅通知一次失败，先报告 N_Cr 超时再报告 RX_COM，
+  Com 不得收到数据，换地址后应能完成新接收。
+  在等待 CF7 的 CTS 确认时取消接收或让 N_Ar 超时。在 ADR-53 基础上，
+  增加旧 CTS 延迟 2、7、255 拍确认的场景。逐拍核对 BS、通知及诊断计数。
+  确认成功或总线关闭恢复后，同拍在第二个地址启动新接收并验证其完成。
+  允许修改 BS 时，另行复测原地址按新 BS 2 获得续发许可后再次取消。
+  [交叉构建](../tests/integration/cantp/cross.cmake)检查降序 ID 跨越
+  最后一个位图字和最后一个分组的边界。分别缩减收发容量，逐一拒绝
+  四个已占用的 ID，再修正第五行并重复 ADR-52 的读回检查。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

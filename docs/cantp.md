@@ -218,6 +218,10 @@ ADR-53 checks the last live tick and expiry after CF5. The seventh
 tick is measured from CF5 with BS 3 or from the next CTS confirmation
 with BS 1. After a one-tick or ten-tick delay, the next FF follows
 the old CTS result and controller recovery in the same CanTp tick.
+ADR-54 covers all six live CF5 spacings. Missing CF6 has the same
+deadline whether one or two CFs remain. The old CTS can return up to
+255 ticks late in these tests. The handle still requires a callback
+for release.
 
 On routes with reverse FC, start [N_Br][br] before calling the upper
 layer at FF or a block boundary (00166).

@@ -338,6 +338,10 @@ check_sparse_bindings(64512 65533 65536)
 # or 65534 while the other direction keeps its original capacity.
 check_sparse_bindings(65532 64512 65535)
 check_sparse_bindings(65533 64512 65536)
+# ADR-54. Descend across the last word boundary and the last group
+# boundary. Keep both occupied IDs in range through each repair.
+check_sparse_bindings(65504 65503 65507)
+check_sparse_bindings(64512 64511 65536)
 # Read the dense bindings back in the same build directory.
 check_id_spaces(65536 65536 RESTORE)
 

@@ -172,6 +172,8 @@ ADR-52 checks N_Cr renewal at CF5, CTS results after reception ends
 and callback IDs after resizing the last bitmap group.
 ADR-53 checks the renewed N_Cr deadline, immediate reuse after late
 CTS results and duplicate rejection with unsorted high IDs.
+ADR-54 adds non-final CF6 expiry, CTS delays up to 255 ticks and
+duplicate checks across bitmap word and group boundaries.
 
 ## Configuration automation
 
