@@ -140,6 +140,9 @@ ADR-37 checks late WAIT confirmations after both timeouts, per-route
 jitter budgets and both directions of the 12/32-byte FD pairing.
 ADR-38 delays confirmation another 14 ticks, checks for extra copies
 and tests unequal route budgets and swapped 20/24-byte FD capacities.
+ADR-39 checks every delayed tick, FC contention before confirmation,
+immediate reuse afterwards, both timer splits on each Rx route and
+a CanIf output length that matches neither FD capacity.
 
 ## Configuration automation
 

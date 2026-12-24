@@ -333,6 +333,20 @@ at the PduR/Com boundary for ADR-20.
   the final route a different timer pair and verify its own deadline
   after rounding each interval separately. Swap the 20-byte and
   24-byte FD capacities and require CanIf output to match Tx each way.
+- **ADR-39** Check every tick of the 14-tick hold. The old WAIT must
+  remain pending, with no additional offers, copies, terminal callbacks
+  or diagnostics. Keep the idle tick after confirmation in ADR-38.
+  In 288 additional cases, immediately reuse the address and both
+  handles after either late result. Complete a new FF, CTS and final
+  CF before the next main tick. In another 288 cases, start the new
+  FF just before confirming the old WAIT. The new receiver must
+  obtain its buffer but cannot send CTS while WAIT owns the FC handle.
+  After either confirmation result, expect one poll and CTS on the next
+  tick, then complete the transfer. This brings the total to 1440 cases.
+  Test both splits of the five-tick budget on each Rx route. On both
+  buses, check the two adjacent peer deadlines for each pair of local
+  intervals and jitter setting. In both 20/24-byte FD configurations,
+  also reject a 16-byte CanIf output, which matches neither direction.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

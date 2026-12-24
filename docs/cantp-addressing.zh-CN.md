@@ -243,6 +243,16 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   逐条验证接收预算恰好达到对端时限的 90% 时应拒绝。末条路由使用不同的
   计时参数，分别向上取整后核对该路由的对端时限。互换 20 和 24 字节的
   FD 收发容量，两种配置的 CanIf 输出都应匹配发送侧。
+- **ADR-39** 在等待的 14 拍中逐拍检查。原 WAIT 应保持待确认状态，不得
+  新增缓冲区申请、拷贝、结束回调或诊断。保留 ADR-38 确认后观察一拍的
+  用例，另加 288 种组合。迟到确认无论成功或失败，立即复用原地址和两个
+  句柄，在下一拍前完成新传输的 FF、CTS 和末个 CF。再加 288 种组合，
+  在确认旧 WAIT 前送入新 FF。新接收应取得缓冲区，但在旧 WAIT 占用
+  FC 句柄期间不得发送 CTS。无论确认成功或失败，下一拍应轮询一次并
+  发送 CTS，随后完成新传输，共计 1440 种组合。五条接收路由各自检查
+  五拍预算的两种拆分。两种总线都按本地计时区间和抖动的组合
+  检查相邻的两个对端时限。20 和 24 字节的 FD 收发容量互换时，还要拒绝
+  与两侧都不匹配的 16 字节 CanIf 输出。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

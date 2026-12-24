@@ -44,7 +44,7 @@ typedef struct
 } Frame;
 
 /* Reset for each binding. Callbacks copy their observations before
- * returning. A single outstanding write suffices for this serial peer. */
+ * returning. The contention test saves one WAIT across a data write. */
 static struct
 {
     boolean initialized;  /**< Shutdown required only after successful setup. */
@@ -735,12 +735,80 @@ static void poll_block(uint32 end, uint32 offset, boolean wait)
 
 typedef enum
 {
-    WAIT_AFTER_RX,
-    WAIT_AFTER_BOTH,
-    WAIT_DELAYED
+    WAIT_AFTER_RX,   /**< Confirm when N_Ar expires, while N_Bs runs. */
+    WAIT_AFTER_BOTH, /**< Confirm when N_Bs also expires. */
+    WAIT_DELAYED,    /**< Wait 14 ticks, confirm and observe one idle tick. */
+    WAIT_REUSE,      /**< Wait 14 ticks, confirm and reuse both handles now. */
+    WAIT_CONTENDED   /**< Start another FF before confirming the old WAIT. */
 } WaitTiming;
 
-/* ADR-34..38. Deliver one or two WAITs a tick after each confirmation.
+/* ADR-39. Check the lower write and upper callbacks on each delayed tick. */
+static void expect_expired_wait(uint32 prior, uint32 copies, boolean pending)
+{
+    TEST_ASSERT_EQUAL(pending, peer.pending);
+    TEST_ASSERT_EQUAL_UINT32(4u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT32(prior + 1u, peer.indications);
+    TEST_ASSERT_EQUAL_UINT32(prior + 1u, peer.confirmations);
+    TEST_ASSERT_EQUAL_UINT32(prior + 1u, peer.offers);
+    TEST_ASSERT_EQUAL_UINT32(copies, peer.copies);
+}
+
+/* An FF on the data handle can proceed while the FC handle is occupied. */
+static void start_short(uint32 total, uint32 offset, uint8 target)
+{
+    Frame frame;
+    submit(total, target);
+    take(&frame, 0x10u);
+    TEST_ASSERT_EQUAL_UINT32(frames[0].Length, frame.length);
+    TEST_ASSERT_EQUAL_UINT8(total, frame.data[offset + 1u]);
+    echo(&frame);
+}
+
+/* A single CTS permits the final CF without another main tick. */
+static void finish_short(uint32 count, uint32 total)
+{
+    Frame frame;
+    take(&frame, 0x30u);
+    echo(&frame);
+    take(&frame, 0x21u);
+    echo(&frame);
+    completed(count, total);
+    TEST_ASSERT_FALSE(peer.pending);
+}
+
+/* ADR-39. Save the lower WAIT without confirming it while the data
+ * handle loops back a new FF. The new CTS must wait for release of
+ * the same FC handle, then progress on the next main tick.
+ * @see SWS_CanTp_00311, SWS_CanTp_00316 */
+static void compete_wait(uint32 total, uint32 offset, Std_ReturnType result)
+{
+    const uint32 prior = peer.indications;
+    const uint32 polls = peer.polls;
+    const Frame held = peer.frame;
+    peer.pending = FALSE;
+    start_short(total, offset, 0x36u);
+    TEST_ASSERT_FALSE(peer.pending);
+    TEST_ASSERT_EQUAL_UINT32(prior + 1u, peer.offers);
+    TEST_ASSERT_EQUAL_UINT32(prior, peer.indications);
+    TEST_ASSERT_EQUAL_UINT32(prior, peer.confirmations);
+
+    const uint32 copies = peer.copies;
+    peer.frame = held;
+    peer.pending = TRUE;
+    Frame wait;
+    take_result(&wait, 0x31u, result);
+    TEST_ASSERT_FALSE(peer.pending);
+    TEST_ASSERT_EQUAL_UINT32(prior, peer.indications);
+    TEST_ASSERT_EQUAL_UINT32(prior, peer.confirmations);
+    TEST_ASSERT_EQUAL_UINT32(polls, peer.polls);
+    TEST_ASSERT_EQUAL_UINT32(copies, peer.copies);
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(polls + 1u, peer.polls);
+    TEST_ASSERT_EQUAL_UINT32(copies + 1u, peer.copies);
+    finish_short(prior + 1u, total);
+}
+
+/* ADR-34..39. Deliver one or two WAITs a tick after each confirmation.
  * Lose the next WAIT. Confirm it at Rx expiry, at Tx expiry or after
  * another 14 ticks. Neither result may revive a completed transfer.
  * @see SWS_CanTp_00311, SWS_CanTp_00315, SWS_CanTp_00316,
@@ -782,35 +850,36 @@ static void expire_wait(uint32 total, uint32 offset, uint32 nbs_ticks,
         TEST_ASSERT_EQUAL(after_tx, peer.pending);
         CanTp_MainFunction();
     }
-    TEST_ASSERT_EQUAL_UINT32(prior + 1u, peer.confirmations);
+    expect_expired_wait(prior, copies, after_tx);
     TEST_ASSERT_EQUAL(E_NOT_OK, peer.txResult);
-    TEST_ASSERT_EQUAL_UINT32(4u, host_det_count());
     expect_error(2u, 0x06u, CANTP_E_CANTPNBS_TIMEOUT_OCCURRED);
     expect_error(3u, 0x06u, CANTP_E_TX_COM);
-    TEST_ASSERT_EQUAL_UINT32(prior + 1u, peer.indications);
-    if (after_tx) {
-        /* Keep the outstanding FC beyond even the longest N_Bs. */
-        if (timing == WAIT_DELAYED) {
-            for (uint32 i = 0u; i < 14u; ++i) {
-                CanTp_MainFunction();
-            }
-            TEST_ASSERT_EQUAL_UINT32(4u, host_det_count());
-            TEST_ASSERT_EQUAL_UINT32(prior + 1u, peer.indications);
-            TEST_ASSERT_EQUAL_UINT32(prior + 1u, peer.confirmations);
+    if (after_tx && (timing != WAIT_AFTER_BOTH)) {
+        for (uint32 i = 0u; i < 14u; ++i) {
+            CanTp_MainFunction();
+            expect_expired_wait(prior, copies, TRUE);
         }
-        take_result(&frame, 0x31u, late_result);
-        CanTp_MainFunction();
-        TEST_ASSERT_EQUAL_UINT32(4u, host_det_count());
-        TEST_ASSERT_EQUAL_UINT32(prior + 1u, peer.indications);
-        TEST_ASSERT_EQUAL_UINT32(prior + 1u, peer.confirmations);
     }
-    TEST_ASSERT_EQUAL_UINT32(copies, peer.copies);
-    TEST_ASSERT_EQUAL_UINT32(prior + 1u, peer.offers);
+    if (after_tx && (timing != WAIT_CONTENDED)) {
+        take_result(&frame, 0x31u, late_result);
+        expect_expired_wait(prior, copies, FALSE);
+        if (timing != WAIT_REUSE) {
+            CanTp_MainFunction();
+            expect_expired_wait(prior, copies, FALSE);
+        }
+    }
     TEST_ASSERT_EQUAL_UINT32(polls + (2u * (delivered + 1u)), peer.polls);
-    TEST_ASSERT_FALSE(peer.pending);
     TEST_ASSERT_FALSE(host_det_overflowed());
     host_det_clear();
     peer.initial = 0u;
+    if (timing == WAIT_REUSE) {
+        start_short(total, offset, 0x36u);
+        finish_short(prior + 2u, total);
+    } else if (timing == WAIT_CONTENDED) {
+        compete_wait(total, offset, late_result);
+    } else {
+        /* No replacement in the other timing cases. */
+    }
 }
 
 /* ADR-33..35. Two full CFs followed by a partial block. For FD widths
@@ -863,7 +932,7 @@ static void check_blocks(uint32 width, uint32 offset)
     peer.initial = 0u;
 }
 
-/* ADR-19/33..38. FD at TX_DL 8 still uses the short SF encoding.
+/* ADR-19/33..39. FD at TX_DL 8 still uses the short SF encoding.
  * Supply the expected N_Bs tick independently of timer arithmetic.
  * @see SWS_CanTp_00354, ECUC_CanTp_00264 */
 static void boundaries(boolean mixed, uint32 nbs_us, uint32 nbs_ticks)
@@ -874,8 +943,9 @@ static void boundaries(boolean mixed, uint32 nbs_us, uint32 nbs_ticks)
     static const uint8 widths[9] = {
         8u, 8u, 12u, 16u, 20u, 24u, 32u, 48u, 64u
     };
-    static const WaitTiming timings[3] = { WAIT_AFTER_RX, WAIT_AFTER_BOTH,
-                                           WAIT_DELAYED };
+    static const WaitTiming timings[5] = { WAIT_AFTER_RX, WAIT_AFTER_BOTH,
+                                           WAIT_DELAYED, WAIT_REUSE,
+                                           WAIT_CONTENDED };
     static CanTp_FrameType incoming[2];
     static CanTp_ConfigType cfg;
     for (uint32 i = 0u; i < 9u; ++i) {
@@ -908,20 +978,11 @@ static void boundaries(boolean mixed, uint32 nbs_us, uint32 nbs_ticks)
         }
         echo(&sf);
         completed(1u, limit);
-        Frame frame;
         const uint32 total = (uint32)limit + 1u;
-        submit(total, 0x34u);
-        take(&frame, 0x10u);
-        TEST_ASSERT_EQUAL_UINT32(frame_bytes, frame.length);
-        TEST_ASSERT_EQUAL_UINT8(total, frame.data[offset + 1u]);
-        echo(&frame);
-        take(&frame, 0x30u);
-        echo(&frame);
-        take(&frame, 0x21u);
-        echo(&frame);
-        completed(2u, total);
+        start_short(total, offset, 0x34u);
+        finish_short(2u, total);
         for (uint32 waits = 1u; waits <= 2u; ++waits) {
-            for (uint32 j = 0u; j < 3u; ++j) {
+            for (uint32 j = 0u; j < 5u; ++j) {
                 const WaitTiming timing = timings[j];
                 expire_wait(total, offset, nbs_ticks, waits, E_OK, timing);
                 expire_wait(total, offset, nbs_ticks, waits, E_NOT_OK, timing);

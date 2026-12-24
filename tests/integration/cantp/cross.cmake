@@ -168,13 +168,22 @@ foreach(side IN ITEMS Rx Tx)
         "${derive}")
     reject_rows(FrameType ${name}_frames "FD_ID, 64u" "FD_ID, 9u" "${derive}")
 endforeach()
-# ADR-36/37. Each of the two local timers incurs jitter. Compare their
+# ADR-36..39. Each of the two local timers incurs jitter. Compare their
 # combined budget with 90% of the unrounded peer timeout. Start with all
 # five routes just inside the limit, then shorten one peer at a time.
+# An optional fourth argument selects N_Ar on the five-tick route.
 function(check_peer_budget jitter fits short)
     string(REPLACE ".PeriodUs = 1000u,"
         ".PeriodUs = 1000u, .JitterUs = ${jitter}u," valid "${valid}")
-    set(field ".PeerNbsUs = ${fits}u")
+    if(ARGC GREATER 3)
+        # Four ticks plus 4 us jitter fit 4449 us on the other rows.
+        change_rows(valid RxNSduType rx ".NbrUs = 4000u" ".NbrUs = 3999u")
+        set(field ".PeerNbsUs = 4449u")
+        set(ar "${ARGV3}")
+    else()
+        set(ar 2000)
+        set(field ".PeerNbsUs = ${fits}u")
+    endif()
     change_rows(valid RxNSduType rx ".PeerNbsUs = 10000u" "${field}")
     file(WRITE "${table}" "${valid}")
     execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
@@ -190,8 +199,25 @@ function(check_peer_budget jitter fits short)
         string(SUBSTRING "${rest}" 0 ${pos} before)
         math(EXPR next "${pos} + ${width}")
         string(SUBSTRING "${rest}" ${next} -1 rest)
-        file(WRITE "${table}" "${prefix}${before}.PeerNbsUs = ${short}u${rest}")
-        expect_rejection("Rx row ${row}, peer ${short} us" "${derive}")
+        set(selected "${before}")
+        if(ARGC GREATER 3)
+            # Only this route needs five ticks. Keep N_Br + N_Ar at 4000 us.
+            if(NOT before MATCHES "[.]NarUs = 2000u," OR
+               NOT before MATCHES "[.]NbrUs = 3999u,")
+                message(FATAL_ERROR "Missing timer pair in Rx row ${row}")
+            endif()
+            string(REPLACE ".NarUs = 2000u" ".NarUs = ${ar}u"
+                selected "${before}")
+            string(REPLACE ".NbrUs = 3999u" ".NbrUs = 4000u"
+                selected "${selected}")
+            file(WRITE "${table}"
+                "${prefix}${selected}.PeerNbsUs = ${fits}u${rest}")
+            execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+        endif()
+        file(WRITE "${table}"
+            "${prefix}${selected}.PeerNbsUs = ${short}u${rest}")
+        expect_rejection("Rx row ${row}, N_Ar ${ar}, peer ${short} us"
+            "${derive}")
         string(APPEND prefix "${before}${field}")
     endforeach()
     string(FIND "${rest}" "${field}" extra)
@@ -203,30 +229,10 @@ check_peer_budget(0 4445 4444)
 check_peer_budget(1 4447 4446)
 # ADR-38. 4000 + 2 * 7 equals 90% of 4460. Equality must fail on every row.
 check_peer_budget(7 4461 4460)
-
-# The first four routes need four ticks (1999 + 2000 us). The last
-# needs five (2001 + 1999 us). Borrowing either local field from a
-# preceding row would let the last peer pass at the strict limit.
-function(check_split_budget)
-    string(REPLACE ".PeriodUs = 1000u,"
-        ".PeriodUs = 1000u, .JitterUs = 2u," valid "${valid}")
-    string(FIND "${valid}" ".NarUs = 2000u" split REVERSE)
-    if(split LESS 0)
-        message(FATAL_ERROR "Missing final Rx timer")
-    endif()
-    string(SUBSTRING "${valid}" 0 ${split} first)
-    string(SUBSTRING "${valid}" ${split} -1 last)
-    string(REPLACE ".NbrUs = 4000u" ".NbrUs = 3999u" first "${first}")
-    string(REPLACE ".PeerNbsUs = 10000u" ".PeerNbsUs = 4449u" first "${first}")
-    string(REPLACE ".NarUs = 2000u" ".NarUs = 1999u" last "${last}")
-    string(REPLACE ".PeerNbsUs = 10000u" ".PeerNbsUs = 5561u" last "${last}")
-    set(valid "${first}${last}")
-    file(WRITE "${table}" "${valid}")
-    execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
-    # 5000 + 2 * 2 equals 90% of 5560.
-    reject_table(".PeerNbsUs = 5561u" ".PeerNbsUs = 5560u" "${derive}")
-endfunction()
-check_split_budget()
+# 5000 + 2 * 2 equals 90% of 5560. Exercise both splits on every row.
+# With N_Ar at 1999 us, borrowing 3999 us would drop N_Br by a tick.
+check_peer_budget(2 5561 5560 1999)
+check_peer_budget(2 5561 5560 2001)
 
 reject_table(".CallbackId = 1u" ".CallbackId = 5u"
     "Check AOSAR_CANTP_CHANNEL_COUNT")
@@ -265,7 +271,7 @@ string(REPLACE ".Length = 64u," ".Length = 12u," wrong_side "${short_rx}")
 file(WRITE "${table}" "${wrong_side}")
 expect_failure("CanIf matches Rx instead of Tx" "Invalid transport output")
 
-# ADR-35..38. Change both tables locally. CanIf must match Tx, even
+# ADR-35..39. Change both tables locally. CanIf must match Tx, even
 # when the Rx capacity is larger.
 function(check_fd_pair rx_bytes tx_bytes)
     change_rows(valid FrameType rx_frames "FD_ID, 64u" "FD_ID, ${rx_bytes}u")
@@ -273,17 +279,20 @@ function(check_fd_pair rx_bytes tx_bytes)
     string(REPLACE ".Length = 64u," ".Length = ${tx_bytes}u," matched "${pair}")
     file(WRITE "${table}" "${matched}")
     execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
-    string(REPLACE ".Length = 64u," ".Length = ${rx_bytes}u," wrong "${pair}")
-    file(WRITE "${table}" "${wrong}")
-    expect_failure("CanIf matches Rx ${rx_bytes} instead of Tx ${tx_bytes}"
-        "Invalid transport output")
+    # Extra lengths are legal DLCs matching neither direction.
+    foreach(wrong IN ITEMS ${rx_bytes} ${ARGN})
+        string(REPLACE ".Length = 64u," ".Length = ${wrong}u," bad "${pair}")
+        file(WRITE "${table}" "${bad}")
+        expect_failure("CanIf ${wrong}, Rx ${rx_bytes}, Tx ${tx_bytes}"
+            "Invalid transport output")
+    endforeach()
 endfunction()
 check_fd_pair(16 48)
 check_fd_pair(48 16)
 check_fd_pair(12 32)
 check_fd_pair(32 12)
-check_fd_pair(20 24)
-check_fd_pair(24 20)
+check_fd_pair(20 24 16)
+check_fd_pair(24 20 16)
 
 # ADR-33. A shorter legal TX_DL must agree with CanIf. Keep the Rx
 # ceiling at 64 throughout both builds of the same ECU.

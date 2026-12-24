@@ -648,6 +648,19 @@ Its 5004-microsecond budget requires 5561 microseconds from the peer.
 Rounding the sum or borrowing either stored timer from the first route
 would incorrectly admit 5560.
 
+[ADR-39](cantp-addressing.md#acceptance-contract) moves that five-tick
+budget through all five Rx routes in turn. For each route, test both
+2001/1999 and 1999/2001 microseconds for N_Br and N_Ar. The other
+four routes keep their four-tick budgets. With N_Ar at 1999, borrowing
+3999 microseconds from a neighbour would shorten N_Br to two ticks.
+With N_Ar at 2001, this error alone would leave the tick count unchanged.
+The native checker also tests each interval at 1, 999, 1000, 1001,
+1999, 2000, 2001, 2999 and 3000 microseconds with 0, 1, 2 or 7
+microseconds of jitter per timer.
+For a local budget of B microseconds, reject `floor(10 × B / 9)` and
+accept one microsecond more. The explicit tick counts give 1296
+checks across Classical CAN and CAN FD.
+
 For [CanTp](cantp.md), the ECU check must validate each Com–PduR–CanTp
 SDU separately from each CanTp–LSduR–CanIf frame. Check both directions,
 callback IDs, shared channels and reverse FC for physical segmentation.
