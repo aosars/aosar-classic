@@ -452,6 +452,17 @@ output matching neither FD capacity (00147, 00354). These tests extend
 host evidence for the same six partial requirements. The ECU tables
 remain handwritten.
 
+[ADR-40](cantp-addressing.md#acceptance-contract) checks that STmin
+uses part of N_Cs and a BUSY retry can still submit the last CF
+(00089, 00167, 00184, ECUC 00252, 00265). N_Cs and N_As each cause
+one Tx failure notification (00280, 00310). CF1 restarts N_Cr and
+its expiry fails Rx independently (00312, 00313). Check all three
+timeout diagnostics (00361, 00365, 00366, ECUC 00263, 00279) and
+deny reuse until the late confirmation arrives (00075). Five Tx routes
+and 1296 Tx boundary checks extend configuration evidence (00147).
+All five partial requirements remain open for ECUC conversion and
+configuration tool checks. Host ticks do not measure target timing.
+
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation
 types (00285, 00296) and table-driven channel timing (00286). The public

@@ -1114,10 +1114,11 @@ static void test_rounded_budgets(void)
     }
 }
 
-/* ADR-39. Use explicit tick counts for both phases at a 1 ms period.
+/* ADR-39/40. Use explicit tick counts for both phases at a 1 ms period.
  * The largest rejected peer timeout is floor(10 * budget / 9).
- * @see ECUC_CanTp_00245, ECUC_CanTp_00277, SWS_CanTp_00147 */
-static void test_rx_budget_edges(void)
+ * @see ECUC_CanTp_00245, ECUC_CanTp_00277, ECUC_CanTp_00263,
+ *      ECUC_CanTp_00265, SWS_CanTp_00147 */
+static void check_budget_edges(boolean receive)
 {
     static const struct
     {
@@ -1127,26 +1128,43 @@ static void test_rx_budget_edges(void)
                    { 1001u, 2u }, { 1999u, 2u }, { 2000u, 2u },
                    { 2001u, 3u }, { 2999u, 3u }, { 3000u, 3u } };
     static const uint32 jitter[4] = { 0u, 1u, 2u, 7u };
+    uint32 *const peer =
+        receive ? &receivers[0].PeerNbsUs : &senders[0].PeerNcrUs;
     for (uint32 bus = 0u; bus < 2u; ++bus) {
         if (bus != 0u) {
             use_fd_frames();
         }
-        for (uint32 br = 0u; br < 9u; ++br) {
-            for (uint32 ar = 0u; ar < 9u; ++ar) {
-                receivers[0].NarUs = phase[ar].us;
-                receivers[0].NbrUs = phase[br].us + phase[ar].us;
-                const uint32 ticks = phase[br].ticks + phase[ar].ticks;
+        for (uint32 first = 0u; first < 9u; ++first) {
+            for (uint32 ack = 0u; ack < 9u; ++ack) {
+                if (receive) {
+                    receivers[0].NarUs = phase[ack].us;
+                    receivers[0].NbrUs = phase[first].us + phase[ack].us;
+                } else {
+                    senders[0].NasUs = phase[ack].us;
+                    senders[0].NcsUs = phase[first].us;
+                }
+                const uint32 ticks = phase[first].ticks + phase[ack].ticks;
                 for (uint32 k = 0u; k < 4u; ++k) {
                     ecu.JitterUs = jitter[k];
                     const uint32 budget = (ticks * 1000u) + (2u * jitter[k]);
-                    receivers[0].PeerNbsUs = budget + (budget / 9u);
+                    *peer = budget + (budget / 9u);
                     TEST_ASSERT_FALSE(valid());
-                    ++receivers[0].PeerNbsUs;
+                    ++(*peer);
                     TEST_ASSERT_TRUE(valid());
                 }
             }
         }
     }
+}
+
+static void test_rx_budget_edges(void)
+{
+    check_budget_edges(TRUE);
+}
+
+static void test_tx_budget_edges(void)
+{
+    check_budget_edges(FALSE);
 }
 
 /* TP-44. Each side needs 3.6 billion us. Either comparison product
@@ -1297,6 +1315,7 @@ int main(void)
     RUN_TEST(test_timing);
     RUN_TEST(test_rounded_budgets);
     RUN_TEST(test_rx_budget_edges);
+    RUN_TEST(test_tx_budget_edges);
     RUN_TEST(test_wide_budgets);
     RUN_TEST(test_stmin_budget);
     return UNITY_END();

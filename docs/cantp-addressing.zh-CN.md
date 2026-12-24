@@ -253,6 +253,17 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   五拍预算的两种拆分。两种总线都按本地计时区间和抖动的组合
   检查相邻的两个对端时限。20 和 24 字节的 FD 收发容量互换时，还要拒绝
   与两侧都不匹配的 16 字节 CanIf 输出。
+- **ADR-40** 在 Normal Fixed 和 Mixed 29 下，分别用经典 CAN 帧长和
+  CAN FD 的八种帧长验证 CF2 的四种结果，共 72 次。任务周期为 1 毫秒，
+  在 CTS 后一拍确认并交付 CF1，从此时起计拍。STmin 占用 3001 微秒
+  N_Cs 中的两拍。读取 STmin 前核对 CTS 帧长。第 2 拍请求一个字节，
+  返回 BUSY 时不改写数据或可用字节数。第 3 拍重试，若仍忙则 N_Cs
+  在第 4 拍到期。每次成功提交 CF2 都核对帧长和末字节，并重新
+  起算 1001 微秒的 N_As。第 4 拍确认并核对末字节，或暂扣确认直至
+  第 5 拍 N_As 到期。未收到 CF2 时，接收端独立计时的 6667 微秒
+  N_Cr 在第 7 拍到期。按顺序核对各超时和通信错误。CF2 仍待确认时，
+  第 5、6、7 拍均应拒绝复用同一数据帧句柄的新请求。双方超时后，
+  迟到的成功和失败确认都应释放帧供立即复用，不得重复取数、通知或报错。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77
