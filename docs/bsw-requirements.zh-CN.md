@@ -546,6 +546,13 @@ ECUC 00279）。[回环](../tests/integration/cantp/stack/test_stack.c)
 [升序 ID](bsw-configuration.zh-CN.md)补强 00147 和 ECUC 00301/00268。
 九项保留 P，00229 保留偏差，限制同上。
 
+[ADR-62](cantp-addressing.zh-CN.md#验收契约)逐帧检查至 CF16 的
+[复制入口计时](../tests/integration/cantp/test_frames.c)（00166、00312、
+ECUC 00279）。[两组 OVFLW 端点](cantp.zh-CN.md)补强 00222、00311、
+00318、00362、00364、00370 和 ECUC 00245/00277。
+[两对倒序 ID](bsw-configuration.zh-CN.md)补强 00147 和 ECUC 00301/00268。
+九项保留 P，00229 保留偏差，限制同上。
+
 [TP-41](cantp.zh-CN.md#tp-41-公共配置接口与通道计时)检查公共配置类型（00340）、
 通道和实现类型的私有边界（00285、00296）以及按表配置的通道计时（00286）。
 调用方无需查看配置字段即可传递配置。N_Bs 测试使用微秒，仍未覆盖 ECUC 秒值转换

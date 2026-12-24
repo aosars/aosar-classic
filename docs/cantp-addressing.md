@@ -688,6 +688,10 @@ at the PduR/Com boundary for ADR-20.
   seven full blocks, with and without a trailing byte. Check all
   [16 N_Ar and N_Br tick pairs](cantp.md) on both buses. Repeat
   the previous ID checks in ascending order.
+- **ADR-62** Check every Mixed 29 length from 10 to 160 bytes,
+  including SN 0 on CF16. Exercise [both timer endpoint grids](cantp.md)
+  on both buses and cross 58368 and 65376 in descending order
+  in the [ID bitmap](bsw-configuration.md).
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77
