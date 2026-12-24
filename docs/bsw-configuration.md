@@ -540,6 +540,11 @@ boundary with Tx IDs 31 and 32. These require 32 and 33 slots respectively.
 The Linux fixture uses the same x86-64 ABI for Generic and native builds
 so it can read both table objects after each header correction.
 
+In [ADR-48](cantp-addressing.md#acceptance-contract), decreasing the
+Tx count from 65 to 64 leaves ID 64 out of range. Moving the fifth
+Tx ID and its PduR destination together to 63 restores a valid binding.
+The Rx ID stays unchanged. The same check runs in the other direction.
+
 With tables enabled, CanTp accepts at most 65536 PduR TP callbacks and
 65536 LSduR TP frames per direction. A local data frame ID of 65535
 uses row 65535. To select the same ID for reverse FC, set `FcSlot` to

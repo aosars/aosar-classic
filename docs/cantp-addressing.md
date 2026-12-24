@@ -472,6 +472,23 @@ at the PduR/Com boundary for ADR-20.
   native and Generic table objects separately to the same
   [PduR check](../tests/integration/cantp/stack/check_pdur.c).
   Verify both fifth-row IDs, the PduR Tx destination and IF delivery.
+- **ADR-48** Extend the [Mixed 29 loopback](../tests/integration/cantp/stack/test_stack.c)
+  after each cancellation order. With BS 3 and STmin 1 ms, start a
+  520-byte reception. Expect CTS after the FF, CF3 and CF6. Check
+  the BS lock before and after each CTS confirmation and before each
+  CF. Cancel while at least two CFs remain.
+  Switch source, target and address extension on the same Rx N-SDU.
+  Finish on CF3 or CF4 using 23 or 29 bytes on Classical CAN and
+  247 or 309 bytes on 64-byte CAN FD. Renew after CF3 only when CF4
+  follows. Once the last CF is pending, reject cancellation and BS
+  changes. Check one successful delivery, the tail length, last byte
+  and metadata. Verify that BS can change again after the last CF.
+  In the [cross build](../tests/integration/cantp/cross.cmake), start
+  with Rx/Tx counts 33/65, 65/33, 65535/65536 and 65536/65535.
+  After two rejections keep the reduced count and move only the affected
+  ID down by one. Read both linked objects, including the PduR target.
+  Reintroduce the old ID and require rejection again. Restore the count
+  and verify the original IDs in the same build directory.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

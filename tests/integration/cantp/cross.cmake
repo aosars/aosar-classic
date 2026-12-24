@@ -195,25 +195,11 @@ function(check_linked_ids object)
     execute_process(COMMAND ./check_pdur RESULT_VARIABLE status)
     if(NOT status EQUAL 0)
         message(FATAL_ERROR
-            "CanTp/PduR ID check failed for ${RX}/${TX} in ${object}")
+            "Expected IDs ${rx_id}/${tx_id} in ${object}")
     endif()
 endfunction()
 
-# ADR-28/46/47. Vary both last IDs while keeping five callbacks.
-file(READ "${stack}/stack.h" handles)
-function(check_id_spaces RX TX)
-    set(limits "${settings}")
-    set(ids "${handles}")
-    foreach(side IN ITEMS RX TX)
-        math(EXPR last_${side} "${${side}} - 1")
-        set(key "CANTP_${side}_NSDU_COUNT")
-        string(REPLACE "${key} 65536u" "${key} ${${side}}u" limits "${limits}")
-        set(key "STACK_MIXED_${side}_NSDU")
-        string(REPLACE "${key} 65535u" "${key} ${last_${side}}u" ids "${ids}")
-    endforeach()
-    file(WRITE "${ecu}/include/stack.h" "${ids}")
-    backdate("${ecu}/include/stack.h")
-    build_header("${limits}")
+function(check_id_objects rx_id tx_id)
     backdate_stamps()
     execute_process(COMMAND "${CMAKE_COMMAND}" --build "${native}"
         --target aosar_pdur COMMAND_ERROR_IS_FATAL ANY)
@@ -228,10 +214,48 @@ function(check_id_spaces RX TX)
         "-I${root}/bsw/communication/PduR/include"
         "-I${root}/bsw/communication/Com/include"
         -DAOSAR_CANTP_TABLES
-        "-DEXPECTED_RX=${last_RX}u" "-DEXPECTED_TX=${last_TX}u"
+        "-DEXPECTED_RX=${rx_id}u" "-DEXPECTED_TX=${tx_id}u"
         -c "${stack}/check_pdur.c" -o check_pdur.o COMMAND_ERROR_IS_FATAL ANY)
     check_linked_ids("${config}")
     check_linked_ids("${target_config}")
+endfunction()
+
+# ADR-48. Keep the shortened count. Move only the affected fifth
+# ID to the new last slot. The Tx macro also binds the PduR target.
+function(recover_by_id side)
+    set(key "STACK_MIXED_${side}_NSDU")
+    set(previous "${last_${side}}")
+    math(EXPR last_${side} "${previous} - 1")
+    string(REPLACE "${key} ${previous}u" "${key} ${last_${side}}u"
+        corrected "${ids}")
+    file(WRITE "${ecu}/include/stack.h" "${corrected}")
+    backdate("${ecu}/include/stack.h")
+    execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+    check_id_objects("${last_RX}" "${last_TX}")
+
+    # The previous ID is still out of range until the count is restored.
+    file(WRITE "${ecu}/include/stack.h" "${ids}")
+    backdate("${ecu}/include/stack.h")
+    expect_rejection("old ${side} ID ${previous}"
+        "Check AOSAR_CANTP_CHANNEL_COUNT")
+endfunction()
+
+# ADR-28/46/47/48. Vary both last IDs while keeping five callbacks.
+file(READ "${stack}/stack.h" handles)
+function(check_id_spaces RX TX recovery)
+    set(limits "${settings}")
+    set(ids "${handles}")
+    foreach(side IN ITEMS RX TX)
+        math(EXPR last_${side} "${${side}} - 1")
+        set(key "CANTP_${side}_NSDU_COUNT")
+        string(REPLACE "${key} 65536u" "${key} ${${side}}u" limits "${limits}")
+        set(key "STACK_MIXED_${side}_NSDU")
+        string(REPLACE "${key} 65535u" "${key} ${last_${side}}u" ids "${ids}")
+    endforeach()
+    file(WRITE "${ecu}/include/stack.h" "${ids}")
+    backdate("${ecu}/include/stack.h")
+    build_header("${limits}")
+    check_id_objects("${last_RX}" "${last_TX}")
 
     # Shrink only one space. The previous valid table must be rejected
     # during derivation and accepted again after restoring the header.
@@ -242,19 +266,25 @@ function(check_id_spaces RX TX)
         file(WRITE "${header}" "${short}")
         backdate("${header}")
         reject_twice("${key} (${RX}/${TX})")
+        if(recovery STREQUAL "REMAP")
+            recover_by_id("${side}")
+        endif()
         build_header("${limits}")
-        check_linked_ids("${config}")
-        check_linked_ids("${target_config}")
+        check_id_objects("${last_RX}" "${last_TX}")
     endforeach()
 endfunction()
-check_id_spaces(5 5)
-check_id_spaces(65536 5)
-check_id_spaces(5 65536)
-check_id_spaces(65535 65536)
-check_id_spaces(65536 65535)
-check_id_spaces(32 33)
-check_id_spaces(33 32)
-check_id_spaces(65536 65536)
+check_id_spaces(5 5 RESTORE)
+check_id_spaces(65536 5 RESTORE)
+check_id_spaces(5 65536 RESTORE)
+check_id_spaces(65535 65536 RESTORE)
+check_id_spaces(65536 65535 RESTORE)
+check_id_spaces(32 33 RESTORE)
+check_id_spaces(33 32 RESTORE)
+check_id_spaces(33 65 REMAP)
+check_id_spaces(65 33 REMAP)
+check_id_spaces(65535 65536 REMAP)
+check_id_spaces(65536 65535 REMAP)
+check_id_spaces(65536 65536 RESTORE)
 
 # TP-42. Both periods fit the budgets. Only the task binding disagrees.
 reject_table(".PeriodUs = 1000u" ".PeriodUs = 500u"

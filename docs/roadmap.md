@@ -160,6 +160,8 @@ ADR-46 checks cancellation and BS access with separate Rx and Tx IDs
 on one channel and varies both ID limits in the same cross build.
 ADR-47 exercises six ID pairs across cancellation and restart, then
 checks linked tables after recovery for eight Rx/Tx capacity pairs.
+ADR-48 covers two full blocks, cancellation while awaiting the final
+CF and recovery by changing an ID within a reduced range.
 
 ## Configuration automation
 
