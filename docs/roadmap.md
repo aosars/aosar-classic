@@ -149,6 +149,8 @@ ADR-41 checks every STmin byte, including local rejection of reserved
 codes, the sender's 127 ms fallback and recovery on the next SDU.
 ADR-42 checks how a delayed CTS reduces the remaining gap while
 preserving the full N_Cs budget for a busy sender.
+ADR-43 separates CTS confirmation from delivery, checks lost CTS and
+CF2 on the last retry, and tests each Tx route's peer limit in cross builds.
 
 ## Configuration automation
 

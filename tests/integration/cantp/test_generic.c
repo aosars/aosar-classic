@@ -750,7 +750,7 @@ typedef enum
     WAIT_CONTENDED   /**< Start another FF before confirming the old WAIT. */
 } WaitTiming;
 
-/* ADR-39/40. Both directions failed. Only a lower result may remain. */
+/* ADR-39/40/43. Both directions failed. Only a lower result may remain. */
 static void expect_expired_pair(uint32 prior, uint32 copies, boolean pending)
 {
     TEST_ASSERT_EQUAL(pending, peer.pending);
@@ -816,6 +816,37 @@ static void compete_wait(uint32 total, uint32 offset, Std_ReturnType result)
     finish_short(prior + 1u, total);
 }
 
+/* ADR-34..39/43. Losing a WAIT or CTS fails Rx first. Neither a
+ * pending FC nor its late confirmation may move the sender deadline. */
+static void expect_nar_timeout(uint32 prior, uint32 copies)
+{
+    TEST_ASSERT_TRUE(peer.pending);
+    TEST_ASSERT_EQUAL_UINT32(prior, peer.confirmations);
+    TEST_ASSERT_EQUAL_UINT32(copies, peer.copies);
+    TEST_ASSERT_EQUAL_UINT32(prior + 1u, peer.indications);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.rxResult);
+    TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
+    expect_error(0u, 0x06u, CANTP_E_CANTPNAR_TIMEOUT_OCCURRED);
+    expect_error(1u, 0x06u, CANTP_E_RX_COM);
+}
+
+static void expect_nbs_timeout(uint32 prior, uint32 copies, uint32 ticks_left,
+                               boolean pending)
+{
+    for (uint32 elapsed = 0u; elapsed < ticks_left; ++elapsed) {
+        TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
+        TEST_ASSERT_EQUAL_UINT32(copies, peer.copies);
+        TEST_ASSERT_EQUAL_UINT32(prior, peer.confirmations);
+        TEST_ASSERT_EQUAL_UINT32(prior + 1u, peer.indications);
+        TEST_ASSERT_EQUAL(pending, peer.pending);
+        CanTp_MainFunction();
+    }
+    expect_expired_pair(prior, copies, pending);
+    TEST_ASSERT_EQUAL(E_NOT_OK, peer.txResult);
+    expect_error(2u, 0x06u, CANTP_E_CANTPNBS_TIMEOUT_OCCURRED);
+    expect_error(3u, 0x06u, CANTP_E_TX_COM);
+}
+
 /* ADR-34..39. Deliver one or two WAITs a tick after each confirmation.
  * Lose the next WAIT. Confirm it at Rx expiry, at Tx expiry or after
  * another 14 ticks. Neither result may revive a completed transfer.
@@ -841,27 +872,13 @@ static void expire_wait(uint32 total, uint32 offset, uint32 nbs_ticks,
     /* Include any copy made on the tick that expires N_Ar. */
     const uint32 copies = peer.copies;
     CanTp_MainFunction();
-    TEST_ASSERT_EQUAL_UINT32(prior + 1u, peer.indications);
-    TEST_ASSERT_EQUAL(E_NOT_OK, peer.rxResult);
-    TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
-    expect_error(0u, 0x06u, CANTP_E_CANTPNAR_TIMEOUT_OCCURRED);
-    expect_error(1u, 0x06u, CANTP_E_RX_COM);
+    expect_nar_timeout(prior, copies);
     if (!after_tx) {
         take_result(&frame, 0x31u, late_result);
     }
     /* Since the last WAIT, one N_Br tick and three N_Ar ticks elapsed.
      * Neither the diagnostic nor the callback may precede expiry. */
-    for (uint32 elapsed = 4u; elapsed < nbs_ticks; ++elapsed) {
-        TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
-        TEST_ASSERT_EQUAL_UINT32(prior, peer.confirmations);
-        TEST_ASSERT_EQUAL_UINT32(prior + 1u, peer.indications);
-        TEST_ASSERT_EQUAL(after_tx, peer.pending);
-        CanTp_MainFunction();
-    }
-    expect_expired_pair(prior, copies, after_tx);
-    TEST_ASSERT_EQUAL(E_NOT_OK, peer.txResult);
-    expect_error(2u, 0x06u, CANTP_E_CANTPNBS_TIMEOUT_OCCURRED);
-    expect_error(3u, 0x06u, CANTP_E_TX_COM);
+    expect_nbs_timeout(prior, copies, nbs_ticks - 4u, after_tx);
     if (after_tx && (timing != WAIT_AFTER_BOTH)) {
         for (uint32 i = 0u; i < 14u; ++i) {
             CanTp_MainFunction();
@@ -1006,7 +1023,7 @@ static void boundaries(boolean mixed, uint32 nbs_us, uint32 nbs_ticks)
 
 typedef enum
 {
-    CF_BUSY,        /**< Both copy attempts return BUSY. */
+    CF_BUSY,        /**< All attempts before N_Cs expiry return BUSY. */
     CF_CONFIRMED,   /**< Confirm the retried CF one tick before N_As. */
     CF_LATE_OK,     /**< Return success after both peers time out. */
     CF_LATE_FAILURE /**< Return failure after both peers time out. */
@@ -1040,6 +1057,8 @@ static void expect_cf_timeout(uint32 prior, uint32 copies, CfResult result,
         if (submitted) {
             expect_cf_held();
         }
+        TEST_ASSERT_EQUAL_UINT32(prior + 1u, peer.confirmations);
+        TEST_ASSERT_EQUAL_UINT32(copies, peer.copies);
         TEST_ASSERT_EQUAL_UINT32(prior, peer.indications);
         TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
         TEST_ASSERT_EQUAL(submitted, peer.pending);
@@ -1059,10 +1078,11 @@ static void expect_cf_timeout(uint32 prior, uint32 copies, CfResult result,
     host_det_clear();
 }
 
-/* Check the complete unpadded CTS before using its advertised gap. */
-static void take_cts(Frame *frame, uint32 offset, uint8 bs, uint8 stmin)
+/* Check the complete unpadded CTS even on late lower failure. */
+static void take_cts(Frame *frame, uint32 offset, uint8 bs, uint8 stmin,
+                     Std_ReturnType result)
 {
-    take(frame, 0x30u);
+    take_result(frame, 0x30u, result);
     TEST_ASSERT_EQUAL_UINT32(offset + 3u, frame->length);
     TEST_ASSERT_EQUAL_UINT8(bs, frame->data[offset + 1u]);
     TEST_ASSERT_EQUAL_UINT8(stmin, frame->data[offset + 2u]);
@@ -1079,7 +1099,7 @@ static void retry_cf(uint32 offset, CfResult result)
     const uint32 total = (2u * ((uint32)frames[0].Length - offset)) - 2u;
     Frame frame;
     start_short(total, offset, 0x38u);
-    take_cts(&frame, offset, 2u, 2u);
+    take_cts(&frame, offset, 2u, 2u, E_OK);
     echo(&frame);
     /* Separate CTS from CF1 by one tick to detect a stale N_Cr. */
     CanTp_MainFunction();
@@ -1170,18 +1190,18 @@ static void test_mixed_cf_deadlines(void)
     cf_deadlines(CANTP_MIXED29BIT);
 }
 
-/* ADR-41/42. BS=1 puts a second CTS between CF1 and the final byte.
+/* ADR-41..43. BS=1 puts a second CTS between CF1 and the final byte.
  * A reserved code injected into the first CTS binds the sender for
  * this SDU even though the second CTS carries the valid local value.
  * @see SWS_CanTp_00033, SWS_CanTp_00067, SWS_CanTp_00304,
  *      SWS_CanTp_00164, ECUC_CanTp_00252 */
-static void second_cts(Frame *cts, uint32 offset, uint8 local_stmin,
-                       uint8 first_stmin, uint32 delay_ticks)
+static void queue_second_cts(uint32 offset, uint8 local_stmin,
+                             uint8 first_stmin)
 {
     const uint32 total = (2u * ((uint32)frames[0].Length - offset)) - 2u;
     Frame frame;
     start_short(total, offset, (first_stmin == local_stmin) ? 0x38u : 0x42u);
-    take_cts(&frame, offset, 1u, local_stmin);
+    take_cts(&frame, offset, 1u, local_stmin, E_OK);
     frame.data[offset + 2u] = first_stmin;
     echo(&frame);
     /* CF1 must be ready now. Delay its confirmation by one tick so
@@ -1196,14 +1216,25 @@ static void second_cts(Frame *cts, uint32 offset, uint8 local_stmin,
     TEST_ASSERT_EQUAL(E_OK, CanTp_ReadParameter(0u, TP_STMIN, &value));
     TEST_ASSERT_EQUAL_UINT16(local_stmin, value);
     echo(&frame);
+    TEST_ASSERT_TRUE(peer.pending);
+    TEST_ASSERT_EQUAL_UINT32(total - 1u, peer.sent);
+    TEST_ASSERT_EQUAL_UINT32(total - 1u, peer.received);
+    TEST_ASSERT_EQUAL_UINT32(copies + 1u, peer.copies);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+}
+
+/* Only the CF1 receive copy is due before the next grant. */
+static void second_cts(Frame *cts, uint32 offset, uint8 local_stmin,
+                       uint8 first_stmin, uint32 delay_ticks)
+{
+    queue_second_cts(offset, local_stmin, first_stmin);
+    const uint32 copies = peer.copies;
     for (uint32 i = 0u; i < delay_ticks; ++i) {
         TEST_ASSERT_TRUE(peer.pending);
         CanTp_MainFunction();
     }
-    take_cts(cts, offset, 1u, local_stmin);
-    /* Only the CF1 receive copy is due before the next grant. */
-    TEST_ASSERT_EQUAL_UINT32(total - 1u, peer.sent);
-    TEST_ASSERT_EQUAL_UINT32(copies + 1u, peer.copies);
+    take_cts(cts, offset, 1u, local_stmin, E_OK);
+    TEST_ASSERT_EQUAL_UINT32(copies, peer.copies);
     TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
 }
 
@@ -1293,20 +1324,95 @@ static void test_mixed_stmin(void)
     stmin_codes(CANTP_MIXED29BIT);
 }
 
-/* ADR-42. One tick of STmin has elapsed before CTS. N_Cs starts at
- * the grant, so BUSY may consume ticks 1269 through 1299 inclusive.
- * @see SWS_CanTp_00167, SWS_CanTp_00184, SWS_CanTp_00312,
- *      ECUC_CanTp_00265, ECUC_CanTp_00279 */
-static void delayed_busy(uint32 offset)
+/* ADR-43. Withhold the second CTS. Its late lower result must not
+ * restart N_Bs or deliver the grant to the sender.
+ * @see SWS_CanTp_00311, SWS_CanTp_00315, SWS_CanTp_00316,
+ *      SWS_CanTp_00362, SWS_CanTp_00363,
+ *      ECUC_CanTp_00277, ECUC_CanTp_00264 */
+static void expire_second_cts(uint32 offset, Std_ReturnType result)
 {
     const uint32 prior = peer.indications;
+    queue_second_cts(offset, 0xF3u, 0x80u);
+    const uint32 copies = peer.copies;
+    for (uint32 tick = 0u; tick < 20u; ++tick) {
+        TEST_ASSERT_TRUE(peer.pending);
+        TEST_ASSERT_EQUAL_UINT32(copies, peer.copies);
+        TEST_ASSERT_EQUAL_UINT32(prior, peer.indications);
+        TEST_ASSERT_EQUAL_UINT32(prior, peer.confirmations);
+        TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+        CanTp_MainFunction();
+    }
+    expect_nar_timeout(prior, copies);
+    Frame frame;
+    take_cts(&frame, offset, 1u, 0xF3u, result);
+    /* N_Bs started at CF1 confirmation, 20 of its 100 ticks have elapsed. */
+    expect_nbs_timeout(prior, copies, 80u, FALSE);
+    TEST_ASSERT_FALSE(host_det_overflowed());
+    host_det_clear();
+}
+
+/* ADR-43. CF2 submitted on tick 1299 gets a fresh 20-tick N_As.
+ * N_Cr started two ticks before CTS delivery and expires on tick 1498.
+ * @see SWS_CanTp_00075, SWS_CanTp_00089, SWS_CanTp_00090,
+ *      SWS_CanTp_00310, SWS_CanTp_00361, ECUC_CanTp_00263 */
+static void last_retry(uint32 offset, uint32 copies, CfResult result)
+{
+    const uint32 prior = peer.indications;
+    TEST_ASSERT_TRUE(peer.pending);
+    TEST_ASSERT_EQUAL_UINT32(peer.length, peer.sent);
+    TEST_ASSERT_EQUAL_UINT32(offset + 2u, peer.frame.length);
+    TEST_ASSERT_EQUAL_UINT8(peer.length - 1u, peer.frame.data[offset + 1u]);
+    for (uint32 elapsed = 0u; elapsed < 20u; ++elapsed) {
+        if (elapsed != 0u) {
+            CanTp_MainFunction();
+        }
+        TEST_ASSERT_TRUE(peer.pending);
+        TEST_ASSERT_EQUAL_UINT32(copies, peer.copies);
+        TEST_ASSERT_EQUAL_UINT32(peer.length - 1u, peer.received);
+        TEST_ASSERT_EQUAL_UINT32(prior, peer.confirmations);
+        TEST_ASSERT_EQUAL_UINT32(prior, peer.indications);
+        TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+    }
+    if (result == CF_CONFIRMED) {
+        Frame frame;
+        take(&frame, 0x22u);
+        TEST_ASSERT_EQUAL_UINT32(prior + 1u, peer.confirmations);
+        TEST_ASSERT_EQUAL(E_OK, peer.txResult);
+        TEST_ASSERT_EQUAL_UINT32(prior, peer.indications);
+        TEST_ASSERT_EQUAL_UINT32(copies, peer.copies);
+        echo(&frame);
+        completed(prior + 1u, peer.length);
+        TEST_ASSERT_EQUAL_UINT32(copies + 1u, peer.copies);
+    } else {
+        /* 1498 - (1299 + 20) ticks remain after N_As. */
+        CanTp_MainFunction();
+        expect_cf_timeout(prior, copies, result, 179u);
+    }
+}
+
+/* ADR-42/43. Confirm CTS one tick after CF1. A further two ticks
+ * before delivery reduce STmin and N_Cr but leave N_Cs intact.
+ * @see SWS_CanTp_00167, SWS_CanTp_00184, SWS_CanTp_00312,
+ *      ECUC_CanTp_00265, ECUC_CanTp_00279 */
+static void delayed_busy(uint32 offset, uint32 delivery_ticks, CfResult result)
+{
+    const uint32 prior = peer.indications;
+    const uint32 ready_tick = (result == CF_BUSY) ? 1300u : 1299u;
     Frame frame;
     second_cts(&frame, offset, 0xF3u, 0x80u, 1u);
     uint32 copies = peer.copies;
     peer.busy = TRUE;
+    for (uint32 i = 0u; i < delivery_ticks; ++i) {
+        CanTp_MainFunction();
+        TEST_ASSERT_EQUAL_UINT32(copies, peer.copies);
+        TEST_ASSERT_EQUAL_UINT32(prior, peer.confirmations);
+        TEST_ASSERT_EQUAL_UINT32(prior, peer.indications);
+        TEST_ASSERT_FALSE(peer.pending);
+        TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+    }
     echo(&frame);
-    for (uint32 tick = 0u; tick < 1300u; ++tick) {
-        if (tick >= 1269u) {
+    for (uint32 tick = 0u; tick < ready_tick; ++tick) {
+        if (tick >= (1269u - delivery_ticks)) {
             ++copies;
         }
         /* Both directions count copies. Exclude Rx polls and payload
@@ -1319,11 +1425,15 @@ static void delayed_busy(uint32 offset)
         TEST_ASSERT_EQUAL_UINT32(prior, peer.confirmations);
         TEST_ASSERT_EQUAL_UINT32(prior, peer.indications);
         TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
-        /* Data becomes available on the expiry tick. No retry is due. */
-        peer.busy = tick < 1299u;
+        peer.busy = (tick + 1u) < ready_tick;
         CanTp_MainFunction();
     }
-    expect_cf_timeout(prior, copies, CF_BUSY, 200u);
+    if (result == CF_BUSY) {
+        expect_cf_timeout(prior, copies, result, 200u - delivery_ticks);
+    } else {
+        TEST_ASSERT_EQUAL_UINT32(prior, peer.indications);
+        last_retry(offset, copies + 1u, result);
+    }
 }
 
 /* With N_Cs at 130 ms the 127 ms fallback ends before the deadline.
@@ -1336,10 +1446,19 @@ static void delayed_cts(CanTp_FormatType format)
         start_stmin(format, i, 130000u);
         TEST_ASSERT_EQUAL(E_OK, CanTp_ChangeParameter(0u, TP_STMIN, 0xF3u));
         stmin_transfer(offset, 0xF3u, 0x7Fu, 1u, 2u);
+        stmin_transfer(offset, 0xF3u, 0x7Fu, 2u, 1u);
         stmin_transfer(offset, 0xF3u, 0x7Fu, 3u, 0u);
         stmin_transfer(offset, 0xF3u, 0x7Fu, 4u, 0u);
         stmin_transfer(offset, 0xF3u, 0x80u, 1u, 1269u);
-        delayed_busy(offset);
+        stmin_transfer(offset, 0xF3u, 0x80u, 19u, 1251u);
+        expire_second_cts(offset, E_OK);
+        expire_second_cts(offset, E_NOT_OK);
+        delayed_busy(offset, 0u, CF_BUSY);
+        stmin_transfer(offset, 0xF3u, 0xF3u, 0u, 3u);
+        delayed_busy(offset, 2u, CF_BUSY);
+        delayed_busy(offset, 2u, CF_CONFIRMED);
+        delayed_busy(offset, 2u, CF_LATE_OK);
+        delayed_busy(offset, 2u, CF_LATE_FAILURE);
         stmin_transfer(offset, 0xF3u, 0xF3u, 0u, 3u);
     }
 }
