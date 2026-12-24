@@ -496,6 +496,16 @@ Those seven, 00311 and ECUC 00277 and 00264 remain partial. The
 no-buffer OVFLW exception still applies. Full ISO coverage, ECUC
 conversion and target timing remain open.
 
+[ADR-44](cantp-addressing.md#acceptance-contract) checks the last
+valid CTS and ignores one delivered after N_Bs expiry while Rx is
+still active (00057, 00067, 00312, 00313, 00315, 00316, 00363, 00366).
+It repeats the CF retry, expiry, late result and recovery checks with
+one tick left on N_Bs at delivery (00075, 00089, 00090, 00164, 00167,
+00184, 00280, 00300, 00310, 00361, 00365). A separate unconfirmed CTS
+checks N_Ar failure and a late result after both failures (00311, 00362).
+These cases and the per-route cross builds extend the ten partial
+entries from ADR-43 without changing their status.
+
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation
 types (00285, 00296) and table-driven channel timing (00286). The public
