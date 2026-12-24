@@ -463,6 +463,16 @@ and 1296 Tx boundary checks extend configuration evidence (00147).
 All five partial requirements remain open for ECUC conversion and
 configuration tool checks. Host ticks do not measure target timing.
 
+[ADR-41](cantp-addressing.md#acceptance-contract) checks STmin changes,
+active reception locks, readback and reuse across addresses (00091,
+00303, 00304, 00323, 00338). Two CTS frames retain the configured
+parameters (00067). The 100 µs task checks CF timing and completion
+(00164, 00300, 00090). The 0x7F and 0x80 comparison, the last N_Cs
+tick and the local N_Cr limit, including products wider than 32 bits,
+add evidence for 00033, 00147 and ECUC 00240, 00252, 00265, 00279.
+These six remain partial pending broader ISO coverage, ECUC time
+conversion and configuration tool validation.
+
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation
 types (00285, 00296) and table-driven channel timing (00286). The public

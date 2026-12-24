@@ -362,6 +362,22 @@ at the PduR/Com boundary for ADR-20.
   still pending, reject a new request on the same handle on ticks
   five, six and seven. Either late confirmation result must release the
   frame for immediate reuse without another copy, callback or error.
+- **ADR-41** Run all 256 STmin bytes with Normal Fixed and Mixed 29
+  addressing on Classical CAN and all eight CAN FD widths. Use a 100 µs
+  period and BS one. Check both outgoing CTS frames against the local
+  setting. Reject changes during reception and read back the original
+  value. CF1 can start immediately. Delay its confirmation by one tick
+  and count the gap from that confirmation. Check that neither copying
+  nor submission of CF2 starts early, including the zero-gap case where
+  the second CTS releases CF2 immediately. Before that grant only the
+  CF1 receive copy is due. Compare 0x7F and 0x80 in the first CTS at
+  the same address. Both select 127 ms initially. A second CTS with
+  0xF3 shortens the gap to 300 µs only after the valid 0x7F.
+  For each reserved byte, retain 0xF3 locally and inject the reserved
+  byte only in the first CTS delivered to the sender. The second CTS
+  cannot shorten the 127 ms fallback. CF2 must start on the last N_Cs
+  tick (1270). Without changing parameters, use another address on the
+  same row for the next SDU and check that CF2 resumes after 300 µs.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77
