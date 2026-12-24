@@ -1859,15 +1859,54 @@ static void cancel_pending_cts(Can_IdType id, uint8 extension, uint8 bs)
     check_mixed_bs(next);
 }
 
+/* ADR-50. The third CTS waits one tick in both cases. Confirmation
+ * starts a fresh seven-tick N_Cr. Without it N_Ar expires at tick two.
+ * @see SWS_CanTp_00311, SWS_CanTp_00312, SWS_CanTp_00313,
+ * SWS_CanTp_00362, SWS_CanTp_00366, ECUC_CanTp_00277, ECUC_CanTp_00279 */
+static void expire_mixed_block(Can_IdType id, uint8 extension, uint8 bs,
+                               boolean awaitingCts)
+{
+    const uint32 before = app.indications;
+    const uint8 error = awaitingCts ? CANTP_E_CANTPNAR_TIMEOUT_OCCURRED
+                                    : CANTP_E_CANTPNCR_TIMEOUT_OCCURRED;
+    tick_tp(1u);
+    TEST_ASSERT_EQUAL_UINT32(before, app.indications);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+    if (!awaitingCts) {
+        check_mixed_cts(id, extension, bs);
+        tick_tp(6u);
+        idle();
+        TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_CancelReceive(STACK_CANCEL_RX_NSDU));
+    }
+    check_locked_bs(bs, 5u);
+    TEST_ASSERT_EQUAL_UINT32(before, app.indications);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+    tick_tp(1u);
+    TEST_ASSERT_EQUAL_UINT32(before + 1u, app.indications);
+    TEST_ASSERT_EQUAL_UINT16(MIXED, app.rx_id);
+    TEST_ASSERT_EQUAL(E_NOT_OK, app.rx_result);
+    report(0u, 0x06u, error);
+    report(1u, 0x06u, CANTP_E_RX_COM);
+    TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
+    if (awaitingCts) {
+        take_mixed_cts(id, extension, bs);
+    }
+    tick_tp(10u);
+    TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
+    host_det_clear();
+}
+
 typedef enum
 {
     CANCEL_AFTER_CTS,
     CANCEL_BEFORE_CTS_CONFIRMATION,
+    EXPIRE_CTS,
+    EXPIRE_FINAL_CF,
     FINISH_FULL_CF,
     FINISH_ONE_BYTE_CF
 } MixedEnd;
 
-/* ADR-48/49. Only completed transfers use the second generic address.
+/* ADR-48/49/50. Only completed transfers use the second generic address.
  * @see SWS_CanTp_00262, SWS_CanTp_00263, SWS_CanTp_00269,
  * SWS_CanTp_00278, SWS_CanTp_00338, ECUC_CanTp_00276 */
 static void check_mixed_blocks(uint32 length, uint32 frames, uint8 bs,
@@ -1910,6 +1949,8 @@ static void check_mixed_blocks(uint32 length, uint32 frames, uint8 bs,
     }
     if (end == CANCEL_BEFORE_CTS_CONFIRMATION) {
         cancel_pending_cts(reply, extension, bs);
+    } else if ((end == EXPIRE_CTS) || (end == EXPIRE_FINAL_CF)) {
+        expire_mixed_block(reply, extension, bs, end == EXPIRE_CTS);
     } else if (end == CANCEL_AFTER_CTS) {
         check_mixed_cts(reply, extension, bs);
         TEST_ASSERT_EQUAL_UINT32(before, app.indications);
@@ -1943,6 +1984,18 @@ static void check_mixed_blocks(uint32 length, uint32 frames, uint8 bs,
         TEST_ASSERT_EQUAL_UINT32(delivered, app.deliveries);
     }
     idle();
+}
+
+/* ADR-50. Cancel with only CF7 outstanding. The next reception uses
+ * the updated BS. Even on FD, 256 - 61 - 2 * 62 leaves two CFs.
+ * @see SWS_CanTp_00261, SWS_CanTp_00262, SWS_CanTp_00263 */
+static void cancel_before_cf7(uint32 length, uint8 bs)
+{
+    check_mixed_blocks(length, 6u, bs, CANCEL_BEFORE_CTS_CONFIRMATION);
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+    check_mixed_blocks(256u, 2u, 2u, CANCEL_AFTER_CTS);
+    change_mixed_bs(bs);
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
 }
 
 /* ADR-46/47. Keep callback 4 and channel 0 in both directions.
@@ -2062,7 +2115,17 @@ static void cancel_by_direction(boolean rx_first)
     check_mixed_blocks(four, 4u, bs, FINISH_FULL_CF);
     check_mixed_blocks(classic ? 23u : 247u, 3u, bs, FINISH_FULL_CF);
     check_mixed_blocks(classic ? 41u : 433u, 6u, bs, FINISH_FULL_CF);
-    check_mixed_blocks(classic ? 47u : 495u, 7u, bs, FINISH_FULL_CF);
+    /* ADR-50. Cross the second block boundary with a full or one-byte
+     * CF7. A short CF6 that completes the message needs no third CTS. */
+    const uint32 full = classic ? 47u : 495u;
+    const uint32 one = classic ? 42u : 434u;
+    check_mixed_blocks(classic ? 36u : 372u, 6u, bs, FINISH_ONE_BYTE_CF);
+    cancel_before_cf7(full, bs);
+    check_mixed_blocks(full, 7u, bs, FINISH_FULL_CF);
+    cancel_before_cf7(one, bs);
+    check_mixed_blocks(one, 6u, bs, EXPIRE_CTS);
+    check_mixed_blocks(one, 6u, bs, EXPIRE_FINAL_CF);
+    check_mixed_blocks(one, 7u, bs, FINISH_ONE_BYTE_CF);
     check_mixed_blocks(classic ? 18u : 186u, 3u, bs, FINISH_ONE_BYTE_CF);
     check_mixed_blocks(classic ? 24u : 248u, 4u, bs, FINISH_ONE_BYTE_CF);
     TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());

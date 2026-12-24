@@ -164,6 +164,8 @@ ADR-48 covers two full blocks, cancellation while awaiting the final
 CF and recovery by changing an ID within a reduced range.
 ADR-49 checks the last CTS confirmation, full and one-byte final CFs
 and rejection of occupied IDs after downsizing.
+ADR-50 distinguishes third-CTS and final-CF timeouts and checks ID
+repairs across the first and last bitmap group boundaries.
 
 ## Configuration automation
 

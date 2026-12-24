@@ -550,6 +550,13 @@ after a capacity change. With five slots and IDs 0 through 3 already
 assigned, only ID 4 can replace ID 5. The check runs for Rx and Tx
 independently and reads the native and Generic tables after recovery.
 
+[ADR-50](cantp-addressing.md#acceptance-contract) checks the same
+collision rule for sparse IDs. Reducing the capacity from 1025 to
+1024 moves the last valid ID from 1024 to 1023. Reducing it from
+64513 to 64512 moves ID 64512 to 64511. These repairs cross the
+first and last boundaries between 1024-ID groups. IDs 0 through 3
+stay occupied on both sides of each boundary.
+
 With tables enabled, CanTp accepts at most 65536 PduR TP callbacks and
 65536 LSduR TP frames per direction. A local data frame ID of 65535
 uses row 65535. To select the same ID for reverse FC, set `FcSlot` to

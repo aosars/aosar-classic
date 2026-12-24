@@ -204,6 +204,9 @@ the timer error and RX_COM without notifying PduR, even when a new FF
 at the same address already owns the buffer.
 Main reports each timeout once without failing the replacement
 (00311, 00313, 00362, 00366).
+In the ADR-50 fixture, confirmation one tick after the third CTS
+starts a full seven-tick N_Cr. The tick spent waiting for confirmation
+counts only toward the two-tick N_Ar.
 
 On routes with reverse FC, start [N_Br][br] before calling the upper
 layer at FF or a block boundary (00166).

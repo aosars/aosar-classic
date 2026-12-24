@@ -554,6 +554,17 @@ Five more capacity pairs exercise 00147 and ECUC 00301, 00268.
 The host checks bounds and uniqueness. Configuration tool checks,
 automatic ID assignment and symbolic name generation remain open.
 
+[ADR-50](cantp-addressing.md#acceptance-contract) checks one-byte
+endings on CF6 and CF7, reverse grants and BS reuse after cancellation
+(00067, 00224, 00261–00263, 00269, 00278, 00302–00304, 00323, 00332,
+ECUC 00276). The third CTS separates N_Ar from N_Cr (00311–00313,
+00362, 00366). The runtime error classification for RX_COM retains
+the 00229 deviation. The OVFLW case without an upper buffer keeps
+00311 partial. ECUC 00277 and 00279 still need seconds conversion.
+Occupied IDs and repairs across bitmap groups extend 00147 and ECUC
+00301 and 00268. The configuration tool and generated symbols remain
+open for these three items.
+
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation
 types (00285, 00296) and table-driven channel timing (00286). The public
