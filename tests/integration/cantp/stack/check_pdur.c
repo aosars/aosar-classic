@@ -3,7 +3,7 @@
 
 /**
  * @file check_pdur.c
- * @brief Check both CanTp IDs and PduR after an incremental build.
+ * @brief Check all CanTp IDs and PduR targets after an incremental build.
  * @see ECUC_CanTp_00301, ECUC_CanTp_00268, SWS_CanTp_00147,
  * SWS_PduR_00326, SWS_PduR_00330
  */
@@ -53,6 +53,7 @@ void Com_TpRxIndication(PduIdType id, Std_ReturnType result)
 
 int main(void)
 {
+    const PduIdType fixed[4] = { EXPECTED_FIXED };
     uint8 data = 0u;
     const PduInfoType pdu = { &data, NULL_PTR, 1u };
 
@@ -63,6 +64,14 @@ int main(void)
         (CanTp_Config.Tx.Items[4].Link.Id != EXPECTED_TX) ||
         (PduR_TpTxRoutes[4].CanTpId != EXPECTED_TX)) {
         return 1;
+    }
+    /* ADR-51. Check the unchanged bindings as well as the repaired row. */
+    for (uint32 i = 0u; i < 4u; ++i) {
+        if ((CanTp_Config.Rx.Items[i].Link.Id != fixed[i]) ||
+            (CanTp_Config.Tx.Items[i].Link.Id != fixed[i]) ||
+            (PduR_TpTxRoutes[i].CanTpId != fixed[i])) {
+            return 1;
+        }
     }
     /* A rejected TP destination leaves even the valid IF route offline. */
     PduR_Init(NULL_PTR);

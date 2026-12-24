@@ -565,6 +565,16 @@ Occupied IDs and repairs across bitmap groups extend 00147 and ECUC
 00301 and 00268. The configuration tool and generated symbols remain
 open for these three items.
 
+[ADR-51](cantp-addressing.md#acceptance-contract) checks cancellation
+and final CF delivery one tick before the relevant deadline (00261–00263,
+00269, 00312). It checks the BS lock and reuse on a second address
+(00302–00304, 00323, 00338), including reverse grants and the block
+boundary (00067, 00224, 00278, 00332, ECUC 00276). Both CF7 lengths
+exercise timeout recovery (00311–00313, 00362, 00366, ECUC 00277,
+00279) with the same 00229 deviation. Sparse occupied IDs and full
+table readback extend 00147 and ECUC 00301 and 00268. The six partial
+items retain the limits described in ADR-50.
+
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation
 types (00285, 00296) and table-driven channel timing (00286). The public

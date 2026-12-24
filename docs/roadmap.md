@@ -166,6 +166,8 @@ ADR-49 checks the last CTS confirmation, full and one-byte final CFs
 and rejection of occupied IDs after downsizing.
 ADR-50 distinguishes third-CTS and final-CF timeouts and checks ID
 repairs across the first and last bitmap group boundaries.
+ADR-51 checks the last tick before expiry, BS reuse after timeout
+and sparse ID collisions across multiple groups.
 
 ## Configuration automation
 

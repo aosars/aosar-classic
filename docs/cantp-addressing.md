@@ -530,6 +530,27 @@ at the PduR/Com boundary for ADR-20.
   For these five pairs, try all four occupied IDs in each reduced
   range before repair. Read back both tables after repair and again
   after restoring the original ID and capacity.
+- **ADR-51** Repeat the [Mixed 29 cases](../tests/integration/cantp/stack/test_stack.c)
+  from ADR-50 on Classical CAN and 64-byte CAN FD. Keep immediate
+  delivery and also deliver a full or one-byte CF6 or CF7 six ticks
+  into N_Cr. Use distinct tail markers for the two runs. Reject
+  cancellation while waiting for the last CF. With BS 3,
+  wait one tick after the third CTS before either cancelling or
+  confirming it. Only confirmation starts the final seven-tick N_Cr.
+  Withhold confirmation or CF7 for the full timeout. For both CF7
+  lengths, check one failure and the two diagnostics from ADR-50.
+  With parameter changes enabled, set BS 2 immediately after failure.
+  For N_Ar, wait ten ticks before confirming the old BS 3 grant.
+  Check for unchanged BS and no duplicate indications or reports
+  over ten more ticks. On the second address, verify BS 2 in the
+  grants after the FF and CF2 and finish with one data byte on CF3.
+  The [cross build](../tests/integration/cantp/cross.cmake) assigns
+  0, 1023, 1024 and 64511 to the first four rows in both directions.
+  With Rx/Tx capacities of 64514/65536 and 65536/64514, shrink one
+  side at a time. Reject each occupied ID before repairing row five.
+  [Read all five rows](../tests/integration/cantp/stack/check_pdur.c)
+  in both objects, including PduR destinations. Restore the original
+  dense bindings and check them in the same build directory.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

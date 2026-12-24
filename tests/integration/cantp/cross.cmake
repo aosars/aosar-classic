@@ -199,7 +199,9 @@ function(check_linked_ids object)
     endif()
 endfunction()
 
+set(fixed_ids 0 1 2 3)
 function(check_id_objects rx_id tx_id)
+    string(JOIN "u," expected ${fixed_ids})
     backdate_stamps()
     execute_process(COMMAND "${CMAKE_COMMAND}" --build "${native}"
         --target aosar_pdur COMMAND_ERROR_IS_FATAL ANY)
@@ -214,6 +216,7 @@ function(check_id_objects rx_id tx_id)
         "-I${root}/bsw/communication/PduR/include"
         "-I${root}/bsw/communication/Com/include"
         -DAOSAR_CANTP_TABLES
+        "-DEXPECTED_FIXED=${expected}u"
         "-DEXPECTED_RX=${rx_id}u" "-DEXPECTED_TX=${tx_id}u"
         -c "${stack}/check_pdur.c" -o check_pdur.o COMMAND_ERROR_IS_FATAL ANY)
     check_linked_ids("${config}")
@@ -306,6 +309,28 @@ check_id_spaces(1024 1025 REMAP 0 1 2 3)
 check_id_spaces(1025 1024 REMAP 0 1 2 3)
 check_id_spaces(64513 65536 REMAP 0 1 2 3)
 check_id_spaces(65536 64513 REMAP 0 1 2 3)
+
+# ADR-51. Spread the first four bindings across groups 0, 1 and 62.
+# Keep callback IDs dense. Only the N-SDU and PduR destination move.
+function(check_sparse_bindings)
+    set(fixed_ids 0 1023 1024 64511)
+    set(sparse "${valid}")
+    foreach(row RANGE 1 3)
+        list(GET fixed_ids ${row} id)
+        string(REPLACE ".Id = ${row}u," ".Id = ${id}u,"
+            sparse "${sparse}")
+        string(REPLACE "{ ${row}u, TRUE," "{ ${id}u, TRUE,"
+            sparse "${sparse}")
+    endforeach()
+    file(WRITE "${table}" "${sparse}")
+    backdate("${table}")
+    check_id_spaces(64514 65536 REMAP ${fixed_ids})
+    check_id_spaces(65536 64514 REMAP ${fixed_ids})
+    file(WRITE "${table}" "${valid}")
+    backdate("${table}")
+endfunction()
+check_sparse_bindings()
+# Read the dense bindings back in the same build directory.
 check_id_spaces(65536 65536 RESTORE)
 
 # TP-42. Both periods fit the budgets. Only the task binding disagrees.

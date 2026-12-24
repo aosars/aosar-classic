@@ -390,6 +390,22 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   [交叉构建](../tests/integration/cantp/cross.cmake)增加 6/6、1024/1025、
   1025/1024、64513/65536 和 65536/64513。这五组每次单侧缩容后先
   逐一尝试四个已占用的 ID。修正后以及恢复原 ID 和容量后均读回两种配置表。
+- **ADR-51** 在经典 CAN 和 64 字节 CAN FD 上复用 ADR-50 的
+  [Mixed 29 回环](../tests/integration/cantp/stack/test_stack.c)。
+  保留即时交付，再让满载或仅带一字节数据的 CF6、CF7 于 N_Cr 启动
+  六拍后到达。两次交付使用不同的末字节标记。等待末帧时取消必须失败。
+  BS 为 3 时，第三个 CTS 发出
+  一拍后分别尝试取消或确认。只有确认后才启动最后七拍的 N_Cr。
+  分别让确认或 CF7 缺失至超时。针对两种 CF7 长度，检查 ADR-50 的
+  单次失败通知和两条诊断。启用参数修改时，失败后立即将 BS 改为 2。
+  N_Ar 超时后再过十拍，确认原 BS 为 3 的 CTS。再观察十拍，确认 BS
+  保持不变，通知和诊断均未重复。换第二组地址，检查 FF 和 CF2 后的
+  CTS 均通告 BS 2，再用仅带一个数据字节的 CF3 结束。
+  [交叉构建](../tests/integration/cantp/cross.cmake)将收发前四行 ID
+  都设为 0、1023、1024、64511。收发容量分别取 64514/65536 和
+  65536/64514，每次只缩小一侧。修正第五行前逐一拒绝已占用的 ID。
+  从两种对象[读回全部五行](../tests/integration/cantp/stack/check_pdur.c)，
+  包括 PduR 发送目标。恢复前四行的连续编号后在原构建目录再次核对。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77
