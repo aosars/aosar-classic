@@ -314,6 +314,16 @@ at the PduR/Com boundary for ADR-20.
   In the cross build, also accept Rx 48 and Tx 16 with a 16-byte CanIf
   output and reject a 48-byte output. With a 4000 us local Rx budget,
   reject a peer N_Bs of 4444 us and accept 4445 us.
+- **ADR-37** Repeat ADR-36 with the missing WAIT confirmation held
+  until both N_Ar and N_Bs expire. Return success or failure, then
+  run one more tick. Neither result may cause another callback,
+  diagnostic, buffer poll or frame. Together the two confirmation
+  timings cover 576 cases across Classical CAN and CAN FD.
+  In the cross build, shorten the peer N_Bs on just one of the five
+  Rx routes at a time. Each route must reject 4444 us with no jitter
+  and 4446 us with 1 us of jitter per timer. Adding 1 us to each
+  rejected value must pass. For FD capacities of 12 and 32 bytes,
+  test both directions. CanIf output must match Tx in each case.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

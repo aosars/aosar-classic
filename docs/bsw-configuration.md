@@ -632,6 +632,10 @@ For example, at a 1 ms period with no jitter, N_Br and N_Ar of 2 ms
 each require a peer N_Bs of at least 4445 microseconds. Both 4444 and
 4445 microseconds expire on tick five, but only the latter leaves the
 required margin ([ADR-36](cantp-addressing.md#acceptance-contract)).
+With `JitterUs` set to 1, add 1 microsecond to each timer. The local
+budget becomes 4002 microseconds. It exceeds 90% of 4446 microseconds
+but fits below 90% of 4447. The check applies to each Rx route
+independently ([ADR-37](cantp-addressing.md#acceptance-contract)).
 
 For [CanTp](cantp.md), the ECU check must validate each Com–PduR–CanTp
 SDU separately from each CanTp–LSduR–CanIf frame. Check both directions,

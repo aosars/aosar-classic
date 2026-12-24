@@ -506,6 +506,9 @@ PF 与优先级、IDE 和 FDF 分开检查。收窄动态接收掩码后，CanIf
 N_Br 和 N_Ar 各为 2 ms 时，对端 N_Bs 至少需要 4445 微秒。4444 和 4445
 微秒都在第五拍到期，但只有后者满足余量要求
 （[ADR-36](cantp-addressing.zh-CN.md#验收契约)）。
+`JitterUs` 为 1 时，两个计时器各加 1 微秒，本地预算增至 4002 微秒，
+高于 4446 微秒的 90%，低于 4447 微秒的 90%。每条接收路由都要独立检查
+（[ADR-37](cantp-addressing.zh-CN.md#验收契约)）。
 
 接入 [CanTp](cantp.zh-CN.md) 时，ECU 配置检查分别校验 Com–PduR–CanTp 的 SDU 和
 CanTp–LSduR–CanIf 的各帧。核对双向句柄、回程映射、共享通道绑定及物理多帧的反向 FC。
