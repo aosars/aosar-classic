@@ -153,6 +153,9 @@ ADR-43 separates CTS confirmation from delivery, checks lost CTS and
 CF2 on the last retry, and tests each Tx route's peer limit in cross builds.
 ADR-44 checks delivery on either side of N_Bs expiry, delayed CTS
 confirmation after both failures and per-route budgets at 100 µs.
+ADR-45 checks CTS delivery during simultaneous N_Cr and N_Bs expiry
+and tracks backdated ECU changes separately for configuration, CanTp
+and PduR in Ninja builds.
 
 ## Configuration automation
 

@@ -425,6 +425,23 @@ at the PduR/Com boundary for ADR-20.
   tick 20 and N_Bs on tick 100, then check each of 14 more ticks.
   Return success or failure on tick 114 without another notification,
   diagnostic or copy. Reuse the route immediately.
+- **ADR-45** At 100 µs per tick, confirm the second CTS on tick 1.
+  Round N_Cr of 9801 µs up to 99 ticks so it expires with N_Bs on
+  tick 100. In the serial host, deliver that CTS from the Rx failure
+  callback before the Tx failure notification. Expect one failure and
+  both diagnostics per direction, no extra copy and no CF. Start a
+  successful transfer at another address. Repeat for both formats on
+  Classical CAN and all eight FD widths.
+  In the [incremental build](bsw-configuration.md), backdate ECU inputs.
+  Build CanTp first and backdate the native stamps. Reject disabled
+  FD on a mixed table and an excessive N_Cs twice each. Reject a bad
+  frame binding. Verify changed target objects for a legal replacement
+  and a channel change in PduR. Use `nm` on Linux to check that the
+  native library defines `CanTp_ReadParameter` only when enabled
+  (on, off, on). Build the tables before PduR and backdate stamps
+  between builds. Move the last Tx ID from 4 to 65535. For each ID,
+  verify the linked destination, initialize PduR and deliver an IF
+  frame to Com through the public receive callback.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

@@ -58,6 +58,20 @@ execute_process(
 set(build "${CMAKE_COMMAND}" --build cross --target aosar_host_config)
 execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
 
+# ADR-45. Model a backward clock step without changing the host clock.
+# Only Linux runs this fixture. Leave the original ECU files untouched.
+function(backdate)
+    execute_process(COMMAND touch -t 200001010000 ${ARGN}
+        COMMAND_ERROR_IS_FATAL ANY)
+endfunction()
+
+# Generic uses .obj, while the nested Linux checker uses .o.
+function(target_digest output)
+    file(GLOB_RECURSE object "cross/CanTp_Cfg.c.obj")
+    file(SHA256 "${object}" digest)
+    set(${output} "${digest}" PARENT_SCOPE)
+endfunction()
+
 # A header-only route change must regenerate the count and recompile
 # both ECU objects. The native checker rejects stale counts in either direction.
 string(REPLACE ".Channel = 1u" ".Channel = SECOND_CHANNEL" routes "${valid}")
@@ -71,6 +85,7 @@ _Static_assert(AOSAR_CANTP_CHANNEL_COUNT == (SECOND_CHANNEL + 1u),
 foreach(channel IN ITEMS 0 1)
     file(WRITE "${ecu}/include/CanTp_Cfg.h"
         "${settings}#define SECOND_CHANNEL ${channel}u\n")
+    backdate("${ecu}/include/CanTp_Cfg.h")
     execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
 endforeach()
 
@@ -95,14 +110,107 @@ function(reject_table old new)
     expect_rejection("${new}" ${ARGN})
 endfunction()
 
-# Only the ECU header changes. Recheck the same mixed table in both builds.
+set(native "${CMAKE_CURRENT_BINARY_DIR}/cross/config/native")
+set(libs "${native}/bsw/communication")
+set(runtime "${CMAKE_COMMAND}" --build "${native}" --target aosar_cantp)
+set(header "${ecu}/include/CanTp_Cfg.h")
+
+function(restore_header)
+    file(WRITE "${header}" "${settings}")
+    backdate("${header}")
+    execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+endfunction()
+
+# ADR-45. Model a clock step between independent target builds.
+function(backdate_stamps)
+    file(GLOB_RECURSE stamps "${native}/config/inputs/*")
+    if(NOT stamps)
+        message(FATAL_ERROR "Missing native ECU input stamps")
+    endif()
+    backdate(${stamps})
+endfunction()
+
+# Building the library must not consume the checker's pending edits.
+function(reject_after_library path label)
+    backdate("${path}")
+    execute_process(COMMAND ${runtime} COMMAND_ERROR_IS_FATAL ANY)
+    backdate_stamps()
+    foreach(attempt RANGE 1 2)
+        expect_rejection("${label}, attempt ${attempt}"
+            "Check AOSAR_CANTP_CHANNEL_COUNT")
+    endforeach()
+endfunction()
+
 file(WRITE "${table}" "${valid}")
 execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
-file(WRITE "${ecu}/include/CanTp_Cfg.h"
+file(WRITE "${header}"
     "${settings}#define CANTP_FLEXIBLE_DATA_RATE_SUPPORT STD_OFF\n")
-expect_rejection("FD disabled" "Check AOSAR_CANTP_CHANNEL_COUNT")
-file(WRITE "${ecu}/include/CanTp_Cfg.h" "${settings}")
+reject_after_library("${header}" "FD disabled")
+restore_header()
+
+target_digest(original)
+string(REPLACE ".NcsUs = 3000u" ".NcsUs = 5000u" invalid "${valid}")
+file(WRITE "${table}" "${invalid}")
+reject_after_library("${table}" "backdated N_Cs")
+# Recover with a different legal value and the same old timestamp.
+string(REPLACE ".NcsUs = 3000u" ".NcsUs = 2000u" shorter "${valid}")
+file(WRITE "${table}" "${shorter}")
+backdate("${table}")
 execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+target_digest(updated)
+if(original STREQUAL updated)
+    message(FATAL_ERROR "Target still contains the old N_Cs")
+endif()
+file(WRITE "${table}" "${valid}")
+backdate("${table}")
+execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+
+# Inspect definitions in the native archive, including a positive control.
+foreach(setting IN ITEMS STD_ON STD_OFF STD_ON)
+    file(WRITE "${header}"
+        "${settings}#define CANTP_READ_PARAMETER_API ${setting}\n")
+    backdate("${header}")
+    execute_process(COMMAND ${runtime} COMMAND_ERROR_IS_FATAL ANY)
+    execute_process(COMMAND nm -g --defined-only -P
+        "${libs}/CanTp/libaosar_cantp.a" OUTPUT_VARIABLE symbols
+        COMMAND_ERROR_IS_FATAL ANY)
+    set(service "(^|\n)CanTp_ReadParameter ")
+    if(NOT symbols MATCHES "(^|\n)CanTp_Init T " OR
+       (setting STREQUAL "STD_ON" AND NOT symbols MATCHES "${service}T ") OR
+       (setting STREQUAL "STD_OFF" AND symbols MATCHES "${service}"))
+        message(FATAL_ERROR "Unexpected CanTp read service for ${setting}")
+    endif()
+endforeach()
+restore_header()
+
+# Exercise PduR_Init with the real native tables. Moving the final ID
+# from 4 to 65535 requires a larger Tx bitmap in the router itself.
+file(READ "${stack}/stack.h" handles)
+foreach(count IN ITEMS 5 65536)
+    math(EXPR last "${count} - 1")
+    string(REPLACE "65536u" "${count}u" limits "${settings}")
+    string(REPLACE "65535u" "${last}u" ids "${handles}")
+    file(WRITE "${header}" "${limits}")
+    file(WRITE "${ecu}/include/stack.h" "${ids}")
+    backdate("${header}" "${ecu}/include/stack.h")
+    execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+    backdate_stamps()
+    execute_process(COMMAND "${CMAKE_COMMAND}" --build "${native}"
+        --target aosar_pdur COMMAND_ERROR_IS_FATAL ANY)
+    file(GLOB_RECURSE config
+        "${native}/config/CMakeFiles/aosar_host_config.dir/CanTp_Cfg.c.o")
+    execute_process(COMMAND "${compiler}" -std=c11 -Wall -Wextra -Werror
+        "-I${root}/bsw/include" "-I${ecu}/include"
+        "-DEXPECTED_ID=${last}u" "-I${root}/bsw/communication/PduR/config"
+        "-I${root}/bsw/communication/PduR/include"
+        "-I${root}/bsw/communication/Com/include"
+        "${stack}/check_pdur.c" "${config}" "${libs}/PduR/libaosar_pdur.a"
+        -o check_pdur COMMAND_ERROR_IS_FATAL ANY)
+    execute_process(COMMAND ./check_pdur RESULT_VARIABLE status)
+    if(NOT status EQUAL 0)
+        message(FATAL_ERROR "PduR failed to route with CanTp ID ${last}")
+    endif()
+endforeach()
 
 # TP-42. Both periods fit the budgets. Only the task binding disagrees.
 reject_table(".PeriodUs = 1000u" ".PeriodUs = 500u"
@@ -339,6 +447,7 @@ execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
 function(reject_frame direction old new)
     string(REPLACE "${old}" "${new}" invalid "${valid}")
     file(WRITE "${table}" "${invalid}")
+    backdate("${table}")
     expect_failure("${new}" "Invalid transport ${direction}")
 endfunction()
 reject_frame(input "CLASSIC_ID, .MinLength = 1u" "CLASSIC_ID, .MinLength = 2u")
@@ -498,10 +607,9 @@ foreach(channel IN ITEMS 1 0)
 #include "receivers.h"
 #include "stack.h"
 ]=] "${rx}\n")
+    backdate("${ecu}/src/PduR_Cfg.c")
     execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
-    # Generic uses .obj, while the nested Linux checker uses .o.
-    file(GLOB_RECURSE object "cross/CanTp_Cfg.c.obj")
-    file(SHA256 "${object}" current)
+    target_digest(current)
     if(current STREQUAL previous)
         message(FATAL_ERROR "Target still contains the previous channel count")
     endif()

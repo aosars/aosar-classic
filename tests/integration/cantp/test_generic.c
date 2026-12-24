@@ -52,7 +52,9 @@ static struct
     boolean initialized;  /**< Shutdown required only after successful setup. */
     boolean restarting;   /**< Next offer must follow an Rx failure. */
     Frame frame;          /**< Last write, valid until the next submission. */
+    Frame grant;          /**< Copy of the second CTS for inline delivery. */
     boolean pending;      /**< Lower confirmation outstanding. */
+    boolean echoCts;      /**< Deliver the confirmed CTS on Rx timeout. */
     boolean busy;         /**< Withhold Tx data without advancing the cursor. */
     uint32 length;        /**< Requested payload bytes, excluding address. */
     uint32 sent;          /**< Payload bytes provided to this sender. */
@@ -203,9 +205,25 @@ BufReq_ReturnType PduR_CanTpCopyRxData(PduIdType id, const PduInfoType *info,
     return BUFREQ_OK;
 }
 
+static void echo(Frame *frame)
+{
+    const PduInfoType info = { .SduDataPtr = frame->data,
+                               .SduLength = frame->length,
+                               .MetaDataPtr =
+                                   frames[0].CanId32 ? frame->id : NULL_PTR };
+    CanTp_RxIndication(frame->handle, &info);
+}
+
 void PduR_CanTpRxIndication(PduIdType id, Std_ReturnType result)
 {
     TEST_ASSERT_EQUAL_UINT16(0u, id);
+    if (peer.echoCts) {
+        peer.echoCts = FALSE;
+        TEST_ASSERT_EQUAL(E_NOT_OK, result);
+        TEST_ASSERT_EQUAL_UINT32(peer.indications, peer.confirmations);
+        TEST_ASSERT_FALSE(peer.pending);
+        echo(&peer.grant);
+    }
     ++peer.indications;
     peer.rxResult = result;
 }
@@ -335,15 +353,6 @@ static void take_result(Frame *frame, uint8 pci, Std_ReturnType result)
 static void take(Frame *frame, uint8 pci)
 {
     take_result(frame, pci, E_OK);
-}
-
-static void echo(Frame *frame)
-{
-    const PduInfoType info = { .SduDataPtr = frame->data,
-                               .SduLength = frame->length,
-                               .MetaDataPtr =
-                                   frames[0].CanId32 ? frame->id : NULL_PTR };
-    CanTp_RxIndication(frame->handle, &info);
 }
 
 /* Vary exactly one applicable address field per injection. A wrong
@@ -1276,7 +1285,8 @@ static void stmin_transfer(uint32 offset, uint8 local_stmin, uint8 first_stmin,
 }
 
 /* Bind only while stopped. The 100 us task resolves each wire gap. */
-static void start_stmin(CanTp_FormatType format, uint32 index, uint32 ncs_us)
+static void start_stmin(CanTp_FormatType format, uint32 index, uint32 ncs_us,
+                        uint32 ncr_us)
 {
     static CanTp_ConfigType timed;
     if (index != 0u) {
@@ -1287,7 +1297,7 @@ static void start_stmin(CanTp_FormatType format, uint32 index, uint32 ncs_us)
     timed.PeriodUs = 100u;
     prepare_route(format, index != 0u, widths[index]);
     rx[0].Bs = 1u;
-    rx[0].NcrUs = 150000u;
+    rx[0].NcrUs = ncr_us;
     tx[0].NcsUs = ncs_us;
     tx[0].PeerNcrUs = 146667u;
     start_route(&timed);
@@ -1302,7 +1312,7 @@ static void stmin_codes(CanTp_FormatType format)
 {
     const uint32 offset = (format == CANTP_NORMALFIXED) ? 0u : 1u;
     for (uint32 i = 0u; i < 9u; ++i) {
-        start_stmin(format, i, 127000u);
+        start_stmin(format, i, 127000u, 150000u);
         for (uint32 code = 0u; code <= 255u; ++code) {
             const boolean reserved =
                 ((code > 0x7Fu) && (code < 0xF1u)) || (code > 0xF9u);
@@ -1495,6 +1505,52 @@ static void delayed_busy(uint32 offset, uint32 delivery_ticks, CfResult result)
     }
 }
 
+/* Repeat the same four outcomes and recovery for each delivery time. */
+static void delayed_outcomes(uint32 offset, uint32 delivery_ticks)
+{
+    delayed_busy(offset, delivery_ticks, CF_BUSY);
+    delayed_busy(offset, delivery_ticks, CF_CONFIRMED);
+    delayed_busy(offset, delivery_ticks, CF_LATE_OK);
+    delayed_busy(offset, delivery_ticks, CF_LATE_FAILURE);
+    stmin_transfer(offset, 0xF3u, 0xF3u, 0u, 3u);
+}
+
+/* ADR-45. N_Cr starts on tick 1. Its 9801 us round up to 99 ticks.
+ * Deliver the second CTS from the Rx failure callback, after the main
+ * function ages N_Bs to zero but before it notifies the sender.
+ * @see SWS_CanTp_00057, SWS_CanTp_00312, SWS_CanTp_00313,
+ *      SWS_CanTp_00315, SWS_CanTp_00316, SWS_CanTp_00363, SWS_CanTp_00366 */
+static void inline_cts(CanTp_FormatType format)
+{
+    const uint32 offset = (format == CANTP_NORMALFIXED) ? 0u : 1u;
+    for (uint32 i = 0u; i < 9u; ++i) {
+        start_stmin(format, i, 130000u, 9801u);
+        TEST_ASSERT_EQUAL(E_OK, CanTp_ChangeParameter(0u, TP_STMIN, 0xF3u));
+        hold_cts(&peer.grant, offset, 98u);
+        const uint32 copies = peer.copies;
+        peer.echoCts = TRUE;
+        CanTp_MainFunction();
+        TEST_ASSERT_FALSE(peer.echoCts);
+        TEST_ASSERT_EQUAL(E_NOT_OK, peer.rxResult);
+        expect_error(0u, 0x06u, CANTP_E_CANTPNCR_TIMEOUT_OCCURRED);
+        expect_error(1u, 0x06u, CANTP_E_RX_COM);
+        expect_nbs_timeout(0u, copies, 0u, FALSE);
+        TEST_ASSERT_FALSE(host_det_overflowed());
+        host_det_clear();
+        stmin_transfer(offset, 0xF3u, 0xF3u, 0u, 3u);
+    }
+}
+
+static void test_normal_inline_cts(void)
+{
+    inline_cts(CANTP_NORMALFIXED);
+}
+
+static void test_mixed_inline_cts(void)
+{
+    inline_cts(CANTP_MIXED29BIT);
+}
+
 /* With N_Cs at 130 ms the 127 ms fallback ends before the deadline.
  * Replace a valid 0x7F with 0xF3 before, at and after the 300 us gap.
  * @see SWS_CanTp_00033, SWS_CanTp_00164, ECUC_CanTp_00252 */
@@ -1502,7 +1558,7 @@ static void delayed_cts(CanTp_FormatType format)
 {
     const uint32 offset = (format == CANTP_NORMALFIXED) ? 0u : 1u;
     for (uint32 i = 0u; i < 9u; ++i) {
-        start_stmin(format, i, 130000u);
+        start_stmin(format, i, 130000u, 150000u);
         TEST_ASSERT_EQUAL(E_OK, CanTp_ChangeParameter(0u, TP_STMIN, 0xF3u));
         stmin_transfer(offset, 0xF3u, 0x7Fu, 1u, 2u);
         stmin_transfer(offset, 0xF3u, 0x7Fu, 2u, 1u);
@@ -1516,17 +1572,9 @@ static void delayed_cts(CanTp_FormatType format)
         expire_second_cts(offset, E_NOT_OK, TRUE);
         delayed_busy(offset, 0u, CF_BUSY);
         stmin_transfer(offset, 0xF3u, 0xF3u, 0u, 3u);
-        delayed_busy(offset, 2u, CF_BUSY);
-        delayed_busy(offset, 2u, CF_CONFIRMED);
-        delayed_busy(offset, 2u, CF_LATE_OK);
-        delayed_busy(offset, 2u, CF_LATE_FAILURE);
-        stmin_transfer(offset, 0xF3u, 0xF3u, 0u, 3u);
+        delayed_outcomes(offset, 2u);
         expired_grant(offset);
-        delayed_busy(offset, 98u, CF_BUSY);
-        delayed_busy(offset, 98u, CF_CONFIRMED);
-        delayed_busy(offset, 98u, CF_LATE_OK);
-        delayed_busy(offset, 98u, CF_LATE_FAILURE);
-        stmin_transfer(offset, 0xF3u, 0xF3u, 0u, 3u);
+        delayed_outcomes(offset, 98u);
     }
 }
 
@@ -1617,6 +1665,8 @@ int main(void)
     RUN_TEST(test_mixed_stmin);
     RUN_TEST(test_normal_delayed_cts);
     RUN_TEST(test_mixed_delayed_cts);
+    RUN_TEST(test_normal_inline_cts);
+    RUN_TEST(test_mixed_inline_cts);
     RUN_TEST(test_normal_wait_deadline);
     RUN_TEST(test_mixed_wait_deadline);
     RUN_TEST(test_normal_wait_6001_us);
