@@ -55,6 +55,20 @@ enum
 extern uint32 tp_stop_count;
 
 /**
+ * @brief Record zero-length capacity polls and pass every copy to Com.
+ * @param[in] id Destination Com receive handle.
+ * @param[in] info Non-null descriptor borrowed for this call. A poll
+ *     carries zero bytes and a null data pointer.
+ * @param[out] bufferSizePtr Non-null remaining capacity in bytes, written
+ *     only on success.
+ * @retval BUFREQ_OK Com copied the segment or returned the capacity.
+ * @retval BUFREQ_E_NOT_OK Com rejected the request without advancing
+ *     the cursor or writing the capacity.
+ */
+BufReq_ReturnType stack_copy_rx_data(PduIdType id, const PduInfoType *info,
+                                     PduLengthType *bufferSizePtr);
+
+/**
  * @brief Record the PduR delivery and synchronously forward it to Com.
  * @param[in] id Destination Com receive handle.
  * @param[in] result Final reception status.

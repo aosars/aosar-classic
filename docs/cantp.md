@@ -245,6 +245,20 @@ before N_Br, each followed by RX_COM. Only the new FF owns an upper buffer,
 so PduR receives one failure. After the old confirmation, retry on the
 same tick with a distinct first payload byte and require one delivery.
 
+ADR-58 combines 31 distinct pairs of replacement FF and OVFLW
+confirmation ticks with both results on Classical CAN and 12-byte
+CAN FD (124 cases, including ADR-56 and ADR-57). Count from the
+refused FF. Inject the new FF at tick 0, 1, 2, 3, 12, 253, 254 or 255.
+Confirm the old write on that tick, one to three ticks later or at
+tick 255. Drop duplicates and offsets beyond 255. Each case starts
+with a fresh ECU. At the PduR/Com boundary, check one empty poll
+per active N_Br tick through expiry, the Com destination and the null
+data pointer (00222). The old confirmation must not trigger a poll.
+Check that polling stops after expiry and after CTS submission.
+When the new FF arrives on the old N_Ar deadline (tick 2), wait one
+tick before confirming the CTS and one more before sending the final
+CF. Neither the new N_Ar nor N_Cr interval may add a poll.
+
 On routes with reverse FC, start [N_Br][br] before calling the upper
 layer at FF or a block boundary (00166).
 Query capacity each tick with length zero and a null data pointer. Send CTS

@@ -491,6 +491,14 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   之后收到新 CTS 时再次取消。固定 BS 1 到此需三次许可，BS 2 需两次，
   此时均至少还剩两帧。[交叉构建](../tests/integration/cantp/cross.cmake)
   另检查第 59/60 组和 65471/65472 字边界的升序 ID 对。
+- **ADR-58** [Mixed 29 回环](../tests/integration/cantp/stack/test_stack.c)
+  对取消或 N_Ar 超时后的 CTS 确认，逐一检查延迟 0 至 255 拍时的成功
+  和总线关闭失败两种结果。该范围来自测试计数器，不限制协议。经典 CAN
+  和 64 字节 CAN FD 在两个地址首次复用前分别重建旧接收。确认 CF2
+  之后的 CTS 随即取消，或以单字节 CF3 或 CF4 收尾。36 组间隔下，满载和单字节
+  CF7 缺失时均在超时当拍检查这三种结果。另保留等待十拍的观察用例。
+  [交叉构建](../tests/integration/cantp/cross.cmake)增加跨第 58/59 组和
+  65439/65440 字边界的升序 ID 对。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

@@ -634,6 +634,17 @@ partial due to missing FC routes, the no-buffer notification policy,
 queue capacity, ECUC seconds conversion or configuration tooling.
 The 00229 diagnostic deviation remains.
 
+[ADR-58](cantp-addressing.md#acceptance-contract) extends CTS callbacks
+and first reuse on the CF7 expiry tick (00215, 00261–00263, 00312–00313,
+00338, 00366, ECUC 00279). The [loopback](../tests/integration/cantp/stack/test_stack.c)
+checks N_Br polls during OVFLW contention (00222) and separates the two
+deadlines (00166, 00311, 00318, 00362, 00364, 00370, ECUC 00245/00277).
+The two new ID pairs extend 00147 and ECUC 00301/00268. The nine
+partial items and the 00229 deviation retain ADR-57's limits. The poll
+recorder observes Com calls without inspecting private timers.
+For a replacement FF at tick 2 it also checks that the tick before
+CTS confirmation and the tick after it add no polls (00222, 00312).
+
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation
 types (00285, 00296) and table-driven channel timing (00286). The public

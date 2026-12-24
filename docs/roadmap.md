@@ -181,6 +181,9 @@ addresses, fixed-BS loopbacks, OVFLW failures and two ID orders.
 ADR-57 checks same-tick recovery on either address, cancellation with
 fixed BS, independent N_Ar and N_Br deadlines while OVFLW is pending,
 and two ascending ID pairs.
+ADR-58 covers CTS delays of 0–255 ticks, cancellation on first reuse
+after CF7 expiry, 124 OVFLW cases with per-tick poll checks and two
+more ascending ID pairs.
 
 ## Configuration automation
 

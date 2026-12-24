@@ -661,6 +661,18 @@ at the PduR/Com boundary for ADR-20.
   The [cross build](../tests/integration/cantp/cross.cmake) also checks
   ascending IDs across groups 59 and 60 and across the word boundary
   between 65471 and 65472.
+- **ADR-58** The [Mixed 29 loopbacks](../tests/integration/cantp/stack/test_stack.c)
+  cover every CTS confirmation delay from 0 through 255 task ticks
+  after cancellation or N_Ar expiry, for success and bus-off. This
+  range belongs to the test counter. It imposes no protocol limit.
+  On Classical CAN and 64-byte CAN FD, rebuild the old reception
+  before every first reuse on either address. Cancel after the CF2
+  grant or finish on CF3 or CF4 with a one-byte tail. Check the same
+  three outcomes on the CF7 timeout tick for all 36 gap pairs and
+  both missing lengths. Retain the separate ten-tick observations.
+  The [cross build](../tests/integration/cantp/cross.cmake) adds
+  ascending ID pairs across groups 58/59 and the 65439/65440 word
+  boundary.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

@@ -352,6 +352,9 @@ check_sparse_bindings(61440 61439 61443)
 # ADR-57. Reverse the group pair above and the ADR-55 word pair.
 check_sparse_bindings(61439 61440 61443)
 check_sparse_bindings(65471 65472 65475)
+# ADR-58. Ascend across the preceding group and word boundaries.
+check_sparse_bindings(60415 60416 60419)
+check_sparse_bindings(65439 65440 65443)
 # Read the dense bindings back in the same build directory.
 check_id_spaces(65536 65536 RESTORE)
 
