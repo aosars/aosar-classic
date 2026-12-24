@@ -493,6 +493,22 @@ constraints. Without CanTp tables, both LSduR TP frame counts must be zero
 in preprocessing and in C.
 `CanTp_Init` rechecks the compiled capacities and timing before changing state.
 
+With CanTp tables, [ADR-45](cantp-addressing.md#acceptance-contract)
+adds content checks to Ninja builds. This covers older or equal input
+timestamps after a clock step, for example in WSL. Each selected ECU
+table source has its own digest. The configuration build, CanTp and
+PduR each keep a separate list of digests for files under `include/`
+and `*.h` under `src/`. Building one library cannot mark a change
+as processed for the native probe, the checker or the other library.
+This also keeps PduR's destination bitmap in sync with the CanTp Tx
+ID space. The build writes only changed stamps in the build tree.
+An unchanged build does not need to recompile those objects.
+
+Keep ECU inputs inside this layout. Reconfigure when adding or removing
+modules. For backdated dependencies outside this set, other consumers
+or non-Ninja builds, use a clean build. If the build system reports
+future timestamps, synchronize the clock first.
+
 Bind each complete frame and N-SDU array
 with `CANTP_TABLE(array)` so its size follows the rows. Omit empty tables.
 Set `CANTP_CHANGE_PARAMETER_API` and `CANTP_READ_PARAMETER_API` independently

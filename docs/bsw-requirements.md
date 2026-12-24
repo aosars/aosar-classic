@@ -506,6 +506,17 @@ checks N_Ar failure and a late result after both failures (00311, 00362).
 These cases and the per-route cross builds extend the ten partial
 entries from ADR-43 without changing their status.
 
+[ADR-45](cantp-addressing.md#acceptance-contract) checks an inline CTS
+between the two failure notifications on the expiry tick (00057, 00312,
+00313, 00315, 00316, 00363, 00366). Backdated inputs exercise channel
+derivation (00289), the read switch and FD support (ECUC 00300, 00305).
+The native library exports the read service only when enabled.
+Building CanTp before validation still rejects both invalid inputs.
+Building PduR after validation checks routing with Tx IDs 4 and 65535.
+These cases and the serial timing checks extend 00033, 00147 and ECUC
+00240, 00264, 00265, 00268, 00279. All seven stay partial pending
+broader ISO coverage, configuration tooling and target timing evidence.
+
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation
 types (00285, 00296) and table-driven channel timing (00286). The public

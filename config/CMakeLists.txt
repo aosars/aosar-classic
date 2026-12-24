@@ -81,6 +81,46 @@ function(aosar_cantp_channels target headers)
     target_include_directories(${target} INTERFACE "${dir}")
 endfunction()
 
+# Ninja restat compares each output before and after its producer runs.
+# Independent libraries must not update another build's input stamps.
+function(aosar_track_ecu_inputs target)
+    set(dir "${CMAKE_CURRENT_BINARY_DIR}/inputs/${target}")
+    set(hdr "${dir}/headers")
+    set(stamps)
+    foreach(table IN LISTS ARGN)
+        get_filename_component(name "${table}" NAME)
+        set(stamp "${dir}/${name}.stamp")
+        list(APPEND stamps "${stamp}")
+        set_property(SOURCE "${table}" APPEND PROPERTY OBJECT_DEPENDS
+            "${stamp}" "${hdr}")
+    endforeach()
+    set(base "${CMAKE_CURRENT_FUNCTION_LIST_DIR}")
+    if(ARGN)
+        # Configuration sources use the same headers as the ECU tables.
+        foreach(source IN ITEMS check_metadata check_config check_cantp
+                                derive_cantp)
+            set_property(SOURCE "${base}/${source}.c" APPEND PROPERTY
+                OBJECT_DEPENDS "${hdr}")
+        endforeach()
+    else()
+        # Runtime libraries consume headers only, in their own directories.
+        get_target_property(sources ${target} SOURCES)
+        get_target_property(base_dir ${target} SOURCE_DIR)
+        foreach(source IN LISTS sources)
+            cmake_path(ABSOLUTE_PATH source BASE_DIRECTORY "${base_dir}")
+            set_property(SOURCE "${source}" TARGET_DIRECTORY ${target}
+                APPEND PROPERTY OBJECT_DEPENDS "${hdr}")
+        endforeach()
+    endif()
+    add_custom_target(${target}_inputs
+        BYPRODUCTS "${hdr}" ${stamps}
+        COMMAND "${CMAKE_COMMAND}" "-Decu=${ecu_dir}" "-Dhdr=${hdr}"
+            "-Dtables=${ARGN}" "-Dstamps=${stamps}"
+            -P "${base}/ecu_inputs.cmake"
+        VERBATIM
+    )
+endfunction()
+
 function(aosar_add_config_tables target headers checker)
     # Count initializers without linking or running a target executable.
     add_library(${target} OBJECT
@@ -101,6 +141,13 @@ function(aosar_add_config_tables target headers checker)
     endforeach()
     if(aosar_nm_modules)
         list(APPEND tables "${ecu_dir}/src/Nm_Cfg.c")
+    endif()
+    if(CanTp IN_LIST aosar_table_modules AND CMAKE_GENERATOR MATCHES "Ninja")
+        aosar_track_ecu_inputs(${target} ${tables})
+        if(target STREQUAL "aosar_host_config")
+            aosar_track_ecu_inputs(aosar_cantp)
+            aosar_track_ecu_inputs(aosar_pdur)
+        endif()
     endif()
     target_sources(${target} PRIVATE ${tables})
     target_sources(${target}_rows PRIVATE

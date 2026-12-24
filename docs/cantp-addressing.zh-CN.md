@@ -312,6 +312,17 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   最后既不确认也不交付第二个 CTS，检查第 20 拍 N_Ar 到期和第 100 拍
   N_Bs 到期。再逐拍检查 14 拍，第 114 拍分别返回成功和失败确认，
   均不得新增通知、诊断或数据复制。随后立即复用路由。
+- **ADR-45** 任务周期 100 微秒，第 1 拍确认第二个 CTS。N_Cr 为 9801 微秒，
+  向上取整为 99 拍，与 N_Bs 同在第 100 拍到期。在串行主机的接收失败回调中、
+  发送失败通知前交付该 CTS。收发应各失败一次，各有两条诊断，不再复制数据
+  或发送 CF。换地址后立即成功传输。两种寻址均覆盖经典 CAN 和八种 FD 帧长。
+  在[增量构建](bsw-configuration.zh-CN.md)中回拨 ECU 输入文件时间戳。
+  先构建 CanTp，再回拨原生摘要文件的时间戳。混合帧表关闭 FD 和过大的
+  N_Cs 各连续拒绝两次。拒绝错误帧绑定。改用另一合法值和单独修改 PduR
+  中的通道均须改变目标对象。Linux 下用 `nm` 检查原生库的读取开关依次为
+  开、关、开时，仅在开启时定义 `CanTp_ReadParameter`。先构建配置表，
+  回拨摘要文件时间戳，再构建 PduR。将最后一个发送 ID 从 4 改到 65535。
+  每轮核对链接的目标 ID，初始化 PduR，通过公共接收回调将 IF 帧交给 Com。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77
