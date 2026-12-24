@@ -3560,11 +3560,16 @@ static void test_fd_wait_window(void)
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
 }
 
-/* ADR-59. Separate N_Br from N_Ar, N_Cr and the rounded tick count.
- * Verify a rejected offer first, then the FF copy, each CF and the
- * final byte. No poll is needed while Com has room for every block.
- * @see SWS_CanTp_00166, SWS_CanTp_00312, ECUC_CanTp_00245 */
-static void test_timer_at_upper_entry(void)
+/**
+ * @brief Check raw timers at rejected and accepted FF offers and each
+ *        copy on both buses. No poll is needed with room for all blocks.
+ * @param[in] length Mixed 29 payload in bytes, 29, 30, 49 or 50.
+ * @param[in] classicUs Local Classical CAN N_Br in microseconds.
+ * @param[in] fdUs Local CAN FD N_Br in microseconds.
+ * @note ADR-59/60. Both rows add 2000 microseconds for N_Ar.
+ * @see SWS_CanTp_00166, SWS_CanTp_00312, ECUC_CanTp_00245
+ */
+static void check_timer_pair(uint8 length, uint32 classicUs, uint32 fdUs)
 {
     static CanTp_ConfigType cfg;
     static CanTp_RxNSduType inputs[2];
@@ -3576,14 +3581,14 @@ static void test_timer_at_upper_entry(void)
     TEST_ASSERT_NOT_NULL(cfg.Rx.Items);
     (void)memcpy(inputs, cfg.Rx.Items, sizeof(inputs));
     cfg.Rx.Items = inputs;
-    inputs[0].NbrUs = 3700u;
-    inputs[1].NbrUs = 4250u;
+    inputs[0].NbrUs = 2000u + classicUs;
+    inputs[1].NbrUs = 2000u + fdUs;
     CanTp_Init(&cfg);
     TEST_ASSERT_EQUAL_UINT32(2u, cfg.ChannelCount);
     peer.CheckTimer = TRUE;
 
     /* BS 1. CF1 ends a block and CF2 ends the message. */
-    peer.ExpectedUs = 1700u;
+    peer.ExpectedUs = classicUs;
     peer.Offer = BUFREQ_E_NOT_OK;
     first(14u);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Writes);
@@ -3604,34 +3609,63 @@ static void test_timer_at_upper_entry(void)
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
     TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
 
-    /* BS 2. CF1 restarts N_Cr, CF2 starts N_Br, CF3 ends the message. */
+    /* Mixed 29, BS 2. Nine FF bytes, then one or two full blocks
+     * of ten-byte CFs, optionally followed by a single byte.
+     * Rounding up (length - 9) / 10 gives length / 10 here. */
+    TEST_ASSERT_TRUE((length == 29u) || (length == 30u) || (length == 49u) ||
+                     (length == 50u));
+    const uint32 cfCount = (uint32)length / 10u;
     const Can_IdType id = FD_ID | 0x3412u;
-    uint8 ff[12] = { 0x56u, 0x10u, 30u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u };
-    peer.ExpectedUs = 2250u;
+    uint8 ff[12] = { 0x56u, 0x10u, length, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u };
+    peer.ExpectedUs = fdUs;
     peer.Offer = BUFREQ_E_NOT_OK;
     receive(id, ff, sizeof(ff));
     TEST_ASSERT_EQUAL_UINT32(3u, peer.Writes);
     peer.Offer = BUFREQ_OK;
     receive(id, ff, sizeof(ff));
-    check_fd_grant(0x30u);
-    ticks(1u);
-    peer.ExpectedUs = 3000u;
-    fd_cf(1u);
-    ticks(1u);
-    peer.ExpectedUs = 2250u;
-    fd_cf(2u);
-    check_fd_grant(0x30u);
-    ticks(1u);
-    peer.ExpectedUs = 0u;
-    uint8 last[3] = { 0x56u, 0x23u, 30u };
-    receive(id, last, sizeof(last));
-    TEST_ASSERT_EQUAL_UINT8(30u, peer.Bytes[29]);
+    Aosar_HostCanFrameType frame;
+    for (uint32 sn = 1u; sn <= cfCount; ++sn) {
+        const boolean blockEnd = ((sn % 2u) == 0u);
+        if (blockEnd) {
+            TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+        } else {
+            check_fd_grant(0x30u);
+        }
+        ticks(1u);
+        peer.ExpectedUs = blockEnd ? fdUs : 3000u;
+        if (sn == cfCount) {
+            peer.ExpectedUs = 0u;
+        }
+        const uint32 offset = 9u + ((sn - 1u) * 10u);
+        const uint32 count = ((sn == cfCount) && !blockEnd) ? 1u : 10u;
+        uint8 data[12] = { 0x56u, (uint8)(0x20u | sn) };
+        for (uint32 j = 0u; j < count; ++j) {
+            data[2u + j] = (uint8)(offset + j + 1u);
+        }
+        receive(id, data, count + 2u);
+        TEST_ASSERT_EQUAL_UINT32(offset + count, peer.Copied);
+    }
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    for (uint32 j = 0u; j < length; ++j) {
+        TEST_ASSERT_EQUAL_UINT8(j + 1u, peer.Bytes[j]);
+    }
     TEST_ASSERT_EQUAL_UINT32(4u, peer.Offers);
-    TEST_ASSERT_EQUAL_UINT32(7u, peer.Writes);
+    TEST_ASSERT_EQUAL_UINT32(4u + cfCount, peer.Writes);
     TEST_ASSERT_EQUAL_UINT32(2u, peer.Indications);
     TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Queries);
     TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+}
+
+static void test_timer_at_upper_entry(void)
+{
+    static const uint8 lengths[] = { 29u, 49u, 50u };
+    check_timer_pair(30u, 1700u, 2250u);
+    for (size_t i = 0u; i < (sizeof(lengths) / sizeof(lengths[0])); ++i) {
+        tearDown();
+        setUp();
+        check_timer_pair(lengths[i], 1001u, 1999u);
+    }
 }
 
 /* Bind both receivers to channel zero. A physical row has reverse FC.

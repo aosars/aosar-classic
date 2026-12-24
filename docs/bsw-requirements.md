@@ -655,6 +655,18 @@ routes without reverse FC still offer an FF without starting N_Br.
 The other eight partial items and the 00229 deviation retain ADR-58's
 limits.
 
+[ADR-60](cantp-addressing.md#acceptance-contract) distinguishes a
+second full block from the end of a message at CF4 (00166, 00312,
+ECUC 00279). The [eight budgets](cantp.md) exercise OVFLW expiry,
+polling and recovery (00222, 00311, 00318, 00362, 00364, 00370,
+ECUC 00245/00277). Two more descending ID pairs exercise 00147 and
+ECUC 00301/00268. These tests leave ECUC generation,
+time conversion, finite reply capacity and routes without reverse FC
+open. An OVFLW timeout without an upper buffer still has no upper
+notification. Keep the nine partial ratings and the 00229 deviation.
+The [failure probe](../tests/integration/cantp/stack/check_sweep.cmake)
+checks host fixture cleanup and output isolation only.
+
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation
 types (00285, 00296) and table-driven channel timing (00286). The public

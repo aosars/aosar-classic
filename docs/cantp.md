@@ -268,7 +268,7 @@ copy and the last CF of a non-final block see that same budget
 first CF inside the FD block reloads 3000 µs (00312). The final CF
 on either bus sees zero. Only the controlled peer reads private state.
 
-The Com loopback checks four budgets at a 1 ms task period. Subtract
+The Com loopback checks eight budgets at a 1 ms task period. Subtract
 N_Ar from CanTpNbr before rounding either interval up to ticks.
 
 | CanTpNbr (µs) | N_Ar (µs) | Local N_Br (µs) | N_Ar ticks | N_Br ticks |
@@ -277,14 +277,39 @@ N_Ar from CanTpNbr before rounding either interval up to ticks.
 | 3000 | 900 | 2100 | 1 | 3 |
 | 3200 | 2500 | 700 | 3 | 1 |
 | 5350 | 3100 | 2250 | 4 | 3 |
+| 2000 | 1000 | 1000 | 1 | 1 |
+| 4002 | 1001 | 3001 | 2 | 4 |
+| 4002 | 3001 | 1001 | 4 | 2 |
+| 8000 | 4000 | 4000 | 4 | 4 |
 
 Only `cantp_stack` runs all 32,896 pairs of replacement FF and old
-OVFLW confirmation ticks with 0 ≤ FF ≤ confirmation ≤ 255. Four
-budgets, two buses and two results give 526,336 cases. If N_Br
+OVFLW confirmation ticks with 0 ≤ FF ≤ confirmation ≤ 255. Eight
+budgets, two buses and two results give 1,052,672 cases. If N_Br
 expires first, only the new reception fails. A failed old write
 before N_Ar expiry still reports CANTP_E_COM. On a tie, report N_Ar
 before N_Br. When N_Ar lasts one tick, confirm the new CTS immediately.
 The 124 ADR-58 cases remain in the applicable loopbacks.
+
+ADR-60 adds local N_Br values of 1001 µs on Classical CAN and
+1999 µs on CAN FD. Both round up to two ticks. The callback checks
+the exact interval. With BS 2, a 29 or 49 byte FD message ends at
+CF2 or CF4. The timer must be zero even at a full block boundary.
+A 50 byte message starts N_Br again at CF4, then ends with one byte
+in CF5. Check each payload byte and require CTS only for blocks
+that have data left.
+
+The last four rows include two ways to split the same 4002 µs.
+On a sweep failure, Unity prints the bus, confirmation result,
+N_Ar and local N_Br in microseconds. `firstTick` and `confirmTick`
+count from the refused FF at tick zero.
+
+[cantp_sweep_failures](../tests/integration/cantp/stack/check_sweep.cmake)
+runs a separate process with three expected failures. Only the FD
+timing failure carries the tick pair. The next, unrelated failure
+has no OVFLW details. A rejected Classical CAN budget shows raw
+N_Ar and CanTpNbr before any subtraction. The fixture shuts down
+before checking the stop result, so the final Classical CAN
+reception must pass even with development checks enabled.
 
 On routes with reverse FC, start [N_Br][br] before calling the upper
 layer at FF or a block boundary (00166).

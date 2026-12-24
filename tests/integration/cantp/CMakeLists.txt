@@ -187,6 +187,10 @@ endfunction()
 add_stack_pair("" 65534 65535)
 # ADR-59. The full tick sweep is independent of the fifth route's IDs.
 target_compile_definitions(test_cantp_stack PRIVATE TEST_OVERFLOW_SWEEP)
+add_test(NAME cantp_sweep_failures
+    COMMAND "${CMAKE_COMMAND}" "-DPROGRAM=$<TARGET_FILE:test_cantp_stack>"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/stack/check_sweep.cmake"
+)
 add_stack_pair(_reverse 65535 65534)
 add_stack_pair(_dense_rx 4 65535)
 add_stack_pair(_dense_tx 65534 4)

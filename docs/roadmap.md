@@ -186,6 +186,8 @@ after CF7 expiry, 124 OVFLW cases with per-tick poll checks and two
 more ascending ID pairs.
 ADR-59 checks N_Br at upper callback entry, all ordered byte-sized
 OVFLW timing pairs under four budgets and two descending ID pairs.
+ADR-60 checks repeated full blocks and final CFs, extends the OVFLW
+sweep to eight budgets and tests two more sparse ID boundaries.
 
 ## Configuration automation
 
