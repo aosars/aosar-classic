@@ -63,6 +63,9 @@ even while Tx is still waiting for the next CTS.
 Cancelling Tx leaves an active reception locked. In
 [ADR-47](cantp-addressing.md#acceptance-contract) the next reception
 uses the updated BS for both the CTS byte and the block boundary.
+If the last CF also ends a block, reception finishes without another
+CTS. Once N_Cr starts for that last CF, cancellation must fail and
+BS remains locked until reception ends (ADR-48).
 
 Enable parameter changes and reads independently per ECUC_CanTp_00299
 and 00300. Use 00300 for reads despite the repeated change switch in

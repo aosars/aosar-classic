@@ -345,6 +345,18 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   对每次单侧缩容连续拒绝两次。缩容前和每次恢复后，分别将原生与 Generic
   配置表对象链接到同一个 [PduR 检查程序](../tests/integration/cantp/stack/check_pdur.c)，
   验证收发第五行 ID、PduR 发送目标和 IF 交付。
+- **ADR-48** 在两种取消顺序之后继续执行 [Mixed 29 回环](../tests/integration/cantp/stack/test_stack.c)。
+  BS 为 3、STmin 为 1 毫秒时，接收 520 字节报文至 CF6。仅在 FF、CF3 和
+  CF6 后发送 CTS。每次 CTS 确认前后和每帧 CF 前都检查 BS 锁定。仍有至少
+  两帧 CF 待接收时取消接收。
+  同一接收 N-SDU 换用另一组源地址、目标地址和地址扩展。经典 CAN 使用
+  23 或 29 字节，64 字节 CAN FD 使用 247 或 309 字节，分别在 CF3 或 CF4
+  结束。仅在还有 CF4 时才在 CF3 后续发 CTS。等待最后一帧时拒绝取消和
+  修改 BS。检查成功交付一次、动态尾段长度、末字节和元数据，确认 BS 恢复可写。
+  [交叉构建](../tests/integration/cantp/cross.cmake)从 33/65、65/33、
+  65535/65536 和 65536/65535 四组收发容量开始。连续拒绝两次后保留缩小的
+  容量，仅将受影响的 ID 减一。读回两种链接对象，核对 PduR 发送目标。
+  放回旧 ID 须再次拒绝，恢复容量后在原构建目录核对初始 ID。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

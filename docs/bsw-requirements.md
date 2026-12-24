@@ -534,6 +534,15 @@ exactly three CFs (00278, ECUC 00276). Repeated rejection and readback
 of both linked tables after recovery extend 00147 and ECUC 00301, 00268
 for eight capacity pairs. The three tooling gaps above remain open.
 
+[ADR-48](cantp-addressing.md#acceptance-contract) checks constant BS
+and STmin across two full blocks and suppresses a grant on a final
+block boundary (00067, 00278, ECUC 00276). It distinguishes cancellation
+before and during the last CF wait (00263, 00262) and checks BS changes,
+locking and readback (00302–00304, 00323). A second Mixed 29 address
+exercises metadata, reverse FC and parameter reuse (00331, 00332, 00338).
+Repairing just the ID with the smaller count still in force extends
+00147 and ECUC 00301, 00268. Handwritten tables leave these three partial.
+
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation
 types (00285, 00296) and table-driven channel timing (00286). The public
