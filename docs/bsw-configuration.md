@@ -596,6 +596,13 @@ side, reject each occupied ID and repair only its fifth binding to
 65505, 61441 or 65534. Check all five rows and callbacks in both
 objects and the PduR Tx targets after repair and restoration.
 
+[ADR-57](cantp-addressing.md#acceptance-contract) checks the reverse
+orders of two earlier pairs. Place 61439 before 61440 with 61443 slots
+and 65471 before 65472 with 65475 slots. Pair each with 65536 in both
+directions. After shrinking one direction, reject all four occupied IDs
+in turn and repair only row five to 61441, 65473 or 65534. Read back
+both objects after each repair and restoration as in ADR-56.
+
 With tables enabled, CanTp accepts at most 65536 PduR TP callbacks and
 65536 LSduR TP frames per direction. A local data frame ID of 65535
 uses row 65535. To select the same ID for reverse FC, set `FcSlot` to

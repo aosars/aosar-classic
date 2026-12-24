@@ -194,6 +194,14 @@ static void idle(void)
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
 }
 
+/* FALSE means the single mailbox still holds an unconfirmed write.
+ * Bus-off must fail that write before the caller brings CAN back online. */
+static void fail_pending_write(void)
+{
+    TEST_ASSERT_FALSE(Aosar_HostCanDrainTx(TRUE));
+    TEST_ASSERT_TRUE(Aosar_HostCanBusOff(0u));
+}
+
 static void trigger(PduIdType id)
 {
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(id));
@@ -497,19 +505,15 @@ static void report(uint32 index, uint8 service, uint8 error)
     TEST_ASSERT_EQUAL_UINT8(error, event->error_id);
 }
 
-/* ADR-56. Completion of an OVFLW without an upper buffer. */
-typedef enum
+/* TP-43/ADR-57. Both ticks count from the refused FF. Its OVFLW
+ * still owns the mailbox when another FF claims the Com buffer.
+ * @see SWS_CanTp_00318, SWS_CanTp_00311, SWS_CanTp_00370, SWS_CanTp_00362,
+ * SWS_CanTp_00166, SWS_CanTp_00364, ECUC_CanTp_00245 */
+static void check_long_overflow(boolean fd, uint8 firstTick, uint8 confirmTick,
+                                Std_ReturnType result)
 {
-    OVFLW_FAILED,       /**< Bus-off one tick before N_Ar expires. */
-    OVFLW_LATE_FAILURE, /**< Bus-off after the N_Ar diagnostics. */
-    OVFLW_LATE_SUCCESS  /**< Successful confirmation after N_Ar expiry. */
-} OverflowCompletion;
-
-/* TP-43/ADR-56. A second FF owns the Com buffer when the old OVFLW
- * completes. A late failure must not add another diagnostic.
- * @see SWS_CanTp_00318, SWS_CanTp_00311, SWS_CanTp_00370, SWS_CanTp_00362 */
-static void check_long_overflow(boolean fd, OverflowCompletion completion)
-{
+    TEST_ASSERT_TRUE(firstTick <= confirmTick);
+    TEST_ASSERT_TRUE((result == E_OK) || (result == E_NOT_OK));
     const Can_IdType id = fd ? 0x40000322u : 0x321u;
     const uint8 width = fd ? 12u : 8u;
     uint8 invalid[12] = { 0x10u, 0u, 0u, 0u, 0x0Fu, 0xFFu };
@@ -518,49 +522,74 @@ static void check_long_overflow(boolean fd, OverflowCompletion completion)
     receive(id, invalid, width);
     idle();
     receive(id, oversized, width);
-    tick_tp(1u);
-    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
-    TEST_ASSERT_EQUAL_UINT32(0u, app.indications);
-    receive(id, first, width);
-    const boolean expired = completion != OVFLW_FAILED;
-    if (expired) {
-        tick_tp(1u);
-        report(0u, 0x06u, CANTP_E_CANTPNAR_TIMEOUT_OCCURRED);
-        report(1u, 0x06u, CANTP_E_RX_COM);
+    /* The old N_Ar and the new FF's local N_Br each span two ticks.
+     * Only the new FF has an upper session to abort. */
+    uint32 errors = 0u;
+    uint32 indications = 0u;
+    for (uint32 tick = 0u; tick <= confirmTick; ++tick) {
+        if (tick != 0u) {
+            tick_tp(1u);
+        }
+        if (tick == 2u) {
+            report(0u, 0x06u, CANTP_E_CANTPNAR_TIMEOUT_OCCURRED);
+            report(1u, 0x06u, CANTP_E_RX_COM);
+            errors = 2u;
+        }
+        if (tick == ((uint32)firstTick + 2u)) {
+            report(2u, 0x06u, CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
+            report(3u, 0x06u, CANTP_E_RX_COM);
+            errors = 4u;
+            indications = 1u;
+            TEST_ASSERT_EQUAL_UINT16(fd ? FD : CLASSIC, app.rx_id);
+            TEST_ASSERT_EQUAL(E_NOT_OK, app.rx_result);
+        }
+        TEST_ASSERT_EQUAL_UINT32(errors, host_det_count());
+        TEST_ASSERT_EQUAL_UINT32(indications, app.indications);
+        if (tick == firstTick) {
+            receive(id, first, width);
+            TEST_ASSERT_EQUAL_UINT32(0u, app.indications);
+            TEST_ASSERT_EQUAL_UINT32(errors, host_det_count());
+        }
+        TEST_ASSERT_EQUAL_UINT32(0u, app.deliveries);
     }
-    TEST_ASSERT_EQUAL_UINT32(expired ? 2u : 0u, host_det_count());
-    TEST_ASSERT_EQUAL_UINT32(0u, app.indications);
-    uint32 errors;
-    if (completion == OVFLW_LATE_SUCCESS) {
+    if (result == E_OK) {
         Aosar_HostCanFrameType frame;
         take(&frame, id, fd ? 3u : 8u);
         const uint8 reply[8] = { 0x32u, 2u,    1u,    0xA5u,
                                  0xA5u, 0xA5u, 0xA5u, 0xA5u };
         TEST_ASSERT_EQUAL_HEX8_ARRAY(reply, frame.Data, frame.Length);
-        report(2u, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
-        errors = 3u;
+        report(errors, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
+        ++errors;
     } else {
-        TEST_ASSERT_FALSE(Aosar_HostCanDrainTx(TRUE));
-        TEST_ASSERT_TRUE(Aosar_HostCanBusOff(0u));
-        if (!expired) {
+        fail_pending_write();
+        if (confirmTick < 2u) {
             report(0u, 0x40u, CANTP_E_COM);
+            ++errors;
         }
-        errors = expired ? 2u : 1u;
         TEST_ASSERT_EQUAL_UINT32(errors, host_det_count());
-        TEST_ASSERT_EQUAL_UINT32(0u, app.indications);
+        TEST_ASSERT_EQUAL_UINT32(indications, app.indications);
         online();
     }
     TEST_ASSERT_EQUAL_UINT32(errors, host_det_count());
-    TEST_ASSERT_EQUAL_UINT32(0u, app.indications);
+    TEST_ASSERT_EQUAL_UINT32(indications, app.indications);
     TEST_ASSERT_EQUAL_UINT32(0u, app.deliveries);
     idle();
-    tick_tp(1u);
+    if (indications == 0u) {
+        /* The replacement FF still has at least one N_Br poll left. */
+        tick_tp(1u);
+    } else {
+        /* Both timers expired. Distinguish the retry from stale bytes. */
+        first[2] = 0xB7u;
+        receive(id, first, width);
+    }
     cts(id, !fd);
+    TEST_ASSERT_EQUAL_UINT32(indications, app.indications);
+    TEST_ASSERT_EQUAL_UINT32(errors, host_det_count());
     uint8 last[8] = {
         0x21u, (uint8)(width - 1u), width, 0xA5u, 0xA5u, 0xA5u, 0xA5u, 0xA5u
     };
     receive(id, last, fd ? 3u : 8u);
-    TEST_ASSERT_EQUAL_UINT32(1u, app.indications);
+    TEST_ASSERT_EQUAL_UINT32(indications + 1u, app.indications);
     TEST_ASSERT_EQUAL_UINT16(fd ? FD : CLASSIC, app.rx_id);
     TEST_ASSERT_EQUAL(E_OK, app.rx_result);
     TEST_ASSERT_EQUAL_UINT32(1u, app.deliveries);
@@ -570,43 +599,105 @@ static void check_long_overflow(boolean fd, OverflowCompletion completion)
     TEST_ASSERT_EQUAL_UINT8(
         E_OK, Com_ReceiveDynSignal(fd ? RX_FD : RX_CLASSIC, out, &size));
     TEST_ASSERT_EQUAL_UINT32(width, size);
-    for (uint32 i = 0u; i < size; ++i) {
+    TEST_ASSERT_EQUAL_UINT8((indications == 0u) ? 1u : 0xB7u, out[0]);
+    for (uint32 i = 1u; i < size; ++i) {
         TEST_ASSERT_EQUAL_UINT8(i + 1u, out[i]);
     }
     tick_tp(7u);
-    TEST_ASSERT_EQUAL_UINT32(1u, app.indications);
+    TEST_ASSERT_EQUAL_UINT32(1u, app.deliveries);
+    TEST_ASSERT_EQUAL_UINT32(indications + 1u, app.indications);
     TEST_ASSERT_EQUAL_UINT32(errors, host_det_count());
     idle();
 }
 
 static void test_classic_overflow(void)
 {
-    check_long_overflow(FALSE, OVFLW_LATE_SUCCESS);
+    check_long_overflow(FALSE, 1u, 2u, E_OK);
 }
 
 static void test_fd_overflow(void)
 {
-    check_long_overflow(TRUE, OVFLW_LATE_SUCCESS);
+    check_long_overflow(TRUE, 1u, 2u, E_OK);
 }
 
 static void test_classic_overflow_failure(void)
 {
-    check_long_overflow(FALSE, OVFLW_FAILED);
+    check_long_overflow(FALSE, 1u, 1u, E_NOT_OK);
 }
 
 static void test_fd_overflow_failure(void)
 {
-    check_long_overflow(TRUE, OVFLW_FAILED);
+    check_long_overflow(TRUE, 1u, 1u, E_NOT_OK);
 }
 
 static void test_classic_late_overflow_failure(void)
 {
-    check_long_overflow(FALSE, OVFLW_LATE_FAILURE);
+    check_long_overflow(FALSE, 1u, 2u, E_NOT_OK);
 }
 
 static void test_fd_late_overflow_failure(void)
 {
-    check_long_overflow(TRUE, OVFLW_LATE_FAILURE);
+    check_long_overflow(TRUE, 1u, 2u, E_NOT_OK);
+}
+
+static void test_classic_same_tick_overflow_failure(void)
+{
+    check_long_overflow(FALSE, 0u, 0u, E_NOT_OK);
+}
+
+static void test_fd_same_tick_overflow_failure(void)
+{
+    check_long_overflow(TRUE, 0u, 0u, E_NOT_OK);
+}
+
+static void test_classic_post_timeout_ff_success(void)
+{
+    check_long_overflow(FALSE, 12u, 12u, E_OK);
+}
+
+static void test_fd_post_timeout_ff_success(void)
+{
+    check_long_overflow(TRUE, 12u, 12u, E_OK);
+}
+
+static void test_classic_post_timeout_ff_failure(void)
+{
+    check_long_overflow(FALSE, 12u, 12u, E_NOT_OK);
+}
+
+static void test_fd_post_timeout_ff_failure(void)
+{
+    check_long_overflow(TRUE, 12u, 12u, E_NOT_OK);
+}
+
+static void test_classic_staggered_expiry(void)
+{
+    check_long_overflow(FALSE, 1u, 3u, E_NOT_OK);
+}
+
+static void test_fd_staggered_expiry(void)
+{
+    check_long_overflow(TRUE, 1u, 3u, E_NOT_OK);
+}
+
+static void test_classic_both_expired_success(void)
+{
+    check_long_overflow(FALSE, 0u, 2u, E_OK);
+}
+
+static void test_fd_both_expired_success(void)
+{
+    check_long_overflow(TRUE, 0u, 2u, E_OK);
+}
+
+static void test_classic_both_expired_failure(void)
+{
+    check_long_overflow(FALSE, 0u, 2u, E_NOT_OK);
+}
+
+static void test_fd_both_expired_failure(void)
+{
+    check_long_overflow(TRUE, 0u, 2u, E_NOT_OK);
 }
 
 /* ADR-32. The FF has been confirmed. Fail the CTS before N_Ar or
@@ -641,7 +732,7 @@ static void lose_cts(boolean fd, boolean expired)
         report(0u, 0x06u, CANTP_E_CANTPNAR_TIMEOUT_OCCURRED);
         report(1u, 0x06u, CANTP_E_RX_COM);
     }
-    TEST_ASSERT_TRUE(Aosar_HostCanBusOff(0u));
+    fail_pending_write();
     if (!expired) {
         report(0u, 0x40u, CANTP_E_COM);
     }
@@ -1150,7 +1241,7 @@ static void test_bus_off(void)
     take(&frame, 0x321u, 8u);
     uint8 grant[8] = { [0] = 0x30u };
     receive(frame.CanId, grant, sizeof(grant));
-    TEST_ASSERT_TRUE(Aosar_HostCanBusOff(0u));
+    fail_pending_write();
     report(0u, 0x40u, CANTP_E_COM);
     online();
     tick_tx(2u);
@@ -1933,9 +2024,7 @@ static void check_retired_rx(Can_IdType id, uint8 extension, uint8 bs,
     advance_and_check_retired_state(next, indications, errors,
                                     cts.confirmationDelayTicks);
     if (cts.result == CTS_FAILURE) {
-        /* Check that bus-off will fail a pending write. */
-        TEST_ASSERT_FALSE(Aosar_HostCanDrainTx(TRUE));
-        TEST_ASSERT_TRUE(Aosar_HostCanBusOff(0u));
+        fail_pending_write();
         check_retired_state(next, indications, errors);
         online();
     } else if (cts.result == CTS_SUCCESS) {
@@ -2169,15 +2258,37 @@ static void check_mixed_reuse(uint8 bs, uint32 frames, MixedEnd end)
 #else
     const uint8 next = bs;
 #endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
-    /* Mixed 29 FF carries one byte less than a full CF. The one-byte
-     * last CF makes the total an exact multiple of the CF capacity. */
-    TEST_ASSERT_TRUE((frames == 3u) || (frames == 4u));
+    /* Cancel after CF2 with at least two CFs left, even on FD
+     * (256 - 61 - 2 * 62). Otherwise a one-byte tail compensates
+     * for the FF carrying one byte less than a full CF. */
+    const boolean cancel =
+        (end == CANCEL_AFTER_CTS) || (end == CANCEL_SECOND_AFTER_CTS);
+    TEST_ASSERT_TRUE(cancel ? (frames == 2u)
+                            : ((frames == 3u) || (frames == 4u)));
     const uint32 cfBytes = (uint32)mixed_dl - 2u;
-    run_mixed_blocks(frames * cfBytes, frames, next, end, no_spacing,
-                     confirmed_cts);
+    const uint32 length = cancel ? 256u : (frames * cfBytes);
+    run_mixed_blocks(length, frames, next, end, no_spacing, confirmed_cts);
 #if (CANTP_CHANGE_PARAMETER_API) == STD_ON
     change_mixed_bs(bs);
 #endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
+}
+
+/* ADR-56/57. Withhold CF7 after both gaps. Each address gets the
+ * first reception on the expiry tick. Keep the ten-tick check too.
+ * @see SWS_CanTp_00312, SWS_CanTp_00313, SWS_CanTp_00338 */
+static void check_cf7_expiry(uint32 length, uint8 bs, MixedSpacing spacing,
+                             MixedEnd end)
+{
+    const CtsTiming now = { CTS_ALREADY_CONFIRMED, 0u, 0u };
+    run_mixed_blocks(length, 6u, bs, EXPIRE_FINAL_CF, spacing, now);
+    check_mixed_reuse(bs, 4u, FINISH_ORIGINAL_ONE_BYTE_CF);
+    run_mixed_blocks(length, 6u, bs, EXPIRE_FINAL_CF, spacing, now);
+    check_mixed_reuse(bs, 4u, FINISH_SECOND_ONE_BYTE_CF);
+    run_mixed_blocks(length, 6u, bs, EXPIRE_FINAL_CF, spacing, confirmed_cts);
+    check_mixed_reuse(bs, 4u,
+                      (end == FINISH_SECOND_FULL_CF)
+                          ? FINISH_ORIGINAL_ONE_BYTE_CF
+                          : FINISH_SECOND_ONE_BYTE_CF);
 }
 
 /* Preserve immediate transfers and repeat the final CF6/CF7 at
@@ -2196,15 +2307,8 @@ static void check_mixed_blocks(uint32 length, uint32 frames, uint8 bs,
                 const MixedSpacing spacing = { gapTicks, cf6Ticks, 0u };
                 run_mixed_blocks(length, frames, bs, end, spacing,
                                  confirmed_cts);
-                /* ADR-56. Withhold CF7 after the same two gaps. The
-                 * CTS after CF6 starts a fresh seven-tick N_Cr. */
                 if (frames == 7u) {
-                    run_mixed_blocks(length, 6u, bs, EXPIRE_FINAL_CF, spacing,
-                                     confirmed_cts);
-                    check_mixed_reuse(bs, 4u,
-                                      (end == FINISH_SECOND_FULL_CF)
-                                          ? FINISH_ORIGINAL_ONE_BYTE_CF
-                                          : FINISH_SECOND_ONE_BYTE_CF);
+                    check_cf7_expiry(length, bs, spacing, end);
                 }
             }
         }
@@ -2241,18 +2345,11 @@ static void check_retired_grant(uint32 length, uint8 bs, MixedEnd end,
         run_mixed_blocks(length, 6u, bs, end, spacing, cts);
         check_mixed_reuse(bs, frames, FINISH_ORIGINAL_ONE_BYTE_CF);
     }
-#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
-    /* Even on FD, 256 - 61 - 2 * 62 leaves two CFs. Cancel the first
-     * reuse on each address after the renewed BS 2 grant. */
-    const MixedEnd cancellations[] = { CANCEL_AFTER_CTS,
-                                       CANCEL_SECOND_AFTER_CTS };
-    for (size_t i = 0u; i < (sizeof(cancellations) / sizeof(cancellations[0]));
-         ++i) {
-        run_mixed_blocks(length, 6u, bs, end, spacing, cts);
-        check_mixed_blocks(256u, 2u, 2u, cancellations[i]);
-        change_mixed_bs(bs);
-    }
-#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
+    /* CF2 ends a block with either the new BS 2 or the fixed BS 1. */
+    run_mixed_blocks(length, 6u, bs, end, spacing, cts);
+    check_mixed_reuse(bs, 2u, CANCEL_AFTER_CTS);
+    run_mixed_blocks(length, 6u, bs, end, spacing, cts);
+    check_mixed_reuse(bs, 2u, CANCEL_SECOND_AFTER_CTS);
 }
 
 static void check_cts_outcome(uint32 length, uint8 bs, CtsTiming cts)
@@ -2262,14 +2359,16 @@ static void check_cts_outcome(uint32 length, uint8 bs, CtsTiming cts)
     check_retired_grant(length, bs, EXPIRE_CTS, 0u, cts);
 }
 
-/* ADR-51 to ADR-56. Test both callbacks on either side of the
+/* ADR-51 to ADR-57. Test both callbacks on either side of the
  * N_Ar and N_Cr intervals and at the upper end of the delay range.
  * @see SWS_CanTp_00215, SWS_CanTp_00311, SWS_CanTp_00312 */
 static void check_cf7_recovery(uint32 length, uint8 bs)
 {
-    static const uint8 delays[] = { 0u,   1u,   2u,   3u,   4u,  5u,
-                                    6u,   7u,   8u,   9u,   10u, 11u,
-                                    127u, 128u, 253u, 254u, 255u };
+    static const uint8 delays[] = { 0u,   1u,   2u,   3u,   4u,   5u,
+                                    6u,   7u,   8u,   9u,   10u,  11u,
+                                    12u,  13u,  14u,  15u,  16u,  31u,
+                                    32u,  63u,  64u,  126u, 127u, 128u,
+                                    129u, 252u, 253u, 254u, 255u };
     for (size_t i = 0u; i < (sizeof(delays) / sizeof(delays[0])); ++i) {
         const CtsTiming success = { CTS_SUCCESS, delays[i], 0u };
         const CtsTiming failure = { CTS_FAILURE, delays[i], 0u };
@@ -2480,6 +2579,18 @@ static void run_stack(boolean specific)
     RUN_TEST(test_fd_overflow_failure);
     RUN_TEST(test_classic_late_overflow_failure);
     RUN_TEST(test_fd_late_overflow_failure);
+    RUN_TEST(test_classic_same_tick_overflow_failure);
+    RUN_TEST(test_fd_same_tick_overflow_failure);
+    RUN_TEST(test_classic_post_timeout_ff_success);
+    RUN_TEST(test_fd_post_timeout_ff_success);
+    RUN_TEST(test_classic_post_timeout_ff_failure);
+    RUN_TEST(test_fd_post_timeout_ff_failure);
+    RUN_TEST(test_classic_staggered_expiry);
+    RUN_TEST(test_fd_staggered_expiry);
+    RUN_TEST(test_classic_both_expired_success);
+    RUN_TEST(test_fd_both_expired_success);
+    RUN_TEST(test_classic_both_expired_failure);
+    RUN_TEST(test_fd_both_expired_failure);
     RUN_TEST(test_classic_cts_failure);
     RUN_TEST(test_fd_cts_failure);
     RUN_TEST(test_classic_late_cts_failure);

@@ -647,6 +647,20 @@ at the PduR/Com boundary for ADR-20.
   disabled. The Mixed 29 cancellation fixture then keeps BS 1.
   The [cross build](../tests/integration/cantp/cross.cmake) reverses
   the ADR-54 word pair and adds the group 60 to 59 transition.
+- **ADR-57** In the [Mixed 29 loopbacks](../tests/integration/cantp/stack/test_stack.c),
+  repeat each of the 36 gap pairs with a full or one-byte CF7 missing.
+  On the N_Cr expiry tick start a fresh reception on the original
+  address, then repeat the timeout to give the second address its own
+  first use. Check all four CF markers and the metadata. Keep ADR-56's
+  ten-tick observation in separate runs.
+  After cancellation or N_Ar expiry, extend the successful and failed
+  CTS confirmation delays to cover 0–16, 31–32, 63–64, 126–129 and
+  252–255 ticks. For each address cancel the first reuse after the
+  grant following CF2. Fixed BS 1 requires three grants through that
+  point, while BS 2 requires two. Both leave at least two CFs due.
+  The [cross build](../tests/integration/cantp/cross.cmake) also checks
+  ascending IDs across groups 59 and 60 and across the word boundary
+  between 65471 and 65472.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77
