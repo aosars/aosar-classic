@@ -563,7 +563,7 @@ static void check_polls(uint32 count, PduIdType id)
     }
 }
 
-/* TP-43/ADR-57 to ADR-62. The old OVFLW still owns the mailbox when
+/* TP-43/ADR-57 to ADR-63. The old OVFLW still owns the mailbox when
  * another FF claims the Com buffer.
  * @see SWS_CanTp_00318, SWS_CanTp_00311, SWS_CanTp_00370, SWS_CanTp_00362,
  * SWS_CanTp_00166, SWS_CanTp_00364, ECUC_CanTp_00245 */
@@ -754,7 +754,7 @@ static void print_overflow_case(void)
     }
 }
 
-/* ADR-59 to ADR-62. Run each ordered pair of byte-sized offsets once per bus,
+/* ADR-59 to ADR-63. Run each ordered pair of byte-sized offsets once per bus,
  * budget and result. Wider loop counters include tick 255 without wrap.
  * Pass a non-null static budget so it survives a failed assertion.
  * Validate the candidate while Unity still owns a live default stack.
@@ -856,6 +856,26 @@ static void test_overflow_edges(void)
     };
     for (size_t i = 0u; i < (sizeof(edges) / sizeof(edges[0])); ++i) {
         sweep_budget(&edges[i]);
+    }
+}
+
+static void test_overflow_mixed(void)
+{
+    /* ADR-63. At a 1 ms period the lower endpoint is 999 us below
+     * the upper endpoint. Exchanging which timer uses the lower
+     * endpoint preserves the sum and both expected tick counts.
+     * Keep the current row alive for tearDown on assertion failure. */
+    static OverflowBudget budget;
+    for (uint32 ar = 1u; ar <= 4u; ++ar) {
+        for (uint32 br = 1u; br <= 4u; ++br) {
+            budget.arTicks = (uint8)ar;
+            budget.brTicks = (uint8)br;
+            budget.nbrUs = ((ar + br) * 1000u) - 999u;
+            budget.narUs = (ar * 1000u) - 999u;
+            sweep_budget(&budget);
+            budget.narUs = ar * 1000u;
+            sweep_budget(&budget);
+        }
     }
 }
 
@@ -2823,6 +2843,10 @@ int main(int argc, char **argv)
 #if defined(TEST_OVERFLOW_SWEEP)
     if ((argc == 2) && (strcmp(argv[1], "sweep-edges") == 0)) {
         RUN_TEST(test_overflow_edges);
+        return UNITY_END();
+    }
+    if ((argc == 2) && (strcmp(argv[1], "sweep-mixed") == 0)) {
+        RUN_TEST(test_overflow_mixed);
         return UNITY_END();
     }
     if ((argc == 2) && (strcmp(argv[1], "sweep-failures") == 0)) {

@@ -684,6 +684,14 @@ The [descending ID pairs](bsw-configuration.md) extend 00147 and
 ECUC 00301/00268. The nine partial ratings and the 00229 deviation
 keep the limits above.
 
+[ADR-63](cantp-addressing.md#acceptance-contract) exchanges the
+two local N_Br values in the [callback tests](../tests/integration/cantp/test_frames.c)
+(00166, 00312, ECUC 00279). [Mixed timer endpoints](cantp.md)
+extend 00222, 00311, 00318, 00362, 00364, 00370 and ECUC 00245/00277.
+[Ascending sparse IDs](bsw-configuration.md) extend 00147 and ECUC
+00301/00268. The nine partial ratings and the 00229 deviation
+retain the same limits.
+
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation
 types (00285, 00296) and table-driven channel timing (00286). The public
