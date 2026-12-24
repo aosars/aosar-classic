@@ -510,6 +510,26 @@ at the PduR/Com boundary for ADR-20.
   to 6/7, 7/6, 1025/2049, 2049/1025 and 65536/65536 Rx/Tx slots.
   Shrinking six slots to five must reject both ID 5 and occupied ID 3.
   Accept ID 4 and verify both linked objects as in ADR-48.
+- **ADR-50** In the [Mixed 29 loopback](../tests/integration/cantp/stack/test_stack.c),
+  end with one data byte on CF6 (36 bytes on Classical CAN, 372 on
+  64-byte CAN FD) or CF7 (42/434 bytes). With BS 3, only the latter
+  needs a third CTS. Before confirming it, cancel with either one
+  byte or a full CF7 pending (47/495 bytes). As in ADR-49, confirm
+  the old grant ten ticks late. With parameter changes enabled, the
+  next 256-byte reception must use BS 2. Cancel after the CTS at CF2
+  while at least two CFs remain, then restore BS 3.
+  For a one-byte CF7, leave the third CTS unconfirmed for two ticks
+  to expire N_Ar, or confirm after one tick and withhold CF7 for
+  seven more to expire N_Cr. In the latter case reject cancellation
+  one tick before expiry. Check the BS lock, one failed indication,
+  the specific timeout followed by RX_COM and no Com delivery.
+  Confirm the expired CTS and check ten more ticks for duplicates.
+  Complete a fresh transfer on the second address.
+  In the [cross build](../tests/integration/cantp/cross.cmake),
+  add 6/6, 1024/1025, 1025/1024, 64513/65536 and 65536/64513.
+  For these five pairs, try all four occupied IDs in each reduced
+  range before repair. Read back both tables after repair and again
+  after restoring the original ID and capacity.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

@@ -226,14 +226,15 @@ function(recover_by_id side)
     set(key "STACK_MIXED_${side}_NSDU")
     set(previous "${last_${side}}")
     math(EXPR last_${side} "${previous} - 1")
-    # ADR-49. With five slots, IDs 0..3 are already occupied.
-    if(last_${side} EQUAL 4)
-        string(REPLACE "${key} ${previous}u" "${key} 3u" duplicate "${ids}")
+    # ADR-49/50. Every reduced range still contains the first four IDs.
+    foreach(occupied IN LISTS ARGN)
+        string(REPLACE "${key} ${previous}u" "${key} ${occupied}u"
+            duplicate "${ids}")
         file(WRITE "${ecu}/include/stack.h" "${duplicate}")
         backdate("${ecu}/include/stack.h")
-        expect_rejection("occupied ${side} ID 3"
+        expect_rejection("occupied ${side} ID ${occupied}"
             "Check AOSAR_CANTP_CHANNEL_COUNT")
-    endif()
+    endforeach()
     string(REPLACE "${key} ${previous}u" "${key} ${last_${side}}u"
         corrected "${ids}")
     file(WRITE "${ecu}/include/stack.h" "${corrected}")
@@ -249,6 +250,7 @@ function(recover_by_id side)
 endfunction()
 
 # ADR-28/46/47/48. Vary both last IDs while keeping five callbacks.
+# Optional IDs after REMAP must be rejected before repairing the table.
 file(READ "${stack}/stack.h" handles)
 function(check_id_spaces RX TX recovery)
     set(limits "${settings}")
@@ -275,7 +277,7 @@ function(check_id_spaces RX TX recovery)
         backdate("${header}")
         reject_twice("${key} (${RX}/${TX})")
         if(recovery STREQUAL "REMAP")
-            recover_by_id("${side}")
+            recover_by_id("${side}" ${ARGN})
         endif()
         build_header("${limits}")
         check_id_objects("${last_RX}" "${last_TX}")
@@ -293,11 +295,17 @@ check_id_spaces(65 33 REMAP)
 check_id_spaces(65535 65536 REMAP)
 check_id_spaces(65536 65535 REMAP)
 # ADR-49. Dense IDs, independent bitmap windows and both full ranges.
-check_id_spaces(6 7 REMAP)
-check_id_spaces(7 6 REMAP)
+check_id_spaces(6 7 REMAP 3)
+check_id_spaces(7 6 REMAP 3)
 check_id_spaces(1025 2049 REMAP)
 check_id_spaces(2049 1025 REMAP)
 check_id_spaces(65536 65536 REMAP)
+# ADR-50. Both dense, then the first and last 1024-ID group changes.
+check_id_spaces(6 6 REMAP 0 1 2 3)
+check_id_spaces(1024 1025 REMAP 0 1 2 3)
+check_id_spaces(1025 1024 REMAP 0 1 2 3)
+check_id_spaces(64513 65536 REMAP 0 1 2 3)
+check_id_spaces(65536 64513 REMAP 0 1 2 3)
 check_id_spaces(65536 65536 RESTORE)
 
 # TP-42. Both periods fit the budgets. Only the task binding disagrees.

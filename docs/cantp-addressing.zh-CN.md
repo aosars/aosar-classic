@@ -375,6 +375,21 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   1025/2049、2049/1025 和 65536/65536 五组收发容量。容量从 6 缩到
   5 时，越界 ID 5 和已占用的 ID 3 均须拒绝。改为 ID 4 后按 ADR-48
   读回两种链接对象。
+- **ADR-50** 在 [Mixed 29 回环](../tests/integration/cantp/stack/test_stack.c)
+  中，让仅带一个数据字节的末帧落在 CF6（经典 CAN 为 36 字节，
+  64 字节 CAN FD 为 372 字节）或 CF7（42/434 字节）。BS 为 3 时，
+  仅后者需要第三个 CTS。分别在 CF7 仅剩一字节和满载（47/495 字节）
+  时于第三个 CTS 确认前取消，沿用 ADR-49 的十拍延迟确认。启用参数
+  修改时，下一条 256 字节报文应使用 BS 2。确认 CF2 后的 CTS 时还剩
+  至少两帧，此时取消应成功，随后恢复 BS 3。
+  当 CF7 仅剩一个数据字节时，第三个 CTS 两拍未确认触发 N_Ar 超时，
+  或者在一拍后确认，再等七拍仍未收到 CF7，触发 N_Cr 超时。后者在
+  到期前一拍仍应拒绝取消。检查 BS 锁定、单次失败通知、专用超时诊断
+  后紧跟 RX_COM，且 Com 无交付。补确认已超时的 CTS，再运行十拍检查
+  有无重复通知或诊断。随后换第二组地址完成新报文。
+  [交叉构建](../tests/integration/cantp/cross.cmake)增加 6/6、1024/1025、
+  1025/1024、64513/65536 和 65536/64513。这五组每次单侧缩容后先
+  逐一尝试四个已占用的 ID。修正后以及恢复原 ID 和容量后均读回两种配置表。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77
