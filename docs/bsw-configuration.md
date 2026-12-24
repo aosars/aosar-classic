@@ -672,6 +672,17 @@ through the five routes, keeping the others at 2000/2000 µs. With 2 µs
 jitter per timer, 5004 µs equals 90% of 5560 µs. Reject equality and
 accept 5561 µs.
 
+[ADR-41](cantp-addressing.md#acceptance-contract) checks all STmin
+bytes on an 8-byte Classical CAN route and a 64-byte FD route. For
+the 137 valid codes (0x00–0x7F and 0xF1–0xF9), reject an N_Cr of
+`floor(10 × gap / 9)` µs and accept one microsecond more. A zero gap
+still requires positive N_Cr. Reject the other 119 codes even with
+150 ms available. The incremental cross build accepts 0xF9 at 1001 µs,
+rejects it at 1000 µs and distinguishes 0xF9 from 0xFA at 150 ms.
+With STmin set to 0x7F, accept N_Cr values of 477218588, 477218589
+and 4294967295 µs. The first two straddle the point where multiplying
+N_Cr by nine exceeds 32 bits. The last is the maximum host value.
+
 For [CanTp](cantp.md), the ECU check must validate each Com–PduR–CanTp
 SDU separately from each CanTp–LSduR–CanIf frame. Check both directions,
 callback IDs, shared channels and reverse FC for physical segmentation.

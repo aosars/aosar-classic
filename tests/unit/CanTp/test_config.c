@@ -1247,6 +1247,46 @@ static void test_stmin_budget(void)
     }
 }
 
+/* ADR-41. Test every byte with room for two CFs. A reserved code
+ * must fail even when 127 ms would fit. For a valid code find the
+ * last rejected N_Cr, then move one microsecond into the valid range.
+ * @see ECUC_CanTp_00252, ECUC_CanTp_00279, SWS_CanTp_00147 */
+static void test_stmin_codes(void)
+{
+    CanTp_RxNSduType *const rx = &receivers[0];
+    rx->Link.Length = 14u;
+    rx->Bs = 1u;
+    for (uint32 bus = 0u; bus < 2u; ++bus) {
+        if (bus != 0u) {
+            use_fd_frames();
+            incoming[0].Length = 64u;
+        }
+        for (uint32 code = 0u; code <= 255u; ++code) {
+            rx->STmin = (uint8)code;
+            if ((code <= 0x7Fu) || ((code >= 0xF1u) && (code <= 0xF9u))) {
+                const uint32 gap_us =
+                    (code <= 0x7Fu) ? (code * 1000u) : ((code & 0x0Fu) * 100u);
+                rx->NcrUs = (10u * gap_us) / 9u;
+                TEST_ASSERT_FALSE(valid());
+                ++rx->NcrUs;
+                TEST_ASSERT_TRUE(valid());
+            } else {
+                rx->NcrUs = 150000u;
+                TEST_ASSERT_FALSE(valid());
+            }
+        }
+        /* Even the longest legal gap fits on both sides of the first
+         * N_Cr for which the comparison product exceeds 32 bits. */
+        rx->STmin = 0x7Fu;
+        rx->NcrUs = UINT32_MAX / 9u;
+        TEST_ASSERT_TRUE(valid());
+        ++rx->NcrUs;
+        TEST_ASSERT_TRUE(valid());
+        rx->NcrUs = UINT32_MAX;
+        TEST_ASSERT_TRUE(valid());
+    }
+}
+
 static void test_timing(void)
 {
     ecu.PeriodUs = 0u;
@@ -1318,5 +1358,6 @@ int main(void)
     RUN_TEST(test_tx_budget_edges);
     RUN_TEST(test_wide_budgets);
     RUN_TEST(test_stmin_budget);
+    RUN_TEST(test_stmin_codes);
     return UNITY_END();
 }

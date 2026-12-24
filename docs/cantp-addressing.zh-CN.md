@@ -264,6 +264,19 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   N_Cr 在第 7 拍到期。按顺序核对各超时和通信错误。CF2 仍待确认时，
   第 5、6、7 拍均应拒绝复用同一数据帧句柄的新请求。双方超时后，
   迟到的成功和失败确认都应释放帧供立即复用，不得重复取数、通知或报错。
+- **ADR-41** 在 Normal Fixed 和 Mixed 29 下，分别用经典 CAN 和 CAN FD
+  的八种帧长遍历 STmin 的 256 个字节值。任务周期为 100 微秒，BS 为 1。
+  两次发出的 CTS 都应携带本地设置。接收过程中拒绝修改，读回值保持不变。
+  CF1 可立即发出，将其确认推迟一拍，从确认时刻起算间隔。CF2 不得提前
+  取数或提交，间隔为零时应在第二个 CTS 到达时立即提交。
+  从确认 CF1 到收到第二个 CTS，只允许接收侧复制 CF1。在同一地址下
+  对比第一个 CTS 携带 0x7F 和 0x80 的情况。两者最初都对应 127 毫秒，
+  只有第一个 CTS 携带 0x7F 时，第二个 CTS 的 0xF3 才能把间隔缩短到
+  300 微秒。
+  对每个保留值，本地保持 0xF3，只改写交给发送端的第一个 CTS。
+  第二个 CTS 不得缩短 127 毫秒的回退间隔，CF2 应在 N_Cs 的最后一拍
+  （第 1270 拍）发出。不再修改参数，在同一路由上换用另一个地址发送
+  下一条 N-SDU，验证 CF2 间隔恢复为 300 微秒。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

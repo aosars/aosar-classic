@@ -156,6 +156,21 @@ reject_rows(RxNSduType rx ".DataFrame = 1u" ".DataFrame = 2u")
 reject_rows(TxNSduType tx ".FcSlot = 2u" ".FcSlot = 3u")
 # Using the data index for reverse FC selects the other bus in each case.
 set(derive "Check AOSAR_CANTP_CHANNEL_COUNT")
+# ADR-41. A 900 us gap fits 1001 us but reaches 90% at 1000 us.
+# Keep the original table outside this incremental build sequence.
+function(check_stmin)
+    change_rows(valid RxNSduType rx ".STmin = 1u" ".STmin = 0xF9u")
+    change_rows(valid RxNSduType rx ".NcrUs = 7000u" ".NcrUs = 1001u")
+    file(WRITE "${table}" "${valid}")
+    execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+    reject_rows(RxNSduType rx ".NcrUs = 1001u" ".NcrUs = 1000u" "${derive}")
+    change_rows(valid RxNSduType rx ".NcrUs = 1001u" ".NcrUs = 150000u")
+    file(WRITE "${table}" "${valid}")
+    execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+    reject_rows(RxNSduType rx ".STmin = 0xF9u" ".STmin = 0xFAu" "${derive}")
+endfunction()
+check_stmin()
+
 reject_rows(RxNSduType rx ".FcSlot = 2u" ".FcSlot = 1u" "${derive}")
 reject_rows(TxNSduType tx ".FcSlot = 3u" ".FcSlot = 1u" "${derive}")
 foreach(side IN ITEMS Rx Tx)

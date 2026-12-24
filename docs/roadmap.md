@@ -145,6 +145,8 @@ immediate reuse afterwards, both timer splits on each Rx route and
 a CanIf output length that matches neither FD capacity.
 ADR-40 checks CF retries after STmin, independent N_Cs, N_As and N_Cr
 deadlines, late confirmations and the peer budget on each Tx route.
+ADR-41 checks every STmin byte, including local rejection of reserved
+codes, the sender's 127 ms fallback and recovery on the next SDU.
 
 ## Configuration automation
 
