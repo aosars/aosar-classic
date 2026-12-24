@@ -701,6 +701,14 @@ header and table period to 100 µs and repeat the two rounding cases and
 the jitter case above across the table. Restore the original period
 and rebuild the valid table.
 
+[ADR-44](cantp-addressing.md#acceptance-contract) applies the 100 µs
+limits to each of the five Tx routes in turn. For each split and the
+jitter case, first build with all five peer timeouts at the smallest
+accepted value. Shorten only the selected timeout by 1 µs and require
+the channel derivation diagnostic. Each of the 15 rejections starts
+from the valid table. Failure labels identify the route, N_As and
+jitter. The 1 ms rotation also names the N_Ar or N_As setting.
+
 For [CanTp](cantp.md), the ECU check must validate each Com–PduR–CanTp
 SDU separately from each CanTp–LSduR–CanIf frame. Check both directions,
 callback IDs, shared channels and reverse FC for physical segmentation.

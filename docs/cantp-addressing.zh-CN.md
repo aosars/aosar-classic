@@ -300,6 +300,18 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   第 20 拍仍未确认则 N_As 到期。此时保持句柄占用，直至 N_Cr 到期后
   收到迟到确认。确认成功或失败均不得重复通知上层。检查下一次传输恢复。
   两种寻址均覆盖经典 CAN 和全部 CAN FD 帧长。
+- **ADR-44** 保持 100 微秒周期，两种寻址均遍历九种总线与帧长组合。
+  从 CF1 确认起计拍，第 1 拍确认第二个 CTS，第 99 拍结束时交付，
+  此时距 N_Bs 到期还差一拍。从交付起，保留值回退间隔余 1171 拍，
+  N_Cr 余 1402 拍。连续 128 次 BUSY 后在第 1299 拍提供末字节。
+  再过 19 拍确认 CF2 应成功。若到第 20 拍仍未确认，检查 N_As 到期，
+  并在 N_Cr 到期后分别返回成功和失败确认。连续 129 次 BUSY 时，
+  第 1300 拍 N_Cs 到期，不再取数。换地址验证恢复。
+  另一次在 CF1 确认后的第 100 拍结束时交付同一 CTS。发送端已因
+  N_Bs 超时失败，应忽略该帧。期间不得复制数据，1401 拍后 N_Cr 到期。
+  最后既不确认也不交付第二个 CTS，检查第 20 拍 N_Ar 到期和第 100 拍
+  N_Bs 到期。再逐拍检查 14 拍，第 114 拍分别返回成功和失败确认，
+  均不得新增通知、诊断或数据复制。随后立即复用路由。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

@@ -156,14 +156,14 @@ reject_rows(RxNSduType rx ".DataFrame = 1u" ".DataFrame = 2u")
 reject_rows(TxNSduType tx ".FcSlot = 2u" ".FcSlot = 3u")
 # Using the data index for reverse FC selects the other bus in each case.
 set(derive "Check AOSAR_CANTP_CHANNEL_COUNT")
-# ADR-43. Shift microseconds from N_As to N_Cs without changing the
+# ADR-43/44. Shift microseconds from N_As to N_Cs without changing the
 # raw sum. Round each timer to 100 us and count jitter twice.
 function(check_fine_budget shift jitter fits short)
     string(REPLACE ".PeriodUs = 1000u,"
         ".PeriodUs = 100u, .JitterUs = ${jitter}u," valid "${valid}")
+    math(EXPR nas "2000 - ${shift}")
     if(NOT shift EQUAL 0)
         math(EXPR ncs "130000 + ${shift}")
-        math(EXPR nas "2000 - ${shift}")
         change_rows(valid TxNSduType tx ".NcsUs = 130000u" ".NcsUs = ${ncs}u")
         change_rows(valid TxNSduType tx ".NasUs = 2000u" ".NasUs = ${nas}u")
     endif()
@@ -171,8 +171,8 @@ function(check_fine_budget shift jitter fits short)
         ".PeerNcrUs = 146667u" ".PeerNcrUs = ${fits}u")
     file(WRITE "${table}" "${valid}")
     execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
-    reject_rows(TxNSduType tx
-        ".PeerNcrUs = ${fits}u" ".PeerNcrUs = ${short}u" "${derive}")
+    check_budget_rows("Tx NasUs ${nas} us, jitter ${jitter} us"
+        ".PeerNcrUs = ${fits}u" ".PeerNcrUs = ${short}u" "")
 endfunction()
 # ADR-41. A 900 us gap fits 1001 us but reaches 90% at 1000 us.
 # Keep the original table outside this incremental build sequence.
@@ -195,8 +195,10 @@ function(check_stmin)
         ".PeerNcrUs = 7000u" ".PeerNcrUs = 146667u")
     file(WRITE "${table}" "${valid}")
     execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
-    check_budget_rows(Tx ".PeerNcrUs = 146667u" ".PeerNcrUs = 146666u" "")
-    check_budget_rows(Tx ".NcsUs = 130000u" ".NcsUs = 130001u" "")
+    check_budget_rows("Tx NasUs 2000 us"
+        ".PeerNcrUs = 146667u" ".PeerNcrUs = 146666u" "")
+    check_budget_rows("Tx NasUs 2000 us"
+        ".NcsUs = 130000u" ".NcsUs = 130001u" "")
 
     string(REPLACE "CANTP_MAIN_FUNCTION_PERIOD_US 1000u"
         "CANTP_MAIN_FUNCTION_PERIOD_US 100u" fine "${settings}")
@@ -257,6 +259,7 @@ function(check_peer_budget side jitter fits short)
             math(EXPR selected_us "4000 - ${ack}")
         endif()
     else()
+        set(ack 2000)
         set(field ".${peer} = ${fits}u")
         set(accepted "")
     endif()
@@ -264,11 +267,12 @@ function(check_peer_budget side jitter fits short)
         ".${peer} = ${original}u" "${field}")
     file(WRITE "${table}" "${valid}")
     execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
-    check_budget_rows(${side} "${field}" ".${peer} = ${short}u" "${accepted}")
+    check_budget_rows("${side} ${timer} ${ack} us"
+        "${field}" ".${peer} = ${short}u" "${accepted}")
 endfunction()
 # Change exactly one of five timer fields. For the optional accepted
 # value, use the timer pair prepared by check_peer_budget on that row.
-function(check_budget_rows side field rejected accepted)
+function(check_budget_rows label field rejected accepted)
     # Advance past each original field without carrying the failure forward.
     string(LENGTH "${field}" width)
     set(prefix "")
@@ -276,7 +280,7 @@ function(check_budget_rows side field rejected accepted)
     foreach(row RANGE 0 4)
         string(FIND "${rest}" "${field}" pos)
         if(pos LESS 0)
-            message(FATAL_ERROR "Missing timer field in ${side} row ${row}")
+            message(FATAL_ERROR "Missing timer field in ${label} row ${row}")
         endif()
         string(SUBSTRING "${rest}" 0 ${pos} before)
         math(EXPR next "${pos} + ${width}")
@@ -285,7 +289,7 @@ function(check_budget_rows side field rejected accepted)
         if(accepted)
             if(NOT before MATCHES "[.]${timer} = 2000u," OR
                NOT before MATCHES "[.]${local} = ${other}u,")
-                message(FATAL_ERROR "Missing timer pair in ${side} row ${row}")
+                message(FATAL_ERROR "Missing timer pair in ${label} row ${row}")
             endif()
             string(REPLACE ".${timer} = 2000u" ".${timer} = ${ack}u"
                 selected "${before}")
@@ -295,12 +299,12 @@ function(check_budget_rows side field rejected accepted)
             execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
         endif()
         file(WRITE "${table}" "${prefix}${selected}${rejected}${rest}")
-        expect_rejection("${side} row ${row}, ${rejected}" "${derive}")
+        expect_rejection("${label} row ${row}, ${rejected}" "${derive}")
         string(APPEND prefix "${before}${field}")
     endforeach()
     string(FIND "${rest}" "${field}" extra)
     if(NOT extra EQUAL -1)
-        message(FATAL_ERROR "Unexpected extra ${side} timer field")
+        message(FATAL_ERROR "Unexpected extra ${label} timer field")
     endif()
 endfunction()
 

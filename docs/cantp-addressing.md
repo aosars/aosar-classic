@@ -409,6 +409,22 @@ at the PduR/Com boundary for ADR-20.
   through N_Cr expiry, then accept either late confirmation result
   without another upper-layer notification. Check recovery on the
   next transfer. Run both formats on Classical CAN and all FD widths.
+- **ADR-44** Keep the 100 µs period and both addressing formats at
+  all nine bus and frame size combinations. Count from CF1 confirmation.
+  Confirm the second CTS on tick 1. Deliver it after tick 99, one tick
+  before N_Bs expires. From delivery, 1171 ticks of the reserved gap
+  and 1402 ticks of N_Cr remain. After 128 BUSY replies, supply the
+  last byte on tick 1299. Check CF2 confirmation after 19 more ticks
+  or N_As expiry after 20, then both late results after N_Cr expiry.
+  With 129 BUSY replies, tick 1300 expires N_Cs without another copy.
+  Check recovery on a new address.
+  In a separate run deliver the same CTS immediately after tick 100
+  from CF1 confirmation. Tx has already failed with N_Bs. Ignore the
+  grant, make no copies and expire N_Cr 1401 ticks later.
+  Finally withhold both confirmation and delivery. Check N_Ar on
+  tick 20 and N_Bs on tick 100, then check each of 14 more ticks.
+  Return success or failure on tick 114 without another notification,
+  diagnostic or copy. Reuse the route immediately.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77
