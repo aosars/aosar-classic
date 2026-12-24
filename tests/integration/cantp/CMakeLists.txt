@@ -157,12 +157,38 @@ foreach(profile IN ITEMS stack queued)
             CANTP_PENDING_TX_NSDU_SUPPORT=STD_ON
         )
     endif()
-    add_host_test(test_cantp_${profile} cantp_${profile} stack/test_stack.c
-        stack_channels stack_com ${transport} test_schm_binding aosar_host_det
-        test_cantp_check unity
-    )
-    target_sources(test_cantp_${profile} PRIVATE stack/ecu.c)
 endforeach()
+
+# ADR-46/47. PduR binds the Tx ID at link time. Reuse the transport
+# libraries and channel counts since only the fifth route's IDs vary.
+function(add_stack_pair suffix rx tx)
+    foreach(profile IN ITEMS stack queued specific)
+        set(name "cantp_${profile}${suffix}")
+        set(options)
+        set(channels stack_channels)
+        set(transport cantp_stack_transport)
+        if(profile STREQUAL "specific")
+            set(channels specific_channels)
+            set(options TEST_SPECIFIC)
+        elseif(profile STREQUAL "queued")
+            set(transport cantp_queued_transport)
+        endif()
+        add_host_test(test_${name} ${name} stack/test_stack.c
+            ${channels} stack_com ${transport} test_schm_binding
+            aosar_host_det test_cantp_check unity
+        )
+        target_sources(test_${name} PRIVATE stack/ecu.c)
+        target_compile_definitions(test_${name} PRIVATE
+            STACK_CANCEL_RX_NSDU=${rx}u STACK_MIXED_TX_NSDU=${tx}u ${options}
+        )
+    endforeach()
+endfunction()
+add_stack_pair("" 65534 65535)
+add_stack_pair(_reverse 65535 65534)
+add_stack_pair(_dense_rx 4 65535)
+add_stack_pair(_dense_tx 65534 4)
+add_stack_pair(_ids_31_32 31 32)
+add_stack_pair(_ids_32_31 32 31)
 
 # Controlled confirmations, copy budgets and sparse N-SDU handles.
 foreach(profile IN ITEMS pending sev_pending)
@@ -221,14 +247,7 @@ target_link_libraries(test_cantp_read_only PRIVATE
 )
 add_test(NAME cantp_read_only COMMAND test_cantp_read_only)
 
-# ADR-07..09. Run the alternate five-route ECU through the same
-# validator and real Com loopback as the default tables.
-add_host_test(test_cantp_specific cantp_specific stack/test_stack.c
-    specific_channels stack_com cantp_stack_transport test_schm_binding
-    aosar_host_det test_cantp_check unity
-)
-target_sources(test_cantp_specific PRIVATE stack/ecu.c)
-target_compile_definitions(test_cantp_specific PRIVATE TEST_SPECIFIC)
+# ADR-07..09. Validate both five-route ECU layouts.
 foreach(profile IN ITEMS layout specific_layout)
     set(target test_cantp_${profile})
     add_executable(${target} ../../../config/check_config.c

@@ -13,10 +13,12 @@
 #include "Std_Types.h"
 #include "Platform_Types.h"
 
-/* Mixed 29 uses the last legal N-SDU ID in both directions. Its
- * PduR callback and local frame handles remain four. */
+/* Mixed 29 defaults to the last ID in each direction. The cancellation
+ * cases vary the Tx binding at build time and rebind Rx at init. */
 #define STACK_MIXED_RX_NSDU 65535u
+#ifndef STACK_MIXED_TX_NSDU
 #define STACK_MIXED_TX_NSDU 65535u
+#endif /* !defined(STACK_MIXED_TX_NSDU) */
 
 /* Com uses separate PDU domains and one shared signal ID space.
  * Skip both IF routes in each direction. */

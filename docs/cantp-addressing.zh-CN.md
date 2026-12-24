@@ -334,6 +334,17 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   5/65536、65535/65536 和 65536/65536 五组收发容量。各方向最后一个 ID
   分配给第五条路由。回拨头文件时间戳，每次仅将一个方向的容量减一，
   通道推导必须拒绝，恢复后在同一目录重新构建成功。
+- **ADR-47** 在[三种回环配置](../tests/integration/cantp/CMakeLists.txt)下，
+  对 65534/65535、65535/65534、4/65535、65534/4、31/32、32/31 六组
+  收发 ID 分别执行 ADR-46 的两种取消顺序。覆盖经典 CAN、64 字节 CAN FD
+  和启用发送排队的 FD。第二个 CTS 前后 BS 均锁定为 1，包括发送已取消的
+  情况。取消接收后将 BS 改为 3 并读回。开始接收 321 字节的新报文，核对
+  首次授权，拒绝将 BS 改为 2，读回仍为 3。下一次 CTS 必须在 CF3 后发出。
+  再次取消接收，发送侧不得收到额外通知。
+  在上述五组交叉构建容量基础上增加 65536/65535、32/33、33/32。八组均须
+  对每次单侧缩容连续拒绝两次。缩容前和每次恢复后，分别将原生与 Generic
+  配置表对象链接到同一个 [PduR 检查程序](../tests/integration/cantp/stack/check_pdur.c)，
+  验证收发第五行 ID、PduR 发送目标和 IF 交付。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

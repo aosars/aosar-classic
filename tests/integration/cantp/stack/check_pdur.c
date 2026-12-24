@@ -3,9 +3,11 @@
 
 /**
  * @file check_pdur.c
- * @brief Check the native router after an incremental CanTp ID change.
- * @see ECUC_CanTp_00268, SWS_PduR_00326, SWS_PduR_00330
+ * @brief Check both CanTp IDs and PduR after an incremental build.
+ * @see ECUC_CanTp_00301, ECUC_CanTp_00268, SWS_CanTp_00147,
+ * SWS_PduR_00326, SWS_PduR_00330
  */
+#include "CanTp_Config.h"
 #include "Com.h"
 #include "ComStack_Types.h"
 #include "PduR.h"
@@ -54,7 +56,12 @@ int main(void)
     uint8 data = 0u;
     const PduInfoType pdu = { &data, NULL_PTR, 1u };
 
-    if (PduR_TpTxRoutes[4].CanTpId != EXPECTED_ID) {
+    if ((CanTp_Config.Rx.Count != 5u) || (CanTp_Config.Tx.Count != 5u) ||
+        (CanTp_Config.Rx.Items == NULL_PTR) ||
+        (CanTp_Config.Tx.Items == NULL_PTR) ||
+        (CanTp_Config.Rx.Items[4].Link.Id != EXPECTED_RX) ||
+        (CanTp_Config.Tx.Items[4].Link.Id != EXPECTED_TX) ||
+        (PduR_TpTxRoutes[4].CanTpId != EXPECTED_TX)) {
         return 1;
     }
     /* A rejected TP destination leaves even the valid IF route offline. */

@@ -158,6 +158,8 @@ and tracks backdated ECU changes separately for configuration, CanTp
 and PduR in Ninja builds.
 ADR-46 checks cancellation and BS access with separate Rx and Tx IDs
 on one channel and varies both ID limits in the same cross build.
+ADR-47 exercises six ID pairs across cancellation and restart, then
+checks linked tables after recovery for eight Rx/Tx capacity pairs.
 
 ## Configuration automation
 

@@ -526,6 +526,14 @@ error. These handwritten tables extend 00147 and ECUC 00301, 00268.
 All three stay partial pending automatic ID assignment, reference
 resolution and consistency checks in the configuration tool.
 
+[ADR-47](cantp-addressing.md#acceptance-contract) checks both cancellation
+orders with six Rx/Tx ID pairs (00255, 00256, 00263). It tests BS writes,
+reads and locking across cancellation and restart (00302, 00323, 00303,
+00304). The next reception advertises BS 3 and renews the grant after
+exactly three CFs (00278, ECUC 00276). Repeated rejection and readback
+of both linked tables after recovery extend 00147 and ECUC 00301, 00268
+for eight capacity pairs. The three tooling gaps above remain open.
+
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation
 types (00285, 00296) and table-driven channel timing (00286). The public
