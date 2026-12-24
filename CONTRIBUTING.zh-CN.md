@@ -66,8 +66,10 @@ Pages 只发布 `main` 最新提交的文档及对应的覆盖率报告。
 
 按[共享发布流程](https://github.com/aosars/aosar/blob/main/CONTRIBUTING.zh-CN.md#发布流程)
 维护[英文](CHANGELOG.md)和[中文](CHANGELOG.zh-CN.md)更新日志。
-[发布工作流](.github/workflows/release.yml)在 Windows 和 Linux 上额外运行
-`host-release`，并发布完整双语说明。
+[发布工作流](.github/workflows/release.yml)在 Windows 和 Linux 上额外测试
+Release 构建，并发布完整双语说明。Linux 的 Debug 步骤已执行相同的
+`cantp_cross_config`，因此 Release 步骤跳过该项。独立运行
+`cmake --workflow --preset host-release` 仍包含 Linux 交叉构建。
 
 ## 贡献许可
 

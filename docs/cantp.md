@@ -348,10 +348,32 @@ and failed confirmations. This adds 4,210,688 cases, bringing the
 three sweeps to 71 budgets and 9,342,464 cases. Check every poll,
 the order of timeout reports and reuse after the old confirmation.
 
-CI and the coverage script default to four parallel CTest processes
-so the three sweeps can overlap the Linux cross build. Each process
-keeps its own serial host state. Set `CTEST_PARALLEL_LEVEL=1` for
-a serial coverage run. The CI job timeout remains ten minutes.
+ADR-64 applies the same length and wait ranges to the original
+1700/2250, 1001/1999, 999/2001 and 1000/2000 µs pairs. Replacing
+the original 165 cases with 1,208 gives 2,416 distinct cases per
+profile across both orders. The 14-byte Classical CAN transfer
+keeps BS 1 and a one-tick wait. For Mixed 29 FD with BS 2, check
+N_Br before each non-final block copy, the full 3000 µs N_Cr
+inside a block and zero on the final CF, including CF16 at SN 0.
+
+With CanTp DET off, `cantp_sweep_inner` moves each mixed endpoint
+one microsecond inward. For example, 2/1999 and 999/1002 µs still
+give one N_Ar tick and two local N_Br ticks at a 1 ms period.
+These 32 pairs add 4,210,688 cases with the same poll, diagnostic
+and recovery checks. The four sweeps cover 103 distinct pairs
+and 13,553,152 cases.
+
+CI and coverage default to four parallel CTest processes. On Linux
+CTest gives the long cross build priority so it can start alongside
+the sweeps. Each process keeps its own serial host state. Set
+`CTEST_PARALLEL_LEVEL=1` for serial coverage. The CI job timeout
+remains ten minutes.
+
+In the Linux release job, Debug already runs `cantp_cross_config`
+with the same source tree and compiler. Its separate Generic build
+does not inherit the host build type. After Debug succeeds, the
+Release step excludes only that test. The standalone `host-release`
+workflow retains it. Windows continues to run the full workflow.
 
 The loopback pairs each N_Ar duration of one to four ticks with
 each N_Br duration in that range. For example, the same 4002 µs

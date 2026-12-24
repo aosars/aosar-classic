@@ -17,7 +17,7 @@ for preset in host-debug host-debug-det host-three; do
     cmake --preset "$preset" -B "$build" \
         -DCMAKE_PROJECT_INCLUDE="$PWD/tests/coverage.cmake"
     cmake --build "$build"
-    # The three CanTp sweeps and the cross build use separate processes.
+    # The four CanTp sweeps and the cross build use separate processes.
     ctest --test-dir "$build" --parallel "${CTEST_PARALLEL_LEVEL:-4}" \
         --output-on-failure --no-tests=error
     for exe in "$build"/tests/{,acceptance/}test_*; do

@@ -187,11 +187,12 @@ endfunction()
 add_stack_pair("" 65534 65535)
 # ADR-59. The full tick sweep is independent of the fifth route's IDs.
 target_compile_definitions(test_cantp_stack PRIVATE TEST_OVERFLOW_SWEEP)
-# ADR-62/63. Run the extra grids once per build type. Both DET
+# ADR-62 to ADR-64. Run the extra grids once per build type. Both DET
 # modes already cover every rounded deadline pair in cantp_stack.
 if(NOT AOSAR_CANTP_DEV_ERROR_DETECT)
     add_test(NAME cantp_sweep_edges COMMAND test_cantp_stack sweep-edges)
     add_test(NAME cantp_sweep_mixed COMMAND test_cantp_stack sweep-mixed)
+    add_test(NAME cantp_sweep_inner COMMAND test_cantp_stack sweep-inner)
 endif()
 add_test(NAME cantp_sweep_failures
     COMMAND "${CMAKE_COMMAND}" "-DPROGRAM=$<TARGET_FILE:test_cantp_stack>"
@@ -289,6 +290,8 @@ if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux" AND NOT AOSAR_CANTP_DEV_ERROR_DETECT)
             -Dcompiler=${CMAKE_C_COMPILER}
             -P "${CMAKE_CURRENT_SOURCE_DIR}/cross.cmake"
     )
+    # Start the longest test before the four sweeps fill all CI slots.
+    set_tests_properties(cantp_cross_config PROPERTIES COST 1)
 endif()
 
 # Compile the module without the native checker. On these hosts ~0u

@@ -517,6 +517,9 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
 - **ADR-63** 在两种 FD 等待拍数下交换本地 N_Br，两种总线均验证
   [计时上下端点交叉配对](cantp.zh-CN.md)，并以升序复测
   [ID 边界](bsw-configuration.zh-CN.md)。
+- **ADR-64** 两种预算顺序下，所有 FD 长度均验证两种等待拍数。
+  [交叉配对的端点各向内移动一微秒](cantp.zh-CN.md)，再验证
+  [两对升序 ID](bsw-configuration.zh-CN.md)。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77
