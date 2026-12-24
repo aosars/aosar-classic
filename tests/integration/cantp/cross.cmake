@@ -201,6 +201,32 @@ function(check_peer_budget jitter fits short)
 endfunction()
 check_peer_budget(0 4445 4444)
 check_peer_budget(1 4447 4446)
+# ADR-38. 4000 + 2 * 7 equals 90% of 4460. Equality must fail on every row.
+check_peer_budget(7 4461 4460)
+
+# The first four routes need four ticks (1999 + 2000 us). The last
+# needs five (2001 + 1999 us). Borrowing either local field from a
+# preceding row would let the last peer pass at the strict limit.
+function(check_split_budget)
+    string(REPLACE ".PeriodUs = 1000u,"
+        ".PeriodUs = 1000u, .JitterUs = 2u," valid "${valid}")
+    string(FIND "${valid}" ".NarUs = 2000u" split REVERSE)
+    if(split LESS 0)
+        message(FATAL_ERROR "Missing final Rx timer")
+    endif()
+    string(SUBSTRING "${valid}" 0 ${split} first)
+    string(SUBSTRING "${valid}" ${split} -1 last)
+    string(REPLACE ".NbrUs = 4000u" ".NbrUs = 3999u" first "${first}")
+    string(REPLACE ".PeerNbsUs = 10000u" ".PeerNbsUs = 4449u" first "${first}")
+    string(REPLACE ".NarUs = 2000u" ".NarUs = 1999u" last "${last}")
+    string(REPLACE ".PeerNbsUs = 10000u" ".PeerNbsUs = 5561u" last "${last}")
+    set(valid "${first}${last}")
+    file(WRITE "${table}" "${valid}")
+    execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+    # 5000 + 2 * 2 equals 90% of 5560.
+    reject_table(".PeerNbsUs = 5561u" ".PeerNbsUs = 5560u" "${derive}")
+endfunction()
+check_split_budget()
 
 reject_table(".CallbackId = 1u" ".CallbackId = 5u"
     "Check AOSAR_CANTP_CHANNEL_COUNT")
@@ -239,7 +265,7 @@ string(REPLACE ".Length = 64u," ".Length = 12u," wrong_side "${short_rx}")
 file(WRITE "${table}" "${wrong_side}")
 expect_failure("CanIf matches Rx instead of Tx" "Invalid transport output")
 
-# ADR-35..37. Change both tables locally. CanIf must match Tx, even
+# ADR-35..38. Change both tables locally. CanIf must match Tx, even
 # when the Rx capacity is larger.
 function(check_fd_pair rx_bytes tx_bytes)
     change_rows(valid FrameType rx_frames "FD_ID, 64u" "FD_ID, ${rx_bytes}u")
@@ -256,6 +282,8 @@ check_fd_pair(16 48)
 check_fd_pair(48 16)
 check_fd_pair(12 32)
 check_fd_pair(32 12)
+check_fd_pair(20 24)
+check_fd_pair(24 20)
 
 # ADR-33. A shorter legal TX_DL must agree with CanIf. Keep the Rx
 # ceiling at 64 throughout both builds of the same ECU.

@@ -637,6 +637,17 @@ budget becomes 4002 microseconds. It exceeds 90% of 4446 microseconds
 but fits below 90% of 4447. The check applies to each Rx route
 independently ([ADR-37](cantp-addressing.md#acceptance-contract)).
 
+[ADR-38](cantp-addressing.md#acceptance-contract) checks equality too.
+With 7 microseconds of jitter per timer, 4014 microseconds is exactly
+90% of 4460. Each route must reject 4460 and accept 4461. A second
+case uses 2 microseconds of jitter per timer. The first four routes
+use 1999 and 2000 microseconds for N_Br and N_Ar, so four ticks plus
+jitter fit a peer N_Bs of 4449 microseconds. The last route splits
+4000 into 2001 and 1999. These take three and two ticks respectively.
+Its 5004-microsecond budget requires 5561 microseconds from the peer.
+Rounding the sum or borrowing either stored timer from the first route
+would incorrectly admit 5560.
+
 For [CanTp](cantp.md), the ECU check must validate each Com–PduR–CanTp
 SDU separately from each CanTp–LSduR–CanIf frame. Check both directions,
 callback IDs, shared channels and reverse FC for physical segmentation.

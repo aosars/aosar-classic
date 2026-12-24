@@ -56,6 +56,7 @@ static struct
     uint32 initial;       /**< First grant. Zero selects the full SDU. */
     uint32 capacity;      /**< Total writable bytes including prior copies. */
     uint32 polls;         /**< Zero-length CopyRxData calls since setup. */
+    uint32 copies;        /**< All CopyRxData and CopyTxData calls. */
     uint32 received;      /**< Bytes copied since the latest accepted offer. */
     uint8 tuple[5];       /**< Expected platform items for the next offer. */
     uint8 width;          /**< Configured N-SDU metadata bytes. */
@@ -112,6 +113,7 @@ BufReq_ReturnType PduR_CanTpCopyTxData(PduIdType id, const PduInfoType *info,
     TEST_ASSERT_EQUAL_UINT16(0u, id);
     TEST_ASSERT_NOT_NULL(info);
     TEST_ASSERT_NOT_NULL(availableDataPtr);
+    ++peer.copies;
     if (info->SduLength != 0u) {
         TEST_ASSERT_NOT_NULL(info->SduDataPtr);
     }
@@ -175,6 +177,7 @@ BufReq_ReturnType PduR_CanTpCopyRxData(PduIdType id, const PduInfoType *info,
     TEST_ASSERT_EQUAL_UINT16(0u, id);
     TEST_ASSERT_NOT_NULL(info);
     TEST_ASSERT_NOT_NULL(bufferSizePtr);
+    ++peer.copies;
     if (info->SduLength != 0u) {
         TEST_ASSERT_NOT_NULL(info->SduDataPtr);
     } else {
@@ -730,15 +733,23 @@ static void poll_block(uint32 end, uint32 offset, boolean wait)
     echo(&fc);
 }
 
-/* ADR-34..37. Deliver one or two WAITs a tick after each confirmation.
- * Lose the next WAIT. Return its result after Rx expiry or after both
- * directions expire. Neither result may revive a completed transfer.
+typedef enum
+{
+    WAIT_AFTER_RX,
+    WAIT_AFTER_BOTH,
+    WAIT_DELAYED
+} WaitTiming;
+
+/* ADR-34..38. Deliver one or two WAITs a tick after each confirmation.
+ * Lose the next WAIT. Confirm it at Rx expiry, at Tx expiry or after
+ * another 14 ticks. Neither result may revive a completed transfer.
  * @see SWS_CanTp_00311, SWS_CanTp_00315, SWS_CanTp_00316,
  *      SWS_CanTp_00362, SWS_CanTp_00363 */
 static void expire_wait(uint32 total, uint32 offset, uint32 nbs_ticks,
                         uint32 delivered, Std_ReturnType late_result,
-                        boolean after_tx)
+                        WaitTiming timing)
 {
+    const boolean after_tx = timing != WAIT_AFTER_RX;
     const uint32 prior = peer.indications;
     const uint32 polls = peer.polls;
     peer.initial = total - 1u;
@@ -751,6 +762,8 @@ static void expire_wait(uint32 total, uint32 offset, uint32 nbs_ticks,
         take(&frame, 0x31u);
         poll_capacity(total, offset, TRUE, &frame);
     }
+    /* Include any copy made on the tick that expires N_Ar. */
+    const uint32 copies = peer.copies;
     CanTp_MainFunction();
     TEST_ASSERT_EQUAL_UINT32(prior + 1u, peer.indications);
     TEST_ASSERT_EQUAL(E_NOT_OK, peer.rxResult);
@@ -776,12 +789,23 @@ static void expire_wait(uint32 total, uint32 offset, uint32 nbs_ticks,
     expect_error(3u, 0x06u, CANTP_E_TX_COM);
     TEST_ASSERT_EQUAL_UINT32(prior + 1u, peer.indications);
     if (after_tx) {
+        /* Keep the outstanding FC beyond even the longest N_Bs. */
+        if (timing == WAIT_DELAYED) {
+            for (uint32 i = 0u; i < 14u; ++i) {
+                CanTp_MainFunction();
+            }
+            TEST_ASSERT_EQUAL_UINT32(4u, host_det_count());
+            TEST_ASSERT_EQUAL_UINT32(prior + 1u, peer.indications);
+            TEST_ASSERT_EQUAL_UINT32(prior + 1u, peer.confirmations);
+        }
         take_result(&frame, 0x31u, late_result);
         CanTp_MainFunction();
         TEST_ASSERT_EQUAL_UINT32(4u, host_det_count());
         TEST_ASSERT_EQUAL_UINT32(prior + 1u, peer.indications);
         TEST_ASSERT_EQUAL_UINT32(prior + 1u, peer.confirmations);
     }
+    TEST_ASSERT_EQUAL_UINT32(copies, peer.copies);
+    TEST_ASSERT_EQUAL_UINT32(prior + 1u, peer.offers);
     TEST_ASSERT_EQUAL_UINT32(polls + (2u * (delivered + 1u)), peer.polls);
     TEST_ASSERT_FALSE(peer.pending);
     TEST_ASSERT_FALSE(host_det_overflowed());
@@ -839,7 +863,7 @@ static void check_blocks(uint32 width, uint32 offset)
     peer.initial = 0u;
 }
 
-/* ADR-19/33..37. FD at TX_DL 8 still uses the short SF encoding.
+/* ADR-19/33..38. FD at TX_DL 8 still uses the short SF encoding.
  * Supply the expected N_Bs tick independently of timer arithmetic.
  * @see SWS_CanTp_00354, ECUC_CanTp_00264 */
 static void boundaries(boolean mixed, uint32 nbs_us, uint32 nbs_ticks)
@@ -850,6 +874,8 @@ static void boundaries(boolean mixed, uint32 nbs_us, uint32 nbs_ticks)
     static const uint8 widths[9] = {
         8u, 8u, 12u, 16u, 20u, 24u, 32u, 48u, 64u
     };
+    static const WaitTiming timings[3] = { WAIT_AFTER_RX, WAIT_AFTER_BOTH,
+                                           WAIT_DELAYED };
     static CanTp_FrameType incoming[2];
     static CanTp_ConfigType cfg;
     for (uint32 i = 0u; i < 9u; ++i) {
@@ -895,10 +921,11 @@ static void boundaries(boolean mixed, uint32 nbs_us, uint32 nbs_ticks)
         echo(&frame);
         completed(2u, total);
         for (uint32 waits = 1u; waits <= 2u; ++waits) {
-            expire_wait(total, offset, nbs_ticks, waits, E_OK, FALSE);
-            expire_wait(total, offset, nbs_ticks, waits, E_NOT_OK, FALSE);
-            expire_wait(total, offset, nbs_ticks, waits, E_OK, TRUE);
-            expire_wait(total, offset, nbs_ticks, waits, E_NOT_OK, TRUE);
+            for (uint32 j = 0u; j < 3u; ++j) {
+                const WaitTiming timing = timings[j];
+                expire_wait(total, offset, nbs_ticks, waits, E_OK, timing);
+                expire_wait(total, offset, nbs_ticks, waits, E_NOT_OK, timing);
+            }
         }
         check_blocks(frame_bytes, offset);
         if (i == 1u) {

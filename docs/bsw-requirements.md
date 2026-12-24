@@ -433,6 +433,14 @@ and 32-byte FD capacities (00147, 00354). The six partial requirements
 remain open for the unbuffered OVFLW case, ECUC time conversion and
 configuration tool checks, including frame length derivation from EcuC.
 
+[ADR-38](cantp-addressing.md#acceptance-contract) extends the delay
+by 14 ticks after N_Bs expiry and checks for extra buffer requests
+and copies as well as repeated callbacks and diagnostics (00311, 00315,
+00316, 00362, 00363, ECUC 00264). The cross build exercises unequal
+local timers, strict equality at the peer limit (ECUC 00245, 00277)
+and both directions of the 20/24-byte FD pairing (00147, 00354).
+The six partial requirements retain the limits described in ADR-37.
+
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation
 types (00285, 00296) and table-driven channel timing (00286). The public
