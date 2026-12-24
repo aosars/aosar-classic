@@ -594,6 +594,15 @@ Immediate reuse checks BS, addressing and the next block (00067, 00224,
 deviation. Unsorted high IDs extend 00147 and ECUC 00301 and 00268.
 The six partial items retain the limits described in ADR-52.
 
+[ADR-54](cantp-addressing.md#acceptance-contract) extends the ADR-53
+traces to missing non-final CF6, all live CF5 spacings and both CTS
+results after 2, 7 and 255 ticks. The additional host evidence for
+00311 and ECUC 00277/00279 covers CTS and integer timer settings.
+OVFLW without an upper buffer and conversion from ECUC seconds remain
+open. Descending IDs across word and group boundaries strengthen
+00147 and ECUC 00301/00268. Tool-generated IDs and configuration
+validation remain partial. The 00229 deviation still applies.
+
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation
 types (00285, 00296) and table-driven channel timing (00286). The public

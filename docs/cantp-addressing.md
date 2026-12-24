@@ -588,6 +588,24 @@ at the PduR/Com boundary for ADR-20.
   Place 65533 before 64512 with both capacities at 65536. Shrink Rx
   and Tx separately, reject all four occupied IDs and repair row five.
   Repeat the ADR-52 readback after each repair and restoration.
+- **ADR-54** The [Mixed 29 tests](../tests/integration/cantp/stack/test_stack.c)
+  vary the gap from CF4 to CF5 from one through six ticks on Classical
+  CAN and 64-byte CAN FD. Use the same gap before a non-final CF6.
+  Deliver a full or one-byte final CF6 or CF7 on tick six of its N_Cr.
+  In separate runs, withhold CF6 with one or two CFs still due.
+  Only attempt cancellation when CF6 is final. In both cases, check
+  for one failure on tick seven, N_Cr followed by RX_COM, no Com
+  delivery and successful reuse on a second address.
+  After cancellation or N_Ar expiry before CF7, delay the old CTS
+  confirmation by 2, 7 or 255 ticks in addition to the ADR-53 cases.
+  Check BS and terminal counts every tick. After success or bus-off
+  recovery, complete a new transfer on the second address without
+  waiting another tick to start it. With BS changes enabled, separately
+  repeat cancellation on the original address after the new BS 2 grant.
+  The [cross build](../tests/integration/cantp/cross.cmake) checks
+  descending IDs across the final bitmap word and group boundaries.
+  After shrinking either direction, reject each of the four occupied
+  IDs before repairing row five and repeating the ADR-52 readback.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

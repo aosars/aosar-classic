@@ -574,6 +574,14 @@ group 63 in descending order. Both directions must reject duplicates
 regardless of row order. Shrinking from 65535 or 65536 slots leaves
 65533 or 65534 respectively as the last valid ID.
 
+[ADR-54](cantp-addressing.md#acceptance-contract) places 65504 before
+65503 across a 32-bit word boundary with Rx/Tx capacities 65507/65536
+and 65536/65507. With both capacities at 65536, place 64512 before
+64511 across groups 63 and 62. Shrink each side by one and repair
+only its fifth ID to 65505 or 65534. Check all five bindings and
+callback IDs in both native and Generic objects after each change
+that builds successfully.
+
 With tables enabled, CanTp accepts at most 65536 PduR TP callbacks and
 65536 LSduR TP frames per direction. A local data frame ID of 65535
 uses row 65535. To select the same ID for reverse FC, set `FcSlot` to
