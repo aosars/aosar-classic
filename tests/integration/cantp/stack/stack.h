@@ -15,7 +15,8 @@
 
 /* Mixed 29 uses the last legal N-SDU ID in both directions. Its
  * PduR callback and local frame handles remain four. */
-#define STACK_MIXED_NSDU 65535u
+#define STACK_MIXED_RX_NSDU 65535u
+#define STACK_MIXED_TX_NSDU 65535u
 
 /* Com uses separate PDU domains and one shared signal ID space.
  * Skip both IF routes in each direction. */

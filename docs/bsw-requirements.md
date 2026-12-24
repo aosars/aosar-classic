@@ -517,6 +517,15 @@ These cases and the serial timing checks extend 00033, 00147 and ECUC
 00240, 00264, 00265, 00268, 00279. All seven stay partial pending
 broader ISO coverage, configuration tooling and target timing evidence.
 
+[ADR-46](cantp-addressing.md#acceptance-contract) separates Rx and Tx
+IDs on one channel. Both cancellation orders exercise independent
+termination and failure notifications (00255, 00256, 00263). The Rx
+parameter lock ends with reception (00303, 00304). The cross build
+checks each ID against its own limit and recovers from a one-sided
+error. These handwritten tables extend 00147 and ECUC 00301, 00268.
+All three stay partial pending automatic ID assignment, reference
+resolution and consistency checks in the configuration tool.
+
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation
 types (00285, 00296) and table-driven channel timing (00286). The public

@@ -323,6 +323,17 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   开、关、开时，仅在开启时定义 `CanTp_ReadParameter`。先构建配置表，
   回拨摘要文件时间戳，再构建 PduR。将最后一个发送 ID 从 4 改到 65535。
   每轮核对链接的目标 ID，初始化 PduR，通过公共接收回调将 IF 帧交给 Com。
+- **ADR-46** 在 [Com 回环](../tests/integration/cantp/stack/test_stack.c)中，
+  Mixed 29 的接收 ID 改为 65534，发送 ID 保持 65535。两侧都用通道 0 和
+  回调 4。在经典 CAN 和 64 字节 CAN FD 上发送 201 字节。关闭 DET 时，
+  取消与参数访问均须拒绝误用的反向 ID，读取失败时保留输出值。接收期间
+  BS 保持为 1。确认 CF1 后先取消发送，接收侧仍应允许下一块。反过来，
+  确认第二个 CTS 后先取消接收，应可立即修改 BS。交付该 CTS，一拍后发出
+  CF2。再取消另一侧，收发各失败一次，随后十拍内无多余帧和通知。
+  [交叉构建](../tests/integration/cantp/cross.cmake)采用 5/5、65536/5、
+  5/65536、65535/65536 和 65536/65536 五组收发容量。各方向最后一个 ID
+  分配给第五条路由。回拨头文件时间戳，每次仅将一个方向的容量减一，
+  通道推导必须拒绝，恢复后在同一目录重新构建成功。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

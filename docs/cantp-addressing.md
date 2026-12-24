@@ -442,6 +442,21 @@ at the PduR/Com boundary for ADR-20.
   between builds. Move the last Tx ID from 4 to 65535. For each ID,
   verify the linked destination, initialize PduR and deliver an IF
   frame to Com through the public receive callback.
+- **ADR-46** In the [Com loopback](../tests/integration/cantp/stack/test_stack.c),
+  set Mixed 29 Rx to 65534 and keep Tx at 65535. Both use channel 0
+  and callback 4. Send 201 bytes on Classical CAN and 64-byte CAN FD.
+  With DET off, reject swapped IDs for cancellation and parameter access.
+  Leave the read output untouched. Keep BS at 1 during reception.
+  Cancel Tx after CF1 confirmation and still grant the next block on Rx.
+  In the other order, cancel Rx after confirming the second CTS. Allow
+  a BS change immediately. Deliver that CTS and send CF2 after one tick.
+  Cancel the remaining side. Expect one failure per direction and no
+  further frame or notification over ten ticks.
+  In the [cross build](../tests/integration/cantp/cross.cmake), use Rx/Tx
+  counts of 5/5, 65536/5, 5/65536, 65535/65536 and 65536/65536. Assign
+  each last ID to the fifth route. Backdate the headers. Reduce either
+  count by one, require channel derivation to fail, then restore it
+  and rebuild successfully in the same directory.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

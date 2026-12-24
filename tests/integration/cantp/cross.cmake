@@ -115,8 +115,8 @@ set(libs "${native}/bsw/communication")
 set(runtime "${CMAKE_COMMAND}" --build "${native}" --target aosar_cantp)
 set(header "${ecu}/include/CanTp_Cfg.h")
 
-function(restore_header)
-    file(WRITE "${header}" "${settings}")
+function(build_header contents)
+    file(WRITE "${header}" "${contents}")
     backdate("${header}")
     execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
 endfunction()
@@ -146,7 +146,7 @@ execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
 file(WRITE "${header}"
     "${settings}#define CANTP_FLEXIBLE_DATA_RATE_SUPPORT STD_OFF\n")
 reject_after_library("${header}" "FD disabled")
-restore_header()
+build_header("${settings}")
 
 target_digest(original)
 string(REPLACE ".NcsUs = 3000u" ".NcsUs = 5000u" invalid "${valid}")
@@ -181,19 +181,24 @@ foreach(setting IN ITEMS STD_ON STD_OFF STD_ON)
         message(FATAL_ERROR "Unexpected CanTp read service for ${setting}")
     endif()
 endforeach()
-restore_header()
+build_header("${settings}")
 
-# Exercise PduR_Init with the real native tables. Moving the final ID
-# from 4 to 65535 requires a larger Tx bitmap in the router itself.
+# ADR-28/46. Keep five callbacks. Vary each last ID independently
+# and exercise the resulting PduR Tx bitmap in the native archive.
 file(READ "${stack}/stack.h" handles)
-foreach(count IN ITEMS 5 65536)
-    math(EXPR last "${count} - 1")
-    string(REPLACE "65536u" "${count}u" limits "${settings}")
-    string(REPLACE "65535u" "${last}u" ids "${handles}")
-    file(WRITE "${header}" "${limits}")
+function(check_id_spaces RX TX)
+    set(limits "${settings}")
+    set(ids "${handles}")
+    foreach(side IN ITEMS RX TX)
+        math(EXPR last_${side} "${${side}} - 1")
+        set(key "CANTP_${side}_NSDU_COUNT")
+        string(REPLACE "${key} 65536u" "${key} ${${side}}u" limits "${limits}")
+        set(key "STACK_MIXED_${side}_NSDU")
+        string(REPLACE "${key} 65535u" "${key} ${last_${side}}u" ids "${ids}")
+    endforeach()
     file(WRITE "${ecu}/include/stack.h" "${ids}")
-    backdate("${header}" "${ecu}/include/stack.h")
-    execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+    backdate("${ecu}/include/stack.h")
+    build_header("${limits}")
     backdate_stamps()
     execute_process(COMMAND "${CMAKE_COMMAND}" --build "${native}"
         --target aosar_pdur COMMAND_ERROR_IS_FATAL ANY)
@@ -201,16 +206,34 @@ foreach(count IN ITEMS 5 65536)
         "${native}/config/CMakeFiles/aosar_host_config.dir/CanTp_Cfg.c.o")
     execute_process(COMMAND "${compiler}" -std=c11 -Wall -Wextra -Werror
         "-I${root}/bsw/include" "-I${ecu}/include"
-        "-DEXPECTED_ID=${last}u" "-I${root}/bsw/communication/PduR/config"
+        "-DEXPECTED_ID=${last_TX}u" "-I${root}/bsw/communication/PduR/config"
         "-I${root}/bsw/communication/PduR/include"
         "-I${root}/bsw/communication/Com/include"
         "${stack}/check_pdur.c" "${config}" "${libs}/PduR/libaosar_pdur.a"
         -o check_pdur COMMAND_ERROR_IS_FATAL ANY)
     execute_process(COMMAND ./check_pdur RESULT_VARIABLE status)
     if(NOT status EQUAL 0)
-        message(FATAL_ERROR "PduR failed to route with CanTp ID ${last}")
+        message(FATAL_ERROR "PduR failed to route with CanTp ID ${last_TX}")
     endif()
-endforeach()
+
+    # Shrink only one space. The previous valid table must be rejected
+    # during derivation and accepted again after restoring the header.
+    foreach(side IN ITEMS RX TX)
+        set(key "CANTP_${side}_NSDU_COUNT")
+        string(REPLACE "${key} ${${side}}u" "${key} ${last_${side}}u"
+            short "${limits}")
+        file(WRITE "${header}" "${short}")
+        backdate("${header}")
+        expect_rejection("${key} (${RX}/${TX})"
+            "Check AOSAR_CANTP_CHANNEL_COUNT")
+        build_header("${limits}")
+    endforeach()
+endfunction()
+check_id_spaces(5 5)
+check_id_spaces(65536 5)
+check_id_spaces(5 65536)
+check_id_spaces(65535 65536)
+check_id_spaces(65536 65536)
 
 # TP-42. Both periods fit the budgets. Only the task binding disagrees.
 reject_table(".PeriodUs = 1000u" ".PeriodUs = 500u"
@@ -227,18 +250,7 @@ reject_table("AOSAR_CANTP_CHANNEL_COUNT" "0u")
 reject_table("CANTP_TABLE(tx)" "{ .Items = tx, .Count = 6u }")
 reject_table(".NcsUs = 3000u" ".NcsUs = 0u")
 reject_table(".FlexibleDataRate = TRUE" ".FlexibleDataRate = FALSE")
-# Require the derivation diagnostic before the native CanIf route check.
-# ADR-28. Shrink only one ID space. Its last active ID no longer fits.
-file(WRITE "${table}" "${valid}")
-foreach(direction IN ITEMS RX TX)
-    set(key "CANTP_${direction}_NSDU_COUNT")
-    string(REPLACE "${key} 65536u" "${key} 65535u" short "${settings}")
-    file(WRITE "${ecu}/include/CanTp_Cfg.h" "${short}")
-    expect_rejection("${key}" "Check AOSAR_CANTP_CHANNEL_COUNT")
-endforeach()
-file(WRITE "${ecu}/include/CanTp_Cfg.h" "${settings}")
-execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
-reject_table("{ STACK_MIXED_NSDU," "{ 65534u,")
+reject_table("{ STACK_MIXED_TX_NSDU," "{ 65534u,")
 # ADR-29/32. Change one direction at a time, even when the two frame
 # tables contain the same endpoints in a different order.
 function(change_rows result type name old new)
@@ -323,8 +335,9 @@ reject_rows(RxNSduType rx ".FcSlot = 2u" ".FcSlot = 1u" "${derive}")
 reject_rows(TxNSduType tx ".FcSlot = 3u" ".FcSlot = 1u" "${derive}")
 foreach(side IN ITEMS Rx Tx)
     string(TOLOWER "${side}" name)
-    reject_rows(${side}NSduType ${name} ".Id = STACK_MIXED_NSDU" ".Id = 0u"
-        "${derive}")
+    string(TOUPPER "${side}" prefix)
+    reject_rows(${side}NSduType ${name} ".Id = STACK_MIXED_${prefix}_NSDU"
+        ".Id = 0u" "${derive}")
     reject_rows(${side}NSduType ${name} ".CallbackId = 4u" ".CallbackId = 0u"
         "${derive}")
     reject_rows(FrameType ${name}_frames "0u, MIXED_ID" "1u, MIXED_ID"
