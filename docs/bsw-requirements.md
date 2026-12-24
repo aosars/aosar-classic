@@ -484,6 +484,18 @@ fallback and separate local and peer budgets extend host evidence for
 remain partial. The tests use handwritten microsecond values and
 serial ticks without ECUC import or target timing measurements.
 
+[ADR-43](cantp-addressing.md#acceptance-contract) separates CTS
+confirmation and delivery (00067, 00164, 00300, 00312). It checks the
+last retry and successful resumption (00089, 00090, 00167, 00184),
+N_Cs and N_Cr expiry (00280, 00313, 00365, 00366) and the fresh N_As
+deadline, held handle and late confirmations (00075, 00310, 00361).
+Losing the second CTS exercises N_Ar and N_Bs after CF1 (00311,
+00315, 00316, 00362, 00363, ECUC 00277, 00264). The remaining gap
+and per-route cross builds extend the seven partial entries in ADR-42.
+Those seven, 00311 and ECUC 00277 and 00264 remain partial. The
+no-buffer OVFLW exception still applies. Full ISO coverage, ECUC
+conversion and target timing remain open.
+
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation
 types (00285, 00296) and table-driven channel timing (00286). The public

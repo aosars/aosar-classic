@@ -392,6 +392,23 @@ at the PduR/Com boundary for ADR-20.
   tick 1300. N_Cs must expire without another attempt. N_Cr expires
   on tick 1500. Check both failures and their diagnostics, then send
   to another address on the same row with the original 300 µs gap.
+- **ADR-43** Separate confirmation of the second CTS from delivery
+  to the sender. First check two more confirmation delays with
+  immediate delivery. Two ticks leave one tick for the updated
+  300 µs gap. With the reserved code, 19 ticks leave 1251 ticks.
+  If the second CTS is still unconfirmed after 20 ticks, expect
+  N_Ar expiry. Return either late result without delivering the CTS.
+  N_Bs must expire 100 ticks after CF1 confirmation in both cases.
+  Then confirm the second CTS one tick after CF1 and deliver it
+  two ticks later. Count from delivery. The reserved gap leaves
+  1267 ticks and N_Cr expires on tick 1498. If the last byte becomes
+  available on tick 1300, N_Cs expires after 33 BUSY replies. If it
+  becomes available on tick 1299, submit CF2 after 32 BUSY replies.
+  Confirm after 19 more ticks for success or withhold confirmation
+  for 20 ticks to expire N_As. In the latter case, retain the handle
+  through N_Cr expiry, then accept either late confirmation result
+  without another upper-layer notification. Check recovery on the
+  next transfer. Run both formats on Classical CAN and all FD widths.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

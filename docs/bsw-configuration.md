@@ -693,6 +693,14 @@ to 100 µs raises their combined budget to 132100 µs. Reject 146777 µs
 and accept 146778 µs. With the original split and 6 µs jitter per
 timer, reject equality at 146680 µs and accept 146681 µs.
 
+Under [ADR-43](cantp-addressing.md#acceptance-contract) the incremental
+cross build checks each of the five Tx routes separately at a 1 ms
+period. Lower only its peer timeout by 1 µs or raise only its N_Cs by
+1 µs. Each edit must fail during channel derivation. Then set both the
+header and table period to 100 µs and repeat the two rounding cases and
+the jitter case above across the table. Restore the original period
+and rebuild the valid table.
+
 For [CanTp](cantp.md), the ECU check must validate each Com–PduR–CanTp
 SDU separately from each CanTp–LSduR–CanIf frame. Check both directions,
 callback IDs, shared channels and reverse FC for physical segmentation.

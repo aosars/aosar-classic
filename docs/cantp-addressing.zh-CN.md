@@ -288,6 +288,18 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   第 1300 拍数据就绪时，N_Cs 应到期，不再取数。第 1500 拍 N_Cr 到期。
   核对收发失败通知及诊断后，在同一路由上换地址发送，确认间隔恢复为
   300 微秒。
+- **ADR-43** 分开验证第二个 CTS 的发送确认和交付。先在确认后立即交付。
+  延迟两拍确认，更新后的 300 微秒间隔余一拍。首个 CTS 含保留值时，
+  延迟 19 拍确认，回退间隔余 1251 拍。
+  第 20 拍仍未确认第二个 CTS 时，N_Ar 应到期。此后分别返回成功
+  和失败确认，均不交付 CTS，N_Bs 均应在 CF1 确认后第 100 拍到期。
+  再于 CF1 确认后一拍确认第二个 CTS，过两拍才交付发送端。以下从交付
+  起计拍，回退间隔余 1267 拍，N_Cr 在第 1498 拍到期。末字节若在
+  第 1300 拍才就绪，连续 33 次 BUSY 后 N_Cs 到期。若在第 1299 拍
+  就绪，连续 32 次 BUSY 后提交 CF2。再过 19 拍确认应成功，延至
+  第 20 拍仍未确认则 N_As 到期。此时保持句柄占用，直至 N_Cr 到期后
+  收到迟到确认。确认成功或失败均不得重复通知上层。检查下一次传输恢复。
+  两种寻址均覆盖经典 CAN 和全部 CAN FD 帧长。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77
