@@ -1114,6 +1114,46 @@ static void test_rounded_budgets(void)
     }
 }
 
+/* ADR-42. Keep the local N_Cr above the 127 ms gap, independently
+ * of the Tx peer budget. The first three splits total 132 ms before
+ * rounding. Two 6 us jitter terms give exactly 90% of 146680 us.
+ * @see ECUC_CanTp_00240, ECUC_CanTp_00252, ECUC_CanTp_00263,
+ *      ECUC_CanTp_00265, ECUC_CanTp_00279, SWS_CanTp_00147 */
+static void test_delayed_cts_budget(void)
+{
+    static const struct
+    {
+        uint32 ncs_us;    /**< Copy budget including the remaining gap. */
+        uint32 nas_us;    /**< Independent confirmation budget. */
+        uint32 jitter_us; /**< Jitter per timer. */
+        uint32 limit_us;  /**< Largest rejected peer N_Cr. */
+    } cases[] = { { 130000u, 2000u, 0u, 146666u },
+                  { 130001u, 1999u, 0u, 146777u },
+                  { 129999u, 2001u, 0u, 146777u },
+                  { 130000u, 2000u, 6u, 146680u } };
+    ecu.PeriodUs = 100u;
+    receivers[0].Link.Length = 128u;
+    receivers[0].STmin = 0x7Fu;
+    receivers[0].Bs = 1u;
+    receivers[0].NcrUs = 150000u;
+    for (uint32 bus = 0u; bus < 2u; ++bus) {
+        if (bus != 0u) {
+            use_fd_frames();
+            incoming[0].Length = 64u;
+            outgoing[0].Length = 64u;
+        }
+        for (uint32 i = 0u; i < (sizeof(cases) / sizeof(cases[0])); ++i) {
+            senders[0].NcsUs = cases[i].ncs_us;
+            senders[0].NasUs = cases[i].nas_us;
+            ecu.JitterUs = cases[i].jitter_us;
+            senders[0].PeerNcrUs = cases[i].limit_us;
+            TEST_ASSERT_FALSE(valid());
+            ++senders[0].PeerNcrUs;
+            TEST_ASSERT_TRUE(valid());
+        }
+    }
+}
+
 /* ADR-39/40. Use explicit tick counts for both phases at a 1 ms period.
  * The largest rejected peer timeout is floor(10 * budget / 9).
  * @see ECUC_CanTp_00245, ECUC_CanTp_00277, ECUC_CanTp_00263,
@@ -1354,6 +1394,7 @@ int main(void)
     RUN_TEST(test_shared_prefixes);
     RUN_TEST(test_timing);
     RUN_TEST(test_rounded_budgets);
+    RUN_TEST(test_delayed_cts_budget);
     RUN_TEST(test_rx_budget_edges);
     RUN_TEST(test_tx_budget_edges);
     RUN_TEST(test_wide_budgets);

@@ -147,6 +147,8 @@ ADR-40 checks CF retries after STmin, independent N_Cs, N_As and N_Cr
 deadlines, late confirmations and the peer budget on each Tx route.
 ADR-41 checks every STmin byte, including local rejection of reserved
 codes, the sender's 127 ms fallback and recovery on the next SDU.
+ADR-42 checks how a delayed CTS reduces the remaining gap while
+preserving the full N_Cs budget for a busy sender.
 
 ## Configuration automation
 

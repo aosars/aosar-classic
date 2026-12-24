@@ -473,6 +473,17 @@ add evidence for 00033, 00147 and ECUC 00240, 00252, 00265, 00279.
 These six remain partial pending broader ISO coverage, ECUC time
 conversion and configuration tool validation.
 
+[ADR-42](cantp-addressing.md#acceptance-contract) delays the second
+CTS while keeping both outgoing grants consistent (00067). It checks
+the remaining STmin, Tx retries without Rx polls or payload progress,
+and successful completion (00164, 00300, 00167, 00184, 00090), then
+independent N_Cs and N_Cr failures and diagnostics (00280, 00312,
+00313, 00365, 00366). The reserved-code
+fallback and separate local and peer budgets extend host evidence for
+00033, 00147 and ECUC 00240, 00252, 00263, 00265, 00279. These seven
+remain partial. The tests use handwritten microsecond values and
+serial ticks without ECUC import or target timing measurements.
+
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation
 types (00285, 00296) and table-driven channel timing (00286). The public
