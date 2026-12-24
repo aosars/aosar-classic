@@ -176,13 +176,25 @@ void setUp(void)
     start_stack(&CanTp_Config);
 }
 
+#if defined(TEST_OVERFLOW_SWEEP)
+static void print_overflow_case(void);
+#endif /* TEST_OVERFLOW_SWEEP */
+
 void tearDown(void)
 {
-    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetControllerMode(0u, CAN_CS_STOPPED));
+#if defined(TEST_OVERFLOW_SWEEP)
+    if (Unity.CurrentTestFailed != 0u) {
+        print_overflow_case();
+    }
+#endif /* TEST_OVERFLOW_SWEEP */
+    /* Unity aborts the next assertion after a failure. Deinitialize
+     * first so the next setup cannot trigger a repeated Init stop. */
+    const Std_ReturnType stopped = CanIf_SetControllerMode(0u, CAN_CS_STOPPED);
     CanTp_Shutdown();
     Com_DeInit();
     CanIf_DeInit();
     Can_DeInit();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, stopped);
     TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
     TEST_ASSERT_FALSE(host_det_overflowed());
 }
@@ -540,7 +552,7 @@ typedef struct
     uint32 narUs;  /**< FC confirmation timeout in microseconds. */
     uint32 nbrUs;  /**< Combined budget in microseconds, above narUs. */
     uint8 arTicks; /**< N_Ar ticks from the refused FF, 1 to 4. */
-    uint8 brTicks; /**< N_Br ticks from the replacement FF, 1 to 3. */
+    uint8 brTicks; /**< N_Br ticks from the replacement FF, 1 to 4. */
 } OverflowBudget;
 
 static void check_polls(uint32 count, PduIdType id)
@@ -551,7 +563,7 @@ static void check_polls(uint32 count, PduIdType id)
     }
 }
 
-/* TP-43/ADR-57 to ADR-59. The old OVFLW still owns the mailbox when
+/* TP-43/ADR-57 to ADR-60. The old OVFLW still owns the mailbox when
  * another FF claims the Com buffer.
  * @see SWS_CanTp_00318, SWS_CanTp_00311, SWS_CanTp_00370, SWS_CanTp_00362,
  * SWS_CanTp_00166, SWS_CanTp_00364, ECUC_CanTp_00245 */
@@ -705,16 +717,52 @@ static void check_overflow_timings(boolean fd, Std_ReturnType result)
 }
 
 #if defined(TEST_OVERFLOW_SWEEP)
-/* ADR-59. Run each ordered pair of byte-sized offsets once per bus,
- * budget and result. Wider loop counters include tick 255 without wrap.
- * Only rebind the selected row while CanTp is off.
- * @see SWS_CanTp_00166, SWS_CanTp_00222, ECUC_CanTp_00245, ECUC_CanTp_00277 */
-static void sweep_overflow(boolean fd, Std_ReturnType result)
+/* Keep the current pair across Unity's jump to tearDown on failure.
+ * The budget rows have static storage. Successful cases stay silent. */
+static struct
 {
-    static const OverflowBudget budgets[] = { { 2000u, 4000u, 2u, 2u },
-                                              { 900u, 3000u, 1u, 3u },
-                                              { 2500u, 3200u, 3u, 1u },
-                                              { 3100u, 5350u, 4u, 3u } };
+    const OverflowBudget *budget; /**< Active row or null outside a sweep. */
+    boolean checking;      /**< TRUE until the budget passes both checks. */
+    OverflowTiming timing; /**< Replacement FF and OVFLW confirmation ticks. */
+    boolean fd;            /**< TRUE for CAN FD, FALSE for Classic CAN. */
+    Std_ReturnType result; /**< Injected E_OK or E_NOT_OK confirmation. */
+} overflow_case;
+
+static void print_overflow_case(void)
+{
+    const OverflowBudget *budget = overflow_case.budget;
+    /* Failure skips the normal reset at the end of sweep_overflow. */
+    overflow_case.budget = NULL_PTR;
+    if (budget != NULL_PTR) {
+        UnityPrint(overflow_case.fd ? " OVFLW bus=FD" : " OVFLW bus=Classic");
+        UnityPrint((overflow_case.result == E_OK) ? " result=E_OK"
+                                                  : " result=E_NOT_OK");
+        UnityPrint(" N_Ar_us=");
+        UnityPrintNumberUnsigned(budget->narUs);
+        if (overflow_case.checking) {
+            /* A rejected total may be below N_Ar. No pair exists yet. */
+            UnityPrint(" CanTpNbr_us=");
+            UnityPrintNumberUnsigned(budget->nbrUs);
+        } else {
+            UnityPrint(" N_Br_us=");
+            UnityPrintNumberUnsigned(budget->nbrUs - budget->narUs);
+            UnityPrint(" firstTick=");
+            UnityPrintNumberUnsigned(overflow_case.timing.firstTick);
+            UnityPrint(" confirmTick=");
+            UnityPrintNumberUnsigned(overflow_case.timing.confirmTick);
+        }
+    }
+}
+
+/* ADR-59/60. Run each ordered pair of byte-sized offsets once per bus,
+ * budget and result. Wider loop counters include tick 255 without wrap.
+ * Pass a non-null static budget so it survives a failed assertion.
+ * Validate the candidate while Unity still owns a live default stack.
+ * Only install it after shutdown. Restore the fixture after the sweep.
+ * @see SWS_CanTp_00166, SWS_CanTp_00222, ECUC_CanTp_00245, ECUC_CanTp_00277 */
+static void sweep_overflow(boolean fd, Std_ReturnType result,
+                           const OverflowBudget *budget)
+{
     static CanTp_ConfigType cfg;
     static CanTp_RxNSduType inputs[5];
     const uint32 row = fd ? 1u : 0u;
@@ -724,31 +772,63 @@ static void sweep_overflow(boolean fd, Std_ReturnType result)
     TEST_ASSERT_NOT_NULL(cfg.Rx.Items);
     (void)memcpy(inputs, cfg.Rx.Items, sizeof(inputs));
     cfg.Rx.Items = inputs;
-    for (size_t i = 0u; i < (sizeof(budgets) / sizeof(budgets[0])); ++i) {
-        inputs[row].NarUs = budgets[i].narUs;
-        inputs[row].NbrUs = budgets[i].nbrUs;
-        TEST_ASSERT_TRUE(CanTp_ValidateChannels(&cfg));
-        TEST_ASSERT_TRUE(valid_cantp_routes(&cfg));
-        for (uint32 first = 0u; first < 256u; ++first) {
-            for (uint32 done = first; done < 256u; ++done) {
-                const OverflowTiming timing = { (uint8)first, (uint8)done };
-                start_stack(&cfg);
-                check_long_overflow(fd, timing, result, &budgets[i]);
-                tearDown();
-            }
+    overflow_case.fd = fd;
+    overflow_case.result = result;
+    overflow_case.budget = budget;
+    overflow_case.checking = TRUE;
+    inputs[row].NarUs = budget->narUs;
+    inputs[row].NbrUs = budget->nbrUs;
+    TEST_ASSERT_TRUE(CanTp_ValidateChannels(&cfg));
+    TEST_ASSERT_TRUE(valid_cantp_routes(&cfg));
+    tearDown();
+    overflow_case.checking = FALSE;
+    for (uint32 first = 0u; first < 256u; ++first) {
+        for (uint32 done = first; done < 256u; ++done) {
+            const OverflowTiming timing = { (uint8)first, (uint8)done };
+            overflow_case.timing = timing;
+            start_stack(&cfg);
+            check_long_overflow(fd, timing, result, budget);
+            tearDown();
         }
     }
+    overflow_case.budget = NULL_PTR;
+    setUp();
 }
 
 static void test_overflow_sweep(void)
 {
-    /* Each pair owns its setup and teardown. Restore Unity's fixture. */
-    tearDown();
-    sweep_overflow(FALSE, E_OK);
-    sweep_overflow(TRUE, E_OK);
-    sweep_overflow(FALSE, E_NOT_OK);
-    sweep_overflow(TRUE, E_NOT_OK);
-    setUp();
+    static const OverflowBudget budgets[] = {
+        { 2000u, 4000u, 2u, 2u }, { 900u, 3000u, 1u, 3u },
+        { 2500u, 3200u, 3u, 1u }, { 3100u, 5350u, 4u, 3u },
+        { 1000u, 2000u, 1u, 1u }, { 1001u, 4002u, 2u, 4u },
+        { 3001u, 4002u, 4u, 2u }, { 4000u, 8000u, 4u, 4u }
+    };
+    for (size_t i = 0u; i < (sizeof(budgets) / sizeof(budgets[0])); ++i) {
+        sweep_overflow(FALSE, E_OK, &budgets[i]);
+        sweep_overflow(TRUE, E_OK, &budgets[i]);
+        sweep_overflow(FALSE, E_NOT_OK, &budgets[i]);
+        sweep_overflow(TRUE, E_NOT_OK, &budgets[i]);
+    }
+}
+
+/* Only the CTest child requests these failures. An early expected
+ * N_Ar deadline fails at tick 1. The unrelated failure must have no
+ * sweep details. An invalid budget fails before the first pair. */
+static void probe_pair(void)
+{
+    static const OverflowBudget early = { 1001u, 4002u, 1u, 4u };
+    sweep_overflow(TRUE, E_NOT_OK, &early);
+}
+
+static void probe_unrelated(void)
+{
+    TEST_FAIL_MESSAGE("independent");
+}
+
+static void probe_budget(void)
+{
+    static const OverflowBudget invalid = { 0u, 4000u, 2u, 2u };
+    sweep_overflow(FALSE, E_OK, &invalid);
 }
 #endif /* TEST_OVERFLOW_SWEEP */
 
@@ -2685,13 +2765,25 @@ static void run_stack(boolean specific)
     RUN_TEST(test_timeout_restart);
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
     Det_Init(&host_det_config);
     Det_Start();
     PduR_Init(NULL_PTR);
     LSduR_Init(NULL_PTR);
     UNITY_BEGIN();
+#if defined(TEST_OVERFLOW_SWEEP)
+    if ((argc == 2) && (strcmp(argv[1], "sweep-failures") == 0)) {
+        RUN_TEST(probe_pair);
+        RUN_TEST(probe_unrelated);
+        RUN_TEST(probe_budget);
+        RUN_TEST(test_classic);
+        return UNITY_END();
+    }
+#else
+    (void)argc;
+    (void)argv;
+#endif /* TEST_OVERFLOW_SWEEP */
 #if defined(TEST_SPECIFIC)
     run_stack(TRUE);
 #else

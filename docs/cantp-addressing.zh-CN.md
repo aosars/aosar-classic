@@ -503,6 +503,11 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   处理 FF 和块边界前核对 N_Br。[回环](cantp.zh-CN.md)改变 OVFLW 与新 FF
   的到期顺序。将 ADR-58 的两对 ID 倒序排列，分别核对单侧缩容一位、
   修正 ID 和恢复后的绑定。
+- **ADR-60** 对比有无 CF5 时 CF4 的计时。遍历八组 OVFLW 预算并输出
+  失败时刻组合。收发任一侧缩容后核对跨 59392 和 65408 的倒序 ID，
+  在修正及恢复后分别读回配置。
+  隔离时序失败与预算拒绝的输出，分别在关闭和开启开发错误检测时
+  验证清理后的下一次接收。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

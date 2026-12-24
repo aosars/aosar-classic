@@ -678,6 +678,12 @@ at the PduR/Com boundary for ADR-20.
   The [loopback](cantp.md) varies the OVFLW and replacement FF
   deadlines. Reverse both ADR-58 ID pairs and verify each direction
   after a one-slot reduction, ID repair and restoration.
+- **ADR-60** Check the timer at CF4 with and without a final CF5.
+  Sweep eight OVFLW budgets and report failing timing pairs.
+  After shrinking either ID space, check descending IDs across
+  59392 and 65408 and read back both repairs and restorations.
+  Isolate failed pair and rejected budget output. Verify the next
+  reception after cleanup with development checks off and on.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

@@ -358,6 +358,9 @@ check_sparse_bindings(65439 65440 65443)
 # ADR-59. Reverse the two ADR-58 pairs without moving the repair slot.
 check_sparse_bindings(60416 60415 60419)
 check_sparse_bindings(65440 65439 65443)
+# ADR-60. Descend across the adjacent lower group and word boundaries.
+check_sparse_bindings(59392 59391 59395)
+check_sparse_bindings(65408 65407 65411)
 # Read the dense bindings back in the same build directory.
 check_id_spaces(65536 65536 RESTORE)
 
