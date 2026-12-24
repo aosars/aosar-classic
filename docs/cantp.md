@@ -210,6 +210,10 @@ counts only toward the two-tick N_Ar.
 ADR-51 confirms that a full or one-byte final CF is still accepted
 six ticks into N_Cr. Either timeout releases the BS lock. A CTS
 confirmed after N_Ar expiry cannot undo the new setting.
+ADR-52 separates CF4 and CF5 by one tick to check the N_Cr restart.
+After cancellation or N_Ar expiry, the old CTS can succeed or fail.
+The next reception can use the handle as soon as confirmation returns
+and the controller is online, without waiting for another CanTp tick.
 
 On routes with reverse FC, start [N_Br][br] before calling the upper
 layer at FF or a block boundary (00166).

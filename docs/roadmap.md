@@ -168,6 +168,8 @@ ADR-50 distinguishes third-CTS and final-CF timeouts and checks ID
 repairs across the first and last bitmap group boundaries.
 ADR-51 checks the last tick before expiry, BS reuse after timeout
 and sparse ID collisions across multiple groups.
+ADR-52 checks N_Cr renewal at CF5, CTS results after reception ends
+and callback IDs after resizing the last bitmap group.
 
 ## Configuration automation
 
