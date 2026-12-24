@@ -575,6 +575,16 @@ exercise timeout recovery (00311–00313, 00362, 00366, ECUC 00277,
 table readback extend 00147 and ECUC 00301 and 00268. The six partial
 items retain the limits described in ADR-50.
 
+[ADR-52](cantp-addressing.md#acceptance-contract) extends ADR-51 with
+staggered CFs (00262, 00269, 00312) and successful or failed CTS
+confirmations after cancellation or timeout (00084, 00215, 00261,
+00263, 00311–00313, 00362, 00366, ECUC 00277 and 00279). Check the
+BS lock, reuse and reverse grants (00067, 00224, 00278, 00302–00304,
+00323, 00332, 00338, ECUC 00276). Keep the 00229 deviation. The last
+bitmap group and callback readback extend 00147 and ECUC 00301 and
+00268. The six partial items still need evidence for OVFLW without
+an upper buffer, seconds conversion or configuration tool output.
+
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation
 types (00285, 00296) and table-driven channel timing (00286). The public

@@ -310,10 +310,10 @@ check_id_spaces(1025 1024 REMAP 0 1 2 3)
 check_id_spaces(64513 65536 REMAP 0 1 2 3)
 check_id_spaces(65536 64513 REMAP 0 1 2 3)
 
-# ADR-51. Spread the first four bindings across groups 0, 1 and 62.
+# ADR-51/52. Spread the first four bindings across bitmap groups.
 # Keep callback IDs dense. Only the N-SDU and PduR destination move.
-function(check_sparse_bindings)
-    set(fixed_ids 0 1023 1024 64511)
+function(check_sparse_bindings third fourth count)
+    set(fixed_ids 0 1023 ${third} ${fourth})
     set(sparse "${valid}")
     foreach(row RANGE 1 3)
         list(GET fixed_ids ${row} id)
@@ -324,12 +324,16 @@ function(check_sparse_bindings)
     endforeach()
     file(WRITE "${table}" "${sparse}")
     backdate("${table}")
-    check_id_spaces(64514 65536 REMAP ${fixed_ids})
-    check_id_spaces(65536 64514 REMAP ${fixed_ids})
+    check_id_spaces(${count} 65536 REMAP ${fixed_ids})
+    if(NOT count EQUAL 65536)
+        check_id_spaces(65536 ${count} REMAP ${fixed_ids})
+    endif()
     file(WRITE "${table}" "${valid}")
     backdate("${table}")
 endfunction()
-check_sparse_bindings()
+check_sparse_bindings(1024 64511 64514)
+# ADR-52. Occupy the first ID in group 63 and the slot below the repair.
+check_sparse_bindings(64512 65533 65536)
 # Read the dense bindings back in the same build directory.
 check_id_spaces(65536 65536 RESTORE)
 
