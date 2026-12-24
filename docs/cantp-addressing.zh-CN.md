@@ -499,6 +499,10 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   CF7 缺失时均在超时当拍检查这三种结果。另保留等待十拍的观察用例。
   [交叉构建](../tests/integration/cantp/cross.cmake)增加跨第 58/59 组和
   65439/65440 字边界的升序 ID 对。
+- **ADR-59** [受控测试桩](../tests/integration/cantp/test_frames.c)在上层
+  处理 FF 和块边界前核对 N_Br。[回环](cantp.zh-CN.md)改变 OVFLW 与新 FF
+  的到期顺序。将 ADR-58 的两对 ID 倒序排列，分别核对单侧缩容一位、
+  修正 ID 和恢复后的绑定。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77
