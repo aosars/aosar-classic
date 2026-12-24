@@ -207,6 +207,9 @@ Main reports each timeout once without failing the replacement
 In the ADR-50 fixture, confirmation one tick after the third CTS
 starts a full seven-tick N_Cr. The tick spent waiting for confirmation
 counts only toward the two-tick N_Ar.
+ADR-51 confirms that a full or one-byte final CF is still accepted
+six ticks into N_Cr. Either timeout releases the BS lock. A CTS
+confirmed after N_Ar expiry cannot undo the new setting.
 
 On routes with reverse FC, start [N_Br][br] before calling the upper
 layer at FF or a block boundary (00166).

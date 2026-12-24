@@ -557,6 +557,12 @@ collision rule for sparse IDs. Reducing the capacity from 1025 to
 first and last boundaries between 1024-ID groups. IDs 0 through 3
 stay occupied on both sides of each boundary.
 
+[ADR-51](cantp-addressing.md#acceptance-contract) places occupied IDs
+in bitmap groups 0, 1 and 62. At capacity 64514, shrinking by one
+moves the last valid ID from 64513 to 64512. ID 64511 remains
+occupied in group 62. The repaired ID belongs to group 63. Callback
+IDs keep their original values throughout the test.
+
 With tables enabled, CanTp accepts at most 65536 PduR TP callbacks and
 65536 LSduR TP frames per direction. A local data frame ID of 65535
 uses row 65535. To select the same ID for reverse FC, set `FcSlot` to
