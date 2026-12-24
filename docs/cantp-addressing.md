@@ -489,6 +489,27 @@ at the PduR/Com boundary for ADR-20.
   ID down by one. Read both linked objects, including the PduR target.
   Reintroduce the old ID and require rejection again. Restore the count
   and verify the original IDs in the same build directory.
+- **ADR-49** Continue the [ADR-48 loopback](../tests/integration/cantp/stack/test_stack.c)
+  on Classical CAN and 64-byte CAN FD. With BS 3, finish at CF6
+  (41/433 bytes) or use one more grant for CF7 (47/495 bytes).
+  Also end at CF3 (18/186 bytes) or CF4 (24/248 bytes) with a
+  three-byte frame carrying N_AE, PCI and one payload byte.
+  Check the last byte, delivered length and metadata in each case.
+  The data marker differs from the PCI so copying the sequence byte
+  instead of the only payload byte fails the check.
+  For a full CF4 (29/309 bytes), cancel before the second CTS
+  confirmation. Expect one failed Rx indication and no Com delivery.
+  Change BS to 2 and wait ten ticks before confirming the original
+  grant with BS 3. Check BS 2 before confirmation, immediately after
+  it and ten ticks later. Expect no further indication or frame.
+  On the second address, check BS 2 in the CTS after the FF and CF2,
+  then finish on CF3 with one payload byte. Restore BS 3 and repeat
+  the four-CF case with confirmation first. The final N_Cr now
+  prevents cancellation and CF4 completes the transfer.
+  Extend the [incremental build](../tests/integration/cantp/cross.cmake)
+  to 6/7, 7/6, 1025/2049, 2049/1025 and 65536/65536 Rx/Tx slots.
+  Shrinking six slots to five must reject both ID 5 and occupied ID 3.
+  Accept ID 4 and verify both linked objects as in ADR-48.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

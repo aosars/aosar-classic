@@ -66,6 +66,11 @@ uses the updated BS for both the CTS byte and the block boundary.
 If the last CF also ends a block, reception finishes without another
 CTS. Once N_Cr starts for that last CF, cancellation must fail and
 BS remains locked until reception ends (ADR-48).
+While the CTS for that last CF still awaits confirmation, cancellation
+can succeed. A late confirmation must preserve any subsequent BS change
+and must not restart reception. The next generic connection on the
+same N-SDU uses the updated BS for its grants and block boundaries
+(ADR-49).
 
 Enable parameter changes and reads independently per ECUC_CanTp_00299
 and 00300. Use 00300 for reads despite the repeated change switch in
