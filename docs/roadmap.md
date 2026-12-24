@@ -178,6 +178,9 @@ ADR-55 checks 36 CF gap pairs, cancellation with two CFs left,
 first reuse on either address and two more bitmap boundaries.
 ADR-56 adds CF7 timeout and recovery, cancellation on both reused
 addresses, fixed-BS loopbacks, OVFLW failures and two ID orders.
+ADR-57 checks same-tick recovery on either address, cancellation with
+fixed BS, independent N_Ar and N_Br deadlines while OVFLW is pending,
+and two ascending ID pairs.
 
 ## Configuration automation
 

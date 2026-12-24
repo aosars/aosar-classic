@@ -482,6 +482,15 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   `cantp_fixed_specific` 和 `cantp_fixed_stack`，此时 Mixed 29 取消用例
   保持 BS 1。[交叉构建](../tests/integration/cantp/cross.cmake)
   反转 ADR-54 跨字 ID 对的顺序，并增加从第 60 组到第 59 组的检查。
+- **ADR-57** 在 [Mixed 29 回环](../tests/integration/cantp/stack/test_stack.c)
+  中，对 36 组间隔分别停发满载或单字节 CF7。在 N_Cr 到期当拍用原地址
+  发起新接收，再独立重建超时，让第二地址也能首次复用。逐帧检查 CF1
+  至 CF4 的标记及元数据。另保留 ADR-56 等待十拍的观察用例。
+  取消或 N_Ar 超时后的 CTS 成功及失败确认延迟覆盖 0–16、31–32、
+  63–64、126–129 和 252–255 拍。两个地址首次复用时，均在 CF2
+  之后收到新 CTS 时再次取消。固定 BS 1 到此需三次许可，BS 2 需两次，
+  此时均至少还剩两帧。[交叉构建](../tests/integration/cantp/cross.cmake)
+  另检查第 59/60 组和 65471/65472 字边界的升序 ID 对。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

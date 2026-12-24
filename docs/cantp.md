@@ -235,6 +235,16 @@ successful confirmation adds CANTP_E_FC_OVERFLOW_TRANSMITTED.
 In all three cases the new reception completes once with its own
 payload.
 
+ADR-57 uses the same OVFLW route on Classical CAN and 12-byte CAN FD.
+Count from the refused FF. Inject bus-off on tick zero, or submit a new
+FF on tick 12, ten ticks after the old N_Ar expired, before returning
+the old success or failure. A pending write still owns the mailbox.
+If the new FF arrives on tick zero or one and the old write stays
+pending, the two-tick N_Br expires on tick two or three. Report N_Ar
+before N_Br, each followed by RX_COM. Only the new FF owns an upper buffer,
+so PduR receives one failure. After the old confirmation, retry on the
+same tick with a distinct first payload byte and require one delivery.
+
 On routes with reverse FC, start [N_Br][br] before calling the upper
 layer at FF or a block boundary (00166).
 Query capacity each tick with length zero and a null data pointer. Send CTS
