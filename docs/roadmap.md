@@ -138,6 +138,8 @@ ADR-35 checks N_Bs renewal on WAIT delivery and two shorter FD capacities.
 ADR-36 checks the full N_Bs after each WAIT, tick rounding and peer budgets.
 ADR-37 checks late WAIT confirmations after both timeouts, per-route
 jitter budgets and both directions of the 12/32-byte FD pairing.
+ADR-38 delays confirmation another 14 ticks, checks for extra copies
+and tests unequal route budgets and swapped 20/24-byte FD capacities.
 
 ## Configuration automation
 

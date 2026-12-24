@@ -324,6 +324,15 @@ at the PduR/Com boundary for ADR-20.
   and 4446 us with 1 us of jitter per timer. Adding 1 us to each
   rejected value must pass. For FD capacities of 12 and 32 bytes,
   test both directions. CanIf output must match Tx in each case.
+- **ADR-38** Hold the missing WAIT for 14 more ticks after N_Bs
+  expires, then confirm success or failure and run one more tick.
+  Across all three confirmation timings (864 cases), neither peer
+  may request another buffer or call CopyRxData or CopyTxData after
+  N_Ar expiry. Keep the original failure notifications and diagnostics.
+  In the cross build, reject equality at 90% on each Rx route. Give
+  the final route a different timer pair and verify its own deadline
+  after rounding each interval separately. Swap the 20-byte and
+  24-byte FD capacities and require CanIf output to match Tx each way.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

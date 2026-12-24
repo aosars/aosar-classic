@@ -237,6 +237,12 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   无抖动时，每条路由都应拒绝 4444 微秒。每个计时器计入 1 微秒抖动时，
   都应拒绝 4446 微秒。两组时限分别增加 1 微秒后均应通过。交换 12 和
   32 字节的 FD 收发容量后再测一次，CanIf 输出始终应与发送容量一致。
+- **ADR-38** 在 N_Bs 超时后再等 14 拍，补交 WAIT 成功或失败确认，再运行
+  一拍。三个确认时点共 864 种组合，N_Ar 超时后均不得再次申请缓冲区或
+  调用 CopyRxData、CopyTxData。原有失败通知和诊断保持不变。交叉构建
+  逐条验证接收预算恰好达到对端时限的 90% 时应拒绝。末条路由使用不同的
+  计时参数，分别向上取整后核对该路由的对端时限。互换 20 和 24 字节的
+  FD 收发容量，两种配置的 CanIf 输出都应匹配发送侧。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77
