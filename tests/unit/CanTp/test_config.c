@@ -1114,6 +1114,41 @@ static void test_rounded_budgets(void)
     }
 }
 
+/* ADR-39. Use explicit tick counts for both phases at a 1 ms period.
+ * The largest rejected peer timeout is floor(10 * budget / 9).
+ * @see ECUC_CanTp_00245, ECUC_CanTp_00277, SWS_CanTp_00147 */
+static void test_rx_budget_edges(void)
+{
+    static const struct
+    {
+        uint32 us;    /**< Duration of one local phase in microseconds. */
+        uint32 ticks; /**< Expected whole ticks including the last fraction. */
+    } phase[9] = { { 1u, 1u },    { 999u, 1u },  { 1000u, 1u },
+                   { 1001u, 2u }, { 1999u, 2u }, { 2000u, 2u },
+                   { 2001u, 3u }, { 2999u, 3u }, { 3000u, 3u } };
+    static const uint32 jitter[4] = { 0u, 1u, 2u, 7u };
+    for (uint32 bus = 0u; bus < 2u; ++bus) {
+        if (bus != 0u) {
+            use_fd_frames();
+        }
+        for (uint32 br = 0u; br < 9u; ++br) {
+            for (uint32 ar = 0u; ar < 9u; ++ar) {
+                receivers[0].NarUs = phase[ar].us;
+                receivers[0].NbrUs = phase[br].us + phase[ar].us;
+                const uint32 ticks = phase[br].ticks + phase[ar].ticks;
+                for (uint32 k = 0u; k < 4u; ++k) {
+                    ecu.JitterUs = jitter[k];
+                    const uint32 budget = (ticks * 1000u) + (2u * jitter[k]);
+                    receivers[0].PeerNbsUs = budget + (budget / 9u);
+                    TEST_ASSERT_FALSE(valid());
+                    ++receivers[0].PeerNbsUs;
+                    TEST_ASSERT_TRUE(valid());
+                }
+            }
+        }
+    }
+}
+
 /* TP-44. Each side needs 3.6 billion us. Either comparison product
  * exceeds 32 bits. Round before comparing and charge both jitter terms.
  * @see ECUC_CanTp_00245, ECUC_CanTp_00277, ECUC_CanTp_00263,
@@ -1261,6 +1296,7 @@ int main(void)
     RUN_TEST(test_shared_prefixes);
     RUN_TEST(test_timing);
     RUN_TEST(test_rounded_budgets);
+    RUN_TEST(test_rx_budget_edges);
     RUN_TEST(test_wide_budgets);
     RUN_TEST(test_stmin_budget);
     return UNITY_END();
