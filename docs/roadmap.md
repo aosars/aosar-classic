@@ -192,6 +192,8 @@ ADR-61 extends the callback checks to CF15, completes the 16 tick
 pairs for OVFLW and checks both ID boundaries in ascending order.
 ADR-62 checks all FD lengths from 10 to 160 bytes, both ends of
 the timer intervals and two more descending ID pairs.
+ADR-63 exchanges the local N_Br values, crosses lower and upper
+timer endpoints and repeats both ID checks in ascending order.
 
 ## Configuration automation
 

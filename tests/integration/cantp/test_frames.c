@@ -3575,7 +3575,7 @@ typedef struct
  *        copy on both buses. No poll is needed with room for all blocks.
  * @param[in] test Non-null row borrowed for this call.
  * @param[in] length Mixed 29 payload size in bytes within the case range.
- * @note ADR-59 to ADR-62. Both rows add 2000 microseconds for N_Ar.
+ * @note ADR-59 to ADR-63. Both rows add 2000 microseconds for N_Ar.
  * @see SWS_CanTp_00166, SWS_CanTp_00312, ECUC_CanTp_00245
  */
 static void check_timer_pair(const TimerCase *test, uint8 length)
@@ -3670,11 +3670,24 @@ static void check_timer_pair(const TimerCase *test, uint8 length)
 static void test_timer_at_upper_entry(void)
 {
     static const TimerCase cases[] = {
-        { 30u, 30u, 1u, 1700u, 2250u },  { 29u, 29u, 1u, 1001u, 1999u },
-        { 49u, 50u, 1u, 1001u, 1999u },  { 69u, 70u, 1u, 999u, 2001u },
-        { 89u, 90u, 1u, 999u, 2001u },   { 109u, 110u, 1u, 999u, 2001u },
-        { 129u, 130u, 1u, 999u, 2001u }, { 149u, 150u, 1u, 999u, 2001u },
-        { 10u, 160u, 2u, 1000u, 2000u }
+        { 30u, 30u, 1u, 1700u, 2250u },
+        { 29u, 29u, 1u, 1001u, 1999u },
+        { 49u, 50u, 1u, 1001u, 1999u },
+        { 69u, 70u, 1u, 999u, 2001u },
+        { 89u, 90u, 1u, 999u, 2001u },
+        { 109u, 110u, 1u, 999u, 2001u },
+        { 129u, 130u, 1u, 999u, 2001u },
+        { 149u, 150u, 1u, 999u, 2001u },
+        { 10u, 160u, 2u, 1000u, 2000u },
+        /* ADR-63. Exchange the bus budgets at both FD wait lengths. */
+        { 10u, 160u, 1u, 2001u, 999u },
+        { 10u, 160u, 2u, 2001u, 999u },
+        { 10u, 160u, 1u, 1999u, 1001u },
+        { 10u, 160u, 2u, 1999u, 1001u },
+        { 10u, 160u, 1u, 2250u, 1700u },
+        { 10u, 160u, 2u, 2250u, 1700u },
+        { 10u, 160u, 1u, 2000u, 1000u },
+        { 10u, 160u, 2u, 2000u, 1000u }
     };
     for (size_t i = 0u; i < (sizeof(cases) / sizeof(cases[0])); ++i) {
         const TimerCase *test = &cases[i];

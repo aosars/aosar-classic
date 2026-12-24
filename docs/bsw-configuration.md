@@ -640,6 +640,13 @@ the fifth binding to 58369, 65377 or 65534 respectively. Read back
 native and Generic objects after repair and after restoring the
 original table and capacity. Finally verify the dense bindings.
 
+[ADR-63](cantp-addressing.md#acceptance-contract) repeats ADR-62
+with ascending IDs 58367/58368 and 65375/65376. Keep the same
+initial capacities, one-slot reductions and repair IDs. In both
+directions, verify rejection of each occupied ID and read back
+N-SDU IDs, callback handles and PduR targets from both builds
+after repair and restoration.
+
 With tables enabled, CanTp accepts at most 65536 PduR TP callbacks and
 65536 LSduR TP frames per direction. A local data frame ID of 65535
 uses row 65535. To select the same ID for reverse FC, set `FcSlot` to

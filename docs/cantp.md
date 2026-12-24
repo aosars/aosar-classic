@@ -332,6 +332,27 @@ Nine pairs already appear in the table. The remaining 23 add
 same polling, diagnostic order and recovery checks. With DET on,
 `cantp_stack` still checks all 16 rounded deadline pairs.
 
+ADR-63 exchanges the local N_Br values between buses. The new
+Classical CAN / CAN FD pairs in µs are 2001/999, 1999/1001,
+2250/1700 and 2000/1000. Each pair covers 10 to 160 FD bytes
+with both one and two ticks before each FD CF. These 1,208 cases
+bring the table to 1,373 cases per frame profile. Check the raw
+timer at the FF offer and each copy, including zero on the final CF.
+
+With CanTp DET off, `cantp_sweep_mixed` crosses the lower endpoints
+of N_Ar with the upper endpoints of local N_Br and vice versa.
+For example, 1/2000 and 1000/1001 µs share a total of 2001 µs and
+both require one N_Ar tick and two N_Br ticks. Each of the 32 new
+pairs runs all 32,896 ordered offsets on both buses with successful
+and failed confirmations. This adds 4,210,688 cases, bringing the
+three sweeps to 71 budgets and 9,342,464 cases. Check every poll,
+the order of timeout reports and reuse after the old confirmation.
+
+CI and the coverage script default to four parallel CTest processes
+so the three sweeps can overlap the Linux cross build. Each process
+keeps its own serial host state. Set `CTEST_PARALLEL_LEVEL=1` for
+a serial coverage run. The CI job timeout remains ten minutes.
+
 The loopback pairs each N_Ar duration of one to four ticks with
 each N_Br duration in that range. For example, the same 4002 µs
 total yields 2/4, 3/3 or 4/2 ticks after independent rounding.
