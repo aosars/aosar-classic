@@ -366,8 +366,9 @@ and 13,553,152 cases.
 CI and coverage default to four parallel CTest processes. On Linux
 CTest gives the long cross build priority so it can start alongside
 the sweeps. Each process keeps its own serial host state. Set
-`CTEST_PARALLEL_LEVEL=1` for serial coverage. The CI job timeout
-remains ten minutes.
+`CTEST_PARALLEL_LEVEL=1` for serial coverage. The Linux host and coverage
+jobs allow 15 minutes for the cross build and subsequent steps.
+The Windows host job keeps its ten-minute limit.
 
 In the Linux release job, Debug already runs `cantp_cross_config`
 with the same source tree and compiler. Its separate Generic build

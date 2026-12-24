@@ -21,7 +21,8 @@ jobs:
   check:
     name: Build and test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    # Linux also builds the Generic target before the DET and Release tests.
+    timeout-minutes: ${{ startsWith(matrix.os, 'ubuntu-') && 15 || 10 }}
     # Overlap CanTp sweeps with the Linux cross build.
     env:
       CTEST_PARALLEL_LEVEL: 4
