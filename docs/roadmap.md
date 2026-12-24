@@ -162,6 +162,8 @@ ADR-47 exercises six ID pairs across cancellation and restart, then
 checks linked tables after recovery for eight Rx/Tx capacity pairs.
 ADR-48 covers two full blocks, cancellation while awaiting the final
 CF and recovery by changing an ID within a reduced range.
+ADR-49 checks the last CTS confirmation, full and one-byte final CFs
+and rejection of occupied IDs after downsizing.
 
 ## Configuration automation
 

@@ -357,6 +357,24 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   65535/65536 和 65536/65535 四组收发容量开始。连续拒绝两次后保留缩小的
   容量，仅将受影响的 ID 减一。读回两种链接对象，核对 PduR 发送目标。
   放回旧 ID 须再次拒绝，恢复容量后在原构建目录核对初始 ID。
+- **ADR-49** 在经典 CAN 和 64 字节 CAN FD 上继续执行
+  [ADR-48 回环](../tests/integration/cantp/stack/test_stack.c)。
+  BS 为 3 时，在 CF6 结束（41/433 字节），或再授权一次后在 CF7 结束
+  （47/495 字节）。另用仅含 N_AE、PCI 和一个数据字节的三字节末帧，
+  分别在 CF3（18/186 字节）和 CF4（24/248 字节）结束。逐例核对
+  末字节、交付长度和元数据。数据标记与 PCI 不同，误将序号字节当作
+  唯一的数据字节复制时，断言会失败。
+  在仅剩一个满载 CF4（29/309 字节）时，于第二个 CTS 确认前取消。
+  应仅收到一次接收失败通知，Com 无交付。将 BS 改为 2，等待十拍后
+  确认原先 BS 为 3 的 CTS。确认前、确认后立即及再过十拍时均应读回
+  BS 2，且未多发通知或帧。换用第二组地址，核对 FF 和 CF2 后的 CTS
+  均通告 BS 2，再用仅含一个数据字节的 CF3 结束。恢复 BS 为 3 后，
+  在四帧 CF 用例中改为先确认，最后一次 N_Cr 已启动，取消应被拒绝，
+  CF4 到达后接收成功。
+  [增量构建](../tests/integration/cantp/cross.cmake)增加 6/7、7/6、
+  1025/2049、2049/1025 和 65536/65536 五组收发容量。容量从 6 缩到
+  5 时，越界 ID 5 和已占用的 ID 3 均须拒绝。改为 ID 4 后按 ADR-48
+  读回两种链接对象。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

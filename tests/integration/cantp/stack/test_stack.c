@@ -1776,16 +1776,8 @@ static void test_last_nsdu(void)
     idle();
 }
 
-/* A rejected change must leave the active Mixed 29 grant unchanged.
- * @see SWS_CanTp_00303, SWS_CanTp_00304 */
-static void check_locked_bs(uint16 expected, uint16 requested)
+static void check_mixed_bs(uint16 expected)
 {
-#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
-    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_ChangeParameter(STACK_CANCEL_RX_NSDU,
-                                                      TP_BS, requested));
-#else
-    (void)requested;
-#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
 #if (CANTP_READ_PARAMETER_API) == STD_ON
     uint16 bs = 0u;
     TEST_ASSERT_EQUAL(E_OK,
@@ -1796,52 +1788,101 @@ static void check_locked_bs(uint16 expected, uint16 requested)
 #endif /* (CANTP_READ_PARAMETER_API) == STD_ON */
 }
 
+/* A rejected change must leave the active Mixed 29 grant unchanged.
+ * @see SWS_CanTp_00303, SWS_CanTp_00304 */
+static void check_locked_bs(uint16 expected, uint16 requested)
+{
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_ChangeParameter(STACK_CANCEL_RX_NSDU,
+                                                      TP_BS, requested));
+#else
+    (void)requested;
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
+    check_mixed_bs(expected);
+}
+
 #if (CANTP_CHANGE_PARAMETER_API) == STD_ON
 /* @see SWS_CanTp_00302, SWS_CanTp_00323 */
 static void change_mixed_bs(uint8 value)
 {
     TEST_ASSERT_EQUAL(
         E_OK, CanTp_ChangeParameter(STACK_CANCEL_RX_NSDU, TP_BS, value));
-#if (CANTP_READ_PARAMETER_API) == STD_ON
-    uint16 bs = 0u;
-    TEST_ASSERT_EQUAL(E_OK,
-                      CanTp_ReadParameter(STACK_CANCEL_RX_NSDU, TP_BS, &bs));
-    TEST_ASSERT_EQUAL_UINT16(value, bs);
-#endif /* (CANTP_READ_PARAMETER_API) == STD_ON */
+    check_mixed_bs(value);
 }
 #endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
 
-/* ADR-47/48. Each CTS must preserve the address and both parameters.
- * The Rx lock spans the confirmation and the entire next block.
- * @see SWS_CanTp_00067, SWS_CanTp_00304, SWS_CanTp_00332 */
-static void check_mixed_cts(Can_IdType id, uint8 extension, uint8 bs)
+/* Even a cancelled reception may have a CTS awaiting confirmation.
+ * @see SWS_CanTp_00067, SWS_CanTp_00332 */
+static void take_mixed_cts(Can_IdType id, uint8 extension, uint8 bs)
 {
     const uint8 grant[4] = { extension, 0x30u, bs, 1u };
     Aosar_HostCanFrameType frame;
-    check_locked_bs(bs, 2u);
     take(&frame, id, 4u);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(grant, frame.Data, sizeof(grant));
-    check_locked_bs(bs, 2u);
 }
 
-/* ADR-48. Cancel after one or two full blocks, or receive through
- * the last CF. Only the latter cases use a second generic address.
- * @see SWS_CanTp_00262, SWS_CanTp_00263, SWS_CanTp_00278,
- * SWS_CanTp_00338, ECUC_CanTp_00276 */
-static void check_mixed_blocks(uint32 length, uint32 frames, boolean complete)
+/* ADR-47/48. The Rx lock spans the confirmation and the next block.
+ * @see SWS_CanTp_00304 */
+static void check_mixed_cts(Can_IdType id, uint8 extension, uint8 bs)
 {
+    check_locked_bs(bs, 5u);
+    take_mixed_cts(id, extension, bs);
+    check_locked_bs(bs, 5u);
+}
+
+/* ADR-49. One CF remains but its N_Cr has not started. Confirming
+ * the old grant must leave the new BS intact and the channel idle.
+ * @see SWS_CanTp_00261, SWS_CanTp_00262, SWS_CanTp_00312 */
+static void cancel_pending_cts(Can_IdType id, uint8 extension, uint8 bs)
+{
+    const uint32 before = app.indications;
+    check_locked_bs(bs, 5u);
+    TEST_ASSERT_EQUAL(E_OK, CanTp_CancelReceive(STACK_CANCEL_RX_NSDU));
+    TEST_ASSERT_EQUAL_UINT32(before + 1u, app.indications);
+    TEST_ASSERT_EQUAL_UINT16(MIXED, app.rx_id);
+    TEST_ASSERT_EQUAL(E_NOT_OK, app.rx_result);
 #if (CANTP_CHANGE_PARAMETER_API) == STD_ON
-    const uint8 bs = 3u;
+    const uint8 next = 2u;
+    change_mixed_bs(next);
 #else
-    const uint8 bs = 1u;
+    const uint8 next = bs;
 #endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
+    /* Hold the old CTS past both N_Ar and N_Cr before confirming it. */
+    tick_tp(10u);
+    check_mixed_bs(next);
+    TEST_ASSERT_EQUAL_UINT32(before + 1u, app.indications);
+    take_mixed_cts(id, extension, bs);
+    check_mixed_bs(next);
+    TEST_ASSERT_EQUAL_UINT32(before + 1u, app.indications);
+    idle();
+    tick_tp(10u);
+    check_mixed_bs(next);
+}
+
+typedef enum
+{
+    CANCEL_AFTER_CTS,
+    CANCEL_BEFORE_CTS_CONFIRMATION,
+    FINISH_FULL_CF,
+    FINISH_ONE_BYTE_CF
+} MixedEnd;
+
+/* ADR-48/49. Only completed transfers use the second generic address.
+ * @see SWS_CanTp_00262, SWS_CanTp_00263, SWS_CanTp_00269,
+ * SWS_CanTp_00278, SWS_CanTp_00338, ECUC_CanTp_00276 */
+static void check_mixed_blocks(uint32 length, uint32 frames, uint8 bs,
+                               MixedEnd end)
+{
     const uint32 before = app.indications;
     const uint32 delivered = app.deliveries;
+    const boolean complete =
+        (end == FINISH_FULL_CF) || (end == FINISH_ONE_BYTE_CF);
     const Can_IdType input = mixed_base | (complete ? 0x0201u : 0x3412u);
     const Can_IdType reply = mixed_base | (complete ? 0x0102u : 0x1234u);
     const uint8 extension = complete ? persistent[4] : address[4];
     TEST_ASSERT_TRUE((length > 8u) && (length <= 520u));
-    TEST_ASSERT_TRUE((frames > 0u) && (frames <= 6u));
+    TEST_ASSERT_TRUE(bs > 0u);
+    TEST_ASSERT_TRUE((frames > 0u) && (frames <= 7u));
     uint8 data[64] = { extension, (uint8)(0x10u | (length >> 8u)),
                        (uint8)(length & 0xFFu) };
     receive(input, data, mixed_dl);
@@ -1850,42 +1891,53 @@ static void check_mixed_blocks(uint32 length, uint32 frames, boolean complete)
             check_mixed_cts(reply, extension, bs);
         }
         idle();
-        if (complete && ((i + 1u) == frames)) {
+        const boolean last = (i + 1u) == frames;
+        if (complete && last) {
             TEST_ASSERT_EQUAL(E_NOT_OK,
                               CanTp_CancelReceive(STACK_CANCEL_RX_NSDU));
         }
-        check_locked_bs(bs, 2u);
+        check_locked_bs(bs, 5u);
         TEST_ASSERT_EQUAL_UINT32(before, app.indications);
         data[1] = (uint8)(0x21u + i);
-        data[mixed_dl - 1u] = data[1];
-        receive(input, data, mixed_dl);
+        /* The shortest CF carries N_AE, PCI and one data byte. */
+        uint8 dl = mixed_dl;
+        if (last && (end == FINISH_ONE_BYTE_CF)) {
+            dl = 3u;
+        }
+        /* A one-byte copy from the PCI must fail the payload check. */
+        data[dl - 1u] = (uint8)(0xA1u + i);
+        receive(input, data, dl);
     }
-    if (!complete) {
+    if (end == CANCEL_BEFORE_CTS_CONFIRMATION) {
+        cancel_pending_cts(reply, extension, bs);
+    } else if (end == CANCEL_AFTER_CTS) {
         check_mixed_cts(reply, extension, bs);
         TEST_ASSERT_EQUAL_UINT32(before, app.indications);
         TEST_ASSERT_EQUAL(E_OK, CanTp_CancelReceive(STACK_CANCEL_RX_NSDU));
+    } else {
+        /* The final CF completes reception without a further grant. */
     }
     idle();
     TEST_ASSERT_EQUAL_UINT32(before + 1u, app.indications);
     TEST_ASSERT_EQUAL_UINT16(MIXED, app.rx_id);
     TEST_ASSERT_EQUAL(complete ? E_OK : E_NOT_OK, app.rx_result);
     TEST_ASSERT_EQUAL_UINT32(1u, app.confirmations);
+    Com_MainFunctionRx_Host();
     if (complete) {
 #if (CANTP_CHANGE_PARAMETER_API) == STD_ON
-        change_mixed_bs(2u);
+        change_mixed_bs(5u);
         change_mixed_bs(bs);
 #endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
-        Com_MainFunctionRx_Host();
         TEST_ASSERT_EQUAL_UINT32(delivered + 1u, app.deliveries);
-        /* Largest complete vector carries 309 bytes including the prefix. */
-        uint8 tail[301] = { 0u };
+        /* The longest complete vector has an eight-byte Com prefix. */
+        uint8 tail[495u - 8u] = { 0u };
         uint8 meta[5] = { 0u };
         uint32 size = sizeof(tail);
         TEST_ASSERT_EQUAL(
             E_OK, Com_ReceiveDynSignalWithMetaData(RX_TAIL, tail, &size, meta));
         TEST_ASSERT_EQUAL_UINT32(length - 8u, size);
         TEST_ASSERT_TRUE((size > 0u) && (size <= sizeof(tail)));
-        TEST_ASSERT_EQUAL_HEX8(0x20u + frames, tail[size - 1u]);
+        TEST_ASSERT_EQUAL_HEX8(0xA0u + frames, tail[size - 1u]);
         TEST_ASSERT_EQUAL_HEX8_ARRAY(persistent, meta, sizeof(meta));
     } else {
         TEST_ASSERT_EQUAL_UINT32(delivered, app.deliveries);
@@ -1988,12 +2040,31 @@ static void cancel_by_direction(boolean rx_first)
     TEST_ASSERT_EQUAL_UINT16(MIXED, app.rx_id);
     TEST_ASSERT_EQUAL(E_NOT_OK, app.rx_result);
     TEST_ASSERT_EQUAL_UINT32(0u, app.deliveries);
-    /* Even on FD, 520 - 61 - 6 * 62 leaves two CFs. Then finish
-     * exactly at CF3 and one full CF later, with no trailing CTS. */
-    check_mixed_blocks(321u, 3u, FALSE);
-    check_mixed_blocks(520u, 6u, FALSE);
-    check_mixed_blocks((mixed_dl == 8u) ? 23u : 247u, 3u, TRUE);
-    check_mixed_blocks((mixed_dl == 8u) ? 29u : 309u, 4u, TRUE);
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+    const uint8 bs = 3u;
+#else
+    const uint8 bs = 1u;
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
+    /* Even on FD, 520 - 61 - 6 * 62 leaves two CFs. */
+    check_mixed_blocks(321u, 3u, bs, CANCEL_AFTER_CTS);
+    check_mixed_blocks(520u, 6u, bs, CANCEL_AFTER_CTS);
+    /* Mixed 29 carries 5/61 bytes in the FF and 6/62 per full CF.
+     * Compare cancellation on either side of the same CTS confirmation. */
+    const boolean classic = mixed_dl == 8u;
+    const uint32 four = classic ? 29u : 309u;
+    check_mixed_blocks(four, 3u, bs, CANCEL_BEFORE_CTS_CONFIRMATION);
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+    /* Use the new BS on the second address. CF3 needs a grant after CF2.
+     * @see SWS_CanTp_00338, SWS_CanTp_00278 */
+    check_mixed_blocks(classic ? 18u : 186u, 3u, 2u, FINISH_ONE_BYTE_CF);
+    change_mixed_bs(bs);
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
+    check_mixed_blocks(four, 4u, bs, FINISH_FULL_CF);
+    check_mixed_blocks(classic ? 23u : 247u, 3u, bs, FINISH_FULL_CF);
+    check_mixed_blocks(classic ? 41u : 433u, 6u, bs, FINISH_FULL_CF);
+    check_mixed_blocks(classic ? 47u : 495u, 7u, bs, FINISH_FULL_CF);
+    check_mixed_blocks(classic ? 18u : 186u, 3u, bs, FINISH_ONE_BYTE_CF);
+    check_mixed_blocks(classic ? 24u : 248u, 4u, bs, FINISH_ONE_BYTE_CF);
     TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
 }
 

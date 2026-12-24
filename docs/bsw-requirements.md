@@ -543,6 +543,17 @@ exercises metadata, reverse FC and parameter reuse (00331, 00332, 00338).
 Repairing just the ID with the smaller count still in force extends
 00147 and ECUC 00301, 00268. Handwritten tables leave these three partial.
 
+[ADR-49](cantp-addressing.md#acceptance-contract) checks cancellation
+on either side of the final CTS confirmation (00261–00263, 00312),
+including BS readback after a late confirmation (00302–00304, 00323).
+On a second generic address, the updated BS 2 appears in both grants
+and causes renewal after CF2 (00338). A distinct payload marker
+detects a copy from the PCI. CF6/CF7 and one-byte tails check delivery
+(00067, 00224, 00269, 00278, 00332, ECUC 00276).
+Five more capacity pairs exercise 00147 and ECUC 00301, 00268.
+The host checks bounds and uniqueness. Configuration tool checks,
+automatic ID assignment and symbolic name generation remain open.
+
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation
 types (00285, 00296) and table-driven channel timing (00286). The public

@@ -545,6 +545,11 @@ Tx count from 65 to 64 leaves ID 64 out of range. Moving the fifth
 Tx ID and its PduR destination together to 63 restores a valid binding.
 The Rx ID stays unchanged. The same check runs in the other direction.
 
+[ADR-49](cantp-addressing.md#acceptance-contract) also checks uniqueness
+after a capacity change. With five slots and IDs 0 through 3 already
+assigned, only ID 4 can replace ID 5. The check runs for Rx and Tx
+independently and reads the native and Generic tables after recovery.
+
 With tables enabled, CanTp accepts at most 65536 PduR TP callbacks and
 65536 LSduR TP frames per direction. A local data frame ID of 65535
 uses row 65535. To select the same ID for reverse FC, set `FcSlot` to
