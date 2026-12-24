@@ -67,8 +67,9 @@ target_link_libraries(test_cantp_full_routes PRIVATE full_headers
 )
 
 aosar_add_comm(stack_com Com stack_headers)
-# Count PduR terminal calls before forwarding to the real Com instance.
+# Observe capacity polls and terminal calls before forwarding to Com.
 target_compile_definitions(tp_stack PRIVATE
+    Com_CopyRxData=stack_copy_rx_data
     Com_TpRxIndication=stack_record_rx_indication
     Com_TpTxConfirmation=stack_record_tx_confirmation
 )
