@@ -86,14 +86,13 @@ function(add_frame_test profile)
     add_host_test(test_${target} ${target} test_frames.c
         ${target} test_cantp_check aosar_host_det unity
     )
+    # Inspect the active timer at the controlled peer's callback entry.
+    target_include_directories(test_${target} PRIVATE "${stack}/CanTp/src")
     if(ARGN)
         target_include_directories(${target} PUBLIC security)
         target_compile_definitions(${target} PUBLIC ${ARGN})
         if(NOT profile STREQUAL "sev_off")
             target_include_directories(${target} PUBLIC security/recorder)
-            target_include_directories(test_${target} PRIVATE
-                "${stack}/CanTp/src"
-            )
         endif()
     endif()
 endfunction()
@@ -186,6 +185,8 @@ function(add_stack_pair suffix rx tx)
         cantp_stack_transport ${rx} ${tx} TEST_SPECIFIC)
 endfunction()
 add_stack_pair("" 65534 65535)
+# ADR-59. The full tick sweep is independent of the fifth route's IDs.
+target_compile_definitions(test_cantp_stack PRIVATE TEST_OVERFLOW_SWEEP)
 add_stack_pair(_reverse 65535 65534)
 add_stack_pair(_dense_rx 4 65535)
 add_stack_pair(_dense_tx 65534 4)

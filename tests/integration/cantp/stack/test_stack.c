@@ -154,7 +154,7 @@ static void online(void)
     TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetPduMode(0u, CANIF_ONLINE));
 }
 
-void setUp(void)
+static void start_stack(const CanTp_ConfigType *cfg)
 {
     (void)memset(&app, 0, sizeof(app));
     tp_stop_count = 0u;
@@ -162,13 +162,18 @@ void setUp(void)
     host_det_clear();
     Can_Init(NULL_PTR);
     CanIf_Init(NULL_PTR);
-    TEST_ASSERT_EQUAL_UINT16(2u, CanTp_Config.ChannelCount);
-    CanTp_Init(&CanTp_Config);
+    TEST_ASSERT_EQUAL_UINT16(2u, cfg->ChannelCount);
+    CanTp_Init(cfg);
     Com_Init(NULL_PTR);
     TEST_ASSERT_EQUAL_INT(COM_INIT, Com_GetStatus());
     Com_IpduGroupStart(0u, TRUE);
     Com_IpduGroupStart(1u, TRUE);
     online();
+}
+
+void setUp(void)
+{
+    start_stack(&CanTp_Config);
 }
 
 void tearDown(void)
@@ -528,6 +533,16 @@ typedef struct
     uint8 confirmTick; /**< OVFLW tick, firstTick to 255, 0 for immediate. */
 } OverflowTiming;
 
+/* The ECU stores N_Br + N_Ar. Round the two intervals independently.
+ * Expected deadlines are fixed test values at a 1 ms task period. */
+typedef struct
+{
+    uint32 narUs;  /**< FC confirmation timeout in microseconds. */
+    uint32 nbrUs;  /**< Combined budget in microseconds, above narUs. */
+    uint8 arTicks; /**< N_Ar ticks from the refused FF, 1 to 4. */
+    uint8 brTicks; /**< N_Br ticks from the replacement FF, 1 to 3. */
+} OverflowBudget;
+
 static void check_polls(uint32 count, PduIdType id)
 {
     TEST_ASSERT_EQUAL_UINT32(count, app.polls);
@@ -536,12 +551,13 @@ static void check_polls(uint32 count, PduIdType id)
     }
 }
 
-/* TP-43/ADR-57/58. The old OVFLW still owns the mailbox when
+/* TP-43/ADR-57 to ADR-59. The old OVFLW still owns the mailbox when
  * another FF claims the Com buffer.
  * @see SWS_CanTp_00318, SWS_CanTp_00311, SWS_CanTp_00370, SWS_CanTp_00362,
  * SWS_CanTp_00166, SWS_CanTp_00364, ECUC_CanTp_00245 */
 static void check_long_overflow(boolean fd, OverflowTiming timing,
-                                Std_ReturnType result)
+                                Std_ReturnType result,
+                                const OverflowBudget *budget)
 {
     const PduIdType destination = fd ? FD : CLASSIC;
     TEST_ASSERT_TRUE(timing.firstTick <= timing.confirmTick);
@@ -554,8 +570,8 @@ static void check_long_overflow(boolean fd, OverflowTiming timing,
     receive(id, invalid, width);
     idle();
     receive(id, oversized, width);
-    /* The old N_Ar and the new FF's local N_Br each span two ticks.
-     * Only the new FF has an upper session to abort. */
+    /* Only the new FF has an upper session to abort. On a tie,
+     * report the old confirmation timeout before the new N_Br. */
     uint32 errors = 0u;
     uint32 indications = 0u;
     uint32 polls = 0u;
@@ -563,20 +579,20 @@ static void check_long_overflow(boolean fd, OverflowTiming timing,
         if (tick != 0u) {
             tick_tp(1u);
         }
-        /* Poll on both N_Br ticks, including the deadline, and stop
+        /* Poll on every N_Br tick, including the deadline, and stop
          * after expiry even if the old write is still pending. */
         if ((tick > timing.firstTick) && (indications == 0u)) {
             ++polls;
         }
-        if (tick == 2u) {
-            report(0u, 0x06u, CANTP_E_CANTPNAR_TIMEOUT_OCCURRED);
-            report(1u, 0x06u, CANTP_E_RX_COM);
-            errors = 2u;
+        if (tick == budget->arTicks) {
+            report(errors, 0x06u, CANTP_E_CANTPNAR_TIMEOUT_OCCURRED);
+            report(errors + 1u, 0x06u, CANTP_E_RX_COM);
+            errors += 2u;
         }
-        if (tick == ((uint32)timing.firstTick + 2u)) {
-            report(2u, 0x06u, CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
-            report(3u, 0x06u, CANTP_E_RX_COM);
-            errors = 4u;
+        if (tick == ((uint32)timing.firstTick + budget->brTicks)) {
+            report(errors, 0x06u, CANTP_E_CANTPNBR_TIMEOUT_OCCURRED);
+            report(errors + 1u, 0x06u, CANTP_E_RX_COM);
+            errors += 2u;
             indications = 1u;
             TEST_ASSERT_EQUAL_UINT16(destination, app.rx_id);
             TEST_ASSERT_EQUAL(E_NOT_OK, app.rx_result);
@@ -601,8 +617,8 @@ static void check_long_overflow(boolean fd, OverflowTiming timing,
         ++errors;
     } else {
         fail_pending_write();
-        if (timing.confirmTick < 2u) {
-            report(0u, 0x40u, CANTP_E_COM);
+        if (timing.confirmTick < budget->arTicks) {
+            report(errors, 0x40u, CANTP_E_COM);
             ++errors;
         }
         TEST_ASSERT_EQUAL_UINT32(errors, host_det_count());
@@ -619,14 +635,16 @@ static void check_long_overflow(boolean fd, OverflowTiming timing,
         tick_tp(1u);
         ++polls;
     } else {
-        /* Both timers expired. Distinguish the retry from stale bytes. */
+        /* N_Br expired. Distinguish the retry from stale bytes. */
         first[2] = 0xB7u;
         receive(id, first, width);
     }
-    /* When the new FF arrived on the old N_Ar deadline, leave one
-     * tick in each of the new N_Ar and N_Cr intervals. Neither may
-     * poll. Keep the other confirmations and final CFs immediate. */
-    const uint8 quietTicks = (timing.firstTick == 2u) ? 1u : 0u;
+    /* For an FF on the old N_Ar deadline, wait one tick on each
+     * side of CTS confirmation if N_Ar allows it. Neither interval
+     * may poll. Otherwise keep confirmation and delivery immediate. */
+    const uint8 quietTicks =
+        ((timing.firstTick == budget->arTicks) && (budget->arTicks > 1u)) ? 1u
+                                                                          : 0u;
     check_polls(polls, destination);
     tick_tp(quietTicks);
     check_polls(polls, destination);
@@ -666,6 +684,7 @@ static void check_long_overflow(boolean fd, OverflowTiming timing,
  * Unity supplies the first setup and the last teardown. */
 static void check_overflow_timings(boolean fd, Std_ReturnType result)
 {
+    static const OverflowBudget standard = { 2000u, 4000u, 2u, 2u };
     static const OverflowTiming timings[] = {
         { 0u, 0u },     { 0u, 1u },     { 0u, 2u },     { 0u, 3u },
         { 0u, 255u },   { 1u, 1u },     { 1u, 2u },     { 1u, 3u },
@@ -681,9 +700,57 @@ static void check_overflow_timings(boolean fd, Std_ReturnType result)
             tearDown();
             setUp();
         }
-        check_long_overflow(fd, timings[i], result);
+        check_long_overflow(fd, timings[i], result, &standard);
     }
 }
+
+#if defined(TEST_OVERFLOW_SWEEP)
+/* ADR-59. Run each ordered pair of byte-sized offsets once per bus,
+ * budget and result. Wider loop counters include tick 255 without wrap.
+ * Only rebind the selected row while CanTp is off.
+ * @see SWS_CanTp_00166, SWS_CanTp_00222, ECUC_CanTp_00245, ECUC_CanTp_00277 */
+static void sweep_overflow(boolean fd, Std_ReturnType result)
+{
+    static const OverflowBudget budgets[] = { { 2000u, 4000u, 2u, 2u },
+                                              { 900u, 3000u, 1u, 3u },
+                                              { 2500u, 3200u, 3u, 1u },
+                                              { 3100u, 5350u, 4u, 3u } };
+    static CanTp_ConfigType cfg;
+    static CanTp_RxNSduType inputs[5];
+    const uint32 row = fd ? 1u : 0u;
+    cfg = CanTp_Config;
+    TEST_ASSERT_EQUAL_UINT32(1000u, cfg.PeriodUs);
+    TEST_ASSERT_EQUAL_UINT32(5u, cfg.Rx.Count);
+    TEST_ASSERT_NOT_NULL(cfg.Rx.Items);
+    (void)memcpy(inputs, cfg.Rx.Items, sizeof(inputs));
+    cfg.Rx.Items = inputs;
+    for (size_t i = 0u; i < (sizeof(budgets) / sizeof(budgets[0])); ++i) {
+        inputs[row].NarUs = budgets[i].narUs;
+        inputs[row].NbrUs = budgets[i].nbrUs;
+        TEST_ASSERT_TRUE(CanTp_ValidateChannels(&cfg));
+        TEST_ASSERT_TRUE(valid_cantp_routes(&cfg));
+        for (uint32 first = 0u; first < 256u; ++first) {
+            for (uint32 done = first; done < 256u; ++done) {
+                const OverflowTiming timing = { (uint8)first, (uint8)done };
+                start_stack(&cfg);
+                check_long_overflow(fd, timing, result, &budgets[i]);
+                tearDown();
+            }
+        }
+    }
+}
+
+static void test_overflow_sweep(void)
+{
+    /* Each pair owns its setup and teardown. Restore Unity's fixture. */
+    tearDown();
+    sweep_overflow(FALSE, E_OK);
+    sweep_overflow(TRUE, E_OK);
+    sweep_overflow(FALSE, E_NOT_OK);
+    sweep_overflow(TRUE, E_NOT_OK);
+    setUp();
+}
+#endif /* TEST_OVERFLOW_SWEEP */
 
 static void test_classic_overflow(void)
 {
@@ -2578,6 +2645,9 @@ static void run_stack(boolean specific)
     RUN_TEST(test_fd_overflow);
     RUN_TEST(test_classic_overflow_failure);
     RUN_TEST(test_fd_overflow_failure);
+#if defined(TEST_OVERFLOW_SWEEP)
+    RUN_TEST(test_overflow_sweep);
+#endif /* TEST_OVERFLOW_SWEEP */
     RUN_TEST(test_classic_cts_failure);
     RUN_TEST(test_fd_cts_failure);
     RUN_TEST(test_classic_late_cts_failure);

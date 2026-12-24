@@ -645,6 +645,16 @@ recorder observes Com calls without inspecting private timers.
 For a replacement FF at tick 2 it also checks that the tick before
 CTS confirmation and the tick after it add no polls (00222, 00312).
 
+[ADR-59](cantp-addressing.md#acceptance-contract) checks N_Br and N_Cr
+at [upper callback entry](../tests/integration/cantp/test_frames.c)
+(00166, 00312, ECUC 00279). The [OVFLW loopback](cantp.md) separates
+the two deadlines, per-tick polls and diagnostic order (00222, 00311,
+00318, 00362, 00364, 00370, ECUC 00245/00277). The descending ID checks
+extend 00147 and ECUC 00301/00268. Keep 00166 partial because physical
+routes without reverse FC still offer an FF without starting N_Br.
+The other eight partial items and the 00229 deviation retain ADR-58's
+limits.
+
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation
 types (00285, 00296) and table-driven channel timing (00286). The public

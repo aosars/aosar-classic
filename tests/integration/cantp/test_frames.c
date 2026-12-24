@@ -14,6 +14,7 @@
 #include "CanSM_CanIf.h"
 #include "CanTp.h"
 #include "CanTp_Config.h"
+#include "CanTp_Internal.h"
 #include "Can_GeneralTypes.h"
 #include "Com.h"
 #include "ComStack_Types.h"
@@ -41,9 +42,6 @@
 #if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
 #include "IdsM.h"
 #endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
-#if defined(TEST_SEV_ALL)
-#include "CanTp_Internal.h"
-#endif /* TEST_SEV_ALL */
 
 #include <stddef.h>
 #include <string.h>
@@ -171,6 +169,8 @@ typedef struct
     uint32 IndicationsAtReport;   /**< Rx completions at the last report. */
 #endif                  /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
     uint32 Offers;      /**< Rx buffer requests. */
+    boolean CheckTimer; /**< Inspect the segmented ECU at upper call entry. */
+    uint32 ExpectedUs;  /**< Rx budget at entry, zero on the final CF. */
     uint32 Queries;     /**< Zero-length capacity polls. */
     uint32 Copied;      /**< Payload bytes already committed by CopyRxData. */
     uint32 Writes;      /**< Successful or rejected Rx copies. */
@@ -351,10 +351,28 @@ void Com_TpTxConfirmation(PduIdType id, Std_ReturnType result)
         submit(3u, &next);
     }
 }
+
+/* ADR-59. A check after receive() would see the next timer instead.
+ * Only the segmented ECU maps Com 2/3 to Rx channels 0/1 here.
+ * @see SWS_CanTp_00166, SWS_CanTp_00312 */
+static void check_timer_at_entry(PduIdType id)
+{
+    if (peer.CheckTimer) {
+        TEST_ASSERT_TRUE((id == 2u) || (id == 3u));
+        const CanTp_ChannelType *channel =
+            &CanTp_Runtime.Channels[(id == 2u) ? 0u : 1u];
+        TEST_ASSERT_TRUE(channel->Rx.Active);
+        TEST_ASSERT_EQUAL(CANTP_RX_DELIVER, channel->Receiver.Phase);
+        TEST_ASSERT_FALSE(channel->Receiver.Due);
+        TEST_ASSERT_EQUAL_UINT32(peer.ExpectedUs, channel->Rx.RemainingUs);
+    }
+}
+
 BufReq_ReturnType Com_StartOfReception(PduIdType id, const PduInfoType *info,
                                        PduLengthType TpSduLength,
                                        PduLengthType *bufferSizePtr)
 {
+    check_timer_at_entry(id);
     ++peer.Offers;
     peer.RxAtOffer = peer.RxResult;
 #if (CANTP_CHANGE_PARAMETER_API) == STD_ON
@@ -389,6 +407,7 @@ BufReq_ReturnType Com_StartOfReception(PduIdType id, const PduInfoType *info,
 BufReq_ReturnType Com_CopyRxData(PduIdType id, const PduInfoType *info,
                                  PduLengthType *bufferSizePtr)
 {
+    check_timer_at_entry(id);
     TEST_ASSERT_EQUAL_UINT16(peer.RxId, id);
     TEST_ASSERT_NULL(info->MetaDataPtr);
     TEST_ASSERT_TRUE(peer.Copied <= peer.Capacity);
@@ -3541,6 +3560,80 @@ static void test_fd_wait_window(void)
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
 }
 
+/* ADR-59. Separate N_Br from N_Ar, N_Cr and the rounded tick count.
+ * Verify a rejected offer first, then the FF copy, each CF and the
+ * final byte. No poll is needed while Com has room for every block.
+ * @see SWS_CanTp_00166, SWS_CanTp_00312, ECUC_CanTp_00245 */
+static void test_timer_at_upper_entry(void)
+{
+    static CanTp_ConfigType cfg;
+    static CanTp_RxNSduType inputs[2];
+    segmented();
+    TEST_ASSERT_NOT_NULL(CanTp_Runtime.Config);
+    cfg = *CanTp_Runtime.Config;
+    CanTp_Shutdown();
+    TEST_ASSERT_EQUAL_UINT32(2u, cfg.Rx.Count);
+    TEST_ASSERT_NOT_NULL(cfg.Rx.Items);
+    (void)memcpy(inputs, cfg.Rx.Items, sizeof(inputs));
+    cfg.Rx.Items = inputs;
+    inputs[0].NbrUs = 3700u;
+    inputs[1].NbrUs = 4250u;
+    CanTp_Init(&cfg);
+    TEST_ASSERT_EQUAL_UINT32(2u, cfg.ChannelCount);
+    peer.CheckTimer = TRUE;
+
+    /* BS 1. CF1 ends a block and CF2 ends the message. */
+    peer.ExpectedUs = 1700u;
+    peer.Offer = BUFREQ_E_NOT_OK;
+    first(14u);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Writes);
+    peer.Offer = BUFREQ_OK;
+    first(14u);
+    complete_fc(0x30u);
+    ticks(1u);
+    uint8 cf[8] = { 0x21u, 7u, 8u, 9u, 10u, 11u, 12u, 13u };
+    receive(0x321u, cf, sizeof(cf));
+    complete_fc(0x30u);
+    ticks(1u);
+    peer.ExpectedUs = 0u;
+    uint8 tail[8] = { 0x22u, 14u, 0xA5u, 0xA5u, 0xA5u, 0xA5u, 0xA5u, 0xA5u };
+    receive(0x321u, tail, sizeof(tail));
+    TEST_ASSERT_EQUAL_UINT8(14u, peer.Bytes[13]);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Offers);
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.Writes);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
+    TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
+
+    /* BS 2. CF1 restarts N_Cr, CF2 starts N_Br, CF3 ends the message. */
+    const Can_IdType id = FD_ID | 0x3412u;
+    uint8 ff[12] = { 0x56u, 0x10u, 30u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u };
+    peer.ExpectedUs = 2250u;
+    peer.Offer = BUFREQ_E_NOT_OK;
+    receive(id, ff, sizeof(ff));
+    TEST_ASSERT_EQUAL_UINT32(3u, peer.Writes);
+    peer.Offer = BUFREQ_OK;
+    receive(id, ff, sizeof(ff));
+    check_fd_grant(0x30u);
+    ticks(1u);
+    peer.ExpectedUs = 3000u;
+    fd_cf(1u);
+    ticks(1u);
+    peer.ExpectedUs = 2250u;
+    fd_cf(2u);
+    check_fd_grant(0x30u);
+    ticks(1u);
+    peer.ExpectedUs = 0u;
+    uint8 last[3] = { 0x56u, 0x23u, 30u };
+    receive(id, last, sizeof(last));
+    TEST_ASSERT_EQUAL_UINT8(30u, peer.Bytes[29]);
+    TEST_ASSERT_EQUAL_UINT32(4u, peer.Offers);
+    TEST_ASSERT_EQUAL_UINT32(7u, peer.Writes);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Indications);
+    TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Queries);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+}
+
 /* Bind both receivers to channel zero. A physical row has reverse FC.
  * A functional row requires a padded SF. */
 static void configure_shared_rx(boolean classic_physical, boolean fd_physical)
@@ -4976,6 +5069,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_fd_wait_max);
     RUN_TEST(test_wait_window);
     RUN_TEST(test_fd_wait_window);
+    RUN_TEST(test_timer_at_upper_entry);
     RUN_TEST(test_wait_failure);
     RUN_TEST(test_wait_cancel);
     RUN_TEST(test_fd_inline_wait);

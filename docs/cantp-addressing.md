@@ -673,6 +673,11 @@ at the PduR/Com boundary for ADR-20.
   The [cross build](../tests/integration/cantp/cross.cmake) adds
   ascending ID pairs across groups 58/59 and the 65439/65440 word
   boundary.
+- **ADR-59** The [controlled peer](../tests/integration/cantp/test_frames.c)
+  checks N_Br before upper processing of FF and block boundaries.
+  The [loopback](cantp.md) varies the OVFLW and replacement FF
+  deadlines. Reverse both ADR-58 ID pairs and verify each direction
+  after a one-slot reduction, ID repair and restoration.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

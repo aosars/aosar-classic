@@ -259,6 +259,33 @@ When the new FF arrives on the old N_Ar deadline (tick 2), wait one
 tick before confirming the CTS and one more before sending the final
 CF. Neither the new N_Ar nor N_Cr interval may add a poll.
 
+ADR-59 checks the timer at the entry to the synchronous Com test
+callbacks reached through PduR. With reverse FC, both rejected and
+accepted FF offers already have the full local N_Br budget. The FF
+copy and the last CF of a non-final block see that same budget
+(00166). Classical CAN uses BS 1 and 1700 µs. Mixed 29 CAN FD uses
+12-byte frames, BS 2 and 2250 µs. After a tick of the old N_Cr, the
+first CF inside the FD block reloads 3000 µs (00312). The final CF
+on either bus sees zero. Only the controlled peer reads private state.
+
+The Com loopback checks four budgets at a 1 ms task period. Subtract
+N_Ar from CanTpNbr before rounding either interval up to ticks.
+
+| CanTpNbr (µs) | N_Ar (µs) | Local N_Br (µs) | N_Ar ticks | N_Br ticks |
+| ---: | ---: | ---: | ---: | ---: |
+| 4000 | 2000 | 2000 | 2 | 2 |
+| 3000 | 900 | 2100 | 1 | 3 |
+| 3200 | 2500 | 700 | 3 | 1 |
+| 5350 | 3100 | 2250 | 4 | 3 |
+
+Only `cantp_stack` runs all 32,896 pairs of replacement FF and old
+OVFLW confirmation ticks with 0 ≤ FF ≤ confirmation ≤ 255. Four
+budgets, two buses and two results give 526,336 cases. If N_Br
+expires first, only the new reception fails. A failed old write
+before N_Ar expiry still reports CANTP_E_COM. On a tie, report N_Ar
+before N_Br. When N_Ar lasts one tick, confirm the new CTS immediately.
+The 124 ADR-58 cases remain in the applicable loopbacks.
+
 On routes with reverse FC, start [N_Br][br] before calling the upper
 layer at FF or a block boundary (00166).
 Query capacity each tick with length zero and a null data pointer. Send CTS

@@ -184,6 +184,8 @@ and two ascending ID pairs.
 ADR-58 covers CTS delays of 0–255 ticks, cancellation on first reuse
 after CF7 expiry, 124 OVFLW cases with per-tick poll checks and two
 more ascending ID pairs.
+ADR-59 checks N_Br at upper callback entry, all ordered byte-sized
+OVFLW timing pairs under four budgets and two descending ID pairs.
 
 ## Configuration automation
 
