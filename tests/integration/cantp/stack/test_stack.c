@@ -1839,15 +1839,16 @@ typedef enum
     CTS_FAILURE            /**< Bus-off returns E_NOT_OK for the old grant. */
 } CtsCompletion;
 
-/* Keep the confirmation outcome independent of both wait intervals. */
+/* Delay from cancellation or N_Ar expiry to confirmation, then
+ * observe from the callback or the end of reception until reuse. */
 typedef struct
 {
     CtsCompletion result;         /**< Outcome for the old CTS. */
-    uint8 confirmationDelayTicks; /**< Cancel or expiry to callback. */
-    uint8 observationTicks;       /**< Callback or N_Cr expiry to reuse. */
+    uint8 confirmationDelayTicks; /**< Ticks to callback, 0 for same tick. */
+    uint8 observationTicks;       /**< Ticks to reuse, 0 for immediate reuse. */
 } CtsTiming;
 
-/* Only N_Cr expiry needs the observation interval without an old CTS. */
+/* Observe cancellation or expiry during N_Cr without a pending CTS. */
 static const CtsTiming confirmed_cts = { CTS_ALREADY_CONFIRMED, 0u, 10u };
 
 /* A retired reception must leave BS and both terminal counts intact. */
@@ -1869,7 +1870,7 @@ static void advance_and_check_retired_state(uint8 bs, uint32 indications,
     }
 }
 
-/* ADR-51 to ADR-54. Change BS before returning the old CTS. Check
+/* ADR-51 to ADR-55. Change BS before returning the old CTS. Check
  * the setting and terminal counts on both sides of the callback.
  * @see SWS_CanTp_00303, SWS_CanTp_00323, SWS_CanTp_00338 */
 static void check_retired_rx(Can_IdType id, uint8 extension, uint8 bs,
@@ -1894,17 +1895,17 @@ static void check_retired_rx(Can_IdType id, uint8 extension, uint8 bs,
     } else if (cts.result == CTS_SUCCESS) {
         take_mixed_cts(id, extension, bs);
     } else {
-        /* N_Cr expired after successful CTS confirmation. */
+        /* Cancellation or N_Cr expiry followed a confirmed CTS. */
     }
     idle();
     advance_and_check_retired_state(next, indications, errors,
                                     cts.observationTicks);
 }
 
-/* ADR-49. One CF remains but its N_Cr has not started. Confirming
- * the old grant must leave the new BS intact and the channel idle.
- * @see SWS_CanTp_00261, SWS_CanTp_00262, SWS_CanTp_00312 */
-static void cancel_pending_cts(uint8 bs)
+/* ADR-49/55. Cancellation is possible with the last CTS pending
+ * or with two CFs left in a live N_Cr interval.
+ * @see SWS_CanTp_00261, SWS_CanTp_00262, SWS_CanTp_00263 */
+static void cancel_mixed_rx(uint8 bs)
 {
     const uint32 before = app.indications;
     check_locked_bs(bs, 5u);
@@ -1928,11 +1929,13 @@ typedef enum
 {
     CANCEL_AFTER_CTS,               /**< Cancel with multiple CFs left. */
     CANCEL_BEFORE_CTS_CONFIRMATION, /**< Cancel with the last CTS pending. */
+    CANCEL_NONFINAL_CF,             /**< Cancel with CF6 and CF7 due. */
     EXPIRE_CTS,                     /**< Withhold the CTS confirmation. */
     EXPIRE_FINAL_CF,                /**< Withhold the only remaining CF. */
     EXPIRE_NONFINAL_CF,             /**< Withhold CF6 with CF7 still needed. */
-    FINISH_FULL_CF,                 /**< Finish with a full payload. */
-    FINISH_ONE_BYTE_CF              /**< Finish with one payload byte. */
+    FINISH_SECOND_FULL_CF,          /**< Full CF on the second address. */
+    FINISH_SECOND_ONE_BYTE_CF,      /**< One byte on the second address. */
+    FINISH_ORIGINAL_ONE_BYTE_CF     /**< One byte on the original address. */
 } MixedEnd;
 
 /* ADR-50/53/54. N_Ar expires at tick two. The seven-tick N_Cr starts
@@ -1966,25 +1969,43 @@ static void expire_mixed_block(uint8 bs, MixedEnd end)
     TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
 }
 
-/* ADR-48 to ADR-54. Only completed transfers use the second address.
- * A nonzero gap spaces CFs or delays cancellation by one tick.
+/* Wait intervals before the reception ends, independent of CtsTiming. */
+typedef struct
+{
+    uint8 cf5GapTicks;      /**< CF5 wait, 0 to 6 ticks, 0 for none. */
+    uint8 cf6GapTicks;      /**< Non-final CF6, 0 to 6 ticks, 0 for none. */
+    uint8 cancelDelayTicks; /**< CTS pending only, 0 now or 1 tick later. */
+} MixedSpacing;
+
+static const MixedSpacing no_spacing = { 0u, 0u, 0u };
+
+/* ADR-48 to ADR-55. A completed transfer may use either address.
  * @see SWS_CanTp_00262, SWS_CanTp_00263, SWS_CanTp_00269,
  * SWS_CanTp_00278, SWS_CanTp_00338, ECUC_CanTp_00276 */
 static void run_mixed_blocks(uint32 length, uint32 frames, uint8 bs,
-                             MixedEnd end, uint8 gapTicks, CtsTiming cts)
+                             MixedEnd end, MixedSpacing spacing, CtsTiming cts)
 {
     const uint32 before = app.indications;
     const uint32 delivered = app.deliveries;
-    /* Each spacing has eight distinct markers for up to seven CFs. */
-    TEST_ASSERT_TRUE(gapTicks <= 6u);
-    const uint32 marker = 0xA0u + (8u * (uint32)gapTicks);
-    const boolean complete =
-        (end == FINISH_FULL_CF) || (end == FINISH_ONE_BYTE_CF);
-    const boolean expireCf =
-        (end == EXPIRE_FINAL_CF) || (end == EXPIRE_NONFINAL_CF);
-    const Can_IdType input = mixed_base | (complete ? 0x0201u : 0x3412u);
-    const Can_IdType reply = mixed_base | (complete ? 0x0102u : 0x1234u);
-    const uint8 extension = complete ? persistent[4] : address[4];
+    TEST_ASSERT_TRUE(spacing.cf5GapTicks <= 6u);
+    TEST_ASSERT_TRUE(spacing.cf6GapTicks <= 6u);
+    TEST_ASSERT_TRUE(spacing.cancelDelayTicks <= 1u);
+    const boolean second =
+        (end == FINISH_SECOND_FULL_CF) || (end == FINISH_SECOND_ONE_BYTE_CF);
+    const boolean complete = second || (end == FINISH_ORIGINAL_ONE_BYTE_CF);
+    /* An aborted transfer and its first reuse can share an address
+     * and both gaps. Keep their CF markers in separate ranges.
+     * The largest marker is 0xC0 + 8 * 6 + 6 + 7, below 256. */
+    const uint32 markerBase = complete ? (second ? 0x80u : 0x40u) : 0xC0u;
+    const uint32 marker = markerBase + (8u * (uint32)spacing.cf5GapTicks) +
+                          (uint32)spacing.cf6GapTicks;
+    const boolean awaitingCf = (end == EXPIRE_FINAL_CF) ||
+                               (end == EXPIRE_NONFINAL_CF) ||
+                               (end == CANCEL_NONFINAL_CF);
+    const Can_IdType input = mixed_base | (second ? 0x0201u : 0x3412u);
+    const Can_IdType reply = mixed_base | (second ? 0x0102u : 0x1234u);
+    const uint8 *const metadata = second ? persistent : address;
+    const uint8 extension = metadata[4];
     TEST_ASSERT_TRUE((length > 8u) && (length <= 520u));
     TEST_ASSERT_TRUE(bs > 0u);
     TEST_ASSERT_TRUE((frames > 0u) && (frames <= 7u));
@@ -1994,15 +2015,16 @@ static void run_mixed_blocks(uint32 length, uint32 frames, uint8 bs,
     for (uint32 i = 0u; i < frames; ++i) {
         const boolean last = (i + 1u) == frames;
         if ((i % bs) == 0u) {
-            if ((gapTicks != 0u) && complete && last) {
+            if ((spacing.cf5GapTicks != 0u) && complete && last) {
                 wait_before_expiry(1u);
             }
             check_mixed_cts(reply, extension, bs);
         }
         idle();
-        /* Space CF5 and CF6 by one to six ticks. A final CF always
-         * arrives on the last live tick in the spaced runs. */
-        if ((gapTicks != 0u) && (i >= 4u) && (complete || expireCf)) {
+        /* A spaced final CF always arrives on the last live tick. */
+        if ((spacing.cf5GapTicks != 0u) && (i >= 4u)) {
+            const uint8 gapTicks =
+                (i == 4u) ? spacing.cf5GapTicks : spacing.cf6GapTicks;
             wait_before_expiry((complete && last) ? 6u : gapTicks);
             idle();
         }
@@ -2015,7 +2037,7 @@ static void run_mixed_blocks(uint32 length, uint32 frames, uint8 bs,
         data[1] = (uint8)(0x21u + i);
         /* The shortest CF carries N_AE, PCI and one data byte. */
         uint8 dl = mixed_dl;
-        if (last && (end == FINISH_ONE_BYTE_CF)) {
+        if (last && complete && (end != FINISH_SECOND_FULL_CF)) {
             dl = 3u;
         }
         /* A one-byte copy from the PCI must fail the payload check. */
@@ -2023,20 +2045,25 @@ static void run_mixed_blocks(uint32 length, uint32 frames, uint8 bs,
         receive(input, data, dl);
     }
     if (end == CANCEL_BEFORE_CTS_CONFIRMATION) {
-        if (gapTicks != 0u) {
-            wait_before_expiry(gapTicks);
-        }
-        cancel_pending_cts(bs);
+        wait_before_expiry(spacing.cancelDelayTicks);
+        cancel_mixed_rx(bs);
         TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
         check_retired_rx(reply, extension, bs, cts);
-    } else if ((end == EXPIRE_CTS) || expireCf) {
+    } else if ((end == EXPIRE_CTS) || awaitingCf) {
         /* CF5 ends a block only with fixed BS 1. CF6 ends one with
          * either BS 1 or BS 3. Only then is there a CTS to confirm. */
-        if (expireCf && ((frames % bs) == 0u)) {
+        if (awaitingCf && ((frames % bs) == 0u)) {
             wait_before_expiry(1u);
             check_mixed_cts(reply, extension, bs);
         }
-        expire_mixed_block(bs, end);
+        if (end == CANCEL_NONFINAL_CF) {
+            wait_before_expiry(6u);
+            idle();
+            cancel_mixed_rx(bs);
+            TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+        } else {
+            expire_mixed_block(bs, end);
+        }
         check_retired_rx(reply, extension, bs, cts);
         host_det_clear();
     } else if (end == CANCEL_AFTER_CTS) {
@@ -2066,8 +2093,16 @@ static void run_mixed_blocks(uint32 length, uint32 frames, uint8 bs,
             E_OK, Com_ReceiveDynSignalWithMetaData(RX_TAIL, tail, &size, meta));
         TEST_ASSERT_EQUAL_UINT32(length - 8u, size);
         TEST_ASSERT_TRUE((size > 0u) && (size <= sizeof(tail)));
+        /* Check each full CF before the tail, including CF5 and CF6.
+         * Count bytes from the FF, then skip the eight-byte Com prefix. */
+        uint32 copied = (uint32)mixed_dl - 3u;
+        for (uint32 cf = 1u; cf < frames; ++cf) {
+            copied += (uint32)mixed_dl - 2u;
+            TEST_ASSERT_TRUE((copied > 8u) && (copied < length));
+            TEST_ASSERT_EQUAL_HEX8(marker + cf, tail[copied - 9u]);
+        }
         TEST_ASSERT_EQUAL_HEX8(marker + frames, tail[size - 1u]);
-        TEST_ASSERT_EQUAL_HEX8_ARRAY(persistent, meta, sizeof(meta));
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(metadata, meta, sizeof(meta));
     } else {
         TEST_ASSERT_EQUAL_UINT32(delivered, app.deliveries);
     }
@@ -2080,84 +2115,106 @@ static void run_mixed_blocks(uint32 length, uint32 frames, uint8 bs,
 static void check_mixed_blocks(uint32 length, uint32 frames, uint8 bs,
                                MixedEnd end)
 {
-    run_mixed_blocks(length, frames, bs, end, 0u, confirmed_cts);
-    if ((frames >= 6u) &&
-        ((end == FINISH_FULL_CF) || (end == FINISH_ONE_BYTE_CF))) {
-        for (uint8 gap = 1u; gap <= 6u; ++gap) {
-            run_mixed_blocks(length, frames, bs, end, gap, confirmed_cts);
+    run_mixed_blocks(length, frames, bs, end, no_spacing, confirmed_cts);
+    if ((frames >= 6u) && ((end == FINISH_SECOND_FULL_CF) ||
+                           (end == FINISH_SECOND_ONE_BYTE_CF))) {
+        /* ADR-55. Only a seven-CF transfer has a non-final CF6. */
+        const uint8 cf6Cases = (frames == 7u) ? 6u : 1u;
+        for (uint8 gapTicks = 1u; gapTicks <= 6u; ++gapTicks) {
+            for (uint8 cf6Ticks = 1u; cf6Ticks <= cf6Cases; ++cf6Ticks) {
+                const MixedSpacing spacing = { gapTicks, cf6Ticks, 0u };
+                run_mixed_blocks(length, frames, bs, end, spacing,
+                                 confirmed_cts);
+            }
         }
     }
 }
 
-/* Repeat on the second address. With BS 2, CF3 needs a grant after
- * CF2. With parameter changes disabled the configured BS stays 1.
+/* With BS 2, CF3 needs a grant after CF2. CF4 can finish the second
+ * block exactly. With changes disabled the configured BS stays 1.
  * @see SWS_CanTp_00338, SWS_CanTp_00278 */
-static void check_mixed_reuse(uint8 bs)
+static void check_mixed_reuse(uint8 bs, uint32 frames, MixedEnd end)
 {
 #if (CANTP_CHANGE_PARAMETER_API) == STD_ON
     const uint8 next = 2u;
 #else
     const uint8 next = bs;
 #endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
-    check_mixed_blocks((mixed_dl == 8u) ? 18u : 186u, 3u, next,
-                       FINISH_ONE_BYTE_CF);
+    /* Mixed 29 FF carries one byte less than a full CF. The one-byte
+     * last CF makes the total an exact multiple of the CF capacity. */
+    TEST_ASSERT_TRUE((frames == 3u) || (frames == 4u));
+    const uint32 cfBytes = (uint32)mixed_dl - 2u;
+    check_mixed_blocks(frames * cfBytes, frames, next, end);
 #if (CANTP_CHANGE_PARAMETER_API) == STD_ON
     change_mixed_bs(bs);
 #endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
 }
 
-/* ADR-54. Withhold CF6 after every live CF5 spacing, with one
- * or two CFs still due. Check reuse on the second address.
- * @see SWS_CanTp_00312, SWS_CanTp_00313, SWS_CanTp_00338 */
+/* ADR-54/55. With CF6 and CF7 due, cancel on tick six in a separate
+ * run so that tick seven still exercises the full timeout path.
+ * @see SWS_CanTp_00262, SWS_CanTp_00312, SWS_CanTp_00313, SWS_CanTp_00338 */
 static void check_cf6_recovery(uint32 length, uint8 bs, MixedEnd end)
 {
-    for (uint8 gap = 1u; gap <= 6u; ++gap) {
-        run_mixed_blocks(length, 5u, bs, end, gap, confirmed_cts);
-        check_mixed_reuse(bs);
+    for (uint8 gapTicks = 1u; gapTicks <= 6u; ++gapTicks) {
+        const MixedSpacing spacing = { gapTicks, 0u, 0u };
+        run_mixed_blocks(length, 5u, bs, end, spacing, confirmed_cts);
+        check_mixed_reuse(bs, 3u, FINISH_SECOND_ONE_BYTE_CF);
+        if (end == EXPIRE_NONFINAL_CF) {
+            run_mixed_blocks(length, 5u, bs, CANCEL_NONFINAL_CF, spacing,
+                             confirmed_cts);
+            check_mixed_reuse(bs, 3u, FINISH_ORIGINAL_ONE_BYTE_CF);
+        }
     }
 }
 
-/* ADR-50/54. Cancel before the last grant is confirmed. Exercise
- * completion on a second address and cancellation on the original
- * address as independent first uses of the recovered handle.
- * @see SWS_CanTp_00261, SWS_CanTp_00262, SWS_CanTp_00263 */
-static void cancel_before_cf7(uint32 length, uint8 bs, uint8 cancelDelayTicks,
-                              CtsTiming cts)
+/* ADR-55. Retire a fresh grant for every first use. A successful
+ * reception must not mask a stale handle on the other address.
+ * @see SWS_CanTp_00261, SWS_CanTp_00262, SWS_CanTp_00263, SWS_CanTp_00338 */
+static void check_retired_grant(uint32 length, uint8 bs, MixedEnd end,
+                                uint8 cancelDelayTicks, CtsTiming cts)
 {
-    run_mixed_blocks(length, 6u, bs, CANCEL_BEFORE_CTS_CONFIRMATION,
-                     cancelDelayTicks, cts);
-    check_mixed_reuse(bs);
+    const MixedSpacing spacing = { 0u, 0u, cancelDelayTicks };
+    for (uint32 frames = 3u; frames <= 4u; ++frames) {
+        run_mixed_blocks(length, 6u, bs, end, spacing, cts);
+        check_mixed_reuse(bs, frames, FINISH_SECOND_ONE_BYTE_CF);
+        run_mixed_blocks(length, 6u, bs, end, spacing, cts);
+        check_mixed_reuse(bs, frames, FINISH_ORIGINAL_ONE_BYTE_CF);
+    }
 #if (CANTP_CHANGE_PARAMETER_API) == STD_ON
-    run_mixed_blocks(length, 6u, bs, CANCEL_BEFORE_CTS_CONFIRMATION,
-                     cancelDelayTicks, cts);
+    run_mixed_blocks(length, 6u, bs, end, spacing, cts);
     /* Even on FD, 256 - 61 - 2 * 62 leaves two CFs. */
     check_mixed_blocks(256u, 2u, 2u, CANCEL_AFTER_CTS);
     change_mixed_bs(bs);
 #endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
 }
 
-/* ADR-51 to ADR-54. Vary the result and timing of the old CTS only while
- * it is outstanding. A confirmed CTS has just one N_Cr expiry path.
+static void check_cts_outcome(uint32 length, uint8 bs, CtsTiming cts)
+{
+    check_retired_grant(length, bs, CANCEL_BEFORE_CTS_CONFIRMATION, 0u, cts);
+    check_retired_grant(length, bs, CANCEL_BEFORE_CTS_CONFIRMATION, 1u, cts);
+    check_retired_grant(length, bs, EXPIRE_CTS, 0u, cts);
+}
+
+/* ADR-51 to ADR-55. Test both callbacks on either side of the
+ * N_Ar and N_Cr intervals and at the upper end of the delay range.
  * @see SWS_CanTp_00215, SWS_CanTp_00311, SWS_CanTp_00312 */
 static void check_cf7_recovery(uint32 length, uint8 bs)
 {
-    const CtsTiming outcomes[] = {
-        { CTS_SUCCESS, 0u, 0u },   { CTS_FAILURE, 0u, 0u },
-        { CTS_SUCCESS, 1u, 0u },   { CTS_FAILURE, 1u, 0u },
-        { CTS_SUCCESS, 2u, 0u },   { CTS_FAILURE, 2u, 0u },
-        { CTS_SUCCESS, 7u, 0u },   { CTS_FAILURE, 7u, 0u },
-        { CTS_SUCCESS, 10u, 0u },  { CTS_FAILURE, 10u, 0u },
-        { CTS_SUCCESS, 255u, 0u }, { CTS_FAILURE, 255u, 0u },
-        { CTS_SUCCESS, 10u, 10u }, { CTS_FAILURE, 10u, 10u }
+    static const uint8 delays[] = {
+        0u, 1u, 2u, 3u, 6u, 7u, 8u, 10u, 254u, 255u
     };
-    for (size_t i = 0u; i < (sizeof(outcomes) / sizeof(outcomes[0])); ++i) {
-        cancel_before_cf7(length, bs, 0u, outcomes[i]);
-        cancel_before_cf7(length, bs, 1u, outcomes[i]);
-        run_mixed_blocks(length, 6u, bs, EXPIRE_CTS, 0u, outcomes[i]);
-        check_mixed_reuse(bs);
+    for (size_t i = 0u; i < (sizeof(delays) / sizeof(delays[0])); ++i) {
+        const CtsTiming success = { CTS_SUCCESS, delays[i], 0u };
+        const CtsTiming failure = { CTS_FAILURE, delays[i], 0u };
+        check_cts_outcome(length, bs, success);
+        check_cts_outcome(length, bs, failure);
     }
+    const CtsTiming observeSuccess = { CTS_SUCCESS, 10u, 10u };
+    const CtsTiming observeFailure = { CTS_FAILURE, 10u, 10u };
+    check_cts_outcome(length, bs, observeSuccess);
+    check_cts_outcome(length, bs, observeFailure);
     check_mixed_blocks(length, 6u, bs, EXPIRE_FINAL_CF);
-    check_mixed_reuse(bs);
+    check_mixed_reuse(bs, 3u, FINISH_SECOND_ONE_BYTE_CF);
 }
 
 /* ADR-46/47. Keep callback 4 and channel 0 in both directions.
@@ -2268,28 +2325,29 @@ static void cancel_by_direction(boolean rx_first)
     const boolean classic = mixed_dl == 8u;
     const uint32 four = classic ? 29u : 309u;
     const CtsTiming late = { CTS_SUCCESS, 10u, 10u };
-    run_mixed_blocks(four, 3u, bs, CANCEL_BEFORE_CTS_CONFIRMATION, 0u, late);
-    check_mixed_reuse(bs);
-    check_mixed_blocks(four, 4u, bs, FINISH_FULL_CF);
-    check_mixed_blocks(classic ? 23u : 247u, 3u, bs, FINISH_FULL_CF);
+    run_mixed_blocks(four, 3u, bs, CANCEL_BEFORE_CTS_CONFIRMATION, no_spacing,
+                     late);
+    check_mixed_reuse(bs, 3u, FINISH_SECOND_ONE_BYTE_CF);
+    check_mixed_blocks(four, 4u, bs, FINISH_SECOND_FULL_CF);
+    check_mixed_blocks(classic ? 23u : 247u, 3u, bs, FINISH_SECOND_FULL_CF);
     const uint32 full6 = classic ? 41u : 433u;
     const uint32 one6 = classic ? 36u : 372u;
     check_cf6_recovery(full6, bs, EXPIRE_FINAL_CF);
     check_cf6_recovery(one6, bs, EXPIRE_FINAL_CF);
-    check_mixed_blocks(full6, 6u, bs, FINISH_FULL_CF);
+    check_mixed_blocks(full6, 6u, bs, FINISH_SECOND_FULL_CF);
     /* ADR-50. Cross the second block boundary with a full or one-byte
      * CF7. A short CF6 that completes the message needs no third CTS. */
     const uint32 full = classic ? 47u : 495u;
     const uint32 one = classic ? 42u : 434u;
-    check_mixed_blocks(one6, 6u, bs, FINISH_ONE_BYTE_CF);
+    check_mixed_blocks(one6, 6u, bs, FINISH_SECOND_ONE_BYTE_CF);
     check_cf6_recovery(full, bs, EXPIRE_NONFINAL_CF);
     check_cf7_recovery(full, bs);
-    check_mixed_blocks(full, 7u, bs, FINISH_FULL_CF);
+    check_mixed_blocks(full, 7u, bs, FINISH_SECOND_FULL_CF);
     check_cf6_recovery(one, bs, EXPIRE_NONFINAL_CF);
     check_cf7_recovery(one, bs);
-    check_mixed_blocks(one, 7u, bs, FINISH_ONE_BYTE_CF);
-    check_mixed_blocks(classic ? 18u : 186u, 3u, bs, FINISH_ONE_BYTE_CF);
-    check_mixed_blocks(classic ? 24u : 248u, 4u, bs, FINISH_ONE_BYTE_CF);
+    check_mixed_blocks(one, 7u, bs, FINISH_SECOND_ONE_BYTE_CF);
+    check_mixed_blocks(classic ? 18u : 186u, 3u, bs, FINISH_SECOND_ONE_BYTE_CF);
+    check_mixed_blocks(classic ? 24u : 248u, 4u, bs, FINISH_SECOND_ONE_BYTE_CF);
     TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
 }
 

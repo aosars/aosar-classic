@@ -582,6 +582,13 @@ only its fifth ID to 65505 or 65534. Check all five bindings and
 callback IDs in both native and Generic objects after each change
 that builds successfully.
 
+[ADR-55](cantp-addressing.md#acceptance-contract) places 65472 before
+65471 in group 63 and 63488 before 63487 across groups 62 and 61.
+Pair 65475 or 63491 slots respectively with 65536 in both Rx/Tx
+orders. After shrinking either side, reject all four occupied IDs.
+Repair only row five to 65473, 63489 or 65534 as appropriate.
+Read back both objects after each repair and restoration.
+
 With tables enabled, CanTp accepts at most 65536 PduR TP callbacks and
 65536 LSduR TP frames per direction. A local data frame ID of 65535
 uses row 65535. To select the same ID for reverse FC, set `FcSlot` to

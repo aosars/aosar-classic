@@ -222,6 +222,10 @@ ADR-54 covers all six live CF5 spacings. Missing CF6 has the same
 deadline whether one or two CFs remain. The old CTS can return up to
 255 ticks late in these tests. The handle still requires a callback
 for release.
+ADR-55 varies the two CF gaps independently. On tick six of N_Cr,
+two pending CFs still allow cancellation. One pending CF requires
+rejection. After a late CTS callback, the original and second
+addresses must both use the new BS on their first transfer.
 
 On routes with reverse FC, start [N_Br][br] before calling the upper
 layer at FF or a block boundary (00166).

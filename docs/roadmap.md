@@ -174,6 +174,8 @@ ADR-53 checks the renewed N_Cr deadline, immediate reuse after late
 CTS results and duplicate rejection with unsorted high IDs.
 ADR-54 adds non-final CF6 expiry, CTS delays up to 255 ticks and
 duplicate checks across bitmap word and group boundaries.
+ADR-55 checks 36 CF gap pairs, cancellation with two CFs left,
+first reuse on either address and two more bitmap boundaries.
 
 ## Configuration automation
 
