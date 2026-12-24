@@ -46,7 +46,10 @@ N-SDU 状态机，保留两个帧回调用于反向流控（00076、00078）。
 `CanTp_ChangeParameter` 和 `CanTp_ReadParameter` 使用本地 Rx N-SDU ID。
 `CanTp_CancelReceive` 也使用该 ID。[ADR-28 回环](cantp-addressing.zh-CN.md#验收契约)
 用 ID 65535 选中第 5 条路由。关闭 DET 时，误传回调索引 4 不得中止接收。
-按 ECUC_CanTp_00299 和 00300 独立启用，读取开关采用 00300，
+ADR-46 将同一路由的接收 ID 改为 65534，发送 ID 保持 65535。仅 65534
+可访问该路由的 BS。即使发送仍在等待下一个 CTS，取消接收也会解除参数锁定。
+
+按 ECUC_CanTp_00299 和 00300 独立启用参数修改和读取。读取开关采用 00300，
 尽管 §8.3.7 正文重复了修改开关。仅开放读取时返回配置值。
 启用修改时每条接收路由各保存一对参数。未绑定路由的独立构建以
 `CANTP_CHANNEL_CAPACITY` 限制接收表行数。

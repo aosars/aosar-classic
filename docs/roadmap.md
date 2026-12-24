@@ -156,6 +156,8 @@ confirmation after both failures and per-route budgets at 100 µs.
 ADR-45 checks CTS delivery during simultaneous N_Cr and N_Bs expiry
 and tracks backdated ECU changes separately for configuration, CanTp
 and PduR in Ninja builds.
+ADR-46 checks cancellation and BS access with separate Rx and Tx IDs
+on one channel and varies both ID limits in the same cross build.
 
 ## Configuration automation
 

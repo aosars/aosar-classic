@@ -892,7 +892,7 @@ static void test_frozen_pending(void)
     TEST_ASSERT_EQUAL_UINT8(88u, frame.Data[2]);
     TEST_ASSERT_EQUAL_UINT8(0u, frame.Data[10]);
     TEST_ASSERT_EQUAL_UINT8(9u, frame.Data[11]);
-    TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(STACK_MIXED_NSDU));
+    TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(STACK_MIXED_TX_NSDU));
 }
 
 /* PTX-08. Channel one shares Normal Fixed with the three-copy route.
@@ -1024,8 +1024,8 @@ static void test_retry(void)
     take(&frame, 0xD8CE3412u, 64u);
     /* No successful confirmation arrived to clear this bit. */
     TEST_ASSERT_EQUAL_UINT8(1u, frame.Data[10]);
-    TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(STACK_MIXED_NSDU));
-    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_CancelTransmit(STACK_MIXED_NSDU));
+    TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(STACK_MIXED_TX_NSDU));
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_CancelTransmit(STACK_MIXED_TX_NSDU));
     report(2u, 0x4Au, CANTP_E_OPER_NOT_SUPPORTED);
     tick_tx(3u);
     idle();
@@ -1730,29 +1730,31 @@ static void generic_transfer(boolean mixed, boolean fd)
     TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
 }
 
+#if defined(TEST_SPECIFIC)
+static const Can_IdType mixed_base = 0x98CE0000u;
+static const uint8 mixed_dl = 8u;
+#else
+static const Can_IdType mixed_base = 0xD8CE0000u;
+static const uint8 mixed_dl = 64u;
+#endif /* TEST_SPECIFIC */
+
 /* ADR-28. Handle 65535 selects the fifth row on either bus. A hole or
  * a frame index cannot select that reception. Only the configured ID
  * can change its grant or cancel it before the final CF.
  * @see ECUC_CanTp_00301, ECUC_CanTp_00268, SWS_CanTp_00260 */
 static void test_last_nsdu(void)
 {
-#if defined(TEST_SPECIFIC)
-    const Can_IdType base = 0x98CE0000u;
-    const uint32 size = 8u;
-#else
-    const Can_IdType base = 0xD8CE0000u;
-    const uint32 size = 64u;
-#endif /* TEST_SPECIFIC */
     uint8 ff[64] = { 0x56u, 0x10u, 201u };
     Aosar_HostCanFrameType frame;
 #if (CANTP_CHANGE_PARAMETER_API) == STD_ON
     const uint8 bs = 3u;
-    TEST_ASSERT_EQUAL(E_OK, CanTp_ChangeParameter(STACK_MIXED_NSDU, TP_BS, bs));
+    TEST_ASSERT_EQUAL(E_OK,
+                      CanTp_ChangeParameter(STACK_MIXED_RX_NSDU, TP_BS, bs));
 #else
     const uint8 bs = 2u;
 #endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
-    receive(base | 0x3412u, ff, size);
-    take(&frame, base | 0x1234u, 4u);
+    receive(mixed_base | 0x3412u, ff, mixed_dl);
+    take(&frame, mixed_base | 0x1234u, 4u);
     const uint8 grant[4] = { 0x56u, 0x30u, bs, 1u };
     TEST_ASSERT_EQUAL_UINT8_ARRAY(grant, frame.Data, sizeof(grant));
 #if (CANTP_DEV_ERROR_DETECT) == STD_OFF
@@ -1762,16 +1764,128 @@ static void test_last_nsdu(void)
 #if (CANTP_READ_PARAMETER_API) == STD_ON
     uint16 value = 0u;
     TEST_ASSERT_EQUAL(E_OK,
-                      CanTp_ReadParameter(STACK_MIXED_NSDU, TP_BS, &value));
+                      CanTp_ReadParameter(STACK_MIXED_RX_NSDU, TP_BS, &value));
     TEST_ASSERT_EQUAL_UINT16(bs, value);
 #endif /* (CANTP_READ_PARAMETER_API) == STD_ON */
     TEST_ASSERT_EQUAL_UINT32(0u, app.indications);
-    TEST_ASSERT_EQUAL(E_OK, CanTp_CancelReceive(STACK_MIXED_NSDU));
+    TEST_ASSERT_EQUAL(E_OK, CanTp_CancelReceive(STACK_MIXED_RX_NSDU));
     TEST_ASSERT_EQUAL_UINT32(1u, app.indications);
     TEST_ASSERT_EQUAL_UINT16(MIXED, app.rx_id);
     TEST_ASSERT_EQUAL(E_NOT_OK, app.rx_result);
     TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
     idle();
+}
+
+/* ADR-46. Keep callback 4 and channel 0 in both directions. Only
+ * Rx moves to 65534. A one-CF block lets the surviving direction
+ * progress across another CTS before its own cancellation.
+ * @see ECUC_CanTp_00301, ECUC_CanTp_00268, SWS_CanTp_00304 */
+static void cancel_by_direction(boolean rx_first)
+{
+    static CanTp_ConfigType cfg;
+    static CanTp_RxNSduType inputs[5];
+    const PduIdType rx_id = 65534u;
+    const PduIdType tx_id = STACK_MIXED_TX_NSDU;
+    CanTp_Shutdown();
+    cfg = CanTp_Config;
+    TEST_ASSERT_EQUAL_UINT32(5u, cfg.Rx.Count);
+    TEST_ASSERT_NOT_NULL(cfg.Rx.Items);
+    (void)memcpy(inputs, cfg.Rx.Items, sizeof(inputs));
+    cfg.Rx.Items = inputs;
+    inputs[4].Link.Id = rx_id;
+    inputs[4].Bs = 1u;
+    TEST_ASSERT_TRUE(CanTp_ValidateChannels(&cfg));
+    TEST_ASSERT_TRUE(valid_cantp_routes(&cfg));
+    CanTp_Init(&cfg);
+
+    const uint8 payload[193] = { 0u };
+    const uint8 ff[3] = { 0x56u, 0x10u, 201u };
+    const uint8 grant[4] = { 0x56u, 0x30u, 1u, 1u };
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_EQUAL(E_OK, Com_SendDynSignalWithMetaData(
+                                TX_TAIL, payload, sizeof(payload), address));
+    trigger(MIXED);
+    take(&frame, mixed_base | 0x3412u, mixed_dl);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(ff, frame.Data, sizeof(ff));
+#if ((CANTP_CHANGE_PARAMETER_API) == STD_ON) && \
+    ((CANTP_DEV_ERROR_DETECT) == STD_OFF)
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_ChangeParameter(tx_id, TP_BS, 3u));
+#endif /* Change enabled and DET off */
+    echo(&frame);
+    take(&frame, mixed_base | 0x1234u, 4u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(grant, frame.Data, sizeof(grant));
+
+#if (CANTP_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_CancelReceive(tx_id));
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_CancelTransmit(rx_id));
+#endif /* (CANTP_DEV_ERROR_DETECT) == STD_OFF */
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_ChangeParameter(rx_id, TP_BS, 3u));
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
+#if (CANTP_READ_PARAMETER_API) == STD_ON
+    uint16 bs = 99u;
+#if (CANTP_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_ReadParameter(tx_id, TP_BS, &bs));
+    TEST_ASSERT_EQUAL_UINT16(99u, bs);
+#endif /* (CANTP_DEV_ERROR_DETECT) == STD_OFF */
+    TEST_ASSERT_EQUAL(E_OK, CanTp_ReadParameter(rx_id, TP_BS, &bs));
+    TEST_ASSERT_EQUAL_UINT16(1u, bs);
+#endif /* (CANTP_READ_PARAMETER_API) == STD_ON */
+    echo(&frame);
+    take(&frame, mixed_base | 0x3412u, mixed_dl);
+    TEST_ASSERT_EQUAL_HEX8(0x56u, frame.Data[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x21u, frame.Data[1]);
+    TEST_ASSERT_EQUAL_UINT32(0u, app.confirmations);
+    TEST_ASSERT_EQUAL_UINT32(0u, app.indications);
+    if (!rx_first) {
+        TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(tx_id));
+        TEST_ASSERT_EQUAL_UINT32(1u, app.confirmations);
+        TEST_ASSERT_EQUAL_UINT32(0u, app.indications);
+    }
+    echo(&frame);
+    take(&frame, mixed_base | 0x1234u, 4u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(grant, frame.Data, sizeof(grant));
+    TEST_ASSERT_EQUAL(E_OK, CanTp_CancelReceive(rx_id));
+    TEST_ASSERT_EQUAL_UINT32(1u, app.indications);
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+    TEST_ASSERT_EQUAL(E_OK, CanTp_ChangeParameter(rx_id, TP_BS, 3u));
+#if (CANTP_READ_PARAMETER_API) == STD_ON
+    TEST_ASSERT_EQUAL(E_OK, CanTp_ReadParameter(rx_id, TP_BS, &bs));
+    TEST_ASSERT_EQUAL_UINT16(3u, bs);
+#endif /* (CANTP_READ_PARAMETER_API) == STD_ON */
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
+    if (rx_first) {
+        TEST_ASSERT_EQUAL_UINT32(0u, app.confirmations);
+        echo(&frame);
+        idle();
+        tick_tp(1u);
+        take(&frame, mixed_base | 0x3412u, mixed_dl);
+        TEST_ASSERT_EQUAL_HEX8(0x56u, frame.Data[0]);
+        TEST_ASSERT_EQUAL_HEX8(0x22u, frame.Data[1]);
+        TEST_ASSERT_EQUAL(E_OK, CanTp_CancelTransmit(tx_id));
+    }
+    TEST_ASSERT_EQUAL_UINT32(1u, app.confirmations);
+    idle();
+    tick_tp(10u);
+    idle();
+    TEST_ASSERT_EQUAL_UINT32(1u, app.confirmations);
+    TEST_ASSERT_EQUAL_UINT16(MIXED, app.tx_id);
+    TEST_ASSERT_EQUAL(E_NOT_OK, app.tx_result);
+    TEST_ASSERT_EQUAL_UINT32(1u, app.indications);
+    TEST_ASSERT_EQUAL_UINT16(MIXED, app.rx_id);
+    TEST_ASSERT_EQUAL(E_NOT_OK, app.rx_result);
+    TEST_ASSERT_EQUAL_UINT32(0u, app.deliveries);
+    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+}
+
+static void test_cancel_rx_first(void)
+{
+    cancel_by_direction(TRUE);
+}
+
+static void test_cancel_tx_first(void)
+{
+    cancel_by_direction(FALSE);
 }
 
 static void test_generic_fd_normal(void)
@@ -1808,6 +1922,8 @@ static void test_shared_fd(void)
 static void run_stack(boolean specific)
 {
     RUN_TEST(test_last_nsdu);
+    RUN_TEST(test_cancel_rx_first);
+    RUN_TEST(test_cancel_tx_first);
     if (specific) {
         RUN_TEST(test_specific_classic_mixed);
         RUN_TEST(test_specific_fd_normal);

@@ -57,11 +57,15 @@ before planned offline transitions.
 Use the same ID for `CanTp_CancelReceive`. In the [ADR-28 loopback](cantp-addressing.md#acceptance-contract)
 ID 65535 selects the fifth route. Passing its callback index 4 instead
 must leave reception intact with DET off.
-Enable them independently per ECUC_CanTp_00299 and 00300. Use 00300 for
-reads despite the repeated change switch in §8.3.7. Read-only builds
-return the configured values. With changes enabled, reserve one pair per
-Rx route. Standalone builds without routes use `CANTP_CHANNEL_CAPACITY`
-as the receive row limit.
+In ADR-46 the same route uses Rx ID 65534 and Tx ID 65535. Only
+65534 selects its BS. Cancelling Rx releases the parameter lock
+even while Tx is still waiting for the next CTS.
+
+Enable parameter changes and reads independently per ECUC_CanTp_00299
+and 00300. Use 00300 for reads despite the repeated change switch in
+§8.3.7. Read-only builds return the configured values. With changes
+enabled, reserve one pair per Rx route. Standalone builds without routes
+use `CANTP_CHANNEL_CAPACITY` as the receive row limit.
 
 BS is 0–255. Use wire codes 0x00–0x7F or 0xF1–0xF9 for STmin with the
 [static N_Cr limit](bsw-configuration.md#cantp). During reception reads
