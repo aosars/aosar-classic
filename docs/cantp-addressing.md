@@ -347,6 +347,21 @@ at the PduR/Com boundary for ADR-20.
   buses, check the two adjacent peer deadlines for each pair of local
   intervals and jitter setting. In both 20/24-byte FD configurations,
   also reject a 16-byte CanIf output, which matches neither direction.
+- **ADR-40** Exercise four CF2 outcomes in Normal Fixed and Mixed 29
+  addressing at the Classical CAN width and all eight CAN FD widths
+  (72 runs). With a 1 ms period, confirm and deliver CF1 one tick after
+  CTS. Count from CF1. STmin occupies two ticks of the 3001 µs N_Cs.
+  Check the CTS length before reading STmin. On tick two the sender
+  requests one byte. BUSY leaves the payload and available count
+  unchanged. Retry on tick three. A second BUSY leads to N_Cs expiry
+  on tick four. Check the length and last byte of every submitted CF2.
+  A submitted CF2 gets a fresh 1001 µs N_As. Confirm it on tick four
+  and check the last byte, or withhold it until N_As expires on tick
+  five. Without CF2 the receiver expires its own 6667 µs N_Cr on tick
+  seven. Check each timeout and communication error in order. With CF2
+  still pending, reject a new request on the same handle on ticks
+  five, six and seven. Either late confirmation result must release the
+  frame for immediate reuse without another copy, callback or error.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

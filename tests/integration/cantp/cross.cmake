@@ -168,23 +168,46 @@ foreach(side IN ITEMS Rx Tx)
         "${derive}")
     reject_rows(FrameType ${name}_frames "FD_ID, 64u" "FD_ID, 9u" "${derive}")
 endforeach()
-# ADR-36..39. Each of the two local timers incurs jitter. Compare their
+# ADR-36..40. Each of the two local timers incurs jitter. Compare their
 # combined budget with 90% of the unrounded peer timeout. Start with all
 # five routes just inside the limit, then shorten one peer at a time.
-# An optional fourth argument selects N_Ar on the five-tick route.
-function(check_peer_budget jitter fits short)
+# An optional fifth argument selects N_Ar or N_As on the five-tick route.
+function(check_peer_budget side jitter fits short)
     string(REPLACE ".PeriodUs = 1000u,"
         ".PeriodUs = 1000u, .JitterUs = ${jitter}u," valid "${valid}")
-    if(ARGC GREATER 3)
-        # Four ticks plus 4 us jitter fit 4449 us on the other rows.
-        change_rows(valid RxNSduType rx ".NbrUs = 4000u" ".NbrUs = 3999u")
-        set(field ".PeerNbsUs = 4449u")
-        set(ar "${ARGV3}")
+    if(side STREQUAL "Tx")
+        set(peer PeerNcrUs)
+        set(original 7000)
+        set(timer NasUs)
+        set(local NcsUs)
+        set(base 3000)
+        set(other 2000)
     else()
-        set(ar 2000)
-        set(field ".PeerNbsUs = ${fits}u")
+        set(peer PeerNbsUs)
+        set(original 10000)
+        set(timer NarUs)
+        set(local NbrUs)
+        set(base 4000)
+        set(other 3999)
     endif()
-    change_rows(valid RxNSduType rx ".PeerNbsUs = 10000u" "${field}")
+    string(TOLOWER "${side}" name)
+    if(ARGC GREATER 4)
+        # Four ticks plus 4 us jitter fit 4449 us on the other rows.
+        change_rows(valid ${side}NSduType ${name}
+            ".${local} = ${base}u" ".${local} = ${other}u")
+        set(field ".${peer} = 4449u")
+        set(ack "${ARGV4}")
+        # NbrUs includes N_Ar. NcsUs excludes N_As.
+        set(selected_us 4000)
+        if(side STREQUAL "Tx")
+            math(EXPR selected_us "4000 - ${ack}")
+        endif()
+    else()
+        set(ack 2000)
+        set(field ".${peer} = ${fits}u")
+    endif()
+    change_rows(valid ${side}NSduType ${name}
+        ".${peer} = ${original}u" "${field}")
     file(WRITE "${table}" "${valid}")
     execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
     # Advance past each original field without carrying the failure forward.
@@ -194,45 +217,47 @@ function(check_peer_budget jitter fits short)
     foreach(row RANGE 0 4)
         string(FIND "${rest}" "${field}" pos)
         if(pos LESS 0)
-            message(FATAL_ERROR "Missing peer budget in Rx row ${row}")
+            message(FATAL_ERROR "Missing peer budget in ${side} row ${row}")
         endif()
         string(SUBSTRING "${rest}" 0 ${pos} before)
         math(EXPR next "${pos} + ${width}")
         string(SUBSTRING "${rest}" ${next} -1 rest)
         set(selected "${before}")
-        if(ARGC GREATER 3)
-            # Only this route needs five ticks. Keep N_Br + N_Ar at 4000 us.
-            if(NOT before MATCHES "[.]NarUs = 2000u," OR
-               NOT before MATCHES "[.]NbrUs = 3999u,")
-                message(FATAL_ERROR "Missing timer pair in Rx row ${row}")
+        if(ARGC GREATER 4)
+            if(NOT before MATCHES "[.]${timer} = 2000u," OR
+               NOT before MATCHES "[.]${local} = ${other}u,")
+                message(FATAL_ERROR "Missing timer pair in ${side} row ${row}")
             endif()
-            string(REPLACE ".NarUs = 2000u" ".NarUs = ${ar}u"
+            string(REPLACE ".${timer} = 2000u" ".${timer} = ${ack}u"
                 selected "${before}")
-            string(REPLACE ".NbrUs = 3999u" ".NbrUs = 4000u"
+            string(REPLACE ".${local} = ${other}u" ".${local} = ${selected_us}u"
                 selected "${selected}")
             file(WRITE "${table}"
-                "${prefix}${selected}.PeerNbsUs = ${fits}u${rest}")
+                "${prefix}${selected}.${peer} = ${fits}u${rest}")
             execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
         endif()
         file(WRITE "${table}"
-            "${prefix}${selected}.PeerNbsUs = ${short}u${rest}")
-        expect_rejection("Rx row ${row}, N_Ar ${ar}, peer ${short} us"
+            "${prefix}${selected}.${peer} = ${short}u${rest}")
+        expect_rejection("${side} row ${row}, ${timer} ${ack}, peer ${short} us"
             "${derive}")
         string(APPEND prefix "${before}${field}")
     endforeach()
     string(FIND "${rest}" "${field}" extra)
     if(NOT extra EQUAL -1)
-        message(FATAL_ERROR "Unexpected extra Rx peer budget")
+        message(FATAL_ERROR "Unexpected extra ${side} peer budget")
     endif()
 endfunction()
-check_peer_budget(0 4445 4444)
-check_peer_budget(1 4447 4446)
+check_peer_budget(Rx 0 4445 4444)
+check_peer_budget(Rx 1 4447 4446)
 # ADR-38. 4000 + 2 * 7 equals 90% of 4460. Equality must fail on every row.
-check_peer_budget(7 4461 4460)
+check_peer_budget(Rx 7 4461 4460)
+check_peer_budget(Tx 0 5556 5555)
 # 5000 + 2 * 2 equals 90% of 5560. Exercise both splits on every row.
 # With N_Ar at 1999 us, borrowing 3999 us would drop N_Br by a tick.
-check_peer_budget(2 5561 5560 1999)
-check_peer_budget(2 5561 5560 2001)
+foreach(side IN ITEMS Rx Tx)
+    check_peer_budget(${side} 2 5561 5560 1999)
+    check_peer_budget(${side} 2 5561 5560 2001)
+endforeach()
 
 reject_table(".CallbackId = 1u" ".CallbackId = 5u"
     "Check AOSAR_CANTP_CHANNEL_COUNT")

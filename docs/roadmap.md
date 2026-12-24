@@ -143,6 +143,8 @@ and tests unequal route budgets and swapped 20/24-byte FD capacities.
 ADR-39 checks every delayed tick, FC contention before confirmation,
 immediate reuse afterwards, both timer splits on each Rx route and
 a CanIf output length that matches neither FD capacity.
+ADR-40 checks CF retries after STmin, independent N_Cs, N_As and N_Cr
+deadlines, late confirmations and the peer budget on each Tx route.
 
 ## Configuration automation
 

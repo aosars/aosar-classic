@@ -661,6 +661,17 @@ For a local budget of B microseconds, reject `floor(10 × B / 9)` and
 accept one microsecond more. The explicit tick counts give 1296
 checks across Classical CAN and CAN FD.
 
+[ADR-40](cantp-addressing.md#acceptance-contract) applies the same
+duration, jitter and boundary cases to Tx. This adds 1296 checks for
+2592 across both directions. `NcsUs` excludes `NasUs`. Round each up
+separately and charge jitter twice before comparing with `PeerNcrUs`.
+The receiver uses its own `NcrUs`. The incremental cross build checks
+each of five Tx routes. At 3000/2000 µs without jitter, reject a peer
+timeout of 5555 µs and accept 5556 µs. Rotate 2001/1999 and 1999/2001 µs
+through the five routes, keeping the others at 2000/2000 µs. With 2 µs
+jitter per timer, 5004 µs equals 90% of 5560 µs. Reject equality and
+accept 5561 µs.
+
 For [CanTp](cantp.md), the ECU check must validate each Com–PduR–CanTp
 SDU separately from each CanTp–LSduR–CanIf frame. Check both directions,
 callback IDs, shared channels and reverse FC for physical segmentation.
