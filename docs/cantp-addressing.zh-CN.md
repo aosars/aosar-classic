@@ -422,6 +422,21 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   先逐一拒绝已占用的 ID，再将末行修正为 65534。修正和恢复后均从
   两种对象[读回](../tests/integration/cantp/stack/check_pdur.c)每个方向
   五行 N-SDU ID、回调 ID 0 至 4 及 PduR 发送目标。
+- **ADR-53** 在经典 CAN 和 64 字节 CAN FD 的
+  [Mixed 29 回环](../tests/integration/cantp/stack/test_stack.c)中，
+  保留 ADR-52 的一拍间隔，另在 CF5 和非末帧 CF6 前各等六拍。
+  BS 为 3 时，CF5 重启 N_Cr。固定 BS 为 1 时，一拍后确认其 CTS
+  才启动 N_Cr。分别以满载和单字节 CF6 收尾。第六拍交付末帧应成功。
+  若不交付，第六拍取消应被拒绝，第七拍应只通知一次接收失败，
+  先报告 N_Cr 超时再报告 RX_COM，Com 不得收到数据。换地址验证 BS 沿用。
+  等待 CF7 的 CTS 确认时，取消接收或让 N_Ar 超时。一拍或十拍后分别
+  完成旧 CTS 发送或注入总线关闭。确认返回且控制器在线后，不推进 CanTp
+  即复用句柄。保留同拍确认和确认后观察十拍的用例。逐拍核对 BS、
+  接收通知及诊断计数。
+  [交叉构建](../tests/integration/cantp/cross.cmake)在收发容量为
+  65535/65536、65536/65535 时将 65532 排在 64512 前，两侧均为 65536
+  时将 65533 排在 64512 前。分别缩减收发容量，逐一拒绝四个已占用
+  的 ID，修正第五行。每次修正和恢复后重复 ADR-52 的读回检查。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

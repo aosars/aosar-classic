@@ -569,6 +569,11 @@ IDs keep their original values throughout the test.
 retain callback IDs 0 through 4 in both directions, including after
 restoring ID 65535.
 
+[ADR-53](cantp-addressing.md#acceptance-contract) puts two IDs from
+group 63 in descending order. Both directions must reject duplicates
+regardless of row order. Shrinking from 65535 or 65536 slots leaves
+65533 or 65534 respectively as the last valid ID.
+
 With tables enabled, CanTp accepts at most 65536 PduR TP callbacks and
 65536 LSduR TP frames per direction. A local data frame ID of 65535
 uses row 65535. To select the same ID for reverse FC, set `FcSlot` to

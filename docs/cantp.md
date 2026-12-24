@@ -214,6 +214,10 @@ ADR-52 separates CF4 and CF5 by one tick to check the N_Cr restart.
 After cancellation or N_Ar expiry, the old CTS can succeed or fail.
 The next reception can use the handle as soon as confirmation returns
 and the controller is online, without waiting for another CanTp tick.
+ADR-53 checks the last live tick and expiry after CF5. The seventh
+tick is measured from CF5 with BS 3 or from the next CTS confirmation
+with BS 1. After a one-tick or ten-tick delay, the next FF follows
+the old CTS result and controller recovery in the same CanTp tick.
 
 On routes with reverse FC, start [N_Br][br] before calling the upper
 layer at FF or a block boundary (00166).

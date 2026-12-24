@@ -585,6 +585,15 @@ bitmap group and callback readback extend 00147 and ECUC 00301 and
 00268. The six partial items still need evidence for OVFLW without
 an upper buffer, seconds conversion or configuration tool output.
 
+[ADR-53](cantp-addressing.md#acceptance-contract) checks CF5 renewal,
+final CF6 delivery or expiry and the order of diagnostics (00262, 00269,
+00312–00313, 00366, ECUC 00279). Cancellation and N_Ar expiry precede
+late CTS results (00084, 00215, 00261, 00263, 00311, 00362, ECUC 00277).
+Immediate reuse checks BS, addressing and the next block (00067, 00224,
+00278, 00302–00304, 00323, 00332, 00338, ECUC 00276). Keep the 00229
+deviation. Unsorted high IDs extend 00147 and ECUC 00301 and 00268.
+The six partial items retain the limits described in ADR-52.
+
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation
 types (00285, 00296) and table-driven channel timing (00286). The public

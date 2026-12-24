@@ -334,6 +334,10 @@ endfunction()
 check_sparse_bindings(1024 64511 64514)
 # ADR-52. Occupy the first ID in group 63 and the slot below the repair.
 check_sparse_bindings(64512 65533 65536)
+# ADR-53. Descending IDs in group 63. Repair the fifth row to 65533
+# or 65534 while the other direction keeps its original capacity.
+check_sparse_bindings(65532 64512 65535)
+check_sparse_bindings(65533 64512 65536)
 # Read the dense bindings back in the same build directory.
 check_id_spaces(65536 65536 RESTORE)
 

@@ -570,6 +570,24 @@ at the PduR/Com boundary for ADR-20.
   binding with 65534. [Read back](../tests/integration/cantp/stack/check_pdur.c)
   both objects after repair and restoration. Check all five N-SDU IDs
   in each direction, their callback IDs 0 through 4 and the PduR Tx targets.
+- **ADR-53** In the [Mixed 29 loopbacks](../tests/integration/cantp/stack/test_stack.c)
+  on Classical CAN and 64-byte CAN FD, keep the one-tick spacing from
+  ADR-52 and also wait six ticks before CF5 and non-final CF6. With
+  BS 3, CF5 renews N_Cr. With fixed BS 1, confirm its CTS one tick later
+  to start N_Cr. For full and one-byte tails, accept final CF6 on tick
+  six. If CF6 is withheld, reject cancellation on tick six. On tick
+  seven require one failed Rx indication, the N_Cr diagnostic then RX_COM,
+  and no Com delivery. Verify BS reuse on the second address.
+  After cancellation or N_Ar expiry with CF7 outstanding, return the
+  old CTS after one or ten ticks. Check successful completion and bus-off
+  separately. Reuse the handle without a further CanTp tick once the
+  controller is online. Keep the same-tick and ten-tick observation
+  cases. Check BS, indication and diagnostic counts at each tick.
+  In the [cross build](../tests/integration/cantp/cross.cmake), place
+  65532 before 64512 with capacities 65535/65536 and 65536/65535.
+  Place 65533 before 64512 with both capacities at 65536. Shrink Rx
+  and Tx separately, reject all four occupied IDs and repair row five.
+  Repeat the ADR-52 readback after each repair and restoration.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77
