@@ -268,23 +268,31 @@ copy and the last CF of a non-final block see that same budget
 first CF inside the FD block reloads 3000 µs (00312). The final CF
 on either bus sees zero. Only the controlled peer reads private state.
 
-The Com loopback checks eight budgets at a 1 ms task period. Subtract
+The Com loopback checks 16 budgets at a 1 ms task period. Subtract
 N_Ar from CanTpNbr before rounding either interval up to ticks.
 
 | CanTpNbr (µs) | N_Ar (µs) | Local N_Br (µs) | N_Ar ticks | N_Br ticks |
 | ---: | ---: | ---: | ---: | ---: |
-| 4000 | 2000 | 2000 | 2 | 2 |
-| 3000 | 900 | 2100 | 1 | 3 |
-| 3200 | 2500 | 700 | 3 | 1 |
-| 5350 | 3100 | 2250 | 4 | 3 |
 | 2000 | 1000 | 1000 | 1 | 1 |
+| 2000 | 999 | 1001 | 1 | 2 |
+| 3000 | 900 | 2100 | 1 | 3 |
+| 4000 | 999 | 3001 | 1 | 4 |
+| 2000 | 1001 | 999 | 2 | 1 |
+| 4000 | 2000 | 2000 | 2 | 2 |
+| 3002 | 1001 | 2001 | 2 | 3 |
 | 4002 | 1001 | 3001 | 2 | 4 |
+| 3200 | 2500 | 700 | 3 | 1 |
+| 3002 | 2001 | 1001 | 3 | 2 |
+| 4002 | 2001 | 2001 | 3 | 3 |
+| 5002 | 2001 | 3001 | 3 | 4 |
+| 4000 | 3001 | 999 | 4 | 1 |
 | 4002 | 3001 | 1001 | 4 | 2 |
+| 5350 | 3100 | 2250 | 4 | 3 |
 | 8000 | 4000 | 4000 | 4 | 4 |
 
 Only `cantp_stack` runs all 32,896 pairs of replacement FF and old
-OVFLW confirmation ticks with 0 ≤ FF ≤ confirmation ≤ 255. Eight
-budgets, two buses and two results give 1,052,672 cases. If N_Br
+OVFLW confirmation ticks with 0 ≤ FF ≤ confirmation ≤ 255. Sixteen
+budgets, two buses and two results give 2,105,344 cases. If N_Br
 expires first, only the new reception fails. A failed old write
 before N_Ar expiry still reports CANTP_E_COM. On a tie, report N_Ar
 before N_Br. When N_Ar lasts one tick, confirm the new CTS immediately.
@@ -298,7 +306,17 @@ A 50 byte message starts N_Br again at CF4, then ends with one byte
 in CF5. Check each payload byte and require CTS only for blocks
 that have data left.
 
-The last four rows include two ways to split the same 4002 µs.
+ADR-61 checks three to seven full blocks with and without a
+one-byte tail. Test 69/70, 89/90, 109/110, 129/130 and 149/150
+bytes. At 149 bytes, CF14 ends the message with zero time left.
+At 150 bytes, CF14 starts N_Br before the copy. A further CTS
+allows CF15 to deliver byte 150. Check the notification count
+after each CF. The local N_Br values are 999 µs on Classical CAN
+and 2001 µs on CAN FD. The callbacks must see the raw values.
+
+The loopback pairs each N_Ar duration of one to four ticks with
+each N_Br duration in that range. For example, the same 4002 µs
+total yields 2/4, 3/3 or 4/2 ticks after independent rounding.
 On a sweep failure, Unity prints the bus, confirmation result,
 N_Ar and local N_Br in microseconds. `firstTick` and `confirmTick`
 count from the refused FF at tick zero.

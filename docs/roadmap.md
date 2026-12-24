@@ -188,6 +188,8 @@ ADR-59 checks N_Br at upper callback entry, all ordered byte-sized
 OVFLW timing pairs under four budgets and two descending ID pairs.
 ADR-60 checks repeated full blocks and final CFs, extends the OVFLW
 sweep to eight budgets and tests two more sparse ID boundaries.
+ADR-61 extends the callback checks to CF15, completes the 16 tick
+pairs for OVFLW and checks both ID boundaries in ascending order.
 
 ## Configuration automation
 

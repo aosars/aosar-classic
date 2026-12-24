@@ -563,7 +563,7 @@ static void check_polls(uint32 count, PduIdType id)
     }
 }
 
-/* TP-43/ADR-57 to ADR-60. The old OVFLW still owns the mailbox when
+/* TP-43/ADR-57 to ADR-61. The old OVFLW still owns the mailbox when
  * another FF claims the Com buffer.
  * @see SWS_CanTp_00318, SWS_CanTp_00311, SWS_CanTp_00370, SWS_CanTp_00362,
  * SWS_CanTp_00166, SWS_CanTp_00364, ECUC_CanTp_00245 */
@@ -754,7 +754,7 @@ static void print_overflow_case(void)
     }
 }
 
-/* ADR-59/60. Run each ordered pair of byte-sized offsets once per bus,
+/* ADR-59/60/61. Run each ordered pair of byte-sized offsets once per bus,
  * budget and result. Wider loop counters include tick 255 without wrap.
  * Pass a non-null static budget so it survives a failed assertion.
  * Validate the candidate while Unity still owns a live default stack.
@@ -797,11 +797,17 @@ static void sweep_overflow(boolean fd, Std_ReturnType result,
 
 static void test_overflow_sweep(void)
 {
+    /* ADR-61. Group by N_Ar, then N_Br. Each rounded tick count
+     * from one to four meets every count of the other timer. */
     static const OverflowBudget budgets[] = {
-        { 2000u, 4000u, 2u, 2u }, { 900u, 3000u, 1u, 3u },
-        { 2500u, 3200u, 3u, 1u }, { 3100u, 5350u, 4u, 3u },
-        { 1000u, 2000u, 1u, 1u }, { 1001u, 4002u, 2u, 4u },
-        { 3001u, 4002u, 4u, 2u }, { 4000u, 8000u, 4u, 4u }
+        { 1000u, 2000u, 1u, 1u }, { 999u, 2000u, 1u, 2u },
+        { 900u, 3000u, 1u, 3u },  { 999u, 4000u, 1u, 4u },
+        { 1001u, 2000u, 2u, 1u }, { 2000u, 4000u, 2u, 2u },
+        { 1001u, 3002u, 2u, 3u }, { 1001u, 4002u, 2u, 4u },
+        { 2500u, 3200u, 3u, 1u }, { 2001u, 3002u, 3u, 2u },
+        { 2001u, 4002u, 3u, 3u }, { 2001u, 5002u, 3u, 4u },
+        { 3001u, 4000u, 4u, 1u }, { 3001u, 4002u, 4u, 2u },
+        { 3100u, 5350u, 4u, 3u }, { 4000u, 8000u, 4u, 4u }
     };
     for (size_t i = 0u; i < (sizeof(budgets) / sizeof(budgets[0])); ++i) {
         sweep_overflow(FALSE, E_OK, &budgets[i]);

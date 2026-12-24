@@ -624,6 +624,13 @@ reject all four occupied IDs. Repair with 59393, 65409 or 65534
 according to the original capacity. Verify both builds after repair
 and after restoring the original table and capacity.
 
+[ADR-61](cantp-addressing.md#acceptance-contract) puts the same IDs
+in ascending order, 59391/59392 and 65407/65408. Keep the capacities
+and repair slots above. Shrink Rx and Tx separately, reject each
+occupied ID and verify both sets of objects after repair and after
+restoration. Only the N-SDU IDs and PduR targets move. Callback
+handles remain dense.
+
 With tables enabled, CanTp accepts at most 65536 PduR TP callbacks and
 65536 LSduR TP frames per direction. A local data frame ID of 65535
 uses row 65535. To select the same ID for reverse FC, set `FcSlot` to
