@@ -1776,16 +1776,72 @@ static void test_last_nsdu(void)
     idle();
 }
 
-/* ADR-46. Keep callback 4 and channel 0 in both directions. Only
- * Rx moves to 65534. A one-CF block lets the surviving direction
- * progress across another CTS before its own cancellation.
- * @see ECUC_CanTp_00301, ECUC_CanTp_00268, SWS_CanTp_00304 */
+/* A rejected change must leave the active Mixed 29 grant unchanged.
+ * @see SWS_CanTp_00303, SWS_CanTp_00304 */
+static void check_locked_bs(uint16 expected, uint16 requested)
+{
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_ChangeParameter(STACK_CANCEL_RX_NSDU,
+                                                      TP_BS, requested));
+#else
+    (void)requested;
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
+#if (CANTP_READ_PARAMETER_API) == STD_ON
+    uint16 bs = 0u;
+    TEST_ASSERT_EQUAL(E_OK,
+                      CanTp_ReadParameter(STACK_CANCEL_RX_NSDU, TP_BS, &bs));
+    TEST_ASSERT_EQUAL_UINT16(expected, bs);
+#else
+    (void)expected;
+#endif /* (CANTP_READ_PARAMETER_API) == STD_ON */
+}
+
+/* ADR-47. A 321-byte N-SDU leaves more than one CF after a three-CF
+ * block even on 64-byte FD. Check both the advertised BS and the
+ * exact boundary at which the receiver issues another CTS.
+ * @see SWS_CanTp_00278, ECUC_CanTp_00276, SWS_CanTp_00304 */
+static void check_next_mixed_block(void)
+{
+#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
+    const uint8 bs = 3u;
+#else
+    const uint8 bs = 1u;
+#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
+    const uint8 grant[4] = { 0x56u, 0x30u, bs, 1u };
+    uint8 data[64] = { 0x56u, 0x11u, 0x41u };
+    Aosar_HostCanFrameType frame;
+    receive(mixed_base | 0x3412u, data, mixed_dl);
+    take(&frame, mixed_base | 0x1234u, 4u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(grant, frame.Data, sizeof(grant));
+    check_locked_bs(bs, 2u);
+    for (uint8 i = 0u; i < bs; ++i) {
+        idle();
+        data[1] = (uint8)(0x21u + i);
+        receive(mixed_base | 0x3412u, data, mixed_dl);
+    }
+    take(&frame, mixed_base | 0x1234u, 4u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(grant, frame.Data, sizeof(grant));
+    TEST_ASSERT_EQUAL_UINT32(1u, app.indications);
+    TEST_ASSERT_EQUAL(E_OK, CanTp_CancelReceive(STACK_CANCEL_RX_NSDU));
+    TEST_ASSERT_EQUAL_UINT32(2u, app.indications);
+    TEST_ASSERT_EQUAL_UINT16(MIXED, app.rx_id);
+    TEST_ASSERT_EQUAL(E_NOT_OK, app.rx_result);
+    TEST_ASSERT_EQUAL_UINT32(1u, app.confirmations);
+    idle();
+}
+
+/* ADR-46/47. Keep callback 4 and channel 0 in both directions.
+ * A one-CF block lets the surviving direction progress across
+ * another CTS before its own cancellation.
+ * @see ECUC_CanTp_00301, ECUC_CanTp_00268, SWS_CanTp_00303,
+ * SWS_CanTp_00304, SWS_CanTp_00255, SWS_CanTp_00256, SWS_CanTp_00263 */
 static void cancel_by_direction(boolean rx_first)
 {
     static CanTp_ConfigType cfg;
     static CanTp_RxNSduType inputs[5];
-    const PduIdType rx_id = 65534u;
+    const PduIdType rx_id = STACK_CANCEL_RX_NSDU;
     const PduIdType tx_id = STACK_MIXED_TX_NSDU;
+    TEST_ASSERT_NOT_EQUAL_UINT16(rx_id, tx_id);
     CanTp_Shutdown();
     cfg = CanTp_Config;
     TEST_ASSERT_EQUAL_UINT32(5u, cfg.Rx.Count);
@@ -1819,18 +1875,13 @@ static void cancel_by_direction(boolean rx_first)
     TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_CancelReceive(tx_id));
     TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_CancelTransmit(rx_id));
 #endif /* (CANTP_DEV_ERROR_DETECT) == STD_OFF */
-#if (CANTP_CHANGE_PARAMETER_API) == STD_ON
-    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_ChangeParameter(rx_id, TP_BS, 3u));
-#endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
-#if (CANTP_READ_PARAMETER_API) == STD_ON
-    uint16 bs = 99u;
-#if (CANTP_DEV_ERROR_DETECT) == STD_OFF
-    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_ReadParameter(tx_id, TP_BS, &bs));
-    TEST_ASSERT_EQUAL_UINT16(99u, bs);
-#endif /* (CANTP_DEV_ERROR_DETECT) == STD_OFF */
-    TEST_ASSERT_EQUAL(E_OK, CanTp_ReadParameter(rx_id, TP_BS, &bs));
-    TEST_ASSERT_EQUAL_UINT16(1u, bs);
-#endif /* (CANTP_READ_PARAMETER_API) == STD_ON */
+#if ((CANTP_READ_PARAMETER_API) == STD_ON) && \
+    ((CANTP_DEV_ERROR_DETECT) == STD_OFF)
+    uint16 untouched = 99u;
+    TEST_ASSERT_EQUAL(E_NOT_OK, CanTp_ReadParameter(tx_id, TP_BS, &untouched));
+    TEST_ASSERT_EQUAL_UINT16(99u, untouched);
+#endif /* Read enabled and DET off */
+    check_locked_bs(1u, 3u);
     echo(&frame);
     take(&frame, mixed_base | 0x3412u, mixed_dl);
     TEST_ASSERT_EQUAL_HEX8(0x56u, frame.Data[0]);
@@ -1842,14 +1893,18 @@ static void cancel_by_direction(boolean rx_first)
         TEST_ASSERT_EQUAL_UINT32(1u, app.confirmations);
         TEST_ASSERT_EQUAL_UINT32(0u, app.indications);
     }
+    /* Cancelling Tx must leave the Rx lock intact across the block. */
+    check_locked_bs(1u, 5u);
     echo(&frame);
     take(&frame, mixed_base | 0x1234u, 4u);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(grant, frame.Data, sizeof(grant));
+    check_locked_bs(1u, 5u);
     TEST_ASSERT_EQUAL(E_OK, CanTp_CancelReceive(rx_id));
     TEST_ASSERT_EQUAL_UINT32(1u, app.indications);
 #if (CANTP_CHANGE_PARAMETER_API) == STD_ON
     TEST_ASSERT_EQUAL(E_OK, CanTp_ChangeParameter(rx_id, TP_BS, 3u));
 #if (CANTP_READ_PARAMETER_API) == STD_ON
+    uint16 bs = 0u;
     TEST_ASSERT_EQUAL(E_OK, CanTp_ReadParameter(rx_id, TP_BS, &bs));
     TEST_ASSERT_EQUAL_UINT16(3u, bs);
 #endif /* (CANTP_READ_PARAMETER_API) == STD_ON */
@@ -1874,6 +1929,7 @@ static void cancel_by_direction(boolean rx_first)
     TEST_ASSERT_EQUAL_UINT32(1u, app.indications);
     TEST_ASSERT_EQUAL_UINT16(MIXED, app.rx_id);
     TEST_ASSERT_EQUAL(E_NOT_OK, app.rx_result);
+    check_next_mixed_block();
     TEST_ASSERT_EQUAL_UINT32(0u, app.deliveries);
     TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
 }

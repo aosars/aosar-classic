@@ -457,6 +457,21 @@ at the PduR/Com boundary for ADR-20.
   each last ID to the fifth route. Backdate the headers. Reduce either
   count by one, require channel derivation to fail, then restore it
   and rebuild successfully in the same directory.
+- **ADR-47** Run both cancellation orders from ADR-46 for Rx/Tx ID
+  pairs 65534/65535, 65535/65534, 4/65535, 65534/4, 31/32 and 32/31
+  in the [three loopback profiles](../tests/integration/cantp/CMakeLists.txt).
+  Use Classical CAN, 64-byte CAN FD and FD with pending Tx enabled.
+  Keep BS locked at 1 before and after the second CTS, including
+  when Tx has already been cancelled. After Rx cancellation, set BS
+  to 3 and read it back. Start a 321-byte reception. Check the new
+  grant, reject a change to 2 and verify BS is still 3. The next CTS
+  must follow CF3. Cancel Rx again without another Tx notification.
+  Add Rx/Tx counts 65536/65535, 32/33 and 33/32 to the five cross
+  builds above. For all eight pairs reject each one-sided reduction
+  twice. Before the reductions and after each recovery, link the
+  native and Generic table objects separately to the same
+  [PduR check](../tests/integration/cantp/stack/check_pdur.c).
+  Verify both fifth-row IDs, the PduR Tx destination and IF delivery.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

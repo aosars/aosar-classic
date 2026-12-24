@@ -535,6 +535,11 @@ routes each way. Rx IDs 0–3 and 65535 need 65536 slots. Tx IDs 0–4
 need only five. Reversing the two sets also reverses the required
 counts. The PduR destination bitmap follows the Tx count alone.
 
+[ADR-47](cantp-addressing.md#acceptance-contract) crosses a bitmap word
+boundary with Tx IDs 31 and 32. These require 32 and 33 slots respectively.
+The Linux fixture uses the same x86-64 ABI for Generic and native builds
+so it can read both table objects after each header correction.
+
 With tables enabled, CanTp accepts at most 65536 PduR TP callbacks and
 65536 LSduR TP frames per direction. A local data frame ID of 65535
 uses row 65535. To select the same ID for reverse FC, set `FcSlot` to

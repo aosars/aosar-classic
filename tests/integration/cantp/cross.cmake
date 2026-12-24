@@ -130,15 +130,19 @@ function(backdate_stamps)
     backdate(${stamps})
 endfunction()
 
+function(reject_twice label)
+    foreach(attempt RANGE 1 2)
+        expect_rejection("${label}, attempt ${attempt}"
+            "Check AOSAR_CANTP_CHANNEL_COUNT")
+    endforeach()
+endfunction()
+
 # Building the library must not consume the checker's pending edits.
 function(reject_after_library path label)
     backdate("${path}")
     execute_process(COMMAND ${runtime} COMMAND_ERROR_IS_FATAL ANY)
     backdate_stamps()
-    foreach(attempt RANGE 1 2)
-        expect_rejection("${label}, attempt ${attempt}"
-            "Check AOSAR_CANTP_CHANNEL_COUNT")
-    endforeach()
+    reject_twice("${label}")
 endfunction()
 
 file(WRITE "${table}" "${valid}")
@@ -183,8 +187,19 @@ foreach(setting IN ITEMS STD_ON STD_OFF STD_ON)
 endforeach()
 build_header("${settings}")
 
-# ADR-28/46. Keep five callbacks. Vary each last ID independently
-# and exercise the resulting PduR Tx bitmap in the native archive.
+# ADR-47. Generic and Linux share the host ABI in this fixture.
+# Link each real table object to the same native PduR and ID checks.
+function(check_linked_ids object)
+    execute_process(COMMAND "${compiler}" check_pdur.o "${object}"
+        "${libs}/PduR/libaosar_pdur.a" -o check_pdur COMMAND_ERROR_IS_FATAL ANY)
+    execute_process(COMMAND ./check_pdur RESULT_VARIABLE status)
+    if(NOT status EQUAL 0)
+        message(FATAL_ERROR
+            "CanTp/PduR ID check failed for ${RX}/${TX} in ${object}")
+    endif()
+endfunction()
+
+# ADR-28/46/47. Vary both last IDs while keeping five callbacks.
 file(READ "${stack}/stack.h" handles)
 function(check_id_spaces RX TX)
     set(limits "${settings}")
@@ -204,17 +219,19 @@ function(check_id_spaces RX TX)
         --target aosar_pdur COMMAND_ERROR_IS_FATAL ANY)
     file(GLOB_RECURSE config
         "${native}/config/CMakeFiles/aosar_host_config.dir/CanTp_Cfg.c.o")
+    file(GLOB_RECURSE target_config "cross/CanTp_Cfg.c.obj")
     execute_process(COMMAND "${compiler}" -std=c11 -Wall -Wextra -Werror
         "-I${root}/bsw/include" "-I${ecu}/include"
-        "-DEXPECTED_ID=${last_TX}u" "-I${root}/bsw/communication/PduR/config"
+        "-I${root}/bsw/communication/CanTp/config"
+        "-I${root}/bsw/communication/CanTp/include"
+        "-I${root}/bsw/communication/PduR/config"
         "-I${root}/bsw/communication/PduR/include"
         "-I${root}/bsw/communication/Com/include"
-        "${stack}/check_pdur.c" "${config}" "${libs}/PduR/libaosar_pdur.a"
-        -o check_pdur COMMAND_ERROR_IS_FATAL ANY)
-    execute_process(COMMAND ./check_pdur RESULT_VARIABLE status)
-    if(NOT status EQUAL 0)
-        message(FATAL_ERROR "PduR failed to route with CanTp ID ${last_TX}")
-    endif()
+        -DAOSAR_CANTP_TABLES
+        "-DEXPECTED_RX=${last_RX}u" "-DEXPECTED_TX=${last_TX}u"
+        -c "${stack}/check_pdur.c" -o check_pdur.o COMMAND_ERROR_IS_FATAL ANY)
+    check_linked_ids("${config}")
+    check_linked_ids("${target_config}")
 
     # Shrink only one space. The previous valid table must be rejected
     # during derivation and accepted again after restoring the header.
@@ -224,15 +241,19 @@ function(check_id_spaces RX TX)
             short "${limits}")
         file(WRITE "${header}" "${short}")
         backdate("${header}")
-        expect_rejection("${key} (${RX}/${TX})"
-            "Check AOSAR_CANTP_CHANNEL_COUNT")
+        reject_twice("${key} (${RX}/${TX})")
         build_header("${limits}")
+        check_linked_ids("${config}")
+        check_linked_ids("${target_config}")
     endforeach()
 endfunction()
 check_id_spaces(5 5)
 check_id_spaces(65536 5)
 check_id_spaces(5 65536)
 check_id_spaces(65535 65536)
+check_id_spaces(65536 65535)
+check_id_spaces(32 33)
+check_id_spaces(33 32)
 check_id_spaces(65536 65536)
 
 # TP-42. Both periods fit the budgets. Only the task binding disagrees.

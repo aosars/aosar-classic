@@ -60,6 +60,9 @@ must leave reception intact with DET off.
 In ADR-46 the same route uses Rx ID 65534 and Tx ID 65535. Only
 65534 selects its BS. Cancelling Rx releases the parameter lock
 even while Tx is still waiting for the next CTS.
+Cancelling Tx leaves an active reception locked. In
+[ADR-47](cantp-addressing.md#acceptance-contract) the next reception
+uses the updated BS for both the CTS byte and the block boundary.
 
 Enable parameter changes and reads independently per ECUC_CanTp_00299
 and 00300. Use 00300 for reads despite the repeated change switch in
