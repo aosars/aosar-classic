@@ -14,7 +14,8 @@ permissions:
 jobs:
   coverage:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # Leave room for the DET run and report after the Linux cross build.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:

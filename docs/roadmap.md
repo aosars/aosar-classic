@@ -194,6 +194,9 @@ ADR-62 checks all FD lengths from 10 to 160 bytes, both ends of
 the timer intervals and two more descending ID pairs.
 ADR-63 exchanges the local N_Br values, crosses lower and upper
 timer endpoints and repeats both ID checks in ascending order.
+ADR-64 covers both FD waits in both budget orders, tests one
+microsecond inside each mixed endpoint and checks two more ID
+boundaries. Linux release CI runs the shared cross build once.
 
 ## Configuration automation
 

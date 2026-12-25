@@ -647,6 +647,15 @@ directions, verify rejection of each occupied ID and read back
 N-SDU IDs, callback handles and PduR targets from both builds
 after repair and restoration.
 
+[ADR-64](cantp-addressing.md#acceptance-contract) crosses a bitmap
+group at 57343/57344 and a word at 65343/65344. Pair each initial
+capacity (57347 or 65347) with 65536 in both Rx/Tx orders. Shrink
+one side by one slot. Reject its old last ID twice and reject each
+occupied ID (0, 1023 and both boundary IDs). Repair only the last
+ID on that side with 57345, 65345 or 65534 respectively. After
+repair and restoration, read back the N-SDU IDs, callback handles
+and PduR targets from the native and target objects.
+
 With tables enabled, CanTp accepts at most 65536 PduR TP callbacks and
 65536 LSduR TP frames per direction. A local data frame ID of 65535
 uses row 65535. To select the same ID for reverse FC, set `FcSlot` to

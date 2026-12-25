@@ -78,9 +78,11 @@ with its matching report.
 
 Follow the [shared release procedure](https://github.com/aosars/aosar/blob/main/CONTRIBUTING.md#release-workflow)
 for the [English](CHANGELOG.md) and [Chinese](CHANGELOG.zh-CN.md) changelogs.
-The [release workflow](.github/workflows/release.yml) also
-runs `host-release` on
-Windows and Linux and publishes both entries in full.
+The [release workflow](.github/workflows/release.yml) also tests
+Release builds on Windows and Linux and publishes both entries in full.
+On Linux, Debug already runs the same `cantp_cross_config` test, so
+the Release step skips it. Running `cmake --workflow --preset host-release`
+on its own still includes the Linux cross build.
 
 ## Contribution licensing
 

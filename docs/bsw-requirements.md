@@ -692,6 +692,14 @@ extend 00222, 00311, 00318, 00362, 00364, 00370 and ECUC 00245/00277.
 00301/00268. The nine partial ratings and the 00229 deviation
 retain the same limits.
 
+[ADR-64](cantp-addressing.md#acceptance-contract) covers both FD
+waits at every length in both N_Br orders (00166, 00312, ECUC
+00279). [Inner timer values](cantp.md) exercise polling, timeout
+order and recovery (00222, 00311, 00318, 00362, 00364, 00370,
+ECUC 00245/00277). [Two more bitmap boundaries](bsw-configuration.md)
+extend 00147 and ECUC 00301/00268. The nine partial ratings and
+the 00229 deviation remain unchanged.
+
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation
 types (00285, 00296) and table-driven channel timing (00286). The public
