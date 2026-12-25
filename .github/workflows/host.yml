@@ -21,9 +21,7 @@ jobs:
   check:
     name: Build and test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    # Allow for the Linux cross build or the extra Release run on either OS.
-    timeout-minutes: >-
-      ${{ (startsWith(matrix.os, 'ubuntu-') || inputs.release) && 15 || 10 }}
+    timeout-minutes: 15
     # Overlap CanTp sweeps with the Linux cross build.
     env:
       CTEST_PARALLEL_LEVEL: 4

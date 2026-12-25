@@ -406,10 +406,9 @@ with 32 budget pairs each have the next priority. In a fresh
 four-worker run, three can start alongside the cross build or
 all four can start together when it is absent. Each process keeps
 its own serial host state. Set `CTEST_PARALLEL_LEVEL=1` for serial
-coverage. Linux host and coverage jobs allow 15 minutes for the
-cross build and subsequent steps. Windows allows ten minutes for
-regular checks and 15 minutes when the release workflow also
-runs the full Release suite.
+coverage. The Linux and Windows host jobs each allow 15 minutes
+for regular checks or a release run. The Linux coverage job has
+the same limit.
 
 In the Linux release job, Debug already runs `cantp_cross_config`
 with the same source tree and compiler. Its separate Generic build
