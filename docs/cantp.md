@@ -363,9 +363,31 @@ These 32 pairs add 4,210,688 cases with the same poll, diagnostic
 and recovery checks. The four sweeps cover 103 distinct pairs
 and 13,553,152 cases.
 
+ADR-65 uses a common length loop for all eight N_Br pairs. The
+two fixed waits still cover 10 to 160 FD bytes. Alternate one and
+two ticks before successive CFs, starting with either wait. Start
+these cases at 20 bytes because 10 to 19 bytes need only CF1.
+The 2,256 additional cases bring each frame profile to 4,672.
+Before each CF on either bus, check that N_Cr has 2000 µs left
+after one tick or 1000 µs after two. Classical CAN keeps its
+one-tick wait. The callback checks then observe the reloaded
+timer or zero on the final CF.
+
+With CanTp DET off, `cantp_sweep_inner_same` pairs the two lower
+values one microsecond inside their intervals, then the two upper
+values one microsecond inside. For example, 2/1002 and 999/1999 µs
+both give one N_Ar tick and two local N_Br ticks. Alongside the
+mixed pairs, this covers all 64 combinations of the eight inner
+values. The 32 new pairs add 4,210,688 cases across both buses and
+both confirmation results. The five sweeps cover 135 distinct
+budget pairs and 17,763,840 cases. Each checks the polls, timeout
+order and recovery after the old OVFLW confirmation.
+
 CI and coverage default to four parallel CTest processes. On Linux
-CTest gives the long cross build priority so it can start alongside
-the sweeps. Each process keeps its own serial host state. Set
+CTest gives the cross build first priority. The three sweeps
+with 32 budget pairs each have the next priority. This also lets
+all three start together in a fresh four-worker run without a
+cross build. Each process keeps its own serial host state. Set
 `CTEST_PARALLEL_LEVEL=1` for serial coverage. The Linux host and coverage
 jobs allow 15 minutes for the cross build and subsequent steps.
 The Windows host job keeps its ten-minute limit.

@@ -563,7 +563,7 @@ static void check_polls(uint32 count, PduIdType id)
     }
 }
 
-/* TP-43/ADR-57 to ADR-64. The old OVFLW still owns the mailbox when
+/* TP-43/ADR-57 to ADR-65. The old OVFLW still owns the mailbox when
  * another FF claims the Com buffer.
  * @see SWS_CanTp_00318, SWS_CanTp_00311, SWS_CanTp_00370, SWS_CanTp_00362,
  * SWS_CanTp_00166, SWS_CanTp_00364, ECUC_CanTp_00245 */
@@ -754,7 +754,7 @@ static void print_overflow_case(void)
     }
 }
 
-/* ADR-59 to ADR-64. Run each ordered pair of byte-sized offsets once per bus,
+/* ADR-59 to ADR-65. Run each ordered pair of byte-sized offsets once per bus,
  * budget and result. Wider loop counters include tick 255 without wrap.
  * Pass a non-null static budget so it survives a failed assertion.
  * Validate the candidate while Unity still owns a live default stack.
@@ -860,22 +860,22 @@ static void test_overflow_edges(void)
 }
 
 /**
- * @brief Check OVFLW polling and recovery in both endpoint orders.
- * @param[in] insetUs Move both ends inward by 0 or 1 microsecond.
- * @note ADR-63/64. The sum and tick counts stay fixed. Keep the row
- *       alive for tearDown to report the pair on failure. */
-static void sweep_mixed_budgets(uint32 insetUs)
+ * @brief Check OVFLW polling and recovery at each pair of tick counts.
+ * @param[in] arOffsetUs N_Ar offset within its last tick, 1 to 1000 us.
+ * @param[in] brOffsetUs Local N_Br offset in its last tick, 1 to 1000 us.
+ * @note ADR-63 to ADR-65. Keep the row alive for tearDown on failure.
+ */
+static void sweep_endpoints(uint32 arOffsetUs, uint32 brOffsetUs)
 {
     static OverflowBudget budget;
-    TEST_ASSERT_TRUE(insetUs <= 1u);
+    TEST_ASSERT_TRUE((arOffsetUs >= 1u) && (arOffsetUs <= 1000u));
+    TEST_ASSERT_TRUE((brOffsetUs >= 1u) && (brOffsetUs <= 1000u));
     for (uint32 arTicks = 1u; arTicks <= 4u; ++arTicks) {
         for (uint32 brTicks = 1u; brTicks <= 4u; ++brTicks) {
             budget.arTicks = (uint8)arTicks;
             budget.brTicks = (uint8)brTicks;
-            budget.nbrUs = ((arTicks + brTicks) * 1000u) - 999u;
-            budget.narUs = (arTicks * 1000u) - (999u - insetUs);
-            sweep_budget(&budget);
-            budget.narUs = (arTicks * 1000u) - insetUs;
+            budget.narUs = ((arTicks - 1u) * 1000u) + arOffsetUs;
+            budget.nbrUs = budget.narUs + ((brTicks - 1u) * 1000u) + brOffsetUs;
             sweep_budget(&budget);
         }
     }
@@ -883,12 +883,20 @@ static void sweep_mixed_budgets(uint32 insetUs)
 
 static void test_overflow_mixed(void)
 {
-    sweep_mixed_budgets(0u);
+    sweep_endpoints(1u, 1000u);
+    sweep_endpoints(1000u, 1u);
 }
 
 static void test_overflow_inner(void)
 {
-    sweep_mixed_budgets(1u);
+    sweep_endpoints(2u, 999u);
+    sweep_endpoints(999u, 2u);
+}
+
+static void test_overflow_inner_same(void)
+{
+    sweep_endpoints(2u, 2u);
+    sweep_endpoints(999u, 999u);
 }
 
 /* Only the CTest child requests these failures. An early expected
@@ -2863,6 +2871,10 @@ int main(int argc, char **argv)
     }
     if ((argc == 2) && (strcmp(argv[1], "sweep-inner") == 0)) {
         RUN_TEST(test_overflow_inner);
+        return UNITY_END();
+    }
+    if ((argc == 2) && (strcmp(argv[1], "sweep-inner-same") == 0)) {
+        RUN_TEST(test_overflow_inner_same);
         return UNITY_END();
     }
     if ((argc == 2) && (strcmp(argv[1], "sweep-failures") == 0)) {

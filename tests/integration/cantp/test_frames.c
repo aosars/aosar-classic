@@ -352,6 +352,23 @@ void Com_TpTxConfirmation(PduIdType id, Std_ReturnType result)
     }
 }
 
+/**
+ * @brief Verify the segmented receiver's active timer at this instant.
+ * @param[in] channelIndex Receive channel, 0 for Classic or 1 for FD.
+ * @param[in] phase Expected phase before a CF or inside an upper callback.
+ * @param[in] remainingUs Expected microseconds left, zero on the final CF.
+ */
+static void check_rx_timer(uint32 channelIndex, CanTp_RxPhaseType phase,
+                           uint32 remainingUs)
+{
+    TEST_ASSERT_TRUE(channelIndex < 2u);
+    const CanTp_ChannelType *channel = &CanTp_Runtime.Channels[channelIndex];
+    TEST_ASSERT_TRUE(channel->Rx.Active);
+    TEST_ASSERT_EQUAL(phase, channel->Receiver.Phase);
+    TEST_ASSERT_FALSE(channel->Receiver.Due);
+    TEST_ASSERT_EQUAL_UINT32(remainingUs, channel->Rx.RemainingUs);
+}
+
 /* ADR-59. A check after receive() would see the next timer instead.
  * Only the segmented ECU maps Com 2/3 to Rx channels 0/1 here.
  * @see SWS_CanTp_00166, SWS_CanTp_00312 */
@@ -359,12 +376,7 @@ static void check_timer_at_entry(PduIdType id)
 {
     if (peer.CheckTimer) {
         TEST_ASSERT_TRUE((id == 2u) || (id == 3u));
-        const CanTp_ChannelType *channel =
-            &CanTp_Runtime.Channels[(id == 2u) ? 0u : 1u];
-        TEST_ASSERT_TRUE(channel->Rx.Active);
-        TEST_ASSERT_EQUAL(CANTP_RX_DELIVER, channel->Receiver.Phase);
-        TEST_ASSERT_FALSE(channel->Receiver.Due);
-        TEST_ASSERT_EQUAL_UINT32(peer.ExpectedUs, channel->Rx.RemainingUs);
+        check_rx_timer((id == 2u) ? 0u : 1u, CANTP_RX_DELIVER, peer.ExpectedUs);
     }
 }
 
@@ -3563,22 +3575,36 @@ static void test_fd_wait_window(void)
 /* Pair a fixed 14-byte Classical CAN message with each FD length. */
 typedef struct
 {
-    uint8 first;      /**< First Mixed 29 payload length, 10 to 160 bytes. */
-    uint8 last;       /**< Inclusive end of the range, first to 160 bytes. */
-    uint8 gapTicks;   /**< Main cycles before each FD CF, one or two. */
     uint32 classicUs; /**< Local Classical CAN N_Br in microseconds. */
     uint32 fdUs;      /**< Local CAN FD N_Br in microseconds. */
 } TimerCase;
 
 /**
+ * @brief Check the remaining N_Cr before a CF can reload or clear it.
+ * @param[in] channelIndex Receive channel, 0 for Classic or 1 for FD.
+ * @param[in] gapTicks One or two cycles after CTS confirmation or the prior CF.
+ * @see SWS_CanTp_00312, ECUC_CanTp_00279
+ */
+static void check_cf_wait(uint32 channelIndex, uint32 gapTicks)
+{
+    TEST_ASSERT_TRUE((gapTicks == 1u) || (gapTicks == 2u));
+    ticks(gapTicks);
+    check_rx_timer(channelIndex, CANTP_RX_DATA,
+                   (gapTicks == 1u) ? 2000u : 1000u);
+}
+
+/**
  * @brief Check raw timers at rejected and accepted FF offers and each
  *        copy on both buses. No poll is needed with room for all blocks.
  * @param[in] test Non-null row borrowed for this call.
- * @param[in] length Mixed 29 payload size in bytes within the case range.
- * @note ADR-59 to ADR-64. Both rows add 2000 microseconds for N_Ar.
+ * @param[in] length Mixed 29 payload size in bytes, 10 to 160.
+ * @param[in] oddTicks Wait one or two main cycles before each odd FD CF.
+ * @param[in] evenTicks Wait one or two main cycles before each even FD CF.
+ * @note ADR-59 to ADR-65. Both rows add 2000 microseconds for N_Ar.
  * @see SWS_CanTp_00166, SWS_CanTp_00312, ECUC_CanTp_00245
  */
-static void check_timer_pair(const TimerCase *test, uint8 length)
+static void check_timer_pair(const TimerCase *test, uint8 length,
+                             uint32 oddTicks, uint32 evenTicks)
 {
     static CanTp_ConfigType cfg;
     static CanTp_RxNSduType inputs[2];
@@ -3604,11 +3630,11 @@ static void check_timer_pair(const TimerCase *test, uint8 length)
     peer.Offer = BUFREQ_OK;
     first(14u);
     complete_fc(0x30u);
-    ticks(1u);
+    check_cf_wait(0u, 1u);
     uint8 cf[8] = { 0x21u, 7u, 8u, 9u, 10u, 11u, 12u, 13u };
     receive(0x321u, cf, sizeof(cf));
     complete_fc(0x30u);
-    ticks(1u);
+    check_cf_wait(0u, 1u);
     peer.ExpectedUs = 0u;
     uint8 tail[8] = { 0x22u, 14u, 0xA5u, 0xA5u, 0xA5u, 0xA5u, 0xA5u, 0xA5u };
     receive(0x321u, tail, sizeof(tail));
@@ -3638,7 +3664,7 @@ static void check_timer_pair(const TimerCase *test, uint8 length)
         } else {
             check_fd_grant(0x30u);
         }
-        ticks(test->gapTicks);
+        check_cf_wait(1u, blockEnd ? evenTicks : oddTicks);
         peer.ExpectedUs = blockEnd ? test->fdUs : 3000u;
         if (sn == cfCount) {
             peer.ExpectedUs = 0u;
@@ -3669,35 +3695,27 @@ static void check_timer_pair(const TimerCase *test, uint8 length)
 
 static void test_timer_at_upper_entry(void)
 {
-    static const TimerCase cases[] = {
-        /* ADR-64. Cover both waits at every original budget pair. */
-        { 10u, 160u, 1u, 1700u, 2250u },
-        { 10u, 160u, 2u, 1700u, 2250u },
-        { 10u, 160u, 1u, 1001u, 1999u },
-        { 10u, 160u, 2u, 1001u, 1999u },
-        { 10u, 160u, 1u, 999u, 2001u },
-        { 10u, 160u, 2u, 999u, 2001u },
-        { 10u, 160u, 1u, 1000u, 2000u },
-        { 10u, 160u, 2u, 1000u, 2000u },
-        /* ADR-63. Exchange the bus budgets at both FD wait lengths. */
-        { 10u, 160u, 1u, 2001u, 999u },
-        { 10u, 160u, 2u, 2001u, 999u },
-        { 10u, 160u, 1u, 1999u, 1001u },
-        { 10u, 160u, 2u, 1999u, 1001u },
-        { 10u, 160u, 1u, 2250u, 1700u },
-        { 10u, 160u, 2u, 2250u, 1700u },
-        { 10u, 160u, 1u, 2000u, 1000u },
-        { 10u, 160u, 2u, 2000u, 1000u }
+    /* ADR-63 to ADR-65. Exchange the two local N_Br budgets. */
+    static const TimerCase cases[] = { { 1700u, 2250u }, { 2250u, 1700u },
+                                       { 1001u, 1999u }, { 1999u, 1001u },
+                                       { 999u, 2001u },  { 2001u, 999u },
+                                       { 1000u, 2000u }, { 2000u, 1000u } };
+    /* Odd/even CF waits in main cycles. With only CF1 the alternating
+     * rows would repeat a fixed wait. CF2 first occurs at 20 bytes. */
+    static const uint32 waits[][2] = {
+        { 1u, 1u }, { 2u, 2u }, { 1u, 2u }, { 2u, 1u }
     };
     for (size_t i = 0u; i < (sizeof(cases) / sizeof(cases[0])); ++i) {
-        const TimerCase *test = &cases[i];
-        TEST_ASSERT_TRUE(test->first <= test->last);
-        for (uint32 n = test->first; n <= test->last; ++n) {
-            if ((i != 0u) || (n != test->first)) {
-                tearDown();
-                setUp();
+        for (size_t j = 0u; j < (sizeof(waits) / sizeof(waits[0])); ++j) {
+            const uint32 firstPayloadBytes =
+                (waits[j][0] == waits[j][1]) ? 10u : 20u;
+            for (uint32 n = firstPayloadBytes; n <= 160u; ++n) {
+                if ((i != 0u) || (j != 0u) || (n != firstPayloadBytes)) {
+                    tearDown();
+                    setUp();
+                }
+                check_timer_pair(&cases[i], (uint8)n, waits[j][0], waits[j][1]);
             }
-            check_timer_pair(test, (uint8)n);
         }
     }
 }

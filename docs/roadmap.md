@@ -197,6 +197,9 @@ timer endpoints and repeats both ID checks in ascending order.
 ADR-64 covers both FD waits in both budget orders, tests one
 microsecond inside each mixed endpoint and checks two more ID
 boundaries. Linux release CI runs the shared cross build once.
+ADR-65 checks N_Cr before each CF, alternates one and two ticks
+on FD, pairs both low and both high inner timer values and
+repeats the ADR-64 binding checks in descending order.
 
 ## Configuration automation
 
