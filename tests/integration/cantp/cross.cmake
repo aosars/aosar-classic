@@ -376,6 +376,9 @@ check_sparse_bindings(65343 65344 65347)
 # ADR-65. Reverse both boundary pairs while keeping the same free slots.
 check_sparse_bindings(57344 57343 57347)
 check_sparse_bindings(65344 65343 65347)
+# ADR-66. Descend across another 1024-ID group and a 32-bit word.
+check_sparse_bindings(56320 56319 56323)
+check_sparse_bindings(65312 65311 65315)
 # Read the dense bindings back in the same build directory.
 check_id_spaces(65536 65536 RESTORE)
 

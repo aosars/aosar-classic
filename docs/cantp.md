@@ -383,14 +383,33 @@ both confirmation results. The five sweeps cover 135 distinct
 budget pairs and 17,763,840 cases. Each checks the polls, timeout
 order and recovery after the old OVFLW confirmation.
 
+ADR-66 lets odd and even FD CFs each wait zero, one or two main
+cycles. Zero means no main function call since CTS confirmation
+or the preceding CF. N_Cr must still hold 3000 µs before the CF.
+The three fixed waits cover 10 to 160 bytes and the six alternating
+waits cover 20 to 160 bytes. Across eight N_Br pairs this adds
+5,720 cases for a total of 10,392 per frame profile. Classical CAN
+still waits one tick.
+
+With CanTp DET off, `cantp_sweep_midpoint` exchanges 500 and 501 µs
+in the last tick of N_Ar and local N_Br. For example, 500/1501 and
+501/1500 µs share a 2001 µs budget. Both require one N_Ar tick
+and two local N_Br ticks. The two orders across all 16 deadline
+pairs add 4,210,688 cases. The six sweeps cover 167 distinct
+budget pairs and 21,974,528 cases across both buses and both
+confirmation results. Each checks polling, diagnostic order
+and reception after the old OVFLW confirmation.
+
 CI and coverage default to four parallel CTest processes. On Linux
-CTest gives the cross build first priority. The three sweeps
-with 32 budget pairs each have the next priority. This also lets
-all three start together in a fresh four-worker run without a
-cross build. Each process keeps its own serial host state. Set
-`CTEST_PARALLEL_LEVEL=1` for serial coverage. The Linux host and coverage
-jobs allow 15 minutes for the cross build and subsequent steps.
-The Windows host job keeps its ten-minute limit.
+CTest gives the cross build first priority. The four sweeps
+with 32 budget pairs each have the next priority. In a fresh
+four-worker run, three can start alongside the cross build or
+all four can start together when it is absent. Each process keeps
+its own serial host state. Set `CTEST_PARALLEL_LEVEL=1` for serial
+coverage. Linux host and coverage jobs allow 15 minutes for the
+cross build and subsequent steps. Windows allows ten minutes for
+regular checks and 15 minutes when the release workflow also
+runs the full Release suite.
 
 In the Linux release job, Debug already runs `cantp_cross_config`
 with the same source tree and compiler. Its separate Generic build

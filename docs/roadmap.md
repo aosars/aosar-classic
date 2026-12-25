@@ -200,6 +200,9 @@ boundaries. Linux release CI runs the shared cross build once.
 ADR-65 checks N_Cr before each CF, alternates one and two ticks
 on FD, pairs both low and both high inner timer values and
 repeats the ADR-64 binding checks in descending order.
+ADR-66 checks FD CFs that arrive without an intervening main
+cycle, swaps the 500 and 501 µs offsets of the two receive timers
+and tests descending IDs across another bitmap group and word.
 
 ## Configuration automation
 

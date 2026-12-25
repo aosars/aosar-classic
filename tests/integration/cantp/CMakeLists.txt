@@ -187,7 +187,7 @@ endfunction()
 add_stack_pair("" 65534 65535)
 # ADR-59. The full tick sweep is independent of the fifth route's IDs.
 target_compile_definitions(test_cantp_stack PRIVATE TEST_OVERFLOW_SWEEP)
-# ADR-62 to ADR-65. Run the extra grids once per build type. Both DET
+# ADR-62 to ADR-66. Run the extra grids once per build type. Both DET
 # modes already cover every rounded deadline pair in cantp_stack.
 if(NOT AOSAR_CANTP_DEV_ERROR_DETECT)
     add_test(NAME cantp_sweep_edges COMMAND test_cantp_stack sweep-edges)
@@ -195,9 +195,11 @@ if(NOT AOSAR_CANTP_DEV_ERROR_DETECT)
     add_test(NAME cantp_sweep_inner COMMAND test_cantp_stack sweep-inner)
     add_test(NAME cantp_sweep_inner_same
         COMMAND test_cantp_stack sweep-inner-same)
-    # Start the three 32-pair sweeps together on a fresh four-worker run.
+    add_test(NAME cantp_sweep_midpoint
+        COMMAND test_cantp_stack sweep-midpoint)
+    # Prioritize the four 32-pair sweeps after the cross build.
     set_tests_properties(cantp_sweep_mixed cantp_sweep_inner
-        cantp_sweep_inner_same PROPERTIES COST 1)
+        cantp_sweep_inner_same cantp_sweep_midpoint PROPERTIES COST 1)
 endif()
 add_test(NAME cantp_sweep_failures
     COMMAND "${CMAKE_COMMAND}" "-DPROGRAM=$<TARGET_FILE:test_cantp_stack>"
