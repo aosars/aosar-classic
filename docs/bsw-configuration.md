@@ -656,6 +656,15 @@ ID on that side with 57345, 65345 or 65534 respectively. After
 repair and restoration, read back the N-SDU IDs, callback handles
 and PduR targets from the native and target objects.
 
+[ADR-65](cantp-addressing.md#acceptance-contract) reverses the
+third and fourth bindings to 57344/57343 and 65344/65343. The
+first two IDs stay at 0 and 1023. In both Rx/Tx orders, reduce
+57347, 65347 or 65536 by one slot on one side at a time. Reject
+the old last ID twice and all four duplicates, then repair the
+fifth binding with 57345, 65345 or 65534 respectively. Check the
+N-SDU IDs, dense callbacks and PduR targets in both objects after
+repair and restoration.
+
 With tables enabled, CanTp accepts at most 65536 PduR TP callbacks and
 65536 LSduR TP frames per direction. A local data frame ID of 65535
 uses row 65535. To select the same ID for reverse FC, set `FcSlot` to

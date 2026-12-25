@@ -698,6 +698,9 @@ at the PduR/Com boundary for ADR-20.
 - **ADR-64** Check both FD waits at every length in both budget
   orders. [Move each mixed endpoint one microsecond inward](cantp.md)
   and check [two more ascending ID pairs](bsw-configuration.md).
+- **ADR-65** Alternate FD waits, verify the remaining N_Cr before
+  each CF on both buses, [pair like inner endpoints](cantp.md)
+  and reverse the [sparse ID pairs](bsw-configuration.md) from ADR-64.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77
