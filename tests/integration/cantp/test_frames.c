@@ -3582,15 +3582,14 @@ typedef struct
 /**
  * @brief Check the remaining N_Cr before a CF can reload or clear it.
  * @param[in] channelIndex Receive channel, 0 for Classic or 1 for FD.
- * @param[in] gapTicks One or two cycles after CTS confirmation or the prior CF.
+ * @param[in] gapTicks Cycles since CTS confirmation or prior CF, 0 to 2.
  * @see SWS_CanTp_00312, ECUC_CanTp_00279
  */
 static void check_cf_wait(uint32 channelIndex, uint32 gapTicks)
 {
-    TEST_ASSERT_TRUE((gapTicks == 1u) || (gapTicks == 2u));
+    TEST_ASSERT_TRUE(gapTicks <= 2u);
     ticks(gapTicks);
-    check_rx_timer(channelIndex, CANTP_RX_DATA,
-                   (gapTicks == 1u) ? 2000u : 1000u);
+    check_rx_timer(channelIndex, CANTP_RX_DATA, 3000u - (gapTicks * 1000u));
 }
 
 /**
@@ -3598,9 +3597,9 @@ static void check_cf_wait(uint32 channelIndex, uint32 gapTicks)
  *        copy on both buses. No poll is needed with room for all blocks.
  * @param[in] test Non-null row borrowed for this call.
  * @param[in] length Mixed 29 payload size in bytes, 10 to 160.
- * @param[in] oddTicks Wait one or two main cycles before each odd FD CF.
- * @param[in] evenTicks Wait one or two main cycles before each even FD CF.
- * @note ADR-59 to ADR-65. Both rows add 2000 microseconds for N_Ar.
+ * @param[in] oddTicks Wait 0 to 2 main cycles before each odd FD CF.
+ * @param[in] evenTicks Wait 0 to 2 main cycles before each even FD CF.
+ * @note ADR-59 to ADR-66. Both rows add 2000 microseconds for N_Ar.
  * @see SWS_CanTp_00166, SWS_CanTp_00312, ECUC_CanTp_00245
  */
 static void check_timer_pair(const TimerCase *test, uint8 length,
@@ -3695,16 +3694,16 @@ static void check_timer_pair(const TimerCase *test, uint8 length,
 
 static void test_timer_at_upper_entry(void)
 {
-    /* ADR-63 to ADR-65. Exchange the two local N_Br budgets. */
+    /* ADR-63 to ADR-66. Exchange the two local N_Br budgets. */
     static const TimerCase cases[] = { { 1700u, 2250u }, { 2250u, 1700u },
                                        { 1001u, 1999u }, { 1999u, 1001u },
                                        { 999u, 2001u },  { 2001u, 999u },
                                        { 1000u, 2000u }, { 2000u, 1000u } };
     /* Odd/even CF waits in main cycles. With only CF1 the alternating
      * rows would repeat a fixed wait. CF2 first occurs at 20 bytes. */
-    static const uint32 waits[][2] = {
-        { 1u, 1u }, { 2u, 2u }, { 1u, 2u }, { 2u, 1u }
-    };
+    static const uint32 waits[][2] = { { 0u, 0u }, { 0u, 1u }, { 0u, 2u },
+                                       { 1u, 0u }, { 1u, 1u }, { 1u, 2u },
+                                       { 2u, 0u }, { 2u, 1u }, { 2u, 2u } };
     for (size_t i = 0u; i < (sizeof(cases) / sizeof(cases[0])); ++i) {
         for (size_t j = 0u; j < (sizeof(waits) / sizeof(waits[0])); ++j) {
             const uint32 firstPayloadBytes =
