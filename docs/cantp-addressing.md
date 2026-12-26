@@ -710,6 +710,10 @@ at the PduR/Com boundary for ADR-20.
 - **ADR-68** Swap [independent N_Cr intervals](cantp.md), cross two
   more bitmap boundaries and [verify PduR destinations, confirmations
   and Rx metadata flags](bsw-configuration.md) in both objects.
+- **ADR-69** Overlap [Classic and FD receive deadlines](cantp.md)
+  in both start orders. Check every pair of [PduR Rx destinations
+  and Tx confirmations](bsw-configuration.md) and each Rx metadata
+  flag. Reverse both ADR-68 ID pairs in a separate incremental build.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

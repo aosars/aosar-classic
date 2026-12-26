@@ -22,7 +22,7 @@ jobs:
     name: Build and test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
-    # Overlap CanTp sweeps with the Linux cross build.
+    # Overlap CanTp sweeps with both Linux cross builds.
     env:
       CTEST_PARALLEL_LEVEL: 4
     strategy:
@@ -62,14 +62,14 @@ jobs:
           cmake -S tests/consumer -B .build/consumer -G Ninja
           cmake --build .build/consumer
           ctest --test-dir .build/consumer --output-on-failure --no-tests=error
-      # Debug already ran the same Generic build with this compiler.
+      # Debug already ran both Generic builds with this compiler.
       # Keep the standalone Release workflow and all native tests intact.
       - name: Test the release build on Linux
         if: inputs.release && runner.os == 'Linux'
         run: |
           cmake --preset host-release
           cmake --build --preset host-release
-          ctest --preset host-release -E '^cantp_cross_config$'
+          ctest --preset host-release -E '^cantp_cross_(config|sparse)$'
       - name: Test the release build on Windows
         if: inputs.release && runner.os == 'Windows'
         run: cmake --workflow --preset host-release

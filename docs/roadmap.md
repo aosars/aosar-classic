@@ -209,6 +209,9 @@ four duplicate IDs per direction on copies of each linked table.
 ADR-68 distinguishes 1 µs from 999 µs left before a CF, checks
 expiry on the next tick and verifies the PduR return path and
 Rx metadata flags after a one-sided ID range change.
+ADR-69 covers overlapping Classic and FD receivers, N_Cr budgets
+one microsecond apart and all pairwise PduR route swaps. Two Linux
+build directories let CTest run the incremental checks in parallel.
 
 ## Configuration automation
 

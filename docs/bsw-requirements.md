@@ -741,6 +741,16 @@ compatibility. Eight CanTp rows remain partial. Automatic IDs,
 reference resolution, seconds conversion and routes without reverse
 FC are still outside this evidence. The 00229 deviation remains.
 
+[ADR-69](cantp-addressing.md#acceptance-contract) extends those
+same rows. Check both N_Br starts and both N_Cr deadlines while
+[Classic and FD receptions overlap](cantp.md). A late CF must leave
+the other channel's deadline intact. The
+[two build groups](bsw-configuration.md) retain sparse ID recovery
+and reverse both ADR-68 pairs. Test ten swaps in each PduR table
+and each of five Rx flags in isolation.
+These are serial host checks on handwritten tables. The eight P
+ratings and the 00229 deviation are unchanged.
+
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation
 types (00285, 00296) and table-driven channel timing (00286). The public

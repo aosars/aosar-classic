@@ -442,21 +442,36 @@ late CF. Neither expiry nor the late CF may cause another buffer offer,
 write or zero-length poll. Late data must not trigger a second result.
 These checks leave the OVFLW grids unchanged.
 
-CI and coverage default to four parallel CTest processes. On Linux
-CTest gives the cross build first priority. The four largest sweeps
-have the next priority. In a fresh
-four-worker run, three can start alongside the cross build or
-all four can start together when it is absent. Each process keeps
-its own serial host state. Set `CTEST_PARALLEL_LEVEL=1` for serial
-coverage. The Linux and Windows host jobs each allow 15 minutes
-for regular checks or a release run. The Linux coverage job has
-the same limit.
+ADR-69 adds 2500/2501 and 2501/2500 µs in `cantp_frames`. With 500
+or 501 µs left after two ticks, a one-microsecond error is visible
+even when both deadlines expire on tick three. Run 467,640 paired
+traces there and retain 280,584 in each of the five event variants.
+This adds 187,056 traces per preset without enlarging the OVFLW grids.
 
-In the Linux release job, Debug already runs `cantp_cross_config`
-with the same source tree and compiler. Its separate Generic build
-does not inherit the host build type. After Debug succeeds, the
-Release step excludes only that test. The standalone `host-release`
-workflow retains it. Windows continues to run the full workflow.
+All six variants also overlap two receptions in 42 cases each.
+Use the three ADR-68 pairs plus 2001/3001, 3001/2001, 3000/4001
+and 4001/3000 µs. Confirm either CTS first and the other zero, one
+or two ticks later. Check each FF prefix and N_Br at callback entry.
+Count from each CTS confirmation. Check the remaining N_Cr every tick
+while both waits overlap and after either expires. Each expiry releases
+only its own buffer and notifies PduR before its Det reports. Inject
+a late CF1 on that tick. Compare both timers immediately before
+and after delivery. A changed remainder can still expire on the
+same tick. Expect no extra copy, poll, result or FC. These are
+serial callbacks.
+
+CI and coverage default to four CTest workers. On Linux, CTest starts
+two [independent cross builds](bsw-configuration.md) first, each
+with two build jobs. Two of the four large sweeps can start alongside
+them. Without the cross builds all four sweeps can start together.
+Set `CTEST_PARALLEL_LEVEL=1` for serial coverage. Linux and Windows
+host jobs and Linux coverage each retain the 15-minute limit.
+
+Linux release CI runs `cantp_cross_config` and `cantp_cross_sparse`
+in Debug. Their Generic builds use the same compiler and sources
+and do not inherit the host build type. After Debug succeeds, the
+Release step skips only those two tests. Standalone `host-release`
+retains both. Windows runs its full workflow.
 
 The loopback pairs each N_Ar duration of one to four ticks with
 each N_Br duration in that range. For example, the same 4002 µs
