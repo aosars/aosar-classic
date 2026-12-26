@@ -725,6 +725,12 @@ at the PduR/Com boundary for ADR-20.
   route with the same address or a new Mixed 29 tuple. Repeated final
   frames must leave the live receiver and its deadline intact. Reject
   an invalid budget on either row and check Tx results on both buses.
+- **ADR-73** Replay the missed CF on either side of the replacement
+  SF. Stagger CF1s and repeat the first final frame while the other
+  N_Cr runs. Swap the live budgets before testing rejection again.
+  Fail FF, CF1 and CF2 separately and verify the next SF on the same
+  handle. [Cross builds](bsw-configuration.md) must still read back
+  both current ECU objects after restoring either ID range.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

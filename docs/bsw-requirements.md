@@ -787,6 +787,15 @@ and ECUC 00286). Keep all ten partial ratings.
 The no-FC exception remains, and the host checks neither ECUC import
 nor generation of symbolic handles.
 
+[ADR-73](cantp-addressing.md#acceptance-contract) extends the ADR-72
+checks to late CFs on either side of SF reuse, staggered CF1s and
+both orders of the live N_Cr budgets. Rejecting a table must preserve
+both BS and STmin values and the original deadlines. The Tx checks
+cover FF, CF1 and CF2 failures before N_As expires (00076, 00215,
+00355 and ECUC 00263/00286), then one successful SF (00090).
+The eleven partial ratings include the host check of a 2 ms N_As.
+ECUC timing conversion and target scheduling remain unverified.
+
 [Optional permutations](bsw-configuration.md) extend the ADR-70
 binding checks for 00147, ECUC 00301/00268 and 00241/00261, and
 PduR 00673, 00301 and 00828. They reorder Com IDs with the Rx

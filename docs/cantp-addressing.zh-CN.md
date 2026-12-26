@@ -541,6 +541,11 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
 - **ADR-72** 在 [N_Cr 超时当拍](cantp.zh-CN.md)用原地址或新的 Mixed 29
   地址复用已释放的路由。重复末帧不得影响另一路接收及其截止时刻。
   分别拒绝两行中的越界预算，并核对两种总线的发送确认结果。
+- **ADR-73** 在新 SF 前后分别补交迟到 CF。两路 CF1 错拍到达，在另一路
+  N_Cr 仍有效时重复首路末帧。互换两路预算后再次检查错误配置拒绝。
+  分别使 FF、CF1、CF2 确认失败，核对同一句柄的下一次 SF。
+  [交叉构建](bsw-configuration.zh-CN.md)恢复任一方向 ID 范围后，
+  仍须读回当次原生和 Generic 配置对象。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77
