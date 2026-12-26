@@ -831,6 +831,19 @@ and fresh SF success (00205, 00355, 00090, ECUC 00286). These checks
 add host evidence for the ten ADR-75 partial requirements and ECUC
 00265. All eleven stay partial and the 00229 deviation remains open.
 
+[ADR-77](cantp-addressing.md#acceptance-contract) adds 454 last-tick
+finishes, including 66 with reversed expiry order. Check the original
+N_Cr, late CF2 isolation and diagnostics (00122, 00312, 00313, 00366,
+00367/00368, 00375/00376). Change BS and STmin before both FFs, verify
+the grants and read the live values after rejection (00302, 00303,
+00323, 00067, 00278). At 317 points [check both Tx rows](cantp.md)
+with jitter on each timer (00147, ECUC 00263/00265). In 60 cases
+the next SF times out (00205, 00310, 00361). Reject a new request
+on that handle until late confirmation, then reuse it immediately
+(00075, 00090, ECUC 00286). The same eleven P ratings remain open
+for the no-FC exception, ambiguous CF errors, ECUC conversion and
+tool generation. Retain the 00229 deviation.
+
 [Optional permutations](bsw-configuration.md) extend the ADR-70
 binding checks for 00147, ECUC 00301/00268 and 00241/00261, and
 PduR 00673, 00301 and 00828. They reorder Com IDs with the Rx

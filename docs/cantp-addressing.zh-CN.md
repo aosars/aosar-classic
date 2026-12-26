@@ -557,6 +557,10 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
 - **ADR-76** 逐拍补交迟到 CF2，直至另一路在最后有效拍完成，再重复两路
   末帧。两路共同等待 CF2 时拒绝[无效的发送预算](cantp.zh-CN.md)。
   分别改变失败分段和新 SF 的确认延迟。
+- **ADR-77** 按实际起算拍计算[两路截止拍](cantp.zh-CN.md)，覆盖先收到
+  CF1 的路由后超时。发送预算分别计入两份抖动，拒绝错误配置后保留已修改的
+  BS 和 STmin。新 SF 超时后，在原句柄上拒绝新请求，迟到的成功或失败
+  确认后立即复用该句柄。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

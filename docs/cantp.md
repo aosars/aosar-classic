@@ -520,8 +520,8 @@ event. Check the expected Det errors, then accept a fresh SF on each
 bus without further reports. The host exceptions to 00166 and 00318
 remain open.
 
-Through ADR-76 each of the six frame variants runs 11,278 overlapping
-receptions. These include 3,118 deadline cases, the 360 interleavings
+Through ADR-77 each of the six frame variants runs 11,732 overlapping
+receptions. These include 3,572 deadline cases, the 360 interleavings
 above and the two groups below. The tests round each positive N_Cr up
 to 1 ms ticks. An exact multiple keeps its tick, so 3,000 and 3,001 µs
 expire one tick apart.
@@ -539,6 +539,16 @@ other receiver is live. Check that its N_Cr retains the time already
 spent since CF1. On the last live tick, complete that receiver and
 repeat its CF2, then the late CF2. Expect one failure, one success,
 five data copies and no further reports through six idle ticks.
+
+ADR-77 adds 454 cases with zero to two ticks between CF1s. Compute
+each deadline from its own start tick plus its rounded N_Cr. In 66
+cases the first CF1 belongs to the route that expires **later**,
+including 12 with a one-tick lead. Replay the late CF2 once per tick
+from the earlier deadline to the last live tick of the other route.
+Complete that route, then repeat the late CF2 before the successful
+one. Together with ADR-76 this gives 488 last-tick finishes. Each
+case supplies seven frames plus the absolute difference in deadlines
+in ticks. Joint expiry leaves no receiver to finish.
 
 - **1,944 same-tick reuses.** Of the ten N_Cr values, 27 shorter/longer
   pairs expire on different ticks. Vary the FF order and whether each
@@ -571,30 +581,37 @@ of 112 or 1,112 µs respectively and reject 1 µs less. With 7 ms for N_Br
 and 2 ms for N_Ar, accept a peer N_Bs of 10,001 µs and reject 10,000 µs
 at exactly 90%. Repeat the rejection with zero BS and STmin.
 
-Repeat the 149 joint expiry points with Classic arriving first and
-change one Tx row at a time. Round N_Cs and N_As up separately to
-1 ms ticks. Check the lowest acceptable peer N_Cr and reject 1 µs
-less. The sum must stay strictly below 90% of the peer budget.
+For Tx candidates, deliver Classic first and vary one row at a time.
+Keep the 149 joint expiry points with zero jitter. ADR-77 also covers
+all 317 points with 1 µs of jitter per timer. Round N_Cs and N_As up
+separately to 1 ms ticks and add the two jitter allowances. The result
+must stay strictly below 90% of the peer N_Cr. Accept each minimum
+below and reject 1 µs less. At 7,780 µs the 7,002 µs total hits 90%.
 
-| N_Cs (µs) | N_As (µs) | Total ticks | Minimum peer N_Cr (µs) |
-| ---: | ---: | ---: | ---: |
-| 3,000 | 2,000 | 5 | 5,556 |
-| 3,000 | 2,001 | 6 | 6,667 |
-| 3,001 | 2,000 | 6 | 6,667 |
-| 3,001 | 2,001 | 7 | 7,778 |
+| N_Cs (µs) | N_As (µs) | Ticks | Min peer N_Cr, no jitter (µs) | Min peer N_Cr, 1 µs each (µs) |
+| ---: | ---: | ---: | ---: | ---: |
+| 3,000 | 2,000 | 5 | 5,556 | 5,558 |
+| 3,000 | 2,001 | 6 | 6,667 | 6,669 |
+| 3,001 | 2,000 | 6 | 6,667 | 6,669 |
+| 3,001 | 2,001 | 7 | 7,778 | 7,781 |
 
 Restore the original row before testing zero N_As and zero N_Cs
-individually. Six rejections on each of two rows give 1,788 rejected
-Tx tables in addition to the 1,902 rejected Rx tables.
+individually. Six rejections per row across two rows and 466 Tx
+cases give 5,592 rejected Tx tables in addition to 1,902 Rx tables.
 
-With DET off, pass each rejected table to Init. When reads are enabled,
-check both parameters after each rejection. Classic keeps 1 and `0xF1`,
-FD keeps 2 and `0x01`. Check both payloads, timers and reports through
-the original first deadline. If the deadlines differ, the survivor
-must finish normally. Otherwise require one failure per route on the
-same tick. Deliver late CF2s in the original CF1 order, FD first for
-Rx candidates and Classic first for Tx candidates. Check both prefixes
-and diagnostics after each frame and again after six idle ticks.
+When parameter changes are enabled, start the live table with BS 4
+and 5. Before either FF, set Classic BS and STmin to 1 and `0xF2`,
+and FD to 2 and `0xF9`. Otherwise use 1 and `0xF1`, and 2 and `0x01`.
+Check the CTS bytes and, when available, read back both parameters
+after each rejection and after six idle ticks. Both DET modes check
+the validator. With DET off also pass each rejected table to Init.
+
+Check both prefixes, timers and reports through the original first
+deadline. At joint expiry require one failure per route, then replay
+both CF2s in CF1 order, FD first for Rx candidates and Classic first
+for Tx. At separate expiries finish the survivor immediately for Rx.
+For the 168 Tx cases, repeat the late CF2 on every remaining live
+tick, finish on the last one and repeat both CF2s as in ADR-76.
 
 On each bus, fail a functional SF or a physical FF, CF1 or final CF2.
 The original 3,060 segmented cases inject all 255 nonzero result bytes
@@ -620,6 +637,17 @@ remaining time, busy handle and unchanged callback and error counts
 on every live tick. Only the new SF's own confirmation may complete it.
 The CopyTxData retry pointer remains null. GCC and Clang compile the
 six frame test libraries with `-Wconversion` outside MSVC mode.
+
+ADR-77 adds 60 cases in which the new SF itself times out. For each
+N_As assignment, fail the FF, CF1 or CF2 on any live tick and leave
+the new SF unconfirmed. On expiry require one more upper failure,
+the N_As diagnostic followed by `CANTP_E_TX_COM`, and a cleared timer.
+Before confirmation, call `PduR_ComTransmit` again on the same route.
+Require `E_NOT_OK`, a busy handle and no new copy, callback or report
+(00075). A late success or failure frees the handle without another
+upper notification. Drain the mailbox and immediately submit an SF
+with marker `0x40`. Verify its full N_As, payload and single success.
+Six idle ticks must add no copies or reports.
 
 CI and coverage default to four CTest workers. On Linux, CTest starts
 two [independent cross builds](bsw-configuration.md) first, each

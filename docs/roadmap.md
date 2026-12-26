@@ -234,6 +234,9 @@ budgets on the failed frame and the next SF.
 ADR-76 keeps the surviving receiver active until its last live tick,
 checks Tx budget rejection during two live receptions and varies the
 two confirmation delays independently on both buses.
+ADR-77 covers reversed expiry order, keeps the changed BS and STmin
+through rejected Tx budgets with jitter, and checks immediate handle
+reuse after an SF timeout and late confirmation.
 
 ## Configuration automation
 
