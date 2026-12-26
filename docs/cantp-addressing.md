@@ -721,6 +721,10 @@ at the PduR/Com boundary for ADR-20.
 - **ADR-71** Check [late CF2 and the reloaded N_Cr](cantp.md) on
   both routes and the inactive timer on SF-only routes. Run the
   [full PduR permutations](bsw-configuration.md) on demand.
+- **ADR-72** On the [N_Cr expiry tick](cantp.md), reuse the released
+  route with the same address or a new Mixed 29 tuple. Repeated final
+  frames must leave the live receiver and its deadline intact. Reject
+  an invalid budget on either row and check Tx results on both buses.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

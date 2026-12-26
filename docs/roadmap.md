@@ -220,6 +220,9 @@ destinations with unique IDs. The large timing grids stay unchanged.
 ADR-71 follows both receivers through late final frames and a second
 timeout. It checks the no-FC timer policy on both buses and keeps
 full PduR permutations outside the default CI jobs.
+ADR-72 covers immediate reuse, repeated final frames and rejection of
+invalid budgets during overlapping receptions. Check Tx confirmations
+in the same frame tests without extending the large CI sweeps.
 
 ## Configuration automation
 

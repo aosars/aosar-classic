@@ -538,6 +538,9 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
 - **ADR-71** 检查两路的[迟到 CF2 和重装的 N_Cr](cantp.zh-CN.md)，
   以及单帧路由未启动的计时器。按需运行
   [PduR 全排列](bsw-configuration.zh-CN.md)。
+- **ADR-72** 在 [N_Cr 超时当拍](cantp.zh-CN.md)用原地址或新的 Mixed 29
+  地址复用已释放的路由。重复末帧不得影响另一路接收及其截止时刻。
+  分别拒绝两行中的越界预算，并核对两种总线的发送确认结果。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

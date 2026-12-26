@@ -771,6 +771,22 @@ at N_Cr expiry (00375) and silence on local FF rejection and SF
 recovery (00377, 00383). Keep 00166 and 00318 partial and retain
 the 00229 deviation.
 
+[ADR-72](cantp-addressing.md#acceptance-contract) adds
+[same-tick reuse and repeated CF2](cantp.md) on Classic and Mixed 29
+(00057, 00079, 00084, 00330, 00331 and ECUC 00256). Check timer starts,
+failure indications and subsequent reports (00166, 00312, 00313,
+00366, 00375 and the existing 00229 deviation). CFs after release must
+not cause sequence reports (00367, 00368, 00376). These negative cases
+cannot distinguish a dropped CF from a delayed one in a live session.
+
+Check both rows against STmin and peer timing limits (00147 and ECUC
+00245/00252/00277/00279). Read back BS and STmin on both N-SDUs after
+each rejection (00323). Check handle release on SF failure and require
+the next SF to wait for its own confirmation (00076, 00090, 00215, 00355
+and ECUC 00286). Keep all ten partial ratings.
+The no-FC exception remains, and the host checks neither ECUC import
+nor generation of symbolic handles.
+
 [Optional permutations](bsw-configuration.md) extend the ADR-70
 binding checks for 00147, ECUC 00301/00268 and 00241/00261, and
 PduR 00673, 00301 and 00828. They reorder Com IDs with the Rx
