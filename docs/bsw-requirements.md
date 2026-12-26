@@ -727,6 +727,20 @@ destination readback (00147, ECUC 00301/00268). Reverse FC availability,
 upper buffer ownership, reply resources and ECUC tooling still limit
 the evidence. Nine rows stay partial and the 00229 deviation remains.
 
+[ADR-68](cantp-addressing.md#acceptance-contract) checks independent
+[receive deadlines](cantp.md) before delivery, on reload and on expiry
+(00166, 00312, 00313, 00366, ECUC 00245/00279). Check the PduR failure
+before Det and preserve the received prefix through a late CF.
+[Sparse ID repair and PduR readback](bsw-configuration.md) distinguish
+reused target objects from new mapping errors and cover configuration checks,
+N-SDU IDs and the host bindings for PDU references (00147, ECUC
+00301/00268 and 00241/00261). The tests exercise the Rx destination,
+singlecast Tx confirmation and Rx metadata requirement (PduR 00673,
+00301 and 00828). A flag alone cannot establish ECUC metadata type
+compatibility. Eight CanTp rows remain partial. Automatic IDs,
+reference resolution, seconds conversion and routes without reverse
+FC are still outside this evidence. The 00229 deviation remains.
+
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation
 types (00285, 00296) and table-driven channel timing (00286). The public

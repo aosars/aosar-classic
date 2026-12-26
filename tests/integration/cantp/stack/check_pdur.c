@@ -5,7 +5,8 @@
  * @file check_pdur.c
  * @brief Check N-SDU IDs, callbacks and PduR targets after a rebuild.
  * @see ECUC_CanTp_00301, ECUC_CanTp_00268, SWS_CanTp_00147,
- * SWS_PduR_00326, SWS_PduR_00330
+ * SWS_PduR_00326, SWS_PduR_00330, SWS_PduR_00673, SWS_PduR_00301,
+ * SWS_PduR_00828
  */
 #include "CanTp_Config.h"
 #include "Com.h"
@@ -86,9 +87,19 @@ static boolean rejects_duplicates(void)
     return CanTp_ValidateChannels(&cfg);
 }
 
+/**
+ * @brief Check the five linked routes against the expected ECU bindings.
+ * @retval 0 All bindings and the PduR initialization probe passed.
+ * @retval 1 A table, N-SDU, callback, duplicate or initialization check failed.
+ * @retval 2 A TP reception targets the wrong Com I-PDU.
+ * @retval 3 A TP confirmation targets the wrong Com I-PDU.
+ * @retval 4 A TP reception has the wrong metadata requirement.
+ */
 int main(void)
 {
     const PduIdType com[5] = { CLASSIC, FD, FIXED, NORMAL_FIXED, MIXED };
+    /* Only Normal Fixed and Mixed 29 use generic SDU addresses here. */
+    const boolean metadata[5] = { FALSE, FALSE, FALSE, TRUE, TRUE };
     const PduIdType rx[5] = { EXPECTED_FIXED, EXPECTED_RX };
     const PduIdType tx[5] = { EXPECTED_FIXED, EXPECTED_TX };
     uint8 data = 0u;
@@ -108,9 +119,16 @@ int main(void)
             (PduR_TpTxRoutes[i].CanTpId != tx[i])) {
             return 1;
         }
-        /* ADR-67. A swap can preserve both range and uniqueness. */
+        /* ADR-67/68. Distinguish each target-only change in cross.cmake.
+         * Both callback maps use the same Com IDs in this ECU. */
         if (PduR_TpRxRoutes[i].ComId != com[i]) {
             return 2;
+        }
+        if (PduR_TpTxConfirmations[i] != com[i]) {
+            return 3;
+        }
+        if (PduR_TpRxRoutes[i].RequiresMetaData != metadata[i]) {
+            return 4;
         }
     }
     if (!rejects_duplicates()) {

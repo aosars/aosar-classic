@@ -784,6 +784,19 @@ static void test_parameter_addresses(void)
 }
 #endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
 
+/**
+ * @brief Check the received prefix or complete payload, starting at byte 1.
+ * @param[in] length Expected number of bytes within the peer buffer.
+ */
+static void check_incrementing_payload(uint32 length)
+{
+    TEST_ASSERT_TRUE(length <= sizeof(peer.Bytes));
+    TEST_ASSERT_EQUAL_UINT32(length, peer.Copied);
+    for (uint32 j = 0u; j < length; ++j) {
+        TEST_ASSERT_EQUAL_UINT8(j + 1u, peer.Bytes[j]);
+    }
+}
+
 /* TP-33, TP-35. A block ending with the last CF needs no further FC. */
 static void test_classic_blocks(void)
 {
@@ -805,10 +818,7 @@ static void test_classic_blocks(void)
         }
         TEST_ASSERT_EQUAL_UINT32(i + 1u, peer.Indications);
         TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
-        TEST_ASSERT_EQUAL_UINT32(sizes[i], peer.Copied);
-        for (uint32 j = 0u; j < sizes[i]; ++j) {
-            TEST_ASSERT_EQUAL_UINT8(j + 1u, peer.Bytes[j]);
-        }
+        check_incrementing_payload(sizes[i]);
     }
     Aosar_HostCanFrameType frame;
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
@@ -3572,12 +3582,12 @@ static void test_fd_wait_window(void)
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
 }
 
-/* Pair a fixed 14-byte Classical CAN message with each FD length. */
+/* Both routes use a 1 ms task. Keep their raw budgets independent. */
 typedef struct
 {
-    uint32 classicUs; /**< Local Classical CAN N_Br in microseconds. */
-    uint32 fdUs;      /**< Local CAN FD N_Br in microseconds. */
-} TimerCase;
+    uint32 classicUs; /**< Classical CAN interval in microseconds. */
+    uint32 fdUs;      /**< CAN FD interval in microseconds. */
+} TimerPair;
 
 /* Independent CF gaps on each bus. Zero means no main function call. */
 typedef struct
@@ -3590,27 +3600,35 @@ typedef struct
  * @brief Check the remaining N_Cr before a CF can reload or clear it.
  * @param[in] channelIndex Receive channel, 0 for Classic or 1 for FD.
  * @param[in] gapTicks Cycles since CTS confirmation or prior CF, 0 to 2.
+ * @param[in] ncrUs Configured N_Cr in microseconds, above the elapsed time.
  * @see SWS_CanTp_00312, ECUC_CanTp_00279
  */
-static void check_cf_wait(uint32 channelIndex, uint32 gapTicks)
+static void check_cf_wait(uint32 channelIndex, uint32 gapTicks, uint32 ncrUs)
 {
     TEST_ASSERT_TRUE(gapTicks <= 2u);
+    const uint32 elapsedUs = gapTicks * 1000u;
+    TEST_ASSERT_TRUE(ncrUs > elapsedUs);
     ticks(gapTicks);
-    check_rx_timer(channelIndex, CANTP_RX_DATA, 3000u - (gapTicks * 1000u));
+    check_rx_timer(channelIndex, CANTP_RX_DATA, ncrUs - elapsedUs);
+    /* The other route has either not started or already completed. */
+    const uint32 otherIndex = (channelIndex == 0u) ? 1u : 0u;
+    const CanTp_ChannelType *other = &CanTp_Runtime.Channels[otherIndex];
+    TEST_ASSERT_FALSE(other->Rx.Active);
+    TEST_ASSERT_EQUAL_UINT32(0u, other->Rx.RemainingUs);
 }
 
+/* ADR-68. All three pairs expire on tick three. After two ticks,
+ * a swapped route or early rounding changes the remaining time. */
+static const TimerPair ncr_pairs[] = { { 3000u, 3000u },
+                                       { 2001u, 2999u },
+                                       { 2999u, 2001u } };
+
 /**
- * @brief Check raw timers at rejected and accepted FF offers and each
- *        copy on both buses. No poll is needed with room for all blocks.
- * @param[in] test Non-null row borrowed for this call.
- * @param[in] length Mixed 29 payload size in bytes, 10 to 160.
- * @param[in] classicWaits Cycles after the first and second Classic CTS.
- * @param[in] fdWaits Cycles after each FD CTS and each in-block CF.
- * @note ADR-59 to ADR-67. Both rows add 2000 microseconds for N_Ar.
- * @see SWS_CanTp_00166, SWS_CanTp_00312, ECUC_CanTp_00245
+ * @brief Install independent receive budgets while CanTp is off.
+ * @param[in] br Local N_Br intervals, each plus 2000 us for N_Ar.
+ * @param[in] cr N_Cr intervals for Classic and FD.
  */
-static void check_timer_pair(const TimerCase *test, uint8 length,
-                             CfWaits classicWaits, CfWaits fdWaits)
+static void configure_timer_pair(TimerPair br, TimerPair cr)
 {
     static CanTp_ConfigType cfg;
     static CanTp_RxNSduType inputs[2];
@@ -3622,29 +3640,49 @@ static void check_timer_pair(const TimerCase *test, uint8 length,
     TEST_ASSERT_NOT_NULL(cfg.Rx.Items);
     (void)memcpy(inputs, cfg.Rx.Items, sizeof(inputs));
     cfg.Rx.Items = inputs;
-    inputs[0].NbrUs = 2000u + test->classicUs;
-    inputs[1].NbrUs = 2000u + test->fdUs;
+    inputs[0].NbrUs = 2000u + br.classicUs;
+    inputs[1].NbrUs = 2000u + br.fdUs;
+    inputs[0].NcrUs = cr.classicUs;
+    inputs[1].NcrUs = cr.fdUs;
     CanTp_Init(&cfg);
+    TEST_ASSERT_TRUE(CanTp_Runtime.Config == &cfg);
     TEST_ASSERT_EQUAL_UINT32(2u, cfg.ChannelCount);
+}
+
+/**
+ * @brief Check raw timers at rejected and accepted FF offers and each
+ *        copy on both buses. No poll is needed with room for all blocks.
+ * @param[in] br Local N_Br intervals for the two routes.
+ * @param[in] cr N_Cr intervals for the two routes.
+ * @param[in] length Mixed 29 payload size in bytes, 10 to 160.
+ * @param[in] classicWaits Cycles after the first and second Classic CTS.
+ * @param[in] fdWaits Cycles after each FD CTS and each in-block CF.
+ * @note ADR-59 to ADR-68. Both rows add 2000 microseconds for N_Ar.
+ * @see SWS_CanTp_00166, SWS_CanTp_00312, ECUC_CanTp_00245
+ */
+static void check_timer_pair(TimerPair br, TimerPair cr, uint8 length,
+                             CfWaits classicWaits, CfWaits fdWaits)
+{
+    configure_timer_pair(br, cr);
     peer.CheckTimer = TRUE;
 
     /* BS 1. CF1 ends a block and CF2 ends the message. */
-    peer.ExpectedUs = test->classicUs;
+    peer.ExpectedUs = br.classicUs;
     peer.Offer = BUFREQ_E_NOT_OK;
     first(14u);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Writes);
     peer.Offer = BUFREQ_OK;
     first(14u);
     complete_fc(0x30u);
-    check_cf_wait(0u, classicWaits.oddTicks);
+    check_cf_wait(0u, classicWaits.oddTicks, cr.classicUs);
     uint8 cf[8] = { 0x21u, 7u, 8u, 9u, 10u, 11u, 12u, 13u };
     receive(0x321u, cf, sizeof(cf));
     complete_fc(0x30u);
-    check_cf_wait(0u, classicWaits.evenTicks);
+    check_cf_wait(0u, classicWaits.evenTicks, cr.classicUs);
     peer.ExpectedUs = 0u;
     uint8 tail[8] = { 0x22u, 14u, 0xA5u, 0xA5u, 0xA5u, 0xA5u, 0xA5u, 0xA5u };
     receive(0x321u, tail, sizeof(tail));
-    TEST_ASSERT_EQUAL_UINT8(14u, peer.Bytes[13]);
+    check_incrementing_payload(14u);
     TEST_ASSERT_EQUAL_UINT32(2u, peer.Offers);
     TEST_ASSERT_EQUAL_UINT32(3u, peer.Writes);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
@@ -3656,7 +3694,7 @@ static void check_timer_pair(const TimerCase *test, uint8 length,
     const uint32 cfCount = (uint32)length / 10u;
     const Can_IdType id = FD_ID | 0x3412u;
     uint8 ff[12] = { 0x56u, 0x10u, length, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u };
-    peer.ExpectedUs = test->fdUs;
+    peer.ExpectedUs = br.fdUs;
     peer.Offer = BUFREQ_E_NOT_OK;
     receive(id, ff, sizeof(ff));
     TEST_ASSERT_EQUAL_UINT32(3u, peer.Writes);
@@ -3670,8 +3708,9 @@ static void check_timer_pair(const TimerCase *test, uint8 length,
         } else {
             check_fd_grant(0x30u);
         }
-        check_cf_wait(1u, blockEnd ? fdWaits.evenTicks : fdWaits.oddTicks);
-        peer.ExpectedUs = blockEnd ? test->fdUs : 3000u;
+        check_cf_wait(1u, blockEnd ? fdWaits.evenTicks : fdWaits.oddTicks,
+                      cr.fdUs);
+        peer.ExpectedUs = blockEnd ? br.fdUs : cr.fdUs;
         if (sn == cfCount) {
             peer.ExpectedUs = 0u;
         }
@@ -3688,9 +3727,7 @@ static void check_timer_pair(const TimerCase *test, uint8 length,
         TEST_ASSERT_EQUAL_UINT32((sn == cfCount) ? 2u : 1u, peer.Indications);
     }
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
-    for (uint32 j = 0u; j < length; ++j) {
-        TEST_ASSERT_EQUAL_UINT8(j + 1u, peer.Bytes[j]);
-    }
+    check_incrementing_payload(length);
     TEST_ASSERT_EQUAL_UINT32(4u, peer.Offers);
     TEST_ASSERT_EQUAL_UINT32(4u + cfCount, peer.Writes);
     TEST_ASSERT_EQUAL_UINT32(2u, peer.Indications);
@@ -3699,36 +3736,47 @@ static void check_timer_pair(const TimerCase *test, uint8 length,
     TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
 }
 
-static void test_timer_at_upper_entry(void)
+/**
+ * @brief Check distinct CF waits for one pair of budgets per route.
+ * @param[in] br Local N_Br intervals for Classic and FD.
+ * @param[in] cr Independent N_Cr intervals for Classic and FD.
+ */
+static void check_cf_gaps(TimerPair br, TimerPair cr)
 {
-    /* ADR-63 to ADR-67. Exchange the two local N_Br budgets. */
-    static const TimerCase cases[] = { { 1700u, 2250u }, { 2250u, 1700u },
-                                       { 1001u, 1999u }, { 1999u, 1001u },
-                                       { 999u, 2001u },  { 2001u, 999u },
-                                       { 1000u, 2000u }, { 2000u, 1000u } };
     /* Classic always has two CFs. With only FD CF1 the alternating
      * rows would repeat a fixed wait. CF2 first occurs at 20 bytes. */
     static const CfWaits waits[] = { { 0u, 0u }, { 0u, 1u }, { 0u, 2u },
                                      { 1u, 0u }, { 1u, 1u }, { 1u, 2u },
                                      { 2u, 0u }, { 2u, 1u }, { 2u, 2u } };
     const size_t count = sizeof(waits) / sizeof(waits[0]);
-    boolean started = FALSE;
-    for (size_t i = 0u; i < (sizeof(cases) / sizeof(cases[0])); ++i) {
-        for (size_t j = 0u; j < count; ++j) {
-            const CfWaits fd = waits[j];
-            const uint32 minBytes = (fd.oddTicks == fd.evenTicks) ? 10u : 20u;
-            for (uint32 n = minBytes; n <= 160u; ++n) {
-                for (size_t k = 0u; k < count; ++k) {
-                    if (started) {
-                        tearDown();
-                        setUp();
-                    }
-                    started = TRUE;
-                    check_timer_pair(&cases[i], (uint8)n, waits[k], fd);
-                }
+    for (size_t j = 0u; j < count; ++j) {
+        const CfWaits fd = waits[j];
+        const uint32 minBytes = (fd.oddTicks == fd.evenTicks) ? 10u : 20u;
+        for (uint32 n = minBytes; n <= 160u; ++n) {
+            for (size_t k = 0u; k < count; ++k) {
+                setUp();
+                check_timer_pair(br, cr, (uint8)n, waits[k], fd);
+                tearDown();
             }
         }
     }
+}
+
+static void test_timer_at_upper_entry(void)
+{
+    static const TimerPair br[] = { { 1700u, 2250u }, { 2250u, 1700u },
+                                    { 1001u, 1999u }, { 1999u, 1001u },
+                                    { 999u, 2001u },  { 2001u, 999u },
+                                    { 1000u, 2000u }, { 2000u, 1000u } };
+    const size_t count = sizeof(ncr_pairs) / sizeof(ncr_pairs[0]);
+    /* Each gap starts with a fresh peer. Restore Unity's fixture last. */
+    tearDown();
+    for (size_t i = 0u; i < (sizeof(br) / sizeof(br[0])); ++i) {
+        for (size_t j = 0u; j < count; ++j) {
+            check_cf_gaps(br[i], ncr_pairs[j]);
+        }
+    }
+    setUp();
 }
 
 /* Bind both receivers to channel zero. A physical row has reverse FC.
@@ -4190,27 +4238,41 @@ static void test_fd_overflow_restart(void)
     check_overflow_restart(TRUE);
 }
 
-/* SEV-03/08. A valid mid-block CF restarts the full N_Cr interval.
- * Late data cannot deliver another result or overwrite the old prefix. */
-static void test_timeout_selection(void)
+/**
+ * @brief Verify expiry from CTS or the last mid-block CF. Late data
+ *        cannot deliver another result or overwrite the old prefix.
+ * @param[in] cr N_Cr intervals between 2001 and 3000 us on both routes.
+ * @note SEV-03/08 and ADR-68 use the same expiry and diagnostic checks.
+ * @see SWS_CanTp_00312, SWS_CanTp_00313, SWS_CanTp_00366, ECUC_CanTp_00279
+ */
+static void check_timeout_selection(TimerPair cr)
 {
-    segmented();
+    const TimerPair br = { 2000u, 2000u };
+    configure_timer_pair(br, cr);
     uint8 cf[8] = { 0x21u, 7u, 8u, 9u, 10u, 11u, 12u, 13u };
     for (uint32 run = 0u; run < 3u; ++run) {
         host_det_clear();
+        uint32 prefixBytes;
         if (run == 0u) {
             first(14u);
+            prefixBytes = 6u;
             complete_fc(0x30u);
         } else {
             start_fd_block();
             complete_fd_flow(0x30u);
+            prefixBytes = 9u;
             if (run == 2u) {
-                ticks(2u);
+                check_cf_wait(1u, 2u, cr.fdUs);
                 fd_cf(1u);
-                TEST_ASSERT_EQUAL_UINT32(19u, peer.Copied);
+                prefixBytes = 19u;
             }
         }
-        ticks(2u);
+        /* Keep the same baseline through expiry and the late CF. */
+        check_incrementing_payload(prefixBytes);
+        const uint32 writes = peer.Writes;
+        const boolean classic = (run == 0u);
+        check_cf_wait(classic ? 0u : 1u, 2u, classic ? cr.classicUs : cr.fdUs);
+        TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
         TEST_ASSERT_EQUAL_UINT32(run, peer.Indications);
         TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
         /* SEV-14. Ignoring a matching SF or FF must not renew N_Cr. */
@@ -4225,24 +4287,45 @@ static void test_timeout_selection(void)
             check_event(IdsMConf_IdsMEvent_Unexpected);
 #endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
         }
+        TEST_ASSERT_EQUAL_UINT32(run, peer.Indications);
+        TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
         ticks(1u);
+        /* Release the upper buffer before either Det report. */
+        TEST_ASSERT_EQUAL_size_t(0u, peer.DetAtIndication);
         check_report(0u, 0x06u, CANTP_E_CANTPNCR_TIMEOUT_OCCURRED);
         check_report(1u, 0x06u, CANTP_E_RX_COM);
         TEST_ASSERT_EQUAL_UINT32(run + 1u, peer.Indications);
+        TEST_ASSERT_EQUAL_UINT16(classic ? 2u : 3u, peer.RxId);
         TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
 #if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
+        if (peer.Reports != 0u) {
+            TEST_ASSERT_EQUAL_size_t(2u, peer.DiagnosticsAtFirstReport);
+        }
         check_event(IdsMConf_IdsMEvent_Cr);
 #endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
-        const uint32 copied = peer.Copied;
         if (run == 0u) {
             receive(0x321u, cf, sizeof(cf));
         } else {
             fd_cf((run == 2u) ? 2u : 1u);
         }
-        TEST_ASSERT_EQUAL_UINT32(copied, peer.Copied);
+        check_incrementing_payload(prefixBytes);
+        TEST_ASSERT_EQUAL_UINT32(run + 1u, peer.Offers);
+        TEST_ASSERT_EQUAL_UINT32(writes, peer.Writes);
+        TEST_ASSERT_EQUAL_UINT32(0u, peer.Queries);
         TEST_ASSERT_EQUAL_UINT32(run + 1u, peer.Indications);
         TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
         TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
+    }
+}
+
+static void test_timeout_selection(void)
+{
+    for (size_t i = 0u; i < (sizeof(ncr_pairs) / sizeof(ncr_pairs[0])); ++i) {
+        if (i != 0u) {
+            tearDown();
+            setUp();
+        }
+        check_timeout_selection(ncr_pairs[i]);
     }
 }
 

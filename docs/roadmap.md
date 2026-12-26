@@ -206,6 +206,9 @@ and tests descending IDs across another bitmap group and word.
 ADR-67 varies both Classical CAN waits independently of FD,
 samples FF arrival at equal midpoint offsets and checks all
 four duplicate IDs per direction on copies of each linked table.
+ADR-68 distinguishes 1 µs from 999 µs left before a CF, checks
+expiry on the next tick and verifies the PduR return path and
+Rx metadata flags after a one-sided ID range change.
 
 ## Configuration automation
 

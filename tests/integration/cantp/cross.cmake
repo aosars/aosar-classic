@@ -193,13 +193,14 @@ file(GLOB_RECURSE config
     "${native}/config/CMakeFiles/aosar_host_config.dir/CanTp_Cfg.c.o")
 file(GLOB_RECURSE target_config "cross/CanTp_Cfg.c.obj")
 
-function(check_linked_ids object expected_status)
+function(check_linked_ids object expected_status rx_id tx_id)
     execute_process(COMMAND "${compiler}" check_pdur.o "${object}"
         "${libs}/PduR/libaosar_pdur.a" -o check_pdur COMMAND_ERROR_IS_FATAL ANY)
     execute_process(COMMAND ./check_pdur RESULT_VARIABLE status)
     if(NOT "${status}" STREQUAL "${expected_status}")
         message(FATAL_ERROR
-            "Readback ${object} (fixed IDs ${fixed_ids}) returned ${status}, "
+            "Readback ${object} (fixed IDs ${fixed_ids}, "
+            "fifth Rx/Tx ${rx_id}/${tx_id}) returned ${status}, "
             "expected ${expected_status}")
     endif()
 endfunction()
@@ -221,8 +222,8 @@ function(check_id_objects rx_id tx_id)
         "-DEXPECTED_FIXED=${expected}u"
         "-DEXPECTED_RX=${rx_id}u" "-DEXPECTED_TX=${tx_id}u"
         -c "${stack}/check_pdur.c" -o check_pdur.o COMMAND_ERROR_IS_FATAL ANY)
-    check_linked_ids("${config}" 0)
-    check_linked_ids("${target_config}" 0)
+    check_linked_ids("${config}" 0 ${rx_id} ${tx_id})
+    check_linked_ids("${target_config}" 0 ${rx_id} ${tx_id})
 endfunction()
 
 # ADR-48. Keep the shortened count. Move only the affected fifth
@@ -388,23 +389,60 @@ check_sparse_bindings(65312 65311 65315)
 # ADR-67. Repeat both boundaries in ascending order.
 check_sparse_bindings(56319 56320 56323)
 check_sparse_bindings(65311 65312 65315)
+# ADR-68. Next ascending group and word. Keep both capacity orders.
+check_sparse_bindings(55295 55296 55299)
+check_sparse_bindings(65279 65280 65283)
 # Read the dense bindings back in the same build directory.
 check_id_spaces(65536 65536 RESTORE)
 
-# ADR-67. Only the Generic object swaps two valid Com IDs. Reuse the
-# dense checker and require the specific Rx mapping failure (exit 2).
-string(REGEX REPLACE "CLASSIC(, FALSE },[ \t\r\n]+{ )FD," "FD\\1CLASSIC,"
-    swap "${valid}")
-file(WRITE "${table}" "#if defined(TEST_CROSS_TARGET)\n" "${swap}"
-    "#else\n" "${valid}" "#endif /* TEST_CROSS_TARGET */\n")
-backdate("${table}")
-execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
-check_linked_ids("${config}" 0)
-check_linked_ids("${target_config}" 2)
+# ADR-67/68. First require native validation to reject the bad map.
+# Then keep the error only in the Generic object. The same dense checker
+# must accept the native table and identify the target mismatch.
+# Several swaps return the same code. Require a distinct target object
+# for each edit without adding intermediate builds.
+set(route_digests "")
+function(check_route_map changed expected_status label)
+    file(WRITE "${table}" "${changed}")
+    backdate("${table}")
+    expect_rejection("PduR ${label}")
+    file(WRITE "${table}" "#if defined(TEST_CROSS_TARGET)\n" "${changed}"
+        "#else\n" "${valid}" "#endif /* TEST_CROSS_TARGET */\n")
+    backdate("${table}")
+    execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+    target_digest(current)
+    if(current IN_LIST route_digests)
+        message(FATAL_ERROR "Reused Generic PduR object for ${label}")
+    endif()
+    set(route_digests ${route_digests} "${current}" PARENT_SCOPE)
+    check_linked_ids("${config}" 0 65535 65535)
+    check_linked_ids("${target_config}" ${expected_status} 65535 65535)
+endfunction()
+
+# Swap each pair of Rx destinations once. Scope the edits to this table.
+string(REGEX MATCH "PduR_TpRxRoutes[^;]+" routes "${valid}")
+set(destinations CLASSIC FD FIXED NORMAL_FIXED MIXED)
+while(destinations)
+    list(POP_FRONT destinations left)
+    foreach(right IN LISTS destinations)
+        string(REGEX REPLACE "[{] ${left}(,[^;]*[{] )${right},"
+            "{ ${right}\\1${left}," swap "${routes}")
+        string(REPLACE "${routes}" "${swap}" changed "${valid}")
+        check_route_map("${changed}" 2 "Rx swap ${left}/${right}")
+    endforeach()
+endwhile()
+# A confirmation swap still passes the PduR range and uniqueness checks.
+string(REPLACE "PduR_TpTxConfirmations[5] = { CLASSIC, FD,"
+    "PduR_TpTxConfirmations[5] = { FD, CLASSIC," changed "${valid}")
+check_route_map("${changed}" 3 "Tx confirmation swap CLASSIC/FD")
+# Require the flag only on routes that carry address metadata.
+string(REPLACE "{ FD, FALSE }" "{ FD, TRUE }" changed "${valid}")
+check_route_map("${changed}" 4 "extra FD metadata")
+string(REPLACE "{ MIXED, TRUE }" "{ MIXED, FALSE }" changed "${valid}")
+check_route_map("${changed}" 4 "missing MIXED metadata")
 file(WRITE "${table}" "${valid}")
 backdate("${table}")
 execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
-check_linked_ids("${target_config}" 0)
+check_linked_ids("${target_config}" 0 65535 65535)
 
 # TP-42. Both periods fit the budgets. Only the task binding disagrees.
 reject_table(".PeriodUs = 1000u" ".PeriodUs = 500u"
