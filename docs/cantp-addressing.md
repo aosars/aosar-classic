@@ -745,6 +745,11 @@ at the PduR/Com boundary for ADR-20.
   last live tick. Repeat both final frames after completion. Reject
   [invalid Tx timing](cantp.md) while both receivers await CF2. Vary
   the confirmation delays of the failed segment and new SF independently.
+- **ADR-77** Derive [both deadlines](cantp.md) from the actual start
+  ticks even when the first CF1 belongs to the last route to expire.
+  Reject Tx budgets with jitter on both timers without resetting the
+  live BS or STmin. After the new SF times out, reject a request on
+  its handle until a late success or failure, then reuse it immediately.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77
