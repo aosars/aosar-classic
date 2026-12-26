@@ -819,6 +819,18 @@ The ten affected P ratings remain partial. Host tests cannot establish
 ECUC conversion or target scheduling. The no-FC exception to 00166,
 ambiguous sequence errors and the 00229 deviation remain open.
 
+[ADR-76](cantp-addressing.md#acceptance-contract) adds 34 last-tick
+completions. A late CF2 must leave the other route's N_Cr and data
+intact. Repeating both final frames must not add indications or
+diagnostics (00057, 00084, 00122, 00312, 00313, 00366–00368, 00375,
+00376). At 149 joint expiry points, [Tx row checks](cantp.md) cover
+zero budgets and separate rounding of N_Cs and N_As (00147, ECUC
+00265/00263). The original Rx parameters and deadlines must survive
+each rejection. The 78 delay pairs check each handle through failure
+and fresh SF success (00205, 00355, 00090, ECUC 00286). These checks
+add host evidence for the ten ADR-75 partial requirements and ECUC
+00265. All eleven stay partial and the 00229 deviation remains open.
+
 [Optional permutations](bsw-configuration.md) extend the ADR-70
 binding checks for 00147, ECUC 00301/00268 and 00241/00261, and
 PduR 00673, 00301 and 00828. They reorder Com IDs with the Rx

@@ -520,8 +520,8 @@ event. Check the expected Det errors, then accept a fresh SF on each
 bus without further reports. The host exceptions to 00166 and 00318
 remain open.
 
-Through ADR-75 each of the six frame variants runs 11,244 overlapping
-receptions. These include 3,084 deadline cases, the 360 interleavings
+Through ADR-76 each of the six frame variants runs 11,278 overlapping
+receptions. These include 3,118 deadline cases, the 360 interleavings
 above and the two groups below. The tests round each positive N_Cr up
 to 1 ms ticks. An exact multiple keeps its tick, so 3,000 and 3,001 µs
 expire one tick apart.
@@ -532,6 +532,13 @@ allow a three-tick gap and one also allows four ticks. For each gap
 try both CF1 orders. Let both waits expire or finish the survivor on
 the first timeout tick. Each route receives exactly one CF2, including
 late frames. Classic reloads N_Cr on CTS confirmation and FD on CF1.
+
+ADR-76 adds 34 cases for the same three- and four-tick CF1 gaps.
+From the first timeout, replay the late CF2 on every tick while the
+other receiver is live. Check that its N_Cr retains the time already
+spent since CF1. On the last live tick, complete that receiver and
+repeat its CF2, then the late CF2. Expect one failure, one success,
+five data copies and no further reports through six idle ticks.
 
 - **1,944 same-tick reuses.** Of the ten N_Cr values, 27 shorter/longer
   pairs expire on different ticks. Vary the FF order and whether each
@@ -555,7 +562,7 @@ late frames. Classic reloads N_Cr on CTS confirmation and FD on CF1.
   timeout adds Det reports and a configured N_Cr event, after the
   upper failure indication.
 
-Test configuration rejection separately at 317 points while both
+Test Rx configuration rejection separately at 317 points while both
 routes await CF2. The 54 ordered pairs with staggered deadlines give
 168 live ticks. The 46 pairs expiring together add 149, including
 unequal budgets that round to the same tick. Test three rejections on
@@ -564,12 +571,29 @@ of 112 or 1,112 µs respectively and reject 1 µs less. With 7 ms for N_Br
 and 2 ms for N_Ar, accept a peer N_Bs of 10,001 µs and reject 10,000 µs
 at exactly 90%. Repeat the rejection with zero BS and STmin.
 
+Repeat the 149 joint expiry points with Classic arriving first and
+change one Tx row at a time. Round N_Cs and N_As up separately to
+1 ms ticks. Check the lowest acceptable peer N_Cr and reject 1 µs
+less. The sum must stay strictly below 90% of the peer budget.
+
+| N_Cs (µs) | N_As (µs) | Total ticks | Minimum peer N_Cr (µs) |
+| ---: | ---: | ---: | ---: |
+| 3,000 | 2,000 | 5 | 5,556 |
+| 3,000 | 2,001 | 6 | 6,667 |
+| 3,001 | 2,000 | 6 | 6,667 |
+| 3,001 | 2,001 | 7 | 7,778 |
+
+Restore the original row before testing zero N_As and zero N_Cs
+individually. Six rejections on each of two rows give 1,788 rejected
+Tx tables in addition to the 1,902 rejected Rx tables.
+
 With DET off, pass each rejected table to Init. When reads are enabled,
 check both parameters after each rejection. Classic keeps 1 and `0xF1`,
 FD keeps 2 and `0x01`. Check both payloads, timers and reports through
 the original first deadline. If the deadlines differ, the survivor
 must finish normally. Otherwise require one failure per route on the
-same tick. Deliver late CF2s on FD then Classic. Check both prefixes
+same tick. Deliver late CF2s in the original CF1 order, FD first for
+Rx candidates and Classic first for Tx candidates. Check both prefixes
 and diagnostics after each frame and again after six idle ticks.
 
 On each bus, fail a functional SF or a physical FF, CF1 or final CF2.
@@ -580,11 +604,12 @@ failure. Other values exercise host normalization. Check immediate
 handle release, a cleared Tx timer, one upper failure and one
 communication error.
 
-Another 30 segmented cases swap 2,000 and 2,001 µs between the two
-routes. In 24 cases fail the frame with `E_NOT_OK` on tick zero or
-one and confirm the next SF after one tick. In six cases use tick
-two for both confirmations on the 2,001 µs route, with 1 µs left
-each time. Eight functional SF cases use `E_NOT_OK` or `0xFF` on
+ADR-76 expands the 30 swapped-budget cases to 78. Choose the delay
+before `E_NOT_OK` and the delay before confirming the new SF
+independently. A 2,000 µs N_As allows ticks zero and one. At 2,001 µs,
+tick two is also live with 1 µs left. Each budget order gives four
+delay pairs on one route and nine on the other for each of the three
+segments. Eight functional SF cases use `E_NOT_OK` or `0xFF` on
 either bus, with both confirmations immediate or delayed one tick.
 
 Drain the late success before submitting a new SF on the same handle.
