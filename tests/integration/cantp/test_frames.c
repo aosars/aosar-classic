@@ -141,15 +141,15 @@ const CanTp_ConfigType CanTp_Config = { .ChannelCount = 2u,
                                         .Rx = CANTP_TABLE(rx),
                                         .Tx = CANTP_TABLE(tx) };
 
-/* ADR-70. Only the two segmented receivers can overlap in this fixture. */
+/* ADR-71. Each Com I-PDU owns its payload until its next accepted offer. */
 typedef struct
 {
-    uint8 Bytes[29];       /**< Owned payload, up to the Mixed 29 message. */
-    PduLengthType Length;  /**< Offered bytes, zero until the FF is accepted. */
-    uint32 Copied;         /**< Bytes committed since this receiver's FF. */
+    uint8 Bytes[160];      /**< Storage for the longest segmented message. */
+    PduLengthType Length;  /**< Accepted SDU bytes, zero before first grant. */
+    uint32 Copied;         /**< Bytes committed since this offer. */
     boolean Indicated;     /**< TRUE after the sole terminal callback. */
     Std_ReturnType Result; /**< Upper result, valid after indication. */
-} OverlapRx;
+} RxBuffer;
 
 /* One observation record per test, never retaining borrowed pointers. */
 typedef struct
@@ -179,17 +179,16 @@ typedef struct
     uint32 IndicationsAtReport;   /**< Rx completions at the last report. */
 #endif                  /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
     uint32 Offers;      /**< Rx buffer requests. */
-    boolean CheckTimer; /**< Inspect the segmented ECU at upper call entry. */
-    uint32 ExpectedUs;  /**< Rx budget at entry, zero on the final CF. */
+    boolean CheckTimer; /**< Check timing on separate receive channels. */
+    uint32 ExpectedUs;  /**< Rx budget in us, zero on SF, last CF or no FC. */
     uint32 Queries;     /**< Zero-length capacity polls. */
-    uint32 Copied;      /**< Payload bytes already committed by CopyRxData. */
     uint32 Writes;      /**< Successful or rejected Rx copies. */
     uint32 Indications; /**< Final reception results. */
-    boolean Overlap;    /**< Use independent buffers for two receivers. */
-    OverlapRx Rx[2];    /**< Index 0 for Com 2 (Classic), 1 for Com 3 (FD). */
+    boolean Overlap;    /**< Allow two live offers, one per Com ID. */
+    RxBuffer Rx[2];     /**< Index 0 for Com 2 (Classic), 1 for Com 3 (FD). */
     size_t DetAtIndication;   /**< Det reports before the last Rx result. */
     PduIdType TxId;           /**< Com confirmation ID. */
-    PduIdType RxId;           /**< Com receive ID. */
+    PduIdType RxId;           /**< Com ID of the last accepted offer. */
     Std_ReturnType TxResult;  /**< Last Tx status. */
     Std_ReturnType RxResult;  /**< Last Rx status. */
     Std_ReturnType RxAtOffer; /**< Prior Rx result at offer, initially E_OK. */
@@ -202,9 +201,7 @@ typedef struct
     BufReq_ReturnType Offer;  /**< Next StartOfReception result. */
     BufReq_ReturnType Write;  /**< Next CopyRxData result. */
     PduLengthType Capacity;   /**< Offered bytes. */
-    PduLengthType Length;     /**< Bytes presented to Com. */
     uint8 Address[5];         /**< Mixed 29 tuple copied at the offer. */
-    uint8 Bytes[160];         /**< Delivered payload only. */
     boolean Chain; /**< Submit FD from the Classical completion once. */
 } Peer;
 
@@ -365,10 +362,10 @@ void Com_TpTxConfirmation(PduIdType id, Std_ReturnType result)
 }
 
 /**
- * @brief Verify the segmented receiver's active timer at this instant.
+ * @brief Check phase and remaining time on an active receiver.
  * @param[in] channelIndex Receive channel, 0 for Classic or 1 for FD.
  * @param[in] phase Expected phase before a CF or inside an upper callback.
- * @param[in] remainingUs Expected microseconds left, zero on the final CF.
+ * @param[in] remainingUs Microseconds left, zero if no timer is active.
  */
 static void check_rx_timer(uint32 channelIndex, CanTp_RxPhaseType phase,
                            uint32 remainingUs)
@@ -382,24 +379,62 @@ static void check_rx_timer(uint32 channelIndex, CanTp_RxPhaseType phase,
 }
 
 /**
- * @brief Map a segmented Com callback to its receive channel.
- * @param[in] id Com I-PDU ID, 2 for Classic or 3 for Mixed 29.
- * @retval 0 Classic channel.
- * @retval 1 FD channel.
+ * @brief Check that no receive deadline survived a terminal decision.
+ * @param[in] channelIndex Receive channel, 0 for Classic or 1 for FD.
  */
-static uint32 rx_channel(PduIdType id)
+static void check_idle_rx(uint32 channelIndex)
+{
+    TEST_ASSERT_TRUE(channelIndex < 2u);
+    const CanTp_ChannelType *channel = &CanTp_Runtime.Channels[channelIndex];
+    TEST_ASSERT_FALSE(channel->Rx.Active);
+    TEST_ASSERT_FALSE(channel->Receiver.Due);
+    TEST_ASSERT_EQUAL_UINT32(0u, channel->Rx.RemainingUs);
+}
+
+/**
+ * @brief Map a Com callback to its buffer, even on a shared channel.
+ * @param[in] id Com I-PDU ID, 2 for Classic or 3 for Mixed 29.
+ * @retval 0 Classic buffer.
+ * @retval 1 FD buffer.
+ */
+static uint32 rx_slot(PduIdType id)
 {
     TEST_ASSERT_TRUE((id == 2u) || (id == 3u));
     return (id == 2u) ? 0u : 1u;
 }
 
+/**
+ * @brief Select the accepted offer for a copy or terminal indication.
+ * @param[in] id Com I-PDU ID, 2 for Classic or 3 for Mixed 29.
+ * @return Non-null fixture storage borrowed until the next offer or reset.
+ */
+static RxBuffer *active_rx(PduIdType id)
+{
+    if (!peer.Overlap) {
+        TEST_ASSERT_EQUAL_UINT16(peer.RxId, id);
+    }
+    RxBuffer *buffer = &peer.Rx[rx_slot(id)];
+    TEST_ASSERT_TRUE(buffer->Length != 0u);
+    TEST_ASSERT_FALSE(buffer->Indicated);
+    return buffer;
+}
+
+/**
+ * @brief Inspect the last accepted offer in a single-receiver test.
+ * @return Non-null fixture storage borrowed until the next offer or reset.
+ */
+static const RxBuffer *last_rx(void)
+{
+    return &peer.Rx[rx_slot(peer.RxId)];
+}
+
 /* ADR-59. A check after receive() would see the next timer instead.
- * Only the segmented ECU maps Com 2/3 to Rx channels 0/1 here.
+ * Only enable CheckTimer when the buffer slots match the Rx channels.
  * @see SWS_CanTp_00166, SWS_CanTp_00312 */
 static void check_timer_at_entry(PduIdType id)
 {
     if (peer.CheckTimer) {
-        check_rx_timer(rx_channel(id), CANTP_RX_DELIVER, peer.ExpectedUs);
+        check_rx_timer(rx_slot(id), CANTP_RX_DELIVER, peer.ExpectedUs);
     }
 }
 
@@ -431,17 +466,17 @@ BufReq_ReturnType Com_StartOfReception(PduIdType id, const PduInfoType *info,
     }
     /* A refused FF on the other channel owns no upper buffer. */
     if (peer.Offer == BUFREQ_OK) {
+        RxBuffer *buffer = &peer.Rx[rx_slot(id)];
         if (peer.Overlap) {
-            OverlapRx *rxBuffer = &peer.Rx[rx_channel(id)];
-            TEST_ASSERT_EQUAL_UINT32(0u, rxBuffer->Length);
+            TEST_ASSERT_EQUAL_UINT32(0u, buffer->Length);
             TEST_ASSERT_EQUAL_UINT32((id == 2u) ? 14u : 29u, TpSduLength);
-            TEST_ASSERT_TRUE(peer.Capacity <= sizeof(rxBuffer->Bytes));
-            rxBuffer->Length = TpSduLength;
-        } else {
-            peer.RxId = id;
-            peer.Copied = 0u;
-            peer.Length = TpSduLength;
         }
+        TEST_ASSERT_TRUE((buffer->Length == 0u) || buffer->Indicated);
+        TEST_ASSERT_TRUE(peer.Capacity <= sizeof(buffer->Bytes));
+        peer.RxId = id;
+        buffer->Copied = 0u;
+        buffer->Length = TpSduLength;
+        buffer->Indicated = FALSE;
         if (id == 3u) {
             (void)memcpy(peer.Address, info->MetaDataPtr, sizeof(peer.Address));
         }
@@ -455,23 +490,10 @@ BufReq_ReturnType Com_CopyRxData(PduIdType id, const PduInfoType *info,
     TEST_ASSERT_NOT_NULL(info);
     TEST_ASSERT_NOT_NULL(bufferSizePtr);
     check_timer_at_entry(id);
-    uint8 *bytes = peer.Bytes;
-    uint32 *copied = &peer.Copied;
-    PduLengthType length = peer.Length;
-    size_t storageBytes = sizeof(peer.Bytes);
-    if (peer.Overlap) {
-        OverlapRx *rxBuffer = &peer.Rx[rx_channel(id)];
-        TEST_ASSERT_FALSE(rxBuffer->Indicated);
-        TEST_ASSERT_TRUE(rxBuffer->Length != 0u);
-        storageBytes = sizeof(rxBuffer->Bytes);
-        bytes = rxBuffer->Bytes;
-        copied = &rxBuffer->Copied;
-        length = rxBuffer->Length;
-    } else {
-        TEST_ASSERT_EQUAL_UINT16(peer.RxId, id);
-    }
+    RxBuffer *buffer = active_rx(id);
+    const uint32 copied = buffer->Copied;
     TEST_ASSERT_NULL(info->MetaDataPtr);
-    TEST_ASSERT_TRUE(*copied <= peer.Capacity);
+    TEST_ASSERT_TRUE(copied <= peer.Capacity);
     if (info->SduLength == 0u) {
         TEST_ASSERT_NULL(info->SduDataPtr);
         ++peer.Queries;
@@ -479,42 +501,38 @@ BufReq_ReturnType Com_CopyRxData(PduIdType id, const PduInfoType *info,
         ++peer.Writes;
         if (peer.Write == BUFREQ_OK) {
             TEST_ASSERT_NOT_NULL(info->SduDataPtr);
-            TEST_ASSERT_TRUE(*copied <= length);
-            TEST_ASSERT_TRUE(info->SduLength <= length - *copied);
-            TEST_ASSERT_TRUE(info->SduLength <= peer.Capacity - *copied);
-            TEST_ASSERT_TRUE(*copied <= storageBytes);
-            TEST_ASSERT_TRUE(info->SduLength <= storageBytes - *copied);
-            (void)memcpy(&bytes[*copied], info->SduDataPtr, info->SduLength);
-            *copied += info->SduLength;
+            TEST_ASSERT_TRUE(copied <= buffer->Length);
+            TEST_ASSERT_TRUE(info->SduLength <= buffer->Length - copied);
+            TEST_ASSERT_TRUE(info->SduLength <= peer.Capacity - copied);
+            TEST_ASSERT_TRUE(copied <= sizeof(buffer->Bytes));
+            TEST_ASSERT_TRUE(info->SduLength <= sizeof(buffer->Bytes) - copied);
+            (void)memcpy(&buffer->Bytes[copied], info->SduDataPtr,
+                         info->SduLength);
+            buffer->Copied += info->SduLength;
         }
     }
     if (peer.Write == BUFREQ_OK) {
-        *bufferSizePtr = peer.Capacity - *copied;
+        *bufferSizePtr = peer.Capacity - buffer->Copied;
     }
     return peer.Write;
 }
 void Com_TpRxIndication(PduIdType id, Std_ReturnType result)
 {
-    if (peer.Overlap) {
-        const uint32 channelIndex = rx_channel(id);
-        OverlapRx *rxBuffer = &peer.Rx[channelIndex];
-        TEST_ASSERT_FALSE(rxBuffer->Indicated);
-        TEST_ASSERT_FALSE(CanTp_Runtime.Channels[channelIndex].Rx.Active);
-        if (result == E_OK) {
-            TEST_ASSERT_EQUAL_UINT32(rxBuffer->Length, rxBuffer->Copied);
-        } else {
-            /* Each expiry releases its own buffer before reporting to Det. */
-            TEST_ASSERT_EQUAL(E_NOT_OK, result);
+    RxBuffer *buffer = active_rx(id);
+    if (result == E_OK) {
+        TEST_ASSERT_EQUAL_UINT32(buffer->Length, buffer->Copied);
+    } else {
+        TEST_ASSERT_EQUAL(E_NOT_OK, result);
+        if (peer.Overlap) {
+            /* Timeouts precede any success in the overlap cases. */
             TEST_ASSERT_EQUAL_size_t(2u * peer.Indications, host_det_count());
         }
-        rxBuffer->Indicated = TRUE;
-        rxBuffer->Result = result;
-    } else {
-        TEST_ASSERT_EQUAL_UINT16(peer.RxId, id);
-        if (result == E_OK) {
-            TEST_ASSERT_EQUAL_UINT32(peer.Length, peer.Copied);
-        }
     }
+    if (peer.CheckTimer) {
+        check_idle_rx(rx_slot(id));
+    }
+    buffer->Indicated = TRUE;
+    buffer->Result = result;
     peer.DetAtIndication = host_det_count();
     ++peer.Indications;
     peer.RxResult = result;
@@ -666,7 +684,7 @@ static void configure_transport(uint32 period_us, uint16 classic_waits,
     inputs[0].WftMax = classic_waits;
     inputs[1].WftMax = fd_waits;
     CanTp_Init(&cfg);
-    peer.Capacity = sizeof(peer.Bytes);
+    peer.Capacity = sizeof(peer.Rx[0].Bytes);
 }
 
 static void configure_segmented(uint32 period_us, uint16 classic_waits,
@@ -758,7 +776,7 @@ static void test_parameter_restart(void)
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
     TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
     TEST_ASSERT_EQUAL(E_NOT_OK, peer.ChangeResult);
-    TEST_ASSERT_EQUAL_UINT32(15u, peer.Length);
+    TEST_ASSERT_EQUAL_UINT32(15u, last_rx()->Length);
     check_report(0u, 0x42u, CANTP_E_COM);
     TEST_ASSERT_EQUAL_UINT32(1u, host_det_count());
     TEST_ASSERT_EQUAL(E_OK, CanTp_CancelReceive(3u));
@@ -849,15 +867,20 @@ static void test_parameter_addresses(void)
 #endif /* (CANTP_CHANGE_PARAMETER_API) == STD_ON */
 
 /**
- * @brief Check the received prefix or complete payload, starting at byte 1.
- * @param[in] length Expected number of bytes within the peer buffer.
+ * @brief Check an incrementing prefix or complete message byte by byte.
+ * @param[in] buffer Non-null fixture record borrowed for this check.
+ * @param[in] length Expected byte count, at most 160.
+ * @param[in] firstByte Initial marker, 1 or 0x81. Markers fit in a byte.
  */
-static void check_incrementing_payload(uint32 length)
+static void check_incrementing_payload(const RxBuffer *buffer, uint32 length,
+                                       uint32 firstByte)
 {
-    TEST_ASSERT_TRUE(length <= sizeof(peer.Bytes));
-    TEST_ASSERT_EQUAL_UINT32(length, peer.Copied);
-    for (uint32 j = 0u; j < length; ++j) {
-        TEST_ASSERT_EQUAL_UINT8(j + 1u, peer.Bytes[j]);
+    TEST_ASSERT_NOT_NULL(buffer);
+    TEST_ASSERT_TRUE(length <= sizeof(buffer->Bytes));
+    TEST_ASSERT_TRUE(firstByte <= (256u - length));
+    TEST_ASSERT_EQUAL_UINT32(length, buffer->Copied);
+    for (uint32 i = 0u; i < length; ++i) {
+        TEST_ASSERT_EQUAL_UINT8(firstByte + i, buffer->Bytes[i]);
     }
 }
 
@@ -882,7 +905,7 @@ static void test_classic_blocks(void)
         }
         TEST_ASSERT_EQUAL_UINT32(i + 1u, peer.Indications);
         TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
-        check_incrementing_payload(sizes[i]);
+        check_incrementing_payload(last_rx(), sizes[i], 1u);
     }
     Aosar_HostCanFrameType frame;
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
@@ -914,7 +937,7 @@ static void test_fixed_restart(void)
     receive(0x321u, cf, 8u);
     TEST_ASSERT_EQUAL_UINT32(2u, peer.Indications);
     TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
-    TEST_ASSERT_EQUAL_UINT8(8u, peer.Bytes[7]);
+    TEST_ASSERT_EQUAL_UINT8(8u, last_rx()->Bytes[7]);
 
     first(14u);
     complete_fc(0x30u);
@@ -924,7 +947,7 @@ static void test_fixed_restart(void)
     TEST_ASSERT_EQUAL_UINT32(4u, peer.Indications);
     TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxAtOffer);
     TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
-    TEST_ASSERT_EQUAL_UINT8(42u, peer.Bytes[0]);
+    TEST_ASSERT_EQUAL_UINT8(42u, last_rx()->Bytes[0]);
     check_report(1u, 0x42u, CANTP_E_COM);
     TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
 #if (CANTP_ENABLE_SECURITY_EVENT_REPORTING) == STD_ON
@@ -979,7 +1002,7 @@ static void start_final_block(boolean fd)
     receive(fd ? (FD_ID | 0x3412u) : 0x321u, ff, fd ? 64u : 8u);
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
     TEST_ASSERT_EQUAL_UINT8(0x30u, frame.Data[offset]);
-    TEST_ASSERT_EQUAL_UINT32(fd ? 61u : 6u, peer.Copied);
+    TEST_ASSERT_EQUAL_UINT32(fd ? 61u : 6u, last_rx()->Copied);
 }
 
 /* SEV-15/16. Check isolated padding errors with an idle SF and an
@@ -1011,7 +1034,7 @@ static void check_rx_padding(boolean fd, boolean padding, boolean short_frame)
         TEST_ASSERT_EQUAL_UINT32(offers + 1u, peer.Offers);
         TEST_ASSERT_EQUAL_UINT32(indications + 1u, peer.Indications);
         TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
-        TEST_ASSERT_EQUAL_UINT8(42u, peer.Bytes[2]);
+        TEST_ASSERT_EQUAL_UINT8(42u, last_rx()->Bytes[2]);
     }
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
     const uint32 before = peer.Indications;
@@ -1021,7 +1044,7 @@ static void check_rx_padding(boolean fd, boolean padding, boolean short_frame)
     TEST_ASSERT_EQUAL_UINT32(before + 1u, peer.Indications);
     if (reject) {
         TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
-        TEST_ASSERT_EQUAL_UINT32(total - 3u, peer.Copied);
+        TEST_ASSERT_EQUAL_UINT32(total - 3u, last_rx()->Copied);
         check_report(1u, 0x42u, CANTP_E_PADDING);
         check_report(2u, 0x42u, CANTP_E_COM);
         TEST_ASSERT_EQUAL_size_t(3u, host_det_count());
@@ -1030,8 +1053,8 @@ static void check_rx_padding(boolean fd, boolean padding, boolean short_frame)
 #endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
     } else {
         TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
-        TEST_ASSERT_EQUAL_UINT32(total, peer.Copied);
-        TEST_ASSERT_EQUAL_UINT8(42u, peer.Bytes[total - 1u]);
+        TEST_ASSERT_EQUAL_UINT32(total, last_rx()->Copied);
+        TEST_ASSERT_EQUAL_UINT8(42u, last_rx()->Bytes[total - 1u]);
         TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
     }
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
@@ -1185,7 +1208,7 @@ static void test_mixed_blocks(void)
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
     TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
-    TEST_ASSERT_EQUAL_UINT8(29u, peer.Bytes[28]);
+    TEST_ASSERT_EQUAL_UINT8(29u, last_rx()->Bytes[28]);
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
     TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
 }
@@ -1471,7 +1494,7 @@ static void reach_wrap(boolean fd, boolean before_wrap)
         }
     }
     const uint32 copied = fd ? (5u + (6u * last)) : (6u + (7u * last));
-    TEST_ASSERT_EQUAL_UINT32(copied, peer.Copied);
+    TEST_ASSERT_EQUAL_UINT32(copied, last_rx()->Copied);
 }
 
 /* TP-44. With SN 15 due, a gap of 1 through 15 appears as SN 0
@@ -1550,8 +1573,9 @@ static void test_sequence_wrap(void)
         receive(id, cf, 8u);
         TEST_ASSERT_EQUAL_UINT32(before + 2u, peer.Indications);
         TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
-        TEST_ASSERT_EQUAL_UINT32(fd ? 101u : 118u, peer.Copied);
-        TEST_ASSERT_EQUAL_UINT8(0xABu, peer.Bytes[peer.Copied - 1u]);
+        const RxBuffer *payload = last_rx();
+        TEST_ASSERT_EQUAL_UINT32(fd ? 101u : 118u, payload->Copied);
+        TEST_ASSERT_EQUAL_UINT8(0xABu, payload->Bytes[payload->Copied - 1u]);
         TEST_ASSERT_EQUAL_size_t(2u, host_det_count());
         TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
     }
@@ -1565,7 +1589,7 @@ static void test_wrong_cf(void)
     complete_fc(0x30u);
     receive(0x321u, cf, 8u);
     check_sequence_error(0u, CANTP_E_DROPPED_CONSECUTIVE_FRAMES_DETECTED);
-    TEST_ASSERT_EQUAL_UINT32(6u, peer.Copied);
+    TEST_ASSERT_EQUAL_UINT32(6u, last_rx()->Copied);
     first(14u);
     complete_fc(0x30u);
     cf[0] = 0x21u;
@@ -1573,7 +1597,7 @@ static void test_wrong_cf(void)
     complete_fc(0x30u);
     receive(0x321u, cf, 8u);
     check_sequence_error(2u, CANTP_E_SWAPPED_CONSECUTIVE_FRAMES_RECEIVED);
-    TEST_ASSERT_EQUAL_UINT32(13u, peer.Copied);
+    TEST_ASSERT_EQUAL_UINT32(13u, last_rx()->Copied);
     first(8u);
     complete_fc(0x30u);
     receive(0x321u, cf, 3u);
@@ -1648,7 +1672,7 @@ static void test_ff_refusal(void)
     receive(0x321u, sf, 8u);
     TEST_ASSERT_EQUAL_UINT32(2u, peer.Indications);
     TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
-    TEST_ASSERT_EQUAL_UINT8(42u, peer.Bytes[0]);
+    TEST_ASSERT_EQUAL_UINT8(42u, last_rx()->Bytes[0]);
 }
 
 static void test_rx_failures(void)
@@ -1776,7 +1800,7 @@ static void test_prefixes(void)
         receive(0x321u, cf, 8u);
         TEST_ASSERT_EQUAL_UINT32(i + 1u, peer.Indications);
         TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
-        TEST_ASSERT_EQUAL_UINT8(11u, peer.Bytes[10]);
+        TEST_ASSERT_EQUAL_UINT8(11u, last_rx()->Bytes[10]);
 
         const PduInfoType request = { .SduLength = 11u };
         submit(2u, &request);
@@ -1863,7 +1887,7 @@ static void test_duplicate_at_boundary(void)
     receive(0x321u, cf, 8u);
     cf[0] = 0x22u;
     receive(0x321u, cf, 8u);
-    TEST_ASSERT_EQUAL_UINT32(13u, peer.Copied);
+    TEST_ASSERT_EQUAL_UINT32(13u, last_rx()->Copied);
     cf[0] = 0x21u;
     receive(0x321u, cf, 8u);
     /* The duplicate ends Rx before Det and before the outstanding CTS
@@ -1871,7 +1895,7 @@ static void test_duplicate_at_boundary(void)
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
     TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
     TEST_ASSERT_EQUAL_size_t(0u, peer.DetAtIndication);
-    TEST_ASSERT_EQUAL_UINT32(13u, peer.Copied);
+    TEST_ASSERT_EQUAL_UINT32(13u, last_rx()->Copied);
     check_sequence_error(0u, CANTP_E_SWAPPED_CONSECUTIVE_FRAMES_RECEIVED);
     check_report(1u, 0x42u, CANTP_E_COM);
     complete_fc(0x30u);
@@ -1879,7 +1903,7 @@ static void test_duplicate_at_boundary(void)
     cf[0] = 0x22u;
     receive(0x321u, cf, 8u);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
-    TEST_ASSERT_EQUAL_UINT32(13u, peer.Copied);
+    TEST_ASSERT_EQUAL_UINT32(13u, last_rx()->Copied);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
 
     /* Three bytes remain, but the first CTS is still in flight. Only
@@ -1890,7 +1914,7 @@ static void test_duplicate_at_boundary(void)
     TEST_ASSERT_EQUAL_UINT32(2u, peer.Indications);
     TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
     TEST_ASSERT_EQUAL_size_t(2u, peer.DetAtIndication);
-    TEST_ASSERT_EQUAL_UINT32(6u, peer.Copied);
+    TEST_ASSERT_EQUAL_UINT32(6u, last_rx()->Copied);
     check_sequence_error(2u, CANTP_E_DROPPED_CONSECUTIVE_FRAMES_DETECTED);
     check_report(3u, 0x42u, CANTP_E_COM);
     complete_fc(0x30u);
@@ -1920,7 +1944,7 @@ static void test_overflow_lifetime(void)
     TEST_ASSERT_EQUAL_UINT32(2u, peer.Offers);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
     TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
-    TEST_ASSERT_EQUAL_UINT8(42u, peer.Bytes[0]);
+    TEST_ASSERT_EQUAL_UINT8(42u, last_rx()->Bytes[0]);
     CanTp_MainFunction();
     TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
     CanTp_MainFunction();
@@ -1974,7 +1998,7 @@ static void check_queued_overflow(boolean fd)
     TEST_ASSERT_EQUAL_UINT32(2u, peer.Offers);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
     TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
-    TEST_ASSERT_EQUAL_UINT8(42u, peer.Bytes[0]);
+    TEST_ASSERT_EQUAL_UINT8(42u, last_rx()->Bytes[0]);
     Aosar_HostCanFrameType frame;
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
     /* The lower confirmation frees the slot between ticks. A new Tx
@@ -2230,10 +2254,59 @@ static void test_overflow_isolation(void)
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Queries);
 }
 
-/* Physical SF-only routes have no reverse FC. The FF preview still
- * reaches PduR. Only an upper grant needs a failure indication.
- * @see SWS_CanTp_00079, SWS_CanTp_00081, SWS_CanTp_00318, ECUC_CanTp_00259 */
-static void test_first_without_fc(void)
+/**
+ * @brief Offer both FFs without a reverse FC, checking each return.
+ * @param[in] offer Upper result, OK, NOT_OK or OVFL.
+ * @note ADR-71. The SF-only host binding leaves N_Br inactive even at
+ *       StartOfReception. Only an accepted offer needs a final indication.
+ * @see SWS_CanTp_00079, SWS_CanTp_00081, SWS_CanTp_00166,
+ *      SWS_CanTp_00318, ECUC_CanTp_00259
+ */
+static void offer_without_fc(BufReq_ReturnType offer)
+{
+    peer.Offer = offer;
+    for (uint32 i = 0u; i < 2u; ++i) {
+        const uint32 offers = peer.Offers;
+        const uint32 indications = peer.Indications;
+        const size_t reports = host_det_count();
+        if (i == 0u) {
+            first(8u);
+        } else {
+            oversized_fd_first(0x3412u, 0x56u);
+        }
+        check_idle_rx(0u);
+        check_idle_rx(1u);
+        TEST_ASSERT_EQUAL_UINT32(offers + 1u, peer.Offers);
+        TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
+        TEST_ASSERT_EQUAL_UINT32(0u, peer.Writes);
+        TEST_ASSERT_EQUAL_UINT32(0u, peer.Queries);
+        if (offer == BUFREQ_OK) {
+            TEST_ASSERT_EQUAL_UINT32(indications + 1u, peer.Indications);
+            TEST_ASSERT_EQUAL_UINT32((i == 0u) ? 8u : 161u, peer.Rx[i].Length);
+            TEST_ASSERT_TRUE(peer.Rx[i].Indicated);
+            TEST_ASSERT_EQUAL(E_NOT_OK, peer.Rx[i].Result);
+            TEST_ASSERT_EQUAL_size_t(reports, peer.DetAtIndication);
+        } else {
+            TEST_ASSERT_EQUAL_UINT32(indications, peer.Indications);
+        }
+        if (offer == BUFREQ_E_NOT_OK) {
+            TEST_ASSERT_EQUAL_size_t(reports, host_det_count());
+        } else {
+            check_report(reports, 0x42u, CANTP_E_COM);
+            TEST_ASSERT_EQUAL_size_t(reports + 1u, host_det_count());
+        }
+        Aosar_HostCanFrameType frame;
+        TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    }
+}
+
+/**
+ * @brief Check two physical SF-only routes through FF failure and SF reuse.
+ * @param[in] keepBudgets TRUE to retain nonzero N_Ar and N_Br settings.
+ * @note Without an FC slot neither budget may start a timer.
+ * @see SWS_CanTp_00166, SWS_CanTp_00318, ECUC_CanTp_00259
+ */
+static void check_first_without_fc(boolean keepBudgets)
 {
     static CanTp_ConfigType cfg;
     static CanTp_RxNSduType inputs[2];
@@ -2244,30 +2317,21 @@ static void test_first_without_fc(void)
     inputs[0].Link.Functional = FALSE;
     inputs[1].Link.Functional = FALSE;
     inputs[1].Link.Length = 6u;
+    if (keepBudgets) {
+        /* An unconditional N_Br start would expose 1700 or 2250 us. */
+        inputs[0].NarUs = 2000u;
+        inputs[0].NbrUs = 3700u;
+        inputs[1].NarUs = 2000u;
+        inputs[1].NbrUs = 4250u;
+    }
     cfg.Rx.Items = inputs;
     CanTp_Init(&cfg);
-    peer.Offer = BUFREQ_E_NOT_OK;
-    first(8u);
-    oversized_fd_first(0x3412u, 0x56u);
-    TEST_ASSERT_EQUAL_UINT32(2u, peer.Offers);
-    TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
-    peer.Offer = BUFREQ_E_OVFL;
-    first(8u);
-    oversized_fd_first(0x3412u, 0x56u);
-    TEST_ASSERT_EQUAL_UINT32(4u, peer.Offers);
-    TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
-    check_report(0u, 0x42u, CANTP_E_COM);
-    check_report(1u, 0x42u, CANTP_E_COM);
-    peer.Offer = BUFREQ_OK;
-    first(8u);
-    TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
-    TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
-    oversized_fd_first(0x3412u, 0x56u);
-    TEST_ASSERT_EQUAL_UINT32(2u, peer.Indications);
-    TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
-    TEST_ASSERT_EQUAL_UINT32(0u, peer.Writes);
-    check_report(2u, 0x42u, CANTP_E_COM);
-    check_report(3u, 0x42u, CANTP_E_COM);
+    TEST_ASSERT_TRUE(CanTp_Runtime.Config == &cfg);
+    peer.CheckTimer = TRUE;
+    peer.ExpectedUs = 0u;
+    offer_without_fc(BUFREQ_E_NOT_OK);
+    offer_without_fc(BUFREQ_E_OVFL);
+    offer_without_fc(BUFREQ_OK);
     /* No orphaned FC, poll or timeout may affect the next SF. */
     ticks(4u);
     uint8 sf[3] = { 0x56u, 1u, 42u };
@@ -2275,11 +2339,31 @@ static void test_first_without_fc(void)
     TEST_ASSERT_EQUAL_UINT32(7u, peer.Offers);
     TEST_ASSERT_EQUAL_UINT32(3u, peer.Indications);
     TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
-    TEST_ASSERT_EQUAL_UINT8(42u, peer.Bytes[0]);
+    TEST_ASSERT_EQUAL_UINT8(42u, last_rx()->Bytes[0]);
+    uint8 classic[8] = { 1u, 0x5Au, 0xA5u, 0xA5u, 0xA5u, 0xA5u, 0xA5u, 0xA5u };
+    receive(0x321u, classic, sizeof(classic));
+    TEST_ASSERT_EQUAL_UINT32(8u, peer.Offers);
+    TEST_ASSERT_EQUAL_UINT32(4u, peer.Indications);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Writes);
+    TEST_ASSERT_EQUAL(E_OK, peer.Rx[0].Result);
+    TEST_ASSERT_EQUAL(E_OK, peer.Rx[1].Result);
+    TEST_ASSERT_EQUAL_UINT8(0x5Au, peer.Rx[0].Bytes[0]);
+    TEST_ASSERT_EQUAL_UINT8(42u, peer.Rx[1].Bytes[0]);
+    check_idle_rx(0u);
+    check_idle_rx(1u);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Queries);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
     TEST_ASSERT_EQUAL_UINT32(4u, host_det_count());
     Aosar_HostCanFrameType frame;
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+}
+
+static void test_first_without_fc(void)
+{
+    check_first_without_fc(FALSE);
+    tearDown();
+    setUp();
+    check_first_without_fc(TRUE);
 }
 
 /* Release the handle between ticks. A second FF needs its own CTS,
@@ -2305,7 +2389,7 @@ static void test_overflow_before_cts(void)
     receive(0x321u, cf, sizeof(cf));
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
     TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
-    TEST_ASSERT_EQUAL_UINT32(8u, peer.Copied);
+    TEST_ASSERT_EQUAL_UINT32(8u, last_rx()->Copied);
     TEST_ASSERT_EQUAL_UINT32(1u, host_det_count());
     check_report(0u, 0x40u, CANTP_E_FC_OVERFLOW_TRANSMITTED);
 }
@@ -2426,8 +2510,8 @@ static void test_functional_classic(void)
     receive(frame.CanId, frame.Data, frame.Length);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Offers);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
-    TEST_ASSERT_EQUAL_UINT32(sizeof(expected), peer.Length);
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, peer.Bytes, sizeof(expected));
+    TEST_ASSERT_EQUAL_UINT32(sizeof(expected), last_rx()->Length);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, last_rx()->Bytes, sizeof(expected));
     TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
     TEST_ASSERT_EQUAL(E_OK, peer.TxResult);
     request.SduLength = 8u;
@@ -2458,7 +2542,7 @@ static void test_silent_shutdown(void)
     start_tx(14u);
     first(14u);
     complete_fc(0x30u);
-    TEST_ASSERT_EQUAL_UINT32(6u, peer.Copied);
+    TEST_ASSERT_EQUAL_UINT32(6u, last_rx()->Copied);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Copies);
     CanTp_Shutdown();
     ticks(4u);
@@ -2634,7 +2718,7 @@ static void test_overflow_channel_order(void)
     receive(0x321u, cf, sizeof(cf));
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
     TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
-    TEST_ASSERT_EQUAL_UINT32(8u, peer.Copied);
+    TEST_ASSERT_EQUAL_UINT32(8u, last_rx()->Copied);
     ticks(1u);
 #if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
@@ -3519,7 +3603,7 @@ static void check_shared_deadline(boolean fd, boolean wait)
         } else {
             complete_fc(0x31u);
         }
-        peer.Capacity = sizeof(peer.Bytes);
+        peer.Capacity = sizeof(peer.Rx[0].Bytes);
         ticks(1u);
         TEST_ASSERT_EQUAL_UINT32(3u, peer.Queries);
     }
@@ -3534,7 +3618,7 @@ static void check_shared_deadline(boolean fd, boolean wait)
     }
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
     TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
-    TEST_ASSERT_EQUAL_UINT32(fd ? 29u : 13u, peer.Copied);
+    TEST_ASSERT_EQUAL_UINT32(fd ? 29u : 13u, last_rx()->Copied);
     TEST_ASSERT_EQUAL_UINT32(wait ? 3u : 2u, host_det_count());
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
 }
@@ -3600,7 +3684,7 @@ static void test_fd_release_before_cts(void)
     fd_cf(2u);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
     TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
-    TEST_ASSERT_EQUAL_UINT32(29u, peer.Copied);
+    TEST_ASSERT_EQUAL_UINT32(29u, last_rx()->Copied);
     TEST_ASSERT_EQUAL_UINT32(3u, host_det_count());
 }
 
@@ -3628,7 +3712,7 @@ static void test_fd_wait_window(void)
     ticks(1u);
     TEST_ASSERT_EQUAL_UINT32(3u, peer.Queries);
     fd_cf(2u);
-    TEST_ASSERT_EQUAL_UINT32(29u, peer.Copied);
+    TEST_ASSERT_EQUAL_UINT32(29u, last_rx()->Copied);
     ticks(2u);
     check_fd_grant(0x31u);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
@@ -3641,7 +3725,7 @@ static void test_fd_wait_window(void)
     TEST_ASSERT_EQUAL_UINT32(6u, peer.Queries);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
     TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
-    TEST_ASSERT_EQUAL_UINT8(30u, peer.Bytes[29]);
+    TEST_ASSERT_EQUAL_UINT8(30u, last_rx()->Bytes[29]);
     TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
 }
@@ -3759,7 +3843,7 @@ static void check_timer_pair(TimerPair br, TimerPair cr, uint8 length,
     check_cf_wait(0u, classicWaits.evenTicks, cr.classicUs);
     peer.ExpectedUs = 0u;
     classic_cf2();
-    check_incrementing_payload(14u);
+    check_incrementing_payload(last_rx(), 14u, 1u);
     TEST_ASSERT_EQUAL_UINT32(2u, peer.Offers);
     TEST_ASSERT_EQUAL_UINT32(3u, peer.Writes);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
@@ -3800,11 +3884,11 @@ static void check_timer_pair(TimerPair br, TimerPair cr, uint8 length,
         /* The address and PCI leave six bytes at DLC 8. Longer tails
          * use DLC 9. Only the declared payload may reach the peer. */
         receive(id, data, (count > 6u) ? 12u : (count + 2u));
-        TEST_ASSERT_EQUAL_UINT32(offset + count, peer.Copied);
+        TEST_ASSERT_EQUAL_UINT32(offset + count, last_rx()->Copied);
         TEST_ASSERT_EQUAL_UINT32((sn == cfCount) ? 2u : 1u, peer.Indications);
     }
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
-    check_incrementing_payload(length);
+    check_incrementing_payload(last_rx(), length, 1u);
     TEST_ASSERT_EQUAL_UINT32(4u, peer.Offers);
     TEST_ASSERT_EQUAL_UINT32(4u + cfCount, peer.Writes);
     TEST_ASSERT_EQUAL_UINT32(2u, peer.Indications);
@@ -3938,7 +4022,7 @@ static void check_shared_owner(boolean fd)
     offer_ff(fd);
     offer_ff(!fd);
     offer_cf(fd);
-    TEST_ASSERT_EQUAL_UINT32(fd ? 9u : 6u, peer.Copied);
+    TEST_ASSERT_EQUAL_UINT32(fd ? 9u : 6u, last_rx()->Copied);
     confirm_shared_cts(fd);
     ticks(2u);
     offer_sf(!fd);
@@ -3951,20 +4035,20 @@ static void check_shared_owner(boolean fd)
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Offers);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
     TEST_ASSERT_EQUAL_UINT16(fd ? 3u : 2u, peer.RxId);
-    TEST_ASSERT_EQUAL_UINT32(fd ? 9u : 6u, peer.Copied);
+    TEST_ASSERT_EQUAL_UINT32(fd ? 9u : 6u, last_rx()->Copied);
     offer_cf(fd);
     if (fd) {
         fd_cf(2u);
     }
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
     TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
-    TEST_ASSERT_EQUAL_UINT32(fd ? 29u : 13u, peer.Copied);
+    TEST_ASSERT_EQUAL_UINT32(fd ? 29u : 13u, last_rx()->Copied);
     offer_sf(!fd);
     TEST_ASSERT_EQUAL_UINT32(2u, peer.Offers);
     TEST_ASSERT_EQUAL_UINT32(2u, peer.Indications);
     TEST_ASSERT_EQUAL_UINT16(fd ? 2u : 3u, peer.RxId);
     TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
-    TEST_ASSERT_EQUAL_UINT8(42u, peer.Bytes[0]);
+    TEST_ASSERT_EQUAL_UINT8(42u, last_rx()->Bytes[0]);
     TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
 
@@ -3978,7 +4062,7 @@ static void check_shared_owner(boolean fd)
     offer_cf(fd);
     TEST_ASSERT_EQUAL_UINT32(3u, peer.Offers);
     TEST_ASSERT_EQUAL_UINT32(2u, peer.Indications);
-    TEST_ASSERT_EQUAL_UINT32(fd ? 6u : 9u, peer.Copied);
+    TEST_ASSERT_EQUAL_UINT32(fd ? 6u : 9u, last_rx()->Copied);
     ticks(1u);
     TEST_ASSERT_EQUAL_UINT32(3u, peer.Indications);
     TEST_ASSERT_EQUAL_UINT16(fd ? 2u : 3u, peer.RxId);
@@ -4023,7 +4107,7 @@ static void check_arrivals(boolean fd)
     offer_sf(fd);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
     TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
-    TEST_ASSERT_EQUAL_UINT8(42u, peer.Bytes[0]);
+    TEST_ASSERT_EQUAL_UINT8(42u, last_rx()->Bytes[0]);
     ticks(1u);
     offer_ff(fd);
     if (fd) {
@@ -4092,7 +4176,7 @@ static void test_shared_rx_events(void)
     check_rx_frame_error(0u, CANTP_E_PADDING);
     first(8u);
     check_rx_frame_error(1u, CANTP_E_INVALID_TATYPE);
-    TEST_ASSERT_EQUAL_UINT32(9u, peer.Copied);
+    TEST_ASSERT_EQUAL_UINT32(9u, last_rx()->Copied);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Offers);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
     Aosar_HostCanFrameType frame;
@@ -4131,8 +4215,8 @@ static void test_shared_fd_errors(void)
     const uint8 expected[8] = { 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u };
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
     TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
-    TEST_ASSERT_EQUAL_UINT32(sizeof(expected), peer.Copied);
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, peer.Bytes, sizeof(expected));
+    TEST_ASSERT_EQUAL_UINT32(sizeof(expected), last_rx()->Copied);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, last_rx()->Bytes, sizeof(expected));
     TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
     Aosar_HostCanFrameType frame;
@@ -4179,7 +4263,7 @@ static void test_fd_reorder(void)
     check_sequence_error(0u, CANTP_E_SWAPPED_CONSECUTIVE_FRAMES_RECEIVED);
     check_report(1u, 0x42u, CANTP_E_COM);
     fd_cf(2u);
-    TEST_ASSERT_EQUAL_UINT32(19u, peer.Copied);
+    TEST_ASSERT_EQUAL_UINT32(19u, last_rx()->Copied);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
     TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
@@ -4305,7 +4389,7 @@ static void check_overflow_restart(boolean fd)
     ticks(3u);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
     TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
-    TEST_ASSERT_EQUAL_UINT32(fd ? 29u : 8u, peer.Copied);
+    TEST_ASSERT_EQUAL_UINT32(fd ? 29u : 8u, last_rx()->Copied);
     TEST_ASSERT_EQUAL_UINT32(3u, host_det_count());
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
 }
@@ -4349,7 +4433,7 @@ static void check_timeout_selection(TimerPair cr)
             }
         }
         /* Keep the same baseline through expiry and the late CF. */
-        check_incrementing_payload(prefixBytes);
+        check_incrementing_payload(last_rx(), prefixBytes, 1u);
         const uint32 writes = peer.Writes;
         const boolean classic = (run == 0u);
         check_cf_wait(classic ? 0u : 1u, 2u, classic ? cr.classicUs : cr.fdUs);
@@ -4389,7 +4473,7 @@ static void check_timeout_selection(TimerPair cr)
         } else {
             fd_cf((run == 2u) ? 2u : 1u);
         }
-        check_incrementing_payload(prefixBytes);
+        check_incrementing_payload(last_rx(), prefixBytes, 1u);
         TEST_ASSERT_EQUAL_UINT32(run + 1u, peer.Offers);
         TEST_ASSERT_EQUAL_UINT32(writes, peer.Writes);
         TEST_ASSERT_EQUAL_UINT32(0u, peer.Queries);
@@ -4437,13 +4521,7 @@ static void overlap_fd(uint32 sn)
  */
 static void check_overlap_bytes(boolean fd, uint32 length)
 {
-    const OverlapRx *buffer = &peer.Rx[fd ? 1u : 0u];
-    const uint32 base = fd ? 0x81u : 1u;
-    TEST_ASSERT_EQUAL_UINT32(length, buffer->Copied);
-    TEST_ASSERT_TRUE(length <= sizeof(buffer->Bytes));
-    for (uint32 i = 0u; i < length; ++i) {
-        TEST_ASSERT_EQUAL_UINT8(base + i, buffer->Bytes[i]);
-    }
+    check_incrementing_payload(&peer.Rx[fd ? 1u : 0u], length, fd ? 0x81u : 1u);
 }
 
 /**
@@ -4475,7 +4553,7 @@ static void start_overlap(TimerPair cr, boolean fdFirst, uint32 gapTicks)
     configure_timer_pair(overlap_br, cr);
     peer.Overlap = TRUE;
     peer.CheckTimer = TRUE;
-    peer.Capacity = sizeof(peer.Rx[0].Bytes);
+    peer.Capacity = 29u; /* Exactly one full FD message per grant. */
     start_cf_wait(fdFirst);
     check_cf_wait(fdFirst ? 1u : 0u, gapTicks,
                   fdFirst ? cr.fdUs : cr.classicUs);
@@ -4506,10 +4584,10 @@ static void copy_overlap_cf1(boolean fd, TimerPair cr)
 }
 
 /**
- * @brief Deliver the last CF and require this receiver to finish once.
+ * @brief Deliver CF2 to a live or already retired receiver.
  * @param[in] fd TRUE for Mixed 29, FALSE for Classical CAN.
  */
-static void finish_overlap(boolean fd)
+static void deliver_cf2(boolean fd)
 {
     peer.ExpectedUs = 0u;
     if (fd) {
@@ -4517,19 +4595,27 @@ static void finish_overlap(boolean fd)
     } else {
         classic_cf2();
     }
+}
+
+/**
+ * @brief Deliver the last CF and require this receiver to finish once.
+ * @param[in] fd TRUE for Mixed 29, FALSE for Classical CAN.
+ */
+static void finish_overlap(boolean fd)
+{
+    deliver_cf2(fd);
     const uint32 index = fd ? 1u : 0u;
     TEST_ASSERT_TRUE(peer.Rx[index].Indicated);
-    TEST_ASSERT_FALSE(CanTp_Runtime.Channels[index].Rx.Active);
     TEST_ASSERT_EQUAL(E_OK, peer.Rx[index].Result);
-    TEST_ASSERT_EQUAL_UINT32(0u, CanTp_Runtime.Channels[index].Rx.RemainingUs);
+    check_idle_rx(index);
     check_overlap_bytes(fd, fd ? 29u : 14u);
 }
 
 /**
- * @brief Check a receiver against its own CTS confirmation time.
+ * @brief Check a receiver since its last N_Cr start.
  * @param[in] channelIndex Channel 0 for Classic or 1 for FD.
  * @param[in] budgetUs N_Cr from 2001 to 4001 microseconds.
- * @param[in] elapsedUs Time since the CTS confirmation, 0 to 8000 us.
+ * @param[in] elapsedUs Time since the CTS confirmation or CF1, 0 to 8000 us.
  * @see SWS_CanTp_00312, SWS_CanTp_00313, ECUC_CanTp_00279
  */
 static void check_overlap_timer(uint32 channelIndex, uint32 budgetUs,
@@ -4542,10 +4628,7 @@ static void check_overlap_timer(uint32 channelIndex, uint32 budgetUs,
     } else {
         TEST_ASSERT_TRUE(peer.Rx[channelIndex].Indicated);
         TEST_ASSERT_EQUAL(E_NOT_OK, peer.Rx[channelIndex].Result);
-        const CanTp_ChannelType *channel =
-            &CanTp_Runtime.Channels[channelIndex];
-        TEST_ASSERT_FALSE(channel->Rx.Active);
-        TEST_ASSERT_EQUAL_UINT32(0u, channel->Rx.RemainingUs);
+        check_idle_rx(channelIndex);
     }
 }
 
@@ -4561,11 +4644,9 @@ static void check_overlap_reports(uint32 failures, uint32 writes)
     TEST_ASSERT_EQUAL_UINT32(writes, peer.Writes);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Queries);
     TEST_ASSERT_EQUAL_size_t(2u * failures, host_det_count());
-    if (peer.Indications == 2u) {
-        for (uint32 i = 0u; i < 2u; ++i) {
-            TEST_ASSERT_FALSE(CanTp_Runtime.Channels[i].Rx.Active);
-            TEST_ASSERT_EQUAL_UINT32(0u,
-                                     CanTp_Runtime.Channels[i].Rx.RemainingUs);
+    for (uint32 i = 0u; i < 2u; ++i) {
+        if (peer.Rx[i].Indicated) {
+            check_idle_rx(i);
         }
     }
     for (size_t i = 0u; i < failures; ++i) {
@@ -4589,34 +4670,127 @@ static void check_overlap_reports(uint32 failures, uint32 writes)
 }
 
 /**
- * @brief Check both receivers before and after each late CF1.
+ * @brief Check both receivers before and after a late CF.
  * @param[in] cr Configured N_Cr values, 2001 to 4001 us.
- * @param[in] elapsed Time since each CTS confirmation, 0 to 8000 us.
+ * @param[in] elapsed Time since the last grant or CF1, 0 to 8000 us.
+ * @param[in] waitCf2 TRUE when both CF1 payloads were already copied.
  */
-static void check_overlap_state(TimerPair cr, TimerPair elapsed)
+static void check_overlap_state(TimerPair cr, TimerPair elapsed,
+                                boolean waitCf2)
 {
     check_overlap_timer(0u, cr.classicUs, elapsed.classicUs);
     check_overlap_timer(1u, cr.fdUs, elapsed.fdUs);
-    check_overlap_bytes(FALSE, 6u);
-    check_overlap_bytes(TRUE, 9u);
-    check_overlap_reports(peer.Indications, 2u);
+    check_overlap_bytes(FALSE, waitCf2 ? 13u : 6u);
+    check_overlap_bytes(TRUE, waitCf2 ? 19u : 9u);
+    check_overlap_reports(peer.Indications, waitCf2 ? 4u : 2u);
 }
 
 /**
- * @brief ADR-69/70. Expire both routes or finish the surviving message.
+ * @brief A late or duplicate CF2 must not change the live route's timer.
+ * @param[in] fd TRUE if FD is still waiting, FALSE for Classic.
+ * @param[in] budgetUs N_Cr on the live route, 2001 to 4001 us.
+ * @param[in] elapsedUs Time from CF1 or CTS, less than budgetUs.
+ */
+static void probe_late_cf2(boolean fd, uint32 budgetUs, uint32 elapsedUs)
+{
+    const uint32 live = fd ? 1u : 0u;
+    TEST_ASSERT_TRUE(elapsedUs < budgetUs);
+    TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
+    check_overlap_timer(live, budgetUs, elapsedUs);
+    deliver_cf2(!fd);
+    check_overlap_timer(live, budgetUs, elapsedUs);
+    check_overlap_bytes(fd, fd ? 19u : 13u);
+}
+
+typedef enum
+{
+    BOTH_EXPIRE,   /**< Withhold the same CF on both routes. */
+    FINISH_NOW,    /**< Finish on the first expiry tick. */
+    FINISH_LAST,   /**< Finish one tick before the reloaded N_Cr expires. */
+    RELOAD_EXPIRES /**< Deliver both CF2s after the second timeout. */
+} OverlapEnd;
+
+/**
+ * @brief Finish or expire the route that survived the first timeout.
  * @param[in] cr Independent Classic and FD budgets, 2001 to 4001 us.
- * @param[in] fdFirst TRUE to grant FD first, FALSE for Classic first.
- * @param[in] gapTicks Main cycles between the two grants, 0 to 2.
- * @param[in] recover TRUE only when the deadlines fall on different ticks.
+ * @param[in] waitCf2 TRUE if both routes already received CF1.
+ * @param[in] end FINISH_NOW, FINISH_LAST or RELOAD_EXPIRES.
+ * @note Only a survivor waiting for CF1 can reload its N_Cr here.
+ * @see SWS_CanTp_00166, SWS_CanTp_00312, SWS_CanTp_00313
+ */
+static void check_survivor(TimerPair cr, boolean waitCf2, OverlapEnd end)
+{
+    const boolean fd = peer.Rx[0].Indicated;
+    /* check_overlap_state already validated this exact prefix. */
+    const uint32 prefixBytes = peer.Rx[fd ? 0u : 1u].Copied;
+    const uint32 writes = waitCf2 ? 4u : 3u;
+    if (!waitCf2) {
+        copy_overlap_cf1(fd, cr);
+        check_overlap_reports(1u, writes);
+    }
+    if (end != FINISH_NOW) {
+        const uint32 budgetUs = fd ? cr.fdUs : cr.classicUs;
+        /* Exercise every live tick, including a single microsecond left. */
+        for (uint32 ageUs = 1000u; ageUs < budgetUs; ageUs += 1000u) {
+            ticks(1u);
+            probe_late_cf2(fd, budgetUs, ageUs);
+            check_overlap_bytes(!fd, prefixBytes);
+            check_overlap_reports(1u, writes);
+        }
+    }
+    if (end == RELOAD_EXPIRES) {
+        ticks(1u);
+        TEST_ASSERT_EQUAL_UINT32(2u, peer.Indications);
+        TEST_ASSERT_EQUAL(E_NOT_OK, peer.Rx[fd ? 1u : 0u].Result);
+        check_overlap_reports(2u, writes);
+        check_overlap_bytes(!fd, prefixBytes);
+        check_overlap_bytes(fd, fd ? 19u : 13u);
+        deliver_cf2(FALSE);
+        deliver_cf2(TRUE);
+        check_overlap_reports(2u, writes);
+    } else {
+        finish_overlap(fd);
+    }
+    ticks(6u);
+    check_overlap_bytes(!fd, prefixBytes);
+    if (end == RELOAD_EXPIRES) {
+        check_overlap_bytes(fd, fd ? 19u : 13u);
+        check_overlap_reports(2u, writes);
+    } else {
+        check_overlap_bytes(fd, fd ? 29u : 14u);
+        check_overlap_reports(1u, writes + 1u);
+    }
+}
+
+/**
+ * @brief ADR-69 to ADR-71. Overlap N_Cr before CF1 or before CF2.
+ * @param[in] cr Independent Classic and FD budgets, 2001 to 4001 us.
+ * @param[in] fdFirst TRUE if FD starts the selected wait first.
+ * @param[in] gapTicks Main cycles between the two timer starts, 0 to 2.
+ * @param[in] waitCf2 TRUE to stagger CF1s instead of the initial CTSs.
+ * @param[in] end Expected outcome after the first timeout.
  * @see SWS_CanTp_00313, SWS_CanTp_00366
  */
 static void check_overlapping_ncr(TimerPair cr, boolean fdFirst,
-                                  uint32 gapTicks, boolean recover)
+                                  uint32 gapTicks, boolean waitCf2,
+                                  OverlapEnd end)
 {
-    start_overlap(cr, fdFirst, gapTicks);
+    setUp();
     const uint32 gapUs = gapTicks * 1000u;
     TimerPair elapsed = { fdFirst ? 0u : gapUs, fdFirst ? gapUs : 0u };
-    check_overlap_state(cr, elapsed);
+    if (waitCf2) {
+        /* Both FFs are live. Classic CF1 needs a new CTS, FD reloads
+         * inside its block. Each start must preserve the other timer. */
+        start_overlap(cr, !fdFirst, 0u);
+        copy_overlap_cf1(fdFirst, cr);
+        ticks(gapTicks);
+        check_overlap_timer(fdFirst ? 0u : 1u, fdFirst ? cr.classicUs : cr.fdUs,
+                            gapUs);
+        copy_overlap_cf1(!fdFirst, cr);
+    } else {
+        start_overlap(cr, fdFirst, gapTicks);
+    }
+    check_overlap_state(cr, elapsed, waitCf2);
 
     /* Include one idle tick beyond the latest possible expiry. */
     for (uint32 tick = 0u; tick < 6u; ++tick) {
@@ -4625,38 +4799,35 @@ static void check_overlapping_ncr(TimerPair cr, boolean fdFirst,
         ticks(1u);
         elapsed.classicUs += 1000u;
         elapsed.fdUs += 1000u;
-        check_overlap_state(cr, elapsed);
+        check_overlap_state(cr, elapsed, waitCf2);
 
         /* Waiting a tick could mask a change within the last millisecond. */
         if (!classicDone && peer.Rx[0].Indicated) {
-            classic_cf1();
-            check_overlap_state(cr, elapsed);
+            if (waitCf2) {
+                classic_cf2();
+            } else {
+                classic_cf1();
+            }
+            check_overlap_state(cr, elapsed, waitCf2);
         }
         if (!fdDone && peer.Rx[1].Indicated) {
-            overlap_fd(1u);
-            check_overlap_state(cr, elapsed);
+            overlap_fd(waitCf2 ? 2u : 1u);
+            check_overlap_state(cr, elapsed, waitCf2);
         }
-        if (recover && (peer.Indications == 1u)) {
-            const boolean fd = peer.Rx[0].Indicated;
-            copy_overlap_cf1(fd, cr);
-            check_overlap_reports(1u, 3u);
-            finish_overlap(fd);
-            ticks(6u);
-            check_overlap_bytes(FALSE, fd ? 6u : 14u);
-            check_overlap_bytes(TRUE, fd ? 29u : 9u);
-            check_overlap_reports(1u, 4u);
+        if ((end != BOTH_EXPIRE) && (peer.Indications == 1u)) {
+            check_survivor(cr, waitCf2, end);
             break;
         }
     }
     TEST_ASSERT_EQUAL_UINT32(2u, peer.Indications);
-    TEST_ASSERT_EQUAL_UINT32(recover ? 4u : 2u, peer.Writes);
+    tearDown();
 }
 
 /**
- * @brief Repeat a staggered timeout with a successful second result.
+ * @brief A staggered expiry leaves one receiver that can still finish.
  * @param[in] cr Independent N_Cr values, 2001 to 4001 us.
  * @param[in] fdFirst TRUE when FD starts first.
- * @param[in] gapTicks Main cycles between CTS confirmations, 0 to 2.
+ * @param[in] gapTicks Main cycles between N_Cr starts, 0 to 2.
  */
 static void check_deadline_order(TimerPair cr, boolean fdFirst, uint32 gapTicks)
 {
@@ -4664,19 +4835,19 @@ static void check_deadline_order(TimerPair cr, boolean fdFirst, uint32 gapTicks)
         ((cr.classicUs + 999u) / 1000u) + (fdFirst ? gapTicks : 0u);
     const uint32 fdDueTick =
         ((cr.fdUs + 999u) / 1000u) + (fdFirst ? 0u : gapTicks);
-    setUp();
-    check_overlapping_ncr(cr, fdFirst, gapTicks, FALSE);
-    tearDown();
+    check_overlapping_ncr(cr, fdFirst, gapTicks, FALSE, BOTH_EXPIRE);
+    check_overlapping_ncr(cr, fdFirst, gapTicks, TRUE, BOTH_EXPIRE);
     if (classicDueTick != fdDueTick) {
-        setUp();
-        check_overlapping_ncr(cr, fdFirst, gapTicks, TRUE);
-        tearDown();
+        check_overlapping_ncr(cr, fdFirst, gapTicks, FALSE, FINISH_NOW);
+        check_overlapping_ncr(cr, fdFirst, gapTicks, TRUE, FINISH_NOW);
+        check_overlapping_ncr(cr, fdFirst, gapTicks, FALSE, FINISH_LAST);
+        check_overlapping_ncr(cr, fdFirst, gapTicks, FALSE, RELOAD_EXPIRES);
     }
 }
 
 static void test_overlapping_ncr(void)
 {
-    /* ADR-70. Keep the original 42 cases in a small deadline grid.
+    /* ADR-70/71. Reuse the same deadlines before CF1 and CF2.
      * Only distinct expiry ticks leave a receiver that can finish. */
     static const uint32 intervals[] = { 2001u, 2499u, 2500u, 2501u, 2999u,
                                         3000u, 3001u, 3999u, 4000u, 4001u };
@@ -4699,8 +4870,10 @@ static void test_overlapping_ncr(void)
  * @param[in] cr N_Cr budgets, each expiring on the third tick.
  * @param[in] gapTicks Main cycles between CTS confirmations, 0 to 2.
  * @param[in] order Bits 0, 1 and 2 select FD first in the corresponding pair.
+ * @param[in] firstFinalTicks Cycles from CF1 to the earlier CF2, 0 to 2.
  */
-static void check_interleaved(TimerPair cr, uint32 gapTicks, uint32 order)
+static void check_interleaved(TimerPair cr, uint32 gapTicks, uint32 order,
+                              uint32 firstFinalTicks)
 {
     const boolean fdFirst = (order & 1u) != 0u;
     const boolean fdMiddle = (order & 2u) != 0u;
@@ -4722,12 +4895,21 @@ static void check_interleaved(TimerPair cr, uint32 gapTicks, uint32 order)
     check_rx_timer(fdMiddle ? 1u : 0u, CANTP_RX_DATA,
                    fdMiddle ? cr.fdUs : cr.classicUs);
     check_overlap_reports(0u, 4u);
-    ticks(2u);
-    check_rx_timer(0u, CANTP_RX_DATA, cr.classicUs - 2000u);
-    check_rx_timer(1u, CANTP_RX_DATA, cr.fdUs - 2000u);
+    /* Keep the second final CF on tick two. Replay the first one
+     * immediately after completion and on each intervening tick. */
+    ticks(firstFinalTicks);
+    const uint32 ageUs = firstFinalTicks * 1000u;
+    check_rx_timer(0u, CANTP_RX_DATA, cr.classicUs - ageUs);
+    check_rx_timer(1u, CANTP_RX_DATA, cr.fdUs - ageUs);
     finish_overlap(fdLast);
-    check_rx_timer(fdLast ? 0u : 1u, CANTP_RX_DATA,
-                   (fdLast ? cr.classicUs : cr.fdUs) - 2000u);
+    for (uint32 tick = firstFinalTicks; tick <= 2u; ++tick) {
+        if (tick != firstFinalTicks) {
+            ticks(1u);
+        }
+        probe_late_cf2(!fdLast, fdLast ? cr.classicUs : cr.fdUs, tick * 1000u);
+        check_overlap_bytes(fdLast, fdLast ? 29u : 14u);
+        check_overlap_reports(0u, 5u);
+    }
     finish_overlap(!fdLast);
     ticks(6u);
     check_overlap_bytes(FALSE, 14u);
@@ -4742,9 +4924,12 @@ static void test_interleaved_reception(void)
     for (size_t i = 0u; i < (sizeof(ncr_pairs) / sizeof(ncr_pairs[0])); ++i) {
         for (uint32 gapTicks = 0u; gapTicks <= 2u; ++gapTicks) {
             for (uint32 order = 0u; order < 8u; ++order) {
-                setUp();
-                check_interleaved(ncr_pairs[i], gapTicks, order);
-                tearDown();
+                for (uint32 firstTicks = 0u; firstTicks <= 2u; ++firstTicks) {
+                    setUp();
+                    check_interleaved(ncr_pairs[i], gapTicks, order,
+                                      firstTicks);
+                    tearDown();
+                }
             }
         }
     }
@@ -4843,7 +5028,7 @@ static void check_rx_expiry(boolean awaiting_cts)
     TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
     TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxResult);
-    TEST_ASSERT_EQUAL_UINT32(9u, peer.Copied);
+    TEST_ASSERT_EQUAL_UINT32(9u, last_rx()->Copied);
     check_expiry_reports(TRUE, awaiting_cts
                                    ? CANTP_E_CANTPNAR_TIMEOUT_OCCURRED
                                    : CANTP_E_CANTPNCR_TIMEOUT_OCCURRED);
@@ -4857,7 +5042,7 @@ static void check_rx_expiry(boolean awaiting_cts)
     fd_cf(1u);
     TEST_ASSERT_EQUAL_UINT32(2u, peer.Indications);
     TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
-    TEST_ASSERT_EQUAL_UINT32(19u, peer.Copied);
+    TEST_ASSERT_EQUAL_UINT32(19u, last_rx()->Copied);
     TEST_ASSERT_EQUAL_UINT32(4u, host_det_count());
 }
 
@@ -4949,8 +5134,8 @@ static void check_joint_expiry(boolean fd_rx, uint8 rx_error,
     TEST_ASSERT_EQUAL_UINT16(fd_rx ? 3u : 2u, peer.RxId);
     TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxAtOffer);
     TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
-    TEST_ASSERT_EQUAL_UINT32(1u, peer.Copied);
-    TEST_ASSERT_EQUAL_UINT8(42u, peer.Bytes[0]);
+    TEST_ASSERT_EQUAL_UINT32(1u, last_rx()->Copied);
+    TEST_ASSERT_EQUAL_UINT8(42u, last_rx()->Bytes[0]);
     check_expiry_reports(fd_rx, rx_error);
     /* A late CTS confirmation may release its slot only. */
     if (awaiting_cts) {
@@ -5009,7 +5194,7 @@ static void test_restart_at_expiry(void)
     TEST_ASSERT_EQUAL(E_NOT_OK, peer.RxAtOffer);
     TEST_ASSERT_EQUAL_UINT32(2u, peer.Indications);
     TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
-    TEST_ASSERT_EQUAL_UINT8(42u, peer.Bytes[0]);
+    TEST_ASSERT_EQUAL_UINT8(42u, last_rx()->Bytes[0]);
     check_report(0u, 0x06u, CANTP_E_CANTPNAR_TIMEOUT_OCCURRED);
     check_report(1u, 0x06u, CANTP_E_RX_COM);
     check_report(2u, 0x06u, CANTP_E_CANTPNCR_TIMEOUT_OCCURRED);
@@ -5143,8 +5328,8 @@ static void test_classic(void)
     receive(frame.CanId, frame.Data, frame.Length);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Indications);
     TEST_ASSERT_EQUAL_UINT16(2u, peer.RxId);
-    TEST_ASSERT_EQUAL_UINT32(3u, peer.Length);
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(&expected[1], peer.Bytes, 3u);
+    TEST_ASSERT_EQUAL_UINT32(3u, last_rx()->Length);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(&expected[1], last_rx()->Bytes, 3u);
     TEST_ASSERT_EQUAL(E_OK, peer.RxResult);
     TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
 }
@@ -5198,10 +5383,10 @@ static void test_fd(void)
         TEST_ASSERT_EQUAL_UINT16(3u, peer.RxId);
         TEST_ASSERT_EQUAL_UINT16(3u, peer.TxId);
         TEST_ASSERT_EQUAL(E_OK, peer.TxResult);
-        TEST_ASSERT_EQUAL_UINT32(length, peer.Length);
+        TEST_ASSERT_EQUAL_UINT32(length, last_rx()->Length);
         TEST_ASSERT_EQUAL_UINT8_ARRAY(tuple, peer.Address, 5u);
         for (uint32 i = 0u; i < length; ++i) {
-            TEST_ASSERT_EQUAL_UINT8(i + 3u, peer.Bytes[i]);
+            TEST_ASSERT_EQUAL_UINT8(i + 3u, last_rx()->Bytes[i]);
         }
     }
     TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());

@@ -760,6 +760,24 @@ changes the endpoints. This extends the same host evidence. ECUC
 references, automatic ID assignment and conversion from seconds
 still require configuration tool support. Ratings stay unchanged.
 
+[ADR-71](cantp-addressing.md#acceptance-contract) checks
+[late CF1 and CF2](cantp.md) on overlapping Classic and FD routes
+(00057, 00166, 00312, 00313, 00366 and ECUC 00245/00279). It also
+checks FF offers and release before the failure indication on
+physical SF-only routes (00079, 00081, 00084, 00318 and ECUC 00259).
+Without reverse FC, N_Br stays inactive even with nonzero settings
+and the host cannot send OVFLW. Check [IdsM events](cantp-security-events.md)
+at N_Cr expiry (00375) and silence on local FF rejection and SF
+recovery (00377, 00383). Keep 00166 and 00318 partial and retain
+the 00229 deviation.
+
+[Optional permutations](bsw-configuration.md) extend the ADR-70
+binding checks for 00147, ECUC 00301/00268 and 00241/00261, and
+PduR 00673, 00301 and 00828. They reorder Com IDs with the Rx
+metadata flags fixed. The default group flips each flag. Metadata
+type compatibility still needs configuration tooling. The ten
+affected CanTp P ratings stay partial.
+
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation
 types (00285, 00296) and table-driven channel timing (00286). The public

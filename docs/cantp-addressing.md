@@ -718,6 +718,9 @@ at the PduR/Com boundary for ADR-20.
   buffers. Finish both messages or complete one after its peer times
   out. [Rotate all five Com IDs](bsw-configuration.md) independently
   in the Rx and Tx confirmation tables.
+- **ADR-71** Check [late CF2 and the reloaded N_Cr](cantp.md) on
+  both routes and the inactive timer on SF-only routes. Run the
+  [full PduR permutations](bsw-configuration.md) on demand.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77
