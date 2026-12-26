@@ -550,6 +550,10 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   仅在后和前后各一次三种顺序。遍历两路仍有效的零至
   四拍 CF1 间隔，分别检查两种 CF2 顺序。逐拍验证错误预算拒绝。注入
   发送失败前核对 N_As，用独立标记检查[新 SF 载荷](cantp.zh-CN.md)。
+- **ADR-75** 两路 CF1 最多相隔四拍，分别核对 N_Cr 截止时刻。拒绝换表后，
+  原定同拍到期的两路仍须同拍失败，忽略两路迟到的 CF2。交换
+  [两路 N_As 预算](cantp.zh-CN.md)，核对失败帧及新 SF 的计时余量，
+  包括仅剩 1 µs 的情况。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

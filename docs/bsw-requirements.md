@@ -806,6 +806,19 @@ supplied for each segment (00086, 00298), one failure confirmation to
 the upper layer (00205) and a fresh SF with a null CopyTxData retry
 pointer (00272). The 00229 deviation remains in force.
 
+[ADR-75](cantp-addressing.md#acceptance-contract) checks independent
+channels (00122) through CF1 gaps of up to four ticks and joint N_Cr
+expiry (00312, 00313, 00366, 00375). At the Classic block boundary,
+check N_Br inside the copy callback (00166). At [317 live points](cantp.md),
+reject invalid timing without changing either deadline, BS or STmin
+(00323, 00147, ECUC 00245/00252/00277/00279). Late CF2s must
+produce no extra notification or sequence error (00057, 00084,
+00367/00368, 00376). Swapping N_As checks each confirmation handle
+through failure and a fresh SF (00355, 00205, 00090, ECUC 00263/00286).
+The ten affected P ratings remain partial. Host tests cannot establish
+ECUC conversion or target scheduling. The no-FC exception to 00166,
+ambiguous sequence errors and the 00229 deviation remain open.
+
 [Optional permutations](bsw-configuration.md) extend the ADR-70
 binding checks for 00147, ECUC 00301/00268 and 00241/00261, and
 PduR 00673, 00301 and 00828. They reorder Com IDs with the Rx
