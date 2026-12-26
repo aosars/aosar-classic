@@ -224,13 +224,18 @@ static void test_command(void)
     TEST_ASSERT_EQUAL_UINT(2u, trace.sends);
     TEST_ASSERT_EQUAL_UINT(1u, trace.pulls);
     TEST_ASSERT_EQUAL_UINT16(command, trace.id);
+    TEST_ASSERT_EQUAL_HEX8(1u, frame.Data[0]);
+    TEST_ASSERT_EQUAL_HEX8(0u, frame.Data[1]);
     TEST_ASSERT_EQUAL_HEX8(0x33u, frame.Data[2]);
+    TEST_ASSERT_EACH_EQUAL_HEX8(0xA5u, &frame.Data[3], 5u);
     TEST_ASSERT_EQUAL_UINT(1u, trace.successes);
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
     trace.edit = FALSE;
     TEST_ASSERT_EQUAL_UINT8(
         E_OK, CanIf_TriggerTransmit(CanIfConf_CanIfTxPduCfg_Command, &pdu));
+    TEST_ASSERT_EQUAL_UINT32(8u, pdu.SduLength);
     TEST_ASSERT_EQUAL_HEX8(0x11u, bytes[2]);
+    TEST_ASSERT_EACH_EQUAL_HEX8(0xA5u, &bytes[3], 5u);
 #if (COM_META_DATA_SUPPORT) == STD_ON
     /* A pull supplies the payload without replacing the selected CAN ID. */
     const uint8 extended[4] = { 0x12u, 0x34u, 0xDAu, 0x98u };
@@ -284,12 +289,58 @@ static void test_fd_lengths(void)
             expect_frame(AOSAR_CAN_FD_FLAG | 0x423u, wire);
             TEST_ASSERT_EQUAL_UINT32(n + 1u, trace.bytes);
             TEST_ASSERT_EQUAL_UINT16(stream, trace.id);
+            TEST_ASSERT_EQUAL_HEX8(0xDAu, frame.Data[0]);
             TEST_ASSERT_EQUAL_HEX8_ARRAY(bytes, &frame.Data[1], n);
             for (unsigned j = n + 1u; j < wire; ++j) {
                 TEST_ASSERT_EQUAL_HEX8(0u, frame.Data[j]);
             }
         }
     }
+}
+
+/* SWS_Com_00217. The sequence, big-endian code, tag and flags replace
+ * the fill byte. Bit 15 is clear even though the pattern has it set. */
+static void check_initial_page(void)
+{
+    uint8 bytes[64];
+    PduInfoType pdu = { bytes, NULL_PTR, sizeof(bytes) };
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, CanIf_TriggerTransmit(CanIfConf_CanIfTxPduCfg_FdPage, &pdu));
+    TEST_ASSERT_EQUAL_UINT32(sizeof(bytes), pdu.SduLength);
+    TEST_ASSERT_EQUAL_HEX8(0u, bytes[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x7Fu, bytes[1]);
+    TEST_ASSERT_EQUAL_HEX8(0x12u, bytes[2]);
+    TEST_ASSERT_EQUAL_HEX8(0x34u, bytes[3]);
+    TEST_ASSERT_EACH_EQUAL_HEX8(0xFFu, &bytes[4], 36u);
+    TEST_ASSERT_EQUAL_HEX8(0u, bytes[40]);
+    TEST_ASSERT_EACH_EQUAL_HEX8(0xFFu, &bytes[41], 22u);
+    TEST_ASSERT_EQUAL_HEX8(0u, bytes[63]);
+}
+
+/* SWS_Com_00787, SWS_Com_00222. Array writes own the gaps inside
+ * the group. Only an initialized restart restores the fill pattern. */
+static void test_page_restart(void)
+{
+    uint8 input[COM_FD_PAGE_LENGTH];
+    uint8 bytes[64];
+    PduInfoType pdu = { bytes, NULL_PTR, sizeof(bytes) };
+
+    check_initial_page();
+    (void)memset(input, 0x36, sizeof(input));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignalGroupArray(ComConf_ComSignalGroup_FdPageTx, input));
+    Com_IpduGroupStop(vehicle);
+    Com_IpduGroupStart(vehicle, FALSE);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, CanIf_TriggerTransmit(CanIfConf_CanIfTxPduCfg_FdPage, &pdu));
+    TEST_ASSERT_EQUAL_UINT32(sizeof(bytes), pdu.SduLength);
+    TEST_ASSERT_EQUAL_HEX8(0x7Fu, bytes[1]);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(input, &bytes[2], sizeof(input));
+
+    Com_IpduGroupStop(vehicle);
+    Com_IpduGroupStart(vehicle, TRUE);
+    check_initial_page();
+    TEST_ASSERT_EQUAL_UINT(0u, trace.attempts);
 }
 
 /* PULL-11/17/20. A short pull must not consume the group bit. An
@@ -312,13 +363,13 @@ static void test_page(void)
     TEST_ASSERT_EACH_EQUAL_HEX8(0x5Au, bytes, sizeof(bytes));
     trigger(page);
     expect_frame(AOSAR_CAN_FD_FLAG | 0x424u, 64u);
-    TEST_ASSERT_EQUAL_HEX8(0x80u, frame.Data[1]);
+    TEST_ASSERT_EQUAL_HEX8(0xFFu, frame.Data[1]);
     trigger(page);
     ticks(1u);
     pdu.SduLength = sizeof(bytes);
     TEST_ASSERT_EQUAL_UINT8(
         E_OK, CanIf_TriggerTransmit(CanIfConf_CanIfTxPduCfg_FdPage, &pdu));
-    TEST_ASSERT_EQUAL_HEX8(0u, bytes[1]);
+    TEST_ASSERT_EQUAL_HEX8(0x7Fu, bytes[1]);
     TEST_ASSERT_EQUAL_UINT8(1u, item[0]);
     ticks(1u);
     TEST_ASSERT_EQUAL_UINT(1u, trace.attempts);
@@ -344,7 +395,7 @@ static void test_pull_phase(void)
     ticks(1u);
     TEST_ASSERT_EQUAL_UINT8(
         E_OK, CanIf_TriggerTransmit(CanIfConf_CanIfTxPduCfg_FdPage, &pdu));
-    TEST_ASSERT_EQUAL_HEX8(0u, bytes[1]);
+    TEST_ASSERT_EQUAL_HEX8(0x7Fu, bytes[1]);
     ticks(8u);
     TEST_ASSERT_EQUAL_UINT(1u, trace.attempts);
     expect_frame(AOSAR_CAN_FD_FLAG | 0x424u, 64u);
@@ -363,9 +414,9 @@ static void test_transmit_bit(void)
     TEST_ASSERT_EQUAL_UINT8(
         E_OK, CanIf_TriggerTransmit(CanIfConf_CanIfTxPduCfg_FdStream, &pdu));
     TEST_ASSERT_EQUAL_UINT32(2u, pdu.SduLength);
-    TEST_ASSERT_EQUAL_HEX8(0u, out[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x5Au, out[0]);
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
-    TEST_ASSERT_EQUAL_HEX8(0x80u, frame.Data[0]);
+    TEST_ASSERT_EQUAL_HEX8(0xDAu, frame.Data[0]);
 }
 
 /* PULL-13/14. Neither a stopped source nor a dispatch veto leaves
@@ -408,10 +459,10 @@ static void test_override(void)
     expect_frame(AOSAR_CAN_FD_FLAG | 0x452u, 5u);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(item, trace.address, sizeof(item));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(bytes, &frame.Data[1], sizeof(bytes));
-    TEST_ASSERT_EQUAL_HEX8(0x80u, frame.Data[0]);
+    TEST_ASSERT_EQUAL_HEX8(0xDAu, frame.Data[0]);
     trigger(stream);
     expect_frame(AOSAR_CAN_FD_FLAG | 0x431u, 5u);
-    TEST_ASSERT_EQUAL_HEX8(0u, frame.Data[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x5Au, frame.Data[0]);
 }
 
 /* PULL-19. The T17 timeout precedes dispatch of the selected stream. */
@@ -600,6 +651,7 @@ int main(int argc, char **argv)
 #if (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
     RUN_TEST(test_format_limit);
     RUN_TEST(test_fd_lengths);
+    RUN_TEST(test_page_restart);
     RUN_TEST(test_page);
     RUN_TEST(test_transmit_bit);
     RUN_TEST(test_pull_phase);

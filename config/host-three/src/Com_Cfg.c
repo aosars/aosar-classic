@@ -834,6 +834,9 @@ AOSAR_TABLE_CONST Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus,
                     .SignalCount = 3u },
         .TriggerTransmit = HOST_PULL_COMMAND,
         .PduRId = PduRConf_PduRSrcPdu_Command,
+#if (AOSAR_TEST_PULL) == STD_ON
+        .UnusedAreasDefault = 0xA5u,
+#endif /* (AOSAR_TEST_PULL) == STD_ON */
 #if (AOSAR_HOST_TX_RETRY) == STD_ON
         .FirstTimeoutTicks = 12u,
         .TimeoutTicks = 12u,
@@ -874,6 +877,9 @@ AOSAR_TABLE_CONST Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus,
         .Layout = { .Length = 64u, .FirstRef = 19u, .SignalCount = 4u },
         .TriggerTransmit = HOST_PULL_FD,
         .PduRId = PduRConf_PduRSrcPdu_FdPage,
+#if (AOSAR_TEST_PULL) == STD_ON
+        .UnusedAreasDefault = 0xFFu,
+#endif /* (AOSAR_TEST_PULL) == STD_ON */
 #if ((COM_TX_CALLOUT_COUNT) > 1) && ((AOSAR_HOST_TX_TRIGGER) == STD_ON)
         .ClearUpdateBit = COM_CLEAR_ON_TRIGGER_TRANSMIT,
 #elif (AOSAR_HOST_TX_N_TIMES) == STD_OFF
@@ -903,6 +909,9 @@ AOSAR_TABLE_CONST Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus,
         .Layout = { .Length = 64u, .FirstRef = 18u, .SignalCount = 1u },
         .TriggerTransmit = HOST_PULL_FD,
         .PduRId = PduRConf_PduRSrcPdu_FdStream,
+#if (AOSAR_TEST_PULL) == STD_ON
+        .UnusedAreasDefault = 0xDAu,
+#endif /* (AOSAR_TEST_PULL) == STD_ON */
 #if (AOSAR_HOST_TX_N_TIMES) == STD_OFF
         .ClearUpdateBit = COM_CLEAR_ON_TRANSMIT,
 #endif /* (AOSAR_HOST_TX_N_TIMES) == STD_OFF */

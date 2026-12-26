@@ -251,42 +251,52 @@ void Com_WritePackedField(uint8 *data, PduLengthType *length,
 #endif /* ((COM_TX_IPDU_COUNT) > 0u) || ((COM_RX_SIGNAL_GROUP_COUNT) > 0u) */
 
 #if (COM_TX_IPDU_COUNT) > 0u
+static void Com_ClearSignalUpdateBit(uint8 *data,
+                                     const Com_TxSignalConfigType *signal)
+{
+    if (signal->HasUpdateBit) {
+        const uint32 bit = signal->UpdateBitPosition;
+        const uint8 mask = Com_BitMask(bit);
+        data[bit / 8u] &= (uint8)~mask;
+    }
+}
+
 void Com_ClearTxUpdateBits(PduIdType id)
 {
     const Com_IPduConfigType *layout = &Com_TxIPdus[id].Layout;
     for (uint32 i = 0u; i < layout->SignalCount; ++i) {
         const uint32 index =
             Com_TxSignalIndex(Com_TxSignalRefs[layout->FirstRef + i]);
-        const Com_TxSignalConfigType *signal = &Com_TxSignalConfigs[index];
-        if (signal->HasUpdateBit) {
-            const uint32 bit = signal->UpdateBitPosition;
-            const uint8 mask = Com_BitMask(bit);
-            Com_TxBuffers[id].Image.Data[bit / 8u] &= (uint8)~mask;
-        }
+        Com_ClearSignalUpdateBit(Com_TxBuffers[id].Image.Data,
+                                 &Com_TxSignalConfigs[index]);
     }
 }
 
-/* Initial values never request transmission (SWS_Com_00217). */
+/* SWS_Com_00015, SWS_Com_00217, SWS_Com_00117. Fill the validated
+ * image first. Signal fields and update bits occupy disjoint positions. */
 static void Com_LoadTxData(uint32 id)
 {
-    const Com_IPduConfigType *layout = &Com_TxIPdus[id].Layout;
+    const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[id];
+    const Com_IPduConfigType *layout = &ipdu->Layout;
 #if COM_HAS_TX_METADATA
-    const Com_MetaDataConfigType *item = Com_TxIPdus[id].MetaData;
+    const Com_MetaDataConfigType *item = ipdu->MetaData;
     if (item != NULL_PTR) {
         Com_TxIds[item->Slot] = *item->DefaultValue;
     }
 #endif /* COM_HAS_TX_METADATA */
-    Com_TxBuffers[id].Image.Length = layout->Length;
-    (void)memset(Com_TxBuffers[id].Image.Data, 0, layout->Length);
+    Com_ImageType *image = &Com_TxBuffers[id].Image;
+    image->Length = layout->Length;
+    (void)memset(image->Data, (sint16)ipdu->UnusedAreasDefault, layout->Length);
     for (uint32 i = 0u; i < layout->SignalCount; ++i) {
         const uint32 index =
             Com_TxSignalIndex(Com_TxSignalRefs[layout->FirstRef + i]);
-        const Com_SignalConfigType *signal = &Com_TxSignalConfigs[index].Layout;
+        const Com_TxSignalConfigType *tx = &Com_TxSignalConfigs[index];
+        const Com_SignalConfigType *signal = &tx->Layout;
         const Com_ArrayValueType array =
             (signal->Array != NULL_PTR) ? signal->Array->Initial
                                         : (Com_ArrayValueType){ NULL_PTR, 0u };
-        Com_WriteField(&Com_TxBuffers[id].Image, signal, signal->InitialValue,
-                       array);
+        Com_WriteField(image, signal, signal->InitialValue, array);
+        Com_ClearSignalUpdateBit(image->Data, tx);
 #if (COM_TX_SHADOW_COUNT) > 0u
         /* Initialize both images on startup and initialized restart. */
         const uint16 group = Com_TxGroupOf[index];
@@ -502,9 +512,10 @@ static void Com_SetTxGroupMember(PduIdType id, boolean start,
         if (buffer->ActiveGroups == 1u) {
             /* Activation always clears update bits, even when preserving
              * the signal values (SWS_Com_00787). */
-            Com_ClearTxUpdateBits(id);
             if (initialize) {
                 Com_LoadTxData(id);
+            } else {
+                Com_ClearTxUpdateBits(id);
             }
             Com_StartTxMode(id, initialize);
         }

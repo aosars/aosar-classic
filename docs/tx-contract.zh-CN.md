@@ -17,7 +17,14 @@ TX-01 至 TX-10 覆盖当前主机配置。
 
 ## 从信号更新到发送确认
 
+`Com_Init` 先用[配置字节](bsw-configuration.zh-CN.md#com-配置表契约)
+[填充各发送 I-PDU](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=29)，
+再写入信号初值并清除更新位。该值只作用于 I-PDU 内部，不改变动态长度、CAN FD 的 DLC
+补齐字节或 CanTp 的帧填充。
+
 [已分组的 I-PDU](com-groups.zh-CN.md#分组控制) 需要显式启动。
+重新激活时，`Initialize = TRUE` 重做初始化，`FALSE` 保留载荷及信号组数组写入的空隙内容。
+两种方式均清除更新位。
 停止期间，有效写入仅更新缓冲区，返回 `COM_SERVICE_NOT_AVAILABLE`，不触发发送。
 
 使用[影子缓冲区][shadow]时，成员写入和单成员无效化只更新缓冲区。

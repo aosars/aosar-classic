@@ -3,7 +3,7 @@
 
 /**
  * @file com_tx_layout.c
- * @brief Supply valid transmit tables for tests with custom receive layouts.
+ * @brief Supply transmit tables for tests with custom receive layouts.
  */
 
 #include "Com.h"
@@ -26,6 +26,11 @@ const Com_TxIPduConfigType Com_TxIPdus[COM_TX_IPDU_COUNT] = {
     {
         .Layout = { 2u, 2u, 2u, COM_NORMAL },
         .PduRId = 1u,
+#ifdef TEST_INVALID_TX_FILL
+        .UnusedAreasDefault = 256u,
+#else
+        .UnusedAreasDefault = 0xFFu,
+#endif /* defined(TEST_INVALID_TX_FILL) */
         .ModeFalse = &silent,
         .FirstTimeoutTicks = 1u,
         .ClearUpdateBit = COM_CLEAR_ON_TRANSMIT,

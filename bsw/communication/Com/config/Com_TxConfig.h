@@ -151,7 +151,8 @@ typedef struct
 /**
  * @brief Transmit I-PDU with precomputed intervals in scheduler ticks.
  * @note Both slots index Com_TxIpduCallouts independently. Zero skips a hook.
- * @see ECUC_Com_00181, ECUC_Com_00387, ECUC_Com_00765, SWS_Com_00395
+ * @see ECUC_Com_00017, ECUC_Com_00181, ECUC_Com_00387, ECUC_Com_00765
+ * @see SWS_Com_00395
  */
 typedef struct
 {
@@ -174,7 +175,8 @@ typedef struct
     uint32 MinimumDelayTicks; /**< Shared by both modes, zero disables MDT. */
     Com_TxClearUpdateBitType ClearUpdateBit; /**< Bit clearing policy. */
     Com_TxModeConfigType ModeTrue;           /**< Default is DIRECT. */
-    const Com_TxModeConfigType *ModeFalse;   /**< Optional alternate mode. */
+    uint32 UnusedAreasDefault; /**< Initial byte, 0..255, zero if omitted. */
+    const Com_TxModeConfigType *ModeFalse; /**< Optional alternate mode. */
 #if (COM_META_DATA_SUPPORT) == STD_ON
     const Com_MetaDataConfigType *MetaData; /**< NULL_PTR for fixed IDs. */
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
@@ -355,6 +357,11 @@ static inline boolean Com_ValidateTxLayout(const Com_TxIPduConfigType *ipdu,
     }
 #endif /* (COM_TX_CALLOUT_COUNT) > 0 */
 
+    /* Keep the configured value wide until this check. A byte field
+     * could silently turn an out-of-range pattern into valid data. */
+    if (ipdu->UnusedAreasDefault > 255u) {
+        return FALSE;
+    }
     if ((ipdu->ClearUpdateBit != COM_NO_UPDATE_BITS) &&
         (ipdu->ClearUpdateBit != COM_CLEAR_ON_TRANSMIT) &&
         (ipdu->ClearUpdateBit != COM_CLEAR_ON_CONFIRMATION) &&

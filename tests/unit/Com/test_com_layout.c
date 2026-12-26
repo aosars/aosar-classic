@@ -584,6 +584,19 @@ static void test_tp_interface_selection(void)
     TEST_ASSERT_FALSE(valid_tp_tx(&tx));
 }
 
+/* SWS_Com_00117, SWS_Com_00217. No group start can hide a missed
+ * update bit here. Each byte holds a seven-bit field and its update bit. */
+static void test_tx_initial_image(void)
+{
+    uint8 data[2] = { 0xA5u, 0x5Au };
+    PduInfoType pdu = { data, NULL_PTR, sizeof(data) };
+
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerTransmit(1u, &pdu));
+    TEST_ASSERT_EQUAL_UINT32(sizeof(data), pdu.SduLength);
+    TEST_ASSERT_EACH_EQUAL_HEX8(0u, data, sizeof(data));
+    TEST_ASSERT_EQUAL_UINT(0u, attempts);
+}
+
 static void test_tx_mode_configuration(void)
 {
     Com_TxIPduConfigType ipdu = Com_TxIPdus[1];
@@ -804,6 +817,7 @@ int main(void)
     RUN_TEST(test_tp_group_span);
     RUN_TEST(test_tp_wide_positions);
     RUN_TEST(test_tp_interface_selection);
+    RUN_TEST(test_tx_initial_image);
     RUN_TEST(test_tx_mode_configuration);
     RUN_TEST(test_tx_request_sources);
     RUN_TEST(test_none_only_deadline);

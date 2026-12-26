@@ -12,6 +12,8 @@
 #include "Std_Types.h"
 #include "unity.h"
 
+#include <stdint.h>
+
 void setUp(void)
 {
 }
@@ -31,6 +33,23 @@ static boolean valid_layout(const Com_TxIPduConfigType *tx)
     boolean assigned[COM_TX_SIGNAL_COUNT] = { [0] = FALSE };
 
     return Com_ValidateTxLayout(tx, assigned, &check);
+}
+
+/* ECUC_Com_00017. Check the full table value before byte conversion. */
+static void test_unused_areas_default(void)
+{
+    Com_TxIPduConfigType tx = Com_TxIPdus[ComConf_ComIPdu_Limit];
+
+    tx.UnusedAreasDefault = 0u;
+    TEST_ASSERT_TRUE(valid_layout(&tx));
+    tx.UnusedAreasDefault = 256u;
+    TEST_ASSERT_FALSE(valid_layout(&tx));
+    tx.Layout.Type = COM_TP;
+    TEST_ASSERT_FALSE(valid_layout(&tx));
+    tx.UnusedAreasDefault = UINT32_MAX;
+    TEST_ASSERT_FALSE(valid_layout(&tx));
+    tx.UnusedAreasDefault = 255u;
+    TEST_ASSERT_TRUE(valid_layout(&tx));
 }
 
 /* ADR-17. Only Rx uses TP. Equal byte counts do not make an address pair
@@ -65,6 +84,7 @@ static void test_frame_metadata(void)
 int main(void)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_unused_areas_default);
     RUN_TEST(test_frame_metadata);
     return UNITY_END();
 }

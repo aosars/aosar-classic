@@ -21,7 +21,16 @@ TX-01 through TX-10 cover the current host settings.
 
 ## From signal update to confirmation
 
+At `Com_Init`, Com [fills each Tx I-PDU](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=29)
+with its [configured byte](bsw-configuration.md#com-table-contract), writes
+signal initial values and clears update bits. The pattern applies within
+the I-PDU. It does not change the dynamic length, CAN FD padding or CanTp
+frame padding.
+
 [Grouped I-PDUs](com-groups.md#group-control) require an explicit start.
+On reactivation, `Initialize = TRUE` repeats initialization. With `FALSE`,
+Com retains the payload, including gaps written by a signal group array.
+Both paths clear update bits.
 While stopped, a valid write updates the buffer and returns
 `COM_SERVICE_NOT_AVAILABLE` without queuing a request.
 

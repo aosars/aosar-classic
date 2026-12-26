@@ -7,13 +7,14 @@
  */
 
 #include "Com_RxConfig.h"
+#include "Com_TxConfig.h"
 
 #include <stdlib.h>
 
 /**
  * @brief Check the selected ECU independently of its table initializers.
- * @retval EXIT_SUCCESS The last byte matches the selected ECU layout.
- * @retval EXIT_FAILURE A count, reference or signal layout is stale.
+ * @retval EXIT_SUCCESS The selected ECU layout and fill bytes match.
+ * @retval EXIT_FAILURE A count, reference, layout or fill byte is stale.
  */
 int main(void)
 {
@@ -27,5 +28,14 @@ int main(void)
         (Com_RxSignalConfigs[1].BitSize != 8u)) {
         return EXIT_FAILURE;
     }
+#if EXPECTED_LENGTH == 2u
+    _Static_assert(COM_TX_IPDU_COUNT == 2u, "Expected both Tx I-PDUs");
+    if ((Com_TxIPdus[0].UnusedAreasDefault != 0u) ||
+        (Com_TxIPdus[1].UnusedAreasDefault != 255u)) {
+        return EXIT_FAILURE;
+    }
+#else
+    _Static_assert(COM_TX_IPDU_COUNT == 0u, "Expected a receive-only ECU");
+#endif /* EXPECTED_LENGTH == 2u */
     return EXIT_SUCCESS;
 }
