@@ -265,10 +265,14 @@ reuse after an SF timeout and late confirmation.
    retry layouts, and Com table bounds for approved ECUs.
    Compatible receive-only tables run RX-01 through RX-08. After rejection,
    the test verifies recovery with a 64-byte CAN FD frame. The Linux cross
-   check uses the host ABI.
+   check uses the host ABI. The build and `Com_Init` reject Tx fill values
+   above 255. [Classical CAN and FD tests](../tests/acceptance/test_com_pull.c)
+   and [buffered TP tests](../tests/unit/Com/tptx/test_tp_tx.c) verify
+   signal values, unused bits and update bits after initialization.
 2. **Independent configurator.** Select the ECU in R26-11 ARXML. Generate
    `ComStack_Types.h`, `Com_Cfg.h` and `Com_Cfg.c`. Reject IDs outside
-   `uint16` and lengths outside `uint32` before conversion. Integrate with
+   `uint16`, lengths outside `uint32` and `ComTxIPduUnusedAreasDefault`
+   outside 0–255 before conversion. Integrate with
    matching handwritten CanIf, LSduR, PduR and CanSM files.
 3. **Joint acceptance, pending.** Pass CFG-01 through CFG-04 and RX-01
    through RX-09, including deterministic output for unordered inputs

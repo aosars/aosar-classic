@@ -71,6 +71,14 @@ LSduR 和 PduR 手写路由表在编译时检查条目数和源句柄位图，�
 发送计数为零时省略发送数组。[接口检查](../tests/communication_interfaces.c)
 核对数组边界、元素类型和 32 位布局下标。
 
+每个 NORMAL 或 TP 发送 I-PDU 通过 `Com_TxIPdus[id].UnusedAreasDefault`
+配置填充字节。[ECUC_Com_00017](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=166)
+规定预编译取值范围为 0～255，未指定默认值。原有指定初始化器省略此字段时，C 将其初始化为零。
+私有表用 `uint32` 保存配置值，构建和 `Com_Init` 都能在转成字节前拒绝 256。
+源值应在转换成 C 类型前完成校验。按位置初始化时，在 `ModeFalse` 前补上新成员。
+需一起重新编译 Com 和 ECU 配置表。
+初始化与分组重启行为见[发送契约](tx-contract.zh-CN.md)。
+
 ## 构建阶段的 ECU 校验
 
 原生和交叉构建都会在主机运行链接 ECU 目标文件的检查器。除两套内置配置外，

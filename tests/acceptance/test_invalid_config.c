@@ -33,8 +33,8 @@
 #include <stdio.h>
 #include <string.h>
 
-/* Counts and individual entries are valid. Each second entry duplicates
- * the first filter key, routing destination or signal handle. */
+/* Duplicate the first filter key, routing destination or signal handle.
+ * The Tx fill case needs valid Com Rx tables to reach Tx initialization. */
 const CanIf_RxPduConfigType CanIf_RxPdus[] = {
     { .CanId = 0x123u, .MinLength = 4u, .LSduRId = 0u },
     { .CanId = 0x123u, .MinLength = 4u, .LSduRId = 1u },
@@ -56,7 +56,11 @@ const Com_RxIPduConfigType Com_RxIPdus[] = {
     { .Layout = { 2u, 1u, 1u, COM_NORMAL }, .SignalProcessing = COM_IMMEDIATE }
 };
 const uint32 Com_RxIPduCount = 2u;
+#ifdef TEST_INVALID_TX_FILL
+const Com_SignalIdType Com_RxSignalRefs[] = { 0u, 1u };
+#else
 const Com_SignalIdType Com_RxSignalRefs[] = { 0u, 0u };
+#endif /* defined(TEST_INVALID_TX_FILL) */
 const Com_SignalConfigType Com_RxSignalConfigs[] = {
     { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 0u, NULL_PTR },
     { 8u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 0u, NULL_PTR }

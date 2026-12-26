@@ -86,6 +86,16 @@ Omit Tx arrays when the Tx counts are zero. The
 [interface checks](../tests/communication_interfaces.c) cover array bounds,
 element types and the 32-bit layout indices.
 
+Set `Com_TxIPdus[id].UnusedAreasDefault` to the byte pattern for each
+NORMAL or TP Tx I-PDU. [ECUC_Com_00017](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=166)
+specifies 0–255 at pre-compile time, with no AUTOSAR default. Existing
+designated initializers that omit the field get zero from C initialization.
+The private table stores a `uint32` so the build and `Com_Init` can reject
+256 before it becomes a byte. Validate source values before converting
+them to C types. Update positional initializers for the new member before
+`ModeFalse` and rebuild Com and the ECU tables together. The
+[transmit contract](tx-contract.md) covers initialization and group restart.
+
 ## ECU validation in the build
 
 Native and cross builds run a host checker linked with the ECU objects.

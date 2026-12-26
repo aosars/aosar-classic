@@ -136,6 +136,7 @@ const Com_TxIPduConfigType Com_TxIPdus[COM_TX_IPDU_COUNT] = {
     { .Layout = { 72u, 4u, 1u, COM_TP },
       .PduRId = 0u,
       .TpSlot = 4u,
+      .UnusedAreasDefault = 0xB5u,
       .ClearUpdateBit = COM_CLEAR_ON_CONFIRMATION },
     { .Layout = { 8u, 5u, 1u, COM_TP }, .PduRId = 4u, .TpSlot = 5u }
 };
@@ -159,7 +160,7 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[COM_TX_SIGNAL_COUNT] = {
       .TransferProperty = COM_TRIGGERED,
       .ErrorCallback = &stopped,
       .ErrorHandle = 12u },
-    { .Layout = { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 5u, NULL_PTR },
+    { .Layout = { 0u, 4u, COM_LITTLE_ENDIAN, COM_UINT8, 6u, NULL_PTR },
       .TransferProperty = COM_TRIGGERED,
       .HasUpdateBit = TRUE,
       .UpdateBitPosition = 568u,
@@ -814,6 +815,24 @@ static void test_retry_address(void)
 
 #endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
 
+/* The initial byte repeats through the second TP chunk. Signal data
+ * and the cleared update bit at position 568 take precedence. */
+static void test_tp_initial_image(void)
+{
+    uint8 bytes[64];
+    Com_IpduGroupStop(0u);
+    Com_IpduGroupStart(0u, TRUE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(MARKED));
+    tick(1u);
+    copy(RETURN_MARKED, bytes, sizeof(bytes), NULL_PTR, BUFREQ_OK, 8u);
+    TEST_ASSERT_EQUAL_HEX8(0xB6u, bytes[0]);
+    TEST_ASSERT_EACH_EQUAL_HEX8(0xB5u, &bytes[1], 63u);
+    copy(RETURN_MARKED, bytes, 8u, NULL_PTR, BUFREQ_OK, 0u);
+    TEST_ASSERT_EACH_EQUAL_HEX8(0xB5u, bytes, 7u);
+    TEST_ASSERT_EQUAL_HEX8(0xB4u, bytes[7]);
+    PduR_CanTpTxConfirmation(RETURN_MARKED, E_OK);
+}
+
 /* TP-28/29. A negative result keeps the bit without retrying the transfer. */
 static void test_confirmation_bit(void)
 {
@@ -825,8 +844,9 @@ static void test_confirmation_bit(void)
         tick(1u);
         uint8 data[64];
         copy(RETURN_MARKED, data, 64u, NULL_PTR, BUFREQ_OK, 8u);
+        TEST_ASSERT_EQUAL_HEX8(0xB9u, data[0]);
         copy(RETURN_MARKED, data, 8u, NULL_PTR, BUFREQ_OK, 0u);
-        TEST_ASSERT_EQUAL_UINT8((i == 2u) ? 0u : 1u, data[7] & 1u);
+        TEST_ASSERT_EQUAL_HEX8((i == 2u) ? 0xB4u : 0xB5u, data[7]);
         PduR_CanTpTxConfirmation(RETURN_MARKED, (i == 0u) ? E_NOT_OK : E_OK);
         tick(1u);
         TEST_ASSERT_EQUAL_UINT(i + 1u, peer.sends[LOWER_MARKED]);
@@ -874,6 +894,7 @@ static void test_stop(void)
     TEST_ASSERT_EQUAL_UINT(0u, peer.errors[1]);
     copy(RETURN_STREAM, bytes, 1u, NULL_PTR, BUFREQ_E_NOT_OK, 0u);
     copy(RETURN_MARKED, bytes, 1u, NULL_PTR, BUFREQ_OK, 71u);
+    TEST_ASSERT_EQUAL_HEX8(0xB7u, bytes[0]);
     Com_IpduGroupStop(1u);
     TEST_ASSERT_EQUAL_UINT(1u, peer.errors[1]);
     Com_IpduGroupStart(0u, TRUE);
@@ -887,7 +908,7 @@ static void test_stop(void)
     tick(1u);
     TEST_ASSERT_EQUAL_UINT(2u, peer.sends[LOWER_MARKED]);
     copy(RETURN_MARKED, bytes, sizeof(bytes), NULL_PTR, BUFREQ_OK, 0u);
-    TEST_ASSERT_EQUAL_UINT8(8u, bytes[0]);
+    TEST_ASSERT_EQUAL_HEX8(0xB8u, bytes[0]);
     TEST_ASSERT_BITS_HIGH(1u, bytes[71]);
     PduR_CanTpTxConfirmation(RETURN_MARKED, E_OK);
     tick(7u);
@@ -1014,6 +1035,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_retry_deadline);
     RUN_TEST(test_retry_address);
 #endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
+    RUN_TEST(test_tp_initial_image);
     RUN_TEST(test_confirmation_bit);
     RUN_TEST(test_cancel);
     RUN_TEST(test_stop);

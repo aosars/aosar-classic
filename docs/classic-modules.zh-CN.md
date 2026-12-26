@@ -78,6 +78,7 @@ FrTp 仍为 ISO 传输协议。CAN XL 与经典 CAN、CAN FD 分开规划。
   见 `SWS_COMTYPE_00005`、`SWS_COMTYPE_00008`。
   ComXf 配置时需要 Com 布局，运行时需要 Rte（ComXf 第 5 章）。
   [外部 ECU 回归](../tests/integration/ecu.cmake)核对目录信任声明，通过 Classic 构建验证手写 Com 表。
+  Com 还校验每个发送 I-PDU 的填充字节，验证启动和带初始化重启时的[载荷初值](tx-contract.zh-CN.md)。
   Comtype 和 Com 均保持部分实现，ARXML 生成和 MCU ABI 仍需独立证据。
 - **运行时上报**　LSduR、PduR 和 Spi 需要 `Det_ReportRuntimeError`
   （`CP_SWS_LSduR_91015`、`SWS_PduR_91001`、`SWS_Spi_00389`）。
@@ -98,7 +99,7 @@ P0 建立清单，P1～P9 安排项目开发先后。依赖可提前启动，板
 
 | 优先级 | 模块数 | 首个集成结果 |
 | --- | ---: | --- |
-| P1 | 2 | 核对四类文件和外部 Com 表，再联调 ARXML 生成物与 CanTp 引用 |
+| P1 | 2 | 核对类型、外部 Com 表与发送初始化，再联调 ARXML 生成物与 CanTp 引用 |
 | P2 | 2 | 通过 PduR 和 LSduR 路由、取消 IF 和 TP 传输 |
 | P3 | 3 | 验证 CanIf、Det 和 SchM 失败路径 |
 | P4 | 5 | 贯通 UDS、事件存储、功能抑制与上报 |

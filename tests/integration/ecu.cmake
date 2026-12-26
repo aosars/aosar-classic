@@ -117,6 +117,11 @@ if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
     execute_process(COMMAND ${cross} COMMAND_ERROR_IS_FATAL ANY)
 endif()
 
+# Reject a value that would otherwise truncate to the legacy zero fill.
+set(limit ".PduRId = PduRConf_PduRSrcPdu_Limit,")
+reject_input(src/Com_Cfg.c "${limit}"
+    "${limit} .UnusedAreasDefault = 256u," "route for I-PDU 1")
+
 # Both I-PDUs still fit the table, and all four signals are assigned once.
 # Command now owns every signal. Limit has a valid index but no references.
 change("${table}" "3u, .FirstRef = 0u, .SignalCount = 3u"
@@ -306,6 +311,8 @@ endfunction()
 # The original two-byte Classical CAN layout now filters the wheel byte.
 # The all-ones route test must still see the updated status byte.
 set(other "${ecu}-copy")
+change("${other}/src/Com_Cfg.c" "${limit}"
+    "${limit} .UnusedAreasDefault = 255u,")
 change("${other}/include/Com_Cfg.h" "COM_RX_FILTER                 STD_OFF"
     "COM_RX_FILTER STD_ON")
 file(APPEND "${other}/src/Com_Cfg.c" [=[

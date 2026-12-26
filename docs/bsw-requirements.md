@@ -24,7 +24,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Com | 360 | 58 | 45 | 310 | 24 | 0 | 23 | 0 | 3 |
+| Com | 360 | 58 | 45 | 313 | 21 | 0 | 23 | 0 | 3 |
 | PduR | 85 | 16 | 11 | 50 | 2 | 0 | 30 | 0 | 3 |
 | CanTp | 257 | 10 | 10 | 212 | 39 | 1 | 3 | 0 | 2 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
@@ -36,7 +36,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1241 | 232 | 138 | 859 | 168 | 1 | 184 | 11 | 18 |
+| Total | 1241 | 232 | 138 | 862 | 165 | 1 | 184 | 11 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -94,8 +94,21 @@ the ECU tables represent all standard variants.
 DM-01 connects C10 (`SWS_Com_00333`) to the Rx timer in C06. GRP-06
 checks buffered writes to stopped I-PDUs in C20 (`SWS_Com_00334`).
 
-[Com][com] starts ungrouped I-PDUs, initializes fields and fixes unused bits
-to zero. C02 exposes the lifecycle through `Com_GetStatus` and
+C01 starts ungrouped I-PDUs. [Com][com] fills each Tx I-PDU with its
+configured byte before applying signal initial values and clearing update
+bits (`SWS_Com_00015`, `SWS_Com_00217`, `SWS_Com_00117`).
+[Ungrouped signals](../tests/unit/Com/test_com_layout.c),
+[Classical CAN and FD pulls](../tests/acceptance/test_com_pull.c) and
+[a 72-byte TP transfer](../tests/unit/Com/tptx/test_tp_tx.c) check the
+result, including retained and initialized group restarts. For
+`ECUC_Com_00017`, the [table checks](../tests/unit/Com/test_frame_tx.c)
+cover 0, 255, 256 and `UINT32_MAX`. The build and
+[initialization tests](../tests/acceptance/test_invalid_config.c) reject
+256, including initialization with development detection off.
+`SWS_Com_00432` remains partial. Only pre-compile configuration via
+`Com_Init(NULL_PTR)` is supported.
+
+C02 exposes the lifecycle through `Com_GetStatus` and
 `Com_StatusType`. Tests check the state before initialization, after
 failure, after success and after deinitialization.
 
