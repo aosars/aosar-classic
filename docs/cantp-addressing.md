@@ -707,6 +707,9 @@ at the PduR/Com boundary for ADR-20.
 - **ADR-67** Vary [Classical CAN and FD gaps independently](cantp.md),
   pair equal timer offsets and verify [sparse IDs and PduR Rx
   destinations](bsw-configuration.md) in both builds.
+- **ADR-68** Swap [independent N_Cr intervals](cantp.md), cross two
+  more bitmap boundaries and [verify PduR destinations, confirmations
+  and Rx metadata flags](bsw-configuration.md) in both objects.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

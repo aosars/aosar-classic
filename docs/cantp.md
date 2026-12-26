@@ -425,6 +425,23 @@ the sweep executable.
 .build/Linux/host-release/tests/test_cantp_stack sweep-midpoint-same
 ```
 
+ADR-68 repeats the 93,528 cases with three N_Cr pairs in µs
+(Classical CAN / FD). Keep 3000/3000 and add 2001/2999 and 2999/2001.
+All three expire on the third 1 ms tick. After two ticks the receiver
+must still have 1000, 1 or 999 µs, according to its own route.
+Check the idle channel, all 14 Classical CAN bytes and the full FD
+payload. Each frame profile covers 280,584 paired traces. The
+two receptions run in sequence, with one active channel at a time.
+
+Separate tests use the same budgets and withhold the next CF after
+CTS or a mid-block FD CF. Expect no early failure or diagnostic.
+On tick three, notify PduR of the failure once, then report the N_Cr
+timeout and `CANTP_E_RX_COM` to Det before any bound IdsM event.
+Check the same 6, 9 or 19 payload bytes before the wait and after the
+late CF. Neither expiry nor the late CF may cause another buffer offer,
+write or zero-length poll. Late data must not trigger a second result.
+These checks leave the OVFLW grids unchanged.
+
 CI and coverage default to four parallel CTest processes. On Linux
 CTest gives the cross build first priority. The four largest sweeps
 have the next priority. In a fresh
