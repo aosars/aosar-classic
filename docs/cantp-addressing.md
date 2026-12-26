@@ -736,6 +736,11 @@ at the PduR/Com boundary for ADR-20.
   either CF2 order for every live CF1 gap up to four ticks. Reject new
   budgets on each live tick. Verify N_As before failure and check the
   [new SF payload](cantp.md) independently of the failed frame.
+- **ADR-75** Stagger CF1s by up to four ticks and check both N_Cr
+  deadlines. After a rejected configuration, two waits due on the same
+  tick must still fail together. Ignore both late CF2s. Swap the
+  [per-route N_As budgets](cantp.md) and check the failed frame and
+  the next SF down to the last microsecond.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

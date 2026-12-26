@@ -228,6 +228,9 @@ and segmented confirmation failures. Reuse the original readback
 checker after restoring each ID range. Keep both ECU object checks.
 ADR-74 covers both CF2 orders at every live CF1 gap, rejection during
 each joint wait tick and fresh SF data after a failed confirmation.
+ADR-75 extends the deadline checks to CF1 gaps of three and four ticks,
+joint N_Cr expiry after configuration rejection and independent N_As
+budgets on the failed frame and the next SF.
 
 ## Configuration automation
 
