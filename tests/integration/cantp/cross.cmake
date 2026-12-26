@@ -438,23 +438,40 @@ function(check_route_map changed expected_status label)
     check_linked_ids("${target_config}" ${expected_status} 65535 65535)
 endfunction()
 
-# ADR-69. Swap each pair once in each table. Match whole tokens so
-# FIXED cannot replace part of NORMAL_FIXED. Flip each Rx flag alone.
+# ADR-69/70. Move only Com IDs in one table at a time. Match full
+# tokens (FIXED and NORMAL_FIXED are different) and mark replacements
+# until the last move so later substitutions cannot move them again.
 string(REGEX MATCH "PduR_TpRxRoutes[^;]+" routes "${valid}")
 string(REGEX MATCH "PduR_TpTxConfirmations[^;]+" confirmations "${valid}")
+function(check_com_order original reordered label)
+    set(rx "${routes}")
+    set(tx "${confirmations}")
+    foreach(old new IN ZIP_LISTS original reordered)
+        string(REPLACE "{ ${old}," "{ @${new}," rx "${rx}")
+        string(REGEX REPLACE " ${old}([, ])" " @${new}\\1" tx "${tx}")
+    endforeach()
+    string(REPLACE " @" " " rx "${rx}")
+    string(REPLACE " @" " " tx "${tx}")
+    string(REPLACE "${routes}" "${rx}" changed "${valid}")
+    check_route_map("${changed}" 2 "Rx ${label}")
+    string(REPLACE "${confirmations}" "${tx}" changed "${valid}")
+    check_route_map("${changed}" 3 "Tx ${label}")
+    set(route_digests "${route_digests}" PARENT_SCOPE)
+endfunction()
+
 set(destinations CLASSIC FD FIXED NORMAL_FIXED MIXED)
+set(rotated ${destinations})
+foreach(offset RANGE 1 4)
+    list(POP_FRONT rotated front)
+    list(APPEND rotated "${front}")
+    check_com_order("${destinations}" "${rotated}" "rotation ${offset}")
+endforeach()
+
 while(destinations)
     list(POP_FRONT destinations left)
     foreach(right IN LISTS destinations)
-        string(REGEX REPLACE "[{] ${left}(,[^;]*[{] )${right},"
-            "{ ${right}\\1${left}," swap "${routes}")
-        string(REPLACE "${routes}" "${swap}" changed "${valid}")
-        check_route_map("${changed}" 2 "Rx swap ${left}/${right}")
-
-        string(REGEX REPLACE " ${left}(,[^;]* )${right}([, ])"
-            " ${right}\\1${left}\\2" swap "${confirmations}")
-        string(REPLACE "${confirmations}" "${swap}" changed "${valid}")
-        check_route_map("${changed}" 3 "Tx swap ${left}/${right}")
+        check_com_order("${left};${right}" "${right};${left}"
+            "swap ${left}/${right}")
     endforeach()
     if(left STREQUAL "NORMAL_FIXED" OR left STREQUAL "MIXED")
         string(REPLACE "{ ${left}, TRUE }" "{ ${left}, FALSE }"
@@ -465,6 +482,11 @@ while(destinations)
     endif()
     check_route_map("${changed}" 4 "Rx metadata ${left}")
 endwhile()
+# Two tables, each with ten swaps and four rotations, plus five Rx flags.
+list(LENGTH route_digests checked_maps)
+if(NOT checked_maps EQUAL 33)
+    message(FATAL_ERROR "Expected 33 PduR objects, got ${checked_maps}")
+endif()
 file(WRITE "${table}" "${valid}")
 backdate("${table}")
 execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)

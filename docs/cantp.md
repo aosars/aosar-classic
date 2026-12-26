@@ -446,9 +446,11 @@ ADR-69 adds 2500/2501 and 2501/2500 µs in `cantp_frames`. With 500
 or 501 µs left after two ticks, a one-microsecond error is visible
 even when both deadlines expire on tick three. Run 467,640 paired
 traces there and retain 280,584 in each of the five event variants.
-This adds 187,056 traces per preset without enlarging the OVFLW grids.
+The extra 187,056 traces run once per invocation of the `cantp_frames`
+CTest case. Coverage runs it in both `host-debug` and `host-debug-det`
+(374,112 extra traces in total). The `host-three` preset omits it.
 
-All six variants also overlap two receptions in 42 cases each.
+ADR-69 also introduced 42 overlap cases in each of the six variants.
 Use the three ADR-68 pairs plus 2001/3001, 3001/2001, 3000/4001
 and 4001/3000 µs. Confirm either CTS first and the other zero, one
 or two ticks later. Check each FF prefix and N_Br at callback entry.
@@ -459,6 +461,30 @@ a late CF1 on that tick. Compare both timers immediately before
 and after delivery. A changed remainder can still expire on the
 same tick. Expect no extra copy, poll, result or FC. These are
 serial callbacks.
+
+ADR-70 gives Classic and Mixed 29 FD separate Com buffers. Check
+the Classic payload (1–14) and FD payload (0x81–0x9D) byte by byte.
+Run three sets in each variant, outside the large timing and OVFLW
+sweeps. The existing 42 cases count towards the first set.
+
+- Let both routes time out. Cross ten N_Cr values per route (2001,
+  2499, 2500, 2501, 2999, 3000, 3001, 3999, 4000 and 4001 µs) with
+  both CTS orders and gaps of zero to two ticks. Of 600 cases, 146
+  expire together and 454 expire on different ticks.
+- Repeat the 454 staggered cases. After the late CF1 on the expired
+  route, complete the other message on the same tick. The first
+  grant has the earlier deadline in 388 cases and the later deadline
+  in 66. Verify that the failed route keeps its FF prefix and reports
+  no further errors.
+- Complete both messages in 120 cases. Use all five ADR-69 budget
+  pairs and three gaps. Choose the lead bus independently for FF,
+  CF1 and CF2. Deliver both CF1s two ticks after the first grant and
+  both CF2s two ticks later. Classic CF1 ends a block and needs a new
+  CTS. FD CF1 reloads N_Cr within the block. Check the other timer
+  after each reload and after the first completion.
+
+In both sets with a successful reception, allow six idle ticks after
+completion to catch extra callbacks.
 
 CI and coverage default to four CTest workers. On Linux, CTest starts
 two [independent cross builds](bsw-configuration.md) first, each

@@ -98,7 +98,7 @@ function(add_frame_test profile)
 endfunction()
 
 add_frame_test(frames)
-# Run the extra full gap sweeps once per preset across the six variants.
+# Only cantp_frames runs the full gap grid for both midpoint pairs.
 target_compile_definitions(test_cantp_frames PRIVATE TEST_NCR_MIDPOINT)
 # Observe both metadata boundaries with the standard two-frame transport.
 add_host_test(test_cantp_generic cantp_generic test_generic.c

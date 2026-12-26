@@ -532,6 +532,9 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
 - **ADR-69** 让[经典 CAN 和 FD 的接收计时](cantp.zh-CN.md)按两种顺序
   启动并重叠。逐对交换 [PduR 接收目标及发送确认](bsw-configuration.zh-CN.md)，
   逐项翻转接收元数据标志。在独立的增量构建中倒序复测 ADR-68 的两对 ID。
+- **ADR-70** 使用独立缓冲区[交错接收经典 CAN 和 FD 数据](cantp.zh-CN.md)，
+  验证两路均成功和一路超时后另一路成功。分别在接收表和发送确认表中
+  [循环移动五个 Com ID](bsw-configuration.zh-CN.md)。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77
