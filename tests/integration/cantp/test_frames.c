@@ -3579,6 +3579,13 @@ typedef struct
     uint32 fdUs;      /**< Local CAN FD N_Br in microseconds. */
 } TimerCase;
 
+/* Independent CF gaps on each bus. Zero means no main function call. */
+typedef struct
+{
+    uint32 oddTicks;  /**< Main cycles before each odd CF, 0 to 2. */
+    uint32 evenTicks; /**< Main cycles before each even CF, 0 to 2. */
+} CfWaits;
+
 /**
  * @brief Check the remaining N_Cr before a CF can reload or clear it.
  * @param[in] channelIndex Receive channel, 0 for Classic or 1 for FD.
@@ -3597,13 +3604,13 @@ static void check_cf_wait(uint32 channelIndex, uint32 gapTicks)
  *        copy on both buses. No poll is needed with room for all blocks.
  * @param[in] test Non-null row borrowed for this call.
  * @param[in] length Mixed 29 payload size in bytes, 10 to 160.
- * @param[in] oddTicks Wait 0 to 2 main cycles before each odd FD CF.
- * @param[in] evenTicks Wait 0 to 2 main cycles before each even FD CF.
- * @note ADR-59 to ADR-66. Both rows add 2000 microseconds for N_Ar.
+ * @param[in] classicWaits Cycles after the first and second Classic CTS.
+ * @param[in] fdWaits Cycles after each FD CTS and each in-block CF.
+ * @note ADR-59 to ADR-67. Both rows add 2000 microseconds for N_Ar.
  * @see SWS_CanTp_00166, SWS_CanTp_00312, ECUC_CanTp_00245
  */
 static void check_timer_pair(const TimerCase *test, uint8 length,
-                             uint32 oddTicks, uint32 evenTicks)
+                             CfWaits classicWaits, CfWaits fdWaits)
 {
     static CanTp_ConfigType cfg;
     static CanTp_RxNSduType inputs[2];
@@ -3629,11 +3636,11 @@ static void check_timer_pair(const TimerCase *test, uint8 length,
     peer.Offer = BUFREQ_OK;
     first(14u);
     complete_fc(0x30u);
-    check_cf_wait(0u, 1u);
+    check_cf_wait(0u, classicWaits.oddTicks);
     uint8 cf[8] = { 0x21u, 7u, 8u, 9u, 10u, 11u, 12u, 13u };
     receive(0x321u, cf, sizeof(cf));
     complete_fc(0x30u);
-    check_cf_wait(0u, 1u);
+    check_cf_wait(0u, classicWaits.evenTicks);
     peer.ExpectedUs = 0u;
     uint8 tail[8] = { 0x22u, 14u, 0xA5u, 0xA5u, 0xA5u, 0xA5u, 0xA5u, 0xA5u };
     receive(0x321u, tail, sizeof(tail));
@@ -3663,7 +3670,7 @@ static void check_timer_pair(const TimerCase *test, uint8 length,
         } else {
             check_fd_grant(0x30u);
         }
-        check_cf_wait(1u, blockEnd ? evenTicks : oddTicks);
+        check_cf_wait(1u, blockEnd ? fdWaits.evenTicks : fdWaits.oddTicks);
         peer.ExpectedUs = blockEnd ? test->fdUs : 3000u;
         if (sn == cfCount) {
             peer.ExpectedUs = 0u;
@@ -3694,26 +3701,31 @@ static void check_timer_pair(const TimerCase *test, uint8 length,
 
 static void test_timer_at_upper_entry(void)
 {
-    /* ADR-63 to ADR-66. Exchange the two local N_Br budgets. */
+    /* ADR-63 to ADR-67. Exchange the two local N_Br budgets. */
     static const TimerCase cases[] = { { 1700u, 2250u }, { 2250u, 1700u },
                                        { 1001u, 1999u }, { 1999u, 1001u },
                                        { 999u, 2001u },  { 2001u, 999u },
                                        { 1000u, 2000u }, { 2000u, 1000u } };
-    /* Odd/even CF waits in main cycles. With only CF1 the alternating
+    /* Classic always has two CFs. With only FD CF1 the alternating
      * rows would repeat a fixed wait. CF2 first occurs at 20 bytes. */
-    static const uint32 waits[][2] = { { 0u, 0u }, { 0u, 1u }, { 0u, 2u },
-                                       { 1u, 0u }, { 1u, 1u }, { 1u, 2u },
-                                       { 2u, 0u }, { 2u, 1u }, { 2u, 2u } };
+    static const CfWaits waits[] = { { 0u, 0u }, { 0u, 1u }, { 0u, 2u },
+                                     { 1u, 0u }, { 1u, 1u }, { 1u, 2u },
+                                     { 2u, 0u }, { 2u, 1u }, { 2u, 2u } };
+    const size_t count = sizeof(waits) / sizeof(waits[0]);
+    boolean started = FALSE;
     for (size_t i = 0u; i < (sizeof(cases) / sizeof(cases[0])); ++i) {
-        for (size_t j = 0u; j < (sizeof(waits) / sizeof(waits[0])); ++j) {
-            const uint32 firstPayloadBytes =
-                (waits[j][0] == waits[j][1]) ? 10u : 20u;
-            for (uint32 n = firstPayloadBytes; n <= 160u; ++n) {
-                if ((i != 0u) || (j != 0u) || (n != firstPayloadBytes)) {
-                    tearDown();
-                    setUp();
+        for (size_t j = 0u; j < count; ++j) {
+            const CfWaits fd = waits[j];
+            const uint32 minBytes = (fd.oddTicks == fd.evenTicks) ? 10u : 20u;
+            for (uint32 n = minBytes; n <= 160u; ++n) {
+                for (size_t k = 0u; k < count; ++k) {
+                    if (started) {
+                        tearDown();
+                        setUp();
+                    }
+                    started = TRUE;
+                    check_timer_pair(&cases[i], (uint8)n, waits[k], fd);
                 }
-                check_timer_pair(&cases[i], (uint8)n, waits[j][0], waits[j][1]);
             }
         }
     }

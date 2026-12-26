@@ -563,7 +563,7 @@ static void check_polls(uint32 count, PduIdType id)
     }
 }
 
-/* TP-43/ADR-57 to ADR-66. The old OVFLW still owns the mailbox when
+/* TP-43/ADR-57 to ADR-67. The old OVFLW still owns the mailbox when
  * another FF claims the Com buffer.
  * @see SWS_CanTp_00318, SWS_CanTp_00311, SWS_CanTp_00370, SWS_CanTp_00362,
  * SWS_CanTp_00166, SWS_CanTp_00364, ECUC_CanTp_00245 */
@@ -754,14 +754,15 @@ static void print_overflow_case(void)
     }
 }
 
-/* ADR-59 to ADR-66. Run each ordered pair of byte-sized offsets once per bus,
- * budget and result. Wider loop counters include tick 255 without wrap.
+/* ADR-59 to ADR-67. Use wide counters to include tick 255 without wrap.
+ * For the extra midpoint pairs, sample FF arrival and still exercise
+ * every later confirmation. All earlier grids keep every FF tick.
  * Pass a non-null static budget so it survives a failed assertion.
  * Validate the candidate while Unity still owns a live default stack.
  * Only install it after shutdown. Restore the fixture after the sweep.
  * @see SWS_CanTp_00166, SWS_CanTp_00222, ECUC_CanTp_00245, ECUC_CanTp_00277 */
 static void sweep_overflow(boolean fd, Std_ReturnType result,
-                           const OverflowBudget *budget)
+                           const OverflowBudget *budget, boolean allFirstTicks)
 {
     static CanTp_ConfigType cfg;
     static CanTp_RxNSduType inputs[5];
@@ -783,6 +784,11 @@ static void sweep_overflow(boolean fd, Std_ReturnType result,
     tearDown();
     overflow_case.checking = FALSE;
     for (uint32 first = 0u; first < 256u; ++first) {
+        /* N_Ar expires by tick four. Keep one tick beyond it and both
+         * ends of the last possible one-tick interval. */
+        if (!allFirstTicks && (first > 5u) && (first < 254u)) {
+            continue;
+        }
         for (uint32 done = first; done < 256u; ++done) {
             const OverflowTiming timing = { (uint8)first, (uint8)done };
             overflow_case.timing = timing;
@@ -796,12 +802,12 @@ static void sweep_overflow(boolean fd, Std_ReturnType result,
 }
 
 /* Pass a non-null static row for failure reporting in tearDown. */
-static void sweep_budget(const OverflowBudget *budget)
+static void sweep_budget(const OverflowBudget *budget, boolean allFirstTicks)
 {
-    sweep_overflow(FALSE, E_OK, budget);
-    sweep_overflow(TRUE, E_OK, budget);
-    sweep_overflow(FALSE, E_NOT_OK, budget);
-    sweep_overflow(TRUE, E_NOT_OK, budget);
+    sweep_overflow(FALSE, E_OK, budget, allFirstTicks);
+    sweep_overflow(TRUE, E_OK, budget, allFirstTicks);
+    sweep_overflow(FALSE, E_NOT_OK, budget, allFirstTicks);
+    sweep_overflow(TRUE, E_NOT_OK, budget, allFirstTicks);
 }
 
 static void test_overflow_sweep(void)
@@ -819,7 +825,7 @@ static void test_overflow_sweep(void)
         { 3100u, 5350u, 4u, 3u }, { 4000u, 8000u, 4u, 4u }
     };
     for (size_t i = 0u; i < (sizeof(budgets) / sizeof(budgets[0])); ++i) {
-        sweep_budget(&budgets[i]);
+        sweep_budget(&budgets[i], TRUE);
     }
 }
 
@@ -855,7 +861,7 @@ static void test_overflow_edges(void)
         { 4000u, 7000u, 4u, 3u }
     };
     for (size_t i = 0u; i < (sizeof(edges) / sizeof(edges[0])); ++i) {
-        sweep_budget(&edges[i]);
+        sweep_budget(&edges[i], TRUE);
     }
 }
 
@@ -863,9 +869,12 @@ static void test_overflow_edges(void)
  * @brief Check OVFLW polling and recovery at each pair of tick counts.
  * @param[in] arOffsetUs N_Ar offset within its last tick, 1 to 1000 us.
  * @param[in] brOffsetUs Local N_Br offset in its last tick, 1 to 1000 us.
- * @note ADR-63 to ADR-66. Keep the row alive for tearDown on failure.
+ * @param[in] allFirstTicks TRUE for all FF arrivals, FALSE for the eight
+ *     boundary ticks. Both modes use all confirmation ticks from the FF.
+ * @note ADR-63 to ADR-67. Keep the row alive for tearDown on failure.
  */
-static void sweep_endpoints(uint32 arOffsetUs, uint32 brOffsetUs)
+static void sweep_endpoints(uint32 arOffsetUs, uint32 brOffsetUs,
+                            boolean allFirstTicks)
 {
     static OverflowBudget budget;
     TEST_ASSERT_TRUE((arOffsetUs >= 1u) && (arOffsetUs <= 1000u));
@@ -876,34 +885,49 @@ static void sweep_endpoints(uint32 arOffsetUs, uint32 brOffsetUs)
             budget.brTicks = (uint8)brTicks;
             budget.narUs = ((arTicks - 1u) * 1000u) + arOffsetUs;
             budget.nbrUs = budget.narUs + ((brTicks - 1u) * 1000u) + brOffsetUs;
-            sweep_budget(&budget);
+            sweep_budget(&budget, allFirstTicks);
         }
     }
 }
 
 static void test_overflow_mixed(void)
 {
-    sweep_endpoints(1u, 1000u);
-    sweep_endpoints(1000u, 1u);
+    sweep_endpoints(1u, 1000u, TRUE);
+    sweep_endpoints(1000u, 1u, TRUE);
 }
 
 static void test_overflow_inner(void)
 {
-    sweep_endpoints(2u, 999u);
-    sweep_endpoints(999u, 2u);
+    sweep_endpoints(2u, 999u, TRUE);
+    sweep_endpoints(999u, 2u, TRUE);
 }
 
 static void test_overflow_inner_same(void)
 {
-    sweep_endpoints(2u, 2u);
-    sweep_endpoints(999u, 999u);
+    sweep_endpoints(2u, 2u, TRUE);
+    sweep_endpoints(999u, 999u, TRUE);
+}
+
+/* ADR-67. Pair equal offsets on the same 4 by 4 deadline grid. */
+static void matching_midpoints(boolean allFirstTicks)
+{
+    sweep_endpoints(500u, 500u, allFirstTicks);
+    sweep_endpoints(501u, 501u, allFirstTicks);
 }
 
 /* ADR-66. Swap the offsets at and just past half a main cycle. */
 static void test_overflow_midpoint(void)
 {
-    sweep_endpoints(500u, 501u);
-    sweep_endpoints(501u, 500u);
+    sweep_endpoints(500u, 501u, TRUE);
+    sweep_endpoints(501u, 500u, TRUE);
+    matching_midpoints(FALSE);
+}
+
+/* A separate invocation covers every FF tick without adding another
+ * four million loopbacks to each regular CI run. */
+static void test_overflow_midpoint_same(void)
+{
+    matching_midpoints(TRUE);
 }
 
 /* Only the CTest child requests these failures. An early expected
@@ -912,7 +936,7 @@ static void test_overflow_midpoint(void)
 static void probe_pair(void)
 {
     static const OverflowBudget early = { 1001u, 4002u, 1u, 4u };
-    sweep_overflow(TRUE, E_NOT_OK, &early);
+    sweep_overflow(TRUE, E_NOT_OK, &early, TRUE);
 }
 
 static void probe_unrelated(void)
@@ -923,7 +947,7 @@ static void probe_unrelated(void)
 static void probe_budget(void)
 {
     static const OverflowBudget invalid = { 0u, 4000u, 2u, 2u };
-    sweep_overflow(FALSE, E_OK, &invalid);
+    sweep_overflow(FALSE, E_OK, &invalid, TRUE);
 }
 #endif /* TEST_OVERFLOW_SWEEP */
 
@@ -2860,6 +2884,42 @@ static void run_stack(boolean specific)
     RUN_TEST(test_timeout_restart);
 }
 
+#if defined(TEST_OVERFLOW_SWEEP)
+static void invalid_sweep(void)
+{
+    TEST_FAIL_MESSAGE("Invalid sweep selector");
+}
+
+/**
+ * @brief Dispatch one explicit sweep. A typo must fail the CTest job.
+ * @param[in] name Non-null argument borrowed for this call, empty if
+ *     more than one argument was supplied.
+ */
+static void run_sweep(const char *name)
+{
+    if (strcmp(name, "sweep-edges") == 0) {
+        RUN_TEST(test_overflow_edges);
+    } else if (strcmp(name, "sweep-mixed") == 0) {
+        RUN_TEST(test_overflow_mixed);
+    } else if (strcmp(name, "sweep-inner") == 0) {
+        RUN_TEST(test_overflow_inner);
+    } else if (strcmp(name, "sweep-inner-same") == 0) {
+        RUN_TEST(test_overflow_inner_same);
+    } else if (strcmp(name, "sweep-midpoint") == 0) {
+        RUN_TEST(test_overflow_midpoint);
+    } else if (strcmp(name, "sweep-midpoint-same") == 0) {
+        RUN_TEST(test_overflow_midpoint_same);
+    } else if (strcmp(name, "sweep-failures") == 0) {
+        RUN_TEST(probe_pair);
+        RUN_TEST(probe_unrelated);
+        RUN_TEST(probe_budget);
+        RUN_TEST(test_classic);
+    } else {
+        RUN_TEST(invalid_sweep);
+    }
+}
+#endif /* TEST_OVERFLOW_SWEEP */
+
 int main(int argc, char **argv)
 {
     Det_Init(&host_det_config);
@@ -2868,41 +2928,19 @@ int main(int argc, char **argv)
     LSduR_Init(NULL_PTR);
     UNITY_BEGIN();
 #if defined(TEST_OVERFLOW_SWEEP)
-    if ((argc == 2) && (strcmp(argv[1], "sweep-edges") == 0)) {
-        RUN_TEST(test_overflow_edges);
-        return UNITY_END();
-    }
-    if ((argc == 2) && (strcmp(argv[1], "sweep-mixed") == 0)) {
-        RUN_TEST(test_overflow_mixed);
-        return UNITY_END();
-    }
-    if ((argc == 2) && (strcmp(argv[1], "sweep-inner") == 0)) {
-        RUN_TEST(test_overflow_inner);
-        return UNITY_END();
-    }
-    if ((argc == 2) && (strcmp(argv[1], "sweep-inner-same") == 0)) {
-        RUN_TEST(test_overflow_inner_same);
-        return UNITY_END();
-    }
-    if ((argc == 2) && (strcmp(argv[1], "sweep-midpoint") == 0)) {
-        RUN_TEST(test_overflow_midpoint);
-        return UNITY_END();
-    }
-    if ((argc == 2) && (strcmp(argv[1], "sweep-failures") == 0)) {
-        RUN_TEST(probe_pair);
-        RUN_TEST(probe_unrelated);
-        RUN_TEST(probe_budget);
-        RUN_TEST(test_classic);
-        return UNITY_END();
+    if (argc == 1) {
+        run_stack(FALSE);
+    } else {
+        run_sweep((argc == 2) ? argv[1] : "");
     }
 #else
     (void)argc;
     (void)argv;
-#endif /* TEST_OVERFLOW_SWEEP */
 #if defined(TEST_SPECIFIC)
     run_stack(TRUE);
 #else
     run_stack(FALSE);
 #endif /* TEST_SPECIFIC */
+#endif /* TEST_OVERFLOW_SWEEP */
     return UNITY_END();
 }

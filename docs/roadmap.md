@@ -203,6 +203,9 @@ repeats the ADR-64 binding checks in descending order.
 ADR-66 checks FD CFs that arrive without an intervening main
 cycle, swaps the 500 and 501 µs offsets of the two receive timers
 and tests descending IDs across another bitmap group and word.
+ADR-67 varies both Classical CAN waits independently of FD,
+samples FF arrival at equal midpoint offsets and checks all
+four duplicate IDs per direction on copies of each linked table.
 
 ## Configuration automation
 
