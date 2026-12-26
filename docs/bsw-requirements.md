@@ -796,6 +796,16 @@ cover FF, CF1 and CF2 failures before N_As expires (00076, 00215,
 The eleven partial ratings include the host check of a 2 ms N_As.
 ECUC timing conversion and target scheduling remain unverified.
 
+[ADR-74](cantp-addressing.md#acceptance-contract) counts actual frame
+injections before and after SF reuse to distinguish the three replay
+orders for ignored CFs (00057). It extends the ADR-73 checks to every
+live CF1 gap and each joint CF2 wait tick before the first timeout.
+These are [host timing checks](cantp.md) for the same
+eleven partial requirements. The added Tx evidence traces the bytes
+supplied for each segment (00086, 00298), one failure confirmation to
+the upper layer (00205) and a fresh SF with a null CopyTxData retry
+pointer (00272). The 00229 deviation remains in force.
+
 [Optional permutations](bsw-configuration.md) extend the ADR-70
 binding checks for 00147, ECUC 00301/00268 and 00241/00261, and
 PduR 00673, 00301 and 00828. They reorder Com IDs with the Rx

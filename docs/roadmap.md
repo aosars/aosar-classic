@@ -226,6 +226,8 @@ in the same frame tests without extending the large CI sweeps.
 ADR-73 adds staggered CF1s, both late-frame orders around SF reuse
 and segmented confirmation failures. Reuse the original readback
 checker after restoring each ID range. Keep both ECU object checks.
+ADR-74 covers both CF2 orders at every live CF1 gap, rejection during
+each joint wait tick and fresh SF data after a failed confirmation.
 
 ## Configuration automation
 
