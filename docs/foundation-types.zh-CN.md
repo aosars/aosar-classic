@@ -70,10 +70,11 @@ Windows x64 与 Linux x86-64 采用 `CPU_TYPE_64`、`LSB_FIRST`（寄存器第 0
 ## 通信栈类型与数据寿命
 
 [R26-11 Communication Stack Types §8.1](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CommunicationStackTypes.pdf#page=15)
-固定了两个基础类型的宽度。报文长度、路由数量和目标 CPU 均不改变这些定义。
+规定了 PDU ID、长度和句柄的基础类型。报文长度、路由数量和目标 CPU 均不改变这些定义。
 
 - `PduIdType`　`uint16`。每个模块按操作范围从零连续编号。跨模块调用使用接收方所需的句柄。
-  相关条款见 `SWS_COMTYPE_00005`、`SWS_Comtype_00006`、`00007`。
+  相关条款见 `SWS_COMTYPE_00005`、`SWS_Comtype_00006`、`SWS_Comtype_00007`。
+- `NetworkHandleType`　`uint8`，网络句柄（`SWS_COMTYPE_00038`）。
 - `CbkHandleIdType`　`uint16`，用户回调句柄（`SWS_COMTYPE_91001`）。
 - `PduLengthType`　`uint32`，单位为字节。区分原始 DLC、配置最小长度和实际收到的字节数。
   相关条款见 `SWS_COMTYPE_00008`、`SWS_Comtype_00010`。
@@ -86,14 +87,23 @@ Windows x64 与 Linux x86-64 采用 `CPU_TYPE_64`、`LSB_FIRST`（寄存器第 0
 句柄值与表项数量分开校验。以 16 位句柄为例，若全部编号可用，最大编号 65535 对应 65536 项，数量本身已超出
 `uint16`。生成器先核对模块上限、保留值、计数类型和目标容量，再做窄化转换。公共层不统一预留 `0xFFFF`。
 
-[双路由样例](../config/examples/host-rx.yaml) 使用固定 CAN ID，`MetaDataPtr` 置为
+即使设置 `BUILD_TESTING=OFF`，原生和目标构建也会对所选 ECU 头文件进行
+[编译期检查](../config/check_metadata.c)，核对句柄、长度和指针成员的类型及限定符。
+仅含 IF 的 ECU 也须提供 TP 类型和标准编码。
+
+对 `PduInfoType` 和 `RetryInfoType`，各编译器按标准字段顺序生成参考布局，
+比对成员类型与偏移、结构体大小及对齐要求。插入字段可能占用填充空间，使 C99 按位置
+初始化时写错成员，即使结构体大小不变。这些检查还不能排除头文件中的所有扩展，
+MCU 上跨目标文件的调用约定仍须验证。
+
+[双路由样例](../config/host/src/Com_Cfg.c) 使用固定 CAN ID，`MetaDataPtr` 置为
 `NULL_PTR`。驱动绑定在回调期间借出描述符和缓冲区。即使描述符指针带
 `const`，两个成员指向的字节仍可被写入，因此接收方必须按只读方式使用数据。同步转发期间不得保存借用指针。Com
 在返回前复制信号值，延后处理时须先复制所需载荷和元数据。
 
 [Communication Stack Types §7.1](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CommunicationStackTypes.pdf#page=14)
-的 `SWS_Comtype_00015` 仍要求按 ECU 生成类型头。主机验证期间手写 `ComStack_Types.h` 属于临时偏差。Rust CLI
-接入时生成该头并移除手写副本，保持上述类型和成员一致。
+的 `SWS_Comtype_00015` 仍要求按 ECU 生成类型头。主机验证期间手写 `ComStack_Types.h` 属于临时偏差。
+独立配置器将为选定 ECU 提供该头与 Com 配置表。手写主机夹具保留为独立回归输入。
 
 ## CAN 接收边界
 

@@ -54,25 +54,6 @@ _Static_assert(STD_HIGH == 1 && STD_LOW == 0 && STD_ACTIVE == 1 &&
                    STD_IDLE == 0,
                "Physical and logical states");
 
-CHECK_TYPE((PduIdType)0, uint16);
-CHECK_TYPE((PduLengthType)0, uint32);
-_Static_assert(BUFREQ_OK == 0 && BUFREQ_E_NOT_OK == 1 && BUFREQ_E_BUSY == 2 &&
-                   BUFREQ_E_OVFL == 3,
-               "Transport buffer results");
-_Static_assert(TP_STMIN == 0 && TP_BS == 1 && TP_BC == 2,
-               "Transport parameter selectors");
-_Static_assert(TP_DATACONF == 0 && TP_DATARETRY == 1 && TP_CONFPENDING == 2,
-               "Transport data states");
-CHECK_TYPE(((RetryInfoType){ 0 }).TpDataState, TpDataStateType);
-CHECK_TYPE(((RetryInfoType){ 0 }).TxTpDataCnt, PduLengthType);
-_Static_assert(offsetof(RetryInfoType, TpDataState) <
-                   offsetof(RetryInfoType, TxTpDataCnt),
-               "Transport retry field order");
-_Static_assert(offsetof(PduInfoType, SduDataPtr) <
-                       offsetof(PduInfoType, MetaDataPtr) &&
-                   offsetof(PduInfoType, MetaDataPtr) <
-                       offsetof(PduInfoType, SduLength),
-               "PDU field order");
 CHECK_TYPE((Can_IdType)0, uint32);
 CHECK_TYPE((Can_HwHandleType)0, uint8);
 _Static_assert(offsetof(Can_HwType, CanId) < offsetof(Can_HwType, Hoh) &&
@@ -80,6 +61,10 @@ _Static_assert(offsetof(Can_HwType, CanId) < offsetof(Can_HwType, Hoh) &&
                        offsetof(Can_HwType, ControllerId),
                "CAN hardware object field order");
 _Static_assert(CAN_BUSY == 0x02u, "CAN driver busy result");
+CHECK_TYPE(((Can_PduType){ 0 }).swPduHandle, PduIdType);
+CHECK_TYPE(((Can_PduType){ 0 }).length, uint8);
+CHECK_TYPE(((Can_PduType){ 0 }).id, Can_IdType);
+CHECK_TYPE(((Can_PduType){ 0 }).sdu, uint8 *);
 _Static_assert(offsetof(Can_PduType, swPduHandle) <
                        offsetof(Can_PduType, length) &&
                    offsetof(Can_PduType, length) < offsetof(Can_PduType, id) &&

@@ -4,8 +4,11 @@ English | [简体中文](README.zh-CN.md) |
 [BSW configuration and CMake](../docs/bsw-configuration.md) |
 [Roadmap](../docs/roadmap.md)
 
-The [default tables](host/src/) and [YAML draft](examples/host-rx.yaml)
-describe the same two receive routes. Run `cmake --workflow --preset host-three`
+Classic accepts a complete ECU directory through `AOSAR_CONFIG_DIR`.
+The [default tables](host/src/) are handwritten. The
+[YAML draft](examples/host-rx.yaml) is historical. The separate
+`aosar-configurator` project will use ARXML.
+Run `cmake --workflow --preset host-three`
 to check a [second handwritten ECU](host-three/). One HRH serves seven standard
 and three extended routes to Com, plus two Classical CAN
 [NM channels](../docs/network-management.md). LSduR input handles differ from
@@ -121,29 +124,30 @@ and the [C99 example](../tests/consumer/receiver.c).
 
 [dm]: ../docs/bsw-configuration.md#transmit-deadline-configuration
 
-## Default ECU and YAML draft
+## Default ECU and external configuration
 
-- **`schemaVersion`, `target`, `execution`** — One each, required. Integer
-  `1`, `host` and `serial` in this draft. Reject unknown versions, unknown
-  fields and duplicate keys. No implicit defaults.
-- `controllers` — One controller with at least one named HRH. Mock resources
-  on host. On target the MCU supplies controllers and HRHs, the board binds
-  peripherals and OS integration supplies execution contexts.
-- `canIf` — At least one entry. ECU selects controller, an HRH belonging to
-  it, `standard` format, integer ID `0..0x7FF` and minimum byte length `1..8`.
-- `lSduR` — One mapping per CanIf input. `source` references `canIf.name` and
-  `destination` references `pduR.name`.
-- `pduR` — One route per link. `destination` references `com.name`. One-to-one
-  only, with exactly one incoming reference per destination.
-- `com` — The draft describes one `uint8` per I-PDU. Convert zero-based
-  `byteOffset` to a bit position by multiplying by 8. The offset must be below
-  `minLength` and `initial` in `0..255`. Multi-signal layouts use C tables.
+Supply `include/ComStack_Types.h` and matching `include/<Module>_Cfg.h` and
+`src/<Module>_Cfg.c` for CanIf, LSduR, PduR, Com and CanSM. For the reference
+receive-only variant, omit CanTp and Nm files. Set the Tx PDU count in
+CanIf, the Tx route counts in both routers and both Com Tx counts to zero.
+Keep Tx callbacks off. HRH1 is valid but has no route.
 
-Names are case-sensitive, match `[A-Za-z_][A-Za-z0-9_]*` and are unique within
-each namespace. HRH names are unique within a controller and signal names across
-the ECU. Resolve resource mappings and ECU references together. Report both
-sources on conflict and never resolve by file order. `HRH1` is valid but has no
-route, distinguishing a filter miss from an invalid handle.
+The [external ECU test](../tests/integration/ecu.cmake) assembles this
+variant in the build directory. For the reference handles and frames below
+with both signals initially zero, enable the acceptance suite explicitly.
+
+```sh
+cmake -S . -B .build/rx -G Ninja -DAOSAR_CONFIG_DIR=/path/to/ecu \
+  -DBUILD_TESTING=ON -DAOSAR_TEST_REFERENCE_RX=ON
+cmake --build .build/rx
+ctest --test-dir .build/rx --no-tests=error --output-on-failure \
+  -R '^RX-|^configured_routes$'
+```
+
+Expect nine RX cases per DET mode (including `RX-07-prepare`), one
+combined error test and `configured_routes`. The malformed table fixture
+stays with the bundled host. For other layouts leave this option off
+and run `configured_routes` and ECU-specific tests.
 
 ### Read-only receive tables
 
@@ -169,13 +173,10 @@ its own references.
 
 ### Handle allocation and checks
 
-Handwritten tables may assign handles independently at each layer. When
-generating from YAML, assign zero-based handles in ASCII name order within
-each namespace. The two-route example numbers LSduR inputs by `source`,
-so they match CanIf receive handles.
-Each filter stores the callback ID explicitly in `LSduRId`.
-Reordering input preserves IDs. Regenerate after adding, deleting or renaming
-objects. Use symbols in callers and never persist numeric handles.
+Assign zero-based handles independently for each operation. Keep explicit
+IDs and follow each callback's destination, including `LSduRId`. The two
+LSduR inputs happen to match their filter indices. Use symbols in callers.
+Reordering unordered input must preserve assigned IDs.
 
 | CAN0 / HRH0 | `0x123` | `0x456` |
 | --- | --- | --- |
@@ -184,20 +185,20 @@ objects. Use symbols in callers and never persist numeric handles.
 | PduR output → Com input | `StatusIPdu` 0 | `WheelIPdu` 1 |
 | Signal | `StatusByte` 0, offset 0 | `WheelByte` 1, offset 1 |
 
-Start each check from the original example.
+Start each check from the original example. The C regression exercises
+the first three failure classes. ARXML resolution and version checks
+remain with the configurator.
 
-- **CFG-01** — Change `WheelData.canId` to `0x123`. Reject duplicate
-  `(controller, hrh, format, canId)` and identify both entries. Changing
-  `WheelData.hrh` to `HRH1` then passes. Verify hardware filtering separately
-  on target.
-- **CFG-02** — Change `StatusRoute.destination` to a missing name or the
-  existing `WheelIPdu`. Report an unresolved reference or a many-to-one
-  conflict respectively.
-- **CFG-03** — Set the offset of `StatusByte` to 4. Reject because the minimum
-  length is 4 even if 8-byte frames may arrive.
-- **CFG-04** — Change `schemaVersion` to 2. Reject the unknown version without
-  modifying the input. Migration requires an explicit conversion and
-  comparison of routes and signals before and after.
+- **CFG-01** — Give WheelData the same HRH, frame format and ID as
+  VehicleStatus. Reject the duplicate key. With distinct format bits
+  Classical CAN and CAN FD can share the numeric ID `0x123`.
+- **CFG-02** — Reject a missing destination or two routes to WheelIPdu.
+  Check an out-of-range PduR destination and repeated Com signal ownership.
+- **CFG-03** — Move the eight-bit WheelByte to bit 9. It no longer fits
+  the two-byte minimum. After two failed builds, move it to bit 504 in a
+  64-byte FD frame and verify the recovered layout.
+- **CFG-04** — Reject an unsupported ARXML schema version without changing
+  the inputs or publishing output. Report the source and version.
 
 ## Multi-signal reception
 
@@ -245,9 +246,11 @@ with update bit 495 in byte 61. See [Rx deadlines](../docs/com-groups.md).
 
 ## Planned generation
 
-The Rust CLI and GUI will share validation and generation. Module definitions
-describe fields, ranges, multiplicity and references. Resolve ECU, MCU, board
-and OS inputs together. Review DBC import and ARXML exchange separately.
+The independent configurator will resolve the selected ECU's ARXML.
+Its initial handoff comprises `ComStack_Types.h`, `Com_Cfg.h` and
+`Com_Cfg.c`. The integrator supplies matching tables for the other
+modules. Keep a single owner for each file. Classic builds the assembled
+directory without a generator dependency.
 
 - Validate before writing. Report the rule, object path, location and cause.
   Identify both sources of a conflict.

@@ -142,11 +142,13 @@ function(aosar_add_config_tables target headers checker)
     if(aosar_nm_modules)
         list(APPEND tables "${ecu_dir}/src/Nm_Cfg.c")
     endif()
-    if(CanTp IN_LIST aosar_table_modules AND CMAKE_GENERATOR MATCHES "Ninja")
+    if(CMAKE_GENERATOR MATCHES "Ninja")
         aosar_track_ecu_inputs(${target} ${tables})
         if(target STREQUAL "aosar_host_config")
-            aosar_track_ecu_inputs(aosar_cantp)
-            aosar_track_ecu_inputs(aosar_pdur)
+            foreach(module IN LISTS aosar_comm_modules aosar_nm_modules)
+                string(TOLOWER "${module}" name)
+                aosar_track_ecu_inputs(aosar_${name})
+            endforeach()
         endif()
     endif()
     target_sources(${target} PRIVATE ${tables})
@@ -161,35 +163,37 @@ function(aosar_add_config_tables target headers checker)
     add_dependencies(${target}_count ${target}_rows)
     add_dependencies(${target} ${target}_count)
 
-    # Validate the selected ECU with a host compiler before delivering
-    # transport tables. Never execute a cross-compiled checker on the host.
+    # Validate every cross ECU with a native compiler. Only transport
+    # tables also consume a channel header derived by the host build.
     if(CMAKE_CROSSCOMPILING)
+        set(native "${CMAKE_CURRENT_BINARY_DIR}/native/$<CONFIG>")
+        set(outputs)
         if(CanTp IN_LIST aosar_table_modules)
-            set(native "${CMAKE_CURRENT_BINARY_DIR}/native/$<CONFIG>")
             set(dir "${native}/config/channels/${target}_channels/$<CONFIG>")
             target_include_directories(${target} BEFORE PRIVATE "${dir}")
-            set(switches)
-            foreach(module IN LISTS aosar_comm_modules)
-                string(TOUPPER "${module}" prefix)
-                set(key "AOSAR_${prefix}_DEV_ERROR_DETECT")
-                list(APPEND switches "-D${key}=${${key}}")
-            endforeach()
-            # A route in another object can change the generated header
-            # without changing any other input of the target CanTp table.
-            add_custom_target(aosar_validate_cantp
-                BYPRODUCTS "${dir}/CanTp_Channels.h"
-                COMMAND "${CMAKE_COMMAND}" -E env --unset=CC --unset=CFLAGS
-                    --unset=LDFLAGS --unset=CMAKE_TOOLCHAIN_FILE
-                    "${CMAKE_COMMAND}" -S "${PROJECT_SOURCE_DIR}" -B "${native}"
-                    -G Ninja -DBUILD_TESTING=OFF "-DAOSAR_CONFIG_DIR=${ecu_dir}"
-                    "-DCMAKE_BUILD_TYPE=$<CONFIG>" -DAOSAR_CROSS_ECU=ON
-                    ${switches}
-                COMMAND "${CMAKE_COMMAND}" --build "${native}"
-                    --target ${checker}
-                VERBATIM
-            )
-            add_dependencies(${target} aosar_validate_cantp)
-            add_dependencies(aosar_cantp aosar_validate_cantp)
+            set(outputs BYPRODUCTS "${dir}/CanTp_Channels.h")
+        endif()
+        set(switches)
+        foreach(module IN LISTS aosar_comm_modules)
+            string(TOUPPER "${module}" prefix)
+            set(key "AOSAR_${prefix}_DEV_ERROR_DETECT")
+            list(APPEND switches "-D${key}=${${key}}")
+        endforeach()
+        add_custom_target(aosar_validate_ecu
+            ${outputs}
+            COMMAND "${CMAKE_COMMAND}" -E env --unset=CC --unset=CFLAGS
+                --unset=LDFLAGS --unset=CMAKE_TOOLCHAIN_FILE
+                "${CMAKE_COMMAND}" -S "${PROJECT_SOURCE_DIR}" -B "${native}"
+                -G Ninja -DBUILD_TESTING=OFF "-DAOSAR_CONFIG_DIR=${ecu_dir}"
+                "-DCMAKE_BUILD_TYPE=$<CONFIG>" -DAOSAR_CROSS_ECU=ON
+                ${switches}
+            COMMAND "${CMAKE_COMMAND}" --build "${native}"
+                --target ${checker}
+            VERBATIM
+        )
+        add_dependencies(${target} aosar_validate_ecu)
+        if(CanTp IN_LIST aosar_table_modules)
+            add_dependencies(aosar_cantp aosar_validate_ecu)
         endif()
         return()
     endif()
@@ -203,9 +207,9 @@ function(aosar_add_config_tables target headers checker)
         target_sources(${checker} PRIVATE
             "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/check_cantp.c"
         )
-        if(AOSAR_CROSS_ECU)
-            target_compile_definitions(${checker} PRIVATE AOSAR_CROSS_ECU)
-        endif()
+    endif()
+    if(AOSAR_CROSS_ECU)
+        target_compile_definitions(${checker} PRIVATE AOSAR_CROSS_ECU)
     endif()
     aosar_configure_c11(${checker})
     target_link_libraries(${checker} PRIVATE

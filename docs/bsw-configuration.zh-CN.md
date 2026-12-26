@@ -49,12 +49,48 @@ LSduR 和 PduR 手写路由表在编译时检查条目数和源句柄位图，�
 通过初始化指针绑定 `*_PBcfg.c` 中的配置。参数值和实例数量能否变化须分别核对。
 参见 R26-11 [BSW General §5.1][files]、[§10][variants] 和 [ECUC §2.3.4.3.2][ecuc]。
 
+## Com 配置表契约
+
+[外部 ECU](../config/README.zh-CN.md#默认-ecu-与外部配置)提供 `Com_Cfg.h` 和 `Com_Cfg.c`。
+布局头保持私有，复用两套内置 ECU 的[配置表宏](../config/config_table.h)。
+`AOSAR_COUNT_ROWS` 计数阶段用 `AOSAR_CHECK_TABLE(name, count)` 核对实际行数。
+链接使用的表用 `AOSAR_AT(handle)` 按配置 ID 指定行。引用按列表顺序填写。
+
+| 各方向的数组 | 长度 | 下标 |
+| --- | --- | --- |
+| `Com_RxIPdus`、`Com_TxIPdus` | 本方向 I-PDU 数 | 方向内句柄 |
+| `Com_RxSignalRefs`、`Com_TxSignalRefs` | 本方向信号数 | 从 `FirstRef` 起连续 `SignalCount` 项 |
+| `Com_RxSignalConfigs`、`Com_TxSignalConfigs` | 本方向信号数 | 接收 ID 或（发送 ID − `COM_RX_SIGNAL_COUNT`） |
+
+`Com_RxIPduCount` 和 `Com_RxSignalCount` 均定义为 `const uint32`。
+引用保存全局信号 ID，接收从零开始，发送紧随其后，合计最多 65536 项
+（`SWS_Com_00820`、`ECUC_Com_00165`）。当前实现要求至少一个接收 I-PDU，
+每个 I-PDU 至少一个信号。这是实现对 `ECUC_Com_00518` 的限制。
+发送计数为零时省略发送数组。[接口检查](../tests/communication_interfaces.c)
+核对数组边界、元素类型和 32 位布局下标。
+
+## 构建阶段的 ECU 校验
+
+原生构建使用 `aosar_check_config`，交叉构建使用 `aosar_host_config`。
+仅含 IF 的交叉构建现在也需要 Ninja 和原生 C 编译器，检查器沿用同一 ECU 目录、
+构建类型和 DET 开关。表值应由 ECU 源文件确定。原生检查不继承目标专用参数和编译器宏。
+交叉构建不套用主机适配器的单控制器和 HTH 编号限制。
+目标编译器也检查[通信类型](foundation-types.zh-CN.md)和实际表项数。
+
+Ninja 逐个跟踪所选表源文件的内容。配置构建、各主通信库和主机 CAN 驱动独立跟踪
+`include/` 下的文件和 `src/` 下的 `*.h`。这将 [ADR-45](cantp-addressing.zh-CN.md#验收契约)
+扩展到无 CanTp 的 ECU。即使 WSL 时钟回退，单独构建一个库也不会把其他目标尚未处理的
+头文件变更标记为已处理。仅在摘要变化时更新构建目录中的相应文件。
+
+增删模块后重新配置。若上述范围外的依赖时间戳回退、需要重建其他使用方或使用非 Ninja 构建，
+请从干净目录构建。构建系统提示文件时间超前时，先同步时钟。
+
 ## 模块边界与校验
 
 - 按[被调用方的句柄][canif]分派。每个 CanIf 过滤项显式指定 LSduR 输入句柄，独立于过滤表下标。
   LSduR 和 PduR 通过目标符号解析路由，避免读取下游私有表。调用方使用
   [配置符号][symbols]，例如 `ComConf_ComSignal_StatusByte`。
-- 主机构建时[检查所选表](../config/check_config.c)的过滤键、路由和信号布局。
+- 原生和交叉构建均[检查所选表](../config/check_config.c)的过滤键、路由和信号布局。
   启动时核对设备资源，各模块检查本地配置。运行时检查状态、句柄和实际长度。
 - CMake 为模块和调用方显式设置 `AOSAR_<MODULE>_DEV_ERROR_DETECT` 对应的开关。
   未指定时默认关闭，仍须[报告运行时错误][errors]。
@@ -395,25 +431,10 @@ DIRECT 或 MIXED 启用重复发送时拒绝更新位（CONSTR_00310）。
 按通道预留待发 OVFLW 位置。按句柄释放前的最大突发量配置，通道间不再借用空位。
 核对静态内存用量并确保每条回复能在 N_Br 内提交。提交后单独监控 N_Ar。
 
-当 ECU 提供 `src/CanTp_Cfg.c` 时，交叉构建也会校验
-[`CanTp_Config`](../bsw/communication/CanTp/config/CanTp_Config.h)。
-CMake 使用 Ninja 和主机 C 编译器构建检查器，沿用同一 ECU 目录、构建类型和 DET 开关。
-表值应由 ECU 源文件确定。主机检查不继承目标专用参数和编译器宏。
-交叉构建不套用主机适配器的单控制器和 HTH 编号限制。无 CanTp 表时，
-LSduR 的收发 TP 帧计数在预处理和 C 编译阶段都必须为零。
+当 ECU 提供 `src/CanTp_Cfg.c` 时，[构建检查](#构建阶段的-ecu-校验)还会校验
+[`CanTp_Config`](../bsw/communication/CanTp/config/CanTp_Config.h) 并推导通道头。
+无这些表时，LSduR 收发 TP 帧计数在预处理和 C 编译阶段都必须为零。
 `CanTp_Init` 在改变状态前复核编入的容量和计时参数。
-
-存在 CanTp 表时，[ADR-45](cantp-addressing.zh-CN.md#验收契约) 为 Ninja 构建
-增加内容检查，覆盖 WSL 等环境时钟回退后输入文件时间戳变旧或不变的情况。
-每个选中的 ECU 表源文件单独计算摘要。配置构建、CanTp 和 PduR 各自维护
-一份摘要清单，覆盖 `include/` 下的文件和 `src/` 下的 `*.h`。单独构建任一库
-不会把原生通道推导、检查器或另一个库尚未处理的变更标记为已处理。
-PduR 的目标位图也随 CanTp 发送 ID 空间同步更新。构建仅在摘要内容变化时
-更新构建目录中的相应文件。输入不变时，这些对象无需重新编译。
-
-请将 ECU 输入保存在上述目录结构中。增删模块后重新配置。若其他依赖的
-时间戳回退、需要重建其他使用方或使用非 Ninja 构建，请从干净目录构建。
-构建系统提示文件时间超前时，先同步时钟。
 
 用 `CANTP_TABLE(array)` 绑定完整的帧表和 N-SDU 数组，按数组推导行数，空表省略。
 在 `CanTp_Cfg.h` 中独立设置 `CANTP_CHANGE_PARAMETER_API` 和

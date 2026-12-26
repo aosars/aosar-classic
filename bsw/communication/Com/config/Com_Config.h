@@ -27,6 +27,26 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* Rx and Tx share one 16-bit signal space. Check before adding counts.
+ * Each I-PDU in this profile owns at least one signal reference.
+ * @see SWS_Com_00820, ECUC_Com_00165, ECUC_Com_00518 */
+_Static_assert(((uint64)(COM_RX_SIGNAL_COUNT) <= 65536u) &&
+                   ((uint64)(COM_TX_SIGNAL_COUNT) <=
+                    (65536u - (COM_RX_SIGNAL_COUNT))),
+               "Com signal handles must fit Com_SignalIdType");
+_Static_assert(((COM_RX_IPDU_COUNT) > 0u) &&
+                   ((COM_RX_IPDU_COUNT) <= (COM_RX_SIGNAL_COUNT)),
+               "Each Com Rx I-PDU requires a signal");
+#if (COM_TX_IPDU_COUNT) > 0u
+_Static_assert(((COM_TX_IPDU_COUNT) > 0u) &&
+                   ((COM_TX_IPDU_COUNT) <= (COM_TX_SIGNAL_COUNT)),
+               "Each Com Tx I-PDU requires a signal");
+#else
+_Static_assert(((COM_TX_IPDU_COUNT) == 0u) && ((COM_TX_SIGNAL_COUNT) == 0u) &&
+                   ((COM_TX_TIMEOUT_CALLBACK_COUNT) == 0u),
+               "Tx signals and timeout callbacks require Com Tx I-PDUs");
+#endif /* (COM_TX_IPDU_COUNT) > 0u */
+
 /** @brief Derive the startup binding check from the four ECU table sizes. */
 #define COM_HAS_CALLBACKS \
     (((COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u) || \

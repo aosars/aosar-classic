@@ -21,6 +21,11 @@
 #endif /* __clang__ */
 #define AOSAR_TABLE(name, count) name[]
 #define AOSAR_AT(handle)
+
+/* Compare actual rows with the declared bound before linking the table. */
+#define AOSAR_CHECK_TABLE(name, count) \
+    _Static_assert((sizeof(name) / sizeof((name)[0])) == (count), \
+                   "Unexpected ECU table length")
 #else
 #define AOSAR_TABLE_CONST        const
 #define AOSAR_TABLE(name, count) name[(count)]

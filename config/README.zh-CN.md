@@ -3,7 +3,9 @@
 [English](README.md) | 简体中文 |
 [BSW 配置与 CMake 集成](../docs/bsw-configuration.zh-CN.md) | [路线图](../docs/roadmap.zh-CN.md)
 
-[默认手写表](host/src/)和 [YAML 草案](examples/host-rx.yaml)描述相同的两条接收路由。
+Classic 通过 `AOSAR_CONFIG_DIR` 接收完整的 ECU 目录。
+[默认配置表](host/src/)由人工维护。[早期 YAML 样例](examples/host-rx.yaml)仅供历史参考。
+独立项目 `aosar-configurator` 将直接使用 ARXML。
 运行 `cmake --workflow --preset host-three` 验证[另一套手写配置](host-three/)。
 七条标准 ID 和三条扩展 ID 路由通往 Com，另有两个经典 CAN [网络管理通道](../docs/network-management.zh-CN.md)。
 它们共用一个 HRH，LSduR 输入句柄均与 CanIf 过滤表下标不同。
@@ -104,22 +106,27 @@
 
 [dm]: ../docs/bsw-configuration.zh-CN.md#发送超时配置
 
-## 默认 ECU 与 YAML 草案
+## 默认 ECU 与外部配置
 
-- **`schemaVersion`、`target`、`execution`**　各一个，必填。本草案取整数 `1`、`host`、`serial`。
-  未知版本、未知字段和重复键报错，禁止静默补值。
-- `controllers`　一个控制器，至少一个具名 HRH。主机用模拟资源。目标由 MCU 提供控制器与 HRH，板卡绑定外设，OS
-  集成提供执行上下文。
-- `canIf`　至少一项。ECU 选择控制器、所属 HRH、`standard` 格式、整数 ID `0..0x7FF` 及最小字节数 `1..8`。
-- `lSduR`　每个 CanIf 输入一条映射。`source` 引用 `canIf.name`，`destination` 引用
-  `pduR.name`。
-- `pduR`　每条链路一个路由。`destination` 引用 `com.name`。本轮只允许一对一，每个目标恰好被引用一次。
-- `com`　草案中每个 I-PDU 描述一个 `uint8` 信号。`byteOffset` 从 0 开始，乘以 8 得到起始位。
-  偏移须小于 `minLength`，`initial` 为 `0..255`。多信号布局使用 C 配置表。
+提供 `include/ComStack_Types.h`，以及 CanIf、LSduR、PduR、Com 和 CanSM 配套的
+`include/<Module>_Cfg.h` 和 `src/<Module>_Cfg.c`。本例纯接收配置省略 CanTp 和 Nm 文件。
+CanIf 的发送 PDU 数、两个路由模块的发送路由数、Com 的发送 I-PDU 数和信号数均设为零，
+关闭发送回调。HRH1 有效但未配置路由。
 
-名称区分大小写，按 `[A-Za-z_][A-Za-z0-9_]*` 校验，在各自命名空间内唯一。控制器内的 HRH 名和整个 ECU
-的信号名分别唯一。先合并资源映射和 ECU 引用，冲突时报出两处来源，不按文件顺序覆盖。样例中的 `HRH1`
-是有效但未配置路由的接收对象，用来区分过滤未命中和无效句柄。
+[外部 ECU 测试](../tests/integration/ecu.cmake)在构建目录中组装这套配置。
+外部目录使用下述参考句柄和帧且两个信号初值均为零时，可显式开启同一组验收用例。
+
+```sh
+cmake -S . -B .build/rx -G Ninja -DAOSAR_CONFIG_DIR=/path/to/ecu \
+  -DBUILD_TESTING=ON -DAOSAR_TEST_REFERENCE_RX=ON
+cmake --build .build/rx
+ctest --test-dir .build/rx --no-tests=error --output-on-failure \
+  -R '^RX-|^configured_routes$'
+```
+
+两种 DET 模式各运行 9 项 RX 用例（含 `RX-07-prepare`），另有一项组合错误测试和
+`configured_routes`。错误配置表夹具仍仅用于内置 host。
+其他布局保持选项关闭，运行 `configured_routes` 及 ECU 专用测试。
 
 ### 只读接收配置表
 
@@ -141,10 +148,9 @@ ECU 校验器核对跨层路径覆盖，各模块检查本层引用。
 
 ### 句柄分配与校验
 
-手写配置可独立分配各层句柄。生成 YAML 对应的配置时，各命名空间按名称的 ASCII 顺序从 0 编号。
-双路由样例按 `source` 为 LSduR 输入编号，与 CanIf 接收句柄同号。
-过滤项以 `LSduRId` 显式指定回调句柄。重排输入不改变编号，增删或重命名对象后整套重新生成。
-调用方使用符号，不持久化数值句柄。
+各操作独立从零编号。保留显式 ID，逐跳遵循回调目标句柄，包括 `LSduRId`。
+本例的两个 LSduR 输入恰好与过滤表下标相同。调用方使用符号。
+重排无序输入时保留已分配的 ID。
 
 | CAN0 / HRH0 | `0x123` | `0x456` |
 | --- | --- | --- |
@@ -153,15 +159,14 @@ ECU 校验器核对跨层路径覆盖，各模块检查本层引用。
 | PduR 输出 → Com 输入 | `StatusIPdu` 0 | `WheelIPdu` 1 |
 | 信号 | `StatusByte` 0，偏移 0 | `WheelByte` 1，偏移 1 |
 
-每次检查都从原始样例开始。
+每次检查都从原始样例开始。C 回归覆盖前三类错误。ARXML 引用解析与版本检查留给配置器。
 
-- **CFG-01**　把 `WheelData.canId` 改成 `0x123`。
-  同一 `(controller, hrh, format, canId)` 重复，拒绝并指明冲突双方。
-  再把 `WheelData.hrh` 改为 `HRH1` 则允许，目标仍需验证硬件过滤。
-- **CFG-02**　把 `StatusRoute.destination` 改成不存在的名称或已有的 `WheelIPdu`。
-  分别报告悬空引用或多对一冲突。
-- **CFG-03**　将 `StatusByte` 的偏移改为 4。即使能收到 8 字节帧，也因最小长度为 4 而拒绝。
-- **CFG-04**　将 `schemaVersion` 改为 2。拒绝未知版本，不更改输入。版本迁移需显式转换并比较转换前后的路由和信号。
+- **CFG-01**　将 WheelData 改为与 VehicleStatus 相同的 HRH、帧格式和 ID，拒绝重复键。
+  经典 CAN 和 CAN FD 格式位不同时可以共用数值 ID `0x123`。
+- **CFG-02**　拒绝目标缺失或两条路由都指向 WheelIPdu，核对 PduR 目标越界和 Com 信号重复归属。
+- **CFG-03**　把 8 位 WheelByte 移到起始位 9，超出两字节最短帧。
+  连续两次构建失败后改到 64 字节 FD 帧的起始位 504，核对恢复后的布局。
+- **CFG-04**　遇到不支持的 ARXML 模式版本时拒绝输入，指出来源与版本，保留原文件且不发布输出。
 
 ## 多信号接收
 
@@ -201,8 +206,9 @@ ECU 校验器核对跨层路径覆盖，各模块检查本层引用。
 
 ## 配置生成计划
 
-Rust CLI 和 GUI 将共用校验与生成逻辑。模块定义描述字段、范围、多重性和引用。
-统一解析 ECU、MCU、板卡和 OS 输入。DBC 导入与 ARXML 交换另行评审。
+独立配置器将解析选定 ECU 的 ARXML，首批交付 `ComStack_Types.h`、`Com_Cfg.h` 和
+`Com_Cfg.c`。集成方提供其他模块的匹配配置。同一路径只有一个写入方。
+Classic 可独立构建组装后的目录，无需安装生成器。
 
 - 写入前校验全部输入，诊断包含规则、对象路径、位置和原因。冲突时列出双方。
 - 按 ECU 生成 `ComStack_Types.h` 和模块配置，保持[类型布局](../docs/foundation-types.zh-CN.md)。

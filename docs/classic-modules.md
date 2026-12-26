@@ -90,10 +90,13 @@ from handwritten tables covers a different step.
 Check the following distinctions against the specifications linked in
 the CSV. The host build can cover only part of a target dependency.
 
-- **Configuration.** Keep the [tested types](../tests/foundation_types.c)
+- **Configuration.** Apply the [ECU checks](../config/check_metadata.c) to
   `PduIdType` (`uint16`) and `PduLengthType` (`uint32`) when generating ECU
   headers (`SWS_COMTYPE_00005`, `SWS_COMTYPE_00008`). ComXf needs the Com
   layout for configuration and Rte for execution (ComXf §5).
+  The [external ECU regression](../tests/integration/ecu.cmake) checks
+  handwritten Com tables through the Classic build. Comtype and Com remain
+  partial. ARXML generation and MCU ABI checks need separate evidence.
 - **Runtime reporting.** LSduR, PduR and Spi require `Det_ReportRuntimeError`
   (`CP_SWS_LSduR_91015`, `SWS_PduR_91001`, `SWS_Spi_00389`). Verify this
   separately from [host development checks](../bsw/CMakeLists.txt).
@@ -115,7 +118,7 @@ Every group stays in scope even when an ECU omits it.
 
 | Priority | Modules | First integration result |
 | --- | ---: | --- |
-| P1 | 2 | Check four files, generate Com tables and resolve CanTp references |
+| P1 | 2 | Check four files and external Com tables, then integrate ARXML output and CanTp references |
 | P2 | 2 | Route and cancel IF and TP traffic through PduR and LSduR |
 | P3 | 3 | Exercise CanIf, Det and SchM failure paths |
 | P4 | 5 | Connect UDS, event storage, inhibition and reporting |

@@ -73,10 +73,12 @@ FrTp 仍为 ISO 传输协议。CAN XL 与经典 CAN、CAN FD 分开规划。
 
 按 CSV 链接的各模块规范区分以下情形。主机构建可能只覆盖目标依赖的一部分。
 
-- **配置输入**　生成 ECU 头文件时，保持[类型测试](../tests/foundation_types.c)中的
+- **配置输入**　生成 ECU 头文件时，保持[ECU 类型检查](../config/check_metadata.c)中的
   `PduIdType`（`uint16`）和 `PduLengthType`（`uint32`），
   见 `SWS_COMTYPE_00005`、`SWS_COMTYPE_00008`。
   ComXf 配置时需要 Com 布局，运行时需要 Rte（ComXf 第 5 章）。
+  [外部 ECU 回归](../tests/integration/ecu.cmake)通过 Classic 构建验证手写 Com 表。
+  Comtype 和 Com 均保持部分实现，ARXML 生成和 MCU ABI 仍需独立证据。
 - **运行时上报**　LSduR、PduR 和 Spi 需要 `Det_ReportRuntimeError`
   （`CP_SWS_LSduR_91015`、`SWS_PduR_91001`、`SWS_Spi_00389`）。
   这项要求与[主机开发检查](../bsw/CMakeLists.txt)分开验证。
@@ -96,7 +98,7 @@ P0 建立清单，P1～P9 安排项目开发先后。依赖可提前启动，板
 
 | 优先级 | 模块数 | 首个集成结果 |
 | --- | ---: | --- |
-| P1 | 2 | 核对四类文件契约，生成 Com 表，再解析 CanTp 引用 |
+| P1 | 2 | 核对四类文件和外部 Com 表，再联调 ARXML 生成物与 CanTp 引用 |
 | P2 | 2 | 通过 PduR 和 LSduR 路由、取消 IF 和 TP 传输 |
 | P3 | 3 | 验证 CanIf、Det 和 SchM 失败路径 |
 | P4 | 5 | 贯通 UDS、事件存储、功能抑制与上报 |
