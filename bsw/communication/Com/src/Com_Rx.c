@@ -1565,8 +1565,10 @@ uint8 Com_ReceiveSignalGroupArrayWithMetaData(
 /* Validate the signal domain before indexing its owner or array storage. */
 static boolean Com_ValidRxSignal(Com_SignalIdType id, boolean dynamic)
 {
-    if ((id >= (COM_RX_SIGNAL_COUNT)) ||
-        ((Com_RxSignalConfigs[id].Type == COM_UINT8_DYN) != dynamic)) {
+    /* A receive-only ECU can use all 65536 signal handles. */
+    const uint32 index = id;
+    if ((index >= (COM_RX_SIGNAL_COUNT)) ||
+        ((Com_RxSignalConfigs[index].Type == COM_UINT8_DYN) != dynamic)) {
         return FALSE;
     }
 #if (COM_RX_SIGNAL_GROUP_COUNT) > (COM_RX_SHADOW_COUNT)

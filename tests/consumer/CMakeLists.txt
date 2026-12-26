@@ -44,6 +44,8 @@ foreach(module IN ITEMS Com PduR LSduR CanIf Nm)
     file(CONFIGURE OUTPUT ${module}_Cfg.h CONTENT "@derived@" @ONLY)
 endforeach()
 include_directories(BEFORE "${CMAKE_CURRENT_BINARY_DIR}")
+# Only this fixture, assembled above from the bundled host-three profile.
+file(REAL_PATH "${AOSAR_CONFIG_DIR}" AOSAR_TRUSTED_CONFIG_DIR)
 add_subdirectory(../.. classic)
 if(TARGET AOSAR::CanTp)
     message(FATAL_ERROR "Unexpected CanTp runtime for an IF-only ECU")

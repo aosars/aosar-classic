@@ -6,9 +6,25 @@ project(aosar_classic VERSION 0.0.0 LANGUAGES C)
 set(AOSAR_CONFIG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/config/host" CACHE PATH
     "ECU configuration directory containing include/ and src/"
 )
+set(AOSAR_TRUSTED_CONFIG_DIR "" CACHE PATH
+    "Reviewed external ECU directory approved for host execution"
+)
 file(REAL_PATH "${AOSAR_CONFIG_DIR}" ecu_dir
     BASE_DIRECTORY "${PROJECT_SOURCE_DIR}"
 )
+
+# Native and cross validation both run a host program linked with ECU
+# objects. Pin approval to one resolved path, independent of selection.
+file(REAL_PATH "${PROJECT_SOURCE_DIR}" classic_source)
+if(NOT ecu_dir STREQUAL "${classic_source}/config/host" AND
+   NOT ecu_dir STREQUAL "${classic_source}/config/host-three" AND
+   NOT ecu_dir STREQUAL AOSAR_TRUSTED_CONFIG_DIR)
+    message(FATAL_ERROR
+        "External ECU requires AOSAR_TRUSTED_CONFIG_DIR to match its "
+        "resolved path. Review the sources before allowing host execution "
+        "for ${ecu_dir}."
+    )
+endif()
 
 set(aosar_pdu_modules CanIf LSduR PduR Com)
 set(aosar_table_modules ${aosar_pdu_modules} CanSM)

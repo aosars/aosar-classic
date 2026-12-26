@@ -134,7 +134,9 @@ add_controller_test(test_config_rx configured_routes
 target_link_libraries(test_config_rx PRIVATE aosar_host_det)
 add_stop_test(can test_config_rx can_state)
 
-# Only the reference ECU has the fixed handles used by RX-01 through RX-08.
+# External ECUs can explicitly implement the fixed RX-01..08 contract.
+option(AOSAR_TEST_REFERENCE_RX "Run the reference receive contract" OFF)
+set(rx_support aosar_host_config aosar_host_det unity)
 file(REAL_PATH "${PROJECT_SOURCE_DIR}/config" config_root)
 if(WIN32)
     # REAL_PATH preserves the caller's spelling on Windows.
@@ -245,6 +247,16 @@ endif()
 
 if(ecu_dir STREQUAL "${config_root}/host")
     set(reference_ecu TRUE)
+    if(CMAKE_GENERATOR MATCHES "Ninja" AND NOT AOSAR_COM_DEV_ERROR_DETECT)
+        set(work "${CMAKE_BINARY_DIR}/ext")
+        file(MAKE_DIRECTORY "${work}")
+        add_test(NAME external_ecu
+            COMMAND "${CMAKE_COMMAND}" "-Droot=${PROJECT_SOURCE_DIR}"
+                "-Dcompiler=${CMAKE_C_COMPILER}"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/integration/ecu.cmake"
+            WORKING_DIRECTORY "${work}"
+        )
+    endif()
     add_subdirectory(integration/cantp)
     # Exercise TP without adding a transport route to the CAN hosts.
     aosar_add_config_headers(tp_headers)
@@ -295,7 +307,6 @@ if(ecu_dir STREQUAL "${config_root}/host")
         add_test(NAME pdur_duplicate COMMAND test_pdur_duplicate)
     endif()
 
-    set(rx_support aosar_host_config aosar_host_det unity)
     add_host_test(test_com com_services unit/Com/test_com.c
         AOSAR::Com aosar_comm_headers test_schm_binding ${rx_support}
     )

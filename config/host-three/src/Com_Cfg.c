@@ -716,15 +716,9 @@ const Com_RxPolicyType Com_RxPolicies[COM_RX_SIGNAL_COUNT] = {
 };
 
 #ifdef AOSAR_COUNT_ROWS
-_Static_assert(sizeof(Com_RxIPdus) ==
-                   ((COM_RX_IPDU_COUNT) * sizeof(Com_RxIPdus[0])),
-               "Unexpected Com I-PDU count");
-_Static_assert(sizeof(Com_RxSignalRefs) ==
-                   ((COM_RX_SIGNAL_COUNT) * sizeof(Com_RxSignalRefs[0])),
-               "Unexpected Com signal reference count");
-_Static_assert(sizeof(Com_RxSignalConfigs) ==
-                   ((COM_RX_SIGNAL_COUNT) * sizeof(Com_RxSignalConfigs[0])),
-               "Unexpected Com signal count");
+AOSAR_CHECK_TABLE(Com_RxIPdus, COM_RX_IPDU_COUNT);
+AOSAR_CHECK_TABLE(Com_RxSignalRefs, COM_RX_SIGNAL_COUNT);
+AOSAR_CHECK_TABLE(Com_RxSignalConfigs, COM_RX_SIGNAL_COUNT);
 #endif /* AOSAR_COUNT_ROWS */
 const uint32 Com_RxIPduCount = COM_RX_IPDU_COUNT;
 const uint32 Com_RxSignalCount = COM_RX_SIGNAL_COUNT;
@@ -1256,14 +1250,8 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
 };
 
 #ifdef AOSAR_COUNT_ROWS
-_Static_assert(sizeof(Com_TxIPdus) ==
-                   ((COM_TX_IPDU_COUNT) * sizeof(Com_TxIPdus[0])),
-               "Unexpected Com_TxIPdus length");
-_Static_assert(sizeof(Com_TxSignalRefs) ==
-                   ((COM_TX_SIGNAL_COUNT) * sizeof(Com_TxSignalRefs[0])),
-               "Unexpected Com_TxSignalRefs length");
-_Static_assert(sizeof(Com_TxSignalConfigs) ==
-                   ((COM_TX_SIGNAL_COUNT) * sizeof(Com_TxSignalConfigs[0])),
-               "Unexpected Com_TxSignalConfigs length");
+AOSAR_CHECK_TABLE(Com_TxIPdus, COM_TX_IPDU_COUNT);
+AOSAR_CHECK_TABLE(Com_TxSignalRefs, COM_TX_SIGNAL_COUNT);
+AOSAR_CHECK_TABLE(Com_TxSignalConfigs, COM_TX_SIGNAL_COUNT);
 #endif /* AOSAR_COUNT_ROWS */
 #endif /* (COM_TX_IPDU_COUNT) > 0u */

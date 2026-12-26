@@ -1,0 +1,318 @@
+# Copyright 2026 AOSAR
+# SPDX-License-Identifier: Apache-2.0
+cmake_minimum_required(VERSION 3.25)
+
+# Build a standalone ECU. No CanTp headers, transport tables or generator.
+set(host "${root}/config/host")
+set(ecu "${CMAKE_CURRENT_BINARY_DIR}/ecu")
+set(types "${ecu}/include/ComStack_Types.h")
+set(header "${ecu}/include/Com_Cfg.h")
+set(table "${ecu}/src/Com_Cfg.c")
+set(filters "${ecu}/src/CanIf_Cfg.c")
+configure_file("${host}/include/ComStack_Types.h" "${types}" COPYONLY)
+foreach(module IN ITEMS CanIf LSduR PduR Com CanSM)
+    foreach(path IN ITEMS "include/${module}_Cfg.h" "src/${module}_Cfg.c")
+        configure_file("${host}/${path}" "${ecu}/${path}" COPYONLY)
+    endforeach()
+endforeach()
+
+function(change path before after)
+    file(READ "${path}" original)
+    string(REPLACE "${before}" "${after}" updated "${original}")
+    if(updated STREQUAL original)
+        message(FATAL_ERROR "Missing '${before}' in ${path}")
+    endif()
+    file(WRITE "${path}" "${updated}")
+    if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
+        execute_process(COMMAND touch -t 200001010000 "${path}"
+            COMMAND_ERROR_IS_FATAL ANY)
+    endif()
+endfunction()
+
+# A compilation or link failure unrelated to the test must not pass it.
+function(reject build target reason)
+    # Preserve quoted type names in localized UTF-8 Ninja diagnostics.
+    execute_process(COMMAND "${CMAKE_COMMAND}" --build ${build}
+        --target ${target}
+        RESULT_VARIABLE status OUTPUT_VARIABLE log ERROR_VARIABLE log
+        ENCODING UTF-8)
+    if(status EQUAL 0 OR NOT log MATCHES "${reason}")
+        message(FATAL_ERROR "${build}/${target} expected '${reason}'\n${log}")
+    endif()
+endfunction()
+
+set(configure "${CMAKE_COMMAND}" -G Ninja -S "${root}"
+    "-DCMAKE_C_COMPILER=${compiler}")
+
+function(reject_untrusted)
+    execute_process(COMMAND ${configure} ${ARGN} RESULT_VARIABLE status
+        OUTPUT_VARIABLE log ERROR_VARIABLE log)
+    if(status EQUAL 0 OR
+       NOT log MATCHES "External ECU requires AOSAR_TRUSTED_CONFIG_DIR")
+        message(FATAL_ERROR "Expected external ECU trust rejection\n${log}")
+    endif()
+endfunction()
+
+# A cached approval must not follow a change of ECU in the same build.
+function(configure_external build)
+    set(args -B "${build}" ${ARGN})
+    set(selected "-DAOSAR_CONFIG_DIR=${ecu}")
+    reject_untrusted(${args} ${selected} -UAOSAR_TRUSTED_CONFIG_DIR)
+    execute_process(COMMAND ${configure} ${args} ${selected}
+        "-DAOSAR_TRUSTED_CONFIG_DIR=${ecu}" COMMAND_ERROR_IS_FATAL ANY)
+    file(COPY "${ecu}/" DESTINATION "${ecu}-copy")
+    reject_untrusted(${args} "-DAOSAR_CONFIG_DIR=${ecu}-copy")
+    execute_process(COMMAND ${configure} ${args} ${selected}
+        COMMAND_ERROR_IS_FATAL ANY)
+endfunction()
+
+set(build "${CMAKE_COMMAND}" --build native)
+set(check ${build} --target aosar_check_config)
+configure_external(native -DBUILD_TESTING=OFF)
+execute_process(COMMAND ${check} COMMAND_ERROR_IS_FATAL ANY)
+
+function(reject_config reason)
+    reject(native aosar_check_config "${reason}")
+    if(cross)
+        reject(cross aosar_host_config "${reason}")
+    endif()
+endfunction()
+
+# Restore the original definition after each independent negative case.
+function(reject_input file before after reason)
+    change("${ecu}/${file}" "${before}" "${after}")
+    reject_config("${reason}")
+    configure_file("${host}/${file}" "${ecu}/${file}" COPYONLY)
+endfunction()
+
+function(reject_header before after reason)
+    reject_input(include/ComStack_Types.h "${before}" "${after}" "${reason}")
+endfunction()
+
+function(reject_type type original invalid)
+    reject_header("${original} ${type}" "${invalid} ${type}"
+        "${type} must match")
+endfunction()
+
+reject_type(CbkHandleIdType uint16 uint32)
+reject_type(NetworkHandleType uint8 uint16)
+reject_type(PduIdType uint16 uint32)
+reject_type(PduLengthType uint32 uint16)
+reject_type(CbkHandleIdType uint16 "const uint16")
+reject_type(NetworkHandleType uint8 "const uint8")
+reject_type(PduLengthType uint32 "volatile uint32")
+reject_header("TP_BS = 0x01" "TP_BS = 0x03" "Transport parameter selectors")
+reject_header("PduLengthType TxTpDataCnt" "uint16 TxTpDataCnt"
+    "Transport retry field types")
+reject_header("uint8 *MetaDataPtr" "const uint8 *MetaDataPtr"
+    "MetaDataPtr must match")
+change("${types}" "*SduDataPtr;" "*Temporary;")
+change("${types}" "*MetaDataPtr;" "*SduDataPtr;")
+reject_header("*Temporary;" "*MetaDataPtr;" "PDU field layout")
+
+# Generic uses the host ABI. A real target executable must never run.
+if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
+    configure_external(cross -DCMAKE_SYSTEM_NAME=Generic)
+    set(cross "${CMAKE_COMMAND}" --build cross --target aosar_host_config)
+    execute_process(COMMAND ${cross} COMMAND_ERROR_IS_FATAL ANY)
+endif()
+
+# Both I-PDUs still fit the table, and all four signals are assigned once.
+# Command now owns every signal. Limit has a valid index but no references.
+change("${table}" "3u, .FirstRef = 0u, .SignalCount = 3u"
+    "5u, .FirstRef = 0u, .SignalCount = 4u")
+change("${table}" ".BitPosition = 7u," ".BitPosition = 31u,")
+change("${filters}" ".Length = 3u," ".Length = 5u,")
+reject_input(src/Com_Cfg.c ".FirstRef = 3u, .SignalCount = 1u"
+    ".FirstRef = 3u, .SignalCount = 0u" "route for I-PDU 1")
+configure_file("${host}/src/CanIf_Cfg.c" "${filters}" COPYONLY)
+
+# Compile the real signal bounds without linking fictitious 64K tables.
+file(READ "${header}" com)
+string(REGEX MATCH "COM_TX_IPDU_COUNT +2u" tx_count "${com}")
+change("${header}" "${tx_count}" "COM_TX_IPDU_COUNT 0u")
+reject(native aosar_com "Tx signals and timeout callbacks require")
+change("${header}" "COM_TX_IPDU_COUNT 0u" "${tx_count}")
+string(REGEX MATCH "COM_RX_SIGNAL_COUNT +2u" count "${com}")
+change("${header}" "${count}" "COM_RX_SIGNAL_COUNT 1u")
+reject(native aosar_com "Each Com Rx I-PDU requires a signal")
+change("${header}" "COM_RX_SIGNAL_COUNT 1u" "${count}")
+change("${header}" "${count}" "COM_RX_SIGNAL_COUNT 65532u")
+execute_process(COMMAND ${build} --target aosar_com COMMAND_ERROR_IS_FATAL ANY)
+change("${header}" "65532u" "65533u")
+reject(native aosar_com "Com signal handles must fit")
+change("${header}" "65533u" "65536u")
+foreach(module IN ITEMS CanIf LSduR PduR Com)
+    set(path "${ecu}/include/${module}_Cfg.h")
+    file(READ "${path}" cfg)
+    string(REGEX REPLACE "(_TX_(ROUTE|PDU|IPDU|SIGNAL)_COUNT +)[24]u"
+        "\\1 0u" rx "${cfg}")
+    if(rx STREQUAL cfg)
+        message(FATAL_ERROR "Missing Tx counts in ${path}")
+    endif()
+    file(WRITE "${path}" "${rx}")
+endforeach()
+execute_process(COMMAND ${build} --target aosar_com COMMAND_ERROR_IS_FATAL ANY)
+change("${header}" "65536u" "65537u")
+reject(native aosar_com "Com signal handles must fit")
+change("${header}" "65537u" "2u")
+execute_process(COMMAND ${check} COMMAND_ERROR_IS_FATAL ANY)
+
+# CFG-01..03. Filter identity, unique ownership and shortest frame.
+reject_input(src/CanIf_Cfg.c "0x456u" "0x123u" "share a filter key")
+set(routes "${ecu}/src/PduR_Cfg.c")
+change("${routes}" "ComConf_ComIPdu_StatusIPdu" "COM_RX_IPDU_COUNT")
+reject(native aosar_check_config "Invalid PduR route 1")
+change("${routes}" "COM_RX_IPDU_COUNT" "ComConf_ComIPdu_WheelIPdu")
+reject(native aosar_check_config "invalid I-PDU or signal layout")
+configure_file("${host}/src/PduR_Cfg.c" "${routes}" COPYONLY)
+reject_input(src/Com_Cfg.c "    ComConf_ComSignal_WheelByte," ""
+    "Unexpected ECU table length")
+reject_input(src/Com_Cfg.c "    ComConf_ComSignal_WheelByte,"
+    "    ComConf_ComSignal_StatusByte," "invalid I-PDU or signal layout")
+
+# The host's controller limit does not apply to target builds. The
+# dependency between CanSM and CanIf does, even on a receive-only ECU.
+set(canif "${ecu}/include/CanIf_Cfg.h")
+change("${canif}" "TX_CONFIRM_POLLING_SUPPORT STD_ON"
+    "TX_CONFIRM_POLLING_SUPPORT STD_OFF")
+reject_input(src/CanSM_Cfg.c "BorTxConfirmationPolling = FALSE"
+    "BorTxConfirmationPolling = TRUE" "network 0 requires CanIf Tx polling")
+if(cross)
+    # Only the second network polls. The host controller limit must stay
+    # out of the way, including after restoring CanIf support.
+    set(sm "${ecu}/include/CanSM_Cfg.h")
+    set(networks "${ecu}/src/CanSM_Cfg.c")
+    change("${sm}" "CANSM_NETWORK_COUNT    1u" "CANSM_NETWORK_COUNT 2u")
+    change("${sm}" "CANSM_CONTROLLER_COUNT 1u" "CANSM_CONTROLLER_COUNT 2u")
+    change("${sm}" "CANSM_SINGLE_NETWORK    STD_ON"
+        "CANSM_SINGLE_NETWORK STD_OFF")
+    change("${sm}" "CANSM_SINGLE_CONTROLLER STD_ON"
+        "CANSM_SINGLE_CONTROLLER STD_OFF")
+    change("${networks}" "{ CANIF_CONTROLLER_ID }"
+        "{ CANIF_CONTROLLER_ID, 1u }")
+    change("${networks}" "} };" [=[}, {
+    .Handle = 1u, .ControllerCount = 1u, .BorTxConfirmationPolling = TRUE,
+} };]=])
+    reject(cross aosar_host_config "network 1 requires CanIf Tx polling")
+endif()
+change("${canif}" "TX_CONFIRM_POLLING_SUPPORT STD_OFF"
+    "TX_CONFIRM_POLLING_SUPPORT STD_ON")
+if(cross)
+    execute_process(COMMAND ${cross} COMMAND_ERROR_IS_FATAL ANY)
+    configure_file("${host}/include/CanSM_Cfg.h" "${sm}" COPYONLY)
+    configure_file("${host}/src/CanSM_Cfg.c" "${networks}" COPYONLY)
+endif()
+
+# Run these checks with both the native and Generic build paths.
+reject_type(PduIdType uint16 "const uint16")
+# Even an IF-only ECU must expose the TP types to C99 clients. Inserting
+# a field can silently redirect a positional initializer without changing
+# the structure size or the relative order of the required members.
+reject_header("} BufReq_ReturnType;" "} OtherResult;" "BufReq_ReturnType")
+reject_header("} TPParameterType;" "} OtherParameter;" "TPParameterType")
+# A boolean alias folds values 2 and 3 into 1. Never narrow the expected
+# encoding through the ECU typedef before comparing it.
+function(reject_tp type reason)
+    reject_header("} ${type};" "} OtherType;\ntypedef boolean ${type};"
+        "${reason}")
+    reject_header("} ${type};" "} const ${type};" "${reason}")
+    reject_header("} ${type};" "} volatile ${type};" "${reason}")
+endfunction()
+
+reject_tp(BufReq_ReturnType "Transport buffer results")
+reject_tp(TPParameterType "Transport parameter selectors")
+reject_tp(TpDataStateType "Transport data states")
+reject_header("BUFREQ_E_BUSY = 0x02" "BUFREQ_E_BUSY = 0x01"
+    "Transport buffer results")
+reject_header("TP_CONFPENDING = 0x02" "TP_CONFPENDING = 0x01"
+    "Transport data states")
+reject_header("PduLengthType SduLength;"
+    "PduLengthType Extra;\n    PduLengthType SduLength;"
+    "PDU field layout")
+reject_header("PduLengthType TxTpDataCnt;"
+    "PduLengthType Extra;\n    PduLengthType TxTpDataCnt;"
+    "Transport retry field layout")
+reject_header("} RetryInfoType;" "    uint32 Extra;\n} RetryInfoType;"
+    "Transport retry field layout")
+if(cross)
+    execute_process(COMMAND ${cross} COMMAND_ERROR_IS_FATAL ANY)
+endif()
+
+# Assert the opt-in suite actually ran, including both diagnostic modes.
+execute_process(COMMAND ${configure} -B native -DBUILD_TESTING=ON
+    -DAOSAR_TEST_REFERENCE_RX=ON COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+set(run "${CMAKE_CTEST_COMMAND}" --test-dir native --no-tests=error
+    --output-on-failure)
+execute_process(COMMAND ${run} -R "^RX-|^configured_routes$"
+    OUTPUT_VARIABLE results RESULT_VARIABLE status)
+if(NOT status EQUAL 0 OR NOT results MATCHES "out of 20")
+    message(FATAL_ERROR "Expected 19 RX cases and one route test\n${results}")
+endif()
+set(expected configured_routes RX-05-08-errors)
+foreach(id IN ITEMS 01 02 03 04 05 06 07 07-prepare 08)
+    list(APPEND expected RX-${id} RX-${id}-det)
+endforeach()
+foreach(name IN LISTS expected)
+    if(NOT results MATCHES "${name} +[.]+ +Passed")
+        message(FATAL_ERROR "Missing ${name}\n${results}")
+    endif()
+endforeach()
+
+change("${table}" ".BitPosition = 8u" ".BitPosition = 9u")
+foreach(attempt RANGE 1 2)
+    reject_config("invalid I-PDU or signal layout")
+endforeach()
+
+# Recover with a different layout. Same numeric ID on Classic and FD.
+change("${filters}" "0x456u" "0x40000123u")
+change("${filters}" ".MinLength = 2u" ".MinLength = 64u")
+change("${table}" ".Length = 2u" ".Length = 64u")
+change("${table}" ".BitPosition = 9u" ".BitPosition = 504u")
+
+# Switch both builds in place. Keep the two ECU directories intact so
+# the second switch also checks reuse of the first directory's objects.
+function(check_selection path length position)
+    set(selected "-DAOSAR_CONFIG_DIR=${path}"
+        "-DAOSAR_TRUSTED_CONFIG_DIR=${path}")
+    execute_process(COMMAND ${configure} -B native ${selected}
+        -DAOSAR_TEST_REFERENCE_RX=OFF COMMAND_ERROR_IS_FATAL ANY)
+    execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+    execute_process(COMMAND ${run} COMMAND_ERROR_IS_FATAL ANY)
+    if(NOT cross)
+        return()
+    endif()
+
+    execute_process(COMMAND ${configure} -B cross ${selected}
+        COMMAND_ERROR_IS_FATAL ANY)
+    execute_process(COMMAND ${cross} COMMAND_ERROR_IS_FATAL ANY)
+    get_filename_component(name "${path}" NAME)
+    foreach(ext IN ITEMS obj o)
+        file(GLOB_RECURSE object "cross/Com_Cfg.c.${ext}")
+        list(FILTER object INCLUDE REGEX "/aosar_host_config[.]dir/")
+        list(FILTER object INCLUDE REGEX "/${name}/src/Com_Cfg[.]c[.]")
+        execute_process(COMMAND "${compiler}" -std=c11 -Wall -Wextra -Werror
+            "-I${root}/bsw/include" "-I${path}/include"
+            "-I${root}/bsw/communication/Com/include"
+            "-I${root}/bsw/communication/Com/config"
+            "-DEXPECTED_LENGTH=${length}u" "-DEXPECTED_POSITION=${position}u"
+            "${CMAKE_CURRENT_LIST_DIR}/check_com.c" "${object}" -o check_com
+            COMMAND_ERROR_IS_FATAL ANY)
+        execute_process(COMMAND ./check_com COMMAND_ERROR_IS_FATAL ANY)
+    endforeach()
+endfunction()
+
+# The original two-byte Classical CAN layout now filters the wheel byte.
+# The all-ones route test must still see the updated status byte.
+set(other "${ecu}-copy")
+change("${other}/include/Com_Cfg.h" "COM_RX_FILTER                 STD_OFF"
+    "COM_RX_FILTER STD_ON")
+file(APPEND "${other}/src/Com_Cfg.c" [=[
+const Com_RxFilterType Com_RxFilters[COM_RX_SIGNAL_COUNT] = {
+    [ComConf_ComSignal_WheelByte] = { .Algorithm = COM_FILTER_NEVER }
+};
+]=])
+check_selection("${ecu}" 64 504)
+check_selection("${other}" 2 8)
+check_selection("${ecu}" 64 504)

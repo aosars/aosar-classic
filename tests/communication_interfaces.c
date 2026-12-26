@@ -114,9 +114,15 @@ CHECK_TYPE(&trace_com, rx_indication);
 CHECK_TYPE(&CanIf_RxPdus[0], const CanIf_RxPduConfigType *);
 CHECK_TYPE(&LSduR_RxDestinations[0], const PduIdType *);
 CHECK_TYPE(&PduR_RxDestinations[0], const PduIdType *);
-CHECK_TYPE(&Com_RxIPdus[0], const Com_RxIPduConfigType *);
-CHECK_TYPE(&Com_RxSignalRefs[0], const Com_SignalIdType *);
-CHECK_TYPE(&Com_RxSignalConfigs[0], const Com_SignalConfigType *);
+CHECK_TYPE(((Com_IPduConfigType){ 0 }).Length, PduLengthType);
+CHECK_TYPE(((Com_IPduConfigType){ 0 }).FirstRef, uint32);
+CHECK_TYPE(((Com_IPduConfigType){ 0 }).SignalCount, uint32);
+CHECK_TYPE(&Com_RxIPduCount, const uint32 *);
+CHECK_TYPE(&Com_RxSignalCount, const uint32 *);
+CHECK_TYPE(&Com_RxIPdus, const Com_RxIPduConfigType (*)[COM_RX_IPDU_COUNT]);
+CHECK_TYPE(&Com_RxSignalRefs, const Com_SignalIdType (*)[COM_RX_SIGNAL_COUNT]);
+CHECK_TYPE(&Com_RxSignalConfigs,
+           const Com_SignalConfigType (*)[COM_RX_SIGNAL_COUNT]);
 
 CHECK_TYPE(&Can_Write,
            Std_ReturnType (*)(Can_HwHandleType, const Can_PduType *));
@@ -184,7 +190,8 @@ CHECK_TYPE(&PduR_TxConfirmations[0], const PduIdType *);
 CHECK_TYPE(Com_TxTimeoutCallbacks[0], void (*)(uint16));
 #endif /* (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u */
 CHECK_TYPE(&Com_SwitchIpduTxMode, void (*)(PduIdType, boolean));
-CHECK_TYPE(&Com_TxIPdus[0], const Com_TxIPduConfigType *);
-CHECK_TYPE(&Com_TxSignalRefs[0], const Com_SignalIdType *);
-CHECK_TYPE(&Com_TxSignalConfigs[0], const Com_TxSignalConfigType *);
+CHECK_TYPE(&Com_TxIPdus, const Com_TxIPduConfigType (*)[COM_TX_IPDU_COUNT]);
+CHECK_TYPE(&Com_TxSignalRefs, const Com_SignalIdType (*)[COM_TX_SIGNAL_COUNT]);
+CHECK_TYPE(&Com_TxSignalConfigs,
+           const Com_TxSignalConfigType (*)[COM_TX_SIGNAL_COUNT]);
 #endif /* (COM_TX_IPDU_COUNT) > 0u */
