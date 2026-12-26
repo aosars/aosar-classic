@@ -751,6 +751,15 @@ and each of five Rx flags in isolation.
 These are serial host checks on handwritten tables. The eight P
 ratings and the 00229 deviation are unchanged.
 
+[ADR-70](cantp-addressing.md#acceptance-contract) adds
+[separate Com buffers](cantp.md) for Classic and FD. Check N_Br at
+the Classic block boundary, N_Cr within the FD block and each final
+result, including success after the other route times out. Rotating
+the [PduR maps](bsw-configuration.md) keeps all five IDs unique but
+changes the endpoints. This extends the same host evidence. ECUC
+references, automatic ID assignment and conversion from seconds
+still require configuration tool support. Ratings stay unchanged.
+
 [TP-41](cantp.md#tp-41-public-configuration-and-channel-timing) checks
 the public configuration type (00340), private channel and implementation
 types (00285, 00296) and table-driven channel timing (00286). The public

@@ -213,6 +213,10 @@ ADR-69 covers overlapping Classic and FD receivers, N_Cr budgets
 one microsecond apart and all pairwise PduR route swaps. Two Linux
 build directories let CTest run the incremental checks in parallel.
 
+ADR-70 checks interleaved reception through completion, including
+one timeout and one success. Eight PduR rotations exercise wrong
+destinations with unique IDs. The large timing grids stay unchanged.
+
 ## Configuration automation
 
 Replace the handwritten header and tables with Rust CLI output. Pass CFG-01

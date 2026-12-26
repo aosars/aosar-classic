@@ -713,6 +713,13 @@ identify an Rx destination (2), Tx confirmation (3) or Rx flag (4)
 error. Expect distinct target object digests even when two edits
 return the same code. Restore the table and check both objects again.
 
+[ADR-70](cantp-addressing.md#acceptance-contract) also rotates the
+five Com IDs by one to four positions in either the Rx table or the
+Tx confirmation table. All IDs stay unique and the metadata flags
+stay in place. The same checks apply to all 33 edits, including the
+eight rotations. Only `cantp_cross_config` runs these checks.
+The sparse ID group does not repeat them.
+
 Linux CTest runs `cantp_cross_config` and `cantp_cross_sparse` in
 separate directories. The first covers configuration changes, dense
 IDs, ADR-51 through ADR-56 and the mapping checks. The second runs

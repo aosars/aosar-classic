@@ -714,6 +714,10 @@ at the PduR/Com boundary for ADR-20.
   in both start orders. Check every pair of [PduR Rx destinations
   and Tx confirmations](bsw-configuration.md) and each Rx metadata
   flag. Reverse both ADR-68 ID pairs in a separate incremental build.
+- **ADR-70** [Interleave Classic and FD data](cantp.md) with distinct
+  buffers. Finish both messages or complete one after its peer times
+  out. [Rotate all five Com IDs](bsw-configuration.md) independently
+  in the Rx and Tx confirmation tables.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77
