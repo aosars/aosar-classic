@@ -542,9 +542,12 @@ static void CanTp_ConfirmData(CanTp_ChannelType *channel, Std_ReturnType result)
          * diagnostics to the due main tick, outside the calling hook. */
         sender->Phase = CANTP_TX_DRAINED;
     } else if ((result != E_OK) || (sender->RemainingBytes == 0u)) {
-        const boolean ok = result == E_OK;
-        CanTp_Release(channel, ok ? E_OK : E_NOT_OK, CANTP_SID_CONFIRM,
-                      ok ? 0u : CANTP_E_COM, 0u);
+        if (result == E_OK) {
+            CanTp_Release(channel, E_OK, CANTP_SID_CONFIRM, 0u, 0u);
+        } else {
+            CanTp_Release(channel, E_NOT_OK, CANTP_SID_CONFIRM, CANTP_E_COM,
+                          0u);
+        }
 #if (CANTP_PENDING_TX_NSDU_SUPPORT) == STD_ON
         if (channel->Tx.Active && !channel->Dispatching &&
             (sender->Phase == CANTP_TX_SLOT)) {

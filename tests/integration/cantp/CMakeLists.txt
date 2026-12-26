@@ -82,6 +82,10 @@ function(add_frame_test profile)
     set(target cantp_${profile})
     add_library(${target} STATIC ${cantp_sources})
     aosar_configure_c11(${target})
+    # Keep conversion checks local to the existing frame test builds.
+    if(NOT MSVC AND CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(${target} PRIVATE -Wconversion)
+    endif()
     target_link_libraries(${target} PUBLIC frame_stack PRIVATE aosar_memmap)
     add_host_test(test_${target} ${target} test_frames.c
         ${target} test_cantp_check aosar_host_det unity

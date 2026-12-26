@@ -488,8 +488,8 @@ completion to catch extra callbacks.
 
 ADR-71 uses one receive buffer per Com I-PDU for both single and
 overlapping transfers. Check the accepted length, committed bytes and
-one terminal indication per grant. Each of the six variants now runs
-3,376 overlap cases. These totals include the ADR-70 timing choices.
+one terminal indication per grant. Through ADR-71 each of the six
+variants covers 3,376 overlap cases, including the ADR-70 timings.
 
 - Run the 600 deadline combinations twice. Stagger the initial CTS
   confirmations to withhold CF1, then stagger CF1 on two live routes
@@ -519,6 +519,42 @@ Neither route may copy FF data, poll, send FC or report an IdsM
 event. Check the expected Det errors, then accept a fresh SF on each
 bus without further reports. The host exceptions to 00166 and 00318
 remain open.
+
+ADR-72 adds two groups to the same six frame tests. Each variant
+runs 5,220 overlap cases in total, plus separate checks for rejected
+configurations and Tx confirmations.
+
+- In 576 cases, pair six N_Cr budgets due on tick three with four due
+  on tick four or five. Vary the FF order and whether each route has
+  received CF1. On the timeout tick, inject the missing CF and accept
+  a one-byte SF on the released route. Reuse Classic or Mixed 29, or
+  change both node addresses and N_AE on FD. Check the new payload
+  and FD metadata after each old CF2. The other route must keep its
+  remaining time and finish with its own bytes.
+- In 1,268 cases, start both CF1 waits together and deliver both CF1s
+  immediately. Across 100 budget pairs, 317 choices of pair and tick
+  allow either route to finish first. Repeat its CF2 on every remaining
+  live tick of the other route. Finish that route on its last live tick
+  or let it expire and replay both CF2s. Only a timeout adds Det reports
+  and a configured N_Cr event, after the upper failure indication.
+
+With both CF2 waits active, validate one changed row at a time. With
+STmin of 100 or 1,000 µs, accept N_Cr of 112 or 1,112 µs respectively
+and reject 1 µs less. With 7 ms for N_Br and 2 ms for N_Ar, accept a
+peer N_Bs of 10,001 µs and reject 10,000 µs at exactly 90%. With DET
+off, pass each rejected table to Init. Repeat the 90% rejection with
+BS and STmin both set to zero in the candidate row. After each rejection
+read back the original BS and STmin codes on both N-SDUs. Classic keeps
+1 and `0xF1` with 1 µs left. FD keeps 2 and `0x01` with 2,001 µs left.
+On the next tick Classic times out and FD can still finish.
+
+On both buses, a failed SF confirmation must release the frame handle
+and clear the Tx timer immediately. Check one upper failure and one
+communication error before draining the late success. Reuse the handle
+for a new SF. The online host mailbox must keep the new frame pending
+until its own confirmation delivers success. The host also checks that
+an unexpected result byte (`0xFF`) maps to `E_NOT_OK`. GCC and Clang
+compile the six frame test libraries with `-Wconversion` outside MSVC mode.
 
 CI and coverage default to four CTest workers. On Linux, CTest starts
 two [independent cross builds](bsw-configuration.md) first, each
