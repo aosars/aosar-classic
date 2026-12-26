@@ -675,6 +675,23 @@ last ID twice and each occupied ID, then repair the fifth ID with
 callback handles and PduR targets from both native and Generic
 objects after repair and again after restoring capacity.
 
+[ADR-67](cantp-addressing.md#acceptance-contract) adds the ascending
+orders 56319/56320 and 65311/65312 with the same capacities and
+repair IDs as ADR-66. In both Rx/Tx orders, the incremental build
+still rejects the old ID twice after a one-sided reduction, builds
+the repair, rejects the old ID again and restores the capacity.
+
+For every binding above, the [readback check](../tests/integration/cantp/stack/check_pdur.c)
+copies both five-row tables from each linked object. It tries all four
+occupied IDs on row five in each direction with
+`CanTp_DeriveChannelCount`, then validates the restored copy. This
+saves eight rebuilds per asymmetric sparse case. Dense and full-range
+sparse cases retain duplicate checks through the build as well.
+Readback also checks each PduR Rx `ComId` against its expected route.
+Swapping the Classical CAN and FD destinations in the Generic object
+alone must fail that check even though both IDs are in range and
+unique. Restoring the table must pass.
+
 With tables enabled, CanTp accepts at most 65536 PduR TP callbacks and
 65536 LSduR TP frames per direction. A local data frame ID of 65535
 uses row 65535. To select the same ID for reverse FC, set `FcSlot` to

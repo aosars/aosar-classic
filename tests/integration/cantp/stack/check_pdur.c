@@ -12,8 +12,12 @@
 #include "ComStack_Types.h"
 #include "PduR.h"
 #include "PduR_LSduR.h"
+#include "PduR_RxConfig.h"
 #include "PduR_TxConfig.h"
 #include "Std_Types.h"
+#include "stack.h"
+
+#include <string.h>
 
 static uint32 deliveries;
 
@@ -51,8 +55,40 @@ void Com_TpRxIndication(PduIdType id, Std_ReturnType result)
     (void)result;
 }
 
+/**
+ * @brief Try each occupied ID on row five of each linked table.
+ * @pre Both directions have five valid rows. Only local copies are edited.
+ * @retval TRUE All collisions fail and the restored copy validates.
+ * @retval FALSE A collision passed or the restored copy was invalid.
+ * @see SWS_CanTp_00147, ECUC_CanTp_00301, ECUC_CanTp_00268
+ */
+static boolean rejects_duplicates(void)
+{
+    CanTp_RxNSduType rx[5];
+    CanTp_TxNSduType tx[5];
+    CanTp_ConfigType cfg = CanTp_Config;
+    (void)memcpy(rx, cfg.Rx.Items, sizeof(rx));
+    (void)memcpy(tx, cfg.Tx.Items, sizeof(tx));
+    cfg.Rx.Items = rx;
+    cfg.Tx.Items = tx;
+    for (uint32 i = 0u; i < 4u; ++i) {
+        rx[4].Link.Id = rx[i].Link.Id;
+        if (CanTp_DeriveChannelCount(&cfg) != 0u) {
+            return FALSE;
+        }
+        rx[4].Link.Id = CanTp_Config.Rx.Items[4].Link.Id;
+        tx[4].Link.Id = tx[i].Link.Id;
+        if (CanTp_DeriveChannelCount(&cfg) != 0u) {
+            return FALSE;
+        }
+        tx[4].Link.Id = CanTp_Config.Tx.Items[4].Link.Id;
+    }
+    return CanTp_ValidateChannels(&cfg);
+}
+
 int main(void)
 {
+    const PduIdType com[5] = { CLASSIC, FD, FIXED, NORMAL_FIXED, MIXED };
     const PduIdType rx[5] = { EXPECTED_FIXED, EXPECTED_RX };
     const PduIdType tx[5] = { EXPECTED_FIXED, EXPECTED_TX };
     uint8 data = 0u;
@@ -72,6 +108,13 @@ int main(void)
             (PduR_TpTxRoutes[i].CanTpId != tx[i])) {
             return 1;
         }
+        /* ADR-67. A swap can preserve both range and uniqueness. */
+        if (PduR_TpRxRoutes[i].ComId != com[i]) {
+            return 2;
+        }
+    }
+    if (!rejects_duplicates()) {
+        return 1;
     }
     /* A rejected TP destination leaves even the valid IF route offline. */
     PduR_Init(NULL_PTR);

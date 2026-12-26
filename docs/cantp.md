@@ -388,8 +388,8 @@ cycles. Zero means no main function call since CTS confirmation
 or the preceding CF. N_Cr must still hold 3000 µs before the CF.
 The three fixed waits cover 10 to 160 bytes and the six alternating
 waits cover 20 to 160 bytes. Across eight N_Br pairs this adds
-5,720 cases for a total of 10,392 per frame profile. Classical CAN
-still waits one tick.
+5,720 cases for a total of 10,392 per frame profile. ADR-66 uses
+a one-tick wait on Classical CAN.
 
 With CanTp DET off, `cantp_sweep_midpoint` exchanges 500 and 501 µs
 in the last tick of N_Ar and local N_Br. For example, 500/1501 and
@@ -400,9 +400,34 @@ budget pairs and 21,974,528 cases across both buses and both
 confirmation results. Each checks polling, diagnostic order
 and reception after the old OVFLW confirmation.
 
+ADR-67 lets Classical CAN CF1 and CF2 each wait zero, one or two
+cycles after their own CTS confirmation. Pair all nine combinations
+with the 10,392 FD cases above for 93,528 traces per frame profile.
+Check N_Cr before each CF (3000, 2000 or 1000 µs). At the copy
+callback, expect local N_Br at a nonfinal block boundary, a fresh
+N_Cr inside a block and zero at completion.
+
+The same `cantp_sweep_midpoint` test adds 32 pairs with equal offsets
+of 500/500 or 501/501 µs. Keep all earlier cases. For these new pairs,
+inject the next FF at ticks 0 through 5, 254 and 255. This covers every
+N_Ar expiry tick, the following tick and the last one-tick interval.
+Confirm the old OVFLW at every tick from that FF through 255. The
+1,524 ordered tick pairs per budget, bus and result add 195,072 cases.
+The default DET-off run covers 22,169,600 cases across 199 budget pairs.
+
+To check every FF arrival for the new pairs, run the following from
+the repository root after a Linux host Release build. This covers
+4,210,688 cases including the 195,072 above. Together the runs cover
+26,185,216 distinct cases. An unknown selector or extra argument fails
+the sweep executable.
+
+```sh
+.build/Linux/host-release/tests/test_cantp_stack sweep-midpoint-same
+```
+
 CI and coverage default to four parallel CTest processes. On Linux
-CTest gives the cross build first priority. The four sweeps
-with 32 budget pairs each have the next priority. In a fresh
+CTest gives the cross build first priority. The four largest sweeps
+have the next priority. In a fresh
 four-worker run, three can start alongside the cross build or
 all four can start together when it is absent. Each process keeps
 its own serial host state. Set `CTEST_PARALLEL_LEVEL=1` for serial

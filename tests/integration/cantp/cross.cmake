@@ -189,13 +189,18 @@ build_header("${settings}")
 
 # ADR-47. Generic and Linux share the host ABI in this fixture.
 # Link each real table object to the same native PduR and ID checks.
-function(check_linked_ids object)
+file(GLOB_RECURSE config
+    "${native}/config/CMakeFiles/aosar_host_config.dir/CanTp_Cfg.c.o")
+file(GLOB_RECURSE target_config "cross/CanTp_Cfg.c.obj")
+
+function(check_linked_ids object expected_status)
     execute_process(COMMAND "${compiler}" check_pdur.o "${object}"
         "${libs}/PduR/libaosar_pdur.a" -o check_pdur COMMAND_ERROR_IS_FATAL ANY)
     execute_process(COMMAND ./check_pdur RESULT_VARIABLE status)
-    if(NOT status EQUAL 0)
+    if(NOT "${status}" STREQUAL "${expected_status}")
         message(FATAL_ERROR
-            "Expected IDs ${rx_id}/${tx_id} in ${object}")
+            "Readback ${object} (fixed IDs ${fixed_ids}) returned ${status}, "
+            "expected ${expected_status}")
     endif()
 endfunction()
 
@@ -205,9 +210,6 @@ function(check_id_objects rx_id tx_id)
     backdate_stamps()
     execute_process(COMMAND "${CMAKE_COMMAND}" --build "${native}"
         --target aosar_pdur COMMAND_ERROR_IS_FATAL ANY)
-    file(GLOB_RECURSE config
-        "${native}/config/CMakeFiles/aosar_host_config.dir/CanTp_Cfg.c.o")
-    file(GLOB_RECURSE target_config "cross/CanTp_Cfg.c.obj")
     execute_process(COMMAND "${compiler}" -std=c11 -Wall -Wextra -Werror
         "-I${root}/bsw/include" "-I${ecu}/include"
         "-I${root}/bsw/communication/CanTp/config"
@@ -219,8 +221,8 @@ function(check_id_objects rx_id tx_id)
         "-DEXPECTED_FIXED=${expected}u"
         "-DEXPECTED_RX=${rx_id}u" "-DEXPECTED_TX=${tx_id}u"
         -c "${stack}/check_pdur.c" -o check_pdur.o COMMAND_ERROR_IS_FATAL ANY)
-    check_linked_ids("${config}")
-    check_linked_ids("${target_config}")
+    check_linked_ids("${config}" 0)
+    check_linked_ids("${target_config}" 0)
 endfunction()
 
 # ADR-48. Keep the shortened count. Move only the affected fifth
@@ -324,9 +326,13 @@ function(check_sparse_bindings third fourth count)
     endforeach()
     file(WRITE "${table}" "${sparse}")
     backdate("${table}")
-    check_id_spaces(${count} 65536 REMAP ${fixed_ids})
-    if(NOT count EQUAL 65536)
-        check_id_spaces(65536 ${count} REMAP ${fixed_ids})
+    # ADR-67. Check all duplicates on copies of both linked tables.
+    # Keep full-range collisions through the actual incremental build too.
+    if(count EQUAL 65536)
+        check_id_spaces(65536 65536 REMAP ${fixed_ids})
+    else()
+        check_id_spaces(${count} 65536 REMAP)
+        check_id_spaces(65536 ${count} REMAP)
     endif()
     file(WRITE "${table}" "${valid}")
     backdate("${table}")
@@ -379,8 +385,26 @@ check_sparse_bindings(65344 65343 65347)
 # ADR-66. Descend across another 1024-ID group and a 32-bit word.
 check_sparse_bindings(56320 56319 56323)
 check_sparse_bindings(65312 65311 65315)
+# ADR-67. Repeat both boundaries in ascending order.
+check_sparse_bindings(56319 56320 56323)
+check_sparse_bindings(65311 65312 65315)
 # Read the dense bindings back in the same build directory.
 check_id_spaces(65536 65536 RESTORE)
+
+# ADR-67. Only the Generic object swaps two valid Com IDs. Reuse the
+# dense checker and require the specific Rx mapping failure (exit 2).
+string(REGEX REPLACE "CLASSIC(, FALSE },[ \t\r\n]+{ )FD," "FD\\1CLASSIC,"
+    swap "${valid}")
+file(WRITE "${table}" "#if defined(TEST_CROSS_TARGET)\n" "${swap}"
+    "#else\n" "${valid}" "#endif /* TEST_CROSS_TARGET */\n")
+backdate("${table}")
+execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+check_linked_ids("${config}" 0)
+check_linked_ids("${target_config}" 2)
+file(WRITE "${table}" "${valid}")
+backdate("${table}")
+execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+check_linked_ids("${target_config}" 0)
 
 # TP-42. Both periods fit the budgets. Only the task binding disagrees.
 reject_table(".PeriodUs = 1000u" ".PeriodUs = 500u"
