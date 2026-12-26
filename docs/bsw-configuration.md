@@ -701,18 +701,28 @@ in both Rx/Tx orders. Reduce one side from 55299, 65283 or 65536 to
 checks as ADR-67. A readback failure names the object, four fixed IDs,
 expected fifth Rx/Tx IDs and actual and expected exit codes.
 
-After every successful binding change, check all five PduR Tx
-confirmations back to the originating Com I-PDUs as well as the Rx
-destinations. Only Normal Fixed and Mixed 29 require Rx address
-metadata in this fixture. The native checker rejects all ten pairwise
-Rx destination swaps, a Classical CAN / FD Tx confirmation swap,
-an extra FD metadata requirement and a missing Mixed 29 requirement.
-Repeat each change in the Generic object alone. The native object
-must still pass. Target readback must identify the wrong Rx destination
-(2), Tx confirmation (3) or Rx metadata flag (4), then pass after
-restoration. Different edits can produce the same exit code. Check
-that each of the 13 edits produces a distinct Generic object digest
-so reusing an earlier object cannot satisfy the next check.
+[ADR-69](cantp-addressing.md#acceptance-contract) extends ADR-68
+to every pair in both PduR tables. Read back all five Rx destinations
+and Tx confirmations to the original Com I-PDUs after each successful
+binding change. Only Normal Fixed and Mixed 29 require Rx address
+metadata. Swap two Rx destinations or two Tx confirmations (ten pairs
+each), or flip one of the five Rx metadata flags. Require the native
+checker to reject each of the 25 changes. Repeat each change in the
+Generic object alone. Native readback must pass. Target readback must
+identify an Rx destination (2), Tx confirmation (3) or Rx flag (4)
+error. Expect distinct target object digests even when two edits
+return the same code. Restore the table and check both objects again.
+
+Linux CTest runs `cantp_cross_config` and `cantp_cross_sparse` in
+separate directories. The first covers configuration changes, dense
+IDs, ADR-51 through ADR-56 and the mapping checks. The second runs
+the sparse boundary cases from ADR-57 through ADR-69. Repeat ADR-68
+with 55296/55295 and 65280/65279 in descending order, keeping the
+same capacities and repair slots. Keep each shrink, repeated rejection
+and recovery in one incremental build.
+Both groups restore the dense bindings and read back native and
+Generic objects. Running `cross.cmake` without a group still executes
+the complete sequence in one directory.
 
 With tables enabled, CanTp accepts at most 65536 PduR TP callbacks and
 65536 LSduR TP frames per direction. A local data frame ID of 65535

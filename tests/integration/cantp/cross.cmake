@@ -2,6 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 cmake_minimum_required(VERSION 3.25)
 
+# ADR-69. CTest isolates two independent incremental builds. Running
+# this script without a group still exercises both sets in order.
+if(DEFINED group AND NOT group MATCHES "^(config|sparse)$")
+    message(FATAL_ERROR "Unknown CanTp cross test group: ${group}")
+endif()
+
 # Assemble the five-route loopback ECU from the same tables as cantp_layout.
 # Its single source already supplies the IF, Com and router definitions.
 set(ecu "${CMAKE_CURRENT_BINARY_DIR}/ecu")
@@ -72,25 +78,6 @@ function(target_digest output)
     set(${output} "${digest}" PARENT_SCOPE)
 endfunction()
 
-# A header-only route change must regenerate the count and recompile
-# both ECU objects. The native checker rejects stale counts in either direction.
-string(REPLACE ".Channel = 1u" ".Channel = SECOND_CHANNEL" routes "${valid}")
-file(READ "${ecu}/include/CanTp_Cfg.h" settings)
-file(WRITE "${table}" "${routes}" [=[
-#if defined(TEST_CROSS_TARGET)
-_Static_assert(AOSAR_CANTP_CHANNEL_COUNT == (SECOND_CHANNEL + 1u),
-               "Stale channel count in target tables");
-#endif /* TEST_CROSS_TARGET */
-]=])
-foreach(channel IN ITEMS 0 1)
-    file(WRITE "${ecu}/include/CanTp_Cfg.h"
-        "${settings}#define SECOND_CHANNEL ${channel}u\n")
-    backdate("${ecu}/include/CanTp_Cfg.h")
-    execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
-endforeach()
-
-file(WRITE "${ecu}/include/CanTp_Cfg.h" "${settings}")
-
 # An unrelated toolchain or compilation failure cannot satisfy a rejection.
 function(expect_failure label diagnostic)
     execute_process(COMMAND ${build} RESULT_VARIABLE status
@@ -145,47 +132,67 @@ function(reject_after_library path label)
     reject_twice("${label}")
 endfunction()
 
-file(WRITE "${table}" "${valid}")
-execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
-file(WRITE "${header}"
-    "${settings}#define CANTP_FLEXIBLE_DATA_RATE_SUPPORT STD_OFF\n")
-reject_after_library("${header}" "FD disabled")
-build_header("${settings}")
+file(READ "${header}" settings)
+if(NOT group STREQUAL "sparse")
+    # A header change must regenerate the count and both ECU objects.
+    string(REPLACE ".Channel = 1u" ".Channel = SECOND_CHANNEL"
+        routes "${valid}")
+    file(WRITE "${table}" "${routes}" [=[
+#if defined(TEST_CROSS_TARGET)
+_Static_assert(AOSAR_CANTP_CHANNEL_COUNT == (SECOND_CHANNEL + 1u),
+               "Stale channel count in target tables");
+#endif /* TEST_CROSS_TARGET */
+]=])
+    foreach(channel IN ITEMS 0 1)
+        file(WRITE "${header}"
+            "${settings}#define SECOND_CHANNEL ${channel}u\n")
+        backdate("${header}")
+        execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+    endforeach()
 
-target_digest(original)
-string(REPLACE ".NcsUs = 3000u" ".NcsUs = 5000u" invalid "${valid}")
-file(WRITE "${table}" "${invalid}")
-reject_after_library("${table}" "backdated N_Cs")
-# Recover with a different legal value and the same old timestamp.
-string(REPLACE ".NcsUs = 3000u" ".NcsUs = 2000u" shorter "${valid}")
-file(WRITE "${table}" "${shorter}")
-backdate("${table}")
-execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
-target_digest(updated)
-if(original STREQUAL updated)
-    message(FATAL_ERROR "Target still contains the old N_Cs")
-endif()
-file(WRITE "${table}" "${valid}")
-backdate("${table}")
-execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
-
-# Inspect definitions in the native archive, including a positive control.
-foreach(setting IN ITEMS STD_ON STD_OFF STD_ON)
+    file(WRITE "${header}" "${settings}")
+    file(WRITE "${table}" "${valid}")
+    execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
     file(WRITE "${header}"
-        "${settings}#define CANTP_READ_PARAMETER_API ${setting}\n")
-    backdate("${header}")
-    execute_process(COMMAND ${runtime} COMMAND_ERROR_IS_FATAL ANY)
-    execute_process(COMMAND nm -g --defined-only -P
-        "${libs}/CanTp/libaosar_cantp.a" OUTPUT_VARIABLE symbols
-        COMMAND_ERROR_IS_FATAL ANY)
-    set(service "(^|\n)CanTp_ReadParameter ")
-    if(NOT symbols MATCHES "(^|\n)CanTp_Init T " OR
-       (setting STREQUAL "STD_ON" AND NOT symbols MATCHES "${service}T ") OR
-       (setting STREQUAL "STD_OFF" AND symbols MATCHES "${service}"))
-        message(FATAL_ERROR "Unexpected CanTp read service for ${setting}")
+        "${settings}#define CANTP_FLEXIBLE_DATA_RATE_SUPPORT STD_OFF\n")
+    reject_after_library("${header}" "FD disabled")
+    build_header("${settings}")
+
+    target_digest(original)
+    string(REPLACE ".NcsUs = 3000u" ".NcsUs = 5000u" invalid "${valid}")
+    file(WRITE "${table}" "${invalid}")
+    reject_after_library("${table}" "backdated N_Cs")
+    # Recover with a different legal value and the same old timestamp.
+    string(REPLACE ".NcsUs = 3000u" ".NcsUs = 2000u" shorter "${valid}")
+    file(WRITE "${table}" "${shorter}")
+    backdate("${table}")
+    execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+    target_digest(updated)
+    if(original STREQUAL updated)
+        message(FATAL_ERROR "Target still contains the old N_Cs")
     endif()
-endforeach()
-build_header("${settings}")
+    file(WRITE "${table}" "${valid}")
+    backdate("${table}")
+    execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+
+    # Inspect definitions in the native archive, including a positive control.
+    foreach(setting IN ITEMS STD_ON STD_OFF STD_ON)
+        file(WRITE "${header}"
+            "${settings}#define CANTP_READ_PARAMETER_API ${setting}\n")
+        backdate("${header}")
+        execute_process(COMMAND ${runtime} COMMAND_ERROR_IS_FATAL ANY)
+        execute_process(COMMAND nm -g --defined-only -P
+            "${libs}/CanTp/libaosar_cantp.a" OUTPUT_VARIABLE symbols
+            COMMAND_ERROR_IS_FATAL ANY)
+        set(service "(^|\n)CanTp_ReadParameter ")
+        if(NOT symbols MATCHES "(^|\n)CanTp_Init T " OR
+           (setting STREQUAL "STD_ON" AND NOT symbols MATCHES "${service}T ") OR
+           (setting STREQUAL "STD_OFF" AND symbols MATCHES "${service}"))
+            message(FATAL_ERROR "Unexpected CanTp read service for ${setting}")
+        endif()
+    endforeach()
+    build_header("${settings}")
+endif()
 
 # ADR-47. Generic and Linux share the host ABI in this fixture.
 # Link each real table object to the same native PduR and ID checks.
@@ -289,30 +296,6 @@ function(check_id_spaces RX TX recovery)
         check_id_objects("${last_RX}" "${last_TX}")
     endforeach()
 endfunction()
-check_id_spaces(5 5 RESTORE)
-check_id_spaces(65536 5 RESTORE)
-check_id_spaces(5 65536 RESTORE)
-check_id_spaces(65535 65536 RESTORE)
-check_id_spaces(65536 65535 RESTORE)
-check_id_spaces(32 33 RESTORE)
-check_id_spaces(33 32 RESTORE)
-check_id_spaces(33 65 REMAP)
-check_id_spaces(65 33 REMAP)
-check_id_spaces(65535 65536 REMAP)
-check_id_spaces(65536 65535 REMAP)
-# ADR-49. Dense IDs, independent bitmap windows and both full ranges.
-check_id_spaces(6 7 REMAP 3)
-check_id_spaces(7 6 REMAP 3)
-check_id_spaces(1025 2049 REMAP)
-check_id_spaces(2049 1025 REMAP)
-check_id_spaces(65536 65536 REMAP)
-# ADR-50. Both dense, then the first and last 1024-ID group changes.
-check_id_spaces(6 6 REMAP 0 1 2 3)
-check_id_spaces(1024 1025 REMAP 0 1 2 3)
-check_id_spaces(1025 1024 REMAP 0 1 2 3)
-check_id_spaces(64513 65536 REMAP 0 1 2 3)
-check_id_spaces(65536 64513 REMAP 0 1 2 3)
-
 # ADR-51/52. Spread the first four bindings across bitmap groups.
 # Keep callback IDs dense. Only the N-SDU and PduR destination move.
 function(check_sparse_bindings third fourth count)
@@ -338,62 +321,99 @@ function(check_sparse_bindings third fourth count)
     file(WRITE "${table}" "${valid}")
     backdate("${table}")
 endfunction()
-check_sparse_bindings(1024 64511 64514)
-# ADR-52. Occupy the first ID in group 63 and the slot below the repair.
-check_sparse_bindings(64512 65533 65536)
-# ADR-53. Descending IDs in group 63. Repair the fifth row to 65533
-# or 65534 while the other direction keeps its original capacity.
-check_sparse_bindings(65532 64512 65535)
-check_sparse_bindings(65533 64512 65536)
-# ADR-54. Descend across the last word boundary and the last group
-# boundary. Keep both occupied IDs in range through each repair.
-check_sparse_bindings(65504 65503 65507)
-check_sparse_bindings(64512 64511 65536)
-# ADR-55. Repeat at interior boundaries with both capacity orders.
-# The smaller space leaves one free ID below its original last ID.
-check_sparse_bindings(65472 65471 65475)
-check_sparse_bindings(63488 63487 63491)
-# ADR-56. Reverse the ADR-54 word pair and cross groups 60 and 59.
-check_sparse_bindings(65503 65504 65507)
-check_sparse_bindings(61440 61439 61443)
-# ADR-57. Reverse the group pair above and the ADR-55 word pair.
-check_sparse_bindings(61439 61440 61443)
-check_sparse_bindings(65471 65472 65475)
-# ADR-58. Ascend across the preceding group and word boundaries.
-check_sparse_bindings(60415 60416 60419)
-check_sparse_bindings(65439 65440 65443)
-# ADR-59. Reverse the two ADR-58 pairs without moving the repair slot.
-check_sparse_bindings(60416 60415 60419)
-check_sparse_bindings(65440 65439 65443)
-# ADR-60. Descend across the adjacent lower group and word boundaries.
-check_sparse_bindings(59392 59391 59395)
-check_sparse_bindings(65408 65407 65411)
-# ADR-61. Cross the same group and word boundaries in ascending order.
-check_sparse_bindings(59391 59392 59395)
-check_sparse_bindings(65407 65408 65411)
-# ADR-62. Descend across the preceding 1024-ID group and 32-bit word.
-check_sparse_bindings(58368 58367 58371)
-check_sparse_bindings(65376 65375 65379)
-# ADR-63. Reverse both pairs without changing the repair slots.
-check_sparse_bindings(58367 58368 58371)
-check_sparse_bindings(65375 65376 65379)
-# ADR-64. Ascend across the next lower group and word boundaries.
-check_sparse_bindings(57343 57344 57347)
-check_sparse_bindings(65343 65344 65347)
-# ADR-65. Reverse both boundary pairs while keeping the same free slots.
-check_sparse_bindings(57344 57343 57347)
-check_sparse_bindings(65344 65343 65347)
-# ADR-66. Descend across another 1024-ID group and a 32-bit word.
-check_sparse_bindings(56320 56319 56323)
-check_sparse_bindings(65312 65311 65315)
-# ADR-67. Repeat both boundaries in ascending order.
-check_sparse_bindings(56319 56320 56323)
-check_sparse_bindings(65311 65312 65315)
-# ADR-68. Next ascending group and word. Keep both capacity orders.
-check_sparse_bindings(55295 55296 55299)
-check_sparse_bindings(65279 65280 65283)
+
+if(NOT group STREQUAL "sparse")
+    check_id_spaces(5 5 RESTORE)
+    check_id_spaces(65536 5 RESTORE)
+    check_id_spaces(5 65536 RESTORE)
+    check_id_spaces(65535 65536 RESTORE)
+    check_id_spaces(65536 65535 RESTORE)
+    check_id_spaces(32 33 RESTORE)
+    check_id_spaces(33 32 RESTORE)
+    check_id_spaces(33 65 REMAP)
+    check_id_spaces(65 33 REMAP)
+    check_id_spaces(65535 65536 REMAP)
+    check_id_spaces(65536 65535 REMAP)
+    # ADR-49. Dense IDs, independent bitmap windows and both full ranges.
+    check_id_spaces(6 7 REMAP 3)
+    check_id_spaces(7 6 REMAP 3)
+    check_id_spaces(1025 2049 REMAP)
+    check_id_spaces(2049 1025 REMAP)
+    check_id_spaces(65536 65536 REMAP)
+    # ADR-50. Both dense, then the first and last 1024-ID group changes.
+    check_id_spaces(6 6 REMAP 0 1 2 3)
+    check_id_spaces(1024 1025 REMAP 0 1 2 3)
+    check_id_spaces(1025 1024 REMAP 0 1 2 3)
+    check_id_spaces(64513 65536 REMAP 0 1 2 3)
+    check_id_spaces(65536 64513 REMAP 0 1 2 3)
+
+    check_sparse_bindings(1024 64511 64514)
+    # ADR-52. Occupy the first ID in group 63 and the slot below the repair.
+    check_sparse_bindings(64512 65533 65536)
+    # ADR-53. Descending IDs in group 63. Repair the fifth row to 65533
+    # or 65534 while the other direction keeps its original capacity.
+    check_sparse_bindings(65532 64512 65535)
+    check_sparse_bindings(65533 64512 65536)
+    # ADR-54. Descend across the last word boundary and the last group
+    # boundary. Keep both occupied IDs in range through each repair.
+    check_sparse_bindings(65504 65503 65507)
+    check_sparse_bindings(64512 64511 65536)
+    # ADR-55. Repeat at interior boundaries with both capacity orders.
+    # The smaller space leaves one free ID below its original last ID.
+    check_sparse_bindings(65472 65471 65475)
+    check_sparse_bindings(63488 63487 63491)
+    # ADR-56. Reverse the ADR-54 word pair and cross groups 60 and 59.
+    check_sparse_bindings(65503 65504 65507)
+    check_sparse_bindings(61440 61439 61443)
+endif()
+
+if(NOT group STREQUAL "config")
+    # ADR-57. Reverse the group pair above and the ADR-55 word pair.
+    check_sparse_bindings(61439 61440 61443)
+    check_sparse_bindings(65471 65472 65475)
+    # ADR-58. Ascend across the preceding group and word boundaries.
+    check_sparse_bindings(60415 60416 60419)
+    check_sparse_bindings(65439 65440 65443)
+    # ADR-59. Reverse the two ADR-58 pairs without moving the repair slot.
+    check_sparse_bindings(60416 60415 60419)
+    check_sparse_bindings(65440 65439 65443)
+    # ADR-60. Descend across the adjacent lower group and word boundaries.
+    check_sparse_bindings(59392 59391 59395)
+    check_sparse_bindings(65408 65407 65411)
+    # ADR-61. Cross the same group and word boundaries in ascending order.
+    check_sparse_bindings(59391 59392 59395)
+    check_sparse_bindings(65407 65408 65411)
+    # ADR-62. Descend across the preceding 1024-ID group and 32-bit word.
+    check_sparse_bindings(58368 58367 58371)
+    check_sparse_bindings(65376 65375 65379)
+    # ADR-63. Reverse both pairs without changing the repair slots.
+    check_sparse_bindings(58367 58368 58371)
+    check_sparse_bindings(65375 65376 65379)
+    # ADR-64. Ascend across the next lower group and word boundaries.
+    check_sparse_bindings(57343 57344 57347)
+    check_sparse_bindings(65343 65344 65347)
+    # ADR-65. Reverse both boundary pairs while keeping the same free slots.
+    check_sparse_bindings(57344 57343 57347)
+    check_sparse_bindings(65344 65343 65347)
+    # ADR-66. Descend across another 1024-ID group and a 32-bit word.
+    check_sparse_bindings(56320 56319 56323)
+    check_sparse_bindings(65312 65311 65315)
+    # ADR-67. Repeat both boundaries in ascending order.
+    check_sparse_bindings(56319 56320 56323)
+    check_sparse_bindings(65311 65312 65315)
+    # ADR-68. Next ascending group and word. Keep both capacity orders.
+    check_sparse_bindings(55295 55296 55299)
+    check_sparse_bindings(65279 65280 65283)
+    # ADR-69. Descend across both boundaries with unchanged repair IDs.
+    check_sparse_bindings(55296 55295 55299)
+    check_sparse_bindings(65280 65279 65283)
+endif()
+
 # Read the dense bindings back in the same build directory.
 check_id_spaces(65536 65536 RESTORE)
+if(group STREQUAL "sparse")
+    return()
+endif()
 
 # ADR-67/68. First require native validation to reject the bad map.
 # Then keep the error only in the Generic object. The same dense checker
@@ -418,8 +438,10 @@ function(check_route_map changed expected_status label)
     check_linked_ids("${target_config}" ${expected_status} 65535 65535)
 endfunction()
 
-# Swap each pair of Rx destinations once. Scope the edits to this table.
+# ADR-69. Swap each pair once in each table. Match whole tokens so
+# FIXED cannot replace part of NORMAL_FIXED. Flip each Rx flag alone.
 string(REGEX MATCH "PduR_TpRxRoutes[^;]+" routes "${valid}")
+string(REGEX MATCH "PduR_TpTxConfirmations[^;]+" confirmations "${valid}")
 set(destinations CLASSIC FD FIXED NORMAL_FIXED MIXED)
 while(destinations)
     list(POP_FRONT destinations left)
@@ -428,20 +450,25 @@ while(destinations)
             "{ ${right}\\1${left}," swap "${routes}")
         string(REPLACE "${routes}" "${swap}" changed "${valid}")
         check_route_map("${changed}" 2 "Rx swap ${left}/${right}")
+
+        string(REGEX REPLACE " ${left}(,[^;]* )${right}([, ])"
+            " ${right}\\1${left}\\2" swap "${confirmations}")
+        string(REPLACE "${confirmations}" "${swap}" changed "${valid}")
+        check_route_map("${changed}" 3 "Tx swap ${left}/${right}")
     endforeach()
+    if(left STREQUAL "NORMAL_FIXED" OR left STREQUAL "MIXED")
+        string(REPLACE "{ ${left}, TRUE }" "{ ${left}, FALSE }"
+            changed "${valid}")
+    else()
+        string(REPLACE "{ ${left}, FALSE }" "{ ${left}, TRUE }"
+            changed "${valid}")
+    endif()
+    check_route_map("${changed}" 4 "Rx metadata ${left}")
 endwhile()
-# A confirmation swap still passes the PduR range and uniqueness checks.
-string(REPLACE "PduR_TpTxConfirmations[5] = { CLASSIC, FD,"
-    "PduR_TpTxConfirmations[5] = { FD, CLASSIC," changed "${valid}")
-check_route_map("${changed}" 3 "Tx confirmation swap CLASSIC/FD")
-# Require the flag only on routes that carry address metadata.
-string(REPLACE "{ FD, FALSE }" "{ FD, TRUE }" changed "${valid}")
-check_route_map("${changed}" 4 "extra FD metadata")
-string(REPLACE "{ MIXED, TRUE }" "{ MIXED, FALSE }" changed "${valid}")
-check_route_map("${changed}" 4 "missing MIXED metadata")
 file(WRITE "${table}" "${valid}")
 backdate("${table}")
 execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+check_linked_ids("${config}" 0 65535 65535)
 check_linked_ids("${target_config}" 0 65535 65535)
 
 # TP-42. Both periods fit the budgets. Only the task binding disagrees.

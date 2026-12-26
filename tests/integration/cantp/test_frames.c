@@ -175,6 +175,8 @@ typedef struct
     uint32 Copied;      /**< Payload bytes already committed by CopyRxData. */
     uint32 Writes;      /**< Successful or rejected Rx copies. */
     uint32 Indications; /**< Final reception results. */
+    boolean Overlap;    /**< Both FFs may own buffers before either timeout. */
+    uint32 RxFailures[2];     /**< Overlap failures for Com IDs 2 and 3. */
     size_t DetAtIndication;   /**< Det reports before the last Rx result. */
     PduIdType TxId;           /**< Com confirmation ID. */
     PduIdType RxId;           /**< Com receive ID. */
@@ -447,7 +449,17 @@ BufReq_ReturnType Com_CopyRxData(PduIdType id, const PduInfoType *info,
 }
 void Com_TpRxIndication(PduIdType id, Std_ReturnType result)
 {
-    TEST_ASSERT_EQUAL_UINT16(peer.RxId, id);
+    if (peer.Overlap) {
+        /* Each expiry releases its own buffer before reporting to Det. */
+        TEST_ASSERT_TRUE((id == 2u) || (id == 3u));
+        const uint32 channelIndex = (id == 2u) ? 0u : 1u;
+        TEST_ASSERT_EQUAL(E_NOT_OK, result);
+        TEST_ASSERT_FALSE(CanTp_Runtime.Channels[channelIndex].Rx.Active);
+        TEST_ASSERT_EQUAL_size_t(2u * peer.Indications, host_det_count());
+        ++peer.RxFailures[channelIndex];
+    } else {
+        TEST_ASSERT_EQUAL_UINT16(peer.RxId, id);
+    }
     peer.DetAtIndication = host_det_count();
     ++peer.Indications;
     peer.RxResult = result;
@@ -3617,11 +3629,14 @@ static void check_cf_wait(uint32 channelIndex, uint32 gapTicks, uint32 ncrUs)
     TEST_ASSERT_EQUAL_UINT32(0u, other->Rx.RemainingUs);
 }
 
-/* ADR-68. All three pairs expire on tick three. After two ticks,
- * a swapped route or early rounding changes the remaining time. */
-static const TimerPair ncr_pairs[] = { { 3000u, 3000u },
-                                       { 2001u, 2999u },
-                                       { 2999u, 2001u } };
+/* ADR-68/69. All expire on tick three. Swapping the midpoint pair
+ * changes the remaining time by just one microsecond. */
+static const TimerPair ncr_pairs[] = {
+    { 3000u, 3000u }, { 2001u, 2999u }, { 2999u, 2001u },
+#if defined(TEST_NCR_MIDPOINT)
+    { 2500u, 2501u }, { 2501u, 2500u },
+#endif /* TEST_NCR_MIDPOINT */
+};
 
 /**
  * @brief Install independent receive budgets while CanTp is off.
@@ -4238,6 +4253,13 @@ static void test_fd_overflow_restart(void)
     check_overflow_restart(TRUE);
 }
 
+/* A valid Classic CF1, also used to probe a closed receiver. */
+static void classic_cf1(void)
+{
+    uint8 cf[8] = { 0x21u, 7u, 8u, 9u, 10u, 11u, 12u, 13u };
+    receive(0x321u, cf, sizeof(cf));
+}
+
 /**
  * @brief Verify expiry from CTS or the last mid-block CF. Late data
  *        cannot deliver another result or overwrite the old prefix.
@@ -4249,7 +4271,6 @@ static void check_timeout_selection(TimerPair cr)
 {
     const TimerPair br = { 2000u, 2000u };
     configure_timer_pair(br, cr);
-    uint8 cf[8] = { 0x21u, 7u, 8u, 9u, 10u, 11u, 12u, 13u };
     for (uint32 run = 0u; run < 3u; ++run) {
         host_det_clear();
         uint32 prefixBytes;
@@ -4304,7 +4325,7 @@ static void check_timeout_selection(TimerPair cr)
         check_event(IdsMConf_IdsMEvent_Cr);
 #endif /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
         if (run == 0u) {
-            receive(0x321u, cf, sizeof(cf));
+            classic_cf1();
         } else {
             fd_cf((run == 2u) ? 2u : 1u);
         }
@@ -4327,6 +4348,153 @@ static void test_timeout_selection(void)
         }
         check_timeout_selection(ncr_pairs[i]);
     }
+}
+
+/**
+ * @brief Accept one FF and confirm its CTS before starting the CF wait.
+ * @param[in] fd TRUE for Mixed 29, FALSE for Classical CAN.
+ * @param[in] br Expected N_Br at both upper callbacks, in microseconds.
+ * @see SWS_CanTp_00166, SWS_CanTp_00312
+ */
+static void start_cf_wait(boolean fd, TimerPair br)
+{
+    peer.ExpectedUs = fd ? br.fdUs : br.classicUs;
+    if (fd) {
+        start_fd_block();
+        check_fd_grant(0x30u);
+    } else {
+        first(14u);
+        complete_fc(0x30u);
+    }
+    /* The second FF reuses the recorder. Verify each prefix immediately. */
+    TEST_ASSERT_EQUAL_UINT16(fd ? 3u : 2u, peer.RxId);
+    check_incrementing_payload(fd ? 9u : 6u);
+}
+
+/**
+ * @brief Check a receiver against its own CTS confirmation time.
+ * @param[in] channelIndex Channel 0 for Classic or 1 for FD.
+ * @param[in] budgetUs N_Cr from 2001 to 4001 microseconds.
+ * @param[in] elapsedUs Time since the CTS confirmation, 0 to 8000 us.
+ * @see SWS_CanTp_00312, SWS_CanTp_00313, ECUC_CanTp_00279
+ */
+static void check_overlap_timer(uint32 channelIndex, uint32 budgetUs,
+                                uint32 elapsedUs)
+{
+    TEST_ASSERT_TRUE(channelIndex < 2u);
+    if (elapsedUs < budgetUs) {
+        TEST_ASSERT_EQUAL_UINT32(0u, peer.RxFailures[channelIndex]);
+        check_rx_timer(channelIndex, CANTP_RX_DATA, budgetUs - elapsedUs);
+    } else {
+        TEST_ASSERT_EQUAL_UINT32(1u, peer.RxFailures[channelIndex]);
+        const CanTp_ChannelType *channel =
+            &CanTp_Runtime.Channels[channelIndex];
+        TEST_ASSERT_FALSE(channel->Rx.Active);
+        TEST_ASSERT_EQUAL_UINT32(0u, channel->Rx.RemainingUs);
+    }
+}
+
+/**
+ * @brief Check both receivers before and after each late CF1.
+ * @param[in] cr Configured N_Cr values, 2001 to 4001 us.
+ * @param[in] elapsed Time since each CTS confirmation, 0 to 8000 us.
+ * @param[in] prefixBytes Last FF prefix retained by Com, 6 or 9 bytes.
+ */
+static void check_overlap_state(TimerPair cr, TimerPair elapsed,
+                                uint32 prefixBytes)
+{
+    check_overlap_timer(0u, cr.classicUs, elapsed.classicUs);
+    check_overlap_timer(1u, cr.fdUs, elapsed.fdUs);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Offers);
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Writes);
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Queries);
+    check_incrementing_payload(prefixBytes);
+    TEST_ASSERT_EQUAL_size_t(2u * peer.Indications, host_det_count());
+    for (size_t i = 0u; i < peer.Indications; ++i) {
+        check_report(2u * i, 0x06u, CANTP_E_CANTPNCR_TIMEOUT_OCCURRED);
+        check_report((2u * i) + 1u, 0x06u, CANTP_E_RX_COM);
+    }
+#if defined(TEST_SEV_ALL)
+    TEST_ASSERT_EQUAL_UINT32(peer.Indications, peer.Reports);
+    if (peer.Reports != 0u) {
+        TEST_ASSERT_EQUAL_UINT16(IdsMConf_IdsMEvent_Cr, peer.FirstEvent);
+        TEST_ASSERT_EQUAL_UINT16(IdsMConf_IdsMEvent_Cr, peer.LastEvent);
+        TEST_ASSERT_EQUAL_size_t(2u, peer.DiagnosticsAtFirstReport);
+        TEST_ASSERT_EQUAL_size_t(host_det_count(), peer.DiagnosticsAtReport);
+        TEST_ASSERT_EQUAL_UINT32(peer.Indications, peer.IndicationsAtReport);
+    }
+#else
+    TEST_ASSERT_EQUAL_UINT32(0u, peer.Reports);
+#endif /* TEST_SEV_ALL */
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+}
+
+/**
+ * @brief ADR-69. Overlap two N_Cr waits on the serial host.
+ * @param[in] cr Independent Classic and FD budgets, 2001 to 4001 us.
+ * @param[in] fdFirst TRUE to grant FD first, FALSE for Classic first.
+ * @param[in] gapTicks Main cycles between the two grants, 0 to 2.
+ * @see SWS_CanTp_00313, SWS_CanTp_00366
+ */
+static void check_overlapping_ncr(TimerPair cr, boolean fdFirst,
+                                  uint32 gapTicks)
+{
+    const TimerPair br = { 1700u, 2250u };
+    configure_timer_pair(br, cr);
+    peer.Overlap = TRUE;
+    peer.CheckTimer = TRUE;
+    start_cf_wait(fdFirst, br);
+    check_cf_wait(fdFirst ? 1u : 0u, gapTicks,
+                  fdFirst ? cr.fdUs : cr.classicUs);
+    start_cf_wait(!fdFirst, br);
+
+    const uint32 gapUs = gapTicks * 1000u;
+    const uint32 prefixBytes = fdFirst ? 6u : 9u;
+    TimerPair elapsed = { fdFirst ? 0u : gapUs, fdFirst ? gapUs : 0u };
+    check_overlap_state(cr, elapsed, prefixBytes);
+
+    /* Include one idle tick beyond the latest possible expiry. */
+    for (uint32 tick = 0u; tick < 6u; ++tick) {
+        const uint32 classicBefore = peer.RxFailures[0];
+        const uint32 fdBefore = peer.RxFailures[1];
+        ticks(1u);
+        elapsed.classicUs += 1000u;
+        elapsed.fdUs += 1000u;
+        check_overlap_state(cr, elapsed, prefixBytes);
+
+        /* Waiting a tick could mask a change within the last millisecond. */
+        if (peer.RxFailures[0] != classicBefore) {
+            classic_cf1();
+            check_overlap_state(cr, elapsed, prefixBytes);
+        }
+        if (peer.RxFailures[1] != fdBefore) {
+            fd_cf(1u);
+            check_overlap_state(cr, elapsed, prefixBytes);
+        }
+    }
+    TEST_ASSERT_EQUAL_UINT32(2u, peer.Indications);
+}
+
+static void test_overlapping_ncr(void)
+{
+    /* Equal, adjacent and two-tick-separated expiry, in both directions. */
+    static const TimerPair budgets[] = { { 3000u, 3000u }, { 2001u, 2999u },
+                                         { 2999u, 2001u }, { 2001u, 3001u },
+                                         { 3001u, 2001u }, { 3000u, 4001u },
+                                         { 4001u, 3000u } };
+    tearDown();
+    for (size_t i = 0u; i < (sizeof(budgets) / sizeof(budgets[0])); ++i) {
+        for (uint32 gap = 0u; gap <= 2u; ++gap) {
+            setUp();
+            check_overlapping_ncr(budgets[i], FALSE, gap);
+            tearDown();
+            setUp();
+            check_overlapping_ncr(budgets[i], TRUE, gap);
+            tearDown();
+        }
+    }
+    setUp();
 }
 
 #if defined(TEST_SEV_ALL)
@@ -5262,6 +5430,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_wrong_cf);
     RUN_TEST(test_sequence_wrap);
     RUN_TEST(test_timeout_selection);
+    RUN_TEST(test_overlapping_ncr);
 #if defined(TEST_SEV_ALL)
     RUN_TEST(test_event_bindings);
 #endif /* TEST_SEV_ALL */

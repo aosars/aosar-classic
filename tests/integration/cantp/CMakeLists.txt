@@ -98,6 +98,8 @@ function(add_frame_test profile)
 endfunction()
 
 add_frame_test(frames)
+# Run the extra full gap sweeps once per preset across the six variants.
+target_compile_definitions(test_cantp_frames PRIVATE TEST_NCR_MIDPOINT)
 # Observe both metadata boundaries with the standard two-frame transport.
 add_host_test(test_cantp_generic cantp_generic test_generic.c
     cantp_frames test_cantp_check aosar_host_det unity
@@ -197,7 +199,7 @@ if(NOT AOSAR_CANTP_DEV_ERROR_DETECT)
         COMMAND test_cantp_stack sweep-inner-same)
     add_test(NAME cantp_sweep_midpoint
         COMMAND test_cantp_stack sweep-midpoint)
-    # Prioritize the four large sweeps after the cross build. Only the
+    # Prioritize the four large sweeps after both cross builds. Only the
     # explicit sweep-midpoint-same command expands all new FF offsets.
     set_tests_properties(cantp_sweep_mixed cantp_sweep_inner
         cantp_sweep_inner_same cantp_sweep_midpoint PROPERTIES COST 1)
@@ -293,13 +295,20 @@ target_compile_definitions(test_cantp_specific_layout PRIVATE TEST_SPECIFIC)
 
 # Exercise the cross build path with the supported x86-64 platform ABI.
 if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux" AND NOT AOSAR_CANTP_DEV_ERROR_DETECT)
-    add_test(NAME cantp_cross_config
-        COMMAND "${CMAKE_COMMAND}" -Droot=${PROJECT_SOURCE_DIR}
-            -Dcompiler=${CMAKE_C_COMPILER}
-            -P "${CMAKE_CURRENT_SOURCE_DIR}/cross.cmake"
-    )
-    # Start the longest test before the sweeps fill all CI slots.
-    set_tests_properties(cantp_cross_config PROPERTIES COST 2)
+    # Each group mutates and backdates its own ECU and build outputs.
+    foreach(group IN ITEMS config sparse)
+        set(test cantp_cross_${group})
+        set(work "${CMAKE_CURRENT_BINARY_DIR}/${test}")
+        file(MAKE_DIRECTORY "${work}")
+        add_test(NAME ${test}
+            COMMAND "${CMAKE_COMMAND}" "-Droot=${PROJECT_SOURCE_DIR}"
+                "-Dcompiler=${CMAKE_C_COMPILER}" "-Dgroup=${group}"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/cross.cmake"
+            WORKING_DIRECTORY "${work}"
+        )
+        set_tests_properties(${test} PROPERTIES COST 2
+            ENVIRONMENT "CMAKE_BUILD_PARALLEL_LEVEL=2")
+    endforeach()
 endif()
 
 # Compile the module without the native checker. On these hosts ~0u
