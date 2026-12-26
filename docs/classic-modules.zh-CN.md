@@ -1,0 +1,146 @@
+# Classic 模块开发矩阵
+
+[English](classic-modules.md) | 简体中文 |
+[路线图](roadmap.zh-CN.md) | [需求覆盖](bsw-requirements.zh-CN.md)
+
+<!-- Copyright 2026 AOSAR -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+目标是完整支持 AUTOSAR Classic Platform。
+[双语 CSV](classic-modules.csv) 覆盖 R26-11 清单，包含当前 CAN 工程尚未使用的模块。
+按 `Priority`、`Status` 和 `Layer` 筛选开发任务。
+具体条款、偏差与测试见[需求矩阵](bsw-requirements.csv)。
+
+## 实现进度
+
+**101 个模块**中，9 个已有可移植代码，SchM 已有主机绑定。
+其余 **91 个**中，1 个有模拟驱动，5 个只有接口替身，85 个在本仓库尚无实现。
+已启动的 10 个模块仍需继续开发。所有条目均未声明完全合规。
+
+| 状态 | 模块数 | 本仓库证据 |
+| --- | ---: | --- |
+| Partial 部分实现 | 9 | CanIf、LSduR、PduR、Com、CanTp、CanSM、Nm、CanNm、Det |
+| Binding 绑定 | 1 | SchM 主机独占区 |
+| Sim 模拟 | 1 | Can 邮箱和确认模拟 |
+| Stub 接口桩 | 5 | BswM、ComM 回调，Dem、IdsM 测试接口，Rte 仅有类型头 |
+| Open 待开发 | 85 | 暂未找到实现 |
+
+10 个库均待开发。4 类特殊文件已有部分头文件或绑定。
+直接 [OsekNm](network-management.zh-CN.md) 是已有部分实现的项目扩展，
+也是条款矩阵中的第 11 个模块。该矩阵的 BSW 行跟踪跨模块要求。
+二者均不增加官方模块数。
+
+## 清单来源和计数
+
+按 [BSW General 第 11 章][bsw]的 API 前缀计数，编号使用十进制。
+
+| 类别 | 来源 | 条数 | 计数规则 |
+| --- | --- | ---: | --- |
+| Module 模块 | SWS_BSW_91001 | 101 | 包含 Os、Rte、SchM，Cdd 按一个家族计 |
+| Library 库 | SWS_BSW_91000 | 10 | 公共函数库单列 |
+| File 特殊文件 | SWS_BSW_91002 | 4 | Platform、Std、Comtype、MemMap |
+| Extension 扩展 | 项目 | 1 | 清单中没有为 OsekNm 分配 CP 编号 |
+
+Cdd 覆盖 255 和 2048～4095，驱动实例不增加家族数。
+SchM 和 Rte 共用 [RTE 规范][rte]。LinTp 归入 LinIf。
+[版本说明][release]将 DMA 列为草案，并移除了 HWTestManager 和原 AUTOSAR FlexRay TP。
+FrTp 仍为 ISO 传输协议。CAN XL 与经典 CAN、CAN FD 分开规划。
+
+按文档交叉核对 [CP 发布目录][cp]。官方条目关联 113 份不同的 SWS 和
+[CDD 指南][cdd]，加上跨模块的 [BSW General][bsw] 和 [Transformer General][xf]，
+共计 115 份 SWS。[分层架构][layers]用于规划集成。
+实现每个变体前还要核对[已知限制][limits]以及所链接规范中的依赖、接口及 ECUC 适用条件。
+
+## 如何读一行
+
+- `Layer` 按领域区分服务（`Svc`）、硬件抽象（`Hw`）和驱动（`Drv`）。
+  `Device` 表示板载设备抽象，`Complex`、`OS` 和 `RTE` 分别对应各自层次。
+- `Scope` 指明使用场景。`Uses`（→）列出目标集成路径的主要依赖，包括回调和配置输入。
+  `Optional`（+）列出其他功能或替代项。选用后，相应依赖可能成为必需项。
+  例如，MemIf 可用 Ea 替代 Fee。短横线表示该字段没有条目。
+  公共类型、初始化、诊断与调度仍按规范适用条件处理。
+- 这些依赖反映项目的集成选择。双向回调可能形成环，例如 PduR 与 LSduR 双向传递数据和确认。
+  不能据此推导启动顺序或所有变体的强制依赖。使用当前 CanTp ECU 表时，
+  即使关闭开发检查，[运行时上报仍链接 Det][tp-build]。是否接入 IdsM 取决于事件绑定。
+- `Evidence` 指向代表性仓库文件，`Reference` 指向规范或项目契约。
+  `Host`、`MCU` 和 `Tool` 列出验证任务。列入任务不代表测试已通过。
+
+以 CanTp 为例，[主机帧测试](../tests/integration/cantp/test_frames.c)可验证超时顺序。
+中断回调 00235、00236 需在目标环境验证。网络描述导入 00146 需要配置工具。
+从手写表推导通道数 00289 只覆盖其中一个独立步骤。
+
+## 依赖核对
+
+按 CSV 链接的各模块规范区分以下情形。主机构建可能只覆盖目标依赖的一部分。
+
+- **配置输入**　生成 ECU 头文件时，保持[类型测试](../tests/foundation_types.c)中的
+  `PduIdType`（`uint16`）和 `PduLengthType`（`uint32`），
+  见 `SWS_COMTYPE_00005`、`SWS_COMTYPE_00008`。
+  ComXf 配置时需要 Com 布局，运行时需要 Rte（ComXf 第 5 章）。
+- **运行时上报**　LSduR、PduR 和 Spi 需要 `Det_ReportRuntimeError`
+  （`CP_SWS_LSduR_91015`、`SWS_PduR_91001`、`SWS_Spi_00389`）。
+  这项要求与[主机开发检查](../bsw/CMakeLists.txt)分开验证。
+- **总线接口**　FrNm 从 FrIf 读取周期（`SWS_FrNm_00375`）。
+  CanXL 回调 CanIf（`CP_SWS_CanXL_10022`）。
+  LinSM、FrSM、EthSM 和 J1939Nm 需要通知 BswM，见 `SWS_LinSM_00229`、
+  `SWS_FrSM_00096`、`SWS_EthSM_91002` 和 `SWS_J1939Nm_00040`。
+- **选定功能**　WdgM 的截止时间监督使用各受监实体绑定的 OS 计数器
+  （`ECUC_WdgM_00361`、`SWS_WdgM_00373`）。
+  Mka 草案要求通过 NvM 保存动态 PAE 设置，需验证下次上电时生效
+  （`CP_SWS_Mka_91006`、`CP_SWS_Mka_00027`）。
+
+## 开发顺序
+
+P0 建立清单，P1～P9 安排项目开发先后。依赖可提前启动，板级里程碑可与主机开发并行。
+各组始终保留在目标范围内，具体 ECU 可按需裁剪。
+
+| 优先级 | 模块数 | 首个集成结果 |
+| --- | ---: | --- |
+| P1 | 2 | 核对四类文件契约，生成 Com 表，再解析 CanTp 引用 |
+| P2 | 2 | 通过 PduR 和 LSduR 路由、取消 IF 和 TP 传输 |
+| P3 | 3 | 验证 CanIf、Det 和 SchM 失败路径 |
+| P4 | 5 | 贯通 UDS、事件存储、功能抑制与上报 |
+| P5 | 6 | 协调启动、通信模式和网络休眠 |
+| P6 | 14 | 绑定 OS、RTE、驱动、持久化存储和 CRC 库 |
+| P7 | 30 | 集成输入输出、监督、保护、计时和其余 9 个库 |
+| P8 | 19 | 扩展 CAN XL、LIN、FlexRay、J1939 和总线时间同步 |
+| P9 | 20 | 验证以太网、IP 服务、DDS、充电和远端数据采集 |
+
+## 跨模块平台工作
+
+以下产物与模块并行推进。部分产物共享模型，均不另计模块编号。
+
+- **ECU 与系统描述**　按 ECU 配置、系统和 ECU 资源模板导入导出 ARXML。
+  在主机上重排输入并拒绝悬空引用，在目标端核对资源分配。
+- **组件、RTE 与 OS**　处理软件组件、BSW 模块描述和时序扩展模板。
+  主机核对可运行实体和端口连接，MCU 实测任务与中断截止时间。
+- **应用接口**　导入标准应用接口模型及示例。在主机上验证数据类型与端口兼容性，
+  再在目标端验证生成的组件之间的信号交换。
+- **诊断**　从诊断提取模板解析服务表与事件表。在主机上用测试数据验证服务，在实物上验证时序和存储。
+- **交付与集成**　管理共享模型、板级绑定和生成文件版本。
+  主机重建生成的 ECU 并比对 CLI、GUI 结果，目标端验证启动、ABI 和分区。
+
+采用 R26-11 [ECU 配置规范][ecuc]、[目录][cp]中的另外六份 CP 模板及适用的 Foundation 定义。
+每次增量都要复核通用 BSW 条款和 [MISRA 阶段基线](misra-baseline.zh-CN.md)。
+清单本身不能证明条款覆盖或功能安全水平。
+
+## 逐模块验证
+
+两种语言共用 [classic-modules.csv](classic-modules.csv)。
+开始实现时，补上证据链接并将选定条款加入需求矩阵。
+离线[文档检查][build]将双语页面的模块状态和优先级汇总与 CSV 比对，
+并检查清单数量、本地证据文件、依赖名称以及规范引用的格式和数量。
+外部链接、文档对应关系和依赖适用条件需另行对照发布版本核实。
+站点按优先级在下方展开各行。更新预期数量前，先核对第 11 章的三张清单和发布目录。
+
+[bsw]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=95
+[rte]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_RTE.pdf
+[release]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TR_ReleaseOverview.pdf#page=17
+[cp]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TR_ReleaseOverview.pdf#page=21
+[limits]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TR_ReleaseOverview.pdf#page=30
+[cdd]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_EXP_CDDDesignAndIntegrationGuideline.pdf
+[xf]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_TransformerGeneral.pdf
+[layers]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_EXP_LayeredSoftwareArchitecture.pdf
+[ecuc]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_ECUConfiguration.pdf
+[tp-build]: ../bsw/communication/CanTp/CMakeLists.txt
+[build]: ../CONTRIBUTING.zh-CN.md#文档站

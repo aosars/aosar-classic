@@ -66,6 +66,7 @@ plugins:
             CanTp security events: CanTp 安全事件
             Network management: 网络管理
             Verification: 验证
+            Classic module matrix: Classic 模块开发矩阵
             Requirements matrix: 需求覆盖矩阵
             MISRA baseline: MISRA 阶段基线
             Coverage report: 覆盖率报告
@@ -105,6 +106,7 @@ nav:
       - CanSM: docs/cansm.md
       - Network management: docs/network-management.md
   - Verification:
+      - Classic module matrix: docs/classic-modules.md
       - Requirements matrix: docs/bsw-requirements.md
       - MISRA baseline: docs/misra-baseline.md
       - Roadmap: docs/roadmap.md

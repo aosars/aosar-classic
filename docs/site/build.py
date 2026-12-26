@@ -3,12 +3,15 @@
 
 """Generate the bilingual documentation and optional LLVM coverage report."""
 
+import csv
 import json
 import logging
 import re
 import shutil
 import subprocess
 import sys
+from collections import Counter
+from itertools import groupby
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import unquote, urljoin, urlsplit
@@ -96,6 +99,100 @@ def pages(nav):
                 yield Path(value)
 
 
+def module_rows():
+    """Check the R26-11 inventory and project links before publishing either translation."""
+    with (ROOT / "docs/classic-modules.csv").open(encoding="utf-8-sig", newline="") as source:
+        rows = list(csv.DictReader(source))
+    counts = Counter(row["Kind"] for row in rows)
+    if counts != {"Module": 101, "Library": 10, "File": 4, "Extension": 1}:
+        raise ValueError(f"Unexpected Classic inventory: {counts}")
+    names = {row["Module"] for row in rows}
+    if len(names) != len(rows) or len({row["Id"] for row in rows}) != len(rows):
+        raise ValueError("Duplicate Classic module or ID")
+    prefix = "https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_"
+    specs = {}
+    for row in rows:
+        name = row["Module"]
+        if None in row or any(not cell or not cell.strip() or "|" in cell for cell in row.values()):
+            raise ValueError(f"{name}: invalid matrix row")
+        if not re.fullmatch(r"P[1-9]", row["Priority"]):
+            raise ValueError(f"{name}: invalid development priority")
+        ref = row["Reference"]
+        if row["Kind"] == "Extension":
+            if row["Id"] != "-" or not (ROOT / ref).is_file():
+                raise ValueError(f"{name}: check extension ID and contract")
+        elif name == "Cdd":
+            guide = prefix + "EXP_CDDDesignAndIntegrationGuideline.pdf"
+            if row["Id"] != "255/2048-4095" or ref != guide:
+                raise ValueError("Check Cdd ID allocation and guide")
+        else:
+            if not re.fullmatch(r"[1-9][0-9]*", row["Id"]) or int(row["Id"]) >= 255:
+                raise ValueError(f"{name}: invalid R26-11 ID")
+            if not re.fullmatch(re.escape(prefix) + r"SWS_[A-Za-z0-9_]+\.pdf", ref):
+                raise ValueError(f"{name}: expected an R26-11 CP specification")
+            specs[name] = ref
+        links = []
+        for field in ("Uses", "Optional"):
+            if row[field] != "-":
+                links.extend(row[field].split())
+        if len(set(links)) != len(links) or name in links or not names.issuperset(links):
+            raise ValueError(f"{name}: invalid module references {links}")
+        path = row["Evidence"]
+        if (row["Status"] == "Open") != (path == "-") or (
+            path != "-" and not (ROOT / path).is_file()
+        ):
+            raise ValueError(f"{name}: check status and evidence {path}")
+    # SchM and Rte share one SWS. BSW General and Transformer General span rows.
+    if len(set(specs.values())) != 113 or specs.get("SchM") != specs.get("Rte"):
+        raise ValueError("Expected 113 distinct specifications, with only SchM and Rte sharing")
+    return sorted(rows, key=lambda row: row["Priority"])
+
+
+def module_tables(rows, lang, summary):
+    """Use the same dependency edges and evidence for both languages."""
+    # The repository pages must also give correct totals without a site build.
+    counts = Counter(
+        row[key] for row in rows if row["Kind"] == "Module" for key in ("Status", "Priority")
+    )
+    totals = re.findall(r"^\| (\w+)\b[^|\n]*\| ([0-9]+) \|", summary, re.M)
+    if sorted((label, int(n)) for label, n in totals) != sorted(counts.items()):
+        raise ValueError(f"{lang}: check module status and priority totals against {dict(counts)}")
+    zh = lang == "ZH"
+    states = {"Open": "待开发", "Stub": "接口桩", "Sim": "模拟", "Binding": "绑定", "Partial": "部分实现"}
+    kinds = {"Extension": "扩展", "Library": "库", "File": "特殊文件"}
+    heading = (
+        "| 条目与状态 | 适用范围与依赖 | 主机 | MCU | 配置工具 |"
+        if zh
+        else "| Entry and status | Scope and dependencies | Host | MCU | Tooling |"
+    )
+    lines = []
+    for priority, group in groupby(rows, key=lambda row: row["Priority"]):
+        lines.extend(["", f"### {priority}", "", heading, "| --- | --- | --- | --- | --- |"])
+        for row in group:
+            ref = row["Reference"]
+            if row["Kind"] == "Extension":
+                ref = Path(ref).relative_to("docs").with_suffix(".zh-CN.md" if zh else ".md")
+                ref = ref.as_posix()
+            title = f"[{row['Module']}]({ref})"
+            if row["Id"] != "-":
+                title += f" · {row['Id']}"
+            state = states[row["Status"]] if zh else row["Status"]
+            if row["Evidence"] != "-":
+                state = f"[{state}](../{row['Evidence']})"
+            label = row["Layer"]
+            if row["Kind"] != "Module":
+                label = kinds[row["Kind"]] if zh else row["Kind"]
+            scope = row["Scope" + lang]
+            if row["Uses"] != "-":
+                scope += "<br>→ " + row["Uses"]
+            if row["Optional"] != "-":
+                scope += "<br>+ " + row["Optional"]
+            checks = [row[key + lang] for key in ("Host", "MCU", "Tool")]
+            entry = f"{title}<br>{label} · {state}"
+            lines.append("| " + " | ".join([entry, scope, *checks]) + " |")
+    return "\n".join(lines) + "\n"
+
+
 def main():
     logging.basicConfig(level=logging.INFO)
     report = Path(sys.argv[1]) if len(sys.argv) > 1 else None
@@ -107,14 +204,20 @@ def main():
         if report:
             config.nav.append({"Coverage report": report_url + "/"})
 
+        modules = module_rows()
         for page in pages(config.nav):
             for suffix, locale in ((".md", ".md"), (".zh-CN.md", ".zh.md")):
                 target = src / page.with_suffix(locale)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 text = prepare(page.with_suffix(suffix), report_url)
+                if page.name == "classic-modules.md":
+                    text += module_tables(modules, "EN" if locale == ".md" else "ZH", text)
                 target.write_text(text, encoding="utf-8")
         shutil.copytree(ROOT / "docs/assets", src / "docs/assets")
-        for name in ("bsw-requirements.csv", "misra-baseline.csv"):
+        for name in (
+            "classic-modules.csv", "classic-modules.csv.license",
+            "bsw-requirements.csv", "misra-baseline.csv",
+        ):
             shutil.copy(ROOT / "docs" / name, src / "docs")
         shutil.copytree(HERE / "notices", src / "docs/site/notices")
         shutil.copy(HERE / "third-party.json", src / "docs/site")

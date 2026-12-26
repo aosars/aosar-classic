@@ -44,7 +44,7 @@ HTML 和 LCOV 报告位于 `.build/Linux/host-coverage/report/`。
 ## 文档
 
 - [架构](docs/architecture.zh-CN.md) · [BSW 模块](bsw/README.zh-CN.md) ·
-  [路线图](docs/roadmap.zh-CN.md)
+  [模块开发矩阵](docs/classic-modules.zh-CN.md) · [路线图](docs/roadmap.zh-CN.md)
 - [接收契约](docs/rx-contract.zh-CN.md) · [发送契约](docs/tx-contract.zh-CN.md) ·
   [ECU 配置](config/README.zh-CN.md)
 - [贡献指南](CONTRIBUTING.zh-CN.md) · [更新日志](CHANGELOG.zh-CN.md)
