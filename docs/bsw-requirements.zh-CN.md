@@ -3,6 +3,7 @@
 [English](bsw-requirements.md) | 简体中文 | [路线图](roadmap.zh-CN.md)
 
 [可筛选矩阵](bsw-requirements.csv) · AUTOSAR CP R26-11 ·
+[模块开发矩阵](classic-modules.zh-CN.md) ·
 [网络管理](network-management.zh-CN.md)
 
 各模块均为部分实现。[接收](rx-contract.zh-CN.md)和[发送](tx-contract.zh-CN.md)契约

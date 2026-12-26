@@ -8,12 +8,28 @@
 
 ## 模块覆盖范围
 
-[R26-11 需求覆盖矩阵](bsw-requirements.zh-CN.md)跟踪各模块及项目要求。
+[P0 模块开发矩阵](classic-modules.zh-CN.md)覆盖 R26-11 全部 101 个模块家族、
+10 个库和 4 类特殊文件，另列项目扩展。
+[需求覆盖矩阵](bsw-requirements.zh-CN.md)跟踪选定条款与测试证据。
 [CanSM](cansm.zh-CN.md) 和[网络管理](network-management.zh-CN.md)分别定义验收条件。
 
-Com、PduR、LSduR、CanIf 和 Det 已在主机上实现部分功能。SchM 提供独占区绑定，CAN 驱动由主机模拟。
-Com 支持事件、周期、混合和静默模式。传输协议路由和硬件验证尚待完成。
-除下列 BSW 里程碑外，平台集成还需覆盖 AUTOSAR OS、RTE 生成和 ARXML 交换。
+主机已通过 Com、PduR、LSduR 和 CanIf 验证 IF 路由。
+[缓存式 TP](com-tp.zh-CN.md) 在 PduR 和 LSduR 之间接入 CanTp。
+SchM 提供独占区绑定，Det 分发错误钩子，CAN 驱动由主机模拟。MCU 时序和并发执行仍需目标环境验证。
+
+## 开发优先级
+
+P1 从[配置自动化](#配置自动化)开始。
+生成时拒绝超出范围的 PDU ID 和长度，保持 [Comtype](classic-modules.zh-CN.md#依赖核对)
+规定的 16 位 ID 和 32 位长度。
+先通过 CFG-01～04 和 RX-01～09，再把生成范围扩展到 CanTp。
+网络描述导入和通道数推导分别验收。保留经典 CAN 与 CAN FD 回归。
+
+P2～P3 补齐路由、取消、错误诊断和调度。P4～P6 贯通诊断与模式服务、存储、OS、RTE 和硬件。
+板卡具备条件即可启动目标绑定。P7 覆盖其余设备服务、库、监督与保护。
+P8～P9 扩展 CAN XL、LIN、FlexRay、J1939、以太网和面向服务的通信。
+逐模块依赖、主机检查、MCU 测试和配置任务见[矩阵](classic-modules.csv)。
+各优先级可以并行，下列版本里程碑分别验收具体集成路径。
 
 ## v0.1 主机接收与配置解耦
 
@@ -37,7 +53,7 @@ Com 支持事件、周期、混合和静默模式。传输协议路由和硬件�
   重排信号引用不影响按句柄读取，RX-01 至 RX-08 回归通过。
 - 两套主机配置在 Windows 和 Linux 上共同通过 [TX-01 至 TX-10](tx-contract.zh-CN.md#验收条件)，
   覆盖经典 CAN、64 字节 CAN FD、异步确认、[Com 发送超时监控][dm]和模拟 Bus-off 后的停机与恢复。
-  按请求取消仍待实现。
+  通过 LSduR 取消 IF 发送仍待实现。CanTp 已支持取消发送和接收。
 - 主机已通过 [SM-01 至 SM-18](cansm.zh-CN.md#验收契约)，包括 Bus-off 自动恢复、
   唤醒验证、PN 关闭、发送超时异常恢复、ECU 被动模式和波特率切换。
 

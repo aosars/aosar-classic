@@ -10,16 +10,35 @@ guarantees.
 
 ## Module coverage
 
-The [R26-11 requirements matrix](bsw-requirements.md) tracks module and
-project requirements. [CanSM](cansm.md) and
-[network management](network-management.md) define acceptance criteria.
+The [P0 module matrix](classic-modules.md) covers all 101 R26-11 module
+families, ten libraries and four special files. It tracks project extensions
+separately. The [requirements matrix](bsw-requirements.md) records selected
+clauses and test evidence. See [CanSM](cansm.md) and
+[network management](network-management.md) for acceptance criteria.
 
-Com, PduR, LSduR, CanIf and Det have partial host implementations. SchM binds
-exclusive areas and the host simulates the CAN driver. Com selects event,
-cyclic, mixed and silent modes. Transport routing and hardware validation
-remain open.
-Platform integration also requires AUTOSAR OS, RTE generation and
-ARXML exchange alongside the BSW milestones below.
+The host exercises IF routes through Com, PduR, LSduR and CanIf.
+[Buffered TP](com-tp.md) adds CanTp between PduR and LSduR.
+SchM binds exclusive areas, Det dispatches error hooks and the host
+simulates the CAN driver. MCU timing and concurrent execution still
+need target evidence.
+
+## Development priorities
+
+P1 starts with [configuration automation](#configuration-automation).
+Reject out-of-range PDU IDs and lengths during generation. Preserve the
+16-bit ID and 32-bit length defined by [Comtype](classic-modules.md#dependency-checks).
+Pass CFG-01 through CFG-04 and RX-01 through RX-09 before extending
+generation to CanTp. Validate network import separately from channel
+derivation. Preserve Classical CAN and CAN FD regression coverage.
+
+P2–P3 extend routing, cancellation, diagnostics and scheduling. P4–P6
+connect diagnostic and mode services, storage, OS, RTE and hardware.
+Start board bindings when hardware is available. P7 covers remaining
+device services, libraries, supervision and protection. P8–P9 extend to
+CAN XL, LIN, FlexRay, J1939, Ethernet and service-oriented communication.
+Use the [matrix](classic-modules.csv) for each module's dependencies,
+host checks, MCU tests and configuration tasks. Priorities can overlap.
+Version milestones below validate specific integrations along that path.
 
 ## v0.1 Host reception and replaceable configuration
 
@@ -50,7 +69,8 @@ or build files. C99 callers can link the C11 host libraries with
 - [TX-01 through TX-10](tx-contract.md#acceptance-criteria) pass on Windows
   and Linux across the two host configurations. They cover Classical CAN,
   64-byte CAN FD, asynchronous confirmation, [Com Tx deadlines][dm]
-  and simulated stop and recovery after bus-off. Cancellation remains open.
+  and simulated stop and recovery after bus-off. IF cancellation through
+  LSduR remains open. CanTp already handles transmit and receive cancellation.
 - [SM-01 through SM-18](cansm.md#acceptance-contract) pass on the host,
   including bus-off recovery, wake validation, PN shutdown, Tx timeout
   recovery, ECU passive mode and baud changes.

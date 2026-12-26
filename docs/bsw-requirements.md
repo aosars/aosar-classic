@@ -3,6 +3,7 @@
 English | [简体中文](bsw-requirements.zh-CN.md) | [Roadmap](roadmap.md)
 
 [Filterable matrix](bsw-requirements.csv) · AUTOSAR CP R26-11 ·
+[Module development matrix](classic-modules.md) ·
 [Network management](network-management.md)
 
 Coverage is partial. The [receive](rx-contract.md) and

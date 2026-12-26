@@ -45,7 +45,7 @@ On Linux or WSL with Clang 18, LLVM 18, the Clang runtime and GNU ld.bfd, run
 ## Documentation
 
 - [Architecture](docs/architecture.md) · [BSW modules](bsw/README.md) ·
-  [Roadmap](docs/roadmap.md)
+  [Module matrix](docs/classic-modules.md) · [Roadmap](docs/roadmap.md)
 - [Reception](docs/rx-contract.md) · [Transmission](docs/tx-contract.md) ·
   [ECU configuration](config/README.md)
 - [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
