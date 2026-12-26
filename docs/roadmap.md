@@ -223,6 +223,9 @@ full PduR permutations outside the default CI jobs.
 ADR-72 covers immediate reuse, repeated final frames and rejection of
 invalid budgets during overlapping receptions. Check Tx confirmations
 in the same frame tests without extending the large CI sweeps.
+ADR-73 adds staggered CF1s, both late-frame orders around SF reuse
+and segmented confirmation failures. Reuse the original readback
+checker after restoring each ID range. Keep both ECU object checks.
 
 ## Configuration automation
 

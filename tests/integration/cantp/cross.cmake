@@ -202,7 +202,7 @@ file(GLOB_RECURSE config
 file(GLOB_RECURSE target_config "cross/CanTp_Cfg.c.obj")
 
 function(check_linked_ids object expected_status rx_id tx_id)
-    execute_process(COMMAND "${compiler}" check_pdur.o "${object}"
+    execute_process(COMMAND "${compiler}" "${checker}" "${object}"
         "${libs}/PduR/libaosar_pdur.a" -o check_pdur COMMAND_ERROR_IS_FATAL ANY)
     execute_process(COMMAND ./check_pdur RESULT_VARIABLE status)
     if(NOT "${status}" STREQUAL "${expected_status}")
@@ -214,11 +214,12 @@ function(check_linked_ids object expected_status rx_id tx_id)
 endfunction()
 
 set(fixed_ids 0 1 2 3)
-function(check_id_objects rx_id tx_id)
+# ADR-73. Compile the original expectations once per capacity pair.
+# Each repair has its own checker so restoring both headers can reuse
+# the original one. Always build PduR and relink both current ECU objects.
+set(checker check_pdur.o)
+function(compile_id_check rx_id tx_id)
     string(JOIN "u," expected ${fixed_ids})
-    backdate_stamps()
-    execute_process(COMMAND "${CMAKE_COMMAND}" --build "${native}"
-        --target aosar_pdur COMMAND_ERROR_IS_FATAL ANY)
     execute_process(COMMAND "${compiler}" -std=c11 -Wall -Wextra -Werror
         "-I${root}/bsw/include" "-I${ecu}/include"
         "-I${root}/bsw/communication/CanTp/config"
@@ -229,7 +230,13 @@ function(check_id_objects rx_id tx_id)
         -DAOSAR_CANTP_TABLES
         "-DEXPECTED_FIXED=${expected}u"
         "-DEXPECTED_RX=${rx_id}u" "-DEXPECTED_TX=${tx_id}u"
-        -c "${stack}/check_pdur.c" -o check_pdur.o COMMAND_ERROR_IS_FATAL ANY)
+        -c "${stack}/check_pdur.c" -o "${checker}" COMMAND_ERROR_IS_FATAL ANY)
+endfunction()
+
+function(check_id_objects rx_id tx_id)
+    backdate_stamps()
+    execute_process(COMMAND "${CMAKE_COMMAND}" --build "${native}"
+        --target aosar_pdur COMMAND_ERROR_IS_FATAL ANY)
     check_linked_ids("${config}" 0 ${rx_id} ${tx_id})
     check_linked_ids("${target_config}" 0 ${rx_id} ${tx_id})
 endfunction()
@@ -254,6 +261,8 @@ function(recover_by_id side)
     file(WRITE "${ecu}/include/stack.h" "${corrected}")
     backdate("${ecu}/include/stack.h")
     execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+    set(checker repair.o)
+    compile_id_check("${last_RX}" "${last_TX}")
     check_id_objects("${last_RX}" "${last_TX}")
 
     # The previous ID is still out of range until the count is restored.
@@ -279,6 +288,7 @@ function(check_id_spaces RX TX recovery)
     file(WRITE "${ecu}/include/stack.h" "${ids}")
     backdate("${ecu}/include/stack.h")
     build_header("${limits}")
+    compile_id_check("${last_RX}" "${last_TX}")
     check_id_objects("${last_RX}" "${last_TX}")
 
     # Shrink only one space. The previous valid table must be rejected

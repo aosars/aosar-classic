@@ -731,6 +731,14 @@ Both groups restore the dense bindings and read back native and
 Generic objects. Without a group, `cross.cmake` runs both default
 groups in sequence in one directory.
 
+[ADR-73](cantp-addressing.md#acceptance-contract) compiles the
+PduR readback checker once per original capacity pair. Each repair
+uses a separately compiled checker. After restoring the headers,
+reuse the original checker and rebuild PduR. Each readback still links
+and runs against both current ECU objects. This saves two checker
+compilations per pair across 92 pairs in the two default CTest groups.
+The rejection, recovery and route checks run as before.
+
 [ADR-71](cantp-addressing.md#acceptance-contract) provides a separate
 Linux check for all five-route permutations. Start from the repository
 root with GCC and Ninja on the host path.

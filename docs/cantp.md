@@ -520,48 +520,54 @@ event. Check the expected Det errors, then accept a fresh SF on each
 bus without further reports. The host exceptions to 00166 and 00318
 remain open.
 
-ADR-72 adds two groups to the same six frame tests. Each variant
-runs 5,220 overlap cases in total, plus separate checks for rejected
-configurations and Tx confirmations.
+ADR-72 and ADR-73 use the existing six frame tests. Each variant now
+runs 9,092 overlapping receptions. The 3,016 deadline cases and 360
+interleavings above remain in place.
 
-- In 576 cases, pair six N_Cr budgets due on tick three with four due
-  on tick four or five. Vary the FF order and whether each route has
-  received CF1. On the timeout tick, inject the missing CF and accept
-  a one-byte SF on the released route. Reuse Classic or Mixed 29, or
-  change both node addresses and N_AE on FD. Check the new payload
-  and FD metadata after each old CF2. The other route must keep its
-  remaining time and finish with its own bytes.
-- In 1,268 cases, start both CF1 waits together and deliver both CF1s
-  immediately. Across 100 budget pairs, 317 choices of pair and tick
-  allow either route to finish first. Repeat its CF2 on every remaining
-  live tick of the other route. Finish that route on its last live tick
-  or let it expire and replay both CF2s. Only a timeout adds Det reports
-  and a configured N_Cr event, after the upper failure indication.
+- **1,296 same-tick reuses.** The ten N_Cr values give 27 pairs in
+  which the shorter budget expires on tick three or four and the
+  longer one on tick four or five. Vary FF order and whether each
+  route received CF1. Replay the missed CF1 or CF2 just before or
+  just after a one-byte replacement SF on the expiry tick. Reuse
+  Classic or Mixed 29, or change both node addresses and N_AE on FD.
+  After each old CF2, check the new payload and FD metadata. The
+  other route must keep its remaining time and finish with its own bytes.
+- **4,420 repeated final frames.** Start both CF1 waits together.
+  Keep 1,268 cases with both CF1s on the same tick. In 3,152 more,
+  space them one or two ticks apart and let either route finish first.
+  Try every first completion tick while both waits are live. Repeat
+  that CF2 on each remaining live tick of the other route. Finish on
+  its last live tick or let it expire and replay both CF2s. Only the
+  timeout adds Det reports and a configured N_Cr event, after the
+  upper failure indication.
 
 With both CF2 waits active, validate one changed row at a time. With
 STmin of 100 or 1,000 µs, accept N_Cr of 112 or 1,112 µs respectively
 and reject 1 µs less. With 7 ms for N_Br and 2 ms for N_Ar, accept a
 peer N_Bs of 10,001 µs and reject 10,000 µs at exactly 90%. With DET
-off, pass each rejected table to Init. Repeat the 90% rejection with
-BS and STmin both set to zero in the candidate row. After each rejection
-read back the original BS and STmin codes on both N-SDUs. Classic keeps
-1 and `0xF1` with 1 µs left. FD keeps 2 and `0x01` with 2,001 µs left.
-On the next tick Classic times out and FD can still finish.
+off, pass each rejected table to Init. Repeat the 90% rejection after
+zeroing the candidate BS and STmin. When reads are enabled, check
+both values after each rejection. Classic keeps 1 and `0xF1`, FD keeps
+2 and `0x01`. Swap the 2,001 and 4,001 µs budgets between runs. After
+two ticks the receivers retain 1 and 2,001 µs in the corresponding
+order. On the next tick the shorter wait expires and the other finishes.
 
-On both buses, a failed SF confirmation must release the frame handle
-and clear the Tx timer immediately. Check one upper failure and one
-communication error before draining the late success. Reuse the handle
-for a new SF. The online host mailbox must keep the new frame pending
-until its own confirmation delivers success. The host also checks that
-an unexpected result byte (`0xFF`) maps to `E_NOT_OK`. GCC and Clang
-compile the six frame test libraries with `-Wconversion` outside MSVC mode.
+On each bus, fail a functional SF or a physical FF, CF1 or final CF2.
+The 3,060 segmented cases cover 255 nonzero result bytes at each stage
+on the submission tick and one tick later, before N_As expires.
+Only `E_NOT_OK` is the specified failure. Other values exercise host
+normalization. Check immediate handle release, a cleared Tx timer,
+one upper failure and one communication error. Drain the late success
+before reusing the handle for an SF. Only its own mailbox confirmation
+may complete that SF. GCC and Clang compile the six frame test libraries
+with `-Wconversion` outside MSVC mode.
 
 CI and coverage default to four CTest workers. On Linux, CTest starts
 two [independent cross builds](bsw-configuration.md) first, each
 with two build jobs. Two of the four large sweeps can start alongside
 them. Without the cross builds all four sweeps can start together.
 Set `CTEST_PARALLEL_LEVEL=1` for serial coverage. Linux and Windows
-host jobs and Linux coverage each retain the 15-minute limit.
+host jobs and Linux coverage each have a 30-minute limit.
 
 Linux release CI runs `cantp_cross_config` and `cantp_cross_sparse`
 in Debug. Their Generic builds use the same compiler and sources
