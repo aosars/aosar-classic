@@ -520,47 +520,61 @@ event. Check the expected Det errors, then accept a fresh SF on each
 bus without further reports. The host exceptions to 00166 and 00318
 remain open.
 
-ADR-72 and ADR-73 use the existing six frame tests. Each variant now
-runs 9,092 overlapping receptions. The 3,016 deadline cases and 360
-interleavings above remain in place.
+Through ADR-74 each of the six frame variants runs 11,176 overlapping
+receptions. These include the 3,016 deadline cases and 360 interleavings
+above. The tests round each positive N_Cr up to 1 ms ticks. An exact
+multiple keeps its tick, so 3,000 and 3,001 µs expire one tick apart.
 
-- **1,296 same-tick reuses.** The ten N_Cr values give 27 pairs in
-  which the shorter budget expires on tick three or four and the
-  longer one on tick four or five. Vary FF order and whether each
-  route received CF1. Replay the missed CF1 or CF2 just before or
-  just after a one-byte replacement SF on the expiry tick. Reuse
-  Classic or Mixed 29, or change both node addresses and N_AE on FD.
-  After each old CF2, check the new payload and FD metadata. The
-  other route must keep its remaining time and finish with its own bytes.
-- **4,420 repeated final frames.** Start both CF1 waits together.
-  Keep 1,268 cases with both CF1s on the same tick. In 3,152 more,
-  space them one or two ticks apart and let either route finish first.
-  Try every first completion tick while both waits are live. Repeat
+- **1,944 same-tick reuses.** Of the ten N_Cr values, 27 shorter/longer
+  pairs expire on different ticks. Vary the FF order and whether each
+  route received CF1. On the expiry tick, replay the missed CF once
+  before the new one-byte SF, once after it, or once on each side.
+  Each order covers 324 missed CF1s and 324 missed CF2s. Count frames
+  at the CanIf input since ignored CFs produce no upper callback.
+  Only a missed CF1 gets a separate old CF2 on that tick. Repeat CF2
+  on each later tick while the other route remains live.
+  Reuse Classic or Mixed 29, or change both node addresses and N_AE
+  on FD. Check the new payload and FD metadata after each old CF2
+  that follows the SF. The other route keeps its remaining time and
+  finishes with its own bytes.
+- **5,856 repeated final frames.** Start both CF1 waits together.
+  Separate the CF1s by zero to four ticks while both waits are live.
+  These gaps give 2,536, 1,952, 1,200, 160 and 8 cases respectively.
+  Choose the first CF2 independently of CF1 order even at zero gap.
+  Try every first completion tick before either deadline. Repeat
   that CF2 on each remaining live tick of the other route. Finish on
-  its last live tick or let it expire and replay both CF2s. Only the
+  its last live tick or let it expire and replay both CF2s. Only a
   timeout adds Det reports and a configured N_Cr event, after the
   upper failure indication.
 
-With both CF2 waits active, validate one changed row at a time. With
-STmin of 100 or 1,000 µs, accept N_Cr of 112 or 1,112 µs respectively
-and reject 1 µs less. With 7 ms for N_Br and 2 ms for N_Ar, accept a
-peer N_Bs of 10,001 µs and reject 10,000 µs at exactly 90%. With DET
-off, pass each rejected table to Init. Repeat the 90% rejection after
-zeroing the candidate BS and STmin. When reads are enabled, check
-both values after each rejection. Classic keeps 1 and `0xF1`, FD keeps
-2 and `0x01`. Swap the 2,001 and 4,001 µs budgets between runs. After
-two ticks the receivers retain 1 and 2,001 µs in the corresponding
-order. On the next tick the shorter wait expires and the other finishes.
+Test configuration rejection separately. Assign the shorter budget to
+either route. Across the 54 ordered pairs, 48 have three live ticks and
+six have four. At each of these 168 points, change one row at a time
+while both routes await CF2. With STmin of 100 or 1,000 µs, accept N_Cr
+of 112 or 1,112 µs respectively and reject 1 µs less. With 7 ms for N_Br
+and 2 ms for N_Ar, accept a peer N_Bs of 10,001 µs and reject 10,000 µs
+at exactly 90%. Repeat the rejection with zero BS and STmin.
+
+With DET off, pass each rejected table to Init. When reads are enabled,
+check both parameters after each rejection. Classic keeps 1 and `0xF1`,
+FD keeps 2 and `0x01`. Check both payloads, timers and reports through
+the original first deadline. Only the shorter wait expires. The other
+receiver must finish normally.
 
 On each bus, fail a functional SF or a physical FF, CF1 or final CF2.
-The 3,060 segmented cases cover 255 nonzero result bytes at each stage
-on the submission tick and one tick later, before N_As expires.
-Only `E_NOT_OK` is the specified failure. Other values exercise host
-normalization. Check immediate handle release, a cleared Tx timer,
-one upper failure and one communication error. Drain the late success
-before reusing the handle for an SF. Only its own mailbox confirmation
-may complete that SF. GCC and Clang compile the six frame test libraries
-with `-Wconversion` outside MSVC mode.
+The 3,060 segmented cases inject 255 nonzero result bytes at each stage.
+Check 2,000 µs of N_As at submission and 1,000 µs when delaying the
+failure by one tick. Only `E_NOT_OK` is the specified failure. Other
+values exercise host normalization. Check immediate handle release,
+a cleared Tx timer, one upper failure and one communication error.
+
+Drain the late success before submitting a new SF on the same handle.
+Check CAN ID, N_AE where present, frame length, PCI and every payload
+byte, including the single byte in CF2. The new SF uses an independent
+0x80 payload marker and a fresh 2 ms N_As. Only its own confirmation
+may complete it. The CopyTxData retry pointer remains null. GCC and
+Clang compile the six frame test libraries with `-Wconversion` outside
+MSVC mode.
 
 CI and coverage default to four CTest workers. On Linux, CTest starts
 two [independent cross builds](bsw-configuration.md) first, each

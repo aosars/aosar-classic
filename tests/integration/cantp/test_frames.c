@@ -178,6 +178,7 @@ typedef struct
     uint32 ConfirmationsAtReport; /**< Tx completions at the last report. */
     uint32 IndicationsAtReport;   /**< Rx completions at the last report. */
 #endif                  /* CANTP_ENABLE_SECURITY_EVENT_REPORTING == STD_ON */
+    uint32 Injected;    /**< Frames passed to CanIf by receive() since setUp. */
     uint32 Offers;      /**< Rx buffer requests. */
     boolean CheckTimer; /**< Check timing on separate receive channels. */
     uint32 ExpectedUs;  /**< Rx budget in us, zero on SF, last CF or no FC. */
@@ -197,7 +198,8 @@ typedef struct
     boolean TxFirst[2]; /**< Opposite sender runs before this Rx row. */
     uint8 LatePci;  /**< Zero selects a Tx result or marks injection done. */
     boolean LateFd; /**< Route a late FC to the Mixed 29 sender. */
-    uint32 SuppliedBytes;     /**< Successful bytes since the last Tx result. */
+    uint32 SuppliedBytes; /**< Successful bytes since the last Tx result. */
+    uint8 TxMarker; /**< Add 0x80 for a fresh retry payload, zero otherwise. */
     BufReq_ReturnType Supply; /**< Next CopyTxData result. */
     BufReq_ReturnType Offer;  /**< Next StartOfReception result. */
     BufReq_ReturnType Write;  /**< Next CopyRxData result. */
@@ -320,7 +322,8 @@ BufReq_ReturnType Com_CopyTxData(PduIdType id, const PduInfoType *info,
         TEST_ASSERT_TRUE(info->SduLength <=
                          (peer.TotalBytes - peer.SuppliedBytes));
         for (uint32 i = 0u; i < info->SduLength; ++i) {
-            info->SduDataPtr[i] = (uint8)(peer.SuppliedBytes + i + id);
+            info->SduDataPtr[i] =
+                (uint8)(peer.SuppliedBytes + i + id + peer.TxMarker);
         }
         peer.SuppliedBytes += info->SduLength;
         *availableDataPtr = peer.TotalBytes - peer.SuppliedBytes;
@@ -579,6 +582,7 @@ static void receive(Can_IdType id, uint8 *bytes, uint32 size)
 {
     const Can_HwType mailbox = { .CanId = id };
     const PduInfoType pdu = { .SduDataPtr = bytes, .SduLength = size };
+    ++peer.Injected;
     CanIf_RxIndication(&mailbox, &pdu);
 }
 
@@ -4814,7 +4818,7 @@ static void replay_missed_cf(boolean fd, boolean waitCf2)
  * @brief Start both routes together, then reload each N_Cr independently.
  * @param[in] cr Classic and FD budgets, 2001 to 4001 us.
  * @param[in] fdFirst TRUE when FD gets the first CF1.
- * @param[in] gapTicks Main cycles between CF1s, 0 to 2.
+ * @param[in] gapTicks Cycles between CF1s, 0 to 4 while both waits are live.
  * @see SWS_CanTp_00312
  */
 static void stagger_cf1(TimerPair cr, boolean fdFirst, uint32 gapTicks)
@@ -4882,6 +4886,16 @@ static void check_overlapping_ncr(TimerPair cr, boolean fdFirst,
 }
 
 /**
+ * @brief Round a positive overlap budget up to the next 1 ms boundary.
+ * @param[in] budgetUs N_Cr from 2001 to 4001 microseconds.
+ * @return First expiry tick, 3 to 5. Exact multiples keep their tick.
+ */
+static uint32 overlap_ticks(uint32 budgetUs)
+{
+    return ((budgetUs - 1u) / 1000u) + 1u;
+}
+
+/**
  * @brief A staggered expiry leaves one receiver that can still finish.
  * @param[in] cr Independent N_Cr values, 2001 to 4001 us.
  * @param[in] fdFirst TRUE when FD starts first.
@@ -4890,9 +4904,8 @@ static void check_overlapping_ncr(TimerPair cr, boolean fdFirst,
 static void check_deadline_order(TimerPair cr, boolean fdFirst, uint32 gapTicks)
 {
     const uint32 classicDueTick =
-        ((cr.classicUs + 999u) / 1000u) + (fdFirst ? gapTicks : 0u);
-    const uint32 fdDueTick =
-        ((cr.fdUs + 999u) / 1000u) + (fdFirst ? 0u : gapTicks);
+        overlap_ticks(cr.classicUs) + (fdFirst ? gapTicks : 0u);
+    const uint32 fdDueTick = overlap_ticks(cr.fdUs) + (fdFirst ? 0u : gapTicks);
     check_overlapping_ncr(cr, fdFirst, gapTicks, FALSE, BOTH_EXPIRE);
     check_overlapping_ncr(cr, fdFirst, gapTicks, TRUE, BOTH_EXPIRE);
     if (classicDueTick != fdDueTick) {
@@ -4903,7 +4916,7 @@ static void check_deadline_order(TimerPair cr, boolean fdFirst, uint32 gapTicks)
     }
 }
 
-/* ADR-70 to ADR-73. N_Cr in us, spanning expiry ticks three to five. */
+/* ADR-70 to ADR-74. N_Cr in us, spanning expiry ticks three to five. */
 static const uint32 overlap_cr_us[] = { 2001u, 2499u, 2500u, 2501u, 2999u,
                                         3000u, 3001u, 3999u, 4000u, 4001u };
 static const size_t overlap_count =
@@ -4981,6 +4994,13 @@ typedef enum
     REUSE_CHANGED  /**< Change both node addresses and N_AE on Mixed 29. */
 } ReuseRoute;
 
+/* ADR-74. Count the missed CF separately on each side of the new SF. */
+typedef struct
+{
+    uint32 beforeSf; /**< Zero or one replay before the SF at expiry. */
+    uint32 afterSf;  /**< Zero or one replay after the SF on the same tick. */
+} ReplayCounts;
+
 /**
  * @brief Check the replacement SF and the single prior timeout.
  * @param[in] route Expired route and replacement address selection.
@@ -5018,18 +5038,17 @@ static void check_reused_sf(ReuseRoute route, uint32 writes)
  * @param[in] shortUs Budget expiring on tick three or four, 2001 to 4000 us.
  * @param[in] longUs Budget expiring on tick four or five, 3001 to 4001 us.
  * @param[in] mode Bits 0 and 1 supply CF1 on the short and long routes.
- *                 Bit 2 starts FD first. Bit 3 moves the first late CF
- *                 from just before the replacement SF to just after it.
+ *                 Bit 2 starts FD first. Range 0 to 7.
+ * @param[in] replay Missed CF injections around the SF on the expiry tick.
  * @see SWS_CanTp_00057, SWS_CanTp_00313, SWS_CanTp_00366
  */
 static void reuse_on_timeout(ReuseRoute route, uint32 shortUs, uint32 longUs,
-                             uint32 mode)
+                             uint32 mode, ReplayCounts replay)
 {
     const boolean fd = route != REUSE_CLASSIC;
     const boolean shortCf1 = (mode & 1u) != 0u;
     const boolean longCf1 = (mode & 2u) != 0u;
-    const boolean lateAfterSf = (mode & 8u) != 0u;
-    const uint32 dueUs = ((shortUs + 999u) / 1000u) * 1000u;
+    const uint32 dueUs = overlap_ticks(shortUs) * 1000u;
     const uint32 live = fd ? 0u : 1u;
     const TimerPair cr = { fd ? longUs : shortUs, fd ? shortUs : longUs };
     uint32 writes = 2u;
@@ -5051,13 +5070,16 @@ static void reuse_on_timeout(ReuseRoute route, uint32 shortUs, uint32 longUs,
         check_overlap_reports((ageUs == dueUs) ? 1u : 0u, writes);
     }
     check_overlap_bytes(fd, prefix);
-    if (!lateAfterSf) {
+    /* Ignored CFs leave no upper callback. Check the input count too. */
+    uint32 expectedFrames = peer.Injected + replay.beforeSf;
+    if (replay.beforeSf != 0u) {
         replay_missed_cf(fd, shortCf1);
         check_overlap_reports(1u, writes);
         check_overlap_bytes(fd, prefix);
         check_overlap_timer(live, longUs, dueUs);
     }
 
+    TEST_ASSERT_EQUAL_UINT32(expectedFrames, peer.Injected);
     peer.ExpectedUs = 0u;
     if (route == REUSE_CHANGED) {
         uint8 sf[3] = { 0x82u, 1u, 42u };
@@ -5068,19 +5090,27 @@ static void reuse_on_timeout(ReuseRoute route, uint32 shortUs, uint32 longUs,
     ++writes;
     TEST_ASSERT_EQUAL_UINT32(2u, peer.Indications);
     check_reused_sf(route, writes);
-    if (lateAfterSf) {
+    expectedFrames += 1u + replay.afterSf;
+    if (replay.afterSf != 0u) {
         check_overlap_timer(live, longUs, dueUs);
         replay_missed_cf(fd, shortCf1);
         check_reused_sf(route, writes);
     }
+    TEST_ASSERT_EQUAL_UINT32(expectedFrames, peer.Injected);
+    /* Only a missed CF1 needs a separate CF2 probe on the expiry tick. */
+    expectedFrames += shortCf1 ? 0u : 1u;
     for (uint32 ageUs = dueUs; ageUs < longUs; ageUs += 1000u) {
         if (ageUs != dueUs) {
             ticks(1u);
+            ++expectedFrames;
         }
         check_overlap_timer(live, longUs, ageUs);
-        deliver_cf2(fd);
-        check_overlap_timer(live, longUs, ageUs);
-        check_reused_sf(route, writes);
+        if (!shortCf1 || (ageUs != dueUs)) {
+            deliver_cf2(fd);
+            check_overlap_timer(live, longUs, ageUs);
+            check_reused_sf(route, writes);
+        }
+        TEST_ASSERT_EQUAL_UINT32(expectedFrames, peer.Injected);
     }
     if (!longCf1) {
         copy_overlap_cf1(!fd, cr);
@@ -5096,24 +5126,32 @@ static void reuse_on_timeout(ReuseRoute route, uint32 shortUs, uint32 longUs,
 
 static void test_reuse_on_timeout(void)
 {
-    /* ADR-73. All 27 pairs with distinct, ordered expiry ticks. */
+    /* ADR-74. Three replay orders for each of the 27 expiry pairs. */
+    static const ReplayCounts orders[] = { { 1u, 0u }, { 0u, 1u }, { 1u, 1u } };
+    const size_t orderCount = sizeof(orders) / sizeof(orders[0]);
     uint32 cases = 0u;
     tearDown();
     for (size_t i = 0u; i < overlap_count; ++i) {
         for (size_t j = 0u; j < overlap_count; ++j) {
             const uint32 shortUs = overlap_cr_us[i];
             const uint32 longUs = overlap_cr_us[j];
-            if (((shortUs + 999u) / 1000u) < ((longUs + 999u) / 1000u)) {
-                for (uint32 mode = 0u; mode < 16u; ++mode) {
-                    reuse_on_timeout(REUSE_CLASSIC, shortUs, longUs, mode);
-                    reuse_on_timeout(REUSE_MIXED, shortUs, longUs, mode);
-                    reuse_on_timeout(REUSE_CHANGED, shortUs, longUs, mode);
+            if (overlap_ticks(shortUs) >= overlap_ticks(longUs)) {
+                continue;
+            }
+            for (size_t k = 0u; k < orderCount; ++k) {
+                for (uint32 mode = 0u; mode < 8u; ++mode) {
+                    reuse_on_timeout(REUSE_CLASSIC, shortUs, longUs, mode,
+                                     orders[k]);
+                    reuse_on_timeout(REUSE_MIXED, shortUs, longUs, mode,
+                                     orders[k]);
+                    reuse_on_timeout(REUSE_CHANGED, shortUs, longUs, mode,
+                                     orders[k]);
                     cases += 3u;
                 }
             }
         }
     }
-    TEST_ASSERT_EQUAL_UINT32(1296u, cases);
+    TEST_ASSERT_EQUAL_UINT32(1944u, cases);
     setUp();
 }
 
@@ -5138,11 +5176,12 @@ static void check_overlap_parameters(PduIdType id, uint16 bs, uint16 stmin)
 /**
  * @brief Reject a single invalid row without restarting either CF2 wait.
  * @param[in] candidate Non-null static test configuration, borrowed in Init.
- * @param[in] cr Active N_Cr values, 2001 and 4001 us in either order.
+ * @param[in] cr Active Classic and FD N_Cr values, 2001 to 4001 us.
+ * @param[in] ageUs Time since both CF1s, 0 to 3000 us before either expiry.
  * @see SWS_CanTp_00147, ECUC_CanTp_00245, ECUC_CanTp_00279
  */
 static void reject_overlap_budget(const CanTp_ConfigType *candidate,
-                                  TimerPair cr)
+                                  TimerPair cr, uint32 ageUs)
 {
     TEST_ASSERT_FALSE(CanTp_ValidateChannels(candidate));
 #if (CANTP_DEV_ERROR_DETECT) == STD_OFF
@@ -5155,8 +5194,8 @@ static void reject_overlap_budget(const CanTp_ConfigType *candidate,
     check_overlap_parameters(3u, 1u, 0xF1u);
     check_overlap_parameters(1u, 2u, 1u);
 #endif /* (CANTP_READ_PARAMETER_API) == STD_ON */
-    check_overlap_timer(0u, cr.classicUs, 2000u);
-    check_overlap_timer(1u, cr.fdUs, 2000u);
+    check_overlap_timer(0u, cr.classicUs, ageUs);
+    check_overlap_timer(1u, cr.fdUs, ageUs);
     check_overlap_bytes(FALSE, 13u);
     check_overlap_bytes(TRUE, 19u);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Indications);
@@ -5165,17 +5204,21 @@ static void reject_overlap_budget(const CanTp_ConfigType *candidate,
 
 /**
  * @brief Reject replacement rows with both routes waiting for CF2.
- * @param[in] cr Active N_Cr values, 2001 and 4001 us in either order.
+ * @param[in] cr Independent Classic and FD budgets, 2001 to 4001 us.
+ * @param[in] ageTicks Cycles from CF1 to rejection, 0 to 3.
+ * @param[in] dueTick First N_Cr expiry, tick 3 or 4 and after ageTicks.
  */
-static void check_live_rx_budgets(TimerPair cr)
+static void check_live_rx_budgets(TimerPair cr, uint32 ageTicks, uint32 dueTick)
 {
     static CanTp_ConfigType candidate;
     static CanTp_RxNSduType rows[2];
     const CanTp_RxTableType replacement = CANTP_TABLE(rows);
+    const uint32 ageUs = ageTicks * 1000u;
+    setUp();
     start_overlap(cr, TRUE, 0u);
     copy_overlap_cf1(TRUE, cr);
     copy_overlap_cf1(FALSE, cr);
-    ticks(2u);
+    ticks(ageTicks);
     TEST_ASSERT_NOT_NULL(CanTp_Runtime.Config);
     candidate = *CanTp_Runtime.Config;
     TEST_ASSERT_EQUAL_UINT32(replacement.Count, candidate.Rx.Count);
@@ -5188,42 +5231,60 @@ static void check_live_rx_budgets(TimerPair cr)
         rows[i].NcrUs = (i == 0u) ? 112u : 1112u;
         TEST_ASSERT_TRUE(CanTp_ValidateChannels(&candidate));
         --rows[i].NcrUs;
-        reject_overlap_budget(&candidate, cr);
+        reject_overlap_budget(&candidate, cr, ageUs);
         rows[i] = saved;
         /* 7 + 2 ticks for N_Br + N_Ar. Reject exact equality. */
         rows[i].NbrUs = 9000u;
         rows[i].PeerNbsUs = 10001u;
         TEST_ASSERT_TRUE(CanTp_ValidateChannels(&candidate));
         --rows[i].PeerNbsUs;
-        reject_overlap_budget(&candidate, cr);
+        reject_overlap_budget(&candidate, cr, ageUs);
         /* Repeat the rejected budget with visibly different parameters. */
         rows[i].Bs = 0u;
         rows[i].STmin = 0u;
-        reject_overlap_budget(&candidate, cr);
+        reject_overlap_budget(&candidate, cr, ageUs);
         rows[i] = saved;
     }
-    ticks(1u);
-    const TimerPair elapsed = { 3000u, 3000u };
-    check_overlap_state(cr, elapsed, TRUE);
+    /* No failure or diagnostic may precede the original deadline. */
+    for (uint32 tick = ageTicks + 1u; tick <= dueTick; ++tick) {
+        ticks(1u);
+        const TimerPair elapsed = { tick * 1000u, tick * 1000u };
+        check_overlap_state(cr, elapsed, TRUE);
+    }
     check_survivor(cr, TRUE, FINISH_NOW);
     TEST_ASSERT_EQUAL_UINT32(2u, peer.Indications);
+    tearDown();
 }
 
 static void test_live_rx_budgets(void)
 {
-    const TimerPair classicFirst = { 2001u, 4001u };
-    const TimerPair fdFirst = { 4001u, 2001u };
-    check_live_rx_budgets(classicFirst);
+    /* ADR-74. Reject on each live tick and require a single survivor. */
+    uint32 cases = 0u;
     tearDown();
+    for (size_t i = 0u; i < overlap_count; ++i) {
+        for (size_t j = 0u; j < overlap_count; ++j) {
+            const TimerPair cr = { overlap_cr_us[i], overlap_cr_us[j] };
+            const uint32 classicTick = overlap_ticks(cr.classicUs);
+            const uint32 fdTick = overlap_ticks(cr.fdUs);
+            if (classicTick != fdTick) {
+                const uint32 dueTick =
+                    (classicTick < fdTick) ? classicTick : fdTick;
+                for (uint32 ageTicks = 0u; ageTicks < dueTick; ++ageTicks) {
+                    check_live_rx_budgets(cr, ageTicks, dueTick);
+                    ++cases;
+                }
+            }
+        }
+    }
+    TEST_ASSERT_EQUAL_UINT32(168u, cases);
     setUp();
-    check_live_rx_budgets(fdFirst);
 }
 
 /**
  * @brief Replay the first completed route's CF2 until the other deadline.
  * @param[in] cr Independent N_Cr budgets, 2001 to 4001 us.
  * @param[in] fdFirst TRUE for FD CF1 first.
- * @param[in] gapTicks Cycles between CF1s, 0 to 2.
+ * @param[in] gapTicks Cycles between CF1s, 0 to 4 before either expiry.
  * @return Number of cases run for this CF1 order and spacing.
  */
 static uint32 check_replays(TimerPair cr, boolean fdFirst, uint32 gapTicks)
@@ -5232,15 +5293,13 @@ static uint32 check_replays(TimerPair cr, boolean fdFirst, uint32 gapTicks)
     const uint32 classicGap = fdFirst ? 0u : gapUs;
     const uint32 fdGap = fdFirst ? gapUs : 0u;
     uint32 cases = 0u;
-    /* With simultaneous CF1s, finish their leading route first as in
-     * ADR-72. For staggered starts, also reverse the completion order. */
-    const uint32 modes = (gapTicks == 0u) ? 2u : 4u;
+    /* Choose the first CF2 independently of CF1 order, even at zero gap. */
     for (uint32 ageUs = 0u;
          ((classicGap + ageUs) < cr.classicUs) && ((fdGap + ageUs) < cr.fdUs);
          ageUs += 1000u) {
         const TimerPair elapsed = { classicGap + ageUs, fdGap + ageUs };
-        for (uint32 mode = 0u; mode < modes; ++mode) {
-            const boolean doneFd = (mode < 2u) ? fdFirst : !fdFirst;
+        for (uint32 mode = 0u; mode < 4u; ++mode) {
+            const boolean doneFd = (mode & 2u) != 0u;
             setUp();
             stagger_cf1(cr, fdFirst, gapTicks);
             ticks(ageUs / 1000u);
@@ -5259,13 +5318,16 @@ static void test_repeated_final_cf(void)
     for (size_t i = 0u; i < overlap_count; ++i) {
         for (size_t j = 0u; j < overlap_count; ++j) {
             const TimerPair cr = { overlap_cr_us[i], overlap_cr_us[j] };
-            for (uint32 gapTicks = 0u; gapTicks <= 2u; ++gapTicks) {
+            const uint32 shortUs =
+                (cr.classicUs < cr.fdUs) ? cr.classicUs : cr.fdUs;
+            const uint32 dueTick = overlap_ticks(shortUs);
+            for (uint32 gapTicks = 0u; gapTicks < dueTick; ++gapTicks) {
                 cases += check_replays(cr, FALSE, gapTicks);
                 cases += check_replays(cr, TRUE, gapTicks);
             }
         }
     }
-    TEST_ASSERT_EQUAL_UINT32(4420u, cases);
+    TEST_ASSERT_EQUAL_UINT32(5856u, cases);
     setUp();
 }
 
@@ -6095,24 +6157,80 @@ static void test_route_bounds(void)
     }
 }
 
+/* ADR-74. Wire layout for a single SF or the FF, CF1 and CF2 of
+ * a 14-byte Classic or 124-byte Mixed 29 transmission. */
+typedef struct
+{
+    uint8 length;    /**< CAN data length in bytes, including any padding. */
+    uint8 pci;       /**< First PCI byte, after N_AE on Mixed 29. */
+    uint8 offset;    /**< First payload index in the CAN data field. */
+    uint8 bytes;     /**< Payload byte count, excluding any padding. */
+    uint8 firstByte; /**< Initial Com byte before adding the retry marker. */
+} DataLayout;
+
+/**
+ * @brief Check the transmitted address, PCI and every supplied byte.
+ * @param[in] frame Non-null borrowed frame drained from the host mailbox.
+ * @param[in] fd TRUE for Mixed 29, FALSE for Classical CAN.
+ * @param[in] stage Original SF, FF, CF1 or CF2, numbered 0 to 3.
+ * @param[in] retry TRUE for the new SF on the same physical or functional ID.
+ * @see SWS_CanTp_00355, ECUC_CanTp_00286
+ */
+static void check_data_frame(const Aosar_HostCanFrameType *frame, boolean fd,
+                             uint32 stage, boolean retry)
+{
+    static const DataLayout classic[4] = { { 8u, 7u, 1u, 7u, 2u },
+                                           { 8u, 0x10u, 2u, 6u, 2u },
+                                           { 8u, 0x21u, 1u, 7u, 8u },
+                                           { 8u, 0x22u, 1u, 1u, 15u } };
+    static const DataLayout mixed[4] = { { 12u, 0u, 3u, 8u, 3u },
+                                         { 64u, 0x10u, 3u, 61u, 3u },
+                                         { 64u, 0x21u, 2u, 62u, 64u },
+                                         { 3u, 0x22u, 2u, 1u, 126u } };
+    TEST_ASSERT_NOT_NULL(frame);
+    TEST_ASSERT_TRUE(stage <= 3u);
+    const uint32 row = retry ? 0u : stage;
+    const DataLayout *const layout = fd ? &mixed[row] : &classic[row];
+    const uint32 fdId = (stage == 0u) ? FD_ID : (FD_ID | 0x3412u);
+    TEST_ASSERT_EQUAL_UINT32(fd ? fdId : 0x321u, frame->CanId);
+    TEST_ASSERT_EQUAL_UINT8(layout->length, frame->Length);
+    TEST_ASSERT_TRUE(frame->Length >= 3u);
+    TEST_ASSERT_TRUE(frame->Length <= sizeof(frame->Data));
+    TEST_ASSERT_TRUE(layout->offset <= frame->Length);
+    TEST_ASSERT_TRUE(layout->bytes <= ((uint32)frame->Length - layout->offset));
+    TEST_ASSERT_EQUAL_UINT8(layout->pci, frame->Data[fd ? 1u : 0u]);
+    if (fd) {
+        TEST_ASSERT_EQUAL_UINT8(0x56u, frame->Data[0]);
+        if (row == 0u) {
+            TEST_ASSERT_EQUAL_UINT8(8u, frame->Data[2]);
+        }
+    }
+    if (row == 1u) {
+        TEST_ASSERT_EQUAL_UINT8(fd ? 124u : 14u, frame->Data[fd ? 2u : 1u]);
+    }
+    const uint32 firstByte = (uint32)layout->firstByte + (retry ? 0x80u : 0u);
+    for (uint32 i = 0u; i < layout->bytes; ++i) {
+        TEST_ASSERT_EQUAL_UINT8(firstByte + i, frame->Data[layout->offset + i]);
+    }
+}
+
 /**
  * @brief Fail one pending data frame, drain its late success and retry.
  * @param[in] fd TRUE for Mixed 29, FALSE for Classical CAN.
  * @param[in] retry Non-null borrowed SF request on the same route.
  * @param[in] result Lower failure byte, 1 to 255.
  * @param[in] stage Pending SF, FF, CF1 or CF2, numbered 0 to 3.
- * @see SWS_CanTp_00076, SWS_CanTp_00215, SWS_CanTp_00090, SWS_CanTp_00355
+ * @param[in] waitTicks Cycles between submission and failure, 0 or 1.
+ * @see SWS_CanTp_00076, SWS_CanTp_00215, SWS_CanTp_00090, SWS_CanTp_00355,
+ * ECUC_CanTp_00263
  */
 static void fail_data_frame(boolean fd, const PduInfoType *retry,
-                            Std_ReturnType result, uint32 stage)
+                            Std_ReturnType result, uint32 stage,
+                            uint32 waitTicks)
 {
     const PduIdType id = fd ? 3u : 2u;
     const PduIdType handle = (PduIdType)(fd ? 0u : 1u);
     const uint32 copies = (stage == 0u) ? 1u : stage;
-    const uint32 fdId = (stage == 0u) ? FD_ID : (FD_ID | 0x3412u);
-    const uint32 canId = fd ? fdId : 0x321u;
-    const uint32 sfLength = fd ? 12u : 8u;
-    const uint32 sfPci = fd ? 0u : 7u;
     /* Queued transmissions can use the opposite channel. */
     const CanTp_ConfigType *const cfg = CanTp_Runtime.Config;
     TEST_ASSERT_NOT_NULL(cfg);
@@ -6122,6 +6240,11 @@ static void fail_data_frame(boolean fd, const PduInfoType *retry,
     TEST_ASSERT_TRUE(slot < 2u);
     const CanTp_ChannelType *const channel = &CanTp_Runtime.Channels[slot];
     Aosar_HostCanFrameType frame;
+    TEST_ASSERT_EQUAL_UINT32(2000u, channel->Tx.RemainingUs);
+    if (waitTicks != 0u) {
+        ticks(waitTicks);
+        TEST_ASSERT_EQUAL_UINT32(1000u, channel->Tx.RemainingUs);
+    }
     TEST_ASSERT_EQUAL_UINT32(copies, peer.Copies);
     TEST_ASSERT_EQUAL_UINT32(0u, peer.Confirmations);
     TEST_ASSERT_TRUE(channel->Tx.Active);
@@ -6137,32 +6260,21 @@ static void fail_data_frame(boolean fd, const PduInfoType *retry,
     TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
     check_report(0u, 0x40u, CANTP_E_COM);
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
-    TEST_ASSERT_EQUAL_UINT32(canId, frame.CanId);
-    if (stage == 0u) {
-        TEST_ASSERT_EQUAL_UINT32(sfLength, frame.Length);
-        TEST_ASSERT_EQUAL_UINT32(sfPci, frame.Data[fd ? 1u : 0u]);
-    } else {
-        const uint8 pci[3] = { 0x10u, 0x21u, 0x22u };
-        const uint32 fdLength = (stage == 3u) ? 3u : 64u;
-        TEST_ASSERT_TRUE(stage <= 3u);
-        TEST_ASSERT_EQUAL_UINT32(fd ? fdLength : 8u, frame.Length);
-        TEST_ASSERT_EQUAL_UINT8(pci[stage - 1u], frame.Data[fd ? 1u : 0u]);
-    }
+    check_data_frame(&frame, fd, stage, FALSE);
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Confirmations);
     TEST_ASSERT_EQUAL_UINT32(copies, peer.Copies);
+    /* A stale prefix from the failed transfer must not pass as new data. */
+    peer.TxMarker = 0x80u;
     submit(id, retry);
     /* This online mailbox confirms only when the peer drains it. */
     TEST_ASSERT_EQUAL_UINT32(1u, peer.Confirmations);
     TEST_ASSERT_EQUAL(E_NOT_OK, peer.TxResult);
     TEST_ASSERT_EQUAL(CANTP_FRAME_BUSY, CanTp_Runtime.Frames[handle]);
+    TEST_ASSERT_EQUAL_UINT32(2000u, channel->Tx.RemainingUs);
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
-    TEST_ASSERT_EQUAL_UINT32(canId, frame.CanId);
-    TEST_ASSERT_EQUAL_UINT32(sfLength, frame.Length);
-    TEST_ASSERT_EQUAL_UINT32(sfPci, frame.Data[fd ? 1u : 0u]);
-    if (fd) {
-        TEST_ASSERT_EQUAL_UINT8(0x56u, frame.Data[0]);
-        TEST_ASSERT_EQUAL_UINT8(8u, frame.Data[2]);
-    }
+    check_data_frame(&frame, fd, stage, TRUE);
+    TEST_ASSERT_FALSE(channel->Tx.Active);
+    TEST_ASSERT_EQUAL_UINT32(0u, channel->Tx.RemainingUs);
     TEST_ASSERT_EQUAL(CANTP_FRAME_FREE, CanTp_Runtime.Frames[handle]);
     TEST_ASSERT_EQUAL_UINT32(2u, peer.Confirmations);
     TEST_ASSERT_EQUAL_UINT16(id, peer.TxId);
@@ -6187,7 +6299,7 @@ static void test_data_confirmation(void)
         for (size_t j = 0u; j < 2u; ++j) {
             setUp();
             submit(fd ? 3u : 2u, &request);
-            fail_data_frame(fd, &request, failures[j], 0u);
+            fail_data_frame(fd, &request, failures[j], 0u, 0u);
             tearDown();
         }
     }
@@ -6221,6 +6333,7 @@ static void fail_segment(boolean fd, Std_ReturnType result, uint32 stage,
     if (stage > 1u) {
         Aosar_HostCanFrameType frame;
         TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+        check_data_frame(&frame, fd, 1u, FALSE);
         if (fd) {
             uint8 fc[4] = { 0x56u, 0x30u, 0u, 1u };
             receive(FD_ID | 0x1234u, fc, sizeof(fc));
@@ -6229,11 +6342,11 @@ static void fail_segment(boolean fd, Std_ReturnType result, uint32 stage,
         }
         if (stage == 3u) {
             TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+            check_data_frame(&frame, fd, 2u, FALSE);
             ticks(1u); /* STmin before the single remaining byte. */
         }
     }
-    ticks(waitTicks);
-    fail_data_frame(fd, &retry, result, stage);
+    fail_data_frame(fd, &retry, result, stage, waitTicks);
     tearDown();
 }
 

@@ -731,6 +731,11 @@ at the PduR/Com boundary for ADR-20.
   Fail FF, CF1 and CF2 separately and verify the next SF on the same
   handle. [Cross builds](bsw-configuration.md) must still read back
   both current ECU objects after restoring either ID range.
+- **ADR-74** Count the missed CF on each side of the new SF at expiry.
+  Check before only, after only and once on each side. Choose
+  either CF2 order for every live CF1 gap up to four ticks. Reject new
+  budgets on each live tick. Verify N_As before failure and check the
+  [new SF payload](cantp.md) independently of the failed frame.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

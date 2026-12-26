@@ -546,6 +546,10 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
   分别使 FF、CF1、CF2 确认失败，核对同一句柄的下一次 SF。
   [交叉构建](bsw-configuration.zh-CN.md)恢复任一方向 ID 范围后，
   仍须读回当次原生和 Generic 配置对象。
+- **ADR-74** 超时当拍分别核对新 SF 前后的迟到 CF 次数，覆盖仅在前、
+  仅在后和前后各一次三种顺序。遍历两路仍有效的零至
+  四拍 CF1 间隔，分别检查两种 CF2 顺序。逐拍验证错误预算拒绝。注入
+  发送失败前核对 N_As，用独立标记检查[新 SF 载荷](cantp.zh-CN.md)。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77
