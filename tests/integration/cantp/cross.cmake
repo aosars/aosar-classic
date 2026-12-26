@@ -3,8 +3,9 @@
 cmake_minimum_required(VERSION 3.25)
 
 # ADR-69. CTest isolates two independent incremental builds. Running
-# this script without a group still exercises both sets in order.
-if(DEFINED group AND NOT group MATCHES "^(config|sparse)$")
+# this script without a group exercises both default sets in order.
+# ADR-71. The permutations group is opt-in, outside CTest.
+if(DEFINED group AND NOT group MATCHES "^(config|sparse|permutations)$")
     message(FATAL_ERROR "Unknown CanTp cross test group: ${group}")
 endif()
 
@@ -133,7 +134,7 @@ function(reject_after_library path label)
 endfunction()
 
 file(READ "${header}" settings)
-if(NOT group STREQUAL "sparse")
+if(NOT DEFINED group OR group STREQUAL "config")
     # A header change must regenerate the count and both ECU objects.
     string(REPLACE ".Channel = 1u" ".Channel = SECOND_CHANNEL"
         routes "${valid}")
@@ -322,7 +323,7 @@ function(check_sparse_bindings third fourth count)
     backdate("${table}")
 endfunction()
 
-if(NOT group STREQUAL "sparse")
+if(NOT DEFINED group OR group STREQUAL "config")
     check_id_spaces(5 5 RESTORE)
     check_id_spaces(65536 5 RESTORE)
     check_id_spaces(5 65536 RESTORE)
@@ -367,7 +368,7 @@ if(NOT group STREQUAL "sparse")
     check_sparse_bindings(61440 61439 61443)
 endif()
 
-if(NOT group STREQUAL "config")
+if(NOT DEFINED group OR group STREQUAL "sparse")
     # ADR-57. Reverse the group pair above and the ADR-55 word pair.
     check_sparse_bindings(61439 61440 61443)
     check_sparse_bindings(65471 65472 65475)
@@ -447,6 +448,9 @@ function(check_com_order original reordered label)
     set(rx "${routes}")
     set(tx "${confirmations}")
     foreach(old new IN ZIP_LISTS original reordered)
+        if(NOT rx MATCHES "[{] ${old}," OR NOT tx MATCHES " ${old}[, ]")
+            message(FATAL_ERROR "Missing Com ID ${old} in PduR fixture")
+        endif()
         string(REPLACE "{ ${old}," "{ @${new}," rx "${rx}")
         string(REGEX REPLACE " ${old}([, ])" " @${new}\\1" tx "${tx}")
     endforeach()
@@ -460,38 +464,68 @@ function(check_com_order original reordered label)
 endfunction()
 
 set(destinations CLASSIC FD FIXED NORMAL_FIXED MIXED)
-set(rotated ${destinations})
-foreach(offset RANGE 1 4)
-    list(POP_FRONT rotated front)
-    list(APPEND rotated "${front}")
-    check_com_order("${destinations}" "${rotated}" "rotation ${offset}")
-endforeach()
-
-while(destinations)
-    list(POP_FRONT destinations left)
-    foreach(right IN LISTS destinations)
-        check_com_order("${left};${right}" "${right};${left}"
-            "swap ${left}/${right}")
-    endforeach()
-    if(left STREQUAL "NORMAL_FIXED" OR left STREQUAL "MIXED")
-        string(REPLACE "{ ${left}, TRUE }" "{ ${left}, FALSE }"
-            changed "${valid}")
-    else()
-        string(REPLACE "{ ${left}, FALSE }" "{ ${left}, TRUE }"
-            changed "${valid}")
+# Keep the other table and all Rx metadata flags fixed. Pass the
+# accumulated digests back through each level of the five-row walk.
+function(check_permutations prefix remaining)
+    if(remaining)
+        foreach(id IN LISTS remaining)
+            set(next ${prefix} "${id}")
+            set(rest ${remaining})
+            list(REMOVE_ITEM rest "${id}")
+            check_permutations("${next}" "${rest}")
+        endforeach()
+    elseif(NOT prefix STREQUAL destinations)
+        string(JOIN "/" label ${prefix})
+        check_com_order("${destinations}" "${prefix}" "${label}")
     endif()
-    check_route_map("${changed}" 4 "Rx metadata ${left}")
-endwhile()
-# Two tables, each with ten swaps and four rotations, plus five Rx flags.
+    set(route_digests "${route_digests}" PARENT_SCOPE)
+endfunction()
+
+if(group STREQUAL "permutations")
+    # Skip the valid order already checked in both objects.
+    check_permutations("" "${destinations}")
+    set(expected_maps 238) # 2 * (5! - 1)
+else()
+    set(rotated ${destinations})
+    foreach(offset RANGE 1 4)
+        list(POP_FRONT rotated front)
+        list(APPEND rotated "${front}")
+        check_com_order("${destinations}" "${rotated}" "rotation ${offset}")
+    endforeach()
+
+    while(destinations)
+        list(POP_FRONT destinations left)
+        foreach(right IN LISTS destinations)
+            check_com_order("${left};${right}" "${right};${left}"
+                "swap ${left}/${right}")
+        endforeach()
+        if(left STREQUAL "NORMAL_FIXED" OR left STREQUAL "MIXED")
+            string(REPLACE "{ ${left}, TRUE }" "{ ${left}, FALSE }"
+                changed "${valid}")
+        else()
+            string(REPLACE "{ ${left}, FALSE }" "{ ${left}, TRUE }"
+                changed "${valid}")
+        endif()
+        check_route_map("${changed}" 4 "Rx metadata ${left}")
+    endwhile()
+    # Two tables, each with ten swaps and four rotations, plus five Rx flags.
+    set(expected_maps 33)
+endif()
 list(LENGTH route_digests checked_maps)
-if(NOT checked_maps EQUAL 33)
-    message(FATAL_ERROR "Expected 33 PduR objects, got ${checked_maps}")
+if(NOT checked_maps EQUAL expected_maps)
+    message(FATAL_ERROR
+        "Expected ${expected_maps} PduR objects, got ${checked_maps}")
 endif()
 file(WRITE "${table}" "${valid}")
 backdate("${table}")
 execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
 check_linked_ids("${config}" 0 65535 65535)
 check_linked_ids("${target_config}" 0 65535 65535)
+
+if(group STREQUAL "permutations")
+    message(STATUS "Verified ${checked_maps} PduR maps and both restorations")
+    return()
+endif()
 
 # TP-42. Both periods fit the budgets. Only the task binding disagrees.
 reject_table(".PeriodUs = 1000u" ".PeriodUs = 500u"

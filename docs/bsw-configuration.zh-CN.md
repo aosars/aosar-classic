@@ -587,7 +587,22 @@ Linux CTest 在独立目录中运行 `cantp_cross_config` 和 `cantp_cross_spars
 ADR-57 至 ADR-69 的稀疏 ID 边界。在 ADR-68 相同的容量和修复位置下，
 用 55296/55295 和 65280/65279 倒序复测。每次缩容、连续拒绝和恢复
 都在同一个增量构建目录内完成。两组均恢复稠密绑定并读回原生和 Generic 对象。
-运行 `cross.cmake` 时不指定分组，仍在同一个目录中依次执行全部检查。
+运行 `cross.cmake` 时不指定分组，在同一个目录中依次运行两个默认组。
+
+[ADR-71](cantp-addressing.zh-CN.md#验收契约)在 Linux 上单独提供五条路由的
+全排列检查。确认主机可找到 GCC 和 Ninja 后，在仓库根目录执行。
+
+```sh
+mkdir -p .build/cantp-permutations
+CMAKE_BUILD_PARALLEL_LEVEL=2 cmake -E chdir .build/cantp-permutations \
+  cmake -Droot="$PWD" -Dcompiler="$(command -v gcc)" -Dgroup=permutations \
+  -P "$PWD/tests/integration/cantp/cross.cmake"
+```
+
+以正确顺序为对照。每张表的另外 119 种排列均须被原生检查器拒绝，
+另一张表和全部元数据标志保持不变。随后只改 Generic 对象，核对接收或
+发送确认的错误码。目标对象须有 238 份不同的摘要，最后恢复并读回两端
+绑定。此组跳过 ID 遍历，仅按需执行。CTest 和 CI 保留 ADR-70 的 33 种检查。
 
 启用配置表时，CanTp 每个方向最多支持 65536 个 PduR TP 回调和 65536 个
 LSduR TP 帧。本地数据帧 ID 65535 直接使用行索引 65535。反向 FC 选择该 ID

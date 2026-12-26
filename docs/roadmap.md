@@ -217,6 +217,10 @@ ADR-70 checks interleaved reception through completion, including
 one timeout and one success. Eight PduR rotations exercise wrong
 destinations with unique IDs. The large timing grids stay unchanged.
 
+ADR-71 follows both receivers through late final frames and a second
+timeout. It checks the no-FC timer policy on both buses and keeps
+full PduR permutations outside the default CI jobs.
+
 ## Configuration automation
 
 Replace the handwritten header and tables with Rust CLI output. Pass CFG-01

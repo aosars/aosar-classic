@@ -728,8 +728,26 @@ with 55296/55295 and 65280/65279 in descending order, keeping the
 same capacities and repair slots. Keep each shrink, repeated rejection
 and recovery in one incremental build.
 Both groups restore the dense bindings and read back native and
-Generic objects. Running `cross.cmake` without a group still executes
-the complete sequence in one directory.
+Generic objects. Without a group, `cross.cmake` runs both default
+groups in sequence in one directory.
+
+[ADR-71](cantp-addressing.md#acceptance-contract) provides a separate
+Linux check for all five-route permutations. Start from the repository
+root with GCC and Ninja on the host path.
+
+```sh
+mkdir -p .build/cantp-permutations
+CMAKE_BUILD_PARALLEL_LEVEL=2 cmake -E chdir .build/cantp-permutations \
+  cmake -Droot="$PWD" -Dcompiler="$(command -v gcc)" -Dgroup=permutations \
+  -P "$PWD/tests/integration/cantp/cross.cmake"
+```
+
+The valid order is the control. For each table, reject the other
+119 orders with the native checker. Keep the second table and all
+metadata flags fixed. Repeat the change in the Generic object alone
+and check the Rx or Tx error code. Require 238 distinct target
+objects and restore both bindings. This group skips the ID sweeps
+and runs only on request. CTest and CI keep the 33 ADR-70 checks.
 
 With tables enabled, CanTp accepts at most 65536 PduR TP callbacks and
 65536 LSduR TP frames per direction. A local data frame ID of 65535

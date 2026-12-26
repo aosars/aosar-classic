@@ -464,8 +464,8 @@ serial callbacks.
 
 ADR-70 gives Classic and Mixed 29 FD separate Com buffers. Check
 the Classic payload (1–14) and FD payload (0x81–0x9D) byte by byte.
-Run three sets in each variant, outside the large timing and OVFLW
-sweeps. The existing 42 cases count towards the first set.
+The original three sets per variant run outside the large timing
+and OVFLW sweeps. The 42 earlier cases count towards the first set.
 
 - Let both routes time out. Cross ten N_Cr values per route (2001,
   2499, 2500, 2501, 2999, 3000, 3001, 3999, 4000 and 4001 µs) with
@@ -485,6 +485,40 @@ sweeps. The existing 42 cases count towards the first set.
 
 In both sets with a successful reception, allow six idle ticks after
 completion to catch extra callbacks.
+
+ADR-71 uses one receive buffer per Com I-PDU for both single and
+overlapping transfers. Check the accepted length, committed bytes and
+one terminal indication per grant. Each of the six variants now runs
+3,376 overlap cases. These totals include the ADR-70 timing choices.
+
+- Run the 600 deadline combinations twice. Stagger the initial CTS
+  confirmations to withhold CF1, then stagger CF1 on two live routes
+  to withhold CF2. Check both N_Cr values immediately before and after
+  each late frame. On a CF2 timeout, Classic keeps 13 bytes and FD
+  keeps 19. Classic times from its new CTS, FD from its in-block CF1.
+- For each of the 454 staggered deadlines, run four more cases.
+  Finish the survivor immediately after a late CF1 or CF2. In the
+  other two cases, deliver the survivor's CF1 after its peer expires.
+  Finish one tick before the reloaded N_Cr expires or let it expire
+  and inject both late CF2s. Check the live timer on every tick,
+  including a remainder of 1 µs, and keep the failed prefix intact.
+- In the 120 successful interleavings, send the first final CF zero,
+  one or two ticks after CF1. Repeat it on each tick from completion
+  through tick two before delivering the other final CF. All 360 cases
+  must finish with two successes, six copies and no extra FC or error.
+
+For physical SF-only routes, run both buses with zero budgets and
+again with nonzero settings. Subtracting N_Ar from CanTpNbr would
+give 1,700 µs on Classic and 2,250 µs on FD. With no reverse FC,
+N_Br must still be inactive at the FF offer. Check refusal, overflow
+and acceptance followed by failure. Only an accepted offer needs
+a failure indication. Check the offered total (8 or 161 bytes) and
+verify that the channel is idle when the indication begins.
+
+Neither route may copy FF data, poll, send FC or report an IdsM
+event. Check the expected Det errors, then accept a fresh SF on each
+bus without further reports. The host exceptions to 00166 and 00318
+remain open.
 
 CI and coverage default to four CTest workers. On Linux, CTest starts
 two [independent cross builds](bsw-configuration.md) first, each

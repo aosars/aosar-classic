@@ -535,6 +535,9 @@ FC 用 `0x18CE1234`，首字节均为 0x56。示例 ID 不含 Can_IdType 标志�
 - **ADR-70** 使用独立缓冲区[交错接收经典 CAN 和 FD 数据](cantp.zh-CN.md)，
   验证两路均成功和一路超时后另一路成功。分别在接收表和发送确认表中
   [循环移动五个 Com ID](bsw-configuration.zh-CN.md)。
+- **ADR-71** 检查两路的[迟到 CF2 和重装的 N_Cr](cantp.zh-CN.md)，
+  以及单帧路由未启动的计时器。按需运行
+  [PduR 全排列](bsw-configuration.zh-CN.md)。
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77
