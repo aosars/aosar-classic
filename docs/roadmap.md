@@ -24,12 +24,11 @@ need target evidence.
 
 ## Development priorities
 
-P1 starts with [configuration automation](#configuration-automation).
-Reject out-of-range PDU IDs and lengths during generation. Preserve the
-16-bit ID and 32-bit length defined by [Comtype](classic-modules.md#dependency-checks).
-Pass CFG-01 through CFG-04 and RX-01 through RX-09 before extending
-generation to CanTp. Validate network import separately from channel
-derivation. Preserve Classical CAN and CAN FD regression coverage.
+P1 defines the Classic [ECU contract](bsw-configuration.md#com-table-contract).
+The runtime and C configuration checks can advance independently of the
+[ARXML generation work](#configuration-automation). Keep Classical CAN
+and CAN FD covered. Verify CanTp network import separately from channel
+derivation.
 
 P2–P3 extend routing, cancellation, diagnostics and scheduling. P4–P6
 connect diagnostic and mode services, storage, OS, RTE and hardware.
@@ -260,10 +259,20 @@ reuse after an SF timeout and late confirmation.
 
 ## Configuration automation
 
-Replace the handwritten header and tables with Rust CLI output. Pass CFG-01
-through CFG-04 and identify invalid objects. Reordering YAML must produce
-identical bytes. Build from generated configuration alone in a clean tree and
-pass RX-01 through RX-09. Invalid input must stop builds even with stale files.
+1. **Classic P1, host evidence.** The
+   [external ECU regression](../tests/integration/ecu.cmake)
+   checks type qualifiers, PDU and retry layouts, and Com table bounds.
+   Compatible receive-only tables run RX-01 through RX-08. After rejection,
+   the test verifies recovery with a 64-byte CAN FD frame. The Linux cross
+   check uses the host ABI.
+2. **Independent configurator.** Select the ECU in R26-11 ARXML. Generate
+   `ComStack_Types.h`, `Com_Cfg.h` and `Com_Cfg.c`. Reject IDs outside
+   `uint16` and lengths outside `uint32` before conversion. Integrate with
+   matching handwritten CanIf, LSduR, PduR and CanSM files.
+3. **Joint acceptance, pending.** Pass CFG-01 through CFG-04 and RX-01
+   through RX-09, including deterministic output for unordered inputs
+   and stale-output rejection. Extend generation to the complete route
+   and verify a clean build from generated tables before adding CanTp.
 
 ## Later milestones
 

@@ -89,12 +89,13 @@ transformer and protocol header types with their consuming modules.
 ## Communication stack types and data lifetime
 
 [R26-11 Communication Stack Types §8.1](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CommunicationStackTypes.pdf#page=15)
-fixes two underlying widths. Frame length, route count and target CPU do not
-change them.
+fixes the underlying types for PDU IDs, lengths and handles. They are
+independent of frame length, route count and target CPU.
 
 - `PduIdType` — `uint16`. Assign consecutive IDs starting at zero in each
   module's operation range. Pass the handle expected by the receiving module.
-  See `SWS_COMTYPE_00005`, `SWS_Comtype_00006`, `00007`.
+  See `SWS_COMTYPE_00005`, `SWS_Comtype_00006`, `SWS_Comtype_00007`.
+- `NetworkHandleType` — `uint8` network handle (`SWS_COMTYPE_00038`).
 - `CbkHandleIdType` — `uint16` user callback handle (`SWS_COMTYPE_91001`).
 - `PduLengthType` — `uint32` in bytes. Keep raw DLC, configured minimum length
   and actual received byte count distinct. See `SWS_COMTYPE_00008`,
@@ -112,7 +113,19 @@ exceeds the range of `uint16`. Check module limits, reserved values, count types
 and target capacity before narrowing. The shared layer leaves `0xFFFF` available
 unless a specific contract reserves it.
 
-The [two-route example](../config/examples/host-rx.yaml) uses fixed CAN IDs and
+[Compile-time checks](../config/check_metadata.c) verify the selected ECU
+header in native and target builds even with `BUILD_TESTING=OFF`. They
+preserve qualifiers on handles, lengths and pointer members. An IF-only
+ECU must also provide the TP types and their standard encodings.
+
+For `PduInfoType` and `RetryInfoType`, each compiler compares member
+types and offsets, structure size and alignment against the standard
+field sequence. A field inserted into padding can redirect a positional
+C99 initializer even when the size stays the same. These checks cannot
+exclude every header extension or verify the calling convention across
+objects on an MCU.
+
+The [two-route example](../config/host/src/Com_Cfg.c) uses fixed CAN IDs and
 sets `MetaDataPtr` to `NULL_PTR`. The driver binding lends the descriptor and
 buffers for the callback. A `const` descriptor still permits writes through its
 pointer members, so receivers must treat the bytes as read-only. Synchronous
@@ -123,8 +136,9 @@ and metadata before the borrow ends.
 `SWS_Comtype_00015` in
 [Communication Stack Types §7.1](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CommunicationStackTypes.pdf#page=14)
 still requires ECU-specific header generation. A handwritten `ComStack_Types.h`
-for host verification is a temporary deviation. When the Rust CLI generates this
-header, remove the handwritten copy and preserve the types and members above.
+for host verification is a temporary deviation. The independent configurator
+will supply the header alongside Com's tables for a selected ECU. Retain
+handwritten host fixtures as independent regression inputs.
 
 ## CAN reception boundary
 

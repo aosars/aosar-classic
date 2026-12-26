@@ -216,10 +216,13 @@ DLC 9～15 在[经典 CAN][classic-dlc] 中均为 8 字节，在 [CAN FD][fd-dlc
 
 ### RX-09 配置校验
 
-本用例在 v0.2 之后的[配置自动化阶段](roadmap.zh-CN.md)验收。
+[C 回归](../tests/integration/ecu.cmake)覆盖 CFG-01～03 的过滤键重复、路由错误和布局无效。
+RX-09 仍待[独立配置器](roadmap.zh-CN.md#配置自动化)参与验收。
 
-- **操作**　重排 YAML 列表。分别以原始样例为起点执行 CFG-01 至 CFG-04。
-- **预期结果**　重排后句柄表不变。无效配置被定位并拒绝，构建不得消费旧文件。
+- **操作**　重排所选 ECU 的 ARXML 文件和无序元素，分别执行 CFG-01～04。
+  删除一项输出，连续两次用错误输入构建后修复。
+- **预期结果**　重排后句柄与生成文件逐字节一致。缺失输出须重新生成。
+  无效输入应定位到对象并阻止复用旧产物。修复后读回新布局并运行匹配的接收测试。
 - **依据**　[配置规则](../config/README.zh-CN.md)。
 
 [SWS_CANIF_00006]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=112

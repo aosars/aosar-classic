@@ -60,6 +60,52 @@ loadable. Initialization takes a pointer to the data in `*_PBcfg.c`.
 Assess changes to values and instance counts separately. See R26-11
 [BSW General §5.1][files], [§10][variants] and [ECUC §2.3.4.3.2][ecuc].
 
+## Com table contract
+
+The [external ECU](../config/README.md#default-ecu-and-external-configuration)
+provides `Com_Cfg.h` and `Com_Cfg.c`. Keep the layout headers private.
+Use [the same table helpers](../config/config_table.h) as the two bundled
+ECUs. In the `AOSAR_COUNT_ROWS` pass, `AOSAR_CHECK_TABLE(name, count)`
+checks the actual number of rows. In the linked pass, `AOSAR_AT(handle)`
+selects a row by its configured ID. Write references in list order.
+
+| Arrays in each direction | Count | Index |
+| --- | --- | --- |
+| `Com_RxIPdus`, `Com_TxIPdus` | Corresponding I-PDU count | Direction-local handle |
+| `Com_RxSignalRefs`, `Com_TxSignalRefs` | Corresponding signal count | `SignalCount` entries starting at `FirstRef` |
+| `Com_RxSignalConfigs`, `Com_TxSignalConfigs` | Corresponding signal count | Rx ID or (Tx ID − `COM_RX_SIGNAL_COUNT`) |
+
+Publish `Com_RxIPduCount` and `Com_RxSignalCount` as `const uint32`.
+References hold global signal IDs. Rx starts at zero and Tx follows Rx.
+The combined capacity is 65536 (`SWS_Com_00820`, `ECUC_Com_00165`).
+The profile requires at least one Rx I-PDU and one signal per I-PDU.
+That minimum is local to this implementation (`ECUC_Com_00518`).
+Omit Tx arrays when the Tx counts are zero. The
+[interface checks](../tests/communication_interfaces.c) cover array bounds,
+element types and the 32-bit layout indices.
+
+## ECU validation in the build
+
+Build `aosar_check_config` natively or `aosar_host_config` in a cross
+build. Even an IF-only cross build now needs Ninja and a native C
+compiler to validate the same ECU directory, build type and DET switches.
+Keep table values in ECU sources. Target-only flags and compiler macros
+do not reach the host checker. Cross builds skip the host adapter's
+single-controller and HTH numbering constraints. The target compiler
+also checks the [communication types](foundation-types.md) and row counts.
+
+Ninja tracks the content of each selected table source. The configuration,
+primary communication libraries and host CAN driver independently track
+files under `include/` and `*.h` under `src/`. This extends
+[ADR-45](cantp-addressing.md#acceptance-contract) to ECUs without CanTp.
+Even after a backward clock step in WSL, building one library cannot
+consume another target's pending header change. Only changed digests
+update the corresponding stamps in the build tree.
+
+Reconfigure when adding or removing modules. Use a clean build for
+backdated dependencies outside this layout, other consumers or non-Ninja
+builds. Correct future timestamps before building.
+
 ## Module boundaries and validation
 
 - Dispatch with the [callee's handle][canif]. Each CanIf filter selects
@@ -67,10 +113,10 @@ Assess changes to values and instance counts separately. See R26-11
   PduR resolve routes through destination symbols without reading downstream
   private tables. Callers use [configuration symbols][symbols] such as
   `ComConf_ComSignal_StatusByte`.
-- Host builds [check the selected tables](../config/check_config.c) for duplicate
-  keys, invalid routes and signal layouts. Verify device resources at startup
-  and local configuration at module initialization. Check state, handles and
-  actual lengths at runtime.
+- Native and cross builds [check selected tables](../config/check_config.c)
+  for duplicate keys, invalid routes and signal layouts. Verify resources
+  at startup and local configuration at module initialization. Check state,
+  handles and actual lengths at runtime.
 - CMake applies `AOSAR_<MODULE>_DEV_ERROR_DETECT` to modules and callers
   explicitly. Detection defaults to off. [Runtime errors][errors] still apply.
 
@@ -483,31 +529,12 @@ Size it for the largest burst before a handle becomes available.
 Channels can no longer borrow idle slots. Check static RAM and ensure
 each reply can start within N_Br. Submitted frames use N_Ar separately.
 
-When the ECU supplies `src/CanTp_Cfg.c`, cross builds also check
-[`CanTp_Config`](../bsw/communication/CanTp/config/CanTp_Config.h).
-CMake builds the checker with Ninja and a native C compiler using the same
-ECU directory, build type and DET options. Keep table values in the ECU
-sources. Target-only flags and compiler macros do not reach the host check.
-Cross builds skip the host adapter's single-controller and HTH numbering
-constraints. Without CanTp tables, both LSduR TP frame counts must be zero
-in preprocessing and in C.
-`CanTp_Init` rechecks the compiled capacities and timing before changing state.
-
-With CanTp tables, [ADR-45](cantp-addressing.md#acceptance-contract)
-adds content checks to Ninja builds. This covers older or equal input
-timestamps after a clock step, for example in WSL. Each selected ECU
-table source has its own digest. The configuration build, CanTp and
-PduR each keep a separate list of digests for files under `include/`
-and `*.h` under `src/`. Building one library cannot mark a change
-as processed for the native probe, the checker or the other library.
-This also keeps PduR's destination bitmap in sync with the CanTp Tx
-ID space. The build writes only changed stamps in the build tree.
-An unchanged build does not need to recompile those objects.
-
-Keep ECU inputs inside this layout. Reconfigure when adding or removing
-modules. For backdated dependencies outside this set, other consumers
-or non-Ninja builds, use a clean build. If the build system reports
-future timestamps, synchronize the clock first.
+When the ECU supplies `src/CanTp_Cfg.c`, the
+[build checks](#ecu-validation-in-the-build) also cover
+[`CanTp_Config`](../bsw/communication/CanTp/config/CanTp_Config.h)
+and derive the channel header. Without these tables, both LSduR TP frame
+counts must be zero in preprocessing and in C. `CanTp_Init` rechecks the
+compiled capacities and timing before changing state.
 
 Bind each complete frame and N-SDU array
 with `CANTP_TABLE(array)` so its size follows the rows. Omit empty tables.

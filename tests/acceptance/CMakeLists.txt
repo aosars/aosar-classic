@@ -1,7 +1,7 @@
 # Copyright 2026 AOSAR
 # SPDX-License-Identifier: Apache-2.0
 
-if(NOT BUILD_TESTING OR NOT reference_ecu)
+if(NOT BUILD_TESTING OR (NOT reference_ecu AND NOT AOSAR_TEST_REFERENCE_RX))
     return()
 endif()
 
@@ -39,14 +39,16 @@ function(add_rx_suite mode suffix)
         rx_canif_${mode} rx_lsdur_${mode} rx_pdur_${mode} rx_com_${mode}
         test_schm_binding
     )
-    # Link malformed tables separately from the normal two-route fixture.
-    add_executable(test_invalid_config_${mode}
-        test_invalid_config.c ../support/com_tx_layout.c
-    )
-    target_link_libraries(test_invalid_config_${mode} PRIVATE
-        ${modules} AOSAR::Det aosar_comm_headers aosar_comm_layouts
-        aosar_host_can
-    )
+    if(reference_ecu)
+        # Link malformed tables separately from the normal two-route fixture.
+        add_executable(test_invalid_config_${mode}
+            test_invalid_config.c ../support/com_tx_layout.c
+        )
+        target_link_libraries(test_invalid_config_${mode} PRIVATE
+            ${modules} AOSAR::Det aosar_comm_headers aosar_comm_layouts
+            aosar_host_can
+        )
+    endif()
 
     aosar_add_comm(rx_cansm_${mode} CanSM ${config})
     set(target test_host_rx_${mode})
@@ -70,12 +72,14 @@ endfunction()
 
 add_rx_suite(off "")
 add_rx_suite(on "-det")
-add_test(NAME rx_invalid_config
-    COMMAND ${CMAKE_COMMAND} -DSUITE=invalid_config
-            "-DPROGRAM=$<TARGET_FILE:test_invalid_config_on>"
-            "-DDETECT_OFF=$<TARGET_FILE:test_invalid_config_off>"
-            -P "${CMAKE_CURRENT_SOURCE_DIR}/../check_stop.cmake"
-)
+if(reference_ecu)
+    add_test(NAME rx_invalid_config
+        COMMAND ${CMAKE_COMMAND} -DSUITE=invalid_config
+                "-DPROGRAM=$<TARGET_FILE:test_invalid_config_on>"
+                "-DDETECT_OFF=$<TARGET_FILE:test_invalid_config_off>"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/../check_stop.cmake"
+    )
+endif()
 add_test(NAME RX-05-08-errors
     COMMAND ${CMAKE_COMMAND} -DSUITE=host_rx
             "-DPROGRAM=$<TARGET_FILE:test_host_rx_on>"

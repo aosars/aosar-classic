@@ -30,8 +30,9 @@ exercise only rejection. Record deviations and unverified assumptions.
 - Add or extend tests in `tests/unit/`, `tests/integration/` or
   `tests/acceptance/`. Check outputs and state on success and rejection.
   Verify registration in [CTest](tests/CMakeLists.txt) for the affected ECU.
-  The [RX-01 to RX-08 cases](tests/acceptance/CMakeLists.txt) run only
-  with `config/host/`.
+  The [RX-01 to RX-08 cases](tests/acceptance/CMakeLists.txt) run with
+  `config/host/` and with compatible external ECUs that explicitly enable
+  `AOSAR_TEST_REFERENCE_RX`.
 
 ## Code Review Rules
 
