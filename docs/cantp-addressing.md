@@ -741,6 +741,10 @@ at the PduR/Com boundary for ADR-20.
   tick must still fail together. Ignore both late CF2s. Swap the
   [per-route N_As budgets](cantp.md) and check the failed frame and
   the next SF down to the last microsecond.
+- **ADR-76** Replay a late CF2 until the other route finishes on its
+  last live tick. Repeat both final frames after completion. Reject
+  [invalid Tx timing](cantp.md) while both receivers await CF2. Vary
+  the confirmation delays of the failed segment and new SF independently.
 
 [model]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_TPS_SystemTemplate.pdf#page=702
 [flags]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANTransportLayer.pdf#page=77

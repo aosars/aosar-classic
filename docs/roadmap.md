@@ -231,6 +231,9 @@ each joint wait tick and fresh SF data after a failed confirmation.
 ADR-75 extends the deadline checks to CF1 gaps of three and four ticks,
 joint N_Cr expiry after configuration rejection and independent N_As
 budgets on the failed frame and the next SF.
+ADR-76 keeps the surviving receiver active until its last live tick,
+checks Tx budget rejection during two live receptions and varies the
+two confirmation delays independently on both buses.
 
 ## Configuration automation
 
