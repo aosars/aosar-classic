@@ -10,6 +10,12 @@
 依赖有变化时，按[共享规范](https://github.com/aosars/aosar/blob/main/dependencies/README.zh-CN.md)核对许可，
 更新[本仓库登记表][register]。发布前用 `python tools/check_dependencies.py --release` 核对声明。
 
+开发类依赖的 `review` 留空。对 `runtime`、`ship` 或 `commercial`，将内部编号换为
+公开声明的 HTTPS 链接，支持站点根地址和显式端口号。主机名须使用 ASCII 字符，路径可含中文。
+手动确认声明可公开访问且适用于对应版本。
+匹配 GitHub 仓库根地址时忽略默认端口 `:443`，其他端口和不同的 Action 子路径仍分开处理。
+同步检查器和测试后，运行 `python -B tools/test_dependencies.py`。
+
 可选用 Ruff 格式化 Python 代码。仓库根目录的 `pyproject.toml` 将行宽设为 100 个字符。
 
 `tests/vendor/cmock` 固定在 CMock v2.7.0。运行

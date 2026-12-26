@@ -12,6 +12,14 @@ For dependency changes, follow the [shared policy](https://github.com/aosars/aos
 and update the [local register][register]. Check release declarations with
 `python tools/check_dependencies.py --release`.
 
+Leave `review` blank for development. For `runtime`, `ship` or `commercial`,
+replace internal IDs with public HTTPS notice links. Site roots and explicit
+ports are supported. Use ASCII hostnames. Paths may contain non-ASCII
+characters. Confirm the notice is public and applies to the version.
+For GitHub repository roots, the checker treats `:443` as the default.
+Other ports and Action subpaths stay distinct.
+After syncing the checker and tests, run `python -B tools/test_dependencies.py`.
+
 Ruff is optional. The root `pyproject.toml` sets a 100-character line length
 for Python formatting.
 

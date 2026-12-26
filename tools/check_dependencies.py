@@ -1,6 +1,6 @@
 # Copyright 2026 AOSAR
 # SPDX-License-Identifier: Apache-2.0
-"""Compare direct dependency declarations with the repository's review records."""
+"""Compare direct dependency declarations with the repository's public register."""
 
 import argparse
 from collections import defaultdict
@@ -9,12 +9,13 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 FIELDS = "scope,source,revision,license,evidence,review"
 DELIVERY = {"runtime", "ship", "commercial"}
 DEVELOPMENT = {"ci", "docs", "test", "tool", "build"}
 SHA = re.compile(r"[0-9a-f]{40}")
-HTTPS = re.compile(r"https://[a-zA-Z0-9.-]+/\S+")
+HOST_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 ACTION = re.compile(r"""^\s*(?:-\s*)?uses:\s*(['"]?)([^\s'"#]+)\1\s*(?:#.*)?$""")
 
 
@@ -27,20 +28,32 @@ def git(path, *args):
     return subprocess.check_output(["git", *args], cwd=path).decode("utf-8")
 
 
-def valid_review(value):
-    """Validate a reference, leaving the actual decision to its reviewer."""
-    if HTTPS.fullmatch(value):
-        return True
-    return bool(re.fullmatch(r"[A-Za-z][A-Za-z0-9]*-\d+(?:-\d+)*", value)
-                and value.split("-")[0].lower() not in
-                {"pending", "denied", "rejected", "none", "tbd", "unknown", "noassertion"})
+def valid_https(value):
+    """Check HTTPS syntax offline. Visibility and content need manual review."""
+    if re.search(r"[\s\x00-\x1f\x7f\\]", value):
+        return False
+    try:
+        url = urlsplit(value)
+        if not url.netloc.isascii():
+            return False
+        host = (url.hostname or "").removesuffix(".")
+        port = url.port
+    except ValueError:
+        return False
+    if url.scheme != "https" or url.username is not None or url.netloc.endswith(":"):
+        return False
+    return (port != 0 and len(host) <= 253
+            and all(HOST_LABEL.fullmatch(part) for part in host.split(".")))
 
 
 def source_key(url):
     # A checkout URL and a uses: reference can name the same GitHub repo.
-    if re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+/?", url, re.I):
-        return url.rstrip("/").lower().removesuffix(".git")
-    return url
+    if not re.fullmatch(r"https://github\.com(?::[0-9]+)?/[\w.-]+/[\w.-]+/?", url, re.I):
+        return url
+    parts = urlsplit(url)
+    port = "" if parts.port in (None, 443) else f":{parts.port}"
+    path = parts.path.rstrip("/").lower().removesuffix(".git")
+    return f"https://github.com{port}{path}"
 
 
 def valid_license(value):
@@ -83,12 +96,14 @@ def records(root):
             require(len(row) == 6, f"{label}: expected six fields")
             scope, source, rev, license_id, evidence, review = (field.strip() for field in row)
             require(scope in DEVELOPMENT | DELIVERY, f"{label}: invalid scope")
-            require(rev and HTTPS.fullmatch(source) and HTTPS.fullmatch(evidence),
-                    f"{label}: provide source, version and license evidence")
+            require(rev and valid_https(source) and valid_https(evidence),
+                    f"{label}: provide a version and HTTPS links for source and license evidence")
             require(valid_license(license_id), f"{label}: clarify license")
             if scope in DELIVERY:
-                require(valid_review(review),
-                        f"{label}: record rights review for {scope}")
+                require(valid_https(review),
+                        f"{label}: review must link to a public HTTPS notice for {scope}")
+            else:
+                require(not review, f"{label}: leave review blank for {scope}")
             key = source_key(source), rev
             require(key not in result, f"{label}: duplicate {source} {rev}")
             result[key] = scope, license_id
