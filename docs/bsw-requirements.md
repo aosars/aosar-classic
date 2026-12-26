@@ -16,7 +16,7 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1235 distinct entries cover 232 service, callback and scheduler definitions
+The 1241 distinct entries cover 232 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
 The 138 bindings count each definition once, even with several instances.
@@ -35,8 +35,8 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
-| Shared | 90 | 0 | 0 | 54 | 28 | 0 | 6 | 2 | 0 |
-| Total | 1235 | 232 | 138 | 855 | 167 | 1 | 183 | 11 | 18 |
+| Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
+| Total | 1241 | 232 | 138 | 859 | 168 | 1 | 184 | 11 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -99,12 +99,25 @@ to zero. C02 exposes the lifecycle through `Com_GetStatus` and
 `Com_StatusType`. Tests check the state before initialization, after
 failure, after success and after deinitialization.
 
+[External ECU tests](../tests/integration/ecu.cmake) check C03 signal
+ownership, row counts and the shortest frame. They reject an empty Tx
+I-PDU even when all signals are assigned.
+[Unit tests](../tests/unit/Com/test_frame_tx.c) exercise this limit for
+both NORMAL and TP. For C04 the external tests compile the
+real Com library with 65536 Rx signals or 65532 Rx plus four Tx and
+reject one more. These are capacity checks. Runtime tests use small
+tables. The same builds switch from 64-byte FD to filtered two-byte
+Classical CAN and back. [Object readback](../tests/integration/check_com.c)
+checks length and bit position in both Generic and native checker objects.
+
 [Layout tests][layout] cover single-bit booleans, signed and unsigned
 8-, 16-, 32- and 64-bit integers, both byte orders and overlapping fields.
 C05 updates only complete fields. Frames rejected by CanIf cannot exercise
 that branch in Com.
 C04 covers IEEE 754 conversion and opaque copies of floats and byte arrays.
-C15 limits both to the three value-independent filters.
+C15 limits both to the three value-independent filters. The external
+route test checks that a NEVER filter retains the initial wheel byte
+while the status byte on the other route changes.
 C13 covers dynamic signals and both shadow and array access for normal
 I-PDUs. The host checks atomic copies, reception filtering and
 [transmit mode selection](../tests/acceptance/test_com_tx_modes.c).
@@ -1009,6 +1022,9 @@ I08 and I17 forward [`CanIf_ControllerBusOff`][bus] and
 [`CanIf_ControllerModeIndication`][mode] to CanSM separately.
 I07 fails each pending write once on stop. I11 supports confirmation polling
 and full or masked Tx IDs from metadata for standard and extended frames.
+For I11 and M04, the [external ECU test](../tests/integration/ecu.cmake)
+rejects polling without CanIf support. A two-network Generic build
+checks the second network alone and recovers when support is enabled.
 The host verifies [automatic recovery](cansm.md).
 
 ## Det
@@ -1125,10 +1141,19 @@ separately. O01 checks rejoining on a peer Alive before any local restart.
 | B13 | H | [SWS_Platform_00027][B13] | Platform types |
 | B14 | H | [SWS_Std_00005][B14] | Standard types |
 | B15 | P | [SWS_Can_00039][B15] | CAN types and modes |
-| B16 | H | [SWS_COMTYPE_00011][B16] | PDU descriptor |
+| B16 | H/P/G | [SWS_COMTYPE_00011][B16] | ECU communication types |
 | B17 | H | [SWS_Can_00504][B17] | CAN driver pulls |
 | B18 | H | [SWS_COMTYPE_00012][B18] | TP buffer types |
 | B19 | P | [ECUC_EcuC_00076][B19] | TP metadata layout |
+
+For B16 and B18, [configuration checks](../config/check_metadata.c)
+verify qualified types, PDU and retry layouts, and TP encodings.
+[External ECU tests](../tests/integration/ecu.cmake) reject a const PDU
+ID, missing TP types, boolean or qualified TP aliases, conflicting codes
+and extra structure members in native and Generic builds with host tests
+off. `SWS_Comtype_00004` stays partial because the
+checks cover selected declarations only. ECU-specific generation
+(`SWS_Comtype_00015`) remains open.
 
 TP-02 and ADR-17 check Com item types and order against the CanTp tuple
 and keep CAN_ID_32 on the frame path. B19 is partial. The host derives

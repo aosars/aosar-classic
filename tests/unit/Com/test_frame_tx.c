@@ -43,6 +43,10 @@ static void test_frame_metadata(void)
                                                COM_NO_ITEM } };
     Com_TxIPduConfigType tx = Com_TxIPdus[ComConf_ComIPdu_Limit];
 
+    /* A valid reference index alone cannot supply a signal. */
+    tx.Layout.SignalCount = 0u;
+    TEST_ASSERT_FALSE(valid_layout(&tx));
+    tx = Com_TxIPdus[ComConf_ComIPdu_Limit];
     tx.MetaData = &item;
     TEST_ASSERT_TRUE(valid_layout(&tx));
     item.Items[0] = COM_SOURCE_ADDRESS_16;
@@ -54,6 +58,8 @@ static void test_frame_metadata(void)
     TEST_ASSERT_FALSE(valid_layout(&tx));
     tx.MetaData = NULL_PTR;
     TEST_ASSERT_TRUE(valid_layout(&tx));
+    tx.Layout.SignalCount = 0u;
+    TEST_ASSERT_FALSE(valid_layout(&tx));
 }
 
 int main(void)

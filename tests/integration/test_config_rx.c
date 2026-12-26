@@ -93,6 +93,66 @@ static void check_signals(const uint64 *expected)
     }
 }
 
+#if (COM_RX_FILTER) == STD_ON
+/* Each route receives one all-ones sample after initialization. Derive the
+ * expectation from the ECU table, independently of the live filter state. */
+static boolean accepts_ones(Com_SignalIdType id)
+{
+    const Com_RxFilterType *filter = &Com_RxFilters[id];
+    const Com_SignalConfigType *signal = &Com_RxSignalConfigs[id];
+    const uint64 field = Com_FieldMask(signal->BitSize);
+
+    switch (filter->Algorithm) {
+    case COM_FILTER_ALWAYS:
+        return TRUE;
+    case COM_FILTER_ONE_EVERY_N:
+        return filter->Params.EveryN.Offset == 0u;
+    case COM_FILTER_MASKED_NEW_EQUALS_X:
+    case COM_FILTER_MASKED_NEW_DIFFERS_X: {
+        const uint64 difference = (uint64)filter->Params.Masked.Mask ^
+                                  (uint64)filter->Params.Masked.X;
+        return ((difference & field) == 0u) ==
+               (filter->Algorithm == COM_FILTER_MASKED_NEW_EQUALS_X);
+    }
+    case COM_FILTER_MASKED_NEW_DIFFERS_MASKED_OLD:
+        return (~signal->InitialValue & field &
+                (uint64)filter->Params.Masked.Mask) != 0u;
+    case COM_FILTER_NEW_IS_WITHIN:
+    case COM_FILTER_NEW_IS_OUTSIDE: {
+        const uint64 key = Com_FilterOrderKey(signal, field, field);
+        const uint64 low = (uint64)filter->Params.Range.Min;
+        const uint64 high = (uint64)filter->Params.Range.Max;
+        const boolean within = Com_FilterOrderKey(signal, low, field) <= key &&
+                               key <= Com_FilterOrderKey(signal, high, field);
+        return within == (filter->Algorithm == COM_FILTER_NEW_IS_WITHIN);
+    }
+    case COM_FILTER_NEVER:
+    default:
+        return FALSE;
+    }
+}
+
+/* A filter miss in any member leaves the whole group unchanged. */
+static boolean accepts_ref(uint32 ref)
+{
+#if (COM_RX_SIGNAL_GROUP_COUNT) > 0u
+    const uint16 group =
+        Com_GroupForRef(Com_RxSignalGroups, COM_RX_SIGNAL_GROUP_COUNT, ref);
+    if (group != 0u) {
+        const Com_SignalGroupConfigType *members =
+            &Com_RxSignalGroups[group - 1u];
+        for (uint32 i = 0u; i < members->SignalCount; ++i) {
+            if (!accepts_ones(Com_RxSignalRefs[members->FirstRef + i])) {
+                return FALSE;
+            }
+        }
+        return TRUE;
+    }
+#endif /* (COM_RX_SIGNAL_GROUP_COUNT) > 0u */
+    return accepts_ones(Com_RxSignalRefs[ref]);
+}
+#endif /* (COM_RX_FILTER) == STD_ON */
+
 static void test_configured_routes(void)
 {
     uint64 expected[COM_RX_SIGNAL_COUNT];
@@ -176,17 +236,11 @@ static void test_configured_routes(void)
                 }
             }
 #endif /* (COM_RX_INVALID) == STD_ON */
-#if defined(TEST_HOST_THREE) && (COM_RX_FILTER) == STD_ON
-            /* The optional host-three filters reject all ones here. */
-            if (id == ComConf_ComSignal_BatteryState ||
-                id == ComConf_ComSignal_BatteryByte ||
-                id == ComConf_ComSignal_FdStatusByte ||
-                id == ComConf_ComSignal_FdRaw ||
-                id == ComConf_ComSignal_FdBalance ||
-                id == ComConf_ComSignal_ExtNodeByte) {
+#if (COM_RX_FILTER) == STD_ON
+            if (!accepts_ref(ipdu->FirstRef + j)) {
                 continue;
             }
-#endif /* defined(TEST_HOST_THREE) && (COM_RX_FILTER) == STD_ON */
+#endif /* (COM_RX_FILTER) == STD_ON */
             expected[id] = ones;
         }
         TEST_ASSERT_TRUE(host_rx_inject(&frame));
@@ -201,6 +255,12 @@ static void test_configured_routes(void)
 #endif /* (COM_RX_SHADOW_COUNT) > 0u */
         check_signals(expected);
         for (uint32 j = 0u; j < ipdu->SignalCount; ++j) {
+#if (COM_RX_FILTER) == STD_ON
+            /* Only accepted arrays carry the injected bytes. */
+            if (!accepts_ref(ipdu->FirstRef + j)) {
+                continue;
+            }
+#endif /* (COM_RX_FILTER) == STD_ON */
             const Com_SignalIdType id = Com_RxSignalRefs[ipdu->FirstRef + j];
 #if (COM_RX_SIGNAL_GROUP_COUNT) > (COM_RX_SHADOW_COUNT)
             const uint32 ref = ipdu->FirstRef + j;

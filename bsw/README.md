@@ -179,7 +179,7 @@ consumers, signal groups, filters or error policies change.
   `TpDataStateType` and `RetryInfoType` together for [B18](../docs/bsw-requirements.md#shared-bsw-requirements).
   Keep the C99 interface stable instead of hiding the types behind a host
   switch. This exposes names before TP is active. The type checks in
-  `tests/foundation_types.c` verify encodings and layout only. Recheck actual
+  `config/check_metadata.c` verify encodings and layout only. Recheck actual
   users per ECU. The TP transmit fixture uses all three types.
 - **R8.7, D4.8** — Keep scalar packing internal and expose filter state only
   to its evaluator and owners. Some units see `Can_HwType`, `Can_PduType`,
@@ -190,7 +190,10 @@ consumers, signal groups, filters or error policies change.
 - **D4.9** — `COM_ARRAY_VALUE` needs the array extent before pointer decay
   and must work in static initializers. CanSM uses
   `CANSM_TIMING_MINIMA_MET` in a static assertion that requires an integer
-  constant expression. A function call cannot supply one.
+  constant expression. The build checks use `AOSAR_TYPE_IS` with
+  `AOSAR_TYPE_MATCH` for C11 type selection and `AOSAR_CHECK_TABLE`
+  for the declared array extent. These checks must work in static
+  assertions before linking.
   In CanIf, CanSM, Com, LSduR and PduR, the value-returning macros
   exit the caller. Only the DET-on
   `*_STOP_OR_RETURN_VOID` report could be a function in isolation. Retain

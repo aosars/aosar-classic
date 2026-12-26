@@ -6,10 +6,8 @@
  * @brief Validate the linked host tables before using the selected ECU.
  */
 
-#if !defined(AOSAR_CROSS_ECU)
 #include "CanSM_Cfg.h"
 #include "CanSM_NetworkConfig.h"
-#endif /* !defined(AOSAR_CROSS_ECU) */
 #include "CanIf_Cfg.h"
 #include "CanIf_Config.h"
 #include "Can_GeneralTypes.h"
@@ -258,9 +256,8 @@ static int check_rx(void)
 
 /* Reverse FC and NM consume frame slots even without any Com sender.
  * @see SWS_CanTp_00076, SWS_CanTp_00078, SWS_CanTp_00147 */
-_Static_assert(((COM_TX_IPDU_COUNT) <= (COM_TX_SIGNAL_COUNT)) &&
-                   ((COM_TX_IPDU_COUNT) ==
-                    ((PDUR_TX_ROUTE_COUNT) + (COM_TX_TP_COUNT))) &&
+_Static_assert(((COM_TX_IPDU_COUNT) ==
+                ((PDUR_TX_ROUTE_COUNT) + (COM_TX_TP_COUNT))) &&
                    ((PDUR_TX_ROUTE_COUNT) == (LSDUR_TX_ROUTE_COUNT)) &&
                    (((LSDUR_TX_ROUTE_COUNT) + (LSDUR_NM_ROUTE_COUNT) +
                      (LSDUR_TP_TX_ROUTE_COUNT)) == (CANIF_TX_PDU_COUNT)),
@@ -272,11 +269,6 @@ _Static_assert(((CANIF_HTH) == (CANIF_HRH_COUNT)) && ((CANIF_HRH_COUNT) < 255u),
                "The host needs one HTH after the HRHs in the standard range");
 #endif /* Host transmit hardware */
 #if (COM_TX_IPDU_COUNT) > 0u
-_Static_assert(((COM_RX_SIGNAL_COUNT) < 65536u) &&
-                   ((COM_TX_SIGNAL_COUNT) > 0u) &&
-                   ((COM_TX_SIGNAL_COUNT) <= (65536u - (COM_RX_SIGNAL_COUNT))),
-               "Com signal handles must fit Com_SignalIdType");
-
 /* Estimate the event sequence without bus latency or confirmation delays.
  * MIXED can also count cyclic confirmations, so only warn here. */
 static void warn_tx_window(uint32 id, const Com_TxIPduConfigType *ipdu,
@@ -369,10 +361,6 @@ static boolean valid_tx_route(uint32 id)
 #endif /* (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
 }
 #endif /* (PDUR_TX_ROUTE_COUNT) > 0u */
-#else
-_Static_assert(((COM_TX_SIGNAL_COUNT) == 0u) &&
-                   ((COM_TX_TIMEOUT_CALLBACK_COUNT) == 0u),
-               "Tx signals and timeout callbacks require Com Tx I-PDUs");
 #endif /* (COM_TX_IPDU_COUNT) > 0u */
 
 int main(void)
@@ -383,13 +371,22 @@ int main(void)
     if (((CANSM_NETWORK_COUNT) != 1u) || ((CANSM_CONTROLLER_COUNT) != 1u) ||
         (network->Handle != (CANSM_NETWORK_HANDLE)) ||
         (network->ControllerCount != 1u) ||
-        (CanSM_ControllerIds[0] != (CANIF_CONTROLLER_ID)) ||
-        (network->BorTxConfirmationPolling &&
-         ((CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) != STD_ON))) {
+        (CanSM_ControllerIds[0] != (CANIF_CONTROLLER_ID))) {
         fputs("Invalid CanSM host binding\n", stderr);
         return EXIT_FAILURE;
     }
 #endif /* !defined(AOSAR_CROSS_ECU) */
+
+#if (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_OFF
+    /* ECUC_CanSM_00339, ECUC_CanIf_00733 apply to every target network. */
+    for (uint32 id = 0u; id < (CANSM_NETWORK_COUNT); ++id) {
+        if (CanSM_NetworkConfigs[id].BorTxConfirmationPolling) {
+            fprintf(stderr, "CanSM network %u requires CanIf Tx polling\n",
+                    (unsigned)id);
+            return EXIT_FAILURE;
+        }
+    }
+#endif /* (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_OFF */
 #if (COM_IPDU_GROUP_COUNT) > 0u
     if (!Com_ValidateGroups()) {
         fputs("Invalid Com I-PDU group membership\n", stderr);

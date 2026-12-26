@@ -9,14 +9,11 @@
 #ifndef AOSAR_TEST_CHECK_TYPE_H
 #define AOSAR_TEST_CHECK_TYPE_H
 
-/* A generic association takes a type name, not a parenthesized expression. */
-#define TYPE_MATCH(type) \
-    type: \
-    1, default : 0
+#include "../../config/check_type.h"
 
 /* The controlling expression is never evaluated or linked. */
 #define CHECK_TYPE(expr, expected) \
-    _Static_assert(_Generic((expr), TYPE_MATCH(expected)), \
+    _Static_assert(AOSAR_TYPE_IS(expr, expected), \
                    #expr " must match " #expected)
 
 #endif /* AOSAR_TEST_CHECK_TYPE_H */

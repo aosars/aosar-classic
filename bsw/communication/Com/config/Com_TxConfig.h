@@ -404,7 +404,8 @@ static inline boolean Com_ValidateTxLayout(const Com_TxIPduConfigType *ipdu,
         }
 #endif /* (COM_TX_CALLOUT_COUNT) > 0 */
     }
-    if ((layout->FirstRef >= (COM_TX_SIGNAL_COUNT)) ||
+    if ((layout->SignalCount == 0u) ||
+        (layout->FirstRef >= (COM_TX_SIGNAL_COUNT)) ||
         (layout->SignalCount > ((COM_TX_SIGNAL_COUNT)-layout->FirstRef))) {
         return FALSE;
     }

@@ -134,8 +134,10 @@ static uint8 Com_TxSignalError(Com_SignalIdType id)
     if (Com_GetStatus() != COM_INIT) {
         return COM_E_UNINIT;
     }
-    if ((id < (COM_RX_SIGNAL_COUNT)) ||
-        (id >= ((COM_RX_SIGNAL_COUNT) + (COM_TX_SIGNAL_COUNT)))) {
+    /* The upper bound can be one past the largest 16-bit handle. */
+    const uint32 handle = id;
+    if ((handle < (COM_RX_SIGNAL_COUNT)) ||
+        (handle >= ((COM_RX_SIGNAL_COUNT) + (COM_TX_SIGNAL_COUNT)))) {
         return COM_E_PARAM;
     }
 #if (COM_TX_SIGNAL_GROUP_COUNT) > (COM_TX_SHADOW_COUNT)

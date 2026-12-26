@@ -142,7 +142,7 @@ R20.1 偏差仅适用于按 [SWS_MemMap_00003][mapping] 在段边界重复包含
   ECU 实际使用了这些名称，须按其接口清单复核。例外不涵盖私有定义。
 - **R2.3** — 两套主机的 `ComStack_Types.h` 均公开 [B18](../docs/bsw-requirements.zh-CN.md#跨模块要求)
   的 `BufReq_ReturnType`、`TpDataStateType` 和 `RetryInfoType`。为保持 C99 接口稳定，
-  不用主机开关隐藏这些名称，因此未启用 TP 时也可见。`tests/foundation_types.c`
+  不用主机开关隐藏这些名称，因此未启用 TP 时也可见。`config/check_metadata.c`
   只验证编码和布局，按 ECU 复核实际使用方。TP 发送测试已使用全部三种类型。
 - **R8.7、D4.8** — 标量打包采用内部链接，过滤状态仅对求值和管理状态的单元
   可见。部分单元只在原型中见到 `Can_HwType`、`Can_PduType`、
@@ -150,7 +150,9 @@ R20.1 偏差仅适用于按 [SWS_MemMap_00003][mapping] 在段边界重复包含
   会使现有调用方无法构造描述符和配置表。按变体核对最终链接和头文件依赖。
 - **D4.9** — `COM_ARRAY_VALUE` 需要在数组退化为指针前取得大小，并支持静态
   初始化。CanSM 的静态断言使用 `CANSM_TIMING_MINIMA_MET`，
-  需要整数常量表达式，不能改为函数调用。
+  需要整数常量表达式。构建检查用 `AOSAR_TYPE_IS` 和 `AOSAR_TYPE_MATCH`
+  完成 C11 类型选择，用 `AOSAR_CHECK_TABLE` 核对数组长度。
+  这些检查必须能在链接前用于静态断言。
   CanIf、CanSM、Com、LSduR 和 PduR 的带返回值宏均退出调用方。
   单独看，只有开启 DET 的 `*_STOP_OR_RETURN_VOID` 上报可改用函数。
   关闭 DET 时须直接退出调用方并省去诊断参数，其中可能包含未定义的服务号。

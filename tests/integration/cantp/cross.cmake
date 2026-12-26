@@ -59,7 +59,7 @@ execute_process(
     COMMAND "${CMAKE_COMMAND}" -G Ninja -S "${root}" -B cross
         -DCMAKE_SYSTEM_NAME=Generic "-DCMAKE_C_COMPILER=${compiler}"
         -DCMAKE_C_FLAGS=-DTEST_CROSS_TARGET
-        "-DAOSAR_CONFIG_DIR=${ecu}"
+        "-DAOSAR_CONFIG_DIR=${ecu}" "-DAOSAR_TRUSTED_CONFIG_DIR=${ecu}"
     COMMAND_ERROR_IS_FATAL ANY
 )
 set(build "${CMAKE_COMMAND}" --build cross --target aosar_host_config)

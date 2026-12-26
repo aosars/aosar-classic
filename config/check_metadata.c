@@ -3,17 +3,103 @@
 
 /**
  * @file check_metadata.c
- * @brief Check the metadata and pull bindings even in cross builds.
+ * @brief Check ECU types, metadata and pull bindings in all builds.
  */
 
+#include "ComStack_Types.h"
 #include "CanIf_Cfg.h"
 #include "Com_Cfg.h"
 #include "LSduR_Cfg.h"
 #include "LSduR_CanTp.h"
 #include "PduR_Cfg.h"
-#if defined(AOSAR_CANTP_TABLES)
 #include "Std_Types.h"
-#endif /* AOSAR_CANTP_TABLES */
+#include "check_type.h"
+
+#include <stddef.h>
+
+/* SWS_COMTYPE_00005, SWS_COMTYPE_00008, SWS_COMTYPE_00038,
+ * SWS_COMTYPE_91001. Take addresses so generic selection retains
+ * the qualifiers of each ECU type and structure member. */
+_Static_assert(AOSAR_TYPE_IS(&((NetworkHandleType){ 0 }), uint8 *),
+               "NetworkHandleType must match uint8");
+_Static_assert(AOSAR_TYPE_IS(&((CbkHandleIdType){ 0 }), uint16 *),
+               "CbkHandleIdType must match uint16");
+_Static_assert(AOSAR_TYPE_IS(&((PduIdType){ 0 }), uint16 *),
+               "PduIdType must match uint16");
+_Static_assert(AOSAR_TYPE_IS(&((PduLengthType){ 0 }), uint32 *),
+               "PduLengthType must match uint32");
+
+/* SWS_Comtype_00004, SWS_COMTYPE_00011. Use the current compiler's
+ * layout for positional C99 callers. An inserted member can consume
+ * padding and shift SduLength without increasing the total size. */
+typedef struct
+{
+    uint8 *SduDataPtr;       /**< First payload byte. */
+    uint8 *MetaDataPtr;      /**< First metadata byte or NULL_PTR. */
+    PduLengthType SduLength; /**< Payload bytes excluding metadata. */
+} Aosar_PduLayoutType;
+
+_Static_assert(AOSAR_TYPE_IS(&((PduInfoType){ 0 }).SduDataPtr, uint8 **) &&
+                   AOSAR_TYPE_IS(&((PduInfoType){ 0 }).MetaDataPtr, uint8 **),
+               "SduDataPtr and MetaDataPtr must match uint8 *");
+_Static_assert(AOSAR_TYPE_IS(&((PduInfoType){ 0 }).SduLength, PduLengthType *),
+               "SduLength must match PduLengthType");
+_Static_assert(offsetof(PduInfoType, SduDataPtr) == 0u &&
+                   offsetof(PduInfoType, MetaDataPtr) ==
+                       offsetof(Aosar_PduLayoutType, MetaDataPtr) &&
+                   offsetof(PduInfoType, SduLength) ==
+                       offsetof(Aosar_PduLayoutType, SduLength) &&
+                   sizeof((PduInfoType){ NULL_PTR, NULL_PTR, 1u }) ==
+                       sizeof(Aosar_PduLayoutType) &&
+                   _Alignof(PduInfoType) == _Alignof(Aosar_PduLayoutType),
+               "PDU field layout");
+
+/* SWS_COMTYPE_00012, SWS_COMTYPE_00027, SWS_COMTYPE_00031.
+ * Check the codes independently of the ECU typedefs, even without TP
+ * routes. Each unqualified type must also preserve its own code 2.
+ * This catches boolean aliases without fixing the enum storage width. */
+_Static_assert(!AOSAR_TYPE_IS(&((BufReq_ReturnType){ 0 }),
+                              const BufReq_ReturnType *) &&
+                   !AOSAR_TYPE_IS(&((BufReq_ReturnType){ 0 }),
+                                  volatile BufReq_ReturnType *) &&
+                   (uint32)(BufReq_ReturnType)BUFREQ_E_BUSY == 2u &&
+                   (uint32)BUFREQ_OK == 0u && (uint32)BUFREQ_E_NOT_OK == 1u &&
+                   (uint32)BUFREQ_E_BUSY == 2u && (uint32)BUFREQ_E_OVFL == 3u,
+               "Transport buffer results");
+_Static_assert(
+    !AOSAR_TYPE_IS(&((TPParameterType){ 0 }), const TPParameterType *) &&
+        !AOSAR_TYPE_IS(&((TPParameterType){ 0 }), volatile TPParameterType *) &&
+        (uint32)(TPParameterType)TP_BC == 2u && (uint32)TP_STMIN == 0u &&
+        (uint32)TP_BS == 1u && (uint32)TP_BC == 2u,
+    "Transport parameter selectors");
+_Static_assert(!AOSAR_TYPE_IS(&((TpDataStateType){ 0 }),
+                              const TpDataStateType *) &&
+                   !AOSAR_TYPE_IS(&((TpDataStateType){ 0 }),
+                                  volatile TpDataStateType *) &&
+                   (uint32)(TpDataStateType)TP_CONFPENDING == 2u &&
+                   (uint32)TP_DATACONF == 0u && (uint32)TP_DATARETRY == 1u &&
+                   (uint32)TP_CONFPENDING == 2u,
+               "Transport data states");
+
+/* SWS_COMTYPE_00037. Retry requests use the ECU compiler's enum layout. */
+typedef struct
+{
+    TpDataStateType TpDataState; /**< Disposition of previously copied data. */
+    PduLengthType TxTpDataCnt;   /**< Bytes to rewind for TP_DATARETRY. */
+} Aosar_RetryLayoutType;
+
+_Static_assert(AOSAR_TYPE_IS(&((RetryInfoType){ 0 }).TpDataState,
+                             TpDataStateType *) &&
+                   AOSAR_TYPE_IS(&((RetryInfoType){ 0 }).TxTpDataCnt,
+                                 PduLengthType *),
+               "Transport retry field types");
+_Static_assert(offsetof(RetryInfoType, TpDataState) == 0u &&
+                   offsetof(RetryInfoType, TxTpDataCnt) ==
+                       offsetof(Aosar_RetryLayoutType, TxTpDataCnt) &&
+                   sizeof((RetryInfoType){ TP_DATARETRY, 1u }) ==
+                       sizeof(Aosar_RetryLayoutType) &&
+                   _Alignof(RetryInfoType) == _Alignof(Aosar_RetryLayoutType),
+               "Transport retry field layout");
 
 /* Frame routes also carry reverse FC on a one-way connection.
  * @see SWS_CanTp_00147 */
