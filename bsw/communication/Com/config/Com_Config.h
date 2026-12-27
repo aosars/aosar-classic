@@ -38,6 +38,23 @@ _Static_assert((COM_DEV_ERROR_DETECT) == STD_OFF,
 #error "Invalid COM_DEV_ERROR_DETECT"
 #endif /* (COM_DEV_ERROR_DETECT) == STD_ON */
 
+/* ECUC_Com_10018, ECUC_Com_10010. Always validate explicit periods.
+ * Only a deadline validator needs the tick-only default. */
+#ifdef COM_MAIN_RX_TIME_BASE_US
+_Static_assert(((COM_MAIN_RX_TIME_BASE_US) > 0u) &&
+                   ((uint64)(COM_MAIN_RX_TIME_BASE_US) <= UINT32_MAX),
+               "Invalid COM_MAIN_RX_TIME_BASE_US");
+#elif (COM_RX_DM) == STD_ON
+#define COM_MAIN_RX_TIME_BASE_US 0u
+#endif /* defined(COM_MAIN_RX_TIME_BASE_US) */
+#ifdef COM_MAIN_TX_TIME_BASE_US
+_Static_assert(((COM_MAIN_TX_TIME_BASE_US) > 0u) &&
+                   ((uint64)(COM_MAIN_TX_TIME_BASE_US) <= UINT32_MAX),
+               "Invalid COM_MAIN_TX_TIME_BASE_US");
+#elif (COM_TX_IPDU_COUNT) > 0u
+#define COM_MAIN_TX_TIME_BASE_US 0u
+#endif /* defined(COM_MAIN_TX_TIME_BASE_US) */
+
 /* Rx and Tx share one 16-bit signal space. Check before adding counts.
  * Each I-PDU in this profile owns at least one signal reference.
  * @see SWS_Com_00820, ECUC_Com_00165, ECUC_Com_00518 */
@@ -671,6 +688,24 @@ typedef struct
 } Com_IPduConfigType;
 
 /**
+ * @brief Check both intervals before selecting any shared minimum.
+ * @param[in] firstTicks First interval, ignored if periodTicks is zero.
+ * @param[in] periodTicks Recurring interval, zero disables monitoring.
+ * @param[in] baseUs Microseconds per tick, zero for tick-only tables.
+ * @retval TRUE Disabled, tick-only or both intervals at most 3600 s.
+ * @retval FALSE An enabled interval exceeds the ECUC range.
+ * @see ECUC_Com_00183, ECUC_Com_00263, SWS_Com_00333
+ */
+static inline boolean Com_ValidDeadlines(uint32 firstTicks, uint32 periodTicks,
+                                         uint32 baseUs)
+{
+    const uint32 longest =
+        (firstTicks > periodTicks) ? firstTicks : periodTicks;
+    return (periodTicks == 0u) ||
+           (((uint64)longest * baseUs) <= UINT64_C(3600000000));
+}
+
+/**
  * @brief Select the shortest enabled deadline in scheduler ticks.
  * @param[in] current Minimum so far, zero if none.
  * @param[in] candidate Next interval, zero disables this entry.
@@ -858,6 +893,24 @@ static inline boolean Com_ReserveBit(uint32 position, PduLengthType length,
     }
     occupied[byte] |= mask;
     return TRUE;
+}
+
+/**
+ * @brief Reserve a configured update bit or check an unused position.
+ * @param[in] present TRUE when the entry owns an update bit.
+ * @param[in] position Physical bit index, zero if absent.
+ * @param[in] length Configured I-PDU length in bytes.
+ * @param[in,out] occupied Non-null masks of length bytes for this call.
+ * @retval TRUE Reserved a free bit or found an empty binding.
+ * @retval FALSE Stale position, collision or bit outside the I-PDU.
+ * @see ECUC_Com_00344, ECUC_Com_00257
+ */
+static inline boolean Com_ReserveUpdateBit(boolean present, uint32 position,
+                                           PduLengthType length,
+                                           uint8 *occupied)
+{
+    return present ? Com_ReserveBit(position, length, occupied)
+                   : (position == 0u);
 }
 
 /** @brief Dynamic values carry their own size, including zero. */

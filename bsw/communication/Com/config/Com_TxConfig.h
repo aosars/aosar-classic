@@ -152,13 +152,13 @@ typedef struct
 {
     Com_SignalConfigType Layout; /**< Field and initial value. */
     Com_SignalValueType
-        InvalidValue; /**< ComSignalDataInvalidValue, including zero. */
+        InvalidValue; /**< Scalar invalid value. Zero if disabled or array. */
     const Com_TxTimeoutNotificationType
         *TimeoutNotification; /**< Optional callback or NULL_PTR. */
     const Com_FilterType
         *Filter; /**< NULL_PTR excludes this signal from TMS. */
     Com_TransferPropertyType TransferProperty; /**< Effect of each update. */
-    uint32 UpdateBitPosition; /**< Absolute LSB-first bit index. */
+    uint32 UpdateBitPosition; /**< LSB-first bit index. Zero if disabled. */
 #if (COM_TX_ERROR_NOTIFICATION) == STD_ON
     Com_TxErrorCallbackType ErrorCallback; /**< Optional last-stop callback. */
     CbkHandleIdType ErrorHandle; /**< Application handle for ErrorCallback. */
@@ -551,17 +551,19 @@ static inline boolean Com_ValidateTxLayout(const Com_TxIPduConfigType *ipdu,
                                    layout->Length, &hasDynamic, occupied)) {
             return FALSE;
         }
-        if (signal->HasInvalidValue &&
-            !Com_InvalidValueFits(&signal->Layout, signal->InvalidValue)) {
+        if (signal->HasInvalidValue
+                ? !Com_InvalidValueFits(&signal->Layout, signal->InvalidValue)
+                : (signal->InvalidValue != 0u)) {
             return FALSE;
         }
-        if (signal->HasUpdateBit) {
-            if (!Com_ReserveBit(signal->UpdateBitPosition, layout->Length,
-                                occupied)) {
-                return FALSE;
-            }
-            hasUpdateBits = TRUE;
+        if (!Com_ReserveUpdateBit(signal->HasUpdateBit,
+                                  signal->UpdateBitPosition, layout->Length,
+                                  occupied) ||
+            !Com_ValidDeadlines(ipdu->FirstTimeoutTicks, signal->TimeoutTicks,
+                                COM_MAIN_TX_TIME_BASE_US)) {
+            return FALSE;
         }
+        hasUpdateBits = hasUpdateBits || signal->HasUpdateBit;
         if (signal->Filter != NULL_PTR) {
             if (!Com_ValidateFilter(&signal->Layout, signal->Filter, TRUE)) {
                 return FALSE;

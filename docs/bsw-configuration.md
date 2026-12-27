@@ -322,6 +322,14 @@ floats and integers of equal size to share byte order.
 `COM_OPAQUE` accepts byte-aligned floats and preserves their object bytes.
 Signal services read or write one object of the configured application type.
 
+**Migrating signal tables.** Clear `UpdateBitPosition` when
+`HasUpdateBit` is false in either direction. With the flag set, bit zero
+is a valid position. Clear the scalar Tx `InvalidValue` when
+`HasInvalidValue` is false. Each Rx `SubstituteValue` must fit its own
+field even when the group selects another action. For a signed seven-bit
+field, store −1 as `UINT64_MAX`. The wire pattern `0x7F` alone would mean
++127 in the table. Leave scalar slots zero for byte arrays.
+
 For `COM_UINT8_N`, `Array.Length` maps to `ComSignalLength` in bytes.
 Use `COM_ARRAY_VALUE` with a `uint8` array of exactly that length.
 Omitted initial and substitute values default to zero. Invalidation
@@ -345,8 +353,8 @@ value must use the first member's action. For `COM_INVALID_NOTIFY`, leave
 `CallbackIndex` and `Handle` zero on later members. Only the first reference
 selects the function and handle, even if another member detects invalid data.
 The host reserves group index zero internally for standalone signals.
-Either direction can use all 65535 groups, including an all-shadow
-layout. The combined limit is still 65535. Size
+Either direction can use all 65535 groups with shadow access, array
+access or both. The combined limit is still 65535. Size
 `COM_RX_MAX_GROUP_SIGNALS` between the largest Rx group and the total Rx
 signal count. Without Rx groups it defaults to one.
 
@@ -375,6 +383,23 @@ timing, update bit and action. `host-three` uses 10 ms ticks.
 
 [members]: ../bsw/communication/Com/config/Com_GroupConfig.h
 
+**Deadline units.** In `Com_Cfg.h`, define `COM_MAIN_RX_TIME_BASE_US`
+and `COM_MAIN_TX_TIME_BASE_US` independently for the corresponding main
+function. Use a positive integer number of microseconds up to `UINT32_MAX`.
+`host-three` declares 10000 for Rx. Omit either definition to keep a
+tick-only table for that direction. Only an enabled validator needs
+the internal default. An explicit zero is invalid even with Rx
+monitoring off or no Tx I-PDUs.
+The definitions describe the configured schedule and do not drive it.
+
+The build and `Com_Init` check both intervals for each monitored signal
+or group before selecting a minimum. With a declared time base, each
+tick count times the period must fit 3600 seconds inclusive. Both factors
+are 32-bit values and the product uses 64 bits. Without a time base, only
+tick-level checks apply. The independent configurator must check source
+seconds, references and representability before narrowing. The current
+exchange profile requires whole ticks.
+
 - Each group has one direction. An I-PDU may [reference several groups][groups].
   Reject duplicate or unknown references and mixed directions. Require an Rx
   group for monitored I-PDUs in the host configuration.
@@ -385,8 +410,9 @@ timing, update bit and action. `host-three` uses 10 ms ticks.
   when no positive value exists. Each monitored entry with an update bit
   has its own timer.
 - Convert seconds to ticks of the assigned [`ComMainRxTimeBase`][rxbase].
-  Handwritten tables store whole ticks. Future generation must round up
-  and reject overflow or ambiguous scheduler bindings.
+  Reject a fractional tick, overflow or an ambiguous scheduler binding.
+  A zero first interval waits for reception. Enabling an already active
+  monitor preserves the remaining time.
 - Bind [`ComRxDataTimeoutAction`][timeout] independently of the optional
   `COM_RX_TOUT` notification. Default to `NONE`. For `SUBSTITUTE` check
   `ComTimeoutSubstitutionValue` against the signal type and width. Validate
@@ -1326,7 +1352,8 @@ checking the signal references.
 - The independent configurator must check both parameters in seconds
   (0–3600), check agreement on the first interval and convert to ticks
   using the assigned [`ComMainTxTimeBase`][base]. Reject overflow and
-  positive intervals that round to zero before writing the tables.
+  fractional ticks before writing the tables. See the
+  [time base settings](#com-groups-and-reception-deadlines).
 
 **Migration.** Remove `TimeoutTicks` from each private Tx I-PDU initializer.
 Use named fields and supply the individual periods on signal and group

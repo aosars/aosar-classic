@@ -19,6 +19,9 @@
 #ifndef TEST_INVALID_TX_TIMEOUT
 #define TEST_INVALID_TX_TIMEOUT STD_OFF
 #endif /* !defined(TEST_INVALID_TX_TIMEOUT) */
+#ifndef TEST_INVALID_TX_PERIOD
+#define TEST_INVALID_TX_PERIOD STD_OFF
+#endif /* !defined(TEST_INVALID_TX_PERIOD) */
 #ifndef TEST_INVALID_TX_TRANSFER
 #define TEST_INVALID_TX_TRANSFER STD_OFF
 #endif /* !defined(TEST_INVALID_TX_TRANSFER) */
@@ -80,7 +83,13 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[COM_TX_SIGNAL_COUNT] = {
         .Layout = { 8u, 8u, COM_LITTLE_ENDIAN, COM_SINT8,
                     (Com_SignalValueType)-128, NULL_PTR },
         .TransferProperty = COM_TRIGGERED,
+#if (TEST_INVALID_TX_PERIOD) == STD_ON
+        /* The last row exceeds 3600 s by one tick. The first row has
+         * already supplied a valid, shorter period for this I-PDU. */
+        .TimeoutTicks = 3600001u,
+#else
         .TimeoutTicks = 3u,
+#endif /* (TEST_INVALID_TX_PERIOD) == STD_ON */
     },
     {
         .Layout = { 0u, 7u, COM_LITTLE_ENDIAN, COM_UINT8, 0u, NULL_PTR },

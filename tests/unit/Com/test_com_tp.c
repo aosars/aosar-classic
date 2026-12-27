@@ -149,17 +149,18 @@ const Com_RxInvalidConfigType Com_RxInvalid[COM_RX_SIGNAL_COUNT] = {
 const Com_RxPolicyType Com_RxPolicies[COM_RX_SIGNAL_COUNT] = {
     [STATE] = { .HasUpdateBit = TRUE,
                 .UpdateBitPosition = 24u,
-                .FirstTimeoutTicks = 3u,
+                .FirstTimeoutTicks = 2u,
                 .TimeoutTicks = 3u,
                 .Notify = TRUE,
                 .Handle = STATE },
     [LEVEL] = { .FirstTimeoutTicks = 3u,
-                .TimeoutTicks = 3u,
+                .TimeoutTicks = 6u,
                 .Notify = TRUE,
                 .Handle = LEVEL },
+    [STREAM] = { .FirstTimeoutTicks = 7u, .TimeoutTicks = 4u },
     [LEFT] = { .HasUpdateBit = TRUE,
                .UpdateBitPosition = 24u,
-               .FirstTimeoutTicks = 3u,
+               .FirstTimeoutTicks = 5u,
                .TimeoutTicks = 3u,
                .Notify = TRUE,
                .Handle = LEFT },
@@ -772,6 +773,40 @@ static void test_group_timer(void)
     TEST_ASSERT_EQUAL_UINT8(12u, read_value(LEFT));
 }
 
+/* ECUC_Com_00183, ECUC_Com_00263. LEVEL supplies the shared first
+ * interval and the unnotified STREAM supplies its period. Neither
+ * minimum may include STATE's shorter intervals (SWS_Com_00291).
+ * STATE and LEFT/RIGHT have their own update bits (SWS_Com_00292). */
+static void test_independent_deadlines(void)
+{
+    static const unsigned independent[] = { 0u, 1u, 1u, 1u, 2u, 2u, 2u, 3u };
+    static const unsigned shared[] = { 0u, 0u, 1u, 1u, 1u, 1u, 2u, 2u };
+    static const unsigned group[] = { 0u, 0u, 0u, 0u, 1u, 1u, 1u, 2u };
+    for (unsigned pass = 0u; pass < 2u; ++pass) {
+        if (pass != 0u) {
+            /* Repeat the same schedule after re-enabling monitoring.
+             * Count any unexpected callbacks during the pause too. */
+            (void)memset(events.expired, 0, sizeof(events.expired));
+            Com_DisableReceptionDM(0u);
+            for (unsigned tick = 0u; tick < 4u; ++tick) {
+                Com_MainFunctionRx_Host();
+            }
+            Com_EnableReceptionDM(0u);
+        }
+        for (unsigned tick = 1u; tick <= 8u; ++tick) {
+            Com_MainFunctionRx_Host();
+            if (tick == 2u) {
+                Com_EnableReceptionDM(0u);
+            }
+            TEST_ASSERT_EQUAL_UINT(independent[tick - 1u],
+                                   events.expired[STATE]);
+            TEST_ASSERT_EQUAL_UINT(shared[tick - 1u], events.expired[LEVEL]);
+            TEST_ASSERT_EQUAL_UINT(group[tick - 1u], events.expired[LEFT]);
+            TEST_ASSERT_EQUAL_UINT(0u, events.expired[RIGHT]);
+        }
+    }
+}
+
 /* TP-16. Copying and failure do not restart either clock. Successful
  * completion refreshes the shared clock even if the hook vetoes delivery. */
 static void test_shared_timer(void)
@@ -797,6 +832,8 @@ static void test_shared_timer(void)
     TEST_ASSERT_EQUAL_UINT(1u, events.expired[LEVEL]);
     TEST_ASSERT_EQUAL_UINT(2u, events.expired[STATE]);
     Com_MainFunctionRx_Host();
+    Com_MainFunctionRx_Host();
+    TEST_ASSERT_EQUAL_UINT(1u, events.expired[LEVEL]);
     Com_MainFunctionRx_Host();
     TEST_ASSERT_EQUAL_UINT(2u, events.expired[LEVEL]);
 }
@@ -976,6 +1013,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_deferred);
     RUN_TEST(test_pending_during_copy);
     RUN_TEST(test_group_timer);
+    RUN_TEST(test_independent_deadlines);
     RUN_TEST(test_shared_timer);
     RUN_TEST(test_stop);
 #if (COM_DEV_ERROR_DETECT) == STD_OFF

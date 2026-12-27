@@ -132,6 +132,13 @@ checks length and bit position in both Generic and native checker objects.
 C05 updates only complete fields. Frames rejected by CanIf cannot exercise
 that branch in Com.
 C04 covers IEEE 754 conversion and opaque copies of floats and byte arrays.
+The [external signal tables](../tests/integration/com_callbacks.cmake)
+reject stale update positions in both directions and a disabled Tx
+invalidation with a nonzero scalar. StatusOffset on Classical CAN accepts
+a sign-extended −1 and rejects 127. On CAN FD the four-bit FdMode member
+accepts a substitute of 15 and rejects 16, even with REPLACE on the group.
+`ECUC_Com_00344` stays P pending the complete ComSignal container,
+including ARXML references and post-build variants.
 C15 limits both to the three value-independent filters. The external
 route test checks that a NEVER filter retains the initial wheel byte
 while the status byte on the other route changes.
@@ -237,9 +244,21 @@ transfer property independence in `SWS_Com_00481`.
 Invalid first intervals fail with DET on and off. The external ECU test
 rejects a missing group row and a period on a non-leading member, then
 accepts the same reference order with only the group period.
-The host accepts ticks and requires one common positive first interval
-when enabled. Checking individual values in seconds and converting ARXML
-remain open (`ECUC_Com_00183`, `ECUC_Com_00263`, P).
+The host requires a common positive first interval for monitored Tx.
+`tx_invalid_period` rejects a longer, out-of-range period at `Com_Init`
+with DET off and on. The [native and Generic builds](../tests/integration/com_callbacks.cmake)
+use 1 ms Rx and 2 ms Tx ticks. They accept 3600 seconds for both intervals,
+reject one additional tick and reject products that would wrap in 32 bits.
+They accept an ignored first value of `UINT32_MAX` in both directions
+with zero period.
+The [TP receiver](../tests/unit/Com/test_com_tp.c) takes its three-tick
+first interval from LEVEL and four-tick period from STREAM. STATE's
+independent two- and three-tick intervals must never shorten either
+shared interval (`SWS_Com_00291`, `SWS_Com_00292`). The group also has
+its own timer. Repeated enable preserves the count. Re-enabling after
+four disabled ticks restarts each first interval. The host cannot
+recover original seconds or validate ARXML conversion and variant
+selection from ticks alone. `ECUC_Com_00183` and `ECUC_Com_00263` stay P.
 
 [GRP-01 through GRP-19](com-groups.md#acceptance-contract) cover shared groups
 and stopped I-PDUs. [DM-01 through DM-12](../tests/acceptance/test_com_rx_timeout.c)
@@ -309,7 +328,10 @@ checks nonempty, disjoint ranges within one I-PDU, shadow and array
 access, and ownership by the first reference. TP-14 verifies that an
 invalid value in either member invokes the group callback once.
 [External ECU tests](../tests/integration/ecu.cmake) compile Com with
-65535 shadow groups in each direction separately, including Rx metadata.
+65535 groups in each direction separately. They use 65535, 65534 or zero
+shadow groups and array access for the rest, including an Rx metadata
+snapshot when a shadow exists. Both Rx layouts with array groups enable
+65535 bytes of storage so the compiler also checks offset initialization.
 They reject 65535 Tx groups plus one Rx group. These tests check build
 capacity only. ARXML references and post-build variants remain open.
 

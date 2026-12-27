@@ -160,7 +160,8 @@ void Com_HostTxError(CbkHandleIdType handle);
 #endif /* (AOSAR_HOST_RX_INV) == STD_ON */
 
 /** @brief Receive intervals are in 10 ms host ticks. */
-#define COM_RX_DM STD_ON
+#define COM_MAIN_RX_TIME_BASE_US 10000u
+#define COM_RX_DM                STD_ON
 #ifndef AOSAR_HOST_RX_NOTIFICATIONS
 #define AOSAR_HOST_RX_NOTIFICATIONS STD_OFF
 #endif /* !defined(AOSAR_HOST_RX_NOTIFICATIONS) */

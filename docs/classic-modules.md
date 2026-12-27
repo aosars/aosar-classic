@@ -110,9 +110,13 @@ the CSV. The host build can cover only part of a target dependency.
   slots and group members](../tests/integration/com_callbacks.cmake).
   Only the first reference owns the group binding. Initialization checks
   application functions. TP-14 checks invalid data from either member
-  and TP-30 exercises timeout slot 65535. Com compiles with the full
-  65535 shadow groups assigned to either direction. Large Data Path callbacks,
-  ARXML references and post-build variants remain open.
+  and TP-30 exercises timeout slot 65535. Both directions compile
+  separately with 65535 groups using shadow, array or mixed access.
+  Com checks unused signal fields, signed substitutes and both deadline
+  intervals against each declared [time base](bsw-configuration.md#com-groups-and-reception-deadlines).
+  TP-16 checks independent Rx timers and shared minima from different
+  signals. Large Data Path callbacks, ARXML references, conversion from
+  seconds and post-build variants remain open.
   [Tx transfer properties](bsw-configuration.md#tx-transfer-properties)
   cover all five policies on the host. Check member selection in reference
   order and compare actual lengths before FD padding. Generate the same
@@ -159,7 +163,7 @@ Every group stays in scope even when an ECU omits it.
 
 | Priority | Modules | First integration result |
 | --- | ---: | --- |
-| P1 | 2 | Check types, external Com tables, group membership, callbacks, Tx initialization, transfer properties, deadline events, TP cancellation, diagnostics, metadata and optional NORMAL routes alongside TP. Integrate ARXML output and CanTp references |
+| P1 | 2 | Check types, external Com tables, signal layouts, groups, callbacks, Tx initialization, transfer properties, deadline intervals and events, TP cancellation, diagnostics, metadata and optional NORMAL routes alongside TP. Integrate ARXML output and CanTp references |
 | P2 | 2 | Route and cancel IF and TP traffic through PduR and LSduR |
 | P3 | 3 | Exercise CanIf, Det and SchM failure paths |
 | P4 | 5 | Connect UDS, event storage, inhibition and reporting |
