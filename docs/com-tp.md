@@ -109,15 +109,26 @@ inline. Timeout alone never releases an active image. With Retry off,
 an inline release lets MDT-delayed work run that tick (00812). Select
 its address before timeout callbacks can queue another request.
 
+The [Mixed 29 loopback](../tests/integration/cantp/stack/test_stack.c)
+binds event `0x31` to the Rx tail and `0x62` to the Tx flag. A three-tick
+Rx deadline continues during assembly. A separate six-tick Tx deadline
+requests cancellation while waiting for FC. Neither timeout publishes
+partial data. CanTp reports N_Cr separately. A subsequent SF produces
+one `PREPASSED` per direction. With reception monitoring disabled, a
+segmented transfer on either bus still delivers data and reports Tx
+success alone. Com does not request Rx cancellation.
+
 TP-21 and TP-26–29 check [success callbacks](com-tx-timing.md#tx-success-notifications)
 after whole transfers. Skipped periods and segment copies earn no success.
 TP-27 checks that rejection and acceptance alone leave the count at zero.
 Only the two successful confirmations advance it to one and two. Both
-resubmission callbacks verify that the old TP session has already closed.
-On STREAM, an inline acknowledgement writes a new flag after Transmit
-clearing. On MARKED, an asynchronous callback writes after Confirmation
-clearing. Both next images retain the update bit. A duplicate result for
-an idle session has no effect.
+ACK callbacks that resubmit verify that the old TP session has closed.
+On STREAM, the inline ACK or a synchronous Dem monitor callback writes
+a new flag after Transmit clearing. Check bit 56 with Retry on and off.
+If Dem restarts the group first, the next tick sends the new image
+without the old three-tick MDT. On MARKED, an asynchronous callback
+writes after Confirmation clearing. Both next images retain the update
+bit. A duplicate result for an idle session has no effect.
 
 Stopping the last group stops both directions and monitoring immediately.
 Discard partial reception, cancel pending work and issue configured Tx

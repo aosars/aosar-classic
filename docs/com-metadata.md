@@ -163,13 +163,17 @@ stay outside `SduLength`.
   With no invalid value configured, reject group invalidation and keep staged C.
 - [META-25](../tests/acceptance/test_com_trigger.c) checks Command with both
   Retry settings. After a preserving restart the next plain trigger uses
-  `0x40000252` and byte `0xA3`. Initialization restores `0x421` and `0x7E`.
+  `0x40000252` and byte `0xA3`. Stop with another override queued and reject
+  a trigger while stopped. An initializing restart leaves the first tick
+  idle. The next plain trigger restores `0x421` and `0x7E`.
 - [META-26](../tests/integration/cantp/stack/test_stack.c) checks Normal
   Fixed (four bytes) and Mixed 29 (five). Reuse the temporary buffer
   before dispatch. Check the FF, reversed FC, last CF, confirmation and
   reception. Stopped reads retain the last address. After a preserving
   restart, Rx retains that address while Tx uses its persistent tuple.
-  Initializing both groups restores their defaults.
+  Also send without a restart after the override. Restart each direction
+  alone with initialization. Rx restores addresses 0x11/0x22 and Tx 1/2.
+  Mixed 29 also distinguishes their extensions 0x43 and 3.
 - [META-27](../tests/integration/cantp/cross.cmake) exercises the native
   table checker in the Linux Generic build.
   [META-28](../tests/integration/tp_routes.cmake) keeps the nested native
@@ -177,6 +181,11 @@ stay outside `SduLength`.
   Rx or Tx count. Test a literal and expressions that are nonzero only
   in preprocessing or only in C. Each case must fail twice. Restore
   the header with its old timestamp and compare all six objects.
+  With the API on and zero slots,
+  [fixed-ID tests](../tests/integration/routes/test_routes.c) reject
+  signal metadata access without changing the caller's data or address.
+  A null metadata pointer sends nothing. A non-null override leaves the
+  fixed ID intact. Check all four NORMAL direction combinations with DET off.
   With array APIs off, Linux checks the six signal and group services
   and the explicit metadata trigger in the native archive. The plain
   trigger must remain available.

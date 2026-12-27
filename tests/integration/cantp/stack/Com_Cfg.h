@@ -26,7 +26,6 @@
 #define COM_RX_FILTER                          STD_OFF
 #define COM_RX_INVALID                         STD_OFF
 #define COM_RX_DM                              STD_ON
-#define COM_RX_TIMEOUT_DEM                     STD_OFF
 #define COM_RX_ACK_CALLBACK_COUNT              0u
 #define COM_RX_INV_CALLBACK_COUNT              0u
 #define COM_RX_TIMEOUT_CALLBACK_COUNT          1u
@@ -48,5 +47,10 @@
 #define COM_RX_METADATA_DEFERRED_COUNT 1u
 #define COM_RX_CALLOUT_COUNT           1u
 #define COM_TX_CALLOUT_COUNT           1u
+
+/* Only the loopback executable supplies the Dem test double. */
+#ifndef COM_RX_TIMEOUT_DEM
+#define COM_RX_TIMEOUT_DEM STD_OFF
+#endif /* !defined(COM_RX_TIMEOUT_DEM) */
 
 #endif /* TEST_CANTP_STACK_COM_CFG_H */

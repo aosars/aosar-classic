@@ -29,6 +29,9 @@
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
 #include "Com_TxConfig.h"
 #include "ComStack_Types.h"
+#if (COM_TX_TIMEOUT_DEM) == STD_ON
+#include "Dem.h"
+#endif /* (COM_TX_TIMEOUT_DEM) == STD_ON */
 #include "PduR_Com.h"
 #include "Std_Types.h"
 
@@ -115,7 +118,10 @@ static Com_TxMetaDataType Com_TxMetaData[COM_TX_METADATA_COUNT];
 #define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h" /* IWYU pragma: keep */
 
-#if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
+/* Snapshot one expiry per I-PDU for dispatch outside TxIPdu. */
+#define COM_TX_HAS_TIMEOUT_NOTICES \
+    (((COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u) || ((COM_TX_TIMEOUT_DEM) == STD_ON))
+#if COM_TX_HAS_TIMEOUT_NOTICES
 #define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h" /* IWYU pragma: keep */
 
@@ -123,7 +129,7 @@ static boolean Com_TxExpired[COM_TX_IPDU_COUNT];
 
 #define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h" /* IWYU pragma: keep */
-#endif                  /* (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u */
+#endif                  /* COM_TX_HAS_TIMEOUT_NOTICES */
 
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h" /* IWYU pragma: keep */
@@ -926,6 +932,29 @@ static void Com_NotifyTxTimeout(const Com_IPduConfigType *layout)
 }
 #endif /* (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u */
 
+#if (COM_TX_TIMEOUT_DEM) == STD_ON
+/**
+ * @brief Report each bound signal or group leader outside TxIPdu.
+ * @param[in] layout Non-null immutable I-PDU layout borrowed for this call.
+ * @param[in] status PREFAILED on expiry or PREPASSED on monitored success.
+ * @see SWS_Com_00304, SWS_Com_00909
+ */
+static void Com_ReportTxDeadline(const Com_IPduConfigType *layout,
+                                 Dem_EventStatusType status)
+{
+    for (uint32 i = 0u; i < layout->SignalCount; ++i) {
+        const uint32 index =
+            Com_TxSignalIndex(Com_TxSignalRefs[layout->FirstRef + i]);
+        const uint16 event = Com_TxSignalConfigs[index].TimeoutEvent;
+        if (event != 0u) {
+            /* MISRA C:2025 D4.7 deviation per the SWS_BSW_00066 note.
+             * Ignore rejection and report the remaining events. */
+            (void)Dem_SetEventStatus(event, status);
+        }
+    }
+}
+#endif /* (COM_TX_TIMEOUT_DEM) == STD_ON */
+
 /**
  * @brief Advance the cyclic phase independently of postponed requests.
  * @see SWS_Com_00776, SWS_Com_00478
@@ -1181,6 +1210,9 @@ static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
     const uint32 delay = Com_SubmissionDelay(ipdu, requests);
     buffer->Submitting = TRUE;
     buffer->SubmittingRequests = requests;
+#if (COM_TX_TIMEOUT_DEM) == STD_ON
+    buffer->InlinePrepassed = FALSE;
+#endif /* (COM_TX_TIMEOUT_DEM) == STD_ON */
 #if (COM_TX_ACK_CALLBACK_COUNT) > 0u
     buffer->InlineAck = FALSE;
 #endif /* (COM_TX_ACK_CALLBACK_COUNT) > 0u */
@@ -1257,12 +1289,20 @@ static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
 #endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
     }
     buffer->Submitting = FALSE;
+    /* Finish MDT and Transmit clearing before any synchronous callback
+     * can rewrite the image or restart the group (SWS_Com_00787). */
+#if (COM_TX_TIMEOUT_DEM) == STD_ON
+    const boolean prepassed = (result == E_OK) && buffer->InlinePrepassed;
+#endif /* (COM_TX_TIMEOUT_DEM) == STD_ON */
 #if (COM_TX_ACK_CALLBACK_COUNT) > 0u
-    /* Inline success is observable only after acceptance. Finish MDT and
-     * Transmit clearing before a callback can write the next image. */
     const boolean notify = (result == E_OK) && buffer->InlineAck;
 #endif /* (COM_TX_ACK_CALLBACK_COUNT) > 0u */
     SchM_Exit_Com_TxIPdu();
+#if (COM_TX_TIMEOUT_DEM) == STD_ON
+    if (prepassed) {
+        Com_ReportTxDeadline(&ipdu->Layout, DEM_EVENT_STATUS_PREPASSED);
+    }
+#endif /* (COM_TX_TIMEOUT_DEM) == STD_ON */
 #if (COM_TX_ACK_CALLBACK_COUNT) > 0u
     if (notify) {
         Com_NotifyTxAck(&ipdu->Layout);
@@ -1293,9 +1333,9 @@ void Com_MainFunctionTx_Host(void)
         Com_TxDeadlineType *deadline = &Com_TxDeadlines[id];
 
         const boolean timeout = deadline->RemainingTicks == 1u;
-#if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
+#if COM_TX_HAS_TIMEOUT_NOTICES
         Com_TxExpired[id] = timeout;
-#endif /* (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u */
+#endif /* COM_TX_HAS_TIMEOUT_NOTICES */
         if (deadline->RemainingTicks != 0u) {
             --deadline->RemainingTicks;
         }
@@ -1309,7 +1349,7 @@ void Com_MainFunctionTx_Host(void)
             if (buffer->Sequence.Remaining != 0u) {
                 Com_EndTxSequence(buffer, COM_TX_INDEPENDENT);
             }
-#if (COM_TX_TP_COUNT) > 0
+#if ((COM_TX_TP_COUNT) > 0) && ((COM_CANCELLATION_SUPPORT) == STD_ON)
             if (Com_TxIPdus[id].CancelOnTimeout) {
                 /* MISRA C:2025 D4.7. Ignore the return per SWS_Com_00708.
                  * Only confirmation can free the image. Allow inline failure
@@ -1319,7 +1359,7 @@ void Com_MainFunctionTx_Host(void)
                 (void)PduR_ComCancelTransmit(Com_TxIPdus[id].PduRId);
                 SchM_Enter_Com_TxIPdu();
             }
-#endif /* (COM_TX_TP_COUNT) > 0 */
+#endif /* TP cancellation enabled */
         } else if (buffer->DelayTicks != 0u) {
             --buffer->DelayTicks;
         } else {
@@ -1383,13 +1423,20 @@ void Com_MainFunctionTx_Host(void)
                                      COM_E_SKIPPED_TRANSMISSION);
     }
 #endif /* (COM_TX_TP_COUNT) > 0 */
-#if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
+#if COM_TX_HAS_TIMEOUT_NOTICES
+    /* All user callbacks for an I-PDU precede its Dem events (SWS_Com_00304). */
     for (uint32 id = 0u; id < (COM_TX_IPDU_COUNT); ++id) {
         if (Com_TxExpired[id]) {
+#if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
             Com_NotifyTxTimeout(&Com_TxIPdus[id].Layout);
+#endif /* (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u */
+#if (COM_TX_TIMEOUT_DEM) == STD_ON
+            Com_ReportTxDeadline(&Com_TxIPdus[id].Layout,
+                                 DEM_EVENT_STATUS_PREFAILED);
+#endif /* (COM_TX_TIMEOUT_DEM) == STD_ON */
         }
     }
-#endif /* (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u */
+#endif /* COM_TX_HAS_TIMEOUT_NOTICES */
 #if ((COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON) && \
     ((COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u)
     /* Only timeout callbacks may merge a new event into a due retry.
@@ -1484,14 +1531,26 @@ static void Com_FinishTx(PduIdType txPduId, Std_ReturnType result)
     uint8 source =
         buffer->Submitting ? COM_TX_TRIGGER_SAMPLED : COM_TX_TRIGGER_SUBMITTED;
 #endif /* (COM_TX_ERROR_NOTIFICATION) == STD_ON */
-#if (COM_TX_ACK_CALLBACK_COUNT) > 0u
+#if ((COM_TX_ACK_CALLBACK_COUNT) > 0u) || ((COM_TX_TIMEOUT_DEM) == STD_ON)
     const boolean inlineResult = buffer->Submitting;
+#endif /* Tx acknowledgement or Dem reporting */
+#if (COM_TX_ACK_CALLBACK_COUNT) > 0u
     const boolean single =
         inlineResult ? buffer->AttemptSingle : buffer->SingleInFlight;
     if (!inlineResult) {
         buffer->SingleInFlight = FALSE;
     }
 #endif /* (COM_TX_ACK_CALLBACK_COUNT) > 0u */
+#if (COM_TX_TIMEOUT_DEM) == STD_ON
+    /* Snapshot before stopping or reloading the timer. Intermediate N-Times
+     * successes count even when no user ACK is due (SWS_Com_00909). */
+    const boolean prepassed =
+        success && (Com_TxDeadlines[txPduId].RemainingTicks != 0u);
+    if (inlineResult) {
+        /* Dem monitor callbacks can run synchronously (SWS_Dem_01282). */
+        buffer->InlinePrepassed = prepassed;
+    }
+#endif /* (COM_TX_TIMEOUT_DEM) == STD_ON */
     const boolean credited = Com_ConfirmTxAttempt(buffer, ipdu, success);
     const boolean final = credited && (buffer->Sequence.Remaining == 0u);
     if (final) {
@@ -1528,6 +1587,11 @@ static void Com_FinishTx(PduIdType txPduId, Std_ReturnType result)
     }
 #endif /* (COM_TX_ACK_CALLBACK_COUNT) > 0u */
     SchM_Exit_Com_TxIPdu();
+#if (COM_TX_TIMEOUT_DEM) == STD_ON
+    if (prepassed && !inlineResult) {
+        Com_ReportTxDeadline(&ipdu->Layout, DEM_EVENT_STATUS_PREPASSED);
+    }
+#endif /* (COM_TX_TIMEOUT_DEM) == STD_ON */
 #if (COM_TX_ACK_CALLBACK_COUNT) > 0u
     if (notify && !inlineResult) {
         Com_NotifyTxAck(&ipdu->Layout);

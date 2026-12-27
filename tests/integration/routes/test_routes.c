@@ -16,6 +16,7 @@
 #include "Com.h"
 #include "Com_Cfg.h"
 #include "ComStack_Types.h"
+#include "Dem.h"
 #include "LSduR_RxConfig.h"
 #include "PduR.h"
 #include "PduR_Cfg.h"
@@ -140,7 +141,16 @@ static void check_first_slots(void)
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(3u));
     Com_MainFunctionTx_Host();
     TEST_ASSERT_EQUAL_UINT32(before, route_ack_count);
+    /* No user timeout table. Hold the SF until the one-tick deadline
+     * expires. Late success still acknowledges the frame, without a pass. */
+    TEST_ASSERT_EQUAL_UINT32(1u, route_event_count);
+    Com_MainFunctionTx_Host();
+    TEST_ASSERT_EQUAL_UINT32(2u, route_event_count);
+    TEST_ASSERT_EQUAL_UINT16(0x604u, route_event_id);
+    TEST_ASSERT_EQUAL_UINT8(DEM_EVENT_STATUS_PREFAILED, route_event_status);
+    TEST_ASSERT_EQUAL_UINT32(before, route_ack_count);
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT32(2u, route_event_count);
     TEST_ASSERT_EQUAL_UINT32(before + 1u, route_ack_count);
     TEST_ASSERT_EQUAL_UINT16(0x587u, route_ack_handle);
     TEST_ASSERT_EQUAL_HEX32(0x304u, frame.CanId);
@@ -148,6 +158,29 @@ static void check_first_slots(void)
     TEST_ASSERT_EQUAL_HEX8(1u, frame.Data[0]);
     TEST_ASSERT_EQUAL_HEX8(data, frame.Data[1]);
 }
+
+#if ((COM_META_DATA_SUPPORT) == STD_ON) && ((COM_DEV_ERROR_DETECT) == STD_OFF)
+/* META-28. The service exists but a fixed-ID signal owns no address slot. */
+static void check_empty_slots(void)
+{
+    const uint8 saved[4] = { 0x34u, 0x12u, 0xCDu, 0xABu };
+    uint8 meta[4] = { 0x34u, 0x12u, 0xCDu, 0xABu };
+    uint8 value = 0x68u;
+    TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
+                            Com_ReceiveSignalWithMetaData(4u, &value, meta));
+    TEST_ASSERT_EQUAL_HEX8(0x68u, value);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(saved, meta, sizeof(meta));
+    TEST_ASSERT_EQUAL_UINT8(
+        COM_SERVICE_NOT_AVAILABLE,
+        Com_SendSignalWithMetaData(8u + TEST_NORMAL_RX, &value, meta));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Com_TriggerIPDUSendWithMetaData(3u, NULL_PTR));
+    Com_MainFunctionTx_Host();
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT32(0u, route_ack_count);
+}
+#endif /* metadata API enabled without DET */
 
 static void test_profiles(void)
 {
@@ -177,8 +210,15 @@ static void test_profiles(void)
     TEST_ASSERT_EQUAL_UINT32(5u + TEST_NORMAL_RX, COM_RX_IPDU_COUNT);
     TEST_ASSERT_EQUAL_UINT32(4u + TEST_NORMAL_TX, COM_TX_IPDU_COUNT);
 
+#if ((COM_META_DATA_SUPPORT) == STD_ON) && ((COM_DEV_ERROR_DETECT) == STD_OFF)
+    check_empty_slots();
+#endif /* metadata API enabled without DET */
     transfer(&classic, 0x41u);
+    TEST_ASSERT_EQUAL_UINT32(0u, route_event_count);
     transfer(&fd, 0x81u);
+    TEST_ASSERT_EQUAL_UINT32(1u, route_event_count);
+    TEST_ASSERT_EQUAL_UINT16(0x431u, route_event_id);
+    TEST_ASSERT_EQUAL_UINT8(DEM_EVENT_STATUS_PREPASSED, route_event_status);
     check_first_slots();
     /* The last Rx N-SDU uses data slot 4. An accepted sample makes a
      * missing frame distinguishable from the next filtered update. */
@@ -224,6 +264,7 @@ static void test_profiles(void)
     TEST_ASSERT_EQUAL_HEX8(command, frame.Data[0]);
 #endif /* TEST_NORMAL_TX > 0u */
     transfer(&classic, 0x61u);
+    TEST_ASSERT_EQUAL_UINT32(2u, route_event_count);
 }
 
 int main(int argc, char *argv[])

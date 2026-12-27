@@ -118,6 +118,17 @@ if(cross)
             "${override} ${mismatch}\n${det}" "Invalid COM_DEV_ERROR_DETECT")
     endforeach()
 endif()
+# Validate both switches before any table or Dem implementation is needed.
+set(switches 2u)
+if(cross)
+    list(APPEND switches "(~0u == 0xFFFFFFFFu)" "(~0u != 0xFFFFFFFFu)")
+endif()
+foreach(key IN ITEMS COM_CANCELLATION_SUPPORT COM_TX_TIMEOUT_DEM)
+    foreach(value IN LISTS switches)
+        reject_input(include/Com_Cfg.h "${det}"
+            "#define ${key} ${value}\n${det}" "Invalid ${key}")
+    endforeach()
+endforeach()
 accept_config()
 
 # Reject a value that would otherwise truncate to the legacy zero fill.
@@ -180,6 +191,25 @@ change("${header}" "AOSAR_HOST_TX_NOTIFICATIONS STD_OFF"
     "AOSAR_HOST_TX_NOTIFICATIONS STD_ON")
 reject_input(src/Com_Cfg.c ".TimeoutTicks = 7u" ".TimeoutTicks = 0u"
     "route for I-PDU 0")
+# The final uint16 callback index fits exactly one table size.
+set(tout "COM_TX_TIMEOUT_CALLBACK_COUNT")
+change("${header}" "${tout} 2u" "${tout} 65537u")
+reject_config("Invalid Com Tx timeout callback count")
+change("${header}" "${tout} 65537u" "${tout} 65536u")
+change("${table}" "{ 1u, 0x412u }" "{ 65535u, 0x412u }")
+accept_config()
+change("${header}" "${tout} 65536u" "${tout} 65535u")
+reject_config("route for I-PDU 1")
+if(cross)
+    foreach(count IN ITEMS 0u 65536u)
+        set(mismatch "((~0u == 0xFFFFFFFFu) ? 2u : ${count})")
+        change("${header}" "${tout} 65535u" "${tout} ${mismatch}")
+        reject_config("Invalid Com Tx timeout callback count")
+        change("${header}" "${tout} ${mismatch}" "${tout} 65535u")
+    endforeach()
+endif()
+change("${table}" "{ 65535u, 0x412u }" "{ 1u, 0x412u }")
+accept_config()
 configure_file("${host}/include/Com_Cfg.h" "${header}" COPYONLY)
 
 # In reference order CommandByte leads, even though CommandState has
@@ -208,6 +238,23 @@ change("${header}" "COM_TX_SIGNAL_GROUP_COUNT 2u"
 reject_config("route for I-PDU 0")
 # Clear both three-tick entries. Limit now ignores its first interval.
 change("${table}" ".TimeoutTicks = 3u" ".TimeoutTicks = 0u")
+accept_config()
+
+# Bind the monitored leader without a user callback. Another member
+# cannot borrow its period. Recover with the original zero-event table.
+change("${header}" "#define ${tout} 0u" "/* No timeout callbacks. */")
+change("${header}" "${det}" "#define COM_TX_TIMEOUT_DEM STD_ON\n${det}")
+set(leader ".TimeoutTicks = 7u")
+set(event "${leader}, .TimeoutEvent = 65535u")
+change("${table}" "${leader}" "${event}")
+accept_config()
+set(member ".InitialValue = 1u,\n        },")
+set(unmonitored "${member}\n        .TimeoutEvent = 1u,")
+change("${table}" "${member}" "${unmonitored}")
+reject_config("route for I-PDU 0")
+change("${table}" "${unmonitored}" "${member}")
+change("${table}" "${event}" "${leader}")
+change("${header}" "#define COM_TX_TIMEOUT_DEM STD_ON\n" "")
 accept_config()
 
 # Stop notifications need a grouped Tx configuration. A PENDING group

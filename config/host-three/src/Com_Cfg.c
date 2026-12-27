@@ -1073,6 +1073,9 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
         .TransferProperty = COM_TRIGGERED_ON_CHANGE,
 #elif (AOSAR_HOST_TX_RETRY) == STD_ON
         .TimeoutTicks = 3u,
+#if (COM_TX_TIMEOUT_DEM) == STD_ON
+        .TimeoutEvent = 47u,
+#endif /* (COM_TX_TIMEOUT_DEM) == STD_ON */
         .TransferProperty = COM_TRIGGERED_ON_CHANGE_WITHOUT_REPETITION,
 #else
         .TransferProperty = COM_TRIGGERED,
@@ -1128,6 +1131,9 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
 #endif /* (AOSAR_TEST_TX_STOP) == STD_ON */
 #if ((AOSAR_HOST_TX_RETRY) == STD_ON) || ((AOSAR_HOST_TX_TRIGGER) == STD_ON)
         .TimeoutTicks = 17u,
+#if (COM_TX_TIMEOUT_DEM) == STD_ON
+        .TimeoutEvent = 48u,
+#endif /* (COM_TX_TIMEOUT_DEM) == STD_ON */
 #elif (AOSAR_HOST_TX_N_TIMES) == STD_ON
         .TimeoutTicks = 11u,
 #elif (AOSAR_TEST_TX_STOP) == STD_ON
@@ -1183,6 +1189,9 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
         .TransferProperty = COM_PENDING,
 #if (AOSAR_HOST_TX_RETRY) == STD_ON
         .TimeoutTicks = 12u,
+#if (COM_TX_TIMEOUT_DEM) == STD_ON
+        .TimeoutEvent = 49u,
+#endif /* (COM_TX_TIMEOUT_DEM) == STD_ON */
 #elif ((AOSAR_HOST_TX_N_TIMES) == STD_ON) || ((AOSAR_HOST_TX_TRIGGER) == STD_ON)
         .TimeoutTicks = 7u,
 #else
@@ -1225,6 +1234,9 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
         .ErrorHandle = 0u,
 #endif /* (AOSAR_TEST_TX_STOP) == STD_ON */
         .TimeoutTicks = 13u,
+#if (COM_TX_TIMEOUT_DEM) == STD_ON
+        .TimeoutEvent = 50u,
+#endif /* (COM_TX_TIMEOUT_DEM) == STD_ON */
 #if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
         .TimeoutNotification = &Com_ByteTimeout,
 #endif /* (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u */

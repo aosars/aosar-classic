@@ -88,7 +88,8 @@ Dynamic signals use the actual I-PDU length, including FD padding on
 direct reception. Signal groups support shadow buffers and atomic
 access to serialized byte arrays.
 [Tx update bits](tx-contract.md#transmit-update-bits) cover all three clearing
-events at the Com boundary. Production Dem integration remains open.
+events at the Com boundary. Host tests observe Rx and Tx deadline reports
+through a Dem stub. Production Dem integration remains open.
 
 [Transmit timing](com-tx-timing.md#acceptance-contract) covers MDT, N-Times
 and Retry on Classical CAN and CAN FD. RET-01 through RET-13 and INT-01
@@ -308,18 +309,25 @@ and generate C tables, starting with Com.
    Verify each confirmation map repair before changing the next map.
    The metadata switch defaults to off (`ECUC_Com_10004`, H). Native
    and Generic builds reject stale slot counts. Generic also rejects
-   target-only changes. Of the 14 remaining partial Com
-   requirements, next check cancellation at timeout, disabled monitoring
-   and Dem event mapping on the host (`ECUC_Com_00709`, `ECUC_Com_10047`).
-   Include ongoing CanTp reception and transmission.
+   target-only changes. The host checks default-on cancellation support
+   (`ECUC_Com_10000`, H) and [TP cancellation](com-tp.md#deadlines-and-shutdown)
+   with overlapping Rx and Tx in a serial loopback. Tests cover both Rx
+   monitoring settings and Dem reporting on each monitored Tx success
+   (`SWS_Com_00909`, H), including synchronous callback writes and
+   group restarts. Of 14 partial Com
+   requirements, `ECUC_Com_00709` still needs NORMAL and Com Rx cancellation.
+   `ECUC_Com_10047` needs symbolic Dem bindings. Next check callback
+   configuration and signal group membership across the host tables
+   (`ECUC_Com_10034`, `ECUC_Com_00345`, `ECUC_Com_00520`).
 2. **Independent configurator.** Select the ECU in R26-11 ARXML. Generate
    `ComStack_Types.h`, `Com_Cfg.h` and `Com_Cfg.c`. Reject IDs outside
    `uint16`, lengths outside `uint32` and `ComTxIPduUnusedAreasDefault`
    outside 0–255 before conversion. Check deadline values in seconds,
-   verify the shared first interval and convert to ticks. Bind callback
-   handles to signals or group leaders. Emit transfer properties and
-   complete member selections in reference order. Preserve zero counts
-   and derive data, reverse FC and confirmation handles independently.
+   verify the shared first interval and convert to ticks. Resolve
+   `COM_E_TIMEOUT` to the configured Dem event before narrowing its ID.
+   Bind callback handles to signals or group leaders. Emit transfer
+   properties and complete member selections in reference order. Preserve
+   zero counts. Derive data, reverse FC and confirmation handles separately.
    Resolve metadata items against the global PDU and validate unsigned
    64-bit defaults before conversion (`ECUC_Com_10023` and
    `ECUC_Com_10024` remain P).

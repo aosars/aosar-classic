@@ -332,6 +332,9 @@ typedef struct
     Com_TxRequestType
         SubmittingRequests; /**< Creditable sources while submitting. */
     boolean ReloadDelay;    /**< Pending hardware frame may reload MDT. */
+#if (COM_TX_TIMEOUT_DEM) == STD_ON
+    boolean InlinePrepassed; /**< Monitored inline success, reset per call. */
+#endif                       /* (COM_TX_TIMEOUT_DEM) == STD_ON */
 #if (COM_TX_ACK_CALLBACK_COUNT) > 0u
     /* TxIPdu protects one-shot results independently of mode credit.
      * Initial false. Last stop revokes the pending hardware result. */

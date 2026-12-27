@@ -360,7 +360,9 @@ const Com_IpduGroupConfigType Com_IpduGroups[1] = { { COM_GROUP_RX, 0u, 5u } };
 const PduIdType Com_IpduGroupMembers[5] = { CLASSIC, FD, FIXED, NORMAL_FIXED,
                                             MIXED };
 #endif /* (COM_TX_IPDU_COUNT) > 0u */
-static const Com_MetaDataValueType initial = { { 1u, 0u, 2u, 0u, 3u } };
+/* Rx and Tx use the same slot numbers but independent initial addresses. */
+static const Com_MetaDataValueType initial = { { 0x11u, 0u, 0x22u, 0u,
+                                                 0x43u } };
 static const Com_MetaDataConfigType normal = {
     0u, &initial, { COM_SOURCE_ADDRESS_16, COM_TARGET_ADDRESS_16, COM_NO_ITEM }
 };
@@ -416,10 +418,24 @@ const Com_RxPolicyType Com_RxPolicies[9] = {
     [RX_TAIL] = { .Notify = TRUE,
                   .FirstTimeoutTicks = 3u,
                   .TimeoutTicks = 3u,
+#if (COM_RX_TIMEOUT_DEM) == STD_ON
+                  .TimeoutEvent = 0x31u,
+#endif /* (COM_RX_TIMEOUT_DEM) == STD_ON */
                   .Handle = RX_TAIL }
 };
 
 #if (COM_TX_IPDU_COUNT) > 0u
+static const Com_MetaDataValueType tx_initial = { { 1u, 0u, 2u, 0u, 3u } };
+static const Com_MetaDataConfigType tx_normal = {
+    0u,
+    &tx_initial,
+    { COM_SOURCE_ADDRESS_16, COM_TARGET_ADDRESS_16, COM_NO_ITEM }
+};
+static const Com_MetaDataConfigType tx_mixed = {
+    1u,
+    &tx_initial,
+    { COM_SOURCE_ADDRESS_16, COM_TARGET_ADDRESS_16, COM_ADDRESS_EXTENSION_8 }
+};
 static const Com_TxModeConfigType silent = { .Mode = COM_NONE };
 static const Com_TxTimeoutNotificationType timeout = { 0u, TX_FLAG };
 /* Serial application counter, reset in setUp before starting Com. */
@@ -446,13 +462,13 @@ const Com_TxIPduConfigType Com_TxIPdus[7] = {
     { .Layout = { 63u, 5u, 2u, COM_TP },
       .PduRId = 5u,
       .TpSlot = 4u,
-      .MetaData = &normal,
+      .MetaData = &tx_normal,
       .TpAddressLength = 4u,
       .ClearUpdateBit = COM_CLEAR_ON_TRANSMIT },
     { .Layout = { 520u, 7u, 2u, COM_TP },
       .PduRId = 6u,
       .TpSlot = 5u,
-      .MetaData = &mixed,
+      .MetaData = &tx_mixed,
       .TpAddressLength = 5u,
       .CalloutSlot = 1u,
       .CancelOnTimeout = TRUE,
@@ -486,6 +502,9 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[9] = {
       .HasUpdateBit = TRUE,
       .UpdateBitPosition = 56u,
       .TimeoutTicks = 6u,
+#if (COM_TX_TIMEOUT_DEM) == STD_ON
+      .TimeoutEvent = 0x62u,
+#endif /* (COM_TX_TIMEOUT_DEM) == STD_ON */
       .TimeoutNotification = &timeout },
     { .Layout = { 64u, 0u, COM_OPAQUE, COM_UINT8_DYN, 0u, &tail } },
 };

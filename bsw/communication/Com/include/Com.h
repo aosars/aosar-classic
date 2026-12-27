@@ -195,6 +195,11 @@ extern const Com_TxAckCallbackType
     Com_TxAckCallbacks[COM_TX_ACK_CALLBACK_COUNT];
 #endif /* (COM_TX_ACK_CALLBACK_COUNT) > 0u */
 
+/** @brief Default to no timeout callbacks, including Dem-only ECUs. */
+#ifndef COM_TX_TIMEOUT_CALLBACK_COUNT
+#define COM_TX_TIMEOUT_CALLBACK_COUNT 0u
+#endif /* !defined(COM_TX_TIMEOUT_CALLBACK_COUNT) */
+
 #if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
 /**
  * @brief Notify the application synchronously when a transmit deadline expires.

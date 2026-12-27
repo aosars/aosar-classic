@@ -12,6 +12,8 @@ foreach(file IN ITEMS include/ComStack_Types.h include/CanSM_Cfg.h
                       src/CanSM_Cfg.c)
     configure_file("${host}/${file}" "${ecu}/${file}" COPYONLY)
 endforeach()
+configure_file("${root}/tests/support/dem/Dem.h" "${ecu}/include/Dem.h"
+    COPYONLY)
 configure_file("${src}/route_ack.h" "${ecu}/include/route_ack.h" COPYONLY)
 foreach(module IN ITEMS CanIf LSduR PduR Com CanTp)
     configure_file("${src}/${module}_Cfg.c"
@@ -104,6 +106,13 @@ function(check_services)
     if(NOT symbols MATCHES "(^|\n)Com_TriggerIPDUSend T ")
         message(FATAL_ERROR "Missing plain Com trigger")
     endif()
+    # TP remains enabled, but Com must not depend on the cancellation API.
+    execute_process(COMMAND nm -u -P native/bsw/communication/Com/libaosar_com.a
+        OUTPUT_VARIABLE calls COMMAND_ERROR_IS_FATAL ANY)
+    if(NOT calls MATCHES "PduR_ComTransmit U" OR
+       calls MATCHES "PduR_ComCancelTransmit U")
+        message(FATAL_ERROR "Unexpected Com Tx dependencies")
+    endif()
     foreach(api IN ITEMS TriggerIPDUSend ReceiveSignal ReceiveDynSignal
             ReceiveSignalGroup SendSignal SendDynSignal SendSignalGroup)
         set(service "(^|\n)Com_${api}WithMetaData ")
@@ -133,6 +142,8 @@ function(profile normal_RX normal_TX det metadata)
 #define COM_RX_TP_COUNT 5u
 #define COM_TX_TP_COUNT 4u
 #define COM_TX_ACK_CALLBACK_COUNT 1u
+#define COM_CANCELLATION_SUPPORT STD_OFF
+#define COM_TX_TIMEOUT_DEM STD_ON
 #define COM_RX_TP_BYTES 96u
 #define COM_TX_TP_BYTES 88u
 #define COM_RX_TP_MAX_LENGTH 69u
@@ -252,6 +263,22 @@ function(check_target_counts direction)
 endfunction()
 
 profile(0 0 OFF DEFAULT)
+# The FD route supports cancellation at CanTp. Isolate the global Com
+# switch, then the peer capability, using the nonidentity return map.
+set(com_table "${ecu}/src/Com_Cfg.c")
+set(com_header "${ecu}/include/Com_Cfg.h")
+set(cancel "COM_CANCELLATION_SUPPORT STD_")
+set(fd ".PduRId = (PDUR_TX_ROUTE_COUNT) + 1u,")
+set(request "${fd} .CancelOnTimeout = TRUE,")
+change("${com_table}" "${fd}" "${request}")
+reject_config("route for I-PDU 1")
+change("${com_header}" "${cancel}OFF" "${cancel}ON")
+check_map_recovery()
+reject_route(src/CanTp_Cfg.c ".Tc = TRUE" ".Tc = FALSE"
+    "Invalid CanTp configuration or TP route")
+change("${com_table}" "${request}" "${fd}")
+change("${com_header}" "${cancel}ON" "${cancel}OFF")
+check_map_recovery()
 # Off accepts omitted counts or explicit zeros, never a storage request.
 set(counts 1u)
 if(cross)
@@ -341,8 +368,12 @@ if(cross)
         endforeach()
     endforeach()
 endif()
-# Change only the metadata switch, including on the return to off.
+# Toggle only metadata on pure TP, then keep DET off while exercising
+# fixed-ID signal services with each possible NORMAL prefix.
 profile(0 0 OFF ON)
+profile(2 0 OFF ON)
+profile(2 2 OFF ON)
+profile(0 2 OFF ON)
 profile(0 2 ON ON)
 reject_route(include/Com_Cfg.h "COM_META_DATA_SUPPORT STD_ON"
     "COM_META_DATA_SUPPORT STD_OFF" "Inconsistent metadata switches")

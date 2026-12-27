@@ -126,9 +126,13 @@ the CSV. The host build can cover only part of a target dependency.
   compare native and Generic objects.
   [Com metadata](com-metadata.md#acceptance-contract) defaults to off.
   Test zero slots, typed defaults and one-shot overrides across NORMAL
-  and buffered TP group restarts. Comtype and Com remain partial.
-  Verify time conversion, metadata references and default ranges in
-  ARXML, and check the ABI on the MCU.
+  and buffered TP group restarts. Check
+  [TP timeout cancellation](com-tp.md#deadlines-and-shutdown) against
+  both switches and the mapped CanTp route. Observe Rx and Tx
+  deadline events separately through the Dem stub. Check that a synchronous
+  Dem callback can rewrite a signal or restart its group. Comtype and Com remain
+  partial. Verify time conversion, metadata defaults and references to
+  metadata items and Dem events in ARXML. Check the ABI on the MCU.
 - **Runtime reporting.** LSduR, PduR and Spi require `Det_ReportRuntimeError`
   (`CP_SWS_LSduR_91015`, `SWS_PduR_91001`, `SWS_Spi_00389`). Verify this
   separately from [host development checks](../bsw/CMakeLists.txt).
@@ -150,7 +154,7 @@ Every group stays in scope even when an ECU omits it.
 
 | Priority | Modules | First integration result |
 | --- | ---: | --- |
-| P1 | 2 | Check types, external Com tables, Tx initialization, transfer properties, deadlines, diagnostics, metadata and optional NORMAL routes alongside TP. Integrate ARXML output and CanTp references |
+| P1 | 2 | Check types, external Com tables, Tx initialization, transfer properties, deadline events, TP cancellation, diagnostics, metadata and optional NORMAL routes alongside TP. Integrate ARXML output and CanTp references |
 | P2 | 2 | Route and cancel IF and TP traffic through PduR and LSduR |
 | P3 | 3 | Exercise CanIf, Det and SchM failure paths |
 | P4 | 5 | Connect UDS, event storage, inhibition and reporting |

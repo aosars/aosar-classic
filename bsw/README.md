@@ -68,7 +68,7 @@ Follow stricter project rules for upgrades or formal approval.
 
 | Original category | Scope | Open decision |
 | --- | --- | --- |
-| Required | D4.7 | Review four Dem reports and one TP cancellation |
+| Required | D4.7 | Review five Dem call sites and one TP cancellation |
 | Required | R21.8 | Decide if the host stop belongs to the claimed scope |
 | Advisory | R8.9, R20.1 | Check section placement and startup on target |
 | Advisory | R2.3, R2.5, D4.8, D4.9 | Check exported names, users and macros |
@@ -333,12 +333,13 @@ inline failure. Recheck with the real CanTp binding or a new baseline.
 
 Following the [note after SWS_BSW_00066][dem] in AUTOSAR CP R26-11, BSW
 ignores the return value of `Dem_SetEventStatus`. This deviation covers only
-CanSM bus-off reports (`PREFAILED`, `PASSED`) and Com receive deadline reports
-(`PREPASSED`, `PREFAILED`). Dem may miss a rejected sample. Retrying could
-feed a stale sample into debouncing.
+CanSM bus-off reports (`PREFAILED`, `PASSED`) and Com Rx and Tx deadlines
+(`PREPASSED`, `PREFAILED`). Dem may miss a rejected sample. A retry could
+feed a stale sample into debouncing. Com continues with the next binding.
 
-The host tests `can_mode_retries` and `com_rx_timeout` inject `E_NOT_OK`
-and check report counts, bus-off recovery, deadlines and callback order.
+The host tests `can_mode_retries`, `com_rx_timeout`, `com_tp_tx` and
+`com_retry_cyclic_ON` inject `E_NOT_OK` and check report counts, bus-off
+recovery, deadlines, subsequent reports and callback order.
 Review this deviation when the AUTOSAR baseline or Dem binding changes.
 
 [scope]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_MemoryMapping.pdf#page=38

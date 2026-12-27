@@ -1437,8 +1437,13 @@ static void test_persistent_command(void)
     complete(AOSAR_CAN_FD_FLAG | 0x252u, 3u);
     TEST_ASSERT_EQUAL_HEX8(0xA3u, frame.Data[2]);
 
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_TriggerIPDUSendWithMetaData(command, temporary));
     Com_IpduGroupStop(vehicle);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_NOT_OK, Com_TriggerIPDUSendWithMetaData(command, temporary));
     Com_IpduGroupStart(vehicle, TRUE);
+    idle(1u);
     trigger(command);
     attempt(routeId, 3u, E_OK);
     complete(0x421u, 3u);

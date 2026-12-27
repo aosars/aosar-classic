@@ -58,6 +58,34 @@ _Static_assert(((COM_TX_IPDU_COUNT) == 0u) && ((COM_TX_SIGNAL_COUNT) == 0u) &&
                "Tx signals and timeout callbacks require Com Tx I-PDUs");
 #endif /* (COM_TX_IPDU_COUNT) > 0u */
 
+/* ComCancellationSupport defaults to true (ECUC_Com_10000). Individual
+ * TP I-PDUs still have to opt in and provide a cancellable route. */
+#ifndef COM_CANCELLATION_SUPPORT
+#define COM_CANCELLATION_SUPPORT STD_ON
+#endif /* !defined(COM_CANCELLATION_SUPPORT) */
+#if (COM_CANCELLATION_SUPPORT) == STD_ON
+_Static_assert((COM_CANCELLATION_SUPPORT) == STD_ON,
+               "Invalid COM_CANCELLATION_SUPPORT");
+#elif (COM_CANCELLATION_SUPPORT) == STD_OFF
+_Static_assert((COM_CANCELLATION_SUPPORT) == STD_OFF,
+               "Invalid COM_CANCELLATION_SUPPORT");
+#else
+#error "Invalid COM_CANCELLATION_SUPPORT"
+#endif /* (COM_CANCELLATION_SUPPORT) == STD_ON */
+
+/* Keep the Tx table layout and Dem dependency opt-in, independently of Rx. */
+#ifndef COM_TX_TIMEOUT_DEM
+#define COM_TX_TIMEOUT_DEM STD_OFF
+#endif /* !defined(COM_TX_TIMEOUT_DEM) */
+#if (COM_TX_TIMEOUT_DEM) == STD_ON
+_Static_assert(((COM_TX_TIMEOUT_DEM) == STD_ON) && ((COM_TX_IPDU_COUNT) > 0u),
+               "Invalid COM_TX_TIMEOUT_DEM or missing Tx I-PDUs");
+#elif (COM_TX_TIMEOUT_DEM) == STD_OFF
+_Static_assert((COM_TX_TIMEOUT_DEM) == STD_OFF, "Invalid COM_TX_TIMEOUT_DEM");
+#else
+#error "Invalid COM_TX_TIMEOUT_DEM"
+#endif /* (COM_TX_TIMEOUT_DEM) == STD_ON */
+
 /* Preserve stop notifications for existing grouped TP configurations.
  * NORMAL-only ECUs opt in when they bind COM_TX_ERR callbacks. */
 #ifndef COM_TX_ERROR_NOTIFICATION
@@ -93,6 +121,20 @@ _Static_assert(((COM_TX_ACK_CALLBACK_COUNT) > 0u) &&
                    ((COM_TX_IPDU_COUNT) > 0u),
                "Invalid Com Tx acknowledgement count");
 #endif /* Com Tx acknowledgement capacity */
+
+#if (COM_TX_TIMEOUT_CALLBACK_COUNT) == 0u
+_Static_assert((COM_TX_TIMEOUT_CALLBACK_COUNT) == 0u,
+               "Invalid Com Tx timeout callback count");
+#elif (COM_TX_TIMEOUT_CALLBACK_COUNT) == 65536u
+_Static_assert((COM_TX_TIMEOUT_CALLBACK_COUNT) == 65536u,
+               "Invalid Com Tx timeout callback count");
+#elif (COM_TX_TIMEOUT_CALLBACK_COUNT) > 65536u
+#error "Invalid Com Tx timeout callback count"
+#else
+_Static_assert(((COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u) &&
+                   ((uint64)(COM_TX_TIMEOUT_CALLBACK_COUNT) <= UINT16_MAX),
+               "Invalid Com Tx timeout callback count");
+#endif /* Com Tx timeout callback capacity */
 
 /** @brief Derive the startup binding check from the ECU table sizes. */
 #define COM_HAS_CALLBACKS \

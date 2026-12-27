@@ -49,6 +49,10 @@ target_compile_definitions(frame_headers INTERFACE
 # ADR-28. Five callbacks, with the last N-SDU at the 16-bit limit.
 add_frame_stack(tp_stack stack_headers 5u 65536u
     "${CMAKE_CURRENT_SOURCE_DIR}/stack"
+    "${PROJECT_SOURCE_DIR}/tests/support/dem"
+)
+target_compile_definitions(stack_headers INTERFACE
+    COM_RX_TIMEOUT_DEM=STD_ON COM_TX_TIMEOUT_DEM=STD_ON
 )
 # ADR-30. Compile real comparisons with project warnings at 2 IF +
 # 65534 TP slots. No full-size ECU tables are linked or executed.
