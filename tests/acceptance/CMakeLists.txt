@@ -10,7 +10,7 @@ set_property(SOURCE ../support/host_comm.c ../support/host_can.c
     PROPERTY COMPILE_DEFINITIONS CanIf_RxIndication=trace_canif
 )
 
-set(tx_faults fill timeout transfer)
+set(tx_faults fill timeout period transfer)
 function(add_rx_suite mode suffix)
     # Select one diagnostic mode independently of the production targets.
     foreach(module IN LISTS aosar_comm_modules)
@@ -41,6 +41,10 @@ function(add_rx_suite mode suffix)
         test_schm_binding
     )
     if(reference_ecu)
+        # Apply the same 1 ms tick to Com and the malformed Tx tables.
+        target_compile_definitions(${config} INTERFACE
+            COM_MAIN_TX_TIME_BASE_US=1000u
+        )
         # Link malformed tables separately from the normal two-route fixture.
         set(targets test_invalid_config_${mode})
         foreach(fault IN LISTS tx_faults)

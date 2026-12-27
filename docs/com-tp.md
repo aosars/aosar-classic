@@ -192,6 +192,12 @@ the I-PDU has a positive first interval.
   Both read B's value and metadata. Run the Rx hook once per successful
   indication, never again at publication. A later invalidation must not
   replay either acknowledgement.
+- TP-16 takes the shared first interval of three ticks from LEVEL and
+  the period of four from STREAM. Exclude STATE's shorter intervals of
+  two then three ticks from both minima. The group uses five then three.
+  Check eight ticks, pause monitoring for four, then repeat the schedule.
+  Repeated enable preserves the count. Re-enabling after the pause
+  reloads the first intervals.
 - TP-30/31 permute IDs. Check the cancellation target, both return values
   and the original Com ID on completion. Reject swapped return handles
   and missing required metadata. Test both Retry settings and a disabled
@@ -219,7 +225,7 @@ the I-PDU has a positive first interval.
 | TP-13 | IMMEDIATE publishes once at completion with the saved address. |
 | TP-14 | DEFERRED protects A during B and counts accepted updates. |
 | TP-15 | Clear bit keeps its timer. Filter veto keeps values and shadow. |
-| TP-16 | Shared Rx DM resets on success even if the hook vetoes delivery. |
+| TP-16 | Shared and independent Rx deadlines. Success reloads the shared timer even if the hook vetoes delivery. |
 | TP-17 | After FF, new writes leave later bytes and active address intact. |
 | TP-18 | Exact copy succeeds. BUSY preserves destination and position. |
 | TP-19 | Query and confirm prior bytes at zero length without advancing. |

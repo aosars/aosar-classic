@@ -38,6 +38,7 @@
 #define COM_RX_FILTER                  STD_ON
 #define COM_RX_INVALID                 STD_ON
 #define COM_RX_DM                      STD_ON
+#define COM_MAIN_RX_TIME_BASE_US       1000u
 #define COM_RX_TIMEOUT_DEM             STD_OFF
 #define COM_RX_CALLOUT_COUNT           1u
 #define COM_RX_TIMEOUT_CALLBACK_COUNT  1u

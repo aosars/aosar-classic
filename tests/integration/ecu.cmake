@@ -453,6 +453,35 @@ change("${header}" "COM_TX_IPDU_COUNT 0u" "${tx_count}")
 string(REGEX MATCH "COM_RX_SIGNAL_COUNT +2u" count "${com}")
 change("${header}" "${count}" "COM_RX_SIGNAL_COUNT 1u")
 reject(native aosar_com "Each Com Rx I-PDU requires a signal")
+# Compile all access paths at the last one-based group index. The
+# all-shadow variant also exercises an Rx metadata snapshot.
+function(check_group_capacity side)
+    file(READ "${header}" shadows)
+    execute_process(COMMAND ${build} --target aosar_com
+        COMMAND_ERROR_IS_FATAL ANY)
+    change("${header}" "COM_ENABLE_SIGNAL_GROUP_ARRAY_API STD_OFF"
+        "COM_ENABLE_SIGNAL_GROUP_ARRAY_API STD_ON")
+    if(side STREQUAL "RX")
+        # Compile array offset setup as well as the public accessors.
+        change("${header}" "COM_RX_ARRAY_STORAGE         STD_OFF"
+            "COM_RX_ARRAY_STORAGE STD_ON")
+        change("${header}" "COM_RX_ARRAY_BYTES           0u"
+            "COM_RX_ARRAY_BYTES 65535u")
+    endif()
+    set(key "COM_${side}_SHADOW_COUNT")
+    change("${header}" "${key} 65535u" "${key} 65534u")
+    execute_process(COMMAND ${build} --target aosar_com
+        COMMAND_ERROR_IS_FATAL ANY)
+    if(side STREQUAL "RX")
+        change("${header}" "COM_RX_METADATA_SHADOW_COUNT 1u"
+            "COM_RX_METADATA_SHADOW_COUNT 0u")
+    endif()
+    change("${header}" "${key} 65534u" "${key} 0u")
+    execute_process(COMMAND ${build} --target aosar_com
+        COMMAND_ERROR_IS_FATAL ANY)
+    write_input("${header}" "${shadows}")
+endfunction()
+
 # Reserve one Rx signal and use every nonzero group index for Tx.
 change("${header}" "COM_RX_IPDU_COUNT          2u" "COM_RX_IPDU_COUNT 1u")
 change("${header}" "COM_TX_SIGNAL_COUNT            4u"
@@ -461,7 +490,7 @@ change("${header}" "COM_TX_SIGNAL_GROUP_COUNT         0u"
     "COM_TX_SIGNAL_GROUP_COUNT 65535u")
 change("${header}" "COM_TX_SHADOW_COUNT               0u"
     "COM_TX_SHADOW_COUNT 65535u")
-execute_process(COMMAND ${build} --target aosar_com COMMAND_ERROR_IS_FATAL ANY)
+check_group_capacity(TX)
 change("${header}" "COM_RX_SIGNAL_GROUP_COUNT         0u"
     "COM_RX_SIGNAL_GROUP_COUNT 1u")
 change("${header}" "COM_RX_SHADOW_COUNT               0u"
@@ -493,8 +522,18 @@ foreach(kind IN ITEMS ACK INV TIMEOUT)
 endforeach()
 execute_process(COMMAND ${build} --target aosar_com COMMAND_ERROR_IS_FATAL ANY)
 
-# Exercise the opposite limit, including the Rx metadata snapshot path.
 file(READ "${header}" rx_only)
+# Neither direction needs a default here. Explicit periods must still
+# be positive with Rx monitoring off and no Tx I-PDUs.
+set(dm "COM_RX_DM                     STD_OFF")
+foreach(side IN ITEMS RX TX)
+    set(base "COM_MAIN_${side}_TIME_BASE_US")
+    change("${header}" "${dm}" "${dm}\n#define ${base} 0u")
+    reject(native aosar_com "Invalid ${base}")
+    write_input("${header}" "${rx_only}")
+endforeach()
+
+# Exercise the opposite limit, including the Rx metadata snapshot path.
 change("${header}" "COM_RX_SIGNAL_GROUP_COUNT         0u"
     "COM_RX_SIGNAL_GROUP_COUNT 65535u")
 change("${header}" "COM_RX_SHADOW_COUNT               0u"
@@ -504,7 +543,7 @@ set(metadata [=[COM_META_DATA_SUPPORT STD_ON
 #define COM_RX_METADATA_SHADOW_COUNT 1u
 #define COM_TX_METADATA_COUNT 0u]=])
 change("${header}" "COM_META_DATA_SUPPORT STD_OFF" "${metadata}")
-execute_process(COMMAND ${build} --target aosar_com COMMAND_ERROR_IS_FATAL ANY)
+check_group_capacity(RX)
 write_input("${header}" "${rx_only}")
 change("${header}" "65536u" "65537u")
 reject(native aosar_com "Com signal handles must fit")

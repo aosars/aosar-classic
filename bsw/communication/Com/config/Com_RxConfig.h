@@ -351,11 +351,12 @@ typedef enum
 /** @brief Receive policy indexed by signal handle. Zero disables a timeout. */
 typedef struct
 {
-    Com_SignalValueType SubstituteValue; /**< Scalar bits for substitution. */
-    uint32 FirstTimeoutTicks;       /**< Zero waits for the first reception. */
-    uint32 TimeoutTicks;            /**< Ignore FirstTimeoutTicks when zero. */
+    Com_SignalValueType
+        SubstituteValue;      /**< Must fit this field. Zero for arrays. */
+    uint32 FirstTimeoutTicks; /**< Zero waits for the first reception. */
+    uint32 TimeoutTicks;      /**< Ignore FirstTimeoutTicks when zero. */
     Com_RxTimeoutActionType Action; /**< Policy on reception timeout. */
-    uint32 UpdateBitPosition;       /**< Absolute LSB-first bit index. */
+    uint32 UpdateBitPosition; /**< LSB-first bit index. Zero if disabled. */
 #if (COM_RX_TIMEOUT_DEM) == STD_ON
     uint16 TimeoutEvent; /**< COM_E_TIMEOUT event. Zero omits the binding. */
 #endif                   /* (COM_RX_TIMEOUT_DEM) == STD_ON */
@@ -393,10 +394,11 @@ static inline boolean
 Com_ValidateRxPolicy(Com_SignalIdType id, PduLengthType length, uint8 *occupied)
 {
     const Com_RxPolicyType *policy = &Com_RxPolicies[id];
-    if (policy->HasUpdateBit) {
-        if (!Com_ReserveBit(policy->UpdateBitPosition, length, occupied)) {
-            return FALSE;
-        }
+    if (!Com_ReserveUpdateBit(policy->HasUpdateBit, policy->UpdateBitPosition,
+                              length, occupied) ||
+        !Com_ValidDeadlines(policy->FirstTimeoutTicks, policy->TimeoutTicks,
+                            COM_MAIN_RX_TIME_BASE_US)) {
+        return FALSE;
     }
 #if (COM_RX_TIMEOUT_CALLBACK_COUNT) > 0u
     if ((policy->Notify && (policy->TimeoutTicks == 0u)) ||
@@ -410,14 +412,12 @@ Com_ValidateRxPolicy(Com_SignalIdType id, PduLengthType length, uint8 *occupied)
         return FALSE;
     }
 #endif /* (COM_RX_TIMEOUT_DEM) == STD_ON */
-    if (policy->Action == COM_RX_SUBSTITUTE) {
-        const Com_SignalConfigType *signal = &Com_RxSignalConfigs[id];
-        return Com_IsArray(signal->Type)
-                   ? (policy->SubstituteValue == 0u)
-                   : Com_ValueFits(signal, policy->SubstituteValue);
-    }
-    return (policy->Action == COM_RX_NONE) ||
-           (policy->Action == COM_RX_REPLACE);
+    /* Each member owns its value even when the leader owns the action.
+     * A validated array has zero scalar bits and stores its bytes separately. */
+    return ((policy->Action == COM_RX_NONE) ||
+            (policy->Action == COM_RX_REPLACE) ||
+            (policy->Action == COM_RX_SUBSTITUTE)) &&
+           Com_ValueFits(&Com_RxSignalConfigs[id], policy->SubstituteValue);
 }
 #endif /* !defined(AOSAR_COUNT_ROWS) */
 #endif /* (COM_RX_DM) == STD_ON */
@@ -449,9 +449,9 @@ static inline boolean Com_ValidateRxMembers(const Com_IPduConfigType *ipdu,
             (group->FirstRef >= (ipdu->FirstRef + ipdu->SignalCount))) {
             continue;
         }
-#if ((COM_RX_DM) == STD_ON) || ((COM_RX_INVALID) == STD_ON)
+#if (COM_RX_INVALID) == STD_ON
         const Com_SignalIdType first = Com_RxSignalRefs[group->FirstRef];
-#endif /* ((COM_RX_DM) == STD_ON) || ((COM_RX_INVALID) == STD_ON) */
+#endif /* (COM_RX_INVALID) == STD_ON */
         if (!Com_ResetMemberMask(check, ipdu->Length)) {
             return FALSE;
         }
@@ -482,14 +482,6 @@ static inline boolean Com_ValidateRxMembers(const Com_IPduConfigType *ipdu,
                 (policy->FirstTimeoutTicks != 0u) ||
                 (policy->Action != COM_RX_NONE)) {
                 return FALSE;
-            }
-            if (Com_RxPolicies[first].Action == COM_RX_SUBSTITUTE) {
-                const Com_SignalConfigType *signal = &Com_RxSignalConfigs[id];
-                if ((signal->Array != NULL_PTR)
-                        ? (policy->SubstituteValue != 0u)
-                        : !Com_ValueFits(signal, policy->SubstituteValue)) {
-                    return FALSE;
-                }
             }
 #endif /* (COM_RX_DM) == STD_ON */
 #if (COM_RX_INVALID) == STD_ON
