@@ -108,6 +108,10 @@ the CSV. The host build can cover only part of a target dependency.
   TP completion (`SWS_Com_00883`, `SWS_Com_91016`). Tests distinguish late
   cycles from retries of retired events. Check callback counts, indices
   and group leaders in the build, then bind the application at startup.
+  [Tx transfer properties](bsw-configuration.md#tx-transfer-properties)
+  cover all five policies on the host. Check member selection in reference
+  order and compare actual lengths before FD padding. Generate the same
+  settings from ARXML in the configurator.
   Verify stack bounds and interrupt ordering on the MCU.
   Comtype and Com remain partial. ARXML
   time conversion and MCU ABI checks need separate evidence.
@@ -132,7 +136,7 @@ Every group stays in scope even when an ECU omits it.
 
 | Priority | Modules | First integration result |
 | --- | ---: | --- |
-| P1 | 2 | Check types, external Com tables, Tx initialization and deadlines before integrating ARXML output and CanTp references |
+| P1 | 2 | Check types, external Com tables, Tx initialization, transfer properties and deadlines before integrating ARXML output and CanTp references |
 | P2 | 2 | Route and cancel IF and TP traffic through PduR and LSduR |
 | P3 | 3 | Exercise CanIf, Det and SchM failure paths |
 | P4 | 5 | Connect UDS, event storage, inhibition and reporting |

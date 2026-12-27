@@ -267,7 +267,9 @@ N-Times 变体的三条 FD 路由均不配置发送更新位。
 
 写表前按 `ComMainTxTimeBase` 将秒数换算为拍数，拒绝溢出和正时长换算为零的配置。
 关闭重复发送时周期填零，启用时至少为一拍。
-构建按即时确认估算两个监控窗口。首次发送前预留一拍，后续事件还要考虑继承的完整 MDT。
+信号、组或切入 DIRECT 能启动重复发送时，构建按即时确认估算两个监控窗口。
+只按单次发送且无法切入 DIRECT 时无需重复发送窗口。
+首次发送前预留一拍，后续事件还要考虑继承的完整 MDT。
 若窗口在最后一次发送前或同拍到期，构建给出警告。
 
 [cmdt]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=144
@@ -884,6 +886,35 @@ CanTpGeneral 下的 [CanTpEnableSecurityEventRefs][refs] 可选。
 [tp-type]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=161
 [tp-copy]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=207
 
+## 发送传输属性
+
+独立信号直接设置 `TransferProperty`，信号组用 `Com_TxSignalRefs` **引用顺序首成员**
+配置组属性，其余成员保留 `COM_PENDING`。五种[传输属性][property]适用于 DIRECT
+和 MIXED 的事件部分，详见[计时与确认](com-tx-timing.zh-CN.md#传输属性)。
+
+| 传输属性 | 请求事件的条件 | 所需成功次数 |
+| --- | --- | --- |
+| `COM_PENDING` | 写入本身不触发 | 0 |
+| `COM_TRIGGERED` | 每次写入 | N+1 |
+| `COM_TRIGGERED_ON_CHANGE` | 长度或值变化 | N+1 |
+| `COM_TRIGGERED_WITHOUT_REPETITION` | 每次写入 | 1 |
+| `COM_TRIGGERED_ON_CHANGE_WITHOUT_REPETITION` | 长度或值变化 | 1 |
+
+N 取自当前选中模式的重复次数。配置发送信号组时，须一起重编 Com 和 ECU 表。
+新增的末尾字段 `GroupTransferProperty` 在指定成员初始化时默认取
+`COM_GROUP_INHERIT`。仅 `COM_TRIGGERED_ON_CHANGE` 组可显式筛选成员。
+默认比较全组。若要指定参与比较的成员，须给**每个成员**（含首成员）设置
+`COM_GROUP_TRIGGERED_ON_CHANGE` 或 `COM_GROUP_PENDING`
+（[ECUC_Com_00560][member]）。所有成员的值都会提交。
+
+构建和 `Com_Init` 均拒绝未知属性、仅部分成员配置、在独立信号或其他组策略下指定成员。
+参与比较的信号或成员要求配置位宽或数组容量非零（[SWS_Com_CONSTR_00762][empty]）。
+不参与比较的影子组成员允许零容量，即使它是首成员。动态样本的实际长度仍可为零。数组容量以字节表示，主机表的 `BitSize` 留零。
+
+[property]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=192
+[member]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=179
+[empty]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=202
+
 ## 发送成功回调
 
 在 `Com_Cfg.h` 中将 `COM_TX_ACK_CALLBACK_COUNT` 设为应用函数表
@@ -896,7 +927,7 @@ Com、ECU 表和应用须使用同一份头文件重新编译。构建检查预�
 参与通知的信号通过 `AckNotification` 指向静态 `Com_TxNotificationType`。
 `CallbackIndex` 选择函数，`Handle` 传递 0～65535 的应用句柄（`ECUC_Com_10033`）。
 无需通知时指针留空。信号组只在 `Com_TxSignalRefs` 引用顺序的首成员上绑定。
-`COM_PENDING` 和 `COM_TRIGGERED` 均可配置，与超时监控和停组回调相互独立。
+五种传输属性均可配置成功回调，与超时监控和停组回调相互独立。
 
 构建和 `Com_Init` 均拒绝越界索引和非首成员绑定。初始化还会拒绝应用表中的空函数指针。
 主机对每个信号或信号组最多配置一个[即时成功回调](com-tx-timing.zh-CN.md#发送成功通知)。
@@ -908,7 +939,7 @@ Com、ECU 表和应用须使用同一份头文件重新编译。构建检查预�
 同时配置发送 TP 和 I-PDU 组时默认开启，其他情况默认关闭。开启时必须有发送 I-PDU 和分组。
 Com 和私有表编译时须使用相同设置。已有配置无需修改。
 
-`NORMAL` 和 `TP` 均在 `COM_TRIGGERED` 信号或触发型信号组的引用顺序首成员上
+`NORMAL` 和 `TP` 均在触发型信号或触发型信号组的引用顺序首成员上
 设置 `ErrorCallback` 和应用句柄 `ErrorHandle`，无需通知时函数指针留空。
 主机拒绝为 `COM_PENDING` 项绑定此回调。超时监控和停组通知相互独立。
 启用后每个发送信号占用一个字节记录触发状态。每次调用 `Com_IpduGroupStop` 还需在栈上
@@ -926,7 +957,7 @@ Com 和私有表编译时须使用相同设置。已有配置无需修改。
   [`ComTimeout`][timeout] 缺省或为零时，排除该项并忽略其首次间隔
   （[`SWS_Com_00333`][disabled]）。
 - 每个 I-PDU 取[最小正值][min]（`SWS_Com_00445`）。
-  `PENDING` 和 `TRIGGERED` 均参与计算，无需绑定通知。
+  五种传输属性均参与计算，无需绑定通知。
   没有参与项时忽略 `FirstTimeoutTicks` 并关闭监控。
   否则主机要求各项共用相同的正值 [`ComFirstTimeout`][first]，
   存入 `Com_TxIPduConfigType.FirstTimeoutTicks`。最小值规则仅适用于常规间隔。

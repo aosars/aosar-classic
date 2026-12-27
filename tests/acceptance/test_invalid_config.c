@@ -34,7 +34,7 @@
 #include <string.h>
 
 /* Duplicate the first filter key, routing destination or signal handle.
- * Both Tx cases need valid Com Rx tables to reach Tx initialization. */
+ * All Tx cases need valid Com Rx tables to reach Tx initialization. */
 const CanIf_RxPduConfigType CanIf_RxPdus[] = {
     { .CanId = 0x123u, .MinLength = 4u, .LSduRId = 0u },
     { .CanId = 0x123u, .MinLength = 4u, .LSduRId = 1u },
@@ -56,11 +56,11 @@ const Com_RxIPduConfigType Com_RxIPdus[] = {
     { .Layout = { 2u, 1u, 1u, COM_NORMAL }, .SignalProcessing = COM_IMMEDIATE }
 };
 const uint32 Com_RxIPduCount = 2u;
-#if ((TEST_INVALID_TX_FILL) == STD_ON) || ((TEST_INVALID_TX_TIMEOUT) == STD_ON)
-const Com_SignalIdType Com_RxSignalRefs[] = { 0u, 1u };
-#else
+#if (TEST_INVALID_RX_REFS) == STD_ON
 const Com_SignalIdType Com_RxSignalRefs[] = { 0u, 0u };
-#endif /* invalid Tx fill or timeout */
+#else
+const Com_SignalIdType Com_RxSignalRefs[] = { 0u, 1u };
+#endif /* (TEST_INVALID_RX_REFS) == STD_ON */
 const Com_SignalConfigType Com_RxSignalConfigs[] = {
     { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 0u, NULL_PTR },
     { 8u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 0u, NULL_PTR }

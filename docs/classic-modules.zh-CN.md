@@ -86,7 +86,9 @@ FrTp 仍为 ISO 传输协议。CAN XL 与经典 CAN、CAN FD 分开规划。
   [发送成功通知](com-tx-timing.zh-CN.md#发送成功通知)覆盖周期及重复发送、
   显式请求和缓存式 TP 完成（`SWS_Com_00883`、`SWS_Com_91016`）。
   主机区分迟到的周期帧确认和已结束事件的重试。构建时检查回调数量、索引和组首成员，
-  启动时检查应用绑定。栈上限和中断时序仍待 MCU 验证。
+  启动时检查应用绑定。[发送传输属性](bsw-configuration.zh-CN.md#发送传输属性)
+  在主机上覆盖五种策略，按引用顺序校验成员选择，并在 FD 补齐前比较实际长度。
+  独立配置器须从 ARXML 生成相同设置。栈上限和中断时序仍待 MCU 验证。
   Comtype 和 Com 均保持部分实现，ARXML 时间换算和 MCU ABI 仍需独立证据。
 - **运行时上报**　LSduR、PduR 和 Spi 需要 `Det_ReportRuntimeError`
   （`CP_SWS_LSduR_91015`、`SWS_PduR_91001`、`SWS_Spi_00389`）。
@@ -107,7 +109,7 @@ P0 建立清单，P1～P9 安排项目开发先后。依赖可提前启动，板
 
 | 优先级 | 模块数 | 首个集成结果 |
 | --- | ---: | --- |
-| P1 | 2 | 核对类型、外部 Com 表、发送初始化和超时，再联调 ARXML 生成物与 CanTp 引用 |
+| P1 | 2 | 核对类型、外部 Com 表、发送初始化、传输属性和超时，再联调 ARXML 生成物与 CanTp 引用 |
 | P2 | 2 | 通过 PduR 和 LSduR 路由、取消 IF 和 TP 传输 |
 | P3 | 3 | 验证 CanIf、Det 和 SchM 失败路径 |
 | P4 | 5 | 贯通 UDS、事件存储、功能抑制与上报 |

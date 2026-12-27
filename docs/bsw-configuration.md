@@ -334,7 +334,9 @@ The N-Times variant omits transmit update bits on all three FD routes.
 Convert seconds using `ComMainTxTimeBase` before writing the tables.
 Reject overflow and positive times that round to zero. Set the repetition
 period to zero when disabled and at least one tick otherwise.
-The build checks both deadlines assuming immediate confirmation. Allow one
+The build checks both deadlines when a signal, group or switch into DIRECT
+can start repetitions. A mode with only single sends and no such switch
+needs no repetition window. Assume immediate confirmation and allow one
 tick before the first send and up to a full MDT for subsequent events.
 Expiry on the final send tick also triggers a warning.
 
@@ -1105,6 +1107,41 @@ expressions and IDs outside uint16 fail compilation.
 [tp-type]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=161
 [tp-copy]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=207
 
+## Tx transfer properties
+
+Set `TransferProperty` on a standalone signal or on the group's **first
+reference** in `Com_TxSignalRefs`. Other members keep `COM_PENDING`.
+All five [transfer properties][property] apply to DIRECT and to the event
+part of MIXED. See [timing and confirmation](com-tx-timing.md#transfer-properties).
+
+| Property | When to request an event | Successful transmissions |
+| --- | --- | --- |
+| `COM_PENDING` | Never from this write | 0 |
+| `COM_TRIGGERED` | Every write | N+1 |
+| `COM_TRIGGERED_ON_CHANGE` | Changed length or value | N+1 |
+| `COM_TRIGGERED_WITHOUT_REPETITION` | Every write | 1 |
+| `COM_TRIGGERED_ON_CHANGE_WITHOUT_REPETITION` | Changed length or value | 1 |
+
+N is the repetition count of the selected mode. With Tx groups configured,
+rebuild Com and the ECU tables together. The new trailing member
+`GroupTransferProperty` defaults to `COM_GROUP_INHERIT` in designated
+initializers. Use it on a `COM_TRIGGERED_ON_CHANGE` group only.
+By default, compare every member. To select the members that count,
+set **each** one, including the first, to `COM_GROUP_TRIGGERED_ON_CHANGE`
+or `COM_GROUP_PENDING` ([ECUC_Com_00560][member]). All values are committed.
+
+The build and `Com_Init` reject unknown properties, partial selections and
+member policies on standalone signals or other group policies. Change
+detection requires each compared member or signal to have a nonzero
+configured width or array capacity
+([SWS_Com_CONSTR_00762][empty]). An excluded shadow member can have zero
+capacity, even in the first slot. A dynamic sample may still be empty.
+For arrays, the host stores capacity in bytes and leaves `BitSize` at zero.
+
+[property]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=192
+[member]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=179
+[empty]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=202
+
 ## Tx success callbacks
 
 Set `COM_TX_ACK_CALLBACK_COUNT` in `Com_Cfg.h` to the number of application
@@ -1120,8 +1157,8 @@ For each participating signal, set `AckNotification` to a static
 `Com_TxNotificationType`. Its `CallbackIndex` selects the function. Its
 `Handle` supplies the application ID from 0 through 65,535
 (`ECUC_Com_10033`). Leave the pointer null to skip the signal. For a group
-use only its first entry in `Com_TxSignalRefs`. Both `COM_PENDING` and
-`COM_TRIGGERED` qualify, even with monitoring and stop callbacks disabled.
+use only its first entry in `Com_TxSignalRefs`. All five properties qualify,
+even with monitoring and stop callbacks disabled.
 
 The build and `Com_Init` reject indices outside the table and bindings on
 other group members. Initialization also rejects null application functions.
@@ -1138,7 +1175,7 @@ Enabling it requires Tx I-PDUs and groups. Use the same setting when
 compiling Com and its private tables. Existing configurations need no edits.
 
 For `NORMAL` and `TP`, set `ErrorCallback` and the application
-`ErrorHandle` on a `COM_TRIGGERED` signal or the first referenced
+`ErrorHandle` on a triggering signal or the first referenced
 member of a triggered group. Leave the function pointer null to opt out.
 The host rejects bindings on `COM_PENDING` entries. Monitoring and stop
 notifications are independent. When enabled, Com stores one byte per Tx
@@ -1162,7 +1199,7 @@ checking the signal references.
   [`ComTimeout`][timeout] excludes that entry and its first interval
   ([`SWS_Com_00333`][disabled]).
 - Use the [shortest positive interval][min] per I-PDU (`SWS_Com_00445`).
-  Include both `PENDING` and `TRIGGERED`, even without notifications.
+  Include every transfer property, even without notifications.
   If no entry participates, ignore `FirstTimeoutTicks` and disable the
   timer. Otherwise the host requires a common positive
   [`ComFirstTimeout`][first] in `Com_TxIPduConfigType.FirstTimeoutTicks`.

@@ -57,7 +57,7 @@ P8～P9 扩展 CAN XL、LIN、FlexRay、J1939、以太网和面向服务的通�
 
 ## Com 后续计划
 
-`host-three` 已通过 [GRP-01 至 GRP-18 和 DM-01 至 DM-12](com-groups.zh-CN.md#验收契约)，
+`host-three` 已通过 [GRP-01 至 GRP-19 和 DM-01 至 DM-12](com-groups.zh-CN.md#验收契约)，
 覆盖多组共享、接收超时监控和更新位。
 [接收契约](rx-contract.zh-CN.md)覆盖立即与延迟接收混用。
 8、16、32、64 位有符号和无符号信号均支持无效化和 8 种[接收过滤算法](rx-contract.zh-CN.md#信号过滤)，
@@ -68,7 +68,7 @@ P8～P9 扩展 CAN XL、LIN、FlexRay、J1939、以太网和面向服务的通�
 生产 Dem 集成尚待实现。
 
 [发送时序](com-tx-timing.zh-CN.md#验收契约)覆盖经典 CAN 与 CAN FD 的 MDT、N-Times 和 Retry。
-RET-01 至 RET-06 及 INT-01 至 INT-05 补充 TX-01 至 TX-10 基线。
+RET-01 至 RET-13 及 INT-01 至 INT-05 补充 TX-01 至 TX-10 基线。
 
 [主动发送](com-explicit-send.zh-CN.md#验收契约)已通过 TRG-01 至 TRG-16，
 包括 `host-three` 通过元数据选择 CAN ID。
@@ -233,12 +233,17 @@ Classic 使用手写 C 配置表构建。独立工具 [AOSAR Configurator][confi
    NT-11 和 RET-06 核对周期帧延迟确认及切换模式后的重试。
    外部 ECU 测试拒绝旧周期字段、回调数量不一致、索引越界及错位绑定。
    C99 调用方核对四个服务返回码及 CAN FD 成功通知。
-   Com 剩余 17 项部分完成。下一步优先验证按变化触发发送（`ECUC_Com_00232`），
-   核对值不变、动态长度变化及组提交对重复发送的影响。
+   [NT-12～19 和 RET-07～13](com-tx-timing.zh-CN.md#传输属性)覆盖五种传输属性
+   （`ECUC_Com_00232`）、动态长度、成员选择、钩子内单次请求、首次截止时间和同值写入。
+   GRP-19 验证重启后的独立拉取。
+   Com 剩余 16 项部分完成。下一步优先核对主机诊断路径
+   （`SWS_Com_91014`、`SWS_Com_91015`），在 Det 开关两种配置下
+   逐项验证已支持服务的服务号、错误码、通知顺序及恢复。
 2. **独立配置器**　从 R26-11 ARXML 中选定 ECU，生成 `ComStack_Types.h`、
    `Com_Cfg.h` 和 `Com_Cfg.c`，转换前拒绝超出 `uint16` 的 ID、超出 `uint32` 的长度
    和超出 0～255 的 `ComTxIPduUnusedAreasDefault`。
-   校验超时参数的秒数和首次间隔的一致性，换算为拍数。将回调句柄绑定至信号或信号组首成员，
+   校验超时参数的秒数和首次间隔的一致性，换算为拍数。按引用顺序生成传输属性和完整的
+   成员选择，将回调句柄绑定至信号或信号组首成员，
    与配套的手写 CanIf、LSduR、PduR 和 CanSM 文件联调。
 3. **待联合验收**　通过 CFG-01～04 和 RX-01～09，包括无序输入重排后输出一致、错误时禁止复用旧产物。
    后续覆盖完整路由的生成，用全生成配置从干净目录构建，再扩展到 CanTp。

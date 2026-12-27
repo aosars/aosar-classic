@@ -599,6 +599,27 @@ static void test_tx_initial_image(void)
     TEST_ASSERT_EQUAL_UINT(0u, attempts);
 }
 
+/* ComBitSize zero is the host array sentinel. Check the configured
+ * byte capacity even for empty dynamic samples (SWS_Com_CONSTR_00762). */
+static void test_tx_transfer_configuration(void)
+{
+    Com_ArrayConfigType array = { 0 };
+    Com_TxSignalConfigType field = { .Layout = { 0u, 0u, COM_OPAQUE,
+                                                 COM_UINT8_N, 0u, &array } };
+    TEST_ASSERT_TRUE(Com_ValidTxTransfer(&field, COM_PENDING));
+    TEST_ASSERT_TRUE(Com_ValidTxTransfer(&field, COM_TRIGGERED));
+    TEST_ASSERT_TRUE(
+        Com_ValidTxTransfer(&field, COM_TRIGGERED_WITHOUT_REPETITION));
+    TEST_ASSERT_FALSE(Com_ValidTxTransfer(&field, COM_TRIGGERED_ON_CHANGE));
+    field.Layout.Type = COM_UINT8_DYN;
+    TEST_ASSERT_FALSE(Com_ValidTxTransfer(
+        &field, COM_TRIGGERED_ON_CHANGE_WITHOUT_REPETITION));
+    array.Length = 1u;
+    TEST_ASSERT_TRUE(Com_ValidTxTransfer(&field, COM_TRIGGERED_ON_CHANGE));
+    TEST_ASSERT_TRUE(Com_ValidTxTransfer(
+        &field, COM_TRIGGERED_ON_CHANGE_WITHOUT_REPETITION));
+}
+
 static void test_tx_mode_configuration(void)
 {
     Com_TxIPduConfigType ipdu = Com_TxIPdus[1];
@@ -819,6 +840,7 @@ int main(void)
     RUN_TEST(test_tp_interface_selection);
     RUN_TEST(test_tx_initial_image);
     RUN_TEST(test_tx_mode_configuration);
+    RUN_TEST(test_tx_transfer_configuration);
     RUN_TEST(test_tx_request_sources);
     RUN_TEST(test_none_only_deadline);
     RUN_TEST(test_tx_deadline_configuration);

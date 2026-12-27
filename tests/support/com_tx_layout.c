@@ -19,6 +19,14 @@
 #ifndef TEST_INVALID_TX_TIMEOUT
 #define TEST_INVALID_TX_TIMEOUT STD_OFF
 #endif /* !defined(TEST_INVALID_TX_TIMEOUT) */
+#ifndef TEST_INVALID_TX_TRANSFER
+#define TEST_INVALID_TX_TRANSFER STD_OFF
+#endif /* !defined(TEST_INVALID_TX_TRANSFER) */
+
+#if (TEST_INVALID_TX_TRANSFER) == STD_ON
+/* Zero capacity is valid for PENDING, but offers no value to compare. */
+static const Com_ArrayConfigType empty = { 0 };
+#endif /* (TEST_INVALID_TX_TRANSFER) == STD_ON */
 
 static const Com_TxModeConfigType silent = { .Mode = COM_NONE };
 
@@ -81,8 +89,13 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[COM_TX_SIGNAL_COUNT] = {
         .UpdateBitPosition = 7u,
     },
     {
+#if (TEST_INVALID_TX_TRANSFER) == STD_ON
+        .Layout = { 8u, 0u, COM_OPAQUE, COM_UINT8_N, 0u, &empty },
+        .TransferProperty = COM_TRIGGERED_ON_CHANGE,
+#else
         .Layout = { 8u, 7u, COM_LITTLE_ENDIAN, COM_UINT8, 0u, NULL_PTR },
         .TransferProperty = COM_TRIGGERED,
+#endif /* (TEST_INVALID_TX_TRANSFER) == STD_ON */
         .HasUpdateBit = TRUE,
         .UpdateBitPosition = 15u,
     },

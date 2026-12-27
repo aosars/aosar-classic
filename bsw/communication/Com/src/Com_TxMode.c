@@ -94,23 +94,37 @@ Com_SelectTxMode(const Com_TxIPduConfigType *ipdu)
 }
 
 /**
- * @brief Start monitoring an N-Times event at the committing service.
+ * @brief Replace the previous event at the committing service.
+ * @param[in] id Validated Tx I-PDU handle under TxIPdu.
+ * @param[in] repeat TRUE to use the mode's configured repetitions.
  * @see SWS_Com_00279, SWS_Com_00330, SWS_Com_00741, SWS_Com_00582
+ * @see SWS_Com_00767, SWS_Com_00768, SWS_Com_00769, SWS_Com_00770
+ * @see SWS_Com_00878, SWS_Com_00739, SWS_Com_00494
  */
-static void Com_QueueTxEvent(PduIdType id)
+static void Com_QueueTxEvent(PduIdType id, boolean repeat)
 {
     Com_TxBufferType *buffer = &Com_TxBuffers[id];
     const Com_TxModeConfigType *mode = buffer->Mode;
 
     if (mode->NumberOfRepetitions != 0u) {
-        /* A retry may still await confirmation after a mode switch has
-         * reset Remaining. Retire old event credit at every start, but
-         * keep a pure MIXED cycle eligible (SWS_Com_00494). */
-        Com_EndTxSequence(buffer, COM_TX_KEEP_ON_REPLACE);
-        /* Include the first transmission even at 255 repetitions. */
-        buffer->Sequence.Remaining = mode->NumberOfRepetitions;
-        ++buffer->Sequence.Remaining;
-        Com_ArmTxDeadline(id, mode->Mode == COM_DIRECT);
+        /* A dispatch hook may queue another event after sampling a
+         * single send. Only an unfinished sequence loses its event bit.
+         * Retire stale retry credit and keep independent MIXED cycles. */
+        const Com_TxRequestType keep =
+            (buffer->Sequence.Remaining != 0u)
+                ? COM_TX_KEEP_ON_REPLACE
+                : (COM_TX_KEEP_ON_REPLACE | COM_TX_REQUEST_EVENT);
+        Com_EndTxSequence(buffer, keep);
+        if (repeat) {
+            /* Include the first transmission even at 255 repetitions. */
+            buffer->Sequence.Remaining = mode->NumberOfRepetitions;
+            ++buffer->Sequence.Remaining;
+        }
+        /* A single send starts ordinary monitoring at submission.
+         * DIRECT still resets an active window. */
+        if (repeat || (Com_TxDeadlines[id].RemainingTicks != 0u)) {
+            Com_ArmTxDeadline(id, mode->Mode == COM_DIRECT);
+        }
     }
     buffer->PendingRequests = (Com_TxRequestType)((buffer->PendingRequests &
                                                    ~COM_TX_REQUEST_REPETITION) |
@@ -142,12 +156,14 @@ static void Com_ApplyTxMode(PduIdType id, const Com_TxModeConfigType *mode,
     buffer->PendingRequests &= COM_TX_KEEP_ON_SWITCH;
 #if (COM_IPDU_GROUP_COUNT) > 0u
     const boolean trigger =
-        (cause != COM_TX_MODE_START) && Com_TxActive(buffer);
+        (cause == COM_TX_MODE_EXPLICIT) && Com_TxActive(buffer);
 #else
-    const boolean trigger = cause != COM_TX_MODE_START;
+    const boolean trigger = cause == COM_TX_MODE_EXPLICIT;
 #endif /* (COM_IPDU_GROUP_COUNT) > 0u */
+    /* A data-driven switch is handled by Com_RequestTx so a single
+     * request never inherits the new mode's repetition count. */
     if (trigger && (mode->Mode == COM_DIRECT)) {
-        Com_QueueTxEvent(id);
+        Com_QueueTxEvent(id, TRUE);
     }
     buffer->CycleStarted = FALSE;
     buffer->CycleTicks = 0u;
@@ -235,7 +251,7 @@ void Com_SwitchIpduTxMode(PduIdType PduId, boolean Mode)
 }
 
 /* Called once per standalone write or group commit while holding TxIPdu. */
-uint8 Com_RequestTx(uint32 index)
+uint8 Com_RequestTx(uint32 index, boolean changed)
 {
     const Com_TxSignalConfigType *signal = &Com_TxSignalConfigs[index];
     const PduIdType id = Com_TxOwners[index];
@@ -253,23 +269,24 @@ uint8 Com_RequestTx(uint32 index)
     }
 #endif /* (COM_IPDU_GROUP_COUNT) > 0u */
     const Com_TxModeConfigType *mode = Com_SelectTxMode(&Com_TxIPdus[id]);
+    const Com_TransferPropertyType property = signal->TransferProperty;
     const boolean trigger =
         ((mode->Mode == COM_DIRECT) || (mode->Mode == COM_MIXED)) &&
-        (signal->TransferProperty == COM_TRIGGERED);
+        ((property == COM_TRIGGERED) ||
+         (property == COM_TRIGGERED_WITHOUT_REPETITION) || changed);
 #if (COM_TX_ERROR_NOTIFICATION) == STD_ON
     if (trigger && (signal->ErrorCallback != NULL)) {
         Com_TxTriggers[index] |= COM_TX_TRIGGER_PENDING;
     }
 #endif /* (COM_TX_ERROR_NOTIFICATION) == STD_ON */
-    if (mode != buffer->Mode) {
+    const boolean switched = mode != buffer->Mode;
+    if (switched) {
         Com_ApplyTxMode(id, mode, COM_TX_MODE_UPDATE);
-        if (mode->Mode == COM_DIRECT) {
-            return E_OK; /* Entering DIRECT already queued this event. */
-        }
     }
-    /* PENDING preserves earlier event requests (SWS_Com_00625, SWS_Com_00741). */
-    if (trigger) {
-        Com_QueueTxEvent(id);
+    /* A mode change can initiate DIRECT even without a user trigger.
+     * Equal writes alone preserve the repetition grid (SWS_Com_00734). */
+    if (trigger || (switched && (mode->Mode == COM_DIRECT))) {
+        Com_QueueTxEvent(id, !trigger || Com_TxRepeats(property));
     }
     return E_OK;
 }

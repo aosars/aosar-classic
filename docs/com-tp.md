@@ -201,13 +201,13 @@ the I-PDU has a positive first interval.
 | TP-23 | Reuse caller storage. Override B survives, then persistent A. |
 | TP-24 | Entry and submission hooks run. Veto prevents lower submission. |
 | TP-25 | Only eligible final success reloads a running MDT. |
-| TP-26 | Count N+1 whole successes. Old mode cannot credit a new event. |
+| TP-26 | An initial or repeated equal write leaves the TP schedule intact. Only N+1 successes for the new event count after a mode switch. |
 | TP-27 | Retry with fresh length and data. Keep the original deadline. |
 | TP-28 | Inline completion counts once. Late failure starts no retry. |
 | TP-29 | Check both live clear points and original bits in later chunks. |
 | TP-30 | Expiry notifies once. Cancel refusal keeps the image locked. |
 | TP-31 | Cancel succeeds. Inline failure releases once without retry. |
-| TP-32 | Stop mid-copy, restart and drain. Old results change no new state. |
+| TP-32 | Stop mid-copy, restart and drain without altering new state. With zero repetitions, acknowledge the sampled send once and report only the hook's later write at stop. |
 
 [CanTp acceptance](cantp.md#acceptance-contract) covers TP-33–36. Recheck
 addressed cases with the [ECUC layouts](bsw-configuration.md#cantp).

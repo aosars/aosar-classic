@@ -280,6 +280,19 @@ static void warn_tx_window(uint32 id, const Com_TxIPduConfigType *ipdu,
         return;
     }
 
+    /* Switching into DIRECT can start a sequence on its own. Otherwise
+     * only a repeating signal or group can use this window. */
+    boolean repeats =
+        (mode->Mode == COM_DIRECT) && (ipdu->ModeFalse != NULL_PTR);
+    const Com_IPduConfigType *layout = &ipdu->Layout;
+    for (uint32 i = 0u; !repeats && (i < layout->SignalCount); ++i) {
+        const uint32 index =
+            Com_TxSignalIndex(Com_TxSignalRefs[layout->FirstRef + i]);
+        repeats = Com_TxRepeats(Com_TxSignalConfigs[index].TransferProperty);
+    }
+    if (!repeats) {
+        return;
+    }
     const uint32 period = mode->RepetitionPeriodTicks;
     const uint32 first =
         ipdu->MinimumDelayTicks > period ? ipdu->MinimumDelayTicks : period;
