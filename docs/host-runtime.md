@@ -115,8 +115,9 @@ Check overflow and exclusive area state before reset. The
 report and exit code 70. Crashes and timeouts fail the check.
 
 Use [module IDs][ids] below. [LSduR][ls] and [PduR][pr] routing services use
-the caller's module ID as the instance. Errors 61, 62, 70 and 90 are runtime
-errors. The rest are development errors. Values without `0x` are decimal.
+the caller's module ID as the instance. In this table the runtime errors are
+61, 62, 70 and 90 for CanIf and `0x05` for Com. The rest are development
+errors. Values without `0x` are decimal.
 
 | Origin | ModuleId | InstanceId | ApiId | ErrorId |
 | --- | --- | --- | --- | --- |
@@ -138,6 +139,8 @@ errors. The rest are development errors. Values without `0x` are decimal.
 | `PduR_LSduRTxConfirmation` | 51 | 132 | `0x40` | `0x01`, `0x02` |
 | `PduR_LSduRRxIndication` | 51 | 132 | `0x42` | `0x01`, `0x02`, `0x09` |
 | `Com_Init` | 50 | 0 | `0x01` | `0x04` |
+| `Com_DeInit` | 50 | 0 | `0x02` | `0x02` |
+| `Com_IpduGroupStart`, `Com_IpduGroupStop` | 50 | 0 | `0x03`, `0x04` | `0x01`, `0x02` |
 | `Com_DisableReceptionDM` | 50 | 0 | `0x05` | `0x01`, `0x02` |
 | `Com_EnableReceptionDM` | 50 | 0 | `0x06` | `0x01`, `0x02` |
 | `Com_RxIndication` | 50 | 0 | `0x42` | `0x01`, `0x02`, `0x03` |
@@ -146,7 +149,45 @@ errors. The rest are development errors. Values without `0x` are decimal.
 | `Com_TriggerTransmit` | 50 | 0 | `0x41` | `0x01`, `0x02`, `0x03` |
 | `Com_TxConfirmation` | 50 | 0 | `0x40` | `0x01`, `0x02` |
 | `Com_ReceiveSignal` | 50 | 0 | `0x0B` | `0x01`, `0x02`, `0x03` |
-| [Rx metadata](com-metadata.md) | 50 | 0 | 0x49–0x4C | 0x01–0x03 |
+| `Com_SendSignalGroup`, `Com_ReceiveSignalGroup` | 50 | 0 | `0x0D`, `0x0E` | `0x01`, `0x02` |
+| `Com_InvalidateSignalGroup` | 50 | 0 | `0x1B` | `0x01`, `0x02` |
+| `Com_SendDynSignal`, `Com_ReceiveDynSignal` | 50 | 0 | `0x21`, `0x22` | `0x01`–`0x03` |
+| `Com_SendSignalGroupArray`, `Com_ReceiveSignalGroupArray` | 50 | 0 | `0x23`, `0x24` | `0x01`–`0x03` |
+| `Com_SwitchIpduTxMode` | 50 | 0 | `0x27` | `0x01`, `0x02` |
+| `Com_TriggerIPDUSend` | 50 | 0 | `0x17` | `0x01`, `0x02` |
+| `Com_TriggerIPDUSendWithMetaData` | 50 | 0 | `0x28` | `0x01`–`0x03` |
+| [Rx and Tx metadata](com-metadata.md) | 50 | 0 | `0x49`–`0x50` | `0x01`–`0x03` |
+| `Com_CopyTxData`, `Com_CopyRxData`, `Com_StartOfReception` | 50 | 0 | `0x43`, `0x44`, `0x46` | `0x01`–`0x03` |
+| `Com_TpRxIndication`, `Com_TpTxConfirmation` | 50 | 0 | `0x45`, `0x48` | `0x01`, `0x02` |
+| `Com_MainFunctionTx_Host` | 50 | 0 | `0x19` | `0x05` |
+
+### Com diagnostics
+
+- **DIAG-01** checks the [pre-compile lifecycle](../tests/unit/Com/test_com.c).
+  An unsupported configuration pointer leaves Com uninitialized. With DET
+  off a valid restart restores the initial values. Status and Rx/Tx main
+  functions are safe before initialization and after deinitialization.
+- **DIAG-02** runs the same nine invalid
+  [service calls](../tests/acceptance/test_com_trigger.c) with DET on and off.
+  Check the service ID, error and stop, or the rejection and unchanged output
+  before entering SchM. Fixed and dynamic signal APIs are distinct. Even a
+  zero-length dynamic write requires a data pointer.
+- **DIAG-03** checks `Com_TxConfirmation` on Classical CAN and CAN FD.
+  Each mailbox holds a pending frame. With DET off, all 254 result bytes
+  other than `E_OK` and `E_NOT_OK` leave SchM and the callback count
+  untouched. The real confirmation notifies once. With DET on, the host
+  reports `COM_E_PARAM` for `0x02` on CAN and `0xFF` on FD before entering
+  SchM.
+- **DIAG-04** checks one runtime report per skipped TP I-PDU with either
+  DET setting. The [TP tests](com-tp.md#acceptance-contract) verify both reports
+  precede the timeout callback in the serial host task. This ordering is a
+  host contract. The host has no retained-buffer or DMA copy path for
+  `COM_E_IPDU_LOST` (`0x06`).
+- **DIAG-05** injects an undefined `TpDataState` through PduR during an
+  active [TP send](../tests/unit/Com/tptx/test_tp_tx.c). With either Retry
+  setting, DET reports service `0x43` and error `0x01` on a zero-byte query.
+  With DET off, a query and a one-byte copy both fail before SchM. The
+  output, remaining count and unconfirmed bytes survive for a valid retry.
 
 ## SchM and shared data
 

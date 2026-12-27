@@ -24,7 +24,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Com | 368 | 58 | 46 | 328 | 16 | 0 | 21 | 0 | 3 |
+| Com | 368 | 58 | 46 | 329 | 15 | 0 | 21 | 0 | 3 |
 | PduR | 85 | 16 | 11 | 50 | 2 | 0 | 30 | 0 | 3 |
 | CanTp | 257 | 10 | 10 | 212 | 39 | 1 | 3 | 0 | 2 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
@@ -36,7 +36,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1249 | 232 | 139 | 877 | 160 | 1 | 182 | 11 | 18 |
+| Total | 1249 | 232 | 139 | 878 | 159 | 1 | 182 | 11 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -142,7 +142,7 @@ TP group transfers and concurrent target access remain unverified.
 
 C07 now covers all five [transfer properties](bsw-configuration.md#tx-transfer-properties)
 on the configured Tx signals and groups (`ECUC_Com_00232`, H).
-[NT-12–19 and RET-07–13](com-tx-timing.md#acceptance-contract) cover C12
+[NT-12–19 and RET-07–16](com-tx-timing.md#acceptance-contract) cover C12
 change detection (`SWS_Com_00734`, H) and single sends (00767, 00768).
 TP-26 checks that an equal write preserves the active TP event. C13 covers
 group commits with all or selected members (00742, 00743, 00769, 00770
@@ -150,6 +150,10 @@ and `ECUC_Com_00560`). The [external ECU](../tests/integration/ecu.cmake)
 rejects invalid policies and incomplete selections, checks zero capacity in
 both member positions and warns only for reachable repetition sequences.
 RET-12 and RET-13 check a veto and the one-tick first window (`SWS_Com_00878`).
+RET-14–16 distinguish an idle deadline, a reset DIRECT window, an unchanged
+MIXED deadline and recovery after bus-off. NT-15 checks 252 changes across
+actual tail lengths 0–63–0. NT-16 and [TRG-03](com-explicit-send.md) exclude
+the first and second group references in separate profiles.
 `com_layout` and
 `tx_invalid_transfer` distinguish empty samples from zero capacity and
 check initialization with Det off and on (`SWS_Com_CONSTR_00762`).
@@ -252,17 +256,35 @@ bindings. Other callback types and generated declarations remain open
 
 The [C99 header check](../tests/public_macros.c) verifies all four service
 result codes (`SWS_Com_00865`, H). The serial host reserves `COM_BUSY`
-without exercising concurrent access. The four development error codes
-are checked separately. Diagnostic coverage remains partial
-(`SWS_Com_91014`, `SWS_Com_91015`).
+without exercising concurrent access.
+
+C19 covers all four development error codes (`SWS_Com_91014`, H).
+The [stop tests](../tests/check_stop.cmake) verify module 50, instance 0
+and at least one rejection for each of the 35 supported reporting service IDs.
+[DIAG-01–03](host-runtime.md#com-diagnostics) check invalid configuration
+selection, safe status and main functions, nine paired DET cases and
+pending confirmations on Classical CAN and CAN FD. Native and cross
+builds reject invalid DET options and inconsistent ECU overrides.
+DIAG-05 checks the retry state on `Com_CopyTxData` (`SWS_Com_00693`,
+`SWS_COMTYPE_00027`). DET reports `COM_E_PARAM` for an undefined state.
+With DET off the copy fails without modifying the unconfirmed window.
+
+The C99 check also verifies both runtime error values. DIAG-04 and TP-21
+cover `COM_E_SKIPPED_TRANSMISSION` (`SWS_Com_00863`), report order and
+recovery. `SWS_Com_91015` stays P. The
+[retained-buffer and asynchronous copy rules][async-copy]
+(`SWS_Com_00953`, `SWS_Com_00956`) for `COM_E_IPDU_LOST` remain unverified.
+
+[async-copy]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=65
 
 - TP-01–04 map to B18, B19, C13, C21 and P08. TP-03 checks fixed layouts
   (CONSTR_00754).
 - TP-05–16 map to C05–06, C13–16, C18 and C21. TP-10 checks 00574,
   00575 and 00794. TP-14 checks 00301, 00882 and 00883.
-- TP-17–32 map to C07–16, C18, C20–21 and P08–09. TP-30/31 verify
-  C11 (00708) and P09 (00710, 00722, 00700) with a stub. Inject refusal
-  for TP-30 and verify a single notification and a readable snapshot.
+- TP-17–32 and DIAG-04/05 map to B18, C07–16, C18–21 and P08–09.
+  TP-30/31 verify C11 (00708) and P09 (00710, 00722, 00700) with a stub.
+  Inject refusal for TP-30 and verify a single notification and a readable
+  snapshot.
   Without monitoring, the host rejects timeout cancellation even with a
   positive first interval (`ECUC_Com_00709`, P). TP-31 covers active
   cancellation (T01, 00274, 00243, 00255, 00256).

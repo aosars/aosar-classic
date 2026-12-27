@@ -27,6 +27,17 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* Check the selected diagnostics path in both the table checker and Com. */
+#if (COM_DEV_ERROR_DETECT) == STD_ON
+_Static_assert((COM_DEV_ERROR_DETECT) == STD_ON,
+               "Invalid COM_DEV_ERROR_DETECT");
+#elif (COM_DEV_ERROR_DETECT) == STD_OFF
+_Static_assert((COM_DEV_ERROR_DETECT) == STD_OFF,
+               "Invalid COM_DEV_ERROR_DETECT");
+#else
+#error "Invalid COM_DEV_ERROR_DETECT"
+#endif /* (COM_DEV_ERROR_DETECT) == STD_ON */
+
 /* Rx and Tx share one 16-bit signal space. Check before adding counts.
  * Each I-PDU in this profile owns at least one signal reference.
  * @see SWS_Com_00820, ECUC_Com_00165, ECUC_Com_00518 */

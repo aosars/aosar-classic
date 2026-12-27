@@ -679,8 +679,23 @@ static void test_unchanged_update_bit(void)
     TEST_ASSERT_EQUAL_HEX8(0u, frame.Data[0]);
 }
 
-/* RET-10. The dispatch hook replaces a merged MIXED event with one
- * send. Only an independent explicit source can acknowledge the old image. */
+/* RET-10. Only an independent explicit source can acknowledge the old
+ * MIXED image. The dispatch hook's replacement waits for its own slot. */
+static void expect_replacement(boolean explicitSend)
+{
+    tx_ack_check(explicitSend ? 1u : 0u, 0u, 0u);
+#if (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON
+    idle(2u);
+#else
+    idle(explicitSend ? 2u : 0u);
+#endif /* (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON */
+    expect_frame(0x421u, 3u);
+    TEST_ASSERT_EQUAL_HEX8(0xC2u, frame.Data[0]);
+    TEST_ASSERT_EQUAL_HEX8(0xABu, frame.Data[1]);
+    TEST_ASSERT_EQUAL_HEX8(0x39u, frame.Data[2]);
+    tx_ack_check(explicitSend ? 2u : 1u, 0u, 0u);
+}
+
 static void replace_in_hook(boolean explicitSend)
 {
     send_byte(ComConf_ComSignal_CommandState, 2u);
@@ -693,17 +708,23 @@ static void replace_in_hook(boolean explicitSend)
     expect_frame(0x421u, 3u);
     TEST_ASSERT_EQUAL_HEX8(0u, frame.Data[1]);
     TEST_ASSERT_EQUAL_HEX8(0x39u, frame.Data[2]);
-    tx_ack_check(explicitSend ? 1u : 0u, 0u, 0u);
-#if (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON
-    idle(2u);
-#else
-    idle(explicitSend ? 2u : 0u);
-#endif /* (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON */
-    expect_frame(0x421u, 3u);
-    TEST_ASSERT_EQUAL_HEX8(0xC2u, frame.Data[0]);
-    TEST_ASSERT_EQUAL_HEX8(0xABu, frame.Data[1]);
-    tx_ack_check(explicitSend ? 2u : 1u, 0u, 0u);
+    expect_replacement(explicitSend);
 }
+
+#if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
+/* RET-10. An inline success during submission still belongs to the old event. */
+static void test_inline_replacement(void)
+{
+    send_byte(ComConf_ComSignal_CommandState, 2u);
+    send_byte(ComConf_ComSignal_CommandByte, 0x39u);
+    set_mode(CANIF_TX_OFFLINE_ACTIVE);
+    replace_command = TRUE;
+    idle(1u);
+    expect_attempt(PduRConf_PduRSrcPdu_Command, E_OK);
+    set_mode(CANIF_ONLINE);
+    expect_replacement(FALSE);
+}
+#endif /* (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
 
 static void test_replaced_cycle(void)
 {
@@ -793,6 +814,96 @@ static void test_single_first_window(void)
     tx_ack_check(0u, 0u, 1u);
 }
 
+/* RET-14. A first single starts at T1 and expires at T18. When a
+ * DIRECT window is already running, the T4 write resets it to T21. */
+static void check_direct_window(boolean running)
+{
+    const Com_SignalGroupIdType id = ComConf_ComSignalGroup_FdRecordTx;
+    const PduIdType route = PduRConf_PduRSrcPdu_FdData;
+    set_mode(CANIF_TX_OFFLINE);
+    if (running) {
+        send_byte(ComConf_ComSignal_FdByte, 1u);
+        idle(4u);
+    }
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignalGroup(id));
+    idle(running ? 16u : 17u);
+    TEST_ASSERT_EQUAL_UINT(0u, timeouts);
+    expect_attempt(route, E_NOT_OK);
+    set_mode(CANIF_ONLINE);
+    idle(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, timeouts);
+    TEST_ASSERT_FALSE(attempted[route]);
+    tx_ack_check(0u, 0u, 0u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignalGroup(id));
+    expect_frame(data_id, 64u);
+    tx_ack_check(0u, 1u, 0u);
+}
+
+static void test_idle_direct_window(void)
+{
+    check_direct_window(FALSE);
+}
+
+static void test_active_direct_window(void)
+{
+    check_direct_window(TRUE);
+}
+
+/* RET-15. Replacing the event at T4 keeps the MIXED deadline at T12.
+ * Both monitored signals time out before another Command attempt. */
+static void test_active_mixed_window(void)
+{
+    const uint16 value = 0xABCu;
+    set_mode(CANIF_TX_OFFLINE);
+    send_byte(ComConf_ComSignal_CommandState, 2u);
+    send_byte(ComConf_ComSignal_CommandByte, 0xA5u);
+    idle(4u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignal(ComConf_ComSignal_CommandValue, &value));
+    idle(7u);
+    TEST_ASSERT_EQUAL_UINT(0u, timeouts);
+    expect_attempt(PduRConf_PduRSrcPdu_Command, E_NOT_OK);
+    idle(1u);
+    TEST_ASSERT_EQUAL_UINT(2u, timeouts);
+    TEST_ASSERT_FALSE(attempted[PduRConf_PduRSrcPdu_Command]);
+}
+
+/* RET-16. The old frame fails after replacement. Recovery sends the
+ * single request once with the newly committed value. */
+static void test_late_replaced_failure(void)
+{
+    const uint16 value = 0xABCu;
+    send_byte(ComConf_ComSignal_CommandState, 2u);
+    send_byte(ComConf_ComSignal_CommandByte, 0xA5u);
+    tick();
+    expect_attempt(PduRConf_PduRSrcPdu_Command, E_OK);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignal(ComConf_ComSignal_CommandValue, &value));
+    TEST_ASSERT_TRUE(host_comm_bus_off());
+    tx_ack_check(0u, 0u, 0u);
+    TEST_ASSERT_TRUE(host_comm_recover_controller());
+    set_mode(CANIF_ONLINE);
+    idle(2u);
+    expect_frame(0x421u, 3u);
+    TEST_ASSERT_EQUAL_HEX8(0xC2u, frame.Data[0]);
+    TEST_ASSERT_EQUAL_HEX8(0xABu, frame.Data[1]);
+    TEST_ASSERT_EQUAL_HEX8(0xA5u, frame.Data[2]);
+    tx_ack_check(1u, 0u, 0u);
+
+    /* T4 consumed the single. Only the cycles at T7 and T9 or T10 remain. */
+    idle(2u);
+    tx_ack_check(1u, 0u, 0u);
+    expect_frame(0x421u, 3u);
+    tx_ack_check(2u, 0u, 0u);
+#if (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON
+    idle(2u);
+#else
+    idle(1u);
+#endif /* (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON */
+    expect_frame(0x421u, 3u);
+    tx_ack_check(3u, 0u, 0u);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -800,6 +911,10 @@ int main(void)
     RUN_TEST(test_single_between_cycles);
     RUN_TEST(test_single_veto);
     RUN_TEST(test_single_first_window);
+    RUN_TEST(test_idle_direct_window);
+    RUN_TEST(test_active_direct_window);
+    RUN_TEST(test_active_mixed_window);
+    RUN_TEST(test_late_replaced_failure);
     RUN_TEST(test_replaced_cycle);
     RUN_TEST(test_replaced_cycle_with_explicit);
     RUN_TEST(test_single_group_retry);
@@ -825,6 +940,7 @@ int main(void)
     RUN_TEST(test_mixed_collision);
 #if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
     RUN_TEST(test_inline_retry);
+    RUN_TEST(test_inline_replacement);
 #endif /* (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
     RUN_TEST(test_late_cycle);
     RUN_TEST(test_mailbox_and_bus_off);

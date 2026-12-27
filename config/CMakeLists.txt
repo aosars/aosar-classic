@@ -1,6 +1,12 @@
 # Copyright 2026 AOSAR
 # SPDX-License-Identifier: Apache-2.0
 
+# The C macro STD_OFF would enable an ordinary CMake option.
+string(TOUPPER "${AOSAR_COM_DEV_ERROR_DETECT}" com_det)
+if(NOT com_det MATCHES "^(ON|OFF|TRUE|FALSE|YES|NO|Y|N|1|0)$")
+    message(FATAL_ERROR "Invalid AOSAR_COM_DEV_ERROR_DETECT. Use ON or OFF.")
+endif()
+
 function(aosar_add_config_headers target)
     add_library(${target} INTERFACE)
     target_link_libraries(${target} INTERFACE AOSAR::Types)
@@ -223,4 +229,8 @@ endfunction()
 
 aosar_add_config_tables(aosar_host_config AOSAR::ConfigHeaders
     aosar_check_config
+)
+# The selected ECU must preserve the build setting on host and target.
+target_compile_definitions(aosar_host_config PRIVATE
+    AOSAR_EXPECTED_COM_DET=$<BOOL:${AOSAR_COM_DEV_ERROR_DETECT}>u
 )

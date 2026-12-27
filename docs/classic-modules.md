@@ -112,7 +112,11 @@ the CSV. The host build can cover only part of a target dependency.
   cover all five policies on the host. Check member selection in reference
   order and compare actual lengths before FD padding. Generate the same
   settings from ARXML in the configurator.
-  Verify stack bounds and interrupt ordering on the MCU.
+  [Com diagnostics](host-runtime.md#com-diagnostics) cover 35 development
+  service IDs, invalid confirmations and retry states, and simultaneous TP
+  skips. Native and cross builds check the DET option against the ECU
+  setting. Verify stack bounds, interrupt ordering and retained-buffer or
+  DMA failures on the MCU.
   Comtype and Com remain partial. ARXML
   time conversion and MCU ABI checks need separate evidence.
 - **Runtime reporting.** LSduR, PduR and Spi require `Det_ReportRuntimeError`
@@ -136,7 +140,7 @@ Every group stays in scope even when an ECU omits it.
 
 | Priority | Modules | First integration result |
 | --- | ---: | --- |
-| P1 | 2 | Check types, external Com tables, Tx initialization, transfer properties and deadlines before integrating ARXML output and CanTp references |
+| P1 | 2 | Check types, external Com tables, Tx initialization, transfer properties, deadlines and diagnostics before integrating ARXML output and CanTp references |
 | P2 | 2 | Route and cancel IF and TP traffic through PduR and LSduR |
 | P3 | 3 | Exercise CanIf, Det and SchM failure paths |
 | P4 | 5 | Connect UDS, event storage, inhibition and reporting |

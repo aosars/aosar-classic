@@ -30,6 +30,7 @@
 #include "com_fixture.h"
 #endif /* defined(TEST_DEV_ERROR_DETECT) */
 
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -847,11 +848,24 @@ static void test_committed_image(void)
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Com_TriggerIPDUSend(data));
     TEST_ASSERT_EQUAL_UINT(0u, hook.calls);
     Com_IpduGroupStart(vehicle, FALSE);
-    idle(1u);
+    /* The second reference is pending. Commit its value without triggering.
+     * The selected last member then sends both values in one snapshot. */
+    write_byte(ComConf_ComSignal_FdTagTx, 0x4Au);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignalGroup(ComConf_ComSignalGroup_FdRecordTx));
+    idle(3u);
+    uint8 image[64] = { 0u };
+    PduInfoType pdu = { image, NULL_PTR, sizeof(image) };
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerTransmit(data, &pdu));
+    TEST_ASSERT_EQUAL_UINT32(sizeof(image), pdu.SduLength);
+    TEST_ASSERT_EQUAL_HEX8(0x4Au, image[2]);
+    TEST_ASSERT_EQUAL_HEX8(0u, image[49]);
     write_byte(ComConf_ComSignal_FdModeTx, 3u);
     TEST_ASSERT_EQUAL_UINT8(
         E_OK, Com_SendSignalGroup(ComConf_ComSignalGroup_FdRecordTx));
     expect_data();
+    TEST_ASSERT_EQUAL_HEX8(0x4Au, frame.Data[2]);
+    TEST_ASSERT_EQUAL_HEX8(3u, frame.Data[49]);
     idle(4u);
     expect_data();
     idle(4u);
@@ -1671,6 +1685,54 @@ static int metadata_stop(const char *mode)
 #endif /* defined(TEST_DEV_ERROR_DETECT) */
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
 
+/* DIAG-02. Run identical invalid calls with and without development
+ * detection. A return must leave caller storage and SchM untouched. */
+static int service_case(const char *mode)
+{
+    static const uint8 expected[64] = { 0x5Au };
+    uint8 output[sizeof(expected)];
+    uint32 size = sizeof(output);
+    (void)memcpy(output, expected, sizeof(output));
+    Com_Init(NULL_PTR);
+    if (Com_GetStatus() != COM_INIT) {
+        return 1;
+    }
+    uint8 response = COM_SERVICE_NOT_AVAILABLE;
+    if (strcmp(mode, "api-tx-dynamic") == 0) {
+        response = Com_SendSignal(ComConf_ComSignal_FdStreamTx, output);
+    } else if (strcmp(mode, "api-tx-fixed") == 0) {
+        response = Com_SendDynSignal(ComConf_ComSignal_FdByte, output, 1u);
+    } else if (strcmp(mode, "api-tx-null") == 0) {
+        response =
+            Com_SendDynSignal(ComConf_ComSignal_FdStreamTx, NULL_PTR, 0u);
+    } else if (strcmp(mode, "api-rx-dynamic") == 0) {
+        response = Com_ReceiveSignal(ComConf_ComSignal_FdStream, output);
+    } else if (strcmp(mode, "api-rx-fixed") == 0) {
+        response =
+            Com_ReceiveDynSignal(ComConf_ComSignal_WheelByte, output, &size);
+    } else if (strcmp(mode, "api-rx-length") == 0) {
+        response =
+            Com_ReceiveDynSignal(ComConf_ComSignal_FdStream, output, NULL_PTR);
+    } else if (strcmp(mode, "api-tx-array") == 0) {
+        response =
+            Com_SendSignalGroupArray(ComConf_ComSignalGroup_FdPageTx, NULL_PTR);
+    } else if (strcmp(mode, "api-rx-array") == 0) {
+        response = Com_ReceiveSignalGroupArray(ComConf_ComSignalGroup_FdPage,
+                                               NULL_PTR);
+    } else if (strcmp(mode, "api-mode") == 0) {
+        Com_SwitchIpduTxMode(COM_TX_IPDU_COUNT, FALSE);
+    } else {
+        return 2;
+    }
+    if ((response != COM_SERVICE_NOT_AVAILABLE) ||
+        (memcmp(output, expected, sizeof(output)) != 0) ||
+        (size != sizeof(output)) || (host_schm_entry_count() != 0u) ||
+        (Com_GetStatus() != COM_INIT)) {
+        return 1;
+    }
+    return (puts("rejected") < 0) ? 1 : 0;
+}
+
 #ifdef TEST_DEV_ERROR_DETECT
 /* CAL-03. Pull diagnostics run with or without metadata. The stop hook
  * reports only outside SchM. Any return from an invalid call fails. */
@@ -1683,6 +1745,9 @@ static int trigger_stop(const char *mode)
     hook.unexpected = TRUE;
     Det_Init(&config);
     Det_Start();
+    if (strncmp(mode, "api-", 4u) == 0) {
+        return service_case(mode);
+    }
     if (strncmp(mode, "pull-", 5u) != 0) {
 #if (COM_META_DATA_SUPPORT) == STD_ON
         return metadata_stop(mode);
@@ -1709,15 +1774,67 @@ static int trigger_stop(const char *mode)
 }
 #endif /* defined(TEST_DEV_ERROR_DETECT) */
 
+/* DIAG-03. The mailbox owns a real frame. DET stops before entering
+ * SchM. With DET off every malformed result leaves the frame pending. */
+static void reject_confirmations(PduIdType id)
+{
+#ifdef TEST_DEV_ERROR_DETECT
+    static const Det_HookType hooks[] = { &observe_stop };
+    const Det_ConfigType config = { hooks, 1u, NULL_PTR, 0u };
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    host_schm_reset();
+    Det_Init(&config);
+    Det_Start();
+    confirm_trigger_transmit(id, (id == command) ? 2u : 0xFFu);
+    TEST_FAIL_MESSAGE("Invalid confirmation returned with DET on");
+#else
+    const size_t before = host_schm_entry_count();
+    for (unsigned value = 2u; value <= 255u; ++value) {
+        confirm_trigger_transmit(id, (Std_ReturnType)value);
+    }
+    TEST_ASSERT_EQUAL_UINT32(before, host_schm_entry_count());
+    tx_ack_check(0u, 0u, 0u);
+#endif /* defined(TEST_DEV_ERROR_DETECT) */
+}
+
+static void test_pending_can(void)
+{
+    trigger(command);
+    attempt(PduRConf_PduRSrcPdu_Command, 3u, E_OK);
+    reject_confirmations(command);
+    complete(0x421u, 3u);
+    tx_ack_check(1u, 0u, 0u);
+}
+
+static void test_pending_fd(void)
+{
+    trigger(data);
+    attempt(PduRConf_PduRSrcPdu_FdData, 64u, E_OK);
+    reject_confirmations(data);
+    complete(AOSAR_CAN_FD_FLAG | 0x422u, 64u);
+    tx_ack_check(0u, 1u, 0u);
+}
+
 int main(int argc, char **argv)
 {
 #ifdef TEST_DEV_ERROR_DETECT
     if (argc == 2) {
+        if (strcmp(argv[1], "pending-can") == 0) {
+            UNITY_BEGIN();
+            RUN_TEST(test_pending_can);
+            return UNITY_END();
+        }
+        if (strcmp(argv[1], "pending-fd") == 0) {
+            UNITY_BEGIN();
+            RUN_TEST(test_pending_fd);
+            return UNITY_END();
+        }
         return trigger_stop(argv[1]);
     }
 #else
-    (void)argc;
-    (void)argv;
+    if (argc == 2) {
+        return service_case(argv[1]);
+    }
     /* Reject before reading caller storage or entering the Tx area. */
     uint8 output[3] = { 0u };
     PduInfoType pdu = { output, NULL_PTR, sizeof(output) };
@@ -1739,6 +1856,10 @@ int main(int argc, char **argv)
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
 #endif /* defined(TEST_DEV_ERROR_DETECT) */
     UNITY_BEGIN();
+#if (COM_DEV_ERROR_DETECT) == STD_OFF
+    RUN_TEST(test_pending_can);
+    RUN_TEST(test_pending_fd);
+#endif /* (COM_DEV_ERROR_DETECT) == STD_OFF */
     RUN_TEST(test_callout_slot);
     RUN_TEST(test_pull_during_mdt);
     RUN_TEST(test_pull_group_commit);

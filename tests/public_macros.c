@@ -157,10 +157,12 @@ CHECK_CONSTANT(COM_E_PARAM);
 CHECK_CONSTANT(COM_E_UNINIT);
 CHECK_CONSTANT(COM_E_PARAM_POINTER);
 CHECK_CONSTANT(COM_E_INIT_FAILED);
+CHECK_CONSTANT(COM_E_SKIPPED_TRANSMISSION);
+CHECK_CONSTANT(COM_E_IPDU_LOST);
 CHECK_CONSTANT(COM_SERVICE_NOT_AVAILABLE);
 CHECK_CONSTANT(COM_BUSY);
 
-/* SWS_Com_00865 and SWS_Com_91014. Check the numeric contract even
+/* SWS_Com_00865, SWS_Com_91014 and SWS_Com_91015. Check the codes even
  * when both the library and caller use the same incorrect macro. */
 #if (E_OK != 0x00u) || (E_NOT_OK != 0x01u) || \
     (COM_SERVICE_NOT_AVAILABLE != 0x80u) || (COM_BUSY != 0x81u)
@@ -170,6 +172,9 @@ CHECK_CONSTANT(COM_BUSY);
     (COM_E_PARAM_POINTER != 0x03u) || (COM_E_INIT_FAILED != 0x04u)
 #error "Invalid Com development error mapping"
 #endif /* Com development errors */
+#if (COM_E_SKIPPED_TRANSMISSION != 0x05u) || (COM_E_IPDU_LOST != 0x06u)
+#error "Invalid Com runtime error mapping"
+#endif /* Com runtime errors */
 
 #if (COM_TX_IPDU_COUNT) > 0u
 CHECK_CONSTANT(CANIF_HTH);

@@ -25,6 +25,13 @@
 #include <string.h>
 #endif /* defined(TEST_DEV_ERROR_DETECT) */
 
+/* A complete test object exercises invalid set selection without casting
+ * between unrelated pointer types. The pre-compile profile accepts only null. */
+struct Com_ConfigType
+{
+    uint8 selector; /**< Unsupported configuration set. */
+};
+
 static unsigned attempts;
 static boolean trigger_during_write;
 static uint8 submitted_byte;
@@ -155,7 +162,9 @@ static void test_uninitialized_tick_and_restart_drop_old_requests(void)
     Com_DeInit();
     const size_t before = host_schm_entry_count();
 
+    Com_MainFunctionRx_Host();
     Com_MainFunctionTx_Host();
+    TEST_ASSERT_EQUAL_INT(COM_UNINIT, Com_GetStatus());
     TEST_ASSERT_EQUAL_UINT32(before, host_schm_entry_count());
     TEST_ASSERT_EQUAL_UINT(0u, attempts);
     Com_Init(NULL_PTR);
@@ -176,6 +185,15 @@ static int run_stop_case(const char *mode)
     Det_Init(&config);
     Det_Start();
 
+    if (strcmp(mode, "init-set") == 0) {
+        static const Com_ConfigType other = { 1u };
+        Com_Init(&other);
+        return 1;
+    }
+    if (strcmp(mode, "deinit-uninit") == 0) {
+        Com_DeInit();
+        return 1;
+    }
     if (strcmp(mode, "uninit") == 0) {
         Com_RxIndication(2u, NULL_PTR);
         return 1;
@@ -259,6 +277,22 @@ static int run_stop_case(const char *mode)
     return 1;
 }
 #else
+/* DIAG-01. Rejection leaves services unavailable until a valid restart. */
+static void test_invalid_set(void)
+{
+    static const Com_ConfigType other = { 1u };
+    Com_DeInit();
+    Com_Init(&other);
+    TEST_ASSERT_EQUAL_INT(COM_UNINIT, Com_GetStatus());
+    Com_DeInit();
+    Com_MainFunctionRx_Host();
+    Com_MainFunctionTx_Host();
+    TEST_ASSERT_EQUAL_UINT(0u, attempts);
+    Com_Init(NULL_PTR);
+    TEST_ASSERT_EQUAL_INT(COM_INIT, Com_GetStatus());
+    CHECK_COM_SIGNALS(0u, 0u);
+}
+
 /* The caller checks that the SchM entry count stays unchanged across these
  * rejected calls, proving that none entered a Com exclusive area. */
 static void check_unavailable_groups(void)
@@ -359,6 +393,13 @@ int main(int argc, char **argv)
 #endif /* defined(TEST_DEV_ERROR_DETECT) */
     Det_Init(&host_det_config);
     Det_Start();
+    /* Before the first initialization neither task may enter SchM. */
+    Com_MainFunctionRx_Host();
+    Com_MainFunctionTx_Host();
+    if ((Com_GetStatus() != COM_UNINIT) || (attempts != 0u) ||
+        (host_schm_entry_count() != 0u) || (host_det_count() != 0u)) {
+        return 1;
+    }
 
     UNITY_BEGIN();
     RUN_TEST(test_immediate_copy_and_independent_reads);
@@ -366,6 +407,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_direct_snapshot_survives_new_trigger_without_retry);
     RUN_TEST(test_uninitialized_tick_and_restart_drop_old_requests);
 #ifndef TEST_DEV_ERROR_DETECT
+    RUN_TEST(test_invalid_set);
     RUN_TEST(test_invalid_access_preserves_storage_and_output);
 #endif /* !defined(TEST_DEV_ERROR_DETECT) */
     return UNITY_END();

@@ -17,6 +17,11 @@
 
 #include <stddef.h>
 
+#ifdef AOSAR_EXPECTED_COM_DET
+_Static_assert((COM_DEV_ERROR_DETECT) == AOSAR_EXPECTED_COM_DET,
+               "Invalid COM_DEV_ERROR_DETECT override in Com_Cfg.h");
+#endif /* defined(AOSAR_EXPECTED_COM_DET) */
+
 /* SWS_COMTYPE_00005, SWS_COMTYPE_00008, SWS_COMTYPE_00038,
  * SWS_COMTYPE_91001. Take addresses so generic selection retains
  * the qualifiers of each ECU type and structure member. */

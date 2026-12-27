@@ -1114,6 +1114,9 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
 #if (AOSAR_HOST_TX_N_TIMES) == STD_ON
         .GroupTransferProperty = COM_GROUP_PENDING,
         .TransferProperty = COM_TRIGGERED_ON_CHANGE,
+#elif (AOSAR_HOST_TX_TRIGGER) == STD_ON
+        .GroupTransferProperty = COM_GROUP_TRIGGERED_ON_CHANGE,
+        .TransferProperty = COM_TRIGGERED_ON_CHANGE,
 #elif (AOSAR_HOST_TX_RETRY) == STD_ON
         .TransferProperty = COM_TRIGGERED_WITHOUT_REPETITION,
 #else
@@ -1145,6 +1148,8 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
         },
 #if (AOSAR_HOST_TX_N_TIMES) == STD_ON
         .GroupTransferProperty = COM_GROUP_TRIGGERED_ON_CHANGE,
+#elif (AOSAR_HOST_TX_TRIGGER) == STD_ON
+        .GroupTransferProperty = COM_GROUP_PENDING,
 #endif /* (AOSAR_HOST_TX_N_TIMES) == STD_ON */
         .TransferProperty = COM_PENDING,
     },
@@ -1156,9 +1161,9 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
             .BitPosition = 392u, .BitSize = 4u, .Endianness = COM_LITTLE_ENDIAN,
             .Type = COM_UINT8,
         },
-#if (AOSAR_HOST_TX_N_TIMES) == STD_ON
+#if ((AOSAR_HOST_TX_N_TIMES) == STD_ON) || ((AOSAR_HOST_TX_TRIGGER) == STD_ON)
         .GroupTransferProperty = COM_GROUP_TRIGGERED_ON_CHANGE,
-#endif /* (AOSAR_HOST_TX_N_TIMES) == STD_ON */
+#endif /* N-Times or explicit send variant */
         .TransferProperty = COM_PENDING, .HasInvalidValue = TRUE, .InvalidValue = 0xEu,
     },
     AOSAR_AT(ComConf_ComSignal_CommandState - (COM_RX_SIGNAL_COUNT)) {

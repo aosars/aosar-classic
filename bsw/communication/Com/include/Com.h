@@ -34,6 +34,15 @@
 #define COM_E_INIT_FAILED   0x04u
 /** @} */
 
+/** @name Runtime errors
+ * The host supports skipped TP submissions. I-PDU loss requires retained
+ * local buffers or asynchronous copy, neither enabled by the host.
+ * @see SWS_Com_91015
+ * @{ */
+#define COM_E_SKIPPED_TRANSMISSION 0x05u
+#define COM_E_IPDU_LOST            0x06u
+/** @} */
+
 /** @name Signal service results
  * The serial host never returns COM_BUSY.
  * @{ */
@@ -78,10 +87,6 @@ typedef struct Com_ConfigType Com_ConfigType;
 #ifndef COM_TX_TP_COUNT
 #define COM_TX_TP_COUNT 0u
 #endif /* !defined(COM_TX_TP_COUNT) */
-#if (COM_TX_TP_COUNT) > 0
-/** @brief A scheduled send overlapped a buffered TP transmission. */
-#define COM_E_SKIPPED_TRANSMISSION 0x05u
-#endif /* (COM_TX_TP_COUNT) > 0 */
 
 /** @brief A zero count omits TP receive services and storage. */
 #ifndef COM_RX_TP_COUNT
@@ -792,6 +797,7 @@ Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr);
  * supplies SduLength writable bytes disjoint from Com storage. It may be
  * null for a zero-byte state change or query. Metadata is not copied.
  * @param[in] retry Borrowed state or NULL_PTR for immediate release.
+ * TpDataState must be TP_DATACONF, TP_DATARETRY or TP_CONFPENDING.
  * TxTpDataCnt rewinds bytes within the unconfirmed range.
  * @param[out] availableDataPtr Non-null caller storage for the remaining
  * byte count. Rejection leaves both outputs and the cursor unchanged.
@@ -799,7 +805,7 @@ Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr);
  * @retval BUFREQ_E_BUSY Insufficient remaining data.
  * @retval BUFREQ_E_NOT_OK Invalid request or no active transfer.
  * @note Synchronous and reentrant. DET stops on development errors.
- * @see SWS_Com_00693, SWS_Com_00783
+ * @see SWS_Com_00693, SWS_Com_00783, SWS_COMTYPE_00027, SWS_Com_91014
  */
 BufReq_ReturnType Com_CopyTxData(PduIdType id, const PduInfoType *info,
                                  const RetryInfoType *retry,
@@ -828,9 +834,9 @@ void Com_TpTxConfirmation(PduIdType id, Std_ReturnType result);
  *       bits and stops monitoring, or restarts it for NONE-only I-PDUs.
  *       Neither result consumes a queued request. Success notifications
  *       run outside TxIPdu, including for inline completion.
- * @warning Invalid handles and uninitialized calls stop execution when
- *          development error detection is enabled.
- * @see SWS_Com_00124, SWS_Com_00880, SWS_Com_00697
+ * @warning Invalid handles, invalid results and uninitialized calls stop
+ *          execution with DET enabled. With DET off Com ignores these calls.
+ * @see SWS_Com_00124, SWS_Com_91014, SWS_Com_00880, SWS_Com_00697
  */
 void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result);
 #endif /* (COM_TX_IPDU_COUNT) > 0u */

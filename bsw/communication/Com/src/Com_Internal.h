@@ -31,8 +31,6 @@
 #if (COM_DEV_ERROR_DETECT) == STD_ON
 #include "Com.h"
 #include "Det.h" /* IWYU pragma: export */
-_Static_assert((COM_DEV_ERROR_DETECT) == STD_ON,
-               "Invalid COM_DEV_ERROR_DETECT");
 /* MISRA C:2025 R17.11 deviation. With DET on and no applicable groups,
  * group services and helpers can only report errors. Keep void declarations
  * consistent across configurations and public headers compatible with C99.
@@ -41,13 +39,9 @@ _Static_assert((COM_DEV_ERROR_DETECT) == STD_ON,
     ((void)Det_ReportError(COM_MODULE_ID, 0u, (api), (error)))
 #define COM_STOP_OR_RETURN(api, error, value) \
     return Det_ReportError(COM_MODULE_ID, 0u, (api), (error))
-#elif (COM_DEV_ERROR_DETECT) == STD_OFF
-_Static_assert((COM_DEV_ERROR_DETECT) == STD_OFF,
-               "Invalid COM_DEV_ERROR_DETECT");
+#else
 #define COM_STOP_OR_RETURN_VOID(api, error)   return
 #define COM_STOP_OR_RETURN(api, error, value) return (value)
-#else
-#error "Invalid COM_DEV_ERROR_DETECT"
 #endif /* (COM_DEV_ERROR_DETECT) == STD_ON */
 
 /**

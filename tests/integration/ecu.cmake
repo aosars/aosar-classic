@@ -58,8 +58,15 @@ function(configure_external build)
     set(args -B "${build}" ${ARGN})
     set(selected "-DAOSAR_CONFIG_DIR=${ecu}")
     reject_untrusted(${args} ${selected} -UAOSAR_TRUSTED_CONFIG_DIR)
+    # CMake would silently interpret the C token STD_OFF as true.
     execute_process(COMMAND ${configure} ${args} ${selected}
-        "-DAOSAR_TRUSTED_CONFIG_DIR=${ecu}" COMMAND_ERROR_IS_FATAL ANY)
+        "-DAOSAR_TRUSTED_CONFIG_DIR=${ecu}" -DAOSAR_COM_DEV_ERROR_DETECT=STD_OFF
+        RESULT_VARIABLE status OUTPUT_VARIABLE log ERROR_VARIABLE log)
+    if(status EQUAL 0 OR NOT log MATCHES "Invalid AOSAR_COM_DEV_ERROR_DETECT")
+        message(FATAL_ERROR "Expected an invalid DET option\n${log}")
+    endif()
+    execute_process(COMMAND ${configure} ${args} ${selected}
+        -DAOSAR_COM_DEV_ERROR_DETECT=ON COMMAND_ERROR_IS_FATAL ANY)
     file(COPY "${ecu}/" DESTINATION "${ecu}-copy")
     reject_untrusted(${args} "-DAOSAR_CONFIG_DIR=${ecu}-copy")
     execute_process(COMMAND ${configure} ${args} ${selected}
@@ -123,6 +130,32 @@ if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
     set(cross "${CMAKE_COMMAND}" --build cross --target aosar_host_config)
     execute_process(COMMAND ${cross} COMMAND_ERROR_IS_FATAL ANY)
 endif()
+
+# The checker must reject an invalid DET switch before compiling Com.
+set(det "#ifndef COM_DEV_ERROR_DETECT")
+set(override "#undef COM_DEV_ERROR_DETECT\n#define COM_DEV_ERROR_DETECT")
+reject_input(include/Com_Cfg.h "${det}" "${override} STD_OFF\n${det}"
+    "Invalid COM_DEV_ERROR_DETECT")
+# Switch the same builds back to OFF. Neither checker may keep the old value.
+execute_process(COMMAND ${configure} -B native
+    -DAOSAR_COM_DEV_ERROR_DETECT=OFF COMMAND_ERROR_IS_FATAL ANY)
+if(cross)
+    execute_process(COMMAND ${configure} -B cross
+        -DAOSAR_COM_DEV_ERROR_DETECT=OFF COMMAND_ERROR_IS_FATAL ANY)
+endif()
+reject_input(include/Com_Cfg.h "${det}" "${override} STD_ON\n${det}"
+    "Invalid COM_DEV_ERROR_DETECT")
+reject_input(include/Com_Cfg.h "${det}" "${override} 2u\n${det}"
+    "Invalid COM_DEV_ERROR_DETECT")
+if(cross)
+    # A 32-bit complement in C and a wider one in preprocessing.
+    foreach(value IN ITEMS "==" "!=")
+        set(mismatch "(~0u ${value} 0xFFFFFFFFu)")
+        reject_input(include/Com_Cfg.h "${det}"
+            "${override} ${mismatch}\n${det}" "Invalid COM_DEV_ERROR_DETECT")
+    endforeach()
+endif()
+accept_config()
 
 # Reject a value that would otherwise truncate to the legacy zero fill.
 set(limit ".PduRId = PduRConf_PduRSrcPdu_Limit,")

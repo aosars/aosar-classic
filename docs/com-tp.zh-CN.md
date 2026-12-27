@@ -64,6 +64,9 @@ Com 按活动 TP I-PDU 管理会话，指针仅在调用期间借用。SchM 保�
   `TP_DATARETRY` 从当前游标回退 `TxTpDataCnt` 字节。减法前拒绝越过未确认范围的回退。
   [CanTp][segment] 传入空 retry，在 N_Cs 内重试 BUSY。逐段取数不再执行 Com 的 I-PDU Callout。
   会话或回退无效时返回 `BUFREQ_E_NOT_OK`，不复制数据。
+  未定义的 `TpDataState` 属于参数错误（`SWS_Com_00693`、`SWS_COMTYPE_00027`、
+  `SWS_Com_91014`）。开启 DET 时，在进入 TxIPdu 前报告 `COM_E_PARAM`。
+  关闭 DET 时，返回 `BUFREQ_E_NOT_OK`，游标和调用方存储不变。
 - TRANSMIT 在受理时清实时更新位，CONFIRMATION 在 TP 成功完成时清位。
   仅符合资格的整包成功确认能重载未到期的 MDT，或计入所属序列的 N+1 次确认。
   失败确认不触发 Com Retry。
@@ -96,8 +99,13 @@ NORMAL 和 TP 共用[停组通知](com-groups.zh-CN.md#尚未确认的发送触�
 ## 验收契约
 
 [Com 接收测试](../tests/unit/Com/test_com_tp.c)通过 TP 替身验证 TP-05～16。
-[发送测试](../tests/unit/Com/tptx/test_tp_tx.c)覆盖 TP-17～32。
+[发送测试](../tests/unit/Com/tptx/test_tp_tx.c)覆盖 TP-17～32 及 DIAG-04、05。
 覆盖 DET 开关两侧，核对错误报告、返回值、拒绝时输出不变及后续恢复。
+
+DIAG-05 仅在主机测试中将 3 转换为 `TpDataStateType`。此处对 MISRA C:2025 建议级
+R10.5 作局部偏离，用于注入三种合法状态之外的取值，无需改变公开枚举或生产代码。
+合法状态集合变化时须复核该测试。
+
 帧长用例采用物理通信和普通寻址。TP-29 将固定信号的更新位置于首段之后。
 共享 72 字节 I-PDU 时，先重读 65 个待确认字节，再回退 9 字节并复制最后 16 字节。
 保留载荷重启前后均核对信号、填充及末尾更新位。
@@ -156,6 +164,8 @@ TP-30 的首次期限为 6 拍，在第 5 拍后确认。下次请求由 `PENDIN
 | TP-30 | 到期通知一次，取消被拒时快照保持锁定。 |
 | TP-31 | 取消成功，同步失败确认只释放一次，不重试。 |
 | TP-32 | 复制期间停组、重启并清理旧会话，旧结果不改变新状态。零次重复时，已采样的发送仅通知一次成功，停组只对钩子中的新写入报错。 |
+| DIAG-04 | T7 周期发送和重复发送各遇到在途传输，在第三个 I-PDU 的超时通知前报告两次跳过。原有两份快照仍可读，T8 恢复周期发送，T9 确认事件，T10 不提前重复，T11 确认后完成事件。 |
+| DIAG-05 | Retry 开关两种配置下，经 PduR 注入重试状态 3。开启 DET 时核对零字节查询触发终止，关闭时核对未确认窗口保持。 |
 
 TP-33～36 见 [CanTp 验收](cantp.zh-CN.md#验收契约)。
 带地址的用例须按 [ECUC 布局](bsw-configuration.zh-CN.md#cantp)复验。
