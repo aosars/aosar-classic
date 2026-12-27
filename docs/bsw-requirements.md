@@ -306,6 +306,24 @@ recovery. `SWS_Com_91015` stays P. The
 | P11 | N | [SWS_PduR_00287][P11] | Zero-cost routing |
 | P12 | H | [SWS_PduR_00762][P12] | Header version identifiers |
 
+The [optional NORMAL profiles](bsw-configuration.md#optional-normal-routes)
+exercise P02, P03, P04 and P08. [Loopback](../tests/integration/routes/test_routes.c)
+uses different N-SDU and callback IDs on both buses. It checks the Com
+destination and the single final notification (`SWS_PduR_00766`,
+`SWS_PduR_00673`, `SWS_PduR_00301`). [Build checks](../tests/integration/tp_routes.cmake)
+reject swapped Rx destinations and Tx confirmations, then restore
+working routes. `ECUC_Com_00761` and `SWS_CanTp_00147` remain partial.
+These C tables do not verify ARXML selection or tool-side validation.
+
+With no NORMAL input, [stop tests](../tests/check_stop.cmake) check the
+caller instance and distinguish an offline router from an invalid handle
+(`SWS_PduR_00330`, `SWS_PduR_00221`, `SWS_PduR_00824`). See the
+[R17.11 record](../bsw/README.md#com-cantp-pdur-and-det-termination-deviation-misra-c2025-r1711).
+With DET off the direct call leaves TP data unchanged. The two bus
+profiles use application ACK handles distinct from signal and I-PDU IDs.
+The final confirmation must notify before Rx loopback, exactly once
+(`SWS_Com_00883`, `SWS_Com_91016`).
+
 [PduR][pdur] validates static paths before enabling routing. Direct
 reception preserves length and data. [Transmit tests][pt] distinguish the
 immediate lower-layer result from the later confirmation and map the return
@@ -1061,6 +1079,13 @@ tables. ECUC generation remains outside this profile.
 | L10 | H | [CP_SWS_LSduR_00003][L10] | Header version identifiers |
 | L11 | P | [CP_SWS_LSduR_00009][L11] | Metadata and CDD validation |
 | L12 | P | [CP_SWS_LSduR_00001][L12] | Module contracts |
+
+For L02–L04, `external_tp_routes` exercises the first TP slot with no
+NORMAL prefix, then varies the prefix in each direction. It checks data,
+reverse FC and confirmation handles (`CP_SWS_LSduR_91011`,
+`CP_SWS_LSduR_00006`, `CP_SWS_LSduR_00016`, draft). Native and Linux
+Generic builds reject inconsistent counts, misrouted FC and a pull
+configuration with no LSduR callback (`SWS_CANIF_00885`).
 
 L08 tests use a null configuration pointer. The opaque type alone
 does not establish post-build support.

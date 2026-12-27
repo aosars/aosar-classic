@@ -61,6 +61,46 @@ LSduR 和 PduR 手写路由表在编译时检查条目数和源句柄位图，�
 通过初始化指针绑定 `*_PBcfg.c` 中的配置。参数值和实例数量能否变化须分别核对。
 参见 R26-11 [BSW General §5.1][files]、[§10][variants] 和 [ECUC §2.3.4.3.2][ecuc]。
 
+## 可选的 NORMAL 路由
+
+主机分收、发两个方向统计 NORMAL 路由。`LSDUR_RX_ROUTE_COUNT` 与
+`PDUR_RX_ROUTE_COUNT` 必须相等，发送方向也须成对相等。
+预处理和 C 编译阶段都要检查两端数量，两个阶段对空表与非空表的判断必须一致。
+每个方向合计的槽位须落在 16 位句柄空间内。
+[编译期检查](../config/check_metadata.c)在主机与目标端分别执行。各方向的 CanIf 数量
+等于 NORMAL、NM 与 TP 帧槽之和。Com 数量等于 NORMAL 与 TP I-PDU 数量之和，
+每个 I-PDU 对应一条 PduR 路由。原生检查器在查表前还会读回实际接收计数。
+
+- NORMAL 接收为零时，保留 `LSduR_RxDestinationCount` 和
+  `PduR_RxDestinationCount`，两者均置零，省略两张 `*_RxDestinations` 表。
+- NORMAL 发送为零时，省略两个路由器的 NORMAL 发送目标表和确认表，保留 TP 请求和确认。
+  若 CanIf 仍有发送帧，须同时关闭 `CAN_TRIGGER_TRANSMIT_ENABLE` 和四个
+  `*_TRIGGER_TRANSMIT_SUPPORT` 开关。当前主机仅为 NORMAL 发送提供 LSduR 取数回调。
+- LSduR 各方向的 TP 起始槽紧跟该方向的 NORMAL 和 NM，两者均为零时从槽零开始。
+  反向流控帧（FC）计入相反方向。PduR 的 TP 发送源 ID 只需跳过 NORMAL 发送源。
+  Com ID 和回调句柄分别按各自的表解析。
+
+[external_tp_routes 测试](../tests/integration/tp_routes.cmake)固定 5 个接收、
+4 个发送 N-SDU，收发各 8 个 TP 帧槽，不启用 NM。关闭 DET 后在同一构建目录依次切换下列配置，
+再回到纯 TP。开启 DET 后复测两种没有 NORMAL 接收的配置。
+
+| NORMAL 收 / 发 | Com I-PDU 收 / 发 | CanIf 帧收 / 发 |
+| --- | --- | --- |
+| 0 / 0 | 5 / 4 | 8 / 8 |
+| 0 / 2 | 5 / 6 | 8 / 10 |
+| 2 / 2 | 7 / 6 | 10 / 10 |
+| 2 / 0 | 7 / 4 | 10 / 8 |
+
+[回环测试](../tests/integration/routes/test_routes.c)用经典 CAN 传输 10 字节、
+CAN FD 传输 69 字节，核对仅在末个数据帧确认后才向 Com 通知成功。测试检查应用回调句柄，
+在回灌前后分别核对通知次数，交换收发两侧的 FD 数据槽和经典 CAN 流控槽，并验证已启用的
+NORMAL 路径。没有 NORMAL 接收时，TP 单帧信号收到 `0x55` 后仍保留 `0xD5`。
+启用 NORMAL 接收时，两个样本均通过。
+
+Ninja 为接口、公共头和路由检查跟踪 ECU 头文件内容。Linux 两侧构建使用相同的编译器、
+ABI 和基础 `CFLAGS`。Generic 另加测试标记以模拟仅目标端发生的变化。
+测试逐配置比对六个配置对象及其重定位信息，不执行目标代码。
+
 ## Com 配置表契约
 
 [外部 ECU](../config/README.zh-CN.md#默认-ecu-与外部配置)提供 `Com_Cfg.h` 和 `Com_Cfg.c`。
@@ -435,7 +475,7 @@ Com 校验总长并仅复制相应字节。任一方向同时启用 TP 和元数
 测试 ECU 在启动前核对对端回程句柄和地址要求。停组后需排空旧结果再复用路由。
 
 缓冲式 TP 要求关闭 `ComIPduLargeData` 和 [KeepLocalPduBuffer][tp-copy]。
-长度和 UINT8_DYN 不决定接口。保留现有 NORMAL 路由。
+长度和 UINT8_DYN 不决定接口。若已配置 NORMAL 路由，须予以保留。
 TP 禁用取数回调和 TRIGGER_TRANSMIT 清位。
 DIRECT 或 MIXED 启用重复发送时拒绝更新位（CONSTR_00310）。
 

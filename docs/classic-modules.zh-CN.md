@@ -92,6 +92,9 @@ FrTp 仍为 ISO 传输协议。CAN XL 与经典 CAN、CAN FD 分开规划。
   覆盖 35 个开发错误服务号、非法确认与重试状态及 TP 同拍跳过。
   原生与交叉构建核对 DET 选项与 ECU 设置是否一致。
   栈上限、中断时序、保留缓冲区或 DMA 失败处理仍待 MCU 验证。
+  [可选的 NORMAL 路由](bsw-configuration.zh-CN.md#可选的-normal-路由)覆盖纯 TP 和独立收发前缀，
+  主机与目标编译器分别核对 CanIf 和 Com 总数。经 CanIf、LSduR、CanTp、PduR 验证
+  禁用入口的拒绝行为、Com 交付、反向 FC 和确认。
   Comtype 和 Com 均保持部分实现，ARXML 时间换算和 MCU ABI 仍需独立证据。
 - **运行时上报**　LSduR、PduR 和 Spi 需要 `Det_ReportRuntimeError`
   （`CP_SWS_LSduR_91015`、`SWS_PduR_91001`、`SWS_Spi_00389`）。
@@ -112,7 +115,7 @@ P0 建立清单，P1～P9 安排项目开发先后。依赖可提前启动，板
 
 | 优先级 | 模块数 | 首个集成结果 |
 | --- | ---: | --- |
-| P1 | 2 | 核对类型、外部 Com 表、发送初始化、传输属性、超时和诊断，再联调 ARXML 生成物与 CanTp 引用 |
+| P1 | 2 | 核对类型、外部 Com 表、发送初始化、传输属性、超时、诊断及 TP 与可选 NORMAL 路由的组合，联调 ARXML 生成物与 CanTp 引用 |
 | P2 | 2 | 通过 PduR 和 LSduR 路由、取消 IF 和 TP 传输 |
 | P3 | 3 | 验证 CanIf、Det 和 SchM 失败路径 |
 | P4 | 5 | 贯通 UDS、事件存储、功能抑制与上报 |

@@ -240,6 +240,9 @@ Classic 使用手写 C 配置表构建。独立工具 [AOSAR Configurator][confi
    DET 开关配对检查、在途确认及非法 TP 重试状态。DIAG-04 核对超时通知前的两次跳过报告
    及按原计划恢复发送。
    `SWS_Com_91015` 保留部分完成，待验证保留缓冲区和 DMA 数据丢失报告。
+   [外部 TP 路由](bsw-configuration.zh-CN.md#可选的-normal-路由)覆盖纯 TP 和 NORMAL
+   仅发、双向、仅收。原生与 Generic 构建分别核对 Com、CanIf 总数并拒绝映射错误。
+   主机验证无 NORMAL 接收时的拒绝行为，并在两种总线上核对反向 FC、载荷及确认时机。
    Com 剩余 15 项部分完成。下一步优先在主机核对元数据开关、元数据项绑定及默认值
    （`ECUC_Com_10004`、`ECUC_Com_10023`、`ECUC_Com_10024`），
    重点检查 NORMAL 和缓存式 TP 路由、临时覆盖、重启以及错误配置拒绝。
@@ -248,9 +251,9 @@ Classic 使用手写 C 配置表构建。独立工具 [AOSAR Configurator][confi
    和超出 0～255 的 `ComTxIPduUnusedAreasDefault`。
    校验超时参数的秒数和首次间隔的一致性，换算为拍数。按引用顺序生成传输属性和完整的
    成员选择，将回调句柄绑定至信号或信号组首成员，
-   与配套的手写 CanIf、LSduR、PduR 和 CanSM 文件联调。
+   保留真实的零计数，分别推导数据、反向 FC 和确认句柄。
 3. **待联合验收**　通过 CFG-01～04 和 RX-01～09，包括无序输入重排后输出一致、错误时禁止复用旧产物。
-   后续覆盖完整路由的生成，用全生成配置从干净目录构建，再扩展到 CanTp。
+   使用 ARXML 生成物在启用 CanTp 的四种 NORMAL 组合下验证 Classic 全新构建和增量构建。
 
 ## 后续里程碑
 

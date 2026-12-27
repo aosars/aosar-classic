@@ -82,11 +82,13 @@ static boolean LSduR_ValidateMap(const PduIdType *map, uint32 count,
  * tables are local, so rejected routes leave no persistent state. */
 static boolean LSduR_ValidateRoutes(void)
 {
+#if (LSDUR_RX_ROUTE_COUNT) > 0u
     boolean inputs[PDUR_RX_ROUTE_COUNT] = { [0] = FALSE };
     if (!LSduR_ValidateMap(LSduR_RxDestinations, LSDUR_RX_ROUTE_COUNT,
                            PDUR_RX_ROUTE_COUNT, inputs)) {
         return FALSE;
     }
+#endif /* (LSDUR_RX_ROUTE_COUNT) > 0u */
 #if (LSDUR_TP_RX_ROUTE_COUNT) > 0
     boolean rxFrames[LSDUR_TP_RX_ROUTE_COUNT] = { [0] = FALSE };
     if (!LSduR_ValidateMap(LSduR_TpRxDestinations, LSDUR_TP_RX_ROUTE_COUNT,
@@ -168,13 +170,19 @@ void LSduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
 
 #if (LSDUR_TP_RX_ROUTE_COUNT) > 0
     const uint32 base = LSduR_RxDestinationCount + (LSDUR_NM_ROUTE_COUNT);
-    if (RxPduId >= base) {
+#if ((LSDUR_RX_ROUTE_COUNT) > 0u) || ((LSDUR_NM_ROUTE_COUNT) > 0u)
+    if (RxPduId >= base)
+#endif /* Earlier routes in this direction */
+    {
         CanTp_RxIndication(LSduR_TpRxDestinations[RxPduId - base], PduInfoPtr);
         return;
     }
 #endif /* (LSDUR_TP_RX_ROUTE_COUNT) > 0 */
 #if (LSDUR_NM_ROUTE_COUNT) > 0u
-    if (RxPduId >= LSduR_RxDestinationCount) {
+#if (LSDUR_RX_ROUTE_COUNT) > 0u
+    if (RxPduId >= LSduR_RxDestinationCount)
+#endif /* Earlier routes in this direction */
+    {
         const PduIdType id = (PduIdType)(RxPduId - LSduR_RxDestinationCount);
 #if (NM_BUSNM_CANNM_ENABLED) == STD_ON
         if (LSduR_NmRoutes[id].Bus == NM_BUSNM_CANNM) {
@@ -189,9 +197,11 @@ void LSduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
         return;
     }
 #endif /* (LSDUR_NM_ROUTE_COUNT) > 0u */
+#if (LSDUR_RX_ROUTE_COUNT) > 0u
     /* Direct forwarding skips the length check (CP_SWS_LSduR_00012). */
     const PduIdType pduRId = LSduR_RxDestinations[RxPduId];
     PduR_LSduRRxIndication(pduRId, PduInfoPtr);
+#endif /* (LSDUR_RX_ROUTE_COUNT) > 0u */
 }
 
 #define LSDUR_STOP_SEC_CODE

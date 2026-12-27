@@ -109,7 +109,7 @@ function(aosar_track_ecu_inputs target)
                 OBJECT_DEPENDS "${hdr}")
         endforeach()
     else()
-        # Runtime libraries consume headers only, in their own directories.
+        # Libraries and tests consume only the headers.
         get_target_property(sources ${target} SOURCES)
         get_target_property(base_dir ${target} SOURCE_DIR)
         foreach(source IN LISTS sources)
@@ -132,6 +132,9 @@ function(aosar_add_config_tables target headers checker)
     add_library(${target} OBJECT
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/check_metadata.c"
     )
+    # Resolve optional route counts through the same public defaults
+    # as the runtime, including a missing CanTp direction in PduR.
+    target_link_libraries(${target} PRIVATE aosar_comm_headers)
     add_library(${target}_rows OBJECT)
     foreach(lib IN ITEMS ${target} ${target}_rows)
         aosar_configure_c11(${lib})

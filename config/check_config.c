@@ -132,17 +132,6 @@ static int check_rx(void)
         return EXIT_FAILURE;
     }
 
-    /* This ECU profile covers every receive handle exactly once.
-     * The modules only validate their own outgoing references. */
-    if ((CanIf_RxPduCount !=
-         (LSduR_RxDestinationCount + (LSDUR_NM_ROUTE_COUNT) +
-          (LSDUR_TP_RX_ROUTE_COUNT))) ||
-        (LSduR_RxDestinationCount != PduR_RxDestinationCount) ||
-        ((PduR_RxDestinationCount + (COM_RX_TP_COUNT)) != Com_RxIPduCount)) {
-        fputs("Incomplete one-to-one host receive paths\n", stderr);
-        return EXIT_FAILURE;
-    }
-
 #if (COM_META_DATA_SUPPORT) == STD_ON
     if (!Com_ValidateRxMetaData(Com_RxIPdus)) {
         fputs("Invalid Com Rx metadata slots\n", stderr);
@@ -182,7 +171,10 @@ static int check_rx(void)
 
 #if (LSDUR_TP_RX_ROUTE_COUNT) > 0
         const uint32 tpBase = LSduR_RxDestinationCount + (LSDUR_NM_ROUTE_COUNT);
-        if (input >= tpBase) {
+#if ((LSDUR_RX_ROUTE_COUNT) > 0u) || ((LSDUR_NM_ROUTE_COUNT) > 0u)
+        if (input >= tpBase)
+#endif /* Earlier routes in this direction */
+        {
             if (!valid_tp_input(&CanTp_Config, input - tpBase, CanIf_RxPdus,
                                 index)) {
                 fputs("Invalid transport input\n", stderr);
@@ -192,7 +184,10 @@ static int check_rx(void)
         }
 #endif /* (LSDUR_TP_RX_ROUTE_COUNT) > 0 */
 #if (LSDUR_NM_ROUTE_COUNT) > 0u
-        if (input >= LSduR_RxDestinationCount) {
+#if (LSDUR_RX_ROUTE_COUNT) > 0u
+        if (input >= LSduR_RxDestinationCount)
+#endif /* Earlier routes in this direction */
+        {
             if (!valid_nm_path(input - LSduR_RxDestinationCount, filter)) {
                 fprintf(stderr, "Invalid NM path at filter %u\n",
                         (unsigned)index);
@@ -201,6 +196,7 @@ static int check_rx(void)
             continue;
         }
 #endif /* (LSDUR_NM_ROUTE_COUNT) > 0u */
+#if ((LSDUR_RX_ROUTE_COUNT) > 0u) && ((PDUR_RX_ROUTE_COUNT) > 0u)
         const PduIdType route = LSduR_RxDestinations[input];
         if (route >= PduR_RxDestinationCount) {
             fprintf(stderr, "Invalid LSduR route %u\n", (unsigned)input);
@@ -244,6 +240,7 @@ static int check_rx(void)
                     (unsigned)filter->MinLength);
             return EXIT_FAILURE;
         }
+#endif /* NORMAL Rx routes */
     }
     for (uint32 id = 0u; id < Com_RxSignalCount; ++id) {
         if (!state.Assigned[id]) {
@@ -254,14 +251,6 @@ static int check_rx(void)
     return EXIT_SUCCESS;
 }
 
-/* Reverse FC and NM consume frame slots even without any Com sender.
- * @see SWS_CanTp_00076, SWS_CanTp_00078, SWS_CanTp_00147 */
-_Static_assert(((COM_TX_IPDU_COUNT) ==
-                ((PDUR_TX_ROUTE_COUNT) + (COM_TX_TP_COUNT))) &&
-                   ((PDUR_TX_ROUTE_COUNT) == (LSDUR_TX_ROUTE_COUNT)) &&
-                   (((LSDUR_TX_ROUTE_COUNT) + (LSDUR_NM_ROUTE_COUNT) +
-                     (LSDUR_TP_TX_ROUTE_COUNT)) == (CANIF_TX_PDU_COUNT)),
-               "Incomplete one-to-one transmit paths");
 #if !defined(AOSAR_CROSS_ECU) && ((CANIF_TX_PDU_COUNT) > 0u)
 /* With one HTH, 255 HRHs would require the extended hardware range
  * (SWS_Can_00429). */

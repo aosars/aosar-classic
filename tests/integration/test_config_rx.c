@@ -48,15 +48,16 @@
 #include <stdint.h>
 #include <string.h>
 
+#if (LSDUR_RX_ROUTE_COUNT) > 0u
 /* Raw DLC in the test input is independent of the driver's decoder. */
 static const uint8 fd_lengths[] = { 0u, 1u,  2u,  3u,  4u,  5u,  6u,  7u,
                                     8u, 12u, 16u, 20u, 24u, 32u, 48u, 64u };
+#endif /* (LSDUR_RX_ROUTE_COUNT) > 0u */
 
 static host_can_device device = { CANIF_CONTROLLER_ID, CANIF_HRH_COUNT };
 
 void setUp(void)
 {
-    TEST_ASSERT_EQUAL_UINT32(16u, sizeof(fd_lengths) / sizeof(fd_lengths[0]));
     TEST_ASSERT_EQUAL_INT(HOST_COMM_PREPARED,
                           host_comm_prepare(&device, NULL_PTR));
     TEST_ASSERT_TRUE(host_comm_start());
@@ -93,7 +94,7 @@ static void check_signals(const uint64 *expected)
     }
 }
 
-#if (COM_RX_FILTER) == STD_ON
+#if ((COM_RX_FILTER) == STD_ON) && ((LSDUR_RX_ROUTE_COUNT) > 0u)
 /* Each route receives one all-ones sample after initialization. Derive the
  * expectation from the ECU table, independently of the live filter state. */
 static boolean accepts_ones(Com_SignalIdType id)
@@ -151,7 +152,7 @@ static boolean accepts_ref(uint32 ref)
 #endif /* (COM_RX_SIGNAL_GROUP_COUNT) > 0u */
     return accepts_ones(Com_RxSignalRefs[ref]);
 }
-#endif /* (COM_RX_FILTER) == STD_ON */
+#endif /* Rx filters on NORMAL routes */
 
 static void test_configured_routes(void)
 {
@@ -183,12 +184,14 @@ static void test_configured_routes(void)
     }
     check_signals(expected);
 
+#if (LSDUR_RX_ROUTE_COUNT) > 0u
+    TEST_ASSERT_EQUAL_UINT32(16u, sizeof(fd_lengths) / sizeof(fd_lengths[0]));
     /* All ones exercise every configured bit without reproducing the
      * unpacker. Signals on other routes must retain their values. */
     for (uint32 i = 0u; i < CanIf_RxPduCount; ++i) {
         const CanIf_RxPduConfigType *filter = &CanIf_RxPdus[i];
         if (filter->LSduRId >= (LSDUR_RX_ROUTE_COUNT)) {
-            continue; /* Direct BusNm paths have no Com signals. */
+            continue; /* NM and TP use separate paths. */
         }
         const PduIdType route = LSduR_RxDestinations[filter->LSduRId];
         const Com_RxIPduConfigType *config =
@@ -298,6 +301,7 @@ static void test_configured_routes(void)
             }
         }
     }
+#endif /* (LSDUR_RX_ROUTE_COUNT) > 0u */
 }
 
 #ifdef TEST_HOST_THREE
