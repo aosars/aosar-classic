@@ -65,9 +65,28 @@ _Static_assert((COM_TX_ERROR_NOTIFICATION) == STD_OFF,
                "Invalid Tx error notification switch");
 #endif /* (COM_TX_ERROR_NOTIFICATION) == STD_ON */
 
-/** @brief Derive the startup binding check from the four ECU table sizes. */
+/* C and the preprocessor must agree on the table layout and whether
+ * every uint16 index fits. Only the partial table needs a range check. */
+#if (COM_TX_ACK_CALLBACK_COUNT) == 0u
+_Static_assert((COM_TX_ACK_CALLBACK_COUNT) == 0u,
+               "Invalid Com Tx acknowledgement count");
+#elif (COM_TX_ACK_CALLBACK_COUNT) == 65536u
+_Static_assert(((COM_TX_ACK_CALLBACK_COUNT) == 65536u) &&
+                   ((COM_TX_IPDU_COUNT) > 0u),
+               "Invalid Com Tx acknowledgement count");
+#elif (COM_TX_ACK_CALLBACK_COUNT) > 65536u
+#error "Invalid Com Tx acknowledgement count"
+#else
+_Static_assert(((COM_TX_ACK_CALLBACK_COUNT) > 0u) &&
+                   ((uint64)(COM_TX_ACK_CALLBACK_COUNT) <= UINT16_MAX) &&
+                   ((COM_TX_IPDU_COUNT) > 0u),
+               "Invalid Com Tx acknowledgement count");
+#endif /* Com Tx acknowledgement capacity */
+
+/** @brief Derive the startup binding check from the ECU table sizes. */
 #define COM_HAS_CALLBACKS \
-    (((COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u) || \
+    (((COM_TX_ACK_CALLBACK_COUNT) > 0u) || \
+     ((COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u) || \
      ((COM_RX_TIMEOUT_CALLBACK_COUNT) > 0u) || \
      ((COM_RX_ACK_CALLBACK_COUNT) > 0u) || ((COM_RX_INV_CALLBACK_COUNT) > 0u))
 
@@ -282,6 +301,11 @@ static inline boolean Com_CallbacksBound(const Com_CallbackType *callbacks,
  */
 static inline boolean Com_ValidateCallbacks(void)
 {
+#if (COM_TX_ACK_CALLBACK_COUNT) > 0u
+    if (!Com_CallbacksBound(Com_TxAckCallbacks, COM_TX_ACK_CALLBACK_COUNT)) {
+        return FALSE;
+    }
+#endif /* (COM_TX_ACK_CALLBACK_COUNT) > 0u */
 #if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
     if (!Com_CallbacksBound(Com_TxTimeoutCallbacks,
                             COM_TX_TIMEOUT_CALLBACK_COUNT)) {

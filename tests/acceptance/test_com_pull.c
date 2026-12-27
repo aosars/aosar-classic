@@ -26,6 +26,7 @@
 #include "host_comm.h"
 #include "host_det.h"
 #include "host_schm.h"
+#include "tx_ack.h"
 #include "unity.h"
 
 #include <string.h>
@@ -173,6 +174,7 @@ static void mode(CanIf_PduModeType value)
 
 void setUp(void)
 {
+    tx_ack_reset();
     (void)memset(&trace, 0, sizeof(trace));
     host_det_clear();
     TEST_ASSERT_EQUAL_INT(HOST_COMM_PREPARED,
@@ -574,7 +576,9 @@ static void check_credit(boolean merged)
     expect_frame(0x421u, 8u);
     TEST_ASSERT_NOT_EQUAL(0x66u, frame.Data[2]);
     const unsigned remaining = (merged || trace.switchMode) ? 3u : 2u;
+    const unsigned cycleAck = trace.switchMode ? 1u : 0u;
     for (unsigned i = 0u; i < remaining; ++i) {
+        tx_ack_check(cycleAck, 0u, 0u);
         expect_frame(0x421u, 8u);
         TEST_ASSERT_EQUAL_HEX8(0x66u, frame.Data[2]);
         ticks(1u);
@@ -582,6 +586,7 @@ static void check_credit(boolean merged)
     ticks(1u);
     TEST_ASSERT_EQUAL_UINT(remaining + 1u, trace.attempts);
     TEST_ASSERT_EQUAL_UINT(remaining + 1u, trace.successes);
+    tx_ack_check(cycleAck + 1u, 0u, 0u);
 }
 
 static void test_cycle(void)
@@ -634,6 +639,7 @@ static void test_completion(void)
     const unsigned before = trace.successes;
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
     TEST_ASSERT_EQUAL_UINT(before, trace.successes);
+    tx_ack_check(before, 0u, 0u);
     mode(CANIF_ONLINE);
     trigger(command);
     ticks(1u);
@@ -646,6 +652,7 @@ static void test_completion(void)
     ticks(1u);
     TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetControllerMode(0u, CAN_CS_STOPPED));
     TEST_ASSERT_EQUAL_UINT(2u, trace.failures);
+    tx_ack_check(before, 0u, 0u);
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
     TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetControllerMode(0u, CAN_CS_STARTED));
 }

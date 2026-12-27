@@ -94,6 +94,9 @@ or use [IpduM Multi-PDU Mapping][dynamic] outside this host profile.
    through `LSduR_CanIfTxConfirmation` → `PduR_LSduRTxConfirmation` →
    `Com_TxConfirmation`. Each hop maps the confirmation handle separately
    and preserves the result.
+6. Com delivers [success notifications](com-tx-timing.md#tx-success-notifications)
+   to each bound signal or group using the application handle. A failed
+   result never generates a success callback.
 
 [`Com_InvalidateSignal`][invalidate] sends the configured invalid value
 through `Com_SendSignal`. The same transfer property, update bit and group

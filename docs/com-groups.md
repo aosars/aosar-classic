@@ -96,7 +96,7 @@ after notification and `PREPASSED` on monitored reception.
 
 ## Acceptance contract
 
-[GRP-01 through GRP-15](../tests/acceptance/test_com_groups.c) run as
+[GRP-01 through GRP-18](../tests/acceptance/test_com_groups.c) run as
 `com_groups` on `host-three`. Two Rx groups share a Classical CAN I-PDU.
 Two Tx groups share a CAN FD I-PDU.
 [DM-01 through DM-12](../tests/acceptance/test_com_rx_timeout.c) run as
@@ -119,6 +119,9 @@ Two Tx groups share a CAN FD I-PDU.
 | GRP-13 | Switch from a single send to repetitions. Confirm the old frame and stop before the next submission. No error is due. |
 | GRP-14 | Bus-off fails the FD transmission. The last stop reports it once. Restart alone creates no new trigger. |
 | GRP-15 | The Command callback starts DiagnosticTx and rewrites FdByte. Each stop reports its own unconfirmed write. |
+| GRP-16 | Write CommandByte twice. The busy second write survives the old success and causes one stop error. Resend its retained byte after restart. |
+| GRP-17 | Confirm a second FdByte inline before the older hardware success. Expect two successes per binding and no stop error. |
+| GRP-18 | Bus-off fails FdByte. After recovery an explicit resend confirms the original byte once and leaves no stop error. |
 
 For `BatteryIPdu` use a 10 ms tick. Set first/regular intervals in ticks
 to 10/5 for `BatteryState`, 20/10 for `BatteryVoltage` and 15/8 for

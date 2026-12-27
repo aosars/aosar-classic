@@ -762,10 +762,38 @@ Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
     if (ipdu->ClearUpdateBit == COM_CLEAR_ON_TRIGGER_TRANSMIT) {
         Com_ClearTxUpdateBits(TxPduId);
     }
+#if (COM_TX_ACK_CALLBACK_COUNT) > 0u
+    /* An independent lower-layer pull has no Com submission. A routed
+     * pull leaves acceptance and sequence ownership to PduR. */
+    if (!buffer->Submitting &&
+        (buffer->Sequence.InFlight == COM_TX_REQUEST_NONE)) {
+        Com_TxBuffers[TxPduId].SingleInFlight = TRUE;
+    }
+#endif /* (COM_TX_ACK_CALLBACK_COUNT) > 0u */
     SchM_Exit_Com_TxIPdu();
     PduInfoPtr->SduLength = payloadBytes;
     return E_OK;
 }
+
+#if (COM_TX_ACK_CALLBACK_COUNT) > 0u
+/**
+ * @brief Notify each configured signal or group once outside TxIPdu.
+ * @param[in] layout Non-null validated layout borrowed from the ECU table.
+ * @see SWS_Com_00883, SWS_Com_91016
+ */
+static void Com_NotifyTxAck(const Com_IPduConfigType *layout)
+{
+    for (uint32 i = 0u; i < layout->SignalCount; ++i) {
+        const uint32 index =
+            Com_TxSignalIndex(Com_TxSignalRefs[layout->FirstRef + i]);
+        const Com_TxNotificationType *ack =
+            Com_TxSignalConfigs[index].AckNotification;
+        if (ack != NULL_PTR) {
+            Com_TxAckCallbacks[ack->CallbackIndex](ack->Handle);
+        }
+    }
+}
+#endif /* (COM_TX_ACK_CALLBACK_COUNT) > 0u */
 
 #if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
 /* Notify every bound signal, including PENDING fields (SWS_Com_00304).
@@ -919,6 +947,37 @@ static void Com_AdvanceTxGrid(Com_TxBufferType *buffer,
 }
 
 /**
+ * @brief Set acknowledgement eligibility and arm monitoring under TxIPdu.
+ * @param[in] id Validated Com Tx handle.
+ * @param[in] requests Sources left after the dispatch hook.
+ * @see SWS_Com_00305, SWS_Com_00494, SWS_Com_00773, SWS_Com_00774
+ */
+static void Com_StartTxRequest(PduIdType id, Com_TxRequestType requests)
+{
+#if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
+    /* A retry alone inherits the rejected request's eligibility. It
+     * cannot start a new deadline, even after switching to NONE. */
+    if ((requests & ~COM_TX_RETRIES) == 0u) {
+        return;
+    }
+#endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
+#if (COM_TX_ACK_CALLBACK_COUNT) > 0u
+    Com_TxBufferType *buffer = &Com_TxBuffers[id];
+    /* A pure cycle succeeds alone if no event takes credit. When a hook
+     * replaces a merged event, only a surviving explicit send can do so. */
+    const Com_TxRequestType independent =
+        (buffer->SubmittingRequests == COM_TX_REQUEST_NONE)
+            ? COM_TX_EXPLICIT_SOURCES
+            : COM_TX_INDEPENDENT;
+    buffer->AttemptSingle =
+        (buffer->Sequence.Remaining == 0u) || ((requests & ~independent) == 0u);
+#elif (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_OFF
+    (void)requests;
+#endif /* (COM_TX_ACK_CALLBACK_COUNT) > 0u */
+    Com_ArmTxDeadline(id, FALSE);
+}
+
+/**
  * @brief Sample an eligible I-PDU before its dispatch hook and route.
  * @param[in,out] entry Non-null batch entry owned by the serial Tx tick.
  *                     Its image is borrowed only through route return.
@@ -1008,6 +1067,9 @@ static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
     const uint32 delay = Com_SubmissionDelay(ipdu, requests);
     buffer->Submitting = TRUE;
     buffer->SubmittingRequests = requests;
+#if (COM_TX_ACK_CALLBACK_COUNT) > 0u
+    buffer->InlineAck = FALSE;
+#endif /* (COM_TX_ACK_CALLBACK_COUNT) > 0u */
 #if (COM_TX_CALLOUT_COUNT) > 0
     /* A surviving pure MIXED cycle may count toward a new event. A
      * replaced event or repetition cannot, even if a merged cycle or
@@ -1022,15 +1084,7 @@ static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
     buffer->DelayTicks = delay;
 #endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_OFF */
 
-#if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
-    /* A retry alone cannot start a new window after a late success or
-     * a switch to NONE (SWS_Com_00774, SWS_Com_00835). */
-    if ((requests & ~COM_TX_RETRIES) != 0u) {
-        Com_ArmTxDeadline(id, FALSE);
-    }
-#else
-    Com_ArmTxDeadline(id, FALSE);
-#endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
+    Com_StartTxRequest(id, requests);
 #if (COM_TX_TP_COUNT) > 0
     /* Reserve before routing. CanTp may copy and finish synchronously.
      * No post-call write may re-open an already completed session. */
@@ -1071,6 +1125,9 @@ static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
 #endif /* (COM_TX_ERROR_NOTIFICATION) == STD_ON */
             buffer->ReloadDelay = delay != 0u;
             buffer->Sequence.InFlight = buffer->SubmittingRequests;
+#if (COM_TX_ACK_CALLBACK_COUNT) > 0u
+            buffer->SingleInFlight = buffer->AttemptSingle;
+#endif /* (COM_TX_ACK_CALLBACK_COUNT) > 0u */
         }
 #if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
         buffer->DelayTicks = delay;
@@ -1086,7 +1143,17 @@ static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
 #endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
     }
     buffer->Submitting = FALSE;
+#if (COM_TX_ACK_CALLBACK_COUNT) > 0u
+    /* Inline success is observable only after acceptance. Finish MDT and
+     * Transmit clearing before a callback can write the next image. */
+    const boolean notify = (result == E_OK) && buffer->InlineAck;
+#endif /* (COM_TX_ACK_CALLBACK_COUNT) > 0u */
     SchM_Exit_Com_TxIPdu();
+#if (COM_TX_ACK_CALLBACK_COUNT) > 0u
+    if (notify) {
+        Com_NotifyTxAck(&ipdu->Layout);
+    }
+#endif /* (COM_TX_ACK_CALLBACK_COUNT) > 0u */
 }
 
 /**
@@ -1238,11 +1305,13 @@ void Com_MainFunctionTx_Host(void)
  * @param[in,out] buffer Non-null Com state borrowed under TxIPdu.
  * @param[in] ipdu Matching non-null configuration borrowed for this call.
  * @param[in] success Whether the result can credit this sequence.
+ * @retval TRUE This result counts toward the active N-Times event.
+ * @retval FALSE The event earned no credit.
  * @see SWS_Com_00305, SWS_Com_00494, SWS_Com_00308, SWS_Com_00469
  */
-static void Com_ConfirmTxAttempt(Com_TxBufferType *buffer,
-                                 const Com_TxIPduConfigType *ipdu,
-                                 boolean success)
+static boolean Com_ConfirmTxAttempt(Com_TxBufferType *buffer,
+                                    const Com_TxIPduConfigType *ipdu,
+                                    boolean success)
 {
     Com_TxSequenceType *sequence = &buffer->Sequence;
     const boolean inlineResult = buffer->Submitting;
@@ -1262,14 +1331,13 @@ static void Com_ConfirmTxAttempt(Com_TxBufferType *buffer,
     if (success && ((sources & ~COM_TX_EXPLICIT_SOURCES) != 0u) &&
         (sequence->Remaining != 0u)) {
         --sequence->Remaining;
-        if (sequence->Remaining == 0u) {
-            Com_EndTxSequence(buffer, COM_TX_INDEPENDENT);
-        }
+        return TRUE;
     }
+    return FALSE;
 }
 
 /**
- * @brief Account for a complete NORMAL or TP result under TxIPdu.
+ * @brief Commit a NORMAL or TP result before notifying the application.
  * @param[in] txPduId Validated local transmit handle.
  * @param[in] result Only E_OK can clear update bits and stop monitoring.
  */
@@ -1277,6 +1345,19 @@ static void Com_FinishTx(PduIdType txPduId, Std_ReturnType result)
 {
     Com_TxBufferType *buffer = &Com_TxBuffers[txPduId];
     const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[txPduId];
+    SchM_Enter_Com_TxIPdu();
+#if (COM_TX_TP_COUNT) > 0
+    Com_TpTxSessionType *session = Com_TpTxSession(txPduId);
+    if (session != NULL_PTR) {
+        const boolean active = session->Phase == COM_TP_TX_ACTIVE;
+        session->Phase = COM_TP_TX_IDLE;
+        if (!active) {
+            /* A draining or duplicate result releases the slot only. */
+            SchM_Exit_Com_TxIPdu();
+            return;
+        }
+    }
+#endif /* (COM_TX_TP_COUNT) > 0 */
 #if (COM_IPDU_GROUP_COUNT) > 0u
     const boolean success = (result == E_OK) && Com_TxActive(buffer);
 #else
@@ -1288,13 +1369,24 @@ static void Com_FinishTx(PduIdType txPduId, Std_ReturnType result)
      * hardware write can still return its own asynchronous confirmation. */
     uint8 source =
         buffer->Submitting ? COM_TX_TRIGGER_SAMPLED : COM_TX_TRIGGER_SUBMITTED;
-    const boolean repeating = buffer->Sequence.Remaining != 0u;
 #endif /* (COM_TX_ERROR_NOTIFICATION) == STD_ON */
-    Com_ConfirmTxAttempt(buffer, ipdu, success);
+#if (COM_TX_ACK_CALLBACK_COUNT) > 0u
+    const boolean inlineResult = buffer->Submitting;
+    const boolean single =
+        inlineResult ? buffer->AttemptSingle : buffer->SingleInFlight;
+    if (!inlineResult) {
+        buffer->SingleInFlight = FALSE;
+    }
+#endif /* (COM_TX_ACK_CALLBACK_COUNT) > 0u */
+    const boolean credited = Com_ConfirmTxAttempt(buffer, ipdu, success);
+    const boolean final = credited && (buffer->Sequence.Remaining == 0u);
+    if (final) {
+        Com_EndTxSequence(buffer, COM_TX_INDEPENDENT);
+    }
 #if (COM_TX_ERROR_NOTIFICATION) == STD_ON
     /* A pure MIXED cycle can supply the final success (SWS_Com_00494).
      * Failure frees the lower slot but leaves the user trigger outstanding. */
-    if (repeating && (buffer->Sequence.Remaining == 0u)) {
+    if (final) {
         source |= COM_TX_TRIGGER_SEQUENCE;
     }
     const uint8 next = success ? 0u : COM_TX_TRIGGER_SAMPLED;
@@ -1313,6 +1405,20 @@ static void Com_FinishTx(PduIdType txPduId, Std_ReturnType result)
             Com_ClearTxUpdateBits(txPduId);
         }
     }
+#if (COM_TX_ACK_CALLBACK_COUNT) > 0u
+    /* A pending MIXED cycle may have become part of an event. Count it
+     * once, even if it also supplied the last success (SWS_Com_00494). */
+    const boolean notify = final || (success && single && !credited);
+    if (inlineResult) {
+        buffer->InlineAck = notify;
+    }
+#endif /* (COM_TX_ACK_CALLBACK_COUNT) > 0u */
+    SchM_Exit_Com_TxIPdu();
+#if (COM_TX_ACK_CALLBACK_COUNT) > 0u
+    if (notify && !inlineResult) {
+        Com_NotifyTxAck(&ipdu->Layout);
+    }
+#endif /* (COM_TX_ACK_CALLBACK_COUNT) > 0u */
 }
 
 void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
@@ -1328,9 +1434,7 @@ void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
         COM_STOP_OR_RETURN_VOID(COM_SID_TX_CONFIRMATION, COM_E_PARAM);
     }
 #endif /* (COM_TX_TP_COUNT) > 0 */
-    SchM_Enter_Com_TxIPdu();
     Com_FinishTx(TxPduId, result);
-    SchM_Exit_Com_TxIPdu();
 }
 
 #if (COM_TX_TP_COUNT) > 0
@@ -1439,14 +1543,7 @@ void Com_TpTxConfirmation(PduIdType id, Std_ReturnType result)
         ((result != E_OK) && (result != E_NOT_OK))) {
         COM_STOP_OR_RETURN_VOID(COM_SID_TP_TX_CONFIRMATION, COM_E_PARAM);
     }
-    Com_TpTxSessionType *session = Com_TpTxSession(id);
-    SchM_Enter_Com_TxIPdu();
-    if (session->Phase == COM_TP_TX_ACTIVE) {
-        Com_FinishTx(id, result);
-    }
-    /* A result draining a stopped transfer releases its slot only. */
-    session->Phase = COM_TP_TX_IDLE;
-    SchM_Exit_Com_TxIPdu();
+    Com_FinishTx(id, result);
 }
 #endif /* (COM_TX_TP_COUNT) > 0 */
 

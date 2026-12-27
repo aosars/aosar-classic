@@ -105,6 +105,16 @@ inline. Timeout alone never releases an active image. With Retry off,
 an inline release lets MDT-delayed work run that tick (00812). Select
 its address before timeout callbacks can queue another request.
 
+TP-21 and TP-26–29 check [success callbacks](com-tx-timing.md#tx-success-notifications)
+after whole transfers. Skipped periods and segment copies earn no success.
+TP-27 checks that rejection and acceptance alone leave the count at zero.
+Only the two successful confirmations advance it to one and two. Both
+resubmission callbacks verify that the old TP session has already closed.
+On STREAM, an inline acknowledgement writes a new flag after Transmit
+clearing. On MARKED, an asynchronous callback writes after Confirmation
+clearing. Both next images retain the update bit. A duplicate result for
+an idle session has no effect.
+
 Stopping the last group stops both directions and monitoring immediately.
 Discard partial reception, cancel pending work and issue configured Tx
 error notifications. For N-Times, intermediate successes release the
@@ -157,7 +167,8 @@ the I-PDU has a positive first interval.
   a clear bit, filter rejection or NOTIFY in B preserves A's pending field
   with B's metadata. Two accepted updates yield two acknowledgements.
   Both read B's value and metadata. Run the Rx hook once per successful
-  indication, never again at publication.
+  indication, never again at publication. A later invalidation must not
+  replay either acknowledgement.
 - TP-30/31 permute IDs. Check the cancellation target, both return values
   and the original Com ID on completion. Reject swapped return handles
   and missing required metadata. Test both Retry settings and a disabled

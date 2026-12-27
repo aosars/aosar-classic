@@ -616,7 +616,8 @@ static void test_deferred(void)
     const uint8 second[] = { 40u, 42u, 255u, 50u };
     for (uint32 i = 0u; i < 4u; ++i) {
         uint8 a[] = { 10u, 11u, 12u, 3u, 13u, 14u };
-        uint8 b[] = { second[i], 61u, 62u, (i == 0u) ? 0u : 1u, 63u };
+        const uint8 update = (uint8)((i == 0u) ? 0u : 1u);
+        uint8 b[] = { second[i], 61u, 62u, update, 63u };
         uint8 meta[6] = { 0u, 0u, 0u, 0u, 0u, 77u };
         uint8 out[2];
         uint32 length = sizeof(out);
@@ -645,12 +646,14 @@ static void test_deferred(void)
     TEST_ASSERT_EQUAL_UINT(8u, events.hooks);
     TEST_ASSERT_EQUAL_UINT(1u, events.invalid[LEFT]);
 
-    /* Group NOTIFY and a standalone REPLACE must run even without bytes. */
+    /* NOTIFY and REPLACE run without bytes. Neither repeats an old ack. */
+    events.acks = 0u;
     events.veto = TRUE;
     uint8 short_sdu[] = { 5u };
     receive(ROUTE_DEFERRED, short_sdu, 1u, 80u);
     TEST_ASSERT_EQUAL_UINT8(62u, read_value(COUNT));
     Com_MainFunctionRx_Host();
+    TEST_ASSERT_EQUAL_UINT(0u, events.acks);
     TEST_ASSERT_EQUAL_UINT(2u, events.invalid[LEFT]);
     TEST_ASSERT_EQUAL_UINT8(5u, read_value(COUNT));
     uint8 address_out[5];

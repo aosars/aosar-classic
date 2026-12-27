@@ -103,7 +103,12 @@ the CSV. The host build can cover only part of a target dependency.
   callbacks](com-groups.md#unconfirmed-tx-triggers) for NORMAL and TP and
   check the C99 result codes (`SWS_Com_00479`, `SWS_Com_00865`).
   They include mixed confirmation order and restart of another group
-  during a callback. Verify stack bounds and interrupt ordering on the MCU.
+  during a callback. [Tx success callbacks](com-tx-timing.md#tx-success-notifications)
+  cover periodic and repeated transmissions, explicit requests and buffered
+  TP completion (`SWS_Com_00883`, `SWS_Com_91016`). Tests distinguish late
+  cycles from retries of retired events. Check callback counts, indices
+  and group leaders in the build, then bind the application at startup.
+  Verify stack bounds and interrupt ordering on the MCU.
   Comtype and Com remain partial. ARXML
   time conversion and MCU ABI checks need separate evidence.
 - **Runtime reporting.** LSduR, PduR and Spi require `Det_ReportRuntimeError`

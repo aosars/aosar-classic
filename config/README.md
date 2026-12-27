@@ -133,6 +133,10 @@ Callbacks are off by default.
 Set `AOSAR_HOST_TX_NOTIFICATIONS` to `STD_ON` for Classic and the application
 to enable the bindings used by [TX-08](../tests/acceptance/test_com_timeout.c)
 and the [C99 example](../tests/consumer/receiver.c).
+On `host-three`, set `AOSAR_HOST_TX_ACK` to `STD_ON` separately to enable
+[success callbacks](../docs/bsw-configuration.md#tx-success-callbacks).
+Provide the Command function at index 0 and the CAN FD function at index 1.
+The C99 example enables both timeout and success notifications.
 
 [dm]: ../docs/bsw-configuration.md#transmit-deadline-configuration
 

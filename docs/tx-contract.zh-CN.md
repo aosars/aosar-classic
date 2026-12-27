@@ -75,6 +75,8 @@ Com 只打包低 10 位，越界写入不改变 I-PDU。
    `swPduHandle`。CanIf 移除待确认记录，经 `LSduR_CanIfTxConfirmation` →
    `PduR_LSduRTxConfirmation` → `Com_TxConfirmation` 上报 `E_OK`。
    各层单独映射确认句柄，原样传递结果。
+6. Com 用应用句柄向每个已绑定的信号或信号组发出[成功通知](com-tx-timing.zh-CN.md#发送成功通知)。
+   确认失败时不调用成功回调。
 
 [`Com_InvalidateSignal`][invalidate] 通过 `Com_SendSignal` 写入配置的无效值，
 沿用信号的传输属性、更新位和组状态。未配置无效值时返回 `COM_SERVICE_NOT_AVAILABLE`，

@@ -108,6 +108,19 @@ void Com_HostTxError(CbkHandleIdType handle);
 #error "Invalid AOSAR_TEST_TX_CALLOUT"
 #endif /* (AOSAR_TEST_TX_CALLOUT) == STD_ON */
 
+/** @brief Opt in to successful Command and CAN FD transmissions. */
+#ifndef AOSAR_HOST_TX_ACK
+#define AOSAR_HOST_TX_ACK STD_OFF
+#endif /* !defined(AOSAR_HOST_TX_ACK) */
+#if (AOSAR_HOST_TX_ACK) == STD_ON
+/** @brief Index zero receives Command. Index one receives CAN FD. */
+#define COM_TX_ACK_CALLBACK_COUNT 2u
+#elif (AOSAR_HOST_TX_ACK) == STD_OFF
+#define COM_TX_ACK_CALLBACK_COUNT 0u
+#else
+#error "Invalid AOSAR_HOST_TX_ACK"
+#endif /* (AOSAR_HOST_TX_ACK) == STD_ON */
+
 /** @brief Transmit timeout notifications are off by default. */
 #ifndef AOSAR_HOST_TX_NOTIFICATIONS
 #define AOSAR_HOST_TX_NOTIFICATIONS STD_OFF

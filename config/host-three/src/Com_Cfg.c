@@ -20,6 +20,9 @@
 
 #include <stdint.h>
 
+_Static_assert((AOSAR_HOST_TX_ACK) ==
+                   (((COM_TX_ACK_CALLBACK_COUNT) > 0u) ? STD_ON : STD_OFF),
+               "Inconsistent Tx acknowledgement selection");
 _Static_assert((AOSAR_TEST_TX_CALLOUT) ==
                    (((COM_TX_CALLOUT_COUNT) > 0) ? STD_ON : STD_OFF),
                "Inconsistent Tx callout selection");
@@ -1035,6 +1038,15 @@ static const Com_TxTimeoutNotificationType Com_ByteTimeout = { 0u, 0xFFFFu };
 static const Com_TxTimeoutNotificationType Com_FdByteTimeout = { 1u, 0x412u };
 #endif /* (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u */
 
+#if (COM_TX_ACK_CALLBACK_COUNT) > 0u
+/* CommandState is PENDING. Group bindings use the first reference. */
+static const Com_TxNotificationType Com_StateAck = { 0u, 0u };
+static const Com_TxNotificationType Com_ByteAck = { 0u, 0xFFFFu };
+static const Com_TxNotificationType Com_FdByteAck = { 1u, 0x412u };
+static const Com_TxNotificationType Com_RecordAck = { 1u, 0x413u };
+static const Com_TxNotificationType Com_PageAck = { 1u, 0x414u };
+#endif /* (COM_TX_ACK_CALLBACK_COUNT) > 0u */
+
 AOSAR_TABLE_CONST Com_TxSignalConfigType
     AOSAR_TABLE(Com_TxSignalConfigs, COM_TX_SIGNAL_COUNT) = {
     AOSAR_AT(ComConf_ComSignal_FdPageSeqTx - (COM_RX_SIGNAL_COUNT)) {
@@ -1045,6 +1057,9 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
         .TransferProperty = COM_PENDING,
     },
     AOSAR_AT(ComConf_ComSignal_FdPageFlagsTx - (COM_RX_SIGNAL_COUNT)) {
+#if (COM_TX_ACK_CALLBACK_COUNT) > 0u
+        .AckNotification = &Com_PageAck,
+#endif /* (COM_TX_ACK_CALLBACK_COUNT) > 0u */
         .Layout = {
             .BitPosition = 504u, .BitSize = 8u, .Endianness = COM_LITTLE_ENDIAN,
             .Type = COM_UINT8,
@@ -1077,6 +1092,9 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
         .TransferProperty = COM_PENDING,
     },
     AOSAR_AT(ComConf_ComSignal_FdCountTx - (COM_RX_SIGNAL_COUNT)) {
+#if (COM_TX_ACK_CALLBACK_COUNT) > 0u
+        .AckNotification = &Com_RecordAck,
+#endif /* (COM_TX_ACK_CALLBACK_COUNT) > 0u */
         .Layout = {
             .BitPosition = 4u, .BitSize = 12u, .Endianness = COM_LITTLE_ENDIAN,
             .Type = COM_UINT16,
@@ -1119,6 +1137,9 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
         .TransferProperty = COM_PENDING, .HasInvalidValue = TRUE, .InvalidValue = 0xEu,
     },
     AOSAR_AT(ComConf_ComSignal_CommandState - (COM_RX_SIGNAL_COUNT)) {
+#if (COM_TX_ACK_CALLBACK_COUNT) > 0u
+        .AckNotification = &Com_StateAck,
+#endif /* (COM_TX_ACK_CALLBACK_COUNT) > 0u */
 #if ((AOSAR_HOST_TX_MODES) == STD_ON) || ((AOSAR_HOST_TX_MDT) == STD_ON) || \
     ((AOSAR_HOST_TX_N_TIMES) == STD_ON) || \
     ((AOSAR_HOST_TX_RETRY) == STD_ON) || ((AOSAR_HOST_TX_TRIGGER) == STD_ON)
@@ -1152,6 +1173,9 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
         .TimeoutTicks = 15u,
     },
     AOSAR_AT(ComConf_ComSignal_CommandByte - (COM_RX_SIGNAL_COUNT)) {
+#if (COM_TX_ACK_CALLBACK_COUNT) > 0u
+        .AckNotification = &Com_ByteAck,
+#endif /* (COM_TX_ACK_CALLBACK_COUNT) > 0u */
         .Layout = {
             .BitPosition = 16u, .BitSize = 8u,
             .Endianness = COM_LITTLE_ENDIAN,
@@ -1280,6 +1304,9 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
         .HasInvalidValue = TRUE, .InvalidValue = (Com_SignalValueType)-512,
     },
     AOSAR_AT(ComConf_ComSignal_FdByte - (COM_RX_SIGNAL_COUNT)) {
+#if (COM_TX_ACK_CALLBACK_COUNT) > 0u
+        .AckNotification = &Com_FdByteAck,
+#endif /* (COM_TX_ACK_CALLBACK_COUNT) > 0u */
         .HasInvalidValue = TRUE, .InvalidValue = 0xFFu,
         .Layout = {
             .BitPosition = 504u, .BitSize = 8u,

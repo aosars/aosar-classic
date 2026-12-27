@@ -72,7 +72,7 @@ MIXED 的纯周期帧也可提供这次成功（`SWS_Com_00494`）。
 ## 验收契约
 
 `host-three` 的 `com_groups` 覆盖
-[GRP-01 至 GRP-15](../tests/acceptance/test_com_groups.c)。
+[GRP-01 至 GRP-18](../tests/acceptance/test_com_groups.c)。
 两个接收组共享经典 CAN I-PDU，两个发送组共享 CAN FD I-PDU。
 `com_rx_timeout` 使用 Dem 测试替身验证
 [DM-01 至 DM-12](../tests/acceptance/test_com_rx_timeout.c)。
@@ -94,6 +94,9 @@ MIXED 的纯周期帧也可提供这次成功（`SWS_Com_00494`）。
 | GRP-13 | 单次发送切换至重复发送，确认旧帧后在下次提交前停组，不报错。 |
 | GRP-14 | 总线关闭导致 FD 发送失败，最后一次停组仅报一次，单独重启不产生新触发。 |
 | GRP-15 | Command 回调启动 DiagnosticTx 并重写 FdByte。两次停组分别通知各自尚未确认的写入。 |
+| GRP-16 | 两次写 CommandByte。第二次因邮箱忙被拒，旧确认后停组仍报错一次。重启后重发保留的第二个字节。 |
+| GRP-17 | 第二次写 FdByte 同步确认后，旧硬件帧再成功。每个绑定收到两次成功通知，停组无错误。 |
+| GRP-18 | 总线关闭使 FdByte 发送失败。恢复后显式重发原字节，成功通知一次，停组无错误。 |
 
 `BatteryIPdu` 采用 10 ms 周期。首次和后续超时周期数分别为 `BatteryState` 10/5、
 `BatteryVoltage` 20/10、`BatteryByte` 15/8。使用[帧 `0x777`][frame]，载荷为 `A5 3C 7E`。

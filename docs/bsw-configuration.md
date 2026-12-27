@@ -1105,6 +1105,30 @@ expressions and IDs outside uint16 fail compilation.
 [tp-type]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=161
 [tp-copy]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=207
 
+## Tx success callbacks
+
+Set `COM_TX_ACK_CALLBACK_COUNT` in `Com_Cfg.h` to the number of application
+functions in `Com_TxAckCallbacks`. Omit the count or set it to zero to keep
+the existing tables and runtime layout. A positive count requires Tx
+I-PDUs and supports up to 65,536 slots indexed by `uint16`. Use the same
+header for Com, the ECU tables and the application. The build checks that
+the preprocessor and C agree on disabled, partial or full capacity and on
+the `host-three` switch `AOSAR_HOST_TX_ACK`. Index 65,535 is valid only at
+full capacity. Group placement and function binding checks still apply.
+
+For each participating signal, set `AckNotification` to a static
+`Com_TxNotificationType`. Its `CallbackIndex` selects the function. Its
+`Handle` supplies the application ID from 0 through 65,535
+(`ECUC_Com_10033`). Leave the pointer null to skip the signal. For a group
+use only its first entry in `Com_TxSignalRefs`. Both `COM_PENDING` and
+`COM_TRIGGERED` qualify, even with monitoring and stop callbacks disabled.
+
+The build and `Com_Init` reject indices outside the table and bindings on
+other group members. Initialization also rejects null application functions.
+The host uses one immediate [success binding](com-tx-timing.md#tx-success-notifications)
+per signal or group. Other callback types still need runtime support.
+The configurator must resolve function names and generate declarations.
+
 ## Tx stop callbacks
 
 Set `COM_TX_ERROR_NOTIFICATION` to `STD_ON` to enable [last-stop

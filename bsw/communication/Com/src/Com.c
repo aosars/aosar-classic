@@ -535,6 +535,9 @@ static void Com_SetTxGroupMember(PduIdType id, boolean start,
                 buffer->ReloadDelay = FALSE;
             }
 #endif /* (COM_TX_TP_COUNT) > 0 */
+#if (COM_TX_ACK_CALLBACK_COUNT) > 0u
+            buffer->SingleInFlight = FALSE;
+#endif /* (COM_TX_ACK_CALLBACK_COUNT) > 0u */
             buffer->Sequence = (Com_TxSequenceType){ 0 };
             buffer->DelayTicks = 0u;
             buffer->PendingRequests = COM_TX_REQUEST_NONE;

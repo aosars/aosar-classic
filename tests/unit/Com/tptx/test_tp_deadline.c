@@ -3,16 +3,18 @@
 
 /**
  * @file test_tp_deadline.c
- * @brief Check unsigned tick boundaries through the TP layout validator.
+ * @brief Check TP layout boundaries and missing application bindings.
  */
 
 #include "Com.h"
 #include "Com_Cfg.h"
 #include "Com_Config.h"
 #include "Com_TxConfig.h"
+#include "ComStack_Types.h"
 #include "Std_Types.h"
 #include "unity.h"
 
+#include <stddef.h>
 #include <stdint.h>
 
 /* Adjacent references occupy different bytes. Each validation below
@@ -32,6 +34,16 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[COM_TX_SIGNAL_COUNT] = {
     { .Layout = { 8u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 0u, NULL_PTR },
       .TimeoutTicks = 1u }
 };
+
+/* The success table alone must enable the startup binding check. */
+const Com_TxAckCallbackType Com_TxAckCallbacks[COM_TX_ACK_CALLBACK_COUNT] = {
+    NULL
+};
+
+static void test_missing_tx_ack(void)
+{
+    TEST_ASSERT_FALSE(Com_ValidateCallbacks());
+}
 
 void setUp(void)
 {
@@ -67,5 +79,6 @@ int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_deadline_tick_width);
+    RUN_TEST(test_missing_tx_ack);
     return UNITY_END();
 }

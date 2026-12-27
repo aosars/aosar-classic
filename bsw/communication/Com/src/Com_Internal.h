@@ -338,6 +338,14 @@ typedef struct
     Com_TxRequestType
         SubmittingRequests; /**< Creditable sources while submitting. */
     boolean ReloadDelay;    /**< Pending hardware frame may reload MDT. */
+#if (COM_TX_ACK_CALLBACK_COUNT) > 0u
+    /* TxIPdu protects one-shot results independently of mode credit.
+     * Initial false. Last stop revokes the pending hardware result. */
+    boolean InlineAck; /**< Success to publish if PduR accepts this call. */
+    boolean
+        AttemptSingle; /**< This request and its retries can succeed alone. */
+    boolean SingleInFlight; /**< Accepted one-shot awaiting its own result. */
+#endif                      /* (COM_TX_ACK_CALLBACK_COUNT) > 0u */
 } Com_TxBufferType;
 
 extern Com_TxBufferType Com_TxBuffers[COM_TX_IPDU_COUNT];

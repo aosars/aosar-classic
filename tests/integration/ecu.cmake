@@ -226,6 +226,44 @@ reject_config("route for I-PDU 0")
 change("${table}" "${member} ${callback}" "${member}")
 change("${table}" "${leader}" "${leader} ${callback}")
 accept_config()
+
+# Success needs no timer. Check the callback index separately from the
+# application handle, and assign the binding only to the group leader.
+set(acks "COM_TX_ACK_CALLBACK_COUNT")
+change("${header}" "${stop} STD_ON" "${stop} STD_ON\n#define ${acks} 65537u")
+reject_config("Invalid Com Tx acknowledgement count")
+change("${header}" "${acks} 65537u" "${acks} 2u")
+if(cross)
+    # Here C selects two slots, but the wider preprocessor complement
+    # would disable the table or omit the callback index check.
+    foreach(other_count IN ITEMS 0u 65536u 65537u)
+        set(mismatch "((~0u == 0xFFFFFFFFu) ? 2u : ${other_count})")
+        change("${header}" "${acks} 2u" "${acks} ${mismatch}")
+        reject_config("Invalid Com Tx acknowledgement count")
+        change("${header}" "${acks} ${mismatch}" "${acks} 2u")
+    endforeach()
+endif()
+set(binding "static const Com_TxNotificationType ack = { 1u, 65535u };")
+set(signal_rows "AOSAR_TABLE_CONST Com_TxSignalConfigType")
+change("${table}" "${signal_rows}" "${binding}\n${signal_rows}")
+set(notify ".AckNotification = &ack,")
+change("${table}" "${member}" "${member} ${notify}")
+reject_config("route for I-PDU 0")
+change("${table}" "${member} ${notify}" "${member}")
+change("${table}" "${leader}" "${leader} ${notify}")
+change("${header}" "${acks} 2u" "${acks} 1u")
+reject_config("route for I-PDU 0")
+change("${header}" "${acks} 1u" "${acks} 2u")
+# LimitValue has no timer and no group. A valid index still applies.
+set(standalone "ComConf_ComSignal_LimitValue - (COM_RX_SIGNAL_COUNT)) {")
+change("${table}" "${standalone}" "${standalone} ${notify}")
+accept_config()
+# The full table accepts every uint16 index, including the last slot.
+change("${header}" "${acks} 2u" "${acks} 65536u")
+change("${table}" "ack = { 1u, 65535u }" "ack = { 65535u, 65535u }")
+accept_config()
+change("${header}" "${acks} 65536u" "${acks} 65535u")
+reject_config("route for I-PDU 0")
 configure_file("${host}/include/Com_Cfg.h" "${header}" COPYONLY)
 configure_file("${host}/src/Com_Cfg.c" "${table}" COPYONLY)
 
@@ -269,6 +307,11 @@ change("${header}" "65536u" "65537u")
 reject(native aosar_com "Com signal handles must fit")
 change("${header}" "65537u" "2u")
 execute_process(COMMAND ${check} COMMAND_ERROR_IS_FATAL ANY)
+
+# An Rx-only ECU must not reserve a Tx success table.
+change("${header}" "${groups}" "${groups}\n#define ${acks} 1u")
+reject_config("Invalid Com Tx acknowledgement count")
+change("${header}" "\n#define ${acks} 1u" "")
 
 # CFG-01..03. Filter identity, unique ownership and shortest frame.
 reject_input(src/CanIf_Cfg.c "0x456u" "0x123u" "share a filter key")

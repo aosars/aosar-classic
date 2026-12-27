@@ -22,6 +22,7 @@
 #include "host_can.h"
 #include "host_comm.h"
 #include "host_schm.h"
+#include "tx_ack.h"
 #include "unity.h"
 
 #ifdef TEST_DEV_ERROR_DETECT
@@ -326,6 +327,7 @@ static void set_mode(CanIf_PduModeType mode)
 
 void setUp(void)
 {
+    tx_ack_reset();
     memset(&hook, 0, sizeof(hook));
     memset(&pull, 0, sizeof(pull));
     successes = 0u;
@@ -620,7 +622,8 @@ static void expect_command_frames(unsigned remaining)
 /* CAL-14/19. A pure T0 cycle counts toward the event raised by its
  * hook. A cycle merged with an old event belongs to that old event.
  * The first frame with the new value always goes out at T1. */
-static void expect_mixed_event(unsigned remaining, boolean inlineResult)
+static void expect_mixed_event(unsigned remaining, boolean inlineResult,
+                               unsigned explicitAck)
 {
     hook.event = TRUE;
     attempt(PduRConf_PduRSrcPdu_Command, 3u, E_OK);
@@ -632,13 +635,15 @@ static void expect_mixed_event(unsigned remaining, boolean inlineResult)
         TEST_ASSERT_EQUAL_UINT(0u, successes);
         complete(0x421u, 3u);
     }
+    tx_ack_check(explicitAck, 0u, 0u);
     expect_command_frames(remaining);
+    tx_ack_check(explicitAck + 1u, 0u, 0u);
 }
 
 static void test_callout_cycle_credit(void)
 {
     write_byte(ComConf_ComSignal_CommandState, 2u);
-    expect_mixed_event(2u, FALSE);
+    expect_mixed_event(2u, FALSE, 0u);
 }
 
 /* NONE revokes the frozen cycle. Returning to MIXED in the same hook
@@ -649,14 +654,14 @@ static void test_callout_revoked_cycle(void)
     trigger(command);
     hook.silence = TRUE;
     hook.resume = TRUE;
-    expect_mixed_event(3u, FALSE);
+    expect_mixed_event(3u, FALSE, 1u);
 }
 
 static void test_callout_merged_credit(void)
 {
     write_byte(ComConf_ComSignal_CommandState, 2u);
     write_byte(ComConf_ComSignal_CommandByte, 0x11u);
-    expect_mixed_event(3u, FALSE);
+    expect_mixed_event(3u, FALSE, 0u);
 }
 
 /* CAL-15/19. Keep the T0 hardware write pending through the T5 veto.
@@ -1035,7 +1040,7 @@ static void test_inline_cycle_credit(void)
 {
     write_byte(ComConf_ComSignal_CommandState, 2u);
     set_mode(CANIF_TX_OFFLINE_ACTIVE);
-    expect_mixed_event(2u, TRUE);
+    expect_mixed_event(2u, TRUE, 0u);
 }
 
 /* TRG-09, CAL-19. The inline explicit result cannot spend the hardware event's
@@ -1048,12 +1053,15 @@ static void test_inline_credit(void)
     trigger(data);
     attempt(PduRConf_PduRSrcPdu_FdData, 64u, E_OK);
     TEST_ASSERT_EQUAL_UINT(1u, successes);
+    tx_ack_check(0u, 1u, 0u);
     complete(AOSAR_CAN_FD_FLAG | 0x422u, 64u);
     set_mode(CANIF_ONLINE);
     idle(3u);
     expect_data();
+    tx_ack_check(0u, 1u, 0u);
     idle(4u);
     expect_data();
+    tx_ack_check(0u, 2u, 0u);
     idle(5u);
 }
 

@@ -161,6 +161,29 @@ extern const Com_RxTimeoutCallbackType
     Com_RxTimeoutCallbacks[COM_RX_TIMEOUT_CALLBACK_COUNT];
 #endif /* (COM_RX_TIMEOUT_CALLBACK_COUNT) > 0u */
 
+/** @brief Existing ECUs omit the optional Tx success callback table. */
+#ifndef COM_TX_ACK_CALLBACK_COUNT
+#define COM_TX_ACK_CALLBACK_COUNT 0u
+#endif /* !defined(COM_TX_ACK_CALLBACK_COUNT) */
+
+#if (COM_TX_ACK_CALLBACK_COUNT) > 0u
+/**
+ * @brief Acknowledge a successful signal or signal group transmission.
+ * @param[in] ComUserCbkHandleId Application handle, including zero.
+ * @note Synchronous outside TxIPdu in the serial confirmation caller or,
+ *       for inline results, in the Tx task after PduR returns E_OK.
+ *       Signal writes are allowed. Do not block, reenter scheduling or
+ *       change the controller lifecycle. Each periodic success or completed
+ *       N-Times request notifies once.
+ * @see SWS_Com_91016, SWS_Com_00883
+ */
+typedef void (*Com_TxAckCallbackType)(CbkHandleIdType ComUserCbkHandleId);
+
+/** @brief Application functions in ECU order. All entries must be bound. */
+extern const Com_TxAckCallbackType
+    Com_TxAckCallbacks[COM_TX_ACK_CALLBACK_COUNT];
+#endif /* (COM_TX_ACK_CALLBACK_COUNT) > 0u */
+
 #if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
 /**
  * @brief Notify the application synchronously when a transmit deadline expires.
@@ -789,7 +812,8 @@ BufReq_ReturnType Com_CopyTxData(PduIdType id, const PduInfoType *info,
  * @note Synchronous and reentrant, including inline completion. Drain old callbacks
  * before route reuse. Stopped sessions cannot credit a later transmission.
  * DET stops on development errors. Failed confirmations do not start Retry.
- * @see SWS_Com_00725, SWS_Com_00937, SWS_Com_00662
+ * Success notifications run after release of the TP session.
+ * @see SWS_Com_00725, SWS_Com_00937, SWS_Com_00662, SWS_Com_00883
  */
 void Com_TpTxConfirmation(PduIdType id, Std_ReturnType result);
 #endif /* (COM_TX_TP_COUNT) > 0 */
@@ -802,7 +826,8 @@ void Com_TpTxConfirmation(PduIdType id, Std_ReturnType result);
  * @note Reentrant for different TxPduId values only. The host serializes
  *       callbacks with transmit scheduling. Success clears confirmation
  *       bits and stops monitoring, or restarts it for NONE-only I-PDUs.
- *       Neither result consumes a queued request.
+ *       Neither result consumes a queued request. Success notifications
+ *       run outside TxIPdu, including for inline completion.
  * @warning Invalid handles and uninitialized calls stop execution when
  *          development error detection is enabled.
  * @see SWS_Com_00124, SWS_Com_00880, SWS_Com_00697
