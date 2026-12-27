@@ -164,7 +164,7 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[COM_TX_SIGNAL_COUNT] = {
     { .Layout = { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 3u, NULL_PTR },
       .AckNotification = &cycle_ack },
     { .Layout = { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 4u, NULL_PTR },
-      .TransferProperty = COM_TRIGGERED,
+      .TransferProperty = COM_TRIGGERED_ON_CHANGE,
       .ErrorCallback = &stopped,
       .ErrorHandle = 12u,
       .AckNotification = &repeat_ack,
@@ -751,6 +751,9 @@ static void test_veto(void)
 /* TP-26/28. The old result cannot credit the replacement sequence. */
 static void test_sequence(void)
 {
+    send(EVENT, 4u);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(0u, peer.sends[LOWER_REPEAT]);
     send(EVENT, 1u);
     tick(1u);
     Com_SwitchIpduTxMode(REPEAT, FALSE);
@@ -761,6 +764,7 @@ static void test_sequence(void)
     peer.inline_success = TRUE;
     tick(1u);
     TEST_ASSERT_EQUAL_UINT(2u, peer.sends[LOWER_REPEAT]);
+    send(EVENT, 2u);
     tick(3u);
     TEST_ASSERT_EQUAL_UINT(3u, peer.sends[LOWER_REPEAT]);
     TEST_ASSERT_EQUAL_UINT(0u, peer.acks[2]);
@@ -1160,9 +1164,12 @@ static void test_pending_stop(void)
     send(FLAG, 0x21u);
     peer.write_in_hook = TRUE;
     tick(1u);
+    TEST_ASSERT_EQUAL_UINT(0u, peer.acks[0]);
     PduR_CanTpTxConfirmation(RETURN_STREAM, E_OK);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.acks[0]);
     Com_IpduGroupStop(0u);
     TEST_ASSERT_EQUAL_UINT(1u, peer.errors[0]);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.acks[0]);
 }
 
 #if (COM_DEV_ERROR_DETECT) == STD_OFF

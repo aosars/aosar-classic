@@ -8,10 +8,10 @@ AUTOSAR CP R26-11 · Normal I-PDUs on Classical CAN and CAN FD.
 TX-01 through TX-10 retain zero minimum delay (MDT), zero repetitions
 and Retry off. [MDT-01](../tests/acceptance/test_com_groups.c) checks this
 baseline. [MDT-02 through MDT-08](../tests/acceptance/test_com_mdt.c)
-exercise both cyclic settings. [NT-01–06 and NT-08–11][nt] cover repetitions
+exercise both cyclic settings. [NT-01–06 and NT-08–19][nt] cover repetitions
 and deadlines, including MDT-06. [NT-07][exclude] checks update bits.
 [RET-01](../tests/unit/Com/test_com.c) checks rejection with Retry off.
-[RET-02 through RET-06 and INT-01 through INT-05][ret] enable Retry.
+[RET-02 through RET-13 and INT-01 through INT-05][ret] enable Retry.
 
 [ret]: ../tests/acceptance/test_com_retry.c
 [nt]: ../tests/acceptance/test_com_n_times.c
@@ -61,9 +61,38 @@ A delayed later slot retains the original phase. With period 10, a slot
 deferred from tick 10 to 12 still has its next due time at 20.
 [Annex B.5][phase]
 
+### Transfer properties
+
+For a signal or group in DIRECT or MIXED, apply its
+[configured property](bsw-configuration.md#tx-transfer-properties) at commit.
+A change is a difference from the **last local value**, initially the
+configured initial value. Compare scalar representations, including the
+stored floating-point bits, or compare array length and bytes. Check the
+dynamic length before CAN FD padding. A different CAN ID alone is not a
+signal change. A rejected send does not roll the value back.
+[SWS_Com_00734, SWS_Com_00768][changes]
+
+For a shadow group, compare the values at group commit. Ignore intermediate
+writes and apply any member selection. An array group copies the full span,
+including padding, but only member bits contribute to change detection.
+Invalidation follows the same rules. Equal writes still update filters and
+update bits. A mode change can itself start a transmission.
+[SWS_Com_00742, SWS_Com_00743, SWS_Com_00770][group-changes]
+
+Both single-send properties end an unfinished repetition sequence, even
+with N greater than zero. Their own success is sufficient. A dispatch hook
+that queues another send preserves the sampled single, including its
+notification and MDT. The new request waits for a later tick.
+Single sends respect Retry. An unchanged write with a change-based property
+leaves an existing sequence on its grid while the mode is stable.
+[SWS_Com_00767][changes], [SWS_Com_00769][group-changes]
+
+[changes]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=31
+[group-changes]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=32
+
 ### Repetitions and Retry
 
-- For `DIRECT` and the event part of `MIXED`, a positive repetition count
+- For an event with repetitions in `DIRECT` or `MIXED`, a positive count
   N requires N+1 successful confirmations. Allow for 256. Repeat at the
   configured interval from each event or repetition attempt. A new event
   replaces the sequence, including frozen repetitions. A late confirmation
@@ -116,11 +145,14 @@ immediate Tx processing. It keeps no deferred Tx callback queue.
 ## Deadlines and transitions
 
 Ordinary [Tx monitoring][dm] starts on first submission, even on rejection.
-Further attempts leave the running deadline intact. For a monitored
+This includes both single-send properties in modes with N greater than
+zero. A veto before submission cannot start a window. A one-tick first
+window allows the initial attempt and expires on the next tick.
+Retries leave the running deadline intact. For a monitored
 N-Times event, start at completion of the initiating send service, including
-a group commit. Shadow staging alone has no effect. Each new `DIRECT`
-N-Times event resets a running deadline, including one started by an explicit
-send. Only the final success ends sequence monitoring.
+a group commit. Shadow staging alone has no effect. In `DIRECT`
+with N greater than zero, any new event, including a single send, resets
+an already running deadline, even one started by an explicit send. Only the final success ends sequence monitoring.
 [Section 7.2.6.2.1][ntdm], [SWS_Com_00308][direct], [SWS_Com_00739][direct]
 
 The host adopts these interpretations where rules overlap.
@@ -169,13 +201,28 @@ For FD repetitions use a separate configuration without update bits.
 | NT-08 | Stop after a delayed MIXED cycle and one or two inline successes. Only the second case completes all three confirmations. |
 | NT-09 | Hold the first FD frame. With cyclic MDT off, three inline successes finish at T8. With it on, expiry at T10 prevents the third. Only the latter stop reports an error. Returning the old frame before or after stop adds no success. |
 | NT-10 | Confirm a standalone explicit request at T2. The MIXED event still needs T1, T3 and T5 for its own notification. |
-| NT-11 | Hold the pure T5 cycle after T1, T2 and T4. Confirm it after switching to NONE, expiry at T8 or the final inline success at T6. Each case adds one notification. |
+| NT-11 | Hold the pure T5 cycle after T1, T2 and T4. Confirm it after switching to NONE, expiry at T8 or the final inline success at T6. Each success adds one notification. A late failure adds none. |
+| NT-12 | An initial value leaves only the MIXED cycle. Equal writes keep the T2, T4 and T5 credits. |
+| NT-13 | Replace the merged T1 event with a single request. A second equal write requests one more frame. |
+| NT-14 | A late single success earns its own notification. The newer event still needs three successes. |
+| NT-15 | Change only length at the same FD DLC, then only the last byte. Include empty and maximum tails and invalidation. |
+| NT-16 | Commit the excluded leader without triggering. A selected tag or mode change starts N+1. |
+| NT-17 | Copy padding without triggering or restarting NT-01. A fixed array member change starts the sequence. |
+| NT-18 | A changed fixed array replaces repetitions with one send. Compare signed zero by its stored bits. |
+| NT-19 | A stopped write survives a preserving restart. An initialized restart restores the comparison baseline. |
 | RET-01 | With Retry off, rejection adds no attempt. |
 | RET-02 | Rejection leaves MDT idle. Retry next tick until accepted. |
 | RET-03 | Update 64 to 9 to 5 bytes. The accepted retry carries 5. |
 | RET-04 | Retries at 1 and 2 preserve repetitions at 5 and 10. |
 | RET-05 | Retries never extend the deadline. Expiry clears pending work. |
 | RET-06 | A retry survives a switch to NONE until the last stop. A pure cycle can still notify. A retired event or repetition cannot. |
+| RET-07 | Retry one rejected group send across a mode switch. The next unchanged commit also sends once despite N=2. |
+| RET-08 | With N=1, a serialized group change sends once. Padding alone and repeated invalidation send nothing. |
+| RET-09 | An unchanged dynamic write sets the update bit. The first explicit send consumes it. |
+| RET-10 | A hook replaces a merged MIXED repetition sequence with a single send. Only a separate explicit request can acknowledge the old frame. |
+| RET-11 | A hook writes a second single. Confirm both images once, with and without a cycle in the first slot. |
+| RET-12 | Veto a single and the cycles through T13. No submission or timeout occurs. Accept the same value afterward. |
+| RET-13 | With a one-tick first window, reject the FD array group at T1, cancel its retry at T2 and recover on a new change. |
 | INT-01 | Merge cycle and repeat after MDT. On rejection retry next tick. |
 | INT-02 | Inline success leaves no stale retry or completed sequence. |
 | INT-03 | A late MIXED cyclic success can credit a new sequence. |

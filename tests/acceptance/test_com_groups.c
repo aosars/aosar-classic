@@ -3,7 +3,7 @@
 
 /**
  * @file test_com_groups.c
- * @brief Exercise GRP-01 through GRP-18 on the host-three ECU.
+ * @brief Exercise GRP-01 through GRP-19 on the host-three ECU.
  */
 
 #include "Aosar_HostCan.h"
@@ -1388,6 +1388,39 @@ static void test_pull_ack(void)
     tx_ack_check(1u, 0u, 0u);
 }
 
+/* GRP-19. Drain the stopped frame before an independent pull reuses
+ * the same handle. Neither a failed pull result nor its duplicate earns
+ * a success notification for the replacement image. */
+static void test_pull_after_restart(void)
+{
+    const Com_IpduGroupIdType vehicle = ComConf_ComIPduGroup_VehicleTx;
+    const PduIdType id = ComConf_ComIPdu_FdData;
+    Aosar_HostCanFrameType frame;
+    uint8 bytes[64];
+    PduInfoType pdu = { bytes, NULL_PTR, sizeof(bytes) };
+    Com_IpduGroupStart(vehicle, TRUE);
+    send_fd_byte(0x4Eu);
+    tick(1u);
+    Com_IpduGroupStop(vehicle);
+    TEST_ASSERT_EQUAL_UINT(1u, stops[STOP_FD_BYTE]);
+    Com_IpduGroupStart(vehicle, TRUE);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(64u, frame.Length);
+    TEST_ASSERT_EQUAL_HEX8(0x4Eu, frame.Data[63]);
+    tx_ack_check(0u, 0u, 0u);
+    check_fixed_fd_pull(id, &pdu);
+    TEST_ASSERT_EQUAL_HEX8(0u, bytes[63]);
+    Com_TxConfirmation(id, E_NOT_OK);
+    Com_TxConfirmation(id, E_OK);
+    tx_ack_check(0u, 0u, 0u);
+    check_fixed_fd_pull(id, &pdu);
+    tx_ack_check(0u, 0u, 0u);
+    Com_TxConfirmation(id, E_OK);
+    tx_ack_check(0u, 1u, 0u);
+    Com_IpduGroupStop(vehicle);
+    TEST_ASSERT_EQUAL_UINT(1u, stops[STOP_FD_BYTE]);
+}
+
 static void test_reinitialization(void)
 {
     const uint8 value = 0xA5u;
@@ -1446,6 +1479,7 @@ int main(void)
     RUN_TEST(test_same_source_busy);
     RUN_TEST(test_failed_then_resubmitted);
     RUN_TEST(test_pull_ack);
+    RUN_TEST(test_pull_after_restart);
     RUN_TEST(test_reinitialization);
     return UNITY_END();
 }

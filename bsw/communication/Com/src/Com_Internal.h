@@ -377,10 +377,11 @@ void Com_UpdateCondition(uint32 index, const Com_ImageType *image);
 /**
  * @brief Apply the transfer policy once per committed update under TxIPdu.
  * @param[in] index Validated local index of the first committed Tx signal.
+ * @param[in] changed A field selected for change detection differs.
  * @retval E_OK The I-PDU is active, regardless of its transfer policy.
  * @retval COM_SERVICE_NOT_AVAILABLE The stopped I-PDU retains the update.
  */
-uint8 Com_RequestTx(uint32 index);
+uint8 Com_RequestTx(uint32 index, boolean changed);
 
 /** @brief Select the starting mode from the committed data under TxIPdu. */
 void Com_StartTxMode(PduIdType id, boolean initialize);

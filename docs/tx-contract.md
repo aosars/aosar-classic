@@ -76,6 +76,8 @@ or use [IpduM Multi-PDU Mapping][dynamic] outside this host profile.
    Com packs the field into the I-PDU, preserving adjacent bits. In a stable
    [`DIRECT`][mode] or `MIXED` mode, `PENDING` only updates data. A
    `TRIGGERED` write requests transmission even for an unchanged value.
+   [Change detection and single sends](com-tx-timing.md#transfer-properties)
+   use the same path for signals and group commits.
 2. The host advances [`Com_MainFunctionTx_Host`][schedule] explicitly. At the next
    tick, submit the latest image once per requested I-PDU. Use zero minimum
    delay, zero repetitions and [no automatic retry][retry]. Take a stable
@@ -183,14 +185,15 @@ Com tracks one deadline per monitored I-PDU.
 Classical CAN and CAN FD use the same [configuration rules][cfg].
 The timer is independent of the request flag and the CanIf pending record.
 At initialization, Com caches one `uint32` per Tx I-PDU for the shortest
-positive period among its signals and groups (`SWS_Com_00445`). Both
-`PENDING` and `TRIGGERED` count, even without a callback (`SWS_Com_00481`).
+positive period among its signals and groups (`SWS_Com_00445`).
+All transfer properties count, even without a callback (`SWS_Com_00481`).
 No signal scan is needed to start or reload the timer.
 
 For `NONE` alone, activation starts the first interval and success restarts
 the regular interval. With a second, active mode, `NONE` disables monitoring.
-These rules cover locally initiated transmissions without repetitions.
-[N-Times](com-tx-timing.md) monitors the entire event sequence.
+The following rules cover transmissions without repetitions. In DIRECT with
+N greater than zero, a new event resets an active timer as described in
+[deadlines and transitions](com-tx-timing.md#deadlines-and-transitions).
 
 - [Start][dm] just before `PduR_ComTransmit`, even on immediate rejection.
   Signal writes alone never start the timer. Use `ComFirstTimeout` on the

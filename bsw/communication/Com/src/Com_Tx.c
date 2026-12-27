@@ -204,6 +204,44 @@ static void Com_StoreTxId(uint32 index, const uint8 *metaData)
 }
 #endif /* COM_HAS_TX_METADATA */
 
+/**
+ * @brief Borrow the active bytes of a packed Tx array under TxIPdu.
+ * @param[in] image Non-null committed image or group shadow.
+ * @param[in] field Non-null, validated byte array in this image.
+ * @return Array view valid until the image is next written.
+ */
+static Com_ArrayValueType Com_TxArray(const Com_ImageType *image,
+                                      const Com_SignalConfigType *field)
+{
+    const uint32 start = Com_StartByte(field);
+    const Com_ArrayValueType value = { &image->Data[start],
+                                       (field->Type == COM_UINT8_DYN)
+                                           ? (image->Length - start)
+                                           : field->Array->Length };
+    return value;
+}
+
+/**
+ * @brief Compare against the last committed field before packing.
+ * @param[in] image Non-null Com image borrowed under TxIPdu.
+ * @param[in] field Validated field within the image.
+ * @param[in] scalar Scalar bits, ignored for arrays.
+ * @param[in] array Borrowed bytes with actual length, ignored for scalars.
+ * @retval TRUE The scalar representation, array length or content changed.
+ * @retval FALSE Same value, independent of metadata and padding.
+ * @see SWS_Com_00734, SWS_Com_00768
+ */
+static boolean Com_TxFieldChanged(const Com_ImageType *image,
+                                  const Com_SignalConfigType *field,
+                                  Com_SignalValueType scalar,
+                                  Com_ArrayValueType array)
+{
+    if (field->Array == NULL_PTR) {
+        return Com_UnpackSignal(field, image->Data) != scalar;
+    }
+    return !Com_ArraysEqual(Com_TxArray(image, field), array);
+}
+
 /* Invalidation follows the same update path as a write (SWS_Com_00099).
  * Both inputs are already in the representation used by the packer. */
 static uint8 Com_StoreTxSignal(uint32 index, Com_SignalValueType value,
@@ -238,6 +276,9 @@ static uint8 Com_StoreTxSignal(uint32 index, Com_SignalValueType value,
         return status;
     }
 #endif /* (COM_TX_SHADOW_COUNT) > 0u */
+    const boolean changed =
+        Com_TxOnChange(signal->TransferProperty) &&
+        Com_TxFieldChanged(&buffer->Image, &signal->Layout, value, array);
     Com_WriteField(&buffer->Image, &signal->Layout, value, array);
 #if COM_HAS_TX_METADATA
     if (metaData != NULL_PTR) {
@@ -247,7 +288,7 @@ static uint8 Com_StoreTxSignal(uint32 index, Com_SignalValueType value,
     (void)metaData;
 #endif /* COM_HAS_TX_METADATA */
     Com_UpdateCondition(index, &buffer->Image);
-    const uint8 status = Com_RequestTx(index);
+    const uint8 status = Com_RequestTx(index, changed);
     SchM_Exit_Com_TxIPdu();
     return status;
 }
@@ -417,23 +458,76 @@ uint8 Com_InvalidateSignal(Com_SignalIdType SignalId)
                              NULL_PTR);
 }
 
-#if (COM_TX_SHADOW_COUNT) > 0u
-/* Merge only the member bits. Interleaved standalone fields and other
- * groups may have changed since the last commit (SWS_Com_00050). */
-static void Com_CommitMember(Com_ImageType *image, const Com_ImageType *shadow,
-                             const Com_SignalConfigType *signal)
+#if (COM_TX_SIGNAL_GROUP_COUNT) > 0u
+/**
+ * @brief Compare only serialized member bits before copying the whole span.
+ * @param[in] image Non-null committed image borrowed under TxIPdu.
+ * @param[in] group Validated fixed array group within the image.
+ * @param[in] data Caller-owned bytes covering the group, including gaps.
+ * @retval TRUE At least one contributing member changed.
+ * @retval FALSE Only padding or excluded members may differ.
+ * @see SWS_Com_00846, SWS_Com_00847, SWS_Com_00743
+ */
+static boolean Com_TxArrayGroupChanged(const Com_ImageType *image,
+                                       const Com_SignalGroupConfigType *group,
+                                       const uint8 *data)
 {
-    if (signal->Array == NULL_PTR) {
-        Com_PackSignal(signal, Com_UnpackSignal(signal, shadow->Data),
-                       image->Data);
-    } else {
-        const uint32 start = Com_StartByte(signal);
-        const Com_ArrayValueType value = { &shadow->Data[start],
-                                           (signal->Type == COM_UINT8_DYN)
-                                               ? (shadow->Length - start)
-                                               : signal->Array->Length };
-        Com_WriteField(image, signal, 0u, value);
+    for (uint32 i = 0u; i < group->SignalCount; ++i) {
+        const uint32 index =
+            Com_TxSignalIndex(Com_TxSignalRefs[group->FirstRef + i]);
+        const Com_TxSignalConfigType *member = &Com_TxSignalConfigs[index];
+        if (member->GroupTransferProperty == COM_GROUP_PENDING) {
+            continue;
+        }
+        const Com_SignalConfigType *field = &member->Layout;
+        if (field->Array != NULL_PTR) {
+            const uint32 offset = Com_StartByte(field) - group->ArrayStart;
+            if (memcmp(&image->Data[Com_StartByte(field)], &data[offset],
+                       field->Array->Length) != 0) {
+                return TRUE;
+            }
+        } else {
+            for (uint32 bit = 0u; bit < field->BitSize; ++bit) {
+                const uint32 position = Com_BitPosition(field, bit);
+                const uint32 byte = position / 8u;
+                const uint8 mask = Com_BitMask(position);
+                if ((image->Data[byte] & mask) !=
+                    (data[byte - group->ArrayStart] & mask)) {
+                    return TRUE;
+                }
+            }
+        }
     }
+    return FALSE;
+}
+#endif /* (COM_TX_SIGNAL_GROUP_COUNT) > 0u */
+
+#if (COM_TX_SHADOW_COUNT) > 0u
+/**
+ * @brief Commit one shadow member without overwriting interleaved fields.
+ * @param[in,out] image Non-null committed image borrowed under TxIPdu.
+ * @param[in] shadow Non-null shadow borrowed under the same lock.
+ * @param[in] signal Validated member in both images.
+ * @param[in] compare TRUE if this member can still trigger the group.
+ * @retval TRUE Comparison requested and the member changed.
+ * @retval FALSE Comparison skipped or the member was unchanged.
+ * @see SWS_Com_00050, SWS_Com_00742, SWS_Com_00743
+ */
+static boolean Com_CommitMember(Com_ImageType *image,
+                                const Com_ImageType *shadow,
+                                const Com_SignalConfigType *signal,
+                                boolean compare)
+{
+    const Com_SignalValueType scalar =
+        (signal->Array == NULL_PTR) ? Com_UnpackSignal(signal, shadow->Data)
+                                    : 0u;
+    const Com_ArrayValueType value = (signal->Array == NULL_PTR)
+                                         ? (Com_ArrayValueType){ NULL_PTR, 0u }
+                                         : Com_TxArray(shadow, signal);
+    const boolean changed =
+        compare && Com_TxFieldChanged(image, signal, scalar, value);
+    Com_WriteField(image, signal, scalar, value);
+    return changed;
 }
 #endif /* (COM_TX_SHADOW_COUNT) > 0u */
 
@@ -486,26 +580,38 @@ static uint8 Com_CommitTxGroup(Com_SignalGroupIdType id, uint8 service,
     }
 #endif /* (COM_TX_SHADOW_COUNT) > 0u */
 
+    const boolean compare =
+        Com_TxOnChange(Com_TxSignalConfigs[first].TransferProperty);
+    boolean changed = FALSE;
     SchM_Enter_Com_TxIPdu();
     if (arrayAccess && (data != NULL_PTR)) {
+        changed = compare && Com_TxArrayGroupChanged(target, group, data);
         /* Include all padding, without repacking fields (SWS_Com_00846). */
         (void)memcpy(&target->Data[group->ArrayStart], data,
                      group->ArrayLength);
     } else if (service == COM_SID_INVALIDATE_SIGNAL_GROUP) {
-        boolean changed = FALSE;
+        boolean invalidated = FALSE;
         for (uint32 i = 0u; i < group->SignalCount; ++i) {
             const Com_TxSignalConfigType *member =
                 &Com_TxSignalConfigs[Com_TxSignalIndex(members[i])];
             if (member->HasInvalidValue) {
                 const Com_ArrayConfigType *array = member->Layout.Array;
+                const Com_ArrayValueType value =
+                    (array != NULL_PTR) ? array->Invalid
+                                        : (Com_ArrayValueType){ NULL_PTR, 0u };
+                /* A shadow is compared when committed below. Array groups
+                 * invalidate their members directly in the live image. */
+                if (arrayAccess && compare && !changed &&
+                    (member->GroupTransferProperty != COM_GROUP_PENDING)) {
+                    changed = Com_TxFieldChanged(target, &member->Layout,
+                                                 member->InvalidValue, value);
+                }
                 Com_WriteField(target, &member->Layout, member->InvalidValue,
-                               (array != NULL_PTR)
-                                   ? array->Invalid
-                                   : (Com_ArrayValueType){ NULL_PTR, 0u });
-                changed = TRUE;
+                               value);
+                invalidated = TRUE;
             }
         }
-        if (!changed) {
+        if (!invalidated) {
             SchM_Exit_Com_TxIPdu();
             return COM_SERVICE_NOT_AVAILABLE;
         }
@@ -526,9 +632,15 @@ static uint8 Com_CommitTxGroup(Com_SignalGroupIdType id, uint8 service,
         }
 #endif /* (COM_TX_METADATA_SHADOW_COUNT) > 0 */
         for (uint32 i = 0u; i < group->SignalCount; ++i) {
-            const uint32 member = Com_TxSignalIndex(members[i]);
-            Com_CommitMember(&buffer->Image, target,
-                             &Com_TxSignalConfigs[member].Layout);
+            const Com_TxSignalConfigType *member =
+                &Com_TxSignalConfigs[Com_TxSignalIndex(members[i])];
+            const boolean selected =
+                compare && !changed &&
+                (member->GroupTransferProperty != COM_GROUP_PENDING);
+            if (Com_CommitMember(&buffer->Image, target, &member->Layout,
+                                 selected)) {
+                changed = TRUE;
+            }
         }
     }
 #endif /* (COM_TX_SHADOW_COUNT) > 0u */
@@ -540,7 +652,7 @@ static uint8 Com_CommitTxGroup(Com_SignalGroupIdType id, uint8 service,
     for (uint32 i = 0u; i < group->SignalCount; ++i) {
         Com_UpdateCondition(Com_TxSignalIndex(members[i]), &buffer->Image);
     }
-    const uint8 status = Com_RequestTx(first);
+    const uint8 status = Com_RequestTx(first, changed);
     SchM_Exit_Com_TxIPdu();
     return status;
 #else
@@ -963,14 +1075,16 @@ static void Com_StartTxRequest(PduIdType id, Com_TxRequestType requests)
 #endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
 #if (COM_TX_ACK_CALLBACK_COUNT) > 0u
     Com_TxBufferType *buffer = &Com_TxBuffers[id];
-    /* A pure cycle succeeds alone if no event takes credit. When a hook
-     * replaces a merged event, only a surviving explicit send can do so. */
-    const Com_TxRequestType independent =
-        (buffer->SubmittingRequests == COM_TX_REQUEST_NONE)
-            ? COM_TX_EXPLICIT_SOURCES
-            : COM_TX_INDEPENDENT;
-    buffer->AttemptSingle =
-        (buffer->Sequence.Remaining == 0u) || ((requests & ~independent) == 0u);
+    /* Replacing a repeated event removes its event bit but can leave
+     * a merged cycle. Only a surviving explicit send or an event with
+     * zero repetitions can still acknowledge the sampled image. */
+    if (buffer->SubmittingRequests == COM_TX_REQUEST_NONE) {
+        buffer->AttemptSingle =
+            (requests & (COM_TX_EXPLICIT_SOURCES | COM_TX_REQUEST_EVENT)) != 0u;
+    } else {
+        buffer->AttemptSingle = (buffer->Sequence.Remaining == 0u) ||
+                                ((requests & ~COM_TX_INDEPENDENT) == 0u);
+    }
 #elif (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_OFF
     (void)requests;
 #endif /* (COM_TX_ACK_CALLBACK_COUNT) > 0u */

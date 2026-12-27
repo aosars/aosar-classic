@@ -63,13 +63,29 @@ _Static_assert((COM_TX_CALLOUT_COUNT) == 0, "Inconsistent Tx callout count");
 
 /**
  * @brief Signal update policy for DIRECT and the event part of MIXED.
- * @see SWS_Com_00625
+ * @see ECUC_Com_00232, SWS_Com_00734, SWS_Com_00767, SWS_Com_00768
  */
 typedef enum
 {
-    COM_PENDING,  /**< Update the field only. */
-    COM_TRIGGERED /**< Also request transmission on the next tick. */
+    COM_PENDING,             /**< Update without an event. */
+    COM_TRIGGERED,           /**< Request the configured sequence. */
+    COM_TRIGGERED_ON_CHANGE, /**< Request the sequence on a new value or size. */
+    COM_TRIGGERED_WITHOUT_REPETITION,          /**< Request one transmission. */
+    COM_TRIGGERED_ON_CHANGE_WITHOUT_REPETITION /**< Once on change. */
 } Com_TransferPropertyType;
+
+#if (COM_TX_SIGNAL_GROUP_COUNT) > 0u
+/**
+ * @brief Optional selection for a TRIGGERED_ON_CHANGE group.
+ * @see ECUC_Com_00560, SWS_Com_00742, SWS_Com_00743
+ */
+typedef enum
+{
+    COM_GROUP_INHERIT, /**< Default for every member. Compare all members. */
+    COM_GROUP_PENDING, /**< Commit this member without comparing it. */
+    COM_GROUP_TRIGGERED_ON_CHANGE /**< Compare this member at group commit. */
+} Com_GroupSignalTransferPropertyType;
+#endif /* (COM_TX_SIGNAL_GROUP_COUNT) > 0u */
 
 /**
  * @brief ComTxIPduClearUpdateBit policy for a normal I-PDU.
@@ -154,6 +170,10 @@ typedef struct
     const Com_TxNotificationType
         *AckNotification; /**< Success binding or NULL_PTR to omit. */
 #endif                    /* (COM_TX_ACK_CALLBACK_COUNT) > 0u */
+#if (COM_TX_SIGNAL_GROUP_COUNT) > 0u
+    Com_GroupSignalTransferPropertyType
+        GroupTransferProperty; /**< All members explicit or all inherit. */
+#endif                         /* (COM_TX_SIGNAL_GROUP_COUNT) > 0u */
 } Com_TxSignalConfigType;
 
 /**
@@ -338,6 +358,58 @@ static inline boolean Com_ValidateTxMode(const Com_TxModeConfigType *mode,
 }
 
 /**
+ * @brief Identify transfer properties that compare committed values.
+ * @param[in] property Signal or group policy from the ECU table.
+ * @retval TRUE Compare length and value before overwriting the field.
+ * @retval FALSE Scheduling does not depend on the previous value.
+ */
+static inline boolean Com_TxOnChange(Com_TransferPropertyType property)
+{
+    return (property == COM_TRIGGERED_ON_CHANGE) ||
+           (property == COM_TRIGGERED_ON_CHANGE_WITHOUT_REPETITION);
+}
+
+/**
+ * @brief Identify writes that can request the configured repetitions.
+ * @param[in] property Validated signal or group transfer property.
+ * @retval TRUE A triggering write requests N+1 transmissions.
+ * @retval FALSE The write either triggers once or stays pending.
+ */
+static inline boolean Com_TxRepeats(Com_TransferPropertyType property)
+{
+    return (property == COM_TRIGGERED) || (property == COM_TRIGGERED_ON_CHANGE);
+}
+
+/**
+ * @brief Check a field against its own or its group's transfer policy.
+ * @param[in] signal Non-null Tx row with a validated layout.
+ * @param[in] property Transfer property of the signal or group.
+ * @retval TRUE Supported property and a comparable field if required.
+ * @retval FALSE Unknown property or change detection on an empty field.
+ * @see ECUC_Com_00232, SWS_Com_CONSTR_00762
+ */
+static inline boolean Com_ValidTxTransfer(const Com_TxSignalConfigType *signal,
+                                          Com_TransferPropertyType property)
+{
+    if (Com_TxOnChange(property)) {
+#if (COM_TX_SIGNAL_GROUP_COUNT) > 0u
+        /* Even the first reference can opt out of the group's comparison.
+         * The group pass below checks selector consistency separately. */
+        if (signal->GroupTransferProperty == COM_GROUP_PENDING) {
+            return TRUE;
+        }
+#endif /* (COM_TX_SIGNAL_GROUP_COUNT) > 0u */
+        const Com_SignalConfigType *field = &signal->Layout;
+        /* Arrays use a byte capacity instead of ComBitSize. An empty
+         * sample is valid for a nonempty dynamic configuration. */
+        return (field->Array == NULL_PTR) ? (field->BitSize != 0u)
+                                          : (field->Array->Length != 0u);
+    }
+    return (property == COM_PENDING) || (property == COM_TRIGGERED) ||
+           (property == COM_TRIGGERED_WITHOUT_REPETITION);
+}
+
+/**
  * @brief Validate one transmit I-PDU and its signal bindings.
  * @param[in] ipdu Non-null ECU transmit list borrowed for this call.
  * @param[in,out] assigned Non-null caller-owned flags, one per Tx signal,
@@ -420,6 +492,8 @@ static inline boolean Com_ValidateTxLayout(const Com_TxIPduConfigType *ipdu,
     }
 
 #if (COM_TX_SIGNAL_GROUP_COUNT) > 0u
+    uint32 configuredMembers = 0u;
+    uint32 groupedMembers = 0u;
     if (!Com_ValidateSignalGroups(Com_TxSignalGroups, COM_TX_SIGNAL_GROUP_COUNT,
                                   COM_TX_SIGNAL_COUNT, layout)) {
         return FALSE;
@@ -442,7 +516,7 @@ static inline boolean Com_ValidateTxLayout(const Com_TxIPduConfigType *ipdu,
             signal->TimeoutNotification;
 #if (COM_TX_ERROR_NOTIFICATION) == STD_ON
         if ((signal->ErrorCallback != NULL) &&
-            (signal->TransferProperty != COM_TRIGGERED)) {
+            (signal->TransferProperty == COM_PENDING)) {
             return FALSE;
         }
 #endif /* (COM_TX_ERROR_NOTIFICATION) == STD_ON */
@@ -486,11 +560,15 @@ static inline boolean Com_ValidateTxLayout(const Com_TxIPduConfigType *ipdu,
             filtered = TRUE;
             always = always || (signal->Filter->Algorithm == COM_FILTER_ALWAYS);
         }
-        if ((signal->TransferProperty != COM_TRIGGERED) &&
-            (signal->TransferProperty != COM_PENDING)) {
+        if (!Com_ValidTxTransfer(signal, signal->TransferProperty)) {
             return FALSE;
         }
-        /* SWS_Com_00445, SWS_Com_00481. Include PENDING and TRIGGERED,
+#if (COM_TX_SIGNAL_GROUP_COUNT) > 0u
+        if (signal->GroupTransferProperty != COM_GROUP_INHERIT) {
+            ++configuredMembers;
+        }
+#endif /* (COM_TX_SIGNAL_GROUP_COUNT) > 0u */
+        /* SWS_Com_00445, SWS_Com_00481. Include every transfer property,
          * whether or not this entry has a notification. */
         minimum = Com_MinPositive(minimum, signal->TimeoutTicks);
         assigned[index] = TRUE;
@@ -516,10 +594,30 @@ static inline boolean Com_ValidateTxLayout(const Com_TxIPduConfigType *ipdu,
             return FALSE;
         }
         uint8 *bits = check->Members;
+        const uint32 first =
+            Com_TxSignalIndex(Com_TxSignalRefs[group->FirstRef]);
+        const Com_TxSignalConfigType *leader = &Com_TxSignalConfigs[first];
+        const boolean inherit =
+            leader->GroupTransferProperty == COM_GROUP_INHERIT;
+        if (!inherit) {
+            if (leader->TransferProperty != COM_TRIGGERED_ON_CHANGE) {
+                return FALSE;
+            }
+            groupedMembers += group->SignalCount;
+        }
         for (uint32 j = 0u; j < group->SignalCount; ++j) {
             const uint32 id = Com_TxSignalRefs[group->FirstRef + j];
             const Com_TxSignalConfigType *member =
                 &Com_TxSignalConfigs[Com_TxSignalIndex(id)];
+            /* ECUC_Com_00560. All members opt in together, including
+             * the first reference carrying the group's own policy. */
+            const Com_GroupSignalTransferPropertyType policy =
+                member->GroupTransferProperty;
+            if (inherit ? (policy != COM_GROUP_INHERIT)
+                        : ((policy != COM_GROUP_PENDING) &&
+                           (policy != COM_GROUP_TRIGGERED_ON_CHANGE))) {
+                return FALSE;
+            }
             if (group->ArrayLength != 0u) {
                 const Com_SignalConfigType *field = &member->Layout;
                 /* Serialized groups exclude range tests (SWS_Com_00848). */
@@ -543,7 +641,8 @@ static inline boolean Com_ValidateTxLayout(const Com_TxIPduConfigType *ipdu,
 #endif /* (COM_TX_ACK_CALLBACK_COUNT) > 0u */
             if (member->HasUpdateBit || (member->TimeoutTicks != 0u) ||
                 (member->TimeoutNotification != NULL_PTR) ||
-                (member->TransferProperty != COM_PENDING)) {
+                (member->TransferProperty != COM_PENDING) ||
+                !Com_ValidTxTransfer(member, leader->TransferProperty)) {
                 return FALSE;
             }
         }
@@ -551,6 +650,10 @@ static inline boolean Com_ValidateTxLayout(const Com_TxIPduConfigType *ipdu,
                                      bits, occupied, layout->Length)) {
             return FALSE;
         }
+    }
+    /* Groups are disjoint. Any extra selection belongs to a standalone. */
+    if (configuredMembers != groupedMembers) {
+        return FALSE;
     }
 #endif /* (COM_TX_SIGNAL_GROUP_COUNT) > 0u */
     *timeoutTicks = minimum;

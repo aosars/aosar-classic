@@ -871,6 +871,11 @@ AOSAR_TABLE_CONST Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus,
                       .RepetitionPeriodTicks = 1u,
                       .NumberOfRepetitions = 255u },
         .ModeFalse = &Com_Once,
+#elif (AOSAR_HOST_TX_RETRY) == STD_ON
+        .FirstTimeoutTicks = 1u,
+        .ModeTrue = { .Mode = COM_DIRECT,
+                      .RepetitionPeriodTicks = 2u,
+                      .NumberOfRepetitions = 1u },
 #elif (AOSAR_HOST_TX_TRIGGER) == STD_ON
         .MinimumDelayTicks = 3u,
         .ModeTrue = { .Mode = COM_NONE },
@@ -895,7 +900,7 @@ AOSAR_TABLE_CONST Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus,
 #endif /* (AOSAR_TEST_PULL) == STD_ON */
 #if ((COM_TX_CALLOUT_COUNT) > 1) && ((AOSAR_HOST_TX_TRIGGER) == STD_ON)
         .ClearUpdateBit = COM_CLEAR_ON_TRIGGER_TRANSMIT,
-#elif (AOSAR_HOST_TX_N_TIMES) == STD_OFF
+#elif ((AOSAR_HOST_TX_N_TIMES) == STD_OFF) && ((AOSAR_HOST_TX_RETRY) == STD_OFF)
         .ClearUpdateBit = COM_CLEAR_ON_TRANSMIT,
 #endif /* Trigger profile with pull callout */
     },
@@ -1064,14 +1069,21 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
             .BitPosition = 504u, .BitSize = 8u, .Endianness = COM_LITTLE_ENDIAN,
             .Type = COM_UINT8,
         },
+#if (AOSAR_HOST_TX_N_TIMES) == STD_ON
+        .TransferProperty = COM_TRIGGERED_ON_CHANGE,
+#elif (AOSAR_HOST_TX_RETRY) == STD_ON
+        .TimeoutTicks = 3u,
+        .TransferProperty = COM_TRIGGERED_ON_CHANGE_WITHOUT_REPETITION,
+#else
         .TransferProperty = COM_TRIGGERED,
+#endif /* (AOSAR_HOST_TX_N_TIMES) == STD_ON */
 #if (AOSAR_TEST_TX_STOP) == STD_ON
         .ErrorCallback = &Com_HostTxError,
         .ErrorHandle = 2u,
 #endif /* (AOSAR_TEST_TX_STOP) == STD_ON */
-#if (AOSAR_HOST_TX_N_TIMES) == STD_OFF
+#if ((AOSAR_HOST_TX_N_TIMES) == STD_OFF) && ((AOSAR_HOST_TX_RETRY) == STD_OFF)
         .HasUpdateBit = TRUE, .UpdateBitPosition = 15u,
-#endif /* (AOSAR_HOST_TX_N_TIMES) == STD_OFF */
+#endif /* N-Times and Retry off */
         .HasInvalidValue = TRUE, .InvalidValue = 0xFEu,
     },
     AOSAR_AT(ComConf_ComSignal_FdPageTagTx - (COM_RX_SIGNAL_COUNT)) {
@@ -1099,7 +1111,14 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
             .BitPosition = 4u, .BitSize = 12u, .Endianness = COM_LITTLE_ENDIAN,
             .Type = COM_UINT16,
         },
+#if (AOSAR_HOST_TX_N_TIMES) == STD_ON
+        .GroupTransferProperty = COM_GROUP_PENDING,
+        .TransferProperty = COM_TRIGGERED_ON_CHANGE,
+#elif (AOSAR_HOST_TX_RETRY) == STD_ON
+        .TransferProperty = COM_TRIGGERED_WITHOUT_REPETITION,
+#else
         .TransferProperty = COM_TRIGGERED,
+#endif /* (AOSAR_HOST_TX_N_TIMES) == STD_ON */
 #if (AOSAR_TEST_TX_STOP) == STD_ON
         .ErrorCallback = &Com_HostTxError,
         .ErrorHandle = 1u,
@@ -1124,6 +1143,9 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
             .BitPosition = 16u, .Endianness = COM_OPAQUE,
             .Type = COM_UINT8_N, .Array = &Com_ByteArray,
         },
+#if (AOSAR_HOST_TX_N_TIMES) == STD_ON
+        .GroupTransferProperty = COM_GROUP_TRIGGERED_ON_CHANGE,
+#endif /* (AOSAR_HOST_TX_N_TIMES) == STD_ON */
         .TransferProperty = COM_PENDING,
     },
     AOSAR_AT(ComConf_ComSignal_FdModeTx - (COM_RX_SIGNAL_COUNT)) {
@@ -1134,6 +1156,9 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
             .BitPosition = 392u, .BitSize = 4u, .Endianness = COM_LITTLE_ENDIAN,
             .Type = COM_UINT8,
         },
+#if (AOSAR_HOST_TX_N_TIMES) == STD_ON
+        .GroupTransferProperty = COM_GROUP_TRIGGERED_ON_CHANGE,
+#endif /* (AOSAR_HOST_TX_N_TIMES) == STD_ON */
         .TransferProperty = COM_PENDING, .HasInvalidValue = TRUE, .InvalidValue = 0xEu,
     },
     AOSAR_AT(ComConf_ComSignal_CommandState - (COM_RX_SIGNAL_COUNT)) {
@@ -1169,7 +1194,11 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
             .Endianness = COM_LITTLE_ENDIAN,
             .Type = COM_UINT16, .InitialValue = 0u,
         },
+#if ((AOSAR_HOST_TX_N_TIMES) == STD_ON) || ((AOSAR_HOST_TX_RETRY) == STD_ON)
+        .TransferProperty = COM_TRIGGERED_WITHOUT_REPETITION,
+#else
         .TransferProperty = COM_PENDING,
+#endif /* N-Times or Retry */
         .TimeoutTicks = 15u,
     },
     AOSAR_AT(ComConf_ComSignal_CommandByte - (COM_RX_SIGNAL_COUNT)) {
@@ -1181,7 +1210,11 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
             .Endianness = COM_LITTLE_ENDIAN,
             .Type = COM_UINT8, .InitialValue = 0x7Eu,
         },
+#if (AOSAR_HOST_TX_N_TIMES) == STD_ON
+        .TransferProperty = COM_TRIGGERED_ON_CHANGE,
+#else
         .TransferProperty = COM_TRIGGERED,
+#endif /* (AOSAR_HOST_TX_N_TIMES) == STD_ON */
 #if (AOSAR_TEST_TX_STOP) == STD_ON
         .ErrorCallback = &Com_HostTxError,
         .ErrorHandle = 0u,
@@ -1211,10 +1244,13 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
             .Type = COM_UINT8_DYN, .Array = &Com_Stream,
         },
 #if (AOSAR_HOST_TX_TRIGGER) == STD_ON
-        .TransferProperty = COM_PENDING, .HasInvalidValue = TRUE,
+        .TransferProperty = COM_PENDING,
+#elif ((AOSAR_HOST_TX_N_TIMES) == STD_ON) || ((AOSAR_HOST_TX_RETRY) == STD_ON)
+        .TransferProperty = COM_TRIGGERED_ON_CHANGE,
 #else
-        .TransferProperty = COM_TRIGGERED, .HasInvalidValue = TRUE,
+        .TransferProperty = COM_TRIGGERED,
 #endif /* (AOSAR_HOST_TX_TRIGGER) == STD_ON */
+        .HasInvalidValue = TRUE,
 #if (AOSAR_HOST_TX_N_TIMES) == STD_OFF
         .HasUpdateBit = TRUE, .UpdateBitPosition = 7u,
 #endif /* (AOSAR_HOST_TX_N_TIMES) == STD_OFF */
@@ -1224,7 +1260,12 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
             .BitPosition = 400u, .Endianness = COM_OPAQUE,
             .Type = COM_UINT8_N, .Array = &Com_FdBlock,
         },
-        .TransferProperty = COM_PENDING, .HasInvalidValue = TRUE,
+#if (AOSAR_HOST_TX_N_TIMES) == STD_ON
+        .TransferProperty = COM_TRIGGERED_ON_CHANGE_WITHOUT_REPETITION,
+#else
+        .TransferProperty = COM_PENDING,
+#endif /* (AOSAR_HOST_TX_N_TIMES) == STD_ON */
+        .HasInvalidValue = TRUE,
     },
     AOSAR_AT(ComConf_ComSignal_FdSpeedTx - (COM_RX_SIGNAL_COUNT)) {
         .Layout = {
@@ -1232,7 +1273,11 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
             .Endianness = COM_LITTLE_ENDIAN,
             .Type = COM_FLOAT32, .InitialValue = 0u,
         },
+#if (AOSAR_HOST_TX_N_TIMES) == STD_ON
+        .TransferProperty = COM_TRIGGERED_ON_CHANGE_WITHOUT_REPETITION,
+#else
         .TransferProperty = COM_PENDING,
+#endif /* (AOSAR_HOST_TX_N_TIMES) == STD_ON */
         .HasInvalidValue = TRUE, .InvalidValue = FD_SPEED_INVALID,
     },
     AOSAR_AT(ComConf_ComSignal_FdDistanceTx - (COM_RX_SIGNAL_COUNT)) {

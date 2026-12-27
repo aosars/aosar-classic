@@ -120,7 +120,7 @@ static void send_byte(Com_SignalIdType id, uint8 value)
  * returns to the default selection and requires 256 confirmations. */
 static void test_count_limits(void)
 {
-    const uint8 page[COM_FD_PAGE_LENGTH] = { 0xA5u, 0x5Au };
+    uint8 page[COM_FD_PAGE_LENGTH] = { 0xA5u, 0x5Au };
     Com_SwitchIpduTxMode(ComConf_ComIPdu_FdPageTx, FALSE);
     expect_frame(AOSAR_CAN_FD_FLAG | 0x424u, 64u);
     idle(2u);
@@ -131,6 +131,13 @@ static void test_count_limits(void)
         tx_ack_check(0u, 0u, 1u);
         expect_frame(AOSAR_CAN_FD_FLAG | 0x424u, 64u);
         TEST_ASSERT_EQUAL_HEX8_ARRAY(page, &frame.Data[2], sizeof(page));
+        if (i == 127u) {
+            /* NT-17. Updating only padding preserves the 256 credits. */
+            page[4] = 0xA5u;
+            TEST_ASSERT_EQUAL_UINT8(
+                E_OK, Com_SendSignalGroupArray(ComConf_ComSignalGroup_FdPageTx,
+                                               page));
+        }
     }
     idle(2u);
     tx_ack_check(0u, 0u, 2u);
@@ -392,6 +399,22 @@ static void test_cycle_after_switch(void)
     idle(6u);
 }
 
+/* NT-11. A failed late cycle after the switch cannot acknowledge the
+ * old image. Re-enable MIXED and confirm the next cycle once. */
+static void test_failed_cycle_after_switch(void)
+{
+    hold_mixed_cycle();
+    Com_SwitchIpduTxMode(ComConf_ComIPdu_Command, FALSE);
+    TEST_ASSERT_TRUE(host_comm_bus_off());
+    tx_ack_check(1u, 0u, 0u);
+    TEST_ASSERT_TRUE(host_comm_recover_controller());
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetPduMode(0u, CANIF_ONLINE));
+    Com_SwitchIpduTxMode(ComConf_ComIPdu_Command, TRUE);
+    expect_frame(0x421u, 3u);
+    TEST_ASSERT_EQUAL_HEX8(0x77u, frame.Data[2]);
+    tx_ack_check(2u, 0u, 0u);
+}
+
 static void test_cycle_after_timeout(void)
 {
     hold_mixed_cycle();
@@ -558,9 +581,250 @@ static void test_callback_replacement(void)
     idle(2u);
 }
 
+/* NT-12. The first write equals initialization. Only the cyclic frame
+ * is due. Later equal writes must leave T2/T4/T5 and its credit intact. */
+static void test_change_in_mixed(void)
+{
+    send_byte(ComConf_ComSignal_CommandState, 2u);
+    send_byte(ComConf_ComSignal_CommandByte, 0x7Eu);
+    expect_frame(0x421u, 3u);
+    tx_ack_check(1u, 0u, 0u);
+    send_byte(ComConf_ComSignal_CommandByte, 0x56u);
+    expect_frame(0x421u, 3u);
+    TEST_ASSERT_EQUAL_HEX8(0x56u, frame.Data[2]);
+    send_byte(ComConf_ComSignal_CommandByte, 0x56u);
+    idle(1u);
+    expect_frame(0x421u, 3u);
+    tx_ack_check(1u, 0u, 0u);
+    expect_frame(0x421u, 3u);
+    tx_ack_check(2u, 0u, 0u);
+    idle(3u);
+    Com_IpduGroupStop(vehicle);
+    TEST_ASSERT_EQUAL_UINT(0u, stop_errors);
+}
+
+/* NT-13. A one-shot replaces the old MIXED sequence. Its stale event
+ * result earns no credit. Writing the same 12-bit value triggers again. */
+static void test_one_shot_replaces_event(void)
+{
+    const uint16 value = 0xABCu;
+    send_byte(ComConf_ComSignal_CommandState, 2u);
+    send_byte(ComConf_ComSignal_CommandByte, 0x39u);
+    tick();
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignal(ComConf_ComSignal_CommandValue, &value));
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(3u, frame.Length);
+    TEST_ASSERT_EQUAL_HEX8(0u, frame.Data[1]);
+    tx_ack_check(0u, 0u, 0u);
+    expect_frame(0x421u, 3u);
+    TEST_ASSERT_EQUAL_HEX8(0xC2u, frame.Data[0]);
+    TEST_ASSERT_EQUAL_HEX8(0xABu, frame.Data[1]);
+    tx_ack_check(1u, 0u, 0u);
+    idle(1u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignal(ComConf_ComSignal_CommandValue, &value));
+    expect_frame(0x421u, 3u);
+    tx_ack_check(2u, 0u, 0u);
+    expect_frame(0x421u, 3u);
+    tx_ack_check(3u, 0u, 0u);
+    idle(3u);
+}
+
+/* NT-14. A confirmed one-shot is independent of a newer event even
+ * when both requests use the same lower-layer handle. */
+static void test_event_after_one_shot(void)
+{
+    const uint16 value = 2u;
+    send_byte(ComConf_ComSignal_CommandState, 2u);
+    expect_frame(0x421u, 3u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignal(ComConf_ComSignal_CommandValue, &value));
+    tick();
+    send_byte(ComConf_ComSignal_CommandByte, 0x79u);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(3u, frame.Length);
+    TEST_ASSERT_EQUAL_HEX8(0x7Eu, frame.Data[2]);
+    tx_ack_check(2u, 0u, 0u);
+    for (unsigned i = 0u; i < 3u; ++i) {
+        if (i != 0u) {
+            idle(1u);
+        }
+        tx_ack_check(2u, 0u, 0u);
+        expect_frame(0x421u, 3u);
+        TEST_ASSERT_EQUAL_HEX8(0x79u, frame.Data[2]);
+    }
+    tx_ack_check(3u, 0u, 0u);
+}
+
+/* NT-15. Compare the active tail, even when two lengths share one DLC.
+ * An identical write between the two attempts cannot restart the grid. */
+static void test_dynamic_changes(void)
+{
+    uint8 bytes[63] = { 0xAAu };
+    const Com_SignalIdType id = ComConf_ComSignal_FdStreamTx;
+    static const struct
+    {
+        uint8 tail;        /**< Actual Com signal length in bytes. */
+        uint8 frame_bytes; /**< CAN FD payload including prefix and padding. */
+        uint8 last; /**< Marker at the end of the common eight-byte prefix. */
+    } cases[] = { { 8u, 12u, 0u },    { 9u, 12u, 0u },     { 8u, 12u, 0u },
+                  { 8u, 12u, 0x51u }, { 63u, 64u, 0x51u }, { 0u, 1u, 0u } };
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendDynSignal(id, bytes, 1u));
+    idle(3u);
+    for (unsigned i = 0u; i < (sizeof(cases) / sizeof(cases[0])); ++i) {
+        const uint8 length = cases[i].tail;
+        bytes[7] = cases[i].last;
+        for (unsigned n = 0u; n < 2u; ++n) {
+            TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendDynSignal(id, bytes, length));
+            if (n != 0u) {
+                idle(1u);
+            }
+            expect_frame(AOSAR_CAN_FD_FLAG | 0x423u, cases[i].frame_bytes);
+            if (length != 0u) {
+                TEST_ASSERT_EQUAL_HEX8_ARRAY(bytes, &frame.Data[1], length);
+            }
+        }
+        TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendDynSignal(id, bytes, length));
+        idle(2u);
+    }
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_InvalidateSignal(id));
+    expect_frame(AOSAR_CAN_FD_FLAG | 0x423u, 3u);
+    TEST_ASSERT_EQUAL_HEX8(0xDEu, frame.Data[1]);
+    TEST_ASSERT_EQUAL_HEX8(0xADu, frame.Data[2]);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_InvalidateSignal(id));
+    idle(1u);
+    expect_frame(AOSAR_CAN_FD_FLAG | 0x423u, 3u);
+    idle(2u);
+}
+
+/* NT-16. The group leader is excluded from comparison. A staged change
+ * reverted before commit cannot trigger. The last member still can. */
+static void test_member_selection(void)
+{
+    const Com_SignalGroupIdType id = ComConf_ComSignalGroup_FdRecordTx;
+    const uint16 count = 0xABCu;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignal(ComConf_ComSignal_FdCountTx, &count));
+    send_byte(ComConf_ComSignal_FdModeTx, 5u);
+    send_byte(ComConf_ComSignal_FdModeTx, 0u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignalGroup(id));
+    idle(3u);
+    send_byte(ComConf_ComSignal_FdTagTx, 0x69u);
+    idle(1u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignalGroup(id));
+    for (unsigned i = 0u; i < 3u; ++i) {
+        if (i != 0u) {
+            /* The first event has MDT. With cyclic MDT off, the last
+             * frame follows the two-tick repetition period alone. */
+#if (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON
+            idle(2u);
+#else
+            idle((i == 1u) ? 2u : 1u);
+#endif /* (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON */
+        }
+        tx_ack_check(0u, 0u, 0u);
+        expect_frame(AOSAR_CAN_FD_FLAG | 0x422u, 64u);
+        TEST_ASSERT_EQUAL_HEX8(0xABu, frame.Data[1]);
+        TEST_ASSERT_EQUAL_HEX8(0x69u, frame.Data[2]);
+        TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignalGroup(id));
+    }
+    idle(4u);
+    tx_ack_check(0u, 1u, 0u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_InvalidateSignalGroup(id));
+    expect_frame(AOSAR_CAN_FD_FLAG | 0x422u, 64u);
+    TEST_ASSERT_EQUAL_HEX8(0xEu, frame.Data[49]);
+    Com_IpduGroupStop(vehicle);
+    TEST_ASSERT_EQUAL_UINT(1u, stop_errors);
+    TEST_ASSERT_EQUAL_UINT16(1u, stopped_handle);
+}
+
+/* NT-17. Copy padding without triggering. A change to just the tag
+ * (neither the leader nor the first wire byte) starts the sequence. */
+static void test_serialized_changes(void)
+{
+    uint8 page[COM_FD_PAGE_LENGTH] = { 0x12u, 0x34u };
+    const Com_SignalGroupIdType id = ComConf_ComSignalGroup_FdPageTx;
+    page[4] = 0x5Au;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignalGroupArray(id, page));
+    idle(2u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_TriggerIPDUSend(ComConf_ComIPdu_FdPageTx));
+    expect_frame(AOSAR_CAN_FD_FLAG | 0x424u, 64u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(page, &frame.Data[2], sizeof(page));
+    page[38] = 0xB8u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignalGroupArray(id, page));
+    expect_frame(AOSAR_CAN_FD_FLAG | 0x424u, 64u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(page, &frame.Data[2], sizeof(page));
+    tx_ack_check(0u, 0u, 1u);
+    Com_IpduGroupStop(vehicle);
+    TEST_ASSERT_EQUAL_UINT(1u, stop_errors);
+    TEST_ASSERT_EQUAL_UINT16(2u, stopped_handle);
+}
+
+/* NT-18. Compare fixed arrays and raw float bits without treating the
+ * remaining repetitions of the replaced DIRECT event as new requests. */
+static void test_direct_one_shot(void)
+{
+    uint8 block[7] = { 0u };
+    const Com_SignalIdType id = ComConf_ComSignal_FdBlockTx;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignal(id, block));
+    idle(2u);
+    send_byte(ComConf_ComSignal_FdByte, 9u);
+    expect_frame(AOSAR_CAN_FD_FLAG | 0x422u, 64u);
+    block[6] = 0xA3u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignal(id, block));
+    idle(2u);
+    expect_frame(AOSAR_CAN_FD_FLAG | 0x422u, 64u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(block, &frame.Data[50], sizeof(block));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignal(id, block));
+    idle(6u);
+    tx_ack_check(0u, 1u, 0u);
+    const float32 negative_zero = -0.0F;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignal(ComConf_ComSignal_FdSpeedTx, &negative_zero));
+    expect_frame(AOSAR_CAN_FD_FLAG | 0x422u, 64u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignal(ComConf_ComSignal_FdSpeedTx, &negative_zero));
+    idle(6u);
+    tx_ack_check(0u, 2u, 0u);
+}
+
+/* NT-19. A stopped write changes the comparison baseline. A preserving
+ * restart keeps it. Initialization restores the configured one-byte tail. */
+static void test_change_after_restart(void)
+{
+    const uint8 value[] = { 0xAAu, 0x10u };
+    const Com_SignalIdType id = ComConf_ComSignal_FdStreamTx;
+    Com_IpduGroupStop(vehicle);
+    TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
+                            Com_SendDynSignal(id, value, sizeof(value)));
+    Com_IpduGroupStart(vehicle, FALSE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendDynSignal(id, value, sizeof(value)));
+    idle(3u);
+    Com_IpduGroupStop(vehicle);
+    Com_IpduGroupStart(vehicle, TRUE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendDynSignal(id, value, 1u));
+    idle(3u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendDynSignal(id, value, sizeof(value)));
+    expect_frame(AOSAR_CAN_FD_FLAG | 0x423u, 3u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(value, &frame.Data[1], sizeof(value));
+    idle(1u);
+    expect_frame(AOSAR_CAN_FD_FLAG | 0x423u, 3u);
+    idle(3u);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_change_in_mixed);
+    RUN_TEST(test_one_shot_replaces_event);
+    RUN_TEST(test_event_after_one_shot);
+    RUN_TEST(test_dynamic_changes);
+    RUN_TEST(test_member_selection);
+    RUN_TEST(test_serialized_changes);
+    RUN_TEST(test_direct_one_shot);
+    RUN_TEST(test_change_after_restart);
     RUN_TEST(test_count_limits);
     RUN_TEST(test_group_repetitions);
     RUN_TEST(test_partial_success_timeout);
@@ -574,6 +838,7 @@ int main(void)
     RUN_TEST(test_failed_attempts);
     RUN_TEST(test_late_replaced_event);
     RUN_TEST(test_cycle_after_switch);
+    RUN_TEST(test_failed_cycle_after_switch);
     RUN_TEST(test_cycle_after_timeout);
 #if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
     RUN_TEST(test_cycle_after_final_success);

@@ -10,6 +10,7 @@ set_property(SOURCE ../support/host_comm.c ../support/host_can.c
     PROPERTY COMPILE_DEFINITIONS CanIf_RxIndication=trace_canif
 )
 
+set(tx_faults fill timeout transfer)
 function(add_rx_suite mode suffix)
     # Select one diagnostic mode independently of the production targets.
     foreach(module IN LISTS aosar_comm_modules)
@@ -41,9 +42,11 @@ function(add_rx_suite mode suffix)
     )
     if(reference_ecu)
         # Link malformed tables separately from the normal two-route fixture.
-        foreach(target IN ITEMS test_invalid_config_${mode}
-                                test_invalid_tx_fill_${mode}
-                                test_invalid_tx_timeout_${mode})
+        set(targets test_invalid_config_${mode})
+        foreach(fault IN LISTS tx_faults)
+            list(APPEND targets test_invalid_tx_${fault}_${mode})
+        endforeach()
+        foreach(target IN LISTS targets)
             add_executable(${target}
                 test_invalid_config.c ../support/com_tx_layout.c
             )
@@ -53,14 +56,15 @@ function(add_rx_suite mode suffix)
             )
         endforeach()
         target_compile_definitions(test_invalid_config_${mode} PRIVATE
-            TEST_INVALID_TX_FILL=STD_OFF TEST_INVALID_TX_TIMEOUT=STD_OFF
+            TEST_INVALID_RX_REFS=STD_ON
         )
-        target_compile_definitions(test_invalid_tx_fill_${mode} PRIVATE
-            TEST_INVALID_TX_FILL=STD_ON TEST_INVALID_TX_TIMEOUT=STD_OFF
-        )
-        target_compile_definitions(test_invalid_tx_timeout_${mode} PRIVATE
-            TEST_INVALID_TX_FILL=STD_OFF TEST_INVALID_TX_TIMEOUT=STD_ON
-        )
+        foreach(fault IN LISTS tx_faults)
+            string(TOUPPER "${fault}" option)
+            target_compile_definitions(test_invalid_tx_${fault}_${mode}
+                PRIVATE TEST_INVALID_RX_REFS=STD_OFF
+                    TEST_INVALID_TX_${option}=STD_ON
+            )
+        endforeach()
     endif()
 
     aosar_add_comm(rx_cansm_${mode} CanSM ${config})
@@ -92,7 +96,7 @@ if(reference_ecu)
                 "-DDETECT_OFF=$<TARGET_FILE:test_invalid_config_off>"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/../check_stop.cmake"
     )
-    foreach(fault IN ITEMS fill timeout)
+    foreach(fault IN LISTS tx_faults)
         add_test(NAME tx_invalid_${fault}
             COMMAND ${CMAKE_COMMAND} -DSUITE=invalid_tx
                     "-DPROGRAM=$<TARGET_FILE:test_invalid_tx_${fault}_on>"

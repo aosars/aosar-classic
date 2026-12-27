@@ -60,7 +60,8 @@ Com 只打包低 10 位，越界写入不改变 I-PDU。
 
 1. [`Com_SendSignal`][send] 返回 `E_OK` 表示 Com 接受更新。
    Com 写入信号并保留相邻位。保持 [`DIRECT`][mode] 或 `MIXED` 时，`PENDING` 只更新数据，
-   `TRIGGERED` 即使值不变也请求发送。
+   `TRIGGERED` 即使值不变也请求发送。独立信号和组提交复用同一套
+   [变化检测和单次发送逻辑](com-tx-timing.zh-CN.md#传输属性)。
 2. 主机显式推进 [`Com_MainFunctionTx_Host`][schedule]。下一个调度周期对每个有发送请求的
    I-PDU 提交一次最新数据。最小发送间隔和重复次数均为零，[关闭自动重试][retry]。
    在 SchM 独占区内取得稳定快照，退出后再调用 PduR。
@@ -145,13 +146,14 @@ I-PDU 保持不变。
 
 Com 为每个启用监控的 I-PDU 独立计时。初始化时，每个发送 I-PDU 用一个 `uint32`
 保存所属信号和信号组中最短的正周期（`SWS_Com_00445`）。
-`PENDING` 和 `TRIGGERED` 均参与计算，无需绑定回调（`SWS_Com_00481`）。
+五种传输属性均参与计算，无需绑定回调（`SWS_Com_00481`）。
 启动和重装计时器时无需重新遍历信号。
 经典 CAN 和 CAN FD 共用[配置规则][cfg]。计时器、发送请求标志和 CanIf 待确认记录相互独立。
 
 仅配置 `NONE` 时，激活即开始首次计时，成功确认后按常规间隔重新计时。
 另有主动发送模式时，切入 `NONE` 即关闭监控。以下规则适用于无重复的主动发送。
-[N-Times](com-tx-timing.zh-CN.md) 监控整个事件序列。
+`DIRECT` 且 N 大于零时，新事件会重置已启动的计时器，详见
+[超时监控与状态切换](com-tx-timing.zh-CN.md#超时监控与状态切换)。
 
 - 在调用 `PduR_ComTransmit` 前[启动计时][dm]，即使下层立即拒绝。仅写信号不计时。
   I-PDU 激活后仅首次计时使用 `ComFirstTimeout`，此后无论上次成功还是超时，均使用 `ComTimeout`。

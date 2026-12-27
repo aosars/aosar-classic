@@ -16,7 +16,7 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1241 distinct entries cover 232 service, callback and scheduler definitions
+The 1249 distinct entries cover 232 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
 The 139 bindings count each definition once, even with several instances.
@@ -24,7 +24,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Com | 360 | 58 | 46 | 318 | 17 | 0 | 22 | 0 | 3 |
+| Com | 368 | 58 | 46 | 328 | 16 | 0 | 21 | 0 | 3 |
 | PduR | 85 | 16 | 11 | 50 | 2 | 0 | 30 | 0 | 3 |
 | CanTp | 257 | 10 | 10 | 212 | 39 | 1 | 3 | 0 | 2 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
@@ -36,7 +36,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1241 | 232 | 139 | 867 | 161 | 1 | 183 | 11 | 18 |
+| Total | 1249 | 232 | 139 | 877 | 160 | 1 | 182 | 11 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -75,7 +75,7 @@ the ECU tables represent all standard variants.
 | C04 | P | [SWS_Com_00007][C04] | Signal types and conversion |
 | C05 | H | [SWS_Com_00123][C05] | Immediate receive and read |
 | C06 | H | [SWS_Com_00398][C06] | Deferred receive and Rx deadline |
-| C07 | P | [SWS_Com_00197][C07] | DIRECT signal writes |
+| C07 | H | [SWS_Com_00197][C07] | DIRECT signal writes |
 | C08 | H | [SWS_Com_00399][C08] | Tx scheduling and snapshots |
 | C09 | P | [SWS_Com_00445][C09] | Deadline configuration |
 | C10 | H | [SWS_Com_00333][C10] | Tx monitoring and late results |
@@ -140,6 +140,21 @@ I-PDUs. The host checks atomic copies, reception filtering and
 [transmit mode selection](../tests/acceptance/test_com_tx_modes.c).
 TP group transfers and concurrent target access remain unverified.
 
+C07 now covers all five [transfer properties](bsw-configuration.md#tx-transfer-properties)
+on the configured Tx signals and groups (`ECUC_Com_00232`, H).
+[NT-12–19 and RET-07–13](com-tx-timing.md#acceptance-contract) cover C12
+change detection (`SWS_Com_00734`, H) and single sends (00767, 00768).
+TP-26 checks that an equal write preserves the active TP event. C13 covers
+group commits with all or selected members (00742, 00743, 00769, 00770
+and `ECUC_Com_00560`). The [external ECU](../tests/integration/ecu.cmake)
+rejects invalid policies and incomplete selections, checks zero capacity in
+both member positions and warns only for reachable repetition sequences.
+RET-12 and RET-13 check a veto and the one-tick first window (`SWS_Com_00878`).
+`com_layout` and
+`tx_invalid_transfer` distinguish empty samples from zero capacity and
+check initialization with Det off and on (`SWS_Com_CONSTR_00762`).
+These results exclude gateway destinations and generated ARXML bindings.
+
 C07, C12 and C13 cover [MDT, N-Times and Retry](com-tx-timing.md#acceptance-contract)
 for normal I-PDUs, including the exclusion of update bits with repetitions.
 [Explicit sends](com-explicit-send.md#acceptance-contract) cover TRG-01 through
@@ -180,7 +195,7 @@ The host accepts ticks and requires one common positive first interval
 when enabled. Checking individual values in seconds and converting ARXML
 remain open (`ECUC_Com_00183`, `ECUC_Com_00263`, P).
 
-[GRP-01 through GRP-18](com-groups.md#acceptance-contract) cover shared groups
+[GRP-01 through GRP-19](com-groups.md#acceptance-contract) cover shared groups
 and stopped I-PDUs. [DM-01 through DM-12](../tests/acceptance/test_com_rx_timeout.c)
 cover reception deadlines, Rx update bits and a Dem test double. The same
 suite verifies immediate and deferred reception notifications.
@@ -215,14 +230,15 @@ buffered TP signals (`SWS_Com_00479`, H). GRP-09–11, GRP-13–18 and TP-32
 check configured handles, failure recovery and a different group starting
 during notification. [NT-08–09](com-tx-timing.md#acceptance-contract)
 separate completion of the sequence from the last frame's origin.
-The host covers DIRECT and MIXED with `COM_TRIGGERED`. MCU interrupt
+NT-12 and NT-16 check change-based triggers on both buses. MCU interrupt
 ordering remains open.
 
 C18 covers [Tx success notifications](com-tx-timing.md#tx-success-notifications)
 (`SWS_Com_91016`, H). GRP-16–18 distinguish a busy write, an inline FD
-success and recovery from bus-off. NT-01, NT-04 and NT-08–11 check
+success and recovery from bus-off. GRP-19 drains an old result before
+reusing the handle for independent pulls. NT-01, NT-04 and NT-08–14 check
 periodic, explicit and N+1 results through 256 confirmations. RET-06,
-CAL-14 and PULL-21 distinguish pure cycles from retired events during
+RET-10–11, CAL-14 and PULL-21 distinguish pure cycles from retired events during
 retries, dispatch hooks and routed pulls. TP-21, TP-26–29 and TP-32
 cover complete buffered transfers, callback writes, failure and draining.
 Together with immediate and deferred Rx checks in DM-01–12 and TP-14,

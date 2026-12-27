@@ -143,6 +143,36 @@ reject_config("TimeoutTicks")
 change("${table}" "${legacy}" "${limit}")
 accept_config()
 
+# A short window can only miss a repetition when a source can request it.
+function(check_tx_window expected)
+    foreach(command IN ITEMS check cross)
+        if(DEFINED ${command})
+            execute_process(COMMAND ${${command}}
+                OUTPUT_VARIABLE log ERROR_VARIABLE log
+                COMMAND_ERROR_IS_FATAL ANY)
+            if(log MATCHES "Warning: Com Tx I-PDU 1 ModeTrue")
+                set(actual ON)
+            else()
+                set(actual OFF)
+            endif()
+            if(NOT actual STREQUAL expected)
+                message(FATAL_ERROR "${command} Tx window ${expected}\n${log}")
+            endif()
+        endif()
+    endforeach()
+endfunction()
+set(short_window [=[.ModeTrue = { .Mode = COM_DIRECT,
+            .NumberOfRepetitions = 1u, .RepetitionPeriodTicks = 4u },]=])
+set(policy ".TransferProperty = COM_TRIGGERED,")
+set(single ".TransferProperty = COM_TRIGGERED_WITHOUT_REPETITION,")
+change("${table}" "${limit}" "${limit} ${short_window}")
+check_tx_window(ON)
+change("${table}" "${policy}" "${single}")
+check_tx_window(OFF)
+change("${table}" "${single}" "${policy}")
+check_tx_window(ON)
+change("${table}" "${limit} ${short_window}" "${limit}")
+
 # Existing timeouts need a positive first window, even without callbacks.
 set(first ".FirstTimeoutTicks = 5u")
 reject_input(src/Com_Cfg.c "${limit}\n        ${first}"
@@ -227,6 +257,59 @@ change("${table}" "${member} ${callback}" "${member}")
 change("${table}" "${leader}" "${leader} ${callback}")
 accept_config()
 
+# Verify both group properties in reference order. A member selector
+# is distinct from the transfer property carried by the first reference.
+set(changed ".TransferProperty = COM_TRIGGERED_ON_CHANGE,")
+set(select ".GroupTransferProperty = COM_GROUP_TRIGGERED_ON_CHANGE,")
+set(skip ".GroupTransferProperty = COM_GROUP_PENDING,")
+set(standalone "ComConf_ComSignal_LimitValue - (COM_RX_SIGNAL_COUNT)) {")
+set(invalid ".TransferProperty = (Com_TransferPropertyType)5u,")
+change("${table}" "${policy}" "${invalid}")
+reject_config("route for I-PDU 0")
+change("${table}" "${invalid}" "${changed}")
+change("${table}" "${leader}" "${leader} ${skip}")
+reject_config("route for I-PDU 0")
+change("${table}" "${member}" "${member} ${select}")
+accept_config()
+change("${table}" "${changed}" "${policy}")
+reject_config("route for I-PDU 0")
+change("${table}" "${policy}" "${changed}")
+change("${table}" "${standalone}" "${standalone} ${select}")
+reject_config("route for I-PDU 1")
+change("${table}" "${standalone} ${select}" "${standalone}")
+set(bad_member
+    ".GroupTransferProperty = (Com_GroupSignalTransferPropertyType)3u,")
+change("${table}" "${select}" "${bad_member}")
+reject_config("route for I-PDU 0")
+change("${table}" "${bad_member}" "${select}")
+accept_config()
+
+# A zero-capacity shadow member is valid only when excluded. Exchange
+# the layouts and selectors while retaining the first reference's policy.
+set(signal_rows "AOSAR_TABLE_CONST Com_TxSignalConfigType")
+set(empty "static const Com_ArrayConfigType empty = { 0 };")
+set(empty_field [=[.BitPosition = 16u, .Endianness = COM_OPAQUE,
+            .Type = COM_UINT8_N, .Array = &empty,]=])
+set(byte_field [=[.BitPosition = 16u, .BitSize = 8u,
+            .Endianness = COM_LITTLE_ENDIAN,
+            .Type = COM_UINT8, .InitialValue = 0x7Eu,]=])
+set(state_field [=[.BitPosition = 0u, .BitSize = 4u,
+            .Endianness = COM_LITTLE_ENDIAN,
+            .Type = COM_UINT8, .InitialValue = 1u,]=])
+change("${table}" "${signal_rows}" "${empty}\n${signal_rows}")
+change("${table}" "${byte_field}" "${empty_field}")
+accept_config()
+change("${table}" "${leader} ${skip}" "${leader} ${select}")
+reject_config("route for I-PDU 0")
+change("${table}" "${state_field}" "${byte_field}")
+change("${table}" "${empty_field}" "${state_field}")
+change("${table}" "${byte_field}" "${empty_field}")
+reject_config("route for I-PDU 0")
+change("${table}" "${member} ${select}" "${member} ${skip}")
+accept_config()
+change("${table}" "${empty_field}" "${byte_field}")
+change("${table}" "${empty}\n${signal_rows}" "${signal_rows}")
+
 # Success needs no timer. Check the callback index separately from the
 # application handle, and assign the binding only to the group leader.
 set(acks "COM_TX_ACK_CALLBACK_COUNT")
@@ -244,7 +327,6 @@ if(cross)
     endforeach()
 endif()
 set(binding "static const Com_TxNotificationType ack = { 1u, 65535u };")
-set(signal_rows "AOSAR_TABLE_CONST Com_TxSignalConfigType")
 change("${table}" "${signal_rows}" "${binding}\n${signal_rows}")
 set(notify ".AckNotification = &ack,")
 change("${table}" "${member}" "${member} ${notify}")
@@ -255,7 +337,6 @@ change("${header}" "${acks} 2u" "${acks} 1u")
 reject_config("route for I-PDU 0")
 change("${header}" "${acks} 1u" "${acks} 2u")
 # LimitValue has no timer and no group. A valid index still applies.
-set(standalone "ComConf_ComSignal_LimitValue - (COM_RX_SIGNAL_COUNT)) {")
 change("${table}" "${standalone}" "${standalone} ${notify}")
 accept_config()
 # The full table accepts every uint16 index, including the last slot.

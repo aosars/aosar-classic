@@ -76,7 +76,7 @@ or build files. C99 callers can link the C11 host libraries with
 
 ## Next Com milestones
 
-[GRP-01 through GRP-18 and DM-01 through DM-12](com-groups.md#acceptance-contract)
+[GRP-01 through GRP-19 and DM-01 through DM-12](com-groups.md#acceptance-contract)
 pass on `host-three`, including independent Rx timers and update bits.
 [Mixed reception](rx-contract.md) covers immediate and deferred I-PDUs.
 Signal invalidation and all eight [receive filters](rx-contract.md#signal-filtering)
@@ -91,7 +91,7 @@ access to serialized byte arrays.
 events at the Com boundary. Production Dem integration remains open.
 
 [Transmit timing](com-tx-timing.md#acceptance-contract) covers MDT, N-Times
-and Retry on Classical CAN and CAN FD. RET-01 through RET-06 and INT-01
+and Retry on Classical CAN and CAN FD. RET-01 through RET-13 and INT-01
 through INT-05 complement the TX-01 through TX-10 baseline.
 
 [Explicit sends](com-explicit-send.md#acceptance-contract) pass TRG-01 through
@@ -286,15 +286,21 @@ and generate C tables, starting with Com.
    deadline fields, inconsistent callback counts, invalid indices and
    misplaced bindings.
    A C99 caller checks all four service results and CAN FD notifications.
-   Of the 17 partial Com items, prioritize change-triggered transmission
-   (`ECUC_Com_00232`) next. Check unchanged values, changes in dynamic
-   length and the effect of group commits on repetitions.
+   [NT-12–19 and RET-07–13](com-tx-timing.md#transfer-properties) cover
+   all five transfer properties (`ECUC_Com_00232`), dynamic length,
+   member selection, single sends queued from a hook, first deadlines and
+   unchanged writes.
+   GRP-19 checks independent pulls after restart.
+   Of the 16 partial Com items, prioritize the host diagnostic paths
+   (`SWS_Com_91014`, `SWS_Com_91015`). Check the service and error IDs,
+   notification order and recovery for each supported API with Det off and on.
 2. **Independent configurator.** Select the ECU in R26-11 ARXML. Generate
    `ComStack_Types.h`, `Com_Cfg.h` and `Com_Cfg.c`. Reject IDs outside
    `uint16`, lengths outside `uint32` and `ComTxIPduUnusedAreasDefault`
    outside 0–255 before conversion. Check deadline values in seconds,
    verify the shared first interval and convert to ticks. Bind callback
-   handles to signals or group leaders. Integrate with
+   handles to signals or group leaders. Emit transfer properties and
+   complete member selections in reference order. Integrate with
    matching handwritten CanIf, LSduR, PduR and CanSM files.
 3. **Joint acceptance, pending.** Pass CFG-01 through CFG-04 and RX-01
    through RX-09, including deterministic output for unordered inputs

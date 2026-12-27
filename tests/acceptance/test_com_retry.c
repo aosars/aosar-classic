@@ -42,6 +42,7 @@ static Std_ReturnType result[PDUR_TX_ROUTE_COUNT];
 static unsigned command_calls;
 static boolean veto_command;
 static boolean edit_command;
+static boolean replace_command;
 #if (COM_META_DATA_SUPPORT) == STD_ON
 static uint8 command_id[4];
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
@@ -64,6 +65,12 @@ static boolean retry_callout(PduIdType id, PduInfoType *pdu)
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
     if (edit_command) {
         pdu->SduDataPtr[2] ^= 0x80u;
+    }
+    if (replace_command) {
+        const uint16 value = 0xABCu;
+        replace_command = FALSE;
+        TEST_ASSERT_EQUAL_UINT8(
+            E_OK, Com_SendSignal(ComConf_ComSignal_CommandValue, &value));
     }
     return !veto_command;
 }
@@ -121,6 +128,7 @@ void setUp(void)
     command_calls = 0u;
     veto_command = FALSE;
     edit_command = FALSE;
+    replace_command = FALSE;
     timeouts = 0u;
     TEST_ASSERT_EQUAL_INT(HOST_COMM_PREPARED,
                           host_comm_prepare(&device, NULL_PTR));
@@ -603,9 +611,200 @@ static void test_callback_replacement(void)
     TEST_ASSERT_EQUAL_UINT(2u, timeouts);
 }
 
+/* RET-07. Even an unchanged group commit replaces an N-Times event.
+ * The rejected single request keeps its own result through a mode change. */
+static void test_single_group_retry(void)
+{
+    const Com_SignalGroupIdType id = ComConf_ComSignalGroup_FdRecordTx;
+    send_byte(ComConf_ComSignal_FdByte, 0x39u);
+    expect_frame(data_id, 64u);
+    set_mode(CANIF_TX_OFFLINE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignalGroup(id));
+    idle(3u);
+    expect_attempt(PduRConf_PduRSrcPdu_FdData, E_NOT_OK);
+    Com_SwitchIpduTxMode(ComConf_ComIPdu_FdData, FALSE);
+    set_mode(CANIF_ONLINE);
+    expect_frame(data_id, 64u);
+    TEST_ASSERT_EQUAL_HEX8(0x39u, frame.Data[63]);
+    tx_ack_check(0u, 1u, 0u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignalGroup(id));
+    idle(2u);
+    expect_frame(data_id, 64u);
+    tx_ack_check(0u, 2u, 0u);
+    idle(6u);
+}
+
+/* RET-08. A change triggers once despite N=1. Changing padding alone
+ * or invalidating the same member twice cannot trigger another frame. */
+static void test_page_update(void)
+{
+    uint8 page[COM_FD_PAGE_LENGTH] = { 0x12u, 0x34u };
+    const Com_SignalGroupIdType id = ComConf_ComSignalGroup_FdPageTx;
+    page[12] = 0x9Au;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignalGroupArray(id, page));
+    idle(1u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_TriggerIPDUSend(ComConf_ComIPdu_FdPageTx));
+    expect_frame(AOSAR_CAN_FD_FLAG | 0x424u, 64u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(page, &frame.Data[2], sizeof(page));
+    page[1] = 0x43u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignalGroupArray(id, page));
+    expect_frame(AOSAR_CAN_FD_FLAG | 0x424u, 64u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(page, &frame.Data[2], sizeof(page));
+    idle(3u);
+    tx_ack_check(0u, 0u, 2u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_InvalidateSignalGroup(id));
+    expect_frame(AOSAR_CAN_FD_FLAG | 0x424u, 64u);
+    TEST_ASSERT_EQUAL_HEX8(0xFEu, frame.Data[63]);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_InvalidateSignalGroup(id));
+    idle(3u);
+    tx_ack_check(0u, 0u, 3u);
+}
+
+/* RET-09. An unchanged dynamic write sets the update bit even though
+ * only a later explicit request sends the new image. */
+static void test_unchanged_update_bit(void)
+{
+    stream(1u, 0xAAu);
+    idle(4u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_TriggerIPDUSend(ComConf_ComIPdu_FdStreamTx));
+    expect_frame(stream_id, 2u);
+    TEST_ASSERT_EQUAL_HEX8(0x80u, frame.Data[0]);
+    TEST_ASSERT_EQUAL_HEX8(0xAAu, frame.Data[1]);
+    idle(3u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_TriggerIPDUSend(ComConf_ComIPdu_FdStreamTx));
+    expect_frame(stream_id, 2u);
+    TEST_ASSERT_EQUAL_HEX8(0u, frame.Data[0]);
+}
+
+/* RET-10. The dispatch hook replaces a merged MIXED event with one
+ * send. Only an independent explicit source can acknowledge the old image. */
+static void replace_in_hook(boolean explicitSend)
+{
+    send_byte(ComConf_ComSignal_CommandState, 2u);
+    send_byte(ComConf_ComSignal_CommandByte, 0x39u);
+    if (explicitSend) {
+        TEST_ASSERT_EQUAL_UINT8(E_OK,
+                                Com_TriggerIPDUSend(ComConf_ComIPdu_Command));
+    }
+    replace_command = TRUE;
+    expect_frame(0x421u, 3u);
+    TEST_ASSERT_EQUAL_HEX8(0u, frame.Data[1]);
+    TEST_ASSERT_EQUAL_HEX8(0x39u, frame.Data[2]);
+    tx_ack_check(explicitSend ? 1u : 0u, 0u, 0u);
+#if (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON
+    idle(2u);
+#else
+    idle(explicitSend ? 2u : 0u);
+#endif /* (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON */
+    expect_frame(0x421u, 3u);
+    TEST_ASSERT_EQUAL_HEX8(0xC2u, frame.Data[0]);
+    TEST_ASSERT_EQUAL_HEX8(0xABu, frame.Data[1]);
+    tx_ack_check(explicitSend ? 2u : 1u, 0u, 0u);
+}
+
+static void test_replaced_cycle(void)
+{
+    replace_in_hook(FALSE);
+}
+
+static void test_replaced_cycle_with_explicit(void)
+{
+    replace_in_hook(TRUE);
+}
+
+/* RET-11. A hook can queue a new single send but cannot retire a
+ * sampled single as if it belonged to an unfinished N-Times event.
+ * Start with a merged cycle or wait for T4 between the T1/T5 cycles. */
+static void check_sampled_single(boolean merged)
+{
+    const uint16 value = 0x123u;
+    const unsigned expected = merged ? 1u : 2u;
+    send_byte(ComConf_ComSignal_CommandState, 2u);
+    if (!merged) {
+        expect_frame(0x421u, 3u);
+        idle(2u);
+    }
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignal(ComConf_ComSignal_CommandValue, &value));
+    replace_command = TRUE;
+    expect_frame(0x421u, 3u);
+    TEST_ASSERT_EQUAL_HEX8(0x32u, frame.Data[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x12u, frame.Data[1]);
+    tx_ack_check(expected, 0u, 0u);
+    idle(2u);
+    expect_frame(0x421u, 3u);
+    TEST_ASSERT_EQUAL_HEX8(0xC2u, frame.Data[0]);
+    TEST_ASSERT_EQUAL_HEX8(0xABu, frame.Data[1]);
+    tx_ack_check(expected + 1u, 0u, 0u);
+}
+
+static void test_single_with_cycle(void)
+{
+    check_sampled_single(TRUE);
+}
+
+static void test_single_between_cycles(void)
+{
+    check_sampled_single(FALSE);
+}
+
+/* RET-12. Veto the first single and every cycle through T13. No PduR
+ * attempt can start the twelve-tick window. Then accept the same value. */
+static void test_single_veto(void)
+{
+    const uint16 value = 0x123u;
+    veto_command = TRUE;
+    send_byte(ComConf_ComSignal_CommandState, 2u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignal(ComConf_ComSignal_CommandValue, &value));
+    idle(13u);
+    TEST_ASSERT_EQUAL_UINT(4u, command_calls);
+    TEST_ASSERT_EQUAL_UINT(0u, timeouts);
+    tx_ack_check(0u, 0u, 0u);
+    veto_command = FALSE;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignal(ComConf_ComSignal_CommandValue, &value));
+    expect_frame(0x421u, 3u);
+    tx_ack_check(1u, 0u, 0u);
+}
+
+/* RET-13. DIRECT, N=1. The one-tick first interval permits an attempt
+ * at T1. It cancels the rejected retry at T2. Recover on a new change. */
+static void test_single_first_window(void)
+{
+    const Com_SignalGroupIdType id = ComConf_ComSignalGroup_FdPageTx;
+    uint8 page[COM_FD_PAGE_LENGTH] = { 0x12u, 0x43u };
+    set_mode(CANIF_TX_OFFLINE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignalGroupArray(id, page));
+    idle(1u);
+    expect_attempt(PduRConf_PduRSrcPdu_FdPage, E_NOT_OK);
+    set_mode(CANIF_ONLINE);
+    idle(1u);
+    TEST_ASSERT_FALSE(attempted[PduRConf_PduRSrcPdu_FdPage]);
+    tx_ack_check(0u, 0u, 0u);
+    page[1] = 0x56u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignalGroupArray(id, page));
+    expect_frame(AOSAR_CAN_FD_FLAG | 0x424u, 64u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(page, &frame.Data[2], sizeof(page));
+    idle(3u);
+    tx_ack_check(0u, 0u, 1u);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_single_with_cycle);
+    RUN_TEST(test_single_between_cycles);
+    RUN_TEST(test_single_veto);
+    RUN_TEST(test_single_first_window);
+    RUN_TEST(test_replaced_cycle);
+    RUN_TEST(test_replaced_cycle_with_explicit);
+    RUN_TEST(test_single_group_retry);
+    RUN_TEST(test_page_update);
+    RUN_TEST(test_unchanged_update_bit);
     RUN_TEST(test_latest_image);
     RUN_TEST(test_repetition_grid);
     RUN_TEST(test_expiry);
