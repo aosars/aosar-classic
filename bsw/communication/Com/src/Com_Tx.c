@@ -1540,7 +1540,9 @@ void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
     if (Com_GetStatus() != COM_INIT) {
         COM_STOP_OR_RETURN_VOID(COM_SID_TX_CONFIRMATION, COM_E_UNINIT);
     }
-    if (TxPduId >= (COM_TX_IPDU_COUNT)) {
+    /* Reject invalid results before they can consume a pending confirmation. */
+    if ((TxPduId >= (COM_TX_IPDU_COUNT)) ||
+        ((result != E_OK) && (result != E_NOT_OK))) {
         COM_STOP_OR_RETURN_VOID(COM_SID_TX_CONFIRMATION, COM_E_PARAM);
     }
 #if (COM_TX_TP_COUNT) > 0
@@ -1556,12 +1558,14 @@ void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
  * @brief Validate caller storage before taking TxIPdu.
  * @param[in] id Unchecked Com handle.
  * @param[in] info Borrowed descriptor or NULL_PTR. Payload is not accessed.
+ * @param[in] retry Borrowed retry state or NULL_PTR for immediate release.
  * @param[in] availableDataPtr Borrowed output address, checked only for null.
- * @retval E_OK The handle and required pointers are valid.
+ * @retval E_OK The handle, required pointers and retry state are valid.
  * @retval E_NOT_OK Invalid arguments or state with DET disabled.
  * @warning DET stops on invalid calls.
  */
 static Std_ReturnType Com_CheckTxCopy(PduIdType id, const PduInfoType *info,
+                                      const RetryInfoType *retry,
                                       const PduLengthType *availableDataPtr)
 {
     if (Com_GetStatus() != COM_INIT) {
@@ -1574,6 +1578,13 @@ static Std_ReturnType Com_CheckTxCopy(PduIdType id, const PduInfoType *info,
     if ((info == NULL_PTR) || (availableDataPtr == NULL_PTR) ||
         ((info->SduLength != 0u) && (info->SduDataPtr == NULL_PTR))) {
         COM_STOP_OR_RETURN(COM_SID_COPY_TX_DATA, COM_E_PARAM_POINTER, E_NOT_OK);
+    }
+    /* A malformed state is a parameter error. A valid rewind still needs
+     * the live session bounds under TxIPdu (SWS_Com_00693, SWS_Com_91014). */
+    if ((retry != NULL_PTR) && (retry->TpDataState != TP_DATACONF) &&
+        (retry->TpDataState != TP_DATARETRY) &&
+        (retry->TpDataState != TP_CONFPENDING)) {
+        COM_STOP_OR_RETURN(COM_SID_COPY_TX_DATA, COM_E_PARAM, E_NOT_OK);
     }
     return E_OK;
 }
@@ -1602,20 +1613,15 @@ static BufReq_ReturnType Com_CopyTxSegment(Com_TpTxSessionType *session,
     PduLengthType cursor = session->Cursor;
     PduLengthType confirmed = session->Confirmed;
     if (retry != NULL_PTR) {
-        switch (retry->TpDataState) {
-        case TP_DATACONF:
+        if (retry->TpDataState == TP_DATACONF) {
             confirmed = cursor;
-            break;
-        case TP_CONFPENDING:
-            break;
-        case TP_DATARETRY:
+        } else if (retry->TpDataState == TP_DATARETRY) {
             if (retry->TxTpDataCnt > (cursor - confirmed)) {
                 return BUFREQ_E_NOT_OK;
             }
             cursor -= retry->TxTpDataCnt;
-            break;
-        default:
-            return BUFREQ_E_NOT_OK;
+        } else {
+            /* TP_CONFPENDING preserves the unconfirmed window. */
         }
     }
     const PduLengthType size = info->SduLength;
@@ -1636,7 +1642,7 @@ BufReq_ReturnType Com_CopyTxData(PduIdType id, const PduInfoType *info,
                                  const RetryInfoType *retry,
                                  PduLengthType *availableDataPtr)
 {
-    if (Com_CheckTxCopy(id, info, availableDataPtr) != E_OK) {
+    if (Com_CheckTxCopy(id, info, retry, availableDataPtr) != E_OK) {
         return BUFREQ_E_NOT_OK;
     }
     Com_TpTxSessionType *session = Com_TpTxSession(id);

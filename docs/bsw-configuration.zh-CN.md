@@ -36,6 +36,18 @@ Nm 和各 BusNm 共用只读通道表。Com 分别计算 I-PDU 数和信号数�
 （[MISRA C:2025 D1.2](../bsw/README.zh-CN.md#主机与构建偏差)）。
 参与链接的配置表使用标准 C11。
 
+CMake 选项写作 `-DAOSAR_COM_DEV_ERROR_DETECT=ON` 或 `OFF`。
+也接受 `TRUE/FALSE`、`YES/NO`、`Y/N` 和 `1/0`，不区分大小写。
+其他输入在配置阶段报错，包括 CMake 原本会当成真值的 `STD_OFF`。
+
+构建将 **C 宏** `COM_DEV_ERROR_DETECT` 定义为 `STD_ON` 或 `STD_OFF`。
+在 `Com_Cfg.h` 提供默认值时使用 `#ifndef` 保护。
+[Com 共享配置头](../bsw/communication/Com/config/Com_Config.h)
+检查预处理器与 C 求值是否一致，[ECU 校验](../config/check_metadata.c)还会拒绝头文件反向覆盖。
+原生和交叉测试分别在原构建目录中从 ON 切到 OFF，验证两个方向的覆盖均被拒绝，恢复头文件后可重新构建。
+关闭开发错误上报时，仍检查参数并上报 TP 运行时错误。所有构建均公开两个运行时错误码，
+请通过 `COM_TX_TP_COUNT` 判断是否支持 TP 发送。
+
 LSduR 和 PduR 手写路由表在编译时检查条目数和源句柄位图，主机每张表最多校验 64 个源。
 
 布尔开关在预处理和 C 编译阶段必须同为 `STD_ON` 或同为 `STD_OFF`。

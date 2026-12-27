@@ -140,6 +140,10 @@ R20.1 偏差仅适用于按 [SWS_MemMap_00003][mapping] 在段边界重复包含
   `NM_MODULE_ID` 和 `COMM_FULL_COMMUNICATION_WITH_WAKEUP_REQUEST`。
   删除主机未用的名称可能导致外部构建失败。主机类型和常量检查不能证明交付
   ECU 实际使用了这些名称，须按其接口清单复核。例外不涵盖私有定义。
+- **R2.5** — 为各 ECU 变体的诊断调用方在 [Com.h](communication/Com/include/Com.h)
+  保留 `COM_E_SKIPPED_TRANSMISSION` 和 `COM_E_IPDU_LOST`（`SWS_Com_91015`）。
+  未启用 TP 发送的构建可能不会报告前者，两套主机均无后者的上报路径。
+  [C99 检查](../tests/public_macros.c)核对编码，交付时按 ECU 复核实际使用情况。
 - **R2.3** — 两套主机的 `ComStack_Types.h` 均公开 [B18](../docs/bsw-requirements.zh-CN.md#跨模块要求)
   的 `BufReq_ReturnType`、`TpDataStateType` 和 `RetryInfoType`。为保持 C99 接口稳定，
   不用主机开关隐藏这些名称，因此未启用 TP 时也可见。`config/check_metadata.c`

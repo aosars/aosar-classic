@@ -11,7 +11,7 @@ baseline. [MDT-02 through MDT-08](../tests/acceptance/test_com_mdt.c)
 exercise both cyclic settings. [NT-01–06 and NT-08–19][nt] cover repetitions
 and deadlines, including MDT-06. [NT-07][exclude] checks update bits.
 [RET-01](../tests/unit/Com/test_com.c) checks rejection with Retry off.
-[RET-02 through RET-13 and INT-01 through INT-05][ret] enable Retry.
+[RET-02 through RET-16 and INT-01 through INT-05][ret] enable Retry.
 
 [ret]: ../tests/acceptance/test_com_retry.c
 [nt]: ../tests/acceptance/test_com_n_times.c
@@ -205,7 +205,7 @@ For FD repetitions use a separate configuration without update bits.
 | NT-12 | An initial value leaves only the MIXED cycle. Equal writes keep the T2, T4 and T5 credits. |
 | NT-13 | Replace the merged T1 event with a single request. A second equal write requests one more frame. |
 | NT-14 | A late single success earns its own notification. The newer event still needs three successes. |
-| NT-15 | Change only length at the same FD DLC, then only the last byte. Include empty and maximum tails and invalidation. |
+| NT-15 | Grow the FD tail from 0 to 63 bytes and shrink it to 0. At each nonzero length, change only the last byte. Check the prefix, payload and padding of both frames, equal writes, rejection of 64 bytes and invalidation. |
 | NT-16 | Commit the excluded leader without triggering. A selected tag or mode change starts N+1. |
 | NT-17 | Copy padding without triggering or restarting NT-01. A fixed array member change starts the sequence. |
 | NT-18 | A changed fixed array replaces repetitions with one send. Compare signed zero by its stored bits. |
@@ -219,10 +219,13 @@ For FD repetitions use a separate configuration without update bits.
 | RET-07 | Retry one rejected group send across a mode switch. The next unchanged commit also sends once despite N=2. |
 | RET-08 | With N=1, a serialized group change sends once. Padding alone and repeated invalidation send nothing. |
 | RET-09 | An unchanged dynamic write sets the update bit. The first explicit send consumes it. |
-| RET-10 | A hook replaces a merged MIXED repetition sequence with a single send. Only a separate explicit request can acknowledge the old frame. |
+| RET-10 | A hook replaces a merged MIXED repetition sequence with a single send. Check hardware and inline confirmation. Only a separate explicit request can acknowledge the old frame. |
 | RET-11 | A hook writes a second single. Confirm both images once, with and without a cycle in the first slot. |
 | RET-12 | Veto a single and the cycles through T13. No submission or timeout occurs. Accept the same value afterward. |
 | RET-13 | With a one-tick first window, reject the FD array group at T1, cancel its retry at T2 and recover on a new change. |
+| RET-14 | A rejected FD single starts DIRECT monitoring at T1 and expires at T18. A single write at T4 resets an active window to T21. Both paths accept the next commit. |
+| RET-15 | Replace the Classical CAN MIXED event at T4. Both monitored signals time out at T12 without another Command attempt. |
+| RET-16 | Bus-off fails the old MIXED frame after replacement. After recovery, confirm the new single at T4 with its updated payload. The next cycles arrive at T7 and T9 with cyclic MDT off, or T7 and T10 with it on. Each frame notifies once. |
 | INT-01 | Merge cycle and repeat after MDT. On rejection retry next tick. |
 | INT-02 | Inline success leaves no stale retry or completed sequence. |
 | INT-03 | A late MIXED cyclic success can credit a new sequence. |

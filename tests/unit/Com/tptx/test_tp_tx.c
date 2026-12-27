@@ -34,6 +34,7 @@
 #include "tp_routes.h"
 #include "unity.h"
 
+#include <stddef.h>
 #include <string.h>
 
 enum
@@ -288,8 +289,10 @@ static struct
         [CANTP_TX_NSDU_COUNT]; /**< Attempts per lower N-SDU, including rejections. */
     unsigned hooks;            /**< STREAM entry and submission calls. */
     unsigned veto; /**< One-based hook invocation to reject, zero for none. */
-    unsigned cancels;   /**< Requests reaching CanTp. */
-    unsigned timeouts;  /**< STREAM timeout notifications. */
+    unsigned cancels;  /**< Requests reaching CanTp. */
+    unsigned timeouts; /**< STREAM timeout notifications. */
+    size_t
+        reports_at_timeout; /**< Det records visible in the timeout callback. */
     unsigned acks[4];   /**< Success counts indexed by user handle minus 20. */
     boolean resend;     /**< Queue another write from the success callback. */
     unsigned errors[3]; /**< Last group stop notifications by handle. */
@@ -387,6 +390,7 @@ static void expired(CbkHandleIdType handle)
 {
     TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
     TEST_ASSERT_EQUAL_UINT16(42u, handle);
+    peer.reports_at_timeout = host_det_count();
     ++peer.timeouts;
     if (peer.trigger_on_timeout) {
         const uint8 next[] = { 9u, 0u, 8u, 0u, 7u };
@@ -626,6 +630,24 @@ static void test_frozen(void)
     PduR_CanTpTxConfirmation(RETURN_STREAM, E_OK);
 }
 
+/* DIAG-05. Only this host test injects an undefined retry state
+ * (MISRA C:2025 R10.5). A valid retry beyond the retained window is
+ * a session error and never takes the development stop. */
+static void reject_retry_state(void)
+{
+    /* NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange) */
+    const RetryInfoType bad = { (TpDataStateType)3u, 0u };
+    const size_t before = host_schm_entry_count();
+    copy(RETURN_STREAM, NULL_PTR, 0u, &bad, BUFREQ_E_NOT_OK, 0u);
+    TEST_ASSERT_EQUAL_UINT32(before, host_schm_entry_count());
+#if (COM_DEV_ERROR_DETECT) == STD_OFF
+    uint8 byte = 0x5Au;
+    copy(RETURN_STREAM, &byte, 1u, &bad, BUFREQ_E_NOT_OK, 0u);
+    TEST_ASSERT_EQUAL_HEX8(0x5Au, byte);
+    TEST_ASSERT_EQUAL_UINT32(before, host_schm_entry_count());
+#endif /* (COM_DEV_ERROR_DETECT) == STD_OFF */
+}
+
 /* TP-18..20. A failed combined rewind and copy cannot commit the rewind. */
 static void test_retry_window(void)
 {
@@ -639,6 +661,9 @@ static void test_retry_window(void)
     TEST_ASSERT_EQUAL_UINT8_ARRAY(initial.Bytes, peer.address,
                                   sizeof(peer.address));
     copy(RETURN_STREAM, saved, 4u, &pending, BUFREQ_OK, 4u);
+#if (COM_DEV_ERROR_DETECT) == STD_OFF
+    reject_retry_state();
+#endif /* (COM_DEV_ERROR_DETECT) == STD_OFF */
     copy(RETURN_STREAM, bytes, 9u, &rewind_bytes, BUFREQ_E_BUSY, 0u);
     copy(RETURN_STREAM, NULL_PTR, 0u, &pending, BUFREQ_OK, 4u);
     copy(RETURN_STREAM, bytes, 4u, &rewind_bytes, BUFREQ_OK, 4u);
@@ -658,6 +683,18 @@ static void test_retry_window(void)
     copy(RETURN_STREAM, NULL_PTR, 0u, NULL_PTR, BUFREQ_E_NOT_OK, 0u);
 }
 
+/* DIAG-04. Every skipped I-PDU reports once, also with DET disabled. */
+static void check_skipped(size_t index)
+{
+    const host_det_event *event = host_det_get(index);
+    TEST_ASSERT_NOT_NULL(event);
+    TEST_ASSERT_EQUAL_INT(HOST_DET_RUNTIME, event->kind);
+    TEST_ASSERT_EQUAL_UINT16(50u, event->module_id);
+    TEST_ASSERT_EQUAL_UINT8(0u, event->instance_id);
+    TEST_ASSERT_EQUAL_HEX8(0x19u, event->api_id);
+    TEST_ASSERT_EQUAL_HEX8(0x05u, event->error_id);
+}
+
 /* TP-21. A skipped period consumes a slot on the original grid. */
 static void test_overlap(void)
 {
@@ -665,11 +702,7 @@ static void test_overlap(void)
     tick(4u);
     TEST_ASSERT_EQUAL_UINT(1u, peer.sends[LOWER_CYCLE]);
     TEST_ASSERT_EQUAL_UINT(1u, host_det_count());
-    const host_det_event *event = host_det_get(0u);
-    TEST_ASSERT_EQUAL_INT(HOST_DET_RUNTIME, event->kind);
-    TEST_ASSERT_EQUAL_UINT16(COM_MODULE_ID, event->module_id);
-    TEST_ASSERT_EQUAL_HEX8(0x19u, event->api_id);
-    TEST_ASSERT_EQUAL_HEX8(0x05u, event->error_id);
+    check_skipped(0u);
     TEST_ASSERT_EQUAL_UINT(0u, peer.acks[1]);
     PduR_CanTpTxConfirmation(RETURN_CYCLE, E_OK);
     TEST_ASSERT_EQUAL_UINT(1u, peer.acks[1]);
@@ -677,6 +710,64 @@ static void test_overlap(void)
     TEST_ASSERT_EQUAL_UINT(2u, peer.sends[LOWER_CYCLE]);
     PduR_CanTpTxConfirmation(RETURN_CYCLE, E_OK);
     TEST_ASSERT_EQUAL_UINT(2u, peer.acks[1]);
+}
+
+/* DIAG-04. T7 expires STREAM while both the T4 periodic transfer and
+ * T5 event are still active. The skipped slots precede the timeout
+ * notification and leave both snapshots owned by their first submissions. */
+static void test_simultaneous_skips(void)
+{
+    peer.cancel = TRUE;
+    send(FLAG, 0x31u);
+    tick(3u);
+    Com_IpduGroupStart(1u, TRUE);
+    tick(1u);
+    send(EVENT, 1u);
+    tick(2u);
+    TEST_ASSERT_EQUAL_UINT(0u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT(0u, peer.timeouts);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.cancels);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.timeouts);
+    TEST_ASSERT_EQUAL_UINT(2u, peer.reports_at_timeout);
+    TEST_ASSERT_EQUAL_UINT(2u, host_det_count());
+    check_skipped(0u);
+    check_skipped(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.sends[LOWER_CYCLE]);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.sends[LOWER_REPEAT]);
+    uint8 byte;
+    copy(RETURN_CYCLE, &byte, 1u, NULL_PTR, BUFREQ_OK, 7u);
+    TEST_ASSERT_EQUAL_HEX8(3u, byte);
+    copy(RETURN_REPEAT, &byte, 1u, NULL_PTR, BUFREQ_OK, 7u);
+    TEST_ASSERT_EQUAL_HEX8(1u, byte);
+    PduR_CanTpTxConfirmation(RETURN_CYCLE, E_OK);
+    PduR_CanTpTxConfirmation(RETURN_REPEAT, E_OK);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.acks[1]);
+    TEST_ASSERT_EQUAL_UINT(0u, peer.acks[2]);
+
+    /* T8 resumes the periodic grid and T9/T11 finish the event. */
+    send(FLAG, 0x32u);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(2u, peer.sends[LOWER_STREAM]);
+    TEST_ASSERT_EQUAL_UINT(2u, peer.sends[LOWER_CYCLE]);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.sends[LOWER_REPEAT]);
+    PduR_CanTpTxConfirmation(RETURN_STREAM, E_OK);
+    PduR_CanTpTxConfirmation(RETURN_CYCLE, E_OK);
+    Com_IpduGroupStop(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.acks[0]);
+    TEST_ASSERT_EQUAL_UINT(2u, peer.acks[1]);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(2u, peer.sends[LOWER_REPEAT]);
+    PduR_CanTpTxConfirmation(RETURN_REPEAT, E_OK);
+    TEST_ASSERT_EQUAL_UINT(0u, peer.acks[2]);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(2u, peer.sends[LOWER_REPEAT]);
+    TEST_ASSERT_EQUAL_UINT(0u, peer.acks[2]);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(3u, peer.sends[LOWER_REPEAT]);
+    PduR_CanTpTxConfirmation(RETURN_REPEAT, E_OK);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.acks[2]);
+    TEST_ASSERT_EQUAL_UINT(2u, host_det_count());
 }
 
 /* TP-22/23/25. NONE retains explicit work. Only an unexpired MDT reloads. */
@@ -1219,6 +1310,17 @@ static void test_missing_address(void)
 }
 #endif /* (PDUR_DEV_ERROR_DETECT) == STD_OFF */
 
+#if (COM_DEV_ERROR_DETECT) == STD_ON
+/* DIAG-05. Start a real session before injecting the invalid retry. */
+static void test_retry_state_stop(void)
+{
+    send(FLAG, 0x31u);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.sends[LOWER_STREAM]);
+    reject_retry_state();
+}
+#endif /* (COM_DEV_ERROR_DETECT) == STD_ON */
+
 int main(int argc, char **argv)
 {
     if (!valid_tp_tx(Aosar_TpTxBindings, PduR_TpTxConfirmations)) {
@@ -1235,6 +1337,13 @@ int main(int argc, char **argv)
             (void)Com_CopyTxData(STREAM, NULL_PTR, NULL_PTR, &space);
         }
         PduR_Init(NULL_PTR);
+#if (COM_DEV_ERROR_DETECT) == STD_ON
+        if (strcmp(argv[1], "retry-state") == 0) {
+            UNITY_BEGIN();
+            RUN_TEST(test_retry_state_stop);
+            return UNITY_END();
+        }
+#endif /* (COM_DEV_ERROR_DETECT) == STD_ON */
         Com_Init(NULL_PTR);
         if (strcmp(argv[1], "address") == 0) {
             uint8 bytes[8] = { 0u };
@@ -1271,6 +1380,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_frozen);
     RUN_TEST(test_retry_window);
     RUN_TEST(test_overlap);
+    RUN_TEST(test_simultaneous_skips);
     RUN_TEST(test_explicit);
     RUN_TEST(test_veto);
     RUN_TEST(test_sequence);

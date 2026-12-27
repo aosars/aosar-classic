@@ -286,14 +286,21 @@ and generate C tables, starting with Com.
    deadline fields, inconsistent callback counts, invalid indices and
    misplaced bindings.
    A C99 caller checks all four service results and CAN FD notifications.
-   [NT-12–19 and RET-07–13](com-tx-timing.md#transfer-properties) cover
+   [NT-12–19 and RET-07–16](com-tx-timing.md#transfer-properties) cover
    all five transfer properties (`ECUC_Com_00232`), dynamic length,
    member selection, single sends queued from a hook, first deadlines and
    unchanged writes.
    GRP-19 checks independent pulls after restart.
-   Of the 16 partial Com items, prioritize the host diagnostic paths
-   (`SWS_Com_91014`, `SWS_Com_91015`). Check the service and error IDs,
-   notification order and recovery for each supported API with Det off and on.
+   [DIAG-01–05](host-runtime.md#com-diagnostics) cover all four development
+   errors (`SWS_Com_91014`), paired DET checks, pending confirmations and
+   invalid TP retry states. DIAG-04 checks two skips before a timeout
+   notification and recovery on the original schedule.
+   Keep `SWS_Com_91015` partial until retained-buffer and DMA loss reports
+   can be verified.
+   Of the 15 remaining partial Com requirements, check the host metadata
+   switch, item bindings and defaults next (`ECUC_Com_10004`,
+   `ECUC_Com_10023`, `ECUC_Com_10024`). Focus on NORMAL and buffered TP
+   routes, overrides, restart and rejection of inconsistent tables.
 2. **Independent configurator.** Select the ECU in R26-11 ARXML. Generate
    `ComStack_Types.h`, `Com_Cfg.h` and `Com_Cfg.c`. Reject IDs outside
    `uint16`, lengths outside `uint32` and `ComTxIPduUnusedAreasDefault`

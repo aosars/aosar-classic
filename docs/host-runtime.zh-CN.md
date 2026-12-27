@@ -89,7 +89,8 @@ MCU 终止策略和 ISR 处理留待目标适配。
 核对报告和退出码 70，排除崩溃和超时。
 
 下表采用[模块编号][ids]。[LSduR][ls] 和 [PduR][pr] 的路由服务以调用方模块 ID 为实例号。
-错误码 61、62、70 和 90 为运行时错误，其余为开发错误。无 `0x` 前缀的值为十进制。
+下表中 CanIf 错误码 61、62、70、90 和 Com 错误码 `0x05` 为运行时错误，
+其余为开发错误。无 `0x` 前缀的值为十进制。
 
 | 出错入口 | ModuleId | InstanceId | ApiId | ErrorId |
 | --- | --- | --- | --- | --- |
@@ -111,6 +112,8 @@ MCU 终止策略和 ISR 处理留待目标适配。
 | `PduR_LSduRTxConfirmation` | 51 | 132 | `0x40` | `0x01`、`0x02` |
 | `PduR_LSduRRxIndication` | 51 | 132 | `0x42` | `0x01`、`0x02`、`0x09` |
 | `Com_Init` | 50 | 0 | `0x01` | `0x04` |
+| `Com_DeInit` | 50 | 0 | `0x02` | `0x02` |
+| `Com_IpduGroupStart`、`Com_IpduGroupStop` | 50 | 0 | `0x03`、`0x04` | `0x01`、`0x02` |
 | `Com_DisableReceptionDM` | 50 | 0 | `0x05` | `0x01`、`0x02` |
 | `Com_EnableReceptionDM` | 50 | 0 | `0x06` | `0x01`、`0x02` |
 | `Com_RxIndication` | 50 | 0 | `0x42` | `0x01`、`0x02`、`0x03` |
@@ -119,7 +122,38 @@ MCU 终止策略和 ISR 处理留待目标适配。
 | `Com_TriggerTransmit` | 50 | 0 | `0x41` | `0x01`、`0x02`、`0x03` |
 | `Com_TxConfirmation` | 50 | 0 | `0x40` | `0x01`、`0x02` |
 | `Com_ReceiveSignal` | 50 | 0 | `0x0B` | `0x01`、`0x02`、`0x03` |
-| [接收元数据](com-metadata.zh-CN.md) | 50 | 0 | 0x49–0x4C | 0x01～03 |
+| `Com_SendSignalGroup`、`Com_ReceiveSignalGroup` | 50 | 0 | `0x0D`、`0x0E` | `0x01`、`0x02` |
+| `Com_InvalidateSignalGroup` | 50 | 0 | `0x1B` | `0x01`、`0x02` |
+| `Com_SendDynSignal`、`Com_ReceiveDynSignal` | 50 | 0 | `0x21`、`0x22` | `0x01`～`0x03` |
+| `Com_SendSignalGroupArray`、`Com_ReceiveSignalGroupArray` | 50 | 0 | `0x23`、`0x24` | `0x01`～`0x03` |
+| `Com_SwitchIpduTxMode` | 50 | 0 | `0x27` | `0x01`、`0x02` |
+| `Com_TriggerIPDUSend` | 50 | 0 | `0x17` | `0x01`、`0x02` |
+| `Com_TriggerIPDUSendWithMetaData` | 50 | 0 | `0x28` | `0x01`～`0x03` |
+| [收发元数据](com-metadata.zh-CN.md) | 50 | 0 | `0x49`～`0x50` | `0x01`～`0x03` |
+| `Com_CopyTxData`、`Com_CopyRxData`、`Com_StartOfReception` | 50 | 0 | `0x43`、`0x44`、`0x46` | `0x01`～`0x03` |
+| `Com_TpRxIndication`、`Com_TpTxConfirmation` | 50 | 0 | `0x45`、`0x48` | `0x01`、`0x02` |
+| `Com_MainFunctionTx_Host` | 50 | 0 | `0x19` | `0x05` |
+
+### Com 诊断
+
+- **DIAG-01** 验证[预编译配置的生命周期](../tests/unit/Com/test_com.c)。
+  不支持的配置指针使 Com 保持未初始化。关闭 DET 时，合法重启恢复初值。
+  初始化前和反初始化后均可查询状态、调用收发主函数。
+- **DIAG-02** 在 DET 开关两种配置下执行相同的九个
+  [非法服务调用](../tests/acceptance/test_com_trigger.c)。
+  开启时核对服务号、错误码和终止行为，关闭时核对拒绝结果、调用方输出不变且未进入 SchM。
+  定长和动态信号须使用对应接口，动态信号长度为零时仍需提供数据指针。
+- **DIAG-03** 在经典 CAN 和 CAN FD 上检查 `Com_TxConfirmation`。
+  两种总线均在邮箱有待确认帧时注入错误。关闭 DET 时，除 `E_OK` 和 `E_NOT_OK` 外的
+  254 个结果值均不进入 SchM，也不触发通知。真实确认到达后仅通知一次。
+  开启 DET 时，经典 CAN 注入 `0x02`，FD 注入 `0xFF`，均在进入 SchM 前报告 `COM_E_PARAM`。
+- **DIAG-04** 在 DET 开关两种配置下，核对每个被跳过的 TP I-PDU 各报告一次运行时错误。
+  [TP 测试](com-tp.zh-CN.md#验收契约)验证两次报告均先于超时回调。该顺序属于串行主机契约。
+  主机未启用保留本地缓冲区或 DMA 复制，尚无触发 `COM_E_IPDU_LOST`（`0x06`）的路径。
+- **DIAG-05** 在[TP 发送](../tests/unit/Com/tptx/test_tp_tx.c)期间经 PduR 注入未定义的
+  `TpDataState`。Retry 开关两种配置下，开启 DET 时零字节查询均报告服务号 `0x43`、
+  错误码 `0x01`。关闭 DET 时，零字节查询和单字节取数均在进入 SchM 前失败，输出、
+  剩余量及未确认字节保持不变，随后可以正常重取。
 
 ## SchM 与共享数据
 

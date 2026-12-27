@@ -233,12 +233,16 @@ Classic 使用手写 C 配置表构建。独立工具 [AOSAR Configurator][confi
    NT-11 和 RET-06 核对周期帧延迟确认及切换模式后的重试。
    外部 ECU 测试拒绝旧周期字段、回调数量不一致、索引越界及错位绑定。
    C99 调用方核对四个服务返回码及 CAN FD 成功通知。
-   [NT-12～19 和 RET-07～13](com-tx-timing.zh-CN.md#传输属性)覆盖五种传输属性
+   [NT-12～19 和 RET-07～16](com-tx-timing.zh-CN.md#传输属性)覆盖五种传输属性
    （`ECUC_Com_00232`）、动态长度、成员选择、钩子内单次请求、首次截止时间和同值写入。
    GRP-19 验证重启后的独立拉取。
-   Com 剩余 16 项部分完成。下一步优先核对主机诊断路径
-   （`SWS_Com_91014`、`SWS_Com_91015`），在 Det 开关两种配置下
-   逐项验证已支持服务的服务号、错误码、通知顺序及恢复。
+   [DIAG-01～05](host-runtime.zh-CN.md#com-诊断)覆盖四个开发错误码（`SWS_Com_91014`）、
+   DET 开关配对检查、在途确认及非法 TP 重试状态。DIAG-04 核对超时通知前的两次跳过报告
+   及按原计划恢复发送。
+   `SWS_Com_91015` 保留部分完成，待验证保留缓冲区和 DMA 数据丢失报告。
+   Com 剩余 15 项部分完成。下一步优先在主机核对元数据开关、元数据项绑定及默认值
+   （`ECUC_Com_10004`、`ECUC_Com_10023`、`ECUC_Com_10024`），
+   重点检查 NORMAL 和缓存式 TP 路由、临时覆盖、重启以及错误配置拒绝。
 2. **独立配置器**　从 R26-11 ARXML 中选定 ECU，生成 `ComStack_Types.h`、
    `Com_Cfg.h` 和 `Com_Cfg.c`，转换前拒绝超出 `uint16` 的 ID、超出 `uint32` 的长度
    和超出 0～255 的 `ComTxIPduUnusedAreasDefault`。

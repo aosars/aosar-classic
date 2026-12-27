@@ -296,6 +296,7 @@ if(ecu_dir STREQUAL "${config_root}/host")
         )
     endforeach()
     add_stop_test(com test_com_tp_tx com_tp_tx)
+    add_stop_test(com test_com_tp_tx_no_retry com_tp_tx_no_retry)
     add_stop_test(pdur test_com_tp_tx pdur_tp_tx)
 
     # ADR-28. Reuse the five Tx routes without allocating a full Com peer.
@@ -549,6 +550,13 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
             )
         endforeach()
 
+        add_test(NAME com_service_diagnostics
+            COMMAND ${CMAKE_COMMAND}
+                "-DPROGRAM=$<TARGET_FILE:test_com_trigger_cyclic_ON>"
+                "-DDETECT_OFF=$<TARGET_FILE:test_com_trigger_cyclic_OFF>"
+                -DSUITE=services
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/check_stop.cmake"
+        )
         set_tests_properties(com_metadata_development_stop PROPERTIES
             SKIP_REGULAR_EXPRESSION "Metadata service disabled"
         )

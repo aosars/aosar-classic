@@ -175,6 +175,12 @@ consumers, signal groups, filters or error policies change.
   the host could break external builds. Host type and constant checks do
   not establish use in a delivered ECU. Review unused names against its
   interface list, excluding private definitions from this exception.
+- **R2.5** — Keep `COM_E_SKIPPED_TRANSMISSION` and `COM_E_IPDU_LOST`
+  available to diagnostic clients in [Com.h](communication/Com/include/Com.h)
+  across ECU variants (`SWS_Com_91015`). A build without TP sends may
+  never report the first code. Neither host can report the second.
+  [C99 checks](../tests/public_macros.c) verify their values. Reassess
+  actual use for each delivery.
 - **R2.3** — Both host `ComStack_Types.h` files publish `BufReq_ReturnType`,
   `TpDataStateType` and `RetryInfoType` together for [B18](../docs/bsw-requirements.md#shared-bsw-requirements).
   Keep the C99 interface stable instead of hiding the types behind a host

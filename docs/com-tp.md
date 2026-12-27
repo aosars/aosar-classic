@@ -86,6 +86,10 @@ Use [ComStack types][types] `BufReq_ReturnType`, `TpDataStateType` and
   past unconfirmed data before subtraction. [CanTp][segment] passes null
   retry and retries BUSY within N_Cs. No segment reruns a Com hook.
   Invalid sessions or rewinds return `BUFREQ_E_NOT_OK` without copying.
+  An undefined `TpDataState` is a parameter error (`SWS_Com_00693`,
+  `SWS_COMTYPE_00027`, `SWS_Com_91014`). With DET on, Com reports
+  `COM_E_PARAM` before entering TxIPdu. With DET off, it returns
+  `BUFREQ_E_NOT_OK` without touching the cursor or caller storage.
 - TRANSMIT clears live bits on acceptance. CONFIRMATION clears them only
   on successful TP completion. Only an eligible whole-message success
   reloads unexpired MDT or counts toward N+1 confirmations of its own
@@ -132,9 +136,15 @@ restart. A callback carries only an ID.
 ## Acceptance contract
 
 [Reception](../tests/unit/Com/test_com_tp.c) covers TP-05–16 and
-[transmission](../tests/unit/Com/tptx/test_tp_tx.c) covers TP-17–32
-with DET on and off. Check error reports,
-return values, untouched outputs and recovery after rejection.
+[transmission](../tests/unit/Com/tptx/test_tp_tx.c) covers TP-17–32 and
+DIAG-04/05 with DET on and off. Check error reports, return values,
+untouched outputs and recovery after rejection.
+
+DIAG-05 casts 3 to `TpDataStateType` only in the host test. This deliberate
+exception to advisory MISRA C:2025 R10.5 supplies a value outside the three
+defined states without changing the public enum or the production code.
+Recheck the test if the set of legal states changes.
+
 Use normal addressing and physical communication for frame lengths.
 Place a fixed signal's update bit beyond the first chunk for TP-29.
 On a shared 72-byte I-PDU, replay all 65 pending bytes, then rewind
@@ -208,6 +218,8 @@ the I-PDU has a positive first interval.
 | TP-30 | Expiry notifies once. Cancel refusal keeps the image locked. |
 | TP-31 | Cancel succeeds. Inline failure releases once without retry. |
 | TP-32 | Stop mid-copy, restart and drain without altering new state. With zero repetitions, acknowledge the sampled send once and report only the hook's later write at stop. |
+| DIAG-04 | At T7 a periodic slot and a repetition overlap active transfers. Report two skips before a third I-PDU's timeout notification. Read both original snapshots, resume the cycle at T8, confirm the event at T9, check no repetition at T10 and finish at T11. |
+| DIAG-05 | Reject retry state 3 via PduR with Retry on and off. Check the DET stop for a zero-byte query and preservation of the unconfirmed window with DET off. |
 
 [CanTp acceptance](cantp.md#acceptance-contract) covers TP-33–36. Recheck
 addressed cases with the [ECUC layouts](bsw-configuration.md#cantp).

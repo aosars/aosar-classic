@@ -657,36 +657,53 @@ static void test_event_after_one_shot(void)
     tx_ack_check(3u, 0u, 0u);
 }
 
-/* NT-15. Compare the active tail, even when two lengths share one DLC.
- * An identical write between the two attempts cannot restart the grid. */
-static void test_dynamic_changes(void)
+/* NT-15. One prefix byte precedes the tail. Determine the wire length
+ * independently of Com and the CAN driver. Both attempts must preserve
+ * the same committed data and clear any bytes beyond the actual tail. */
+static void check_tail(const uint8 *bytes, uint32 length)
 {
-    uint8 bytes[63] = { 0xAAu };
+    static const uint8 sizes[] = { 1u,  2u,  3u,  4u,  5u,  6u,  7u, 8u,
+                                   12u, 16u, 20u, 24u, 32u, 48u, 64u };
     const Com_SignalIdType id = ComConf_ComSignal_FdStreamTx;
-    static const struct
-    {
-        uint8 tail;        /**< Actual Com signal length in bytes. */
-        uint8 frame_bytes; /**< CAN FD payload including prefix and padding. */
-        uint8 last; /**< Marker at the end of the common eight-byte prefix. */
-    } cases[] = { { 8u, 12u, 0u },    { 9u, 12u, 0u },     { 8u, 12u, 0u },
-                  { 8u, 12u, 0x51u }, { 63u, 64u, 0x51u }, { 0u, 1u, 0u } };
-    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendDynSignal(id, bytes, 1u));
-    idle(3u);
-    for (unsigned i = 0u; i < (sizeof(cases) / sizeof(cases[0])); ++i) {
-        const uint8 length = cases[i].tail;
-        bytes[7] = cases[i].last;
-        for (unsigned n = 0u; n < 2u; ++n) {
-            TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendDynSignal(id, bytes, length));
-            if (n != 0u) {
-                idle(1u);
-            }
-            expect_frame(AOSAR_CAN_FD_FLAG | 0x423u, cases[i].frame_bytes);
-            if (length != 0u) {
-                TEST_ASSERT_EQUAL_HEX8_ARRAY(bytes, &frame.Data[1], length);
-            }
+    TEST_ASSERT_TRUE(length < 64u);
+    unsigned slot = 0u;
+    while (sizes[slot] <= length) {
+        ++slot;
+    }
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendDynSignal(id, bytes, length));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Com_SendDynSignal(id, bytes, 64u));
+    for (unsigned n = 0u; n < 2u; ++n) {
+        if (n != 0u) {
+            idle(1u);
+        }
+        expect_frame(AOSAR_CAN_FD_FLAG | 0x423u, sizes[slot]);
+        TEST_ASSERT_EQUAL_HEX8(0u, frame.Data[0]);
+        if (length != 0u) {
+            TEST_ASSERT_EQUAL_HEX8_ARRAY(bytes, &frame.Data[1], length);
+        }
+        for (uint32 i = length + 1u; i < sizes[slot]; ++i) {
+            TEST_ASSERT_EQUAL_HEX8(0u, frame.Data[i]);
         }
         TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendDynSignal(id, bytes, length));
-        idle(2u);
+    }
+    idle(3u);
+}
+
+/* Grow from zero to 63 and shrink to zero. At each nonempty length
+ * change just the last byte, even if the FD DLC stays the same. */
+static void test_dynamic_changes(void)
+{
+    uint8 bytes[64] = { 0xAAu };
+    const Com_SignalIdType id = ComConf_ComSignal_FdStreamTx;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendDynSignal(id, bytes, 1u));
+    idle(3u);
+    for (uint32 step = 0u; step <= 126u; ++step) {
+        const uint32 length = (step <= 63u) ? step : (126u - step);
+        check_tail(bytes, length);
+        if (length != 0u) {
+            bytes[length - 1u] ^= 0x6Du;
+            check_tail(bytes, length);
+        }
     }
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_InvalidateSignal(id));
     expect_frame(AOSAR_CAN_FD_FLAG | 0x423u, 3u);

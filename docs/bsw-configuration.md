@@ -42,6 +42,22 @@ Only the unlinked Clang count pass uses `__attribute__((used))`
 ([MISRA C:2025 D1.2](../bsw/README.md#host-and-build-deviations)).
 Linked tables use standard C11.
 
+Set the CMake option `-DAOSAR_COM_DEV_ERROR_DETECT=ON` or `OFF`.
+CMake also accepts `TRUE/FALSE`, `YES/NO`, `Y/N` and `1/0` regardless of
+case. Other inputs, including `STD_OFF`, fail configuration. CMake would
+otherwise treat that token as true.
+
+The build defines the **C macro** `COM_DEV_ERROR_DETECT` as `STD_ON` or
+`STD_OFF`. Guard any fallback in `Com_Cfg.h` with `#ifndef`.
+The [shared header](../bsw/communication/Com/config/Com_Config.h)
+checks the preprocessor and C values. The
+[ECU check](../config/check_metadata.c) also rejects a header that changes
+the selected value. Native and cross tests switch from ON to OFF in the
+same build directories, reject both opposite overrides and verify recovery.
+The switch controls development reports. Argument checks and TP runtime
+reports remain active with it off. Com exposes both runtime error codes
+in every build. Use `COM_TX_TP_COUNT` to check for TP transmission support.
+
 The handwritten LSduR and PduR maps check the count and each source bit
 at compile time. This host check supports up to 64 sources per map.
 

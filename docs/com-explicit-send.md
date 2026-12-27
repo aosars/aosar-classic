@@ -138,7 +138,7 @@ to verify the service ID, error code and exit status 70.
 | --- | --- |
 | TRG-01 | Reject uninitialized access and invalid Tx handles. |
 | TRG-02 | Stopped returns E_NOT_OK. Restart never replays the trigger. |
-| TRG-03 | DIRECT with N=2, trigger alone sends once with committed data. |
+| TRG-03 | With DIRECT and N=2, change only the excluded second member and read it back without sending. Changing the last member then sends both values. An explicit request alone sends the committed data once. |
 | TRG-04 | Cycles at 0 and 10 stay in phase with an extra send at 4. |
 | TRG-05 | MIXED event, cycle and trigger merge. One send, one credit. |
 | TRG-06 | NONE sends once. Monitor only with no active alternative. |
