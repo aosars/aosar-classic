@@ -1105,6 +1105,25 @@ expressions and IDs outside uint16 fail compilation.
 [tp-type]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=161
 [tp-copy]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=207
 
+## Tx stop callbacks
+
+Set `COM_TX_ERROR_NOTIFICATION` to `STD_ON` to enable [last-stop
+notifications](com-groups.md#unconfirmed-tx-triggers). The default is on
+when both Tx TP and I-PDU groups are present, and off otherwise.
+Enabling it requires Tx I-PDUs and groups. Use the same setting when
+compiling Com and its private tables. Existing configurations need no edits.
+
+For `NORMAL` and `TP`, set `ErrorCallback` and the application
+`ErrorHandle` on a `COM_TRIGGERED` signal or the first referenced
+member of a triggered group. Leave the function pointer null to opt out.
+The host rejects bindings on `COM_PENDING` entries. Monitoring and stop
+notifications are independent. When enabled, Com stores one byte per Tx
+signal for trigger state. Each call to `Com_IpduGroupStop` also reserves
+one bit per Tx signal on the stack, rounded up to whole bytes. This bitmap
+takes 3 bytes for the 23 signals in host-three and up to 8192 bytes at
+the signal ID limit. Budget the whole call chain separately on the MCU.
+The native checker must link the configured functions. It never invokes them.
+
 ## Transmit deadline configuration
 
 The host uses

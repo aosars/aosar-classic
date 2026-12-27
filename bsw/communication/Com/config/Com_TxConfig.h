@@ -28,9 +28,9 @@
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 
-#if ((COM_TX_TP_COUNT) > 0) && ((COM_IPDU_GROUP_COUNT) > 0u)
+#if (COM_TX_ERROR_NOTIFICATION) == STD_ON
 #include <stddef.h>
-#endif /* TP with I-PDU groups */
+#endif /* (COM_TX_ERROR_NOTIFICATION) == STD_ON */
 #if ((COM_TX_TP_COUNT) > 0) || ((COM_TX_CALLOUT_COUNT) > 0)
 #include <stdint.h>
 #endif /* TP or Tx callouts */
@@ -118,15 +118,15 @@ typedef struct
     uint8 NumberOfRepetitions; /**< Additional confirmations after the first. */
 } Com_TxModeConfigType;
 
-#if ((COM_TX_TP_COUNT) > 0) && ((COM_IPDU_GROUP_COUNT) > 0u)
+#if (COM_TX_ERROR_NOTIFICATION) == STD_ON
 /**
  * @brief Notify a user of an unconfirmed trigger on last group stop.
  * @param[in] ComUserCbkHandleId Configured signal or group handle.
- * @note Called synchronously outside TxIPdu. Do not reenter group control.
+ * @note Called synchronously outside TxIPdu. Serialize the same group.
  * @see SWS_Com_00479, SWS_Com_91017
  */
 typedef void (*Com_TxErrorCallbackType)(CbkHandleIdType ComUserCbkHandleId);
-#endif /* TP with I-PDU groups */
+#endif /* (COM_TX_ERROR_NOTIFICATION) == STD_ON */
 
 /** @brief Signal packing, trigger policy and optional timeout notification. */
 typedef struct
@@ -140,10 +140,10 @@ typedef struct
         *Filter; /**< NULL_PTR excludes this signal from TMS. */
     Com_TransferPropertyType TransferProperty; /**< Effect of each update. */
     uint32 UpdateBitPosition; /**< Absolute LSB-first bit index. */
-#if ((COM_TX_TP_COUNT) > 0) && ((COM_IPDU_GROUP_COUNT) > 0u)
-    Com_TxErrorCallbackType ErrorCallback; /**< Optional TP stop callback. */
+#if (COM_TX_ERROR_NOTIFICATION) == STD_ON
+    Com_TxErrorCallbackType ErrorCallback; /**< Optional last-stop callback. */
     CbkHandleIdType ErrorHandle; /**< Application handle for ErrorCallback. */
-#endif                           /* TP with I-PDU groups */
+#endif                           /* (COM_TX_ERROR_NOTIFICATION) == STD_ON */
     boolean HasInvalidValue;     /**< Allow invalidation of this signal. */
     boolean HasUpdateBit;        /**< Set the update bit on write. */
     uint32 TimeoutTicks; /**< Signal or group leader period, zero disables. */
@@ -433,13 +433,12 @@ static inline boolean Com_ValidateTxLayout(const Com_TxIPduConfigType *ipdu,
         const Com_TxSignalConfigType *signal = &Com_TxSignalConfigs[index];
         const Com_TxTimeoutNotificationType *notification =
             signal->TimeoutNotification;
-#if ((COM_TX_TP_COUNT) > 0) && ((COM_IPDU_GROUP_COUNT) > 0u)
+#if (COM_TX_ERROR_NOTIFICATION) == STD_ON
         if ((signal->ErrorCallback != NULL) &&
-            ((layout->Type != COM_TP) ||
-             (signal->TransferProperty != COM_TRIGGERED))) {
+            (signal->TransferProperty != COM_TRIGGERED)) {
             return FALSE;
         }
-#endif /* TP with I-PDU groups */
+#endif /* (COM_TX_ERROR_NOTIFICATION) == STD_ON */
         if (notification != NULL_PTR) {
 #if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
             if ((signal->TimeoutTicks == 0u) ||

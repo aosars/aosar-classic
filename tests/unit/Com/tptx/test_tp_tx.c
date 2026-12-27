@@ -727,24 +727,37 @@ static void test_sequence(void)
     TEST_ASSERT_EQUAL_UINT(0u, host_det_count());
 }
 
+/* Stop after one to three successes. Only the last may arrive inline. */
+static void stop_after_successes(unsigned count, boolean inlineLast)
+{
+    send(EVENT, 0x52u);
+    for (unsigned n = 0u; n < count; ++n) {
+        const unsigned before = peer.sends[LOWER_REPEAT];
+        peer.inline_success = inlineLast && ((n + 1u) == count);
+        tick((n == 0u) ? 1u : 2u);
+        TEST_ASSERT_EQUAL_UINT(before + 1u, peer.sends[LOWER_REPEAT]);
+        if (!peer.inline_success) {
+            PduR_CanTpTxConfirmation(RETURN_REPEAT, E_OK);
+        }
+    }
+    Com_IpduGroupStop(0u);
+}
+
 /* TP-26/32. Only the third success confirms the user's DIRECT request.
- * Stop after both an inline and an asynchronous intermediate result. */
+ * Check both inline and asynchronous intermediate and final results. */
 static void test_sequence_stop(void)
 {
-    for (unsigned done = 1u; done <= 3u; ++done) {
-        peer.inline_success = done == 1u;
-        send(EVENT, 0x52u);
-        for (unsigned n = 0u; n < done; ++n) {
-            tick((n == 0u) ? 1u : 2u);
-            if (!peer.inline_success) {
-                PduR_CanTpTxConfirmation(RETURN_REPEAT, E_OK);
-            }
-        }
-        Com_IpduGroupStop(0u);
-        TEST_ASSERT_EQUAL_UINT((done == 3u) ? 2u : done, peer.errors[2]);
-        Com_IpduGroupStart(0u, TRUE);
-    }
-    TEST_ASSERT_EQUAL_UINT(6u, peer.sends[LOWER_REPEAT]);
+    stop_after_successes(1u, TRUE);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.errors[2]);
+    Com_IpduGroupStart(0u, TRUE);
+    stop_after_successes(2u, FALSE);
+    TEST_ASSERT_EQUAL_UINT(2u, peer.errors[2]);
+    Com_IpduGroupStart(0u, TRUE);
+    stop_after_successes(3u, FALSE);
+    TEST_ASSERT_EQUAL_UINT(2u, peer.errors[2]);
+    Com_IpduGroupStart(0u, TRUE);
+    stop_after_successes(3u, TRUE);
+    TEST_ASSERT_EQUAL_UINT(2u, peer.errors[2]);
 }
 
 /* TP-25/30/31. T1 starts the deadline. T5 starts a new MDT but keeps
@@ -1015,6 +1028,29 @@ static void test_stop(void)
     TEST_ASSERT_EQUAL_UINT(1u, peer.errors[1]);
 }
 
+/* TP-32. An unsuccessful result releases the session. A successful new
+ * submission can still confirm the previously failed user write. */
+static void test_stop_after_failure(void)
+{
+    send(MARK, 6u);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.sends[LOWER_MARKED]);
+    PduR_CanTpTxConfirmation(RETURN_MARKED, E_NOT_OK);
+    Com_IpduGroupStop(0u);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.errors[1]);
+
+    Com_IpduGroupStart(0u, TRUE);
+    send(MARK, 7u);
+    tick(1u);
+    PduR_CanTpTxConfirmation(RETURN_MARKED, E_NOT_OK);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(MARKED));
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(3u, peer.sends[LOWER_MARKED]);
+    PduR_CanTpTxConfirmation(RETURN_MARKED, E_OK);
+    Com_IpduGroupStop(0u);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.errors[1]);
+}
+
 /* TP-32. The old result covers only the write sampled before the hook. */
 static void test_pending_stop(void)
 {
@@ -1140,6 +1176,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_tp_shortest_window);
     RUN_TEST(test_cancel);
     RUN_TEST(test_stop);
+    RUN_TEST(test_stop_after_failure);
     RUN_TEST(test_pending_stop);
 #if (COM_DEV_ERROR_DETECT) == STD_OFF
     RUN_TEST(test_rejections);

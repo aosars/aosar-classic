@@ -14,6 +14,21 @@
 /* Public switch values expand to STD_ON or STD_OFF. */
 #include "Std_Types.h" /* IWYU pragma: export */
 
+/** @brief Bind stop notifications for the group acceptance tests. */
+#ifndef AOSAR_TEST_TX_STOP
+#define AOSAR_TEST_TX_STOP STD_OFF
+#endif /* !defined(AOSAR_TEST_TX_STOP) */
+#if (AOSAR_TEST_TX_STOP) == STD_ON
+#include "ComStack_Types.h"
+#define COM_TX_ERROR_NOTIFICATION STD_ON
+/**
+ * @brief Report an unconfirmed user trigger on the final group stop.
+ * @param[in] handle Application handle for this signal or signal group.
+ * @note Synchronous outside TxIPdu. Serialize the same group.
+ */
+void Com_HostTxError(CbkHandleIdType handle);
+#endif /* (AOSAR_TEST_TX_STOP) == STD_ON */
+
 /** @brief Enable the CAN_ID_32 profile. */
 #ifndef COM_META_DATA_SUPPORT
 #define COM_META_DATA_SUPPORT STD_ON

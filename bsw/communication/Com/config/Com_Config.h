@@ -47,6 +47,24 @@ _Static_assert(((COM_TX_IPDU_COUNT) == 0u) && ((COM_TX_SIGNAL_COUNT) == 0u) &&
                "Tx signals and timeout callbacks require Com Tx I-PDUs");
 #endif /* (COM_TX_IPDU_COUNT) > 0u */
 
+/* Preserve stop notifications for existing grouped TP configurations.
+ * NORMAL-only ECUs opt in when they bind COM_TX_ERR callbacks. */
+#ifndef COM_TX_ERROR_NOTIFICATION
+#if ((COM_TX_TP_COUNT) > 0) && ((COM_IPDU_GROUP_COUNT) > 0u)
+#define COM_TX_ERROR_NOTIFICATION STD_ON
+#else
+#define COM_TX_ERROR_NOTIFICATION STD_OFF
+#endif /* TP with I-PDU groups */
+#endif /* !defined(COM_TX_ERROR_NOTIFICATION) */
+#if (COM_TX_ERROR_NOTIFICATION) == STD_ON
+_Static_assert(((COM_TX_ERROR_NOTIFICATION) == STD_ON) &&
+                   ((COM_TX_IPDU_COUNT) > 0u) && ((COM_IPDU_GROUP_COUNT) > 0u),
+               "Tx error notifications require Tx I-PDUs and groups");
+#else
+_Static_assert((COM_TX_ERROR_NOTIFICATION) == STD_OFF,
+               "Invalid Tx error notification switch");
+#endif /* (COM_TX_ERROR_NOTIFICATION) == STD_ON */
+
 /** @brief Derive the startup binding check from the four ECU table sizes. */
 #define COM_HAS_CALLBACKS \
     (((COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u) || \

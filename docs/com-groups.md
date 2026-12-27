@@ -37,6 +37,27 @@ Repeated starts and stops have no effect.
 - A stop during a Tx timeout callback revokes unsent requests. Complete all
   notifications already due and leave accepted writes with the driver.
 
+## Unconfirmed Tx triggers
+
+On the last stop, Com reports each configured signal or signal group with
+an unconfirmed user trigger once (`SWS_Com_00479`, `SWS_Com_91017`).
+It consumes the trigger under the Tx lock and calls the application
+synchronously after releasing the lock. A write to a shadow member alone
+does not trigger the group. A commit or an array send can trigger it.
+
+A rejection, veto or failed transmission leaves the trigger outstanding.
+For a single send, inline success confirms the sampled image. A hardware
+success confirms the previously accepted image, even after a mode switch.
+Neither consumes a later write. For [N-Times](com-tx-timing.md), only
+the last required success confirms the sequence. A pure MIXED cycle
+can supply it (`SWS_Com_00494`).
+
+The serial host permits one outstanding hardware frame per route.
+A callback can start another group that shares a stopped I-PDU and write
+a new value. The stop retains its own notification bitmap, so the earlier
+notification is delivered and the new trigger survives. Serialize calls
+for the same group (`SWS_Com_91001`, `SWS_Com_91002`).
+
 ## Reception deadlines
 
 Monitoring is independent of group activity. Start
@@ -75,7 +96,7 @@ after notification and `PREPASSED` on monitored reception.
 
 ## Acceptance contract
 
-[GRP-01 through GRP-08](../tests/acceptance/test_com_groups.c) run as
+[GRP-01 through GRP-15](../tests/acceptance/test_com_groups.c) run as
 `com_groups` on `host-three`. Two Rx groups share a Classical CAN I-PDU.
 Two Tx groups share a CAN FD I-PDU.
 [DM-01 through DM-12](../tests/acceptance/test_com_rx_timeout.c) run as
@@ -91,6 +112,13 @@ Two Tx groups share a CAN FD I-PDU.
 | GRP-06 | Stopped writes report unavailable. Restart sends no stale request. |
 | GRP-07 | Tx stop clears pending work. Ignore confirmations while stopped. |
 | GRP-08 | After reinit all groups are stopped. No notifications remain. |
+| GRP-09 | Stop with only a shadow write and an outstanding MIXED cycle. Expect no callback. After restart, notify committed groups and triggered signals on their last stop. |
+| GRP-10 | An old confirmation leaves a newer rejected write outstanding. A later accepted image can cover it. |
+| GRP-11 | An inline result leaves the older hardware write outstanding. Its late result cannot clear a new trigger after restart. |
+| GRP-12 | Command and FdData start at five ticks. Their regular intervals are three and seven. Changing owners preserves the FD timer. A full restart restores five, then seven. |
+| GRP-13 | Switch from a single send to repetitions. Confirm the old frame and stop before the next submission. No error is due. |
+| GRP-14 | Bus-off fails the FD transmission. The last stop reports it once. Restart alone creates no new trigger. |
+| GRP-15 | The Command callback starts DiagnosticTx and rewrites FdByte. Each stop reports its own unconfirmed write. |
 
 For `BatteryIPdu` use a 10 ms tick. Set first/regular intervals in ticks
 to 10/5 for `BatteryState`, 20/10 for `BatteryVoltage` and 15/8 for

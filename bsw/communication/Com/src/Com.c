@@ -106,13 +106,13 @@ Com_MetaDataValueType Com_TxIds[COM_TX_METADATA_COUNT];
 static uint8 Com_TpLive[COM_TX_TP_BYTES];
 static uint8 Com_TpFrozen[COM_TX_TP_BYTES];
 Com_TpTxSessionType Com_TpTxSessions[COM_TX_TP_COUNT];
-#if (COM_IPDU_GROUP_COUNT) > 0u
-Com_TxTriggerType Com_TxTriggers[COM_TX_SIGNAL_COUNT];
-#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
 #if (COM_TX_SHADOW_COUNT) > 0u
 static uint8 Com_TxShadowBytes[COM_TX_SHADOW_COUNT][COM_TX_IMAGE_BYTES];
 #endif /* (COM_TX_SHADOW_COUNT) > 0u */
 #endif /* (COM_TX_TP_COUNT) > 0 */
+#if (COM_TX_ERROR_NOTIFICATION) == STD_ON
+uint8 Com_TxTriggers[COM_TX_SIGNAL_COUNT];
+#endif /* (COM_TX_ERROR_NOTIFICATION) == STD_ON */
 Com_TxBufferType Com_TxBuffers[COM_TX_IPDU_COUNT];
 Com_TxDeadlineType Com_TxDeadlines[COM_TX_IPDU_COUNT];
 PduIdType Com_TxOwners[COM_TX_SIGNAL_COUNT];
@@ -400,9 +400,9 @@ static boolean Com_InitTx(void)
         for (uint32 i = 0u; i < layout->SignalCount; ++i) {
             const uint32 index =
                 Com_TxSignalIndex(Com_TxSignalRefs[layout->FirstRef + i]);
-#if ((COM_TX_TP_COUNT) > 0) && ((COM_IPDU_GROUP_COUNT) > 0u)
-            Com_TxTriggers[index] = (Com_TxTriggerType){ 0 };
-#endif /* TP with I-PDU groups */
+#if (COM_TX_ERROR_NOTIFICATION) == STD_ON
+            Com_TxTriggers[index] = 0u;
+#endif /* (COM_TX_ERROR_NOTIFICATION) == STD_ON */
             Com_TxOwners[index] = (PduIdType)id;
 #if (COM_TX_SIGNAL_GROUP_COUNT) > 0u
             Com_TxGroupOf[index] =
@@ -533,15 +533,6 @@ static void Com_SetTxGroupMember(PduIdType id, boolean start,
                     session->Phase = COM_TP_TX_DRAINING;
                 }
                 buffer->ReloadDelay = FALSE;
-                const Com_IPduConfigType *layout = &Com_TxIPdus[id].Layout;
-                for (uint32 i = 0u; i < layout->SignalCount; ++i) {
-                    const uint32 index = Com_TxSignalIndex(
-                        Com_TxSignalRefs[layout->FirstRef + i]);
-                    Com_TxTriggerType *trigger = &Com_TxTriggers[index];
-                    const boolean notify =
-                        trigger->Pending || trigger->Submitted;
-                    *trigger = (Com_TxTriggerType){ .Notify = notify };
-                }
             }
 #endif /* (COM_TX_TP_COUNT) > 0 */
             buffer->Sequence = (Com_TxSequenceType){ 0 };
@@ -555,29 +546,36 @@ static void Com_SetTxGroupMember(PduIdType id, boolean start,
 #endif /* (COM_TX_IPDU_COUNT) > 0u */
 #endif /* (COM_IPDU_GROUP_COUNT) > 0u */
 
-#if ((COM_TX_TP_COUNT) > 0) && ((COM_IPDU_GROUP_COUNT) > 0u)
-/* Only the last group stop consumes pending trigger notifications.
- * The serial lifecycle owner dispatches them outside TxIPdu (SWS_Com_00479). */
-static void Com_NotifyStoppedTx(PduIdType id)
+#if (COM_TX_ERROR_NOTIFICATION) == STD_ON
+/**
+ * @brief Detach unconfirmed triggers before releasing TxIPdu.
+ * @param[in] id Validated Tx I-PDU losing its last active owner.
+ * @param[in,out] notify Caller-owned bitmap with one bit per Tx signal.
+ * @pre The caller holds TxIPdu and supplies a non-null bitmap.
+ * @see SWS_Com_00479
+ */
+static void Com_CollectStoppedTx(PduIdType id, uint8 *notify)
 {
     const Com_IPduConfigType *layout = &Com_TxIPdus[id].Layout;
     for (uint32 i = 0u; i < layout->SignalCount; ++i) {
         const uint32 index =
             Com_TxSignalIndex(Com_TxSignalRefs[layout->FirstRef + i]);
-        const Com_TxSignalConfigType *signal = &Com_TxSignalConfigs[index];
-        Com_TxTriggerType *trigger = &Com_TxTriggers[index];
-        if (trigger->Notify) {
-            trigger->Notify = FALSE;
-            signal->ErrorCallback(signal->ErrorHandle);
+        if (Com_TxTriggers[index] != 0u) {
+            notify[index / 8u] |= Com_BitMask(index);
+            Com_TxTriggers[index] = 0u;
         }
     }
 }
-#endif /* TP with I-PDU groups */
+#endif /* (COM_TX_ERROR_NOTIFICATION) == STD_ON */
 
-/* Check the group flag under its directional exclusive area. Each group
- * contributes at most one active owner per member (SWS_Com_00771). */
-static void Com_SetGroup(uint32 id, boolean start, boolean initialize)
+/* Each group contributes at most one active owner per member
+ * (SWS_Com_00771). Only a stop with Tx notifications supplies a bitmap. */
+static void Com_SetGroup(uint32 id, boolean start, boolean initialize,
+                         uint8 *notify)
 {
+#if (COM_TX_ERROR_NOTIFICATION) == STD_OFF
+    (void)notify;
+#endif /* (COM_TX_ERROR_NOTIFICATION) == STD_OFF */
 #if ((COM_IPDU_GROUP_COUNT) > 0u) || ((COM_DEV_ERROR_DETECT) == STD_ON)
     if (Com_Status != COM_INIT) {
         COM_STOP_OR_RETURN_VOID(start ? COM_SID_IPDU_GROUP_START
@@ -608,17 +606,16 @@ static void Com_SetGroup(uint32 id, boolean start, boolean initialize)
             if (Com_GroupStarted[id] != start) {
                 Com_GroupStarted[id] = start;
                 for (uint32 i = 0u; i < group->MemberCount; ++i) {
-                    Com_SetTxGroupMember(members[i], start, initialize);
+                    const PduIdType member = members[i];
+                    Com_SetTxGroupMember(member, start, initialize);
+#if (COM_TX_ERROR_NOTIFICATION) == STD_ON
+                    if (!start && !Com_TxActive(&Com_TxBuffers[member])) {
+                        Com_CollectStoppedTx(member, notify);
+                    }
+#endif /* (COM_TX_ERROR_NOTIFICATION) == STD_ON */
                 }
             }
             SchM_Exit_Com_TxIPdu();
-#if (COM_TX_TP_COUNT) > 0
-            if (!start) {
-                for (uint32 i = 0u; i < group->MemberCount; ++i) {
-                    Com_NotifyStoppedTx(members[i]);
-                }
-            }
-#endif /* (COM_TX_TP_COUNT) > 0 */
         }
 #endif /* (COM_TX_IPDU_COUNT) > 0u */
         return;
@@ -635,12 +632,25 @@ static void Com_SetGroup(uint32 id, boolean start, boolean initialize)
 
 void Com_IpduGroupStart(Com_IpduGroupIdType IpduGroupId, boolean initialize)
 {
-    Com_SetGroup(IpduGroupId, TRUE, initialize);
+    Com_SetGroup(IpduGroupId, TRUE, initialize, NULL_PTR);
 }
 
 void Com_IpduGroupStop(Com_IpduGroupIdType IpduGroupId)
 {
-    Com_SetGroup(IpduGroupId, FALSE, FALSE);
+#if (COM_TX_ERROR_NOTIFICATION) == STD_ON
+    /* A callback can start another owner and write the same signal.
+     * Isolate this stop's notifications (SWS_Com_91001, SWS_Com_91002). */
+    uint8 notify[((COM_TX_SIGNAL_COUNT) + 7UL) / 8UL] = { 0u };
+    Com_SetGroup(IpduGroupId, FALSE, FALSE, notify);
+    for (uint32 i = 0u; i < (COM_TX_SIGNAL_COUNT); ++i) {
+        if ((notify[i / 8u] & Com_BitMask(i)) != 0u) {
+            const Com_TxSignalConfigType *signal = &Com_TxSignalConfigs[i];
+            signal->ErrorCallback(signal->ErrorHandle);
+        }
+    }
+#else
+    Com_SetGroup(IpduGroupId, FALSE, FALSE, NULL_PTR);
+#endif /* (COM_TX_ERROR_NOTIFICATION) == STD_ON */
 }
 
 static void Com_SetReceptionDM(uint32 id, boolean enabled)

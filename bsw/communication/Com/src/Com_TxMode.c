@@ -26,9 +26,9 @@
 #include "SchM_Com.h"
 #include "Std_Types.h"
 
-#if ((COM_TX_TP_COUNT) > 0) && ((COM_IPDU_GROUP_COUNT) > 0u)
+#if (COM_TX_ERROR_NOTIFICATION) == STD_ON
 #include <stddef.h>
-#endif /* TP with I-PDU groups */
+#endif /* (COM_TX_ERROR_NOTIFICATION) == STD_ON */
 
 #if (COM_DEV_ERROR_DETECT) == STD_ON
 #define COM_SID_SWITCH_IPDU_TX_MODE 0x27u
@@ -253,12 +253,14 @@ uint8 Com_RequestTx(uint32 index)
     }
 #endif /* (COM_IPDU_GROUP_COUNT) > 0u */
     const Com_TxModeConfigType *mode = Com_SelectTxMode(&Com_TxIPdus[id]);
-#if ((COM_TX_TP_COUNT) > 0) && ((COM_IPDU_GROUP_COUNT) > 0u)
-    if ((signal->ErrorCallback != NULL) &&
-        ((mode->Mode == COM_DIRECT) || (mode->Mode == COM_MIXED))) {
-        Com_TxTriggers[index].Pending = TRUE;
+    const boolean trigger =
+        ((mode->Mode == COM_DIRECT) || (mode->Mode == COM_MIXED)) &&
+        (signal->TransferProperty == COM_TRIGGERED);
+#if (COM_TX_ERROR_NOTIFICATION) == STD_ON
+    if (trigger && (signal->ErrorCallback != NULL)) {
+        Com_TxTriggers[index] |= COM_TX_TRIGGER_PENDING;
     }
-#endif /* TP with I-PDU groups */
+#endif /* (COM_TX_ERROR_NOTIFICATION) == STD_ON */
     if (mode != buffer->Mode) {
         Com_ApplyTxMode(id, mode, COM_TX_MODE_UPDATE);
         if (mode->Mode == COM_DIRECT) {
@@ -266,8 +268,7 @@ uint8 Com_RequestTx(uint32 index)
         }
     }
     /* PENDING preserves earlier event requests (SWS_Com_00625, SWS_Com_00741). */
-    if (((mode->Mode == COM_DIRECT) || (mode->Mode == COM_MIXED)) &&
-        (signal->TransferProperty == COM_TRIGGERED)) {
+    if (trigger) {
         Com_QueueTxEvent(id);
     }
     return E_OK;

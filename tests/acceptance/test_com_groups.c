@@ -3,7 +3,7 @@
 
 /**
  * @file test_com_groups.c
- * @brief Exercise GRP-01 through GRP-08 on the host-three ECU.
+ * @brief Exercise GRP-01 through GRP-15 on the host-three ECU.
  */
 
 #include "Aosar_HostCan.h"
@@ -27,13 +27,43 @@
 
 static host_can_device device = { CANIF_CONTROLLER_ID, CANIF_HRH_COUNT };
 static unsigned timeouts;
+static unsigned fd_timeouts;
 static boolean restart_on_timeout;
+static boolean start_diagnostic;
+
+/* Application handles are independent of Com signal IDs. */
+enum
+{
+    STOP_COMMAND, /**< Classical CAN signal. */
+    STOP_RECORD,  /**< CAN FD shadow group. */
+    STOP_PAGE,    /**< CAN FD array group. */
+    STOP_FD_BYTE, /**< CAN FD standalone signal. */
+    STOP_COUNT    /**< Number of observed handles. */
+};
+static unsigned stops[STOP_COUNT];
+
+void Com_HostTxError(CbkHandleIdType handle)
+{
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    TEST_ASSERT_LESS_THAN_UINT16(STOP_COUNT, handle);
+    ++stops[handle];
+    if (start_diagnostic && (handle == STOP_COMMAND)) {
+        const uint8 value = 0x66u;
+        Com_IpduGroupStart(ComConf_ComIPduGroup_DiagnosticTx, TRUE);
+        TEST_ASSERT_EQUAL_UINT8(
+            E_OK, Com_SendSignal(ComConf_ComSignal_FdByte, &value));
+    }
+}
 
 static void observe_timeout(CbkHandleIdType handle)
 {
     TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
     ++timeouts;
-    TEST_ASSERT_TRUE(handle == 0u || handle == 0xFFFFu || handle == 0x412u);
+    if (handle == 0x412u) {
+        ++fd_timeouts;
+    } else {
+        TEST_ASSERT_TRUE((handle == 0u) || (handle == 0xFFFFu));
+    }
     if (restart_on_timeout && timeouts == 1u) {
         Com_IpduGroupStop(ComConf_ComIPduGroup_VehicleTx);
         Com_IpduGroupStart(ComConf_ComIPduGroup_VehicleTx, FALSE);
@@ -46,6 +76,9 @@ const Com_TxTimeoutCallbackType Com_TxTimeoutCallbacks[] = { observe_timeout,
 void setUp(void)
 {
     timeouts = 0u;
+    fd_timeouts = 0u;
+    (void)memset(stops, 0, sizeof(stops));
+    start_diagnostic = FALSE;
     restart_on_timeout = FALSE;
     TEST_ASSERT_EQUAL_INT(HOST_COMM_PREPARED,
                           host_comm_prepare(&device, NULL_PTR));
@@ -1002,6 +1035,238 @@ static void test_shared_transmission(void)
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
 }
 
+static void commit_record(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignalGroup(ComConf_ComSignalGroup_FdRecordTx));
+}
+
+static void send_command_byte(uint8 value)
+{
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignal(ComConf_ComSignal_CommandByte, &value));
+}
+
+static void send_fd_byte(uint8 value)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Com_SendSignal(ComConf_ComSignal_FdByte, &value));
+}
+
+/* GRP-09, SWS_Com_00479. A shadow write alone has no user trigger. A group
+ * commit and a standalone write have different application handles. */
+static void test_last_stop_notifications(void)
+{
+    const Com_IpduGroupIdType vehicle = ComConf_ComIPduGroup_VehicleTx;
+    const Com_IpduGroupIdType diagnostic = ComConf_ComIPduGroup_DiagnosticTx;
+    const uint16 count = 0x123u;
+    const uint8 value = 0xA5u;
+    const uint8 page[COM_FD_PAGE_LENGTH] = { 0x81u };
+    Aosar_HostCanFrameType frame;
+
+    Com_IpduGroupStart(vehicle, TRUE);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignal(ComConf_ComSignal_FdCountTx, &count));
+    /* A pending MIXED cycle without a user commit needs no callback. */
+    tick(100u);
+    Com_IpduGroupStop(vehicle);
+    TEST_ASSERT_EQUAL_UINT(0u, stops[STOP_RECORD]);
+    TEST_ASSERT_EQUAL_UINT(0u, stops[STOP_PAGE]);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_HEX32(AOSAR_CAN_FD_FLAG | 0x424u, frame.CanId);
+
+    Com_IpduGroupStart(vehicle, FALSE);
+    Com_IpduGroupStart(diagnostic, TRUE);
+    commit_record();
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignalGroupArray(ComConf_ComSignalGroup_FdPageTx, page));
+    send_command_byte(value);
+    send_fd_byte(value);
+    Com_IpduGroupStop(vehicle);
+    TEST_ASSERT_EQUAL_UINT(1u, stops[STOP_COMMAND]);
+    TEST_ASSERT_EQUAL_UINT(1u, stops[STOP_PAGE]);
+    TEST_ASSERT_EQUAL_UINT(0u, stops[STOP_RECORD]);
+    TEST_ASSERT_EQUAL_UINT(0u, stops[STOP_FD_BYTE]);
+    Com_IpduGroupStop(diagnostic);
+    TEST_ASSERT_EQUAL_UINT(1u, stops[STOP_RECORD]);
+    TEST_ASSERT_EQUAL_UINT(1u, stops[STOP_FD_BYTE]);
+    Com_IpduGroupStop(diagnostic);
+    TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
+                            Com_SendSignal(ComConf_ComSignal_FdByte, &value));
+    Com_IpduGroupStart(vehicle, FALSE);
+    Com_IpduGroupStop(vehicle);
+    for (unsigned i = 0u; i < STOP_COUNT; ++i) {
+        TEST_ASSERT_EQUAL_UINT(1u, stops[i]);
+    }
+}
+
+/* GRP-10. The old hardware confirmation must not consume a newer trigger whose
+ * submission was rejected by the occupied mailbox. */
+static void test_stop_after_busy(void)
+{
+    const Com_IpduGroupIdType vehicle = ComConf_ComIPduGroup_VehicleTx;
+    const uint8 value = 0x45u;
+    Aosar_HostCanFrameType frame;
+    Com_IpduGroupStart(vehicle, TRUE);
+    send_fd_byte(value);
+    tick(1u);
+    commit_record();
+    tick(1u);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(64u, frame.Length);
+    TEST_ASSERT_EQUAL_HEX8(value, frame.Data[63]);
+    Com_IpduGroupStop(vehicle);
+    TEST_ASSERT_EQUAL_UINT(0u, stops[STOP_FD_BYTE]);
+    TEST_ASSERT_EQUAL_UINT(1u, stops[STOP_RECORD]);
+
+    /* A later successful attempt covers the retained trigger. */
+    Com_IpduGroupStart(vehicle, TRUE);
+    send_command_byte(value);
+    tick(1u);
+    commit_record();
+    tick(1u);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(3u, frame.Length);
+    TEST_ASSERT_EQUAL_HEX8(value, frame.Data[2]);
+    send_fd_byte(value);
+    tick(1u);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(64u, frame.Length);
+    Com_IpduGroupStop(vehicle);
+    TEST_ASSERT_EQUAL_UINT(0u, stops[STOP_COMMAND]);
+    TEST_ASSERT_EQUAL_UINT(0u, stops[STOP_FD_BYTE]);
+    TEST_ASSERT_EQUAL_UINT(1u, stops[STOP_RECORD]);
+}
+
+#if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
+/* GRP-11. An inline result covers only the second image. A late result
+ * for the first must not consume a trigger after restart. */
+static void test_stop_after_inline(void)
+{
+    const Com_IpduGroupIdType vehicle = ComConf_ComIPduGroup_VehicleTx;
+    const uint8 value = 0x36u;
+    Aosar_HostCanFrameType frame;
+    Com_IpduGroupStart(vehicle, TRUE);
+    send_fd_byte(value);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            CanIf_SetPduMode(0u, CANIF_TX_OFFLINE_ACTIVE));
+    commit_record();
+    tick(1u);
+    Com_IpduGroupStop(vehicle);
+    TEST_ASSERT_EQUAL_UINT(1u, stops[STOP_FD_BYTE]);
+    TEST_ASSERT_EQUAL_UINT(0u, stops[STOP_RECORD]);
+    Com_IpduGroupStart(vehicle, FALSE);
+    commit_record();
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(64u, frame.Length);
+    TEST_ASSERT_EQUAL_HEX8(value, frame.Data[63]);
+    Com_IpduGroupStop(vehicle);
+    TEST_ASSERT_EQUAL_UINT(1u, stops[STOP_FD_BYTE]);
+    TEST_ASSERT_EQUAL_UINT(1u, stops[STOP_RECORD]);
+}
+#endif /* (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
+
+/* GRP-12. TX-08 with different regular intervals. FdData keeps its seven-tick
+ * deadline while moving between owners. Only a full stop reopens five. */
+static void test_independent_windows(void)
+{
+    const Com_IpduGroupIdType vehicle = ComConf_ComIPduGroup_VehicleTx;
+    const Com_IpduGroupIdType diagnostic = ComConf_ComIPduGroup_DiagnosticTx;
+    const uint8 value = 0x23u;
+    Com_IpduGroupStart(vehicle, TRUE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetPduMode(0u, CANIF_TX_OFFLINE));
+    send_command_byte(value);
+    send_fd_byte(value);
+    tick(5u);
+    TEST_ASSERT_EQUAL_UINT(0u, timeouts);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(3u, timeouts);
+    TEST_ASSERT_EQUAL_UINT(1u, fd_timeouts);
+
+    send_command_byte(value);
+    send_fd_byte(value);
+    tick(3u);
+    TEST_ASSERT_EQUAL_UINT(3u, timeouts);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(5u, timeouts);
+    TEST_ASSERT_EQUAL_UINT(1u, fd_timeouts);
+    Com_IpduGroupStart(diagnostic, TRUE);
+    Com_IpduGroupStop(vehicle);
+    TEST_ASSERT_EQUAL_UINT(1u, stops[STOP_COMMAND]);
+    TEST_ASSERT_EQUAL_UINT(0u, stops[STOP_FD_BYTE]);
+    tick(3u);
+    TEST_ASSERT_EQUAL_UINT(5u, timeouts);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(6u, timeouts);
+    TEST_ASSERT_EQUAL_UINT(2u, fd_timeouts);
+    Com_IpduGroupStop(diagnostic);
+    TEST_ASSERT_EQUAL_UINT(1u, stops[STOP_FD_BYTE]);
+
+    Com_IpduGroupStart(vehicle, TRUE);
+    send_fd_byte(value);
+    tick(5u);
+    TEST_ASSERT_EQUAL_UINT(6u, timeouts);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(3u, fd_timeouts);
+    send_fd_byte(value);
+    tick(7u);
+    TEST_ASSERT_EQUAL_UINT(7u, timeouts);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(4u, fd_timeouts);
+    TEST_ASSERT_EQUAL_UINT(8u, timeouts);
+}
+
+/* GRP-13. Switching to DIRECT with repetitions starts a new sequence.
+ * The accepted single frame still owns its successful confirmation. */
+static void test_stop_after_mode_switch(void)
+{
+    const Com_IpduGroupIdType vehicle = ComConf_ComIPduGroup_VehicleTx;
+    Aosar_HostCanFrameType frame;
+    Com_IpduGroupStart(vehicle, TRUE);
+    send_command_byte(0x39u);
+    tick(1u);
+    Com_SwitchIpduTxMode(ComConf_ComIPdu_Command, FALSE);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_HEX32(0x421u, frame.CanId);
+    TEST_ASSERT_EQUAL_UINT8(3u, frame.Length);
+    TEST_ASSERT_EQUAL_HEX8(0x39u, frame.Data[2]);
+    Com_IpduGroupStop(vehicle);
+    TEST_ASSERT_EQUAL_UINT(0u, stops[STOP_COMMAND]);
+}
+
+/* GRP-14. Bus-off releases the mailbox without confirming a user write. */
+static void test_stop_after_bus_off(void)
+{
+    const Com_IpduGroupIdType vehicle = ComConf_ComIPduGroup_VehicleTx;
+    Com_IpduGroupStart(vehicle, TRUE);
+    send_fd_byte(0x78u);
+    tick(1u);
+    TEST_ASSERT_TRUE(host_comm_bus_off());
+    Com_IpduGroupStop(vehicle);
+    TEST_ASSERT_EQUAL_UINT(1u, stops[STOP_FD_BYTE]);
+    TEST_ASSERT_TRUE(host_comm_recover_controller());
+    Com_IpduGroupStart(vehicle, FALSE);
+    Com_IpduGroupStop(vehicle);
+    TEST_ASSERT_EQUAL_UINT(1u, stops[STOP_FD_BYTE]);
+}
+
+/* GRP-15. The Command callback starts another owner of FdData and writes
+ * it before the first stop has delivered its FdByte notification. */
+static void test_restart_other_group(void)
+{
+    const Com_IpduGroupIdType vehicle = ComConf_ComIPduGroup_VehicleTx;
+    Com_IpduGroupStart(vehicle, TRUE);
+    send_command_byte(0x43u);
+    send_fd_byte(0x12u);
+    start_diagnostic = TRUE;
+    Com_IpduGroupStop(vehicle);
+    TEST_ASSERT_EQUAL_UINT(1u, stops[STOP_COMMAND]);
+    TEST_ASSERT_EQUAL_UINT(1u, stops[STOP_FD_BYTE]);
+    Com_IpduGroupStop(ComConf_ComIPduGroup_DiagnosticTx);
+    TEST_ASSERT_EQUAL_UINT(2u, stops[STOP_FD_BYTE]);
+}
+
 static void test_stop_during_timeout(void)
 {
     const uint8 value = 0xA5u;
@@ -1020,6 +1285,8 @@ static void test_stop_during_timeout(void)
     tick(1u);
     /* Both signals were already due at the point of stop (SWS_Com_00304). */
     TEST_ASSERT_EQUAL_UINT(2u, timeouts);
+    TEST_ASSERT_EQUAL_UINT(1u, stops[STOP_COMMAND]);
+    TEST_ASSERT_EQUAL_UINT(1u, stops[STOP_FD_BYTE]);
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
 }
 
@@ -1067,6 +1334,15 @@ int main(void)
     RUN_TEST(test_dynamic_group_control);
     RUN_TEST(test_fd_confirmation_update_bit);
     RUN_TEST(test_shared_transmission);
+    RUN_TEST(test_independent_windows);
+    RUN_TEST(test_last_stop_notifications);
+    RUN_TEST(test_stop_after_busy);
+#if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
+    RUN_TEST(test_stop_after_inline);
+#endif /* (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
+    RUN_TEST(test_stop_after_mode_switch);
+    RUN_TEST(test_stop_after_bus_off);
+    RUN_TEST(test_restart_other_group);
     RUN_TEST(test_stop_during_timeout);
     RUN_TEST(test_reinitialization);
     return UNITY_END();

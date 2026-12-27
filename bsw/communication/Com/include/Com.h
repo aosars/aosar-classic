@@ -227,9 +227,12 @@ void Com_IpduGroupStart(Com_IpduGroupIdType IpduGroupId, boolean initialize);
  * @param[in] IpduGroupId Configured receive or transmit group.
  * @note Synchronous. Serialize calls for the same group. A stopped I-PDU
  *       retains data but discards pending Com requests and deadlines.
+ *       On the last stop, deliver configured Tx error callbacks for
+ *       unconfirmed user triggers before returning, outside TxIPdu.
+ *       A callback can start another group without losing notifications.
  * @warning Invalid handles and uninitialized access are ignored. Development
  *          detection reports the error and stops execution.
- * @see SWS_Com_91002
+ * @see SWS_Com_91002, SWS_Com_00479, SWS_Com_91017
  */
 void Com_IpduGroupStop(Com_IpduGroupIdType IpduGroupId);
 

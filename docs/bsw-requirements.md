@@ -24,7 +24,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Com | 360 | 58 | 45 | 314 | 20 | 0 | 23 | 0 | 3 |
+| Com | 360 | 58 | 45 | 316 | 18 | 0 | 23 | 0 | 3 |
 | PduR | 85 | 16 | 11 | 50 | 2 | 0 | 30 | 0 | 3 |
 | CanTp | 257 | 10 | 10 | 212 | 39 | 1 | 3 | 0 | 2 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
@@ -36,7 +36,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1241 | 232 | 138 | 863 | 164 | 1 | 184 | 11 | 18 |
+| Total | 1241 | 232 | 138 | 865 | 162 | 1 | 184 | 11 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -180,7 +180,7 @@ The host accepts ticks and requires one common positive first interval
 when enabled. Checking individual values in seconds and converting ARXML
 remain open (`ECUC_Com_00183`, `ECUC_Com_00263`, P).
 
-[GRP-01 through GRP-08](com-groups.md#acceptance-contract) cover shared groups
+[GRP-01 through GRP-15](com-groups.md#acceptance-contract) cover shared groups
 and stopped I-PDUs. [DM-01 through DM-12](../tests/acceptance/test_com_rx_timeout.c)
 cover reception deadlines, Rx update bits and a Dem test double. The same
 suite verifies immediate and deferred reception notifications.
@@ -203,7 +203,26 @@ The [TP contract](com-tp.md#acceptance-contract) checks B18 types,
 singlecast bindings and storage. Separate ECUs exercise PduR
 [reception](../tests/unit/Com/test_com_tp.c) and
 [transmission](../tests/unit/Com/tptx/test_tp_tx.c) with DET
-on and off. TP stop notifications cover triggered signals only (00479).
+on and off. [GRP-12](../tests/acceptance/test_com_groups.c) checks the
+three- and seven-tick periods across ownership changes. The
+[TP layout test](../tests/unit/Com/tptx/test_tp_deadline.c) checks the minimum across
+the sign bit and at `UINT32_MAX`. An external ECU with the old I-PDU
+period field fails the build until the period moves to the signal table.
+
+[Last-stop callbacks](com-groups.md#unconfirmed-tx-triggers) cover
+user-triggered NORMAL signals, shadow and array group commits, and
+buffered TP signals (`SWS_Com_00479`, H). GRP-09–11, GRP-13–15 and TP-32
+check configured handles, failure recovery and a different group starting
+during notification. [NT-08–09](com-tx-timing.md#acceptance-contract)
+separate completion of the sequence from the last frame's origin.
+The host covers DIRECT and MIXED with `COM_TRIGGERED`. MCU interrupt
+ordering remains open.
+
+The [C99 header check](../tests/public_macros.c) verifies all four service
+result codes (`SWS_Com_00865`, H). The serial host reserves `COM_BUSY`
+without exercising concurrent access. The four development error codes
+are checked separately. Diagnostic coverage remains partial
+(`SWS_Com_91014`, `SWS_Com_91015`).
 
 - TP-01–04 map to B18, B19, C13, C21 and P08. TP-03 checks fixed layouts
   (CONSTR_00754).
