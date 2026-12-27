@@ -24,7 +24,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Com | 368 | 58 | 46 | 329 | 15 | 0 | 21 | 0 | 3 |
+| Com | 368 | 58 | 46 | 330 | 14 | 0 | 21 | 0 | 3 |
 | PduR | 85 | 16 | 11 | 50 | 2 | 0 | 30 | 0 | 3 |
 | CanTp | 257 | 10 | 10 | 212 | 39 | 1 | 3 | 0 | 2 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
@@ -36,7 +36,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1249 | 232 | 139 | 878 | 159 | 1 | 182 | 11 | 18 |
+| Total | 1249 | 232 | 139 | 879 | 158 | 1 | 182 | 11 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -163,9 +163,23 @@ C07, C12 and C13 cover [MDT, N-Times and Retry](com-tx-timing.md#acceptance-cont
 for normal I-PDUs, including the exclusion of update bits with repetitions.
 [Explicit sends](com-explicit-send.md#acceptance-contract) cover TRG-01 through
 TRG-16. C12 and C14 pass a temporary CAN_ID_32 item through P04 and L11 to
-I11. [META-01–24](com-metadata.md#acceptance-contract) cover configuration,
-diagnostics and eight metadata services, including group snapshots and
-CAN FD loopback. Large Data Path remains open.
+I11. [META-01–28](com-metadata.md#acceptance-contract) cover configuration,
+diagnostics, eight signal and group services and the explicit trigger.
+Large Data Path remains open.
+
+`ECUC_Com_10004` is H for the precompile switch. Omission selects off.
+A disabled feature rejects nonzero slot counts. META-28 isolates the
+target checks for both directions with the native checker still at zero.
+With zero slots, Linux checks the six non-array services and the metadata
+trigger in the archive as the switch changes. `host-three` exercises
+both array services. NORMAL and buffered TP tests distinguish a one-shot
+override, a persistent value and the default across group restarts
+(`SWS_Com_00887`, `SWS_Com_00888`, `SWS_Com_00893`).
+[TP checks](../tests/integration/cantp/cross.cmake) reject incorrect item
+order, missing defaults and addresses that cannot fit the frame fields.
+`ECUC_Com_10023` and `ECUC_Com_10024` remain P. The supported CAN and TP
+tables contain typed bytes. Checking the full unsigned 64-bit input range
+and resolving global PDU item references require ARXML evidence.
 
 C18 [I-PDU callouts (CAL-01–24)](com-callouts.md#acceptance-contract)
 cover Rx, Tx and direct pulls. CAL-22 exercises the four permitted
@@ -311,8 +325,10 @@ exercise P02, P03, P04 and P08. [Loopback](../tests/integration/routes/test_rout
 uses different N-SDU and callback IDs on both buses. It checks the Com
 destination and the single final notification (`SWS_PduR_00766`,
 `SWS_PduR_00673`, `SWS_PduR_00301`). [Build checks](../tests/integration/tp_routes.cmake)
-reject swapped Rx destinations and Tx confirmations, then restore
-working routes. `ECUC_Com_00761` and `SWS_CanTp_00147` remain partial.
+reject swapped Rx destinations. Each profile also rejects incorrect LSduR
+and PduR confirmations separately. Linux compares six configuration
+objects after each map repair and after correcting target-only count
+mismatches. `ECUC_Com_00761` and `SWS_CanTp_00147` remain partial.
 These C tables do not verify ARXML selection or tool-side validation.
 
 With no NORMAL input, [stop tests](../tests/check_stop.cmake) check the

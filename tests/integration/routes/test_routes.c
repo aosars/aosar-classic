@@ -101,7 +101,14 @@ static void transfer(const transfer_case *route, uint8 marker)
         data[i] = (uint8)(marker + i);
     }
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignal(route->txSignal, data));
+#if (COM_META_DATA_SUPPORT) == STD_ON
+    /* A fixed ID ignores the temporary selection even with no slots. */
+    const uint8 unused[] = { 0x44u, 0x03u, 0u, 0u };
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_TriggerIPDUSendWithMetaData(route->ipdu, unused));
+#else
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(route->ipdu));
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
     Com_MainFunctionTx_Host();
     TEST_ASSERT_EQUAL_UINT32(before, route_ack_count);
     echo(route->dataId, route->firstBytes, 0x10u, before);
@@ -110,6 +117,36 @@ static void transfer(const transfer_case *route, uint8 marker)
     TEST_ASSERT_EQUAL_UINT16(route->ack, route_ack_handle);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignal(route->rxSignal, received));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(data, received, length);
+}
+
+/* With the rotated slot maps, the third request receives its FC at
+ * slot zero. The fourth returns its confirmation through slot zero. */
+static void check_first_slots(void)
+{
+    static const transfer_case octets = { .ipdu = 2u,
+                                          .txSignal = 7u + TEST_NORMAL_RX,
+                                          .rxSignal = 2u,
+                                          .ack = 0x476u,
+                                          .dataId = 0x303u,
+                                          .flowId = 0x313u,
+                                          .length = 8u,
+                                          .firstBytes = 8u,
+                                          .lastBytes = 3u };
+    transfer(&octets, 0xC1u);
+    const uint32 before = route_ack_count;
+    const uint8 data = 0xA9u;
+    Aosar_HostCanFrameType frame;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignal(8u + TEST_NORMAL_RX, &data));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(3u));
+    Com_MainFunctionTx_Host();
+    TEST_ASSERT_EQUAL_UINT32(before, route_ack_count);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT32(before + 1u, route_ack_count);
+    TEST_ASSERT_EQUAL_UINT16(0x587u, route_ack_handle);
+    TEST_ASSERT_EQUAL_HEX32(0x304u, frame.CanId);
+    TEST_ASSERT_EQUAL_UINT8(2u, frame.Length);
+    TEST_ASSERT_EQUAL_HEX8(1u, frame.Data[0]);
+    TEST_ASSERT_EQUAL_HEX8(data, frame.Data[1]);
 }
 
 static void test_profiles(void)
@@ -142,6 +179,7 @@ static void test_profiles(void)
 
     transfer(&classic, 0x41u);
     transfer(&fd, 0x81u);
+    check_first_slots();
     /* The last Rx N-SDU uses data slot 4. An accepted sample makes a
      * missing frame distinguishable from the next filtered update. */
     uint8 single[2] = { 0x01u, 0xD5u };

@@ -18,6 +18,7 @@
 #define COM_META_DATA_H
 
 #include "Com_Cfg.h"
+#include "Com.h"
 #include "Std_Types.h"
 
 #if (COM_META_DATA_SUPPORT) == STD_ON

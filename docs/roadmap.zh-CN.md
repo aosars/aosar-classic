@@ -73,8 +73,9 @@ RET-01 至 RET-13 及 INT-01 至 INT-05 补充 TX-01 至 TX-10 基线。
 [主动发送](com-explicit-send.zh-CN.md#验收契约)已通过 TRG-01 至 TRG-16，
 包括 `host-three` 通过元数据选择 CAN ID。
 
-[元数据契约](com-metadata.zh-CN.md#验收契约)已通过 META-01～24，
-覆盖接收影子快照、延迟发布和 CAN FD 回环。
+[元数据契约](com-metadata.zh-CN.md#验收契约)已通过 META-01～28，
+覆盖接收影子快照、延迟发布和 CAN FD 回环。分组重启验证 NORMAL 和缓存式 TP
+路由上的临时值、持久值与默认值。
 
 [I-PDU Callout](com-callouts.zh-CN.md#验收契约) 已覆盖主机收发、直接取数及联合验收
 （CAL-01～24）。
@@ -243,15 +244,19 @@ Classic 使用手写 C 配置表构建。独立工具 [AOSAR Configurator][confi
    [外部 TP 路由](bsw-configuration.zh-CN.md#可选的-normal-路由)覆盖纯 TP 和 NORMAL
    仅发、双向、仅收。原生与 Generic 构建分别核对 Com、CanIf 总数并拒绝映射错误。
    主机验证无 NORMAL 接收时的拒绝行为，并在两种总线上核对反向 FC、载荷及确认时机。
-   Com 剩余 15 项部分完成。下一步优先在主机核对元数据开关、元数据项绑定及默认值
-   （`ECUC_Com_10004`、`ECUC_Com_10023`、`ECUC_Com_10024`），
-   重点检查 NORMAL 和缓存式 TP 路由、临时覆盖、重启以及错误配置拒绝。
+   TP 接收、发送、确认分别映射并验证零号槽。逐张修复确认表，每次均先验证恢复再改下一张。
+   元数据开关默认关闭（`ECUC_Com_10004`，H）。原生与 Generic 构建均拒绝残留的非零槽数，
+   并单独验证仅目标编译器可见的错误。
+   Com 剩余 14 项部分完成。下一步优先在主机核对超时取消、关闭监控及 Dem 事件映射
+   （`ECUC_Com_00709`、`ECUC_Com_10047`），包括正在进行的 CanTp 接收与发送。
 2. **独立配置器**　从 R26-11 ARXML 中选定 ECU，生成 `ComStack_Types.h`、
    `Com_Cfg.h` 和 `Com_Cfg.c`，转换前拒绝超出 `uint16` 的 ID、超出 `uint32` 的长度
    和超出 0～255 的 `ComTxIPduUnusedAreasDefault`。
    校验超时参数的秒数和首次间隔的一致性，换算为拍数。按引用顺序生成传输属性和完整的
    成员选择，将回调句柄绑定至信号或信号组首成员，
    保留真实的零计数，分别推导数据、反向 FC 和确认句柄。
+   根据全局 PDU 解析元数据项，转换前校验 64 位无符号默认值
+   （`ECUC_Com_10023` 和 `ECUC_Com_10024` 保留 P）。
 3. **待联合验收**　通过 CFG-01～04 和 RX-01～09，包括无序输入重排后输出一致、错误时禁止复用旧产物。
    使用 ARXML 生成物在启用 CanTp 的四种 NORMAL 组合下验证 Classic 全新构建和增量构建。
 

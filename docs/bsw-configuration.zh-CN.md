@@ -83,6 +83,7 @@ LSduR 和 PduR 手写路由表在编译时检查条目数和源句柄位图，�
 [external_tp_routes 测试](../tests/integration/tp_routes.cmake)固定 5 个接收、
 4 个发送 N-SDU，收发各 8 个 TP 帧槽，不启用 NM。关闭 DET 后在同一构建目录依次切换下列配置，
 再回到纯 TP。开启 DET 后复测两种没有 NORMAL 接收的配置。
+另两次纯 TP 构建只切换元数据开关，分别验证开启和关闭，共九次构建。
 
 | NORMAL 收 / 发 | Com I-PDU 收 / 发 | CanIf 帧收 / 发 |
 | --- | --- | --- |
@@ -91,15 +92,19 @@ LSduR 和 PduR 手写路由表在编译时检查条目数和源句柄位图，�
 | 2 / 2 | 7 / 6 | 10 / 10 |
 | 2 / 0 | 7 / 4 | 10 / 8 |
 
-[回环测试](../tests/integration/routes/test_routes.c)用经典 CAN 传输 10 字节、
-CAN FD 传输 69 字节，核对仅在末个数据帧确认后才向 Com 通知成功。测试检查应用回调句柄，
-在回灌前后分别核对通知次数，交换收发两侧的 FD 数据槽和经典 CAN 流控槽，并验证已启用的
-NORMAL 路径。没有 NORMAL 接收时，TP 单帧信号收到 `0x55` 后仍保留 `0xD5`。
+[回环测试](../tests/integration/routes/test_routes.c)用经典 CAN 传输 8 和 10 字节、
+CAN FD 传输 69 字节，核对应用回调句柄和回灌前后的通知次数。仅末个数据帧确认后才向 Com
+通知成功。对帧索引 `i`，接收、发送及确认的本地 TP 槽依次为 `i+1`、`i+3`、`i+5`，
+均对 8 取模。8 字节传输在槽零接收 FC，另一路 1 字节发送使用确认槽零。
+没有 NORMAL 接收时，TP 单帧信号收到 `0x55` 后仍保留 `0xD5`。
 启用 NORMAL 接收时，两个样本均通过。
 
 Ninja 为接口、公共头和路由检查跟踪 ECU 头文件内容。Linux 两侧构建使用相同的编译器、
 ABI 和基础 `CFLAGS`。Generic 另加测试标记以模拟仅目标端发生的变化。
-测试逐配置比对六个配置对象及其重定位信息，不执行目标代码。
+每种配置先拒绝错位的 LSduR 确认映射，验证恢复后才测试 PduR，修复 PduR 后再次验证。
+这样可避免先报出的 PduR 错误掩盖残留的 LSduR 映射错误。测试还仅在目标端移除两条
+NORMAL 路由，分别保留 Com、CanIf 或两者的原始总数。两个方向的每种计数错误都必须连续
+两次被拒绝。每次修复后 Linux 比对原生和 Generic 的六个配置对象及重定位信息，不执行目标代码。
 
 ## Com 配置表契约
 
@@ -356,9 +361,16 @@ Command 采用完整 ID（默认 `0x421`）。FdStream 用掩码 `0xFFFFFF00` �
 
 ## 元数据
 
-[主机配置](com-metadata.zh-CN.md)仅支持偏移零处一个四字节的 CAN_ID_32。
-Com 每个槽位必须引用该类型的[默认项][md-item]。校验器沿 [PduR][pr-meta] 和
-[LSduR][ls-meta] 核对 CanIf 的条目，两级路由均无法改变顺序和长度。
+省略 `COM_META_DATA_SUPPORT` 时，`Com.h` 默认为 `STD_OFF`（`ECUC_Com_10004`）。
+关闭时可省略 `COM_RX_METADATA_COUNT` 和 `COM_TX_METADATA_COUNT`，也可显式置零。
+重新构建前须清除遗留的非零计数，预处理和 C 求值结果都应为零。开启时两个计数均须定义，
+即使均为零也提供启用的接口。固定路由在主动触发时忽略非空的临时元数据。
+四个模块的开关须保持一致。
+
+NORMAL I-PDU 的[主机配置](com-metadata.zh-CN.md)在偏移零处支持一个四字节的
+`CAN_ID_32`，缓存式 TP 使用 [CanTp 地址元组](#cantp)。
+Com 每个槽位必须引用相应类型的[默认项][md-item]。对于 NORMAL，校验器沿
+[PduR][pr-meta] 和 [LSduR][ls-meta] 核对 CanIf 的条目，两级路由均无法改变顺序和长度。
 `host-three` 通过 ExtGroup 和 ExtWindow 接收实际 ID，接收测试还覆盖延迟处理和信号组。
 MDT 验收表还为 FdData 和 FdPage 使用 FdStream 的掩码，验证影子组和数组组发送。
 

@@ -537,6 +537,24 @@ if(group STREQUAL "permutations")
     return()
 endif()
 
+# META-27. Keep the address length valid. A four-byte CAN_ID_32
+# cannot replace two 16-bit addresses. Do not swap the pair either.
+reject_table("COM_SOURCE_ADDRESS_16, COM_TARGET_ADDRESS_16, COM_NO_ITEM"
+    "COM_CAN_ID_32, COM_NO_ITEM, COM_NO_ITEM")
+set(pair "COM_SOURCE_ADDRESS_16, COM_TARGET_ADDRESS_16")
+reject_table("${pair}, COM_ADDRESS_EXTENSION_8"
+    "COM_TARGET_ADDRESS_16, COM_SOURCE_ADDRESS_16, COM_ADDRESS_EXTENSION_8")
+reject_table("COM_ADDRESS_EXTENSION_8" "COM_NO_ITEM")
+# Each configured address needs a default. Neither 16-bit item may
+# lose its high byte when the sender puts it in an eight-bit field.
+reject_table("0u, &initial," "0u, NULL_PTR,")
+foreach(pair IN ITEMS "1u, 1u, 2u, 0u" "1u, 0u, 2u, 1u")
+    reject_table("1u, 0u, 2u, 0u, 3u" "${pair}, 3u")
+endforeach()
+file(WRITE "${table}" "${valid}")
+backdate("${table}")
+execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+
 # TP-42. Both periods fit the budgets. Only the task binding disagrees.
 reject_table(".PeriodUs = 1000u" ".PeriodUs = 500u"
     "Check AOSAR_CANTP_CHANNEL_COUNT")

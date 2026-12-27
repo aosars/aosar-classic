@@ -4,8 +4,9 @@
 [配置](bsw-configuration.zh-CN.md#元数据) | [路线图](roadmap.zh-CN.md)
 
 普通 I-PDU 的[临时发送 ID](com-explicit-send.zh-CN.md#验收契约)已通过 TRG-16。
-META-01 至 META-24 覆盖配置、诊断、持久发送和[接收](../tests/acceptance/test_com_rx_timeout.c)，
-包括组快照和 CAN FD 回环。
+META-01 至 META-28 覆盖配置、诊断、持久发送和[接收](../tests/acceptance/test_com_rx_timeout.c)，
+包括组快照和 CAN FD 回环。使用[缓存式 TP](com-tp.zh-CN.md) 时，
+Com 保存 N-SDU 地址元组，CanTp 由此生成帧 ID 和反向流控（FC）地址。
 
 ## 接口
 
@@ -119,12 +120,28 @@ FD 填充后接收动态部分为 11 字节。四字节元数据不计入 `SduLe
 | META-22 | 掩码及范围过滤交付实际 11 位和 29 位 ID。 |
 | META-23 | 经典 CAN、短 FD 和 64 字节 FD 均保留格式位。 |
 | META-24 | FD 9 补到 12 字节，容量不足仅改长度，哨兵不变。 |
+| META-25 | 停组取消排队的临时覆盖，重启后保留 FD ID 和数据字节，或恢复经典 CAN 默认值。 |
+| META-26 | 在两种总线上核对 TP 临时覆盖、重启后的持久地址及默认值。 |
+| META-27 | 拒绝 TP 类型和顺序错误、缺失默认值及无法编码的发送地址。 |
+| META-28 | 增量构建验证开关默认值、零槽位和接口选择。 |
 
 - META-04 开启 DET 核对服务 ID，关闭时核对输出不变。
 - META-11 在首次发送或重试前，由另一 I-PDU 的超时通知将持久 A 更新为 C。
   分别核对 9→5 和 64→5 字节，发送回调和 PduR 均看到新载荷及所选 ID，短帧保留 FD 标志。
   临时 B 仅覆盖当次请求及其重试，后续普通请求用 C。关闭 Retry 时拒绝后不重试。
 - META-14 还需验证整组显式 ID 优先且清除暂存的 C。未配置无效值时拒绝整组无效化，保留暂存的 C。
+- [META-25](../tests/acceptance/test_com_trigger.c) 以两种 Retry 设置验证 Command。
+  保留式重启后的普通触发使用 `0x40000252` 和字节 `0xA3`，初始化后恢复 `0x421` 和 `0x7E`。
+- [META-26](../tests/integration/cantp/stack/test_stack.c) 覆盖 Normal Fixed（四字节）
+  和 Mixed 29（五字节）。派发前复用临时缓冲区，依次核对首帧、反向 FC、最后一个连续帧、
+  发送确认和接收结果。停组后仍可读到最近的地址。保留式重启时接收端保留该地址，
+  发送端使用持久地址元组。两个方向初始化重启后均恢复默认值。
+- [META-27](../tests/integration/cantp/cross.cmake) 在 Linux Generic 构建中验证原生表检查器。
+  [META-28](../tests/integration/tp_routes.cmake) 保持内嵌原生检查器为零槽，仅在 Generic
+  目标端把接收或发送槽数改为非零。分别使用常量、仅预处理为非零和仅 C 求值为非零的表达式。
+  每组错误须连续两次被拒绝。恢复头文件并保留旧时间戳后，比对六个配置对象。
+  数组接口关闭时，Linux 检查原生静态库中的六个信号与信号组服务及元数据主动发送接口。
+  普通主动发送接口始终可用。
 
 [retry]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=38
 [invalidate]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=104

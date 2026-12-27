@@ -97,8 +97,10 @@ through INT-05 complement the TX-01 through TX-10 baseline.
 [Explicit sends](com-explicit-send.md#acceptance-contract) pass TRG-01 through
 TRG-16, including CAN ID selection from metadata on `host-three`.
 
-[Metadata](com-metadata.md#acceptance-contract) passes META-01–24,
+[Metadata](com-metadata.md#acceptance-contract) passes META-01–28,
 including Rx shadow snapshots, deferred IDs and CAN FD loopback.
+Group restarts check temporary, persistent and default values on
+NORMAL and buffered TP routes.
 
 [I-PDU callouts](com-callouts.md#acceptance-contract) cover Rx, Tx,
 direct pulls and their interactions on the host (CAL-01–24).
@@ -302,10 +304,14 @@ and generate C tables, starting with Com.
    Native and Generic builds check the Com and CanIf totals independently
    and reject incorrect maps. Host tests check rejection with no NORMAL
    input, reverse FC, payloads and ACK timing on both buses.
-   Of the 15 remaining partial Com requirements, check the host metadata
-   switch, item bindings and defaults next (`ECUC_Com_10004`,
-   `ECUC_Com_10023`, `ECUC_Com_10024`). Focus on NORMAL and buffered TP
-   routes, overrides, restart and rejection of inconsistent tables.
+   Separate TP input, output and confirmation maps exercise slot zero.
+   Verify each confirmation map repair before changing the next map.
+   The metadata switch defaults to off (`ECUC_Com_10004`, H). Native
+   and Generic builds reject stale slot counts. Generic also rejects
+   target-only changes. Of the 14 remaining partial Com
+   requirements, next check cancellation at timeout, disabled monitoring
+   and Dem event mapping on the host (`ECUC_Com_00709`, `ECUC_Com_10047`).
+   Include ongoing CanTp reception and transmission.
 2. **Independent configurator.** Select the ECU in R26-11 ARXML. Generate
    `ComStack_Types.h`, `Com_Cfg.h` and `Com_Cfg.c`. Reject IDs outside
    `uint16`, lengths outside `uint32` and `ComTxIPduUnusedAreasDefault`
@@ -314,6 +320,9 @@ and generate C tables, starting with Com.
    handles to signals or group leaders. Emit transfer properties and
    complete member selections in reference order. Preserve zero counts
    and derive data, reverse FC and confirmation handles independently.
+   Resolve metadata items against the global PDU and validate unsigned
+   64-bit defaults before conversion (`ECUC_Com_10023` and
+   `ECUC_Com_10024` remain P).
 3. **Joint acceptance, pending.** Pass CFG-01 through CFG-04 and RX-01
    through RX-09, including deterministic output for unordered inputs
    and stale-output rejection. Verify clean and incremental Classic builds
