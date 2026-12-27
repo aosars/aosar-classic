@@ -106,8 +106,11 @@ The [external_tp_routes test](../tests/integration/tp_routes.cmake)
 keeps five Rx and four Tx N-SDUs, eight TP frame slots each way and
 no NM. With DET off, it switches profiles in place and returns to pure
 TP. With DET on, it repeats both profiles without NORMAL Rx.
-Two further pure TP builds change only the metadata switches, once
-in each direction, for nine builds in total.
+Two pure TP transitions change only the metadata switches. With the API
+on, zero slots and DET off, exercise all four NORMAL combinations.
+The twelve builds also check Tx deadline events without user timeout
+callbacks. In pure TP, change the cancellation switch and CanTp capability
+separately, then compare the repaired objects on Linux.
 
 | NORMAL Rx / Tx | Com I-PDUs Rx / Tx | CanIf frames Rx / Tx |
 | --- | --- | --- |
@@ -600,7 +603,15 @@ The [Tx ECU](../tests/unit/Com/tptx/Com_Cfg.h) uses the same slot and
 address rules. Set `COM_TX_TP_COUNT` (default zero), `COM_TX_TP_BYTES`
 per live and frozen pool and `COM_TX_TP_MAX_LENGTH` for the largest SDU.
 Budget a maximum image per shadow and per nested explicit hook preview.
-Enable `CancelOnTimeout` only with a Tx deadline. TP source handles follow
+The precompile switch `COM_CANCELLATION_SUPPORT` defaults to `STD_ON`
+(`ECUC_Com_10000`). `STD_OFF` removes Com's call to
+`PduR_ComCancelTransmit` and rejects any `CancelOnTimeout` request.
+The per-I-PDU flag defaults to false. Set it only on a monitored TP Tx
+I-PDU with `CanTpTc` enabled on the mapped N-SDU. The checker follows
+the return map, even when the lower ID differs from the Com handle.
+The host has no NORMAL or Com Rx cancellation path.
+
+TP source handles follow
 the NORMAL range in PduR. Map each to one CanTp N-SDU and map the return
 handle separately. Set `RequiresMetaData` for addressed routes. The test
 ECU checks the peer's return handle and address requirements before
@@ -1309,7 +1320,19 @@ independent of the signal and routing IDs. Zero is valid.
 
 Leave `TimeoutNotification` null to omit a binding. Otherwise `CallbackIndex`
 selects an entry in `Com_TxTimeoutCallbacks`, supplied by the application at
-link time. Set `COM_TX_TIMEOUT_CALLBACK_COUNT` to zero for an empty table.
+link time. `COM_TX_TIMEOUT_CALLBACK_COUNT` accepts 0–65536 entries.
+Omission or zero disables the table. Only a full table accepts index 65535.
+
+`COM_TX_TIMEOUT_DEM` defaults to `STD_OFF`. To report Tx deadlines, enable
+it for an ECU with Tx I-PDUs, supply `Dem.h` and link `Dem_SetEventStatus`.
+Rebuild all Com tables and code with the same switches. The private
+`Com_TxSignalConfigType` gains a `uint16 TimeoutEvent` for each signal or
+first referenced group member. Zero omits the event. Bind 1–65535 to a
+configured Dem event independently of the user callback and handle.
+The [external ECU test](../tests/integration/ecu.cmake) accepts a monitored
+leader without callbacks and rejects a binding on an unmonitored member.
+The configurator must resolve `COM_E_TIMEOUT` against `DemEventParameter`
+and check the range before conversion (`ECUC_Com_10047`).
 
 The build and `Com_Init` [check](../bsw/communication/Com/config/Com_TxConfig.h)
 the first interval and callback indices. They reject a binding on a disabled

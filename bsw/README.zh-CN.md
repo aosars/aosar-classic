@@ -55,7 +55,7 @@
 
 | 原始等级 | 范围 | 待确认事项 |
 | --- | --- | --- |
-| 要求级 | D4.7 | 复核四处 Dem 上报和一处 TP 取消 |
+| 要求级 | D4.7 | 复核五处 Dem 调用和一处 TP 取消 |
 | 要求级 | R21.8 | 确认主机终止是否纳入声明范围 |
 | 建议级 | R8.9、R20.1 | 核查目标段放置和启动行为 |
 | 建议级 | R2.3、R2.5、D4.8、D4.9 | 核查导出名称、使用方和宏 |
@@ -270,11 +270,11 @@ AUTOSAR 基线或 Com 公共接口变更时复核此偏差。
 
 按 AUTOSAR CP R26-11 [SWS_BSW_00066 后的注记][dem]，BSW 忽略
 `Dem_SetEventStatus` 的返回值。此偏差仅适用于 CanSM 的 Bus-off 上报
-（`PREFAILED`、`PASSED`）和 Com 的接收超时监控上报（`PREPASSED`、`PREFAILED`）。
-Dem 拒绝上报时可能丢失该次样本。重试可能让过期样本参与去抖。
+（`PREFAILED`、`PASSED`）和 Com 的收发超时监控上报（`PREPASSED`、`PREFAILED`）。
+Dem 拒绝上报时可能丢失该次样本。重试可能让过期样本参与去抖。Com 继续处理下一项绑定。
 
-主机测试 `can_mode_retries` 和 `com_rx_timeout` 注入 `E_NOT_OK`，
-检查上报次数、Bus-off 恢复、超时节拍和回调顺序。
+主机测试 `can_mode_retries`、`com_rx_timeout`、`com_tp_tx` 和 `com_retry_cyclic_ON`
+注入 `E_NOT_OK`，检查上报次数、Bus-off 恢复、超时节拍、后续事件和回调顺序。
 AUTOSAR 基线或 Dem 绑定变更时复核此偏差。
 
 [scope]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_MemoryMapping.pdf#page=38

@@ -19,6 +19,7 @@
 #include "ComStack_Types.h"
 #include "Com_RxConfig.h"
 #include "Com_TxConfig.h"
+#include "Dem.h"
 #include "Det.h"
 #include "LSduR.h"
 #include "LSduR_RxConfig.h"
@@ -53,7 +54,11 @@ static struct
     uint32 previews;          /**< Mixed 29 entry and submission calls. */
     uint32 rx_timeouts;       /**< Deferred tail deadline notifications. */
     uint32 tx_timeouts;       /**< Mixed 29 cancellation notifications. */
-    boolean veto;             /**< Reject Mixed 29 while set. */
+    uint32 rx_failed; /**< Tail PREFAILED reports after user notification. */
+    uint32 tx_failed; /**< Flag PREFAILED reports after user notification. */
+    uint32 rx_passed; /**< Monitored tail receptions. */
+    uint32 tx_passed; /**< Monitored flag confirmations. */
+    boolean veto;     /**< Reject Mixed 29 while set. */
 #if (CANTP_CHANGE_PARAMETER_API) == STD_ON
     Std_ReturnType gap_result;   /**< STmin write during FD restart. */
     Std_ReturnType other_result; /**< BS write on the idle Classic row. */
@@ -128,6 +133,26 @@ static boolean preview(PduIdType id, PduInfoType *info)
     TEST_ASSERT_NOT_NULL(info->MetaDataPtr);
     ++app.previews;
     return !app.veto;
+}
+
+/* The same Mixed 29 transfer exercises independent Com deadlines. */
+Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
+                                  Dem_EventStatusType EventStatus)
+{
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    TEST_ASSERT_TRUE((EventId == 0x31u) || (EventId == 0x62u));
+    const boolean rx = EventId == 0x31u;
+    if (EventStatus == DEM_EVENT_STATUS_PREFAILED) {
+        uint32 *failed = rx ? &app.rx_failed : &app.tx_failed;
+        ++(*failed);
+        TEST_ASSERT_EQUAL_UINT32(rx ? app.rx_timeouts : app.tx_timeouts,
+                                 *failed);
+    } else {
+        TEST_ASSERT_EQUAL_UINT8(DEM_EVENT_STATUS_PREPASSED, EventStatus);
+        uint32 *passed = rx ? &app.rx_passed : &app.tx_passed;
+        ++(*passed);
+    }
+    return E_OK;
 }
 
 static void rx_timeout(CbkHandleIdType handle)
@@ -360,6 +385,7 @@ static void test_fd(void)
 
 /* Normal Fixed uses four bytes. Mixed 29 appends N_AE to the same pair
  * of host-order uint16 addresses. */
+static const uint8 rx_initial[5] = { 0x11u, 0u, 0x22u, 0u, 0x43u };
 static const uint8 persistent[5] = { 1u, 0u, 2u, 0u, 3u };
 static const uint8 address[5] = { 0x12u, 0u, 0x34u, 0u, 0x56u };
 
@@ -1465,6 +1491,10 @@ static void test_deadlines(void)
         tick_tx(1u);
         TEST_ASSERT_EQUAL_UINT32((i + 1u) / 3u, app.rx_timeouts);
         TEST_ASSERT_EQUAL_UINT32(i / 6u, app.tx_timeouts);
+        TEST_ASSERT_EQUAL_UINT32(app.rx_timeouts, app.rx_failed);
+        TEST_ASSERT_EQUAL_UINT32(app.tx_timeouts, app.tx_failed);
+        TEST_ASSERT_EQUAL_UINT32(0u, app.rx_passed);
+        TEST_ASSERT_EQUAL_UINT32(0u, app.tx_passed);
         TEST_ASSERT_EQUAL_UINT32(i < 7u ? 0u : 2u, host_det_count());
     }
     report(0u, 0x06u, CANTP_E_CANTPNCR_TIMEOUT_OCCURRED);
@@ -1478,7 +1508,7 @@ static void test_deadlines(void)
     TEST_ASSERT_EQUAL_UINT8(
         E_OK, Com_ReceiveDynSignalWithMetaData(RX_TAIL, out, &size, meta));
     TEST_ASSERT_EQUAL_UINT32(0u, size);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(persistent, meta, sizeof(meta));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(rx_initial, meta, sizeof(meta));
     Com_MainFunctionRx_Host();
     const uint8 value = 23u;
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendDynSignal(TX_TAIL, &value, 1u));
@@ -1493,11 +1523,15 @@ static void test_deadlines(void)
     TEST_ASSERT_EQUAL_UINT32(1u, size);
     TEST_ASSERT_EQUAL_UINT8(value, out[0]);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(address, meta, sizeof(meta));
+    TEST_ASSERT_EQUAL_UINT32(1u, app.tx_passed);
+    TEST_ASSERT_EQUAL_UINT32(1u, app.rx_passed);
     /* Success at t10 replaces the old t12 deadline. */
     Com_MainFunctionRx_Host();
     TEST_ASSERT_EQUAL_UINT32(3u, app.rx_timeouts);
     Com_MainFunctionRx_Host();
     TEST_ASSERT_EQUAL_UINT32(4u, app.rx_timeouts);
+    TEST_ASSERT_EQUAL_UINT32(4u, app.rx_failed);
+    TEST_ASSERT_EQUAL_UINT32(1u, app.tx_failed);
     TEST_ASSERT_EQUAL_UINT32(2u, host_det_count());
     TEST_ASSERT_EQUAL_UINT32(1u, app.tx_timeouts);
 }
@@ -1591,12 +1625,18 @@ static void test_inline_sf(void)
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignal(TX_FLAG, &flag));
     trigger(MIXED);
     TEST_ASSERT_EQUAL_UINT32(2u, app.previews);
+    /* No user ACK table. Count the inline result once and wait for
+     * the next hardware confirmation before reporting again. */
+    TEST_ASSERT_EQUAL_UINT32(1u, app.tx_passed);
     idle();
     TEST_ASSERT_EQUAL(E_OK, CanIf_SetPduMode(0u, CANIF_ONLINE));
     tick_tx(3u);
     idle();
     trigger(MIXED);
+    TEST_ASSERT_EQUAL_UINT32(1u, app.tx_passed);
     take(&frame, 0xD8CE0201u, 12u);
+    TEST_ASSERT_EQUAL_UINT32(2u, app.tx_passed);
+    TEST_ASSERT_EQUAL_UINT32(0u, app.tx_failed);
     TEST_ASSERT_EQUAL_UINT8(8u, frame.Data[2]);
     TEST_ASSERT_EQUAL_UINT8(flag, frame.Data[3]);
     TEST_ASSERT_EQUAL_UINT8(0u, frame.Data[10]);
@@ -2131,7 +2171,8 @@ static void generic_roundtrip(boolean mixed, boolean fd, const uint8 *expected,
     echo(&frame);
     CanTp_MainFunction();
     Com_MainFunctionRx_Host();
-    Com_MainFunctionTx_Host();
+    /* Let the three-tick Mixed 29 MDT elapse before the next trigger. */
+    tick_tx(mixed ? 3u : 1u);
     idle();
     TEST_ASSERT_EQUAL_UINT32(before + 1u, app.deliveries);
     TEST_ASSERT_EQUAL_UINT32(before + 1u, app.indications);
@@ -2175,8 +2216,18 @@ static void check_rx_address(boolean mixed, const uint8 *expected, uint8 status)
 static void generic_transfer(boolean mixed, boolean fd)
 {
     const uint8 once[5] = { 0x76u, 0u, 0x98u, 0u, 0xBAu };
-    check_rx_address(mixed, persistent, E_OK);
+    check_rx_address(mixed, rx_initial, E_OK);
     generic_roundtrip(mixed, fd, once, TRUE);
+    /* A plain trigger must immediately use the persistent Tx address.
+     * Disabling Rx monitoring leaves Tx reporting and delivery intact. */
+    Com_DisableReceptionDM(0u);
+    generic_roundtrip(mixed, fd, address, FALSE);
+    TEST_ASSERT_EQUAL_UINT32(mixed ? 1u : 0u, app.rx_passed);
+    TEST_ASSERT_EQUAL_UINT32(mixed ? 2u : 0u, app.tx_passed);
+    Com_EnableReceptionDM(0u);
+    generic_roundtrip(mixed, fd, once, TRUE);
+    TEST_ASSERT_EQUAL_UINT32(mixed ? 2u : 0u, app.rx_passed);
+    TEST_ASSERT_EQUAL_UINT32(mixed ? 3u : 0u, app.tx_passed);
 
     TEST_ASSERT_EQUAL(E_OK, Com_TriggerIPDUSendWithMetaData(
                                 mixed ? MIXED : NORMAL_FIXED, once));
@@ -2190,11 +2241,15 @@ static void generic_transfer(boolean mixed, boolean fd)
     idle();
     generic_roundtrip(mixed, fd, address, FALSE);
 
+    /* Restart each direction alone. Resetting Rx must leave the Tx
+     * selection intact and resetting Tx must preserve the last reception. */
     Com_IpduGroupStop(0u);
+    Com_IpduGroupStart(0u, TRUE);
+    check_rx_address(mixed, rx_initial, E_OK);
+    generic_roundtrip(mixed, fd, address, FALSE);
     Com_IpduGroupStop(1u);
     Com_IpduGroupStart(1u, TRUE);
-    Com_IpduGroupStart(0u, TRUE);
-    check_rx_address(mixed, persistent, E_OK);
+    check_rx_address(mixed, address, E_OK);
     generic_roundtrip(mixed, fd, persistent, FALSE);
 }
 

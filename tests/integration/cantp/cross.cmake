@@ -547,7 +547,16 @@ reject_table("${pair}, COM_ADDRESS_EXTENSION_8"
 reject_table("COM_ADDRESS_EXTENSION_8" "COM_NO_ITEM")
 # Each configured address needs a default. Neither 16-bit item may
 # lose its high byte when the sender puts it in an eight-bit field.
-reject_table("0u, &initial," "0u, NULL_PTR,")
+foreach(value IN ITEMS initial tx_initial)
+    string(REGEX REPLACE "0u,[ \t\n]+&${value}," "0u, NULL_PTR,"
+        missing "${valid}")
+    file(WRITE "${table}" "${missing}")
+    if(value STREQUAL "initial")
+        expect_failure("missing Rx default" "Invalid Com Rx metadata slots")
+    else()
+        expect_rejection("missing Tx default")
+    endif()
+endforeach()
 foreach(pair IN ITEMS "1u, 1u, 2u, 0u" "1u, 0u, 2u, 1u")
     reject_table("1u, 0u, 2u, 0u, 3u" "${pair}, 3u")
 endforeach()

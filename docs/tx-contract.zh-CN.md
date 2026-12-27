@@ -163,12 +163,17 @@ Com 为每个启用监控的 I-PDU 独立计时。初始化时，每个发送 I-
   [停止 Com I-PDU][group] 时取消监控，`Com_DeInit` 清除监控状态。
   未分组的 I-PDU 在 [`Com_Init`][activation] 时启动，等待首次提交再计时。
 - [到期][expiry]（`SWS_Com_00304`）时停止计时，对每项已配置的 `COM_TX_TOUT` 通知调用一次回调。
-  保留待发帧和新触发的请求，关闭 [`ComIPduCancellationSupport`][cancel]。
+  保留待发帧和新触发的请求。NORMAL 路由保持[取消功能][cancel]关闭，
+  缓存式 TP 见[超时取消](com-tp.zh-CN.md#监控与停组)。
   超时本身不触发重试或重新计时。
 
-主机暂不配置 `COM_E_TIMEOUT`。后续如启用，超时须先通知用户，再向 Dem 报告
-`DEM_EVENT_STATUS_PREFAILED`。监控期间收到成功确认时报告
-[`DEM_EVENT_STATUS_PREPASSED`][dem]。
+启用 `COM_TX_TIMEOUT_DEM` 后，先完成该 I-PDU 的**全部**超时回调，
+再按引用顺序为各项 `COM_E_TIMEOUT` 绑定上报 `DEM_EVENT_STATUS_PREFAILED`。
+每次成功确认都在停止或重载计时器前检查监控状态，正在计时才上报
+[`DEM_EVENT_STATUS_PREPASSED`][dem]（`SWS_Com_00909`）。
+同步确认时保留此判断，等 PduR 返回 `E_OK` 且 Com 处理完 MDT 和更新位后再上报。
+若 Dem 监控回调同步重写信号或重启分组，旧请求不会覆盖新状态。异步确认时立即上报。
+两条路径都在发送独占区外调用 Dem。单次上报被拒仍继续处理后续绑定。
 
 确认只能标识 I-PDU。假设请求 A 超时后仍占用邮箱，同一 I-PDU 的新请求 B 即使因邮箱忙被拒绝，
 也会启动新计时。此时 A 迟到的成功确认会结束这次计时，但不能证明 B 已发出。

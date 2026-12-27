@@ -13,6 +13,7 @@
 #include "Com.h"
 #include "Com_Cfg.h"
 #include "ComStack_Types.h"
+#include "Dem.h"
 #include "PduR_Cfg.h"
 #include "PduR_Com.h"
 #include "SchM_Com.h"
@@ -32,6 +33,55 @@ static const Can_IdType data_id = AOSAR_CAN_FD_FLAG | 0x422u;
 static const Can_IdType stream_id = AOSAR_CAN_FD_FLAG | 0x423u;
 static Aosar_HostCanFrameType frame;
 static unsigned timeouts;
+static unsigned reports;
+static Dem_EventIdType last_event;
+static Dem_EventStatusType last_status;
+#if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
+/* Set for one inline FD report, consumed before restarting the group. */
+static boolean restart_on_pass;
+#endif /* (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
+
+/* Fail the first Command event. Both users must already have run, and
+ * the second binding must still be visited in signal reference order. */
+Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
+                                  Dem_EventStatusType EventStatus)
+{
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    TEST_ASSERT_TRUE((EventStatus == DEM_EVENT_STATUS_PREPASSED) ||
+                     (EventStatus == DEM_EVENT_STATUS_PREFAILED));
+    if (EventId == 50u) {
+        if (EventStatus == DEM_EVENT_STATUS_PREFAILED) {
+            TEST_ASSERT_TRUE(timeouts >= 2u);
+        }
+    } else if (EventId == 49u) {
+        TEST_ASSERT_EQUAL_UINT16(50u, last_event);
+        TEST_ASSERT_EQUAL_UINT8(EventStatus, last_status);
+    } else {
+        TEST_ASSERT_TRUE((EventId == 47u) || (EventId == 48u));
+    }
+    last_event = EventId;
+    last_status = EventStatus;
+    ++reports;
+#if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
+    if (restart_on_pass && (EventId == 48u) &&
+        (EventStatus == DEM_EVENT_STATUS_PREPASSED)) {
+        restart_on_pass = FALSE;
+        Com_IpduGroupStop(vehicle);
+        Com_IpduGroupStart(vehicle, TRUE);
+        TEST_ASSERT_EQUAL_UINT8(
+            E_OK, Com_SendSignalGroup(ComConf_ComSignalGroup_FdRecordTx));
+    }
+#endif /* (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
+    return (EventId == 50u) ? E_NOT_OK : E_OK;
+}
+
+static void check_report(unsigned count, Dem_EventIdType event,
+                         Dem_EventStatusType status)
+{
+    TEST_ASSERT_EQUAL_UINT(count, reports);
+    TEST_ASSERT_EQUAL_UINT16(event, last_event);
+    TEST_ASSERT_EQUAL_UINT8(status, last_status);
+}
 
 /* One observation per local PduR handle, cleared before each Tx tick. */
 static boolean attempted[PDUR_TX_ROUTE_COUNT];
@@ -130,6 +180,12 @@ void setUp(void)
     edit_command = FALSE;
     replace_command = FALSE;
     timeouts = 0u;
+    reports = 0u;
+#if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
+    restart_on_pass = FALSE;
+#endif /* (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
+    last_event = 0u;
+    last_status = 0u;
     TEST_ASSERT_EQUAL_INT(HOST_COMM_PREPARED,
                           host_comm_prepare(&device, NULL_PTR));
     TEST_ASSERT_TRUE(host_comm_start());
@@ -509,6 +565,24 @@ static void test_mixed_collision(void)
 }
 
 #if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
+/* INT-02. A synchronous Dem callback restarts VehicleTx. The new FD
+ * group commit must run at T2 without inheriting the old three-tick MDT. */
+static void test_inline_dem_restart(void)
+{
+    set_mode(CANIF_TX_OFFLINE_ACTIVE);
+    restart_on_pass = TRUE;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignalGroup(ComConf_ComSignalGroup_FdRecordTx));
+    idle(1u);
+    TEST_ASSERT_FALSE(restart_on_pass);
+    check_report(1u, 48u, DEM_EVENT_STATUS_PREPASSED);
+    tx_ack_check(0u, 1u, 0u);
+    set_mode(CANIF_ONLINE);
+    expect_frame(data_id, 64u);
+    check_report(2u, 48u, DEM_EVENT_STATUS_PREPASSED);
+    tx_ack_check(0u, 2u, 0u);
+}
+
 /* INT-02. Inline confirmation of the final retry retires the sequence
  * before the route returns. No further retry or timeout is due. */
 static void test_inline_retry(void)
@@ -520,9 +594,11 @@ static void test_inline_retry(void)
     set_mode(CANIF_TX_OFFLINE);
     idle(5u);
     tx_ack_check(0u, 0u, 0u);
+    check_report(2u, 48u, DEM_EVENT_STATUS_PREPASSED);
     set_mode(CANIF_TX_OFFLINE_ACTIVE);
     idle(1u);
     tx_ack_check(0u, 1u, 0u);
+    check_report(3u, 48u, DEM_EVENT_STATUS_PREPASSED);
     set_mode(CANIF_ONLINE);
     idle(17u);
     TEST_ASSERT_EQUAL_UINT(0u, timeouts);
@@ -805,6 +881,7 @@ static void test_single_first_window(void)
     set_mode(CANIF_ONLINE);
     idle(1u);
     TEST_ASSERT_FALSE(attempted[PduRConf_PduRSrcPdu_FdPage]);
+    check_report(1u, 47u, DEM_EVENT_STATUS_PREFAILED);
     tx_ack_check(0u, 0u, 0u);
     page[1] = 0x56u;
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignalGroupArray(id, page));
@@ -812,6 +889,7 @@ static void test_single_first_window(void)
     TEST_ASSERT_EQUAL_HEX8_ARRAY(page, &frame.Data[2], sizeof(page));
     idle(3u);
     tx_ack_check(0u, 0u, 1u);
+    check_report(2u, 47u, DEM_EVENT_STATUS_PREPASSED);
 }
 
 /* RET-14. A first single starts at T1 and expires at T18. When a
@@ -827,16 +905,19 @@ static void check_direct_window(boolean running)
     }
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignalGroup(id));
     idle(running ? 16u : 17u);
+    TEST_ASSERT_EQUAL_UINT(0u, reports);
     TEST_ASSERT_EQUAL_UINT(0u, timeouts);
     expect_attempt(route, E_NOT_OK);
     set_mode(CANIF_ONLINE);
     idle(1u);
     TEST_ASSERT_EQUAL_UINT(1u, timeouts);
+    check_report(1u, 48u, DEM_EVENT_STATUS_PREFAILED);
     TEST_ASSERT_FALSE(attempted[route]);
     tx_ack_check(0u, 0u, 0u);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignalGroup(id));
     expect_frame(data_id, 64u);
     tx_ack_check(0u, 1u, 0u);
+    check_report(2u, 48u, DEM_EVENT_STATUS_PREPASSED);
 }
 
 static void test_idle_direct_window(void)
@@ -865,6 +946,7 @@ static void test_active_mixed_window(void)
     expect_attempt(PduRConf_PduRSrcPdu_Command, E_NOT_OK);
     idle(1u);
     TEST_ASSERT_EQUAL_UINT(2u, timeouts);
+    check_report(2u, 49u, DEM_EVENT_STATUS_PREFAILED);
     TEST_ASSERT_FALSE(attempted[PduRConf_PduRSrcPdu_Command]);
 }
 
@@ -881,10 +963,12 @@ static void test_late_replaced_failure(void)
         E_OK, Com_SendSignal(ComConf_ComSignal_CommandValue, &value));
     TEST_ASSERT_TRUE(host_comm_bus_off());
     tx_ack_check(0u, 0u, 0u);
+    TEST_ASSERT_EQUAL_UINT(0u, reports);
     TEST_ASSERT_TRUE(host_comm_recover_controller());
     set_mode(CANIF_ONLINE);
     idle(2u);
     expect_frame(0x421u, 3u);
+    check_report(2u, 49u, DEM_EVENT_STATUS_PREPASSED);
     TEST_ASSERT_EQUAL_HEX8(0xC2u, frame.Data[0]);
     TEST_ASSERT_EQUAL_HEX8(0xABu, frame.Data[1]);
     TEST_ASSERT_EQUAL_HEX8(0xA5u, frame.Data[2]);
@@ -940,6 +1024,7 @@ int main(void)
     RUN_TEST(test_mixed_collision);
 #if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
     RUN_TEST(test_inline_retry);
+    RUN_TEST(test_inline_dem_restart);
     RUN_TEST(test_inline_replacement);
 #endif /* (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
     RUN_TEST(test_late_cycle);

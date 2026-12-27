@@ -19,6 +19,7 @@
 #include "Com_RxConfig.h"
 #include "Com_TxConfig.h"
 #include "ComStack_Types.h"
+#include "Dem.h"
 #include "Det.h"
 #include "PduR.h"
 #include "PduR_Com.h"
@@ -156,12 +157,14 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[COM_TX_SIGNAL_COUNT] = {
       .UpdateBitPosition = 56u,
       .TransferProperty = COM_TRIGGERED,
       .TimeoutTicks = 9u,
+      .TimeoutEvent = 65535u,
       .TimeoutNotification = &timeout_binding,
       .AckNotification = &stream_ack,
       .ErrorCallback = &stopped,
       .ErrorHandle = 10u },
     { .Layout = { 64u, 0u, COM_OPAQUE, COM_UINT8_DYN, 0u, &tail },
-      .TimeoutTicks = 4u },
+      .TimeoutTicks = 4u,
+      .TimeoutEvent = 1u },
     { .Layout = { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 3u, NULL_PTR },
       .AckNotification = &cycle_ack },
     { .Layout = { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 4u, NULL_PTR },
@@ -169,7 +172,8 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[COM_TX_SIGNAL_COUNT] = {
       .ErrorCallback = &stopped,
       .ErrorHandle = 12u,
       .AckNotification = &repeat_ack,
-      .TimeoutTicks = 10u },
+      .TimeoutTicks = 10u,
+      .TimeoutEvent = 23u },
     { .Layout = { 0u, 4u, COM_LITTLE_ENDIAN, COM_UINT8, 6u, NULL_PTR },
       .TransferProperty = COM_TRIGGERED,
       .HasUpdateBit = TRUE,
@@ -282,6 +286,15 @@ static void test_return_ids(void)
     TEST_ASSERT_FALSE(valid_tp_tx(peers, PduR_TpTxConfirmations));
 }
 
+/* Select one reentrant write for the next successful confirmation. */
+typedef enum
+{
+    NO_RESEND,  /**< Default after setup or a reentrant write. */
+    ACK_RESEND, /**< Rewrite STREAM or MARKED in the user callback. */
+    DEM_RESEND, /**< Rewrite STREAM on the accepted PREPASSED report. */
+    DEM_RESTART /**< Restart the group before the Dem write. */
+} ResendAction;
+
 /* Record values only. CanTp borrows the descriptor during submission. */
 static struct
 {
@@ -291,11 +304,15 @@ static struct
     unsigned veto; /**< One-based hook invocation to reject, zero for none. */
     unsigned cancels;  /**< Requests reaching CanTp. */
     unsigned timeouts; /**< STREAM timeout notifications. */
+    unsigned passed;   /**< PREPASSED reports for the two STREAM signals. */
+    unsigned failed;   /**< PREFAILED reports for the two STREAM signals. */
+    unsigned repeats;  /**< REPEAT successes, including intermediate ones. */
+    unsigned repeat_failures; /**< REPEAT deadline expiries. */
     size_t
         reports_at_timeout; /**< Det records visible in the timeout callback. */
-    unsigned acks[4];   /**< Success counts indexed by user handle minus 20. */
-    boolean resend;     /**< Queue another write from the success callback. */
-    unsigned errors[3]; /**< Last group stop notifications by handle. */
+    unsigned acks[4];    /**< Success counts indexed by user handle minus 20. */
+    ResendAction resend; /**< One write from a user or Dem callback. */
+    unsigned errors[3];  /**< Last group stop notifications by handle. */
     boolean trigger_on_timeout; /**< Queue a distinct address after expiry. */
     boolean reject;             /**< Reject the lower submission immediately. */
     boolean write_in_hook;  /**< Queue a new trigger after sampling STREAM. */
@@ -371,6 +388,40 @@ Std_ReturnType CanTp_CancelTransmit(PduIdType TxPduId)
     return E_NOT_OK;
 }
 
+/* Reject the first event. The second has no timeout callback of its own. */
+Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
+                                  Dem_EventStatusType EventStatus)
+{
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    const boolean passed = EventStatus == DEM_EVENT_STATUS_PREPASSED;
+    TEST_ASSERT_TRUE(passed || (EventStatus == DEM_EVENT_STATUS_PREFAILED));
+    if (EventId == 23u) {
+        if (passed) {
+            ++peer.repeats;
+        } else {
+            ++peer.repeat_failures;
+        }
+        return E_OK;
+    }
+    unsigned *reports = passed ? &peer.passed : &peer.failed;
+    TEST_ASSERT_EQUAL_UINT16(((*reports % 2u) == 0u) ? 65535u : 1u, EventId);
+    if (!passed) {
+        TEST_ASSERT_EQUAL_UINT((*reports / 2u) + 1u, peer.timeouts);
+    } else if ((EventId == 1u) &&
+               ((peer.resend == DEM_RESEND) || (peer.resend == DEM_RESTART))) {
+        /* A synchronous BSW monitor callback may start a new activation. */
+        const boolean restart = peer.resend == DEM_RESTART;
+        peer.resend = NO_RESEND;
+        if (restart) {
+            Com_IpduGroupStop(0u);
+            Com_IpduGroupStart(0u, TRUE);
+        }
+        send(FLAG, 9u);
+    }
+    ++(*reports);
+    return (EventId == 65535u) ? E_NOT_OK : E_OK;
+}
+
 static boolean hook(PduIdType id, PduInfoType *info)
 {
     TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
@@ -404,11 +455,11 @@ static void acknowledged(CbkHandleIdType handle)
     TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
     TEST_ASSERT_TRUE((handle >= 20u) && (handle <= 23u));
     ++peer.acks[handle - 20u];
-    if (peer.resend) {
+    if (peer.resend == ACK_RESEND) {
         /* The old TP snapshot must already be released inside the ack. */
         const PduIdType id = (handle == 23u) ? RETURN_MARKED : RETURN_STREAM;
         copy(id, NULL_PTR, 0u, NULL_PTR, BUFREQ_E_NOT_OK, 0u);
-        peer.resend = FALSE;
+        peer.resend = NO_RESEND;
         send((handle == 23u) ? MARK : FLAG, 9u);
     }
 }
@@ -852,19 +903,69 @@ static void test_sequence(void)
     send(EVENT, 2u);
     PduR_CanTpTxConfirmation(RETURN_REPEAT, E_OK);
     TEST_ASSERT_EQUAL_UINT(0u, peer.acks[2]);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.repeats);
     peer.inline_success = TRUE;
     tick(1u);
     TEST_ASSERT_EQUAL_UINT(2u, peer.sends[LOWER_REPEAT]);
     send(EVENT, 2u);
     tick(3u);
     TEST_ASSERT_EQUAL_UINT(3u, peer.sends[LOWER_REPEAT]);
+    TEST_ASSERT_EQUAL_UINT(3u, peer.repeats);
     TEST_ASSERT_EQUAL_UINT(0u, peer.acks[2]);
     tick(1u);
     TEST_ASSERT_EQUAL_UINT(4u, peer.sends[LOWER_REPEAT]);
     tick(6u);
     TEST_ASSERT_EQUAL_UINT(4u, peer.sends[LOWER_REPEAT]);
+    TEST_ASSERT_EQUAL_UINT(4u, peer.repeats);
+    TEST_ASSERT_EQUAL_UINT(0u, peer.repeat_failures);
     TEST_ASSERT_EQUAL_UINT(1u, peer.acks[2]);
     TEST_ASSERT_EQUAL_UINT(0u, host_det_count());
+}
+
+/* TP-26. Two successes before T10 cannot prevent expiry. A late result
+ * releases the third image without credit. A new event needs all three. */
+static void check_partial_expiry(Std_ReturnType result)
+{
+    send(EVENT, 1u);
+    tick(1u);
+    PduR_CanTpTxConfirmation(RETURN_REPEAT, E_OK);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.repeats);
+    tick(2u);
+    PduR_CanTpTxConfirmation(RETURN_REPEAT, E_OK);
+    TEST_ASSERT_EQUAL_UINT(2u, peer.repeats);
+    tick(6u);
+    TEST_ASSERT_EQUAL_UINT(3u, peer.sends[LOWER_REPEAT]);
+    TEST_ASSERT_EQUAL_UINT(0u, peer.repeat_failures);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.repeat_failures);
+    TEST_ASSERT_EQUAL_UINT(0u, peer.acks[2]);
+    tick(2u);
+    PduR_CanTpTxConfirmation(RETURN_REPEAT, result);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.repeat_failures);
+    TEST_ASSERT_EQUAL_UINT(2u, peer.repeats);
+    TEST_ASSERT_EQUAL_UINT(0u, peer.acks[2]);
+    TEST_ASSERT_EQUAL_UINT(0u, peer.cancels);
+    send(EVENT, 2u);
+    peer.inline_success = TRUE;
+    tick(4u);
+    TEST_ASSERT_EQUAL_UINT(4u, peer.repeats);
+    TEST_ASSERT_EQUAL_UINT(0u, peer.acks[2]);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(6u, peer.sends[LOWER_REPEAT]);
+    TEST_ASSERT_EQUAL_UINT(5u, peer.repeats);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.acks[2]);
+    tick(10u);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.repeat_failures);
+}
+
+static void test_late_repeat_success(void)
+{
+    check_partial_expiry(E_OK);
+}
+
+static void test_late_repeat_failure(void)
+{
+    check_partial_expiry(E_NOT_OK);
 }
 
 /* Stop after one to three successes. Only the last may arrive inline. */
@@ -920,7 +1021,10 @@ static void test_cancel_release(void)
                             Com_TriggerIPDUSendWithMetaData(STREAM, waiting));
     peer.cancel = TRUE;
     peer.trigger_on_timeout = TRUE;
+    TEST_ASSERT_EQUAL_UINT(0u, peer.failed);
     tick(1u);
+    TEST_ASSERT_EQUAL_UINT(2u, peer.failed);
+    TEST_ASSERT_EQUAL_UINT(0u, peer.passed);
     TEST_ASSERT_EQUAL_UINT(1u, peer.cancels);
     TEST_ASSERT_EQUAL_UINT(1u, peer.timeouts);
 #if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_OFF
@@ -1092,6 +1196,7 @@ static void test_tp_shortest_window(void)
     TEST_ASSERT_EQUAL_UINT(0u, peer.timeouts);
     TEST_ASSERT_EQUAL_UINT(0u, peer.cancels);
     PduR_CanTpTxConfirmation(RETURN_STREAM, E_OK);
+    TEST_ASSERT_EQUAL_UINT(2u, peer.passed);
     tick(3u);
     send(FLAG, 0x42u);
     tick(1u);
@@ -1102,6 +1207,7 @@ static void test_tp_shortest_window(void)
     tick(1u);
     TEST_ASSERT_EQUAL_UINT(1u, peer.timeouts);
     TEST_ASSERT_EQUAL_UINT(1u, peer.cancels);
+    TEST_ASSERT_EQUAL_UINT(2u, peer.failed);
     /* A refused cancellation keeps the submitted image until confirmation. */
     uint8 bytes[8];
     TEST_ASSERT_EQUAL_UINT32(sizeof(bytes), peer.length);
@@ -1110,7 +1216,10 @@ static void test_tp_shortest_window(void)
     tick(4u);
     TEST_ASSERT_EQUAL_UINT(1u, peer.timeouts);
     TEST_ASSERT_EQUAL_UINT(1u, peer.cancels);
-    PduR_CanTpTxConfirmation(RETURN_STREAM, E_NOT_OK);
+    /* Late success releases the image with no running deadline. */
+    PduR_CanTpTxConfirmation(RETURN_STREAM, E_OK);
+    TEST_ASSERT_EQUAL_UINT(2u, peer.passed);
+    TEST_ASSERT_EQUAL_UINT(2u, peer.failed);
 }
 
 /* TP-30/31. Source 2 maps to CanTp 5, return 1 maps to Com 0. */
@@ -1204,19 +1313,23 @@ static void test_stop_after_failure(void)
     TEST_ASSERT_EQUAL_UINT(1u, peer.errors[1]);
 }
 
-/* TP-28/29. A synchronous STREAM acknowledgement rewrites the flag.
- * Transmit-based clearing must precede that write, even with Retry. */
-static void test_inline_ack_update(void)
+/* TP-28/29. Both inline callbacks can rewrite STREAM. Finish the old
+ * Transmit clearing first. A fresh activation must not inherit MDT. */
+static void check_inline_update(ResendAction action)
 {
     uint8 bytes[8];
     peer.inline_success = TRUE;
-    peer.resend = TRUE;
+    peer.resend = action;
     send(FLAG, 7u);
     tick(1u);
+    TEST_ASSERT_EQUAL_INT(NO_RESEND, peer.resend);
     TEST_ASSERT_EQUAL_UINT(1u, peer.acks[0]);
+    TEST_ASSERT_EQUAL_UINT(2u, peer.passed);
     peer.inline_success = FALSE;
-    tick(2u);
-    TEST_ASSERT_EQUAL_UINT(1u, peer.sends[LOWER_STREAM]);
+    if (action != DEM_RESTART) {
+        tick(2u);
+        TEST_ASSERT_EQUAL_UINT(1u, peer.sends[LOWER_STREAM]);
+    }
     tick(1u);
     TEST_ASSERT_EQUAL_UINT(2u, peer.sends[LOWER_STREAM]);
     copy(RETURN_STREAM, bytes, sizeof(bytes), NULL_PTR, BUFREQ_OK, 0u);
@@ -1224,6 +1337,23 @@ static void test_inline_ack_update(void)
     TEST_ASSERT_BITS_HIGH(1u, bytes[7]);
     PduR_CanTpTxConfirmation(RETURN_STREAM, E_OK);
     TEST_ASSERT_EQUAL_UINT(2u, peer.acks[0]);
+    TEST_ASSERT_EQUAL_UINT(4u, peer.passed);
+    TEST_ASSERT_EQUAL_UINT(0u, peer.failed);
+}
+
+static void test_inline_ack_update(void)
+{
+    check_inline_update(ACK_RESEND);
+}
+
+static void test_inline_dem_update(void)
+{
+    check_inline_update(DEM_RESEND);
+}
+
+static void test_inline_dem_restart(void)
+{
+    check_inline_update(DEM_RESTART);
 }
 
 /* TP-29. The callback can write the next image immediately. The previous
@@ -1231,7 +1361,7 @@ static void test_inline_ack_update(void)
 static void test_ack_resubmission(void)
 {
     uint8 bytes[72];
-    peer.resend = TRUE;
+    peer.resend = ACK_RESEND;
     send(MARK, 7u);
     tick(1u);
     copy(RETURN_MARKED, bytes, sizeof(bytes), NULL_PTR, BUFREQ_OK, 0u);
@@ -1384,6 +1514,8 @@ int main(int argc, char **argv)
     RUN_TEST(test_explicit);
     RUN_TEST(test_veto);
     RUN_TEST(test_sequence);
+    RUN_TEST(test_late_repeat_success);
+    RUN_TEST(test_late_repeat_failure);
     RUN_TEST(test_sequence_stop);
     RUN_TEST(test_cancel_release);
 #if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
@@ -1400,6 +1532,8 @@ int main(int argc, char **argv)
     RUN_TEST(test_pending_stop);
     RUN_TEST(test_ack_resubmission);
     RUN_TEST(test_inline_ack_update);
+    RUN_TEST(test_inline_dem_update);
+    RUN_TEST(test_inline_dem_restart);
 #if (COM_DEV_ERROR_DETECT) == STD_OFF
     RUN_TEST(test_rejections);
 #endif /* (COM_DEV_ERROR_DETECT) == STD_OFF */

@@ -12,6 +12,7 @@
 #include "Com_RxConfig.h"
 #include "Com_TxConfig.h"
 #include "ComStack_Types.h"
+#include "Dem.h"
 #include "PduR_Cfg.h"
 #include "Std_Types.h"
 #include "config_table.h"
@@ -76,12 +77,14 @@ AOSAR_TABLE_CONST Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus,
       .TpSlot = 1u },
     { .Layout = { 69u, 1u, 1u, COM_TP },
       .PduRId = (PDUR_TX_ROUTE_COUNT) + 1u,
+      .FirstTimeoutTicks = 2u,
       .TpSlot = 2u },
     { .Layout = { 8u, 2u, 1u, COM_TP },
       .PduRId = (PDUR_TX_ROUTE_COUNT) + 2u,
       .TpSlot = 3u },
     { .Layout = { 1u, 3u, 1u, COM_TP },
       .PduRId = (PDUR_TX_ROUTE_COUNT) + 3u,
+      .FirstTimeoutTicks = 1u,
       .TpSlot = 4u },
 #if (COM_TX_IPDU_COUNT) > (COM_TX_TP_COUNT)
     { .Layout = { 1u, 4u, 1u, COM_NORMAL }, .PduRId = 0u },
@@ -99,6 +102,18 @@ AOSAR_TABLE_CONST Com_SignalIdType AOSAR_TABLE(Com_TxSignalRefs,
 #ifndef AOSAR_COUNT_ROWS
 uint32 route_ack_count;
 CbkHandleIdType route_ack_handle;
+uint32 route_event_count;
+Dem_EventIdType route_event_id;
+Dem_EventStatusType route_event_status;
+
+Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
+                                  Dem_EventStatusType EventStatus)
+{
+    ++route_event_count;
+    route_event_id = EventId;
+    route_event_status = EventStatus;
+    return E_OK;
+}
 
 static void record_ack(CbkHandleIdType handle)
 {
@@ -122,12 +137,16 @@ static const Com_TxNotificationType normal_ack = { 0u, 0x365u };
 AOSAR_TABLE_CONST Com_TxSignalConfigType AOSAR_TABLE(Com_TxSignalConfigs,
                                                      COM_TX_SIGNAL_COUNT) = {
     { .Layout = { 0u, 0u, COM_OPAQUE, COM_UINT8_N, 0u, &fd },
+      .TimeoutTicks = 2u,
+      .TimeoutEvent = 0x431u,
       .AckNotification = &fd_ack },
     { .Layout = { 0u, 0u, COM_OPAQUE, COM_UINT8_N, 0u, &classic },
       .AckNotification = &classic_ack },
     { .Layout = { 0u, 0u, COM_OPAQUE, COM_UINT8_N, 0u, &octets },
       .AckNotification = &octets_ack },
     { .Layout = { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 0u, NULL_PTR },
+      .TimeoutTicks = 1u,
+      .TimeoutEvent = 0x604u,
       .AckNotification = &single_ack },
 #if (COM_TX_IPDU_COUNT) > (COM_TX_TP_COUNT)
     { .Layout = { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 0u, NULL_PTR },

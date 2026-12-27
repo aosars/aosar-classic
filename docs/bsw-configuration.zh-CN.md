@@ -83,7 +83,9 @@ LSduR 和 PduR 手写路由表在编译时检查条目数和源句柄位图，�
 [external_tp_routes 测试](../tests/integration/tp_routes.cmake)固定 5 个接收、
 4 个发送 N-SDU，收发各 8 个 TP 帧槽，不启用 NM。关闭 DET 后在同一构建目录依次切换下列配置，
 再回到纯 TP。开启 DET 后复测两种没有 NORMAL 接收的配置。
-另两次纯 TP 构建只切换元数据开关，分别验证开启和关闭，共九次构建。
+纯 TP 另有两次仅切换元数据开关。启用元数据接口、槽数为零且 DET 关闭时，覆盖四种
+NORMAL 组合。共十二次构建，均验证无用户超时回调时的发送监控事件。
+纯 TP 分别切换取消开关和 CanTp 能力，Linux 还比对恢复后的配置对象。
 
 | NORMAL 收 / 发 | Com I-PDU 收 / 发 | CanIf 帧收 / 发 |
 | --- | --- | --- |
@@ -482,7 +484,13 @@ Com 校验总长并仅复制相应字节。任一方向同时启用 TP 和元数
 [发送 ECU](../tests/unit/Com/tptx/Com_Cfg.h)沿用相同的槽位和地址规则。
 `COM_TX_TP_COUNT` 默认零。实时数据池和快照池各占 `COM_TX_TP_BYTES` 字节，
 `COM_TX_TP_MAX_LENGTH` 容纳最大 SDU。各影子区和各层主动发送回调预览按最大镜像预留空间。
-仅开启发送监控时可配置 `CancelOnTimeout`。PduR 的 TP 源句柄紧接 NORMAL 范围，
+预编译开关 `COM_CANCELLATION_SUPPORT` 默认为 `STD_ON`（`ECUC_Com_10000`）。
+设为 `STD_OFF` 时，Com 不再引用 `PduR_ComCancelTransmit`，配置检查拒绝任何
+`CancelOnTimeout` 请求。该 I-PDU 标志默认关闭，仅受监控的 TP 发送 I-PDU
+且对应 N-SDU 已开启 `CanTpTc` 时可用。检查器按回程映射核对下层 ID 与 Com 句柄。
+主机尚无 NORMAL 取消和 Com 接收取消路径。
+
+PduR 的 TP 源句柄紧接 NORMAL 范围，
 各自映射到一个 CanTp N-SDU。回程句柄独立映射。需要地址的路由启用 `RequiresMetaData`。
 测试 ECU 在启动前核对对端回程句柄和地址要求。停组后需排空旧结果再复用路由。
 
@@ -1038,7 +1046,16 @@ ECU 配置绑定回调函数及 [`ComUserCbkHandleId`][user]。回调参数使�
 用户回调句柄独立于信号和路由句柄，零也是有效值。
 
 无需通知时将 `TimeoutNotification` 留空。否则用 `CallbackIndex` 索引应用在链接时提供的
-`Com_TxTimeoutCallbacks`。空表将 `COM_TX_TIMEOUT_CALLBACK_COUNT` 设为零。
+`Com_TxTimeoutCallbacks`。`COM_TX_TIMEOUT_CALLBACK_COUNT` 允许 0～65536 项。
+省略或设为零表示不配置表。仅满表接受索引 65535。
+
+`COM_TX_TIMEOUT_DEM` 默认为 `STD_OFF`。启用时须有发送 I-PDU，提供 `Dem.h`，
+链接 `Dem_SetEventStatus`，以相同开关重新编译 Com 和所有配置表。
+私有 `Com_TxSignalConfigType` 增加 `uint16 TimeoutEvent`，按信号或组内首个引用成员填写。
+零表示不绑定，1～65535 对应已配置的 Dem 事件，独立于用户回调及其句柄。
+[外部 ECU 测试](../tests/integration/ecu.cmake)接受无回调的受监控首成员绑定，
+拒绝未监控成员借用其他成员的周期。配置器须把 `COM_E_TIMEOUT` 解析到
+`DemEventParameter` 并在转换前检查范围（`ECUC_Com_10047`）。
 
 构建检查和 `Com_Init` [共同校验](../bsw/communication/Com/config/Com_TxConfig.h)
 首次间隔和回调索引。即使同一 I-PDU 的其他项启用了监控，也拒绝在未监控项上绑定超时通知。

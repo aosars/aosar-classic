@@ -316,7 +316,9 @@ if(ecu_dir STREQUAL "${config_root}/host")
     add_stop_test(pdur test_com_tp pdur_tp_rx)
     foreach(name IN ITEMS tp_tx tp_tx_no_retry)
         aosar_add_config_headers(${name}_headers)
-        target_include_directories(${name}_headers INTERFACE unit/Com/tptx)
+        target_include_directories(${name}_headers INTERFACE
+            unit/Com/tptx support/dem
+        )
         if(name STREQUAL "tp_tx_no_retry")
             target_compile_definitions(${name}_headers INTERFACE
                 COM_RETRY_FAILED_TRANSMIT_REQUESTS=STD_OFF
@@ -511,6 +513,12 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
                 target_compile_definitions(${v}_headers INTERFACE
                     AOSAR_TEST_TX_CALLOUT=STD_ON
                 )
+            endif()
+            if(profile STREQUAL "retry")
+                target_compile_definitions(${v}_headers INTERFACE
+                    COM_TX_TIMEOUT_DEM=STD_ON
+                )
+                target_include_directories(${v}_headers INTERFACE support/dem)
             endif()
             if(profile STREQUAL "trigger")
                 target_compile_definitions(${v}_headers INTERFACE

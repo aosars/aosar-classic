@@ -207,12 +207,22 @@ N greater than zero, a new event resets an active timer as described in
   [`Com_Init`][activation] and wait for the first submission.
 - On [expiry][expiry] (`SWS_Com_00304`), stop the timer and invoke each
   configured `COM_TX_TOUT` callback once. Preserve any pending frame and new
-  trigger. Keep [`ComIPduCancellationSupport`][cancel] disabled. Expiry
-  schedules neither a retry nor another timer.
+  trigger. NORMAL routes keep [cancellation][cancel] disabled. For buffered
+  TP, see [timeout cancellation](com-tp.md#deadlines-and-shutdown).
+  Expiry schedules neither a retry nor another timer.
 
-The host leaves `COM_E_TIMEOUT` unconfigured. If enabled later, report
-`DEM_EVENT_STATUS_PREFAILED` to Dem after user notifications and
-[`DEM_EVENT_STATUS_PREPASSED`][dem] on success while monitoring is active.
+With `COM_TX_TIMEOUT_DEM` enabled, finish **all** timeout callbacks for
+the I-PDU before reporting `DEM_EVENT_STATUS_PREFAILED` for each bound
+`COM_E_TIMEOUT` in reference order. Report
+[`DEM_EVENT_STATUS_PREPASSED`][dem] on each successful confirmation
+received while monitoring is running (`SWS_Com_00909`). Sample the timer
+before stopping or reloading it. For inline confirmation, keep that
+decision until PduR returns `E_OK` and Com finishes MDT and update-bit
+handling. A synchronous Dem monitor callback can then rewrite a signal
+or restart its group without an old write overwriting the new state.
+Asynchronous confirmations report immediately. Both paths call Dem
+outside the Tx exclusive area. A rejected report leaves the remaining
+bindings eligible.
 
 A confirmation identifies the I-PDU only. Suppose A times out in the mailbox.
 A new submission B for the same I-PDU starts a timer even if the busy mailbox

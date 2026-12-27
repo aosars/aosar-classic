@@ -21,6 +21,7 @@
 #define COM_RX_INVALID                STD_OFF
 #define COM_RX_DM                     STD_OFF
 #define COM_RX_TIMEOUT_DEM            STD_OFF
+#define COM_TX_TIMEOUT_DEM            STD_ON
 #define COM_RX_TIMEOUT_CALLBACK_COUNT 0u
 #define COM_RX_ACK_CALLBACK_COUNT     0u
 #define COM_RX_INV_CALLBACK_COUNT     0u

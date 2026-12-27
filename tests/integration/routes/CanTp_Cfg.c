@@ -80,6 +80,7 @@ static const CanTp_TxNSduType senders[] = {
                 .Length = 69u,
                 .DataFrame = 1u,
                 .FcSlot = 7u },
+      .Tc = TRUE,
       .NasUs = 2000u,
       .NcsUs = 3000u,
       .NbsUs = 10000u,

@@ -174,6 +174,9 @@ typedef struct
     Com_GroupSignalTransferPropertyType
         GroupTransferProperty; /**< All members explicit or all inherit. */
 #endif                         /* (COM_TX_SIGNAL_GROUP_COUNT) > 0u */
+#if (COM_TX_TIMEOUT_DEM) == STD_ON
+    uint16 TimeoutEvent; /**< COM_E_TIMEOUT event. Zero omits the binding. */
+#endif                   /* (COM_TX_TIMEOUT_DEM) == STD_ON */
 } Com_TxSignalConfigType;
 
 /**
@@ -527,13 +530,22 @@ static inline boolean Com_ValidateTxLayout(const Com_TxIPduConfigType *ipdu,
             return FALSE;
         }
 #endif /* Partial Com Tx acknowledgement table */
+#if (COM_TX_TIMEOUT_DEM) == STD_ON
+        if ((signal->TimeoutEvent != 0u) && (signal->TimeoutTicks == 0u)) {
+            return FALSE;
+        }
+#endif /* (COM_TX_TIMEOUT_DEM) == STD_ON */
         if (notification != NULL_PTR) {
 #if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
-            if ((signal->TimeoutTicks == 0u) ||
-                (notification->CallbackIndex >=
-                 (COM_TX_TIMEOUT_CALLBACK_COUNT))) {
+            if (signal->TimeoutTicks == 0u) {
                 return FALSE;
             }
+#if (COM_TX_TIMEOUT_CALLBACK_COUNT) < 65536u
+            if (notification->CallbackIndex >=
+                (COM_TX_TIMEOUT_CALLBACK_COUNT)) {
+                return FALSE;
+            }
+#endif /* Partial Com Tx timeout table */
 #else
             return FALSE;
 #endif /* (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u */
@@ -577,10 +589,16 @@ static inline boolean Com_ValidateTxLayout(const Com_TxIPduConfigType *ipdu,
         return FALSE;
     }
 #if (COM_TX_TP_COUNT) > 0
+#if (COM_CANCELLATION_SUPPORT) == STD_ON
     if (ipdu->CancelOnTimeout &&
         ((layout->Type != COM_TP) || (minimum == 0u))) {
         return FALSE;
     }
+#else
+    if (ipdu->CancelOnTimeout) {
+        return FALSE;
+    }
+#endif /* (COM_CANCELLATION_SUPPORT) == STD_ON */
 #endif /* (COM_TX_TP_COUNT) > 0 */
 #if (COM_TX_SIGNAL_GROUP_COUNT) > 0u
     /* Transfer, update bit and notifications belong to the group (Table 7.5). */

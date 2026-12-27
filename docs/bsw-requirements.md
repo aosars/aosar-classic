@@ -24,7 +24,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Com | 368 | 58 | 46 | 330 | 14 | 0 | 21 | 0 | 3 |
+| Com | 368 | 58 | 46 | 332 | 14 | 0 | 21 | 0 | 1 |
 | PduR | 85 | 16 | 11 | 50 | 2 | 0 | 30 | 0 | 3 |
 | CanTp | 257 | 10 | 10 | 212 | 39 | 1 | 3 | 0 | 2 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
@@ -36,7 +36,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1249 | 232 | 139 | 879 | 158 | 1 | 182 | 11 | 18 |
+| Total | 1249 | 232 | 139 | 881 | 158 | 1 | 182 | 11 | 16 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -170,6 +170,9 @@ Large Data Path remains open.
 `ECUC_Com_10004` is H for the precompile switch. Omission selects off.
 A disabled feature rejects nonzero slot counts. META-28 isolates the
 target checks for both directions with the native checker still at zero.
+With the API on, a fixed-ID signal rejects metadata access and preserves
+the output buffers. META-25/26 check pending overrides, stopped requests
+and independent Rx and Tx defaults on both buses.
 With zero slots, Linux checks the six non-array services and the metadata
 trigger in the archive as the switch changes. `host-three` exercises
 both array services. NORMAL and buffered TP tests distinguish a one-shot
@@ -196,7 +199,32 @@ checks cross-PDU writes before first dispatch (host policy) and retry (00773).
 `NONE` suspends monitoring when an active alternative exists.
 Without repetitions, a late success can end a later timer on the same
 I-PDU even when the later submission failed. [Timeout tests][timeout] cover
-this ambiguity, rejection and callback ordering. Tx Dem remains disabled.
+this ambiguity, rejection and callback ordering.
+
+C10–11 cover Tx deadline events. The
+[Retry cases](../tests/acceptance/test_com_retry.c) finish both Command
+callbacks before the first `PREFAILED` and continue after a rejected
+event (`SWS_Com_00304`). They also exercise an FD group without a user
+timeout callback. [TP tests](../tests/unit/Com/tptx/test_tp_tx.c)
+check event IDs 1 and 65535, inline and asynchronous success, intermediate
+N-Times confirmations and expiry after two of three successes. Both late
+results release the old image without another report. `SWS_Com_00909`
+is H for each success while the timer runs. A synchronous Dem callback
+rewrites STREAM or restarts the group. The next image keeps its update
+bit and a restart clears MDT (`SWS_Com_00062`, `SWS_Com_00787`). The
+[loopback](../tests/integration/cantp/stack/test_stack.c) separates Rx
+and Tx events during assembly, cancellation and recovery, including Rx
+monitoring off (`SWS_Com_00907`, `SWS_Com_00908`). It also checks inline
+and asynchronous Tx reports without a user ACK table.
+
+`ECUC_Com_10000` is H for default-on cancellation support and explicit
+disable. [External TP builds](../tests/integration/tp_routes.cmake) reject
+a request with the global switch off or the mapped CanTp capability off.
+They also check Dem reporting with no Tx timeout callback table.
+`ECUC_Com_00709` stays P for the missing NORMAL and Com Rx cancellation
+paths. `ECUC_Com_10047` stays P until symbolic references resolve to real
+Dem events. [B12][B12] covers the reporting interface. The host uses a
+[test double](../tests/support/dem/Dem.h).
 
 C09 covers the shortest positive regular interval per Tx I-PDU
 (`SWS_Com_00445`, H). The build and `Com_Init` share the calculation.
@@ -265,7 +293,9 @@ groups. Tx uses immediate processing.
 The [C99 caller](../tests/consumer/receiver.c) checks the callback table
 and user handles. [External configurations](../tests/integration/ecu.cmake)
 reject inconsistent counts, out-of-range indices and misplaced group
-bindings. Other callback types and generated declarations remain open
+bindings. For timeout callbacks, index 65535 works with 65536 slots and
+fails after shrinking by one. A valid lower index restores the build.
+Other callback types and generated declarations remain open
 (`ECUC_Com_10034`, P).
 
 The [C99 header check](../tests/public_macros.c) verifies all four service

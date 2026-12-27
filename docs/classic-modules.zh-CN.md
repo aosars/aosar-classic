@@ -97,8 +97,11 @@ FrTp 仍为 ISO 传输协议。CAN XL 与经典 CAN、CAN FD 分开规划。
   禁用入口的拒绝行为、Com 交付、反向 FC 和确认。
   分别轮换三组 TP 槽映射。拒绝错误确认映射或目标端计数后，恢复配置并比对原生与 Generic 对象。
   [Com 元数据](com-metadata.zh-CN.md#验收契约)默认关闭。验证零槽配置，并在 NORMAL
-  和缓存式 TP 分组重启前后核对带类型的默认值与单次覆盖。Comtype 和 Com 均保持部分实现。
-  ARXML 时间换算、元数据引用及默认值范围和 MCU ABI 仍需独立验证。
+  和缓存式 TP 分组重启前后核对带类型的默认值与单次覆盖。
+  [TP 超时取消](com-tp.zh-CN.md#监控与停组)核对两级开关及映射后的 CanTp 路由。
+  通过 Dem 桩分别观测收发监控事件，并验证 Dem 同步回调重写信号或重启分组。
+  Comtype 和 Com 均保持部分实现。
+  ARXML 时间换算、元数据默认值、元数据项及 Dem 事件引用和 MCU ABI 仍需独立验证。
 - **运行时上报**　LSduR、PduR 和 Spi 需要 `Det_ReportRuntimeError`
   （`CP_SWS_LSduR_91015`、`SWS_PduR_91001`、`SWS_Spi_00389`）。
   这项要求与[主机开发检查](../bsw/CMakeLists.txt)分开验证。
@@ -118,7 +121,7 @@ P0 建立清单，P1～P9 安排项目开发先后。依赖可提前启动，板
 
 | 优先级 | 模块数 | 首个集成结果 |
 | --- | ---: | --- |
-| P1 | 2 | 核对类型、外部 Com 表、发送初始化、传输属性、超时、诊断、元数据及 TP 与可选 NORMAL 路由的组合，联调 ARXML 生成物与 CanTp 引用 |
+| P1 | 2 | 核对类型、外部 Com 表、发送初始化、传输属性、超时事件、TP 取消、诊断、元数据及 TP 与可选 NORMAL 路由的组合，联调 ARXML 生成物与 CanTp 引用 |
 | P2 | 2 | 通过 PduR 和 LSduR 路由、取消 IF 和 TP 传输 |
 | P3 | 3 | 验证 CanIf、Det 和 SchM 失败路径 |
 | P4 | 5 | 贯通 UDS、事件存储、功能抑制与上报 |

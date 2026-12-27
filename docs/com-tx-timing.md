@@ -155,6 +155,22 @@ with N greater than zero, any new event, including a single send, resets
 an already running deadline, even one started by an explicit send. Only the final success ends sequence monitoring.
 [Section 7.2.6.2.1][ntdm], [SWS_Com_00308][direct], [SWS_Com_00739][direct]
 
+For a monitored N-Times transfer the user receives a single final ACK.
+Dem receives a `PREPASSED` for each configured event on **every** successful
+confirmation while the timer runs, including inline and intermediate
+results (`SWS_Com_00909`). [Retry tests](../tests/acceptance/test_com_retry.c)
+check a one-tick FD group deadline, callback order for Command and
+recovery. [TP tests](../tests/unit/Com/tptx/test_tp_tx.c) distinguish four
+monitored successes across a replacement from one final ACK. If only
+two of three confirmations arrive by T9, expect one `PREFAILED` at T10.
+Either late result releases the image at T12 without another report or
+ACK. The next event still needs three successes.
+
+Com samples the deadline at confirmation. For an inline success, publish
+the result after PduR accepts the request and Com finishes MDT and
+update-bit handling. Even without an ACK table, Dem can invoke a BSW
+monitor callback synchronously (`SWS_Dem_01280`, `SWS_Dem_01282`).
+
 The host adopts these interpretations where rules overlap.
 
 - In `MIXED` keep monitoring through the last required confirmation.
@@ -227,7 +243,7 @@ For FD repetitions use a separate configuration without update bits.
 | RET-15 | Replace the Classical CAN MIXED event at T4. Both monitored signals time out at T12 without another Command attempt. |
 | RET-16 | Bus-off fails the old MIXED frame after replacement. After recovery, confirm the new single at T4 with its updated payload. The next cycles arrive at T7 and T9 with cyclic MDT off, or T7 and T10 with it on. Each frame notifies once. |
 | INT-01 | Merge cycle and repeat after MDT. On rejection retry next tick. |
-| INT-02 | Inline success leaves no stale retry or completed sequence. |
+| INT-02 | Inline success retires the retry. If Dem restarts VehicleTx at T1, the new FD group commit goes out at T2 without the previous MDT. |
 | INT-03 | A late MIXED cyclic success can credit a new sequence. |
 | INT-04 | Mailbox contention permits Retry. Bus-off failure does not. |
 | INT-05 | Check Classical CAN, short FD, 9 bytes padded to 12 and 64. |
