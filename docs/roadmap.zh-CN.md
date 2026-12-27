@@ -212,6 +212,11 @@ ADR-77 覆盖两路到期顺序与接收顺序相反的情况，检查拒绝含�
 
 ## 配置自动化
 
+Classic 使用手写 C 配置表构建。独立工具 [AOSAR Configurator][configurator]
+正在开发中，目标是校验 ARXML 中的 ECU 配置，并从 Com 开始生成 C 配置表。
+
+[configurator]: https://github.com/aosars/aosar-configurator/blob/main/README.zh-CN.md
+
 1. **Classic P1 主机证据**　[外部 ECU 回归](../tests/integration/ecu.cmake)拒绝未声明信任的目录，
    对受信 ECU 核对类型限定符、PDU 和重试结构布局及 Com 表边界。
    兼容的纯接收配置运行 RX-01～08。

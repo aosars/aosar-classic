@@ -5,7 +5,9 @@
 
 Classic 通过 `AOSAR_CONFIG_DIR` 接收完整的 ECU 目录。
 [默认配置表](host/src/)由人工维护。[早期 YAML 样例](examples/host-rx.yaml)仅供历史参考。
-独立项目 `aosar-configurator` 将直接使用 ARXML。
+[AOSAR Configurator][configurator] 是正在开发的独立 Rust 工具，
+用于校验 ARXML 中的 ECU 配置并生成 C 配置表。
+
 运行 `cmake --workflow --preset host-three` 验证[另一套手写配置](host-three/)。
 七条标准 ID 和三条扩展 ID 路由通往 Com，另有两个经典 CAN [网络管理通道](../docs/network-management.zh-CN.md)。
 它们共用一个 HRH，LSduR 输入句柄均与 CanIf 过滤表下标不同。
@@ -218,9 +220,11 @@ ECU 校验器核对跨层路径覆盖，各模块检查本层引用。
 [partial]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=45
 [read]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=93
 
+[configurator]: https://github.com/aosars/aosar-configurator/blob/main/README.zh-CN.md
+
 ## 配置生成计划
 
-独立配置器将解析选定 ECU 的 ARXML，首批交付 `ComStack_Types.h`、`Com_Cfg.h` 和
+AOSAR Configurator 将解析选定 ECU 的 ARXML，首批计划生成 `ComStack_Types.h`、`Com_Cfg.h` 和
 `Com_Cfg.c`。集成方提供其他模块的匹配配置。同一路径只有一个写入方。
 Classic 可独立构建组装后的目录，无需安装生成器。
 

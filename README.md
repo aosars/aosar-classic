@@ -47,7 +47,7 @@ On Linux or WSL with Clang 18, LLVM 18, the Clang runtime and GNU ld.bfd, run
 - [Architecture](docs/architecture.md) · [BSW modules](bsw/README.md) ·
   [Module matrix](docs/classic-modules.md) · [Roadmap](docs/roadmap.md)
 - [Reception](docs/rx-contract.md) · [Transmission](docs/tx-contract.md) ·
-  [ECU configuration](config/README.md)
+  [ECU configuration](config/README.md) · [AOSAR Configurator][configurator]
 - [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 
 ## License
@@ -82,4 +82,5 @@ Copyright 2026 AOSAR.
 [cmake-badge]: https://img.shields.io/badge/CMake-3.25%2B-064F8C
 [platform-badge]: https://img.shields.io/badge/Windows%20%7C%20Linux-475569
 
+[configurator]: https://github.com/aosars/aosar-configurator
 [commercial]: LICENSES/LicenseRef-AOSAR-Commercial.txt

@@ -46,7 +46,7 @@ HTML 和 LCOV 报告位于 `.build/Linux/host-coverage/report/`。
 - [架构](docs/architecture.zh-CN.md) · [BSW 模块](bsw/README.zh-CN.md) ·
   [模块开发矩阵](docs/classic-modules.zh-CN.md) · [路线图](docs/roadmap.zh-CN.md)
 - [接收契约](docs/rx-contract.zh-CN.md) · [发送契约](docs/tx-contract.zh-CN.md) ·
-  [ECU 配置](config/README.zh-CN.md)
+  [ECU 配置](config/README.zh-CN.md) · [AOSAR Configurator][configurator]
 - [贡献指南](CONTRIBUTING.zh-CN.md) · [更新日志](CHANGELOG.zh-CN.md)
 
 ## 许可证
@@ -77,3 +77,5 @@ Copyright 2026 AOSAR.
 [c-badge]: https://img.shields.io/badge/C11-C99%20API-00599C
 [cmake-badge]: https://img.shields.io/badge/CMake-3.25%2B-064F8C
 [platform-badge]: https://img.shields.io/badge/Windows%20%7C%20Linux-475569
+
+[configurator]: https://github.com/aosars/aosar-configurator/blob/main/README.zh-CN.md

@@ -259,6 +259,11 @@ reuse after an SF timeout and late confirmation.
 
 ## Configuration automation
 
+Classic builds with handwritten C tables.
+[AOSAR Configurator](https://github.com/aosars/aosar-configurator)
+is a separate tool in development to validate ECU configurations in ARXML
+and generate C tables, starting with Com.
+
 1. **Classic P1, host evidence.** The
    [external ECU regression](../tests/integration/ecu.cmake)
    rejects unapproved directories and checks type qualifiers, PDU and

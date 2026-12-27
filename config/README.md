@@ -6,8 +6,10 @@ English | [简体中文](README.zh-CN.md) |
 
 Classic accepts a complete ECU directory through `AOSAR_CONFIG_DIR`.
 The [default tables](host/src/) are handwritten. The
-[YAML draft](examples/host-rx.yaml) is historical. The separate
-`aosar-configurator` project will use ARXML.
+[YAML draft](examples/host-rx.yaml) is historical.
+[AOSAR Configurator][configurator] is a separate Rust tool under development
+to validate ECU configurations in ARXML and generate C tables.
+
 Run `cmake --workflow --preset host-three`
 to check a [second handwritten ECU](host-three/). One HRH serves seven standard
 and three extended routes to Com, plus two Classical CAN
@@ -263,10 +265,12 @@ with update bit 495 in byte 61. See [Rx deadlines](../docs/com-groups.md).
 [partial]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=45
 [read]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=93
 
+[configurator]: https://github.com/aosars/aosar-configurator
+
 ## Planned generation
 
-The independent configurator will resolve the selected ECU's ARXML.
-Its initial handoff comprises `ComStack_Types.h`, `Com_Cfg.h` and
+AOSAR Configurator will resolve the selected ECU's ARXML.
+The first planned outputs are `ComStack_Types.h`, `Com_Cfg.h` and
 `Com_Cfg.c`. The integrator supplies matching tables for the other
 modules. Keep a single owner for each file. Classic builds the assembled
 directory without a generator dependency.
