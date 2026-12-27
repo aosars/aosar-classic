@@ -1423,6 +1423,26 @@ static void test_persistent_command(void)
     complete(AOSAR_CAN_FD_FLAG | 0x252u, 3u);
     TEST_ASSERT_EQUAL_HEX8(0xFFu, frame.Data[1]);
     TEST_ASSERT_EQUAL_HEX8(0xA3u, frame.Data[2]);
+
+    /* META-25. Drop a queued override at the last stop. A preserving
+     * restart retains the FD ID and byte. Initialization restores both
+     * the Classical CAN default and the initial signal image. */
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_TriggerIPDUSendWithMetaData(command, temporary));
+    Com_IpduGroupStop(vehicle);
+    Com_IpduGroupStart(vehicle, FALSE);
+    idle(1u);
+    trigger(command);
+    attempt(routeId, 3u, E_OK);
+    complete(AOSAR_CAN_FD_FLAG | 0x252u, 3u);
+    TEST_ASSERT_EQUAL_HEX8(0xA3u, frame.Data[2]);
+
+    Com_IpduGroupStop(vehicle);
+    Com_IpduGroupStart(vehicle, TRUE);
+    trigger(command);
+    attempt(routeId, 3u, E_OK);
+    complete(0x421u, 3u);
+    TEST_ASSERT_EQUAL_HEX8(0x7Eu, frame.Data[2]);
 }
 
 /* META-10. Merge cycle, event and override at T0. Only the two independent

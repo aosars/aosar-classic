@@ -4,9 +4,11 @@ English | [简体中文](com-metadata.zh-CN.md) |
 [Configuration](bsw-configuration.md#metadata) | [Roadmap](roadmap.md)
 
 For normal I-PDUs, [TRG-16](com-explicit-send.md#acceptance-contract)
-covers temporary Tx IDs. META-01 through META-24 cover configuration,
+covers temporary Tx IDs. META-01 through META-28 cover configuration,
 diagnostics, persistent sends and [reception](../tests/acceptance/test_com_rx_timeout.c),
-including group snapshots and CAN FD loopback.
+including group snapshots and CAN FD loopback. For [buffered TP](com-tp.md),
+Com stores the N-SDU address tuple. CanTp builds the frame ID and the
+reverse flow control (FC) address from that tuple.
 
 ## Interfaces
 
@@ -146,6 +148,10 @@ stay outside `SduLength`.
 | META-22 | Mask and range deliver actual 11-bit and 29-bit IDs. |
 | META-23 | Keep format bits for Classical, short and 64-byte FD. |
 | META-24 | FD 9→12. Short buffer changes only Length. Check guards. |
+| META-25 | Stop cancels a queued override. Restart keeps the FD ID and byte or restores the Classical CAN defaults. |
+| META-26 | Check the TP override, persistent address and defaults across restarts on both buses. |
+| META-27 | Reject incorrect TP item types, order, missing defaults and unencodable Tx addresses. |
+| META-28 | Check the switch default, zero slots and API selection through incremental builds. |
 
 - META-04 checks the service ID with DET on and unchanged outputs with DET off.
 - META-11 updates persistent A to C in another I-PDU's timeout notification.
@@ -155,6 +161,25 @@ stay outside `SduLength`.
   With Retry off a rejected request stays rejected.
 - META-14 also checks that an explicit group ID overrides and clears staged C.
   With no invalid value configured, reject group invalidation and keep staged C.
+- [META-25](../tests/acceptance/test_com_trigger.c) checks Command with both
+  Retry settings. After a preserving restart the next plain trigger uses
+  `0x40000252` and byte `0xA3`. Initialization restores `0x421` and `0x7E`.
+- [META-26](../tests/integration/cantp/stack/test_stack.c) checks Normal
+  Fixed (four bytes) and Mixed 29 (five). Reuse the temporary buffer
+  before dispatch. Check the FF, reversed FC, last CF, confirmation and
+  reception. Stopped reads retain the last address. After a preserving
+  restart, Rx retains that address while Tx uses its persistent tuple.
+  Initializing both groups restores their defaults.
+- [META-27](../tests/integration/cantp/cross.cmake) exercises the native
+  table checker in the Linux Generic build.
+  [META-28](../tests/integration/tp_routes.cmake) keeps the nested native
+  checker at zero slots while only the Generic target sees a nonzero
+  Rx or Tx count. Test a literal and expressions that are nonzero only
+  in preprocessing or only in C. Each case must fail twice. Restore
+  the header with its old timestamp and compare all six objects.
+  With array APIs off, Linux checks the six signal and group services
+  and the explicit metadata trigger in the native archive. The plain
+  trigger must remain available.
 
 [retry]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=38
 [invalidate]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=104

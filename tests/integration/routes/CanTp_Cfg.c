@@ -14,16 +14,16 @@
  * have a dedicated reverse FC path after the data frames. The first
  * two callback handles deliberately differ from their N-SDU IDs. */
 static const CanTp_FrameType inputs[] = {
-    { 0u, 0x301u, 8u, FALSE },       { 5u, 0x40000302u, 64u, FALSE },
-    { 2u, 0x303u, 8u, FALSE },       { 3u, 0x304u, 8u, FALSE },
-    { 4u, 0x305u, 8u, FALSE },       { 1u, 0x311u, 8u, FALSE },
-    { 6u, 0x40000312u, 64u, FALSE }, { 7u, 0x313u, 8u, FALSE },
+    { 1u, 0x301u, 8u, FALSE },       { 2u, 0x40000302u, 64u, FALSE },
+    { 3u, 0x303u, 8u, FALSE },       { 4u, 0x304u, 8u, FALSE },
+    { 5u, 0x305u, 8u, FALSE },       { 6u, 0x311u, 8u, FALSE },
+    { 7u, 0x40000312u, 64u, FALSE }, { 0u, 0x313u, 8u, FALSE },
 };
 static const CanTp_FrameType outputs[] = {
-    { 0u, 0x301u, 8u, FALSE }, { 4u, 0x40000302u, 64u, FALSE },
-    { 2u, 0x303u, 8u, FALSE }, { 3u, 0x304u, 8u, FALSE },
-    { 1u, 0x311u, 8u, FALSE }, { 5u, 0x40000312u, 64u, FALSE },
-    { 6u, 0x313u, 8u, FALSE }, { 7u, 0x314u, 8u, FALSE },
+    { 3u, 0x301u, 8u, FALSE }, { 4u, 0x40000302u, 64u, FALSE },
+    { 5u, 0x303u, 8u, FALSE }, { 6u, 0x304u, 8u, FALSE },
+    { 7u, 0x311u, 8u, FALSE }, { 0u, 0x40000312u, 64u, FALSE },
+    { 1u, 0x313u, 8u, FALSE }, { 2u, 0x314u, 8u, FALSE },
 };
 
 static const CanTp_RxNSduType receivers[] = {

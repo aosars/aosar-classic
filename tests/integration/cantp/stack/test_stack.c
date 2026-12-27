@@ -2067,58 +2067,75 @@ static void shared_sources(boolean fd)
 /* ADR-20. Send one FF and one CF through every layer. The Normal
  * Fixed image has a seven-byte prefix, Mixed 29 has eight. Check
  * the final result on each side of the last frame echo separately.
+ * The caller supplies five readable bytes in expected. Only Mixed 29
+ * puts the fifth byte on the bus as the address extension.
  * @see SWS_CanTp_00331, SWS_CanTp_00332, SWS_CanTp_00335 */
-static void generic_transfer(boolean mixed, boolean fd)
+static void generic_roundtrip(boolean mixed, boolean fd, const uint8 *expected,
+                              boolean temporary)
 {
     const PduIdType id = mixed ? MIXED : NORMAL_FIXED;
     const Com_SignalIdType tx = mixed ? TX_TAIL : TX_SHORT;
     const Com_SignalIdType rx = mixed ? RX_TAIL : RX_SHORT;
     const Can_IdType base =
         (mixed ? 0x98CE0000u : 0x98DA0000u) | (fd ? AOSAR_CAN_FD_FLAG : 0u);
+    const Can_IdType forward = base | ((uint32)expected[2] << 8u) | expected[0];
+    const Can_IdType reverse = base | ((uint32)expected[0] << 8u) | expected[2];
     const uint32 offset = mixed ? 1u : 0u;
+    const uint32 before = app.confirmations;
+    TEST_ASSERT_EQUAL_UINT32(before, app.indications);
+    TEST_ASSERT_EQUAL_UINT32(before, app.deliveries);
     /* On FD choose the first segmented size (62 or 63 total).
      * On Classic the shortest nonempty tail already needs a CF. */
     const uint32 tail_bytes = fd ? (mixed ? 54u : 56u) : 1u;
-    const uint8 tag = 0x73u;
+    const uint8 tag = expected[2];
     TEST_ASSERT_EQUAL(E_OK, Com_SendSignal(mixed ? TX_FLAG : TX_TAG, &tag));
     uint8 data[56];
     for (uint32 i = 0u; i < tail_bytes; ++i) {
-        data[i] = (uint8)(0xA0u + i);
+        data[i] = (uint8)(expected[0] + i);
     }
-    TEST_ASSERT_EQUAL(
-        E_OK, Com_SendDynSignalWithMetaData(tx, data, tail_bytes, address));
-    trigger(id);
+    if (temporary) {
+        uint8 once[5];
+        (void)memcpy(once, expected, sizeof(once));
+        TEST_ASSERT_EQUAL(
+            E_OK, Com_SendDynSignalWithMetaData(tx, data, tail_bytes, address));
+        TEST_ASSERT_EQUAL(E_OK, Com_TriggerIPDUSendWithMetaData(id, once));
+        (void)memset(once, 0, sizeof(once));
+        Com_MainFunctionTx_Host();
+    } else {
+        TEST_ASSERT_EQUAL(E_OK, Com_SendDynSignal(tx, data, tail_bytes));
+        trigger(id);
+    }
     Aosar_HostCanFrameType frame;
-    take(&frame, base | 0x3412u, fd ? 64u : 8u);
+    take(&frame, forward, fd ? 64u : 8u);
     TEST_ASSERT_EQUAL_HEX8(0x10u, frame.Data[offset]);
     TEST_ASSERT_EQUAL_UINT8(tail_bytes + 7u + offset, frame.Data[offset + 1u]);
     if (mixed) {
-        TEST_ASSERT_EQUAL_HEX8(0x56u, frame.Data[0]);
+        TEST_ASSERT_EQUAL_HEX8(expected[4], frame.Data[0]);
     }
     TEST_ASSERT_EQUAL_HEX8(tag, frame.Data[offset + 2u]);
     echo(&frame);
-    take(&frame, base | 0x1234u, mixed ? 4u : 3u);
-    const uint8 grant[4] = { 0x56u, 0x30u, 2u, 1u };
+    take(&frame, reverse, mixed ? 4u : 3u);
+    const uint8 grant[4] = { expected[4], 0x30u, 2u, 1u };
     TEST_ASSERT_EQUAL_HEX8_ARRAY(&grant[1u - offset], frame.Data, frame.Length);
     echo(&frame);
-    TEST_ASSERT_EQUAL_UINT32(0u, app.confirmations);
-    take(&frame, base | 0x3412u, fd ? (mixed ? 3u : 2u) : (mixed ? 6u : 3u));
+    TEST_ASSERT_EQUAL_UINT32(before, app.confirmations);
+    take(&frame, forward, fd ? (mixed ? 3u : 2u) : (mixed ? 6u : 3u));
     if (mixed) {
-        TEST_ASSERT_EQUAL_HEX8(0x56u, frame.Data[0]);
+        TEST_ASSERT_EQUAL_HEX8(expected[4], frame.Data[0]);
     }
     TEST_ASSERT_EQUAL_HEX8(0x21u, frame.Data[offset]);
-    TEST_ASSERT_EQUAL_UINT32(1u, app.confirmations);
+    TEST_ASSERT_EQUAL_UINT32(before + 1u, app.confirmations);
     TEST_ASSERT_EQUAL_UINT16(id, app.tx_id);
     TEST_ASSERT_EQUAL(E_OK, app.tx_result);
-    TEST_ASSERT_EQUAL_UINT32(0u, app.indications);
+    TEST_ASSERT_EQUAL_UINT32(before, app.indications);
     echo(&frame);
     CanTp_MainFunction();
     Com_MainFunctionRx_Host();
     Com_MainFunctionTx_Host();
     idle();
-    TEST_ASSERT_EQUAL_UINT32(1u, app.deliveries);
-    TEST_ASSERT_EQUAL_UINT32(1u, app.indications);
-    TEST_ASSERT_EQUAL_UINT32(1u, app.confirmations);
+    TEST_ASSERT_EQUAL_UINT32(before + 1u, app.deliveries);
+    TEST_ASSERT_EQUAL_UINT32(before + 1u, app.indications);
+    TEST_ASSERT_EQUAL_UINT32(before + 1u, app.confirmations);
     TEST_ASSERT_EQUAL_UINT16(id, app.rx_id);
     TEST_ASSERT_EQUAL(E_OK, app.rx_result);
     uint8 received_tag = 0u;
@@ -2132,11 +2149,53 @@ static void generic_transfer(boolean mixed, boolean fd)
                       Com_ReceiveDynSignalWithMetaData(rx, out, &size, meta));
     TEST_ASSERT_EQUAL_UINT32(tail_bytes, size);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(data, out, size);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(address, meta, 4u + offset);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, meta, 4u + offset);
     if (!mixed) {
         TEST_ASSERT_EQUAL_HEX8(0xA5u, meta[4]);
     }
     TEST_ASSERT_EQUAL_UINT32(0u, host_det_count());
+}
+
+/* META-26. Read the stored address without refreshing it from the bus.
+ * Normal Fixed returns four bytes, Mixed 29 also returns the extension. */
+static void check_rx_address(boolean mixed, const uint8 *expected, uint8 status)
+{
+    const uint32 width = mixed ? 5u : 4u;
+    uint8 meta[6] = { [4] = 0xA5u, [5] = 0xA5u };
+    uint8 tag = 0u;
+    TEST_ASSERT_EQUAL_UINT8(status, Com_ReceiveSignalWithMetaData(
+                                        mixed ? RX_FLAG : RX_TAG, &tag, meta));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, meta, width);
+    TEST_ASSERT_EQUAL_HEX8(0xA5u, meta[width]);
+}
+
+/* META-26. Neither the one-shot address nor a queued request survives
+ * stop. Only an initializing restart restores both configured defaults.
+ * @see SWS_Com_00887, SWS_Com_00888, SWS_Com_00893 */
+static void generic_transfer(boolean mixed, boolean fd)
+{
+    const uint8 once[5] = { 0x76u, 0u, 0x98u, 0u, 0xBAu };
+    check_rx_address(mixed, persistent, E_OK);
+    generic_roundtrip(mixed, fd, once, TRUE);
+
+    TEST_ASSERT_EQUAL(E_OK, Com_TriggerIPDUSendWithMetaData(
+                                mixed ? MIXED : NORMAL_FIXED, once));
+    Com_IpduGroupStop(1u);
+    Com_IpduGroupStop(0u);
+    check_rx_address(mixed, once, COM_SERVICE_NOT_AVAILABLE);
+    Com_IpduGroupStart(0u, FALSE);
+    Com_IpduGroupStart(1u, FALSE);
+    check_rx_address(mixed, once, E_OK);
+    Com_MainFunctionTx_Host();
+    idle();
+    generic_roundtrip(mixed, fd, address, FALSE);
+
+    Com_IpduGroupStop(0u);
+    Com_IpduGroupStop(1u);
+    Com_IpduGroupStart(1u, TRUE);
+    Com_IpduGroupStart(0u, TRUE);
+    check_rx_address(mixed, persistent, E_OK);
+    generic_roundtrip(mixed, fd, persistent, FALSE);
 }
 
 #if defined(TEST_SPECIFIC)

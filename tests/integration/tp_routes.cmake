@@ -22,6 +22,20 @@ endforeach()
 function(header module settings)
     string(TOUPPER "${module}" prefix)
     file(READ "${host}/include/${module}_Cfg.h" content)
+    # Fixed routes need no slots, even with the metadata API enabled.
+    if(metadata STREQUAL "ON" AND NOT module STREQUAL "CanTp")
+        string(REPLACE "${prefix}_META_DATA_SUPPORT STD_OFF"
+            "${prefix}_META_DATA_SUPPORT STD_ON" content "${content}")
+    endif()
+    if(module STREQUAL "Com")
+        if(metadata STREQUAL "DEFAULT")
+            string(REPLACE "#define COM_META_DATA_SUPPORT STD_OFF" ""
+                content "${content}")
+        else()
+            string(PREPEND settings "#define COM_RX_METADATA_COUNT 0u\n"
+                "#define COM_TX_METADATA_COUNT 0u\n")
+        endif()
+    endif()
     string(REPLACE "#define ${prefix}_CFG_H"
         "#define ${prefix}_CFG_H\n${settings}" content "${content}")
     foreach(direction IN ITEMS RX TX)
@@ -63,7 +77,8 @@ endif()
 
 # The Linux Generic toolchain uses the host compiler and ABI. Compare
 # the tables, including relocations, without running any target code.
-function(check_objects)
+function(build_and_compare)
+    execute_process(COMMAND ${cross} COMMAND_ERROR_IS_FATAL ANY)
     foreach(module IN ITEMS CanIf LSduR PduR Com CanTp CanSM)
         set(dir "config/CMakeFiles/aosar_host_config.dir")
         file(GLOB_RECURSE host_obj "native/${dir}/${module}_Cfg.c.o")
@@ -80,8 +95,27 @@ function(check_objects)
     endforeach()
 endfunction()
 
-function(profile normal_RX normal_TX det)
-    message(STATUS "NORMAL Rx/Tx ${normal_RX}/${normal_TX}")
+# META-28. Array APIs are off. Check all seven other metadata services
+# in the native archive, with the plain trigger as a positive control.
+function(check_services)
+    execute_process(COMMAND nm -g --defined-only -P
+        native/bsw/communication/Com/libaosar_com.a OUTPUT_VARIABLE symbols
+        COMMAND_ERROR_IS_FATAL ANY)
+    if(NOT symbols MATCHES "(^|\n)Com_TriggerIPDUSend T ")
+        message(FATAL_ERROR "Missing plain Com trigger")
+    endif()
+    foreach(api IN ITEMS TriggerIPDUSend ReceiveSignal ReceiveDynSignal
+            ReceiveSignalGroup SendSignal SendDynSignal SendSignalGroup)
+        set(service "(^|\n)Com_${api}WithMetaData ")
+        if((metadata STREQUAL "ON" AND NOT symbols MATCHES "${service}T ")
+           OR (NOT metadata STREQUAL "ON" AND symbols MATCHES "${service}"))
+            message(FATAL_ERROR "Unexpected Com ${api} for ${metadata}")
+        endif()
+    endforeach()
+endfunction()
+
+function(profile normal_RX normal_TX det metadata)
+    message(STATUS "NORMAL ${normal_RX}/${normal_TX}, metadata ${metadata}")
     set(tp_RX 5)
     set(tp_TX 4)
     header(CanIf "")
@@ -126,11 +160,29 @@ function(profile normal_RX normal_TX det)
         --no-tests=error
         --output-on-failure COMMAND_ERROR_IS_FATAL ANY)
     if(cross)
+        check_services()
         execute_process(COMMAND ${configure} -B cross ${diagnostics}
             -DCMAKE_SYSTEM_NAME=Generic ${target_flags}
             COMMAND_ERROR_IS_FATAL ANY)
-        execute_process(COMMAND ${cross} COMMAND_ERROR_IS_FATAL ANY)
-        check_objects()
+        build_and_compare()
+    endif()
+
+    # PduR is checked first. Confirm LSduR recovery before a
+    # PduR error could mask a stale LSduR confirmation table.
+    reject_route(src/LSduR_Cfg.c "3u, 4u, 5u, 6u, 7u, 0u"
+        "3u, 5u, 4u, 6u, 7u, 0u" "Invalid transport output")
+    check_map_recovery()
+    reject_route(src/PduR_Cfg.c "1u, 0u, 2u, 3u" "0u, 1u, 2u, 3u"
+        "Invalid CanTp configuration or TP route")
+    check_map_recovery()
+endfunction()
+
+# Keep the restored inputs as old as the rejected ones on Linux.
+function(restore_input path original)
+    file(WRITE "${path}" "${original}")
+    if(cross)
+        execute_process(COMMAND touch -t 200001010000 "${path}"
+            COMMAND_ERROR_IS_FATAL ANY)
     endif()
 endfunction()
 
@@ -141,10 +193,81 @@ function(reject_route file before after reason)
     file(READ "${path}" original)
     change("${path}" "${before}" "${after}")
     reject_config("${reason}")
-    file(WRITE "${path}" "${original}")
+    restore_input("${path}" "${original}")
 endfunction()
 
-profile(0 0 OFF)
+function(check_map_recovery)
+    execute_process(COMMAND ${build} --target aosar_check_config
+        COMMAND_ERROR_IS_FATAL ANY)
+    if(cross)
+        build_and_compare()
+    endif()
+endfunction()
+
+# Only the Generic compiler sees these count changes. Restore the
+# original headers with the same old timestamp after each rejection.
+function(target_count module key before after)
+    set(path "${ecu}/include/${module}_Cfg.h")
+    set(old "#define ${key} ${before}u")
+    set(new "#ifdef TEST_ROUTE_TARGET\n#define ${key} ${after}")
+    change("${path}" "${old}"
+        "${new}\n#else\n${old}\n#endif /* TEST_ROUTE_TARGET */")
+endfunction()
+
+function(reject_target_twice reason)
+    foreach(attempt RANGE 1 2)
+        reject(cross aosar_host_config "${reason}")
+    endforeach()
+endfunction()
+
+function(check_target_counts direction)
+    string(TOUPPER "${direction}" key)
+    if(direction STREQUAL "Rx")
+        set(tp 5)
+    else()
+        set(tp 4)
+    endif()
+    math(EXPR total "${tp} + 2")
+    foreach(module IN ITEMS LSduR PduR CanIf Com)
+        file(READ "${ecu}/include/${module}_Cfg.h" saved_${module})
+    endforeach()
+    foreach(stale IN ITEMS both Com CanIf)
+        foreach(module IN ITEMS LSduR PduR)
+            string(TOUPPER "${module}" prefix)
+            target_count(${module} ${prefix}_${key}_ROUTE_COUNT 2 0u)
+        endforeach()
+        if(stale STREQUAL "Com")
+            target_count(CanIf CANIF_${key}_PDU_COUNT 10 8u)
+        elseif(stale STREQUAL "CanIf")
+            foreach(kind IN ITEMS IPDU SIGNAL)
+                target_count(Com COM_${key}_${kind}_COUNT ${total} ${tp}u)
+            endforeach()
+        endif()
+        reject_target_twice("Incomplete ${direction} routes")
+        foreach(module IN ITEMS LSduR PduR CanIf Com)
+            restore_input("${ecu}/include/${module}_Cfg.h" "${saved_${module}}")
+        endforeach()
+        build_and_compare()
+    endforeach()
+endfunction()
+
+profile(0 0 OFF DEFAULT)
+# Off accepts omitted counts or explicit zeros, never a storage request.
+set(counts 1u)
+if(cross)
+    # Linux preprocesses ~0u at a greater width than the C compiler.
+    list(APPEND counts "((~0u == 0xFFFFFFFFu) ? 1u : 0u)"
+        "((~0u == 0xFFFFFFFFu) ? 0u : 1u)")
+endif()
+foreach(side IN ITEMS RX TX)
+    set(key "COM_${side}_METADATA_COUNT")
+    set(guard "#define COM_CFG_H")
+    foreach(count IN LISTS counts)
+        reject_route(include/Com_Cfg.h "${guard}"
+            "${guard}\n#define ${key} ${count}"
+            "Com metadata disabled")
+    endforeach()
+endforeach()
 foreach(module IN ITEMS LSduR PduR)
     string(TOUPPER "${module}" prefix)
     reject_route("src/${module}_Cfg.c" "Count = ${prefix}_RX_ROUTE_COUNT"
@@ -156,14 +279,10 @@ reject_route(include/LSduR_Cfg.h "LSDUR_TX_ROUTE_COUNT 0u"
     "LSDUR_TX_ROUTE_COUNT 2u" "Inconsistent NORMAL route counts")
 
 # Keep both endpoint counts valid. Break only the reverse FC routing.
-reject_route(src/LSduR_Cfg.c "5u, 2u, 3u, 4u, 1u, 6u"
-    "6u, 2u, 3u, 4u, 1u, 5u" "Invalid transport input")
-reject_route(src/LSduR_Cfg.c "4u, 5u, 6u, 7u, 0u" "5u, 4u, 6u, 7u, 0u"
-    "Invalid transport output")
+reject_route(src/LSduR_Cfg.c "7u, 0u, 1u, 2u, 3u, 4u, 5u, 6u"
+    "7u, 0u, 1u, 2u, 3u, 4u, 6u, 5u" "Invalid transport input")
 reject_route(src/PduR_Cfg.c "{ 1u, FALSE }, { 0u, FALSE }"
     "{ 0u, FALSE }, { 1u, FALSE }" "Invalid CanTp configuration or TP route")
-reject_route(src/PduR_Cfg.c "1u, 0u, 2u, 3u" "0u, 1u, 2u, 3u"
-    "Invalid CanTp configuration or TP route")
 
 # Both endpoints can agree and still exceed the Com or CanIf table.
 # Also cover the case where only the target compiler sees the change.
@@ -172,13 +291,10 @@ if(cross)
         string(TOUPPER "${direction}" key)
         foreach(module IN ITEMS LSduR PduR)
             string(TOUPPER "${module}" prefix)
-            set(name "${prefix}_${key}_ROUTE_COUNT")
             set(path "${ecu}/include/${module}_Cfg.h")
             file(READ "${path}" saved_${module})
-            set(guard "#ifdef TEST_ROUTE_TARGET\n#define ${name}")
-            set(override "${guard} ((~0u == 0xFFFFFFFFu) ? 2u : 0u)")
-            change("${path}" "#define ${name} 0u"
-                "${override}\n#else\n#define ${name} 0u\n#endif /* target */")
+            target_count(${module} ${prefix}_${key}_ROUTE_COUNT 0
+                "((~0u == 0xFFFFFFFFu) ? 2u : 0u)")
         endforeach()
         reject(cross aosar_host_config "Invalid NORMAL ${direction} count")
         foreach(module IN ITEMS LSduR PduR)
@@ -187,7 +303,7 @@ if(cross)
         endforeach()
         reject(cross aosar_host_config "Incomplete ${direction} routes")
         foreach(module IN ITEMS LSduR PduR)
-            file(WRITE "${ecu}/include/${module}_Cfg.h" "${saved_${module}}")
+            restore_input("${ecu}/include/${module}_Cfg.h" "${saved_${module}}")
         endforeach()
     endforeach()
 endif()
@@ -201,11 +317,40 @@ foreach(module IN ITEMS CanIf LSduR PduR Com)
 endforeach()
 reject_config("TriggerTransmit requires a NORMAL Tx route")
 
-# Keep DET fixed so a flag change cannot mask stale objects. Then
-# repeat the two profiles without NORMAL inputs with diagnostics on.
-profile(0 2 OFF)
-profile(2 2 OFF)
-profile(2 0 OFF)
-profile(0 0 OFF)
-profile(0 2 ON)
-profile(0 0 ON)
+# Keep DET fixed so a flag change cannot mask stale objects. Repeat
+# both profiles without NORMAL inputs with diagnostics on.
+profile(0 2 OFF OFF)
+profile(2 2 OFF OFF)
+if(cross)
+    check_target_counts(Rx)
+    check_target_counts(Tx)
+endif()
+profile(2 0 OFF OFF)
+profile(0 0 OFF OFF)
+if(cross)
+    # META-28. Keep the nested native checker valid. The target must
+    # reject nonzero counts in preprocessing and in C independently.
+    set(path "${ecu}/include/Com_Cfg.h")
+    file(READ "${path}" original)
+    foreach(side IN ITEMS RX TX)
+        foreach(count IN LISTS counts)
+            target_count(Com COM_${side}_METADATA_COUNT 0 "${count}")
+            reject_target_twice("Com metadata disabled")
+            restore_input("${path}" "${original}")
+            build_and_compare()
+        endforeach()
+    endforeach()
+endif()
+# Change only the metadata switch, including on the return to off.
+profile(0 0 OFF ON)
+profile(0 2 ON ON)
+reject_route(include/Com_Cfg.h "COM_META_DATA_SUPPORT STD_ON"
+    "COM_META_DATA_SUPPORT STD_OFF" "Inconsistent metadata switches")
+foreach(direction IN ITEMS Rx Tx)
+    string(TOUPPER "${direction}" side)
+    set(key "COM_${side}_METADATA_COUNT")
+    reject_route(include/Com_Cfg.h "${key} 0u" "${key} 1u"
+        "Invalid Com ${direction} metadata slots")
+endforeach()
+profile(0 0 ON ON)
+profile(0 0 ON OFF)

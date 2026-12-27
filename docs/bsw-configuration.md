@@ -106,6 +106,8 @@ The [external_tp_routes test](../tests/integration/tp_routes.cmake)
 keeps five Rx and four Tx N-SDUs, eight TP frame slots each way and
 no NM. With DET off, it switches profiles in place and returns to pure
 TP. With DET on, it repeats both profiles without NORMAL Rx.
+Two further pure TP builds change only the metadata switches, once
+in each direction, for nine builds in total.
 
 | NORMAL Rx / Tx | Com I-PDUs Rx / Tx | CanIf frames Rx / Tx |
 | --- | --- | --- |
@@ -114,20 +116,27 @@ TP. With DET on, it repeats both profiles without NORMAL Rx.
 | 2 / 2 | 7 / 6 | 10 / 10 |
 | 2 / 0 | 7 / 4 | 10 / 8 |
 
-[Loopback](../tests/integration/routes/test_routes.c) checks a 10-byte
-Classical CAN transfer and a 69-byte CAN FD transfer. Only confirmation
-of the last data frame may notify Com of success. The test checks the
-application handle and observes the notification count before and after
-loopback. It exchanges the FD data and Classical CAN FC slots in each
-direction and exercises the enabled NORMAL paths. Without NORMAL Rx
-the single-frame filter retains `0xD5` after receiving `0x55`. With
-NORMAL Rx both samples pass.
+[Loopback](../tests/integration/routes/test_routes.c) transfers 8 and 10
+bytes on Classical CAN and 69 bytes on CAN FD. It checks the application
+handle and counts notifications before and after reinjection. Only
+confirmation of the last data frame may notify Com of success. For frame
+index `i` the local TP slots are `i+1` for Rx, `i+3` for Tx and `i+5` for
+confirmation, modulo eight. The 8-byte transfer receives FC at slot zero.
+A separate 1-byte Tx uses confirmation slot zero. Without NORMAL Rx
+the single-frame filter retains `0xD5` after receiving `0x55`. With NORMAL
+Rx both samples pass.
 
 Ninja tracks ECU header content for interface, public header and route
 checks. On Linux the two builds use the same compiler, ABI and base
 `CFLAGS`. The Generic build adds a test marker for target-only changes.
-The test compares six configuration objects per profile, including
-relocations, without executing target code.
+Each profile rejects a swapped LSduR confirmation map and checks the
+restored map before testing PduR. Rebuild and compare again after the
+PduR repair. The checker examines PduR first, so its error could hide
+a stale LSduR map. The test also removes two NORMAL routes on the
+target alone, leaving the Com total, CanIf total or both unchanged in
+each direction. Each mismatch must fail twice. After each repair Linux
+compares six native and Generic objects including relocations, without
+executing target code.
 
 ## Com table contract
 
@@ -445,10 +454,20 @@ ID from metadata. Without `CAN_ID_32` ignore the mask.
 
 ## Metadata
 
-The [host profile](com-metadata.md) admits one four-byte `CAN_ID_32`
-at offset zero. Com requires a typed [default][md-item] for every slot.
-The checker follows [PduR][pr-meta] and [LSduR][ls-meta] and requires the
-same item at CanIf. The routers cannot reorder or resize it.
+Omitting `COM_META_DATA_SUPPORT` selects `STD_OFF` in `Com.h`
+(`ECUC_Com_10004`). When off, omit both `COM_RX_METADATA_COUNT` and
+`COM_TX_METADATA_COUNT` or set them to zero. Remove stale nonzero
+counts before rebuilding. Both preprocessing and C must see zero.
+When on, define both counts. Zero in both directions still exposes
+the enabled APIs. A fixed route ignores the non-null temporary item
+on an explicit trigger. Keep the four module switches consistent.
+
+For NORMAL I-PDUs the [host profile](com-metadata.md) admits one
+four-byte `CAN_ID_32` at offset zero. For buffered TP use the
+[CanTp address tuple](#cantp). Com requires a typed [default][md-item]
+for every slot. For NORMAL routes the checker follows [PduR][pr-meta]
+and [LSduR][ls-meta] and requires the same item at CanIf. The routers
+cannot reorder or resize it.
 `host-three` receives actual IDs on ExtGroup and ExtWindow. The Rx tests
 also cover deferred and grouped data. The MDT test tables apply
 FdStream's mask to FdData and FdPage for shadow and array group sends.

@@ -220,6 +220,20 @@ static inline boolean Com_ValidateTpAddress(boolean transport,
 #define COM_HAS_TX_METADATA 0
 _Static_assert((COM_META_DATA_SUPPORT) == STD_OFF,
                "Invalid ComMetaDataSupport");
+/* An ECU may retain explicit zero counts when it disables the feature.
+ * Check the preprocessor selection and the C table sizes independently. */
+#ifndef COM_RX_METADATA_COUNT
+#define COM_RX_METADATA_COUNT 0u
+#endif /* !defined(COM_RX_METADATA_COUNT) */
+#ifndef COM_TX_METADATA_COUNT
+#define COM_TX_METADATA_COUNT 0u
+#endif /* !defined(COM_TX_METADATA_COUNT) */
+#if ((COM_RX_METADATA_COUNT) != 0u) || ((COM_TX_METADATA_COUNT) != 0u)
+#error "Com metadata disabled with nonzero slot counts"
+#endif /* COM_RX_METADATA_COUNT or COM_TX_METADATA_COUNT nonzero */
+_Static_assert(((COM_RX_METADATA_COUNT) == 0u) &&
+                   ((COM_TX_METADATA_COUNT) == 0u),
+               "Com metadata disabled with nonzero slot counts");
 #else
 #error "Invalid ComMetaDataSupport"
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */

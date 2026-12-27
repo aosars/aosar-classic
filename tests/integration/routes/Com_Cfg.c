@@ -113,6 +113,8 @@ const Com_TxAckCallbackType Com_TxAckCallbacks[COM_TX_ACK_CALLBACK_COUNT] = {
 
 static const Com_TxNotificationType classic_ack = { 0u, 0x143u };
 static const Com_TxNotificationType fd_ack = { 0u, 0x254u };
+static const Com_TxNotificationType octets_ack = { 0u, 0x476u };
+static const Com_TxNotificationType single_ack = { 0u, 0x587u };
 #if (COM_TX_IPDU_COUNT) > (COM_TX_TP_COUNT)
 static const Com_TxNotificationType normal_ack = { 0u, 0x365u };
 #endif /* (COM_TX_IPDU_COUNT) > (COM_TX_TP_COUNT) */
@@ -123,8 +125,10 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType AOSAR_TABLE(Com_TxSignalConfigs,
       .AckNotification = &fd_ack },
     { .Layout = { 0u, 0u, COM_OPAQUE, COM_UINT8_N, 0u, &classic },
       .AckNotification = &classic_ack },
-    { .Layout = { 0u, 0u, COM_OPAQUE, COM_UINT8_N, 0u, &octets } },
-    { .Layout = { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 0u, NULL_PTR } },
+    { .Layout = { 0u, 0u, COM_OPAQUE, COM_UINT8_N, 0u, &octets },
+      .AckNotification = &octets_ack },
+    { .Layout = { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 0u, NULL_PTR },
+      .AckNotification = &single_ack },
 #if (COM_TX_IPDU_COUNT) > (COM_TX_TP_COUNT)
     { .Layout = { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 0u, NULL_PTR },
       .AckNotification = &normal_ack },

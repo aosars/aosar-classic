@@ -83,6 +83,12 @@ typedef enum
 /** @brief Opaque configuration type for the Com initialization interface. */
 typedef struct Com_ConfigType Com_ConfigType;
 
+/** @brief Metadata support defaults to off.
+ * @see ECUC_Com_10004 */
+#ifndef COM_META_DATA_SUPPORT
+#define COM_META_DATA_SUPPORT STD_OFF
+#endif /* !defined(COM_META_DATA_SUPPORT) */
+
 /** @brief A zero count omits TP transmit services and storage. */
 #ifndef COM_TX_TP_COUNT
 #define COM_TX_TP_COUNT 0u
