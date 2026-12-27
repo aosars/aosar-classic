@@ -58,6 +58,58 @@ _Static_assert(((COM_TX_IPDU_COUNT) == 0u) && ((COM_TX_SIGNAL_COUNT) == 0u) &&
                "Tx signals and timeout callbacks require Com Tx I-PDUs");
 #endif /* (COM_TX_IPDU_COUNT) > 0u */
 
+/* ECUC_Com_00345, ECUC_Com_00520. Each host group owns at least one
+ * reference. Zero is reserved for standalone signals in the runtime map. */
+#if (COM_RX_SHADOW_COUNT) > 0u
+_Static_assert((COM_RX_SHADOW_COUNT) > 0u, "Invalid RX shadow count");
+#else
+_Static_assert((COM_RX_SHADOW_COUNT) == 0u, "Invalid RX shadow count");
+#endif /* (COM_RX_SHADOW_COUNT) > 0u */
+#if (COM_RX_SIGNAL_GROUP_COUNT) > (COM_RX_SHADOW_COUNT)
+_Static_assert(((COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON) &&
+                   ((COM_RX_SIGNAL_GROUP_COUNT) > (COM_RX_SHADOW_COUNT)),
+               "Invalid RX group access modes");
+#elif (COM_RX_SIGNAL_GROUP_COUNT) == (COM_RX_SHADOW_COUNT)
+_Static_assert((COM_RX_SIGNAL_GROUP_COUNT) == (COM_RX_SHADOW_COUNT),
+               "Invalid RX group access modes");
+#else
+#error "Invalid RX group access modes"
+#endif /* RX array groups */
+
+/* Receive-only ECUs previously omitted the Tx layout header. */
+#if ((COM_TX_IPDU_COUNT) == 0u) && !defined(COM_TX_SHADOW_COUNT)
+#define COM_TX_SHADOW_COUNT 0u
+#endif /* No Tx I-PDUs */
+#if (COM_TX_SHADOW_COUNT) > 0u
+_Static_assert((COM_TX_SHADOW_COUNT) > 0u, "Invalid TX shadow count");
+#else
+_Static_assert((COM_TX_SHADOW_COUNT) == 0u, "Invalid TX shadow count");
+#endif /* (COM_TX_SHADOW_COUNT) > 0u */
+#if (COM_TX_SIGNAL_GROUP_COUNT) > (COM_TX_SHADOW_COUNT)
+_Static_assert(((COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON) &&
+                   ((COM_TX_SIGNAL_GROUP_COUNT) > (COM_TX_SHADOW_COUNT)),
+               "Invalid TX group access modes");
+#elif (COM_TX_SIGNAL_GROUP_COUNT) == (COM_TX_SHADOW_COUNT)
+_Static_assert((COM_TX_SIGNAL_GROUP_COUNT) == (COM_TX_SHADOW_COUNT),
+               "Invalid TX group access modes");
+#else
+#error "Invalid TX group access modes"
+#endif /* TX array groups */
+_Static_assert(((uint64)(COM_RX_SIGNAL_GROUP_COUNT) <= (COM_RX_SIGNAL_COUNT)) &&
+                   ((uint64)(COM_TX_SIGNAL_GROUP_COUNT) <=
+                    (COM_TX_SIGNAL_COUNT)),
+               "Each Com group requires a signal in its direction");
+_Static_assert(((uint64)(COM_RX_SIGNAL_GROUP_COUNT) <= 65535u) &&
+                   ((uint64)(COM_TX_SIGNAL_GROUP_COUNT) <=
+                    (65535u - (COM_RX_SIGNAL_GROUP_COUNT))),
+               "Signal groups must fit the one-based group index");
+#if ((COM_RX_SIGNAL_GROUP_COUNT) == 0u) && !defined(COM_RX_MAX_GROUP_SIGNALS)
+#define COM_RX_MAX_GROUP_SIGNALS 1u
+#endif /* Standalone Rx signals only */
+_Static_assert(((COM_RX_MAX_GROUP_SIGNALS) >= 1u) &&
+                   ((COM_RX_MAX_GROUP_SIGNALS) <= (COM_RX_SIGNAL_COUNT)),
+               "Invalid receive group capacity");
+
 /* ComCancellationSupport defaults to true (ECUC_Com_10000). Individual
  * TP I-PDUs still have to opt in and provide a cancellable route. */
 #ifndef COM_CANCELLATION_SUPPORT
@@ -99,12 +151,14 @@ _Static_assert((COM_TX_TIMEOUT_DEM) == STD_OFF, "Invalid COM_TX_TIMEOUT_DEM");
 _Static_assert(((COM_TX_ERROR_NOTIFICATION) == STD_ON) &&
                    ((COM_TX_IPDU_COUNT) > 0u) && ((COM_IPDU_GROUP_COUNT) > 0u),
                "Tx error notifications require Tx I-PDUs and groups");
-#else
+#elif (COM_TX_ERROR_NOTIFICATION) == STD_OFF
 _Static_assert((COM_TX_ERROR_NOTIFICATION) == STD_OFF,
                "Invalid Tx error notification switch");
+#else
+#error "Invalid Tx error notification switch"
 #endif /* (COM_TX_ERROR_NOTIFICATION) == STD_ON */
 
-/* C and the preprocessor must agree on the table layout and whether
+/* ECUC_Com_10034. C and the preprocessor must agree on layout and whether
  * every uint16 index fits. Only the partial table needs a range check. */
 #if (COM_TX_ACK_CALLBACK_COUNT) == 0u
 _Static_assert((COM_TX_ACK_CALLBACK_COUNT) == 0u,
@@ -117,7 +171,7 @@ _Static_assert(((COM_TX_ACK_CALLBACK_COUNT) == 65536u) &&
 #error "Invalid Com Tx acknowledgement count"
 #else
 _Static_assert(((COM_TX_ACK_CALLBACK_COUNT) > 0u) &&
-                   ((uint64)(COM_TX_ACK_CALLBACK_COUNT) <= UINT16_MAX) &&
+                   ((uint64)(COM_TX_ACK_CALLBACK_COUNT) <= 65535u) &&
                    ((COM_TX_IPDU_COUNT) > 0u),
                "Invalid Com Tx acknowledgement count");
 #endif /* Com Tx acknowledgement capacity */
@@ -132,9 +186,44 @@ _Static_assert((COM_TX_TIMEOUT_CALLBACK_COUNT) == 65536u,
 #error "Invalid Com Tx timeout callback count"
 #else
 _Static_assert(((COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u) &&
-                   ((uint64)(COM_TX_TIMEOUT_CALLBACK_COUNT) <= UINT16_MAX),
+                   ((uint64)(COM_TX_TIMEOUT_CALLBACK_COUNT) <= 65535u),
                "Invalid Com Tx timeout callback count");
 #endif /* Com Tx timeout callback capacity */
+
+/* Rx validates every enabled index against the C table size. The
+ * preprocessor selects only presence or absence of the binding fields. */
+#if (COM_RX_ACK_CALLBACK_COUNT) == 0u
+_Static_assert((COM_RX_ACK_CALLBACK_COUNT) == 0u,
+               "Invalid COM_RX_ACK_CALLBACK_COUNT");
+#elif (COM_RX_ACK_CALLBACK_COUNT) <= 65536u
+_Static_assert(((COM_RX_ACK_CALLBACK_COUNT) > 0u) &&
+                   ((uint64)(COM_RX_ACK_CALLBACK_COUNT) <= 65536u),
+               "Invalid COM_RX_ACK_CALLBACK_COUNT");
+#else
+#error "Invalid COM_RX_ACK_CALLBACK_COUNT"
+#endif /* COM_RX_ACK_CALLBACK_COUNT */
+
+#if (COM_RX_INV_CALLBACK_COUNT) == 0u
+_Static_assert((COM_RX_INV_CALLBACK_COUNT) == 0u,
+               "Invalid COM_RX_INV_CALLBACK_COUNT");
+#elif (COM_RX_INV_CALLBACK_COUNT) <= 65536u
+_Static_assert(((COM_RX_INV_CALLBACK_COUNT) > 0u) &&
+                   ((uint64)(COM_RX_INV_CALLBACK_COUNT) <= 65536u),
+               "Invalid COM_RX_INV_CALLBACK_COUNT");
+#else
+#error "Invalid COM_RX_INV_CALLBACK_COUNT"
+#endif /* COM_RX_INV_CALLBACK_COUNT */
+
+#if (COM_RX_TIMEOUT_CALLBACK_COUNT) == 0u
+_Static_assert((COM_RX_TIMEOUT_CALLBACK_COUNT) == 0u,
+               "Invalid COM_RX_TIMEOUT_CALLBACK_COUNT");
+#elif (COM_RX_TIMEOUT_CALLBACK_COUNT) <= 65536u
+_Static_assert(((COM_RX_TIMEOUT_CALLBACK_COUNT) > 0u) &&
+                   ((uint64)(COM_RX_TIMEOUT_CALLBACK_COUNT) <= 65536u),
+               "Invalid COM_RX_TIMEOUT_CALLBACK_COUNT");
+#else
+#error "Invalid COM_RX_TIMEOUT_CALLBACK_COUNT"
+#endif /* COM_RX_TIMEOUT_CALLBACK_COUNT */
 
 /** @brief Derive the startup binding check from the ECU table sizes. */
 #define COM_HAS_CALLBACKS \

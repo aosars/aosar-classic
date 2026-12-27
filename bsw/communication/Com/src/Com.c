@@ -49,12 +49,6 @@ _Static_assert((COM_TX_TP_COUNT) == (PDUR_TP_TX_ROUTE_COUNT),
                "Each TP transmission requires a singlecast source");
 #endif /* (COM_TX_IPDU_COUNT) == 0u */
 
-_Static_assert(((COM_RX_SIGNAL_GROUP_COUNT) + (COM_TX_SIGNAL_GROUP_COUNT)) <=
-                   65535u,
-               "Signal groups must fit the one-based group index");
-_Static_assert(((COM_RX_MAX_GROUP_SIGNALS) >= 1u) &&
-                   ((COM_RX_MAX_GROUP_SIGNALS) <= (COM_RX_SIGNAL_COUNT)),
-               "Invalid receive group capacity");
 _Static_assert((sizeof(float32) == sizeof(uint32)) &&
                    (sizeof(float64) == sizeof(uint64)),
                "Com requires binary32 and binary64 storage");
@@ -299,7 +293,7 @@ static void Com_LoadTxData(uint32 id)
         Com_ClearSignalUpdateBit(image->Data, tx);
 #if (COM_TX_SHADOW_COUNT) > 0u
         /* Initialize both images on startup and initialized restart. */
-        const uint16 group = Com_TxGroupOf[index];
+        const uint32 group = Com_TxGroupOf[index];
         if ((group != 0u) && (group <= (COM_TX_SHADOW_COUNT))) {
             Com_WriteField(&Com_TxShadows[group - 1u], signal,
                            signal->InitialValue, array);

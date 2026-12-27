@@ -551,7 +551,7 @@ static void Com_StartRxSignal(Com_SignalIdType id, boolean initialize)
 #endif /* (COM_IPDU_GROUP_COUNT) > 0u */
     Com_ResetRxValue(id, FALSE);
 #if (COM_RX_SHADOW_COUNT) > 0u
-    const uint16 group = Com_RxGroupOf[id];
+    const uint32 group = Com_RxGroupOf[id];
     if ((group != 0u) && (group <= (COM_RX_SHADOW_COUNT))) {
         Com_SnapshotMember(&Com_RxShadows[group - 1u], id);
 #if (COM_RX_METADATA_SHADOW_COUNT) > 0
@@ -1429,7 +1429,7 @@ static void Com_CopyRxId(Com_SignalIdType id, uint8 *metaData)
         const Com_MetaDataValueType *source =
             &Com_RxIds[Com_RxIPdus[Com_RxOwners[id]].MetaData->Slot];
 #if (COM_RX_METADATA_SHADOW_COUNT) > 0
-        const uint16 group = Com_RxGroupOf[id];
+        const uint32 group = Com_RxGroupOf[id];
         if ((group != 0u) && (group <= (COM_RX_SHADOW_COUNT))) {
             source = &Com_ShadowIds[Com_RxShadowSlots[group - 1u] - 1u];
         }

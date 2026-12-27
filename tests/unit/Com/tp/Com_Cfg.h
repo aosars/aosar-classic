@@ -42,6 +42,6 @@
 #define COM_RX_CALLOUT_COUNT           1u
 #define COM_RX_TIMEOUT_CALLBACK_COUNT  1u
 #define COM_RX_ACK_CALLBACK_COUNT      1u
-#define COM_RX_INV_CALLBACK_COUNT      1u
+#define COM_RX_INV_CALLBACK_COUNT      2u
 
 #endif /* COM_CFG_H */

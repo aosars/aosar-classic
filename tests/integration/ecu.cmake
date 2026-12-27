@@ -191,15 +191,49 @@ change("${header}" "AOSAR_HOST_TX_NOTIFICATIONS STD_OFF"
     "AOSAR_HOST_TX_NOTIFICATIONS STD_ON")
 reject_input(src/Com_Cfg.c ".TimeoutTicks = 7u" ".TimeoutTicks = 0u"
     "route for I-PDU 0")
+# Generic uses the host ABI. Read the standalone native, nested native
+# and Generic tables with expectations independent of Com_Cfg.c.
+function(check_com_objects path length position tx_count)
+    if(NOT cross)
+        return()
+    endif()
+    get_filename_component(name "${path}" NAME)
+    foreach(file IN ITEMS native/o cross/o cross/obj)
+        get_filename_component(dir "${file}" DIRECTORY)
+        get_filename_component(ext "${file}" NAME)
+        file(GLOB_RECURSE object "${dir}/Com_Cfg.c.${ext}")
+        list(FILTER object INCLUDE REGEX "/aosar_host_config[.]dir/")
+        list(FILTER object INCLUDE REGEX "/${name}/src/Com_Cfg[.]c[.]")
+        execute_process(COMMAND "${compiler}" -std=c11 -Wall -Wextra -Werror
+            "-I${root}/bsw/include" "-I${path}/include"
+            "-I${root}/bsw/communication/Com/include"
+            "-I${root}/bsw/communication/Com/config"
+            "-DEXPECTED_LENGTH=${length}u" "-DEXPECTED_POSITION=${position}u"
+            "-DEXPECTED_TX_COUNT=${tx_count}u" ${ARGN}
+            "${CMAKE_CURRENT_LIST_DIR}/check_com.c" "${object}" -o check_com
+            COMMAND_ERROR_IS_FATAL ANY)
+        execute_process(COMMAND ./check_com COMMAND_ERROR_IS_FATAL ANY)
+    endforeach()
+endfunction()
+
+function(check_timeout index)
+    accept_config()
+    check_com_objects("${ecu}" 2 8 2 "-DEXPECTED_TIMEOUT_INDEX=${index}u")
+endfunction()
+
 # The final uint16 callback index fits exactly one table size.
 set(tout "COM_TX_TIMEOUT_CALLBACK_COUNT")
 change("${header}" "${tout} 2u" "${tout} 65537u")
 reject_config("Invalid Com Tx timeout callback count")
 change("${header}" "${tout} 65537u" "${tout} 65536u")
 change("${table}" "{ 1u, 0x412u }" "{ 65535u, 0x412u }")
-accept_config()
+check_timeout(65535)
 change("${header}" "${tout} 65536u" "${tout} 65535u")
-reject_config("route for I-PDU 1")
+foreach(attempt RANGE 1 2)
+    reject_config("route for I-PDU 1")
+endforeach()
+change("${table}" "{ 65535u, 0x412u }" "{ 65534u, 0x412u }")
+check_timeout(65534)
 if(cross)
     foreach(count IN ITEMS 0u 65536u)
         set(mismatch "((~0u == 0xFFFFFFFFu) ? 2u : ${count})")
@@ -208,8 +242,9 @@ if(cross)
         change("${header}" "${tout} ${mismatch}" "${tout} 65535u")
     endforeach()
 endif()
-change("${table}" "{ 65535u, 0x412u }" "{ 1u, 0x412u }")
-accept_config()
+change("${table}" "{ 65534u, 0x412u }" "{ 1u, 0x412u }")
+change("${header}" "${tout} 65535u" "${tout} 2u")
+check_timeout(1)
 configure_file("${host}/include/Com_Cfg.h" "${header}" COPYONLY)
 
 # In reference order CommandByte leads, even though CommandState has
@@ -261,6 +296,12 @@ accept_config()
 # member must not bind the callback of the first referenced signal.
 set(groups "COM_IPDU_GROUP_COUNT 0u")
 set(stop "COM_TX_ERROR_NOTIFICATION")
+if(cross)
+    set(mismatch "((~0u == 0xFFFFFFFFu) ? STD_OFF : 2u)")
+    change("${header}" "${groups}" "${groups}\n#define ${stop} ${mismatch}")
+    reject_config("Invalid Tx error notification switch")
+    change("${header}" "\n#define ${stop} ${mismatch}" "")
+endif()
 change("${header}" "${groups}" "${groups}\n#define ${stop} 2u")
 reject_config("Invalid Tx error notification switch")
 change("${header}" "${stop} 2u" "${stop} STD_ON")
@@ -294,10 +335,12 @@ change("${table}" "${anchor}" "${anchor}\n${bindings}")
 set(member "ComConf_ComSignal_CommandState - (COM_RX_SIGNAL_COUNT)) {")
 set(leader "ComConf_ComSignal_CommandByte - (COM_RX_SIGNAL_COUNT)) {")
 set(callback ".ErrorCallback = &stopped, .ErrorHandle = 42u,")
-change("${table}" "${member}" "${member} ${callback}")
-reject_config("route for I-PDU 0")
-change("${table}" "${member} ${callback}" "${member}")
+reject_change("${table}" "${member}" "${member} ${callback}"
+    "route for I-PDU 0")
 change("${table}" "${leader}" "${leader} ${callback}")
+# Keep the function bound while checking a stray handle on the next row.
+reject_change("${table}" "${member}" "${member} .ErrorHandle = 42u,"
+    "route for I-PDU 0")
 accept_config()
 
 # Verify both group properties in reference order. A member selector
@@ -410,7 +453,21 @@ change("${header}" "COM_TX_IPDU_COUNT 0u" "${tx_count}")
 string(REGEX MATCH "COM_RX_SIGNAL_COUNT +2u" count "${com}")
 change("${header}" "${count}" "COM_RX_SIGNAL_COUNT 1u")
 reject(native aosar_com "Each Com Rx I-PDU requires a signal")
-change("${header}" "COM_RX_SIGNAL_COUNT 1u" "${count}")
+# Reserve one Rx signal and use every nonzero group index for Tx.
+change("${header}" "COM_RX_IPDU_COUNT          2u" "COM_RX_IPDU_COUNT 1u")
+change("${header}" "COM_TX_SIGNAL_COUNT            4u"
+    "COM_TX_SIGNAL_COUNT 65535u")
+change("${header}" "COM_TX_SIGNAL_GROUP_COUNT         0u"
+    "COM_TX_SIGNAL_GROUP_COUNT 65535u")
+change("${header}" "COM_TX_SHADOW_COUNT               0u"
+    "COM_TX_SHADOW_COUNT 65535u")
+execute_process(COMMAND ${build} --target aosar_com COMMAND_ERROR_IS_FATAL ANY)
+change("${header}" "COM_RX_SIGNAL_GROUP_COUNT         0u"
+    "COM_RX_SIGNAL_GROUP_COUNT 1u")
+change("${header}" "COM_RX_SHADOW_COUNT               0u"
+    "COM_RX_SHADOW_COUNT 1u")
+reject(native aosar_com "Signal groups must fit the one-based group index")
+configure_file("${host}/include/Com_Cfg.h" "${header}" COPYONLY)
 change("${header}" "${count}" "COM_RX_SIGNAL_COUNT 65532u")
 execute_process(COMMAND ${build} --target aosar_com COMMAND_ERROR_IS_FATAL ANY)
 change("${header}" "65532u" "65533u")
@@ -426,13 +483,40 @@ foreach(module IN ITEMS CanIf LSduR PduR Com)
     endif()
     file(WRITE "${path}" "${rx}")
 endforeach()
+# An Rx-only ECU may omit Tx shadow storage and unused Rx callback tables.
+change("${header}" "#define COM_TX_SHADOW_COUNT               0u" "")
+file(READ "${header}" cfg)
+foreach(kind IN ITEMS ACK INV TIMEOUT)
+    string(REGEX MATCH "#define COM_RX_${kind}_CALLBACK_COUNT +0u"
+        zero "${cfg}")
+    change("${header}" "${zero}" "")
+endforeach()
 execute_process(COMMAND ${build} --target aosar_com COMMAND_ERROR_IS_FATAL ANY)
+
+# Exercise the opposite limit, including the Rx metadata snapshot path.
+file(READ "${header}" rx_only)
+change("${header}" "COM_RX_SIGNAL_GROUP_COUNT         0u"
+    "COM_RX_SIGNAL_GROUP_COUNT 65535u")
+change("${header}" "COM_RX_SHADOW_COUNT               0u"
+    "COM_RX_SHADOW_COUNT 65535u")
+set(metadata [=[COM_META_DATA_SUPPORT STD_ON
+#define COM_RX_METADATA_COUNT 1u
+#define COM_RX_METADATA_SHADOW_COUNT 1u
+#define COM_TX_METADATA_COUNT 0u]=])
+change("${header}" "COM_META_DATA_SUPPORT STD_OFF" "${metadata}")
+execute_process(COMMAND ${build} --target aosar_com COMMAND_ERROR_IS_FATAL ANY)
+write_input("${header}" "${rx_only}")
 change("${header}" "65536u" "65537u")
 reject(native aosar_com "Com signal handles must fit")
 change("${header}" "65537u" "2u")
 execute_process(COMMAND ${check} COMMAND_ERROR_IS_FATAL ANY)
 
-# An Rx-only ECU must not reserve a Tx success table.
+# An Rx-only ECU must not reserve Tx groups or a Tx success table.
+set(no_tx_groups "COM_TX_SIGNAL_GROUP_COUNT         0u")
+set(orphan "COM_TX_SIGNAL_GROUP_COUNT 1u\n#define COM_TX_SHADOW_COUNT 1u")
+change("${header}" "${no_tx_groups}" "${orphan}")
+reject_config("Each Com group requires a signal in its direction")
+change("${header}" "${orphan}" "${no_tx_groups}")
 change("${header}" "${groups}" "${groups}\n#define ${acks} 1u")
 reject_config("Invalid Com Tx acknowledgement count")
 change("${header}" "\n#define ${acks} 1u" "")
@@ -566,21 +650,7 @@ function(check_selection path length position tx_count)
     execute_process(COMMAND ${configure} -B cross ${selected}
         COMMAND_ERROR_IS_FATAL ANY)
     execute_process(COMMAND ${cross} COMMAND_ERROR_IS_FATAL ANY)
-    get_filename_component(name "${path}" NAME)
-    foreach(ext IN ITEMS obj o)
-        file(GLOB_RECURSE object "cross/Com_Cfg.c.${ext}")
-        list(FILTER object INCLUDE REGEX "/aosar_host_config[.]dir/")
-        list(FILTER object INCLUDE REGEX "/${name}/src/Com_Cfg[.]c[.]")
-        execute_process(COMMAND "${compiler}" -std=c11 -Wall -Wextra -Werror
-            "-I${root}/bsw/include" "-I${path}/include"
-            "-I${root}/bsw/communication/Com/include"
-            "-I${root}/bsw/communication/Com/config"
-            "-DEXPECTED_LENGTH=${length}u" "-DEXPECTED_POSITION=${position}u"
-            "-DEXPECTED_TX_COUNT=${tx_count}u"
-            "${CMAKE_CURRENT_LIST_DIR}/check_com.c" "${object}" -o check_com
-            COMMAND_ERROR_IS_FATAL ANY)
-        execute_process(COMMAND ./check_com COMMAND_ERROR_IS_FATAL ANY)
-    endforeach()
+    check_com_objects("${path}" "${length}" "${position}" "${tx_count}")
 endfunction()
 
 # The original two-byte Classical CAN layout now filters the wheel byte.

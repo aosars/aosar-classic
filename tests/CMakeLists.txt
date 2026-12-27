@@ -283,7 +283,7 @@ endif()
 if(ecu_dir STREQUAL "${config_root}/host")
     set(reference_ecu TRUE)
     if(CMAKE_GENERATOR MATCHES "Ninja" AND NOT AOSAR_COM_DEV_ERROR_DETECT)
-        foreach(script IN ITEMS ecu tp_routes)
+        foreach(script IN ITEMS ecu tp_routes com_callbacks)
             set(work "${CMAKE_BINARY_DIR}/ext-${script}")
             file(MAKE_DIRECTORY "${work}")
             add_test(NAME external_${script}
@@ -322,6 +322,7 @@ if(ecu_dir STREQUAL "${config_root}/host")
         if(name STREQUAL "tp_tx_no_retry")
             target_compile_definitions(${name}_headers INTERFACE
                 COM_RETRY_FAILED_TRANSMIT_REQUESTS=STD_OFF
+                AOSAR_TEST_FULL_TIMEOUT_TABLE
             )
         endif()
         aosar_add_comm(${name}_com Com ${name}_headers)

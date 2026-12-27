@@ -314,18 +314,25 @@ and generate C tables, starting with Com.
    with overlapping Rx and Tx in a serial loopback. Tests cover both Rx
    monitoring settings and Dem reporting on each monitored Tx success
    (`SWS_Com_00909`, H), including synchronous callback writes and
-   group restarts. Of 14 partial Com
-   requirements, `ECUC_Com_00709` still needs NORMAL and Com Rx cancellation.
-   `ECUC_Com_10047` needs symbolic Dem bindings. Next check callback
-   configuration and signal group membership across the host tables
-   (`ECUC_Com_10034`, `ECUC_Com_00345`, `ECUC_Com_00520`).
+   group restarts. The host checks [six ordinary notifications and
+   group membership](bsw-requirements.md), including the last 16-bit slot,
+   recovery after shrinking the table and group notification when a later
+   member detects invalid data. Build checks cover 65535 shadow groups
+   in either direction and reject a combined count of 65536.
+   Large Data Path callbacks and post-build
+   groups remain open (`ECUC_Com_10034`, `ECUC_Com_00345`, `ECUC_Com_00520`).
+   Of 14 partial Com requirements, next check the signal layout and
+   first and subsequent deadline settings (`ECUC_Com_00344`,
+   `ECUC_Com_00183`, `ECUC_Com_00263`). `ECUC_Com_00709` still needs NORMAL
+   and Com Rx cancellation. `ECUC_Com_10047` needs symbolic Dem bindings.
 2. **Independent configurator.** Select the ECU in R26-11 ARXML. Generate
    `ComStack_Types.h`, `Com_Cfg.h` and `Com_Cfg.c`. Reject IDs outside
    `uint16`, lengths outside `uint32` and `ComTxIPduUnusedAreasDefault`
    outside 0–255 before conversion. Check deadline values in seconds,
    verify the shared first interval and convert to ticks. Resolve
    `COM_E_TIMEOUT` to the configured Dem event before narrowing its ID.
-   Bind callback handles to signals or group leaders. Emit transfer
+   Resolve callback types and group references. Bind handles to signals
+   or the first group reference and clear unused fields. Emit transfer
    properties and complete member selections in reference order. Preserve
    zero counts. Derive data, reverse FC and confirmation handles separately.
    Resolve metadata items against the global PDU and validate unsigned

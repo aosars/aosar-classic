@@ -293,10 +293,25 @@ groups. Tx uses immediate processing.
 The [C99 caller](../tests/consumer/receiver.c) checks the callback table
 and user handles. [External configurations](../tests/integration/ecu.cmake)
 reject inconsistent counts, out-of-range indices and misplaced group
-bindings. For timeout callbacks, index 65535 works with 65536 slots and
-fails after shrinking by one. A valid lower index restores the build.
-Other callback types and generated declarations remain open
-(`ECUC_Com_10034`, P).
+bindings. Shrinking the Tx timeout table from 65536 to 65535 slots
+rejects index 65535 on two consecutive builds. Linux reads back indices
+65535, 65534 and 1 with handle `0x412` from the standalone native, nested
+native and Generic objects. [TP-30](com-tp.md#acceptance-contract) also
+dispatches the last slot with handle 42.
+
+The [Rx binding regression](../tests/integration/com_callbacks.cmake)
+checks all three tables at the same index limit. It rejects an unused
+index or handle independently for each service. Together with Tx ACK,
+timeout and last-stop checks, this covers the six ordinary notification
+kinds. C09 `ECUC_Com_10034` stays P pending the eight Large Data Path
+callbacks. C13 `ECUC_Com_00345` and `ECUC_Com_00520` stay P. The host
+checks nonempty, disjoint ranges within one I-PDU, shadow and array
+access, and ownership by the first reference. TP-14 verifies that an
+invalid value in either member invokes the group callback once.
+[External ECU tests](../tests/integration/ecu.cmake) compile Com with
+65535 shadow groups in each direction separately, including Rx metadata.
+They reject 65535 Tx groups plus one Rx group. These tests check build
+capacity only. ARXML references and post-build variants remain open.
 
 The [C99 header check](../tests/public_macros.c) verifies all four service
 result codes (`SWS_Com_00865`, H). The serial host reserves `COM_BUSY`
