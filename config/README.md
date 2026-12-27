@@ -142,6 +142,9 @@ The C99 example enables both timeout and success notifications.
 
 ## Default ECU and external configuration
 
+For pure TP or one-way NORMAL traffic, follow the
+[route counts and table rules](../docs/bsw-configuration.md#optional-normal-routes).
+
 The host runs a checker linked with the selected ECU sources in both
 native and cross builds. Only `config/host` and `config/host-three` are
 trusted by default. Review an external ECU and its dependencies first.

@@ -120,6 +120,8 @@ Classic 通过 `AOSAR_CONFIG_DIR` 接收完整的 ECU 目录。
 
 ## 默认 ECU 与外部配置
 
+纯 TP 或 NORMAL 单向通信请遵循[路由计数和配置表约定](../docs/bsw-configuration.zh-CN.md#可选的-normal-路由)。
+
 原生和交叉构建都会在主机运行链接所选 ECU 源码的检查器。
 默认只信任 `config/host` 和 `config/host-three`。先审核外部 ECU 源码及其依赖，
 再将 `AOSAR_TRUSTED_CONFIG_DIR` 设为审核目录解析后的绝对路径。

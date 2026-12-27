@@ -9,9 +9,12 @@
 #include "ComStack_Types.h"
 #include "CanIf_Cfg.h"
 #include "Com_Cfg.h"
+#include "Com.h"
 #include "LSduR_Cfg.h"
 #include "LSduR_CanTp.h"
 #include "PduR_Cfg.h"
+#include "PduR_CanTp.h"
+#include "PduR_Com.h"
 #include "Std_Types.h"
 #include "check_type.h"
 
@@ -106,6 +109,31 @@ _Static_assert(offsetof(RetryInfoType, TpDataState) == 0u &&
                    _Alignof(RetryInfoType) == _Alignof(Aosar_RetryLayoutType),
                "Transport retry field layout");
 
+/* Both routers have the same NORMAL count for each direction.
+ * Check the table guards and the C extents on the target as well as
+ * the host. Only a zero extent permits the corresponding map to vanish. */
+#if ((LSDUR_RX_ROUTE_COUNT) != (PDUR_RX_ROUTE_COUNT)) || \
+    ((LSDUR_TX_ROUTE_COUNT) != (PDUR_TX_ROUTE_COUNT))
+#error "Inconsistent NORMAL route counts"
+#endif /* NORMAL route pairs */
+_Static_assert(((LSDUR_RX_ROUTE_COUNT) == (PDUR_RX_ROUTE_COUNT)) &&
+                   ((LSDUR_TX_ROUTE_COUNT) == (PDUR_TX_ROUTE_COUNT)),
+               "Inconsistent NORMAL route counts");
+#if (LSDUR_RX_ROUTE_COUNT) > 0u
+_Static_assert(((LSDUR_RX_ROUTE_COUNT) > 0u) &&
+                   ((uint64)(LSDUR_RX_ROUTE_COUNT) <= 65536u),
+               "Invalid NORMAL Rx count");
+#else
+_Static_assert((LSDUR_RX_ROUTE_COUNT) == 0u, "Invalid NORMAL Rx count");
+#endif /* (LSDUR_RX_ROUTE_COUNT) > 0u */
+#if (LSDUR_TX_ROUTE_COUNT) > 0u
+_Static_assert(((LSDUR_TX_ROUTE_COUNT) > 0u) &&
+                   ((uint64)(LSDUR_TX_ROUTE_COUNT) <= 65536u),
+               "Invalid NORMAL Tx count");
+#else
+_Static_assert((LSDUR_TX_ROUTE_COUNT) == 0u, "Invalid NORMAL Tx count");
+#endif /* (LSDUR_TX_ROUTE_COUNT) > 0u */
+
 /* Frame routes also carry reverse FC on a one-way connection.
  * @see SWS_CanTp_00147 */
 #if !defined(AOSAR_CANTP_TABLES)
@@ -136,6 +164,22 @@ _Static_assert((uint64)(LSDUR_NM_ROUTE_COUNT) <= 65536u &&
                "LSduR confirmations exceed the CanIf handle range");
 #endif /* !defined(AOSAR_CANTP_TABLES) */
 
+/* Check the selected compiler's complete topology. Reverse FC and NM
+ * occupy CanIf slots independently of the number of Com senders.
+ * @see SWS_CanTp_00147, SWS_CanTp_00076, SWS_CanTp_00078 */
+_Static_assert(((PDUR_TP_RX_ROUTE_COUNT) == (COM_RX_TP_COUNT)) &&
+                   (((uint64)(PDUR_RX_ROUTE_COUNT) + (COM_RX_TP_COUNT)) ==
+                    (COM_RX_IPDU_COUNT)) &&
+                   (((uint64)(LSDUR_RX_ROUTE_COUNT) + (LSDUR_NM_ROUTE_COUNT) +
+                     (LSDUR_TP_RX_ROUTE_COUNT)) == (CANIF_RX_PDU_COUNT)),
+               "Incomplete Rx routes");
+_Static_assert(((PDUR_TP_TX_ROUTE_COUNT) == (COM_TX_TP_COUNT)) &&
+                   (((uint64)(PDUR_TX_ROUTE_COUNT) + (COM_TX_TP_COUNT)) ==
+                    (COM_TX_IPDU_COUNT)) &&
+                   (((uint64)(LSDUR_TX_ROUTE_COUNT) + (LSDUR_NM_ROUTE_COUNT) +
+                     (LSDUR_TP_TX_ROUTE_COUNT)) == (CANIF_TX_PDU_COUNT)),
+               "Incomplete Tx routes");
+
 /* Both ends of a NORMAL path agree on no items or one CAN_ID_32.
  * Buffered TP uses its own SDU address binding.
  * SWS_PduR_00828, CP_SWS_LSduR_00009. */
@@ -153,6 +197,10 @@ _Static_assert(((PDUR_META_DATA_SUPPORT) == (COM_META_DATA_SUPPORT)) &&
  * single HTH together. Compare preprocessor and C values in cross builds. */
 #if (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
 #define HOST_PULL_SUPPORT STD_ON
+/* CanIf needs the LSduR pull callback (SWS_CANIF_00885). This host
+ * provides it only for NORMAL transmission. TP and NM write directly. */
+_Static_assert(((CANIF_TX_PDU_COUNT) == 0u) || ((LSDUR_TX_ROUTE_COUNT) > 0u),
+               "TriggerTransmit requires a NORMAL Tx route");
 #elif (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_OFF
 #define HOST_PULL_SUPPORT STD_OFF
 #else

@@ -25,11 +25,13 @@
 #include "CanIf_RxConfig.h"
 #include "CanIf_TxConfig.h"
 #include "LSduR_CanIf.h"
+#include "LSduR_CanTp.h"
 #include "LSduR_Cfg.h"
 #include "LSduR_RxConfig.h"
 #include "LSduR_TxConfig.h"
 #include "LSduR_PduR.h"
 #include "PduR_LSduR.h"
+#include "PduR_CanTp.h"
 #include "PduR_Cfg.h"
 #include "PduR_RxConfig.h"
 #include "PduR_TxConfig.h"
@@ -112,8 +114,28 @@ CHECK_TYPE(&trace_pdur, rx_indication);
 CHECK_TYPE(&trace_com, rx_indication);
 
 CHECK_TYPE(&CanIf_RxPdus[0], const CanIf_RxPduConfigType *);
+CHECK_TYPE(&LSduR_RxDestinationCount, const uint32 *);
+CHECK_TYPE(&PduR_RxDestinationCount, const uint32 *);
+#if (LSDUR_TP_RX_ROUTE_COUNT) > 0
+CHECK_TYPE(&LSduR_TpRxDestinations[0], const PduIdType *);
+#endif /* (LSDUR_TP_RX_ROUTE_COUNT) > 0 */
+#if (LSDUR_TP_TX_ROUTE_COUNT) > 0
+CHECK_TYPE(&LSduR_TpTxDestinations[0], const PduIdType *);
+CHECK_TYPE(&LSduR_TpTxConfirmations[0], const PduIdType *);
+#endif /* (LSDUR_TP_TX_ROUTE_COUNT) > 0 */
+#if defined(PDUR_TP_RX_ROUTE_COUNT) && ((PDUR_TP_RX_ROUTE_COUNT) > 0)
+CHECK_TYPE(&PduR_TpRxRoutes[0], const PduR_TpRxRouteType *);
+#endif /* TP Rx routes */
+#if defined(PDUR_TP_TX_ROUTE_COUNT) && ((PDUR_TP_TX_ROUTE_COUNT) > 0)
+CHECK_TYPE(&PduR_TpTxRoutes[0], const PduR_TpTxRouteType *);
+CHECK_TYPE(&PduR_TpTxConfirmations[0], const PduIdType *);
+#endif /* TP Tx routes */
+#if (LSDUR_RX_ROUTE_COUNT) > 0u
 CHECK_TYPE(&LSduR_RxDestinations[0], const PduIdType *);
+#endif /* (LSDUR_RX_ROUTE_COUNT) > 0u */
+#if (PDUR_RX_ROUTE_COUNT) > 0u
 CHECK_TYPE(&PduR_RxDestinations[0], const PduIdType *);
+#endif /* (PDUR_RX_ROUTE_COUNT) > 0u */
 CHECK_TYPE(((Com_IPduConfigType){ 0 }).Length, PduLengthType);
 CHECK_TYPE(((Com_IPduConfigType){ 0 }).FirstRef, uint32);
 CHECK_TYPE(((Com_IPduConfigType){ 0 }).SignalCount, uint32);
@@ -127,13 +149,42 @@ CHECK_TYPE(&Com_RxSignalConfigs,
 CHECK_TYPE(&Can_Write,
            Std_ReturnType (*)(Can_HwHandleType, const Can_PduType *));
 
-#if (COM_TX_IPDU_COUNT) > 0u
+#if (CANIF_TX_PDU_COUNT) > 0u
 /** @brief Direct 1:1 request shared by the routers and CanIf. */
 typedef Std_ReturnType (*transmit)(PduIdType, const PduInfoType *);
 
 /** @brief Upper layers receive the result along with the local handle. */
 typedef void (*confirmation)(PduIdType, Std_ReturnType);
 
+CHECK_TYPE(&CanIf_Transmit, transmit);
+CHECK_TYPE(&CanIf_TxConfirmation, void (*)(PduIdType));
+CHECK_TYPE(&LSduR_CanIfTxConfirmation, confirmation);
+#if (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
+CHECK_TYPE(&CanIf_TriggerTransmit,
+           Std_ReturnType (*)(PduIdType, PduInfoType *));
+#endif /* (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
+CHECK_TYPE(&CanIf_TxPdus[0], const CanIf_TxPduConfigType *);
+#if (LSDUR_TX_ROUTE_COUNT) > 0u
+CHECK_TYPE(&LSduR_PduRTransmit, transmit);
+#if (LSDUR_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
+CHECK_TYPE(&LSduR_CanIfTriggerTransmit,
+           Std_ReturnType (*)(PduIdType, PduInfoType *));
+#endif /* (LSDUR_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
+CHECK_TYPE(&LSduR_TxDestinations[0], const PduIdType *);
+CHECK_TYPE(&LSduR_TxConfirmations[0], const PduIdType *);
+#endif /* (LSDUR_TX_ROUTE_COUNT) > 0u */
+#if (PDUR_TX_ROUTE_COUNT) > 0u
+CHECK_TYPE(&PduR_LSduRTxConfirmation, confirmation);
+#if (PDUR_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
+CHECK_TYPE(&PduR_LSduRTriggerTransmit,
+           Std_ReturnType (*)(PduIdType, PduInfoType *));
+#endif /* (PDUR_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
+CHECK_TYPE(&PduR_TxDestinations[0], const PduIdType *);
+CHECK_TYPE(&PduR_TxConfirmations[0], const PduIdType *);
+#endif /* (PDUR_TX_ROUTE_COUNT) > 0u */
+#endif /* (CANIF_TX_PDU_COUNT) > 0u */
+
+#if (COM_TX_IPDU_COUNT) > 0u
 CHECK_TYPE(&Com_InvalidateSignal, uint8 (*)(Com_SignalIdType));
 CHECK_TYPE(&Com_SendSignalGroup, uint8 (*)(Com_SignalGroupIdType));
 #if (COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON
@@ -146,11 +197,6 @@ CHECK_TYPE(&Com_SendDynSignal,
            uint8 (*)(Com_SignalIdType, const void *, uint32));
 CHECK_TYPE(&Com_MainFunctionTx_Host, void (*)(void));
 CHECK_TYPE(&PduR_ComTransmit, transmit);
-CHECK_TYPE(&LSduR_PduRTransmit, transmit);
-CHECK_TYPE(&CanIf_Transmit, transmit);
-CHECK_TYPE(&CanIf_TxConfirmation, void (*)(PduIdType));
-CHECK_TYPE(&LSduR_CanIfTxConfirmation, confirmation);
-CHECK_TYPE(&PduR_LSduRTxConfirmation, confirmation);
 CHECK_TYPE(&Com_TxConfirmation, confirmation);
 CHECK_TYPE(&Com_TriggerIPDUSend, Std_ReturnType (*)(PduIdType));
 #if (COM_META_DATA_SUPPORT) == STD_ON
@@ -167,25 +213,8 @@ CHECK_TYPE(&Com_SendSignalGroupArrayWithMetaData,
 CHECK_TYPE(&Com_TriggerIPDUSendWithMetaData,
            Std_ReturnType (*)(PduIdType, const uint8 *));
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
-#if (PDUR_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
-CHECK_TYPE(&PduR_LSduRTriggerTransmit,
-           Std_ReturnType (*)(PduIdType, PduInfoType *));
-#endif /* (PDUR_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
-#if (LSDUR_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
-CHECK_TYPE(&LSduR_CanIfTriggerTransmit,
-           Std_ReturnType (*)(PduIdType, PduInfoType *));
-#endif /* (LSDUR_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
-#if (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
-CHECK_TYPE(&CanIf_TriggerTransmit,
-           Std_ReturnType (*)(PduIdType, PduInfoType *));
-#endif /* (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
 CHECK_TYPE(&Com_TriggerTransmit, Std_ReturnType (*)(PduIdType, PduInfoType *));
 
-CHECK_TYPE(&CanIf_TxPdus[0], const CanIf_TxPduConfigType *);
-CHECK_TYPE(&LSduR_TxDestinations[0], const PduIdType *);
-CHECK_TYPE(&LSduR_TxConfirmations[0], const PduIdType *);
-CHECK_TYPE(&PduR_TxDestinations[0], const PduIdType *);
-CHECK_TYPE(&PduR_TxConfirmations[0], const PduIdType *);
 #if (COM_TX_ACK_CALLBACK_COUNT) > 0u
 CHECK_TYPE(Com_TxAckCallbacks[0], void (*)(uint16));
 #endif /* (COM_TX_ACK_CALLBACK_COUNT) > 0u */

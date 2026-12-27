@@ -24,10 +24,12 @@
 #include "LSduR_CanTp.h"
 #include "Std_Types.h"
 
+#if (LSDUR_RX_ROUTE_COUNT) > 0u
 /** @brief PduR input handles indexed by LSduR input handle. */
 extern const PduIdType LSduR_RxDestinations[LSDUR_RX_ROUTE_COUNT];
+#endif /* (LSDUR_RX_ROUTE_COUNT) > 0u */
 
-/** @brief Number of entries in LSduR_RxDestinations. */
+/** @brief Number of NORMAL inputs. Zero omits the destination table. */
 extern const uint32 LSduR_RxDestinationCount;
 
 #if (LSDUR_TP_RX_ROUTE_COUNT) > 0

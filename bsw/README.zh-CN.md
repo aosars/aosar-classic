@@ -224,7 +224,7 @@ Com 无法推断实际分配的空间。调用方须保证复制区间互不重�
   [外部调用方](../tests/consumer/receiver.c) 确认 1 字节缓冲区保持不变，
   再用 7 字节缓冲区读取 2 字节。
 
-### Com、CanTp 与 Det 终止行为偏差（MISRA C:2025 R17.11）
+### Com、CanTp、PduR 与 Det 终止行为偏差（MISRA C:2025 R17.11）
 
 开启 DET 且没有适用组时，Com 组服务及其内部函数必定终止执行。
 初始化前或反初始化后上报 `COM_E_UNINIT`，其余情况上报 `COM_E_PARAM`，
@@ -236,6 +236,13 @@ CanTp 缺少某个 N-SDU 方向时，开启 DET 后，该方向的路由服务�
 必定终止执行。仅无传输表时两个帧回调也适用。
 [终止测试](../tests/check_stop.cmake)核对终止前的诊断。关闭 DET 后拒绝调用并返回，
 状态不变。路由可用性变化时复核。
+
+没有 NORMAL 接收路由时，[PduR_LSduRRxIndication](communication/PduR/src/PduR.c)
+没有有效句柄。开启 DET 时该回调必定终止，初始化前上报 `PDUR_E_UNINIT`，
+上线后上报 `PDUR_E_PDU_ID_INVALID`。关闭 DET 后直接返回，不读取描述符，也不转发到 Com。
+保留公共 C99 入口，供各配置的同一批调用方使用。
+[路由测试](../tests/integration/routes/test_routes.c)验证直接调用后 TP 信号保持不变，
+[终止测试](../tests/check_stop.cmake)验证诊断优先级。若回调改为可选，须复核此偏差。
 
 `Det_ReportError` 的返回类型为 `Std_ReturnType`，但必须终止执行
 （`SWS_Det_00009`、`SWS_Det_00026`）。R17.10 禁止对该函数及 Com、CanTp

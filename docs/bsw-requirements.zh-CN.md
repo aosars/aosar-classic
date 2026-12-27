@@ -244,6 +244,19 @@ C99 检查还核对两个运行时错误码。DIAG-04 和 TP-21 覆盖
 | P11 | N | [SWS_PduR_00287][P11] | 零开销路由 |
 | P12 | H | [SWS_PduR_00762][P12] | 头文件版本标识 |
 
+[可选的 NORMAL 路由](bsw-configuration.zh-CN.md#可选的-normal-路由)覆盖 P02、P03、P04 和 P08。
+[回环测试](../tests/integration/routes/test_routes.c)在两种总线上错开 N-SDU ID 与回调句柄，
+核对 Com 接收目标及唯一一次末帧成功通知（`SWS_PduR_00766`、`SWS_PduR_00673`、
+`SWS_PduR_00301`）。[构建检查](../tests/integration/tp_routes.cmake)拒绝错位的接收目标
+和发送确认映射，再验证恢复。`ECUC_Com_00761` 和 `SWS_CanTp_00147` 保留部分完成。
+C 表测试未验证 ARXML 选型或配置工具侧的校验。
+
+没有 NORMAL 接收时，[终止测试](../tests/check_stop.cmake)核对调用方实例号，
+区分路由器未上线与句柄无效（`SWS_PduR_00330`、`SWS_PduR_00221`、`SWS_PduR_00824`）。
+详见 [R17.11 偏差记录](../bsw/README.zh-CN.md#comcantppdur-与-det-终止行为偏差misra-c2025-r1711)。
+关闭 DET 后直接调用不改变 TP 数据。双总线用例的应用回调句柄与信号及 I-PDU ID 错开，
+末帧确认须在接收回灌前触发唯一一次成功通知（`SWS_Com_00883`、`SWS_Com_91016`）。
+
 [PduR][pdur] 校验静态路径后才允许路由。直接接收保留长度和载荷。
 [发送测试][pt]区分下层即时返回和异步确认，确认句柄单独映射。
 P05 在路由调用中用调用方模块 ID 作为 Det 实例号，主机初始化路径固定传零。
@@ -844,6 +857,12 @@ PTX-19 和 PduR 取消测试覆盖每条 Tx N-SDU 的两种 CanTpTc 静态配置
 | L10 | H | [CP_SWS_LSduR_00003][L10] | 头文件版本标识 |
 | L11 | P | [CP_SWS_LSduR_00009][L11] | 元数据与 CDD 校验 |
 | L12 | P | [CP_SWS_LSduR_00001][L12] | 模块接口配置 |
+
+L02～L04 的 `external_tp_routes` 先验证没有 NORMAL 前缀时的首个 TP 槽，
+再分别改变收发方向的前缀。核对数据、反向 FC 和确认句柄（草案
+`CP_SWS_LSduR_91011`、`CP_SWS_LSduR_00006`、`CP_SWS_LSduR_00016`）。
+原生与 Linux Generic 构建均拒绝数量不一致、FC 错位和缺少 LSduR 回调的取数配置
+（`SWS_CANIF_00885`）。
 
 L08 的测试使用空配置指针。仅有不透明类型无法证明支持构建后配置。
 

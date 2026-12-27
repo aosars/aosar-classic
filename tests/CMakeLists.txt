@@ -134,6 +134,33 @@ add_controller_test(test_config_rx configured_routes
 target_link_libraries(test_config_rx PRIVATE aosar_host_det)
 add_stop_test(can test_config_rx can_state)
 
+# Expected counts come from the outer test, independent of the ECU headers.
+if(DEFINED AOSAR_TEST_NORMAL_RX AND DEFINED AOSAR_TEST_NORMAL_TX)
+    add_controller_test(test_tp_routes tp_routes
+        integration/routes/test_routes.c
+    )
+    target_compile_definitions(test_tp_routes PRIVATE
+        TEST_NORMAL_RX=${AOSAR_TEST_NORMAL_RX}u
+        TEST_NORMAL_TX=${AOSAR_TEST_NORMAL_TX}u
+    )
+    if(AOSAR_TEST_NORMAL_RX EQUAL 0)
+        target_link_libraries(test_tp_routes PRIVATE aosar_host_det)
+        add_stop_test(pdur test_tp_routes pdur_no_normal_rx)
+    endif()
+endif()
+
+# A profile can remove a table without changing the compiler flags.
+# Use the same header stamps as the libraries even when the compiler
+# reports no dependencies or a generated header keeps its timestamp.
+if(CMAKE_GENERATOR MATCHES "Ninja")
+    foreach(target IN ITEMS check_interfaces check_public_headers
+                            test_config_rx test_tp_routes)
+        if(TARGET ${target})
+            aosar_track_ecu_inputs(${target})
+        endif()
+    endforeach()
+endif()
+
 # External ECUs can explicitly implement the fixed RX-01..08 contract.
 option(AOSAR_TEST_REFERENCE_RX "Run the reference receive contract" OFF)
 set(rx_support aosar_host_config aosar_host_det unity)
@@ -230,10 +257,18 @@ if(ecu_dir STREQUAL "${config_root}/host" OR
         math(EXPR excess "${limit} + 1")
         foreach(count IN ITEMS ${limit} ${excess})
             set(probe cantp_check_${direction}_suffix_${count})
+            # Match the artificial suffix so only the handle limit is tested.
+            math(EXPR total "65536 - ${limit} + ${count}")
+            file(READ "${ecu_dir}/include/CanIf_Cfg.h" config)
+            string(REGEX REPLACE "(#define CANIF_${key}_PDU_COUNT) +[0-9]+u"
+                "\\1 ${total}u" config "${config}")
+            set(probe_dir "${header_dir}/${probe}")
+            file(CONFIGURE OUTPUT "${probe_dir}/CanIf_Cfg.h"
+                CONTENT "@config@" @ONLY)
             add_test(NAME ${probe}
                 COMMAND "${CMAKE_C_COMPILER}" ${syntax}
-                    "-I$<JOIN:${paths},;-I>" "-D$<JOIN:${defs},;-D>"
-                    -DAOSAR_CANTP_TABLES
+                    "-I${probe_dir}" "-I$<JOIN:${paths},;-I>"
+                    "-D$<JOIN:${defs},;-D>" -DAOSAR_CANTP_TABLES
                     "-DLSDUR_TP_${key}_ROUTE_COUNT=${count}u"
                     "${PROJECT_SOURCE_DIR}/config/check_metadata.c"
                 COMMAND_EXPAND_LISTS
@@ -248,14 +283,22 @@ endif()
 if(ecu_dir STREQUAL "${config_root}/host")
     set(reference_ecu TRUE)
     if(CMAKE_GENERATOR MATCHES "Ninja" AND NOT AOSAR_COM_DEV_ERROR_DETECT)
-        set(work "${CMAKE_BINARY_DIR}/ext")
-        file(MAKE_DIRECTORY "${work}")
-        add_test(NAME external_ecu
-            COMMAND "${CMAKE_COMMAND}" "-Droot=${PROJECT_SOURCE_DIR}"
-                "-Dcompiler=${CMAKE_C_COMPILER}"
-                -P "${CMAKE_CURRENT_SOURCE_DIR}/integration/ecu.cmake"
-            WORKING_DIRECTORY "${work}"
-        )
+        foreach(script IN ITEMS ecu tp_routes)
+            set(work "${CMAKE_BINARY_DIR}/ext-${script}")
+            file(MAKE_DIRECTORY "${work}")
+            add_test(NAME external_${script}
+                COMMAND "${CMAKE_COMMAND}" "-Droot=${PROJECT_SOURCE_DIR}"
+                    "-Dcompiler=${CMAKE_C_COMPILER}"
+                    -P "${CMAKE_CURRENT_SOURCE_DIR}/integration/${script}.cmake"
+                WORKING_DIRECTORY "${work}"
+            )
+        endforeach()
+        if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
+            # Make a missing CFLAGS baseline visible in the object comparison.
+            set_tests_properties(external_tp_routes PROPERTIES
+                ENVIRONMENT_MODIFICATION
+                    "CFLAGS=string_append: -fdata-sections")
+        endif()
     endif()
     add_subdirectory(integration/cantp)
     # Exercise TP without adding a transport route to the CAN hosts.

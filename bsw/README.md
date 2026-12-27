@@ -280,7 +280,7 @@ All four `host-three` callers use a local `uint32` separate from the byte array.
   [external consumer](../tests/consumer/receiver.c) checks that a one-byte
   buffer stays intact, then reads two bytes into a seven-byte buffer.
 
-### Com, CanTp and Det termination deviation (MISRA C:2025 R17.11)
+### Com, CanTp, PduR and Det termination deviation (MISRA C:2025 R17.11)
 
 With DET enabled and no applicable group, Com group services and their
 helpers always stop. They report `COM_E_UNINIT` before initialization
@@ -294,6 +294,15 @@ stop with DET on. This includes both frame callbacks only in builds without
 transport tables. [Stop tests](../tests/check_stop.cmake) verify the
 diagnostic before termination. With DET off, rejection returns without
 changing state. Recheck when route availability changes.
+
+With no NORMAL Rx route, [PduR_LSduRRxIndication](communication/PduR/src/PduR.c)
+has no valid handle. With DET on it always stops, reporting
+`PDUR_E_UNINIT` before startup and `PDUR_E_PDU_ID_INVALID` once online.
+With DET off it returns without reading the descriptor or dispatching to
+Com. Keep the public C99 entry point for the same callers across profiles.
+[Route tests](../tests/integration/routes/test_routes.c) check that a direct
+call preserves a TP signal. [Stop tests](../tests/check_stop.cmake) verify
+the diagnostic order. Recheck if the callback becomes optional.
 
 `Det_ReportError` must stop execution despite its `Std_ReturnType` signature
 (`SWS_Det_00009`, `SWS_Det_00026`). R17.10 excludes `_Noreturn` on this

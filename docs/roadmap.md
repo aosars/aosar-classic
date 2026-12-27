@@ -297,6 +297,11 @@ and generate C tables, starting with Com.
    notification and recovery on the original schedule.
    Keep `SWS_Com_91015` partial until retained-buffer and DMA loss reports
    can be verified.
+   [External TP routing](bsw-configuration.md#optional-normal-routes)
+   covers pure TP, NORMAL Tx only, both directions and NORMAL Rx only.
+   Native and Generic builds check the Com and CanIf totals independently
+   and reject incorrect maps. Host tests check rejection with no NORMAL
+   input, reverse FC, payloads and ACK timing on both buses.
    Of the 15 remaining partial Com requirements, check the host metadata
    switch, item bindings and defaults next (`ECUC_Com_10004`,
    `ECUC_Com_10023`, `ECUC_Com_10024`). Focus on NORMAL and buffered TP
@@ -307,12 +312,12 @@ and generate C tables, starting with Com.
    outside 0–255 before conversion. Check deadline values in seconds,
    verify the shared first interval and convert to ticks. Bind callback
    handles to signals or group leaders. Emit transfer properties and
-   complete member selections in reference order. Integrate with
-   matching handwritten CanIf, LSduR, PduR and CanSM files.
+   complete member selections in reference order. Preserve zero counts
+   and derive data, reverse FC and confirmation handles independently.
 3. **Joint acceptance, pending.** Pass CFG-01 through CFG-04 and RX-01
    through RX-09, including deterministic output for unordered inputs
-   and stale-output rejection. Extend generation to the complete route
-   and verify a clean build from generated tables before adding CanTp.
+   and stale-output rejection. Verify clean and incremental Classic builds
+   from ARXML output across all four NORMAL profiles with CanTp.
 
 ## Later milestones
 

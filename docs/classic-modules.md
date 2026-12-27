@@ -117,6 +117,10 @@ the CSV. The host build can cover only part of a target dependency.
   skips. Native and cross builds check the DET option against the ECU
   setting. Verify stack bounds, interrupt ordering and retained-buffer or
   DMA failures on the MCU.
+  [Optional NORMAL routes](bsw-configuration.md#optional-normal-routes)
+  cover pure TP and independent Rx and Tx prefixes. Both compilers check
+  CanIf and Com totals. Verify rejection of disabled inputs, Com delivery,
+  reverse FC and confirmations across CanIf, LSduR, CanTp and PduR.
   Comtype and Com remain partial. ARXML
   time conversion and MCU ABI checks need separate evidence.
 - **Runtime reporting.** LSduR, PduR and Spi require `Det_ReportRuntimeError`
@@ -140,7 +144,7 @@ Every group stays in scope even when an ECU omits it.
 
 | Priority | Modules | First integration result |
 | --- | ---: | --- |
-| P1 | 2 | Check types, external Com tables, Tx initialization, transfer properties, deadlines and diagnostics before integrating ARXML output and CanTp references |
+| P1 | 2 | Check types, external Com tables, Tx initialization, transfer properties, deadlines, diagnostics and optional NORMAL routes alongside TP. Integrate ARXML output and CanTp references |
 | P2 | 2 | Route and cancel IF and TP traffic through PduR and LSduR |
 | P3 | 3 | Exercise CanIf, Det and SchM failure paths |
 | P4 | 5 | Connect UDS, event storage, inhibition and reporting |

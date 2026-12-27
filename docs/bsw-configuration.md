@@ -76,6 +76,59 @@ loadable. Initialization takes a pointer to the data in `*_PBcfg.c`.
 Assess changes to values and instance counts separately. See R26-11
 [BSW General §5.1][files], [§10][variants] and [ECUC §2.3.4.3.2][ecuc].
 
+## Optional NORMAL routes
+
+The host counts NORMAL routes separately for Rx and Tx. Match
+`LSDUR_RX_ROUTE_COUNT` with `PDUR_RX_ROUTE_COUNT` and the corresponding
+Tx counts with each other. Each pair must agree in the preprocessor
+and in C. Both must select the same empty or nonempty layout. The
+combined slots in each direction must fit the 16-bit handle space.
+[Compile-time checks](../config/check_metadata.c) apply independently
+on host and target. In each direction the CanIf count equals NORMAL,
+NM and TP frame slots combined. The Com count equals NORMAL plus TP
+I-PDUs, with one PduR route per I-PDU. The native checker also reads
+the actual Rx counts before indexing any map.
+
+- With zero NORMAL Rx routes, set `LSduR_RxDestinationCount` and
+  `PduR_RxDestinationCount` to zero. Omit both `*_RxDestinations` arrays.
+- With zero NORMAL Tx routes, omit both routers' NORMAL destination
+  and confirmation arrays. Keep TP requests and confirmations. If
+  CanIf still transmits, disable `CAN_TRIGGER_TRANSMIT_ENABLE` and all
+  four `*_TRIGGER_TRANSMIT_SUPPORT` switches together. This host supplies
+  the LSduR pull callback only for NORMAL Tx.
+- In each LSduR direction, TP starts after NORMAL and NM. With neither,
+  TP starts at slot zero. Count reverse flow control (FC) in the
+  opposite direction. At PduR, the TP Tx source ID follows the NORMAL
+  Tx sources only. Resolve Com IDs and callback handles through their
+  own maps.
+
+The [external_tp_routes test](../tests/integration/tp_routes.cmake)
+keeps five Rx and four Tx N-SDUs, eight TP frame slots each way and
+no NM. With DET off, it switches profiles in place and returns to pure
+TP. With DET on, it repeats both profiles without NORMAL Rx.
+
+| NORMAL Rx / Tx | Com I-PDUs Rx / Tx | CanIf frames Rx / Tx |
+| --- | --- | --- |
+| 0 / 0 | 5 / 4 | 8 / 8 |
+| 0 / 2 | 5 / 6 | 8 / 10 |
+| 2 / 2 | 7 / 6 | 10 / 10 |
+| 2 / 0 | 7 / 4 | 10 / 8 |
+
+[Loopback](../tests/integration/routes/test_routes.c) checks a 10-byte
+Classical CAN transfer and a 69-byte CAN FD transfer. Only confirmation
+of the last data frame may notify Com of success. The test checks the
+application handle and observes the notification count before and after
+loopback. It exchanges the FD data and Classical CAN FC slots in each
+direction and exercises the enabled NORMAL paths. Without NORMAL Rx
+the single-frame filter retains `0xD5` after receiving `0x55`. With
+NORMAL Rx both samples pass.
+
+Ninja tracks ECU header content for interface, public header and route
+checks. On Linux the two builds use the same compiler, ABI and base
+`CFLAGS`. The Generic build adds a test marker for target-only changes.
+The test compares six configuration objects per profile, including
+relocations, without executing target code.
+
 ## Com table contract
 
 The [external ECU](../config/README.md#default-ecu-and-external-configuration)
@@ -536,9 +589,9 @@ startup. Drain old results before reusing a stopped route.
 
 Buffered TP requires `ComIPduLargeData` and [KeepLocalPduBuffer][tp-copy]
 both disabled.
-Neither length nor UINT8_DYN selects the interface. Keep existing NORMAL
-routes. Exclude pull hooks and TRIGGER_TRANSMIT clearing on TP. Reject
-update bits with repetitions in DIRECT or MIXED (CONSTR_00310).
+Neither length nor UINT8_DYN selects the interface. Preserve any configured
+NORMAL routes. Exclude pull hooks and TRIGGER_TRANSMIT clearing on TP.
+Reject update bits with repetitions in DIRECT or MIXED (CONSTR_00310).
 
 Allocate disjoint static slices by configured SDU maximum only for TP.
 Check sums, bit positions, group spans and offsets before narrowing.

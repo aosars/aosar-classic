@@ -95,6 +95,7 @@ static boolean PduR_ValidateConfig(void)
     if (PduR_RxDestinationCount != (PDUR_RX_ROUTE_COUNT)) {
         return FALSE;
     }
+#if (PDUR_RX_ROUTE_COUNT) > 0u
     for (uint32 routeId = 0u; routeId < PduR_RxDestinationCount; ++routeId) {
         const PduIdType comIPduId = PduR_RxDestinations[routeId];
 
@@ -103,6 +104,7 @@ static boolean PduR_ValidateConfig(void)
         }
         assignedIPdus[comIPduId] = TRUE;
     }
+#endif /* (PDUR_RX_ROUTE_COUNT) > 0u */
 #if (PDUR_TP_RX_ROUTE_COUNT) > 0
     /* IF and TP share the Com receive ID space. Reject aliases so a
      * callback can only reach its own session (SWS_PduR_00673). */
@@ -168,6 +170,8 @@ void PduR_Init(const PduR_PBConfigType *ConfigPtr)
     PduR_State = PDUR_ONLINE;
 }
 
+/* MISRA C:2025 R17.11 deviation. Without NORMAL Rx, DET always stops
+ * this callback. Keep the C99 signature shared with returning builds. */
 void PduR_LSduRRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
 {
     /* Block routing even when diagnostics are off (SWS_PduR_00330). */
@@ -175,6 +179,7 @@ void PduR_LSduRRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
         PDUR_STOP_OR_RETURN_VOID(LSDUR_MODULE_ID, PDUR_SID_RX_INDICATION,
                                  PDUR_E_UNINIT);
     }
+#if (PDUR_RX_ROUTE_COUNT) > 0u
     if (RxPduId >= PduR_RxDestinationCount) {
         PDUR_STOP_OR_RETURN_VOID(LSDUR_MODULE_ID, PDUR_SID_RX_INDICATION,
                                  PDUR_E_PDU_ID_INVALID);
@@ -187,6 +192,13 @@ void PduR_LSduRRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
     /* Direct forwarding skips the length check (SWS_PduR_00744). */
     const PduIdType comIPduId = PduR_RxDestinations[RxPduId];
     Com_RxIndication(comIPduId, PduInfoPtr);
+#else
+    /* No valid input exists. Reject before inspecting the descriptor. */
+    (void)RxPduId;
+    (void)PduInfoPtr;
+    PDUR_STOP_OR_RETURN_VOID(LSDUR_MODULE_ID, PDUR_SID_RX_INDICATION,
+                             PDUR_E_PDU_ID_INVALID);
+#endif /* (PDUR_RX_ROUTE_COUNT) > 0u */
 }
 
 #if (PDUR_TP_RX_ROUTE_COUNT) > 0

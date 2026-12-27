@@ -35,10 +35,12 @@ typedef struct
 extern const PduR_TpRxRouteType PduR_TpRxRoutes[PDUR_TP_RX_ROUTE_COUNT];
 #endif /* defined(PDUR_TP_RX_ROUTE_COUNT) && ((PDUR_TP_RX_ROUTE_COUNT) > 0) */
 
+#if (PDUR_RX_ROUTE_COUNT) > 0u
 /** @brief Com I-PDU handles indexed by LSduR's PduR input handle. */
 extern const PduIdType PduR_RxDestinations[PDUR_RX_ROUTE_COUNT];
+#endif /* (PDUR_RX_ROUTE_COUNT) > 0u */
 
-/** @brief Number of entries in PduR_RxDestinations. */
+/** @brief Number of NORMAL inputs. Zero omits the destination table. */
 extern const uint32 PduR_RxDestinationCount;
 
 #endif /* PDUR_RX_CONFIG_H */
