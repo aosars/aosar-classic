@@ -371,7 +371,8 @@ static boolean Com_InitTx(void)
                     return FALSE;
                 }
             }
-            if (!Com_ValidateTxLayout(ipdu, assigned, &check)) {
+            if (!Com_ValidateTxLayout(ipdu, assigned, &check,
+                                      &buffer->TimeoutTicks)) {
                 return FALSE;
             }
             buffer->Image.Data = &Com_TpLive[offset];
@@ -385,7 +386,7 @@ static boolean Com_InitTx(void)
             if (ipdu->PduRId >= (PDUR_TX_ROUTE_COUNT)) {
                 return FALSE;
             }
-            if (!Com_ValidateTxIPdu(ipdu, assigned)) {
+            if (!Com_ValidateTxIPdu(ipdu, assigned, &buffer->TimeoutTicks)) {
                 return FALSE;
             }
 #if (COM_TX_TP_COUNT) > 0

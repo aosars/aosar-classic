@@ -408,8 +408,9 @@ static void write_stream(uint8 bytes, uint8 value)
  * with a fresh set so a previous assignment cannot mask the result. */
 static boolean valid_tx_binding(const Com_TxIPduConfigType *ipdu)
 {
+    uint32 timeoutTicks = 0u;
     boolean assigned[COM_TX_SIGNAL_COUNT] = { FALSE };
-    return Com_ValidateTxIPdu(ipdu, assigned);
+    return Com_ValidateTxIPdu(ipdu, assigned, &timeoutTicks);
 }
 
 /* CAL-02. Bind either hook, both or neither. Check each index separately. */

@@ -268,34 +268,107 @@ static void test_format_limit(void)
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
 }
 
-/* PULL-08 to 10. Cover both ends of every FD padding interval, including
- * shrinking after a full write. Only the driver may append zeros. */
+/* A pull may write only the logical bytes, including after a shrink.
+ * Keep one extra sentinel beyond the advertised capacity. */
+static void check_stream(const uint8 *tail, unsigned count, uint8 prefix)
+{
+    uint8 out[65];
+    PduInfoType pdu = { out, NULL_PTR, 64u };
+    (void)memset(out, 0xC9, sizeof(out));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerTransmit(stream, &pdu));
+    TEST_ASSERT_EQUAL_UINT32(count + 1u, pdu.SduLength);
+    TEST_ASSERT_EQUAL_HEX8(prefix, out[0]);
+    if (count != 0u) {
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(tail, &out[1], count);
+    }
+    TEST_ASSERT_EACH_EQUAL_HEX8(0xC9u, &out[count + 1u], 64u - count);
+}
+
+/* PULL-08 to 10. Shrink from the longest frame through every DLC,
+ * including the empty tail. The driver alone adds padding. */
 static void test_fd_lengths(void)
 {
     static const uint8 dlc[] = { 8u, 12u, 16u, 20u, 24u, 32u, 48u, 64u };
+    const uint8 initial = 0xAAu;
     uint8 bytes[63];
-    for (unsigned i = 0u; i < sizeof(bytes); ++i) {
-        bytes[i] = (uint8)(i + 1u);
-    }
-    for (unsigned i = 0u; i < sizeof(dlc); ++i) {
-        const uint8 count = (i == 0u) ? 4u : dlc[i - 1u];
-        for (unsigned end = 0u; end < 2u; ++end) {
-            const uint8 n = (end == 0u) ? count : (uint8)(dlc[i] - 1u);
-            const uint8 wire = (n < 8u) ? (uint8)(n + 1u) : dlc[i];
-            TEST_ASSERT_EQUAL_UINT8(
-                E_OK,
-                Com_SendDynSignal(ComConf_ComSignal_FdStreamTx, bytes, n));
-            trigger(stream);
-            expect_frame(AOSAR_CAN_FD_FLAG | 0x423u, wire);
-            TEST_ASSERT_EQUAL_UINT32(n + 1u, trace.bytes);
-            TEST_ASSERT_EQUAL_UINT16(stream, trace.id);
-            TEST_ASSERT_EQUAL_HEX8(0xDAu, frame.Data[0]);
-            TEST_ASSERT_EQUAL_HEX8_ARRAY(bytes, &frame.Data[1], n);
-            for (unsigned j = n + 1u; j < wire; ++j) {
-                TEST_ASSERT_EQUAL_HEX8(0u, frame.Data[j]);
-            }
+    check_stream(&initial, 1u, 0x5Au);
+    unsigned slot = (sizeof(dlc) / sizeof(dlc[0])) - 1u;
+    for (unsigned length = 64u; length > 0u; --length) {
+        const unsigned n = length - 1u;
+        if ((slot > 0u) && (length == dlc[slot - 1u])) {
+            --slot;
         }
+        const uint8 wire = (length <= 8u) ? (uint8)length : dlc[slot];
+        for (unsigned i = 0u; i < n; ++i) {
+            bytes[i] = (uint8)(i + length);
+        }
+        TEST_ASSERT_EQUAL_UINT8(
+            E_OK, Com_SendDynSignal(ComConf_ComSignal_FdStreamTx, bytes, n));
+        trigger(stream);
+        expect_frame(AOSAR_CAN_FD_FLAG | 0x423u, wire);
+        TEST_ASSERT_EQUAL_UINT32(length, trace.bytes);
+        TEST_ASSERT_EQUAL_UINT16(stream, trace.id);
+        TEST_ASSERT_EQUAL_HEX8(0xDAu, frame.Data[0]);
+        if (n > 0u) {
+            TEST_ASSERT_EQUAL_HEX8_ARRAY(bytes, &frame.Data[1], n);
+        }
+        for (unsigned j = length; j < wire; ++j) {
+            TEST_ASSERT_EQUAL_HEX8(0u, frame.Data[j]);
+        }
+
+        /* A preserving restart clears the update bit but keeps the data. */
+        TEST_ASSERT_EQUAL_UINT8(
+            E_OK, Com_SendDynSignal(ComConf_ComSignal_FdStreamTx, bytes, n));
+        check_stream(bytes, n, 0xDAu);
+        Com_IpduGroupStop(vehicle);
+        Com_IpduGroupStart(vehicle, FALSE);
+        check_stream(bytes, n, 0x5Au);
     }
+    Com_IpduGroupStop(vehicle);
+    Com_IpduGroupStart(vehicle, TRUE);
+    check_stream(&initial, 1u, 0x5Au);
+}
+
+/* Check the shared record and the surrounding unused bits. */
+static void check_record(uint16 count, uint8 modeValue)
+{
+    uint8 bytes[64];
+    PduInfoType pdu = { bytes, NULL_PTR, sizeof(bytes) };
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerTransmit(data, &pdu));
+    TEST_ASSERT_EQUAL_UINT32(sizeof(bytes), pdu.SduLength);
+    TEST_ASSERT_EQUAL_HEX8((uint8)(0x0Au | ((count & 15u) << 4u)), bytes[0]);
+    TEST_ASSERT_EQUAL_HEX8((uint8)(count >> 4u), bytes[1]);
+    TEST_ASSERT_EQUAL_HEX8(0u, bytes[2]);
+    TEST_ASSERT_EQUAL_HEX8(0x50u, bytes[45]);
+    TEST_ASSERT_EQUAL_HEX8(modeValue, bytes[49]);
+}
+
+/* An overlapping group keeps the committed image. Initializing after
+ * the last stop also resets the shadow used by the next commit. */
+static void test_record_restart(void)
+{
+    const Com_IpduGroupIdType diagnostic = ComConf_ComIPduGroup_DiagnosticTx;
+    const uint16 count = 0xABCu;
+    check_record(0u, 0u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignal(ComConf_ComSignal_FdCountTx, &count));
+    write_byte(ComConf_ComSignal_FdModeTx, 9u);
+    check_record(0u, 0u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignalGroup(ComConf_ComSignalGroup_FdRecordTx));
+    check_record(count, 9u);
+    Com_IpduGroupStart(diagnostic, TRUE);
+    Com_IpduGroupStop(vehicle);
+    check_record(count, 9u);
+    Com_IpduGroupStop(diagnostic);
+    Com_IpduGroupStart(vehicle, FALSE);
+    check_record(count, 9u);
+    Com_IpduGroupStop(vehicle);
+    Com_IpduGroupStart(vehicle, TRUE);
+    check_record(0u, 0u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_SendSignalGroup(ComConf_ComSignalGroup_FdRecordTx));
+    check_record(0u, 0u);
 }
 
 /* SWS_Com_00217. The sequence, big-endian code, tag and flags replace
@@ -331,6 +404,8 @@ static void test_page_restart(void)
         E_OK, Com_SendSignalGroupArray(ComConf_ComSignalGroup_FdPageTx, input));
     Com_IpduGroupStop(vehicle);
     Com_IpduGroupStart(vehicle, FALSE);
+    ticks(1u);
+    TEST_ASSERT_EQUAL_UINT(0u, trace.attempts);
     TEST_ASSERT_EQUAL_UINT8(
         E_OK, CanIf_TriggerTransmit(CanIfConf_CanIfTxPduCfg_FdPage, &pdu));
     TEST_ASSERT_EQUAL_UINT32(sizeof(bytes), pdu.SduLength);
@@ -339,6 +414,7 @@ static void test_page_restart(void)
 
     Com_IpduGroupStop(vehicle);
     Com_IpduGroupStart(vehicle, TRUE);
+    ticks(1u);
     check_initial_page();
     TEST_ASSERT_EQUAL_UINT(0u, trace.attempts);
 }
@@ -651,6 +727,7 @@ int main(int argc, char **argv)
 #if (CANIF_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
     RUN_TEST(test_format_limit);
     RUN_TEST(test_fd_lengths);
+    RUN_TEST(test_record_restart);
     RUN_TEST(test_page_restart);
     RUN_TEST(test_page);
     RUN_TEST(test_transmit_bit);

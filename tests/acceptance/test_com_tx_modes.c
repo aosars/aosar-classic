@@ -66,8 +66,9 @@ static void tick(uint8 length)
 
 static boolean valid_timing(const Com_TxIPduConfigType *ipdu)
 {
+    uint32 timeoutTicks = 0u;
     boolean assigned[COM_TX_SIGNAL_COUNT] = { FALSE };
-    return Com_ValidateTxIPdu(ipdu, assigned);
+    return Com_ValidateTxIPdu(ipdu, assigned, &timeoutTicks);
 }
 
 static void test_repetition_parameters(void)

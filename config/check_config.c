@@ -272,10 +272,11 @@ _Static_assert(((CANIF_HTH) == (CANIF_HRH_COUNT)) && ((CANIF_HRH_COUNT) < 255u),
 /* Estimate the event sequence without bus latency or confirmation delays.
  * MIXED can also count cyclic confirmations, so only warn here. */
 static void warn_tx_window(uint32 id, const Com_TxIPduConfigType *ipdu,
-                           const Com_TxModeConfigType *mode)
+                           const Com_TxModeConfigType *mode,
+                           uint32 timeoutTicks)
 {
     if (mode == NULL_PTR || mode->NumberOfRepetitions == 0u ||
-        ipdu->TimeoutTicks == 0u) {
+        timeoutTicks == 0u) {
         return;
     }
 
@@ -289,8 +290,7 @@ static void warn_tx_window(uint32 id, const Com_TxIPduConfigType *ipdu,
     const uint32 wait =
         ipdu->MinimumDelayTicks != 0u ? ipdu->MinimumDelayTicks : 1u;
     const uint64 span = first + (uint64)(mode->NumberOfRepetitions - 1u) * next;
-    if (ipdu->FirstTimeoutTicks <= 1u + span ||
-        ipdu->TimeoutTicks <= wait + span) {
+    if (ipdu->FirstTimeoutTicks <= 1u + span || timeoutTicks <= wait + span) {
         fprintf(stderr,
                 "Warning: Com Tx I-PDU %u %s may time out before the last "
                 "repetition is confirmed\n",
@@ -438,16 +438,19 @@ int main(void)
         const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[id];
 
         boolean valid;
+        uint32 timeoutTicks = 0u;
 #if (COM_TX_TP_COUNT) > 0
         if (ipdu->Layout.Type == COM_TP) {
             ++slots;
-            valid = Com_ValidateTxLayout(ipdu, assigned, &check) &&
-                    (ipdu->TpSlot == slots);
+            valid =
+                Com_ValidateTxLayout(ipdu, assigned, &check, &timeoutTicks) &&
+                (ipdu->TpSlot == slots);
         } else
 #endif /* (COM_TX_TP_COUNT) > 0 */
         {
 #if (PDUR_TX_ROUTE_COUNT) > 0u
-            valid = Com_ValidateTxIPdu(ipdu, assigned) && valid_tx_route(id);
+            valid = Com_ValidateTxIPdu(ipdu, assigned, &timeoutTicks) &&
+                    valid_tx_route(id);
 #else
             valid = FALSE;
 #endif /* (PDUR_TX_ROUTE_COUNT) > 0u */
@@ -459,8 +462,8 @@ int main(void)
                     (unsigned)id);
             return EXIT_FAILURE;
         }
-        warn_tx_window(id, ipdu, &ipdu->ModeTrue);
-        warn_tx_window(id, ipdu, ipdu->ModeFalse);
+        warn_tx_window(id, ipdu, &ipdu->ModeTrue, timeoutTicks);
+        warn_tx_window(id, ipdu, ipdu->ModeFalse, timeoutTicks);
     }
     for (uint32 i = 0u; i < (COM_TX_SIGNAL_COUNT); ++i) {
         if (!assigned[i]) {

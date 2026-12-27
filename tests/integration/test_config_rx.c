@@ -506,6 +506,7 @@ static void test_tp_frame_bindings(void)
     Com_RxIPduConfigType rx = Com_RxIPdus[ComConf_ComIPdu_ExtWindowIPdu];
     Com_TxIPduConfigType tx = Com_TxIPdus[ComConf_ComIPdu_FdStreamTx];
     Com_RxLayoutStateType state = { 0 };
+    uint32 timeoutTicks = 1u;
     boolean assigned[COM_TX_SIGNAL_COUNT] = { FALSE };
     rx.Layout.Type = COM_TP;
     tx.Layout.Type = COM_TP;
@@ -521,18 +522,22 @@ static void test_tp_frame_bindings(void)
     TEST_ASSERT_TRUE(
         Com_ValidateRxLayout(&rx, rx.Layout.Length, &state, &check));
     check.TpBytes = 0u;
-    TEST_ASSERT_FALSE(Com_ValidateTxLayout(&tx, assigned, &check));
+    TEST_ASSERT_FALSE(
+        Com_ValidateTxLayout(&tx, assigned, &check, &timeoutTicks));
     tx.MetaData = NULL_PTR;
     (void)memset(assigned, 0, sizeof(assigned));
 #if (COM_TX_CALLOUT_COUNT) > 0
     tx.TriggerTransmitCalloutSlot = 1u;
     check.TpBytes = 0u;
-    TEST_ASSERT_FALSE(Com_ValidateTxLayout(&tx, assigned, &check));
+    TEST_ASSERT_FALSE(
+        Com_ValidateTxLayout(&tx, assigned, &check, &timeoutTicks));
     tx.TriggerTransmitCalloutSlot = 0u;
     (void)memset(assigned, 0, sizeof(assigned));
 #endif /* (COM_TX_CALLOUT_COUNT) > 0 */
     check.TpBytes = 0u;
-    TEST_ASSERT_TRUE(Com_ValidateTxLayout(&tx, assigned, &check));
+    TEST_ASSERT_TRUE(
+        Com_ValidateTxLayout(&tx, assigned, &check, &timeoutTicks));
+    TEST_ASSERT_EQUAL_UINT32(0u, timeoutTicks);
 }
 
 /* META-02/03. Mutate local copies only. Com slots follow handle order,

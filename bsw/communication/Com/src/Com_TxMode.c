@@ -206,7 +206,7 @@ void Com_StartTxMode(PduIdType id, boolean initialize)
     Com_ApplyTxMode(id, mode, COM_TX_MODE_START);
     const boolean monitor = Com_NoneOnly(ipdu);
 #endif /* (COM_IPDU_GROUP_COUNT) > 0u */
-    if (monitor && (ipdu->TimeoutTicks != 0u)) {
+    if (monitor && (buffer->TimeoutTicks != 0u)) {
         /* Group start owns the first NONE-only window (SWS_Com_00696). */
         Com_TxDeadlines[id].RemainingTicks = ipdu->FirstTimeoutTicks;
     }

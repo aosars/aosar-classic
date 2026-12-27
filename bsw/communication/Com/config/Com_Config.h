@@ -473,6 +473,20 @@ typedef struct
 } Com_IPduConfigType;
 
 /**
+ * @brief Select the shortest enabled deadline in scheduler ticks.
+ * @param[in] current Minimum so far, zero if none.
+ * @param[in] candidate Next interval, zero disables this entry.
+ * @return Minimum positive interval, or zero if neither is enabled.
+ * @see SWS_Com_00333, SWS_Com_00445
+ */
+static inline uint32 Com_MinPositive(uint32 current, uint32 candidate)
+{
+    return ((current == 0u) || ((candidate != 0u) && (candidate < current)))
+               ? candidate
+               : current;
+}
+
+/**
  * @brief Reusable scratch space and packed TP storage budget per direction.
  * @note Borrow disjoint writable masks of MaskBytes bytes from the caller.
  * Discard the pass on any error. Reserve separate Rx and Tx storage.

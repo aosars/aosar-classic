@@ -326,13 +326,6 @@ static Com_SignalIdType Com_RxExpiredIds[COM_RX_SIGNAL_COUNT];
 #include "Com_MemMap.h" /* IWYU pragma: keep */
 
 #if (COM_RX_DM) == STD_ON
-static uint32 Com_MinPositive(uint32 current, uint32 candidate)
-{
-    return ((current == 0u) || ((candidate != 0u) && (candidate < current)))
-               ? candidate
-               : current;
-}
-
 static void Com_InitRxDM(void)
 {
     for (uint32 i = 0u; i < (COM_IPDU_GROUP_COUNT); ++i) {

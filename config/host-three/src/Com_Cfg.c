@@ -839,13 +839,10 @@ AOSAR_TABLE_CONST Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus,
 #endif /* (AOSAR_TEST_PULL) == STD_ON */
 #if (AOSAR_HOST_TX_RETRY) == STD_ON
         .FirstTimeoutTicks = 12u,
-        .TimeoutTicks = 12u,
 #elif ((AOSAR_HOST_TX_N_TIMES) == STD_ON) || ((AOSAR_HOST_TX_TRIGGER) == STD_ON)
         .FirstTimeoutTicks = 8u,
-        .TimeoutTicks = 7u,
 #else
         .FirstTimeoutTicks = 5u,
-        .TimeoutTicks = 3u,
 #endif /* (AOSAR_HOST_TX_RETRY) == STD_ON */
     },
     AOSAR_AT(ComConf_ComIPdu_FdPageTx){
@@ -950,16 +947,16 @@ AOSAR_TABLE_CONST Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus,
         .Layout = { .Length = 64u, .FirstRef = 3u, .SignalCount = 15u },
         .TriggerTransmit = HOST_PULL_DATA,
         .PduRId = PduRConf_PduRSrcPdu_FdData,
+#if (AOSAR_TEST_PULL) == STD_ON
+        .UnusedAreasDefault = 0x5Au,
+#endif /* (AOSAR_TEST_PULL) == STD_ON */
 #if ((AOSAR_HOST_TX_RETRY) == STD_ON) || ((AOSAR_HOST_TX_TRIGGER) == STD_ON)
         .FirstTimeoutTicks = 17u,
-        .TimeoutTicks = 17u,
 #elif (AOSAR_HOST_TX_N_TIMES) == STD_ON
         .FirstTimeoutTicks = 10u,
-        .TimeoutTicks = 11u,
 #else
         .ClearUpdateBit = COM_CLEAR_ON_CONFIRMATION,
         .FirstTimeoutTicks = 5u,
-        .TimeoutTicks = 3u,
 #endif /* Retry or explicit send variant */
     }
 };
@@ -1068,6 +1065,13 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
             .Type = COM_UINT16,
         },
         .TransferProperty = COM_TRIGGERED,
+#if ((AOSAR_HOST_TX_RETRY) == STD_ON) || ((AOSAR_HOST_TX_TRIGGER) == STD_ON)
+        .TimeoutTicks = 17u,
+#elif (AOSAR_HOST_TX_N_TIMES) == STD_ON
+        .TimeoutTicks = 11u,
+#else
+        .TimeoutTicks = 3u,
+#endif /* Retry or explicit send variant */
 #if ((AOSAR_HOST_TX_N_TIMES) == STD_OFF) && \
     ((AOSAR_HOST_TX_RETRY) == STD_OFF) && ((AOSAR_HOST_TX_TRIGGER) == STD_OFF)
         .HasUpdateBit = TRUE, .UpdateBitPosition = 0u,
@@ -1103,6 +1107,13 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
             .Type = COM_UINT8, .InitialValue = 1u,
         },
         .TransferProperty = COM_PENDING,
+#if (AOSAR_HOST_TX_RETRY) == STD_ON
+        .TimeoutTicks = 12u,
+#elif ((AOSAR_HOST_TX_N_TIMES) == STD_ON) || ((AOSAR_HOST_TX_TRIGGER) == STD_ON)
+        .TimeoutTicks = 7u,
+#else
+        .TimeoutTicks = 3u,
+#endif /* (AOSAR_HOST_TX_RETRY) == STD_ON */
 #if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
         .TimeoutNotification = &Com_StateTimeout,
 #endif /* (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u */
@@ -1115,6 +1126,7 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
             .Type = COM_UINT16, .InitialValue = 0u,
         },
         .TransferProperty = COM_PENDING,
+        .TimeoutTicks = 15u,
     },
     AOSAR_AT(ComConf_ComSignal_CommandByte - (COM_RX_SIGNAL_COUNT)) {
         .Layout = {
@@ -1123,6 +1135,7 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
             .Type = COM_UINT8, .InitialValue = 0x7Eu,
         },
         .TransferProperty = COM_TRIGGERED,
+        .TimeoutTicks = 13u,
 #if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
         .TimeoutNotification = &Com_ByteTimeout,
 #endif /* (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u */
@@ -1252,6 +1265,7 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
         .HasUpdateBit = TRUE,
         .UpdateBitPosition = 503u,
 #endif /* FdData without repetitions */
+        .TimeoutTicks = 19u,
 #if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
         .TimeoutNotification = &Com_FdByteTimeout,
 #endif /* (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u */

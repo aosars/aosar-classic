@@ -1275,7 +1275,7 @@ static void Com_FinishTx(PduIdType txPduId, Std_ReturnType result)
     if (success && (buffer->Sequence.Remaining == 0u)) {
         /* NONE-only I-PDUs expect external pulls (SWS_Com_00697). */
         Com_TxDeadlines[txPduId].RemainingTicks =
-            Com_NoneOnly(ipdu) ? ipdu->TimeoutTicks : 0u;
+            Com_NoneOnly(ipdu) ? buffer->TimeoutTicks : 0u;
         if (ipdu->ClearUpdateBit == COM_CLEAR_ON_CONFIRMATION) {
             /* Confirmation clears all bits, even for signals rewritten
              * since submission. Keep data and queued triggers (SWS_Com_00577). */

@@ -192,6 +192,7 @@ CHECK_TYPE(Com_TxTimeoutCallbacks[0], void (*)(uint16));
 CHECK_TYPE(&Com_SwitchIpduTxMode, void (*)(PduIdType, boolean));
 CHECK_TYPE(&Com_TxIPdus, const Com_TxIPduConfigType (*)[COM_TX_IPDU_COUNT]);
 CHECK_TYPE(((Com_TxIPduConfigType){ 0 }).UnusedAreasDefault, uint32);
+CHECK_TYPE(((Com_TxSignalConfigType){ 0 }).TimeoutTicks, uint32);
 CHECK_TYPE(&Com_TxSignalRefs, const Com_SignalIdType (*)[COM_TX_SIGNAL_COUNT]);
 CHECK_TYPE(&Com_TxSignalConfigs,
            const Com_TxSignalConfigType (*)[COM_TX_SIGNAL_COUNT]);

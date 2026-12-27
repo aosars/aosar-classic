@@ -121,6 +121,17 @@ with DET on and off. Check error reports,
 return values, untouched outputs and recovery after rejection.
 Use normal addressing and physical communication for frame lengths.
 Place a fixed signal's update bit beyond the first chunk for TP-29.
+On a shared 72-byte I-PDU, replay all 65 pending bytes, then rewind
+9 bytes and copy the last 16. Check the signal, fill and final update
+bit before and after a preserving restart.
+For TP-30, confirm the first request after five of its six ticks.
+On the next request, the pending dynamic tail sets a four-tick deadline.
+The fixed signal triggers transmission and owns the callback but has a
+nine-tick period. Check that neither notification nor cancellation occurs
+early. After cancellation fails, read the submitted data and check that
+neither action repeats over the next four ticks.
+Without a positive regular period, reject timeout cancellation even if
+the I-PDU has a positive first interval.
 
 - TP-01 runs the two CAN profiles and the C99 consumer without TP.
   TP-04 permutes the peer, PduR and Com handles. Check all five callbacks,

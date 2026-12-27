@@ -146,6 +146,7 @@ typedef struct
 #endif                           /* TP with I-PDU groups */
     boolean HasInvalidValue;     /**< Allow invalidation of this signal. */
     boolean HasUpdateBit;        /**< Set the update bit on write. */
+    uint32 TimeoutTicks; /**< Signal or group leader period, zero disables. */
 } Com_TxSignalConfigType;
 
 /**
@@ -170,8 +171,7 @@ typedef struct
     uint8 TpAddressLength;    /**< SDU address bytes (1, 2, 4, 5), else zero. */
 #endif                        /* COM_HAS_TX_METADATA */
 #endif                        /* (COM_TX_TP_COUNT) > 0 */
-    uint32 FirstTimeoutTicks; /**< First interval after activation. */
-    uint32 TimeoutTicks;      /**< Minimum enabled interval, zero disables. */
+    uint32 FirstTimeoutTicks; /**< Common first interval if monitored. */
     uint32 MinimumDelayTicks; /**< Shared by both modes, zero disables MDT. */
     Com_TxClearUpdateBitType ClearUpdateBit; /**< Bit clearing policy. */
     Com_TxModeConfigType ModeTrue;           /**< Default is DIRECT. */
@@ -336,12 +336,15 @@ static inline boolean Com_ValidateTxMode(const Com_TxModeConfigType *mode,
  * @param[in,out] assigned Non-null caller-owned flags, one per Tx signal,
  * zeroed once per ECU. Assigned signals are marked during validation.
  * @param[in,out] check Non-null Tx masks and budget borrowed for this call.
+ * @param[out] timeoutTicks Non-null destination for the shortest enabled
+ *              interval in ticks, zero when disabled. Valid only on success.
  * @retval TRUE Valid configuration. Signals are assigned.
  * @retval FALSE Invalid input. Discard assignment flags and pass state.
  */
 static inline boolean Com_ValidateTxLayout(const Com_TxIPduConfigType *ipdu,
                                            boolean *assigned,
-                                           Com_LayoutCheckType *check)
+                                           Com_LayoutCheckType *check,
+                                           uint32 *timeoutTicks)
 {
     const Com_IPduConfigType *layout = &ipdu->Layout;
     uint8 *occupied = check->Occupied;
@@ -369,19 +372,11 @@ static inline boolean Com_ValidateTxLayout(const Com_TxIPduConfigType *ipdu,
         return FALSE;
     }
 
-    /* The host requires a positive first interval only when monitoring
-     * is enabled. Ignore it otherwise (SWS_Com_00333). */
-    if ((ipdu->TimeoutTicks != 0u) && (ipdu->FirstTimeoutTicks == 0u)) {
-        return FALSE;
-    }
-
     if (!Com_ReserveIPdu(layout, check)) {
         return FALSE;
     }
 #if (COM_TX_TP_COUNT) > 0
-    if (((layout->Type == COM_TP) != (ipdu->TpSlot != 0u)) ||
-        (ipdu->CancelOnTimeout &&
-         ((layout->Type != COM_TP) || (ipdu->TimeoutTicks == 0u)))) {
+    if ((layout->Type == COM_TP) != (ipdu->TpSlot != 0u)) {
         return FALSE;
     }
 #endif /* (COM_TX_TP_COUNT) > 0 */
@@ -423,6 +418,7 @@ static inline boolean Com_ValidateTxLayout(const Com_TxIPduConfigType *ipdu,
         return FALSE;
     }
 #endif /* (COM_TX_SIGNAL_GROUP_COUNT) > 0u */
+    uint32 minimum = 0u;
     for (uint32 i = 0u; i < layout->SignalCount; ++i) {
         const uint32 id = Com_TxSignalRefs[layout->FirstRef + i];
 
@@ -446,7 +442,7 @@ static inline boolean Com_ValidateTxLayout(const Com_TxIPduConfigType *ipdu,
 #endif /* TP with I-PDU groups */
         if (notification != NULL_PTR) {
 #if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
-            if ((ipdu->TimeoutTicks == 0u) ||
+            if ((signal->TimeoutTicks == 0u) ||
                 (notification->CallbackIndex >=
                  (COM_TX_TIMEOUT_CALLBACK_COUNT))) {
                 return FALSE;
@@ -481,8 +477,20 @@ static inline boolean Com_ValidateTxLayout(const Com_TxIPduConfigType *ipdu,
             (signal->TransferProperty != COM_PENDING)) {
             return FALSE;
         }
+        /* SWS_Com_00445, SWS_Com_00481. Include PENDING and TRIGGERED,
+         * whether or not this entry has a notification. */
+        minimum = Com_MinPositive(minimum, signal->TimeoutTicks);
         assigned[index] = TRUE;
     }
+    if ((minimum != 0u) && (ipdu->FirstTimeoutTicks == 0u)) {
+        return FALSE;
+    }
+#if (COM_TX_TP_COUNT) > 0
+    if (ipdu->CancelOnTimeout &&
+        ((layout->Type != COM_TP) || (minimum == 0u))) {
+        return FALSE;
+    }
+#endif /* (COM_TX_TP_COUNT) > 0 */
 #if (COM_TX_SIGNAL_GROUP_COUNT) > 0u
     /* Transfer, update bit and notifications belong to the group (Table 7.5). */
     for (uint32 g = 0u; g < (COM_TX_SIGNAL_GROUP_COUNT); ++g) {
@@ -515,7 +523,7 @@ static inline boolean Com_ValidateTxLayout(const Com_TxIPduConfigType *ipdu,
             if (j == 0u) {
                 continue;
             }
-            if (member->HasUpdateBit ||
+            if (member->HasUpdateBit || (member->TimeoutTicks != 0u) ||
                 (member->TimeoutNotification != NULL_PTR) ||
                 (member->TransferProperty != COM_PENDING)) {
                 return FALSE;
@@ -527,6 +535,7 @@ static inline boolean Com_ValidateTxLayout(const Com_TxIPduConfigType *ipdu,
         }
     }
 #endif /* (COM_TX_SIGNAL_GROUP_COUNT) > 0u */
+    *timeoutTicks = minimum;
     /* Supply every reachable selection (SWS_Com_CONSTR_00465). */
     return Com_ValidateTxMode(&ipdu->ModeTrue, hasUpdateBits) &&
            ((ipdu->ModeFalse == NULL_PTR) ||
@@ -539,11 +548,14 @@ static inline boolean Com_ValidateTxLayout(const Com_TxIPduConfigType *ipdu,
  * @brief Check a NORMAL route without allocating or enabling TP storage.
  * @param[in] ipdu Non-null ECU entry borrowed for this call.
  * @param[in,out] assigned Caller-owned flags, one per Tx signal, initially clear.
+ * @param[out] timeoutTicks Non-null output for the minimum in ticks on
+ *              success. Zero disables deadline monitoring.
  * @retval TRUE Valid NORMAL layout.
  * @retval FALSE Invalid route. Discard the pass.
  */
 static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
-                                         boolean *assigned)
+                                         boolean *assigned,
+                                         uint32 *timeoutTicks)
 {
     uint8 occupied[COM_MAX_IPDU_LENGTH];
 #if (COM_TX_SIGNAL_GROUP_COUNT) > 0u
@@ -556,7 +568,7 @@ static inline boolean Com_ValidateTxIPdu(const Com_TxIPduConfigType *ipdu,
         .Members = members,
 #endif /* (COM_TX_SIGNAL_GROUP_COUNT) > 0u */
     };
-    return Com_ValidateTxLayout(ipdu, assigned, &check);
+    return Com_ValidateTxLayout(ipdu, assigned, &check, timeoutTicks);
 }
 #endif /* !defined(AOSAR_COUNT_ROWS) */
 #endif /* (COM_TX_IPDU_COUNT) > 0u */

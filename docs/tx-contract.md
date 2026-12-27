@@ -179,6 +179,10 @@ payload. The host tests this callback directly at the Com boundary.
 Com tracks one deadline per monitored I-PDU.
 Classical CAN and CAN FD use the same [configuration rules][cfg].
 The timer is independent of the request flag and the CanIf pending record.
+At initialization, Com caches one `uint32` per Tx I-PDU for the shortest
+positive period among its signals and groups (`SWS_Com_00445`). Both
+`PENDING` and `TRIGGERED` count, even without a callback (`SWS_Com_00481`).
+No signal scan is needed to start or reload the timer.
 
 For `NONE` alone, activation starts the first interval and success restarts
 the regular interval. With a second, active mode, `NONE` disables monitoring.
@@ -239,8 +243,10 @@ B was sent.
   offline. In transmit offline mode, reception still works.
 - **[TX-08](../tests/acceptance/test_com_timeout.c)** —
   Verify [tick ordering][ticks] with monitoring enabled.
-  - With the host tables, expire after 5 ticks on first submission and 3
-    thereafter. Reinitialization restores 5. Before submission, idle ticks
+  - Expire after 5 ticks on first submission and 3 thereafter. A pending
+    signal sets the Command minimum. A group without a callback sets the
+    FdData minimum. Restarting the stopped group with `FALSE` restores 5
+    for the next submission, then 3. Before submission, idle ticks
     and `PENDING` writes alone start no timer. With
     [monitoring disabled](../tests/unit/Com/test_com_layout.c), a rejected
     submission produces no timeout.

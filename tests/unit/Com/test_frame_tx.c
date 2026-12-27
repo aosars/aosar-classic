@@ -30,9 +30,10 @@ static boolean valid_layout(const Com_TxIPduConfigType *tx)
     Com_LayoutCheckType check = { .Occupied = occupied,
                                   .MaskBytes = sizeof(occupied),
                                   .TpCapacity = sizeof(occupied) };
+    uint32 timeoutTicks = 0u;
     boolean assigned[COM_TX_SIGNAL_COUNT] = { [0] = FALSE };
 
-    return Com_ValidateTxLayout(tx, assigned, &check);
+    return Com_ValidateTxLayout(tx, assigned, &check, &timeoutTicks);
 }
 
 /* ECUC_Com_00017. Check the full table value before byte conversion. */

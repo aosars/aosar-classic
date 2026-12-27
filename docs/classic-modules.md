@@ -98,8 +98,9 @@ the CSV. The host build can cover only part of a target dependency.
   directory approval and validates handwritten Com tables through the
   Classic build. Com also checks the Tx fill byte for each I-PDU and
   [initializes the payload](tx-contract.md) on startup and initialized
-  restart. Comtype and Com remain partial. ARXML generation and MCU ABI
-  checks need separate evidence.
+  restart. The build and Com derive the minimum Tx timeout from signal and
+  group ticks (`SWS_Com_00445`). Comtype and Com remain partial. ARXML
+  time conversion and MCU ABI checks need separate evidence.
 - **Runtime reporting.** LSduR, PduR and Spi require `Det_ReportRuntimeError`
   (`CP_SWS_LSduR_91015`, `SWS_PduR_91001`, `SWS_Spi_00389`). Verify this
   separately from [host development checks](../bsw/CMakeLists.txt).
@@ -121,7 +122,7 @@ Every group stays in scope even when an ECU omits it.
 
 | Priority | Modules | First integration result |
 | --- | ---: | --- |
-| P1 | 2 | Check types, external Com tables and Tx initialization, then integrate ARXML output and CanTp references |
+| P1 | 2 | Check types, external Com tables, Tx initialization and deadlines before integrating ARXML output and CanTp references |
 | P2 | 2 | Route and cancel IF and TP traffic through PduR and LSduR |
 | P3 | 3 | Exercise CanIf, Det and SchM failure paths |
 | P4 | 5 | Connect UDS, event storage, inhibition and reporting |

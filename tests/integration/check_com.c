@@ -6,6 +6,7 @@
  * @brief Read the recovered Com object built with the host ABI.
  */
 
+#include "Com_Cfg.h"
 #include "Com_RxConfig.h"
 #include "Com_TxConfig.h"
 
@@ -13,8 +14,8 @@
 
 /**
  * @brief Check the selected ECU independently of its table initializers.
- * @retval EXIT_SUCCESS The selected ECU layout and fill bytes match.
- * @retval EXIT_FAILURE A count, reference, layout or fill byte is stale.
+ * @retval EXIT_SUCCESS The selected layout, fill bytes and intervals match.
+ * @retval EXIT_FAILURE The object has stale counts, layout or Tx configuration.
  */
 int main(void)
 {
@@ -28,14 +29,18 @@ int main(void)
         (Com_RxSignalConfigs[1].BitSize != 8u)) {
         return EXIT_FAILURE;
     }
-#if EXPECTED_LENGTH == 2u
-    _Static_assert(COM_TX_IPDU_COUNT == 2u, "Expected both Tx I-PDUs");
+    _Static_assert(COM_TX_IPDU_COUNT == EXPECTED_TX_COUNT,
+                   "Unexpected number of Tx I-PDUs");
+#if EXPECTED_TX_COUNT > 0u
+    _Static_assert(EXPECTED_TX_COUNT == 2u, "Expected both Tx I-PDUs");
     if ((Com_TxIPdus[0].UnusedAreasDefault != 0u) ||
-        (Com_TxIPdus[1].UnusedAreasDefault != 255u)) {
+        (Com_TxIPdus[1].UnusedAreasDefault != 255u) ||
+        (Com_TxIPdus[0].FirstTimeoutTicks != 5u) ||
+        (Com_TxSignalConfigs[0].TimeoutTicks != 3u) ||
+        (Com_TxSignalConfigs[1].TimeoutTicks != 0u) ||
+        (Com_TxSignalConfigs[2].TimeoutTicks != 7u)) {
         return EXIT_FAILURE;
     }
-#else
-    _Static_assert(COM_TX_IPDU_COUNT == 0u, "Expected a receive-only ECU");
-#endif /* EXPECTED_LENGTH == 2u */
+#endif /* EXPECTED_TX_COUNT > 0u */
     return EXIT_SUCCESS;
 }

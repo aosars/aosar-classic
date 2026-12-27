@@ -220,10 +220,12 @@ ADR-77 覆盖两路到期顺序与接收顺序相反的情况，检查拒绝含�
    [经典 CAN 与 FD 测试](../tests/acceptance/test_com_pull.c)及
    [缓存式 TP 测试](../tests/unit/Com/tptx/test_tp_tx.c)
    核对初始化后的信号值、未使用位和更新位。
+   构建与 Com 按信号及信号组的拍数推导每个 I-PDU 的常规超时。
+   [TX-08](../tests/acceptance/test_com_timeout.c)核对最短有效周期和重启后的首次间隔。
 2. **独立配置器**　从 R26-11 ARXML 中选定 ECU，生成 `ComStack_Types.h`、
    `Com_Cfg.h` 和 `Com_Cfg.c`，转换前拒绝超出 `uint16` 的 ID、超出 `uint32` 的长度
    和超出 0～255 的 `ComTxIPduUnusedAreasDefault`。
-   首先与配套的手写 CanIf、LSduR、PduR 和 CanSM 文件联调。
+   校验超时参数的秒数和首次间隔的一致性，换算为拍数后与配套的手写 CanIf、LSduR、PduR 和 CanSM 文件联调。
 3. **待联合验收**　通过 CFG-01～04 和 RX-01～09，包括无序输入重排后输出一致、错误时禁止复用旧产物。
    后续覆盖完整路由的生成，用全生成配置从干净目录构建，再扩展到 CanTp。
 
