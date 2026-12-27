@@ -301,20 +301,20 @@ typedef struct
     Com_TpTxPhaseType Phase; /**< Protected by TxIPdu, idle at init. */
 } Com_TpTxSessionType;
 extern Com_TpTxSessionType Com_TpTxSessions[COM_TX_TP_COUNT];
-
-#if (COM_IPDU_GROUP_COUNT) > 0u
-/** @brief Keep later trigger notifications independent of final results. */
-typedef struct
-{
-    boolean Pending;   /**< User trigger not yet sampled. */
-    boolean Notify;    /**< Stop notification owned by serial group control. */
-    boolean Submitted; /**< Sampled trigger awaiting confirmation. */
-} Com_TxTriggerType;
-extern Com_TxTriggerType Com_TxTriggers[COM_TX_SIGNAL_COUNT];
-#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
 #else
 #define COM_TX_IMAGE_BYTES COM_MAX_IPDU_LENGTH
 #endif /* (COM_TX_TP_COUNT) > 0 */
+
+#if (COM_TX_ERROR_NOTIFICATION) == STD_ON
+/* TxIPdu protects one byte per signal, cleared at init and last stop.
+ * A one-shot hardware frame can outlive a later inline result. Repeated
+ * sends belong to the sequence, irrespective of the last frame's origin. */
+#define COM_TX_TRIGGER_PENDING   0x01u /**< Written since the last sample. */
+#define COM_TX_TRIGGER_SAMPLED   0x02u /**< Sampled, awaiting acceptance. */
+#define COM_TX_TRIGGER_SUBMITTED 0x04u /**< Accepted, awaiting a result. */
+#define COM_TX_TRIGGER_SEQUENCE  0x08u /**< Awaiting N+1 successes. */
+extern uint8 Com_TxTriggers[COM_TX_SIGNAL_COUNT];
+#endif /* (COM_TX_ERROR_NOTIFICATION) == STD_ON */
 
 /** @brief TxIPdu protects the packed bytes, length and request sources. */
 typedef struct

@@ -884,6 +884,20 @@ CanTpGeneral 下的 [CanTpEnableSecurityEventRefs][refs] 可选。
 [tp-type]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=161
 [tp-copy]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=207
 
+## 停组发送错误回调
+
+将 `COM_TX_ERROR_NOTIFICATION` 设为 `STD_ON` 启用[最后一次停组通知](com-groups.zh-CN.md#尚未确认的发送触发)。
+同时配置发送 TP 和 I-PDU 组时默认开启，其他情况默认关闭。开启时必须有发送 I-PDU 和分组。
+Com 和私有表编译时须使用相同设置。已有配置无需修改。
+
+`NORMAL` 和 `TP` 均在 `COM_TRIGGERED` 信号或触发型信号组的引用顺序首成员上
+设置 `ErrorCallback` 和应用句柄 `ErrorHandle`，无需通知时函数指针留空。
+主机拒绝为 `COM_PENDING` 项绑定此回调。超时监控和停组通知相互独立。
+启用后每个发送信号占用一个字节记录触发状态。每次调用 `Com_IpduGroupStop` 还需在栈上
+为每个发送信号预留一位，向上取整至整字节。host-three 的 23 个发送信号占 3 字节，
+信号 ID 上限处位图最多占 8192 字节。MCU 仍须单独核算完整调用链的栈预算。
+原生检查器需要链接已绑定的函数，检查时不会调用它们。
+
 ## 发送超时配置
 
 主机沿用[手写配置](../config/README.zh-CN.md#手写发送配置)。

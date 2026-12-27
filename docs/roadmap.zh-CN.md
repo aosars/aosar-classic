@@ -57,7 +57,7 @@ P8～P9 扩展 CAN XL、LIN、FlexRay、J1939、以太网和面向服务的通�
 
 ## Com 后续计划
 
-`host-three` 已通过 [GRP-01 至 GRP-08 和 DM-01 至 DM-12](com-groups.zh-CN.md#验收契约)，
+`host-three` 已通过 [GRP-01 至 GRP-15 和 DM-01 至 DM-12](com-groups.zh-CN.md#验收契约)，
 覆盖多组共享、接收超时监控和更新位。
 [接收契约](rx-contract.zh-CN.md)覆盖立即与延迟接收混用。
 8、16、32、64 位有符号和无符号信号均支持无效化和 8 种[接收过滤算法](rx-contract.zh-CN.md#信号过滤)，
@@ -222,10 +222,15 @@ ADR-77 覆盖两路到期顺序与接收顺序相反的情况，检查拒绝含�
    核对初始化后的信号值、未使用位和更新位。
    构建与 Com 按信号及信号组的拍数推导每个 I-PDU 的常规超时。
    [TX-08](../tests/acceptance/test_com_timeout.c)核对最短有效周期和重启后的首次间隔。
+   [GRP-09～15](com-groups.zh-CN.md#验收契约)验证独立计时、所属组切换和最后一次停组回调。
+   NT-08～09 核对同一轮重复发送中的迟到确认和同步确认。
+   外部 ECU 测试拒绝旧周期字段和错位的回调绑定，C99 调用方核对四个服务返回码。
+   Com 剩余 18 项部分完成，下一步优先在主机验证发送确认通知（`SWS_Com_00883`）。
 2. **独立配置器**　从 R26-11 ARXML 中选定 ECU，生成 `ComStack_Types.h`、
    `Com_Cfg.h` 和 `Com_Cfg.c`，转换前拒绝超出 `uint16` 的 ID、超出 `uint32` 的长度
    和超出 0～255 的 `ComTxIPduUnusedAreasDefault`。
-   校验超时参数的秒数和首次间隔的一致性，换算为拍数后与配套的手写 CanIf、LSduR、PduR 和 CanSM 文件联调。
+   校验超时参数的秒数和首次间隔的一致性，换算为拍数。将回调句柄绑定至信号或信号组首成员，
+   与配套的手写 CanIf、LSduR、PduR 和 CanSM 文件联调。
 3. **待联合验收**　通过 CFG-01～04 和 RX-01～09，包括无序输入重排后输出一致、错误时禁止复用旧产物。
    后续覆盖完整路由的生成，用全生成配置从干净目录构建，再扩展到 CanTp。
 

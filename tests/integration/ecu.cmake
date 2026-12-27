@@ -135,6 +135,14 @@ accept_config()
 reject_input(src/Com_Cfg.c "UnusedAreasDefault = 255u"
     "UnusedAreasDefault = 0xFFFFFFFFu" "route for I-PDU 1")
 
+# The old I-PDU field must fail to compile. Restore the migrated signal
+# table with a backdated write and require both checkers to recover.
+set(legacy "${limit} .TimeoutTicks = 3u,")
+change("${table}" "${limit}" "${legacy}")
+reject_config("TimeoutTicks")
+change("${table}" "${legacy}" "${limit}")
+accept_config()
+
 # Existing timeouts need a positive first window, even without callbacks.
 set(first ".FirstTimeoutTicks = 5u")
 reject_input(src/Com_Cfg.c "${limit}\n        ${first}"
@@ -174,6 +182,49 @@ change("${header}" "COM_TX_SIGNAL_GROUP_COUNT 2u"
 reject_config("route for I-PDU 0")
 # Clear both three-tick entries. Limit now ignores its first interval.
 change("${table}" ".TimeoutTicks = 3u" ".TimeoutTicks = 0u")
+accept_config()
+
+# Stop notifications need a grouped Tx configuration. A PENDING group
+# member must not bind the callback of the first referenced signal.
+set(groups "COM_IPDU_GROUP_COUNT 0u")
+set(stop "COM_TX_ERROR_NOTIFICATION")
+change("${header}" "${groups}" "${groups}\n#define ${stop} 2u")
+reject_config("Invalid Tx error notification switch")
+change("${header}" "${stop} 2u" "${stop} STD_ON")
+reject_config("Tx error notifications require Tx I-PDUs and groups")
+change("${header}" "${groups}"
+    "COM_IPDU_GROUP_COUNT 1u\n#define COM_IPDU_GROUP_REF_COUNT 1u")
+set(anchor [=[#include "config_table.h"]=])
+set(bindings [=[
+#include "Com_GroupConfig.h"
+#include "ComStack_Types.h"
+
+static void stopped(CbkHandleIdType handle)
+{
+    (void)handle;
+}
+
+AOSAR_TABLE_CONST Com_IpduGroupConfigType
+    AOSAR_TABLE(Com_IpduGroups, COM_IPDU_GROUP_COUNT) = {
+    { COM_GROUP_TX, 0u, 1u }
+};
+AOSAR_TABLE_CONST PduIdType
+    AOSAR_TABLE(Com_IpduGroupMembers, COM_IPDU_GROUP_REF_COUNT) = {
+    ComConf_ComIPdu_Command
+};
+#ifdef AOSAR_COUNT_ROWS
+AOSAR_CHECK_TABLE(Com_IpduGroups, COM_IPDU_GROUP_COUNT);
+AOSAR_CHECK_TABLE(Com_IpduGroupMembers, COM_IPDU_GROUP_REF_COUNT);
+#endif /* AOSAR_COUNT_ROWS */
+]=])
+change("${table}" "${anchor}" "${anchor}\n${bindings}")
+set(member "ComConf_ComSignal_CommandState - (COM_RX_SIGNAL_COUNT)) {")
+set(leader "ComConf_ComSignal_CommandByte - (COM_RX_SIGNAL_COUNT)) {")
+set(callback ".ErrorCallback = &stopped, .ErrorHandle = 42u,")
+change("${table}" "${member}" "${member} ${callback}")
+reject_config("route for I-PDU 0")
+change("${table}" "${member} ${callback}" "${member}")
+change("${table}" "${leader}" "${leader} ${callback}")
 accept_config()
 configure_file("${host}/include/Com_Cfg.h" "${header}" COPYONLY)
 configure_file("${host}/src/Com_Cfg.c" "${table}" COPYONLY)

@@ -109,6 +109,12 @@ Stopping the last group stops both directions and monitoring immediately.
 Discard partial reception, cancel pending work and issue configured Tx
 error notifications. For N-Times, intermediate successes release the
 image but leave the user trigger unconfirmed until N+1 (00479, 00305).
+TP-32 checks both inline and asynchronous final success after two
+asynchronous results. A failure releases the session while leaving the
+user trigger unconfirmed. The last stop reports it unless a subsequent
+successful submission has already confirmed the data.
+[Stop notifications](com-groups.md#unconfirmed-tx-triggers) follow the
+same trigger rules for NORMAL and TP.
 Reject copies and ignore stopped indications.
 The host must drain the old lower session before reusing the route after
 restart. A callback carries only an ID.

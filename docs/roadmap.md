@@ -76,7 +76,7 @@ or build files. C99 callers can link the C11 host libraries with
 
 ## Next Com milestones
 
-[GRP-01 through GRP-08 and DM-01 through DM-12](com-groups.md#acceptance-contract)
+[GRP-01 through GRP-15 and DM-01 through DM-12](com-groups.md#acceptance-contract)
 pass on `host-three`, including independent Rx timers and update bits.
 [Mixed reception](rx-contract.md) covers immediate and deferred I-PDUs.
 Signal invalidation and all eight [receive filters](rx-contract.md#signal-filtering)
@@ -272,11 +272,18 @@ reuse after an SF timeout and late confirmation.
    The build and Com derive one regular timeout per I-PDU from signal and
    group ticks. [TX-08](../tests/acceptance/test_com_timeout.c) checks
    the shortest enabled period and the first window after restart.
+   [GRP-09–15](com-groups.md#acceptance-contract) check independent
+   deadlines, shared ownership and last-stop callbacks. NT-08–09 check
+   delayed and inline results across a sequence. The external ECU
+   test rejects stale deadline fields and misplaced callbacks. A C99
+   caller checks all four service result codes. Of the 18 partial Com items,
+   tackle Tx acknowledgements (`SWS_Com_00883`) next on the host.
 2. **Independent configurator.** Select the ECU in R26-11 ARXML. Generate
    `ComStack_Types.h`, `Com_Cfg.h` and `Com_Cfg.c`. Reject IDs outside
    `uint16`, lengths outside `uint32` and `ComTxIPduUnusedAreasDefault`
    outside 0–255 before conversion. Check deadline values in seconds,
-   verify the shared first interval and convert to ticks. Integrate with
+   verify the shared first interval and convert to ticks. Bind callback
+   handles to signals or group leaders. Integrate with
    matching handwritten CanIf, LSduR, PduR and CanSM files.
 3. **Joint acceptance, pending.** Pass CFG-01 through CFG-04 and RX-01
    through RX-09, including deterministic output for unordered inputs

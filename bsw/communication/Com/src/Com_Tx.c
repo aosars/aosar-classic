@@ -870,27 +870,30 @@ static Com_TpTxSessionType *Com_TpTxSession(PduIdType id)
     const uint16 slot = Com_TxIPdus[id].TpSlot;
     return (slot == 0u) ? NULL_PTR : &Com_TpTxSessions[slot - 1u];
 }
+#endif /* (COM_TX_TP_COUNT) > 0 */
 
-#if (COM_IPDU_GROUP_COUNT) > 0u
-/* Move the current trigger set to the submitted SDU before inline completion.
- * A subsequent write belongs to the next request, not this confirmation. */
-static void Com_SetSubmittedTriggers(PduIdType id, boolean submitting)
+#if (COM_TX_ERROR_NOTIFICATION) == STD_ON
+/**
+ * @brief Transfer a user trigger without consuming other outstanding writes.
+ * @param[in] id Validated local Tx I-PDU handle.
+ * @param[in] from Mask of trigger stages to consume.
+ * @param[in] to Destination stage, or zero for a terminal confirmation.
+ * @pre The caller holds TxIPdu.
+ * @see SWS_Com_00479, SWS_Com_00305
+ */
+static void Com_MoveTxTriggers(PduIdType id, uint32 from, uint32 to)
 {
     const Com_IPduConfigType *layout = &Com_TxIPdus[id].Layout;
     for (uint32 i = 0u; i < layout->SignalCount; ++i) {
         const uint32 index =
             Com_TxSignalIndex(Com_TxSignalRefs[layout->FirstRef + i]);
-        Com_TxTriggerType *trigger = &Com_TxTriggers[index];
-        if (submitting) {
-            trigger->Submitted = trigger->Submitted || trigger->Pending;
-            trigger->Pending = FALSE;
-        } else {
-            trigger->Submitted = FALSE;
+        const uint32 stages = Com_TxTriggers[index];
+        if ((stages & from) != 0u) {
+            Com_TxTriggers[index] = (uint8)((stages & ~from) | to);
         }
     }
 }
-#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
-#endif /* (COM_TX_TP_COUNT) > 0 */
+#endif /* (COM_TX_ERROR_NOTIFICATION) == STD_ON */
 
 /**
  * @brief Advance spacing without shifting an established cyclic phase.
@@ -943,12 +946,19 @@ static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
     Com_TpTxSessionType *session = Com_TpTxSession(id);
     if (session != NULL_PTR) {
         payload = session->Data;
-        /* A write from the hook belongs to a later snapshot. */
-#if (COM_IPDU_GROUP_COUNT) > 0u
-        Com_SetSubmittedTriggers(id, TRUE);
-#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
     }
 #endif /* (COM_TX_TP_COUNT) > 0 */
+#if (COM_TX_ERROR_NOTIFICATION) == STD_ON
+    /* Sample before the hook. A retry or a new mode can carry a previously
+     * unconfirmed trigger. Keep accepted one-shot frames independent. */
+    const uint8 stage = (buffer->Sequence.Remaining != 0u)
+                            ? COM_TX_TRIGGER_SEQUENCE
+                            : COM_TX_TRIGGER_SAMPLED;
+    Com_MoveTxTriggers(id,
+                       COM_TX_TRIGGER_PENDING | COM_TX_TRIGGER_SAMPLED |
+                           COM_TX_TRIGGER_SEQUENCE,
+                       stage);
+#endif /* (COM_TX_ERROR_NOTIFICATION) == STD_ON */
     entry->Length = buffer->Image.Length;
     Com_CopyArray(payload, buffer->Image.Data, entry->Length);
     uint8 *metaData = NULL_PTR;
@@ -1055,6 +1065,10 @@ static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
         /* CanIf can confirm inline while an older hardware frame is pending.
          * Only a newly accepted asynchronous write owns the next callback. */
         if (buffer->Submitting) {
+#if (COM_TX_ERROR_NOTIFICATION) == STD_ON
+            Com_MoveTxTriggers(id, COM_TX_TRIGGER_SAMPLED,
+                               COM_TX_TRIGGER_SUBMITTED);
+#endif /* (COM_TX_ERROR_NOTIFICATION) == STD_ON */
             buffer->ReloadDelay = delay != 0u;
             buffer->Sequence.InFlight = buffer->SubmittingRequests;
         }
@@ -1203,8 +1217,9 @@ void Com_MainFunctionTx_Host(void)
     for (uint32 i = 0u; i < count; ++i) {
         Com_TxBufferType *buffer = &Com_TxBuffers[Com_TxBatch[i].Id];
         if ((buffer->ScheduledRequests & COM_TX_RETRIES) != 0u) {
-            buffer->ScheduledRequests |=
-                buffer->PendingRequests & COM_TX_REQUEST_EVENT;
+            if ((buffer->PendingRequests & COM_TX_REQUEST_EVENT) != 0u) {
+                buffer->ScheduledRequests |= COM_TX_REQUEST_EVENT;
+            }
 #if (COM_TX_CALLOUT_COUNT) > 0
             Com_TxBatch[i].Sources = buffer->ScheduledRequests;
 #endif /* (COM_TX_CALLOUT_COUNT) > 0 */
@@ -1268,7 +1283,23 @@ static void Com_FinishTx(PduIdType txPduId, Std_ReturnType result)
     const boolean success = result == E_OK;
 #endif /* (COM_IPDU_GROUP_COUNT) > 0u */
 
+#if (COM_TX_ERROR_NOTIFICATION) == STD_ON
+    /* An inline result belongs to the sampled image. An earlier accepted
+     * hardware write can still return its own asynchronous confirmation. */
+    uint8 source =
+        buffer->Submitting ? COM_TX_TRIGGER_SAMPLED : COM_TX_TRIGGER_SUBMITTED;
+    const boolean repeating = buffer->Sequence.Remaining != 0u;
+#endif /* (COM_TX_ERROR_NOTIFICATION) == STD_ON */
     Com_ConfirmTxAttempt(buffer, ipdu, success);
+#if (COM_TX_ERROR_NOTIFICATION) == STD_ON
+    /* A pure MIXED cycle can supply the final success (SWS_Com_00494).
+     * Failure frees the lower slot but leaves the user trigger outstanding. */
+    if (repeating && (buffer->Sequence.Remaining == 0u)) {
+        source |= COM_TX_TRIGGER_SEQUENCE;
+    }
+    const uint8 next = success ? 0u : COM_TX_TRIGGER_SAMPLED;
+    Com_MoveTxTriggers(txPduId, source, next);
+#endif /* (COM_TX_ERROR_NOTIFICATION) == STD_ON */
 
     /* For N-Times only the final success ends monitoring. Ordinary sends
      * still accept a late success for the I-PDU (SWS_Com_00880). */
@@ -1412,13 +1443,6 @@ void Com_TpTxConfirmation(PduIdType id, Std_ReturnType result)
     SchM_Enter_Com_TxIPdu();
     if (session->Phase == COM_TP_TX_ACTIVE) {
         Com_FinishTx(id, result);
-#if (COM_IPDU_GROUP_COUNT) > 0u
-        /* An intermediate TP result releases the image but cannot
-         * acknowledge an N-Times user request (SWS_Com_00305, SWS_Com_00479). */
-        if (Com_TxBuffers[id].Sequence.Remaining == 0u) {
-            Com_SetSubmittedTriggers(id, FALSE);
-        }
-#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
     }
     /* A result draining a stopped transfer releases its slot only. */
     session->Phase = COM_TP_TX_IDLE;

@@ -8,7 +8,7 @@ AUTOSAR CP R26-11 · 经典 CAN 和 CAN FD 的普通 I-PDU。
 TX-01 至 TX-10 保留零最小发送间隔（MDT）、零重复、关闭 Retry 的基线。
 [MDT-01](../tests/acceptance/test_com_groups.c)验证零间隔基线。
 [MDT-02 至 MDT-08](../tests/acceptance/test_com_mdt.c)覆盖两种周期设置。
-[NT-01 至 NT-06][nt]验证重复发送与监控，含 MDT-06。[NT-07][exclude]检查更新位。
+[NT-01～06 和 NT-08～09][nt]验证重复发送与监控，含 MDT-06。[NT-07][exclude]检查更新位。
 [RET-01](../tests/unit/Com/test_com.c)验证关闭 Retry 时的拒绝行为。
 [RET-02 至 RET-06 和 INT-01 至 INT-05][ret]开启 Retry。
 
@@ -109,6 +109,8 @@ FD 重复发送使用独立的无更新位配置。
 | NT-05 | 同步拒绝和失败确认均不消耗成功次数。 |
 | NT-06 | 超时后终止重复发送，每个绑定通知一次。 |
 | NT-07 | 任一模式配置重复发送时，拒绝带更新位的 I-PDU。 |
+| NT-08 | 一次或两次同步成功后再确认迟到的 MIXED 周期帧并停组。仅后者集齐三次成功确认。 |
+| NT-09 | 保持第一帧 FD 待确认。关闭周期 MDT 时 T8 集齐三次同步成功，开启时 T10 先超时，阻止第三次成功。仅后者停组报错。 |
 | RET-01 | 关闭 Retry 后，下层拒绝不增加发送尝试。 |
 | RET-02 | 拒绝时不启动 MDT，下一拍重试，直至接受。 |
 | RET-03 | 长度从 64 变为 9 再变为 5，最终接受的请求携带 5 字节。 |

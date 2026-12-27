@@ -8,7 +8,7 @@ AUTOSAR CP R26-11 · Normal I-PDUs on Classical CAN and CAN FD.
 TX-01 through TX-10 retain zero minimum delay (MDT), zero repetitions
 and Retry off. [MDT-01](../tests/acceptance/test_com_groups.c) checks this
 baseline. [MDT-02 through MDT-08](../tests/acceptance/test_com_mdt.c)
-exercise both cyclic settings. [NT-01 through NT-06][nt] cover repetitions
+exercise both cyclic settings. [NT-01–06 and NT-08–09][nt] cover repetitions
 and deadlines, including MDT-06. [NT-07][exclude] checks update bits.
 [RET-01](../tests/unit/Com/test_com.c) checks rejection with Retry off.
 [RET-02 through RET-06 and INT-01 through INT-05][ret] enable Retry.
@@ -135,6 +135,8 @@ For FD repetitions use a separate configuration without update bits.
 | NT-05 | Neither rejection nor a failure confirmation earns credit. |
 | NT-06 | Expiry ends repetitions and produces one timeout per binding. |
 | NT-07 | Reject repetitions with update bits in either mode. |
+| NT-08 | Stop after a delayed MIXED cycle and one or two inline successes. Only the second case completes all three confirmations. |
+| NT-09 | Hold the first FD frame. With cyclic MDT off, three inline successes finish at T8. With it on, expiry at T10 prevents the third. Only the latter stop reports an error. |
 | RET-01 | With Retry off, rejection adds no attempt. |
 | RET-02 | Rejection leaves MDT idle. Retry next tick until accepted. |
 | RET-03 | Update 64 to 9 to 5 bytes. The accepted retry carries 5. |

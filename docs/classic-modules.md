@@ -99,7 +99,12 @@ the CSV. The host build can cover only part of a target dependency.
   Classic build. Com also checks the Tx fill byte for each I-PDU and
   [initializes the payload](tx-contract.md) on startup and initialized
   restart. The build and Com derive the minimum Tx timeout from signal and
-  group ticks (`SWS_Com_00445`). Comtype and Com remain partial. ARXML
+  group ticks (`SWS_Com_00445`). Host tests cover [last-stop error
+  callbacks](com-groups.md#unconfirmed-tx-triggers) for NORMAL and TP and
+  check the C99 result codes (`SWS_Com_00479`, `SWS_Com_00865`).
+  They include mixed confirmation order and restart of another group
+  during a callback. Verify stack bounds and interrupt ordering on the MCU.
+  Comtype and Com remain partial. ARXML
   time conversion and MCU ABI checks need separate evidence.
 - **Runtime reporting.** LSduR, PduR and Spi require `Det_ReportRuntimeError`
   (`CP_SWS_LSduR_91015`, `SWS_PduR_91001`, `SWS_Spi_00389`). Verify this

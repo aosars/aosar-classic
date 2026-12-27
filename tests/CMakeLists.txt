@@ -286,6 +286,10 @@ if(ecu_dir STREQUAL "${config_root}/host")
             aosar_comm_headers aosar_comm_layouts
         )
         target_link_libraries(test_com_${name} PRIVATE test_cantp_check)
+        add_host_test(test_com_${name}_deadline com_${name}_deadline
+            unit/Com/tptx/test_tp_deadline.c
+            ${name}_headers aosar_comm_layouts unity
+        )
     endforeach()
     add_stop_test(com test_com_tp_tx com_tp_tx)
     add_stop_test(pdur test_com_tp_tx pdur_tp_tx)
@@ -401,7 +405,16 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
     endfunction()
     add_com_callback_test(test_com_timeout TX-08 tx)
     if(NOT reference_ecu)
-        add_com_callback_test(test_com_groups com_groups tx)
+        # Bind application stop callbacks in the group and N-Times tests.
+        add_library(group_headers INTERFACE)
+        target_link_libraries(group_headers INTERFACE tx_headers)
+        target_compile_definitions(group_headers INTERFACE
+            "AOSAR_TEST_TX_STOP=1u && 2u"
+        )
+        aosar_add_config_tables(group_tables group_headers group_check_config)
+        target_sources(group_check_config PRIVATE support/check_tx_stop.c)
+        aosar_add_comm(group_com Com group_headers)
+        add_com_callback_test(test_com_groups com_groups group)
 
         add_library(mode_headers INTERFACE)
         target_link_libraries(mode_headers INTERFACE tx_headers)
@@ -434,7 +447,14 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
                 ${v}_tables ${v}_headers ${v}_check_config
             )
             aosar_add_comm(${v}_com Com ${v}_headers)
-            if(profile MATCHES "^(trigger|mdt|retry)$")
+            if(profile STREQUAL "n_times")
+                target_compile_definitions(${v}_headers INTERFACE
+                    AOSAR_TEST_TX_STOP=STD_ON
+                )
+                target_sources(${v}_check_config PRIVATE
+                    support/check_tx_stop.c
+                )
+            elseif(profile MATCHES "^(trigger|mdt|retry)$")
                 target_compile_definitions(${v}_headers INTERFACE
                     AOSAR_TEST_TX_CALLOUT=STD_ON
                 )

@@ -28,6 +28,15 @@ static unsigned state_timeouts;
 static unsigned byte_timeouts;
 static unsigned fd_timeouts;
 static boolean replace_stream;
+static unsigned stop_errors;
+static CbkHandleIdType stopped_handle;
+
+void Com_HostTxError(CbkHandleIdType handle)
+{
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    ++stop_errors;
+    stopped_handle = handle;
+}
 
 static void stream(uint8 length, uint8 value)
 {
@@ -64,6 +73,7 @@ void setUp(void)
 {
     state_timeouts = byte_timeouts = fd_timeouts = 0u;
     replace_stream = FALSE;
+    stop_errors = 0u;
     TEST_ASSERT_EQUAL_INT(HOST_COMM_PREPARED,
                           host_comm_prepare(&device, NULL_PTR));
     TEST_ASSERT_TRUE(host_comm_start());
@@ -321,6 +331,70 @@ static void test_late_replaced_event(void)
 }
 
 #if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
+/* NT-08. A pure MIXED cycle at T1 can finish the event after two inline
+ * successes at T2 and T4. One inline success alone leaves one still due. */
+static void stop_after_cycle(boolean complete)
+{
+    send_byte(ComConf_ComSignal_CommandState, 2u);
+    tick();
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            CanIf_SetPduMode(0u, CANIF_TX_OFFLINE_ACTIVE));
+    send_byte(ComConf_ComSignal_CommandByte, 0x77u);
+    tick();
+    if (complete) {
+        tick();
+        tick();
+    }
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_HEX32(0x421u, frame.CanId);
+    TEST_ASSERT_EQUAL_UINT8(3u, frame.Length);
+    TEST_ASSERT_EQUAL_HEX8(0x7Eu, frame.Data[2]);
+    Com_IpduGroupStop(vehicle);
+    TEST_ASSERT_EQUAL_UINT(complete ? 0u : 1u, stop_errors);
+    if (!complete) {
+        TEST_ASSERT_EQUAL_UINT16(0u, stopped_handle);
+    }
+}
+
+static void test_cycle_completes_sequence(void)
+{
+    stop_after_cycle(TRUE);
+}
+
+static void test_cycle_before_final_success(void)
+{
+    stop_after_cycle(FALSE);
+}
+
+/* NT-09. The FD frame from T1 stays pending. With cyclic MDT on, expiry
+ * at T10 preempts the third inline success. With it off, T8 suffices. */
+static void test_inline_completes_sequence(void)
+{
+    send_byte(ComConf_ComSignal_FdByte, 0x48u);
+    tick();
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            CanIf_SetPduMode(0u, CANIF_TX_OFFLINE_ACTIVE));
+    for (unsigned i = 0u; i < 9u; ++i) {
+        tick();
+    }
+#if (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON
+    const unsigned expired = 1u;
+#else
+    const unsigned expired = 0u;
+#endif /* (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON */
+    TEST_ASSERT_EQUAL_UINT(expired, fd_timeouts);
+    Com_IpduGroupStop(vehicle);
+    TEST_ASSERT_EQUAL_UINT(expired, stop_errors);
+#if (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON
+    TEST_ASSERT_EQUAL_UINT16(3u, stopped_handle);
+#endif /* (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON */
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_HEX32(AOSAR_CAN_FD_FLAG | 0x422u, frame.CanId);
+    TEST_ASSERT_EQUAL_UINT8(64u, frame.Length);
+    TEST_ASSERT_EQUAL_HEX8(0x48u, frame.Data[63]);
+    TEST_ASSERT_EQUAL_UINT(expired, stop_errors);
+}
+
 /* Only one hardware frame remains after the inline success. */
 static void test_inline_confirmation(void)
 {
@@ -393,6 +467,9 @@ int main(void)
     RUN_TEST(test_failed_attempts);
     RUN_TEST(test_late_replaced_event);
 #if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
+    RUN_TEST(test_cycle_completes_sequence);
+    RUN_TEST(test_cycle_before_final_success);
+    RUN_TEST(test_inline_completes_sequence);
     RUN_TEST(test_inline_confirmation);
 #endif /* (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
     RUN_TEST(test_switch_and_stop);

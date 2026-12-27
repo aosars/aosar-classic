@@ -80,6 +80,9 @@ FrTp 仍为 ISO 传输协议。CAN XL 与经典 CAN、CAN FD 分开规划。
   [外部 ECU 回归](../tests/integration/ecu.cmake)核对目录信任声明，通过 Classic 构建验证手写 Com 表。
   Com 还校验每个发送 I-PDU 的填充字节，验证启动和带初始化重启时的[载荷初值](tx-contract.zh-CN.md)。
   构建和 Com 按信号及信号组的拍数推导最短发送超时（`SWS_Com_00445`）。
+  主机验证 NORMAL 与 TP 的[最后一次停组错误回调](com-groups.zh-CN.md#尚未确认的发送触发)
+  和 C99 返回码（`SWS_Com_00479`、`SWS_Com_00865`），
+  覆盖同步和异步确认交错及回调中启动不同组。栈上限和中断时序仍待 MCU 验证。
   Comtype 和 Com 均保持部分实现，ARXML 时间换算和 MCU ABI 仍需独立证据。
 - **运行时上报**　LSduR、PduR 和 Spi 需要 `Det_ReportRuntimeError`
   （`CP_SWS_LSduR_91015`、`SWS_PduR_91001`、`SWS_Spi_00389`）。
