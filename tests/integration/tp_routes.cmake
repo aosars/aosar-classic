@@ -106,11 +106,13 @@ function(check_services)
     if(NOT symbols MATCHES "(^|\n)Com_TriggerIPDUSend T ")
         message(FATAL_ERROR "Missing plain Com trigger")
     endif()
-    # TP remains enabled, but Com must not depend on the cancellation API.
+    # The dependency follows the Com switch, even with TP always enabled.
     execute_process(COMMAND nm -u -P native/bsw/communication/Com/libaosar_com.a
         OUTPUT_VARIABLE calls COMMAND_ERROR_IS_FATAL ANY)
+    set(cancel_api "PduR_ComCancelTransmit U")
     if(NOT calls MATCHES "PduR_ComTransmit U" OR
-       calls MATCHES "PduR_ComCancelTransmit U")
+       (cancellation AND NOT calls MATCHES "${cancel_api}") OR
+       (NOT cancellation AND calls MATCHES "${cancel_api}"))
         message(FATAL_ERROR "Unexpected Com Tx dependencies")
     endif()
     foreach(api IN ITEMS TriggerIPDUSend ReceiveSignal ReceiveDynSignal
@@ -124,7 +126,12 @@ function(check_services)
 endfunction()
 
 function(profile normal_RX normal_TX det metadata)
-    message(STATUS "NORMAL ${normal_RX}/${normal_TX}, metadata ${metadata}")
+    set(cancellation OFF)
+    if("CANCEL" IN_LIST ARGN)
+        set(cancellation ON)
+    endif()
+    message(STATUS "NORMAL ${normal_RX}/${normal_TX}, metadata ${metadata}, "
+        "cancellation ${cancellation}")
     set(tp_RX 5)
     set(tp_TX 4)
     header(CanIf "")
@@ -138,16 +145,16 @@ function(profile normal_RX normal_TX det metadata)
 #define CANTP_RX_NSDU_COUNT 5u
 #define CANTP_TX_NSDU_COUNT 4u
 #define CANTP_MAIN_FUNCTION_PERIOD_US 1000u]=])
-    header(Com [=[
+    header(Com "
 #define COM_RX_TP_COUNT 5u
 #define COM_TX_TP_COUNT 4u
 #define COM_TX_ACK_CALLBACK_COUNT 1u
-#define COM_CANCELLATION_SUPPORT STD_OFF
+#define COM_CANCELLATION_SUPPORT STD_${cancellation}
 #define COM_TX_TIMEOUT_DEM STD_ON
 #define COM_RX_TP_BYTES 96u
 #define COM_TX_TP_BYTES 88u
 #define COM_RX_TP_MAX_LENGTH 69u
-#define COM_TX_TP_MAX_LENGTH 69u]=])
+#define COM_TX_TP_MAX_LENGTH 69u")
 
     if(cross)
         # Simulate an exporter preserving timestamps across all profiles.
@@ -188,23 +195,9 @@ function(profile normal_RX normal_TX det metadata)
     check_map_recovery()
 endfunction()
 
-# Keep the restored inputs as old as the rejected ones on Linux.
-function(restore_input path original)
-    file(WRITE "${path}" "${original}")
-    if(cross)
-        execute_process(COMMAND touch -t 200001010000 "${path}"
-            COMMAND_ERROR_IS_FATAL ANY)
-    endif()
-endfunction()
-
-# Mutate one field at a time in the generated test directory. A compiler
-# failure unrelated to the intended diagnostic must not satisfy the case.
+# Resolve the fixture-relative path before applying a backdated change.
 function(reject_route file before after reason)
-    set(path "${ecu}/${file}")
-    file(READ "${path}" original)
-    change("${path}" "${before}" "${after}")
-    reject_config("${reason}")
-    restore_input("${path}" "${original}")
+    reject_change("${ecu}/${file}" "${before}" "${after}" "${reason}")
 endfunction()
 
 function(check_map_recovery)
@@ -256,27 +249,28 @@ function(check_target_counts direction)
         endif()
         reject_target_twice("Incomplete ${direction} routes")
         foreach(module IN ITEMS LSduR PduR CanIf Com)
-            restore_input("${ecu}/include/${module}_Cfg.h" "${saved_${module}}")
+            write_input("${ecu}/include/${module}_Cfg.h" "${saved_${module}}")
         endforeach()
         build_and_compare()
     endforeach()
 endfunction()
 
 profile(0 0 OFF DEFAULT)
-# The FD route supports cancellation at CanTp. Isolate the global Com
-# switch, then the peer capability, using the nonidentity return map.
-set(com_table "${ecu}/src/Com_Cfg.c")
+# ECUC_Com_00709. Isolate the global switch, then remove each peer
+# capability separately while the two confirmation IDs are reversed.
 set(com_header "${ecu}/include/Com_Cfg.h")
 set(cancel "COM_CANCELLATION_SUPPORT STD_")
 set(fd ".PduRId = (PDUR_TX_ROUTE_COUNT) + 1u,")
 set(request "${fd} .CancelOnTimeout = TRUE,")
-change("${com_table}" "${fd}" "${request}")
-reject_config("route for I-PDU 1")
+reject_route(src/Com_Cfg.c "${fd}" "${request}" "route for I-PDU 1")
 change("${com_header}" "${cancel}OFF" "${cancel}ON")
 check_map_recovery()
-reject_route(src/CanTp_Cfg.c ".Tc = TRUE" ".Tc = FALSE"
-    "Invalid CanTp configuration or TP route")
-change("${com_table}" "${request}" "${fd}")
+foreach(fc IN ITEMS 6 7)
+    set(slot ".FcSlot = ${fc}u },\n      .Tc = ")
+    reject_route(src/CanTp_Cfg.c "${slot}TRUE" "${slot}FALSE"
+        "Invalid CanTp configuration or TP route")
+    check_map_recovery()
+endforeach()
 change("${com_header}" "${cancel}ON" "${cancel}OFF")
 check_map_recovery()
 # Off accepts omitted counts or explicit zeros, never a storage request.
@@ -330,7 +324,7 @@ if(cross)
         endforeach()
         reject(cross aosar_host_config "Incomplete ${direction} routes")
         foreach(module IN ITEMS LSduR PduR)
-            restore_input("${ecu}/include/${module}_Cfg.h" "${saved_${module}}")
+            write_input("${ecu}/include/${module}_Cfg.h" "${saved_${module}}")
         endforeach()
     endforeach()
 endif()
@@ -363,7 +357,7 @@ if(cross)
         foreach(count IN LISTS counts)
             target_count(Com COM_${side}_METADATA_COUNT 0 "${count}")
             reject_target_twice("Com metadata disabled")
-            restore_input("${path}" "${original}")
+            write_input("${path}" "${original}")
             build_and_compare()
         endforeach()
     endforeach()
@@ -371,10 +365,18 @@ endif()
 # Toggle only metadata on pure TP, then keep DET off while exercising
 # fixed-ID signal services with each possible NORMAL prefix.
 profile(0 0 OFF ON)
-profile(2 0 OFF ON)
-profile(2 2 OFF ON)
-profile(0 2 OFF ON)
-profile(0 2 ON ON)
+profile(2 0 OFF ON CANCEL)
+profile(2 2 OFF ON CANCEL)
+# Reuse the first NORMAL or TP source. Both maps have valid counts,
+# but confirmations can no longer reach the second I-PDU.
+reject_route(src/Com_Cfg.c ".PduRId = 1u" ".PduRId = 0u"
+    "route for I-PDU 5")
+check_map_recovery()
+reject_route(src/Com_Cfg.c "${fd}" ".PduRId = (PDUR_TX_ROUTE_COUNT) + 0u,"
+    "Invalid CanTp configuration or TP route")
+check_map_recovery()
+profile(0 2 OFF ON CANCEL)
+profile(0 2 ON ON CANCEL)
 reject_route(include/Com_Cfg.h "COM_META_DATA_SUPPORT STD_ON"
     "COM_META_DATA_SUPPORT STD_OFF" "Inconsistent metadata switches")
 foreach(direction IN ITEMS Rx Tx)
@@ -383,5 +385,5 @@ foreach(direction IN ITEMS Rx Tx)
     reject_route(include/Com_Cfg.h "${key} 0u" "${key} 1u"
         "Invalid Com ${direction} metadata slots")
 endforeach()
-profile(0 0 ON ON)
-profile(0 0 ON OFF)
+profile(0 0 ON ON CANCEL)
+profile(0 0 ON OFF CANCEL)

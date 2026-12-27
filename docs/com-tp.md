@@ -118,6 +118,22 @@ one `PREPASSED` per direction. With reception monitoring disabled, a
 segmented transfer on either bus still delivers data and reports Tx
 success alone. Com does not request Rx cancellation.
 
+The [route loopback](../tests/integration/routes/test_routes.c) advances
+only Com while testing its Tx deadlines. The 10-byte Classical CAN
+transfer uses three ticks for the first request and two thereafter.
+The 69-byte FD transfer uses two and three. For each route, first
+deliver CTS after expiry, then on a later transfer deliver CTS one
+tick before expiry and confirm the CF after expiry. Each timeout
+reports one `PREFAILED` to its own event, even without a user timeout
+callback. With cancellation enabled, late CTS cannot start a CF and
+confirmation of an already posted CF earns no ACK. With cancellation
+disabled, the transfer completes and the ACK still arrives. Neither
+late result reports `PREPASSED`. Reuse the route immediately and check
+the new payload, ACK handle and `PREPASSED` on the next success.
+The one-byte SF has a one-tick deadline and never requests cancellation.
+It reports `PREFAILED` once for `0x604`. Its late confirmation still
+delivers the ACK without a second Dem report.
+
 TP-21 and TP-26–29 check [success callbacks](com-tx-timing.md#tx-success-notifications)
 after whole transfers. Skipped periods and segment copies earn no success.
 TP-27 checks that rejection and acceptance alone leave the count at zero.

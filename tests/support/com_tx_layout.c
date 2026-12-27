@@ -25,6 +25,9 @@
 #ifndef TEST_INVALID_TX_TRANSFER
 #define TEST_INVALID_TX_TRANSFER STD_OFF
 #endif /* !defined(TEST_INVALID_TX_TRANSFER) */
+#ifndef TEST_INVALID_TX_SOURCE
+#define TEST_INVALID_TX_SOURCE STD_OFF
+#endif /* !defined(TEST_INVALID_TX_SOURCE) */
 
 #if (TEST_INVALID_TX_TRANSFER) == STD_ON
 /* Zero capacity is valid for PENDING, but offers no value to compare. */
@@ -45,7 +48,12 @@ const Com_TxIPduConfigType Com_TxIPdus[COM_TX_IPDU_COUNT] = {
     },
     {
         .Layout = { 2u, 2u, 2u, COM_NORMAL },
+#if (TEST_INVALID_TX_SOURCE) == STD_ON
+        /* Both valid frame layouts would share one confirmation path. */
+        .PduRId = 0u,
+#else
         .PduRId = 1u,
+#endif /* (TEST_INVALID_TX_SOURCE) == STD_ON */
 #if (TEST_INVALID_TX_FILL) == STD_ON
         .UnusedAreasDefault = 256u,
 #else

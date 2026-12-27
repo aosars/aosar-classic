@@ -68,37 +68,79 @@ reject_change("${table}" "${policies}" "${offset} .SubstituteValue = 127u },"
 change("${table}" "${policies}" "${offset} .SubstituteValue = UINT64_MAX },")
 accept_config()
 
-# ECUC_Com_00183, ECUC_Com_00263. Distinct time bases, inclusive 3600 s.
-# A shorter period on the same I-PDU must not hide an oversized row.
-set(base_RX "COM_MAIN_RX_TIME_BASE_US 1000u")
-set(base_TX "COM_MAIN_TX_TIME_BASE_US 2000u")
-change("${header}" "COM_MAIN_RX_TIME_BASE_US 10000u"
-    "${base_RX}\n#define ${base_TX}")
-set(rx_first ".FirstTimeoutTicks = 3600000u")
-set(rx_period ".TimeoutTicks = 3600000u")
-change("${table}" ".FirstTimeoutTicks = 20u, .TimeoutTicks = 10u"
-    "${rx_first}, ${rx_period}")
-set(tx_first ".FirstTimeoutTicks = 1800000u")
-set(tx_period ".TimeoutTicks = 1800000u")
-set(clear ".ClearUpdateBit = COM_CLEAR_ON_CONFIRMATION,")
-change("${table}" "${clear}\n        .FirstTimeoutTicks = 5u"
-    "${clear}\n        ${tx_first}")
-change("${table}" ".TimeoutTicks = 19u" "${tx_period}")
 # SWS_Com_00333. Neither FdCounter nor FdStreamTx is monitored.
 change("${table}" ".FirstTimeoutTicks = 1u, .TimeoutTicks = 0u"
     ".FirstTimeoutTicks = UINT32_MAX, .TimeoutTicks = 0u")
 set(stream "AOSAR_AT(ComConf_ComIPdu_FdStreamTx){")
 change("${table}" "${stream}"
     "${stream}\n        .FirstTimeoutTicks = UINT32_MAX,")
-accept_config()
-reject_change("${table}" "${rx_first}" ".FirstTimeoutTicks = 3600001u"
-    "${layout}")
-reject_change("${table}" "${rx_period}" ".TimeoutTicks = 3600001u" "${layout}")
-reject_change("${table}" "${tx_first}" ".FirstTimeoutTicks = 1800001u" "${tx}")
-reject_change("${table}" "${tx_period}" ".TimeoutTicks = 1800001u" "${tx}")
+
+# ECUC_Com_00183, ECUC_Com_00263. Check each interval before choosing
+# a minimum. Zero here omits the macro and retains the full tick range.
+function(check_deadlines rx_us tx_us)
+    message(STATUS "Com deadline bases in us: Rx ${rx_us}, Tx ${tx_us}")
+    file(READ "${header}" saved_header)
+    file(READ "${table}" saved_table)
+    set(bases "")
+    foreach(side IN ITEMS rx tx)
+        if(${side}_us)
+            string(TOUPPER "${side}" key)
+            set(us "${${side}_us}")
+            string(APPEND bases "#define COM_MAIN_${key}_TIME_BASE_US ${us}u\n")
+            math(EXPR ${side}_max "3600000000 / ${us}")
+            math(EXPR ${side}_over "${${side}_max} + 1")
+        else()
+            set(${side}_max 4294967295)
+        endif()
+    endforeach()
+    change("${header}" "#define COM_MAIN_RX_TIME_BASE_US 10000u" "${bases}")
+
+    # Match the whole Rx pair and anchor each Tx field. Equal bases
+    # must not make one rejection change both directions.
+    set(first ".FirstTimeoutTicks = ")
+    set(period ".TimeoutTicks = ")
+    set(pair "${first}${rx_max}u, ${period}${rx_max}u")
+    set(tx_first "COM_CLEAR_ON_CONFIRMATION,\n        ${first}")
+    set(tx_period "#endif /* FdData without repetitions */\n        ${period}")
+    change("${table}" "${first}20u, ${period}10u" "${pair}")
+    change("${table}" "${tx_first}5u" "${tx_first}${tx_max}u")
+    change("${table}" "${tx_period}19u" "${tx_period}${tx_max}u")
+    accept_config()
+    if(rx_us)
+        reject_change("${table}" "${pair}"
+            "${first}${rx_over}u, ${period}${rx_max}u" "${layout}")
+        reject_change("${table}" "${pair}"
+            "${first}${rx_max}u, ${period}${rx_over}u" "${layout}")
+    endif()
+    if(tx_us)
+        foreach(field IN ITEMS tx_first tx_period)
+            reject_change("${table}" "${${field}}${tx_max}u"
+                "${${field}}${tx_over}u" "${tx}")
+        endforeach()
+    endif()
+    accept_config()
+    write_input("${header}" "${saved_header}")
+    write_input("${table}" "${saved_table}")
+endfunction()
+
+check_deadlines(7 13)
+check_deadlines(13 7)
+check_deadlines(1 1)
+check_deadlines(1001 1999)
+check_deadlines(0 13)
+check_deadlines(7 0)
+check_deadlines(0 0)
+check_deadlines(1000 2000)
+
 # Either product would wrap to less than one tick in 32 bits.
-reject_change("${table}" "${rx_period}" ".TimeoutTicks = 4294968u" "${layout}")
-reject_change("${table}" "${tx_period}" ".TimeoutTicks = 2147484u" "${tx}")
+set(base_RX "COM_MAIN_RX_TIME_BASE_US 1000u")
+set(base_TX "COM_MAIN_TX_TIME_BASE_US 2000u")
+change("${header}" "COM_MAIN_RX_TIME_BASE_US 10000u"
+    "${base_RX}\n#define ${base_TX}")
+reject_change("${table}" ".TimeoutTicks = 10u," ".TimeoutTicks = 4294968u,"
+    "${layout}")
+reject_change("${table}" ".TimeoutTicks = 19u," ".TimeoutTicks = 2147484u,"
+    "${tx}")
 foreach(side IN ITEMS RX TX)
     set(key "COM_MAIN_${side}_TIME_BASE_US")
     foreach(value IN ITEMS 0u 4294967296ULL)

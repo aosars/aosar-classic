@@ -80,27 +80,20 @@ static void echo(Can_IdType id, uint8 size, uint8 pci, uint32 expectedAcks)
  * the ECU table. Both signal lists deliberately start in reverse order. */
 typedef struct
 {
-    PduIdType ipdu;
-    Com_SignalIdType txSignal;
-    Com_SignalIdType rxSignal;
-    CbkHandleIdType ack;
-    Can_IdType dataId;
-    Can_IdType flowId;
-    uint8 length;
-    uint8 firstBytes;
-    uint8 lastBytes;
+    PduIdType ipdu;            /**< Local Com transmit handle. */
+    Com_SignalIdType txSignal; /**< Source signal after the Rx range. */
+    Com_SignalIdType rxSignal; /**< Destination signal in the loopback. */
+    CbkHandleIdType ack;       /**< User handle on successful transmission. */
+    Dem_EventIdType event;     /**< Tx deadline event, zero if unmonitored. */
+    Can_IdType dataId;         /**< CAN identifier for the FF and CF. */
+    Can_IdType flowId;         /**< Reverse FC identifier. */
+    uint8 length;              /**< SDU size in bytes, at most 69. */
+    uint8 firstBytes;          /**< FF length including the PCI. */
+    uint8 lastBytes;           /**< CF length including the PCI. */
 } transfer_case;
 
-static void transfer(const transfer_case *route, uint8 marker)
+static void submit(const transfer_case *route, const uint8 *data)
 {
-    const uint8 length = route->length;
-    const uint32 before = route_ack_count;
-    uint8 data[69];
-    uint8 received[69] = { 0u };
-    TEST_ASSERT_TRUE(length <= sizeof(data));
-    for (uint32 i = 0u; i < length; ++i) {
-        data[i] = (uint8)(marker + i);
-    }
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignal(route->txSignal, data));
 #if (COM_META_DATA_SUPPORT) == STD_ON
     /* A fixed ID ignores the temporary selection even with no slots. */
@@ -111,17 +104,107 @@ static void transfer(const transfer_case *route, uint8 marker)
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(route->ipdu));
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
     Com_MainFunctionTx_Host();
+}
+
+/* Exactly one report must match this route and deadline outcome. */
+static void check_event(uint32 before, Dem_EventIdType event,
+                        Dem_EventStatusType status)
+{
+    TEST_ASSERT_EQUAL_UINT32(before + 1u, route_event_count);
+    TEST_ASSERT_EQUAL_UINT16(event, route_event_id);
+    TEST_ASSERT_EQUAL_UINT8(status, route_event_status);
+}
+
+static void transfer(const transfer_case *route, uint8 marker)
+{
+    const uint8 length = route->length;
+    const uint32 before = route_ack_count;
+    const uint32 events = route_event_count;
+    uint8 data[69];
+    uint8 received[69] = { 0u };
+    TEST_ASSERT_TRUE(length <= sizeof(data));
+    for (uint32 i = 0u; i < length; ++i) {
+        data[i] = (uint8)(marker + i);
+    }
+    submit(route, data);
     TEST_ASSERT_EQUAL_UINT32(before, route_ack_count);
     echo(route->dataId, route->firstBytes, 0x10u, before);
     echo(route->flowId, 3u, 0x30u, before);
+    TEST_ASSERT_EQUAL_UINT32(events, route_event_count);
     echo(route->dataId, route->lastBytes, 0x21u, before + 1u);
     TEST_ASSERT_EQUAL_UINT16(route->ack, route_ack_handle);
+    if (route->event != 0u) {
+        check_event(events, route->event, DEM_EVENT_STATUS_PREPASSED);
+    } else {
+        TEST_ASSERT_EQUAL_UINT32(events, route_event_count);
+    }
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignal(route->rxSignal, received));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(data, received, length);
 }
 
-/* With the rotated slot maps, the third request receives its FC at
- * slot zero. The fourth returns its confirmation through slot zero. */
+/* TP-30/31. Advance only Com. On the first deadline CTS arrives late.
+ * On the next deadline CTS arrives on the last valid tick, but the
+ * mailbox completes the CF after expiry. Neither case can earn a pass. */
+static void expire_transfer(const transfer_case *route, uint8 ticks,
+                            boolean lateCts)
+{
+    const uint32 acks = route_ack_count;
+    const uint32 events = route_event_count;
+    const uint8 data[69] = { [0] = 0xB7u, [9] = 0xC1u, [68] = 0xF2u };
+    uint8 cts[3] = { 0x30u, 0u, 0u };
+    Aosar_HostCanFrameType frame;
+    submit(route, data);
+    TEST_ASSERT_EQUAL_UINT32(events, route_event_count);
+    TEST_ASSERT_EQUAL_UINT32(acks, route_ack_count);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_HEX32(route->dataId, frame.CanId);
+    TEST_ASSERT_EQUAL_UINT8(route->firstBytes, frame.Length);
+    TEST_ASSERT_EQUAL_HEX8(0x10u, frame.Data[0]);
+    TEST_ASSERT_EQUAL_UINT8(route->length, frame.Data[1]);
+    TEST_ASSERT_EQUAL_HEX8(data[0], frame.Data[2]);
+    for (uint8 tick = 1u; tick < ticks; ++tick) {
+        Com_MainFunctionTx_Host();
+        TEST_ASSERT_EQUAL_UINT32(events, route_event_count);
+        TEST_ASSERT_EQUAL_UINT32(acks, route_ack_count);
+    }
+    if (!lateCts) {
+        inject(route->flowId, cts, 3u);
+        TEST_ASSERT_EQUAL_UINT32(events, route_event_count);
+        TEST_ASSERT_EQUAL_UINT32(acks, route_ack_count);
+    }
+    Com_MainFunctionTx_Host();
+    check_event(events, route->event, DEM_EVENT_STATUS_PREFAILED);
+    TEST_ASSERT_EQUAL_UINT32(acks, route_ack_count);
+    if (lateCts) {
+        inject(route->flowId, cts, 3u);
+    }
+
+    /* Cancellation prevents a new CF, but cannot retract a posted one.
+     * With cancellation off, either late completion still earns its ACK. */
+#if (COM_CANCELLATION_SUPPORT) == STD_ON
+    if (lateCts) {
+        TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
+    } else
+#endif /* (COM_CANCELLATION_SUPPORT) == STD_ON */
+    {
+        TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+        TEST_ASSERT_EQUAL_HEX32(route->dataId, frame.CanId);
+        TEST_ASSERT_EQUAL_UINT8(route->lastBytes, frame.Length);
+        TEST_ASSERT_EQUAL_HEX8(0x21u, frame.Data[0]);
+        TEST_ASSERT_EQUAL_HEX8(data[route->length - 1u],
+                               frame.Data[frame.Length - 1u]);
+    }
+#if (COM_CANCELLATION_SUPPORT) == STD_ON
+    TEST_ASSERT_EQUAL_UINT32(acks, route_ack_count);
+#else
+    TEST_ASSERT_EQUAL_UINT32(acks + 1u, route_ack_count);
+    TEST_ASSERT_EQUAL_UINT16(route->ack, route_ack_handle);
+#endif /* (COM_CANCELLATION_SUPPORT) == STD_ON */
+    TEST_ASSERT_EQUAL_UINT32(events + 1u, route_event_count);
+}
+
+/* The rotated maps use slot zero for the eight-byte SDU's FC and
+ * for the single-byte SDU's confirmation. */
 static void check_first_slots(void)
 {
     static const transfer_case octets = { .ipdu = 2u,
@@ -135,6 +218,7 @@ static void check_first_slots(void)
                                           .lastBytes = 3u };
     transfer(&octets, 0xC1u);
     const uint32 before = route_ack_count;
+    const uint32 events = route_event_count;
     const uint8 data = 0xA9u;
     Aosar_HostCanFrameType frame;
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_SendSignal(8u + TEST_NORMAL_RX, &data));
@@ -143,14 +227,12 @@ static void check_first_slots(void)
     TEST_ASSERT_EQUAL_UINT32(before, route_ack_count);
     /* No user timeout table. Hold the SF until the one-tick deadline
      * expires. Late success still acknowledges the frame, without a pass. */
-    TEST_ASSERT_EQUAL_UINT32(1u, route_event_count);
+    TEST_ASSERT_EQUAL_UINT32(events, route_event_count);
     Com_MainFunctionTx_Host();
-    TEST_ASSERT_EQUAL_UINT32(2u, route_event_count);
-    TEST_ASSERT_EQUAL_UINT16(0x604u, route_event_id);
-    TEST_ASSERT_EQUAL_UINT8(DEM_EVENT_STATUS_PREFAILED, route_event_status);
+    check_event(events, 0x604u, DEM_EVENT_STATUS_PREFAILED);
     TEST_ASSERT_EQUAL_UINT32(before, route_ack_count);
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
-    TEST_ASSERT_EQUAL_UINT32(2u, route_event_count);
+    TEST_ASSERT_EQUAL_UINT32(events + 1u, route_event_count);
     TEST_ASSERT_EQUAL_UINT32(before + 1u, route_ack_count);
     TEST_ASSERT_EQUAL_UINT16(0x587u, route_ack_handle);
     TEST_ASSERT_EQUAL_HEX32(0x304u, frame.CanId);
@@ -188,6 +270,7 @@ static void test_profiles(void)
                                            .txSignal = 6u + TEST_NORMAL_RX,
                                            .rxSignal = 1u,
                                            .ack = 0x143u,
+                                           .event = 0x430u,
                                            .dataId = 0x301u,
                                            .flowId = 0x311u,
                                            .length = 10u,
@@ -197,6 +280,7 @@ static void test_profiles(void)
                                       .txSignal = 5u + TEST_NORMAL_RX,
                                       .rxSignal = 0u,
                                       .ack = 0x254u,
+                                      .event = 0x431u,
                                       .dataId = 0x40000302u,
                                       .flowId = 0x40000312u,
                                       .length = 69u,
@@ -213,12 +297,15 @@ static void test_profiles(void)
 #if ((COM_META_DATA_SUPPORT) == STD_ON) && ((COM_DEV_ERROR_DETECT) == STD_OFF)
     check_empty_slots();
 #endif /* metadata API enabled without DET */
-    transfer(&classic, 0x41u);
     TEST_ASSERT_EQUAL_UINT32(0u, route_event_count);
+    expire_transfer(&classic, 3u, TRUE);
+    transfer(&classic, 0x41u);
+    expire_transfer(&fd, 2u, TRUE);
     transfer(&fd, 0x81u);
-    TEST_ASSERT_EQUAL_UINT32(1u, route_event_count);
-    TEST_ASSERT_EQUAL_UINT16(0x431u, route_event_id);
-    TEST_ASSERT_EQUAL_UINT8(DEM_EVENT_STATUS_PREPASSED, route_event_status);
+    expire_transfer(&classic, 2u, FALSE);
+    transfer(&classic, 0x51u);
+    expire_transfer(&fd, 3u, FALSE);
+    transfer(&fd, 0x91u);
     check_first_slots();
     /* The last Rx N-SDU uses data slot 4. An accepted sample makes a
      * missing frame distinguishable from the next filtered update. */
@@ -264,7 +351,7 @@ static void test_profiles(void)
     TEST_ASSERT_EQUAL_HEX8(command, frame.Data[0]);
 #endif /* TEST_NORMAL_TX > 0u */
     transfer(&classic, 0x61u);
-    TEST_ASSERT_EQUAL_UINT32(2u, route_event_count);
+    TEST_ASSERT_EQUAL_UINT32(10u, route_event_count);
 }
 
 int main(int argc, char *argv[])

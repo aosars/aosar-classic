@@ -228,6 +228,38 @@ add_stack_case(cantp_fixed_stack stack_channels
 add_stack_case(cantp_fixed_specific specific_channels
     cantp_fixed_transport 65534 65535 TEST_SPECIFIC)
 
+# Bypass the ECU checker so a bad source reaches Com_Init. Compile the
+# loopback callbacks once and link a separate read-only table per fault.
+add_library(com_source_probe OBJECT stack/test_stack.c)
+target_link_libraries(com_source_probe PUBLIC
+    stack_channels stack_com cantp_stack_transport test_schm_binding
+    aosar_host_det test_cantp_check unity
+)
+target_compile_definitions(com_source_probe PRIVATE STACK_CANCEL_RX_NSDU=65534u)
+function(check_tx_source fault normal tp)
+    set(name com_source_${fault})
+    add_executable(test_${name} stack/ecu.c)
+    target_link_libraries(test_${name} PRIVATE com_source_probe)
+    target_compile_definitions(test_${name} PRIVATE
+        STACK_NORMAL_SOURCE=${normal}u STACK_TP_SOURCE=${tp}u
+    )
+    if(AOSAR_COM_DEV_ERROR_DETECT)
+        add_test(NAME ${name} COMMAND "${CMAKE_COMMAND}" -DSUITE=invalid_tx
+            "-DPROGRAM=$<TARGET_FILE:test_${name}>"
+            -P "${PROJECT_SOURCE_DIR}/tests/check_stop.cmake"
+        )
+    else()
+        add_test(NAME ${name} COMMAND test_${name} com)
+    endif()
+endfunction()
+
+# Exchange two unique IDs across the boundary. Seven is inside the
+# nine-signal scratch array but outside the seven transmit I-PDUs.
+check_tx_source(swap 2 0)
+check_tx_source(duplicate_tp 0 3)
+check_tx_source(limit 0 7)
+check_tx_source(max 0 65535)
+
 # Controlled confirmations, copy budgets and sparse N-SDU handles.
 foreach(profile IN ITEMS pending sev_pending)
     set(target test_cantp_${profile})

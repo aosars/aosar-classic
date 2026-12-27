@@ -327,8 +327,14 @@ and generate C tables, starting with Com.
    TP-16 checks shared and independent timers. Full signal references,
    source seconds and variants remain open (`ECUC_Com_00344`,
    `ECUC_Com_00183`, `ECUC_Com_00263`), leaving 14 partial Com entries.
-   Next trace cancellation support through the lower routes for NORMAL
-   and Com Rx (`ECUC_Com_00709`). `ECUC_Com_10047` needs symbolic Dem bindings.
+   The host checks Tx source ranges and uniqueness at initialization
+   with DET off and on. It also checks swapped time bases and the last
+   whole tick within 3600 seconds. TP-30/31 cover late CTS and
+   CF confirmation with cancellation off and on. Keep NORMAL and
+   Com Rx cancellation out of generated tables until a supported lower
+   path and a Com use case are available (`ECUC_Com_00709`).
+   Next check metadata defaults and item bindings across Com, PduR and
+   CanTp. `ECUC_Com_10047` still needs symbolic Dem bindings.
 2. **Independent configurator.** Select the ECU in R26-11 ARXML. Generate
    `ComStack_Types.h`, `Com_Cfg.h` and `Com_Cfg.c`. Reject IDs outside
    `uint16`, lengths outside `uint32` and `ComTxIPduUnusedAreasDefault`

@@ -108,9 +108,14 @@ no NM. With DET off, it switches profiles in place and returns to pure
 TP. With DET on, it repeats both profiles without NORMAL Rx.
 Two pure TP transitions change only the metadata switches. With the API
 on, zero slots and DET off, exercise all four NORMAL combinations.
-The twelve builds also check Tx deadline events without user timeout
-callbacks. In pure TP, change the cancellation switch and CanTp capability
-separately, then compare the repaired objects on Linux.
+Six builds disable cancellation and six enable it. Both sets cover all
+four NORMAL combinations. They check Tx deadline events without user
+timeout callbacks. In pure TP, check the global switch and then remove
+`CanTpTc` separately from each of the two segmented routes requesting
+timeout cancellation. The single-frame route reporting event `0x604`
+uses monitoring alone. In mixed builds, reuse a NORMAL or TP source.
+Check rejection and compare the restored native and Generic objects
+on Linux.
 
 | NORMAL Rx / Tx | Com I-PDUs Rx / Tx | CanIf frames Rx / Tx |
 | --- | --- | --- |
@@ -654,10 +659,16 @@ The precompile switch `COM_CANCELLATION_SUPPORT` defaults to `STD_ON`
 The per-I-PDU flag defaults to false. Set it only on a monitored TP Tx
 I-PDU with `CanTpTc` enabled on the mapped N-SDU. The checker follows
 the return map, even when the lower ID differs from the Com handle.
-The host has no NORMAL or Com Rx cancellation path.
+The current CanIf path cannot cancel a NORMAL frame. Com does not
+request cancellation when an Rx deadline expires. The Tx deadline
+rule in `SWS_Com_00708` applies to transmission.
 
-TP source handles follow
-the NORMAL range in PduR. Map each to one CanTp N-SDU and map the return
+Each Com Tx I-PDU must own a distinct `PduRId`. NORMAL sources come
+first, followed by TP sources, regardless of Com table order.
+`Com_Init` checks the range, type and uniqueness before loading Tx data.
+It reuses the signal assignment flags after checking every signal.
+The build also checks the round trip through the lower layers.
+Map each TP source to one CanTp N-SDU and map the return
 handle separately. Set `RequiresMetaData` for addressed routes. The test
 ECU checks the peer's return handle and address requirements before
 startup. Drain old results before reusing a stopped route.

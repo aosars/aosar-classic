@@ -108,7 +108,17 @@ cover 0, 255, 256 and `UINT32_MAX`. The build and
 256, including initialization with development detection off. The
 [external ECU](../tests/integration/ecu.cmake) rejects 256 twice, accepts
 255 and rejects `UINT32_MAX`. Object readback checks the Tx count separately
-from the receive length.
+from the receive length. `tx_invalid_source` gives two otherwise valid
+NORMAL I-PDUs one PduR source. The [mixed ECU](../tests/integration/cantp/stack/ecu.c)
+has two NORMAL and five TP sources for nine signals. The
+[`com_source_*` cases](../tests/integration/cantp/CMakeLists.txt) call
+[`Com_Init` directly](../tests/integration/cantp/stack/test_stack.c).
+They swap unique NORMAL and TP IDs, duplicate a TP source or use 7
+or 65535. ID 7 fits the signal array but exceeds the I-PDU range.
+Each fault reports `COM_E_INIT_FAILED` with DET enabled. With DET off,
+Com remains uninitialized and a read leaves the output unchanged.
+The [build checks](../tests/integration/tp_routes.cmake) independently
+reject duplicate NORMAL and TP bindings.
 `SWS_Com_00432` remains partial. Only pre-compile configuration via
 `Com_Init(NULL_PTR)` is supported.
 
@@ -227,9 +237,15 @@ and asynchronous Tx reports without a user ACK table.
 `ECUC_Com_10000` is H for default-on cancellation support and explicit
 disable. [External TP builds](../tests/integration/tp_routes.cmake) reject
 a request with the global switch off or the mapped CanTp capability off.
-They also check Dem reporting with no Tx timeout callback table.
-`ECUC_Com_00709` stays P for the missing NORMAL and Com Rx cancellation
-paths. `ECUC_Com_10047` stays P until symbolic references resolve to real
+The [TP-30/31 loopback](com-tp.md#deadlines-and-shutdown) checks late
+CTS and CF confirmation with cancellation off and on. Separate events
+`0x430` and `0x431` distinguish segmented Classical CAN and FD transfers.
+The single-frame route uses `0x604` without cancellation. Each expiry
+reports once with no user timeout table. Late success never reports a
+pass (`SWS_Com_00304`, `SWS_Com_00909`).
+`ECUC_Com_00709` stays P. CanIf has no NORMAL cancellation service
+here and the profile has no Com Rx cancellation binding.
+`ECUC_Com_10047` stays P until symbolic references resolve to real
 Dem events. [B12][B12] covers the reporting interface. The host uses a
 [test double](../tests/support/dem/Dem.h).
 
@@ -247,10 +263,14 @@ accepts the same reference order with only the group period.
 The host requires a common positive first interval for monitored Tx.
 `tx_invalid_period` rejects a longer, out-of-range period at `Com_Init`
 with DET off and on. The [native and Generic builds](../tests/integration/com_callbacks.cmake)
-use 1 ms Rx and 2 ms Tx ticks. They accept 3600 seconds for both intervals,
-reject one additional tick and reject products that would wrap in 32 bits.
-They accept an ignored first value of `UINT32_MAX` in both directions
-with zero period.
+use Rx/Tx periods of 1000/2000, 7/13, 13/7, 1/1 and 1001/1999 µs.
+For each direction and interval, the builds accept the largest whole
+tick count within 3600 seconds and reject one more tick. The tests then
+restore the table.
+The 1000/2000 pair also rejects products that would wrap in 32 bits.
+Three more cases omit one time base or both. Only a direction with
+no declared time base accepts `UINT32_MAX` ticks for enabled monitoring.
+With a zero recurring interval, both directions ignore that first value.
 The [TP receiver](../tests/unit/Com/test_com_tp.c) takes its three-tick
 first interval from LEVEL and four-tick period from STREAM. STATE's
 independent two- and three-tick intervals must never shorten either
