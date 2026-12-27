@@ -24,7 +24,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Com | 360 | 58 | 45 | 313 | 21 | 0 | 23 | 0 | 3 |
+| Com | 360 | 58 | 45 | 314 | 20 | 0 | 23 | 0 | 3 |
 | PduR | 85 | 16 | 11 | 50 | 2 | 0 | 30 | 0 | 3 |
 | CanTp | 257 | 10 | 10 | 212 | 39 | 1 | 3 | 0 | 2 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
@@ -36,7 +36,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1241 | 232 | 138 | 862 | 165 | 1 | 184 | 11 | 18 |
+| Total | 1241 | 232 | 138 | 863 | 164 | 1 | 184 | 11 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -100,11 +100,15 @@ bits (`SWS_Com_00015`, `SWS_Com_00217`, `SWS_Com_00117`).
 [Ungrouped signals](../tests/unit/Com/test_com_layout.c),
 [Classical CAN and FD pulls](../tests/acceptance/test_com_pull.c) and
 [a 72-byte TP transfer](../tests/unit/Com/tptx/test_tp_tx.c) check the
-result, including retained and initialized group restarts. For
+result. They cover all FD lengths from 64 down to 1, restored dynamic
+initial data, shared shadow groups and a 65-byte TP rewind. For
 `ECUC_Com_00017`, the [table checks](../tests/unit/Com/test_frame_tx.c)
 cover 0, 255, 256 and `UINT32_MAX`. The build and
 [initialization tests](../tests/acceptance/test_invalid_config.c) reject
-256, including initialization with development detection off.
+256, including initialization with development detection off. The
+[external ECU](../tests/integration/ecu.cmake) rejects 256 twice, accepts
+255 and rejects `UINT32_MAX`. Object readback checks the Tx count separately
+from the receive length.
 `SWS_Com_00432` remains partial. Only pre-compile configuration via
 `Com_Init(NULL_PTR)` is supported.
 
@@ -159,9 +163,22 @@ checks cross-PDU writes before first dispatch (host policy) and retry (00773).
 `NONE` suspends monitoring when an active alternative exists.
 Without repetitions, a late success can end a later timer on the same
 I-PDU even when the later submission failed. [Timeout tests][timeout] cover
-this ambiguity, rejection and callback ordering. The tables supply the
-effective first and subsequent intervals. Derivation of the minimum across
-different Tx timeouts remains open. Tx Dem remains disabled.
+this ambiguity, rejection and callback ordering. Tx Dem remains disabled.
+
+C09 covers the shortest positive regular interval per Tx I-PDU
+(`SWS_Com_00445`, H). The build and `Com_Init` share the calculation.
+TX-08 selects the minimum of 13, 3 and 15 ticks for Command and checks
+a group without a callback for FdData. The
+[TP test](../tests/unit/Com/tptx/test_tp_tx.c) confirms the first request
+after five of six ticks. The next request expires at four ticks, the period
+of the pending tail. The trigger has a nine-tick period. This also exercises
+transfer property independence in `SWS_Com_00481`.
+Invalid first intervals fail with DET on and off. The external ECU test
+rejects a missing group row and a period on a non-leading member, then
+accepts the same reference order with only the group period.
+The host accepts ticks and requires one common positive first interval
+when enabled. Checking individual values in seconds and converting ARXML
+remain open (`ECUC_Com_00183`, `ECUC_Com_00263`, P).
 
 [GRP-01 through GRP-08](com-groups.md#acceptance-contract) cover shared groups
 and stopped I-PDUs. [DM-01 through DM-12](../tests/acceptance/test_com_rx_timeout.c)
@@ -194,8 +211,10 @@ on and off. TP stop notifications cover triggered signals only (00479).
   00575 and 00794. TP-14 checks 00301, 00882 and 00883.
 - TP-17–32 map to C07–16, C18, C20–21 and P08–09. TP-30/31 verify
   C11 (00708) and P09 (00710, 00722, 00700) with a stub. Inject refusal
-  for TP-30. TP-31 covers active cancellation (T01, 00274, 00243, 00255,
-  00256).
+  for TP-30 and verify a single notification and a readable snapshot.
+  Without monitoring, the host rejects timeout cancellation even with a
+  positive first interval (`ECUC_Com_00709`, P). TP-31 covers active
+  cancellation (T01, 00274, 00243, 00255, 00256).
 
 ## PduR
 

@@ -1107,22 +1107,31 @@ expressions and IDs outside uint16 fail compilation.
 
 ## Transmit deadline configuration
 
-For [transmit monitoring](tx-contract.md#transmit-deadline-monitoring),
-derive one pair of tick counts per I-PDU before the build. The host uses
-[handwritten values](../config/README.md#handwritten-transmit-configuration).
+The host uses
+[handwritten tables](../config/README.md#handwritten-transmit-configuration)
+for [transmit monitoring](tx-contract.md#transmit-deadline-monitoring).
+Both the build checker and `Com_Init` derive the regular interval while
+checking the signal references.
 
-- [`ComTimeout`][timeout] applies to signals and signal groups. Exclude
-  entries with a missing or zero value and ignore their `ComFirstTimeout`
-  ([`SWS_Com_00333`][disabled]). Use the [shortest remaining timeout][min]
-  (`SWS_Com_00445`). With no entries left, disable monitoring. Include both
-  `PENDING` and `TRIGGERED` signals.
-- The initial host profile requires the same positive
-  [`ComFirstTimeout`][first] for all monitored entries in an I-PDU.
-  This is a host restriction. The transmit minimum rule covers `ComTimeout`.
-- Convert seconds using [`ComMainTxTimeBase`][base] for the assigned
-  `Com_MainFunctionTx` instance. Store the results in `FirstTimeoutTicks`
-  and `TimeoutTicks`. Zero `TimeoutTicks` disables monitoring regardless
-  of the first value.
+- Set `Com_TxSignalConfigType.TimeoutTicks` for each monitored signal.
+  For a group, set it only on the first member in reference order.
+  Other members must leave it zero. A missing or zero
+  [`ComTimeout`][timeout] excludes that entry and its first interval
+  ([`SWS_Com_00333`][disabled]).
+- Use the [shortest positive interval][min] per I-PDU (`SWS_Com_00445`).
+  Include both `PENDING` and `TRIGGERED`, even without notifications.
+  If no entry participates, ignore `FirstTimeoutTicks` and disable the
+  timer. Otherwise the host requires a common positive
+  [`ComFirstTimeout`][first] in `Com_TxIPduConfigType.FirstTimeoutTicks`.
+  The minimum rule applies only to the regular interval.
+- The independent configurator must check both parameters in seconds
+  (0–3600), check agreement on the first interval and convert to ticks
+  using the assigned [`ComMainTxTimeBase`][base]. Reject overflow and
+  positive intervals that round to zero before writing the tables.
+
+**Migration.** Remove `TimeoutTicks` from each private Tx I-PDU initializer.
+Use named fields and supply the individual periods on signal and group
+rows. Rebuild the tables and Com together. The public C99 API is unchanged.
 
 Allow one optional [`COM_TX_TOUT` callback][tout] per monitored signal
 (`SWS_Com_91018`). Bind its function and [`ComUserCbkHandleId`][user] in
@@ -1135,8 +1144,9 @@ selects an entry in `Com_TxTimeoutCallbacks`, supplied by the application at
 link time. Set `COM_TX_TIMEOUT_CALLBACK_COUNT` to zero for an empty table.
 
 The build and `Com_Init` [check](../bsw/communication/Com/config/Com_TxConfig.h)
-the first interval, reject bindings on disabled I-PDUs and reject out-of-range
-indices. Initialization also rejects null function pointers.
+the first interval and callback indices. They reject a binding on a disabled
+entry even if another entry monitors the same I-PDU. Initialization also
+rejects null function pointers.
 
 ## CMake targets
 

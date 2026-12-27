@@ -100,7 +100,7 @@ TP、Large Data Path、多播及驱动延迟取数另行设计。
 | PULL-07 | 经典 CAN 取数 8 字节成功且仅确认一次，拒绝 9 字节。 |
 | PULL-08 | 64 字节邮箱传入容量 64，返回长度 5，保留 FD 标志。 |
 | PULL-09 | 64 字节完整复制，65 字节拒绝写入。 |
-| PULL-10 | 逐档核对 FD 的 DLC 上取整，包括 9→12 补零。 |
+| PULL-10 | 从 64 字节逐字节缩短到 1 字节，每次核对载荷与 DLC 补零。 |
 | PULL-11 | 63 字节容量取 64 字节，回调一次，不复制、不清位。 |
 | PULL-12 | 邮箱忙时保留旧帧，不取数、不新增确认。 |
 | PULL-13 | I-PDU 已停止时逐层返回失败，邮箱仍空闲。 |
@@ -115,6 +115,11 @@ TP、Large Data Path、多播及驱动延迟取数另行设计。
 | PULL-22 | 下一拍用新数据重试，原期限到期后结束重试。 |
 | PULL-23 | 核对步骤 3，停止或 Bus-off 对每个待确认帧仅报一次失败。 |
 | PULL-24 | 隔离 NM，验证纯接收构建和外部 C99 调用方链接。 |
+
+页数据重启后检查首拍无意外提交。每种长度均验证保留载荷重启后动态尾部不变、更新位清零，
+逐次核对调用方多余空间和容量外一个哨兵字节。带初始化重启时恢复初值。
+共享 FD 路由还核对另一组仍激活时的已提交值，
+以及最后一组停止并带初始化重启后的影子缓冲区。
 
 [latest]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=67
 [limit]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=84

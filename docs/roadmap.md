@@ -269,10 +269,14 @@ reuse after an SF timeout and late confirmation.
    above 255. [Classical CAN and FD tests](../tests/acceptance/test_com_pull.c)
    and [buffered TP tests](../tests/unit/Com/tptx/test_tp_tx.c) verify
    signal values, unused bits and update bits after initialization.
+   The build and Com derive one regular timeout per I-PDU from signal and
+   group ticks. [TX-08](../tests/acceptance/test_com_timeout.c) checks
+   the shortest enabled period and the first window after restart.
 2. **Independent configurator.** Select the ECU in R26-11 ARXML. Generate
    `ComStack_Types.h`, `Com_Cfg.h` and `Com_Cfg.c`. Reject IDs outside
    `uint16`, lengths outside `uint32` and `ComTxIPduUnusedAreasDefault`
-   outside 0–255 before conversion. Integrate with
+   outside 0–255 before conversion. Check deadline values in seconds,
+   verify the shared first interval and convert to ticks. Integrate with
    matching handwritten CanIf, LSduR, PduR and CanSM files.
 3. **Joint acceptance, pending.** Pass CFG-01 through CFG-04 and RX-01
    through RX-09, including deterministic output for unordered inputs

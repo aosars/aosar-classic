@@ -66,13 +66,11 @@ AOSAR_TABLE_CONST Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus,
         .Layout = { .Length = 3u, .FirstRef = 0u, .SignalCount = 3u },
         .PduRId = PduRConf_PduRSrcPdu_Command,
         .FirstTimeoutTicks = 5u,
-        .TimeoutTicks = 3u,
     },
     AOSAR_AT(ComConf_ComIPdu_Limit){
         .Layout = { .Length = 2u, .FirstRef = 3u, .SignalCount = 1u },
         .PduRId = PduRConf_PduRSrcPdu_Limit,
         .FirstTimeoutTicks = 5u,
-        .TimeoutTicks = 3u,
     }
 };
 
@@ -100,6 +98,7 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
             .Type = COM_UINT8, .InitialValue = 1u,
         },
         .TransferProperty = COM_PENDING,
+        .TimeoutTicks = 3u,
 #if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
         .TimeoutNotification = &Com_StateTimeout,
 #endif /* (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u */
@@ -119,6 +118,7 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
             .Type = COM_UINT8, .InitialValue = 0x7Eu,
         },
         .TransferProperty = COM_TRIGGERED,
+        .TimeoutTicks = 7u,
 #if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
         .TimeoutNotification = &Com_ByteTimeout,
 #endif /* (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u */
@@ -130,6 +130,7 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
             .Type = COM_UINT16, .InitialValue = 0u,
         },
         .TransferProperty = COM_TRIGGERED,
+        .TimeoutTicks = 3u,
 #if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
         .TimeoutNotification = &Com_LimitTimeout,
 #endif /* (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u */

@@ -119,8 +119,15 @@ little-endian. The standalone Tx fields below wait for an I-PDU trigger.
 `CommandState` and `CommandValue` only update data. Transmit signal handles
 follow receive handles. Subtract `COM_RX_SIGNAL_COUNT` to index the transmit
 table. Each direction numbers its I-PDUs separately.
-Both ECUs [monitor transmission][dm] for 5 ticks of `Com_MainFunctionTx_Host`
-on the first submission and 3 thereafter. Callbacks are off by default.
+Both base ECUs [monitor transmission][dm] for 5 ticks of
+`Com_MainFunctionTx_Host` on the first submission and 3 thereafter.
+`CommandState` supplies 3 ticks and `CommandByte` supplies 7 in `host`
+or 13 in `host-three`. `CommandValue` opts out in `host` and supplies 15
+in `host-three`. Command references thus supply 13, 3 and 15 in that
+order on the alternate ECU. `LimitValue` supplies 3 in `host`. For FD, the
+`FdRecordTx` group supplies 3 through `FdCountTx` and `FdByte` supplies
+19. The checker and Com use the shortest enabled period on each I-PDU.
+Callbacks are off by default.
 Set `AOSAR_HOST_TX_NOTIFICATIONS` to `STD_ON` for Classic and the application
 to enable the bindings used by [TX-08](../tests/acceptance/test_com_timeout.c)
 and the [C99 example](../tests/consumer/receiver.c).

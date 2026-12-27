@@ -12,6 +12,14 @@
 #include "Com_TxConfig.h"
 #include "Std_Types.h"
 
+/* Unit tests use valid defaults. The rejection targets select one fault. */
+#ifndef TEST_INVALID_TX_FILL
+#define TEST_INVALID_TX_FILL STD_OFF
+#endif /* !defined(TEST_INVALID_TX_FILL) */
+#ifndef TEST_INVALID_TX_TIMEOUT
+#define TEST_INVALID_TX_TIMEOUT STD_OFF
+#endif /* !defined(TEST_INVALID_TX_TIMEOUT) */
+
 static const Com_TxModeConfigType silent = { .Mode = COM_NONE };
 
 const Com_TxIPduConfigType Com_TxIPdus[COM_TX_IPDU_COUNT] = {
@@ -20,17 +28,18 @@ const Com_TxIPduConfigType Com_TxIPdus[COM_TX_IPDU_COUNT] = {
         .PduRId = 0u,
         .ModeTrue = { .Mode = COM_NONE },
         .ClearUpdateBit = COM_CLEAR_ON_TRIGGER_TRANSMIT,
+#if (TEST_INVALID_TX_TIMEOUT) == STD_OFF
         .FirstTimeoutTicks = 5u,
-        .TimeoutTicks = 3u,
+#endif /* (TEST_INVALID_TX_TIMEOUT) == STD_OFF */
     },
     {
         .Layout = { 2u, 2u, 2u, COM_NORMAL },
         .PduRId = 1u,
-#ifdef TEST_INVALID_TX_FILL
+#if (TEST_INVALID_TX_FILL) == STD_ON
         .UnusedAreasDefault = 256u,
 #else
         .UnusedAreasDefault = 0xFFu,
-#endif /* defined(TEST_INVALID_TX_FILL) */
+#endif /* (TEST_INVALID_TX_FILL) == STD_ON */
         .ModeFalse = &silent,
         .FirstTimeoutTicks = 1u,
         .ClearUpdateBit = COM_CLEAR_ON_TRANSMIT,
@@ -54,6 +63,7 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[COM_TX_SIGNAL_COUNT] = {
         .HasUpdateBit = TRUE,
         .UpdateBitPosition = 7u,
         .TransferProperty = COM_PENDING,
+        .TimeoutTicks = 7u,
 #if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
         .TimeoutNotification = &pending_timeout,
 #endif /* (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u */
@@ -62,6 +72,7 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[COM_TX_SIGNAL_COUNT] = {
         .Layout = { 8u, 8u, COM_LITTLE_ENDIAN, COM_SINT8,
                     (Com_SignalValueType)-128, NULL_PTR },
         .TransferProperty = COM_TRIGGERED,
+        .TimeoutTicks = 3u,
     },
     {
         .Layout = { 0u, 7u, COM_LITTLE_ENDIAN, COM_UINT8, 0u, NULL_PTR },

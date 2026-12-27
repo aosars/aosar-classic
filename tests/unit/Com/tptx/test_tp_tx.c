@@ -116,7 +116,6 @@ const Com_TxIPduConfigType Com_TxIPdus[COM_TX_IPDU_COUNT] = {
       .CancelOnTimeout = TRUE,
       .MinimumDelayTicks = 3u,
       .FirstTimeoutTicks = 6u,
-      .TimeoutTicks = 6u,
       .ClearUpdateBit = COM_CLEAR_ON_TRANSMIT,
       .ModeFalse = &silent },
     { .Layout = { 8u, 2u, 1u, COM_TP },
@@ -131,8 +130,7 @@ const Com_TxIPduConfigType Com_TxIPdus[COM_TX_IPDU_COUNT] = {
                     .NumberOfRepetitions = 2u,
                     .RepetitionPeriodTicks = 2u },
       .ModeFalse = &silent,
-      .FirstTimeoutTicks = 10u,
-      .TimeoutTicks = 10u },
+      .FirstTimeoutTicks = 10u },
     { .Layout = { 72u, 4u, 1u, COM_TP },
       .PduRId = 0u,
       .TpSlot = 4u,
@@ -151,15 +149,18 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[COM_TX_SIGNAL_COUNT] = {
       .HasUpdateBit = TRUE,
       .UpdateBitPosition = 56u,
       .TransferProperty = COM_TRIGGERED,
+      .TimeoutTicks = 9u,
       .TimeoutNotification = &timeout_binding,
       .ErrorCallback = &stopped,
       .ErrorHandle = 10u },
-    { .Layout = { 64u, 0u, COM_OPAQUE, COM_UINT8_DYN, 0u, &tail } },
+    { .Layout = { 64u, 0u, COM_OPAQUE, COM_UINT8_DYN, 0u, &tail },
+      .TimeoutTicks = 4u },
     { .Layout = { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 3u, NULL_PTR } },
     { .Layout = { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 4u, NULL_PTR },
       .TransferProperty = COM_TRIGGERED,
       .ErrorCallback = &stopped,
-      .ErrorHandle = 12u },
+      .ErrorHandle = 12u,
+      .TimeoutTicks = 10u },
     { .Layout = { 0u, 4u, COM_LITTLE_ENDIAN, COM_UINT8, 6u, NULL_PTR },
       .TransferProperty = COM_TRIGGERED,
       .HasUpdateBit = TRUE,
@@ -407,19 +408,43 @@ void tearDown(void)
     TEST_ASSERT_FALSE(host_det_overflowed());
 }
 
-/* TP-02. A legal address size also needs a metadata binding. */
-static boolean valid_layout(uint8 length_bytes,
-                            const Com_MetaDataConfigType *item)
+/* Each validation needs fresh assignment flags and a fresh TP budget. */
+static boolean valid_tp_layout(const Com_TxIPduConfigType *ipdu,
+                               uint32 *timeoutTicks)
 {
     uint8 occupied[COM_TX_TP_MAX_LENGTH];
     boolean assigned[COM_TX_SIGNAL_COUNT] = { FALSE };
     Com_LayoutCheckType check = { .Occupied = occupied,
                                   .MaskBytes = sizeof(occupied),
                                   .TpCapacity = COM_TX_TP_BYTES };
+    return Com_ValidateTxLayout(ipdu, assigned, &check, timeoutTicks);
+}
+
+/* TP-02. A legal address size also needs a metadata binding. */
+static boolean valid_layout(uint8 length_bytes,
+                            const Com_MetaDataConfigType *item)
+{
     Com_TxIPduConfigType ipdu = Com_TxIPdus[STREAM];
+    uint32 timeoutTicks = 0u;
     ipdu.TpAddressLength = length_bytes;
     ipdu.MetaData = item;
-    return Com_ValidateTxLayout(&ipdu, assigned, &check);
+    return valid_tp_layout(&ipdu, &timeoutTicks);
+}
+
+/* A first interval alone cannot enable TP cancellation. */
+static void test_cancel_requires_monitoring(void)
+{
+    Com_TxIPduConfigType ipdu = Com_TxIPdus[CYCLE];
+    uint32 timeoutTicks = 1u;
+    ipdu.FirstTimeoutTicks = 6u;
+    TEST_ASSERT_TRUE(valid_tp_layout(&ipdu, &timeoutTicks));
+    TEST_ASSERT_EQUAL_UINT32(0u, timeoutTicks);
+    ipdu.CancelOnTimeout = TRUE;
+    TEST_ASSERT_FALSE(valid_tp_layout(&ipdu, &timeoutTicks));
+
+    /* STREAM enables cancellation with a monitored dynamic tail. */
+    TEST_ASSERT_TRUE(valid_tp_layout(&Com_TxIPdus[STREAM], &timeoutTicks));
+    TEST_ASSERT_EQUAL_UINT32(4u, timeoutTicks);
 }
 
 /* Address items use the little-endian host order. The extension is a
@@ -486,12 +511,14 @@ static void test_frame_items(void)
     output.Layout.Type = COM_NORMAL;
     output.TpSlot = 0u;
     output.MetaData = &item;
+    uint32 timeoutTicks = 1u;
     boolean assigned[COM_TX_SIGNAL_COUNT] = { [0] = FALSE };
-    TEST_ASSERT_TRUE(Com_ValidateTxIPdu(&output, assigned));
+    TEST_ASSERT_TRUE(Com_ValidateTxIPdu(&output, assigned, &timeoutTicks));
+    TEST_ASSERT_EQUAL_UINT32(0u, timeoutTicks);
     (void)memset(assigned, 0, sizeof(assigned));
     item.Items[0] = COM_SOURCE_ADDRESS_16;
     item.Items[1] = COM_TARGET_ADDRESS_16;
-    TEST_ASSERT_FALSE(Com_ValidateTxIPdu(&output, assigned));
+    TEST_ASSERT_FALSE(Com_ValidateTxIPdu(&output, assigned, &timeoutTicks));
 }
 
 static void test_address_layout(void)
@@ -833,6 +860,44 @@ static void test_tp_initial_image(void)
     PduR_CanTpTxConfirmation(RETURN_MARKED, E_OK);
 }
 
+/* Two groups share MARKED. The second activation must not reset the
+ * payload. Rewind only bytes still pending across the 64-byte boundary. */
+static void test_shared_marked_restart(void)
+{
+    uint8 bytes[72];
+    const RetryInfoType pending = { TP_CONFPENDING, 0u };
+    const RetryInfoType whole = { TP_DATARETRY, 65u };
+    const RetryInfoType partial = { TP_DATARETRY, 9u };
+
+    send(MARK, 0xCu);
+    Com_IpduGroupStart(1u, TRUE);
+    Com_IpduGroupStop(0u);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.sends[LOWER_MARKED]);
+    copy(RETURN_MARKED, bytes, 65u, &pending, BUFREQ_OK, 7u);
+    TEST_ASSERT_EQUAL_HEX8(0xBCu, bytes[0]);
+    TEST_ASSERT_EACH_EQUAL_HEX8(0xB5u, &bytes[1], 64u);
+    (void)memset(bytes, 0, sizeof(bytes));
+    copy(RETURN_MARKED, bytes, 65u, &whole, BUFREQ_OK, 7u);
+    TEST_ASSERT_EQUAL_HEX8(0xBCu, bytes[0]);
+    TEST_ASSERT_EACH_EQUAL_HEX8(0xB5u, &bytes[1], 64u);
+    copy(RETURN_MARKED, bytes, 16u, &partial, BUFREQ_OK, 0u);
+    TEST_ASSERT_EACH_EQUAL_HEX8(0xB5u, bytes, 16u);
+    PduR_CanTpTxConfirmation(RETURN_MARKED, E_NOT_OK);
+
+    /* The last stop and a preserving restart release the update bit. */
+    Com_IpduGroupStop(1u);
+    Com_IpduGroupStart(0u, FALSE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(MARKED));
+    tick(1u);
+    copy(RETURN_MARKED, bytes, 71u, NULL_PTR, BUFREQ_OK, 1u);
+    copy(RETURN_MARKED, &bytes[71], 1u, NULL_PTR, BUFREQ_OK, 0u);
+    TEST_ASSERT_EQUAL_HEX8(0xBCu, bytes[0]);
+    TEST_ASSERT_EACH_EQUAL_HEX8(0xB5u, &bytes[1], 70u);
+    TEST_ASSERT_EQUAL_HEX8(0xB4u, bytes[71]);
+    PduR_CanTpTxConfirmation(RETURN_MARKED, E_OK);
+}
+
 /* TP-28/29. A negative result keeps the bit without retrying the transfer. */
 static void test_confirmation_bit(void)
 {
@@ -851,6 +916,39 @@ static void test_confirmation_bit(void)
         tick(1u);
         TEST_ASSERT_EQUAL_UINT(i + 1u, peer.sends[LOWER_MARKED]);
     }
+}
+
+/* SWS_Com_00879, SWS_Com_00445. Confirm on the last tick before the
+ * six-tick first deadline. Then the four-tick tail beats the nine-tick
+ * flag even though only the flag triggers and owns the notification. */
+static void test_tp_shortest_window(void)
+{
+    send(FLAG, 0x31u);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.sends[LOWER_STREAM]);
+    tick(5u);
+    TEST_ASSERT_EQUAL_UINT(0u, peer.timeouts);
+    TEST_ASSERT_EQUAL_UINT(0u, peer.cancels);
+    PduR_CanTpTxConfirmation(RETURN_STREAM, E_OK);
+    tick(3u);
+    send(FLAG, 0x42u);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(2u, peer.sends[LOWER_STREAM]);
+    tick(3u);
+    TEST_ASSERT_EQUAL_UINT(0u, peer.timeouts);
+    TEST_ASSERT_EQUAL_UINT(0u, peer.cancels);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.timeouts);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.cancels);
+    /* A refused cancellation keeps the submitted image until confirmation. */
+    uint8 bytes[8];
+    TEST_ASSERT_EQUAL_UINT32(sizeof(bytes), peer.length);
+    copy(RETURN_STREAM, bytes, sizeof(bytes), NULL_PTR, BUFREQ_OK, 0u);
+    TEST_ASSERT_EQUAL_HEX8(0xC2u, bytes[0]);
+    tick(4u);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.timeouts);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.cancels);
+    PduR_CanTpTxConfirmation(RETURN_STREAM, E_NOT_OK);
 }
 
 /* TP-30/31. Source 2 maps to CanTp 5, return 1 maps to Com 0. */
@@ -1017,6 +1115,7 @@ int main(int argc, char **argv)
     UNITY_BEGIN();
     RUN_TEST(test_return_ids);
     RUN_TEST(test_cantp_cancellation);
+    RUN_TEST(test_cancel_requires_monitoring);
 #if (PDUR_DEV_ERROR_DETECT) == STD_OFF
     RUN_TEST(test_missing_address);
 #endif /* (PDUR_DEV_ERROR_DETECT) == STD_OFF */
@@ -1036,7 +1135,9 @@ int main(int argc, char **argv)
     RUN_TEST(test_retry_address);
 #endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
     RUN_TEST(test_tp_initial_image);
+    RUN_TEST(test_shared_marked_restart);
     RUN_TEST(test_confirmation_bit);
+    RUN_TEST(test_tp_shortest_window);
     RUN_TEST(test_cancel);
     RUN_TEST(test_stop);
     RUN_TEST(test_pending_stop);

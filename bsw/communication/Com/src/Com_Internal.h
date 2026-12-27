@@ -325,8 +325,9 @@ typedef struct
 #endif                                /* mixed NORMAL and TP */
     Com_ImageType Image;              /**< Packed I-PDU for transmission. */
     Com_TxSequenceType Sequence;      /**< Event sequence and pending credit. */
-    uint32 CycleTicks; /**< Ticks until the next cyclic request. */
-    uint32 DelayTicks; /**< Remaining MDT shared across mode selections. */
+    uint32 TimeoutTicks; /**< Minimum set at Init, zero disables monitoring. */
+    uint32 CycleTicks;   /**< Ticks until the next cyclic request. */
+    uint32 DelayTicks;   /**< Remaining MDT shared across mode selections. */
 #if (COM_IPDU_GROUP_COUNT) > 0u
     uint32 ActiveGroups; /**< Ungrouped I-PDUs keep one permanent owner. */
 #endif                   /* (COM_IPDU_GROUP_COUNT) > 0u */
@@ -397,13 +398,13 @@ static inline void Com_ArmTxDeadline(PduIdType id, boolean restart)
     const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[id];
     Com_TxDeadlineType *deadline = &Com_TxDeadlines[id];
     const boolean noneOnly = Com_NoneOnly(ipdu);
-    if ((ipdu->TimeoutTicks != 0u) &&
+    const uint32 period = Com_TxBuffers[id].TimeoutTicks;
+    if ((period != 0u) &&
         ((Com_TxBuffers[id].Mode->Mode != COM_NONE) || noneOnly) &&
         (restart || (deadline->RemainingTicks == 0u))) {
         /* NONE-only already used its first window at group start. */
-        deadline->RemainingTicks = (deadline->Started || noneOnly)
-                                       ? ipdu->TimeoutTicks
-                                       : ipdu->FirstTimeoutTicks;
+        deadline->RemainingTicks =
+            (deadline->Started || noneOnly) ? period : ipdu->FirstTimeoutTicks;
         deadline->Started = TRUE;
     }
 }

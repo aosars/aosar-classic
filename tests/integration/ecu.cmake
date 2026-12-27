@@ -71,6 +71,13 @@ set(check ${build} --target aosar_check_config)
 configure_external(native -DBUILD_TESTING=OFF)
 execute_process(COMMAND ${check} COMMAND_ERROR_IS_FATAL ANY)
 
+function(accept_config)
+    execute_process(COMMAND ${check} COMMAND_ERROR_IS_FATAL ANY)
+    if(cross)
+        execute_process(COMMAND ${cross} COMMAND_ERROR_IS_FATAL ANY)
+    endif()
+endfunction()
+
 function(reject_config reason)
     reject(native aosar_check_config "${reason}")
     if(cross)
@@ -119,8 +126,57 @@ endif()
 
 # Reject a value that would otherwise truncate to the legacy zero fill.
 set(limit ".PduRId = PduRConf_PduRSrcPdu_Limit,")
-reject_input(src/Com_Cfg.c "${limit}"
-    "${limit} .UnusedAreasDefault = 256u," "route for I-PDU 1")
+change("${table}" "${limit}" "${limit} .UnusedAreasDefault = 256u,")
+foreach(attempt RANGE 1 2)
+    reject_config("route for I-PDU 1")
+endforeach()
+change("${table}" "UnusedAreasDefault = 256u" "UnusedAreasDefault = 255u")
+accept_config()
+reject_input(src/Com_Cfg.c "UnusedAreasDefault = 255u"
+    "UnusedAreasDefault = 0xFFFFFFFFu" "route for I-PDU 1")
+
+# Existing timeouts need a positive first window, even without callbacks.
+set(first ".FirstTimeoutTicks = 5u")
+reject_input(src/Com_Cfg.c "${limit}\n        ${first}"
+    "${limit} .FirstTimeoutTicks = 0u" "route for I-PDU 1")
+
+# CommandState still monitors the I-PDU. A disabled CommandByte cannot
+# bind a timeout notification merely because the I-PDU has a timer.
+change("${header}" "AOSAR_HOST_TX_NOTIFICATIONS STD_OFF"
+    "AOSAR_HOST_TX_NOTIFICATIONS STD_ON")
+reject_input(src/Com_Cfg.c ".TimeoutTicks = 7u" ".TimeoutTicks = 0u"
+    "route for I-PDU 0")
+configure_file("${host}/include/Com_Cfg.h" "${header}" COPYONLY)
+
+# In reference order CommandByte leads, even though CommandState has
+# the lower signal handle. Only the leader can carry the group period.
+change("${header}" "COM_TX_SHADOW_COUNT               0u"
+    "COM_TX_SHADOW_COUNT 2u")
+change("${header}" "COM_TX_SIGNAL_GROUP_COUNT         0u"
+    "COM_TX_SIGNAL_GROUP_COUNT 2u")
+file(APPEND "${table}" [=[
+#define COM_TX_GROUP_ROWS { { .FirstRef = 0u, .SignalCount = 2u } }
+#ifdef AOSAR_COUNT_ROWS
+_Static_assert(sizeof((const Com_SignalGroupConfigType[])COM_TX_GROUP_ROWS) ==
+                   ((COM_TX_SIGNAL_GROUP_COUNT) *
+                    sizeof(Com_SignalGroupConfigType)),
+               "Unexpected Com_TxSignalGroups length");
+#else
+const Com_SignalGroupConfigType Com_TxSignalGroups[COM_TX_SIGNAL_GROUP_COUNT] =
+    COM_TX_GROUP_ROWS;
+#endif /* AOSAR_COUNT_ROWS */
+]=])
+# Reject a missing row before an array bound can supply a zeroed group.
+reject_config("Unexpected Com_TxSignalGroups length")
+change("${header}" "COM_TX_SHADOW_COUNT 2u" "COM_TX_SHADOW_COUNT 1u")
+change("${header}" "COM_TX_SIGNAL_GROUP_COUNT 2u"
+    "COM_TX_SIGNAL_GROUP_COUNT 1u")
+reject_config("route for I-PDU 0")
+# Clear both three-tick entries. Limit now ignores its first interval.
+change("${table}" ".TimeoutTicks = 3u" ".TimeoutTicks = 0u")
+accept_config()
+configure_file("${host}/include/Com_Cfg.h" "${header}" COPYONLY)
+configure_file("${host}/src/Com_Cfg.c" "${table}" COPYONLY)
 
 # Both I-PDUs still fit the table, and all four signals are assigned once.
 # Command now owns every signal. Limit has a valid index but no references.
@@ -278,7 +334,7 @@ change("${table}" ".BitPosition = 9u" ".BitPosition = 504u")
 
 # Switch both builds in place. Keep the two ECU directories intact so
 # the second switch also checks reuse of the first directory's objects.
-function(check_selection path length position)
+function(check_selection path length position tx_count)
     set(selected "-DAOSAR_CONFIG_DIR=${path}"
         "-DAOSAR_TRUSTED_CONFIG_DIR=${path}")
     execute_process(COMMAND ${configure} -B native ${selected}
@@ -302,6 +358,7 @@ function(check_selection path length position)
             "-I${root}/bsw/communication/Com/include"
             "-I${root}/bsw/communication/Com/config"
             "-DEXPECTED_LENGTH=${length}u" "-DEXPECTED_POSITION=${position}u"
+            "-DEXPECTED_TX_COUNT=${tx_count}u"
             "${CMAKE_CURRENT_LIST_DIR}/check_com.c" "${object}" -o check_com
             COMMAND_ERROR_IS_FATAL ANY)
         execute_process(COMMAND ./check_com COMMAND_ERROR_IS_FATAL ANY)
@@ -320,6 +377,6 @@ const Com_RxFilterType Com_RxFilters[COM_RX_SIGNAL_COUNT] = {
     [ComConf_ComSignal_WheelByte] = { .Algorithm = COM_FILTER_NEVER }
 };
 ]=])
-check_selection("${ecu}" 64 504)
-check_selection("${other}" 2 8)
-check_selection("${ecu}" 64 504)
+check_selection("${ecu}" 64 504 0)
+check_selection("${other}" 2 8 2)
+check_selection("${ecu}" 64 504 0)

@@ -443,9 +443,10 @@ static void test_invalid_signal_layouts(void)
 
 static boolean valid_tx_ipdu(const Com_TxIPduConfigType *ipdu)
 {
+    uint32 timeoutTicks = 0u;
     boolean assigned[COM_TX_SIGNAL_COUNT] = { FALSE };
 
-    return Com_ValidateTxIPdu(ipdu, assigned);
+    return Com_ValidateTxIPdu(ipdu, assigned, &timeoutTicks);
 }
 
 static void test_tp_storage_budget(void)
@@ -544,8 +545,9 @@ static boolean valid_tp_tx(const Com_TxIPduConfigType *ipdu)
     Com_LayoutCheckType check = { .Occupied = occupied,
                                   .MaskBytes = sizeof(occupied),
                                   .TpCapacity = sizeof(occupied) };
+    uint32 timeoutTicks = 0u;
     boolean assigned[COM_TX_SIGNAL_COUNT] = { FALSE };
-    return Com_ValidateTxLayout(ipdu, assigned, &check);
+    return Com_ValidateTxLayout(ipdu, assigned, &check, &timeoutTicks);
 }
 
 static void test_tp_interface_selection(void)
@@ -674,15 +676,13 @@ static void test_tx_deadline_configuration(void)
     TEST_ASSERT_FALSE(
         Com_CallbacksBound(incomplete, COM_TX_TIMEOUT_CALLBACK_COUNT));
     TEST_ASSERT_TRUE(valid_tx_ipdu(&bound));
-    bound.TimeoutTicks = 0u;
+    bound.FirstTimeoutTicks = 0u;
     TEST_ASSERT_FALSE(valid_tx_ipdu(&bound));
 
+    /* Both signals opt out. Even a nonzero first interval is ignored. */
     unbound.FirstTimeoutTicks = 0u;
-    unbound.TimeoutTicks = 3u;
-    TEST_ASSERT_FALSE(valid_tx_ipdu(&unbound));
-    unbound.FirstTimeoutTicks = 5u;
     TEST_ASSERT_TRUE(valid_tx_ipdu(&unbound));
-    unbound.TimeoutTicks = 0u;
+    unbound.FirstTimeoutTicks = 5u;
     TEST_ASSERT_TRUE(valid_tx_ipdu(&unbound));
     unbound.ClearUpdateBit = COM_NO_UPDATE_BITS;
     TEST_ASSERT_FALSE(valid_tx_ipdu(&unbound));

@@ -458,7 +458,6 @@ const Com_TxIPduConfigType Com_TxIPdus[7] = {
       .CancelOnTimeout = TRUE,
       .MinimumDelayTicks = 3u,
       .FirstTimeoutTicks = 6u,
-      .TimeoutTicks = 6u,
       .ClearUpdateBit = COM_CLEAR_ON_CONFIRMATION },
 };
 const Com_SignalIdType Com_TxSignalRefs[9] = { COM_RX_SIGNAL_COUNT,
@@ -486,6 +485,7 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[9] = {
     { .Layout = { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 0u, NULL_PTR },
       .HasUpdateBit = TRUE,
       .UpdateBitPosition = 56u,
+      .TimeoutTicks = 6u,
       .TimeoutNotification = &timeout },
     { .Layout = { 64u, 0u, COM_OPAQUE, COM_UINT8_DYN, 0u, &tail } },
 };

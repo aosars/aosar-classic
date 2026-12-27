@@ -200,6 +200,33 @@ static void test_success_then_failed_confirmation(void)
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
 }
 
+/* SWS_Com_00445. Command's PENDING signal and FdData's shadow group
+ * have the shortest interval, independently of the triggering write. */
+static void test_shortest_tx_window(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetPduMode(0u, CANIF_TX_OFFLINE));
+    request_command(1u);
+    request_other();
+    advance(5u, 0u, 0u);
+    advance(1u, 1u, 1u);
+    request_command(2u);
+    request_other();
+    advance(3u, 1u, 1u);
+    advance(1u, 2u, 2u);
+#ifdef ComConf_ComIPduGroup_VehicleTx
+    /* A preserving restart reopens the first window, then reuses the
+     * same group minimum even if only FdByte triggered the request. */
+    Com_IpduGroupStop(ComConf_ComIPduGroup_VehicleTx);
+    Com_IpduGroupStart(ComConf_ComIPduGroup_VehicleTx, FALSE);
+    request_other();
+    advance(5u, 2u, 2u);
+    advance(1u, 2u, 3u);
+    request_other();
+    advance(3u, 2u, 3u);
+    advance(1u, 2u, 4u);
+#endif /* defined(ComConf_ComIPduGroup_VehicleTx) */
+}
+
 static void test_shared_mailbox_and_late_success(void)
 {
     Aosar_HostCanFrameType frame;
@@ -277,6 +304,7 @@ int main(void)
 #endif /* (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
     RUN_TEST(test_rejection_and_reactivation);
     RUN_TEST(test_success_then_failed_confirmation);
+    RUN_TEST(test_shortest_tx_window);
     RUN_TEST(test_shared_mailbox_and_late_success);
     RUN_TEST(test_old_success_stops_new_timer);
     RUN_TEST(test_callback_updates_data_and_defers_request);

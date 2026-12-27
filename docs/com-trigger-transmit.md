@@ -124,7 +124,7 @@ hook counts, IDs, lengths, mailbox contents, pending work and confirmations.
 | PULL-07 | Pull 8 Classical CAN bytes and confirm once. Reject 9. |
 | PULL-08 | A 64-byte mailbox offers 64, gets 5 and keeps the FD flag. |
 | PULL-09 | Copy 64 bytes intact. Reject 65 without writing. |
-| PULL-10 | Check FD rounding at each DLC step, including 9→12 with zeros. |
+| PULL-10 | Shrink 64 to 1 byte. Check payload and DLC padding at each step. |
 | PULL-11 | Capacity 63 for 64 runs one hook, no copy or bit clear. |
 | PULL-12 | Busy mailbox keeps its frame. No pull or extra confirmation. |
 | PULL-13 | Stopped I-PDU fails up the chain. Mailbox stays free. |
@@ -139,6 +139,13 @@ hook counts, IDs, lengths, mailbox contents, pending work and confirmations.
 | PULL-22 | Retry next tick with fresh data. Original expiry ends retries. |
 | PULL-23 | Check step 3. Stop or bus-off fails each pending write once. |
 | PULL-24 | Isolate NM, build Rx-only and link an external C99 caller. |
+
+Check the first tick after each page restart for unintended submissions.
+At every length, a preserving restart retains the dynamic tail and clears
+the update bit. Check unused caller capacity and one guard byte on every
+pull. An initializing restart restores the initial byte. On a
+shared FD route, check committed values while one group remains active
+and the shadow after the final stop and initialized restart.
 
 [latest]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=67
 [limit]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=84

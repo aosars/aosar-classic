@@ -886,16 +886,24 @@ CanTpGeneral 下的 [CanTpEnableSecurityEventRefs][refs] 可选。
 
 ## 发送超时配置
 
-构建前为每个 I-PDU 汇总一组[发送超时监控](tx-contract.zh-CN.md#发送超时监控)参数。
 主机沿用[手写配置](../config/README.zh-CN.md#手写发送配置)。
+构建检查器和 `Com_Init` 在校验信号引用时，按 I-PDU 推导[发送超时监控](tx-contract.zh-CN.md#发送超时监控)的常规间隔。
 
-- [`ComTimeout`][timeout] 按信号或信号组配置。缺省或为零时排除该项，同时忽略其
-  `ComFirstTimeout`（[`SWS_Com_00333`][disabled]）。其余项取[最短超时][min]
-  （`SWS_Com_00445`）。没有参与项时关闭监控。`PENDING` 和 `TRIGGERED` 信号均可参与。
-- 主机首阶段要求同一 I-PDU 内参与监控的各项显式配置相同的正值 [`ComFirstTimeout`][first]。
-  这是主机限制，发送侧的最小值规则只明确规定了 `ComTimeout`。
-- 按所属 `Com_MainFunctionTx` 实例的 [`ComMainTxTimeBase`][base] 将秒数换算为调度周期数，
-  分别存入 `FirstTimeoutTicks` 和 `TimeoutTicks`。`TimeoutTicks` 为零时无论首次值多少都关闭监控。
+- 受监控信号在 `Com_TxSignalConfigType.TimeoutTicks` 中配置周期数。
+  信号组仅在引用顺序的首个成员上填写，其余成员必须为零。
+  [`ComTimeout`][timeout] 缺省或为零时，排除该项并忽略其首次间隔
+  （[`SWS_Com_00333`][disabled]）。
+- 每个 I-PDU 取[最小正值][min]（`SWS_Com_00445`）。
+  `PENDING` 和 `TRIGGERED` 均参与计算，无需绑定通知。
+  没有参与项时忽略 `FirstTimeoutTicks` 并关闭监控。
+  否则主机要求各项共用相同的正值 [`ComFirstTimeout`][first]，
+  存入 `Com_TxIPduConfigType.FirstTimeoutTicks`。最小值规则仅适用于常规间隔。
+- 独立配置工具需校验两个参数的秒数范围（0～3600）和首次间隔的一致性，
+  按所属实例的 [`ComMainTxTimeBase`][base] 换算为拍数。
+  写表前拒绝溢出或换算后为零的正值。
+
+**迁移**　删除私有发送 I-PDU 初始化中的 `TimeoutTicks`，改用具名字段，
+按信号和信号组填写各自的周期数。配置表与 Com 一起重新编译，公共 C99 API 不变。
 
 每个受监控信号可选配一个 [`COM_TX_TOUT` 回调][tout]（`SWS_Com_91018`）。
 ECU 配置绑定回调函数及 [`ComUserCbkHandleId`][user]。回调参数使用
@@ -906,7 +914,8 @@ ECU 配置绑定回调函数及 [`ComUserCbkHandleId`][user]。回调参数使�
 `Com_TxTimeoutCallbacks`。空表将 `COM_TX_TIMEOUT_CALLBACK_COUNT` 设为零。
 
 构建检查和 `Com_Init` [共同校验](../bsw/communication/Com/config/Com_TxConfig.h)
-首次超时周期，拒绝在关闭监控的 I-PDU 上绑定通知或使用越界索引。初始化时还会拒绝空函数指针。
+首次间隔和回调索引。即使同一 I-PDU 的其他项启用了监控，也拒绝在未监控项上绑定超时通知。
+初始化时还会拒绝空函数指针。
 
 ## CMake 目标
 

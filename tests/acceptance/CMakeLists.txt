@@ -42,7 +42,8 @@ function(add_rx_suite mode suffix)
     if(reference_ecu)
         # Link malformed tables separately from the normal two-route fixture.
         foreach(target IN ITEMS test_invalid_config_${mode}
-                                test_invalid_tx_fill_${mode})
+                                test_invalid_tx_fill_${mode}
+                                test_invalid_tx_timeout_${mode})
             add_executable(${target}
                 test_invalid_config.c ../support/com_tx_layout.c
             )
@@ -51,8 +52,14 @@ function(add_rx_suite mode suffix)
                 aosar_host_can
             )
         endforeach()
+        target_compile_definitions(test_invalid_config_${mode} PRIVATE
+            TEST_INVALID_TX_FILL=STD_OFF TEST_INVALID_TX_TIMEOUT=STD_OFF
+        )
         target_compile_definitions(test_invalid_tx_fill_${mode} PRIVATE
-            TEST_INVALID_TX_FILL
+            TEST_INVALID_TX_FILL=STD_ON TEST_INVALID_TX_TIMEOUT=STD_OFF
+        )
+        target_compile_definitions(test_invalid_tx_timeout_${mode} PRIVATE
+            TEST_INVALID_TX_FILL=STD_OFF TEST_INVALID_TX_TIMEOUT=STD_ON
         )
     endif()
 
@@ -85,12 +92,14 @@ if(reference_ecu)
                 "-DDETECT_OFF=$<TARGET_FILE:test_invalid_config_off>"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/../check_stop.cmake"
     )
-    add_test(NAME tx_invalid_fill
-        COMMAND ${CMAKE_COMMAND} -DSUITE=invalid_tx_fill
-                "-DPROGRAM=$<TARGET_FILE:test_invalid_tx_fill_on>"
-                "-DDETECT_OFF=$<TARGET_FILE:test_invalid_tx_fill_off>"
-                -P "${CMAKE_CURRENT_SOURCE_DIR}/../check_stop.cmake"
-    )
+    foreach(fault IN ITEMS fill timeout)
+        add_test(NAME tx_invalid_${fault}
+            COMMAND ${CMAKE_COMMAND} -DSUITE=invalid_tx
+                    "-DPROGRAM=$<TARGET_FILE:test_invalid_tx_${fault}_on>"
+                    "-DDETECT_OFF=$<TARGET_FILE:test_invalid_tx_${fault}_off>"
+                    -P "${CMAKE_CURRENT_SOURCE_DIR}/../check_stop.cmake"
+        )
+    endforeach()
 endif()
 add_test(NAME RX-05-08-errors
     COMMAND ${CMAKE_COMMAND} -DSUITE=host_rx
