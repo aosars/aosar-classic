@@ -245,10 +245,6 @@ _Static_assert((COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_OFF,
 #error "Invalid ComRetryFailedTransmitRequests"
 #endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
 
-_Static_assert(((COM_TX_SHADOW_COUNT) <= (COM_TX_SIGNAL_GROUP_COUNT)) &&
-                   (((COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON) ||
-                    ((COM_TX_SHADOW_COUNT) == (COM_TX_SIGNAL_GROUP_COUNT))),
-               "Invalid TX group access modes");
 #if (COM_TX_SIGNAL_GROUP_COUNT) > 0u
 extern const Com_SignalGroupConfigType
     Com_TxSignalGroups[COM_TX_SIGNAL_GROUP_COUNT];
@@ -518,8 +514,9 @@ static inline boolean Com_ValidateTxLayout(const Com_TxIPduConfigType *ipdu,
         const Com_TxTimeoutNotificationType *notification =
             signal->TimeoutNotification;
 #if (COM_TX_ERROR_NOTIFICATION) == STD_ON
-        if ((signal->ErrorCallback != NULL) &&
-            (signal->TransferProperty == COM_PENDING)) {
+        if ((signal->ErrorCallback == NULL)
+                ? (signal->ErrorHandle != 0u)
+                : (signal->TransferProperty == COM_PENDING)) {
             return FALSE;
         }
 #endif /* (COM_TX_ERROR_NOTIFICATION) == STD_ON */

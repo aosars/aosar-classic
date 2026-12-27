@@ -288,6 +288,15 @@ pairs `Layout` with `SignalProcessing`
 optional `Com_RxAckCallbacks` table. Each binding selects a function and a
 user handle independently of timeout notifications.
 
+Rx success, invalid and timeout notifications each have a separate table.
+Like Tx success and timeout tables, each accepts 0–65536 entries. Omit an
+unused count or set it to zero. A bound `CallbackIndex` must be smaller
+than its own table size. `Handle` can be any 16-bit user ID, including zero.
+Clear both fields when `Notify` is false or the invalid action does not
+select a notification. When migrating an ECU, remove any such stale fields.
+The build checks the bindings. `Com_Init` also checks every application
+function pointer in the configured tables.
+
 Set `HasInvalidValue` and `InvalidValue` on Tx signals. With
 `COM_RX_INVALID` enabled, `Com_RxInvalid` pairs each Rx invalid value with
 `COM_INVALID_REPLACE` or `COM_INVALID_NOTIFY`. The latter requires a bound
@@ -330,12 +339,22 @@ and substitute values have length zero.
 
 `Com_RxSignalGroups` and `Com_TxSignalGroups` each select a nonempty
 range in one I-PDU's reference list. Ranges cannot overlap. The first
-member holds the group update bit, callbacks, timing and transfer policy.
-Invalid values may differ, but their action must match the first member.
-Size `COM_RX_MAX_GROUP_SIGNALS` for the largest group, at least one.
+reference holds the group update bit, callbacks, timing and transfer policy.
+Members may use different invalid values. Each Rx member with an invalid
+value must use the first member's action. For `COM_INVALID_NOTIFY`, leave
+`CallbackIndex` and `Handle` zero on later members. Only the first reference
+selects the function and handle, even if another member detects invalid data.
+The host reserves group index zero internally for standalone signals.
+Either direction can use all 65535 groups, including an all-shadow
+layout. The combined limit is still 65535. Size
+`COM_RX_MAX_GROUP_SIGNALS` between the largest Rx group and the total Rx
+signal count. Without Rx groups it defaults to one.
 
 Within each direction, shadow groups come first (`COM_RX_SHADOW_COUNT`,
-`COM_TX_SHADOW_COUNT`). Set `COM_ENABLE_SIGNAL_GROUP_ARRAY_API` to `STD_ON`
+`COM_TX_SHADOW_COUNT`). The preprocessor and C must agree on the presence
+of shadow and array groups in each direction. Receive-only ECUs can omit
+`COM_TX_SHADOW_COUNT`. A nonzero Tx group count requires Tx signals.
+Set `COM_ENABLE_SIGNAL_GROUP_ARRAY_API` to `STD_ON`
 for [array access][group-array]. `ArrayStart` and `ArrayLength` select the
 exact byte-aligned span of fixed members, independent of reference order.
 Both are zero for shadows. An array group owns the whole span, including gaps.
@@ -1262,7 +1281,7 @@ even with monitoring and stop callbacks disabled.
 The build and `Com_Init` reject indices outside the table and bindings on
 other group members. Initialization also rejects null application functions.
 The host uses one immediate [success binding](com-tx-timing.md#tx-success-notifications)
-per signal or group. Other callback types still need runtime support.
+per signal or group. Large Data Path callbacks remain open.
 The configurator must resolve function names and generate declarations.
 
 ## Tx stop callbacks
@@ -1271,11 +1290,12 @@ Set `COM_TX_ERROR_NOTIFICATION` to `STD_ON` to enable [last-stop
 notifications](com-groups.md#unconfirmed-tx-triggers). The default is on
 when both Tx TP and I-PDU groups are present, and off otherwise.
 Enabling it requires Tx I-PDUs and groups. Use the same setting when
-compiling Com and its private tables. Existing configurations need no edits.
+compiling Com and its private tables.
 
 For `NORMAL` and `TP`, set `ErrorCallback` and the application
 `ErrorHandle` on a triggering signal or the first referenced
-member of a triggered group. Leave the function pointer null to opt out.
+member of a triggered group. To opt out, leave the function pointer null
+and set `ErrorHandle` to zero.
 The host rejects bindings on `COM_PENDING` entries. Monitoring and stop
 notifications are independent. When enabled, Com stores one byte per Tx
 signal for trigger state. Each call to `Com_IpduGroupStop` also reserves

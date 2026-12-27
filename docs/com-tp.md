@@ -186,14 +186,21 @@ the I-PDU has a positive first interval.
   copying two fails the session.
 - TP-14 also completes A and B before one Rx tick. If both pass the hook,
   a clear bit, filter rejection or NOTIFY in B preserves A's pending field
-  with B's metadata. Two accepted updates yield two acknowledgements.
+  with B's metadata. An invalid LEFT (255) or RIGHT (254) produces one
+  deferred group notification through LEFT's slot 1 with handle 65535.
+  STATE uses slot 0. Two accepted updates yield two acknowledgements.
   Both read B's value and metadata. Run the Rx hook once per successful
   indication, never again at publication. A later invalidation must not
   replay either acknowledgement.
 - TP-30/31 permute IDs. Check the cancellation target, both return values
   and the original Com ID on completion. Reject swapped return handles
   and missing required metadata. Test both Retry settings and a disabled
-  route. Combine TP-26 and TP-32 by stopping after each success.
+  route. STREAM must deliver handle 42 from timeout slot 0 with Retry
+  enabled and slot 65535 with Retry disabled. All lower slots in the
+  full table fail the test if called. With just the last function
+  cleared in a test copy, the binding check must accept the first
+  65535 entries and reject the full table. Combine TP-26 and TP-32
+  by stopping after each success.
 
 | ID | Expected result |
 | --- | --- |

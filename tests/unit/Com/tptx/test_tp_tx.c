@@ -141,7 +141,9 @@ const Com_TxIPduConfigType Com_TxIPdus[COM_TX_IPDU_COUNT] = {
     { .Layout = { 8u, 5u, 1u, COM_TP }, .PduRId = 4u, .TpSlot = 5u }
 };
 static const Com_ArrayConfigType tail = { .Length = 512u };
-static const Com_TxTimeoutNotificationType timeout_binding = { 0u, 42u };
+static const Com_TxTimeoutNotificationType timeout_binding = {
+    COM_TX_TIMEOUT_CALLBACK_COUNT - 1u, 42u
+};
 /* The callback sees user handles 20 through 23, independent of PduR. */
 static const Com_TxNotificationType stream_ack = { 0u, 20u };
 static const Com_TxNotificationType cycle_ack = { 0u, 21u };
@@ -478,8 +480,49 @@ static void stopped(CbkHandleIdType handle)
 const Com_TxIpduCalloutType Com_TxIpduCallouts[COM_TX_CALLOUT_COUNT] = {
     &hook
 };
+
+#ifdef AOSAR_TEST_FULL_TIMEOUT_TABLE
+static void unexpected_timeout(CbkHandleIdType handle)
+{
+    (void)handle;
+    TEST_FAIL_MESSAGE("Timeout dispatched to a lower slot");
+}
+
+/* Three runs of 1 + 4 + ... + 16384 populate every earlier slot.
+ * Use C99 initializers without compiler-specific range designators. */
+#define SLOT_1     &unexpected_timeout
+#define SLOT_4     SLOT_1, SLOT_1, SLOT_1, SLOT_1
+#define SLOT_16    SLOT_4, SLOT_4, SLOT_4, SLOT_4
+#define SLOT_64    SLOT_16, SLOT_16, SLOT_16, SLOT_16
+#define SLOT_256   SLOT_64, SLOT_64, SLOT_64, SLOT_64
+#define SLOT_1024  SLOT_256, SLOT_256, SLOT_256, SLOT_256
+#define SLOT_4096  SLOT_1024, SLOT_1024, SLOT_1024, SLOT_1024
+#define SLOT_16384 SLOT_4096, SLOT_4096, SLOT_4096, SLOT_4096
+#define LOWER_SLOTS \
+    SLOT_16384, SLOT_4096, SLOT_1024, SLOT_256, SLOT_64, SLOT_16, SLOT_4, SLOT_1
+#endif /* defined(AOSAR_TEST_FULL_TIMEOUT_TABLE) */
+
 const Com_TxTimeoutCallbackType
-    Com_TxTimeoutCallbacks[COM_TX_TIMEOUT_CALLBACK_COUNT] = { &expired };
+    Com_TxTimeoutCallbacks[COM_TX_TIMEOUT_CALLBACK_COUNT] = {
+#ifdef AOSAR_TEST_FULL_TIMEOUT_TABLE
+        LOWER_SLOTS, LOWER_SLOTS, LOWER_SLOTS,
+#endif /* defined(AOSAR_TEST_FULL_TIMEOUT_TABLE) */
+        &expired
+    };
+
+#ifdef AOSAR_TEST_FULL_TIMEOUT_TABLE
+/* TP-30. A shortened count must not hide a missing last function.
+ * Keep the copy off the stack and leave the application table intact. */
+static void test_last_timeout_binding(void)
+{
+    static Com_TxTimeoutCallbackType slots[COM_TX_TIMEOUT_CALLBACK_COUNT];
+    (void)memcpy(slots, Com_TxTimeoutCallbacks, sizeof(slots));
+    slots[COM_TX_TIMEOUT_CALLBACK_COUNT - 1u] = NULL;
+    TEST_ASSERT_TRUE(
+        Com_CallbacksBound(slots, COM_TX_TIMEOUT_CALLBACK_COUNT - 1u));
+    TEST_ASSERT_FALSE(Com_CallbacksBound(slots, COM_TX_TIMEOUT_CALLBACK_COUNT));
+}
+#endif /* defined(AOSAR_TEST_FULL_TIMEOUT_TABLE) */
 
 void setUp(void)
 {
@@ -1498,6 +1541,9 @@ int main(int argc, char **argv)
     Det_Start();
     PduR_Init(NULL_PTR);
     UNITY_BEGIN();
+#ifdef AOSAR_TEST_FULL_TIMEOUT_TABLE
+    RUN_TEST(test_last_timeout_binding);
+#endif /* defined(AOSAR_TEST_FULL_TIMEOUT_TABLE) */
     RUN_TEST(test_return_ids);
     RUN_TEST(test_cantp_cancellation);
     RUN_TEST(test_cancel_requires_monitoring);

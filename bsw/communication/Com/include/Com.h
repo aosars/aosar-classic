@@ -127,6 +127,17 @@ typedef boolean (*Com_RxIpduCalloutType)(PduIdType PduId,
 extern const Com_RxIpduCalloutType Com_RxIpduCallouts[COM_RX_CALLOUT_COUNT];
 #endif /* (COM_RX_CALLOUT_COUNT) > 0 */
 
+/** @brief Omitted Rx notification tables have no application slots. */
+#ifndef COM_RX_ACK_CALLBACK_COUNT
+#define COM_RX_ACK_CALLBACK_COUNT 0u
+#endif /* !defined(COM_RX_ACK_CALLBACK_COUNT) */
+#ifndef COM_RX_INV_CALLBACK_COUNT
+#define COM_RX_INV_CALLBACK_COUNT 0u
+#endif /* !defined(COM_RX_INV_CALLBACK_COUNT) */
+#ifndef COM_RX_TIMEOUT_CALLBACK_COUNT
+#define COM_RX_TIMEOUT_CALLBACK_COUNT 0u
+#endif /* !defined(COM_RX_TIMEOUT_CALLBACK_COUNT) */
+
 #if (COM_RX_ACK_CALLBACK_COUNT) > 0u
 /**
  * @brief Notify the application of a successful signal reception.

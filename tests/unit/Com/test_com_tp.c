@@ -141,7 +141,9 @@ const Com_RxInvalidConfigType Com_RxInvalid[COM_RX_SIGNAL_COUNT] = {
     [LEVEL] = { .Action = COM_INVALID_REPLACE, .InvalidValue = 255u },
     [LEFT] = { .Action = COM_INVALID_NOTIFY,
                .InvalidValue = 255u,
-               .Handle = LEFT },
+               .CallbackIndex = 1u,
+               .Handle = 0xFFFFu },
+    [RIGHT] = { .Action = COM_INVALID_NOTIFY, .InvalidValue = 254u },
     [COUNT] = { .Action = COM_INVALID_REPLACE, .InvalidValue = 255u }
 };
 const Com_RxPolicyType Com_RxPolicies[COM_RX_SIGNAL_COUNT] = {
@@ -218,7 +220,16 @@ static void ack(CbkHandleIdType handle)
 static void invalid(CbkHandleIdType handle)
 {
     TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
-    ++events.invalid[handle];
+    TEST_ASSERT_EQUAL_UINT16(STATE, handle);
+    ++events.invalid[STATE];
+}
+
+/* Neither the group ID nor either signal ID is the user handle. */
+static void invalid_group(CbkHandleIdType handle)
+{
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    TEST_ASSERT_EQUAL_UINT16(0xFFFFu, handle);
+    ++events.invalid[LEFT];
 }
 
 static void timeout(CbkHandleIdType handle)
@@ -234,7 +245,7 @@ const Com_RxAckCallbackType Com_RxAckCallbacks[COM_RX_ACK_CALLBACK_COUNT] = {
     &ack
 };
 const Com_RxInvCallbackType Com_RxInvCallbacks[COM_RX_INV_CALLBACK_COUNT] = {
-    &invalid
+    &invalid, &invalid_group
 };
 const Com_RxTimeoutCallbackType
     Com_RxTimeoutCallbacks[COM_RX_TIMEOUT_CALLBACK_COUNT] = { &timeout };
@@ -609,15 +620,28 @@ static void test_failure(void)
     TEST_ASSERT_EQUAL_UINT8(21u, meta);
 }
 
-/* TP-14. B either skips the group, misses its filter, selects NOTIFY or
- * replaces A. The pending tail and the group have separate update bits. */
+/* TP-14. B skips the group, misses its filter, selects NOTIFY on either
+ * member or replaces A. Only the first reference owns the callback. */
 static void test_deferred(void)
 {
-    const uint8 second[] = { 40u, 42u, 255u, 50u };
-    for (uint32 i = 0u; i < 4u; ++i) {
+    static const struct
+    {
+        uint8 left;     /**< First member in B. */
+        uint8 right;    /**< Second member in B. */
+        uint8 update;   /**< Group update bit in B. */
+        boolean notify; /**< Report invalid B through LEFT. */
+        boolean accept; /**< Publish B over A. */
+    } second[] = { { 40u, 61u, 0u, FALSE, FALSE },
+                   { 42u, 61u, 1u, FALSE, FALSE },
+                   { 255u, 61u, 1u, TRUE, FALSE },
+                   { 50u, 254u, 1u, TRUE, FALSE },
+                   { 50u, 61u, 1u, FALSE, TRUE } };
+    for (uint32 i = 0u; i < (sizeof(second) / sizeof(second[0])); ++i) {
         uint8 a[] = { 10u, 11u, 12u, 3u, 13u, 14u };
-        const uint8 update = (uint8)((i == 0u) ? 0u : 1u);
-        uint8 b[] = { second[i], 61u, 62u, update, 63u };
+        uint8 b[] = { second[i].left, second[i].right, 62u, second[i].update,
+                      63u };
+        const boolean accepted = second[i].accept;
+        const unsigned before_invalid = events.invalid[LEFT];
         uint8 meta[6] = { 0u, 0u, 0u, 0u, 0u, 77u };
         uint8 out[2];
         uint32 length = sizeof(out);
@@ -627,13 +651,16 @@ static void test_deferred(void)
         receive(ROUTE_DEFERRED, b, sizeof(b), 71u);
         TEST_ASSERT_EQUAL_UINT8(before, read_value(LEFT));
         TEST_ASSERT_EQUAL_UINT(0u, events.acks);
+        TEST_ASSERT_EQUAL_UINT(before_invalid, events.invalid[LEFT]);
         Com_MainFunctionRx_Host();
-        TEST_ASSERT_EQUAL_UINT((i == 3u) ? 2u : 1u, events.acks);
+        TEST_ASSERT_EQUAL_UINT(before_invalid + (second[i].notify ? 1u : 0u),
+                               events.invalid[LEFT]);
+        TEST_ASSERT_EQUAL_UINT(accepted ? 2u : 1u, events.acks);
         for (unsigned j = 0u; j < events.acks; ++j) {
-            TEST_ASSERT_EQUAL_UINT8((i == 3u) ? 50u : 10u, events.values[j]);
+            TEST_ASSERT_EQUAL_UINT8(accepted ? 50u : 10u, events.values[j]);
             TEST_ASSERT_EQUAL_UINT8(71u, events.ids[j]);
         }
-        TEST_ASSERT_EQUAL_UINT8((i == 3u) ? 61u : 11u, read_value(RIGHT));
+        TEST_ASSERT_EQUAL_UINT8(accepted ? 61u : 11u, read_value(RIGHT));
         TEST_ASSERT_EQUAL_UINT8(62u, read_value(COUNT));
         TEST_ASSERT_EQUAL_UINT8(
             E_OK, Com_ReceiveDynSignalWithMetaData(TAIL, out, &length, meta));
@@ -643,8 +670,8 @@ static void test_deferred(void)
         TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, meta, sizeof(expected));
         TEST_ASSERT_EQUAL_UINT8(77u, meta[5]);
     }
-    TEST_ASSERT_EQUAL_UINT(8u, events.hooks);
-    TEST_ASSERT_EQUAL_UINT(1u, events.invalid[LEFT]);
+    TEST_ASSERT_EQUAL_UINT(10u, events.hooks);
+    TEST_ASSERT_EQUAL_UINT(2u, events.invalid[LEFT]);
 
     /* NOTIFY and REPLACE run without bytes. Neither repeats an old ack. */
     events.acks = 0u;
@@ -654,7 +681,7 @@ static void test_deferred(void)
     TEST_ASSERT_EQUAL_UINT8(62u, read_value(COUNT));
     Com_MainFunctionRx_Host();
     TEST_ASSERT_EQUAL_UINT(0u, events.acks);
-    TEST_ASSERT_EQUAL_UINT(2u, events.invalid[LEFT]);
+    TEST_ASSERT_EQUAL_UINT(3u, events.invalid[LEFT]);
     TEST_ASSERT_EQUAL_UINT8(5u, read_value(COUNT));
     uint8 address_out[5];
     TEST_ASSERT_EQUAL_UINT8(

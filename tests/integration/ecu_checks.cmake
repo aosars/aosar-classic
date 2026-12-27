@@ -1,19 +1,32 @@
 # Copyright 2026 AOSAR
 # SPDX-License-Identifier: Apache-2.0
 
-# Shared by the external ECU and TP route tests. The caller selects the
+# Shared by the external ECU tests. The caller selects the
 # native check command and, on Linux, the Generic build in the same tree.
+function(write_input path content)
+    file(WRITE "${path}" "${content}")
+    if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
+        execute_process(COMMAND touch -t 200001010000 "${path}"
+            COMMAND_ERROR_IS_FATAL ANY)
+    endif()
+endfunction()
+
 function(change path before after)
     file(READ "${path}" original)
     string(REPLACE "${before}" "${after}" updated "${original}")
     if(updated STREQUAL original)
         message(FATAL_ERROR "Missing '${before}' in ${path}")
     endif()
-    file(WRITE "${path}" "${updated}")
-    if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
-        execute_process(COMMAND touch -t 200001010000 "${path}"
-            COMMAND_ERROR_IS_FATAL ANY)
-    endif()
+    write_input("${path}" "${updated}")
+endfunction()
+
+# Restore the current fixture exactly, even when other rows already
+# contain the replacement text. Keep both writes backdated on Linux.
+function(reject_change path before after reason)
+    file(READ "${path}" saved)
+    change("${path}" "${before}" "${after}")
+    reject_config("${reason}")
+    write_input("${path}" "${saved}")
 endfunction()
 
 # A compilation or link failure unrelated to the test must not pass it.

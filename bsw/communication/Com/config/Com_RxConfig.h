@@ -155,10 +155,6 @@ extern const Com_SignalConfigType Com_RxSignalConfigs[COM_RX_SIGNAL_COUNT];
 /** @brief Number of entries in Com_RxIPdus. */
 extern const uint32 Com_RxIPduCount;
 
-_Static_assert(((COM_RX_SHADOW_COUNT) <= (COM_RX_SIGNAL_GROUP_COUNT)) &&
-                   (((COM_ENABLE_SIGNAL_GROUP_ARRAY_API) == STD_ON) ||
-                    ((COM_RX_SHADOW_COUNT) == (COM_RX_SIGNAL_GROUP_COUNT))),
-               "Invalid RX group access modes");
 #if (COM_RX_SIGNAL_GROUP_COUNT) > 0u
 extern const Com_SignalGroupConfigType
     Com_RxSignalGroups[COM_RX_SIGNAL_GROUP_COUNT];
@@ -245,6 +241,26 @@ static inline boolean Com_ValidateRxMetaData(const Com_RxIPduConfigType *ipdus)
 /** @brief Number of entries in each of the two signal tables. */
 extern const uint32 Com_RxSignalCount;
 
+#if ((COM_RX_ACK_CALLBACK_COUNT) > 0u) || \
+    ((COM_RX_INV_CALLBACK_COUNT) > 0u) || \
+    ((COM_RX_TIMEOUT_CALLBACK_COUNT) > 0u)
+/**
+ * @brief Validate an Rx notification without narrowing a full table size.
+ * @param[in] notify Whether this row selects a callback.
+ * @param[in] index Slot in the table for the selected service.
+ * @param[in] handle Application handle independent of the slot.
+ * @param[in] count Number of slots, up to 65536.
+ * @retval TRUE Bound slot in range or unused fields both zero.
+ * @retval FALSE Invalid slot or orphaned binding.
+ * @see ECUC_Com_10034, ECUC_Com_10035
+ */
+static inline boolean Com_ValidRxCallback(boolean notify, uint16 index,
+                                          CbkHandleIdType handle, uint32 count)
+{
+    return notify ? (index < count) : ((index == 0u) && (handle == 0u));
+}
+#endif /* Rx callbacks */
+
 #if (COM_RX_ACK_CALLBACK_COUNT) > 0u
 /** @brief Optional COM_RX_ACK binding indexed by receive signal handle. */
 typedef struct
@@ -300,6 +316,13 @@ extern const Com_RxInvalidConfigType Com_RxInvalid[COM_RX_SIGNAL_COUNT];
 static inline boolean Com_ValidateRxInvalid(Com_SignalIdType id)
 {
     const Com_RxInvalidConfigType *config = &Com_RxInvalid[id];
+#if (COM_RX_INV_CALLBACK_COUNT) > 0u
+    if (!Com_ValidRxCallback(config->Action == COM_INVALID_NOTIFY,
+                             config->CallbackIndex, config->Handle,
+                             COM_RX_INV_CALLBACK_COUNT)) {
+        return FALSE;
+    }
+#endif /* (COM_RX_INV_CALLBACK_COUNT) > 0u */
     if (config->Action == COM_INVALID_NONE) {
         return config->InvalidValue == 0u;
     }
@@ -308,7 +331,7 @@ static inline boolean Com_ValidateRxInvalid(Com_SignalIdType id)
     }
 #if (COM_RX_INV_CALLBACK_COUNT) > 0u
     if (config->Action == COM_INVALID_NOTIFY) {
-        return config->CallbackIndex < (COM_RX_INV_CALLBACK_COUNT);
+        return TRUE;
     }
 #endif /* (COM_RX_INV_CALLBACK_COUNT) > 0u */
     return config->Action == COM_INVALID_REPLACE;
@@ -376,9 +399,9 @@ Com_ValidateRxPolicy(Com_SignalIdType id, PduLengthType length, uint8 *occupied)
         }
     }
 #if (COM_RX_TIMEOUT_CALLBACK_COUNT) > 0u
-    if (policy->Notify &&
-        ((policy->TimeoutTicks == 0u) ||
-         (policy->CallbackIndex >= (COM_RX_TIMEOUT_CALLBACK_COUNT)))) {
+    if ((policy->Notify && (policy->TimeoutTicks == 0u)) ||
+        !Com_ValidRxCallback(policy->Notify, policy->CallbackIndex,
+                             policy->Handle, COM_RX_TIMEOUT_CALLBACK_COUNT)) {
         return FALSE;
     }
 #endif /* (COM_RX_TIMEOUT_CALLBACK_COUNT) > 0u */
@@ -474,6 +497,14 @@ static inline boolean Com_ValidateRxMembers(const Com_IPduConfigType *ipdu,
                 (Com_RxInvalid[id].Action != Com_RxInvalid[first].Action)) {
                 return FALSE;
             }
+#if (COM_RX_INV_CALLBACK_COUNT) > 0u
+            /* A later member may detect invalid data but only the first
+             * reference owns the group notification (ECUC_Com_00520). */
+            if ((Com_RxInvalid[id].CallbackIndex != 0u) ||
+                (Com_RxInvalid[id].Handle != 0u)) {
+                return FALSE;
+            }
+#endif /* (COM_RX_INV_CALLBACK_COUNT) > 0u */
 #endif /* (COM_RX_INVALID) == STD_ON */
 #if (COM_RX_ACK_CALLBACK_COUNT) > 0u
             if (Com_RxAcks[id].Notify) {
@@ -512,7 +543,7 @@ static inline uint64 Com_RxStorageBytes(uint32 ref,
         copies = 2u;
     }
 #if (COM_RX_SIGNAL_GROUP_COUNT) > 0u
-    const uint16 index =
+    const uint32 index =
         Com_GroupForRef(Com_RxSignalGroups, COM_RX_SIGNAL_GROUP_COUNT, ref);
     if (index > (COM_RX_SHADOW_COUNT)) {
         const Com_SignalGroupConfigType *group =
@@ -619,8 +650,9 @@ static inline boolean Com_ValidateRxLayout(const Com_RxIPduConfigType *config,
         monitored = monitored || (Com_RxPolicies[id].TimeoutTicks != 0u);
 #endif /* (COM_RX_DM) == STD_ON */
 #if (COM_RX_ACK_CALLBACK_COUNT) > 0u
-        if (Com_RxAcks[id].Notify &&
-            (Com_RxAcks[id].CallbackIndex >= (COM_RX_ACK_CALLBACK_COUNT))) {
+        if (!Com_ValidRxCallback(
+                Com_RxAcks[id].Notify, Com_RxAcks[id].CallbackIndex,
+                Com_RxAcks[id].Handle, COM_RX_ACK_CALLBACK_COUNT)) {
             return FALSE;
         }
 #endif /* (COM_RX_ACK_CALLBACK_COUNT) > 0u */
