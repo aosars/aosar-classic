@@ -290,6 +290,10 @@ if(ecu_dir STREQUAL "${config_root}/host")
             unit/Com/tptx/test_tp_deadline.c
             ${name}_headers aosar_comm_layouts unity
         )
+        # The missing ACK function must also fail with no timeout table.
+        target_compile_definitions(test_com_${name}_deadline PRIVATE
+            COM_TX_TIMEOUT_CALLBACK_COUNT=0u
+        )
     endforeach()
     add_stop_test(com test_com_tp_tx com_tp_tx)
     add_stop_test(pdur test_com_tp_tx pdur_tp_tx)
@@ -405,16 +409,21 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
     endfunction()
     add_com_callback_test(test_com_timeout TX-08 tx)
     if(NOT reference_ecu)
-        # Bind application stop callbacks in the group and N-Times tests.
+        target_compile_definitions(check_interfaces PRIVATE
+            AOSAR_HOST_TX_ACK=STD_ON
+        )
+        # Bind success and stop callbacks in group and N-Times tests.
         add_library(group_headers INTERFACE)
         target_link_libraries(group_headers INTERFACE tx_headers)
         target_compile_definitions(group_headers INTERFACE
             "AOSAR_TEST_TX_STOP=1u && 2u"
+            AOSAR_HOST_TX_ACK=STD_ON
         )
         aosar_add_config_tables(group_tables group_headers group_check_config)
         target_sources(group_check_config PRIVATE support/check_tx_stop.c)
         aosar_add_comm(group_com Com group_headers)
         add_com_callback_test(test_com_groups com_groups group)
+        target_sources(test_com_groups PRIVATE support/tx_ack.c)
 
         add_library(mode_headers INTERFACE)
         target_link_libraries(mode_headers INTERFACE tx_headers)
@@ -480,6 +489,12 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
             add_com_callback_test(
                 test_com_${profile} com_${v} ${v} test_com_${v}
             )
+            if(profile MATCHES "^(n_times|retry|trigger)$")
+                target_compile_definitions(${v}_headers INTERFACE
+                    AOSAR_HOST_TX_ACK=STD_ON
+                )
+                target_sources(test_com_${v} PRIVATE support/tx_ack.c)
+            endif()
         endfunction()
         foreach(cyclic IN ITEMS ON OFF)
             add_com_timing_test(mdt ${cyclic} OFF)
@@ -502,6 +517,7 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
             PduR_ComTransmit=trace_pull
         )
         add_com_callback_test(test_com_pull routed_pulls pull)
+        target_sources(test_com_pull PRIVATE support/tx_ack.c)
         target_link_libraries(test_com_pull PRIVATE aosar_host_det)
         add_test(NAME pull_diagnostics
             COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:test_com_pull>"

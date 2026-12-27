@@ -3,7 +3,7 @@
 
 /**
  * @file test_com_groups.c
- * @brief Exercise GRP-01 through GRP-15 on the host-three ECU.
+ * @brief Exercise GRP-01 through GRP-18 on the host-three ECU.
  */
 
 #include "Aosar_HostCan.h"
@@ -19,6 +19,7 @@
 #include "host_can.h"
 #include "host_comm.h"
 #include "host_schm.h"
+#include "tx_ack.h"
 #include "unity.h"
 
 #include <stddef.h>
@@ -75,6 +76,7 @@ const Com_TxTimeoutCallbackType Com_TxTimeoutCallbacks[] = { observe_timeout,
 
 void setUp(void)
 {
+    tx_ack_reset();
     timeouts = 0u;
     fd_timeouts = 0u;
     (void)memset(stops, 0, sizeof(stops));
@@ -1161,6 +1163,7 @@ static void test_stop_after_inline(void)
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
     TEST_ASSERT_EQUAL_UINT8(64u, frame.Length);
     TEST_ASSERT_EQUAL_HEX8(value, frame.Data[63]);
+    tx_ack_check(0u, 1u, 0u);
     Com_IpduGroupStop(vehicle);
     TEST_ASSERT_EQUAL_UINT(1u, stops[STOP_FD_BYTE]);
     TEST_ASSERT_EQUAL_UINT(1u, stops[STOP_RECORD]);
@@ -1231,6 +1234,7 @@ static void test_stop_after_mode_switch(void)
     TEST_ASSERT_EQUAL_HEX32(0x421u, frame.CanId);
     TEST_ASSERT_EQUAL_UINT8(3u, frame.Length);
     TEST_ASSERT_EQUAL_HEX8(0x39u, frame.Data[2]);
+    tx_ack_check(1u, 0u, 0u);
     Com_IpduGroupStop(vehicle);
     TEST_ASSERT_EQUAL_UINT(0u, stops[STOP_COMMAND]);
 }
@@ -1290,6 +1294,100 @@ static void test_stop_during_timeout(void)
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
 }
 
+/* GRP-16. The confirmed byte predates a busy write of the same signal.
+ * Restart without initialization retains that second value. */
+static void test_same_source_busy(void)
+{
+    const Com_IpduGroupIdType vehicle = ComConf_ComIPduGroup_VehicleTx;
+    Aosar_HostCanFrameType frame;
+    Com_IpduGroupStart(vehicle, TRUE);
+    send_command_byte(0x11u);
+    tick(1u);
+    send_command_byte(0x22u);
+    tick(1u);
+    tx_ack_check(0u, 0u, 0u);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(3u, frame.Length);
+    TEST_ASSERT_EQUAL_HEX8(0x11u, frame.Data[2]);
+    tx_ack_check(1u, 0u, 0u);
+    Com_IpduGroupStop(vehicle);
+    TEST_ASSERT_EQUAL_UINT(1u, stops[STOP_COMMAND]);
+    Com_IpduGroupStart(vehicle, FALSE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(ComConf_ComIPdu_Command));
+    tick(1u);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(3u, frame.Length);
+    TEST_ASSERT_EQUAL_HEX8(0x22u, frame.Data[2]);
+    tx_ack_check(2u, 0u, 0u);
+    Com_IpduGroupStop(vehicle);
+    TEST_ASSERT_EQUAL_UINT(1u, stops[STOP_COMMAND]);
+}
+
+#if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
+/* GRP-17. Confirm both one-shot writes of FdByte in reverse order. */
+static void test_same_source_inline(void)
+{
+    const Com_IpduGroupIdType vehicle = ComConf_ComIPduGroup_VehicleTx;
+    Aosar_HostCanFrameType frame;
+    Com_IpduGroupStart(vehicle, TRUE);
+    send_fd_byte(0x11u);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            CanIf_SetPduMode(0u, CANIF_TX_OFFLINE_ACTIVE));
+    send_fd_byte(0x22u);
+    tick(1u);
+    tx_ack_check(0u, 1u, 0u);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(64u, frame.Length);
+    TEST_ASSERT_EQUAL_HEX8(0x11u, frame.Data[63]);
+    tx_ack_check(0u, 2u, 0u);
+    Com_IpduGroupStop(vehicle);
+    TEST_ASSERT_EQUAL_UINT(0u, stops[STOP_FD_BYTE]);
+}
+#endif /* (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
+
+/* GRP-18. Recover a failed write with a successful explicit request. */
+static void test_failed_then_resubmitted(void)
+{
+    const Com_IpduGroupIdType vehicle = ComConf_ComIPduGroup_VehicleTx;
+    Aosar_HostCanFrameType frame;
+    Com_IpduGroupStart(vehicle, TRUE);
+    send_fd_byte(0x4Eu);
+    tick(1u);
+    TEST_ASSERT_TRUE(host_comm_bus_off());
+    tx_ack_check(0u, 0u, 0u);
+    TEST_ASSERT_TRUE(host_comm_recover_controller());
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetPduMode(0u, CANIF_ONLINE));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(ComConf_ComIPdu_FdData));
+    tick(1u);
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_UINT8(64u, frame.Length);
+    TEST_ASSERT_EQUAL_HEX8(0x4Eu, frame.Data[63]);
+    tx_ack_check(0u, 1u, 0u);
+    Com_IpduGroupStop(vehicle);
+    TEST_ASSERT_EQUAL_UINT(0u, stops[STOP_FD_BYTE]);
+}
+
+/* A successful independent pull supplies data only. Notify on the
+ * corresponding result, never on a failed pull or a duplicate result. */
+static void test_pull_ack(void)
+{
+    const PduIdType id = ComConf_ComIPdu_Command;
+    uint8 bytes[3];
+    PduInfoType pdu = { bytes, NULL_PTR, 2u };
+    Com_IpduGroupStart(ComConf_ComIPduGroup_VehicleTx, TRUE);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Com_TriggerTransmit(id, &pdu));
+    Com_TxConfirmation(id, E_OK);
+    tx_ack_check(0u, 0u, 0u);
+    pdu.SduLength = sizeof(bytes);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerTransmit(id, &pdu));
+    tx_ack_check(0u, 0u, 0u);
+    Com_TxConfirmation(id, E_OK);
+    tx_ack_check(1u, 0u, 0u);
+    Com_TxConfirmation(id, E_OK);
+    tx_ack_check(1u, 0u, 0u);
+}
+
 static void test_reinitialization(void)
 {
     const uint8 value = 0xA5u;
@@ -1339,11 +1437,15 @@ int main(void)
     RUN_TEST(test_stop_after_busy);
 #if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
     RUN_TEST(test_stop_after_inline);
+    RUN_TEST(test_same_source_inline);
 #endif /* (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
     RUN_TEST(test_stop_after_mode_switch);
     RUN_TEST(test_stop_after_bus_off);
     RUN_TEST(test_restart_other_group);
     RUN_TEST(test_stop_during_timeout);
+    RUN_TEST(test_same_source_busy);
+    RUN_TEST(test_failed_then_resubmitted);
+    RUN_TEST(test_pull_ack);
     RUN_TEST(test_reinitialization);
     return UNITY_END();
 }

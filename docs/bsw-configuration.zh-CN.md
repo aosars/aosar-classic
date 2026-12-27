@@ -884,6 +884,24 @@ CanTpGeneral 下的 [CanTpEnableSecurityEventRefs][refs] 可选。
 [tp-type]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=161
 [tp-copy]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=207
 
+## 发送成功回调
+
+在 `Com_Cfg.h` 中将 `COM_TX_ACK_CALLBACK_COUNT` 设为应用函数表
+`Com_TxAckCallbacks` 的项数。省略或设为零时保留原有配置表和运行时布局。
+正数要求配置发送 I-PDU，最多支持 65536 项，索引为 `uint16`。
+Com、ECU 表和应用须使用同一份头文件重新编译。构建检查预处理与 C 对禁用、
+部分容量或满容量的判断是否一致，并核对 `host-three` 开关 `AOSAR_HOST_TX_ACK`。
+索引 65535 仅在满容量时有效，仍须检查组绑定位置和应用函数。
+
+参与通知的信号通过 `AckNotification` 指向静态 `Com_TxNotificationType`。
+`CallbackIndex` 选择函数，`Handle` 传递 0～65535 的应用句柄（`ECUC_Com_10033`）。
+无需通知时指针留空。信号组只在 `Com_TxSignalRefs` 引用顺序的首成员上绑定。
+`COM_PENDING` 和 `COM_TRIGGERED` 均可配置，与超时监控和停组回调相互独立。
+
+构建和 `Com_Init` 均拒绝越界索引和非首成员绑定。初始化还会拒绝应用表中的空函数指针。
+主机对每个信号或信号组最多配置一个[即时成功回调](com-tx-timing.zh-CN.md#发送成功通知)。
+其余回调类型仍需补齐运行时支持。函数名解析和声明生成由独立配置器负责。
+
 ## 停组发送错误回调
 
 将 `COM_TX_ERROR_NOTIFICATION` 设为 `STD_ON` 启用[最后一次停组通知](com-groups.zh-CN.md#尚未确认的发送触发)。

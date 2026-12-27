@@ -6,6 +6,7 @@ project(host_consumer LANGUAGES C)
 set(BUILD_TESTING OFF)
 add_compile_definitions(
     "AOSAR_HOST_TX_NOTIFICATIONS=1u && 2u"
+    AOSAR_HOST_TX_ACK=STD_ON
     AOSAR_TEST_RX_CALLOUT=STD_ON
     AOSAR_TEST_TX_CALLOUT=STD_ON
     CANSM_TRCV_SUPPORT=STD_ON
@@ -34,12 +35,14 @@ foreach(module IN ITEMS Com PduR LSduR CanIf Nm)
         message(FATAL_ERROR "Missing host-three counts in ${header}")
     endif()
     if(module STREQUAL "Com")
-        # The CAN FD timeout must exercise index 1 of two callbacks.
-        string(FIND "${derived}"
-            "COM_TX_TIMEOUT_CALLBACK_COUNT ${prefix} 2u" index)
-        if(index EQUAL -1)
-            message(FATAL_ERROR "Missing derived Tx callback count")
-        endif()
+        # Both CAN FD bindings select index 1 of two callbacks.
+        foreach(kind IN ITEMS ACK TIMEOUT)
+            string(FIND "${derived}"
+                "COM_TX_${kind}_CALLBACK_COUNT ${prefix} 2u" index)
+            if(index EQUAL -1)
+                message(FATAL_ERROR "Missing derived Tx ${kind} count")
+            endif()
+        endforeach()
     endif()
     file(CONFIGURE OUTPUT ${module}_Cfg.h CONTENT "@derived@" @ONLY)
 endforeach()

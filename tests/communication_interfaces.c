@@ -186,6 +186,9 @@ CHECK_TYPE(&LSduR_TxDestinations[0], const PduIdType *);
 CHECK_TYPE(&LSduR_TxConfirmations[0], const PduIdType *);
 CHECK_TYPE(&PduR_TxDestinations[0], const PduIdType *);
 CHECK_TYPE(&PduR_TxConfirmations[0], const PduIdType *);
+#if (COM_TX_ACK_CALLBACK_COUNT) > 0u
+CHECK_TYPE(Com_TxAckCallbacks[0], void (*)(uint16));
+#endif /* (COM_TX_ACK_CALLBACK_COUNT) > 0u */
 #if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
 CHECK_TYPE(Com_TxTimeoutCallbacks[0], void (*)(uint16));
 #endif /* (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u */

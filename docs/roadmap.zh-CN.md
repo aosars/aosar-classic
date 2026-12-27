@@ -57,7 +57,7 @@ P8～P9 扩展 CAN XL、LIN、FlexRay、J1939、以太网和面向服务的通�
 
 ## Com 后续计划
 
-`host-three` 已通过 [GRP-01 至 GRP-15 和 DM-01 至 DM-12](com-groups.zh-CN.md#验收契约)，
+`host-three` 已通过 [GRP-01 至 GRP-18 和 DM-01 至 DM-12](com-groups.zh-CN.md#验收契约)，
 覆盖多组共享、接收超时监控和更新位。
 [接收契约](rx-contract.zh-CN.md)覆盖立即与延迟接收混用。
 8、16、32、64 位有符号和无符号信号均支持无效化和 8 种[接收过滤算法](rx-contract.zh-CN.md#信号过滤)，
@@ -227,10 +227,14 @@ Classic 使用手写 C 配置表构建。独立工具 [AOSAR Configurator][confi
    核对初始化后的信号值、未使用位和更新位。
    构建与 Com 按信号及信号组的拍数推导每个 I-PDU 的常规超时。
    [TX-08](../tests/acceptance/test_com_timeout.c)核对最短有效周期和重启后的首次间隔。
-   [GRP-09～15](com-groups.zh-CN.md#验收契约)验证独立计时、所属组切换和最后一次停组回调。
-   NT-08～09 核对同一轮重复发送中的迟到确认和同步确认。
-   外部 ECU 测试拒绝旧周期字段和错位的回调绑定，C99 调用方核对四个服务返回码。
-   Com 剩余 18 项部分完成，下一步优先在主机验证发送确认通知（`SWS_Com_00883`）。
+   [GRP-09～18](com-groups.zh-CN.md#验收契约)验证独立计时、所属组切换、最后一次停组错误及总线关闭后恢复。
+   [发送成功通知](com-tx-timing.zh-CN.md#发送成功通知)覆盖信号和信号组，
+   含 N+1 次确认和 TP 同步完成（`SWS_Com_00883`、`SWS_Com_91016`）。
+   NT-11 和 RET-06 核对周期帧延迟确认及切换模式后的重试。
+   外部 ECU 测试拒绝旧周期字段、回调数量不一致、索引越界及错位绑定。
+   C99 调用方核对四个服务返回码及 CAN FD 成功通知。
+   Com 剩余 17 项部分完成。下一步优先验证按变化触发发送（`ECUC_Com_00232`），
+   核对值不变、动态长度变化及组提交对重复发送的影响。
 2. **独立配置器**　从 R26-11 ARXML 中选定 ECU，生成 `ComStack_Types.h`、
    `Com_Cfg.h` 和 `Com_Cfg.c`，转换前拒绝超出 `uint16` 的 ID、超出 `uint32` 的长度
    和超出 0～255 的 `ComTxIPduUnusedAreasDefault`。

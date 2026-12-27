@@ -19,12 +19,12 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 The 1241 distinct entries cover 232 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 138 bindings count each definition once, even with several instances.
+The 139 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Com | 360 | 58 | 45 | 316 | 18 | 0 | 23 | 0 | 3 |
+| Com | 360 | 58 | 46 | 318 | 17 | 0 | 22 | 0 | 3 |
 | PduR | 85 | 16 | 11 | 50 | 2 | 0 | 30 | 0 | 3 |
 | CanTp | 257 | 10 | 10 | 212 | 39 | 1 | 3 | 0 | 2 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
@@ -36,7 +36,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1241 | 232 | 138 | 865 | 162 | 1 | 184 | 11 | 18 |
+| Total | 1241 | 232 | 139 | 867 | 161 | 1 | 183 | 11 | 18 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -180,7 +180,7 @@ The host accepts ticks and requires one common positive first interval
 when enabled. Checking individual values in seconds and converting ARXML
 remain open (`ECUC_Com_00183`, `ECUC_Com_00263`, P).
 
-[GRP-01 through GRP-15](com-groups.md#acceptance-contract) cover shared groups
+[GRP-01 through GRP-18](com-groups.md#acceptance-contract) cover shared groups
 and stopped I-PDUs. [DM-01 through DM-12](../tests/acceptance/test_com_rx_timeout.c)
 cover reception deadlines, Rx update bits and a Dem test double. The same
 suite verifies immediate and deferred reception notifications.
@@ -211,12 +211,28 @@ period field fails the build until the period moves to the signal table.
 
 [Last-stop callbacks](com-groups.md#unconfirmed-tx-triggers) cover
 user-triggered NORMAL signals, shadow and array group commits, and
-buffered TP signals (`SWS_Com_00479`, H). GRP-09–11, GRP-13–15 and TP-32
+buffered TP signals (`SWS_Com_00479`, H). GRP-09–11, GRP-13–18 and TP-32
 check configured handles, failure recovery and a different group starting
 during notification. [NT-08–09](com-tx-timing.md#acceptance-contract)
 separate completion of the sequence from the last frame's origin.
 The host covers DIRECT and MIXED with `COM_TRIGGERED`. MCU interrupt
 ordering remains open.
+
+C18 covers [Tx success notifications](com-tx-timing.md#tx-success-notifications)
+(`SWS_Com_91016`, H). GRP-16–18 distinguish a busy write, an inline FD
+success and recovery from bus-off. NT-01, NT-04 and NT-08–11 check
+periodic, explicit and N+1 results through 256 confirmations. RET-06,
+CAL-14 and PULL-21 distinguish pure cycles from retired events during
+retries, dispatch hooks and routed pulls. TP-21, TP-26–29 and TP-32
+cover complete buffered transfers, callback writes, failure and draining.
+Together with immediate and deferred Rx checks in DM-01–12 and TP-14,
+this supports `SWS_Com_00883` (H) for the configured host signals and
+groups. Tx uses immediate processing.
+The [C99 caller](../tests/consumer/receiver.c) checks the callback table
+and user handles. [External configurations](../tests/integration/ecu.cmake)
+reject inconsistent counts, out-of-range indices and misplaced group
+bindings. Other callback types and generated declarations remain open
+(`ECUC_Com_10034`, P).
 
 The [C99 header check](../tests/public_macros.c) verifies all four service
 result codes (`SWS_Com_00865`, H). The serial host reserves `COM_BUSY`

@@ -76,7 +76,7 @@ or build files. C99 callers can link the C11 host libraries with
 
 ## Next Com milestones
 
-[GRP-01 through GRP-15 and DM-01 through DM-12](com-groups.md#acceptance-contract)
+[GRP-01 through GRP-18 and DM-01 through DM-12](com-groups.md#acceptance-contract)
 pass on `host-three`, including independent Rx timers and update bits.
 [Mixed reception](rx-contract.md) covers immediate and deferred I-PDUs.
 Signal invalidation and all eight [receive filters](rx-contract.md#signal-filtering)
@@ -277,12 +277,18 @@ and generate C tables, starting with Com.
    The build and Com derive one regular timeout per I-PDU from signal and
    group ticks. [TX-08](../tests/acceptance/test_com_timeout.c) checks
    the shortest enabled period and the first window after restart.
-   [GRP-09–15](com-groups.md#acceptance-contract) check independent
-   deadlines, shared ownership and last-stop callbacks. NT-08–09 check
-   delayed and inline results across a sequence. The external ECU
-   test rejects stale deadline fields and misplaced callbacks. A C99
-   caller checks all four service result codes. Of the 18 partial Com items,
-   tackle Tx acknowledgements (`SWS_Com_00883`) next on the host.
+   [GRP-09–18](com-groups.md#acceptance-contract) check independent
+   deadlines, shared ownership, last-stop errors and recovery after bus-off.
+   [Tx success callbacks](com-tx-timing.md#tx-success-notifications)
+   cover signals and groups, including N+1 and inline TP completion
+   (`SWS_Com_00883`, `SWS_Com_91016`). NT-11 and RET-06 check delayed cycles
+   and retries after a mode switch. External ECU checks reject stale
+   deadline fields, inconsistent callback counts, invalid indices and
+   misplaced bindings.
+   A C99 caller checks all four service results and CAN FD notifications.
+   Of the 17 partial Com items, prioritize change-triggered transmission
+   (`ECUC_Com_00232`) next. Check unchanged values, changes in dynamic
+   length and the effect of group commits on repetitions.
 2. **Independent configurator.** Select the ECU in R26-11 ARXML. Generate
    `ComStack_Types.h`, `Com_Cfg.h` and `Com_Cfg.c`. Reject IDs outside
    `uint16`, lengths outside `uint32` and `ComTxIPduUnusedAreasDefault`

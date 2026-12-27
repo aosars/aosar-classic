@@ -8,7 +8,7 @@ AUTOSAR CP R26-11 · Normal I-PDUs on Classical CAN and CAN FD.
 TX-01 through TX-10 retain zero minimum delay (MDT), zero repetitions
 and Retry off. [MDT-01](../tests/acceptance/test_com_groups.c) checks this
 baseline. [MDT-02 through MDT-08](../tests/acceptance/test_com_mdt.c)
-exercise both cyclic settings. [NT-01–06 and NT-08–09][nt] cover repetitions
+exercise both cyclic settings. [NT-01–06 and NT-08–11][nt] cover repetitions
 and deadlines, including MDT-06. [NT-07][exclude] checks update bits.
 [RET-01](../tests/unit/Com/test_com.c) checks rejection with Retry off.
 [RET-02 through RET-06 and INT-01 through INT-05][ret] enable Retry.
@@ -82,6 +82,37 @@ deferred from tick 10 to 12 still has its next due time at 20.
   With Retry off, the sequence continues at its normal interval.
   [SWS_Com_00773][retry], [SWS_Com_00774][retry]
 
+## Tx success notifications
+
+For each successful transmission, Com calls every configured
+[`COM_TX_ACK` function](bsw-configuration.md#tx-success-callbacks) outside
+TxIPdu. This includes unchanged signals and groups in the I-PDU
+([SWS_Com_00883][ack], [SWS_Com_91016][ack-api]). The serial host uses
+immediate Tx processing. It keeps no deferred Tx callback queue.
+
+- Confirm each one-shot or periodic send once. A successful independent
+  `Com_TriggerTransmit` supplies bytes. Only its later `E_OK` result notifies.
+  Wait for all earlier results on that handle before an independent pull,
+  including a hardware completion still due after a group restart.
+- A standalone explicit send succeeds independently of N-Times. When a
+  pure MIXED cycle counts toward an active event, Com waits for N+1
+  successes before notifying.
+  If the event has already completed, timed out or ended on a mode switch,
+  the cycle still earns its own notification. A frame merged with the
+  retired event cannot earn another one.
+- A retry alone keeps the original request's eligibility. Switching to
+  `NONE` preserves the retry, but cannot turn an incomplete event or
+  repetition into a successful one-shot.
+- A synchronous result can arrive while an older hardware frame is still
+  pending. Com processes the result under TxIPdu and calls the user as soon
+  as PduR returns `E_OK`, after MDT and update-bit handling. This preserves a
+  new write from the callback. An asynchronous result notifies directly in
+  the confirmation call. Rejection, failure and last stop produce no success
+  notification. Restart does not restore eligibility for the stopped frame.
+
+[ack]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=53
+[ack-api]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=120
+
 ## Deadlines and transitions
 
 Ordinary [Tx monitoring][dm] starts on first submission, even on rejection.
@@ -136,13 +167,15 @@ For FD repetitions use a separate configuration without update bits.
 | NT-06 | Expiry ends repetitions and produces one timeout per binding. |
 | NT-07 | Reject repetitions with update bits in either mode. |
 | NT-08 | Stop after a delayed MIXED cycle and one or two inline successes. Only the second case completes all three confirmations. |
-| NT-09 | Hold the first FD frame. With cyclic MDT off, three inline successes finish at T8. With it on, expiry at T10 prevents the third. Only the latter stop reports an error. |
+| NT-09 | Hold the first FD frame. With cyclic MDT off, three inline successes finish at T8. With it on, expiry at T10 prevents the third. Only the latter stop reports an error. Returning the old frame before or after stop adds no success. |
+| NT-10 | Confirm a standalone explicit request at T2. The MIXED event still needs T1, T3 and T5 for its own notification. |
+| NT-11 | Hold the pure T5 cycle after T1, T2 and T4. Confirm it after switching to NONE, expiry at T8 or the final inline success at T6. Each case adds one notification. |
 | RET-01 | With Retry off, rejection adds no attempt. |
 | RET-02 | Rejection leaves MDT idle. Retry next tick until accepted. |
 | RET-03 | Update 64 to 9 to 5 bytes. The accepted retry carries 5. |
 | RET-04 | Retries at 1 and 2 preserve repetitions at 5 and 10. |
 | RET-05 | Retries never extend the deadline. Expiry clears pending work. |
-| RET-06 | A retry survives a mode change to NONE and ends on last stop. |
+| RET-06 | A retry survives a switch to NONE until the last stop. A pure cycle can still notify. A retired event or repetition cannot. |
 | INT-01 | Merge cycle and repeat after MDT. On rejection retry next tick. |
 | INT-02 | Inline success leaves no stale retry or completed sequence. |
 | INT-03 | A late MIXED cyclic success can credit a new sequence. |

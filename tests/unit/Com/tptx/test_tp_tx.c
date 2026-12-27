@@ -140,6 +140,11 @@ const Com_TxIPduConfigType Com_TxIPdus[COM_TX_IPDU_COUNT] = {
 };
 static const Com_ArrayConfigType tail = { .Length = 512u };
 static const Com_TxTimeoutNotificationType timeout_binding = { 0u, 42u };
+/* The callback sees user handles 20 through 23, independent of PduR. */
+static const Com_TxNotificationType stream_ack = { 0u, 20u };
+static const Com_TxNotificationType cycle_ack = { 0u, 21u };
+static const Com_TxNotificationType repeat_ack = { 0u, 22u };
+static const Com_TxNotificationType marked_ack = { 0u, 23u };
 static void stopped(CbkHandleIdType handle);
 const Com_SignalIdType Com_TxSignalRefs[COM_TX_SIGNAL_COUNT] = {
     FLAG, TAIL, PERIODIC_VALUE, EVENT, MARK, UNUSED_VALUE
@@ -151,21 +156,25 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[COM_TX_SIGNAL_COUNT] = {
       .TransferProperty = COM_TRIGGERED,
       .TimeoutTicks = 9u,
       .TimeoutNotification = &timeout_binding,
+      .AckNotification = &stream_ack,
       .ErrorCallback = &stopped,
       .ErrorHandle = 10u },
     { .Layout = { 64u, 0u, COM_OPAQUE, COM_UINT8_DYN, 0u, &tail },
       .TimeoutTicks = 4u },
-    { .Layout = { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 3u, NULL_PTR } },
+    { .Layout = { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 3u, NULL_PTR },
+      .AckNotification = &cycle_ack },
     { .Layout = { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 4u, NULL_PTR },
       .TransferProperty = COM_TRIGGERED,
       .ErrorCallback = &stopped,
       .ErrorHandle = 12u,
+      .AckNotification = &repeat_ack,
       .TimeoutTicks = 10u },
     { .Layout = { 0u, 4u, COM_LITTLE_ENDIAN, COM_UINT8, 6u, NULL_PTR },
       .TransferProperty = COM_TRIGGERED,
       .HasUpdateBit = TRUE,
       .UpdateBitPosition = 568u,
       .ErrorCallback = &stopped,
+      .AckNotification = &marked_ack,
       .ErrorHandle = 11u },
     { .Layout = { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 6u, NULL_PTR } }
 };
@@ -279,13 +288,15 @@ static struct
         [CANTP_TX_NSDU_COUNT]; /**< Attempts per lower N-SDU, including rejections. */
     unsigned hooks;            /**< STREAM entry and submission calls. */
     unsigned veto; /**< One-based hook invocation to reject, zero for none. */
-    unsigned cancels;           /**< Requests reaching CanTp. */
-    unsigned timeouts;          /**< STREAM timeout notifications. */
-    unsigned errors[3];         /**< Last group stop notifications by handle. */
+    unsigned cancels;   /**< Requests reaching CanTp. */
+    unsigned timeouts;  /**< STREAM timeout notifications. */
+    unsigned acks[4];   /**< Success counts indexed by user handle minus 20. */
+    boolean resend;     /**< Queue another write from the success callback. */
+    unsigned errors[3]; /**< Last group stop notifications by handle. */
     boolean trigger_on_timeout; /**< Queue a distinct address after expiry. */
     boolean reject;             /**< Reject the lower submission immediately. */
     boolean write_in_hook;  /**< Queue a new trigger after sampling STREAM. */
-    boolean inline_success; /**< Copy and confirm REPEAT before returning. */
+    boolean inline_success; /**< Confirm STREAM or REPEAT before returning. */
     boolean cancel;         /**< Accept cancellation and fail STREAM inline. */
     PduLengthType length;   /**< Latest submitted STREAM length in bytes. */
     uint8 hook_extension;   /**< N_AE from the last hook, reset per test. */
@@ -326,6 +337,13 @@ Std_ReturnType CanTp_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
         TEST_ASSERT_NOT_NULL(PduInfoPtr->MetaDataPtr);
         (void)memcpy(peer.address, PduInfoPtr->MetaDataPtr,
                      sizeof(peer.address));
+        if (peer.inline_success) {
+            uint8 bytes[8];
+            copy(RETURN_STREAM, bytes, sizeof(bytes), NULL_PTR, BUFREQ_OK, 0u);
+            TEST_ASSERT_BITS_HIGH(1u, bytes[7]);
+            PduR_CanTpTxConfirmation(RETURN_STREAM, E_OK);
+            TEST_ASSERT_EQUAL_UINT(0u, peer.acks[0]);
+        }
     } else if ((TxPduId == LOWER_REPEAT) && peer.inline_success) {
         uint8 bytes[8];
         copy(Aosar_TpTxBindings[TxPduId].CallbackId, bytes, sizeof(bytes),
@@ -376,6 +394,24 @@ static void expired(CbkHandleIdType handle)
                                 Com_TriggerIPDUSendWithMetaData(STREAM, next));
     }
 }
+
+static void acknowledged(CbkHandleIdType handle)
+{
+    TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
+    TEST_ASSERT_TRUE((handle >= 20u) && (handle <= 23u));
+    ++peer.acks[handle - 20u];
+    if (peer.resend) {
+        /* The old TP snapshot must already be released inside the ack. */
+        const PduIdType id = (handle == 23u) ? RETURN_MARKED : RETURN_STREAM;
+        copy(id, NULL_PTR, 0u, NULL_PTR, BUFREQ_E_NOT_OK, 0u);
+        peer.resend = FALSE;
+        send((handle == 23u) ? MARK : FLAG, 9u);
+    }
+}
+
+const Com_TxAckCallbackType Com_TxAckCallbacks[COM_TX_ACK_CALLBACK_COUNT] = {
+    &acknowledged
+};
 
 static void stopped(CbkHandleIdType handle)
 {
@@ -634,10 +670,13 @@ static void test_overlap(void)
     TEST_ASSERT_EQUAL_UINT16(COM_MODULE_ID, event->module_id);
     TEST_ASSERT_EQUAL_HEX8(0x19u, event->api_id);
     TEST_ASSERT_EQUAL_HEX8(0x05u, event->error_id);
+    TEST_ASSERT_EQUAL_UINT(0u, peer.acks[1]);
     PduR_CanTpTxConfirmation(RETURN_CYCLE, E_OK);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.acks[1]);
     tick(1u);
     TEST_ASSERT_EQUAL_UINT(2u, peer.sends[LOWER_CYCLE]);
     PduR_CanTpTxConfirmation(RETURN_CYCLE, E_OK);
+    TEST_ASSERT_EQUAL_UINT(2u, peer.acks[1]);
 }
 
 /* TP-22/23/25. NONE retains explicit work. Only an unexpired MDT reloads. */
@@ -698,12 +737,15 @@ static void test_veto(void)
     tick(2u);
     TEST_ASSERT_EQUAL_UINT(3u, peer.hooks);
     TEST_ASSERT_EQUAL_UINT(0u, peer.sends[LOWER_STREAM]);
+    TEST_ASSERT_EQUAL_UINT(0u, peer.acks[0]);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(STREAM));
     tick(1u);
     uint8 first;
     copy(RETURN_STREAM, &first, 1u, NULL_PTR, BUFREQ_OK, 7u);
     TEST_ASSERT_EQUAL_HEX8(0x81u, first);
+    TEST_ASSERT_EQUAL_UINT(0u, peer.acks[0]);
     PduR_CanTpTxConfirmation(RETURN_STREAM, E_OK);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.acks[0]);
 }
 
 /* TP-26/28. The old result cannot credit the replacement sequence. */
@@ -715,21 +757,25 @@ static void test_sequence(void)
     Com_SwitchIpduTxMode(REPEAT, TRUE);
     send(EVENT, 2u);
     PduR_CanTpTxConfirmation(RETURN_REPEAT, E_OK);
+    TEST_ASSERT_EQUAL_UINT(0u, peer.acks[2]);
     peer.inline_success = TRUE;
     tick(1u);
     TEST_ASSERT_EQUAL_UINT(2u, peer.sends[LOWER_REPEAT]);
     tick(3u);
     TEST_ASSERT_EQUAL_UINT(3u, peer.sends[LOWER_REPEAT]);
+    TEST_ASSERT_EQUAL_UINT(0u, peer.acks[2]);
     tick(1u);
     TEST_ASSERT_EQUAL_UINT(4u, peer.sends[LOWER_REPEAT]);
     tick(6u);
     TEST_ASSERT_EQUAL_UINT(4u, peer.sends[LOWER_REPEAT]);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.acks[2]);
     TEST_ASSERT_EQUAL_UINT(0u, host_det_count());
 }
 
 /* Stop after one to three successes. Only the last may arrive inline. */
 static void stop_after_successes(unsigned count, boolean inlineLast)
 {
+    const unsigned prior = peer.acks[2];
     send(EVENT, 0x52u);
     for (unsigned n = 0u; n < count; ++n) {
         const unsigned before = peer.sends[LOWER_REPEAT];
@@ -737,8 +783,10 @@ static void stop_after_successes(unsigned count, boolean inlineLast)
         tick((n == 0u) ? 1u : 2u);
         TEST_ASSERT_EQUAL_UINT(before + 1u, peer.sends[LOWER_REPEAT]);
         if (!peer.inline_success) {
+            TEST_ASSERT_EQUAL_UINT(prior, peer.acks[2]);
             PduR_CanTpTxConfirmation(RETURN_REPEAT, E_OK);
         }
+        TEST_ASSERT_EQUAL_UINT((n == 2u) ? prior + 1u : prior, peer.acks[2]);
     }
     Com_IpduGroupStop(0u);
 }
@@ -825,6 +873,7 @@ static void test_retry_deadline(void)
     TEST_ASSERT_EQUAL_UINT(1u, peer.cancels);
     PduR_CanTpTxConfirmation(RETURN_STREAM, E_NOT_OK);
     tick(2u);
+    TEST_ASSERT_EQUAL_UINT(0u, peer.acks[0]);
     TEST_ASSERT_EQUAL_UINT(2u, peer.sends[LOWER_STREAM]);
 }
 
@@ -838,6 +887,7 @@ static void test_retry_address(void)
     TEST_ASSERT_EQUAL_UINT8(E_OK,
                             Com_TriggerIPDUSendWithMetaData(STREAM, override));
     tick(1u);
+    TEST_ASSERT_EQUAL_UINT(0u, peer.acks[0]);
     peer.reject = FALSE;
     TEST_ASSERT_EQUAL_UINT8(
         E_OK, Com_SendDynSignalWithMetaData(TAIL, bytes, sizeof(bytes), next));
@@ -846,11 +896,15 @@ static void test_retry_address(void)
     TEST_ASSERT_EQUAL_UINT32(10u, peer.length);
     TEST_ASSERT_EQUAL_UINT8(override[4], peer.hook_extension);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(override, peer.address, sizeof(peer.address));
+    TEST_ASSERT_EQUAL_UINT(0u, peer.acks[0]);
     PduR_CanTpTxConfirmation(RETURN_STREAM, E_OK);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.acks[0]);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(STREAM));
     tick(3u);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(next, peer.address, sizeof(peer.address));
+    TEST_ASSERT_EQUAL_UINT(1u, peer.acks[0]);
     PduR_CanTpTxConfirmation(RETURN_STREAM, E_OK);
+    TEST_ASSERT_EQUAL_UINT(2u, peer.acks[0]);
 }
 
 #endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
@@ -981,6 +1035,7 @@ static void test_cancel(void)
     tick(6u);
     TEST_ASSERT_EQUAL_UINT(1u, peer.timeouts);
     TEST_ASSERT_EQUAL_UINT(3u, peer.cancels);
+    TEST_ASSERT_EQUAL_UINT(0u, peer.acks[0]);
     copy(RETURN_STREAM, NULL_PTR, 0u, NULL_PTR, BUFREQ_E_NOT_OK, 0u);
     tick(7u);
     TEST_ASSERT_EQUAL_UINT(1u, peer.timeouts);
@@ -1016,6 +1071,7 @@ static void test_stop(void)
     PduR_CanTpTxConfirmation(RETURN_MARKED, E_OK);
     PduR_CanTpTxConfirmation(RETURN_STREAM, E_NOT_OK);
     PduR_CanTpTxConfirmation(RETURN_CYCLE, E_NOT_OK);
+    TEST_ASSERT_EQUAL_UINT(0u, peer.acks[3]);
     tick(1u);
     TEST_ASSERT_EQUAL_UINT(2u, peer.sends[LOWER_MARKED]);
     copy(RETURN_MARKED, bytes, sizeof(bytes), NULL_PTR, BUFREQ_OK, 0u);
@@ -1046,9 +1102,56 @@ static void test_stop_after_failure(void)
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(MARKED));
     tick(1u);
     TEST_ASSERT_EQUAL_UINT(3u, peer.sends[LOWER_MARKED]);
+    TEST_ASSERT_EQUAL_UINT(0u, peer.acks[3]);
     PduR_CanTpTxConfirmation(RETURN_MARKED, E_OK);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.acks[3]);
     Com_IpduGroupStop(0u);
     TEST_ASSERT_EQUAL_UINT(1u, peer.errors[1]);
+}
+
+/* TP-28/29. A synchronous STREAM acknowledgement rewrites the flag.
+ * Transmit-based clearing must precede that write, even with Retry. */
+static void test_inline_ack_update(void)
+{
+    uint8 bytes[8];
+    peer.inline_success = TRUE;
+    peer.resend = TRUE;
+    send(FLAG, 7u);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.acks[0]);
+    peer.inline_success = FALSE;
+    tick(2u);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.sends[LOWER_STREAM]);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(2u, peer.sends[LOWER_STREAM]);
+    copy(RETURN_STREAM, bytes, sizeof(bytes), NULL_PTR, BUFREQ_OK, 0u);
+    TEST_ASSERT_EQUAL_HEX8(0x89u, bytes[0]);
+    TEST_ASSERT_BITS_HIGH(1u, bytes[7]);
+    PduR_CanTpTxConfirmation(RETURN_STREAM, E_OK);
+    TEST_ASSERT_EQUAL_UINT(2u, peer.acks[0]);
+}
+
+/* TP-29. The callback can write the next image immediately. The previous
+ * confirmation must leave its update bit set and a duplicate earns no ack. */
+static void test_ack_resubmission(void)
+{
+    uint8 bytes[72];
+    peer.resend = TRUE;
+    send(MARK, 7u);
+    tick(1u);
+    copy(RETURN_MARKED, bytes, sizeof(bytes), NULL_PTR, BUFREQ_OK, 0u);
+    TEST_ASSERT_EQUAL_HEX8(0xB7u, bytes[0]);
+    TEST_ASSERT_EQUAL_UINT(0u, peer.acks[3]);
+    PduR_CanTpTxConfirmation(RETURN_MARKED, E_OK);
+    TEST_ASSERT_EQUAL_UINT(1u, peer.acks[3]);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(2u, peer.sends[LOWER_MARKED]);
+    copy(RETURN_MARKED, bytes, sizeof(bytes), NULL_PTR, BUFREQ_OK, 0u);
+    TEST_ASSERT_EQUAL_HEX8(0xB9u, bytes[0]);
+    TEST_ASSERT_BITS_HIGH(1u, bytes[71]);
+    PduR_CanTpTxConfirmation(RETURN_MARKED, E_OK);
+    PduR_CanTpTxConfirmation(RETURN_MARKED, E_OK);
+    TEST_ASSERT_EQUAL_UINT(2u, peer.acks[3]);
 }
 
 /* TP-32. The old result covers only the write sampled before the hook. */
@@ -1178,6 +1281,8 @@ int main(int argc, char **argv)
     RUN_TEST(test_stop);
     RUN_TEST(test_stop_after_failure);
     RUN_TEST(test_pending_stop);
+    RUN_TEST(test_ack_resubmission);
+    RUN_TEST(test_inline_ack_update);
 #if (COM_DEV_ERROR_DETECT) == STD_OFF
     RUN_TEST(test_rejections);
 #endif /* (COM_DEV_ERROR_DETECT) == STD_OFF */

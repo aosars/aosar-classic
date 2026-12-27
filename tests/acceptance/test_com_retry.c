@@ -21,6 +21,7 @@
 #include "host_can.h"
 #include "host_comm.h"
 #include "host_schm.h"
+#include "tx_ack.h"
 #include "unity.h"
 
 /* Each serial test attaches the same device and resets the timeout count.
@@ -116,6 +117,7 @@ static void set_mode(CanIf_PduModeType mode)
 
 void setUp(void)
 {
+    tx_ack_reset();
     command_calls = 0u;
     veto_command = FALSE;
     edit_command = FALSE;
@@ -302,7 +304,9 @@ static void test_repetition_grid(void)
     idle(2u);
     expect_frame(data_id, 64u);
     idle(4u);
+    tx_ack_check(0u, 0u, 0u);
     expect_frame(data_id, 64u);
+    tx_ack_check(0u, 1u, 0u);
     idle(7u);
     TEST_ASSERT_EQUAL_UINT(0u, timeouts);
 }
@@ -366,6 +370,7 @@ static void test_explicit_ownership(void)
     Com_IpduGroupStop(vehicle);
     idle(2u);
     expect_frame(data_id, 64u);
+    tx_ack_check(0u, 2u, 0u);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(id));
     idle(1u);
     Com_IpduGroupStop(other);
@@ -390,6 +395,7 @@ static void test_silent_retry(void)
     TEST_ASSERT_EQUAL_UINT(0u, timeouts);
     set_mode(CANIF_ONLINE);
     expect_frame(data_id, 64u);
+    tx_ack_check(0u, 0u, 0u);
     idle(5u);
     Com_SwitchIpduTxMode(id, TRUE);
     set_mode(CANIF_TX_OFFLINE);
@@ -399,6 +405,29 @@ static void test_silent_retry(void)
     set_mode(CANIF_ONLINE);
     idle(18u);
     TEST_ASSERT_EQUAL_UINT(0u, timeouts);
+}
+
+/* RET-06. Retry the rejected T6 repetition after switching to NONE.
+ * T1 and the retry cannot complete the retired three-send event. */
+static void test_retired_repetition(void)
+{
+    send_byte(ComConf_ComSignal_FdByte, 1u);
+    expect_frame(data_id, 64u);
+    idle(4u);
+    set_mode(CANIF_TX_OFFLINE);
+    idle(1u);
+    expect_attempt(PduRConf_PduRSrcPdu_FdData, E_NOT_OK);
+    Com_SwitchIpduTxMode(ComConf_ComIPdu_FdData, FALSE);
+#if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
+    set_mode(CANIF_TX_OFFLINE_ACTIVE);
+    idle(1u);
+    expect_attempt(PduRConf_PduRSrcPdu_FdData, E_OK);
+#else
+    set_mode(CANIF_ONLINE);
+    expect_frame(data_id, 64u);
+#endif /* (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
+    tx_ack_check(0u, 0u, 0u);
+    idle(5u);
 }
 
 /* RET-06. Replacing an N-Times event and then entering NONE cancels the
@@ -414,6 +443,7 @@ static void check_replacement(Com_SignalIdType signal, PduIdType id,
     set_mode(CANIF_ONLINE);
     expect_frame(can_id, length);
     TEST_ASSERT_EQUAL_HEX8(2u, frame.Data[length - 1u]);
+    tx_ack_check(0u, 0u, 0u);
     idle(18u);
     TEST_ASSERT_EQUAL_UINT(0u, timeouts);
 }
@@ -443,6 +473,7 @@ static void test_cyclic_retry_in_none(void)
     set_mode(CANIF_ONLINE);
     expect_frame(0x421u, 3u);
     expect_attempt(PduRConf_PduRSrcPdu_Command, E_OK);
+    tx_ack_check(1u, 0u, 0u);
     idle(4u);
 }
 
@@ -480,8 +511,10 @@ static void test_inline_retry(void)
     expect_frame(data_id, 64u);
     set_mode(CANIF_TX_OFFLINE);
     idle(5u);
+    tx_ack_check(0u, 0u, 0u);
     set_mode(CANIF_TX_OFFLINE_ACTIVE);
     idle(1u);
+    tx_ack_check(0u, 1u, 0u);
     set_mode(CANIF_ONLINE);
     idle(17u);
     TEST_ASSERT_EQUAL_UINT(0u, timeouts);
@@ -586,6 +619,7 @@ int main(void)
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
     RUN_TEST(test_explicit_ownership);
     RUN_TEST(test_silent_retry);
+    RUN_TEST(test_retired_repetition);
     RUN_TEST(test_direct_replacement);
     RUN_TEST(test_mixed_replacement);
     RUN_TEST(test_cyclic_retry_in_none);

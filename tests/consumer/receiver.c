@@ -246,6 +246,35 @@ int receiver_check(unsigned id, unsigned length, unsigned status,
     return 0;
 }
 
+#if (AOSAR_HOST_TX_ACK) == STD_ON
+/* The C99 caller supplies separate functions even without stop bindings. */
+static unsigned fd_byte_acks;
+static unsigned record_acks;
+static unsigned page_acks;
+static unsigned unexpected_acks;
+
+static void other_ack(CbkHandleIdType handle)
+{
+    (void)handle;
+    ++unexpected_acks;
+}
+
+static void fd_ack(CbkHandleIdType handle)
+{
+    if (handle == 0x412u) {
+        ++fd_byte_acks;
+    } else if (handle == 0x413u) {
+        ++record_acks;
+    } else if (handle == 0x414u) {
+        ++page_acks;
+    } else {
+        ++unexpected_acks;
+    }
+}
+
+const Com_TxAckCallbackType Com_TxAckCallbacks[] = { &other_ack, &fd_ack };
+#endif /* (AOSAR_HOST_TX_ACK) == STD_ON */
+
 /* Use the requested host profile so a missing table cannot skip the test. */
 #if (AOSAR_HOST_TX_NOTIFICATIONS) == STD_ON
 static unsigned timeouts;
@@ -329,6 +358,11 @@ int receiver_send_fd(void)
         return 1;
     }
     Com_MainFunctionTx_Host();
+#if (AOSAR_HOST_TX_ACK) == STD_ON
+    if (fd_byte_acks != 0u || record_acks != 0u || page_acks != 0u) {
+        return 1;
+    }
+#endif /* (AOSAR_HOST_TX_ACK) == STD_ON */
     if (!Aosar_HostCanComplete(&frame) ||
         frame.CanId != (AOSAR_CAN_FD_FLAG | 0x422u) || frame.Length != 64u ||
         frame.Data[62] != 0xFFu || frame.Data[63] != last) {
@@ -365,6 +399,12 @@ int receiver_send_fd(void)
         frame.Data[2] != 0x12u || frame.Data[3] != 0x34u) {
         return 1;
     }
+#if (AOSAR_HOST_TX_ACK) == STD_ON
+    if (fd_byte_acks != 1u || record_acks != 1u || page_acks != 1u ||
+        unexpected_acks != 0u) {
+        return 1;
+    }
+#endif /* (AOSAR_HOST_TX_ACK) == STD_ON */
 #if (AOSAR_TEST_TX_CALLOUT) == STD_ON
     if (frame.Data[0] != 0x56u) {
         return 1;

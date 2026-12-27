@@ -84,14 +84,17 @@ typedef enum
 } Com_TxClearUpdateBitType;
 
 /**
- * @brief One synchronous COM_TX_TOUT binding.
- * @see SWS_Com_91018
+ * @brief One synchronous COM_TX_ACK or COM_TX_TOUT binding.
+ * @see SWS_Com_91016, SWS_Com_91018
  */
 typedef struct
 {
     uint16 CallbackIndex;   /**< Index into the ECU callback table. */
     CbkHandleIdType Handle; /**< User-defined ID, including zero. */
-} Com_TxTimeoutNotificationType;
+} Com_TxNotificationType;
+
+/** @brief Keep the original type name for existing ECU timeout bindings. */
+typedef Com_TxNotificationType Com_TxTimeoutNotificationType;
 
 /**
  * @brief Transmission mode of a transmit I-PDU.
@@ -128,7 +131,7 @@ typedef struct
 typedef void (*Com_TxErrorCallbackType)(CbkHandleIdType ComUserCbkHandleId);
 #endif /* (COM_TX_ERROR_NOTIFICATION) == STD_ON */
 
-/** @brief Signal packing, trigger policy and optional timeout notification. */
+/** @brief Signal packing, trigger policy and optional user notifications. */
 typedef struct
 {
     Com_SignalConfigType Layout; /**< Field and initial value. */
@@ -147,6 +150,10 @@ typedef struct
     boolean HasInvalidValue;     /**< Allow invalidation of this signal. */
     boolean HasUpdateBit;        /**< Set the update bit on write. */
     uint32 TimeoutTicks; /**< Signal or group leader period, zero disables. */
+#if (COM_TX_ACK_CALLBACK_COUNT) > 0u
+    const Com_TxNotificationType
+        *AckNotification; /**< Success binding or NULL_PTR to omit. */
+#endif                    /* (COM_TX_ACK_CALLBACK_COUNT) > 0u */
 } Com_TxSignalConfigType;
 
 /**
@@ -439,6 +446,13 @@ static inline boolean Com_ValidateTxLayout(const Com_TxIPduConfigType *ipdu,
             return FALSE;
         }
 #endif /* (COM_TX_ERROR_NOTIFICATION) == STD_ON */
+#if ((COM_TX_ACK_CALLBACK_COUNT) > 0u) && ((COM_TX_ACK_CALLBACK_COUNT) < 65536u)
+        if ((signal->AckNotification != NULL_PTR) &&
+            (signal->AckNotification->CallbackIndex >=
+             (COM_TX_ACK_CALLBACK_COUNT))) {
+            return FALSE;
+        }
+#endif /* Partial Com Tx acknowledgement table */
         if (notification != NULL_PTR) {
 #if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
             if ((signal->TimeoutTicks == 0u) ||
@@ -522,6 +536,11 @@ static inline boolean Com_ValidateTxLayout(const Com_TxIPduConfigType *ipdu,
             if (j == 0u) {
                 continue;
             }
+#if (COM_TX_ACK_CALLBACK_COUNT) > 0u
+            if (member->AckNotification != NULL_PTR) {
+                return FALSE;
+            }
+#endif /* (COM_TX_ACK_CALLBACK_COUNT) > 0u */
             if (member->HasUpdateBit || (member->TimeoutTicks != 0u) ||
                 (member->TimeoutNotification != NULL_PTR) ||
                 (member->TransferProperty != COM_PENDING)) {

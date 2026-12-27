@@ -111,7 +111,10 @@ Classic 通过 `AOSAR_CONFIG_DIR` 接收完整的 ECU 目录。
 `FdByte` 配置 19 拍。检查器和 Com 按 I-PDU 取已启用项的最短周期。
 默认关闭回调。将 Classic 和应用的 `AOSAR_HOST_TX_NOTIFICATIONS` 均设为 `STD_ON`，
 即可启用 [TX-08](../tests/acceptance/test_com_timeout.c) 和
-[C99 示例](../tests/consumer/receiver.c)中的回调绑定。
+[C99 示例](../tests/consumer/receiver.c)中的超时回调绑定。
+`host-three` 可单独设置 `AOSAR_HOST_TX_ACK` 为 `STD_ON`，
+启用[成功回调](../docs/bsw-configuration.zh-CN.md#发送成功回调)。
+索引 0 绑定 Command，索引 1 绑定 CAN FD。C99 示例同时启用超时和成功通知。
 
 [dm]: ../docs/bsw-configuration.zh-CN.md#发送超时配置
 

@@ -19,6 +19,7 @@
 #include "host_can.h"
 #include "host_comm.h"
 #include "host_schm.h"
+#include "tx_ack.h"
 #include "unity.h"
 
 static host_can_device device = { CANIF_CONTROLLER_ID, CANIF_HRH_COUNT };
@@ -71,6 +72,7 @@ const Com_TxTimeoutCallbackType Com_TxTimeoutCallbacks[] = { command_timeout,
 
 void setUp(void)
 {
+    tx_ack_reset();
     state_timeouts = byte_timeouts = fd_timeouts = 0u;
     replace_stream = FALSE;
     stop_errors = 0u;
@@ -126,10 +128,12 @@ static void test_count_limits(void)
     TEST_ASSERT_EQUAL_UINT8(
         E_OK, Com_SendSignalGroupArray(ComConf_ComSignalGroup_FdPageTx, page));
     for (unsigned i = 0u; i < 256u; ++i) {
+        tx_ack_check(0u, 0u, 1u);
         expect_frame(AOSAR_CAN_FD_FLAG | 0x424u, 64u);
         TEST_ASSERT_EQUAL_HEX8_ARRAY(page, &frame.Data[2], sizeof(page));
     }
     idle(2u);
+    tx_ack_check(0u, 0u, 2u);
 }
 
 /* NT-01, NT-02. Only a group commit starts monitoring. An event starts
@@ -158,7 +162,9 @@ static void test_group_repetitions(void)
 #if (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON
     idle(2u);
 #endif /* (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON */
+    tx_ack_check(0u, 0u, 0u);
     expect_frame(AOSAR_CAN_FD_FLAG | 0x422u, 64u);
+    tx_ack_check(0u, 1u, 0u);
     idle(10u);
     TEST_ASSERT_EQUAL_UINT(0u, fd_timeouts);
 }
@@ -179,6 +185,7 @@ static void test_partial_success_timeout(void)
     TEST_ASSERT_EQUAL_UINT(1u, fd_timeouts);
     idle(10u);
     TEST_ASSERT_EQUAL_UINT(1u, fd_timeouts);
+    tx_ack_check(0u, 0u, 0u);
 }
 
 /* A replacement immediately after T1 inherits three ticks of MDT.
@@ -247,10 +254,31 @@ static void test_mixed_overlap(void)
     idle(1u);
     expect_frame(0x421u, 3u);
     idle(1u);
+    tx_ack_check(0u, 0u, 0u);
     expect_frame(0x421u, 3u);
+    tx_ack_check(1u, 0u, 0u);
     idle(3u);
     expect_frame(0x421u, 3u);
+    tx_ack_check(2u, 0u, 0u);
     TEST_ASSERT_EQUAL_UINT(0u, state_timeouts + byte_timeouts);
+}
+
+/* NT-10. The explicit send at T2 succeeds independently. The MIXED
+ * event still requires T1, T3 and T5, including the merged cyclic slot. */
+static void test_explicit_during_sequence(void)
+{
+    send_byte(ComConf_ComSignal_CommandState, 2u);
+    send_byte(ComConf_ComSignal_CommandByte, 1u);
+    expect_frame(0x421u, 3u);
+    tx_ack_check(0u, 0u, 0u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(ComConf_ComIPdu_Command));
+    expect_frame(0x421u, 3u);
+    tx_ack_check(1u, 0u, 0u);
+    expect_frame(0x421u, 3u);
+    idle(1u);
+    tx_ack_check(1u, 0u, 0u);
+    expect_frame(0x421u, 3u);
+    tx_ack_check(2u, 0u, 0u);
 }
 
 /* NT-04, NT-05. A second event replaces the rejected T2 event.
@@ -285,10 +313,12 @@ static void test_replaced_merged_frame(void)
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
     TEST_ASSERT_EQUAL_HEX8(0x77u, frame.Data[2]);
     for (unsigned i = 0u; i < 3u; ++i) {
+        tx_ack_check(0u, 0u, 0u);
         expect_frame(0x421u, 3u);
         TEST_ASSERT_EQUAL_HEX8(0x88u, frame.Data[2]);
         idle(1u);
     }
+    tx_ack_check(1u, 0u, 0u);
     TEST_ASSERT_EQUAL_UINT(0u, state_timeouts + byte_timeouts);
 }
 
@@ -330,7 +360,64 @@ static void test_late_replaced_event(void)
     idle(2u);
 }
 
+/* NT-11. T1 is a cycle. T2 and T4 supply two of the three event
+ * successes. Hold the pure T5 cycle across the end of the sequence. */
+static void hold_mixed_cycle(void)
+{
+    send_byte(ComConf_ComSignal_CommandState, 2u);
+    expect_frame(0x421u, 3u);
+    tx_ack_check(1u, 0u, 0u);
+    send_byte(ComConf_ComSignal_CommandByte, 0x77u);
+    expect_frame(0x421u, 3u);
+    idle(1u);
+    expect_frame(0x421u, 3u);
+    tick();
+    tx_ack_check(1u, 0u, 0u);
+}
+
+static void confirm_mixed_cycle(unsigned acknowledgements)
+{
+    TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    TEST_ASSERT_EQUAL_HEX32(0x421u, frame.CanId);
+    TEST_ASSERT_EQUAL_UINT8(3u, frame.Length);
+    TEST_ASSERT_EQUAL_HEX8(0x77u, frame.Data[2]);
+    tx_ack_check(acknowledgements, 0u, 0u);
+}
+
+static void test_cycle_after_switch(void)
+{
+    hold_mixed_cycle();
+    Com_SwitchIpduTxMode(ComConf_ComIPdu_Command, FALSE);
+    confirm_mixed_cycle(2u);
+    idle(6u);
+}
+
+static void test_cycle_after_timeout(void)
+{
+    hold_mixed_cycle();
+    /* A busy mailbox rejects the remaining attempts through T8. */
+    tick();
+    tick();
+    TEST_ASSERT_EQUAL_UINT(0u, state_timeouts + byte_timeouts);
+    tick();
+    TEST_ASSERT_EQUAL_UINT(1u, state_timeouts);
+    TEST_ASSERT_EQUAL_UINT(1u, byte_timeouts);
+    tx_ack_check(1u, 0u, 0u);
+    confirm_mixed_cycle(2u);
+}
+
 #if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
+static void test_cycle_after_final_success(void)
+{
+    hold_mixed_cycle();
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            CanIf_SetPduMode(0u, CANIF_TX_OFFLINE_ACTIVE));
+    tick();
+    /* T6 earns the final credit. T5 can now only acknowledge itself. */
+    tx_ack_check(2u, 0u, 0u);
+    confirm_mixed_cycle(3u);
+}
+
 /* NT-08. A pure MIXED cycle at T1 can finish the event after two inline
  * successes at T2 and T4. One inline success alone leaves one still due. */
 static void stop_after_cycle(boolean complete)
@@ -345,7 +432,9 @@ static void stop_after_cycle(boolean complete)
         tick();
         tick();
     }
+    tx_ack_check(0u, 0u, 0u);
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
+    tx_ack_check(complete ? 1u : 0u, 0u, 0u);
     TEST_ASSERT_EQUAL_HEX32(0x421u, frame.CanId);
     TEST_ASSERT_EQUAL_UINT8(3u, frame.Length);
     TEST_ASSERT_EQUAL_HEX8(0x7Eu, frame.Data[2]);
@@ -368,7 +457,7 @@ static void test_cycle_before_final_success(void)
 
 /* NT-09. The FD frame from T1 stays pending. With cyclic MDT on, expiry
  * at T10 preempts the third inline success. With it off, T8 suffices. */
-static void test_inline_completes_sequence(void)
+static void finish_inline_sequence(boolean stopFirst)
 {
     send_byte(ComConf_ComSignal_FdByte, 0x48u);
     tick();
@@ -383,16 +472,33 @@ static void test_inline_completes_sequence(void)
     const unsigned expired = 0u;
 #endif /* (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON */
     TEST_ASSERT_EQUAL_UINT(expired, fd_timeouts);
-    Com_IpduGroupStop(vehicle);
-    TEST_ASSERT_EQUAL_UINT(expired, stop_errors);
-#if (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON
-    TEST_ASSERT_EQUAL_UINT16(3u, stopped_handle);
-#endif /* (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON */
+    tx_ack_check(0u, 1u - expired, 0u);
+    if (stopFirst) {
+        Com_IpduGroupStop(vehicle);
+        TEST_ASSERT_EQUAL_UINT(expired, stop_errors);
+    }
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
     TEST_ASSERT_EQUAL_HEX32(AOSAR_CAN_FD_FLAG | 0x422u, frame.CanId);
     TEST_ASSERT_EQUAL_UINT8(64u, frame.Length);
     TEST_ASSERT_EQUAL_HEX8(0x48u, frame.Data[63]);
+    tx_ack_check(0u, 1u - expired, 0u);
+    if (!stopFirst) {
+        Com_IpduGroupStop(vehicle);
+    }
     TEST_ASSERT_EQUAL_UINT(expired, stop_errors);
+#if (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON
+    TEST_ASSERT_EQUAL_UINT16(3u, stopped_handle);
+#endif /* (COM_ENABLE_MDT_FOR_CYCLIC_TRANSMISSION) == STD_ON */
+}
+
+static void test_inline_completes_sequence(void)
+{
+    finish_inline_sequence(TRUE);
+}
+
+static void test_late_sequence_result(void)
+{
+    finish_inline_sequence(FALSE);
 }
 
 /* Only one hardware frame remains after the inline success. */
@@ -462,14 +568,19 @@ int main(void)
     RUN_TEST(test_direct_replacement);
     RUN_TEST(test_mixed_replacement);
     RUN_TEST(test_mixed_overlap);
+    RUN_TEST(test_explicit_during_sequence);
     RUN_TEST(test_pending_cycle);
     RUN_TEST(test_replaced_merged_frame);
     RUN_TEST(test_failed_attempts);
     RUN_TEST(test_late_replaced_event);
+    RUN_TEST(test_cycle_after_switch);
+    RUN_TEST(test_cycle_after_timeout);
 #if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
+    RUN_TEST(test_cycle_after_final_success);
     RUN_TEST(test_cycle_completes_sequence);
     RUN_TEST(test_cycle_before_final_success);
     RUN_TEST(test_inline_completes_sequence);
+    RUN_TEST(test_late_sequence_result);
     RUN_TEST(test_inline_confirmation);
 #endif /* (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON */
     RUN_TEST(test_switch_and_stop);
