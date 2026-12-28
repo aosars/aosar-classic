@@ -33,8 +33,28 @@ change("${source}" "{ 65535u," "{ 65534u,")
 reject_config("${bad} 65535")
 reject_config("${bad} 65535")
 change("${source}" "{ 65534u," "{ 65535u,")
-accept_config()
-read_com_objects("${ecu}" -DEXPECTED_FD_EVENT=65535u -DEXPECTED_BYTE_EVENT=50u)
+check_events(65535 50)
+
+# Battery Rx and Command Tx share event 1. Event 50 remains in the
+# adapter but no longer belongs to Com, so its reporting type is free.
+file(READ "${table}" original_table)
+file(READ "${source}" original_source)
+set(symbol "DemConf_DemEventParameter")
+change("${table}" "    ${symbol}_CommandByte,\n" "")
+change("${header}" "COM_TIMEOUT_EVENT_COUNT 6u" "COM_TIMEOUT_EVENT_COUNT 5u")
+change("${table}" ".TimeoutEvent = ${symbol}_CommandByte,"
+    ".TimeoutEvent = ${symbol}_BatteryVoltage,")
+set(byte "50u, 0u, AOSAR_DEM_KIND_BSW, AOSAR_DEM")
+change("${source}" "${byte}_STANDARD_REPORTING" "${byte}_WITH_MONITOR_DATA")
+check_events(65535 1 -DTEST_REDUCED_TX)
+reject_change("${source}" "1u, 0u, AOSAR_DEM_KIND_BSW"
+    "1u, 0u, AOSAR_DEM_KIND_SWC" "${bad} 1")
+check_events(65535 1 -DTEST_REDUCED_TX)
+write_input("${table}" "${original_table}")
+change("${header}" "COM_TIMEOUT_EVENT_COUNT 5u" "COM_TIMEOUT_EVENT_COUNT 6u")
+reject_config("${bad} 50")
+write_input("${source}" "${original_source}")
+check_events(65535 50)
 
 # The configurator's application supplies its own copy of the adapter.
 # Keep the standalone build above independent of this link test.
@@ -58,7 +78,6 @@ execute_process(COMMAND "${CMAKE_COMMAND}" --build linked
 function(check_owners)
     reject_change("${source}" "1u, 0u, AOSAR_DEM_KIND_BSW"
         "1u, 0u, AOSAR_DEM_KIND_SWC" "${bad} 1")
-    set(byte "50u, 0u, AOSAR_DEM_KIND_BSW, AOSAR_DEM")
     reject_change("${source}" "${byte}_STANDARD_REPORTING"
         "${byte}_WITH_MONITOR_DATA" "${bad} 50")
     accept_config()
@@ -68,6 +87,16 @@ reject_change("${profile}" "uint16 EventId;" "uint32 EventId;"
     "Invalid Dem adapter key types")
 reject_change("${profile}" "uint16 ClassIndex;" "uint32 ClassIndex;"
     "Invalid Dem adapter key types")
+foreach(field IN ITEMS FailedThreshold PassedThreshold)
+    reject_change("${profile}" "sint16 ${field};" "sint32 ${field};"
+        "Invalid Dem counter class types")
+    reject_change("${profile}" "uint32 ${field}Us;" "uint64 ${field}Us;"
+        "Invalid Dem time class types")
+endforeach()
+foreach(field IN ITEMS IncrementStepSize DecrementStepSize)
+    reject_change("${profile}" "uint16 ${field};" "uint32 ${field};"
+        "Invalid Dem counter class types")
+endforeach()
 reject_change("${profile}" "EVENT_COUNT           7u" "EVENT_COUNT 65536u"
     "Invalid Dem adapter counts")
 accept_config()
@@ -89,6 +118,7 @@ reject_change("${profile}" "TIME_BASED_SUPPORT    STD_ON"
 if(cross)
     # The Linux preprocessor evaluates ~0u at uintmax_t width.
     set(on "((~0u == 0xFFFFFFFFu) ? STD_ON : STD_OFF)")
+    include("${CMAKE_CURRENT_LIST_DIR}/dem/limits.cmake")
     reject_change("${profile}" "COUNTER_BASED_SUPPORT STD_ON"
         "COUNTER_BASED_SUPPORT ${on}" "${support}")
     reject_change("${profile}" "TIME_BASED_SUPPORT    STD_ON"

@@ -76,7 +76,7 @@ or build files. C99 callers can link the C11 host libraries with
 
 ## Next Com milestones
 
-[GRP-01 to GRP-19 and DM-01 to DM-15](com-groups.md#acceptance-contract)
+[GRP-01 to GRP-19 and DM-01 to DM-16](com-groups.md#acceptance-contract)
 pass on `host-three`, including independent Rx timers and update bits.
 [Mixed reception](rx-contract.md) covers immediate and deferred I-PDUs.
 Signal invalidation and all eight [receive filters](rx-contract.md#signal-filtering)
@@ -352,14 +352,17 @@ and generate C tables, starting with Com.
    the owner's deadline and an optional list of eligible IDs. The
    [lookup tests](../tests/unit/Com/test_events.c) cover every 16-bit ID
    with singleton, sparse and full tables. Reject an invalid final ID in
-   a full table. DM-13 through DM-15 check repeated battery and FD group
-   expiry, independent refresh, replacement before Dem reporting,
+   a full table. DM-13 through DM-16 check repeated battery and FD group
+   expiry, independent refresh, monitoring ownership changes,
+   replacement before Dem reporting,
    rejection and restart. External builds check the Dem API and read
    back six bindings after Rx and Tx table reductions and Retry changes.
    With the [generated tables](bsw-configuration.md#generated-dem-event-tables),
    verify the Com subset against BSW event kind, standard reporting
    and the referenced counter or time classes. Check switch consistency
-   and track headers and tables in the same ECU directory. Keep unrelated
+   and track headers and tables in the same ECU directory. Verify threshold
+   and step types, shared IDs and recovery after target-only errors.
+   Exercise 65535 events and both class tables at capacity. Keep unrelated
    events.
    `ECUC_Com_10047` remains P pending integration with a production Dem.
 2. **Independent configurator.** Select the ECU in R26-11 ARXML. Generate

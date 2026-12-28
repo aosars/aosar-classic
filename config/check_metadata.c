@@ -59,6 +59,17 @@ _Static_assert(((AOSAR_DEM_TIME_BASED_SUPPORT) == STD_OFF) &&
 #error "Invalid Dem debounce support"
 #endif /* (AOSAR_DEM_TIME_BASED_SUPPORT) == STD_ON */
 #if (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u
+/* The sign checks in check_dem.c rely on the generated 16-bit limits
+ * (ECUC_Dem_00618, ECUC_Dem_00636). The decrement may reach 32768. */
+_Static_assert(AOSAR_TYPE_IS(&Aosar_DemCounterClasses[0].FailedThreshold,
+                             const sint16 *) &&
+                   AOSAR_TYPE_IS(&Aosar_DemCounterClasses[0].PassedThreshold,
+                                 const sint16 *) &&
+                   AOSAR_TYPE_IS(&Aosar_DemCounterClasses[0].IncrementStepSize,
+                                 const uint16 *) &&
+                   AOSAR_TYPE_IS(&Aosar_DemCounterClasses[0].DecrementStepSize,
+                                 const uint16 *),
+               "Invalid Dem counter class types");
 _Static_assert((AOSAR_DEM_COUNTER_CLASS_COUNT) ==
                    (sizeof(Aosar_DemCounterClasses) /
                     sizeof(Aosar_DemCounterClasses[0])),
@@ -68,6 +79,12 @@ _Static_assert((AOSAR_DEM_COUNTER_CLASS_COUNT) == 0u,
                "Invalid Dem counter class count");
 #endif /* (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u */
 #if (AOSAR_DEM_TIME_CLASS_COUNT) > 0u
+/* The adapter stores both time thresholds in whole microseconds. */
+_Static_assert(AOSAR_TYPE_IS(&Aosar_DemTimeClasses[0].FailedThresholdUs,
+                             const uint32 *) &&
+                   AOSAR_TYPE_IS(&Aosar_DemTimeClasses[0].PassedThresholdUs,
+                                 const uint32 *),
+               "Invalid Dem time class types");
 _Static_assert((AOSAR_DEM_TIME_CLASS_COUNT) ==
                    (sizeof(Aosar_DemTimeClasses) /
                     sizeof(Aosar_DemTimeClasses[0])),

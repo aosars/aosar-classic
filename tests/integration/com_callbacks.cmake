@@ -84,11 +84,6 @@ configure_file("${root}/tests/support/dem/Dem.h" "${dem}" COPYONLY)
 change("${dem}" "#define DEM_H" "#define DEM_H\n#define AOSAR_TEST_DEM_CFG")
 change("${header}" "COM_RX_TIMEOUT_DEM STD_OFF"
     "COM_RX_TIMEOUT_DEM STD_ON\n#define COM_TX_TIMEOUT_DEM STD_ON")
-function(check_events fd byte)
-    accept_config()
-    read_com_objects("${ecu}" "-DEXPECTED_FD_EVENT=${fd}u"
-        "-DEXPECTED_BYTE_EVENT=${byte}u" ${ARGN})
-endfunction()
 # Only Retry binds both FD Tx groups and the typed CommandState event.
 set(retry "AOSAR_HOST_TX_RETRY")
 check_events(65535 50 -DTEST_DEFAULT_EVENTS)
