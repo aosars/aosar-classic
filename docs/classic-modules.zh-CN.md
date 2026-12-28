@@ -118,13 +118,16 @@ FrTp 仍为 ISO 传输协议。CAN XL 与经典 CAN、CAN FD 分开规划。
   缩窄前检查[超时事件 ID](bsw-configuration.zh-CN.md#com-超时事件)，
   分别用 1、32768 和 65535 项表遍历全部 16 位 ID。编译时验证 Dem 函数原型和状态码。
   通过 `Dem.h` 引入带类型的 ID，拒绝末项越界的满表。
-  在缩容恢复和切换 Retry 时读回全部表项和六处绑定，检查 FD 组在上报 Dem 前已完成替换。
-  通过 Dem 桩观测发送上报，以及上报被拒、分组重启和 Com 重新初始化前后的
+  对可选的[生成事件表](bsw-configuration.zh-CN.md#配置器生成的-dem-事件表)检查键顺序，
+  核对 Com 事件的 BSW 归属、标准上报及可用的计数或时间去抖类，
+  检查两种去抖开关在预处理和 C 中的值是否一致。
+  分别在收发侧缩容恢复和切换 Retry 时读回全部表项和六处绑定，检查 FD 组在上报 Dem 前已完成替换。
+  通过 Dem 桩观测发送上报，以及分别刷新、上报被拒、分组重启和 Com 重新初始化前后的
   [经典 CAN 与 FD 周期性接收超时](com-groups.zh-CN.md#验收契约)。
   验证 Dem 同步回调重写信号或重启分组。
   Comtype 和 Com 均保持部分实现。
   仍需独立验证 ARXML 时间换算、元数据默认值、元数据项及 Dem 事件引用和 MCU ABI，
-  并核对所选 BSW 事件的标准上报方式及 Dem 侧计数或时间去抖配置。
+  并核对生产 Dem 的上报及去抖行为。
 - **运行时上报**　LSduR、PduR 和 Spi 需要 `Det_ReportRuntimeError`
   （`CP_SWS_LSduR_91015`、`SWS_PduR_91001`、`SWS_Spi_00389`）。
   这项要求与[主机开发检查](../bsw/CMakeLists.txt)分开验证。

@@ -35,6 +35,9 @@
 #include "PduR_RxConfig.h"
 #include "PduR_TxConfig.h"
 #include "Std_Types.h"
+#ifdef AOSAR_DEM_TABLES
+#include "check_dem.h"
+#endif /* defined(AOSAR_DEM_TABLES) */
 #if defined(AOSAR_CANTP_TABLES)
 #include "CanTp.h"
 #include "CanTp_Config.h"
@@ -395,6 +398,11 @@ int main(void)
         return EXIT_FAILURE;
     }
 #endif /* Nonempty event table */
+#ifdef AOSAR_DEM_TABLES
+    if (!Aosar_CheckComDem()) {
+        return EXIT_FAILURE;
+    }
+#endif /* defined(AOSAR_DEM_TABLES) */
 #if (COM_IPDU_GROUP_COUNT) > 0u
     if (!Com_ValidateGroups()) {
         fputs("Invalid Com I-PDU group membership\n", stderr);

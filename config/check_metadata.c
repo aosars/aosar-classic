@@ -17,8 +17,66 @@
 #include "PduR_Com.h"
 #include "Std_Types.h"
 #include "check_type.h"
+#ifdef AOSAR_DEM_TABLES
+#include "Dem_Cfg.h"
+#endif /* defined(AOSAR_DEM_TABLES) */
 
 #include <stddef.h>
+
+#ifdef AOSAR_DEM_TABLES
+/* Check the generated index domain in both the native and target ABI.
+ * An enabled algorithm may have no classes. Index 65535 means no class. */
+_Static_assert(AOSAR_TYPE_IS(&Aosar_DemEvents[0].EventId, const uint16 *) &&
+                   AOSAR_TYPE_IS(&Aosar_DemEvents[0].ClassIndex,
+                                 const uint16 *),
+               "Invalid Dem adapter key types");
+_Static_assert(((AOSAR_DEM_EVENT_COUNT) > 0u) &&
+                   ((AOSAR_DEM_EVENT_COUNT) ==
+                    (sizeof(Aosar_DemEvents) / sizeof(Aosar_DemEvents[0]))) &&
+                   ((uint64)(AOSAR_DEM_EVENT_COUNT) <= 65535u) &&
+                   ((uint64)(AOSAR_DEM_COUNTER_CLASS_COUNT) <= 65535u) &&
+                   ((uint64)(AOSAR_DEM_TIME_CLASS_COUNT) <= 65535u),
+               "Invalid Dem adapter counts");
+/* The adapter and its callers may select the algorithm with #if. */
+#if (AOSAR_DEM_COUNTER_BASED_SUPPORT) == STD_ON
+_Static_assert((AOSAR_DEM_COUNTER_BASED_SUPPORT) == STD_ON,
+               "Invalid Dem debounce support");
+#elif (AOSAR_DEM_COUNTER_BASED_SUPPORT) == STD_OFF
+_Static_assert(((AOSAR_DEM_COUNTER_BASED_SUPPORT) == STD_OFF) &&
+                   ((AOSAR_DEM_COUNTER_CLASS_COUNT) == 0u),
+               "Invalid Dem debounce support");
+#else
+#error "Invalid Dem debounce support"
+#endif /* (AOSAR_DEM_COUNTER_BASED_SUPPORT) == STD_ON */
+#if (AOSAR_DEM_TIME_BASED_SUPPORT) == STD_ON
+_Static_assert((AOSAR_DEM_TIME_BASED_SUPPORT) == STD_ON,
+               "Invalid Dem debounce support");
+#elif (AOSAR_DEM_TIME_BASED_SUPPORT) == STD_OFF
+_Static_assert(((AOSAR_DEM_TIME_BASED_SUPPORT) == STD_OFF) &&
+                   ((AOSAR_DEM_TIME_CLASS_COUNT) == 0u),
+               "Invalid Dem debounce support");
+#else
+#error "Invalid Dem debounce support"
+#endif /* (AOSAR_DEM_TIME_BASED_SUPPORT) == STD_ON */
+#if (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u
+_Static_assert((AOSAR_DEM_COUNTER_CLASS_COUNT) ==
+                   (sizeof(Aosar_DemCounterClasses) /
+                    sizeof(Aosar_DemCounterClasses[0])),
+               "Invalid Dem counter class count");
+#else
+_Static_assert((AOSAR_DEM_COUNTER_CLASS_COUNT) == 0u,
+               "Invalid Dem counter class count");
+#endif /* (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u */
+#if (AOSAR_DEM_TIME_CLASS_COUNT) > 0u
+_Static_assert((AOSAR_DEM_TIME_CLASS_COUNT) ==
+                   (sizeof(Aosar_DemTimeClasses) /
+                    sizeof(Aosar_DemTimeClasses[0])),
+               "Invalid Dem time class count");
+#else
+_Static_assert((AOSAR_DEM_TIME_CLASS_COUNT) == 0u,
+               "Invalid Dem time class count");
+#endif /* (AOSAR_DEM_TIME_CLASS_COUNT) > 0u */
+#endif /* defined(AOSAR_DEM_TABLES) */
 
 #ifdef AOSAR_EXPECTED_COM_DET
 _Static_assert((COM_DEV_ERROR_DETECT) == AOSAR_EXPECTED_COM_DET,

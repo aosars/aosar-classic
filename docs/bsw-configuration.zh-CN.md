@@ -1134,7 +1134,7 @@ ECU 配置绑定回调函数及 [`ComUserCbkHandleId`][user]。回调参数使�
 `Com_Cfg.h` 中可选的 `COM_TIMEOUT_EVENT_COUNT` 决定构建及 `Com_Init`
 如何[共同校验](../bsw/communication/Com/config/Com_Config.h)事件归属。
 
-- 省略计数时沿用已解析的数字 ID，只核对本项监控条件和 1～65535 的 [Dem ID 范围][event-id]。
+- 省略计数时沿用已解析的数字 ID，Com 核对本项监控条件和 1～65535 的 [Dem ID 范围][event-id]。
 - 显式设为零表示没有可用事件，省略事件表和全部绑定。
 - 计数为 1～65535 时至少开启一个方向的上报，在 `Com_Cfg.c` 提供
   `const uint32 Com_TimeoutEventIds[COM_TIMEOUT_EVENT_COUNT]`。
@@ -1145,6 +1145,7 @@ ECU 配置绑定回调函数及 [`ComUserCbkHandleId`][user]。回调参数使�
 
 删除 ID 时同步更新表项数和所有引用。[外部 ECU 测试](../tests/integration/com_callbacks.cmake)
 删除 50 后，Command 字节信号仍引用旧 ID。将其改绑到电池事件 1 后，五项表恢复有效。
+另一组接收测试移除 32768，将 FD 组改绑到带类型的发送事件 49。
 这里共用 ID 只为验证查表，实际诊断事件应按 ECU 需求选择。
 反过来，取消绑定后仍可保留合格的 ID。本例关闭 Retry 后，两组 FD 发送信号和
 CommandState 的绑定清零，表中保留全部六个 ID。
@@ -1159,6 +1160,33 @@ CommandState 的绑定清零，表中保留全部六个 ID。
 `DemDebounceMonitorInternal`，Dem 收到这两种结果时须报
 `DEM_E_WRONG_CONFIGURATION`（[SWS_Dem_01408][debounce]）。
 仅凭数值表无法确认 ARXML 引用目标或上述属性。
+
+### 配置器生成的 Dem 事件表
+
+将 `include/Dem_Cfg.h` 和 `src/Aosar_Dem_Cfg.c` 一起放入已显式信任的 ECU 目录。
+存在该源文件时启用[构建校验](../config/check_dem.c)。缺少该源文件时，
+沿用纯数字或仅有符号的约定。若应用尚未提供这些表，原生检查器从私有库链接。
+启用该适配层时，MSVC 对检查器执行完整链接，确保连续更新静态库后读到最新事件表。
+运行时仍由应用负责绑定。Generic 构建运行原生检查器，并在目标端编译类型和容量检查。
+CMake 选择事件表和跟踪头文件时均按解析后的 ECU 目录原样匹配。
+Ninja 能识别两个文件在时间戳回退时的修改。
+
+- `Aosar_DemEvents` 包含 1～65535 个严格递增的非零 `uint16` 键，允许空号。
+  检查器逐一核对 Com 显式表中的 ID，包括当前未绑定的表项。
+  省略表时，改为逐一核对收发两侧的非零绑定。
+- 只有 Com 子集必须为采用标准上报的 BSW 事件。其他使用方可选择 SWC 事件、
+  携带监测数据的上报或监测器内部去抖。
+- `AOSAR_DEM_COUNTER_BASED_SUPPORT` 和 `AOSAR_DEM_TIME_BASED_SUPPORT`
+  在预处理和 C 中的值必须一致。禁用算法时类数必须为零，启用时也允许为零。
+  类数为零时省略数组。
+- 选用的算法必须启用，`ClassIndex` 从零开始，在对应的计数或时间类表中必须有此行。
+  多个事件可共享同一类。
+- 引用的类允许冻结或复位。计数去抖的失败阈值为正，通过阈值为负，
+  递增步长为 1～32767，递减步长为 1～32768。
+  时间去抖的两个阈值均为 1000～3600000000 微秒，包含端点。
+
+以上检查覆盖生成的 C 值。ARXML 引用解析及转换由配置器负责。
+去抖状态、持久化及同一 ID 的串行上报仍需与生产 Dem 联调。
 
 [timeout-event]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=172
 [event-id]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=340

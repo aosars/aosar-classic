@@ -104,7 +104,7 @@ function(aosar_track_ecu_inputs target)
     if(ARGN)
         # Configuration sources use the same headers as the ECU tables.
         foreach(source IN ITEMS check_metadata check_config check_cantp
-                                derive_cantp)
+                                check_dem derive_cantp)
             set_property(SOURCE "${base}/${source}.c" APPEND PROPERTY
                 OBJECT_DEPENDS "${hdr}")
         endforeach()
@@ -120,7 +120,8 @@ function(aosar_track_ecu_inputs target)
     endif()
     add_custom_target(${target}_inputs
         BYPRODUCTS "${hdr}" ${stamps}
-        COMMAND "${CMAKE_COMMAND}" "-Decu=${ecu_dir}" "-Dhdr=${hdr}"
+        COMMAND "${CMAKE_COMMAND}" "-Decu=${ecu_dir}" "-Dpattern=${ecu_glob}"
+            "-Dhdr=${hdr}"
             "-Dtables=${ARGN}" "-Dstamps=${stamps}"
             -P "${base}/ecu_inputs.cmake"
         VERBATIM
@@ -151,8 +152,17 @@ function(aosar_add_config_tables target headers checker)
     if(aosar_nm_modules)
         list(APPEND tables "${ecu_dir}/src/Nm_Cfg.c")
     endif()
+    # The optional adapter belongs to the application. Keep its object
+    # out of the default runtime link and track backdated replacements.
+    file(GLOB dem CONFIGURE_DEPENDS "${ecu_glob}/src/Aosar_Dem_Cfg.c")
+    if(dem)
+        if(NOT EXISTS "${ecu_dir}/include/Dem_Cfg.h")
+            message(FATAL_ERROR "Aosar_Dem_Cfg.c requires include/Dem_Cfg.h")
+        endif()
+        target_compile_definitions(${target} PRIVATE AOSAR_DEM_TABLES)
+    endif()
     if(CMAKE_GENERATOR MATCHES "Ninja")
-        aosar_track_ecu_inputs(${target} ${tables})
+        aosar_track_ecu_inputs(${target} ${tables} ${dem})
         if(target STREQUAL "aosar_host_config")
             foreach(module IN LISTS aosar_comm_modules aosar_nm_modules)
                 string(TOLOWER "${module}" name)
@@ -211,6 +221,22 @@ function(aosar_add_config_tables target headers checker)
     add_executable(${checker}
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/check_config.c"
     )
+    if(dem)
+        # An application may already supply the table via ${target}.
+        # Only resolve missing symbols from the checker's private archive.
+        add_library(${checker}_dem STATIC "${dem}")
+        aosar_configure_c11(${checker}_dem)
+        target_link_libraries(${checker}_dem PRIVATE ${headers})
+        target_compile_definitions(${checker} PRIVATE AOSAR_DEM_TABLES)
+        target_sources(${checker} PRIVATE
+            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/check_dem.c"
+        )
+        target_link_libraries(${checker} PRIVATE ${checker}_dem)
+        if(MSVC)
+            # Consecutive archive edits must not reuse an earlier event table.
+            target_link_options(${checker} PRIVATE /INCREMENTAL:NO)
+        endif()
+    endif()
     if(CanTp IN_LIST aosar_table_modules)
         aosar_cantp_channels(${target}_channels ${headers} ${tables})
         target_link_libraries(${target} PRIVATE ${target}_channels)

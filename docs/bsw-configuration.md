@@ -1448,8 +1448,8 @@ The optional `COM_TIMEOUT_EVENT_COUNT` in `Com_Cfg.h` selects how the
 [shared validator](../bsw/communication/Com/config/Com_Config.h) checks
 membership during the build and `Com_Init`.
 
-- Omit the count for pre-resolved numeric IDs. Only the local deadline
-  and the [Dem ID range][event-id] of 1–65535 can be checked.
+- Omit the count for pre-resolved numeric IDs. Com checks the local
+  deadline and the [Dem ID range][event-id] of 1–65535.
 - Set it to zero for an empty set. Omit the table and all bindings.
 - For 1–65535 entries, enable at least one reporting direction. Supply
   `const uint32 Com_TimeoutEventIds[COM_TIMEOUT_EVENT_COUNT]` in
@@ -1463,7 +1463,8 @@ membership during the build and `Com_Init`.
 When removing an ID, update both the table count and every owner. In
 the [external ECU test](../tests/integration/com_callbacks.cmake), removing
 50 leaves the Command byte referencing a missing ID. Binding it to event 1
-restores a valid five-entry table. This shared ID exercises lookup only.
+restores a valid five-entry table. A separate Rx case removes 32768
+and rebinds the FD group to typed Tx event 49. Sharing tests lookup only.
 Choose the actual diagnostic event from the ECU's requirements.
 Conversely, clearing a binding need not remove an eligible ID. Turning
 off Retry clears the bindings for the two FD Tx groups and CommandState
@@ -1481,6 +1482,43 @@ or time-based debouncing by Dem. Com reports prequalified results.
 With `DemDebounceMonitorInternal`, Dem must report
 `DEM_E_WRONG_CONFIGURATION` for these results ([SWS_Dem_01408][debounce]).
 Numeric IDs alone cannot establish the ARXML target or these properties.
+
+### Generated Dem event tables
+
+Install `include/Dem_Cfg.h` and `src/Aosar_Dem_Cfg.c` together in the
+trusted ECU directory. The source selects the additional
+[build check](../config/check_dem.c). Without it the existing numeric
+and symbol-only contracts apply. The native checker links the adapter
+privately when the application has not already supplied its tables.
+With this adapter, MSVC relinks the checker in full so consecutive
+archive updates use the latest events.
+The application still owns the runtime binding. Generic builds run the
+native checker and compile the type and size checks for the target.
+CMake treats the resolved ECU directory as a literal path for both
+table selection and header tracking. Ninja detects backdated changes
+to either file.
+
+- Supply 1–65535 strictly increasing, nonzero `uint16` keys in
+  `Aosar_DemEvents`. Gaps are allowed. The checker resolves every ID in
+  the explicit Com list, including unbound entries. If the list is
+  omitted it checks each nonzero Rx and Tx binding instead.
+- Only this Com subset must be BSW events with standard reporting.
+  Other consumers can use SWC events, monitor data or internal debouncing.
+- The preprocessor and C must agree on `AOSAR_DEM_COUNTER_BASED_SUPPORT`
+  and `AOSAR_DEM_TIME_BASED_SUPPORT`. A disabled algorithm requires zero
+  classes. An enabled algorithm may also have zero classes. In either
+  case omit the empty array.
+- The selected algorithm must be enabled. Its zero-based `ClassIndex`
+  must select a row in the corresponding counter or time table.
+  Several events may refer to the same class.
+- Referenced classes accept freeze or reset. Counter thresholds must
+  be positive for failed and negative for passed. Increment steps are
+  1–32767 and decrement steps 1–32768. Both time thresholds are
+  1000–3600000000 µs inclusive.
+
+These checks apply to the generated C values. The configurator owns
+ARXML resolution and conversion. Production Dem integration must verify
+debounce state, persistence and serialization of reports for a shared ID.
 
 [timeout-event]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=172
 [event-id]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=340

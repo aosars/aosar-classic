@@ -274,7 +274,9 @@ periods through their next simultaneous expiry (`SWS_Com_00889`). At the
 first FD timeout, the Dem stub refreshes the group shadow before returning
 `E_NOT_OK`. All three members must already have their initial values
 (`SWS_Com_00513`, `SWS_Com_00744`). The test then checks recovery and a
-fresh start after `Com_DeInit` and `Com_Init`.
+fresh start after `Com_DeInit` and `Com_Init`. DM-15 refreshes one timer at
+a time, aligning both expiries at tick 7 and separating them again at
+ticks 12 and 16 while switching which event Dem rejects.
 The [ID sweep](../tests/unit/Com/test_events.c) checks all 65535 nonzero
 IDs with monitoring on and off against a single entry (32768), all odd
 IDs and the full range. Zero omits the binding in all three cases.
@@ -288,7 +290,9 @@ symbols through `Dem.h`, accept shared references and reject missing symbols,
 invalid tables and inconsistent Dem declarations. After removing ID 50,
 two consecutive builds reject the stale byte binding. Rebinding the byte
 to ID 1 makes the five-entry configuration valid. Increasing the count
-to six also requires restoring the missing row.
+to six also requires restoring the missing row. The Rx case repeats
+the rejection with 32768 removed, binds the FD group to typed Tx ID 49
+and restores 32768 followed by 65535.
 Linux [reads back](../tests/integration/check_com.c) every ID and all six
 Rx and Tx bindings in both native objects and the Generic object built
 with the host ABI, including a backdated change of just the FD array
@@ -297,8 +301,17 @@ the default ECU binds only 1, 65535 and 50. The Retry variant adds 47,
 48 and 49. Returning to the default must clear those three bindings
 without removing their IDs from the eligible set.
 [B12][B12] covers reporting through a [test double](../tests/support/dem/Dem.h).
-The exact ARXML target, BSW event kind, reporting type and debounce
-algorithm still need verification against a production Dem configuration.
+The [adapter tests](../tests/integration/com_dem.cmake) check the full
+key order and resolve the Com subset against the generated table format.
+They reject absent events, SWC ownership, monitor data, internal
+debouncing, disabled algorithms, invalid class indices and invalid
+thresholds. Unrelated events remain eligible for other modules.
+The tests exercise literal ECU directory names and backdated edits.
+Linux checks both directions of disagreement between C and the
+preprocessor for each debounce switch, including empty class tables.
+Local integration with the independent configurator covers Rx, Tx and
+CanSM samples. CI uses a small independent fixture. The intended ARXML
+target and behavior of the installed production Dem remain unverified.
 
 C09 covers the shortest positive regular interval per Tx I-PDU
 (`SWS_Com_00445`, H). The build and `Com_Init` share the calculation.
@@ -339,7 +352,7 @@ selection from ticks alone. `ECUC_Com_00183` and `ECUC_Com_00263` stay P.
 
 [GRP-01 through GRP-19](com-groups.md#acceptance-contract) cover shared groups
 and stopped I-PDUs.
-[DM-01 through DM-14](../tests/acceptance/test_com_rx_timeout.c)
+[DM-01 through DM-15](../tests/acceptance/test_com_rx_timeout.c)
 cover reception deadlines, Rx update bits and a Dem test double. The same
 suite verifies immediate and deferred reception notifications.
 `Com_InvalidateSignal` and [invalid reception](rx-contract.md) cover

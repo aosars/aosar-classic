@@ -26,6 +26,10 @@ if(NOT ecu_dir STREQUAL "${classic_source}/config/host" AND
     )
 endif()
 
+# Match the resolved ECU directory literally in file(GLOB...) patterns.
+# Keep the original path for approval, source paths and file reads.
+string(REGEX REPLACE "([][?*])" "[\\1]" ecu_glob "${ecu_dir}")
+
 set(aosar_pdu_modules CanIf LSduR PduR Com)
 set(aosar_table_modules ${aosar_pdu_modules} CanSM)
 set(aosar_comm_modules ${aosar_table_modules})

@@ -99,7 +99,7 @@ after notification and `PREPASSED` on monitored reception.
 [GRP-01 through GRP-19](../tests/acceptance/test_com_groups.c) run as
 `com_groups` on `host-three`. Two Rx groups share a Classical CAN I-PDU.
 Two Tx groups share a CAN FD I-PDU.
-[DM-01 through DM-14](../tests/acceptance/test_com_rx_timeout.c) run as
+[DM-01 through DM-15](../tests/acceptance/test_com_rx_timeout.c) run as
 `com_rx_timeout` with a Dem test double.
 
 | Case | Expected host behavior |
@@ -148,6 +148,7 @@ after five. Both wait for their first reception.
 | DM-12 | A clear update bit leaves the independent timer running. |
 | DM-13 | Report FD group event 65535 once per update and at expiry. A clear update bit does not reload the timer. After rejection and restart, suppress reports with monitoring off. Re-enable monitoring and receive the FD group two ticks after the battery frame. Both time out together. Rejecting battery event 1 must leave event 65535 intact. |
 | DM-14 | Reject FD reports for 15 ticks. At tick 3 capture all three FD group members inside Dem and verify their initial values. Check battery event 1 every five ticks and FD event 65535 every three, including both at tick 15. Receive fresh data, deinitialize with one FD tick left and initialize again. After group start, the battery waits ten ticks and the FD group waits for its first update. |
+| DM-15 | Refresh the battery at tick 2 and the FD group at tick 4. Both expire at tick 7 despite rejection of the FD report. Switch rejection to battery. Refresh FD at tick 9 and battery at tick 11. Only FD expires at ticks 12 and 15, then battery at tick 16. |
 
 [partial]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=45
 [frame]: ../config/README.md#multi-signal-reception
