@@ -8,8 +8,9 @@
 切换、唤醒验证、控制器请求重试和 Bus-off 自动恢复。处理故障的周期记为第 0 周期，
 本次 Full 故障计入 L2 阈值判断。
 
-接入 ComM 和 BswM 前，由[主机应用](../tests/consumer/receiver.c)调度 CanSM，并提供
+默认由[主机应用](../tests/consumer/receiver.c)调度 CanSM，并提供
 `ComM_CanSM_ModeIndication` 和 `BswM_CanSM_CurrentState`。
+启用[原生 ComM](comm.zh-CN.md) 时仅保留 BswM 回调。
 [收发夹具](../tests/support/host_comm.c)直接控制 CanIf，不调度 CanSM。
 
 ## 执行与接口

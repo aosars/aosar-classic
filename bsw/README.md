@@ -17,6 +17,7 @@ For the serial host, `AOSAR::Host` supplies `RxSignal` and `TxIPdu` bindings and
 | `AOSAR::PduR` | [`PduR.h`][pdur] | [Rx][pdur-cfg] / [Tx][pdur-tx] |
 | `AOSAR::Com` | [`Com.h`][com] | [Rx][com-cfg] / [Tx][com-tx] |
 | `AOSAR::CanTp` | [`CanTp.h`][cantp] | [CanTp_Cfg.h][tp-cfg] |
+| [`AOSAR::ComM`](../docs/comm.md) | [`ComM.h`][comm] | [ComM_Cfg.h][comm-cfg] |
 | `AOSAR::CanSM` | [`CanSM.h`][cansm] | [CanSM_Cfg.h][sm-cfg] |
 | `AOSAR::Nm` | [`Nm.h`][nm] | [Nm_Cfg.c][nm-cfg] |
 | `AOSAR::CanNm` | [`CanNm.h`][cannm] | [Nm_Cfg.c][nm-cfg] |
@@ -291,7 +292,14 @@ All four `host-three` callers use a local `uint32` separate from the byte array.
   [external consumer](../tests/consumer/receiver.c) checks that a one-byte
   buffer stays intact, then reads two bytes into a seven-byte buffer.
 
-### Com, CanTp, PduR and Det termination deviation (MISRA C:2025 R17.11)
+### Com, ComM, CanTp, PduR and Det termination deviation (MISRA C:2025 R17.11)
+
+With DET enabled, [ComM_Error](communication/ComM/src/ComM.c) always
+terminates through Det. Keep its signature across profiles. With DET off,
+the same helper returns and callers must still reject invalid input.
+[Stop tests](../tests/check_stop.cmake) check the service and error IDs.
+[Runtime tests](../tests/integration/comm/test_comm.c) check rejection
+and state preservation. Reassess if the Det stop policy changes.
 
 With DET enabled and no applicable group, Com group services and their
 helpers always stop. They report `COM_E_UNINIT` before initialization
@@ -324,12 +332,15 @@ in strict C99, which lacks `_Noreturn`. Only the host stop primitive `Aosar_DetS
 uses `_Noreturn`. Recheck when group availability, DET policy or the
 platform stop binding changes.
 
-### Com naming deviation (MISRA C:2025 D4.5)
+### Com and ComM naming deviations (MISRA C:2025 D4.5)
 
 [`Com.h`][com] retains the AUTOSAR CP R26-11 status `COM_INIT`
 (`SWS_Com_00819`) and service `Com_Init` (`SWS_Com_00432`). The names differ
-only in case, but renaming either would break existing callers. Review this
-exception when the AUTOSAR baseline or the public Com interface changes.
+only in case. [`ComM.h`][comm] also keeps
+`COMM_INIT` (`SWS_ComM_00668`) and `ComM_Init` (`SWS_ComM_00146`).
+Renaming the status or service would break callers. Keep the standard
+spelling and distinguish status checks from calls in the lifecycle tests.
+Review both pairs when the baseline or either public interface changes.
 
 ### TP cancellation deviation (MISRA C:2025 D4.7)
 
@@ -374,6 +385,8 @@ Review this deviation when the AUTOSAR baseline or Dem binding changes.
 [com-tx]: communication/Com/config/Com_TxConfig.h
 [cantp]: communication/CanTp/include/CanTp.h
 [tp-cfg]: ../config/host/include/CanTp_Cfg.h
+[comm]: communication/ComM/include/ComM.h
+[comm-cfg]: ../config/host/include/ComM_Cfg.h
 [cansm]: communication/CanSM/include/CanSM.h
 [nm]: communication/Nm/include/Nm.h
 [cannm]: communication/CanNm/include/CanNm.h

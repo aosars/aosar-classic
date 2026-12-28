@@ -31,49 +31,6 @@
 
 #include <string.h>
 
-/* Public IDs, state slots, network order and confirmation IDs differ. */
-const uint8 CanIf_ControllerIds[CANIF_CONTROLLER_COUNT] = { 0u, 9u };
-const uint8 CanIf_HohControllers[CANIF_HRH_COUNT + CANIF_HTH_COUNT] = { 0u, 9u,
-                                                                        9u,
-                                                                        0u };
-const uint32 CanIf_RxPduCount = CANIF_RX_PDU_COUNT;
-const CanIf_RxPduConfigType CanIf_RxPdus[CANIF_RX_PDU_COUNT] = {
-    { .Hrh = 0u, .CanId = 0x123u, .MinLength = 1u, .LSduRId = 1u },
-    { .Hrh = 1u, .CanId = 0x123u, .MinLength = 1u, .LSduRId = 0u }
-};
-const CanIf_TxPduConfigType CanIf_TxPdus[CANIF_TX_PDU_COUNT] = {
-    { .Hth = 2u,
-      .CanId = AOSAR_CAN_FD_FLAG | 0x321u,
-      .Length = 12u,
-      .ConfirmationId = 1u },
-    { .Hth = 3u, .CanId = 0x321u, .Length = 8u, .ConfirmationId = 0u }
-};
-
-const uint8 CanSM_ControllerIds[CANSM_CONTROLLER_COUNT] = { 9u, 0u };
-const CanSM_NetworkConfigType CanSM_NetworkConfigs[CANSM_NETWORK_COUNT] = {
-#ifdef TEST_GROUPED
-    { .Handle = 7u,
-      .ControllerCount = 2u,
-      .BorCounterL1ToL2 = 2u,
-      .BorTimeL1Ms = 21u,
-      .BorTimeL2Ms = 47u,
-      .BorTxConfirmationPolling = TRUE }
-#else
-    { .Handle = 3u,
-      .ControllerCount = 1u,
-      .BorCounterL1ToL2 = 2u,
-      .BorTimeL1Ms = 40u,
-      .BorTimeL2Ms = 90u,
-      .BorTxConfirmationPolling = TRUE },
-    { .Handle = 7u,
-      .ControllerCount = 1u,
-      .BorCounterL1ToL2 = 2u,
-      .BorTimeL1Ms = 21u,
-      .BorTimeL2Ms = 47u,
-      .BorTimeTxEnsuredMs = 31u }
-#endif /* defined(TEST_GROUPED) */
-};
-
 static unsigned received[2];
 static unsigned confirmed[2];
 static unsigned failed[2];
@@ -111,7 +68,7 @@ void BswM_CanSM_CurrentState(NetworkHandleType Network,
         /* SWS_CanSM_00434: BswM runs before CanIf closes the gates. */
         ++silent_calls;
         TEST_ASSERT_EQUAL_UINT8(CanSM_NetworkConfigs[0].Handle, Network);
-        check_gate(9u, CANIF_ONLINE);
+        check_gate(TEST_SECOND_ID, CANIF_ONLINE);
         check_gate(0u, CANIF_ONLINE);
         TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, send_frame(0u));
 #ifdef TEST_GROUPED
@@ -140,7 +97,7 @@ void ComM_CanSM_ModeIndication(NetworkHandleType Channel, ComM_ModeType ComMode)
         /* SWS_CanSM_00541, SWS_CanSM_00538: the gates are now closed. */
         TEST_ASSERT_EQUAL_UINT(1u, silent_calls);
         TEST_ASSERT_EQUAL_UINT8(CanSM_NetworkConfigs[0].Handle, Channel);
-        check_gate(9u, CANIF_TX_OFFLINE);
+        check_gate(TEST_SECOND_ID, CANIF_TX_OFFLINE);
 #ifdef TEST_GROUPED
         check_gate(0u, CANIF_TX_OFFLINE);
 #else
@@ -208,32 +165,34 @@ static void check_gate(uint8 controller, CanIf_PduModeType expected)
 static void test_owner(void)
 {
     receive(0u, 0u);
-    receive(9u, 1u);
+    receive(TEST_SECOND_ID, 1u);
 #if (CANIF_DEV_ERROR_DETECT) == STD_OFF
     receive(0u, 1u);
-    receive(9u, 0u);
-    receive(1u, 1u);
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_SetBaudrate(1u, 1u));
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_SetPduMode(1u, CANIF_OFFLINE));
+    receive(TEST_SECOND_ID, 0u);
+    receive(2u, 1u);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_SetBaudrate(2u, 1u));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanIf_SetPduMode(2u, CANIF_OFFLINE));
 #endif /* (CANIF_DEV_ERROR_DETECT) == STD_OFF */
     TEST_ASSERT_EQUAL_UINT(1u, received[0]);
     TEST_ASSERT_EQUAL_UINT(1u, received[1]);
-    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetPduMode(9u, CANIF_OFFLINE));
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            CanIf_SetPduMode(TEST_SECOND_ID, CANIF_OFFLINE));
     receive(0u, 0u);
-    receive(9u, 1u);
+    receive(TEST_SECOND_ID, 1u);
     TEST_ASSERT_EQUAL_UINT(1u, received[0]);
     TEST_ASSERT_EQUAL_UINT(2u, received[1]);
     check_gate(0u, CANIF_ONLINE);
-    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetPduMode(9u, CANIF_ONLINE));
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            CanIf_SetPduMode(TEST_SECOND_ID, CANIF_ONLINE));
 }
 
 static void test_mailboxes(void)
 {
     Aosar_HostCanFrameType frame;
-    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetBaudrate(9u, 1u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetBaudrate(TEST_SECOND_ID, 1u));
     TEST_ASSERT_EQUAL_UINT8(E_OK, send_frame(0u));
     TEST_ASSERT_EQUAL_UINT8(E_OK, send_frame(1u));
-    TEST_ASSERT_FALSE(Aosar_HostCanCompleteController(1u, &frame));
+    TEST_ASSERT_FALSE(Aosar_HostCanCompleteController(2u, &frame));
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
     TEST_ASSERT_EQUAL_UINT16(1u, frame.SwPduHandle);
     TEST_ASSERT_EQUAL_UINT16(0u, frame.BaudRateConfigID);
@@ -244,8 +203,8 @@ static void test_mailboxes(void)
     TEST_ASSERT_EQUAL_INT(CANIF_TX_RX_NOTIFICATION,
                           CanIf_GetTxConfirmationState(0u));
     TEST_ASSERT_EQUAL_INT(CANIF_NO_NOTIFICATION,
-                          CanIf_GetTxConfirmationState(9u));
-    TEST_ASSERT_TRUE(Aosar_HostCanCompleteController(9u, &frame));
+                          CanIf_GetTxConfirmationState(TEST_SECOND_ID));
+    TEST_ASSERT_TRUE(Aosar_HostCanCompleteController(TEST_SECOND_ID, &frame));
     TEST_ASSERT_EQUAL_UINT16(0u, frame.SwPduHandle);
     TEST_ASSERT_EQUAL_UINT16(1u, frame.BaudRateConfigID);
     TEST_ASSERT_EQUAL_HEX32(AOSAR_CAN_FD_FLAG | 0x321u, frame.CanId);
@@ -253,12 +212,13 @@ static void test_mailboxes(void)
     TEST_ASSERT_EQUAL_HEX8_ARRAY(data, frame.Data, 9u);
     TEST_ASSERT_EACH_EQUAL_HEX8(0u, &frame.Data[9], 3u);
     TEST_ASSERT_EQUAL_UINT(1u, confirmed[1]);
-    TEST_ASSERT_EQUAL_UINT8(E_OK,
-                            CanIf_SetPduMode(9u, CANIF_TX_OFFLINE_ACTIVE));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, CanIf_SetPduMode(TEST_SECOND_ID, CANIF_TX_OFFLINE_ACTIVE));
     TEST_ASSERT_EQUAL_UINT8(E_OK, send_frame(0u));
-    TEST_ASSERT_FALSE(Aosar_HostCanCompleteController(9u, &frame));
+    TEST_ASSERT_FALSE(Aosar_HostCanCompleteController(TEST_SECOND_ID, &frame));
     TEST_ASSERT_EQUAL_UINT(2u, confirmed[1]);
-    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetPduMode(9u, CANIF_ONLINE));
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            CanIf_SetPduMode(TEST_SECOND_ID, CANIF_ONLINE));
 }
 
 static void test_bus_off(void)
@@ -267,17 +227,17 @@ static void test_bus_off(void)
     const NetworkHandleType affected = CanSM_NetworkConfigs[0].Handle;
     TEST_ASSERT_EQUAL_UINT8(E_OK, send_frame(0u));
     TEST_ASSERT_EQUAL_UINT8(E_OK, send_frame(1u));
-    TEST_ASSERT_TRUE(Aosar_HostCanBusOff(9u));
+    TEST_ASSERT_TRUE(Aosar_HostCanBusOff(TEST_SECOND_ID));
     TEST_ASSERT_EQUAL_UINT(1u, failed[1]);
     TEST_ASSERT_EQUAL_UINT(0u, failed[0]);
-    TEST_ASSERT_FALSE(Aosar_HostCanCompleteController(9u, &frame));
+    TEST_ASSERT_FALSE(Aosar_HostCanCompleteController(TEST_SECOND_ID, &frame));
     CanIf_TxConfirmation(0u);
     TEST_ASSERT_EQUAL_UINT(0u, confirmed[1]);
     CanSM_MainFunction();
     TEST_ASSERT_EQUAL_UINT(1u, faults);
     TEST_ASSERT_EQUAL_UINT8(affected, fault_network);
     check_mode(affected, COMM_SILENT_COMMUNICATION);
-    check_gate(9u, CANIF_TX_OFFLINE);
+    check_gate(TEST_SECOND_ID, CANIF_TX_OFFLINE);
 #ifdef TEST_GROUPED
     const unsigned ticks = 3u;
     TEST_ASSERT_EQUAL_UINT(1u, failed[0]);
@@ -299,19 +259,19 @@ static void test_bus_off(void)
     CanSM_MainFunction();
     check_mode(affected, COMM_FULL_COMMUNICATION);
     check_gate(0u, CANIF_ONLINE);
-    check_gate(9u, CANIF_ONLINE);
+    check_gate(TEST_SECOND_ID, CANIF_ONLINE);
     TEST_ASSERT_EQUAL_INT(CANIF_NO_NOTIFICATION,
-                          CanIf_GetTxConfirmationState(9u));
+                          CanIf_GetTxConfirmationState(TEST_SECOND_ID));
     TEST_ASSERT_EQUAL_UINT8(E_OK, send_frame(0u));
-    TEST_ASSERT_TRUE(Aosar_HostCanCompleteController(9u, &frame));
+    TEST_ASSERT_TRUE(Aosar_HostCanCompleteController(TEST_SECOND_ID, &frame));
     TEST_ASSERT_EQUAL_UINT(1u, confirmed[1]);
     TEST_ASSERT_EQUAL_UINT(1u, failed[1]);
     TEST_ASSERT_EQUAL_UINT8(E_OK, send_frame(1u));
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
     CanSM_MainFunction();
-    TEST_ASSERT_TRUE(Aosar_HostCanBusOff(9u));
+    TEST_ASSERT_TRUE(Aosar_HostCanBusOff(TEST_SECOND_ID));
     TEST_ASSERT_EQUAL_INT(CANIF_NO_NOTIFICATION,
-                          CanIf_GetTxConfirmationState(9u));
+                          CanIf_GetTxConfirmationState(TEST_SECOND_ID));
     TEST_ASSERT_EQUAL_INT(CANIF_TX_RX_NOTIFICATION,
                           CanIf_GetTxConfirmationState(0u));
     CanSM_MainFunction();
@@ -340,7 +300,7 @@ static void test_polling(void)
 #ifdef TEST_GROUPED
     /* Confirm the first controller in network order before its peer. */
     TEST_ASSERT_EQUAL_UINT8(E_OK, send_frame(0u));
-    TEST_ASSERT_TRUE(Aosar_HostCanCompleteController(9u, &frame));
+    TEST_ASSERT_TRUE(Aosar_HostCanCompleteController(TEST_SECOND_ID, &frame));
     CanSM_MainFunction();
     CanSM_MainFunction();
     TEST_ASSERT_EQUAL_UINT8(E_OK, send_frame(1u));
@@ -352,13 +312,13 @@ static void test_polling(void)
     CanSM_MainFunction();
     CanSM_MainFunction();
     TEST_ASSERT_EQUAL_UINT8(E_OK, send_frame(0u));
-    TEST_ASSERT_TRUE(Aosar_HostCanCompleteController(9u, &frame));
+    TEST_ASSERT_TRUE(Aosar_HostCanCompleteController(TEST_SECOND_ID, &frame));
 #endif /* defined(TEST_GROUPED) */
     TEST_ASSERT_EQUAL_UINT16(0u, frame.BaudRateConfigID);
     CanSM_MainFunction();
     CanSM_MainFunction();
     TEST_ASSERT_EQUAL_UINT8(E_OK, send_frame(0u));
-    TEST_ASSERT_TRUE(Aosar_HostCanCompleteController(9u, &frame));
+    TEST_ASSERT_TRUE(Aosar_HostCanCompleteController(TEST_SECOND_ID, &frame));
     TEST_ASSERT_EQUAL_UINT16(1u, frame.BaudRateConfigID);
     TEST_ASSERT_EQUAL_UINT8(E_OK, send_frame(1u));
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
@@ -384,11 +344,11 @@ static void test_cancel_drain(void)
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
 #endif /* defined(TEST_GROUPED) */
     request_all(COMM_FULL_COMMUNICATION);
-    TEST_ASSERT_TRUE(Aosar_HostCanCompleteController(9u, &frame));
+    TEST_ASSERT_TRUE(Aosar_HostCanCompleteController(TEST_SECOND_ID, &frame));
     TEST_ASSERT_EQUAL_UINT8(E_OK, send_frame(0u));
     TEST_ASSERT_EQUAL_UINT8(E_OK, send_frame(1u));
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
-    TEST_ASSERT_TRUE(Aosar_HostCanCompleteController(9u, &frame));
+    TEST_ASSERT_TRUE(Aosar_HostCanCompleteController(TEST_SECOND_ID, &frame));
     TEST_ASSERT_EQUAL_UINT(2u, confirmed[1]);
 }
 
@@ -411,10 +371,10 @@ static void test_fault_during_drain(void)
     TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
 #ifdef TEST_GROUPED
     TEST_ASSERT_EQUAL_UINT(1u, failed[1]);
-    TEST_ASSERT_FALSE(Aosar_HostCanCompleteController(9u, &frame));
+    TEST_ASSERT_FALSE(Aosar_HostCanCompleteController(TEST_SECOND_ID, &frame));
 #else
     check_mode(3u, COMM_FULL_COMMUNICATION);
-    TEST_ASSERT_TRUE(Aosar_HostCanCompleteController(9u, &frame));
+    TEST_ASSERT_TRUE(Aosar_HostCanCompleteController(TEST_SECOND_ID, &frame));
     TEST_ASSERT_EQUAL_UINT(1u, confirmed[1]);
     TEST_ASSERT_EQUAL_UINT(0u, failed[1]);
 #endif /* defined(TEST_GROUPED) */
@@ -442,12 +402,12 @@ static void test_silent_callback(void)
     probe_silent = TRUE;
     CanSM_MainFunction();
     TEST_ASSERT_EQUAL_UINT(0u, silent_calls);
-    TEST_ASSERT_TRUE(Aosar_HostCanCompleteController(9u, &frame));
+    TEST_ASSERT_TRUE(Aosar_HostCanCompleteController(TEST_SECOND_ID, &frame));
     CanSM_MainFunction();
     probe_silent = FALSE;
     TEST_ASSERT_EQUAL_UINT(2u, silent_calls);
     check_mode(network, COMM_SILENT_COMMUNICATION);
-    TEST_ASSERT_FALSE(Aosar_HostCanCompleteController(9u, &frame));
+    TEST_ASSERT_FALSE(Aosar_HostCanCompleteController(TEST_SECOND_ID, &frame));
     TEST_ASSERT_EQUAL_UINT(1u, confirmed[1]);
     TEST_ASSERT_EQUAL_UINT(0u, failed[1]);
 #ifdef TEST_GROUPED
@@ -460,7 +420,7 @@ static void test_silent_callback(void)
     TEST_ASSERT_EQUAL_UINT(0u, failed[0]);
     request_all(COMM_FULL_COMMUNICATION);
     TEST_ASSERT_EQUAL_UINT8(E_OK, send_frame(0u));
-    TEST_ASSERT_TRUE(Aosar_HostCanCompleteController(9u, &frame));
+    TEST_ASSERT_TRUE(Aosar_HostCanCompleteController(TEST_SECOND_ID, &frame));
     TEST_ASSERT_EQUAL_UINT(2u, confirmed[1]);
 }
 
@@ -474,7 +434,7 @@ static void test_drain(void)
         E_OK, CanSM_RequestComMode(affected, COMM_SILENT_COMMUNICATION));
     CanSM_MainFunction();
     check_mode(affected, COMM_FULL_COMMUNICATION);
-    TEST_ASSERT_TRUE(Aosar_HostCanCompleteController(9u, &frame));
+    TEST_ASSERT_TRUE(Aosar_HostCanCompleteController(TEST_SECOND_ID, &frame));
     TEST_ASSERT_EQUAL_UINT(1u, confirmed[1]);
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, send_frame(0u));
     CanSM_MainFunction();
@@ -493,7 +453,7 @@ static void test_drain(void)
     TEST_ASSERT_EQUAL_UINT8(
         E_OK, CanSM_RequestComMode(affected, COMM_NO_COMMUNICATION));
     CanSM_MainFunction();
-    check_gate(9u, CANIF_OFFLINE);
+    check_gate(TEST_SECOND_ID, CANIF_OFFLINE);
 #ifndef TEST_GROUPED
     TEST_ASSERT_EQUAL_UINT8(E_OK, send_frame(1u));
     TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
@@ -501,7 +461,7 @@ static void test_drain(void)
 #endif /* !defined(TEST_GROUPED) */
     request_all(COMM_FULL_COMMUNICATION);
     TEST_ASSERT_EQUAL_UINT8(E_OK, send_frame(0u));
-    TEST_ASSERT_TRUE(Aosar_HostCanCompleteController(9u, &frame));
+    TEST_ASSERT_TRUE(Aosar_HostCanCompleteController(TEST_SECOND_ID, &frame));
 }
 
 int main(int argc, char **argv)
@@ -514,13 +474,13 @@ int main(int argc, char **argv)
         setUp();
         if (strcmp(argv[1], "rate") == 0) {
             /* With DET enabled no result should reach the caller. */
-            if (CanIf_SetBaudrate(1u, 1u) == E_OK) {
+            if (CanIf_SetBaudrate(2u, 1u) == E_OK) {
                 return 2;
             }
         } else if (strcmp(argv[1], "owner") == 0) {
             receive(0u, 1u);
         } else if (strcmp(argv[1], "unknown") == 0) {
-            receive(1u, 1u);
+            receive(2u, 1u);
         } else {
             /* An unknown case must never satisfy the expected Det stop. */
         }

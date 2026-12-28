@@ -43,6 +43,9 @@ endif()
 # Peer callbacks need declarations without pulling in their implementations.
 add_library(aosar_comm_headers INTERFACE)
 target_link_libraries(aosar_comm_headers INTERFACE AOSAR::Types)
+target_include_directories(aosar_comm_headers INTERFACE
+    communication/ComM/include
+)
 
 # Only configuration and integration code see all table layouts.
 add_library(aosar_comm_layouts INTERFACE)
@@ -74,6 +77,11 @@ function(aosar_add_comm target module config)
             "${dir}/src/Com_Rx.c" "${dir}/src/Com_TxMode.c"
         )
         target_link_libraries(${target} PRIVATE AOSAR::SchM)
+    endif()
+
+    if(module STREQUAL "ComM")
+        target_include_directories(${target} PRIVATE "${dir}/config")
+        target_link_libraries(${target} PUBLIC AOSAR::SchM)
     endif()
 
     if(module STREQUAL "CanSM")

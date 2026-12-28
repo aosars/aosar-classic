@@ -11,8 +11,9 @@ The tick that processes a fault is cycle zero. The current Full fault
 counts toward the L2 threshold.
 
 The [host application](../tests/consumer/receiver.c) schedules CanSM and
-supplies `ComM_CanSM_ModeIndication` and `BswM_CanSM_CurrentState` until
-ComM and BswM are integrated. The [RX/TX fixture](../tests/support/host_comm.c)
+supplies `ComM_CanSM_ModeIndication` and `BswM_CanSM_CurrentState` by
+default. With [native ComM](comm.md), keep only the BswM callback.
+The [RX/TX fixture](../tests/support/host_comm.c)
 controls CanIf directly and does not schedule CanSM.
 
 ## Execution and interfaces

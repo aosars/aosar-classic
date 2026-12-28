@@ -14,22 +14,22 @@ for individual clauses, deviations and tests.
 
 ## What is implemented
 
-Of **101 modules**, nine have portable code and SchM has a host binding.
-The remaining **91** comprise one simulation, five interface substitutes
-and 85 modules without an implementation here. All ten started modules
+Of **101 modules**, ten have portable code and SchM has a host binding.
+The remaining **90** comprise one simulation, four interface substitutes
+and 85 modules without an implementation here. All eleven started modules
 still need work. No row claims full conformance.
 
 | Status | Modules | Evidence in this repository |
 | --- | ---: | --- |
-| Partial | 9 | CanIf, LSduR, PduR, Com, CanTp, CanSM, Nm, CanNm and Det |
+| Partial | 10 | CanIf, LSduR, PduR, Com, CanTp, CanSM, [ComM](comm.md), Nm, CanNm and Det |
 | Binding | 1 | SchM exclusive areas on the host |
 | Sim | 1 | Can mailbox and confirmation simulation |
-| Stub | 5 | BswM and ComM callbacks, Dem and IdsM test APIs, Rte types only |
+| Stub | 4 | BswM callbacks, Dem and IdsM test APIs, Rte types only |
 | Open | 85 | No implementation identified |
 
 The ten libraries are open. The four special files have partial headers
 or a binding. Direct [OsekNm](network-management.md) has a partial
-implementation as a project extension. It accounts for the eleventh
+implementation as a project extension. It accounts for the twelfth
 module in the clause matrix. Its shared BSW rows describe cross-cutting
 requirements. Neither adds an official module.
 
@@ -223,7 +223,7 @@ Every group stays in scope even when an ECU omits it.
 | P2 | 2 | Route and cancel IF and TP traffic through PduR and LSduR |
 | P3 | 3 | Exercise CanIf, Det and SchM failure paths |
 | P4 | 5 | Connect UDS, event storage, inhibition and reporting |
-| P5 | 6 | Coordinate startup, communication and network sleep |
+| P5 | 6 | Coordinate startup, communication and network sleep. P1 already exercises direct ComM users with CanSM and Nm |
 | P6 | 14 | Bind OS, RTE, drivers, persistent storage and the CRC library |
 | P7 | 30 | Add I/O, supervision, protection, timing and nine more libraries |
 | P8 | 19 | Add CAN XL, LIN, FlexRay, J1939 and bus time synchronization |

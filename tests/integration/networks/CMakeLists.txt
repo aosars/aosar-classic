@@ -14,15 +14,24 @@ target_sources(network_canif PRIVATE
 
 foreach(layout IN ITEMS separate grouped)
     set(sm network_${layout}_sm)
-    set(test test_can_${layout})
     aosar_add_comm(${sm} CanSM network_headers)
     if(layout STREQUAL "grouped")
         target_compile_definitions(${sm} PUBLIC TEST_GROUPED)
     endif()
-    add_host_test(${test} can_${layout} test_networks.c
-        ${sm} network_canif aosar_comm_headers aosar_comm_layouts
-        aosar_host_det unity
-    )
-    set_property(TARGET ${test} PROPERTY C_STANDARD 11)
+    foreach(id IN ITEMS 9 1 255)
+        set(test test_can_${layout})
+        set(name can_${layout})
+        if(NOT id EQUAL 9)
+            string(APPEND test _${id})
+            string(APPEND name _${id})
+        endif()
+        add_host_test(${test} ${name} test_networks.c
+            ${sm} network_canif aosar_comm_headers aosar_comm_layouts
+            aosar_host_det unity
+        )
+        target_sources(${test} PRIVATE network_tables.c)
+        target_compile_definitions(${test} PRIVATE TEST_SECOND_ID=${id}u)
+        set_property(TARGET ${test} PROPERTY C_STANDARD 11)
+    endforeach()
 endforeach()
 add_stop_test(canif test_can_separate can_networks)

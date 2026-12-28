@@ -10,6 +10,11 @@ The [default tables](host/src/) are handwritten. The
 [AOSAR Configurator][configurator] is a separate Rust tool under development
 to validate ECU configurations in ARXML and generate C tables.
 
+For [native ComM](../docs/comm.md) set `AOSAR_ENABLE_COMM=ON` with
+`include/ComM_Cfg.h` and `src/ComM_Cfg.c`. The default ECU includes
+two LIGHT users. With the option off the application owns the CanSM
+mode indication and may use its own communication manager.
+
 Run `cmake --workflow --preset host-three`
 to check a [second handwritten ECU](host-three/). One HRH serves seven standard
 and three extended routes to Com, plus two Classical CAN

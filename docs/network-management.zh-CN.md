@@ -5,7 +5,8 @@
 [CanSM](cansm.zh-CN.md) 负责 CAN 网络模式与 Bus-off 恢复设计。
 [Nm][nm] 按网络句柄分派请求。每个[通道][bus]选择一个 BusNm。
 CanNm 使用标准绑定，直接 OSEK NM 通过通用接口扩展。
-接入 ComM 前，主机通过回调观察网络启动和模式变化。
+启用[原生 ComM](comm.zh-CN.md) 时，用 `&Aosar_ComMNmCallbacks` 初始化 Nm，
+将网络启动和模式变化转交 ComM。默认仍由应用观察回调。
 
 ## ECU 配置
 

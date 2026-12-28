@@ -15,6 +15,7 @@
 | `AOSAR::PduR` | [`PduR.h`][pdur] | [Rx][pdur-cfg] / [Tx][pdur-tx] |
 | `AOSAR::Com` | [`Com.h`][com] | [Rx][com-cfg] / [Tx][com-tx] |
 | `AOSAR::CanTp` | [`CanTp.h`][cantp] | [CanTp_Cfg.h][tp-cfg] |
+| [`AOSAR::ComM`](../docs/comm.zh-CN.md) | [`ComM.h`][comm] | [ComM_Cfg.h][comm-cfg] |
 | `AOSAR::CanSM` | [`CanSM.h`][cansm] | [CanSM_Cfg.h][sm-cfg] |
 | `AOSAR::Nm` | [`Nm.h`][nm] | [Nm_Cfg.c][nm-cfg] |
 | `AOSAR::CanNm` | [`CanNm.h`][cannm] | [Nm_Cfg.c][nm-cfg] |
@@ -230,7 +231,13 @@ Com 无法推断实际分配的空间。调用方须保证复制区间互不重�
   [外部调用方](../tests/consumer/receiver.c) 确认 1 字节缓冲区保持不变，
   再用 7 字节缓冲区读取 2 字节。
 
-### Com、CanTp、PduR 与 Det 终止行为偏差（MISRA C:2025 R17.11）
+### Com、ComM、CanTp、PduR 与 Det 终止行为偏差（MISRA C:2025 R17.11）
+
+开启 DET 时，[ComM_Error](communication/ComM/src/ComM.c) 总是通过 Det 终止执行。
+各配置使用相同签名。关闭 DET 时，该函数返回，调用方仍须拒绝非法输入。
+[终止测试](../tests/check_stop.cmake)核对服务号与错误码，
+[运行时测试](../tests/integration/comm/test_comm.c)核对拒绝和状态保持。
+Det 终止策略改变时需复核。
 
 开启 DET 且没有适用组时，Com 组服务及其内部函数必定终止执行。
 初始化前或反初始化后上报 `COM_E_UNINIT`，其余情况上报 `COM_E_PARAM`，
@@ -258,12 +265,14 @@ CanTp 缺少某个 N-SDU 方向时，开启 DET 后，该方向的路由服务�
 仅主机终止函数 `Aosar_DetStop` 使用 `_Noreturn`。组配置、DET 策略或平台终止绑定
 变更时复核此偏差。
 
-### Com 命名偏差（MISRA C:2025 D4.5）
+### Com 和 ComM 命名偏差（MISRA C:2025 D4.5）
 
 [`Com.h`][com] 保留 AUTOSAR CP R26-11 规定的状态值 `COM_INIT`
 （`SWS_Com_00819`）和服务 `Com_Init`（`SWS_Com_00432`）。
-两者仅大小写不同，重命名任一标识符都会破坏现有调用方的兼容性。
-AUTOSAR 基线或 Com 公共接口变更时复核此偏差。
+两者仅大小写不同。[`ComM.h`][comm] 同样保留
+`COMM_INIT`（`SWS_ComM_00668`）和 `ComM_Init`（`SWS_ComM_00146`）。
+重命名状态或服务会破坏调用方兼容性。保留标准拼写，在生命周期测试中区分状态检查与服务调用。
+AUTOSAR 基线或任一模块的公共接口变更时复核这两组名称。
 
 ### TP 取消偏差（MISRA C:2025 D4.7）
 
@@ -304,6 +313,8 @@ AUTOSAR 基线或 Dem 绑定变更时复核此偏差。
 [com-tx]: communication/Com/config/Com_TxConfig.h
 [cantp]: communication/CanTp/include/CanTp.h
 [tp-cfg]: ../config/host/include/CanTp_Cfg.h
+[comm]: communication/ComM/include/ComM.h
+[comm-cfg]: ../config/host/include/ComM_Cfg.h
 [cansm]: communication/CanSM/include/CanSM.h
 [nm]: communication/Nm/include/Nm.h
 [cannm]: communication/CanNm/include/CanNm.h

@@ -26,6 +26,13 @@
  */
 typedef uint8 ComM_ModeType;
 
+/**
+ * @brief IDs 0 through 65534 identify individual users.
+ * @see SWS_ComM_00670
+ */
+typedef uint16 ComM_UserHandleType;
+#define COMM_NOT_USED_USER_ID 65535u
+
 #define COMM_NO_COMMUNICATION     0u
 #define COMM_SILENT_COMMUNICATION 1u
 #define COMM_FULL_COMMUNICATION   2u

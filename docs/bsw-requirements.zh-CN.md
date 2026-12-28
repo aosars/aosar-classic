@@ -13,8 +13,8 @@
 
 ## 矩阵读法
 
-1256 个独立条目涵盖 232 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
-ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。139 个主机绑定按定义去重，
+1318 个独立条目涵盖 247 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
+ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。153 个主机绑定按定义去重，
 多个实例只计一次。这些数量不能换算为合规率。未列出的条款仍待评审。
 
 | 模块 | 条目 | 接口定义 | 主机绑定 | H | P | D | G | V | N |
@@ -27,11 +27,12 @@ ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调�
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
+| ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | 跨模块 | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| 合计 | 1256 | 232 | 139 | 888 | 161 | 1 | 180 | 10 | 16 |
+| 合计 | 1318 | 247 | 153 | 936 | 174 | 1 | 181 | 10 | 16 |
 
 核查 MISRA C:2025 D3.1 时，按条目查组、实现和测试，反向按源码路径筛选，
 对照契约确认具体行为。变更评审还应覆盖辅助函数和被裁剪的路径。
@@ -51,7 +52,8 @@ CSV 逐条标注状态和条款或项目要求链接，并按需列出接口、�
 | V | 缺少要求场景下的验证证据 |
 | N | 当前配置关闭或规范明确不适用，不计为覆盖 |
 
-Windows 和 Linux 的调试、Det、`host-three`、发布测试及外部 C99 调用方均已通过。
+本次 ComM 联调在 Linux 上覆盖调试、Det、`host-three` 和外部 C99 调用方，
+Windows 覆盖 ComM 与控制器定向测试以及外部 LIGHT 应用。
 结合 [ECU 配置校验][cfg]解读这些结果。构建通过无法证明配置表覆盖全部标准变体。
 
 ## Com
@@ -453,7 +455,7 @@ C 表测试未验证 ARXML 选型或配置工具侧的校验。
 
 没有 NORMAL 接收时，[终止测试](../tests/check_stop.cmake)核对调用方实例号，
 区分路由器未上线与句柄无效（`SWS_PduR_00330`、`SWS_PduR_00221`、`SWS_PduR_00824`）。
-详见 [R17.11 偏差记录](../bsw/README.zh-CN.md#comcantppdur-与-det-终止行为偏差misra-c2025-r1711)。
+详见 [R17.11 偏差记录](../bsw/README.zh-CN.md#comcommcantppdur-与-det-终止行为偏差misra-c2025-r1711)。
 关闭 DET 后直接调用不改变 TP 数据。双总线用例的应用回调句柄与信号及 I-PDU ID 错开，
 末帧确认须在接收回灌前触发唯一一次成功通知（`SWS_Com_00883`、`SWS_Com_91016`）。
 
@@ -1187,6 +1189,36 @@ I11 和 M04 的[外部 ECU 测试](../tests/integration/ecu.cmake)在 CanIf 未�
 OS 保护机制，验证任务与 ISR 抢占及启动期间的调用。调度器生命周期和事件激活仍需 OS、
 RTE 集成。
 
+## ComM
+
+[直接用户与通道](comm.zh-CN.md)覆盖两网独立以及同一物理网络上的逻辑通道。
+U01 检查六个公共版本宏，原生和 Generic 构建均拒绝头源版本不符（`SWS_ComM_00418`）。
+U02 的最低模式按用户实际关联的通道计算。U03 在共享总线为 Silent 时拒绝 LIGHT 启动，
+随后撤销请求和许可，核对同网其他通道保持 Silent，最短计时器未启动。
+
+U04 核对同时到达时先被动启动、再主动请求
+（`SWS_ComM_00902`、`SWS_ComM_00903`、`SWS_ComM_00869`）。
+从 Silent 重入 Ready Sleep 须再次成功释放（`SWS_ComM_00296`、`SWS_ComM_00133`）。
+对端测试分别或同时拒绝 Nm 与 CanSM 命令，验证两项请求均受理后才重启。
+
+针对 [SWS_ComM_00877][U04-restart]，`test_last_wake_tick` 验证未启用通信限制时，
+准备休眠最后一拍的直接请求仍能及时到达 CanNm。`test_sleep` 在 Full 回调中、Nm 受理前撤销请求，
+核对 Silent 和接收能力恢复（`SWS_ComM_00826`、`SWS_ComM_00295`）。
+对端测试覆盖确认前及 Nm 拒绝后撤销。总线休眠后，Nm 须等待新的 Full 指示
+（`SWS_ComM_00637`、`SWS_ComM_00869`）。`test_restart_with_light_active`
+还核对同网其他通道一直维持总线 Full 时无须新指示。
+
+U05 检查缩窄前的实际通道字段、成员切片、枚举数量、Nm 收发对的网络归属及周期表达式的 LIGHT 拍数。
+主机按物理句柄调度，按通道生成入口、PNC、通信抑制和 RTE 仍待集成。
+
+| 分组 | 状态 | 示例条款 | 范围 |
+| --- | --- | --- | --- |
+| U01 | H | [SWS_ComM_00242][U01] | 生命周期、版本与错误 |
+| U02 | H | [SWS_ComM_00176][U02] | 直接请求与实际模式 |
+| U03 | H | [SWS_ComM_00896][U03] | 启动许可与 LIGHT 计时 |
+| U04 | H | [SWS_ComM_00288][U04] | FULL 启动与休眠 |
+| U05 | P | [SWS_ComM_00429][U05] | 调度与 ECU 配置表 |
+
 ## CanSM, Nm, CanNm, OsekNm
 
 | 组 | 状态 | 代表条款 | 评审范围 |
@@ -1411,6 +1443,12 @@ B09 分别评估预编译表替换、工具配置、链接时和构建后变体�
 [B07]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=21
 [B08]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=38
 [B09]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=36
+[U01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COMManager.pdf#page=117
+[U02]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COMManager.pdf#page=121
+[U03]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COMManager.pdf#page=67
+[U04]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COMManager.pdf#page=70
+[U04-restart]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COMManager.pdf#page=74
+[U05]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COMManager.pdf#page=143
 [M01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANStateManager.pdf#page=62
 [M02]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANStateManager.pdf#page=63
 [M03]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANStateManager.pdf#page=70

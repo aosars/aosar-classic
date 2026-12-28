@@ -11,8 +11,15 @@ if(settings STREQUAL "")
 endif()
 # Equal C values do not guarantee that #ifdef selects the same layout.
 set(checks "")
-foreach(key IN ITEMS COM_MAIN_RX_TIME_BASE_US COM_MAIN_TX_TIME_BASE_US
-                     COM_TIMEOUT_EVENT_COUNT CANSM_NETWORK_HANDLE)
+set(layout COM_MAIN_RX_TIME_BASE_US COM_MAIN_TX_TIME_BASE_US
+    COM_TIMEOUT_EVENT_COUNT CANSM_NETWORK_HANDLE)
+# Application-owned ComM tables may also be visible through CanSM_Cfg.h.
+# Only native ComM exports the user count to this checker.
+if(settings MATCHES "(^|\n)AOSAR_COMM_USER_COUNT=")
+    list(APPEND layout AOSAR_COMM_CHANNEL_COUNT AOSAR_COMM_BUS_HANDLE
+        AOSAR_COMM_NM_FULL)
+endif()
+foreach(key IN LISTS layout)
     if(settings MATCHES "(^|\n)${key}=")
         set(condition "!defined(${key})")
     else()
@@ -27,7 +34,7 @@ endforeach()
 string(REPLACE "\n" ";" settings "${settings}")
 set(event "DemConf_DemEventParameter_[A-Za-z0-9_]+")
 string(CONCAT pattern "^(COM_[A-Z0-9_]+|CANIF_[A-Z0-9_]+|CANSM_[A-Z0-9_]+|"
-    "AOSAR_DEM_[A-Z0-9_]+|${event})=([0-9]+)$")
+    "AOSAR_COMM_[A-Z0-9_]+|AOSAR_DEM_[A-Z0-9_]+|${event})=([0-9]+)$")
 set(invalid "${settings}")
 list(FILTER invalid EXCLUDE REGEX "${pattern}")
 if(NOT invalid STREQUAL "")

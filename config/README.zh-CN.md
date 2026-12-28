@@ -8,6 +8,10 @@ Classic 通过 `AOSAR_CONFIG_DIR` 接收完整的 ECU 目录。
 [AOSAR Configurator][configurator] 是正在开发的独立 Rust 工具，
 用于校验 ARXML 中的 ECU 配置并生成 C 配置表。
 
+使用[原生 ComM](../docs/comm.zh-CN.md) 时设置 `AOSAR_ENABLE_COMM=ON`，并提供
+`include/ComM_Cfg.h` 和 `src/ComM_Cfg.c`。默认配置含两个 LIGHT 用户。
+选项关闭时由应用实现 CanSM 模式指示，可沿用应用自带的通信管理器。
+
 运行 `cmake --workflow --preset host-three` 验证[另一套手写配置](host-three/)。
 七条标准 ID 和三条扩展 ID 路由通往 Com，另有两个经典 CAN [网络管理通道](../docs/network-management.zh-CN.md)。
 它们共用一个 HRH，LSduR 输入句柄均与 CanIf 过滤表下标不同。

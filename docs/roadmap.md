@@ -41,20 +41,24 @@ Version milestones below validate specific integrations along that path.
 
 ### Next integrations with the configurator
 
-[Native CanIf and CanSM](bsw-configuration.md#canif-controller-ownership)
-now cover independent networks and a two-controller network on the serial
-host. Copies of `classic-can-networks` and `can-grouped` used the generated
-hardware assignments with global Tx HTHs 3, 2, 2, 3. Both ran without the
-per-instance CanIf dispatcher. The configurator still needs to emit these
-tables directly, resolve standard driver IDs and select timed recovery
-checks for networks with receive-only members. Validate controller
-interrupts and recovery on the MCU.
+The generated `classic-can-networks` and `can-grouped` tables now use
+[native CanIf and CanSM](bsw-configuration.md#canif-controller-ownership)
+directly with Tx HTHs 3, 2, 2, 3. [Native ComM](comm.md) exercised direct
+requests and actual modes on isolated copies of both profiles,
+`classic-comm`, `nm-channels` and `can-sparse`. On independent networks,
+handles 3 and 7 recover separately. The shared layout aggregates demand
+on physical handle 7. Host tests cover rejected shared starts, overlapping
+wake requests, cancellation and restart on the last Prepare Bus Sleep tick.
+After physical shutdown ComM waits for a fresh Full indication. The direct
+user of `classic-comm-pnc` also passed in isolation. The full PNC profile
+still uses its application adapter.
 
-1. Connect native ComM users and channels to CanSM and Nm. Verify
-   requested and actual modes with `classic-comm` and `classic-comm-pnc`.
-2. Bind `Dem_SetEventStatus` to the event and debounce tables. Check
+1. Bind `Dem_SetEventStatus` to the event and debounce tables. Check
    whole-block NvM readback with `classic-dem-permanent` and
    `classic-dem-obd-separation`.
+2. Extend ComM to indirect PNC users, inhibition and per-channel tasks.
+   Check standard driver IDs and timed recovery for receive-only members.
+   Verify controller interrupts, concurrent requests and recovery on the MCU.
 
 ## v0.1 Host reception and replaceable configuration
 

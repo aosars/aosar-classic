@@ -31,16 +31,18 @@ P8～P9 扩展 CAN XL、LIN、FlexRay、J1939、以太网和面向服务的通�
 
 ### 接下来与配置器联调的接口
 
-[原生 CanIf 和 CanSM](bsw-configuration.zh-CN.md#canif-控制器归属)已在串行主机上验证分网独立恢复和一网双控。
-`classic-can-networks` 和 `can-grouped` 副本依据生成的硬件归属将全局发送表的 HTH
-依次设为 3、2、2、3，均已脱离 CanIf 分实例分发运行。配置器仍需直接生成这些表，
-解析标准驱动编号，并为包含只接收成员的网络选择定时恢复判定。
-控制器中断时序和实物恢复留待 MCU 验证。
+配置器生成的 `classic-can-networks` 和 `can-grouped` 配置已直接使用
+[原生 CanIf 和 CanSM](bsw-configuration.zh-CN.md#canif-控制器归属)，全局发送 HTH 依次为 3、2、2、3。
+[原生 ComM](comm.zh-CN.md) 在这两套配置、`classic-comm`、`nm-channels` 和 `can-sparse` 的独立副本上
+验证了直接用户请求与实际模式。分网按句柄 3、7 独立恢复，同网按物理句柄 7 汇总需求。
+主机回归覆盖共享总线启动被拒、唤醒请求重叠、准备休眠期间撤销重启和最后一拍恢复。
+物理总线关停后仍须等待新的 Full 指示。
+`classic-comm-pnc` 只取直接用户时已通过，完整配置仍使用应用适配层。
 
-1. 将原生 ComM 用户与通道接入 CanSM 和 Nm。用 `classic-comm` 和
-   `classic-comm-pnc` 核对请求模式与实际模式。
-2. 将 `Dem_SetEventStatus` 绑定到事件表和去抖表。用 `classic-dem-permanent` 和
+1. 将 `Dem_SetEventStatus` 绑定到事件表和去抖表。用 `classic-dem-permanent` 和
    `classic-dem-obd-separation` 核对 NvM 整块读回。
+2. 将 ComM 扩展至 PNC 间接用户、通信抑制及逐通道调度。继续核对标准驱动编号和只接收成员的定时恢复。
+   控制器中断、并发用户请求和实物恢复留待 MCU 验证。
 
 ## v0.1 主机接收与配置解耦
 
