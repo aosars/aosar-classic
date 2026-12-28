@@ -211,6 +211,33 @@ recovery (`ECUC_CanSM_00339`), CanIf must enable that service
 (`ECUC_CanIf_00733`). The target compiler also checks the
 [communication types](foundation-types.md) and row counts.
 
+After validating the ECU, the native checker supplies the settings for
+a private [`Aosar_CheckedCom.h`](../config/check_com.cmake). The target
+compiler compares the evaluated Rx and Tx time bases, reception deadline
+monitoring, metadata support and slot counts (including deferred and
+shadow storage), timeout reporting switches and optional event count.
+With generated Dem tables it also checks the event and class counts and
+both debounce switches. Equivalent integer expressions are accepted.
+Omitting a time base keeps tick-only checks for that direction. Omitting
+the event count permits numeric IDs, whereas zero permits no bindings.
+The two compilers must agree on macro presence as well as values.
+A C enumerator cannot enable a table selected by `#ifdef`.
+
+For the optional Dem adapter, the [native checker](../config/ComSettings.h.in)
+also records the values of active `DemConf_DemEventParameter_*` macros
+declared directly in `include/Dem_Cfg.h`. Use the configurator's format
+with one object-like definition per line. CMake collects the names.
+The two C compilers evaluate the expressions, including typed IDs from
+`Dem.h` when supplied. The target must keep the same IDs even if the
+event count and sort order would still be valid. This check does not
+discover aliases declared only in other headers.
+
+Keep these settings and their tables together when regenerating the ECU.
+A target-only difference in a checked value stops compilation. Restore
+the matching settings and rebuild in the same directory. The checker
+reads the native tables. It cannot compare arbitrary target-only C
+initializers or run the target binary.
+
 Ninja tracks the content of each selected table source. The configuration,
 primary communication libraries and host CAN driver independently track
 files under `include/` and `*.h` under `src/`. This extends

@@ -155,9 +155,15 @@ function(aosar_add_config_tables target headers checker)
     # The optional adapter belongs to the application. Keep its object
     # out of the default runtime link and track backdated replacements.
     file(GLOB dem CONFIGURE_DEPENDS "${ecu_glob}/src/Aosar_Dem_Cfg.c")
+    set(dem_api "")
     if(dem)
         if(NOT EXISTS "${ecu_dir}/include/Dem_Cfg.h")
             message(FATAL_ERROR "Aosar_Dem_Cfg.c requires include/Dem_Cfg.h")
+        endif()
+        # Typed event symbols may depend on the integrator's Dem.h.
+        file(GLOB api CONFIGURE_DEPENDS "${ecu_glob}/include/Dem.h")
+        if(api)
+            set(dem_api AOSAR_DEM_API)
         endif()
         target_compile_definitions(${target} PRIVATE AOSAR_DEM_TABLES)
     endif()
@@ -182,15 +188,18 @@ function(aosar_add_config_tables target headers checker)
     add_dependencies(${target}_count ${target}_rows)
     add_dependencies(${target} ${target}_count)
 
-    # Validate every cross ECU with a native compiler. Only transport
-    # tables also consume a channel header derived by the host build.
+    # Compare the target's Com settings with those used for validation.
+    # Transport tables also consume the derived channel header.
     if(CMAKE_CROSSCOMPILING)
         set(native "${CMAKE_CURRENT_BINARY_DIR}/native/$<CONFIG>")
-        set(outputs)
+        set(outputs "${native}/config/Aosar_CheckedCom.h")
+        target_include_directories(${target} BEFORE PRIVATE "${native}/config")
+        target_compile_definitions(${target} PRIVATE
+            AOSAR_CHECK_TARGET_COM ${dem_api})
         if(CanTp IN_LIST aosar_table_modules)
             set(dir "${native}/config/channels/${target}_channels/$<CONFIG>")
             target_include_directories(${target} BEFORE PRIVATE "${dir}")
-            set(outputs BYPRODUCTS "${dir}/CanTp_Channels.h")
+            list(APPEND outputs "${dir}/CanTp_Channels.h")
         endif()
         set(switches)
         foreach(module IN LISTS aosar_comm_modules)
@@ -199,7 +208,7 @@ function(aosar_add_config_tables target headers checker)
             list(APPEND switches "-D${key}=${${key}}")
         endforeach()
         add_custom_target(aosar_validate_ecu
-            ${outputs}
+            BYPRODUCTS ${outputs}
             COMMAND "${CMAKE_COMMAND}" -E env --unset=CC --unset=CFLAGS
                 --unset=LDFLAGS --unset=CMAKE_TOOLCHAIN_FILE
                 "${CMAKE_COMMAND}" -S "${PROJECT_SOURCE_DIR}" -B "${native}"
@@ -244,16 +253,47 @@ function(aosar_add_config_tables target headers checker)
             "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/check_cantp.c"
         )
     endif()
-    if(AOSAR_CROSS_ECU)
-        target_compile_definitions(${checker} PRIVATE AOSAR_CROSS_ECU)
-    endif()
     aosar_configure_c11(${checker})
     target_link_libraries(${checker} PRIVATE
         ${target} ${headers} aosar_comm_layouts
     )
-    add_custom_command(TARGET ${checker} POST_BUILD
-        COMMAND ${checker} VERBATIM
-    )
+    # Only the selected ECU supplies settings to the target. Host test
+    # variants may share a build directory and have their own checkers.
+    if(AOSAR_CROSS_ECU AND target STREQUAL "aosar_host_config")
+        target_compile_definitions(${checker} PRIVATE
+            AOSAR_CROSS_ECU ${dem_api})
+        # Discover names only. Each compiler evaluates its own definitions,
+        # including casts and expressions. Inactive branches add no rows.
+        set(event_settings "")
+        if(dem)
+            set(pattern "DemConf_DemEventParameter_[A-Za-z0-9_]+")
+            set(define "^[ \t]*#[ \t]*define[ \t]+(${pattern})[ \t]")
+            file(STRINGS "${ecu_dir}/include/Dem_Cfg.h" names
+                REGEX "${define}")
+            list(TRANSFORM names REPLACE "${define}.*$" "\\1")
+            list(REMOVE_DUPLICATES names)
+            string(CONCAT row "#ifdef \\1\n        { \"\\1\", \\1 },\n"
+                "#endif /* defined(\\1) */")
+            list(TRANSFORM names REPLACE "^(${pattern})$" "${row}")
+            list(JOIN names "\n" event_settings)
+        endif()
+        configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ComSettings.h.in"
+            Aosar_ComSettings.h @ONLY NEWLINE_STYLE LF)
+        target_include_directories(${checker} PRIVATE
+            "${CMAKE_CURRENT_BINARY_DIR}")
+        set(script "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/check_com.cmake")
+        set_property(TARGET ${checker} APPEND PROPERTY LINK_DEPENDS "${script}")
+        add_custom_command(TARGET ${checker} POST_BUILD
+            BYPRODUCTS Aosar_CheckedCom.h
+            COMMAND "${CMAKE_COMMAND}" "-Dchecker=$<TARGET_FILE:${checker}>"
+                -P "${script}"
+            VERBATIM
+        )
+    else()
+        add_custom_command(TARGET ${checker} POST_BUILD
+            COMMAND ${checker} VERBATIM
+        )
+    endif()
 endfunction()
 
 aosar_add_config_tables(aosar_host_config AOSAR::ConfigHeaders

@@ -165,18 +165,22 @@ the CSV. The host build can cover only part of a target dependency.
   preprocessor and in C. Check the widths and signedness of thresholds
   and steps. Exercise the final counter and time class in full tables,
   shared Rx and Tx events and recovery after target-only errors.
+  Compare Com time bases, metadata capacities and Dem settings across
+  compilers, including event count macro presence and the values of
+  generated Dem symbols. Local ECU samples cover rescaled deadlines,
+  metadata and TP addressing, and shared event references.
   After removing and restoring an Rx
   or Tx event, read back all entries and six bindings. Check Retry on
   and off. Reject an invalid last entry in a full table. Check FD group
   replacement before Dem reports. Use the Dem stub to check Tx reports
   and [repeated Classical CAN and FD expiry](com-groups.md#acceptance-contract)
-  through separate refreshes, changes in monitoring ownership, rejection,
+  through separate refreshes, 20 monitoring handoffs, rejection,
   group restart and reinitialization.
   Check that a synchronous Dem callback can rewrite a signal or restart
-  its group. Comtype and Com remain partial. Verify time conversion,
-  metadata defaults and references to metadata items and Dem events in
-  ARXML. Verify the installed Dem's reporting and debounce behavior
-  and check the ABI on the MCU.
+  its group. Comtype and Com remain partial. For the production ECU,
+  verify time conversion, metadata defaults and references to metadata
+  items and Dem events in ARXML. Check how the installed Dem reports
+  and debounces events. Verify the ABI on the MCU.
 - **Runtime reporting.** LSduR, PduR and Spi require `Det_ReportRuntimeError`
   (`CP_SWS_LSduR_91015`, `SWS_PduR_91001`, `SWS_Spi_00389`). Verify this
   separately from [host development checks](../bsw/CMakeLists.txt).
