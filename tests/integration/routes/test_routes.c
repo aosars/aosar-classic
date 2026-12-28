@@ -26,10 +26,11 @@
 #include "Std_Types.h"
 #include "unity.h"
 
+#include <string.h>
+
 #ifdef TEST_DEV_ERROR_DETECT
 #include "Det.h"
 #include "host_det.h"
-#include <string.h>
 #endif /* defined(TEST_DEV_ERROR_DETECT) */
 
 static host_can_device device = { CANIF_CONTROLLER_ID, CANIF_HRH_COUNT };
@@ -180,8 +181,14 @@ typedef enum
     LATE_CF   /**< Only the confirmation arrives after expiry. */
 } completion;
 
+/* The runner supplies the expected policy before the single serial test.
+ * By default both monitored routes use the module switch. */
+static boolean cancel_classic = (COM_CANCELLATION_SUPPORT) == STD_ON;
+static boolean cancel_fd = (COM_CANCELLATION_SUPPORT) == STD_ON;
+
 static void finish_transfer(const transfer_case *route, completion when)
 {
+    const boolean cancel = (route->ipdu == 0u) ? cancel_classic : cancel_fd;
     const uint32 acks = route_ack_count;
     const uint32 events = route_event_count;
     Aosar_HostCanFrameType frame;
@@ -191,12 +198,9 @@ static void finish_transfer(const transfer_case *route, completion when)
 
     /* Cancellation prevents a new CF, but cannot retract a posted one.
      * With cancellation off, either late completion still earns its ACK. */
-#if (COM_CANCELLATION_SUPPORT) == STD_ON
-    if (when == LATE_CTS) {
+    if (cancel && (when == LATE_CTS)) {
         TEST_ASSERT_FALSE(Aosar_HostCanComplete(&frame));
-    } else
-#endif /* (COM_CANCELLATION_SUPPORT) == STD_ON */
-    {
+    } else {
         TEST_ASSERT_TRUE(Aosar_HostCanComplete(&frame));
         TEST_ASSERT_EQUAL_HEX32(route->dataId, frame.CanId);
         TEST_ASSERT_EQUAL_UINT8(route->lastBytes, frame.Length);
@@ -204,12 +208,9 @@ static void finish_transfer(const transfer_case *route, completion when)
         TEST_ASSERT_EQUAL_HEX8(payload[route->length - 1u],
                                frame.Data[frame.Length - 1u]);
     }
-#if (COM_CANCELLATION_SUPPORT) == STD_ON
-    if (when != ON_TIME) {
+    if (cancel && (when != ON_TIME)) {
         TEST_ASSERT_EQUAL_UINT32(acks, route_ack_count);
-    } else
-#endif /* (COM_CANCELLATION_SUPPORT) == STD_ON */
-    {
+    } else {
         TEST_ASSERT_EQUAL_UINT32(acks + 1u, route_ack_count);
         TEST_ASSERT_EQUAL_UINT16(route->ack, route_ack_handle);
     }
@@ -454,10 +455,19 @@ int main(int argc, char *argv[])
         PduR_LSduRRxIndication(0u, NULL_PTR);
         return 1;
     }
-#else
-    (void)argc;
-    (void)argv;
 #endif /* defined(TEST_DEV_ERROR_DETECT) */
+    if (argc != 1) {
+        if ((argc != 3) || (strcmp(argv[1], "no-cancel") != 0)) {
+            return 1;
+        }
+        if (strcmp(argv[2], "0") == 0) {
+            cancel_classic = FALSE;
+        } else if (strcmp(argv[2], "1") == 0) {
+            cancel_fd = FALSE;
+        } else {
+            return 1;
+        }
+    }
     UNITY_BEGIN();
     RUN_TEST(test_profiles);
     return UNITY_END();

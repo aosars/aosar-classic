@@ -108,22 +108,29 @@ the CSV. The host build can cover only part of a target dependency.
   TP completion (`SWS_Com_00883`, `SWS_Com_91016`). Tests distinguish late
   cycles from retries of retired events. The build checks [callback
   slots and group members](../tests/integration/com_callbacks.cmake).
-  Only the first reference owns the group binding. Initialization checks
-  application functions. TP-14 checks invalid data from either member
-  and TP-30 exercises timeout slot 65535. Both directions compile
+  Only the first reference owns the group binding. External ECUs can
+  select [callout and user headers](bsw-configuration.md#i-pdu-callouts).
+  The [C99 application](../tests/consumer/CMakeLists.txt) rejects
+  mismatched ECU prototypes in both the binding table and the function
+  definitions. It checks missing functions and tables at link time.
+  Seven separately linked variants check null slots at initialization.
+  TP-14 checks invalid data from either member and TP-30 exercises
+  timeout slot 65535. Both directions compile
   separately with 65535 groups using shadow, array or mixed access.
   Com checks unused signal fields, signed substitutes and both deadline
   intervals against each declared [time base](bsw-configuration.md#com-groups-and-reception-deadlines).
   TP-16 checks independent Rx timers and shared minima from different
   signals. `Com_Init` checks NORMAL and TP Tx sources in one linear pass.
   Direct tests cover duplicates, swaps across ranges and out-of-range
-  IDs with DET off and on. The same validator accepts 240 of 823543
-  mappings for two NORMAL and five TP sources. TP-30/31 check late CTS
+  IDs with DET off and on. For each of 21 placements of the two NORMAL
+  rows among five TP rows the validator accepts 240 of 823543 maps.
+  TP-30/31 check late CTS
   and CF confirmation, simultaneous and staggered deadlines and recovery
-  with and without cancellation on both buses.
+  with cancellation enabled on both buses, neither or just one.
   [META-29](com-metadata.md#acceptance-contract) checks Tx address limits
   at initialization and independent local Rx defaults. The build rejects
-  missing and reordered items in each slot. Large Data Path callbacks,
+  missing and reordered items in each slot twice and checks that all
+  three configuration objects recover. Large Data Path callbacks,
   ARXML references, conversion from seconds and post-build variants remain
   open.
   [Tx transfer properties](bsw-configuration.md#tx-transfer-properties)

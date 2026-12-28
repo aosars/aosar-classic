@@ -18,13 +18,15 @@ int receiver_start(void);
 
 /**
  * @brief Offer a frame and check the three byte signals after filtering.
+ *     With user notifications, follow a full status frame with an invalid
+ *     byte and verify retention.
  * @param[in] id Standard CAN identifier.
  * @param[in] length Bytes to deliver from the fixed four-byte payload.
  * @param[in] status Expected status byte.
  * @param[in] wheel Expected wheel byte.
  * @param[in] battery Expected battery byte.
  * @retval 0 All signals match.
- * @retval 1 Invalid length or unexpected signal values.
+ * @retval 1 Invalid length, unexpected values or incorrect notifications.
  */
 int receiver_check(unsigned id, unsigned length, unsigned status,
                    unsigned wheel, unsigned battery);

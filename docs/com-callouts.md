@@ -103,10 +103,15 @@ uses the dispatch hook's edited bytes and the sampled persistent ID.
 
 ## Acceptance contract
 
-CAL-01–24 cover the host. The C99 consumer writes a signal from an Rx
-hook and edits a packed FD page at dispatch. CAL-20–21 pull FdPageTx
-during MDT with 63 and 64 bytes of space. CAL-22 commits a staged group
-from the pull hook.
+CAL-01–24 cover the host. For CAL-02, the [C99 application](../tests/consumer)
+compiles [bindings](../tests/consumer/bindings.c) separately from the
+implementations. Both read the same ECU declarations as Com and reject
+an Rx hook that drops `const` from the descriptor. Public headers must
+not import these declarations. The Rx hook writes a signal and the Tx
+hook edits a packed FD page at dispatch. With either hook unbound in
+its table, initialization leaves Com unavailable and a read preserves
+the caller's byte. CAL-20–21 pull FdPageTx during MDT with 63 and 64
+bytes of space. CAL-22 commits a staged group from the pull hook.
 
 Compare both host profiles without hooks. Use distinct
 Com and route handles, count calls and PduR submissions, and check

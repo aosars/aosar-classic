@@ -159,7 +159,10 @@ FD 填充后接收动态部分为 11 字节。四字节元数据不计入 `SduLe
   开启 DET 时上报 `COM_E_INIT_FAILED`，关闭时 Com 保持未初始化，读取不改变输出。
   [Generic 构建](../tests/integration/cantp/cross.cmake)每次只修改一个接收或发送槽。
   分别删除默认值、互换地址项、用 `CAN_ID_32` 替换 Normal Fixed 地址对或移除
-  Mixed 29 地址扩展。每次拒绝后恢复合法表并重建。
+  Mixed 29 地址扩展。每次回退时间戳的修改都要连续拒绝两次。逐次修复后，比对原生检查器、
+  通道推导工具和 Generic 配置对象各自的原始哈希。
+  [位宽检查](../tests/unit/Com/tptx/test_tp_tx.c)在长度 0～5 下分别遍历两个位置的全部
+  16 位取值。有元数据时只接受长度为 1、2、4、5 的合法布局，仅发送的 16 位地址项限值为 255。
 
 [retry]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=38
 [invalidate]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=104

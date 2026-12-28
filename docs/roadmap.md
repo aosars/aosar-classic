@@ -320,27 +320,35 @@ and generate C tables, starting with Com.
    member detects invalid data. Build checks cover 65535 groups with
    shadow, array or mixed access in either direction and reject a
    combined count of 65536.
+   External ECUs can select
+   [callout and user headers](bsw-configuration.md#i-pdu-callouts)
+   (`ECUC_Com_10001`, `ECUC_Com_10032`, H). Check ECU prototypes against
+   the binding table and the implementation separately. Exercise Tx ACK
+   alone without either selector. Check direct TX_ERR linkage and missing
+   application functions and tables. Test initialization with a null
+   final slot in each of seven tables in turn.
    Large Data Path callbacks and post-build
    groups remain open (`ECUC_Com_10034`, `ECUC_Com_00345`, `ECUC_Com_00520`).
    Com checks signal bindings and both deadline intervals before taking
    minima. Declared Rx and Tx periods enable the 3600-second limit.
    TP-16 checks shared and independent timers. Full signal references,
    source seconds and variants remain open (`ECUC_Com_00344`,
-   `ECUC_Com_00183`, `ECUC_Com_00263`), leaving 14 partial Com entries.
+   `ECUC_Com_00183`, `ECUC_Com_00263`), leaving 13 partial Com entries.
    The host checks Tx source ranges and uniqueness at initialization
-   with DET off and on. A separate check covers all 823543 mappings
-   for two NORMAL and five TP sources. Sixteen time-base combinations
-   check the 3600-second boundary and omitted periods. TP-30/31 cover
+   with DET off and on. Check all 823543 mappings for each of 21
+   placements of two NORMAL rows among five TP rows. Sixteen time-base
+   combinations and 612 tick pairs check the 3600-second boundary and
+   omitted periods. TP-30/31 cover
    late CTS, CF confirmation, overlapping Tx deadlines and independent
-   Dem reports with cancellation off and on. Keep NORMAL and
-   Com Rx cancellation out of generated tables until a supported lower
-   path and a Com use case are available (`ECUC_Com_00709`).
+   Dem reports with cancellation on neither, either or both routes.
+   Check Com's choice with both CanTp peers capable of cancellation.
+   Generate NORMAL and Com Rx cancellation settings once the lower
+   layer supports them and Com has a use case (`ECUC_Com_00709`).
    [META-29](com-metadata.md#acceptance-contract) checks TP defaults at
    initialization and across Com, PduR and CanTp. Global item references
    and values before conversion still need ARXML evidence
-   (`ECUC_Com_10023`, `ECUC_Com_10024`). Next check callback bindings
-   across external ECU builds and application linkage.
-   `ECUC_Com_10047` still needs symbolic Dem bindings.
+   (`ECUC_Com_10023`, `ECUC_Com_10024`). Next check which Dem event
+   bindings can be verified before symbolic resolution (`ECUC_Com_10047`).
 2. **Independent configurator.** Select the ECU in R26-11 ARXML. Generate
    `ComStack_Types.h`, `Com_Cfg.h` and `Com_Cfg.c`. Reject IDs outside
    `uint16`, lengths outside `uint32` and `ComTxIPduUnusedAreasDefault`
@@ -348,7 +356,8 @@ and generate C tables, starting with Com.
    verify the shared Tx first interval and convert exactly to whole ticks
    on the selected Rx or Tx time base. Resolve
    `COM_E_TIMEOUT` to the configured Dem event before narrowing its ID.
-   Resolve callback types and group references. Bind handles to signals
+   Resolve callback types, names and group references. Check individual
+   callout file names before collecting headers. Bind handles to signals
    or the first group reference and clear unused fields. Emit transfer
    properties and complete member selections in reference order. Preserve
    zero counts. Derive data, reverse FC and confirmation handles separately.

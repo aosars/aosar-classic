@@ -3028,11 +3028,18 @@ static boolean valid_sources(const Com_TxIPduConfigType *rows)
     return Com_ValidateTxSources(rows, 2u, assigned);
 }
 
-static void test_source_maps(void)
+static void check_source_maps(uint32 left, uint32 right)
 {
-    _Static_assert(COM_TX_IPDU_COUNT == 7u, "Two NORMAL and five TP sources");
     Com_TxIPduConfigType rows[7];
-    (void)memcpy(rows, Com_TxIPdus, sizeof(rows));
+    uint32 nextTp = 2u;
+    for (uint32 row = 0u; row < 7u; ++row) {
+        if ((row == left) || (row == right)) {
+            rows[row] = Com_TxIPdus[(row == left) ? 0u : 1u];
+        } else {
+            rows[row] = Com_TxIPdus[nextTp];
+            ++nextTp;
+        }
+    }
     uint32 accepted = 0u;
     /* Each base-seven digit selects one source. The two masks check
      * set coverage independently of the production assignment flags. */
@@ -3044,7 +3051,7 @@ static void test_source_maps(void)
             const uint32 source = digits % 7u;
             digits /= 7u;
             rows[row].PduRId = (PduIdType)source;
-            if (row < 2u) {
+            if ((row == left) || (row == right)) {
                 normal |= 1u << source;
             } else {
                 tp |= 1u << source;
@@ -3053,6 +3060,10 @@ static void test_source_maps(void)
         const boolean expected = (normal == 0x03u) && (tp == 0x7Cu);
         const boolean valid = valid_sources(rows);
         if (valid != expected) {
+            UnityPrint(" NORMAL rows=");
+            UnityPrintNumberUnsigned(left);
+            UnityPrint(",");
+            UnityPrintNumberUnsigned(right);
             UnityPrint(" Base-seven source map index=");
             UnityPrintNumberUnsigned(map);
             TEST_FAIL_MESSAGE("Unexpected NORMAL/TP source map");
@@ -3062,6 +3073,18 @@ static void test_source_maps(void)
         }
     }
     TEST_ASSERT_EQUAL_UINT32(240u, accepted);
+}
+
+static void test_source_maps(void)
+{
+    _Static_assert(COM_TX_IPDU_COUNT == 7u, "Two NORMAL and five TP sources");
+    /* The type belongs to the row, not its ordinal in the Com table. */
+    for (uint32 left = 0u; left < 6u; ++left) {
+        for (uint32 right = left + 1u; right < 7u; ++right) {
+            check_source_maps(left, right);
+        }
+    }
+    Com_TxIPduConfigType rows[7];
     (void)memcpy(rows, Com_TxIPdus, sizeof(rows));
     for (uint32 row = 0u; row < 7u; ++row) {
         rows[row].PduRId = 7u;

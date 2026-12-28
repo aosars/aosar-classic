@@ -24,7 +24,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Com | 368 | 58 | 46 | 332 | 14 | 0 | 21 | 0 | 1 |
+| Com | 368 | 58 | 46 | 334 | 13 | 0 | 20 | 0 | 1 |
 | PduR | 85 | 16 | 11 | 50 | 2 | 0 | 30 | 0 | 3 |
 | CanTp | 257 | 10 | 10 | 212 | 39 | 1 | 3 | 0 | 2 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
@@ -36,7 +36,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1249 | 232 | 139 | 881 | 158 | 1 | 182 | 11 | 16 |
+| Total | 1249 | 232 | 139 | 883 | 157 | 1 | 181 | 11 | 16 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -118,9 +118,10 @@ or 65535. ID 7 fits the signal array but exceeds the I-PDU range.
 Each fault reports `COM_E_INIT_FAILED` with DET enabled. With DET off,
 Com remains uninitialized and a read leaves the output unchanged.
 `com_source_maps` calls the same source validator on local copies.
-Of the 823543 possible assignments, it accepts exactly the 240 permutations
-within the two ranges. It also rejects 7 and 65535 at each position and
-accepts each repair.
+For each of the 21 placements of the two NORMAL rows, it accepts exactly
+240 of 823543 assignments. The two source ranges are independent of Com
+row order. In the original layout it also rejects 7 and 65535 at each
+position and accepts each repair.
 The [build checks](../tests/integration/tp_routes.cmake) independently
 reject duplicate NORMAL and TP bindings.
 `SWS_Com_00432` remains partial. Only pre-compile configuration via
@@ -255,8 +256,10 @@ reports once with no user timeout table. Late success never reports a
 pass (`SWS_Com_00304`, `SWS_Com_00909`).
 With both senders waiting for CTS, verify two distinct failures on
 the same tick in either order. Reverse the start order and verify FD
-success on its last valid tick after Classical CAN expires. The build
-checks also enable cancellation for one mapped peer at a time.
+success on its last valid tick after Classical CAN expires. Disable
+Com cancellation on each route in turn, first with both CanTp peers
+capable, then with the corresponding `Tc` off. The first case exposes
+an unexpected cancellation request (`SWS_Com_00708`).
 `ECUC_Com_00709` stays P. CanIf has no NORMAL cancellation service
 here and the profile has no Com Rx cancellation binding.
 `ECUC_Com_10047` stays P until symbolic references resolve to real
@@ -287,6 +290,10 @@ The 1000/2000 pair also rejects products that would wrap in 32 bits.
 Five cases omit one time base or both. Only a direction with
 no declared time base accepts `UINT32_MAX` ticks for enabled monitoring.
 With a zero recurring interval, both directions ignore that first value.
+An [independent check](../tests/unit/Com/tptx/test_tp_deadline.c) divides
+the 3600-second budget by each declared period. It compares 612 first
+and recurring tick pairs across 17 settings, including a missing period
+and a single tick longer than the budget.
 The [TP receiver](../tests/unit/Com/test_com_tp.c) takes its three-tick
 first interval from LEVEL and four-tick period from STREAM. STATE's
 independent two- and three-tick intervals must never shorten either
@@ -353,6 +360,33 @@ rejects index 65535 on two consecutive builds. Linux reads back indices
 65535, 65534 and 1 with handle `0x412` from the standalone native, nested
 native and Generic objects. [TP-30](com-tp.md#acceptance-contract) also
 dispatches the last slot with handle 42.
+
+C18 `ECUC_Com_10001` and C09 `ECUC_Com_10032` are H for the pre-compile
+[header selections](bsw-configuration.md#i-pdu-callouts). Native and
+Generic builds cover omission, a single file, a collection header,
+missing files and changes to nested declarations. Callout names of 1
+and 32 bytes pass. An empty name and 33 bytes fail. A 33-byte user
+header works. Compile the TX_ERR header first to check its type dependencies.
+The checker links the direct TX_ERR reference and rejects a missing
+definition or an incompatible declaration.
+
+The [consumer](../tests/consumer/CMakeLists.txt) uses the same ECU headers
+as Com. Removing `const` from the Rx descriptor or dropping the Tx ACK
+handle in the selected declaration must prevent both the binding table
+and the implementation from compiling independently. On `host-three`,
+`three_routes_tx_ack` enables only Tx ACK without either header selector.
+The consumer's final link fails separately for
+a missing Rx hook, a missing Tx ACK function and omitted tables.
+[Nulling the final slot](../tests/consumer/reject.c) in each of two hook
+and five notification tables leaves Com uninitialized and preserves
+the caller's byte with DET off. Configure the consumer with
+`-DAOSAR_COM_DEV_ERROR_DETECT=ON` to require the `Com_Init` error
+`50 0 1 4` and exit code 70 in all seven cases.
+With valid tables, check the zero handle
+on Classical CAN reception and invalidation, FD group reception, FD tail
+timeouts, resubmission and three FD acknowledgements. Resolving callback
+names from ECUC (`ECUC_Com_10036`, G) and checking original file names
+before aggregation belong to the configurator.
 
 The [Rx binding regression](../tests/integration/com_callbacks.cmake)
 checks all three tables at the same index limit. It rejects an unused

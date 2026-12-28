@@ -75,10 +75,43 @@ static void test_deadline_tick_width(void)
     }
 }
 
+/* Use division as an independent 3600 s bound for each tick field.
+ * A missing time base leaves the whole tick range available. */
+static void test_deadline_limits(void)
+{
+    static const uint32 bases[] = { 0u,          1u,          2u,
+                                    7u,          13u,         1000u,
+                                    2000u,       1001u,       1999u,
+                                    999983u,     1000001u,    200000000u,
+                                    200000001u,  3599999999u, 3600000000u,
+                                    3600000001u, UINT32_MAX };
+    for (size_t i = 0u; i < (sizeof(bases) / sizeof(bases[0])); ++i) {
+        const uint32 us = bases[i];
+        const uint32 limit = (us == 0u) ? UINT32_MAX : (3600000000u / us);
+        const uint32 ticks[] = { 0u,
+                                 1u,
+                                 limit,
+                                 (limit == 0u) ? 0u : limit - 1u,
+                                 (limit == UINT32_MAX) ? limit : limit + 1u,
+                                 UINT32_MAX };
+        const size_t count = sizeof(ticks) / sizeof(ticks[0]);
+        for (size_t a = 0u; a < count; ++a) {
+            for (size_t b = 0u; b < count; ++b) {
+                const boolean expected =
+                    (ticks[b] == 0u) ||
+                    ((ticks[a] <= limit) && (ticks[b] <= limit));
+                TEST_ASSERT_EQUAL(expected,
+                                  Com_ValidDeadlines(ticks[a], ticks[b], us));
+            }
+        }
+    }
+}
+
 int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_deadline_tick_width);
+    RUN_TEST(test_deadline_limits);
     RUN_TEST(test_missing_tx_ack);
     return UNITY_END();
 }

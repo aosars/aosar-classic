@@ -27,6 +27,21 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* ECUC_Com_10001, ECUC_Com_10032. The ECU may collect several declarations
+ * in one header per role. Keep both optional includes private to Com and
+ * the ECU tables. Only the callout file name is limited to 1..32 bytes. */
+#ifdef COM_USER_CBK_HEADER_FILE
+#include COM_USER_CBK_HEADER_FILE /* IWYU pragma: keep */
+#endif                            /* defined(COM_USER_CBK_HEADER_FILE) */
+#ifdef COM_USER_HEADER_INCLUDE
+#include COM_USER_HEADER_INCLUDE /* IWYU pragma: keep */
+#endif                           /* defined(COM_USER_HEADER_INCLUDE) */
+#ifdef COM_USER_CBK_HEADER_FILE
+_Static_assert((sizeof(COM_USER_CBK_HEADER_FILE) > 1u) &&
+                   (sizeof(COM_USER_CBK_HEADER_FILE) <= 33u),
+               "Invalid COM_USER_CBK_HEADER_FILE");
+#endif /* defined(COM_USER_CBK_HEADER_FILE) */
+
 /* Check the selected diagnostics path in both the table checker and Com. */
 #if (COM_DEV_ERROR_DETECT) == STD_ON
 _Static_assert((COM_DEV_ERROR_DETECT) == STD_ON,
