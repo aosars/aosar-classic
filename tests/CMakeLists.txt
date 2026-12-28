@@ -309,11 +309,16 @@ if(ecu_dir STREQUAL "${config_root}/host")
     add_subdirectory(integration/cantp)
     # Retained IF buffers belong to an independent peer, never to the
     # Classical CAN or CAN FD routes (SWS_CANIF_CONSTR_00017).
-    foreach(name IN ITEMS retained retained_retry)
+    foreach(name IN ITEMS retained retained_retry mixed)
         aosar_add_config_headers(${name}_headers)
         target_include_directories(${name}_headers INTERFACE
             unit/Com/retained support/dem
         )
+        if(name STREQUAL "mixed")
+            target_compile_definitions(mixed_headers INTERFACE TEST_MIXED)
+            aosar_add_comm(mixed_com Com mixed_headers)
+            continue()
+        endif()
         if(name STREQUAL "retained_retry")
             target_compile_definitions(${name}_headers INTERFACE
                 COM_RETRY_FAILED_TRANSMIT_REQUESTS=STD_ON

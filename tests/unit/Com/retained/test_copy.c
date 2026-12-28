@@ -15,6 +15,7 @@
 #include "ComStack_Types.h"
 #include "Dem.h"
 #include "Det.h"
+#include "PduR_Cfg.h"
 #include "PduR_Com.h"
 #include "SchM_Com.h"
 #include "Std_Types.h"
@@ -26,13 +27,27 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Invalid initialization cases replace just one slot in the real tables. */
+/* Vary one binding or swap the two IF slots without changing capacity. */
+#ifdef TEST_MIXED
+_Static_assert((PDUR_RX_ROUTE_COUNT == COM_RX_RETAINED_COUNT) &&
+                   (PDUR_TP_RX_ROUTE_COUNT == COM_RX_TP_COUNT) &&
+                   (PDUR_TX_ROUTE_COUNT == COM_TX_RETAINED_COUNT) &&
+                   (PDUR_TP_TX_ROUTE_COUNT == COM_TX_TP_COUNT),
+               "The mixed peer must bind every retained IF and TP slot");
+#ifndef TEST_TP_RX_SLOT
+#define TEST_TP_RX_SLOT 1u
+#endif /* !defined(TEST_TP_RX_SLOT) */
+#ifndef TEST_TP_SOURCE
+#define TEST_TP_SOURCE 2u
+#endif /* !defined(TEST_TP_SOURCE) */
+#else
 #ifndef TEST_RX_LAST
 #define TEST_RX_LAST { 4u, 4u }
 #endif /* !defined(TEST_RX_LAST) */
 #ifndef TEST_TX_LAST
 #define TEST_TX_LAST { 2u, 4u }
 #endif /* !defined(TEST_TX_LAST) */
+#endif /* defined(TEST_MIXED) */
 
 const Com_IpduGroupConfigType Com_IpduGroups[COM_IPDU_GROUP_COUNT] = {
     { COM_GROUP_TX, 0u, 2u },
@@ -51,8 +66,16 @@ const Com_RxIPduConfigType Com_RxIPdus[COM_RX_IPDU_COUNT] = {
       .Retention = { 2u, 2u },
       .CalloutSlot = 1u },
     { .Layout = { 8u, 5u, 2u, COM_NORMAL }, .Retention = { 3u, 1u } },
+#ifdef TEST_MIXED
+    { .Layout = { 8u, 7u, 1u, COM_TP },
+      .TpSlot = TEST_TP_RX_SLOT,
+#ifdef TEST_RX_HOLD
+      .Retention = { 1u, 1u },
+#endif /* defined(TEST_RX_HOLD) */
+#else
     { .Layout = { 8u, 7u, 1u, COM_NORMAL },
       .Retention = TEST_RX_LAST,
+#endif /* defined(TEST_MIXED) */
       .SignalProcessing = COM_DEFERRED }
 };
 const Com_SignalIdType Com_RxSignalRefs[COM_RX_SIGNAL_COUNT] = {
@@ -97,18 +120,34 @@ static const Com_CanId32Type default_id = { { 0x23u, 1u, 0u, 0u } };
 static const Com_MetaDataConfigType metadata = { 0u, &default_id };
 
 const Com_TxIPduConfigType Com_TxIPdus[COM_TX_IPDU_COUNT] = {
+#ifdef TEST_MIXED
+    { .Layout = { 8u, 0u, 1u, COM_TP },
+      .TpSlot = 1u,
+#ifdef TEST_TX_HOLD
+      .Retention = { 1u, 8u },
+#endif /* defined(TEST_TX_HOLD) */
+      .ClearUpdateBit = COM_CLEAR_ON_CONFIRMATION,
+      .PduRId = TEST_TP_SOURCE },
+    { .Layout = { 64u, 1u, 1u, COM_NORMAL },
+      .Retention = { TEST_FIRST_SLOT, 4u },
+#else
     { .Layout = { 8u, 0u, 1u, COM_NORMAL },
       .Retention = { 1u, 8u },
       .ClearUpdateBit = COM_CLEAR_ON_CONFIRMATION,
       .PduRId = 2u },
     { .Layout = { 64u, 1u, 1u, COM_NORMAL },
       .Retention = TEST_TX_LAST,
+#endif /* defined(TEST_MIXED) */
       .MinimumDelayTicks = 3u,
       .ClearUpdateBit = COM_CLEAR_ON_TRANSMIT,
       .PduRId = 0u },
     { .Layout = { 8u, 2u, 1u, COM_NORMAL },
       .PduRId = 1u,
+#ifdef TEST_MIXED
+      .Retention = { TEST_SECOND_SLOT, 2u } }
+#else
       .MetaData = &metadata }
+#endif /* defined(TEST_MIXED) */
 };
 const Com_SignalIdType Com_TxSignalRefs[COM_TX_SIGNAL_COUNT] = { 8u, 9u, 10u };
 static const Com_TxNotificationType tx_ack = { 0u, 0u };
@@ -133,10 +172,9 @@ typedef struct
     unsigned Releases;    /**< Calls to the matching PduR handle. */
 } Copy;
 
-/* The peer observes two delayed routes and two with an ACK deadline. */
+/* The mixed profile gives the last delayed route to TP. */
 #define PEER_RX_ROUTES 4u
-_Static_assert(PEER_RX_ROUTES == COM_RX_IPDU_COUNT,
-               "Expected two delayed and two time-sensitive Rx routes");
+_Static_assert(PEER_RX_ROUTES == COM_RX_IPDU_COUNT, "Expected four Rx I-PDUs");
 static Copy copies[PEER_RX_ROUTES];
 static _Alignas(8) uint8 input[PEER_RX_ROUTES][72];
 static unsigned rx_acks[PEER_RX_ROUTES];
@@ -144,8 +182,7 @@ static boolean releasing[PEER_RX_ROUTES];
 
 static const PduIdType owner[] = { 1u, 2u, 0u };
 #define PEER_TX_ROUTES (sizeof(owner) / sizeof(owner[0]))
-_Static_assert(PEER_TX_ROUTES == COM_TX_IPDU_COUNT,
-               "Expected two retained Tx routes and one borrowed route");
+_Static_assert(PEER_TX_ROUTES == COM_TX_IPDU_COUNT, "Expected three Tx I-PDUs");
 static const uint8 *sent[PEER_TX_ROUTES];
 static unsigned writes[PEER_TX_ROUTES];
 static unsigned tx_acks;
@@ -991,8 +1028,7 @@ static void test_retained_layout(void)
 
 int main(int argc, char **argv)
 {
-    (void)argv;
-    if (argc == 2) {
+    if ((argc == 2) && (strcmp(argv[1], "com") == 0)) {
         static const Det_HookType hooks[] = { &host_det_print };
         static const Det_ConfigType config = { hooks, 1u, NULL_PTR, 0u };
         Det_Init(&config);
@@ -1000,9 +1036,19 @@ int main(int argc, char **argv)
         Com_Init(NULL_PTR);
         return (Com_GetStatus() == COM_UNINIT) ? EXIT_SUCCESS : EXIT_FAILURE;
     }
+    if ((argc != 1) && ((argc != 2) || (strcmp(argv[1], "mixed") != 0))) {
+        return EXIT_FAILURE;
+    }
     Det_Init(&host_det_config);
     Det_Start();
     UNITY_BEGIN();
+    /* These three cases exercise the retained route shared by both ECUs. */
+    RUN_TEST(test_rx_copy_deadline);
+    RUN_TEST(test_rx_monitor_switch);
+    RUN_TEST(test_rx_zero_first);
+    if (argc == 2) {
+        return UNITY_END();
+    }
     RUN_TEST(test_tx_hold);
     RUN_TEST(test_tx_stop);
     RUN_TEST(test_tx_inline_and_reject);
@@ -1012,9 +1058,6 @@ int main(int argc, char **argv)
     RUN_TEST(test_tx_multiple_losses);
     RUN_TEST(test_rx_overlap);
     RUN_TEST(test_rx_indication_timing);
-    RUN_TEST(test_rx_copy_deadline);
-    RUN_TEST(test_rx_monitor_switch);
-    RUN_TEST(test_rx_zero_first);
     RUN_TEST(test_rx_restart_during_hook);
     RUN_TEST(test_rx_failure);
     RUN_TEST(test_rx_stop);

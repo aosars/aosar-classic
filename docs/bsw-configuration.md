@@ -702,6 +702,8 @@ serial IF peer with its own PduR bindings. Only this profile exercises
   without gaps or duplicates. Each direction must use exactly its count.
   The retained count plus the TP count must fit that direction's I-PDU
   count. The compiler checks this before `Com_Init` checks the slots.
+  The mixed fixture fills all four Rx and three Tx positions with one
+  TP route per direction and three Rx and two Tx retained IF routes.
   Set both slot and alignment to zero on a borrowed route. Retained
   I-PDUs require direct NORMAL delivery, no metadata and no routed pull.
   An independent `Com_TriggerTransmit` copies into caller storage and

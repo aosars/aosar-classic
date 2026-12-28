@@ -557,6 +557,11 @@ The [compile checks](../tests/unit/Com/retained/check_config.cmake)
 exercise both directions, the DMA threshold and the PduR release binding.
 They reject oversubscribed I-PDUs. Ten [initialization cases](../tests/unit/Com/retained/CMakeLists.txt)
 check slot counts, order and alignment with DET off and on.
+`com_retained_mixed` checks the PduR peer counts against Com at compile
+time. Three retained IF inputs and two retained IF outputs plus one TP
+route per direction fill all slots. Repeat delayed copying, monitoring
+restart and zero first deadlines. Five rejection cases isolate the TP Rx slot, TP Tx source,
+retention on either TP route and reversed IF Tx slots.
 Post-build selection and ARXML references remain open
 (`SWS_Com_00432`, `ECUC_Com_00761`). The
 [build checks](../tests/integration/ecu.cmake) separately reject either

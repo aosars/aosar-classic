@@ -147,7 +147,9 @@ the CSV. The host build can cover only part of a target dependency.
   result across monitoring restart. Check zero and positive first
   intervals together, independent update bits and unmonitored fields.
   Check both slot tables at initialization and reject combined TP and
-  retained counts above capacity at compile time.
+  retained counts above capacity at compile time. At exact capacity
+  exercise delayed copies with one TP I-PDU in each direction and reject
+  swapped IF slots, incorrect TP bindings and retention on TP.
   Native and cross builds check DET and reject
   retention on Classical CAN and CAN FD. Verify stack bounds, interrupt ordering,
   DMA faults and cache maintenance on the MCU.

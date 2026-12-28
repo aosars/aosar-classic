@@ -405,6 +405,10 @@ C21 的 `SWS_Com_CONSTR_00960` 记 H。收发两侧均提供足够的 TP 字节�
 同一布局关闭保留时通过，启用时拒绝。[编译检查](../tests/unit/Com/retained/check_config.cmake)
 覆盖收发方向、DMA 阈值和 PduR 释放接口，拒绝保留与 TP 合计超出 I-PDU 容量。
 十项[初始化反例](../tests/unit/Com/retained/CMakeLists.txt)在 DET 开关下核对槽数、顺序和对齐。
+`com_retained_mixed` 编译时核对 PduR 测试对端与 Com 的路由数量。
+三条保留 IF 接收、两条保留 IF 发送及收发各一条 TP 占满全部槽位，复测迟到复制、
+监控重启及首次超时为零的字段。五个反例分别隔离 TP 接收槽、TP 发送源、
+收发任一 TP 路由启用保留和 IF 发送槽位互换。
 构建后配置选择和 ARXML 引用仍待验证（`SWS_Com_00432`、`ECUC_Com_00761`）。
 [构建检查](../tests/integration/ecu.cmake)还在
 现有 CAN 路径上独立拒绝收、发保留槽数非零及启用释放接口。

@@ -14,8 +14,23 @@
 #define COM_IPDU_GROUP_COUNT     4u
 #define COM_IPDU_GROUP_REF_COUNT 6u
 #define COM_DMA_THRESHOLD        4u
-#define COM_RX_RETAINED_COUNT    4u
-#define COM_TX_RETAINED_COUNT    2u
+/* One buffered TP session consumes the remaining I-PDU in each direction. */
+#ifdef TEST_MIXED
+#define COM_RX_RETAINED_COUNT     3u
+#define COM_RX_TP_COUNT           1u
+#define COM_TX_TP_COUNT           1u
+#define COM_RX_TP_BYTES           8u
+#define COM_TX_TP_BYTES           8u
+#define COM_RX_TP_MAX_LENGTH      8u
+#define COM_TX_TP_MAX_LENGTH      8u
+#define COM_CANCELLATION_SUPPORT  STD_OFF
+#define COM_TX_ERROR_NOTIFICATION STD_OFF
+#define COM_TX_METADATA_COUNT     0u
+#else
+#define COM_RX_RETAINED_COUNT 4u
+#define COM_TX_METADATA_COUNT 1u
+#endif /* defined(TEST_MIXED) */
+#define COM_TX_RETAINED_COUNT 2u
 
 #define COM_RX_IPDU_COUNT             4u
 #define COM_RX_SIGNAL_COUNT           8u
@@ -49,6 +64,5 @@
 #define COM_ENABLE_SIGNAL_GROUP_ARRAY_API STD_OFF
 #define COM_META_DATA_SUPPORT             STD_ON
 #define COM_RX_METADATA_COUNT             0u
-#define COM_TX_METADATA_COUNT             1u
 
 #endif /* COM_CFG_H */
