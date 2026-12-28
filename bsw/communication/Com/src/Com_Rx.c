@@ -205,8 +205,13 @@ typedef struct
 #endif /* (COM_RX_METADATA_DEFERRED_COUNT) > 0 */
 
 #if (COM_RX_RETAINED_COUNT) > 0u
+#if !defined(PDUR_COM_RELEASE_RX_BUFFER) || \
+    ((PDUR_COM_RELEASE_RX_BUFFER) != STD_ON)
+#error "Retained reception requires PduR_ComReleaseRxBuffer"
+#else
 _Static_assert((PDUR_COM_RELEASE_RX_BUFFER) == STD_ON,
                "Retained reception requires PduR_ComReleaseRxBuffer");
+#endif /* PduR release binding */
 
 /**
  * @brief One aligned destination per retained IF route.
@@ -217,9 +222,13 @@ typedef struct
     _Alignas(8) uint8 Data[COM_MAX_IPDU_LENGTH + 7u]; /**< SDU and slack. */
     PduLengthType Received;  /**< Wire length, including any surplus bytes. */
     Com_CopyPhaseType Phase; /**< RxSignal protects ownership and final stop. */
-    boolean FinishInline;    /**< Stage or acknowledge within the indication. */
-    boolean Releasing;       /**< PduR release in progress on this handle. */
-    boolean ReturnDue;       /**< Next source finished inside that release. */
+#if (COM_RX_DM) == STD_ON
+    boolean SharedExpired;    /**< Shared deadline elapsed since admission. */
+    boolean ZeroFirstExpired; /**< Expiry also covered zero-first fields. */
+#endif                        /* (COM_RX_DM) == STD_ON */
+    boolean FinishInline; /**< Stage or acknowledge within the indication. */
+    boolean Releasing;    /**< PduR release in progress on this handle. */
+    boolean ReturnDue;    /**< Next source finished inside that release. */
 } Com_RxCopyType;
 #endif /* (COM_RX_RETAINED_COUNT) > 0u */
 
@@ -1194,6 +1203,22 @@ static void Com_PublishRxIPdu(PduIdType rxPduId, const PduInfoType *pdu)
                 return;
             }
 #endif /* (COM_IPDU_GROUP_COUNT) > 0u */
+#if ((COM_RX_RETAINED_COUNT) > 0u) && ((COM_RX_DM) == STD_ON)
+            /* A late copy must preserve the timeout action and report.
+             * Unmonitored fields in the same frame remain eligible. */
+            const uint32 held = config->Retention.Slot;
+            if ((held != 0u) && !policy->HasUpdateBit &&
+                (policy->TimeoutTicks != 0u)) {
+                const Com_RxCopyType *copy = &Com_RxCopies[held - 1u];
+                const boolean expired = (policy->FirstTimeoutTicks == 0u)
+                                            ? copy->ZeroFirstExpired
+                                            : copy->SharedExpired;
+                if (expired) {
+                    SchM_Exit_Com_RxSignal();
+                    continue;
+                }
+            }
+#endif /* Retained Rx with deadline monitoring */
         }
 #if (COM_RX_FILTER) == STD_ON
         /* A miss preserves the deadline and queued sample (SWS_Com_00396). */
@@ -1208,8 +1233,10 @@ static void Com_PublishRxIPdu(PduIdType rxPduId, const PduInfoType *pdu)
         }
 #endif /* (COM_RX_FILTER) == STD_ON */
 #if (COM_RX_DM) == STD_ON
+        /* A new monitoring interval cannot inherit a pending reception
+         * from the previous one (SWS_Com_00908). */
         const boolean active = (pdu != NULL_PTR) && (timer->Owners != 0u) &&
-                               (policy->TimeoutTicks != 0u);
+                               timer->Received && (policy->TimeoutTicks != 0u);
         if (active && policy->HasUpdateBit) {
             Com_SignalTicks[id] = policy->TimeoutTicks;
         }
@@ -1280,6 +1307,13 @@ static boolean Com_AcceptRxIPdu(PduIdType rxPduId, const PduInfoType *pdu)
     /* Figure 7.3 places only the shared deadline before the callout
      * (SWS_Com_00715, SWS_Com_00396). */
     Com_RxDeadlineType *timer = &Com_RxDeadlines[rxPduId];
+#if (COM_RX_RETAINED_COUNT) > 0u
+    const uint32 held = Com_RxIPdus[rxPduId].Retention.Slot;
+    if (held != 0u) {
+        Com_RxCopies[held - 1u].SharedExpired = FALSE;
+        Com_RxCopies[held - 1u].ZeroFirstExpired = FALSE;
+    }
+#endif /* (COM_RX_RETAINED_COUNT) > 0u */
     if (timer->Owners != 0u) {
         timer->Remaining = timer->Period;
         timer->Received = TRUE;
@@ -2106,6 +2140,18 @@ void Com_MainFunctionRx_Host(void)
         }
         const boolean shared =
             Com_TickDeadline(&timer->Remaining, timer->Period);
+#if (COM_RX_RETAINED_COUNT) > 0u
+        const uint32 held = Com_RxIPdus[id].Retention.Slot;
+        if (shared && (held != 0u)) {
+            Com_RxCopyType *copy = &Com_RxCopies[held - 1u];
+            copy->SharedExpired = TRUE;
+            /* SWS_Com_00716. Record eligibility at expiry. Restarting
+             * monitoring clears Received but cannot undo an earlier expiry. */
+            if (timer->Received) {
+                copy->ZeroFirstExpired = TRUE;
+            }
+        }
+#endif /* (COM_RX_RETAINED_COUNT) > 0u */
         const Com_IPduConfigType *ipdu = &Com_RxIPdus[id].Layout;
         for (uint32 i = 0u; i < ipdu->SignalCount; ++i) {
             const Com_SignalIdType signal =

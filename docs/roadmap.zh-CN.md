@@ -29,6 +29,17 @@ P8～P9 扩展 CAN XL、LIN、FlexRay、J1939、以太网和面向服务的通�
 逐模块依赖、主机检查、MCU 测试和配置任务见[矩阵](classic-modules.csv)。
 各优先级可以并行，下列版本里程碑分别验收具体集成路径。
 
+### 接下来与配置器联调的接口
+
+无需等 Com 全部变体验证完毕。按以下顺序用生成的 ECU 表逐步替换主机适配层。
+
+1. 让同一 ECU 的 CanIf 按句柄路由到多个控制器。用 `classic-can-networks` 和
+   `can-grouped` 验证 CanSM 各网络独立处理 Bus-off 和恢复。
+2. 将原生 ComM 用户与通道接入 CanSM 和 Nm。用 `classic-comm` 和
+   `classic-comm-pnc` 核对请求模式与实际模式。
+3. 将 `Dem_SetEventStatus` 绑定到事件表和去抖表。用 `classic-dem-permanent` 和
+   `classic-dem-obd-separation` 核对 NvM 整块读回。
+
 ## v0.1 主机接收与配置解耦
 
 [默认配置](../config/host/)在 Windows 和 Linux 上通过 [RX-01 至 RX-08](rx-contract.zh-CN.md)。
@@ -243,6 +254,9 @@ Classic 使用手写 C 配置表构建。独立工具 [AOSAR Configurator][confi
    DIAG-06、07 通过独立 IF 对端验证 `COM_E_IPDU_LOST`。
    [保留缓冲区配置](bsw-configuration.zh-CN.md#保留-if-缓冲区)覆盖发送对齐、独立取数、
    同步确认前后停组、共享接收超时、超长数据、成功通知时序、复制失败及串行释放。
+   复制期间发生超时或重启监控时，核对共享计时器上首次间隔为零与非零的字段、
+   更新位独立计时及各自的 Dem 上报。
+   编译验证保留开关组合，初始化时拒绝非法槽位。
    两种运行时错误和 TP 排除约束已有主机证据
    （`SWS_Com_91015`、`SWS_Com_CONSTR_00960`）。经典 CAN 和 CAN FD 保持禁用。
    接入支持保留的下层路由后，再在目标板上验证 DMA、缓存一致性与中断。

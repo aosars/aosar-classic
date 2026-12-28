@@ -143,7 +143,12 @@ the CSV. The host build can cover only part of a target dependency.
   skips. An [independent IF peer](bsw-configuration.md#retained-if-buffers)
   checks retained Tx images, independent pull results, group restarts,
   Rx ACK timing, serialized release and loss reports with DET and Retry
-  independently off and on. Native and cross builds check DET and reject
+  independently off and on. A delayed copy preserves each shared timeout
+  result across monitoring restart. Check zero and positive first
+  intervals together, independent update bits and unmonitored fields.
+  Check both slot tables at initialization and reject combined TP and
+  retained counts above capacity at compile time.
+  Native and cross builds check DET and reject
   retention on Classical CAN and CAN FD. Verify stack bounds, interrupt ordering,
   DMA faults and cache maintenance on the MCU.
   [Optional NORMAL routes](bsw-configuration.md#optional-normal-routes)

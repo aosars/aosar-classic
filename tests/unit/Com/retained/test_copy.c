@@ -13,6 +13,7 @@
 #include "Com_RxConfig.h"
 #include "Com_TxConfig.h"
 #include "ComStack_Types.h"
+#include "Dem.h"
 #include "Det.h"
 #include "PduR_Com.h"
 #include "SchM_Com.h"
@@ -22,7 +23,16 @@
 #include "unity.h"
 
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
+
+/* Invalid initialization cases replace just one slot in the real tables. */
+#ifndef TEST_RX_LAST
+#define TEST_RX_LAST { 4u, 4u }
+#endif /* !defined(TEST_RX_LAST) */
+#ifndef TEST_TX_LAST
+#define TEST_TX_LAST { 2u, 4u }
+#endif /* !defined(TEST_TX_LAST) */
 
 const Com_IpduGroupConfigType Com_IpduGroups[COM_IPDU_GROUP_COUNT] = {
     { COM_GROUP_TX, 0u, 2u },
@@ -37,30 +47,50 @@ const uint32 Com_RxIPduCount = COM_RX_IPDU_COUNT;
 const uint32 Com_RxSignalCount = COM_RX_SIGNAL_COUNT;
 const Com_RxIPduConfigType Com_RxIPdus[COM_RX_IPDU_COUNT] = {
     { .Layout = { 8u, 0u, 1u, COM_NORMAL }, .Retention = { 1u, 8u } },
-    { .Layout = { 64u, 1u, 1u, COM_NORMAL },
+    { .Layout = { 64u, 1u, 4u, COM_NORMAL },
       .Retention = { 2u, 2u },
       .CalloutSlot = 1u },
-    { .Layout = { 8u, 2u, 2u, COM_NORMAL }, .Retention = { 3u, 1u } },
-    { .Layout = { 8u, 4u, 1u, COM_NORMAL },
-      .Retention = { 4u, 4u },
+    { .Layout = { 8u, 5u, 2u, COM_NORMAL }, .Retention = { 3u, 1u } },
+    { .Layout = { 8u, 7u, 1u, COM_NORMAL },
+      .Retention = TEST_RX_LAST,
       .SignalProcessing = COM_DEFERRED }
 };
-const Com_SignalIdType Com_RxSignalRefs[COM_RX_SIGNAL_COUNT] = { 0u, 1u, 2u, 4u,
-                                                                 3u };
+const Com_SignalIdType Com_RxSignalRefs[COM_RX_SIGNAL_COUNT] = {
+    0u, 5u, 6u, 7u, 1u, 2u, 4u, 3u
+};
 static const Com_ArrayConfigType tail = { .Length = 7u };
 const Com_SignalConfigType Com_RxSignalConfigs[COM_RX_SIGNAL_COUNT] = {
     { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 0u, NULL_PTR },
     { 504u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 0u, NULL_PTR },
     { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 0u, NULL_PTR },
     { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 0u, NULL_PTR },
-    { 8u, 0u, COM_OPAQUE, COM_UINT8_DYN, 0u, &tail }
+    { 8u, 0u, COM_OPAQUE, COM_UINT8_DYN, 0u, &tail },
+    { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 0u, NULL_PTR },
+    { 8u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 0u, NULL_PTR },
+    { 24u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 0u, NULL_PTR }
 };
 const Com_RxAckConfigType Com_RxAcks[COM_RX_SIGNAL_COUNT] = {
     [4] = { TRUE, 0u, 2u }, [3] = { TRUE, 0u, 3u }
 };
 const Com_RxPolicyType Com_RxPolicies[COM_RX_SIGNAL_COUNT] = {
-    [1] = { .FirstTimeoutTicks = 2u, .TimeoutTicks = 4u, .Notify = TRUE }
+    [5] = { .FirstTimeoutTicks = 2u,
+            .TimeoutTicks = 4u,
+            .Action = COM_RX_SUBSTITUTE,
+            .SubstituteValue = 0xD5u,
+            .TimeoutEvent = 65535u,
+            .Notify = TRUE },
+    [6] = { .TimeoutTicks = 2u,
+            .HasUpdateBit = TRUE,
+            .UpdateBitPosition = 16u,
+            .Action = COM_RX_SUBSTITUTE,
+            .SubstituteValue = 0xA7u },
+    [7] = { .FirstTimeoutTicks = 0u,
+            .TimeoutTicks = 6u,
+            .Action = COM_RX_SUBSTITUTE,
+            .SubstituteValue = 0xA8u,
+            .TimeoutEvent = 1u }
 };
+const uint32 Com_TimeoutEventIds[COM_TIMEOUT_EVENT_COUNT] = { 1u, 65535u };
 
 /* Only the borrowed route carries CAN_ID_32, in a separate slot space. */
 static const Com_CanId32Type default_id = { { 0x23u, 1u, 0u, 0u } };
@@ -72,7 +102,7 @@ const Com_TxIPduConfigType Com_TxIPdus[COM_TX_IPDU_COUNT] = {
       .ClearUpdateBit = COM_CLEAR_ON_CONFIRMATION,
       .PduRId = 2u },
     { .Layout = { 64u, 1u, 1u, COM_NORMAL },
-      .Retention = { 2u, 4u },
+      .Retention = TEST_TX_LAST,
       .MinimumDelayTicks = 3u,
       .ClearUpdateBit = COM_CLEAR_ON_TRANSMIT,
       .PduRId = 0u },
@@ -80,7 +110,7 @@ const Com_TxIPduConfigType Com_TxIPdus[COM_TX_IPDU_COUNT] = {
       .PduRId = 1u,
       .MetaData = &metadata }
 };
-const Com_SignalIdType Com_TxSignalRefs[COM_TX_SIGNAL_COUNT] = { 5u, 6u, 7u };
+const Com_SignalIdType Com_TxSignalRefs[COM_TX_SIGNAL_COUNT] = { 8u, 9u, 10u };
 static const Com_TxNotificationType tx_ack = { 0u, 0u };
 const Com_TxSignalConfigType Com_TxSignalConfigs[COM_TX_SIGNAL_COUNT] = {
     { .Layout = { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 0u, NULL_PTR },
@@ -129,6 +159,10 @@ static boolean veto;
 static unsigned indications;
 static PduLengthType indicated_length;
 static unsigned expiries;
+static unsigned prefailed;
+static unsigned prepassed;
+static unsigned zero_prefailed;
+static unsigned zero_prepassed;
 
 static boolean inspect(PduIdType id, const PduInfoType *pdu)
 {
@@ -145,11 +179,43 @@ static boolean inspect(PduIdType id, const PduInfoType *pdu)
     return !veto;
 }
 
+static void check_value(Com_SignalIdType id, uint8 expected)
+{
+    uint8 value = 0xFFu;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignal(id, &value));
+    TEST_ASSERT_EQUAL_UINT8(expected, value);
+}
+
 static void expire(CbkHandleIdType handle)
 {
     TEST_ASSERT_EQUAL(HOST_SCHM_IDLE, host_schm_status());
     TEST_ASSERT_EQUAL_UINT16(0u, handle);
+    check_value(5u, 0xD5u);
     ++expiries;
+}
+
+Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
+                                  Dem_EventStatusType EventStatus)
+{
+    TEST_ASSERT_EQUAL(HOST_SCHM_IDLE, host_schm_status());
+    TEST_ASSERT_TRUE((EventId == 65535u) || (EventId == 1u));
+    if (EventStatus == DEM_EVENT_STATUS_PREFAILED) {
+        if (EventId == 1u) {
+            ++zero_prefailed;
+            check_value(7u, 0xA8u);
+        } else {
+            ++prefailed;
+            TEST_ASSERT_EQUAL_UINT(expiries, prefailed);
+        }
+    } else {
+        TEST_ASSERT_EQUAL_UINT8(DEM_EVENT_STATUS_PREPASSED, EventStatus);
+        if (EventId == 1u) {
+            ++zero_prepassed;
+        } else {
+            ++prepassed;
+        }
+    }
+    return E_OK;
 }
 
 const Com_RxIpduCalloutType Com_RxIpduCallouts[COM_RX_CALLOUT_COUNT] = {
@@ -301,6 +367,10 @@ void setUp(void)
     indicated_length = 0u;
     tx_acks = 0u;
     expiries = 0u;
+    prefailed = 0u;
+    prepassed = 0u;
+    zero_prefailed = 0u;
+    zero_prepassed = 0u;
     for (unsigned i = 0u; i < COM_RX_IPDU_COUNT; ++i) {
         copies[i] = (Copy){ .Source = NULL_PTR, .Target = NULL_PTR };
         releasing[i] = FALSE;
@@ -339,15 +409,12 @@ static void receive(PduIdType id, uint8 value, PduLengthType length)
     TEST_ASSERT_LESS_THAN_UINT32(COM_RX_IPDU_COUNT, id);
     TEST_ASSERT_LESS_OR_EQUAL_UINT32(sizeof(input[id]), length);
     (void)memset(input[id], value, sizeof(input[id]));
+    if (id == 1u) {
+        /* Distinguish the zero-first field from both neighbours. */
+        input[id][3] = (uint8)(value ^ 0x80u);
+    }
     const PduInfoType pdu = { input[id], NULL_PTR, length };
     Com_RxIndication(id, &pdu);
-}
-
-static void check_value(Com_SignalIdType id, uint8 expected)
-{
-    uint8 value = 0xFFu;
-    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignal(id, &value));
-    TEST_ASSERT_EQUAL_UINT8(expected, value);
 }
 
 static void complete(PduIdType id, Std_ReturnType result)
@@ -572,6 +639,142 @@ static void test_rx_indication_timing(void)
     TEST_ASSERT_EQUAL_UINT(0u, host_det_count());
 }
 
+static void rx_ticks(unsigned count)
+{
+    for (unsigned i = 0u; i < count; ++i) {
+        Com_MainFunctionRx_Host();
+    }
+}
+
+/* Bytes 0 and 3 share a deadline. Byte 1 has an update bit and starts
+ * its own timer on acceptance. The last byte has no deadline. */
+static void test_rx_copy_deadline(void)
+{
+    receive(1u, 0x31u, 64u);
+    rx_ticks(3u);
+    check_value(6u, 0u);
+    complete(1u, E_OK);
+    check_value(5u, 0x31u);
+    check_value(6u, 0x31u);
+    TEST_ASSERT_EQUAL_UINT(1u, prepassed);
+    TEST_ASSERT_EQUAL_UINT(0u, prefailed);
+    Com_MainFunctionRx_Host();
+    TEST_ASSERT_EQUAL_UINT(1u, prefailed);
+    check_value(6u, 0x31u);
+    receive(1u, 0x42u, 64u);
+    for (unsigned i = 0u; i < 4u; ++i) {
+        Com_MainFunctionRx_Host();
+        check_value(6u, 0xA7u);
+        TEST_ASSERT_EQUAL_UINT((i == 3u) ? 2u : 1u, prefailed);
+    }
+    complete(1u, E_OK);
+    check_value(5u, 0xD5u);
+    check_value(6u, 0xA7u);
+    check_value(1u, 0x42u);
+    TEST_ASSERT_EQUAL_UINT(1u, prepassed);
+    TEST_ASSERT_EQUAL_UINT(2u, copies[1].Releases);
+    receive(1u, 0x53u, 64u);
+    rx_ticks(8u);
+    complete(1u, E_OK);
+    check_value(5u, 0xD5u);
+    check_value(6u, 0x53u);
+    check_value(1u, 0x53u);
+    TEST_ASSERT_EQUAL_UINT(4u, prefailed);
+    TEST_ASSERT_EQUAL_UINT(1u, prepassed);
+    TEST_ASSERT_EQUAL_UINT(3u, copies[1].Releases);
+    receive(1u, 0x64u, 64u);
+    complete(1u, E_OK);
+    check_value(5u, 0x64u);
+    check_value(6u, 0x53u);
+    TEST_ASSERT_EQUAL_UINT(2u, prepassed);
+    TEST_ASSERT_EQUAL_UINT(4u, copies[1].Releases);
+    TEST_ASSERT_EQUAL_UINT(0u, host_det_count());
+}
+
+static void test_rx_monitor_switch(void)
+{
+    Com_DisableReceptionDM(2u);
+    receive(1u, 0x64u, 64u);
+    Com_EnableReceptionDM(2u);
+    complete(1u, E_OK);
+    check_value(5u, 0x64u);
+    TEST_ASSERT_EQUAL_UINT(0u, prepassed);
+    Com_MainFunctionRx_Host();
+    TEST_ASSERT_EQUAL_UINT(0u, prefailed);
+    Com_MainFunctionRx_Host();
+    TEST_ASSERT_EQUAL_UINT(1u, prefailed);
+    receive(1u, 0x75u, 64u);
+    Com_DisableReceptionDM(2u);
+    Com_EnableReceptionDM(2u);
+    complete(1u, E_OK);
+    check_value(5u, 0x75u);
+    TEST_ASSERT_EQUAL_UINT(0u, prepassed);
+    TEST_ASSERT_EQUAL_UINT(2u, copies[1].Releases);
+    Com_MainFunctionRx_Host();
+    Com_MainFunctionRx_Host();
+    check_value(6u, 0x75u);
+    TEST_ASSERT_EQUAL_UINT(2u, prefailed);
+    receive(1u, 0x86u, 64u);
+    complete(1u, E_OK);
+    check_value(5u, 0x86u);
+    TEST_ASSERT_EQUAL_UINT(1u, prepassed);
+    TEST_ASSERT_EQUAL_UINT(3u, copies[1].Releases);
+    TEST_ASSERT_EQUAL_UINT(0u, host_det_count());
+}
+
+/* SWS_Com_00716. A monitoring restart cannot revoke a timeout that
+ * already applied or extend it to a field still awaiting reception. */
+static void test_rx_zero_first(void)
+{
+    Com_DisableReceptionDM(2u);
+    receive(1u, 0x5Bu, 64u);
+    Com_EnableReceptionDM(2u);
+    rx_ticks(2u);
+    check_value(7u, 0u);
+    complete(1u, E_OK);
+    check_value(5u, 0xD5u);
+    check_value(7u, 0xDBu);
+    TEST_ASSERT_EQUAL_UINT(1u, prefailed);
+
+    receive(1u, 0x35u, 64u);
+    Com_DisableReceptionDM(2u);
+    Com_EnableReceptionDM(2u);
+    rx_ticks(6u);
+    check_value(7u, 0xDBu);
+    complete(1u, E_OK);
+    check_value(5u, 0xD5u);
+    check_value(6u, 0x35u);
+    check_value(7u, 0xB5u);
+    TEST_ASSERT_EQUAL_UINT(3u, prefailed);
+    TEST_ASSERT_EQUAL_UINT(0u, zero_prefailed);
+
+    /* Both fields expire on tick four, before the next restart. */
+    receive(1u, 0x47u, 64u);
+    rx_ticks(4u);
+    TEST_ASSERT_EQUAL_UINT(1u, zero_prefailed);
+    Com_DisableReceptionDM(2u);
+    Com_EnableReceptionDM(2u);
+    rx_ticks(2u);
+    complete(1u, E_OK);
+    check_value(1u, 0x47u);
+    check_value(5u, 0xD5u);
+    check_value(7u, 0xA8u);
+    TEST_ASSERT_EQUAL_UINT(5u, prefailed);
+    TEST_ASSERT_EQUAL_UINT(1u, zero_prefailed);
+    TEST_ASSERT_EQUAL_UINT(0u, prepassed);
+    TEST_ASSERT_EQUAL_UINT(0u, zero_prepassed);
+    TEST_ASSERT_EQUAL_UINT(3u, copies[1].Releases);
+
+    receive(1u, 0x24u, 64u);
+    complete(1u, E_OK);
+    check_value(5u, 0x24u);
+    check_value(7u, 0xA4u);
+    TEST_ASSERT_EQUAL_UINT(1u, prepassed);
+    TEST_ASSERT_EQUAL_UINT(1u, zero_prepassed);
+    TEST_ASSERT_EQUAL_UINT(4u, copies[1].Releases);
+    TEST_ASSERT_EQUAL_UINT(0u, host_det_count());
+}
+
 /* A final stop inside a successful hook revokes the pre-stop frame. */
 static void test_rx_restart_during_hook(void)
 {
@@ -786,8 +989,17 @@ static void test_retained_layout(void)
     check_layout(COM_NORMAL, 5u, 8u, FALSE);
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    (void)argv;
+    if (argc == 2) {
+        static const Det_HookType hooks[] = { &host_det_print };
+        static const Det_ConfigType config = { hooks, 1u, NULL_PTR, 0u };
+        Det_Init(&config);
+        Det_Start();
+        Com_Init(NULL_PTR);
+        return (Com_GetStatus() == COM_UNINIT) ? EXIT_SUCCESS : EXIT_FAILURE;
+    }
     Det_Init(&host_det_config);
     Det_Start();
     UNITY_BEGIN();
@@ -800,6 +1012,9 @@ int main(void)
     RUN_TEST(test_tx_multiple_losses);
     RUN_TEST(test_rx_overlap);
     RUN_TEST(test_rx_indication_timing);
+    RUN_TEST(test_rx_copy_deadline);
+    RUN_TEST(test_rx_monitor_switch);
+    RUN_TEST(test_rx_zero_first);
     RUN_TEST(test_rx_restart_during_hook);
     RUN_TEST(test_rx_failure);
     RUN_TEST(test_rx_stop);

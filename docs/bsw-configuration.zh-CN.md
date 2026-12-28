@@ -545,7 +545,8 @@ Large Data Path 禁用回调。
 
 - `COM_RX_RETAINED_COUNT`、`COM_TX_RETAINED_COUNT` 默认为零。启用时，
   各方向按 Com 句柄顺序从 1 连续分配 `Retention.Slot`，不得重复或跳号，
-  实际用量须等于声明数量。仅借用载荷时槽号和对齐值均为零。
+  实际用量须等于声明数量。编译期检查各方向的保留槽数与 TP 数之和不超过该方向的 I-PDU 数，
+  `Com_Init` 再核对实际槽位。仅借用载荷时槽号和对齐值均为零。
   保留缓冲区只适用于直接交付且无元数据的 NORMAL 路由，不支持经路由反向取数。
   独立调用 `Com_TriggerTransmit` 会复制到调用方缓冲区并占用下一次确认。
   已排入当拍提交或仍有结果待返回时，拒绝竞争取数并保留调用方输出。
@@ -564,7 +565,8 @@ Large Data Path 禁用回调。
   DEFERRED 接收或 I-PDU 中任一信号或信号组配置了 Rx ACK 时，Com 将 `finishInline`
   设为真。适配层须在本次调用内返回最终结果，不再回调，无法按时完成则拒绝。
   该参数为假且复制获接受时，须在停止访问两侧缓冲区后同步或稍后回调一次
-  `Aosar_ComRxCopyComplete`。拒绝后不得回调。
+  `Aosar_ComRxCopyComplete`。拒绝后不得回调。共享计时器到期不会释放源缓冲区，
+  仍须完成复制，让 Com 处理独立字段并归还源缓冲区一次，见 [DIAG-07](host-runtime.zh-CN.md#com-诊断)。
   目标区预留 64 字节及 7 字节对齐余量。适配层处理未对齐部分和缓存维护
   （[BSW General §7.1.21][copy-bsw]，草案）。反初始化前须结束复制，排空或中止发送。
   完成通知须与 Com 串行执行。

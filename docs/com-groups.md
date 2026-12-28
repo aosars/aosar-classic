@@ -75,6 +75,16 @@ or unchanged data. Only complete fields of admitted frames update.
 A frame rejected upstream never reaches this step. Closing host ingress or
 bus-off alone leaves Com group and timer states unchanged.
 
+For [retained IF reception](bsw-configuration.md#retained-if-buffers),
+the shared timer can expire during the copy. Com preserves the timeout
+action only for fields that were monitored at expiry. A field with
+`ComFirstTimeout` set to zero can still receive the copied value if no
+monitored reception has started its deadline. Restarting monitoring
+cannot undo an earlier expiry. Unmonitored fields and fields with
+independent update bits still follow normal processing.
+If monitoring starts or restarts during the copy, completion can deliver
+data but cannot refresh a new interval or report Dem recovery for it.
+
 A cleared update bit preserves the signal and its independent deadline.
 With the bit set, a [filter miss](rx-contract.md#signal-filtering) leaves
 the independent deadline running. Accepted values and invalid notifications

@@ -78,16 +78,21 @@ _Static_assert(((COM_MAIN_TX_TIME_BASE_US) > 0u) &&
 #ifndef COM_TX_RETAINED_COUNT
 #define COM_TX_RETAINED_COUNT 0u
 #endif /* !defined(COM_TX_RETAINED_COUNT) */
+/* SWS_Com_CONSTR_00960. TP and retained IF need distinct I-PDUs. */
 #if (COM_RX_RETAINED_COUNT) > 0u
 _Static_assert(((COM_RX_RETAINED_COUNT) > 0u) &&
-                   ((COM_RX_RETAINED_COUNT) <= (COM_RX_IPDU_COUNT)),
+                   ((COM_RX_RETAINED_COUNT) <= (COM_RX_IPDU_COUNT)) &&
+                   ((COM_RX_TP_COUNT) <=
+                    ((COM_RX_IPDU_COUNT) - (COM_RX_RETAINED_COUNT))),
                "Invalid COM_RX_RETAINED_COUNT");
 #else
 _Static_assert((COM_RX_RETAINED_COUNT) == 0u, "Invalid COM_RX_RETAINED_COUNT");
 #endif /* (COM_RX_RETAINED_COUNT) > 0u */
 #if (COM_TX_RETAINED_COUNT) > 0u
 _Static_assert(((COM_TX_RETAINED_COUNT) > 0u) &&
-                   ((COM_TX_RETAINED_COUNT) <= (COM_TX_IPDU_COUNT)),
+                   ((COM_TX_RETAINED_COUNT) <= (COM_TX_IPDU_COUNT)) &&
+                   ((COM_TX_TP_COUNT) <=
+                    ((COM_TX_IPDU_COUNT) - (COM_TX_RETAINED_COUNT))),
                "Invalid COM_TX_RETAINED_COUNT");
 #else
 _Static_assert((COM_TX_RETAINED_COUNT) == 0u, "Invalid COM_TX_RETAINED_COUNT");
