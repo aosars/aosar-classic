@@ -2,10 +2,16 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # The C macro STD_OFF would enable an ordinary CMake option.
-string(TOUPPER "${AOSAR_COM_DEV_ERROR_DETECT}" com_det)
-if(NOT com_det MATCHES "^(ON|OFF|TRUE|FALSE|YES|NO|Y|N|1|0)$")
-    message(FATAL_ERROR "Invalid AOSAR_COM_DEV_ERROR_DETECT. Use ON or OFF.")
+set(settings AOSAR_COM_DEV_ERROR_DETECT AOSAR_ENABLE_COMM)
+if(AOSAR_ENABLE_COMM)
+    list(APPEND settings AOSAR_COMM_DEV_ERROR_DETECT)
 endif()
+foreach(key IN LISTS settings)
+    string(TOUPPER "${${key}}" setting)
+    if(NOT setting MATCHES "^(ON|OFF|TRUE|FALSE|YES|NO|Y|N|1|0)$")
+        message(FATAL_ERROR "Invalid ${key}. Use ON or OFF.")
+    endif()
+endforeach()
 
 function(aosar_add_config_headers target)
     add_library(${target} INTERFACE)
@@ -136,6 +142,9 @@ function(aosar_add_config_tables target headers checker)
     # Resolve optional route counts through the same public defaults
     # as the runtime, including a missing CanTp direction in PduR.
     target_link_libraries(${target} PRIVATE aosar_comm_headers)
+    if(AOSAR_ENABLE_COMM)
+        target_compile_definitions(${target} PRIVATE AOSAR_NATIVE_COMM)
+    endif()
     add_library(${target}_rows OBJECT)
     foreach(lib IN ITEMS ${target} ${target}_rows)
         aosar_configure_c11(${lib})
@@ -215,7 +224,7 @@ function(aosar_add_config_tables target headers checker)
                 -G Ninja -DBUILD_TESTING=OFF "-DAOSAR_CONFIG_DIR=${ecu_dir}"
                 "-DAOSAR_TRUSTED_CONFIG_DIR=${AOSAR_TRUSTED_CONFIG_DIR}"
                 "-DCMAKE_BUILD_TYPE=$<CONFIG>" -DAOSAR_CROSS_ECU=ON
-                ${switches}
+                "-DAOSAR_ENABLE_COMM=${AOSAR_ENABLE_COMM}" ${switches}
             COMMAND "${CMAKE_COMMAND}" --build "${native}"
                 --target ${checker}
             VERBATIM
@@ -230,6 +239,9 @@ function(aosar_add_config_tables target headers checker)
     add_executable(${checker}
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/check_config.c"
     )
+    if(AOSAR_ENABLE_COMM)
+        target_compile_definitions(${checker} PRIVATE AOSAR_NATIVE_COMM)
+    endif()
     if(dem)
         # An application may already supply the table via ${target}.
         # Only resolve missing symbols from the checker's private archive.
@@ -302,4 +314,5 @@ aosar_add_config_tables(aosar_host_config AOSAR::ConfigHeaders
 # The selected ECU must preserve the build setting on host and target.
 target_compile_definitions(aosar_host_config PRIVATE
     AOSAR_EXPECTED_COM_DET=$<BOOL:${AOSAR_COM_DEV_ERROR_DETECT}>u
+    AOSAR_EXPECTED_COMM_DET=$<BOOL:${AOSAR_COMM_DEV_ERROR_DETECT}>u
 )

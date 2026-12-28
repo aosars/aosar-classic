@@ -43,11 +43,18 @@ add_library(aosar_host INTERFACE)
 add_library(AOSAR::Host ALIAS aosar_host)
 target_sources(aosar_host INTERFACE
     FILE_SET HEADERS BASE_DIRS include FILES
-        include/BswM_CanSM.h include/ComM.h
+        include/BswM_CanSM.h
         include/Aosar_HostCanPn.h
 )
 # Requests and confirmations traverse the same archives in opposite orders.
 function(aosar_link_host_modules target scope com)
+    if(NOT AOSAR_ENABLE_COMM)
+        # The application retains the CanSM callback in legacy builds.
+        set(api "${PROJECT_SOURCE_DIR}/bsw/communication/ComM/include")
+        target_sources(${target} ${scope}
+            FILE_SET HEADERS BASE_DIRS "${api}" FILES "${api}/ComM.h"
+        )
+    endif()
     set(modules ${comm_targets} aosar_host_can)
     list(TRANSFORM modules REPLACE "^AOSAR::Com$" "${com}")
     if(CMAKE_LINK_GROUP_USING_RESCAN_SUPPORTED)

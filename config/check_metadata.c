@@ -23,10 +23,16 @@
 #ifdef AOSAR_DEM_TABLES
 #include "Dem_Cfg.h"
 #endif /* defined(AOSAR_DEM_TABLES) */
+#ifdef AOSAR_NATIVE_COMM
+#include "ComM_Cfg.h"
+#endif /* defined(AOSAR_NATIVE_COMM) */
 #ifdef AOSAR_CHECK_TARGET_COM
 #include "CanIf_Config.h"
 #include "CanSM_Cfg.h"
 #include "Com_Config.h"
+#ifdef AOSAR_NATIVE_COMM
+#include "ComM_Config.h"
+#endif /* defined(AOSAR_NATIVE_COMM) */
 #include "Aosar_CheckedCom.h"
 #endif /* defined(AOSAR_CHECK_TARGET_COM) */
 
@@ -118,6 +124,36 @@ _Static_assert((AOSAR_DEM_TIME_CLASS_COUNT) == 0u,
                "Invalid Dem time class count");
 #endif /* (AOSAR_DEM_TIME_CLASS_COUNT) > 0u */
 #endif /* defined(AOSAR_DEM_TABLES) */
+
+#ifdef AOSAR_NATIVE_COMM
+/* Check before ComM_User or ComM_Member could narrow a generated ID. */
+#ifdef AOSAR_COMM_CHANNEL_COUNT
+#define AOSAR_COMM_ROW Aosar_ComMChannels[0]
+_Static_assert(
+    AOSAR_TYPE_IS(&Aosar_ComMUsers[0], const uint16 *) &&
+        AOSAR_TYPE_IS(&Aosar_ComMMembers[0], const uint16 *) &&
+        AOSAR_TYPE_IS(&Aosar_ComMChannels[0].FirstMember, const uint16 *) &&
+        AOSAR_TYPE_IS(&Aosar_ComMChannels[0].MemberCount, const uint16 *) &&
+        AOSAR_TYPE_IS(&Aosar_ComMChannels[0].FullNm, const boolean *),
+    "Invalid ComM membership types");
+#else
+#define AOSAR_COMM_ROW Aosar_ComMChannel
+_Static_assert(AOSAR_TYPE_IS(&Aosar_ComMChannel.Users[0], const uint16 *),
+               "Invalid ComM user ID type");
+#endif /* defined(AOSAR_COMM_CHANNEL_COUNT) */
+_Static_assert(
+    AOSAR_TYPE_IS(&AOSAR_COMM_ROW.Channel, const NetworkHandleType *) &&
+        AOSAR_TYPE_IS(&AOSAR_COMM_ROW.MinFullTicks, const uint32 *) &&
+        AOSAR_TYPE_IS(&AOSAR_COMM_ROW.LightTimeoutTicks, const uint32 *),
+    "Invalid ComM handle or timing types");
+#ifdef AOSAR_EXPECTED_COMM_DET
+_Static_assert((COMM_DEV_ERROR_DETECT) == AOSAR_EXPECTED_COMM_DET,
+               "Invalid COMM_DEV_ERROR_DETECT override in ComM_Cfg.h");
+#if (COMM_DEV_ERROR_DETECT) != (AOSAR_EXPECTED_COMM_DET)
+#error "Inconsistent COMM_DEV_ERROR_DETECT in ComM_Cfg.h"
+#endif /* (COMM_DEV_ERROR_DETECT) != (AOSAR_EXPECTED_COMM_DET) */
+#endif /* defined(AOSAR_EXPECTED_COMM_DET) */
+#endif /* defined(AOSAR_NATIVE_COMM) */
 
 #ifdef AOSAR_EXPECTED_COM_DET
 _Static_assert((COM_DEV_ERROR_DETECT) == AOSAR_EXPECTED_COM_DET,

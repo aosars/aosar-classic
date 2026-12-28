@@ -21,6 +21,10 @@
 #include "Com_RxConfig.h"
 #include "Com_TxConfig.h"
 #include "ComStack_Types.h"
+#ifdef AOSAR_NATIVE_COMM
+#include "ComM_Cfg.h"
+#include "ComM_Config.h"
+#endif /* defined(AOSAR_NATIVE_COMM) */
 #include "LSduR_Cfg.h"
 #include "LSduR_CanTp.h"
 #include "LSduR_RxConfig.h"
@@ -56,6 +60,68 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#ifdef AOSAR_NATIVE_COMM
+/* Local table checks are shared with ComM_Init. Also verify that every
+ * physical network has its owner and every FULL channel has one Nm row. */
+static boolean valid_comm(void)
+{
+    static boolean seen[AOSAR_COMM_USER_COUNT];
+    if (!ComM_ValidConfig(seen)) {
+        return FALSE;
+    }
+    for (uint32 n = 0u; n < (CANSM_NETWORK_COUNT); ++n) {
+        const NetworkHandleType handle = CanSM_NetworkConfigs[n].Handle;
+        if ((ComM_FindChannel(handle) >= COMM_CHANNELS) ||
+            (ComM_Bus(handle) != handle)) {
+            return FALSE;
+        }
+    }
+    uint16 full = 0u;
+    for (uint16 i = 0u; i < COMM_CHANNELS; ++i) {
+        const ComM_ChannelType cfg = ComM_Channel(i);
+        const NetworkHandleType bus = ComM_Bus(cfg.Channel);
+        boolean found = FALSE;
+        for (uint32 n = 0u; n < (CANSM_NETWORK_COUNT); ++n) {
+            if (CanSM_NetworkConfigs[n].Handle == bus) {
+                found = TRUE;
+            }
+        }
+        if (!found) {
+            return FALSE;
+        }
+        if (cfg.FullNm) {
+            ++full;
+        }
+    }
+#ifdef AOSAR_COMM_NM_FULL
+    return (full > 0u) && (full == (LSDUR_NM_ROUTE_COUNT));
+#else
+    return full == 0u;
+#endif /* defined(AOSAR_COMM_NM_FULL) */
+}
+
+#if (LSDUR_NM_ROUTE_COUNT) > 0u
+static boolean valid_nm_owner(NetworkHandleType network, uint8 controller)
+{
+    const uint16 slot = ComM_FindChannel(network);
+    if ((slot >= COMM_CHANNELS) || !ComM_Channel(slot).FullNm) {
+        return FALSE;
+    }
+    uint32 offset = 0u;
+    for (uint32 n = 0u; n < (CANSM_NETWORK_COUNT); ++n) {
+        const CanSM_NetworkConfigType *net = &CanSM_NetworkConfigs[n];
+        for (uint32 j = 0u; j < net->ControllerCount; ++j) {
+            if (CanSM_ControllerIds[offset + j] == controller) {
+                return net->Handle == ComM_Bus(network);
+            }
+        }
+        offset += net->ControllerCount;
+    }
+    return FALSE;
+}
+#endif /* (LSDUR_NM_ROUTE_COUNT) > 0u */
+#endif /* defined(AOSAR_NATIVE_COMM) */
+
 #if (LSDUR_NM_ROUTE_COUNT) > 0u
 _Static_assert(((NM_CHANNEL_COUNT) == (LSDUR_NM_ROUTE_COUNT)) &&
                    ((NM_CHANNEL_COUNT) <= 256u),
@@ -87,6 +153,11 @@ static boolean valid_nm_path(uint32 id, const CanIf_RxPduConfigType *filter)
             return FALSE;
         }
     }
+#ifdef AOSAR_NATIVE_COMM
+    if (!valid_nm_owner(cfg->Network, CanIf_HohController(frame->Hth))) {
+        return FALSE;
+    }
+#endif /* defined(AOSAR_NATIVE_COMM) */
     return Nm_ValidChannel(cfg) &&
            (cfg->Bus != NM_BUSNM_GENERICNM ||
             ((frame->CanId & 0xFFu) == cfg->NodeId &&
@@ -426,6 +497,13 @@ int main(void)
         fputs("Invalid CanSM host binding\n", stderr);
         return EXIT_FAILURE;
     }
+#ifdef AOSAR_NATIVE_COMM
+    if (!valid_comm()) {
+        fputs("Invalid ComM users, channel timing or network binding\n",
+              stderr);
+        return EXIT_FAILURE;
+    }
+#endif /* defined(AOSAR_NATIVE_COMM) */
 #ifdef CANSM_NETWORK_HANDLE
     /* An external ECU may omit the example application's default handle. */
     if (CanSM_NetworkConfigs[0].Handle != (CANSM_NETWORK_HANDLE)) {

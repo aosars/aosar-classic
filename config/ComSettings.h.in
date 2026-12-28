@@ -11,6 +11,10 @@
 
 #include "CanIf_Config.h"
 #include "CanSM_Cfg.h"
+#ifdef AOSAR_NATIVE_COMM
+#include "ComM_Cfg.h"
+#include "ComM_Config.h"
+#endif /* defined(AOSAR_NATIVE_COMM) */
 #include "Com_Config.h"
 #ifdef AOSAR_DEM_API
 #include "Dem.h"
@@ -32,6 +36,23 @@ static inline boolean report_com_settings(void)
         const char *name; /**< Precompile macro checked on the target. */
         uint32 value;     /**< Native setting after applying ECU defaults. */
     } settings[] = {
+#ifdef AOSAR_NATIVE_COMM
+        { "AOSAR_COMM_MAIN_PERIOD_US", AOSAR_COMM_MAIN_PERIOD_US },
+        { "AOSAR_COMM_USER_COUNT", AOSAR_COMM_USER_COUNT },
+#ifdef AOSAR_COMM_CHANNEL_COUNT
+        { "AOSAR_COMM_CHANNEL_COUNT", AOSAR_COMM_CHANNEL_COUNT },
+        { "AOSAR_COMM_MEMBER_COUNT", AOSAR_COMM_MEMBER_COUNT },
+#else
+        { "AOSAR_COMM_MIN_FULL_US", AOSAR_COMM_MIN_FULL_US },
+        { "AOSAR_COMM_LIGHT_TIMEOUT_US", AOSAR_COMM_LIGHT_TIMEOUT_US },
+#endif /* defined(AOSAR_COMM_CHANNEL_COUNT) */
+#ifdef AOSAR_COMM_BUS_HANDLE
+        { "AOSAR_COMM_BUS_HANDLE", AOSAR_COMM_BUS_HANDLE },
+#endif /* defined(AOSAR_COMM_BUS_HANDLE) */
+#ifdef AOSAR_COMM_NM_FULL
+        { "AOSAR_COMM_NM_FULL", AOSAR_COMM_NM_FULL },
+#endif /* defined(AOSAR_COMM_NM_FULL) */
+#endif /* defined(AOSAR_NATIVE_COMM) */
         { "CANIF_CONTROLLER_COUNT", CANIF_CONTROLLER_COUNT },
         { "CANIF_CONTROLLER_ID", CANIF_CONTROLLER_ID },
         { "CANIF_HRH_COUNT", CANIF_HRH_COUNT },

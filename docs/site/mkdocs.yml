@@ -103,6 +103,7 @@ nav:
       - CanTp addressing: docs/cantp-addressing.md
       - CanTp pending Tx: docs/cantp-pending-tx.md
       - CanTp security events: docs/cantp-security-events.md
+      - ComM: docs/comm.md
       - CanSM: docs/cansm.md
       - Network management: docs/network-management.md
   - Verification:

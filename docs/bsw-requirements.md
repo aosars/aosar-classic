@@ -16,10 +16,10 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1256 distinct entries cover 232 service, callback and scheduler definitions
+The 1318 distinct entries cover 247 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 139 bindings count each definition once, even with several instances.
+The 153 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
@@ -32,11 +32,12 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
+| ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1256 | 232 | 139 | 888 | 161 | 1 | 180 | 10 | 16 |
+| Total | 1318 | 247 | 153 | 936 | 174 | 1 | 181 | 10 | 16 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -60,8 +61,9 @@ A blank field means no mapping is recorded.
 | V | Evidence insufficient for the required context |
 | N | Disabled by the profile or explicitly inapplicable, no credit |
 
-Windows and Linux host runs passed the debug, Det, `host-three` and release
-suites and the external C99 consumer. Use the [configuration checks][cfg]
+For the ComM integration, Linux covered debug, Det, `host-three` and the
+external C99 consumer. Windows covered the focused ComM and controller
+tests and the external LIGHT application. Use the [configuration checks][cfg]
 alongside those results. A successful build alone cannot establish that
 the ECU tables represent all standard variants.
 
@@ -615,7 +617,7 @@ These C tables do not verify ARXML selection or tool-side validation.
 With no NORMAL input, [stop tests](../tests/check_stop.cmake) check the
 caller instance and distinguish an offline router from an invalid handle
 (`SWS_PduR_00330`, `SWS_PduR_00221`, `SWS_PduR_00824`). See the
-[R17.11 record](../bsw/README.md#com-cantp-pdur-and-det-termination-deviation-misra-c2025-r1711).
+[R17.11 record](../bsw/README.md#com-comm-cantp-pdur-and-det-termination-deviation-misra-c2025-r1711).
 With DET off the direct call leaves TP data unchanged. The two bus
 profiles use application ACK handles distinct from signal and I-PDU IDs.
 The final confirmation must notify before Rx loopback, exactly once
@@ -1537,6 +1539,44 @@ area's callers and OS mechanism, then test preemption from tasks and ISRs
 and calls during startup. Scheduler lifecycle and event activation still
 need an OS and RTE integration path.
 
+## ComM
+
+[Direct users and channels](comm.md) cover two independent networks and
+logical channels on a shared bus. U01 checks all six published module
+versions and rejects a header mismatch on native and Generic builds
+(`SWS_ComM_00418`). U02 takes the minimum over each user's actual links.
+U03 rejects a LIGHT start on a shared Silent bus, then withdraws the vote
+and permission. The sibling keeps Silent and no minimum timer runs.
+
+U04 checks passive startup followed by the active request when both arrive
+together (`SWS_ComM_00902`, `SWS_ComM_00903`, `SWS_ComM_00869`).
+Returning from Silent to Ready Sleep requires another successful release
+(`SWS_ComM_00296`, `SWS_ComM_00133`). The peer tests reject Nm and
+CanSM commands separately and together. Both must succeed before restart.
+
+For [SWS_ComM_00877][U04-restart], `test_last_wake_tick` checks that a
+direct vote still reaches CanNm on the last Prepare Bus Sleep tick with
+communication limitation disabled. In `test_sleep` the Full observer
+withdraws the vote before Nm accepts it. Silent and the receive path
+return (`SWS_ComM_00826`, `SWS_ComM_00295`). Peer tests cover withdrawal
+before confirmation and after Nm refusal. After Bus Sleep, Nm waits for
+a fresh Full indication (`SWS_ComM_00637`, `SWS_ComM_00869`).
+`test_restart_with_light_active` checks the sibling holding the bus at Full.
+
+U05 checks the actual channel fields before narrowing, membership slices,
+enum counts, the owning network of each Nm pair and LIGHT ticks for an
+arithmetic period. The host schedules by physical handle.
+Generated per-channel entry points, PNC, inhibition and RTE integration
+remain open.
+
+| Group | State | Example clause | Scope |
+| --- | --- | --- | --- |
+| U01 | H | [SWS_ComM_00242][U01] | Lifecycle, versions and errors |
+| U02 | H | [SWS_ComM_00176][U02] | Direct requests and actual modes |
+| U03 | H | [SWS_ComM_00896][U03] | Permissions and LIGHT timing |
+| U04 | H | [SWS_ComM_00288][U04] | FULL startup and sleep |
+| U05 | P | [SWS_ComM_00429][U05] | Scheduling and ECU tables |
+
 ## CanSM, Nm, CanNm, OsekNm
 
 | Group | State | Example clause | Scope |
@@ -1777,6 +1817,12 @@ tables. They do not validate object-only reconfiguration.
 [B07]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=21
 [B08]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=38
 [B09]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=36
+[U01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COMManager.pdf#page=117
+[U02]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COMManager.pdf#page=121
+[U03]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COMManager.pdf#page=67
+[U04]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COMManager.pdf#page=70
+[U04-restart]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COMManager.pdf#page=74
+[U05]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COMManager.pdf#page=143
 [M01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANStateManager.pdf#page=62
 [M02]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANStateManager.pdf#page=63
 [M03]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANStateManager.pdf#page=70

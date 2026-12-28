@@ -5,8 +5,9 @@ English | [简体中文](network-management.zh-CN.md) | [Architecture](architect
 [CanSM](cansm.md) defines CAN network modes and bus-off recovery.
 [Nm][nm] dispatches requests by network handle. Each [channel][bus] selects
 one BusNm. CanNm is a standard binding. Direct OSEK NM uses the generic
-binding as an extension. The host observers report network start and mode
-changes until ComM is integrated.
+binding as an extension. For [native ComM](comm.md), initialize Nm
+with `&Aosar_ComMNmCallbacks` to forward network start and mode changes.
+The default configuration keeps application observers.
 
 ## ECU configuration
 

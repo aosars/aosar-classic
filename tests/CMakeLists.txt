@@ -283,7 +283,7 @@ endif()
 if(ecu_dir STREQUAL "${config_root}/host")
     set(reference_ecu TRUE)
     if(CMAKE_GENERATOR MATCHES "Ninja" AND NOT AOSAR_COM_DEV_ERROR_DETECT)
-        foreach(script IN ITEMS ecu tp_routes com_callbacks com_dem)
+        foreach(script IN ITEMS ecu tp_routes com_callbacks com_dem comm)
             set(work "${CMAKE_BINARY_DIR}/ext-${script}")
             file(MAKE_DIRECTORY "${work}")
             add_test(NAME external_${script}
@@ -308,6 +308,7 @@ if(ecu_dir STREQUAL "${config_root}/host")
     endif()
     add_subdirectory(integration/cantp)
     add_subdirectory(integration/networks)
+    add_subdirectory(integration/comm)
     # Retained IF buffers belong to an independent peer, never to the
     # Classical CAN or CAN FD routes (SWS_CANIF_CONSTR_00017).
     foreach(name IN ITEMS retained retained_retry mixed)
