@@ -1,0 +1,24 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file Aosar_Dem_Cfg.c
+ * @brief Full Dem key space with only the last class of each kind used.
+ */
+
+#include "Dem_Cfg.h"
+
+const Aosar_DemEventConfigType Aosar_DemEvents[AOSAR_DEM_EVENT_COUNT] = {
+@rows@    { 65535u, 65534u, AOSAR_DEM_KIND_BSW, AOSAR_DEM_STANDARD_REPORTING,
+      AOSAR_DEM_TIME_BASED },
+};
+
+const Aosar_DemCounterClassType
+    Aosar_DemCounterClasses[AOSAR_DEM_COUNTER_CLASS_COUNT] = {
+        [65534u] = { AOSAR_DEM_RESET, 32767, -32768, 32767u, 32768u },
+    };
+
+const Aosar_DemTimeClassType
+    Aosar_DemTimeClasses[AOSAR_DEM_TIME_CLASS_COUNT] = {
+        [65534u] = { AOSAR_DEM_FREEZE, 1000u, 3600000000u },
+    };

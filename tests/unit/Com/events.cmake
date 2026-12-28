@@ -2,23 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 cmake_minimum_required(VERSION 3.25)
 
-# Keep the last row separate so the negative case changes only that ID.
-set(ids "")
-if(count GREATER 1)
-    # Build short blocks to avoid copying the entire prefix on every append.
-    math(EXPR step "65536 / ${count}")
-    foreach(first RANGE 1 65534 512)
-        math(EXPR last "${first} + 511")
-        if(last GREATER 65534)
-            set(last 65534)
-        endif()
-        set(block "")
-        foreach(id RANGE ${first} ${last} ${step})
-            string(APPEND block "    ${id}u,\n")
-        endforeach()
-        string(APPEND ids "${block}")
-    endforeach()
-endif()
+include("${CMAKE_CURRENT_LIST_DIR}/../../com_event_ids.cmake")
+com_event_prefix(ids ${count} "    " ",")
 string(APPEND ids "    ${tail}u,\n")
 get_filename_component(name "${output}" NAME)
 file(WRITE "${output}" "/* Copyright 2026 AOSAR */

@@ -275,8 +275,14 @@ first FD timeout, the Dem stub refreshes the group shadow before returning
 `E_NOT_OK`. All three members must already have their initial values
 (`SWS_Com_00513`, `SWS_Com_00744`). The test then checks recovery and a
 fresh start after `Com_DeInit` and `Com_Init`. DM-15 refreshes one timer at
-a time, aligning both expiries at tick 7 and separating them again at
-ticks 12 and 16 while switching which event Dem rejects.
+a time so both expire at tick 7. After Dem switches which event it
+rejects, the FD group expires at ticks 12 and 15 and battery at tick 16.
+DM-16 disables VehicleRx monitoring one tick before both deadlines.
+BatteryRx preserves the shared period while the FD update still reaches
+the application without a Dem report. When monitoring resumes after the
+last owner leaves, battery starts at ten ticks and FD waits for an update.
+An update at tick 7 and a repeated enable at tick 9 leave both due at
+tick 10 (`SWS_Com_00224`, `SWS_Com_00486`, `SWS_Com_00716`).
 The [ID sweep](../tests/unit/Com/test_events.c) checks all 65535 nonzero
 IDs with monitoring on and off against a single entry (32768), all odd
 IDs and the full range. Zero omits the binding in all three cases.
@@ -309,8 +315,17 @@ thresholds. Unrelated events remain eligible for other modules.
 The tests exercise literal ECU directory names and backdated edits.
 Linux checks both directions of disagreement between C and the
 preprocessor for each debounce switch, including empty class tables.
+Battery Rx and Command Tx share ID 1 while ID 50 stays outside the Com
+subset. Restoring the sixth binding requires standard reporting for 50.
+The [Linux checks](../tests/integration/dem/limits.cmake) use 65535 events
+and two class tables of the same size. Only the last class of each kind
+is referenced. Both accept index 65534 and reject 65535. A duplicate
+final ID also fails. The sparse table is then restored. With only the
+target declarations changed, Generic rejects incorrect switches, excess
+events and incorrect threshold types. Both the standalone and nested
+native checkers must still succeed. Each repair must build.
 Local integration with the independent configurator covers Rx, Tx and
-CanSM samples. CI uses a small independent fixture. The intended ARXML
+CanSM samples. CI uses independent fixtures. The intended ARXML
 target and behavior of the installed production Dem remain unverified.
 
 C09 covers the shortest positive regular interval per Tx I-PDU
@@ -352,7 +367,7 @@ selection from ticks alone. `ECUC_Com_00183` and `ECUC_Com_00263` stay P.
 
 [GRP-01 through GRP-19](com-groups.md#acceptance-contract) cover shared groups
 and stopped I-PDUs.
-[DM-01 through DM-15](../tests/acceptance/test_com_rx_timeout.c)
+[DM-01 through DM-16](../tests/acceptance/test_com_rx_timeout.c)
 cover reception deadlines, Rx update bits and a Dem test double. The same
 suite verifies immediate and deferred reception notifications.
 `Com_InvalidateSignal` and [invalid reception](rx-contract.md) cover

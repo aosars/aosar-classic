@@ -1511,10 +1511,17 @@ to either file.
 - The selected algorithm must be enabled. Its zero-based `ClassIndex`
   must select a row in the corresponding counter or time table.
   Several events may refer to the same class.
-- Referenced classes accept freeze or reset. Counter thresholds must
-  be positive for failed and negative for passed. Increment steps are
-  1–32767 and decrement steps 1–32768. Both time thresholds are
-  1000–3600000000 µs inclusive.
+- Referenced classes accept freeze or reset. For each nonempty class
+  table, the native and target compilers check the types in the
+  read-only adapter. Counter thresholds use `sint16` (failed 1–32767,
+  passed −32768 to −1). Steps use `uint16` (increment 1–32767,
+  decrement 1–32768). Both time thresholds use `uint32` and range from
+  1000 to 3600000000 µs inclusive.
+
+If an external adapter uses wider fields, check the input ranges before
+generating the declared types. A positive `sint32` threshold of 32768
+would pass a sign check but exceed the configured counter range.
+These field checks apply only when the generated adapter is present.
 
 These checks apply to the generated C values. The configurator owns
 ARXML resolution and conversion. Production Dem integration must verify

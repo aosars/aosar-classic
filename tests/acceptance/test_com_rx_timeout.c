@@ -3,7 +3,7 @@
 
 /**
  * @file test_com_rx_timeout.c
- * @brief Exercise receive processing and DM-01 through DM-15 on the host.
+ * @brief Exercise receive processing and DM-01 through DM-16 on the host.
  */
 
 #include "CanIf_Cfg.h"
@@ -1154,6 +1154,78 @@ static void test_shifted_deadlines(void)
     TEST_ASSERT_EQUAL_UINT(3u, observed.record_acks);
 }
 
+/* DM-16. Only the last monitoring owner can suspend a deadline.
+ * Restore the first intervals (SWS_Com_00224, SWS_Com_00486). */
+static void test_deadline_owners(void)
+{
+    const Com_SignalGroupIdType group = ComConf_ComSignalGroup_FdRecord;
+    inject_battery();
+    tick(2u);
+    indicate_record(0x31u);
+    tick(2u);
+    check_battery(0u);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.record_failed);
+
+    /* Both have one tick left. Battery retains an owner. FD still
+     * publishes the next update but must not report it to Dem. */
+    Com_IpduGroupStart(battery, TRUE);
+    Com_DisableReceptionDM(vehicle);
+    indicate_record(0x41u);
+    tick(1u);
+    check_battery(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.record_passed);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.record_failed);
+    TEST_ASSERT_EQUAL_UINT(2u, observed.record_acks);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignalGroup(group));
+    check_record(0x124u, 0xABu, 4u);
+
+    /* The FD first timeout is zero. The shared battery timer keeps
+     * its five-tick period across both changes of ownership. */
+    Com_EnableReceptionDM(vehicle);
+    tick(4u);
+    check_battery(1u);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.record_failed);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignalGroup(group));
+    check_record(0x124u, 0xABu, 4u);
+    Com_IpduGroupStop(battery);
+    tick(1u);
+    check_battery(2u);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.record_failed);
+
+    /* With neither timer active, a frame can update battery data but
+     * must not start its regular interval. */
+    Com_DisableReceptionDM(vehicle);
+    inject_battery();
+    tick(5u);
+    check_battery(2u);
+    TEST_ASSERT_EQUAL_HEX8(0x7Eu, read_byte(ComConf_ComSignal_BatteryByte));
+    TEST_ASSERT_EQUAL_UINT(1u, observed.passed);
+    Com_EnableReceptionDM(vehicle);
+    tick(7u);
+    check_battery(2u);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.record_failed);
+    indicate_record(0x51u);
+    tick(2u);
+    check_battery(2u);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.record_failed);
+    TEST_ASSERT_EQUAL_UINT(2u, observed.record_passed);
+    TEST_ASSERT_EQUAL_UINT(3u, observed.record_acks);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignalGroup(group));
+    check_record(0x125u, 0xABu, 4u);
+
+    /* A duplicate enable must leave both deadlines due on tick ten. */
+    Com_EnableReceptionDM(vehicle);
+    rejected_event = 1u;
+    observed.capture_record = TRUE;
+    tick(1u);
+    check_battery(3u);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.record_failed);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.passed);
+    TEST_ASSERT_EQUAL_UINT(2u, observed.record_passed);
+    TEST_ASSERT_FALSE(observed.capture_record);
+    check_record(0u, 0u, 0u);
+}
+
 static void test_signal_group_array_publication(void)
 {
     const Com_SignalGroupIdType group = ComConf_ComSignalGroup_FdPage;
@@ -1962,6 +2034,7 @@ int main(void)
     RUN_TEST(test_signal_group_deadline);
     RUN_TEST(test_repeated_deadlines);
     RUN_TEST(test_shifted_deadlines);
+    RUN_TEST(test_deadline_owners);
     RUN_TEST(test_signal_group_array_publication);
     RUN_TEST(test_dynamic_reception);
     RUN_TEST(test_fixed_array_reception);

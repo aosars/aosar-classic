@@ -358,7 +358,8 @@ if(ecu_dir STREQUAL "${config_root}/host")
         add_custom_command(OUTPUT "${table}"
             COMMAND "${CMAKE_COMMAND}" "-Doutput=${table}" -Dcount=${count}
                 -Dtail=${tail} -P "${script}"
-            DEPENDS "${script}" VERBATIM
+            DEPENDS "${script}" com_event_ids.cmake
+            VERBATIM
         )
         add_executable(test_${name} unit/Com/test_events.c "${table}")
         target_link_libraries(test_${name} PRIVATE
