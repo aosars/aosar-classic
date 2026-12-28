@@ -945,12 +945,7 @@ static void Com_ReportTxDeadline(const Com_IPduConfigType *layout,
     for (uint32 i = 0u; i < layout->SignalCount; ++i) {
         const uint32 index =
             Com_TxSignalIndex(Com_TxSignalRefs[layout->FirstRef + i]);
-        const uint16 event = Com_TxSignalConfigs[index].TimeoutEvent;
-        if (event != 0u) {
-            /* MISRA C:2025 D4.7 deviation per the SWS_BSW_00066 note.
-             * Ignore rejection and report the remaining events. */
-            (void)Dem_SetEventStatus(event, status);
-        }
+        Com_ReportTimeoutEvent(Com_TxSignalConfigs[index].TimeoutEvent, status);
     }
 }
 #endif /* (COM_TX_TIMEOUT_DEM) == STD_ON */

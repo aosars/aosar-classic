@@ -386,7 +386,8 @@ The build and `Com_Init` [validate membership][members]. Com tracks active
 groups per I-PDU. `Com_RxPolicies` binds each receive signal to its
 timing, update bit and action. `host-three` uses 10 ms ticks.
 `AOSAR_HOST_RX_NOTIFICATIONS` enables the `Com_RxTimeoutCallbacks` table.
-`COM_RX_TIMEOUT_DEM` requires a Dem binding. Both switches default to off.
+`COM_RX_TIMEOUT_DEM` requires a [Dem binding](#com-timeout-events).
+Both switches default to off.
 
 [members]: ../bsw/communication/Com/config/Com_GroupConfig.h
 
@@ -1422,21 +1423,62 @@ selects an entry in `Com_TxTimeoutCallbacks`, supplied by the application at
 link time. `COM_TX_TIMEOUT_CALLBACK_COUNT` accepts 0–65536 entries.
 Omission or zero disables the table. Only a full table accepts index 65535.
 
-`COM_TX_TIMEOUT_DEM` defaults to `STD_OFF`. To report Tx deadlines, enable
-it for an ECU with Tx I-PDUs, supply `Dem.h` and link `Dem_SetEventStatus`.
-Rebuild all Com tables and code with the same switches. The private
-`Com_TxSignalConfigType` gains a `uint16 TimeoutEvent` for each signal or
-first referenced group member. Zero omits the event. Bind 1–65535 to a
-configured Dem event independently of the user callback and handle.
-The [external ECU test](../tests/integration/ecu.cmake) accepts a monitored
-leader without callbacks and rejects a binding on an unmonitored member.
-The configurator must resolve `COM_E_TIMEOUT` against `DemEventParameter`
-and check the range before conversion (`ECUC_Com_10047`).
-
 The build and `Com_Init` [check](../bsw/communication/Com/config/Com_TxConfig.h)
 the first interval and callback indices. They reject a binding on a disabled
 entry even if another entry monitors the same I-PDU. Initialization also
 rejects null function pointers.
+
+## Com timeout events
+
+Enable `COM_RX_TIMEOUT_DEM` with Rx monitoring or `COM_TX_TIMEOUT_DEM` with
+Tx I-PDUs. Both default to `STD_OFF`. Bind [COM_E_TIMEOUT][timeout-event]
+on a monitored signal or the first referenced member of a monitored group.
+Set `TimeoutEvent` to the Dem ID, independently of the user callback, its
+index and handle. Zero omits the reference. A different member's deadline
+cannot enable a binding. Several owners can refer to the same event.
+Serialize reports of the same ID as required by `SWS_Dem_00183`.
+
+**Migration.** Recompile Com and the ECU tables together. The optional
+field in `Com_RxPolicyType` and `Com_TxSignalConfigType` changed from
+`uint16` to `uint32` so validation sees values such as 65537 before they
+can alias ID 1. Keep existing numeric initializers. Leave the field out
+when reporting is off. The public C99 API is unchanged.
+
+The optional `COM_TIMEOUT_EVENT_COUNT` in `Com_Cfg.h` selects how the
+[shared validator](../bsw/communication/Com/config/Com_Config.h) checks
+membership during the build and `Com_Init`.
+
+- Omit the count for pre-resolved numeric IDs. Only the local deadline
+  and the [Dem ID range][event-id] of 1–65535 can be checked.
+- Set it to zero for an empty set. Omit the table and all bindings.
+- For 1–65535 entries, enable at least one reporting direction. Supply
+  `const uint32 Com_TimeoutEventIds[COM_TIMEOUT_EVENT_COUNT]` in
+  `Com_Cfg.c`. List eligible IDs once in strictly increasing order.
+  The [host-three table](../config/host-three/src/Com_Cfg.c) imports
+  [symbolic IDs](../config/host-three/include/Dem_Cfg.h) through
+  [`Dem.h`][event-symbols] so typed IDs can use `Dem_EventIdType`. This subset
+  may have gaps. Com validates the order once and searches only during
+  configuration checks. Reports use the validated ID directly.
+
+With reporting enabled, supply `Dem.h` for Com and link
+[Dem_SetEventStatus][event-api]. The runtime build checks the prototype,
+unqualified `uint16` ID and `uint8` status types and the values of
+`PREPASSED` and `PREFAILED`. The table checker does not call Dem.
+
+For both handwritten and generated tables, resolve each reference to the
+selected ECU's `DemEventParameter`. Check `DemEventId` before conversion.
+Select [BSW events][event-kind] with `STANDARD_REPORTING` and counter-
+or time-based debouncing by Dem. Com reports prequalified results.
+With `DemDebounceMonitorInternal`, Dem must report
+`DEM_E_WRONG_CONFIGURATION` for these results ([SWS_Dem_01408][debounce]).
+Numeric IDs alone cannot establish the ARXML target or these properties.
+
+[timeout-event]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=172
+[event-id]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=340
+[event-api]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
+[event-symbols]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=67
+[event-kind]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=434
+[debounce]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=118
 
 ## CMake targets
 

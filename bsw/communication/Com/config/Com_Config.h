@@ -157,7 +157,10 @@ _Static_assert((COM_CANCELLATION_SUPPORT) == STD_OFF,
 #error "Invalid COM_CANCELLATION_SUPPORT"
 #endif /* (COM_CANCELLATION_SUPPORT) == STD_ON */
 
-/* Keep the Tx table layout and Dem dependency opt-in, independently of Rx. */
+/* Each direction opts into its own Dem fields and service dependency. */
+#ifndef COM_RX_TIMEOUT_DEM
+#define COM_RX_TIMEOUT_DEM STD_OFF
+#endif /* !defined(COM_RX_TIMEOUT_DEM) */
 #ifndef COM_TX_TIMEOUT_DEM
 #define COM_TX_TIMEOUT_DEM STD_OFF
 #endif /* !defined(COM_TX_TIMEOUT_DEM) */
@@ -169,6 +172,21 @@ _Static_assert((COM_TX_TIMEOUT_DEM) == STD_OFF, "Invalid COM_TX_TIMEOUT_DEM");
 #else
 #error "Invalid COM_TX_TIMEOUT_DEM"
 #endif /* (COM_TX_TIMEOUT_DEM) == STD_ON */
+
+/* ECUC_Com_10047. Select BSW events supporting standard reporting and
+ * Dem-side debouncing (SWS_Dem_01408). Omit for pre-resolved bindings. */
+#ifdef COM_TIMEOUT_EVENT_COUNT
+#if (COM_TIMEOUT_EVENT_COUNT) > 0u
+_Static_assert(((uint64)(COM_TIMEOUT_EVENT_COUNT) <= 65535u) &&
+                   ((COM_TIMEOUT_EVENT_COUNT) > 0u) &&
+                   (((COM_RX_TIMEOUT_DEM) == STD_ON) ||
+                    ((COM_TX_TIMEOUT_DEM) == STD_ON)),
+               "Invalid COM_TIMEOUT_EVENT_COUNT or Dem reporting disabled");
+#else
+_Static_assert((COM_TIMEOUT_EVENT_COUNT) == 0u,
+               "Invalid COM_TIMEOUT_EVENT_COUNT");
+#endif /* (COM_TIMEOUT_EVENT_COUNT) > 0u */
+#endif /* defined(COM_TIMEOUT_EVENT_COUNT) */
 
 /* Preserve stop notifications for existing grouped TP configurations.
  * NORMAL-only ECUs opt in when they bind COM_TX_ERR callbacks. */
@@ -723,6 +741,74 @@ static inline boolean Com_ValidDeadlines(uint32 firstTicks, uint32 periodTicks,
     return (periodTicks == 0u) ||
            (((uint64)longest * baseUs) <= UINT64_C(3600000000));
 }
+
+#if !defined(AOSAR_COUNT_ROWS) && \
+    (((COM_RX_TIMEOUT_DEM) == STD_ON) || ((COM_TX_TIMEOUT_DEM) == STD_ON))
+#if defined(COM_TIMEOUT_EVENT_COUNT) && ((COM_TIMEOUT_EVENT_COUNT) > 0u)
+/** @brief Increasing DemEventId values, kept wide until validation. */
+extern const uint32 Com_TimeoutEventIds[COM_TIMEOUT_EVENT_COUNT];
+
+/**
+ * @brief Check the ECU event subset once before searching it.
+ * @retval TRUE All IDs are distinct, ordered and in 1..65535.
+ * @retval FALSE An ID is invalid or out of order.
+ * @see ECUC_Dem_00659, SWS_Dem_00925
+ */
+static inline boolean Com_ValidateTimeoutEvents(void)
+{
+    uint32 previous = 0u;
+    for (uint32 i = 0u; i < (COM_TIMEOUT_EVENT_COUNT); ++i) {
+        const uint32 id = Com_TimeoutEventIds[i];
+        if ((id <= previous) || (id > 65535u)) {
+            return FALSE;
+        }
+        previous = id;
+    }
+    return TRUE;
+}
+#endif /* Nonempty event table */
+
+/**
+ * @brief Check a signal or group reference before narrowing its Dem ID.
+ * @param[in] event Zero omits the reference. Several owners may share an ID.
+ * @param[in] periodTicks Regular interval of this owner, zero if disabled.
+ * @pre Validate a nonempty event table before checking its references.
+ * @retval TRUE Omitted, or monitored and eligible for reporting.
+ * @retval FALSE Unmonitored or invalid binding.
+ * @see ECUC_Com_10046, ECUC_Com_10047
+ */
+static inline boolean Com_ValidTimeoutEvent(uint32 event, uint32 periodTicks)
+{
+    if (event == 0u) {
+        return TRUE;
+    }
+    if ((event > 65535u) || (periodTicks == 0u)) {
+        return FALSE;
+    }
+#ifndef COM_TIMEOUT_EVENT_COUNT
+    return TRUE;
+#else
+#if (COM_TIMEOUT_EVENT_COUNT) > 0u
+    /* Search only during layout validation, never on the report path. */
+    uint32 low = 0u;
+    uint32 high = (uint32)(COM_TIMEOUT_EVENT_COUNT);
+    while (low < high) {
+        const uint32 mid = low + ((high - low) / 2u);
+        const uint32 id = Com_TimeoutEventIds[mid];
+        if (id == event) {
+            return TRUE;
+        }
+        if (id < event) {
+            low = mid + 1u;
+        } else {
+            high = mid;
+        }
+    }
+#endif /* (COM_TIMEOUT_EVENT_COUNT) > 0u */
+    return FALSE;
+#endif /* !defined(COM_TIMEOUT_EVENT_COUNT) */
+}
+#endif /* Linked Com tables with Dem reporting */
 
 /**
  * @brief Select the shortest enabled deadline in scheduler ticks.

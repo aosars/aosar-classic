@@ -57,7 +57,7 @@ P8～P9 扩展 CAN XL、LIN、FlexRay、J1939、以太网和面向服务的通�
 
 ## Com 后续计划
 
-`host-three` 已通过 [GRP-01 至 GRP-19 和 DM-01 至 DM-12](com-groups.zh-CN.md#验收契约)，
+`host-three` 已通过 [GRP-01 至 GRP-19 和 DM-01 至 DM-13](com-groups.zh-CN.md#验收契约)，
 覆盖多组共享、接收超时监控和更新位。
 [接收契约](rx-contract.zh-CN.md)覆盖立即与延迟接收混用。
 8、16、32、64 位有符号和无符号信号均支持无效化和 8 种[接收过滤算法](rx-contract.zh-CN.md#信号过滤)，
@@ -255,7 +255,7 @@ Classic 使用手写 C 配置表构建。独立工具 [AOSAR Configurator][confi
    编译验证收发任一方向用满 65535 组时的全影子、全数组和混合访问，并拒绝收发合计 65536 组。
    外部 ECU 可选择[钩子与用户声明头文件](bsw-configuration.zh-CN.md#i-pdu-callout)
    （`ECUC_Com_10001`、`ECUC_Com_10032`，H）。分别核对绑定表和实现与 ECU 原型的一致性。
-   省略两个选择宏时单独验证发送成功通知。检查 TX_ERR 的直接链接、
+   省略两个选择宏时逐一单开七项绑定。检查 TX_ERR 的直接链接、
    应用缺失函数或整表，以及七张表依次置空末槽时的初始化拒绝。
    大数据路径回调与构建后分组仍待补齐（`ECUC_Com_10034`、`ECUC_Com_00345`、`ECUC_Com_00520`）。
    Com 已在取最小值前核对信号绑定和首次、后续超时。声明收发周期后按方向校验 3600 秒上限。
@@ -269,13 +269,18 @@ Classic 使用手写 C 配置表构建。独立工具 [AOSAR Configurator][confi
    再生成 NORMAL 和 Com 接收取消配置（`ECUC_Com_00709`）。
    [META-29](com-metadata.zh-CN.md#验收契约)在初始化时及 Com、PduR、CanTp 链路上核对 TP 默认值。
    全局元数据项引用及转换前的值仍需 ARXML 证据（`ECUC_Com_10023`、`ECUC_Com_10024`）。
-   下一步核对 Dem 事件符号解析前可验证的绑定条件（`ECUC_Com_10047`）。
+   构建与 `Com_Init` 按本项监控条件及可选的 ID 表核对
+   [Dem 事件绑定](bsw-configuration.zh-CN.md#com-超时事件)。
+   DM-13 验证重启后电池和 FD 组同拍到期。运行库构建核对上报接口，外部构建读回事件映射。
+   `ECUC_Com_10047` 保留 P，仍待与生产 Dem 联调。
 2. **独立配置器**　从 R26-11 ARXML 中选定 ECU，生成 `ComStack_Types.h`、
    `Com_Cfg.h` 和 `Com_Cfg.c`，转换前拒绝超出 `uint16` 的 ID、超出 `uint32` 的长度
    和超出 0～255 的 `ComTxIPduUnusedAreasDefault`。
    校验超时参数的秒数和发送首次间隔的一致性，按选定的收发时间基准精确换算为整数拍。
-   缩窄 ID 前将 `COM_E_TIMEOUT`
-   解析到配置的 Dem 事件。按引用顺序生成传输属性和完整的
+   缩窄 ID 前将 `COM_E_TIMEOUT` 解析到所选 ECU 的 Dem 事件。
+   选择采用 `STANDARD_REPORTING` 且由 Dem 按计数或时间去抖的 BSW 事件。
+   按 ECU 生成升序去重的可用 ID 子集，
+   保留信号和组之间的共享引用。按引用顺序生成传输属性和完整的
    成员选择，解析回调类型、函数名和信号组引用，汇总前逐一核对钩子文件名，
    将句柄绑定至信号或信号组首引用，清零未使用的字段，
    保留真实的零计数，分别推导数据、反向 FC 和确认句柄。

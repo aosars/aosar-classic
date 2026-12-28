@@ -173,6 +173,11 @@ void Com_HostTxError(CbkHandleIdType handle);
 #ifndef COM_RX_TIMEOUT_DEM
 #define COM_RX_TIMEOUT_DEM STD_OFF
 #endif /* !defined(COM_RX_TIMEOUT_DEM) */
+#if ((COM_RX_TIMEOUT_DEM) == STD_ON) || \
+    (defined(COM_TX_TIMEOUT_DEM) && ((COM_TX_TIMEOUT_DEM) == STD_ON))
+/** @brief Eligible Dem IDs shared by all reporting variants of this ECU. */
+#define COM_TIMEOUT_EVENT_COUNT 6u
+#endif /* Com deadline reporting */
 
 /** @brief Development reports are off by default. */
 #ifndef COM_DEV_ERROR_DETECT

@@ -114,6 +114,7 @@ the CSV. The host build can cover only part of a target dependency.
   mismatched ECU prototypes in both the binding table and the function
   definitions. It checks missing functions and tables at link time.
   Seven separately linked variants check null slots at initialization.
+  With no optional headers, link and run each of the seven bindings alone.
   TP-14 checks invalid data from either member and TP-30 exercises
   timeout slot 65535. Both directions compile
   separately with 65535 groups using shadow, array or mixed access.
@@ -153,11 +154,18 @@ the CSV. The host build can cover only part of a target dependency.
   Test zero slots, typed defaults and one-shot overrides across NORMAL
   and buffered TP group restarts. Check
   [TP timeout cancellation](com-tp.md#deadlines-and-shutdown) against
-  both switches and the mapped CanTp route. Observe Rx and Tx
-  deadline events separately through the Dem stub. Check that a synchronous
-  Dem callback can rewrite a signal or restart its group. Comtype and Com remain
-  partial. Verify time conversion, metadata defaults and references to
-  metadata items and Dem events in ARXML. Check the ABI on the MCU.
+  both switches and the mapped CanTp route. Check
+  [timeout event IDs](bsw-configuration.md#com-timeout-events) before
+  narrowing, including gaps in the optional ECU list. Verify the Dem
+  prototype and status codes at compile time. Import typed IDs from
+  `Dem.h` and read back changed bindings. Use the Dem stub to check Rx and
+  Tx reports and simultaneous Classical CAN and FD expiry after restart.
+  Check that a synchronous Dem callback can rewrite a signal or restart
+  its group. Comtype and Com remain partial. Verify time conversion,
+  metadata defaults and references to metadata items and Dem events in
+  ARXML. Confirm that each selected BSW
+  event uses standard reporting and counter- or time-based debouncing by
+  Dem. Check the ABI on the MCU.
 - **Runtime reporting.** LSduR, PduR and Spi require `Det_ReportRuntimeError`
   (`CP_SWS_LSduR_91015`, `SWS_PduR_91001`, `SWS_Spi_00389`). Verify this
   separately from [host development checks](../bsw/CMakeLists.txt).

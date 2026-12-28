@@ -21,13 +21,26 @@
 
 #include <stddef.h>
 
+#if defined(__STDC_VERSION__) && (__STDC_VERSION__ >= 201112L)
+#include "../support/check_type.h"
+#endif /* C11 or later */
+
 #if (COM_RX_CALLOUT_COUNT) > 0u
 const Com_RxIpduCalloutType Com_RxIpduCallouts[] = { &receiver_filter };
 #endif /* (COM_RX_CALLOUT_COUNT) > 0u */
 #if (COM_TX_CALLOUT_COUNT) > 0u
+/* MSVC accepts a pointer to a function taking a read-only Tx descriptor
+ * in this initializer. Its C11 mode can check the exact prototype. */
+#if defined(__STDC_VERSION__) && (__STDC_VERSION__ >= 201112L)
+CHECK_TYPE(&receiver_mark_page, Com_TxIpduCalloutType);
+#endif /* C11 or later */
 const Com_TxIpduCalloutType Com_TxIpduCallouts[] = { &receiver_mark_page };
 #endif /* (COM_TX_CALLOUT_COUNT) > 0u */
 #if (COM_RX_ACK_CALLBACK_COUNT) > 0u
+/* MSVC can also accept an incompatible return type here. */
+#if defined(__STDC_VERSION__) && (__STDC_VERSION__ >= 201112L)
+CHECK_TYPE(&receiver_rx_ack, Com_RxAckCallbackType);
+#endif /* C11 or later */
 const Com_RxAckCallbackType Com_RxAckCallbacks[] = { &receiver_rx_ack };
 #endif /* (COM_RX_ACK_CALLBACK_COUNT) > 0u */
 #if (COM_RX_INV_CALLBACK_COUNT) > 0u

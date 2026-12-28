@@ -68,7 +68,7 @@ Follow stricter project rules for upgrades or formal approval.
 
 | Original category | Scope | Open decision |
 | --- | --- | --- |
-| Required | D4.7 | Review five Dem call sites and one TP cancellation |
+| Required | D4.7 | Review three Dem call sites and one TP cancellation |
 | Required | R21.8 | Decide if the host stop belongs to the claimed scope |
 | Advisory | R8.9, R20.1 | Check section placement and startup on target |
 | Advisory | R2.3, R2.5, D4.8, D4.9 | Check exported names, users and macros |
@@ -335,7 +335,10 @@ Following the [note after SWS_BSW_00066][dem] in AUTOSAR CP R26-11, BSW
 ignores the return value of `Dem_SetEventStatus`. This deviation covers only
 CanSM bus-off reports (`PREFAILED`, `PASSED`) and Com Rx and Tx deadlines
 (`PREPASSED`, `PREFAILED`). Dem may miss a rejected sample. A retry could
-feed a stale sample into debouncing. Com continues with the next binding.
+feed a stale sample into debouncing. Both Com directions use
+[`Com_ReportTimeoutEvent`](communication/Com/src/Com_Internal.h)
+after initialization validates each binding. Com continues with the next
+binding even if Dem rejects the previous report.
 
 The host tests `can_mode_retries`, `com_rx_timeout`, `com_tp_tx` and
 `com_retry_cyclic_ON` inject `E_NOT_OK` and check report counts, bus-off

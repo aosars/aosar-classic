@@ -25,6 +25,42 @@
 
 #include <string.h>
 
+#if ((COM_RX_TIMEOUT_DEM) == STD_ON) || ((COM_TX_TIMEOUT_DEM) == STD_ON)
+#include "Dem.h"
+
+/** @brief Expected reporting service for Com deadlines (SWS_Dem_00183). */
+typedef Std_ReturnType (*Com_DemReportType)(uint16 EventId, uint8 EventStatus);
+
+/* SWS_Com_00670, SWS_Dem_00925, SWS_Dem_00926. Check addresses to retain
+ * type qualifiers. Generic selection does not evaluate its argument. */
+#define COM_DEM_TYPE_IS(expr, type) \
+    (_Generic((expr), type: 1u, default: 0u) != 0u)
+_Static_assert(COM_DEM_TYPE_IS(&((Dem_EventIdType){ 0u }), uint16 *) &&
+                   COM_DEM_TYPE_IS(&((Dem_EventStatusType){ 0u }), uint8 *),
+               "Invalid Dem event types");
+_Static_assert(COM_DEM_TYPE_IS(&Dem_SetEventStatus, Com_DemReportType),
+               "Invalid Dem_SetEventStatus");
+_Static_assert(((DEM_EVENT_STATUS_PREPASSED) == 2u) &&
+                   ((DEM_EVENT_STATUS_PREFAILED) == 3u),
+               "Invalid Dem deadline statuses");
+
+/**
+ * @brief Report an optional binding outside Com exclusive areas.
+ * @param[in] event Zero or a Dem ID validated at initialization.
+ * @param[in] status PREFAILED on expiry, PREPASSED on success.
+ * @see SWS_Com_00304, SWS_Com_00907, SWS_Com_00908, SWS_Com_00909
+ */
+static inline void Com_ReportTimeoutEvent(uint32 event,
+                                          Dem_EventStatusType status)
+{
+    if (event != 0u) {
+        /* MISRA C:2025 D4.7 deviation per SWS_BSW_00066 and SWS_Com_00670.
+         * Ignore a rejected report and continue with the remaining events. */
+        (void)Dem_SetEventStatus((Dem_EventIdType)event, status);
+    }
+}
+#endif /* Com deadline reporting */
+
 /* MISRA C:2025 D4.9 deviation for the DET-on void report. Keep one
  * call form: DET off must return from the caller without evaluating
  * diagnostics. Use side-effect-free arguments on both paths. */

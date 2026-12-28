@@ -22,6 +22,13 @@ static const Com_ArrayConfigType classic = { .Length = 10u };
 static const Com_ArrayConfigType fd = { .Length = 69u };
 static const Com_ArrayConfigType octets = { .Length = 8u };
 
+AOSAR_TABLE_CONST uint32 AOSAR_TABLE(Com_TimeoutEventIds,
+                                     COM_TIMEOUT_EVENT_COUNT) = {
+    0x430u,
+    0x431u,
+    0x604u,
+};
+
 const uint32 Com_RxIPduCount = COM_RX_IPDU_COUNT;
 const uint32 Com_RxSignalCount = COM_RX_SIGNAL_COUNT;
 AOSAR_TABLE_CONST Com_RxIPduConfigType AOSAR_TABLE(Com_RxIPdus,
@@ -165,6 +172,7 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType AOSAR_TABLE(Com_TxSignalConfigs,
 };
 
 #ifdef AOSAR_COUNT_ROWS
+AOSAR_CHECK_TABLE(Com_TimeoutEventIds, COM_TIMEOUT_EVENT_COUNT);
 AOSAR_CHECK_TABLE(Com_TxIPdus, COM_TX_IPDU_COUNT);
 AOSAR_CHECK_TABLE(Com_TxSignalRefs, COM_TX_SIGNAL_COUNT);
 AOSAR_CHECK_TABLE(Com_TxSignalConfigs, COM_TX_SIGNAL_COUNT);

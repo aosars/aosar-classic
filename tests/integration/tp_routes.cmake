@@ -151,10 +151,16 @@ function(profile normal_RX normal_TX det metadata)
 #define COM_TX_ACK_CALLBACK_COUNT 1u
 #define COM_CANCELLATION_SUPPORT STD_${cancellation}
 #define COM_TX_TIMEOUT_DEM STD_ON
+#define COM_TIMEOUT_EVENT_COUNT 3u
 #define COM_RX_TP_BYTES 96u
 #define COM_TX_TP_BYTES 88u
 #define COM_RX_TP_MAX_LENGTH 69u
 #define COM_TX_TP_MAX_LENGTH 69u")
+    if(normal_RX EQUAL 0)
+        # Exercise a Tx-only Dem table with the optional Rx switch omitted.
+        change("${ecu}/include/Com_Cfg.h"
+            "#define COM_RX_TIMEOUT_DEM            STD_OFF" "")
+    endif()
 
     if(cross)
         # Simulate an exporter preserving timestamps across all profiles.
@@ -424,8 +430,12 @@ foreach(direction IN ITEMS Rx Tx)
     reject_route(include/Com_Cfg.h "${key} 0u" "${key} 1u"
         "Invalid Com ${direction} metadata slots")
 endforeach()
-profile(0 0 ON ON CANCEL)
-foreach(disabled IN ITEMS 0 1)
-    check_cancellation(${disabled})
+# Cover both DET settings with and without a NORMAL prefix. The 2/2
+# DET-off profile above also checks rejected cancellation requests.
+foreach(profile_args IN ITEMS "2;2;ON" "0;0;OFF" "0;0;ON")
+    profile(${profile_args} ON CANCEL)
+    foreach(disabled IN ITEMS 0 1)
+        check_cancellation(${disabled})
+    endforeach()
 endforeach()
 profile(0 0 ON OFF CANCEL)

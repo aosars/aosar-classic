@@ -289,6 +289,7 @@ if(ecu_dir STREQUAL "${config_root}/host")
             add_test(NAME external_${script}
                 COMMAND "${CMAKE_COMMAND}" "-Droot=${PROJECT_SOURCE_DIR}"
                     "-Dcompiler=${CMAKE_C_COMPILER}"
+                    "-Dmsvc=${MSVC}"
                     -P "${CMAKE_CURRENT_SOURCE_DIR}/integration/${script}.cmake"
                 WORKING_DIRECTORY "${work}"
             )
@@ -424,17 +425,29 @@ elseif(ecu_dir STREQUAL "${config_root}/host-three")
     add_host_test(test_three_routes three_routes consumer/main.c AOSAR::Host)
     target_sources(test_three_routes PRIVATE ${receiver_sources})
 
-    # Tx ACK also works alone without either optional declaration header.
-    add_library(ack_headers INTERFACE)
-    target_link_libraries(ack_headers INTERFACE AOSAR::ConfigHeaders)
-    target_compile_definitions(ack_headers INTERFACE AOSAR_HOST_TX_ACK=STD_ON)
-    aosar_add_config_tables(ack_tables ack_headers ack_check_config)
-    aosar_add_comm(ack_com Com ack_headers)
-    add_host_test(test_three_ack three_routes_tx_ack consumer/main.c ack_tables)
-    target_sources(test_three_ack PRIVATE ${receiver_sources})
-    aosar_link_host_modules(test_three_ack PRIVATE ack_com)
-    target_link_libraries(test_three_ack PRIVATE AOSAR::Det aosar_host_schm)
-    add_dependencies(test_three_ack ack_check_config)
+    # Each binding must work alone without either optional ECU header.
+    function(add_single_binding name switch)
+        set(v single_${name})
+        add_library(${v}_headers INTERFACE)
+        target_link_libraries(${v}_headers INTERFACE AOSAR::ConfigHeaders)
+        target_compile_definitions(${v}_headers INTERFACE
+            AOSAR_${switch}=STD_ON)
+        aosar_add_config_tables(${v}_tables ${v}_headers ${v}_check_config)
+        aosar_add_comm(${v}_com Com ${v}_headers)
+        add_host_test(test_${v} three_routes_${name} consumer/main.c
+            ${v}_tables)
+        target_sources(test_${v} PRIVATE ${receiver_sources})
+        aosar_link_host_modules(test_${v} PRIVATE ${v}_com)
+        target_link_libraries(test_${v} PRIVATE AOSAR::Det aosar_host_schm)
+        add_dependencies(test_${v} ${v}_check_config)
+    endfunction()
+    add_single_binding(rx_ack HOST_RX_ACK)
+    add_single_binding(rx_inv HOST_RX_INV)
+    add_single_binding(rx_timeout HOST_RX_NOTIFICATIONS)
+    add_single_binding(tx_ack HOST_TX_ACK)
+    add_single_binding(tx_timeout HOST_TX_NOTIFICATIONS)
+    add_single_binding(rx_callout TEST_RX_CALLOUT)
+    add_single_binding(tx_callout TEST_TX_CALLOUT)
 endif()
 
 if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
@@ -530,6 +543,7 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
             if(profile STREQUAL "retry")
                 target_compile_definitions(${v}_headers INTERFACE
                     COM_TX_TIMEOUT_DEM=STD_ON
+                    AOSAR_TEST_DEM_CFG
                 )
                 target_include_directories(${v}_headers INTERFACE support/dem)
             endif()
@@ -636,6 +650,7 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
             "AOSAR_HOST_RX_INV=1u && 2u"
             "AOSAR_HOST_RX_NOTIFICATIONS=1u && 2u"
             COM_RX_TIMEOUT_DEM=STD_ON
+            AOSAR_TEST_DEM_CFG
         )
         target_include_directories(dm_headers INTERFACE support/dem)
         aosar_add_config_tables(dm_tables dm_headers dm_check_config)

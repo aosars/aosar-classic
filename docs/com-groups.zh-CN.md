@@ -75,7 +75,7 @@ MIXED 的纯周期帧也可提供这次成功（`SWS_Com_00494`）。
 [GRP-01 至 GRP-19](../tests/acceptance/test_com_groups.c)。
 两个接收组共享经典 CAN I-PDU，两个发送组共享 CAN FD I-PDU。
 `com_rx_timeout` 使用 Dem 测试替身验证
-[DM-01 至 DM-12](../tests/acceptance/test_com_rx_timeout.c)。
+[DM-01 至 DM-13](../tests/acceptance/test_com_rx_timeout.c)。
 
 | 用例 | 主机预期行为 |
 | --- | --- |
@@ -119,6 +119,7 @@ DM-11 在起点接收两帧后注入 Bus-off，
 | DM-10 | 回调在独占区外读到处理后的值，按配置随后报告 Dem。 |
 | DM-11 | Bus-off 期间，64 字节 FD 在第 3 个周期到期，经典 CAN 在第 5 个周期到期。 |
 | DM-12 | 更新位清零时独立计时器继续计时，置位后重载。 |
+| DM-13 | FD 组更新和到期时各上报一次事件 65535，更新位清零不重载。Dem 拒绝上报并重启分组后，关闭监控期间不上报。重新启用后先收电池帧，两拍后收 FD 组。两者同拍到期，拒绝电池事件 1 不影响事件 65535。 |
 
 [partial]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=45
 [frame]: ../config/README.zh-CN.md#多信号接收

@@ -178,7 +178,7 @@ typedef struct
         GroupTransferProperty; /**< All members explicit or all inherit. */
 #endif                         /* (COM_TX_SIGNAL_GROUP_COUNT) > 0u */
 #if (COM_TX_TIMEOUT_DEM) == STD_ON
-    uint16 TimeoutEvent; /**< COM_E_TIMEOUT event. Zero omits the binding. */
+    uint32 TimeoutEvent; /**< Dem ID 1..65535, zero if absent. */
 #endif                   /* (COM_TX_TIMEOUT_DEM) == STD_ON */
 } Com_TxSignalConfigType;
 
@@ -588,7 +588,8 @@ static inline boolean Com_ValidateTxLayout(const Com_TxIPduConfigType *ipdu,
         }
 #endif /* Partial Com Tx acknowledgement table */
 #if (COM_TX_TIMEOUT_DEM) == STD_ON
-        if ((signal->TimeoutEvent != 0u) && (signal->TimeoutTicks == 0u)) {
+        if (!Com_ValidTimeoutEvent(signal->TimeoutEvent,
+                                   signal->TimeoutTicks)) {
             return FALSE;
         }
 #endif /* (COM_TX_TIMEOUT_DEM) == STD_ON */

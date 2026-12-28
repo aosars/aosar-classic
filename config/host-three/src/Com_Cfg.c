@@ -13,12 +13,31 @@
 #include "ComStack_Types.h"
 #include "Com_RxConfig.h"
 #include "Com_TxConfig.h"
+#if ((COM_RX_TIMEOUT_DEM) == STD_ON) || ((COM_TX_TIMEOUT_DEM) == STD_ON)
+#include "Dem.h"
+#endif /* Com deadline reporting */
 #include "PduR_Cfg.h"
 #include "Std_Types.h"
 #include "config_table.h"
 #include "TxProvision.h"
 
 #include <stdint.h>
+
+#if defined(COM_TIMEOUT_EVENT_COUNT) && ((COM_TIMEOUT_EVENT_COUNT) > 0u)
+/* Dem assigns the IDs. Only the subset usable by Com is listed here. */
+AOSAR_TABLE_CONST uint32 AOSAR_TABLE(Com_TimeoutEventIds,
+                                     COM_TIMEOUT_EVENT_COUNT) = {
+    DemConf_DemEventParameter_BatteryVoltage,
+    DemConf_DemEventParameter_FdPageTx,
+    DemConf_DemEventParameter_FdRecordTx,
+    DemConf_DemEventParameter_CommandState,
+    DemConf_DemEventParameter_CommandByte,
+    DemConf_DemEventParameter_FdRecord,
+};
+#ifdef AOSAR_COUNT_ROWS
+AOSAR_CHECK_TABLE(Com_TimeoutEventIds, COM_TIMEOUT_EVENT_COUNT);
+#endif /* AOSAR_COUNT_ROWS */
+#endif /* Nonempty event table */
 
 _Static_assert((AOSAR_HOST_TX_ACK) ==
                    (((COM_TX_ACK_CALLBACK_COUNT) > 0u) ? STD_ON : STD_OFF),
@@ -650,6 +669,9 @@ const Com_RxPolicyType Com_RxPolicies[COM_RX_SIGNAL_COUNT] = {
     [ComConf_ComSignal_FdCount] = {
         .HasUpdateBit = TRUE, .UpdateBitPosition = 0u,
         .TimeoutTicks = 3u, .Action = COM_RX_REPLACE,
+#if (COM_RX_TIMEOUT_DEM) == STD_ON
+        .TimeoutEvent = DemConf_DemEventParameter_FdRecord,
+#endif /* (COM_RX_TIMEOUT_DEM) == STD_ON */
     },
     [ComConf_ComSignal_FdReady] = {
         .TimeoutTicks = 3u, .Action = COM_RX_REPLACE,
@@ -690,7 +712,7 @@ const Com_RxPolicyType Com_RxPolicies[COM_RX_SIGNAL_COUNT] = {
         .Notify = TRUE, .Handle = 0x701u,
 #endif /* (COM_RX_TIMEOUT_CALLBACK_COUNT) > 0u */
 #if (COM_RX_TIMEOUT_DEM) == STD_ON
-        .TimeoutEvent = 1u,
+        .TimeoutEvent = DemConf_DemEventParameter_BatteryVoltage,
 #endif /* (COM_RX_TIMEOUT_DEM) == STD_ON */
     },
     [ComConf_ComSignal_BatteryByte] = {
@@ -1074,7 +1096,7 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
 #elif (AOSAR_HOST_TX_RETRY) == STD_ON
         .TimeoutTicks = 3u,
 #if (COM_TX_TIMEOUT_DEM) == STD_ON
-        .TimeoutEvent = 47u,
+        .TimeoutEvent = DemConf_DemEventParameter_FdPageTx,
 #endif /* (COM_TX_TIMEOUT_DEM) == STD_ON */
         .TransferProperty = COM_TRIGGERED_ON_CHANGE_WITHOUT_REPETITION,
 #else
@@ -1132,7 +1154,7 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
 #if ((AOSAR_HOST_TX_RETRY) == STD_ON) || ((AOSAR_HOST_TX_TRIGGER) == STD_ON)
         .TimeoutTicks = 17u,
 #if (COM_TX_TIMEOUT_DEM) == STD_ON
-        .TimeoutEvent = 48u,
+        .TimeoutEvent = DemConf_DemEventParameter_FdRecordTx,
 #endif /* (COM_TX_TIMEOUT_DEM) == STD_ON */
 #elif (AOSAR_HOST_TX_N_TIMES) == STD_ON
         .TimeoutTicks = 11u,
@@ -1190,7 +1212,7 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
 #if (AOSAR_HOST_TX_RETRY) == STD_ON
         .TimeoutTicks = 12u,
 #if (COM_TX_TIMEOUT_DEM) == STD_ON
-        .TimeoutEvent = 49u,
+        .TimeoutEvent = DemConf_DemEventParameter_CommandState,
 #endif /* (COM_TX_TIMEOUT_DEM) == STD_ON */
 #elif ((AOSAR_HOST_TX_N_TIMES) == STD_ON) || ((AOSAR_HOST_TX_TRIGGER) == STD_ON)
         .TimeoutTicks = 7u,
@@ -1235,7 +1257,7 @@ AOSAR_TABLE_CONST Com_TxSignalConfigType
 #endif /* (AOSAR_TEST_TX_STOP) == STD_ON */
         .TimeoutTicks = 13u,
 #if (COM_TX_TIMEOUT_DEM) == STD_ON
-        .TimeoutEvent = 50u,
+        .TimeoutEvent = DemConf_DemEventParameter_CommandByte,
 #endif /* (COM_TX_TIMEOUT_DEM) == STD_ON */
 #if (COM_TX_TIMEOUT_CALLBACK_COUNT) > 0u
         .TimeoutNotification = &Com_ByteTimeout,

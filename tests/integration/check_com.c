@@ -6,6 +6,9 @@
  * @brief Read the recovered Com object built with the host ABI.
  */
 
+#ifdef EXPECTED_FD_EVENT
+#include "Dem.h"
+#endif /* defined(EXPECTED_FD_EVENT) */
 #include "Com_Cfg.h"
 #include "Com_RxConfig.h"
 #include "Com_TxConfig.h"
@@ -16,10 +19,25 @@
 /**
  * @brief Check the selected ECU independently of its table initializers.
  * @retval EXIT_SUCCESS The selected layout, timing and bindings match.
- * @retval EXIT_FAILURE The object has stale counts, layout or Tx configuration.
+ * @retval EXIT_FAILURE The object has stale layout, policy or event data.
  */
 int main(void)
 {
+#ifdef EXPECTED_FD_EVENT
+    /* The symbol, first/last table entries and owners must all agree. */
+    _Static_assert((COM_TIMEOUT_EVENT_COUNT) == 6u, "Unexpected Dem table");
+    _Static_assert(DemConf_DemEventParameter_FdRecord == EXPECTED_FD_EVENT,
+                   "Unexpected FD event in Dem.h");
+    const uint32 command =
+        ComConf_ComSignal_CommandByte - (COM_RX_SIGNAL_COUNT);
+    if ((Com_TimeoutEventIds[0] != 1u) ||
+        (Com_TimeoutEventIds[5] != EXPECTED_FD_EVENT) ||
+        (Com_RxPolicies[ComConf_ComSignal_FdCount].TimeoutEvent !=
+         EXPECTED_FD_EVENT) ||
+        (Com_TxSignalConfigs[command].TimeoutEvent != EXPECTED_BYTE_EVENT)) {
+        return EXIT_FAILURE;
+    }
+#else
     if ((Com_RxIPduCount != 2u) || (Com_RxSignalCount != 2u) ||
         (Com_RxIPdus[0].Layout.Length != 4u) ||
         (Com_RxIPdus[1].Layout.Length != EXPECTED_LENGTH) ||
@@ -56,5 +74,6 @@ int main(void)
     }
 #endif /* defined(EXPECTED_TIMEOUT_INDEX) */
 #endif /* EXPECTED_TX_COUNT > 0u */
+#endif /* defined(EXPECTED_FD_EVENT) */
     return EXIT_SUCCESS;
 }

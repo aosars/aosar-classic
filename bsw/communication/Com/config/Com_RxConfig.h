@@ -358,7 +358,7 @@ typedef struct
     Com_RxTimeoutActionType Action; /**< Policy on reception timeout. */
     uint32 UpdateBitPosition; /**< LSB-first bit index. Zero if disabled. */
 #if (COM_RX_TIMEOUT_DEM) == STD_ON
-    uint16 TimeoutEvent; /**< COM_E_TIMEOUT event. Zero omits the binding. */
+    uint32 TimeoutEvent; /**< Dem ID 1..65535, zero if absent. */
 #endif                   /* (COM_RX_TIMEOUT_DEM) == STD_ON */
 #if (COM_RX_TIMEOUT_CALLBACK_COUNT) > 0u
     uint16 CallbackIndex;   /**< Index in the callback table. */
@@ -408,7 +408,7 @@ Com_ValidateRxPolicy(Com_SignalIdType id, PduLengthType length, uint8 *occupied)
     }
 #endif /* (COM_RX_TIMEOUT_CALLBACK_COUNT) > 0u */
 #if (COM_RX_TIMEOUT_DEM) == STD_ON
-    if ((policy->TimeoutEvent != 0u) && (policy->TimeoutTicks == 0u)) {
+    if (!Com_ValidTimeoutEvent(policy->TimeoutEvent, policy->TimeoutTicks)) {
         return FALSE;
     }
 #endif /* (COM_RX_TIMEOUT_DEM) == STD_ON */

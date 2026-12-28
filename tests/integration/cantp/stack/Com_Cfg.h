@@ -52,5 +52,8 @@
 #ifndef COM_RX_TIMEOUT_DEM
 #define COM_RX_TIMEOUT_DEM STD_OFF
 #endif /* !defined(COM_RX_TIMEOUT_DEM) */
+#if (COM_RX_TIMEOUT_DEM) == STD_ON
+#define COM_TIMEOUT_EVENT_COUNT 2u
+#endif /* (COM_RX_TIMEOUT_DEM) == STD_ON */
 
 #endif /* TEST_CANTP_STACK_COM_CFG_H */

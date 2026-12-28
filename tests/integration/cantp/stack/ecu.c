@@ -416,6 +416,19 @@ const Com_SignalConfigType Com_RxSignalConfigs[9] = {
     { 0u, 8u, COM_LITTLE_ENDIAN, COM_UINT8, 0u, NULL_PTR },
     { 64u, 0u, COM_OPAQUE, COM_UINT8_DYN, 0u, &tail },
 };
+#if (COM_RX_TIMEOUT_DEM) == STD_ON
+/* Keep the available events independent of the two signal references. */
+#ifndef STACK_RX_EVENT
+#define STACK_RX_EVENT 0x31u
+#endif /* !defined(STACK_RX_EVENT) */
+#ifndef STACK_LAST_EVENT
+#define STACK_LAST_EVENT 0x62u
+#endif /* !defined(STACK_LAST_EVENT) */
+const uint32 Com_TimeoutEventIds[COM_TIMEOUT_EVENT_COUNT] = {
+    0x31u, STACK_LAST_EVENT
+};
+#endif /* (COM_RX_TIMEOUT_DEM) == STD_ON */
+
 const Com_RxPolicyType Com_RxPolicies[9] = {
     [RX_TAG] = { .HasUpdateBit = TRUE, .UpdateBitPosition = 55u },
     [RX_FLAG] = { .HasUpdateBit = TRUE, .UpdateBitPosition = 56u },
@@ -423,12 +436,16 @@ const Com_RxPolicyType Com_RxPolicies[9] = {
                   .FirstTimeoutTicks = 3u,
                   .TimeoutTicks = 3u,
 #if (COM_RX_TIMEOUT_DEM) == STD_ON
-                  .TimeoutEvent = 0x31u,
+                  .TimeoutEvent = STACK_RX_EVENT,
 #endif /* (COM_RX_TIMEOUT_DEM) == STD_ON */
                   .Handle = RX_TAIL }
 };
 
 #if (COM_TX_IPDU_COUNT) > 0u
+#if ((COM_TX_TIMEOUT_DEM) == STD_ON) && !defined(STACK_TX_EVENT)
+#define STACK_TX_EVENT 0x62u
+#endif /* Tx Dem reporting with the default event */
+
 /* Only the negative Com_Init fixtures set either high byte. */
 #ifndef STACK_TX_SA_HIGH
 #define STACK_TX_SA_HIGH 0u
@@ -524,7 +541,7 @@ const Com_TxSignalConfigType Com_TxSignalConfigs[9] = {
       .UpdateBitPosition = 56u,
       .TimeoutTicks = 6u,
 #if (COM_TX_TIMEOUT_DEM) == STD_ON
-      .TimeoutEvent = 0x62u,
+      .TimeoutEvent = STACK_TX_EVENT,
 #endif /* (COM_TX_TIMEOUT_DEM) == STD_ON */
       .TimeoutNotification = &timeout },
     { .Layout = { 64u, 0u, COM_OPAQUE, COM_UINT8_DYN, 0u, &tail } },

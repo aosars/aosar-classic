@@ -449,6 +449,11 @@ void Com_Init(const Com_ConfigType *config)
 {
     Com_Status = COM_UNINIT;
     boolean valid = config == NULL_PTR;
+#if defined(COM_TIMEOUT_EVENT_COUNT) && ((COM_TIMEOUT_EVENT_COUNT) > 0u)
+    if (valid) {
+        valid = Com_ValidateTimeoutEvents();
+    }
+#endif /* Nonempty event table */
 #if (COM_IPDU_GROUP_COUNT) > 0u
     if (valid) {
         valid = Com_ValidateGroups();
