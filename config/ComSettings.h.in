@@ -19,6 +19,9 @@
 #ifdef AOSAR_DEM_API
 #include "Dem.h"
 #endif /* defined(AOSAR_DEM_API) */
+#ifdef AOSAR_NATIVE_DEM
+#include "Dem_Config.h"
+#endif /* defined(AOSAR_NATIVE_DEM) */
 #ifdef AOSAR_DEM_TABLES
 #include "Dem_Cfg.h"
 #endif /* defined(AOSAR_DEM_TABLES) */
@@ -92,6 +95,23 @@ static inline boolean report_com_settings(void)
         { "AOSAR_DEM_TIME_CLASS_COUNT", AOSAR_DEM_TIME_CLASS_COUNT },
         { "AOSAR_DEM_COUNTER_BASED_SUPPORT", AOSAR_DEM_COUNTER_BASED_SUPPORT },
         { "AOSAR_DEM_TIME_BASED_SUPPORT", AOSAR_DEM_TIME_BASED_SUPPORT },
+#ifdef AOSAR_NATIVE_DEM
+        { "CANSM_DEM_SUPPORT", CANSM_DEM_SUPPORT },
+        { "AOSAR_DEM_MAIN_PERIOD_US", AOSAR_DEM_MAIN_PERIOD_US },
+        { "AOSAR_DEM_NO_CLASS", AOSAR_DEM_NO_CLASS },
+#ifdef AOSAR_NATIVE_DEM_NVM
+        { "AOSAR_DEM_NVM_ID", AOSAR_DEM_NVM_ID },
+        { "AOSAR_DEM_NVM_BYTES", AOSAR_DEM_NVM_BYTES },
+        { "AOSAR_DEM_NVM_COUNT", AOSAR_DEM_NVM_COUNT },
+        { "AOSAR_DEM_NVM_RECORD", AOSAR_DEM_NVM_RECORD },
+        { "AOSAR_DEM_NVM_CONFIG", AOSAR_DEM_NVM_CONFIG },
+#ifdef AOSAR_DEM_NVM_STATE_VERSION
+        { "AOSAR_DEM_NVM_STATE_VERSION", AOSAR_DEM_NVM_STATE_VERSION },
+        { "AOSAR_DEM_NVM_CYCLES", AOSAR_DEM_NVM_CYCLES },
+        { "AOSAR_DEM_NVM_EVENTS", AOSAR_DEM_NVM_EVENTS },
+#endif /* defined(AOSAR_DEM_NVM_STATE_VERSION) */
+#endif /* defined(AOSAR_NATIVE_DEM_NVM) */
+#endif /* defined(AOSAR_NATIVE_DEM) */
 @event_settings@
 #endif /* defined(AOSAR_DEM_TABLES) */
     };

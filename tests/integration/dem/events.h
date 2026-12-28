@@ -54,6 +54,13 @@ typedef struct
     sint16 PassedThreshold;         /**< Negative counter limit. */
     uint16 IncrementStepSize;       /**< PREFAILED step, 1..32767. */
     uint16 DecrementStepSize;       /**< PREPASSED step, 1..32768. */
+#ifdef AOSAR_NATIVE_DEM
+    boolean JumpUp;     /**< Apply JumpUpValue before incrementing. */
+    sint16 JumpUpValue; /**< Lower bound before incrementing. */
+    boolean JumpDown;   /**< Apply JumpDownValue before decrementing. */
+    sint16 JumpDownValue; /**< Upper bound before decrementing. */
+    boolean Storage; /**< Include this class in the configured block. */
+#endif /* defined(AOSAR_NATIVE_DEM) */
 } Aosar_DemCounterClassType;
 
 typedef struct

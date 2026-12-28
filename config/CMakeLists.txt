@@ -2,7 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # The C macro STD_OFF would enable an ordinary CMake option.
-set(settings AOSAR_COM_DEV_ERROR_DETECT AOSAR_ENABLE_COMM)
+set(settings AOSAR_COM_DEV_ERROR_DETECT AOSAR_ENABLE_COMM AOSAR_ENABLE_DEM)
+foreach(module IN LISTS aosar_diagnostic_modules)
+    string(TOUPPER "${module}" prefix)
+    list(APPEND settings AOSAR_${prefix}_DEV_ERROR_DETECT)
+endforeach()
 if(AOSAR_ENABLE_COMM)
     list(APPEND settings AOSAR_COMM_DEV_ERROR_DETECT)
 endif()
@@ -16,10 +20,16 @@ endforeach()
 function(aosar_add_config_headers target)
     add_library(${target} INTERFACE)
     target_link_libraries(${target} INTERFACE AOSAR::Types)
+    if(AOSAR_ENABLE_DEM)
+        target_compile_definitions(${target} INTERFACE AOSAR_NATIVE_DEM)
+        if(NvM IN_LIST aosar_diagnostic_modules)
+            target_compile_definitions(${target} INTERFACE AOSAR_NATIVE_DEM_NVM)
+        endif()
+    endif()
     if(CanTp IN_LIST aosar_table_modules)
         target_compile_definitions(${target} INTERFACE AOSAR_CANTP_TABLES)
     endif()
-    foreach(module IN LISTS aosar_comm_modules)
+    foreach(module IN LISTS aosar_comm_modules aosar_diagnostic_modules)
         string(TOUPPER "${module}" prefix)
         if(AOSAR_${prefix}_DEV_ERROR_DETECT)
             set(setting STD_ON)
@@ -161,8 +171,8 @@ function(aosar_add_config_tables target headers checker)
     if(aosar_nm_modules)
         list(APPEND tables "${ecu_dir}/src/Nm_Cfg.c")
     endif()
-    # The optional adapter belongs to the application. Keep its object
-    # out of the default runtime link and track backdated replacements.
+    # Keep the application adapter out of the default runtime link.
+    # Track backdated replacements in both profiles.
     file(GLOB dem CONFIGURE_DEPENDS "${ecu_glob}/src/Aosar_Dem_Cfg.c")
     set(dem_api "")
     if(dem)
@@ -175,11 +185,26 @@ function(aosar_add_config_tables target headers checker)
             set(dem_api AOSAR_DEM_API)
         endif()
         target_compile_definitions(${target} PRIVATE AOSAR_DEM_TABLES)
+        set(layout "${PROJECT_SOURCE_DIR}/bsw/system/Dem/config")
+        target_include_directories(${target} PRIVATE "${layout}")
+        if(NvM IN_LIST aosar_diagnostic_modules)
+            list(APPEND dem "${ecu_dir}/src/Aosar_DemNvM_Cfg.c")
+        endif()
+        if(NOT CMAKE_CROSSCOMPILING OR AOSAR_ENABLE_DEM)
+            # Also allow an application to supply its own table object.
+            add_library(${checker}_dem STATIC ${dem})
+            aosar_configure_c11(${checker}_dem)
+            target_link_libraries(${checker}_dem PRIVATE ${headers})
+            if(AOSAR_ENABLE_DEM AND target STREQUAL "aosar_host_config")
+                target_link_libraries(aosar_dem PRIVATE ${checker}_dem)
+            endif()
+        endif()
     endif()
     if(CMAKE_GENERATOR MATCHES "Ninja")
         aosar_track_ecu_inputs(${target} ${tables} ${dem})
         if(target STREQUAL "aosar_host_config")
-            foreach(module IN LISTS aosar_comm_modules aosar_nm_modules)
+            foreach(module IN LISTS aosar_comm_modules aosar_nm_modules
+                                    aosar_diagnostic_modules)
                 string(TOLOWER "${module}" name)
                 aosar_track_ecu_inputs(aosar_${name})
             endforeach()
@@ -211,7 +236,7 @@ function(aosar_add_config_tables target headers checker)
             list(APPEND outputs "${dir}/CanTp_Channels.h")
         endif()
         set(switches)
-        foreach(module IN LISTS aosar_comm_modules)
+        foreach(module IN LISTS aosar_comm_modules aosar_diagnostic_modules)
             string(TOUPPER "${module}" prefix)
             set(key "AOSAR_${prefix}_DEV_ERROR_DETECT")
             list(APPEND switches "-D${key}=${${key}}")
@@ -224,7 +249,8 @@ function(aosar_add_config_tables target headers checker)
                 -G Ninja -DBUILD_TESTING=OFF "-DAOSAR_CONFIG_DIR=${ecu_dir}"
                 "-DAOSAR_TRUSTED_CONFIG_DIR=${AOSAR_TRUSTED_CONFIG_DIR}"
                 "-DCMAKE_BUILD_TYPE=$<CONFIG>" -DAOSAR_CROSS_ECU=ON
-                "-DAOSAR_ENABLE_COMM=${AOSAR_ENABLE_COMM}" ${switches}
+                "-DAOSAR_ENABLE_COMM=${AOSAR_ENABLE_COMM}"
+                "-DAOSAR_ENABLE_DEM=${AOSAR_ENABLE_DEM}" ${switches}
             COMMAND "${CMAKE_COMMAND}" --build "${native}"
                 --target ${checker}
             VERBATIM
@@ -243,11 +269,7 @@ function(aosar_add_config_tables target headers checker)
         target_compile_definitions(${checker} PRIVATE AOSAR_NATIVE_COMM)
     endif()
     if(dem)
-        # An application may already supply the table via ${target}.
-        # Only resolve missing symbols from the checker's private archive.
-        add_library(${checker}_dem STATIC "${dem}")
-        aosar_configure_c11(${checker}_dem)
-        target_link_libraries(${checker}_dem PRIVATE ${headers})
+        target_include_directories(${checker} PRIVATE "${layout}")
         target_compile_definitions(${checker} PRIVATE AOSAR_DEM_TABLES)
         target_sources(${checker} PRIVATE
             "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/check_dem.c"
@@ -311,6 +333,20 @@ endfunction()
 aosar_add_config_tables(aosar_host_config AOSAR::ConfigHeaders
     aosar_check_config
 )
+if(AOSAR_ENABLE_DEM)
+    foreach(module IN LISTS aosar_diagnostic_modules)
+        string(TOLOWER "${module}" name)
+        string(TOUPPER "${module}" prefix)
+        set(det "AOSAR_${prefix}_DEV_ERROR_DETECT")
+        target_compile_definitions(aosar_host_config PRIVATE
+            AOSAR_EXPECTED_${prefix}_DET=$<BOOL:${${det}}>u)
+        if(CMAKE_CROSSCOMPILING)
+            add_dependencies(aosar_${name} aosar_host_config)
+        else()
+            add_dependencies(aosar_${name} aosar_check_config)
+        endif()
+    endforeach()
+endif()
 # The selected ECU must preserve the build setting on host and target.
 target_compile_definitions(aosar_host_config PRIVATE
     AOSAR_EXPECTED_COM_DET=$<BOOL:${AOSAR_COM_DEV_ERROR_DETECT}>u

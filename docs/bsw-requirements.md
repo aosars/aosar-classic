@@ -16,10 +16,10 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1318 distinct entries cover 247 service, callback and scheduler definitions
+The 1405 distinct entries cover 260 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 153 bindings count each definition once, even with several instances.
+The 166 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
@@ -32,12 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
+| Dem | 71 | 8 | 8 | 47 | 24 | 0 | 0 | 0 | 0 |
+| NvM | 16 | 5 | 5 | 6 | 8 | 0 | 2 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1318 | 247 | 153 | 936 | 174 | 1 | 181 | 10 | 16 |
+| Total | 1405 | 260 | 166 | 989 | 206 | 1 | 183 | 10 | 16 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -617,7 +619,7 @@ These C tables do not verify ARXML selection or tool-side validation.
 With no NORMAL input, [stop tests](../tests/check_stop.cmake) check the
 caller instance and distinguish an offline router from an invalid handle
 (`SWS_PduR_00330`, `SWS_PduR_00221`, `SWS_PduR_00824`). See the
-[R17.11 record](../bsw/README.md#com-comm-cantp-pdur-and-det-termination-deviation-misra-c2025-r1711).
+[R17.11 record](../bsw/README.md#com-comm-cantp-pdur-dem-nvm-and-det-termination-deviation-misra-c2025-r1711).
 With DET off the direct call leaves TP data unchanged. The two bus
 profiles use application ACK handles distinct from signal and I-PDU IDs.
 The final confirmation must notify before Rx loopback, exactly once
@@ -1539,6 +1541,38 @@ area's callers and OS mechanism, then test preemption from tasks and ISRs
 and calls during startup. Scheduler lifecycle and event activation still
 need an OS and RTE integration path.
 
+## Dem & NvM
+
+[Host evidence](dem.md) covers precompiled events with shared classes
+and separate state. E01 covers early status rejection and Det probes for
+both reports and resets. `test_shared_event` checks Com deadlines and
+CanSM bus-off on one event and on two events sharing a class. E02 and
+E03 check steps, jumps, timer reversal, repeated reports, freeze and reset.
+The monitor-only case preserves the FDC output with both class counts zero.
+
+E04 checks two failed writes, retry and readback in `test_retry`. It
+restores mapped counters only. E05 rejects missing counter slots and
+accepts a state-only block without a slots array. Generic rejects a
+target-only change to CanSM reporting or diagnostic switches and checks
+recovery. V01 services one permanent RAM block on a serial host. UDS
+status recovery, temporary buffers, MemIf and concurrency remain open.
+
+| Group | State | Example clause | Scope |
+| --- | --- | --- | --- |
+| E01 | P | [SWS_Dem_00183][E01] | Lifecycle and standard reports |
+| E02 | H | [SWS_Dem_00418][E02] | Counter steps and jumps |
+| E03 | H | [SWS_Dem_00429][E03] | Timers, monitor results and FDC |
+| E04 | P | [SWS_Dem_00675][E04] | Stored counters and restart |
+| E05 | P | [ECUC_Dem_00659][E05] | Event and class tables |
+| V01 | H | [SWS_NvM_00195][V01] | Single-block queue and result |
+
+[E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
+[E02]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=108
+[E03]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=114
+[E04]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=112
+[E05]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=433
+[V01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf#page=86
+
 ## ComM
 
 [Direct users and channels](comm.md) cover two independent networks and
@@ -1562,6 +1596,12 @@ return (`SWS_ComM_00826`, `SWS_ComM_00295`). Peer tests cover withdrawal
 before confirmation and after Nm refusal. After Bus Sleep, Nm waits for
 a fresh Full indication (`SWS_ComM_00637`, `SWS_ComM_00869`).
 `test_restart_with_light_active` checks the sibling holding the bus at Full.
+
+`test_deferred_stop` delays the controller 9 stop indication in both
+partitions. Nm stays asleep with Tx disabled and restarts after the bus
+comes online. Native and Generic builds reject all six version mismatches,
+a handle of 263 that would narrow to 7 and repeated Nm ownership swaps.
+The corrected tables rebuild in place.
 
 U05 checks the actual channel fields before narrowing, membership slices,
 enum counts, the owning network of each Nm pair and LIGHT ticks for an

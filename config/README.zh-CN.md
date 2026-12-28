@@ -12,6 +12,11 @@ Classic 通过 `AOSAR_CONFIG_DIR` 接收完整的 ECU 目录。
 `include/ComM_Cfg.h` 和 `src/ComM_Cfg.c`。默认配置含两个 LIGHT 用户。
 选项关闭时由应用实现 CanSM 模式指示，可沿用应用自带的通信管理器。
 
+[原生 Dem 与 NvM](../docs/dem.zh-CN.md) 使用 `AOSAR_ENABLE_DEM=ON`，
+复用配置器生成的事件和去抖表。需要存储计数时，应用须实现定长整块读取和原子写入。
+共享块的计数槽为零时，Dem 无需这两个回调。
+默认仍由应用负责 Dem。
+
 运行 `cmake --workflow --preset host-three` 验证[另一套手写配置](host-three/)。
 七条标准 ID 和三条扩展 ID 路由通往 Com，另有两个经典 CAN [网络管理通道](../docs/network-management.zh-CN.md)。
 它们共用一个 HRH，LSduR 输入句柄均与 CanIf 过滤表下标不同。

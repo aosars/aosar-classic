@@ -1,0 +1,211 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: MPL-2.0 OR LicenseRef-AOSAR-Commercial */
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/.
+ *
+ * Alternatively, use this file under a separate written commercial
+ * agreement as described in LICENSES/LicenseRef-AOSAR-Commercial.txt.
+ */
+
+/**
+ * @file Dem_Config.h
+ * @brief Shared event lookup and precompiled configuration checks.
+ */
+
+#ifndef DEM_CONFIG_H
+#define DEM_CONFIG_H
+
+#include "Dem_Cfg.h"
+#include "Std_Types.h"
+#ifdef AOSAR_NATIVE_DEM_NVM
+#include "Aosar_DemNvM_Cfg.h"
+#endif /* defined(AOSAR_NATIVE_DEM_NVM) */
+
+/* Return the table size on a miss. A valid key may itself be 65535. */
+static inline uint32 Dem_FindEvent(uint32 id)
+{
+    uint32 low = 0u;
+    uint32 high = AOSAR_DEM_EVENT_COUNT;
+    while (low < high) {
+        const uint32 mid = low + ((high - low) / 2u);
+        const Aosar_DemEventConfigType *event = &Aosar_DemEvents[mid];
+        if (event->EventId == id) {
+            return mid;
+        }
+        if (event->EventId < id) {
+            low = mid + 1u;
+        } else {
+            high = mid;
+        }
+    }
+    return AOSAR_DEM_EVENT_COUNT;
+}
+
+/* A class belongs to one algorithm. Check its index before reading it.
+ * Monitor-internal debouncing cannot accept PREFAILED or PREPASSED
+ * (SWS_Dem_01408, ECUC_Dem_00883, ECUC_Dem_00891). */
+static inline boolean Dem_ValidDebounce(const Aosar_DemEventConfigType *event)
+{
+#if (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u
+    if ((event->Algorithm == AOSAR_DEM_COUNTER_BASED) &&
+        (event->ClassIndex < (AOSAR_DEM_COUNTER_CLASS_COUNT))) {
+        const Aosar_DemCounterClassType *counter =
+            &Aosar_DemCounterClasses[event->ClassIndex];
+#ifdef AOSAR_NATIVE_DEM
+#if defined(AOSAR_NATIVE_DEM_NVM) && ((AOSAR_DEM_NVM_COUNT) == 0u)
+        /* A state-only block cannot satisfy a storage request. */
+        if (counter->Storage) {
+            return FALSE;
+        }
+#endif /* Shared block without counter slots */
+        /* ECUC_Dem_00638 and ECUC_Dem_00639 allow all signed 16-bit
+         * targets. The generated table uses zero for an absent target. */
+        if ((!counter->JumpUp && (counter->JumpUpValue != 0)) ||
+            (!counter->JumpDown && (counter->JumpDownValue != 0))) {
+            return FALSE;
+        }
+#endif /* defined(AOSAR_NATIVE_DEM) */
+        return (counter->FailedThreshold > 0) &&
+               (counter->PassedThreshold < 0) &&
+               (counter->IncrementStepSize > 0u) &&
+               (counter->IncrementStepSize <= 32767u) &&
+               (counter->DecrementStepSize > 0u) &&
+               (counter->DecrementStepSize <= 32768u) &&
+               ((counter->Behavior == AOSAR_DEM_FREEZE) ||
+                (counter->Behavior == AOSAR_DEM_RESET));
+    }
+#endif /* (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u */
+#if (AOSAR_DEM_TIME_CLASS_COUNT) > 0u
+    if ((event->Algorithm == AOSAR_DEM_TIME_BASED) &&
+        (event->ClassIndex < (AOSAR_DEM_TIME_CLASS_COUNT))) {
+        const Aosar_DemTimeClassType *timeClass =
+            &Aosar_DemTimeClasses[event->ClassIndex];
+        return (timeClass->FailedThresholdUs >= 1000u) &&
+               (timeClass->FailedThresholdUs <= 3600000000u) &&
+               (timeClass->PassedThresholdUs >= 1000u) &&
+               (timeClass->PassedThresholdUs <= 3600000000u) &&
+               ((timeClass->Behavior == AOSAR_DEM_FREEZE) ||
+                (timeClass->Behavior == AOSAR_DEM_RESET));
+    }
+#endif /* (AOSAR_DEM_TIME_CLASS_COUNT) > 0u */
+#if ((AOSAR_DEM_COUNTER_CLASS_COUNT) == 0u) && \
+    ((AOSAR_DEM_TIME_CLASS_COUNT) == 0u)
+    (void)event;
+#endif /* Both Dem class counts are zero */
+    return FALSE;
+}
+
+#ifdef AOSAR_NATIVE_DEM
+#ifndef AOSAR_DEM_MAIN_PERIOD_US
+/** @brief Default serialized host period in microseconds. */
+#define AOSAR_DEM_MAIN_PERIOD_US 1000u
+#endif /* !defined(AOSAR_DEM_MAIN_PERIOD_US) */
+
+_Static_assert(((AOSAR_DEM_MAIN_PERIOD_US) > 0) &&
+                   ((uint64)(AOSAR_DEM_MAIN_PERIOD_US) <= 100000u),
+               "Invalid Dem main period");
+_Static_assert((AOSAR_DEM_NO_CLASS) == 65535u, "Invalid Dem class sentinel");
+
+#ifdef AOSAR_NATIVE_DEM_NVM
+_Static_assert(((AOSAR_DEM_NVM_ID) >= 2) &&
+                   ((uint64)(AOSAR_DEM_NVM_ID) <= 65535u) &&
+                   ((uint64)(AOSAR_DEM_NVM_CONFIG) <= 0xffffffffu) &&
+                   ((AOSAR_DEM_NVM_RECORD) > 0) &&
+                   ((AOSAR_DEM_NVM_RECORD) <= (AOSAR_DEM_NVM_BYTES)) &&
+                   ((uint64)(AOSAR_DEM_NVM_BYTES) <= 65535u),
+               "Invalid Dem NvM block");
+#if (AOSAR_DEM_NVM_COUNT) > 0u
+#define DEM_HAS_COUNTER_SLOTS
+_Static_assert(((uint64)(AOSAR_DEM_NVM_COUNT) <= (AOSAR_DEM_EVENT_COUNT)) &&
+                   ((AOSAR_DEM_NVM_COUNT) == (sizeof(Aosar_DemNvMSlots) /
+                                              sizeof(Aosar_DemNvMSlots[0]))) &&
+                   ((AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u),
+               "Invalid Dem slot count");
+#else
+_Static_assert((AOSAR_DEM_NVM_COUNT) == 0u, "Invalid Dem slot count");
+#endif /* (AOSAR_DEM_NVM_COUNT) > 0u */
+
+#ifdef AOSAR_DEM_NVM_STATE_VERSION
+/* All shared layouts include two bytes per cycle and five per event.
+ * Version-specific state beyond this prefix belongs to the state owner. */
+_Static_assert(((AOSAR_DEM_NVM_STATE_VERSION) >= 2) &&
+                   ((AOSAR_DEM_NVM_STATE_VERSION) <= 8) &&
+                   ((uint64)(AOSAR_DEM_NVM_CYCLES) <= 65535u) &&
+                   ((AOSAR_DEM_NVM_EVENTS) == (AOSAR_DEM_EVENT_COUNT)) &&
+                   ((AOSAR_DEM_NVM_RECORD) >=
+                    (18UL + (4UL * (AOSAR_DEM_NVM_COUNT)) +
+                     (2UL * (AOSAR_DEM_NVM_CYCLES)) +
+                     (5UL * (AOSAR_DEM_NVM_EVENTS)))),
+               "Invalid shared Dem image");
+#else
+_Static_assert(((AOSAR_DEM_NVM_COUNT) > 0u) &&
+                   ((AOSAR_DEM_NVM_RECORD) ==
+                    (14UL + (4UL * (AOSAR_DEM_NVM_COUNT)))),
+               "Invalid Dem counter record");
+#endif /* defined(AOSAR_DEM_NVM_STATE_VERSION) */
+
+#endif /* defined(AOSAR_NATIVE_DEM_NVM) */
+
+#if (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u
+/* SWS_Dem_00676 applies even to a storage request awaiting a block. */
+static inline boolean Dem_IsStored(const Aosar_DemEventConfigType *event)
+{
+    return (event->Algorithm == AOSAR_DEM_COUNTER_BASED) &&
+           Aosar_DemCounterClasses[event->ClassIndex].Storage;
+}
+#endif /* (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u */
+
+/* Slots follow the stored subset in event order. Validate each class
+ * before using it to decide whether a slot is required. */
+static inline boolean Dem_ValidConfig(void)
+{
+#ifdef DEM_HAS_COUNTER_SLOTS
+    uint32 slot = 0u;
+#endif /* defined(DEM_HAS_COUNTER_SLOTS) */
+#if defined(AOSAR_NATIVE_DEM_NVM) && defined(AOSAR_DEM_NVM_STATE_VERSION)
+    if (Aosar_DemNvMLayoutId != (AOSAR_DEM_NVM_CONFIG)) {
+        return FALSE;
+    }
+#endif /* Native Dem with shared state */
+    uint16 previous = 0u;
+    for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_COUNT); ++i) {
+        const Aosar_DemEventConfigType *event = &Aosar_DemEvents[i];
+        if ((event->EventId <= previous) ||
+            ((event->EventKind != AOSAR_DEM_KIND_BSW) &&
+             (event->EventKind != AOSAR_DEM_KIND_SWC)) ||
+            ((event->ReportingType != AOSAR_DEM_STANDARD_REPORTING) &&
+             (event->ReportingType != AOSAR_DEM_WITH_MONITOR_DATA))) {
+            return FALSE;
+        }
+        previous = event->EventId;
+        if (event->Algorithm == AOSAR_DEM_MONITOR_INTERNAL) {
+            if (event->ClassIndex != (AOSAR_DEM_NO_CLASS)) {
+                return FALSE;
+            }
+        } else {
+            if (!Dem_ValidDebounce(event)) {
+                return FALSE;
+            }
+#ifdef DEM_HAS_COUNTER_SLOTS
+            if (Dem_IsStored(event)) {
+                if ((slot >= (AOSAR_DEM_NVM_COUNT)) ||
+                    (Aosar_DemNvMSlots[slot].EventId != event->EventId) ||
+                    (Aosar_DemNvMSlots[slot].EventIndex != i)) {
+                    return FALSE;
+                }
+                ++slot;
+            }
+#endif /* defined(DEM_HAS_COUNTER_SLOTS) */
+        }
+    }
+#ifdef DEM_HAS_COUNTER_SLOTS
+    return slot == (AOSAR_DEM_NVM_COUNT);
+#else
+    return TRUE;
+#endif /* defined(DEM_HAS_COUNTER_SLOTS) */
+}
+#endif /* defined(AOSAR_NATIVE_DEM) */
+
+#endif /* DEM_CONFIG_H */

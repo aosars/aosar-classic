@@ -65,6 +65,7 @@ plugins:
             CanTp pending Tx: CanTp 待发送队列
             CanTp security events: CanTp 安全事件
             Network management: 网络管理
+            Diagnostics and storage: 诊断与存储
             Verification: 验证
             Classic module matrix: Classic 模块开发矩阵
             Requirements matrix: 需求覆盖矩阵
@@ -106,6 +107,8 @@ nav:
       - ComM: docs/comm.md
       - CanSM: docs/cansm.md
       - Network management: docs/network-management.md
+  - Diagnostics and storage:
+      - Dem & NvM: docs/dem.md
   - Verification:
       - Classic module matrix: docs/classic-modules.md
       - Requirements matrix: docs/bsw-requirements.md

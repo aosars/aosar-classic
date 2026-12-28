@@ -13,8 +13,8 @@
 
 ## 矩阵读法
 
-1318 个独立条目涵盖 247 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
-ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。153 个主机绑定按定义去重，
+1405 个独立条目涵盖 260 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
+ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。166 个主机绑定按定义去重，
 多个实例只计一次。这些数量不能换算为合规率。未列出的条款仍待评审。
 
 | 模块 | 条目 | 接口定义 | 主机绑定 | H | P | D | G | V | N |
@@ -27,12 +27,14 @@ ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调�
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
+| Dem | 71 | 8 | 8 | 47 | 24 | 0 | 0 | 0 | 0 |
+| NvM | 16 | 5 | 5 | 6 | 8 | 0 | 2 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | 跨模块 | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| 合计 | 1318 | 247 | 153 | 936 | 174 | 1 | 181 | 10 | 16 |
+| 合计 | 1405 | 260 | 166 | 989 | 206 | 1 | 183 | 10 | 16 |
 
 核查 MISRA C:2025 D3.1 时，按条目查组、实现和测试，反向按源码路径筛选，
 对照契约确认具体行为。变更评审还应覆盖辅助函数和被裁剪的路径。
@@ -455,7 +457,7 @@ C 表测试未验证 ARXML 选型或配置工具侧的校验。
 
 没有 NORMAL 接收时，[终止测试](../tests/check_stop.cmake)核对调用方实例号，
 区分路由器未上线与句柄无效（`SWS_PduR_00330`、`SWS_PduR_00221`、`SWS_PduR_00824`）。
-详见 [R17.11 偏差记录](../bsw/README.zh-CN.md#comcommcantppdur-与-det-终止行为偏差misra-c2025-r1711)。
+详见 [R17.11 偏差记录](../bsw/README.zh-CN.md#comcommcantppdurdemnvm-与-det-终止行为偏差misra-c2025-r1711)。
 关闭 DET 后直接调用不改变 TP 数据。双总线用例的应用回调句柄与信号及 I-PDU ID 错开，
 末帧确认须在接收回灌前触发唯一一次成功通知（`SWS_Com_00883`、`SWS_Com_91016`）。
 
@@ -1189,6 +1191,35 @@ I11 和 M04 的[外部 ECU 测试](../tests/integration/ecu.cmake)在 CanIf 未�
 OS 保护机制，验证任务与 ISR 抢占及启动期间的调用。调度器生命周期和事件激活仍需 OS、
 RTE 集成。
 
+## Dem & NvM
+
+[主机验证](dem.zh-CN.md)覆盖预编译事件、共享参数类和独立状态。
+E01 核对过早读取状态被拒以及上报和复位的 Det 诊断。`test_shared_event` 验证 Com 超时与 CanSM
+总线关闭映射到同一事件，以及映射到同类的两个独立事件。
+E02、E03 核对步长、跳转、计时换向、重复上报、冻结和复位。
+仅监测器内部去抖时，两类参数表均为空，读取不到 FDC 时输出值保持不变。
+
+E04 通过 `test_retry` 核对连续两次写失败、重试和整块读回，仅恢复已映射计数。
+E05 拒绝缺少所需计数槽的配置，接受省略槽表的纯状态块。
+Generic 验证仅目标端修改 CanSM 上报或开发诊断开关时的拒绝及恢复。
+V01 的主机后端一次服务一个永久 RAM 块。UDS 状态恢复、临时缓冲区、MemIf 和并发调度仍待实现。
+
+| 分组 | 状态 | 示例条款 | 范围 |
+| --- | --- | --- | --- |
+| E01 | P | [SWS_Dem_00183][E01] | 生命周期与标准上报 |
+| E02 | H | [SWS_Dem_00418][E02] | 计数步长与跳转 |
+| E03 | H | [SWS_Dem_00429][E03] | 计时、监测结果与 FDC |
+| E04 | P | [SWS_Dem_00675][E04] | 计数持久化与重启 |
+| E05 | P | [ECUC_Dem_00659][E05] | 事件与参数类表 |
+| V01 | H | [SWS_NvM_00195][V01] | 单块队列与请求结果 |
+
+[E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
+[E02]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=108
+[E03]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=114
+[E04]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=112
+[E05]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=433
+[V01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf#page=86
+
 ## ComM
 
 [直接用户与通道](comm.zh-CN.md)覆盖两网独立以及同一物理网络上的逻辑通道。
@@ -1207,6 +1238,10 @@ U04 核对同时到达时先被动启动、再主动请求
 对端测试覆盖确认前及 Nm 拒绝后撤销。总线休眠后，Nm 须等待新的 Full 指示
 （`SWS_ComM_00637`、`SWS_ComM_00869`）。`test_restart_with_light_active`
 还核对同网其他通道一直维持总线 Full 时无须新指示。
+
+`test_deferred_stop` 在分网和同网下延迟控制器 9 的停止指示，核对停发期间
+Nm 保持总线休眠，重新上线后才启动。原生及 Generic 构建分别拒绝六项头文件版本不匹配、
+可能截断为 7 的 263 号句柄及反复错配的 Nm 归属，并核对修正后的恢复。
 
 U05 检查缩窄前的实际通道字段、成员切片、枚举数量、Nm 收发对的网络归属及周期表达式的 LIGHT 拍数。
 主机按物理句柄调度，按通道生成入口、PNC、通信抑制和 RTE 仍待集成。

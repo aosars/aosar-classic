@@ -1624,8 +1624,13 @@ and symbol-only contracts apply. The native checker links the adapter
 privately when the application has not already supplied its tables.
 With this adapter, MSVC relinks the checker in full so consecutive
 archive updates use the latest events.
-The application still owns the runtime binding. Generic builds run the
-native checker and compile the type and size checks for the target.
+The application owns the runtime binding by default. With
+[`AOSAR_ENABLE_DEM=ON`](dem.md), Classic links the tables and also checks
+CanSM references, debounce parameters and optional storage slots.
+A state-only block may omit the slot table if no event requests counter
+storage. Generic builds run the native checker, compile the target type
+and size checks and compare `CANSM_DEM_SUPPORT`. Both builds reject ECU
+overrides of the Dem and NvM development error switches.
 CMake treats the resolved ECU directory as a literal path for both
 table selection and header tracking. Ninja detects backdated changes
 to either file.
@@ -1634,7 +1639,7 @@ to either file.
   `Aosar_DemEvents`. Gaps are allowed. The checker resolves every ID in
   the explicit Com list, including unbound entries. If the list is
   omitted it checks each nonzero Rx and Tx binding instead.
-- Only this Com subset must be BSW events with standard reporting.
+- With application-owned Dem, only the Com subset must use standard BSW reporting.
   Other consumers can use SWC events, monitor data or internal debouncing.
 - The preprocessor and C must agree on `AOSAR_DEM_COUNTER_BASED_SUPPORT`
   and `AOSAR_DEM_TIME_BASED_SUPPORT`. A disabled algorithm requires zero
