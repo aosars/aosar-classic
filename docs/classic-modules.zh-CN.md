@@ -111,8 +111,13 @@ FrTp 仍为 ISO 传输协议。CAN XL 与经典 CAN、CAN FD 分开规划。
   延迟复制在监控重启后按字段保留共享超时处理结果，同时核对首次间隔为零和非零的字段、
   独立更新位及无监控字段。
   初始化时核对收发槽表，编译期拒绝 TP 和保留槽数合计超出容量。
+  以每个方向各一个 TP I-PDU 填满容量后测试迟到复制，拒绝 IF 槽位互换、TP 绑定错误和 TP 保留。
   原生与交叉构建核对 DET 设置，
   在经典 CAN 和 CAN FD 上拒绝保留缓冲区。栈上限、中断时序、DMA 故障及缓存维护仍待 MCU 验证。
+  [单实例 CanIf](bsw-configuration.zh-CN.md#canif-控制器归属)将稀疏主机 ID、HRH 和 HTH 映射到独立状态槽。
+  ECU 检查器核对网络划分、NM 收发配对和反向 FC。验证分网及同网 Bus-off 恢复、轮询资格和
+  清空邮箱后 BswM 回调期间的停发。
+  配置器直接生成表和真实控制器时序仍待验证。
   [可选的 NORMAL 路由](bsw-configuration.zh-CN.md#可选的-normal-路由)覆盖纯 TP 和独立收发前缀，
   主机与目标编译器分别核对 CanIf 和 Com 总数。经 CanIf、LSduR、CanTp、PduR 验证
   禁用入口的拒绝行为、Com 交付、反向 FC 和确认。

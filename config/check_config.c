@@ -77,6 +77,7 @@ static boolean valid_nm_path(uint32 id, const CanIf_RxPduConfigType *filter)
     }
 #endif /* (CANIF_META_DATA_SUPPORT) == STD_ON */
     if (frame->TriggerTransmit || !CanIf_IsValidTxPdu(frame) ||
+        (CanIf_HohController(filter->Hrh) != CanIf_HohController(frame->Hth)) ||
         (frame->Length != 8u) || ((frame->CanId & AOSAR_CAN_FD_FLAG) != 0u) ||
         (frame->ConfirmationId != ((LSDUR_TX_ROUTE_COUNT) + id))) {
         return FALSE;
@@ -257,7 +258,8 @@ static int check_rx(void)
     return EXIT_SUCCESS;
 }
 
-#if !defined(AOSAR_CROSS_ECU) && ((CANIF_TX_PDU_COUNT) > 0u)
+#if !defined(AOSAR_CROSS_ECU) && ((CANIF_TX_PDU_COUNT) > 0u) && \
+    ((CANIF_CONTROLLER_COUNT) == 1u)
 /* With one HTH, 255 HRHs would require the extended hardware range
  * (SWS_Can_00429). */
 _Static_assert(((CANIF_HTH) == (CANIF_HRH_COUNT)) && ((CANIF_HRH_COUNT) < 255u),
@@ -371,20 +373,42 @@ static boolean valid_tx_route(uint32 id)
 #endif /* (PDUR_TX_ROUTE_COUNT) > 0u */
 #endif /* (COM_TX_IPDU_COUNT) > 0u */
 
+#if (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON
+/* SWS_CanSM_00497 needs a hardware confirmation from each member. Run
+ * after checking every route and controller slice. An unused HTH alone
+ * cannot provide a confirmation. Index by the public uint8 controller ID. */
+static boolean valid_polling_routes(void)
+{
+    boolean hasTx[256u] = { [0] = FALSE };
+#if (CANIF_TX_PDU_COUNT) > 0u
+    for (uint32 i = 0u; i < (CANIF_TX_PDU_COUNT); ++i) {
+        const Can_HwHandleType hth = CanIf_TxPdus[i].Hth;
+        if (!CanIf_IsHth(hth)) {
+            return FALSE;
+        }
+        hasTx[CanIf_HohController(hth)] = TRUE;
+    }
+#endif /* (CANIF_TX_PDU_COUNT) > 0u */
+    uint32 offset = 0u;
+    for (uint32 i = 0u; i < (CANSM_NETWORK_COUNT); ++i) {
+        const CanSM_NetworkConfigType *net = &CanSM_NetworkConfigs[i];
+        for (uint32 j = 0u; j < net->ControllerCount; ++j) {
+            const uint8 id = CanSM_ControllerIds[offset + j];
+            if (net->BorTxConfirmationPolling && !hasTx[id]) {
+                fprintf(stderr,
+                        "CanSM network %u requires a Tx PDU on controller %u\n",
+                        (unsigned)net->Handle, (unsigned)id);
+                return FALSE;
+            }
+        }
+        offset += net->ControllerCount;
+    }
+    return TRUE;
+}
+#endif /* (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON */
+
 int main(void)
 {
-#if !defined(AOSAR_CROSS_ECU)
-    /* The current CanIf host binding owns exactly one physical bus. */
-    const CanSM_NetworkConfigType *network = &CanSM_NetworkConfigs[0];
-    if (((CANSM_NETWORK_COUNT) != 1u) || ((CANSM_CONTROLLER_COUNT) != 1u) ||
-        (network->Handle != (CANSM_NETWORK_HANDLE)) ||
-        (network->ControllerCount != 1u) ||
-        (CanSM_ControllerIds[0] != (CANIF_CONTROLLER_ID))) {
-        fputs("Invalid CanSM host binding\n", stderr);
-        return EXIT_FAILURE;
-    }
-#endif /* !defined(AOSAR_CROSS_ECU) */
-
 #if (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_OFF
     /* ECUC_CanSM_00339, ECUC_CanIf_00733 apply to every target network. */
     for (uint32 id = 0u; id < (CANSM_NETWORK_COUNT); ++id) {
@@ -395,6 +419,33 @@ int main(void)
         }
     }
 #endif /* (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_OFF */
+    /* CanSM partitions the CanIf controllers. Network handles need not be
+     * contiguous, and the controller slices need not be in driver order. */
+    if (!CanSM_ValidConfig() ||
+        ((CANSM_CONTROLLER_COUNT) != (CANIF_CONTROLLER_COUNT))) {
+        fputs("Invalid CanSM host binding\n", stderr);
+        return EXIT_FAILURE;
+    }
+#ifdef CANSM_NETWORK_HANDLE
+    /* An external ECU may omit the example application's default handle. */
+    if (CanSM_NetworkConfigs[0].Handle != (CANSM_NETWORK_HANDLE)) {
+        fputs("Invalid default CanSM network handle\n", stderr);
+        return EXIT_FAILURE;
+    }
+#endif /* defined(CANSM_NETWORK_HANDLE) */
+    for (uint32 i = 0u; i < (CANSM_CONTROLLER_COUNT); ++i) {
+        if (CanIf_ControllerIndex(CanSM_ControllerIds[i]) >=
+            (CANIF_CONTROLLER_COUNT)) {
+            fputs("Invalid CanSM controller ID\n", stderr);
+            return EXIT_FAILURE;
+        }
+    }
+#if (CANIF_CONTROLLER_COUNT) > 1
+    if (!CanIf_ValidOwners()) {
+        fputs("Invalid CanIf hardware owners\n", stderr);
+        return EXIT_FAILURE;
+    }
+#endif /* (CANIF_CONTROLLER_COUNT) > 1 */
 #if defined(COM_TIMEOUT_EVENT_COUNT) && ((COM_TIMEOUT_EVENT_COUNT) > 0u)
     if (!Com_ValidateTimeoutEvents()) {
         fputs("Invalid Com timeout event table\n", stderr);
@@ -492,6 +543,11 @@ int main(void)
         }
     }
 #endif /* (COM_TX_IPDU_COUNT) > 0u */
+#if (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON
+    if (!valid_polling_routes()) {
+        return EXIT_FAILURE;
+    }
+#endif /* (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON */
 #ifdef AOSAR_CROSS_ECU
     if (!report_com_settings()) {
         return EXIT_FAILURE;

@@ -248,15 +248,35 @@ static boolean CanSM_SetPdus(const CanSM_NetworkType *net,
     return complete;
 }
 
+#if defined(CANSM_TX_DRAIN) || defined(CANSM_CONTROLLER_TX_DRAIN)
+/* Visit all members even when one still has a pending frame. A replacement
+ * Full request must release every hold on this network and no other. */
+static boolean CanSM_Drain(const CanSM_NetworkType *net, boolean drain)
+{
+#ifdef CANSM_CONTROLLER_TX_DRAIN
+    boolean ready = TRUE;
+    for (uint32 i = 0u; i < net->Config->ControllerCount; ++i) {
+        if (!CANSM_CONTROLLER_TX_DRAIN(net->Controllers[i].Id, drain)) {
+            ready = FALSE;
+        }
+    }
+    return ready;
+#else
+    (void)net;
+    return CANSM_TX_DRAIN(drain);
+#endif /* defined(CANSM_CONTROLLER_TX_DRAIN) */
+}
+#endif /* CanSM Tx drain */
+
 static void CanSM_BlockRunning(const CanSM_NetworkType *net)
 {
-#ifdef CANSM_TX_DRAIN
+#if defined(CANSM_TX_DRAIN) || defined(CANSM_CONTROLLER_TX_DRAIN)
     /* Hold new writes without suppressing a pending confirmation if the
      * stop is rejected. An accepted host stop cancels the frame inline. */
-    if (!CANSM_TX_DRAIN(TRUE)) {
+    if (!CanSM_Drain(net, TRUE)) {
         return;
     }
-#endif /* defined(CANSM_TX_DRAIN) */
+#endif /* CanSM Tx drain */
     for (uint32 i = 0u; i < net->Config->ControllerCount; ++i) {
         CanSM_ControllerType *controller = &net->Controllers[i];
         if ((controller->Mode == CAN_CS_STARTED) &&
@@ -446,6 +466,12 @@ static void CanSM_EnterFull(CanSM_NetworkType *net, boolean recovered)
     if (!enabled) {
         return;
     }
+#if defined(CANSM_TX_DRAIN) || defined(CANSM_CONTROLLER_TX_DRAIN)
+    /* A Full request can supersede Silent during a gate retry or restart. */
+    if (!CanSM_Drain(net, FALSE)) {
+        return;
+    }
+#endif /* CanSM Tx drain */
     net->Phase = CANSM_BUS_OFF_CHECK;
     net->CheckTicks = CanSM_Ticks(net->Config->BorTimeTxEnsuredMs);
     net->Current = COMM_FULL_COMMUNICATION;
@@ -461,19 +487,34 @@ static void CanSM_EnterFull(CanSM_NetworkType *net, boolean recovered)
 static void CanSM_EnterSilent(CanSM_NetworkType *net)
 {
     if (net->Phase != CANSM_ENTERING_SILENT) {
+#if defined(CANSM_TX_DRAIN) || defined(CANSM_CONTROLLER_TX_DRAIN)
+        /* Normal Full already holds the mailboxes. A restart can reach
+         * Silent directly, including after a Tx timeout. */
+        if ((net->Phase != CANSM_BUS_OFF_CHECK) &&
+            (net->Phase != CANSM_NO_BUS_OFF) && !CanSM_Drain(net, TRUE)) {
+            return;
+        }
+#endif /* CanSM Tx drain */
         net->Phase = CANSM_ENTERING_SILENT;
         BswM_CanSM_CurrentState(net->Config->Handle,
                                 CANSM_BSWM_SILENT_COMMUNICATION);
     }
-    if (CanSM_SetPdus(net, CANIF_TX_OFFLINE)) {
-#if (CANSM_SET_BAUDRATE_API) == STD_ON
-        net->BaudPending = FALSE;
-#endif /* (CANSM_SET_BAUDRATE_API) == STD_ON */
-        net->Phase = CANSM_SILENT_COM;
-        net->Current = COMM_SILENT_COMMUNICATION;
-        ComM_CanSM_ModeIndication(net->Config->Handle,
-                                  COMM_SILENT_COMMUNICATION);
+    /* BswM runs before the PDU gates close (SWS_CanSM_00434, SWS_CanSM_00541).
+     * Keep every hold through the callback and any rejected gate change. */
+    if (!CanSM_SetPdus(net, CANIF_TX_OFFLINE)) {
+        return;
     }
+#if defined(CANSM_TX_DRAIN) || defined(CANSM_CONTROLLER_TX_DRAIN)
+    if (!CanSM_Drain(net, FALSE)) {
+        return;
+    }
+#endif /* CanSM Tx drain */
+#if (CANSM_SET_BAUDRATE_API) == STD_ON
+    net->BaudPending = FALSE;
+#endif /* (CANSM_SET_BAUDRATE_API) == STD_ON */
+    net->Phase = CANSM_SILENT_COM;
+    net->Current = COMM_SILENT_COMMUNICATION;
+    ComM_CanSM_ModeIndication(net->Config->Handle, COMM_SILENT_COMMUNICATION);
 }
 
 /* WUVALIDATION and PRE_FULLCOM both await stop and start indications
@@ -799,18 +840,18 @@ static void CanSM_Advance(CanSM_NetworkType *net)
             CanSM_BeginStep(net, CANSM_TIMEOUT_STOPPING);
         }
     }
-#ifdef CANSM_TX_DRAIN
+#if defined(CANSM_TX_DRAIN) || defined(CANSM_CONTROLLER_TX_DRAIN)
     /* Keep the timeout trigger eligible while draining, even with a
      * queued baud change. A replacement Full request cancels the hold. */
     if (((net->Phase == CANSM_NO_BUS_OFF) ||
          (net->Phase == CANSM_BUS_OFF_CHECK)) &&
         (net->Requested != COMM_NO_COMMUNICATION)) {
-        if (!CANSM_TX_DRAIN(net->Requested == COMM_SILENT_COMMUNICATION)) {
+        if (!CanSM_Drain(net, net->Requested == COMM_SILENT_COMMUNICATION)) {
             CanSM_CheckTransmission(net);
             return;
         }
     }
-#endif /* defined(CANSM_TX_DRAIN) */
+#endif /* CanSM Tx drain */
 #if (CANSM_SET_BAUDRATE_API) == STD_ON
     if (((net->Phase == CANSM_NO_BUS_OFF) && net->BaudPending) ||
         (net->Phase == CANSM_BAUD_STOPPING) ||

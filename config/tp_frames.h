@@ -23,6 +23,51 @@
 #include "Std_Types.h"
 
 #if (LSDUR_TP_RX_ROUTE_COUNT) > 0
+#if ((CANIF_CONTROLLER_COUNT) > 1) && ((LSDUR_TP_TX_ROUTE_COUNT) > 0)
+/**
+ * @brief Resolve an output after valid_tp_outputs has checked its bindings.
+ * @param[in] frame Non-null Tx frame with a valid LSduR slot.
+ * @return Controller ID selected by the CanIf destination.
+ */
+static inline uint8 tp_output_controller(const CanTp_FrameType *frame)
+{
+    const PduIdType id = LSduR_TpTxDestinations[frame->LSduRId];
+    return CanIf_HohController(CanIf_TxPdus[id].Hth);
+}
+
+/**
+ * @brief Match data and reverse FC to the same physical controller.
+ * @param[in] cfg Non-null validated bindings with checked Tx destinations.
+ * @param[in] index Local Rx frame index, valid for the complete call.
+ * @param[in] owner Controller of the incoming frame.
+ * @retval TRUE Every configured reverse frame has the same owner.
+ * @retval FALSE A paired output uses another controller.
+ */
+static inline boolean valid_tp_controller(const CanTp_ConfigType *cfg,
+                                          uint32 index, uint8 owner)
+{
+    for (uint32 i = 0u; i < cfg->Rx.Count; ++i) {
+        const CanTp_ConnectionType *link = &cfg->Rx.Items[i].Link;
+        if ((link->DataFrame == index) && (link->FcSlot != 0u)) {
+            if (tp_output_controller(&cfg->TxFrames.Items[link->FcSlot - 1u]) !=
+                owner) {
+                return FALSE;
+            }
+        }
+    }
+    for (uint32 i = 0u; i < cfg->Tx.Count; ++i) {
+        const CanTp_ConnectionType *link = &cfg->Tx.Items[i].Link;
+        if (link->FcSlot == (index + 1u)) {
+            if (tp_output_controller(&cfg->TxFrames.Items[link->DataFrame]) !=
+                owner) {
+                return FALSE;
+            }
+        }
+    }
+    return TRUE;
+}
+#endif /* Multiple controllers and TP outputs */
+
 #if (CANIF_META_DATA_SUPPORT) == STD_ON
 /**
  * @brief Check data and reverse FC reachability after CanIf selection.
@@ -110,6 +155,11 @@ static inline boolean valid_tp_input(const CanTp_ConfigType *cfg, uint32 slot,
     if ((frame->LSduRId != slot) || (filter->MinLength != 1u)) {
         return FALSE;
     }
+#if ((CANIF_CONTROLLER_COUNT) > 1) && ((LSDUR_TP_TX_ROUTE_COUNT) > 0)
+    if (!valid_tp_controller(cfg, index, CanIf_HohController(filter->Hrh))) {
+        return FALSE;
+    }
+#endif /* Multiple controllers and TP outputs */
 #if (CANIF_META_DATA_SUPPORT) == STD_ON
     if (filter->UseCanId32 != frame->CanId32) {
         return FALSE;

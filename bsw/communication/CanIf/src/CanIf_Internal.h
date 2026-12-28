@@ -19,6 +19,7 @@
 
 #include "CanIf.h"
 #include "CanIf_Cfg.h"
+#include "CanIf_Config.h"
 #include "Can_GeneralTypes.h"
 #include "ComStack_Types.h"
 #include "Std_Types.h"
@@ -46,15 +47,21 @@ _Static_assert((CANIF_DEV_ERROR_DETECT) == STD_OFF,
 /** @brief Upper confirmation callback bound to an accepted write. */
 typedef void (*CanIf_TxNotifyType)(PduIdType id, Std_ReturnType result);
 
-/** @brief State owned by the serial CanIf task from Init to DeInit. */
+/** @brief Mode and confirmation history of one controller. */
 typedef struct
 {
-    boolean Initialized; /**< Init completed for this channel. */
     Can_ControllerStateType ControllerMode; /**< Last controller state. */
     CanIf_PduModeType PduMode; /**< Current Rx and Tx permissions. */
 #if (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON
     CanIf_NotifStatusType TxConfirmation; /**< Success latched for polling. */
 #endif /* (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON */
+} CanIf_ControllerType;
+
+/** @brief The serial task owns one pending entry per global Tx PDU. */
+typedef struct
+{
+    boolean Initialized; /**< All channels passed initialization. */
+    CanIf_ControllerType Controllers[CANIF_CONTROLLER_COUNT]; /**< By slot. */
 #if (CANIF_TX_PDU_COUNT) > 0u
     /* A callback exists only for an accepted request. Receive-only users
      * can link the channel without a transmit callback implementation. */
@@ -63,6 +70,16 @@ typedef struct
 } CanIf_ChannelType;
 
 extern CanIf_ChannelType CanIf_Channel;
+
+/**
+ * @brief Access controller state after ID or ownership validation.
+ * @param[in] id Valid controller ID.
+ * @return State owned by CanIf until the next reset.
+ */
+static inline CanIf_ControllerType *CanIf_Controller(uint8 id)
+{
+    return &CanIf_Channel.Controllers[CanIf_ControllerIndex(id)];
+}
 
 /** @brief Both real and simulated transmission allow upper confirmations. */
 static inline boolean CanIf_TxEnabled(CanIf_PduModeType mode)

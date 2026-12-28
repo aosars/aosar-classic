@@ -25,7 +25,7 @@
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 
-/** @brief Frame on the single host controller. */
+/** @brief Frame bound to a controller through its HTH. */
 typedef struct
 {
     Can_HwHandleType Hth;     /**< Transmit object in the driver HOH range. */
@@ -93,7 +93,7 @@ static inline boolean CanIf_IsValidTxPdu(const CanIf_TxPduConfigType *frame)
     }
 #endif /* (CANIF_META_DATA_SUPPORT) == STD_ON */
     /* Fixed identifiers ignore the mask (SWS_CANIF_00856). */
-    return (frame->Hth == (CANIF_HTH)) && (frame->Length > 0u) &&
+    return CanIf_IsHth(frame->Hth) && (frame->Length > 0u) &&
            (frame->Length <= (CAN_OBJECT_PAYLOAD_LENGTH)) &&
            (frame->Length <= CanIf_FrameLengthLimit(capacityId));
 }

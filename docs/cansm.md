@@ -123,9 +123,14 @@ mode indication cannot replace the fault event.
 if configured. After restart confirmations return to Silent with transmission
 blocked. Skip L1/L2 and stay out of Full until requested.
 
-Before a voluntary switch to Silent the host blocks new writes and drains
-in-flight requests. Suppressed success callbacks could otherwise leave
-[NM](network-management.md) waiting indefinitely. A stop proceeds immediately.
+Before a voluntary switch to Silent the configured host hook blocks new
+writes on every running member of the affected network, including empty
+mailboxes. It still permits confirmations. Once all mailboxes are empty,
+the task notifies BswM while holding writes. This prevents a synchronous
+callback from inserting a frame whose confirmation would be suppressed.
+It closes all Tx gates before releasing the hold and notifying ComM.
+A return to Full cancels the hold. Other networks continue independently.
+This keeps [NM](network-management.md) confirmations routable. A stop proceeds immediately.
 If rejected, the host blocks new writes but can confirm the outstanding frame.
 Recovery preserves [Com deadlines](tx-contract.md), discards
 old frames and leaves [RX-07](rx-contract.md) ingress under explicit control.
@@ -156,6 +161,14 @@ old frames and leaves [RX-07](rx-contract.md) ingress under explicit control.
   reinitialization of the stack.
 
 ## Acceptance contract
+
+The [native network tests](../tests/integration/networks/test_networks.c)
+use physical IDs 0 and 9. With handles 3 and 7, a bus-off on 9 leaves
+controller 0 operational and restores the affected network after four
+ticks. With both controllers on 7, the other member stops too. Both
+resume after three ticks. Polling requires a hardware success on every
+member before a queued baud rate change can proceed. Check staggered
+confirmations and cancel a pending switch to Silent.
 
 SM-01 through SM-18 pass on the host. The [driver tests](../tests/acceptance/test_cansm.c)
 cover Classical CAN, CAN FD and both NM protocols. The [controlled tests](../tests/unit/CanSM/test_wait.c)

@@ -193,8 +193,9 @@ contain `[1, 0]`. Perform both lookups independently.
 | Com | Reference index | `Com_SignalIdType` |
 | Com | Signal handle | `Com_SignalConfigType` |
 
-The host uses one `CANIF_CONTROLLER_ID` and `CANIF_HRH_COUNT` receive
-objects. Each filter selects an HRH on this controller. A single-destination
+The reference profiles use one `CANIF_CONTROLLER_ID`. With
+[multiple controllers](../docs/bsw-configuration.md#canif-controller-ownership),
+each globally numbered HRH selects its owner. A single-destination
 path stores the source as the array index and the destination as the value.
 The ECU checker verifies full coverage across layers. Each module validates
 its own references.

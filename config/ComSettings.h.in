@@ -9,6 +9,8 @@
 #ifndef AOSAR_COM_SETTINGS_H
 #define AOSAR_COM_SETTINGS_H
 
+#include "CanIf_Config.h"
+#include "CanSM_Cfg.h"
 #include "Com_Config.h"
 #ifdef AOSAR_DEM_API
 #include "Dem.h"
@@ -30,6 +32,21 @@ static inline boolean report_com_settings(void)
         const char *name; /**< Precompile macro checked on the target. */
         uint32 value;     /**< Native setting after applying ECU defaults. */
     } settings[] = {
+        { "CANIF_CONTROLLER_COUNT", CANIF_CONTROLLER_COUNT },
+        { "CANIF_CONTROLLER_ID", CANIF_CONTROLLER_ID },
+        { "CANIF_HRH_COUNT", CANIF_HRH_COUNT },
+#if (CANIF_CONTROLLER_COUNT) > 1
+        { "CANIF_HTH_COUNT", CANIF_HTH_COUNT },
+#elif (CANIF_TX_PDU_COUNT) > 0u
+        { "CANIF_HTH", CANIF_HTH },
+#endif /* CanIf transmit objects */
+        { "CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT",
+          CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT },
+        { "CANSM_CONTROLLER_COUNT", CANSM_CONTROLLER_COUNT },
+        { "CANSM_NETWORK_COUNT", CANSM_NETWORK_COUNT },
+#ifdef CANSM_NETWORK_HANDLE
+        { "CANSM_NETWORK_HANDLE", CANSM_NETWORK_HANDLE },
+#endif /* defined(CANSM_NETWORK_HANDLE) */
 #ifdef COM_MAIN_RX_TIME_BASE_US
         { "COM_MAIN_RX_TIME_BASE_US", COM_MAIN_RX_TIME_BASE_US },
 #endif /* defined(COM_MAIN_RX_TIME_BASE_US) */

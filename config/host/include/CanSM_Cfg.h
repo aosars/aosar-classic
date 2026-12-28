@@ -60,7 +60,7 @@
 #define CANSM_SINGLE_CONTROLLER STD_ON
 
 /** @brief Keep the last NM confirmation routable when switching to Silent. */
-#define CANSM_TX_DRAIN_HEADER "Aosar_HostCan.h"
-#define CANSM_TX_DRAIN        Aosar_HostCanDrainTx
+#define CANSM_TX_DRAIN_HEADER     "Aosar_HostCan.h"
+#define CANSM_CONTROLLER_TX_DRAIN Aosar_HostCanDrainController
 
 #endif /* CANSM_CFG_H */

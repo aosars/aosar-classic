@@ -204,16 +204,20 @@ Build `aosar_check_config` natively or `aosar_host_config` in a cross
 build. Even an IF-only cross build now needs Ninja and a native C
 compiler to validate the same ECU directory, build type and DET switches.
 Keep table values in ECU sources. Target-only flags and compiler macros
-do not reach the host checker. Cross builds skip the host adapter's
-single-controller and HTH numbering constraints. Both builds check every
-CanSM network. If any network polls for Tx confirmation during bus-off
+do not reach the host checker. Both builds check the controller partition
+and every CanSM network. A single-controller cross build can still choose
+its own HTH number. If any network polls for Tx confirmation during bus-off
 recovery (`ECUC_CanSM_00339`), CanIf must enable that service
 (`ECUC_CanIf_00733`). The target compiler also checks the
 [communication types](foundation-types.md) and row counts.
 
 After validating the ECU, the native checker supplies the settings for
 a private [`Aosar_CheckedCom.h`](../config/check_com.cmake). The target
-compiler compares the evaluated Rx and Tx time bases, reception deadline
+compiler compares the controller counts, default controller, HRH count,
+HTH count or single HTH, polling support, network count and optional
+default network handle. Keep the same table contents in both builds.
+These scalar checks cannot compare target-only changes inside C arrays.
+The compiler also compares the evaluated Rx and Tx time bases, reception deadline
 monitoring, metadata support and slot counts (including deferred and
 shadow storage), timeout reporting switches and optional event count.
 With generated Dem tables it also checks the event and class counts and
@@ -266,6 +270,48 @@ builds. Correct future timestamps before building.
 
 ## CanSM networks
 
+### CanIf controller ownership
+
+Omit `CANIF_CONTROLLER_COUNT` or set it to one to keep the existing
+`CANIF_CONTROLLER_ID` and, for Tx, `CANIF_HTH`. For multiple controllers
+use a single CanIf and a single driver. Keep PDU and confirmation handles
+global. In `CanIf_Cfg.c` supply two `uint8` tables using `AOSAR_TABLE`
+with the same row-count assertions as the other ECU tables.
+
+| Table | Size | Example |
+| --- | --- | --- |
+| `CanIf_ControllerIds` | `CANIF_CONTROLLER_COUNT` | `{0, 9}` |
+| `CanIf_HohControllers` | `CANIF_HRH_COUNT + CANIF_HTH_COUNT` | `{0, 9, 9, 0}` |
+
+- The simulated driver accepts sparse IDs such as 0 and 9 as a **host
+  extension**. It shares IDs with CanIf. List distinct IDs (0–255) in
+  state slot order, including `CANIF_CONTROLLER_ID`. Each controller owns
+  at least one object. For a standard ECU, number controllers from zero
+  without gaps within each driver ([ECUC_Can_00316][driver-id]). Resolve
+  [CanIf controller references][if-id] separately when generating the tables.
+- Number HRHs from zero and HTHs immediately after them, at most 255
+  objects in this profile. Supply at least one HRH. Set `CANIF_HTH_COUNT`
+  independently, zero exactly when there are no Tx PDUs. A controller
+  can own just Rx or just Tx objects. In this example HRH 1 and HTH 2
+  both belong to controller 9. Set each Tx row's `Hth` explicitly.
+- A received controller and HRH must match. Keep NM Rx and Tx together,
+  and keep each TP data frame and its reverse FC on the same controller.
+  For [CanSM](cansm.md), concatenate the controllers in network order in
+  `CanSM_ControllerIds`. Each network consumes `ControllerCount` entries.
+  Cover the CanIf IDs exactly once. Network handles may be sparse. If
+  supplied, `CANSM_NETWORK_HANDLE` names the first row for the example app.
+- Bind `CANSM_CONTROLLER_TX_DRAIN` to `Aosar_HostCanDrainController`
+  through `CANSM_TX_DRAIN_HEADER` to finish pending frames before Silent.
+  The optional legacy `CANSM_TX_DRAIN` hook accepts only a single controller.
+  Choose at most one hook. Hold writes through the BswM notification,
+  even when the mailbox is empty. Release with `FALSE` after all Tx gates
+  close or on cancellation.
+
+[driver-id]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANDriver.pdf#page=111
+[if-id]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=213
+
+### Reference networks
+
 Both profiles bind network 0 to controller 0. The [state machine](cansm.md)
 runs every 10 ms and retries every 20 ms. It reports the first excess
 attempt after two retries per controller and step, then keeps retrying.
@@ -306,12 +352,15 @@ accepted frame without modeling wire timing.
   references and controllers shared across host networks.
 - Set `CanSMBorCounterL1ToL2`, `CanSMBorTimeL1` and `CanSMBorTimeL2` per network.
   `CanSMBorTxConfirmationPolling` selects CanIf polling or `CanSMBorTimeTxEnsured`.
-  Polling needs CanIf support. With `CanSMEnableBusOffDelay` enabled, bind
+  Both builds require CanIf polling support and a Tx PDU on every
+  polling member. An unused HTH cannot provide a confirmation. Select
+  the timer for receive-only members or when traffic is not guaranteed.
+  With `CanSMEnableBusOffDelay` enabled, bind
   the delay function and its header.
 
 The two NM channels in [`host-three`](network-management.md) share a controller
-for protocol and mailbox contention tests. Test independent recovery on separate
-controllers and also exercise multiple controllers on one network.
+for protocol and mailbox contention tests. The [network tests](../tests/integration/networks/test_networks.c)
+use two independent networks and then one network with both controllers.
 
 ## Com groups and reception deadlines
 
@@ -702,6 +751,8 @@ serial IF peer with its own PduR bindings. Only this profile exercises
   without gaps or duplicates. Each direction must use exactly its count.
   The retained count plus the TP count must fit that direction's I-PDU
   count. The compiler checks this before `Com_Init` checks the slots.
+  The mixed fixture fills all four Rx and three Tx positions with one
+  TP route per direction and three Rx and two Tx retained IF routes.
   Set both slot and alignment to zero on a borrowed route. Retained
   I-PDUs require direct NORMAL delivery, no metadata and no routed pull.
   An independent `Com_TriggerTransmit` copies into caller storage and

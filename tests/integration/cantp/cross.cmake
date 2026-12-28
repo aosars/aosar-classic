@@ -16,8 +16,8 @@ set(host "${root}/config/host")
 set(stack "${CMAKE_CURRENT_LIST_DIR}/stack")
 file(MAKE_DIRECTORY "${ecu}/src")
 file(COPY "${host}/include" DESTINATION "${ecu}")
-# The target manages two controllers. The one-controller restriction
-# belongs to the serial host adapter, not to transport validation.
+# Two controllers share a network. The default routes use controller 0.
+# The FC checks also place a complete connection on controller 1.
 file(READ "${host}/include/CanSM_Cfg.h" sm)
 string(REPLACE "CANSM_CONTROLLER_COUNT 1u" "CANSM_CONTROLLER_COUNT 2u"
     sm "${sm}")
@@ -31,14 +31,30 @@ string(REPLACE ".ControllerCount = 1u" ".ControllerCount = 2u"
     networks "${networks}")
 file(WRITE "${ecu}/src/CanSM_Cfg.c" "${networks}")
 file(COPY "${stack}/stack.h" DESTINATION "${ecu}/include")
-foreach(module IN ITEMS Com CanIf PduR LSduR)
+foreach(module IN ITEMS Com PduR LSduR)
     file(WRITE "${ecu}/src/${module}_Cfg.c" "#include \"Std_Types.h\"\n")
 endforeach()
 file(WRITE "${ecu}/include/Com_Cfg.h"
     "#define COM_TX_PARTITION 0u\n#include \"${stack}/Com_Cfg.h\"\n")
 # A fresh checkout can give the host and fixture headers the same timestamp.
-configure_file("${CMAKE_CURRENT_LIST_DIR}/CanIf_Cfg.h"
-    "${ecu}/include/CanIf_Cfg.h" COPYONLY)
+file(READ "${CMAKE_CURRENT_LIST_DIR}/CanIf_Cfg.h" canif)
+set(multi "#define CANIF_CONTROLLER_COUNT 2u\n#define CANIF_HTH_COUNT 2u")
+string(REPLACE "#define CANIF_CONTROLLER_ID"
+    "${multi}\n#define CANIF_CONTROLLER_ID"
+    canif "${canif}")
+file(WRITE "${ecu}/include/CanIf_Cfg.h" "${canif}")
+file(WRITE "${ecu}/src/CanIf_Cfg.c" [=[
+#include "CanIf_Config.h"
+#include "config_table.h"
+AOSAR_TABLE_CONST uint8 AOSAR_TABLE(CanIf_ControllerIds,
+    CANIF_CONTROLLER_COUNT) = { 0u, 1u };
+AOSAR_TABLE_CONST uint8 AOSAR_TABLE(CanIf_HohControllers,
+    CANIF_HRH_COUNT + CANIF_HTH_COUNT) = { 0u, 1u, 0u, 1u };
+#ifdef AOSAR_COUNT_ROWS
+AOSAR_CHECK_TABLE(CanIf_ControllerIds, CANIF_CONTROLLER_COUNT);
+AOSAR_CHECK_TABLE(CanIf_HohControllers, CANIF_HRH_COUNT + CANIF_HTH_COUNT);
+#endif /* defined(AOSAR_COUNT_ROWS) */
+]=])
 file(WRITE "${ecu}/include/CanTp_Cfg.h"
     "#define CANTP_RX_NSDU_COUNT 65536u\n#define CANTP_TX_NSDU_COUNT 65536u\n"
     "#define CANTP_MAIN_FUNCTION_PERIOD_US 1000u\n"
@@ -838,6 +854,32 @@ reject_frame(output "3u, 4u, 5u, 6u, 2u" "7u, 4u, 5u, 6u, 2u")
 # Swap two eight-byte outputs with distinct IDs and confirmations.
 reject_frame(output "3u, 4u, 5u, 6u, 2u" "3u, 6u, 5u, 4u, 2u")
 reject_frame(output ".Length = 64u," ".Length = 48u,")
+# Move both frames of 0x323 to controller 1. Change just the FC output
+# for incoming data, then just the data output for incoming FC. Each
+# wrong output is still a legal eight-byte Classical CAN frame.
+function(check_tp_owners)
+    string(REPLACE ".CanId = 0x323u, .MinLength"
+        ".Hrh = 1u, .CanId = 0x323u, .MinLength" valid "${valid}")
+    string(REPLACE "0x323u,\n      .Hth = CANIF_HTH"
+        "0x323u,\n      .Hth = 3u" valid "${valid}")
+    file(WRITE "${table}" "${valid}")
+    execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+    foreach(side IN ITEMS rx tx)
+        if(side STREQUAL "rx")
+            change_rows(split RxNSduType rx ".FcSlot = 3u" ".FcSlot = 1u")
+        else()
+            change_rows(split TxNSduType tx ".DataFrame = 2u" ".DataFrame = 0u")
+        endif()
+        file(WRITE "${table}" "${split}")
+        backdate("${table}")
+        expect_failure("${side} controller mismatch" "Invalid transport input")
+        file(WRITE "${table}" "${valid}")
+        backdate("${table}")
+        execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+    endforeach()
+endfunction()
+check_tp_owners()
+
 # ADR-34. Shortening Rx alone must leave the 64-byte output valid.
 # Matching CanIf to Rx instead of Tx must fail in the same build.
 change_rows(short_rx FrameType rx_frames "FD_ID, 64u" "FD_ID, 12u")

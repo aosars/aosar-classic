@@ -94,14 +94,16 @@ Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
     }
 #endif /* (CANIF_META_DATA_SUPPORT) == STD_ON */
 
+    const CanIf_ControllerType *controller =
+        CanIf_Controller(CanIf_HohController(frame->Hth));
     /* Only full offline reports a stopped channel (SWS_CANIF_00382). */
-    if (CanIf_Channel.PduMode == CANIF_OFFLINE) {
+    if (controller->PduMode == CANIF_OFFLINE) {
         (void)Det_ReportRuntimeError(CANIF_MODULE_ID, 0u, CANIF_SID_TRANSMIT,
                                      CANIF_E_STOPPED);
         return E_NOT_OK;
     }
-    if ((CanIf_Channel.ControllerMode != CAN_CS_STARTED) ||
-        !CanIf_TxEnabled(CanIf_Channel.PduMode)) {
+    if ((controller->ControllerMode != CAN_CS_STARTED) ||
+        !CanIf_TxEnabled(controller->PduMode)) {
         return E_NOT_OK;
     }
 
@@ -123,7 +125,7 @@ Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
     }
 #endif /* (CANIF_META_DATA_SUPPORT) == STD_ON */
 #if (CANIF_TX_OFFLINE_ACTIVE_SUPPORT) == STD_ON
-    if (CanIf_Channel.PduMode == CANIF_TX_OFFLINE_ACTIVE) {
+    if (controller->PduMode == CANIF_TX_OFFLINE_ACTIVE) {
         /* Confirm inline without disturbing a previous hardware write
          * or qualifying bus-off recovery (SWS_CANIF_00072, SWS_CANIF_00740). */
         LSduR_CanIfTxConfirmation(frame->ConfirmationId, E_OK);

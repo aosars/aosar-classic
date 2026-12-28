@@ -5,6 +5,8 @@ English | [简体中文](host-runtime.zh-CN.md) | [Architecture](architecture.md
 
 The [host controller](../tests/support/host_comm.c) runs in one task. Only
 `host_rx_inject` may deliver frames to CanIf. Decoding alone cannot dispatch.
+The external ECU route test starts peer controllers separately. They
+share the fixture's ingress gate, including stop and resume.
 Run Rx and Tx through `host_comm_tick`. A timeout callback may
 call `Com_SendSignal`. The controller rejects nested ticks,
 injection and lifecycle calls without changing state.

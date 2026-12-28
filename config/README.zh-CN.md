@@ -163,8 +163,9 @@ ctest --test-dir .build/rx --no-tests=error --output-on-failure \
 | Com | 引用下标 | `Com_SignalIdType` |
 | Com | 信号句柄 | `Com_SignalConfigType` |
 
-主机共用一个 `CANIF_CONTROLLER_ID` 和 `CANIF_HRH_COUNT` 个接收对象。
-过滤项选择该控制器上的 HRH。单目标路径以源句柄为下标、目标句柄为表值。
+参考配置共用一个 `CANIF_CONTROLLER_ID`。
+[多控制器配置](../docs/bsw-configuration.zh-CN.md#canif-控制器归属)按全局 HRH 编号选择所属控制器。
+单目标路径以源句柄为下标、目标句柄为表值。
 ECU 校验器核对跨层路径覆盖，各模块检查本层引用。
 
 ### 句柄分配与校验

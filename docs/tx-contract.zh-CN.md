@@ -3,7 +3,8 @@
 [English](tx-contract.md) | 简体中文 |
 [架构](architecture.zh-CN.md) | [路线图](roadmap.zh-CN.md)
 
-串行主机采用单控制器、单 HTH、单发送邮箱和静态 1:1 [路由](../config/README.zh-CN.md)。
+串行主机每个控制器使用一个发送邮箱，采用静态 1:1 [路由](../config/README.zh-CN.md)。
+参考配置使用单 HTH。[多控制器配置](bsw-configuration.zh-CN.md#canif-控制器归属)由 HTH 选择邮箱。
 设计以 AUTOSAR CP R26-11 为依据。经典 CAN（1～8 字节）和 CAN FD（1～64 字节）
 均支持 11 位标准 ID 和 29 位扩展 ID。短帧也按解析后的 CAN ID 选择格式。
 驱动按需[为 FD 帧补零][fd]至最小可编码长度。

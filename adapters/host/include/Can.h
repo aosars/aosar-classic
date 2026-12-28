@@ -34,7 +34,7 @@
 typedef struct Can_ConfigType Can_ConfigType;
 
 /**
- * @brief Initialize the single host controller in CAN_CS_STOPPED.
+ * @brief Initialize all configured host controllers in CAN_CS_STOPPED.
  * @param[in] Config Pass NULL_PTR for pre-compile configuration.
  * @pre The driver is uninitialized. Invalid or repeated calls do nothing.
  * @see SWS_Can_00223, SWS_Can_00259
@@ -42,15 +42,15 @@ typedef struct Can_ConfigType Can_ConfigType;
 void Can_Init(const Can_ConfigType *Config);
 
 /**
- * @brief Release the inactive controller after callbacks have returned.
- * @pre Stop the controller first. A running controller remains active.
+ * @brief Release the host controllers after callbacks have returned.
+ * @pre Stop every controller first. A running member prevents deinit.
  * @see SWS_Can_91002
  */
 void Can_DeInit(void);
 
 #if (CAN_SET_BAUDRATE_API) == STD_ON
 /**
- * @brief Select a nominal and FD data rate on the host controller.
+ * @brief Select the nominal and FD data rates on one host controller.
  * @param[in] Controller Configured host controller.
  * @param[in] BaudRateConfigID Profile from Can_Cfg.h.
  * @retval E_OK Selected without changing the controller mode.
@@ -75,7 +75,7 @@ Std_ReturnType Can_SetControllerMode(uint8 Controller,
                                      Can_ControllerStateType Transition);
 
 /**
- * @brief Read the actual mode of the host controller.
+ * @brief Read the actual mode of one host controller.
  * @param[in] Controller Configured controller handle.
  * @param[out] ControllerModePtr Non-null storage for the current mode.
  * @retval E_OK Mode stored.

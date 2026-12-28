@@ -4,7 +4,8 @@
 [接收契约](rx-contract.zh-CN.md) | [路线图](roadmap.zh-CN.md)
 
 [主机控制器](../tests/support/host_comm.c)在同一任务中串行执行。只有 `host_rx_inject` 能向 CanIf
-交付帧，解码不分派。收发调度通过 `host_comm_tick` 执行。超时回调可调用 `Com_SendSignal`。
+交付帧，解码不分派。外部 ECU 路由测试单独启动其他控制器，所有控制器共用测试夹具的接收入口，
+一同停止和恢复注入。收发调度通过 `host_comm_tick` 执行。超时回调可调用 `Com_SendSignal`。
 控制器拒绝嵌套调度、注入和生命周期操作，并保持原状态。
 
 `host_rx_read` 用 `uint64` 保存整数或 IEEE 754 位模式，拒绝读取时保留输出。
