@@ -70,6 +70,34 @@ _Static_assert(((COM_MAIN_TX_TIME_BASE_US) > 0u) &&
 #define COM_MAIN_TX_TIME_BASE_US 0u
 #endif /* defined(COM_MAIN_TX_TIME_BASE_US) */
 
+/* Independent IF peer only. One slot per retained I-PDU in each direction,
+ * default zero. Require the core DMA threshold in bytes (ECUC_EcuC_00094). */
+#ifndef COM_RX_RETAINED_COUNT
+#define COM_RX_RETAINED_COUNT 0u
+#endif /* !defined(COM_RX_RETAINED_COUNT) */
+#ifndef COM_TX_RETAINED_COUNT
+#define COM_TX_RETAINED_COUNT 0u
+#endif /* !defined(COM_TX_RETAINED_COUNT) */
+#if (COM_RX_RETAINED_COUNT) > 0u
+_Static_assert(((COM_RX_RETAINED_COUNT) > 0u) &&
+                   ((COM_RX_RETAINED_COUNT) <= (COM_RX_IPDU_COUNT)),
+               "Invalid COM_RX_RETAINED_COUNT");
+#else
+_Static_assert((COM_RX_RETAINED_COUNT) == 0u, "Invalid COM_RX_RETAINED_COUNT");
+#endif /* (COM_RX_RETAINED_COUNT) > 0u */
+#if (COM_TX_RETAINED_COUNT) > 0u
+_Static_assert(((COM_TX_RETAINED_COUNT) > 0u) &&
+                   ((COM_TX_RETAINED_COUNT) <= (COM_TX_IPDU_COUNT)),
+               "Invalid COM_TX_RETAINED_COUNT");
+#else
+_Static_assert((COM_TX_RETAINED_COUNT) == 0u, "Invalid COM_TX_RETAINED_COUNT");
+#endif /* (COM_TX_RETAINED_COUNT) > 0u */
+#if ((COM_RX_RETAINED_COUNT) > 0u) || ((COM_TX_RETAINED_COUNT) > 0u)
+_Static_assert(((COM_DMA_THRESHOLD) >= 1u) &&
+                   ((uint64)(COM_DMA_THRESHOLD) <= 65535u),
+               "Invalid COM_DMA_THRESHOLD");
+#endif /* Retained IF buffers */
+
 /* Rx and Tx share one 16-bit signal space. Check before adding counts.
  * Each I-PDU in this profile owns at least one signal reference.
  * @see SWS_Com_00820, ECUC_Com_00165, ECUC_Com_00518 */
@@ -723,6 +751,37 @@ typedef struct
     uint32 SignalCount;   /**< Number of references owned by this I-PDU. */
     Com_IPduType Type;    /**< Defaults to NORMAL for existing ECU tables. */
 } Com_IPduConfigType;
+
+#if ((COM_RX_RETAINED_COUNT) > 0u) || ((COM_TX_RETAINED_COUNT) > 0u)
+/**
+ * @brief Project KeepLocalPduBuffer and PduBufferAlignment together.
+ * @see ECUC_EcuC_00087, ECUC_EcuC_00088, SWS_Com_CONSTR_00960
+ */
+typedef struct
+{
+    uint32 Slot; /**< One-based in handle order, zero for a borrowed SDU. */
+    uint32 Alignment; /**< Bytes. Zero without retention, otherwise 1/2/4/8. */
+} Com_RetentionType;
+
+/**
+ * @brief Check the alignment profile before indexing either pool.
+ * @param[in] item Non-null retention settings from the ECU table.
+ * @param[in] type Interface selected by the I-PDU.
+ * @param[in] count Available slots in this direction.
+ * @retval TRUE Borrowed or supported retained NORMAL payload.
+ * @retval FALSE Inconsistent slot, alignment or interface.
+ */
+static inline boolean Com_ValidRetention(const Com_RetentionType *item,
+                                         Com_IPduType type, uint32 count)
+{
+    if (item->Slot == 0u) {
+        return item->Alignment == 0u;
+    }
+    const uint32 bytes = item->Alignment;
+    return (type == COM_NORMAL) && (item->Slot <= count) &&
+           ((bytes == 1u) || (bytes == 2u) || (bytes == 4u) || (bytes == 8u));
+}
+#endif /* Retained IF buffers */
 
 /**
  * @brief Check both intervals before selecting any shared minimum.

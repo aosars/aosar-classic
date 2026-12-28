@@ -22,6 +22,10 @@
 #include "Com_TxConfig.h"
 #include "ComStack_Types.h"
 #include "Std_Types.h"
+#if (COM_DEV_ERROR_DETECT) == STD_ON
+#include "Com.h"
+#include "Det.h" /* IWYU pragma: export */
+#endif           /* (COM_DEV_ERROR_DETECT) == STD_ON */
 
 #include <string.h>
 
@@ -61,12 +65,29 @@ static inline void Com_ReportTimeoutEvent(uint32 event,
 }
 #endif /* Com deadline reporting */
 
+#if ((COM_RX_RETAINED_COUNT) > 0u) || ((COM_TX_RETAINED_COUNT) > 0u)
+/** @brief One transfer at a time on an IF handle without a generation ID. */
+typedef enum
+{
+    COM_COPY_IDLE,       /**< No outstanding result. */
+    COM_COPY_PENDING,    /**< Awaiting one Tx result or one Rx copy. */
+    COM_COPY_PROCESSING, /**< Rx processing or inline Tx result before return. */
+    COM_COPY_STOPPED,    /**< Stopped Tx with a result but still inside PduR. */
+    COM_COPY_DRAINING    /**< Discard the old result, even after a restart. */
+} Com_CopyPhaseType;
+#if (COM_TX_RETAINED_COUNT) > 0u
+extern Com_CopyPhaseType Com_TxHolds[COM_TX_RETAINED_COUNT];
+#if (COM_IPDU_GROUP_COUNT) > 0u
+/** @brief Report one stopped, unconfirmed I-PDU outside TxIPdu. */
+void Com_ReportTxLoss(void);
+#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
+#endif /* (COM_TX_RETAINED_COUNT) > 0u */
+#endif /* Retained IF buffers */
+
 /* MISRA C:2025 D4.9 deviation for the DET-on void report. Keep one
  * call form: DET off must return from the caller without evaluating
  * diagnostics. Use side-effect-free arguments on both paths. */
 #if (COM_DEV_ERROR_DETECT) == STD_ON
-#include "Com.h"
-#include "Det.h" /* IWYU pragma: export */
 /* MISRA C:2025 R17.11 deviation. With DET on and no applicable groups,
  * group services and helpers can only report errors. Keep void declarations
  * consistent across configurations and public headers compatible with C99.

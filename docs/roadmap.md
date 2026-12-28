@@ -294,12 +294,19 @@ and generate C tables, starting with Com.
    member selection, single sends queued from a hook, first deadlines and
    unchanged writes.
    GRP-19 checks independent pulls after restart.
-   [DIAG-01–05](host-runtime.md#com-diagnostics) cover all four development
+   [DIAG-01–07](host-runtime.md#com-diagnostics) cover all four development
    errors (`SWS_Com_91014`), paired DET checks, pending confirmations and
    invalid TP retry states. DIAG-04 checks two skips before a timeout
    notification and recovery on the original schedule.
-   Keep `SWS_Com_91015` partial until retained-buffer and DMA loss reports
-   can be verified.
+   DIAG-06/07 verify `COM_E_IPDU_LOST` on an independent IF peer. The
+   [retained buffer profile](bsw-configuration.md#retained-if-buffers)
+   covers Tx alignment, independent pulls, stop before and after inline
+   confirmation, shared Rx deadlines, surplus data, ACK timing, failed
+   copies and serialized release. Both runtime errors and TP exclusion
+   have host evidence (`SWS_Com_91015`, `SWS_Com_CONSTR_00960`).
+   Keep retention disabled on Classical CAN and CAN FD. Integrate a
+   capable lower route before testing DMA, cache coherency and interrupts
+   on target.
    [External TP routing](bsw-configuration.md#optional-normal-routes)
    covers pure TP, NORMAL Tx only, both directions and NORMAL Rx only.
    Native and Generic builds check the Com and CanIf totals independently
@@ -333,7 +340,7 @@ and generate C tables, starting with Com.
    minima. Declared Rx and Tx periods enable the 3600-second limit.
    TP-16 checks shared and independent timers. Full signal references,
    source seconds and variants remain open (`ECUC_Com_00344`,
-   `ECUC_Com_00183`, `ECUC_Com_00263`), leaving 13 partial Com entries.
+   `ECUC_Com_00183`, `ECUC_Com_00263`), leaving 12 partial Com entries.
    The host checks Tx source ranges and uniqueness at initialization
    with DET off and on. Check all 823543 mappings for each of 21
    placements of two NORMAL rows among five TP rows. Sixteen time-base
@@ -367,7 +374,8 @@ and generate C tables, starting with Com.
    `ECUC_Com_10047` remains P pending integration with a production Dem.
    Check generated Rx and Tx clocks, metadata capacities and Dem settings
    against the native checker during target compilation. Verify event
-   count macro presence and generated IDs even at equal capacity. Local ECU
+   count macro presence and generated IDs even at equal capacity.
+   Check the last of 65535 symbols and recovery with typed IDs. Local ECU
    samples cover exact rescaling, the 3600-second Rx boundary and a
    shared event. Extend the checks to production ECU variants.
 2. **Independent configurator.** Select the ECU in R26-11 ARXML. Generate

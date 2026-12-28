@@ -28,6 +28,10 @@
 #include "ComStack_Types.h"
 #include "SchM_Com.h"
 #include "Std_Types.h"
+#if (COM_RX_RETAINED_COUNT) > 0u
+#include "Det.h"
+#include "PduR_Com.h"
+#endif /* (COM_RX_RETAINED_COUNT) > 0u */
 
 #if (COM_RX_DM) == STD_ON
 #include "Com_GroupConfig.h"
@@ -48,9 +52,9 @@
  * @{ */
 #define COM_SID_RECEIVE_SIGNAL     0x0Bu
 #define COM_SID_RECEIVE_DYN_SIGNAL 0x22u
-#if (COM_DEV_ERROR_DETECT) == STD_ON
+#if ((COM_DEV_ERROR_DETECT) == STD_ON) || ((COM_RX_RETAINED_COUNT) > 0u)
 #define COM_SID_RX_INDICATION 0x42u
-#endif /* (COM_DEV_ERROR_DETECT) == STD_ON */
+#endif /* Development reports or retained receptions */
 #if (COM_RX_TP_COUNT) > 0
 #define COM_SID_TP_START      0x46u
 #define COM_SID_TP_COPY       0x44u
@@ -90,6 +94,10 @@ typedef struct
     boolean Received; /**< Permit zero-first signals after reception. */
 } Com_RxDeadlineType;
 #endif /* (COM_RX_DM) == STD_ON */
+
+/* Deadline monitoring also requires a group. */
+#define COM_RX_ADMISSION \
+    (((COM_IPDU_GROUP_COUNT) > 0u) || ((COM_RX_CALLOUT_COUNT) > 0))
 
 /* Record callbacks and Dem work in reference order. Each indication owns
  * only its I-PDU's signals. Reentry requires a different I-PDU. */
@@ -196,6 +204,25 @@ typedef struct
 } Com_DeferredIdType;
 #endif /* (COM_RX_METADATA_DEFERRED_COUNT) > 0 */
 
+#if (COM_RX_RETAINED_COUNT) > 0u
+_Static_assert((PDUR_COM_RELEASE_RX_BUFFER) == STD_ON,
+               "Retained reception requires PduR_ComReleaseRxBuffer");
+
+/**
+ * @brief One aligned destination per retained IF route.
+ * @see SWS_BSW_00265
+ */
+typedef struct
+{
+    _Alignas(8) uint8 Data[COM_MAX_IPDU_LENGTH + 7u]; /**< SDU and slack. */
+    PduLengthType Received;  /**< Wire length, including any surplus bytes. */
+    Com_CopyPhaseType Phase; /**< RxSignal protects ownership and final stop. */
+    boolean FinishInline;    /**< Stage or acknowledge within the indication. */
+    boolean Releasing;       /**< PduR release in progress on this handle. */
+    boolean ReturnDue;       /**< Next source finished inside that release. */
+} Com_RxCopyType;
+#endif /* (COM_RX_RETAINED_COUNT) > 0u */
+
 #define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h" /* IWYU pragma: keep */
 
@@ -205,6 +232,9 @@ typedef struct
 static Com_TpRxSessionType Com_TpSessions[COM_RX_TP_COUNT];
 static uint8 Com_TpBytes[COM_RX_TP_BYTES];
 #endif /* (COM_RX_TP_COUNT) > 0 */
+#if (COM_RX_RETAINED_COUNT) > 0u
+static Com_RxCopyType Com_RxCopies[COM_RX_RETAINED_COUNT];
+#endif /* (COM_RX_RETAINED_COUNT) > 0u */
 static Com_RxStorageType Com_RxSignals[COM_RX_SIGNAL_COUNT];
 /* One byte outside the validated budget keeps the C array valid even
  * for an ECU with zero capacity and empty fixed arrays. */
@@ -588,6 +618,9 @@ static void Com_ResetRxId(const Com_RxIPduConfigType *config,
 boolean Com_InitRx(void)
 {
     Com_RxLayoutStateType state = { 0 };
+#if (COM_RX_RETAINED_COUNT) > 0u
+    uint32 retained = 0u;
+#endif /* (COM_RX_RETAINED_COUNT) > 0u */
 #if (COM_RX_TP_COUNT) > 0
     /* Reuse the idle pool as validation scratch before any starts. */
     uint32 slots = 0u;
@@ -621,6 +654,14 @@ boolean Com_InitRx(void)
     }
 #endif /* (COM_META_DATA_SUPPORT) == STD_ON */
     for (uint32 i = 0u; i < Com_RxIPduCount; ++i) {
+#if (COM_RX_RETAINED_COUNT) > 0u
+        if (Com_RxIPdus[i].Retention.Slot != 0u) {
+            ++retained;
+            if (Com_RxIPdus[i].Retention.Slot != retained) {
+                return FALSE;
+            }
+        }
+#endif /* (COM_RX_RETAINED_COUNT) > 0u */
 #if (COM_RX_ARRAY_STORAGE) == STD_ON
         uint32 offset = state.ArrayBytes;
 #endif /* (COM_RX_ARRAY_STORAGE) == STD_ON */
@@ -647,11 +688,25 @@ boolean Com_InitRx(void)
                 return FALSE;
             }
         }
+#if (COM_RX_RETAINED_COUNT) > 0u
+        const uint32 held = Com_RxIPdus[i].Retention.Slot;
+        if (held != 0u) {
+            Com_RxCopies[held - 1u] = (Com_RxCopyType){
+                .FinishInline = Com_RxIPdus[i].SignalProcessing == COM_DEFERRED
+            };
+        }
+#endif /* (COM_RX_RETAINED_COUNT) > 0u */
 #if COM_RX_NEEDS_OWNERS || ((COM_RX_ARRAY_STORAGE) == STD_ON) || \
-    ((COM_RX_SIGNAL_GROUP_COUNT) > 0u)
+    ((COM_RX_SIGNAL_GROUP_COUNT) > 0u) || \
+    (((COM_RX_RETAINED_COUNT) > 0u) && ((COM_RX_ACK_CALLBACK_COUNT) > 0u))
         const Com_IPduConfigType *layout = &Com_RxIPdus[i].Layout;
         for (uint32 j = 0u; j < layout->SignalCount; ++j) {
             const Com_SignalIdType id = Com_RxSignalRefs[layout->FirstRef + j];
+#if ((COM_RX_RETAINED_COUNT) > 0u) && ((COM_RX_ACK_CALLBACK_COUNT) > 0u)
+            if ((held != 0u) && Com_RxAcks[id].Notify) {
+                Com_RxCopies[held - 1u].FinishInline = TRUE;
+            }
+#endif /* Retention and Rx ACK */
 #if (COM_RX_SIGNAL_GROUP_COUNT) > 0u
             Com_RxGroupOf[id] =
                 Com_GroupForRef(Com_RxSignalGroups, COM_RX_SIGNAL_GROUP_COUNT,
@@ -670,7 +725,7 @@ boolean Com_InitRx(void)
             }
 #endif /* (COM_RX_ARRAY_STORAGE) == STD_ON */
         }
-#endif /* Rx owner map, array storage or signal groups configured */
+#endif /* Rx owner map, array storage, groups or retained Rx ACK */
     }
 
 #if (COM_RX_TP_COUNT) > 0
@@ -686,6 +741,11 @@ boolean Com_InitRx(void)
         Com_StartRxSignal((Com_SignalIdType)id, TRUE);
         Com_DeferredSamples[id] = (Com_DeferredSignalType){ 0 };
     }
+#if (COM_RX_RETAINED_COUNT) > 0u
+    if (retained != (COM_RX_RETAINED_COUNT)) {
+        return FALSE;
+    }
+#endif /* (COM_RX_RETAINED_COUNT) > 0u */
 #if (COM_RX_DM) == STD_ON
     Com_InitRxDM();
 #endif /* (COM_RX_DM) == STD_ON */
@@ -707,6 +767,14 @@ void Com_SetRxGroupMember(PduIdType id, boolean start, boolean initialize)
         }
     }
 
+#if (COM_RX_RETAINED_COUNT) > 0u
+    const uint32 held = Com_RxIPdus[id].Retention.Slot;
+    if (!start && (held != 0u) &&
+        (Com_RxCopies[held - 1u].Phase != COM_COPY_IDLE)) {
+        /* Revoke the indication even if its hook has not yet returned. */
+        Com_RxCopies[held - 1u].Phase = COM_COPY_DRAINING;
+    }
+#endif /* (COM_RX_RETAINED_COUNT) > 0u */
 #if COM_HAS_RX_METADATA
     Com_ResetRxId(&Com_RxIPdus[id], start && initialize);
 #endif /* COM_HAS_RX_METADATA */
@@ -868,7 +936,7 @@ static boolean Com_RxFieldFits(const Com_SignalConfigType *signal,
  * The caller owns the PDU until this indication returns. A failed TP
  * session supplies NULL_PTR to select the invalid handling below. */
 static boolean Com_DecodeMembers(const Com_SignalIdType *members, uint32 count,
-                                 const PduInfoType *pdu,
+                                 const PduInfoType *pdu, PduLengthType received,
                                  Com_RxSampleType *values, boolean *invalid,
                                  boolean *replace)
 {
@@ -885,8 +953,7 @@ static boolean Com_DecodeMembers(const Com_SignalIdType *members, uint32 count,
 #endif /* TP Rx and invalid actions */
     {
         for (uint32 i = 0u; i < count; ++i) {
-            if (!Com_RxFieldFits(&Com_RxSignalConfigs[members[i]],
-                                 pdu->SduLength)) {
+            if (!Com_RxFieldFits(&Com_RxSignalConfigs[members[i]], received)) {
                 return FALSE;
             }
         }
@@ -1007,6 +1074,12 @@ static PduLengthType Com_RxMetaBytes(const Com_RxIPduConfigType *config)
  * the hook. A stop followed by a restart cannot revive the old session. */
 static boolean Com_RxStillActive(PduIdType id)
 {
+#if (COM_RX_RETAINED_COUNT) > 0u
+    const uint32 held = Com_RxIPdus[id].Retention.Slot;
+    if ((held != 0u) && (Com_RxCopies[held - 1u].Phase == COM_COPY_DRAINING)) {
+        return FALSE;
+    }
+#endif /* (COM_RX_RETAINED_COUNT) > 0u */
 #if (COM_RX_TP_COUNT) > 0
     const uint16 slot = Com_RxIPdus[id].TpSlot;
     if ((slot != 0u) && (Com_TpSessions[slot - 1u].Phase != COM_TP_FINISHING)) {
@@ -1028,14 +1101,26 @@ static void Com_PublishRxIPdu(PduIdType rxPduId, const PduInfoType *pdu)
     const Com_RxIPduConfigType *config = &Com_RxIPdus[rxPduId];
     const boolean deferred = config->SignalProcessing == COM_DEFERRED;
     const Com_IPduConfigType *ipdu = &config->Layout;
-#if (COM_RX_DM) == STD_ON
-    const Com_RxDeadlineType *timer = &Com_RxDeadlines[rxPduId];
-#endif /* (COM_RX_DM) == STD_ON */
 #if ((COM_RX_TP_COUNT) > 0) && ((COM_RX_INVALID) == STD_OFF)
     if (pdu == NULL_PTR) {
         return;
     }
 #endif /* TP Rx without invalid actions */
+#if ((COM_RX_TP_COUNT) > 0) && ((COM_RX_INVALID) == STD_ON)
+    PduLengthType received = (pdu != NULL_PTR) ? pdu->SduLength : 0u;
+#else
+    PduLengthType received = pdu->SduLength;
+#endif /* TP Rx with invalid actions */
+#if (COM_RX_RETAINED_COUNT) > 0u
+    /* A bounded copy must not turn an oversized dynamic signal into a
+     * shorter valid one. Only the eligibility check needs the wire length. */
+    if (config->Retention.Slot != 0u) {
+        received = Com_RxCopies[config->Retention.Slot - 1u].Received;
+    }
+#endif /* (COM_RX_RETAINED_COUNT) > 0u */
+#if (COM_RX_DM) == STD_ON
+    const Com_RxDeadlineType *timer = &Com_RxDeadlines[rxPduId];
+#endif /* (COM_RX_DM) == STD_ON */
 #if COM_RX_BATCH
     /* Keep a complete TP session or an addressed frame atomic. */
     const boolean batch =
@@ -1094,7 +1179,7 @@ static void Com_PublishRxIPdu(PduIdType rxPduId, const PduInfoType *pdu)
         Com_RxSampleType values[COM_RX_MAX_GROUP_SIGNALS];
         boolean invalid;
         boolean replace;
-        if (!Com_DecodeMembers(members, count, pdu, values, &invalid,
+        if (!Com_DecodeMembers(members, count, pdu, received, values, &invalid,
                                &replace)) {
             continue;
         }
@@ -1173,15 +1258,22 @@ static void Com_PublishRxIPdu(PduIdType rxPduId, const PduInfoType *pdu)
 #endif /* COM_RX_BATCH */
 }
 
-/* Only a successful complete SDU reaches the shared timer and hook. */
-static void Com_ProcessRxIPdu(PduIdType rxPduId, const PduInfoType *pdu)
+#if COM_RX_ADMISSION
+/**
+ * @brief Refresh the shared deadline and run the hook at indication.
+ * @param[in] rxPduId Validated handle of a complete IF or TP reception.
+ * @param[in] pdu Non-null descriptor borrowed for this call.
+ * @retval TRUE The I-PDU can be processed or copied.
+ * @retval FALSE Inactive or vetoed. A veto still refreshes the deadline.
+ */
+static boolean Com_AcceptRxIPdu(PduIdType rxPduId, const PduInfoType *pdu)
 {
 #if ((COM_RX_DM) == STD_ON) || ((COM_IPDU_GROUP_COUNT) > 0u)
     SchM_Enter_Com_RxSignal();
 #if (COM_IPDU_GROUP_COUNT) > 0u
     if (!Com_RxStillActive(rxPduId)) {
         SchM_Exit_Com_RxSignal();
-        return;
+        return FALSE;
     }
 #endif /* (COM_IPDU_GROUP_COUNT) > 0u */
 #if (COM_RX_DM) == STD_ON
@@ -1209,10 +1301,23 @@ static void Com_ProcessRxIPdu(PduIdType rxPduId, const PduInfoType *pdu)
                 Com_PublishRxIPdu(rxPduId, NULL_PTR);
             }
 #endif /* (COM_RX_TP_COUNT) > 0 */
-            return;
+            return FALSE;
         }
     }
+#else
+    (void)pdu;
 #endif /* (COM_RX_CALLOUT_COUNT) > 0 */
+    return TRUE;
+}
+#endif /* COM_RX_ADMISSION */
+
+static void Com_ProcessRxIPdu(PduIdType rxPduId, const PduInfoType *pdu)
+{
+#if COM_RX_ADMISSION
+    if (!Com_AcceptRxIPdu(rxPduId, pdu)) {
+        return;
+    }
+#endif /* COM_RX_ADMISSION */
     Com_PublishRxIPdu(rxPduId, pdu);
 }
 
@@ -1362,6 +1467,120 @@ void Com_TpRxIndication(PduIdType id, Std_ReturnType result)
 }
 #endif /* (COM_RX_TP_COUNT) > 0 */
 
+#if (COM_RX_RETAINED_COUNT) > 0u
+/* Ignore surplus bytes beyond the last possible configured field. */
+static PduLengthType Com_RxCopyBytes(PduIdType id, PduLengthType received)
+{
+    const PduLengthType limit = Com_RxIPdus[id].Layout.Length;
+    return (received < limit) ? received : limit;
+}
+
+/* A release can deliver the next source. Finish its release after the
+ * current call returns, even on immediate rejection (SWS_PduR_91002). */
+static void Com_ReturnRxBuffer(PduIdType id, Com_RxCopyType *copy)
+{
+    SchM_Enter_Com_RxSignal();
+    if (copy->Releasing) {
+        copy->ReturnDue = TRUE;
+        SchM_Exit_Com_RxSignal();
+        return;
+    }
+    copy->Releasing = TRUE;
+    do {
+        copy->ReturnDue = FALSE;
+        copy->Phase = COM_COPY_IDLE;
+        SchM_Exit_Com_RxSignal();
+        PduR_ComReleaseRxBuffer(id);
+        SchM_Enter_Com_RxSignal();
+    } while (copy->ReturnDue);
+    copy->Releasing = FALSE;
+    SchM_Exit_Com_RxSignal();
+}
+
+void Aosar_ComRxCopyComplete(PduIdType id, Std_ReturnType result)
+{
+    if ((Com_GetStatus() != COM_INIT) || (id >= Com_RxIPduCount)) {
+        return;
+    }
+    const uint32 slot = Com_RxIPdus[id].Retention.Slot;
+    if ((slot == 0u) || (slot > (COM_RX_RETAINED_COUNT))) {
+        return;
+    }
+    Com_RxCopyType *copy = &Com_RxCopies[slot - 1u];
+    SchM_Enter_Com_RxSignal();
+    if ((copy->Phase != COM_COPY_PENDING) &&
+        (copy->Phase != COM_COPY_DRAINING)) {
+        SchM_Exit_Com_RxSignal();
+        return;
+    }
+    const boolean publish = copy->Phase == COM_COPY_PENDING;
+    copy->Phase = COM_COPY_PROCESSING;
+    SchM_Exit_Com_RxSignal();
+    if (publish && (result == E_OK)) {
+        const PduLengthType bytes = Com_RxCopyBytes(id, copy->Received);
+        const PduInfoType pdu = { copy->Data, NULL_PTR, bytes };
+        Com_PublishRxIPdu(id, &pdu);
+    }
+    Com_ReturnRxBuffer(id, copy);
+    if (result != E_OK) {
+        (void)Det_ReportRuntimeError(COM_MODULE_ID, 0u, COM_SID_RX_INDICATION,
+                                     COM_E_IPDU_LOST);
+    }
+}
+
+/**
+ * @brief Borrow the descriptor only for this call.
+ * @param[in] id Validated retained IF handle with one lower source at a time.
+ * @param[in] pdu Non-null descriptor with readable payload until release.
+ * @see SWS_Com_00954, SWS_Com_00574, SWS_Com_00816
+ */
+static void Com_ReceiveRetained(PduIdType id, const PduInfoType *pdu)
+{
+    const Com_RxIPduConfigType *config = &Com_RxIPdus[id];
+    Com_RxCopyType *copy = &Com_RxCopies[config->Retention.Slot - 1u];
+    SchM_Enter_Com_RxSignal();
+    if (copy->Phase != COM_COPY_IDLE) {
+        /* The single outstanding source cannot be returned twice. */
+        SchM_Exit_Com_RxSignal();
+        return;
+    }
+    copy->Phase = COM_COPY_PROCESSING;
+    copy->Received = pdu->SduLength;
+    SchM_Exit_Com_RxSignal();
+#if COM_RX_ADMISSION
+    if (!Com_AcceptRxIPdu(id, pdu)) {
+        Com_ReturnRxBuffer(id, copy);
+        return;
+    }
+#endif /* COM_RX_ADMISSION */
+    if (pdu->SduLength <= (COM_DMA_THRESHOLD)) {
+        Com_PublishRxIPdu(id, pdu);
+        Com_ReturnRxBuffer(id, copy);
+        return;
+    }
+    SchM_Enter_Com_RxSignal();
+#if (COM_IPDU_GROUP_COUNT) > 0u
+    /* The hook may stop and restart the last owner (SWS_Com_00684). */
+    if (!Com_RxStillActive(id)) {
+        SchM_Exit_Com_RxSignal();
+        Com_ReturnRxBuffer(id, copy);
+        return;
+    }
+#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
+    copy->Phase = COM_COPY_PENDING;
+    SchM_Exit_Com_RxSignal();
+    /* Only the configured prefix is needed. Keep the received length for
+     * field checks so an oversized dynamic value is never truncated. */
+    const PduLengthType bytes = Com_RxCopyBytes(id, pdu->SduLength);
+    const boolean finishInline = copy->FinishInline;
+    const Std_ReturnType result = Aosar_ComStartRxCopy(
+        id, pdu->SduDataPtr, copy->Data, bytes, finishInline);
+    if (finishInline || (result != E_OK)) {
+        Aosar_ComRxCopyComplete(id, result);
+    }
+}
+#endif /* (COM_RX_RETAINED_COUNT) > 0u */
+
 void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
 {
     if (Com_GetStatus() != COM_INIT) {
@@ -1377,6 +1596,10 @@ void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
                (PduInfoPtr->MetaDataPtr == NULL_PTR)) {
         COM_STOP_OR_RETURN_VOID(COM_SID_RX_INDICATION, COM_E_PARAM_POINTER);
 #endif /* COM_HAS_RX_METADATA */
+#if (COM_RX_RETAINED_COUNT) > 0u
+    } else if (Com_RxIPdus[RxPduId].Retention.Slot != 0u) {
+        Com_ReceiveRetained(RxPduId, PduInfoPtr);
+#endif /* (COM_RX_RETAINED_COUNT) > 0u */
     } else {
         Com_ProcessRxIPdu(RxPduId, PduInfoPtr);
     }

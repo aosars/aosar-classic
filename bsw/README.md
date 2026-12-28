@@ -72,7 +72,7 @@ Follow stricter project rules for upgrades or formal approval.
 | Required | R21.8 | Decide if the host stop belongs to the claimed scope |
 | Advisory | R8.9, R20.1 | Check section placement and startup on target |
 | Advisory | R2.3, R2.5, D4.8, D4.9 | Check exported names, users and macros |
-| Advisory | R11.5, R17.11, D4.5 | Check byte access, termination and names |
+| Advisory | R11.4, R11.5, R17.11, D4.5 | Check the host alignment probe, byte access, termination and names |
 | Advisory | D1.2, R20.5 | Check compiler extensions and host section markers |
 | Advisory | R20.10 | Verify CanTp short names with the ECU headers |
 
@@ -104,7 +104,8 @@ again when changing the preprocessor, ECU names or IdsM headers.
 
 ### Memory mapping deviations (MISRA C:2025 R8.9, R20.1)
 
-The R8.9 deviation covers thirteen private objects named in one function each.
+The R8.9 deviation covers fourteen private objects used by a single function
+in at least one configuration.
 [SWS_MemMap_00018][scope] requires configurable placement. Block-scope
 `static` preserves lifetime, but [SWS_MemMap_00023][scope] prohibits mapping
 headers inside functions. Keep internal linkage at file scope and restrict
@@ -114,6 +115,9 @@ direct references to each object's owner.
   networks for later events. Com's serial ticks reuse `Com_RxAckCounts`,
   `Com_RxInvalidCounts`, `Com_RxExpiredIds`, `Com_TxBatch` and `Com_TxExpired`.
   Only entries written for the current tick are consumed.
+- `VAR_CLEARED` — Without routed pulls only `Com_SubmitTxIPdu` names
+  `Com_TxFrames`. The retained IF peer may read a handle's image across
+  ticks until confirmation or final stop. A stack copy would expire early.
 - `VAR_CLEARED` — `Com_InitTx` binds `Com_TpLive`, `Com_TpFrozen` and
   optional `Com_TxShadowBytes`. The first two double as layout masks only
   before initial packing. All slices outlive the initializing call.
@@ -178,7 +182,8 @@ consumers, signal groups, filters or error policies change.
 - **R2.5** — Keep `COM_E_SKIPPED_TRANSMISSION` and `COM_E_IPDU_LOST`
   available to diagnostic clients in [Com.h](communication/Com/include/Com.h)
   across ECU variants (`SWS_Com_91015`). A build without TP sends may
-  never report the first code. Neither host can report the second.
+  never report the first code. Only the standalone IF peer exercises
+  the second. Both CAN hosts reject retention.
   [C99 checks](../tests/public_macros.c) verify their values. Reassess
   actual use for each delivery.
 - **R2.3** — Both host `ComStack_Types.h` files publish `BufReq_ReturnType`,
@@ -218,6 +223,12 @@ payload into the mailbox before returning, even with later confirmation.
 Callers must keep objects live and `memcpy` ranges disjoint. Verify actual
 capacity and lifetime again for each target binding.
 
+- **Retained IF.** The [serial peer](../tests/unit/Com/retained/test_copy.c)
+  owns static source bytes until release. Com stores only the received
+  length and phase with the destination. The descriptor may expire before
+  completion. The R11.4 decision for this probe permits conversion to
+  `uintptr_t` to observe actual alignment. It never converts back.
+  Recheck alignment with the target linker, sections and DMA hardware.
 - **Array values.** `Com_ReserveArray` bounds fields by the remaining I-PDU
   space. `Com_ArrayValueFits` checks configured lengths against the field.
   [Configured values](../config/host-three/src/Com_Cfg.c) use static arrays

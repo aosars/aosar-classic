@@ -59,7 +59,7 @@
 | 要求级 | R21.8 | 确认主机终止是否纳入声明范围 |
 | 建议级 | R8.9、R20.1 | 核查目标段放置和启动行为 |
 | 建议级 | R2.3、R2.5、D4.8、D4.9 | 核查导出名称、使用方和宏 |
-| 建议级 | R11.5、R17.11、D4.5 | 核查字节访问、终止行为和命名 |
+| 建议级 | R11.4、R11.5、R17.11、D4.5 | 核查主机对齐探针、字节访问、终止行为和命名 |
 | 建议级 | D1.2、R20.5 | 核查编译器扩展和主机段标记 |
 | 建议级 | R20.10 | 用 ECU 头文件核对 CanTp 事件短名 |
 
@@ -85,13 +85,15 @@ R8.7 和 [R15.5 项目策略][exits] 不计入这 14 项待核条目。
 
 ### 内存映射偏差（MISRA C:2025 R8.9、R20.1）
 
-R8.9 偏差限于以下十三个私有对象。[SWS_MemMap_00018][scope] 要求支持可配置的段分配。
+R8.9 偏差限于以下十四个私有对象，至少在一种配置中仅由一个函数按名访问。[SWS_MemMap_00018][scope] 要求支持可配置的段分配。
 块作用域的 `static` 能保留静态寿命，但 [SWS_MemMap_00023][scope] 禁止在函数体内
-包含映射头。这些对象保留文件作用域和内部链接，各自仅由一个函数按名访问。
+包含映射头。这些对象保留文件作用域和内部链接，按各配置复核实际引用。
 
 - `VAR_CLEARED` — `CanSM_Init` 将 `CanSM_Controllers` 分片交给各网络处理后续事件。
   Com 串行调度复用 `Com_RxAckCounts`、`Com_RxInvalidCounts`、`Com_RxExpiredIds`、
   `Com_TxBatch` 和 `Com_TxExpired`，仅消费当拍写入的条目。
+- `VAR_CLEARED` — 关闭路由取数时，仅 `Com_SubmitTxIPdu` 按名使用 `Com_TxFrames`。
+  IF 对端可跨拍读取同句柄的保留镜像直到确认或最后一个所属组停止，栈上副本会过早失效。
 - `VAR_CLEARED` — `Com_InitTx` 绑定 `Com_TpLive`、`Com_TpFrozen` 和可选的
   `Com_TxShadowBytes`。前两个池仅在初值打包前借作布局掩码。各切片在初始化返回后持续有效。
 - `VAR_CLEARED` — `Com_PublishRxIPdu` 用 `Com_RxNotices` 暂存 TP 或元数据路由的回调和
@@ -142,7 +144,7 @@ R20.1 偏差仅适用于按 [SWS_MemMap_00003][mapping] 在段边界重复包含
   ECU 实际使用了这些名称，须按其接口清单复核。例外不涵盖私有定义。
 - **R2.5** — 为各 ECU 变体的诊断调用方在 [Com.h](communication/Com/include/Com.h)
   保留 `COM_E_SKIPPED_TRANSMISSION` 和 `COM_E_IPDU_LOST`（`SWS_Com_91015`）。
-  未启用 TP 发送的构建可能不会报告前者，两套主机均无后者的上报路径。
+  未启用 TP 发送的构建可能不会报告前者。只有独立 IF 对端验证后者，两套 CAN 主机均拒绝保留。
   [C99 检查](../tests/public_macros.c)核对编码，交付时按 ECU 复核实际使用情况。
 - **R2.3** — 两套主机的 `ComStack_Types.h` 均公开 [B18](../docs/bsw-requirements.zh-CN.md#跨模块要求)
   的 `BufReq_ReturnType`、`TpDataStateType` 和 `RetryInfoType`。为保持 C99 接口稳定，
@@ -171,6 +173,10 @@ R20.1 偏差仅适用于按 [SWS_MemMap_00003][mapping] 在段边界重复包含
 每套目标绑定均须重新验证实际容量和生命周期。
 调用方须保证对象在使用期间有效，`memcpy` 的源和目的区间互不重叠。
 
+- **保留 IF 缓冲区**　[串行对端](../tests/unit/Com/retained/test_copy.c)将静态源数据
+  保留至释放。Com 在目标区旁只记录接收长度和阶段，描述符可在复制完成前失效。
+  探针按 R11.4 记录指针转为 `uintptr_t` 的用途，仅观察地址对齐且不反向转换。
+  目标端仍须结合链接器、内存段和 DMA 硬件复核对齐。
 - **数组值**　`Com_ReserveArray` 按 I-PDU 剩余空间校验字段。
   `Com_ArrayValueFits` 按字段容量校验配置值长度。
   [配置值](../config/host-three/src/Com_Cfg.c) 使用静态数组，由 `COM_ARRAY_VALUE`

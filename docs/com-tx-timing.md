@@ -123,6 +123,9 @@ immediate Tx processing. It keeps no deferred Tx callback queue.
   `Com_TriggerTransmit` supplies bytes. Only its later `E_OK` result notifies.
   Wait for all earlier results on that handle before an independent pull,
   including a hardware completion still due after a group restart.
+  The [retained IF peer](bsw-configuration.md#retained-if-buffers)
+  rejects a conflicting pull. A successful pull blocks a queued direct
+  submission until the peer returns its result.
 - A standalone explicit send succeeds independently of N-Times. When a
   pure MIXED cycle counts toward an active event, Com waits for N+1
   successes before notifying.

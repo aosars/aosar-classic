@@ -23,6 +23,17 @@
 #include "PduR_Cfg.h"
 #include "Std_Types.h"
 
+#if defined(PDUR_COM_RELEASE_RX_BUFFER) && \
+    ((PDUR_COM_RELEASE_RX_BUFFER) == STD_ON)
+/**
+ * @brief Return one retained source to the configured IF provider.
+ * @param[in] RxPduId Com destination handle for the completed reception.
+ * @note Synchronous. Serialize by handle. Requires an external provider.
+ * @see SWS_PduR_91002, SWS_PduR_00951
+ */
+void PduR_ComReleaseRxBuffer(PduIdType RxPduId);
+#endif /* PduR release binding */
+
 /** @brief TP sources follow the NORMAL source range. */
 #ifndef PDUR_TP_TX_ROUTE_COUNT
 #define PDUR_TP_TX_ROUTE_COUNT 0u
@@ -53,7 +64,9 @@ Std_ReturnType PduR_ComCancelTransmit(PduIdType TxPduId);
  * @param[in] TxPduId Local source handle selected by Com.
  * @param[in] PduInfoPtr Non-null descriptor. Direct routes require SduLength
  *                       readable bytes. Pull routes allow a null SDU.
- *                       Borrow all inputs read-only until return.
+ *                       Borrow the descriptor and metadata through return.
+ *                       Only a retained IF peer may keep accepted SDU bytes
+ *                       until confirmation or stop.
  *                       Supply four CAN_ID_32 bytes in platform order or
  *                       the configured TP address (1, 2, 4 or 5 bytes)
  *                       in MetaDataPtr, separate from SduLength.

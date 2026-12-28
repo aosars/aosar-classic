@@ -307,6 +307,24 @@ if(ecu_dir STREQUAL "${config_root}/host")
         endif()
     endif()
     add_subdirectory(integration/cantp)
+    # Retained IF buffers belong to an independent peer, never to the
+    # Classical CAN or CAN FD routes (SWS_CANIF_CONSTR_00017).
+    foreach(name IN ITEMS retained retained_retry)
+        aosar_add_config_headers(${name}_headers)
+        target_include_directories(${name}_headers INTERFACE unit/Com/retained)
+        if(name STREQUAL "retained_retry")
+            target_compile_definitions(${name}_headers INTERFACE
+                COM_RETRY_FAILED_TRANSMIT_REQUESTS=STD_ON
+            )
+        endif()
+        aosar_add_comm(${name}_com Com ${name}_headers)
+        add_host_test(test_com_${name} com_${name} unit/Com/retained/test_copy.c
+            ${name}_com test_schm_binding aosar_host_det unity
+            aosar_comm_headers aosar_comm_layouts
+        )
+        set_property(TARGET test_com_${name} PROPERTY C_STANDARD 11)
+    endforeach()
+
     # Exercise TP without adding a transport route to the CAN hosts.
     aosar_add_config_headers(tp_headers)
     target_include_directories(tp_headers INTERFACE unit/Com/tp)
@@ -528,6 +546,7 @@ if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")
         aosar_add_comm(group_com Com group_headers)
         add_com_callback_test(test_com_groups com_groups group)
         target_sources(test_com_groups PRIVATE support/tx_ack.c)
+        target_link_libraries(test_com_groups PRIVATE aosar_host_det)
 
         add_library(mode_headers INTERFACE)
         target_link_libraries(mode_headers INTERFACE tx_headers)

@@ -123,6 +123,9 @@ typedef enum
 typedef struct
 {
     Com_IPduConfigType Layout; /**< Range in Com_RxSignalRefs. */
+#if (COM_RX_RETAINED_COUNT) > 0u
+    Com_RetentionType Retention; /**< Local IF destination, zero by default. */
+#endif                           /* (COM_RX_RETAINED_COUNT) > 0u */
 #if (COM_RX_TP_COUNT) > 0
     uint16 TpSlot; /**< One-based TP slot in handle order, zero for NORMAL. */
 #if COM_HAS_RX_METADATA
@@ -140,6 +143,36 @@ typedef struct
 #endif                  /* (COM_RX_CALLOUT_COUNT) > 0 */
     Com_SignalProcessingType SignalProcessing; /**< Publication timing. */
 } Com_RxIPduConfigType;
+
+#if (COM_RX_RETAINED_COUNT) > 0u
+/**
+ * @brief Start a copy on the serial integration adapter outside RxSignal.
+ * @param[in] id Com IF handle with one outstanding lower buffer at most.
+ * @param[in] src Lower payload valid until PduR_ComReleaseRxBuffer.
+ * @param[out] dest Com storage for length bytes until completion.
+ * @param[in] length Received bytes within the configured I-PDU length.
+ * @param[in] finishInline TRUE for DEFERRED processing or an Rx ACK.
+ * @retval E_OK With finishInline, all bytes copied before return. Otherwise
+ *         accepted for exactly one completion callback, inline or later.
+ * @retval E_NOT_OK Rejected. Neither pointer may be used after return.
+ * @note Return the final result without a callback when finishInline is
+ *       TRUE. Reject if unavailable. Handle unaligned portions and coherency.
+ * @see SWS_Com_00300, SWS_Com_00301, SWS_Com_00954, SWS_BSW_00266
+ */
+Std_ReturnType Aosar_ComStartRxCopy(PduIdType id, const uint8 *src, uint8 *dest,
+                                    PduLengthType length, boolean finishInline);
+
+/**
+ * @brief Finish one accepted copy in the serialized Com context.
+ * @param[in] id Com receive handle passed to Aosar_ComStartRxCopy.
+ * @param[in] result E_OK for the complete payload, E_NOT_OK on failure.
+ * @pre The adapter has ceased all accesses to both buffers.
+ * @note Return the source once. A stopped transfer cannot publish. Report
+ *       COM_E_IPDU_LOST on failure. Ignore unknown or idle handles.
+ * @see SWS_Com_00955, SWS_Com_00956
+ */
+void Aosar_ComRxCopyComplete(PduIdType id, Std_ReturnType result);
+#endif /* (COM_RX_RETAINED_COUNT) > 0u */
 
 #ifndef AOSAR_COUNT_ROWS
 /** @brief Receive lists indexed by the Com I-PDU handle. */
@@ -576,6 +609,18 @@ static inline boolean Com_ValidateRxLayout(const Com_RxIPduConfigType *config,
         return FALSE;
     }
 #endif /* (COM_RX_CALLOUT_COUNT) > 0 */
+#if (COM_RX_RETAINED_COUNT) > 0u
+    if (!Com_ValidRetention(&config->Retention, ipdu->Type,
+                            COM_RX_RETAINED_COUNT)) {
+        return FALSE;
+    }
+#if (COM_META_DATA_SUPPORT) == STD_ON
+    /* The adapter retains only the SDU. CAN_ID_32 stays synchronous. */
+    if ((config->Retention.Slot != 0u) && (config->MetaData != NULL_PTR)) {
+        return FALSE;
+    }
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+#endif /* (COM_RX_RETAINED_COUNT) > 0u */
     if (!Com_ReserveIPdu(ipdu, check)) {
         return FALSE;
     }
