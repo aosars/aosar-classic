@@ -75,7 +75,7 @@ MIXED 的纯周期帧也可提供这次成功（`SWS_Com_00494`）。
 [GRP-01 至 GRP-19](../tests/acceptance/test_com_groups.c)。
 两个接收组共享经典 CAN I-PDU，两个发送组共享 CAN FD I-PDU。
 `com_rx_timeout` 使用 Dem 测试替身验证
-[DM-01 至 DM-14](../tests/acceptance/test_com_rx_timeout.c)。
+[DM-01 至 DM-15](../tests/acceptance/test_com_rx_timeout.c)。
 
 | 用例 | 主机预期行为 |
 | --- | --- |
@@ -121,6 +121,7 @@ DM-11 在起点接收两帧后注入 Bus-off，
 | DM-12 | 更新位清零时独立计时器继续计时，置位后重载。 |
 | DM-13 | FD 组更新和到期时各上报一次事件 65535，更新位清零不重载。Dem 拒绝上报并重启分组后，关闭监控期间不上报。重新启用后先收电池帧，两拍后收 FD 组。两者同拍到期，拒绝电池事件 1 不影响事件 65535。 |
 | DM-14 | 连续 15 拍拒绝 FD 上报。第 3 拍在 Dem 内刷新 FD 组影子，核对三个成员均已恢复初值。逐拍核对电池事件 1 每 5 拍到期、FD 事件 65535 每 3 拍到期，第 15 拍两者同时到期。恢复收帧后，在 FD 剩 1 拍时反初始化并重新初始化。启动分组后电池首期为 10 拍，FD 组等待首次更新。 |
+| DM-15 | 第 2 拍刷新电池，第 4 拍刷新 FD 组。拒绝 FD 上报，两路仍在第 7 拍同拍到期。随后改为拒绝电池上报。第 9 拍刷新 FD 组，第 11 拍刷新电池。第 12、15 拍只有 FD 组到期，第 16 拍只有电池到期。 |
 
 [partial]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=45
 [frame]: ../config/README.zh-CN.md#多信号接收

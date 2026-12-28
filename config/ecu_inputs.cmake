@@ -9,7 +9,7 @@ foreach(table stamp IN ZIP_LISTS tables stamps)
     file(CONFIGURE OUTPUT "${stamp}" CONTENT "${digest}\n")
 endforeach()
 file(GLOB_RECURSE headers RELATIVE "${ecu}"
-    "${ecu}/include/*" "${ecu}/src/*.h")
+    "${pattern}/include/*" "${pattern}/src/*.h")
 set(inputs "")
 foreach(header IN LISTS headers)
     file(SHA256 "${ecu}/${header}" digest)

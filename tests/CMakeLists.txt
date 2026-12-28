@@ -283,7 +283,7 @@ endif()
 if(ecu_dir STREQUAL "${config_root}/host")
     set(reference_ecu TRUE)
     if(CMAKE_GENERATOR MATCHES "Ninja" AND NOT AOSAR_COM_DEV_ERROR_DETECT)
-        foreach(script IN ITEMS ecu tp_routes com_callbacks)
+        foreach(script IN ITEMS ecu tp_routes com_callbacks com_dem)
             set(work "${CMAKE_BINARY_DIR}/ext-${script}")
             file(MAKE_DIRECTORY "${work}")
             add_test(NAME external_${script}
@@ -293,6 +293,11 @@ if(ecu_dir STREQUAL "${config_root}/host")
                     -P "${CMAKE_CURRENT_SOURCE_DIR}/integration/${script}.cmake"
                 WORKING_DIRECTORY "${work}"
             )
+            if(MSVC)
+                # Run the ECUs in parallel, with one writer per compiler PDB.
+                set_tests_properties(external_${script} PROPERTIES
+                    ENVIRONMENT "CMAKE_BUILD_PARALLEL_LEVEL=1")
+            endif()
         endforeach()
         if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
             # Make a missing CFLAGS baseline visible in the object comparison.

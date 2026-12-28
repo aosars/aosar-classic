@@ -158,18 +158,21 @@ the CSV. The host build can cover only part of a target dependency.
   [timeout event IDs](bsw-configuration.md#com-timeout-events) before
   narrowing. Sweep every 16-bit ID with one, 32768 and 65535 entries.
   Verify the Dem prototype and status codes at compile time. Import
-  typed IDs from `Dem.h`. After shrinking and restoring the table, read
-  back all entries and six bindings with Retry on and off. Reject an
-  invalid last entry in a full table. Check FD group replacement before
-  Dem reports. Use the Dem stub to check Tx reports
+  typed IDs from `Dem.h`. Check the optional
+  [generated event table](bsw-configuration.md#generated-dem-event-tables)
+  for ordered keys, BSW ownership, standard reporting and supported
+  counter or time classes for Com. Verify both debounce switches in the
+  preprocessor and in C. After removing and restoring an Rx
+  or Tx event, read back all entries and six bindings. Check Retry on
+  and off. Reject an invalid last entry in a full table. Check FD group
+  replacement before Dem reports. Use the Dem stub to check Tx reports
   and [repeated Classical CAN and FD expiry](com-groups.md#acceptance-contract)
-  through rejection, group restart and Com reinitialization.
+  through separate refreshes, rejection, group restart and reinitialization.
   Check that a synchronous Dem callback can rewrite a signal or restart
   its group. Comtype and Com remain partial. Verify time conversion,
   metadata defaults and references to metadata items and Dem events in
-  ARXML. Confirm that each selected BSW
-  event uses standard reporting and counter- or time-based debouncing by
-  Dem. Check the ABI on the MCU.
+  ARXML. Verify the installed Dem's reporting and debounce behavior
+  and check the ABI on the MCU.
 - **Runtime reporting.** LSduR, PduR and Spi require `Det_ReportRuntimeError`
   (`CP_SWS_LSduR_91015`, `SWS_PduR_91001`, `SWS_Spi_00389`). Verify this
   separately from [host development checks](../bsw/CMakeLists.txt).

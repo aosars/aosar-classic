@@ -3,7 +3,7 @@
 
 /**
  * @file test_com_rx_timeout.c
- * @brief Exercise receive processing and DM-01 through DM-14 on the host.
+ * @brief Exercise receive processing and DM-01 through DM-15 on the host.
  */
 
 #include "CanIf_Cfg.h"
@@ -1097,6 +1097,63 @@ static void test_repeated_deadlines(void)
     check_battery(4u);
 }
 
+/* DM-15. Refresh one deadline at a time. Both periods end on tick 7,
+ * then only the FD group expires on tick 12 (SWS_Com_00889). */
+static void test_shifted_deadlines(void)
+{
+    const Com_SignalGroupIdType group = ComConf_ComSignalGroup_FdRecord;
+    rejected_event = 65535u;
+    inject_battery();
+    indicate_record(0x31u);
+    tick(2u);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.record_failed);
+    inject_battery();
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.record_failed);
+    tick(1u);
+    indicate_record(0x41u);
+    tick(2u);
+    check_battery(0u);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.record_failed);
+    TEST_ASSERT_EQUAL_UINT(2u, observed.record_passed);
+    TEST_ASSERT_EQUAL_UINT(2u, observed.passed);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignalGroup(group));
+    check_record(0x124u, 0xABu, 4u);
+    observed.capture_record = TRUE;
+    tick(1u);
+    check_battery(1u);
+    TEST_ASSERT_EQUAL_UINT(2u, observed.record_failed);
+    TEST_ASSERT_FALSE(observed.capture_record);
+    check_record(0u, 0u, 0u);
+
+    /* Switch the rejected report to battery. Refresh each timer with
+     * one tick left and check the fresh data in the FD snapshot. */
+    rejected_event = 1u;
+    tick(2u);
+    indicate_record(0x51u);
+    tick(2u);
+    check_battery(1u);
+    TEST_ASSERT_EQUAL_UINT(2u, observed.record_failed);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignalGroup(group));
+    check_record(0x125u, 0xABu, 4u);
+    inject_battery();
+    tick(1u);
+    check_battery(1u);
+    TEST_ASSERT_EQUAL_UINT(3u, observed.record_failed);
+    tick(2u);
+    check_battery(1u);
+    TEST_ASSERT_EQUAL_UINT(3u, observed.record_failed);
+    tick(1u);
+    check_battery(1u);
+    TEST_ASSERT_EQUAL_UINT(4u, observed.record_failed);
+    tick(1u);
+    check_battery(2u);
+    TEST_ASSERT_EQUAL_UINT(4u, observed.record_failed);
+    TEST_ASSERT_EQUAL_UINT(3u, observed.passed);
+    TEST_ASSERT_EQUAL_UINT(3u, observed.record_passed);
+    TEST_ASSERT_EQUAL_UINT(3u, observed.record_acks);
+}
+
 static void test_signal_group_array_publication(void)
 {
     const Com_SignalGroupIdType group = ComConf_ComSignalGroup_FdPage;
@@ -1904,6 +1961,7 @@ int main(void)
     RUN_TEST(test_signal_group_snapshot);
     RUN_TEST(test_signal_group_deadline);
     RUN_TEST(test_repeated_deadlines);
+    RUN_TEST(test_shifted_deadlines);
     RUN_TEST(test_signal_group_array_publication);
     RUN_TEST(test_dynamic_reception);
     RUN_TEST(test_fixed_array_reception);

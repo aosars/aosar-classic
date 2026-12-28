@@ -2,27 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 cmake_minimum_required(VERSION 3.25)
 
-# Exercise the FD shadow and array groups alongside the Classic CAN routes.
-include("${CMAKE_CURRENT_LIST_DIR}/ecu_checks.cmake")
 set(ecu "${CMAKE_CURRENT_BINARY_DIR}/ecu")
-file(COPY "${root}/config/host-three/" DESTINATION "${ecu}")
-set(header "${ecu}/include/Com_Cfg.h")
-set(table "${ecu}/src/Com_Cfg.c")
-set(configure "${CMAKE_COMMAND}" -G Ninja -S "${root}" -DBUILD_TESTING=OFF
-    "-DCMAKE_C_COMPILER=${compiler}" "-DAOSAR_CONFIG_DIR=${ecu}"
-    "-DAOSAR_TRUSTED_CONFIG_DIR=${ecu}")
-execute_process(COMMAND ${configure} -B native COMMAND_ERROR_IS_FATAL ANY)
-set(check "${CMAKE_COMMAND}" --build native --target aosar_check_config)
-if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
-    # Use host section markers and Det declarations to compile Com with
-    # the Generic toolchain. No target code runs on the build machine.
-    set(memmap "${CMAKE_CURRENT_BINARY_DIR}/native/adapters/host/memmap")
-    execute_process(COMMAND ${configure} -B cross -DCMAKE_SYSTEM_NAME=Generic
-        "-DAOSAR_MEMMAP_DIR=${memmap}"
-        "-DAOSAR_DET_PLATFORM_DIR=${root}/adapters/host"
-        COMMAND_ERROR_IS_FATAL ANY)
-    set(cross "${CMAKE_COMMAND}" --build cross --target aosar_host_config)
-endif()
+include("${CMAKE_CURRENT_LIST_DIR}/com_ecu.cmake")
 
 # ECUC_Com_10001, ECUC_Com_10032. Check both selectors independently.
 # The callout header can collect several files. Only its name is bounded.
@@ -127,7 +108,7 @@ change("${header}" "${count} 6u" "${count} 5u")
 reject_config("${tx0}")
 reject_config("${tx0}")
 change("${table}" "${command}" "${shared}")
-check_events(65535 1 -DTEST_REDUCED_EVENTS)
+check_events(65535 1 -DTEST_REDUCED_TX)
 change("${header}" "${count} 5u" "${count} 6u")
 reject_config("Unexpected ECU table length")
 change("${table}" "    ${symbol}_FdRecord,\n};"
@@ -146,6 +127,22 @@ set(last "FdRecord       65535u")
 change("${events}" "${last}" "FdRecord 65534u")
 check_events(65534 50)
 change("${events}" "FdRecord 65534u" "${last}")
+# Shrink the Rx end at the high bit. Keep the Dem symbol intact while
+# rebinding the FD group to the typed Tx event, then restore the last row.
+change("${events}" "${last}" "FdRecord 32768u")
+check_events(32768 50)
+change("${table}" "    ${symbol}_FdRecord,\n" "")
+change("${header}" "${count} 6u" "${count} 5u")
+reject_config("${layout}")
+reject_config("${layout}")
+change("${table}" "${rx}" ".TimeoutEvent = ${symbol}_CommandState,")
+check_events(32768 50 -DTEST_REDUCED_RX)
+change("${header}" "${count} 5u" "${count} 6u")
+reject_config("Unexpected ECU table length")
+write_input("${table}" "${original_table}")
+check_events(32768 50)
+change("${events}" "FdRecord 32768u" "${last}")
+check_events(65535 50)
 reject_change("${events}" "BatteryVoltage 1u" "BatteryVoltage 0u" "${bad}")
 check_events(65535 50)
 reject_change("${events}" "${last}" "FdRecord 65536u" "${bad}")

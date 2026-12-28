@@ -35,14 +35,23 @@ int main(void)
 #else
     const uint32 retryEvents[3] = { page, 48u, 49u };
 #endif /* defined(TEST_DEFAULT_EVENTS) */
-    const uint32 expected[] = { 1u,
-                                page,
-                                48u,
-                                49u,
-#ifndef TEST_REDUCED_EVENTS
-                                50u,
-#endif /* !defined(TEST_REDUCED_EVENTS) */
-                                EXPECTED_FD_EVENT };
+#ifdef TEST_REDUCED_RX
+    const uint32 record = 49u;
+#else
+    const uint32 record = EXPECTED_FD_EVENT;
+#endif /* defined(TEST_REDUCED_RX) */
+    const uint32 expected[] = {
+        1u,
+        page,
+        48u,
+        49u,
+#ifndef TEST_REDUCED_TX
+        50u,
+#endif /* !defined(TEST_REDUCED_TX) */
+#ifndef TEST_REDUCED_RX
+        EXPECTED_FD_EVENT,
+#endif /* !defined(TEST_REDUCED_RX) */
+    };
     _Static_assert((COM_TIMEOUT_EVENT_COUNT) ==
                        (sizeof(expected) / sizeof(expected[0])),
                    "Unexpected Dem table");
@@ -55,8 +64,7 @@ int main(void)
     }
     const uint32 base = COM_RX_SIGNAL_COUNT;
     if ((Com_RxPolicies[ComConf_ComSignal_BatteryVoltage].TimeoutEvent != 1u) ||
-        (Com_RxPolicies[ComConf_ComSignal_FdCount].TimeoutEvent !=
-         EXPECTED_FD_EVENT) ||
+        (Com_RxPolicies[ComConf_ComSignal_FdCount].TimeoutEvent != record) ||
         (Com_TxSignalConfigs[ComConf_ComSignal_FdPageFlagsTx - base]
              .TimeoutEvent != retryEvents[0]) ||
         (Com_TxSignalConfigs[ComConf_ComSignal_FdCountTx - base].TimeoutEvent !=
