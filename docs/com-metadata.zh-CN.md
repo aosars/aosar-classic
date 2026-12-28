@@ -4,7 +4,7 @@
 [配置](bsw-configuration.zh-CN.md#元数据) | [路线图](roadmap.zh-CN.md)
 
 普通 I-PDU 的[临时发送 ID](com-explicit-send.zh-CN.md#验收契约)已通过 TRG-16。
-META-01 至 META-28 覆盖配置、诊断、持久发送和[接收](../tests/acceptance/test_com_rx_timeout.c)，
+META-01 至 META-29 覆盖配置、诊断、持久发送和[接收](../tests/acceptance/test_com_rx_timeout.c)，
 包括组快照和 CAN FD 回环。使用[缓存式 TP](com-tp.zh-CN.md) 时，
 Com 保存 N-SDU 地址元组，CanTp 由此生成帧 ID 和反向流控（FC）地址。
 
@@ -124,6 +124,7 @@ FD 填充后接收动态部分为 11 字节。四字节元数据不计入 `SduLe
 | META-26 | 在两种总线上核对 TP 临时覆盖、重启后的持久地址及默认值。 |
 | META-27 | 拒绝 TP 类型和顺序错误、缺失默认值及无法编码的发送地址。 |
 | META-28 | 增量构建验证开关默认值、零槽位和接口选择。 |
+| META-29 | 在两种总线上区分两个 TP 槽，保留完整接收初值，初始化时拒绝大于 255 的发送地址。 |
 
 - META-04 开启 DET 核对服务 ID，关闭时核对输出不变。
 - META-11 在首次发送或重试前，由另一 I-PDU 的超时通知将持久 A 更新为 C。
@@ -137,7 +138,7 @@ FD 填充后接收动态部分为 11 字节。四字节元数据不计入 `SduLe
   和 Mixed 29（五字节）。派发前复用临时缓冲区，依次核对首帧、反向 FC、最后一个连续帧、
   发送确认和接收结果。停组后仍可读到最近的地址。保留式重启时接收端保留该地址，
   发送端使用持久地址元组。另测单次覆盖后直接普通发送，并分别只对一个方向做初始化重启。
-  接收恢复地址 0x11/0x22，发送恢复 1/2。Mixed 29 的地址扩展也分别恢复为 0x43 和 3。
+  每次均核对另一方向的值保持不变。
 - [META-27](../tests/integration/cantp/cross.cmake) 在 Linux Generic 构建中验证原生表检查器。
   [META-28](../tests/integration/tp_routes.cmake) 保持内嵌原生检查器为零槽，仅在 Generic
   目标端把接收或发送槽数改为非零。分别使用常量、仅预处理为非零和仅 C 求值为非零的表达式。
@@ -147,6 +148,18 @@ FD 填充后接收动态部分为 11 字节。四字节元数据不计入 `SduLe
   传空指针触发时不发帧，传非空临时地址时保持固定 ID。
   数组接口关闭时，Linux 检查原生静态库中的六个信号与信号组服务及元数据主动发送接口。
   普通主动发送接口始终可用。
+- [META-29](../tests/integration/cantp/stack/test_stack.c) 分别为 Normal Fixed 和
+  Mixed 29 配置不同的默认值。收帧前读取本地 16 位地址对 `0x0111/0x0222` 或
+  `0x11/0x22` 加扩展字节 `0x43`。发送组初始化重启后的首次普通发送使用
+  `255/0` 或 `1/2` 加扩展字节 `3`。核对反向 FC 及回环后另一接收槽的值。
+  在一路写入持久地址并临时覆盖一次。两组均不重启，先触发另一路使用自己的默认值，
+  再触发原路使用持久地址。核对每次反向 FC 和两路接收地址，并在经典 CAN 与 CAN FD
+  之间交换路由角色。
+  [直接初始化用例](../tests/integration/cantp/CMakeLists.txt)分别置位发送源地址和目标地址的高字节。
+  开启 DET 时上报 `COM_E_INIT_FAILED`，关闭时 Com 保持未初始化，读取不改变输出。
+  [Generic 构建](../tests/integration/cantp/cross.cmake)每次只修改一个接收或发送槽。
+  分别删除默认值、互换地址项、用 `CAN_ID_32` 替换 Normal Fixed 地址对或移除
+  Mixed 29 地址扩展。每次拒绝后恢复合法表并重建。
 
 [retry]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=38
 [invalidate]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=104

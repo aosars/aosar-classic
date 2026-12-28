@@ -87,8 +87,9 @@ LSduR 和 PduR 手写路由表在编译时检查条目数和源句柄位图，�
 NORMAL 组合。取消开关关闭和开启各六次构建，均覆盖四种 NORMAL 组合，
 验证无用户超时回调时的发送监控事件。纯 TP 先检查全局开关，再对两条请求超时取消的
 分段路由分别关闭 `CanTpTc`。上报事件 `0x604` 的单帧路由只监控，不请求取消。
-混合配置分别重复绑定 NORMAL 和 TP 源句柄。
-验证拒绝后，Linux 比对恢复后的原生与 Generic 配置对象。
+混合配置分别拒绝重复的 NORMAL 和 TP 源句柄。仅对一条分段路由开启取消，再交换两路设置。
+即使确认句柄和 N-SDU 句柄不同，也须核对所映射的通道。拒绝缺失的下层能力或多余的取消请求后，
+Linux 比对恢复后的原生与 Generic 配置对象。
 
 | NORMAL 收 / 发 | Com I-PDU 收 / 发 | CanIf 帧收 / 发 |
 | --- | --- | --- |
@@ -407,6 +408,12 @@ NORMAL I-PDU 的[主机配置](com-metadata.zh-CN.md)在偏移零处支持一个
 `CAN_ID_32`，缓存式 TP 使用 [CanTp 地址元组](#cantp)。
 Com 每个槽位必须引用相应类型的[默认项][md-item]。对于 NORMAL，校验器沿
 [PduR][pr-meta] 和 [LSduR][ls-meta] 核对 CanIf 的条目，两级路由均无法改变顺序和长度。
+
+CAN TP 的构建检查和 `Com_Init` 共用元数据项顺序和默认值校验。Extended 使用 16 位目标地址，
+Normal Fixed 和 Mixed 29 依次使用 16 位源地址、目标地址。各发送地址须能编码到帧中的一个字节。
+按平台字节序存储各项。Mixed 11 和 Mixed 29 的地址扩展单独占 8 位。只检查已配置项所占的字节。
+接收默认值用于收帧前的本地读取，每个地址保留完整 16 位。见 [META-29](com-metadata.zh-CN.md#验收契约)。
+
 `host-three` 通过 ExtGroup 和 ExtWindow 接收实际 ID，接收测试还覆盖延迟处理和信号组。
 MDT 验收表还为 FdData 和 FdPage 使用 FdStream 的掩码，验证影子组和数组组发送。
 

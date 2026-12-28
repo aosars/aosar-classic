@@ -334,7 +334,8 @@ typedef struct
  * @param[in] item ECU binding borrowed for this check, null if unaddressed.
  * @param[in] lengthBytes N-SDU address bytes, zero on frame routes.
  * @retval TRUE The binding matches the configured route and byte count.
- * @retval FALSE Missing, extra, reordered or incompatible items.
+ * @retval FALSE Missing default, extra, reordered or incompatible items.
+ * @see ECUC_Com_10023, ECUC_Com_10024, SWS_Com_CONSTR_00891
  * @see ECUC_EcuC_00075, ECUC_EcuC_00076, constr_5059, TPS_ECUC_06086
  * @see SWS_CanTp_00331, SWS_CanTp_00334
  */
@@ -344,6 +345,9 @@ static inline boolean Com_ValidateTpAddress(boolean transport,
 {
     if (item == NULL_PTR) {
         return lengthBytes == 0u;
+    }
+    if (item->DefaultValue == NULL_PTR) {
+        return FALSE;
     }
     const Com_MetaDataItemType *items = item->Items;
     if (transport && ((lengthBytes == 4u) || (lengthBytes == 5u))) {

@@ -402,19 +402,9 @@ static boolean Com_InitTx(void)
         }
         assigned[i] = FALSE;
     }
-    /* Each I-PDU needs its own PduR source to identify confirmations
-     * and TP cancellations. NORMAL sources precede TP sources. Reuse
-     * the signal flags since each I-PDU owns at least one signal. */
-    const uint32 normalCount = PDUR_TX_ROUTE_COUNT;
-    for (uint32 id = 0u; id < (COM_TX_IPDU_COUNT); ++id) {
-        const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[id];
-        const uint32 source = ipdu->PduRId;
-        if ((source >= (COM_TX_IPDU_COUNT)) ||
-            ((source >= normalCount) != (ipdu->Layout.Type == COM_TP)) ||
-            assigned[source]) {
-            return FALSE;
-        }
-        assigned[source] = TRUE;
+    /* Reuse the cleared flags since each I-PDU owns at least one signal. */
+    if (!Com_ValidateTxSources(Com_TxIPdus, PDUR_TX_ROUTE_COUNT, assigned)) {
+        return FALSE;
     }
     /* Layout masks borrow both pools. Pack only after the final check. */
     for (uint32 id = 0u; id < (COM_TX_IPDU_COUNT); ++id) {

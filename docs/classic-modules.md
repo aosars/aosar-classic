@@ -117,10 +117,15 @@ the CSV. The host build can cover only part of a target dependency.
   TP-16 checks independent Rx timers and shared minima from different
   signals. `Com_Init` checks NORMAL and TP Tx sources in one linear pass.
   Direct tests cover duplicates, swaps across ranges and out-of-range
-  IDs with DET off and on. TP-30/31 check late CTS and CF confirmation with and
-  without cancellation on both buses. Large Data Path callbacks,
-  ARXML references, conversion from seconds and post-build variants
-  remain open.
+  IDs with DET off and on. The same validator accepts 240 of 823543
+  mappings for two NORMAL and five TP sources. TP-30/31 check late CTS
+  and CF confirmation, simultaneous and staggered deadlines and recovery
+  with and without cancellation on both buses.
+  [META-29](com-metadata.md#acceptance-contract) checks Tx address limits
+  at initialization and independent local Rx defaults. The build rejects
+  missing and reordered items in each slot. Large Data Path callbacks,
+  ARXML references, conversion from seconds and post-build variants remain
+  open.
   [Tx transfer properties](bsw-configuration.md#tx-transfer-properties)
   cover all five policies on the host. Check member selection in reference
   order and compare actual lengths before FD padding. Generate the same

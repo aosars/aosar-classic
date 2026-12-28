@@ -134,6 +134,13 @@ The one-byte SF has a one-tick deadline and never requests cancellation.
 It reports `PREFAILED` once for `0x604`. Its late confirmation still
 delivers the ACK without a second Dem report.
 
+TP-30/31 also overlap the two segmented sends on separate channels.
+Submit FD one Com tick before Classical CAN. The subsequent deadlines
+expire together. Require one `PREFAILED` each for `0x430` and `0x431`
+in either order. Reverse the start order and let only Classical CAN
+expire. Deliver its late CTS, then complete FD on its last valid tick.
+Only FD reports `PREPASSED`. Reuse both channels and verify both payloads.
+
 TP-21 and TP-26–29 check [success callbacks](com-tx-timing.md#tx-success-notifications)
 after whole transfers. Skipped periods and segment copies earn no success.
 TP-27 checks that rejection and acceptance alone leave the count at zero.

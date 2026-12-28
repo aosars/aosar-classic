@@ -367,6 +367,31 @@ endif()
 profile(0 0 OFF ON)
 profile(2 0 OFF ON CANCEL)
 profile(2 2 OFF ON CANCEL)
+# TP-30/31. Leave cancellation enabled for just one sender at a time.
+# Reversing the callbacks must not change which peer supplies Tc.
+foreach(disabled IN ITEMS 0 1)
+    math(EXPR off_slot "6 + ${disabled}")
+    math(EXPR on_slot "7 - ${disabled}")
+    set(source "PDUR_TX_ROUTE_COUNT) + ${disabled}u,")
+    set(guard "#if (COM_CANCELLATION_SUPPORT) == STD_ON")
+    set(binding "${source}\n${guard}\n      .CancelOnTimeout = ")
+    set(off ".FcSlot = ${off_slot}u },\n      .Tc = ")
+    set(on ".FcSlot = ${on_slot}u },\n      .Tc = ")
+    set(reason "Invalid CanTp configuration or TP route")
+    change("${ecu}/src/Com_Cfg.c" "${binding}TRUE" "${binding}FALSE")
+    change("${ecu}/src/CanTp_Cfg.c" "${off}TRUE" "${off}FALSE")
+    check_map_recovery()
+    foreach(attempt RANGE 1 2)
+        reject_route(src/CanTp_Cfg.c "${on}TRUE" "${on}FALSE" "${reason}")
+        check_map_recovery()
+        reject_route(src/Com_Cfg.c "${binding}FALSE" "${binding}TRUE"
+            "${reason}")
+        check_map_recovery()
+    endforeach()
+    change("${ecu}/src/Com_Cfg.c" "${binding}FALSE" "${binding}TRUE")
+    change("${ecu}/src/CanTp_Cfg.c" "${off}FALSE" "${off}TRUE")
+    check_map_recovery()
+endforeach()
 # Reuse the first NORMAL or TP source. Both maps have valid counts,
 # but confirmations can no longer reach the second I-PDU.
 reject_route(src/Com_Cfg.c ".PduRId = 1u" ".PduRId = 0u"

@@ -27,6 +27,9 @@
 #include "Com_FilterConfig.h" /* IWYU pragma: export */
 #include "ComStack_Types.h"
 #include "Std_Types.h"
+#if COM_HAS_TP_METADATA
+#include "Platform_Types.h"
+#endif /* COM_HAS_TP_METADATA */
 
 #if (COM_TX_ERROR_NOTIFICATION) == STD_ON
 #include <stddef.h>
@@ -254,6 +257,32 @@ extern const Com_SignalGroupConfigType
 /** @brief Indexed by the Com transmit confirmation handle. */
 extern const Com_TxIPduConfigType Com_TxIPdus[COM_TX_IPDU_COUNT];
 
+/**
+ * @brief Check that each Tx source identifies exactly one I-PDU.
+ * @param[in] ipdus Non-null table of COM_TX_IPDU_COUNT validated layouts.
+ * @param[in] normalCount Number of NORMAL sources preceding TP sources.
+ * @param[in,out] assigned Non-null cleared flags, one per Tx source.
+ *     Scratch contents are unspecified on failure. Neither pointer is kept.
+ * @retval TRUE Sources form a permutation within each transport type.
+ * @retval FALSE A source is out of range, duplicated or of the wrong type.
+ * @see SWS_Com_00432, ECUC_Com_00761
+ */
+static inline boolean Com_ValidateTxSources(const Com_TxIPduConfigType *ipdus,
+                                            uint32 normalCount,
+                                            boolean *assigned)
+{
+    for (uint32 id = 0u; id < (COM_TX_IPDU_COUNT); ++id) {
+        const uint32 source = ipdus[id].PduRId;
+        if ((source >= (COM_TX_IPDU_COUNT)) ||
+            ((source >= normalCount) != (ipdus[id].Layout.Type == COM_TP)) ||
+            assigned[source]) {
+            return FALSE;
+        }
+        assigned[source] = TRUE;
+    }
+    return TRUE;
+}
+
 #if (COM_TX_METADATA_SHADOW_COUNT) > 0
 /** @brief One-based staging slot per Tx shadow. Zero means a fixed route. */
 extern const uint16 Com_TxShadowSlots[COM_TX_SHADOW_COUNT];
@@ -323,6 +352,43 @@ extern const Com_SignalIdType Com_TxSignalRefs[COM_TX_SIGNAL_COUNT];
 
 /** @brief Indexed by signal handle minus COM_RX_SIGNAL_COUNT. */
 extern const Com_TxSignalConfigType Com_TxSignalConfigs[COM_TX_SIGNAL_COUNT];
+
+#if COM_HAS_TP_METADATA
+/**
+ * @brief Check the item sequence and the CAN TP sender's default address.
+ * @param[in] ipdu Non-null ECU row borrowed for this check.
+ * @retval TRUE The binding is valid and each transmitted address fits.
+ * @retval FALSE A default is missing, malformed or too wide for CAN TP.
+ * @see ECUC_Com_10023, ECUC_Com_10024, SWS_CanTp_00334
+ * @see ECUC_CanTp_00254, ECUC_CanTp_00255
+ */
+static inline boolean Com_ValidateTxAddress(const Com_TxIPduConfigType *ipdu)
+{
+#if ((COM_TX_TP_COUNT) > 0) && COM_HAS_TX_METADATA
+    const uint8 width = ipdu->TpAddressLength;
+    const Com_MetaDataConfigType *item = ipdu->MetaData;
+    if (!Com_ValidateTpAddress(ipdu->Layout.Type == COM_TP, item, width)) {
+        return FALSE;
+    }
+    /* Fixed and NORMAL routes use no TP address bytes. Mixed 11 only
+     * carries N_AE. Extended has one 16-bit item, the 29-bit formats two. */
+    if (width <= 1u) {
+        return TRUE;
+    }
+#if CPU_BYTE_ORDER == LOW_BYTE_FIRST
+    const uint32 high = 1u;
+#else
+    const uint32 high = 0u;
+#endif /* CPU_BYTE_ORDER == LOW_BYTE_FIRST */
+    const uint8 *bytes = item->DefaultValue->Bytes;
+    return (bytes[high] == 0u) && ((width == 2u) || (bytes[high + 2u] == 0u));
+#else
+    /* Only the receiver can bind an N-SDU address in this profile. */
+    return Com_ValidateTpAddress(ipdu->Layout.Type == COM_TP, ipdu->MetaData,
+                                 0u);
+#endif /* ((COM_TX_TP_COUNT) > 0) && COM_HAS_TX_METADATA */
+}
+#endif /* COM_HAS_TP_METADATA */
 
 /**
  * @brief Check cyclic timing and event repetitions for one selection.
@@ -459,13 +525,7 @@ static inline boolean Com_ValidateTxLayout(const Com_TxIPduConfigType *ipdu,
     }
 #endif /* (COM_TX_TP_COUNT) > 0 */
 #if COM_HAS_TP_METADATA
-#if ((COM_TX_TP_COUNT) > 0) && COM_HAS_TX_METADATA
-    const uint8 addressBytes = ipdu->TpAddressLength;
-#else
-    const uint8 addressBytes = 0u;
-#endif /* ((COM_TX_TP_COUNT) > 0) && COM_HAS_TX_METADATA */
-    if (!Com_ValidateTpAddress(layout->Type == COM_TP, ipdu->MetaData,
-                               addressBytes)) {
+    if (!Com_ValidateTxAddress(ipdu)) {
         return FALSE;
     }
 #elif ((COM_META_DATA_SUPPORT) == STD_ON) && ((COM_TX_TP_COUNT) == 0)

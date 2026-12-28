@@ -19,9 +19,17 @@ extern CbkHandleIdType route_ack_handle;
 
 /** @brief Deadline reports since startup, independent of the ACK table. */
 extern uint32 route_event_count;
-/** @brief Last reported event and status, valid after the first report. */
-extern Dem_EventIdType route_event_id;
-/** @brief Status paired with route_event_id. */
-extern Dem_EventStatusType route_event_status;
+/** @brief One Tx deadline report on the serial host. */
+typedef struct
+{
+    Dem_EventIdType id; /**< Configured event of the reporting route. */
+    Dem_EventStatusType
+        status; /**< PREFAILED on expiry, PREPASSED on success. */
+} route_event;
+
+/** @brief Latest report, valid once route_event_count is positive. */
+extern route_event route_last;
+/** @brief Previous report, valid after two calls, including same-tick pairs. */
+extern route_event route_previous;
 
 #endif /* TEST_ROUTE_ACK_H */

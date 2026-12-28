@@ -595,41 +595,33 @@ static void test_cancel_requires_monitoring(void)
  * standalone byte, never part of the preceding 16-bit target. */
 static void test_default_address(void)
 {
-    Com_TxIPduConfigType ipdu = Com_TxIPdus[STREAM];
     Com_MetaDataValueType value = { { 255u, 0u, 255u, 0u, 255u } };
     Com_MetaDataConfigType item = address;
     item.DefaultValue = &value;
-    ipdu.MetaData = &item;
-    TEST_ASSERT_TRUE(valid_tp_default(&ipdu));
+    TEST_ASSERT_TRUE(valid_layout(5u, &item));
     value.Bytes[0] = 0u;
     value.Bytes[1] = 1u;
-    TEST_ASSERT_FALSE(valid_tp_default(&ipdu));
+    TEST_ASSERT_FALSE(valid_layout(5u, &item));
     item.Items[0] = COM_TARGET_ADDRESS_16;
     item.Items[1] = COM_NO_ITEM;
     item.Items[2] = COM_NO_ITEM;
-    ipdu.TpAddressLength = 2u;
-    TEST_ASSERT_FALSE(valid_tp_default(&ipdu));
+    TEST_ASSERT_FALSE(valid_layout(2u, &item));
     item.Items[0] = COM_ADDRESS_EXTENSION_8;
-    ipdu.TpAddressLength = 1u;
-    TEST_ASSERT_TRUE(valid_tp_default(&ipdu));
+    TEST_ASSERT_TRUE(valid_layout(1u, &item));
     value.Bytes[1] = 0u;
     value.Bytes[2] = 0u;
     value.Bytes[3] = 1u;
+    item.Items[0] = COM_TARGET_ADDRESS_16;
+    TEST_ASSERT_TRUE(valid_layout(2u, &item));
     item = address;
     item.DefaultValue = &value;
-    ipdu.TpAddressLength = 5u;
-    TEST_ASSERT_FALSE(valid_tp_default(&ipdu));
+    TEST_ASSERT_FALSE(valid_layout(5u, &item));
     item.Items[2] = COM_NO_ITEM;
-    ipdu.TpAddressLength = 4u;
-    TEST_ASSERT_FALSE(valid_tp_default(&ipdu));
+    TEST_ASSERT_FALSE(valid_layout(4u, &item));
     value.Bytes[3] = 0u;
-    TEST_ASSERT_TRUE(valid_tp_default(&ipdu));
+    TEST_ASSERT_TRUE(valid_layout(4u, &item));
     item.DefaultValue = NULL_PTR;
-    TEST_ASSERT_FALSE(valid_tp_default(&ipdu));
-    ipdu.MetaData = NULL_PTR;
-    TEST_ASSERT_FALSE(valid_tp_default(&ipdu));
-    ipdu.TpAddressLength = 0u;
-    TEST_ASSERT_TRUE(valid_tp_default(&ipdu));
+    TEST_ASSERT_FALSE(valid_layout(4u, &item));
 }
 
 /* ADR-17. This ECU has TP only on Tx. The NORMAL receive path
