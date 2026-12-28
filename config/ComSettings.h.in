@@ -1,0 +1,69 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file Aosar_ComSettings.h
+ * @brief Report the Com settings evaluated by the native checker.
+ */
+
+#ifndef AOSAR_COM_SETTINGS_H
+#define AOSAR_COM_SETTINGS_H
+
+#include "Com_Config.h"
+#ifdef AOSAR_DEM_API
+#include "Dem.h"
+#endif /* defined(AOSAR_DEM_API) */
+#ifdef AOSAR_DEM_TABLES
+#include "Dem_Cfg.h"
+#endif /* defined(AOSAR_DEM_TABLES) */
+
+#include <stddef.h>
+#include <stdio.h>
+
+/* Emit only evaluated settings, after validating the linked ECU. A target
+ * can otherwise change the units of valid ticks or shrink a live table.
+ * An absent event list permits numeric IDs. An empty list permits none. */
+static inline boolean report_com_settings(void)
+{
+    static const struct
+    {
+        const char *name; /**< Precompile macro checked on the target. */
+        uint32 value;     /**< Native setting after applying ECU defaults. */
+    } settings[] = {
+#ifdef COM_MAIN_RX_TIME_BASE_US
+        { "COM_MAIN_RX_TIME_BASE_US", COM_MAIN_RX_TIME_BASE_US },
+#endif /* defined(COM_MAIN_RX_TIME_BASE_US) */
+#ifdef COM_MAIN_TX_TIME_BASE_US
+        { "COM_MAIN_TX_TIME_BASE_US", COM_MAIN_TX_TIME_BASE_US },
+#endif /* defined(COM_MAIN_TX_TIME_BASE_US) */
+        { "COM_RX_DM", COM_RX_DM },
+        { "COM_META_DATA_SUPPORT", COM_META_DATA_SUPPORT },
+        { "COM_RX_METADATA_COUNT", COM_RX_METADATA_COUNT },
+        { "COM_TX_METADATA_COUNT", COM_TX_METADATA_COUNT },
+        { "COM_RX_METADATA_DEFERRED_COUNT", COM_RX_METADATA_DEFERRED_COUNT },
+        { "COM_RX_METADATA_SHADOW_COUNT", COM_RX_METADATA_SHADOW_COUNT },
+        { "COM_TX_METADATA_SHADOW_COUNT", COM_TX_METADATA_SHADOW_COUNT },
+        { "COM_RX_TIMEOUT_DEM", COM_RX_TIMEOUT_DEM },
+        { "COM_TX_TIMEOUT_DEM", COM_TX_TIMEOUT_DEM },
+#ifdef COM_TIMEOUT_EVENT_COUNT
+        { "COM_TIMEOUT_EVENT_COUNT", COM_TIMEOUT_EVENT_COUNT },
+#endif /* defined(COM_TIMEOUT_EVENT_COUNT) */
+#ifdef AOSAR_DEM_TABLES
+        { "AOSAR_DEM_EVENT_COUNT", AOSAR_DEM_EVENT_COUNT },
+        { "AOSAR_DEM_COUNTER_CLASS_COUNT", AOSAR_DEM_COUNTER_CLASS_COUNT },
+        { "AOSAR_DEM_TIME_CLASS_COUNT", AOSAR_DEM_TIME_CLASS_COUNT },
+        { "AOSAR_DEM_COUNTER_BASED_SUPPORT", AOSAR_DEM_COUNTER_BASED_SUPPORT },
+        { "AOSAR_DEM_TIME_BASED_SUPPORT", AOSAR_DEM_TIME_BASED_SUPPORT },
+@event_settings@
+#endif /* defined(AOSAR_DEM_TABLES) */
+    };
+    for (size_t i = 0u; i < (sizeof(settings) / sizeof(settings[0])); ++i) {
+        if (printf("%s=%lu\n", settings[i].name,
+                   (unsigned long)settings[i].value) < 0) {
+            return FALSE;
+        }
+    }
+    return fflush(stdout) == 0;
+}
+
+#endif /* AOSAR_COM_SETTINGS_H */

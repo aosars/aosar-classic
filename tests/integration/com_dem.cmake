@@ -26,6 +26,8 @@ accept_config()
 # Check its key but do not impose Com reporting rules on it.
 set(invalid "Invalid Dem event ID")
 set(bad "Missing or ineligible Com timeout event")
+set(battery "1u, 0u, AOSAR_DEM_KIND_BSW")
+set(swc "1u, 0u, AOSAR_DEM_KIND_SWC")
 reject_change("${source}" "{ 1u," "{ 0u," "${invalid} 0")
 reject_change("${source}" "{ 2u," "{ 1u," "${invalid} 1")
 reject_change("${source}" "{ 2u," "{ 48u," "${invalid} 47")
@@ -47,8 +49,26 @@ change("${table}" ".TimeoutEvent = ${symbol}_CommandByte,"
 set(byte "50u, 0u, AOSAR_DEM_KIND_BSW, AOSAR_DEM")
 change("${source}" "${byte}_STANDARD_REPORTING" "${byte}_WITH_MONITOR_DATA")
 check_events(65535 1 -DTEST_REDUCED_TX)
-reject_change("${source}" "1u, 0u, AOSAR_DEM_KIND_BSW"
-    "1u, 0u, AOSAR_DEM_KIND_SWC" "${bad} 1")
+reject_change("${source}" "${battery}" "${swc}" "${bad} 1")
+check_events(65535 1 -DTEST_REDUCED_TX)
+
+# Without an explicit list each direction must independently require
+# the shared BSW event, even when the other direction stops reporting.
+file(READ "${header}" shared_header)
+change("${header}" "#define COM_TIMEOUT_EVENT_COUNT 5u" "")
+accept_config()
+reject_change("${source}" "${battery}, AOSAR_DEM_STANDARD_REPORTING"
+    "${battery}, AOSAR_DEM_WITH_MONITOR_DATA" "${bad} 1")
+accept_config()
+foreach(side IN ITEMS RX TX)
+    set(key "COM_${side}_TIMEOUT_DEM")
+    change("${header}" "${key} STD_ON" "${key} STD_OFF")
+    accept_config()
+    reject_change("${source}" "${battery}" "${swc}" "${bad} 1")
+    accept_config()
+    change("${header}" "${key} STD_OFF" "${key} STD_ON")
+endforeach()
+write_input("${header}" "${shared_header}")
 check_events(65535 1 -DTEST_REDUCED_TX)
 write_input("${table}" "${original_table}")
 change("${header}" "COM_TIMEOUT_EVENT_COUNT 5u" "COM_TIMEOUT_EVENT_COUNT 6u")
@@ -76,8 +96,7 @@ execute_process(COMMAND "${CMAKE_COMMAND}" --build linked
 # Reject one wrong contract at a time. Check the same two owners
 # without an explicit list.
 function(check_owners)
-    reject_change("${source}" "1u, 0u, AOSAR_DEM_KIND_BSW"
-        "1u, 0u, AOSAR_DEM_KIND_SWC" "${bad} 1")
+    reject_change("${source}" "${battery}" "${swc}" "${bad} 1")
     reject_change("${source}" "${byte}_STANDARD_REPORTING"
         "${byte}_WITH_MONITOR_DATA" "${bad} 50")
     accept_config()
@@ -87,6 +106,8 @@ reject_change("${profile}" "uint16 EventId;" "uint32 EventId;"
     "Invalid Dem adapter key types")
 reject_change("${profile}" "uint16 ClassIndex;" "uint32 ClassIndex;"
     "Invalid Dem adapter key types")
+reject_change("${profile}" "sint16 FailedThreshold;" "uint16 FailedThreshold;"
+    "Invalid Dem counter class types")
 foreach(field IN ITEMS FailedThreshold PassedThreshold)
     reject_change("${profile}" "sint16 ${field};" "sint32 ${field};"
         "Invalid Dem counter class types")
@@ -131,6 +152,12 @@ change("${source}" "{ 47u," "{ 46u,")
 reject_config("${bad} 47")
 change("${header}" "#define COM_TIMEOUT_EVENT_COUNT 6u" "")
 accept_config()
+if(cross)
+    set(opt "#define COM_TX_TIMEOUT_DEM STD_ON")
+    reject_target("${header}" "${opt}"
+        "${opt}\n#define COM_TIMEOUT_EVENT_COUNT 0u"
+        "Inconsistent COM_TIMEOUT_EVENT_COUNT")
+endif()
 change("${source}" "{ 46u," "{ 47u,")
 change("${header}" "AOSAR_HOST_TX_RETRY STD_OFF" "AOSAR_HOST_TX_RETRY STD_ON")
 check_owners()
@@ -157,6 +184,12 @@ if(cross)
     reject_change("${profile}" "TIME_BASED_SUPPORT    STD_ON"
         "TIME_BASED_SUPPORT ${off}" "${support}")
     accept_config()
+    foreach(kind IN ITEMS COUNTER TIME)
+        set(key "AOSAR_DEM_${kind}_BASED_SUPPORT")
+        file(STRINGS "${profile}" line REGEX "^#define ${key} +STD_ON$")
+        reject_target("${profile}" "${line}" "#define ${key} STD_OFF"
+            "Inconsistent ${key}")
+    endforeach()
 endif()
 # Explicitly empty Com list, Rx reporting enabled but no owner bound.
 change("${table}" ".TimeoutEvent = DemConf_DemEventParameter_BatteryVoltage,"
@@ -166,6 +199,11 @@ change("${table}" ".TimeoutEvent = DemConf_DemEventParameter_FdRecord,"
 change("${header}" "COM_RX_TIMEOUT_DEM STD_OFF"
     "COM_RX_TIMEOUT_DEM STD_ON\n#define COM_TIMEOUT_EVENT_COUNT 0u")
 accept_config()
+if(cross)
+    reject_target("${header}" "#define COM_TIMEOUT_EVENT_COUNT 0u"
+        "enum { COM_TIMEOUT_EVENT_COUNT = 0 };"
+        "Inconsistent COM_TIMEOUT_EVENT_COUNT")
+endif()
 # Both algorithms may be disabled when their class tables are empty.
 change("${profile}" "COUNTER_BASED_SUPPORT STD_ON"
     "COUNTER_BASED_SUPPORT STD_OFF")

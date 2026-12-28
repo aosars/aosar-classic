@@ -89,9 +89,23 @@ reject_header("*Temporary;" "*MetaDataPtr;" "PDU field layout")
 
 # Generic uses the host ABI. A real target executable must never run.
 if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
-    configure_external(cross -DCMAKE_SYSTEM_NAME=Generic)
+    configure_external(cross -DCMAKE_SYSTEM_NAME=Generic
+        "-DCMAKE_C_FLAGS=$ENV{CFLAGS} -DTEST_COM_TARGET")
     set(cross "${CMAKE_COMMAND}" --build cross --target aosar_host_config)
     execute_process(COMMAND ${cross} COMMAND_ERROR_IS_FATAL ANY)
+    # Both builds have zero slots. Only the metadata switch changes
+    # the I-PDU layout. Neither direction supplies a time base here.
+    set(meta "#define COM_META_DATA_SUPPORT STD_OFF")
+    set(zero [=[#define COM_META_DATA_SUPPORT STD_ON
+#define COM_RX_METADATA_COUNT 0u
+#define COM_TX_METADATA_COUNT 0u]=])
+    reject_target("${header}" "${meta}" "${zero}"
+        "Inconsistent COM_META_DATA_SUPPORT")
+    foreach(side IN ITEMS RX TX)
+        set(key "COM_MAIN_${side}_TIME_BASE_US")
+        reject_target("${header}" "${meta}" "${meta}\n#define ${key} 1250u"
+            "Inconsistent ${key}")
+    endforeach()
 endif()
 
 # The checker must reject an invalid DET switch before compiling Com.

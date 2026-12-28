@@ -3,7 +3,7 @@
 
 /**
  * @file test_com_rx_timeout.c
- * @brief Exercise receive processing and DM-01 through DM-16 on the host.
+ * @brief Exercise receive processing and DM-01 through DM-17 on the host.
  */
 
 #include "CanIf_Cfg.h"
@@ -1226,6 +1226,79 @@ static void test_deadline_owners(void)
     check_record(0u, 0u, 0u);
 }
 
+/* DM-17. Start BatteryRx before or after VehicleRx relinquishes monitoring.
+ * Losing the last owner for even part of a tick restarts the first interval.
+ * Overlapping owners preserve all remaining ticks (SWS_Com_00772). */
+static void check_handoff(unsigned elapsed, boolean overlap,
+                          Dem_EventIdType rejected)
+{
+    Com_IpduGroupStop(vehicle);
+    (void)memset(&observed, 0, sizeof(observed));
+    rejected_event = rejected;
+    Com_IpduGroupStart(vehicle, TRUE);
+    inject_battery();
+    tick(elapsed);
+    if (overlap) {
+        Com_IpduGroupStart(battery, TRUE);
+    }
+    Com_DisableReceptionDM(vehicle);
+    Com_DisableReceptionDM(vehicle);
+    indicate_record(0x31u);
+    if (!overlap) {
+        Com_IpduGroupStart(battery, TRUE);
+    }
+    Com_EnableReceptionDM(vehicle);
+    Com_IpduGroupStop(battery);
+    Com_IpduGroupStop(battery);
+
+    /* Align the three-tick FD period with the next reachable battery
+     * deadline. If fewer than three ticks remain, use its next period. */
+    unsigned due = overlap ? (5u - elapsed) : 10u;
+    unsigned prior = 0u;
+    if (due < 3u) {
+        tick(due);
+        check_battery(1u);
+        due = 5u;
+        prior = 1u;
+    }
+    tick(due - 3u);
+    check_battery(prior);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.record_failed);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.record_passed);
+    indicate_record(0x41u);
+    tick(2u);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.record_failed);
+    check_battery(prior);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignalGroup(ComConf_ComSignalGroup_FdRecord));
+    check_record(0x124u, 0xABu, 4u);
+    observed.capture_record = TRUE;
+    Com_EnableReceptionDM(vehicle);
+    /* Check both simultaneous expiries and every intervening tick.
+     * Dem rejection must not change either period (SWS_Com_00889). */
+    for (unsigned offset = 0u; offset <= 15u; ++offset) {
+        tick(1u);
+        check_battery(prior + 1u + (offset / 5u));
+        TEST_ASSERT_EQUAL_UINT(1u + (offset / 3u), observed.record_failed);
+        TEST_ASSERT_EQUAL_UINT(1u, observed.passed);
+        TEST_ASSERT_EQUAL_UINT(1u, observed.record_passed);
+        if (offset == 0u) {
+            TEST_ASSERT_FALSE(observed.capture_record);
+            check_record(0u, 0u, 0u);
+        }
+    }
+}
+
+static void test_deadline_handoff(void)
+{
+    for (unsigned elapsed = 0u; elapsed < 5u; ++elapsed) {
+        check_handoff(elapsed, TRUE, 1u);
+        check_handoff(elapsed, FALSE, 1u);
+        check_handoff(elapsed, TRUE, 65535u);
+        check_handoff(elapsed, FALSE, 65535u);
+    }
+}
+
 static void test_signal_group_array_publication(void)
 {
     const Com_SignalGroupIdType group = ComConf_ComSignalGroup_FdPage;
@@ -2035,6 +2108,7 @@ int main(void)
     RUN_TEST(test_repeated_deadlines);
     RUN_TEST(test_shifted_deadlines);
     RUN_TEST(test_deadline_owners);
+    RUN_TEST(test_deadline_handoff);
     RUN_TEST(test_signal_group_array_publication);
     RUN_TEST(test_dynamic_reception);
     RUN_TEST(test_fixed_array_reception);

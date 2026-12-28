@@ -38,6 +38,9 @@
 #ifdef AOSAR_DEM_TABLES
 #include "check_dem.h"
 #endif /* defined(AOSAR_DEM_TABLES) */
+#ifdef AOSAR_CROSS_ECU
+#include "Aosar_ComSettings.h"
+#endif /* defined(AOSAR_CROSS_ECU) */
 #if defined(AOSAR_CANTP_TABLES)
 #include "CanTp.h"
 #include "CanTp_Config.h"
@@ -489,5 +492,10 @@ int main(void)
         }
     }
 #endif /* (COM_TX_IPDU_COUNT) > 0u */
+#ifdef AOSAR_CROSS_ECU
+    if (!report_com_settings()) {
+        return EXIT_FAILURE;
+    }
+#endif /* defined(AOSAR_CROSS_ECU) */
     return EXIT_SUCCESS;
 }

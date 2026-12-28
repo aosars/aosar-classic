@@ -1,0 +1,53 @@
+# Copyright 2026 AOSAR
+# SPDX-License-Identifier: Apache-2.0
+cmake_minimum_required(VERSION 3.25)
+
+# Run the existing native checker once. Keep diagnostics on stderr and
+# compare integer values, independent of the target's spelling or ABI.
+execute_process(COMMAND "${checker}" OUTPUT_VARIABLE settings
+    OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+if(settings STREQUAL "")
+    message(FATAL_ERROR "Missing Com checker output")
+endif()
+# Equal C values do not guarantee that #ifdef selects the same layout.
+set(checks "")
+foreach(key IN ITEMS COM_MAIN_RX_TIME_BASE_US COM_MAIN_TX_TIME_BASE_US
+                     COM_TIMEOUT_EVENT_COUNT)
+    if(settings MATCHES "(^|\n)${key}=")
+        set(condition "!defined(${key})")
+    else()
+        set(condition "defined(${key})")
+    endif()
+    string(APPEND checks "#if ${condition}\n#error \"Inconsistent ${key}\"\n"
+        "#endif /* ${condition} */\n")
+endforeach()
+
+# Transform the rows together to avoid copying the whole assertion block
+# for each additional event in a large generated table.
+string(REPLACE "\n" ";" settings "${settings}")
+set(event "DemConf_DemEventParameter_[A-Za-z0-9_]+")
+set(pattern "^(COM_[A-Z0-9_]+|AOSAR_DEM_[A-Z0-9_]+|${event})=([0-9]+)$")
+set(invalid "${settings}")
+list(FILTER invalid EXCLUDE REGEX "${pattern}")
+if(NOT invalid STREQUAL "")
+    message(FATAL_ERROR "Invalid Com checker output: ${invalid}")
+endif()
+string(CONCAT assertion "_Static_assert((\\1) == \\2UL,\n"
+    "               \"Inconsistent \\1\")")
+list(TRANSFORM settings REPLACE "${pattern}" "${assertion}")
+list(JOIN settings ";\n" values)
+file(CONFIGURE OUTPUT Aosar_CheckedCom.h CONTENT
+"/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file Aosar_CheckedCom.h
+ * @brief Com settings used by the native ECU checker.
+ */
+#ifndef AOSAR_CHECKED_COM_H
+#define AOSAR_CHECKED_COM_H
+
+@checks@
+@values@;
+#endif /* AOSAR_CHECKED_COM_H */
+" @ONLY NEWLINE_STYLE LF)

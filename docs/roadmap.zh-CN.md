@@ -57,7 +57,7 @@ P8～P9 扩展 CAN XL、LIN、FlexRay、J1939、以太网和面向服务的通�
 
 ## Com 后续计划
 
-`host-three` 已通过 [GRP-01 至 GRP-19 和 DM-01 至 DM-16](com-groups.zh-CN.md#验收契约)，
+`host-three` 已通过 [GRP-01 至 GRP-19 和 DM-01 至 DM-17](com-groups.zh-CN.md#验收契约)，
 覆盖多组共享、接收超时监控和更新位。
 [接收契约](rx-contract.zh-CN.md)覆盖立即与延迟接收混用。
 8、16、32、64 位有符号和无符号信号均支持无效化和 8 种[接收过滤算法](rx-contract.zh-CN.md#信号过滤)，
@@ -272,7 +272,7 @@ Classic 使用手写 C 配置表构建。独立工具 [AOSAR Configurator][confi
    构建与 `Com_Init` 按本项监控条件及可选的 ID 表核对
    [Dem 事件绑定](bsw-configuration.zh-CN.md#com-超时事件)。
    [查表测试](../tests/unit/Com/test_events.c)用单项表、稀疏表和满表遍历全部 16 位 ID。
-   拒绝末项越界的满表。DM-13 至 DM-16 验证电池和 FD 组周期性到期、独立刷新、监控组切换、
+   拒绝末项越界的满表。DM-13 至 DM-17 验证电池和 FD 组周期性到期、独立刷新、监控组切换、
    上报 Dem 前的替换、上报被拒及重启。外部构建核对 Dem 接口，
    在收发侧分别缩容恢复及切换 Retry 后读回全部六处绑定。
    若提供[生成表](bsw-configuration.zh-CN.md#配置器生成的-dem-事件表)，
@@ -281,6 +281,9 @@ Classic 使用手写 C 配置表构建。独立工具 [AOSAR Configurator][confi
    检查阈值和步长类型、共享事件及仅目标端配置错误后的恢复。
    事件表、计数类表和时间类表均验证至 65535 项。
    `ECUC_Com_10047` 保留 P，仍待与生产 Dem 联调。
+   目标编译时比对原生检查器使用的收发时间基准、元数据容量和 Dem 设置。
+   即使容量相同，也须核对事件计数宏是否定义和生成的事件 ID。
+   本地生成的 ECU 样例覆盖精确换算、接收 3600 秒边界和共享事件，后续扩展到实际 ECU 变体。
 2. **独立配置器**　从 R26-11 ARXML 中选定 ECU，生成 `ComStack_Types.h`、
    `Com_Cfg.h` 和 `Com_Cfg.c`，转换前拒绝超出 `uint16` 的 ID、超出 `uint32` 的长度
    和超出 0～255 的 `ComTxIPduUnusedAreasDefault`。

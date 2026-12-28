@@ -76,7 +76,7 @@ or build files. C99 callers can link the C11 host libraries with
 
 ## Next Com milestones
 
-[GRP-01 to GRP-19 and DM-01 to DM-16](com-groups.md#acceptance-contract)
+[GRP-01 to GRP-19 and DM-01 to DM-17](com-groups.md#acceptance-contract)
 pass on `host-three`, including independent Rx timers and update bits.
 [Mixed reception](rx-contract.md) covers immediate and deferred I-PDUs.
 Signal invalidation and all eight [receive filters](rx-contract.md#signal-filtering)
@@ -352,7 +352,7 @@ and generate C tables, starting with Com.
    the owner's deadline and an optional list of eligible IDs. The
    [lookup tests](../tests/unit/Com/test_events.c) cover every 16-bit ID
    with singleton, sparse and full tables. Reject an invalid final ID in
-   a full table. DM-13 through DM-16 check repeated battery and FD group
+   a full table. DM-13 through DM-17 check repeated battery and FD group
    expiry, independent refresh, monitoring ownership changes,
    replacement before Dem reporting,
    rejection and restart. External builds check the Dem API and read
@@ -365,6 +365,11 @@ and generate C tables, starting with Com.
    Exercise 65535 events and both class tables at capacity. Keep unrelated
    events.
    `ECUC_Com_10047` remains P pending integration with a production Dem.
+   Check generated Rx and Tx clocks, metadata capacities and Dem settings
+   against the native checker during target compilation. Verify event
+   count macro presence and generated IDs even at equal capacity. Local ECU
+   samples cover exact rescaling, the 3600-second Rx boundary and a
+   shared event. Extend the checks to production ECU variants.
 2. **Independent configurator.** Select the ECU in R26-11 ARXML. Generate
    `ComStack_Types.h`, `Com_Cfg.h` and `Com_Cfg.c`. Reject IDs outside
    `uint16`, lengths outside `uint32` and `ComTxIPduUnusedAreasDefault`

@@ -283,6 +283,12 @@ the application without a Dem report. When monitoring resumes after the
 last owner leaves, battery starts at ten ticks and FD waits for an update.
 An update at tick 7 and a repeated enable at tick 9 leave both due at
 tick 10 (`SWS_Com_00224`, `SWS_Com_00486`, `SWS_Com_00716`).
+DM-17 switches monitoring with one to five battery ticks left. Starting
+BatteryRx before disabling VehicleRx monitoring keeps the remaining
+time. Reversing the order briefly removes the last owner and restarts
+the ten-tick first interval (`SWS_Com_00772`). In all 20 cases, Dem
+rejects either event 1 or 65535. Both timers keep their periods through
+two simultaneous expiries 15 ticks apart.
 The [ID sweep](../tests/unit/Com/test_events.c) checks all 65535 nonzero
 IDs with monitoring on and off against a single entry (32768), all odd
 IDs and the full range. Zero omits the binding in all three cases.
@@ -324,9 +330,34 @@ final ID also fails. The sparse table is then restored. With only the
 target declarations changed, Generic rejects incorrect switches, excess
 events and incorrect threshold types. Both the standalone and nested
 native checkers must still succeed. Each repair must build.
-Local integration with the independent configurator covers Rx, Tx and
-CanSM samples. CI uses independent fixtures. The intended ARXML
-target and behavior of the installed production Dem remain unverified.
+Reject reversed signedness at equal width and invalid values in the
+last referenced class for all six thresholds and steps. Without an
+explicit event list, check shared references with either reporting
+direction disabled. [Target checks](../config/check_com.cmake) also
+reject mismatched time bases, metadata storage and Dem settings even
+when each compiler sees a valid count in isolation.
+An enum with value 6 or 0 in place of the event count macro must fail.
+The [symbol test](../tests/integration/dem/limits.cmake) keeps Com's
+numeric ID 65535 and changes only the last Dem key to 65534 on the
+target. Generic must reject the mismatch and accept an equivalent typed
+ID after repair. Both compilers must retain the original six bindings.
+With both metadata counts at zero in the
+[IF-only ECU](../tests/integration/ecu.cmake), Generic must reject a
+target-only change to the support switch or the addition of either
+omitted time base.
+
+Local checks with the independent configurator cover Com deadlines,
+metadata, Rx and Tx Dem, TP addressing and the earlier CanSM sample.
+A combined ECU uses 1250 µs Rx and 2500 µs Tx periods, two metadata
+slots per direction and five Dem events. Check the actual CAN ID on
+immediate Classical CAN and deferred FD reception, the default Tx ID
+on confirmation, and the reports from each direction.
+Halving both time bases doubled the tick counts for five deadlines.
+The Rx first and recurring limits of 3600 seconds and a shared Rx and
+Tx event were read back from standalone native, nested native and
+Generic objects with the host ABI. CI uses independent fixtures.
+The production ECU still needs verification of its ARXML references,
+time conversion, metadata mapping and Dem behavior.
 
 C09 covers the shortest positive regular interval per Tx I-PDU
 (`SWS_Com_00445`, H). The build and `Com_Init` share the calculation.
@@ -367,7 +398,7 @@ selection from ticks alone. `ECUC_Com_00183` and `ECUC_Com_00263` stay P.
 
 [GRP-01 through GRP-19](com-groups.md#acceptance-contract) cover shared groups
 and stopped I-PDUs.
-[DM-01 through DM-16](../tests/acceptance/test_com_rx_timeout.c)
+[DM-01 through DM-17](../tests/acceptance/test_com_rx_timeout.c)
 cover reception deadlines, Rx update bits and a Dem test double. The same
 suite verifies immediate and deferred reception notifications.
 `Com_InvalidateSignal` and [invalid reception](rx-contract.md) cover

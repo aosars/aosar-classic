@@ -17,9 +17,16 @@
 #include "PduR_Com.h"
 #include "Std_Types.h"
 #include "check_type.h"
+#ifdef AOSAR_DEM_API
+#include "Dem.h"
+#endif /* defined(AOSAR_DEM_API) */
 #ifdef AOSAR_DEM_TABLES
 #include "Dem_Cfg.h"
 #endif /* defined(AOSAR_DEM_TABLES) */
+#ifdef AOSAR_CHECK_TARGET_COM
+#include "Com_Config.h"
+#include "Aosar_CheckedCom.h"
+#endif /* defined(AOSAR_CHECK_TARGET_COM) */
 
 #include <stddef.h>
 

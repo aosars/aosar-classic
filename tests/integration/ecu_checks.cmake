@@ -55,6 +55,25 @@ function(reject_config reason)
     endif()
 endfunction()
 
+# Only the Generic compiler sees the replacement. Rebuild the unchanged
+# native configuration and prove recovery after each backdated edit.
+function(change_target path before after)
+    string(CONCAT conditional "#ifdef TEST_COM_TARGET\n${after}\n"
+        "#else\n${before}\n#endif /* defined(TEST_COM_TARGET) */")
+    change("${path}" "${before}" "${conditional}")
+endfunction()
+
+function(reject_target path before after reason)
+    file(READ "${path}" saved)
+    change_target("${path}" "${before}" "${after}")
+    execute_process(COMMAND ${check} COMMAND_ERROR_IS_FATAL ANY)
+    reject(cross aosar_host_config "${reason}")
+    execute_process(COMMAND "${CMAKE_COMMAND}" --build cross
+        --target aosar_validate_ecu COMMAND_ERROR_IS_FATAL ANY)
+    write_input("${path}" "${saved}")
+    accept_config()
+endfunction()
+
 # Generic uses the host ABI. Read the standalone native, nested native
 # and Generic tables with expectations independent of Com_Cfg.c.
 function(read_com_objects path)
