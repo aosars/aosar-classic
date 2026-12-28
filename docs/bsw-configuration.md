@@ -574,8 +574,36 @@ optional, at most one per I-PDU. Omission skips that hook.
 - [ComIPduTriggerTransmitCallout (00765)][pull-hook] uses the Tx
   signature for pulls only and can coexist with the ordinary Tx hook.
 
-The host uses a fixed declaration in `Com.h` for the [callback header
-(10001)][hook-header]. Set `COM_RX_CALLOUT_COUNT` and `COM_TX_CALLOUT_COUNT`
+An external ECU can select either or both declaration headers in
+`Com_Cfg.h`. Omit both macros to keep an existing binding unchanged.
+
+```c
+#define COM_USER_CBK_HEADER_FILE "app/receiver_hooks.h"
+#define COM_USER_HEADER_INCLUDE "app/receiver_notify.h"
+```
+
+- [ComUserCbkHeaderFile (10001)][hook-header] selects the Rx, Tx and pull
+  declarations. Use a quoted file name of 1–32 ASCII bytes, excluding
+  the quotes and terminator. For multiple files, select a collection
+  header and include each file there. The configurator must check each
+  original name before collecting the declarations.
+- [ComUserHeaderInclude (10032)][user-header] selects the user's signal
+  and group declarations. It has no 32-character cap. Collect the optional
+  headers of several users in one ECU header if needed.
+
+Keep guarded, self-contained headers under the ECU's `include/` directory.
+The example uses an `app/` subdirectory so a quoted include cannot pick
+up a same-named template beside the application source. Count the prefix
+in the callout file name limit.
+Private Com code and the table checker include them through `Com_Config.h`.
+Public `Com.h` exposes only the types and table declarations. Include the
+selected headers in the [application bindings](../tests/consumer/bindings.c)
+and in the implementations so the compiler sees the same prototypes.
+Link each configured function. The [stop callback](#tx-stop-callbacks)
+is a direct ECU table reference and must also resolve in the checker.
+The checker does not execute application callbacks.
+
+Set `COM_RX_CALLOUT_COUNT` and `COM_TX_CALLOUT_COUNT`
 to the number of application hooks per direction (default zero). When
 enabled, `CalloutSlot` selects a one-based entry in `Com_RxIpduCallouts`
 or `Com_TxIpduCallouts`. For pulls, `TriggerTransmitCalloutSlot` selects
@@ -591,6 +619,7 @@ Large Data Path excludes hooks.
 [hook]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=158
 [pull-hook]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=160
 [hook-header]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=146
+[user-header]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=196
 
 ## Routed pulls
 

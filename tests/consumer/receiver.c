@@ -33,6 +33,25 @@
 #include "SchM_Com.h"
 #include "Std_Types.h"
 
+#if defined(AOSAR_TEST_RECEIVER_HOOKS_H) || \
+    defined(AOSAR_TEST_RECEIVER_NOTIFY_H)
+#error "Public Classic headers must not import application declarations"
+#endif /* Application header guards */
+#ifdef COM_USER_CBK_HEADER_FILE
+#include COM_USER_CBK_HEADER_FILE
+#else
+#include "receiver_hooks.h"
+#endif /* defined(COM_USER_CBK_HEADER_FILE) */
+#ifdef COM_USER_HEADER_INCLUDE
+#include COM_USER_HEADER_INCLUDE
+#else
+#include "receiver_notify.h"
+#endif /* defined(COM_USER_HEADER_INCLUDE) */
+
+#if defined(COM_USER_HEADER_INCLUDE) && ((COM_DEV_ERROR_DETECT) == STD_ON)
+#include "../support/host_det.h"
+#endif /* user notifications with DET */
+
 #if (CANSM_TRCV_SUPPORT) == STD_ON
 #include "../support/host_pn.h"
 #endif /* (CANSM_TRCV_SUPPORT) == STD_ON */
@@ -93,7 +112,7 @@ static boolean signals_match(unsigned status, unsigned wheel, unsigned battery)
  * consumer expects one FD indication before the first receive tick. */
 static unsigned tail_calls;
 
-static boolean receiver_filter(PduIdType id, const PduInfoType *pdu)
+boolean receiver_filter(PduIdType id, const PduInfoType *pdu)
 {
     if (id == ComConf_ComIPdu_FdTailIPdu) {
         /* A permitted call back into Com must resolve at final link.
@@ -107,13 +126,63 @@ static boolean receiver_filter(PduIdType id, const PduInfoType *pdu)
     }
     return TRUE;
 }
-
-const Com_RxIpduCalloutType Com_RxIpduCallouts[] = { &receiver_filter };
 #endif /* (AOSAR_TEST_RX_CALLOUT) == STD_ON */
+
+/* The serial application counts notifications from startup through the
+ * final FD send. Selecting a declaration header never enables a callback. */
+static unsigned unexpected_notifications;
+
+#if (AOSAR_HOST_RX_ACK) == STD_ON
+static unsigned status_acks;
+static unsigned group_acks;
+
+void receiver_rx_ack(CbkHandleIdType handle)
+{
+    if (handle == 0u) {
+        ++status_acks;
+    } else if (handle == 0x713u) {
+        ++group_acks;
+    } else if ((handle != 0x711u) && (handle != 0x712u)) {
+        ++unexpected_notifications;
+    }
+}
+#endif /* (AOSAR_HOST_RX_ACK) == STD_ON */
+
+#if (AOSAR_HOST_RX_INV) == STD_ON
+static unsigned invalid_status;
+
+void receiver_invalid(CbkHandleIdType handle)
+{
+    if (handle == 0u) {
+        ++invalid_status;
+    } else {
+        ++unexpected_notifications;
+    }
+}
+#endif /* (AOSAR_HOST_RX_INV) == STD_ON */
+
+#if (AOSAR_HOST_RX_NOTIFICATIONS) == STD_ON
+static unsigned tail_timeouts;
+
+void receiver_rx_timeout(CbkHandleIdType handle)
+{
+    if (handle == 0x703u) {
+        ++tail_timeouts;
+    } else {
+        ++unexpected_notifications;
+    }
+}
+#endif /* (AOSAR_HOST_RX_NOTIFICATIONS) == STD_ON */
 
 int receiver_start(void)
 {
+#if defined(COM_USER_HEADER_INCLUDE) && ((COM_DEV_ERROR_DETECT) == STD_ON)
+    static const Det_HookType hooks[] = { &host_det_print };
+    static const Det_ConfigType config = { hooks, 1u, NULL_PTR, 0u };
+    Det_Init(&config);
+#else
     Det_Init(NULL_PTR);
+#endif /* user notifications with DET */
     Det_Start();
     PduR_Init(NULL_PTR);
     LSduR_Init(NULL_PTR);
@@ -224,6 +293,11 @@ int receiver_start(void)
         size != 2u || block[0] != 0x11u || block[1] != 0u) {
         return 1;
     }
+#if (AOSAR_HOST_RX_ACK) == STD_ON
+    if ((group_acks != 1u) || (status_acks != 0u)) {
+        return 1;
+    }
+#endif /* (AOSAR_HOST_RX_ACK) == STD_ON */
     return 0;
 }
 
@@ -243,23 +317,42 @@ int receiver_check(unsigned id, unsigned length, unsigned status,
         fprintf(stderr, "Unexpected signal values after CAN ID 0x%03X\n", id);
         return 1;
     }
+#if (AOSAR_HOST_RX_INV) == STD_ON
+    /* The invalid status byte reports handle zero without replacing the
+     * last good value or issuing a second success notification. */
+    if ((id == 0x123u) && (length == sizeof(data))) {
+        data[0] = 0xFFu;
+        CanIf_RxIndication(&mailbox, &pdu);
+        Com_MainFunctionRx_Host();
+        if ((invalid_status != 1u) ||
+            !matches(ComConf_ComSignal_StatusByte, status)) {
+            return 1;
+        }
+    }
+#endif /* (AOSAR_HOST_RX_INV) == STD_ON */
+#if (AOSAR_HOST_RX_ACK) == STD_ON
+    if ((id == 0x123u) && (length == sizeof(data)) && (status_acks != 1u)) {
+        return 1;
+    }
+#endif /* (AOSAR_HOST_RX_ACK) == STD_ON */
     return 0;
 }
+
+#if ((AOSAR_HOST_TX_ACK) == STD_ON) || ((AOSAR_HOST_TX_NOTIFICATIONS) == STD_ON)
+void receiver_unexpected(CbkHandleIdType handle)
+{
+    (void)handle;
+    ++unexpected_notifications;
+}
+#endif /* Tx acknowledgement or timeout notifications */
 
 #if (AOSAR_HOST_TX_ACK) == STD_ON
 /* The C99 caller supplies separate functions even without stop bindings. */
 static unsigned fd_byte_acks;
 static unsigned record_acks;
 static unsigned page_acks;
-static unsigned unexpected_acks;
 
-static void other_ack(CbkHandleIdType handle)
-{
-    (void)handle;
-    ++unexpected_acks;
-}
-
-static void fd_ack(CbkHandleIdType handle)
+void receiver_fd_ack(CbkHandleIdType handle)
 {
     if (handle == 0x412u) {
         ++fd_byte_acks;
@@ -268,18 +361,16 @@ static void fd_ack(CbkHandleIdType handle)
     } else if (handle == 0x414u) {
         ++page_acks;
     } else {
-        ++unexpected_acks;
+        ++unexpected_notifications;
     }
 }
-
-const Com_TxAckCallbackType Com_TxAckCallbacks[] = { &other_ack, &fd_ack };
 #endif /* (AOSAR_HOST_TX_ACK) == STD_ON */
 
 /* Use the requested host profile so a missing table cannot skip the test. */
 #if (AOSAR_HOST_TX_NOTIFICATIONS) == STD_ON
 static unsigned timeouts;
 
-static void receiver_timeout(CbkHandleIdType handle)
+void receiver_timeout(CbkHandleIdType handle)
 {
     const uint8 last = 0xA5u;
 
@@ -288,15 +379,12 @@ static void receiver_timeout(CbkHandleIdType handle)
         (void)Com_SendSignal(ComConf_ComSignal_FdByte, &last);
     }
 }
-
-const Com_TxTimeoutCallbackType Com_TxTimeoutCallbacks[] = { receiver_timeout,
-                                                             receiver_timeout };
 #endif /* (AOSAR_HOST_TX_NOTIFICATIONS) == STD_ON */
 
 #if (AOSAR_TEST_TX_CALLOUT) == STD_ON
 /* The C99 application must see the serialized FdPage at the local handle.
  * Only the outgoing copy of byte zero carries this marker. */
-static boolean mark_page(PduIdType id, PduInfoType *pdu)
+boolean receiver_mark_page(PduIdType id, PduInfoType *pdu)
 {
     if (id == ComConf_ComIPdu_FdPageTx) {
         if ((pdu->SduLength != 64u) || (pdu->SduDataPtr[2] != 0x12u)) {
@@ -306,8 +394,6 @@ static boolean mark_page(PduIdType id, PduInfoType *pdu)
     }
     return TRUE;
 }
-
-const Com_TxIpduCalloutType Com_TxIpduCallouts[] = { &mark_page };
 #endif /* (AOSAR_TEST_TX_CALLOUT) == STD_ON */
 
 int receiver_send_fd(void)
@@ -400,11 +486,28 @@ int receiver_send_fd(void)
         return 1;
     }
 #if (AOSAR_HOST_TX_ACK) == STD_ON
-    if (fd_byte_acks != 1u || record_acks != 1u || page_acks != 1u ||
-        unexpected_acks != 0u) {
+    if (fd_byte_acks != 1u || record_acks != 1u || page_acks != 1u) {
         return 1;
     }
 #endif /* (AOSAR_HOST_TX_ACK) == STD_ON */
+#if (AOSAR_HOST_RX_ACK) == STD_ON
+    if ((status_acks != 1u) || (group_acks != 1u)) {
+        return 1;
+    }
+#endif /* (AOSAR_HOST_RX_ACK) == STD_ON */
+#if (AOSAR_HOST_RX_INV) == STD_ON
+    if (invalid_status != 1u) {
+        return 1;
+    }
+#endif /* (AOSAR_HOST_RX_INV) == STD_ON */
+#if (AOSAR_HOST_RX_NOTIFICATIONS) == STD_ON
+    if (tail_timeouts != 2u) {
+        return 1;
+    }
+#endif /* (AOSAR_HOST_RX_NOTIFICATIONS) == STD_ON */
+    if (unexpected_notifications != 0u) {
+        return 1;
+    }
 #if (AOSAR_TEST_TX_CALLOUT) == STD_ON
     if (frame.Data[0] != 0x56u) {
         return 1;

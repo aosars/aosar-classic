@@ -205,7 +205,12 @@ stay outside `SduLength`.
   [Generic build](../tests/integration/cantp/cross.cmake) changes one Rx or
   Tx slot at a time. Remove its default, swap the pair, substitute
   `CAN_ID_32` for the Normal Fixed pair or drop the Mixed 29 extension.
-  Rebuild the valid table after every rejection.
+  Reject each backdated edit twice. On each repair compare the native
+  checker, channel tool and Generic configuration objects against their
+  own original hashes. The [width check](../tests/unit/Com/tptx/test_tp_tx.c)
+  tries every 16-bit value in each of the two positions at lengths 0–5.
+  With metadata present, accept shapes 1, 2, 4 and 5. Only transmitted
+  16-bit address items have an eight-bit value limit.
 
 [retry]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=38
 [invalidate]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=104

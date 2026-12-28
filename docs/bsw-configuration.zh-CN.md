@@ -448,7 +448,27 @@ MDT 验收表还为 FdData 和 FdPage 使用 FdStream 的掩码，验证影子�
 - [ComIPduTriggerTransmitCallout（00765）][pull-hook] 仅供发送取数，
   使用发送签名，可与普通发送回调并存。
 
-主机用 `Com.h` 固定声明代替可配置的[回调头文件（10001）][hook-header]。
+外部 ECU 可在 `Com_Cfg.h` 分别选择以下两个声明头文件。两个宏都省略时沿用原绑定。
+
+```c
+#define COM_USER_CBK_HEADER_FILE "app/receiver_hooks.h"
+#define COM_USER_HEADER_INCLUDE "app/receiver_notify.h"
+```
+
+- [ComUserCbkHeaderFile（10001）][hook-header] 指定接收、发送和取数回调声明。
+  主机使用双引号包围的文件名，长度为 1～32 个 ASCII 字节，不计引号和终止符。
+  有多个文件时，指定一个汇总头文件并在其中逐个包含。配置器在汇总前需逐个校验原始文件名。
+- [ComUserHeaderInclude（10032）][user-header] 指定用户的信号及信号组通知声明，
+  不受上述 32 字符上限约束。多个用户各自的可选头文件也可汇总到一个 ECU 头文件。
+
+头文件放在 ECU 的 `include/` 目录中，需自包含并有包含保护。示例使用 `app/` 子目录，
+避免双引号包含时优先读到应用源码旁的同名模板。钩子文件名长度包含该前缀。
+Com 内部实现与表检查器
+经 `Com_Config.h` 引入它们。公共 `Com.h` 只公开相关类型和表声明。
+[应用绑定](../tests/consumer/bindings.c)和实现应包含同一组声明，以便编译器核对原型。
+应用链接所有已配置的函数。[停组回调](#停组发送错误回调)由 ECU 表直接引用，
+检查器也要链接该函数。检查器不执行应用回调。
+
 `COM_RX_CALLOUT_COUNT` 和 `COM_TX_CALLOUT_COUNT` 分别指定收发回调数量，默认零。
 启用时，`CalloutSlot` 从 1 开始选择 `Com_RxIpduCallouts` 或
 `Com_TxIpduCallouts` 中的函数。取数用 `TriggerTransmitCalloutSlot`
@@ -462,6 +482,7 @@ Large Data Path 禁用回调。
 [hook]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=158
 [pull-hook]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=160
 [hook-header]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=146
+[user-header]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=196
 
 ## 跨模块取数
 

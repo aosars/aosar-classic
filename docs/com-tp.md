@@ -135,6 +135,12 @@ It reports `PREFAILED` once for `0x604`. Its late confirmation still
 delivers the ACK without a second Dem report.
 
 TP-30/31 also overlap the two segmented sends on separate channels.
+The [external ECU](../tests/integration/tp_routes.cmake) disables
+cancellation on one sender at a time. First leave both CanTp `Tc` flags
+on so an unwanted request would cancel the transfer. Repeat with only
+the corresponding peer's `Tc` off.
+Run both choices with two NORMAL routes per direction and DET off,
+then with pure TP and DET on. Check the ACK and Dem results per route.
 Submit FD one Com tick before Classical CAN. The subsequent deadlines
 expire together. Require one `PREFAILED` each for `0x430` and `0x431`
 in either order. Reverse the start order and let only Classical CAN

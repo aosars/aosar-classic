@@ -19,6 +19,68 @@ if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
     set(cross "${CMAKE_COMMAND}" --build cross --target aosar_host_config)
 endif()
 
+# ECUC_Com_10001, ECUC_Com_10032. Check both selectors independently.
+# The callout header can collect several files. Only its name is bounded.
+set(guard "#define COM_CFG_H")
+set(hooks "#define COM_USER_CBK_HEADER_FILE")
+set(user "#define COM_USER_HEADER_INCLUDE")
+set(name "abcdefghijklmnopqrstuvwxyz1234.h")
+set(long "x${name}")
+set(inc "${ecu}/include")
+file(READ "${header}" original_header)
+function(callback_header file role body)
+    set(macro "AOSAR_TEST_${role}_H")
+    string(CONCAT content "/* Copyright 2026 AOSAR */\n"
+        "/* SPDX-License-Identifier: Apache-2.0 */\n"
+        "/** @file ${file}\n * @brief Declare ${role} callbacks.\n */\n"
+        "#ifndef ${macro}\n#define ${macro}\n"
+        "${body}\n#endif /* ${macro} */\n")
+    write_input("${inc}/${file}" "${content}")
+endfunction()
+set(types "#include \"ComStack_Types.h\"\n#include \"Std_Types.h\"\n")
+set(stop "void Com_HostTxError(CbkHandleIdType handle)")
+callback_header(a RX
+    "${types}boolean test_rx(PduIdType id, const PduInfoType *pdu);")
+callback_header(second.h TX
+    "${types}boolean test_tx(PduIdType id, PduInfoType *pdu);")
+callback_header("${name}" HOOKS "#include \"a\"\n#include \"second.h\"")
+callback_header("${long}" USER "${types}${stop};")
+reject_change("${header}" "${guard}" "${guard}\n${hooks} \"absent_hook.h\""
+    "absent_hook.h")
+reject_change("${header}" "${guard}" "${guard}\n${user} \"absent_user.h\""
+    "absent_user.h")
+reject_change("${header}" "${guard}" "${guard}\n${hooks} \"\""
+    "empty filename|C1083|C2006|Invalid COM_USER_CBK_HEADER_FILE")
+change("${header}" "${guard}" "${guard}\n${hooks} \"a\"")
+accept_config()
+reject_change("${header}" "${hooks} \"a\"" "${hooks} \"${long}\""
+    "Invalid COM_USER_CBK_HEADER_FILE")
+change("${header}" "${hooks} \"a\""
+    "${hooks} \"${name}\"\n${user} \"${long}\"")
+accept_config()
+foreach(path IN ITEMS second.h "${long}")
+    reject_change("${inc}/${path}" "#ifndef" "#error selected_header\n#ifndef"
+        "selected_header")
+    accept_config()
+endforeach()
+
+# TX_ERR is a direct function pointer in the ECU table. Its declaration
+# comes solely from the user header and the checker needs the definition.
+file(READ "${table}" original_table)
+change("${header}" "AOSAR_TEST_TX_STOP STD_OFF" "AOSAR_TEST_TX_STOP STD_ON")
+change("${header}" "${stop};" "/* Declared by COM_USER_HEADER_INCLUDE. */")
+reject_config("Com_HostTxError")
+# Compile the notification header first to expose missing type includes.
+write_input("${table}"
+    "#include \"${long}\"\n${original_table}\n${stop} { (void)handle; }\n")
+accept_config()
+# MSVC C4113 reports the incompatible pointer type without the symbol.
+reject_change("${inc}/${long}" "CbkHandleIdType handle" "void"
+    "Com_HostTxError|C4113")
+accept_config()
+write_input("${header}" "${original_header}")
+write_input("${table}" "${original_table}")
+
 # ECUC_Com_10034. Use the last slot for all three Rx notifications.
 # The user handles are independent of the selected callback index.
 foreach(feature IN ITEMS ACK INV NOTIFICATIONS)

@@ -419,10 +419,22 @@ elseif(ecu_dir STREQUAL "${config_root}/host-three")
     target_compile_definitions(test_config_rx PRIVATE TEST_HOST_THREE)
     add_controller_test(test_nm network_management integration/test_nm.c)
     target_link_libraries(test_nm PRIVATE aosar_host_det)
+    set(receiver_sources consumer/receiver.c consumer/bindings.c
+        support/host_pn.c)
     add_host_test(test_three_routes three_routes consumer/main.c AOSAR::Host)
-    target_sources(test_three_routes PRIVATE
-        consumer/receiver.c support/host_pn.c
-    )
+    target_sources(test_three_routes PRIVATE ${receiver_sources})
+
+    # Tx ACK also works alone without either optional declaration header.
+    add_library(ack_headers INTERFACE)
+    target_link_libraries(ack_headers INTERFACE AOSAR::ConfigHeaders)
+    target_compile_definitions(ack_headers INTERFACE AOSAR_HOST_TX_ACK=STD_ON)
+    aosar_add_config_tables(ack_tables ack_headers ack_check_config)
+    aosar_add_comm(ack_com Com ack_headers)
+    add_host_test(test_three_ack three_routes_tx_ack consumer/main.c ack_tables)
+    target_sources(test_three_ack PRIVATE ${receiver_sources})
+    aosar_link_host_modules(test_three_ack PRIVATE ack_com)
+    target_link_libraries(test_three_ack PRIVATE AOSAR::Det aosar_host_schm)
+    add_dependencies(test_three_ack ack_check_config)
 endif()
 
 if(reference_ecu OR ecu_dir STREQUAL "${config_root}/host-three")

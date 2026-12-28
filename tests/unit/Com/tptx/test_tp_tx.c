@@ -26,6 +26,7 @@
 #include "PduR_CanTp.h"
 #include "PduR_RxConfig.h"
 #include "PduR_TxConfig.h"
+#include "Platform_Types.h"
 #include "SchM_Com.h"
 #include "Std_Types.h"
 #include "host_det.h"
@@ -36,6 +37,7 @@
 #include "unity.h"
 
 #include <stddef.h>
+#include <stdint.h>
 #include <string.h>
 
 enum
@@ -622,6 +624,44 @@ static void test_default_address(void)
     TEST_ASSERT_TRUE(valid_layout(4u, &item));
     item.DefaultValue = NULL_PTR;
     TEST_ASSERT_FALSE(valid_layout(4u, &item));
+}
+
+/* Compare the common item check against the additional Tx width limit.
+ * Write each candidate in native byte order, including unused bytes. */
+static void test_address_widths(void)
+{
+    Com_MetaDataValueType value = { { 0u } };
+    Com_MetaDataConfigType item = address;
+    item.DefaultValue = &value;
+    Com_TxIPduConfigType row = Com_TxIPdus[STREAM];
+    row.MetaData = &item;
+    for (uint8 width = 0u; width <= 5u; ++width) {
+        row.TpAddressLength = width;
+        item.Items[0] = (width == 1u)   ? COM_ADDRESS_EXTENSION_8
+                        : (width == 2u) ? COM_TARGET_ADDRESS_16
+                                        : COM_SOURCE_ADDRESS_16;
+        item.Items[1] = (width >= 4u) ? COM_TARGET_ADDRESS_16 : COM_NO_ITEM;
+        item.Items[2] = (width == 5u) ? COM_ADDRESS_EXTENSION_8 : COM_NO_ITEM;
+        const boolean shape = (width != 0u) && (width != 3u);
+        for (uint32 offset = 0u; offset <= 2u; offset += 2u) {
+#if CPU_BYTE_ORDER == LOW_BYTE_FIRST
+            const uint32 low = offset;
+            const uint32 high = offset + 1u;
+#else
+            const uint32 low = offset + 1u;
+            const uint32 high = offset;
+#endif /* CPU_BYTE_ORDER == LOW_BYTE_FIRST */
+            value = (Com_MetaDataValueType){ { 0u, 0u, 0u, 0u, 0xC3u } };
+            for (uint32 n = 0u; n <= UINT16_MAX; ++n) {
+                value.Bytes[low] = (uint8)(n & 0xFFu);
+                value.Bytes[high] = (uint8)(n >> 8u);
+                const boolean fits = (width < (offset + 2u)) || (n <= 255u);
+                TEST_ASSERT_EQUAL(shape,
+                                  Com_ValidateTpAddress(TRUE, &item, width));
+                TEST_ASSERT_EQUAL(shape && fits, Com_ValidateTxAddress(&row));
+            }
+        }
+    }
 }
 
 /* ADR-17. This ECU has TP only on Tx. The NORMAL receive path
@@ -1555,6 +1595,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_frame_items);
     RUN_TEST(test_address_layout);
     RUN_TEST(test_default_address);
+    RUN_TEST(test_address_widths);
     RUN_TEST(test_frozen);
     RUN_TEST(test_retry_window);
     RUN_TEST(test_overlap);
