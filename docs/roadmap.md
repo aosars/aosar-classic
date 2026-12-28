@@ -98,7 +98,7 @@ through INT-05 complement the TX-01 through TX-10 baseline.
 [Explicit sends](com-explicit-send.md#acceptance-contract) pass TRG-01 through
 TRG-16, including CAN ID selection from metadata on `host-three`.
 
-[Metadata](com-metadata.md#acceptance-contract) passes META-01–28,
+[Metadata](com-metadata.md#acceptance-contract) passes META-01–29,
 including Rx shadow snapshots, deferred IDs and CAN FD loopback.
 Group restarts check temporary, persistent and default values on
 NORMAL and buffered TP routes.
@@ -328,13 +328,19 @@ and generate C tables, starting with Com.
    source seconds and variants remain open (`ECUC_Com_00344`,
    `ECUC_Com_00183`, `ECUC_Com_00263`), leaving 14 partial Com entries.
    The host checks Tx source ranges and uniqueness at initialization
-   with DET off and on. It also checks swapped time bases and the last
-   whole tick within 3600 seconds. TP-30/31 cover late CTS and
-   CF confirmation with cancellation off and on. Keep NORMAL and
+   with DET off and on. A separate check covers all 823543 mappings
+   for two NORMAL and five TP sources. Sixteen time-base combinations
+   check the 3600-second boundary and omitted periods. TP-30/31 cover
+   late CTS, CF confirmation, overlapping Tx deadlines and independent
+   Dem reports with cancellation off and on. Keep NORMAL and
    Com Rx cancellation out of generated tables until a supported lower
    path and a Com use case are available (`ECUC_Com_00709`).
-   Next check metadata defaults and item bindings across Com, PduR and
-   CanTp. `ECUC_Com_10047` still needs symbolic Dem bindings.
+   [META-29](com-metadata.md#acceptance-contract) checks TP defaults at
+   initialization and across Com, PduR and CanTp. Global item references
+   and values before conversion still need ARXML evidence
+   (`ECUC_Com_10023`, `ECUC_Com_10024`). Next check callback bindings
+   across external ECU builds and application linkage.
+   `ECUC_Com_10047` still needs symbolic Dem bindings.
 2. **Independent configurator.** Select the ECU in R26-11 ARXML. Generate
    `ComStack_Types.h`, `Com_Cfg.h` and `Com_Cfg.c`. Reject IDs outside
    `uint16`, lengths outside `uint32` and `ComTxIPduUnusedAreasDefault`

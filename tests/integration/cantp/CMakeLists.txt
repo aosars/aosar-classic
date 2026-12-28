@@ -196,7 +196,8 @@ function(add_stack_pair suffix rx tx)
 endfunction()
 add_stack_pair("" 65534 65535)
 # ADR-59. The full tick sweep is independent of the fifth route's IDs.
-target_compile_definitions(test_cantp_stack PRIVATE TEST_OVERFLOW_SWEEP)
+target_compile_definitions(test_cantp_stack PRIVATE TEST_STACK_SWEEPS)
+add_test(NAME com_source_maps COMMAND test_cantp_stack sweep-sources)
 # ADR-62 to ADR-67. Run the extra grids once per build type. Both DET
 # modes already cover every rounded deadline pair in cantp_stack.
 if(NOT AOSAR_CANTP_DEV_ERROR_DETECT)
@@ -228,7 +229,7 @@ add_stack_case(cantp_fixed_stack stack_channels
 add_stack_case(cantp_fixed_specific specific_channels
     cantp_fixed_transport 65534 65535 TEST_SPECIFIC)
 
-# Bypass the ECU checker so a bad source reaches Com_Init. Compile the
+# Bypass the ECU checker so a bad binding reaches Com_Init. Compile the
 # loopback callbacks once and link a separate read-only table per fault.
 add_library(com_source_probe OBJECT stack/test_stack.c)
 target_link_libraries(com_source_probe PUBLIC
@@ -236,13 +237,10 @@ target_link_libraries(com_source_probe PUBLIC
     aosar_host_det test_cantp_check unity
 )
 target_compile_definitions(com_source_probe PRIVATE STACK_CANCEL_RX_NSDU=65534u)
-function(check_tx_source fault normal tp)
-    set(name com_source_${fault})
+function(check_invalid_com name)
     add_executable(test_${name} stack/ecu.c)
     target_link_libraries(test_${name} PRIVATE com_source_probe)
-    target_compile_definitions(test_${name} PRIVATE
-        STACK_NORMAL_SOURCE=${normal}u STACK_TP_SOURCE=${tp}u
-    )
+    target_compile_definitions(test_${name} PRIVATE ${ARGN})
     if(AOSAR_COM_DEV_ERROR_DETECT)
         add_test(NAME ${name} COMMAND "${CMAKE_COMMAND}" -DSUITE=invalid_tx
             "-DPROGRAM=$<TARGET_FILE:test_${name}>"
@@ -255,10 +253,12 @@ endfunction()
 
 # Exchange two unique IDs across the boundary. Seven is inside the
 # nine-signal scratch array but outside the seven transmit I-PDUs.
-check_tx_source(swap 2 0)
-check_tx_source(duplicate_tp 0 3)
-check_tx_source(limit 0 7)
-check_tx_source(max 0 65535)
+check_invalid_com(com_source_swap STACK_NORMAL_SOURCE=2u STACK_TP_SOURCE=0u)
+check_invalid_com(com_source_duplicate_tp STACK_TP_SOURCE=3u)
+check_invalid_com(com_source_limit STACK_TP_SOURCE=7u)
+check_invalid_com(com_source_max STACK_TP_SOURCE=65535u)
+check_invalid_com(com_default_source STACK_TX_SA_HIGH=1u)
+check_invalid_com(com_default_target STACK_TX_TA_HIGH=1u)
 
 # Controlled confirmations, copy budgets and sparse N-SDU handles.
 foreach(profile IN ITEMS pending sev_pending)

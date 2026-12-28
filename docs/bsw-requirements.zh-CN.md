@@ -96,11 +96,13 @@ C01 启动未分组的 I-PDU。[Com][com] 先按配置字节填充各发送 I-PD
 对象读回独立核对发送数量与接收长度。
 `tx_invalid_source` 让两个布局合法的 NORMAL I-PDU 共用一个 PduR 源句柄。
 [混合 ECU](../tests/integration/cantp/stack/ecu.c)有 2 个 NORMAL 源、5 个 TP 源和
-9 个发送信号。[`com_source_*` 用例](../tests/integration/cantp/CMakeLists.txt)
+9 个发送信号。[四项源句柄反例](../tests/integration/cantp/CMakeLists.txt)
 [直接调用 `Com_Init`](../tests/integration/cantp/stack/test_stack.c)，
 分别互换两个不重复的 NORMAL 与 TP 句柄、重复绑定 TP 源、传入 7 或 65535。
 句柄 7 仍在信号数组内，已超出 I-PDU 范围。开启 DET 时各错误均上报
 `COM_E_INIT_FAILED`，关闭时 Com 保持未初始化，读取操作不改写输出。
+`com_source_maps` 对局部副本调用同一个源句柄校验函数，823543 种映射中仅接受
+两个范围内分别排列的 240 种。还在每个位置分别拒绝 7 和 65535，并验证修复后重新通过。
 [构建检查](../tests/integration/tp_routes.cmake)独立拒绝 NORMAL 和 TP 重复绑定。
 `SWS_Com_00432` 保留 P，当前只支持通过 `Com_Init(NULL_PTR)` 使用预编译配置。
 
@@ -147,7 +149,7 @@ C07、C12 和 C13 覆盖普通 I-PDU 的 [MDT、N-Times 和 Retry](com-tx-timing
 含重复发送与更新位的互斥约束。
 [主动发送](com-explicit-send.zh-CN.md#验收契约)覆盖 TRG-01 至 TRG-16。
 C12 和 C14 通过 P04、L11 将临时 CAN_ID_32 传到 I11。
-[META-01～28](com-metadata.zh-CN.md#验收契约)覆盖配置、诊断、八个信号与信号组服务
+[META-01～29](com-metadata.zh-CN.md#验收契约)覆盖配置、诊断、八个信号与信号组服务
 及元数据主动发送。Large Data Path 仍待实现。
 
 预编译开关 `ECUC_Com_10004` 记为 H。省略时默认关闭，关闭后拒绝非零槽数。
@@ -157,8 +159,12 @@ META-28 保持原生检查器为零槽，分别验证目标端独立拒绝收发
 零槽配置下，Linux 随开关切换检查静态库中的六个非数组信号与信号组服务及元数据主动发送。
 `host-three` 验证两个数组服务。NORMAL 和缓存式 TP 验证分组重启前后的单次覆盖、
 持久值及默认值（`SWS_Com_00887`、`SWS_Com_00888`、`SWS_Com_00893`）。
-[TP 校验](../tests/integration/cantp/cross.cmake)拒绝元数据项顺序错误、缺失默认值
-及帧字段无法容纳的地址。`ECUC_Com_10023` 和 `ECUC_Com_10024` 保留 P。
+[TP 校验](../tests/integration/cantp/cross.cmake)逐个收发槽拒绝地址项类型错误、
+顺序颠倒和缺失默认值。每次拒绝后均重建合法配置。
+META-29 验证 `Com_Init` 和路由检查器都拒绝超过 255 的发送默认地址。
+在两种总线上，接收槽在收帧前保留完整的 16 位本地初值。发送槽给出正向地址，
+CanTp 反转地址对生成 FC。单次覆盖和下一次持久发送之间，另一 I-PDU 无需重启分组
+即可使用自己的默认值（`SWS_Com_00887`）。`ECUC_Com_10023` 和 `ECUC_Com_10024` 保留 P。
 当前 CAN 和 TP 表只含已按类型转换的字节，完整的 64 位无符号输入范围和全局 PDU
 元数据项引用解析仍需 ARXML 证据。
 
@@ -195,6 +201,8 @@ Dem 同步回调重写 STREAM 或重启分组，下一帧保留更新位，重�
 单帧路由使用 `0x604`，不请求取消。无用户超时回调表时，每次到期上报一次，
 迟到的成功确认不上报通过
 （`SWS_Com_00304`、`SWS_Com_00909`）。
+两路同时等待 CTS 时，核对同拍到期分别上报两个失败事件，顺序不限。交换启动顺序后，
+经典 CAN 超时，FD 在最后有效拍成功。构建还验证每次仅对一个映射的对端启用取消。
 当前 CanIf 没有 NORMAL 取消服务，Com 未绑定接收取消能力，`ECUC_Com_00709` 保留 P。
 `ECUC_Com_10047` 尚待把符号引用解析到真实 Dem 事件，保留 P。
 [B12][B12] 覆盖上报接口，主机使用[测试替身](../tests/support/dem/Dem.h)。
@@ -207,10 +215,12 @@ TX-08 验证 Command 从 13、3、15 拍中取最短的 3 拍，FdData 由未绑
 开启和关闭 DET 均拒绝错误的首次间隔。外部 ECU 先后拒绝组表缺行和非首成员单独配置周期，
 仅保留组周期后以相同的引用顺序通过检查。主机要求受监控的发送项共用一个正的首次间隔。
 `tx_invalid_period` 在 DET 开关两种情况下均由 `Com_Init` 拒绝较长且越界的周期。
-[原生与 Generic 构建](../tests/integration/com_callbacks.cmake)采用 1000/2000、
-7/13、13/7、1/1 和 1001/1999 µs 五组收发时间基准。对两个方向的首次和后续间隔，
+[原生与 Generic 构建](../tests/integration/com_callbacks.cmake)验证 16 组收发时间基准。
+分别互换 7/13、1/2、999983/1000001 和 200000000/200000001 µs，
+最后一对分别允许 18 和 17 拍。另测 1/1、1001/1999 和 1000/2000 µs。
+对两个方向的首次和后续间隔，
 分别接受不超过 3600 秒的最大整数拍数，拒绝多一拍，再恢复配置。
-1000/2000 µs 还拒绝乘积会在 32 位回绕的值。分别省略单侧和双侧时间基准，
+1000/2000 µs 还拒绝乘积会在 32 位回绕的值。五组用例省略单侧或双侧时间基准，
 只有省略的一侧在开启监控时允许 `UINT32_MAX` 拍。常规周期为零时，收发两侧均忽略该首次值。
 [TP 接收测试](../tests/unit/Com/test_com_tp.c)由 LEVEL 决定首次 3 拍，STREAM 决定后续 4 拍。
 STATE 的独立首次 2 拍、后续 3 拍均不得缩短共享间隔（`SWS_Com_00291`、`SWS_Com_00292`）。

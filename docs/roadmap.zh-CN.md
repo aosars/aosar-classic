@@ -73,7 +73,7 @@ RET-01 至 RET-13 及 INT-01 至 INT-05 补充 TX-01 至 TX-10 基线。
 [主动发送](com-explicit-send.zh-CN.md#验收契约)已通过 TRG-01 至 TRG-16，
 包括 `host-three` 通过元数据选择 CAN ID。
 
-[元数据契约](com-metadata.zh-CN.md#验收契约)已通过 META-01～28，
+[元数据契约](com-metadata.zh-CN.md#验收契约)已通过 META-01～29，
 覆盖接收影子快照、延迟发布和 CAN FD 回环。分组重启验证 NORMAL 和缓存式 TP
 路由上的临时值、持久值与默认值。
 
@@ -258,10 +258,13 @@ Classic 使用手写 C 配置表构建。独立工具 [AOSAR Configurator][confi
    TP-16 验证共享与独立计时器。完整信号引用、原始秒值和变体仍待验证
    （`ECUC_Com_00344`、`ECUC_Com_00183`、`ECUC_Com_00263`），Com 仍有 14 项部分完成。
    主机在 DET 关闭和开启时均直接验证初始化对发送源范围和唯一性的检查，
-   并验证收发时间基准互换和 3600 秒以内的最后一拍。
-   TP-30/31 覆盖取消开关两种状态下迟到的 CTS 和 CF 确认。待下层路径和 Com 调用条件明确后，
+   另测 2 个 NORMAL 和 5 个 TP 源的全部 823543 种映射。16 组时间基准覆盖 3600 秒边界
+   及省略周期的情况。TP-30/31 覆盖取消开关两种状态下迟到的 CTS、CF 确认、重叠的发送期限
+   和独立的 Dem 上报。待下层路径和 Com 调用条件明确后，
    再生成 NORMAL 和 Com 接收取消配置（`ECUC_Com_00709`）。
-   下一步沿 Com、PduR 和 CanTp 核对元数据默认值和项绑定。
+   [META-29](com-metadata.zh-CN.md#验收契约)在初始化时及 Com、PduR、CanTp 链路上核对 TP 默认值。
+   全局元数据项引用及转换前的值仍需 ARXML 证据（`ECUC_Com_10023`、`ECUC_Com_10024`）。
+   下一步核对外部 ECU 构建与应用链接时的回调绑定。
    `ECUC_Com_10047` 尚需 Dem 符号绑定。
 2. **独立配置器**　从 R26-11 ARXML 中选定 ECU，生成 `ComStack_Types.h`、
    `Com_Cfg.h` 和 `Com_Cfg.c`，转换前拒绝超出 `uint16` 的 ID、超出 `uint32` 的长度

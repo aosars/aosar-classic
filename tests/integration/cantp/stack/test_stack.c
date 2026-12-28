@@ -17,6 +17,7 @@
 #include "Can_GeneralTypes.h"
 #include "Com.h"
 #include "ComStack_Types.h"
+#include "Com_Cfg.h"
 #include "Com_RxConfig.h"
 #include "Com_TxConfig.h"
 #include "Dem.h"
@@ -201,17 +202,17 @@ void setUp(void)
     start_stack(&CanTp_Config);
 }
 
-#if defined(TEST_OVERFLOW_SWEEP)
+#if defined(TEST_STACK_SWEEPS)
 static void print_overflow_case(void);
-#endif /* TEST_OVERFLOW_SWEEP */
+#endif /* TEST_STACK_SWEEPS */
 
 void tearDown(void)
 {
-#if defined(TEST_OVERFLOW_SWEEP)
+#if defined(TEST_STACK_SWEEPS)
     if (Unity.CurrentTestFailed != 0u) {
         print_overflow_case();
     }
-#endif /* TEST_OVERFLOW_SWEEP */
+#endif /* TEST_STACK_SWEEPS */
     /* Unity aborts the next assertion after a failure. Deinitialize
      * first so the next setup cannot trigger a repeated Init stop. */
     const Std_ReturnType stopped = CanIf_SetControllerMode(0u, CAN_CS_STOPPED);
@@ -742,7 +743,7 @@ static void check_overflow_timings(boolean fd, Std_ReturnType result)
     }
 }
 
-#if defined(TEST_OVERFLOW_SWEEP)
+#if defined(TEST_STACK_SWEEPS)
 /* Keep the current pair across Unity's jump to tearDown on failure.
  * The budget rows have static storage. Successful cases stay silent. */
 static struct
@@ -975,7 +976,7 @@ static void probe_budget(void)
     static const OverflowBudget invalid = { 0u, 4000u, 2u, 2u };
     sweep_overflow(FALSE, E_OK, &invalid, TRUE);
 }
-#endif /* TEST_OVERFLOW_SWEEP */
+#endif /* TEST_STACK_SWEEPS */
 
 static void test_classic_overflow(void)
 {
@@ -2216,7 +2217,12 @@ static void check_rx_address(boolean mixed, const uint8 *expected, uint8 status)
 static void generic_transfer(boolean mixed, boolean fd)
 {
     const uint8 once[5] = { 0x76u, 0u, 0x98u, 0u, 0xBAu };
-    check_rx_address(mixed, rx_initial, E_OK);
+    /* META-29. The local Rx pair is wider than its on-wire counterpart.
+     * Select defaults by slot, even when both routes share a prefix. */
+    const uint8 local[4] = { 0x11u, 1u, 0x22u, 2u };
+    const uint8 pair[5] = { 255u, 0u, 0u, 0u, 0u };
+    check_rx_address(FALSE, local, E_OK);
+    check_rx_address(TRUE, rx_initial, E_OK);
     generic_roundtrip(mixed, fd, once, TRUE);
     /* A plain trigger must immediately use the persistent Tx address.
      * Disabling Rx monitoring leaves Tx reporting and delivery intact. */
@@ -2234,6 +2240,8 @@ static void generic_transfer(boolean mixed, boolean fd)
     Com_IpduGroupStop(1u);
     Com_IpduGroupStop(0u);
     check_rx_address(mixed, once, COM_SERVICE_NOT_AVAILABLE);
+    check_rx_address(!mixed, mixed ? local : rx_initial,
+                     COM_SERVICE_NOT_AVAILABLE);
     Com_IpduGroupStart(0u, FALSE);
     Com_IpduGroupStart(1u, FALSE);
     check_rx_address(mixed, once, E_OK);
@@ -2245,12 +2253,25 @@ static void generic_transfer(boolean mixed, boolean fd)
      * selection intact and resetting Tx must preserve the last reception. */
     Com_IpduGroupStop(0u);
     Com_IpduGroupStart(0u, TRUE);
-    check_rx_address(mixed, rx_initial, E_OK);
+    check_rx_address(FALSE, local, E_OK);
+    check_rx_address(TRUE, rx_initial, E_OK);
     generic_roundtrip(mixed, fd, address, FALSE);
     Com_IpduGroupStop(1u);
     Com_IpduGroupStart(1u, TRUE);
     check_rx_address(mixed, address, E_OK);
-    generic_roundtrip(mixed, fd, persistent, FALSE);
+    generic_roundtrip(mixed, fd, mixed ? persistent : pair, FALSE);
+    check_rx_address(!mixed, mixed ? local : rx_initial, E_OK);
+
+    /* Write this Tx slot and override it once. Before any restart the
+     * other route must still send its own default on the opposite bus.
+     * Then check the persistent selection and both published Rx values.
+     * @see SWS_Com_00887, SWS_CanTp_00332 */
+    const uint8 *other = mixed ? pair : persistent;
+    generic_roundtrip(mixed, fd, once, TRUE);
+    generic_roundtrip(!mixed, !fd, other, FALSE);
+    check_rx_address(mixed, once, E_OK);
+    generic_roundtrip(mixed, fd, address, FALSE);
+    check_rx_address(!mixed, other, E_OK);
 }
 
 #if defined(TEST_SPECIFIC)
@@ -2958,9 +2979,9 @@ static void run_stack(boolean specific)
     RUN_TEST(test_fd_overflow);
     RUN_TEST(test_classic_overflow_failure);
     RUN_TEST(test_fd_overflow_failure);
-#if defined(TEST_OVERFLOW_SWEEP)
+#if defined(TEST_STACK_SWEEPS)
     RUN_TEST(test_overflow_sweep);
-#endif /* TEST_OVERFLOW_SWEEP */
+#endif /* TEST_STACK_SWEEPS */
     RUN_TEST(test_classic_cts_failure);
     RUN_TEST(test_fd_cts_failure);
     RUN_TEST(test_classic_late_cts_failure);
@@ -2998,7 +3019,60 @@ static void run_stack(boolean specific)
     RUN_TEST(test_timeout_restart);
 }
 
-#if defined(TEST_OVERFLOW_SWEEP)
+#if defined(TEST_STACK_SWEEPS)
+/* The two NORMAL and five TP rows must cover disjoint sets. Check the
+ * same validator as Com_Init without changing the read-only ECU table. */
+static boolean valid_sources(const Com_TxIPduConfigType *rows)
+{
+    boolean assigned[7] = { FALSE };
+    return Com_ValidateTxSources(rows, 2u, assigned);
+}
+
+static void test_source_maps(void)
+{
+    _Static_assert(COM_TX_IPDU_COUNT == 7u, "Two NORMAL and five TP sources");
+    Com_TxIPduConfigType rows[7];
+    (void)memcpy(rows, Com_TxIPdus, sizeof(rows));
+    uint32 accepted = 0u;
+    /* Each base-seven digit selects one source. The two masks check
+     * set coverage independently of the production assignment flags. */
+    for (uint32 map = 0u; map < 823543u; ++map) {
+        uint32 digits = map;
+        uint32 normal = 0u;
+        uint32 tp = 0u;
+        for (uint32 row = 0u; row < 7u; ++row) {
+            const uint32 source = digits % 7u;
+            digits /= 7u;
+            rows[row].PduRId = (PduIdType)source;
+            if (row < 2u) {
+                normal |= 1u << source;
+            } else {
+                tp |= 1u << source;
+            }
+        }
+        const boolean expected = (normal == 0x03u) && (tp == 0x7Cu);
+        const boolean valid = valid_sources(rows);
+        if (valid != expected) {
+            UnityPrint(" Base-seven source map index=");
+            UnityPrintNumberUnsigned(map);
+            TEST_FAIL_MESSAGE("Unexpected NORMAL/TP source map");
+        }
+        if (valid) {
+            ++accepted;
+        }
+    }
+    TEST_ASSERT_EQUAL_UINT32(240u, accepted);
+    (void)memcpy(rows, Com_TxIPdus, sizeof(rows));
+    for (uint32 row = 0u; row < 7u; ++row) {
+        rows[row].PduRId = 7u;
+        TEST_ASSERT_FALSE(valid_sources(rows));
+        rows[row].PduRId = 65535u;
+        TEST_ASSERT_FALSE(valid_sources(rows));
+        rows[row].PduRId = Com_TxIPdus[row].PduRId;
+        TEST_ASSERT_TRUE(valid_sources(rows));
+    }
+}
+
 static void invalid_sweep(void)
 {
     TEST_FAIL_MESSAGE("Invalid sweep selector");
@@ -3011,7 +3085,9 @@ static void invalid_sweep(void)
  */
 static void run_sweep(const char *name)
 {
-    if (strcmp(name, "sweep-edges") == 0) {
+    if (strcmp(name, "sweep-sources") == 0) {
+        RUN_TEST(test_source_maps);
+    } else if (strcmp(name, "sweep-edges") == 0) {
         RUN_TEST(test_overflow_edges);
     } else if (strcmp(name, "sweep-mixed") == 0) {
         RUN_TEST(test_overflow_mixed);
@@ -3032,7 +3108,7 @@ static void run_sweep(const char *name)
         RUN_TEST(invalid_sweep);
     }
 }
-#endif /* TEST_OVERFLOW_SWEEP */
+#endif /* TEST_STACK_SWEEPS */
 
 int main(int argc, char **argv)
 {
@@ -3057,7 +3133,7 @@ int main(int argc, char **argv)
     PduR_Init(NULL_PTR);
     LSduR_Init(NULL_PTR);
     UNITY_BEGIN();
-#if defined(TEST_OVERFLOW_SWEEP)
+#if defined(TEST_STACK_SWEEPS)
     if (argc == 1) {
         run_stack(FALSE);
     } else {
@@ -3069,6 +3145,6 @@ int main(int argc, char **argv)
 #else
     run_stack(FALSE);
 #endif /* TEST_SPECIFIC */
-#endif /* TEST_OVERFLOW_SWEEP */
+#endif /* TEST_STACK_SWEEPS */
     return UNITY_END();
 }

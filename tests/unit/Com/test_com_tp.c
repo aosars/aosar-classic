@@ -400,6 +400,9 @@ static void test_address_layout(void)
     Com_MetaDataConfigType item = mixed;
     ipdu.MetaData = &item;
     TEST_ASSERT_TRUE(valid_layout(&ipdu, 5u));
+    item.DefaultValue = NULL_PTR;
+    TEST_ASSERT_FALSE(valid_layout(&ipdu, 5u));
+    item.DefaultValue = &address;
     TEST_ASSERT_FALSE(valid_layout(&ipdu, 4u));
     item.Items[2] = COM_NO_ITEM;
     TEST_ASSERT_TRUE(valid_layout(&ipdu, 4u));

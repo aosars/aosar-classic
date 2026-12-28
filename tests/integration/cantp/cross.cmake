@@ -537,32 +537,54 @@ if(group STREQUAL "permutations")
     return()
 endif()
 
-# META-27. Keep the address length valid. A four-byte CAN_ID_32
-# cannot replace two 16-bit addresses. Do not swap the pair either.
-reject_table("COM_SOURCE_ADDRESS_16, COM_TARGET_ADDRESS_16, COM_NO_ITEM"
-    "COM_CAN_ID_32, COM_NO_ITEM, COM_NO_ITEM")
-set(pair "COM_SOURCE_ADDRESS_16, COM_TARGET_ADDRESS_16")
-reject_table("${pair}, COM_ADDRESS_EXTENSION_8"
-    "COM_TARGET_ADDRESS_16, COM_SOURCE_ADDRESS_16, COM_ADDRESS_EXTENSION_8")
-reject_table("COM_ADDRESS_EXTENSION_8" "COM_NO_ITEM")
-# Each configured address needs a default. Neither 16-bit item may
-# lose its high byte when the sender puts it in an eight-bit field.
-foreach(value IN ITEMS initial tx_initial)
-    string(REGEX REPLACE "0u,[ \t\n]+&${value}," "0u, NULL_PTR,"
-        missing "${valid}")
-    file(WRITE "${table}" "${missing}")
-    if(value STREQUAL "initial")
-        expect_failure("missing Rx default" "Invalid Com Rx metadata slots")
-    else()
-        expect_rejection("missing Tx default")
+# META-27/29. Corrupt one binding at a time, retaining the address width.
+# Restore between rejections so one stale error cannot satisfy the next.
+function(reject_binding changed label)
+    if(changed STREQUAL valid)
+        message(FATAL_ERROR "Unchanged metadata fixture: ${label}")
     endif()
+    file(WRITE "${table}" "${changed}")
+    backdate("${table}")
+    expect_rejection("${label}")
+    file(WRITE "${table}" "${valid}")
+    backdate("${table}")
+    execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+endfunction()
+
+set(pair "COM_SOURCE_ADDRESS_16, COM_TARGET_ADDRESS_16")
+foreach(value IN ITEMS rx_normal initial tx_pair tx_initial)
+    # Drop the unused constant as well to keep compiler diagnostics clean.
+    string(REGEX REPLACE "static const Com_MetaDataValueType ${value} = [^;]+;"
+        "" missing "${valid}")
+    string(REPLACE "&${value}," "NULL_PTR," missing "${missing}")
+    reject_binding("${missing}" "missing default ${value}")
+    string(REGEX MATCH "&${value},[ \t\n]+[{] ${pair}" prefix "${valid}")
+    if(NOT prefix)
+        message(FATAL_ERROR "Missing item pair for ${value}")
+    endif()
+    set(reverse "COM_TARGET_ADDRESS_16, COM_SOURCE_ADDRESS_16")
+    string(REPLACE "${prefix}" "&${value}, { ${reverse}" swapped "${valid}")
+    reject_binding("${swapped}" "reversed pair ${value}")
+    if(value STREQUAL "rx_normal" OR value STREQUAL "tx_pair")
+        string(REPLACE "${prefix}, COM_NO_ITEM"
+            "&${value}, { COM_CAN_ID_32, COM_NO_ITEM, COM_NO_ITEM"
+            wrong "${valid}")
+    else()
+        string(REPLACE "${prefix}, COM_ADDRESS_EXTENSION_8"
+            "${prefix}, COM_NO_ITEM" wrong "${valid}")
+    endif()
+    reject_binding("${wrong}" "wrong item type ${value}")
+endforeach()
+# Neither source nor target may lose a high byte on transmission.
+foreach(address IN ITEMS SA TA)
+    set(high "STACK_TX_${address}_HIGH")
+    string(REPLACE "#define ${high} 0u" "#define ${high} 1u" bad "${valid}")
+    reject_binding("${bad}" "Normal Fixed ${address}")
 endforeach()
 foreach(pair IN ITEMS "1u, 1u, 2u, 0u" "1u, 0u, 2u, 1u")
-    reject_table("1u, 0u, 2u, 0u, 3u" "${pair}, 3u")
+    string(REPLACE "1u, 0u, 2u, 0u, 3u" "${pair}, 3u" bad "${valid}")
+    reject_binding("${bad}" "Mixed 29 ${pair}")
 endforeach()
-file(WRITE "${table}" "${valid}")
-backdate("${table}")
-execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
 
 # TP-42. Both periods fit the budgets. Only the task binding disagrees.
 reject_table(".PeriodUs = 1000u" ".PeriodUs = 500u"

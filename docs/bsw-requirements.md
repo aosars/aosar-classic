@@ -111,12 +111,16 @@ cover 0, 255, 256 and `UINT32_MAX`. The build and
 from the receive length. `tx_invalid_source` gives two otherwise valid
 NORMAL I-PDUs one PduR source. The [mixed ECU](../tests/integration/cantp/stack/ecu.c)
 has two NORMAL and five TP sources for nine signals. The
-[`com_source_*` cases](../tests/integration/cantp/CMakeLists.txt) call
+[four invalid source cases](../tests/integration/cantp/CMakeLists.txt) call
 [`Com_Init` directly](../tests/integration/cantp/stack/test_stack.c).
 They swap unique NORMAL and TP IDs, duplicate a TP source or use 7
 or 65535. ID 7 fits the signal array but exceeds the I-PDU range.
 Each fault reports `COM_E_INIT_FAILED` with DET enabled. With DET off,
 Com remains uninitialized and a read leaves the output unchanged.
+`com_source_maps` calls the same source validator on local copies.
+Of the 823543 possible assignments, it accepts exactly the 240 permutations
+within the two ranges. It also rejects 7 and 65535 at each position and
+accepts each repair.
 The [build checks](../tests/integration/tp_routes.cmake) independently
 reject duplicate NORMAL and TP bindings.
 `SWS_Com_00432` remains partial. Only pre-compile configuration via
@@ -180,7 +184,7 @@ C07, C12 and C13 cover [MDT, N-Times and Retry](com-tx-timing.md#acceptance-cont
 for normal I-PDUs, including the exclusion of update bits with repetitions.
 [Explicit sends](com-explicit-send.md#acceptance-contract) cover TRG-01 through
 TRG-16. C12 and C14 pass a temporary CAN_ID_32 item through P04 and L11 to
-I11. [META-01–28](com-metadata.md#acceptance-contract) cover configuration,
+I11. [META-01–29](com-metadata.md#acceptance-contract) cover configuration,
 diagnostics, eight signal and group services and the explicit trigger.
 Large Data Path remains open.
 
@@ -195,8 +199,14 @@ trigger in the archive as the switch changes. `host-three` exercises
 both array services. NORMAL and buffered TP tests distinguish a one-shot
 override, a persistent value and the default across group restarts
 (`SWS_Com_00887`, `SWS_Com_00888`, `SWS_Com_00893`).
-[TP checks](../tests/integration/cantp/cross.cmake) reject incorrect item
-order, missing defaults and addresses that cannot fit the frame fields.
+[TP checks](../tests/integration/cantp/cross.cmake) reject wrong item types,
+reversed pairs and missing defaults in each Rx and Tx slot. A valid rebuild
+separates the failures. META-29 checks that `Com_Init` and
+the route checker reject Tx defaults above 255. On both buses, the Rx
+slot keeps its full 16-bit local defaults until reception. The Tx slot
+supplies the forward address and CanTp reverses the pair for FC.
+Between the one-shot override and the next persistent send, the other
+I-PDU uses its own default without a group restart (`SWS_Com_00887`).
 `ECUC_Com_10023` and `ECUC_Com_10024` remain P. The supported CAN and TP
 tables contain typed bytes. Checking the full unsigned 64-bit input range
 and resolving global PDU item references require ARXML evidence.
@@ -243,6 +253,10 @@ CTS and CF confirmation with cancellation off and on. Separate events
 The single-frame route uses `0x604` without cancellation. Each expiry
 reports once with no user timeout table. Late success never reports a
 pass (`SWS_Com_00304`, `SWS_Com_00909`).
+With both senders waiting for CTS, verify two distinct failures on
+the same tick in either order. Reverse the start order and verify FD
+success on its last valid tick after Classical CAN expires. The build
+checks also enable cancellation for one mapped peer at a time.
 `ECUC_Com_00709` stays P. CanIf has no NORMAL cancellation service
 here and the profile has no Com Rx cancellation binding.
 `ECUC_Com_10047` stays P until symbolic references resolve to real
@@ -263,12 +277,14 @@ accepts the same reference order with only the group period.
 The host requires a common positive first interval for monitored Tx.
 `tx_invalid_period` rejects a longer, out-of-range period at `Com_Init`
 with DET off and on. The [native and Generic builds](../tests/integration/com_callbacks.cmake)
-use Rx/Tx periods of 1000/2000, 7/13, 13/7, 1/1 and 1001/1999 µs.
+exercise 16 Rx/Tx time-base combinations. They swap 7/13, 1/2,
+999983/1000001 and 200000000/200000001 µs. The last pair permits 18
+and 17 ticks respectively. Also check 1/1, 1001/1999 and 1000/2000 µs.
 For each direction and interval, the builds accept the largest whole
 tick count within 3600 seconds and reject one more tick. The tests then
 restore the table.
 The 1000/2000 pair also rejects products that would wrap in 32 bits.
-Three more cases omit one time base or both. Only a direction with
+Five cases omit one time base or both. Only a direction with
 no declared time base accepts `UINT32_MAX` ticks for enabled monitoring.
 With a zero recurring interval, both directions ignore that first value.
 The [TP receiver](../tests/unit/Com/test_com_tp.c) takes its three-tick

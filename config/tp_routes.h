@@ -21,9 +21,6 @@
 #endif /* (COM_RX_TP_COUNT) > 0 */
 #if (COM_TX_TP_COUNT) > 0
 #include "Com_TxConfig.h"
-#if COM_HAS_TX_METADATA
-#include "Platform_Types.h"
-#endif /* COM_HAS_TX_METADATA */
 #include "PduR_TxConfig.h"
 #endif /* (COM_TX_TP_COUNT) > 0 */
 
@@ -124,38 +121,6 @@ static inline boolean valid_tp_rx(const Aosar_TpBindingType *peers)
 extern const Aosar_TpBindingType Aosar_TpTxBindings[CANTP_TX_NSDU_COUNT];
 #endif /* !defined(AOSAR_CANTP_TABLES) */
 
-#if COM_HAS_TX_METADATA
-/**
- * @brief Check the default SDU tuple before narrowing 16-bit addresses.
- * @param[in] ipdu Non-null Com TP source borrowed until return.
- * @retval TRUE Each source and target fits one CAN transport address byte.
- * @retval FALSE Missing, malformed or unencodable address.
- * @see ECUC_CanTp_00254, ECUC_CanTp_00255
- */
-static inline boolean valid_tp_default(const Com_TxIPduConfigType *ipdu)
-{
-    const uint8 width = ipdu->TpAddressLength;
-    const Com_MetaDataConfigType *item = ipdu->MetaData;
-    if (item == NULL_PTR) {
-        return width == 0u;
-    }
-    if ((item->DefaultValue == NULL_PTR) ||
-        !Com_ValidateTpAddress(TRUE, item, width)) {
-        return FALSE;
-    }
-    /* Mixed 11 has only N_AE. Extended carries just the target.
-     * Normal Fixed and Mixed 29 put the source before the target. */
-#if CPU_BYTE_ORDER == LOW_BYTE_FIRST
-    const uint32 high = 1u;
-#else
-    const uint32 high = 0u;
-#endif /* CPU_BYTE_ORDER == LOW_BYTE_FIRST */
-    const uint8 *bytes = item->DefaultValue->Bytes;
-    return (width == 1u) ||
-           ((bytes[high] == 0u) && ((width == 2u) || (bytes[high + 2u] == 0u)));
-}
-#endif /* COM_HAS_TX_METADATA */
-
 /**
  * @brief Follow each Com TP source through the peer and back to Com.
  * @param[in] peers Non-null ECU table borrowed for this check, one row
@@ -191,7 +156,7 @@ static inline boolean valid_tp_tx(const Aosar_TpBindingType *peers,
         }
         const Aosar_TpBindingType *peer = &peers[destination];
 #if COM_HAS_TX_METADATA
-        if (!valid_tp_default(ipdu)) {
+        if (!Com_ValidateTxAddress(ipdu)) {
             return FALSE;
         }
         const uint8 width = ipdu->TpAddressLength;

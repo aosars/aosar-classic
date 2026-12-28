@@ -131,6 +131,14 @@ check_deadlines(0 13)
 check_deadlines(7 0)
 check_deadlines(0 0)
 check_deadlines(1000 2000)
+# Swap the same two periods, including the step from 18 to 17 ticks
+# and the tick-only profile on one side.
+foreach(periods IN ITEMS "1;2" "999983;1000001" "200000000;200000001"
+        "0;1000001")
+    check_deadlines(${periods})
+    list(REVERSE periods)
+    check_deadlines(${periods})
+endforeach()
 
 # Either product would wrap to less than one tick in 32 bits.
 set(base_RX "COM_MAIN_RX_TIME_BASE_US 1000u")

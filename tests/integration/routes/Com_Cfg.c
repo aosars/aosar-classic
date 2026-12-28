@@ -110,15 +110,15 @@ AOSAR_TABLE_CONST Com_SignalIdType AOSAR_TABLE(Com_TxSignalRefs,
 uint32 route_ack_count;
 CbkHandleIdType route_ack_handle;
 uint32 route_event_count;
-Dem_EventIdType route_event_id;
-Dem_EventStatusType route_event_status;
+route_event route_last;
+route_event route_previous;
 
 Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
                                   Dem_EventStatusType EventStatus)
 {
     ++route_event_count;
-    route_event_id = EventId;
-    route_event_status = EventStatus;
+    route_previous = route_last;
+    route_last = (route_event){ EventId, EventStatus };
     return E_OK;
 }
 

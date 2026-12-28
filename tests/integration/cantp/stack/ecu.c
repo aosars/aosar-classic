@@ -360,11 +360,15 @@ const Com_IpduGroupConfigType Com_IpduGroups[1] = { { COM_GROUP_RX, 0u, 5u } };
 const PduIdType Com_IpduGroupMembers[5] = { CLASSIC, FD, FIXED, NORMAL_FIXED,
                                             MIXED };
 #endif /* (COM_TX_IPDU_COUNT) > 0u */
-/* Rx and Tx use the same slot numbers but independent initial addresses. */
+/* A local Rx default is read before any frame supplies the CAN address.
+ * Preserve both bytes of each item. Slot one uses a different tuple. */
+static const Com_MetaDataValueType rx_normal = { { 0x11u, 1u, 0x22u, 2u, 0u } };
 static const Com_MetaDataValueType initial = { { 0x11u, 0u, 0x22u, 0u,
                                                  0x43u } };
 static const Com_MetaDataConfigType normal = {
-    0u, &initial, { COM_SOURCE_ADDRESS_16, COM_TARGET_ADDRESS_16, COM_NO_ITEM }
+    0u,
+    &rx_normal,
+    { COM_SOURCE_ADDRESS_16, COM_TARGET_ADDRESS_16, COM_NO_ITEM }
 };
 static const Com_MetaDataConfigType mixed = {
     1u,
@@ -425,11 +429,18 @@ const Com_RxPolicyType Com_RxPolicies[9] = {
 };
 
 #if (COM_TX_IPDU_COUNT) > 0u
+/* Only the negative Com_Init fixtures set either high byte. */
+#ifndef STACK_TX_SA_HIGH
+#define STACK_TX_SA_HIGH 0u
+#endif /* !defined(STACK_TX_SA_HIGH) */
+#ifndef STACK_TX_TA_HIGH
+#define STACK_TX_TA_HIGH 0u
+#endif /* !defined(STACK_TX_TA_HIGH) */
+static const Com_MetaDataValueType tx_pair = { { 255u, STACK_TX_SA_HIGH, 0u,
+                                                 STACK_TX_TA_HIGH, 0u } };
 static const Com_MetaDataValueType tx_initial = { { 1u, 0u, 2u, 0u, 3u } };
 static const Com_MetaDataConfigType tx_normal = {
-    0u,
-    &tx_initial,
-    { COM_SOURCE_ADDRESS_16, COM_TARGET_ADDRESS_16, COM_NO_ITEM }
+    0u, &tx_pair, { COM_SOURCE_ADDRESS_16, COM_TARGET_ADDRESS_16, COM_NO_ITEM }
 };
 static const Com_MetaDataConfigType tx_mixed = {
     1u,

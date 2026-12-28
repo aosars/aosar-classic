@@ -4,7 +4,7 @@ English | [简体中文](com-metadata.zh-CN.md) |
 [Configuration](bsw-configuration.md#metadata) | [Roadmap](roadmap.md)
 
 For normal I-PDUs, [TRG-16](com-explicit-send.md#acceptance-contract)
-covers temporary Tx IDs. META-01 through META-28 cover configuration,
+covers temporary Tx IDs. META-01 through META-29 cover configuration,
 diagnostics, persistent sends and [reception](../tests/acceptance/test_com_rx_timeout.c),
 including group snapshots and CAN FD loopback. For [buffered TP](com-tp.md),
 Com stores the N-SDU address tuple. CanTp builds the frame ID and the
@@ -152,6 +152,7 @@ stay outside `SduLength`.
 | META-26 | Check the TP override, persistent address and defaults across restarts on both buses. |
 | META-27 | Reject incorrect TP item types, order, missing defaults and unencodable Tx addresses. |
 | META-28 | Check the switch default, zero slots and API selection through incremental builds. |
+| META-29 | Distinguish both TP slots on each bus. Keep the full Rx default and reject a Tx address above 255 at initialization. |
 
 - META-04 checks the service ID with DET on and unchanged outputs with DET off.
 - META-11 updates persistent A to C in another I-PDU's timeout notification.
@@ -172,8 +173,7 @@ stay outside `SduLength`.
   reception. Stopped reads retain the last address. After a preserving
   restart, Rx retains that address while Tx uses its persistent tuple.
   Also send without a restart after the override. Restart each direction
-  alone with initialization. Rx restores addresses 0x11/0x22 and Tx 1/2.
-  Mixed 29 also distinguishes their extensions 0x43 and 3.
+  alone with initialization. Check that the other direction retains its value.
 - [META-27](../tests/integration/cantp/cross.cmake) exercises the native
   table checker in the Linux Generic build.
   [META-28](../tests/integration/tp_routes.cmake) keeps the nested native
@@ -189,6 +189,23 @@ stay outside `SduLength`.
   With array APIs off, Linux checks the six signal and group services
   and the explicit metadata trigger in the native archive. The plain
   trigger must remain available.
+- [META-29](../tests/integration/cantp/stack/test_stack.c) uses separate
+  Normal Fixed and Mixed 29 defaults. Before reception, read the local
+  16-bit pair `0x0111/0x0222` or `0x11/0x22` and extension `0x43`.
+  After a Tx reset the first plain send uses `255/0` or `1/2` and extension
+  `3`. Check the reversed FC and the other Rx slot after the round trip.
+  Store a persistent address on one route and override it once. Without
+  restarting either group, trigger the other route with its own default,
+  then the first with its persistent address. Check each reverse FC and
+  both received addresses. Swap the routes across Classical CAN and CAN FD.
+  The [direct initialization cases](../tests/integration/cantp/CMakeLists.txt)
+  set the high byte of one Tx address at a time. DET reports
+  `COM_E_INIT_FAILED`. With DET off, Com stays uninitialized and a read
+  preserves its output. The
+  [Generic build](../tests/integration/cantp/cross.cmake) changes one Rx or
+  Tx slot at a time. Remove its default, swap the pair, substitute
+  `CAN_ID_32` for the Normal Fixed pair or drop the Mixed 29 extension.
+  Rebuild the valid table after every rejection.
 
 [retry]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=38
 [invalidate]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=104

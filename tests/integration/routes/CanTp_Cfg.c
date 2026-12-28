@@ -12,7 +12,8 @@
 
 /* The last N-SDU in each direction fits a single frame. All others
  * have a dedicated reverse FC path after the data frames. The first
- * two callback handles deliberately differ from their N-SDU IDs. */
+ * two callback handles deliberately differ from their N-SDU IDs.
+ * Put the FD pair on channel one so both senders can wait for CTS. */
 static const CanTp_FrameType inputs[] = {
     { 1u, 0x301u, 8u, FALSE },       { 2u, 0x40000302u, 64u, FALSE },
     { 3u, 0x303u, 8u, FALSE },       { 4u, 0x304u, 8u, FALSE },
@@ -39,6 +40,7 @@ static const CanTp_RxNSduType receivers[] = {
     { .Link = { .Id = 1u,
                 .CallbackId = 0u,
                 .Length = 69u,
+                .Channel = 1u,
                 .DataFrame = 1u,
                 .FcSlot = 6u },
       .NarUs = 2000u,
@@ -79,6 +81,7 @@ static const CanTp_TxNSduType senders[] = {
     { .Link = { .Id = 1u,
                 .CallbackId = 0u,
                 .Length = 69u,
+                .Channel = 1u,
                 .DataFrame = 1u,
                 .FcSlot = 7u },
       .Tc = TRUE,

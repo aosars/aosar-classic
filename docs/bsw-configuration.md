@@ -113,9 +113,11 @@ four NORMAL combinations. They check Tx deadline events without user
 timeout callbacks. In pure TP, check the global switch and then remove
 `CanTpTc` separately from each of the two segmented routes requesting
 timeout cancellation. The single-frame route reporting event `0x604`
-uses monitoring alone. In mixed builds, reuse a NORMAL or TP source.
-Check rejection and compare the restored native and Generic objects
-on Linux.
+uses monitoring alone. In mixed builds, reject duplicate NORMAL and TP
+sources separately. Enable cancellation on just one segmented route,
+then exchange roles. Check the mapped peer even when its confirmation
+ID differs from its N-SDU ID. Reject a missing capability or an extra
+request and compare the restored native and Generic objects on Linux.
 
 | NORMAL Rx / Tx | Com I-PDUs Rx / Tx | CanIf frames Rx / Tx |
 | --- | --- | --- |
@@ -521,6 +523,16 @@ four-byte `CAN_ID_32` at offset zero. For buffered TP use the
 for every slot. For NORMAL routes the checker follows [PduR][pr-meta]
 and [LSduR][ls-meta] and requires the same item at CanIf. The routers
 cannot reorder or resize it.
+
+For CAN TP, `Com_Init` and the build check the same ordered items and
+defaults. Extended uses a 16-bit target. Normal Fixed and Mixed 29 use a
+16-bit source followed by a 16-bit target. Each Tx address must fit one
+octet in the frame. Encode items in platform byte order. Mixed 11 and
+Mixed 29 use a separate 8-bit extension. Only check bytes belonging to
+the configured items. An Rx default is a local value before reception
+and retains all 16 bits of each address.
+See [META-29](com-metadata.md#acceptance-contract).
+
 `host-three` receives actual IDs on ExtGroup and ExtWindow. The Rx tests
 also cover deferred and grouped data. The MDT test tables apply
 FdStream's mask to FdData and FdPage for shadow and array group sends.
