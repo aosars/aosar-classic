@@ -346,6 +346,32 @@ if(ecu_dir STREQUAL "${config_root}/host")
     add_stop_test(com test_com_tp_tx_no_retry com_tp_tx_no_retry)
     add_stop_test(pdur test_com_tp_tx pdur_tp_tx)
 
+    # Exercise the real constant tables without expanding the shipped ECUs.
+    function(add_com_event_test name count tail)
+        set(table "${CMAKE_CURRENT_BINARY_DIR}/${name}.c")
+        set(script "${CMAKE_CURRENT_SOURCE_DIR}/unit/Com/events.cmake")
+        add_custom_command(OUTPUT "${table}"
+            COMMAND "${CMAKE_COMMAND}" "-Doutput=${table}" -Dcount=${count}
+                -Dtail=${tail} -P "${script}"
+            DEPENDS "${script}" VERBATIM
+        )
+        add_executable(test_${name} unit/Com/test_events.c "${table}")
+        target_link_libraries(test_${name} PRIVATE
+            tp_tx_headers aosar_comm_layouts unity
+        )
+        target_compile_definitions(test_${name} PRIVATE
+            COM_TIMEOUT_EVENT_COUNT=${count}u
+        )
+        add_test(NAME ${name} COMMAND test_${name})
+    endfunction()
+    add_com_event_test(com_events_1 1 32768)
+    add_com_event_test(com_events_32768 32768 65535)
+    add_com_event_test(com_events_65535 65535 65535)
+    add_com_event_test(com_events_invalid_last 65535 65536)
+    target_compile_definitions(test_com_events_invalid_last PRIVATE
+        TEST_INVALID_LAST_EVENT
+    )
+
     # ADR-28. Reuse the five Tx routes without allocating a full Com peer.
     aosar_add_comm(tp_ids_pdur PduR tp_tx_headers)
     target_compile_definitions(tp_ids_pdur PUBLIC CANTP_TX_NSDU_COUNT=65536u)

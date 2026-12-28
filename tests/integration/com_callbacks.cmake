@@ -106,8 +106,12 @@ change("${header}" "COM_RX_TIMEOUT_DEM STD_OFF"
 function(check_events fd byte)
     accept_config()
     read_com_objects("${ecu}" "-DEXPECTED_FD_EVENT=${fd}u"
-        "-DEXPECTED_BYTE_EVENT=${byte}u")
+        "-DEXPECTED_BYTE_EVENT=${byte}u" ${ARGN})
 endfunction()
+# Only Retry binds both FD Tx groups and the typed CommandState event.
+set(retry "AOSAR_HOST_TX_RETRY")
+check_events(65535 50 -DTEST_DEFAULT_EVENTS)
+change("${header}" "${retry} STD_OFF" "${retry} STD_ON")
 check_events(65535 50)
 set(symbol "DemConf_DemEventParameter")
 set(rx ".TimeoutEvent = ${symbol}_FdRecord,")
@@ -116,10 +120,26 @@ set(shared ".TimeoutEvent = ${symbol}_BatteryVoltage,")
 set(count "COM_TIMEOUT_EVENT_COUNT")
 set(bad "Invalid Com timeout event table")
 set(tx0 "route for I-PDU 0")
-# Several owners may bind a single eligible event.
+# Drop ID 50 but retain its reference. A stale table cannot repair the
+# missing binding. Then share event 1 without restoring the removed row.
+change("${table}" "    ${symbol}_CommandByte,\n" "")
+change("${header}" "${count} 6u" "${count} 5u")
+reject_config("${tx0}")
+reject_config("${tx0}")
 change("${table}" "${command}" "${shared}")
+check_events(65535 1 -DTEST_REDUCED_EVENTS)
+change("${header}" "${count} 5u" "${count} 6u")
+reject_config("Unexpected ECU table length")
+change("${table}" "    ${symbol}_FdRecord,\n};"
+    "    ${symbol}_CommandByte,\n    ${symbol}_FdRecord,\n};")
 check_events(65535 1)
 write_input("${table}" "${original_table}")
+check_events(65535 50)
+# Rebind the array group without moving either endpoint of the table.
+set(page "FdPageTx       47u")
+change("${events}" "${page}" "FdPageTx 46u")
+check_events(65535 50 -DTEST_PAGE_REMAP)
+change("${events}" "FdPageTx 46u" "${page}")
 check_events(65535 50)
 # Keep both range errors strictly ordered. Check duplicates separately.
 set(last "FdRecord       65535u")
@@ -186,6 +206,13 @@ check_dem_api("PREPASSED 2u" "PREPASSED 3u" "Invalid Dem deadline statuses")
 check_dem_api("PREFAILED 3u" "PREFAILED 2u" "Invalid Dem deadline statuses")
 check_dem_api("Dem_EventIdType EventId," "uint8 EventId,"
     "Invalid Dem_SetEventStatus")
+check_dem_api("Dem_EventStatusType EventStatus" "uint16 EventStatus"
+    "Invalid Dem_SetEventStatus")
+check_dem_api("Std_ReturnType Dem_SetEventStatus" "void Dem_SetEventStatus"
+    "Invalid Dem_SetEventStatus")
+# The table stays intact. Turning Retry off must clear its three bindings.
+change("${header}" "${retry} STD_ON" "${retry} STD_OFF")
+check_events(65535 50 -DTEST_DEFAULT_EVENTS)
 write_input("${header}" "${original_header}")
 
 # ECUC_Com_10034. Use the last slot for all three Rx notifications.

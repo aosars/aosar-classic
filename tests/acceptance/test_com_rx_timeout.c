@@ -3,7 +3,7 @@
 
 /**
  * @file test_com_rx_timeout.c
- * @brief Exercise receive processing and DM-01 through DM-13 on the host.
+ * @brief Exercise receive processing and DM-01 through DM-14 on the host.
  */
 
 #include "CanIf_Cfg.h"
@@ -97,6 +97,7 @@ static struct
     unsigned passed;           /**< Voltage recovery report attempts. */
     unsigned record_failed;    /**< FD group failure report attempts. */
     unsigned record_passed;    /**< FD group recovery report attempts. */
+    boolean capture_record;    /**< Refresh shadow at next FD failure report. */
     unsigned status_invalid;   /**< Invalid status notifications. */
     unsigned sample_invalid;   /**< Invalid FD sample notifications. */
     uint8 retained_sample;     /**< FD sample seen on invalidation. */
@@ -236,6 +237,12 @@ Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
             TEST_ASSERT_EQUAL_UINT(observed.voltage, observed.failed);
         } else {
             ++observed.record_failed;
+            if (observed.capture_record) {
+                observed.capture_record = FALSE;
+                TEST_ASSERT_EQUAL_UINT8(
+                    E_OK,
+                    Com_ReceiveSignalGroup(ComConf_ComSignalGroup_FdRecord));
+            }
         }
     }
     return (EventId == rejected_event) ? E_NOT_OK : E_OK;
@@ -961,18 +968,22 @@ static void test_signal_group_snapshot(void)
     check_record(0u, 0u, 0u);
 }
 
+/* Bit zero controls the group update. The upper nibble carries count data. */
+static void indicate_record(uint8 firstByte)
+{
+    uint8 data[64] = { firstByte, 0x12u, 0xABu, [49] = 4u };
+    const PduInfoType pdu = { data, (uint8[4]){ 0u }, sizeof(data) };
+    Com_RxIndication(ComConf_ComIPdu_FdTailIPdu, &pdu);
+}
+
 /* DM-13. The first reference owns one ID for the whole FD group. */
 static void test_signal_group_deadline(void)
 {
     const Com_SignalGroupIdType group = ComConf_ComSignalGroup_FdRecord;
-    const PduIdType id = ComConf_ComIPdu_FdTailIPdu;
-    uint8 data[64] = { 0x31u, 0x12u, 0xABu, [49] = 4u };
-    const PduInfoType pdu = { data, (uint8[4]){ 0u }, sizeof(data) };
-    Com_RxIndication(id, &pdu);
+    indicate_record(0x31u);
     tick(1u);
     TEST_ASSERT_EQUAL_UINT(1u, observed.record_passed);
-    data[0] = 0u;
-    Com_RxIndication(id, &pdu);
+    indicate_record(0u);
     tick(1u);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignalGroup(group));
     check_record(0x123u, 0xABu, 4u);
@@ -989,9 +1000,8 @@ static void test_signal_group_deadline(void)
     Com_IpduGroupStart(vehicle, FALSE);
     check_record(0u, 0u, 0u);
     rejected_event = 0u;
-    data[0] = 0x31u;
     Com_DisableReceptionDM(vehicle);
-    Com_RxIndication(id, &pdu);
+    indicate_record(0x31u);
     tick(3u);
     TEST_ASSERT_EQUAL_UINT(1u, observed.record_passed);
     TEST_ASSERT_EQUAL_UINT(1u, observed.record_failed);
@@ -1005,7 +1015,7 @@ static void test_signal_group_deadline(void)
     TEST_ASSERT_EQUAL_UINT(1u, observed.passed);
     TEST_ASSERT_EQUAL_UINT(1u, observed.record_passed);
     TEST_ASSERT_EQUAL_UINT(1u, observed.record_failed);
-    Com_RxIndication(id, &pdu);
+    indicate_record(0x31u);
     tick(2u);
     check_battery(0u);
     TEST_ASSERT_EQUAL_UINT(2u, observed.record_passed);
@@ -1016,6 +1026,75 @@ static void test_signal_group_deadline(void)
     TEST_ASSERT_EQUAL_UINT(2u, observed.record_failed);
     TEST_ASSERT_EQUAL_UINT(2u, observed.record_passed);
     TEST_ASSERT_EQUAL_UINT(1u, observed.passed);
+}
+
+/* DM-14. Rejected reports must not change either period (SWS_Com_00889).
+ * The shared battery and independent FD timers coincide every 15 ticks. */
+static void test_repeated_deadlines(void)
+{
+    rejected_event = 65535u;
+    indicate_record(0x31u);
+    /* Dem sees the indication before deferred publication. */
+    TEST_ASSERT_EQUAL_UINT(1u, observed.record_passed);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.passed);
+    inject_battery();
+    TEST_ASSERT_EQUAL_UINT(1u, observed.passed);
+    for (unsigned elapsed = 1u; elapsed <= 15u; ++elapsed) {
+        tick(1u);
+        check_battery(elapsed / 5u);
+        TEST_ASSERT_EQUAL_UINT(elapsed / 3u, observed.record_failed);
+        TEST_ASSERT_EQUAL_UINT(1u, observed.passed);
+        TEST_ASSERT_EQUAL_UINT(1u, observed.record_passed);
+        TEST_ASSERT_EQUAL_UINT(1u, observed.record_acks);
+        if (elapsed == 1u) {
+            TEST_ASSERT_EQUAL_UINT8(
+                E_OK, Com_ReceiveSignalGroup(ComConf_ComSignalGroup_FdRecord));
+            check_record(0x123u, 0xABu, 4u);
+            observed.capture_record = TRUE;
+        } else if (elapsed == 3u) {
+            /* SWS_Com_00744. Read the snapshot taken inside Dem, before
+             * its rejection returns to Com. REPLACE covers every member. */
+            TEST_ASSERT_FALSE(observed.capture_record);
+            check_record(0u, 0u, 0u);
+        }
+    }
+
+    /* A new frame recovers just its own event. DeInit with one tick
+     * left on the FD timer must discard both pending deadlines. */
+    rejected_event = 0u;
+    indicate_record(0x41u);
+    TEST_ASSERT_EQUAL_UINT(2u, observed.record_passed);
+    tick(2u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Com_ReceiveSignalGroup(ComConf_ComSignalGroup_FdRecord));
+    check_record(0x124u, 0xABu, 4u);
+    TEST_ASSERT_EQUAL_UINT(2u, observed.record_passed);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.passed);
+    inject_battery();
+    TEST_ASSERT_EQUAL_UINT(2u, observed.passed);
+    Com_DeInit();
+    Com_Init(NULL_PTR);
+    TEST_ASSERT_EQUAL(COM_INIT, Com_GetStatus());
+    tick(10u);
+    check_battery(3u);
+    TEST_ASSERT_EQUAL_UINT(5u, observed.record_failed);
+    Com_IpduGroupStart(vehicle, TRUE);
+    tick(9u);
+    check_battery(3u);
+    tick(1u);
+    check_battery(4u);
+    TEST_ASSERT_EQUAL_UINT(5u, observed.record_failed);
+    TEST_ASSERT_EQUAL_UINT(2u, observed.record_passed);
+    TEST_ASSERT_EQUAL_UINT(2u, observed.passed);
+    indicate_record(0x51u);
+    TEST_ASSERT_EQUAL_UINT(3u, observed.record_passed);
+    tick(2u);
+    TEST_ASSERT_EQUAL_UINT(5u, observed.record_failed);
+    tick(1u);
+    TEST_ASSERT_EQUAL_UINT(6u, observed.record_failed);
+    TEST_ASSERT_EQUAL_UINT(3u, observed.record_passed);
+    TEST_ASSERT_EQUAL_UINT(2u, observed.passed);
+    check_battery(4u);
 }
 
 static void test_signal_group_array_publication(void)
@@ -1824,6 +1903,7 @@ int main(void)
     RUN_TEST(test_value_independent_filter_configuration);
     RUN_TEST(test_signal_group_snapshot);
     RUN_TEST(test_signal_group_deadline);
+    RUN_TEST(test_repeated_deadlines);
     RUN_TEST(test_signal_group_array_publication);
     RUN_TEST(test_dynamic_reception);
     RUN_TEST(test_fixed_array_reception);

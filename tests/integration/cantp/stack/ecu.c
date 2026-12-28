@@ -421,11 +421,14 @@ const Com_SignalConfigType Com_RxSignalConfigs[9] = {
 #ifndef STACK_RX_EVENT
 #define STACK_RX_EVENT 0x31u
 #endif /* !defined(STACK_RX_EVENT) */
+#ifndef STACK_FIRST_EVENT
+#define STACK_FIRST_EVENT 0x31u
+#endif /* !defined(STACK_FIRST_EVENT) */
 #ifndef STACK_LAST_EVENT
 #define STACK_LAST_EVENT 0x62u
 #endif /* !defined(STACK_LAST_EVENT) */
 const uint32 Com_TimeoutEventIds[COM_TIMEOUT_EVENT_COUNT] = {
-    0x31u, STACK_LAST_EVENT
+    STACK_FIRST_EVENT, STACK_LAST_EVENT
 };
 #endif /* (COM_RX_TIMEOUT_DEM) == STD_ON */
 

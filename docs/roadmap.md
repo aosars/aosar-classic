@@ -76,7 +76,7 @@ or build files. C99 callers can link the C11 host libraries with
 
 ## Next Com milestones
 
-[GRP-01 to GRP-19 and DM-01 to DM-13](com-groups.md#acceptance-contract)
+[GRP-01 to GRP-19 and DM-01 to DM-14](com-groups.md#acceptance-contract)
 pass on `host-three`, including independent Rx timers and update bits.
 [Mixed reception](rx-contract.md) covers immediate and deferred I-PDUs.
 Signal invalidation and all eight [receive filters](rx-contract.md#signal-filtering)
@@ -349,9 +349,13 @@ and generate C tables, starting with Com.
    and values before conversion still need ARXML evidence
    (`ECUC_Com_10023`, `ECUC_Com_10024`). The build and `Com_Init` check
    [Dem event bindings](bsw-configuration.md#com-timeout-events) against
-   the owner's deadline and an optional list of eligible IDs. DM-13 checks
-   simultaneous battery and FD group expiry after restart. The runtime
-   build checks the reporting API. External builds read back event mappings.
+   the owner's deadline and an optional list of eligible IDs. The
+   [lookup tests](../tests/unit/Com/test_events.c) cover every 16-bit ID
+   with singleton, sparse and full tables. Reject an invalid final ID in
+   a full table. DM-13 and DM-14 check repeated battery and FD group
+   expiry, replacement before Dem reporting, rejection and restart.
+   External builds check the Dem API and read back all six bindings
+   after resizing the table and switching Retry on and off.
    `ECUC_Com_10047` remains P pending integration with a production Dem.
 2. **Independent configurator.** Select the ECU in R26-11 ARXML. Generate
    `ComStack_Types.h`, `Com_Cfg.h` and `Com_Cfg.c`. Reject IDs outside

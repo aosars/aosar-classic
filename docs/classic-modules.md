@@ -156,10 +156,14 @@ the CSV. The host build can cover only part of a target dependency.
   [TP timeout cancellation](com-tp.md#deadlines-and-shutdown) against
   both switches and the mapped CanTp route. Check
   [timeout event IDs](bsw-configuration.md#com-timeout-events) before
-  narrowing, including gaps in the optional ECU list. Verify the Dem
-  prototype and status codes at compile time. Import typed IDs from
-  `Dem.h` and read back changed bindings. Use the Dem stub to check Rx and
-  Tx reports and simultaneous Classical CAN and FD expiry after restart.
+  narrowing. Sweep every 16-bit ID with one, 32768 and 65535 entries.
+  Verify the Dem prototype and status codes at compile time. Import
+  typed IDs from `Dem.h`. After shrinking and restoring the table, read
+  back all entries and six bindings with Retry on and off. Reject an
+  invalid last entry in a full table. Check FD group replacement before
+  Dem reports. Use the Dem stub to check Tx reports
+  and [repeated Classical CAN and FD expiry](com-groups.md#acceptance-contract)
+  through rejection, group restart and Com reinitialization.
   Check that a synchronous Dem callback can rewrite a signal or restart
   its group. Comtype and Com remain partial. Verify time conversion,
   metadata defaults and references to metadata items and Dem events in

@@ -1143,6 +1143,12 @@ ECU 配置绑定回调函数及 [`ComUserCbkHandleId`][user]。回调参数使�
   以支持带 `Dem_EventIdType` 的 ID。该子集允许空号。
   Com 在校验时检查一次顺序并查表，上报时直接使用已验证的 ID。
 
+删除 ID 时同步更新表项数和所有引用。[外部 ECU 测试](../tests/integration/com_callbacks.cmake)
+删除 50 后，Command 字节信号仍引用旧 ID。将其改绑到电池事件 1 后，五项表恢复有效。
+这里共用 ID 只为验证查表，实际诊断事件应按 ECU 需求选择。
+反过来，取消绑定后仍可保留合格的 ID。本例关闭 Retry 后，两组 FD 发送信号和
+CommandState 的绑定清零，表中保留全部六个 ID。
+
 启用上报时，编译 Com 需提供 `Dem.h`，链接 [Dem_SetEventStatus][event-api]。
 运行库构建检查函数原型、无限定符的 `uint16` 事件 ID 和 `uint8` 状态类型以及
 `PREPASSED`、`PREFAILED` 的编码。表检查器不调用 Dem。
