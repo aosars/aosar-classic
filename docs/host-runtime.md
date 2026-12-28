@@ -181,13 +181,42 @@ errors. Values without `0x` are decimal.
 - **DIAG-04** checks one runtime report per skipped TP I-PDU with either
   DET setting. The [TP tests](com-tp.md#acceptance-contract) verify both reports
   precede the timeout callback in the serial host task. This ordering is a
-  host contract. The host has no retained-buffer or DMA copy path for
-  `COM_E_IPDU_LOST` (`0x06`).
+  host contract.
 - **DIAG-05** injects an undefined `TpDataState` through PduR during an
   active [TP send](../tests/unit/Com/tptx/test_tp_tx.c). With either Retry
   setting, DET reports service `0x43` and error `0x01` on a zero-byte query.
   With DET off, a query and a one-byte copy both fail before SchM. The
   output, remaining count and unconfirmed bytes survive for a valid retry.
+- **DIAG-06** uses a [serial IF peer](../tests/unit/Com/retained/test_copy.c)
+  with DET and Retry independently off and on. Module 50, instance 0
+  reports `COM_E_IPDU_LOST` (`0x06`) outside SchM. A final group stop before Tx confirmation
+  reports once per accepted retained I-PDU (service `0x04`). If the
+  group stops during submission, Com waits for the lower result before
+  reporting. Rejection, a prior
+  confirmation of either kind and a remaining group owner incur no loss.
+  An inline success before stop earns its ACK. The returning call must
+  preserve both the new update bit and the restart's reset MDT. A successful
+  independent pull waits for its own confirmation. A stop and an inline
+  result in either order keep competing pulls blocked until PduR returns.
+  A late or repeated result cannot acknowledge the next queued image. Group tests on
+  Classical CAN and CAN FD check that borrowed payloads never report loss.
+- **DIAG-07** keeps the descriptor local to the indication and checks
+  overlapping 8- and 64-byte [retained routes](bsw-configuration.md#retained-if-buffers).
+  Reset the shared deadline and run the hook at indication. The hook sees
+  all 65 received bytes even with a 64-byte layout. Accept complete fixed
+  fields and skip an oversized dynamic tail. A veto
+  returns the source without copying. Completion must not reset the
+  deadline again. Success publishes or stages the copied bytes. A final
+  stop discards the old result even across restart. If the hook stops
+  and restarts the last owner before accepting a frame, return its source
+  once without starting the copy or reporting a loss. The next frame
+  on the same handle can complete normally. A failed start or
+  completion returns the source once, preserves the data and reports
+  `0x06` (service `0x42`). During release the peer can start another
+  copy. Even inline completion or rejection must wait to return the
+  second source until the first release returns. Check IMMEDIATE ACK
+  inside the indication and DEFERRED ACK on the next Rx tick. A failed
+  copy must not acknowledge or replace the staged value.
 
 ## SchM and shared data
 

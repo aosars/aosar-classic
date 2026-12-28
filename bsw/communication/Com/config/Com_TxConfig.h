@@ -193,6 +193,9 @@ typedef struct
     Com_IPduConfigType Layout; /**< Range in Com_TxSignalRefs. */
     boolean TriggerTransmit;   /**< Acquire payload through the reverse path. */
     PduIdType PduRId;          /**< PduR transmit source handle. */
+#if (COM_TX_RETAINED_COUNT) > 0u
+    Com_RetentionType Retention; /**< Direct IF snapshot, zero by default. */
+#endif                           /* (COM_TX_RETAINED_COUNT) > 0u */
 #if (COM_TX_CALLOUT_COUNT) > 0
     uint16 CalloutSlot; /**< One-based service and dispatch hook. */
     uint16 TriggerTransmitCalloutSlot; /**< One-based pull hook. */
@@ -516,6 +519,18 @@ static inline boolean Com_ValidateTxLayout(const Com_TxIPduConfigType *ipdu,
         return FALSE;
     }
 
+#if (COM_TX_RETAINED_COUNT) > 0u
+    if (!Com_ValidRetention(&ipdu->Retention, layout->Type,
+                            COM_TX_RETAINED_COUNT) ||
+        ((ipdu->Retention.Slot != 0u) && ipdu->TriggerTransmit)) {
+        return FALSE;
+    }
+#if (COM_META_DATA_SUPPORT) == STD_ON
+    if ((ipdu->Retention.Slot != 0u) && (ipdu->MetaData != NULL_PTR)) {
+        return FALSE;
+    }
+#endif /* (COM_META_DATA_SUPPORT) == STD_ON */
+#endif /* (COM_TX_RETAINED_COUNT) > 0u */
     if (!Com_ReserveIPdu(layout, check)) {
         return FALSE;
     }

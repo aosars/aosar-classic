@@ -144,6 +144,9 @@ The I-PDU's [clearing policy][clear] applies to all its update bits.
 
 A failed operation leaves bits set. A success clears the live bits even if
 a newer write followed the snapshot. Its data and queued trigger survive.
+For a [retained IF route](bsw-configuration.md#retained-if-buffers), a
+final stop revokes the old submission's remaining writes. Even after an
+inline confirmation its return cannot clear updates made after restart.
 [Pulling an I-PDU][pull] neither queues nor consumes a request. A stopped
 I-PDU or short buffer returns `E_NOT_OK` without changing the descriptor or
 payload. The host tests this callback directly at the Com boundary.

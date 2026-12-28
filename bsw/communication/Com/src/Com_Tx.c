@@ -74,8 +74,6 @@ typedef struct
 #if (COM_TX_CALLOUT_COUNT) > 0
     Com_TxRequestType Sources; /**< Sources before dispatch hooks run. */
 #endif                         /* (COM_TX_CALLOUT_COUNT) > 0 */
-    uint8 Frame
-        [COM_MAX_IPDU_LENGTH]; /**< NORMAL bytes borrowed through return. */
     PduLengthType Length;      /**< Logical bytes before any frame padding. */
 } Com_TxDispatchType;
 
@@ -97,6 +95,14 @@ typedef struct
 #include "Com_MemMap.h" /* IWYU pragma: keep */
 
 static Com_TxDispatchType Com_TxBatch[COM_TX_IPDU_COUNT];
+
+/* Index payloads by handle, never by position in the next dispatch batch.
+ * The 64-byte stride preserves each supported alignment (SWS_Com_00951). */
+#if (COM_TX_RETAINED_COUNT) > 0u
+static _Alignas(8) uint8 Com_TxFrames[COM_TX_IPDU_COUNT][COM_MAX_IPDU_LENGTH];
+#else
+static uint8 Com_TxFrames[COM_TX_IPDU_COUNT][COM_MAX_IPDU_LENGTH];
+#endif /* (COM_TX_RETAINED_COUNT) > 0u */
 
 #if (COM_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
 /* The serial tick lends one static batch entry only while PduR runs.
@@ -833,13 +839,23 @@ Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
         return E_NOT_OK;
     }
 #endif /* (COM_IPDU_GROUP_COUNT) > 0u */
+#if (COM_TX_RETAINED_COUNT) > 0u
+    /* Retained routes never use routed pulls. An independent pull and a
+     * direct submission must not compete for the same confirmation. */
+    const uint32 held = ipdu->Retention.Slot;
+    if ((held != 0u) && ((Com_TxHolds[held - 1u] != COM_COPY_IDLE) ||
+                         (buffer->ScheduledRequests != COM_TX_REQUEST_NONE))) {
+        SchM_Exit_Com_TxIPdu();
+        return E_NOT_OK;
+    }
+#endif /* (COM_TX_RETAINED_COUNT) > 0u */
     const uint8 *data = buffer->Image.Data;
     PduLengthType payloadBytes = buffer->Image.Length;
 #if (COM_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
     const boolean routed =
         (Com_ActivePull != NULL_PTR) && (Com_ActivePull->Id == TxPduId);
     if (routed) {
-        data = Com_ActivePull->Frame;
+        data = Com_TxFrames[TxPduId];
         payloadBytes = Com_ActivePull->Length;
     }
 #endif /* (COM_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
@@ -877,6 +893,11 @@ Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
     }
     /* Copy the marked image before consuming its bits (SWS_Com_00578). */
     Com_CopyArray(PduInfoPtr->SduDataPtr, data, payloadBytes);
+#if (COM_TX_RETAINED_COUNT) > 0u
+    if (held != 0u) {
+        Com_TxHolds[held - 1u] = COM_COPY_PENDING;
+    }
+#endif /* (COM_TX_RETAINED_COUNT) > 0u */
     if (ipdu->ClearUpdateBit == COM_CLEAR_ON_TRIGGER_TRANSMIT) {
         Com_ClearTxUpdateBits(TxPduId);
     }
@@ -1118,7 +1139,8 @@ static void Com_StartTxRequest(PduIdType id, Com_TxRequestType requests)
 /**
  * @brief Sample an eligible I-PDU before its dispatch hook and route.
  * @param[in,out] entry Non-null batch entry owned by the serial Tx tick.
- *                     Its image is borrowed only through route return.
+ *                     A retained image outlives the entry until confirmation
+ *                     or final stop. Other IF images expire on return.
  * @see SWS_Com_00832, SWS_Com_00887, SWS_Com_00773, SWS_Com_00719
  * @see SWS_Com_00698, SWS_Com_00828, SWS_Com_00062
  * @see SWS_Com_00305, SWS_Com_00494
@@ -1138,7 +1160,7 @@ static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
     /* Notifications and earlier hooks may have committed new data. Sample
      * length, bytes and ID together before releasing TxIPdu on any attempt.
      * Only the temporary ID selected for this request takes precedence. */
-    uint8 *payload = entry->Frame;
+    uint8 *payload = Com_TxFrames[id];
 #if (COM_TX_TP_COUNT) > 0
     Com_TpTxSessionType *session = Com_TpTxSession(id);
     if (session != NULL_PTR) {
@@ -1236,6 +1258,13 @@ static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
         session->Phase = COM_TP_TX_ACTIVE;
     }
 #endif /* (COM_TX_TP_COUNT) > 0 */
+#if (COM_TX_RETAINED_COUNT) > 0u
+    const uint32 held = ipdu->Retention.Slot;
+    if (held != 0u) {
+        /* A confirmation may arrive before PduR_ComTransmit returns. */
+        Com_TxHolds[held - 1u] = COM_COPY_PENDING;
+    }
+#endif /* (COM_TX_RETAINED_COUNT) > 0u */
     PduInfoType pdu = { payload, metaData, entry->Length };
 #if (COM_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
     if (ipdu->TriggerTransmit) {
@@ -1251,6 +1280,37 @@ static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
 #if (COM_TRIGGER_TRANSMIT_SUPPORT) == STD_ON
     Com_ActivePull = NULL_PTR;
 #endif /* (COM_TRIGGER_TRANSMIT_SUPPORT) == STD_ON */
+#if (COM_TX_RETAINED_COUNT) > 0u
+#if (COM_IPDU_GROUP_COUNT) > 0u
+    /* A stop after inline confirmation revokes the old return's writes,
+     * not the acknowledgement already earned. */
+    const boolean stoppedInline =
+        (held != 0u) && (Com_TxHolds[held - 1u] == COM_COPY_STOPPED);
+#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
+    if (held != 0u) {
+        Com_CopyPhaseType *phase = &Com_TxHolds[held - 1u];
+#if (COM_IPDU_GROUP_COUNT) > 0u
+        /* Only a stop revokes ownership without crediting an inline result.
+         * A late confirmation may already have drained the old handle. */
+        const boolean stoppedBeforeResult =
+            buffer->Submitting && (*phase != COM_COPY_PENDING);
+#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
+        if ((result != E_OK) || (*phase == COM_COPY_PROCESSING) ||
+            (*phase == COM_COPY_STOPPED)) {
+            *phase = COM_COPY_IDLE;
+        }
+#if (COM_IPDU_GROUP_COUNT) > 0u
+        if (stoppedBeforeResult) {
+            buffer->Submitting = FALSE;
+            SchM_Exit_Com_TxIPdu();
+            if (result == E_OK) {
+                Com_ReportTxLoss();
+            }
+            return;
+        }
+#endif /* (COM_IPDU_GROUP_COUNT) > 0u */
+    }
+#endif /* (COM_TX_RETAINED_COUNT) > 0u */
 #if (COM_TX_TP_COUNT) > 0
     if ((result != E_OK) && (session != NULL_PTR)) {
         session->Phase = COM_TP_TX_IDLE;
@@ -1270,11 +1330,16 @@ static void Com_SubmitTxIPdu(Com_TxDispatchType *entry)
             buffer->SingleInFlight = buffer->AttemptSingle;
 #endif /* (COM_TX_ACK_CALLBACK_COUNT) > 0u */
         }
+#if ((COM_TX_RETAINED_COUNT) > 0u) && ((COM_IPDU_GROUP_COUNT) > 0u)
+        if (!stoppedInline)
+#endif /* Retained Tx groups */
+        {
 #if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
-        buffer->DelayTicks = delay;
+            buffer->DelayTicks = delay;
 #endif /* (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON */
-        if (ipdu->ClearUpdateBit == COM_CLEAR_ON_TRANSMIT) {
-            Com_ClearTxUpdateBits(id);
+            if (ipdu->ClearUpdateBit == COM_CLEAR_ON_TRANSMIT) {
+                Com_ClearTxUpdateBits(id);
+            }
         }
 #if (COM_RETRY_FAILED_TRANSMIT_REQUESTS) == STD_ON
     } else {
@@ -1369,6 +1434,13 @@ void Com_MainFunctionTx_Host(void)
         Com_AdvanceCycle(buffer);
         if ((buffer->DelayTicks == 0u) &&
             (buffer->PendingRequests != COM_TX_REQUEST_NONE)) {
+#if (COM_TX_RETAINED_COUNT) > 0u
+            const uint32 held = Com_TxIPdus[id].Retention.Slot;
+            if ((held != 0u) && (Com_TxHolds[held - 1u] != COM_COPY_IDLE)) {
+                /* Keep all sources queued until this handle is free. */
+                continue;
+            }
+#endif /* (COM_TX_RETAINED_COUNT) > 0u */
 #if (COM_TX_TP_COUNT) > 0
             const Com_TpTxSessionType *session = Com_TpTxSession((PduIdType)id);
             /* A stopped transfer has no claim on work queued after restart. */
@@ -1502,6 +1574,23 @@ static void Com_FinishTx(PduIdType txPduId, Std_ReturnType result)
     Com_TxBufferType *buffer = &Com_TxBuffers[txPduId];
     const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[txPduId];
     SchM_Enter_Com_TxIPdu();
+#if (COM_TX_RETAINED_COUNT) > 0u
+    const uint32 slot = ipdu->Retention.Slot;
+    if (slot != 0u) {
+        /* Either result releases the payload. A stopped I-PDU has already
+         * lost its credit and its payload (SWS_Com_00952, SWS_Com_00953). */
+        Com_CopyPhaseType *phase = &Com_TxHolds[slot - 1u];
+        if (*phase != COM_COPY_PENDING) {
+            if (*phase == COM_COPY_DRAINING) {
+                /* Block independent pulls until the old call returns. */
+                *phase = buffer->Submitting ? COM_COPY_STOPPED : COM_COPY_IDLE;
+            }
+            SchM_Exit_Com_TxIPdu();
+            return;
+        }
+        *phase = buffer->Submitting ? COM_COPY_PROCESSING : COM_COPY_IDLE;
+    }
+#endif /* (COM_TX_RETAINED_COUNT) > 0u */
 #if (COM_TX_TP_COUNT) > 0
     Com_TpTxSessionType *session = Com_TpTxSession(txPduId);
     if (session != NULL_PTR) {

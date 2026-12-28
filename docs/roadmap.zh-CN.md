@@ -237,10 +237,15 @@ Classic 使用手写 C 配置表构建。独立工具 [AOSAR Configurator][confi
    [NT-12～19 和 RET-07～16](com-tx-timing.zh-CN.md#传输属性)覆盖五种传输属性
    （`ECUC_Com_00232`）、动态长度、成员选择、钩子内单次请求、首次截止时间和同值写入。
    GRP-19 验证重启后的独立拉取。
-   [DIAG-01～05](host-runtime.zh-CN.md#com-诊断)覆盖四个开发错误码（`SWS_Com_91014`）、
+   [DIAG-01～07](host-runtime.zh-CN.md#com-诊断)覆盖四个开发错误码（`SWS_Com_91014`）、
    DET 开关配对检查、在途确认及非法 TP 重试状态。DIAG-04 核对超时通知前的两次跳过报告
    及按原计划恢复发送。
-   `SWS_Com_91015` 保留部分完成，待验证保留缓冲区和 DMA 数据丢失报告。
+   DIAG-06、07 通过独立 IF 对端验证 `COM_E_IPDU_LOST`。
+   [保留缓冲区配置](bsw-configuration.zh-CN.md#保留-if-缓冲区)覆盖发送对齐、独立取数、
+   同步确认前后停组、共享接收超时、超长数据、成功通知时序、复制失败及串行释放。
+   两种运行时错误和 TP 排除约束已有主机证据
+   （`SWS_Com_91015`、`SWS_Com_CONSTR_00960`）。经典 CAN 和 CAN FD 保持禁用。
+   接入支持保留的下层路由后，再在目标板上验证 DMA、缓存一致性与中断。
    [外部 TP 路由](bsw-configuration.zh-CN.md#可选的-normal-路由)覆盖纯 TP 和 NORMAL
    仅发、双向、仅收。原生与 Generic 构建分别核对 Com、CanIf 总数并拒绝映射错误。
    主机验证无 NORMAL 接收时的拒绝行为，并在两种总线上核对反向 FC、载荷及确认时机。
@@ -260,7 +265,7 @@ Classic 使用手写 C 配置表构建。独立工具 [AOSAR Configurator][confi
    大数据路径回调与构建后分组仍待补齐（`ECUC_Com_10034`、`ECUC_Com_00345`、`ECUC_Com_00520`）。
    Com 已在取最小值前核对信号绑定和首次、后续超时。声明收发周期后按方向校验 3600 秒上限。
    TP-16 验证共享与独立计时器。完整信号引用、原始秒值和变体仍待验证
-   （`ECUC_Com_00344`、`ECUC_Com_00183`、`ECUC_Com_00263`），Com 仍有 13 项部分完成。
+   （`ECUC_Com_00344`、`ECUC_Com_00183`、`ECUC_Com_00263`），Com 仍有 12 项部分完成。
    主机在 DET 关闭和开启时均直接验证初始化对发送源范围和唯一性的检查，
    2 个 NORMAL 行与 5 个 TP 行的 21 种位置组合各核对全部 823543 种映射。
    16 组时间基准及 612 组拍数覆盖 3600 秒边界和省略周期的情况。

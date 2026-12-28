@@ -26,6 +26,9 @@
 #include "Com_GroupConfig.h"
 #endif /* (COM_IPDU_GROUP_COUNT) > 0u */
 #include "Com_TxConfig.h"
+#if (COM_TX_RETAINED_COUNT) > 0u
+#include "Det.h"
+#endif /* (COM_TX_RETAINED_COUNT) > 0u */
 #if (COM_TX_TP_COUNT) > 0
 #include "PduR_Com.h"
 #endif /* (COM_TX_TP_COUNT) > 0 */
@@ -59,11 +62,14 @@ _Static_assert((sizeof(float32) == sizeof(uint32)) &&
 #define COM_SID_INIT                 0x01u
 #define COM_SID_DEINIT               0x02u
 #define COM_SID_IPDU_GROUP_START     0x03u
-#define COM_SID_IPDU_GROUP_STOP      0x04u
 #define COM_SID_DISABLE_RECEPTION_DM 0x05u
 #define COM_SID_ENABLE_RECEPTION_DM  0x06u
 /** @} */
 #endif /* (COM_DEV_ERROR_DETECT) == STD_ON */
+#if ((COM_DEV_ERROR_DETECT) == STD_ON) || \
+    (((COM_TX_RETAINED_COUNT) > 0u) && ((COM_IPDU_GROUP_COUNT) > 0u))
+#define COM_SID_IPDU_GROUP_STOP 0x04u
+#endif /* Development reports or retained Tx groups */
 
 #define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h" /* IWYU pragma: keep */
@@ -108,6 +114,10 @@ static uint8 Com_TxShadowBytes[COM_TX_SHADOW_COUNT][COM_TX_IMAGE_BYTES];
 uint8 Com_TxTriggers[COM_TX_SIGNAL_COUNT];
 #endif /* (COM_TX_ERROR_NOTIFICATION) == STD_ON */
 Com_TxBufferType Com_TxBuffers[COM_TX_IPDU_COUNT];
+#if (COM_TX_RETAINED_COUNT) > 0u
+/* TxIPdu protects the confirmation debt independently of group restarts. */
+Com_CopyPhaseType Com_TxHolds[COM_TX_RETAINED_COUNT];
+#endif /* (COM_TX_RETAINED_COUNT) > 0u */
 Com_TxDeadlineType Com_TxDeadlines[COM_TX_IPDU_COUNT];
 PduIdType Com_TxOwners[COM_TX_SIGNAL_COUNT];
 
@@ -338,12 +348,23 @@ static boolean Com_InitTx(void)
     }
 #endif /* (COM_TX_SHADOW_COUNT) > 0u */
 #endif /* (COM_TX_TP_COUNT) > 0 */
+#if (COM_TX_RETAINED_COUNT) > 0u
+    uint32 retained = 0u;
+#endif /* (COM_TX_RETAINED_COUNT) > 0u */
     boolean assigned[COM_TX_SIGNAL_COUNT] = { [0] = FALSE };
 
     for (uint32 id = 0u; id < (COM_TX_IPDU_COUNT); ++id) {
         const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[id];
         const Com_IPduConfigType *layout = &ipdu->Layout;
 
+#if (COM_TX_RETAINED_COUNT) > 0u
+        if (ipdu->Retention.Slot != 0u) {
+            ++retained;
+            if (ipdu->Retention.Slot != retained) {
+                return FALSE;
+            }
+        }
+#endif /* (COM_TX_RETAINED_COUNT) > 0u */
         Com_TxBufferType *buffer = &Com_TxBuffers[id];
         *buffer = (Com_TxBufferType){ .Mode = NULL_PTR };
 #if (COM_TX_TP_COUNT) > 0
@@ -396,6 +417,15 @@ static boolean Com_InitTx(void)
         return FALSE;
     }
 #endif /* (COM_TX_TP_COUNT) > 0 */
+#if (COM_TX_RETAINED_COUNT) > 0u
+    if (retained != (COM_TX_RETAINED_COUNT)) {
+        return FALSE;
+    }
+    /* Initialization requires the lower interface to be quiescent. */
+    for (uint32 i = 0u; i < retained; ++i) {
+        Com_TxHolds[i] = COM_COPY_IDLE;
+    }
+#endif /* (COM_TX_RETAINED_COUNT) > 0u */
     for (uint32 i = 0u; i < (COM_TX_SIGNAL_COUNT); ++i) {
         if (!assigned[i]) {
             return FALSE;
@@ -493,6 +523,40 @@ Com_StatusType Com_GetStatus(void)
 
 #if (COM_IPDU_GROUP_COUNT) > 0u
 #if (COM_TX_IPDU_COUNT) > 0u
+#if (COM_TX_RETAINED_COUNT) > 0u
+void Com_ReportTxLoss(void)
+{
+    (void)Det_ReportRuntimeError(COM_MODULE_ID, 0u, COM_SID_IPDU_GROUP_STOP,
+                                 COM_E_IPDU_LOST);
+}
+
+/**
+ * @brief Revoke the final owner's pending work under TxIPdu.
+ * @param[in] id Valid Com Tx handle after a group transition.
+ * @retval TRUE Report one accepted, unconfirmed transmission.
+ * @retval FALSE No loss, already reported or acceptance undecided.
+ * @see SWS_Com_00952, SWS_Com_00953
+ */
+static boolean Com_StopRetainedTx(PduIdType id)
+{
+    const uint32 slot = Com_TxIPdus[id].Retention.Slot;
+    Com_TxBufferType *buffer = &Com_TxBuffers[id];
+    if ((slot == 0u) || Com_TxActive(buffer)) {
+        return FALSE;
+    }
+    Com_CopyPhaseType *phase = &Com_TxHolds[slot - 1u];
+    if (*phase == COM_COPY_PENDING) {
+        *phase = COM_COPY_DRAINING;
+        buffer->ReloadDelay = FALSE;
+        return !buffer->Submitting;
+    }
+    if (*phase == COM_COPY_PROCESSING) {
+        *phase = COM_COPY_STOPPED;
+    }
+    return FALSE;
+}
+#endif /* (COM_TX_RETAINED_COUNT) > 0u */
+
 static void Com_SetTxGroupMember(PduIdType id, boolean start,
                                  boolean initialize)
 {
@@ -594,12 +658,20 @@ static void Com_SetGroup(uint32 id, boolean start, boolean initialize,
         }
 #if (COM_TX_IPDU_COUNT) > 0u
         else {
+#if (COM_TX_RETAINED_COUNT) > 0u
+            uint32 lost = 0u;
+#endif /* (COM_TX_RETAINED_COUNT) > 0u */
             SchM_Enter_Com_TxIPdu();
             if (Com_GroupStarted[id] != start) {
                 Com_GroupStarted[id] = start;
                 for (uint32 i = 0u; i < group->MemberCount; ++i) {
                     const PduIdType member = members[i];
                     Com_SetTxGroupMember(member, start, initialize);
+#if (COM_TX_RETAINED_COUNT) > 0u
+                    if (Com_StopRetainedTx(member)) {
+                        ++lost;
+                    }
+#endif /* (COM_TX_RETAINED_COUNT) > 0u */
 #if (COM_TX_ERROR_NOTIFICATION) == STD_ON
                     if (!start && !Com_TxActive(&Com_TxBuffers[member])) {
                         Com_CollectStoppedTx(member, notify);
@@ -608,6 +680,12 @@ static void Com_SetGroup(uint32 id, boolean start, boolean initialize,
                 }
             }
             SchM_Exit_Com_TxIPdu();
+#if (COM_TX_RETAINED_COUNT) > 0u
+            /* One report per stopped I-PDU, outside TxIPdu (SWS_Com_00953). */
+            for (uint32 i = 0u; i < lost; ++i) {
+                Com_ReportTxLoss();
+            }
+#endif /* (COM_TX_RETAINED_COUNT) > 0u */
         }
 #endif /* (COM_TX_IPDU_COUNT) > 0u */
         return;

@@ -24,7 +24,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Com | 368 | 58 | 46 | 334 | 13 | 0 | 20 | 0 | 1 |
+| Com | 368 | 58 | 46 | 336 | 12 | 0 | 19 | 0 | 1 |
 | PduR | 85 | 16 | 11 | 50 | 2 | 0 | 30 | 0 | 3 |
 | CanTp | 257 | 10 | 10 | 212 | 39 | 1 | 3 | 0 | 2 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
@@ -36,7 +36,7 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1249 | 232 | 139 | 883 | 157 | 1 | 181 | 11 | 16 |
+| Total | 1249 | 232 | 139 | 885 | 156 | 1 | 180 | 11 | 16 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -87,7 +87,7 @@ the ECU tables represent all standard variants.
 | C16 | P | [SWS_Com_00001][C16] | Transport and pull interfaces |
 | C17 | G | [SWS_Com_00400][C17] | Gateway and large data path |
 | C18 | P | [SWS_Com_91016][C18] | Other notifications and callouts |
-| C19 | P | [SWS_Com_91014][C19] | Service errors and diagnostics |
+| C19 | H | [SWS_Com_91014][C19] | Service errors and diagnostics |
 | C20 | H | [SWS_Com_91001][C20] | I-PDU groups |
 | C21 | P | [ECUC_Com_00761][C21] | Buffered TP sessions |
 
@@ -208,6 +208,9 @@ slot keeps its full 16-bit local defaults until reception. The Tx slot
 supplies the forward address and CanTp reverses the pair for FC.
 Between the one-shot override and the next persistent send, the other
 I-PDU uses its own default without a group restart (`SWS_Com_00887`).
+DIAG-06 also checks that a borrowed sender keeps its four-byte default
+when other handles retain payloads. Both directions reject metadata on
+a retained route.
 `ECUC_Com_10023` and `ECUC_Com_10024` remain P. The supported CAN and TP
 tables contain typed bytes. Checking the full unsigned 64-bit input range
 and resolving global PDU item references require ARXML evidence.
@@ -519,9 +522,32 @@ With DET off the copy fails without modifying the unconfirmed window.
 
 The C99 check also verifies both runtime error values. DIAG-04 and TP-21
 cover `COM_E_SKIPPED_TRANSMISSION` (`SWS_Com_00863`), report order and
-recovery. `SWS_Com_91015` stays P. The
-[retained-buffer and asynchronous copy rules][async-copy]
-(`SWS_Com_00953`, `SWS_Com_00956`) for `COM_E_IPDU_LOST` remain unverified.
+recovery. [DIAG-06/07](host-runtime.md#com-diagnostics) cover
+`COM_E_IPDU_LOST` with DET off and on. This gives `SWS_Com_91015` H
+for both runtime errors. The [serial IF test](../tests/unit/Com/retained/test_copy.c)
+checks alignment, image lifetime and stop before confirmation
+(`SWS_Com_00951`–`SWS_Com_00953`). It checks the threshold, completion,
+release and failure paths with a copy adapter
+([`SWS_Com_00954`–`SWS_Com_00956`][async-copy]). Shared monitoring
+restarts at indication even on a veto (`SWS_Com_00715`).
+A final stop and restart in the hook revoke the old indication even
+when the hook returns true (`SWS_Com_00684`).
+The hook receives the entire frame. Only the configured prefix is copied.
+An oversized dynamic tail cannot replace the previous value
+(`SWS_Com_00816`, `SWS_Com_00574`). Check the ACK on a later signal
+within the indication and the deferred ACK on the next tick
+(`SWS_Com_00300`, `SWS_Com_00301`). With Retry off and on, check
+independent pull results, confirmation clearing and both orderings of
+inline confirmation and last stop (`SWS_Com_00883`, `SWS_Com_00577`,
+`SWS_Com_00787`). The adapter provides no hardware DMA evidence.
+
+C21 gives `SWS_Com_CONSTR_00960` H. The same Rx and Tx layouts with a
+valid TP byte budget pass without retention and fail with it. The
+[build checks](../tests/integration/ecu.cmake) separately reject either
+retained count and the release binding on the stock CAN paths.
+The test peer supplies the lower release service. Production PduR
+forwarding (`SWS_PduR_91002`) and the upper large data path
+(`SWS_Com_91033`) remain G.
 
 [async-copy]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=65
 

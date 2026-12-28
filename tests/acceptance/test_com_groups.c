@@ -18,6 +18,7 @@
 
 #include "host_can.h"
 #include "host_comm.h"
+#include "host_det.h"
 #include "host_schm.h"
 #include "tx_ack.h"
 #include "unity.h"
@@ -76,6 +77,7 @@ const Com_TxTimeoutCallbackType Com_TxTimeoutCallbacks[] = { observe_timeout,
 
 void setUp(void)
 {
+    host_det_clear();
     tx_ack_reset();
     timeouts = 0u;
     fd_timeouts = 0u;
@@ -83,7 +85,7 @@ void setUp(void)
     start_diagnostic = FALSE;
     restart_on_timeout = FALSE;
     TEST_ASSERT_EQUAL_INT(HOST_COMM_PREPARED,
-                          host_comm_prepare(&device, NULL_PTR));
+                          host_comm_prepare(&device, &host_det_config));
     TEST_ASSERT_TRUE(host_comm_start());
     TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_SetPduMode(0u, CANIF_ONLINE));
 }
@@ -91,6 +93,14 @@ void setUp(void)
 void tearDown(void)
 {
     TEST_ASSERT_TRUE(host_comm_teardown());
+    /* Borrowed Classical CAN and FD payloads never incur a retention loss. */
+    TEST_ASSERT_FALSE(host_det_overflowed());
+    for (size_t i = 0u; i < host_det_count(); ++i) {
+        const host_det_event *event = host_det_get(i);
+        TEST_ASSERT_NOT_NULL(event);
+        TEST_ASSERT_FALSE((event->module_id == COM_MODULE_ID) &&
+                          (event->error_id == COM_E_IPDU_LOST));
+    }
     TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
     host_schm_reset();
 }

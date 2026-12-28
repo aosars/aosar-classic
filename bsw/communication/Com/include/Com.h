@@ -35,8 +35,8 @@
 /** @} */
 
 /** @name Runtime errors
- * The host supports skipped TP submissions. I-PDU loss requires retained
- * local buffers or asynchronous copy, neither enabled by the host.
+ * Skipped TP transmissions and lost retained IF buffers are distinct.
+ * Classical CAN and CAN FD do not enable retained IF buffers.
  * @see SWS_Com_91015
  * @{ */
 #define COM_E_SKIPPED_TRANSMISSION 0x05u
@@ -243,7 +243,8 @@ void Com_Init(const Com_ConfigType *config);
 /**
  * @brief Disable signal services and scheduling until the next Com_Init().
  *
- * @pre Drain or abort driver writes and finish all active calls first.
+ * @pre Drain or abort driver writes, finish all retained copies and
+ *      active calls. No old completion may reach a new initialization.
  * @note Non-reentrant. The serial host task owns teardown.
  * @warning If already uninitialized, Com leaves the state unchanged.
  *          Development detection reports COM_E_UNINIT and stops execution.
@@ -312,11 +313,14 @@ void Com_DisableReceptionDM(Com_IpduGroupIdType IpduGroupId);
  *
  * @param[in] RxPduId Com receive I-PDU handle selected by PduR.
  * @param[in] PduInfoPtr Non-null descriptor with a non-null payload of
- *                       SduLength readable bytes, borrowed until return.
+ *                       SduLength readable bytes. Borrow the descriptor
+ *                       through return. Only a retained IF route keeps the
+ *                       payload available until PduR_ComReleaseRxBuffer.
  *                       Configured routes also require four readable
  *                       CAN_ID_32 bytes at MetaDataPtr in platform order.
  * @note Reentrant only for different RxPduId values. The serial host
- *       does not exercise concurrent calls. IMMEDIATE publishes on arrival.
+ *       does not exercise concurrent calls. IMMEDIATE publishes on arrival
+ *       or after a successful asynchronous copy.
  *       DEFERRED stages accepted values for Com_MainFunctionRx_Host().
  *       A configured Rx callout sees the full frame outside SchM. A veto
  *       refreshes only active I-PDU monitoring and preserves pending data.
@@ -798,12 +802,15 @@ uint8 Com_InvalidateSignalGroup(Com_SignalGroupIdType SignalGroupId);
  *                number of bytes copied. Caller storage is borrowed only
  *                until return. Caller metadata is untouched.
  * @retval E_OK Copied the edited image before configured bit clearing.
- * @retval E_NOT_OK Stopped I-PDU or short buffer. With DET off, also
- *                  invalid calls. No descriptor or output changes.
+ * @retval E_NOT_OK Stopped I-PDU, short buffer or busy retained handle.
+ *                  With DET off, also invalid calls. No descriptor or
+ *                  output changes.
  * @note Synchronous. Serialize calls for the same I-PDU. A started
  *       I-PDU runs its pull hook even if the output is too small.
  *       A nested pull uses dispatch edits and the sampled persistent ID.
  *       The hook cannot veto delivery. MDT and queued sends are unaffected.
+ *       A successful independent pull on a retained handle reserves its
+ *       next confirmation. Return one result before pulling again.
  * @warning Invalid handles, null pointers and uninitialized calls stop
  *          execution when development error detection is enabled.
  * @see SWS_Com_00001, SWS_Com_00647, SWS_Com_00869, SWS_Com_00884

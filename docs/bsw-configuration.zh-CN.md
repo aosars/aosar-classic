@@ -533,6 +533,46 @@ Large Data Path 禁用回调。
 [pull-part]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=30
 [pull-path]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=64
 
+## 保留 IF 缓冲区
+
+两套 CAN 主机只在调用期间借用载荷。
+[CanIf 约束 00017][keep-can] 限定只有 CAN XL 可配置 `KeepLocalPduBuffer`。
+经典 CAN 和 CAN FD 的原生及目标检查均拒绝任一方向保留槽数非零或启用 PduR 释放接口。
+[Com 约束 00960][tp-copy] 还禁止 TP 收发两侧保留本地缓冲区。
+
+[独立 Com 测试](../tests/unit/Com/retained/test_copy.c)使用带独立 PduR 绑定的串行 IF 对端。
+仅此配置验证[缓冲式异步复制][copy-com]，没有接入 CAN XL 驱动。
+
+- `COM_RX_RETAINED_COUNT`、`COM_TX_RETAINED_COUNT` 默认为零。启用时，
+  各方向按 Com 句柄顺序从 1 连续分配 `Retention.Slot`，不得重复或跳号，
+  实际用量须等于声明数量。仅借用载荷时槽号和对齐值均为零。
+  保留缓冲区只适用于直接交付且无元数据的 NORMAL 路由，不支持经路由反向取数。
+  独立调用 `Com_TriggerTransmit` 会复制到调用方缓冲区并占用下一次确认。
+  已排入当拍提交或仍有结果待返回时，拒绝竞争取数并保留调用方输出。
+  每次接受后须返回一次结果，停组后也一样。周期或重复发送须在下次到期前确认，
+  串行对端不支持同一句柄的多笔发送同时在途。
+- `Retention.Alignment` 填解析后的字节数。当前支持 1、2、4、8，ECUC 默认值为 2。
+  任一方向启用保留时，本核 `COM_DMA_THRESHOLD` 须为 1～65535 字节
+  （`ECUC_EcuC_00087`、`ECUC_EcuC_00088`、`ECUC_EcuC_00094`）。
+  同一路径各层的保留与对齐设置应一致。
+- 描述符只在调用期间有效。发送镜像保持至确认或最后一个所属组停止。
+  停组后对端须停止访问。
+  被拒绝的请求不占用镜像。
+- 接收侧设置 `PDUR_COM_RELEASE_RX_BUFFER` 为 `STD_ON`，提供
+  `PduR_ComReleaseRxBuffer` 和 `Aosar_ComStartRxCopy`。每个 Com 目标句柄至多对应
+  一个未释放的可读源缓冲区。长度小于或等于阈值时同步处理，超过阈值时仅复制配置范围内的字节。
+  DEFERRED 接收或 I-PDU 中任一信号或信号组配置了 Rx ACK 时，Com 将 `finishInline`
+  设为真。适配层须在本次调用内返回最终结果，不再回调，无法按时完成则拒绝。
+  该参数为假且复制获接受时，须在停止访问两侧缓冲区后同步或稍后回调一次
+  `Aosar_ComRxCopyComplete`。拒绝后不得回调。
+  目标区预留 64 字节及 7 字节对齐余量。适配层处理未对齐部分和缓存维护
+  （[BSW General §7.1.21][copy-bsw]，草案）。反初始化前须结束复制，排空或中止发送。
+  完成通知须与 Com 串行执行。
+
+[keep-can]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=232
+[copy-com]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=65
+[copy-bsw]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=53
+
 ## 缓冲式 TP
 
 Com 表改用 32 位的位号和组字节范围，需重新编译。接收表的 `SignalProcessing`

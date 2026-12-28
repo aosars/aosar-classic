@@ -30,6 +30,21 @@
 
 #include <stddef.h>
 
+/* SWS_CANIF_CONSTR_00017. Both stock CAN interfaces borrow the payload.
+ * Reject even a target-only override before a route can retain it. */
+#ifdef COM_RX_RETAINED_COUNT
+_Static_assert((COM_RX_RETAINED_COUNT) == 0u,
+               "Retained buffers require a different lower interface");
+#endif /* defined(COM_RX_RETAINED_COUNT) */
+#ifdef COM_TX_RETAINED_COUNT
+_Static_assert((COM_TX_RETAINED_COUNT) == 0u,
+               "Retained buffers require a different lower interface");
+#endif /* defined(COM_TX_RETAINED_COUNT) */
+#ifdef PDUR_COM_RELEASE_RX_BUFFER
+_Static_assert((PDUR_COM_RELEASE_RX_BUFFER) == STD_OFF,
+               "Retained buffers require a different lower interface");
+#endif /* defined(PDUR_COM_RELEASE_RX_BUFFER) */
+
 #ifdef AOSAR_DEM_TABLES
 /* Check the generated index domain in both the native and target ABI.
  * An enabled algorithm may have no classes. Index 65535 means no class. */

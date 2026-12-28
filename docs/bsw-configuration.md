@@ -685,6 +685,56 @@ Direct-only tables leave `TriggerTransmit` false and omit pull maps.
 [pull-part]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_LSduRouter.pdf#page=30
 [pull-path]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_PDURouter.pdf#page=64
 
+## Retained IF buffers
+
+The CAN hosts borrow each payload through return.
+[CanIf constraint 00017][keep-can] reserves `KeepLocalPduBuffer` for CAN XL.
+Both the native and target checks reject a nonzero retained count in
+either direction or an enabled PduR release binding on these routes.
+[Com constraint 00960][tp-copy] also excludes TP in both directions.
+
+The [standalone Com test](../tests/unit/Com/retained/test_copy.c) uses a
+serial IF peer with its own PduR bindings. Only this profile exercises
+[buffered asynchronous copying][copy-com]. It has no CAN XL driver.
+
+- `COM_RX_RETAINED_COUNT` and `COM_TX_RETAINED_COUNT` default to zero.
+  When enabled, number `Retention.Slot` from one in Com handle order,
+  without gaps or duplicates. Each direction must use exactly its count.
+  Set both slot and alignment to zero on a borrowed route. Retained
+  I-PDUs require direct NORMAL delivery, no metadata and no routed pull.
+  An independent `Com_TriggerTransmit` copies into caller storage and
+  reserves the next result. A scheduled submission or outstanding result
+  blocks a competing pull without changing its output. Return exactly
+  one result per accepted transfer, including after a stop. For cyclic
+  or repeated traffic the peer must confirm before the next due slot.
+  The serial peer cannot sustain overlapping transmissions on one handle.
+- Supply the resolved `Retention.Alignment` in bytes. This profile
+  supports 1, 2, 4 and 8 (ECUC default 2). The core's
+  `COM_DMA_THRESHOLD` must be 1–65535 bytes whenever either count is
+  positive (`ECUC_EcuC_00087`, `ECUC_EcuC_00088`, `ECUC_EcuC_00094`).
+  Keep the retention and alignment settings consistent along the route.
+- The descriptor expires on return. The Tx image stays stable through
+  confirmation or final stop. After stop, the peer must cease access.
+  A rejected request never owns the image.
+- For Rx, set `PDUR_COM_RELEASE_RX_BUFFER` to `STD_ON`. Supply
+  `PduR_ComReleaseRxBuffer` and `Aosar_ComStartRxCopy`. Keep one readable
+  source per Com destination until release. Com processes lengths up to
+  the threshold synchronously. Above it the adapter receives only the
+  configured prefix length. Com sets `finishInline` for DEFERRED reception
+  or any configured Rx ACK on the I-PDU. Return the final result in that
+  call with no callback. Reject if the copy cannot finish in time.
+  Otherwise, when `finishInline` is false, call `Aosar_ComRxCopyComplete`
+  exactly once for an accepted copy, inline or later, after all accesses
+  end. Never call back on rejection.
+  The destination reserves 64 bytes plus seven for alignment. The
+  provider handles unaligned portions and cache maintenance
+  ([BSW General §7.1.21][copy-bsw], draft). Finish copies and drain or
+  abort transmissions before teardown. Serialize completions with Com.
+
+[keep-can]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=232
+[copy-com]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=65
+[copy-bsw]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=53
+
 ## Buffered TP
 
 Rebuild Com tables for 32-bit signal and update bit positions and group spans.
