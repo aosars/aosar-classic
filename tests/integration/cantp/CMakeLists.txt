@@ -259,6 +259,14 @@ check_invalid_com(com_source_limit STACK_TP_SOURCE=7u)
 check_invalid_com(com_source_max STACK_TP_SOURCE=65535u)
 check_invalid_com(com_default_source STACK_TX_SA_HIGH=1u)
 check_invalid_com(com_default_target STACK_TX_TA_HIGH=1u)
+# ECUC_Com_10047. Check a gap and a value whose low bits match each
+# mapped event. The duplicate leaves both signal references resolvable.
+check_invalid_com(com_rx_event_gap STACK_RX_EVENT=0x32u)
+check_invalid_com(com_tx_event_gap STACK_TX_EVENT=0x61u)
+check_invalid_com(com_rx_event_wide STACK_RX_EVENT=0x10031u)
+check_invalid_com(com_tx_event_wide STACK_TX_EVENT=0x10062u)
+check_invalid_com(com_event_duplicate
+    STACK_LAST_EVENT=0x31u STACK_TX_EVENT=0x31u)
 
 # Controlled confirmations, copy budgets and sparse N-SDU handles.
 foreach(profile IN ITEMS pending sev_pending)

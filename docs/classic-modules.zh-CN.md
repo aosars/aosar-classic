@@ -89,6 +89,7 @@ FrTp 仍为 ISO 传输协议。CAN XL 与经典 CAN、CAN FD 分开规划。
   仅首引用拥有组回调绑定。外部 ECU 可选择[钩子与用户声明头文件](bsw-configuration.zh-CN.md#i-pdu-callout)。
   [C99 应用](../tests/consumer/CMakeLists.txt)在编译绑定表和函数实现时分别拒绝不匹配的 ECU 原型，
   在链接时验证缺失函数和表。七个独立链接的变体验证初始化时拒绝空槽。
+  省略可选声明头时，逐一单开七项绑定并验证链接和运行结果。
   TP-14 核对任一成员的无效数据，
   TP-30 验证超时槽 65535。收发单侧用满 65535 组时分别编译全影子、全数组和混合访问配置。
   Com 检查未使用的信号字段、有符号替代值，并按已声明的[时间基准](bsw-configuration.zh-CN.md#com-分组与接收超时配置)
@@ -114,9 +115,13 @@ FrTp 仍为 ISO 传输协议。CAN XL 与经典 CAN、CAN FD 分开规划。
   [Com 元数据](com-metadata.zh-CN.md#验收契约)默认关闭。验证零槽配置，并在 NORMAL
   和缓存式 TP 分组重启前后核对带类型的默认值与单次覆盖。
   [TP 超时取消](com-tp.zh-CN.md#监控与停组)核对两级开关及映射后的 CanTp 路由。
-  通过 Dem 桩分别观测收发监控事件，并验证 Dem 同步回调重写信号或重启分组。
+  缩窄前检查[超时事件 ID](bsw-configuration.zh-CN.md#com-超时事件)，
+  包括可选 ECU 表中的空号。编译时验证 Dem 函数原型和状态码。
+  通过 `Dem.h` 引入带类型的 ID，修改后读回绑定。通过 Dem 桩观测收发监控事件、
+  重启后经典 CAN 与 FD 同拍到期，并验证 Dem 同步回调重写信号或重启分组。
   Comtype 和 Com 均保持部分实现。
-  ARXML 时间换算、元数据默认值、元数据项及 Dem 事件引用和 MCU ABI 仍需独立验证。
+  仍需独立验证 ARXML 时间换算、元数据默认值、元数据项及 Dem 事件引用和 MCU ABI，
+  并核对所选 BSW 事件的标准上报方式及 Dem 侧计数或时间去抖配置。
 - **运行时上报**　LSduR、PduR 和 Spi 需要 `Det_ReportRuntimeError`
   （`CP_SWS_LSduR_91015`、`SWS_PduR_91001`、`SWS_Spi_00389`）。
   这项要求与[主机开发检查](../bsw/CMakeLists.txt)分开验证。

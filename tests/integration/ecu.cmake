@@ -118,6 +118,12 @@ if(cross)
             "${override} ${mismatch}\n${det}" "Invalid COM_DEV_ERROR_DETECT")
     endforeach()
 endif()
+# Both Com Dem switches default to off, even without Dem headers.
+set(rx_dem "#define COM_RX_TIMEOUT_DEM            STD_OFF")
+change("${header}" "${rx_dem}" "")
+accept_config()
+configure_file("${host}/include/Com_Cfg.h" "${header}" COPYONLY)
+
 # Validate both switches before any table or Dem implementation is needed.
 set(switches 2u)
 if(cross)
@@ -191,29 +197,10 @@ change("${header}" "AOSAR_HOST_TX_NOTIFICATIONS STD_OFF"
     "AOSAR_HOST_TX_NOTIFICATIONS STD_ON")
 reject_input(src/Com_Cfg.c ".TimeoutTicks = 7u" ".TimeoutTicks = 0u"
     "route for I-PDU 0")
-# Generic uses the host ABI. Read the standalone native, nested native
-# and Generic tables with expectations independent of Com_Cfg.c.
 function(check_com_objects path length position tx_count)
-    if(NOT cross)
-        return()
-    endif()
-    get_filename_component(name "${path}" NAME)
-    foreach(file IN ITEMS native/o cross/o cross/obj)
-        get_filename_component(dir "${file}" DIRECTORY)
-        get_filename_component(ext "${file}" NAME)
-        file(GLOB_RECURSE object "${dir}/Com_Cfg.c.${ext}")
-        list(FILTER object INCLUDE REGEX "/aosar_host_config[.]dir/")
-        list(FILTER object INCLUDE REGEX "/${name}/src/Com_Cfg[.]c[.]")
-        execute_process(COMMAND "${compiler}" -std=c11 -Wall -Wextra -Werror
-            "-I${root}/bsw/include" "-I${path}/include"
-            "-I${root}/bsw/communication/Com/include"
-            "-I${root}/bsw/communication/Com/config"
-            "-DEXPECTED_LENGTH=${length}u" "-DEXPECTED_POSITION=${position}u"
-            "-DEXPECTED_TX_COUNT=${tx_count}u" ${ARGN}
-            "${CMAKE_CURRENT_LIST_DIR}/check_com.c" "${object}" -o check_com
-            COMMAND_ERROR_IS_FATAL ANY)
-        execute_process(COMMAND ./check_com COMMAND_ERROR_IS_FATAL ANY)
-    endforeach()
+    read_com_objects("${path}" "-DEXPECTED_LENGTH=${length}u"
+        "-DEXPECTED_POSITION=${position}u" "-DEXPECTED_TX_COUNT=${tx_count}u"
+        ${ARGN})
 endfunction()
 
 function(check_timeout index)
@@ -283,13 +270,25 @@ set(leader ".TimeoutTicks = 7u")
 set(event "${leader}, .TimeoutEvent = 65535u")
 change("${table}" "${leader}" "${event}")
 accept_config()
+# Omission accepts pre-resolved IDs. An explicit empty set accepts none.
+set(empty "#define COM_TIMEOUT_EVENT_COUNT 0u\n")
+reject_change("${header}" "${det}" "${empty}${det}" "route for I-PDU 0")
+reject_change("${table}" "${event}" "${leader}, .TimeoutEvent = 65536u"
+    "route for I-PDU 0")
+accept_config()
 set(member ".InitialValue = 1u,\n        },")
 set(unmonitored "${member}\n        .TimeoutEvent = 1u,")
 change("${table}" "${member}" "${unmonitored}")
 reject_config("route for I-PDU 0")
 change("${table}" "${unmonitored}" "${member}")
 change("${table}" "${event}" "${leader}")
+change("${header}" "${det}" "${empty}${det}")
+accept_config()
+change("${header}" "${empty}" "")
 change("${header}" "#define COM_TX_TIMEOUT_DEM STD_ON\n" "")
+reject_change("${header}" "${det}"
+    "#define COM_TIMEOUT_EVENT_COUNT 1u\n${det}"
+    "Invalid COM_TIMEOUT_EVENT_COUNT")
 accept_config()
 
 # Stop notifications need a grouped Tx configuration. A PENDING group

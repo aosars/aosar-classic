@@ -389,6 +389,12 @@ int main(void)
         }
     }
 #endif /* (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_OFF */
+#if defined(COM_TIMEOUT_EVENT_COUNT) && ((COM_TIMEOUT_EVENT_COUNT) > 0u)
+    if (!Com_ValidateTimeoutEvents()) {
+        fputs("Invalid Com timeout event table\n", stderr);
+        return EXIT_FAILURE;
+    }
+#endif /* Nonempty event table */
 #if (COM_IPDU_GROUP_COUNT) > 0u
     if (!Com_ValidateGroups()) {
         fputs("Invalid Com I-PDU group membership\n", stderr);

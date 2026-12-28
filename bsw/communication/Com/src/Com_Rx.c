@@ -980,10 +980,8 @@ static void Com_DispatchRxNotice(Com_SignalIdType id,
 #endif /* (COM_RX_ACK_CALLBACK_COUNT) > 0u */
 #if (COM_RX_TIMEOUT_DEM) == STD_ON
     if (notice->Prepassed) {
-        /* MISRA C:2025 D4.7 deviation per the SWS_BSW_00066 note.
-             * Ignore rejection and process the remaining signals. */
-        (void)Dem_SetEventStatus(Com_RxPolicies[id].TimeoutEvent,
-                                 DEM_EVENT_STATUS_PREPASSED);
+        Com_ReportTimeoutEvent(Com_RxPolicies[id].TimeoutEvent,
+                               DEM_EVENT_STATUS_PREPASSED);
     }
 #endif /* (COM_RX_TIMEOUT_DEM) == STD_ON */
 }
@@ -1787,12 +1785,7 @@ static void Com_NotifyRxTimeout(Com_SignalIdType id)
     }
 #endif /* (COM_RX_TIMEOUT_CALLBACK_COUNT) > 0u */
 #if (COM_RX_TIMEOUT_DEM) == STD_ON
-    if (policy->TimeoutEvent != 0u) {
-        /* MISRA C:2025 D4.7 deviation per the SWS_BSW_00066 note.
-         * Ignore rejection so other timeouts are dispatched on this tick. */
-        (void)Dem_SetEventStatus(policy->TimeoutEvent,
-                                 DEM_EVENT_STATUS_PREFAILED);
-    }
+    Com_ReportTimeoutEvent(policy->TimeoutEvent, DEM_EVENT_STATUS_PREFAILED);
 #endif /* (COM_RX_TIMEOUT_DEM) == STD_ON */
 }
 #endif /* Rx timeout callbacks or Dem reporting */

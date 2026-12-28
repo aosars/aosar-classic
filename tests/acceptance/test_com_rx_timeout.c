@@ -3,7 +3,7 @@
 
 /**
  * @file test_com_rx_timeout.c
- * @brief Exercise receive processing and DM-01 through DM-12 on the host.
+ * @brief Exercise receive processing and DM-01 through DM-13 on the host.
  */
 
 #include "CanIf_Cfg.h"
@@ -83,10 +83,8 @@ const Com_TxIpduCalloutType Com_TxIpduCallouts[] = { &observe_tx };
 static host_can_device device = { CANIF_CONTROLLER_ID, CANIF_HRH_COUNT };
 static const Com_IpduGroupIdType vehicle = ComConf_ComIPduGroup_VehicleRx;
 static const Com_IpduGroupIdType battery = ComConf_ComIPduGroup_BatteryRx;
-/* Only the serial Com fixture accesses this flag, without locking.
- * setUp clears it before each test. Once set, it rejects all Dem reports
- * until the test clears it or the next setUp runs. */
-static boolean reject_dem;
+/* The serial fixture rejects one event until reset. Zero accepts all. */
+static Dem_EventIdType rejected_event;
 
 static struct
 {
@@ -95,8 +93,10 @@ static struct
     unsigned byte;             /**< Battery byte timeouts. */
     unsigned tail;             /**< FD tail timeouts. */
     unsigned sample;           /**< FD sample timeouts. */
-    unsigned failed;           /**< Dem failure report attempts. */
-    unsigned passed;           /**< Dem recovery report attempts. */
+    unsigned failed;           /**< Voltage failure report attempts. */
+    unsigned passed;           /**< Voltage recovery report attempts. */
+    unsigned record_failed;    /**< FD group failure report attempts. */
+    unsigned record_passed;    /**< FD group recovery report attempts. */
     unsigned status_invalid;   /**< Invalid status notifications. */
     unsigned sample_invalid;   /**< Invalid FD sample notifications. */
     uint8 retained_sample;     /**< FD sample seen on invalidation. */
@@ -220,22 +220,31 @@ Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
                                   Dem_EventStatusType EventStatus)
 {
     TEST_ASSERT_EQUAL_INT(HOST_SCHM_IDLE, host_schm_status());
-    TEST_ASSERT_EQUAL_UINT16(1u, EventId);
+    const boolean voltage = EventId == 1u;
+    TEST_ASSERT_TRUE(voltage || (EventId == 65535u));
     if (EventStatus == DEM_EVENT_STATUS_PREPASSED) {
-        ++observed.passed;
+        if (voltage) {
+            ++observed.passed;
+        } else {
+            ++observed.record_passed;
+        }
     } else {
         TEST_ASSERT_EQUAL_UINT8(DEM_EVENT_STATUS_PREFAILED, EventStatus);
-        ++observed.failed;
-        /* DM-10: Voltage notification must precede its Dem report. */
-        TEST_ASSERT_EQUAL_UINT(observed.voltage, observed.failed);
+        if (voltage) {
+            ++observed.failed;
+            /* DM-10: Voltage notification must precede its Dem report. */
+            TEST_ASSERT_EQUAL_UINT(observed.voltage, observed.failed);
+        } else {
+            ++observed.record_failed;
+        }
     }
-    return reject_dem ? E_NOT_OK : E_OK;
+    return (EventId == rejected_event) ? E_NOT_OK : E_OK;
 }
 
 void setUp(void)
 {
     memset(&observed, 0, sizeof(observed));
-    reject_dem = FALSE;
+    rejected_event = 0u;
     host_rx_probe = (host_rx_observation){ 0 };
     tx_bytes = 0u;
     TEST_ASSERT_EQUAL_INT(HOST_COMM_PREPARED,
@@ -952,6 +961,7 @@ static void test_signal_group_snapshot(void)
     check_record(0u, 0u, 0u);
 }
 
+/* DM-13. The first reference owns one ID for the whole FD group. */
 static void test_signal_group_deadline(void)
 {
     const Com_SignalGroupIdType group = ComConf_ComSignalGroup_FdRecord;
@@ -960,18 +970,52 @@ static void test_signal_group_deadline(void)
     const PduInfoType pdu = { data, (uint8[4]){ 0u }, sizeof(data) };
     Com_RxIndication(id, &pdu);
     tick(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.record_passed);
     data[0] = 0u;
     Com_RxIndication(id, &pdu);
     tick(1u);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignalGroup(group));
     check_record(0x123u, 0xABu, 4u);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.record_passed);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.record_failed);
+    rejected_event = 65535u;
     tick(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.record_failed);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.failed);
     check_record(0x123u, 0xABu, 4u);
     Com_IpduGroupStop(vehicle);
     TEST_ASSERT_EQUAL_UINT8(COM_SERVICE_NOT_AVAILABLE,
                             Com_ReceiveSignalGroup(group));
     Com_IpduGroupStart(vehicle, FALSE);
     check_record(0u, 0u, 0u);
+    rejected_event = 0u;
+    data[0] = 0x31u;
+    Com_DisableReceptionDM(vehicle);
+    Com_RxIndication(id, &pdu);
+    tick(3u);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.record_passed);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.record_failed);
+    Com_EnableReceptionDM(vehicle);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.passed);
+
+    /* Battery has five ticks, the restarted FD group has three. Reject
+     * only the first failure report when both expire on the same tick. */
+    inject_battery();
+    tick(2u);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.passed);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.record_passed);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.record_failed);
+    Com_RxIndication(id, &pdu);
+    tick(2u);
+    check_battery(0u);
+    TEST_ASSERT_EQUAL_UINT(2u, observed.record_passed);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.record_failed);
+    rejected_event = 1u;
+    tick(1u);
+    check_battery(1u);
+    TEST_ASSERT_EQUAL_UINT(2u, observed.record_failed);
+    TEST_ASSERT_EQUAL_UINT(2u, observed.record_passed);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.passed);
 }
 
 static void test_signal_group_array_publication(void)
@@ -1514,7 +1558,7 @@ static void test_identical_frame_and_actions(void)
 
 static void test_deadlines_when_dem_rejects_reports(void)
 {
-    reject_dem = TRUE;
+    rejected_event = 1u;
     inject_battery();
     TEST_ASSERT_EQUAL_UINT(1u, observed.passed);
     /* Voltage reports first. Both later signals must still be published. */
@@ -1532,7 +1576,7 @@ static void test_deadlines_when_dem_rejects_reports(void)
     TEST_ASSERT_EQUAL_UINT(1u, observed.passed);
 
     /* A new frame reloads the deadline without replaying rejected reports. */
-    reject_dem = FALSE;
+    rejected_event = 0u;
     tick(2u);
     inject_battery();
     tick(4u);
@@ -1540,6 +1584,8 @@ static void test_deadlines_when_dem_rejects_reports(void)
     TEST_ASSERT_EQUAL_UINT(2u, observed.passed);
     tick(1u);
     check_battery(3u);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.record_failed);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.record_passed);
 }
 
 static void test_rejected_frames(void)

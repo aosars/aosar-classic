@@ -14,7 +14,12 @@ set(configure "${CMAKE_COMMAND}" -G Ninja -S "${root}" -DBUILD_TESTING=OFF
 execute_process(COMMAND ${configure} -B native COMMAND_ERROR_IS_FATAL ANY)
 set(check "${CMAKE_COMMAND}" --build native --target aosar_check_config)
 if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
+    # Use host section markers and Det declarations to compile Com with
+    # the Generic toolchain. No target code runs on the build machine.
+    set(memmap "${CMAKE_CURRENT_BINARY_DIR}/native/adapters/host/memmap")
     execute_process(COMMAND ${configure} -B cross -DCMAKE_SYSTEM_NAME=Generic
+        "-DAOSAR_MEMMAP_DIR=${memmap}"
+        "-DAOSAR_DET_PLATFORM_DIR=${root}/adapters/host"
         COMMAND_ERROR_IS_FATAL ANY)
     set(cross "${CMAKE_COMMAND}" --build cross --target aosar_host_config)
 endif()
@@ -45,6 +50,17 @@ callback_header(second.h TX
     "${types}boolean test_tx(PduIdType id, PduInfoType *pdu);")
 callback_header("${name}" HOOKS "#include \"a\"\n#include \"second.h\"")
 callback_header("${long}" USER "${types}${stop};")
+# Include each header first and twice in its own caller translation unit.
+if(msvc)
+    set(syntax /std:c11 /W4 /WX /Zs)
+else()
+    set(syntax -std=c99 -pedantic-errors -Wall -Wextra -Werror -fsyntax-only)
+endif()
+foreach(file IN ITEMS a second.h "${name}" "${long}")
+    file(WRITE header.c "#include \"${file}\"\n#include \"${file}\"\n")
+    execute_process(COMMAND "${compiler}" ${syntax} "-I${inc}"
+        "-I${root}/bsw/include" header.c COMMAND_ERROR_IS_FATAL ANY)
+endforeach()
 reject_change("${header}" "${guard}" "${guard}\n${hooks} \"absent_hook.h\""
     "absent_hook.h")
 reject_change("${header}" "${guard}" "${guard}\n${user} \"absent_user.h\""
@@ -70,9 +86,7 @@ file(READ "${table}" original_table)
 change("${header}" "AOSAR_TEST_TX_STOP STD_OFF" "AOSAR_TEST_TX_STOP STD_ON")
 change("${header}" "${stop};" "/* Declared by COM_USER_HEADER_INCLUDE. */")
 reject_config("Com_HostTxError")
-# Compile the notification header first to expose missing type includes.
-write_input("${table}"
-    "#include \"${long}\"\n${original_table}\n${stop} { (void)handle; }\n")
+write_input("${table}" "${original_table}\n${stop} { (void)handle; }\n")
 accept_config()
 # MSVC C4113 reports the incompatible pointer type without the symbol.
 reject_change("${inc}/${long}" "CbkHandleIdType handle" "void"
@@ -80,6 +94,99 @@ reject_change("${inc}/${long}" "CbkHandleIdType handle" "void"
 accept_config()
 write_input("${header}" "${original_header}")
 write_input("${table}" "${original_table}")
+
+# ECUC_Com_10047. Keep symbol definitions independent of Com's references.
+set(layout "invalid I-PDU or signal layout")
+set(events "${inc}/Dem_Cfg.h")
+set(dem "${inc}/Dem.h")
+configure_file("${root}/tests/support/dem/Dem.h" "${dem}" COPYONLY)
+change("${dem}" "#define DEM_H" "#define DEM_H\n#define AOSAR_TEST_DEM_CFG")
+change("${header}" "COM_RX_TIMEOUT_DEM STD_OFF"
+    "COM_RX_TIMEOUT_DEM STD_ON\n#define COM_TX_TIMEOUT_DEM STD_ON")
+function(check_events fd byte)
+    accept_config()
+    read_com_objects("${ecu}" "-DEXPECTED_FD_EVENT=${fd}u"
+        "-DEXPECTED_BYTE_EVENT=${byte}u")
+endfunction()
+check_events(65535 50)
+set(symbol "DemConf_DemEventParameter")
+set(rx ".TimeoutEvent = ${symbol}_FdRecord,")
+set(command ".TimeoutEvent = ${symbol}_CommandByte,")
+set(shared ".TimeoutEvent = ${symbol}_BatteryVoltage,")
+set(count "COM_TIMEOUT_EVENT_COUNT")
+set(bad "Invalid Com timeout event table")
+set(tx0 "route for I-PDU 0")
+# Several owners may bind a single eligible event.
+change("${table}" "${command}" "${shared}")
+check_events(65535 1)
+write_input("${table}" "${original_table}")
+check_events(65535 50)
+# Keep both range errors strictly ordered. Check duplicates separately.
+set(last "FdRecord       65535u")
+change("${events}" "${last}" "FdRecord 65534u")
+check_events(65534 50)
+change("${events}" "FdRecord 65534u" "${last}")
+reject_change("${events}" "BatteryVoltage 1u" "BatteryVoltage 0u" "${bad}")
+check_events(65535 50)
+reject_change("${events}" "${last}" "FdRecord 65536u" "${bad}")
+accept_config()
+reject_change("${events}" "CommandByte    50u" "CommandByte 49u" "${bad}")
+accept_config()
+reject_change("${events}" "${last}" "FdRecord 46u" "${bad}")
+accept_config()
+reject_change("${events}" "_FdRecord " "_Missing " "${symbol}_FdRecord")
+reject_change("${table}" "    ${symbol}_FdRecord,\n};" "};"
+    "Unexpected ECU table length")
+reject_change("${header}" "${count} 6u" "${count} 65536u" "Invalid ${count}")
+if(cross)
+    set(mismatch "((~0u == 0xFFFFFFFFu) ? 6u : 0u)")
+    reject_change("${header}" "${count} 6u" "${count} ${mismatch}"
+        "Invalid ${count}")
+endif()
+accept_config()
+foreach(id IN ITEMS 46u 65537u)
+    reject_change("${table}" "${rx}" ".TimeoutEvent = ${id}," "${layout}")
+    accept_config()
+    reject_change("${table}" "${command}" ".TimeoutEvent = ${id}," "${tx0}")
+    accept_config()
+endforeach()
+# Neither a later group member nor an unmonitored signal owns a reference.
+set(policies "Com_RxPolicies[COM_RX_SIGNAL_COUNT] = {")
+reject_change("${table}" "${policies}"
+    "${policies}\n    [ComConf_ComSignal_FdMode] = { ${shared} }," "${layout}")
+reject_change("${table}" ".TimeoutTicks = 0u, .Action = COM_RX_REPLACE"
+    ".TimeoutTicks = 0u, ${shared} .Action = COM_RX_REPLACE" "${layout}")
+accept_config()
+
+# The checker never calls Dem. Compile the actual module against the ECU API.
+function(check_dem_api before after reason)
+    file(READ "${dem}" saved)
+    change("${dem}" "${before}" "${after}")
+    reject(native aosar_com "${reason}")
+    if(cross)
+        reject(cross aosar_com "${reason}")
+    endif()
+    write_input("${dem}" "${saved}")
+    execute_process(COMMAND "${CMAKE_COMMAND}" --build native --target aosar_com
+        COMMAND_ERROR_IS_FATAL ANY)
+    if(cross)
+        execute_process(COMMAND "${CMAKE_COMMAND}" --build cross
+            --target aosar_com COMMAND_ERROR_IS_FATAL ANY)
+    endif()
+endfunction()
+check_dem_api("uint16 Dem_EventIdType" "uint8 Dem_EventIdType"
+    "Invalid Dem event types")
+check_dem_api("uint8 Dem_EventStatusType" "uint16 Dem_EventStatusType"
+    "Invalid Dem event types")
+check_dem_api("uint16 Dem_EventIdType" "const uint16 Dem_EventIdType"
+    "Invalid Dem event types")
+check_dem_api("uint8 Dem_EventStatusType" "volatile uint8 Dem_EventStatusType"
+    "Invalid Dem event types")
+check_dem_api("PREPASSED 2u" "PREPASSED 3u" "Invalid Dem deadline statuses")
+check_dem_api("PREFAILED 3u" "PREFAILED 2u" "Invalid Dem deadline statuses")
+check_dem_api("Dem_EventIdType EventId," "uint8 EventId,"
+    "Invalid Dem_SetEventStatus")
+write_input("${header}" "${original_header}")
 
 # ECUC_Com_10034. Use the last slot for all three Rx notifications.
 # The user handles are independent of the selected callback index.
@@ -102,7 +209,6 @@ set(member "COM_INVALID_NOTIFY, .InvalidValue = 0xEu")
 change("${table}" "COM_INVALID_REPLACE, .InvalidValue = 0xEu" "${member}")
 accept_config()
 
-set(layout "invalid I-PDU or signal layout")
 # ECUC_Com_00344. A disabled update bit has no position. A four-bit
 # member still owns its substitute, even when the group uses REPLACE.
 set(tx "route for I-PDU 1")
@@ -113,7 +219,6 @@ reject_change("${table}" ".HasUpdateBit = TRUE,\n        ${position}"
     "${position}" "${tx}")
 reject_change("${table}" ".HasInvalidValue = TRUE, .InvalidValue = 0xFFu"
     ".InvalidValue = 0xFFu" "${tx}")
-set(policies "Com_RxPolicies[COM_RX_SIGNAL_COUNT] = {")
 set(mode "${policies}\n    [ComConf_ComSignal_FdMode] = {")
 foreach(field IN ITEMS FirstTimeoutTicks TimeoutTicks UpdateBitPosition)
     reject_change("${table}" "${policies}" "${mode} .${field} = 1u },"

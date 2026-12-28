@@ -260,11 +260,26 @@ success on its last valid tick after Classical CAN expires. Disable
 Com cancellation on each route in turn, first with both CanTp peers
 capable, then with the corresponding `Tc` off. The first case exposes
 an unexpected cancellation request (`SWS_Com_00708`).
+Repeat both cases with DET off and on for pure TP and two NORMAL routes
+per direction.
 `ECUC_Com_00709` stays P. CanIf has no NORMAL cancellation service
 here and the profile has no Com Rx cancellation binding.
-`ECUC_Com_10047` stays P until symbolic references resolve to real
-Dem events. [B12][B12] covers the reporting interface. The host uses a
-[test double](../tests/support/dem/Dem.h).
+`ECUC_Com_10047` stays P.
+The [host mapping](bsw-configuration.md#com-timeout-events)
+checks resolved IDs and optional membership. DM-13 exercises the FD
+group's first reference at 65535. After restart, the group and the battery
+expire on the same tick. Rejection of event 1 leaves event 65535 intact.
+The [initialization tests](../tests/integration/cantp/CMakeLists.txt)
+reject gaps, wide aliases and duplicate definitions with DET off and on.
+[External builds](../tests/integration/com_callbacks.cmake) import typed
+symbols through `Dem.h`, accept shared references and reject missing symbols,
+invalid tables and inconsistent Dem declarations. After backdated changes
+and recovery on Linux, [read back](../tests/integration/check_com.c) the
+first and last IDs and the Rx and Tx bindings in both native objects and
+the Generic object built with the host ABI.
+[B12][B12] covers reporting through a [test double](../tests/support/dem/Dem.h).
+The exact ARXML target, BSW event kind, reporting type and debounce
+algorithm still need verification against a production Dem configuration.
 
 C09 covers the shortest positive regular interval per Tx I-PDU
 (`SWS_Com_00445`, H). The build and `Com_Init` share the calculation.
@@ -304,7 +319,8 @@ recover original seconds or validate ARXML conversion and variant
 selection from ticks alone. `ECUC_Com_00183` and `ECUC_Com_00263` stay P.
 
 [GRP-01 through GRP-19](com-groups.md#acceptance-contract) cover shared groups
-and stopped I-PDUs. [DM-01 through DM-12](../tests/acceptance/test_com_rx_timeout.c)
+and stopped I-PDUs.
+[DM-01 through DM-13](../tests/acceptance/test_com_rx_timeout.c)
 cover reception deadlines, Rx update bits and a Dem test double. The same
 suite verifies immediate and deferred reception notifications.
 `Com_InvalidateSignal` and [invalid reception](rx-contract.md) cover
@@ -366,17 +382,17 @@ C18 `ECUC_Com_10001` and C09 `ECUC_Com_10032` are H for the pre-compile
 Generic builds cover omission, a single file, a collection header,
 missing files and changes to nested declarations. Callout names of 1
 and 32 bytes pass. An empty name and 33 bytes fail. A 33-byte user
-header works. Compile the TX_ERR header first to check its type dependencies.
+header works. Include each of the four test headers first and twice
+in a separate translation unit.
 The checker links the direct TX_ERR reference and rejects a missing
 definition or an incompatible declaration.
 
 The [consumer](../tests/consumer/CMakeLists.txt) uses the same ECU headers
-as Com. Removing `const` from the Rx descriptor or dropping the Tx ACK
-handle in the selected declaration must prevent both the binding table
-and the implementation from compiling independently. On `host-three`,
-`three_routes_tx_ack` enables only Tx ACK without either header selector.
-The consumer's final link fails separately for
-a missing Rx hook, a missing Tx ACK function and omitted tables.
+as Com. Change the descriptor qualifiers on each hook, the Rx ACK
+return type or the Tx ACK parameter. Check rejection separately in the
+implementation and the binding table. The final link must also reject
+each missing function or omitted tables. Seven `three_routes_*` variants
+enable each binding alone without either header selector.
 [Nulling the final slot](../tests/consumer/reject.c) in each of two hook
 and five notification tables leaves Com uninitialized and preserves
 the caller's byte with DET off. Configure the consumer with

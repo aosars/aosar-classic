@@ -205,9 +205,19 @@ Dem 同步回调重写 STREAM 或重启分组，下一帧保留更新位，重�
 两路同时等待 CTS 时，核对同拍到期分别上报两个失败事件，顺序不限。交换启动顺序后，
 经典 CAN 超时，FD 在最后有效拍成功。轮流关闭一路 Com 取消，先保留两路 CanTp 取消能力，
 再关闭对应的 `Tc`。前者可检出多余的取消请求（`SWS_Com_00708`）。
+纯 TP 及收发各两条 NORMAL 路由时，均在 DET 关闭和开启下复测这两种情况。
 当前 CanIf 没有 NORMAL 取消服务，Com 未绑定接收取消能力，`ECUC_Com_00709` 保留 P。
-`ECUC_Com_10047` 尚待把符号引用解析到真实 Dem 事件，保留 P。
-[B12][B12] 覆盖上报接口，主机使用[测试替身](../tests/support/dem/Dem.h)。
+`ECUC_Com_10047` 保留 P。[主机映射](bsw-configuration.zh-CN.md#com-超时事件)
+核对解析后的 ID 和可选表中是否有此事件。DM-13 检查 FD 组首引用的 65535 号事件，
+重启后与电池同拍到期，事件 1 被拒不影响事件 65535。
+[初始化测试](../tests/integration/cantp/CMakeLists.txt)
+在 DET 关闭和开启时均拒绝空号、截短后与有效 ID 重合的宽值及重复定义。
+[外部构建](../tests/integration/com_callbacks.cmake)通过 `Dem.h` 引入带类型的符号，
+允许共享引用，拒绝缺失符号、错误事件表及不匹配的 Dem 声明。Linux 在时间戳回退的
+改绑和恢复后，从两份原生对象和采用主机 ABI 的 Generic 对象
+[读回](../tests/integration/check_com.c)表首尾及收发绑定。
+[B12][B12] 通过[测试替身](../tests/support/dem/Dem.h)验证上报。
+ARXML 引用目标、BSW 事件类别、上报方式和去抖算法仍需结合生产 Dem 配置核验。
 
 C09 按发送 I-PDU 取常规间隔的最小正值（`SWS_Com_00445`，H），构建和 `Com_Init` 共用计算逻辑。
 TX-08 验证 Command 从 13、3、15 拍中取最短的 3 拍，FdData 由未绑定回调的组决定周期。
@@ -233,7 +243,7 @@ STATE 的独立首次 2 拍、后续 3 拍均不得缩短共享间隔（`SWS_Com
 `ECUC_Com_00183` 和 `ECUC_Com_00263` 保留 P。
 
 [GRP-01 至 GRP-19](com-groups.zh-CN.md#验收契约)覆盖多组共享和停组行为。
-[DM-01 至 DM-12](../tests/acceptance/test_com_rx_timeout.c)
+[DM-01 至 DM-13](../tests/acceptance/test_com_rx_timeout.c)
 覆盖接收超时监控、接收更新位和 Dem 测试替身。同一测试集还验证立即和延迟接收通知。
 `Com_InvalidateSignal` 和[接收无效值处理](rx-contract.zh-CN.md)覆盖独立信号和信号组。
 任一成员[过滤](rx-contract.zh-CN.md#信号过滤)未通过时丢弃整组。
@@ -278,13 +288,13 @@ Linux 分别从独立原生、交叉构建内的原生及 Generic 对象读回�
 C18 `ECUC_Com_10001` 和 C09 `ECUC_Com_10032` 记为 H。原生和 Generic 构建覆盖省略、
 单个头文件、汇总头文件、缺失文件和嵌套声明修改。钩子文件名长度为 1、32 字节时通过，
 空名及 33 字节时拒绝。普通通知的用户头文件名为 33 字节时通过。
-先包含 TX_ERR 声明头以核对类型依赖。检查器链接 TX_ERR 直接引用，拒绝缺失定义或声明不兼容的配置。
+四份测试头各自在独立翻译单元中首先包含并重复包含一次。
+检查器链接 TX_ERR 直接引用，拒绝缺失定义或声明不兼容的配置。
 
 [外部应用](../tests/consumer/CMakeLists.txt)和 Com 使用同一组 ECU 头文件。
-在选定声明中去掉接收描述符的 `const` 或删除发送成功回调的句柄参数，
-绑定表和函数实现须分别编译失败。`host-three` 的 `three_routes_tx_ack` 省略两个头文件选择宏，
-仅开启发送成功通知。
-分别缺少接收钩子、发送成功函数或整套绑定表时，最终链接均失败。
+分别修改收发钩子描述符的限定符、接收成功回调的返回类型或发送成功回调的参数，
+核对绑定表与函数实现各自拒绝错误声明。缺少其中任一函数或整套绑定表时，最终链接均失败。
+`host-three` 的七个 `three_routes_*` 变体省略两个头文件选择宏，逐一单开各项绑定。
 依次[置空末槽](../tests/consumer/reject.c)覆盖两张钩子表和五张通知表。
 关闭 DET 时 Com 保持未初始化，读取不改写调用方的字节。配置外部应用时传入
 `-DAOSAR_COM_DEV_ERROR_DETECT=ON`，七项均须由 `Com_Init` 上报 `50 0 1 4` 并以 70 退出。

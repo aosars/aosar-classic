@@ -298,7 +298,7 @@ FD 数据段 2 Mbit/s。仅将数据段改为 4 Mbit/s 可在线完成。切到 
 构建时和 `Com_Init` [校验组成员][members]。Com 按 I-PDU 记录活动组数。
 `Com_RxPolicies` 按信号配置计时、更新位和动作。`host-three` 采用 10 ms 周期。
 `AOSAR_HOST_RX_NOTIFICATIONS` 启用 `Com_RxTimeoutCallbacks` 回调表。
-`COM_RX_TIMEOUT_DEM` 需要绑定 Dem。两项开关默认关闭。
+`COM_RX_TIMEOUT_DEM` 需要[绑定 Dem](#com-超时事件)。两项开关默认关闭。
 
 [members]: ../bsw/communication/Com/config/Com_GroupConfig.h
 
@@ -1114,17 +1114,52 @@ ECU 配置绑定回调函数及 [`ComUserCbkHandleId`][user]。回调参数使�
 `Com_TxTimeoutCallbacks`。`COM_TX_TIMEOUT_CALLBACK_COUNT` 允许 0～65536 项。
 省略或设为零表示不配置表。仅满表接受索引 65535。
 
-`COM_TX_TIMEOUT_DEM` 默认为 `STD_OFF`。启用时须有发送 I-PDU，提供 `Dem.h`，
-链接 `Dem_SetEventStatus`，以相同开关重新编译 Com 和所有配置表。
-私有 `Com_TxSignalConfigType` 增加 `uint16 TimeoutEvent`，按信号或组内首个引用成员填写。
-零表示不绑定，1～65535 对应已配置的 Dem 事件，独立于用户回调及其句柄。
-[外部 ECU 测试](../tests/integration/ecu.cmake)接受无回调的受监控首成员绑定，
-拒绝未监控成员借用其他成员的周期。配置器须把 `COM_E_TIMEOUT` 解析到
-`DemEventParameter` 并在转换前检查范围（`ECUC_Com_10047`）。
-
 构建检查和 `Com_Init` [共同校验](../bsw/communication/Com/config/Com_TxConfig.h)
 首次间隔和回调索引。即使同一 I-PDU 的其他项启用了监控，也拒绝在未监控项上绑定超时通知。
 初始化时还会拒绝空函数指针。
+
+## Com 超时事件
+
+有接收监控时可启用 `COM_RX_TIMEOUT_DEM`，有发送 I-PDU 时可启用
+`COM_TX_TIMEOUT_DEM`，两者默认均为 `STD_OFF`。为受监控的信号或信号组的
+首个引用成员绑定 [COM_E_TIMEOUT][timeout-event]。`TimeoutEvent` 填 Dem ID，
+独立于用户回调、索引和句柄。零表示省略引用。未监控的成员不能借用其他成员的期限。
+多个信号或组可以共用一个事件。同一 ID 的上报须按 `SWS_Dem_00183` 串行执行。
+
+**迁移**　Com 与 ECU 表须一起重编。`Com_RxPolicyType` 和
+`Com_TxSignalConfigType` 的可选字段从 `uint16` 扩为 `uint32`，
+让校验器在缩窄前识别 65537 这类会误映射到 ID 1 的值。
+原有数字初始化值可保留，关闭上报时省略该字段。公共 C99 API 不变。
+
+`Com_Cfg.h` 中可选的 `COM_TIMEOUT_EVENT_COUNT` 决定构建及 `Com_Init`
+如何[共同校验](../bsw/communication/Com/config/Com_Config.h)事件归属。
+
+- 省略计数时沿用已解析的数字 ID，只核对本项监控条件和 1～65535 的 [Dem ID 范围][event-id]。
+- 显式设为零表示没有可用事件，省略事件表和全部绑定。
+- 计数为 1～65535 时至少开启一个方向的上报，在 `Com_Cfg.c` 提供
+  `const uint32 Com_TimeoutEventIds[COM_TIMEOUT_EVENT_COUNT]`。
+  可用 ID 严格递增，每个只列一次。[host-three 表](../config/host-three/src/Com_Cfg.c)
+  通过 [`Dem.h`][event-symbols] 引入[符号值](../config/host-three/include/Dem_Cfg.h)，
+  以支持带 `Dem_EventIdType` 的 ID。该子集允许空号。
+  Com 在校验时检查一次顺序并查表，上报时直接使用已验证的 ID。
+
+启用上报时，编译 Com 需提供 `Dem.h`，链接 [Dem_SetEventStatus][event-api]。
+运行库构建检查函数原型、无限定符的 `uint16` 事件 ID 和 `uint8` 状态类型以及
+`PREPASSED`、`PREFAILED` 的编码。表检查器不调用 Dem。
+
+手写表和配置器均须将引用解析到所选 ECU 的 `DemEventParameter`，转换前检查
+`DemEventId`。只选用 `STANDARD_REPORTING` 且由 Dem 按计数或时间去抖的
+[BSW 事件][event-kind]。Com 上报的是预判结果。若采用
+`DemDebounceMonitorInternal`，Dem 收到这两种结果时须报
+`DEM_E_WRONG_CONFIGURATION`（[SWS_Dem_01408][debounce]）。
+仅凭数值表无法确认 ARXML 引用目标或上述属性。
+
+[timeout-event]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=172
+[event-id]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=340
+[event-api]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
+[event-symbols]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_BSWGeneral.pdf#page=67
+[event-kind]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=434
+[debounce]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=118
 
 ## CMake 目标
 

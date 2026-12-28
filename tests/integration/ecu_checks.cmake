@@ -54,3 +54,27 @@ function(reject_config reason)
         reject(cross aosar_host_config "${reason}")
     endif()
 endfunction()
+
+# Generic uses the host ABI. Read the standalone native, nested native
+# and Generic tables with expectations independent of Com_Cfg.c.
+function(read_com_objects path)
+    if(NOT cross)
+        return()
+    endif()
+    get_filename_component(name "${path}" NAME)
+    foreach(file IN ITEMS native/o cross/o cross/obj)
+        get_filename_component(dir "${file}" DIRECTORY)
+        get_filename_component(ext "${file}" NAME)
+        file(GLOB_RECURSE object "${dir}/Com_Cfg.c.${ext}")
+        list(FILTER object INCLUDE REGEX "/aosar_host_config[.]dir/")
+        list(FILTER object INCLUDE REGEX "/${name}/src/Com_Cfg[.]c[.]")
+        execute_process(COMMAND "${compiler}" -std=c11 -Wall -Wextra -Werror
+            "-I${root}/bsw/include" "-I${path}/include"
+            "-I${root}/bsw/communication/Com/include"
+            "-I${root}/bsw/communication/Com/config"
+            ${ARGN} "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/check_com.c"
+            "${object}" -o check_com
+            COMMAND_ERROR_IS_FATAL ANY)
+        execute_process(COMMAND ./check_com COMMAND_ERROR_IS_FATAL ANY)
+    endforeach()
+endfunction()

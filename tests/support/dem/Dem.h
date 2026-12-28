@@ -14,6 +14,11 @@
 typedef uint16 Dem_EventIdType;
 typedef uint8 Dem_EventStatusType;
 
+/* Only the host-three fixture imports symbolic events through Dem.h. */
+#ifdef AOSAR_TEST_DEM_CFG
+#include "Dem_Cfg.h" /* IWYU pragma: export */
+#endif               /* defined(AOSAR_TEST_DEM_CFG) */
+
 #define DEM_EVENT_STATUS_PASSED    0u
 #define DEM_EVENT_STATUS_PREPASSED 2u
 #define DEM_EVENT_STATUS_PREFAILED 3u

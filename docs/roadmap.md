@@ -76,7 +76,7 @@ or build files. C99 callers can link the C11 host libraries with
 
 ## Next Com milestones
 
-[GRP-01 through GRP-19 and DM-01 through DM-12](com-groups.md#acceptance-contract)
+[GRP-01 to GRP-19 and DM-01 to DM-13](com-groups.md#acceptance-contract)
 pass on `host-three`, including independent Rx timers and update bits.
 [Mixed reception](rx-contract.md) covers immediate and deferred I-PDUs.
 Signal invalidation and all eight [receive filters](rx-contract.md#signal-filtering)
@@ -323,9 +323,9 @@ and generate C tables, starting with Com.
    External ECUs can select
    [callout and user headers](bsw-configuration.md#i-pdu-callouts)
    (`ECUC_Com_10001`, `ECUC_Com_10032`, H). Check ECU prototypes against
-   the binding table and the implementation separately. Exercise Tx ACK
-   alone without either selector. Check direct TX_ERR linkage and missing
-   application functions and tables. Test initialization with a null
+   the binding table and the implementation separately. Exercise each of
+   the seven bindings alone without either selector. Check TX_ERR linkage
+   and missing application functions and tables. Test initialization with a null
    final slot in each of seven tables in turn.
    Large Data Path callbacks and post-build
    groups remain open (`ECUC_Com_10034`, `ECUC_Com_00345`, `ECUC_Com_00520`).
@@ -347,15 +347,22 @@ and generate C tables, starting with Com.
    [META-29](com-metadata.md#acceptance-contract) checks TP defaults at
    initialization and across Com, PduR and CanTp. Global item references
    and values before conversion still need ARXML evidence
-   (`ECUC_Com_10023`, `ECUC_Com_10024`). Next check which Dem event
-   bindings can be verified before symbolic resolution (`ECUC_Com_10047`).
+   (`ECUC_Com_10023`, `ECUC_Com_10024`). The build and `Com_Init` check
+   [Dem event bindings](bsw-configuration.md#com-timeout-events) against
+   the owner's deadline and an optional list of eligible IDs. DM-13 checks
+   simultaneous battery and FD group expiry after restart. The runtime
+   build checks the reporting API. External builds read back event mappings.
+   `ECUC_Com_10047` remains P pending integration with a production Dem.
 2. **Independent configurator.** Select the ECU in R26-11 ARXML. Generate
    `ComStack_Types.h`, `Com_Cfg.h` and `Com_Cfg.c`. Reject IDs outside
    `uint16`, lengths outside `uint32` and `ComTxIPduUnusedAreasDefault`
    outside 0–255 before conversion. Check deadline values in seconds,
    verify the shared Tx first interval and convert exactly to whole ticks
    on the selected Rx or Tx time base. Resolve
-   `COM_E_TIMEOUT` to the configured Dem event before narrowing its ID.
+   `COM_E_TIMEOUT` against the selected ECU before narrowing its ID.
+   Select BSW events with `STANDARD_REPORTING` and Dem counter- or
+   time-based debouncing. Emit the sorted subset of eligible IDs once
+   per ECU, preserving references shared across signals and groups.
    Resolve callback types, names and group references. Check individual
    callout file names before collecting headers. Bind handles to signals
    or the first group reference and clear unused fields. Emit transfer
