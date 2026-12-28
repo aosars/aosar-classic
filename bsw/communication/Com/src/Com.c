@@ -350,20 +350,8 @@ static boolean Com_InitTx(void)
         if (layout->Type == COM_TP) {
             const PduLengthType offset = check.TpBytes;
             if ((slots >= (COM_TX_TP_COUNT)) ||
-                (ipdu->TpSlot != (slots + 1u)) ||
-                (ipdu->PduRId >=
-                 ((PDUR_TX_ROUTE_COUNT) + (PDUR_TP_TX_ROUTE_COUNT)))
-#if (PDUR_TX_ROUTE_COUNT) > 0u
-                || (ipdu->PduRId < (PDUR_TX_ROUTE_COUNT))
-#endif /* (PDUR_TX_ROUTE_COUNT) > 0u */
-            ) {
+                (ipdu->TpSlot != (slots + 1u))) {
                 return FALSE;
-            }
-            /* A shared source would lose the identity of the returning SDU. */
-            for (uint32 prev = 0u; prev < id; ++prev) {
-                if (ipdu->PduRId == Com_TxIPdus[prev].PduRId) {
-                    return FALSE;
-                }
             }
             if (!Com_ValidateTxLayout(ipdu, assigned, &check,
                                       &buffer->TimeoutTicks)) {
@@ -377,9 +365,6 @@ static boolean Com_InitTx(void)
 #endif /* (COM_TX_TP_COUNT) > 0 */
         {
 #if (COM_TX_TP_COUNT) < (COM_TX_IPDU_COUNT)
-            if (ipdu->PduRId >= (PDUR_TX_ROUTE_COUNT)) {
-                return FALSE;
-            }
             if (!Com_ValidateTxIPdu(ipdu, assigned, &buffer->TimeoutTicks)) {
                 return FALSE;
             }
@@ -415,6 +400,21 @@ static boolean Com_InitTx(void)
         if (!assigned[i]) {
             return FALSE;
         }
+        assigned[i] = FALSE;
+    }
+    /* Each I-PDU needs its own PduR source to identify confirmations
+     * and TP cancellations. NORMAL sources precede TP sources. Reuse
+     * the signal flags since each I-PDU owns at least one signal. */
+    const uint32 normalCount = PDUR_TX_ROUTE_COUNT;
+    for (uint32 id = 0u; id < (COM_TX_IPDU_COUNT); ++id) {
+        const Com_TxIPduConfigType *ipdu = &Com_TxIPdus[id];
+        const uint32 source = ipdu->PduRId;
+        if ((source >= (COM_TX_IPDU_COUNT)) ||
+            ((source >= normalCount) != (ipdu->Layout.Type == COM_TP)) ||
+            assigned[source]) {
+            return FALSE;
+        }
+        assigned[source] = TRUE;
     }
     /* Layout masks borrow both pools. Pack only after the final check. */
     for (uint32 id = 0u; id < (COM_TX_IPDU_COUNT); ++id) {

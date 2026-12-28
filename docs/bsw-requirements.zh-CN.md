@@ -94,6 +94,14 @@ C01 启动未分组的 I-PDU。[Com][com] 先按配置字节填充各发送 I-PD
 构建和[初始化测试](../tests/acceptance/test_invalid_config.c)均拒绝 256，关闭开发错误检测后仍拒绝初始化。
 [外部 ECU](../tests/integration/ecu.cmake)连续两次拒绝 256，接受 255，再拒绝 `UINT32_MAX`。
 对象读回独立核对发送数量与接收长度。
+`tx_invalid_source` 让两个布局合法的 NORMAL I-PDU 共用一个 PduR 源句柄。
+[混合 ECU](../tests/integration/cantp/stack/ecu.c)有 2 个 NORMAL 源、5 个 TP 源和
+9 个发送信号。[`com_source_*` 用例](../tests/integration/cantp/CMakeLists.txt)
+[直接调用 `Com_Init`](../tests/integration/cantp/stack/test_stack.c)，
+分别互换两个不重复的 NORMAL 与 TP 句柄、重复绑定 TP 源、传入 7 或 65535。
+句柄 7 仍在信号数组内，已超出 I-PDU 范围。开启 DET 时各错误均上报
+`COM_E_INIT_FAILED`，关闭时 Com 保持未初始化，读取操作不改写输出。
+[构建检查](../tests/integration/tp_routes.cmake)独立拒绝 NORMAL 和 TP 重复绑定。
 `SWS_Com_00432` 保留 P，当前只支持通过 `Com_Init(NULL_PTR)` 使用预编译配置。
 
 C02 独立于分组功能。
@@ -182,8 +190,12 @@ Dem 同步回调重写 STREAM 或重启分组，下一帧保留更新位，重�
 
 `ECUC_Com_10000` 的全局取消支持默认开启，可显式关闭，记 H。
 [外部 TP 构建](../tests/integration/tp_routes.cmake)在全局开关或对应 CanTp 取消能力
-关闭时拒绝取消配置，并验证无发送超时回调表时的 Dem 上报。
-`ECUC_Com_00709` 缺少 NORMAL 取消和 Com 接收取消路径，保留 P。
+关闭时拒绝取消配置。[TP-30/31 回环](com-tp.zh-CN.md#监控与停组)在取消关闭和开启时
+分别核对迟到的 CTS 和 CF 确认。事件 `0x430` 和 `0x431` 区分经典 CAN 与 FD 分段传输。
+单帧路由使用 `0x604`，不请求取消。无用户超时回调表时，每次到期上报一次，
+迟到的成功确认不上报通过
+（`SWS_Com_00304`、`SWS_Com_00909`）。
+当前 CanIf 没有 NORMAL 取消服务，Com 未绑定接收取消能力，`ECUC_Com_00709` 保留 P。
 `ECUC_Com_10047` 尚待把符号引用解析到真实 Dem 事件，保留 P。
 [B12][B12] 覆盖上报接口，主机使用[测试替身](../tests/support/dem/Dem.h)。
 
@@ -195,9 +207,11 @@ TX-08 验证 Command 从 13、3、15 拍中取最短的 3 拍，FdData 由未绑
 开启和关闭 DET 均拒绝错误的首次间隔。外部 ECU 先后拒绝组表缺行和非首成员单独配置周期，
 仅保留组周期后以相同的引用顺序通过检查。主机要求受监控的发送项共用一个正的首次间隔。
 `tx_invalid_period` 在 DET 开关两种情况下均由 `Com_Init` 拒绝较长且越界的周期。
-[原生与 Generic 构建](../tests/integration/com_callbacks.cmake)分别用 1 ms 接收周期和
-2 ms 发送周期验证首次与后续间隔，允许 3600 秒，拒绝多一拍和乘积会在 32 位回绕的值。
-常规周期为零时，收发两侧均允许首次值为 `UINT32_MAX` 并忽略它。
+[原生与 Generic 构建](../tests/integration/com_callbacks.cmake)采用 1000/2000、
+7/13、13/7、1/1 和 1001/1999 µs 五组收发时间基准。对两个方向的首次和后续间隔，
+分别接受不超过 3600 秒的最大整数拍数，拒绝多一拍，再恢复配置。
+1000/2000 µs 还拒绝乘积会在 32 位回绕的值。分别省略单侧和双侧时间基准，
+只有省略的一侧在开启监控时允许 `UINT32_MAX` 拍。常规周期为零时，收发两侧均忽略该首次值。
 [TP 接收测试](../tests/unit/Com/test_com_tp.c)由 LEVEL 决定首次 3 拍，STREAM 决定后续 4 拍。
 STATE 的独立首次 2 拍、后续 3 拍均不得缩短共享间隔（`SWS_Com_00291`、`SWS_Com_00292`）。
 信号组也有独立计时器。重复使能保留剩余拍数，关闭 4 拍后再使能则各自重装首次值。

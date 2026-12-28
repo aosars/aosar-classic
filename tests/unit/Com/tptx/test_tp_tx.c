@@ -579,6 +579,16 @@ static void test_cancel_requires_monitoring(void)
     /* STREAM enables cancellation with a monitored dynamic tail. */
     TEST_ASSERT_TRUE(valid_tp_layout(&Com_TxIPdus[STREAM], &timeoutTicks));
     TEST_ASSERT_EQUAL_UINT32(4u, timeoutTicks);
+
+    /* A positive period alone cannot give CanIf a cancellation service.
+     * Check only the frame layout, not the fixture's TP-only source map. */
+    ipdu = Com_TxIPdus[REPEAT];
+    ipdu.Layout.Type = COM_NORMAL;
+    ipdu.TpSlot = 0u;
+    TEST_ASSERT_TRUE(valid_tp_layout(&ipdu, &timeoutTicks));
+    TEST_ASSERT_EQUAL_UINT32(10u, timeoutTicks);
+    ipdu.CancelOnTimeout = TRUE;
+    TEST_ASSERT_FALSE(valid_tp_layout(&ipdu, &timeoutTicks));
 }
 
 /* Address items use the little-endian host order. The extension is a

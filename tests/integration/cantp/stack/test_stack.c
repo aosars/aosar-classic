@@ -3036,6 +3036,22 @@ static void run_sweep(const char *name)
 
 int main(int argc, char **argv)
 {
+    /* Only Com reads the altered table. DET must stop inside Com_Init.
+     * Without DET the valid Rx signal must still be unavailable. */
+    if ((argc == 2) && (strcmp(argv[1], "com") == 0)) {
+        static const Det_HookType hooks[] = { &host_det_print };
+        static const Det_ConfigType config = { hooks, 1u, NULL_PTR, 0u };
+        uint8 value = 0xCCu;
+        Det_Init(&config);
+        Det_Start();
+        Com_Init(NULL_PTR);
+        if ((Com_GetStatus() != COM_UNINIT) ||
+            (Com_ReceiveSignal(0u, &value) != COM_SERVICE_NOT_AVAILABLE) ||
+            (value != 0xCCu)) {
+            return 1;
+        }
+        return 0;
+    }
     Det_Init(&host_det_config);
     Det_Start();
     PduR_Init(NULL_PTR);
@@ -3048,8 +3064,6 @@ int main(int argc, char **argv)
         run_sweep((argc == 2) ? argv[1] : "");
     }
 #else
-    (void)argc;
-    (void)argv;
 #if defined(TEST_SPECIFIC)
     run_stack(TRUE);
 #else

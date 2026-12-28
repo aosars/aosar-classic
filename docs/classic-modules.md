@@ -115,8 +115,12 @@ the CSV. The host build can cover only part of a target dependency.
   Com checks unused signal fields, signed substitutes and both deadline
   intervals against each declared [time base](bsw-configuration.md#com-groups-and-reception-deadlines).
   TP-16 checks independent Rx timers and shared minima from different
-  signals. Large Data Path callbacks, ARXML references, conversion from
-  seconds and post-build variants remain open.
+  signals. `Com_Init` checks NORMAL and TP Tx sources in one linear pass.
+  Direct tests cover duplicates, swaps across ranges and out-of-range
+  IDs with DET off and on. TP-30/31 check late CTS and CF confirmation with and
+  without cancellation on both buses. Large Data Path callbacks,
+  ARXML references, conversion from seconds and post-build variants
+  remain open.
   [Tx transfer properties](bsw-configuration.md#tx-transfer-properties)
   cover all five policies on the host. Check member selection in reference
   order and compare actual lengths before FD padding. Generate the same

@@ -74,9 +74,16 @@ AOSAR_TABLE_CONST Com_TxIPduConfigType AOSAR_TABLE(Com_TxIPdus,
                                                    COM_TX_IPDU_COUNT) = {
     { .Layout = { 10u, 0u, 1u, COM_TP },
       .PduRId = (PDUR_TX_ROUTE_COUNT) + 0u,
+#if (COM_CANCELLATION_SUPPORT) == STD_ON
+      .CancelOnTimeout = TRUE,
+#endif /* (COM_CANCELLATION_SUPPORT) == STD_ON */
+      .FirstTimeoutTicks = 3u,
       .TpSlot = 1u },
     { .Layout = { 69u, 1u, 1u, COM_TP },
       .PduRId = (PDUR_TX_ROUTE_COUNT) + 1u,
+#if (COM_CANCELLATION_SUPPORT) == STD_ON
+      .CancelOnTimeout = TRUE,
+#endif /* (COM_CANCELLATION_SUPPORT) == STD_ON */
       .FirstTimeoutTicks = 2u,
       .TpSlot = 2u },
     { .Layout = { 8u, 2u, 1u, COM_TP },
@@ -137,10 +144,12 @@ static const Com_TxNotificationType normal_ack = { 0u, 0x365u };
 AOSAR_TABLE_CONST Com_TxSignalConfigType AOSAR_TABLE(Com_TxSignalConfigs,
                                                      COM_TX_SIGNAL_COUNT) = {
     { .Layout = { 0u, 0u, COM_OPAQUE, COM_UINT8_N, 0u, &fd },
-      .TimeoutTicks = 2u,
+      .TimeoutTicks = 3u,
       .TimeoutEvent = 0x431u,
       .AckNotification = &fd_ack },
     { .Layout = { 0u, 0u, COM_OPAQUE, COM_UINT8_N, 0u, &classic },
+      .TimeoutTicks = 2u,
+      .TimeoutEvent = 0x430u,
       .AckNotification = &classic_ack },
     { .Layout = { 0u, 0u, COM_OPAQUE, COM_UINT8_N, 0u, &octets },
       .AckNotification = &octets_ack },

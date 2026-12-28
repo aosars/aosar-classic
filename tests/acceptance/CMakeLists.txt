@@ -10,7 +10,7 @@ set_property(SOURCE ../support/host_comm.c ../support/host_can.c
     PROPERTY COMPILE_DEFINITIONS CanIf_RxIndication=trace_canif
 )
 
-set(tx_faults fill timeout period transfer)
+set(tx_faults fill timeout period transfer source)
 function(add_rx_suite mode suffix)
     # Select one diagnostic mode independently of the production targets.
     foreach(module IN LISTS aosar_comm_modules)

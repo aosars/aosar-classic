@@ -84,8 +84,11 @@ LSduR 和 PduR 手写路由表在编译时检查条目数和源句柄位图，�
 4 个发送 N-SDU，收发各 8 个 TP 帧槽，不启用 NM。关闭 DET 后在同一构建目录依次切换下列配置，
 再回到纯 TP。开启 DET 后复测两种没有 NORMAL 接收的配置。
 纯 TP 另有两次仅切换元数据开关。启用元数据接口、槽数为零且 DET 关闭时，覆盖四种
-NORMAL 组合。共十二次构建，均验证无用户超时回调时的发送监控事件。
-纯 TP 分别切换取消开关和 CanTp 能力，Linux 还比对恢复后的配置对象。
+NORMAL 组合。取消开关关闭和开启各六次构建，均覆盖四种 NORMAL 组合，
+验证无用户超时回调时的发送监控事件。纯 TP 先检查全局开关，再对两条请求超时取消的
+分段路由分别关闭 `CanTpTc`。上报事件 `0x604` 的单帧路由只监控，不请求取消。
+混合配置分别重复绑定 NORMAL 和 TP 源句柄。
+验证拒绝后，Linux 比对恢复后的原生与 Generic 配置对象。
 
 | NORMAL 收 / 发 | Com I-PDU 收 / 发 | CanIf 帧收 / 发 |
 | --- | --- | --- |
@@ -519,10 +522,13 @@ Com 校验总长并仅复制相应字节。任一方向同时启用 TP 和元数
 设为 `STD_OFF` 时，Com 不再引用 `PduR_ComCancelTransmit`，配置检查拒绝任何
 `CancelOnTimeout` 请求。该 I-PDU 标志默认关闭，仅受监控的 TP 发送 I-PDU
 且对应 N-SDU 已开启 `CanTpTc` 时可用。检查器按回程映射核对下层 ID 与 Com 句柄。
-主机尚无 NORMAL 取消和 Com 接收取消路径。
+当前 CanIf 路径不支持取消 NORMAL 帧。Com 接收监控到期时不请求取消，
+`SWS_Com_00708` 规定的是发送超时行为。
 
-PduR 的 TP 源句柄紧接 NORMAL 范围，
-各自映射到一个 CanTp N-SDU。回程句柄独立映射。需要地址的路由启用 `RequiresMetaData`。
+每个 Com 发送 I-PDU 独占一个 `PduRId`。PduR 源句柄先排 NORMAL，再排 TP，
+与 Com 表顺序无关。`Com_Init` 在加载发送数据前核对范围、类型和唯一性，
+查重时复用已完成信号归属检查的标记数组。构建时还核对下层往返映射。
+每个 TP 源句柄映射到一个 CanTp N-SDU。回程句柄独立映射。需要地址的路由启用 `RequiresMetaData`。
 测试 ECU 在启动前核对对端回程句柄和地址要求。停组后需排空旧结果再复用路由。
 
 缓冲式 TP 要求关闭 `ComIPduLargeData` 和 [KeepLocalPduBuffer][tp-copy]。

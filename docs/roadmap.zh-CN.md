@@ -257,7 +257,11 @@ Classic 使用手写 C 配置表构建。独立工具 [AOSAR Configurator][confi
    Com 已在取最小值前核对信号绑定和首次、后续超时。声明收发周期后按方向校验 3600 秒上限。
    TP-16 验证共享与独立计时器。完整信号引用、原始秒值和变体仍待验证
    （`ECUC_Com_00344`、`ECUC_Com_00183`、`ECUC_Com_00263`），Com 仍有 14 项部分完成。
-   下一步沿下层路由核对 NORMAL 和 Com 接收取消能力（`ECUC_Com_00709`）。
+   主机在 DET 关闭和开启时均直接验证初始化对发送源范围和唯一性的检查，
+   并验证收发时间基准互换和 3600 秒以内的最后一拍。
+   TP-30/31 覆盖取消开关两种状态下迟到的 CTS 和 CF 确认。待下层路径和 Com 调用条件明确后，
+   再生成 NORMAL 和 Com 接收取消配置（`ECUC_Com_00709`）。
+   下一步沿 Com、PduR 和 CanTp 核对元数据默认值和项绑定。
    `ECUC_Com_10047` 尚需 Dem 符号绑定。
 2. **独立配置器**　从 R26-11 ARXML 中选定 ECU，生成 `ComStack_Types.h`、
    `Com_Cfg.h` 和 `Com_Cfg.c`，转换前拒绝超出 `uint16` 的 ID、超出 `uint32` 的长度

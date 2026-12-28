@@ -447,10 +447,20 @@ static void stopped(CbkHandleIdType handle)
     ++tp_stop_count;
 }
 
+/* The first NORMAL and TP sources default to their respective starts.
+ * Only the Com initialization tests override these two bindings. */
+#ifndef STACK_NORMAL_SOURCE
+#define STACK_NORMAL_SOURCE 0u
+#endif /* !defined(STACK_NORMAL_SOURCE) */
+#ifndef STACK_TP_SOURCE
+#define STACK_TP_SOURCE 2u
+#endif /* !defined(STACK_TP_SOURCE) */
 const Com_TxIPduConfigType Com_TxIPdus[7] = {
-    { .Layout = { 1u, 0u, 1u, COM_NORMAL }, .PduRId = 0u },
+    { .Layout = { 1u, 0u, 1u, COM_NORMAL }, .PduRId = STACK_NORMAL_SOURCE },
     { .Layout = { 1u, 1u, 1u, COM_NORMAL }, .PduRId = 1u },
-    { .Layout = { 128u, 2u, 1u, COM_TP }, .PduRId = 2u, .TpSlot = 1u },
+    { .Layout = { 128u, 2u, 1u, COM_TP },
+      .PduRId = STACK_TP_SOURCE,
+      .TpSlot = 1u },
     { .Layout = { 520u, 3u, 1u, COM_TP }, .PduRId = 3u, .TpSlot = 2u },
     { .Layout = { 12u, 4u, 1u, COM_TP },
       .PduRId = 4u,
