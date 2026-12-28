@@ -700,6 +700,8 @@ serial IF peer with its own PduR bindings. Only this profile exercises
 - `COM_RX_RETAINED_COUNT` and `COM_TX_RETAINED_COUNT` default to zero.
   When enabled, number `Retention.Slot` from one in Com handle order,
   without gaps or duplicates. Each direction must use exactly its count.
+  The retained count plus the TP count must fit that direction's I-PDU
+  count. The compiler checks this before `Com_Init` checks the slots.
   Set both slot and alignment to zero on a borrowed route. Retained
   I-PDUs require direct NORMAL delivery, no metadata and no routed pull.
   An independent `Com_TriggerTransmit` copies into caller storage and
@@ -725,7 +727,9 @@ serial IF peer with its own PduR bindings. Only this profile exercises
   call with no callback. Reject if the copy cannot finish in time.
   Otherwise, when `finishInline` is false, call `Aosar_ComRxCopyComplete`
   exactly once for an accepted copy, inline or later, after all accesses
-  end. Never call back on rejection.
+  end. Never call back on rejection. Shared deadline expiry does not
+  release the source. Complete the copy so Com can process independent
+  fields and return the source once. See [DIAG-07](host-runtime.md#com-diagnostics).
   The destination reserves 64 bytes plus seven for alignment. The
   provider handles unaligned portions and cache maintenance
   ([BSW General §7.1.21][copy-bsw], draft). Finish copies and drain or

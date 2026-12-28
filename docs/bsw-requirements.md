@@ -530,6 +530,16 @@ checks alignment, image lifetime and stop before confirmation
 release and failure paths with a copy adapter
 ([`SWS_Com_00954`–`SWS_Com_00956`][async-copy]). Shared monitoring
 restarts at indication even on a veto (`SWS_Com_00715`).
+DIAG-07 separates the shared substitute, update-bit timer and
+unmonitored field during a delayed copy (`SWS_Com_00875`, `SWS_Com_00396`).
+Two monitored fields without update bits share a two-tick first
+interval and a four-tick period. At expiry, preserve the zero-first
+field's eligibility for delivery if it was still waiting for reception.
+If it already expired, a monitoring restart cannot restore the old data
+(`SWS_Com_00290`, `SWS_Com_00291`, `SWS_Com_00716`).
+Check substitution before notification, PREFAILED after notification
+and PREPASSED only for the current monitoring interval (`SWS_Com_00744`,
+`SWS_Com_00907`, `SWS_Com_00908`).
 A final stop and restart in the hook revoke the old indication even
 when the hook returns true (`SWS_Com_00684`).
 The hook receives the entire frame. Only the configured prefix is copied.
@@ -542,7 +552,13 @@ inline confirmation and last stop (`SWS_Com_00883`, `SWS_Com_00577`,
 `SWS_Com_00787`). The adapter provides no hardware DMA evidence.
 
 C21 gives `SWS_Com_CONSTR_00960` H. The same Rx and Tx layouts with a
-valid TP byte budget pass without retention and fail with it. The
+valid TP byte budget pass without retention and fail with it.
+The [compile checks](../tests/unit/Com/retained/check_config.cmake)
+exercise both directions, the DMA threshold and the PduR release binding.
+They reject oversubscribed I-PDUs. Ten [initialization cases](../tests/unit/Com/retained/CMakeLists.txt)
+check slot counts, order and alignment with DET off and on.
+Post-build selection and ARXML references remain open
+(`SWS_Com_00432`, `ECUC_Com_00761`). The
 [build checks](../tests/integration/ecu.cmake) separately reject either
 retained count and the release binding on the stock CAN paths.
 The test peer supplies the lower release service. Production PduR

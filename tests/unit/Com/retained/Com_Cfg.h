@@ -18,7 +18,7 @@
 #define COM_TX_RETAINED_COUNT    2u
 
 #define COM_RX_IPDU_COUNT             4u
-#define COM_RX_SIGNAL_COUNT           5u
+#define COM_RX_SIGNAL_COUNT           8u
 #define COM_RX_ARRAY_STORAGE          STD_ON
 #define COM_RX_ARRAY_BYTES            7u
 #define COM_RX_SIGNAL_GROUP_COUNT     0u
@@ -27,6 +27,8 @@
 #define COM_RX_FILTER                 STD_OFF
 #define COM_RX_INVALID                STD_OFF
 #define COM_RX_DM                     STD_ON
+#define COM_RX_TIMEOUT_DEM            STD_ON
+#define COM_TIMEOUT_EVENT_COUNT       2u
 #define COM_MAIN_RX_TIME_BASE_US      1000u
 #define COM_RX_CALLOUT_COUNT          1u
 #define COM_RX_ACK_CALLBACK_COUNT     1u

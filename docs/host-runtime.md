@@ -206,7 +206,17 @@ errors. Values without `0x` are decimal.
   all 65 received bytes even with a 64-byte layout. Accept complete fixed
   fields and skip an oversized dynamic tail. A veto
   returns the source without copying. Completion must not reset the
-  deadline again. Success publishes or stages the copied bytes. A final
+  deadline again. On the 64-byte route, complete on tick 3, 4 or 8 of
+  a four-tick period. At expiry the callback reads the substitute
+  `0xD5` before Dem receives PREFAILED for event 65535. Late completion
+  preserves that byte and cannot report PREPASSED. The second byte
+  starts a two-tick timer on acceptance with its update bit set. The
+  last byte has no deadline. Byte 3 (event 1) shares the timer with
+  byte 0 (event 65535) but has a zero first interval. Enable or restart
+  monitoring during a copy. On ticks 2 and 6 only byte 0 expires.
+  Deliver byte 3 without reporting PREPASSED for the old frame. If both
+  expired before restart, keep both substitutes across the next expiry.
+  Check one release per frame and both events on the next reception. A final
   stop discards the old result even across restart. If the hook stops
   and restarts the last owner before accepting a frame, return its source
   once without starting the copy or reporting a loss. The next frame

@@ -39,6 +39,20 @@ Use the [matrix](classic-modules.csv) for each module's dependencies,
 host checks, MCU tests and configuration tasks. Priorities can overlap.
 Version milestones below validate specific integrations along that path.
 
+### Next integrations with the configurator
+
+Work can start before the remaining Com variants are complete. Use
+generated ECU tables to replace host adapters in this order.
+
+1. Route CanIf handles to multiple controllers in one ECU. Check
+   independent CanSM networks, bus-off and recovery with
+   `classic-can-networks` and `can-grouped`.
+2. Connect native ComM users and channels to CanSM and Nm. Verify
+   requested and actual modes with `classic-comm` and `classic-comm-pnc`.
+3. Bind `Dem_SetEventStatus` to the event and debounce tables. Check
+   whole-block NvM readback with `classic-dem-permanent` and
+   `classic-dem-obd-separation`.
+
 ## v0.1 Host reception and replaceable configuration
 
 The [default ECU](../config/host/) passed [RX-01 through RX-08](rx-contract.md)
@@ -302,7 +316,11 @@ and generate C tables, starting with Com.
    [retained buffer profile](bsw-configuration.md#retained-if-buffers)
    covers Tx alignment, independent pulls, stop before and after inline
    confirmation, shared Rx deadlines, surplus data, ACK timing, failed
-   copies and serialized release. Both runtime errors and TP exclusion
+   copies and serialized release. Check mixed zero and positive first
+   intervals on a shared timer, independent update bits and separate Dem
+   reports across expiry and monitoring restart during a copy.
+   Compile the retention combinations and reject invalid slots at
+   initialization. Both runtime errors and TP exclusion
    have host evidence (`SWS_Com_91015`, `SWS_Com_CONSTR_00960`).
    Keep retention disabled on Classical CAN and CAN FD. Integrate a
    capable lower route before testing DMA, cache coherency and interrupts

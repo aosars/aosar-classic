@@ -311,7 +311,9 @@ if(ecu_dir STREQUAL "${config_root}/host")
     # Classical CAN or CAN FD routes (SWS_CANIF_CONSTR_00017).
     foreach(name IN ITEMS retained retained_retry)
         aosar_add_config_headers(${name}_headers)
-        target_include_directories(${name}_headers INTERFACE unit/Com/retained)
+        target_include_directories(${name}_headers INTERFACE
+            unit/Com/retained support/dem
+        )
         if(name STREQUAL "retained_retry")
             target_compile_definitions(${name}_headers INTERFACE
                 COM_RETRY_FAILED_TRANSMIT_REQUESTS=STD_ON
@@ -324,6 +326,8 @@ if(ecu_dir STREQUAL "${config_root}/host")
         )
         set_property(TARGET test_com_${name} PROPERTY C_STANDARD 11)
     endforeach()
+
+    add_subdirectory(unit/Com/retained)
 
     # Exercise TP without adding a transport route to the CAN hosts.
     aosar_add_config_headers(tp_headers)
