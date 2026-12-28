@@ -269,14 +269,33 @@ The [host mapping](bsw-configuration.md#com-timeout-events)
 checks resolved IDs and optional membership. DM-13 exercises the FD
 group's first reference at 65535. After restart, the group and the battery
 expire on the same tick. Rejection of event 1 leaves event 65535 intact.
+DM-14 rejects event 65535 instead. It checks the three- and five-tick
+periods through their next simultaneous expiry (`SWS_Com_00889`). At the
+first FD timeout, the Dem stub refreshes the group shadow before returning
+`E_NOT_OK`. All three members must already have their initial values
+(`SWS_Com_00513`, `SWS_Com_00744`). The test then checks recovery and a
+fresh start after `Com_DeInit` and `Com_Init`.
+The [ID sweep](../tests/unit/Com/test_events.c) checks all 65535 nonzero
+IDs with monitoring on and off against a single entry (32768), all odd
+IDs and the full range. Zero omits the binding in all three cases.
+A separate full table with 65536 in its final row must fail validation
+before any lookup.
 The [initialization tests](../tests/integration/cantp/CMakeLists.txt)
-reject gaps, wide aliases and duplicate definitions with DET off and on.
+reject gaps, wide aliases, duplicates, reversed order and unused entries
+outside 1–65535 with DET off and on.
 [External builds](../tests/integration/com_callbacks.cmake) import typed
 symbols through `Dem.h`, accept shared references and reject missing symbols,
-invalid tables and inconsistent Dem declarations. After backdated changes
-and recovery on Linux, [read back](../tests/integration/check_com.c) the
-first and last IDs and the Rx and Tx bindings in both native objects and
-the Generic object built with the host ABI.
+invalid tables and inconsistent Dem declarations. After removing ID 50,
+two consecutive builds reject the stale byte binding. Rebinding the byte
+to ID 1 makes the five-entry configuration valid. Increasing the count
+to six also requires restoring the missing row.
+Linux [reads back](../tests/integration/check_com.c) every ID and all six
+Rx and Tx bindings in both native objects and the Generic object built
+with the host ABI, including a backdated change of just the FD array
+group event from 47 to 46 and back. With Rx and Tx reporting enabled,
+the default ECU binds only 1, 65535 and 50. The Retry variant adds 47,
+48 and 49. Returning to the default must clear those three bindings
+without removing their IDs from the eligible set.
 [B12][B12] covers reporting through a [test double](../tests/support/dem/Dem.h).
 The exact ARXML target, BSW event kind, reporting type and debounce
 algorithm still need verification against a production Dem configuration.
@@ -320,7 +339,7 @@ selection from ticks alone. `ECUC_Com_00183` and `ECUC_Com_00263` stay P.
 
 [GRP-01 through GRP-19](com-groups.md#acceptance-contract) cover shared groups
 and stopped I-PDUs.
-[DM-01 through DM-13](../tests/acceptance/test_com_rx_timeout.c)
+[DM-01 through DM-14](../tests/acceptance/test_com_rx_timeout.c)
 cover reception deadlines, Rx update bits and a Dem test double. The same
 suite verifies immediate and deferred reception notifications.
 `Com_InvalidateSignal` and [invalid reception](rx-contract.md) cover

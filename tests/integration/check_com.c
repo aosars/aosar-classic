@@ -24,17 +24,47 @@
 int main(void)
 {
 #ifdef EXPECTED_FD_EVENT
-    /* The symbol, first/last table entries and owners must all agree. */
-    _Static_assert((COM_TIMEOUT_EVENT_COUNT) == 6u, "Unexpected Dem table");
+    /* Check all owners independently of the ECU's symbolic definitions. */
+#ifdef TEST_PAGE_REMAP
+    const uint32 page = 46u;
+#else
+    const uint32 page = 47u;
+#endif /* defined(TEST_PAGE_REMAP) */
+#ifdef TEST_DEFAULT_EVENTS
+    const uint32 retryEvents[3] = { 0u };
+#else
+    const uint32 retryEvents[3] = { page, 48u, 49u };
+#endif /* defined(TEST_DEFAULT_EVENTS) */
+    const uint32 expected[] = { 1u,
+                                page,
+                                48u,
+                                49u,
+#ifndef TEST_REDUCED_EVENTS
+                                50u,
+#endif /* !defined(TEST_REDUCED_EVENTS) */
+                                EXPECTED_FD_EVENT };
+    _Static_assert((COM_TIMEOUT_EVENT_COUNT) ==
+                       (sizeof(expected) / sizeof(expected[0])),
+                   "Unexpected Dem table");
     _Static_assert(DemConf_DemEventParameter_FdRecord == EXPECTED_FD_EVENT,
                    "Unexpected FD event in Dem.h");
-    const uint32 command =
-        ComConf_ComSignal_CommandByte - (COM_RX_SIGNAL_COUNT);
-    if ((Com_TimeoutEventIds[0] != 1u) ||
-        (Com_TimeoutEventIds[5] != EXPECTED_FD_EVENT) ||
+    for (uint32 i = 0u; i < (COM_TIMEOUT_EVENT_COUNT); ++i) {
+        if (Com_TimeoutEventIds[i] != expected[i]) {
+            return EXIT_FAILURE;
+        }
+    }
+    const uint32 base = COM_RX_SIGNAL_COUNT;
+    if ((Com_RxPolicies[ComConf_ComSignal_BatteryVoltage].TimeoutEvent != 1u) ||
         (Com_RxPolicies[ComConf_ComSignal_FdCount].TimeoutEvent !=
          EXPECTED_FD_EVENT) ||
-        (Com_TxSignalConfigs[command].TimeoutEvent != EXPECTED_BYTE_EVENT)) {
+        (Com_TxSignalConfigs[ComConf_ComSignal_FdPageFlagsTx - base]
+             .TimeoutEvent != retryEvents[0]) ||
+        (Com_TxSignalConfigs[ComConf_ComSignal_FdCountTx - base].TimeoutEvent !=
+         retryEvents[1]) ||
+        (Com_TxSignalConfigs[ComConf_ComSignal_CommandState - base]
+             .TimeoutEvent != retryEvents[2]) ||
+        (Com_TxSignalConfigs[ComConf_ComSignal_CommandByte - base]
+             .TimeoutEvent != EXPECTED_BYTE_EVENT)) {
         return EXIT_FAILURE;
     }
 #else

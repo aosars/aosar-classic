@@ -124,11 +124,19 @@ change("${header}" "${rx_dem}" "")
 accept_config()
 configure_file("${host}/include/Com_Cfg.h" "${header}" COPYONLY)
 
-# Validate both switches before any table or Dem implementation is needed.
+# Check the Rx switch before the disabled DM dependency or a Dem header
+# can mask a mismatch between C and preprocessing.
 set(switches 2u)
 if(cross)
     list(APPEND switches "(~0u == 0xFFFFFFFFu)" "(~0u != 0xFFFFFFFFu)")
 endif()
+foreach(value IN LISTS switches)
+    reject_change("${header}" "${rx_dem}"
+        "#define COM_RX_TIMEOUT_DEM ${value}" "Invalid COM_RX_TIMEOUT_DEM")
+endforeach()
+reject_change("${header}" "${rx_dem}" "#define COM_RX_TIMEOUT_DEM STD_ON"
+    "Receive timeout notifications require reception monitoring")
+accept_config()
 foreach(key IN ITEMS COM_CANCELLATION_SUPPORT COM_TX_TIMEOUT_DEM)
     foreach(value IN LISTS switches)
         reject_input(include/Com_Cfg.h "${det}"

@@ -210,12 +210,24 @@ Dem 同步回调重写 STREAM 或重启分组，下一帧保留更新位，重�
 `ECUC_Com_10047` 保留 P。[主机映射](bsw-configuration.zh-CN.md#com-超时事件)
 核对解析后的 ID 和可选表中是否有此事件。DM-13 检查 FD 组首引用的 65535 号事件，
 重启后与电池同拍到期，事件 1 被拒不影响事件 65535。
+DM-14 改为拒绝事件 65535，逐拍核对 3 拍和 5 拍的周期直至再次同拍到期
+（`SWS_Com_00889`）。FD 首次到期时，Dem 桩在返回 `E_NOT_OK` 之前刷新组影子，
+三个成员此时都必须已恢复初值（`SWS_Com_00513`、`SWS_Com_00744`）。
+随后验证恢复收帧及 `Com_DeInit`、`Com_Init` 后重新启动。
+[ID 遍历](../tests/unit/Com/test_events.c)分别用单项 32768、全部奇数及完整范围的事件表，
+在启用和关闭监控时逐个核对 65535 个非零 ID。三种配置均以零表示省略绑定。
+另一张满表仅将末项改为 65536，校验必须在查表前拒绝它。
 [初始化测试](../tests/integration/cantp/CMakeLists.txt)
-在 DET 关闭和开启时均拒绝空号、截短后与有效 ID 重合的宽值及重复定义。
+在 DET 关闭和开启时均拒绝空号、截短后与有效 ID 重合的宽值、重复、倒序以及
+未被引用但超出 1～65535 范围的表项。
 [外部构建](../tests/integration/com_callbacks.cmake)通过 `Dem.h` 引入带类型的符号，
-允许共享引用，拒绝缺失符号、错误事件表及不匹配的 Dem 声明。Linux 在时间戳回退的
-改绑和恢复后，从两份原生对象和采用主机 ABI 的 Generic 对象
-[读回](../tests/integration/check_com.c)表首尾及收发绑定。
+允许共享引用，拒绝缺失符号、错误事件表及不匹配的 Dem 声明。移除 ID 50 后连续两次拒绝旧绑定，
+将字节信号改绑到 ID 1 后，五项表恢复可用。恢复第六个槽还需补齐表项。
+Linux 在时间戳回退时从两份原生对象和采用主机 ABI 的 Generic 对象
+[读回](../tests/integration/check_com.c)每个 ID 和全部六处收发绑定，
+包括仅将采用数组访问的 FD 信号组事件从 47 改为 46 再恢复的情况。
+收发上报均开启时，默认配置只绑定 1、65535 和 50。Retry 变体增加 47、48 和 49。
+切回默认配置须清零这三处绑定，同时保留表中的 ID。
 [B12][B12] 通过[测试替身](../tests/support/dem/Dem.h)验证上报。
 ARXML 引用目标、BSW 事件类别、上报方式和去抖算法仍需结合生产 Dem 配置核验。
 
@@ -243,7 +255,7 @@ STATE 的独立首次 2 拍、后续 3 拍均不得缩短共享间隔（`SWS_Com
 `ECUC_Com_00183` 和 `ECUC_Com_00263` 保留 P。
 
 [GRP-01 至 GRP-19](com-groups.zh-CN.md#验收契约)覆盖多组共享和停组行为。
-[DM-01 至 DM-13](../tests/acceptance/test_com_rx_timeout.c)
+[DM-01 至 DM-14](../tests/acceptance/test_com_rx_timeout.c)
 覆盖接收超时监控、接收更新位和 Dem 测试替身。同一测试集还验证立即和延迟接收通知。
 `Com_InvalidateSignal` 和[接收无效值处理](rx-contract.zh-CN.md)覆盖独立信号和信号组。
 任一成员[过滤](rx-contract.zh-CN.md#信号过滤)未通过时丢弃整组。

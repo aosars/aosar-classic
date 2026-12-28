@@ -267,6 +267,11 @@ check_invalid_com(com_rx_event_wide STACK_RX_EVENT=0x10031u)
 check_invalid_com(com_tx_event_wide STACK_TX_EVENT=0x10062u)
 check_invalid_com(com_event_duplicate
     STACK_LAST_EVENT=0x31u STACK_TX_EVENT=0x31u)
+# Keep both owners on a searchable ID. Only whole-table validation
+# can catch the unused zero, reversed pair or out-of-range last row.
+check_invalid_com(com_event_zero STACK_FIRST_EVENT=0u STACK_RX_EVENT=0x62u)
+check_invalid_com(com_event_order STACK_FIRST_EVENT=0x63u STACK_RX_EVENT=0x62u)
+check_invalid_com(com_event_limit STACK_LAST_EVENT=65536u STACK_TX_EVENT=0x31u)
 
 # Controlled confirmations, copy budgets and sparse N-SDU handles.
 foreach(profile IN ITEMS pending sev_pending)

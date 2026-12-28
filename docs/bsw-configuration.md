@@ -1460,6 +1460,15 @@ membership during the build and `Com_Init`.
   may have gaps. Com validates the order once and searches only during
   configuration checks. Reports use the validated ID directly.
 
+When removing an ID, update both the table count and every owner. In
+the [external ECU test](../tests/integration/com_callbacks.cmake), removing
+50 leaves the Command byte referencing a missing ID. Binding it to event 1
+restores a valid five-entry table. This shared ID exercises lookup only.
+Choose the actual diagnostic event from the ECU's requirements.
+Conversely, clearing a binding need not remove an eligible ID. Turning
+off Retry clears the bindings for the two FD Tx groups and CommandState
+in this fixture while keeping all six IDs.
+
 With reporting enabled, supply `Dem.h` for Com and link
 [Dem_SetEventStatus][event-api]. The runtime build checks the prototype,
 unqualified `uint16` ID and `uint8` status types and the values of
