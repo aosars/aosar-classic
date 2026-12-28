@@ -153,6 +153,12 @@ the CSV. The host build can cover only part of a target dependency.
   Native and cross builds check DET and reject
   retention on Classical CAN and CAN FD. Verify stack bounds, interrupt ordering,
   DMA faults and cache maintenance on the MCU.
+  A [single CanIf](bsw-configuration.md#canif-controller-ownership)
+  maps sparse host IDs, HRHs and HTHs to separate state slots. Check
+  the network partition, NM pairs and reverse FC with the ECU checker.
+  Verify independent and grouped bus-off recovery, polling eligibility
+  and mailbox drain through BswM callbacks.
+  Direct table generation and real controller timing remain open.
   [Optional NORMAL routes](bsw-configuration.md#optional-normal-routes)
   cover pure TP and independent Rx and Tx prefixes. Both compilers check
   CanIf and Com totals. Verify rejection of disabled inputs, Com delivery,

@@ -96,8 +96,11 @@ CanIf 置 `CANIF_TX_OFFLINE`，清发送缓存和该控制器的确认轮询记�
 [Silent 下故障][silent]进入 `SILENTCOM_BOR`，按配置报 `PREFAILED`。
 控制器重启确认后返回 Silent，保持禁发，不等待 L1/L2，也不自动切到 Full。
 
-主机主动切到 Silent 前先阻止新发送，待在途请求结清，避免禁发后成功确认被抑制，
-导致 [NM](network-management.zh-CN.md) 永久等待。停止请求立即执行。若被拒绝，主机仍允许在途帧确认并阻止新发送。
+主机主动切到 Silent 前，配置的钩子会阻止该网络所有运行中的控制器再发送，
+包括邮箱已空的控制器，但仍允许确认。全部邮箱清空后，串行任务保持停发并通知 BswM，
+防止同步回调插入随后收不到确认的新帧。全部发送门关闭后才解除限制并通知 ComM。
+改回 Full 会撤销等待，其他网络不受影响。[NM](network-management.zh-CN.md) 仍能收到在途确认。
+停止请求立即执行。若被拒绝，主机仍允许在途帧确认并阻止新发送。
 恢复不重放旧帧，不改变 [Com 截止时间](tx-contract.zh-CN.md)，
 不自动重开 [RX-07](rx-contract.zh-CN.md) 的主机输入。
 
@@ -120,6 +123,12 @@ CanIf 置 `CANIF_TX_OFFLINE`，清发送缓存和该控制器的确认轮询记�
   指示缺失时保持禁发并重试启动。配置 ID 无效时须关闭并重新初始化协议栈。
 
 ## 验收契约
+
+[原生网络测试](../tests/integration/networks/test_networks.c)使用物理 ID 0 和 9。
+分属句柄 3 和 7 两个网络时，控制器 9 发生 Bus-off 后，控制器 0 仍可运行，故障网络在四拍后恢复。
+同属句柄 7 时，另一控制器一起停止，三拍后共同恢复。
+轮询模式下须全部成员都有硬件发送成功记录才执行待处理的波特率切换。
+另测错拍确认和撤销切到 Silent 的请求。
 
 主机已通过 SM-01 至 SM-18。[驱动集成验收](../tests/acceptance/test_cansm.c)
 覆盖经典 CAN、CAN FD 和两种 NM。[模拟测试](../tests/unit/CanSM/test_wait.c)

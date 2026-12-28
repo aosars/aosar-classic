@@ -25,10 +25,11 @@ extern boolean Can_Confirming;
 
 /**
  * @brief Consume one frame before invoking the upper layer.
+ * @param[in] controller Controller to complete.
  * @param[out] frame Non-null storage, unchanged if no frame is pending.
  * @retval TRUE Frame copied and mailbox released.
  * @retval FALSE No pending frame.
  */
-boolean Can_TakeTxFrame(Aosar_HostCanFrameType *frame);
+boolean Can_TakeTxFrame(uint8 controller, Aosar_HostCanFrameType *frame);
 
 #endif /* AOSAR_HOST_CAN_TX_H */

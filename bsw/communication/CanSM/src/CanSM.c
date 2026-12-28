@@ -102,39 +102,6 @@ _Static_assert((CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_OFF,
 #error "Invalid CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT"
 #endif /* (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_ON */
 
-#ifndef CANSM_SINGLE_NETWORK
-#define CANSM_SINGLE_NETWORK STD_OFF
-#endif /* !defined(CANSM_SINGLE_NETWORK) */
-#if (CANSM_SINGLE_NETWORK) == STD_ON
-_Static_assert((CANSM_SINGLE_NETWORK) == STD_ON,
-               "Invalid CANSM_SINGLE_NETWORK");
-_Static_assert((CANSM_NETWORK_COUNT) == 1u, "Expected one network");
-#elif (CANSM_SINGLE_NETWORK) == STD_OFF
-_Static_assert((CANSM_SINGLE_NETWORK) == STD_OFF,
-               "Invalid CANSM_SINGLE_NETWORK");
-#else
-#error "Invalid CANSM_SINGLE_NETWORK"
-#endif /* (CANSM_SINGLE_NETWORK) == STD_ON */
-
-#ifndef CANSM_SINGLE_CONTROLLER
-#define CANSM_SINGLE_CONTROLLER STD_OFF
-#endif /* !defined(CANSM_SINGLE_CONTROLLER) */
-#if (CANSM_SINGLE_CONTROLLER) == STD_ON
-_Static_assert((CANSM_SINGLE_CONTROLLER) == STD_ON,
-               "Invalid CANSM_SINGLE_CONTROLLER");
-_Static_assert((CANSM_CONTROLLER_COUNT) == 1u, "Expected one controller");
-#elif (CANSM_SINGLE_CONTROLLER) == STD_OFF
-_Static_assert((CANSM_SINGLE_CONTROLLER) == STD_OFF,
-               "Invalid CANSM_SINGLE_CONTROLLER");
-#else
-#error "Invalid CANSM_SINGLE_CONTROLLER"
-#endif /* (CANSM_SINGLE_CONTROLLER) == STD_ON */
-
-_Static_assert(((CANSM_NETWORK_COUNT) > 0u) &&
-                   ((CANSM_NETWORK_COUNT) <= (CANSM_CONTROLLER_COUNT)) &&
-                   ((CANSM_CONTROLLER_COUNT) <= 256u),
-               "Invalid controller partition");
-
 #define CANSM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "CanSM_MemMap.h" /* IWYU pragma: keep */
 
@@ -160,52 +127,6 @@ boolean CanSM_EcuPassive;
 
 #define CANSM_START_SEC_CODE
 #include "CanSM_MemMap.h" /* IWYU pragma: keep */
-
-/* Counts may depend on enum constants. Only omit a duplicate check when
- * the ECU declares a singleton and C confirms its count before startup. */
-static boolean CanSM_ValidConfig(void)
-{
-    uint32 count = 0u;
-    for (uint32 i = 0u; i < (CANSM_NETWORK_COUNT); ++i) {
-        const CanSM_NetworkConfigType *cfg = &CanSM_NetworkConfigs[i];
-        boolean invalid = cfg->ControllerCount == 0u;
-#if (CANSM_TRCV_SUPPORT) == STD_OFF
-        invalid = invalid || (cfg->Transceiver != NULL_PTR);
-#endif /* (CANSM_TRCV_SUPPORT) == STD_OFF */
-#if (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_OFF
-        invalid = invalid || cfg->BorTxConfirmationPolling;
-#endif /* (CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT) == STD_OFF */
-        if (invalid) {
-            return FALSE;
-        }
-        count += cfg->ControllerCount;
-#if (CANSM_SINGLE_NETWORK) == STD_OFF
-        for (uint32 j = 0u; j < i; ++j) {
-            const CanSM_NetworkConfigType *other = &CanSM_NetworkConfigs[j];
-            boolean duplicate = cfg->Handle == other->Handle;
-#if (CANSM_TRCV_SUPPORT) == STD_ON
-            duplicate =
-                duplicate || ((cfg->Transceiver != NULL_PTR) &&
-                              (other->Transceiver != NULL_PTR) &&
-                              (cfg->Transceiver->Id == other->Transceiver->Id));
-#endif /* (CANSM_TRCV_SUPPORT) == STD_ON */
-            if (duplicate) {
-                return FALSE;
-            }
-        }
-#endif /* (CANSM_SINGLE_NETWORK) == STD_OFF */
-    }
-#if (CANSM_SINGLE_CONTROLLER) == STD_OFF
-    for (uint32 i = 1u; i < (CANSM_CONTROLLER_COUNT); ++i) {
-        for (uint32 j = 0u; j < i; ++j) {
-            if (CanSM_ControllerIds[i] == CanSM_ControllerIds[j]) {
-                return FALSE;
-            }
-        }
-    }
-#endif /* (CANSM_SINGLE_CONTROLLER) == STD_OFF */
-    return count == (CANSM_CONTROLLER_COUNT);
-}
 
 void CanSM_Init(const CanSM_ConfigType *ConfigPtr)
 {

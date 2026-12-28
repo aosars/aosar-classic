@@ -24,12 +24,13 @@
 #endif /* (CANIF_TX_PDU_COUNT) > 0u */
 
 /* Keep the callback dependency out of receive-only programs. */
-boolean Aosar_HostCanComplete(Aosar_HostCanFrameType *Frame)
+boolean Aosar_HostCanCompleteController(uint8 Controller,
+                                        Aosar_HostCanFrameType *Frame)
 {
     boolean completed = FALSE;
 #if (CANIF_TX_PDU_COUNT) > 0u
     if (Frame != NULL_PTR && !Can_Confirming) {
-        completed = Can_TakeTxFrame(Frame);
+        completed = Can_TakeTxFrame(Controller, Frame);
     }
     if (completed) {
         /* Save the handle before the callback can reuse the same HTH
@@ -39,7 +40,13 @@ boolean Aosar_HostCanComplete(Aosar_HostCanFrameType *Frame)
         Can_Confirming = FALSE;
     }
 #else
+    (void)Controller;
     (void)Frame;
 #endif /* (CANIF_TX_PDU_COUNT) > 0u */
     return completed;
+}
+
+boolean Aosar_HostCanComplete(Aosar_HostCanFrameType *Frame)
+{
+    return Aosar_HostCanCompleteController(CANIF_CONTROLLER_ID, Frame);
 }

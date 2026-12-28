@@ -16,6 +16,7 @@
 #include "CanIf.h"
 #include "CanSM.h"
 #include "CanIf_Cfg.h"
+#include "CanIf_Config.h"
 #include "Com.h"
 #include "Com_Cfg.h"
 #include "Com_Config.h"
@@ -238,8 +239,15 @@ boolean host_rx_inject(const host_can_frame *frame)
 
     /* The controller can be started while ingress remains closed after
      * a stop request (RX-06) or bus-off recovery (RX-07). */
-    if (host_comm_busy() || !fixture.ingress_open ||
-        !host_can_decode(fixture.device, frame, &mailbox, &pdu)) {
+    if (host_comm_busy() || !fixture.ingress_open || (frame == NULL_PTR)) {
+        return FALSE;
+    }
+    host_can_device receiver = *fixture.device;
+#if (CANIF_CONTROLLER_COUNT) > 1
+    /* The serial fixture owns ingress even for a separately started peer. */
+    receiver.controller = frame->mailbox.ControllerId;
+#endif /* (CANIF_CONTROLLER_COUNT) > 1 */
+    if (!host_can_decode(&receiver, frame, &mailbox, &pdu)) {
         return FALSE;
     }
 

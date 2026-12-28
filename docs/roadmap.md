@@ -41,15 +41,18 @@ Version milestones below validate specific integrations along that path.
 
 ### Next integrations with the configurator
 
-Work can start before the remaining Com variants are complete. Use
-generated ECU tables to replace host adapters in this order.
+[Native CanIf and CanSM](bsw-configuration.md#canif-controller-ownership)
+now cover independent networks and a two-controller network on the serial
+host. Copies of `classic-can-networks` and `can-grouped` used the generated
+hardware assignments with global Tx HTHs 3, 2, 2, 3. Both ran without the
+per-instance CanIf dispatcher. The configurator still needs to emit these
+tables directly, resolve standard driver IDs and select timed recovery
+checks for networks with receive-only members. Validate controller
+interrupts and recovery on the MCU.
 
-1. Route CanIf handles to multiple controllers in one ECU. Check
-   independent CanSM networks, bus-off and recovery with
-   `classic-can-networks` and `can-grouped`.
-2. Connect native ComM users and channels to CanSM and Nm. Verify
+1. Connect native ComM users and channels to CanSM and Nm. Verify
    requested and actual modes with `classic-comm` and `classic-comm-pnc`.
-3. Bind `Dem_SetEventStatus` to the event and debounce tables. Check
+2. Bind `Dem_SetEventStatus` to the event and debounce tables. Check
    whole-block NvM readback with `classic-dem-permanent` and
    `classic-dem-obd-separation`.
 

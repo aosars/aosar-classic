@@ -50,7 +50,7 @@
 typedef struct CanIf_ConfigType CanIf_ConfigType;
 
 /**
- * @brief PDU mode on the single host channel.
+ * @brief PDU mode of one configured controller.
  * @see SWS_CANIF_00137
  */
 typedef enum
@@ -72,7 +72,7 @@ typedef enum
 } CanIf_NotifStatusType;
 
 /**
- * @brief Validate the frame tables and set the channel offline.
+ * @brief Validate the frame tables and set every channel offline.
  *
  * @param[in] ConfigPtr Pass NULL_PTR to select the pre-compile table.
  * @pre Keep ingress closed until startup and mode selection are complete.
@@ -83,7 +83,7 @@ typedef enum
 void CanIf_Init(const CanIf_ConfigType *ConfigPtr);
 
 /**
- * @brief Disable communication and reset the channel.
+ * @brief Disable communication and reset all channels.
  *
  * @pre Close ingress, complete or stop all writes and drain callbacks.
  * @note A call before initialization leaves the state unchanged and

@@ -11,7 +11,7 @@
 
 /**
  * @file host_can_tx.c
- * @brief Simulate a CAN controller with one Classical CAN or CAN FD mailbox.
+ * @brief Simulate one Classical CAN or CAN FD mailbox per controller.
  */
 
 #include "Can.h"
@@ -20,6 +20,7 @@
 
 #include "CanIf.h"
 #include "CanIf_Cfg.h"
+#include "CanIf_Config.h"
 #include "Can_Cfg.h"
 #include "Can_GeneralTypes.h"
 #if (CANIF_TX_PDU_COUNT) > 0u
@@ -61,19 +62,50 @@ _Static_assert((CAN_SET_BAUDRATE_API) == STD_OFF,
 #error "Invalid CAN_SET_BAUDRATE_API"
 #endif /* (CAN_SET_BAUDRATE_API) == STD_ON */
 
-/* One host task owns the controller and mailbox. No pending frame survives
- * a stop or bus-off (SWS_Can_00282, SWS_Can_00273). */
+/* The serial task owns each controller and its mailbox. Stop and bus-off
+ * discard only that controller's frame (SWS_Can_00282, SWS_Can_00273). */
+typedef struct
+{
+    Can_ControllerStateType Mode; /**< Uninitialized until Can_Init. */
+    uint16 BaudRate;              /**< Current host profile index. */
+    boolean Pending;              /**< A frame awaits a driver confirmation. */
+    boolean Draining; /**< Hold writes until a mode switch or cancellation. */
+#if (CAN_TRIGGER_TRANSMIT_ENABLE) == STD_ON
+    boolean Pulling; /**< Mailbox reserved during a synchronous SDU pull. */
+#endif               /* (CAN_TRIGGER_TRANSMIT_ENABLE) == STD_ON */
+    Aosar_HostCanFrameType Frame; /**< Snapshot valid only while pending. */
+} Can_HostControllerType;
+
 boolean Can_Confirming;
-static Can_ControllerStateType Can_Mode;
-static uint16 Can_BaudRateConfigID;
-static boolean Can_Pending;
-static boolean Can_Draining;
-static Aosar_HostCanFrameType Can_Mailbox;
+static Can_HostControllerType Can_Controllers[CANIF_CONTROLLER_COUNT];
+
+/**
+ * @brief Resolve a physical ID without indexing by that ID.
+ * @param[in] id Public controller ID.
+ * @return Host state or NULL_PTR for an unknown controller.
+ */
+static Can_HostControllerType *Can_Controller(uint8 id)
+{
+    const uint32 index = CanIf_ControllerIndex(id);
+    return (index < (CANIF_CONTROLLER_COUNT)) ? &Can_Controllers[index]
+                                              : NULL_PTR;
+}
+
+boolean Aosar_HostCanDrainController(uint8 Controller, boolean Drain)
+{
+    Can_HostControllerType *state = Can_Controller(Controller);
+    if (state == NULL_PTR) {
+        return FALSE;
+    }
+    /* A bus-off member has already stopped. A peer still being drained
+     * must not re-arm a hold on the stopped member before restart. */
+    state->Draining = Drain && (state->Mode == CAN_CS_STARTED);
+    return !Drain || !state->Pending;
+}
 
 boolean Aosar_HostCanDrainTx(boolean Drain)
 {
-    Can_Draining = Drain && Can_Pending;
-    return !Can_Draining;
+    return Aosar_HostCanDrainController(CANIF_CONTROLLER_ID, Drain);
 }
 
 boolean Aosar_HostCanIsConfirming(void)
@@ -83,16 +115,28 @@ boolean Aosar_HostCanIsConfirming(void)
 
 void Can_Init(const Can_ConfigType *Config)
 {
-    if (Config == NULL_PTR && Can_Mode == CAN_CS_UNINIT) {
-        Can_BaudRateConfigID = CanConf_CanControllerBaudrateConfig_500k_2M;
-        Can_Mode = CAN_CS_STOPPED;
+    if ((Config == NULL_PTR) && (Can_Controllers[0].Mode == CAN_CS_UNINIT)) {
+        for (uint32 i = 0u; i < (CANIF_CONTROLLER_COUNT); ++i) {
+            Can_Controllers[i] = (Can_HostControllerType){
+                .Mode = CAN_CS_STOPPED,
+                .BaudRate = CanConf_CanControllerBaudrateConfig_500k_2M
+            };
+        }
     }
 }
 
 void Can_DeInit(void)
 {
-    if (!Can_Confirming && Can_Mode != CAN_CS_STARTED) {
-        Can_Mode = CAN_CS_UNINIT;
+    if (Can_Confirming) {
+        return;
+    }
+    for (uint32 i = 0u; i < (CANIF_CONTROLLER_COUNT); ++i) {
+        if (Can_Controllers[i].Mode == CAN_CS_STARTED) {
+            return;
+        }
+    }
+    for (uint32 i = 0u; i < (CANIF_CONTROLLER_COUNT); ++i) {
+        Can_Controllers[i].Mode = CAN_CS_UNINIT;
     }
 }
 
@@ -104,17 +148,18 @@ Std_ReturnType Can_SetBaudrate(uint8 Controller, uint16 BaudRateConfigID)
         [CanConf_CanControllerBaudrateConfig_500k_4M] = 500u,
         [CanConf_CanControllerBaudrateConfig_250k_2M] = 250u
     };
-    if ((Controller != (CANIF_CONTROLLER_ID)) || (Can_Mode == CAN_CS_UNINIT) ||
+    Can_HostControllerType *state = Can_Controller(Controller);
+    if ((state == NULL_PTR) || (state->Mode == CAN_CS_UNINIT) ||
         Can_Confirming || (BaudRateConfigID >= (CAN_BAUDRATE_CONFIG_COUNT)) ||
         (nominalKbps[BaudRateConfigID] == 0u)) {
         return E_NOT_OK;
     }
     /* Only a change of nominal bit timing needs a controller reset. */
-    if (Can_Mode != CAN_CS_STOPPED &&
-        nominalKbps[BaudRateConfigID] != nominalKbps[Can_BaudRateConfigID]) {
+    if (state->Mode != CAN_CS_STOPPED &&
+        nominalKbps[BaudRateConfigID] != nominalKbps[state->BaudRate]) {
         return E_NOT_OK;
     }
-    Can_BaudRateConfigID = BaudRateConfigID;
+    state->BaudRate = BaudRateConfigID;
     return E_OK;
 }
 #endif /* (CAN_SET_BAUDRATE_API) == STD_ON */
@@ -122,24 +167,26 @@ Std_ReturnType Can_SetBaudrate(uint8 Controller, uint16 BaudRateConfigID)
 Std_ReturnType Can_GetControllerMode(uint8 Controller,
                                      Can_ControllerStateType *ControllerModePtr)
 {
-    if ((Controller != (CANIF_CONTROLLER_ID)) ||
-        (ControllerModePtr == NULL_PTR) || (Can_Mode == CAN_CS_UNINIT)) {
+    Can_HostControllerType *state = Can_Controller(Controller);
+    if ((state == NULL_PTR) || (ControllerModePtr == NULL_PTR) ||
+        (state->Mode == CAN_CS_UNINIT)) {
         return E_NOT_OK;
     }
-    *ControllerModePtr = Can_Mode;
+    *ControllerModePtr = state->Mode;
     return E_OK;
 }
 
-static boolean Can_IsTransitionValid(Can_ControllerStateType target)
+static boolean Can_IsTransitionValid(Can_ControllerStateType mode,
+                                     Can_ControllerStateType target)
 {
     /* Logical sleep must be left via STOPPED (SWS_Can_00405). */
     switch (target) {
     case CAN_CS_STARTED:
-        return Can_Mode == CAN_CS_STOPPED;
+        return mode == CAN_CS_STOPPED;
     case CAN_CS_STOPPED:
-        return Can_Mode == CAN_CS_STARTED || Can_Mode == CAN_CS_SLEEP;
+        return mode == CAN_CS_STARTED || mode == CAN_CS_SLEEP;
     case CAN_CS_SLEEP:
-        return Can_Mode == CAN_CS_STOPPED || Can_Mode == CAN_CS_SLEEP;
+        return mode == CAN_CS_STOPPED || mode == CAN_CS_SLEEP;
     default:
         return FALSE;
     }
@@ -148,15 +195,16 @@ static boolean Can_IsTransitionValid(Can_ControllerStateType target)
 Std_ReturnType Can_SetControllerMode(uint8 Controller,
                                      Can_ControllerStateType Transition)
 {
-    if ((Controller != (CANIF_CONTROLLER_ID)) || Can_Confirming ||
-        !Can_IsTransitionValid(Transition)) {
+    Can_HostControllerType *state = Can_Controller(Controller);
+    if ((state == NULL_PTR) || Can_Confirming ||
+        !Can_IsTransitionValid(state->Mode, Transition)) {
         return E_NOT_OK;
     }
 
-    Can_Mode = Transition;
+    state->Mode = Transition;
     if (Transition == CAN_CS_STOPPED) {
-        Can_Pending = FALSE;
-        Can_Draining = FALSE;
+        state->Pending = FALSE;
+        state->Draining = FALSE;
     }
     Can_Confirming = TRUE;
     CanIf_ControllerModeIndication(Controller, Transition);
@@ -166,15 +214,16 @@ Std_ReturnType Can_SetControllerMode(uint8 Controller,
 
 boolean Aosar_HostCanBusOff(uint8 Controller)
 {
-    if ((Controller != (CANIF_CONTROLLER_ID)) || Can_Confirming ||
-        (Can_Mode != CAN_CS_STARTED)) {
+    Can_HostControllerType *state = Can_Controller(Controller);
+    if ((state == NULL_PTR) || Can_Confirming ||
+        (state->Mode != CAN_CS_STARTED)) {
         return FALSE;
     }
 
     /* No completion source survives bus-off (SWS_Can_00273). */
-    Can_Mode = CAN_CS_STOPPED;
-    Can_Pending = FALSE;
-    Can_Draining = FALSE;
+    state->Mode = CAN_CS_STOPPED;
+    state->Pending = FALSE;
+    state->Draining = FALSE;
     Can_Confirming = TRUE;
     CanIf_ControllerBusOff(Controller);
     Can_Confirming = FALSE;
@@ -248,6 +297,7 @@ static uint8 Can_WireLength(uint8 length)
 
 /**
  * @brief Reserve the mailbox, acquire the SDU and publish one frame.
+ * @param[in,out] state Non-null controller owning the selected HTH.
  * @param[in] request Validated caller-owned descriptor borrowed until return.
  *                    A null SDU requires an enabled HTH.
  * @retval E_OK The mailbox now owns the frame.
@@ -255,35 +305,35 @@ static uint8 Can_WireLength(uint8 length)
  * @retval E_NOT_OK Invalid length or failed pull.
  * @see SWS_Can_00212, SWS_Can_00503, SWS_Can_00504, SWS_Can_00506
  */
-static Std_ReturnType Can_LoadMailbox(const Can_PduType *request)
+static Std_ReturnType Can_LoadMailbox(Can_HostControllerType *state,
+                                      const Can_PduType *request)
 {
-    if (Can_Pending || Can_Draining) {
+    if (state->Pending || state->Draining) {
         return CAN_BUSY;
     }
 
 #if (CAN_TRIGGER_TRANSMIT_ENABLE) == STD_ON
     /* Reserve during the synchronous call without publishing a frame. */
-    static boolean pulling;
-    if (pulling) {
+    if (state->Pulling) {
         return CAN_BUSY;
     }
 #endif /* (CAN_TRIGGER_TRANSMIT_ENABLE) == STD_ON */
     /* Zero the unused bytes before writing, including FD padding. */
-    Can_Mailbox =
+    state->Frame =
         (Aosar_HostCanFrameType){ .CanId = request->id,
                                   .SwPduHandle = request->swPduHandle,
-                                  .BaudRateConfigID = Can_BaudRateConfigID };
+                                  .BaudRateConfigID = state->BaudRate };
     uint8 length;
 #if (CAN_TRIGGER_TRANSMIT_ENABLE) == STD_ON
     if (request->sdu == NULL_PTR) {
         /* The full mailbox is writable. Commit only on success and check
          * the returned byte count before narrowing. */
-        PduInfoType pdu = { Can_Mailbox.Data, NULL_PTR,
+        PduInfoType pdu = { state->Frame.Data, NULL_PTR,
                             CAN_OBJECT_PAYLOAD_LENGTH };
-        pulling = TRUE;
+        state->Pulling = TRUE;
         const Std_ReturnType result =
             CanIf_TriggerTransmit(request->swPduHandle, &pdu);
-        pulling = FALSE;
+        state->Pulling = FALSE;
         if (result != E_OK) {
             return E_NOT_OK;
         }
@@ -297,10 +347,10 @@ static Std_ReturnType Can_LoadMailbox(const Can_PduType *request)
 #endif /* (CAN_TRIGGER_TRANSMIT_ENABLE) == STD_ON */
     {
         length = request->length;
-        memcpy(Can_Mailbox.Data, request->sdu, length);
+        (void)memcpy(state->Frame.Data, request->sdu, length);
     }
-    Can_Mailbox.Length = Can_WireLength(length);
-    Can_Pending = TRUE;
+    state->Frame.Length = Can_WireLength(length);
+    state->Pending = TRUE;
     return E_OK;
 }
 
@@ -315,9 +365,9 @@ static Std_ReturnType Can_LoadMailbox(const Can_PduType *request)
 static uint8 Can_CheckWrite(Can_HwHandleType hth, const Can_PduType *request)
 {
     uint8 error = 0u;
-    if (Can_Mode == CAN_CS_UNINIT) {
+    if (Can_Controllers[0].Mode == CAN_CS_UNINIT) {
         error = CAN_E_UNINIT;
-    } else if (hth != (CANIF_HTH)) {
+    } else if (!CanIf_IsHth(hth)) {
         error = CAN_E_PARAM_HANDLE;
     } else if (request == NULL_PTR) {
         error = CAN_E_PARAM_POINTER;
@@ -343,11 +393,14 @@ Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo)
 #else
         /* Retain E_NOT_OK when development reports are disabled. */
 #endif /* (CAN_DEV_ERROR_DETECT) == STD_ON */
-    } else if (Can_CheckLength(PduInfo->id, PduInfo->length) &&
-               (Can_Mode == CAN_CS_STARTED) && Can_IsValidId(PduInfo->id)) {
-        result = Can_LoadMailbox(PduInfo);
     } else {
-        /* Invalid length, stopped controller or unsupported host ID. */
+        Can_HostControllerType *state =
+            Can_Controller(CanIf_HohController(Hth));
+        if ((state != NULL_PTR) &&
+            Can_CheckLength(PduInfo->id, PduInfo->length) &&
+            (state->Mode == CAN_CS_STARTED) && Can_IsValidId(PduInfo->id)) {
+            result = Can_LoadMailbox(state, PduInfo);
+        }
     }
     return result;
 #else
@@ -355,19 +408,21 @@ Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo)
     (void)Hth;
     (void)PduInfo;
 #if (CAN_DEV_ERROR_DETECT) == STD_ON
-    Can_ReportWriteError((Can_Mode == CAN_CS_UNINIT) ? CAN_E_UNINIT
-                                                     : CAN_E_PARAM_HANDLE);
+    Can_ReportWriteError((Can_Controllers[0].Mode == CAN_CS_UNINIT)
+                             ? CAN_E_UNINIT
+                             : CAN_E_PARAM_HANDLE);
 #endif /* (CAN_DEV_ERROR_DETECT) == STD_ON */
     return E_NOT_OK;
 #endif /* (CANIF_TX_PDU_COUNT) > 0u */
 }
 
-boolean Can_TakeTxFrame(Aosar_HostCanFrameType *frame)
+boolean Can_TakeTxFrame(uint8 controller, Aosar_HostCanFrameType *frame)
 {
-    if (!Can_Pending) {
+    Can_HostControllerType *state = Can_Controller(controller);
+    if ((state == NULL_PTR) || !state->Pending) {
         return FALSE;
     }
-    *frame = Can_Mailbox;
-    Can_Pending = FALSE;
+    *frame = state->Frame;
+    state->Pending = FALSE;
     return TRUE;
 }

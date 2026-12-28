@@ -24,6 +24,8 @@
 #include "Dem_Cfg.h"
 #endif /* defined(AOSAR_DEM_TABLES) */
 #ifdef AOSAR_CHECK_TARGET_COM
+#include "CanIf_Config.h"
+#include "CanSM_Cfg.h"
 #include "Com_Config.h"
 #include "Aosar_CheckedCom.h"
 #endif /* defined(AOSAR_CHECK_TARGET_COM) */

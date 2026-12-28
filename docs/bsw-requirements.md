@@ -11,12 +11,12 @@ Coverage is partial. The [receive](rx-contract.md) and
 `host` and `host-three` pre-compile tables. Both use one controller, receive
 Classical CAN and send Classical CAN and CAN FD with standard IDs by
 default. `host-three` also receives CAN FD and tests extended IDs in both
-directions.
+directions. A separate fixture covers two controllers with sparse IDs.
 The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1249 distinct entries cover 232 service, callback and scheduler definitions
+The 1256 distinct entries cover 232 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
 The 139 bindings count each definition once, even with several instances.
@@ -28,15 +28,15 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | PduR | 85 | 16 | 11 | 50 | 2 | 0 | 30 | 0 | 3 |
 | CanTp | 257 | 10 | 10 | 212 | 39 | 1 | 3 | 0 | 2 |
 | LSduR | 93 | 8 | 5 | 34 | 23 | 0 | 33 | 0 | 3 |
-| CanIf | 157 | 72 | 16 | 81 | 13 | 0 | 57 | 1 | 5 |
+| CanIf | 161 | 72 | 16 | 82 | 17 | 0 | 57 | 0 | 5 |
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
-| CanSM | 68 | 17 | 17 | 55 | 11 | 0 | 0 | 2 | 0 |
+| CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1249 | 232 | 139 | 885 | 156 | 1 | 180 | 11 | 16 |
+| Total | 1256 | 232 | 139 | 888 | 161 | 1 | 180 | 10 | 16 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1428,8 +1428,19 @@ intra-partition restriction before enabling a route.
 | I19 | H | [SWS_CANIF_00867][I19] | Baud rate selection |
 
 I08 checks invalid controller IDs in `CanIf_GetPduMode` with the Det
-`pdu-ctrl-id` case. I19 still lacks the invalid controller case for baud rate
-selection. Rejecting a baud rate ID exercises a different condition.
+`pdu-ctrl-id` case. I19 gives `SWS_CANIF_00869` H. With physical IDs
+0 and 9, the [network tests](../tests/integration/networks/test_networks.c)
+pass ID 1 to `CanIf_SetBaudrate`. Check Det module 60, instance 0,
+service 39 and error 15 with detection enabled and `E_NOT_OK` otherwise.
+I03 also distinguishes an unknown controller from a valid HRH on the
+wrong controller.
+
+I09 covers the projected controller IDs and driver, HRH and HTH
+references (`ECUC_CanIf_00647`, `ECUC_CanIf_00636`,
+`ECUC_CanIf_00631`, `ECUC_CanIf_00625`). These and
+M01 `ECUC_CanSM_00141` stay P. The checker validates one driver's ID
+space and network membership. Sparse IDs are a [host extension](bsw-configuration.md#canif-controller-ownership).
+Standard driver numbering and ARXML reference resolution remain open.
 
 [CanIf][canif] filters 11-bit and 29-bit IDs per HRH. [Unit tests][iu] cover
 misses and length checks. [Integration tests](../tests/integration/test_config_rx.c)
@@ -1447,11 +1458,18 @@ Passive mode confirms inline without a driver call.
 The [host][host] requests and queries controller modes through CanIf.
 I08 and I17 forward [`CanIf_ControllerBusOff`][bus] and
 [`CanIf_ControllerModeIndication`][mode] to CanSM separately.
-I07 fails each pending write once on stop. I11 supports confirmation polling
+I07 fails each pending write of the stopped controller once and preserves
+other controllers’ results. I11 supports confirmation polling
 and full or masked Tx IDs from metadata for standard and extended frames.
 For I11 and M04, the [external ECU test](../tests/integration/ecu.cmake)
-rejects polling without CanIf support. A two-network Generic build
-checks the second network alone and recovers when support is enabled.
+rejects polling without CanIf support on the second network. Native
+and Generic checks reject invalid owners, partition errors and HTHs.
+The target also rejects a changed default controller, network handle or
+polling switch. Restore each and rebuild. The [TP check](../tests/integration/cantp/cross.cmake)
+moves both 0x323 frames to the second controller, then independently
+rejects a misplaced FC output and a misplaced data output. Both builds
+also accept a Tx-only controller paired with an Rx-only controller,
+or two Rx-only controllers.
 The host verifies [automatic recovery](cansm.md).
 
 ## Det
@@ -1540,6 +1558,18 @@ need an OS and RTE integration path.
 | O01 | H | [AOSAR_OsekNm_01][O01] | Direct two-node ring |
 
 See [CanSM](cansm.md) and [network management](network-management.md).
+M02 checks BswM Silent, all affected Tx gates and ComM Silent in order
+(`SWS_CanSM_00434`, `SWS_CanSM_00541`, `SWS_CanSM_00538`). An immediate
+write inside BswM must fail on the draining network. A separate network
+still accepts and confirms its frame.
+M04 covers `SWS_CanSM_00497` and `SWS_CanSM_00500` on the serial host.
+With polling, a queued baud change waits for every member's successful
+transmission. Native and Generic builds reject a member without a Tx PDU,
+including one with an unused HTH. Switching to the timer restores the build.
+A bus-off affects only the owning network. In the grouped case CanSM
+also stops the peer (`SWS_CanSM_00653`). Independent networks keep
+their pending results. Check the three- and four-tick recovery boundaries
+and a fault on the second controller while waiting for confirmations.
 In SM-08 the count saturates at the threshold. A further fault must keep L2.
 M05 needs timeout evidence for both wakeup waits. M08 checks the latest
 NoCom request after the final start indication during a baud rate change.

@@ -3,8 +3,10 @@
 English | [简体中文](tx-contract.zh-CN.md) |
 [Architecture](architecture.md) | [Roadmap](roadmap.md)
 
-The serial host uses one controller, one HTH, one mailbox and static 1:1
-[routes](../config/README.md). The AUTOSAR CP R26-11 subset supports both
+The serial host uses one mailbox per controller and static 1:1
+[routes](../config/README.md). The reference profiles use one HTH.
+With [multiple controllers](bsw-configuration.md#canif-controller-ownership)
+the HTH selects the mailbox. The AUTOSAR CP R26-11 subset supports both
 11-bit and 29-bit IDs for Classical CAN (1–8 bytes) and CAN FD
 (1–64 bytes). The resolved CAN ID selects the format even for short
 payloads. The driver [pads FD frames][fd] with zeros to the next legal

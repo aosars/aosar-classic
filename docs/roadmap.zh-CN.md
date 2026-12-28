@@ -31,13 +31,15 @@ P8～P9 扩展 CAN XL、LIN、FlexRay、J1939、以太网和面向服务的通�
 
 ### 接下来与配置器联调的接口
 
-无需等 Com 全部变体验证完毕。按以下顺序用生成的 ECU 表逐步替换主机适配层。
+[原生 CanIf 和 CanSM](bsw-configuration.zh-CN.md#canif-控制器归属)已在串行主机上验证分网独立恢复和一网双控。
+`classic-can-networks` 和 `can-grouped` 副本依据生成的硬件归属将全局发送表的 HTH
+依次设为 3、2、2、3，均已脱离 CanIf 分实例分发运行。配置器仍需直接生成这些表，
+解析标准驱动编号，并为包含只接收成员的网络选择定时恢复判定。
+控制器中断时序和实物恢复留待 MCU 验证。
 
-1. 让同一 ECU 的 CanIf 按句柄路由到多个控制器。用 `classic-can-networks` 和
-   `can-grouped` 验证 CanSM 各网络独立处理 Bus-off 和恢复。
-2. 将原生 ComM 用户与通道接入 CanSM 和 Nm。用 `classic-comm` 和
+1. 将原生 ComM 用户与通道接入 CanSM 和 Nm。用 `classic-comm` 和
    `classic-comm-pnc` 核对请求模式与实际模式。
-3. 将 `Dem_SetEventStatus` 绑定到事件表和去抖表。用 `classic-dem-permanent` 和
+2. 将 `Dem_SetEventStatus` 绑定到事件表和去抖表。用 `classic-dem-permanent` 和
    `classic-dem-obd-separation` 核对 NvM 整块读回。
 
 ## v0.1 主机接收与配置解耦

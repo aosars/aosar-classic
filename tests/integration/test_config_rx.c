@@ -6,9 +6,8 @@
  * @brief Exercise every configured path through the serial host binding.
  */
 
-#ifdef TEST_HOST_THREE
 #include "CanIf.h"
-#endif /* defined(TEST_HOST_THREE) */
+#include "CanIf_Config.h"
 #include "CanIf_Cfg.h"
 #include "CanIf_RxConfig.h"
 #ifdef TEST_HOST_THREE
@@ -61,6 +60,17 @@ void setUp(void)
     TEST_ASSERT_EQUAL_INT(HOST_COMM_PREPARED,
                           host_comm_prepare(&device, NULL_PTR));
     TEST_ASSERT_TRUE(host_comm_start());
+#if (CANIF_CONTROLLER_COUNT) > 1
+    for (uint32 i = 0u; i < (CANIF_CONTROLLER_COUNT); ++i) {
+        const uint8 id = CanIf_ControllerIds[i];
+        if (id != device.controller) {
+            TEST_ASSERT_EQUAL_UINT8(
+                E_OK, CanIf_SetControllerMode(id, CAN_CS_STARTED));
+            TEST_ASSERT_EQUAL_UINT8(E_OK,
+                                    CanIf_SetPduMode(id, CANIF_TX_OFFLINE));
+        }
+    }
+#endif /* (CANIF_CONTROLLER_COUNT) > 1 */
 #if (COM_IPDU_GROUP_COUNT) > 0u
     for (uint32 id = 0u; id < (COM_IPDU_GROUP_COUNT); ++id) {
         Com_IpduGroupStart((Com_IpduGroupIdType)id, TRUE);
@@ -70,6 +80,15 @@ void setUp(void)
 
 void tearDown(void)
 {
+#if (CANIF_CONTROLLER_COUNT) > 1
+    for (uint32 i = 0u; i < (CANIF_CONTROLLER_COUNT); ++i) {
+        const uint8 id = CanIf_ControllerIds[i];
+        if (id != device.controller) {
+            TEST_ASSERT_EQUAL_UINT8(
+                E_OK, CanIf_SetControllerMode(id, CAN_CS_STOPPED));
+        }
+    }
+#endif /* (CANIF_CONTROLLER_COUNT) > 1 */
     TEST_ASSERT_TRUE(host_comm_teardown());
 }
 
@@ -204,7 +223,8 @@ static void test_configured_routes(void)
             extended ? (fd ? HOST_CAN_EXTENDED_FD : HOST_CAN_EXTENDED_DATA)
                      : (fd ? HOST_CAN_FD : HOST_CAN_STANDARD_DATA);
         const Can_HwType mailbox = { filter->CanId & AOSAR_CAN_EXTENDED_ID_MAX,
-                                     filter->Hrh, CANIF_CONTROLLER_ID };
+                                     filter->Hrh,
+                                     CanIf_HohController(filter->Hrh) };
         uint8 data[AOSAR_CAN_FD_MAX_LEN];
         uint8 dlc = 0u;
         while (dlc < 15u && fd_lengths[dlc] < filter->MinLength) {
@@ -246,6 +266,13 @@ static void test_configured_routes(void)
 #endif /* (COM_RX_FILTER) == STD_ON */
             expected[id] = ones;
         }
+#if (CANIF_CONTROLLER_COUNT) > 1
+        if (mailbox.ControllerId != device.controller) {
+            TEST_ASSERT_TRUE(host_rx_stop());
+            TEST_ASSERT_FALSE(host_rx_inject(&frame));
+            TEST_ASSERT_TRUE(host_rx_resume());
+        }
+#endif /* (CANIF_CONTROLLER_COUNT) > 1 */
         TEST_ASSERT_TRUE(host_rx_inject(&frame));
         if (config->SignalProcessing == COM_DEFERRED) {
             TEST_ASSERT_TRUE(host_comm_tick(Com_MainFunctionRx_Host));
@@ -594,11 +621,11 @@ int main(int argc, char **argv)
     if (argc == 2) {
         /* Even without Tx objects, uninitialized use precedes invalid HTH.
          * Avoid the configured HTH even in custom single-mailbox ECUs. */
-#if (CANIF_TX_PDU_COUNT) > 0u
+#if ((CANIF_TX_PDU_COUNT) > 0u) && ((CANIF_CONTROLLER_COUNT) == 1u)
         const Can_HwHandleType invalid = ((CANIF_HTH) == 0u) ? 1u : 0u;
 #else
         const Can_HwHandleType invalid = 0u;
-#endif /* (CANIF_TX_PDU_COUNT) > 0u */
+#endif /* Single HTH */
         static const Det_HookType hooks[] = { &host_det_print };
         const Det_ConfigType config = { hooks, 1u, NULL_PTR, 0u };
         uint8 byte = 0u;

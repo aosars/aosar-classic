@@ -26,7 +26,8 @@ if(CMAKE_GENERATOR MATCHES "Ninja")
 endif()
 target_link_libraries(aosar_host_can
     PUBLIC AOSAR::Types
-    PRIVATE AOSAR::ConfigHeaders aosar_comm_headers AOSAR::Det
+    PRIVATE AOSAR::ConfigHeaders aosar_comm_headers aosar_comm_layouts
+        AOSAR::Det
 )
 if(AOSAR_CAN_DEV_ERROR_DETECT)
     target_compile_definitions(aosar_host_can PUBLIC

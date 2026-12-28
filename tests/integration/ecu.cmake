@@ -485,6 +485,113 @@ reject_input(src/Com_Cfg.c ".FirstRef = 3u, .SignalCount = 1u"
     ".FirstRef = 3u, .SignalCount = 0u" "route for I-PDU 1")
 configure_file("${host}/src/CanIf_Cfg.c" "${filters}" COPYONLY)
 
+# Both build paths validate controller ownership on the same ECU.
+set(canif "${ecu}/include/CanIf_Cfg.h")
+set(sm "${ecu}/include/CanSM_Cfg.h")
+set(networks "${ecu}/src/CanSM_Cfg.c")
+file(READ "${filters}" original_filters)
+file(READ "${canif}" single_canif)
+change("${sm}" "CANSM_NETWORK_COUNT    1u" "CANSM_NETWORK_COUNT 2u")
+change("${sm}" "CANSM_CONTROLLER_COUNT 1u" "CANSM_CONTROLLER_COUNT 2u")
+change("${sm}" "CANSM_SINGLE_NETWORK    STD_ON"
+    "CANSM_SINGLE_NETWORK STD_OFF")
+change("${sm}" "CANSM_SINGLE_CONTROLLER STD_ON"
+    "CANSM_SINGLE_CONTROLLER STD_OFF")
+change("${networks}" "{ CANIF_CONTROLLER_ID }" "{ 9u, 0u }")
+change("${networks}" "} };" [=[}, {
+    .Handle = 7u, .ControllerCount = 1u, .BorTxConfirmationPolling = TRUE,
+} };]=])
+reject_config("Invalid CanSM host binding")
+set(multi "#define CANIF_CONTROLLER_COUNT 2u\n#define CANIF_HTH_COUNT 2u")
+change("${canif}" "#define CANIF_CONTROLLER_ID"
+    "${multi}\n#define CANIF_CONTROLLER_ID")
+file(APPEND "${filters}" [=[
+AOSAR_TABLE_CONST uint8 AOSAR_TABLE(CanIf_ControllerIds,
+    CANIF_CONTROLLER_COUNT) = { 0u, 9u };
+AOSAR_TABLE_CONST uint8 AOSAR_TABLE(CanIf_HohControllers,
+    CANIF_HRH_COUNT + CANIF_HTH_COUNT) = { 0u, 9u, 9u, 0u };
+#ifdef AOSAR_COUNT_ROWS
+AOSAR_CHECK_TABLE(CanIf_ControllerIds, CANIF_CONTROLLER_COUNT);
+AOSAR_CHECK_TABLE(CanIf_HohControllers, CANIF_HRH_COUNT + CANIF_HTH_COUNT);
+#endif /* defined(AOSAR_COUNT_ROWS) */
+]=])
+change("${filters}" ".Hrh = 0u,\n        .CanId = 0x456u"
+    ".Hrh = 1u,\n        .CanId = 0x456u")
+change("${filters}" ".Hth = CANIF_HTH,\n        .CanId = 0x321u"
+    ".Hth = 3u,\n        .CanId = 0x321u")
+accept_config()
+# Deliver WheelData through controller 9 using the shared ingress gate.
+execute_process(COMMAND ${configure} -B native -DBUILD_TESTING=ON
+    COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND ${build} --target test_config_rx
+    COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${CMAKE_CTEST_COMMAND}" --test-dir native
+    -R "^configured_routes$" --no-tests=error --output-on-failure
+    COMMAND_ERROR_IS_FATAL ANY)
+reject_change("${canif}" "TX_CONFIRM_POLLING_SUPPORT STD_ON"
+    "TX_CONFIRM_POLLING_SUPPORT STD_OFF" "network 1 requires CanIf Tx polling")
+reject_change("${networks}" "9u, 0u" "9u, 9u" "Invalid CanSM host binding")
+reject_change("${networks}" "9u, 0u" "9u, 2u" "Invalid CanSM controller ID")
+reject_change("${networks}" ".Handle = 7u" ".Handle = 0u"
+    "Invalid CanSM host binding")
+reject_change("${networks}" ".ControllerCount = 1u" ".ControllerCount = 2u"
+    "Invalid CanSM host binding")
+reject_change("${filters}" "0u, 9u, 9u, 0u" "0u, 9u, 9u"
+    "Unexpected ECU table length")
+reject_change("${filters}" "0u, 9u, 9u, 0u" "0u, 9u, 2u, 0u"
+    "Invalid CanIf hardware owners")
+reject_change("${filters}" "0u, 9u, 9u, 0u" "0u, 0u, 0u, 0u"
+    "Invalid CanIf hardware owners")
+reject_change("${filters}" ".Hth = 3u" ".Hth = 4u" "Invalid Com Tx")
+reject_change("${filters}" ".Hth = 3u" ".Hth = 1u" "Invalid Com Tx")
+accept_config()
+if(cross)
+    # The target changes only scalar settings. Table sizes still agree.
+    reject_target("${sm}" "#define CANSM_NETWORK_HANDLE 0u"
+        "#define CANSM_NETWORK_HANDLE 8u" "Inconsistent CANSM_NETWORK_HANDLE")
+    reject_target("${canif}" "#define CANIF_CONTROLLER_ID 0u"
+        "#define CANIF_CONTROLLER_ID 9u" "Inconsistent CANIF_CONTROLLER_ID")
+    set(poll "#define CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT")
+    reject_target("${canif}" "${poll} STD_ON" "${poll} STD_OFF"
+        "Inconsistent CANIF_PUBLIC_TX_CONFIRM_POLLING_SUPPORT")
+endif()
+# Only the example application needs the optional default network handle.
+change("${networks}" ".Handle = CANSM_NETWORK_HANDLE" ".Handle = 3u")
+reject_config("Invalid default CanSM network handle")
+change("${sm}" "#define CANSM_NETWORK_HANDLE 0u" "")
+accept_config()
+# Even an assigned HTH cannot satisfy polling without a routed Tx PDU.
+change("${filters}" ".Hth = 3u" ".Hth = 2u")
+set(no_tx "network 7 requires a Tx PDU on controller 0")
+reject_config("${no_tx}")
+# Now controller 0 owns both HRHs and controller 9 owns the only HTH.
+change("${filters}" "0u, 9u, 9u, 0u" "0u, 0u, 9u")
+change("${canif}" "CANIF_HTH_COUNT 2u" "CANIF_HTH_COUNT 1u")
+reject_config("${no_tx}")
+change("${networks}" "BorTxConfirmationPolling = TRUE"
+    "BorTxConfirmationPolling = FALSE")
+accept_config()
+file(READ "${sm}" two_sm)
+file(READ "${networks}" two_networks)
+file(READ "${filters}" two_filters)
+# A transmitting first member cannot qualify its receive-only peer.
+change("${sm}" "CANSM_NETWORK_COUNT 2u" "CANSM_NETWORK_COUNT 1u")
+change("${sm}" "CANSM_SINGLE_NETWORK STD_OFF" "CANSM_SINGLE_NETWORK STD_ON")
+change("${networks}" [=[}, {
+    .Handle = 7u, .ControllerCount = 1u, .BorTxConfirmationPolling = FALSE,
+} };]=] "} };")
+change("${networks}" ".ControllerCount = 1u" ".ControllerCount = 2u")
+accept_config()
+reject_change("${networks}" "BorTxConfirmationPolling = FALSE"
+    "BorTxConfirmationPolling = TRUE"
+    "network 3 requires a Tx PDU on controller 0")
+accept_config()
+write_input("${filters}" "${original_filters}")
+write_input("${canif}" "${single_canif}")
+configure_file("${host}/include/CanSM_Cfg.h" "${sm}" COPYONLY)
+configure_file("${host}/src/CanSM_Cfg.c" "${networks}" COPYONLY)
+accept_config()
+
 # Compile the real signal bounds without linking fictitious 64K tables.
 file(READ "${header}" com)
 string(REGEX MATCH "COM_TX_IPDU_COUNT +2u" tx_count "${com}")
@@ -614,38 +721,32 @@ reject_input(src/Com_Cfg.c "    ComConf_ComSignal_WheelByte," ""
 reject_input(src/Com_Cfg.c "    ComConf_ComSignal_WheelByte,"
     "    ComConf_ComSignal_StatusByte," "invalid I-PDU or signal layout")
 
-# The host's controller limit does not apply to target builds. The
-# dependency between CanSM and CanIf does, even on a receive-only ECU.
+# Polling is a dependency even on a receive-only ECU.
 set(canif "${ecu}/include/CanIf_Cfg.h")
 change("${canif}" "TX_CONFIRM_POLLING_SUPPORT STD_ON"
     "TX_CONFIRM_POLLING_SUPPORT STD_OFF")
 reject_input(src/CanSM_Cfg.c "BorTxConfirmationPolling = FALSE"
     "BorTxConfirmationPolling = TRUE" "network 0 requires CanIf Tx polling")
-if(cross)
-    # Only the second network polls. The host controller limit must stay
-    # out of the way, including after restoring CanIf support.
-    set(sm "${ecu}/include/CanSM_Cfg.h")
-    set(networks "${ecu}/src/CanSM_Cfg.c")
-    change("${sm}" "CANSM_NETWORK_COUNT    1u" "CANSM_NETWORK_COUNT 2u")
-    change("${sm}" "CANSM_CONTROLLER_COUNT 1u" "CANSM_CONTROLLER_COUNT 2u")
-    change("${sm}" "CANSM_SINGLE_NETWORK    STD_ON"
-        "CANSM_SINGLE_NETWORK STD_OFF")
-    change("${sm}" "CANSM_SINGLE_CONTROLLER STD_ON"
-        "CANSM_SINGLE_CONTROLLER STD_OFF")
-    change("${networks}" "{ CANIF_CONTROLLER_ID }"
-        "{ CANIF_CONTROLLER_ID, 1u }")
-    change("${networks}" "} };" [=[}, {
-    .Handle = 1u, .ControllerCount = 1u, .BorTxConfirmationPolling = TRUE,
-} };]=])
-    reject(cross aosar_host_config "network 1 requires CanIf Tx polling")
-endif()
 change("${canif}" "TX_CONFIRM_POLLING_SUPPORT STD_OFF"
     "TX_CONFIRM_POLLING_SUPPORT STD_ON")
-if(cross)
-    execute_process(COMMAND ${cross} COMMAND_ERROR_IS_FATAL ANY)
-    configure_file("${host}/include/CanSM_Cfg.h" "${sm}" COPYONLY)
-    configure_file("${host}/src/CanSM_Cfg.c" "${networks}" COPYONLY)
-endif()
+reject_input(src/CanSM_Cfg.c "BorTxConfirmationPolling = FALSE"
+    "BorTxConfirmationPolling = TRUE" "network 0 requires a Tx PDU")
+
+# Both controllers can be receive-only. No Tx row or HTH is needed.
+file(READ "${canif}" rx_canif)
+write_input("${sm}" "${two_sm}")
+write_input("${networks}" "${two_networks}")
+write_input("${filters}" "${two_filters}")
+change("${filters}" "0u, 0u, 9u" "0u, 9u")
+string(REPLACE "CANIF_HTH_COUNT 2u" "CANIF_HTH_COUNT 0u" rx_multi "${multi}")
+change("${canif}" "#define CANIF_CONTROLLER_ID"
+    "${rx_multi}\n#define CANIF_CONTROLLER_ID")
+accept_config()
+write_input("${canif}" "${rx_canif}")
+write_input("${filters}" "${original_filters}")
+configure_file("${host}/include/CanSM_Cfg.h" "${sm}" COPYONLY)
+configure_file("${host}/src/CanSM_Cfg.c" "${networks}" COPYONLY)
+accept_config()
 
 # Run these checks with both the native and Generic build paths.
 reject_type(PduIdType uint16 "const uint16")

@@ -307,6 +307,7 @@ if(ecu_dir STREQUAL "${config_root}/host")
         endif()
     endif()
     add_subdirectory(integration/cantp)
+    add_subdirectory(integration/networks)
     # Retained IF buffers belong to an independent peer, never to the
     # Classical CAN or CAN FD routes (SWS_CANIF_CONSTR_00017).
     foreach(name IN ITEMS retained retained_retry mixed)

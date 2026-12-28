@@ -157,13 +157,16 @@ CMake 缓存该目录的信任声明。切换 ECU 时须匹配新目录，重新
 原生构建使用 `aosar_check_config`，交叉构建使用 `aosar_host_config`。
 仅含 IF 的交叉构建现在也需要 Ninja 和原生 C 编译器，检查器沿用同一 ECU 目录、
 构建类型和 DET 开关。表值应由 ECU 源文件确定。原生检查不继承目标专用参数和编译器宏。
-交叉构建不套用主机适配器的单控制器和 HTH 编号限制。两种构建均逐一检查 CanSM 网络。
+两种构建均校验控制器分配，逐一检查 CanSM 网络。单控制器交叉构建仍可自行指定 HTH 编号。
 只要有一个网络在总线关闭恢复时轮询发送确认（`ECUC_CanSM_00339`），
 CanIf 就必须开启相应服务（`ECUC_CanIf_00733`）。
 目标编译器也检查[通信类型](foundation-types.zh-CN.md)和实际表项数。
 
 原生检查器验证 ECU 后提供生成私有头文件 [`Aosar_CheckedCom.h`](../config/check_com.cmake) 的设置。
-目标编译器比对收发时间基准、接收超时监控、元数据开关和槽数（含延迟处理及影子存储）、
+目标编译器比对控制器数量、默认控制器、HRH 数量、HTH 数量或单个 HTH 编号、
+轮询开关、网络数量和可选的默认网络句柄。两种构建须共用相同的表内容。
+这些标量检查无法比对仅在目标端生效的 C 数组内容变化。
+目标编译器还比对收发时间基准、接收超时监控、元数据开关和槽数（含延迟处理及影子存储）、
 超时上报开关和可选事件数。提供 Dem 生成表时，还比对事件数、两种去抖类的数量和开关。
 整数表达式只要求值相同，写法可以不同。某方向省略时间基准时只按拍数检查。
 省略事件数允许使用数字 ID，显式设为零则不允许绑定。两端须同时核对宏是否定义及求值结果。
@@ -199,6 +202,39 @@ Ninja 逐个跟踪所选表源文件的内容。配置构建、各主通信库�
 
 ## CanSM 网络配置设计
 
+### CanIf 控制器归属
+
+省略 `CANIF_CONTROLLER_COUNT` 或设为 1 时，沿用 `CANIF_CONTROLLER_ID`，
+有发送时沿用 `CANIF_HTH`。多控制器共用一个 CanIf 和一个驱动，保留全局 PDU 和确认句柄。
+在 `CanIf_Cfg.c` 用 `AOSAR_TABLE` 提供两张 `uint8` 表，与其他 ECU 表一样断言实际行数。
+
+| 表 | 长度 | 示例 |
+| --- | --- | --- |
+| `CanIf_ControllerIds` | `CANIF_CONTROLLER_COUNT` | `{0, 9}` |
+| `CanIf_HohControllers` | `CANIF_HRH_COUNT + CANIF_HTH_COUNT` | `{0, 9, 9, 0}` |
+
+- 模拟驱动允许使用 0、9 这样的稀疏 ID，属于**主机扩展**。模拟驱动与 CanIf 共用 ID。
+  按状态槽顺序列出互不重复的 ID（0～255），包含默认 `CANIF_CONTROLLER_ID`。
+  每个控制器至少拥有一个硬件对象。标准 ECU 在每个驱动内须从 0 连续编号
+  （[ECUC_Can_00316][driver-id]），生成表时单独解析 [CanIf 控制器引用][if-id]。
+- HRH 从 0 开始，随后连续编号 HTH，本配置合计最多 255 个对象。至少配置一个 HRH。
+  单独指定 `CANIF_HTH_COUNT`，仅当没有发送 PDU 时为零。
+  允许某个控制器只有接收或只有发送对象。示例中 HRH 1 和 HTH 2 均属于控制器 9。
+  各发送行显式指定 `Hth`。
+- 接收时控制器与 HRH 必须匹配。NM 收发以及各 TP 数据帧和对应反向 FC 须分别使用同一控制器。
+  [CanSM](cansm.zh-CN.md) 的 `CanSM_ControllerIds` 按网络顺序拼接，
+  每行占用 `ControllerCount` 项，恰好覆盖所有 CanIf 控制器各一次。网络句柄可稀疏。
+  若定义示例应用的默认句柄 `CANSM_NETWORK_HANDLE`，它须指向首行。
+- 如需在切到 Silent 前结清在途帧，通过 `CANSM_TX_DRAIN_HEADER` 将
+  `CANSM_CONTROLLER_TX_DRAIN` 绑定到 `Aosar_HostCanDrainController`。
+  旧的 `CANSM_TX_DRAIN` 仅适用于单控制器。两个可选钩子最多选一个。
+  即使邮箱已空，BswM 通知期间仍须保持停发。全部发送门关闭或撤销切换后传入 `FALSE` 解除限制。
+
+[driver-id]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANDriver.pdf#page=111
+[if-id]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_CANInterface.pdf#page=213
+
+### 参考网络
+
 两套配置均将网络 0 绑定到控制器 0。[状态机](cansm.zh-CN.md)每 10 ms 执行一次，每 20 ms 重试。
 每个控制器在同一步骤中重试两次后，首次超限时报告一次，随后继续重试。
 
@@ -231,10 +267,13 @@ FD 数据段 2 Mbit/s。仅将数据段改为 4 Mbit/s 可在线完成。切到 
   `CANSM_E_BUS_OFF` 事件。主机拒绝重复句柄、未知引用和控制器跨网络归属。
 - 每网配置 `CanSMBorCounterL1ToL2`、`CanSMBorTimeL1`、`CanSMBorTimeL2`。
   `CanSMBorTxConfirmationPolling` 选择 CanIf 确认轮询或 `CanSMBorTimeTxEnsured`。
-  轮询须有 CanIf 支持。`CanSMEnableBusOffDelay` 启用时须绑定延时函数和声明头。
+  两种构建均要求 CanIf 支持轮询，且轮询网络的每个成员都绑定发送 PDU。空置的 HTH 无法产生确认。
+  网络包含仅接收的控制器或无法保证实际发送时，应采用计时方式。
+  `CanSMEnableBusOffDelay` 启用时须绑定延时函数和声明头。
 
 [`host-three`](network-management.zh-CN.md) 的两个 NM 通道共用一个控制器，
-用于协议和邮箱竞争测试。独立恢复验收将为两个网络分配不同控制器，另测一网多控制器。
+用于协议和邮箱竞争测试。[网络测试](../tests/integration/networks/test_networks.c)
+另用两个控制器验证分属两个网络和同属一个网络两种配置。
 
 ## Com 分组与接收超时配置
 
