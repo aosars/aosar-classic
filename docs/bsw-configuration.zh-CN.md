@@ -1210,6 +1210,11 @@ Ninja 能识别两个文件在时间戳回退时的修改。
 以上检查覆盖生成的 C 值。ARXML 引用解析及转换由配置器负责。
 去抖状态、持久化及同一 ID 的串行上报仍需与生产 Dem 联调。
 
+[Generic 回归](../tests/integration/dem/limits.cmake)对照满表检查 65535 个事件符号。
+纯数字 ID 时移除 `Dem.h`，仅目标端末项符号变化时拒绝，再恢复接口并使用等值带类型 ID。
+另行将计数宏替换为等值枚举或修改事件符号，分别验证连续两次拒绝。
+恢复后从配置对象核对六处绑定，并确认 Com 表外的 ID 51 仍被拒绝。
+
 [timeout-event]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_COM.pdf#page=172
 [event-id]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=340
 [event-api]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271

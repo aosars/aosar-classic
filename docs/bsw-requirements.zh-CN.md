@@ -207,7 +207,10 @@ Dem 同步回调重写 STREAM 或重启分组，下一帧保留更新位，重�
 再关闭对应的 `Tc`。前者可检出多余的取消请求（`SWS_Com_00708`）。
 纯 TP 及收发各两条 NORMAL 路由时，均在 DET 关闭和开启下复测这两种情况。
 当前 CanIf 没有 NORMAL 取消服务，Com 未绑定接收取消能力，`ECUC_Com_00709` 保留 P。
-`ECUC_Com_10047` 保留 P。[主机映射](bsw-configuration.zh-CN.md#com-超时事件)
+`ECUC_Com_10047` 保留 P。[目标端检查](../tests/integration/dem/limits.cmake)
+拒绝计数宏改为枚举及 Dem 键值变更，覆盖 65535 个符号的末项。
+恢复后核对表内 ID、表外 ID 51 的拒绝及六处绑定。生产 Dem 仍待联调。
+[主机映射](bsw-configuration.zh-CN.md#com-超时事件)
 核对解析后的 ID 和可选表中是否有此事件。DM-13 检查 FD 组首引用的 65535 号事件，
 重启后与电池同拍到期，事件 1 被拒不影响事件 65535。
 DM-14 改为拒绝事件 65535，逐拍核对 3 拍和 5 拍的周期直至再次同拍到期

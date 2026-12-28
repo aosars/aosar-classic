@@ -10,6 +10,7 @@
 #include "Dem.h"
 #endif /* defined(EXPECTED_FD_EVENT) */
 #include "Com_Cfg.h"
+#include "Com_Config.h"
 #include "Com_RxConfig.h"
 #include "Com_TxConfig.h"
 #include "Std_Types.h"
@@ -58,9 +59,13 @@ int main(void)
     _Static_assert(DemConf_DemEventParameter_FdRecord == EXPECTED_FD_EVENT,
                    "Unexpected FD event in Dem.h");
     for (uint32 i = 0u; i < (COM_TIMEOUT_EVENT_COUNT); ++i) {
-        if (Com_TimeoutEventIds[i] != expected[i]) {
+        if ((Com_TimeoutEventIds[i] != expected[i]) ||
+            !Com_ValidTimeoutEvent(expected[i], 1u)) {
             return EXIT_FAILURE;
         }
+    }
+    if (Com_ValidTimeoutEvent(51u, 1u)) {
+        return EXIT_FAILURE;
     }
     const uint32 base = COM_RX_SIGNAL_COUNT;
     if ((Com_RxPolicies[ComConf_ComSignal_BatteryVoltage].TimeoutEvent != 1u) ||

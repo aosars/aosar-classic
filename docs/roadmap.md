@@ -367,7 +367,8 @@ and generate C tables, starting with Com.
    `ECUC_Com_10047` remains P pending integration with a production Dem.
    Check generated Rx and Tx clocks, metadata capacities and Dem settings
    against the native checker during target compilation. Verify event
-   count macro presence and generated IDs even at equal capacity. Local ECU
+   count macro presence and generated IDs even at equal capacity.
+   Check the last of 65535 symbols and recovery with typed IDs. Local ECU
    samples cover exact rescaling, the 3600-second Rx boundary and a
    shared event. Extend the checks to production ECU variants.
 2. **Independent configurator.** Select the ECU in R26-11 ARXML. Generate

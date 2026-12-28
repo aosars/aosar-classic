@@ -1550,6 +1550,14 @@ generating the declared types. A positive `sint32` threshold of 32768
 would pass a sign check but exceed the configured counter range.
 These field checks apply only when the generated adapter is present.
 
+The [Generic regression](../tests/integration/dem/limits.cmake)
+checks 65535 generated symbols against a full event table. It removes
+`Dem.h` for numeric IDs, rejects a changed final symbol on the target
+and restores the API with an equivalent typed ID. Separate cases reject
+an equal-valued count enumerator and a changed key twice in a row.
+On recovery the object checks verify all six bindings and reject ID 51
+outside the Com list.
+
 These checks apply to the generated C values. The configurator owns
 ARXML resolution and conversion. Production Dem integration must verify
 debounce state, persistence and serialization of reports for a shared ID.

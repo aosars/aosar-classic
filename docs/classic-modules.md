@@ -167,7 +167,8 @@ the CSV. The host build can cover only part of a target dependency.
   shared Rx and Tx events and recovery after target-only errors.
   Compare Com time bases, metadata capacities and Dem settings across
   compilers, including event count macro presence and the values of
-  generated Dem symbols. Local ECU samples cover rescaled deadlines,
+  generated Dem symbols through the last of 65535 keys. Verify all six
+  bindings after recovery. Local ECU samples cover rescaled deadlines,
   metadata and TP addressing, and shared event references.
   After removing and restoring an Rx
   or Tx event, read back all entries and six bindings. Check Retry on

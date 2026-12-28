@@ -264,7 +264,10 @@ Repeat both cases with DET off and on for pure TP and two NORMAL routes
 per direction.
 `ECUC_Com_00709` stays P. CanIf has no NORMAL cancellation service
 here and the profile has no Com Rx cancellation binding.
-`ECUC_Com_10047` stays P.
+`ECUC_Com_10047` stays P. The [target checks](../tests/integration/dem/limits.cmake)
+reject a count macro replaced by an enum and changed Dem keys, including
+the last of 65535 symbols. Recovery verifies membership, exclusion of
+ID 51 and all six bindings. Production Dem integration is still open.
 The [host mapping](bsw-configuration.md#com-timeout-events)
 checks resolved IDs and optional membership. DM-13 exercises the FD
 group's first reference at 65535. After restart, the group and the battery
