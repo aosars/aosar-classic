@@ -37,6 +37,9 @@
 #define DEM_E_UNINIT              0x20u
 #define DEM_E_WRONG_CONDITION     0x40u
 
+/** @brief A data reader failed during snapshot capture (SWS_Dem_00463). */
+#define DEM_E_NODATAAVAILABLE 0x30u
+
 /** @brief Extended service results (SWS_Dem_91201). */
 #define DEM_PENDING            0x04u
 #define DEM_WRONG_DTC          0x08u
@@ -212,6 +215,26 @@ Std_ReturnType Dem_GetIndicatorStatus(uint8 IndicatorId,
 Std_ReturnType Dem_SetWIRStatus(Dem_EventIdType EventId, boolean WIRStatus);
 
 #ifdef AOSAR_NATIVE_DEM_DTC
+/**
+ * @brief Read a DID captured on the first resident failure in this run.
+ * @param[in] EventId Configured event ID, independent of client selection.
+ * @param[in] RecordNumber 1 or 0xFF for the single calculated record.
+ * @param[in] DataId DID in the event's freeze frame.
+ * @param[out] DestBuffer Non-null writable bytes, separate from BufSize.
+ * @param[in,out] BufSize Non-null capacity in bytes, then bytes written.
+ * @retval E_OK Returned the raw DID elements in reference order.
+ * @retval DEM_NO_SUCH_ELEMENT No such record, DID or captured frame.
+ * @retval DEM_BUFFER_TOO_SMALL The complete DID does not fit.
+ * @retval E_NOT_OK Invalid phase, ID, pointer or capture in progress.
+ * @note Both outputs stay unchanged on failure. Serialize with Dem updates.
+ *       With DET enabled invalid arguments or state stop the host.
+ * @see SWS_Dem_01191, SWS_Dem_00479, SWS_Dem_00991, SWS_Dem_01194
+ */
+Std_ReturnType Dem_GetEventFreezeFrameDataEx(Dem_EventIdType EventId,
+                                             uint8 RecordNumber, uint16 DataId,
+                                             uint8 *DestBuffer,
+                                             uint16 *BufSize);
+
 /**
  * @brief Read one resident event's current internal extended data.
  * @param[in] EventId Configured event ID, independent of client selection.

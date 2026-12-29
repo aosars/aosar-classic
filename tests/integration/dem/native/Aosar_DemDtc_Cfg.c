@@ -8,6 +8,17 @@
 
 #include "Aosar_DemDtc_Cfg.h"
 
+#ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
+const Aosar_DemFreezeElementType
+    Aosar_DemFreezeElements[AOSAR_DEM_FREEZE_ELEMENT_COUNT] = {
+        { 0u, 0u, 0u, 1u },
+        { 1u, 0xf1a1u, 1u, 1u },
+        { 1u, 0xf1a1u, 2u, 2u },
+        { 1u, 0x123u, 4u, 1u },
+        { 3u, 0xf1a1u, 5u, 1u }
+    };
+#endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
+
 const Aosar_DemMemoryType Aosar_DemMemories[AOSAR_DEM_DTC_MEMORY_COUNT] = {
     { FALSE, 0u, 16u, 0xffu, AOSAR_DEM_DISPLACEMENT_FULL,
       AOSAR_DEM_TRIGGER_ON_TEST_FAILED },
@@ -53,10 +64,8 @@ const Aosar_DemExtendedElementType
 #elif defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT)
 const Aosar_DemExtendedElementType
     Aosar_DemExtendedElements[AOSAR_DEM_EXTENDED_ELEMENT_COUNT] = {
-        { 0u, 0x01u, 1u }, { 0u, 0x01u, 2u },
-        { 1u, 0x02u, 3u }, { 1u, 0x02u, 4u },
-        { 1u, 0x02u, 2u }, { 1u, 0x02u, 1u },
-        { 2u, 0xefu, 4u },
-        { 3u, 0x02u, 3u }, { 3u, 0x02u, 2u }
+        { 0u, 0x01u, 1u }, { 0u, 0x01u, 2u }, { 1u, 0x02u, 3u },
+        { 1u, 0x02u, 4u }, { 1u, 0x02u, 2u }, { 1u, 0x02u, 1u },
+        { 2u, 0xefu, 4u }, { 3u, 0x02u, 3u }, { 3u, 0x02u, 2u }
     };
 #endif /* defined(AOSAR_DEM_OCCURRENCE) */

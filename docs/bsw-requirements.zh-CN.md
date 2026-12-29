@@ -13,8 +13,8 @@
 
 ## 矩阵读法
 
-1612 个独立条目涵盖 277 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
-ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。183 个主机绑定按定义去重，
+1635 个独立条目涵盖 279 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
+ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。185 个主机绑定按定义去重，
 多个实例只计一次。这些数量不能换算为合规率。未列出的条款仍待评审。
 
 | 模块 | 条目 | 接口定义 | 主机绑定 | H | P | D | G | V | N |
@@ -27,14 +27,14 @@ ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调�
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 278 | 25 | 25 | 172 | 104 | 0 | 1 | 1 | 0 |
+| Dem | 301 | 27 | 27 | 181 | 118 | 0 | 1 | 1 | 0 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | 跨模块 | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| 合计 | 1612 | 277 | 183 | 1116 | 286 | 1 | 182 | 11 | 16 |
+| 合计 | 1635 | 279 | 185 | 1125 | 300 | 1 | 182 | 11 | 16 |
 
 核查 MISRA C:2025 D3.1 时，按条目查组、实现和测试，反向按源码路径筛选，
 对照契约确认具体行为。变更评审还应覆盖辅助函数和被裁剪的路径。
@@ -1312,7 +1312,7 @@ E14 将[内部扩展数据](dem.zh-CN.md#内部扩展数据)映射到 SWS_Dem_01
 短缓冲区返回值也关联 E08 的 SWS_Dem_91201。
 
 E14 的接口和 ECUC 条目保留 P。目前支持五种单字节内部值和 0x01～0xEF 记录号，
-可重入性、完整 ECUC 引用和冻结帧尚待验证或实现。
+可重入性和完整 ECUC 引用尚待验证或实现。
 E15 为 SWS_Dem_00471 补充主机证据。SWS_Dem_00995 的回调内访问仍缺失。
 SWS_Dem_00997 缺少数据暂时不可访问时的证据。
 
@@ -1330,6 +1330,21 @@ SWS_Dem_00580 的 `test_early_confirmation`、`test_early_limits` 和 `test_earl
 [直接生成的版本 10 样例](dem.zh-CN.md#发生次数)区分 4 套基准配置与用户区 CDTC 对照配置。
 OBD、混合系统和 J1939 的约束超出当前范围，ECUC_Dem_00984 保留 P。
 仅管理去抖计数的客户端写回时保留版本 10 的键和发生次数。
+
+E16 覆盖[诊断快照](dem.zh-CN.md#诊断快照)。
+[主机测试](../tests/integration/dem/native/test_freeze.c)验证入槽、按引用顺序
+采集一个或多个 DID，以及通过组合成员读取原始值。
+`test_first_record` 与 E14 一起为 SWS_Dem_01062 提供主区和用户区同号 DTC 的证据。
+`test_reader_failure` 和 `test_shutdown_capture` 验证填充、继续采集和错误上报的服务号。
+回调还在快照发布前尝试嵌套读取（SWS_Dem_00996）。
+早期报告、置换、清除、老化和重启覆盖记录的生命周期。
+[配置测试](../tests/integration/dem_freeze.cmake)拒绝分散的同号 DID、错误偏移、
+不支持的触发方式以及目标端差异。
+
+SWS_Dem_00337、00581、00800 和 00479 保留 P。
+串行主机只保留 testFailed 上升沿触发的首条计算编号记录，
+尚不支持多条记录、配置编号或从 NvM 恢复样本。普通 C 回调不传监测数据。
+接口、回调及 ECUC 定义保留 P。采集时的嵌套读取未覆盖 SWS_Dem_00995 的事件数据变化回调。
 
 H 限于客户端 0 串行主机，状态块使用 DMC 版本 2～5、9 或 10。
 SWS_Dem_00339、SWS_Dem_00578 和 SWS_Dem_00102 保留 P。原生状态所有者可修复单块全部状态，
@@ -1354,6 +1369,7 @@ SWS_Dem_00395 和 SWS_Dem_01361 保留 P，
 | E13 | H | [SWS_Dem_01420][E13] | 显式初始化 Dem 存储块 |
 | E14 | P | [SWS_Dem_01190][E14] | 按事件读取内部扩展数据 |
 | E15 | H | [SWS_Dem_00011][E15] | 驻留条目发生次数 |
+| E16 | P | [SWS_Dem_01191][E16] | 单条易失 UDS 冻结帧 |
 | V01 | H | [SWS_NvM_00195][V01] | 单块队列与请求结果 |
 
 [E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
@@ -1370,6 +1386,7 @@ SWS_Dem_00395 和 SWS_Dem_01361 保留 P，
 [E12]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=101
 [E13]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=232
 [E15]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=51
+[E16]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=262
 [E14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=263
 [V01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf#page=86
 

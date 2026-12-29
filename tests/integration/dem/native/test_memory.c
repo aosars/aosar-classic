@@ -51,6 +51,11 @@ static void test_origins(void)
     resident(GROUP_CODE, TRUE);
     uint8 data[4] = { 0u };
     uint16 size = sizeof(data);
+    TEST_ASSERT_EQUAL_UINT8(
+        DEM_NO_SUCH_ELEMENT,
+        Dem_GetEventFreezeFrameDataEx(1u, 1u, 0x123u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(4u, size);
+    TEST_ASSERT_EQUAL_UINT8(0u, data[0]);
 #ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
     TEST_ASSERT_EQUAL_UINT8(
         E_OK, Dem_GetEventExtendedDataRecordEx(1u, 2u, data, &size));

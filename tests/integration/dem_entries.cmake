@@ -29,9 +29,12 @@ endforeach()
 foreach(index IN ITEMS 4 5)
     reject_change("${dtc}" "3u, 0x02u" "${index}u, 0x02u" "${bad}")
 endforeach()
-set(pair "{ 1u, 0x02u, 3u }, { 1u, 0x02u, 4u }")
-reject_change("${dtc}" "${pair}"
-    "{ 1u, 0x01u, 2u }, { 1u, 0x01u, 1u }" "${bad}")
+# Reverse the layout of record 1 without relying on line wrapping.
+file(READ "${dtc}" saved)
+change("${dtc}" "1u, 0x02u, 3u" "1u, 0x01u, 2u")
+change("${dtc}" "1u, 0x02u, 4u" "1u, 0x01u, 1u")
+reject_config("${bad}")
+write_input("${dtc}" "${saved}")
 reject_change("${dtc}" "2u, 0xffu" "1u, 0xffu" "${bad}")
 reject_change("${dtc}" "1u, 0x0fu" "2u, 0x0fu" "${bad}")
 reject_change("${dtc}" "DtcLayoutId = 0x12345678u"

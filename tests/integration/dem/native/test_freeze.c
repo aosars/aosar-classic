@@ -1,0 +1,335 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file test_freeze.c
+ * @brief Capture one calculated record for a resident UDS code.
+ */
+
+#include "Dem.h"
+#include <Aosar_DemDtc_Cfg.h>
+#include <Dem_Cfg.h>
+#include <Dem_Externals.h>
+#include "Det.h"
+#include "Rte_Dem_Type.h"
+#include "SchM_Dem.h"
+#include "Std_Types.h"
+#include "entry_checks.h"
+#include "host_det.h"
+#include "unity.h"
+
+#ifdef AOSAR_DEM_NVM_ENTRY_COUNT
+#include "Aosar_DemNvM.h"
+#include "NvM.h"
+
+#include <string.h>
+
+static uint8 image[112];
+static unsigned writes;
+static boolean rejectWrite;
+
+Std_ReturnType Aosar_DemNvM_ReadBlock(uint16 id, uint8 *data, uint16 length)
+{
+    if ((id != 42u) || (length != sizeof(image)) || (data == NULL_PTR)) {
+        return E_NOT_OK;
+    }
+    (void)memcpy(data, image, length);
+    return E_OK;
+}
+
+Std_ReturnType Aosar_DemNvM_WriteBlock(uint16 id, const uint8 *data,
+                                       uint16 length)
+{
+    if ((id != 42u) || (length != sizeof(image)) || (data == NULL_PTR)) {
+        return E_NOT_OK;
+    }
+    ++writes;
+    if (rejectWrite) {
+        return E_NOT_OK;
+    }
+    (void)memcpy(image, data, length);
+    return E_OK;
+}
+#endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
+
+static uint8 voltage;
+static boolean reject;
+static unsigned calls;
+
+static void absent(uint16 id, uint8 record, uint16 did, Std_ReturnType result)
+{
+    uint8 data = 0xa5u;
+    uint16 size = 1u;
+    TEST_ASSERT_EQUAL_UINT8(
+        result, Dem_GetEventFreezeFrameDataEx(id, record, did, &data, &size));
+    TEST_ASSERT_EQUAL_UINT16(1u, size);
+    TEST_ASSERT_EQUAL_UINT8(0xa5u, data);
+}
+
+Std_ReturnType App_DemReadNetwork(uint8 *Buffer)
+{
+    ++calls;
+    Buffer[0] = 0x7au;
+    return E_OK;
+}
+
+Std_ReturnType App_DemReadVoltage(uint8 *Buffer)
+{
+    ++calls;
+    Buffer[0] = voltage;
+    return E_OK;
+}
+
+Std_ReturnType App_DemReadQuality(uint8 *Buffer)
+{
+    ++calls;
+    /* The preceding element must not be visible during capture. */
+    absent(2u, 1u, 0xf1a1u, E_NOT_OK);
+    Buffer[0] = 0x34u;
+    if (reject) {
+        return E_NOT_OK;
+    }
+    Buffer[1] = 0x56u;
+    return E_OK;
+}
+
+Std_ReturnType App_DemReadState(uint8 *Buffer)
+{
+    ++calls;
+    Buffer[0] = 0x78u;
+    return E_OK;
+}
+
+Std_ReturnType App_DemReadService(uint8 *Buffer)
+{
+    ++calls;
+    Buffer[0] = 0x9au;
+    return E_OK;
+}
+
+static void boot(void)
+{
+    Dem_PreInit();
+    Dem_Init(NULL_PTR);
+}
+
+void setUp(void)
+{
+    Det_Init(&host_det_config);
+    Det_Start();
+    host_det_clear();
+    calls = 0u;
+    voltage = 0x12u;
+    reject = FALSE;
+#ifdef AOSAR_DEM_NVM_ENTRY_COUNT
+    (void)memset(image, 0, sizeof(image));
+    writes = 0u;
+    rejectWrite = FALSE;
+    NvM_Init(NULL_PTR);
+#endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
+    boot();
+}
+
+void tearDown(void)
+{
+    Dem_Shutdown();
+}
+
+static void fail_event(uint16 id)
+{
+    report(id, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+}
+
+static void expect_byte(uint16 id, uint16 did, uint8 value)
+{
+    uint8 data = 0u;
+    uint16 size = 1u;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetEventFreezeFrameDataEx(id, 1u, did, &data, &size));
+    TEST_ASSERT_EQUAL_UINT16(1u, size);
+    TEST_ASSERT_EQUAL_UINT8(value, data);
+}
+
+static void expect_group(uint16 id, uint8 record, uint8 first, uint8 second,
+                         uint8 third)
+{
+    uint8 data[4] = { 0u, 0u, 0u, 0xa5u };
+    const uint8 expected[] = { first, second, third, 0xa5u };
+    uint16 size = sizeof(data);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetEventFreezeFrameDataEx(id, record, 0xf1a1u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(3u, size);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, data, sizeof(data));
+}
+
+static void test_first_record(void)
+{
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    absent(1u, 1u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
+    TEST_ASSERT_EQUAL_UINT(0u, calls);
+    Dem_MainFunction();
+    expect_group(2u, 0xffu, 0x12u, 0x34u, 0x56u);
+    expect_byte(1u, 0x123u, 0x78u);
+    voltage = 0xabu;
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    fail_event(1u);
+    fail_event(2u);
+    expect_group(1u, 1u, 0x12u, 0x34u, 0x56u);
+    TEST_ASSERT_EQUAL_UINT(3u, calls);
+    fail_event(65535u);
+    clear(PRIMARY, GROUP_CODE);
+    absent(2u, 1u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
+    expect_byte(65535u, 0xf1a1u, 0x9au);
+    fail_event(2u);
+    expect_group(1u, 1u, 0xabu, 0x34u, 0x56u);
+    clear(SERVICE, DEM_DTC_GROUP_ALL_DTCS);
+    absent(65535u, 1u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
+    expect_byte(2u, 0x123u, 0x78u);
+}
+
+static void expect_failure(uint8 api)
+{
+    TEST_ASSERT_EQUAL_UINT(1u, host_det_count());
+    const host_det_event *event = host_det_get(0u);
+    TEST_ASSERT_NOT_NULL(event);
+    TEST_ASSERT_EQUAL(HOST_DET_RUNTIME, event->kind);
+    TEST_ASSERT_EQUAL_UINT16(54u, event->module_id);
+    TEST_ASSERT_EQUAL_UINT8(api, event->api_id);
+    TEST_ASSERT_EQUAL_UINT8(0x30u, event->error_id);
+}
+
+static void test_reader_failure(void)
+{
+    reject = TRUE;
+    fail_event(1u);
+    expect_group(1u, 1u, 0x12u, 0xffu, 0xffu);
+    expect_byte(2u, 0x123u, 0x78u);
+    expect_failure(0x55u);
+}
+
+static void test_shutdown_capture(void)
+{
+    reject = TRUE;
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    Dem_Shutdown();
+    expect_failure(0x03u);
+    boot();
+    absent(1u, 1u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
+    TEST_ASSERT_EQUAL_UINT(3u, calls);
+}
+
+static void test_rejection(void)
+{
+    fail_event(1u);
+    absent(1u, 1u, 0xf1a1u, DEM_BUFFER_TOO_SMALL);
+    absent(1u, 0u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
+    absent(1u, 2u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
+    absent(1u, 1u, 0xffffu, DEM_NO_SUCH_ELEMENT);
+    absent(21u, 1u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    absent(0u, 1u, 0xf1a1u, E_NOT_OK);
+    uint16 size = 1u;
+    uint8 data = 0x56u;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetEventFreezeFrameDataEx(
+                                          1u, 1u, 0x123u, NULL_PTR, &size));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetEventFreezeFrameDataEx(
+                                          1u, 1u, 0x123u, &data, NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT8(0x56u, data);
+    TEST_ASSERT_EQUAL_UINT16(1u, size);
+#endif /* (DEM_DEV_ERROR_DETECT) == STD_OFF */
+    TEST_ASSERT_EQUAL_UINT(3u, calls);
+}
+
+static void test_displacement(void)
+{
+    fail_event(11u);
+    expect_byte(11u, 0u, 0x7au);
+    fail_event(13u);
+    absent(11u, 1u, 0u, DEM_NO_SUCH_ELEMENT);
+    fail_event(1u);
+    absent(1u, 1u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
+    TEST_ASSERT_EQUAL_UINT(1u, calls);
+    clear(PRIMARY, URGENT);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    fail_event(1u);
+    expect_byte(1u, 0x123u, 0x78u);
+}
+
+#ifdef AOSAR_DEM_NVM_ENTRY_COUNT
+static void test_early_report(void)
+{
+    Dem_Shutdown();
+    Dem_PreInit();
+    report(11u, DEM_EVENT_STATUS_FAILED);
+    Dem_Init(NULL_PTR);
+    TEST_ASSERT_EQUAL_UINT(0u, calls);
+    Dem_MainFunction();
+    expect_byte(11u, 0u, 0x7au);
+    Dem_Shutdown();
+    Dem_PreInit();
+    report(11u, DEM_EVENT_STATUS_FAILED);
+    Dem_Init(NULL_PTR);
+    Dem_MainFunction();
+    absent(11u, 1u, 0u, DEM_NO_SUCH_ELEMENT);
+    TEST_ASSERT_EQUAL_UINT(1u, calls);
+}
+
+static void test_restore(void)
+{
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    rejectWrite = TRUE;
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(3u, calls);
+    TEST_ASSERT_EQUAL_UINT8(0u, image[3]);
+    rejectWrite = FALSE;
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(3u, calls);
+    TEST_ASSERT_EQUAL_UINT(2u, writes);
+    TEST_ASSERT_EQUAL_UINT8(9u, image[3]);
+    boot();
+    resident(GROUP_CODE, TRUE);
+    fail_event(1u);
+    absent(1u, 1u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
+    TEST_ASSERT_EQUAL_UINT(3u, calls);
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(2u, writes);
+    boot();
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    fail_event(1u);
+    expect_byte(2u, 0x123u, 0x78u);
+    TEST_ASSERT_EQUAL_UINT(6u, calls);
+}
+
+static void test_aging(void)
+{
+    fail_event(11u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_RestartOperationCycle(7u));
+    Dem_MainFunction();
+    report(11u, DEM_EVENT_STATUS_PASSED);
+    for (uint8 i = 0u; i < 2u; ++i) {
+        TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_RestartOperationCycle(0u));
+        Dem_MainFunction();
+    }
+    absent(11u, 1u, 0u, DEM_NO_SUCH_ELEMENT);
+    fail_event(11u);
+    expect_byte(11u, 0u, 0x7au);
+    TEST_ASSERT_EQUAL_UINT(2u, calls);
+}
+#endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
+
+int main(void)
+{
+    UNITY_BEGIN();
+    RUN_TEST(test_first_record);
+    RUN_TEST(test_reader_failure);
+    RUN_TEST(test_shutdown_capture);
+    RUN_TEST(test_rejection);
+    RUN_TEST(test_displacement);
+#ifdef AOSAR_DEM_NVM_ENTRY_COUNT
+    RUN_TEST(test_early_report);
+    RUN_TEST(test_restore);
+    RUN_TEST(test_aging);
+#endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
+    return UNITY_END();
+}

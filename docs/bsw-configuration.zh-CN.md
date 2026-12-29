@@ -1294,6 +1294,34 @@ Generic 在目标端核对枚举编码与字段类型。仅目标端不同的表
 `Aosar_DemIndicatorBindings` 按事件下标、灯下标排序，每对只出现一次，
 使用受支持的点亮模式，失败阈值为 1～255，恢复阈值为 0～255。
 
+[诊断快照](dem.zh-CN.md#诊断快照)为每个参与的 DTC 投影一个
+`DemFreezeFrameClassRef`。使用计算编号（`Aosar_DemMemories[].Numeration`
+的 0 表示计算编号，1 表示配置编号），`DemMaxNumberFreezeFrameRecords` 固定为 1，
+入槽和采集均由 TEST_FAILED 触发。其他存储区保持原配置。
+没有快照时省略两个维度宏、元素表和读取函数。
+
+[R26-11 Dem](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=533)
+将 `DemFreezeFrameClass` 放在 `DemConfigSet` 下，
+将 `DemDidClass` 和 `DemDataElementClass` 放在 `DemGeneral` 下。
+计算编号隐含 TEST_FAILED 采集触发（SWS_Dem_CONSTR_06166）。
+要求入槽也使用相同触发条件是主机实现的限制。外部 C 回调按外部类型和数组长度计算字节数，
+`DemDataElementDataSize` 属于内部元素类。
+
+- 在 `Aosar_DemDtc_Cfg.h` 定义 `AOSAR_DEM_FREEZE_ELEMENT_COUNT` 和
+  `AOSAR_DEM_FREEZE_BYTES`，均为 1～65535。在对应源文件中定义常量数组
+  `Aosar_DemFreezeElements`，每行 `Aosar_DemFreezeElementType` 包含
+  `uint16 DtcIndex`、`uint16 DataId`、`uint16 Offset` 和 `uint8 Size`。
+  全表从偏移零连续排列，每个元素 1～255 字节，每个 DTC 最多 255 行。
+- 按已映射的 DTC 下标升序排列。同一 DTC 内依次遵循 `DemDidClassRef` 和
+  `DemDidDataElementClassRef` 的 INDEX 顺序。同一 DID 的各行必须相邻，
+  跨区同号的 DID 不共享数据。
+- 在 [Dem_Externals.h](../tests/integration/dem/native/Dem_Externals.h)
+  声明普通 C 函数，并将 `AOSAR_DEM_FREEZE_READERS` 定义为花括号初始化列表，
+  每行对应一个函数，顺序与表一致。检查器无需链接应用符号，Dem 在编译时核对函数数量。
+  同步回调 `Std_ReturnType App_DemReadX(uint8 *Buffer)` 成功时须写满配置宽度，
+  不得越界、保留指针或修改 Dem 状态。调用栈须为临时缓冲区预留 255 字节。
+  当前不使用 RTE、代理或监测数据。
+
 [内部扩展数据](dem.zh-CN.md#内部扩展数据)可在已有的 `Aosar_DemDtc_Cfg.h`
 及 `.c` 中定义 `AOSAR_DEM_EXTENDED_ELEMENT_COUNT`（1～65535）
 和等长的常量数组 `Aosar_DemExtendedElements`。无记录时两者均省略。

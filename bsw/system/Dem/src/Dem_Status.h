@@ -293,8 +293,11 @@ void Dem_StatusPreInit(void);
  */
 Dem_MonitorStatusType Dem_ReportedMonitor(uint32 index);
 
-/** @brief Finish reports before a queued restart or clear. */
-void Dem_ProcessStatus(void);
+/**
+ * @brief Finish reports before a queued restart or clear.
+ * @param[in] api Service processing the reports, for runtime errors.
+ */
+void Dem_ProcessStatus(uint8 api);
 
 /**
  * @brief Fold a qualified report into the active cycle.

@@ -1665,6 +1665,39 @@ ascending order, then sort `Aosar_DemIndicatorBindings` by event and
 indicator **indices**. Use one row per pair, a supported active mode,
 a failure limit of 1–255 and a healing limit of 0–255.
 
+For [diagnostic snapshots](dem.md#diagnostic-snapshots), project one
+`DemFreezeFrameClassRef` per participating DTC. Use calculated numbering
+(`Aosar_DemMemories[].Numeration`, 0 for calculated, 1 for configured),
+`DemMaxNumberFreezeFrameRecords` of 1 and TEST_FAILED for both entry
+storage and capture. Other memories need no change. Omit both dimensions,
+the table and readers when no DTC uses a snapshot.
+
+In [R26-11 Dem](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=533),
+`DemFreezeFrameClass` belongs to `DemConfigSet`. Both `DemDidClass`
+and `DemDataElementClass` belong to `DemGeneral`. Calculated numbering
+implies the TEST_FAILED capture trigger (SWS_Dem_CONSTR_06166).
+Requiring the same trigger for entry storage is a host restriction.
+For an external C reader, derive byte width from the external type
+and array length. `DemDataElementDataSize` belongs to the internal class.
+
+- In `Aosar_DemDtc_Cfg.h` define `AOSAR_DEM_FREEZE_ELEMENT_COUNT` and
+  `AOSAR_DEM_FREEZE_BYTES`, each 1–65535. Define the constant array
+  `Aosar_DemFreezeElements` in the paired source. Each
+  `Aosar_DemFreezeElementType` holds `uint16 DtcIndex`, `uint16 DataId`,
+  `uint16 Offset` and `uint8 Size`. Pack bytes from offset zero across
+  all rows, with 1–255 bytes per element and at most 255 rows per DTC.
+- Sort by mapped DTC index. Within a DTC follow the INDEX order of
+  `DemDidClassRef`, then `DemDidDataElementClassRef`. Keep each DID's
+  rows together. Reusing a DID in another memory does not share data.
+- In [Dem_Externals.h](../tests/integration/dem/native/Dem_Externals.h)
+  declare the normal C functions and define `AOSAR_DEM_FREEZE_READERS`
+  as a brace initializer with one reader per row, in table order.
+  The checker needs no application symbols. Dem checks the count at
+  compile time. Each synchronous `Std_ReturnType App_DemReadX(uint8 *Buffer)`
+  must write exactly its configured width on success, never exceed it,
+  retain no pointer and avoid mutating Dem. Budget a 255-byte temporary
+  buffer on the caller's stack. No RTE, proxy or monitor data is used.
+
 For [internal extended data](dem.md#internal-extended-data), optionally
 define `AOSAR_DEM_EXTENDED_ELEMENT_COUNT` (1 to 65535) and a constant
 `Aosar_DemExtendedElements` array of that length in the existing

@@ -16,10 +16,10 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1612 distinct entries cover 277 service, callback and scheduler definitions
+The 1635 distinct entries cover 279 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 183 bindings count each definition once, even with several instances.
+The 185 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 278 | 25 | 25 | 172 | 104 | 0 | 1 | 1 | 0 |
+| Dem | 301 | 27 | 27 | 181 | 118 | 0 | 1 | 1 | 0 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1612 | 277 | 183 | 1116 | 286 | 1 | 182 | 11 | 16 |
+| Total | 1635 | 279 | 185 | 1125 | 300 | 1 | 182 | 11 | 16 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1705,8 +1705,8 @@ reject conflicting layouts within one memory and target type drift.
 SWS_Dem_91201 (E08) also supplies the short-buffer result.
 
 E14 keeps the API and ECUC rows at P. Only five internal byte values
-and record numbers 0x01 to 0xEF are supported. Reentrancy, full ECUC
-references and freeze frames remain open. SWS_Dem_00471 now has
+and record numbers 0x01 to 0xEF are supported. Reentrancy and full ECUC
+references remain open. SWS_Dem_00471 now has
 host evidence in E15. Callback access (SWS_Dem_00995) remains a gap.
 SWS_Dem_00997 lacks evidence for temporarily inaccessible data.
 
@@ -1731,6 +1731,25 @@ four baseline cases from the user CDTC comparisons. ECUC_Dem_00984
 remains P because OBD, mixed and J1939 constraints are outside this profile.
 The counter-only suite preserves the owner's v10 keys and counts
 across debounce writes.
+
+E16 covers [diagnostic snapshots](dem.md#diagnostic-snapshots).
+The [host suite](../tests/integration/dem/native/test_freeze.c)
+checks admission, one or more DIDs in reference order and raw reads
+through combined members. Together with E14, `test_first_record` covers
+SWS_Dem_01062 for primary and user memories with the same DTC value.
+`test_reader_failure` and `test_shutdown_capture` check padding,
+continued collection and the reporting service. The reader also tries
+a nested read before publication (SWS_Dem_00996). Early reports,
+displacement, clear, aging and restart test the lifetime of the record.
+The [configuration cases](../tests/integration/dem_freeze.cmake) reject
+split DIDs, invalid offsets, unsupported triggers and target drift.
+
+SWS_Dem_00337, 00581, 00800 and 00479 remain P. The serial host keeps
+only the first calculated record on a testFailed rise. It cannot store
+a sequence, use configured numbering or recover samples from NvM.
+The normal C reader omits monitor data. API, callback and ECUC definitions
+remain P. A nested read during capture does not cover the event data
+change callbacks of SWS_Dem_00995.
 
 H covers a serial host with client 0 and DMC v2–v5, v9 or v10 for stored state.
 SWS_Dem_00339, SWS_Dem_00578 and SWS_Dem_00102 retain P. Only the
@@ -1757,6 +1776,7 @@ MemIf remain open.
 | E13 | H | [SWS_Dem_01420][E13] | Explicit initialization of Dem storage |
 | E14 | P | [SWS_Dem_01190][E14] | Internal extended data by event |
 | E15 | H | [SWS_Dem_00011][E15] | Occurrence counter per resident entry |
+| E16 | P | [SWS_Dem_01191][E16] | Single volatile UDS freeze frame |
 | V01 | H | [SWS_NvM_00195][V01] | Single-block queue and result |
 
 [E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
@@ -1773,6 +1793,7 @@ MemIf remain open.
 [E12]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=101
 [E13]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=232
 [E15]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=51
+[E16]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=262
 [E14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=263
 [V01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf#page=86
 

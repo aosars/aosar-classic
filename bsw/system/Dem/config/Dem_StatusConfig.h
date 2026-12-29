@@ -29,6 +29,12 @@
 #include "Aosar_DemNvM_Cfg.h"
 #endif /* defined(AOSAR_NATIVE_DEM_NVM) */
 
+#if defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) != defined(AOSAR_DEM_FREEZE_BYTES)
+#error "Dem freeze frames require both element and byte counts"
+#elif defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) && !defined(AOSAR_NATIVE_DEM_DTC)
+#error "Dem freeze frames require DTC mapping"
+#endif /* Freeze frame prerequisites */
+
 #ifdef AOSAR_DEM_OCCURRENCE
 #if !defined(AOSAR_NATIVE_DEM_DTC) || !defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT)
 #error "Dem occurrence counting requires extended elements"
@@ -359,6 +365,93 @@ static inline void Dem_CountMapped(uint16 *mapped)
 }
 #endif /* Persistent status or no event combination */
 
+#if defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) || \
+    defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT)
+/* Fill one 2048-code window of a sorted data table. */
+static inline void Dem_MappedWindow(uint32 base, uint8 *seen)
+{
+    for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
+        const uint32 dtc = Aosar_DemEventDtcs[i].DtcIndex;
+        if ((dtc >= base) && (dtc < (base + 2048u))) {
+            seen[(dtc - base) / 8u] |= (uint8)(1u << (dtc % 8u));
+        }
+    }
+}
+#endif /* Freeze frames or extended data */
+
+#ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
+_Static_assert(((uint32)AOSAR_DEM_FF_RECNUM_CALCULATED == 0u) &&
+                   ((uint32)AOSAR_DEM_FF_RECNUM_CONFIGURED == 1u),
+               "Invalid Dem freeze frame numbering");
+_Static_assert(((AOSAR_DEM_FREEZE_ELEMENT_COUNT) > 0u) &&
+                   ((uint64)(AOSAR_DEM_FREEZE_ELEMENT_COUNT) <= 65535u) &&
+                   ((AOSAR_DEM_FREEZE_BYTES) > 0u) &&
+                   ((uint64)(AOSAR_DEM_FREEZE_BYTES) <= 65535u) &&
+                   (DEM_TABLE_LENGTH(Aosar_DemFreezeElements) ==
+                    (AOSAR_DEM_FREEZE_ELEMENT_COUNT)),
+               "Invalid Dem freeze frame dimensions");
+
+/* Preserve both reference orders. A DID cannot resume after another DID.
+ * Bound the duplicate check to this DTC's 255 elements. */
+static inline boolean Dem_ValidFrameRow(uint32 first, uint32 index)
+{
+    const uint16 id = Aosar_DemFreezeElements[index].DataId;
+    if ((index - first) >= 255u) {
+        return FALSE;
+    }
+    if ((index > first) && (Aosar_DemFreezeElements[index - 1u].DataId != id)) {
+        for (uint32 i = first; i < index; ++i) {
+            if (Aosar_DemFreezeElements[i].DataId == id) {
+                return FALSE;
+            }
+        }
+    }
+    return TRUE;
+}
+
+/* One calculated frame per participating DTC. Storage and capture
+ * share the TF trigger. Offsets partition a single packed RAM array. */
+static inline boolean Dem_ValidFrames(void)
+{
+    uint32 row = 0u;
+    uint32 bytes = 0u;
+    while (row < (AOSAR_DEM_FREEZE_ELEMENT_COUNT)) {
+        const uint32 base = Aosar_DemFreezeElements[row].DtcIndex;
+        uint8 seen[256] = { 0u };
+        Dem_MappedWindow(base, seen);
+        do {
+            const uint32 first = row;
+            const uint32 dtc = Aosar_DemFreezeElements[row].DtcIndex;
+            if ((dtc >= (AOSAR_DEM_DTC_COUNT)) ||
+                ((row > 0u) &&
+                 (dtc <= Aosar_DemFreezeElements[row - 1u].DtcIndex)) ||
+                ((seen[(dtc - base) / 8u] & (uint8)(1u << (dtc % 8u))) == 0u)) {
+                return FALSE;
+            }
+            const Aosar_DemMemoryType *memory =
+                &Aosar_DemMemories[Dem_MemoryOf(dtc)];
+            if ((memory->Numeration != AOSAR_DEM_FF_RECNUM_CALCULATED) ||
+                (memory->Trigger != AOSAR_DEM_TRIGGER_ON_TEST_FAILED)) {
+                return FALSE;
+            }
+            do {
+                const Aosar_DemFreezeElementType *item =
+                    &Aosar_DemFreezeElements[row];
+                if ((item->Size == 0u) || (item->Offset != bytes) ||
+                    !Dem_ValidFrameRow(first, row)) {
+                    return FALSE;
+                }
+                bytes += item->Size;
+                ++row;
+            } while ((row < (AOSAR_DEM_FREEZE_ELEMENT_COUNT)) &&
+                     (Aosar_DemFreezeElements[row].DtcIndex == dtc));
+        } while ((row < (AOSAR_DEM_FREEZE_ELEMENT_COUNT)) &&
+                 (Aosar_DemFreezeElements[row].DtcIndex < (base + 2048u)));
+    }
+    return bytes == (AOSAR_DEM_FREEZE_BYTES);
+}
+#endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
+
 #ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
 /* Equal adjacent keys form one record in reference index order. */
 static inline uint32 Dem_RecordLength(uint32 start)
@@ -383,12 +476,7 @@ static inline boolean Dem_ExtendedLinks(void)
     while (row < (AOSAR_DEM_EXTENDED_ELEMENT_COUNT)) {
         const uint32 base = Aosar_DemExtendedElements[row].DtcIndex;
         uint8 seen[256] = { 0u };
-        for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
-            const uint32 dtc = Aosar_DemEventDtcs[i].DtcIndex;
-            if ((dtc >= base) && (dtc < (base + 2048u))) {
-                seen[(dtc - base) / 8u] |= (uint8)(1u << (dtc % 8u));
-            }
-        }
+        Dem_MappedWindow(base, seen);
         do {
             const uint32 dtc = Aosar_DemExtendedElements[row].DtcIndex;
             if ((seen[(dtc - base) / 8u] & (uint8)(1u << (dtc % 8u))) == 0u) {
@@ -541,6 +629,11 @@ static inline boolean Dem_ValidDtcs(void)
         return FALSE;
     }
 #endif /* Ordered occurrence counters */
+#ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
+    if (!Dem_ValidFrames()) {
+        return FALSE;
+    }
+#endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
 #ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
     if (!Dem_ValidExtended() || !Dem_ExtendedLinks()) {
         return FALSE;
@@ -588,8 +681,8 @@ static inline boolean Dem_ValidDtcs(void)
 
 #if defined(AOSAR_DEM_COUNTER_FDC) || defined(AOSAR_DEM_TIME_FDC)
 /* SWS_Dem_CONSTR_06151 and SWS_Dem_CONSTR_06155. A shared class needs
- * only one FDC owner. The host has no freeze-frame or extended-data
- * triggers. Each index uses bit 0 for counters and bit 1 for timers.
+ * only one FDC owner. Neither data service uses an FDC trigger.
+ * Each index uses bit 0 for counters and bit 1 for timers.
  * Limit temporary storage to 256 bytes across the full class range. */
 static inline boolean Dem_ValidFdc(void)
 {
