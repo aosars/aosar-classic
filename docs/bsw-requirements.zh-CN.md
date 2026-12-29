@@ -1337,7 +1337,10 @@ E16 覆盖[诊断快照](dem.zh-CN.md#诊断快照)。
 `test_first_record` 与 E14 一起为 SWS_Dem_01062 提供主区和用户区同号 DTC 的证据。
 `test_reader_failure` 和 `test_shutdown_capture` 验证填充、继续采集和错误上报的服务号。
 回调还在快照发布前尝试嵌套读取（SWS_Dem_00996）。
-早期报告、置换、清除、老化和重启覆盖记录的生命周期。
+针对 SWS_Dem_00800，`test_early_report` 在 DMC 版本 2～5 和 9 下验证
+Init 前上报的故障。恢复后仍持续失败的事件不重复采集，先有效通过再失败则允许采集。
+[配置器样例](dem.zh-CN.md#诊断快照)还覆盖版本 10。
+置换、清除、老化和关机写重试覆盖记录的生命周期。
 [配置测试](../tests/integration/dem_freeze.cmake)拒绝分散的同号 DID、错误偏移、
 不支持的触发方式以及目标端差异。
 

@@ -35,6 +35,12 @@
 #include <stddef.h>
 #endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
 
+/* Snapshots need the restored TF edge even without ordered slots. */
+#if defined(AOSAR_DEM_NVM_ENTRY_COUNT) || \
+    (defined(AOSAR_NATIVE_DEM_NVM) && defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT))
+#define DEM_RECONCILE_RISE
+#endif /* Ordered entries or snapshots with stored status */
+
 /* One deferred update per event. Keep both the failure edge and the
  * last result. A fail followed by a pass still counts as a failed trip. */
 typedef struct
@@ -46,13 +52,13 @@ typedef struct
     uint8 FailureLimit; /**< Lowest threshold since the first new failure. */
     boolean Original; /**< First failure preceded the first threshold change. */
     uint8 Indicator;  /**< Zero unchanged, one off, two on. */
-#ifdef AOSAR_DEM_NVM_ENTRY_COUNT
+#ifdef DEM_RECONCILE_RISE
 #ifdef AOSAR_DEM_OCCURRENCE
     uint8 AfterPass;    /**< Early rises after this member first passed. */
     uint8 SinceFailure; /**< Early rises from its first failure onward. */
 #endif                  /* defined(AOSAR_DEM_OCCURRENCE) */
     boolean PassedBeforeRise; /**< Passed before the last early TF rise. */
-#endif                        /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
+#endif                        /* defined(DEM_RECONCILE_RISE) */
 #ifdef AOSAR_DEM_INDICATOR_LINK_COUNT
     boolean Healed;   /**< A qualified pass preceded the final failure. */
     boolean Repeated; /**< That pass came between two failures. */
@@ -179,11 +185,13 @@ static uint16 Dem_FailedMembers[AOSAR_DEM_DTC_COUNT];
 static Dem_TripType Dem_Trips[AOSAR_DEM_DTC_COUNT];
 static uint16 Dem_FirstTrip;
 static uint16 Dem_LastTrip;
+#ifdef DEM_RECONCILE_RISE
+static boolean Dem_AwaitingHistory;
+#endif /* defined(DEM_RECONCILE_RISE) */
 #ifdef AOSAR_DEM_NVM_ENTRY_COUNT
 /* While waiting for history, keep at most two positions per mapped
  * code, its first request and its latest possible rise. Only the
  * occupied prefix is read. Init consumes it once before normal use. */
-static boolean Dem_AwaitingHistory;
 #ifdef AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT
 /* One row per adaptable CDTC member in mapping order. Rises limits
  * reads to positions written since PreInit, even after wraparound. */
@@ -225,8 +233,10 @@ void Dem_StatusPreInit(void)
 #ifdef AOSAR_NATIVE_DEM_DTC
     Dem_FirstTrip = 0u;
     Dem_LastTrip = 0u;
-#ifdef AOSAR_DEM_NVM_ENTRY_COUNT
+#ifdef DEM_RECONCILE_RISE
     Dem_AwaitingHistory = TRUE;
+#endif /* defined(DEM_RECONCILE_RISE) */
+#ifdef AOSAR_DEM_NVM_ENTRY_COUNT
 #ifdef AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT
     for (uint32 i = 0u; i < DEM_LIMIT_ROWS; ++i) {
         Dem_EarlyLimits[i].Next = 0u;
@@ -543,7 +553,9 @@ static void Dem_QueueEarly(uint32 dtc, boolean queued)
     Dem_EarlyOrder[Dem_EarlyCount] = (uint16)dtc;
     ++Dem_EarlyCount;
 }
+#endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
 
+#ifdef DEM_RECONCILE_RISE
 /* At a provisional rise no reported member is still failed. A later
  * pass or lower limit cannot qualify an earlier edge. */
 static void Dem_MarkEarlyRise(uint32 dtc)
@@ -587,7 +599,7 @@ static void Dem_MarkEarlyRise(uint32 dtc)
 #endif /* defined(AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT) */
     }
 }
-#endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
+#endif /* defined(DEM_RECONCILE_RISE) */
 
 /* Append a mapped DTC, detaching its earlier request on requalification.
  * DTC indices are at most 65534. Zero denotes an absent link. */
@@ -681,11 +693,11 @@ static void Dem_TripReport(uint32 event, uint8 report)
         }
 #endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
 #endif /* defined(AOSAR_DEM_OCCURRENCE) */
-#ifdef AOSAR_DEM_NVM_ENTRY_COUNT
+#ifdef DEM_RECONCILE_RISE
         if (Dem_AwaitingHistory) {
             Dem_MarkEarlyRise(dtc);
         }
-#endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
+#endif /* defined(DEM_RECONCILE_RISE) */
         trip->Flags |= DEM_TRIP_RISE;
     }
     trip->Flags |= report;
@@ -940,8 +952,8 @@ void Dem_RestoreEntries(void)
         if ((status & DEM_MONITOR_STATUS_TF) != 0u) {
             ++Dem_FailedMembers[link->DtcIndex];
         }
-#ifdef AOSAR_DEM_NVM_ENTRY_COUNT
-        /* SWS_Dem_00787, SWS_Dem_01326. Any continuously failed
+#ifdef DEM_RECONCILE_RISE
+        /* SWS_Dem_00787, SWS_Dem_01326, SWS_Dem_00800. Any continuously failed
          * member invalidates every provisional rise of this code. */
         const uint32 event = link->EventIndex;
         Dem_TripType *trip = &Dem_Trips[link->DtcIndex];
@@ -973,14 +985,17 @@ void Dem_RestoreEntries(void)
             }
         }
 #endif /* defined(AOSAR_DEM_OCCURRENCE) */
-#else
+#endif /* defined(DEM_RECONCILE_RISE) */
+#ifndef AOSAR_DEM_NVM_ENTRY_COUNT
         if (Dem_HasRecord(link->DtcIndex, Dem_History[link->EventIndex].Bits)) {
             Dem_StoreEntry(link->DtcIndex, FALSE);
         }
-#endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
+#endif /* !defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
     }
-#ifdef AOSAR_DEM_NVM_ENTRY_COUNT
+#ifdef DEM_RECONCILE_RISE
     Dem_AwaitingHistory = FALSE;
+#endif /* defined(DEM_RECONCILE_RISE) */
+#ifdef AOSAR_DEM_NVM_ENTRY_COUNT
     for (uint32 i = 0u; i < Dem_EarlyCount; ++i) {
         const uint32 dtc = Dem_EarlyOrder[i];
         const Dem_TripType *trip = &Dem_Trips[dtc];

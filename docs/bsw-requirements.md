@@ -1739,8 +1739,12 @@ through combined members. Together with E14, `test_first_record` covers
 SWS_Dem_01062 for primary and user memories with the same DTC value.
 `test_reader_failure` and `test_shutdown_capture` check padding,
 continued collection and the reporting service. The reader also tries
-a nested read before publication (SWS_Dem_00996). Early reports,
-displacement, clear, aging and restart test the lifetime of the record.
+a nested read before publication (SWS_Dem_00996). For SWS_Dem_00800,
+`test_early_report` checks a failure reported before Init across DMC
+v2–v5 and v9. A restored failure suppresses a repeated report, but an
+accepted pass before the next failure permits capture. The
+[configurator cases](dem.md#diagnostic-snapshots) also exercise v10.
+Displacement, clear, aging and shutdown retries test record lifetime.
 The [configuration cases](../tests/integration/dem_freeze.cmake) reject
 split DIDs, invalid offsets, unsupported triggers and target drift.
 

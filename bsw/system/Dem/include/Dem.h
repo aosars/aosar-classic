@@ -37,7 +37,7 @@
 #define DEM_E_UNINIT              0x20u
 #define DEM_E_WRONG_CONDITION     0x40u
 
-/** @brief A data reader failed during snapshot capture (SWS_Dem_00463). */
+/** @brief A data reader failed during snapshot capture. */
 #define DEM_E_NODATAAVAILABLE 0x30u
 
 /** @brief Extended service results (SWS_Dem_91201). */

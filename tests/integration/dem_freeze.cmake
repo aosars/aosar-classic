@@ -53,5 +53,25 @@ endif()
 change("${ecu}/src/CanIf_Cfg.c" ".CanId = 0x321u"
     ".CanId = AOSAR_CAN_FD_FLAG | 0x321u")
 run_dem(ON)
+
+# Older images restore TF without ordered slots. Leave room for all
+# mapped codes and distinguish a repeated early report from a new edge.
+change("${dtc}" "1u, 0xffu" "3u, 0xffu")
+change("${block}" "${entries}" "${shutdown}")
+run_dem(OFF)
+change("${block}" "${shutdown}" "${first}")
+run_dem(ON)
+string(CONCAT aging "#define AOSAR_DEM_NVM_RECORD 86u\n"
+    "#define AOSAR_DEM_NVM_STATE_VERSION 4u\n"
+    "#define AOSAR_DEM_NVM_IMMEDIATE_COUNT 2u\n"
+    "#define AOSAR_DEM_NVM_AGING_COUNT 3u")
+change("${block}" "${first}" "${aging}")
+run_dem(OFF)
+change("${block}" "NVM_STATE_VERSION 4u" "NVM_STATE_VERSION 5u")
+change("${block}" "NVM_RECORD 86u"
+    "NVM_RECORD 98u\n#define AOSAR_DEM_NVM_INDICATOR_COUNT 6u")
+run_dem(ON)
+
+change("${dtc}" "3u, 0xffu" "1u, 0xffu")
 file(REMOVE "${block}" "${slots}")
 run_dem(OFF)

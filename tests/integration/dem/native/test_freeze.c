@@ -18,7 +18,7 @@
 #include "host_det.h"
 #include "unity.h"
 
-#ifdef AOSAR_DEM_NVM_ENTRY_COUNT
+#ifdef AOSAR_NATIVE_DEM_NVM
 #include "Aosar_DemNvM.h"
 #include "NvM.h"
 
@@ -50,7 +50,7 @@ Std_ReturnType Aosar_DemNvM_WriteBlock(uint16 id, const uint8 *data,
     (void)memcpy(image, data, length);
     return E_OK;
 }
-#endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
+#endif /* defined(AOSAR_NATIVE_DEM_NVM) */
 
 static uint8 voltage;
 static boolean reject;
@@ -121,12 +121,12 @@ void setUp(void)
     calls = 0u;
     voltage = 0x12u;
     reject = FALSE;
-#ifdef AOSAR_DEM_NVM_ENTRY_COUNT
+#ifdef AOSAR_NATIVE_DEM_NVM
     (void)memset(image, 0, sizeof(image));
     writes = 0u;
     rejectWrite = FALSE;
     NvM_Init(NULL_PTR);
-#endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
+#endif /* defined(AOSAR_NATIVE_DEM_NVM) */
     boot();
 }
 
@@ -256,7 +256,7 @@ static void test_displacement(void)
     expect_byte(1u, 0x123u, 0x78u);
 }
 
-#ifdef AOSAR_DEM_NVM_ENTRY_COUNT
+#ifdef AOSAR_NATIVE_DEM_NVM
 static void test_early_report(void)
 {
     Dem_Shutdown();
@@ -267,14 +267,25 @@ static void test_early_report(void)
     Dem_MainFunction();
     expect_byte(11u, 0u, 0x7au);
     Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT8(AOSAR_DEM_NVM_STATE_VERSION, image[3]);
     Dem_PreInit();
     report(11u, DEM_EVENT_STATUS_FAILED);
     Dem_Init(NULL_PTR);
     Dem_MainFunction();
     absent(11u, 1u, 0u, DEM_NO_SUCH_ELEMENT);
     TEST_ASSERT_EQUAL_UINT(1u, calls);
+    Dem_Shutdown();
+    Dem_PreInit();
+    report(11u, DEM_EVENT_STATUS_PASSED);
+    report(11u, DEM_EVENT_STATUS_FAILED);
+    Dem_Init(NULL_PTR);
+    Dem_MainFunction();
+    expect_byte(11u, 0u, 0x7au);
+    TEST_ASSERT_EQUAL_UINT(2u, calls);
 }
+#endif /* defined(AOSAR_NATIVE_DEM_NVM) */
 
+#ifdef AOSAR_DEM_NVM_ENTRY_COUNT
 static void test_restore(void)
 {
     report(1u, DEM_EVENT_STATUS_FAILED);
@@ -325,9 +336,13 @@ int main(void)
     RUN_TEST(test_reader_failure);
     RUN_TEST(test_shutdown_capture);
     RUN_TEST(test_rejection);
-    RUN_TEST(test_displacement);
-#ifdef AOSAR_DEM_NVM_ENTRY_COUNT
+    if (Aosar_DemMemories[0].Capacity == 1u) {
+        RUN_TEST(test_displacement);
+    }
+#ifdef AOSAR_NATIVE_DEM_NVM
     RUN_TEST(test_early_report);
+#endif /* defined(AOSAR_NATIVE_DEM_NVM) */
+#ifdef AOSAR_DEM_NVM_ENTRY_COUNT
     RUN_TEST(test_restore);
     RUN_TEST(test_aging);
 #endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */

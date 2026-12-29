@@ -306,12 +306,18 @@ testFailed edge can capture a new record. Keep the readers available
 through shutdown. A storage retry does not run them again.
 
 The [host tests](../tests/integration/dem/native/test_freeze.c) cover
-volatile entries and DMC v9. Two isolated configurator previews over
+volatile entries and DMC v2–v5 and v9. Two isolated configurator previews over
 v10 used Classical CAN with combined events and CAN FD with combination
 disabled. Both returned `12 34 FF` for DID F1A1 on a failed quality
 read and `12 34 56` after clear and recapture. DID 0123 stayed
-`AB CD EF`. These overlays test the table contract. The generator
-does not yet emit the snapshot configuration.
+`AB CD EF`.
+
+Six further ECUC previews paired default and GUI reference orders on
+v5, v9 and v10. Reordering moved the failed element to the first byte
+of F1A1 (`FF 12 34`). Both the first write and shutdown images matched
+byte for byte within each pair. Repeating a stored failure before Init
+did not invoke the reader. Passing first and then failing did. These
+previews test the table contract independently of the released generator.
 
 ## Occurrence counters
 

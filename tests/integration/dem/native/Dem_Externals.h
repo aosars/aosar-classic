@@ -11,11 +11,50 @@
 
 #include "Std_Types.h"
 
+/**
+ * @name Synchronous readers for Dem main processing and shutdown
+ * @brief The caller lends each reader a non-null writable buffer for
+ *        the duration of the call. Readers run serially in task context.
+ * @{
+ */
+
+/**
+ * @brief Sample network status.
+ * @param[out] Buffer One byte for network status.
+ * @retval E_OK The byte was written.
+ */
 Std_ReturnType App_DemReadNetwork(uint8 *Buffer);
+
+/**
+ * @brief Sample the supply voltage.
+ * @param[out] Buffer One byte for voltage.
+ * @retval E_OK The byte was written.
+ */
 Std_ReturnType App_DemReadVoltage(uint8 *Buffer);
+
+/**
+ * @brief Check read isolation and simulate partial acquisition.
+ * @param[out] Buffer Two bytes for quality.
+ * @retval E_OK Both bytes were written.
+ * @retval E_NOT_OK Only the first byte was written. Discard both.
+ */
 Std_ReturnType App_DemReadQuality(uint8 *Buffer);
+
+/**
+ * @brief Sample the second DID in the primary frame.
+ * @param[out] Buffer One byte for state.
+ * @retval E_OK The byte was written.
+ */
 Std_ReturnType App_DemReadState(uint8 *Buffer);
+
+/**
+ * @brief Sample the user memory DID.
+ * @param[out] Buffer One byte for service status.
+ * @retval E_OK The byte was written.
+ */
 Std_ReturnType App_DemReadService(uint8 *Buffer);
+
+/** @} */
 
 #define AOSAR_DEM_FREEZE_READERS \
     { App_DemReadNetwork, App_DemReadVoltage, App_DemReadQuality, \
