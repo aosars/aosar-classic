@@ -224,7 +224,7 @@ Every group stays in scope even when an ECU omits it.
 | P3 | 3 | Exercise CanIf, Det and SchM failure paths |
 | P4 | 5 | Connect Dcm, event memory and inhibition. P1 covers Dem cycles, UDS state, DTC lookup, allocation, overflow, displacement with ordered recovery, clear, aging, ordinary indicators and explicit block initialization |
 | P5 | 6 | Coordinate startup, communication and network sleep. P1 already exercises direct ComM users with CanSM and Nm |
-| P6 | 14 | Bind OS, RTE, drivers, storage and the CRC library. P1 checks queued permanent and temporary RAM, initialization writes, DMC v2–v5 recovery and v9 shutdown storage with competing entries on one NvM block |
+| P6 | 14 | Bind OS, RTE, drivers, storage and the CRC library. P1 checks queued permanent and temporary RAM, initialization writes, DMC v2–v5 recovery and v9 first writes and shutdown with competing entries on one NvM block |
 | P7 | 30 | Add I/O, supervision, protection, timing and nine more libraries |
 | P8 | 19 | Add CAN XL, LIN, FlexRay, J1939 and bus time synchronization |
 | P9 | 20 | Test Ethernet, IP services, DDS, charging and remote data capture |

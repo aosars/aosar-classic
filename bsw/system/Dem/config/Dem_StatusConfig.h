@@ -140,16 +140,19 @@ _Static_assert((AOSAR_DEM_NVM_AGING_COUNT) == DEM_AGING_ROWS,
 #error "Missing Dem aging policy"
 #endif /* defined(AOSAR_DEM_NVM_AGING_COUNT) */
 #endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
-#ifdef DEM_HAS_IMMEDIATE
+/* DMC v9 records the first occurrence through the resident key. */
+#if defined(DEM_HAS_IMMEDIATE) && !defined(AOSAR_DEM_NVM_ENTRY_COUNT)
 #define DEM_FIRST_ROWS (AOSAR_DEM_DTC_IMMEDIATE_COUNT)
 _Static_assert((AOSAR_DEM_NVM_IMMEDIATE_COUNT) == DEM_FIRST_ROWS,
                "Invalid immediate Dem storage");
 #else
 #define DEM_FIRST_ROWS 0u
-#ifdef AOSAR_DEM_NVM_IMMEDIATE_COUNT
+/* Dem_Config.h rejects separate v9 flags for all block clients. */
+#if defined(AOSAR_DEM_NVM_IMMEDIATE_COUNT) && \
+    !defined(AOSAR_DEM_NVM_ENTRY_COUNT)
 #error "Missing immediate Dem storage"
-#endif /* defined(AOSAR_DEM_NVM_IMMEDIATE_COUNT) */
-#endif /* defined(DEM_HAS_IMMEDIATE) */
+#endif /* Unmatched flags in earlier layouts */
+#endif /* First-occurrence flags in DMC v3 through v5 */
 #ifdef AOSAR_DEM_INDICATOR_LINK_COUNT
 #define DEM_LAMP_ROWS (AOSAR_DEM_INDICATOR_LINK_COUNT)
 _Static_assert((AOSAR_DEM_NVM_INDICATOR_COUNT) == DEM_LAMP_ROWS,
@@ -162,9 +165,9 @@ _Static_assert((AOSAR_DEM_NVM_INDICATOR_COUNT) == DEM_LAMP_ROWS,
 #endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
 
 #ifdef AOSAR_DEM_NVM_ENTRY_COUNT
-#if !defined(AOSAR_NATIVE_DEM_DTC) || defined(DEM_HAS_IMMEDIATE)
-#error "Ordered Dem entries require shutdown storage of mapped DTCs"
-#endif /* Missing DTC table or first-occurrence storage */
+#ifndef AOSAR_NATIVE_DEM_DTC
+#error "Ordered Dem entries require mapped DTCs"
+#endif /* !defined(AOSAR_NATIVE_DEM_DTC) */
 #define DEM_STATE_VERSION 9u
 #define DEM_ENTRY_BYTES \
     (2u * ((AOSAR_DEM_DTC_MEMORY_COUNT) + (AOSAR_DEM_NVM_ENTRY_COUNT)))
@@ -351,11 +354,15 @@ static inline boolean Dem_ValidDtcs(void)
     for (uint32 i = 0u; i < (AOSAR_DEM_DTC_MEMORY_COUNT); ++i) {
         capacity += Aosar_DemMemories[i].Capacity;
     }
-    if ((capacity != (AOSAR_DEM_NVM_ENTRY_COUNT)) ||
-        (Aosar_DemDtcLayoutId != (AOSAR_DEM_NVM_CONFIG))) {
+    if (capacity != (AOSAR_DEM_NVM_ENTRY_COUNT)) {
         return FALSE;
     }
 #endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
+#if defined(AOSAR_DEM_NVM_ENTRY_COUNT) || defined(DEM_HAS_IMMEDIATE)
+    if (Aosar_DemDtcLayoutId != (AOSAR_DEM_NVM_CONFIG)) {
+        return FALSE;
+    }
+#endif /* Ordered entries or first occurrence */
 #if (defined(AOSAR_NATIVE_DEM_NVM) && !defined(AOSAR_DEM_NVM_ENTRY_COUNT)) || \
     ((AOSAR_DEM_COMBINE_ON_STORAGE) == STD_OFF)
     uint16 mapped[AOSAR_DEM_DTC_MEMORY_COUNT] = { 0u };
@@ -510,9 +517,6 @@ static inline boolean Dem_ValidOwner(uint32 dtc)
 static inline boolean Dem_ValidTriggers(void)
 {
 #ifdef DEM_HAS_IMMEDIATE
-    if (Aosar_DemDtcLayoutId != (AOSAR_DEM_NVM_CONFIG)) {
-        return FALSE;
-    }
     for (uint32 i = 0u; i < (AOSAR_DEM_DTC_IMMEDIATE_COUNT); ++i) {
         const uint32 dtc = Aosar_DemImmediateDtcs[i];
         if (((i > 0u) && (dtc <= Aosar_DemImmediateDtcs[i - 1u])) ||

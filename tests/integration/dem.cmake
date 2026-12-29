@@ -103,7 +103,7 @@ if(cross)
 endif()
 reject_change("${block}" "#define AOSAR_DEM_NVM_STATE_VERSION 9u"
     "enum { AOSAR_DEM_NVM_STATE_VERSION = 9u };"
-    "Ordered Dem entries require shutdown storage")
+    "Ordered Dem entries require v9 without separate flags")
 reject_change("${block}" "NVM_RECORD 75u" "NVM_RECORD 74u"
     "Invalid shared Dem image")
 run_dem(OFF)
@@ -121,6 +121,15 @@ change("${c}" "TRUE }\n    };" "FALSE }\n    };")
 set(monitor_only ON)
 run_dem(OFF)
 accept_config()
+
+# An ordered state owner also needs no counter client or block backend.
+file(READ "${block}" empty_slots)
+change("${block}" "NVM_RECORD 58u" "NVM_RECORD 63u")
+change("${block}" "STATE_VERSION 3u"
+    "STATE_VERSION 9u\n#define AOSAR_DEM_NVM_ENTRY_COUNT 2u")
+run_dem(OFF)
+accept_config()
+write_input("${block}" "${empty_slots}")
 
 # Keep just the monitor-internal events. Switch both builds to a volatile
 # ECU with no Com or CanSM reports and no counter or timer arrays.

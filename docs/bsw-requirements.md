@@ -1644,11 +1644,28 @@ a partial lamp count when bit 5 contradicts the displacement policy
 (SWS_Dem_01186). The counter-only fixture
 checks byte preservation when the application owns the list.
 
-E12 H covers serial displacement in RAM and v9 shutdown storage with
-default pending and confirmed resets. The generator does not expose
-those two switches. Reallocation with resets disabled, diagnostic
-record capture, immediate writes under contention and multi-client
-service contracts remain open.
+E09 and E12 share the v9 entry tests. `test_ordered_first` and
+`test_first_competition` cover admission, rearming, rejection and
+displacement under three policies. `test_deferred_victim` restores a
+combined code after a deferred eviction. `test_first_vacancy` checks a
+released slot in a full image. `test_first_fdc` checks admission before
+failure. `test_first_rollback` checks same-tick ordering across origins,
+rollback and a byte-identical shutdown retry. The two builds reject
+invalid immediate lists. Generic also rejects target-only changes to
+the index type or count, then accepts the repaired input.
+
+For E09, E11 and E12, `test_first_chain` checks SWS_Dem_01237,
+SWS_Dem_01238 and SWS_Dem_00443 across two successive evictions.
+The intermediate key waits for shutdown or fails its first write.
+Restarting from the final admission preserves the displaced group's
+saved TF, lamp count and overflow. `test_first_chain_clear` checks
+that an intervening clear resets that history without adding overflow.
+
+E12 H covers serialized admission and v9 recovery with default pending
+and confirmed resets. The generator does not expose those two switches.
+Reallocation with resets disabled, diagnostic record capture and
+multi-client service contracts remain open. ECUC_Dem_00127 stays P
+until the configurator emits the combined policy and binds its layout ID.
 
 E13 covers SWS_Dem_01420 through SWS_Dem_01425 for one fully owned
 block. `test_initialization`, `test_busy_startup` and
@@ -1666,6 +1683,11 @@ Volatile and shared counter profiles reject the request. In shared v3
 and v9, a failed read leaves the application image intact.
 `dem.cmake` checks rejection of an externally defined `DEM_OWNS_BLOCK`
 in v3 and a target-only definition in v9, then verifies recovery.
+`test_poll_initialization` compares the failed initialization write to
+a full clean record. `test_early_first` keeps that failure visible
+through a successful first write. `test_shared_failure` changes just
+one restored v3 or v9 counter and checks every byte including the CRC.
+Zero-slot v9 clients also link without a backend (E13 and V01).
 A separate C99 check covered eight [v9 development samples](dem.md#evidence-and-limits)
 with the original generated Dem tables and shutdown images.
 SWS_Dem_91199 and SWS_Dem_91200 stay P pending multi-block coordination and RTE.
@@ -1690,7 +1712,7 @@ MemIf remain open.
 | E06 | H | [SWS_Dem_01318][E06] | Operation cycles and confirmation |
 | E07 | H | [SWS_Dem_01285][E07] | Asynchronous UDS status |
 | E08 | H | [SWS_Dem_00441][E08] | DTC selection, combination and clear |
-| E09 | H | [SWS_Dem_01237][E09] | First occurrence and shutdown storage |
+| E09 | H | [SWS_Dem_01237][E09] | First occurrence and shutdown under contention |
 | E10 | H | [SWS_Dem_00493][E10] | DTC aging and reoccurrence |
 | E11 | H | [SWS_Dem_00566][E11] | Ordinary indicators and WIR |
 | E12 | H | [SWS_Dem_00397][E12] | Event memory, overflow and displacement |

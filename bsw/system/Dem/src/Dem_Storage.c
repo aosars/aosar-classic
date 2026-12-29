@@ -107,7 +107,8 @@ static sint16 Dem_Decode(uint32 slot)
  * bytes. Check the exact version and record size in Dem_StatusConfig. */
 #define DEM_CYCLE_OFFSET (14u + (4u * (AOSAR_DEM_NVM_COUNT)))
 #define DEM_EVENT_OFFSET (DEM_CYCLE_OFFSET + (2u * (AOSAR_DEM_CYCLE_COUNT)))
-#if defined(DEM_HAS_IMMEDIATE) || defined(AOSAR_DEM_DTC_AGING_COUNT) || \
+#if (defined(DEM_HAS_IMMEDIATE) && !defined(AOSAR_DEM_NVM_ENTRY_COUNT)) || \
+    defined(AOSAR_DEM_DTC_AGING_COUNT) || \
     defined(AOSAR_DEM_INDICATOR_LINK_COUNT)
 #define DEM_FIRST_OFFSET \
     (DEM_EVENT_OFFSET + (DEM_EVENT_BYTES * (AOSAR_DEM_EVENT_COUNT)))
@@ -154,28 +155,27 @@ static boolean Dem_Contains(uint32 offset, uint32 count, uint32 key)
 /* A test failure without pending, or a lamp count without pending
  * or healing, can belong to a displaced member. Its retained bit 5
  * alone cannot justify a resident entry after overflow. */
-static boolean Dem_AdmissionHistory(uint32 event, uint8 mask)
+static boolean Dem_DisplacedMember(uint32 event)
 {
     const uint32 offset = DEM_EVENT_OFFSET + (DEM_EVENT_BYTES * event);
     const uint8 bits = NvM_Block.Ram[offset + 2u];
-    if ((bits & mask) == 0u) {
-        return FALSE;
-    }
     if ((bits & DEM_UDS_STATUS_PDTC) != 0u) {
-        return TRUE;
+        return FALSE;
     }
     if ((bits & (DEM_UDS_STATUS_TF | DEM_UDS_STATUS_TFTOC)) != 0u) {
-        return FALSE;
+        return TRUE;
     }
 #ifdef AOSAR_DEM_INDICATOR_LINK_COUNT
     for (uint32 i = Dem_FirstLamp(event); Dem_LampOf(i, event); ++i) {
         const uint32 lamp = DEM_LAMP_OFFSET + (2u * i);
-        if ((NvM_Block.Ram[lamp] != 0u) && (NvM_Block.Ram[lamp + 1u] == 0u)) {
-            return FALSE;
+        if ((NvM_Block.Ram[lamp] != 0u) &&
+            (((bits & DEM_UDS_STATUS_TFSLC) == 0u) ||
+             (NvM_Block.Ram[lamp + 1u] == 0u))) {
+            return TRUE;
         }
     }
 #endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
-    return TRUE;
+    return FALSE;
 }
 
 /* A resident must have a mapped member. Only FDC can precede a failure. */
@@ -191,10 +191,14 @@ static boolean Dem_ValidResident(uint32 memory, uint32 dtc)
                            : DEM_UDS_STATUS_TFSLC;
     for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
         const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
-        if ((link->DtcIndex == dtc) &&
-            ((trigger == AOSAR_DEM_TRIGGER_ON_FDC_THRESHOLD) ||
-             Dem_AdmissionHistory(link->EventIndex, mask))) {
-            return TRUE;
+        if (link->DtcIndex == dtc) {
+            const uint32 event = link->EventIndex;
+            const uint32 row = DEM_EVENT_OFFSET + (DEM_EVENT_BYTES * event);
+            const uint8 bits = NvM_Block.Ram[row + 2u];
+            if ((trigger == AOSAR_DEM_TRIGGER_ON_FDC_THRESHOLD) ||
+                (((bits & mask) != 0u) && !Dem_DisplacedMember(event))) {
+                return TRUE;
+            }
         }
     }
     return FALSE;
@@ -358,7 +362,7 @@ static boolean Dem_ValidHistory(uint32 index)
     return (trips < threshold) && (pending == (trips != 0u));
 }
 
-#ifdef DEM_HAS_IMMEDIATE
+#if defined(DEM_HAS_IMMEDIATE) && !defined(AOSAR_DEM_NVM_ENTRY_COUNT)
 static boolean Dem_ValidOccurrence(uint32 index)
 {
     const uint32 dtc = Aosar_DemImmediateDtcs[index];
@@ -393,7 +397,7 @@ static boolean Dem_ValidOccurrence(uint32 index)
                   ((flag == 1u) &&
                    (trigger == AOSAR_DEM_TRIGGER_ON_FDC_THRESHOLD)));
 }
-#endif /* defined(DEM_HAS_IMMEDIATE) */
+#endif /* First-occurrence flags in DMC v3 through v5 */
 
 #ifdef AOSAR_DEM_INDICATOR_LINK_COUNT
 static boolean Dem_ValidLamp(uint32 i)
@@ -552,13 +556,13 @@ static boolean Dem_ValidState(void)
         }
     }
 #endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
-#ifdef DEM_HAS_IMMEDIATE
+#if defined(DEM_HAS_IMMEDIATE) && !defined(AOSAR_DEM_NVM_ENTRY_COUNT)
     for (uint32 i = 0u; i < (AOSAR_DEM_DTC_IMMEDIATE_COUNT); ++i) {
         if (!Dem_ValidOccurrence(i)) {
             return FALSE;
         }
     }
-#endif /* defined(DEM_HAS_IMMEDIATE) */
+#endif /* First-occurrence flags in DMC v3 through v5 */
     return TRUE;
 }
 #endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
@@ -695,11 +699,11 @@ boolean Dem_Restore(void)
         Dem_Lamps[i].Healing = NvM_Block.Ram[offset + 1u];
     }
 #endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
-#ifdef DEM_HAS_IMMEDIATE
+#if defined(DEM_HAS_IMMEDIATE) && !defined(AOSAR_DEM_NVM_ENTRY_COUNT)
     for (uint32 i = 0u; i < (AOSAR_DEM_DTC_IMMEDIATE_COUNT); ++i) {
         Dem_Occurred[i] = NvM_Block.Ram[DEM_FIRST_OFFSET + i] != 0u;
     }
-#endif /* defined(DEM_HAS_IMMEDIATE) */
+#endif /* First-occurrence flags in DMC v3 through v5 */
 #endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
     return TRUE;
 }
@@ -813,10 +817,96 @@ static void Dem_EncodeAge(uint32 index)
 #endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
 #endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
 
+#if defined(DEM_HAS_IMMEDIATE) && defined(AOSAR_DEM_NVM_ENTRY_COUNT)
+/* Apply only the removal to the committed rows. Never copy a victim's
+ * subsequent monitor, counter, threshold or lamp changes from RAM. */
+static void Dem_RemoveKey(uint32 dtc, boolean displaced)
+{
+    uint8 mask = DEM_UDS_STATUS_CDTC | DEM_UDS_STATUS_PDTC;
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
+    mask |= Dem_PolicyBit(AOSAR_DEM_AGING_CLEAR_TFSLC, DEM_UDS_STATUS_TFSLC);
+    const uint32 age = Dem_AgingIndex(dtc);
+    if (age < (AOSAR_DEM_DTC_AGING_COUNT)) {
+        Dem_Write(DEM_AGE_OFFSET + (2u * age), 2u, 0u);
+    }
+#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
+    for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
+        const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
+        if (link->DtcIndex != dtc) {
+            continue;
+        }
+        const uint32 event = link->EventIndex;
+        const uint32 row = DEM_EVENT_OFFSET + (DEM_EVENT_BYTES * event);
+        if (displaced) {
+            NvM_Block.Ram[row + 2u] &= (0xffu ^ mask);
+        } else {
+            NvM_Block.Ram[row + 2u] = DEM_INITIAL_UDS;
+#ifdef AOSAR_DEM_INDICATOR_LINK_COUNT
+            for (uint32 j = Dem_FirstLamp(event); Dem_LampOf(j, event); ++j) {
+                Dem_Write(DEM_LAMP_OFFSET + (2u * j), 2u, 0u);
+            }
+#endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
+        }
+        NvM_Block.Ram[row + 3u] = 0u;
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
+        NvM_Block.Ram[row + 5u] = 0u;
+#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
+    }
+}
+
+/* Project one admission onto the durable order. A shutdown-only clear,
+ * aging or displacement can leave a full prefix with a vacant RAM slot.
+ * Reuse just one obsolete key in that case. All live keys still fit
+ * because the new code already owns a slot in the same origin. */
+static void Dem_StoreKey(uint32 dtc, uint32 victim)
+{
+    const uint32 memory = Dem_MemoryOf(dtc);
+    const uint32 offset = Dem_OriginOffset(memory);
+    const uint32 count = NvM_Block.Ram[offset];
+    const uint32 capacity = Aosar_DemMemories[memory].Capacity;
+    uint32 removed = victim;
+    if ((count == capacity) && !Dem_Contains(offset, count, victim + 1u) &&
+        !Dem_Contains(offset, count, dtc + 1u)) {
+        for (uint32 i = 0u; i < count; ++i) {
+            const uint32 old = Dem_Key(offset, i) - 1u;
+            if (!Dem_Stored(old)) {
+                removed = old;
+                break;
+            }
+        }
+    }
+    uint32 next = 0u;
+    const uint32 start = offset + 2u;
+    for (uint32 i = 0u; i < count; ++i) {
+        const uint32 old = Dem_Key(offset, i) - 1u;
+        if (old == removed) {
+            /* A deferred or failed write can leave an earlier victim
+             * here instead of the code just displaced in RAM. */
+            const boolean displaced = Dem_WasDisplaced(old);
+            if (displaced) {
+                NvM_Block.Ram[offset + 1u] = 1u;
+            }
+            Dem_RemoveKey(old, displaced);
+        } else if (old != dtc) {
+            Dem_Write(start + (2u * next), 2u, old + 1u);
+            ++next;
+        } else {
+            /* Move a rearmed key to the end. */
+        }
+    }
+    Dem_Write(start + (2u * next), 2u, dtc + 1u);
+    ++next;
+    NvM_Block.Ram[offset] = (uint8)next;
+    if (next < count) {
+        Dem_Write(start + (2u * next), 2u, 0u);
+    }
+}
+#endif /* Ordered entries with first storage */
+
 #ifdef DEM_HAS_IMMEDIATE
 /* Begin with the last valid image or the defaults after a reset or
  * repair. Exclude unrelated live changes and failed immediate writes. */
-void Dem_StoreFirst(uint32 index)
+void Dem_StoreFirst(uint32 index, uint32 victim)
 {
     if (!Dem_Available()) {
         return;
@@ -832,6 +922,14 @@ void Dem_StoreFirst(uint32 index)
         const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
         if (link->DtcIndex == Aosar_DemImmediateDtcs[index]) {
             Dem_EncodeEvent(link->EventIndex);
+#ifdef AOSAR_DEM_NVM_ENTRY_COUNT
+            /* A deferred eviction can precede re-admission by another
+             * member. Carry the evidence required by this member only. */
+            if (Dem_DisplacedMember(link->EventIndex)) {
+                const uint32 memory = Dem_MemoryOf(link->DtcIndex);
+                NvM_Block.Ram[Dem_OriginOffset(memory) + 1u] = 1u;
+            }
+#endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
 #ifdef DEM_HAS_COUNTER_SLOTS
             while ((slot < (AOSAR_DEM_NVM_COUNT)) &&
                    (Aosar_DemNvMSlots[slot].EventIndex < link->EventIndex)) {
@@ -852,7 +950,12 @@ void Dem_StoreFirst(uint32 index)
 #endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
     /* Clearing and retriggering can reproduce exactly the prior bytes. */
     Dem_Dirty = TRUE;
+#ifdef AOSAR_DEM_NVM_ENTRY_COUNT
+    Dem_StoreKey(Aosar_DemImmediateDtcs[index], victim);
+#else
+    (void)victim;
     Dem_PutByte(DEM_FIRST_OFFSET + index, 1u);
+#endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
     if (!Dem_Commit()) {
         for (uint32 i = 0u; i < (AOSAR_DEM_NVM_BYTES); ++i) {
             NvM_Block.Ram[i] = Dem_Backup[i];
@@ -901,11 +1004,11 @@ boolean Dem_Save(void)
         Dem_EncodeAge(i);
     }
 #endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
-#ifdef DEM_HAS_IMMEDIATE
+#if defined(DEM_HAS_IMMEDIATE) && !defined(AOSAR_DEM_NVM_ENTRY_COUNT)
     for (uint32 i = 0u; i < (AOSAR_DEM_DTC_IMMEDIATE_COUNT); ++i) {
         Dem_PutByte(DEM_FIRST_OFFSET + i, Dem_Occurred[i] ? 1u : 0u);
     }
-#endif /* defined(DEM_HAS_IMMEDIATE) */
+#endif /* First-occurrence flags in DMC v3 through v5 */
 #endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
     return Dem_Commit();
 }

@@ -47,9 +47,10 @@ Std_ReturnType Dem_CheckInitialization(boolean finish);
 /**
  * @brief Persist one DTC from the scheduled context.
  * @param[in] index Valid index in the immediate DTC list.
+ * @param[in] victim Displaced DTC index or the DTC count if none.
  * @note Failure restores the previous RAM image for the next DTC.
  */
-void Dem_StoreFirst(uint32 index);
+void Dem_StoreFirst(uint32 index, uint32 victim);
 #endif /* defined(DEM_HAS_IMMEDIATE) */
 
 /**

@@ -204,7 +204,7 @@ otherwise confirmed or failed-since-clear history. A preliminary
 FDC-only entry without either marker lasts for the current boot.
 Changing capacity does not change a legacy block or consume padding.
 
-**Ordered shutdown storage.** Use the opt-in [DMC v9 configuration](bsw-configuration.md#generated-dem-event-tables)
+**Ordered storage.** Use the opt-in [DMC v9 configuration](bsw-configuration.md#generated-dem-event-tables)
 when mapped codes compete for slots across restarts. Each origin keeps
 its residents in oldest-first order and preserves overflow even when
 aging or individual clears release every slot. A combined code consumes
@@ -220,11 +220,38 @@ the code. Until Init, Dem reserves two 16-bit positions per mapping
 for the first request and the last possible rise, plus one flag per
 event. Repeated reports reuse these positions.
 
-Keep v3–v5 for immediate storage. A first write must not publish another
-code's deferred changes. Version 9 commits the whole set at shutdown
-and rejects first-write lists. Explicitly migrate or reinitialize a
-block before changing formats. The native status owner treats a wrong
-version or layout ID as an invalid image and repairs it at shutdown.
+**First occurrence under contention.** For
+[SWS_Dem_01237 and SWS_Dem_01238](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=231),
+select the DTCs that need an immediate write. In v9 the first trigger
+is the admission of a code to its origin. A combined code has one key.
+Process new keys in admission order, even within one main call. A rejected
+candidate, another failed member or a refresh of an existing key causes
+no first write. Clearing, aging or displacement frees the key. The next
+successful admission can write again.
+
+Each first write starts from the last committed image or the defaults.
+It updates the selected members, their stored counters, aging and lamp
+state and moves the key to the newest position. Other keys keep their
+committed order. Displacing a committed key applies the removal rules
+to its saved history. If an earlier release still occupies the last
+available slot on disk, retire just one absent key before appending.
+Use that key's last release reason, even across a deferred or failed
+write. An eviction retains the saved monitor and lamp progress.
+An explicit clear cancels that history.
+Preserve committed overflow. Record a new overflow only for a committed
+victim or to explain displaced history in a returning combined code.
+An unrelated rejection, pending clear or change of cycle qualification
+waits for shutdown.
+
+For example, if A waits for shutdown and B needs immediate storage,
+admitting A then B to an empty two-slot memory persists B alone.
+Shutdown saves A then B. A failed first write rolls back the image
+used by the next code. Dem keeps the live changes for shutdown. A
+failed shutdown freezes the complete image for retry.
+
+Migrate or explicitly initialize when changing the layout. A version
+or layout ID mismatch selects defaults. The next successful first
+write or shutdown can replace the old image.
 
 ## Aging and ordinary indicators
 
@@ -396,6 +423,15 @@ indicators with no counter slots. Layout IDs and CRCs matched. The C99
 application restored each image without rewriting it and repeated all
 four initialization checks. Native and Generic builds passed. These
 samples cover shutdown storage only.
+
+For a second run, independent copies of the same eight ECUs added a
+sorted first-write list and a new layout ID. The C99 application
+checked rejection of the old layout, first admission, isolation of a
+deferred neighbor, capacity decisions and restart on native builds.
+Generic compiled the same tables. In the two zero-counter examples
+event 65535 requires monitor data, so standard reporting rejects it.
+The other six exercise the same UDS code in separate origins.
+Direct generation of the combined policy still needs verification.
 
 In copies of the configurator's `dem-aging` and `dem-indicators`
 packages paired with `comm`, native and Generic checks accept three

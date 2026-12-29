@@ -3,7 +3,7 @@
 
 /**
  * @file test_entries.c
- * @brief Exercise ordered shutdown storage through public Dem and NvM calls.
+ * @brief Check ordered storage through public Dem and NvM calls.
  */
 
 #include "Dem.h"
@@ -15,6 +15,7 @@
 #include "NvM.h"
 #include "Rte_Dem_Type.h"
 #include "SchM_Dem.h"
+#include "SchM_NvM.h"
 #include "Std_Types.h"
 #include "entry_checks.h"
 #include "status_crc.h"
@@ -22,7 +23,7 @@
 
 #include <string.h>
 
-/* Two slots in primary and one in user memory, before padding and CRC. */
+/* One or two slots in primary and one in user memory, before padding. */
 #ifdef AOSAR_DEM_NVM_INDICATOR_COUNT
 #define ORDER 92u
 #elif defined(AOSAR_DEM_NVM_AGING_COUNT)
@@ -58,6 +59,10 @@ Std_ReturnType Aosar_DemNvM_WriteBlock(uint16 id, const uint8 *data,
         (void)memcpy(frozen, data, sizeof(frozen));
         return E_NOT_OK;
     }
+#ifdef AOSAR_DEM_DTC_IMMEDIATE_COUNT
+    /* Keep the preceding successful block for same-tick order checks. */
+    (void)memcpy(frozen, image, sizeof(frozen));
+#endif /* defined(AOSAR_DEM_DTC_IMMEDIATE_COUNT) */
     (void)memcpy(image, data, sizeof(image));
     return E_OK;
 }
@@ -91,6 +96,310 @@ static void round_trip(void)
     Dem_Shutdown();
     TEST_ASSERT_EQUAL_UINT(saved, writes);
     boot();
+}
+
+#ifdef AOSAR_DEM_DTC_IMMEDIATE_COUNT
+/* Reopen exactly the first write, discarding the later shutdown. */
+static void restart_first(void)
+{
+    uint8 first[sizeof(image)];
+    (void)memcpy(first, image, sizeof(first));
+    Dem_Shutdown();
+    (void)memcpy(image, first, sizeof(image));
+    boot();
+    round_trip();
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(first, image, sizeof(first));
+}
+
+#if (AOSAR_DEM_DTC_IMMEDIATE_COUNT) == 2u
+/* The saved group loses its slot to event 11. When 13 displaces 11,
+ * preserve the group's committed TF and lamp count unless cleared. */
+static void first_chain(boolean cleared)
+{
+    const boolean reject = Aosar_DemImmediateDtcs[0] == 0u;
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    round_trip();
+    TEST_ASSERT_EQUAL_UINT8(2u, image[ORDER + 2u]);
+    TEST_ASSERT_EQUAL_UINT8(1u, image[80]);
+    const unsigned saved = writes;
+    rejectWrite = reject;
+    report(11u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    rejectWrite = FALSE;
+    TEST_ASSERT_EQUAL_UINT(saved + (reject ? 1u : 0u), writes);
+    resident(SINGLE, TRUE);
+    resident(GROUP_CODE, FALSE);
+    if (cleared) {
+        clear(PRIMARY, GROUP_CODE);
+    }
+    report(13u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(saved + (reject ? 2u : 1u), writes);
+    TEST_ASSERT_EQUAL_UINT8(3u, image[ORDER + 2u]);
+    TEST_ASSERT_EQUAL_UINT8(0x50u, image[46]);
+    restart_first();
+    memory(PRIMARY, 1u, !cleared);
+    resident(URGENT, TRUE);
+    TEST_ASSERT_EQUAL_UINT8(cleared ? 0x50u : 0x03u, image[34]);
+    TEST_ASSERT_EQUAL_UINT8(cleared ? 0u : 1u, image[80]);
+    TEST_ASSERT_EQUAL_UINT8(3u, image[16]);
+}
+
+static void test_first_chain(void)
+{
+    first_chain(FALSE);
+}
+
+static void test_first_chain_clear(void)
+{
+    first_chain(TRUE);
+}
+
+/* A deferred replacement clears pending on member 1. Member 2 brings
+ * the group back before shutdown. Its history explains the overflow. */
+static void test_deferred_victim(void)
+{
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    report(11u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    report(13u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    resident(GROUP_CODE, FALSE);
+    memory(PRIMARY, 2u, TRUE);
+    report(65535u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(2u, writes);
+    TEST_ASSERT_EQUAL_UINT8(0u, image[ORDER + 1u]);
+    TEST_ASSERT_EQUAL_UINT8(2u, image[ORDER + 2u]);
+    clear(PRIMARY, SINGLE);
+    report(2u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(3u, writes);
+    restart_first();
+    memory(PRIMARY, 1u, TRUE);
+    memory(SERVICE, 1u, FALSE);
+    resident(GROUP_CODE, TRUE);
+    resident(URGENT, FALSE);
+}
+#else
+static void test_ordered_first(void)
+{
+    /* Event 11 waits until shutdown. Only 1 and 2 share the first write. */
+    report(11u, DEM_EVENT_STATUS_FAILED);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    report(2u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    memory(PRIMARY, 2u, FALSE);
+    TEST_ASSERT_EQUAL_UINT(1u, writes);
+    TEST_ASSERT_EQUAL_UINT8(1u, image[ORDER]);
+    TEST_ASSERT_EQUAL_UINT8(2u, image[ORDER + 2u]);
+    TEST_ASSERT_EQUAL_UINT8(3u, image[16]);
+    TEST_ASSERT_EQUAL_UINT8(3u, image[20]);
+    uint8 primary[sizeof(image)];
+    (void)memcpy(primary, image, sizeof(primary));
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    Dem_MainFunction();
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(1u, writes);
+    report(65535u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(2u, writes);
+    /* All rows before the service event, including counters and UDS. */
+#ifdef AOSAR_DEM_NVM_AGING_COUNT
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(primary, image, 68u);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(&primary[74], &image[74], 4u);
+#else
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(primary, image, 62u);
+#endif /* defined(AOSAR_DEM_NVM_AGING_COUNT) */
+#ifdef AOSAR_DEM_NVM_INDICATOR_COUNT
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(&primary[80], &image[80], 10u);
+#endif /* defined(AOSAR_DEM_NVM_INDICATOR_COUNT) */
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(&primary[ORDER], &image[ORDER], 6u);
+    TEST_ASSERT_EQUAL_UINT8(1u, image[ORDER + 6u]);
+    TEST_ASSERT_EQUAL_UINT8(4u, image[ORDER + 8u]);
+    restart_first();
+    memory(PRIMARY, 1u, FALSE);
+    memory(SERVICE, 1u, FALSE);
+    resident(GROUP_CODE, TRUE);
+    resident(SINGLE, FALSE);
+    const unsigned before = writes;
+    report(2u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(before, writes);
+    clear(PRIMARY, GROUP_CODE);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(before + 1u, writes);
+    restart_first();
+    memory(PRIMARY, 1u, FALSE);
+    memory(SERVICE, 1u, FALSE);
+}
+
+/* One tick, two first writes. The DTC list is sorted in the opposite
+ * order. Rejection cannot commit an overflow or retry another code. */
+static void test_first_rollback(void)
+{
+    rejectWrite = TRUE;
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(1u, writes);
+    TEST_ASSERT_EQUAL_UINT8(2u, frozen[ORDER + 2u]);
+    rejectWrite = FALSE;
+    report(65535u, DEM_EVENT_STATUS_FAILED);
+    report(13u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(3u, writes);
+    TEST_ASSERT_EQUAL_UINT8(0u, frozen[ORDER]);
+    TEST_ASSERT_EQUAL_UINT8(4u, frozen[ORDER + 8u]);
+    TEST_ASSERT_EQUAL_UINT8(0u, image[16]);
+    TEST_ASSERT_EQUAL_UINT8(1u, image[ORDER]);
+    TEST_ASSERT_EQUAL_UINT8(3u, image[ORDER + 2u]);
+    TEST_ASSERT_EQUAL_UINT8(4u, image[ORDER + 8u]);
+    rejectWrite = TRUE;
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(4u, writes);
+    TEST_ASSERT_EQUAL_UINT8(1u, image[ORDER]);
+    TEST_ASSERT_EQUAL_UINT8(2u, frozen[ORDER]);
+    TEST_ASSERT_EQUAL_UINT8(2u, frozen[ORDER + 2u]);
+    uint8 shutdown[sizeof(image)];
+    (void)memcpy(shutdown, frozen, sizeof(shutdown));
+    rejectWrite = FALSE;
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(shutdown, image, sizeof(image));
+    TEST_ASSERT_EQUAL_UINT(5u, writes);
+    TEST_ASSERT_EQUAL_UINT8(2u, image[ORDER]);
+    TEST_ASSERT_EQUAL_UINT8(2u, image[ORDER + 2u]);
+    boot();
+    memory(PRIMARY, 2u, FALSE);
+    memory(SERVICE, 1u, FALSE);
+}
+
+/* The old image is full, but a pending clear made room without overflow. */
+static void test_first_vacancy(void)
+{
+    report(11u, DEM_EVENT_STATUS_FAILED);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    round_trip();
+    clear(PRIMARY, SINGLE);
+    report(13u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(2u, image[ORDER + 2u]);
+    TEST_ASSERT_EQUAL_UINT8(3u, image[ORDER + 4u]);
+    restart_first();
+    memory(PRIMARY, 2u, FALSE);
+    resident(GROUP_CODE, TRUE);
+    resident(URGENT, TRUE);
+    resident(SINGLE, FALSE);
+}
+
+/* The early report waits behind initialization, even on backend failure. */
+static void test_early_first(void)
+{
+    Dem_Shutdown();
+    Dem_PreInit();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_InitAllNvmBlocks());
+    report(13u, DEM_EVENT_STATUS_FAILED);
+    Dem_Init(NULL_PTR);
+    rejectWrite = TRUE;
+    NvM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_InitAllNvmBlocksGetResult());
+    rejectWrite = FALSE;
+    report(11u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_InitAllNvmBlocksGetResult());
+    TEST_ASSERT_EQUAL_UINT(3u, writes);
+    memory(PRIMARY, 2u, FALSE);
+    restart_first();
+    memory(PRIMARY, 1u, FALSE);
+    resident(URGENT, TRUE);
+}
+
+#ifdef AOSAR_DEM_COUNTER_FDC
+static void test_first_fdc(void)
+{
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(1u, writes);
+    TEST_ASSERT_EQUAL_UINT8(2u, image[16]);
+    TEST_ASSERT_EQUAL_UINT8(0x50u, image[34]);
+    restart_first();
+    resident(GROUP_CODE, TRUE);
+    const unsigned saved = writes;
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(saved, writes);
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(saved + 1u, writes);
+    TEST_ASSERT_EQUAL_UINT8(3u, image[16]);
+    boot();
+}
+#endif /* defined(AOSAR_DEM_COUNTER_FDC) */
+
+static void test_first_competition(void)
+{
+    const boolean keep =
+        Aosar_DemMemories[0].Displacement == AOSAR_DEM_DISPLACEMENT_NONE;
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    report(11u, DEM_EVENT_STATUS_FAILED);
+    round_trip();
+    TEST_ASSERT_EQUAL_UINT8(2u, image[ORDER]);
+    const unsigned before = writes;
+    report(13u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    memory(PRIMARY, 2u, TRUE);
+    resident(URGENT, !keep);
+    TEST_ASSERT_EQUAL_UINT(before + (keep ? 0u : 1u), writes);
+    TEST_ASSERT_EQUAL_UINT8(keep ? 0u : 1u, image[ORDER + 1u]);
+    TEST_ASSERT_EQUAL_UINT8(keep ? 2u : 1u, image[ORDER + 2u]);
+    TEST_ASSERT_EQUAL_UINT8(keep ? 1u : 3u, image[ORDER + 4u]);
+    restart_first();
+    memory(PRIMARY, 2u, !keep);
+    resident(GROUP_CODE, keep);
+    if (!keep) {
+        clear(PRIMARY, SINGLE);
+        const unsigned saved = writes;
+        report(2u, DEM_EVENT_STATUS_FAILED);
+        Dem_MainFunction();
+        TEST_ASSERT_EQUAL_UINT(saved + 1u, writes);
+        restart_first();
+        resident(GROUP_CODE, TRUE);
+        resident(URGENT, TRUE);
+        resident(SINGLE, FALSE);
+    }
+}
+#endif /* Two or three immediate codes */
+#else
+/* Compare the entire frozen initialization with a clean repair. */
+static void test_poll_initialization(void)
+{
+    Dem_Shutdown();
+    uint8 clean[sizeof(image)];
+    (void)memcpy(clean, image, sizeof(clean));
+    boot();
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    Dem_Shutdown();
+    Dem_PreInit();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_InitAllNvmBlocks());
+    Dem_Init(NULL_PTR);
+    report(11u, DEM_EVENT_STATUS_FAILED);
+    rejectWrite = TRUE;
+    NvM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_InitAllNvmBlocksGetResult());
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(clean, frozen, sizeof(clean));
+    TEST_ASSERT_EQUAL_UINT8(1u, image[ORDER]);
+    rejectWrite = FALSE;
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_InitAllNvmBlocksGetResult());
+    TEST_ASSERT_EQUAL_UINT(3u, writes);
+    round_trip();
+    TEST_ASSERT_EQUAL_UINT(4u, writes);
+    resident(SINGLE, TRUE);
+    resident(GROUP_CODE, FALSE);
 }
 
 static void fill(void)
@@ -520,10 +829,32 @@ static void test_early_fdc(void)
 }
 #endif /* (AOSAR_DEM_NVM_COUNT) == 0u */
 
+#endif /* defined(AOSAR_DEM_DTC_IMMEDIATE_COUNT) */
+
 int main(void)
 {
     UNITY_BEGIN();
+#ifdef AOSAR_DEM_DTC_IMMEDIATE_COUNT
+#if (AOSAR_DEM_DTC_IMMEDIATE_COUNT) == 2u
+    if (Aosar_DemMemories[0].Capacity == 1u) {
+        RUN_TEST(test_first_chain);
+        RUN_TEST(test_first_chain_clear);
+    } else {
+        RUN_TEST(test_deferred_victim);
+    }
+#else
+    RUN_TEST(test_ordered_first);
+    RUN_TEST(test_first_rollback);
+    RUN_TEST(test_first_competition);
+    RUN_TEST(test_first_vacancy);
+    RUN_TEST(test_early_first);
+#ifdef AOSAR_DEM_COUNTER_FDC
+    RUN_TEST(test_first_fdc);
+#endif /* defined(AOSAR_DEM_COUNTER_FDC) */
+#endif /* Two or three immediate codes */
+#else
     RUN_TEST(test_initialize_entries);
+    RUN_TEST(test_poll_initialization);
     RUN_TEST(test_order_and_retry);
     RUN_TEST(test_early_repeat);
     RUN_TEST(test_stopped_repeat);
@@ -551,5 +882,6 @@ int main(void)
 #ifdef AOSAR_DEM_COUNTER_FDC
     RUN_TEST(test_preliminary);
 #endif /* defined(AOSAR_DEM_COUNTER_FDC) */
+#endif /* defined(AOSAR_DEM_DTC_IMMEDIATE_COUNT) */
     return UNITY_END();
 }
