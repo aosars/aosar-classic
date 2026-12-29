@@ -1242,9 +1242,9 @@ Std_ReturnType Dem_GetStatusOfDTC(uint8 ClientId, uint8 *DTCStatus)
     return E_OK;
 }
 
-static Aosar_DemAgingStatusType Dem_EntryAging(uint32 dtc)
+static Aosar_DemAgingStatusType Dem_EntryAging(uint32 dtc, boolean stored)
 {
-    Aosar_DemAgingStatusType result = { Dem_Stored(dtc), 0u, 255u };
+    Aosar_DemAgingStatusType result = { stored, 0u, 255u };
 #ifdef AOSAR_DEM_DTC_AGING_COUNT
     const uint32 i = Dem_AgingIndex(dtc);
     if (i < (AOSAR_DEM_DTC_AGING_COUNT)) {
@@ -1252,6 +1252,8 @@ static Aosar_DemAgingStatusType Dem_EntryAging(uint32 dtc)
         /* The validated count never exceeds the byte-sized threshold. */
         result.Down = (uint8)(Aosar_DemAgingDtcs[i].Threshold - result.Up);
     }
+#else
+    (void)dtc;
 #endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
     return result;
 }
@@ -1265,7 +1267,8 @@ Std_ReturnType Aosar_Dem_GetAging(Aosar_DemAgingStatusType *Status)
     if (Dem_GetStatusOfDTC(0u, &bits) != E_OK) {
         return E_NOT_OK;
     }
-    *Status = Dem_EntryAging(Dem_Selected.Dtc);
+    const uint32 dtc = Dem_Selected.Dtc;
+    *Status = Dem_EntryAging(dtc, Dem_Stored(dtc));
     return E_OK;
 }
 
@@ -1300,20 +1303,27 @@ static Std_ReturnType Dem_ReadExtended(uint32 dtc, uint8 number, uint8 *data,
         (Aosar_DemExtendedElements[start].RecordNumber != number)) {
         return DEM_NO_SUCH_ELEMENT;
     }
-    const Aosar_DemAgingStatusType age = Dem_EntryAging(dtc);
-    if (!age.Stored) {
+#ifdef AOSAR_DEM_OCCURRENCE
+    /* Resident counters start at one. Zero denotes a missing entry. */
+    const uint8 occurrence = Dem_Occurrence(dtc);
+    const boolean stored = occurrence != 0u;
+#else
+    const boolean stored = Dem_Stored(dtc);
+#endif /* defined(AOSAR_DEM_OCCURRENCE) */
+    if (!stored) {
         return DEM_NO_SUCH_ELEMENT;
     }
     const uint32 length = Dem_RecordLength(start);
     if (length > *size) {
         return DEM_BUFFER_TOO_SMALL;
     }
+    const Aosar_DemAgingStatusType age = Dem_EntryAging(dtc, TRUE);
     const uint8 values[DEM_EXT_LAST] = {
         [DEM_EXT_AGING_UP - 1u] = age.Up,
         [DEM_EXT_AGING_DOWN - 1u] = age.Down,
         [DEM_EXT_OVERFLOW - 1u] = Dem_Overflow(Dem_MemoryOf(dtc)) ? 1u : 0u,
 #ifdef AOSAR_DEM_OCCURRENCE
-        [DEM_EXT_OCCURRENCE - 1u] = Dem_Occurrence(dtc),
+        [DEM_EXT_OCCURRENCE - 1u] = occurrence,
 #endif /* defined(AOSAR_DEM_OCCURRENCE) */
         [DEM_EXT_PRIORITY - 1u] = Dem_Priority(dtc)
     };

@@ -50,7 +50,7 @@ _Static_assert(((AOSAR_DEM_OCCURRENCE) == STD_ON) &&
 _Static_assert((DEM_LIMIT_ROWS > 0u) &&
                    ((uint64)DEM_LIMIT_ROWS <= (AOSAR_DEM_EVENT_DTC_COUNT)),
                "Invalid Dem occurrence limit count");
-#else
+#elif defined(AOSAR_DEM_OCCURRENCE) && defined(AOSAR_DEM_NVM_ENTRY_COUNT)
 #define DEM_LIMIT_ROWS 0u
 #endif /* defined(AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT) */
 
@@ -405,6 +405,9 @@ static inline boolean Dem_ExtendedLinks(void)
  * number must reference the same sequence. Store one-based row offsets. */
 static inline boolean Dem_ValidExtended(void)
 {
+#ifdef AOSAR_DEM_OCCURRENCE
+    boolean hasOccurrence = FALSE;
+#endif /* defined(AOSAR_DEM_OCCURRENCE) */
     uint16 first[DEM_EXTENDED_LAST] = { 0u };
     uint32 start = 0u;
     while (start < (AOSAR_DEM_EXTENDED_ELEMENT_COUNT)) {
@@ -443,10 +446,19 @@ static inline boolean Dem_ValidExtended(void)
                 (kind != Aosar_DemExtendedElements[base + i].Element)) {
                 return FALSE;
             }
+#ifdef AOSAR_DEM_OCCURRENCE
+            if (kind == DEM_EXT_OCCURRENCE) {
+                hasOccurrence = TRUE;
+            }
+#endif /* defined(AOSAR_DEM_OCCURRENCE) */
         }
         start += length;
     }
+#ifdef AOSAR_DEM_OCCURRENCE
+    return hasOccurrence;
+#else
     return TRUE;
+#endif /* defined(AOSAR_DEM_OCCURRENCE) */
 }
 #endif /* defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT) */
 

@@ -26,6 +26,13 @@ set(bad "Invalid native Dem configuration")
 reject_change("${dtc}" "AOSAR_DEM_PROCESS_OCCCTR_TF"
     "(Aosar_DemOccurrenceType)2" "${bad}")
 reject_change("${dtc}" "3u, 1u, 5u" "3u, 1u, 6u" "${bad}")
+reject_change("${dtc}" ", 1u, 5u }" ", 1u, 4u }" "${bad}")
+# One occurrence selector in the user memory suffices for the ECU.
+file(READ "${dtc}" original)
+change("${dtc}" ", 1u, 5u }" ", 1u, 4u }")
+change("${dtc}" "3u, 1u, 4u" "3u, 1u, 5u")
+accept_config()
+write_input("${dtc}" "${original}")
 reject_change("${block}" "VERSION 10u" "VERSION 9u" "Invalid Dem")
 reject_change("${block}" "RECORD 84u" "RECORD 83u" "Invalid Dem status storage")
 reject_change("${block}" "${entries}" "${shutdown}"
@@ -41,15 +48,21 @@ endif()
 # Disabling combination requires a distinct destination for event 2.
 reject_change("${keys}" "COMBINE_ON_STORAGE STD_ON"
     "COMBINE_ON_STORAGE STD_OFF" "${bad}")
+file(READ "${dtc}" combined)
+file(READ "${keys}" header)
 change("${dtc}" "{ 2u, 1u, 1u }" "{ 2u, 1u, 4u }")
+change("${dtc}" "{ 3u, 1u, 5u }" "{ 3u, 1u, 5u }, { 4u, 1u, 5u }")
+change("${keys}" "EXTENDED_ELEMENT_COUNT 4u" "EXTENDED_ELEMENT_COUNT 5u")
 change("${keys}" "COMBINE_ON_STORAGE STD_ON" "COMBINE_ON_STORAGE STD_OFF")
 accept_config()
-change("${keys}" "COMBINE_ON_STORAGE STD_OFF" "COMBINE_ON_STORAGE STD_ON")
-change("${dtc}" "{ 2u, 1u, 4u }" "{ 2u, 1u, 1u }")
-
-# Only the primary policy changes. Exercise threshold timing on CAN FD.
+run_dem(OFF)
 change("${ecu}/src/CanIf_Cfg.c" ".CanId = 0x321u"
     ".CanId = AOSAR_CAN_FD_FLAG | 0x321u")
+run_dem(ON)
+write_input("${keys}" "${header}")
+write_input("${dtc}" "${combined}")
+
+# Only the primary policy changes. Exercise threshold timing on CAN FD.
 change("${dtc}" "PROCESS_OCCCTR_TF" "PROCESS_OCCCTR_CDTC")
 set(adaptable AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT)
 change("${keys}" "${options}" "${options}\n#define ${adaptable} 1u")

@@ -61,6 +61,12 @@ Std_ReturnType Aosar_DemNvM_WriteBlock(uint16 id, const uint8 *data,
 
 #endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
 
+static void boot(void)
+{
+    Dem_PreInit();
+    Dem_Init(NULL_PTR);
+}
+
 void setUp(void)
 {
 #ifdef AOSAR_DEM_NVM_ENTRY_COUNT
@@ -69,8 +75,7 @@ void setUp(void)
     rejectWrite = FALSE;
     NvM_Init(NULL_PTR);
 #endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
-    Dem_PreInit();
-    Dem_Init(NULL_PTR);
+    boot();
 }
 
 void tearDown(void)
@@ -103,6 +108,7 @@ static void repeat_event(uint16 id)
     report(id, DEM_EVENT_STATUS_FAILED);
 }
 
+#if (AOSAR_DEM_COMBINE_ON_STORAGE) == STD_ON
 static void test_combined_edges(void)
 {
     const boolean tf =
@@ -151,6 +157,42 @@ static void test_confirmation(void)
     fail_event(2u);
     expect_count(1u, 2u);
 }
+#else
+/* SWS_Dem_00536. Event 2 has its own DTC in the user memory. */
+static void test_separate_entries(void)
+{
+    fail_event(1u);
+    repeat_event(1u);
+    Dem_MainFunction();
+    expect_count(1u, 2u);
+    expect_count(2u, 0u);
+    fail_event(2u);
+    memory(PRIMARY, 1u, FALSE);
+    memory(SERVICE, 1u, FALSE);
+    Dem_Shutdown();
+    boot();
+    expect_count(1u, 2u);
+    expect_count(2u, 1u);
+
+    clear(PRIMARY, GROUP_CODE);
+    expect_count(1u, 0u);
+    expect_count(2u, 1u);
+    fail_event(1u);
+    expect_count(1u, 1u);
+    rejectWrite = TRUE;
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT8(2u, image[ORDER + 4u]);
+    TEST_ASSERT_EQUAL_UINT8(1u, frozen[ORDER + 4u]);
+    rejectWrite = FALSE;
+    Dem_Shutdown();
+    boot();
+    expect_count(1u, 1u);
+    expect_count(2u, 1u);
+    clear(SERVICE, 0xffffffu);
+    expect_count(1u, 1u);
+    expect_count(2u, 0u);
+}
+#endif /* (AOSAR_DEM_COMBINE_ON_STORAGE) == STD_ON */
 
 static void test_saturation(void)
 {
@@ -178,7 +220,8 @@ static void test_replacement(void)
     fail_event(1u);
     fail_event(13u);
     expect_count(11u, 0u);
-    expect_count(2u, 1u);
+    expect_count(1u, 1u);
+    expect_count(2u, (AOSAR_DEM_COMBINE_ON_STORAGE == STD_ON) ? 1u : 0u);
     clear(PRIMARY, URGENT);
     repeat_event(11u);
     Dem_MainFunction();
@@ -198,12 +241,6 @@ static void test_preliminary(void)
 #endif /* defined(AOSAR_DEM_COUNTER_FDC) */
 
 #ifdef AOSAR_DEM_NVM_ENTRY_COUNT
-static void boot(void)
-{
-    Dem_PreInit();
-    Dem_Init(NULL_PTR);
-}
-
 static void test_restore(void)
 {
     fail_event(11u);
@@ -373,8 +410,12 @@ static void test_retirement(void)
 int main(void)
 {
     UNITY_BEGIN();
+#if (AOSAR_DEM_COMBINE_ON_STORAGE) == STD_ON
     RUN_TEST(test_combined_edges);
     RUN_TEST(test_confirmation);
+#else
+    RUN_TEST(test_separate_entries);
+#endif /* (AOSAR_DEM_COMBINE_ON_STORAGE) == STD_ON */
     RUN_TEST(test_saturation);
     RUN_TEST(test_replacement);
 #ifdef AOSAR_DEM_COUNTER_FDC
