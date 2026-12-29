@@ -60,6 +60,33 @@ if(EXISTS "${ecu_dir}/include/Nm_Cfg.h")
     list(APPEND comm_targets ${nm_targets})
 endif()
 
+option(AOSAR_ENABLE_DEM "Build native Dem with the selected ECU" OFF)
+if(AOSAR_ENABLE_DEM)
+    foreach(path IN ITEMS include/Dem_Cfg.h src/Aosar_Dem_Cfg.c)
+        if(NOT EXISTS "${ecu_dir}/${path}")
+            message(FATAL_ERROR "Native Dem requires ${path}")
+        endif()
+    endforeach()
+    set(aosar_diagnostic_modules Dem)
+    file(GLOB storage CONFIGURE_DEPENDS
+        "${ecu_glob}/include/Aosar_DemNvM_Cfg.h"
+        "${ecu_glob}/src/Aosar_DemNvM_Cfg.c")
+    if(storage)
+        list(LENGTH storage count)
+        if(NOT count EQUAL 2)
+            message(FATAL_ERROR "Incomplete Dem NvM binding")
+        endif()
+        list(APPEND aosar_diagnostic_modules NvM)
+    endif()
+    foreach(api IN ITEMS Dem.h Rte_Dem_Type.h SchM_Dem.h Dem_Config.h
+            NvM.h SchM_NvM.h Aosar_DemNvM.h)
+        file(GLOB shadow CONFIGURE_DEPENDS "${ecu_glob}/include/${api}")
+        if(shadow)
+            message(FATAL_ERROR "Native Dem conflicts with ECU header ${api}")
+        endif()
+    endforeach()
+endif()
+
 add_subdirectory(bsw)
 add_subdirectory(config)
 

@@ -61,7 +61,11 @@ run_binding()
 set(reason "Invalid ComM users")
 
 # Check the declared object even if an unused typedef still looks valid.
-# The wider handle would otherwise wrap to Powertrain (0) on access.
+# A wider handle can wrap to the real Powertrain key 7 on access.
+set(sm "${ecu}/include/CanSM_Cfg.h")
+change("${sm}" "CANSM_NETWORK_HANDLE 0u" "CANSM_NETWORK_HANDLE 7u")
+change("${h}" "Powertrain 0u" "Powertrain 7u")
+accept_config()
 file(READ "${h}" header)
 file(READ "${c}" source)
 string(CONCAT channel "typedef struct { uint16 Channel; uint32 MinFullTicks; "
@@ -69,10 +73,14 @@ string(CONCAT channel "typedef struct { uint16 Channel; uint32 MinFullTicks; "
     "} ExternalChannelType;\nextern const ExternalChannelType")
 change("${h}" "extern const Aosar_ComMChannelType" "${channel}")
 change("${c}" "const Aosar_ComMChannelType" "const ExternalChannelType")
-change("${c}" ".Channel = ComMConf_ComMChannel_Powertrain" ".Channel = 256u")
+change("${c}" ".Channel = ComMConf_ComMChannel_Powertrain" ".Channel = 263u")
 reject_config("Invalid ComM handle or timing types")
 write_input("${h}" "${header}")
 write_input("${c}" "${source}")
+accept_config()
+change("${sm}" "CANSM_NETWORK_HANDLE 7u" "CANSM_NETWORK_HANDLE 0u")
+change("${h}" "Powertrain 7u" "Powertrain 0u")
+file(READ "${h}" header)
 accept_config()
 
 # Compile the actual module in each tree with a mismatched public version.
@@ -80,13 +88,17 @@ set(builds native)
 if(cross)
     list(APPEND builds cross)
 endif()
-string(CONCAT mismatch "#define COMM_CFG_H\n#include \"Aosar_Version.h\"\n"
-    "#undef COMM_SW_PATCH_VERSION\n#define COMM_SW_PATCH_VERSION 1u")
-change("${h}" "#define COMM_CFG_H" "${mismatch}")
-foreach(dir IN LISTS builds)
-    reject(${dir} aosar_comm "Inconsistent ComM version")
+foreach(field IN ITEMS AR_RELEASE_MAJOR AR_RELEASE_MINOR AR_RELEASE_REVISION
+                       SW_MAJOR SW_MINOR SW_PATCH)
+    set(key "COMM_${field}_VERSION")
+    string(CONCAT mismatch "#define COMM_CFG_H\n#include \"Aosar_Version.h\"\n"
+        "#undef ${key}\n#define ${key} 98u")
+    change("${h}" "#define COMM_CFG_H" "${mismatch}")
+    foreach(dir IN LISTS builds)
+        reject(${dir} aosar_comm "Inconsistent ComM version")
+    endforeach()
+    write_input("${h}" "${header}")
 endforeach()
-write_input("${h}" "${header}")
 build_comm()
 
 # Preserve the grouping of arithmetic ECU macros. Dividing by 1000 and
@@ -229,5 +241,8 @@ change("${frames}" "RxPduCfg_BodyNm){\n        .Hrh = 0u"
 change("${frames}" "TxPduCfg_BodyNm){\n        .Hth = CANIF_HTH"
     "TxPduCfg_BodyNm){\n        .Hth = 3u")
 accept_config()
-reject_change("${networks}" "{ 0u, 9u }" "{ 9u, 0u }" "Invalid NM path")
+change("${networks}" "{ 0u, 9u }" "{ 9u, 0u }")
+reject_config("Invalid NM path")
+reject_config("Invalid NM path")
+change("${networks}" "{ 9u, 0u }" "{ 0u, 9u }")
 accept_config()

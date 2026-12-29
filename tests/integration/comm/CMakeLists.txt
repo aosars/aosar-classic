@@ -28,6 +28,14 @@ endforeach()
 target_include_directories(vote_headers INTERFACE "${CMAKE_CURRENT_BINARY_DIR}")
 aosar_add_comm(vote_nm Nm vote_headers)
 aosar_add_comm(vote_can_nm CanNm vote_headers)
+# Hold one driver indication without changing the shared host driver.
+add_library(vote_driver OBJECT
+    "${PROJECT_SOURCE_DIR}/adapters/host/host_can_tx.c")
+aosar_configure_c11(vote_driver)
+target_link_libraries(vote_driver PRIVATE vote_headers aosar_comm_headers
+    aosar_comm_layouts)
+target_compile_definitions(vote_driver PRIVATE
+    CanIf_ControllerModeIndication=Test_ControllerModeIndication)
 foreach(layout IN ITEMS separate grouped)
     set(test test_comm_${layout})
     aosar_add_comm(${test}_stack ComM vote_headers)
@@ -36,6 +44,7 @@ foreach(layout IN ITEMS separate grouped)
         ${test}_stack vote_nm vote_can_nm network_canif aosar_comm_headers
         aosar_comm_layouts aosar_host_det unity
     )
+    target_sources(${test} PRIVATE $<TARGET_OBJECTS:vote_driver>)
     set_property(TARGET ${test} PROPERTY C_STANDARD 11)
     target_sources(${test} PRIVATE ComM_Cfg.c ../networks/network_tables.c)
 endforeach()

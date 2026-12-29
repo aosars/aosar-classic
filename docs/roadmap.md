@@ -53,9 +53,16 @@ After physical shutdown ComM waits for a fresh Full indication. The direct
 user of `classic-comm-pnc` also passed in isolation. The full PNC profile
 still uses its application adapter.
 
-1. Bind `Dem_SetEventStatus` to the event and debounce tables. Check
-   whole-block NvM readback with `classic-dem-permanent` and
-   `classic-dem-obd-separation`.
+[Native Dem and NvM](dem.md) now exercise standard reports, per-event
+debouncing and whole-block counter recovery. The permanent and OBD
+fixtures preserve the other state bytes. A shared block with zero counter
+slots stays with its state owner. ComM tests delay the controller stop
+indication and check all six public version fields.
+
+1. Add operation cycles and UDS status before taking ownership of
+   shared records. Verify DTC memory, permanent codes, OBD separation
+   and migration against generated state tables. Bind MemIf and test
+   power interruption separately on the target.
 2. Extend ComM to indirect PNC users, inhibition and per-channel tasks.
    Check standard driver IDs and timed recovery for receive-only members.
    Verify controller interrupts, concurrent requests and recovery on the MCU.
@@ -110,7 +117,8 @@ direct reception. Signal groups support shadow buffers and atomic
 access to serialized byte arrays.
 [Tx update bits](tx-contract.md#transmit-update-bits) cover all three clearing
 events at the Com boundary. Host tests observe Rx and Tx deadline reports
-through a Dem stub. Production Dem integration remains open.
+through a Dem stub. Native Dem also receives Com Tx and CanSM bus-off
+reports for a shared event on Classical CAN and CAN FD.
 
 [Transmit timing](com-tx-timing.md#acceptance-contract) covers MDT, N-Times
 and Retry on Classical CAN and CAN FD. RET-01 through RET-13 and INT-01
@@ -396,7 +404,8 @@ and generate C tables, starting with Com.
    and step types, shared IDs and recovery after target-only errors.
    Exercise 65535 events and both class tables at capacity. Keep unrelated
    events.
-   `ECUC_Com_10047` remains P pending integration with a production Dem.
+   `ECUC_Com_10047` remains P pending complete ECU references and
+   target evidence. The host checks generated event and class mappings.
    Check generated Rx and Tx clocks, metadata capacities and Dem settings
    against the native checker during target compilation. Verify event
    count macro presence and generated IDs even at equal capacity.

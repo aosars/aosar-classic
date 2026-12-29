@@ -15,6 +15,12 @@ For [native ComM](../docs/comm.md) set `AOSAR_ENABLE_COMM=ON` with
 two LIGHT users. With the option off the application owns the CanSM
 mode indication and may use its own communication manager.
 
+[Native Dem and NvM](../docs/dem.md) use `AOSAR_ENABLE_DEM=ON`
+with generated event and debounce tables. For stored counters supply
+an exact-length read and an atomic whole-block write. A shared block
+with zero slots needs neither callback for Dem. By default the
+application owns Dem.
+
 Run `cmake --workflow --preset host-three`
 to check a [second handwritten ECU](host-three/). One HRH serves seven standard
 and three extended routes to Com, plus two Classical CAN

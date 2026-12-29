@@ -15,6 +15,8 @@
 | `AOSAR::PduR` | [`PduR.h`][pdur] | [Rx][pdur-cfg] / [Tx][pdur-tx] |
 | `AOSAR::Com` | [`Com.h`][com] | [Rx][com-cfg] / [Tx][com-tx] |
 | `AOSAR::CanTp` | [`CanTp.h`][cantp] | [CanTp_Cfg.h][tp-cfg] |
+| [`AOSAR::Dem`](../docs/dem.zh-CN.md) | [`Dem.h`](system/Dem/include/Dem.h) | `Dem_Cfg.h` |
+| [`AOSAR::NvM`](../docs/dem.zh-CN.md) | [`NvM.h`](memory/NvM/include/NvM.h) | `Aosar_DemNvM_Cfg.h` |
 | [`AOSAR::ComM`](../docs/comm.zh-CN.md) | [`ComM.h`][comm] | [ComM_Cfg.h][comm-cfg] |
 | `AOSAR::CanSM` | [`CanSM.h`][cansm] | [CanSM_Cfg.h][sm-cfg] |
 | `AOSAR::Nm` | [`Nm.h`][nm] | [Nm_Cfg.c][nm-cfg] |
@@ -231,7 +233,12 @@ Com 无法推断实际分配的空间。调用方须保证复制区间互不重�
   [外部调用方](../tests/consumer/receiver.c) 确认 1 字节缓冲区保持不变，
   再用 7 字节缓冲区读取 2 字节。
 
-### Com、ComM、CanTp、PduR 与 Det 终止行为偏差（MISRA C:2025 R17.11）
+### Com、ComM、CanTp、PduR、Dem、NvM 与 Det 终止行为偏差（MISRA C:2025 R17.11）
+
+[Dem_Error](system/Dem/src/Dem.c) 和 [NvM_Error](memory/NvM/src/NvM.c)
+仅在开启各自 DET 时通过 Det 终止。关闭时保留相同声明，返回后调用方拒绝错误操作。
+[整块测试](../tests/integration/dem/native/test_dem.c)核对错误路径和未完成请求保持，
+[停止测试](../tests/check_stop.cmake)核对诊断字段和退出码。变更停止策略时重新评估。
 
 开启 DET 时，[ComM_Error](communication/ComM/src/ComM.c) 总是通过 Det 终止执行。
 各配置使用相同签名。关闭 DET 时，该函数返回，调用方仍须拒绝非法输入。

@@ -20,6 +20,9 @@
 #ifdef AOSAR_DEM_API
 #include "Dem.h"
 #endif /* defined(AOSAR_DEM_API) */
+#ifdef AOSAR_NATIVE_DEM
+#include "Dem_Config.h"
+#endif /* defined(AOSAR_NATIVE_DEM) */
 #ifdef AOSAR_DEM_TABLES
 #include "Dem_Cfg.h"
 #endif /* defined(AOSAR_DEM_TABLES) */
@@ -54,6 +57,41 @@ _Static_assert((PDUR_COM_RELEASE_RX_BUFFER) == STD_OFF,
 #endif /* defined(PDUR_COM_RELEASE_RX_BUFFER) */
 
 #ifdef AOSAR_DEM_TABLES
+#ifdef AOSAR_NATIVE_DEM
+#if (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u
+_Static_assert(AOSAR_TYPE_IS(&Aosar_DemCounterClasses[0].JumpUpValue,
+                             const sint16 *) &&
+                   AOSAR_TYPE_IS(&Aosar_DemCounterClasses[0].JumpDownValue,
+                                 const sint16 *) &&
+                   AOSAR_TYPE_IS(&Aosar_DemCounterClasses[0].Storage,
+                                 const boolean *) &&
+                   AOSAR_TYPE_IS(&Aosar_DemCounterClasses[0].JumpUp,
+                                 const boolean *) &&
+                   AOSAR_TYPE_IS(&Aosar_DemCounterClasses[0].JumpDown,
+                                 const boolean *),
+               "Invalid Dem counter types");
+#endif /* (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u */
+#ifdef AOSAR_EXPECTED_DEM_DET
+_Static_assert((DEM_DEV_ERROR_DETECT) == AOSAR_EXPECTED_DEM_DET,
+               "Invalid DEM_DEV_ERROR_DETECT override");
+#if (DEM_DEV_ERROR_DETECT) != (AOSAR_EXPECTED_DEM_DET)
+#error "Inconsistent DEM_DEV_ERROR_DETECT"
+#endif /* (DEM_DEV_ERROR_DETECT) != (AOSAR_EXPECTED_DEM_DET) */
+#endif /* defined(AOSAR_EXPECTED_DEM_DET) */
+#ifdef AOSAR_EXPECTED_NVM_DET
+_Static_assert((NVM_DEV_ERROR_DETECT) == AOSAR_EXPECTED_NVM_DET,
+               "Invalid NVM_DEV_ERROR_DETECT override");
+#if (NVM_DEV_ERROR_DETECT) != (AOSAR_EXPECTED_NVM_DET)
+#error "Inconsistent NVM_DEV_ERROR_DETECT"
+#endif /* (NVM_DEV_ERROR_DETECT) != (AOSAR_EXPECTED_NVM_DET) */
+#endif /* defined(AOSAR_EXPECTED_NVM_DET) */
+#ifdef DEM_HAS_COUNTER_SLOTS
+_Static_assert(AOSAR_TYPE_IS(&Aosar_DemNvMSlots[0].EventId, const uint16 *) &&
+                   AOSAR_TYPE_IS(&Aosar_DemNvMSlots[0].EventIndex,
+                                 const uint16 *),
+               "Invalid Dem storage slot types");
+#endif /* defined(DEM_HAS_COUNTER_SLOTS) */
+#endif /* defined(AOSAR_NATIVE_DEM) */
 /* Check the generated index domain in both the native and target ABI.
  * An enabled algorithm may have no classes. Index 65535 means no class. */
 _Static_assert(AOSAR_TYPE_IS(&Aosar_DemEvents[0].EventId, const uint16 *) &&

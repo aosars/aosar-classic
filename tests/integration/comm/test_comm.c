@@ -49,6 +49,22 @@ static ComM_ModeType last_shared;
 static unsigned channel_changes;
 static boolean reenter;
 static boolean withdraw;
+static boolean hold_stop;
+static boolean stopped;
+
+void Test_ControllerModeIndication(uint8 controller,
+                                   Can_ControllerStateType mode);
+
+void Test_ControllerModeIndication(uint8 controller,
+                                   Can_ControllerStateType mode)
+{
+    if (hold_stop && (controller == TEST_SECOND_ID) &&
+        (mode == CAN_CS_STOPPED)) {
+        stopped = TRUE;
+    } else {
+        CanIf_ControllerModeIndication(controller, mode);
+    }
+}
 
 void BswM_CanSM_CurrentState(NetworkHandleType Network,
                              CanSM_BswMCurrentStateType CurrentState)
@@ -156,6 +172,8 @@ void setUp(void)
     channel_changes = 0u;
     reenter = FALSE;
     withdraw = FALSE;
+    hold_stop = FALSE;
+    stopped = FALSE;
     Can_Init(NULL_PTR);
     CanIf_Init(NULL_PTR);
     CanSM_Init(NULL_PTR);
@@ -278,6 +296,34 @@ static void test_last_wake_tick(void)
     tick();
     actual(BODY, COMM_FULL_COMMUNICATION);
     nm_state(NM_STATE_NORMAL_OPERATION);
+}
+
+/* A fresh vote during the physical stop must wait for a new Full.
+ * Even in a group the old Full cannot restart Nm on a closed Tx gate. */
+static void test_deferred_stop(void)
+{
+    prepare_sleep();
+    tick();
+    nm_state(NM_STATE_BUS_SLEEP);
+    hold_stop = TRUE;
+    tick();
+    TEST_ASSERT_TRUE(stopped);
+    vote(BODY, COMM_FULL_COMMUNICATION);
+    tick();
+    nm_state(NM_STATE_BUS_SLEEP);
+    CanIf_PduModeType mode;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_GetPduMode(TEST_SECOND_ID, &mode));
+    TEST_ASSERT_EQUAL_UINT8(CANIF_TX_OFFLINE, mode);
+    hold_stop = FALSE;
+    CanIf_ControllerModeIndication(TEST_SECOND_ID, CAN_CS_STOPPED);
+    tick();
+    tick();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanIf_GetPduMode(TEST_SECOND_ID, &mode));
+    TEST_ASSERT_EQUAL_UINT8(CANIF_ONLINE, mode);
+    actual(BODY, COMM_FULL_COMMUNICATION);
+    nm_state(NM_STATE_BUS_SLEEP);
+    tick();
+    nm_state(NM_STATE_REPEAT_MESSAGE);
 }
 
 static void test_sleep(void)
@@ -435,6 +481,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_permissions);
     RUN_TEST(test_light);
     RUN_TEST(test_sleep);
+    RUN_TEST(test_deferred_stop);
     RUN_TEST(test_last_wake_tick);
     RUN_TEST(test_restart_with_light_active);
     RUN_TEST(test_bus_off);

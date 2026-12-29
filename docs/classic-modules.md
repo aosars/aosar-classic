@@ -14,22 +14,22 @@ for individual clauses, deviations and tests.
 
 ## What is implemented
 
-Of **101 modules**, ten have portable code and SchM has a host binding.
-The remaining **90** comprise one simulation, four interface substitutes
-and 85 modules without an implementation here. All eleven started modules
+Of **101 modules**, twelve have portable code and SchM has a host binding.
+The remaining **88** comprise one simulation, three interface substitutes
+and 84 modules without an implementation here. All thirteen started modules
 still need work. No row claims full conformance.
 
 | Status | Modules | Evidence in this repository |
 | --- | ---: | --- |
-| Partial | 10 | CanIf, LSduR, PduR, Com, CanTp, CanSM, [ComM](comm.md), Nm, CanNm and Det |
+| Partial | 12 | CanIf, LSduR, PduR, Com, CanTp, CanSM, [ComM](comm.md), Nm, CanNm, Det, [Dem and NvM](dem.md) |
 | Binding | 1 | SchM exclusive areas on the host |
 | Sim | 1 | Can mailbox and confirmation simulation |
-| Stub | 4 | BswM callbacks, Dem and IdsM test APIs, Rte types only |
-| Open | 85 | No implementation identified |
+| Stub | 3 | BswM callbacks, IdsM test API, Rte types only |
+| Open | 84 | No implementation identified |
 
 The ten libraries are open. The four special files have partial headers
 or a binding. Direct [OsekNm](network-management.md) has a partial
-implementation as a project extension. It accounts for the twelfth
+implementation as a project extension. It accounts for the fourteenth
 module in the clause matrix. Its shared BSW rows describe cross-cutting
 requirements. Neither adds an official module.
 
@@ -222,9 +222,9 @@ Every group stays in scope even when an ECU omits it.
 | P1 | 2 | Check types, external Com tables, signal layouts, groups, callbacks, Tx initialization, transfer properties, deadline intervals and events, TP cancellation, diagnostics, retained IF buffers, metadata and optional NORMAL routes alongside TP. Integrate ARXML output and CanTp references |
 | P2 | 2 | Route and cancel IF and TP traffic through PduR and LSduR |
 | P3 | 3 | Exercise CanIf, Det and SchM failure paths |
-| P4 | 5 | Connect UDS, event storage, inhibition and reporting |
+| P4 | 5 | Connect UDS, event memory and inhibition. P1 already qualifies standard Dem reports |
 | P5 | 6 | Coordinate startup, communication and network sleep. P1 already exercises direct ComM users with CanSM and Nm |
-| P6 | 14 | Bind OS, RTE, drivers, persistent storage and the CRC library |
+| P6 | 14 | Bind OS, RTE, drivers, storage and the CRC library. P1 exercises one NvM block on the host |
 | P7 | 30 | Add I/O, supervision, protection, timing and nine more libraries |
 | P8 | 19 | Add CAN XL, LIN, FlexRay, J1939 and bus time synchronization |
 | P9 | 20 | Test Ethernet, IP services, DDS, charging and remote data capture |

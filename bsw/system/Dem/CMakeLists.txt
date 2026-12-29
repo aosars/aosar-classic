@@ -1,0 +1,18 @@
+# Copyright 2026 AOSAR
+# SPDX-License-Identifier: Apache-2.0
+
+add_library(aosar_dem STATIC src/Dem.c)
+add_library(AOSAR::Dem ALIAS aosar_dem)
+aosar_configure_c11(aosar_dem)
+target_link_libraries(aosar_dem PUBLIC AOSAR::ConfigHeaders
+    PRIVATE aosar_memmap AOSAR::Det)
+target_sources(aosar_dem PUBLIC
+    FILE_SET HEADERS
+    BASE_DIRS include
+    FILES include/Dem.h include/SchM_Dem.h include/Rte_Dem_Type.h
+)
+target_include_directories(aosar_dem PRIVATE config)
+if(TARGET aosar_nvm)
+    target_sources(aosar_dem PRIVATE src/Dem_Storage.c)
+    target_link_libraries(aosar_dem PUBLIC AOSAR::NvM)
+endif()

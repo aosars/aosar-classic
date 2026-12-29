@@ -1,0 +1,470 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file test_dem.c
+ * @brief Exercise the public APIs across restarts with fixed DMC vectors.
+ */
+
+#include "Dem.h"
+#include "Aosar_DemNvM.h"
+#include <Aosar_DemNvM_Cfg.h>
+#include "Aosar_HostCan.h"
+#include "BswM_CanSM.h"
+#include "Can.h"
+#include "CanIf.h"
+#include "CanSM.h"
+#include "Com.h"
+#include <Com_Cfg.h>
+#include "ComM.h"
+#include "LSduR.h"
+#include "PduR.h"
+#include "Rte_ComM_Type.h"
+#include "SchM_CanSM.h"
+#include "SchM_Com.h"
+#include "NvM.h"
+#include "SchM_Dem.h"
+#include "SchM_NvM.h"
+#include "Std_Types.h"
+#include "Det.h"
+#include "host_det.h"
+#include "unity.h"
+
+#include <string.h>
+
+/* Independently encoded counters 2, -2 and -32768 with CRC-32/ISO-HDLC. */
+static const uint8 expected[AOSAR_DEM_NVM_BYTES] = {
+#ifdef AOSAR_DEM_NVM_STATE_VERSION
+    0x44u, 0x4du, 0x43u, 0x03u, 0x78u, 0x56u, 0x34u, 0x12u, 0x03u, 0x00u, 0x02u,
+    0x00u, 0x07u, 0x00u, 0x01u, 0x00u, 0x02u, 0x00u, 0x02u, 0x00u, 0xfeu, 0xffu,
+    0x15u, 0x00u, 0x00u, 0x80u, 0x01u, 0x00u, 0x02u, 0x01u, 0x01u, 0x00u, 0x50u,
+    0x00u, 0x01u, 0x02u, 0x00u, 0x50u, 0x00u, 0x01u, 0x0bu, 0x00u, 0x50u, 0x00u,
+    0x01u, 0x0du, 0x00u, 0x50u, 0x00u, 0x01u, 0x15u, 0x00u, 0x50u, 0x00u, 0x01u,
+    0xfeu, 0xffu, 0x50u, 0x00u, 0x01u, 0xffu, 0xffu, 0x50u, 0x00u, 0x01u, 0x01u,
+    0x00u, 0x00u, 0xf2u, 0xf2u, 0x5cu, 0x42u
+#else
+    0x44u, 0x4du, 0x43u, 0x01u, 0x78u, 0x56u, 0x34u, 0x12u, 0x03u, 0x00u, 0x01u,
+    0x00u, 0x02u, 0x00u, 0x02u, 0x00u, 0xfeu, 0xffu, 0x15u, 0x00u, 0x00u, 0x80u,
+    0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0xd1u, 0x35u, 0xe6u, 0x81u
+#endif /* defined(AOSAR_DEM_NVM_STATE_VERSION) */
+};
+static uint8 block[sizeof(expected)];
+static unsigned reads;
+static unsigned writes;
+static boolean fail_read;
+static boolean fail_write;
+
+Std_ReturnType Aosar_DemNvM_ReadBlock(uint16 id, uint8 *data, uint16 length)
+{
+    if ((id != 42u) || (length != sizeof(block)) || (data == NULL_PTR)) {
+        return E_NOT_OK;
+    }
+    ++reads;
+    if (fail_read) {
+        return E_NOT_OK;
+    }
+    (void)memcpy(data, block, sizeof(block));
+    return E_OK;
+}
+
+Std_ReturnType Aosar_DemNvM_WriteBlock(uint16 id, const uint8 *data,
+                                       uint16 length)
+{
+    if ((id != 42u) || (length != sizeof(block)) || (data == NULL_PTR)) {
+        return E_NOT_OK;
+    }
+    ++writes;
+    if (fail_write) {
+        return E_NOT_OK;
+    }
+    (void)memcpy(block, data, sizeof(block));
+    return E_OK;
+}
+
+static void status(uint16 id, uint8 value)
+{
+    Dem_MonitorStatusType result = 0xffu;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetMonitorStatus(id, &result));
+    TEST_ASSERT_EQUAL_UINT8(value, result);
+}
+
+static void fdc(uint16 id, sint8 value)
+{
+    sint8 actual = 0;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetFaultDetectionCounter(id, &actual));
+    TEST_ASSERT_EQUAL_INT8(value, actual);
+}
+
+static void job(NvM_RequestResultType result)
+{
+    NvM_RequestResultType actual = 0xffu;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_GetErrorStatus(42u, &actual));
+    TEST_ASSERT_EQUAL_UINT8(result, actual);
+}
+
+static void report(uint16 id, Dem_EventStatusType value)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetEventStatus(id, value));
+}
+
+void setUp(void)
+{
+    (void)memcpy(block, expected, sizeof(block));
+    reads = 0u;
+    writes = 0u;
+    fail_read = FALSE;
+    fail_write = FALSE;
+    NvM_Init(NULL_PTR);
+    Dem_PreInit();
+}
+
+void tearDown(void)
+{
+}
+
+void BswM_CanSM_CurrentState(NetworkHandleType Network,
+                             CanSM_BswMCurrentStateType CurrentState)
+{
+    (void)Network;
+    (void)CurrentState;
+}
+
+void ComM_CanSM_ModeIndication(NetworkHandleType Channel, ComM_ModeType ComMode)
+{
+    (void)Channel;
+    (void)ComMode;
+}
+
+/* The first main call sends the I-PDU. Hold its confirmation for five
+ * further calls, then inject a bus-off with a shared or separate event. */
+static void test_shared_event(void)
+{
+    Dem_Init(NULL_PTR);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_ResetEventDebounceStatus(1u, DEM_DEBOUNCE_STATUS_RESET));
+    PduR_Init(NULL_PTR);
+    LSduR_Init(NULL_PTR);
+    Com_Init(NULL_PTR);
+    Can_Init(NULL_PTR);
+    CanIf_Init(NULL_PTR);
+    CanSM_Init(NULL_PTR);
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            CanSM_RequestComMode(0u, COMM_FULL_COMMUNICATION));
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Com_TriggerIPDUSend(ComConf_ComIPdu_Command));
+    for (unsigned i = 0u; i < 5u; ++i) {
+        Com_MainFunctionTx_Host();
+        fdc(1u, 0);
+    }
+    Com_MainFunctionTx_Host();
+    fdc(1u, 42);
+    fdc(2u, -128);
+    TEST_ASSERT_TRUE(Aosar_HostCanBusOff(0u));
+    CanSM_MainFunction();
+#ifdef TEST_SPLIT_EVENTS
+    fdc(1u, 42);
+    fdc(2u, 42);
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(1u, writes);
+    Dem_PreInit();
+    Dem_Init(NULL_PTR);
+    fdc(1u, 42);
+    fdc(2u, 42);
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(1u, writes);
+#else
+    fdc(1u, 84);
+    fdc(2u, -128);
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(0u, writes);
+#endif /* defined(TEST_SPLIT_EVENTS) */
+}
+
+static void test_queue(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_ReadBlock(42u, NULL_PTR));
+    job(NVM_REQ_PENDING);
+    TEST_ASSERT_EQUAL_UINT(0u, reads);
+#if (NVM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_WriteBlock(42u, NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_ReadBlock(41u, NULL_PTR));
+    job(NVM_REQ_PENDING);
+#endif /* (NVM_DEV_ERROR_DETECT) == STD_OFF */
+    NvM_MainFunction();
+    NvM_MainFunction();
+    job(NVM_REQ_OK);
+    TEST_ASSERT_EQUAL_UINT(1u, reads);
+    TEST_ASSERT_EQUAL_UINT(0u, writes);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_WriteBlock(42u, NULL_PTR));
+    job(NVM_REQ_PENDING);
+    TEST_ASSERT_EQUAL_UINT(0u, writes);
+    NvM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(1u, writes);
+    job(NVM_REQ_OK);
+}
+
+static void test_counters(void)
+{
+    Dem_Init(NULL_PTR);
+    fdc(1u, 84);
+    fdc(2u, -128);
+    fdc(21u, -128);
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    status(1u, DEM_MONITOR_STATUS_TF);
+    fdc(1u, 127);
+    report(1u, DEM_EVENT_STATUS_PREPASSED);
+    fdc(1u, -128);
+    status(1u, 0u);
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    fdc(1u, 42);
+    status(1u, 0u);
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    fdc(1u, 84);
+    fdc(2u, -128);
+    report(21u, DEM_EVENT_STATUS_FAILED);
+    fdc(21u, 127);
+    report(21u, DEM_EVENT_STATUS_PREFAILED);
+    fdc(21u, 127);
+    report(21u, DEM_EVENT_STATUS_PREPASSED);
+    report(21u, DEM_EVENT_STATUS_PREPASSED);
+    fdc(21u, -128);
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(0u, writes);
+}
+
+static void test_timers(void)
+{
+    report(11u, DEM_EVENT_STATUS_PREFAILED);
+    report(65535u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    Dem_Init(NULL_PTR);
+    status(65535u, DEM_MONITOR_STATUS_TF);
+    sint8 value = 7;
+    TEST_ASSERT_EQUAL_UINT8(DEM_E_NO_FDC_AVAILABLE,
+                            Dem_GetFaultDetectionCounter(65535u, &value));
+    TEST_ASSERT_EQUAL_INT8(7, value);
+    status(11u, DEM_MONITOR_STATUS_TNCTOC);
+    fdc(11u, 50);
+    report(11u, DEM_EVENT_STATUS_PREFAILED);
+    report(13u, DEM_EVENT_STATUS_PREPASSED);
+    Dem_MainFunction();
+    fdc(11u, 101);
+    fdc(13u, -85);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_ResetEventDebounceStatus(11u, DEM_DEBOUNCE_STATUS_FREEZE));
+    Dem_MainFunction();
+    fdc(11u, 101);
+    status(11u, DEM_MONITOR_STATUS_TNCTOC);
+    status(13u, 0u);
+    fdc(13u, -128);
+    report(11u, DEM_EVENT_STATUS_PREFAILED);
+    Dem_MainFunction();
+    status(11u, DEM_MONITOR_STATUS_TF);
+    fdc(11u, 127);
+    report(11u, DEM_EVENT_STATUS_PREFAILED);
+    fdc(11u, 127);
+    report(11u, DEM_EVENT_STATUS_PREPASSED);
+    fdc(11u, 0);
+    Dem_MainFunction();
+    status(11u, DEM_MONITOR_STATUS_TF);
+    fdc(11u, -85);
+    report(11u, DEM_EVENT_STATUS_PREPASSED);
+    Dem_MainFunction();
+    status(11u, 0u);
+    fdc(11u, -128);
+    report(13u, DEM_EVENT_STATUS_FAILED);
+    fdc(13u, 127);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_ResetEventDebounceStatus(13u, DEM_DEBOUNCE_STATUS_RESET));
+    fdc(13u, 0);
+    status(13u, DEM_MONITOR_STATUS_TF);
+    report(13u, DEM_EVENT_STATUS_PASSED);
+    status(13u, 0u);
+    fdc(13u, -128);
+    report(13u, DEM_EVENT_STATUS_PREPASSED);
+    Dem_MainFunction();
+    fdc(13u, -128);
+    report(11u, DEM_EVENT_STATUS_PREFAILED);
+    Dem_MainFunction();
+    fdc(11u, 50);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_ResetEventDebounceStatus(11u, DEM_DEBOUNCE_STATUS_RESET));
+    Dem_MainFunction();
+    fdc(11u, 0);
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(0u, writes);
+}
+
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+static void test_invalid(void)
+{
+    Dem_MonitorStatusType result = 0x5au;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetMonitorStatus(1u, &result));
+    TEST_ASSERT_EQUAL_UINT8(0x5au, result);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_SetEventStatus(1u, DEM_EVENT_STATUS_FAILED));
+    Dem_Init(NULL_PTR);
+    sint8 value = 57;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_SetEventStatus(0u, DEM_EVENT_STATUS_FAILED));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_SetEventStatus(3u, DEM_EVENT_STATUS_FAILED));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_NOT_OK, Dem_SetEventStatus(65534u, DEM_EVENT_STATUS_FAILED));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_NOT_OK, Dem_SetEventStatus(65535u, DEM_EVENT_STATUS_PREFAILED));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_SetEventStatus(1u, 255u));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_ResetEventDebounceStatus(1u, 2u));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetMonitorStatus(1u, NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetFaultDetectionCounter(3u, &value));
+    TEST_ASSERT_EQUAL_INT8(57, value);
+    fdc(1u, 84);
+    Dem_Shutdown();
+}
+#endif /* (DEM_DEV_ERROR_DETECT) == STD_OFF */
+
+static void test_retry(void)
+{
+    Dem_Init(NULL_PTR);
+    report(2u, DEM_EVENT_STATUS_FAILED);
+    fail_write = TRUE;
+    Dem_Shutdown();
+    job(NVM_REQ_NOT_OK);
+    TEST_ASSERT_EQUAL_UINT(1u, writes);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, block, sizeof(block));
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_SetEventStatus(1u, DEM_EVENT_STATUS_FAILED));
+    Dem_PreInit();
+    Dem_Init(NULL_PTR);
+    TEST_ASSERT_EQUAL_UINT(1u, reads);
+#endif /* (DEM_DEV_ERROR_DETECT) == STD_OFF */
+    Dem_Shutdown();
+    job(NVM_REQ_NOT_OK);
+    TEST_ASSERT_EQUAL_UINT(2u, writes);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, block, sizeof(block));
+    fail_write = FALSE;
+    Dem_Shutdown();
+    job(NVM_REQ_OK);
+    TEST_ASSERT_EQUAL_UINT(3u, writes);
+    Dem_PreInit();
+    Dem_Init(NULL_PTR);
+    fdc(1u, 84);
+    fdc(2u, 127);
+    fdc(21u, -128);
+    report(2u, DEM_EVENT_STATUS_PASSED);
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(4u, writes);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, block, sizeof(block));
+}
+
+#ifndef AOSAR_DEM_NVM_STATE_VERSION
+static void test_repair(void)
+{
+    /* Valid CRC, incorrect final event ID. Restore nothing. */
+    static const uint8 bad[32] = { 0x44u, 0x4du, 0x43u, 0x01u, 0x78u, 0x56u,
+                                   0x34u, 0x12u, 0x03u, 0x00u, 0x01u, 0x00u,
+                                   0x02u, 0x00u, 0x02u, 0x00u, 0xfeu, 0xffu,
+                                   0x16u, 0x00u, 0x00u, 0x80u, 0x00u, 0x00u,
+                                   0x00u, 0x00u, 0x00u, 0x00u, 0xd2u, 0x8eu,
+                                   0xd1u, 0x6au };
+    (void)memcpy(block, bad, sizeof(block));
+    for (unsigned i = 0u; i < 3u; ++i) {
+        fail_read = i == 2u;
+        Dem_PreInit();
+        Dem_Init(NULL_PTR);
+        fdc(1u, 0);
+        fdc(2u, 0);
+        fdc(21u, 0);
+        const unsigned before = writes;
+        Dem_Shutdown();
+        TEST_ASSERT_EQUAL_UINT(before + 1u, writes);
+        job(NVM_REQ_OK);
+        block[sizeof(block) - 1u] ^= 1u;
+    }
+    fail_read = FALSE;
+    block[sizeof(block) - 1u] ^= 1u;
+    Dem_PreInit();
+    Dem_Init(NULL_PTR);
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    report(2u, DEM_EVENT_STATUS_PASSED);
+    report(21u, DEM_EVENT_STATUS_PASSED);
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, block, sizeof(block));
+}
+#elif (DEM_DEV_ERROR_DETECT) == STD_OFF
+static void test_shared_failure(void)
+{
+    block[sizeof(block) - 1u] ^= 1u;
+    Dem_Init(NULL_PTR);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_SetEventStatus(1u, DEM_EVENT_STATUS_FAILED));
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(0u, writes);
+    block[sizeof(block) - 1u] ^= 1u;
+    Dem_Init(NULL_PTR);
+    fdc(1u, 84);
+    Dem_Shutdown();
+}
+#endif /* !defined(AOSAR_DEM_NVM_STATE_VERSION) */
+
+/* Invalid DET probes must terminate with the host stop code 70. */
+int main(int argc, char **argv)
+{
+    if (argc == 2) {
+        static const Det_HookType hooks[] = { &host_det_print };
+        static const Det_ConfigType config = { hooks, 1u, NULL_PTR, 0u };
+        Det_Init(&config);
+        Det_Start();
+        if (strcmp(argv[1], "cold") == 0) {
+            return (int)Dem_SetEventStatus(2u, DEM_EVENT_STATUS_PREFAILED);
+        }
+        if (strcmp(argv[1], "cold_reset") == 0) {
+            return (int)Dem_ResetEventDebounceStatus(11u,
+                                                     DEM_DEBOUNCE_STATUS_RESET);
+        }
+        setUp();
+        if ((strcmp(argv[1], "read") == 0) || (strcmp(argv[1], "write") == 0)) {
+            if (NvM_ReadBlock(42u, NULL_PTR) != E_OK) {
+                return 1;
+            }
+            if (strcmp(argv[1], "read") == 0) {
+                return (int)NvM_ReadBlock(42u, NULL_PTR);
+            }
+            return (int)NvM_WriteBlock(42u, NULL_PTR);
+        }
+        if (strcmp(argv[1], "early") == 0) {
+            return (int)Dem_SetEventStatus(2u, DEM_EVENT_STATUS_PREFAILED);
+        }
+        Dem_Init(NULL_PTR);
+        if (strcmp(argv[1], "late") == 0) {
+            Dem_Shutdown();
+            return (int)Dem_ResetEventDebounceStatus(1u,
+                                                     DEM_DEBOUNCE_STATUS_RESET);
+        }
+        if (strcmp(argv[1], "internal") == 0) {
+            return (int)Dem_SetEventStatus(65535u, DEM_EVENT_STATUS_PREFAILED);
+        }
+        if (strcmp(argv[1], "pointer") == 0) {
+            return (int)Dem_GetMonitorStatus(1u, NULL_PTR);
+        }
+        return (int)Dem_SetEventStatus(3u, DEM_EVENT_STATUS_FAILED);
+    }
+    UNITY_BEGIN();
+    RUN_TEST(test_queue);
+    RUN_TEST(test_counters);
+    RUN_TEST(test_timers);
+    RUN_TEST(test_retry);
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    RUN_TEST(test_invalid);
+#endif /* (DEM_DEV_ERROR_DETECT) == STD_OFF */
+#ifndef AOSAR_DEM_NVM_STATE_VERSION
+    RUN_TEST(test_repair);
+#elif (DEM_DEV_ERROR_DETECT) == STD_OFF
+    RUN_TEST(test_shared_failure);
+#endif /* !defined(AOSAR_DEM_NVM_STATE_VERSION) */
+    RUN_TEST(test_shared_event);
+    return UNITY_END();
+}

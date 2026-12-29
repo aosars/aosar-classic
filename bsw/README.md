@@ -17,6 +17,8 @@ For the serial host, `AOSAR::Host` supplies `RxSignal` and `TxIPdu` bindings and
 | `AOSAR::PduR` | [`PduR.h`][pdur] | [Rx][pdur-cfg] / [Tx][pdur-tx] |
 | `AOSAR::Com` | [`Com.h`][com] | [Rx][com-cfg] / [Tx][com-tx] |
 | `AOSAR::CanTp` | [`CanTp.h`][cantp] | [CanTp_Cfg.h][tp-cfg] |
+| [`AOSAR::Dem`](../docs/dem.md) | [`Dem.h`](system/Dem/include/Dem.h) | `Dem_Cfg.h` |
+| [`AOSAR::NvM`](../docs/dem.md) | [`NvM.h`](memory/NvM/include/NvM.h) | `Aosar_DemNvM_Cfg.h` |
 | [`AOSAR::ComM`](../docs/comm.md) | [`ComM.h`][comm] | [ComM_Cfg.h][comm-cfg] |
 | `AOSAR::CanSM` | [`CanSM.h`][cansm] | [CanSM_Cfg.h][sm-cfg] |
 | `AOSAR::Nm` | [`Nm.h`][nm] | [Nm_Cfg.c][nm-cfg] |
@@ -292,7 +294,14 @@ All four `host-three` callers use a local `uint32` separate from the byte array.
   [external consumer](../tests/consumer/receiver.c) checks that a one-byte
   buffer stays intact, then reads two bytes into a seven-byte buffer.
 
-### Com, ComM, CanTp, PduR and Det termination deviation (MISRA C:2025 R17.11)
+### Com, ComM, CanTp, PduR, Dem, NvM and Det termination deviation (MISRA C:2025 R17.11)
+
+[Dem_Error](system/Dem/src/Dem.c) and [NvM_Error](memory/NvM/src/NvM.c)
+also terminate via Det only with their respective checks enabled. The same
+signatures return to callers that reject the request with checks off.
+[Block tests](../tests/integration/dem/native/test_dem.c) verify rejection
+and pending state. [Stop tests](../tests/check_stop.cmake) match report
+fields and exit status. Reassess if the stop policy changes.
 
 With DET enabled, [ComM_Error](communication/ComM/src/ComM.c) always
 terminates through Det. Keep its signature across profiles. With DET off,
