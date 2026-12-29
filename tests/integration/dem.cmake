@@ -78,6 +78,11 @@ change("${block}" "#define AOSAR_DEM_NVM_RECORD 26u" "${layout}")
 file(APPEND "${slots}"
     "\nconst uint32 Aosar_DemNvMLayoutId = AOSAR_DEM_NVM_CONFIG;\n")
 accept_config()
+# An ECU cannot grant a counter client ownership, even with STD_OFF.
+set(ownership_error "DEM_OWNS_BLOCK is internal to Dem")
+reject_change("${h}" "#define DEM_CFG_H"
+    "#define DEM_CFG_H\n#define DEM_OWNS_BLOCK STD_OFF" "${ownership_error}")
+accept_config()
 reject_change("${block}" "NVM_RECORD 70u" "NVM_RECORD 68u"
     "Invalid shared Dem image")
 run_dem(OFF)
@@ -90,6 +95,12 @@ change("${block}" "NVM_RECORD 70u" "NVM_RECORD 75u")
 change("${block}" "STATE_VERSION 3u"
     "STATE_VERSION 9u\n#define AOSAR_DEM_NVM_ENTRY_COUNT 2u")
 accept_config()
+if(cross)
+    set(version "#define AOSAR_DEM_NVM_STATE_VERSION 9u")
+    reject_target("${block}" "${version}"
+        "${version}\n#define DEM_OWNS_BLOCK STD_OFF"
+        "${ownership_error}" repeat)
+endif()
 reject_change("${block}" "#define AOSAR_DEM_NVM_STATE_VERSION 9u"
     "enum { AOSAR_DEM_NVM_STATE_VERSION = 9u };"
     "Ordered Dem entries require shutdown storage")

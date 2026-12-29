@@ -26,6 +26,12 @@
 #include "Aosar_DemNvM_Cfg.h"
 #endif /* defined(AOSAR_NATIVE_DEM_NVM) */
 
+/* Derive ownership here only. Any definition, even STD_OFF, would let
+ * a counter client reset the application's remaining state. */
+#ifdef DEM_OWNS_BLOCK
+#error "DEM_OWNS_BLOCK is internal to Dem"
+#endif /* defined(DEM_OWNS_BLOCK) */
+
 /* Return the table size on a miss. A valid key may itself be 65535. */
 static inline uint32 Dem_FindEvent(uint32 id)
 {
@@ -132,6 +138,9 @@ _Static_assert((AOSAR_DEM_NVM_COUNT) == 0u, "Invalid Dem slot count");
 
 #if defined(DEM_HAS_COUNTER_SLOTS) || defined(AOSAR_NATIVE_DEM_STATUS)
 #define DEM_HAS_STORAGE
+#if !defined(AOSAR_DEM_NVM_STATE_VERSION) || defined(AOSAR_NATIVE_DEM_STATUS)
+#define DEM_OWNS_BLOCK
+#endif /* Counter-only image or native status owner */
 #endif /* Dem owns counters or status in this block */
 
 #ifdef AOSAR_DEM_NVM_ENTRY_COUNT

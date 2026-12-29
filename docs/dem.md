@@ -95,6 +95,39 @@ modules from a backend or issue other jobs on this block.
    before a new startup. The entire image stays frozen. Unchanged valid
    images skip the write. Use PreInit and Init again for a simulated restart.
 
+## Explicit block initialization
+
+When a configuration change invalidates the old data and discarding that
+history is intentional, call `Dem_InitAllNvmBlocks()` after `Dem_PreInit()`
+and before `Dem_Init(NULL_PTR)`. Check for `E_OK`. The request applies to
+one DMC v1 counter block or a v2–v5 or v9 block with native status.
+A volatile ECU or a counter client of an application-owned state block
+returns `E_NOT_OK`. No new ECU setting is needed. Back up data that must
+survive the change and migrate it separately.
+
+1. Repeated requests in the same window share one write. Init skips the
+   old read and queues defaults with the current layout ID and CRC.
+   A busy buffer keeps its old bytes. With DET off, finish that job and
+   call Init again. Do not start competing jobs.
+2. While active, query `Dem_InitAllNvmBlocksGetResult()`. `DEM_PENDING`
+   means the job is queued. Polling never runs the backend. Run
+   `NvM_MainFunction()` to complete it. The next `Dem_MainFunction()`
+   or `Dem_Shutdown()` also completes it before processing DTCs.
+3. `E_OK` confirms the initial write. `E_NOT_OK` indicates no request or
+   a failed write. A failed initialization write leaves the old block
+   intact for that attempt only. Dem continues with defaults. The next
+   successful first-occurrence or shutdown write can replace the old
+   block even before the caller checks the result. Later writes never
+   change the initialization result.
+
+Early volatile reports stay queued. The initial write excludes those
+reports, any new occurrence and shutdown-only fields changed since Init.
+With DET enabled, querying before Init or after shutdown and requesting
+after shutdown stop in Det. Requesting before PreInit or during active
+operation returns `E_NOT_OK`. These rules follow
+[§7.11.5.1](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=232)
+and the [two service definitions](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=274).
+
 ## Operation cycles and DTCs
 
 With native status enabled, call the host entry point in
@@ -297,9 +330,11 @@ In v5 partial activation requires pending status. A lamp that stays on
 after pending clears must have started healing. Version 9 also allows
 displacement in the same origin to clear pending independently. A contradiction resets the
 whole record and schedules a repair even when the CRC is correct.
-A first failure, confirmation or FDC trigger writes only the selected
-DTC's changes into the last committed image. A failed write
-restores that image for other DTCs. Shutdown retries the accumulated
+A first failure, confirmation or FDC trigger adds only the selected
+DTC's changes to the current RAM image. Dem starts with a valid restored
+image or the defaults after repair or explicit initialization. Each
+successful write advances that baseline. A failed first write restores
+the previous RAM image for other DTCs. Shutdown saves the accumulated
 changes. Versions 6–8 require a separate state owner.
 
 ## Evidence and limits
@@ -343,8 +378,24 @@ across 54000 steps per variant with one and two primary slots. All
 six variants also built with Generic. An independent 65535-row DTC
 table used a 64-byte record with no counter slots or padding. Its last
 two keys (65534 and 65535) survived restart. Clearing the user code
-preserved the primary entry. These are adapted inputs. The configurator
-still needs to emit v9 and supply reference images.
+preserved the primary entry. These are adapted inputs.
+
+A separate C99 application checked explicit initialization with those six
+adapted inputs, the three original Dem tables paired with `comm` and
+the complete `dem-mixed-can`, `dem-aging-can` and `dem-indicators-can`
+ECUs. Each passed native and Generic builds. Four host runs per input
+covered completion by NvM, by Dem, at shutdown and with a new fault.
+The first three produced the same bytes as a clean startup. The fourth
+preserved the new fault across restart.
+
+The configurator development build (`0.1.0-dev`, `--dem-entries`) supplied
+eight more v9 samples for Classic `b46cc95`. Each used the generated Dem
+tables unchanged. Six 80-byte images cover NONE, FULL and PRIO_OCC in
+primary and user memory. Two 128-byte images cover aging and ordinary
+indicators with no counter slots. Layout IDs and CRCs matched. The C99
+application restored each image without rewriting it and repeated all
+four initialization checks. Native and Generic builds passed. These
+samples cover shutdown storage only.
 
 In copies of the configurator's `dem-aging` and `dem-indicators`
 packages paired with `comm`, native and Generic checks accept three

@@ -60,9 +60,30 @@ typedef struct Dem_Config Dem_ConfigType;
 void Dem_PreInit(void);
 
 /**
- * @brief Restore counters and optional status, retaining early reports.
+ * @brief Request initialization of the whole Dem block during Dem_Init.
+ * @retval E_OK Accepted between PreInit and Init for a fully owned block.
+ * @retval E_NOT_OK Outside the window or no block under exclusive ownership.
+ * @note Serialized requests before Init share one asynchronous write.
+ * @warning With DET on, a call after shutdown stops in Det.
+ * @see SWS_Dem_91199
+ */
+Std_ReturnType Dem_InitAllNvmBlocks(void);
+
+/**
+ * @brief Query the initialization write while Dem is active.
+ * @retval E_OK The default image was stored.
+ * @retval DEM_PENDING The write is still queued.
+ * @retval E_NOT_OK No request, failed write or Dem inactive.
+ * @note Polling does not advance NvM. Serialize with the main functions.
+ * @warning With DET on, a query outside active operation stops in Det.
+ * @see SWS_Dem_91200
+ */
+Std_ReturnType Dem_InitAllNvmBlocksGetResult(void);
+
+/**
+ * @brief Restore or initialize storage while retaining early reports.
  * @param[in] ConfigPtr NULL_PTR selects the precompiled ECU.
- * @note Initialize NvM first when Dem reads a block.
+ * @note Initialize NvM first when Dem accesses a block.
  * @see SWS_Dem_00181
  */
 void Dem_Init(const Dem_ConfigType *ConfigPtr);

@@ -16,10 +16,10 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1572 distinct entries cover 274 service, callback and scheduler definitions
+The 1580 distinct entries cover 276 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 180 bindings count each definition once, even with several instances.
+The 182 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 238 | 22 | 22 | 151 | 87 | 0 | 0 | 0 | 0 |
+| Dem | 246 | 24 | 24 | 157 | 89 | 0 | 0 | 0 | 0 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1572 | 274 | 180 | 1095 | 269 | 1 | 181 | 10 | 16 |
+| Total | 1580 | 276 | 182 | 1101 | 271 | 1 | 181 | 10 | 16 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1650,6 +1650,28 @@ those two switches. Reallocation with resets disabled, diagnostic
 record capture, immediate writes under contention and multi-client
 service contracts remain open.
 
+E13 covers SWS_Dem_01420 through SWS_Dem_01425 for one fully owned
+block. `test_initialization`, `test_busy_startup` and
+`test_initialization_failure` check the request window, busy buffer,
+pending and final results, failed writes and shutdown storage.
+`test_poll_failure` queries a failed NvM write before the first Dem tick.
+`test_initialize_status` and `test_initialize_entries` check initial
+values, early reports and entries after restart.
+`test_first_after_initialization` alternates failure between initialization
+and the first DTC write to check result and deferred field isolation.
+`test_shutdown_after_initialization` queues both reports without running
+either main function. Shutdown completes initialization and the first
+DTC write before a failed final save. The retry uses the frozen bytes.
+Volatile and shared counter profiles reject the request. In shared v3
+and v9, a failed read leaves the application image intact.
+`dem.cmake` checks rejection of an externally defined `DEM_OWNS_BLOCK`
+in v3 and a target-only definition in v9, then verifies recovery.
+A separate C99 check covered eight [v9 development samples](dem.md#evidence-and-limits)
+with the original generated Dem tables and shutdown images.
+SWS_Dem_91199 and SWS_Dem_91200 stay P pending multi-block coordination and RTE.
+For the pending result in SWS_Dem_01424 the API uses `DEM_PENDING`
+as specified in SWS_Dem_91200.
+
 H covers serial client 0 and DMC v2–v5 or v9 for stored state.
 SWS_Dem_00339, SWS_Dem_00578 and SWS_Dem_00102 retain P. Only the
 native owner repairs all state in its single block. Counter-only mode
@@ -1672,6 +1694,7 @@ MemIf remain open.
 | E10 | H | [SWS_Dem_00493][E10] | DTC aging and reoccurrence |
 | E11 | H | [SWS_Dem_00566][E11] | Ordinary indicators and WIR |
 | E12 | H | [SWS_Dem_00397][E12] | Event memory, overflow and displacement |
+| E13 | H | [SWS_Dem_01420][E13] | Explicit initialization of Dem storage |
 | V01 | H | [SWS_NvM_00195][V01] | Single-block queue and result |
 
 [E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
@@ -1686,6 +1709,7 @@ MemIf remain open.
 [E10]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=155
 [E11]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=159
 [E12]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=101
+[E13]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=232
 [V01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf#page=86
 
 ## ComM

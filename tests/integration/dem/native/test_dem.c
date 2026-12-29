@@ -192,6 +192,126 @@ static void test_shared_event(void)
 #endif /* defined(TEST_SPLIT_EVENTS) */
 }
 
+/* Only the owner of the complete image may initialize the block. */
+static void test_initialization(void)
+{
+#ifdef AOSAR_DEM_NVM_STATE_VERSION
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_InitAllNvmBlocks());
+    Dem_Init(NULL_PTR);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_InitAllNvmBlocksGetResult());
+    fdc(1u, 84);
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(0u, writes);
+#else
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_InitAllNvmBlocks());
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_InitAllNvmBlocks());
+    job(NVM_REQ_OK);
+    Dem_Init(NULL_PTR);
+    TEST_ASSERT_EQUAL_UINT(0u, reads);
+    TEST_ASSERT_EQUAL_UINT(0u, writes);
+    job(NVM_REQ_PENDING);
+    TEST_ASSERT_EQUAL_UINT8(DEM_PENDING, Dem_InitAllNvmBlocksGetResult());
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_InitAllNvmBlocks());
+    TEST_ASSERT_EQUAL_UINT8(DEM_PENDING, Dem_InitAllNvmBlocksGetResult());
+    fdc(1u, 0);
+    fdc(2u, 0);
+    fdc(21u, 0);
+    report(2u, DEM_EVENT_STATUS_FAILED);
+    NvM_MainFunction();
+    job(NVM_REQ_OK);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_InitAllNvmBlocksGetResult());
+    TEST_ASSERT_EQUAL_UINT(1u, writes);
+    TEST_ASSERT_EQUAL_UINT8(0u, block[16]);
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(2u, writes);
+    Dem_Init(NULL_PTR);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_InitAllNvmBlocksGetResult());
+    fdc(1u, 0);
+    fdc(2u, 127);
+    fdc(21u, 0);
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(2u, writes);
+#endif /* defined(AOSAR_DEM_NVM_STATE_VERSION) */
+    TEST_ASSERT_EQUAL_UINT(1u, reads);
+}
+
+#ifndef AOSAR_DEM_NVM_STATE_VERSION
+/* An independently scheduled NvM failure must be observable immediately,
+ * before any Dem tick can consume or replace the result. */
+static void test_poll_failure(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_InitAllNvmBlocks());
+    Dem_Init(NULL_PTR);
+    fail_write = TRUE;
+    NvM_MainFunction();
+    job(NVM_REQ_NOT_OK);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_InitAllNvmBlocksGetResult());
+    fail_write = FALSE;
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_InitAllNvmBlocksGetResult());
+    TEST_ASSERT_EQUAL_UINT(1u, writes);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, block, sizeof(block));
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(2u, writes);
+    job(NVM_REQ_OK);
+}
+
+static void test_initialization_failure(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_InitAllNvmBlocks());
+    fail_write = TRUE;
+    Dem_Init(NULL_PTR);
+    job(NVM_REQ_PENDING);
+    Dem_MainFunction();
+    job(NVM_REQ_NOT_OK);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_InitAllNvmBlocksGetResult());
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, block, sizeof(block));
+    TEST_ASSERT_EQUAL_UINT(1u, writes);
+    fdc(1u, 0);
+    fail_write = FALSE;
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(1u, writes);
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(2u, writes);
+    Dem_PreInit();
+    Dem_Init(NULL_PTR);
+    fdc(1u, 0);
+    fdc(2u, 0);
+    fdc(21u, 0);
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(2u, writes);
+}
+
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+/* An earlier write must still see its original permanent bytes. */
+static void test_busy_startup(void)
+{
+    Dem_Init(NULL_PTR);
+    Dem_Shutdown();
+    Dem_PreInit();
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_InitAllNvmBlocksGetResult());
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_InitAllNvmBlocks());
+    TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_WriteBlock(42u, NULL_PTR));
+    Dem_Init(NULL_PTR);
+    job(NVM_REQ_PENDING);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_InitAllNvmBlocksGetResult());
+    NvM_MainFunction();
+    job(NVM_REQ_OK);
+    TEST_ASSERT_EQUAL_UINT(1u, reads);
+    TEST_ASSERT_EQUAL_UINT(1u, writes);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, block, sizeof(block));
+    Dem_Init(NULL_PTR);
+    job(NVM_REQ_PENDING);
+    Dem_Shutdown();
+    job(NVM_REQ_OK);
+    TEST_ASSERT_EQUAL_UINT(2u, writes);
+    TEST_ASSERT_EQUAL_UINT(1u, reads);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_InitAllNvmBlocks());
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_InitAllNvmBlocksGetResult());
+}
+#endif /* (DEM_DEV_ERROR_DETECT) == STD_OFF */
+#endif /* !defined(AOSAR_DEM_NVM_STATE_VERSION) */
+
 static void test_queue(void)
 {
     TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_ReadBlock(42u, NULL_PTR));
@@ -502,6 +622,14 @@ static void test_repair(void)
 #elif (DEM_DEV_ERROR_DETECT) == STD_OFF
 static void test_shared_failure(void)
 {
+    /* Only the application may repair an unreadable shared image. */
+    fail_read = TRUE;
+    Dem_Init(NULL_PTR);
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(1u, reads);
+    TEST_ASSERT_EQUAL_UINT(0u, writes);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, block, sizeof(block));
+    fail_read = FALSE;
     block[sizeof(block) - 1u] ^= 1u;
     Dem_Init(NULL_PTR);
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
@@ -531,6 +659,9 @@ int main(int argc, char **argv)
                                                      DEM_DEBOUNCE_STATUS_RESET);
         }
         setUp();
+        if (strcmp(argv[1], "early_result") == 0) {
+            return (int)Dem_InitAllNvmBlocksGetResult();
+        }
         if ((strcmp(argv[1], "read") == 0) || (strcmp(argv[1], "write") == 0)) {
             if (NvM_ReadBlock(42u, NULL_PTR) != E_OK) {
                 return 1;
@@ -544,6 +675,10 @@ int main(int argc, char **argv)
             return (int)Dem_SetEventStatus(2u, DEM_EVENT_STATUS_PREFAILED);
         }
         Dem_Init(NULL_PTR);
+        if (strcmp(argv[1], "late_init") == 0) {
+            Dem_Shutdown();
+            return (int)Dem_InitAllNvmBlocks();
+        }
         if (strcmp(argv[1], "late") == 0) {
             Dem_Shutdown();
             return (int)Dem_ResetEventDebounceStatus(1u,
@@ -557,7 +692,18 @@ int main(int argc, char **argv)
         }
         return (int)Dem_SetEventStatus(3u, DEM_EVENT_STATUS_FAILED);
     }
+    if (Dem_InitAllNvmBlocks() != E_NOT_OK) {
+        return 1;
+    }
     UNITY_BEGIN();
+    RUN_TEST(test_initialization);
+#ifndef AOSAR_DEM_NVM_STATE_VERSION
+    RUN_TEST(test_initialization_failure);
+    RUN_TEST(test_poll_failure);
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    RUN_TEST(test_busy_startup);
+#endif /* (DEM_DEV_ERROR_DETECT) == STD_OFF */
+#endif /* !defined(AOSAR_DEM_NVM_STATE_VERSION) */
     RUN_TEST(test_queue);
     RUN_TEST(test_temporary);
     RUN_TEST(test_counters);
