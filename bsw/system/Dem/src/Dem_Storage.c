@@ -103,7 +103,7 @@ static sint16 Dem_Decode(uint32 slot)
 #endif /* defined(DEM_HAS_COUNTER_SLOTS) */
 
 #ifdef AOSAR_NATIVE_DEM_STATUS
-/* DMC v2-v5 and v9 share a prefix. Empty sections occupy no
+/* DMC v2-v5 and v9-v10 share a prefix. Empty sections occupy no
  * bytes. Check the exact version and record size in Dem_StatusConfig. */
 #define DEM_CYCLE_OFFSET (14u + (4u * (AOSAR_DEM_NVM_COUNT)))
 #define DEM_EVENT_OFFSET (DEM_CYCLE_OFFSET + (2u * (AOSAR_DEM_CYCLE_COUNT)))
@@ -122,23 +122,28 @@ static sint16 Dem_Decode(uint32 slot)
 #endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
 
 #ifdef AOSAR_DEM_NVM_ENTRY_COUNT
-/* DMC v9 puts one count, one overflow byte and Capacity little-endian
- * keys per origin immediately before the padding. Config validation
- * binds the sum of capacities to the exact record length. */
+/* Each origin has count, overflow and Capacity slots. DMC v10 adds
+ * one occurrence byte to each little-endian v9 key. */
 #define DEM_ENTRY_OFFSET ((AOSAR_DEM_NVM_RECORD) - 4u - DEM_ENTRY_BYTES)
 
 static uint32 Dem_OriginOffset(uint32 memory)
 {
     uint32 offset = DEM_ENTRY_OFFSET;
     for (uint32 i = 0u; i < memory; ++i) {
-        offset += 2u + (2u * (uint32)Aosar_DemMemories[i].Capacity);
+        offset +=
+            2u + (DEM_ENTRY_STRIDE * (uint32)Aosar_DemMemories[i].Capacity);
     }
     return offset;
 }
 
+static uint32 Dem_Slot(uint32 offset, uint32 pos)
+{
+    return offset + 2u + (DEM_ENTRY_STRIDE * pos);
+}
+
 static uint32 Dem_Key(uint32 offset, uint32 pos)
 {
-    return Dem_Read(offset + 2u + (2u * pos), 2u);
+    return Dem_Read(Dem_Slot(offset, pos), 2u);
 }
 
 /* Only inspect a prefix after its count has been validated. */
@@ -219,6 +224,12 @@ static boolean Dem_ValidEntries(void)
         }
         for (uint32 j = 0u; j < capacity; ++j) {
             const uint32 key = Dem_Key(offset, j);
+#ifdef AOSAR_DEM_OCCURRENCE
+            if ((j < count) !=
+                (NvM_Block.Ram[Dem_Slot(offset, j) + 2u] != 0u)) {
+                return FALSE;
+            }
+#endif /* defined(AOSAR_DEM_OCCURRENCE) */
             if (j < count) {
                 if ((key == 0u) || Dem_Contains(offset, j, key) ||
                     !Dem_ValidResident(i, key - 1u)) {
@@ -249,8 +260,8 @@ static boolean Dem_MissingEntry(uint32 index, uint8 bits)
 #endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
     const uint32 memory = Dem_MemoryOf(dtc);
     const uint32 offset = Dem_OriginOffset(memory);
-    const boolean confirmed = Aosar_DemMemories[memory].Trigger ==
-                              AOSAR_DEM_TRIGGER_ON_CONFIRMED;
+    const boolean confirmed =
+        Aosar_DemMemories[memory].Trigger == AOSAR_DEM_TRIGGER_ON_CONFIRMED;
     const uint8 mask = confirmed ? DEM_UDS_STATUS_CDTC : DEM_UDS_STATUS_TFSLC;
     return ((bits & mask) != 0u) && (NvM_Block.Ram[offset + 1u] == 0u) &&
            !Dem_Contains(offset, NvM_Block.Ram[offset], dtc + 1u);
@@ -309,7 +320,7 @@ static boolean Dem_ValidHistory(uint32 index)
     }
 #if defined(AOSAR_DEM_INDICATOR_LINK_COUNT) || \
     defined(AOSAR_DEM_NVM_ENTRY_COUNT)
-    /* Neither v5 nor v9 persists an external WIR. */
+    /* No layout persists an external WIR. */
     if (NvM_Block.Ram[offset + 2u] != bits) {
         return FALSE;
     }
@@ -669,6 +680,9 @@ boolean Dem_Restore(void)
         state->Overflow = NvM_Block.Ram[offset + 1u] != 0u;
         for (uint32 j = 0u; j < state->Count; ++j) {
             state->Codes[j] = (uint16)(Dem_Key(offset, j) - 1u);
+#ifdef AOSAR_DEM_OCCURRENCE
+            state->Occurrences[j] = NvM_Block.Ram[Dem_Slot(offset, j) + 2u];
+#endif /* defined(AOSAR_DEM_OCCURRENCE) */
         }
     }
 #endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
@@ -876,7 +890,6 @@ static void Dem_StoreKey(uint32 dtc, uint32 victim)
         }
     }
     uint32 next = 0u;
-    const uint32 start = offset + 2u;
     for (uint32 i = 0u; i < count; ++i) {
         const uint32 old = Dem_Key(offset, i) - 1u;
         if (old == removed) {
@@ -888,17 +901,26 @@ static void Dem_StoreKey(uint32 dtc, uint32 victim)
             }
             Dem_RemoveKey(old, displaced);
         } else if (old != dtc) {
-            Dem_Write(start + (2u * next), 2u, old + 1u);
+            /* Move the saved slot. A survivor's live count is deferred. */
+            if (next != i) {
+                const uint32 saved =
+                    Dem_Read(Dem_Slot(offset, i), DEM_ENTRY_STRIDE);
+                Dem_Write(Dem_Slot(offset, next), DEM_ENTRY_STRIDE, saved);
+            }
             ++next;
         } else {
             /* Move a rearmed key to the end. */
         }
     }
-    Dem_Write(start + (2u * next), 2u, dtc + 1u);
+    const uint32 slot = Dem_Slot(offset, next);
+    Dem_Write(slot, 2u, dtc + 1u);
+#ifdef AOSAR_DEM_OCCURRENCE
+    NvM_Block.Ram[slot + 2u] = 1u;
+#endif /* defined(AOSAR_DEM_OCCURRENCE) */
     ++next;
     NvM_Block.Ram[offset] = (uint8)next;
     if (next < count) {
-        Dem_Write(start + (2u * next), 2u, 0u);
+        Dem_Write(Dem_Slot(offset, next), DEM_ENTRY_STRIDE, 0u);
     }
 }
 #endif /* Ordered entries with first storage */
@@ -985,8 +1007,13 @@ boolean Dem_Save(void)
         for (uint32 j = 0u; j < Aosar_DemMemories[i].Capacity; ++j) {
             const uint32 key =
                 (j < state->Count) ? ((uint32)state->Codes[j] + 1u) : 0u;
+            const uint32 slot = Dem_Slot(offset, j);
+#ifdef AOSAR_DEM_OCCURRENCE
+            Dem_PutByte(slot + 2u,
+                        (j < state->Count) ? state->Occurrences[j] : 0u);
+#endif /* defined(AOSAR_DEM_OCCURRENCE) */
             if (Dem_Key(offset, j) != key) {
-                Dem_Write(offset + 2u + (2u * j), 2u, key);
+                Dem_Write(slot, 2u, key);
                 Dem_Dirty = TRUE;
             }
         }

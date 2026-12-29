@@ -136,6 +136,11 @@ _Static_assert(
                       const uint8 *),
     "Invalid Dem cycle types");
 #ifdef AOSAR_NATIVE_DEM_DTC
+#ifdef AOSAR_DEM_OCCURRENCE
+_Static_assert(AOSAR_TYPE_IS(&Aosar_DemMemories[0].Occurrence,
+                             const Aosar_DemOccurrenceType *),
+               "Invalid Dem occurrence type");
+#endif /* defined(AOSAR_DEM_OCCURRENCE) */
 #ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
 _Static_assert(AOSAR_TYPE_IS(&Aosar_DemExtendedElements[0].DtcIndex,
                              const uint16 *) &&

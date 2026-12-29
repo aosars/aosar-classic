@@ -63,16 +63,16 @@ reassertion. A serial application can own DMC v2–v5 with optional
 counter slots. DMC v9 restores competing entries, order and overflow.
 A first write updates the admitted DTC and the necessary slot changes.
 Shutdown commits the remaining live state. Counter-only mode preserves
-opaque state through v9. NvM queues permanent or temporary RAM.
+opaque state through v10. NvM queues permanent or temporary RAM.
 Dem can [initialize its own block](dem.md#explicit-block-initialization),
 report the asynchronous result and retry frozen shutdown writes.
 ComM tests delay the controller stop indication and check all six
 public version fields.
 
-1. Repeat the [eight v9 checks](dem.md#evidence-and-limits) with directly
-   generated first-write lists and layout IDs. Verify compatibility with
-   existing shutdown-only blocks. Keep initialization separate from migration.
-   Extend live internal records to occurrence counts. Add snapshots.
+1. DMC v10 adds [occurrence counters](dem.md#occurrence-counters) to
+   ordered entries. Repeat the eight preview checks with directly generated
+   v10 tables and layout IDs. Verify v9 compatibility and add snapshots.
+   Keep initialization separate from migration.
    Compare OBD MIL, permanent codes, OBD separation and migration
    with configurator images before taking over later block
    formats. Bind MemIf and test power interruption on the target.

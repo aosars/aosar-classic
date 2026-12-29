@@ -35,6 +35,14 @@ typedef enum
     AOSAR_DEM_TRIGGER_ON_TEST_FAILED    /**< First failed monitor result. */
 } Aosar_DemStorageTriggerType;
 
+#ifdef AOSAR_DEM_OCCURRENCE
+typedef enum
+{
+    AOSAR_DEM_PROCESS_OCCCTR_CDTC, /**< Require confirmation on a TF edge. */
+    AOSAR_DEM_PROCESS_OCCCTR_TF    /**< Accept every TF edge. */
+} Aosar_DemOccurrenceType;
+#endif /* defined(AOSAR_DEM_OCCURRENCE) */
+
 typedef struct
 {
     boolean UserDefined; /**< FALSE for primary. */
@@ -43,6 +51,9 @@ typedef struct
     uint8 StatusMask;    /**< Status bits visible to diagnostic clients. */
     Aosar_DemDisplacementType Displacement; /**< Full-memory policy. */
     Aosar_DemStorageTriggerType Trigger;    /**< First-occurrence condition. */
+#ifdef AOSAR_DEM_OCCURRENCE
+    Aosar_DemOccurrenceType Occurrence; /**< Resident counter policy. */
+#endif                                  /* defined(AOSAR_DEM_OCCURRENCE) */
 } Aosar_DemMemoryType;
 
 typedef struct

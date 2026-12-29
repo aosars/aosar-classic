@@ -41,8 +41,12 @@ typedef struct
     boolean Original; /**< First failure preceded the first threshold change. */
     uint8 Indicator;  /**< Zero unchanged, one off, two on. */
 #ifdef AOSAR_DEM_NVM_ENTRY_COUNT
+#ifdef AOSAR_DEM_OCCURRENCE
+    uint8 AfterPass;    /**< Early rises after this member first passed. */
+    uint8 SinceFailure; /**< Early rises from its first failure onward. */
+#endif                  /* defined(AOSAR_DEM_OCCURRENCE) */
     boolean PassedBeforeRise; /**< Passed before the last early TF rise. */
-#endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
+#endif                        /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
 #ifdef AOSAR_DEM_INDICATOR_LINK_COUNT
     boolean Healed;   /**< A qualified pass preceded the final failure. */
     boolean Repeated; /**< That pass came between two failures. */
@@ -76,9 +80,14 @@ typedef struct
     uint8 Flags;  /**< Trigger and pass information for this update. */
     uint8 Before; /**< Member status union before applying the reports. */
     uint8 After;  /**< Member status union after applying the reports. */
+#ifdef AOSAR_DEM_OCCURRENCE
+    uint8 Rises;          /**< Combined TF edges, capped before admission. */
+    uint8 ConfirmedRises; /**< Suffix starting at confirmation. */
+    boolean Confirming;   /**< A member reached its threshold this batch. */
+#endif                    /* defined(AOSAR_DEM_OCCURRENCE) */
 #if defined(DEM_HAS_IMMEDIATE) && defined(AOSAR_DEM_NVM_ENTRY_COUNT)
     boolean Displaced; /**< Last release was an eviction, across batches. */
-#endif /* Ordered entries with first storage */
+#endif                 /* Ordered entries with first storage */
 } Dem_TripType;
 
 #define DEM_TRIP_FDC   0x01u
@@ -90,6 +99,17 @@ typedef struct
 #define DEM_TRIP_AFTER_FDC 0x20u
 #endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
+
+#ifdef AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT
+/* A restored entry starts at one or higher. Only the last 254 TF
+ * edges can affect its saturated count, regardless of report volume. */
+#define DEM_LIMIT_EDGES 254u
+typedef struct
+{
+    uint8 Values[DEM_LIMIT_EDGES]; /**< Effective minimum at each edge. */
+    uint8 Next; /**< Next circular write position before Init. */
+} Dem_LimitsType;
+#endif /* defined(AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT) */
 
 #define DEM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Dem_MemMap.h"
@@ -134,6 +154,11 @@ static uint16 Dem_LastTrip;
  * code, its first request and its latest possible rise. Only the
  * occupied prefix is read. Init consumes it once before normal use. */
 static boolean Dem_AwaitingHistory;
+#ifdef AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT
+/* One row per adaptable CDTC member in mapping order. Rises limits
+ * reads to positions written since PreInit, even after wraparound. */
+static Dem_LimitsType Dem_EarlyLimits[DEM_LIMIT_ROWS];
+#endif /* defined(AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT) */
 static uint32 Dem_EarlyCount;
 static uint16 Dem_EarlyOrder[2u * (AOSAR_DEM_EVENT_DTC_COUNT)];
 #endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
@@ -172,6 +197,11 @@ void Dem_StatusPreInit(void)
     Dem_LastTrip = 0u;
 #ifdef AOSAR_DEM_NVM_ENTRY_COUNT
     Dem_AwaitingHistory = TRUE;
+#ifdef AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT
+    for (uint32 i = 0u; i < DEM_LIMIT_ROWS; ++i) {
+        Dem_EarlyLimits[i].Next = 0u;
+    }
+#endif /* defined(AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT) */
     Dem_EarlyCount = 0u;
 #endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
     for (uint32 i = 0u; i < (AOSAR_DEM_DTC_COUNT); ++i) {
@@ -409,7 +439,53 @@ Std_ReturnType Dem_GetCycleQualified(uint8 OperationCycleId,
     return E_OK;
 }
 
+/* Count a failure in this cycle only if it is still pending. */
+static uint32 Dem_PriorTrips(const Dem_HistoryType *state)
+{
+    const uint8 failure = DEM_UDS_STATUS_TFTOC | DEM_UDS_STATUS_PDTC;
+    boolean counted = (state->Bits & failure) == failure;
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
+    if (state->Retired) {
+        counted = FALSE;
+    }
+#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
+    return (uint32)state->Previous + (counted ? 1u : 0u);
+}
+
+/* Use the same confirmation rule at each TF edge and at commit. */
+static boolean Dem_Confirms(uint32 i, boolean failed)
+{
+    const Dem_HistoryType *state = &Dem_History[i];
+    const Dem_UpdateType *update = &Dem_Pending[i];
+    const uint32 previous = Dem_PriorTrips(state);
+    const uint32 count = failed ? ((uint32)state->Previous + 1u) : previous;
+    return (update->Original && (count >= state->Threshold)) ||
+           ((update->Limit != 0u) && (previous >= update->Limit)) ||
+           ((update->FailureLimit != 0u) && (count >= update->FailureLimit));
+}
+
 #ifdef AOSAR_NATIVE_DEM_DTC
+#ifdef AOSAR_DEM_OCCURRENCE
+static uint8 Dem_Increment(uint8 value)
+{
+    return (value < 255u) ? (uint8)((uint32)value + 1u) : value;
+}
+
+/* SWS_Dem_00524, SWS_Dem_00580. A later confirmation must not
+ * retroactively qualify earlier edges in the same batch. */
+uint8 Dem_OccurrenceRises(uint32 dtc)
+{
+    const Dem_TripType *trip = &Dem_Trips[dtc];
+    if ((Aosar_DemMemories[Dem_MemoryOf(dtc)].Occurrence ==
+         AOSAR_DEM_PROCESS_OCCCTR_TF) ||
+        ((trip->Before & DEM_UDS_STATUS_CDTC) != 0u)) {
+        return trip->Rises;
+    }
+    return (trip->ConfirmedRises < trip->Rises) ? trip->ConfirmedRises
+                                                : trip->Rises;
+}
+#endif /* defined(AOSAR_DEM_OCCURRENCE) */
+
 #ifdef AOSAR_DEM_NVM_ENTRY_COUNT
 /* The first request wins if restored members kept TF high throughout.
  * Otherwise the last rise wins. Keep the first position when replacing
@@ -435,16 +511,47 @@ static void Dem_QueueEarly(uint32 dtc, boolean queued)
     ++Dem_EarlyCount;
 }
 
-/* At a provisional rise no reported member is still failed. Remember
- * which passes preceded it. A later pass cannot justify that rise. */
-static void Dem_MarkPasses(uint32 dtc)
+/* At a provisional rise no reported member is still failed. A later
+ * pass or lower limit cannot qualify an earlier edge. */
+static void Dem_MarkEarlyRise(uint32 dtc)
 {
+#ifdef AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT
+    uint32 row = 0u;
+#else
+    if ((Dem_Trips[dtc].Flags & DEM_TRIP_PASS) == 0u) {
+        return;
+    }
+#endif /* defined(AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT) */
     for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
         const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
         if (link->DtcIndex == dtc) {
             Dem_UpdateType *member = &Dem_Pending[link->EventIndex];
             member->PassedBeforeRise = member->Passed;
+#ifdef AOSAR_DEM_OCCURRENCE
+            if (member->Passed) {
+                member->AfterPass = Dem_Increment(member->AfterPass);
+            }
+            if (member->Failed) {
+                member->SinceFailure = Dem_Increment(member->SinceFailure);
+            }
+#endif /* defined(AOSAR_DEM_OCCURRENCE) */
         }
+#ifdef AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT
+        if (Dem_NeedsLimits(link)) {
+            if (link->DtcIndex == dtc) {
+                const Dem_UpdateType *member = &Dem_Pending[link->EventIndex];
+                Dem_LimitsType *limits = &Dem_EarlyLimits[row];
+                limits->Values[limits->Next] = (member->SinceFailure != 0u)
+                                                   ? member->FailureLimit
+                                                   : member->Limit;
+                ++limits->Next;
+                if (limits->Next == DEM_LIMIT_EDGES) {
+                    limits->Next = 0u;
+                }
+            }
+            ++row;
+        }
+#endif /* defined(AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT) */
     }
 }
 #endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
@@ -520,10 +627,30 @@ static void Dem_TripReport(uint32 event, uint8 report)
     if (rise || (!queued && ((report & requests) != 0u))) {
         Dem_QueueTrip(dtc, queued);
     }
+#ifdef AOSAR_DEM_OCCURRENCE
+    if ((report == DEM_TRIP_FAIL) || (report == DEM_TRIP_LIMIT)) {
+        const boolean failed =
+            (report == DEM_TRIP_FAIL) || Dem_Pending[event].Failed;
+        if (Dem_Confirms(event, failed)) {
+            trip->Confirming = TRUE;
+        }
+    }
+#endif /* defined(AOSAR_DEM_OCCURRENCE) */
     if (rise) {
+#ifdef AOSAR_DEM_OCCURRENCE
+        trip->Rises = Dem_Increment(trip->Rises);
+        if (trip->Confirming) {
+            trip->ConfirmedRises = Dem_Increment(trip->ConfirmedRises);
+        }
 #ifdef AOSAR_DEM_NVM_ENTRY_COUNT
-        if (Dem_AwaitingHistory && ((trip->Flags & DEM_TRIP_PASS) != 0u)) {
-            Dem_MarkPasses(dtc);
+        if (Dem_AwaitingHistory && !Dem_Pending[event].Failed) {
+            Dem_Pending[event].SinceFailure = 1u;
+        }
+#endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
+#endif /* defined(AOSAR_DEM_OCCURRENCE) */
+#ifdef AOSAR_DEM_NVM_ENTRY_COUNT
+        if (Dem_AwaitingHistory) {
+            Dem_MarkEarlyRise(dtc);
         }
 #endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
         trip->Flags |= DEM_TRIP_RISE;
@@ -553,15 +680,18 @@ Dem_SetEventConfirmationThresholdCounter(Dem_EventIdType EventId,
         return E_NOT_OK;
     }
     Dem_UpdateType *update = &Dem_Pending[i];
-#ifdef AOSAR_NATIVE_DEM_DTC
-    Dem_TripReport(i, DEM_TRIP_LIMIT);
-#endif /* defined(AOSAR_NATIVE_DEM_DTC) */
     update->Threshold = FailureCycleCounterThreshold;
-    update->Limit = Dem_LowerLimit(update->Limit, FailureCycleCounterThreshold);
     if (update->Failed) {
         update->FailureLimit =
             Dem_LowerLimit(update->FailureLimit, FailureCycleCounterThreshold);
+    } else {
+        /* A later change applies to the new failure count only. */
+        update->Limit =
+            Dem_LowerLimit(update->Limit, FailureCycleCounterThreshold);
     }
+#ifdef AOSAR_NATIVE_DEM_DTC
+    Dem_TripReport(i, DEM_TRIP_LIMIT);
+#endif /* defined(AOSAR_NATIVE_DEM_DTC) */
     return E_OK;
 }
 
@@ -621,19 +751,12 @@ static void Dem_Apply(uint32 i)
     /* Displacement clears pending but cannot start a new lamp cycle. */
     const boolean firstFailure = (state->Bits & DEM_UDS_STATUS_TFTOC) == 0u;
 #endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
-    /* Only count pending trips when applying a lower threshold. */
-    const uint8 failure = DEM_UDS_STATUS_TFTOC | DEM_UDS_STATUS_PDTC;
-    boolean counted = (state->Bits & failure) == failure;
+    const boolean confirms = Dem_Confirms(i, update->Failed);
 #ifdef AOSAR_DEM_DTC_AGING_COUNT
-    if (state->Retired) {
-        counted = FALSE;
-        if (update->Failed) {
-            state->Retired = FALSE;
-        }
+    if (update->Failed) {
+        state->Retired = FALSE;
     }
 #endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
-    const uint32 previous = (uint32)state->Previous + (counted ? 1u : 0u);
-    const uint8 original = state->Threshold;
     if (update->Threshold != 0u) {
         state->Threshold = update->Threshold;
     }
@@ -648,11 +771,7 @@ static void Dem_Apply(uint32 i)
             state->Bits &= (0xffu ^ DEM_UDS_STATUS_TF);
         }
     }
-    const uint32 count =
-        (uint32)state->Previous + ((counted || update->Failed) ? 1u : 0u);
-    if ((update->Original && (count >= original)) ||
-        ((update->Limit != 0u) && (previous >= update->Limit)) ||
-        ((update->FailureLimit != 0u) && (count >= update->FailureLimit))) {
+    if (confirms) {
         state->Bits |= DEM_UDS_STATUS_CDTC;
         state->Previous = 0u;
     }
@@ -737,11 +856,49 @@ static boolean Dem_HasRecord(uint32 dtc, uint8 bits)
 }
 #endif /* !defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
 
+#ifdef AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT
+/* Walk back to the first edge qualified by the restored history.
+ * A threshold reached before the failure stays effective even if
+ * raised again. The first failure can also use the restored limit. */
+static uint8 Dem_QualifiedRises(uint32 event, const Dem_LimitsType *limits,
+                                uint8 rises)
+{
+    const Dem_UpdateType *update = &Dem_Pending[event];
+    const Dem_HistoryType *state = &Dem_History[event];
+    const uint32 prior = Dem_PriorTrips(state);
+    const uint32 failed = (uint32)state->Previous + 1u;
+    const boolean atFailure =
+        ((update->Limit != 0u) && (prior >= update->Limit)) ||
+        (update->Original && (failed >= state->Threshold));
+    uint32 pos = limits->Next;
+    uint8 count = 0u;
+    while ((count < rises) && (count < DEM_LIMIT_EDGES)) {
+        pos = ((pos == 0u) ? DEM_LIMIT_EDGES : pos) - 1u;
+        const uint8 limit = limits->Values[pos];
+        const boolean after = count < update->SinceFailure;
+        if (!(after && atFailure) &&
+            ((limit == 0u) || (limit > (after ? failed : prior)))) {
+            break;
+        }
+        ++count;
+    }
+    return count;
+}
+#endif /* defined(AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT) */
+
 void Dem_RestoreEntries(void)
 {
+#ifdef AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT
+    uint32 row = 0u;
+#endif /* defined(AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT) */
     /* Reconcile early reports with the recovered UDS state once. */
     for (uint32 i = 0u; i < (AOSAR_DEM_DTC_COUNT); ++i) {
         Dem_FailedMembers[i] = 0u;
+#if defined(AOSAR_DEM_OCCURRENCE) && defined(AOSAR_DEM_NVM_ENTRY_COUNT)
+        /* Re-evaluate provisional confirmation against restored history. */
+        Dem_Trips[i].Confirming = FALSE;
+        Dem_Trips[i].ConfirmedRises = 0u;
+#endif /* Ordered occurrence counters */
     }
     for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
         const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
@@ -754,10 +911,35 @@ void Dem_RestoreEntries(void)
         /* SWS_Dem_00787, SWS_Dem_01326. Any continuously failed
          * member invalidates every provisional rise of this code. */
         const uint32 event = link->EventIndex;
-        if (((Dem_History[event].Bits & DEM_UDS_STATUS_TF) != 0u) &&
-            (!Dem_Pending[event].PassedBeforeRise || !Dem_AllowsPass(event))) {
-            Dem_Trips[link->DtcIndex].Flags &= (0xffu ^ DEM_TRIP_RISE);
+        Dem_TripType *trip = &Dem_Trips[link->DtcIndex];
+        const Dem_UpdateType *update = &Dem_Pending[event];
+        if ((Dem_History[event].Bits & DEM_UDS_STATUS_TF) != 0u) {
+            if (!update->PassedBeforeRise || !Dem_AllowsPass(event)) {
+                trip->Flags &= (0xffu ^ DEM_TRIP_RISE);
+            }
+#ifdef AOSAR_DEM_OCCURRENCE
+            const uint8 valid = Dem_AllowsPass(event) ? update->AfterPass : 0u;
+            if (valid < trip->Rises) {
+                trip->Rises = valid;
+            }
+#endif /* defined(AOSAR_DEM_OCCURRENCE) */
         }
+#ifdef AOSAR_DEM_OCCURRENCE
+        uint8 rises = update->SinceFailure;
+#ifdef AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT
+        if (Dem_NeedsLimits(link)) {
+            rises =
+                Dem_QualifiedRises(event, &Dem_EarlyLimits[row], trip->Rises);
+            ++row;
+        }
+#endif /* defined(AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT) */
+        if (Dem_Confirms(event, update->Failed)) {
+            trip->Confirming = TRUE;
+            if (rises > trip->ConfirmedRises) {
+                trip->ConfirmedRises = rises;
+            }
+        }
+#endif /* defined(AOSAR_DEM_OCCURRENCE) */
 #else
         if (Dem_HasRecord(link->DtcIndex, Dem_History[link->EventIndex].Bits)) {
             Dem_StoreEntry(link->DtcIndex, FALSE);
@@ -1126,10 +1308,13 @@ static Std_ReturnType Dem_ReadExtended(uint32 dtc, uint8 number, uint8 *data,
     if (length > *size) {
         return DEM_BUFFER_TOO_SMALL;
     }
-    const uint8 values[DEM_EXT_PRIORITY] = {
+    const uint8 values[DEM_EXT_LAST] = {
         [DEM_EXT_AGING_UP - 1u] = age.Up,
         [DEM_EXT_AGING_DOWN - 1u] = age.Down,
         [DEM_EXT_OVERFLOW - 1u] = Dem_Overflow(Dem_MemoryOf(dtc)) ? 1u : 0u,
+#ifdef AOSAR_DEM_OCCURRENCE
+        [DEM_EXT_OCCURRENCE - 1u] = Dem_Occurrence(dtc),
+#endif /* defined(AOSAR_DEM_OCCURRENCE) */
         [DEM_EXT_PRIORITY - 1u] = Dem_Priority(dtc)
     };
     for (uint32 i = 0u; i < length; ++i) {

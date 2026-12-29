@@ -29,6 +29,31 @@
 #include "Aosar_DemNvM_Cfg.h"
 #endif /* defined(AOSAR_NATIVE_DEM_NVM) */
 
+#ifdef AOSAR_DEM_OCCURRENCE
+#if !defined(AOSAR_NATIVE_DEM_DTC) || !defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT)
+#error "Dem occurrence counting requires extended elements"
+#elif defined(AOSAR_NATIVE_DEM_NVM) && !defined(AOSAR_DEM_NVM_ENTRY_COUNT)
+#error "Stored Dem occurrences require ordered entries"
+#else
+_Static_assert(((AOSAR_DEM_OCCURRENCE) == STD_ON) &&
+                   ((uint32)AOSAR_DEM_PROCESS_OCCCTR_CDTC == 0u) &&
+                   ((uint32)AOSAR_DEM_PROCESS_OCCCTR_TF == 1u),
+               "Invalid Dem occurrence encoding");
+#endif /* Occurrence prerequisites */
+#endif /* defined(AOSAR_DEM_OCCURRENCE) */
+
+#ifdef AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT
+#if !defined(AOSAR_DEM_OCCURRENCE) || !defined(AOSAR_DEM_NVM_ENTRY_COUNT)
+#error "Early Dem occurrence limits require persisted occurrences"
+#endif /* Ordered occurrence counters */
+#define DEM_LIMIT_ROWS (AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT)
+_Static_assert((DEM_LIMIT_ROWS > 0u) &&
+                   ((uint64)DEM_LIMIT_ROWS <= (AOSAR_DEM_EVENT_DTC_COUNT)),
+               "Invalid Dem occurrence limit count");
+#else
+#define DEM_LIMIT_ROWS 0u
+#endif /* defined(AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT) */
+
 /* Fixed configuration arrays only. Neither sizeof evaluates its operand. */
 #define DEM_TABLE_LENGTH(table) (sizeof(table) / sizeof((table)[0]))
 
@@ -142,14 +167,14 @@ _Static_assert((AOSAR_DEM_NVM_AGING_COUNT) == DEM_AGING_ROWS,
 #error "Missing Dem aging policy"
 #endif /* defined(AOSAR_DEM_NVM_AGING_COUNT) */
 #endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
-/* DMC v9 records the first occurrence through the resident key. */
+/* Ordered storage records first admission through the resident key. */
 #if defined(DEM_HAS_IMMEDIATE) && !defined(AOSAR_DEM_NVM_ENTRY_COUNT)
 #define DEM_FIRST_ROWS (AOSAR_DEM_DTC_IMMEDIATE_COUNT)
 _Static_assert((AOSAR_DEM_NVM_IMMEDIATE_COUNT) == DEM_FIRST_ROWS,
                "Invalid immediate Dem storage");
 #else
 #define DEM_FIRST_ROWS 0u
-/* Dem_Config.h rejects separate v9 flags for all block clients. */
+/* Dem_Config.h rejects separate admission flags for all block clients. */
 #if defined(AOSAR_DEM_NVM_IMMEDIATE_COUNT) && \
     !defined(AOSAR_DEM_NVM_ENTRY_COUNT)
 #error "Missing immediate Dem storage"
@@ -170,9 +195,16 @@ _Static_assert((AOSAR_DEM_NVM_INDICATOR_COUNT) == DEM_LAMP_ROWS,
 #ifndef AOSAR_NATIVE_DEM_DTC
 #error "Ordered Dem entries require mapped DTCs"
 #endif /* !defined(AOSAR_NATIVE_DEM_DTC) */
+#ifdef AOSAR_DEM_OCCURRENCE
+#define DEM_STATE_VERSION 10u
+#define DEM_ENTRY_STRIDE  3u
+#else
 #define DEM_STATE_VERSION 9u
+#define DEM_ENTRY_STRIDE  2u
+#endif /* defined(AOSAR_DEM_OCCURRENCE) */
 #define DEM_ENTRY_BYTES \
-    (2u * ((AOSAR_DEM_DTC_MEMORY_COUNT) + (AOSAR_DEM_NVM_ENTRY_COUNT)))
+    ((2u * (AOSAR_DEM_DTC_MEMORY_COUNT)) + \
+     (DEM_ENTRY_STRIDE * (AOSAR_DEM_NVM_ENTRY_COUNT)))
 #elif defined(AOSAR_DEM_INDICATOR_LINK_COUNT)
 #define DEM_STATE_VERSION 5u
 #elif defined(AOSAR_DEM_DTC_AGING_COUNT)
@@ -279,6 +311,12 @@ static inline boolean Dem_ValidCycles(void)
 #define DEM_EXT_AGING_DOWN 2u
 #define DEM_EXT_OVERFLOW   3u
 #define DEM_EXT_PRIORITY   4u
+#ifdef AOSAR_DEM_OCCURRENCE
+#define DEM_EXT_OCCURRENCE 5u
+#define DEM_EXT_LAST       DEM_EXT_OCCURRENCE
+#else
+#define DEM_EXT_LAST DEM_EXT_PRIORITY
+#endif /* defined(AOSAR_DEM_OCCURRENCE) */
 _Static_assert(((AOSAR_DEM_EXTENDED_ELEMENT_COUNT) > 0u) &&
                    ((uint64)(AOSAR_DEM_EXTENDED_ELEMENT_COUNT) <= 65535u) &&
                    (DEM_TABLE_LENGTH(Aosar_DemExtendedElements) ==
@@ -401,7 +439,7 @@ static inline boolean Dem_ValidExtended(void)
         }
         for (uint32 i = 0u; i < length; ++i) {
             const uint8 kind = Aosar_DemExtendedElements[start + i].Element;
-            if ((kind < DEM_EXT_AGING_UP) || (kind > DEM_EXT_PRIORITY) ||
+            if ((kind < DEM_EXT_AGING_UP) || (kind > DEM_EXT_LAST) ||
                 (kind != Aosar_DemExtendedElements[base + i].Element)) {
                 return FALSE;
             }
@@ -412,11 +450,26 @@ static inline boolean Dem_ValidExtended(void)
 }
 #endif /* defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT) */
 
+#if defined(AOSAR_DEM_OCCURRENCE) && defined(AOSAR_DEM_NVM_ENTRY_COUNT)
+static inline boolean Dem_NeedsLimits(const Aosar_DemEventDtcType *link)
+{
+    return Aosar_DemEventCycles[link->EventIndex].Adaptable &&
+           (Aosar_DemMemories[Dem_MemoryOf(link->DtcIndex)].Occurrence ==
+            AOSAR_DEM_PROCESS_OCCCTR_CDTC);
+}
+#endif /* Ordered occurrence counters */
+
 /* Check memory-scoped order, then event order and optional uniqueness. */
 static inline boolean Dem_ValidDtcs(void)
 {
     for (uint32 i = 0u; i < (AOSAR_DEM_DTC_MEMORY_COUNT); ++i) {
         const Aosar_DemMemoryType *m = &Aosar_DemMemories[i];
+#ifdef AOSAR_DEM_OCCURRENCE
+        if ((m->Occurrence != AOSAR_DEM_PROCESS_OCCCTR_TF) &&
+            (m->Occurrence != AOSAR_DEM_PROCESS_OCCCTR_CDTC)) {
+            return FALSE;
+        }
+#endif /* defined(AOSAR_DEM_OCCURRENCE) */
         if ((m->Capacity == 0u) || (m->UserDefined != (i != 0u)) ||
             ((i == 0u) && (m->Identifier != 0u)) ||
             ((i > 1u) &&
@@ -452,6 +505,9 @@ static inline boolean Dem_ValidDtcs(void)
         code = dtc->Value;
         prior = memory;
     }
+#if defined(AOSAR_DEM_OCCURRENCE) && defined(AOSAR_DEM_NVM_ENTRY_COUNT)
+    uint32 limits = 0u;
+#endif /* Ordered occurrence counters */
     uint32 previous = 0u;
     for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
         const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
@@ -461,8 +517,18 @@ static inline boolean Dem_ValidDtcs(void)
             (link->DtcIndex >= (AOSAR_DEM_DTC_COUNT))) {
             return FALSE;
         }
+#if defined(AOSAR_DEM_OCCURRENCE) && defined(AOSAR_DEM_NVM_ENTRY_COUNT)
+        if (Dem_NeedsLimits(link)) {
+            ++limits;
+        }
+#endif /* Ordered occurrence counters */
         previous = link->EventId;
     }
+#if defined(AOSAR_DEM_OCCURRENCE) && defined(AOSAR_DEM_NVM_ENTRY_COUNT)
+    if (limits != DEM_LIMIT_ROWS) {
+        return FALSE;
+    }
+#endif /* Ordered occurrence counters */
 #ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
     if (!Dem_ValidExtended() || !Dem_ExtendedLinks()) {
         return FALSE;

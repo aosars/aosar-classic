@@ -103,8 +103,14 @@ if(cross)
 endif()
 reject_change("${block}" "#define AOSAR_DEM_NVM_STATE_VERSION 9u"
     "enum { AOSAR_DEM_NVM_STATE_VERSION = 9u };"
-    "Ordered Dem entries require v9 without separate flags")
+    "Ordered Dem entries require a version without separate flags")
 reject_change("${block}" "NVM_RECORD 75u" "NVM_RECORD 74u"
+    "Invalid shared Dem image")
+run_dem(OFF)
+change("${block}" "STATE_VERSION 9u" "STATE_VERSION 10u")
+change("${block}" "NVM_RECORD 75u" "NVM_RECORD 77u")
+accept_config()
+reject_change("${block}" "NVM_RECORD 77u" "NVM_RECORD 76u"
     "Invalid shared Dem image")
 run_dem(OFF)
 write_input("${block}" "${shared}")
