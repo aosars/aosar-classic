@@ -314,6 +314,13 @@ CDTC case a failure in the next ignition cycle raised the count to 2.
 All four cases kept the user count at 1 after clearing the same UDS code
 in primary memory.
 
+Four additional ECUC cases fixed the primary policy at TF. On each bus
+the user entry used test-failed admission and a confirmation threshold
+of two. Its second unconfirmed rise produced 2 under TF and 1 under CDTC.
+The primary count stayed at 2. The
+[host regression](../tests/integration/dem/native/test_occurrence.c)
+also checks the next confirmed rise after restart.
+
 ## Aging and ordinary indicators
 
 Select one mapped DTC as client 0 and call `Aosar_Dem_GetAging` for the

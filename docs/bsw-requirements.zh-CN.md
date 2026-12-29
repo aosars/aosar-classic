@@ -1325,7 +1325,9 @@ SWS_Dem_00580 的 `test_early_confirmation`、`test_early_limits` 和 `test_earl
 [配置测试](../tests/integration/dem_occurrence.cmake)构建两种组合模式，禁用组合时拒绝共享映射。
 `test_combined_edges` 验证共享计数。`test_separate_entries` 在经典 CAN 和 CAN FD 下
 验证两个存储区的独立计数、清除、关机写失败和重启恢复。
-[直接生成的版本 10 样例](dem.zh-CN.md#发生次数)覆盖主区和用户区的两种计数策略。
+针对 ECUC_Dem_00984，`test_user_confirmation` 固定主区 TF，切换用户区策略，
+验证未确认上升沿、重启、下一循环确认和单独清除用户区。
+[直接生成的版本 10 样例](dem.zh-CN.md#发生次数)区分 4 套基准配置与用户区 CDTC 对照配置。
 OBD、混合系统和 J1939 的约束超出当前范围，ECUC_Dem_00984 保留 P。
 仅管理去抖计数的客户端写回时保留版本 10 的键和发生次数。
 

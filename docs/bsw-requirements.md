@@ -1723,8 +1723,11 @@ build both combination modes and reject shared mappings when disabled.
 `test_combined_edges` checks a shared counter. `test_separate_entries`
 checks independent counts, clear, failed shutdown and restart across
 two memories with Classical CAN and CAN FD.
-The [generated v10 cases](dem.md#occurrence-counters) exercise TF
-and CDTC in both primary and user memory. ECUC_Dem_00984
+For ECUC_Dem_00984, `test_user_confirmation` varies the user policy
+with the primary policy fixed at TF. It checks an unconfirmed rise,
+restart, confirmation in the next cycle and a user-only clear.
+The [generated v10 cases](dem.md#occurrence-counters) distinguish the
+four baseline cases from the user CDTC comparisons. ECUC_Dem_00984
 remains P because OBD, mixed and J1939 constraints are outside this profile.
 The counter-only suite preserves the owner's v10 keys and counts
 across debounce writes.

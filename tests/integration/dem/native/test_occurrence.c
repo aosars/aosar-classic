@@ -181,6 +181,8 @@ static void test_separate_entries(void)
     expect_count(1u, 1u);
     rejectWrite = TRUE;
     Dem_Shutdown();
+    /* First primary slot, after count, overflow and key. The failed
+     * write leaves 2 on disk and freezes the new entry's 1 for retry. */
     TEST_ASSERT_EQUAL_UINT8(2u, image[ORDER + 4u]);
     TEST_ASSERT_EQUAL_UINT8(1u, frozen[ORDER + 4u]);
     rejectWrite = FALSE;
@@ -191,6 +193,31 @@ static void test_separate_entries(void)
     clear(SERVICE, 0xffffffu);
     expect_count(1u, 1u);
     expect_count(2u, 0u);
+}
+
+/* SWS_Dem_00580. Both origins admit on TF. Only the user policy varies. */
+static void test_user_confirmation(void)
+{
+    const boolean tf =
+        Aosar_DemMemories[1].Occurrence == AOSAR_DEM_PROCESS_OCCCTR_TF;
+    fail_event(1u);
+    fail_event(65535u);
+    repeat_event(1u);
+    repeat_event(65535u);
+    Dem_MainFunction();
+    expect_count(1u, 2u);
+    expect_count(65535u, tf ? 2u : 1u);
+    Dem_Shutdown();
+    boot();
+    expect_count(65535u, tf ? 2u : 1u);
+    report(65535u, DEM_EVENT_STATUS_PASSED);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_RestartOperationCycle(0u));
+    Dem_MainFunction();
+    fail_event(65535u);
+    expect_count(65535u, tf ? 3u : 2u);
+    clear(SERVICE, GROUP_CODE);
+    expect_count(65535u, 0u);
+    expect_count(1u, 2u);
 }
 #endif /* (AOSAR_DEM_COMBINE_ON_STORAGE) == STD_ON */
 
@@ -415,6 +442,7 @@ int main(void)
     RUN_TEST(test_confirmation);
 #else
     RUN_TEST(test_separate_entries);
+    RUN_TEST(test_user_confirmation);
 #endif /* (AOSAR_DEM_COMBINE_ON_STORAGE) == STD_ON */
     RUN_TEST(test_saturation);
     RUN_TEST(test_replacement);
