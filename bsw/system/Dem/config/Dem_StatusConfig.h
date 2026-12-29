@@ -147,9 +147,11 @@ _Static_assert((AOSAR_DEM_NVM_IMMEDIATE_COUNT) == DEM_FIRST_ROWS,
                "Invalid immediate Dem storage");
 #else
 #define DEM_FIRST_ROWS 0u
-#ifdef AOSAR_DEM_NVM_IMMEDIATE_COUNT
+/* Dem_Config.h rejects separate v9 flags for all block clients. */
+#if defined(AOSAR_DEM_NVM_IMMEDIATE_COUNT) && \
+    !defined(AOSAR_DEM_NVM_ENTRY_COUNT)
 #error "Missing immediate Dem storage"
-#endif /* defined(AOSAR_DEM_NVM_IMMEDIATE_COUNT) */
+#endif /* Unmatched flags in earlier layouts */
 #endif /* First-occurrence flags in DMC v3 through v5 */
 #ifdef AOSAR_DEM_INDICATOR_LINK_COUNT
 #define DEM_LAMP_ROWS (AOSAR_DEM_INDICATOR_LINK_COUNT)
