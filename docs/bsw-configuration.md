@@ -1683,15 +1683,29 @@ Both origins use the event API range 0x01 to 0xEF. User memory numbers
 | 2 | `DEM_AGINGCTR_DOWNCNT` | Remaining cycles, default 255 |
 | 3 | `DEM_OVFLIND` | Destination overflow, 0 or 1 |
 | 4 | `DEM_DTC_PRIORITY` | Configured priority, 1 to 255 |
+| 5 | `DEM_OCCCTR` | Occurrence count of the resident entry, 1 to 255 |
 
 These selectors are local table codes. Use only internal elements.
-Omit the record trigger and update policy. The table alone changes
-neither the DMC layout ID nor the stored bytes.
+Omit the record trigger and update policy. The record table itself
+does not occupy storage. For selector 5, define `AOSAR_DEM_OCCURRENCE`
+as `STD_ON` in `Aosar_DemDtc_Cfg.h`. Otherwise omit the macro.
+Each memory supplies an `Aosar_DemOccurrenceType Occurrence` field.
+Set `AOSAR_DEM_PROCESS_OCCCTR_CDTC` (0) or `AOSAR_DEM_PROCESS_OCCCTR_TF` (1)
+per [counter policy](dem.md#occurrence-counters). This profile supports
+non-OBD UDS. Use RAM or DMC v10 for the counters.
+
+For v10, count event mappings whose cycle row has `Adaptable` set and
+whose memory uses CDTC processing. If positive, define
+`AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT` in the DTC header to that count.
+Count each qualifying member, even in a combined entry. Omit the macro
+for zero, for RAM and for earlier versions. Dem validates the count
+before PreInit accepts reports. This sizes startup RAM only.
 
 To persist competing entries, select [ordered storage](dem.md#whole-block-boundary)
 in `Aosar_DemNvM_Cfg.h`. Leave these inputs unchanged on v2–v5 ECUs.
 
-- Define `AOSAR_DEM_NVM_STATE_VERSION` as 9 and
+- Define `AOSAR_DEM_NVM_STATE_VERSION` as 10 with occurrence counters
+  or 9 without them. Define
   `AOSAR_DEM_NVM_ENTRY_COUNT` as the sum of all capacities, including
   unused slots. Do not define the latter for other versions. The native
   state owner requires the DTC table. MIL and permanent codes remain external.
@@ -1703,15 +1717,16 @@ in `Aosar_DemNvM_Cfg.h`. Leave these inputs unchanged on v2–v5 ECUs.
   Export the exact array bound. Omit `AOSAR_DEM_NVM_IMMEDIATE_COUNT` in
   both cases. The ordered keys replace the separate v3–v5 flag bytes.
 - `AOSAR_DEM_NVM_RECORD` includes the CRC and excludes padding. Add
-  twice the number of memories plus twice the total capacity to the
-  shutdown record with the same aging and lamp sections. For example,
-  capacities 2 and 1 add 10 bytes. Keep the complete block within 65535 bytes.
+  two bytes per memory and two (v9) or three (v10) per capacity slot
+  to the shutdown record with the same aging and lamp sections.
+  Capacities 2 and 1 add 10 or 13 bytes respectively.
+  Keep the complete block within 65535 bytes.
 - Export `extern const uint32 Aosar_DemDtcLayoutId;` from the DTC header
-  and define the value in its source. Give v9 a fresh layout ID in
+  and define the value in its source. Give each layout a fresh ID in
   the NvM, cycle, DTC and applicable aging tables. Bind that ID to
   the version, origin order and identity, capacities, displacement
   strategies, triggers, ordered DTCs, priorities and event mappings.
-  Keep the existing shutdown ID when the list is absent. Bind any nonempty
+  Include each occurrence policy for v10. For both versions bind any nonempty
   first-write list to the layout ID. Define the DTC layout symbol only once.
   Classic compares the supplied IDs. The generator owns their derivation.
 - Generic compares macro presence and value, record size and layout ID,
@@ -1725,7 +1740,7 @@ from the image format and native status support. Native and Generic
 builds reject a predefinition, including `STD_OFF`. A counter client
 must preserve the application's remaining state.
 
-Match the layout ID, DMC version (2–5 or 9), section counts and exact record
+Match the layout ID, DMC version (2–5, 9 or 10), section counts and exact record
 length. Only configured sections contribute bytes. A registry without
 bindings adds no storage. Both builds check field widths, dimensions,
 combination and optional FDC settings. Check target-only changes to

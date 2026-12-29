@@ -16,7 +16,7 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1605 distinct entries cover 277 service, callback and scheduler definitions
+The 1612 distinct entries cover 277 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
 The 183 bindings count each definition once, even with several instances.
@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 271 | 25 | 25 | 164 | 104 | 0 | 2 | 1 | 0 |
+| Dem | 278 | 25 | 25 | 170 | 106 | 0 | 1 | 1 | 0 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1605 | 277 | 183 | 1108 | 286 | 1 | 183 | 11 | 16 |
+| Total | 1612 | 277 | 183 | 1114 | 288 | 1 | 182 | 11 | 16 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1686,7 +1686,7 @@ in v3 and a target-only definition in v9, then verifies recovery.
 `test_poll_initialization` compares the failed initialization write to
 a full clean record. `test_early_first` keeps that failure visible
 through a successful first write. `test_shared_failure` changes just
-one restored v3 or v9 counter and checks every byte including the CRC.
+one restored v3, v9 or v10 counter and checks every byte including the CRC.
 Zero-slot v9 clients also link without a backend (E13 and V01).
 A separate C99 check covered eight [v9 development samples](dem.md#evidence-and-limits)
 with the original generated Dem tables and shutdown images.
@@ -1704,13 +1704,26 @@ The [configuration tests](../tests/integration/dem_entries.cmake)
 reject conflicting layouts within one memory and target type drift.
 SWS_Dem_91201 (E08) also supplies the short-buffer result.
 
-E14 keeps the API and ECUC rows at P. Only four internal byte values
+E14 keeps the API and ECUC rows at P. Only five internal byte values
 and record numbers 0x01 to 0xEF are supported. Reentrancy, full ECUC
-references and freeze frames remain open. SWS_Dem_00471 and
-SWS_Dem_00995 are gaps for occurrence counts and callback access.
+references and freeze frames remain open. SWS_Dem_00471 now has
+host evidence in E15. Callback access (SWS_Dem_00995) remains a gap.
 SWS_Dem_00997 lacks evidence for temporarily inaccessible data.
 
-H covers a serial host with client 0 and DMC v2–v5 or v9 for stored state.
+E15 covers [occurrence counters](dem.md#occurrence-counters).
+The [host suite](../tests/integration/dem/native/test_occurrence.c)
+checks combined TF edges before and after confirmation, saturation,
+FDC admission, clear, replacement, aging, rollback and frozen retries.
+For SWS_Dem_00580, `test_early_confirmation`, `test_early_limits` and
+`test_early_wrap` check single and repeated changes before Init,
+including more than 500 provisional rises.
+The [configuration cases](../tests/integration/dem_occurrence.cmake)
+also check unique mappings with combination disabled. SWS_Dem_00536
+retains P because that mode has configuration evidence only here.
+ECUC_Dem_00984 remains P for the non-OBD subset. The counter-only suite
+preserves the owner's v10 keys and counts across debounce writes.
+
+H covers a serial host with client 0 and DMC v2–v5, v9 or v10 for stored state.
 SWS_Dem_00339, SWS_Dem_00578 and SWS_Dem_00102 retain P. Only the
 native owner repairs all state in its single block. Counter-only mode
 requires the application to recover shared data. Service definitions
@@ -1734,6 +1747,7 @@ MemIf remain open.
 | E12 | H | [SWS_Dem_00397][E12] | Event memory, overflow and displacement |
 | E13 | H | [SWS_Dem_01420][E13] | Explicit initialization of Dem storage |
 | E14 | P | [SWS_Dem_01190][E14] | Internal extended data by event |
+| E15 | H | [SWS_Dem_00011][E15] | Occurrence counter per resident entry |
 | V01 | H | [SWS_NvM_00195][V01] | Single-block queue and result |
 
 [E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
@@ -1749,6 +1763,7 @@ MemIf remain open.
 [E11]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=159
 [E12]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=101
 [E13]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=232
+[E15]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=51
 [E14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=263
 [V01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf#page=86
 

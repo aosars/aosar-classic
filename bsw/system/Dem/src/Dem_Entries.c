@@ -60,12 +60,24 @@ boolean Dem_Stored(uint32 dtc)
     return Dem_Position(state, dtc) < state->Count;
 }
 
+#ifdef AOSAR_DEM_OCCURRENCE
+uint8 Dem_Occurrence(uint32 dtc)
+{
+    const Dem_MemoryStateType *state = &Dem_Memories[Dem_MemoryOf(dtc)];
+    const uint32 pos = Dem_Position(state, dtc);
+    return (pos < state->Count) ? state->Occurrences[pos] : 0u;
+}
+#endif /* defined(AOSAR_DEM_OCCURRENCE) */
+
 static void Dem_Remove(Dem_MemoryStateType *state, uint32 pos)
 {
     if (pos < state->Count) {
         --state->Count;
         for (uint32 i = pos; i < state->Count; ++i) {
             state->Codes[i] = state->Codes[i + 1u];
+#ifdef AOSAR_DEM_OCCURRENCE
+            state->Occurrences[i] = state->Occurrences[i + 1u];
+#endif /* defined(AOSAR_DEM_OCCURRENCE) */
         }
     }
 }
@@ -117,10 +129,20 @@ void Dem_StoreEntry(uint32 dtc, boolean refresh)
     uint32 pos = Dem_Position(state, dtc);
     const boolean present = pos < state->Count;
     uint32 victim = AOSAR_DEM_DTC_COUNT;
+#ifdef AOSAR_DEM_OCCURRENCE
+    /* SWS_Dem_00523. Every admission starts a fresh entry. */
+    uint8 occurrences = 1u;
+#endif /* defined(AOSAR_DEM_OCCURRENCE) */
     if (present) {
         if (!refresh) {
             return;
         }
+#ifdef AOSAR_DEM_OCCURRENCE
+        /* SWS_Dem_00625. Widen before adding the deferred edges. */
+        const uint32 sum =
+            (uint32)state->Occurrences[pos] + Dem_OccurrenceRises(dtc);
+        occurrences = (sum < 255u) ? (uint8)sum : 255u;
+#endif /* defined(AOSAR_DEM_OCCURRENCE) */
         Dem_Remove(state, pos);
     } else if (state->Count >= cfg->Capacity) {
         state->Overflow = TRUE;
@@ -137,6 +159,9 @@ void Dem_StoreEntry(uint32 dtc, boolean refresh)
     /* Every caller supplies a mapped DTC. Even when Capacity exceeds
      * DEM_ENTRY_LIMIT a new distinct mapping has room in the prefix. */
     state->Codes[state->Count] = (uint16)dtc;
+#ifdef AOSAR_DEM_OCCURRENCE
+    state->Occurrences[state->Count] = occurrences;
+#endif /* defined(AOSAR_DEM_OCCURRENCE) */
     ++state->Count;
 #if defined(DEM_HAS_IMMEDIATE) && defined(AOSAR_DEM_NVM_ENTRY_COUNT)
     if (!present) {

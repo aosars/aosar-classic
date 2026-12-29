@@ -44,9 +44,12 @@ typedef struct
 
 typedef struct
 {
-    uint16 Codes[DEM_ENTRY_LIMIT]; /**< Occupied prefix of DTC indices. */
-    uint8 Count;                   /**< Valid entries in chronological order. */
-    boolean Overflow;              /**< Sticky until a clear of this origin. */
+#ifdef AOSAR_DEM_OCCURRENCE
+    uint8 Occurrences[DEM_ENTRY_LIMIT]; /**< One per occupied slot. */
+#endif                                  /* defined(AOSAR_DEM_OCCURRENCE) */
+    uint16 Codes[DEM_ENTRY_LIMIT];      /**< Occupied prefix of DTC indices. */
+    uint8 Count;      /**< Valid entries in chronological order. */
+    boolean Overflow; /**< Sticky until a clear of this origin. */
 } Dem_MemoryStateType;
 
 #ifdef AOSAR_DEM_NVM_ENTRY_COUNT
@@ -98,6 +101,22 @@ void Dem_FreeEntry(uint32 dtc);
  */
 boolean Dem_Stored(uint32 dtc);
 
+#ifdef AOSAR_DEM_OCCURRENCE
+/**
+ * @brief Read the live occurrence counter of a mapped DTC.
+ * @param[in] dtc Valid DTC index.
+ * @return Count from one to 255 or zero if absent.
+ */
+uint8 Dem_Occurrence(uint32 dtc);
+
+/**
+ * @brief Count eligible combined TF edges in the current batch.
+ * @param[in] dtc Valid DTC index undergoing admission.
+ * @return Saturated increment for a resident entry.
+ */
+uint8 Dem_OccurrenceRises(uint32 dtc);
+#endif /* defined(AOSAR_DEM_OCCURRENCE) */
+
 #ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
 /**
  * @brief Read the current overflow flag without a client selection.
@@ -113,7 +132,7 @@ boolean Dem_Overflow(uint32 memory);
  * @param[in] refresh Move an existing code to newest on a new failure.
  * @note At capacity, latch overflow and either displace the eligible
  *       victim or leave all entries intact. Serialize with status updates.
- *       A new v9 admission can synchronously request first storage.
+ *       A new admission can synchronously request first storage.
  */
 void Dem_StoreEntry(uint32 dtc, boolean refresh);
 

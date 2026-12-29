@@ -1310,14 +1310,25 @@ Generic 在目标端核对枚举编码与字段类型。仅目标端不同的表
 | 2 | `DEM_AGINGCTR_DOWNCNT` | 剩余循环数，默认 255 |
 | 3 | `DEM_OVFLIND` | 所属存储区的溢出标志，0 或 1 |
 | 4 | `DEM_DTC_PRIORITY` | 配置的优先级，1～255 |
+| 5 | `DEM_OCCCTR` | 驻留条目的发生次数，1～255 |
 
 表中编号为项目内部编码。只使用内部元素，省略记录触发器和更新策略。
-单独修改此表不改变 DMC 布局 ID 和存储字节。
+记录表本身不占存储空间。使用编号 5 时，在 `Aosar_DemDtc_Cfg.h` 中将
+`AOSAR_DEM_OCCURRENCE` 定义为 `STD_ON`，否则省略该宏。
+每个存储区提供 `Aosar_DemOccurrenceType Occurrence` 字段，
+按[计数策略](dem.zh-CN.md#发生次数)选择 `AOSAR_DEM_PROCESS_OCCCTR_CDTC`（0）
+或 `AOSAR_DEM_PROCESS_OCCCTR_TF`（1）。此配置面向非 OBD UDS，计数使用 RAM 或 DMC 版本 10。
+
+版本 10 统计循环配置中 `Adaptable` 为真且所属存储区采用 CDTC 策略的映射事件数。
+大于零时在 DTC 头文件中把 `AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT` 定义为该数值。
+组合条目中的每个符合条件的成员单独计入。数量为零、仅用 RAM 或采用早期版本时省略此宏。
+Dem 在 PreInit 接受上报前核对数量。该值仅决定启动所需 RAM。
 
 竞争条目需要跨重启保留时，在 `Aosar_DemNvM_Cfg.h` 中启用[有序存储](dem.zh-CN.md#整块边界)。
 版本 2～5 的 ECU 沿用原配置。
 
-- 定义 `AOSAR_DEM_NVM_STATE_VERSION` 为 9。`AOSAR_DEM_NVM_ENTRY_COUNT`
+- 启用发生次数时将 `AOSAR_DEM_NVM_STATE_VERSION` 定义为 10，否则为 9。
+  `AOSAR_DEM_NVM_ENTRY_COUNT`
   等于所有存储区容量之和，含空槽。其他版本省略此宏。原生状态所有者要求有 DTC 表，
   MIL 和永久码仍由外部管理。
 - 仅关机保存时省略首次写入列表。需要首次立即写入时，在 DTC 头中定义
@@ -1326,12 +1337,12 @@ Generic 在目标端核对枚举编码与字段类型。仅目标端不同的表
   采用 FDC 触发的每个成员须有阈值或由监测器内部去抖。两种策略都省略
   `AOSAR_DEM_NVM_IMMEDIATE_COUNT`。有序键已能表达版本 3～5 单独保存的首次标志。
 - `AOSAR_DEM_NVM_RECORD` 包含 CRC，不含填充。保持老化和灯段不变，
-  在原关机记录长度上增加两倍的存储区数和两倍的容量总和。例如容量 2 和 1 共增加
-  10 字节。整块不超过 65535 字节。
+  在原关机记录上每区增加两字节，每个容量槽再增加两字节（版本 9）或三字节（版本 10）。
+  例如容量 2 和 1 分别合计增加 10 或 13 字节。整块不超过 65535 字节。
 - DTC 头声明 `extern const uint32 Aosar_DemDtcLayoutId;`，对应源文件定义该值。
   NvM、循环、DTC 以及已启用的老化表使用一致的新布局 ID。
   生成时应绑定版本、来源顺序和标识、容量、置换策略、触发方式、
-  按序排列的 DTC、优先级和事件映射。省略列表时保留原关机布局 ID，有非空首次写入
+  按序排列的 DTC、优先级和事件映射。版本 10 还要绑定各区计数策略。有非空首次写入
   列表时将其纳入布局 ID。只定义一次 DTC 布局符号。配置器负责推导，Classic 比对各处提供的 ID。
 - Generic 比对宏是否定义及其值、记录长度和布局 ID，并校验 DTC 布局标识和首次写入下标的类型。
   初始化时再次核对实际容量总和及列表值。
@@ -1342,7 +1353,7 @@ Classic 按镜像格式和原生状态支持推导 `DEM_OWNS_BLOCK`。
 原生和 Generic 构建均拒绝预定义该宏，即使取值为 `STD_OFF`。
 仅管理计数的客户端必须保留应用持有的其他状态。
 
-布局 ID、DMC 版本（2～5 或 9）、分段数量和记录长度须匹配。只计算启用的段，
+布局 ID、DMC 版本（2～5、9 或 10）、分段数量和记录长度须匹配。只计算启用的段，
 仅注册灯 ID 不占存储空间。两端检查字段位宽、表容量、组合和可选 FDC 设置。
 目标端单独变更的表初始化值仍须另行核对。
 

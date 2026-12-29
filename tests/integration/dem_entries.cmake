@@ -41,10 +41,11 @@ reject_change("${block}" "NVM_RECORD 81u" "NVM_RECORD 80u"
 reject_change("${block}" "NVM_ENTRY_COUNT 3u" "NVM_ENTRY_COUNT 0u"
     "Invalid Dem entry storage")
 reject_change("${block}" "VERSION 9u" "VERSION 2u" "Invalid Dem")
+reject_change("${block}" "VERSION 9u" "VERSION 10u" "Invalid Dem")
 reject_change("${block}" "${entries}" "${shutdown}" "${bad}")
 reject_change("${block}" "${entries}"
     "${entries}\n#define AOSAR_DEM_NVM_IMMEDIATE_COUNT 2u"
-    "Ordered Dem entries require v9 without separate flags")
+    "Ordered Dem entries require a version without separate flags")
 accept_config()
 if(cross)
     reject_target("${keys}" "uint8 Element;" "uint16 Element;"
