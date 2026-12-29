@@ -17,6 +17,9 @@
 #ifndef DEM_H
 #define DEM_H
 
+#ifdef AOSAR_NATIVE_DEM_STATUS
+#include <Aosar_DemCycle_Cfg.h>
+#endif                     /* defined(AOSAR_NATIVE_DEM_STATUS) */
 #include "Aosar_Version.h" /* IWYU pragma: export */
 #include "Rte_Dem_Type.h"
 #include "Std_Types.h"
@@ -160,10 +163,26 @@ Std_ReturnType
 Dem_SetEventConfirmationThresholdCounter(Dem_EventIdType EventId,
                                          uint8 FailureCycleCounterThreshold);
 
+#ifdef AOSAR_DEM_INDICATOR_COUNT
+/**
+ * @brief Read the highest priority active mode of an ordinary indicator.
+ * @param[in] IndicatorId Configured identifier, independent of table order.
+ * @param[out] IndicatorStatus Non-null destination, unchanged on failure.
+ * @retval E_OK Mode returned, including OFF for an inactive indicator.
+ * @retval E_NOT_OK Invalid phase, ID or pointer.
+ * @note Non-reentrant. Serialize with reporting and the main function.
+ *       With DET enabled invalid arguments or state stop the host.
+ * @see SWS_Dem_00205, SWS_Dem_01361
+ */
+Std_ReturnType Dem_GetIndicatorStatus(uint8 IndicatorId,
+                                      Dem_IndicatorStatusType *IndicatorStatus);
+#endif /* defined(AOSAR_DEM_INDICATOR_COUNT) */
+
 /**
  * @brief Request an external warning indicator status update.
  * @param[in] EventId Configured event ID.
- * @param[in] WIRStatus TRUE requests the indicator.
+ * @param[in] WIRStatus TRUE latches the external request until FALSE or
+ *                      ECU restart. It selects no physical lamp mode.
  * @retval E_OK Accepted for asynchronous processing.
  * @retval E_NOT_OK Invalid phase or event.
  * @see SWS_Dem_00839

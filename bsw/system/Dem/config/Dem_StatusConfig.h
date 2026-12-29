@@ -61,42 +61,157 @@ _Static_assert(
 _Static_assert((AOSAR_DEM_CYCLE_HAS_DTCS) == STD_OFF, "Missing Dem DTC table");
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 
-#ifdef AOSAR_NATIVE_DEM_NVM
-/* The status owner understands the entire record or rejects the layout.
- * A counter-only owner can still preserve later versions opaquely. */
-#define DEM_STATE_BYTES \
-    (18UL + (4UL * (AOSAR_DEM_NVM_COUNT)) + (2UL * (AOSAR_DEM_CYCLE_COUNT)) + \
-     (5UL * (AOSAR_DEM_EVENT_COUNT)))
-_Static_assert(((AOSAR_DEM_CYCLE_NVM_CONFIG) == (AOSAR_DEM_NVM_CONFIG)) &&
-                   ((AOSAR_DEM_NVM_CYCLES) == (AOSAR_DEM_CYCLE_COUNT)),
-               "Invalid Dem cycle storage");
-#if (AOSAR_DEM_NVM_STATE_VERSION) == 3u
+#if defined(AOSAR_DEM_MIL_INDEX) || defined(AOSAR_DEM_PERMANENT_COUNT)
+#error "Native Dem status does not own OBD state"
+#endif /* AOSAR_DEM_MIL_INDEX or AOSAR_DEM_PERMANENT_COUNT */
+
+#ifdef AOSAR_DEM_INDICATOR_COUNT
+_Static_assert(((AOSAR_DEM_INDICATOR_COUNT) > 0u) &&
+                   ((uint64)(AOSAR_DEM_INDICATOR_COUNT) <= 255u) &&
+                   (DEM_TABLE_LENGTH(Aosar_DemIndicatorIds) ==
+                    (AOSAR_DEM_INDICATOR_COUNT)),
+               "Invalid Dem indicator count");
+#endif /* defined(AOSAR_DEM_INDICATOR_COUNT) */
+#ifdef AOSAR_DEM_INDICATOR_LINK_COUNT
+_Static_assert(((uint32)AOSAR_DEM_INDICATOR_OFF == 0u) &&
+                   ((uint32)AOSAR_DEM_INDICATOR_CONTINUOUS == 1u) &&
+                   ((uint32)AOSAR_DEM_INDICATOR_SLOW_FLASH == 2u) &&
+                   ((uint32)AOSAR_DEM_INDICATOR_FAST_FLASH == 3u) &&
+                   ((uint32)AOSAR_DEM_INDICATOR_BLINKING == 4u) &&
+                   ((uint32)AOSAR_DEM_INDICATOR_BLINK_CONT == 5u),
+               "Invalid Dem indicator priorities");
+_Static_assert(((AOSAR_DEM_INDICATOR_LINK_COUNT) > 0u) &&
+                   ((uint64)(AOSAR_DEM_INDICATOR_LINK_COUNT) <=
+                    ((uint64)(AOSAR_DEM_EVENT_COUNT) *
+                     (AOSAR_DEM_INDICATOR_COUNT))) &&
+                   (DEM_TABLE_LENGTH(Aosar_DemIndicatorBindings) ==
+                    (AOSAR_DEM_INDICATOR_LINK_COUNT)),
+               "Invalid Dem indicator bindings");
+#endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
+_Static_assert(
+    ((AOSAR_DEM_DTC_AGING_COUNT) > 0u) &&
+        ((uint64)(AOSAR_DEM_DTC_AGING_COUNT) <= (AOSAR_DEM_EVENT_DTC_COUNT)) &&
+        (DEM_TABLE_LENGTH(Aosar_DemAgingDtcs) == (AOSAR_DEM_DTC_AGING_COUNT)) &&
+        ((uint64)(AOSAR_DEM_AGING_TESTED) <= 1u) &&
+        ((uint64)(AOSAR_DEM_AGING_NOT_FAILED) <= 1u) &&
+        ((uint64)(AOSAR_DEM_AGING_CLEAR_TFSLC) <= 1u),
+    "Invalid Dem aging policy");
+#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
+
+#if !defined(AOSAR_NATIVE_DEM_NVM) && defined(AOSAR_DEM_DTC_IMMEDIATE_COUNT)
+#error "Immediate Dem storage requires a configured NvM block"
+#endif /* Immediate DTCs without AOSAR_NATIVE_DEM_NVM */
+#ifdef AOSAR_DEM_DTC_IMMEDIATE_COUNT
 #define DEM_HAS_IMMEDIATE
-_Static_assert(((AOSAR_DEM_NVM_STATE_VERSION) == 3u) &&
-                   ((AOSAR_DEM_NVM_IMMEDIATE_COUNT) ==
-                    (AOSAR_DEM_DTC_IMMEDIATE_COUNT)) &&
-                   ((AOSAR_DEM_DTC_IMMEDIATE_COUNT) > 0u) &&
+_Static_assert(((AOSAR_DEM_DTC_IMMEDIATE_COUNT) > 0u) &&
                    ((uint64)(AOSAR_DEM_DTC_IMMEDIATE_COUNT) <=
                     (AOSAR_DEM_EVENT_DTC_COUNT)) &&
                    (DEM_TABLE_LENGTH(Aosar_DemImmediateDtcs) ==
-                    (AOSAR_DEM_DTC_IMMEDIATE_COUNT)) &&
-                   ((AOSAR_DEM_NVM_RECORD) ==
-                    (DEM_STATE_BYTES + (AOSAR_DEM_DTC_IMMEDIATE_COUNT))),
+                    (AOSAR_DEM_DTC_IMMEDIATE_COUNT)),
+               "Invalid immediate Dem storage");
+#endif /* defined(AOSAR_DEM_DTC_IMMEDIATE_COUNT) */
+#if defined(DEM_HAS_IMMEDIATE) || defined(AOSAR_DEM_DTC_AGING_COUNT)
+#define DEM_HAS_TRIGGERS
+#endif /* DEM_HAS_IMMEDIATE or AOSAR_DEM_DTC_AGING_COUNT */
+
+#ifdef AOSAR_NATIVE_DEM_NVM
+/* Only aging adds the pending-after-removal byte to each event. The
+ * highest enabled extension determines the version, including when
+ * lower optional sections are absent. */
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
+#define DEM_EVENT_BYTES 6u
+#define DEM_AGING_ROWS  (AOSAR_DEM_DTC_AGING_COUNT)
+_Static_assert((AOSAR_DEM_NVM_AGING_COUNT) == DEM_AGING_ROWS,
+               "Invalid Dem aging storage");
+#else
+#define DEM_EVENT_BYTES 5u
+#define DEM_AGING_ROWS  0u
+#ifdef AOSAR_DEM_NVM_AGING_COUNT
+#error "Missing Dem aging policy"
+#endif /* defined(AOSAR_DEM_NVM_AGING_COUNT) */
+#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
+#ifdef DEM_HAS_IMMEDIATE
+#define DEM_FIRST_ROWS (AOSAR_DEM_DTC_IMMEDIATE_COUNT)
+_Static_assert((AOSAR_DEM_NVM_IMMEDIATE_COUNT) == DEM_FIRST_ROWS,
                "Invalid immediate Dem storage");
 #else
-_Static_assert(((AOSAR_DEM_NVM_STATE_VERSION) == 2u) &&
-                   ((AOSAR_DEM_NVM_RECORD) == DEM_STATE_BYTES),
+#define DEM_FIRST_ROWS 0u
+#ifdef AOSAR_DEM_NVM_IMMEDIATE_COUNT
+#error "Missing immediate Dem storage"
+#endif /* defined(AOSAR_DEM_NVM_IMMEDIATE_COUNT) */
+#endif /* defined(DEM_HAS_IMMEDIATE) */
+#ifdef AOSAR_DEM_INDICATOR_LINK_COUNT
+#define DEM_LAMP_ROWS (AOSAR_DEM_INDICATOR_LINK_COUNT)
+_Static_assert((AOSAR_DEM_NVM_INDICATOR_COUNT) == DEM_LAMP_ROWS,
+               "Invalid Dem indicator storage");
+#else
+#define DEM_LAMP_ROWS 0u
+#ifdef AOSAR_DEM_NVM_INDICATOR_COUNT
+#error "Missing Dem indicator bindings"
+#endif /* defined(AOSAR_DEM_NVM_INDICATOR_COUNT) */
+#endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
+
+#ifdef AOSAR_DEM_INDICATOR_LINK_COUNT
+#define DEM_STATE_VERSION 5u
+#elif defined(AOSAR_DEM_DTC_AGING_COUNT)
+#define DEM_STATE_VERSION 4u
+#elif defined(DEM_HAS_IMMEDIATE)
+#define DEM_STATE_VERSION 3u
+#else
+#define DEM_STATE_VERSION 2u
+#endif /* AOSAR_DEM_INDICATOR_LINK_COUNT */
+_Static_assert(((AOSAR_DEM_CYCLE_NVM_CONFIG) == (AOSAR_DEM_NVM_CONFIG)) &&
+                   ((AOSAR_DEM_NVM_CYCLES) == (AOSAR_DEM_CYCLE_COUNT)) &&
+                   ((AOSAR_DEM_NVM_STATE_VERSION) == DEM_STATE_VERSION),
+               "Invalid Dem cycle storage");
+_Static_assert((AOSAR_DEM_NVM_RECORD) ==
+                   (18UL + (4UL * (AOSAR_DEM_NVM_COUNT)) +
+                    (2UL * (AOSAR_DEM_CYCLE_COUNT)) +
+                    ((uint32)DEM_EVENT_BYTES * (AOSAR_DEM_EVENT_COUNT)) +
+                    DEM_FIRST_ROWS + (2UL * DEM_AGING_ROWS) +
+                    (2UL * DEM_LAMP_ROWS)),
                "Invalid Dem status storage");
-#endif /* (AOSAR_DEM_NVM_STATE_VERSION) == 3u */
 #endif /* defined(AOSAR_NATIVE_DEM_NVM) */
-#if !defined(DEM_HAS_IMMEDIATE) && (defined(AOSAR_DEM_DTC_IMMEDIATE_COUNT) || \
-                                    defined(AOSAR_DEM_NVM_IMMEDIATE_COUNT))
-#error "Immediate Dem storage requires a version 3 block"
-#endif /* Immediate settings outside the version 3 profile */
+
+#ifdef AOSAR_DEM_INDICATOR_COUNT
+/* IDs may be sparse. Pairs are sorted by event, then by lamp. */
+static inline boolean Dem_ValidIndicators(void)
+{
+    for (uint32 i = 1u; i < (AOSAR_DEM_INDICATOR_COUNT); ++i) {
+        if (Aosar_DemIndicatorIds[i] <= Aosar_DemIndicatorIds[i - 1u]) {
+            return FALSE;
+        }
+    }
+#ifdef AOSAR_DEM_INDICATOR_LINK_COUNT
+    uint32 previous = 0u;
+    for (uint32 i = 0u; i < (AOSAR_DEM_INDICATOR_LINK_COUNT); ++i) {
+        const Aosar_DemIndicatorBindingType *row =
+            &Aosar_DemIndicatorBindings[i];
+        const uint32 key =
+            ((uint32)row->EventIndex * 256u) + row->IndicatorIndex;
+        if ((row->EventIndex >= (AOSAR_DEM_EVENT_COUNT)) ||
+            (row->IndicatorIndex >= (AOSAR_DEM_INDICATOR_COUNT)) ||
+            ((i > 0u) && (key <= previous)) || (row->FailureThreshold == 0u) ||
+            (row->Behaviour < AOSAR_DEM_INDICATOR_CONTINUOUS) ||
+            (row->Behaviour > AOSAR_DEM_INDICATOR_BLINK_CONT)) {
+            return FALSE;
+        }
+        previous = key;
+    }
+#endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
+    return TRUE;
+}
+#endif /* defined(AOSAR_DEM_INDICATOR_COUNT) */
 
 /* Use a widened bound so cycle 255 remains valid with 256 cycles. */
 static inline boolean Dem_ValidCycles(void)
 {
+#ifdef AOSAR_DEM_INDICATOR_COUNT
+    if (!Dem_ValidIndicators()) {
+        return FALSE;
+    }
+#endif /* defined(AOSAR_DEM_INDICATOR_COUNT) */
     const uint32 count = AOSAR_DEM_CYCLE_COUNT;
 #ifdef AOSAR_NATIVE_DEM_NVM
     if (Aosar_DemCycleLayoutId != (AOSAR_DEM_NVM_CONFIG)) {
@@ -293,7 +408,10 @@ static inline uint32 Dem_FirstIndex(uint32 dtc)
     return AOSAR_DEM_DTC_IMMEDIATE_COUNT;
 }
 
-/* Immediate FDC storage also requires a threshold for each member.
+#endif /* defined(DEM_HAS_IMMEDIATE) */
+
+#ifdef DEM_HAS_TRIGGERS
+/* First writes and aging require an FDC threshold for each member.
  * An internal monitor supplies its own notification. */
 static inline boolean Dem_HasTrigger(uint32 index)
 {
@@ -314,35 +432,60 @@ static inline boolean Dem_HasTrigger(uint32 index)
     return Aosar_DemEvents[index].Algorithm == AOSAR_DEM_MONITOR_INTERNAL;
 }
 
-static inline boolean Dem_ValidImmediate(void)
+/* Called after validating all table indices and class limits. */
+static inline boolean Dem_ValidOwner(uint32 dtc)
 {
+    if (dtc >= (AOSAR_DEM_DTC_COUNT)) {
+        return FALSE;
+    }
+    const boolean fdc = Aosar_DemMemories[Dem_MemoryOf(dtc)].Trigger ==
+                        AOSAR_DEM_TRIGGER_ON_FDC_THRESHOLD;
+    boolean found = FALSE;
+    for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
+        const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
+        if (link->DtcIndex == dtc) {
+            found = TRUE;
+            if (fdc && !Dem_HasTrigger(link->EventIndex)) {
+                return FALSE;
+            }
+        }
+    }
+    return found;
+}
+
+static inline boolean Dem_ValidTriggers(void)
+{
+#ifdef DEM_HAS_IMMEDIATE
     if (Aosar_DemDtcLayoutId != (AOSAR_DEM_NVM_CONFIG)) {
         return FALSE;
     }
     for (uint32 i = 0u; i < (AOSAR_DEM_DTC_IMMEDIATE_COUNT); ++i) {
         const uint32 dtc = Aosar_DemImmediateDtcs[i];
-        if ((dtc >= (AOSAR_DEM_DTC_COUNT)) ||
-            ((i > 0u) && (dtc <= Aosar_DemImmediateDtcs[i - 1u]))) {
-            return FALSE;
-        }
-        const boolean fdc = Aosar_DemMemories[Dem_MemoryOf(dtc)].Trigger ==
-                            AOSAR_DEM_TRIGGER_ON_FDC_THRESHOLD;
-        boolean found = FALSE;
-        for (uint32 j = 0u; j < (AOSAR_DEM_EVENT_DTC_COUNT); ++j) {
-            const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[j];
-            if (link->DtcIndex == dtc) {
-                found = TRUE;
-                if (fdc && !Dem_HasTrigger(link->EventIndex)) {
-                    return FALSE;
-                }
-            }
-        }
-        if (!found) {
+        if (((i > 0u) && (dtc <= Aosar_DemImmediateDtcs[i - 1u])) ||
+            !Dem_ValidOwner(dtc)) {
             return FALSE;
         }
     }
+#endif /* defined(DEM_HAS_IMMEDIATE) */
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
+#ifdef AOSAR_NATIVE_DEM_NVM
+    if (Aosar_DemAgingLayoutId != (AOSAR_DEM_NVM_CONFIG)) {
+        return FALSE;
+    }
+#endif /* defined(AOSAR_NATIVE_DEM_NVM) */
+    const uint32 cycles = AOSAR_DEM_CYCLE_COUNT;
+    for (uint32 i = 0u; i < (AOSAR_DEM_DTC_AGING_COUNT); ++i) {
+        const Aosar_DemAgingType *row = &Aosar_DemAgingDtcs[i];
+        if ((row->Threshold == 0u) || (row->CycleIndex >= cycles) ||
+            ((i > 0u) &&
+             (row->DtcIndex <= Aosar_DemAgingDtcs[i - 1u].DtcIndex)) ||
+            !Dem_ValidOwner(row->DtcIndex)) {
+            return FALSE;
+        }
+    }
+#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
     return TRUE;
 }
-#endif /* defined(DEM_HAS_IMMEDIATE) */
+#endif /* defined(DEM_HAS_TRIGGERS) */
 
 #endif /* DEM_STATUSCONFIG_H */

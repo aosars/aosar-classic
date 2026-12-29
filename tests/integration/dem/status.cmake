@@ -1,0 +1,45 @@
+# Copyright 2026 AOSAR
+# SPDX-License-Identifier: Apache-2.0
+
+cmake_minimum_required(VERSION 3.25)
+
+set(status ON)
+include("${CMAKE_CURRENT_LIST_DIR}/fixture.cmake")
+
+foreach(module IN ITEMS DemCycle DemDtc)
+    configure_file("${fixture}/Aosar_${module}_Cfg.c"
+        "${ecu}/src/Aosar_${module}_Cfg.c" COPYONLY)
+    configure_file("${fixture}/Aosar_${module}_Cfg.h"
+        "${ecu}/include/Aosar_${module}_Cfg.h" COPYONLY)
+endforeach()
+set(cycle "${ecu}/src/Aosar_DemCycle_Cfg.c")
+set(dtc "${ecu}/src/Aosar_DemDtc_Cfg.c")
+set(keys "${ecu}/include/Aosar_DemDtc_Cfg.h")
+set(policy "${ecu}/include/Aosar_DemCycle_Cfg.h")
+file(READ "${keys}" layout)
+string(REGEX REPLACE "  +" " " layout "${layout}")
+file(WRITE "${keys}" "${layout}")
+change("${block}" "NVM_BYTES 32u" "NVM_BYTES 80u")
+string(CONCAT prefix "#define AOSAR_DEM_NVM_CYCLES 3u\n"
+    "#define AOSAR_DEM_NVM_EVENTS 7u\n"
+    "extern const uint32 Aosar_DemNvMLayoutId;")
+string(CONCAT shutdown "#define AOSAR_DEM_NVM_RECORD 71u\n"
+    "#define AOSAR_DEM_NVM_STATE_VERSION 2u")
+string(CONCAT first "#define AOSAR_DEM_NVM_RECORD 73u\n"
+    "#define AOSAR_DEM_NVM_STATE_VERSION 3u\n"
+    "#define AOSAR_DEM_NVM_IMMEDIATE_COUNT 2u")
+change("${block}" "#define AOSAR_DEM_NVM_RECORD 26u"
+    "${prefix}\n${shutdown}")
+file(APPEND "${slots}"
+    "\nconst uint32 Aosar_DemNvMLayoutId = AOSAR_DEM_NVM_CONFIG;\n")
+
+function(enable_fdc)
+    string(CONCAT fdc "#define DEM_CFG_H\n"
+        "#define AOSAR_DEM_COUNTER_FDC STD_ON\n"
+        "#define AOSAR_DEM_TIME_FDC STD_ON")
+    change("${h}" "#define DEM_CFG_H" "${fdc}")
+    change("${c}" "-1, TRUE }" "-1, TRUE, 2 }")
+    change("${c}" "TRUE }\n    };" "TRUE, 0 }\n    };")
+    change("${c}" "2500u, 1500u" "2500u, 1500u, 2000u")
+    change("${dtc}" "ON_TEST_FAILED" "ON_FDC_THRESHOLD")
+endfunction()

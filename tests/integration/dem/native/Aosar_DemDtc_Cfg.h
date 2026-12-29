@@ -64,11 +64,25 @@ extern const Aosar_DemEventDtcType
     Aosar_DemEventDtcs[AOSAR_DEM_EVENT_DTC_COUNT];
 
 #ifdef AOSAR_NATIVE_DEM_NVM
-#if (AOSAR_DEM_NVM_STATE_VERSION) == 3u
+#ifdef AOSAR_DEM_NVM_IMMEDIATE_COUNT
 #define AOSAR_DEM_DTC_IMMEDIATE_COUNT 2u
 extern const uint32 Aosar_DemDtcLayoutId;
 extern const uint16 Aosar_DemImmediateDtcs[AOSAR_DEM_DTC_IMMEDIATE_COUNT];
-#endif /* (AOSAR_DEM_NVM_STATE_VERSION) == 3u */
+#endif /* defined(AOSAR_DEM_NVM_IMMEDIATE_COUNT) */
+#ifdef AOSAR_DEM_NVM_AGING_COUNT
+#define AOSAR_DEM_DTC_AGING_COUNT   3u
+#define AOSAR_DEM_AGING_TESTED      TRUE
+#define AOSAR_DEM_AGING_NOT_FAILED  TRUE
+#define AOSAR_DEM_AGING_CLEAR_TFSLC TRUE
+typedef struct
+{
+    uint16 DtcIndex;  /**< Memory-specific DTC row. */
+    uint8 CycleIndex; /**< Aging cycle, independent of event cycle. */
+    uint8 Threshold;  /**< Eligible cycles until removal. */
+} Aosar_DemAgingType;
+extern const uint32 Aosar_DemAgingLayoutId;
+extern const Aosar_DemAgingType Aosar_DemAgingDtcs[AOSAR_DEM_DTC_AGING_COUNT];
+#endif /* defined(AOSAR_DEM_NVM_AGING_COUNT) */
 #endif /* defined(AOSAR_NATIVE_DEM_NVM) */
 
 #endif /* AOSAR_DEMDTC_CFG_H */

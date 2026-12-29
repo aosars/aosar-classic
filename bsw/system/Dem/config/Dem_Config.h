@@ -228,11 +228,11 @@ static inline boolean Dem_ValidConfig(void)
         return FALSE;
     }
 #endif /* Native status with FDC thresholds */
-#ifdef DEM_HAS_IMMEDIATE
-    return Dem_ValidImmediate();
+#ifdef DEM_HAS_TRIGGERS
+    return Dem_ValidTriggers();
 #else
     return TRUE;
-#endif /* defined(DEM_HAS_IMMEDIATE) */
+#endif /* defined(DEM_HAS_TRIGGERS) */
 }
 #endif /* defined(AOSAR_NATIVE_DEM) */
 

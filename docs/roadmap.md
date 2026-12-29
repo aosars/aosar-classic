@@ -54,16 +54,18 @@ user of `classic-comm-pnc` also passed in isolation. The full PNC profile
 still uses its application adapter.
 
 [Native Dem and NvM](dem.md) cover standard reports, counter and time
-debouncing, operation cycles, deferred UDS status and DTC selection and
-clearing. A serial application can own DMC v2/v3 state, including blocks
-with zero counter slots. The alternative counter-only mode preserves
-opaque state through v8. NvM can queue a permanent or temporary buffer.
-ComM tests delay the controller stop indication and check all six
-public version fields.
+debouncing, cycles, UDS status, DTC selection, clear and aging. Ordinary
+indicators track activation and healing independently. Automatic WIR
+survives restart through the lamp counters. External requests require
+reassertion. A serial application can own DMC v2–v5 with optional
+counter slots. The counter-only mode preserves opaque state through v8.
+NvM queues permanent or temporary RAM. Dem can retry frozen shutdown
+writes. ComM tests delay the controller stop indication and check all
+six public version fields.
 
-1. Extend the generated event memory binding to capacity, displacement,
-   aging and diagnostic records. Compare permanent codes, OBD separation
-   and migration with configurator images before taking over later block
+1. Extend event memory capacity, displacement and diagnostic records.
+   Compare OBD MIL, permanent codes, OBD separation and migration
+   with configurator images before taking over later block
    formats. Bind MemIf and test power interruption on the target.
 2. Extend ComM to indirect PNC users, inhibition and per-channel tasks.
    Check standard driver IDs and timed recovery for receive-only members.

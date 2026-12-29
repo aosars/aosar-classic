@@ -11,7 +11,7 @@
 
 /**
  * @file Aosar_Dem.h
- * @brief Host binding for the RTE operation cycle request.
+ * @brief Host cycle request and read-only aging counters.
  */
 
 #ifndef AOSAR_DEM_H
@@ -28,6 +28,27 @@
  * @see SWS_Dem_00194
  */
 Std_ReturnType Dem_RestartOperationCycle(uint8 OperationCycleId);
+
+#ifdef AOSAR_NATIVE_DEM_DTC
+/** @brief Host view of the selected DTC's aging data elements. */
+typedef struct
+{
+    boolean Stored; /**< Active aging entry, including one awaiting a pass. */
+    uint8 Up;       /**< Completed cycles, zero when aging is disabled. */
+    uint8 Down;     /**< Remaining cycles, 255 when aging is disabled. */
+} Aosar_DemAgingStatusType;
+
+/**
+ * @brief Read the DTC selected by client zero without changing the selection.
+ * @param[out] Status Non-null destination, unchanged on failure.
+ * @retval E_OK A single mapped DTC was selected and its counters returned.
+ * @retval E_NOT_OK Null pointer, pending clear or no readable selection.
+ * @note Serialize with the main function and DTC selection. DET can stop
+ *       the host on an invalid phase or a missing selection.
+ * @see SWS_Dem_00643, SWS_Dem_00673, SWS_Dem_01043, SWS_Dem_01044
+ */
+Std_ReturnType Aosar_Dem_GetAging(Aosar_DemAgingStatusType *Status);
+#endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 #endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
 
 #endif /* AOSAR_DEM_H */

@@ -23,7 +23,9 @@ if(settings MATCHES "(^|\n)AOSAR_DEM_NVM_ID=")
     list(APPEND layout AOSAR_DEM_NVM_STATE_VERSION)
 endif()
 if(settings MATCHES "(^|\n)AOSAR_DEM_CYCLE_COUNT=")
-    list(APPEND layout AOSAR_DEM_COUNTER_FDC AOSAR_DEM_TIME_FDC)
+    list(APPEND layout AOSAR_DEM_COUNTER_FDC AOSAR_DEM_TIME_FDC
+        AOSAR_DEM_DTC_AGING_COUNT AOSAR_DEM_DTC_IMMEDIATE_COUNT
+        AOSAR_DEM_INDICATOR_COUNT AOSAR_DEM_INDICATOR_LINK_COUNT)
 endif()
 foreach(key IN LISTS layout)
     if(settings MATCHES "(^|\n)${key}=")
@@ -48,6 +50,11 @@ if(NOT invalid STREQUAL "")
 endif()
 string(CONCAT assertion "_Static_assert((\\1) == \\2UL,\n"
     "               \"Inconsistent \\1\")")
+# The three aging policies are Boolean expressions in generated C.
+string(CONCAT policy "_Static_assert(((\\1) ? 1u : 0u) == \\2u,\n"
+    "               \"Inconsistent \\1\")")
+list(TRANSFORM settings REPLACE "^(AOSAR_DEM_AGING_[A-Z_]+)=([01])$"
+    "${policy}")
 list(TRANSFORM settings REPLACE "${pattern}" "${assertion}")
 list(JOIN settings ";\n" values)
 file(CONFIGURE OUTPUT Aosar_CheckedCom.h CONTENT

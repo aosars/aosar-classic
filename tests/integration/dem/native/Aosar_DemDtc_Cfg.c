@@ -33,3 +33,10 @@ const Aosar_DemEventDtcType Aosar_DemEventDtcs[AOSAR_DEM_EVENT_DTC_COUNT] = {
 const uint32 Aosar_DemDtcLayoutId = 0x12345678u;
 const uint16 Aosar_DemImmediateDtcs[AOSAR_DEM_DTC_IMMEDIATE_COUNT] = { 1u, 3u };
 #endif /* defined(AOSAR_DEM_DTC_IMMEDIATE_COUNT) */
+
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
+const uint32 Aosar_DemAgingLayoutId = 0x12345678u;
+const Aosar_DemAgingType Aosar_DemAgingDtcs[AOSAR_DEM_DTC_AGING_COUNT] = {
+    { 0u, 0u, 2u }, { 1u, 0u, 2u }, { 3u, 2u, 1u }
+};
+#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */

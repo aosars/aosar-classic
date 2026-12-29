@@ -42,7 +42,7 @@ them. The [regression](../tests/integration/dem.cmake) uses the host ECU.
 
 - Use nonzero, ascending `uint16` event IDs. Lookup accepts gaps. Class
   indices are zero-based within the algorithm. Monitor-internal events
-  use 65535 and take final results. With immediate storage they also
+  use 65535 and take final results. With first writes or aging they also
   accept a monitor's FDC threshold notification. Events requiring monitor data
   may coexist in the table but cannot use `Dem_SetEventStatus`.
 - Com deadline and CanSM bus-off references select standard BSW events
@@ -109,12 +109,13 @@ Read `Dem_GetEventUdsStatus` after this step. A fresh event starts at
 `0x50`. Failed cycles count once each. A configurable threshold of 1–255
 controls confirmation. Only adaptable events accept threshold changes.
 The order of a change and the first failure in a tick matters. A
-nonrecoverable failure suppresses a pass until restart. WIR here reflects
-only external requests. Reassert them after initialization (R26-11 Dem
-§7.7.9.2). Native status keeps these requests in RAM and omits bit 7
-from both first writes and shutdown. It checks the original CRC before
-ignoring a legacy WIR bit. All other status and counter checks still
-apply. Use the symbolic `DEM_E_NO_FDC_AVAILABLE` and
+nonrecoverable failure suppresses a pass until restart. The application must
+reassert its external warning indicator request (WIR) after initialization
+(R26-11 Dem §7.7.9.2). Native status keeps this request in RAM and omits
+bit 7 from first writes and shutdown. For v2–v4 it checks the original
+CRC before ignoring a legacy WIR bit. All other status and counter checks
+still apply. Version 5 requires a clear bit 7 in the stored event.
+Use the symbolic `DEM_E_NO_FDC_AVAILABLE` and
 rebuild callers. Its R26-11 value is `0x0E` (previously `2`).
 
 Client 0 selects a UDS value in primary memory (origin 1) or user memory
@@ -125,6 +126,47 @@ enabled, clearing the selected DTC resets every linked event. Select
 main function completes the request. Completion refers to RAM. Shutdown
 commits deferred changes. The host has no entry displacement or snapshot
 allocator.
+
+## Aging and ordinary indicators
+
+Select one mapped DTC as client 0 and call `Aosar_Dem_GetAging` for the
+host view. `Stored` covers a DTC admitted by the memory trigger, including
+one awaiting a pass. `Up` counts completed eligible cycles and `Down`
+counts those remaining. With aging disabled the result is false, 0 and
+255. Selection of all DTCs cannot return an individual counter.
+
+1. A failed result restarts progress. Only a rising counter or timer
+   crossing the FDC threshold can create a preliminary entry. A later
+   pass from a member can start aging if the combined failure has cleared.
+   Reports in one tick follow arrival order, regardless of event ID.
+   A confirmed-only memory waits for confirmation.
+2. On restart, Dem evaluates the configured aging cycle, including a
+   qualified child of a restarting leader. It combines all member states
+   before applying the destination mask. Active failure or WIR blocks
+   aging. The tested and failure-free switches additionally check bits
+   6 and 1. The cycle that completes lamp healing cannot also count.
+3. At the threshold, Dem removes the entry, clears confirmation, applies
+   the bit 5 policy and rearms first storage. Pending can survive until
+   a clean operation cycle. That old failure cannot confirm a new trip.
+   The terminal count remains visible until clear or a new occurrence.
+
+Call `Dem_GetIndicatorStatus` with the generated ID after the scheduled
+update. Each event and lamp pair counts the first failure in a cycle
+once. A failure resets healing. Untested cycles pause both counters.
+A clean cycle resets partial activation or advances healing. If all
+healing limits for the event are zero, a qualified pass releases the
+active requests in that update. A subsequent failure starts at one even
+within the same tick. Mixed limits need a clean cycle.
+
+The first active mode in this list wins across events, in descending
+priority from `BLINK_CONT` through `BLINKING`, `FAST_FLASH`,
+`SLOW_FLASH` and `CONTINUOUS` to `OFF`. The API uses the R26-11 service
+encoding. Bit 7 combines all active requests with `Dem_SetWIRStatus`.
+An external request selects no display mode and survives DTC clear.
+Applications that relied on clear to release an external request must
+call `Dem_SetWIRStatus(event, FALSE)` and process the next main function.
+Reassert active requests after startup. Clearing
+a DTC resets its automatic counters without affecting other owners.
 
 ## Whole-block boundary
 
@@ -152,12 +194,23 @@ It checks the envelope, slots and padding and preserves the other bytes.
 An invalid shared image blocks counter recovery until the state owner
 repairs it. Dem does not interpret, migrate or initialize that state.
 
-Native status can run in RAM without a block. For persistence, use DMC
-v2 or v3. Both include qualification, event ID, status, previous failed
-cycles and the effective threshold. Version 3 adds one byte per configured
-immediate DTC. An invalid image resets the whole record and schedules a
-repair. A first failure, confirmation or FDC trigger writes only the
-selected DTC's changes into the last committed image. A failed write
+Native status can run in RAM without a block. Persistent profiles
+share the v2 prefix for cycle qualification, event ID, status, previous
+failed cycles and effective threshold. Use the highest applicable version.
+
+| DMC | Additional state in the block |
+| --- | --- |
+| v3 | One byte per first-write DTC |
+| v4 | One extra byte per event for pending after aging and two per aging rule for phase and count |
+| v5 | Two bytes per indicator binding for failed and healing cycles |
+
+Omit absent sections. A v5 block without aging uses five-byte event
+rows. It reconstructs automatic WIR from the counters on startup.
+Partial activation requires pending status. A lamp that stays on after
+pending clears must have started healing. A contradiction resets the
+whole record and schedules a repair even when the CRC is correct.
+A first failure, confirmation or FDC trigger writes only the selected
+DTC's changes into the last committed image. A failed write
 restores that image for other DTCs. Shutdown retries the accumulated
 changes. Later formats require a separate state owner.
 
@@ -178,6 +231,20 @@ request on event 65535. At shutdown only its status byte (`0xAF` to
 `0x2F`) and the CRC changed. The other two needed no write. The
 configurator's status reader also accepted a fresh event with an
 external request, saved as `0x50` while its live status was `0xD0`.
+
+The [policy regression](../tests/integration/dem_policy.cmake) checks
+v4 and v5 with thresholds 1 and 255, same-cycle reports, healing, WIR,
+independent memories, invalid records and target-only policy changes.
+The status suite also checks 59049 five-action sequences, eight pending
+read and shutdown combinations, and FDC class indices 255, 256 and 65534.
+Separate C99 probes used generated aging, indicator, shutdown-only,
+relaxed, confirmed and FDC configurations. Four mixed CAN v4/v5 images
+survived restart without a write. Event 65535 read back as `0x2F` in
+v4 and `0xAF` in v5 with an active automatic request. The configurator's
+reader also resumed a v4 record aged by Classic and a v5 record with
+one healing cycle left. Both matched the reference bytes. The v4 input
+already carried event status for a reporting type that requires monitor
+data and remains outside this API.
 
 The [C99 application](../tests/integration/dem/native/test_dem.c) checks
 independent fixed records, read failure, CRC and slot rejection, signed
@@ -202,6 +269,7 @@ under SWS_Dem_00203 remains open.
 The [R26-11 Dem](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf)
 and [NvM](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf)
 specifications extend beyond this serial profile. Multiple Dcm clients,
-aging, OBD, migration, enable conditions, monitor data, FiM, multiple
+memory displacement, physical lamps, SHORT and ON_DEMAND modes, OBD
+MIL, migration, enable conditions, monitor data, FiM, multiple
 blocks, MemIf, real media, power interruption and concurrency still
 need implementation or target evidence.
