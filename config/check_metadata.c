@@ -145,6 +145,8 @@ _Static_assert(
         AOSAR_TYPE_IS(&Aosar_DemMemories[0].Capacity, const uint8 *) &&
         AOSAR_TYPE_IS(&Aosar_DemMemories[0].StatusMask, const uint8 *) &&
         AOSAR_TYPE_IS(&Aosar_DemMemories[0].Identifier, const uint8 *) &&
+        AOSAR_TYPE_IS(&Aosar_DemMemories[0].Displacement,
+                      const Aosar_DemDisplacementType *) &&
         AOSAR_TYPE_IS(&Aosar_DemMemories[0].Trigger,
                       const Aosar_DemStorageTriggerType *) &&
         AOSAR_TYPE_IS(&Aosar_DemEventDtcs[0].EventId, const uint16 *) &&

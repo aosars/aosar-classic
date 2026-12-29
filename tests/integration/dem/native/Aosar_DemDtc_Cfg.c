@@ -9,8 +9,10 @@
 #include "Aosar_DemDtc_Cfg.h"
 
 const Aosar_DemMemoryType Aosar_DemMemories[AOSAR_DEM_DTC_MEMORY_COUNT] = {
-    { FALSE, 0u, 16u, 0xffu, AOSAR_DEM_TRIGGER_ON_TEST_FAILED },
-    { TRUE, 7u, 8u, 0x0fu, AOSAR_DEM_TRIGGER_ON_CONFIRMED }
+    { FALSE, 0u, 16u, 0xffu, AOSAR_DEM_DISPLACEMENT_FULL,
+      AOSAR_DEM_TRIGGER_ON_TEST_FAILED },
+    { TRUE, 7u, 8u, 0x0fu, AOSAR_DEM_DISPLACEMENT_NONE,
+      AOSAR_DEM_TRIGGER_ON_CONFIRMED }
 };
 const Aosar_DemDtcAttributesType
     Aosar_DemDtcAttributes[AOSAR_DEM_DTC_ATTRIBUTE_COUNT] = { { 0u, 1u },

@@ -168,9 +168,12 @@ void Dem_Init(const Dem_ConfigType *ConfigPtr)
         return;
     }
 #endif /* defined(DEM_HAS_STORAGE) */
+#if defined(AOSAR_NATIVE_DEM_DTC) && defined(AOSAR_NATIVE_DEM_NVM)
+    Dem_RestoreEntries();
+#endif /* DTCs with a status block */
 #ifdef AOSAR_NATIVE_DEM_STATUS
     for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_COUNT); ++i) {
-        Dem_Status[i] = Dem_InitialMonitor(i);
+        Dem_Status[i] = Dem_ReportedMonitor(i);
     }
 #endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
     Dem_Phase = DEM_ACTIVE;
@@ -257,7 +260,7 @@ static void Dem_Step(uint32 index, const Aosar_DemCounterClassType *cfg,
     } else {
         /* The last qualified result remains visible. */
     }
-#if defined(DEM_HAS_TRIGGERS) && defined(AOSAR_DEM_COUNTER_FDC)
+#if defined(AOSAR_NATIVE_DEM_DTC) && defined(AOSAR_DEM_COUNTER_FDC)
     /* Only an upward crossing admits a preliminary entry. */
     if ((cfg->FdcThreshold > 0) && (Dem_Counters[index] < cfg->FdcThreshold) &&
         (value >= cfg->FdcThreshold)) {
@@ -306,14 +309,14 @@ Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
         return E_NOT_OK;
     }
     const Aosar_DemEventConfigType *event = &Aosar_DemEvents[index];
-#ifdef DEM_HAS_TRIGGERS
+#ifdef AOSAR_NATIVE_DEM_DTC
     if ((EventStatus == DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED) &&
         (event->Algorithm == AOSAR_DEM_MONITOR_INTERNAL) &&
         (event->ReportingType == AOSAR_DEM_STANDARD_REPORTING)) {
         Dem_FdcReached(index);
         return E_OK;
     }
-#endif /* defined(DEM_HAS_TRIGGERS) */
+#endif /* defined(AOSAR_NATIVE_DEM_DTC) */
     if (EventStatus > DEM_EVENT_STATUS_PREFAILED) {
         Dem_Error(0x04u, DEM_E_PARAM_DATA);
         return E_NOT_OK;
@@ -359,7 +362,7 @@ void Dem_MainFunction(void)
                 } else {
                     timer->Elapsed += period;
                 }
-#if defined(DEM_HAS_TRIGGERS) && defined(AOSAR_DEM_TIME_FDC)
+#if defined(AOSAR_NATIVE_DEM_DTC) && defined(AOSAR_DEM_TIME_FDC)
                 const uint32 trigger =
                     Aosar_DemTimeClasses[Aosar_DemEvents[i].ClassIndex]
                         .FdcThresholdUs;

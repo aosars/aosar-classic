@@ -192,6 +192,115 @@ static void clear(uint16 origin, uint32 value)
 }
 
 #if (STATUS_BYTES == 112u)
+#if (DEM_DEV_ERROR_DETECT == STD_OFF) && \
+    (defined(AOSAR_DEM_COUNTER_FDC) || \
+     (defined(AOSAR_DEM_NVM_AGING_COUNT) && \
+      defined(AOSAR_DEM_NVM_INDICATOR_COUNT)))
+/* Compare each batching schedule against a main function after every
+ * report. A restart must read the entire resulting block without repair. */
+static void seed_trace(uint32 seed)
+{
+    (void)memset(block, 0, sizeof(block));
+    boot();
+#ifdef AOSAR_DEM_COUNTER_FDC
+    if (seed >= 1u) {
+        report(2u, DEM_EVENT_STATUS_PREFAILED);
+        Dem_MainFunction();
+    }
+    if (seed >= 2u) {
+        report(1u, DEM_EVENT_STATUS_PASSED);
+        Dem_MainFunction();
+    }
+    if (seed == 3u) {
+        restart(0u);
+    }
+#else
+    if (seed >= 1u) {
+        report(11u, DEM_EVENT_STATUS_FAILED);
+        restart(7u);
+    }
+    if (seed >= 2u) {
+        report(11u, DEM_EVENT_STATUS_FAILED);
+        Dem_MainFunction();
+    }
+    if (seed == 3u) {
+        restart(7u);
+    }
+#endif /* defined(AOSAR_DEM_COUNTER_FDC) */
+}
+
+static void trace_action(uint32 action)
+{
+#ifdef AOSAR_DEM_COUNTER_FDC
+    static const uint8 results[] = { DEM_EVENT_STATUS_PREFAILED,
+                                     DEM_EVENT_STATUS_PASSED,
+                                     DEM_EVENT_STATUS_FAILED };
+    report((action % 2u) == 0u ? 1u : 2u, results[action / 2u]);
+#else
+    if (action < 2u) {
+        report(11u, (action == 0u) ? DEM_EVENT_STATUS_FAILED
+                                   : DEM_EVENT_STATUS_PASSED);
+    } else {
+        TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetWIRStatus(11u, action == 2u));
+    }
+#endif /* defined(AOSAR_DEM_COUNTER_FDC) */
+}
+
+static void test_batching(void)
+{
+#ifdef AOSAR_DEM_COUNTER_FDC
+    const uint32 length = 4u;
+    const uint32 radix = 6u;
+#else
+    const uint32 length = 6u;
+    const uint32 radix = 4u;
+#endif /* defined(AOSAR_DEM_COUNTER_FDC) */
+    uint32 words = 1u;
+    for (uint32 i = 0u; i < length; ++i) {
+        words *= radix;
+    }
+    uint8 reference[sizeof(block)] = { 0u };
+    for (uint32 seed = 0u; seed < 4u; ++seed) {
+        for (uint32 word = 0u; word < words; ++word) {
+            for (uint32 mode = 0u; mode < 4u; ++mode) {
+                seed_trace(seed);
+                uint32 steps = word;
+                for (uint32 i = 0u; i < length; ++i) {
+                    trace_action(steps % radix);
+                    steps /= radix;
+                    if ((mode == 0u) || (mode == (2u + (i % 2u)))) {
+                        Dem_MainFunction();
+                    }
+                }
+                Dem_MainFunction();
+                restart(0u);
+                Dem_Shutdown();
+                if (mode == 0u) {
+                    (void)memcpy(reference, block, sizeof(block));
+                }
+                const unsigned saved = writes;
+                boot();
+                Dem_Shutdown();
+                if ((saved != writes) ||
+                    (memcmp(reference, block, sizeof(block)) != 0)) {
+                    UNITY_PRINT_EOL();
+                    UnityPrint("seed, word, schedule ");
+                    UnityPrintNumberUnsigned(seed);
+                    UnityPrint(" ");
+                    UnityPrintNumberUnsigned(word);
+                    UnityPrint(" ");
+                    UnityPrintNumberUnsigned(mode);
+                    UNITY_PRINT_EOL();
+                    TEST_ASSERT_EQUAL_UINT(saved, writes);
+                    TEST_ASSERT_EQUAL_UINT8_ARRAY(reference, block,
+                                                  sizeof(block));
+                }
+            }
+        }
+    }
+}
+#endif /* Deferred FDC or aging with indicators, DET off */
+
 /* Fixed fixture offsets are independent of the implementation's layout. */
 #ifdef AOSAR_DEM_NVM_AGING_COUNT
 #ifdef AOSAR_DEM_NVM_IMMEDIATE_COUNT
@@ -1208,6 +1317,72 @@ static void test_rollback(void)
 
 #endif /* STATUS_BYTES == 112u */
 
+static void occupancy(uint16 origin, uint8 count)
+{
+    uint8 entries = 0xffu;
+    boolean overflow = TRUE;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetNumberOfEventMemoryEntries(0u, origin, &entries));
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_GetEventMemoryOverflow(0u, origin, &overflow));
+    TEST_ASSERT_EQUAL_UINT8(count, entries);
+    TEST_ASSERT_FALSE(overflow);
+}
+
+static void test_memory(void)
+{
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    uint8 count = 17u;
+    boolean flag = TRUE;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_NOT_OK, Dem_GetNumberOfEventMemoryEntries(0u, PRIMARY, &count));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetEventMemoryOverflow(0u, PRIMARY, &flag));
+#endif /* (DEM_DEV_ERROR_DETECT) == STD_OFF */
+    Dem_Init(NULL_PTR);
+    occupancy(PRIMARY, 0u);
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetEventMemoryOverflow(1u, PRIMARY, &flag));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetEventMemoryOverflow(0u, 7u, &flag));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetEventMemoryOverflow(0u, PRIMARY, NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_NOT_OK, Dem_GetNumberOfEventMemoryEntries(1u, PRIMARY, &count));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetNumberOfEventMemoryEntries(0u, 7u, &count));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_NOT_OK, Dem_GetNumberOfEventMemoryEntries(0u, SERVICE, NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT8(17u, count);
+    TEST_ASSERT_TRUE(flag);
+#endif /* (DEM_DEV_ERROR_DETECT) == STD_OFF */
+    report(2u, DEM_EVENT_STATUS_FAILED);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    report(65535u, DEM_EVENT_STATUS_FAILED);
+    report(13u, DEM_EVENT_STATUS_FAILED);
+    report(11u, DEM_EVENT_STATUS_FAILED);
+    report(21u, DEM_EVENT_STATUS_FAILED);
+    occupancy(SERVICE, 0u);
+    Dem_MainFunction();
+    occupancy(PRIMARY, 3u);
+    occupancy(SERVICE, 1u);
+    Dem_Shutdown();
+    boot();
+    occupancy(PRIMARY, 3u);
+    occupancy(SERVICE, 1u);
+    clear(PRIMARY, VOLTAGE);
+    occupancy(PRIMARY, 2u);
+    clear(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
+    occupancy(PRIMARY, 0u);
+    occupancy(SERVICE, 1u);
+    Dem_Shutdown();
+    boot();
+    occupancy(PRIMARY, 0u);
+    occupancy(SERVICE, 1u);
+    Dem_Shutdown();
+}
+
 /* Com and CanSM share event 1. Neither preliminary report alone
  * is enough to qualify this fault. */
 
@@ -1300,6 +1475,14 @@ int main(int argc, char **argv)
         if (strcmp(argv[1], "dtc") == 0) {
             return (int)Dem_GetStatusOfDTC(0u, NULL_PTR);
         }
+        if (strcmp(argv[1], "overflow") == 0) {
+            boolean flag = FALSE;
+            return (int)Dem_GetEventMemoryOverflow(0u, 7u, &flag);
+        }
+        if (strcmp(argv[1], "entries") == 0) {
+            return (int)Dem_GetNumberOfEventMemoryEntries(0u, PRIMARY,
+                                                          NULL_PTR);
+        }
         if (strcmp(argv[1], "threshold") == 0) {
             return (int)Dem_SetEventConfirmationThresholdCounter(1u, 0u);
         }
@@ -1314,6 +1497,9 @@ int main(int argc, char **argv)
 #ifdef AOSAR_DEM_COUNTER_FDC
     RUN_TEST(test_fdc_aging);
     RUN_TEST(test_combined_order);
+#if (DEM_DEV_ERROR_DETECT == STD_OFF)
+    RUN_TEST(test_batching);
+#endif /* DEM_DEV_ERROR_DETECT == STD_OFF */
     RUN_TEST(test_falling_counter);
 #elif defined(AOSAR_DEM_NVM_AGING_COUNT)
     RUN_TEST(test_strict_cycle);
@@ -1324,6 +1510,9 @@ int main(int argc, char **argv)
     RUN_TEST(test_lamps);
     RUN_TEST(test_immediate_healing);
     RUN_TEST(test_partial_lamp);
+#if defined(AOSAR_DEM_NVM_AGING_COUNT) && (DEM_DEV_ERROR_DETECT == STD_OFF)
+    RUN_TEST(test_batching);
+#endif /* Aging with indicators, DET off */
     RUN_TEST(test_long_healing);
 #endif /* defined(AOSAR_DEM_NVM_INDICATOR_COUNT) */
 #else
@@ -1345,6 +1534,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_rollback);
 #endif /* defined(AOSAR_DEM_COUNTER_FDC) */
 #endif /* STATUS_BYTES == 112u */
+    RUN_TEST(test_memory);
     RUN_TEST(test_bus);
     return UNITY_END();
 }

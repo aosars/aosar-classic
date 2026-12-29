@@ -228,11 +228,11 @@ static inline boolean Dem_ValidConfig(void)
         return FALSE;
     }
 #endif /* Native status with FDC thresholds */
-#ifdef DEM_HAS_TRIGGERS
+#if defined(DEM_HAS_IMMEDIATE) || defined(AOSAR_DEM_DTC_AGING_COUNT)
     return Dem_ValidTriggers();
 #else
     return TRUE;
-#endif /* defined(DEM_HAS_TRIGGERS) */
+#endif /* First writes or aging */
 }
 #endif /* defined(AOSAR_NATIVE_DEM) */
 

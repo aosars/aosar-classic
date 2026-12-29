@@ -33,7 +33,7 @@ Std_ReturnType Dem_RestartOperationCycle(uint8 OperationCycleId);
 /** @brief Host view of the selected DTC's aging data elements. */
 typedef struct
 {
-    boolean Stored; /**< Active aging entry, including one awaiting a pass. */
+    boolean Stored; /**< Entry allocated, including without aging. */
     uint8 Up;       /**< Completed cycles, zero when aging is disabled. */
     uint8 Down;     /**< Remaining cycles, 255 when aging is disabled. */
 } Aosar_DemAgingStatusType;

@@ -13,8 +13,8 @@
 
 ## 矩阵读法
 
-1540 个独立条目涵盖 272 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
-ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。178 个主机绑定按定义去重，
+1572 个独立条目涵盖 274 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
+ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。180 个主机绑定按定义去重，
 多个实例只计一次。这些数量不能换算为合规率。未列出的条款仍待评审。
 
 | 模块 | 条目 | 接口定义 | 主机绑定 | H | P | D | G | V | N |
@@ -27,14 +27,14 @@ ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调�
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 206 | 20 | 20 | 127 | 79 | 0 | 0 | 0 | 0 |
+| Dem | 238 | 22 | 22 | 151 | 87 | 0 | 0 | 0 | 0 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | 跨模块 | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| 合计 | 1540 | 272 | 178 | 1071 | 261 | 1 | 181 | 10 | 16 |
+| 合计 | 1572 | 274 | 180 | 1095 | 269 | 1 | 181 | 10 | 16 |
 
 核查 MISRA C:2025 D3.1 时，按条目查组、实现和测试，反向按源码路径筛选，
 对照契约确认具体行为。变更评审还应覆盖辅助函数和被裁剪的路径。
@@ -1224,7 +1224,9 @@ E10、E11 使用[策略回归](../tests/integration/dem_policy.cmake)。
 位 1 的影响（SWS_Dem_01214）。`test_combined_order` 互换两个成员，在同拍和相邻拍
 验证通过与 FDC 越阈的先后顺序（SWS_Dem_00489）。`test_fdc_aging` 与
 `test_falling_counter` 覆盖 255 个循环、位 5、向上越阈、计数下降及计时器持续高于阈值。
-SWS_Dem_00786 仍为 P，通用条目分配和置换待补。
+SWS_Dem_00786 转 H。`test_fdc` 在未配置老化和首次写入时核对计数和时间越阈的实际占槽。
+SWS_Dem_00442 转 H。`test_aging` 验证组合码释放条目、重置两个成员并重新允许首次写入。
+`test_batching` 在 20736 组版本 4 和 65536 组版本 5 的组合中逐字节核对调度和重启结果。
 
 `test_lamps` 与 `test_long_healing` 核对服务编码、多事件请求、WIR 仲裁、末槽绑定及各
 255 个失败和恢复循环。`test_immediate_healing` 验证同拍或跨拍激活、释放与再次失败
@@ -1237,8 +1239,24 @@ Generic 验证仅目标端更改策略开关
 V01、E09 的 `test_pending_read` 验证 8 组临时缓冲区待读和下电重试组合。
 E09 还核对计时类下标 255、256、65534 的触发归属。
 
-H 限于客户端 0 串行主机及 DMC 版本 2～5。服务定义和 ECUC 条目保留 P。
-SWS_Dem_00442 仍需完整事件存储管理。SWS_Dem_00395 和 SWS_Dem_01361 保留 P，
+E12 的[存储区测试](../tests/integration/dem_memory.cmake)以组合码触发一次分配。
+`test_one_slot`、`test_lower_priority` 和 `test_confirmation` 分别核对同级已测试保护、
+低优先级拒绝、确认触发和重新失败。`test_rank` 对调上报顺序，区分 FULL 的非活动优先
+和 PRIO_OCC 的时间顺序。`test_priority` 验证先比较优先级、再考虑活动状态。
+`test_recency` 和 `test_interleaved` 在两种总线上验证失败重叠、跨成员恢复和
+组合 TF 最后一次上升沿（SWS_Dem_00787）。`test_displaced_request` 排除被置换码的旧请求。
+`test_members` 验证两种位 5 策略和仅待决位置位（SWS_Dem_00784）。
+`test_pending` 验证确认前恢复后再失败（SWS_Dem_00922）。`test_lamp_cycles`
+验证置换前后同一失败循环仅计一次（SWS_Dem_00501）。`test_aging_release`
+验证老化释放后仍保持溢出。`test_full_range` 用 256 个不同主存码验证 255 槽上界。
+`test_memory` 验证来源、空指针、无效客户端、同码隔离、清除和重启。Generic 拒绝
+目标端容量或策略字段改型和枚举改号，修复后读回有效配置。
+
+E12 的 H 限于串行 RAM 置换和默认的待决、确认位重置策略。两个复位开关尚未生成，
+关闭后重分配、诊断记录采集、跨重启恢复竞争条目和多客户端服务契约均未证实。
+
+H 限于客户端 0 串行主机，状态块使用 DMC 版本 2～5。服务定义和 ECUC 条目保留 P。
+SWS_Dem_00395 和 SWS_Dem_01361 保留 P，
 后续须支持 OBD MIL、SHORT 和 ON_DEMAND 模式。RTE、并发、迁移和 MemIf 仍待实现。
 
 | 分组 | 状态 | 示例条款 | 范围 |
@@ -1254,6 +1272,7 @@ SWS_Dem_00442 仍需完整事件存储管理。SWS_Dem_00395 和 SWS_Dem_01361 �
 | E09 | H | [SWS_Dem_01237][E09] | 首次触发与下电存储 |
 | E10 | H | [SWS_Dem_00493][E10] | DTC 老化与再次发生 |
 | E11 | H | [SWS_Dem_00566][E11] | 普通指示灯与 WIR |
+| E12 | H | [SWS_Dem_00397][E12] | 事件存储、溢出与置换 |
 | V01 | H | [SWS_NvM_00195][V01] | 单块队列与请求结果 |
 
 [E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
@@ -1267,6 +1286,7 @@ SWS_Dem_00442 仍需完整事件存储管理。SWS_Dem_00395 和 SWS_Dem_01361 �
 [E09]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=231
 [E10]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=155
 [E11]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=159
+[E12]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=101
 [V01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf#page=86
 
 ## ComM

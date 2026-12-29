@@ -14,6 +14,9 @@ target_sources(aosar_dem PUBLIC
 target_include_directories(aosar_dem PRIVATE config)
 if(AOSAR_ENABLE_DEM_STATUS)
     target_sources(aosar_dem PRIVATE src/Dem_Status.c)
+    if(DemDtc IN_LIST aosar_status_tables)
+        target_sources(aosar_dem PRIVATE src/Dem_Entries.c)
+    endif()
     target_sources(aosar_dem PUBLIC FILE_SET HEADERS
         FILES include/Aosar_Dem.h)
 endif()

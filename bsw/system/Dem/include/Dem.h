@@ -191,6 +191,36 @@ Std_ReturnType Dem_SetWIRStatus(Dem_EventIdType EventId, boolean WIRStatus);
 
 #ifdef AOSAR_NATIVE_DEM_DTC
 /**
+ * @brief Read the overflow latch of one event memory.
+ * @param[in] ClientId Host client zero.
+ * @param[in] DTCOrigin Primary memory or 0x0100 plus user memory ID.
+ * @param[out] OverflowIndication Non-null output, unchanged on failure.
+ * @retval E_OK Returned the latch set by insertion at capacity.
+ * @retval E_NOT_OK Invalid phase, client, origin or pointer.
+ * @note Serialize with the main function. With DET enabled invalid
+ *       arguments or state stop the host.
+ * @see SWS_Dem_00398, SWS_Dem_00559
+ */
+Std_ReturnType Dem_GetEventMemoryOverflow(uint8 ClientId,
+                                          Dem_DTCOriginType DTCOrigin,
+                                          boolean *OverflowIndication);
+
+/**
+ * @brief Count allocated entries, including preliminary entries.
+ * @param[in] ClientId Host client zero.
+ * @param[in] DTCOrigin Primary memory or 0x0100 plus user memory ID.
+ * @param[out] NumberOfEventMemoryEntries Non-null, unchanged on failure.
+ * @retval E_OK Returned a count from zero through the configured capacity.
+ * @retval E_NOT_OK Invalid phase, client, origin or pointer.
+ * @note Serialize with the main function. With DET enabled invalid
+ *       arguments or state stop the host.
+ * @see SWS_Dem_00651, SWS_Dem_00652
+ */
+Std_ReturnType
+Dem_GetNumberOfEventMemoryEntries(uint8 ClientId, Dem_DTCOriginType DTCOrigin,
+                                  uint8 *NumberOfEventMemoryEntries);
+
+/**
  * @brief Resolve a mapped event to its UDS code.
  * @param[in] EventId Configured event ID.
  * @param[in] DTCFormat DEM_DTC_FORMAT_UDS.

@@ -106,7 +106,8 @@ static sint16 Dem_Decode(uint32 slot)
  * bytes. Check the exact version and record size in Dem_StatusConfig. */
 #define DEM_CYCLE_OFFSET (14u + (4u * (AOSAR_DEM_NVM_COUNT)))
 #define DEM_EVENT_OFFSET (DEM_CYCLE_OFFSET + (2u * (AOSAR_DEM_CYCLE_COUNT)))
-#if defined(DEM_HAS_TRIGGERS) || defined(AOSAR_DEM_INDICATOR_LINK_COUNT)
+#if defined(DEM_HAS_IMMEDIATE) || defined(AOSAR_DEM_DTC_AGING_COUNT) || \
+    defined(AOSAR_DEM_INDICATOR_LINK_COUNT)
 #define DEM_FIRST_OFFSET \
     (DEM_EVENT_OFFSET + (DEM_EVENT_BYTES * (AOSAR_DEM_EVENT_COUNT)))
 #endif /* Stored DTC or indicator state */

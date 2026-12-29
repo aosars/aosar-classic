@@ -1,0 +1,483 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file test_memory.c
+ * @brief Exercise volatile primary and user destinations via public APIs.
+ */
+
+#include "Dem.h"
+#include "Aosar_Dem.h"
+#include <Aosar_DemDtc_Cfg.h>
+#include "Rte_Dem_Type.h"
+#include "SchM_Dem.h"
+#include "Std_Types.h"
+#include "unity.h"
+
+#define PRIMARY    DEM_DTC_ORIGIN_PRIMARY_MEMORY
+#define SERVICE    0x107u
+#define GROUP_CODE 0x123456u
+#define SINGLE     0x100u
+#define URGENT     0xfffffeu
+
+void setUp(void)
+{
+    Dem_PreInit();
+    Dem_Init(NULL_PTR);
+}
+
+void tearDown(void)
+{
+    Dem_Shutdown();
+}
+
+static void report(uint16 id, uint8 result)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetEventStatus(id, result));
+}
+
+static void fail_event(uint16 id)
+{
+    report(id, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+}
+
+static void memory(uint16 origin, uint8 count, boolean overflow)
+{
+    uint8 actual = (uint8)(255u - count);
+    boolean flag = !overflow;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetNumberOfEventMemoryEntries(0u, origin, &actual));
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_GetEventMemoryOverflow(0u, origin, &flag));
+    TEST_ASSERT_EQUAL_UINT8(count, actual);
+    TEST_ASSERT_EQUAL_UINT8(overflow, flag);
+}
+
+static void selected(uint16 origin, uint32 code)
+{
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_SelectDTC(0u, code, DEM_DTC_FORMAT_UDS, origin));
+}
+
+static void resident(uint32 code, boolean expected)
+{
+    Aosar_DemAgingStatusType status;
+    selected(PRIMARY, code);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Aosar_Dem_GetAging(&status));
+    TEST_ASSERT_EQUAL_UINT8(expected, status.Stored);
+}
+
+static void clear(uint16 origin, uint32 code)
+{
+    selected(origin, code);
+    TEST_ASSERT_EQUAL_UINT8(DEM_PENDING, Dem_ClearDTC(0u));
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ClearDTC(0u));
+}
+
+static void restart(uint8 cycle)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_RestartOperationCycle(cycle));
+    Dem_MainFunction();
+}
+
+static void test_origins(void)
+{
+    memory(PRIMARY, 0u, FALSE);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    report(2u, DEM_EVENT_STATUS_FAILED);
+    report(65535u, DEM_EVENT_STATUS_FAILED);
+    memory(PRIMARY, 0u, FALSE);
+    Dem_MainFunction();
+    memory(PRIMARY, 1u, FALSE);
+    memory(SERVICE, 1u, FALSE);
+    resident(GROUP_CODE, TRUE);
+    fail_event(2u);
+    memory(PRIMARY, 1u, FALSE);
+    clear(SERVICE, DEM_DTC_GROUP_ALL_DTCS);
+    memory(SERVICE, 0u, FALSE);
+    memory(PRIMARY, 1u, FALSE);
+    clear(PRIMARY, GROUP_CODE);
+    memory(PRIMARY, 0u, FALSE);
+}
+
+static void test_confirmation(void)
+{
+    fail_event(1u);
+    memory(PRIMARY, 0u, FALSE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_SetEventConfirmationThresholdCounter(1u, 1u));
+    Dem_MainFunction();
+    memory(PRIMARY, 1u, FALSE);
+    resident(GROUP_CODE, TRUE);
+    fail_event(11u);
+    memory(PRIMARY, 1u, TRUE);
+    resident(SINGLE, FALSE);
+    restart(0u);
+    report(11u, DEM_EVENT_STATUS_PASSED);
+    Dem_MainFunction();
+    fail_event(11u);
+    resident(SINGLE, TRUE);
+    resident(GROUP_CODE, FALSE);
+}
+
+/* Equal priority protects a tested entry, even if passive. A full
+ * memory alone is not an overflow, and a single clear cannot reset it. */
+static void test_one_slot(void)
+{
+    fail_event(65535u);
+    fail_event(1u);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    Dem_MainFunction();
+    memory(PRIMARY, 1u, FALSE);
+    fail_event(11u);
+    memory(PRIMARY, 1u, TRUE);
+    resident(GROUP_CODE, TRUE);
+    resident(SINGLE, FALSE);
+    restart(0u);
+    report(11u, DEM_EVENT_STATUS_PASSED);
+    Dem_MainFunction();
+    fail_event(11u);
+    const boolean replace =
+        Aosar_DemMemories[0].Displacement != AOSAR_DEM_DISPLACEMENT_NONE;
+    resident(GROUP_CODE, !replace);
+    resident(SINGLE, replace);
+    fail_event(13u);
+    resident(URGENT, replace);
+    resident(SINGLE, FALSE);
+    resident(GROUP_CODE, !replace);
+    clear(PRIMARY, replace ? URGENT : GROUP_CODE);
+    memory(PRIMARY, 0u, TRUE);
+    memory(SERVICE, 1u, FALSE);
+    clear(SERVICE, DEM_DTC_GROUP_ALL_DTCS);
+    memory(PRIMARY, 0u, TRUE);
+    fail_event(65535u);
+    clear(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
+    memory(PRIMARY, 0u, FALSE);
+    memory(SERVICE, 1u, FALSE);
+}
+
+static void test_lower_priority(void)
+{
+    fail_event(13u);
+    report(13u, DEM_EVENT_STATUS_PASSED);
+    restart(255u);
+    fail_event(1u);
+    resident(URGENT, TRUE);
+    resident(GROUP_CODE, FALSE);
+    memory(PRIMARY, 1u, TRUE);
+}
+
+static void test_members(void)
+{
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    fail_event(2u);
+    fail_event(13u);
+    resident(GROUP_CODE, FALSE);
+    resident(URGENT, TRUE);
+    for (uint16 id = 1u; id <= 2u; ++id) {
+        uint8 bits = 0u;
+        TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetEventUdsStatus(id, &bits));
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
+        TEST_ASSERT_BITS(0x7fu, 0x03u, bits);
+#else
+        TEST_ASSERT_EQUAL_UINT8(0x23u, bits);
+#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
+    }
+    clear(PRIMARY, URGENT);
+    /* TF remains set. Only pending rises for the two-trip member. */
+    fail_event(1u);
+    uint8 actual = 0u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetEventUdsStatus(1u, &actual));
+    TEST_ASSERT_BITS(0x7fu, 0x27u, actual);
+    resident(GROUP_CODE, TRUE);
+    memory(PRIMARY, 1u, TRUE);
+}
+
+/* A rejected pending code can recover and fail again before confirmation. */
+static void test_pending(void)
+{
+    fail_event(13u);
+    fail_event(1u);
+    resident(GROUP_CODE, FALSE);
+    clear(PRIMARY, URGENT);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    Dem_MainFunction();
+    uint8 bits = 0u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetEventUdsStatus(1u, &bits));
+    TEST_ASSERT_BITS(0x7fu, 0x26u, bits);
+    fail_event(1u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetEventUdsStatus(1u, &bits));
+    TEST_ASSERT_BITS(0x7fu, 0x27u, bits);
+    resident(GROUP_CODE, TRUE);
+}
+
+#ifdef AOSAR_DEM_INDICATOR_LINK_COUNT
+/* Displacement resets pending, not the number of failed lamp cycles. */
+static void test_lamp_cycles(void)
+{
+    Dem_IndicatorStatusType lamp;
+    uint8 bits = 0u;
+    fail_event(11u);
+    fail_event(13u);
+    resident(SINGLE, FALSE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetIndicatorStatus(0u, &lamp));
+    TEST_ASSERT_EQUAL_UINT8(DEM_INDICATOR_OFF, lamp);
+    fail_event(11u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetEventUdsStatus(11u, &bits));
+    TEST_ASSERT_BITS_LOW(DEM_UDS_STATUS_WIR, bits);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetIndicatorStatus(0u, &lamp));
+    TEST_ASSERT_EQUAL_UINT8(DEM_INDICATOR_OFF, lamp);
+    restart(7u);
+    fail_event(11u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetEventUdsStatus(11u, &bits));
+    TEST_ASSERT_BITS_HIGH(DEM_UDS_STATUS_WIR, bits);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetIndicatorStatus(0u, &lamp));
+    TEST_ASSERT_EQUAL_UINT8(DEM_INDICATOR_BLINKING, lamp);
+}
+#endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
+
+/* Both orders are possible in one main period. The later entry is
+ * passive. Only FULL prefers it over the older active entry. */
+static void test_rank(void)
+{
+    const boolean full =
+        Aosar_DemMemories[0].Displacement == AOSAR_DEM_DISPLACEMENT_FULL;
+    for (uint32 reverse = 0u; reverse < 2u; ++reverse) {
+        const uint16 older = (reverse == 0u) ? 11u : 1u;
+        const uint16 newer = (reverse == 0u) ? 1u : 11u;
+        report(older, DEM_EVENT_STATUS_FAILED);
+        report(newer, DEM_EVENT_STATUS_FAILED);
+        report(newer, DEM_EVENT_STATUS_PASSED);
+        Dem_MainFunction();
+        memory(PRIMARY, 2u, FALSE);
+        fail_event(13u);
+        resident(URGENT, TRUE);
+        resident(SINGLE, (reverse == 0u) == full);
+        resident(GROUP_CODE, (reverse != 0u) == full);
+        memory(PRIMARY, 2u, TRUE);
+        clear(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
+    }
+}
+
+static void start_pair(void)
+{
+    fail_event(1u);
+    fail_event(11u);
+}
+
+static void check_survivor(boolean group)
+{
+    Dem_MainFunction();
+    memory(PRIMARY, 2u, FALSE);
+    fail_event(13u);
+    resident(URGENT, TRUE);
+    resident(SINGLE, !group);
+    resident(GROUP_CODE, group);
+    clear(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
+}
+
+static void test_recency(void)
+{
+    start_pair();
+    report(2u, DEM_EVENT_STATUS_FAILED);
+    check_survivor(FALSE);
+    /* Member 2 overlaps member 1. Combined TF never falls. */
+    start_pair();
+    report(2u, DEM_EVENT_STATUS_FAILED);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    check_survivor(FALSE);
+    for (uint16 id = 1u; id <= 2u; ++id) {
+        start_pair();
+        report(1u, DEM_EVENT_STATUS_PASSED);
+        report(id, DEM_EVENT_STATUS_FAILED);
+        check_survivor(TRUE);
+        start_pair();
+        report(1u, DEM_EVENT_STATUS_PASSED);
+        Dem_MainFunction();
+        report(id, DEM_EVENT_STATUS_FAILED);
+        check_survivor(TRUE);
+    }
+}
+
+static void requalify(uint16 id)
+{
+    report(id, DEM_EVENT_STATUS_PASSED);
+    report(id, DEM_EVENT_STATUS_FAILED);
+}
+
+/* Order by the last real combined TF rise in the current batch. */
+static void test_interleaved(void)
+{
+    start_pair();
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    requalify(11u);
+    requalify(1u);
+    check_survivor(TRUE);
+    start_pair();
+    requalify(1u);
+    requalify(11u);
+    requalify(1u);
+    check_survivor(TRUE);
+    start_pair();
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_SetEventConfirmationThresholdCounter(1u, 2u));
+    requalify(11u);
+    requalify(1u);
+    check_survivor(TRUE);
+    start_pair();
+    requalify(1u);
+    requalify(11u);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    check_survivor(FALSE);
+    /* Requeue the middle request without losing either neighbour. */
+    start_pair();
+    report(65535u, DEM_EVENT_STATUS_FAILED);
+    requalify(1u);
+    requalify(11u);
+    requalify(1u);
+    check_survivor(TRUE);
+    memory(SERVICE, 1u, FALSE);
+}
+
+/* Once displaced, a later request in this batch cannot reuse the old
+ * pending status to displace the untested peer. A fresh report can. */
+static void test_displaced_request(void)
+{
+    start_pair();
+    restart(7u);
+    report(13u, DEM_EVENT_STATUS_FAILED);
+    requalify(1u);
+    Dem_MainFunction();
+    memory(PRIMARY, 2u, TRUE);
+    resident(URGENT, TRUE);
+    resident(GROUP_CODE, FALSE);
+    resident(SINGLE, TRUE);
+    uint8 bits = 0u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetEventUdsStatus(1u, &bits));
+    TEST_ASSERT_EQUAL_UINT8(0x23u, bits);
+    fail_event(1u);
+    resident(GROUP_CODE, TRUE);
+    resident(SINGLE, FALSE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetEventUdsStatus(1u, &bits));
+    TEST_ASSERT_EQUAL_UINT8(0x27u, bits);
+}
+
+/* An active 255 loses to a passive 128 in either admission order. */
+static void test_priority(void)
+{
+    start_pair();
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    check_survivor(TRUE);
+    fail_event(11u);
+    fail_event(1u);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    check_survivor(TRUE);
+}
+
+static void test_fdc(void)
+{
+    report(11u, DEM_EVENT_STATUS_PREFAILED);
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    Dem_MainFunction();
+    memory(PRIMARY, 0u, FALSE);
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    Dem_MainFunction();
+    memory(PRIMARY, 2u, FALSE);
+    resident(SINGLE, TRUE);
+    resident(GROUP_CODE, TRUE);
+    fail_event(1u);
+    fail_event(11u);
+    memory(PRIMARY, 2u, FALSE);
+    fail_event(13u);
+    memory(PRIMARY, 2u, TRUE);
+}
+
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
+/* An unsuccessful insertion cannot age. Retiring the resident frees its
+ * slot but leaves overflow set until this origin is cleared explicitly. */
+static void test_aging_release(void)
+{
+    fail_event(11u);
+    fail_event(1u);
+    memory(PRIMARY, 1u, TRUE);
+    resident(GROUP_CODE, FALSE);
+    restart(7u);
+    report(11u, DEM_EVENT_STATUS_PASSED);
+    restart(0u);
+    resident(SINGLE, TRUE);
+    restart(0u);
+    resident(SINGLE, FALSE);
+    memory(PRIMARY, 0u, TRUE);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    Dem_MainFunction();
+    fail_event(1u);
+    resident(GROUP_CODE, TRUE);
+    memory(PRIMARY, 1u, TRUE);
+}
+#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
+
+static void test_full_range(void)
+{
+    report(65535u, DEM_EVENT_STATUS_FAILED);
+    report(11u, DEM_EVENT_STATUS_FAILED);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    for (uint16 key = 22u; key <= 274u; ++key) {
+        report(key, DEM_EVENT_STATUS_FAILED);
+    }
+    Dem_MainFunction();
+    memory(PRIMARY, 255u, FALSE);
+    memory(SERVICE, 1u, FALSE);
+    resident(SINGLE, TRUE);
+    resident(0x123553u, TRUE);
+    fail_event(13u);
+    memory(PRIMARY, 255u, TRUE);
+    resident(SINGLE, FALSE);
+    resident(URGENT, TRUE);
+    resident(GROUP_CODE, TRUE);
+    clear(PRIMARY, 0x123553u);
+    memory(PRIMARY, 254u, TRUE);
+    report(11u, DEM_EVENT_STATUS_PASSED);
+    fail_event(11u);
+    memory(PRIMARY, 255u, TRUE);
+    resident(SINGLE, TRUE);
+    clear(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
+    memory(PRIMARY, 0u, FALSE);
+    memory(SERVICE, 1u, FALSE);
+}
+
+int main(void)
+{
+    UNITY_BEGIN();
+    RUN_TEST(test_origins);
+    if (Aosar_DemMemories[0].Capacity == 255u) {
+        RUN_TEST(test_full_range);
+    } else if (Aosar_DemMemories[0].Trigger == AOSAR_DEM_TRIGGER_ON_CONFIRMED) {
+        RUN_TEST(test_confirmation);
+    } else if (Aosar_DemMemories[0].Capacity == 1u) {
+        RUN_TEST(test_one_slot);
+        RUN_TEST(test_lower_priority);
+        if (Aosar_DemMemories[0].Displacement == AOSAR_DEM_DISPLACEMENT_FULL) {
+            RUN_TEST(test_members);
+            RUN_TEST(test_pending);
+#ifdef AOSAR_DEM_INDICATOR_LINK_COUNT
+            RUN_TEST(test_lamp_cycles);
+#endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
+            RUN_TEST(test_aging_release);
+#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
+        }
+    } else if (Aosar_DemDtcs[1].AttributesIndex == 3u) {
+        RUN_TEST(test_priority);
+    } else if (Aosar_DemMemories[0].Trigger ==
+               AOSAR_DEM_TRIGGER_ON_FDC_THRESHOLD) {
+        RUN_TEST(test_fdc);
+    } else {
+        RUN_TEST(test_rank);
+        RUN_TEST(test_recency);
+        RUN_TEST(test_interleaved);
+        RUN_TEST(test_displaced_request);
+    }
+    return UNITY_END();
+}

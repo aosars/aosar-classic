@@ -54,7 +54,9 @@ user of `classic-comm-pnc` also passed in isolation. The full PNC profile
 still uses its application adapter.
 
 [Native Dem and NvM](dem.md) cover standard reports, counter and time
-debouncing, cycles, UDS status, DTC selection, clear and aging. Ordinary
+debouncing, cycles, UDS status, DTC selection, clear and aging.
+[Memory entries](dem.md#event-memory-entries) now support origin-specific
+capacity, sticky overflow and three displacement policies in RAM. Ordinary
 indicators track activation and healing independently. Automatic WIR
 survives restart through the lamp counters. External requests require
 reassertion. A serial application can own DMC v2–v5 with optional
@@ -63,7 +65,9 @@ NvM queues permanent or temporary RAM. Dem can retry frozen shutdown
 writes. ComM tests delay the controller stop indication and check all
 six public version fields.
 
-1. Extend event memory capacity, displacement and diagnostic records.
+1. Agree on a versioned format with the configurator for resident codes,
+   chronological order and overflow before persisting competing entries.
+   Add diagnostic snapshots and extended data.
    Compare OBD MIL, permanent codes, OBD separation and migration
    with configurator images before taking over later block
    formats. Bind MemIf and test power interruption on the target.
