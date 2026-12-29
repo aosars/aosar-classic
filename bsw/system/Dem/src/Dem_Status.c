@@ -1060,6 +1060,20 @@ Std_ReturnType Dem_GetStatusOfDTC(uint8 ClientId, uint8 *DTCStatus)
     return E_OK;
 }
 
+static Aosar_DemAgingStatusType Dem_EntryAging(uint32 dtc)
+{
+    Aosar_DemAgingStatusType result = { Dem_Stored(dtc), 0u, 255u };
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
+    const uint32 i = Dem_AgingIndex(dtc);
+    if (i < (AOSAR_DEM_DTC_AGING_COUNT)) {
+        result.Up = Dem_Aging[i].Count;
+        /* The validated count never exceeds the byte-sized threshold. */
+        result.Down = (uint8)(Aosar_DemAgingDtcs[i].Threshold - result.Up);
+    }
+#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
+    return result;
+}
+
 Std_ReturnType Aosar_Dem_GetAging(Aosar_DemAgingStatusType *Status)
 {
     uint8 bits;
@@ -1069,19 +1083,87 @@ Std_ReturnType Aosar_Dem_GetAging(Aosar_DemAgingStatusType *Status)
     if (Dem_GetStatusOfDTC(0u, &bits) != E_OK) {
         return E_NOT_OK;
     }
-    Status->Stored = Dem_Stored(Dem_Selected.Dtc);
-    Status->Up = 0u;
-    Status->Down = 255u;
-#ifdef AOSAR_DEM_DTC_AGING_COUNT
-    const uint32 i = Dem_AgingIndex(Dem_Selected.Dtc);
-    if (i < (AOSAR_DEM_DTC_AGING_COUNT)) {
-        const Dem_AgingType *age = &Dem_Aging[i];
-        Status->Up = age->Count;
-        /* The validated count never exceeds the byte-sized threshold. */
-        Status->Down = (uint8)(Aosar_DemAgingDtcs[i].Threshold - age->Count);
-    }
-#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
+    *Status = Dem_EntryAging(Dem_Selected.Dtc);
     return E_OK;
+}
+
+#ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
+/* Lower bound on the DTC and record pair. A record can span 255 rows. */
+static uint32 Dem_FirstElement(uint32 dtc, uint8 number)
+{
+    uint32 low = 0u;
+    uint32 high = AOSAR_DEM_EXTENDED_ELEMENT_COUNT;
+    while (low < high) {
+        const uint32 mid = low + ((high - low) / 2u);
+        const Aosar_DemExtendedElementType *row =
+            &Aosar_DemExtendedElements[mid];
+        if ((row->DtcIndex < dtc) ||
+            ((row->DtcIndex == dtc) && (row->RecordNumber < number))) {
+            low = mid + 1u;
+        } else {
+            high = mid;
+        }
+    }
+    return low;
+}
+
+/* SWS_Dem_00817. Read live values only after checking the complete key
+ * and capacity. PreInit validates every one-based element selector. */
+static Std_ReturnType Dem_ReadExtended(uint32 dtc, uint8 number, uint8 *data,
+                                       uint16 *size)
+{
+    const uint32 start = Dem_FirstElement(dtc, number);
+    if ((start == (AOSAR_DEM_EXTENDED_ELEMENT_COUNT)) ||
+        (Aosar_DemExtendedElements[start].DtcIndex != dtc) ||
+        (Aosar_DemExtendedElements[start].RecordNumber != number)) {
+        return DEM_NO_SUCH_ELEMENT;
+    }
+    const Aosar_DemAgingStatusType age = Dem_EntryAging(dtc);
+    if (!age.Stored) {
+        return DEM_NO_SUCH_ELEMENT;
+    }
+    const uint32 length = Dem_RecordLength(start);
+    if (length > *size) {
+        return DEM_BUFFER_TOO_SMALL;
+    }
+    const uint8 values[DEM_EXT_PRIORITY] = {
+        [DEM_EXT_AGING_UP - 1u] = age.Up,
+        [DEM_EXT_AGING_DOWN - 1u] = age.Down,
+        [DEM_EXT_OVERFLOW - 1u] = Dem_Overflow(Dem_MemoryOf(dtc)) ? 1u : 0u,
+        [DEM_EXT_PRIORITY - 1u] = Dem_Priority(dtc)
+    };
+    for (uint32 i = 0u; i < length; ++i) {
+        data[i] = values[Aosar_DemExtendedElements[start + i].Element - 1u];
+    }
+    *size = (uint16)length;
+    return E_OK;
+}
+#endif /* defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT) */
+
+Std_ReturnType Dem_GetEventExtendedDataRecordEx(Dem_EventIdType EventId,
+                                                uint8 RecordNumber,
+                                                uint8 *DestBuffer,
+                                                uint16 *BufSize)
+{
+    const uint32 event = Dem_Event(0x6du, EventId, FALSE);
+    if (event == (AOSAR_DEM_EVENT_COUNT)) {
+        return E_NOT_OK;
+    }
+    if ((DestBuffer == NULL_PTR) || (BufSize == NULL_PTR)) {
+        Dem_Error(0x6du, DEM_E_PARAM_POINTER);
+        return E_NOT_OK;
+    }
+    if ((RecordNumber == 0u) || (RecordNumber > DEM_EXTENDED_LAST)) {
+        Dem_Error(0x6du, DEM_E_PARAM_DATA);
+        return E_NOT_OK;
+    }
+#ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
+    const uint32 dtc = Dem_EventDtc(event);
+    if (dtc < (AOSAR_DEM_DTC_COUNT)) {
+        return Dem_ReadExtended(dtc, RecordNumber, DestBuffer, BufSize);
+    }
+#endif /* defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT) */
+    return DEM_NO_SUCH_ELEMENT;
 }
 
 Std_ReturnType Dem_ClearDTC(uint8 ClientId)

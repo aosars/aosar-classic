@@ -1294,6 +1294,26 @@ Generic 在目标端核对枚举编码与字段类型。仅目标端不同的表
 `Aosar_DemIndicatorBindings` 按事件下标、灯下标排序，每对只出现一次，
 使用受支持的点亮模式，失败阈值为 1～255，恢复阈值为 0～255。
 
+[内部扩展数据](dem.zh-CN.md#内部扩展数据)可在已有的 `Aosar_DemDtc_Cfg.h`
+及 `.c` 中定义 `AOSAR_DEM_EXTENDED_ELEMENT_COUNT`（1～65535）
+和等长的常量数组 `Aosar_DemExtendedElements`。无记录时两者均省略。
+每行 `Aosar_DemExtendedElementType` 包含从零开始且已映射的
+`uint16 DtcIndex`、`uint8 RecordNumber` 和 `uint8 Element`。
+先按 DTC 下标再按记录号升序排列。相邻同键行按 `DemDataElementClassRef`
+的 INDEX 顺序组成一条 1～255 字节的记录。同一存储区内复用记录号时，
+元素序列必须一致。两类存储区均采用事件接口的 0x01～0xEF 范围，
+用户存储区的 0xF0～0xFE 留待后续支持。
+
+| Element | 内部值 | 读取时返回的一个字节 |
+| --- | --- | --- |
+| 1 | `DEM_AGINGCTR_UPCNT` | 已完成的有效循环数，默认 0 |
+| 2 | `DEM_AGINGCTR_DOWNCNT` | 剩余循环数，默认 255 |
+| 3 | `DEM_OVFLIND` | 所属存储区的溢出标志，0 或 1 |
+| 4 | `DEM_DTC_PRIORITY` | 配置的优先级，1～255 |
+
+表中编号为项目内部编码。只使用内部元素，省略记录触发器和更新策略。
+单独修改此表不改变 DMC 布局 ID 和存储字节。
+
 竞争条目需要跨重启保留时，在 `Aosar_DemNvM_Cfg.h` 中启用[有序存储](dem.zh-CN.md#整块边界)。
 版本 2～5 的 ECU 沿用原配置。
 

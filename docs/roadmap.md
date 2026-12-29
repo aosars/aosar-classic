@@ -72,7 +72,7 @@ public version fields.
 1. Repeat the [eight v9 checks](dem.md#evidence-and-limits) with directly
    generated first-write lists and layout IDs. Verify compatibility with
    existing shutdown-only blocks. Keep initialization separate from migration.
-   Add diagnostic snapshots and extended data.
+   Extend live internal records to occurrence counts. Add snapshots.
    Compare OBD MIL, permanent codes, OBD separation and migration
    with configurator images before taking over later block
    formats. Bind MemIf and test power interruption on the target.

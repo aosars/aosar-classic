@@ -124,6 +124,10 @@ static inline boolean report_com_settings(void)
         { "AOSAR_DEM_AGING_CLEAR_TFSLC",
           (AOSAR_DEM_AGING_CLEAR_TFSLC) ? 1u : 0u },
 #endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
+#ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
+        { "AOSAR_DEM_EXTENDED_ELEMENT_COUNT",
+          AOSAR_DEM_EXTENDED_ELEMENT_COUNT },
+#endif /* defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT) */
 #ifdef DEM_HAS_IMMEDIATE
         { "AOSAR_DEM_DTC_IMMEDIATE_COUNT", AOSAR_DEM_DTC_IMMEDIATE_COUNT },
 #endif /* defined(DEM_HAS_IMMEDIATE) */

@@ -93,4 +93,15 @@ extern const uint32 Aosar_DemAgingLayoutId;
 extern const Aosar_DemAgingType Aosar_DemAgingDtcs[AOSAR_DEM_DTC_AGING_COUNT];
 #endif /* defined(AOSAR_DEM_NVM_AGING_COUNT) */
 
+#ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
+typedef struct
+{
+    uint16 DtcIndex;    /**< Memory-specific DTC row. */
+    uint8 RecordNumber; /**< Event API record number. */
+    uint8 Element;      /**< One internal byte in reference order. */
+} Aosar_DemExtendedElementType;
+extern const Aosar_DemExtendedElementType
+    Aosar_DemExtendedElements[AOSAR_DEM_EXTENDED_ELEMENT_COUNT];
+#endif /* defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT) */
+
 #endif /* AOSAR_DEMDTC_CFG_H */

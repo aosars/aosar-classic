@@ -22,6 +22,8 @@
 #include "Std_Types.h"
 #ifdef AOSAR_NATIVE_DEM_DTC
 #include "Aosar_DemDtc_Cfg.h"
+#elif defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT)
+#error "Dem extended elements require DTC mapping"
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 #ifdef AOSAR_NATIVE_DEM_NVM
 #include "Aosar_DemNvM_Cfg.h"
@@ -269,11 +271,32 @@ static inline boolean Dem_ValidCycles(void)
 }
 
 #ifdef AOSAR_NATIVE_DEM_DTC
+/* SWS_Dem_01190 limits this event API to 0xEF in either origin. */
+#define DEM_EXTENDED_LAST 0xefu
+#ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
+/* One byte per internal value in the generated DTC table. */
+#define DEM_EXT_AGING_UP   1u
+#define DEM_EXT_AGING_DOWN 2u
+#define DEM_EXT_OVERFLOW   3u
+#define DEM_EXT_PRIORITY   4u
+_Static_assert(((AOSAR_DEM_EXTENDED_ELEMENT_COUNT) > 0u) &&
+                   ((uint64)(AOSAR_DEM_EXTENDED_ELEMENT_COUNT) <= 65535u) &&
+                   (DEM_TABLE_LENGTH(Aosar_DemExtendedElements) ==
+                    (AOSAR_DEM_EXTENDED_ELEMENT_COUNT)),
+               "Invalid Dem extended element count");
+#endif /* defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT) */
+
 /* Only use checked DTC and attribute indices. */
 static inline uint32 Dem_MemoryOf(uint32 dtc)
 {
     return Aosar_DemDtcAttributes[Aosar_DemDtcs[dtc].AttributesIndex]
         .MemoryIndex;
+}
+
+/* Admission and extended data share the configured priority. */
+static inline uint8 Dem_Priority(uint32 dtc)
+{
+    return Aosar_DemDtcAttributes[Aosar_DemDtcs[dtc].AttributesIndex].Priority;
 }
 
 #if defined(AOSAR_NATIVE_DEM_NVM) || ((AOSAR_DEM_COMBINE_ON_STORAGE) == STD_OFF)
@@ -297,6 +320,97 @@ static inline void Dem_CountMapped(uint16 *mapped)
     }
 }
 #endif /* Persistent status or no event combination */
+
+#ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
+/* Equal adjacent keys form one record in reference index order. */
+static inline uint32 Dem_RecordLength(uint32 start)
+{
+    const Aosar_DemExtendedElementType *first =
+        &Aosar_DemExtendedElements[start];
+    uint32 end = start + 1u;
+    while (
+        (end < (AOSAR_DEM_EXTENDED_ELEMENT_COUNT)) &&
+        (Aosar_DemExtendedElements[end].DtcIndex == first->DtcIndex) &&
+        (Aosar_DemExtendedElements[end].RecordNumber == first->RecordNumber)) {
+        ++end;
+    }
+    return end - start;
+}
+
+/* Check the sorted keys in windows like Dem_CountMapped. This avoids
+ * rescanning every event for each configured DTC. */
+static inline boolean Dem_ExtendedLinks(void)
+{
+    uint32 row = 0u;
+    while (row < (AOSAR_DEM_EXTENDED_ELEMENT_COUNT)) {
+        const uint32 base = Aosar_DemExtendedElements[row].DtcIndex;
+        uint8 seen[256] = { 0u };
+        for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
+            const uint32 dtc = Aosar_DemEventDtcs[i].DtcIndex;
+            if ((dtc >= base) && (dtc < (base + 2048u))) {
+                seen[(dtc - base) / 8u] |= (uint8)(1u << (dtc % 8u));
+            }
+        }
+        do {
+            const uint32 dtc = Aosar_DemExtendedElements[row].DtcIndex;
+            if ((seen[(dtc - base) / 8u] & (uint8)(1u << (dtc % 8u))) == 0u) {
+                return FALSE;
+            }
+            ++row;
+        } while ((row < (AOSAR_DEM_EXTENDED_ELEMENT_COUNT)) &&
+                 (Aosar_DemExtendedElements[row].DtcIndex < (base + 2048u)));
+    }
+    return TRUE;
+}
+
+/* ECUC_Dem_00666 and ECUC_Dem_00771. Within an origin, DTCs sharing a
+ * number must reference the same sequence. Store one-based row offsets. */
+static inline boolean Dem_ValidExtended(void)
+{
+    uint16 first[DEM_EXTENDED_LAST] = { 0u };
+    uint32 start = 0u;
+    while (start < (AOSAR_DEM_EXTENDED_ELEMENT_COUNT)) {
+        const Aosar_DemExtendedElementType *row =
+            &Aosar_DemExtendedElements[start];
+        const uint32 dtc = row->DtcIndex;
+        const uint32 number = row->RecordNumber;
+        const uint32 length = Dem_RecordLength(start);
+        if ((dtc >= (AOSAR_DEM_DTC_COUNT)) || (number == 0u) ||
+            (number > DEM_EXTENDED_LAST) || (length > 255u)) {
+            return FALSE;
+        }
+        if (start > 0u) {
+            const Aosar_DemExtendedElementType *prev =
+                &Aosar_DemExtendedElements[start - 1u];
+            if ((dtc < prev->DtcIndex) ||
+                ((dtc == prev->DtcIndex) && (number <= prev->RecordNumber))) {
+                return FALSE;
+            }
+        }
+        const uint32 saved = first[number - 1u];
+        uint32 base = start;
+        if ((saved != 0u) &&
+            (Dem_MemoryOf(Aosar_DemExtendedElements[saved - 1u].DtcIndex) ==
+             Dem_MemoryOf(dtc))) {
+            base = saved - 1u;
+            if (Dem_RecordLength(base) != length) {
+                return FALSE;
+            }
+        } else {
+            first[number - 1u] = (uint16)(start + 1u);
+        }
+        for (uint32 i = 0u; i < length; ++i) {
+            const uint8 kind = Aosar_DemExtendedElements[start + i].Element;
+            if ((kind < DEM_EXT_AGING_UP) || (kind > DEM_EXT_PRIORITY) ||
+                (kind != Aosar_DemExtendedElements[base + i].Element)) {
+                return FALSE;
+            }
+        }
+        start += length;
+    }
+    return TRUE;
+}
+#endif /* defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT) */
 
 /* Check memory-scoped order, then event order and optional uniqueness. */
 static inline boolean Dem_ValidDtcs(void)
@@ -349,6 +463,11 @@ static inline boolean Dem_ValidDtcs(void)
         }
         previous = link->EventId;
     }
+#ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
+    if (!Dem_ValidExtended() || !Dem_ExtendedLinks()) {
+        return FALSE;
+    }
+#endif /* defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT) */
 #ifdef AOSAR_DEM_NVM_ENTRY_COUNT
     uint32 capacity = 0u;
     for (uint32 i = 0u; i < (AOSAR_DEM_DTC_MEMORY_COUNT); ++i) {

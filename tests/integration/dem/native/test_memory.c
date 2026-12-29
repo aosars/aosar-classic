@@ -49,6 +49,20 @@ static void test_origins(void)
     memory(PRIMARY, 1u, FALSE);
     memory(SERVICE, 1u, FALSE);
     resident(GROUP_CODE, TRUE);
+    uint8 data[4] = { 0u };
+    uint16 size = sizeof(data);
+#ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetEventExtendedDataRecordEx(1u, 2u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(4u, size);
+    TEST_ASSERT_EQUAL_UINT8(0u, data[0]);
+    TEST_ASSERT_EQUAL_UINT8(
+        (Aosar_DemDtcs[1].AttributesIndex == 3u) ? 128u : 255u, data[1]);
+#else
+    TEST_ASSERT_EQUAL_UINT8(
+        DEM_NO_SUCH_ELEMENT,
+        Dem_GetEventExtendedDataRecordEx(1u, 2u, data, &size));
+#endif /* defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT) */
     fail_event(2u);
     memory(PRIMARY, 1u, FALSE);
     clear(SERVICE, DEM_DTC_GROUP_ALL_DTCS);
@@ -117,6 +131,19 @@ static void test_one_slot(void)
 static void test_lower_priority(void)
 {
     fail_event(13u);
+    uint8 data[256] = { 0u };
+    uint16 size = 254u;
+    TEST_ASSERT_EQUAL_UINT8(
+        DEM_BUFFER_TOO_SMALL,
+        Dem_GetEventExtendedDataRecordEx(13u, 0xefu, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(254u, size);
+    TEST_ASSERT_EACH_EQUAL_UINT8(0u, data, sizeof(data));
+    size = 255u;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetEventExtendedDataRecordEx(13u, 0xefu, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(255u, size);
+    TEST_ASSERT_EACH_EQUAL_UINT8(1u, data, size);
+    TEST_ASSERT_EQUAL_UINT8(0u, data[255]);
     report(13u, DEM_EVENT_STATUS_PASSED);
     restart(255u);
     fail_event(1u);

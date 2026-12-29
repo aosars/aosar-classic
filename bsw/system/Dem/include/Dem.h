@@ -43,6 +43,7 @@
 #define DEM_WRONG_DTCORIGIN    0x09u
 #define DEM_E_NO_DTC_AVAILABLE 0x0au
 #define DEM_E_NO_FDC_AVAILABLE 0x0eu
+#define DEM_BUFFER_TOO_SMALL   0x15u
 #define DEM_BUSY               0x16u
 #define DEM_NO_SUCH_ELEMENT    0x30u
 
@@ -211,6 +212,25 @@ Std_ReturnType Dem_GetIndicatorStatus(uint8 IndicatorId,
 Std_ReturnType Dem_SetWIRStatus(Dem_EventIdType EventId, boolean WIRStatus);
 
 #ifdef AOSAR_NATIVE_DEM_DTC
+/**
+ * @brief Read one resident event's current internal extended data.
+ * @param[in] EventId Configured event ID, independent of client selection.
+ * @param[in] RecordNumber Extended record number from 0x01 through 0xEF.
+ * @param[out] DestBuffer Non-null writable bytes, separate from BufSize.
+ * @param[in,out] BufSize Non-null capacity in bytes, then bytes written.
+ * @retval E_OK Returned the raw elements in configuration order.
+ * @retval DEM_NO_SUCH_ELEMENT No entry or no matching record.
+ * @retval DEM_BUFFER_TOO_SMALL The complete record does not fit.
+ * @retval E_NOT_OK Invalid phase, event, record range or pointer.
+ * @note Both outputs stay unchanged on failure. Serialize with Dem updates.
+ *       With DET enabled invalid arguments or state stop the host.
+ * @see SWS_Dem_01190, SWS_Dem_00477, SWS_Dem_00989, SWS_Dem_01062
+ */
+Std_ReturnType Dem_GetEventExtendedDataRecordEx(Dem_EventIdType EventId,
+                                                uint8 RecordNumber,
+                                                uint8 *DestBuffer,
+                                                uint16 *BufSize);
+
 /**
  * @brief Read the overflow latch of one event memory.
  * @param[in] ClientId Host client zero.

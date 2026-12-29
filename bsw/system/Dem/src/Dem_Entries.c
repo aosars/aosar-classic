@@ -76,11 +76,6 @@ void Dem_FreeEntry(uint32 dtc)
     Dem_Remove(state, Dem_Position(state, dtc));
 }
 
-static uint8 Dem_Priority(uint32 dtc)
-{
-    return Aosar_DemDtcAttributes[Aosar_DemDtcs[dtc].AttributesIndex].Priority;
-}
-
 /* SWS_Dem_00406, SWS_Dem_00692, SWS_Dem_00693. Equal priority requires
  * an untested resident. Keep the first candidate on every remaining tie. */
 static uint32 Dem_Victim(const Dem_MemoryStateType *state,
@@ -205,6 +200,13 @@ Dem_GetDTCStatusAvailabilityMask(uint8 ClientId,
     *DTCStatusMask = Aosar_DemMemories[memory].StatusMask;
     return E_OK;
 }
+
+#ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
+boolean Dem_Overflow(uint32 memory)
+{
+    return Dem_Memories[memory].Overflow;
+}
+#endif /* defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT) */
 
 Std_ReturnType Dem_GetEventMemoryOverflow(uint8 ClientId,
                                           Dem_DTCOriginType DTCOrigin,

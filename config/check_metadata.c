@@ -136,6 +136,15 @@ _Static_assert(
                       const uint8 *),
     "Invalid Dem cycle types");
 #ifdef AOSAR_NATIVE_DEM_DTC
+#ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
+_Static_assert(AOSAR_TYPE_IS(&Aosar_DemExtendedElements[0].DtcIndex,
+                             const uint16 *) &&
+                   AOSAR_TYPE_IS(&Aosar_DemExtendedElements[0].RecordNumber,
+                                 const uint8 *) &&
+                   AOSAR_TYPE_IS(&Aosar_DemExtendedElements[0].Element,
+                                 const uint8 *),
+               "Invalid Dem extended element types");
+#endif /* defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT) */
 _Static_assert(
     AOSAR_TYPE_IS(&Aosar_DemDtcs[0].Value, const uint32 *) &&
         AOSAR_TYPE_IS(&Aosar_DemDtcs[0].AttributesIndex, const uint16 *) &&

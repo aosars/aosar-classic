@@ -322,7 +322,26 @@ static void rejected_aging(void)
 
 static void test_rejected_queries(void)
 {
+    uint8 data = 99u;
+    uint16 size = 1u;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_NOT_OK, Dem_GetEventExtendedDataRecordEx(1u, 1u, &data, &size));
     Dem_Init(NULL_PTR);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_NOT_OK, Dem_GetEventExtendedDataRecordEx(0u, 1u, &data, &size));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_NOT_OK, Dem_GetEventExtendedDataRecordEx(1u, 0u, &data, &size));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_NOT_OK, Dem_GetEventExtendedDataRecordEx(1u, 0xf0u, &data, &size));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_NOT_OK, Dem_GetEventExtendedDataRecordEx(1u, 1u, NULL_PTR, &size));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_NOT_OK, Dem_GetEventExtendedDataRecordEx(1u, 1u, &data, NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT8(
+        DEM_NO_SUCH_ELEMENT,
+        Dem_GetEventExtendedDataRecordEx(1u, 1u, &data, &size));
+    TEST_ASSERT_EQUAL_UINT8(99u, data);
+    TEST_ASSERT_EQUAL_UINT16(1u, size);
     rejected_aging();
     select_code(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
     rejected_aging();
@@ -1527,11 +1546,24 @@ int main(int argc, char **argv)
         static const Det_ConfigType config = { hooks, 1u, NULL_PTR, 0u };
         Det_Init(&config);
         Det_Start();
+        uint8 data = 0u;
+        uint16 size = 1u;
+        if (strcmp(argv[1], "cold_record") == 0) {
+            return (int)Dem_GetEventExtendedDataRecordEx(1u, 1u, &data, &size);
+        }
         if (strcmp(argv[1], "cold") == 0) {
             return (int)Dem_RestartOperationCycle(0u);
         }
         setUp();
         Dem_Init(NULL_PTR);
+        if (strcmp(argv[1], "record") == 0) {
+            return (int)Dem_GetEventExtendedDataRecordEx(1u, 0xf0u, &data,
+                                                         &size);
+        }
+        if (strcmp(argv[1], "null_record") == 0) {
+            return (int)Dem_GetEventExtendedDataRecordEx(1u, 1u, &data,
+                                                         NULL_PTR);
+        }
 #ifdef AOSAR_DEM_NVM_INDICATOR_COUNT
         if (strcmp(argv[1], "lamp") == 0) {
             Dem_IndicatorStatusType mode = DEM_INDICATOR_OFF;
