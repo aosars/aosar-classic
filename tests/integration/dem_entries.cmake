@@ -105,6 +105,30 @@ change("${block}" "NVM_RECORD 94u"
 run_dem(OFF)
 run_first()
 write_input("${dtc}" "${full}")
+
+# A single slot forces two successive evictions. The middle code either
+# waits for shutdown or fails to write. Both leave the group on disk.
+function(run_chain)
+    file(READ "${keys}" header)
+    file(READ "${block}" layout)
+    change("${keys}" "#ifdef AOSAR_DEM_NVM_IMMEDIATE_COUNT"
+        "#ifdef AOSAR_DEM_NVM_ENTRY_COUNT")
+    change("${block}" "NVM_RECORD 106u" "NVM_RECORD 104u")
+    change("${block}" "NVM_ENTRY_COUNT 3u" "NVM_ENTRY_COUNT 2u")
+    change("${dtc}" "2u, 0xffu" "1u, 0xffu")
+    change("${keys}" "ATTRIBUTE_COUNT 3u" "ATTRIBUTE_COUNT 4u")
+    change("${dtc}" "{ 0u, 1u } };" "{ 0u, 1u }, { 0u, 2u } };")
+    change("${dtc}" "0x100u, 0u" "0x100u, 3u")
+    change("${dtc}" "{ 1u, 3u }" "{ 1u, 2u }")
+    run_dem(OFF)
+    change("${dtc}" "{ 1u, 2u }" "{ 0u, 2u }")
+    run_dem(ON)
+    write_input("${keys}" "${header}")
+    write_input("${block}" "${layout}")
+    write_input("${dtc}" "${full}")
+endfunction()
+run_chain()
+
 change("${keys}" "AGING_CLEAR_TFSLC TRUE" "AGING_CLEAR_TFSLC FALSE")
 run_dem(OFF)
 enable_fdc()

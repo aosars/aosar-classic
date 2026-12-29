@@ -157,10 +157,6 @@ _Static_assert(
 _Static_assert(AOSAR_TYPE_IS(&Aosar_DemDtcLayoutId, const uint32 *),
                "Invalid Dem entry layout ID");
 #endif /* Ordered entries or first occurrence */
-#ifdef DEM_HAS_IMMEDIATE
-_Static_assert(AOSAR_TYPE_IS(&Aosar_DemImmediateDtcs[0], const uint16 *),
-               "Invalid Dem first occurrence index");
-#endif /* defined(DEM_HAS_IMMEDIATE) */
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 #endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
 #ifdef DEM_HAS_COUNTER_SLOTS

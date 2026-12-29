@@ -23,7 +23,7 @@
 
 #include <string.h>
 
-/* Two slots in primary and one in user memory, before padding and CRC. */
+/* One or two slots in primary and one in user memory, before padding. */
 #ifdef AOSAR_DEM_NVM_INDICATOR_COUNT
 #define ORDER 92u
 #elif defined(AOSAR_DEM_NVM_AGING_COUNT)
@@ -112,6 +112,50 @@ static void restart_first(void)
 }
 
 #if (AOSAR_DEM_DTC_IMMEDIATE_COUNT) == 2u
+/* The saved group loses its slot to event 11. When 13 displaces 11,
+ * preserve the group's committed TF and lamp count unless cleared. */
+static void first_chain(boolean cleared)
+{
+    const boolean reject = Aosar_DemImmediateDtcs[0] == 0u;
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    round_trip();
+    TEST_ASSERT_EQUAL_UINT8(2u, image[ORDER + 2u]);
+    TEST_ASSERT_EQUAL_UINT8(1u, image[80]);
+    const unsigned saved = writes;
+    rejectWrite = reject;
+    report(11u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    rejectWrite = FALSE;
+    TEST_ASSERT_EQUAL_UINT(saved + (reject ? 1u : 0u), writes);
+    resident(SINGLE, TRUE);
+    resident(GROUP_CODE, FALSE);
+    if (cleared) {
+        clear(PRIMARY, GROUP_CODE);
+    }
+    report(13u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(saved + (reject ? 2u : 1u), writes);
+    TEST_ASSERT_EQUAL_UINT8(3u, image[ORDER + 2u]);
+    TEST_ASSERT_EQUAL_UINT8(0x50u, image[46]);
+    restart_first();
+    memory(PRIMARY, 1u, !cleared);
+    resident(URGENT, TRUE);
+    TEST_ASSERT_EQUAL_UINT8(cleared ? 0x50u : 0x03u, image[34]);
+    TEST_ASSERT_EQUAL_UINT8(cleared ? 0u : 1u, image[80]);
+    TEST_ASSERT_EQUAL_UINT8(3u, image[16]);
+}
+
+static void test_first_chain(void)
+{
+    first_chain(FALSE);
+}
+
+static void test_first_chain_clear(void)
+{
+    first_chain(TRUE);
+}
+
 /* A deferred replacement clears pending on member 1. Member 2 brings
  * the group back before shutdown. Its history explains the overflow. */
 static void test_deferred_victim(void)
@@ -792,7 +836,12 @@ int main(void)
     UNITY_BEGIN();
 #ifdef AOSAR_DEM_DTC_IMMEDIATE_COUNT
 #if (AOSAR_DEM_DTC_IMMEDIATE_COUNT) == 2u
-    RUN_TEST(test_deferred_victim);
+    if (Aosar_DemMemories[0].Capacity == 1u) {
+        RUN_TEST(test_first_chain);
+        RUN_TEST(test_first_chain_clear);
+    } else {
+        RUN_TEST(test_deferred_victim);
+    }
 #else
     RUN_TEST(test_ordered_first);
     RUN_TEST(test_first_rollback);

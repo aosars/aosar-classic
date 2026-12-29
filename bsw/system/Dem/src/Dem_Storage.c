@@ -865,10 +865,8 @@ static void Dem_StoreKey(uint32 dtc, uint32 victim)
     const uint32 count = NvM_Block.Ram[offset];
     const uint32 capacity = Aosar_DemMemories[memory].Capacity;
     uint32 removed = victim;
-    const boolean displaced = Dem_Contains(offset, count, victim + 1u);
-    if (displaced) {
-        NvM_Block.Ram[offset + 1u] = 1u;
-    } else if ((count == capacity) && !Dem_Contains(offset, count, dtc + 1u)) {
+    if ((count == capacity) && !Dem_Contains(offset, count, victim + 1u) &&
+        !Dem_Contains(offset, count, dtc + 1u)) {
         for (uint32 i = 0u; i < count; ++i) {
             const uint32 old = Dem_Key(offset, i) - 1u;
             if (!Dem_Stored(old)) {
@@ -876,14 +874,18 @@ static void Dem_StoreKey(uint32 dtc, uint32 victim)
                 break;
             }
         }
-    } else {
-        /* Re-admission or a free slot in the committed prefix. */
     }
     uint32 next = 0u;
     const uint32 start = offset + 2u;
     for (uint32 i = 0u; i < count; ++i) {
         const uint32 old = Dem_Key(offset, i) - 1u;
         if (old == removed) {
+            /* A deferred or failed write can leave an earlier victim
+             * here instead of the code just displaced in RAM. */
+            const boolean displaced = Dem_WasDisplaced(old);
+            if (displaced) {
+                NvM_Block.Ram[offset + 1u] = 1u;
+            }
             Dem_RemoveKey(old, displaced);
         } else if (old != dtc) {
             Dem_Write(start + (2u * next), 2u, old + 1u);

@@ -104,6 +104,7 @@ boolean Dem_Stored(uint32 dtc);
  * @param[in] refresh Move an existing code to newest on a new failure.
  * @note At capacity, latch overflow and either displace the eligible
  *       victim or leave all entries intact. Serialize with status updates.
+ *       A new v9 admission can synchronously request first storage.
  */
 void Dem_StoreEntry(uint32 dtc, boolean refresh);
 
@@ -115,9 +116,19 @@ void Dem_Displace(uint32 dtc);
 
 #if defined(DEM_HAS_IMMEDIATE) && defined(AOSAR_DEM_NVM_ENTRY_COUNT)
 /**
- * @brief Check first storage before admitting the next competing code.
+ * @brief Identify the last release of a nonresident saved key.
+ * @param[in] dtc Mapped DTC index absent from its RAM destination.
+ * @return TRUE for displacement and FALSE after aging or clear.
+ */
+boolean Dem_WasDisplaced(uint32 dtc);
+
+/**
+ * @brief Apply first storage before admitting the next competing code.
  * @param[in] dtc Newly allocated DTC index.
  * @param[in] victim Displaced DTC index or the DTC count for a free slot.
+ * @note During scheduled admission, consume the selected aging update
+ *       and write synchronously. Failure rolls back the image only.
+ *       The new entry remains in RAM for shutdown.
  */
 void Dem_FirstEntry(uint32 dtc, uint32 victim);
 #endif /* Ordered entries with first storage */

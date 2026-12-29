@@ -1654,6 +1654,13 @@ rollback and a byte-identical shutdown retry. The two builds reject
 invalid immediate lists. Generic also rejects target-only changes to
 the index type or count, then accepts the repaired input.
 
+For E09, E11 and E12, `test_first_chain` checks SWS_Dem_01237,
+SWS_Dem_01238 and SWS_Dem_00443 across two successive evictions.
+The intermediate key waits for shutdown or fails its first write.
+Restarting from the final admission preserves the displaced group's
+saved TF, lamp count and overflow. `test_first_chain_clear` checks
+that an intervening clear resets that history without adding overflow.
+
 E12 H covers serialized admission and v9 recovery with default pending
 and confirmed resets. The generator does not expose those two switches.
 Reallocation with resets disabled, diagnostic record capture and

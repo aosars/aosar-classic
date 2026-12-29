@@ -235,6 +235,9 @@ state and moves the key to the newest position. Other keys keep their
 committed order. Displacing a committed key applies the removal rules
 to its saved history. If an earlier release still occupies the last
 available slot on disk, retire just one absent key before appending.
+Use that key's last release reason, even across a deferred or failed
+write. An eviction retains the saved monitor and lamp progress.
+An explicit clear cancels that history.
 Preserve committed overflow. Record a new overflow only for a committed
 victim or to explain displaced history in a returning combined code.
 An unrelated rejection, pending clear or change of cycle qualification
