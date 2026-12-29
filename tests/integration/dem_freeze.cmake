@@ -1,0 +1,77 @@
+# Copyright 2026 AOSAR
+# SPDX-License-Identifier: Apache-2.0
+
+cmake_minimum_required(VERSION 3.25)
+
+include("${CMAKE_CURRENT_LIST_DIR}/dem/status.cmake")
+list(APPEND configure -DTEST_FREEZE=ON)
+set_priorities()
+configure_file("${fixture}/Dem_Externals.h"
+    "${ecu}/include/Dem_Externals.h" COPYONLY)
+string(CONCAT options "#define AOSAR_DEMDTC_CFG_H\n"
+    "#define AOSAR_DEM_FREEZE_ELEMENT_COUNT 5u\n"
+    "#define AOSAR_DEM_FREEZE_BYTES 6u")
+change("${keys}" "#define AOSAR_DEMDTC_CFG_H" "${options}")
+change("${dtc}" "16u, 0xffu" "1u, 0xffu")
+change("${dtc}" "8u, 0x0fu" "1u, 0x0fu")
+change("${dtc}" "ON_CONFIRMED }" "ON_TEST_FAILED }")
+change("${dtc}" "ON_TEST_FAILED }"
+    "ON_TEST_FAILED, AOSAR_DEM_FF_RECNUM_CALCULATED }")
+
+# v9 stores both slots and aging but no snapshot bytes.
+change("${block}" "NVM_BYTES 80u" "NVM_BYTES 112u")
+string(CONCAT entries "#define AOSAR_DEM_NVM_RECORD 92u\n"
+    "#define AOSAR_DEM_NVM_STATE_VERSION 9u\n"
+    "#define AOSAR_DEM_NVM_AGING_COUNT 3u\n"
+    "#define AOSAR_DEM_NVM_ENTRY_COUNT 2u")
+change("${block}" "${shutdown}" "${entries}")
+run_dem(OFF)
+configure_cross()
+accept_config()
+set(bad "Invalid native Dem configuration")
+reject_change("${keys}" "FREEZE_BYTES 6u" "FREEZE_BYTES 7u" "${bad}")
+reject_change("${dtc}" "RECNUM_CALCULATED" "RECNUM_CONFIGURED" "${bad}")
+reject_change("${dtc}" "ON_TEST_FAILED," "ON_CONFIRMED," "${bad}")
+foreach(row IN ITEMS "4u, 0xf1a1u, 5u, 1u" "5u, 0xf1a1u, 5u, 1u"
+        "0u, 0xf1a1u, 5u, 1u" "3u, 0xf1a1u, 4u, 1u"
+        "3u, 0xf1a1u, 5u, 0u")
+    reject_change("${dtc}" "3u, 0xf1a1u, 5u, 1u" "${row}" "${bad}")
+endforeach()
+# A DID cannot start again after a different DID in the same frame.
+reject_change("${dtc}" "0xf1a1u, 1u, 1u" "0x123u, 1u, 1u" "${bad}")
+accept_config()
+if(cross)
+    reject_target("${keys}" "AOSAR_DEM_FF_RECNUM_CALCULATED,"
+        "AOSAR_DEM_FF_RECNUM_CALCULATED = 2,"
+        "Invalid Dem freeze frame numbering")
+    reject_target("${keys}" "uint16 DataId;" "uint32 DataId;"
+        "Invalid Dem freeze frame types")
+    reject_target("${keys}" "#define AOSAR_DEM_FREEZE_BYTES 6u"
+        "#define AOSAR_DEM_FREEZE_BYTES 7u"
+        "Inconsistent AOSAR_DEM_FREEZE_BYTES")
+endif()
+change("${ecu}/src/CanIf_Cfg.c" ".CanId = 0x321u"
+    ".CanId = AOSAR_CAN_FD_FLAG | 0x321u")
+run_dem(ON)
+
+# Older images restore TF without ordered slots. Leave room for all
+# mapped codes and distinguish a repeated early report from a new edge.
+change("${dtc}" "1u, 0xffu" "3u, 0xffu")
+change("${block}" "${entries}" "${shutdown}")
+run_dem(OFF)
+change("${block}" "${shutdown}" "${first}")
+run_dem(ON)
+string(CONCAT aging "#define AOSAR_DEM_NVM_RECORD 86u\n"
+    "#define AOSAR_DEM_NVM_STATE_VERSION 4u\n"
+    "#define AOSAR_DEM_NVM_IMMEDIATE_COUNT 2u\n"
+    "#define AOSAR_DEM_NVM_AGING_COUNT 3u")
+change("${block}" "${first}" "${aging}")
+run_dem(OFF)
+change("${block}" "NVM_STATE_VERSION 4u" "NVM_STATE_VERSION 5u")
+change("${block}" "NVM_RECORD 86u"
+    "NVM_RECORD 98u\n#define AOSAR_DEM_NVM_INDICATOR_COUNT 6u")
+run_dem(ON)
+
+change("${dtc}" "3u, 0xffu" "1u, 0xffu")
+file(REMOVE "${block}" "${slots}")
+run_dem(OFF)

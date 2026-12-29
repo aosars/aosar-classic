@@ -136,6 +136,16 @@ _Static_assert(
                       const uint8 *),
     "Invalid Dem cycle types");
 #ifdef AOSAR_NATIVE_DEM_DTC
+#ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
+_Static_assert(
+    AOSAR_TYPE_IS(&Aosar_DemMemories[0].Numeration,
+                  const Aosar_DemNumerationType *) &&
+        AOSAR_TYPE_IS(&Aosar_DemFreezeElements[0].DtcIndex, const uint16 *) &&
+        AOSAR_TYPE_IS(&Aosar_DemFreezeElements[0].DataId, const uint16 *) &&
+        AOSAR_TYPE_IS(&Aosar_DemFreezeElements[0].Offset, const uint16 *) &&
+        AOSAR_TYPE_IS(&Aosar_DemFreezeElements[0].Size, const uint8 *),
+    "Invalid Dem freeze frame types");
+#endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
 #ifdef AOSAR_DEM_OCCURRENCE
 _Static_assert(AOSAR_TYPE_IS(&Aosar_DemMemories[0].Occurrence,
                              const Aosar_DemOccurrenceType *),

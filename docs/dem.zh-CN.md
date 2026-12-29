@@ -202,6 +202,35 @@ Dem 保留 RAM 变更供关机保存。关机写失败则冻结整块，等待�
 - `E_NOT_OK` 表示状态、事件 ID、记录号范围或指针无效。
   启用 DET 时按服务 ID 0x6D 报错并停止主机程序。
 
+## 诊断快照
+
+启用可选的[冻结帧表](bsw-configuration.zh-CN.md#配置器生成的-dem-事件表)后，
+每个参与的 UDS DTC 在 RAM 中保存一条计算编号的记录。testFailed 上升沿请求采集。
+下一次 `Dem_MainFunction` 或 `Dem_Shutdown` 处理待决报告时先尝试入槽，
+仅当条目驻留且没有快照时才调用读取函数。组合成员共享首次样本，恢复后再次失败也保留它。
+清除、置换或老化会释放快照，跨存储区同号的 DTC 相互独立。
+
+`Dem_GetEventFreezeFrameDataEx` 按事件、记录号 1（也可用 0xFF）和 DID 查询。
+成功时只返回按引用顺序排列的 DID 原始字节，并将实际长度写入 `BufSize`。
+失败时两个输出均不变。缺少记录、缺少 DID 或在当前非 WWH-OBD 配置下读取记录 0，
+返回 `DEM_NO_SUCH_ELEMENT`。缓冲区过短返回 `DEM_BUFFER_TOO_SMALL`。
+采集期间读取同一 DTC 返回 `E_NOT_OK`。回调失败时，即使已写入部分数据，
+Dem 也会将该元素全部填为 0xFF，向 Det 报告 `DEM_E_NODATAAVAILABLE`，
+继续读取其余元素。
+
+快照字节和有效标志均不进入 DMC。启动时只恢复条目及其历史，不用当前输入补造旧故障现场。
+新的 testFailed 上升沿可重新采集。读取函数须保持可用直至关机完成，写失败重试不会再次调用。
+
+[主机测试](../tests/integration/dem/native/test_freeze.c)覆盖易失条目和 DMC 版本 2～5、9。
+另在两套配置器版本 10 独立预览中验证经典 CAN 组合事件和 CAN FD 禁用组合。
+质量读取失败时 DID F1A1 均返回 `12 34 FF`，清除重采后返回 `12 34 56`，
+DID 0123 保持 `AB CD EF`。
+
+另有 6 套 ECUC 预览在版本 5、9、10 下分别对照默认引用顺序与 GUI 重排。
+重排后失败元素移至 F1A1 首字节（`FF 12 34`）。每对样例的首写镜像、关机镜像均逐字节一致。
+在 Init 前重复上报已保存的故障不调用读取函数，先通过再失败则会调用。
+这些预览独立于正式生成器验证表契约。
+
 ## 发生次数
 
 [第 7.3.2 节](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=51)
@@ -225,6 +254,10 @@ CDTC 策略还要求该沿发生时 ConfirmedDTC 已置位或同时置位。事�
 第二次 TF 上升沿仍未确认时，主区 TF 策略计数为 2，CDTC 策略为 1。
 组合事件的 CDTC 样例在下一点火循环再次失败后计数升至 2。
 4 套样例清除主区同号 UDS 码后，用户区计数均保持为 1。
+
+另 4 套 ECUC 对照配置固定主区 TF。两种总线上的用户区均在测试失败时入槽，确认阈值为 2。
+第二个未确认上升沿后，用户区 TF 计数为 2，CDTC 计数为 1，主区计数保持为 2。
+[主机回归](../tests/integration/dem/native/test_occurrence.c)还核对了重启后的下一个确认上升沿。
 
 ## 老化与普通指示灯
 
@@ -399,6 +432,6 @@ Generic 编译相同的表。两套零计数槽样例中的事件 65535 需要�
 
 [R26-11 Dem](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf)
 和 [NvM](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf)
-还涉及多 Dcm 客户端、需存储的外部数据、快照、物理灯、
+还涉及多 Dcm 客户端、需存储的外部数据、持久化或多条快照、预存储、配置编号、物理灯、
 SHORT 和 ON_DEMAND 模式、OBD MIL、迁移、使能条件、监测数据、FiM、多块、MemIf、
 真实介质、掉电和并发。这些能力仍需开发或在目标端验证。

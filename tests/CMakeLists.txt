@@ -284,7 +284,8 @@ if(ecu_dir STREQUAL "${config_root}/host")
     set(reference_ecu TRUE)
     if(CMAKE_GENERATOR MATCHES "Ninja" AND NOT AOSAR_COM_DEV_ERROR_DETECT)
         foreach(script IN ITEMS ecu tp_routes com_callbacks com_dem comm dem
-                dem_status dem_policy dem_memory dem_entries dem_occurrence)
+                dem_status dem_policy dem_memory dem_entries dem_occurrence
+                dem_freeze)
             set(work "${CMAKE_BINARY_DIR}/ext-${script}")
             file(MAKE_DIRECTORY "${work}")
             add_test(NAME external_${script}

@@ -242,7 +242,7 @@ void Dem_Shutdown(void)
 #endif /* defined(DEM_OWNS_BLOCK) */
 #ifdef AOSAR_NATIVE_DEM_STATUS
     if (Dem_Phase == DEM_ACTIVE) {
-        Dem_ProcessStatus();
+        Dem_ProcessStatus(0x03u);
     }
 #endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
 #ifdef DEM_HAS_STORAGE
@@ -440,7 +440,7 @@ void Dem_MainFunction(void)
 #endif /* (AOSAR_DEM_TIME_CLASS_COUNT) > 0u */
 #ifdef AOSAR_NATIVE_DEM_STATUS
     if (Dem_Phase == DEM_ACTIVE) {
-        Dem_ProcessStatus();
+        Dem_ProcessStatus(0x55u);
     }
 #endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
 }

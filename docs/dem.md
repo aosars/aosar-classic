@@ -279,6 +279,46 @@ Failures leave both outputs unchanged.
 - `E_NOT_OK` covers invalid state, event ID, record range or pointers.
   With DET enabled these errors stop the host under service ID 0x6D.
 
+## Diagnostic snapshots
+
+With the optional [freeze frame table](bsw-configuration.md#generated-dem-event-tables),
+each participating UDS DTC has one calculated record in RAM. A rising
+testFailed bit queues capture. Dem first processes admission, then calls
+the readers only for a resident DTC without a frame. This happens in
+the next `Dem_MainFunction` or when `Dem_Shutdown` drains pending reports.
+Combined members share that first sample. A pass and a new failure keep
+it. Clear, displacement and aging release it. Equal DTC values in different
+memories have independent samples.
+
+`Dem_GetEventFreezeFrameDataEx` selects the event, record 1 (also 0xFF)
+and a DID. Success returns just the DID bytes in reference order and
+sets `BufSize` to the number copied. Failure preserves both outputs.
+A missing record, missing DID or record 0 in this non-WWH-OBD profile
+returns `DEM_NO_SUCH_ELEMENT`. A short buffer returns
+`DEM_BUFFER_TOO_SMALL`. Reading the same DTC during capture returns
+`E_NOT_OK`. A failed reader contributes 0xFF for its entire element,
+even after a partial write. Dem reports `DEM_E_NODATAAVAILABLE` to Det
+and continues with the remaining elements.
+
+No snapshot bytes or flags enter DMC. Startup restores the entry and
+its history without sampling today's inputs for an old failure. A new
+testFailed edge can capture a new record. Keep the readers available
+through shutdown. A storage retry does not run them again.
+
+The [host tests](../tests/integration/dem/native/test_freeze.c) cover
+volatile entries and DMC v2–v5 and v9. Two isolated configurator previews over
+v10 used Classical CAN with combined events and CAN FD with combination
+disabled. Both returned `12 34 FF` for DID F1A1 on a failed quality
+read and `12 34 56` after clear and recapture. DID 0123 stayed
+`AB CD EF`.
+
+Six further ECUC previews paired default and GUI reference orders on
+v5, v9 and v10. Reordering moved the failed element to the first byte
+of F1A1 (`FF 12 34`). Both the first write and shutdown images matched
+byte for byte within each pair. Repeating a stored failure before Init
+did not invoke the reader. Passing first and then failing did. These
+previews test the table contract independently of the released generator.
+
 ## Occurrence counters
 
 [Section 7.3.2](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=51)
@@ -313,6 +353,13 @@ edge left the primary count at 2 for TF and 1 for CDTC. In the combined
 CDTC case a failure in the next ignition cycle raised the count to 2.
 All four cases kept the user count at 1 after clearing the same UDS code
 in primary memory.
+
+Four additional ECUC cases fixed the primary policy at TF. On each bus
+the user entry used test-failed admission and a confirmation threshold
+of two. Its second unconfirmed rise produced 2 under TF and 1 under CDTC.
+The primary count stayed at 2. The
+[host regression](../tests/integration/dem/native/test_occurrence.c)
+also checks the next confirmed rise after restart.
 
 ## Aging and ordinary indicators
 
@@ -569,7 +616,8 @@ under SWS_Dem_00203 remains open.
 The [R26-11 Dem](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf)
 and [NvM](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf)
 specifications extend beyond this serial profile. Multiple Dcm clients,
-stored external data, snapshots, physical lamps,
+stored external data, persistent or multiple snapshots, pre-storage,
+configured record numbers, physical lamps,
 SHORT and ON_DEMAND modes, OBD
 MIL, migration, enable conditions, monitor data, FiM, multiple
 blocks, MemIf, real media, power interruption and concurrency still

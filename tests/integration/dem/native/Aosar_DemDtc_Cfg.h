@@ -35,6 +35,24 @@ typedef enum
     AOSAR_DEM_TRIGGER_ON_TEST_FAILED    /**< First failed monitor result. */
 } Aosar_DemStorageTriggerType;
 
+#ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
+typedef enum
+{
+    AOSAR_DEM_FF_RECNUM_CALCULATED, /**< Number entries in capture order. */
+    AOSAR_DEM_FF_RECNUM_CONFIGURED  /**< Dedicated numbers, unsupported. */
+} Aosar_DemNumerationType;
+
+typedef struct
+{
+    uint16 DtcIndex; /**< Owner in the DTC table. */
+    uint16 DataId;   /**< DID in reference order. */
+    uint16 Offset;   /**< First byte in the packed frame array. */
+    uint8 Size;      /**< Width of this reader's output. */
+} Aosar_DemFreezeElementType;
+extern const Aosar_DemFreezeElementType
+    Aosar_DemFreezeElements[AOSAR_DEM_FREEZE_ELEMENT_COUNT];
+#endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
+
 #ifdef AOSAR_DEM_OCCURRENCE
 typedef enum
 {
@@ -51,6 +69,9 @@ typedef struct
     uint8 StatusMask;    /**< Status bits visible to diagnostic clients. */
     Aosar_DemDisplacementType Displacement; /**< Full-memory policy. */
     Aosar_DemStorageTriggerType Trigger;    /**< First-occurrence condition. */
+#ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
+    Aosar_DemNumerationType Numeration; /**< Freeze frame numbering. */
+#endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
 #ifdef AOSAR_DEM_OCCURRENCE
     Aosar_DemOccurrenceType Occurrence; /**< Resident counter policy. */
 #endif                                  /* defined(AOSAR_DEM_OCCURRENCE) */

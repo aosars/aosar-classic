@@ -72,7 +72,9 @@ public version fields.
 1. DMC v10 adds [occurrence counters](dem.md#occurrence-counters) to
    ordered entries. Host checks cover directly generated v10 tables and
    layout IDs, including the eight former preview cases, and v9 compatibility.
-   Add diagnostic snapshots. Keep initialization separate from migration.
+   [Diagnostic snapshots](dem.md#diagnostic-snapshots) retain one RAM
+   record per participating DTC. Define a new layout before persisting
+   samples. Keep initialization separate from migration.
    Compare OBD MIL, permanent codes, OBD separation and migration
    with configurator images before taking over later block
    formats. Bind MemIf and test power interruption on the target.
