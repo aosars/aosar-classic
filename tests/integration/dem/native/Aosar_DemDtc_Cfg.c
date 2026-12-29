@@ -59,4 +59,4 @@ const Aosar_DemExtendedElementType
         { 2u, 0xefu, 4u },
         { 3u, 0x02u, 3u }, { 3u, 0x02u, 2u }
     };
-#endif /* defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT) */
+#endif /* defined(AOSAR_DEM_OCCURRENCE) */

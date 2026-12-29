@@ -70,9 +70,9 @@ ComM tests delay the controller stop indication and check all six
 public version fields.
 
 1. DMC v10 adds [occurrence counters](dem.md#occurrence-counters) to
-   ordered entries. Repeat the eight preview checks with directly generated
-   v10 tables and layout IDs. Verify v9 compatibility and add snapshots.
-   Keep initialization separate from migration.
+   ordered entries. Host checks cover directly generated v10 tables and
+   layout IDs, including the eight former preview cases, and v9 compatibility.
+   Add diagnostic snapshots. Keep initialization separate from migration.
    Compare OBD MIL, permanent codes, OBD separation and migration
    with configurator images before taking over later block
    formats. Bind MemIf and test power interruption on the target.

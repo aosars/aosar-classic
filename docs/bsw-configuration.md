@@ -1689,7 +1689,8 @@ These selectors are local table codes. Use only internal elements.
 Omit the record trigger and update policy. The record table itself
 does not occupy storage. For selector 5, define `AOSAR_DEM_OCCURRENCE`
 as `STD_ON` in `Aosar_DemDtc_Cfg.h`. Otherwise omit the macro.
-Each memory supplies an `Aosar_DemOccurrenceType Occurrence` field.
+Validation rejects counting if no mapped record uses selector 5.
+When enabled, each memory supplies an `Aosar_DemOccurrenceType Occurrence` field.
 Set `AOSAR_DEM_PROCESS_OCCCTR_CDTC` (0) or `AOSAR_DEM_PROCESS_OCCCTR_TF` (1)
 per [counter policy](dem.md#occurrence-counters). This profile supports
 non-OBD UDS. Use RAM or DMC v10 for the counters.

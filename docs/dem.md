@@ -305,6 +305,15 @@ The first write stores 1 for a newly admitted key. When compacting slots
 it copies other entries from the last saved image. Shutdown saves their
 live counts even if no key changed. Reads never trigger a write.
 
+Four Configurator cases generated v10 tables and layout IDs directly
+from ECUC. Each pair used TF and CDTC in primary memory and TF in user
+memory. Classical CAN used combined events and immediate writes. CAN FD
+disabled combination and saved at shutdown. A second unconfirmed TF
+edge left the primary count at 2 for TF and 1 for CDTC. In the combined
+CDTC case a failure in the next ignition cycle raised the count to 2.
+All four cases kept the user count at 1 after clearing the same UDS code
+in primary memory.
+
 ## Aging and ordinary indicators
 
 Select one mapped DTC as client 0 and call `Aosar_Dem_GetAging` for the
@@ -460,13 +469,17 @@ The policy tests also replay 20736 v4 and 65536 v5 report sequences
 and scheduling combinations, comparing the full image and restart.
 
 The [occurrence regression](../tests/integration/dem_occurrence.cmake)
-checks both policies, including combined members, early reports, clear,
+checks both policies, shared and independent entries, early reports, clear,
 aging, displacement, repeated edges, saturation, saved-slot isolation,
-failed writes and malformed images with valid CRCs. A separate C99 probe
-used eight isolated Configurator previews with Classical CAN and CAN FD.
-After shutdown it checked 25 resident event handles on restart and the
-preview decoder checked all eight images. These are converted tables.
-Direct generation and target persistence remain open.
+failed writes and malformed images with valid CRCs. The four
+[directly generated cases](#occurrence-counters) passed native checks
+and Generic builds. Regeneration reproduced all 40 Dem files. A C99
+host probe reproduced each 128-byte image and restored it in a new
+process without an extra write. Eight more cases used the original
+preview policies with directly generated tables and fresh layout IDs.
+They passed native and Generic builds. The host probe checked 25 resident
+event handles after restoring counts from 253 to 255. Target persistence
+remains open.
 A separate compatibility run used 20 generated v9 images, read 61
 resident event handles and shut down without an additional write.
 

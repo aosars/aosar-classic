@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 278 | 25 | 25 | 170 | 106 | 0 | 1 | 1 | 0 |
+| Dem | 278 | 25 | 25 | 172 | 104 | 0 | 1 | 1 | 0 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1612 | 277 | 183 | 1114 | 288 | 1 | 182 | 11 | 16 |
+| Total | 1612 | 277 | 183 | 1116 | 286 | 1 | 182 | 11 | 16 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1717,11 +1717,17 @@ FDC admission, clear, replacement, aging, rollback and frozen retries.
 For SWS_Dem_00580, `test_early_confirmation`, `test_early_limits` and
 `test_early_wrap` check single and repeated changes before Init,
 including more than 500 provisional rises.
-The [configuration cases](../tests/integration/dem_occurrence.cmake)
-also check unique mappings with combination disabled. SWS_Dem_00536
-retains P because that mode has configuration evidence only here.
-ECUC_Dem_00984 remains P for the non-OBD subset. The counter-only suite
-preserves the owner's v10 keys and counts across debounce writes.
+For SWS_Dem_00536 and E08's ECUC_Dem_00740, the
+[configuration cases](../tests/integration/dem_occurrence.cmake)
+build both combination modes and reject shared mappings when disabled.
+`test_combined_edges` checks a shared counter. `test_separate_entries`
+checks independent counts, clear, failed shutdown and restart across
+two memories with Classical CAN and CAN FD.
+The [generated v10 cases](dem.md#occurrence-counters) exercise TF
+and CDTC in both primary and user memory. ECUC_Dem_00984
+remains P because OBD, mixed and J1939 constraints are outside this profile.
+The counter-only suite preserves the owner's v10 keys and counts
+across debounce writes.
 
 H covers a serial host with client 0 and DMC v2–v5, v9 or v10 for stored state.
 SWS_Dem_00339, SWS_Dem_00578 and SWS_Dem_00102 retain P. Only the

@@ -1315,7 +1315,8 @@ Generic 在目标端核对枚举编码与字段类型。仅目标端不同的表
 表中编号为项目内部编码。只使用内部元素，省略记录触发器和更新策略。
 记录表本身不占存储空间。使用编号 5 时，在 `Aosar_DemDtc_Cfg.h` 中将
 `AOSAR_DEM_OCCURRENCE` 定义为 `STD_ON`，否则省略该宏。
-每个存储区提供 `Aosar_DemOccurrenceType Occurrence` 字段，
+若开启计数但没有映射记录使用编号 5，配置检查会拒绝该配置。
+开启计数后，每个存储区提供 `Aosar_DemOccurrenceType Occurrence` 字段，
 按[计数策略](dem.zh-CN.md#发生次数)选择 `AOSAR_DEM_PROCESS_OCCCTR_CDTC`（0）
 或 `AOSAR_DEM_PROCESS_OCCCTR_TF`（1）。此配置面向非 OBD UDS，计数使用 RAM 或 DMC 版本 10。
 
