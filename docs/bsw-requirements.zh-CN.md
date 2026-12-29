@@ -13,8 +13,8 @@
 
 ## 矩阵读法
 
-1580 个独立条目涵盖 276 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
-ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。182 个主机绑定按定义去重，
+1605 个独立条目涵盖 277 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
+ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。183 个主机绑定按定义去重，
 多个实例只计一次。这些数量不能换算为合规率。未列出的条款仍待评审。
 
 | 模块 | 条目 | 接口定义 | 主机绑定 | H | P | D | G | V | N |
@@ -27,14 +27,14 @@ ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调�
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 246 | 24 | 24 | 157 | 89 | 0 | 0 | 0 | 0 |
+| Dem | 271 | 25 | 25 | 164 | 104 | 0 | 2 | 1 | 0 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | 跨模块 | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| 合计 | 1580 | 276 | 182 | 1101 | 271 | 1 | 181 | 10 | 16 |
+| 合计 | 1605 | 277 | 183 | 1108 | 286 | 1 | 183 | 11 | 16 |
 
 核查 MISRA C:2025 D3.1 时，按条目查组、实现和测试，反向按源码路径筛选，
 对照契约确认具体行为。变更评审还应覆盖辅助函数和被裁剪的路径。
@@ -1303,6 +1303,19 @@ E13 的 SWS_Dem_01420～SWS_Dem_01425 在 Dem 独占单块时有主机证据。
 SWS_Dem_91199、SWS_Dem_91200 保留 P，
 多块协调和 RTE 仍待验证。SWS_Dem_01424 的等待返回值采用 SWS_Dem_91200 的 `DEM_PENDING`。
 
+E14 将[内部扩展数据](dem.zh-CN.md#内部扩展数据)映射到 SWS_Dem_01190。
+`test_extended` 验证原始字节、组合成员、溢出、置换、清除轮询和短缓冲区。
+`test_release` 在重启后读取两种老化计数。
+`test_origins` 和 `test_lower_priority` 覆盖 RAM 及 255 字节上限。
+`test_rejected_queries` 和 DET 停机测试覆盖非法调用。
+[配置回归](../tests/integration/dem_entries.cmake)拒绝同一存储区内的布局冲突和目标端类型变化。
+短缓冲区返回值也关联 E08 的 SWS_Dem_91201。
+
+E14 的接口和 ECUC 条目保留 P。目前支持四种单字节内部值和 0x01～0xEF 记录号，
+可重入性、完整 ECUC 引用和冻结帧尚待验证或实现。
+SWS_Dem_00471 和 SWS_Dem_00995 的发生次数及回调内访问仍缺失。
+SWS_Dem_00997 缺少数据暂时不可访问时的证据。
+
 H 限于客户端 0 串行主机，状态块使用 DMC 版本 2～5 或 9。
 SWS_Dem_00339、SWS_Dem_00578 和 SWS_Dem_00102 保留 P。原生状态所有者可修复单块全部状态，
 仅管理计数时共享数据仍由应用恢复。服务定义和 ECUC 条目保留 P。
@@ -1324,6 +1337,7 @@ SWS_Dem_00395 和 SWS_Dem_01361 保留 P，
 | E11 | H | [SWS_Dem_00566][E11] | 普通指示灯与 WIR |
 | E12 | H | [SWS_Dem_00397][E12] | 事件存储、溢出与置换 |
 | E13 | H | [SWS_Dem_01420][E13] | 显式初始化 Dem 存储块 |
+| E14 | P | [SWS_Dem_01190][E14] | 按事件读取内部扩展数据 |
 | V01 | H | [SWS_NvM_00195][V01] | 单块队列与请求结果 |
 
 [E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
@@ -1339,6 +1353,7 @@ SWS_Dem_00395 和 SWS_Dem_01361 保留 P，
 [E11]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=159
 [E12]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=101
 [E13]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=232
+[E14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=263
 [V01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf#page=86
 
 ## ComM

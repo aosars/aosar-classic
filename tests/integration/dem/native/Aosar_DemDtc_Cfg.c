@@ -44,3 +44,14 @@ const Aosar_DemAgingType Aosar_DemAgingDtcs[AOSAR_DEM_DTC_AGING_COUNT] = {
     { 0u, 0u, 2u }, { 1u, 0u, 2u }, { 3u, 2u, 1u }
 };
 #endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
+
+#ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
+const Aosar_DemExtendedElementType
+    Aosar_DemExtendedElements[AOSAR_DEM_EXTENDED_ELEMENT_COUNT] = {
+        { 0u, 0x01u, 1u }, { 0u, 0x01u, 2u },
+        { 1u, 0x02u, 3u }, { 1u, 0x02u, 4u },
+        { 1u, 0x02u, 2u }, { 1u, 0x02u, 1u },
+        { 2u, 0xefu, 4u },
+        { 3u, 0x02u, 3u }, { 3u, 0x02u, 2u }
+    };
+#endif /* defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT) */

@@ -1665,6 +1665,29 @@ ascending order, then sort `Aosar_DemIndicatorBindings` by event and
 indicator **indices**. Use one row per pair, a supported active mode,
 a failure limit of 1–255 and a healing limit of 0–255.
 
+For [internal extended data](dem.md#internal-extended-data), optionally
+define `AOSAR_DEM_EXTENDED_ELEMENT_COUNT` (1 to 65535) and a constant
+`Aosar_DemExtendedElements` array of that length in the existing
+`Aosar_DemDtc_Cfg.h` and `.c` pair. Omit both when empty. Each
+`Aosar_DemExtendedElementType` row holds a mapped zero-based
+`uint16 DtcIndex`, `uint8 RecordNumber` and `uint8 Element`.
+Sort by DTC index then record number. Adjacent equal keys form one
+record of 1 to 255 bytes in `DemDataElementClassRef` INDEX order.
+Within one memory, reuse a number only with the same element sequence.
+Both origins use the event API range 0x01 to 0xEF. User memory numbers
+0xF0 to 0xFE lie outside this profile.
+
+| Element | Internal value | One byte at read time |
+| --- | --- | --- |
+| 1 | `DEM_AGINGCTR_UPCNT` | Completed cycles, default 0 |
+| 2 | `DEM_AGINGCTR_DOWNCNT` | Remaining cycles, default 255 |
+| 3 | `DEM_OVFLIND` | Destination overflow, 0 or 1 |
+| 4 | `DEM_DTC_PRIORITY` | Configured priority, 1 to 255 |
+
+These selectors are local table codes. Use only internal elements.
+Omit the record trigger and update policy. The table alone changes
+neither the DMC layout ID nor the stored bytes.
+
 To persist competing entries, select [ordered storage](dem.md#whole-block-boundary)
 in `Aosar_DemNvM_Cfg.h`. Leave these inputs unchanged on v2–v5 ECUs.
 

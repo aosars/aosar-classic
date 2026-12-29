@@ -248,6 +248,16 @@ static void test_first_rollback(void)
     Dem_MainFunction();
     TEST_ASSERT_EQUAL_UINT(1u, writes);
     TEST_ASSERT_EQUAL_UINT8(2u, frozen[ORDER + 2u]);
+#ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
+    /* A failed first write leaves the combined record live in RAM. */
+    uint8 data[4] = { 0u };
+    uint16 size = sizeof(data);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetEventExtendedDataRecordEx(2u, 2u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(4u, size);
+    TEST_ASSERT_EQUAL_UINT8(255u, data[1]);
+    TEST_ASSERT_EQUAL_UINT(1u, writes);
+#endif /* defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT) */
     rejectWrite = FALSE;
     report(65535u, DEM_EVENT_STATUS_FAILED);
     report(13u, DEM_EVENT_STATUS_FAILED);
@@ -274,6 +284,14 @@ static void test_first_rollback(void)
     TEST_ASSERT_EQUAL_UINT8(2u, image[ORDER]);
     TEST_ASSERT_EQUAL_UINT8(2u, image[ORDER + 2u]);
     boot();
+#ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
+    uint8 restored[4] = { 0u };
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetEventExtendedDataRecordEx(1u, 2u, restored, &size));
+    TEST_ASSERT_EQUAL_UINT16(4u, size);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(data, restored, size);
+    TEST_ASSERT_EQUAL_UINT(5u, writes);
+#endif /* defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT) */
     memory(PRIMARY, 2u, FALSE);
     memory(SERVICE, 1u, FALSE);
 }
@@ -412,6 +430,79 @@ static void fill(void)
     memory(SERVICE, 1u, FALSE);
     TEST_ASSERT_EQUAL_UINT(0u, writes);
 }
+
+#ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
+static void test_extended(void)
+{
+    uint8 data[5] = { 9u, 9u, 9u, 9u, 9u };
+    const uint8 guard[] = { 9u, 9u, 9u, 9u, 9u };
+    uint16 size = 3u;
+    TEST_ASSERT_EQUAL_UINT8(
+        DEM_NO_SUCH_ELEMENT,
+        Dem_GetEventExtendedDataRecordEx(1u, 2u, data, &size));
+    fill();
+    TEST_ASSERT_EQUAL_UINT8(
+        DEM_NO_SUCH_ELEMENT,
+        Dem_GetEventExtendedDataRecordEx(21u, 2u, data, &size));
+    TEST_ASSERT_EQUAL_UINT8(
+        DEM_NO_SUCH_ELEMENT,
+        Dem_GetEventExtendedDataRecordEx(1u, 1u, data, &size));
+    TEST_ASSERT_EQUAL_UINT8(
+        DEM_BUFFER_TOO_SMALL,
+        Dem_GetEventExtendedDataRecordEx(2u, 2u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(3u, size);
+    size = 0u;
+    TEST_ASSERT_EQUAL_UINT8(
+        DEM_BUFFER_TOO_SMALL,
+        Dem_GetEventExtendedDataRecordEx(1u, 2u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(0u, size);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(guard, data, sizeof(guard));
+
+    /* Member 2 never failed. Both events read the same resident entry. */
+#ifdef AOSAR_DEM_NVM_AGING_COUNT
+    const uint8 group[] = { 0u, 255u, 2u, 0u, 9u };
+    const uint8 user[] = { 0u, 1u };
+#else
+    const uint8 group[] = { 0u, 255u, 255u, 0u, 9u };
+    const uint8 user[] = { 0u, 255u };
+#endif /* defined(AOSAR_DEM_NVM_AGING_COUNT) */
+    selected(SERVICE, GROUP_CODE);
+    size = sizeof(data);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetEventExtendedDataRecordEx(2u, 2u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(4u, size);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(group, data, sizeof(group));
+    TEST_ASSERT_EQUAL_UINT(0u, writes);
+    report(13u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    memory(PRIMARY, 2u, TRUE);
+    if (Aosar_DemMemories[0].Displacement == AOSAR_DEM_DISPLACEMENT_NONE) {
+        TEST_ASSERT_EQUAL_UINT8(
+            E_OK, Dem_GetEventExtendedDataRecordEx(1u, 2u, data, &size));
+        TEST_ASSERT_EQUAL_UINT8(1u, data[0]);
+    } else {
+        TEST_ASSERT_EQUAL_UINT8(
+            DEM_NO_SUCH_ELEMENT,
+            Dem_GetEventExtendedDataRecordEx(1u, 2u, data, &size));
+        TEST_ASSERT_EQUAL_UINT8(
+            E_OK, Dem_GetEventExtendedDataRecordEx(13u, 0xefu, data, &size));
+        TEST_ASSERT_EQUAL_UINT16(1u, size);
+        TEST_ASSERT_EQUAL_UINT8(1u, data[0]);
+    }
+    TEST_ASSERT_EQUAL_UINT8(DEM_PENDING, Dem_ClearDTC(0u));
+    size = sizeof(user);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetEventExtendedDataRecordEx(65535u, 2u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(sizeof(user), size);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(user, data, sizeof(user));
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ClearDTC(0u));
+    TEST_ASSERT_EQUAL_UINT8(
+        DEM_NO_SUCH_ELEMENT,
+        Dem_GetEventExtendedDataRecordEx(65535u, 2u, data, &size));
+    memory(PRIMARY, 2u, TRUE);
+}
+#endif /* defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT) */
 
 /* Drop both origins' entries and the primary overflow flag. Only the
  * shutdown image may include the new early failure. */
@@ -613,6 +704,18 @@ static void test_release(void)
         Dem_MainFunction();
         round_trip();
         resident(SINGLE, i == 0u);
+#ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
+        uint8 data[2] = { 0u, 0u };
+        uint16 size = sizeof(data);
+        TEST_ASSERT_EQUAL_UINT8(
+            (i == 0u) ? E_OK : DEM_NO_SUCH_ELEMENT,
+            Dem_GetEventExtendedDataRecordEx(11u, 1u, data, &size));
+        if (i == 0u) {
+            TEST_ASSERT_EQUAL_UINT16(2u, size);
+            TEST_ASSERT_EQUAL_UINT8(1u, data[0]);
+            TEST_ASSERT_EQUAL_UINT8(1u, data[1]);
+        }
+#endif /* defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT) */
     }
     memory(PRIMARY, 1u, TRUE);
     memory(SERVICE, 1u, FALSE);
@@ -854,6 +957,9 @@ int main(void)
 #endif /* Two or three immediate codes */
 #else
     RUN_TEST(test_initialize_entries);
+#ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
+    RUN_TEST(test_extended);
+#endif /* defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT) */
     RUN_TEST(test_poll_initialization);
     RUN_TEST(test_order_and_retry);
     RUN_TEST(test_early_repeat);

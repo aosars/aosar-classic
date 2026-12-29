@@ -14,11 +14,24 @@ string(CONCAT entries "#define AOSAR_DEM_NVM_RECORD 81u\n"
     "#define AOSAR_DEM_NVM_ENTRY_COUNT 3u")
 change("${block}" "${shutdown}" "${entries}")
 file(READ "${block}" basic)
+set(elements AOSAR_DEM_EXTENDED_ELEMENT_COUNT)
+change("${keys}" "#define AOSAR_DEMDTC_CFG_H"
+    "#define AOSAR_DEMDTC_CFG_H\n#define ${elements} 9u")
 run_dem(OFF)
 configure_cross()
 accept_config()
 
 set(bad "Invalid native Dem configuration")
+foreach(invalid IN ITEMS "2u, 0u, 4u" "2u, 0xf0u, 4u" "2u, 0xefu, 5u"
+        "2u, 0xefu, 0u" "1u, 0x01u, 4u" "2u, 0x01u, 4u")
+    reject_change("${dtc}" "2u, 0xefu, 4u" "${invalid}" "${bad}")
+endforeach()
+foreach(index IN ITEMS 4 5)
+    reject_change("${dtc}" "3u, 0x02u" "${index}u, 0x02u" "${bad}")
+endforeach()
+set(pair "{ 1u, 0x02u, 3u }, { 1u, 0x02u, 4u }")
+reject_change("${dtc}" "${pair}"
+    "{ 1u, 0x01u, 2u }, { 1u, 0x01u, 1u }" "${bad}")
 reject_change("${dtc}" "2u, 0xffu" "1u, 0xffu" "${bad}")
 reject_change("${dtc}" "1u, 0x0fu" "2u, 0x0fu" "${bad}")
 reject_change("${dtc}" "DtcLayoutId = 0x12345678u"
@@ -34,6 +47,10 @@ reject_change("${block}" "${entries}"
     "Ordered Dem entries require v9 without separate flags")
 accept_config()
 if(cross)
+    reject_target("${keys}" "uint8 Element;" "uint16 Element;"
+        "Invalid Dem extended element types")
+    reject_target("${keys}" "#define ${elements} 9u"
+        "#define ${elements} 10u" "Inconsistent ${elements}" repeat)
     reject_target("${keys}" "extern const uint32 Aosar_DemDtcLayoutId;"
         "extern const uint16 Aosar_DemDtcLayoutId;"
         "Invalid Dem entry layout ID")
@@ -139,6 +156,7 @@ run_first(deferred)
 
 # Leave 253 unused DTCs below the last primary code. The two highest
 # mapped keys are now 256 and 257, while the memory capacities stay put.
+change("${keys}" "#define ${elements} 9u" "")
 change("${keys}" "AOSAR_DEM_DTC_COUNT 5u" "AOSAR_DEM_DTC_COUNT 258u")
 set(unused "")
 foreach(code RANGE 1200000 1200252)

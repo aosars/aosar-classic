@@ -181,6 +181,27 @@ Dem 保留 RAM 变更供关机保存。关机写失败则冻结整块，等待�
 更改布局前须迁移或显式初始化。版本或布局 ID 不匹配时使用初值，
 下一次成功的首写或关机保存可以替换旧镜像。
 
+## 内部扩展数据
+
+启用原生 DTC 映射后，在 Init 完成后调用 `Dem_GetEventExtendedDataRecordEx`。
+传入事件 ID、0x01～0xEF 的记录号、可写字节缓冲区及独立的 `uint16` 容量变量。
+成功时返回 `E_OK`，容量变量改为实际写入字节数。数据按
+[配置顺序](bsw-configuration.zh-CN.md#配置器生成的-dem-事件表)输出，不含记录头。
+例如优先级为 42、未溢出、老化阈值为 3 且已完成一次有效循环时，
+依次读优先级、溢出、倒计数、正计数得到 `2A 00 02 01`。
+
+事件决定存储区和 DTC。组合事件成员共享驻留条目，不同存储区的同码可以采用不同记录。
+读取不改变客户端选择、清除轮询及 NvM 状态，须与更新串行执行。
+排队的清除在 `Dem_MainFunction` 生效。清除、老化或置换移除条目后，重新入槽才能读取。
+
+失败时两个输出均保持原值。
+
+- `DEM_NO_SUCH_ELEMENT` 表示有效事件没有映射、没有驻留条目或没有匹配记录，
+  也适用于未配置可选表的 ECU。
+- `DEM_BUFFER_TOO_SMALL` 表示缓冲区放不下整条记录。
+- `E_NOT_OK` 表示状态、事件 ID、记录号范围或指针无效。
+  启用 DET 时按服务 ID 0x6D 报错并停止主机程序。
+
 ## 老化与普通指示灯
 
 客户端 0 选中一个有映射的 DTC 后，可通过主机接口 `Aosar_Dem_GetAging` 读取进度。
@@ -261,6 +282,13 @@ Dem 独占。Dem 校验外层格式、计数槽和填充，保留其他状态字
 
 ## 验证证据与边界
 
+[RAM](../tests/integration/dem_memory.cmake) 与
+[有序存储](../tests/integration/dem_entries.cmake)回归验证实时数据、
+255 字节记录、错误布局及失败时的输出保护。独立 C99 应用使用配置器开发版的
+8 套 ECU、临时扩展表和原始版本 9 镜像，核对了 26 个驻留事件句柄、
+非驻留条目及关机无额外写入。修正后的表通过原生和 Generic 构建。
+正式生成器尚未直接输出这些记录。
+
 计数模式回归分别逐位翻转 32 字节版本 1、72 字节版本 3 和 80 字节版本 9 块。
 调度周期为 99991 微秒时，按 3600 秒上界和少一微秒的阈值逐拍核对两个计时方向至第 36004 拍。
 
@@ -333,5 +361,6 @@ Generic 编译相同的表。两套零计数槽样例中的事件 65535 需要�
 
 [R26-11 Dem](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf)
 和 [NvM](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf)
-还涉及多 Dcm 客户端、竞争条目首次立即写入、快照、物理灯、SHORT 和 ON_DEMAND 模式、OBD MIL、迁移、使能条件、监测数据、FiM、多块、MemIf、
+还涉及多 Dcm 客户端、发生次数、需存储的外部数据、快照、物理灯、
+SHORT 和 ON_DEMAND 模式、OBD MIL、迁移、使能条件、监测数据、FiM、多块、MemIf、
 真实介质、掉电和并发。这些能力仍需开发或在目标端验证。

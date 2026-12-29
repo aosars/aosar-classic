@@ -98,6 +98,15 @@ void Dem_FreeEntry(uint32 dtc);
  */
 boolean Dem_Stored(uint32 dtc);
 
+#ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
+/**
+ * @brief Read the current overflow flag without a client selection.
+ * @param[in] memory Valid memory index.
+ * @return Sticky overflow state of the destination.
+ */
+boolean Dem_Overflow(uint32 memory);
+#endif /* defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT) */
+
 /**
  * @brief Try to allocate one slot in the configured destination.
  * @param[in] dtc Mapped DTC index.

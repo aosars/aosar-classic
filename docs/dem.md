@@ -253,6 +253,32 @@ Migrate or explicitly initialize when changing the layout. A version
 or layout ID mismatch selects defaults. The next successful first
 write or shutdown can replace the old image.
 
+## Internal extended data
+
+With native DTC mapping, call `Dem_GetEventExtendedDataRecordEx` after
+Init. Pass the event ID, a record number from 0x01 to 0xEF, a writable
+byte buffer and a separate `uint16` capacity. On success, the service
+returns `E_OK` and replaces the capacity with the byte count. The bytes
+follow the [configured element order](bsw-configuration.md#generated-dem-event-tables)
+without a record header. For example, priority 42, no overflow and
+one completed cycle out of three give `2A 00 02 01` in priority,
+overflow, down, up order.
+
+An event resolves its own memory and DTC. Combined members share one
+resident entry. The same UDS code in another origin can have a different
+record. Reads leave client selection, clear polling and NvM untouched.
+Serialize them with updates. A queued clear takes effect in
+`Dem_MainFunction`. After removal by clear, aging or displacement, the
+record remains unavailable until admission.
+
+Failures leave both outputs unchanged.
+
+- `DEM_NO_SUCH_ELEMENT` covers a valid event with no mapping, no resident
+  entry or no matching record, including ECUs without the optional table.
+- `DEM_BUFFER_TOO_SMALL` means the full record cannot fit.
+- `E_NOT_OK` covers invalid state, event ID, record range or pointers.
+  With DET enabled these errors stop the host under service ID 0x6D.
+
 ## Aging and ordinary indicators
 
 Select one mapped DTC as client 0 and call `Aosar_Dem_GetAging` for the
@@ -366,6 +392,15 @@ changes. Versions 6–8 require a separate state owner.
 
 ## Evidence and limits
 
+The [RAM](../tests/integration/dem_memory.cmake) and
+[ordered storage](../tests/integration/dem_entries.cmake) suites check
+live data, a 255-byte record, malformed layouts and unchanged outputs.
+In a separate C99 check, eight configurator development ECUs used
+temporary extended tables and their original v9 images. The probe
+checked 26 resident event handles, absent entries and shutdown without
+extra writes. Native and Generic builds accepted the corrected tables.
+Direct generator output for these records remains pending.
+
 Counter-only regressions flip each bit separately in 32-byte v1,
 72-byte v3 and 80-byte v9 blocks. A 99991 µs task checks both timer
 directions through tick 36004 at the 3600 s limit and one microsecond below it.
@@ -477,7 +512,7 @@ under SWS_Dem_00203 remains open.
 The [R26-11 Dem](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf)
 and [NvM](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf)
 specifications extend beyond this serial profile. Multiple Dcm clients,
-immediate writes with competing entries, snapshots, physical lamps,
+occurrence counters, stored external data, snapshots, physical lamps,
 SHORT and ON_DEMAND modes, OBD
 MIL, migration, enable conditions, monitor data, FiM, multiple
 blocks, MemIf, real media, power interruption and concurrency still
