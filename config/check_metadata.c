@@ -153,6 +153,10 @@ _Static_assert(
         AOSAR_TYPE_IS(&Aosar_DemEventDtcs[0].EventIndex, const uint16 *) &&
         AOSAR_TYPE_IS(&Aosar_DemEventDtcs[0].DtcIndex, const uint16 *),
     "Invalid Dem DTC types");
+#ifdef AOSAR_DEM_NVM_ENTRY_COUNT
+_Static_assert(AOSAR_TYPE_IS(&Aosar_DemDtcLayoutId, const uint32 *),
+               "Invalid Dem entry layout ID");
+#endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 #endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
 #ifdef DEM_HAS_COUNTER_SLOTS

@@ -1621,12 +1621,39 @@ against 255 slots. `test_memory` checks origin isolation, pointers,
 invalid clients, clear and restart. Generic rejects target-only capacity
 or strategy type changes and enum renumbering, then accepts restoration.
 
-E12 H covers serial RAM displacement with default pending and confirmed
-resets. The generator does not expose those two switches. Reallocation
-with resets disabled, diagnostic record capture, persistent contention
-and multi-client service contracts remain open.
+The [ordered entry regression](../tests/integration/dem_entries.cmake)
+extends E01, E04, E09, E10, E11, E12 and V01. `test_order_and_retry`
+checks that shutdown finalizes a pending arrival, retries the frozen image and
+preserves sticky overflow after the last single clear. `test_overlap`
+and `test_combined_rise` distinguish continuous failure from a new
+combined rise across restart (SWS_Dem_00405 and SWS_Dem_00787).
+`test_early_repeat`, `test_stopped_repeat` and `test_early_rise` compare
+a repeated failure with a real recovery before Init (SWS_Dem_01326).
+`test_early_handover` and `test_early_overlap` reverse the order of two
+members. `test_early_order` and `test_many_rises` preserve the first
+request or the last new failure. `test_early_fdc` checks counter, timer
+and explicit FDC reports on both sides of Init (SWS_Dem_00167).
+Configurable early queue sizing remains open.
+`test_resident_history` rejects a resident whose sole failed member
+has only displacement history. `test_group_readmission` allows a different
+member to restore occupancy (SWS_Dem_01395 and SWS_Dem_00409).
+`test_release` checks aging with a second origin. `test_preliminary`
+restores an FDC-only entry. `test_repair` checks the entire block
+after a malformed list with a valid CRC. `test_displaced_lamp` rejects
+a partial lamp count when bit 5 contradicts the displacement policy
+(SWS_Dem_01186). The counter-only fixture
+checks byte preservation when the application owns the list.
 
-H covers serial client 0 and DMC v2–v5 for stored state. Service definitions
+E12 H covers serial displacement in RAM and v9 shutdown storage with
+default pending and confirmed resets. The generator does not expose
+those two switches. Reallocation with resets disabled, diagnostic
+record capture, immediate writes under contention and multi-client
+service contracts remain open.
+
+H covers serial client 0 and DMC v2–v5 or v9 for stored state.
+SWS_Dem_00339, SWS_Dem_00578 and SWS_Dem_00102 retain P. Only the
+native owner repairs all state in its single block. Counter-only mode
+requires the application to recover shared data. Service definitions
 and ECUC entries remain P. SWS_Dem_00395 and SWS_Dem_01361 remain P pending OBD MIL
 and the SHORT and ON_DEMAND modes. RTE, concurrency, migration and
 MemIf remain open.

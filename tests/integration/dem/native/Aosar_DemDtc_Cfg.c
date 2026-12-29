@@ -31,8 +31,10 @@ const Aosar_DemEventDtcType Aosar_DemEventDtcs[AOSAR_DEM_EVENT_DTC_COUNT] = {
     { 65535u, 6u, 3u }
 };
 
-#ifdef AOSAR_DEM_DTC_IMMEDIATE_COUNT
+#if defined(AOSAR_DEM_DTC_IMMEDIATE_COUNT) || defined(AOSAR_DEM_NVM_ENTRY_COUNT)
 const uint32 Aosar_DemDtcLayoutId = 0x12345678u;
+#endif /* First occurrence or ordered entries */
+#ifdef AOSAR_DEM_DTC_IMMEDIATE_COUNT
 const uint16 Aosar_DemImmediateDtcs[AOSAR_DEM_DTC_IMMEDIATE_COUNT] = { 1u, 3u };
 #endif /* defined(AOSAR_DEM_DTC_IMMEDIATE_COUNT) */
 

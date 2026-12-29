@@ -1252,10 +1252,28 @@ E12 的[存储区测试](../tests/integration/dem_memory.cmake)以组合码触�
 `test_memory` 验证来源、空指针、无效客户端、同码隔离、清除和重启。Generic 拒绝
 目标端容量或策略字段改型和枚举改号，修复后读回有效配置。
 
-E12 的 H 限于串行 RAM 置换和默认的待决、确认位重置策略。两个复位开关尚未生成，
-关闭后重分配、诊断记录采集、跨重启恢复竞争条目和多客户端服务契约均未证实。
+[有序条目回归](../tests/integration/dem_entries.cmake)补充 E01、E04、E09、E10、E11、E12 和 V01。
+`test_order_and_retry` 验证关机处理待决上报、冻结镜像重试和逐码清空后溢出保持。
+`test_overlap` 和 `test_combined_rise` 区分重启后的连续失败与组合码新上升沿
+（SWS_Dem_00405、SWS_Dem_00787）。
+`test_early_repeat`、`test_stopped_repeat` 和 `test_early_rise` 区分初始化前的重复失败
+与真正恢复后再失败（SWS_Dem_01326）。`test_early_handover` 和 `test_early_overlap`
+互换两成员的上报顺序。`test_early_order` 和 `test_many_rises` 验证首次请求或最后一次
+新失败的顺序。`test_early_fdc` 对照初始化前后的计数、计时及显式 FDC 上报
+（SWS_Dem_00167）。早期队列容量尚不可配置。
+`test_resident_history` 拒绝仅凭单一失败成员的置换历史保留条目。
+`test_group_readmission` 允许另一成员重新入表（SWS_Dem_01395、SWS_Dem_00409）。
+`test_release` 验证老化及另一存储区隔离。
+`test_preliminary` 恢复仅由 FDC 触发的条目。`test_repair` 验证 CRC 有效但列表非法时
+整块复位。`test_displaced_lamp` 验证位 5 与置换清除策略冲突时拒绝未达到激活阈值的灯计数
+（SWS_Dem_01186）。仅管理计数的用例逐字节核对应用持有的列表。
 
-H 限于客户端 0 串行主机，状态块使用 DMC 版本 2～5。服务定义和 ECUC 条目保留 P。
+E12 的 H 限于串行 RAM 置换和版本 9 关机存储，使用默认的待决、确认位重置策略。
+两个复位开关尚未生成，关闭后重分配、诊断记录采集、竞争时首次立即写入和多客户端服务契约均未证实。
+
+H 限于客户端 0 串行主机，状态块使用 DMC 版本 2～5 或 9。
+SWS_Dem_00339、SWS_Dem_00578 和 SWS_Dem_00102 保留 P。原生状态所有者可修复单块全部状态，
+仅管理计数时共享数据仍由应用恢复。服务定义和 ECUC 条目保留 P。
 SWS_Dem_00395 和 SWS_Dem_01361 保留 P，
 后续须支持 OBD MIL、SHORT 和 ON_DEMAND 模式。RTE、并发、迁移和 MemIf 仍待实现。
 

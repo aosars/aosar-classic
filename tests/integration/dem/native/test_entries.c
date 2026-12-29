@@ -1,0 +1,523 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file test_entries.c
+ * @brief Exercise ordered shutdown storage through public Dem and NvM calls.
+ */
+
+#include "Dem.h"
+#include "Aosar_Dem.h"
+#include <Aosar_DemDtc_Cfg.h>
+#include "Aosar_DemNvM.h"
+#include <Aosar_DemNvM_Cfg.h>
+#include <Dem_Cfg.h>
+#include "NvM.h"
+#include "Rte_Dem_Type.h"
+#include "SchM_Dem.h"
+#include "Std_Types.h"
+#include "entry_checks.h"
+#include "status_crc.h"
+#include "unity.h"
+
+#include <string.h>
+
+/* Two slots in primary and one in user memory, before padding and CRC. */
+#ifdef AOSAR_DEM_NVM_INDICATOR_COUNT
+#define ORDER 92u
+#elif defined(AOSAR_DEM_NVM_AGING_COUNT)
+#define ORDER 80u
+#elif (AOSAR_DEM_NVM_COUNT) == 0u
+#define ORDER 55u
+#else
+#define ORDER 67u
+#endif /* AOSAR_DEM_NVM_INDICATOR_COUNT or earlier sections */
+
+static uint8 image[112];
+static uint8 frozen[sizeof(image)];
+static unsigned writes;
+static boolean rejectWrite;
+
+Std_ReturnType Aosar_DemNvM_ReadBlock(uint16 id, uint8 *data, uint16 length)
+{
+    if ((id != 42u) || (data == NULL_PTR) || (length != sizeof(image))) {
+        return E_NOT_OK;
+    }
+    (void)memcpy(data, image, sizeof(image));
+    return E_OK;
+}
+
+Std_ReturnType Aosar_DemNvM_WriteBlock(uint16 id, const uint8 *data,
+                                       uint16 length)
+{
+    if ((id != 42u) || (data == NULL_PTR) || (length != sizeof(image))) {
+        return E_NOT_OK;
+    }
+    ++writes;
+    if (rejectWrite) {
+        (void)memcpy(frozen, data, sizeof(frozen));
+        return E_NOT_OK;
+    }
+    (void)memcpy(image, data, sizeof(image));
+    return E_OK;
+}
+
+static void boot(void)
+{
+    Dem_PreInit();
+    Dem_Init(NULL_PTR);
+}
+
+void setUp(void)
+{
+    (void)memset(image, 0, sizeof(image));
+    writes = 0u;
+    rejectWrite = FALSE;
+    NvM_Init(NULL_PTR);
+    boot();
+}
+
+void tearDown(void)
+{
+    Dem_Shutdown();
+}
+
+/* A second shutdown must neither repair nor reorder the record. */
+static void round_trip(void)
+{
+    Dem_Shutdown();
+    const unsigned saved = writes;
+    boot();
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(saved, writes);
+    boot();
+}
+
+static void fill(void)
+{
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    report(11u, DEM_EVENT_STATUS_FAILED);
+    report(65535u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    memory(PRIMARY, 2u, FALSE);
+    memory(SERVICE, 1u, FALSE);
+    TEST_ASSERT_EQUAL_UINT(0u, writes);
+}
+
+static void test_order_and_retry(void)
+{
+#if (AOSAR_DEM_DTC_COUNT) > 255u
+    static const uint8 order[] = { 2u, 0u, 2u, 0u, 1u, 0u, 1u, 0u, 1u, 1u };
+#else
+    static const uint8 order[] = { 2u, 0u, 2u, 0u, 1u, 0u, 1u, 0u, 4u, 0u };
+#endif /* (AOSAR_DEM_DTC_COUNT) > 255u */
+    const boolean keep =
+        Aosar_DemMemories[0].Displacement == AOSAR_DEM_DISPLACEMENT_NONE;
+    fill();
+    round_trip();
+    TEST_ASSERT_EQUAL_UINT8(9u, image[3]);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(order, &image[ORDER], sizeof(order));
+    report(13u, DEM_EVENT_STATUS_FAILED);
+    rejectWrite = TRUE;
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(2u, writes);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(order, &image[ORDER], sizeof(order));
+    TEST_ASSERT_EQUAL_UINT8(1u, frozen[ORDER + 1u]);
+#if (AOSAR_DEM_DTC_COUNT) > 255u
+    TEST_ASSERT_EQUAL_UINT8(0u, frozen[ORDER + 4u]);
+    TEST_ASSERT_EQUAL_UINT8(1u, frozen[ORDER + 5u]);
+#endif /* (AOSAR_DEM_DTC_COUNT) > 255u */
+    rejectWrite = FALSE;
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(3u, writes);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(frozen, image, sizeof(image));
+    boot();
+    memory(PRIMARY, 2u, TRUE);
+    memory(SERVICE, 1u, FALSE);
+    resident(GROUP_CODE, keep);
+    resident(SINGLE, TRUE);
+    resident(URGENT, !keep);
+    clear(PRIMARY, SINGLE);
+    round_trip();
+    memory(PRIMARY, 1u, TRUE);
+    TEST_ASSERT_EQUAL_UINT8(0u, image[ORDER + 4u]);
+    clear(PRIMARY, keep ? GROUP_CODE : URGENT);
+    round_trip();
+    memory(PRIMARY, 0u, TRUE);
+    clear(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
+    round_trip();
+    memory(PRIMARY, 0u, FALSE);
+    memory(SERVICE, 1u, FALSE);
+}
+
+/* Event 11 permits reports before Init. Only a real pass followed by
+ * failure can move the oldest code, even across a stopped interval. */
+static void early_failure(boolean pre_init, boolean passed)
+{
+    report(11u, DEM_EVENT_STATUS_FAILED);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT8(1u, image[ORDER + 2u]);
+    TEST_ASSERT_EQUAL_UINT8(2u, image[ORDER + 4u]);
+    if (pre_init) {
+        Dem_PreInit();
+    }
+    if (passed) {
+        report(11u, DEM_EVENT_STATUS_PASSED);
+    }
+    report(11u, DEM_EVENT_STATUS_FAILED);
+    Dem_Init(NULL_PTR);
+    round_trip();
+    TEST_ASSERT_EQUAL_UINT8(passed ? 2u : 1u, image[ORDER + 2u]);
+    TEST_ASSERT_EQUAL_UINT8(passed ? 1u : 2u, image[ORDER + 4u]);
+    TEST_ASSERT_EQUAL_UINT(passed ? 2u : 1u, writes);
+    report(13u, DEM_EVENT_STATUS_FAILED);
+    round_trip();
+    const boolean keep =
+        Aosar_DemMemories[0].Displacement == AOSAR_DEM_DISPLACEMENT_NONE;
+    memory(PRIMARY, 2u, TRUE);
+    resident(SINGLE, keep || passed);
+    resident(GROUP_CODE, keep || !passed);
+    resident(URGENT, !keep);
+}
+
+static void test_early_repeat(void)
+{
+    early_failure(TRUE, FALSE);
+}
+
+static void test_stopped_repeat(void)
+{
+    early_failure(FALSE, FALSE);
+}
+
+static void test_early_rise(void)
+{
+    early_failure(TRUE, TRUE);
+}
+
+/* A repeated failure without an intervening pass keeps its position. */
+static void test_overlap(void)
+{
+    fill();
+    round_trip();
+    report(2u, DEM_EVENT_STATUS_FAILED);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    round_trip();
+    TEST_ASSERT_EQUAL_UINT8(2u, image[ORDER + 2u]);
+    TEST_ASSERT_EQUAL_UINT8(1u, image[ORDER + 4u]);
+    report(13u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    round_trip();
+    resident(SINGLE, TRUE);
+    resident(GROUP_CODE, Aosar_DemMemories[0].Displacement ==
+                        AOSAR_DEM_DISPLACEMENT_NONE);
+}
+
+static void test_combined_rise(void)
+{
+    const boolean keep =
+        Aosar_DemMemories[0].Displacement == AOSAR_DEM_DISPLACEMENT_NONE;
+    fill();
+    round_trip();
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    report(2u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    round_trip();
+    TEST_ASSERT_EQUAL_UINT8(1u, image[ORDER + 2u]);
+    TEST_ASSERT_EQUAL_UINT8(2u, image[ORDER + 4u]);
+    report(13u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    round_trip();
+    resident(GROUP_CODE, TRUE);
+    resident(SINGLE, keep);
+    resident(URGENT, !keep);
+}
+
+/* Recompute the CRC. A bad row must discard the whole block, including
+ * the valid user entry and the stored counter of event 1. */
+static void corrupt(uint32 index, uint8 value)
+{
+    uint8 saved[sizeof(image)];
+    sint8 counter = 1;
+    (void)memcpy(saved, image, sizeof(image));
+    TEST_ASSERT_LESS_THAN_UINT32(sizeof(image) - 4u, index);
+    TEST_ASSERT_NOT_EQUAL(value, image[index]);
+    image[index] = value;
+    status_crc(image);
+    boot();
+    memory(PRIMARY, 0u, FALSE);
+    memory(SERVICE, 0u, FALSE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetFaultDetectionCounter(1u, &counter));
+    TEST_ASSERT_EQUAL_INT8(0, counter);
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT8(0u, image[ORDER]);
+    (void)memcpy(image, saved, sizeof(image));
+}
+
+#ifdef AOSAR_DEM_NVM_AGING_COUNT
+/* A clean primary cycle retires the surviving single code after two
+ * restarts, keeping overflow and the other origin through a cold boot. */
+static void test_release(void)
+{
+    fill();
+    report(13u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_RestartOperationCycle(7u));
+    Dem_MainFunction();
+    report(11u, DEM_EVENT_STATUS_PASSED);
+    Dem_MainFunction();
+    for (uint8 i = 0u; i < 2u; ++i) {
+        TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_RestartOperationCycle(0u));
+        Dem_MainFunction();
+        round_trip();
+        resident(SINGLE, i == 0u);
+    }
+    memory(PRIMARY, 1u, TRUE);
+    memory(SERVICE, 1u, FALSE);
+}
+#endif /* defined(AOSAR_DEM_NVM_AGING_COUNT) */
+
+static void test_repair(void)
+{
+    fill();
+    Dem_Shutdown();
+    corrupt(3u, 5u);
+    corrupt(ORDER, 3u);
+    corrupt(ORDER + 1u, 2u);
+    corrupt(ORDER + 2u, 0u);
+    corrupt(ORDER + 2u, 1u);
+#if (AOSAR_DEM_DTC_COUNT) > 255u
+    corrupt(ORDER + 3u, 2u);
+#else
+    corrupt(ORDER + 2u, 4u);
+    corrupt(ORDER + 3u, 1u);
+#endif /* (AOSAR_DEM_DTC_COUNT) > 255u */
+    corrupt(ORDER + 6u, 2u);
+    corrupt(ORDER + 7u, 1u);
+#if (AOSAR_DEM_DTC_COUNT) > 255u
+    corrupt(ORDER + 8u, 2u);
+#else
+    corrupt(ORDER + 8u, 5u);
+#endif /* (AOSAR_DEM_DTC_COUNT) > 255u */
+    corrupt(ORDER + 10u, 1u);
+    /* Drop an entire entry while preserving the well-formed prefix. */
+    image[ORDER + 4u] = 0u;
+    corrupt(ORDER, 1u);
+    image[ORDER + 4u] = 1u;
+    status_crc(image);
+    boot();
+    clear(PRIMARY, SINGLE);
+    Dem_Shutdown();
+    corrupt(ORDER + 4u, 1u);
+    boot();
+    memory(PRIMARY, 1u, FALSE);
+}
+
+/* The primary origin overflowed. The single event still owns a slot.
+ * Its pending and confirmed bits cannot both be lost to displacement. */
+#if !defined(AOSAR_DEM_NVM_AGING_COUNT) && !defined(AOSAR_DEM_COUNTER_FDC)
+static void test_resident_history(void)
+{
+    fill();
+    report(13u, DEM_EVENT_STATUS_FAILED);
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT8(1u, image[ORDER + 1u]);
+    TEST_ASSERT_EQUAL_UINT8(0x2fu, image[44]);
+    corrupt(44u, 0x23u);
+    boot();
+    resident(SINGLE, TRUE);
+}
+#endif /* No aging or FDC */
+
+/* A different group member can readmit a displaced code while the
+ * original member still has TF without pending or confirmation. */
+static void test_group_readmission(void)
+{
+    if (Aosar_DemMemories[0].Displacement == AOSAR_DEM_DISPLACEMENT_NONE) {
+        return;
+    }
+    fill();
+    report(13u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    resident(GROUP_CODE, FALSE);
+    clear(PRIMARY, SINGLE);
+    report(2u, DEM_EVENT_STATUS_FAILED);
+    round_trip();
+    memory(PRIMARY, 2u, TRUE);
+    resident(GROUP_CODE, TRUE);
+    resident(URGENT, TRUE);
+}
+
+#ifdef AOSAR_DEM_NVM_INDICATOR_COUNT
+/* After a clean cycle no partial lamp count survives. Displacement
+ * permits one only with the configured failure history bit. */
+static void test_displaced_lamp(void)
+{
+    fill();
+    report(13u, DEM_EVENT_STATUS_FAILED);
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT8(1u, image[ORDER + 1u]);
+    /* Seven six-byte event rows start at 32, before three aging pairs. */
+    TEST_ASSERT_EQUAL_UINT8(1u, image[80]);
+    corrupt(34u, AOSAR_DEM_AGING_CLEAR_TFSLC ? 0x20u : 0u);
+    boot();
+    memory(PRIMARY, 2u, TRUE);
+}
+#endif /* defined(AOSAR_DEM_NVM_INDICATOR_COUNT) */
+
+#ifdef AOSAR_DEM_COUNTER_FDC
+static void test_preliminary(void)
+{
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    Dem_MainFunction();
+    round_trip();
+    memory(PRIMARY, 1u, FALSE);
+    resident(GROUP_CODE, TRUE);
+    uint8 bits = 0u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetEventUdsStatus(1u, &bits));
+    TEST_ASSERT_EQUAL_UINT8(0x50u, bits);
+}
+#endif /* defined(AOSAR_DEM_COUNTER_FDC) */
+
+#if (AOSAR_DEM_NVM_COUNT) == 0u
+/* Volatile counters let both members qualify before Init. A pass
+ * after the second member fails cannot retroactively create a rise. */
+static void early_group(boolean pass_first)
+{
+    fill();
+    Dem_Shutdown();
+    Dem_PreInit();
+    if (pass_first) {
+        report(1u, DEM_EVENT_STATUS_PASSED);
+    }
+    report(2u, DEM_EVENT_STATUS_FAILED);
+    if (!pass_first) {
+        report(1u, DEM_EVENT_STATUS_PASSED);
+    }
+    Dem_Init(NULL_PTR);
+    round_trip();
+    TEST_ASSERT_EQUAL_UINT8(pass_first ? 1u : 2u, image[ORDER + 2u]);
+    TEST_ASSERT_EQUAL_UINT8(pass_first ? 2u : 1u, image[ORDER + 4u]);
+}
+
+static void test_early_handover(void)
+{
+    early_group(TRUE);
+}
+
+static void test_early_overlap(void)
+{
+    early_group(FALSE);
+}
+
+/* A provisional rise cannot move an earlier threshold request.
+ * Only the new pending transition readmits this displaced group. */
+static void test_early_order(void)
+{
+    fill();
+    report(13u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    resident(GROUP_CODE, FALSE);
+    clear(PRIMARY, SINGLE);
+    clear(PRIMARY, URGENT);
+    Dem_Shutdown();
+    Dem_PreInit();
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_SetEventConfirmationThresholdCounter(1u, 2u));
+    report(11u, DEM_EVENT_STATUS_FAILED);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    Dem_Init(NULL_PTR);
+    round_trip();
+    memory(PRIMARY, 2u, TRUE);
+    TEST_ASSERT_EQUAL_UINT8(2u, image[ORDER + 2u]);
+    TEST_ASSERT_EQUAL_UINT8(1u, image[ORDER + 4u]);
+}
+
+/* Keep only the latest real rise after more reports than mappings. */
+static void test_many_rises(void)
+{
+    fill();
+    Dem_Shutdown();
+    Dem_PreInit();
+    for (uint8 i = 0u; i < 20u; ++i) {
+        report(11u, DEM_EVENT_STATUS_PASSED);
+        report(11u, DEM_EVENT_STATUS_FAILED);
+        report(1u, DEM_EVENT_STATUS_PASSED);
+        report(1u, DEM_EVENT_STATUS_FAILED);
+    }
+    Dem_Init(NULL_PTR);
+    round_trip();
+    TEST_ASSERT_EQUAL_UINT8(1u, image[ORDER + 2u]);
+    TEST_ASSERT_EQUAL_UINT8(2u, image[ORDER + 4u]);
+}
+
+/* SWS_Dem_00167. Early thresholds alone do not allocate. After
+ * Init, a fresh crossing may readmit even a displaced single. */
+static void test_early_fdc(void)
+{
+    report(11u, DEM_EVENT_STATUS_FAILED);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    report(13u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    resident(SINGLE, FALSE);
+    clear(PRIMARY, GROUP_CODE);
+    clear(PRIMARY, URGENT);
+    Dem_Shutdown();
+    Dem_PreInit();
+    report(11u, DEM_EVENT_STATUS_PREFAILED);
+    Dem_MainFunction();
+    Dem_MainFunction();
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    report(65535u, DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED);
+    Dem_Init(NULL_PTR);
+    Dem_Shutdown();
+    boot();
+    memory(PRIMARY, 0u, TRUE);
+    memory(SERVICE, 0u, FALSE);
+    report(11u, DEM_EVENT_STATUS_PREFAILED);
+    Dem_MainFunction();
+    Dem_MainFunction();
+    report(65535u, DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED);
+    round_trip();
+    memory(PRIMARY, 1u, TRUE);
+    memory(SERVICE, 1u, FALSE);
+    resident(SINGLE, TRUE);
+}
+#endif /* (AOSAR_DEM_NVM_COUNT) == 0u */
+
+int main(void)
+{
+    UNITY_BEGIN();
+    RUN_TEST(test_order_and_retry);
+    RUN_TEST(test_early_repeat);
+    RUN_TEST(test_stopped_repeat);
+    RUN_TEST(test_early_rise);
+    RUN_TEST(test_overlap);
+    RUN_TEST(test_combined_rise);
+#ifdef AOSAR_DEM_NVM_AGING_COUNT
+    RUN_TEST(test_release);
+#endif /* defined(AOSAR_DEM_NVM_AGING_COUNT) */
+    RUN_TEST(test_repair);
+    RUN_TEST(test_group_readmission);
+#if !defined(AOSAR_DEM_NVM_AGING_COUNT) && !defined(AOSAR_DEM_COUNTER_FDC)
+    RUN_TEST(test_resident_history);
+#endif /* No aging or FDC */
+#if (AOSAR_DEM_NVM_COUNT) == 0u
+    RUN_TEST(test_early_handover);
+    RUN_TEST(test_early_overlap);
+    RUN_TEST(test_early_order);
+    RUN_TEST(test_many_rises);
+    RUN_TEST(test_early_fdc);
+#endif /* (AOSAR_DEM_NVM_COUNT) == 0u */
+#ifdef AOSAR_DEM_NVM_INDICATOR_COUNT
+    RUN_TEST(test_displaced_lamp);
+#endif /* defined(AOSAR_DEM_NVM_INDICATOR_COUNT) */
+#ifdef AOSAR_DEM_COUNTER_FDC
+    RUN_TEST(test_preliminary);
+#endif /* defined(AOSAR_DEM_COUNTER_FDC) */
+    return UNITY_END();
+}

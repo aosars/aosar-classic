@@ -29,6 +29,7 @@
 #include "SchM_NvM.h"
 #include "Std_Types.h"
 #include "host_det.h"
+#include "status_crc.h"
 #include "unity.h"
 
 #include <string.h>
@@ -92,24 +93,6 @@ void ComM_CanSM_ModeIndication(NetworkHandleType Channel, ComM_ModeType ComMode)
 {
     (void)Channel;
     (void)ComMode;
-}
-
-/* Recompute a valid CRC after changing one semantic field at a time. */
-static void checksum(void)
-{
-    uint32 value = 0xffffffffu;
-    for (uint32 i = 0u; i < (sizeof(block) - 4u); ++i) {
-        value ^= block[i];
-        for (uint32 j = 0u; j < 8u; ++j) {
-            value = ((value & 1u) == 0u) ? (value >> 1u)
-                                         : ((value >> 1u) ^ 0xedb88320u);
-        }
-    }
-    value ^= 0xffffffffu;
-    for (uint32 i = 0u; i < 4u; ++i) {
-        block[sizeof(block) - 4u + i] = (uint8)(value & 0xffu);
-        value >>= 8u;
-    }
 }
 
 void setUp(void)
@@ -367,7 +350,7 @@ static void corrupt(uint32 offset, uint8 byte)
     TEST_ASSERT_LESS_THAN_UINT32(STATUS_BYTES - 4u, offset);
     TEST_ASSERT_NOT_EQUAL(block[offset], byte);
     block[offset] = byte;
-    checksum();
+    status_crc(block);
     boot();
     event(1u, 0x50u);
     event(65535u, 0x50u);
@@ -980,7 +963,7 @@ static void test_indicator(void)
     Dem_Shutdown();
     TEST_ASSERT_EQUAL_UINT8(0x2fu, block[HISTORY + 32u]);
     block[HISTORY + 32u] = 0xafu;
-    checksum();
+    status_crc(block);
     boot();
     event(1u, 0x27u);
     event(65535u, 0x2fu);
@@ -990,7 +973,7 @@ static void test_indicator(void)
     Dem_Shutdown();
     TEST_ASSERT_EQUAL_UINT8(0x2fu, block[HISTORY + 32u]);
     block[HISTORY + 32u] = 0xffu;
-    checksum();
+    status_crc(block);
     boot();
     event(1u, 0x50u);
     event(65535u, 0x50u);
@@ -1151,7 +1134,7 @@ static void test_repair(void)
     for (size_t i = 0u; i < sizeof(offsets); ++i) {
         (void)memcpy(block, valid, sizeof(block));
         block[offsets[i]] ^= ((i == 2u) || (offsets[i] >= FIRST)) ? 2u : 1u;
-        checksum();
+        status_crc(block);
         boot();
         event(1u, 0x50u);
         boolean qualified = TRUE;

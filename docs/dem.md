@@ -77,6 +77,8 @@ modules from a backend or issue other jobs on this block.
    Init keeps early results and restores stored counters before opening
    them for reports. Query a known event with `Dem_GetMonitorStatus` to
    check readiness. A restored counter alone does not qualify a monitor.
+   Early debouncing can qualify a failure or a pass. An FDC threshold
+   crossing by itself is never queued before Init (SWS_Dem_00167).
 2. Call `Dem_SetEventStatus` with PASSED, FAILED, PREPASSED or PREFAILED.
    Final reports immediately select their threshold. Preliminary counter
    reports jump when configured, then step with saturation. Disabled jumps
@@ -114,7 +116,7 @@ reassert its external warning indicator request (WIR) after initialization
 (R26-11 Dem §7.7.9.2). Native status keeps this request in RAM and omits
 bit 7 from first writes and shutdown. For v2–v4 it checks the original
 CRC before ignoring a legacy WIR bit. All other status and counter checks
-still apply. Version 5 requires a clear bit 7 in the stored event.
+still apply. Versions 5 and 9 require bit 7 to be clear in storage.
 Use the symbolic `DEM_E_NO_FDC_AVAILABLE` and
 rebuild callers. Its R26-11 value is `0x0E` (previously `2`).
 
@@ -161,13 +163,35 @@ the oldest. Rejection leaves the resident intact. Displacement resets
 pending, confirmed and confirmation progress for every victim member.
 The generated aging policy controls bit 5 when present.
 
-**Persistence limit.** Use RAM for competing entries. DMC v2–v5 have
-no victim, order or overflow fields. A native state owner requires
-enough slots for every distinct mapped code in each origin. Restore
+**Legacy storage.** DMC v2–v5 have no victim, order or overflow fields.
+A native state owner requires enough slots for every distinct mapped
+code in each origin. Restore
 uses the aging phase, then the first-write flag where available,
 otherwise confirmed or failed-since-clear history. A preliminary
 FDC-only entry without either marker lasts for the current boot.
-Changing capacity does not change the block layout or consume padding.
+Changing capacity does not change a legacy block or consume padding.
+
+**Ordered shutdown storage.** Use the opt-in [DMC v9 configuration](bsw-configuration.md#generated-dem-event-tables)
+when mapped codes compete for slots across restarts. Each origin keeps
+its residents in oldest-first order and preserves overflow even when
+aging or individual clears release every slot. A combined code consumes
+one slot. A rejected candidate can still be confirmed. A displaced
+member can retain a failed monitor and lamp progress after pending
+clears. Restoring the recorded order avoids re-admitting either from
+UDS history. A preliminary FDC entry survives even without aging.
+
+For v9, Init checks early failures against the restored TF of every
+member. A continuous failure keeps the original position. A pass
+must clear the last failed member before the next failure can move
+the code. Until Init, Dem reserves two 16-bit positions per mapping
+for the first request and the last possible rise, plus one flag per
+event. Repeated reports reuse these positions.
+
+Keep v3–v5 for immediate storage. A first write must not publish another
+code's deferred changes. Version 9 commits the whole set at shutdown
+and rejects first-write lists. Explicitly migrate or reinitialize a
+block before changing formats. The native status owner treats a wrong
+version or layout ID as an invalid image and repairs it at shutdown.
 
 ## Aging and ordinary indicators
 
@@ -228,10 +252,11 @@ Validate the entire image before restoring any value. A failed read or
 invalid counter-only image starts all stored counters at zero and schedules
 repair at shutdown. A failed write keeps the frozen image for retry.
 
-In counter-only mode the header for fixed-size versions 2–8 also carries
+In counter-only mode the header for fixed-size versions 2–9 also carries
 cycle and event counts.
 The minimum size in bytes is 18 plus four per slot, two per cycle and
-five per event. The state owner checks any version-specific extension.
+five per event. Version 9 also needs at least one two-byte origin header
+and two bytes per declared slot. The state owner checks the exact sections.
 For nonzero slots, provide a valid image and give Dem exclusive access.
 It checks the envelope, slots and padding and preserves the other bytes.
 An invalid shared image blocks counter recovery until the state owner
@@ -239,29 +264,49 @@ repairs it. Dem does not interpret, migrate or initialize that state.
 
 Native status can run in RAM without a block. Persistent profiles
 share the v2 prefix for cycle qualification, event ID, status, previous
-failed cycles and effective threshold. Use the highest applicable version.
+failed cycles and effective threshold. Select v2–v5 by the last enabled
+section or opt into v9 for ordered entries.
 
 | DMC | Additional state in the block |
 | --- | --- |
 | v3 | One byte per first-write DTC |
 | v4 | One extra byte per event for pending after aging and two per aging rule for phase and count |
 | v5 | Two bytes per indicator binding for failed and healing cycles |
+| v9 | After optional aging and ordinary lamps, two bytes per origin plus two per capacity slot |
 
-Omit absent sections. A v5 block without aging uses five-byte event
-rows. It reconstructs automatic WIR from the counters on startup.
-Partial activation requires pending status. A lamp that stays on after
-pending clears must have started healing. A contradiction resets the
+For v9 follow the order of `Aosar_DemMemories`, starting with
+primary memory. Each origin begins with an occupied count and an overflow
+byte (0 or 1). Write exactly `Capacity` little-endian 16-bit
+values. Each occupied value is the index in `Aosar_DemDtcs`
+plus one. Zero every unused slot. For example, two occupied slots with
+indices 1 then 0 and no overflow encode as `02 00 02 00 01 00`.
+Pad the block with zeros before the final four CRC bytes.
+
+Check count, origin, mapping, duplicates, unused slots and agreement
+with the trigger, aging phase and event history before restoring any
+counter. An origin that can hold all mapped codes cannot have overflow.
+Even after overflow, a failed member with pending cleared cannot
+justify a resident entry on its own. Another member or an FDC trigger
+can bring the code back.
+A failed read or an invalid record resets all origins together. A failed
+write retains the complete frozen image for an explicit shutdown retry.
+
+Omit absent sections. Without aging, v5 and v9 use five-byte event
+rows. Dem reconstructs automatic WIR from the counters on startup.
+In v5 partial activation requires pending status. A lamp that stays on
+after pending clears must have started healing. Version 9 also allows
+displacement in the same origin to clear pending independently. A contradiction resets the
 whole record and schedules a repair even when the CRC is correct.
 A first failure, confirmation or FDC trigger writes only the selected
 DTC's changes into the last committed image. A failed write
 restores that image for other DTCs. Shutdown retries the accumulated
-changes. Later formats require a separate state owner.
+changes. Versions 6–8 require a separate state owner.
 
 ## Evidence and limits
 
-Counter-only regressions flip each bit separately in 32-byte v1 and
-72-byte v3 blocks. A 99991 µs task checks both timer directions through
-tick 36004 at the 3600 s limit and one microsecond below it.
+Counter-only regressions flip each bit separately in 32-byte v1,
+72-byte v3 and 80-byte v9 blocks. A 99991 µs task checks both timer
+directions through tick 36004 at the 3600 s limit and one microsecond below it.
 
 The [status regression](../tests/integration/dem_status.cmake) exercises
 cycle graphs, sparse IDs, combined DTCs, repeated shutdown failure, DET,
@@ -283,6 +328,23 @@ versus single clear. It also checks that a second failure following
 displacement cannot light a two-cycle lamp in the same cycle.
 The policy tests also replay 20736 v4 and 65536 v5 report sequences
 and scheduling combinations, comparing the full image and restart.
+
+The [v9 regression](../tests/integration/dem_entries.cmake) checks
+replacement after restart, repeated and overlapping failures, three
+policies, sparse keys 256 and 257, an FDC-only entry, aging release,
+a failed shutdown write and invalid images with a recomputed CRC.
+With no persistent counters, it also varies early member order,
+repeated rises and FDC crossings with DET both off and on.
+For integration, copies of the configurator's `dem-state`,
+`dem-aging-shutdown` and `dem-indicators-deferred`
+tables were paired with `comm` and adapted to v9. A separate C99
+application checked occupancy, overflow and unchanged second shutdown
+across 54000 steps per variant with one and two primary slots. All
+six variants also built with Generic. An independent 65535-row DTC
+table used a 64-byte record with no counter slots or padding. Its last
+two keys (65534 and 65535) survived restart. Clearing the user code
+preserved the primary entry. These are adapted inputs. The configurator
+still needs to emit v9 and supply reference images.
 
 In copies of the configurator's `dem-aging` and `dem-indicators`
 packages paired with `comm`, native and Generic checks accept three
@@ -328,7 +390,8 @@ under SWS_Dem_00203 remains open.
 The [R26-11 Dem](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf)
 and [NvM](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf)
 specifications extend beyond this serial profile. Multiple Dcm clients,
-persistent displacement, snapshots, physical lamps, SHORT and ON_DEMAND modes, OBD
+immediate writes with competing entries, snapshots, physical lamps,
+SHORT and ON_DEMAND modes, OBD
 MIL, migration, enable conditions, monitor data, FiM, multiple
 blocks, MemIf, real media, power interruption and concurrency still
 need implementation or target evidence.

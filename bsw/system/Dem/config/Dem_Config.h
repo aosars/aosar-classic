@@ -134,17 +134,31 @@ _Static_assert((AOSAR_DEM_NVM_COUNT) == 0u, "Invalid Dem slot count");
 #define DEM_HAS_STORAGE
 #endif /* Dem owns counters or status in this block */
 
-#ifdef AOSAR_DEM_NVM_STATE_VERSION
-/* All shared layouts include two bytes per cycle and five per event.
- * Version-specific state beyond this prefix belongs to the state owner. */
+#ifdef AOSAR_DEM_NVM_ENTRY_COUNT
+#if !defined(AOSAR_DEM_NVM_STATE_VERSION) || \
+    defined(AOSAR_DEM_NVM_IMMEDIATE_COUNT)
+#error "Ordered Dem entries require shutdown storage in DMC v9"
+#endif /* Missing version macro or first-write list */
+_Static_assert(((AOSAR_DEM_NVM_STATE_VERSION) == 9) &&
+                   ((AOSAR_DEM_NVM_ENTRY_COUNT) > 0) &&
+                   ((uint64)(AOSAR_DEM_NVM_ENTRY_COUNT) <= (31u * 255u)),
+               "Invalid Dem entry storage");
+/* Even an opaque v9 state needs one origin and its declared slots. */
+#define DEM_MIN_ENTRY_BYTES (2UL + (2UL * (AOSAR_DEM_NVM_ENTRY_COUNT)))
+#elif defined(AOSAR_DEM_NVM_STATE_VERSION)
 _Static_assert(((AOSAR_DEM_NVM_STATE_VERSION) >= 2) &&
-                   ((AOSAR_DEM_NVM_STATE_VERSION) <= 8) &&
-                   ((uint64)(AOSAR_DEM_NVM_CYCLES) <= 65535u) &&
+                   ((AOSAR_DEM_NVM_STATE_VERSION) <= 8),
+               "Invalid shared Dem image");
+#define DEM_MIN_ENTRY_BYTES 0UL
+#endif /* AOSAR_DEM_NVM_ENTRY_COUNT or AOSAR_DEM_NVM_STATE_VERSION */
+#ifdef AOSAR_DEM_NVM_STATE_VERSION
+/* State owners validate the exact size including optional sections. */
+_Static_assert(((uint64)(AOSAR_DEM_NVM_CYCLES) <= 65535u) &&
                    ((AOSAR_DEM_NVM_EVENTS) == (AOSAR_DEM_EVENT_COUNT)) &&
                    ((AOSAR_DEM_NVM_RECORD) >=
                     (18UL + (4UL * (AOSAR_DEM_NVM_COUNT)) +
                      (2UL * (AOSAR_DEM_NVM_CYCLES)) +
-                     (5UL * (AOSAR_DEM_NVM_EVENTS)))),
+                     (5UL * (AOSAR_DEM_NVM_EVENTS)) + DEM_MIN_ENTRY_BYTES)),
                "Invalid shared Dem image");
 #else
 _Static_assert(((AOSAR_DEM_NVM_COUNT) > 0u) &&

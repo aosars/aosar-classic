@@ -261,8 +261,9 @@ static void Dem_Step(uint32 index, const Aosar_DemCounterClassType *cfg,
         /* The last qualified result remains visible. */
     }
 #if defined(AOSAR_NATIVE_DEM_DTC) && defined(AOSAR_DEM_COUNTER_FDC)
-    /* Only an upward crossing admits a preliminary entry. */
-    if ((cfg->FdcThreshold > 0) && (Dem_Counters[index] < cfg->FdcThreshold) &&
+    /* SWS_Dem_00167. Keep early qualification, not an FDC crossing. */
+    if ((Dem_Phase == DEM_ACTIVE) && (cfg->FdcThreshold > 0) &&
+        (Dem_Counters[index] < cfg->FdcThreshold) &&
         (value >= cfg->FdcThreshold)) {
         Dem_FdcReached(index);
     }
@@ -313,7 +314,9 @@ Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
     if ((EventStatus == DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED) &&
         (event->Algorithm == AOSAR_DEM_MONITOR_INTERNAL) &&
         (event->ReportingType == AOSAR_DEM_STANDARD_REPORTING)) {
-        Dem_FdcReached(index);
+        if (Dem_Phase == DEM_ACTIVE) {
+            Dem_FdcReached(index);
+        }
         return E_OK;
     }
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
@@ -366,8 +369,8 @@ void Dem_MainFunction(void)
                 const uint32 trigger =
                     Aosar_DemTimeClasses[Aosar_DemEvents[i].ClassIndex]
                         .FdcThresholdUs;
-                if (timer->Failing && (previous < trigger) &&
-                    (timer->Elapsed >= trigger)) {
+                if ((Dem_Phase == DEM_ACTIVE) && timer->Failing &&
+                    (previous < trigger) && (timer->Elapsed >= trigger)) {
                     Dem_FdcReached(i);
                 }
 #endif /* Storage timer trigger */

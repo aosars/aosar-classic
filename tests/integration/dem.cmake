@@ -83,6 +83,22 @@ reject_change("${block}" "NVM_RECORD 70u" "NVM_RECORD 68u"
 run_dem(OFF)
 split_reports()
 
+# In counter-only mode the application owns the ordered entries.
+file(READ "${block}" shared)
+change("${block}" "NVM_BYTES 72u" "NVM_BYTES 80u")
+change("${block}" "NVM_RECORD 70u" "NVM_RECORD 75u")
+change("${block}" "STATE_VERSION 3u"
+    "STATE_VERSION 9u\n#define AOSAR_DEM_NVM_ENTRY_COUNT 2u")
+accept_config()
+reject_change("${block}" "#define AOSAR_DEM_NVM_STATE_VERSION 9u"
+    "enum { AOSAR_DEM_NVM_STATE_VERSION = 9u };"
+    "Ordered Dem entries require shutdown storage")
+reject_change("${block}" "NVM_RECORD 75u" "NVM_RECORD 74u"
+    "Invalid shared Dem image")
+run_dem(OFF)
+write_input("${block}" "${shared}")
+accept_config()
+
 # The configurator omits the slots array when only other state is stored.
 # A persistent counter must still have a slot. No backend is linked here.
 change("${block}" "NVM_COUNT 3u" "NVM_COUNT 0u")
