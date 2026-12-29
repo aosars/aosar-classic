@@ -18,3 +18,16 @@ const Aosar_DemEventCycleType Aosar_DemEventCycles[AOSAR_DEM_EVENT_COUNT] = {
     { 21u, 1u, 255u, FALSE, TRUE }, { 65534u, 1u, 1u, FALSE, TRUE },
     { 65535u, 2u, 1u, FALSE, TRUE }
 };
+
+#ifdef AOSAR_DEM_INDICATOR_LINK_COUNT
+const uint8 Aosar_DemIndicatorIds[AOSAR_DEM_INDICATOR_COUNT] = { 0u, 7u, 255u };
+const Aosar_DemIndicatorBindingType
+    Aosar_DemIndicatorBindings[AOSAR_DEM_INDICATOR_LINK_COUNT] = {
+        { 0u, 0u, AOSAR_DEM_INDICATOR_CONTINUOUS, 2u, 2u },
+        { 0u, 1u, AOSAR_DEM_INDICATOR_FAST_FLASH, 1u, 1u },
+        { 1u, 0u, AOSAR_DEM_INDICATOR_BLINK_CONT, 1u, 1u },
+        { 2u, 0u, AOSAR_DEM_INDICATOR_BLINKING, 2u, 0u },
+        { 3u, 1u, AOSAR_DEM_INDICATOR_SLOW_FLASH, 255u, 255u },
+        { 6u, 2u, AOSAR_DEM_INDICATOR_CONTINUOUS, 1u, 1u }
+    };
+#endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */

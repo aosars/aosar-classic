@@ -257,12 +257,14 @@ static void Dem_Step(uint32 index, const Aosar_DemCounterClassType *cfg,
     } else {
         /* The last qualified result remains visible. */
     }
-    Dem_Counters[index] = (sint16)value;
-#if defined(DEM_HAS_IMMEDIATE) && defined(AOSAR_DEM_COUNTER_FDC)
-    if ((cfg->FdcThreshold > 0) && (value >= cfg->FdcThreshold)) {
+#if defined(DEM_HAS_TRIGGERS) && defined(AOSAR_DEM_COUNTER_FDC)
+    /* Only an upward crossing admits a preliminary entry. */
+    if ((cfg->FdcThreshold > 0) && (Dem_Counters[index] < cfg->FdcThreshold) &&
+        (value >= cfg->FdcThreshold)) {
         Dem_FdcReached(index);
     }
-#endif /* Immediate counter trigger */
+#endif /* Storage counter trigger */
+    Dem_Counters[index] = (sint16)value;
 }
 #endif /* (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u */
 
@@ -304,14 +306,14 @@ Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
         return E_NOT_OK;
     }
     const Aosar_DemEventConfigType *event = &Aosar_DemEvents[index];
-#ifdef DEM_HAS_IMMEDIATE
+#ifdef DEM_HAS_TRIGGERS
     if ((EventStatus == DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED) &&
         (event->Algorithm == AOSAR_DEM_MONITOR_INTERNAL) &&
         (event->ReportingType == AOSAR_DEM_STANDARD_REPORTING)) {
         Dem_FdcReached(index);
         return E_OK;
     }
-#endif /* defined(DEM_HAS_IMMEDIATE) */
+#endif /* defined(DEM_HAS_TRIGGERS) */
     if (EventStatus > DEM_EVENT_STATUS_PREFAILED) {
         Dem_Error(0x04u, DEM_E_PARAM_DATA);
         return E_NOT_OK;
@@ -349,22 +351,23 @@ void Dem_MainFunction(void)
             Dem_TimerType *timer = &Dem_Timers[i];
             if (timer->Running) {
                 const uint32 limit = Dem_Limit(i);
-                if ((limit - timer->Elapsed) <= period) {
+                const uint32 previous = timer->Elapsed;
+                if ((limit - previous) <= period) {
                     timer->Elapsed = limit;
                     timer->Running = FALSE;
                     Dem_Qualify(i, timer->Failing);
                 } else {
                     timer->Elapsed += period;
                 }
-#if defined(DEM_HAS_IMMEDIATE) && defined(AOSAR_DEM_TIME_FDC)
+#if defined(DEM_HAS_TRIGGERS) && defined(AOSAR_DEM_TIME_FDC)
                 const uint32 trigger =
                     Aosar_DemTimeClasses[Aosar_DemEvents[i].ClassIndex]
                         .FdcThresholdUs;
-                if (timer->Failing && (trigger > 0u) &&
+                if (timer->Failing && (previous < trigger) &&
                     (timer->Elapsed >= trigger)) {
                     Dem_FdcReached(i);
                 }
-#endif /* Immediate timer trigger */
+#endif /* Storage timer trigger */
             }
         }
     }

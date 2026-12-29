@@ -3,36 +3,8 @@
 
 cmake_minimum_required(VERSION 3.25)
 
-set(status ON)
 set(suite dem_status)
-include("${CMAKE_CURRENT_LIST_DIR}/dem/fixture.cmake")
-
-foreach(module IN ITEMS DemCycle DemDtc)
-    configure_file("${fixture}/Aosar_${module}_Cfg.c"
-        "${ecu}/src/Aosar_${module}_Cfg.c" COPYONLY)
-    configure_file("${fixture}/Aosar_${module}_Cfg.h"
-        "${ecu}/include/Aosar_${module}_Cfg.h" COPYONLY)
-endforeach()
-set(cycle "${ecu}/src/Aosar_DemCycle_Cfg.c")
-set(dtc "${ecu}/src/Aosar_DemDtc_Cfg.c")
-set(keys "${ecu}/include/Aosar_DemDtc_Cfg.h")
-set(policy "${ecu}/include/Aosar_DemCycle_Cfg.h")
-file(READ "${keys}" layout)
-string(REGEX REPLACE "  +" " " layout "${layout}")
-file(WRITE "${keys}" "${layout}")
-change("${block}" "NVM_BYTES 32u" "NVM_BYTES 80u")
-string(CONCAT prefix "#define AOSAR_DEM_NVM_CYCLES 3u\n"
-    "#define AOSAR_DEM_NVM_EVENTS 7u\n"
-    "extern const uint32 Aosar_DemNvMLayoutId;")
-string(CONCAT shutdown "#define AOSAR_DEM_NVM_RECORD 71u\n"
-    "#define AOSAR_DEM_NVM_STATE_VERSION 2u")
-string(CONCAT first "#define AOSAR_DEM_NVM_RECORD 73u\n"
-    "#define AOSAR_DEM_NVM_STATE_VERSION 3u\n"
-    "#define AOSAR_DEM_NVM_IMMEDIATE_COUNT 2u")
-change("${block}" "#define AOSAR_DEM_NVM_RECORD 26u"
-    "${prefix}\n${shutdown}")
-file(APPEND "${slots}"
-    "\nconst uint32 Aosar_DemNvMLayoutId = AOSAR_DEM_NVM_CONFIG;\n")
+include("${CMAKE_CURRENT_LIST_DIR}/dem/status.cmake")
 
 run_dem(OFF)
 configure_cross()
@@ -73,7 +45,7 @@ reject_change("${dtc}" "1u, 3u };" "1u, 1u };" "${bad}")
 reject_change("${dtc}" "1u, 3u };" "1u, 4u };" "${bad}")
 reject_change("${dtc}" "0x12345678u" "0x12345679u" "${bad}")
 reject_change("${block}" "NVM_RECORD 73u" "NVM_RECORD 72u"
-    "Invalid immediate Dem storage")
+    "Invalid Dem status storage")
 accept_config()
 run_dem(OFF)
 run_dem(ON)
@@ -82,15 +54,8 @@ run_dem(ON)
 file(READ "${c}" saved_c)
 file(READ "${h}" saved_h)
 file(READ "${dtc}" saved_dtc)
-string(CONCAT fdc "#define DEM_CFG_H\n"
-    "#define AOSAR_DEM_COUNTER_FDC STD_ON\n"
-    "#define AOSAR_DEM_TIME_FDC STD_ON")
-change("${h}" "#define DEM_CFG_H" "${fdc}")
-change("${c}" "-1, TRUE }" "-1, TRUE, 2 }")
-change("${c}" "TRUE }\n    };" "TRUE, 0 }\n    };")
-change("${c}" "2500u, 1500u" "2500u, 1500u, 2000u")
+enable_fdc()
 change("${dtc}" "1u, 3u };" "0u, 1u };")
-change("${dtc}" "ON_TEST_FAILED" "ON_FDC_THRESHOLD")
 accept_config()
 reject_change("${h}" "TIME_FDC STD_ON" "TIME_FDC STD_OFF"
     "Invalid Dem time FDC")
@@ -111,6 +76,42 @@ accept_config()
 change("${c}" "1500u, 1000u" "1500u, 2000u")
 accept_config()
 run_dem(OFF)
+# Cross the bitmap boundary, then move the last owner to the largest
+# representable class index. A nonzero threshold needs a live FDC owner.
+file(READ "${c}" before_segments)
+set(events "${ecu}/include/events.h")
+file(READ "${events}" single_class)
+set(row "AOSAR_DEM_FREEZE, 3600000000u, 1500u")
+foreach(last IN ITEMS 256 65534)
+    math(EXPR size "${last} + 1")
+    if(last EQUAL 256)
+        set(left 255)
+    else()
+        set(left 256)
+    endif()
+    change("${events}" "CLASS_COUNT      1u" "CLASS_COUNT      ${size}u")
+    change("${c}" "11u, 0u, AOSAR" "11u, ${left}u, AOSAR")
+    change("${c}" "13u, 0u, AOSAR" "13u, ${last}u, AOSAR")
+    file(READ "${c}" current)
+    string(REGEX REPLACE "Classes\\[AOSAR_DEM_TIME_CLASS_COUNT\\] = .*"
+        "Classes[AOSAR_DEM_TIME_CLASS_COUNT] = {\n" start "${current}")
+    string(CONCAT rows "    [${left}] = { ${row}, 1000u },\n"
+        "    [${last}] = { ${row}, 3600000000u }\n};\n"
+        "#endif /* (AOSAR_DEM_TIME_CLASS_COUNT) > 0u */\n")
+    write_input("${c}" "${start}${rows}")
+    accept_config()
+    reject_change("${c}" "1500u, 1000u" "1500u, 999u" "${bad}")
+    reject_change("${c}" "1500u, 3600000000u" "1500u, 3600000001u" "${bad}")
+    if(last EQUAL 65534)
+        foreach(unused IN ITEMS 0 255 65533)
+            reject_change("${c}" "[256] =" "[${unused}] = { ${row}, 1000u },
+    [256] =" "${bad}")
+        endforeach()
+    endif()
+    accept_config()
+    write_input("${events}" "${single_class}")
+    write_input("${c}" "${before_segments}")
+endforeach()
 # A deferred DTC can omit the threshold. One FDC user of a shared
 # class suffices, even when its other event uses a different memory.
 change("${block}" "${first}" "${shutdown}")

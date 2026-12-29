@@ -95,6 +95,31 @@ _Static_assert(((AOSAR_DEM_TIME_FDC) == STD_ON) &&
                                  const uint32 *),
                "Invalid Dem time FDC");
 #endif /* defined(AOSAR_DEM_TIME_FDC) */
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
+_Static_assert(AOSAR_TYPE_IS(&Aosar_DemAgingDtcs[0].DtcIndex, const uint16 *) &&
+                   AOSAR_TYPE_IS(&Aosar_DemAgingDtcs[0].CycleIndex,
+                                 const uint8 *) &&
+                   AOSAR_TYPE_IS(&Aosar_DemAgingDtcs[0].Threshold,
+                                 const uint8 *),
+               "Invalid Dem aging types");
+#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
+#ifdef AOSAR_DEM_INDICATOR_COUNT
+_Static_assert(AOSAR_TYPE_IS(&Aosar_DemIndicatorIds[0], const uint8 *),
+               "Invalid Dem indicator IDs");
+#endif /* defined(AOSAR_DEM_INDICATOR_COUNT) */
+#ifdef AOSAR_DEM_INDICATOR_LINK_COUNT
+_Static_assert(
+    AOSAR_TYPE_IS(&Aosar_DemIndicatorBindings[0].EventIndex, const uint16 *) &&
+        AOSAR_TYPE_IS(&Aosar_DemIndicatorBindings[0].IndicatorIndex,
+                      const uint8 *) &&
+        AOSAR_TYPE_IS(&Aosar_DemIndicatorBindings[0].FailureThreshold,
+                      const uint8 *) &&
+        AOSAR_TYPE_IS(&Aosar_DemIndicatorBindings[0].HealingThreshold,
+                      const uint8 *) &&
+        AOSAR_TYPE_IS(&Aosar_DemIndicatorBindings[0].Behaviour,
+                      const Aosar_DemIndicatorModeType *),
+    "Invalid Dem indicator types");
+#endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
 #ifdef DEM_HAS_IMMEDIATE
 _Static_assert(AOSAR_TYPE_IS(&Aosar_DemImmediateDtcs[0], const uint16 *),
                "Invalid Dem first occurrence index");

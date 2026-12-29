@@ -24,18 +24,123 @@
 /** @brief Uncompleted since clear and in this cycle (SWS_Dem_00385). */
 #define DEM_INITIAL_UDS 0x50u
 
-/** @brief Five-byte DMC event rows encode the ID separately from history. */
+/** @brief DMC event rows encode the ID separately from history. */
 typedef struct
 {
-    Dem_UdsStatusByteType
-        Bits;        /**< Raw status before applying the memory mask. */
+    Dem_UdsStatusByteType Bits; /**< UDS bits with external WIR only. */
     uint8 Previous;  /**< Completed failed cycles. Excludes the active cycle. */
     uint8 Threshold; /**< Confirmation limit, 1 through 255. */
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
+    boolean Retired; /**< Old pending bit, excluded from confirmation. */
+#endif               /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
 } Dem_HistoryType;
+
+#ifdef AOSAR_NATIVE_DEM_DTC
+/* Mappings follow the strictly ascending event table. Return the DTC
+ * count for an unmapped event. */
+static inline uint32 Dem_EventDtc(uint32 event)
+{
+    uint32 low = 0u;
+    uint32 high = AOSAR_DEM_EVENT_DTC_COUNT;
+    while (low < high) {
+        const uint32 mid = low + ((high - low) / 2u);
+        const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[mid];
+        if (link->EventIndex == event) {
+            return link->DtcIndex;
+        }
+        if (link->EventIndex < event) {
+            low = mid + 1u;
+        } else {
+            high = mid;
+        }
+    }
+    return AOSAR_DEM_DTC_COUNT;
+}
+#endif /* defined(AOSAR_NATIVE_DEM_DTC) */
+
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
+/* Stable DMC phase bytes, including for a RAM-only aging policy. */
+#define DEM_AGE_EMPTY   0u
+#define DEM_AGE_WAITING 1u
+#define DEM_AGE_PASSED  2u
+#define DEM_AGE_REMOVED 3u
+typedef struct
+{
+    uint8 Phase; /**< Empty, awaiting a pass, passed or aged. */
+    uint8 Count; /**< Completed qualifying cycles, up to the threshold. */
+} Dem_AgingType;
+
+/* Sorted DTC indices. The row count denotes a DTC without aging. */
+static inline uint32 Dem_AgingIndex(uint32 dtc)
+{
+    uint32 low = 0u;
+    uint32 high = AOSAR_DEM_DTC_AGING_COUNT;
+    while (low < high) {
+        const uint32 mid = low + ((high - low) / 2u);
+        const uint32 key = Aosar_DemAgingDtcs[mid].DtcIndex;
+        if (key == dtc) {
+            return mid;
+        }
+        if (key < dtc) {
+            low = mid + 1u;
+        } else {
+            high = mid;
+        }
+    }
+    return AOSAR_DEM_DTC_AGING_COUNT;
+}
+#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
+
+#ifdef AOSAR_DEM_INDICATOR_LINK_COUNT
+typedef struct
+{
+    uint8 Failures; /**< Saturates at the per-binding activation threshold. */
+    uint8 Healing;  /**< Completed recovery cycles while active. */
+} Dem_LampType;
+
+/* Find the first binding for an event or the start of the next group. */
+static inline uint32 Dem_FirstLamp(uint32 index)
+{
+    uint32 low = 0u;
+    uint32 high = AOSAR_DEM_INDICATOR_LINK_COUNT;
+    while (low < high) {
+        const uint32 mid = low + ((high - low) / 2u);
+        if (Aosar_DemIndicatorBindings[mid].EventIndex < index) {
+            low = mid + 1u;
+        } else {
+            high = mid;
+        }
+    }
+    return low;
+}
+
+static inline boolean Dem_LampOf(uint32 slot, uint32 index)
+{
+    return (slot < (AOSAR_DEM_INDICATOR_LINK_COUNT)) &&
+           (Aosar_DemIndicatorBindings[slot].EventIndex == index);
+}
+
+/* SWS_Dem_01233 applies only when all bindings heal on a pass. */
+static inline boolean Dem_HealOnPass(uint32 index)
+{
+    for (uint32 i = Dem_FirstLamp(index); Dem_LampOf(i, index); ++i) {
+        if (Aosar_DemIndicatorBindings[i].HealingThreshold != 0u) {
+            return FALSE;
+        }
+    }
+    return TRUE;
+}
+#endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
 
 #ifdef AOSAR_NATIVE_DEM_NVM
 /* Owned by Dem_Status. Only startup and shutdown may transfer full history. */
 extern Dem_HistoryType Dem_History[AOSAR_DEM_EVENT_COUNT];
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
+extern Dem_AgingType Dem_Aging[AOSAR_DEM_DTC_AGING_COUNT];
+#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
+#ifdef AOSAR_DEM_INDICATOR_LINK_COUNT
+extern Dem_LampType Dem_Lamps[AOSAR_DEM_INDICATOR_LINK_COUNT];
+#endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
 extern boolean Dem_Qualified[AOSAR_DEM_CYCLE_COUNT];
 #ifdef DEM_HAS_IMMEDIATE
 extern boolean Dem_Occurred[AOSAR_DEM_DTC_IMMEDIATE_COUNT];
@@ -64,13 +169,13 @@ void Dem_ProcessStatus(void);
  */
 boolean Dem_Record(uint32 index, boolean failed);
 
-#ifdef DEM_HAS_IMMEDIATE
+#ifdef DEM_HAS_TRIGGERS
 /**
  * @brief Latch a storage threshold crossing until scheduled processing.
  * @param[in] index Valid event table index.
  */
 void Dem_FdcReached(uint32 index);
-#endif /* defined(DEM_HAS_IMMEDIATE) */
+#endif /* defined(DEM_HAS_TRIGGERS) */
 
 /**
  * @brief Reset debounce progress and set the monitor after a cycle or clear.

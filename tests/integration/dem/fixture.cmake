@@ -41,7 +41,7 @@ set(configure "${CMAKE_COMMAND}" -G Ninja -S "${root}"
     -DAOSAR_ENABLE_DEM=ON "-DAOSAR_ENABLE_DEM_STATUS=${status}")
 set(check "${CMAKE_COMMAND}" --build native --target aosar_check_config)
 
-# The two tests use distinct working trees and the same base ECU.
+# The Dem suites use distinct working trees and the same base ECU.
 function(run_dem det)
     execute_process(COMMAND ${configure} -B native
         "-DCMAKE_PROJECT_INCLUDE=${fixture}/binding.cmake"

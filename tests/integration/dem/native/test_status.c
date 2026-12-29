@@ -26,6 +26,7 @@
 #include "SchM_CanSM.h"
 #include "SchM_Com.h"
 #include "SchM_Dem.h"
+#include "SchM_NvM.h"
 #include "Std_Types.h"
 #include "host_det.h"
 #include "unity.h"
@@ -40,7 +41,11 @@
 #define FIRST   (HISTORY + 35u)
 
 /* This status fixture expands the counter-only ECU before compilation. */
+#if defined(AOSAR_DEM_NVM_AGING_COUNT) || defined(AOSAR_DEM_NVM_INDICATOR_COUNT)
+#define STATUS_BYTES 112u
+#else
 #define STATUS_BYTES 80u
+#endif /* DMC v4 or v5 */
 #if (AOSAR_DEM_NVM_BYTES) != STATUS_BYTES
 #error "Unexpected Dem status fixture size"
 #endif /* (AOSAR_DEM_NVM_BYTES) != STATUS_BYTES */
@@ -49,10 +54,12 @@ static uint8 block[STATUS_BYTES];
 static uint8 attempted[sizeof(block)];
 static unsigned writes;
 static boolean fail;
+static boolean failRead;
 
 Std_ReturnType Aosar_DemNvM_ReadBlock(uint16 id, uint8 *data, uint16 length)
 {
-    if ((id != 42u) || (length != sizeof(block)) || (data == NULL_PTR)) {
+    if (failRead || (id != 42u) || (length != sizeof(block)) ||
+        (data == NULL_PTR)) {
         return E_NOT_OK;
     }
     (void)memcpy(data, block, sizeof(block));
@@ -108,6 +115,7 @@ static void checksum(void)
 void setUp(void)
 {
     (void)memset(block, 0, sizeof(block));
+    failRead = FALSE;
     fail = FALSE;
     writes = 0u;
     NvM_Init(NULL_PTR);
@@ -183,6 +191,595 @@ static void clear(uint16 origin, uint32 value)
     TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ClearDTC(0u));
 }
 
+#if (STATUS_BYTES == 112u)
+/* Fixed fixture offsets are independent of the implementation's layout. */
+#ifdef AOSAR_DEM_NVM_AGING_COUNT
+#ifdef AOSAR_DEM_NVM_IMMEDIATE_COUNT
+#define AGES 76u
+#ifdef AOSAR_DEM_NVM_INDICATOR_COUNT
+#define LAMPS 82u
+#endif /* defined(AOSAR_DEM_NVM_INDICATOR_COUNT) */
+#endif /* defined(AOSAR_DEM_NVM_IMMEDIATE_COUNT) */
+#else
+#define LAMPS 67u
+#endif /* defined(AOSAR_DEM_NVM_AGING_COUNT) */
+
+static void aging(uint16 origin, uint32 code, boolean stored, uint8 up,
+                  uint8 down)
+{
+    Aosar_DemAgingStatusType value = { FALSE, 99u, 99u };
+    select_code(origin, code);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Aosar_Dem_GetAging(&value));
+    TEST_ASSERT_EQUAL_UINT8(stored, value.Stored);
+    TEST_ASSERT_EQUAL_UINT8(up, value.Up);
+    TEST_ASSERT_EQUAL_UINT8(down, value.Down);
+}
+
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+static void rejected_aging(void)
+{
+    Aosar_DemAgingStatusType value = { TRUE, 97u, 99u };
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Aosar_Dem_GetAging(&value));
+    TEST_ASSERT_TRUE(value.Stored);
+    TEST_ASSERT_EQUAL_UINT8(97u, value.Up);
+    TEST_ASSERT_EQUAL_UINT8(99u, value.Down);
+}
+
+static void test_rejected_queries(void)
+{
+    Dem_Init(NULL_PTR);
+    rejected_aging();
+    select_code(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
+    rejected_aging();
+    select_code(PRIMARY, VOLTAGE);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Aosar_Dem_GetAging(NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT8(DEM_PENDING, Dem_ClearDTC(0u));
+    rejected_aging();
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ClearDTC(0u));
+#ifdef AOSAR_DEM_NVM_INDICATOR_COUNT
+    Dem_IndicatorStatusType mode = DEM_INDICATOR_FAST_FLASH;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetIndicatorStatus(1u, &mode));
+    TEST_ASSERT_EQUAL_UINT8(DEM_INDICATOR_FAST_FLASH, mode);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetIndicatorStatus(0u, NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetIndicatorStatus(0u, &mode));
+    TEST_ASSERT_EQUAL_UINT8(DEM_INDICATOR_OFF, mode);
+#endif /* defined(AOSAR_DEM_NVM_INDICATOR_COUNT) */
+    Dem_Shutdown();
+}
+#endif /* (DEM_DEV_ERROR_DETECT) == STD_OFF */
+
+/* Corrupt a single field without invalidating the CRC. Even an unrelated
+ * member of the same NvM block must fall back to its initial state. */
+static void corrupt(uint32 offset, uint8 byte)
+{
+    uint8 saved[STATUS_BYTES];
+    (void)memcpy(saved, block, sizeof(saved));
+    TEST_ASSERT_LESS_THAN_UINT32(STATUS_BYTES - 4u, offset);
+    TEST_ASSERT_NOT_EQUAL(block[offset], byte);
+    block[offset] = byte;
+    checksum();
+    boot();
+    event(1u, 0x50u);
+    event(65535u, 0x50u);
+    Dem_Shutdown();
+    (void)memcpy(block, saved, sizeof(block));
+}
+
+#ifdef AOSAR_DEM_COUNTER_FDC
+/* FDC-only admission can precede a failure. Only a later qualified pass
+ * starts aging. Relaxed rules permit untested and recovered failed cycles. */
+static void test_fdc_aging(void)
+{
+    Dem_Init(NULL_PTR);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    restart(0u);
+    aging(PRIMARY, VOLTAGE, TRUE, 0u, 1u);
+    restart(0u);
+    aging(PRIMARY, VOLTAGE, TRUE, 0u, 1u);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    restart(0u);
+    aging(PRIMARY, VOLTAGE, FALSE, 1u, 0u);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    restart(0u);
+    aging(PRIMARY, VOLTAGE, FALSE, 1u, 0u);
+    event(1u, 0x64u);
+    TEST_ASSERT_EQUAL_UINT(0u, writes);
+    Dem_Shutdown();
+    corrupt(HISTORY + 5u, 0u);
+    boot();
+    event(1u, 0x64u);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    event(1u, 0x27u);
+    clear(PRIMARY, VOLTAGE);
+    aging(PRIMARY, VOLTAGE, FALSE, 0u, 1u);
+
+    report(11u, DEM_EVENT_STATUS_PREFAILED);
+    Dem_MainFunction();
+    aging(PRIMARY, 0x100u, FALSE, 0u, 255u);
+    Dem_MainFunction();
+    aging(PRIMARY, 0x100u, TRUE, 0u, 255u);
+    report(11u, DEM_EVENT_STATUS_PASSED);
+    restart(7u);
+    for (uint32 i = 1u; i < 255u; ++i) {
+        restart(0u);
+        aging(PRIMARY, 0x100u, TRUE, (uint8)i, (uint8)(255u - i));
+    }
+    Dem_Shutdown();
+    boot();
+    aging(PRIMARY, 0x100u, TRUE, 254u, 1u);
+    report(11u, DEM_EVENT_STATUS_PREFAILED);
+    Dem_MainFunction();
+    restart(0u);
+    aging(PRIMARY, 0x100u, FALSE, 255u, 0u);
+    Dem_MainFunction();
+    aging(PRIMARY, 0x100u, FALSE, 255u, 0u);
+    Dem_Shutdown();
+}
+
+/* Swap the member that crosses FDC. Only a later pass admits aging,
+ * with or without a scheduled update between the two reports. */
+static void test_combined_order(void)
+{
+    Dem_Init(NULL_PTR);
+    for (uint16 fault = 1u; fault <= 2u; ++fault) {
+        const uint16 other = (fault == 1u) ? 2u : 1u;
+        for (uint8 split = 0u; split < 2u; ++split) {
+            report(other, DEM_EVENT_STATUS_PASSED);
+            if (split != 0u) {
+                Dem_MainFunction();
+            }
+            report(fault, DEM_EVENT_STATUS_PREFAILED);
+            restart(0u);
+            aging(PRIMARY, VOLTAGE, TRUE, 0u, 1u);
+            Dem_Shutdown();
+            boot();
+            aging(PRIMARY, VOLTAGE, TRUE, 0u, 1u);
+            clear(PRIMARY, VOLTAGE);
+
+            report(fault, DEM_EVENT_STATUS_PREFAILED);
+            if (split != 0u) {
+                Dem_MainFunction();
+            }
+            report(other, DEM_EVENT_STATUS_PASSED);
+            restart(0u);
+            aging(PRIMARY, VOLTAGE, FALSE, 1u, 0u);
+            clear(PRIMARY, VOLTAGE);
+        }
+    }
+    Dem_Shutdown();
+}
+
+static void test_falling_counter(void)
+{
+    Dem_Init(NULL_PTR);
+    report(2u, DEM_EVENT_STATUS_PREFAILED);
+    report(2u, DEM_EVENT_STATUS_PREFAILED);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    restart(0u);
+    aging(PRIMARY, VOLTAGE, FALSE, 1u, 0u);
+    counter(2u, 84);
+    report(2u, DEM_EVENT_STATUS_PREPASSED);
+    Dem_MainFunction();
+    counter(2u, 42);
+    aging(PRIMARY, VOLTAGE, FALSE, 1u, 0u);
+    report(2u, DEM_EVENT_STATUS_PREPASSED);
+    report(2u, DEM_EVENT_STATUS_PREFAILED);
+    Dem_MainFunction();
+    aging(PRIMARY, VOLTAGE, TRUE, 0u, 1u);
+    Dem_Shutdown();
+}
+#else
+static void clean(void)
+{
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    report(2u, DEM_EVENT_STATUS_PASSED);
+    restart(0u);
+}
+
+#ifdef AOSAR_DEM_NVM_AGING_COUNT
+/* TF and WIR are both clear. Only TFTOC blocks the first aging cycle. */
+static void test_strict_cycle(void)
+{
+    Dem_Init(NULL_PTR);
+    report(11u, DEM_EVENT_STATUS_FAILED);
+    report(11u, DEM_EVENT_STATUS_PASSED);
+    restart(0u);
+    event(11u, 0x2eu);
+    aging(PRIMARY, 0x100u, TRUE, 0u, 2u);
+    restart(7u);
+    report(11u, DEM_EVENT_STATUS_PASSED);
+    restart(0u);
+    aging(PRIMARY, 0x100u, TRUE, 1u, 1u);
+    Dem_Shutdown();
+}
+
+static void test_aging(void)
+{
+    Dem_Init(NULL_PTR);
+    aging(PRIMARY, VOLTAGE, FALSE, 0u, 2u);
+    aging(PRIMARY, 0xfffffeu, FALSE, 0u, 255u);
+    report(11u, DEM_EVENT_STATUS_FAILED);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    report(2u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(1u, writes);
+    TEST_ASSERT_EQUAL_UINT8(0x27u, block[HISTORY + 2u]);
+    TEST_ASSERT_EQUAL_UINT8(0x2fu, block[HISTORY + 8u]);
+    TEST_ASSERT_EQUAL_UINT8(0x50u, block[HISTORY + 14u]);
+    TEST_ASSERT_EQUAL_UINT8(0u, block[AGES]);
+    TEST_ASSERT_EQUAL_UINT8(1u, block[AGES + 2u]);
+    aging(PRIMARY, VOLTAGE, TRUE, 0u, 2u);
+    aging(PRIMARY, 0x100u, TRUE, 0u, 2u);
+    restart(7u);
+    report(11u, DEM_EVENT_STATUS_PASSED);
+    restart(0u);
+    aging(PRIMARY, 0x100u, TRUE, 1u, 1u);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    restart(0u);
+    aging(PRIMARY, 0x100u, FALSE, 2u, 0u);
+    event(11u, 0x04u);
+    aging(PRIMARY, VOLTAGE, TRUE, 0u, 2u);
+    Dem_Shutdown();
+    corrupt(HISTORY + 17u, 0u);
+    corrupt(AGES, 4u);
+    corrupt(AGES + 1u, 1u);
+    corrupt(AGES - 2u, 0u);
+    boot();
+    event(11u, 0x04u);
+    restart(7u);
+    event(11u, 0x40u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetWIRStatus(1u, TRUE));
+    clean();
+    clean();
+    aging(PRIMARY, VOLTAGE, TRUE, 0u, 2u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetWIRStatus(1u, FALSE));
+    clean();
+    aging(PRIMARY, VOLTAGE, TRUE, 1u, 1u);
+    Dem_Shutdown();
+    corrupt(AGES + 3u, 2u);
+    boot();
+    aging(PRIMARY, VOLTAGE, TRUE, 1u, 1u);
+    restart(0u);
+    aging(PRIMARY, VOLTAGE, TRUE, 1u, 1u);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    restart(0u);
+    aging(PRIMARY, VOLTAGE, TRUE, 0u, 2u);
+#ifdef AOSAR_DEM_NVM_INDICATOR_COUNT
+    clean();
+    aging(PRIMARY, VOLTAGE, TRUE, 0u, 2u);
+#endif /* defined(AOSAR_DEM_NVM_INDICATOR_COUNT) */
+    clean();
+    clean();
+    aging(PRIMARY, VOLTAGE, FALSE, 2u, 0u);
+    event(1u, 0x40u);
+    event(2u, 0x40u);
+    const unsigned before = writes;
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(before + 1u, writes);
+    aging(PRIMARY, VOLTAGE, TRUE, 0u, 2u);
+    clear(PRIMARY, VOLTAGE);
+    aging(PRIMARY, VOLTAGE, FALSE, 0u, 2u);
+    Dem_Shutdown();
+}
+
+/* Identical UDS values in two memories use different triggers and cycles. */
+static void test_qualified(void)
+{
+    Dem_Init(NULL_PTR);
+    report(65535u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    aging(SERVICE, VOLTAGE, TRUE, 0u, 1u);
+    aging(PRIMARY, VOLTAGE, FALSE, 0u, 2u);
+    restart(0u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetCycleQualified(255u));
+    restart(0u);
+    report(65535u, DEM_EVENT_STATUS_PASSED);
+    restart(0u);
+    aging(SERVICE, VOLTAGE, TRUE, 0u, 1u);
+#ifdef AOSAR_DEM_NVM_INDICATOR_COUNT
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetCycleQualified(255u));
+    restart(0u);
+    aging(SERVICE, VOLTAGE, TRUE, 0u, 1u);
+    report(65535u, DEM_EVENT_STATUS_PASSED);
+#endif /* defined(AOSAR_DEM_NVM_INDICATOR_COUNT) */
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetCycleQualified(255u));
+    restart(0u);
+    aging(SERVICE, VOLTAGE, FALSE, 1u, 0u);
+    dtc(SERVICE, 0u);
+    Dem_Shutdown();
+}
+#endif /* defined(AOSAR_DEM_NVM_AGING_COUNT) */
+
+#ifdef AOSAR_DEM_NVM_INDICATOR_COUNT
+static void lamp(uint8 id, Dem_IndicatorStatusType expected)
+{
+    Dem_IndicatorStatusType actual = 0xffu;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetIndicatorStatus(id, &actual));
+    TEST_ASSERT_EQUAL_UINT8(expected, actual);
+}
+
+static void test_lamps(void)
+{
+    Dem_Init(NULL_PTR);
+    lamp(0u, DEM_INDICATOR_OFF);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    lamp(0u, DEM_INDICATOR_OFF);
+    lamp(7u, DEM_INDICATOR_FAST_FLASH);
+    event(1u, 0xa7u);
+    restart(0u);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    lamp(0u, DEM_INDICATOR_CONTINUOUS);
+    report(11u, DEM_EVENT_STATUS_FAILED);
+    restart(7u);
+    lamp(0u, DEM_INDICATOR_CONTINUOUS);
+    report(11u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    lamp(0u, DEM_INDICATOR_BLINKING);
+    report(2u, DEM_EVENT_STATUS_FAILED);
+    report(65535u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    lamp(0u, DEM_INDICATOR_BLINK_CONT);
+    lamp(255u, DEM_INDICATOR_CONTINUOUS);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetWIRStatus(1u, FALSE));
+    restart(0u);
+    event(1u, 0xedu);
+    clean();
+    lamp(7u, DEM_INDICATOR_OFF);
+    lamp(0u, DEM_INDICATOR_BLINKING);
+    report(11u, DEM_EVENT_STATUS_PASSED);
+    Dem_MainFunction();
+    event(11u, 0x2eu);
+    lamp(0u, DEM_INDICATOR_CONTINUOUS);
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT8(2u, block[LAMPS]);
+    TEST_ASSERT_EQUAL_UINT8(1u, block[LAMPS + 1u]);
+    corrupt(HISTORY + 2u, 0xe8u);
+    corrupt(LAMPS, 3u);
+    corrupt(LAMPS + 1u, 2u);
+    corrupt(LAMPS + 3u, 1u);
+    corrupt(LAMPS + 6u, 2u);
+    corrupt(LAMPS + 10u, 0u);
+    boot();
+    event(1u, 0xe8u);
+    lamp(0u, DEM_INDICATOR_CONTINUOUS);
+    lamp(255u, DEM_INDICATOR_CONTINUOUS);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetWIRStatus(1u, TRUE));
+    clean();
+    lamp(0u, DEM_INDICATOR_OFF);
+    event(1u, 0xe8u);
+    clear(PRIMARY, VOLTAGE);
+    event(1u, 0xd0u);
+    dtc(PRIMARY, 0xd0u);
+    lamp(255u, DEM_INDICATOR_CONTINUOUS);
+    clear(SERVICE, VOLTAGE);
+    lamp(255u, DEM_INDICATOR_OFF);
+    Dem_Shutdown();
+    boot();
+    event(1u, 0x50u);
+    Dem_Shutdown();
+}
+
+/* The pass extinguishes an active lamp before the next failure.
+ * Check both a prior activation and one in the same batch. */
+static void test_immediate_healing(void)
+{
+    Dem_Init(NULL_PTR);
+    for (uint8 split = 0u; split < 3u; ++split) {
+        report(11u, DEM_EVENT_STATUS_FAILED);
+        restart(7u);
+        report(11u, DEM_EVENT_STATUS_FAILED);
+        if (split != 0u) {
+            Dem_MainFunction();
+            lamp(0u, DEM_INDICATOR_BLINKING);
+        }
+        report(11u, DEM_EVENT_STATUS_PASSED);
+        if (split == 2u) {
+            Dem_MainFunction();
+        }
+        report(11u, DEM_EVENT_STATUS_FAILED);
+        Dem_MainFunction();
+        lamp(0u, DEM_INDICATOR_OFF);
+        event(11u, 0x2fu);
+        Dem_Shutdown();
+        TEST_ASSERT_EQUAL_UINT8(1u, block[LAMPS + 6u]);
+        boot();
+        lamp(0u, DEM_INDICATOR_OFF);
+        event(11u, 0x2fu);
+        clear(PRIMARY, 0x100u);
+    }
+    Dem_Shutdown();
+}
+
+static void test_partial_lamp(void)
+{
+    Dem_Init(NULL_PTR);
+    report(13u, DEM_EVENT_STATUS_FAILED);
+    restart(255u);
+    report(13u, DEM_EVENT_STATUS_PASSED);
+    restart(255u);
+    event(13u, 0x60u);
+    report(65535u, DEM_EVENT_STATUS_FAILED);
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT8(0u, block[LAMPS + 8u]);
+    corrupt(LAMPS + 8u, 254u);
+    corrupt(LAMPS + 8u, 255u);
+    boot();
+    event(13u, 0x60u);
+    event(65535u, 0xafu);
+    Dem_Shutdown();
+}
+
+static void test_long_healing(void)
+{
+    Dem_Init(NULL_PTR);
+    aging(PRIMARY, 0xfffffeu, FALSE, 0u, 255u);
+    for (uint32 i = 1u; i <= 255u; ++i) {
+        report(13u, DEM_EVENT_STATUS_FAILED);
+        restart(255u);
+        lamp(7u, (i < 255u) ? DEM_INDICATOR_OFF : DEM_INDICATOR_SLOW_FLASH);
+    }
+    Dem_Shutdown();
+    boot();
+    for (uint32 i = 1u; i <= 255u; ++i) {
+        report(13u, DEM_EVENT_STATUS_PASSED);
+        restart(255u);
+        lamp(7u, (i < 255u) ? DEM_INDICATOR_SLOW_FLASH : DEM_INDICATOR_OFF);
+    }
+    Dem_Shutdown();
+}
+#endif /* defined(AOSAR_DEM_NVM_INDICATOR_COUNT) */
+#endif /* defined(AOSAR_DEM_COUNTER_FDC) */
+#else
+#if !defined(AOSAR_DEM_NVM_IMMEDIATE_COUNT) && (DEM_DEV_ERROR_DETECT == STD_OFF)
+/* Independent single-event model. Enumerate all five-action prefixes and
+ * observe each explicit boundary plus the final main function. */
+static void test_sequences(void)
+{
+    uint32 checked = 0u;
+    for (uint32 code = 0u; code < 59049u; ++code) {
+        uint32 steps = code;
+        uint8 limit = 2u;
+        uint8 trips = 0u;
+        uint8 bits = 0x50u;
+        (void)memset(block, 0, sizeof(block));
+        boot();
+        event(1u, 0x50u);
+        for (uint32 step = 0u; step < 6u; ++step) {
+            const uint32 action = (step == 5u) ? 4u : (steps % 9u);
+            steps /= 9u;
+            if (action < 2u) {
+                report(1u, (action == 0u) ? DEM_EVENT_STATUS_FAILED
+                                          : DEM_EVENT_STATUS_PASSED);
+                bits &= 0xafu;
+                if (action == 0u) {
+                    if ((bits & 2u) == 0u) {
+                        ++trips;
+                    }
+                    bits |= 0x27u;
+                } else {
+                    bits &= 0xfeu;
+                }
+            } else if (action < 4u) {
+                limit = (action == 2u) ? 1u : 3u;
+                TEST_ASSERT_EQUAL_UINT8(
+                    E_OK, Dem_SetEventConfirmationThresholdCounter(1u, limit));
+            } else if (action == 5u) {
+                TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_RestartOperationCycle(0u));
+                if ((bits & 0x42u) == 0u) {
+                    trips = 0u;
+                    bits &= 0xfbu;
+                }
+                bits = (bits | 0x40u) & 0xfdu;
+            } else if (action == 6u) {
+                Dem_Shutdown();
+                boot();
+                bits &= 0x7fu;
+            } else if (action >= 7u) {
+                TEST_ASSERT_EQUAL_UINT8(E_OK,
+                                        Dem_SetWIRStatus(1u, action == 7u));
+                bits = (action == 7u) ? (bits | 0x80u) : (bits & 0x7fu);
+            } else {
+                /* The remaining action is a main function without input. */
+            }
+            if (trips >= limit) {
+                bits |= 8u;
+            }
+            if ((action >= 4u) && (action <= 6u)) {
+                if (action != 6u) {
+                    Dem_MainFunction();
+                }
+                event(1u, bits);
+                ++checked;
+            }
+        }
+        Dem_Shutdown();
+    }
+    TEST_ASSERT_EQUAL_UINT32(157464u, checked);
+}
+#endif /* Shutdown-only v2 without DET */
+
+#if defined(AOSAR_DEM_NVM_IMMEDIATE_COUNT) && !defined(AOSAR_DEM_COUNTER_FDC)
+static void request(NvM_RequestResultType expected)
+{
+    NvM_RequestResultType actual = NVM_REQ_PENDING;
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            NvM_GetErrorStatus(AOSAR_DEM_NVM_ID, &actual));
+    TEST_ASSERT_EQUAL_UINT8(expected, actual);
+}
+
+/* A temporary destination owns the pending read. Dem cannot replace it
+ * or mutate the frozen shutdown bytes while retrying the subsequent write. */
+static void test_pending_read(void)
+{
+    static uint8 temporary[STATUS_BYTES];
+    static uint8 saved[STATUS_BYTES];
+    static uint8 frozen[STATUS_BYTES];
+    for (uint32 mask = 0u; mask < 8u; ++mask) {
+        (void)memset(block, 0, sizeof(block));
+        boot();
+        Dem_Shutdown();
+        boot();
+        writes = 0u;
+        (void)memcpy(saved, block, sizeof(saved));
+        (void)memset(temporary, 0x55, sizeof(temporary));
+        TEST_ASSERT_EQUAL_UINT8(E_OK,
+                                NvM_ReadBlock(AOSAR_DEM_NVM_ID, temporary));
+        request(NVM_REQ_PENDING);
+        report(1u, DEM_EVENT_STATUS_FAILED);
+        TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetWIRStatus(1u, TRUE));
+        if ((mask & 1u) != 0u) {
+            Dem_MainFunction();
+            event(1u, 0xa7u);
+        }
+        Dem_Shutdown();
+        request(NVM_REQ_PENDING);
+        TEST_ASSERT_EQUAL_UINT(0u, writes);
+        TEST_ASSERT_EQUAL_UINT8_ARRAY(saved, block, sizeof(saved));
+        TEST_ASSERT_EACH_EQUAL_UINT8(0x55u, temporary, sizeof(temporary));
+        failRead = (mask & 2u) != 0u;
+        NvM_MainFunction();
+        if (failRead) {
+            request(NVM_REQ_NOT_OK);
+            TEST_ASSERT_EACH_EQUAL_UINT8(0x55u, temporary, sizeof(temporary));
+        } else {
+            request(NVM_REQ_OK);
+            TEST_ASSERT_EQUAL_UINT8_ARRAY(saved, temporary, sizeof(saved));
+        }
+        failRead = FALSE;
+        fail = TRUE;
+        Dem_Shutdown();
+        request(NVM_REQ_NOT_OK);
+        TEST_ASSERT_EQUAL_UINT(1u, writes);
+        (void)memcpy(frozen, attempted, sizeof(frozen));
+        if ((mask & 4u) != 0u) {
+            Dem_Shutdown();
+            request(NVM_REQ_NOT_OK);
+            TEST_ASSERT_EQUAL_UINT(2u, writes);
+            TEST_ASSERT_EQUAL_UINT8_ARRAY(frozen, attempted, sizeof(frozen));
+        }
+        fail = FALSE;
+        Dem_Shutdown();
+        request(NVM_REQ_OK);
+        TEST_ASSERT_EQUAL_UINT8_ARRAY(frozen, block, sizeof(block));
+        boot();
+        event(1u, 0x27u);
+        const unsigned before = writes;
+        Dem_Shutdown();
+        TEST_ASSERT_EQUAL_UINT(before, writes);
+    }
+}
+#endif /* First-write v3 without FDC triggers */
+
 static void test_status(void)
 {
     TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_RestartOperationCycle(0u));
@@ -253,6 +850,8 @@ static void test_indicator(void)
     Dem_Init(NULL_PTR);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetWIRStatus(1u, TRUE));
     Dem_MainFunction();
+    event(1u, 0xd0u);
+    clear(PRIMARY, VOLTAGE);
     event(1u, 0xd0u);
     Dem_Shutdown();
     TEST_ASSERT_EQUAL_UINT8(0x50u, block[HISTORY + 2u]);
@@ -607,8 +1206,11 @@ static void test_rollback(void)
 }
 #endif /* defined(AOSAR_DEM_COUNTER_FDC) */
 
-/* The two existing BSW producers share event 1. Neither preliminary
- * report alone is enough to qualify this fault. */
+#endif /* STATUS_BYTES == 112u */
+
+/* Com and CanSM share event 1. Neither preliminary report alone
+ * is enough to qualify this fault. */
+
 static void test_bus(void)
 {
     Dem_Init(NULL_PTR);
@@ -635,12 +1237,17 @@ static void test_bus(void)
     monitor(1u, 1u);
     event(1u, 0x50u);
     Dem_MainFunction();
-    event(1u, 0x27u);
-    dtc(PRIMARY, 0x27u);
+#ifdef AOSAR_DEM_NVM_INDICATOR_COUNT
+    const uint8 expected = 0xa7u;
+#else
+    const uint8 expected = 0x27u;
+#endif /* defined(AOSAR_DEM_NVM_INDICATOR_COUNT) */
+    event(1u, expected);
+    dtc(PRIMARY, expected);
     event(2u, 0x50u);
     Dem_Shutdown();
     boot();
-    event(1u, 0x27u);
+    event(1u, expected);
     Dem_Shutdown();
 }
 
@@ -657,6 +1264,15 @@ int main(int argc, char **argv)
         }
         setUp();
         Dem_Init(NULL_PTR);
+#ifdef AOSAR_DEM_NVM_INDICATOR_COUNT
+        if (strcmp(argv[1], "lamp") == 0) {
+            Dem_IndicatorStatusType mode = DEM_INDICATOR_OFF;
+            return (int)Dem_GetIndicatorStatus(1u, &mode);
+        }
+        if (strcmp(argv[1], "null_lamp") == 0) {
+            return (int)Dem_GetIndicatorStatus(0u, NULL_PTR);
+        }
+#endif /* defined(AOSAR_DEM_NVM_INDICATOR_COUNT) */
         if (strcmp(argv[1], "missing") == 0) {
             return (int)Dem_ClearDTC(0u);
         }
@@ -691,6 +1307,29 @@ int main(int argc, char **argv)
         return (int)Dem_GetDTCOfEvent(0u, 1u, &value);
     }
     UNITY_BEGIN();
+#if (STATUS_BYTES == 112u)
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    RUN_TEST(test_rejected_queries);
+#endif /* (DEM_DEV_ERROR_DETECT) == STD_OFF */
+#ifdef AOSAR_DEM_COUNTER_FDC
+    RUN_TEST(test_fdc_aging);
+    RUN_TEST(test_combined_order);
+    RUN_TEST(test_falling_counter);
+#elif defined(AOSAR_DEM_NVM_AGING_COUNT)
+    RUN_TEST(test_strict_cycle);
+    RUN_TEST(test_aging);
+    RUN_TEST(test_qualified);
+#endif /* defined(AOSAR_DEM_COUNTER_FDC) */
+#ifdef AOSAR_DEM_NVM_INDICATOR_COUNT
+    RUN_TEST(test_lamps);
+    RUN_TEST(test_immediate_healing);
+    RUN_TEST(test_partial_lamp);
+    RUN_TEST(test_long_healing);
+#endif /* defined(AOSAR_DEM_NVM_INDICATOR_COUNT) */
+#else
+#if !defined(AOSAR_DEM_NVM_IMMEDIATE_COUNT) && (DEM_DEV_ERROR_DETECT == STD_OFF)
+    RUN_TEST(test_sequences);
+#endif /* Shutdown-only v2 without DET */
     RUN_TEST(test_status);
     RUN_TEST(test_indicator);
     RUN_TEST(test_selection);
@@ -701,9 +1340,11 @@ int main(int argc, char **argv)
 #ifdef AOSAR_DEM_COUNTER_FDC
     RUN_TEST(test_preliminary);
 #elif defined(AOSAR_DEM_NVM_IMMEDIATE_COUNT)
+    RUN_TEST(test_pending_read);
     RUN_TEST(test_first);
     RUN_TEST(test_rollback);
 #endif /* defined(AOSAR_DEM_COUNTER_FDC) */
+#endif /* STATUS_BYTES == 112u */
     RUN_TEST(test_bus);
     return UNITY_END();
 }

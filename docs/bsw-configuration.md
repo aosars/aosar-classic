@@ -1641,13 +1641,23 @@ A nonzero FDC storage threshold requires a matching memory trigger for
 at least one event using that class. Keep counter and timer indices
 separate. Counter thresholds start at 1 and time thresholds at 1000 µs.
 Neither may exceed the failed threshold. Deferred storage permits zero
-(absent). Immediate FDC storage needs a threshold for each linked class.
-Internal monitors report the crossing directly.
+(absent) when no aging or first-write rule depends on it. Each
+FDC-triggered DTC with either rule needs thresholds for all linked
+classes. Internal monitors report crossings directly.
 
-A status block must match its cycle layout and DMC v2/v3 record length.
-The two builds must agree on table dimensions, field widths, combination
-and optional FDC settings. Match the host and target table initializers
-separately if the ECU uses conditional compilation.
+For [native status](dem.md#aging-and-ordinary-indicators), list
+`Aosar_DemAgingDtcs` by increasing DTC index. Each row needs an event
+owner, a cycle index and a threshold of 1–255. Both compilers check
+the three aging switches. List up to 255 sparse indicator IDs in
+ascending order, then sort `Aosar_DemIndicatorBindings` by event and
+indicator **indices**. Use one row per pair, a supported active mode,
+a failure limit of 1–255 and a healing limit of 0–255.
+
+Match the layout ID, DMC version (2–5), section counts and exact record
+length. Only configured sections contribute bytes. A registry without
+bindings adds no storage. Both builds check field widths, dimensions,
+combination and optional FDC settings. Check target-only changes to
+table initializers separately.
 
 CMake treats the resolved ECU directory as a literal path for both
 table selection and header tracking. Ninja detects backdated changes

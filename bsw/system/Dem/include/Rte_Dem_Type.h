@@ -48,6 +48,19 @@ typedef uint8 Dem_DebounceResetStatusType;
 #define DEM_DEBOUNCE_STATUS_FREEZE 0u
 #define DEM_DEBOUNCE_STATUS_RESET  1u
 
+/** @brief Indicator modes in service encoding.
+ * @see SWS_Dem_00930
+ */
+typedef uint8 Dem_IndicatorStatusType;
+#define DEM_INDICATOR_OFF        0x00u
+#define DEM_INDICATOR_CONTINUOUS 0x01u
+#define DEM_INDICATOR_BLINKING   0x02u
+#define DEM_INDICATOR_BLINK_CONT 0x03u
+#define DEM_INDICATOR_SLOW_FLASH 0x04u
+#define DEM_INDICATOR_FAST_FLASH 0x05u
+#define DEM_INDICATOR_ON_DEMAND  0x06u
+#define DEM_INDICATOR_SHORT      0x07u
+
 /** @brief ISO 14229 event and DTC flags (SWS_Dem_00928). */
 typedef uint8 Dem_UdsStatusByteType;
 #define DEM_UDS_STATUS_TF     0x01u

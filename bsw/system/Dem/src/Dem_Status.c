@@ -35,9 +35,13 @@ typedef struct
     uint8 FailureLimit; /**< Lowest threshold since the first new failure. */
     boolean Original; /**< First failure preceded the first threshold change. */
     uint8 Indicator;  /**< Zero unchanged, one off, two on. */
-#ifdef DEM_HAS_IMMEDIATE
+#ifdef AOSAR_DEM_INDICATOR_LINK_COUNT
+    boolean Healed;   /**< A qualified pass preceded the final failure. */
+    boolean Repeated; /**< That pass came between two failures. */
+#endif                /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
+#ifdef DEM_HAS_TRIGGERS
     boolean Fdc; /**< A storage threshold was reached before processing. */
-#endif           /* defined(DEM_HAS_IMMEDIATE) */
+#endif           /* defined(DEM_HAS_TRIGGERS) */
 } Dem_UpdateType;
 
 #ifdef AOSAR_NATIVE_DEM_DTC
@@ -57,6 +61,16 @@ typedef struct
 } Dem_SelectionType;
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
+/* One byte per rule folds reports before the next scheduled update. */
+#define DEM_TRIP_FDC       0x01u
+#define DEM_TRIP_PASS      0x02u
+#define DEM_TRIP_AFTER_FDC 0x04u
+#define DEM_TRIP_FAIL      0x08u
+#define DEM_TRIP_STORE     0x10u
+#define DEM_TRIP_CONFIRM   0x20u
+#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
+
 #define DEM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Dem_MemMap.h"
 
@@ -67,6 +81,21 @@ boolean Dem_Qualified[AOSAR_DEM_CYCLE_COUNT];
 static Dem_HistoryType Dem_History[AOSAR_DEM_EVENT_COUNT];
 static boolean Dem_Qualified[AOSAR_DEM_CYCLE_COUNT];
 #endif /* defined(AOSAR_NATIVE_DEM_NVM) */
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
+static uint8 Dem_Trips[AOSAR_DEM_DTC_AGING_COUNT];
+#ifdef AOSAR_NATIVE_DEM_NVM
+Dem_AgingType Dem_Aging[AOSAR_DEM_DTC_AGING_COUNT];
+#else
+static Dem_AgingType Dem_Aging[AOSAR_DEM_DTC_AGING_COUNT];
+#endif /* defined(AOSAR_NATIVE_DEM_NVM) */
+#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
+#ifdef AOSAR_DEM_INDICATOR_LINK_COUNT
+#ifdef AOSAR_NATIVE_DEM_NVM
+Dem_LampType Dem_Lamps[AOSAR_DEM_INDICATOR_LINK_COUNT];
+#else
+static Dem_LampType Dem_Lamps[AOSAR_DEM_INDICATOR_LINK_COUNT];
+#endif /* defined(AOSAR_NATIVE_DEM_NVM) */
+#endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
 #ifdef DEM_HAS_IMMEDIATE
 boolean Dem_Occurred[AOSAR_DEM_DTC_IMMEDIATE_COUNT];
 #endif /* defined(DEM_HAS_IMMEDIATE) */
@@ -90,12 +119,22 @@ void Dem_StatusPreInit(void)
         Dem_Qualified[i] = FALSE;
     }
     for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_COUNT); ++i) {
-        Dem_History[i].Bits = DEM_INITIAL_UDS;
-        Dem_History[i].Previous = 0u;
+        Dem_History[i] = (Dem_HistoryType){ .Bits = DEM_INITIAL_UDS };
         Dem_History[i].Threshold =
             Aosar_DemEventCycles[i].ConfirmationThreshold;
         Dem_Pending[i] = (Dem_UpdateType){ 0 };
     }
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
+    for (uint32 i = 0u; i < (AOSAR_DEM_DTC_AGING_COUNT); ++i) {
+        Dem_Aging[i] = (Dem_AgingType){ 0u };
+        Dem_Trips[i] = 0u;
+    }
+#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
+#ifdef AOSAR_DEM_INDICATOR_LINK_COUNT
+    for (uint32 i = 0u; i < (AOSAR_DEM_INDICATOR_LINK_COUNT); ++i) {
+        Dem_Lamps[i] = (Dem_LampType){ 0u };
+    }
+#endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
 #ifdef AOSAR_NATIVE_DEM_DTC
     Dem_Selected.Result = E_NOT_OK;
     Dem_Selected.Clear = DEM_CLEAR_IDLE;
@@ -141,6 +180,121 @@ static uint32 Dem_Event(uint8 api, Dem_EventIdType id, boolean early)
     return index;
 }
 
+#ifdef AOSAR_DEM_INDICATOR_LINK_COUNT
+static boolean Dem_Lit(uint32 index)
+{
+    return Dem_Lamps[index].Failures ==
+           Aosar_DemIndicatorBindings[index].FailureThreshold;
+}
+
+static void Dem_ResetLamps(uint32 event)
+{
+    for (uint32 i = Dem_FirstLamp(event); Dem_LampOf(i, event); ++i) {
+        Dem_Lamps[i] = (Dem_LampType){ 0u };
+    }
+}
+
+/* A failure counts once per operation cycle. A new occurrence following
+ * immediate healing starts at one, even in that same cycle. */
+static void Dem_UpdateLamps(uint32 event, boolean first, boolean passed)
+{
+    const boolean immediate = Dem_HealOnPass(event);
+    const Dem_UpdateType *update = &Dem_Pending[event];
+    for (uint32 i = Dem_FirstLamp(event); Dem_LampOf(i, event); ++i) {
+        Dem_LampType *lamp = &Dem_Lamps[i];
+        if (update->Failed) {
+            const boolean lit = Dem_Lit(i);
+            lamp->Healing = 0u;
+            if (!lit && (first || (lamp->Failures == 0u))) {
+                ++lamp->Failures;
+            }
+            /* A pass can release a previously lit lamp or one that
+             * reached its threshold earlier in the same batch. */
+            if (immediate && update->Healed &&
+                (lit || (update->Repeated && Dem_Lit(i)))) {
+                lamp->Failures = 1u;
+            }
+        }
+        if (immediate && passed && Dem_Lit(i)) {
+            *lamp = (Dem_LampType){ 0u };
+        }
+    }
+}
+
+/* Only a completed, tested and failure-free operation cycle heals. */
+static void Dem_HealLamps(uint32 event)
+{
+    for (uint32 i = Dem_FirstLamp(event); Dem_LampOf(i, event); ++i) {
+        Dem_LampType *lamp = &Dem_Lamps[i];
+        const uint8 limit = Aosar_DemIndicatorBindings[i].HealingThreshold;
+        if (Dem_Lit(i) && (((uint32)lamp->Healing + 1u) < limit)) {
+            ++lamp->Healing;
+        } else {
+            *lamp = (Dem_LampType){ 0u };
+        }
+    }
+}
+#endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
+
+/* History holds only the external request. Automatic WIR follows the
+ * live counters, including immediately after restoring them. */
+static uint8 Dem_EventBits(uint32 event)
+{
+    uint8 bits = Dem_History[event].Bits;
+#ifdef AOSAR_DEM_INDICATOR_LINK_COUNT
+    for (uint32 i = Dem_FirstLamp(event); Dem_LampOf(i, event); ++i) {
+        if (Dem_Lit(i)) {
+            bits |= DEM_UDS_STATUS_WIR;
+        }
+    }
+#endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
+    return bits;
+}
+
+#ifdef AOSAR_DEM_INDICATOR_COUNT
+Std_ReturnType Dem_GetIndicatorStatus(uint8 IndicatorId,
+                                      Dem_IndicatorStatusType *IndicatorStatus)
+{
+    if (!Dem_Ready(0x29u, FALSE)) {
+        return E_NOT_OK;
+    }
+    if (IndicatorStatus == NULL_PTR) {
+        Dem_Error(0x29u, DEM_E_PARAM_POINTER);
+        return E_NOT_OK;
+    }
+    uint32 key = 0u;
+    while ((key < (AOSAR_DEM_INDICATOR_COUNT)) &&
+           (Aosar_DemIndicatorIds[key] != IndicatorId)) {
+        ++key;
+    }
+    if (key == (AOSAR_DEM_INDICATOR_COUNT)) {
+        Dem_Error(0x29u, DEM_E_PARAM_DATA);
+        return E_NOT_OK;
+    }
+#ifdef AOSAR_DEM_INDICATOR_LINK_COUNT
+    /* Generated priorities and SWS_Dem_00930 service values differ. */
+    static const Dem_IndicatorStatusType modes[] = {
+        DEM_INDICATOR_OFF,        DEM_INDICATOR_CONTINUOUS,
+        DEM_INDICATOR_SLOW_FLASH, DEM_INDICATOR_FAST_FLASH,
+        DEM_INDICATOR_BLINKING,   DEM_INDICATOR_BLINK_CONT
+    };
+    Aosar_DemIndicatorModeType mode = AOSAR_DEM_INDICATOR_OFF;
+    for (uint32 i = 0u; i < (AOSAR_DEM_INDICATOR_LINK_COUNT); ++i) {
+        const Aosar_DemIndicatorBindingType *row =
+            &Aosar_DemIndicatorBindings[i];
+        if ((row->IndicatorIndex == key) && (row->Behaviour > mode) &&
+            Dem_Lit(i)) {
+            mode = row->Behaviour;
+        }
+    }
+    *IndicatorStatus = modes[mode];
+#else
+    *IndicatorStatus = DEM_INDICATOR_OFF;
+#endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
+    return E_OK;
+}
+#endif /* defined(AOSAR_DEM_INDICATOR_COUNT) */
+
 Std_ReturnType Dem_GetEventUdsStatus(Dem_EventIdType EventId,
                                      Dem_UdsStatusByteType *UDSStatusByte)
 {
@@ -152,7 +306,7 @@ Std_ReturnType Dem_GetEventUdsStatus(Dem_EventIdType EventId,
         Dem_Error(0xb6u, DEM_E_PARAM_POINTER);
         return E_NOT_OK;
     }
-    *UDSStatusByte = Dem_History[i].Bits;
+    *UDSStatusByte = Dem_EventBits(i);
     return E_OK;
 }
 
@@ -246,6 +400,22 @@ Std_ReturnType Dem_SetWIRStatus(Dem_EventIdType EventId, boolean WIRStatus)
     return E_OK;
 }
 
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
+/* Remember whether any member passed after the first crossing. The
+ * order of the event table cannot tell us the order of the reports. */
+static void Dem_TripReport(uint32 event, uint8 report)
+{
+    const uint32 i = Dem_AgingIndex(Dem_EventDtc(event));
+    if (i < (AOSAR_DEM_DTC_AGING_COUNT)) {
+        if ((report == DEM_TRIP_PASS) &&
+            ((Dem_Trips[i] & DEM_TRIP_FDC) != 0u)) {
+            Dem_Trips[i] |= DEM_TRIP_AFTER_FDC;
+        }
+        Dem_Trips[i] |= report;
+    }
+}
+#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
+
 boolean Dem_Record(uint32 index, boolean failed)
 {
     Dem_UpdateType *update = &Dem_Pending[index];
@@ -255,22 +425,34 @@ boolean Dem_Record(uint32 index, boolean failed)
             update->Original = update->Threshold == 0u;
             update->FailureLimit = update->Threshold;
         }
+#ifdef AOSAR_DEM_INDICATOR_LINK_COUNT
+        if (update->Passed) {
+            update->Healed = TRUE;
+            update->Repeated = update->Failed;
+        }
+#endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
         update->Failed = TRUE;
         update->Passed = FALSE;
     } else if (Aosar_DemEventCycles[index].Recoverable ||
                (!update->Failed &&
                 ((state->Bits & DEM_UDS_STATUS_TFTOC) == 0u))) {
         update->Passed = TRUE;
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
+        Dem_TripReport(index, DEM_TRIP_PASS);
+#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
     }
     return !update->Passed;
 }
 
-#ifdef DEM_HAS_IMMEDIATE
+#ifdef DEM_HAS_TRIGGERS
 void Dem_FdcReached(uint32 index)
 {
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
+    Dem_TripReport(index, DEM_TRIP_FDC);
+#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
     Dem_Pending[index].Fdc = TRUE;
 }
-#endif /* defined(DEM_HAS_IMMEDIATE) */
+#endif /* defined(DEM_HAS_TRIGGERS) */
 
 static void Dem_Apply(uint32 i)
 {
@@ -278,9 +460,16 @@ static void Dem_Apply(uint32 i)
     const Dem_UpdateType *update = &Dem_Pending[i];
     /* Apply a lowered threshold to trips that existed at the time.
      * Raising it before the first failure must not qualify that failure. */
-    const uint32 previous =
-        (uint32)state->Previous +
-        (((state->Bits & DEM_UDS_STATUS_TFTOC) != 0u) ? 1u : 0u);
+    boolean counted = (state->Bits & DEM_UDS_STATUS_TFTOC) != 0u;
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
+    if (state->Retired) {
+        counted = FALSE;
+        if (update->Failed) {
+            state->Retired = FALSE;
+        }
+    }
+#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
+    const uint32 previous = (uint32)state->Previous + (counted ? 1u : 0u);
     const uint8 original = state->Threshold;
     if (update->Threshold != 0u) {
         state->Threshold = update->Threshold;
@@ -298,14 +487,20 @@ static void Dem_Apply(uint32 i)
         }
     }
     const uint32 count =
-        (uint32)state->Previous +
-        (((state->Bits & DEM_UDS_STATUS_TFTOC) != 0u) ? 1u : 0u);
+        (uint32)state->Previous + ((counted || update->Failed) ? 1u : 0u);
     if ((update->Original && (count >= original)) ||
         ((update->Limit != 0u) && (previous >= update->Limit)) ||
         ((update->FailureLimit != 0u) && (count >= update->FailureLimit))) {
         state->Bits |= DEM_UDS_STATUS_CDTC;
         state->Previous = 0u;
     }
+#ifdef AOSAR_DEM_INDICATOR_LINK_COUNT
+    if (update->Failed || update->Passed) {
+        Dem_UpdateLamps(i, !counted,
+                        update->Passed &&
+                            ((state->Bits & DEM_UDS_STATUS_TF) == 0u));
+    }
+#endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
     if (update->Indicator == 2u) {
         state->Bits |= DEM_UDS_STATUS_WIR;
     } else if (update->Indicator == 1u) {
@@ -314,6 +509,162 @@ static void Dem_Apply(uint32 i)
         /* Preserve the last external request. */
     }
 }
+
+#ifdef AOSAR_NATIVE_DEM_DTC
+/* Compute readiness before applying any client-specific mask. */
+static boolean Dem_Combined(uint32 dtc, uint8 *result)
+{
+    uint8 combined = 0u;
+    boolean found = FALSE;
+    for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
+        const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
+        if (link->DtcIndex == dtc) {
+            combined |= Dem_EventBits(link->EventIndex);
+            found = TRUE;
+        }
+    }
+    /* Table 7.3. Evaluate both readiness exclusions on the unmasked OR. */
+    if ((combined & DEM_UDS_STATUS_TFSLC) != 0u) {
+        combined &= (0xffu ^ DEM_UDS_STATUS_TNCSLC);
+    }
+    if ((combined & DEM_UDS_STATUS_TFTOC) != 0u) {
+        combined &= (0xffu ^ DEM_UDS_STATUS_TNCTOC);
+    }
+    *result = combined;
+    return found;
+}
+#endif /* defined(AOSAR_NATIVE_DEM_DTC) */
+
+#ifdef DEM_HAS_TRIGGERS
+/* Use the destination memory trigger for both admission and first write. */
+static boolean Dem_Reached(const Aosar_DemEventDtcType *link)
+{
+    const uint32 event = link->EventIndex;
+    const Aosar_DemStorageTriggerType trigger =
+        Aosar_DemMemories[Dem_MemoryOf(link->DtcIndex)].Trigger;
+    if (trigger == AOSAR_DEM_TRIGGER_ON_CONFIRMED) {
+        return (Dem_History[event].Bits & DEM_UDS_STATUS_CDTC) != 0u;
+    }
+    return Dem_Pending[event].Failed ||
+           ((trigger == AOSAR_DEM_TRIGGER_ON_FDC_THRESHOLD) &&
+            Dem_Pending[event].Fdc);
+}
+#endif /* defined(DEM_HAS_TRIGGERS) */
+
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
+static void Dem_TripTrigger(const Aosar_DemEventDtcType *link)
+{
+    const uint32 i = Dem_AgingIndex(link->DtcIndex);
+    if (i == (AOSAR_DEM_DTC_AGING_COUNT)) {
+        return;
+    }
+    const uint32 event = link->EventIndex;
+    if (Dem_Pending[event].Failed) {
+        Dem_Trips[i] |= DEM_TRIP_FAIL;
+    }
+    if (Dem_Reached(link)) {
+        Dem_Trips[i] |= DEM_TRIP_STORE;
+    }
+    if ((Dem_Pending[event].Threshold != 0u) &&
+        ((Dem_History[event].Bits & DEM_UDS_STATUS_CDTC) != 0u)) {
+        Dem_Trips[i] |= DEM_TRIP_CONFIRM;
+    }
+}
+
+/* Resolve one admission per DTC, after applying every member's bits. */
+static void Dem_ObserveAging(uint32 index)
+{
+    const uint8 trip = Dem_Trips[index];
+    Dem_Trips[index] = 0u;
+    Dem_AgingType *age = &Dem_Aging[index];
+    const boolean active =
+        (age->Phase == DEM_AGE_WAITING) || (age->Phase == DEM_AGE_PASSED);
+    const boolean failed = (trip & DEM_TRIP_FAIL) != 0u;
+    if (failed) {
+        age->Count = 0u;
+        if (age->Phase == DEM_AGE_REMOVED) {
+            age->Phase = DEM_AGE_EMPTY;
+        }
+    }
+    if ((active && failed) || (!active && ((trip & DEM_TRIP_STORE) != 0u))) {
+        age->Phase = DEM_AGE_WAITING;
+        age->Count = 0u;
+    }
+    if (age->Phase != DEM_AGE_WAITING) {
+        return;
+    }
+    const uint32 dtc = Aosar_DemAgingDtcs[index].DtcIndex;
+    const boolean preliminary =
+        !active && !failed && ((trip & DEM_TRIP_FDC) != 0u);
+    const uint8 pass = preliminary ? DEM_TRIP_AFTER_FDC : DEM_TRIP_PASS;
+    /* Lowering a confirmation threshold can store an already passed
+     * event. A preliminary entry instead requires a subsequent pass. */
+    if ((trip & (pass | DEM_TRIP_CONFIRM)) != 0u) {
+        uint8 bits;
+        if (Dem_Combined(dtc, &bits) && ((bits & DEM_UDS_STATUS_TF) == 0u)) {
+            age->Phase = DEM_AGE_PASSED;
+        }
+    }
+}
+
+/* Apply the generated C boolean without reinterpreting it in #if. */
+static uint8 Dem_PolicyBit(boolean enabled, uint8 bit)
+{
+    return enabled ? bit : 0u;
+}
+
+/* SWS_Dem_00442. Retain pending until a clean operation cycle, but
+ * never count that retired occurrence towards another confirmation. */
+static void Dem_Retire(uint32 dtc)
+{
+    const uint8 mask =
+        DEM_UDS_STATUS_CDTC |
+        Dem_PolicyBit(AOSAR_DEM_AGING_CLEAR_TFSLC, DEM_UDS_STATUS_TFSLC);
+    for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
+        const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
+        if (link->DtcIndex == dtc) {
+            Dem_HistoryType *state = &Dem_History[link->EventIndex];
+            state->Bits &= (0xffu ^ mask);
+            state->Retired = (state->Bits & DEM_UDS_STATUS_PDTC) != 0u;
+            state->Previous = 0u;
+#ifdef AOSAR_DEM_INDICATOR_LINK_COUNT
+            Dem_ResetLamps(link->EventIndex);
+#endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
+        }
+    }
+#ifdef DEM_HAS_IMMEDIATE
+    const uint32 first = Dem_FirstIndex(dtc);
+    if (first < (AOSAR_DEM_DTC_IMMEDIATE_COUNT)) {
+        Dem_Occurred[first] = FALSE;
+    }
+#endif /* defined(DEM_HAS_IMMEDIATE) */
+}
+
+/* SWS_Dem_00698. Evaluate the whole DTC before healing or restarting
+ * any member, even when the aging cycle is a different cycle. */
+static void Dem_AdvanceAging(const boolean *restart)
+{
+    const uint8 blocked =
+        DEM_UDS_STATUS_TF | DEM_UDS_STATUS_WIR |
+        Dem_PolicyBit(AOSAR_DEM_AGING_TESTED, DEM_UDS_STATUS_TNCTOC) |
+        Dem_PolicyBit(AOSAR_DEM_AGING_NOT_FAILED, DEM_UDS_STATUS_TFTOC);
+    for (uint32 i = 0u; i < (AOSAR_DEM_DTC_AGING_COUNT); ++i) {
+        const Aosar_DemAgingType *rule = &Aosar_DemAgingDtcs[i];
+        Dem_AgingType *age = &Dem_Aging[i];
+        if (!restart[rule->CycleIndex] || (age->Phase != DEM_AGE_PASSED)) {
+            continue;
+        }
+        uint8 bits;
+        if (Dem_Combined(rule->DtcIndex, &bits) && ((bits & blocked) == 0u)) {
+            ++age->Count;
+            if (age->Count == rule->Threshold) {
+                age->Phase = DEM_AGE_REMOVED;
+                Dem_Retire(rule->DtcIndex);
+            }
+        }
+    }
+}
+#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
 
 /* Walk the already checked acyclic graph without depending on ID order.
  * Compute the entire set before consuming any qualification. */
@@ -328,6 +679,9 @@ static void Dem_RestartCycles(void)
         }
         restart[i] = node == Dem_Restart;
     }
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
+    Dem_AdvanceAging(restart);
+#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
     for (uint32 i = 0u; i < (AOSAR_DEM_CYCLE_COUNT); ++i) {
         if (restart[i]) {
             Dem_Qualified[i] = FALSE;
@@ -337,11 +691,21 @@ static void Dem_RestartCycles(void)
         if (restart[Aosar_DemEventCycles[i].CycleIndex]) {
             Dem_HistoryType *state = &Dem_History[i];
             if ((state->Bits & DEM_UDS_STATUS_TFTOC) != 0u) {
-                if ((state->Bits & DEM_UDS_STATUS_CDTC) == 0u) {
+                if (((state->Bits & DEM_UDS_STATUS_CDTC) == 0u)
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
+                    && !state->Retired
+#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
+                ) {
                     /* Below the threshold, so Previous is at most 253. */
                     ++state->Previous;
                 }
             } else if ((state->Bits & DEM_UDS_STATUS_TNCTOC) == 0u) {
+#ifdef AOSAR_DEM_INDICATOR_LINK_COUNT
+                Dem_HealLamps(i);
+#endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
+                state->Retired = FALSE;
+#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
                 state->Previous = 0u;
                 state->Bits &= (0xffu ^ DEM_UDS_STATUS_PDTC);
             } else {
@@ -415,12 +779,10 @@ Std_ReturnType Dem_GetDTCOfEvent(Dem_EventIdType EventId,
         return E_NOT_OK;
     }
     if (DTCFormat == DEM_DTC_FORMAT_UDS) {
-        for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
-            const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
-            if (link->EventIndex == index) {
-                *DTCOfEvent = Aosar_DemDtcs[link->DtcIndex].Value;
-                return E_OK;
-            }
+        const uint32 dtc = Dem_EventDtc(index);
+        if (dtc < (AOSAR_DEM_DTC_COUNT)) {
+            *DTCOfEvent = Aosar_DemDtcs[dtc].Value;
+            return E_OK;
         }
     }
     return DEM_E_NO_DTC_AVAILABLE;
@@ -493,26 +855,37 @@ Std_ReturnType Dem_GetStatusOfDTC(uint8 ClientId, uint8 *DTCStatus)
     if (Dem_Selected.Dtc == (AOSAR_DEM_DTC_COUNT)) {
         return DEM_WRONG_DTC;
     }
-    uint8 combined = 0u;
-    boolean found = FALSE;
-    for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
-        const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
-        if (link->DtcIndex == Dem_Selected.Dtc) {
-            combined |= Dem_History[link->EventIndex].Bits;
-            found = TRUE;
-        }
-    }
-    if (!found) {
+    uint8 combined;
+    if (!Dem_Combined(Dem_Selected.Dtc, &combined)) {
         return DEM_NO_SUCH_ELEMENT;
     }
-    /* Table 7.3. Evaluate both readiness exclusions on the unmasked OR. */
-    if ((combined & DEM_UDS_STATUS_TFSLC) != 0u) {
-        combined &= (0xffu ^ DEM_UDS_STATUS_TNCSLC);
-    }
-    if ((combined & DEM_UDS_STATUS_TFTOC) != 0u) {
-        combined &= (0xffu ^ DEM_UDS_STATUS_TNCTOC);
-    }
     *DTCStatus = combined & Aosar_DemMemories[Dem_Selected.Memory].StatusMask;
+    return E_OK;
+}
+
+Std_ReturnType Aosar_Dem_GetAging(Aosar_DemAgingStatusType *Status)
+{
+    uint8 bits;
+    if (Status == NULL_PTR) {
+        return E_NOT_OK;
+    }
+    if (Dem_GetStatusOfDTC(0u, &bits) != E_OK) {
+        return E_NOT_OK;
+    }
+    Status->Stored = FALSE;
+    Status->Up = 0u;
+    Status->Down = 255u;
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
+    const uint32 i = Dem_AgingIndex(Dem_Selected.Dtc);
+    if (i < (AOSAR_DEM_DTC_AGING_COUNT)) {
+        const Dem_AgingType *age = &Dem_Aging[i];
+        Status->Stored =
+            (age->Phase == DEM_AGE_WAITING) || (age->Phase == DEM_AGE_PASSED);
+        Status->Up = age->Count;
+        /* The validated count never exceeds the byte-sized threshold. */
+        Status->Down = (uint8)(Aosar_DemAgingDtcs[i].Threshold - age->Count);
+    }
+#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
     return E_OK;
 }
 
@@ -545,7 +918,20 @@ static void Dem_ClearSelected(void)
         const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
         if (Dem_Matches(link->DtcIndex)) {
             Dem_HistoryType *state = &Dem_History[link->EventIndex];
-            state->Bits = DEM_INITIAL_UDS;
+#ifdef AOSAR_DEM_INDICATOR_LINK_COUNT
+            Dem_ResetLamps(link->EventIndex);
+#endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
+            /* A latched failsafe belongs to the external caller (Fig. 7.23). */
+            state->Bits =
+                (Dem_UdsStatusByteType)(DEM_INITIAL_UDS |
+                                        (state->Bits & DEM_UDS_STATUS_WIR));
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
+            state->Retired = FALSE;
+            const uint32 age = Dem_AgingIndex(link->DtcIndex);
+            if (age < (AOSAR_DEM_DTC_AGING_COUNT)) {
+                Dem_Aging[age] = (Dem_AgingType){ 0u };
+            }
+#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
             state->Previous = 0u;
             Dem_ResetMonitor(link->EventIndex, DEM_MONITOR_STATUS_TNCTOC);
         }
@@ -561,45 +947,51 @@ static void Dem_ClearSelected(void)
 }
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 
-#ifdef DEM_HAS_IMMEDIATE
+#ifdef DEM_HAS_TRIGGERS
 /* The first occurrence belongs to the DTC, not to a particular member.
  * Evaluate it before a restart resets the counter or a clear drops history. */
 static void Dem_Triggers(void)
 {
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
+    /* Resolve all members before capturing any first-write snapshot. */
     for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
         const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
-        const uint32 event = link->EventIndex;
-        const Dem_UpdateType *update = &Dem_Pending[event];
+        const Dem_UpdateType *update = &Dem_Pending[link->EventIndex];
         if (update->Failed || update->Fdc || (update->Threshold != 0u)) {
-            const uint32 dtc = link->DtcIndex;
-            const uint32 first = Dem_FirstIndex(dtc);
+            Dem_TripTrigger(link);
+        }
+    }
+    for (uint32 i = 0u; i < (AOSAR_DEM_DTC_AGING_COUNT); ++i) {
+        if (Dem_Trips[i] != 0u) {
+            Dem_ObserveAging(i);
+        }
+    }
+#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
+#ifdef DEM_HAS_IMMEDIATE
+    for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
+        const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
+        const Dem_UpdateType *update = &Dem_Pending[link->EventIndex];
+        if (update->Failed || update->Fdc || (update->Threshold != 0u)) {
+            const uint32 first = Dem_FirstIndex(link->DtcIndex);
             if ((first < (AOSAR_DEM_DTC_IMMEDIATE_COUNT)) &&
-                !Dem_Occurred[first]) {
-                const Aosar_DemStorageTriggerType trigger =
-                    Aosar_DemMemories[Dem_MemoryOf(dtc)].Trigger;
-                const uint8 mask = (trigger == AOSAR_DEM_TRIGGER_ON_CONFIRMED)
-                                       ? DEM_UDS_STATUS_CDTC
-                                       : DEM_UDS_STATUS_TFSLC;
-                if (((Dem_History[event].Bits & mask) != 0u) ||
-                    ((trigger == AOSAR_DEM_TRIGGER_ON_FDC_THRESHOLD) &&
-                     update->Fdc)) {
-                    Dem_Occurred[first] = TRUE;
-                    Dem_StoreFirst(first);
-                }
+                !Dem_Occurred[first] && Dem_Reached(link)) {
+                Dem_Occurred[first] = TRUE;
+                Dem_StoreFirst(first);
             }
         }
     }
-}
 #endif /* defined(DEM_HAS_IMMEDIATE) */
+}
+#endif /* defined(DEM_HAS_TRIGGERS) */
 
 void Dem_ProcessStatus(void)
 {
     for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_COUNT); ++i) {
         Dem_Apply(i);
     }
-#ifdef DEM_HAS_IMMEDIATE
+#ifdef DEM_HAS_TRIGGERS
     Dem_Triggers();
-#endif /* defined(DEM_HAS_IMMEDIATE) */
+#endif /* defined(DEM_HAS_TRIGGERS) */
     for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_COUNT); ++i) {
         Dem_Pending[i] = (Dem_UpdateType){ 0 };
     }
