@@ -1,0 +1,105 @@
+# Copyright 2026 AOSAR
+# SPDX-License-Identifier: Apache-2.0
+
+cmake_minimum_required(VERSION 3.25)
+
+include("${CMAKE_CURRENT_LIST_DIR}/dem/status.cmake")
+# The copied ECU owns no state block. Its destination can be smaller
+# than the number of mapped codes, with no assumed restart ordering.
+file(REMOVE "${block}" "${slots}")
+change("${keys}" "ATTRIBUTE_COUNT 2u" "ATTRIBUTE_COUNT 3u")
+change("${dtc}" "{ 0u, 1u }," "{ 0u, 255u },")
+change("${dtc}" "{ 1u, 255u } };" "{ 1u, 255u }, { 0u, 1u } };")
+change("${dtc}" "0xfffffeu, 0u" "0xfffffeu, 2u")
+change("${dtc}" "16u, 0xffu" "1u, 0xffu")
+set(bad "Invalid native Dem configuration")
+run_dem(OFF)
+configure_cross()
+accept_config()
+reject_change("${dtc}" "1u, 0xffu" "0u, 0xffu" "${bad}")
+reject_change("${dtc}" "8u, 0x0fu" "0u, 0x0fu" "${bad}")
+reject_change("${dtc}" "0u, 255u" "0u, 0u" "${bad}")
+reject_change("${dtc}" "AOSAR_DEM_DISPLACEMENT_FULL"
+    "(Aosar_DemDisplacementType)3" "${bad}")
+accept_config()
+if(cross)
+    reject_target("${keys}" "AOSAR_DEM_DISPLACEMENT_FULL,"
+        "AOSAR_DEM_DISPLACEMENT_FULL = 3,"
+        "Invalid Dem displacement encoding")
+    reject_target("${keys}" "Aosar_DemDisplacementType Displacement;"
+        "uint8 Displacement;" "Invalid Dem DTC types")
+    reject_target("${keys}" "uint8 Capacity;" "uint16 Capacity;"
+        "Invalid Dem DTC types")
+endif()
+# Repeat the combined displacement with the generated bit 5 policy.
+file(READ "${keys}" plain)
+file(READ "${policy}" cycles)
+change("${policy}" "#ifdef AOSAR_DEM_NVM_INDICATOR_COUNT"
+    "#ifndef AOSAR_NATIVE_DEM_NVM")
+change("${keys}" "#ifdef AOSAR_DEM_NVM_AGING_COUNT"
+    "#ifndef AOSAR_NATIVE_DEM_NVM")
+run_dem(OFF)
+write_input("${keys}" "${plain}")
+write_input("${policy}" "${cycles}")
+change("${dtc}" "ON_TEST_FAILED" "ON_CONFIRMED")
+run_dem(OFF)
+change("${dtc}" "DISPLACEMENT_FULL,\n      AOSAR_DEM_TRIGGER_ON_CONFIRMED"
+    "DISPLACEMENT_FULL,\n      AOSAR_DEM_TRIGGER_ON_TEST_FAILED")
+change("${dtc}" "DISPLACEMENT_FULL" "DISPLACEMENT_NONE")
+run_dem(OFF)
+
+change("${dtc}" "1u, 0xffu" "2u, 0xffu")
+change("${dtc}" "0xffu, AOSAR_DEM_DISPLACEMENT_NONE"
+    "0xffu, AOSAR_DEM_DISPLACEMENT_FULL")
+file(READ "${dtc}" pair)
+foreach(bus IN ITEMS classic fd)
+    if(bus STREQUAL "fd")
+        change("${ecu}/src/CanIf_Cfg.c" ".CanId = 0x321u"
+            ".CanId = AOSAR_CAN_FD_FLAG | 0x321u")
+    endif()
+    write_input("${dtc}" "${pair}")
+    run_dem(OFF)
+    change("${dtc}" "DISPLACEMENT_FULL" "DISPLACEMENT_PRIO_OCC")
+    run_dem(OFF)
+endforeach()
+file(READ "${dtc}" chronological)
+write_input("${dtc}" "${pair}")
+change("${keys}" "ATTRIBUTE_COUNT 3u" "ATTRIBUTE_COUNT 4u")
+change("${dtc}" "{ 0u, 1u } };" "{ 0u, 1u }, { 0u, 128u } };")
+change("${dtc}" "0x123456u, 0u" "0x123456u, 3u")
+run_dem(OFF)
+write_input("${dtc}" "${chronological}")
+write_input("${keys}" "${plain}")
+enable_fdc()
+accept_config()
+run_dem(OFF)
+
+# Insert 253 mapped codes between the existing combined code and
+# 0xfffffe. Keep event keys and DTC indices independent at the boundary.
+change("${ecu}/include/events.h" "EVENT_COUNT           7u"
+    "EVENT_COUNT           260u")
+change("${keys}" "DTC_COUNT 5u" "DTC_COUNT 258u")
+change("${dtc}" "2u, 0xffu" "255u, 0xffu")
+change("${dtc}" "13u, 3u, 2u" "13u, 3u, 255u")
+set(extra_events "")
+set(extra_cycles "")
+set(extra_codes "")
+set(extra_links "")
+foreach(id RANGE 22 274)
+    math(EXPR index "${id} - 17")
+    math(EXPR code "0x123457 + ${id} - 22")
+    math(EXPR key "${id} - 20")
+    string(APPEND extra_events
+        "{ ${id}u, 0u, AOSAR_DEM_KIND_BSW, AOSAR_DEM_STANDARD_REPORTING, "
+        "AOSAR_DEM_COUNTER_BASED },\n")
+    string(APPEND extra_cycles "{ ${id}u, 0u, 1u, FALSE, TRUE },\n")
+    string(APPEND extra_codes "{ ${code}u, 0u },\n")
+    string(APPEND extra_links "{ ${id}u, ${index}u, ${key}u },\n")
+endforeach()
+change("${c}" "{ 65534u," "${extra_events}{ 65534u,")
+change("${cycle}" "{ 65534u," "${extra_cycles}{ 65534u,")
+change("${dtc}" "{ 0xfffffeu," "${extra_codes}{ 0xfffffeu,")
+change("${dtc}" "{ 65535u, 6u, 3u }"
+    "${extra_links}{ 65535u, 259u, 256u }")
+accept_config()
+run_dem(OFF)

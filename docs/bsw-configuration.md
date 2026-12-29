@@ -1645,6 +1645,18 @@ Neither may exceed the failed threshold. Deferred storage permits zero
 FDC-triggered DTC with either rule needs thresholds for all linked
 classes. Internal monitors report crossings directly.
 
+With [DTC entries](dem.md#event-memory-entries), each
+`Aosar_DemMemoryType` row needs the generated `Displacement` enum
+(`NONE` 0, `FULL` 1 or `PRIO_OCC` 2) and a `uint8` capacity from 1 to 255.
+Update older handwritten subsets and rebuild all consumers. Keep the
+generated trigger and priorities from 1 (highest) to 255. Native checks
+and initialization reject unknown strategies, zero capacity or priority
+and, with a DMC state block, too many distinct mapped codes per memory.
+For example, four references to three primary codes need three slots.
+An unmapped code and an equal value in a user memory consume none of
+those slots. Generic checks enum encoding and field types on target.
+Target-specific table values still need initialization on that target.
+
 For [native status](dem.md#aging-and-ordinary-indicators), list
 `Aosar_DemAgingDtcs` by increasing DTC index. Each row needs an event
 owner, a cycle index and a threshold of 1–255. Both compilers check

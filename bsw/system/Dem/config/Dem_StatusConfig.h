@@ -38,11 +38,20 @@ _Static_assert(
     "Invalid Dem cycle count");
 
 #ifdef AOSAR_NATIVE_DEM_DTC
+#if (AOSAR_DEM_COMBINE_ON_STORAGE) == STD_OFF
+_Static_assert((AOSAR_DEM_COMBINE_ON_STORAGE) == STD_OFF,
+               "Inconsistent Dem combination switch");
+#else
+_Static_assert((AOSAR_DEM_COMBINE_ON_STORAGE) == STD_ON,
+               "Inconsistent Dem combination switch");
+#endif /* (AOSAR_DEM_COMBINE_ON_STORAGE) == STD_OFF */
+_Static_assert(((uint32)AOSAR_DEM_DISPLACEMENT_NONE == 0u) &&
+                   ((uint32)AOSAR_DEM_DISPLACEMENT_FULL == 1u) &&
+                   ((uint32)AOSAR_DEM_DISPLACEMENT_PRIO_OCC == 2u),
+               "Invalid Dem displacement encoding");
 _Static_assert(
     ((AOSAR_DEM_CYCLE_HAS_DTCS) == STD_ON) &&
         ((AOSAR_DEM_DTC_TRANSLATION) == 1u) &&
-        (((AOSAR_DEM_COMBINE_ON_STORAGE) == STD_ON) ||
-         ((AOSAR_DEM_COMBINE_ON_STORAGE) == STD_OFF)) &&
         ((AOSAR_DEM_DTC_MEMORY_COUNT) > 0u) &&
         ((uint64)(AOSAR_DEM_DTC_MEMORY_COUNT) <= 31u) &&
         ((AOSAR_DEM_DTC_ATTRIBUTE_COUNT) > 0u) &&
@@ -111,9 +120,6 @@ _Static_assert(((AOSAR_DEM_DTC_IMMEDIATE_COUNT) > 0u) &&
                     (AOSAR_DEM_DTC_IMMEDIATE_COUNT)),
                "Invalid immediate Dem storage");
 #endif /* defined(AOSAR_DEM_DTC_IMMEDIATE_COUNT) */
-#if defined(DEM_HAS_IMMEDIATE) || defined(AOSAR_DEM_DTC_AGING_COUNT)
-#define DEM_HAS_TRIGGERS
-#endif /* DEM_HAS_IMMEDIATE or AOSAR_DEM_DTC_AGING_COUNT */
 
 #ifdef AOSAR_NATIVE_DEM_NVM
 /* Only aging adds the pending-after-removal byte to each event. The
@@ -264,6 +270,9 @@ static inline boolean Dem_ValidDtcs(void)
             ((i == 0u) && (m->Identifier != 0u)) ||
             ((i > 1u) &&
              (m->Identifier <= Aosar_DemMemories[i - 1u].Identifier)) ||
+            ((m->Displacement != AOSAR_DEM_DISPLACEMENT_NONE) &&
+             (m->Displacement != AOSAR_DEM_DISPLACEMENT_FULL) &&
+             (m->Displacement != AOSAR_DEM_DISPLACEMENT_PRIO_OCC)) ||
             ((m->Trigger != AOSAR_DEM_TRIGGER_ON_TEST_FAILED) &&
              (m->Trigger != AOSAR_DEM_TRIGGER_ON_CONFIRMED) &&
              (m->Trigger != AOSAR_DEM_TRIGGER_ON_FDC_THRESHOLD))) {
@@ -303,9 +312,12 @@ static inline boolean Dem_ValidDtcs(void)
         }
         previous = link->EventId;
     }
-#if (AOSAR_DEM_COMBINE_ON_STORAGE) == STD_OFF
-    _Static_assert((AOSAR_DEM_COMBINE_ON_STORAGE) == STD_OFF,
-                   "Inconsistent Dem combination switch");
+#ifdef AOSAR_NATIVE_DEM_NVM
+    /* DMC v2-v5 cannot distinguish displaced and resident histories.
+     * Count mapped codes once, ignoring unused codes and split events. */
+    uint8 mapped[AOSAR_DEM_DTC_MEMORY_COUNT] = { 0u };
+#endif /* defined(AOSAR_NATIVE_DEM_NVM) */
+#if defined(AOSAR_NATIVE_DEM_NVM) || ((AOSAR_DEM_COMBINE_ON_STORAGE) == STD_OFF)
     for (uint32 base = 0u; base < (AOSAR_DEM_DTC_COUNT); base += 2048u) {
         uint8 seen[256] = { 0u };
         for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
@@ -314,16 +326,24 @@ static inline boolean Dem_ValidDtcs(void)
                 const uint32 byte = (dtc - base) / 8u;
                 const uint8 bit = (uint8)(1u << (dtc % 8u));
                 if ((seen[byte] & bit) != 0u) {
+#if (AOSAR_DEM_COMBINE_ON_STORAGE) == STD_OFF
                     return FALSE;
+#else
+                    continue;
+#endif /* (AOSAR_DEM_COMBINE_ON_STORAGE) == STD_OFF */
                 }
                 seen[byte] |= bit;
+#ifdef AOSAR_NATIVE_DEM_NVM
+                const uint32 memory = Dem_MemoryOf(dtc);
+                if (mapped[memory] >= Aosar_DemMemories[memory].Capacity) {
+                    return FALSE;
+                }
+                ++mapped[memory];
+#endif /* defined(AOSAR_NATIVE_DEM_NVM) */
             }
         }
     }
-#else
-    _Static_assert((AOSAR_DEM_COMBINE_ON_STORAGE) == STD_ON,
-                   "Inconsistent Dem combination switch");
-#endif /* (AOSAR_DEM_COMBINE_ON_STORAGE) == STD_OFF */
+#endif /* Persistent status or no event combination */
     return TRUE;
 }
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
@@ -410,7 +430,7 @@ static inline uint32 Dem_FirstIndex(uint32 dtc)
 
 #endif /* defined(DEM_HAS_IMMEDIATE) */
 
-#ifdef DEM_HAS_TRIGGERS
+#if defined(DEM_HAS_IMMEDIATE) || defined(AOSAR_DEM_DTC_AGING_COUNT)
 /* First writes and aging require an FDC threshold for each member.
  * An internal monitor supplies its own notification. */
 static inline boolean Dem_HasTrigger(uint32 index)
@@ -486,6 +506,6 @@ static inline boolean Dem_ValidTriggers(void)
 #endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
     return TRUE;
 }
-#endif /* defined(DEM_HAS_TRIGGERS) */
+#endif /* First writes or aging */
 
 #endif /* DEM_STATUSCONFIG_H */

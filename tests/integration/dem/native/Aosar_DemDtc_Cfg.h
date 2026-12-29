@@ -23,6 +23,13 @@
 
 typedef enum
 {
+    AOSAR_DEM_DISPLACEMENT_NONE,    /**< Keep every resident. */
+    AOSAR_DEM_DISPLACEMENT_FULL,    /**< Prefer passive victims. */
+    AOSAR_DEM_DISPLACEMENT_PRIO_OCC /**< Ignore active status. */
+} Aosar_DemDisplacementType;
+
+typedef enum
+{
     AOSAR_DEM_TRIGGER_ON_CONFIRMED,     /**< First confirmed trip. */
     AOSAR_DEM_TRIGGER_ON_FDC_THRESHOLD, /**< First FDC crossing. */
     AOSAR_DEM_TRIGGER_ON_TEST_FAILED    /**< First failed monitor result. */
@@ -34,7 +41,8 @@ typedef struct
     uint8 Identifier;    /**< User memory ID. */
     uint8 Capacity;      /**< Configured maximum entries. */
     uint8 StatusMask;    /**< Status bits visible to diagnostic clients. */
-    Aosar_DemStorageTriggerType Trigger; /**< First-occurrence condition. */
+    Aosar_DemDisplacementType Displacement; /**< Full-memory policy. */
+    Aosar_DemStorageTriggerType Trigger;    /**< First-occurrence condition. */
 } Aosar_DemMemoryType;
 
 typedef struct
@@ -63,7 +71,6 @@ extern const Aosar_DemDtcType Aosar_DemDtcs[AOSAR_DEM_DTC_COUNT];
 extern const Aosar_DemEventDtcType
     Aosar_DemEventDtcs[AOSAR_DEM_EVENT_DTC_COUNT];
 
-#ifdef AOSAR_NATIVE_DEM_NVM
 #ifdef AOSAR_DEM_NVM_IMMEDIATE_COUNT
 #define AOSAR_DEM_DTC_IMMEDIATE_COUNT 2u
 extern const uint32 Aosar_DemDtcLayoutId;
@@ -83,6 +90,5 @@ typedef struct
 extern const uint32 Aosar_DemAgingLayoutId;
 extern const Aosar_DemAgingType Aosar_DemAgingDtcs[AOSAR_DEM_DTC_AGING_COUNT];
 #endif /* defined(AOSAR_DEM_NVM_AGING_COUNT) */
-#endif /* defined(AOSAR_NATIVE_DEM_NVM) */
 
 #endif /* AOSAR_DEMDTC_CFG_H */

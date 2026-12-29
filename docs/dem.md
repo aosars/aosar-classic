@@ -42,7 +42,7 @@ them. The [regression](../tests/integration/dem.cmake) uses the host ECU.
 
 - Use nonzero, ascending `uint16` event IDs. Lookup accepts gaps. Class
   indices are zero-based within the algorithm. Monitor-internal events
-  use 65535 and take final results. With first writes or aging they also
+  use 65535 and take final results. With a DTC table they also
   accept a monitor's FDC threshold notification. Events requiring monitor data
   may coexist in the table but cannot use `Dem_SetEventStatus`.
 - Com deadline and CanSM bus-off references select standard BSW events
@@ -124,16 +124,58 @@ for that origin. Two memories may contain the same number. With combination
 enabled, clearing the selected DTC resets every linked event. Select
 `0xFFFFFF` to clear all DTCs in one memory. Poll `Dem_ClearDTC` after the
 main function completes the request. Completion refers to RAM. Shutdown
-commits deferred changes. The host has no entry displacement or snapshot
-allocator.
+commits deferred changes.
+
+## Event memory entries
+
+Each mapped DTC can occupy one slot in its origin. Members of a combined
+code share that slot. The same numeric code in another origin has its
+own slot. Client 0 can query either origin without changing its selection.
+
+- `Dem_GetNumberOfEventMemoryEntries` counts every occupied slot,
+  including an FDC entry before confirmation.
+- `Dem_GetEventMemoryOverflow` becomes true on an attempt to store a
+  new code in a full memory, even if displacement succeeds. Filling
+  the last free slot, refreshing a resident and reading the memory
+  do not set it. Only completing a clear of all DTCs in that origin
+  resets it during operation.
+
+Dem applies reports before a queued restart or clear. An FDC crossing
+can allocate early. A failure or pending transition admits a code in
+the failed or FDC profile. Confirmation also admits a code, including
+when a lower confirmation threshold causes the transition. Dem folds
+each code once per update. The first potential trigger queues it.
+Each transition from zero to one failed member moves its request to
+the tail. This includes a pass by one member followed by another
+member's failure in the same main period. Overlapping failures keep
+the combined test failed and do not refresh its position. If an
+earlier admission displaces the code, its queued request expires.
+A new report can request storage again.
+
+A memory holds 1 to 255 entries. `NONE` keeps every resident. For
+`FULL` and `PRIO_OCC`, a smaller priority number wins. A tested
+resident is protected against equal priority this cycle. Among eligible
+residents, choose the lowest priority first. `FULL` prefers a passive
+entry at that priority. Both policies break remaining ties by taking
+the oldest. Rejection leaves the resident intact. Displacement resets
+pending, confirmed and confirmation progress for every victim member.
+The generated aging policy controls bit 5 when present.
+
+**Persistence limit.** Use RAM for competing entries. DMC v2–v5 have
+no victim, order or overflow fields. A native state owner requires
+enough slots for every distinct mapped code in each origin. Restore
+uses the aging phase, then the first-write flag where available,
+otherwise confirmed or failed-since-clear history. A preliminary
+FDC-only entry without either marker lasts for the current boot.
+Changing capacity does not change the block layout or consume padding.
 
 ## Aging and ordinary indicators
 
 Select one mapped DTC as client 0 and call `Aosar_Dem_GetAging` for the
 host view. `Stored` covers a DTC admitted by the memory trigger, including
 one awaiting a pass. `Up` counts completed eligible cycles and `Down`
-counts those remaining. With aging disabled the result is false, 0 and
-255. Selection of all DTCs cannot return an individual counter.
+counts those remaining. Without aging, `Stored` still reports occupancy
+and the counters return 0 and 255. Selection of all DTCs cannot return an individual counter.
 
 1. A failed result restarts progress. Only a rising counter or timer
    crossing the FDC threshold can create a preliminary entry. A later
@@ -152,7 +194,8 @@ counts those remaining. With aging disabled the result is false, 0 and
 
 Call `Dem_GetIndicatorStatus` with the generated ID after the scheduled
 update. Each event and lamp pair counts the first failure in a cycle
-once. A failure resets healing. Untested cycles pause both counters.
+once. Displacement clears pending but leaves the lamp's failed cycle
+count intact. A failure resets healing. Untested cycles pause both counters.
 A clean cycle resets partial activation or advances healing. If all
 healing limits for the event are zero, a qualified pass releases the
 active requests in that update. A subsequent failure starts at one even
@@ -232,6 +275,22 @@ request on event 65535. At shutdown only its status byte (`0xAF` to
 configurator's status reader also accepted a fresh event with an
 external request, saved as `0x50` while its live status was `0xD0`.
 
+The [memory regression](../tests/integration/dem_memory.cmake) exercises
+one, two and 255 slots, all three displacement policies and a 256th
+mapped primary code. It checks a shared code, an independent user
+origin, interleaved reports on both bus profiles, aging and full
+versus single clear. It also checks that a second failure following
+displacement cannot light a two-cycle lamp in the same cycle.
+The policy tests also replay 20736 v4 and 65536 v5 report sequences
+and scheduling combinations, comparing the full image and restart.
+
+In copies of the configurator's `dem-aging` and `dem-indicators`
+packages paired with `comm`, native and Generic checks accept three
+primary slots, reject two and one with state storage, then accept
+three again. Volatile copies without the block or immediate list
+exercise one and two slots. A C99 application reopens four existing
+v4/v5 CAN images with one primary entry and no extra write.
+
 The [policy regression](../tests/integration/dem_policy.cmake) checks
 v4 and v5 with thresholds 1 and 255, same-cycle reports, healing, WIR,
 independent memories, invalid records and target-only policy changes.
@@ -269,7 +328,7 @@ under SWS_Dem_00203 remains open.
 The [R26-11 Dem](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf)
 and [NvM](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf)
 specifications extend beyond this serial profile. Multiple Dcm clients,
-memory displacement, physical lamps, SHORT and ON_DEMAND modes, OBD
+persistent displacement, snapshots, physical lamps, SHORT and ON_DEMAND modes, OBD
 MIL, migration, enable conditions, monitor data, FiM, multiple
 blocks, MemIf, real media, power interruption and concurrency still
 need implementation or target evidence.

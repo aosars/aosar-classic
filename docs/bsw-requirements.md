@@ -16,10 +16,10 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1540 distinct entries cover 272 service, callback and scheduler definitions
+The 1572 distinct entries cover 274 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 178 bindings count each definition once, even with several instances.
+The 180 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 206 | 20 | 20 | 127 | 79 | 0 | 0 | 0 | 0 |
+| Dem | 238 | 22 | 22 | 151 | 87 | 0 | 0 | 0 | 0 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1540 | 272 | 178 | 1071 | 261 | 1 | 181 | 10 | 16 |
+| Total | 1572 | 274 | 180 | 1095 | 269 | 1 | 181 | 10 | 16 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1584,7 +1584,11 @@ cycle (SWS_Dem_01214). `test_combined_order` swaps both members and
 separates the reports by zero or one tick (SWS_Dem_00489).
 `test_fdc_aging` and `test_falling_counter` check 255 cycles, bit 5,
 upward crossings, a decreasing counter and a timer above threshold.
-SWS_Dem_00786 stays P pending general entry allocation and displacement.
+SWS_Dem_00786 moves to H. `test_fdc` checks actual allocation on
+counter and time crossings without aging or first writes. SWS_Dem_00442
+moves to H. `test_aging` verifies release of a combined entry, reset of
+both members and rearming the first write. `test_batching` compares
+every byte and checks restart in 20736 v4 and 65536 v5 cases.
 
 `test_lamps` and `test_long_healing` cover service encodings, simultaneous
 owners, WIR arbitration, the last binding and 255 failed and clean cycles.
@@ -1599,9 +1603,31 @@ Generic rejects target-only changes to policy flags and field types.
 shutdown retry combinations for V01 and E09. E09 also checks timer
 class ownership across 255, 256 and 65534.
 
-H covers the serial host with client 0 and DMC v2–v5. Service definitions
-and ECUC entries remain P. SWS_Dem_00442 still needs full event memory
-management. SWS_Dem_00395 and SWS_Dem_01361 remain P pending OBD MIL
+E12 uses the [memory fixture](../tests/integration/dem_memory.cmake).
+`test_one_slot`, `test_lower_priority` and `test_confirmation` cover
+equal-priority protection, rejection, confirmation and requalification.
+`test_rank` reverses report order to separate FULL's passive preference
+from PRIO_OCC chronology. `test_priority` puts priority before activity.
+`test_recency` and `test_interleaved` check overlapping failures,
+cross-member recovery and the last combined TF rise on both bus profiles
+(SWS_Dem_00787). `test_displaced_request` discards a displaced code's
+stale request. `test_members` checks both bit 5 policies and a pending
+transition alone (SWS_Dem_00784). `test_pending` retries after recovery
+before confirmation (SWS_Dem_00922). `test_lamp_cycles` verifies one
+failed lamp cycle across displacement (SWS_Dem_00501).
+`test_aging_release` retains overflow when
+aging frees the slot. `test_full_range` uses 256 distinct primary codes
+against 255 slots. `test_memory` checks origin isolation, pointers,
+invalid clients, clear and restart. Generic rejects target-only capacity
+or strategy type changes and enum renumbering, then accepts restoration.
+
+E12 H covers serial RAM displacement with default pending and confirmed
+resets. The generator does not expose those two switches. Reallocation
+with resets disabled, diagnostic record capture, persistent contention
+and multi-client service contracts remain open.
+
+H covers serial client 0 and DMC v2–v5 for stored state. Service definitions
+and ECUC entries remain P. SWS_Dem_00395 and SWS_Dem_01361 remain P pending OBD MIL
 and the SHORT and ON_DEMAND modes. RTE, concurrency, migration and
 MemIf remain open.
 
@@ -1618,6 +1644,7 @@ MemIf remain open.
 | E09 | H | [SWS_Dem_01237][E09] | First occurrence and shutdown storage |
 | E10 | H | [SWS_Dem_00493][E10] | DTC aging and reoccurrence |
 | E11 | H | [SWS_Dem_00566][E11] | Ordinary indicators and WIR |
+| E12 | H | [SWS_Dem_00397][E12] | Event memory, overflow and displacement |
 | V01 | H | [SWS_NvM_00195][V01] | Single-block queue and result |
 
 [E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
@@ -1631,6 +1658,7 @@ MemIf remain open.
 [E09]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=231
 [E10]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=155
 [E11]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=159
+[E12]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=101
 [V01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf#page=86
 
 ## ComM

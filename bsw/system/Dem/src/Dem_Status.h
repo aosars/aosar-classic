@@ -19,6 +19,7 @@
 
 #include "Dem.h"
 #include "Dem_Config.h"
+#include "Rte_Dem_Type.h"
 #include "Std_Types.h"
 
 /** @brief Uncompleted since clear and in this cycle (SWS_Dem_00385). */
@@ -36,6 +37,70 @@ typedef struct
 } Dem_HistoryType;
 
 #ifdef AOSAR_NATIVE_DEM_DTC
+/**
+ * @brief Check the active client.
+ * @param[in] api Service ID for diagnostics.
+ * @param[in] client Host client zero.
+ * @retval TRUE Valid client after initialization.
+ * @retval FALSE Invalid client or phase with DET off.
+ * @note DET stops the host on an invalid client or phase.
+ */
+boolean Dem_Client(uint8 api, uint8 client);
+
+/**
+ * @brief Resolve a configured destination.
+ * @param[in] origin Primary or user memory.
+ * @return Memory index or the memory count for an unknown origin.
+ */
+uint32 Dem_Memory(Dem_DTCOriginType origin);
+
+/**
+ * @brief Get unmasked readiness and failure bits during admission.
+ * @param[in] dtc Mapped DTC index in the current batch.
+ * @return Combined UDS history excluding automatic lamp requests.
+ */
+uint8 Dem_EntryStatus(uint32 dtc);
+
+/**
+ * @brief Reset occupancy and overflow.
+ * @param[in] memory Valid destination index.
+ */
+void Dem_ClearMemory(uint32 memory);
+
+/**
+ * @brief Release one code without resetting overflow.
+ * @param[in] dtc Valid DTC index.
+ */
+void Dem_FreeEntry(uint32 dtc);
+
+/**
+ * @brief Query current membership.
+ * @param[in] dtc Valid DTC index.
+ * @retval TRUE The DTC owns a slot.
+ * @retval FALSE The DTC is absent from its destination.
+ */
+boolean Dem_Stored(uint32 dtc);
+
+/**
+ * @brief Try to allocate one slot in the configured destination.
+ * @param[in] dtc Mapped DTC index.
+ * @param[in] refresh Move an existing code to newest on a new failure.
+ * @note At capacity, latch overflow and either displace the eligible
+ *       victim or leave all entries intact. Serialize with status updates.
+ */
+void Dem_StoreEntry(uint32 dtc, boolean refresh);
+
+/**
+ * @brief Retire the status of a displaced DTC and all its members.
+ * @param[in] dtc Resident DTC index.
+ */
+void Dem_Displace(uint32 dtc);
+
+#ifdef AOSAR_NATIVE_DEM_NVM
+/** @brief Rebuild noncompeting entries from validated DMC history. */
+void Dem_RestoreEntries(void);
+#endif /* defined(AOSAR_NATIVE_DEM_NVM) */
+
 /* Mappings follow the strictly ascending event table. Return the DTC
  * count for an unmapped event. */
 static inline uint32 Dem_EventDtc(uint32 event)
@@ -151,11 +216,11 @@ extern boolean Dem_Occurred[AOSAR_DEM_DTC_IMMEDIATE_COUNT];
 void Dem_StatusPreInit(void);
 
 /**
- * @brief Recover monitor state unless an early report takes precedence.
+ * @brief Resolve the latest qualified report against committed history.
  * @param[in] index Valid event table index.
- * @return Synchronous status to publish after Init.
+ * @return Live monitor status, including reports before Init.
  */
-Dem_MonitorStatusType Dem_InitialMonitor(uint32 index);
+Dem_MonitorStatusType Dem_ReportedMonitor(uint32 index);
 
 /** @brief Finish reports before a queued restart or clear. */
 void Dem_ProcessStatus(void);
@@ -169,13 +234,13 @@ void Dem_ProcessStatus(void);
  */
 boolean Dem_Record(uint32 index, boolean failed);
 
-#ifdef DEM_HAS_TRIGGERS
+#ifdef AOSAR_NATIVE_DEM_DTC
 /**
  * @brief Latch a storage threshold crossing until scheduled processing.
  * @param[in] index Valid event table index.
  */
 void Dem_FdcReached(uint32 index);
-#endif /* defined(DEM_HAS_TRIGGERS) */
+#endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 
 /**
  * @brief Reset debounce progress and set the monitor after a cycle or clear.
