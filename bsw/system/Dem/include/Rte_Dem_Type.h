@@ -48,4 +48,23 @@ typedef uint8 Dem_DebounceResetStatusType;
 #define DEM_DEBOUNCE_STATUS_FREEZE 0u
 #define DEM_DEBOUNCE_STATUS_RESET  1u
 
+/** @brief ISO 14229 event and DTC flags (SWS_Dem_00928). */
+typedef uint8 Dem_UdsStatusByteType;
+#define DEM_UDS_STATUS_TF     0x01u
+#define DEM_UDS_STATUS_TFTOC  0x02u
+#define DEM_UDS_STATUS_PDTC   0x04u
+#define DEM_UDS_STATUS_CDTC   0x08u
+#define DEM_UDS_STATUS_TNCSLC 0x10u
+#define DEM_UDS_STATUS_TFSLC  0x20u
+#define DEM_UDS_STATUS_TNCTOC 0x40u
+#define DEM_UDS_STATUS_WIR    0x80u
+
+/** @brief Three-byte UDS code format (SWS_Dem_00933). */
+typedef uint8 Dem_DTCFormatType;
+#define DEM_DTC_FORMAT_UDS 1u
+
+/** @brief Primary or 0x0100 plus the configured user ID (SWS_Dem_00934). */
+typedef uint16 Dem_DTCOriginType;
+#define DEM_DTC_ORIGIN_PRIMARY_MEMORY 0x0001u
+
 #endif /* RTE_DEM_TYPE_H */

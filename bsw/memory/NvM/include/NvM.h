@@ -11,7 +11,7 @@
 
 /**
  * @file NvM.h
- * @brief Serial NvM service for a permanent RAM block.
+ * @brief Serial NvM service for one block and optional temporary RAM.
  */
 
 #ifndef NVM_H
@@ -80,9 +80,11 @@ Std_ReturnType NvM_GetErrorStatus(NvM_BlockIdType BlockId,
                                   NvM_RequestResultType *RequestResultPtr);
 
 /**
- * @brief Queue a read into permanent RAM.
+ * @brief Queue an exact-length read into permanent or caller-provided RAM.
  * @param[in] BlockId Configured block handle.
- * @param[out] NvM_DstPtr NULL_PTR selects the permanent block.
+ * @param[out] NvM_DstPtr Static writable uint8 array of NvM_Block.Length bytes
+ * or NULL_PTR for the permanent block. Reserve until the job completes.
+ * @note On failure the destination may contain partial data. Discard it.
  * @retval E_OK The request is pending.
  * @retval E_NOT_OK Invalid request, uninitialized queue or block busy.
  * @see SWS_NvM_00454
@@ -90,9 +92,10 @@ Std_ReturnType NvM_GetErrorStatus(NvM_BlockIdType BlockId,
 Std_ReturnType NvM_ReadBlock(NvM_BlockIdType BlockId, void *NvM_DstPtr);
 
 /**
- * @brief Queue a write from permanent RAM. Keep it unchanged while pending.
+ * @brief Queue a write from permanent or caller-provided RAM.
  * @param[in] BlockId Configured block handle.
- * @param[in] NvM_SrcPtr NULL_PTR selects the permanent block.
+ * @param[in] NvM_SrcPtr Static uint8 array of NvM_Block.Length bytes or
+ * NULL_PTR for the permanent block. Keep unchanged until completion.
  * @retval E_OK The request is pending.
  * @retval E_NOT_OK Invalid request, uninitialized queue or block busy.
  * @see SWS_NvM_00455

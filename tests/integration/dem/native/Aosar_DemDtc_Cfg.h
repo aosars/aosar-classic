@@ -1,0 +1,74 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file Aosar_DemDtc_Cfg.h
+ * @brief Subset of generated DTC fields consumed by the status profile.
+ */
+
+#ifndef AOSAR_DEMDTC_CFG_H
+#define AOSAR_DEMDTC_CFG_H
+
+#include "Std_Types.h"
+#ifdef AOSAR_NATIVE_DEM_NVM
+#include "Aosar_DemNvM_Cfg.h"
+#endif /* defined(AOSAR_NATIVE_DEM_NVM) */
+
+#define AOSAR_DEM_DTC_MEMORY_COUNT    2u
+#define AOSAR_DEM_DTC_ATTRIBUTE_COUNT 2u
+#define AOSAR_DEM_DTC_COUNT           5u
+#define AOSAR_DEM_EVENT_DTC_COUNT     5u
+#define AOSAR_DEM_COMBINE_ON_STORAGE  STD_ON
+#define AOSAR_DEM_DTC_TRANSLATION     1u
+
+typedef enum
+{
+    AOSAR_DEM_TRIGGER_ON_CONFIRMED,     /**< First confirmed trip. */
+    AOSAR_DEM_TRIGGER_ON_FDC_THRESHOLD, /**< First FDC crossing. */
+    AOSAR_DEM_TRIGGER_ON_TEST_FAILED    /**< First failed monitor result. */
+} Aosar_DemStorageTriggerType;
+
+typedef struct
+{
+    boolean UserDefined; /**< FALSE for primary. */
+    uint8 Identifier;    /**< User memory ID. */
+    uint8 Capacity;      /**< Configured maximum entries. */
+    uint8 StatusMask;    /**< Status bits visible to diagnostic clients. */
+    Aosar_DemStorageTriggerType Trigger; /**< First-occurrence condition. */
+} Aosar_DemMemoryType;
+
+typedef struct
+{
+    uint8 MemoryIndex; /**< Storage destination row. */
+    uint8 Priority;    /**< One is highest. */
+} Aosar_DemDtcAttributesType;
+
+typedef struct
+{
+    uint32 Value;           /**< Three-byte UDS code. */
+    uint16 AttributesIndex; /**< Index of the attributes row. */
+} Aosar_DemDtcType;
+
+typedef struct
+{
+    uint16 EventId;    /**< Sparse key. */
+    uint16 EventIndex; /**< Event row. */
+    uint16 DtcIndex;   /**< DTC row. */
+} Aosar_DemEventDtcType;
+
+extern const Aosar_DemMemoryType Aosar_DemMemories[AOSAR_DEM_DTC_MEMORY_COUNT];
+extern const Aosar_DemDtcAttributesType
+    Aosar_DemDtcAttributes[AOSAR_DEM_DTC_ATTRIBUTE_COUNT];
+extern const Aosar_DemDtcType Aosar_DemDtcs[AOSAR_DEM_DTC_COUNT];
+extern const Aosar_DemEventDtcType
+    Aosar_DemEventDtcs[AOSAR_DEM_EVENT_DTC_COUNT];
+
+#ifdef AOSAR_NATIVE_DEM_NVM
+#if (AOSAR_DEM_NVM_STATE_VERSION) == 3u
+#define AOSAR_DEM_DTC_IMMEDIATE_COUNT 2u
+extern const uint32 Aosar_DemDtcLayoutId;
+extern const uint16 Aosar_DemImmediateDtcs[AOSAR_DEM_DTC_IMMEDIATE_COUNT];
+#endif /* (AOSAR_DEM_NVM_STATE_VERSION) == 3u */
+#endif /* defined(AOSAR_NATIVE_DEM_NVM) */
+
+#endif /* AOSAR_DEMDTC_CFG_H */

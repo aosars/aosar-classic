@@ -20,9 +20,12 @@
 #include "Rte_Dem_Type.h"
 #include "SchM_Dem.h"
 #include "Std_Types.h"
-#ifdef DEM_HAS_COUNTER_SLOTS
+#ifdef AOSAR_NATIVE_DEM_STATUS
+#include "Dem_Status.h"
+#endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
+#ifdef DEM_HAS_STORAGE
 #include "Dem_Storage.h"
-#endif /* defined(DEM_HAS_COUNTER_SLOTS) */
+#endif /* defined(DEM_HAS_STORAGE) */
 #if (DEM_DEV_ERROR_DETECT) == STD_ON
 #include "Det.h"
 #endif /* (DEM_DEV_ERROR_DETECT) == STD_ON */
@@ -36,10 +39,11 @@
 
 typedef enum
 {
-    DEM_COLD,       /**< No reports accepted. */
-    DEM_EARLY,      /**< Only volatile reports are available. */
-    DEM_ACTIVE,     /**< All configured services are ready. */
-    DEM_RETRY_WRITE /**< Stored counters frozen for a shutdown retry. */
+    DEM_COLD,    /**< No reports accepted. */
+    DEM_EARLY,   /**< Only volatile reports are available. */
+    DEM_ACTIVE,  /**< All configured services are ready. */
+    DEM_STOPPED, /**< Shutdown complete. Volatile reports remain available. */
+    DEM_RETRY_WRITE /**< Storage frozen for a shutdown retry. */
 } Dem_PhaseType;
 
 #if (AOSAR_DEM_TIME_CLASS_COUNT) > 0u
@@ -59,7 +63,11 @@ typedef struct
 static Dem_PhaseType Dem_Phase;
 static Dem_MonitorStatusType Dem_Status[AOSAR_DEM_EVENT_COUNT];
 #if (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u
+#ifdef DEM_HAS_COUNTER_SLOTS
+sint16 Dem_Counters[AOSAR_DEM_EVENT_COUNT];
+#else
 static sint16 Dem_Counters[AOSAR_DEM_EVENT_COUNT];
+#endif /* defined(DEM_HAS_COUNTER_SLOTS) */
 #endif /* (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u */
 #if (AOSAR_DEM_TIME_CLASS_COUNT) > 0u
 static Dem_TimerType Dem_Timers[AOSAR_DEM_EVENT_COUNT];
@@ -72,7 +80,11 @@ static Dem_TimerType Dem_Timers[AOSAR_DEM_EVENT_COUNT];
 #include "Dem_MemMap.h"
 
 /* MISRA C:2025 R17.11 deviation. Det_ReportError stops with DET on. */
+#ifdef AOSAR_NATIVE_DEM_STATUS
+void Dem_Error(uint8 api, uint8 error)
+#else
 static void Dem_Error(uint8 api, uint8 error)
+#endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
 {
 #if (DEM_DEV_ERROR_DETECT) == STD_ON
     (void)Det_ReportError(DEM_MODULE_ID, 0u, api, error);
@@ -98,6 +110,33 @@ static void Dem_ClearProgress(uint32 index)
 #endif /* Both Dem class counts are zero */
 }
 
+#ifdef AOSAR_NATIVE_DEM_STATUS
+boolean Dem_Ready(uint8 api, boolean early)
+{
+    if ((Dem_Phase == DEM_ACTIVE) || (early && (Dem_Phase == DEM_EARLY))) {
+        return TRUE;
+    }
+    Dem_Error(api, DEM_E_UNINIT);
+    return FALSE;
+}
+
+void Dem_ResetMonitor(uint32 index, Dem_MonitorStatusType status)
+{
+    Dem_ClearProgress(index);
+    Dem_Status[index] = status;
+}
+#endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
+
+static void Dem_Qualify(uint32 index, boolean failed)
+{
+#ifdef AOSAR_NATIVE_DEM_STATUS
+    const boolean result = Dem_Record(index, failed);
+#else
+    const boolean result = failed;
+#endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
+    Dem_Status[index] = result ? DEM_MONITOR_STATUS_TF : 0u;
+}
+
 void Dem_PreInit(void)
 {
     if ((Dem_Phase == DEM_RETRY_WRITE) || (Dem_Phase == DEM_ACTIVE)) {
@@ -109,22 +148,31 @@ void Dem_PreInit(void)
             Dem_ClearProgress(i);
             Dem_Status[i] = DEM_MONITOR_STATUS_TNCTOC;
         }
+#ifdef AOSAR_NATIVE_DEM_STATUS
+        Dem_StatusPreInit();
+#endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
         Dem_Phase = DEM_EARLY;
     }
 }
 
 void Dem_Init(const Dem_ConfigType *ConfigPtr)
 {
-    if ((ConfigPtr != NULL_PTR) || (Dem_Phase != DEM_EARLY)) {
+    if ((ConfigPtr != NULL_PTR) ||
+        ((Dem_Phase != DEM_EARLY) && (Dem_Phase != DEM_STOPPED))) {
         Dem_Error(0x02u, DEM_E_INIT_FAILED);
         return;
     }
-#ifdef DEM_HAS_COUNTER_SLOTS
-    if (!Dem_RestoreCounters(Dem_Counters)) {
+#ifdef DEM_HAS_STORAGE
+    if (!Dem_Restore()) {
         Dem_Error(0x02u, DEM_E_INIT_FAILED);
         return;
     }
-#endif /* defined(DEM_HAS_COUNTER_SLOTS) */
+#endif /* defined(DEM_HAS_STORAGE) */
+#ifdef AOSAR_NATIVE_DEM_STATUS
+    for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_COUNT); ++i) {
+        Dem_Status[i] = Dem_InitialMonitor(i);
+    }
+#endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
     Dem_Phase = DEM_ACTIVE;
 }
 
@@ -134,23 +182,37 @@ void Dem_Shutdown(void)
         Dem_Error(0x03u, DEM_E_UNINIT);
         return;
     }
-#ifdef DEM_HAS_COUNTER_SLOTS
+#ifdef AOSAR_NATIVE_DEM_STATUS
+    if (Dem_Phase == DEM_ACTIVE) {
+        Dem_ProcessStatus();
+    }
+#endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
+#ifdef DEM_HAS_STORAGE
     Dem_Phase = DEM_RETRY_WRITE;
-    if (!Dem_SaveCounters(Dem_Counters)) {
+    if (!Dem_Save()) {
         return;
     }
-#endif /* defined(DEM_HAS_COUNTER_SLOTS) */
-    Dem_Phase = DEM_EARLY;
+#endif /* defined(DEM_HAS_STORAGE) */
+#ifdef AOSAR_NATIVE_DEM_STATUS
+    Dem_StatusPreInit();
+#endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
+    Dem_Phase = DEM_STOPPED;
 }
 
 /* SWS_Dem_00676. Only volatile monitors may report during startup and
  * shutdown. Never expose stale monitor status through a read service. */
 static uint32 Dem_Lookup(uint8 api, Dem_EventIdType id, boolean update)
 {
+#ifdef AOSAR_NATIVE_DEM_STATUS
+    if (!(update && (Dem_Phase == DEM_STOPPED)) && !Dem_Ready(api, update)) {
+        return AOSAR_DEM_EVENT_COUNT;
+    }
+#else
     if ((Dem_Phase == DEM_COLD) || (!update && (Dem_Phase != DEM_ACTIVE))) {
         Dem_Error(api, DEM_E_UNINIT);
         return AOSAR_DEM_EVENT_COUNT;
     }
+#endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
     const uint32 index = Dem_FindEvent(id);
     if (index == (AOSAR_DEM_EVENT_COUNT)) {
         Dem_Error(api, DEM_E_PARAM_DATA);
@@ -188,14 +250,19 @@ static void Dem_Step(uint32 index, const Aosar_DemCounterClassType *cfg,
     }
     if (value >= cfg->FailedThreshold) {
         value = cfg->FailedThreshold;
-        Dem_Status[index] = DEM_MONITOR_STATUS_TF;
+        Dem_Qualify(index, TRUE);
     } else if (value <= cfg->PassedThreshold) {
         value = cfg->PassedThreshold;
-        Dem_Status[index] = 0u;
+        Dem_Qualify(index, FALSE);
     } else {
         /* The last qualified result remains visible. */
     }
     Dem_Counters[index] = (sint16)value;
+#if defined(DEM_HAS_IMMEDIATE) && defined(AOSAR_DEM_COUNTER_FDC)
+    if ((cfg->FdcThreshold > 0) && (value >= cfg->FdcThreshold)) {
+        Dem_FdcReached(index);
+    }
+#endif /* Immediate counter trigger */
 }
 #endif /* (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u */
 
@@ -223,7 +290,7 @@ static void Dem_Arm(uint32 index, Dem_EventStatusType report)
     if ((report == DEM_EVENT_STATUS_FAILED) ||
         (report == DEM_EVENT_STATUS_PASSED)) {
         timer->Elapsed = limit;
-        Dem_Status[index] = failing ? DEM_MONITOR_STATUS_TF : 0u;
+        Dem_Qualify(index, failing);
     }
     timer->Running = timer->Elapsed < limit;
 }
@@ -237,6 +304,14 @@ Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
         return E_NOT_OK;
     }
     const Aosar_DemEventConfigType *event = &Aosar_DemEvents[index];
+#ifdef DEM_HAS_IMMEDIATE
+    if ((EventStatus == DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED) &&
+        (event->Algorithm == AOSAR_DEM_MONITOR_INTERNAL) &&
+        (event->ReportingType == AOSAR_DEM_STANDARD_REPORTING)) {
+        Dem_FdcReached(index);
+        return E_OK;
+    }
+#endif /* defined(DEM_HAS_IMMEDIATE) */
     if (EventStatus > DEM_EVENT_STATUS_PREFAILED) {
         Dem_Error(0x04u, DEM_E_PARAM_DATA);
         return E_NOT_OK;
@@ -261,15 +336,14 @@ Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
     }
 #endif /* (AOSAR_DEM_TIME_CLASS_COUNT) > 0u */
     /* The validated table leaves only monitor-internal reports. */
-    Dem_Status[index] =
-        (EventStatus == DEM_EVENT_STATUS_FAILED) ? DEM_MONITOR_STATUS_TF : 0u;
+    Dem_Qualify(index, EventStatus == DEM_EVENT_STATUS_FAILED);
     return E_OK;
 }
 
 void Dem_MainFunction(void)
 {
 #if (AOSAR_DEM_TIME_CLASS_COUNT) > 0u
-    if (Dem_Phase != DEM_COLD) {
+    if ((Dem_Phase != DEM_COLD) && (Dem_Phase != DEM_RETRY_WRITE)) {
         const uint32 period = AOSAR_DEM_MAIN_PERIOD_US;
         for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_COUNT); ++i) {
             Dem_TimerType *timer = &Dem_Timers[i];
@@ -278,14 +352,28 @@ void Dem_MainFunction(void)
                 if ((limit - timer->Elapsed) <= period) {
                     timer->Elapsed = limit;
                     timer->Running = FALSE;
-                    Dem_Status[i] = timer->Failing ? DEM_MONITOR_STATUS_TF : 0u;
+                    Dem_Qualify(i, timer->Failing);
                 } else {
                     timer->Elapsed += period;
                 }
+#if defined(DEM_HAS_IMMEDIATE) && defined(AOSAR_DEM_TIME_FDC)
+                const uint32 trigger =
+                    Aosar_DemTimeClasses[Aosar_DemEvents[i].ClassIndex]
+                        .FdcThresholdUs;
+                if (timer->Failing && (trigger > 0u) &&
+                    (timer->Elapsed >= trigger)) {
+                    Dem_FdcReached(i);
+                }
+#endif /* Immediate timer trigger */
             }
         }
     }
 #endif /* (AOSAR_DEM_TIME_CLASS_COUNT) > 0u */
+#ifdef AOSAR_NATIVE_DEM_STATUS
+    if (Dem_Phase == DEM_ACTIVE) {
+        Dem_ProcessStatus();
+    }
+#endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
 }
 
 Std_ReturnType

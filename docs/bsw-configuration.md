@@ -1631,6 +1631,24 @@ A state-only block may omit the slot table if no event requests counter
 storage. Generic builds run the native checker, compile the target type
 and size checks and compare `CANSM_DEM_SUPPORT`. Both builds reject ECU
 overrides of the Dem and NvM development error switches.
+
+For native status add `AOSAR_ENABLE_DEM_STATUS=ON` and the
+[cycle and optional DTC pairs](dem.md#select-the-binding). Check ascending
+cycle keys, acyclic leading indices, nonzero confirmation thresholds and
+the event ID at each position. DTC values must be ordered within each
+memory. Verify attribute, memory and immediate indices before lookup.
+A nonzero FDC storage threshold requires a matching memory trigger for
+at least one event using that class. Keep counter and timer indices
+separate. Counter thresholds start at 1 and time thresholds at 1000 µs.
+Neither may exceed the failed threshold. Deferred storage permits zero
+(absent). Immediate FDC storage needs a threshold for each linked class.
+Internal monitors report the crossing directly.
+
+A status block must match its cycle layout and DMC v2/v3 record length.
+The two builds must agree on table dimensions, field widths, combination
+and optional FDC settings. Match the host and target table initializers
+separately if the ECU uses conditional compilation.
+
 CMake treats the resolved ECU directory as a literal path for both
 table selection and header tracking. Ninja detects backdated changes
 to either file.

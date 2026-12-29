@@ -7,6 +7,7 @@
  */
 
 #include "Dem.h"
+#include <Dem_Cfg.h>
 #include "Aosar_DemNvM.h"
 #include <Aosar_DemNvM_Cfg.h>
 #include "Aosar_HostCan.h"
@@ -32,7 +33,8 @@
 
 #include <string.h>
 
-/* Independently encoded counters 2, -2 and -32768 with CRC-32/ISO-HDLC. */
+/* Independently encoded counters 2, -2 and -32768 with CRC-32/ISO-HDLC.
+ * The external owner's legacy WIR on event 65535 must survive every write. */
 static const uint8 expected[AOSAR_DEM_NVM_BYTES] = {
 #ifdef AOSAR_DEM_NVM_STATE_VERSION
     0x44u, 0x4du, 0x43u, 0x03u, 0x78u, 0x56u, 0x34u, 0x12u, 0x03u, 0x00u, 0x02u,
@@ -40,8 +42,8 @@ static const uint8 expected[AOSAR_DEM_NVM_BYTES] = {
     0x15u, 0x00u, 0x00u, 0x80u, 0x01u, 0x00u, 0x02u, 0x01u, 0x01u, 0x00u, 0x50u,
     0x00u, 0x01u, 0x02u, 0x00u, 0x50u, 0x00u, 0x01u, 0x0bu, 0x00u, 0x50u, 0x00u,
     0x01u, 0x0du, 0x00u, 0x50u, 0x00u, 0x01u, 0x15u, 0x00u, 0x50u, 0x00u, 0x01u,
-    0xfeu, 0xffu, 0x50u, 0x00u, 0x01u, 0xffu, 0xffu, 0x50u, 0x00u, 0x01u, 0x01u,
-    0x00u, 0x00u, 0xf2u, 0xf2u, 0x5cu, 0x42u
+    0xfeu, 0xffu, 0x50u, 0x00u, 0x01u, 0xffu, 0xffu, 0xafu, 0x00u, 0x01u, 0x01u,
+    0x00u, 0x00u, 0x3eu, 0x59u, 0x98u, 0xa6u
 #else
     0x44u, 0x4du, 0x43u, 0x01u, 0x78u, 0x56u, 0x34u, 0x12u, 0x03u, 0x00u, 0x01u,
     0x00u, 0x02u, 0x00u, 0x02u, 0x00u, 0xfeu, 0xffu, 0x15u, 0x00u, 0x00u, 0x80u,
@@ -204,6 +206,49 @@ static void test_queue(void)
     job(NVM_REQ_OK);
 }
 
+/* A temporary buffer is specific to one request. A rejected request
+ * cannot replace it and a subsequent permanent job must not reuse it. */
+static void test_temporary(void)
+{
+    static uint8 destination[sizeof(block)];
+    static uint8 source[sizeof(block)];
+    (void)memset(destination, 0x55, sizeof(destination));
+    (void)memset(source, 0xa5, sizeof(source));
+    (void)memset(NvM_Block.Ram, 0x11, sizeof(block));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_ReadBlock(42u, destination));
+    job(NVM_REQ_PENDING);
+    TEST_ASSERT_EQUAL_UINT8(0x55u, destination[0]);
+#if (NVM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_WriteBlock(42u, source));
+#endif /* (NVM_DEV_ERROR_DETECT) == STD_OFF */
+    NvM_MainFunction();
+    job(NVM_REQ_OK);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, destination, sizeof(block));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_WriteBlock(42u, source));
+    job(NVM_REQ_PENDING);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, block, sizeof(block));
+    fail_write = TRUE;
+    NvM_MainFunction();
+    job(NVM_REQ_NOT_OK);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, block, sizeof(block));
+    fail_write = FALSE;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_WriteBlock(42u, source));
+    NvM_MainFunction();
+    job(NVM_REQ_OK);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(source, block, sizeof(block));
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, destination, sizeof(block));
+    for (size_t i = 0u; i < sizeof(block); ++i) {
+        TEST_ASSERT_EQUAL_UINT8(0x11u, NvM_Block.Ram[i]);
+    }
+    TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_ReadBlock(42u, NULL_PTR));
+    NvM_MainFunction();
+    job(NVM_REQ_OK);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(source, NvM_Block.Ram, sizeof(block));
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, destination, sizeof(block));
+    TEST_ASSERT_EQUAL_UINT(2u, reads);
+    TEST_ASSERT_EQUAL_UINT(2u, writes);
+}
+
 static void test_counters(void)
 {
     Dem_Init(NULL_PTR);
@@ -233,6 +278,29 @@ static void test_counters(void)
     TEST_ASSERT_EQUAL_UINT(0u, writes);
 }
 
+#if (AOSAR_DEM_MAIN_PERIOD_US) == 99991u
+/* Both directions expire on tick 36004, without multiplying in 32 bits. */
+static void test_timers(void)
+{
+    Dem_Init(NULL_PTR);
+    report(11u, DEM_EVENT_STATUS_PREFAILED);
+    report(13u, DEM_EVENT_STATUS_PREPASSED);
+    for (uint32 tick = 1u; tick < 36004u; ++tick) {
+        Dem_MainFunction();
+        status(11u, DEM_MONITOR_STATUS_TNCTOC);
+        status(13u, DEM_MONITOR_STATUS_TNCTOC);
+        const sint64 elapsed = (sint64)tick * 99991;
+        fdc(11u, (sint8)((elapsed * 127) / 3600000000LL));
+        fdc(13u, (sint8)((elapsed * (-128)) / 3599999999LL));
+    }
+    Dem_MainFunction();
+    status(11u, DEM_MONITOR_STATUS_TF);
+    status(13u, 0u);
+    fdc(11u, 127);
+    fdc(13u, -128);
+    Dem_Shutdown();
+}
+#else
 static void test_timers(void)
 {
     report(11u, DEM_EVENT_STATUS_PREFAILED);
@@ -240,6 +308,7 @@ static void test_timers(void)
     Dem_MainFunction();
     Dem_Init(NULL_PTR);
     status(65535u, DEM_MONITOR_STATUS_TF);
+    TEST_ASSERT_EQUAL_UINT8(0x0eu, DEM_E_NO_FDC_AVAILABLE);
     sint8 value = 7;
     TEST_ASSERT_EQUAL_UINT8(DEM_E_NO_FDC_AVAILABLE,
                             Dem_GetFaultDetectionCounter(65535u, &value));
@@ -296,7 +365,34 @@ static void test_timers(void)
     TEST_ASSERT_EQUAL_UINT(0u, writes);
 }
 
+#endif /* (AOSAR_DEM_MAIN_PERIOD_US) == 99991u */
+
 #if (DEM_DEV_ERROR_DETECT) == STD_OFF
+/* Reject a change to any one bit, including the stored CRC. A bad shared
+ * block remains the external owner's responsibility and must not be written. */
+static void test_each_bit(void)
+{
+    for (size_t i = 0u; i < sizeof(block); ++i) {
+        for (uint32 bit = 0u; bit < 8u; ++bit) {
+            (void)memcpy(block, expected, sizeof(block));
+            block[i] ^= (uint8)(1u << bit);
+            Dem_PreInit();
+            Dem_Init(NULL_PTR);
+#ifdef AOSAR_DEM_NVM_STATE_VERSION
+            TEST_ASSERT_EQUAL_UINT8(
+                E_NOT_OK, Dem_SetEventStatus(1u, DEM_EVENT_STATUS_FAILED));
+            TEST_ASSERT_EQUAL_UINT(0u, writes);
+#else
+            fdc(1u, 0);
+            fdc(2u, 0);
+            fdc(21u, 0);
+            Dem_Shutdown();
+            TEST_ASSERT_EQUAL_UINT((i * 8u) + bit + 1u, writes);
+#endif /* defined(AOSAR_DEM_NVM_STATE_VERSION) */
+        }
+    }
+}
+
 static void test_invalid(void)
 {
     Dem_MonitorStatusType result = 0x5au;
@@ -454,11 +550,13 @@ int main(int argc, char **argv)
     }
     UNITY_BEGIN();
     RUN_TEST(test_queue);
+    RUN_TEST(test_temporary);
     RUN_TEST(test_counters);
     RUN_TEST(test_timers);
     RUN_TEST(test_retry);
 #if (DEM_DEV_ERROR_DETECT) == STD_OFF
     RUN_TEST(test_invalid);
+    RUN_TEST(test_each_bit);
 #endif /* (DEM_DEV_ERROR_DETECT) == STD_OFF */
 #ifndef AOSAR_DEM_NVM_STATE_VERSION
     RUN_TEST(test_repair);

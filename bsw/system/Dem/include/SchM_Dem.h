@@ -18,7 +18,7 @@
 #define SCHM_DEM_H
 
 /**
- * @brief Advance running debounce timers by one configured period.
+ * @brief Advance debounce timers and process deferred status changes.
  * @note Serialize with the module services.
  * @see SWS_Dem_00266
  */

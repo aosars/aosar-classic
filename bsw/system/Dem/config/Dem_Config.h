@@ -18,6 +18,9 @@
 #define DEM_CONFIG_H
 
 #include "Dem_Cfg.h"
+#ifdef AOSAR_NATIVE_DEM_STATUS
+#include "Dem_StatusConfig.h"
+#endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
 #include "Std_Types.h"
 #ifdef AOSAR_NATIVE_DEM_NVM
 #include "Aosar_DemNvM_Cfg.h"
@@ -127,6 +130,10 @@ _Static_assert(((uint64)(AOSAR_DEM_NVM_COUNT) <= (AOSAR_DEM_EVENT_COUNT)) &&
 _Static_assert((AOSAR_DEM_NVM_COUNT) == 0u, "Invalid Dem slot count");
 #endif /* (AOSAR_DEM_NVM_COUNT) > 0u */
 
+#if defined(DEM_HAS_COUNTER_SLOTS) || defined(AOSAR_NATIVE_DEM_STATUS)
+#define DEM_HAS_STORAGE
+#endif /* Dem owns counters or status in this block */
+
 #ifdef AOSAR_DEM_NVM_STATE_VERSION
 /* All shared layouts include two bytes per cycle and five per event.
  * Version-specific state beyond this prefix belongs to the state owner. */
@@ -169,6 +176,16 @@ static inline boolean Dem_ValidConfig(void)
         return FALSE;
     }
 #endif /* Native Dem with shared state */
+#ifdef AOSAR_NATIVE_DEM_STATUS
+    if (!Dem_ValidCycles()) {
+        return FALSE;
+    }
+#ifdef AOSAR_NATIVE_DEM_DTC
+    if (!Dem_ValidDtcs()) {
+        return FALSE;
+    }
+#endif /* defined(AOSAR_NATIVE_DEM_DTC) */
+#endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
     uint16 previous = 0u;
     for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_COUNT); ++i) {
         const Aosar_DemEventConfigType *event = &Aosar_DemEvents[i];
@@ -201,10 +218,21 @@ static inline boolean Dem_ValidConfig(void)
         }
     }
 #ifdef DEM_HAS_COUNTER_SLOTS
-    return slot == (AOSAR_DEM_NVM_COUNT);
+    if (slot != (AOSAR_DEM_NVM_COUNT)) {
+        return FALSE;
+    }
+#endif /* defined(DEM_HAS_COUNTER_SLOTS) */
+#if defined(AOSAR_NATIVE_DEM_STATUS) && \
+    (defined(AOSAR_DEM_COUNTER_FDC) || defined(AOSAR_DEM_TIME_FDC))
+    if (!Dem_ValidFdc()) {
+        return FALSE;
+    }
+#endif /* Native status with FDC thresholds */
+#ifdef DEM_HAS_IMMEDIATE
+    return Dem_ValidImmediate();
 #else
     return TRUE;
-#endif /* defined(DEM_HAS_COUNTER_SLOTS) */
+#endif /* defined(DEM_HAS_IMMEDIATE) */
 }
 #endif /* defined(AOSAR_NATIVE_DEM) */
 
