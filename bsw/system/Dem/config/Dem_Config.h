@@ -18,13 +18,20 @@
 #define DEM_CONFIG_H
 
 #include "Dem_Cfg.h"
-#ifdef AOSAR_NATIVE_DEM_STATUS
-#include "Dem_StatusConfig.h"
-#endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
 #include "Std_Types.h"
 #ifdef AOSAR_NATIVE_DEM_NVM
 #include "Aosar_DemNvM_Cfg.h"
+#ifdef AOSAR_DEM_NVM_FREEZE_BYTES
+#define DEM_FRAME_BYTES  (AOSAR_DEM_NVM_FREEZE_BYTES)
+#define DEM_ORDERED_BASE 11u
+#else
+#define DEM_FRAME_BYTES  0u
+#define DEM_ORDERED_BASE 9u
+#endif /* defined(AOSAR_DEM_NVM_FREEZE_BYTES) */
 #endif /* defined(AOSAR_NATIVE_DEM_NVM) */
+#ifdef AOSAR_NATIVE_DEM_STATUS
+#include "Dem_StatusConfig.h"
+#endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
 
 /* Derive ownership here only. Any definition, even STD_OFF, would let
  * a counter client reset the application's remaining state. */
@@ -143,20 +150,30 @@ _Static_assert((AOSAR_DEM_NVM_COUNT) == 0u, "Invalid Dem slot count");
 #endif /* Counter-only image or native status owner */
 #endif /* Dem owns counters or status in this block */
 
+#ifdef AOSAR_DEM_NVM_FREEZE_BYTES
+#ifndef AOSAR_DEM_NVM_ENTRY_COUNT
+#error "Stored Dem freeze frames require ordered entries"
+#endif /* !defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
+_Static_assert(((AOSAR_DEM_NVM_FREEZE_BYTES) >= 2u) &&
+                   ((uint64)(AOSAR_DEM_NVM_FREEZE_BYTES) <= 65535u),
+               "Invalid Dem freeze frame storage");
+#endif /* defined(AOSAR_DEM_NVM_FREEZE_BYTES) */
+
 #ifdef AOSAR_DEM_NVM_ENTRY_COUNT
 #if !defined(AOSAR_DEM_NVM_STATE_VERSION) || \
     defined(AOSAR_DEM_NVM_IMMEDIATE_COUNT)
 #error "Ordered Dem entries require a version without separate flags"
 #endif /* Missing version macro or unexpected flag bytes */
-_Static_assert((((AOSAR_DEM_NVM_STATE_VERSION) == 9) ||
-                ((AOSAR_DEM_NVM_STATE_VERSION) == 10)) &&
+_Static_assert((((AOSAR_DEM_NVM_STATE_VERSION) == DEM_ORDERED_BASE) ||
+                ((AOSAR_DEM_NVM_STATE_VERSION) == (DEM_ORDERED_BASE + 1u))) &&
                    ((AOSAR_DEM_NVM_ENTRY_COUNT) > 0) &&
                    ((uint64)(AOSAR_DEM_NVM_ENTRY_COUNT) <= (31u * 255u)),
                "Invalid Dem entry storage");
 /* Even opaque state needs one origin and its declared slots. */
 #define DEM_MIN_ENTRY_BYTES \
-    (2UL + ((((AOSAR_DEM_NVM_STATE_VERSION) == 10) ? 3UL : 2UL) * \
-            (AOSAR_DEM_NVM_ENTRY_COUNT)))
+    (2UL + DEM_FRAME_BYTES + \
+     ((((AOSAR_DEM_NVM_STATE_VERSION) == DEM_ORDERED_BASE) ? 2UL : 3UL) * \
+      (AOSAR_DEM_NVM_ENTRY_COUNT)))
 #elif defined(AOSAR_DEM_NVM_STATE_VERSION)
 _Static_assert(((AOSAR_DEM_NVM_STATE_VERSION) >= 2) &&
                    ((AOSAR_DEM_NVM_STATE_VERSION) <= 8),

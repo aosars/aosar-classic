@@ -216,7 +216,7 @@ Std_ReturnType Dem_SetWIRStatus(Dem_EventIdType EventId, boolean WIRStatus);
 
 #ifdef AOSAR_NATIVE_DEM_DTC
 /**
- * @brief Read a DID captured on the first resident failure in this run.
+ * @brief Read a DID from the resident entry's first captured frame.
  * @param[in] EventId Configured event ID, independent of client selection.
  * @param[in] RecordNumber 1 or 0xFF for the single calculated record.
  * @param[in] DataId DID in the event's freeze frame.

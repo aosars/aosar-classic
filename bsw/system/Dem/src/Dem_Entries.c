@@ -121,7 +121,7 @@ static uint32 Dem_Victim(const Dem_MemoryStateType *state,
     return victim;
 }
 
-void Dem_StoreEntry(uint32 dtc, boolean refresh)
+void Dem_StoreEntry(uint32 dtc, boolean refresh, uint8 api)
 {
     const uint32 memory = Dem_MemoryOf(dtc);
     const Aosar_DemMemoryType *cfg = &Aosar_DemMemories[memory];
@@ -163,6 +163,13 @@ void Dem_StoreEntry(uint32 dtc, boolean refresh)
     state->Occurrences[state->Count] = occurrences;
 #endif /* defined(AOSAR_DEM_OCCURRENCE) */
     ++state->Count;
+#ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
+    if (refresh) {
+        Dem_Capture(dtc, api);
+    }
+#else
+    (void)api;
+#endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
 #if defined(DEM_HAS_IMMEDIATE) && defined(AOSAR_DEM_NVM_ENTRY_COUNT)
     if (!present) {
         Dem_FirstEntry(dtc, victim);

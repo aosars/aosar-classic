@@ -50,8 +50,47 @@ if(cross)
         "#define AOSAR_DEM_FREEZE_BYTES 7u"
         "Inconsistent AOSAR_DEM_FREEZE_BYTES")
 endif()
+
+# Two immediate primary keys compete. The user key waits for shutdown.
+file(READ "${keys}" ram_keys)
+file(READ "${dtc}" ram_table)
+file(READ "${block}" ram_block)
+change("${keys}" "#ifdef AOSAR_DEM_NVM_IMMEDIATE_COUNT"
+    "#ifdef AOSAR_DEM_NVM_ENTRY_COUNT")
+change("${dtc}" "{ 1u, 3u };" "{ 1u, 2u };")
+change("${block}" "NVM_RECORD 92u"
+    "NVM_RECORD 103u\n#define AOSAR_DEM_NVM_FREEZE_BYTES 11u")
+change("${block}" "STATE_VERSION 9u" "STATE_VERSION 11u")
+run_dem(OFF)
+accept_config()
+reject_change("${block}" "NVM_FREEZE_BYTES 11u" "NVM_FREEZE_BYTES 10u"
+    "Invalid Dem freeze frame storage")
+reject_change("${block}" "NVM_RECORD 103u" "NVM_RECORD 102u"
+    "Invalid Dem status storage")
+reject_change("${block}" "STATE_VERSION 11u" "STATE_VERSION 9u"
+    "Invalid Dem")
+reject_change("${block}" "STATE_VERSION 11u" "STATE_VERSION 12u"
+    "Invalid Dem cycle storage")
+if(cross)
+    reject_target("${block}" "#define AOSAR_DEM_NVM_FREEZE_BYTES 11u"
+        "#define AOSAR_DEM_NVM_FREEZE_BYTES 12u"
+        "Inconsistent AOSAR_DEM_NVM_FREEZE_BYTES")
+endif()
 change("${ecu}/src/CanIf_Cfg.c" ".CanId = 0x321u"
     ".CanId = AOSAR_CAN_FD_FLAG | 0x321u")
+change("${block}" "STATE_VERSION 11u" "STATE_VERSION 12u")
+change("${block}" "NVM_RECORD 103u" "NVM_RECORD 105u")
+string(CONCAT counted "${options}\n"
+    "#define AOSAR_DEM_OCCURRENCE STD_ON\n"
+    "#define AOSAR_DEM_EXTENDED_ELEMENT_COUNT 4u")
+change("${keys}" "${options}" "${counted}")
+change("${dtc}" "RECNUM_CALCULATED }"
+    "RECNUM_CALCULATED, AOSAR_DEM_PROCESS_OCCCTR_TF }")
+run_dem(ON)
+accept_config()
+write_input("${keys}" "${ram_keys}")
+write_input("${dtc}" "${ram_table}")
+write_input("${block}" "${ram_block}")
 run_dem(ON)
 
 # Older images restore TF without ordered slots. Leave room for all

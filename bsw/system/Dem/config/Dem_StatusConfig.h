@@ -35,6 +35,16 @@
 #error "Dem freeze frames require DTC mapping"
 #endif /* Freeze frame prerequisites */
 
+#ifdef AOSAR_DEM_NVM_FREEZE_BYTES
+#if !defined(AOSAR_NATIVE_DEM_NVM) || !defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT)
+#error "Stored Dem freeze frames require storage and a freeze frame table"
+#else
+_Static_assert((AOSAR_DEM_NVM_FREEZE_BYTES) ==
+                   ((uint32)(AOSAR_DEM_DTC_COUNT) + (AOSAR_DEM_FREEZE_BYTES)),
+               "Invalid Dem freeze frame storage");
+#endif /* Storage and freeze frame table */
+#endif /* defined(AOSAR_DEM_NVM_FREEZE_BYTES) */
+
 #ifdef AOSAR_DEM_OCCURRENCE
 #if !defined(AOSAR_NATIVE_DEM_DTC) || !defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT)
 #error "Dem occurrence counting requires extended elements"
@@ -202,10 +212,10 @@ _Static_assert((AOSAR_DEM_NVM_INDICATOR_COUNT) == DEM_LAMP_ROWS,
 #error "Ordered Dem entries require mapped DTCs"
 #endif /* !defined(AOSAR_NATIVE_DEM_DTC) */
 #ifdef AOSAR_DEM_OCCURRENCE
-#define DEM_STATE_VERSION 10u
+#define DEM_STATE_VERSION (DEM_ORDERED_BASE + 1u)
 #define DEM_ENTRY_STRIDE  3u
 #else
-#define DEM_STATE_VERSION 9u
+#define DEM_STATE_VERSION DEM_ORDERED_BASE
 #define DEM_ENTRY_STRIDE  2u
 #endif /* defined(AOSAR_DEM_OCCURRENCE) */
 #define DEM_ENTRY_BYTES \
@@ -232,7 +242,7 @@ _Static_assert((AOSAR_DEM_NVM_RECORD) ==
                     (2UL * (AOSAR_DEM_CYCLE_COUNT)) +
                     ((uint32)DEM_EVENT_BYTES * (AOSAR_DEM_EVENT_COUNT)) +
                     DEM_FIRST_ROWS + (2UL * DEM_AGING_ROWS) +
-                    (2UL * DEM_LAMP_ROWS) + DEM_ENTRY_BYTES),
+                    (2UL * DEM_LAMP_ROWS) + DEM_ENTRY_BYTES + DEM_FRAME_BYTES),
                "Invalid Dem status storage");
 #endif /* defined(AOSAR_NATIVE_DEM_NVM) */
 

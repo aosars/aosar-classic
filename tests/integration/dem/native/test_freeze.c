@@ -18,6 +18,18 @@
 #include "host_det.h"
 #include "unity.h"
 
+#ifdef AOSAR_DEM_NVM_FREEZE_BYTES
+#include "status_crc.h"
+
+/* Five validity bytes after two one-slot origins. */
+#ifdef AOSAR_DEM_OCCURRENCE
+#define FLAGS 90u
+#else
+#define FLAGS 88u
+#endif /* defined(AOSAR_DEM_OCCURRENCE) */
+#define PAYLOAD (FLAGS + 5u)
+#endif /* defined(AOSAR_DEM_NVM_FREEZE_BYTES) */
+
 #ifdef AOSAR_NATIVE_DEM_NVM
 #include "Aosar_DemNvM.h"
 #include "NvM.h"
@@ -215,7 +227,11 @@ static void test_shutdown_capture(void)
     Dem_Shutdown();
     expect_failure(0x03u);
     boot();
+#ifdef AOSAR_DEM_NVM_FREEZE_BYTES
+    expect_group(2u, 1u, 0x12u, 0xffu, 0xffu);
+#else
     absent(1u, 1u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
+#endif /* defined(AOSAR_DEM_NVM_FREEZE_BYTES) */
     TEST_ASSERT_EQUAL_UINT(3u, calls);
 }
 
@@ -272,7 +288,11 @@ static void test_early_report(void)
     report(11u, DEM_EVENT_STATUS_FAILED);
     Dem_Init(NULL_PTR);
     Dem_MainFunction();
+#ifdef AOSAR_DEM_NVM_FREEZE_BYTES
+    expect_byte(11u, 0u, 0x7au);
+#else
     absent(11u, 1u, 0u, DEM_NO_SUCH_ELEMENT);
+#endif /* defined(AOSAR_DEM_NVM_FREEZE_BYTES) */
     TEST_ASSERT_EQUAL_UINT(1u, calls);
     Dem_Shutdown();
     Dem_PreInit();
@@ -281,11 +301,116 @@ static void test_early_report(void)
     Dem_Init(NULL_PTR);
     Dem_MainFunction();
     expect_byte(11u, 0u, 0x7au);
+#ifdef AOSAR_DEM_NVM_FREEZE_BYTES
+    TEST_ASSERT_EQUAL_UINT(1u, calls);
+#else
     TEST_ASSERT_EQUAL_UINT(2u, calls);
+#endif /* defined(AOSAR_DEM_NVM_FREEZE_BYTES) */
 }
 #endif /* defined(AOSAR_NATIVE_DEM_NVM) */
 
 #ifdef AOSAR_DEM_NVM_ENTRY_COUNT
+#ifdef AOSAR_DEM_NVM_FREEZE_BYTES
+static void test_restore(void)
+{
+    uint8 first[sizeof(image)];
+    fail_event(65535u);
+    TEST_ASSERT_EQUAL_UINT(0u, writes);
+    fail_event(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, writes);
+    TEST_ASSERT_EQUAL_UINT8(1u, image[FLAGS + 1u]);
+    TEST_ASSERT_EQUAL_UINT8(0u, image[FLAGS + 3u]);
+    TEST_ASSERT_EQUAL_UINT8(0u, image[PAYLOAD + 5u]);
+    (void)memcpy(first, image, sizeof(first));
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(2u, writes);
+    boot();
+    expect_byte(65535u, 0xf1a1u, 0x9au);
+    Dem_Shutdown();
+
+    /* Simulate power loss before the deferred key was committed. */
+    (void)memcpy(image, first, sizeof(image));
+    voltage = 0xabu;
+    boot();
+    absent(65535u, 1u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
+    expect_group(2u, 0xffu, 0x12u, 0x34u, 0x56u);
+#ifdef AOSAR_DEM_OCCURRENCE
+    uint8 count = 0u;
+    uint16 size = 1u;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetEventExtendedDataRecordEx(2u, 1u, &count, &size));
+    TEST_ASSERT_EQUAL_UINT8(1u, count);
+#endif /* defined(AOSAR_DEM_OCCURRENCE) */
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(2u, writes);
+    TEST_ASSERT_EQUAL_UINT(4u, calls);
+    boot();
+    clear(PRIMARY, GROUP_CODE);
+    fail_event(2u);
+    Dem_Shutdown();
+    boot();
+    expect_group(1u, 1u, 0xabu, 0x34u, 0x56u);
+    fail_event(13u);
+    TEST_ASSERT_EQUAL_UINT8(0u, image[FLAGS + 1u]);
+    TEST_ASSERT_EQUAL_UINT8(0u, image[PAYLOAD + 1u]);
+    Dem_Shutdown();
+    boot();
+    resident(URGENT, TRUE);
+    absent(1u, 1u, 0x123u, DEM_NO_SUCH_ELEMENT);
+}
+
+static void test_retry(void)
+{
+    rejectWrite = TRUE;
+    fail_event(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, writes);
+    voltage = 0xabu;
+    expect_group(2u, 1u, 0x12u, 0x34u, 0x56u);
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(2u, writes);
+    TEST_ASSERT_EQUAL_UINT8(0u, image[3]);
+    rejectWrite = FALSE;
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(3u, writes);
+    boot();
+    expect_group(1u, 1u, 0x12u, 0x34u, 0x56u);
+    TEST_ASSERT_EQUAL_UINT(3u, calls);
+}
+
+static void test_invalid_image(void)
+{
+    uint8 saved[sizeof(image)];
+    const uint8 offsets[] = { FLAGS,        FLAGS + 1u, FLAGS + 1u, FLAGS + 2u,
+                              PAYLOAD + 5u, 4u,         3u };
+    const uint8 masks[] = { 1u, 3u, 1u, 1u, 1u, 1u, 2u };
+    fail_event(1u);
+    Dem_Shutdown();
+    (void)memcpy(saved, image, sizeof(saved));
+    for (uint32 i = 0u; i < sizeof(offsets); ++i) {
+        (void)memcpy(image, saved, sizeof(image));
+        image[offsets[i]] ^= masks[i];
+        status_crc(image);
+        boot();
+        resident(GROUP_CODE, FALSE);
+        absent(1u, 1u, 0x123u, DEM_NO_SUCH_ELEMENT);
+        Dem_Shutdown();
+    }
+    /* A zero sample and an absent sample have different meanings. */
+    (void)memcpy(image, saved, sizeof(image));
+    (void)memset(&image[PAYLOAD], 0, 6u);
+    status_crc(image);
+    boot();
+    expect_group(1u, 1u, 0u, 0u, 0u);
+    Dem_Shutdown();
+    image[FLAGS + 1u] = 0u;
+    status_crc(image);
+    boot();
+    resident(GROUP_CODE, TRUE);
+    fail_event(1u);
+    absent(2u, 1u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
+    TEST_ASSERT_EQUAL_UINT(3u, calls);
+}
+#else
 static void test_restore(void)
 {
     report(1u, DEM_EVENT_STATUS_FAILED);
@@ -311,6 +436,7 @@ static void test_restore(void)
     expect_byte(2u, 0x123u, 0x78u);
     TEST_ASSERT_EQUAL_UINT(6u, calls);
 }
+#endif /* defined(AOSAR_DEM_NVM_FREEZE_BYTES) */
 
 static void test_aging(void)
 {
@@ -322,6 +448,9 @@ static void test_aging(void)
         TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_RestartOperationCycle(0u));
         Dem_MainFunction();
     }
+    absent(11u, 1u, 0u, DEM_NO_SUCH_ELEMENT);
+    Dem_Shutdown();
+    boot();
     absent(11u, 1u, 0u, DEM_NO_SUCH_ELEMENT);
     fail_event(11u);
     expect_byte(11u, 0u, 0x7au);
@@ -345,6 +474,10 @@ int main(void)
 #ifdef AOSAR_DEM_NVM_ENTRY_COUNT
     RUN_TEST(test_restore);
     RUN_TEST(test_aging);
+#ifdef AOSAR_DEM_NVM_FREEZE_BYTES
+    RUN_TEST(test_retry);
+    RUN_TEST(test_invalid_image);
+#endif /* defined(AOSAR_DEM_NVM_FREEZE_BYTES) */
 #endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
     return UNITY_END();
 }
