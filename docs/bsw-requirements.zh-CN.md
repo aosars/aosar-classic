@@ -13,8 +13,8 @@
 
 ## 矩阵读法
 
-1405 个独立条目涵盖 260 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
-ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。166 个主机绑定按定义去重，
+1496 个独立条目涵盖 271 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
+ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。177 个主机绑定按定义去重，
 多个实例只计一次。这些数量不能换算为合规率。未列出的条款仍待评审。
 
 | 模块 | 条目 | 接口定义 | 主机绑定 | H | P | D | G | V | N |
@@ -27,14 +27,14 @@ ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调�
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 71 | 8 | 8 | 47 | 24 | 0 | 0 | 0 | 0 |
-| NvM | 16 | 5 | 5 | 6 | 8 | 0 | 2 | 0 | 0 |
+| Dem | 162 | 19 | 19 | 101 | 61 | 0 | 0 | 0 | 0 |
+| NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | 跨模块 | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| 合计 | 1405 | 260 | 166 | 989 | 206 | 1 | 183 | 10 | 16 |
+| 合计 | 1496 | 271 | 177 | 1045 | 243 | 1 | 181 | 10 | 16 |
 
 核查 MISRA C:2025 D3.1 时，按条目查组、实现和测试，反向按源码路径筛选，
 对照契约确认具体行为。变更评审还应覆盖辅助函数和被裁剪的路径。
@@ -1202,7 +1202,24 @@ E02、E03 核对步长、跳转、计时换向、重复上报、冻结和复位�
 E04 通过 `test_retry` 核对连续两次写失败、重试和整块读回，仅恢复已映射计数。
 E05 拒绝缺少所需计数槽的配置，接受省略槽表的纯状态块。
 Generic 验证仅目标端修改 CanSM 上报或开发诊断开关时的拒绝及恢复。
-V01 的主机后端一次服务一个永久 RAM 块。UDS 状态恢复、临时缓冲区、MemIf 和并发调度仍待实现。
+V01 的 `test_temporary` 核对单块临时缓冲区的待处理状态、忙时拒绝、写失败和重试，
+再用同一块的永久 RAM 验证下一次传输。
+
+E06～E09 使用[状态测试应用](../tests/integration/dem/native/test_status.c)。
+`test_status`、`test_threshold_order` 和 `test_progress` 核对延迟重启、循环资格、
+阈值修改、255 次行程、监测结果与 UDS 状态生效时机和恢复。
+E01 由 `test_progress` 和 `test_retry` 验证 SWS_Dem_01326 的两条启动路径。
+`test_selection` 区分客户端选择错误和未分配事件状态，检查同码的掩码和存储区。
+`test_first`、`test_preliminary`、`test_rollback` 验证首次写与下电写隔离，
+包括有计数槽和零计数槽。即使 CRC 有效，`test_repair` 也会拒绝末项矛盾的记录。
+`test_indicator` 验证外部 WIR 仅在 RAM 生效，将历史 `0xAF` 恢复为 `0x2F` 并拒绝 `0xFF`。
+仅管理计数时，写失败再重试也保留外部状态所有者的 `0xAF` 字节。
+[配置回归](../tests/integration/dem_status.cmake)区分 999 与 1000 微秒，核对共享去抖类的触发条件，
+并验证仅目标端触发类型变更后的拒绝与恢复。E09 将 ECUC_Dem_00914、ECUC_Dem_00915、
+SWS_Dem_CONSTR_06151 和 SWS_Dem_CONSTR_06155 列为 P，仍待支持冻结帧和扩展数据触发。
+
+H 限于客户端 0 串行主机及选定的 DMC 版本 2、3。新增服务定义和 ECUC 条目保留 P。
+RTE、并发、完整存储管理、指示灯策略、老化、迁移和 MemIf 仍待实现。
 
 | 分组 | 状态 | 示例条款 | 范围 |
 | --- | --- | --- | --- |
@@ -1211,6 +1228,10 @@ V01 的主机后端一次服务一个永久 RAM 块。UDS 状态恢复、临时�
 | E03 | H | [SWS_Dem_00429][E03] | 计时、监测结果与 FDC |
 | E04 | P | [SWS_Dem_00675][E04] | 计数持久化与重启 |
 | E05 | P | [ECUC_Dem_00659][E05] | 事件与参数类表 |
+| E06 | H | [SWS_Dem_01318][E06] | 运行循环与确认阈值 |
+| E07 | H | [SWS_Dem_01285][E07] | 异步 UDS 状态 |
+| E08 | H | [SWS_Dem_00441][E08] | DTC 选择、组合与清除 |
+| E09 | H | [SWS_Dem_01237][E09] | 首次触发与下电存储 |
 | V01 | H | [SWS_NvM_00195][V01] | 单块队列与请求结果 |
 
 [E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
@@ -1218,6 +1239,10 @@ V01 的主机后端一次服务一个永久 RAM 块。UDS 状态恢复、临时�
 [E03]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=114
 [E04]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=112
 [E05]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=433
+[E06]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=72
+[E07]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=84
+[E08]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=124
+[E09]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=231
 [V01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf#page=86
 
 ## ComM

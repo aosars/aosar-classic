@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # The C macro STD_OFF would enable an ordinary CMake option.
-set(settings AOSAR_COM_DEV_ERROR_DETECT AOSAR_ENABLE_COMM AOSAR_ENABLE_DEM)
+set(settings AOSAR_COM_DEV_ERROR_DETECT AOSAR_ENABLE_COMM
+    AOSAR_ENABLE_DEM AOSAR_ENABLE_DEM_STATUS)
 foreach(module IN LISTS aosar_diagnostic_modules)
     string(TOUPPER "${module}" prefix)
     list(APPEND settings AOSAR_${prefix}_DEV_ERROR_DETECT)
@@ -22,6 +23,14 @@ function(aosar_add_config_headers target)
     target_link_libraries(${target} INTERFACE AOSAR::Types)
     if(AOSAR_ENABLE_DEM)
         target_compile_definitions(${target} INTERFACE AOSAR_NATIVE_DEM)
+        if(AOSAR_ENABLE_DEM_STATUS)
+            target_compile_definitions(${target} INTERFACE
+                AOSAR_NATIVE_DEM_STATUS)
+            if(DemDtc IN_LIST aosar_status_tables)
+                target_compile_definitions(${target} INTERFACE
+                    AOSAR_NATIVE_DEM_DTC)
+            endif()
+        endif()
         if(NvM IN_LIST aosar_diagnostic_modules)
             target_compile_definitions(${target} INTERFACE AOSAR_NATIVE_DEM_NVM)
         endif()
@@ -190,6 +199,9 @@ function(aosar_add_config_tables target headers checker)
         if(NvM IN_LIST aosar_diagnostic_modules)
             list(APPEND dem "${ecu_dir}/src/Aosar_DemNvM_Cfg.c")
         endif()
+        foreach(table IN LISTS aosar_status_tables)
+            list(APPEND dem "${ecu_dir}/src/Aosar_${table}_Cfg.c")
+        endforeach()
         if(NOT CMAKE_CROSSCOMPILING OR AOSAR_ENABLE_DEM)
             # Also allow an application to supply its own table object.
             add_library(${checker}_dem STATIC ${dem})
@@ -250,7 +262,9 @@ function(aosar_add_config_tables target headers checker)
                 "-DAOSAR_TRUSTED_CONFIG_DIR=${AOSAR_TRUSTED_CONFIG_DIR}"
                 "-DCMAKE_BUILD_TYPE=$<CONFIG>" -DAOSAR_CROSS_ECU=ON
                 "-DAOSAR_ENABLE_COMM=${AOSAR_ENABLE_COMM}"
-                "-DAOSAR_ENABLE_DEM=${AOSAR_ENABLE_DEM}" ${switches}
+                "-DAOSAR_ENABLE_DEM=${AOSAR_ENABLE_DEM}"
+                "-DAOSAR_ENABLE_DEM_STATUS=${AOSAR_ENABLE_DEM_STATUS}"
+                ${switches}
             COMMAND "${CMAKE_COMMAND}" --build "${native}"
                 --target ${checker}
             VERBATIM

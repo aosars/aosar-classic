@@ -59,17 +59,14 @@ _Static_assert((PDUR_COM_RELEASE_RX_BUFFER) == STD_OFF,
 #ifdef AOSAR_DEM_TABLES
 #ifdef AOSAR_NATIVE_DEM
 #if (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u
-_Static_assert(AOSAR_TYPE_IS(&Aosar_DemCounterClasses[0].JumpUpValue,
-                             const sint16 *) &&
-                   AOSAR_TYPE_IS(&Aosar_DemCounterClasses[0].JumpDownValue,
-                                 const sint16 *) &&
-                   AOSAR_TYPE_IS(&Aosar_DemCounterClasses[0].Storage,
-                                 const boolean *) &&
-                   AOSAR_TYPE_IS(&Aosar_DemCounterClasses[0].JumpUp,
-                                 const boolean *) &&
-                   AOSAR_TYPE_IS(&Aosar_DemCounterClasses[0].JumpDown,
-                                 const boolean *),
-               "Invalid Dem counter types");
+_Static_assert(
+    AOSAR_TYPE_IS(&Aosar_DemCounterClasses[0].JumpUpValue, const sint16 *) &&
+        AOSAR_TYPE_IS(&Aosar_DemCounterClasses[0].JumpDownValue,
+                      const sint16 *) &&
+        AOSAR_TYPE_IS(&Aosar_DemCounterClasses[0].Storage, const boolean *) &&
+        AOSAR_TYPE_IS(&Aosar_DemCounterClasses[0].JumpUp, const boolean *) &&
+        AOSAR_TYPE_IS(&Aosar_DemCounterClasses[0].JumpDown, const boolean *),
+    "Invalid Dem counter types");
 #endif /* (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u */
 #ifdef AOSAR_EXPECTED_DEM_DET
 _Static_assert((DEM_DEV_ERROR_DETECT) == AOSAR_EXPECTED_DEM_DET,
@@ -85,6 +82,52 @@ _Static_assert((NVM_DEV_ERROR_DETECT) == AOSAR_EXPECTED_NVM_DET,
 #error "Inconsistent NVM_DEV_ERROR_DETECT"
 #endif /* (NVM_DEV_ERROR_DETECT) != (AOSAR_EXPECTED_NVM_DET) */
 #endif /* defined(AOSAR_EXPECTED_NVM_DET) */
+#ifdef AOSAR_NATIVE_DEM_STATUS
+#ifdef AOSAR_DEM_COUNTER_FDC
+_Static_assert(((AOSAR_DEM_COUNTER_FDC) == STD_ON) &&
+                   AOSAR_TYPE_IS(&Aosar_DemCounterClasses[0].FdcThreshold,
+                                 const sint16 *),
+               "Invalid Dem counter FDC");
+#endif /* defined(AOSAR_DEM_COUNTER_FDC) */
+#ifdef AOSAR_DEM_TIME_FDC
+_Static_assert(((AOSAR_DEM_TIME_FDC) == STD_ON) &&
+                   AOSAR_TYPE_IS(&Aosar_DemTimeClasses[0].FdcThresholdUs,
+                                 const uint32 *),
+               "Invalid Dem time FDC");
+#endif /* defined(AOSAR_DEM_TIME_FDC) */
+#ifdef DEM_HAS_IMMEDIATE
+_Static_assert(AOSAR_TYPE_IS(&Aosar_DemImmediateDtcs[0], const uint16 *),
+               "Invalid Dem first occurrence index");
+#endif /* defined(DEM_HAS_IMMEDIATE) */
+_Static_assert(
+    AOSAR_TYPE_IS(&Aosar_DemCycles[0].Id, const uint8 *) &&
+        AOSAR_TYPE_IS(&Aosar_DemCycles[0].Dependent, const boolean *) &&
+        AOSAR_TYPE_IS(&Aosar_DemCycles[0].LeadingIndex, const uint8 *) &&
+        AOSAR_TYPE_IS(&Aosar_DemEventCycles[0].EventId, const uint16 *) &&
+        AOSAR_TYPE_IS(&Aosar_DemEventCycles[0].CycleIndex, const uint8 *) &&
+        AOSAR_TYPE_IS(&Aosar_DemEventCycles[0].Adaptable, const boolean *) &&
+        AOSAR_TYPE_IS(&Aosar_DemEventCycles[0].Recoverable, const boolean *) &&
+        AOSAR_TYPE_IS(&Aosar_DemEventCycles[0].ConfirmationThreshold,
+                      const uint8 *),
+    "Invalid Dem cycle types");
+#ifdef AOSAR_NATIVE_DEM_DTC
+_Static_assert(
+    AOSAR_TYPE_IS(&Aosar_DemDtcs[0].Value, const uint32 *) &&
+        AOSAR_TYPE_IS(&Aosar_DemDtcs[0].AttributesIndex, const uint16 *) &&
+        AOSAR_TYPE_IS(&Aosar_DemDtcAttributes[0].MemoryIndex, const uint8 *) &&
+        AOSAR_TYPE_IS(&Aosar_DemDtcAttributes[0].Priority, const uint8 *) &&
+        AOSAR_TYPE_IS(&Aosar_DemMemories[0].UserDefined, const boolean *) &&
+        AOSAR_TYPE_IS(&Aosar_DemMemories[0].Capacity, const uint8 *) &&
+        AOSAR_TYPE_IS(&Aosar_DemMemories[0].StatusMask, const uint8 *) &&
+        AOSAR_TYPE_IS(&Aosar_DemMemories[0].Identifier, const uint8 *) &&
+        AOSAR_TYPE_IS(&Aosar_DemMemories[0].Trigger,
+                      const Aosar_DemStorageTriggerType *) &&
+        AOSAR_TYPE_IS(&Aosar_DemEventDtcs[0].EventId, const uint16 *) &&
+        AOSAR_TYPE_IS(&Aosar_DemEventDtcs[0].EventIndex, const uint16 *) &&
+        AOSAR_TYPE_IS(&Aosar_DemEventDtcs[0].DtcIndex, const uint16 *),
+    "Invalid Dem DTC types");
+#endif /* defined(AOSAR_NATIVE_DEM_DTC) */
+#endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
 #ifdef DEM_HAS_COUNTER_SLOTS
 _Static_assert(AOSAR_TYPE_IS(&Aosar_DemNvMSlots[0].EventId, const uint16 *) &&
                    AOSAR_TYPE_IS(&Aosar_DemNvMSlots[0].EventIndex,

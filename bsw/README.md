@@ -260,6 +260,16 @@ capacity and lifetime again for each target binding.
   its six ring bytes on wakeup and copies bytes 2–7 in both directions.
   The scheduled frame must retain the valid payload after rejection.
 
+### NvM temporary buffers (MISRA C:2025 R11.5, R18.6)
+
+[`NvM_ReadBlock` and `NvM_WriteBlock`](memory/NvM/src/NvM.c) convert
+standard data pointers to byte pointers for one queued transfer. The
+caller supplies a static `uint8` array of at least the configured length.
+Writes retain const qualification. The job releases the pointer on either
+result before accepting another transfer. The API cannot determine array
+length or lifetime. Inspect each binding and keep the buffer exclusive
+until completion. A null pointer uses the permanent mirror.
+
 ### Com signal objects (MISRA C:2025 R11.5, R18.1)
 
 Com retains two R11.5 deviations for the generic AUTOSAR signal APIs. Only

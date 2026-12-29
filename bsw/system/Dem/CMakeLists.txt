@@ -12,6 +12,11 @@ target_sources(aosar_dem PUBLIC
     FILES include/Dem.h include/SchM_Dem.h include/Rte_Dem_Type.h
 )
 target_include_directories(aosar_dem PRIVATE config)
+if(AOSAR_ENABLE_DEM_STATUS)
+    target_sources(aosar_dem PRIVATE src/Dem_Status.c)
+    target_sources(aosar_dem PUBLIC FILE_SET HEADERS
+        FILES include/Aosar_Dem.h)
+endif()
 if(TARGET aosar_nvm)
     target_sources(aosar_dem PRIVATE src/Dem_Storage.c)
     target_link_libraries(aosar_dem PUBLIC AOSAR::NvM)

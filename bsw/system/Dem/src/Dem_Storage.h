@@ -11,28 +11,41 @@
 
 /**
  * @file Dem_Storage.h
- * @brief Serialized startup and shutdown of the selected event counters.
+ * @brief Serialized recovery and storage of Dem counters and status.
  */
 
 #ifndef DEM_STORAGE_H
 #define DEM_STORAGE_H
 
+#include "Dem_Config.h"
 #include "Std_Types.h"
 
+#ifdef DEM_HAS_COUNTER_SLOTS
+/** @brief Event counters owned by Dem.c, frozen while saving. */
+extern sint16 Dem_Counters[AOSAR_DEM_EVENT_COUNT];
+#endif /* defined(DEM_HAS_COUNTER_SLOTS) */
+
+#ifdef DEM_HAS_IMMEDIATE
 /**
- * @brief Validate the complete record before restoring the first counter.
- * @param[out] counters Non-null event array, cleared during PreInit.
- * @retval TRUE Restored or default counters are available.
+ * @brief Persist one DTC from the scheduled context.
+ * @param[in] index Valid index in the immediate DTC list.
+ * @note A failed write leaves the last committed image intact.
+ */
+void Dem_StoreFirst(uint32 index);
+#endif /* defined(DEM_HAS_IMMEDIATE) */
+
+/**
+ * @brief Validate the whole record before restoring counters or status.
+ * @retval TRUE The restored or default image is ready.
  * @retval FALSE The block could not be accessed or needs external recovery.
  */
-boolean Dem_RestoreCounters(sint16 *counters);
+boolean Dem_Restore(void);
 
 /**
  * @brief Commit changes and retain the pending image on write failure.
- * @param[in] counters Non-null frozen event array.
  * @retval TRUE Saved or unchanged.
  * @retval FALSE Retry required.
  */
-boolean Dem_SaveCounters(const sint16 *counters);
+boolean Dem_Save(void);
 
 #endif /* DEM_STORAGE_H */

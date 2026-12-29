@@ -55,12 +55,15 @@ typedef struct
     uint16 IncrementStepSize;       /**< PREFAILED step, 1..32767. */
     uint16 DecrementStepSize;       /**< PREPASSED step, 1..32768. */
 #ifdef AOSAR_NATIVE_DEM
-    boolean JumpUp;     /**< Apply JumpUpValue before incrementing. */
-    sint16 JumpUpValue; /**< Lower bound before incrementing. */
-    boolean JumpDown;   /**< Apply JumpDownValue before decrementing. */
+    boolean JumpUp;       /**< Apply JumpUpValue before incrementing. */
+    sint16 JumpUpValue;   /**< Lower bound before incrementing. */
+    boolean JumpDown;     /**< Apply JumpDownValue before decrementing. */
     sint16 JumpDownValue; /**< Upper bound before decrementing. */
-    boolean Storage; /**< Include this class in the configured block. */
-#endif /* defined(AOSAR_NATIVE_DEM) */
+    boolean Storage;      /**< Include this class in the configured block. */
+#ifdef AOSAR_DEM_COUNTER_FDC
+    sint16 FdcThreshold; /**< Raw counter threshold for early storage. */
+#endif                   /* defined(AOSAR_DEM_COUNTER_FDC) */
+#endif                   /* defined(AOSAR_NATIVE_DEM) */
 } Aosar_DemCounterClassType;
 
 typedef struct
@@ -68,6 +71,9 @@ typedef struct
     Aosar_DemBehaviorType Behavior; /**< Action on suspension. */
     uint32 FailedThresholdUs;       /**< Failure delay, 1 ms to 3600 s. */
     uint32 PassedThresholdUs;       /**< Recovery delay, 1 ms to 3600 s. */
+#ifdef AOSAR_DEM_TIME_FDC
+    uint32 FdcThresholdUs; /**< Time to trigger before qualification. */
+#endif                     /* defined(AOSAR_DEM_TIME_FDC) */
 } Aosar_DemTimeClassType;
 
 extern const Aosar_DemEventConfigType Aosar_DemEvents[AOSAR_DEM_EVENT_COUNT];

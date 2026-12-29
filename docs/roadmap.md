@@ -53,16 +53,18 @@ After physical shutdown ComM waits for a fresh Full indication. The direct
 user of `classic-comm-pnc` also passed in isolation. The full PNC profile
 still uses its application adapter.
 
-[Native Dem and NvM](dem.md) now exercise standard reports, per-event
-debouncing and whole-block counter recovery. The permanent and OBD
-fixtures preserve the other state bytes. A shared block with zero counter
-slots stays with its state owner. ComM tests delay the controller stop
-indication and check all six public version fields.
+[Native Dem and NvM](dem.md) cover standard reports, counter and time
+debouncing, operation cycles, deferred UDS status and DTC selection and
+clearing. A serial application can own DMC v2/v3 state, including blocks
+with zero counter slots. The alternative counter-only mode preserves
+opaque state through v8. NvM can queue a permanent or temporary buffer.
+ComM tests delay the controller stop indication and check all six
+public version fields.
 
-1. Add operation cycles and UDS status before taking ownership of
-   shared records. Verify DTC memory, permanent codes, OBD separation
-   and migration against generated state tables. Bind MemIf and test
-   power interruption separately on the target.
+1. Extend the generated event memory binding to capacity, displacement,
+   aging and diagnostic records. Compare permanent codes, OBD separation
+   and migration with configurator images before taking over later block
+   formats. Bind MemIf and test power interruption on the target.
 2. Extend ComM to indirect PNC users, inhibition and per-channel tasks.
    Check standard driver IDs and timed recovery for receive-only members.
    Verify controller interrupts, concurrent requests and recovery on the MCU.

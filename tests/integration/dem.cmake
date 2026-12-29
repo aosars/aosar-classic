@@ -3,61 +3,9 @@
 
 cmake_minimum_required(VERSION 3.25)
 
-include("${CMAKE_CURRENT_LIST_DIR}/ecu_checks.cmake")
-set(ecu "${CMAKE_CURRENT_BINARY_DIR}/selected[01]/ecu")
-set(fixture "${CMAKE_CURRENT_LIST_DIR}/dem/native")
-set(profile "${root}/config/host")
-foreach(dir IN ITEMS include src)
-    file(GLOB inputs RELATIVE "${profile}" "${profile}/${dir}/*")
-    foreach(input IN LISTS inputs)
-        configure_file("${profile}/${input}" "${ecu}/${input}" COPYONLY)
-    endforeach()
-endforeach()
-configure_file("${fixture}/../events.h" "${ecu}/include/events.h" COPYONLY)
-foreach(module IN ITEMS Dem DemNvM)
-    configure_file("${fixture}/Aosar_${module}_Cfg.c"
-        "${ecu}/src/Aosar_${module}_Cfg.c" COPYONLY)
-endforeach()
-set(h "${ecu}/include/Dem_Cfg.h")
-set(c "${ecu}/src/Aosar_Dem_Cfg.c")
-set(block "${ecu}/include/Aosar_DemNvM_Cfg.h")
-set(slots "${ecu}/src/Aosar_DemNvM_Cfg.c")
-configure_file("${fixture}/Dem_Cfg.h" "${h}" COPYONLY)
-configure_file("${fixture}/Aosar_DemNvM_Cfg.h" "${block}" COPYONLY)
-file(READ "${block}" layout)
-string(REGEX REPLACE "  +" " " layout "${layout}")
-file(WRITE "${block}" "${layout}")
-change("${ecu}/include/CanSM_Cfg.h" "CANSM_DEM_SUPPORT      STD_OFF"
-    "CANSM_DEM_SUPPORT STD_ON")
-change("${ecu}/include/Com_Cfg.h" "#define COM_CFG_H"
-    "#define COM_CFG_H\n#define COM_TX_TIMEOUT_DEM STD_ON")
-change("${ecu}/src/Com_Cfg.c" ".TimeoutTicks = 7u,"
-    ".TimeoutEvent = 1u, .TimeoutTicks = 7u,")
-set(sm "${ecu}/src/CanSM_Cfg.c")
-change("${sm}" ".Handle =" ".BusOffEvent = 1u, .Handle =")
-set(configure "${CMAKE_COMMAND}" -G Ninja -S "${root}"
-    "-DCMAKE_C_COMPILER=${compiler}" -DBUILD_TESTING=OFF
-    "-DAOSAR_CONFIG_DIR=${ecu}" "-DAOSAR_TRUSTED_CONFIG_DIR=${ecu}"
-    -DAOSAR_ENABLE_DEM=ON)
-set(check "${CMAKE_COMMAND}" --build native --target aosar_check_config)
-
-function(run_dem det)
-    execute_process(COMMAND ${configure} -B native
-        "-DCMAKE_PROJECT_INCLUDE=${fixture}/binding.cmake"
-        "-DAOSAR_DEM_DEV_ERROR_DETECT=${det}"
-        "-DTEST_MONITOR_ONLY=${monitor_only}"
-        "-DTEST_SPLIT_EVENTS=${split_events}"
-        "-DAOSAR_NVM_DEV_ERROR_DETECT=${det}" COMMAND_ERROR_IS_FATAL ANY)
-    execute_process(COMMAND "${CMAKE_COMMAND}" --build native
-        --target dem_binding COMMAND_ERROR_IS_FATAL ANY)
-    set(app "${CMAKE_CURRENT_BINARY_DIR}/native/dem_binding")
-    execute_process(COMMAND "${app}" COMMAND_ERROR_IS_FATAL ANY)
-    if(det)
-        execute_process(COMMAND "${CMAKE_COMMAND}" "-DPROGRAM=${app}"
-            -DSUITE=dem -P "${root}/tests/check_stop.cmake"
-            COMMAND_ERROR_IS_FATAL ANY)
-    endif()
-endfunction()
+set(status OFF)
+set(suite dem)
+include("${CMAKE_CURRENT_LIST_DIR}/dem/fixture.cmake")
 
 # Exercise shared and independent report paths without relying on table order.
 function(split_reports)
@@ -69,16 +17,7 @@ endfunction()
 
 run_dem(OFF)
 split_reports()
-if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
-    set(memmap "${CMAKE_CURRENT_BINARY_DIR}/native/adapters/host/memmap")
-    set(flags "$ENV{CFLAGS} -DTEST_COM_TARGET")
-    execute_process(COMMAND ${configure} -B cross -DCMAKE_SYSTEM_NAME=Generic
-        "-DAOSAR_MEMMAP_DIR=${memmap}"
-        "-DAOSAR_DET_PLATFORM_DIR=${root}/adapters/host"
-        "-DCMAKE_C_FLAGS=${flags} -I\"${root}/adapters/host/include\""
-        COMMAND_ERROR_IS_FATAL ANY)
-    set(cross "${CMAKE_COMMAND}" --build cross --target aosar_dem aosar_cansm)
-endif()
+configure_cross()
 accept_config()
 set(bad "Invalid native Dem configuration")
 reject_change("${c}" "2u, 0u, AOSAR" "1u, 0u, AOSAR" "${bad}")
@@ -119,6 +58,11 @@ if(cross)
         "Inconsistent AOSAR_DEM_MAIN_PERIOD_US")
 endif()
 run_dem(ON)
+change("${h}" "(500u * 2u)" "99991u")
+change("${c}" "2500u, 1500u" "3600000000u, 3599999999u")
+run_dem(OFF)
+change("${c}" "3600000000u, 3599999999u" "2500u, 1500u")
+change("${h}" "99991u" "(500u * 2u)")
 
 # Repeat the application path as CAN FD in the same build directory.
 change("${ecu}/src/CanIf_Cfg.c" ".CanId = 0x321u"

@@ -222,9 +222,9 @@ Every group stays in scope even when an ECU omits it.
 | P1 | 2 | Check types, external Com tables, signal layouts, groups, callbacks, Tx initialization, transfer properties, deadline intervals and events, TP cancellation, diagnostics, retained IF buffers, metadata and optional NORMAL routes alongside TP. Integrate ARXML output and CanTp references |
 | P2 | 2 | Route and cancel IF and TP traffic through PduR and LSduR |
 | P3 | 3 | Exercise CanIf, Det and SchM failure paths |
-| P4 | 5 | Connect UDS, event memory and inhibition. P1 already qualifies standard Dem reports |
+| P4 | 5 | Connect Dcm, event memory and inhibition. P1 covers Dem cycles, UDS state and DTC lookup and clear |
 | P5 | 6 | Coordinate startup, communication and network sleep. P1 already exercises direct ComM users with CanSM and Nm |
-| P6 | 14 | Bind OS, RTE, drivers, storage and the CRC library. P1 exercises one NvM block on the host |
+| P6 | 14 | Bind OS, RTE, drivers, storage and the CRC library. P1 queues permanent and temporary RAM for one NvM block |
 | P7 | 30 | Add I/O, supervision, protection, timing and nine more libraries |
 | P8 | 19 | Add CAN XL, LIN, FlexRay, J1939 and bus time synchronization |
 | P9 | 20 | Test Ethernet, IP services, DDS, charging and remote data capture |

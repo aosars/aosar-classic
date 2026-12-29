@@ -34,8 +34,17 @@
 #define DEM_E_UNINIT              0x20u
 #define DEM_E_WRONG_CONDITION     0x40u
 
-/** @brief No monitor-supplied fault detection counter is bound. */
-#define DEM_E_NO_FDC_AVAILABLE 2u
+/** @brief Extended service results (SWS_Dem_91201). */
+#define DEM_PENDING            0x04u
+#define DEM_WRONG_DTC          0x08u
+#define DEM_WRONG_DTCORIGIN    0x09u
+#define DEM_E_NO_DTC_AVAILABLE 0x0au
+#define DEM_E_NO_FDC_AVAILABLE 0x0eu
+#define DEM_BUSY               0x16u
+#define DEM_NO_SUCH_ELEMENT    0x30u
+
+/** @brief All configured DTCs in one selected origin. */
+#define DEM_DTC_GROUP_ALL_DTCS 0xffffffu
 
 /** @brief Reserved for a future selectable configuration. */
 typedef struct Dem_Config Dem_ConfigType;
@@ -48,21 +57,21 @@ typedef struct Dem_Config Dem_ConfigType;
 void Dem_PreInit(void);
 
 /**
- * @brief Restore stored counters and retain early volatile qualifications.
+ * @brief Restore counters and optional status, retaining early reports.
  * @param[in] ConfigPtr NULL_PTR selects the precompiled ECU.
- * @note Initialize NvM first if the ECU binds a counter block.
+ * @note Initialize NvM first when Dem reads a block.
  * @see SWS_Dem_00181
  */
 void Dem_Init(const Dem_ConfigType *ConfigPtr);
 
 /**
- * @brief Save changed counters. Repeat after a failed write to retry.
+ * @brief Save pending data. Repeat after a failed write to retry.
  * @see SWS_Dem_00182
  */
 void Dem_Shutdown(void);
 
 /**
- * @brief Submit a standard monitor result for immediate processing.
+ * @brief Update the monitor and defer optional UDS processing.
  * @param[in] EventId Configured event key.
  * @param[in] EventStatus PASSED, FAILED or a supported preliminary result.
  * @retval E_OK The report was accepted.
@@ -106,5 +115,131 @@ Std_ReturnType Dem_GetFaultDetectionCounter(Dem_EventIdType EventId,
 Std_ReturnType
 Dem_ResetEventDebounceStatus(Dem_EventIdType EventId,
                              Dem_DebounceResetStatusType DebounceResetStatus);
+
+#ifdef AOSAR_NATIVE_DEM_STATUS
+/**
+ * @brief Read raw event status after the last scheduled UDS update.
+ * @param[in] EventId Configured event ID.
+ * @param[out] UDSStatusByte Non-null destination, unchanged on failure.
+ * @retval E_OK The status was copied.
+ * @retval E_NOT_OK Invalid phase, key or pointer.
+ * @see SWS_Dem_91008
+ */
+Std_ReturnType Dem_GetEventUdsStatus(Dem_EventIdType EventId,
+                                     Dem_UdsStatusByteType *UDSStatusByte);
+
+/**
+ * @brief Qualify a dependent cycle for its leader's next restart.
+ * @param[in] OperationCycleId Sparse dependent cycle ID.
+ * @retval E_OK Qualification set.
+ * @retval E_NOT_OK Invalid phase or cycle.
+ * @see SWS_Dem_91001
+ */
+Std_ReturnType Dem_SetCycleQualified(uint8 OperationCycleId);
+
+/**
+ * @brief Read a dependent cycle's current qualification.
+ * @param[in] OperationCycleId Sparse dependent cycle ID.
+ * @param[out] isQualified Non-null destination, unchanged on failure.
+ * @retval E_OK Qualification returned.
+ * @retval E_NOT_OK Invalid phase, cycle or pointer.
+ * @see SWS_Dem_00740
+ */
+Std_ReturnType Dem_GetCycleQualified(uint8 OperationCycleId,
+                                     boolean *isQualified);
+
+/**
+ * @brief Request a new confirmation limit after PreInit.
+ * @param[in] EventId Configured adaptable event.
+ * @param[in] FailureCycleCounterThreshold Failed cycles, 1 through 255.
+ * @retval E_OK Accepted for asynchronous processing.
+ * @retval E_NOT_OK Invalid phase, event, threshold or policy.
+ * @see SWS_Dem_91004
+ */
+Std_ReturnType
+Dem_SetEventConfirmationThresholdCounter(Dem_EventIdType EventId,
+                                         uint8 FailureCycleCounterThreshold);
+
+/**
+ * @brief Request an external warning indicator status update.
+ * @param[in] EventId Configured event ID.
+ * @param[in] WIRStatus TRUE requests the indicator.
+ * @retval E_OK Accepted for asynchronous processing.
+ * @retval E_NOT_OK Invalid phase or event.
+ * @see SWS_Dem_00839
+ */
+Std_ReturnType Dem_SetWIRStatus(Dem_EventIdType EventId, boolean WIRStatus);
+
+#ifdef AOSAR_NATIVE_DEM_DTC
+/**
+ * @brief Resolve a mapped event to its UDS code.
+ * @param[in] EventId Configured event ID.
+ * @param[in] DTCFormat DEM_DTC_FORMAT_UDS.
+ * @param[out] DTCOfEvent Non-null destination, unchanged on failure.
+ * @retval E_OK The code was copied.
+ * @retval DEM_E_NO_DTC_AVAILABLE No mapping in the requested format.
+ * @retval E_NOT_OK Invalid phase, event or pointer.
+ * @see SWS_Dem_00198
+ */
+Std_ReturnType Dem_GetDTCOfEvent(Dem_EventIdType EventId,
+                                 Dem_DTCFormatType DTCFormat,
+                                 uint32 *DTCOfEvent);
+
+/**
+ * @brief Select one UDS code or all codes for the next operation.
+ * @param[in] ClientId Serial host client 0.
+ * @param[in] DTC UDS value or DEM_DTC_GROUP_ALL_DTCS.
+ * @param[in] DTCFormat Requested format.
+ * @param[in] DTCOrigin Primary memory or 0x0100 plus user memory ID.
+ * @retval E_OK Selection recorded. The next operation checks its validity.
+ * @retval DEM_BUSY A clear operation is still executing.
+ * @retval E_NOT_OK Invalid client or lifecycle phase.
+ * @see SWS_Dem_91016
+ */
+Std_ReturnType Dem_SelectDTC(uint8 ClientId, uint32 DTC,
+                             Dem_DTCFormatType DTCFormat,
+                             Dem_DTCOriginType DTCOrigin);
+
+/**
+ * @brief Read the masked status of the selected DTC.
+ * @param[in] ClientId Serial host client 0.
+ * @param[out] DTCStatus Non-null destination, unchanged on failure.
+ * @retval E_OK The status was copied.
+ * @retval E_NOT_OK Invalid phase, client or pointer.
+ * @retval DEM_WRONG_DTC Missing or invalid code, group or format.
+ * @retval DEM_WRONG_DTCORIGIN Unknown memory.
+ * @retval DEM_NO_SUCH_ELEMENT No event assigned to the DTC.
+ * @retval DEM_BUSY A clear operation is pending.
+ * @see SWS_Dem_00212
+ */
+Std_ReturnType Dem_GetStatusOfDTC(uint8 ClientId, uint8 *DTCStatus);
+
+/**
+ * @brief Read the status mask of one memory.
+ * @param[in] ClientId Serial host client 0.
+ * @param[out] DTCStatusMask Non-null destination, unchanged on error.
+ * @param[in] DTCOrigin Primary memory or 0x0100 plus user memory ID.
+ * @retval E_OK The status mask was copied.
+ * @retval E_NOT_OK Invalid phase, client, origin or pointer.
+ * @see SWS_Dem_00213
+ */
+Std_ReturnType
+Dem_GetDTCStatusAvailabilityMask(uint8 ClientId,
+                                 Dem_UdsStatusByteType *DTCStatusMask,
+                                 Dem_DTCOriginType DTCOrigin);
+
+/**
+ * @brief Request or poll a volatile clear of all selected members.
+ * @param[in] ClientId Serial host client 0.
+ * @retval DEM_PENDING Call again after Dem_MainFunction.
+ * @retval E_OK The selected events were cleared in RAM.
+ * @retval E_NOT_OK Invalid phase or client.
+ * @retval DEM_WRONG_DTC Missing selection, invalid code or format.
+ * @retval DEM_WRONG_DTCORIGIN Unknown memory.
+ * @see SWS_Dem_00665
+ */
+Std_ReturnType Dem_ClearDTC(uint8 ClientId);
+#endif /* defined(AOSAR_NATIVE_DEM_DTC) */
+#endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
 
 #endif /* DEM_H */

@@ -6,7 +6,11 @@ function(dem_binding)
     if(NOT TEST_MONITOR_ONLY)
         set(unity "${PROJECT_SOURCE_DIR}/tests/vendor/cmock/vendor/unity/src")
         set(support "${PROJECT_SOURCE_DIR}/tests/support")
-        add_executable(dem_binding "${src}/test_dem.c"
+        set(app test_dem)
+        if(AOSAR_ENABLE_DEM_STATUS)
+            set(app test_status)
+        endif()
+        add_executable(dem_binding "${src}/${app}.c"
             "${unity}/unity.c" "${support}/host_det.c")
         target_include_directories(dem_binding PRIVATE "${unity}" "${support}")
         if(TEST_SPLIT_EVENTS)

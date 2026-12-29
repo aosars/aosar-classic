@@ -11,7 +11,7 @@
 
 /**
  * @file NvM.c
- * @brief One outstanding permanent-block request with explicit completion.
+ * @brief One queued block request with an optional job-specific buffer.
  */
 
 #include "NvM.h"
@@ -33,10 +33,11 @@
 #define NVM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "NvM_MemMap.h"
 
-/* Init opens the queue. Pending protects the permanent RAM until the
- * serialized backend returns and MainFunction publishes its result. */
+/* One pending request owns one static byte array. Clear both references
+ * before publishing the result, including when the backend failed. */
 static boolean NvM_Ready;
-static boolean NvM_Writing;
+static uint8 *NvM_Destination;
+static const uint8 *NvM_Source;
 static NvM_RequestResultType NvM_Result;
 
 #define NVM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
@@ -96,43 +97,50 @@ Std_ReturnType NvM_GetErrorStatus(NvM_BlockIdType BlockId,
     return E_OK;
 }
 
-static Std_ReturnType NvM_Queue(NvM_BlockIdType id, const void *data,
-                                boolean write)
+static Std_ReturnType NvM_Queue(uint8 api, NvM_BlockIdType id,
+                                uint8 *destination, const uint8 *source)
 {
-    const uint8 api = write ? 0x07u : 0x06u;
     if (!NvM_Valid(api, id)) {
-        return E_NOT_OK;
-    }
-    if (data != NULL_PTR) {
-        NvM_Error(api, NVM_E_PARAM_ADDRESS);
         return E_NOT_OK;
     }
     if (NvM_Result == NVM_REQ_PENDING) {
         NvM_Error(api, NVM_E_BLOCK_PENDING);
         return E_NOT_OK;
     }
-    NvM_Writing = write;
+    NvM_Destination = destination;
+    NvM_Source = source;
     NvM_Result = NVM_REQ_PENDING;
     return E_OK;
 }
 
 Std_ReturnType NvM_ReadBlock(NvM_BlockIdType BlockId, void *NvM_DstPtr)
 {
-    return NvM_Queue(BlockId, NvM_DstPtr, FALSE);
+    /* MISRA C:2025 R11.5. The API accepts only a static uint8 buffer
+     * of the configured length. NULL_PTR selects the permanent array. */
+    uint8 *const destination = NvM_DstPtr;
+    return NvM_Queue(0x06u, BlockId,
+                     (destination != NULL_PTR) ? destination : NvM_Block.Ram,
+                     NULL_PTR);
 }
 
 Std_ReturnType NvM_WriteBlock(NvM_BlockIdType BlockId, const void *NvM_SrcPtr)
 {
-    return NvM_Queue(BlockId, NvM_SrcPtr, TRUE);
+    /* MISRA C:2025 R11.5. Same byte-array contract, preserving const. */
+    const uint8 *const source = NvM_SrcPtr;
+    return NvM_Queue(0x07u, BlockId, NULL_PTR,
+                     (source != NULL_PTR) ? source : NvM_Block.Ram);
 }
 
 void NvM_MainFunction(void)
 {
     if (NvM_Result == NVM_REQ_PENDING) {
         const Std_ReturnType result =
-            NvM_Writing
-                ? NvM_Block.Write(NvM_Block.Id, NvM_Block.Ram, NvM_Block.Length)
-                : NvM_Block.Read(NvM_Block.Id, NvM_Block.Ram, NvM_Block.Length);
+            (NvM_Source != NULL_PTR)
+                ? NvM_Block.Write(NvM_Block.Id, NvM_Source, NvM_Block.Length)
+                : NvM_Block.Read(NvM_Block.Id, NvM_Destination,
+                                 NvM_Block.Length);
+        NvM_Destination = NULL_PTR;
+        NvM_Source = NULL_PTR;
         if (result == E_OK) {
             NvM_Result = NVM_REQ_OK;
         } else {

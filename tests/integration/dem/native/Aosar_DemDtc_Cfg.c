@@ -1,0 +1,35 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file Aosar_DemDtc_Cfg.c
+ * @brief Select a repeated value by memory, independently of event IDs.
+ */
+
+#include "Aosar_DemDtc_Cfg.h"
+
+const Aosar_DemMemoryType Aosar_DemMemories[AOSAR_DEM_DTC_MEMORY_COUNT] = {
+    { FALSE, 0u, 16u, 0xffu, AOSAR_DEM_TRIGGER_ON_TEST_FAILED },
+    { TRUE, 7u, 8u, 0x0fu, AOSAR_DEM_TRIGGER_ON_CONFIRMED }
+};
+const Aosar_DemDtcAttributesType
+    Aosar_DemDtcAttributes[AOSAR_DEM_DTC_ATTRIBUTE_COUNT] = { { 0u, 1u },
+                                                              { 1u, 255u } };
+const Aosar_DemDtcType Aosar_DemDtcs[AOSAR_DEM_DTC_COUNT] = { { 0x100u, 0u },
+                                                              { 0x123456u, 0u },
+                                                              { 0xfffffeu, 0u },
+                                                              { 0x123456u, 1u },
+                                                              { 0x123457u,
+                                                                1u } };
+const Aosar_DemEventDtcType Aosar_DemEventDtcs[AOSAR_DEM_EVENT_DTC_COUNT] = {
+    { 1u, 0u, 1u },
+    { 2u, 1u, 1u },
+    { 11u, 2u, 0u },
+    { 13u, 3u, 2u },
+    { 65535u, 6u, 3u }
+};
+
+#ifdef AOSAR_DEM_DTC_IMMEDIATE_COUNT
+const uint32 Aosar_DemDtcLayoutId = 0x12345678u;
+const uint16 Aosar_DemImmediateDtcs[AOSAR_DEM_DTC_IMMEDIATE_COUNT] = { 1u, 3u };
+#endif /* defined(AOSAR_DEM_DTC_IMMEDIATE_COUNT) */

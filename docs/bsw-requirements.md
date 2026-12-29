@@ -16,10 +16,10 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1405 distinct entries cover 260 service, callback and scheduler definitions
+The 1496 distinct entries cover 271 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 166 bindings count each definition once, even with several instances.
+The 177 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 71 | 8 | 8 | 47 | 24 | 0 | 0 | 0 | 0 |
-| NvM | 16 | 5 | 5 | 6 | 8 | 0 | 2 | 0 | 0 |
+| Dem | 162 | 19 | 19 | 101 | 61 | 0 | 0 | 0 | 0 |
+| NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1405 | 260 | 166 | 989 | 206 | 1 | 183 | 10 | 16 |
+| Total | 1496 | 271 | 177 | 1045 | 243 | 1 | 181 | 10 | 16 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1554,8 +1554,32 @@ E04 checks two failed writes, retry and readback in `test_retry`. It
 restores mapped counters only. E05 rejects missing counter slots and
 accepts a state-only block without a slots array. Generic rejects a
 target-only change to CanSM reporting or diagnostic switches and checks
-recovery. V01 services one permanent RAM block on a serial host. UDS
-status recovery, temporary buffers, MemIf and concurrency remain open.
+recovery. V01 now covers both temporary buffers and permanent RAM.
+`test_temporary` verifies pending results, refusal while busy, failed
+writes, retry and the next permanent transfer on the same block.
+
+E06–E09 use the [status application](../tests/integration/dem/native/test_status.c).
+`test_status`, `test_threshold_order` and `test_progress` check deferred
+restart, qualification, threshold updates, 255 trips, monitor versus UDS
+timing and recovery. E01 now covers both startup paths in SWS_Dem_01326
+through `test_progress` and `test_retry`. `test_selection` separates
+client selection errors from missing event status. It checks the mask
+and memory for a repeated value. `test_first`, `test_preliminary` and
+`test_rollback` isolate first writes from shutdown, with and without
+counter slots. `test_repair` rejects a contradictory last row even with
+a valid CRC. `test_indicator` checks external WIR in RAM, restores a
+legacy `0xAF` as `0x2F` and rejects `0xFF`. The counter-only fixture
+preserves the external owner's `0xAF` byte through a failed write and retry.
+[Configuration tests](../tests/integration/dem_status.cmake) distinguish
+999 from 1000 µs, check shared class triggers and verify recovery after
+a target-only trigger type change. E09 tracks ECUC_Dem_00914 and
+ECUC_Dem_00915 plus SWS_Dem_CONSTR_06151 and SWS_Dem_CONSTR_06155 as P.
+Freeze-frame and extended-data triggers remain open.
+
+H covers the serial host with client 0 and the selected DMC v2/v3
+layout. The new service definitions and ECUC entries stay P. RTE,
+concurrency, complete memory management, indicator policy, aging,
+migration and MemIf remain open.
 
 | Group | State | Example clause | Scope |
 | --- | --- | --- | --- |
@@ -1564,6 +1588,10 @@ status recovery, temporary buffers, MemIf and concurrency remain open.
 | E03 | H | [SWS_Dem_00429][E03] | Timers, monitor results and FDC |
 | E04 | P | [SWS_Dem_00675][E04] | Stored counters and restart |
 | E05 | P | [ECUC_Dem_00659][E05] | Event and class tables |
+| E06 | H | [SWS_Dem_01318][E06] | Operation cycles and confirmation |
+| E07 | H | [SWS_Dem_01285][E07] | Asynchronous UDS status |
+| E08 | H | [SWS_Dem_00441][E08] | DTC selection, combination and clear |
+| E09 | H | [SWS_Dem_01237][E09] | First occurrence and shutdown storage |
 | V01 | H | [SWS_NvM_00195][V01] | Single-block queue and result |
 
 [E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
@@ -1571,6 +1599,10 @@ status recovery, temporary buffers, MemIf and concurrency remain open.
 [E03]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=114
 [E04]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=112
 [E05]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=433
+[E06]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=72
+[E07]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=84
+[E08]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=124
+[E09]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=231
 [V01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf#page=86
 
 ## ComM
