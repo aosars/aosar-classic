@@ -29,6 +29,7 @@
 #include "Std_Types.h"
 #include "Det.h"
 #include "host_det.h"
+#include "status_crc.h"
 #include "unity.h"
 
 #include <string.h>
@@ -639,7 +640,20 @@ static void test_shared_failure(void)
     block[sizeof(block) - 1u] ^= 1u;
     Dem_Init(NULL_PTR);
     fdc(1u, 84);
+    /* Only the second signed counter and the CRC may change. */
+    uint8 updated[sizeof(block)];
+    (void)memcpy(updated, expected, sizeof(updated));
+    updated[20] = 3u;
+    updated[21] = 0u;
+    status_crc(updated);
+    report(2u, DEM_EVENT_STATUS_FAILED);
     Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(1u, writes);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(updated, block, sizeof(block));
+    Dem_Init(NULL_PTR);
+    fdc(2u, 127);
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(1u, writes);
 }
 #endif /* !defined(AOSAR_DEM_NVM_STATE_VERSION) */
 

@@ -1294,21 +1294,27 @@ Generic 在目标端核对枚举编码与字段类型。仅目标端不同的表
 `Aosar_DemIndicatorBindings` 按事件下标、灯下标排序，每对只出现一次，
 使用受支持的点亮模式，失败阈值为 1～255，恢复阈值为 0～255。
 
-竞争条目需要跨重启保留时，在 `Aosar_DemNvM_Cfg.h` 中启用[关机顺序存储](dem.zh-CN.md#整块边界)。
+竞争条目需要跨重启保留时，在 `Aosar_DemNvM_Cfg.h` 中启用[有序存储](dem.zh-CN.md#整块边界)。
 版本 2～5 的 ECU 沿用原配置。
 
 - 定义 `AOSAR_DEM_NVM_STATE_VERSION` 为 9。`AOSAR_DEM_NVM_ENTRY_COUNT`
   等于所有存储区容量之和，含空槽。其他版本省略此宏。原生状态所有者要求有 DTC 表，
-  不支持同时配置首次立即写入、MIL 或永久码。
+  MIL 和永久码仍由外部管理。
+- 仅关机保存时省略首次写入列表。需要首次立即写入时，在 DTC 头中定义
+  `AOSAR_DEM_DTC_IMMEDIATE_COUNT`，取 `const uint16 Aosar_DemImmediateDtcs[]`
+  的正长度。声明须写明数组长度。按从零开始的 DTC 下标严格递增，每项均须映射事件。
+  采用 FDC 触发的每个成员须有阈值或由监测器内部去抖。两种策略都省略
+  `AOSAR_DEM_NVM_IMMEDIATE_COUNT`。有序键已能表达版本 3～5 单独保存的首次标志。
 - `AOSAR_DEM_NVM_RECORD` 包含 CRC，不含填充。保持老化和灯段不变，
   在原关机记录长度上增加两倍的存储区数和两倍的容量总和。例如容量 2 和 1 共增加
   10 字节。整块不超过 65535 字节。
 - DTC 头声明 `extern const uint32 Aosar_DemDtcLayoutId;`，对应源文件定义该值。
   NvM、循环、DTC 以及已启用的老化表使用一致的新布局 ID。
   生成时应绑定版本、来源顺序和标识、容量、置换策略、触发方式、
-  按序排列的 DTC、优先级和事件映射。配置器负责推导，Classic 比对各处提供的 ID。
-- Generic 比对宏是否定义及其值、记录长度和布局 ID，并校验 DTC 布局标识的类型。
-  初始化时再次核对实际容量总和。
+  按序排列的 DTC、优先级和事件映射。省略列表时保留原关机布局 ID，有非空首次写入
+  列表时将其纳入布局 ID。只定义一次 DTC 布局符号。配置器负责推导，Classic 比对各处提供的 ID。
+- Generic 比对宏是否定义及其值、记录长度和布局 ID，并校验 DTC 布局标识和首次写入下标的类型。
+  初始化时再次核对实际容量总和及列表值。
 
 更改布局后，如确定要重置数据，只有 Classic 独占整块时才可
 [显式初始化存储块](dem.zh-CN.md#显式初始化存储块)。

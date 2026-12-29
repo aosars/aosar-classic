@@ -146,8 +146,8 @@ _Static_assert((AOSAR_DEM_NVM_COUNT) == 0u, "Invalid Dem slot count");
 #ifdef AOSAR_DEM_NVM_ENTRY_COUNT
 #if !defined(AOSAR_DEM_NVM_STATE_VERSION) || \
     defined(AOSAR_DEM_NVM_IMMEDIATE_COUNT)
-#error "Ordered Dem entries require shutdown storage in DMC v9"
-#endif /* Missing version macro or first-write list */
+#error "Ordered Dem entries require v9 without separate flags"
+#endif /* Missing version macro or unexpected flag bytes */
 _Static_assert(((AOSAR_DEM_NVM_STATE_VERSION) == 9) &&
                    ((AOSAR_DEM_NVM_ENTRY_COUNT) > 0) &&
                    ((uint64)(AOSAR_DEM_NVM_ENTRY_COUNT) <= (31u * 255u)),

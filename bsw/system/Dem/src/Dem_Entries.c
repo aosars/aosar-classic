@@ -120,7 +120,9 @@ void Dem_StoreEntry(uint32 dtc, boolean refresh)
     const Aosar_DemMemoryType *cfg = &Aosar_DemMemories[memory];
     Dem_MemoryStateType *state = &Dem_Memories[memory];
     uint32 pos = Dem_Position(state, dtc);
-    if (pos < state->Count) {
+    const boolean present = pos < state->Count;
+    uint32 victim = AOSAR_DEM_DTC_COUNT;
+    if (present) {
         if (!refresh) {
             return;
         }
@@ -131,7 +133,8 @@ void Dem_StoreEntry(uint32 dtc, boolean refresh)
         if (pos == state->Count) {
             return;
         }
-        Dem_Displace(state->Codes[pos]);
+        victim = state->Codes[pos];
+        Dem_Displace(victim);
         Dem_Remove(state, pos);
     } else {
         /* A new code fits without replacement. */
@@ -140,6 +143,11 @@ void Dem_StoreEntry(uint32 dtc, boolean refresh)
      * DEM_ENTRY_LIMIT a new distinct mapping has room in the prefix. */
     state->Codes[state->Count] = (uint16)dtc;
     ++state->Count;
+#if defined(DEM_HAS_IMMEDIATE) && defined(AOSAR_DEM_NVM_ENTRY_COUNT)
+    if (!present) {
+        Dem_FirstEntry(dtc, victim);
+    }
+#endif /* Ordered entries with first storage */
 }
 
 boolean Dem_Client(uint8 api, uint8 client)

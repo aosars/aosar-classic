@@ -112,9 +112,9 @@ Dem_LampType Dem_Lamps[AOSAR_DEM_INDICATOR_LINK_COUNT];
 static Dem_LampType Dem_Lamps[AOSAR_DEM_INDICATOR_LINK_COUNT];
 #endif /* defined(AOSAR_NATIVE_DEM_NVM) */
 #endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
-#ifdef DEM_HAS_IMMEDIATE
+#if defined(DEM_HAS_IMMEDIATE) && !defined(AOSAR_DEM_NVM_ENTRY_COUNT)
 boolean Dem_Occurred[AOSAR_DEM_DTC_IMMEDIATE_COUNT];
-#endif /* defined(DEM_HAS_IMMEDIATE) */
+#endif /* First-occurrence flags in DMC v3 through v5 */
 static Dem_UpdateType Dem_Pending[AOSAR_DEM_EVENT_COUNT];
 /* The cycle count means idle, even with cycle ID 255 in use. */
 static uint32 Dem_Restart;
@@ -181,11 +181,11 @@ void Dem_StatusPreInit(void)
     Dem_Selected.Result = E_NOT_OK;
     Dem_Selected.Clear = DEM_CLEAR_IDLE;
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
-#ifdef DEM_HAS_IMMEDIATE
+#if defined(DEM_HAS_IMMEDIATE) && !defined(AOSAR_DEM_NVM_ENTRY_COUNT)
     for (uint32 i = 0u; i < (AOSAR_DEM_DTC_IMMEDIATE_COUNT); ++i) {
         Dem_Occurred[i] = FALSE;
     }
-#endif /* defined(DEM_HAS_IMMEDIATE) */
+#endif /* First-occurrence flags in DMC v3 through v5 */
 }
 
 /* SWS_Dem_01326. Do not turn a restored counter into a new report. */
@@ -721,12 +721,12 @@ static boolean Dem_HasRecord(uint32 dtc, uint8 bits)
                (Dem_Aging[age].Phase == DEM_AGE_PASSED);
     }
 #endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
-#ifdef DEM_HAS_IMMEDIATE
+#if defined(DEM_HAS_IMMEDIATE) && !defined(AOSAR_DEM_NVM_ENTRY_COUNT)
     const uint32 first = Dem_FirstIndex(dtc);
     if (first < (AOSAR_DEM_DTC_IMMEDIATE_COUNT)) {
         return Dem_Occurred[first];
     }
-#endif /* defined(DEM_HAS_IMMEDIATE) */
+#endif /* First-occurrence flags in DMC v3 through v5 */
     const boolean confirmed = Aosar_DemMemories[Dem_MemoryOf(dtc)].Trigger ==
                               AOSAR_DEM_TRIGGER_ON_CONFIRMED;
     return (bits & (confirmed ? DEM_UDS_STATUS_CDTC : DEM_UDS_STATUS_TFSLC)) !=
@@ -776,14 +776,6 @@ void Dem_RestoreEntries(void)
 #endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
 }
 #endif /* defined(AOSAR_NATIVE_DEM_NVM) */
-
-#ifdef AOSAR_DEM_DTC_AGING_COUNT
-/* Apply the generated C boolean without reinterpreting it in #if. */
-static uint8 Dem_PolicyBit(boolean enabled, uint8 bit)
-{
-    return enabled ? bit : 0u;
-}
-#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
 
 /* SWS_Dem_00442 and SWS_Dem_00443. A displaced entry loses pending
  * immediately. Aging may leave it until a clean operation cycle. */
@@ -873,12 +865,12 @@ static void Dem_Retire(uint32 dtc)
 {
     Dem_FreeEntry(dtc);
     Dem_DropHistory(dtc, DEM_UDS_STATUS_CDTC);
-#ifdef DEM_HAS_IMMEDIATE
+#if defined(DEM_HAS_IMMEDIATE) && !defined(AOSAR_DEM_NVM_ENTRY_COUNT)
     const uint32 first = Dem_FirstIndex(dtc);
     if (first < (AOSAR_DEM_DTC_IMMEDIATE_COUNT)) {
         Dem_Occurred[first] = FALSE;
     }
-#endif /* defined(DEM_HAS_IMMEDIATE) */
+#endif /* First-occurrence flags in DMC v3 through v5 */
 }
 
 /* SWS_Dem_00698. Evaluate the whole DTC before healing or restarting
@@ -1136,13 +1128,13 @@ static void Dem_ClearSelected(void)
             Dem_ResetMonitor(link->EventIndex, DEM_MONITOR_STATUS_TNCTOC);
         }
     }
-#ifdef DEM_HAS_IMMEDIATE
+#if defined(DEM_HAS_IMMEDIATE) && !defined(AOSAR_DEM_NVM_ENTRY_COUNT)
     for (uint32 i = 0u; i < (AOSAR_DEM_DTC_IMMEDIATE_COUNT); ++i) {
         if (Dem_Matches(Aosar_DemImmediateDtcs[i])) {
             Dem_Occurred[i] = FALSE;
         }
     }
-#endif /* defined(DEM_HAS_IMMEDIATE) */
+#endif /* First-occurrence flags in DMC v3 through v5 */
     Dem_Selected.Clear = DEM_CLEAR_DONE;
 }
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
@@ -1168,6 +1160,24 @@ static void Dem_Admit(uint32 dtc)
     }
 }
 
+#if defined(DEM_HAS_IMMEDIATE) && defined(AOSAR_DEM_NVM_ENTRY_COUNT)
+void Dem_FirstEntry(uint32 dtc, uint32 victim)
+{
+    const uint32 first = Dem_FirstIndex(dtc);
+    if (first < (AOSAR_DEM_DTC_IMMEDIATE_COUNT)) {
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
+        const uint32 age = Dem_AgingIndex(dtc);
+        if (age < (AOSAR_DEM_DTC_AGING_COUNT)) {
+            /* Consume the aging update here, before encoding this row. */
+            Dem_ObserveAging(age);
+            Dem_Trips[dtc].Flags = 0u;
+        }
+#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
+        Dem_StoreFirst(first, victim);
+    }
+}
+#endif /* Ordered entries with first storage */
+
 static void Dem_Triggers(void)
 {
     if (Dem_FirstTrip != 0u) {
@@ -1192,16 +1202,16 @@ static void Dem_Triggers(void)
         }
     }
 #endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
-#ifdef DEM_HAS_IMMEDIATE
+#if defined(DEM_HAS_IMMEDIATE) && !defined(AOSAR_DEM_NVM_ENTRY_COUNT)
     for (uint32 i = 0u; i < (AOSAR_DEM_DTC_IMMEDIATE_COUNT); ++i) {
         const uint32 dtc = Aosar_DemImmediateDtcs[i];
         if (!Dem_Occurred[i] && (Dem_Trips[dtc].Flags != 0u) &&
             Dem_Stored(dtc)) {
             Dem_Occurred[i] = TRUE;
-            Dem_StoreFirst(i);
+            Dem_StoreFirst(i, AOSAR_DEM_DTC_COUNT);
         }
     }
-#endif /* defined(DEM_HAS_IMMEDIATE) */
+#endif /* First-occurrence flags in DMC v3 through v5 */
     for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
         Dem_Trips[Aosar_DemEventDtcs[i].DtcIndex] = (Dem_TripType){ 0u };
     }

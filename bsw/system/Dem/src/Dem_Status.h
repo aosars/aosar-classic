@@ -113,6 +113,15 @@ void Dem_StoreEntry(uint32 dtc, boolean refresh);
  */
 void Dem_Displace(uint32 dtc);
 
+#if defined(DEM_HAS_IMMEDIATE) && defined(AOSAR_DEM_NVM_ENTRY_COUNT)
+/**
+ * @brief Check first storage before admitting the next competing code.
+ * @param[in] dtc Newly allocated DTC index.
+ * @param[in] victim Displaced DTC index or the DTC count for a free slot.
+ */
+void Dem_FirstEntry(uint32 dtc, uint32 victim);
+#endif /* Ordered entries with first storage */
+
 #ifdef AOSAR_NATIVE_DEM_NVM
 /** @brief Reconcile live monitors and infer entries only for DMC v2-v5. */
 void Dem_RestoreEntries(void);
@@ -141,6 +150,12 @@ static inline uint32 Dem_EventDtc(uint32 event)
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 
 #ifdef AOSAR_DEM_DTC_AGING_COUNT
+/* Apply the generated C boolean without reinterpreting it in #if. */
+static inline uint8 Dem_PolicyBit(boolean enabled, uint8 bit)
+{
+    return enabled ? bit : 0u;
+}
+
 /* Stable DMC phase bytes, including for a RAM-only aging policy. */
 #define DEM_AGE_EMPTY   0u
 #define DEM_AGE_WAITING 1u
@@ -224,9 +239,9 @@ extern Dem_AgingType Dem_Aging[AOSAR_DEM_DTC_AGING_COUNT];
 extern Dem_LampType Dem_Lamps[AOSAR_DEM_INDICATOR_LINK_COUNT];
 #endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
 extern boolean Dem_Qualified[AOSAR_DEM_CYCLE_COUNT];
-#ifdef DEM_HAS_IMMEDIATE
+#if defined(DEM_HAS_IMMEDIATE) && !defined(AOSAR_DEM_NVM_ENTRY_COUNT)
 extern boolean Dem_Occurred[AOSAR_DEM_DTC_IMMEDIATE_COUNT];
-#endif /* defined(DEM_HAS_IMMEDIATE) */
+#endif /* First-occurrence flags in DMC v3 through v5 */
 #endif /* defined(AOSAR_NATIVE_DEM_NVM) */
 
 /** @brief Start with default UDS state and no deferred work. */

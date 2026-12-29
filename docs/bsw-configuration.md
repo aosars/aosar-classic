@@ -1665,14 +1665,20 @@ ascending order, then sort `Aosar_DemIndicatorBindings` by event and
 indicator **indices**. Use one row per pair, a supported active mode,
 a failure limit of 1–255 and a healing limit of 0–255.
 
-To persist competing entries, select [ordered shutdown storage](dem.md#whole-block-boundary)
+To persist competing entries, select [ordered storage](dem.md#whole-block-boundary)
 in `Aosar_DemNvM_Cfg.h`. Leave these inputs unchanged on v2–v5 ECUs.
 
 - Define `AOSAR_DEM_NVM_STATE_VERSION` as 9 and
   `AOSAR_DEM_NVM_ENTRY_COUNT` as the sum of all capacities, including
   unused slots. Do not define the latter for other versions. The native
-  state owner requires the DTC table and excludes immediate writes,
-  MIL and permanent codes.
+  state owner requires the DTC table. MIL and permanent codes remain external.
+- For shutdown-only storage omit the first-write list. For immediate
+  storage set `AOSAR_DEM_DTC_IMMEDIATE_COUNT` in the DTC header to the
+  positive length of `const uint16 Aosar_DemImmediateDtcs[]`. Use strictly
+  increasing zero-based DTC indices. Each needs a mapped event. All
+  members using an FDC trigger need a threshold or an internal monitor.
+  Export the exact array bound. Omit `AOSAR_DEM_NVM_IMMEDIATE_COUNT` in
+  both cases. The ordered keys replace the separate v3–v5 flag bytes.
 - `AOSAR_DEM_NVM_RECORD` includes the CRC and excludes padding. Add
   twice the number of memories plus twice the total capacity to the
   shutdown record with the same aging and lamp sections. For example,
@@ -1682,10 +1688,12 @@ in `Aosar_DemNvM_Cfg.h`. Leave these inputs unchanged on v2–v5 ECUs.
   the NvM, cycle, DTC and applicable aging tables. Bind that ID to
   the version, origin order and identity, capacities, displacement
   strategies, triggers, ordered DTCs, priorities and event mappings.
+  Keep the existing shutdown ID when the list is absent. Bind any nonempty
+  first-write list to the layout ID. Define the DTC layout symbol only once.
   Classic compares the supplied IDs. The generator owns their derivation.
 - Generic compares macro presence and value, record size and layout ID,
-  and checks the type of the DTC layout symbol. Validation of the actual
-  capacity sum also runs at initialization.
+  and checks the types of the DTC layout symbol and first-write indices.
+  Initialization rechecks capacity and list values.
 
 For an intentional reset after changing the layout, use
 [explicit block initialization](dem.md#explicit-block-initialization)

@@ -60,18 +60,19 @@ capacity, sticky overflow and three displacement policies. Ordinary
 indicators track activation and healing independently. Automatic WIR
 survives restart through the lamp counters. External requests require
 reassertion. A serial application can own DMC v2–v5 with optional
-counter slots. Opt-in DMC v9 restores competing entries, chronological
-order and overflow from a shutdown block. Counter-only mode preserves
+counter slots. DMC v9 restores competing entries, order and overflow.
+A first write updates the admitted DTC and the necessary slot changes.
+Shutdown commits the remaining live state. Counter-only mode preserves
 opaque state through v9. NvM queues permanent or temporary RAM.
 Dem can [initialize its own block](dem.md#explicit-block-initialization),
 report the asynchronous result and retry frozen shutdown writes.
 ComM tests delay the controller stop indication and check all six
 public version fields.
 
-1. Repeat the [eight v9 checks](dem.md#evidence-and-limits) with a
-   released configurator. Keep initialization separate from migration.
-   Verify that immediate writes isolate deferred changes before supporting
-   competing entries. Add diagnostic snapshots and extended data.
+1. Repeat the [eight v9 checks](dem.md#evidence-and-limits) with directly
+   generated first-write lists and layout IDs. Verify compatibility with
+   existing shutdown-only blocks. Keep initialization separate from migration.
+   Add diagnostic snapshots and extended data.
    Compare OBD MIL, permanent codes, OBD separation and migration
    with configurator images before taking over later block
    formats. Bind MemIf and test power interruption on the target.
