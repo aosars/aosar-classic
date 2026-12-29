@@ -16,6 +16,7 @@
 
 #include "Dem_Storage.h"
 #include "Aosar_DemNvM_Cfg.h"
+#include "Dem.h"
 #include "Dem_Cfg.h"
 #ifdef AOSAR_NATIVE_DEM_STATUS
 #include "Dem_Status.h"
@@ -603,7 +604,7 @@ static boolean Dem_ValidImage(void)
 #endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
 }
 
-#if !defined(AOSAR_DEM_NVM_STATE_VERSION) || defined(AOSAR_NATIVE_DEM_STATUS)
+#ifdef DEM_OWNS_BLOCK
 static void Dem_DefaultImage(void)
 {
     for (uint32 i = 0u; i < (AOSAR_DEM_NVM_BYTES); ++i) {
@@ -634,7 +635,7 @@ static void Dem_DefaultImage(void)
     }
 #endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
 }
-#endif /* Counter-only image or native status owner */
+#endif /* defined(DEM_OWNS_BLOCK) */
 
 boolean Dem_Restore(void)
 {
@@ -643,12 +644,12 @@ boolean Dem_Restore(void)
     }
     Dem_Dirty = !Dem_Completed() || !Dem_ValidImage();
     if (Dem_Dirty) {
-#if defined(AOSAR_DEM_NVM_STATE_VERSION) && !defined(AOSAR_NATIVE_DEM_STATUS)
+#ifdef DEM_OWNS_BLOCK
+        Dem_DefaultImage();
+#else
         /* The external owner must recover its own state. */
         return FALSE;
-#else
-        Dem_DefaultImage();
-#endif /* Externally owned shared image */
+#endif /* defined(DEM_OWNS_BLOCK) */
     }
 #ifdef DEM_HAS_COUNTER_SLOTS
     for (uint32 i = 0u; i < (AOSAR_DEM_NVM_COUNT); ++i) {
@@ -710,12 +711,52 @@ static boolean Dem_Available(void)
            (result != NVM_REQ_PENDING);
 }
 
+static boolean Dem_QueueImage(void)
+{
+    Dem_Write(DEM_CRC_OFFSET, 4u, Dem_Checksum());
+    return NvM_WriteBlock(NvM_Block.Id, NULL_PTR) == E_OK;
+}
+
+#ifdef DEM_OWNS_BLOCK
+boolean Dem_StartInitialization(void)
+{
+    if (!Dem_Available()) {
+        return FALSE;
+    }
+    /* PreInit already reset the live state. Keep early reports out of
+     * the initial image and leave them queued for normal processing. */
+    Dem_DefaultImage();
+    Dem_Dirty = TRUE;
+    return Dem_QueueImage();
+}
+
+Std_ReturnType Dem_CheckInitialization(boolean finish)
+{
+    NvM_RequestResultType result;
+    if (finish) {
+        NvM_MainFunction();
+    }
+    if (NvM_GetErrorStatus(NvM_Block.Id, &result) != E_OK) {
+        return E_NOT_OK;
+    }
+    if (result == NVM_REQ_PENDING) {
+        return DEM_PENDING;
+    }
+    if (result != NVM_REQ_OK) {
+        return E_NOT_OK;
+    }
+    Dem_Dirty = FALSE;
+    return E_OK;
+}
+#endif /* defined(DEM_OWNS_BLOCK) */
+
 static boolean Dem_Commit(void)
 {
     if (Dem_Dirty) {
-        Dem_Write(DEM_CRC_OFFSET, 4u, Dem_Checksum());
-        if ((NvM_WriteBlock(NvM_Block.Id, NULL_PTR) != E_OK) ||
-            !Dem_Completed()) {
+        if (!Dem_QueueImage()) {
+            return FALSE;
+        }
+        if (!Dem_Completed()) {
             return FALSE;
         }
         Dem_Dirty = FALSE;
@@ -773,8 +814,8 @@ static void Dem_EncodeAge(uint32 index)
 #endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
 
 #ifdef DEM_HAS_IMMEDIATE
-/* Start from the last committed image. Neither an unrelated live change
- * nor a previously failed immediate write may leak into this DTC. */
+/* Begin with the last valid image or the defaults after a reset or
+ * repair. Exclude unrelated live changes and failed immediate writes. */
 void Dem_StoreFirst(uint32 index)
 {
     if (!Dem_Available()) {

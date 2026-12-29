@@ -54,6 +54,8 @@
 static uint8 block[STATUS_BYTES];
 static uint8 attempted[sizeof(block)];
 static unsigned writes;
+/* One-based write attempt to reject, or zero for no selective failure. */
+static unsigned rejectWrite;
 static boolean fail;
 static boolean failRead;
 
@@ -75,7 +77,7 @@ Std_ReturnType Aosar_DemNvM_WriteBlock(uint16 id, const uint8 *data,
     }
     ++writes;
     (void)memcpy(attempted, data, sizeof(block));
-    if (fail) {
+    if (fail || (writes == rejectWrite)) {
         return E_NOT_OK;
     }
     (void)memcpy(block, data, sizeof(block));
@@ -101,6 +103,7 @@ void setUp(void)
     failRead = FALSE;
     fail = FALSE;
     writes = 0u;
+    rejectWrite = 0u;
     NvM_Init(NULL_PTR);
     Dem_PreInit();
 }
@@ -1133,7 +1136,9 @@ static void test_repair(void)
     (void)memcpy(valid, block, sizeof(block));
     for (size_t i = 0u; i < sizeof(offsets); ++i) {
         (void)memcpy(block, valid, sizeof(block));
-        block[offsets[i]] ^= ((i == 2u) || (offsets[i] >= FIRST)) ? 2u : 1u;
+        const uint8 offset = offsets[i];
+        const boolean flipSecond = (i == 2u) || (offset >= FIRST);
+        block[offset] = (uint8)(block[offset] ^ (flipSecond ? 2u : 1u));
         status_crc(block);
         boot();
         event(1u, 0x50u);
@@ -1228,6 +1233,73 @@ static void test_preliminary(void)
     Dem_Shutdown();
 }
 #elif defined(AOSAR_DEM_NVM_IMMEDIATE_COUNT)
+/* The initialization and first-occurrence writes have opposite results.
+ * Do not poll between jobs. The later one must not mask the earlier one. */
+static void test_first_after_initialization(void)
+{
+    for (uint32 i = 0u; i < 2u; ++i) {
+        const boolean reject = i == 0u;
+        writes = 0u;
+        Dem_PreInit();
+        TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_InitAllNvmBlocks());
+        report(11u, DEM_EVENT_STATUS_FAILED);
+        Dem_Init(NULL_PTR);
+        monitor(11u, DEM_MONITOR_STATUS_TF);
+        report(1u, DEM_EVENT_STATUS_FAILED);
+        fail = reject;
+        NvM_MainFunction();
+        TEST_ASSERT_EQUAL_UINT(1u, writes);
+        TEST_ASSERT_EQUAL_UINT8(0x50u, attempted[HISTORY + 12u]);
+        TEST_ASSERT_EQUAL_UINT8(0x50u, attempted[HISTORY + 2u]);
+        TEST_ASSERT_EQUAL_UINT8(0u, attempted[FIRST]);
+        fail = !reject;
+        Dem_MainFunction();
+        TEST_ASSERT_EQUAL_UINT(2u, writes);
+        TEST_ASSERT_EQUAL_UINT8(1u, attempted[FIRST]);
+        TEST_ASSERT_EQUAL_UINT8(0x27u, attempted[HISTORY + 2u]);
+        TEST_ASSERT_EQUAL_UINT8(0x50u, attempted[HISTORY + 12u]);
+        TEST_ASSERT_EQUAL_UINT8(reject ? E_NOT_OK : E_OK,
+                                Dem_InitAllNvmBlocksGetResult());
+        TEST_ASSERT_EQUAL_UINT8(reject ? 1u : 0u, block[FIRST]);
+        TEST_ASSERT_EQUAL_UINT8(0x50u, block[HISTORY + 12u]);
+        event(11u, 0x2fu);
+        fail = FALSE;
+        Dem_Shutdown();
+        TEST_ASSERT_EQUAL_UINT(3u, writes);
+        TEST_ASSERT_EQUAL_UINT8(0x2fu, block[HISTORY + 12u]);
+        TEST_ASSERT_EQUAL_UINT8(1u, block[FIRST]);
+    }
+}
+
+/* With neither main function scheduled, shutdown must first finish the
+ * defaults, then write the first DTC alone. Reject only the final save. */
+static void test_shutdown_after_initialization(void)
+{
+    uint8 frozen[sizeof(block)];
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_InitAllNvmBlocks());
+    report(11u, DEM_EVENT_STATUS_FAILED);
+    Dem_Init(NULL_PTR);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    TEST_ASSERT_EQUAL_UINT8(DEM_PENDING, Dem_InitAllNvmBlocksGetResult());
+    TEST_ASSERT_EQUAL_UINT(0u, writes);
+    rejectWrite = 3u;
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(3u, writes);
+    TEST_ASSERT_EQUAL_UINT8(1u, block[FIRST]);
+    TEST_ASSERT_EQUAL_UINT8(0x27u, block[HISTORY + 2u]);
+    TEST_ASSERT_EQUAL_UINT8(0x50u, block[HISTORY + 12u]);
+    TEST_ASSERT_EQUAL_UINT8(0x2fu, attempted[HISTORY + 12u]);
+    (void)memcpy(frozen, attempted, sizeof(frozen));
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(4u, writes);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(frozen, block, sizeof(block));
+    boot();
+    event(1u, 0x27u);
+    event(11u, 0x2fu);
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(4u, writes);
+}
+
 static void test_first(void)
 {
     Dem_Init(NULL_PTR);
@@ -1310,6 +1382,44 @@ static void occupancy(uint16 origin, uint8 count)
                             Dem_GetEventMemoryOverflow(0u, origin, &overflow));
     TEST_ASSERT_EQUAL_UINT8(count, entries);
     TEST_ASSERT_FALSE(overflow);
+}
+
+/* Compare every byte, including the layout-specific tail and CRC, with
+ * the clean image produced at first startup. */
+static void test_initialize_status(void)
+{
+    uint8 cleanImage[sizeof(block)];
+    Dem_Init(NULL_PTR);
+    Dem_Shutdown();
+    (void)memcpy(cleanImage, block, sizeof(block));
+    boot();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetCycleQualified(255u));
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    report(2u, DEM_EVENT_STATUS_FAILED);
+    report(65535u, DEM_EVENT_STATUS_FAILED);
+    Dem_Shutdown();
+    TEST_ASSERT_NOT_EQUAL(0, memcmp(cleanImage, block, sizeof(block)));
+    const unsigned before = writes;
+    Dem_PreInit();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_InitAllNvmBlocks());
+    Dem_Init(NULL_PTR);
+    TEST_ASSERT_EQUAL_UINT8(DEM_PENDING, Dem_InitAllNvmBlocksGetResult());
+    occupancy(PRIMARY, 0u);
+    occupancy(SERVICE, 0u);
+    event(1u, 0x50u);
+    event(65535u, 0x50u);
+    boolean qualified = TRUE;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetCycleQualified(255u, &qualified));
+    TEST_ASSERT_FALSE(qualified);
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_InitAllNvmBlocksGetResult());
+    TEST_ASSERT_EQUAL_UINT(before + 1u, writes);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(cleanImage, block, sizeof(block));
+    Dem_Shutdown();
+    boot();
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_InitAllNvmBlocksGetResult());
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(before + 1u, writes);
 }
 
 static void test_memory(void)
@@ -1513,10 +1623,13 @@ int main(int argc, char **argv)
     RUN_TEST(test_preliminary);
 #elif defined(AOSAR_DEM_NVM_IMMEDIATE_COUNT)
     RUN_TEST(test_pending_read);
+    RUN_TEST(test_first_after_initialization);
+    RUN_TEST(test_shutdown_after_initialization);
     RUN_TEST(test_first);
     RUN_TEST(test_rollback);
 #endif /* defined(AOSAR_DEM_COUNTER_FDC) */
 #endif /* STATUS_BYTES == 112u */
+    RUN_TEST(test_initialize_status);
     RUN_TEST(test_memory);
     RUN_TEST(test_bus);
     return UNITY_END();

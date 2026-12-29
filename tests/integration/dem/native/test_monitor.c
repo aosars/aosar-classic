@@ -16,7 +16,13 @@ int main(void)
     Dem_MonitorStatusType status = 0u;
     sint8 fdc = 21;
     Dem_PreInit();
+    if (Dem_InitAllNvmBlocks() != E_NOT_OK) {
+        return 1;
+    }
     Dem_Init(NULL_PTR);
+    if (Dem_InitAllNvmBlocksGetResult() != E_NOT_OK) {
+        return 1;
+    }
     if (Dem_SetEventStatus(65535u, DEM_EVENT_STATUS_FAILED) != E_OK) {
         return 1;
     }

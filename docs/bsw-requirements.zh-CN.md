@@ -13,8 +13,8 @@
 
 ## 矩阵读法
 
-1572 个独立条目涵盖 274 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
-ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。180 个主机绑定按定义去重，
+1580 个独立条目涵盖 276 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
+ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。182 个主机绑定按定义去重，
 多个实例只计一次。这些数量不能换算为合规率。未列出的条款仍待评审。
 
 | 模块 | 条目 | 接口定义 | 主机绑定 | H | P | D | G | V | N |
@@ -27,14 +27,14 @@ ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调�
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 238 | 22 | 22 | 151 | 87 | 0 | 0 | 0 | 0 |
+| Dem | 246 | 24 | 24 | 157 | 89 | 0 | 0 | 0 | 0 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | 跨模块 | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| 合计 | 1572 | 274 | 180 | 1095 | 269 | 1 | 181 | 10 | 16 |
+| 合计 | 1580 | 276 | 182 | 1101 | 271 | 1 | 181 | 10 | 16 |
 
 核查 MISRA C:2025 D3.1 时，按条目查组、实现和测试，反向按源码路径筛选，
 对照契约确认具体行为。变更评审还应覆盖辅助函数和被裁剪的路径。
@@ -1271,6 +1271,21 @@ E12 的[存储区测试](../tests/integration/dem_memory.cmake)以组合码触�
 E12 的 H 限于串行 RAM 置换和版本 9 关机存储，使用默认的待决、确认位重置策略。
 两个复位开关尚未生成，关闭后重分配、诊断记录采集、竞争时首次立即写入和多客户端服务契约均未证实。
 
+E13 的 SWS_Dem_01420～SWS_Dem_01425 在 Dem 独占单块时有主机证据。
+`test_initialization`、`test_busy_startup` 和 `test_initialization_failure`
+核对请求窗口、忙时缓冲区保护、待处理与最终结果、写失败和下电保存。
+`test_poll_failure` 在 Dem 首拍前直接查询 NvM 写失败结果。
+`test_initialize_status`、`test_initialize_entries` 比对初值、早期上报和重启后的条目。
+`test_first_after_initialization` 让初始化写和首次故障写交替失败，核对结果和延迟字段隔离。
+`test_shutdown_after_initialization` 在两次上报后直接关机，期间未调度两个主函数。
+关机先完成初始化和首次故障写，再让最终保存失败，重试时逐字节核对冻结镜像。
+无块和只管理共享块计数时均拒绝请求。共享版本 3、9 读失败时原应用镜像保持不变。
+`dem.cmake` 验证版本 3 拒绝外部定义 `DEM_OWNS_BLOCK`，版本 9 拒绝仅目标端定义，
+并核对配置恢复。独立 C99 应用还核对了配置器开发版直接生成的
+[8 套版本 9 样例](dem.zh-CN.md#验证证据与边界)的 Dem 表和关机镜像。
+SWS_Dem_91199、SWS_Dem_91200 保留 P，
+多块协调和 RTE 仍待验证。SWS_Dem_01424 的等待返回值采用 SWS_Dem_91200 的 `DEM_PENDING`。
+
 H 限于客户端 0 串行主机，状态块使用 DMC 版本 2～5 或 9。
 SWS_Dem_00339、SWS_Dem_00578 和 SWS_Dem_00102 保留 P。原生状态所有者可修复单块全部状态，
 仅管理计数时共享数据仍由应用恢复。服务定义和 ECUC 条目保留 P。
@@ -1291,6 +1306,7 @@ SWS_Dem_00395 和 SWS_Dem_01361 保留 P，
 | E10 | H | [SWS_Dem_00493][E10] | DTC 老化与再次发生 |
 | E11 | H | [SWS_Dem_00566][E11] | 普通指示灯与 WIR |
 | E12 | H | [SWS_Dem_00397][E12] | 事件存储、溢出与置换 |
+| E13 | H | [SWS_Dem_01420][E13] | 显式初始化 Dem 存储块 |
 | V01 | H | [SWS_NvM_00195][V01] | 单块队列与请求结果 |
 
 [E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
@@ -1305,6 +1321,7 @@ SWS_Dem_00395 和 SWS_Dem_01361 保留 P，
 [E10]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=155
 [E11]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=159
 [E12]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=101
+[E13]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=232
 [V01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf#page=86
 
 ## ComM

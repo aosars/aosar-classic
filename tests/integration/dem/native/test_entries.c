@@ -104,6 +104,37 @@ static void fill(void)
     TEST_ASSERT_EQUAL_UINT(0u, writes);
 }
 
+/* Drop both origins' entries and the primary overflow flag. Only the
+ * shutdown image may include the new early failure. */
+static void test_initialize_entries(void)
+{
+    fill();
+    report(13u, DEM_EVENT_STATUS_FAILED);
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT8(1u, image[ORDER + 1u]);
+    TEST_ASSERT_EQUAL_UINT8(1u, image[ORDER + 6u]);
+    TEST_ASSERT_EQUAL_UINT8(0u, image[ORDER + 7u]);
+    Dem_PreInit();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_InitAllNvmBlocks());
+    report(11u, DEM_EVENT_STATUS_FAILED);
+    Dem_Init(NULL_PTR);
+    TEST_ASSERT_EQUAL_UINT8(DEM_PENDING, Dem_InitAllNvmBlocksGetResult());
+    memory(PRIMARY, 0u, FALSE);
+    memory(SERVICE, 0u, FALSE);
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_InitAllNvmBlocksGetResult());
+    TEST_ASSERT_EQUAL_UINT(2u, writes);
+    TEST_ASSERT_EACH_EQUAL_UINT8(0u, &image[ORDER], 10u);
+    memory(PRIMARY, 1u, FALSE);
+    memory(SERVICE, 0u, FALSE);
+    resident(SINGLE, TRUE);
+    round_trip();
+    TEST_ASSERT_EQUAL_UINT(3u, writes);
+    memory(PRIMARY, 1u, FALSE);
+    memory(SERVICE, 0u, FALSE);
+    resident(SINGLE, TRUE);
+}
+
 static void test_order_and_retry(void)
 {
 #if (AOSAR_DEM_DTC_COUNT) > 255u
@@ -492,6 +523,7 @@ static void test_early_fdc(void)
 int main(void)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_initialize_entries);
     RUN_TEST(test_order_and_retry);
     RUN_TEST(test_early_repeat);
     RUN_TEST(test_stopped_repeat);

@@ -25,11 +25,29 @@
 extern sint16 Dem_Counters[AOSAR_DEM_EVENT_COUNT];
 #endif /* defined(DEM_HAS_COUNTER_SLOTS) */
 
+#ifdef DEM_OWNS_BLOCK
+/**
+ * @brief Queue a fresh image without reading the previous block.
+ * @retval TRUE The permanent buffer holds the pending write.
+ * @retval FALSE NvM is unavailable or the buffer is busy.
+ */
+boolean Dem_StartInitialization(void);
+
+/**
+ * @brief Check one queued initialization before allowing further writes.
+ * @param[in] finish TRUE to run the serial backend before checking.
+ * @retval DEM_PENDING Still queued.
+ * @retval E_OK Defaults committed.
+ * @retval E_NOT_OK Write failed. Later writes still start from defaults.
+ */
+Std_ReturnType Dem_CheckInitialization(boolean finish);
+#endif /* defined(DEM_OWNS_BLOCK) */
+
 #ifdef DEM_HAS_IMMEDIATE
 /**
  * @brief Persist one DTC from the scheduled context.
  * @param[in] index Valid index in the immediate DTC list.
- * @note A failed write leaves the last committed image intact.
+ * @note Failure restores the previous RAM image for the next DTC.
  */
 void Dem_StoreFirst(uint32 index);
 #endif /* defined(DEM_HAS_IMMEDIATE) */

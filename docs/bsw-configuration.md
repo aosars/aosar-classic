@@ -1687,6 +1687,13 @@ in `Aosar_DemNvM_Cfg.h`. Leave these inputs unchanged on v2–v5 ECUs.
   and checks the type of the DTC layout symbol. Validation of the actual
   capacity sum also runs at initialization.
 
+For an intentional reset after changing the layout, use
+[explicit block initialization](dem.md#explicit-block-initialization)
+only when Classic owns the whole block. Classic derives `DEM_OWNS_BLOCK`
+from the image format and native status support. Native and Generic
+builds reject a predefinition, including `STD_OFF`. A counter client
+must preserve the application's remaining state.
+
 Match the layout ID, DMC version (2–5 or 9), section counts and exact record
 length. Only configured sections contribute bytes. A registry without
 bindings adds no storage. Both builds check field widths, dimensions,

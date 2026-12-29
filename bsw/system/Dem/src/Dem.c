@@ -61,6 +61,10 @@ typedef struct
 /* One serial owner. PreInit clears every event before enabling reports.
  * Each class has its own parameter domain, never a shared runtime value. */
 static Dem_PhaseType Dem_Phase;
+#ifdef DEM_OWNS_BLOCK
+/* Requested before Init, queued during Init, final until shutdown. */
+static Std_ReturnType Dem_InitResult;
+#endif /* defined(DEM_OWNS_BLOCK) */
 static Dem_MonitorStatusType Dem_Status[AOSAR_DEM_EVENT_COUNT];
 #if (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u
 #ifdef DEM_HAS_COUNTER_SLOTS
@@ -155,6 +159,44 @@ void Dem_PreInit(void)
     }
 }
 
+Std_ReturnType Dem_InitAllNvmBlocks(void)
+{
+    if ((Dem_Phase == DEM_STOPPED) || (Dem_Phase == DEM_RETRY_WRITE)) {
+        Dem_Error(0xc6u, DEM_E_UNINIT);
+    }
+#ifdef DEM_OWNS_BLOCK
+    if (Dem_Phase == DEM_EARLY) {
+        Dem_InitResult = DEM_PENDING;
+        return E_OK;
+    }
+#endif /* defined(DEM_OWNS_BLOCK) */
+    return E_NOT_OK;
+}
+
+#ifdef DEM_OWNS_BLOCK
+/* Latch the result before the first DTC write or shutdown can replace it. */
+static void Dem_UpdateInitialization(boolean finish)
+{
+    if (Dem_InitResult == DEM_PENDING) {
+        Dem_InitResult = Dem_CheckInitialization(finish);
+    }
+}
+#endif /* defined(DEM_OWNS_BLOCK) */
+
+Std_ReturnType Dem_InitAllNvmBlocksGetResult(void)
+{
+    if (Dem_Phase != DEM_ACTIVE) {
+        Dem_Error(0xc7u, DEM_E_UNINIT);
+        return E_NOT_OK;
+    }
+#ifdef DEM_OWNS_BLOCK
+    Dem_UpdateInitialization(FALSE);
+    return Dem_InitResult;
+#else
+    return E_NOT_OK;
+#endif /* defined(DEM_OWNS_BLOCK) */
+}
+
 void Dem_Init(const Dem_ConfigType *ConfigPtr)
 {
     if ((ConfigPtr != NULL_PTR) ||
@@ -163,7 +205,17 @@ void Dem_Init(const Dem_ConfigType *ConfigPtr)
         return;
     }
 #ifdef DEM_HAS_STORAGE
-    if (!Dem_Restore()) {
+#ifdef DEM_OWNS_BLOCK
+    const boolean initialize = Dem_InitResult == DEM_PENDING;
+    const boolean ready =
+        initialize ? Dem_StartInitialization() : Dem_Restore();
+    if (!initialize) {
+        Dem_InitResult = E_NOT_OK;
+    }
+#else
+    const boolean ready = Dem_Restore();
+#endif /* defined(DEM_OWNS_BLOCK) */
+    if (!ready) {
         Dem_Error(0x02u, DEM_E_INIT_FAILED);
         return;
     }
@@ -185,6 +237,9 @@ void Dem_Shutdown(void)
         Dem_Error(0x03u, DEM_E_UNINIT);
         return;
     }
+#ifdef DEM_OWNS_BLOCK
+    Dem_UpdateInitialization(TRUE);
+#endif /* defined(DEM_OWNS_BLOCK) */
 #ifdef AOSAR_NATIVE_DEM_STATUS
     if (Dem_Phase == DEM_ACTIVE) {
         Dem_ProcessStatus();
@@ -350,6 +405,11 @@ Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
 
 void Dem_MainFunction(void)
 {
+#ifdef DEM_OWNS_BLOCK
+    if (Dem_Phase == DEM_ACTIVE) {
+        Dem_UpdateInitialization(TRUE);
+    }
+#endif /* defined(DEM_OWNS_BLOCK) */
 #if (AOSAR_DEM_TIME_CLASS_COUNT) > 0u
     if ((Dem_Phase != DEM_COLD) && (Dem_Phase != DEM_RETRY_WRITE)) {
         const uint32 period = AOSAR_DEM_MAIN_PERIOD_US;
