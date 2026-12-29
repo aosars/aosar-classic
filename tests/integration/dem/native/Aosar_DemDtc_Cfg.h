@@ -71,9 +71,11 @@ extern const Aosar_DemDtcType Aosar_DemDtcs[AOSAR_DEM_DTC_COUNT];
 extern const Aosar_DemEventDtcType
     Aosar_DemEventDtcs[AOSAR_DEM_EVENT_DTC_COUNT];
 
+#if defined(AOSAR_DEM_NVM_IMMEDIATE_COUNT) || defined(AOSAR_DEM_NVM_ENTRY_COUNT)
+extern const uint32 Aosar_DemDtcLayoutId;
+#endif /* First occurrence or ordered entries */
 #ifdef AOSAR_DEM_NVM_IMMEDIATE_COUNT
 #define AOSAR_DEM_DTC_IMMEDIATE_COUNT 2u
-extern const uint32 Aosar_DemDtcLayoutId;
 extern const uint16 Aosar_DemImmediateDtcs[AOSAR_DEM_DTC_IMMEDIATE_COUNT];
 #endif /* defined(AOSAR_DEM_NVM_IMMEDIATE_COUNT) */
 #ifdef AOSAR_DEM_NVM_AGING_COUNT

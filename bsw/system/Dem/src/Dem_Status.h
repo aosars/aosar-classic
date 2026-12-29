@@ -37,6 +37,23 @@ typedef struct
 } Dem_HistoryType;
 
 #ifdef AOSAR_NATIVE_DEM_DTC
+/* One code per slot, oldest first. A destination holds at most 255
+ * distinct codes and never more than the total number of mappings. */
+#define DEM_ENTRY_LIMIT \
+    (((AOSAR_DEM_EVENT_DTC_COUNT) < 255u) ? (AOSAR_DEM_EVENT_DTC_COUNT) : 255u)
+
+typedef struct
+{
+    uint16 Codes[DEM_ENTRY_LIMIT]; /**< Occupied prefix of DTC indices. */
+    uint8 Count;                   /**< Valid entries in chronological order. */
+    boolean Overflow;              /**< Sticky until a clear of this origin. */
+} Dem_MemoryStateType;
+
+#ifdef AOSAR_DEM_NVM_ENTRY_COUNT
+/* Owned by Dem_Entries. Only restore and shutdown transfer the prefix. */
+extern Dem_MemoryStateType Dem_Memories[AOSAR_DEM_DTC_MEMORY_COUNT];
+#endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
+
 /**
  * @brief Check the active client.
  * @param[in] api Service ID for diagnostics.
@@ -97,7 +114,7 @@ void Dem_StoreEntry(uint32 dtc, boolean refresh);
 void Dem_Displace(uint32 dtc);
 
 #ifdef AOSAR_NATIVE_DEM_NVM
-/** @brief Rebuild noncompeting entries from validated DMC history. */
+/** @brief Reconcile live monitors and infer entries only for DMC v2-v5. */
 void Dem_RestoreEntries(void);
 #endif /* defined(AOSAR_NATIVE_DEM_NVM) */
 

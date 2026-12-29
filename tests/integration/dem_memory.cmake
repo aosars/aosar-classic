@@ -7,10 +7,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/dem/status.cmake")
 # The copied ECU owns no state block. Its destination can be smaller
 # than the number of mapped codes, with no assumed restart ordering.
 file(REMOVE "${block}" "${slots}")
-change("${keys}" "ATTRIBUTE_COUNT 2u" "ATTRIBUTE_COUNT 3u")
-change("${dtc}" "{ 0u, 1u }," "{ 0u, 255u },")
-change("${dtc}" "{ 1u, 255u } };" "{ 1u, 255u }, { 0u, 1u } };")
-change("${dtc}" "0xfffffeu, 0u" "0xfffffeu, 2u")
+set_priorities()
 change("${dtc}" "16u, 0xffu" "1u, 0xffu")
 set(bad "Invalid native Dem configuration")
 run_dem(OFF)

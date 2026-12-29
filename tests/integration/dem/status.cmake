@@ -43,3 +43,11 @@ function(enable_fdc)
     change("${c}" "2500u, 1500u" "2500u, 1500u, 2000u")
     change("${dtc}" "ON_TEST_FAILED" "ON_FDC_THRESHOLD")
 endfunction()
+
+# Two equally ranked codes compete with a higher-priority arrival.
+function(set_priorities)
+    change("${keys}" "ATTRIBUTE_COUNT 2u" "ATTRIBUTE_COUNT 3u")
+    change("${dtc}" "{ 0u, 1u }," "{ 0u, 255u },")
+    change("${dtc}" "{ 1u, 255u } };" "{ 1u, 255u }, { 0u, 1u } };")
+    change("${dtc}" "0xfffffeu, 0u" "0xfffffeu, 2u")
+endfunction()

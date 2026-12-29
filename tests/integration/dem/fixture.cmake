@@ -53,7 +53,8 @@ function(run_dem det)
         --target dem_binding COMMAND_ERROR_IS_FATAL ANY)
     set(app "${CMAKE_CURRENT_BINARY_DIR}/native/dem_binding")
     execute_process(COMMAND "${app}" COMMAND_ERROR_IS_FATAL ANY)
-    if(det)
+    # Only suites with a named stop contract accept error scenarios.
+    if(det AND DEFINED suite)
         execute_process(COMMAND "${CMAKE_COMMAND}" "-DPROGRAM=${app}"
             -DSUITE=${suite} -P "${root}/tests/check_stop.cmake"
             COMMAND_ERROR_IS_FATAL ANY)

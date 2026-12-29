@@ -21,24 +21,16 @@
 #include "Rte_Dem_Type.h"
 #include "Std_Types.h"
 
-/* One code per slot, oldest first. A destination holds at most 255
- * distinct codes and never more than the total number of mappings. */
-#define DEM_ENTRY_LIMIT \
-    (((AOSAR_DEM_EVENT_DTC_COUNT) < 255u) ? (AOSAR_DEM_EVENT_DTC_COUNT) : 255u)
-
-typedef struct
-{
-    uint16 Codes[DEM_ENTRY_LIMIT]; /**< Occupied prefix of DTC indices. */
-    uint8 Count;                   /**< Valid entries in chronological order. */
-    boolean Overflow;              /**< Sticky until a clear of this origin. */
-} Dem_MemoryStateType;
-
 #define DEM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Dem_MemMap.h"
 
 /* Owned by Dem. Serialize reads with admission and clear. PreInit
  * and shutdown drop every occupied prefix before any restoration. */
+#ifdef AOSAR_DEM_NVM_ENTRY_COUNT
+Dem_MemoryStateType Dem_Memories[AOSAR_DEM_DTC_MEMORY_COUNT];
+#else
 static Dem_MemoryStateType Dem_Memories[AOSAR_DEM_DTC_MEMORY_COUNT];
+#endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
 
 #define DEM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Dem_MemMap.h"

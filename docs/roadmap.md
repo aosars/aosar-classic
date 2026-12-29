@@ -56,18 +56,20 @@ still uses its application adapter.
 [Native Dem and NvM](dem.md) cover standard reports, counter and time
 debouncing, cycles, UDS status, DTC selection, clear and aging.
 [Memory entries](dem.md#event-memory-entries) now support origin-specific
-capacity, sticky overflow and three displacement policies in RAM. Ordinary
+capacity, sticky overflow and three displacement policies. Ordinary
 indicators track activation and healing independently. Automatic WIR
 survives restart through the lamp counters. External requests require
 reassertion. A serial application can own DMC v2–v5 with optional
-counter slots. The counter-only mode preserves opaque state through v8.
-NvM queues permanent or temporary RAM. Dem can retry frozen shutdown
+counter slots. Opt-in DMC v9 restores competing entries, chronological
+order and overflow from a shutdown block. Counter-only mode preserves
+opaque state through v9. NvM queues permanent or temporary RAM.
+Dem can retry frozen shutdown
 writes. ComM tests delay the controller stop indication and check all
 six public version fields.
 
-1. Agree on a versioned format with the configurator for resident codes,
-   chronological order and overflow before persisting competing entries.
-   Add diagnostic snapshots and extended data.
+1. Compare v9 layout IDs and images with direct configurator output.
+   Verify first-write isolation before combining immediate writes with
+   competing entries. Add diagnostic snapshots and extended data.
    Compare OBD MIL, permanent codes, OBD separation and migration
    with configurator images before taking over later block
    formats. Bind MemIf and test power interruption on the target.

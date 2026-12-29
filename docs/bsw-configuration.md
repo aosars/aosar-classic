@@ -1651,7 +1651,7 @@ With [DTC entries](dem.md#event-memory-entries), each
 Update older handwritten subsets and rebuild all consumers. Keep the
 generated trigger and priorities from 1 (highest) to 255. Native checks
 and initialization reject unknown strategies, zero capacity or priority
-and, with a DMC state block, too many distinct mapped codes per memory.
+and, for DMC v2–v5, too many distinct mapped codes per memory.
 For example, four references to three primary codes need three slots.
 An unmapped code and an equal value in a user memory consume none of
 those slots. Generic checks enum encoding and field types on target.
@@ -1665,7 +1665,29 @@ ascending order, then sort `Aosar_DemIndicatorBindings` by event and
 indicator **indices**. Use one row per pair, a supported active mode,
 a failure limit of 1–255 and a healing limit of 0–255.
 
-Match the layout ID, DMC version (2–5), section counts and exact record
+To persist competing entries, select [ordered shutdown storage](dem.md#whole-block-boundary)
+in `Aosar_DemNvM_Cfg.h`. Leave these inputs unchanged on v2–v5 ECUs.
+
+- Define `AOSAR_DEM_NVM_STATE_VERSION` as 9 and
+  `AOSAR_DEM_NVM_ENTRY_COUNT` as the sum of all capacities, including
+  unused slots. Do not define the latter for other versions. The native
+  state owner requires the DTC table and excludes immediate writes,
+  MIL and permanent codes.
+- `AOSAR_DEM_NVM_RECORD` includes the CRC and excludes padding. Add
+  twice the number of memories plus twice the total capacity to the
+  shutdown record with the same aging and lamp sections. For example,
+  capacities 2 and 1 add 10 bytes. Keep the complete block within 65535 bytes.
+- Export `extern const uint32 Aosar_DemDtcLayoutId;` from the DTC header
+  and define the value in its source. Give v9 a fresh layout ID in
+  the NvM, cycle, DTC and applicable aging tables. Bind that ID to
+  the version, origin order and identity, capacities, displacement
+  strategies, triggers, ordered DTCs, priorities and event mappings.
+  Classic compares the supplied IDs. The generator owns their derivation.
+- Generic compares macro presence and value, record size and layout ID,
+  and checks the type of the DTC layout symbol. Validation of the actual
+  capacity sum also runs at initialization.
+
+Match the layout ID, DMC version (2–5 or 9), section counts and exact record
 length. Only configured sections contribute bytes. A registry without
 bindings adds no storage. Both builds check field widths, dimensions,
 combination and optional FDC settings. Check target-only changes to

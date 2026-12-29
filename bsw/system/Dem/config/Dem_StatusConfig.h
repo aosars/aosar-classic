@@ -108,6 +108,9 @@ _Static_assert(
     "Invalid Dem aging policy");
 #endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
 
+#if !defined(AOSAR_NATIVE_DEM_NVM) && defined(AOSAR_DEM_NVM_ENTRY_COUNT)
+#error "Ordered Dem entries require an NvM block"
+#endif /* Ordered entries without AOSAR_NATIVE_DEM_NVM */
 #if !defined(AOSAR_NATIVE_DEM_NVM) && defined(AOSAR_DEM_DTC_IMMEDIATE_COUNT)
 #error "Immediate Dem storage requires a configured NvM block"
 #endif /* Immediate DTCs without AOSAR_NATIVE_DEM_NVM */
@@ -158,7 +161,14 @@ _Static_assert((AOSAR_DEM_NVM_INDICATOR_COUNT) == DEM_LAMP_ROWS,
 #endif /* defined(AOSAR_DEM_NVM_INDICATOR_COUNT) */
 #endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
 
-#ifdef AOSAR_DEM_INDICATOR_LINK_COUNT
+#ifdef AOSAR_DEM_NVM_ENTRY_COUNT
+#if !defined(AOSAR_NATIVE_DEM_DTC) || defined(DEM_HAS_IMMEDIATE)
+#error "Ordered Dem entries require shutdown storage of mapped DTCs"
+#endif /* Missing DTC table or first-occurrence storage */
+#define DEM_STATE_VERSION 9u
+#define DEM_ENTRY_BYTES \
+    (2u * ((AOSAR_DEM_DTC_MEMORY_COUNT) + (AOSAR_DEM_NVM_ENTRY_COUNT)))
+#elif defined(AOSAR_DEM_INDICATOR_LINK_COUNT)
 #define DEM_STATE_VERSION 5u
 #elif defined(AOSAR_DEM_DTC_AGING_COUNT)
 #define DEM_STATE_VERSION 4u
@@ -166,7 +176,10 @@ _Static_assert((AOSAR_DEM_NVM_INDICATOR_COUNT) == DEM_LAMP_ROWS,
 #define DEM_STATE_VERSION 3u
 #else
 #define DEM_STATE_VERSION 2u
-#endif /* AOSAR_DEM_INDICATOR_LINK_COUNT */
+#endif /* AOSAR_DEM_NVM_ENTRY_COUNT or earlier DMC layout */
+#ifndef AOSAR_DEM_NVM_ENTRY_COUNT
+#define DEM_ENTRY_BYTES 0u
+#endif /* !defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
 _Static_assert(((AOSAR_DEM_CYCLE_NVM_CONFIG) == (AOSAR_DEM_NVM_CONFIG)) &&
                    ((AOSAR_DEM_NVM_CYCLES) == (AOSAR_DEM_CYCLE_COUNT)) &&
                    ((AOSAR_DEM_NVM_STATE_VERSION) == DEM_STATE_VERSION),
@@ -176,7 +189,7 @@ _Static_assert((AOSAR_DEM_NVM_RECORD) ==
                     (2UL * (AOSAR_DEM_CYCLE_COUNT)) +
                     ((uint32)DEM_EVENT_BYTES * (AOSAR_DEM_EVENT_COUNT)) +
                     DEM_FIRST_ROWS + (2UL * DEM_AGING_ROWS) +
-                    (2UL * DEM_LAMP_ROWS)),
+                    (2UL * DEM_LAMP_ROWS) + DEM_ENTRY_BYTES),
                "Invalid Dem status storage");
 #endif /* defined(AOSAR_NATIVE_DEM_NVM) */
 
@@ -260,8 +273,29 @@ static inline uint32 Dem_MemoryOf(uint32 dtc)
         .MemoryIndex;
 }
 
-/* Check memory-scoped order, then event order and optional uniqueness.
- * At most 256 bytes of temporary bits, even with 65535 DTCs. */
+#if defined(AOSAR_NATIVE_DEM_NVM) || ((AOSAR_DEM_COMBINE_ON_STORAGE) == STD_OFF)
+/* Count distinct mapped codes per origin. Pass a non-null array with
+ * one zero per destination. Split the bitmap into 256-byte windows. */
+static inline void Dem_CountMapped(uint16 *mapped)
+{
+    for (uint32 base = 0u; base < (AOSAR_DEM_DTC_COUNT); base += 2048u) {
+        uint8 seen[256] = { 0u };
+        for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
+            const uint32 dtc = Aosar_DemEventDtcs[i].DtcIndex;
+            if ((dtc >= base) && (dtc < (base + 2048u))) {
+                const uint32 byte = (dtc - base) / 8u;
+                const uint8 bit = (uint8)(1u << (dtc % 8u));
+                if ((seen[byte] & bit) == 0u) {
+                    seen[byte] |= bit;
+                    ++mapped[Dem_MemoryOf(dtc)];
+                }
+            }
+        }
+    }
+}
+#endif /* Persistent status or no event combination */
+
+/* Check memory-scoped order, then event order and optional uniqueness. */
 static inline boolean Dem_ValidDtcs(void)
 {
     for (uint32 i = 0u; i < (AOSAR_DEM_DTC_MEMORY_COUNT); ++i) {
@@ -312,38 +346,38 @@ static inline boolean Dem_ValidDtcs(void)
         }
         previous = link->EventId;
     }
-#ifdef AOSAR_NATIVE_DEM_NVM
-    /* DMC v2-v5 cannot distinguish displaced and resident histories.
-     * Count mapped codes once, ignoring unused codes and split events. */
-    uint8 mapped[AOSAR_DEM_DTC_MEMORY_COUNT] = { 0u };
-#endif /* defined(AOSAR_NATIVE_DEM_NVM) */
-#if defined(AOSAR_NATIVE_DEM_NVM) || ((AOSAR_DEM_COMBINE_ON_STORAGE) == STD_OFF)
-    for (uint32 base = 0u; base < (AOSAR_DEM_DTC_COUNT); base += 2048u) {
-        uint8 seen[256] = { 0u };
-        for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
-            const uint32 dtc = Aosar_DemEventDtcs[i].DtcIndex;
-            if ((dtc >= base) && (dtc < (base + 2048u))) {
-                const uint32 byte = (dtc - base) / 8u;
-                const uint8 bit = (uint8)(1u << (dtc % 8u));
-                if ((seen[byte] & bit) != 0u) {
-#if (AOSAR_DEM_COMBINE_ON_STORAGE) == STD_OFF
-                    return FALSE;
-#else
-                    continue;
-#endif /* (AOSAR_DEM_COMBINE_ON_STORAGE) == STD_OFF */
-                }
-                seen[byte] |= bit;
-#ifdef AOSAR_NATIVE_DEM_NVM
-                const uint32 memory = Dem_MemoryOf(dtc);
-                if (mapped[memory] >= Aosar_DemMemories[memory].Capacity) {
-                    return FALSE;
-                }
-                ++mapped[memory];
-#endif /* defined(AOSAR_NATIVE_DEM_NVM) */
-            }
+#ifdef AOSAR_DEM_NVM_ENTRY_COUNT
+    uint32 capacity = 0u;
+    for (uint32 i = 0u; i < (AOSAR_DEM_DTC_MEMORY_COUNT); ++i) {
+        capacity += Aosar_DemMemories[i].Capacity;
+    }
+    if ((capacity != (AOSAR_DEM_NVM_ENTRY_COUNT)) ||
+        (Aosar_DemDtcLayoutId != (AOSAR_DEM_NVM_CONFIG))) {
+        return FALSE;
+    }
+#endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
+#if (defined(AOSAR_NATIVE_DEM_NVM) && !defined(AOSAR_DEM_NVM_ENTRY_COUNT)) || \
+    ((AOSAR_DEM_COMBINE_ON_STORAGE) == STD_OFF)
+    uint16 mapped[AOSAR_DEM_DTC_MEMORY_COUNT] = { 0u };
+    Dem_CountMapped(mapped);
+#if defined(AOSAR_NATIVE_DEM_NVM) && !defined(AOSAR_DEM_NVM_ENTRY_COUNT)
+    /* DMC v2-v5 cannot distinguish displaced and resident histories. */
+    for (uint32 i = 0u; i < (AOSAR_DEM_DTC_MEMORY_COUNT); ++i) {
+        if (mapped[i] > Aosar_DemMemories[i].Capacity) {
+            return FALSE;
         }
     }
-#endif /* Persistent status or no event combination */
+#endif /* Legacy state block */
+#if (AOSAR_DEM_COMBINE_ON_STORAGE) == STD_OFF
+    uint32 codes = 0u;
+    for (uint32 i = 0u; i < (AOSAR_DEM_DTC_MEMORY_COUNT); ++i) {
+        codes += mapped[i];
+    }
+    if (codes != (AOSAR_DEM_EVENT_DTC_COUNT)) {
+        return FALSE;
+    }
+#endif /* (AOSAR_DEM_COMBINE_ON_STORAGE) == STD_OFF */
+#endif /* Legacy storage or no event combination */
     return TRUE;
 }
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */

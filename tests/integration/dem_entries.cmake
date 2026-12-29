@@ -1,0 +1,96 @@
+# Copyright 2026 AOSAR
+# SPDX-License-Identifier: Apache-2.0
+
+cmake_minimum_required(VERSION 3.25)
+
+include("${CMAKE_CURRENT_LIST_DIR}/dem/status.cmake")
+list(APPEND configure -DTEST_ORDERED_ENTRIES=ON)
+set_priorities()
+change("${dtc}" "16u, 0xffu" "2u, 0xffu")
+change("${dtc}" "8u, 0x0fu" "1u, 0x0fu")
+change("${block}" "NVM_BYTES 80u" "NVM_BYTES 112u")
+string(CONCAT entries "#define AOSAR_DEM_NVM_RECORD 81u\n"
+    "#define AOSAR_DEM_NVM_STATE_VERSION 9u\n"
+    "#define AOSAR_DEM_NVM_ENTRY_COUNT 3u")
+change("${block}" "${shutdown}" "${entries}")
+file(READ "${block}" basic)
+run_dem(OFF)
+configure_cross()
+accept_config()
+
+set(bad "Invalid native Dem configuration")
+reject_change("${dtc}" "2u, 0xffu" "1u, 0xffu" "${bad}")
+reject_change("${dtc}" "1u, 0x0fu" "2u, 0x0fu" "${bad}")
+reject_change("${dtc}" "DtcLayoutId = 0x12345678u"
+    "DtcLayoutId = 0x12345679u" "${bad}")
+reject_change("${block}" "NVM_RECORD 81u" "NVM_RECORD 80u"
+    "Invalid Dem status storage")
+reject_change("${block}" "NVM_ENTRY_COUNT 3u" "NVM_ENTRY_COUNT 0u"
+    "Invalid Dem entry storage")
+reject_change("${block}" "VERSION 9u" "VERSION 2u" "Invalid Dem")
+reject_change("${block}" "${entries}" "${shutdown}" "${bad}")
+reject_change("${block}" "${entries}"
+    "${entries}\n#define AOSAR_DEM_NVM_IMMEDIATE_COUNT 2u"
+    "Ordered Dem entries require shutdown storage")
+accept_config()
+if(cross)
+    reject_target("${keys}" "extern const uint32 Aosar_DemDtcLayoutId;"
+        "extern const uint16 Aosar_DemDtcLayoutId;"
+        "Invalid Dem entry layout ID")
+    set(key AOSAR_DEM_NVM_ENTRY_COUNT)
+    reject_target("${block}" "#define ${key} 3u"
+        "enum { ${key} = 3u };" "Inconsistent ${key}" repeat)
+    reject_target("${block}" "#define ${key} 3u"
+        "#define ${key} 2u" "Inconsistent ${key}" repeat)
+endif()
+
+# Vary the trigger, bit 5 handling and optional sections independently.
+file(READ "${dtc}" full)
+change("${dtc}" "DISPLACEMENT_FULL" "DISPLACEMENT_NONE")
+run_dem(OFF)
+write_input("${dtc}" "${full}")
+change("${dtc}" "DISPLACEMENT_FULL" "DISPLACEMENT_PRIO_OCC")
+change("${ecu}/src/CanIf_Cfg.c" ".CanId = 0x321u"
+    ".CanId = AOSAR_CAN_FD_FLAG | 0x321u")
+run_dem(OFF)
+string(CONCAT aging "#define AOSAR_DEM_NVM_RECORD 94u\n"
+    "#define AOSAR_DEM_NVM_STATE_VERSION 9u\n"
+    "#define AOSAR_DEM_NVM_ENTRY_COUNT 3u\n"
+    "#define AOSAR_DEM_NVM_AGING_COUNT 3u")
+change("${block}" "${entries}" "${aging}")
+run_dem(OFF)
+change("${block}" "NVM_RECORD 94u"
+    "NVM_RECORD 106u\n#define AOSAR_DEM_NVM_INDICATOR_COUNT 6u")
+run_dem(OFF)
+write_input("${dtc}" "${full}")
+change("${keys}" "AGING_CLEAR_TFSLC TRUE" "AGING_CLEAR_TFSLC FALSE")
+run_dem(OFF)
+enable_fdc()
+accept_config()
+run_dem(OFF)
+
+# Leave 253 unused DTCs below the last primary code. The two highest
+# mapped keys are now 256 and 257, while the memory capacities stay put.
+change("${keys}" "AOSAR_DEM_DTC_COUNT 5u" "AOSAR_DEM_DTC_COUNT 258u")
+set(unused "")
+foreach(code RANGE 1200000 1200252)
+    string(APPEND unused "{ ${code}u, 0u },\n")
+endforeach()
+change("${dtc}" "{ 0xfffffeu," "${unused}{ 0xfffffeu,")
+change("${dtc}" "13u, 3u, 2u" "13u, 3u, 255u")
+change("${dtc}" "65535u, 6u, 3u" "65535u, 6u, 256u")
+change("${dtc}" "3u, 2u, 1u" "256u, 2u, 1u")
+accept_config()
+run_dem(OFF)
+
+# Volatile counters allow both members to report before Init. Keep
+# FDC without aging, lamps or persistent counters (twelve fewer bytes).
+change("${c}" "-1, TRUE, 2" "-1, FALSE, 2")
+change("${c}" "TRUE, 0 }\n    };" "FALSE, 0 }\n    };")
+change("${dtc}" "ON_CONFIRMED" "ON_FDC_THRESHOLD")
+write_input("${block}" "${basic}")
+change("${block}" "NVM_COUNT 3u" "NVM_COUNT 0u")
+change("${block}" "NVM_RECORD 81u" "NVM_RECORD 69u")
+accept_config()
+run_dem(OFF)
+run_dem(ON)
