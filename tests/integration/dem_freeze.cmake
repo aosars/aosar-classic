@@ -51,6 +51,46 @@ if(cross)
         "Inconsistent AOSAR_DEM_FREEZE_BYTES")
 endif()
 
+# Reserve 2 one-byte records, 3 four-byte records and 255 one-byte records.
+function(multiple_records version record det)
+    file(READ "${keys}" original_keys)
+    change("${keys}" "FREEZE_BYTES 6u"
+        "FREEZE_BYTES 269u\n#define AOSAR_DEM_FREEZE_MULTIPLE STD_ON")
+    if(version GREATER 0)
+        file(READ "${block}" original_block)
+        math(EXPR previous "${version} - 2")
+        math(EXPR length "${record} - 263")
+        change("${block}" "NVM_BYTES 112u" "NVM_BYTES 384u")
+        change("${block}" "NVM_FREEZE_BYTES 11u" "NVM_FREEZE_BYTES 274u")
+        change("${block}" "NVM_RECORD ${length}u" "NVM_RECORD ${record}u")
+        change("${block}" "STATE_VERSION ${previous}u"
+            "STATE_VERSION ${version}u")
+    endif()
+    run_dem(${det})
+    accept_config()
+    if(version EQUAL 13)
+        reject_change("${dtc}" "0u, 255u," "1u, 255u," "${bad}")
+        reject_change("${dtc}" "{ 2u, 3u," "{ 2u, 0u," "${bad}")
+        reject_change("${dtc}" "0xf1a1u, 14u" "0xf1a1u, 13u" "${bad}")
+        reject_change("${dtc}" "RECNUM_CALCULATED" "RECNUM_CONFIGURED"
+            "${bad}")
+        reject_change("${block}" "STATE_VERSION 13u" "STATE_VERSION 11u"
+            "Invalid Dem multi-record version")
+        if(cross)
+            reject_target("${keys}" "typedef uint8 Test_DemLimitType;"
+                "typedef uint16 Test_DemLimitType;"
+                "Invalid Dem freeze frame limit type")
+        endif()
+    endif()
+    if(version GREATER 0)
+        write_input("${block}" "${original_block}")
+    endif()
+    write_input("${keys}" "${original_keys}")
+endfunction()
+
+# The same limits can be RAM-only on an unchanged v9 block.
+multiple_records(0 0 OFF)
+
 # Two immediate primary keys compete. The user key waits for shutdown.
 file(READ "${keys}" ram_keys)
 file(READ "${dtc}" ram_table)
@@ -63,6 +103,9 @@ change("${block}" "NVM_RECORD 92u"
 change("${block}" "STATE_VERSION 9u" "STATE_VERSION 11u")
 run_dem(OFF)
 accept_config()
+multiple_records(13 366 OFF)
+reject_change("${block}" "STATE_VERSION 11u" "STATE_VERSION 13u"
+    "Invalid Dem single-record version")
 reject_change("${block}" "NVM_FREEZE_BYTES 11u" "NVM_FREEZE_BYTES 10u"
     "Invalid Dem freeze frame storage")
 reject_change("${block}" "NVM_RECORD 103u" "NVM_RECORD 102u"
@@ -88,6 +131,7 @@ change("${dtc}" "RECNUM_CALCULATED }"
     "RECNUM_CALCULATED, AOSAR_DEM_PROCESS_OCCCTR_TF }")
 run_dem(ON)
 accept_config()
+multiple_records(14 368 ON)
 write_input("${keys}" "${ram_keys}")
 write_input("${dtc}" "${ram_table}")
 write_input("${block}" "${ram_block}")
@@ -114,3 +158,4 @@ run_dem(ON)
 change("${dtc}" "3u, 0xffu" "1u, 0xffu")
 file(REMOVE "${block}" "${slots}")
 run_dem(OFF)
+multiple_records(0 0 OFF)

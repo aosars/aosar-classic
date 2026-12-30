@@ -36,6 +36,10 @@ typedef enum
 } Aosar_DemStorageTriggerType;
 
 #ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
+#ifdef AOSAR_DEM_FREEZE_MULTIPLE
+typedef uint8 Test_DemLimitType;
+extern const Test_DemLimitType Aosar_DemFreezeLimits[AOSAR_DEM_DTC_COUNT];
+#endif /* defined(AOSAR_DEM_FREEZE_MULTIPLE) */
 typedef enum
 {
     AOSAR_DEM_FF_RECNUM_CALCULATED, /**< Number entries in capture order. */

@@ -61,7 +61,7 @@ extern Dem_MemoryStateType Dem_Memories[AOSAR_DEM_DTC_MEMORY_COUNT];
 #ifdef AOSAR_DEM_NVM_FREEZE_BYTES
 /* Status owns complete frames. Storage transfers only validated images. */
 extern uint8 Dem_FrameData[AOSAR_DEM_FREEZE_BYTES];
-extern boolean Dem_FrameValid[AOSAR_DEM_DTC_COUNT];
+extern uint8 Dem_FrameCount[AOSAR_DEM_DTC_COUNT];
 #endif /* defined(AOSAR_DEM_NVM_FREEZE_BYTES) */
 
 /* Lower bound on DTC only. DID order follows configuration indices. */
@@ -80,8 +80,35 @@ static inline uint32 Dem_FrameStart(uint32 dtc)
     return low;
 }
 
+static inline uint8 Dem_FrameLimit(uint32 dtc)
+{
+#ifdef AOSAR_DEM_FREEZE_MULTIPLE
+    return Aosar_DemFreezeLimits[dtc];
+#else
+    (void)dtc;
+    return 1u;
+#endif /* defined(AOSAR_DEM_FREEZE_MULTIPLE) */
+}
+
+/* Adjacent boundaries are equal for a DTC without readers. */
+static inline uint32 Dem_FrameOffset(uint32 dtc)
+{
+    const uint32 row = Dem_FrameStart(dtc);
+    return (row < (AOSAR_DEM_FREEZE_ELEMENT_COUNT))
+               ? Aosar_DemFreezeElements[row].Offset
+               : (AOSAR_DEM_FREEZE_BYTES);
+}
+
+/* Configuration validation proves equal widths and no gaps.
+ * Unconfigured DTCs occupy no bytes and can have a zero limit. */
+static inline uint32 Dem_FrameWidth(uint32 dtc, uint32 reserved)
+{
+    const uint32 limit = Dem_FrameLimit(dtc);
+    return (limit > 1u) ? (reserved / limit) : reserved;
+}
+
 /**
- * @brief Capture the first configured sample before any immediate write.
+ * @brief Capture calculated records before any immediate write.
  * @param[in] dtc Admitted DTC index with a new testFailed edge.
  * @param[in] api Service processing the reports, for runtime errors.
  * @note Calls the configured readers synchronously in the serial task.

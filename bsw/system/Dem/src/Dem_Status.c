@@ -41,6 +41,10 @@
 #define DEM_RECONCILE_RISE
 #endif /* Ordered entries or snapshots with stored status */
 
+#if defined(AOSAR_DEM_OCCURRENCE) || defined(AOSAR_DEM_FREEZE_MULTIPLE)
+#define DEM_COUNT_RISES
+#endif /* Occurrences or multiple calculated records */
+
 /* One deferred update per event. Keep both the failure edge and the
  * last result. A fail followed by a pass still counts as a failed trip. */
 typedef struct
@@ -53,10 +57,12 @@ typedef struct
     boolean Original; /**< First failure preceded the first threshold change. */
     uint8 Indicator;  /**< Zero unchanged, one off, two on. */
 #ifdef DEM_RECONCILE_RISE
+#ifdef DEM_COUNT_RISES
+    uint8 AfterPass; /**< Early rises after this member first passed. */
+#endif               /* defined(DEM_COUNT_RISES) */
 #ifdef AOSAR_DEM_OCCURRENCE
-    uint8 AfterPass;    /**< Early rises after this member first passed. */
-    uint8 SinceFailure; /**< Early rises from its first failure onward. */
-#endif                  /* defined(AOSAR_DEM_OCCURRENCE) */
+    uint8 SinceFailure;       /**< Early rises from its first failure onward. */
+#endif                        /* defined(AOSAR_DEM_OCCURRENCE) */
     boolean PassedBeforeRise; /**< Passed before the last early TF rise. */
 #endif                        /* defined(DEM_RECONCILE_RISE) */
 #ifdef AOSAR_DEM_INDICATOR_LINK_COUNT
@@ -92,8 +98,10 @@ typedef struct
     uint8 Flags;  /**< Trigger and pass information for this update. */
     uint8 Before; /**< Member status union before applying the reports. */
     uint8 After;  /**< Member status union after applying the reports. */
+#ifdef DEM_COUNT_RISES
+    uint8 Rises; /**< Combined TF edges, capped before admission. */
+#endif           /* defined(DEM_COUNT_RISES) */
 #ifdef AOSAR_DEM_OCCURRENCE
-    uint8 Rises;          /**< Combined TF edges, capped before admission. */
     uint8 ConfirmedRises; /**< Suffix starting at confirmation. */
     boolean Confirming;   /**< A member reached its threshold this batch. */
 #endif                    /* defined(AOSAR_DEM_OCCURRENCE) */
@@ -176,10 +184,10 @@ static Dem_SelectionType Dem_Selected;
 /* DTC indices keep samples with their owners across slot compaction. */
 #ifdef AOSAR_DEM_NVM_FREEZE_BYTES
 uint8 Dem_FrameData[AOSAR_DEM_FREEZE_BYTES];
-boolean Dem_FrameValid[AOSAR_DEM_DTC_COUNT];
+uint8 Dem_FrameCount[AOSAR_DEM_DTC_COUNT];
 #else
 static uint8 Dem_FrameData[AOSAR_DEM_FREEZE_BYTES];
-static boolean Dem_FrameValid[AOSAR_DEM_DTC_COUNT];
+static uint8 Dem_FrameCount[AOSAR_DEM_DTC_COUNT];
 #endif                       /* defined(AOSAR_DEM_NVM_FREEZE_BYTES) */
 static uint32 Dem_Capturing; /* One-based DTC during a reader call. */
 #endif                       /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
@@ -250,7 +258,7 @@ void Dem_StatusPreInit(void)
 #endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
     for (uint32 i = 0u; i < (AOSAR_DEM_DTC_COUNT); ++i) {
 #ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
-        Dem_FrameValid[i] = FALSE;
+        Dem_FrameCount[i] = 0u;
 #endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
         Dem_FailedMembers[i] = 0u;
         Dem_Trips[i] = (Dem_TripType){ 0u };
@@ -512,12 +520,14 @@ static boolean Dem_Confirms(uint32 i, boolean failed)
 }
 
 #ifdef AOSAR_NATIVE_DEM_DTC
-#ifdef AOSAR_DEM_OCCURRENCE
+#ifdef DEM_COUNT_RISES
 static uint8 Dem_Increment(uint8 value)
 {
     return (value < 255u) ? (uint8)((uint32)value + 1u) : value;
 }
 
+#endif /* defined(DEM_COUNT_RISES) */
+#ifdef AOSAR_DEM_OCCURRENCE
 /* SWS_Dem_00524, SWS_Dem_00580. A later confirmation must not
  * retroactively qualify earlier edges in the same batch. */
 uint8 Dem_OccurrenceRises(uint32 dtc)
@@ -576,10 +586,12 @@ static void Dem_MarkEarlyRise(uint32 dtc)
         if (link->DtcIndex == dtc) {
             Dem_UpdateType *member = &Dem_Pending[link->EventIndex];
             member->PassedBeforeRise = member->Passed;
-#ifdef AOSAR_DEM_OCCURRENCE
+#ifdef DEM_COUNT_RISES
             if (member->Passed) {
                 member->AfterPass = Dem_Increment(member->AfterPass);
             }
+#endif /* defined(DEM_COUNT_RISES) */
+#ifdef AOSAR_DEM_OCCURRENCE
             if (member->Failed) {
                 member->SinceFailure = Dem_Increment(member->SinceFailure);
             }
@@ -686,8 +698,10 @@ static void Dem_TripReport(uint32 event, uint8 report)
     }
 #endif /* defined(AOSAR_DEM_OCCURRENCE) */
     if (rise) {
-#ifdef AOSAR_DEM_OCCURRENCE
+#ifdef DEM_COUNT_RISES
         trip->Rises = Dem_Increment(trip->Rises);
+#endif /* defined(DEM_COUNT_RISES) */
+#ifdef AOSAR_DEM_OCCURRENCE
         if (trip->Confirming) {
             trip->ConfirmedRises = Dem_Increment(trip->ConfirmedRises);
         }
@@ -966,12 +980,12 @@ void Dem_RestoreEntries(void)
             if (!update->PassedBeforeRise || !Dem_AllowsPass(event)) {
                 trip->Flags &= (0xffu ^ DEM_TRIP_RISE);
             }
-#ifdef AOSAR_DEM_OCCURRENCE
+#ifdef DEM_COUNT_RISES
             const uint8 valid = Dem_AllowsPass(event) ? update->AfterPass : 0u;
             if (valid < trip->Rises) {
                 trip->Rises = valid;
             }
-#endif /* defined(AOSAR_DEM_OCCURRENCE) */
+#endif /* defined(DEM_COUNT_RISES) */
         }
 #ifdef AOSAR_DEM_OCCURRENCE
         uint8 rises = update->SinceFailure;
@@ -1019,7 +1033,7 @@ void Dem_RestoreEntries(void)
 static void Dem_DropHistory(uint32 dtc, uint8 reset)
 {
 #ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
-    Dem_FrameValid[dtc] = FALSE;
+    Dem_FrameCount[dtc] = 0u;
 #endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
     uint8 mask = reset;
 #ifdef AOSAR_DEM_DTC_AGING_COUNT
@@ -1330,7 +1344,7 @@ Std_ReturnType Aosar_Dem_GetAging(Aosar_DemAgingStatusType *Status)
 #ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
 /* SWS_Dem_00463. A failed reader may have written a partial value.
  * Copy only its declared width and replace all of it on failure. */
-static void Dem_Sample(uint32 row, uint8 api)
+static void Dem_Sample(uint32 row, uint32 shift, uint8 api)
 {
     const Aosar_DemFreezeElementType *item = &Aosar_DemFreezeElements[row];
     const Dem_FrameReaderType read = Dem_FrameReaders[row];
@@ -1344,43 +1358,62 @@ static void Dem_Sample(uint32 row, uint8 api)
                                      DEM_E_NODATAAVAILABLE);
     }
     for (uint32 i = 0u; i < item->Size; ++i) {
-        Dem_FrameData[item->Offset + i] = (result == E_OK) ? sample[i] : 0xffu;
+        Dem_FrameData[shift + item->Offset + i] =
+            (result == E_OK) ? sample[i] : 0xffu;
     }
 }
 
-/* SWS_Dem_00461. Keep the first calculated record
- * until release. Restoring a DTC alone never samples current inputs. */
+/* SWS_Dem_00461, SWS_Dem_00585. Append in report order. Once full,
+ * only a multi-record DTC replaces its last sample. */
 void Dem_Capture(uint32 dtc, uint8 api)
 {
-    if (Dem_FrameValid[dtc]) {
+    const uint32 first = Dem_FrameStart(dtc);
+    const uint8 limit = Dem_FrameLimit(dtc);
+    if ((first == (AOSAR_DEM_FREEZE_ELEMENT_COUNT)) ||
+        (Aosar_DemFreezeElements[first].DtcIndex != dtc) ||
+        ((limit == 1u) && (Dem_FrameCount[dtc] != 0u))) {
         return;
     }
-    const uint32 first = Dem_FrameStart(dtc);
-    if ((first < (AOSAR_DEM_FREEZE_ELEMENT_COUNT)) &&
-        (Aosar_DemFreezeElements[first].DtcIndex == dtc)) {
-        Dem_Capturing = dtc + 1u;
+    uint32 samples = 1u;
+    uint32 width = 0u;
+#ifdef AOSAR_DEM_FREEZE_MULTIPLE
+    if (limit > 1u) {
+        samples = Dem_Trips[dtc].Rises;
+        width = Dem_FrameWidth(dtc, Dem_FrameOffset(dtc + 1u) -
+                                        Aosar_DemFreezeElements[first].Offset);
+    }
+#endif /* defined(AOSAR_DEM_FREEZE_MULTIPLE) */
+    Dem_Capturing = dtc + 1u;
+    for (uint32 i = 0u; i < samples; ++i) {
+        const uint8 count = Dem_FrameCount[dtc];
+        const uint32 slot =
+            (count < limit) ? (uint32)count : ((uint32)limit - 1u);
         uint32 row = first;
         do {
-            Dem_Sample(row, api);
+            Dem_Sample(row, slot * width, api);
             ++row;
         } while ((row < (AOSAR_DEM_FREEZE_ELEMENT_COUNT)) &&
                  (Aosar_DemFreezeElements[row].DtcIndex == dtc));
-        Dem_FrameValid[dtc] = TRUE;
-        Dem_Capturing = 0u;
+        Dem_FrameCount[dtc] = (uint8)(slot + 1u);
     }
+    Dem_Capturing = 0u;
 }
 
 /* SWS_Dem_00991. PreInit ensures each DID occupies one contiguous span. */
-static Std_ReturnType Dem_ReadFrame(uint32 dtc, uint16 id, uint8 *data,
-                                    uint16 *size)
+static Std_ReturnType Dem_ReadFrame(uint32 dtc, uint8 number, uint16 id,
+                                    uint8 *data, uint16 *size)
 {
     if (Dem_Capturing == (dtc + 1u)) {
         return E_NOT_OK;
     }
-    if (!Dem_FrameValid[dtc]) {
+    /* SWS_Dem_00479. At capacity 255, 0xFF also selects slot 255. */
+    const uint8 count = Dem_FrameCount[dtc];
+    const uint8 record = (number == 0xffu) ? count : number;
+    if ((record == 0u) || (record > count)) {
         return DEM_NO_SUCH_ELEMENT;
     }
-    uint32 row = Dem_FrameStart(dtc);
+    const uint32 first = Dem_FrameStart(dtc);
+    uint32 row = first;
     uint32 length = 0u;
     uint32 offset = 0u;
     while ((row < (AOSAR_DEM_FREEZE_ELEMENT_COUNT)) &&
@@ -1400,6 +1433,14 @@ static Std_ReturnType Dem_ReadFrame(uint32 dtc, uint16 id, uint8 *data,
     if (length > *size) {
         return DEM_BUFFER_TOO_SMALL;
     }
+#ifdef AOSAR_DEM_FREEZE_MULTIPLE
+    if (record > 1u) {
+        const uint32 width =
+            Dem_FrameWidth(dtc, Dem_FrameOffset(dtc + 1u) -
+                                    Aosar_DemFreezeElements[first].Offset);
+        offset += ((uint32)record - 1u) * width;
+    }
+#endif /* defined(AOSAR_DEM_FREEZE_MULTIPLE) */
     for (uint32 i = 0u; i < length; ++i) {
         data[i] = Dem_FrameData[offset + i];
     }
@@ -1422,9 +1463,8 @@ Std_ReturnType Dem_GetEventFreezeFrameDataEx(Dem_EventIdType EventId,
     }
 #ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
     const uint32 dtc = Dem_EventDtc(event);
-    if ((dtc < (AOSAR_DEM_DTC_COUNT)) &&
-        ((RecordNumber == 1u) || (RecordNumber == 0xffu))) {
-        return Dem_ReadFrame(dtc, DataId, DestBuffer, BufSize);
+    if ((dtc < (AOSAR_DEM_DTC_COUNT)) && (RecordNumber != 0u)) {
+        return Dem_ReadFrame(dtc, RecordNumber, DataId, DestBuffer, BufSize);
     }
 #else
     (void)RecordNumber;
@@ -1556,7 +1596,7 @@ static void Dem_ClearSelected(void)
         const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
         if (Dem_Matches(link->DtcIndex)) {
 #ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
-            Dem_FrameValid[link->DtcIndex] = FALSE;
+            Dem_FrameCount[link->DtcIndex] = 0u;
 #endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
             Dem_FailedMembers[link->DtcIndex] = 0u;
 #if defined(DEM_HAS_IMMEDIATE) && defined(AOSAR_DEM_NVM_ENTRY_COUNT)

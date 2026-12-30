@@ -29,16 +29,35 @@
 #include "Aosar_DemNvM_Cfg.h"
 #endif /* defined(AOSAR_NATIVE_DEM_NVM) */
 
+/* Fixed configuration arrays only. Neither sizeof evaluates its operand. */
+#define DEM_TABLE_LENGTH(table) (sizeof(table) / sizeof((table)[0]))
+
 #if defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) != defined(AOSAR_DEM_FREEZE_BYTES)
 #error "Dem freeze frames require both element and byte counts"
 #elif defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) && !defined(AOSAR_NATIVE_DEM_DTC)
 #error "Dem freeze frames require DTC mapping"
 #endif /* Freeze frame prerequisites */
 
+#ifdef AOSAR_DEM_FREEZE_MULTIPLE
+#ifndef AOSAR_DEM_FREEZE_ELEMENT_COUNT
+#error "Multiple Dem records require a freeze frame table"
+#else
+_Static_assert(((AOSAR_DEM_FREEZE_MULTIPLE) == STD_ON) &&
+                   (DEM_TABLE_LENGTH(Aosar_DemFreezeLimits) ==
+                    (AOSAR_DEM_DTC_COUNT)),
+               "Invalid Dem freeze frame limits");
+#endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
+#endif /* defined(AOSAR_DEM_FREEZE_MULTIPLE) */
+
 #ifdef AOSAR_DEM_NVM_FREEZE_BYTES
 #if !defined(AOSAR_NATIVE_DEM_NVM) || !defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT)
 #error "Stored Dem freeze frames require storage and a freeze frame table"
 #else
+#ifdef AOSAR_DEM_FREEZE_MULTIPLE
+_Static_assert(DEM_ORDERED_BASE == 13u, "Invalid Dem multi-record version");
+#else
+_Static_assert(DEM_ORDERED_BASE == 11u, "Invalid Dem single-record version");
+#endif /* defined(AOSAR_DEM_FREEZE_MULTIPLE) */
 _Static_assert((AOSAR_DEM_NVM_FREEZE_BYTES) ==
                    ((uint32)(AOSAR_DEM_DTC_COUNT) + (AOSAR_DEM_FREEZE_BYTES)),
                "Invalid Dem freeze frame storage");
@@ -69,9 +88,6 @@ _Static_assert((DEM_LIMIT_ROWS > 0u) &&
 #elif defined(AOSAR_DEM_OCCURRENCE) && defined(AOSAR_DEM_NVM_ENTRY_COUNT)
 #define DEM_LIMIT_ROWS 0u
 #endif /* defined(AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT) */
-
-/* Fixed configuration arrays only. Neither sizeof evaluates its operand. */
-#define DEM_TABLE_LENGTH(table) (sizeof(table) / sizeof((table)[0]))
 
 _Static_assert(
     ((AOSAR_DEM_CYCLE_COUNT) > 0u) &&
@@ -419,12 +435,27 @@ static inline boolean Dem_ValidFrameRow(uint32 first, uint32 index)
     return TRUE;
 }
 
-/* One calculated frame per participating DTC. Storage and capture
- * share the TF trigger. Offsets partition a single packed RAM array. */
+/* SWS_Dem_CONSTR_06127. Offsets describe the first calculated record.
+ * Each following record reserves the same contiguous span. */
 static inline boolean Dem_ValidFrames(void)
 {
     uint32 row = 0u;
     uint32 bytes = 0u;
+#ifdef AOSAR_DEM_FREEZE_MULTIPLE
+    uint32 remaining = 0u;
+    boolean multiple = FALSE;
+    for (uint32 i = 0u; i < (AOSAR_DEM_DTC_COUNT); ++i) {
+        if (Aosar_DemFreezeLimits[i] != 0u) {
+            ++remaining;
+            if (Aosar_DemFreezeLimits[i] > 1u) {
+                multiple = TRUE;
+            }
+        }
+    }
+    if (!multiple) {
+        return FALSE;
+    }
+#endif /* defined(AOSAR_DEM_FREEZE_MULTIPLE) */
     while (row < (AOSAR_DEM_FREEZE_ELEMENT_COUNT)) {
         const uint32 base = Aosar_DemFreezeElements[row].DtcIndex;
         uint8 seen[256] = { 0u };
@@ -455,9 +486,23 @@ static inline boolean Dem_ValidFrames(void)
                 ++row;
             } while ((row < (AOSAR_DEM_FREEZE_ELEMENT_COUNT)) &&
                      (Aosar_DemFreezeElements[row].DtcIndex == dtc));
+#ifdef AOSAR_DEM_FREEZE_MULTIPLE
+            const uint32 limit = Aosar_DemFreezeLimits[dtc];
+            if (limit == 0u) {
+                return FALSE;
+            }
+            --remaining;
+            const uint32 width = bytes - Aosar_DemFreezeElements[first].Offset;
+            bytes += (limit - 1u) * width;
+#endif /* defined(AOSAR_DEM_FREEZE_MULTIPLE) */
         } while ((row < (AOSAR_DEM_FREEZE_ELEMENT_COUNT)) &&
                  (Aosar_DemFreezeElements[row].DtcIndex < (base + 2048u)));
     }
+#ifdef AOSAR_DEM_FREEZE_MULTIPLE
+    if (remaining != 0u) {
+        return FALSE;
+    }
+#endif /* defined(AOSAR_DEM_FREEZE_MULTIPLE) */
     return bytes == (AOSAR_DEM_FREEZE_BYTES);
 }
 #endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */

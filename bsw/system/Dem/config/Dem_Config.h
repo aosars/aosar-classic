@@ -22,8 +22,9 @@
 #ifdef AOSAR_NATIVE_DEM_NVM
 #include "Aosar_DemNvM_Cfg.h"
 #ifdef AOSAR_DEM_NVM_FREEZE_BYTES
-#define DEM_FRAME_BYTES  (AOSAR_DEM_NVM_FREEZE_BYTES)
-#define DEM_ORDERED_BASE 11u
+#define DEM_FRAME_BYTES (AOSAR_DEM_NVM_FREEZE_BYTES)
+/* Counter clients only see the shared header, including its version. */
+#define DEM_ORDERED_BASE (((AOSAR_DEM_NVM_STATE_VERSION) >= 13u) ? 13u : 11u)
 #else
 #define DEM_FRAME_BYTES  0u
 #define DEM_ORDERED_BASE 9u
