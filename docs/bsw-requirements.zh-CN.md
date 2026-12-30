@@ -1377,6 +1377,9 @@ E16 还覆盖可选的 [RAM 预存储](dem.zh-CN.md#诊断快照)。
 验证按事件选择、覆盖、全零样本、不调用读取回调的恢复及消费。`test_candidate_retry`
 验证首写隔离、清除和关机重试。`test_early_candidate` 核对 Init 前上报通过的处理。
 `test_candidate_confirmation` 验证通过前降低阈值时，只有较早的确认能使用原候选。
+`test_candidate_late_limit` 验证相反顺序。重复失败再通过，随后降低阈值触发确认时须采集新值。
+`test_candidate_late_rise` 验证已保存的失败属于任一组合成员时，后续 TF 上升沿均须使用新值
+（SWS_Dem_00465、SWS_Dem_00787 和 SWS_Dem_00167）。
 `test_prestore_rejected` 核对拒绝入槽后重启不会恢复已消费的候选。
 [计数客户端](../tests/integration/dem.cmake)保留已占用的候选行。
 针对 SWS_Dem_01323（P），`test_bad_candidates` 验证 CRC 合法时仍拒绝布局不符、非法行和超额占用。

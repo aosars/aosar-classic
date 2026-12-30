@@ -359,8 +359,9 @@ saves the latest unused sample in the same block as the event history.
 Init validates the whole image and restores the pool before returning,
 without calling readers. A pass reported before Init releases a candidate
 only on a falling event TF. An earlier queued failure or a confirmation
-triggered by lowering the threshold can still use it. A subsequent
-failure after that pass uses fresh inputs.
+triggered by lowering the threshold can still use it. A repeated failure
+before the pass can supply an EVERY record. A new TF rise or a confirmation
+triggered after the pass uses fresh inputs, even in the same task batch.
 
 For example, A and B share a DTC but only A persists. After restart B
 cannot use A's sample. An immediate first write retires consumed samples

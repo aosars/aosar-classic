@@ -153,8 +153,10 @@ reject_change("${block}" "STATE_VERSION 18u" "STATE_VERSION 19u"
 run_dem(OFF)
 # A counter-only client must preserve an occupied candidate as well.
 change("${block}" "NVM_RECORD 85u" "NVM_RECORD 88u")
-change("${block}" "STATE_VERSION 18u"
-    "STATE_VERSION 20u\n#define AOSAR_DEM_NVM_PRESTORE_BASE 18u\n#define AOSAR_DEM_NVM_PRESTORE_BYTES 3u")
+string(CONCAT stored "STATE_VERSION 20u\n"
+    "#define AOSAR_DEM_NVM_PRESTORE_BASE 18u\n"
+    "#define AOSAR_DEM_NVM_PRESTORE_BYTES 3u")
+change("${block}" "STATE_VERSION 18u" "${stored}")
 reject_change("${block}" "PRESTORE_BASE 18u" "PRESTORE_BASE 17u"
     "Invalid Dem prestorage version")
 reject_change("${block}" "NVM_RECORD 88u" "NVM_RECORD 87u"

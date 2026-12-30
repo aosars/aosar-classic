@@ -1794,7 +1794,12 @@ all-zero sample, silent restore and consumption. `test_candidate_retry`
 checks first-write isolation, clear and shutdown retry. `test_early_candidate`
 reconciles passes before Init. `test_candidate_confirmation` checks that
 lowering the threshold before a pass retains the sample only for the
-earlier confirmation. `test_prestore_rejected` verifies that a rejected
+earlier confirmation. `test_candidate_late_limit` checks the reverse
+order. After a repeated failure and a pass, a later threshold change
+must capture fresh data. `test_candidate_late_rise` checks the same
+boundary for TF when the stored failure belonged to either member
+(SWS_Dem_00465, SWS_Dem_00787 and SWS_Dem_00167).
+`test_prestore_rejected` verifies that a rejected
 entry cannot recover its consumed candidate at the next boot.
 The [counter client](../tests/integration/dem.cmake)
 preserves occupied rows. For SWS_Dem_01323 (P), `test_bad_candidates`

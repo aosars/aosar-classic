@@ -1141,6 +1141,57 @@ static void test_candidate_confirmation(void)
     pair(0x10u, 0x12u, 0x53u);
     released(1u);
 }
+
+/* SWS_Dem_00465. The first report repeats a stored failure. Its EVERY
+ * row can use the candidate. A confirmation after recovery cannot. */
+static void test_candidate_late_limit(void)
+{
+    fail_event(1u);
+    voltage = 0x42u;
+    prestore(1u);
+    Dem_Shutdown();
+    Dem_PreInit();
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_SetEventConfirmationThresholdCounter(1u, 1u));
+    Dem_Init(NULL_PTR);
+    voltage = 0x53u;
+    Dem_MainFunction();
+    pair(0x50u, 0x12u, 0x42u);
+    pair(0x40u, 0x53u, 0x53u);
+    released(1u);
+}
+
+/* SWS_Dem_00787. Suppress the provisional TF rise when either the
+ * reporting event or its sibling was already failed at shutdown. */
+static void test_candidate_late_rise(void)
+{
+    for (uint16 member = 1u; member <= 2u; ++member) {
+        fail_event(member);
+        if (member == 2u) {
+            ignition(); /* Event 2 cannot recover in its failing cycle. */
+        }
+        voltage = 0x42u;
+        prestore(1u);
+        Dem_Shutdown();
+        Dem_PreInit();
+        report(1u, DEM_EVENT_STATUS_FAILED);
+        report(1u, DEM_EVENT_STATUS_PASSED);
+        if (member == 2u) {
+            report(2u, DEM_EVENT_STATUS_PASSED);
+        }
+        report(1u, DEM_EVENT_STATUS_FAILED);
+        Dem_Init(NULL_PTR);
+        voltage = 0x53u;
+        Dem_MainFunction();
+        pair(0x10u, 0x12u, 0x53u);
+        pair(0x50u, 0x12u, 0x53u);
+        released(1u);
+        clear(PRIMARY, GROUP_CODE);
+        voltage = 0x12u;
+    }
+}
 #endif /* (AOSAR_DEM_NVM_COUNT) == 0u */
 
 static void test_candidate_members(void)
@@ -1446,6 +1497,8 @@ int main(void)
 #if (AOSAR_DEM_NVM_COUNT) == 0u
     RUN_TEST(test_early_candidate);
     RUN_TEST(test_candidate_confirmation);
+    RUN_TEST(test_candidate_late_limit);
+    RUN_TEST(test_candidate_late_rise);
 #endif /* (AOSAR_DEM_NVM_COUNT) == 0u */
     RUN_TEST(test_bad_candidates);
 #endif /* defined(AOSAR_DEM_PRESTORE_NVM_COUNT) */
