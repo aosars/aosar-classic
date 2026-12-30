@@ -34,6 +34,10 @@ typedef struct
 #ifdef AOSAR_DEM_DTC_AGING_COUNT
     boolean Retired; /**< Old pending bit, excluded from confirmation. */
 #endif               /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
+#ifdef AOSAR_DEM_FDC_MAXIMA
+    uint8 CycleMax; /**< Positive peak since the last cycle restart. */
+    uint8 ClearMax; /**< Positive peak since clear in this RAM session. */
+#endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
 } Dem_HistoryType;
 
 #ifdef AOSAR_NATIVE_DEM_DTC
@@ -164,13 +168,32 @@ boolean Dem_RecordsRetired(uint32 dtc);
 /** @brief Invalidate client zero's DTC filter at initialization. */
 void Dem_ResetDtcFilter(void);
 
+/** @brief Independent maxima across members sampled once per DTC read. */
+typedef struct
+{
+    boolean Valid; /**< At least one current sample is available. */
+    sint8 Current; /**< Signed maximum when Valid is TRUE. */
+#ifdef AOSAR_DEM_FDC_MAXIMA
+    uint8 CycleMax; /**< Highest member peak in its current cycle. */
+    uint8 ClearMax; /**< Highest member peak since clear in RAM. */
+#endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
+} Dem_DtcFdcType;
+
+#ifdef AOSAR_DEM_FDC_MAXIMA
+/**
+ * @brief Accumulate one successful FDC observation.
+ * @param[in] index Valid event index.
+ * @param[in] value Scaled event counter.
+ */
+void Dem_ObserveFdc(uint32 index, sint8 value);
+#endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
+
 /**
  * @brief Obtain the highest available signed counter across a DTC.
  * @param[in] dtc Valid DTC index.
- * @param[out] highest Signed maximum, unchanged if no member supplies a value.
- * @return TRUE when at least one member supplied a counter.
+ * @return Combined counter and optional RAM peaks.
  */
-boolean Dem_DtcFdc(uint32 dtc, sint8 *highest);
+Dem_DtcFdcType Dem_DtcFdc(uint32 dtc);
 
 /**
  * @brief Calculate the status shared by selected and filtered DTC reads.

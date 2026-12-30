@@ -37,6 +37,14 @@ _Static_assert((AOSAR_DEM_CURRENT_FDC) == STD_ON,
                "Invalid Dem current FDC switch");
 #endif /* defined(AOSAR_DEM_CURRENT_FDC) */
 
+#ifdef AOSAR_DEM_FDC_MAXIMA
+#ifndef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
+#error "Dem FDC maxima require extended elements"
+#endif /* No extended elements */
+_Static_assert((AOSAR_DEM_FDC_MAXIMA) == STD_ON,
+               "Invalid Dem FDC maxima switch");
+#endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
+
 /* Fixed configuration arrays only. Neither sizeof evaluates its operand. */
 #define DEM_TABLE_LENGTH(table) (sizeof(table) / sizeof((table)[0]))
 
@@ -442,7 +450,12 @@ static inline boolean Dem_ValidCycles(void)
 #define DEM_EXTENDED_USER_LAST 0xfeu
 #ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
 /* One byte per internal value in the generated DTC table. */
-/* Zero is reserved unless explicitly enabled. Keep 6..255 for readers. */
+/* Existing reader indices are unchanged. Only the opt-in profile
+ * reserves the final two selectors for FDC maxima. */
+#ifdef AOSAR_DEM_FDC_MAXIMA
+#define DEM_EXT_CYCLE_MAX 254u
+#define DEM_EXT_CLEAR_MAX 255u
+#endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
 #define DEM_EXT_CURRENT_FDC 0u
 #define DEM_EXT_AGING_UP   1u
 #define DEM_EXT_AGING_DOWN 2u
@@ -852,6 +865,20 @@ static inline uint32 Dem_FirstElement(uint32 dtc, uint8 number)
 #ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
 /* Selectors 1..5 retain their meaning with or without occurrence support. */
 #define DEM_EXT_FIRST_READER 6u
+#ifdef AOSAR_DEM_FDC_MAXIMA
+_Static_assert((AOSAR_DEM_EXTERNAL_READER_COUNT) <= 248u,
+               "Dem FDC maxima overlap external readers");
+#endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
+
+static inline boolean Dem_ReaderElement(uint32 kind)
+{
+#ifdef AOSAR_DEM_FDC_MAXIMA
+    return (kind >= DEM_EXT_FIRST_READER) && (kind < DEM_EXT_CYCLE_MAX);
+#else
+    return kind >= DEM_EXT_FIRST_READER;
+#endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
+}
+
 #define DEM_EXT_THRESHOLD    0x10u
 #define DEM_EXT_PASSED       0x40u
 _Static_assert(((AOSAR_DEM_EXTERNAL_RECORD_COUNT) > 0u) &&
@@ -958,6 +985,9 @@ static inline boolean Dem_ValidExtended(void)
 #ifdef AOSAR_DEM_CURRENT_FDC
     boolean hasCurrentFdc = FALSE;
 #endif /* defined(AOSAR_DEM_CURRENT_FDC) */
+#ifdef AOSAR_DEM_FDC_MAXIMA
+    boolean hasMaxima = FALSE;
+#endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
 #ifdef AOSAR_DEM_OCCURRENCE
     boolean hasOccurrence = FALSE;
 #endif /* defined(AOSAR_DEM_OCCURRENCE) */
@@ -1013,7 +1043,7 @@ static inline boolean Dem_ValidExtended(void)
                 return FALSE;
             }
 #ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
-            if (kind >= DEM_EXT_FIRST_READER) {
+            if (Dem_ReaderElement(kind)) {
                 const uint32 reader = (uint32)kind - DEM_EXT_FIRST_READER;
                 if (reader >= (AOSAR_DEM_EXTERNAL_READER_COUNT)) {
                     return FALSE;
@@ -1028,6 +1058,12 @@ static inline boolean Dem_ValidExtended(void)
                 continue;
             }
 #endif /* defined(AOSAR_DEM_CURRENT_FDC) */
+#ifdef AOSAR_DEM_FDC_MAXIMA
+            if (kind >= DEM_EXT_CYCLE_MAX) {
+                hasMaxima = TRUE;
+                continue;
+            }
+#endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
             if ((kind < DEM_EXT_AGING_UP) || (kind > DEM_EXT_LAST)) {
                 return FALSE;
             }
@@ -1058,6 +1094,11 @@ static inline boolean Dem_ValidExtended(void)
         return FALSE;
     }
 #endif /* defined(AOSAR_DEM_CURRENT_FDC) */
+#ifdef AOSAR_DEM_FDC_MAXIMA
+    if (!hasMaxima) {
+        return FALSE;
+    }
+#endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
 #ifdef AOSAR_DEM_OCCURRENCE
     return hasOccurrence;
 #else

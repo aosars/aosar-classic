@@ -1470,8 +1470,112 @@ static void test_current_fdc(void)
     TEST_ASSERT_EQUAL_UINT8(
         E_OK, Dem_GetEventExtendedDataRecordEx(11u, 1u, data, &size));
     TEST_ASSERT_EQUAL_UINT8(127u, data[0]);
+    Dem_Shutdown();
 }
 #endif /* defined(AOSAR_DEM_CURRENT_FDC) */
+
+#ifdef AOSAR_DEM_FDC_MAXIMA
+static void peaks(uint16 id, uint8 cycle, uint8 since)
+{
+    const uint8 expected[] = { cycle, since };
+    uint8 data[2];
+    uint16 size = sizeof(data);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetEventExtendedDataRecordEx(id, 3u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(2u, size);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, data, 2u);
+}
+
+static void combined_peaks(uint8 live, uint8 cycle, uint8 since)
+{
+    const uint8 expected[] = { live, cycle, since, live };
+    uint8 data[4];
+    uint16 size = sizeof(data);
+    supplyCalls = 0u;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetEventExtendedDataRecordEx(2u, 2u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(1u, supplyCalls);
+    TEST_ASSERT_EQUAL_UINT16(4u, size);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, data, 4u);
+}
+
+static void test_fdc_maxima(void)
+{
+    /* A transient peak before Init, qualification or a read must survive. */
+    supplyResult = E_OK;
+    supply = -1;
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    Dem_Init(NULL_PTR);
+    report(2u, DEM_EVENT_STATUS_FAILED);
+    report(65535u, DEM_EVENT_STATUS_FAILED);
+    report(11u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    combined_peaks(0xffu, 84u, 84u);
+    peaks(11u, 127u, 127u);
+    peaks(65535u, 50u, 50u);
+
+    /* The short-lived 126 is visible only to an explicit monitor read. */
+    supply = 126;
+    counter(2u, 126);
+    supply = 127;
+    supplyResult = E_NOT_OK;
+    combined_peaks(0x80u, 126u, 126u);
+    serviceResult = DEM_E_NO_FDC_AVAILABLE;
+    restart(0u);
+    combined_peaks(0u, 0u, 126u);
+    peaks(65535u, 50u, 50u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetCycleQualified(255u));
+    restart(0u);
+    peaks(65535u, 0u, 50u);
+    peaks(11u, 127u, 127u);
+
+    select_code(PRIMARY, VOLTAGE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
+    supplyResult = E_OK;
+    supply = 42;
+    fdc_filter(PRIMARY, 0u, FALSE);
+    dtc_count(1u);
+    supply = 0;
+    combined_peaks(0u, 42u, 126u);
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_ResetEventDebounceStatus(1u, DEM_DEBOUNCE_STATUS_RESET));
+    combined_peaks(0u, 84u, 126u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCRecordUpdate(0u));
+
+    restart(7u);
+    report(11u, DEM_EVENT_STATUS_PREFAILED);
+    Dem_MainFunction();
+    report(11u, DEM_EVENT_STATUS_PREPASSED);
+    peaks(11u, 50u, 127u);
+    clear(SERVICE, DEM_DTC_GROUP_ALL_DTCS);
+    report(65535u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    peaks(65535u, 0u, 0u);
+    combined_peaks(0u, 84u, 126u);
+    clear(PRIMARY, VOLTAGE);
+    report(2u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    combined_peaks(0u, 0u, 0u);
+    peaks(11u, 50u, 127u);
+    serviceResult = E_OK;
+
+    /* Direct Init retains volatile progress. Change both current values
+     * before the first read to distinguish startup from lazy sampling. */
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    report(11u, DEM_EVENT_STATUS_FAILED);
+    Dem_Shutdown();
+    Dem_Init(NULL_PTR);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    report(11u, DEM_EVENT_STATUS_PASSED);
+    peaks(11u, 127u, 127u);
+    combined_peaks(0u, 127u, 127u);
+    Dem_Shutdown();
+}
+#endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
 
 static void test_monitor_fdc(void)
 {
@@ -2622,6 +2726,9 @@ int main(int argc, char **argv)
 #ifdef AOSAR_DEM_CURRENT_FDC
     RUN_TEST(test_current_fdc);
 #endif /* defined(AOSAR_DEM_CURRENT_FDC) */
+#ifdef AOSAR_DEM_FDC_MAXIMA
+    RUN_TEST(test_fdc_maxima);
+#endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
     return UNITY_END();
 #endif /* defined(AOSAR_DEM_MONITOR_FDC_COUNT) */
 #ifdef TEST_FDC_LIMITS

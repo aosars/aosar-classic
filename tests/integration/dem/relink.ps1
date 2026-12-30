@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # The previous checker can be renamed but cannot be overwritten. Keep
-# every handle open until all six links and post-build checks complete.
+# every handle open through the checker and test executable links.
 param([string]$Source)
 $ErrorActionPreference = 'Stop'
 $image = Join-Path $PWD 'native/config/aosar_check_config.exe'
@@ -27,6 +27,14 @@ try {
             (!$bad -and ($rc -ne 0))) {
             throw "Unexpected checker result ($rc) $log"
         }
+    }
+
+    # The last restored event table also forces the native test to relink.
+    $app = Join-Path $PWD 'native/dem_binding.exe'
+    $held.Add([IO.File]::Open($app, 'Open', 'Read', 'Read, Delete'))
+    $log = cmake --build native --target dem_binding
+    if (($LASTEXITCODE -ne 0) -or !($log -match 'Linking C executable dem_binding')) {
+        throw "Unexpected test link result $log"
     }
 } finally {
     foreach ($handle in $held) { $handle.Dispose() }

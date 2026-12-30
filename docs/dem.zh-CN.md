@@ -274,6 +274,29 @@ Dem 保留 RAM 变更供关机保存。关机写失败则冻结整块，等待�
 返回 `E_NOT_OK`，启用 DET 时上报 `DEM_E_WRONG_CONDITION`。出错或枚举结束时
 两个输出保持不变。记录锁和先前的数量查询均不冻结实时值。DMC v9～v22 不增加字节。
 
+## FDC 峰值
+
+启用[峰值跟踪](bsw-configuration.zh-CN.md#配置器生成的-dem-事件表)后，每个事件在
+RAM 中有两个初始为零的字节。计数步进、计时推进及最终失败产生的正 FDC 可立即提高
+两个峰值。去抖进度复位或换向不会抹去峰值。绑定的监测器仅在成功读取 FDC 时提供
+观测值，包括筛选计数和含峰值的记录读取。Dem 不在后台轮询，无法获知两次请求之间的值。
+
+- `DEM_MAX_FDC_DURING_CURRENT_CYCLE` 在事件关联的操作循环实际重启时归零，
+  包括已获资格的从属循环随主循环重启。
+- `DEM_MAX_FDC_SINCE_LAST_CLEAR` 在本次运行中跨循环保留。清除完成时，
+  受影响事件的两个峰值都归零。
+
+读取 DTC 时，每个元素分别取各成员的最大值。例如上个循环达到 126，本循环重启后
+只采到 42，则两个峰值依次为 42、126。回调失败保留已有峰值。仅请求峰值时即使没有
+当前观测也可返回零，同时请求 `DEM_CURRENT_FDC` 时仍须有有效当前值。锁定期间
+同样每个成员只采样一次，缓冲区不足时不采样。
+
+峰值属于事件，入槽、置换和老化不重置峰值。读取仍需条目驻留。DMC v9～v22
+不持久化峰值。Init 根据正去抖进度初始化峰值，既包括恢复的计数器，也包括
+Shutdown 后直接 Init 保留的易失计时进度。PreInit 会清除易失进度，无法还原更早的峰值。
+参见 [R26-11 第 120 页](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=120)
+和[第 121 页](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=121)。
+
 ## DTC 严重度与功能单元
 
 通过 `Dem_SelectDTC` 选择单个 UDS 码及存储区，调用

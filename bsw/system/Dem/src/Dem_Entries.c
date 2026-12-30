@@ -289,12 +289,12 @@ static boolean Dem_FilterMatch(uint32 dtc, uint8 *status, sint8 *fdc)
     }
     if (Dem_Filter.WithFdc) {
         /* SWS_Dem_00513. An unavailable member cannot add a positive hit. */
-        sint8 highest;
-        if (!Dem_DtcFdc(dtc, &highest) || (highest <= 0) || (highest == 127)) {
+        const Dem_DtcFdcType sample = Dem_DtcFdc(dtc);
+        if (!sample.Valid || (sample.Current <= 0) || (sample.Current == 127)) {
             return FALSE;
         }
         if (fdc != NULL_PTR) {
-            *fdc = highest;
+            *fdc = sample.Current;
         }
     }
     return TRUE;
