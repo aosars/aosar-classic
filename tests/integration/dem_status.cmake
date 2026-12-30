@@ -381,6 +381,20 @@ run_dem(OFF)
 change("${ecu}/src/CanIf_Cfg.c" ".CanId = 0x321u"
     ".CanId = AOSAR_CAN_FD_FLAG | 0x321u")
 run_dem(ON)
+
+# Two origins with 3 + 8 slots add 26 bytes to 59, then 14 for peaks.
+reject_change("${block}" "NVM_STATE_VERSION 3u"
+    "NVM_STATE_VERSION 23u\n#define AOSAR_DEM_NVM_FDC_BASE 9u"
+    "Nonvolatile Dem FDC peaks require ordered entries")
+string(CONCAT saved "NVM_STATE_VERSION 23u\n"
+    "#define AOSAR_DEM_NVM_FDC_BASE 9u\n"
+    "#define AOSAR_DEM_NVM_ENTRY_COUNT 11u")
+change("${block}" "NVM_BYTES 80u" "NVM_BYTES 128u")
+change("${block}" "NVM_RECORD 61u" "NVM_RECORD 99u")
+change("${block}" "#define AOSAR_DEM_NVM_IMMEDIATE_COUNT 2u" "")
+change("${block}" "NVM_STATE_VERSION 3u" "${saved}")
+run_dem(ON)
+accept_config()
 write_input("${keys}" "${full_keys}")
 write_input("${dtc}" "${full_rows}")
 write_input("${h}" "${before_readers}")

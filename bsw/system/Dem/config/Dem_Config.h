@@ -22,6 +22,21 @@
 #ifdef AOSAR_NATIVE_DEM_NVM
 #include "Aosar_DemNvM_Cfg.h"
 /* A counter-only client must preserve the optional tails verbatim. */
+#ifdef AOSAR_DEM_NVM_FDC_BASE
+#ifndef AOSAR_DEM_NVM_ENTRY_COUNT
+#error "Nonvolatile Dem FDC peaks require ordered entries"
+#endif /* !defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
+#define DEM_FDC_BASE  (AOSAR_DEM_NVM_FDC_BASE)
+#define DEM_FDC_BYTES (2u * (uint32)(AOSAR_DEM_NVM_EVENTS))
+_Static_assert((DEM_FDC_BASE >= 9u) && (DEM_FDC_BASE <= 22u) &&
+                   ((AOSAR_DEM_NVM_STATE_VERSION) ==
+                    (23u + ((DEM_FDC_BASE - 9u) % 2u))),
+               "Invalid Dem FDC storage version");
+#else
+#define DEM_FDC_BASE  (AOSAR_DEM_NVM_STATE_VERSION)
+#define DEM_FDC_BYTES 0u
+#endif /* defined(AOSAR_DEM_NVM_FDC_BASE) */
+
 #if defined(AOSAR_DEM_NVM_EXTERNAL_BYTES) != \
     defined(AOSAR_DEM_NVM_EXTERNAL_BASE)
 #error "Incomplete Dem nonvolatile external data"
@@ -34,11 +49,10 @@
 _Static_assert((DEM_EXTERNAL_BYTES >= 3u) &&
                    ((uint64)DEM_EXTERNAL_BYTES <= 65535u) &&
                    (DEM_EXTERNAL_BASE >= 9u) && (DEM_EXTERNAL_BASE <= 20u) &&
-                   ((AOSAR_DEM_NVM_STATE_VERSION) ==
-                    (21u + ((DEM_EXTERNAL_BASE - 9u) % 2u))),
+                   (DEM_FDC_BASE == (21u + ((DEM_EXTERNAL_BASE - 9u) % 2u))),
                "Invalid Dem external data version");
 #else
-#define DEM_EXTERNAL_BASE  (AOSAR_DEM_NVM_STATE_VERSION)
+#define DEM_EXTERNAL_BASE  DEM_FDC_BASE
 #define DEM_EXTERNAL_BYTES 0u
 #endif /* External record tail */
 
@@ -225,6 +239,7 @@ _Static_assert(((DEM_PREFIX_VERSION == DEM_ORDERED_BASE) ||
 /* Even opaque state needs one origin and its declared slots. */
 #define DEM_MIN_ENTRY_BYTES \
     (2UL + DEM_FRAME_BYTES + DEM_PRESTORE_BYTES + DEM_EXTERNAL_BYTES + \
+     DEM_FDC_BYTES + \
      (((DEM_PREFIX_VERSION == DEM_ORDERED_BASE) ? 2UL : 3UL) * \
       (AOSAR_DEM_NVM_ENTRY_COUNT)))
 #elif defined(AOSAR_DEM_NVM_STATE_VERSION)

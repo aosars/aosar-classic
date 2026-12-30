@@ -666,7 +666,12 @@ static void test_preliminary_restore(void)
 #endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
 
 #ifdef AOSAR_DEM_NVM_EXTERNAL_BYTES
-#define FLAGS   (AOSAR_DEM_NVM_RECORD - 4u - AOSAR_DEM_NVM_EXTERNAL_BYTES)
+#ifdef AOSAR_DEM_NVM_FDC_BASE
+#define PEAKS (AOSAR_DEM_NVM_RECORD - 4u - (2u * AOSAR_DEM_NVM_EVENTS))
+#else
+#define PEAKS (AOSAR_DEM_NVM_RECORD - 4u)
+#endif /* defined(AOSAR_DEM_NVM_FDC_BASE) */
+#define FLAGS   (PEAKS - AOSAR_DEM_NVM_EXTERNAL_BYTES)
 #define GATES   (FLAGS + AOSAR_DEM_EXTERNAL_RECORD_COUNT)
 #define SAMPLES (GATES + AOSAR_DEM_DTC_COUNT)
 
@@ -1028,7 +1033,9 @@ static void test_saved_and_peaks(void)
     /* v21/v22 retain the samples, but only a saved counter can seed
      * the RAM peaks. Change it before the first extended read. */
     pass_event(1u);
-#if (AOSAR_DEM_NVM_COUNT) > 0u
+#ifdef AOSAR_DEM_NVM_FDC_BASE
+    mixed_maxima(84u, 127u);
+#elif (AOSAR_DEM_NVM_COUNT) > 0u
     mixed_maxima(84u, 84u);
 #else
     mixed_maxima(0u, 0u);
@@ -1036,11 +1043,110 @@ static void test_saved_and_peaks(void)
 }
 #endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
 
+#ifdef AOSAR_DEM_NVM_FDC_BASE
+static void test_peak_history(void)
+{
+    fail_event(1u);
+    pass_event(1u);
+    ignition();
+    report(2u, DEM_EVENT_STATUS_PREFAILED);
+    pass_event(2u);
+    Dem_Shutdown();
+    const uint8 saved[] = { 0u, 127u, 42u, 42u };
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(saved, &image[PEAKS], 4u);
+    boot();
+    mixed_maxima(42u, 127u);
+    fail_event(13u);
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(saved, &image[PEAKS], 4u);
+    boot();
+    resident(URGENT, TRUE);
+    clear(PRIMARY, GROUP_CODE);
+    Dem_Shutdown();
+    TEST_ASSERT_EACH_EQUAL_UINT8(0u, &image[PEAKS], 4u);
+    TEST_ASSERT_EQUAL_UINT8(127u, image[PEAKS + 6u]);
+    boot();
+}
+
+/* Valid CRC, invalid final pair. Reject the whole block before restoring
+ * any earlier event, slot or external sample. */
+static void test_invalid_peaks(void)
+{
+    fail_event(1u);
+    Dem_Shutdown();
+    uint8 valid[sizeof(image)];
+    (void)memcpy(valid, image, sizeof(image));
+    for (uint8 i = 0u; i < 2u; ++i) {
+        (void)memcpy(image, valid, sizeof(image));
+        image[PEAKS + 12u] = 127u;
+        image[PEAKS + 13u] = (i == 0u) ? 126u : 128u;
+        status_crc(image);
+        NvM_Init(NULL_PTR);
+        boot();
+        memory(PRIMARY, 0u, FALSE);
+        Dem_Shutdown();
+        TEST_ASSERT_EACH_EQUAL_UINT8(0u, &image[PEAKS], 14u);
+    }
+    boot();
+}
+
+#ifdef AOSAR_DEM_DTC_IMMEDIATE_COUNT
+static void test_first_peaks(void)
+{
+    report(2u, DEM_EVENT_STATUS_PREFAILED);
+    fail_event(1u);
+    const uint8 first[] = { 127u, 127u, 42u, 42u };
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(first, &image[PEAKS], 4u);
+    ignition();
+    fail_event(65535u);
+    TEST_ASSERT_EQUAL_UINT(2u, writes);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(first, &image[PEAKS], 4u);
+    Dem_Shutdown();
+    boot();
+    mixed_maxima(0u, 127u);
+
+    clear(PRIMARY, GROUP_CODE);
+    clear(SERVICE, GROUP_CODE);
+    rejectWrite = TRUE;
+    fail_event(2u);
+    rejectWrite = FALSE;
+    fail_event(65535u);
+    TEST_ASSERT_EQUAL_UINT8(127u, image[PEAKS + 1u]);
+    TEST_ASSERT_EQUAL_UINT8(42u, image[PEAKS + 3u]);
+    Dem_Shutdown();
+    boot();
+    TEST_ASSERT_EQUAL_UINT8(0u, image[PEAKS + 1u]);
+    TEST_ASSERT_EQUAL_UINT8(127u, image[PEAKS + 3u]);
+}
+#else
+static void test_early_peaks(void)
+{
+    fail_event(1u);
+    ignition();
+    Dem_Shutdown();
+    Dem_PreInit();
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    Dem_Init(NULL_PTR);
+    mixed_maxima(42u, 127u);
+}
+#endif /* Immediate or volatile debounce fixture */
+#endif /* defined(AOSAR_DEM_NVM_FDC_BASE) */
+
 int main(void)
 {
     UNITY_BEGIN();
 #ifdef AOSAR_DEM_FDC_MAXIMA
     RUN_TEST(test_saved_and_peaks);
+#ifdef AOSAR_DEM_NVM_FDC_BASE
+    RUN_TEST(test_peak_history);
+    RUN_TEST(test_invalid_peaks);
+#ifdef AOSAR_DEM_DTC_IMMEDIATE_COUNT
+    RUN_TEST(test_first_peaks);
+#else
+    RUN_TEST(test_early_peaks);
+#endif /* Immediate or volatile debounce fixture */
+#endif /* defined(AOSAR_DEM_NVM_FDC_BASE) */
     return UNITY_END();
 #endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
 #ifdef AOSAR_DEM_CURRENT_FDC
