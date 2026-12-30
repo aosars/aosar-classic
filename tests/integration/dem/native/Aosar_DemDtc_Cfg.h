@@ -148,12 +148,25 @@ extern const uint32 Aosar_DemAgingLayoutId;
 extern const Aosar_DemAgingType Aosar_DemAgingDtcs[AOSAR_DEM_DTC_AGING_COUNT];
 #endif /* defined(AOSAR_DEM_NVM_AGING_COUNT) */
 
+#ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
+typedef struct
+{
+    uint16 First;   /**< First extended element row, including internal data. */
+    uint16 Offset;  /**< First stored byte, excluding internal data. */
+    uint8 Trigger;  /**< Single edge for the whole record. */
+    boolean Update; /**< Replace an existing sample on a new trigger. */
+} Aosar_DemExternalRecordType;
+extern const Aosar_DemExternalRecordType
+    Aosar_DemExternalRecords[AOSAR_DEM_EXTERNAL_RECORD_COUNT];
+extern const uint8 Aosar_DemExternalSizes[AOSAR_DEM_EXTERNAL_READER_COUNT];
+#endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
+
 #ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
 typedef struct
 {
     uint16 DtcIndex;    /**< Memory-specific DTC row. */
     uint8 RecordNumber; /**< Event API record number. */
-    uint8 Element;      /**< One internal byte in reference order. */
+    uint8 Element;      /**< Element selector in reference order. */
 } Aosar_DemExtendedElementType;
 extern const Aosar_DemExtendedElementType
     Aosar_DemExtendedElements[AOSAR_DEM_EXTENDED_ELEMENT_COUNT];

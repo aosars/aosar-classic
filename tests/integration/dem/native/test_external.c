@@ -1,0 +1,439 @@
+/* Copyright 2026 AOSAR */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/**
+ * @file test_external.c
+ * @brief Exercise stored external and live internal extended elements.
+ */
+
+#include "Dem.h"
+#include <Aosar_DemDtc_Cfg.h>
+#include <Dem_Cfg.h>
+#include <Dem_Externals.h>
+#include "Det.h"
+#include "Rte_Dem_Type.h"
+#include "SchM_Dem.h"
+#include "Std_Types.h"
+#include "entry_checks.h"
+#include "host_det.h"
+#include "unity.h"
+
+#include "Aosar_DemNvM.h"
+#include "NvM.h"
+
+#include <string.h>
+
+static uint8 image[AOSAR_DEM_NVM_BYTES];
+static unsigned writes;
+static boolean rejectWrite;
+
+Std_ReturnType Aosar_DemNvM_ReadBlock(uint16 id, uint8 *data, uint16 length)
+{
+    if ((id != 42u) || (length != sizeof(image)) || (data == NULL_PTR)) {
+        return E_NOT_OK;
+    }
+    (void)memcpy(data, image, length);
+    return E_OK;
+}
+
+Std_ReturnType Aosar_DemNvM_WriteBlock(uint16 id, const uint8 *data,
+                                       uint16 length)
+{
+    if ((id != 42u) || (length != sizeof(image)) || (data == NULL_PTR)) {
+        return E_NOT_OK;
+    }
+    ++writes;
+    if (rejectWrite) {
+        return E_NOT_OK;
+    }
+    (void)memcpy(image, data, length);
+    return E_OK;
+}
+
+static uint8 voltage;
+static unsigned calls;
+static boolean reject;
+static boolean nested;
+
+static void unavailable(uint16 id, uint8 number, Std_ReturnType result)
+{
+    uint8 data[5] = { 9u, 9u, 9u, 9u, 9u };
+    uint16 size = sizeof(data);
+    TEST_ASSERT_EQUAL_UINT8(
+        result, Dem_GetEventExtendedDataRecordEx(id, number, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(sizeof(data), size);
+    TEST_ASSERT_EACH_EQUAL_UINT8(9u, data, sizeof(data));
+}
+
+Std_ReturnType App_DemReadVoltage(uint8 *Buffer)
+{
+    ++calls;
+    Buffer[0] = voltage;
+    return E_OK;
+}
+
+Std_ReturnType App_DemReadQuality(uint8 *Buffer)
+{
+    if (nested) {
+        unavailable(2u, 3u, E_NOT_OK);
+    }
+    Buffer[0] = 0x12u;
+    if (reject) {
+        return E_NOT_OK;
+    }
+    Buffer[1] = 0x34u;
+    return E_OK;
+}
+
+static void boot(void)
+{
+    Dem_PreInit();
+    Dem_Init(NULL_PTR);
+}
+
+void setUp(void)
+{
+    Det_Init(&host_det_config);
+    Det_Start();
+    host_det_clear();
+    calls = 0u;
+    voltage = 0x12u;
+    nested = FALSE;
+    reject = FALSE;
+    (void)memset(image, 0, sizeof(image));
+    writes = 0u;
+    rejectWrite = FALSE;
+    NvM_Init(NULL_PTR);
+    boot();
+}
+
+void tearDown(void)
+{
+    Dem_Shutdown();
+}
+
+static void fail_event(uint16 id)
+{
+    report(id, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+}
+
+static void expect(uint16 id, uint8 number, uint8 value)
+{
+    uint16 size = 2u;
+    uint8 data[2] = { 0u, 0x5au };
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetEventExtendedDataRecordEx(id, number, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(1u, size);
+    TEST_ASSERT_EQUAL_UINT8(value, data[0]);
+    TEST_ASSERT_EQUAL_UINT8(0x5au, data[1]);
+}
+
+static void mixed(uint8 high, uint8 low, uint8 occurrences, uint8 sample)
+{
+#ifdef AOSAR_DEM_OCCURRENCE
+    const uint8 live = occurrences;
+#else
+    (void)occurrences;
+    const uint8 live = 0u;
+#endif /* defined(AOSAR_DEM_OCCURRENCE) */
+    const uint8 expected[] = { 255u, high, low, live, sample, 9u };
+    uint8 data[6] = { 9u, 9u, 9u, 9u, 9u, 9u };
+    uint16 size = 4u;
+    TEST_ASSERT_EQUAL_UINT8(
+        DEM_BUFFER_TOO_SMALL,
+        Dem_GetEventExtendedDataRecordEx(1u, 3u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(4u, size);
+    TEST_ASSERT_EACH_EQUAL_UINT8(9u, data, sizeof(data));
+    size = sizeof(data);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetEventExtendedDataRecordEx(2u, 3u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(5u, size);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, data, sizeof(data));
+}
+
+static void ignition(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_RestartOperationCycle(0u));
+    Dem_MainFunction();
+}
+
+static void pass_event(uint16 id)
+{
+    report(id, DEM_EVENT_STATUS_PASSED);
+    Dem_MainFunction();
+}
+
+static void threshold(void)
+{
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    Dem_MainFunction();
+}
+
+static void test_combined_edges(void)
+{
+    nested = TRUE;
+    fail_event(1u);
+    mixed(0x12u, 0x34u, 1u, 0x12u);
+    expect(2u, 5u, 0x12u);
+    expect(2u, 6u, 0x12u);
+    unavailable(1u, 7u, DEM_NO_SUCH_ELEMENT);
+    voltage = 0x21u;
+    fail_event(2u);
+    expect(1u, 4u, 0x12u);
+    expect(1u, 7u, 0x21u);
+    expect(1u, 8u, 0x21u);
+    pass_event(1u);
+    pass_event(2u);
+    unavailable(1u, 9u, DEM_NO_SUCH_ELEMENT);
+    ignition();
+    pass_event(2u);
+    expect(1u, 9u, 0x21u);
+    expect(1u, 10u, 0x21u);
+    voltage = 0x45u;
+    fail_event(1u);
+    pass_event(1u);
+    voltage = 0x78u;
+    pass_event(1u);
+    mixed(0x12u, 0x34u, 2u, 0x12u);
+    expect(2u, 4u, 0x45u);
+    expect(2u, 9u, 0x21u);
+    expect(2u, 10u, 0x45u);
+    expect(2u, 11u, 255u);
+}
+
+static void test_failed_reader_and_clear(void)
+{
+    reject = TRUE;
+    fail_event(1u);
+    mixed(0xffu, 0xffu, 1u, 0x12u);
+    TEST_ASSERT_EQUAL_UINT(1u, host_det_count());
+    TEST_ASSERT_EQUAL(HOST_DET_RUNTIME, host_det_get(0u)->kind);
+    TEST_ASSERT_EQUAL_UINT8(DEM_E_NODATAAVAILABLE, host_det_get(0u)->error_id);
+    clear(PRIMARY, GROUP_CODE);
+    reject = FALSE;
+    voltage = 0x23u;
+    fail_event(2u);
+    mixed(0x12u, 0x34u, 1u, 0x23u);
+    unavailable(2u, 1u, DEM_NO_SUCH_ELEMENT);
+}
+
+static void test_threshold_and_origins(void)
+{
+    threshold();
+    expect(2u, 1u, 0x12u);
+    expect(1u, 2u, 0x12u);
+    unavailable(2u, 3u, DEM_NO_SUCH_ELEMENT);
+    voltage = 0x45u;
+    report(65535u, DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED);
+    Dem_MainFunction();
+    expect(65535u, 1u, 0x45u);
+    voltage = 0x67u;
+    report(65535u, DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED);
+    Dem_MainFunction();
+    expect(65535u, 1u, 0x45u);
+    ignition();
+    pass_event(1u);
+    fail_event(1u);
+    expect(1u, 1u, 0x12u);
+    expect(1u, 2u, 0x67u);
+    clear(PRIMARY, GROUP_CODE);
+    threshold();
+    unavailable(1u, 2u, DEM_NO_SUCH_ELEMENT);
+    expect(65535u, 1u, 0x45u);
+    clear(SERVICE, GROUP_CODE);
+    fail_event(11u);
+    expect(11u, 1u, 0x67u);
+}
+
+static void test_threshold_retry(void)
+{
+    fail_event(13u);
+    threshold();
+    resident(URGENT, TRUE);
+    TEST_ASSERT_EQUAL_UINT(0u, calls);
+    clear(PRIMARY, URGENT);
+    pass_event(1u);
+    memory(PRIMARY, 0u, TRUE);
+    fail_event(1u);
+    expect(2u, 1u, 0x12u);
+    expect(2u, 2u, 0x12u);
+}
+
+static void test_eviction_and_rejection(void)
+{
+    fail_event(1u);
+    fail_event(13u);
+    unavailable(1u, 3u, DEM_NO_SUCH_ELEMENT);
+    pass_event(1u);
+    voltage = 0x45u;
+    const unsigned before = calls;
+    fail_event(1u);
+    resident(URGENT, TRUE);
+    TEST_ASSERT_EQUAL_UINT(before, calls);
+    clear(PRIMARY, URGENT);
+    pass_event(1u);
+    memory(PRIMARY, 0u, TRUE);
+    TEST_ASSERT_EQUAL_UINT(before, calls);
+    fail_event(1u);
+    expect(2u, 4u, 0x45u);
+    unavailable(1u, 9u, DEM_NO_SUCH_ELEMENT);
+}
+
+static void test_repeated_edges(void)
+{
+    fail_event(1u);
+    const unsigned before = calls;
+    for (uint8 i = 0u; i < 3u; ++i) {
+        report(1u, DEM_EVENT_STATUS_PASSED);
+        report(1u, DEM_EVENT_STATUS_FAILED);
+    }
+    Dem_MainFunction();
+    /* Three TF updates, three falls and one first-only fall. */
+    TEST_ASSERT_EQUAL_UINT(before + 7u, calls);
+    mixed(0x12u, 0x34u, 4u, 0x12u);
+}
+
+static void test_aging_and_pending(void)
+{
+    fail_event(11u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_RestartOperationCycle(7u));
+    Dem_MainFunction();
+    pass_event(11u);
+    ignition();
+    ignition();
+    resident(SINGLE, FALSE);
+    unavailable(11u, 1u, DEM_NO_SUCH_ELEMENT);
+    voltage = 0x35u;
+    fail_event(11u);
+    expect(11u, 1u, 0x35u);
+    clear(PRIMARY, SINGLE);
+    fail_event(1u);
+    ignition();
+    pass_event(1u);
+    pass_event(2u);
+    ignition();
+    voltage = 0x61u;
+    fail_event(1u);
+    expect(1u, 5u, 0x35u);
+    expect(1u, 6u, 0x61u);
+}
+
+#if (AOSAR_DEM_NVM_COUNT) == 0u
+static void test_early_reports(void)
+{
+    fail_event(1u);
+    Dem_Shutdown();
+    const unsigned before = calls;
+    Dem_PreInit();
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    report(65535u, DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED);
+    Dem_Init(NULL_PTR);
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(before, calls);
+    unavailable(2u, 4u, DEM_NO_SUCH_ELEMENT);
+    unavailable(65535u, 1u, DEM_NO_SUCH_ELEMENT);
+    Dem_Shutdown();
+    Dem_PreInit();
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    Dem_Init(NULL_PTR);
+    TEST_ASSERT_EQUAL_UINT(before, calls);
+    voltage = 0x31u;
+    Dem_MainFunction();
+    expect(2u, 4u, 0x31u);
+    expect(2u, 9u, 0x31u);
+}
+#endif /* Volatile counters */
+
+#ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
+Std_ReturnType App_DemReadNetwork(uint8 *Buffer)
+{
+    Buffer[0] = 0x7au;
+    return E_OK;
+}
+
+Std_ReturnType App_DemReadFrameQuality(uint8 *Buffer)
+{
+    Buffer[0] = 0x12u;
+    Buffer[1] = 0x34u;
+    return E_OK;
+}
+
+/* The stored frame gate survives clear and reboot. A RAM threshold
+ * can then admit the DTC before the next TF edge. */
+static void test_preliminary_restore(void)
+{
+    threshold();
+    uint16 size = 1u;
+    uint8 data = 0u;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetEventFreezeFrameDataEx(2u, 0x61u, 0x123u, &data, &size));
+    clear(PRIMARY, GROUP_CODE);
+    Dem_Shutdown();
+    boot();
+    voltage = 0x43u;
+    pass_event(1u);
+    threshold();
+    expect(2u, 2u, 0x43u);
+    TEST_ASSERT_EQUAL_UINT8(
+        DEM_NO_SUCH_ELEMENT,
+        Dem_GetEventFreezeFrameDataEx(2u, 0x61u, 0x123u, &data, &size));
+    Dem_Shutdown();
+    boot();
+    memory(PRIMARY, 1u, FALSE);
+    expect(2u, 11u, 255u);
+    unavailable(1u, 2u, DEM_NO_SUCH_ELEMENT);
+}
+#endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
+
+static void test_ram_and_write_retry(void)
+{
+    fail_event(1u);
+    const unsigned before = calls;
+    rejectWrite = TRUE;
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(1u, writes);
+    rejectWrite = FALSE;
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(2u, writes);
+    boot();
+    expect(1u, 11u, 255u);
+    unavailable(1u, 3u, DEM_NO_SUCH_ELEMENT);
+    fail_event(1u);
+#if (AOSAR_DEM_NVM_COUNT) == 0u
+    /* A reset counter crosses the threshold without another TF edge. */
+    TEST_ASSERT_EQUAL_UINT(before + 2u, calls);
+    expect(1u, 2u, 0x12u);
+#else
+    TEST_ASSERT_EQUAL_UINT(before, calls);
+    unavailable(1u, 2u, DEM_NO_SUCH_ELEMENT);
+#endif /* Volatile counters */
+    unavailable(1u, 4u, DEM_NO_SUCH_ELEMENT);
+    pass_event(1u);
+    expect(2u, 10u, 0x12u);
+    voltage = 0x87u;
+    fail_event(1u);
+    expect(1u, 4u, 0x87u);
+}
+
+int main(void)
+{
+    UNITY_BEGIN();
+    RUN_TEST(test_combined_edges);
+    RUN_TEST(test_failed_reader_and_clear);
+    RUN_TEST(test_threshold_and_origins);
+    RUN_TEST(test_threshold_retry);
+    RUN_TEST(test_eviction_and_rejection);
+    RUN_TEST(test_repeated_edges);
+    RUN_TEST(test_aging_and_pending);
+#if (AOSAR_DEM_NVM_COUNT) == 0u
+    RUN_TEST(test_early_reports);
+#endif /* Volatile counters */
+    RUN_TEST(test_ram_and_write_retry);
+#ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
+    RUN_TEST(test_preliminary_restore);
+#endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
+    return UNITY_END();
+}

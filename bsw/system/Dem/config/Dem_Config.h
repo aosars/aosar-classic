@@ -299,7 +299,7 @@ static inline boolean Dem_ValidConfig(void)
     }
 #endif /* Native status with FDC thresholds */
 #if defined(DEM_HAS_IMMEDIATE) || defined(AOSAR_DEM_DTC_AGING_COUNT) || \
-    defined(DEM_FRAME_FDC)
+    defined(DEM_FRAME_FDC) || defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT)
     return Dem_ValidTriggers();
 #else
     return TRUE;

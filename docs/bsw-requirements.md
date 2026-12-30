@@ -16,7 +16,7 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1684 distinct entries cover 281 service, callback and scheduler definitions
+The 1698 distinct entries cover 281 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
 The 187 bindings count each definition once, even with several instances.
@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 350 | 29 | 29 | 199 | 143 | 1 | 6 | 1 | 0 |
+| Dem | 364 | 29 | 29 | 205 | 152 | 1 | 6 | 0 | 0 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1684 | 281 | 187 | 1143 | 325 | 2 | 187 | 11 | 16 |
+| Total | 1698 | 281 | 187 | 1149 | 334 | 2 | 187 | 10 | 16 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1574,7 +1574,7 @@ preserves the external owner's `0xAF` byte through a failed write and retry.
 999 from 1000 µs, check shared class triggers and verify recovery after
 a target-only trigger type change. E09 tracks ECUC_Dem_00914 and
 ECUC_Dem_00915 plus SWS_Dem_CONSTR_06151 and SWS_Dem_CONSTR_06155 as P.
-Freeze-frame and extended-data triggers remain open.
+E16 and E17 also exercise classes used only for record triggers.
 
 E10 and E11 use the [policy fixture](../tests/integration/dem_policy.cmake).
 `test_aging` and `test_qualified` check shared entries, independent aging
@@ -1707,11 +1707,27 @@ The [configuration tests](../tests/integration/dem_entries.cmake)
 reject conflicting layouts within one memory and target type drift.
 SWS_Dem_91201 (E08) also supplies the short-buffer result.
 
-E14 keeps the API and ECUC rows at P. Only five internal byte values
-and record numbers 0x01 to 0xEF are supported. Reentrancy and full ECUC
+E14 keeps the API and ECUC rows at P. The profile supports five internal
+values, external readers and record numbers 0x01 to 0xEF. Reentrancy and full ECUC
 references remain open. SWS_Dem_00471 now has
 host evidence in E15. Callback access (SWS_Dem_00995) remains a gap.
-SWS_Dem_00997 lacks evidence for temporarily inaccessible data.
+For SWS_Dem_00997, a nested read of the record being sampled returns
+`E_NOT_OK` without modifying the outputs.
+
+E17 covers [RAM external records](dem.md#external-extended-data).
+The [host tests](../tests/integration/dem/native/test_external.c)
+pair first-only and updating policies for all five triggers. Combined
+members, repeated edges, mixed live and stored bytes (E14), short
+buffers and failed readers (E16, SWS_Dem_00463) exercise the read path.
+`test_threshold_retry` checks rejection and re-entry. Aging, clear,
+displacement, early reports (E04), failed writes and restart exercise
+entry lifetime. `test_preliminary_restore` checks an FDC admission
+while the saved snapshot gate still inhibits capture.
+The [configuration suite](../tests/integration/dem_external.cmake)
+rejects wrong offsets, widths, triggers, class ownership (E09),
+conflicting policies and target drift. P covers task-time sampling,
+bounded TF and passed edges, volatile gates, test-failed destinations,
+C readers only and the limited ECUC projection.
 
 E15 covers [occurrence counters](dem.md#occurrence-counters).
 The [host suite](../tests/integration/dem/native/test_occurrence.c)
@@ -1738,8 +1754,8 @@ across debounce writes.
 E16 covers [diagnostic snapshots](dem.md#diagnostic-snapshots).
 For SWS_Dem_00039, `test_first_record` and `test_restore` check the
 event-specific DID bytes and shared access by combined members.
-SWS_Dem_00796 remains P. Entries retain snapshots, but internal extended
-data are live values and external extended records are not stored.
+SWS_Dem_00796 remains P. Entries retain snapshots and RAM external
+records. Internal values are live. External samples expire on restart.
 The [host suite](../tests/integration/dem/native/test_freeze.c)
 checks admission, one or more DIDs in reference order and raw reads
 through combined members. Together with E14, `test_first_record` covers
@@ -1820,7 +1836,8 @@ because reports are batched per event.
 For E12 and E16, `test_trigger_policies` pairs first-only and updating
 records on each of TF, TFTOC, PDTC and CDTC. It checks confirmation by
 a second member, pending after a passing cycle, reboot and clear.
-SWS_Dem_00163 stays P because extended data are live values.
+SWS_Dem_00163 stays P. E17 adds combined external records within the
+serial task and its bounded edge counts.
 
 For SWS_Dem_00799 and 01068, `test_counter_threshold` checks capture
 before failure and the combined cycle limit across shutdown.
@@ -1876,9 +1893,10 @@ MemIf remain open.
 | E11 | H | [SWS_Dem_00566][E11] | Ordinary indicators and WIR |
 | E12 | H | [SWS_Dem_00397][E12] | Event memory, overflow and displacement |
 | E13 | H | [SWS_Dem_01420][E13] | Explicit initialization of Dem storage |
-| E14 | P | [SWS_Dem_01190][E14] | Internal extended data by event |
+| E14 | P | [SWS_Dem_01190][E14] | Extended data by event |
 | E15 | H | [SWS_Dem_00011][E15] | Occurrence counter per resident entry |
 | E16 | P | [SWS_Dem_01191][E16] | UDS freeze frames |
+| E17 | P | [SWS_Dem_00809][E17] | External extended records in RAM |
 | V01 | H | [SWS_NvM_00195][V01] | Single-block queue and result |
 
 [E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
@@ -1895,6 +1913,7 @@ MemIf remain open.
 [E12]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=101
 [E13]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=232
 [E15]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=51
+[E17]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=139
 [E16]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=262
 [E14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=263
 [V01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf#page=86

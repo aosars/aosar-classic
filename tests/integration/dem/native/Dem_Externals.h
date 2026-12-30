@@ -56,8 +56,21 @@ Std_ReturnType App_DemReadService(uint8 *Buffer);
 
 /** @} */
 
+#ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
+#define AOSAR_DEM_EXTERNAL_READERS { App_DemReadVoltage, App_DemReadQuality }
+/**
+ * @brief Read frame quality independently of external record failures.
+ * @param[out] Buffer Two quality bytes.
+ * @retval E_OK Both bytes were written.
+ */
+Std_ReturnType App_DemReadFrameQuality(uint8 *Buffer);
+#define AOSAR_DEM_FREEZE_READERS \
+    { App_DemReadNetwork, App_DemReadNetwork, App_DemReadFrameQuality, \
+      App_DemReadNetwork, App_DemReadNetwork }
+#else
 #define AOSAR_DEM_FREEZE_READERS \
     { App_DemReadNetwork, App_DemReadVoltage, App_DemReadQuality, \
       App_DemReadState, App_DemReadService }
+#endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
 
 #endif /* DEM_EXTERNALS_H */

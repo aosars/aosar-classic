@@ -1790,7 +1790,7 @@ define `AOSAR_DEM_EXTENDED_ELEMENT_COUNT` (1 to 65535) and a constant
 `Aosar_DemExtendedElementType` row holds a mapped zero-based
 `uint16 DtcIndex`, `uint8 RecordNumber` and `uint8 Element`.
 Sort by DTC index then record number. Adjacent equal keys form one
-record of 1 to 255 bytes in `DemDataElementClassRef` INDEX order.
+record of 1 to 255 elements in `DemDataElementClassRef` INDEX order.
 Within one memory, reuse a number only with the same element sequence.
 Both origins use the event API range 0x01 to 0xEF. User memory numbers
 0xF0 to 0xFE lie outside this profile.
@@ -1803,9 +1803,34 @@ Both origins use the event API range 0x01 to 0xEF. User memory numbers
 | 4 | `DEM_DTC_PRIORITY` | Configured priority, 1 to 255 |
 | 5 | `DEM_OCCCTR` | Occurrence count of the resident entry, 1 to 255 |
 
-These selectors are local table codes. Use only internal elements.
-Omit the record trigger and update policy. The record table itself
-does not occupy storage. For selector 5, define `AOSAR_DEM_OCCURRENCE`
+For an internal-only record, omit trigger and update settings. It uses
+no sample storage. For [external or mixed records](dem.md#external-extended-data)
+add these three macros together to the DTC header and define the constant
+arrays in the DTC source. Omit all three for the existing internal profile.
+
+| Macro | Projection |
+| --- | --- |
+| `AOSAR_DEM_EXTERNAL_READER_COUNT` | 1–250. Selectors 6–255 index `const uint8 Aosar_DemExternalSizes[]` starting at 6, with 1–255 bytes per reader. |
+| `AOSAR_DEM_EXTERNAL_RECORD_COUNT` | One `Aosar_DemExternalRecordType` in `Aosar_DemExternalRecords[]` per record containing at least one external element, in element table order. |
+| `AOSAR_DEM_EXTERNAL_BYTES` | Exact sum of external widths across all references, 1–65535 RAM bytes. |
+
+`uint16 First` is the zero-based element row where the record begins,
+even if internal. `uint16 Offset` counts only preceding external bytes.
+Use one `uint8 Trigger` per record, 1 for TF, 4 for pending, 8 for
+confirmed, 16 for FDC threshold or 64 for passed. `boolean Update`
+is TRUE to replace or FALSE to retain the first sample. These are local
+codes. Match both fields for a shared number within an origin. Use
+test-failed storage. For FDC, all members must share a cycle and use
+standard reporting with a threshold or internal monitor.
+
+In `Dem_Externals.h` define `AOSAR_DEM_EXTERNAL_READERS` as a brace
+initializer of synchronous `Std_ReturnType (*)(uint8 *)` callbacks in
+size table order. Each writes exactly its declared width on success.
+Do not retain the pointer. The [fixture](../tests/integration/dem/native/Aosar_DemDtc_Cfg.c)
+uses selectors 6 and 7 for one and two bytes. A record with selectors
+4, 7, 5, 6 reserves three bytes and returns five.
+
+For selector 5, define `AOSAR_DEM_OCCURRENCE`
 as `STD_ON` in `Aosar_DemDtc_Cfg.h`. Otherwise omit the macro.
 Validation rejects counting if no mapped record uses selector 5.
 When enabled, each memory supplies an `Aosar_DemOccurrenceType Occurrence` field.
