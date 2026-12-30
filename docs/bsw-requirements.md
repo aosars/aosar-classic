@@ -16,7 +16,7 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1792 distinct entries cover 300 service, callback and scheduler definitions
+The 1800 distinct entries cover 300 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
 The 206 bindings count each definition once, even with several instances.
@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 458 | 48 | 48 | 260 | 186 | 1 | 6 | 0 | 5 |
+| Dem | 466 | 48 | 48 | 266 | 188 | 1 | 6 | 0 | 5 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1792 | 300 | 206 | 1204 | 368 | 2 | 187 | 10 | 21 |
+| Total | 1800 | 300 | 206 | 1210 | 370 | 2 | 187 | 10 | 21 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1561,6 +1561,8 @@ RTE call path (00203, P). `dem_status.cmake` rejects invalid indices,
 wrong table lengths, null readers and a different Generic count.
 On MSVC, [relink.ps1](../tests/integration/dem/relink.ps1) holds old checker
 images across three configuration errors and three successful rebuilds.
+It also holds the previous test executable open while relinking
+`dem_binding` without the incremental manifest pass.
 
 E04 checks two failed writes, retry and readback in `test_retry`. It
 restores mapped counters only. E05 rejects missing counter slots and
@@ -1724,7 +1726,15 @@ encodings, signed maxima, duplicate elements and retry after a reader
 failure. `test_live_and_saved` reads live FDC next to restored external
 bytes under a record lock on DMC v21 and v22.
 
-E14 keeps the API and ECUC rows at P. The profile supports six internal
+E14 also covers [FDC peaks](dem.md#fdc-peaks). `test_fdc_maxima` checks
+the cycle value (00788), qualified restart (00790), selective clear
+(00794) and both one-byte mappings (00818, 00819). Updates (00791,
+00795) stay P because monitor observations are limited to successful
+reads. `test_saved_and_peaks` covers v21/v22 shutdown retry and seeding
+from restored debounce progress. The since-clear value (00792) stays P
+because its history is volatile.
+
+E14 keeps the API and ECUC rows at P. The profile supports eight internal
 values and external readers. Event reads use 0x01 to 0xEF. Reentrancy and full ECUC
 references remain open. SWS_Dem_00471 now has
 host evidence in E15. Callback access (SWS_Dem_00995) remains a gap.
@@ -1831,8 +1841,9 @@ DTC is not evidence for suppression.
 `test_fdc_limits` sweeps 0 through 127. `test_fdc_filter` interleaves
 three readers (00228, H), checks both debounce algorithms and excludes a
 combined code when one member reaches 127. The synchronous interface
-(00227) and maximum rule (00672) stay P. E14 covers the current FDC.
-Cycle and since-clear maxima remain open. An absent or failed reader contributes zero in
+(00227) stays P. With E14, `test_fdc_maxima` checks the independent
+member maxima for live FDC, cycle and since-clear values (00672, H).
+An absent or failed reader contributes zero in
 the filter (00513, H). A direct event read propagates callback errors
 without publishing the invalid byte (00439, H). `next_fdc` checks 00518
 with DET when the filter omits FDC.

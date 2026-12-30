@@ -998,9 +998,51 @@ static void test_live_and_saved(void)
 }
 #endif /* defined(AOSAR_DEM_CURRENT_FDC) */
 
+#ifdef AOSAR_DEM_FDC_MAXIMA
+static void mixed_maxima(uint8 cycle, uint8 since)
+{
+    const uint8 expected[] = { cycle, 0x12u, 0x34u, since, 0x12u };
+    uint8 data[5];
+    uint16 size = sizeof(data);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetEventExtendedDataRecordEx(2u, 3u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(5u, size);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, data, 5u);
+}
+
+static void test_saved_and_peaks(void)
+{
+    fail_event(1u);
+    pass_event(1u);
+    mixed_maxima(127u, 127u);
+    ignition();
+    mixed_maxima(0u, 127u);
+    threshold();
+    mixed_maxima(84u, 127u);
+    rejectWrite = TRUE;
+    Dem_Shutdown();
+    rejectWrite = FALSE;
+    Dem_Shutdown();
+    voltage = 0x56u;
+    boot();
+    /* v21/v22 retain the samples, but only a saved counter can seed
+     * the RAM peaks. Change it before the first extended read. */
+    pass_event(1u);
+#if (AOSAR_DEM_NVM_COUNT) > 0u
+    mixed_maxima(84u, 84u);
+#else
+    mixed_maxima(0u, 0u);
+#endif /* Stored or volatile counters */
+}
+#endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
+
 int main(void)
 {
     UNITY_BEGIN();
+#ifdef AOSAR_DEM_FDC_MAXIMA
+    RUN_TEST(test_saved_and_peaks);
+    return UNITY_END();
+#endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
 #ifdef AOSAR_DEM_CURRENT_FDC
     RUN_TEST(test_live_and_saved);
     return UNITY_END();

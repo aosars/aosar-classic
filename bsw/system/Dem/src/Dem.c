@@ -225,6 +225,38 @@ Std_ReturnType Dem_InitAllNvmBlocksGetResult(void)
 #endif /* defined(DEM_OWNS_BLOCK) */
 }
 
+#if (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u
+static sint8 Dem_CounterFdc(uint32 index)
+{
+    const Aosar_DemCounterClassType *cfg =
+        &Aosar_DemCounterClasses[Aosar_DemEvents[index].ClassIndex];
+    const sint64 value = Dem_Counters[index];
+    const sint64 scaled = (value < 0)
+                              ? ((value * (-128)) / cfg->PassedThreshold)
+                              : ((value * 127) / cfg->FailedThreshold);
+    return (sint8)scaled;
+}
+#endif /* (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u */
+
+#if (AOSAR_DEM_TIME_CLASS_COUNT) > 0u
+static uint32 Dem_Limit(uint32 index)
+{
+    const Aosar_DemTimeClassType *cfg =
+        &Aosar_DemTimeClasses[Aosar_DemEvents[index].ClassIndex];
+    return Dem_Timers[index].Failing ? cfg->FailedThresholdUs
+                                     : cfg->PassedThresholdUs;
+}
+
+/* Widen before scaling a 3600 s timer. */
+static sint8 Dem_TimerFdc(uint32 index)
+{
+    const sint64 elapsed = Dem_Timers[index].Elapsed;
+    const sint64 factor = Dem_Timers[index].Failing ? 127 : (-128);
+    const sint64 scaled = (elapsed * factor) / (sint64)Dem_Limit(index);
+    return (sint8)scaled;
+}
+#endif /* (AOSAR_DEM_TIME_CLASS_COUNT) > 0u */
+
 void Dem_Init(const Dem_ConfigType *ConfigPtr)
 {
     if ((ConfigPtr != NULL_PTR) ||
@@ -254,6 +286,20 @@ void Dem_Init(const Dem_ConfigType *ConfigPtr)
 #ifdef AOSAR_NATIVE_DEM_STATUS
     for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_COUNT); ++i) {
         Dem_Status[i] = Dem_ReportedMonitor(i);
+#ifdef AOSAR_DEM_FDC_MAXIMA
+        /* Seed from restored counters and from volatile progress that
+         * survives a direct Init after Shutdown without another PreInit. */
+#if (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u
+        if (Aosar_DemEvents[i].Algorithm == AOSAR_DEM_COUNTER_BASED) {
+            Dem_ObserveFdc(i, Dem_CounterFdc(i));
+        }
+#endif /* (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u */
+#if (AOSAR_DEM_TIME_CLASS_COUNT) > 0u
+        if (Aosar_DemEvents[i].Algorithm == AOSAR_DEM_TIME_BASED) {
+            Dem_ObserveFdc(i, Dem_TimerFdc(i));
+        }
+#endif /* (AOSAR_DEM_TIME_CLASS_COUNT) > 0u */
+#endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
     }
 #endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
     Dem_Phase = DEM_ACTIVE;
@@ -352,18 +398,15 @@ static void Dem_Step(uint32 index, const Aosar_DemCounterClassType *cfg,
     }
 #endif /* Storage counter trigger */
     Dem_Counters[index] = (sint16)value;
+#ifdef AOSAR_DEM_FDC_MAXIMA
+    if (value > 0) {
+        Dem_ObserveFdc(index, Dem_CounterFdc(index));
+    }
+#endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
 }
 #endif /* (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u */
 
 #if (AOSAR_DEM_TIME_CLASS_COUNT) > 0u
-static uint32 Dem_Limit(uint32 index)
-{
-    const Aosar_DemTimeClassType *cfg =
-        &Aosar_DemTimeClasses[Aosar_DemEvents[index].ClassIndex];
-    return Dem_Timers[index].Failing ? cfg->FailedThresholdUs
-                                     : cfg->PassedThresholdUs;
-}
-
 /* SWS_Dem_00429, SWS_Dem_00433. Resume frozen progress without
  * restarting a running or already qualified timer. */
 static void Dem_Arm(uint32 index, Dem_EventStatusType report)
@@ -390,6 +433,11 @@ static void Dem_Arm(uint32 index, Dem_EventStatusType report)
         }
 #endif /* Time-based record triggers */
         timer->Elapsed = limit;
+#ifdef AOSAR_DEM_FDC_MAXIMA
+        if (failing) {
+            Dem_ObserveFdc(index, Dem_TimerFdc(index));
+        }
+#endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
         Dem_Qualify(index, failing);
     }
     timer->Running = timer->Elapsed < limit;
@@ -464,6 +512,11 @@ void Dem_MainFunction(void)
                 } else {
                     timer->Elapsed += period;
                 }
+#ifdef AOSAR_DEM_FDC_MAXIMA
+                if (timer->Failing) {
+                    Dem_ObserveFdc(i, Dem_TimerFdc(i));
+                }
+#endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
 #if defined(AOSAR_NATIVE_DEM_DTC) && defined(AOSAR_DEM_TIME_FDC)
                 const uint32 trigger =
                     Aosar_DemTimeClasses[Aosar_DemEvents[i].ClassIndex]
@@ -531,25 +584,15 @@ Std_ReturnType Dem_GetFaultDetectionCounter(Dem_EventIdType EventId,
         Dem_Error(0x3eu, DEM_E_PARAM_POINTER);
         return E_NOT_OK;
     }
-    /* Each half has its own slope. Widen before scaling a 3600 s timer. */
 #if (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u
     if (Aosar_DemEvents[index].Algorithm == AOSAR_DEM_COUNTER_BASED) {
-        const Aosar_DemCounterClassType *cfg =
-            &Aosar_DemCounterClasses[Aosar_DemEvents[index].ClassIndex];
-        const sint64 value = Dem_Counters[index];
-        const sint64 scaled = (value < 0)
-                                  ? ((value * (-128)) / cfg->PassedThreshold)
-                                  : ((value * 127) / cfg->FailedThreshold);
-        *FaultDetectionCounter = (sint8)scaled;
+        *FaultDetectionCounter = Dem_CounterFdc(index);
         return E_OK;
     }
 #endif /* (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u */
 #if (AOSAR_DEM_TIME_CLASS_COUNT) > 0u
     if (Aosar_DemEvents[index].Algorithm == AOSAR_DEM_TIME_BASED) {
-        const sint64 elapsed = Dem_Timers[index].Elapsed;
-        const sint64 factor = Dem_Timers[index].Failing ? 127 : (-128);
-        const sint64 scaled = (elapsed * factor) / (sint64)Dem_Limit(index);
-        *FaultDetectionCounter = (sint8)scaled;
+        *FaultDetectionCounter = Dem_TimerFdc(index);
         return E_OK;
     }
 #endif /* (AOSAR_DEM_TIME_CLASS_COUNT) > 0u */
@@ -561,6 +604,9 @@ Std_ReturnType Dem_GetFaultDetectionCounter(Dem_EventIdType EventId,
         sint8 value = 0;
         const Std_ReturnType result = Dem_FdcReaders[reader](&value);
         if (result == E_OK) {
+#ifdef AOSAR_DEM_FDC_MAXIMA
+            Dem_ObserveFdc(index, value);
+#endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
             *FaultDetectionCounter = value;
         }
         return result;

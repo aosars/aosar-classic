@@ -336,6 +336,9 @@ set(elements "#define AOSAR_DEM_EXTENDED_ELEMENT_COUNT 9u")
 set(guard "#define AOSAR_DEMDTC_CFG_H")
 reject_change("${keys}" "${guard}" "${guard}\n${current}"
     "Dem current FDC requires extended elements")
+set(peaks "#define AOSAR_DEM_FDC_MAXIMA STD_ON")
+reject_change("${keys}" "${guard}" "${guard}\n${peaks}"
+    "Dem FDC maxima require extended elements")
 change("${keys}" "${guard}" "${guard}\n${elements}")
 reject_change("${keys}" "${guard}" "${guard}\n${current}" "${bad}")
 change("${dtc}" "{ 0u, 0x01u, 1u }" "{ 0u, 0x01u, 0u }")
@@ -355,6 +358,29 @@ run_dem(ON)
 change("${ecu}/src/CanIf_Cfg.c" ".CanId = AOSAR_CAN_FD_FLAG | 0x321u"
     ".CanId = 0x321u")
 run_dem(OFF)
+
+# Both peaks next to repeated live FDC, plus peak-only records.
+reject_change("${keys}" "${guard}" "${guard}\n${peaks}" "${bad}")
+change("${keys}" "ELEMENT_COUNT 9u" "ELEMENT_COUNT 13u")
+change("${dtc}" "{ 1u, 0x02u, 4u }" "{ 1u, 0x02u, 254u }")
+change("${dtc}" "{ 1u, 0x02u, 2u }" "{ 1u, 0x02u, 255u }")
+change("${dtc}" "{ 0u, 0x01u, 2u }"
+    "{ 0u, 0x01u, 2u }, { 0u, 3u, 254u }, { 0u, 3u, 255u }")
+change("${dtc}" "{ 3u, 0x02u, 2u }"
+    "{ 3u, 0x02u, 2u }, { 3u, 3u, 254u }, { 3u, 3u, 255u }")
+reject_config("${bad}")
+change("${keys}" "${guard}" "${guard}\n${peaks}")
+reject_change("${keys}" "FDC_MAXIMA STD_ON" "FDC_MAXIMA STD_OFF"
+    "Invalid Dem FDC maxima switch")
+reject_change("${dtc}" "0x02u, 254u" "0x02u, 253u" "${bad}")
+accept_config()
+if(cross)
+    reject_target("${keys}" "${peaks}" "" "Inconsistent AOSAR_DEM_FDC_MAXIMA")
+endif()
+run_dem(OFF)
+change("${ecu}/src/CanIf_Cfg.c" ".CanId = 0x321u"
+    ".CanId = AOSAR_CAN_FD_FLAG | 0x321u")
+run_dem(ON)
 write_input("${keys}" "${full_keys}")
 write_input("${dtc}" "${full_rows}")
 write_input("${h}" "${before_readers}")

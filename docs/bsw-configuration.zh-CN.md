@@ -1429,9 +1429,17 @@ DID、元素顺序、宽度和读取函数，即使正式记录仅驻留 RAM 也
 | 3 | `DEM_OVFLIND` | 所属存储区的溢出标志，0 或 1 |
 | 4 | `DEM_DTC_PRIORITY` | 配置的优先级，1～255 |
 | 5 | `DEM_OCCCTR` | 驻留条目的发生次数，1～255 |
+| 254 | `DEM_MAX_FDC_DURING_CURRENT_CYCLE` | 启用峰值时，循环重启以来的最大值，0～127 |
+| 255 | `DEM_MAX_FDC_SINCE_LAST_CLEAR` | 启用峰值时，RAM 中清除以来的最大值，0～127 |
 
 仅当扩展记录使用元素 0 时，在 DTC 头文件中定义 `AOSAR_DEM_CURRENT_FDC` 为
 `STD_ON`。其他配置省略该宏，继续拒绝元素 0。实时值不增加 DMC 块长度。
+
+使用 [FDC 峰值](dem.zh-CN.md#fdc-峰值)时，定义 `AOSAR_DEM_FDC_MAXIMA`
+为 `STD_ON` 并使用至少一个峰值选择器。两个峰值共用此开关，独立于
+`AOSAR_DEM_CURRENT_FDC`。每个事件增加两个 RAM 字节，保留选择器 254、255，
+外部读取函数上限为 248。省略开关时两者仍对应第 249、250 个外部读取函数，
+需要这两个读取函数的表不得启用开关。DMC 版本不变。
 
 纯内部记录不配置触发器和更新策略，不占用样本空间。
 启用[外部或混合记录](dem.zh-CN.md#外部扩展数据)时，在 DTC 头文件同时定义下列三个宏，
@@ -1439,7 +1447,7 @@ DID、元素顺序、宽度和读取函数，即使正式记录仅驻留 RAM 也
 
 | 宏 | 表定义 |
 | --- | --- |
-| `AOSAR_DEM_EXTERNAL_READER_COUNT` | 1～250。选择器 6～255 减 6 后索引 `const uint8 Aosar_DemExternalSizes[]`，每个读取函数对应 1～255 字节。 |
+| `AOSAR_DEM_EXTERNAL_READER_COUNT` | 1～250（启用峰值时为 1～248）。选择器 6～255（启用峰值时为 6～253）减 6 后索引 `const uint8 Aosar_DemExternalSizes[]`，每个读取函数对应 1～255 字节。 |
 | `AOSAR_DEM_EXTERNAL_RECORD_COUNT` | 每条含外部元素的记录在 `Aosar_DemExternalRecords[]` 中对应一行 `Aosar_DemExternalRecordType`，按元素表顺序排列。 |
 | `AOSAR_DEM_EXTERNAL_BYTES` | 所有引用的外部元素宽度之和，恰好占用 1～65535 字节 RAM。 |
 

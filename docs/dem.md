@@ -383,6 +383,38 @@ with DET enabled. Errors and exhaustion leave both outputs unchanged.
 Neither record locking nor an earlier count freezes the live values.
 The filter adds no bytes to DMC v9 through v22.
 
+## FDC peaks
+
+With [peak tracking](bsw-configuration.md#generated-dem-event-tables),
+events start with two zero bytes in RAM. Positive counter steps, timer
+advances and final failures raise both peaks immediately. Resetting or
+reversing debounce progress cannot undo a peak. A bound monitor contributes
+its successful FDC reads, including filter counts and reads of records
+containing a peak. Dem does not poll it in the background. Values between
+requests are unknown.
+
+- `DEM_MAX_FDC_DURING_CURRENT_CYCLE` resets when the event's operation
+  cycle actually restarts, including a qualified dependent restart.
+- `DEM_MAX_FDC_SINCE_LAST_CLEAR` survives cycle restarts within the
+  session. A completed clear resets both peaks for the affected events.
+
+Each DTC read takes the highest member value independently for each
+element. For example, after a cycle restart a new sample of 42 can
+return 42 for this cycle and 126 since clear. A failed reader does not
+erase a previous peak. A peak-only record can return zero without a
+current observation. A record also requesting `DEM_CURRENT_FDC` still
+requires a valid current value. Both use one sample per member, even
+while locked. A short buffer consumes none.
+
+The peaks belong to events, so admission, displacement and aging do not
+reset them. Reads still require a resident entry. DMC v9 through v22 do
+not persist peaks. Init seeds them from positive debounce progress,
+including restored counters and volatile timers retained across a direct
+Shutdown to Init transition. PreInit clears volatile progress. Earlier
+peaks cannot be reconstructed.
+See [R26-11, p. 120](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=120)
+and [p. 121](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=121).
+
 ## DTC severity and functional unit
 
 Select one UDS code and its origin with `Dem_SelectDTC`. Read the

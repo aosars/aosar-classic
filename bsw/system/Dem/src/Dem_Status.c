@@ -1672,6 +1672,10 @@ static void Dem_RestartCycles(void)
     }
     for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_COUNT); ++i) {
         if (restart[Aosar_DemEventCycles[i].CycleIndex]) {
+#ifdef AOSAR_DEM_FDC_MAXIMA
+            /* SWS_Dem_00790. Only cycles reached by this restart. */
+            Dem_History[i].CycleMax = 0u;
+#endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
 #if defined(DEM_FRAME_FDC) || defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT)
             const uint32 dtc = Dem_EventDtc(i);
             if (dtc < (AOSAR_DEM_DTC_COUNT)) {
@@ -1788,27 +1792,49 @@ static Std_ReturnType Dem_Selection(uint8 api)
     return Dem_Selected.Result;
 }
 
-/* SWS_Dem_00672. Keep negative maxima for extended data. Only the
- * filter applies the positive range after combining the live samples. */
-boolean Dem_DtcFdc(uint32 dtc, sint8 *highest)
+#ifdef AOSAR_DEM_FDC_MAXIMA
+/* SWS_Dem_00791, 00795. Compare before converting negative samples. */
+void Dem_ObserveFdc(uint32 index, sint8 value)
 {
-    boolean found = FALSE;
-    sint8 maximum = 0;
+    if (value > 0) {
+        const uint8 positive = (uint8)value;
+        Dem_HistoryType *state = &Dem_History[index];
+        if (positive > state->CycleMax) {
+            state->CycleMax = positive;
+        }
+        if (positive > state->ClearMax) {
+            state->ClearMax = positive;
+        }
+    }
+}
+#endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
+
+/* SWS_Dem_00672. A failed monitor contributes no current sample but
+ * its earlier successful observations can still supply either peak. */
+Dem_DtcFdcType Dem_DtcFdc(uint32 dtc)
+{
+    Dem_DtcFdcType result = { 0 };
     for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
         const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
         if (link->DtcIndex == dtc) {
             sint8 value;
             if ((Dem_GetFaultDetectionCounter(link->EventId, &value) == E_OK) &&
-                (!found || (value > maximum))) {
-                maximum = value;
-                found = TRUE;
+                (!result.Valid || (value > result.Current))) {
+                result.Current = value;
+                result.Valid = TRUE;
             }
+#ifdef AOSAR_DEM_FDC_MAXIMA
+            const Dem_HistoryType *state = &Dem_History[link->EventIndex];
+            if (state->CycleMax > result.CycleMax) {
+                result.CycleMax = state->CycleMax;
+            }
+            if (state->ClearMax > result.ClearMax) {
+                result.ClearMax = state->ClearMax;
+            }
+#endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
         }
     }
-    if (found) {
-        *highest = maximum;
-    }
-    return found;
+    return result;
 }
 
 /* SWS_Dem_01049, 00657. Apply the origin mask after combination. */
@@ -2255,7 +2281,7 @@ static void Dem_SampleExternal(uint32 record, uint8 api)
     Dem_ReadingRecord = record + 1u;
     for (uint32 i = cfg->First; i < end; ++i) {
         const uint32 kind = Aosar_DemExtendedElements[i].Element;
-        if (kind >= DEM_EXT_FIRST_READER) {
+        if (Dem_ReaderElement(kind)) {
             const uint32 reader = kind - DEM_EXT_FIRST_READER;
             const uint8 width = Aosar_DemExternalSizes[reader];
             Dem_Sample(Dem_ExternalReaders[reader], width,
@@ -2346,7 +2372,7 @@ static Std_ReturnType Dem_ReadExtended(uint32 start, uint32 rows, uint8 *data,
         offset = Aosar_DemExternalRecords[record].Offset;
         for (uint32 i = 0u; i < rows; ++i) {
             const uint32 kind = Aosar_DemExtendedElements[start + i].Element;
-            if (kind >= DEM_EXT_FIRST_READER) {
+            if (Dem_ReaderElement(kind)) {
                 length +=
                     (uint32)
                         Aosar_DemExternalSizes[kind - DEM_EXT_FIRST_READER] -
@@ -2376,21 +2402,31 @@ static Std_ReturnType Dem_ReadExtended(uint32 start, uint32 rows, uint8 *data,
 #endif /* defined(AOSAR_DEM_OCCURRENCE) */
         [DEM_EXT_PRIORITY] = Dem_Priority(dtc)
     };
-#ifdef AOSAR_DEM_CURRENT_FDC
-    /* SWS_Dem_01045, 01084. Sample once before publishing any byte,
-     * including the record number. Conversion to uint8 is modulo 256. */
+#if defined(AOSAR_DEM_CURRENT_FDC) || defined(AOSAR_DEM_FDC_MAXIMA)
+    /* SWS_Dem_01045, 01084, 00818, 00819. Determine what the whole record
+     * needs before sampling. A peak-only read needs no valid live byte. */
+    boolean current = FALSE;
+    boolean maxima = FALSE;
     for (uint32 i = 0u; i < rows; ++i) {
         const uint8 kind = Aosar_DemExtendedElements[start + i].Element;
         if (kind == DEM_EXT_CURRENT_FDC) {
-            sint8 value;
-            if (!Dem_DtcFdc(dtc, &value)) {
-                return E_NOT_OK;
-            }
-            values[DEM_EXT_CURRENT_FDC] = (uint8)value;
-            break;
+            current = TRUE;
         }
+#ifdef AOSAR_DEM_FDC_MAXIMA
+        if (kind >= DEM_EXT_CYCLE_MAX) {
+            maxima = TRUE;
+        }
+#endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
     }
-#endif /* defined(AOSAR_DEM_CURRENT_FDC) */
+    Dem_DtcFdcType sample = { 0 };
+    if (current || maxima) {
+        sample = Dem_DtcFdc(dtc);
+        if (current && !sample.Valid) {
+            return E_NOT_OK;
+        }
+        values[DEM_EXT_CURRENT_FDC] = (uint8)sample.Current;
+    }
+#endif /* Current FDC or maxima */
     uint32 pos = 0u;
     if (header) {
         data[0] = Aosar_DemExtendedElements[start].RecordNumber;
@@ -2399,7 +2435,7 @@ static Std_ReturnType Dem_ReadExtended(uint32 start, uint32 rows, uint8 *data,
     for (uint32 i = 0u; i < rows; ++i) {
         const uint32 kind = Aosar_DemExtendedElements[start + i].Element;
 #ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
-        if (kind >= DEM_EXT_FIRST_READER) {
+        if (Dem_ReaderElement(kind)) {
             const uint32 width =
                 Aosar_DemExternalSizes[kind - DEM_EXT_FIRST_READER];
             for (uint32 j = 0u; j < width; ++j) {
@@ -2410,6 +2446,14 @@ static Std_ReturnType Dem_ReadExtended(uint32 start, uint32 rows, uint8 *data,
             continue;
         }
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
+#ifdef AOSAR_DEM_FDC_MAXIMA
+        if (kind >= DEM_EXT_CYCLE_MAX) {
+            data[pos] = (kind == DEM_EXT_CLEAR_MAX) ? sample.ClearMax
+                                                   : sample.CycleMax;
+            ++pos;
+            continue;
+        }
+#endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
         data[pos] = values[kind];
         ++pos;
     }
@@ -2968,6 +3012,11 @@ static void Dem_ClearSelected(void)
             }
 #endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
             state->Previous = 0u;
+#ifdef AOSAR_DEM_FDC_MAXIMA
+            /* SWS_Dem_00794, 01203. Release both with the selected data. */
+            state->CycleMax = 0u;
+            state->ClearMax = 0u;
+#endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
             Dem_ResetMonitor(link->EventIndex, DEM_MONITOR_STATUS_TNCTOC);
         }
     }
