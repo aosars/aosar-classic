@@ -161,7 +161,8 @@ static boolean Dem_Contains(uint32 offset, uint32 count, uint32 key)
 #ifdef AOSAR_DEM_NVM_FREEZE_BYTES
 #define DEM_FRAME_COUNT_OFFSET (DEM_ENTRY_OFFSET + DEM_ENTRY_BYTES)
 #define DEM_FLAGS_OFFSET       (DEM_FRAME_COUNT_OFFSET + (AOSAR_DEM_DTC_COUNT))
-#define DEM_DATA_OFFSET        (DEM_FLAGS_OFFSET + DEM_FRAME_FLAGS)
+#define DEM_CAPTURE_OFFSET     (DEM_FLAGS_OFFSET + DEM_FRAME_FLAGS)
+#define DEM_DATA_OFFSET        (DEM_CAPTURE_OFFSET + DEM_FRAME_CYCLES)
 
 static boolean Dem_EmptyFrameBytes(uint32 start, uint32 end)
 {
@@ -181,6 +182,16 @@ static boolean Dem_ValidSavedFrames(void)
     for (uint32 dtc = 0u; dtc < (AOSAR_DEM_DTC_COUNT); ++dtc) {
         const uint32 end = Dem_FrameOffset(dtc + 1u);
         const uint8 count = NvM_Block.Ram[DEM_FRAME_COUNT_OFFSET + dtc];
+#ifdef DEM_FRAME_FDC
+        /* A release need not end the operation cycle. A set gate can
+         * outlive its slot but must belong to an FDC record owner. */
+        const uint8 captured = NvM_Block.Ram[DEM_CAPTURE_OFFSET + dtc];
+        if ((captured > 1u) ||
+            ((captured != 0u) &&
+             !Dem_FrameRequested(dtc, DEM_FRAME_THRESHOLD))) {
+            return FALSE;
+        }
+#endif /* defined(DEM_FRAME_FDC) */
         if (count != 0u) {
             const uint32 origin = Dem_OriginOffset(Dem_MemoryOf(dtc));
             if ((count > Dem_FrameLimit(dtc)) || (start == end) ||
@@ -244,12 +255,38 @@ static boolean Dem_DisplacedMember(uint32 event)
     return FALSE;
 }
 
+/* A stored FDC snapshot can justify a slot before any member fails.
+ * A cycle gate alone cannot, since it survives release of the entry. */
+static boolean Dem_PreliminarySlot(uint32 dtc)
+{
+#if defined(DEM_FRAME_FDC) && defined(AOSAR_DEM_NVM_FREEZE_BYTES)
+    if (Aosar_DemMemories[Dem_MemoryOf(dtc)].Trigger ==
+        AOSAR_DEM_TRIGGER_ON_FDC_THRESHOLD) {
+        return TRUE;
+    }
+    const uint32 end = Dem_RecordStart(dtc + 1u);
+    boolean sampled = FALSE;
+    for (uint32 i = Dem_RecordStart(dtc); i < end; ++i) {
+        if (Aosar_DemFreezeRecords[i].Trigger == DEM_FRAME_THRESHOLD) {
+            if (NvM_Block.Ram[DEM_FLAGS_OFFSET + i] != 1u) {
+                return FALSE;
+            }
+            sampled = TRUE;
+        }
+    }
+    return sampled;
+#else
+    return Dem_FdcSource(dtc);
+#endif /* Stored FDC records */
+}
+
 /* A resident must have a mapped member. Only FDC can precede a failure. */
 static boolean Dem_ValidResident(uint32 memory, uint32 dtc)
 {
     if ((dtc >= (AOSAR_DEM_DTC_COUNT)) || (Dem_MemoryOf(dtc) != memory)) {
         return FALSE;
     }
+    const boolean preliminary = Dem_PreliminarySlot(dtc);
     const Aosar_DemStorageTriggerType trigger =
         Aosar_DemMemories[memory].Trigger;
     const uint8 mask = (trigger == AOSAR_DEM_TRIGGER_ON_CONFIRMED)
@@ -261,7 +298,7 @@ static boolean Dem_ValidResident(uint32 memory, uint32 dtc)
             const uint32 event = link->EventIndex;
             const uint32 row = DEM_EVENT_OFFSET + (DEM_EVENT_BYTES * event);
             const uint8 bits = NvM_Block.Ram[row + 2u];
-            if ((trigger == AOSAR_DEM_TRIGGER_ON_FDC_THRESHOLD) ||
+            if (preliminary ||
                 (((bits & mask) != 0u) && !Dem_DisplacedMember(event))) {
                 return TRUE;
             }
@@ -465,9 +502,7 @@ static boolean Dem_ValidOccurrence(uint32 index)
     /* Only an FDC threshold can trigger storage before a failure. */
     return ((bits & mask) != 0u)
                ? (flag == 1u)
-               : ((flag == 0u) ||
-                  ((flag == 1u) &&
-                   (trigger == AOSAR_DEM_TRIGGER_ON_FDC_THRESHOLD)));
+               : ((flag == 0u) || ((flag == 1u) && Dem_FdcSource(dtc)));
 }
 #endif /* First-occurrence flags in DMC v3 through v5 */
 
@@ -567,7 +602,7 @@ static boolean Dem_ValidAge(uint32 i)
     const boolean history = (bits & DEM_UDS_STATUS_TFSLC) != 0u;
     const Aosar_DemStorageTriggerType trigger =
         Aosar_DemMemories[Dem_MemoryOf(rule->DtcIndex)].Trigger;
-    const boolean fdc = trigger == AOSAR_DEM_TRIGGER_ON_FDC_THRESHOLD;
+    const boolean fdc = Dem_FdcSource(rule->DtcIndex);
     if (((phase >= DEM_AGE_PASSED) && (!tested || failed)) ||
         ((phase == DEM_AGE_EMPTY) && retired && !fresh) ||
         (active && !fdc &&
@@ -741,6 +776,9 @@ boolean Dem_Restore(void)
 #ifdef AOSAR_DEM_NVM_FREEZE_BYTES
     for (uint32 i = 0u; i < (AOSAR_DEM_DTC_COUNT); ++i) {
         Dem_FrameCount[i] = NvM_Block.Ram[DEM_FRAME_COUNT_OFFSET + i];
+#ifdef DEM_FRAME_FDC
+        Dem_FdcCaptured[i] = NvM_Block.Ram[DEM_CAPTURE_OFFSET + i] != 0u;
+#endif /* defined(DEM_FRAME_FDC) */
     }
 #ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
     for (uint32 i = 0u; i < (AOSAR_DEM_FREEZE_RECORD_COUNT); ++i) {
@@ -1097,6 +1135,9 @@ void Dem_StoreFirst(uint32 index, uint32 victim)
         count = Dem_FrameCount[dtc];
     }
 #endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
+#ifdef DEM_FRAME_FDC
+    Dem_PutByte(DEM_CAPTURE_OFFSET + dtc, Dem_FdcCaptured[dtc] ? 1u : 0u);
+#endif /* defined(DEM_FRAME_FDC) */
     Dem_EncodeFrame(dtc, count);
 #endif /* defined(AOSAR_DEM_NVM_FREEZE_BYTES) */
 #else
@@ -1125,6 +1166,9 @@ boolean Dem_Save(void)
 #ifdef AOSAR_NATIVE_DEM_STATUS
 #ifdef AOSAR_DEM_NVM_FREEZE_BYTES
     for (uint32 dtc = 0u; dtc < (AOSAR_DEM_DTC_COUNT); ++dtc) {
+#ifdef DEM_FRAME_FDC
+        Dem_PutByte(DEM_CAPTURE_OFFSET + dtc, Dem_FdcCaptured[dtc] ? 1u : 0u);
+#endif /* defined(DEM_FRAME_FDC) */
         Dem_EncodeFrame(dtc, Dem_FrameCount[dtc]);
     }
 #endif /* defined(AOSAR_DEM_NVM_FREEZE_BYTES) */

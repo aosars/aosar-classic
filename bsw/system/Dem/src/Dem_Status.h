@@ -83,23 +83,10 @@ static inline uint32 Dem_FrameStart(uint32 dtc)
 #ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
 #ifdef AOSAR_DEM_NVM_FREEZE_BYTES
 extern boolean Dem_FramePresent[AOSAR_DEM_FREEZE_RECORD_COUNT];
+#ifdef DEM_FRAME_FDC
+extern boolean Dem_FdcCaptured[AOSAR_DEM_DTC_COUNT];
+#endif /* defined(DEM_FRAME_FDC) */
 #endif /* defined(AOSAR_DEM_NVM_FREEZE_BYTES) */
-
-/* Records are sorted by DTC, then by configuration INDEX, not number. */
-static inline uint32 Dem_RecordStart(uint32 dtc)
-{
-    uint32 low = 0u;
-    uint32 high = AOSAR_DEM_FREEZE_RECORD_COUNT;
-    while (low < high) {
-        const uint32 mid = low + ((high - low) / 2u);
-        if (Aosar_DemFreezeRecords[mid].DtcIndex < dtc) {
-            low = mid + 1u;
-        } else {
-            high = mid;
-        }
-    }
-    return low;
-}
 
 static inline boolean Dem_ConfiguredFrames(uint32 dtc)
 {

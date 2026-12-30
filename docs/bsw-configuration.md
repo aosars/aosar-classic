@@ -1637,8 +1637,8 @@ For native status add `AOSAR_ENABLE_DEM_STATUS=ON` and the
 cycle keys, acyclic leading indices, nonzero confirmation thresholds and
 the event ID at each position. DTC values must be ordered within each
 memory. Verify attribute, memory and immediate indices before lookup.
-A nonzero FDC storage threshold requires a matching memory trigger for
-at least one event using that class. Keep counter and timer indices
+A nonzero FDC threshold requires at least one event using that class
+with an FDC entry or freeze frame trigger. Keep counter and timer indices
 separate. Counter thresholds start at 1 and time thresholds at 1000 µs.
 Neither may exceed the failed threshold. Deferred storage permits zero
 (absent) when no aging or first-write rule depends on it. Each
@@ -1689,8 +1689,13 @@ in the DTC header. Define the array in the paired source. Sort by
 | Field | Values |
 | --- | --- |
 | `uint8 RecordNumber` | 0x01–0xFE, unique within the memory. Zero is reserved for WWH-OBD. |
-| `uint8 Trigger` | One rising UDS bit. Use 1 for TEST_FAILED, 2 for TEST_FAILED_THIS_OPERATION_CYCLE, 4 for PENDING or 8 for CONFIRMED. |
+| `uint8 Trigger` | Select one value. Use 1 for TEST_FAILED, 2 for TEST_FAILED_THIS_OPERATION_CYCLE, 4 for PENDING, 8 for CONFIRMED, 16 for FDC_THRESHOLD or 32 for EVERY_TEST_FAILED. |
 | `boolean Update` | FALSE for DEM_UPDATE_RECORD_NO or TRUE for DEM_UPDATE_RECORD_YES. |
+
+For FDC_THRESHOLD, all members of the DTC must use the same operation
+cycle. Each needs a nonzero counter or timer threshold or a standard
+internal monitor notification. The record can request storage before
+testFailed. No threshold is needed for EVERY_TEST_FAILED alone.
 
 Use the row count as that DTC's capacity. Omit the record macro and
 array if no DTC uses configured records. Classic validates the projected
@@ -1755,9 +1760,9 @@ Validation rejects counting if no mapped record uses selector 5.
 When enabled, each memory supplies an `Aosar_DemOccurrenceType Occurrence` field.
 Set `AOSAR_DEM_PROCESS_OCCCTR_CDTC` (0) or `AOSAR_DEM_PROCESS_OCCCTR_TF` (1)
 per [counter policy](dem.md#occurrence-counters). This profile supports
-non-OBD UDS. Use RAM, DMC v10, v12, v14 or v16 for the counters.
+non-OBD UDS. Use RAM, DMC v10, v12, v14, v16 or v18 for the counters.
 
-For v10, v12, v14 and v16, count mappings whose cycle row has `Adaptable` set and
+For v10, v12, v14, v16 and v18, count mappings whose cycle row has `Adaptable` set and
 whose memory uses CDTC processing. If positive, define
 `AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT` in the DTC header to that count.
 Count each qualifying member, even in a combined entry. Omit the macro
@@ -1783,12 +1788,14 @@ in `Aosar_DemNvM_Cfg.h`. Leave these inputs unchanged on v2–v5 ECUs.
   Export the exact array bound. Omit `AOSAR_DEM_NVM_IMMEDIATE_COUNT` in
   both cases. The ordered keys replace the separate v3–v5 flag bytes.
 - `AOSAR_DEM_NVM_RECORD` includes the CRC and excludes padding. Add
-  two bytes per memory and two (v9, v11, v13, v15) or three (v10, v12, v14, v16)
+  two bytes per memory and two (v9, v11, v13, v15, v17) or three (v10, v12, v14, v16, v18)
   per slot to the shutdown record with the same aging and lamp sections.
   Capacities 2 and 1 add 10 or 13 bytes respectively.
-- Only for v11–v16, define `AOSAR_DEM_NVM_FREEZE_BYTES` as
-  `AOSAR_DEM_DTC_COUNT` plus `AOSAR_DEM_FREEZE_BYTES` and, for v15 and v16,
-  `AOSAR_DEM_FREEZE_RECORD_COUNT`. Add this many
+- Only for v11–v18, define `AOSAR_DEM_NVM_FREEZE_BYTES` as
+  `AOSAR_DEM_DTC_COUNT` plus `AOSAR_DEM_FREEZE_BYTES` and, for v15–v18,
+  `AOSAR_DEM_FREEZE_RECORD_COUNT`. Use v17 or v18 exactly when the
+  stored records include FDC_THRESHOLD. Add another `AOSAR_DEM_DTC_COUNT`
+  bytes for cycle state in those two versions. Add the total number of
   bytes once after all origins. Four DTCs with seven bytes of data need
   eleven extra bytes. Include unmapped DTCs in the validity or count array.
   Keep the complete block within 65535 bytes.
@@ -1797,11 +1804,13 @@ in `Aosar_DemNvM_Cfg.h`. Leave these inputs unchanged on v2–v5 ECUs.
   the NvM, cycle, DTC and applicable aging tables. Bind that ID to
   the version, origin order and identity, capacities, displacement
   strategies, triggers, ordered DTCs, priorities and event mappings.
-  Include each occurrence policy for v10, v12, v14 and v16. Bind any nonempty
-  first-write list. For v11–v16 include the DTC indices, ordered DIDs
+  Include each occurrence policy for v10, v12, v14, v16 and v18. Bind any nonempty
+  first-write list. For v11–v18 include the DTC indices, ordered DIDs
   and elements, offsets, widths and reader identities. From v13 bind
-  all calculated limits. For v15 and v16 also bind the numbering mode,
-  record order, numbers, triggers and update policies. A same-size reorder must change the ID.
+  all calculated limits. For v15–v18 also bind the numbering mode,
+  record order, numbers, triggers and update policies. For FDC records bind the
+  threshold sources, values and operation cycles. A same-size reorder
+  must change the ID.
   Define the DTC layout symbol only once.
   Classic compares the supplied IDs. The generator owns their derivation.
 - Generic compares macro presence and value, record size and layout ID,
@@ -1815,7 +1824,7 @@ from the image format and native status support. Native and Generic
 builds reject a predefinition, including `STD_OFF`. A counter client
 must preserve the application's remaining state.
 
-Match the layout ID, DMC version (2–5, 9–16), section counts and exact record
+Match the layout ID, DMC version (2–5, 9–18), section counts and exact record
 length. Only configured sections contribute bytes. A registry without
 bindings adds no storage. Both builds check field widths, dimensions,
 combination and optional FDC settings. Check target-only changes to

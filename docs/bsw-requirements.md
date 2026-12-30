@@ -16,7 +16,7 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1657 distinct entries cover 279 service, callback and scheduler definitions
+The 1660 distinct entries cover 279 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
 The 185 bindings count each definition once, even with several instances.
@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 323 | 27 | 27 | 190 | 130 | 1 | 1 | 1 | 0 |
+| Dem | 326 | 27 | 27 | 190 | 133 | 1 | 1 | 1 | 0 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1657 | 279 | 185 | 1134 | 312 | 2 | 182 | 11 | 16 |
+| Total | 1660 | 279 | 185 | 1134 | 315 | 2 | 182 | 11 | 16 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1686,7 +1686,7 @@ in v3 and a target-only definition in v9, then verifies recovery.
 `test_poll_initialization` compares the failed initialization write to
 a full clean record. `test_early_first` keeps that failure visible
 through a successful first write. `test_shared_failure` changes just
-one restored v3 or v9–v16 counter and checks every byte including the CRC.
+one restored v3 or v9–v18 counter and checks every byte including the CRC.
 Zero-slot v9 clients also link without a backend (E13 and V01).
 A separate C99 check covered eight [v9 development samples](dem.md#evidence-and-limits)
 with the original generated Dem tables and shutdown images.
@@ -1771,10 +1771,26 @@ checks displacement, rejection and admission after clear.
 For SWS_Dem_00798, `test_cycle_retry` admits a previously rejected
 DTC on a cycle failure alone. The testFailed record stays absent.
 SWS_Dem_00797, 00798, 00800 and 00804 remain P. The host samples at
-batch boundaries, supports four status triggers and uses testFailed
-for entry storage. SWS_Dem_CONSTR_06129 and the ECUC rows cover
+batch boundaries and uses testFailed for entry storage. SWS_Dem_CONSTR_06129 and the ECUC rows cover
 projected references and INDEX order. The checker rejects duplicate
 numbers in one memory and invalid trigger masks.
+
+For E12 and E16, `test_trigger_policies` pairs first-only and updating
+records on each of TF, TFTOC, PDTC and CDTC. It checks confirmation by
+a second member, pending after a passing cycle, reboot and clear.
+SWS_Dem_00163 stays P because extended data are live values.
+
+For SWS_Dem_00799 and 01068, `test_counter_threshold` checks capture
+before failure and the combined cycle limit across shutdown.
+`test_threshold_retry` covers rejected admission, failed first write and
+invalid cycle bytes. `test_timer_and_monitor` checks time debouncing
+and direct monitor notifications. For SWS_Dem_CONSTR_06151 and 06155
+the checker now accepts a class used only for FDC snapshots. It rejects
+missing sources, mixed cycles on the same FDC code and composite triggers.
+For SWS_Dem_01308, `test_every_failed` covers repeated FAILED in a
+single batch, qualification from PREFAILED and shutdown retry. The
+three trigger rows remain P for the serial profile. Inputs are sampled
+at task time, the count is bounded and RAM-only gates end at PreInit.
 
 For v15 and v16, `test_sparse_image` checks the first write, deferred
 updates, shutdown retry, restart and eviction. `test_bad_records`
@@ -1795,7 +1811,7 @@ SWS_Dem_00579 is D. The host acts on failed NvM writes. It rolls back
 the staged first write and allows a failed shutdown to be retried.
 `test_retry` checks that neither failure resamples the frame.
 
-H covers a serial host with client 0 and DMC v2–v5 or v9–v16 for stored state.
+H covers a serial host with client 0 and DMC v2–v5 or v9–v18 for stored state.
 SWS_Dem_00339, SWS_Dem_00578 and SWS_Dem_00102 retain P. Only the
 native owner repairs all state in its single block. Counter-only mode
 requires the application to recover shared data. Service definitions

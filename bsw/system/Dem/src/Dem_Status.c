@@ -101,7 +101,11 @@ typedef struct
     uint8 After;  /**< Member status union after applying the reports. */
 #ifdef DEM_COUNT_RISES
     uint8 Rises; /**< Combined TF edges, capped before admission. */
-#endif           /* defined(DEM_COUNT_RISES) */
+#ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
+    uint16
+        Failures; /**< Qualified reports, including repeated member failures. */
+#endif            /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
+#endif            /* defined(DEM_COUNT_RISES) */
 #ifdef AOSAR_DEM_OCCURRENCE
     uint8 ConfirmedRises; /**< Suffix starting at confirmation. */
     boolean Confirming;   /**< A member reached its threshold this batch. */
@@ -195,8 +199,15 @@ static uint8 Dem_FrameCount[AOSAR_DEM_DTC_COUNT];
 boolean Dem_FramePresent[AOSAR_DEM_FREEZE_RECORD_COUNT];
 #else
 static boolean Dem_FramePresent[AOSAR_DEM_FREEZE_RECORD_COUNT];
+#endif /* defined(AOSAR_DEM_NVM_FREEZE_BYTES) */
+#endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
+#ifdef DEM_FRAME_FDC
+#ifdef AOSAR_DEM_NVM_FREEZE_BYTES
+boolean Dem_FdcCaptured[AOSAR_DEM_DTC_COUNT];
+#else
+static boolean Dem_FdcCaptured[AOSAR_DEM_DTC_COUNT];
 #endif                       /* defined(AOSAR_DEM_NVM_FREEZE_BYTES) */
-#endif                       /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
+#endif                       /* defined(DEM_FRAME_FDC) */
 static uint32 Dem_Capturing; /* One-based DTC during a reader call. */
 #endif                       /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
 /* Serialized reports update the live TF count until pass or clear.
@@ -280,6 +291,9 @@ void Dem_StatusPreInit(void)
     for (uint32 i = 0u; i < (AOSAR_DEM_DTC_COUNT); ++i) {
 #ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
         Dem_DropFrames(i);
+#ifdef DEM_FRAME_FDC
+        Dem_FdcCaptured[i] = FALSE;
+#endif /* defined(DEM_FRAME_FDC) */
 #endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
         Dem_FailedMembers[i] = 0u;
         Dem_Trips[i] = (Dem_TripType){ 0u };
@@ -680,12 +694,28 @@ static void Dem_TripReport(uint32 event, uint8 report)
     if (dtc == (AOSAR_DEM_DTC_COUNT)) {
         return;
     }
-    if ((report == DEM_TRIP_FDC) &&
-        (Aosar_DemMemories[Dem_MemoryOf(dtc)].Trigger !=
-         AOSAR_DEM_TRIGGER_ON_FDC_THRESHOLD)) {
-        return;
+    if (report == DEM_TRIP_FDC) {
+        if (!Dem_FdcSource(dtc)) {
+            return;
+        }
+#ifdef DEM_FRAME_FDC
+        /* A shared debounce class can also serve unrelated codes. An
+         * independent storage trigger remains active after capture. */
+        if (Dem_FdcCaptured[dtc] &&
+            (Aosar_DemMemories[Dem_MemoryOf(dtc)].Trigger !=
+             AOSAR_DEM_TRIGGER_ON_FDC_THRESHOLD)) {
+            return;
+        }
+#endif /* defined(DEM_FRAME_FDC) */
     }
     Dem_TripType *trip = &Dem_Trips[dtc];
+#ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
+    /* SWS_Dem_01308. A report is independent of a combined TF edge. */
+    if ((report == DEM_TRIP_FAIL) && (trip->Failures < 65535u) &&
+        Dem_FrameRequested(dtc, DEM_FRAME_EVERY)) {
+        ++trip->Failures;
+    }
+#endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
     boolean rise = FALSE;
     if ((report == DEM_TRIP_FAIL) || (report == DEM_TRIP_PASS)) {
         const boolean active =
@@ -1203,6 +1233,12 @@ static void Dem_RestartCycles(void)
     }
     for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_COUNT); ++i) {
         if (restart[Aosar_DemEventCycles[i].CycleIndex]) {
+#ifdef DEM_FRAME_FDC
+            const uint32 dtc = Dem_EventDtc(i);
+            if (dtc < (AOSAR_DEM_DTC_COUNT)) {
+                Dem_FdcCaptured[dtc] = FALSE;
+            }
+#endif /* defined(DEM_FRAME_FDC) */
             Dem_HistoryType *state = &Dem_History[i];
             if ((state->Bits & DEM_UDS_STATUS_TFTOC) != 0u) {
                 if (((state->Bits & DEM_UDS_STATUS_CDTC) == 0u) &&
@@ -1406,18 +1442,15 @@ static uint8 Dem_FrameTriggers(uint32 dtc)
     if ((trip->Flags & DEM_TRIP_RISE) != 0u) {
         triggers |= DEM_UDS_STATUS_TF;
     }
-    return triggers;
-}
-
-static boolean Dem_FrameRequested(uint32 dtc, uint8 triggers)
-{
-    const uint32 end = Dem_RecordStart(dtc + 1u);
-    for (uint32 i = Dem_RecordStart(dtc); i < end; ++i) {
-        if ((Aosar_DemFreezeRecords[i].Trigger & triggers) != 0u) {
-            return TRUE;
-        }
+    if (trip->Failures != 0u) {
+        triggers |= DEM_FRAME_EVERY;
     }
-    return FALSE;
+#ifdef DEM_FRAME_FDC
+    if (((trip->Flags & DEM_TRIP_FDC) != 0u) && !Dem_FdcCaptured[dtc]) {
+        triggers |= DEM_FRAME_THRESHOLD;
+    }
+#endif /* defined(DEM_FRAME_FDC) */
+    return triggers;
 }
 
 /* SWS_Dem_00797, 00803 and 00804. Never infer presence from the slot
@@ -1440,6 +1473,13 @@ static void Dem_SampleRecords(uint32 dtc, uint8 triggers, uint8 api)
         if (((record->Trigger & triggers) != 0u) &&
             (record->Update || !Dem_FramePresent[i])) {
             Dem_SampleFrame(dtc, first, (i - begin) * width, api);
+#ifdef DEM_FRAME_FDC
+            /* SWS_Dem_00799 and 01068. A rejected allocation consumes
+             * no sample. All matching rows share this cycle gate. */
+            if (record->Trigger == DEM_FRAME_THRESHOLD) {
+                Dem_FdcCaptured[dtc] = TRUE;
+            }
+#endif /* defined(DEM_FRAME_FDC) */
             if (!Dem_FramePresent[i]) {
                 Dem_FramePresent[i] = TRUE;
                 ++Dem_FrameCount[dtc];
@@ -1775,10 +1815,16 @@ static void Dem_Admit(uint32 dtc, uint8 api)
         Dem_StoreEntry(dtc, triggers, api);
     }
 #ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
-    /* Complete later TF edges only after a possible first write. */
-    if (configured && failed && (trip->Rises > 1u) && Dem_Stored(dtc)) {
-        for (uint32 i = 1u; i < trip->Rises; ++i) {
-            Dem_SampleRecords(dtc, DEM_UDS_STATUS_TF, api);
+    /* Only the first sample of each trigger enters an immediate write.
+     * Readers observe task-time inputs, not intermediate monitor data. */
+    if (configured && ((trip->Rises > 1u) || (trip->Failures > 1u)) &&
+        Dem_Stored(dtc)) {
+        for (uint32 i = 1u; (i < trip->Rises) || (i < trip->Failures); ++i) {
+            uint8 repeat = (i < trip->Rises) ? DEM_UDS_STATUS_TF : 0u;
+            if (i < trip->Failures) {
+                repeat |= DEM_FRAME_EVERY;
+            }
+            Dem_SampleRecords(dtc, repeat, api);
         }
     }
 #endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */

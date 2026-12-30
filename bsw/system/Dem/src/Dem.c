@@ -350,6 +350,16 @@ static void Dem_Arm(uint32 index, Dem_EventStatusType report)
     const uint32 limit = Dem_Limit(index);
     if ((report == DEM_EVENT_STATUS_FAILED) ||
         (report == DEM_EVENT_STATUS_PASSED)) {
+#if defined(DEM_FRAME_FDC) && defined(AOSAR_DEM_TIME_FDC)
+        /* A final FAILED can advance an unfinished timer in one step. */
+        const uint32 threshold =
+            Aosar_DemTimeClasses[Aosar_DemEvents[index].ClassIndex]
+                .FdcThresholdUs;
+        if (failing && (Dem_Phase == DEM_ACTIVE) &&
+            (timer->Elapsed < threshold)) {
+            Dem_FdcReached(index);
+        }
+#endif /* Time-based freeze frame triggers */
         timer->Elapsed = limit;
         Dem_Qualify(index, failing);
     }

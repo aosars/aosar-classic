@@ -12,12 +12,30 @@
 #ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
 const Aosar_DemFreezeRecordType
     Aosar_DemFreezeRecords[AOSAR_DEM_FREEZE_RECORD_COUNT] = {
+#ifdef TEST_FRAME_POLICIES
+#ifdef TEST_FRAME_THRESHOLD
+        { 0u, 1u, 16u, TRUE },
+#else
+        { 0u, 1u, 1u, TRUE },
+#endif /* defined(TEST_FRAME_THRESHOLD) */
+        { 1u, 0x10u, 1u, FALSE },  { 1u, 0x11u, 1u, TRUE },
+        { 1u, 0x20u, 2u, FALSE },  { 1u, 0x21u, 2u, TRUE },
+        { 1u, 0x30u, 4u, FALSE },  { 1u, 0x31u, 4u, TRUE },
+        { 1u, 0x40u, 8u, FALSE },  { 1u, 0x41u, 8u, TRUE },
+        { 1u, 0x50u, 32u, FALSE }, { 1u, 0x51u, 32u, TRUE },
+#ifdef TEST_FRAME_THRESHOLD
+        { 1u, 0x60u, 16u, FALSE }, { 1u, 0x61u, 16u, TRUE },
+#endif /* defined(TEST_FRAME_THRESHOLD) */
+#else
         { 0u, 0xfeu, 1u, FALSE }, { 1u, 0x80u, 8u, TRUE },
         { 1u, 1u, 1u, FALSE },    { 1u, 0x37u, 1u, TRUE },
         { 1u, 0x7fu, 2u, TRUE },  { 1u, 6u, 4u, FALSE },
-#ifndef AOSAR_DEM_FREEZE_MULTIPLE
+#endif /* defined(TEST_FRAME_POLICIES) */
+#ifdef TEST_FRAME_THRESHOLD
+        { 3u, 1u, 16u, TRUE }
+#elif !defined(AOSAR_DEM_FREEZE_MULTIPLE)
         { 3u, 1u, 1u, TRUE }
-#endif /* !defined(AOSAR_DEM_FREEZE_MULTIPLE) */
+#endif /* Configured user record */
     };
 #ifdef AOSAR_DEM_FREEZE_MULTIPLE
 const Test_DemLimitType Aosar_DemFreezeLimits[AOSAR_DEM_DTC_COUNT] = { 0u, 0u,
@@ -30,7 +48,11 @@ const Aosar_DemFreezeElementType
         { 1u, 0xf1a1u, 1u, 1u },
         { 1u, 0xf1a1u, 2u, 2u },
         { 1u, 0x123u, 4u, 1u },
+#ifdef TEST_FRAME_POLICIES
+        { 3u, 0xf1a1u, AOSAR_DEM_FREEZE_BYTES - 1u, 1u }
+#else
         { 3u, 0xf1a1u, 21u, 1u }
+#endif /* defined(TEST_FRAME_POLICIES) */
     };
 #elif defined(AOSAR_DEM_FREEZE_MULTIPLE)
 const Test_DemLimitType Aosar_DemFreezeLimits[AOSAR_DEM_DTC_COUNT] = { 2u, 3u,
