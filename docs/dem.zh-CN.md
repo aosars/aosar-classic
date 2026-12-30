@@ -243,8 +243,21 @@ Dem 保留 RAM 变更供关机保存。关机写失败则冻结整块，等待�
   记录锁不冻结状态。
 
 主机同步完成查询。无效格式或存储区上报 `DEM_E_WRONG_CONFIGURATION`。
-暂不支持 FDC 筛选，请求时返回 `E_NOT_OK`。客户端 0 设置失败或重新初始化会使筛选失效。
-其他客户端的调用不影响原筛选。
+客户端 0 设置失败或重新初始化会使筛选失效。其他客户端的调用不影响原筛选。
+
+### 故障检测计数器
+
+将 `Dem_SetDTCFilter` 最后一个参数设为 `TRUE`，在原有条件上增加实时 FDC
+范围 1～126。组合 DTC 先取成员最大值，再判断范围。例如 42 和 84 返回 84，
+42 和 127 会排除整个码。计数与计时去抖沿用事件接口的换算。没有 FDC 回调的监测器
+按零处理。当前不支持 SW-C 回调和异步读取。参见
+[R26-11 第 121 页](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=121)
+和[第 279 页](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=279)。
+
+`Dem_GetNextFilteredDTCAndFDC(0u, &code, &fdc)` 返回 DTC 和有符号计数，
+与状态、严重度枚举共用游标。查询数量不消耗匹配项。未启用 FDC 筛选时调用该接口
+返回 `E_NOT_OK`，启用 DET 时上报 `DEM_E_WRONG_CONDITION`。出错或枚举结束时
+两个输出保持不变。记录锁和先前的数量查询均不冻结实时值。DMC v9～v22 不增加字节。
 
 ## DTC 严重度与功能单元
 

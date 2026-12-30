@@ -337,9 +337,29 @@ See [R26-11, pp. 217–221](https://www.autosar.org/fileadmin/standards/R26-11/C
   does not freeze status.
 
 The host completes queries synchronously. An invalid format or origin
-reports `DEM_E_WRONG_CONFIGURATION`. FDC filtering is unsupported and
-returns `E_NOT_OK`. Rejection for client 0 or reinitialization invalidates
-the filter. Calls for another client leave it intact.
+reports `DEM_E_WRONG_CONFIGURATION`. Rejection for client 0 or
+reinitialization invalidates the filter. Calls for another client
+leave it intact.
+
+### Fault detection counter
+
+Set the final argument of `Dem_SetDTCFilter` to `TRUE` to require
+a live FDC of 1 through 126 in addition to the other criteria.
+For a combined DTC, take the highest member value before applying
+the range. For example, 42 and 84 return 84, but 42 and 127 exclude
+the code. Counter and timer values use the event API's scaling.
+A monitor with no FDC callback contributes zero. SW-C callbacks
+and asynchronous reads are outside this profile.
+See [R26-11, p. 121](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=121)
+and [p. 279](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=279).
+
+`Dem_GetNextFilteredDTCAndFDC(0u, &code, &fdc)` returns the code
+and signed counter. It shares the status and severity cursor.
+Counting does not consume a match. Calling this reader without
+FDC filtering returns `E_NOT_OK` and reports `DEM_E_WRONG_CONDITION`
+with DET enabled. Errors and exhaustion leave both outputs unchanged.
+Neither record locking nor an earlier count freezes the live values.
+The filter adds no bytes to DMC v9 through v22.
 
 ## DTC severity and functional unit
 

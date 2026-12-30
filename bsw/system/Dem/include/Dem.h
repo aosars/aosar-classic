@@ -376,9 +376,9 @@ Std_ReturnType Dem_GetFunctionalUnitOfDTC(uint8 ClientId,
  * @param[in] DTCOrigin Primary memory or 0x0100 plus user memory ID.
  * @param[in] FilterWithSeverity Also require matching severity bits.
  * @param[in] DTCSeverityMask Ignored unless FilterWithSeverity is TRUE.
- * @param[in] FilterForFaultDetectionCounter Only FALSE is supported.
+ * @param[in] FilterForFaultDetectionCounter Restrict the maximum FDC to 1..126.
  * @retval E_OK Filter accepted and iteration restarted.
- * @retval E_NOT_OK Invalid client, phase, format, origin or FDC request.
+ * @retval E_NOT_OK Invalid client, phase, format or origin.
  * @see SWS_Dem_00208
  */
 Std_ReturnType Dem_SetDTCFilter(uint8 ClientId, uint8 DTCStatusMask,
@@ -411,6 +411,19 @@ Std_ReturnType Dem_GetNumberOfFilteredDTC(uint8 ClientId,
  */
 Std_ReturnType Dem_GetNextFilteredDTC(uint8 ClientId, uint32 *DTC,
                                       uint8 *DTCStatus);
+
+/**
+ * @brief Advance the DTC cursor with fault detection counter filtering on.
+ * @param[in] ClientId Serial host client 0.
+ * @param[out] DTC Three-byte UDS code on success.
+ * @param[out] DTCFaultDetectionCounter Highest member FDC, from 1 to 126.
+ * @retval E_OK One matching DTC returned.
+ * @retval DEM_NO_SUCH_ELEMENT End of the filtered list.
+ * @retval E_NOT_OK Invalid client, phase, pointer or no active FDC filter.
+ * @see SWS_Dem_00227
+ */
+Std_ReturnType Dem_GetNextFilteredDTCAndFDC(uint8 ClientId, uint32 *DTC,
+                                            sint8 *DTCFaultDetectionCounter);
 
 /**
  * @brief Advance the same cursor as Dem_GetNextFilteredDTC.

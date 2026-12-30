@@ -200,6 +200,11 @@ checker. Recheck changes in place and use an isolated build environment.
 The nested native build inherits the approved path. All table checks still
 apply, including when `BUILD_TESTING=OFF`.
 
+On MSVC, the build [renames the old checker](../config/retire_checker.cmake)
+before linking the next one. Windows can still have the previous image
+mapped after a check. The build still runs the freshly linked checker
+and stops if the rename, link or validation fails.
+
 Build `aosar_check_config` natively or `aosar_host_config` in a cross
 build. Even an IF-only cross build now needs Ninja and a native C
 compiler to validate the same ECU directory, build type and DET switches.

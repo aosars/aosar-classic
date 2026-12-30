@@ -279,6 +279,15 @@ function(aosar_add_config_tables target headers checker)
     add_executable(${checker}
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/check_config.c"
     )
+    if(MSVC)
+        # The previous post-build check can still have its image mapped.
+        # Retire that name before LINK tries to overwrite the executable.
+        add_custom_command(TARGET ${checker} PRE_LINK
+            COMMAND "${CMAKE_COMMAND}" "-Dchecker=$<TARGET_FILE:${checker}>"
+                -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/retire_checker.cmake"
+            VERBATIM
+        )
+    endif()
     if(AOSAR_ENABLE_COMM)
         target_compile_definitions(${checker} PRIVATE AOSAR_NATIVE_COMM)
     endif()

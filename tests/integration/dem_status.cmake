@@ -181,8 +181,54 @@ change("${ecu}/src/CanIf_Cfg.c" ".CanId = AOSAR_CAN_FD_FLAG | 0x321u"
     ".CanId = 0x321u")
 run_dem(OFF)
 
-# Exercise the 16-bit end sentinel. Keep only five event links and put
-# the unmapped user code last. Generate rows in bounded batches.
+# Reproduce both bus profiles from the configurator. Leave nonzero
+# backing bytes in absent columns so accidental reads are observable.
+file(READ "${keys}" full_keys)
+file(READ "${dtc}" full_rows)
+foreach(bus IN ITEMS can fd)
+    foreach(profile IN ITEMS unit severity none zero swap)
+        write_input("${keys}" "${full_keys}")
+        write_input("${dtc}" "${full_rows}")
+        set(flags "")
+        if(profile STREQUAL "swap")
+            change("${dtc}" "0x80u, 17u" "0x80u, 254u")
+            change("${dtc}" "0x20u, 255u" "0x20u, 1u")
+            change("${dtc}" "0x40u, 0u" "0x40u, 2u")
+            set(flags "#define TEST_ALT_UNITS")
+        elseif(profile STREQUAL "zero")
+            foreach(level IN ITEMS 0x80u 0x20u 0x40u)
+                change("${dtc}" "u, ${level}, " "u, 0u, ")
+            endforeach()
+            set(flags "#define TEST_ZERO_SEVERITY")
+        else()
+            set(level TRUE)
+            set(unit TRUE)
+            if(NOT profile STREQUAL "severity")
+                set(level FALSE)
+                set(flags "#define TEST_ZERO_SEVERITY")
+            endif()
+            if(NOT profile STREQUAL "unit")
+                set(unit FALSE)
+                string(APPEND flags "\n#define TEST_NO_UNITS")
+                change("${dtc}" "HasFunctionalUnit = TRUE"
+                    "HasFunctionalUnit = FALSE")
+            endif()
+            change("${dtc}" ", TRUE, TRUE }" ", ${level}, ${unit} }")
+        endif()
+        change("${keys}" "#define AOSAR_DEMDTC_CFG_H"
+            "#define AOSAR_DEMDTC_CFG_H\n${flags}")
+        run_dem(OFF)
+    endforeach()
+    if(bus STREQUAL "can")
+        change("${ecu}/src/CanIf_Cfg.c" ".CanId = 0x321u"
+            ".CanId = AOSAR_CAN_FD_FLAG | 0x321u")
+    endif()
+endforeach()
+write_input("${keys}" "${full_keys}")
+write_input("${dtc}" "${full_rows}")
+
+# Put the mapped user code last, following an unmapped code. Exercise
+# the 16-bit end sentinel with just five links and bounded row batches.
 change("${keys}" "AOSAR_DEM_DTC_COUNT 5u" "AOSAR_DEM_DTC_COUNT 65535u")
 set(rows "")
 foreach(base RANGE 1200000 1265529 256)
@@ -198,9 +244,28 @@ foreach(base RANGE 1200000 1265529 256)
 endforeach()
 change("${dtc}" "{ 0xfffffeu," "${rows}{ 0xfffffeu,")
 change("${dtc}" "13u, 3u, 2u" "13u, 3u, 65532u")
-change("${dtc}" "65535u, 6u, 3u" "65535u, 6u, 65533u")
-change("${dtc}" "{ 1u, 3u };" "{ 1u, 65533u };")
+change("${dtc}" "65535u, 6u, 3u" "65535u, 6u, 65534u")
+change("${dtc}" "{ 1u, 3u };" "{ 1u, 65534u };")
+change("${dtc}" "{ 0x123456u, 1u, 0x40u, 0u, TRUE, TRUE },"
+    "{ 0x123455u, 1u, 0u, 33u, FALSE, TRUE },")
+string(CONCAT old_user ".Value = 0x123457u, .FunctionalUnit = 33u, "
+    ".HasFunctionalUnit = TRUE,")
+string(CONCAT last_user ".Value = 0x123456u, .FunctionalUnit = 254u, "
+    ".Severity = 0x40u, .HasSeverity = TRUE,")
+change("${dtc}" "${old_user}" "${last_user}")
 run_dem(OFF)
+change("${ecu}/src/CanIf_Cfg.c" ".CanId = AOSAR_CAN_FD_FLAG | 0x321u"
+    ".CanId = 0x321u")
+run_dem(OFF)
+
+# Run a full positive FDC ramp with one count per main function.
+write_input("${keys}" "${full_keys}")
+write_input("${dtc}" "${full_rows}")
+change("${keys}" "#define AOSAR_DEMDTC_CFG_H"
+    "#define AOSAR_DEMDTC_CFG_H\n#define TEST_FDC_LIMITS")
+change("${c}" "2500u, 1500u" "127000u, 1500u")
+run_dem(OFF)
+change("${c}" "127000u, 1500u" "2500u, 1500u")
 
 # Drop both optional bindings. A RAM-only event still has UDS state.
 file(REMOVE "${block}" "${slots}" "${dtc}" "${keys}")
