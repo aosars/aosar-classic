@@ -599,6 +599,14 @@ static void test_interleaved_records(void)
     TEST_ASSERT_EQUAL_UINT8(2u, data[0]);
     TEST_ASSERT_EQUAL_UINT8(0x12u, data[1]);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectExtendedDataRecord(0u, 1u));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_SetFreezeFrameRecordFilter(0u, DEM_DTC_FORMAT_UDS));
+    uint32 code = 0u;
+    uint8 number = 0u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_GetNextFilteredRecord(0u, &code, &number));
+    TEST_ASSERT_EQUAL_UINT32(GROUP_CODE, code);
+    TEST_ASSERT_EQUAL_UINT8(0x60u, number);
     const uint8 frame[] = { 0x61u, 2u,    0xf1u, 0xa1u, 0x7au,
                             0x12u, 0x34u, 1u,    0x23u, 0x7au };
     size = sizeof(data);
@@ -608,6 +616,11 @@ static void test_interleaved_records(void)
     TEST_ASSERT_EQUAL_UINT8(E_OK,
                             Dem_GetNextExtendedDataRecord(0u, data, &size));
     TEST_ASSERT_EQUAL_UINT8(1u, data[0]);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_GetNextFilteredRecord(0u, &code, &number));
+    TEST_ASSERT_EQUAL_UINT8(0x61u, number);
+    TEST_ASSERT_EQUAL_UINT8(DEM_NO_SUCH_ELEMENT,
+                            Dem_GetNextFilteredRecord(0u, &code, &number));
     TEST_ASSERT_EQUAL_UINT8(DEM_NO_SUCH_ELEMENT,
                             Dem_GetNextFreezeFrameData(0u, data, &size));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCRecordUpdate(0u));
@@ -756,6 +769,17 @@ static void test_locked_retirement_restart(void)
     resident(GROUP_CODE, TRUE);
     expect(2u, 4u, 0x12u);
 #ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
+    /* The locked reader retains the aged sample, the primary filter cannot list it. */
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_SetFreezeFrameRecordFilter(0u, DEM_DTC_FORMAT_UDS));
+    uint16 count = 23u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_GetNumberOfFreezeFrameRecords(0u, &count));
+    TEST_ASSERT_EQUAL_UINT16(0u, count);
+    uint32 code = 0u;
+    uint8 number = 0u;
+    TEST_ASSERT_EQUAL_UINT8(DEM_NO_SUCH_ELEMENT,
+                            Dem_GetNextFilteredRecord(0u, &code, &number));
     uint16 size = 1u;
     uint8 data = 0u;
     TEST_ASSERT_EQUAL_UINT8(

@@ -1044,6 +1044,46 @@ static void test_record_lock(void)
     Dem_Shutdown();
 }
 
+/* A DTC profile without a snapshot table still has an empty filter. */
+static void test_frame_filter(void)
+{
+    uint16 count = 23u;
+    uint32 code = 42u;
+    uint8 number = 7u;
+    Dem_Init(NULL_PTR);
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetNumberOfFreezeFrameRecords(0u, &count));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetNextFilteredRecord(0u, &code, &number));
+    TEST_ASSERT_EQUAL_UINT16(23u, count);
+#endif
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_SetFreezeFrameRecordFilter(0u, DEM_DTC_FORMAT_UDS));
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_SetFreezeFrameRecordFilter(1u, 0u));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetNumberOfFreezeFrameRecords(0u, NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetNextFilteredRecord(0u, &code, NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetNextFilteredRecord(0u, NULL_PTR, &number));
+#endif
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_GetNumberOfFreezeFrameRecords(0u, &count));
+    TEST_ASSERT_EQUAL_UINT16(0u, count);
+    TEST_ASSERT_EQUAL_UINT8(DEM_NO_SUCH_ELEMENT,
+                            Dem_GetNextFilteredRecord(0u, &code, &number));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_SetFreezeFrameRecordFilter(0u, 0u));
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetNextFilteredRecord(0u, &code, &number));
+#endif
+    TEST_ASSERT_EQUAL_UINT32(42u, code);
+    TEST_ASSERT_EQUAL_UINT8(7u, number);
+    Dem_Shutdown();
+}
+
 /* Even without a frame table, distinguish an empty range from an
  * unsupported single number and a missing selection. */
 static void test_snapshot_selection(void)
@@ -1744,6 +1784,18 @@ int main(int argc, char **argv)
         if (strcmp(argv[1], "unlock_client") == 0) {
             return (int)Dem_EnableDTCRecordUpdate(1u);
         }
+        if (strcmp(argv[1], "filter_client") == 0) {
+            return (int)Dem_SetFreezeFrameRecordFilter(1u, DEM_DTC_FORMAT_UDS);
+        }
+        if (strcmp(argv[1], "filter_count") == 0) {
+            uint16 count = 0u;
+            return (int)Dem_GetNumberOfFreezeFrameRecords(0u, &count);
+        }
+        if (strcmp(argv[1], "filter_next") == 0) {
+            uint32 code = 0u;
+            uint8 number = 0u;
+            return (int)Dem_GetNextFilteredRecord(0u, &code, &number);
+        }
         if (strcmp(argv[1], "frame_dtc") == 0) {
             return (int)Dem_SelectFreezeFrameData(0u, 1u);
         }
@@ -1846,6 +1898,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_status);
     RUN_TEST(test_indicator);
     RUN_TEST(test_record_lock);
+    RUN_TEST(test_frame_filter);
     RUN_TEST(test_snapshot_selection);
     RUN_TEST(test_record_selection);
     RUN_TEST(test_selection);

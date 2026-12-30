@@ -113,11 +113,13 @@ typedef struct
     Dem_ClearStateType Clear; /**< Only client zero can request or poll. */
     uint8 Extended;           /**< Requested number, including wildcards. */
     uint8 NextRecord;         /**< Lower bound, zero before record selection. */
-    uint8 Frame;      /**< Selected number, independent of extended records. */
-    uint16 NextFrame; /**< One-based slot, zero before selection, up to 256. */
-    uint32 Locked;    /**< DTC index, independent of reselection. */
-    boolean Resident; /**< Entry existed when the lock was acquired. */
-    boolean Retired;  /**< Keep aged samples only for the reader. */
+    uint8 Frame;       /**< Selected number, independent of extended records. */
+    uint16 NextFrame;  /**< One-based slot, zero before selection, up to 256. */
+    uint16 FilterDtc;  /**< Primary filter index, DTC count at end. */
+    uint16 FilterNext; /**< One-based record slot, zero without a filter. */
+    uint32 Locked;     /**< DTC index, independent of reselection. */
+    boolean Resident;  /**< Entry existed when the lock was acquired. */
+    boolean Retired;   /**< Keep aged samples only for the reader. */
 } Dem_SelectionType;
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 
@@ -353,12 +355,13 @@ boolean Dem_RecordLocked(uint32 dtc)
     return Dem_Selected.Locked == dtc;
 }
 
-#if defined(AOSAR_DEM_NVM_FREEZE_BYTES) || defined(AOSAR_DEM_NVM_EXTERNAL_BYTES)
+#if defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) || \
+    defined(AOSAR_DEM_NVM_EXTERNAL_BYTES)
 boolean Dem_RecordsRetired(uint32 dtc)
 {
     return Dem_RecordLocked(dtc) && Dem_Selected.Retired;
 }
-#endif /* Persistent records */
+#endif /* Freeze frames or persistent extended data */
 
 static void Dem_DropRecords(uint32 dtc)
 {
@@ -447,6 +450,7 @@ void Dem_StatusPreInit(void)
     Dem_Selected.Result = E_NOT_OK;
     Dem_Selected.NextRecord = 0u;
     Dem_Selected.NextFrame = 0u;
+    Dem_Selected.FilterNext = 0u;
     Dem_Selected.Clear = DEM_CLEAR_IDLE;
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 #if defined(DEM_HAS_IMMEDIATE) && !defined(AOSAR_DEM_NVM_ENTRY_COUNT)
@@ -2414,6 +2418,133 @@ Std_ReturnType Dem_EnableDTCRecordUpdate(uint8 ClientId)
     }
     Dem_Selected.Locked = AOSAR_DEM_DTC_COUNT;
     return E_OK;
+}
+
+/* SWS_Dem_00595, SWS_Dem_00650. Only this operation and PreInit
+ * reset the primary filter. Selecting a DTC uses separate cursors. */
+Std_ReturnType Dem_SetFreezeFrameRecordFilter(uint8 ClientId,
+                                              Dem_DTCFormatType DTCFormat)
+{
+    if (!Dem_Client(0x3fu, ClientId)) {
+        return E_NOT_OK;
+    }
+    Dem_Selected.FilterDtc = 0u;
+    Dem_Selected.FilterNext = 0u;
+    if (DTCFormat != DEM_DTC_FORMAT_UDS) {
+        return E_NOT_OK;
+    }
+    Dem_Selected.FilterNext = 1u;
+    return E_OK;
+}
+
+static Std_ReturnType Dem_CheckFrameFilter(uint8 api)
+{
+    if (Dem_Selected.FilterNext == 0u) {
+        Dem_Error(api, DEM_E_WRONG_CONDITION);
+        return E_NOT_OK;
+    }
+#ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
+    if (Dem_Capturing != 0u) {
+        return DEM_PENDING;
+    }
+#endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
+    return E_OK;
+}
+
+#ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
+/* Aged samples held for a locked reader no longer belong to memory. */
+static uint8 Dem_PrimaryFrames(uint32 dtc)
+{
+    if ((Dem_FrameCount[dtc] == 0u) || (Dem_MemoryOf(dtc) != 0u) ||
+        Dem_RecordsRetired(dtc)) {
+        return 0u;
+    }
+    return Dem_FrameCount[dtc];
+}
+
+/* A configured slot may be absent even before the first stored one.
+ * Calculated slots form a dense prefix, including record 255. */
+static uint8 Dem_FilteredNumber(uint32 dtc)
+{
+    const uint8 count = Dem_PrimaryFrames(dtc);
+    const uint16 next = Dem_Selected.FilterNext;
+    if (count == 0u) {
+        return 0u;
+    }
+#ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
+    if (Dem_ConfiguredFrames(dtc)) {
+        const uint32 base = Dem_RecordStart(dtc);
+        const uint32 end = Dem_RecordStart(dtc + 1u);
+        for (uint32 i = base + next - 1u; i < end; ++i) {
+            if (Dem_FramePresent[i]) {
+                Dem_Selected.FilterNext = (uint16)(i - base + 2u);
+                return Aosar_DemFreezeRecords[i].RecordNumber;
+            }
+        }
+        return 0u;
+    }
+#endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
+    if (next > count) {
+        return 0u;
+    }
+    ++Dem_Selected.FilterNext;
+    return (uint8)next;
+}
+#endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
+
+Std_ReturnType
+Dem_GetNumberOfFreezeFrameRecords(uint8 ClientId,
+                                  uint16 *NumberOfFilteredRecords)
+{
+    if (!Dem_Client(0x5au, ClientId)) {
+        return E_NOT_OK;
+    }
+    if (NumberOfFilteredRecords == NULL_PTR) {
+        Dem_Error(0x5au, DEM_E_PARAM_POINTER);
+        return E_NOT_OK;
+    }
+    const Std_ReturnType result = Dem_CheckFrameFilter(0x5au);
+    if (result == E_OK) {
+        uint32 count = 0u;
+#ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
+        for (uint32 i = 0u; i < (AOSAR_DEM_DTC_COUNT); ++i) {
+            count += Dem_PrimaryFrames(i);
+        }
+#endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
+        /* Every stored record owns at least one of at most 65535 bytes. */
+        *NumberOfFilteredRecords = (uint16)count;
+    }
+    return result;
+}
+
+Std_ReturnType Dem_GetNextFilteredRecord(uint8 ClientId, uint32 *DTC,
+                                         uint8 *RecordNumber)
+{
+    if (!Dem_Client(0x3au, ClientId)) {
+        return E_NOT_OK;
+    }
+    if ((DTC == NULL_PTR) || (RecordNumber == NULL_PTR)) {
+        Dem_Error(0x3au, DEM_E_PARAM_POINTER);
+        return E_NOT_OK;
+    }
+    const Std_ReturnType result = Dem_CheckFrameFilter(0x3au);
+    if (result != E_OK) {
+        return result;
+    }
+#ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
+    while (Dem_Selected.FilterDtc < (AOSAR_DEM_DTC_COUNT)) {
+        const uint32 dtc = Dem_Selected.FilterDtc;
+        const uint8 number = Dem_FilteredNumber(dtc);
+        if (number != 0u) {
+            *DTC = Aosar_DemDtcs[dtc].Value;
+            *RecordNumber = number;
+            return E_OK;
+        }
+        ++Dem_Selected.FilterDtc;
+        Dem_Selected.FilterNext = 1u;
+    }
+#endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
+    return DEM_NO_SUCH_ELEMENT;
 }
 
 /* Both record services require a single DTC. Defer validation of

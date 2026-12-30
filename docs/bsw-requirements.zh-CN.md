@@ -13,8 +13,8 @@
 
 ## 矩阵读法
 
-1736 个独立条目涵盖 289 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
-ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。195 个主机绑定按定义去重，
+1745 个独立条目涵盖 292 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
+ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。198 个主机绑定按定义去重，
 多个实例只计一次。这些数量不能换算为合规率。未列出的条款仍待评审。
 
 | 模块 | 条目 | 接口定义 | 主机绑定 | H | P | D | G | V | N |
@@ -27,14 +27,14 @@ ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调�
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 402 | 37 | 37 | 228 | 167 | 1 | 6 | 0 | 0 |
+| Dem | 411 | 40 | 40 | 233 | 170 | 1 | 6 | 0 | 1 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | 跨模块 | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| 合计 | 1736 | 289 | 195 | 1172 | 349 | 2 | 187 | 10 | 16 |
+| 合计 | 1745 | 292 | 198 | 1177 | 352 | 2 | 187 | 10 | 17 |
 
 核查 MISRA C:2025 D3.1 时，按条目查组、实现和测试，反向按源码路径筛选，
 对照契约确认具体行为。变更评审还应覆盖辅助函数和被裁剪的路径。
@@ -1358,7 +1358,17 @@ E20 覆盖[按所选 DTC 读取冻结帧](dem.zh-CN.md#按-dtc-读取冻结帧)�
 缺少选择和延迟校验记录号。`test_snapshot_read` 验证完整 DID 报文、空记录及短缓冲重试。
 `test_configured` 检查稀疏编号顺序，`test_last_number` 覆盖第 255 条。
 三个接口仅支持同步客户端 0，保留 P。01270 使用 DET_E_WRONG_CONDITION，保留 P。
-主机按 01271 上报 DEM_E_WRONG_CONDITION（0x40）。本配置不含 OBD 记录 0x00。
+主机按 01271 上报 DEM_E_WRONG_CONDITION（0x40）。00576 标为 N。当前未启用 OBD，拒绝记录号 0x00。
+`test_snapshot_numbers` 对照配置和按事件读取结果遍历单号 0x00～0xFE。
+`test_locked_snapshot_retry` 在组合事件上报及另一存储区变化时验证短缓冲重试。
+
+E21 覆盖[主存储区冻结帧筛选](dem.zh-CN.md#主存储区冻结帧筛选)。
+`test_frame_filter` 和 [DET 检查](../tests/check_stop.cmake)覆盖未设置筛选、
+无效客户端与空表（01313）。`test_configured` 和 `test_multiple` 验证跳过空槽、
+重置及计数不移动游标（00650、01312、00225）。`test_primary_limit` 验证枚举
+255 条后继续返回下一 DTC，并排除用户区同码（00595）。`test_interleaved_records`
+验证三种游标互不干扰。`test_locked_retirement_restart` 验证持锁期间老化后重新入槽
+仍不列出旧样本。三个接口仅支持客户端 0 和 UDS 格式，保留 P。
 
 针对 SWS_Dem_00468 和 SWS_Dem_00817，`test_saved_edges` 验证恢复时不重读传感器，
 内部元素仍实时计算。`test_first_isolation` 检查另一个存储区首写前后的整块内容
@@ -1505,6 +1515,7 @@ SWS_Dem_00395 和 SWS_Dem_01361 保留 P，
 | E18 | P | [SWS_Dem_91017][E18] | 按所选 DTC 读取扩展数据 |
 | E19 | H | [SWS_Dem_00270][E19] | DTC 记录锁定与解锁 |
 | E20 | H | [SWS_Dem_00071][E20] | 按所选 DTC 读取冻结帧 |
+| E21 | H | [SWS_Dem_00595][E21] | 主存储区冻结帧筛选 |
 | V01 | H | [SWS_NvM_00195][V01] | 单块队列与请求结果 |
 
 [E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
@@ -1525,6 +1536,7 @@ SWS_Dem_00395 和 SWS_Dem_01361 保留 P，
 [E18]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=289
 [E19]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=227
 [E20]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=224
+[E21]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=222
 [E16]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=262
 [E14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=263
 [V01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf#page=86

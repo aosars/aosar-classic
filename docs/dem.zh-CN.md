@@ -223,6 +223,27 @@ Dem 保留 RAM 变更供关机保存。关机写失败则冻结整块，等待�
 重新选择记录可从头读取。重选 DTC、清除和 PreInit 均使记录选择失效。
 当前各次调用同步完成。
 
+## 主存储区冻结帧筛选
+
+按以下顺序枚举主存储区中已保存的 UDS 冻结帧
+（[R26-11 第 222 页](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=222)）。
+
+1. 调用 `Dem_SetFreezeFrameRecordFilter(0u, DEM_DTC_FORMAT_UDS)` 开始或重新枚举。
+   不支持的格式会使筛选失效，PreInit 也会重置筛选。无效客户端的调用不影响客户端 0。
+2. `Dem_GetNumberOfFreezeFrameRecords` 统计当前全部记录，包括已返回的记录。
+   未配置快照时计数为零。组合事件按 DTC 统计，每条已存记录只计一次。
+3. `Dem_GetNextFilteredRecord` 按 DTC 表顺序每次返回一个 DTC 及其记录号，
+   直至 `DEM_NO_SUCH_ELEMENT`。计算编号从 1 到已存条数，配置编号按引用顺序跳过空槽。
+   输出的 0xFF 表示计算编号第 255 条。作为[按 DTC 读取冻结帧](#按-dtc-读取冻结帧)
+   的选择参数时，0xFF 表示全部记录。
+
+计数与枚举在失败或返回 `DEM_PENDING` 时均不修改输出。采集回调结束后可重试。
+这两个接口不调用传感器或读取 NvM。筛选位置独立于所选 DTC、两类数据游标和记录锁。
+用户存储区、预存候选及老化后仅为持锁读者保留的样本均不计入。
+单个 DTC 的锁不能保证整个列表稳定。若计数和遍历需要一致，应在这段时间内串行安排事件处理。
+要查看已越过的槽位中新写入的记录，或在遍历结束后重新查询，请重新设置筛选。
+DMC v9～v22 均不保存筛选状态。
+
 ## 按 DTC 读取冻结帧
 
 1. 客户端 0 用 `Dem_SelectDTC` 选择单个 UDS DTC 及其存储区。

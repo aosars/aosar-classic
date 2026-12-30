@@ -99,11 +99,11 @@ function(stored_candidates base det)
     write_input("${block}" "${original}")
 endfunction()
 
-# Reserve 2 one-byte records, 3 four-byte records and 255 one-byte records.
-function(multiple_records version record det)
+# Persistent profiles reserve 2 network, 3 supply and 255 user records.
+function(multiple_records version record det bytes)
     file(READ "${keys}" original_keys)
     change("${keys}" "FREEZE_BYTES 6u"
-        "FREEZE_BYTES 269u\n#define AOSAR_DEM_FREEZE_MULTIPLE STD_ON")
+        "FREEZE_BYTES ${bytes}u\n#define AOSAR_DEM_FREEZE_MULTIPLE STD_ON")
     if(version GREATER 0)
         file(READ "${block}" original_block)
         math(EXPR previous "${version} - 2")
@@ -261,7 +261,7 @@ endfunction()
 configured_records(0 0 OFF)
 
 # The same limits can be RAM-only on an unchanged v9 block.
-multiple_records(0 0 OFF)
+multiple_records(0 0 OFF 269)
 
 # Two immediate primary keys compete. The user key waits for shutdown.
 file(READ "${keys}" ram_keys)
@@ -297,7 +297,7 @@ write_input("${block}" "${ram_block}")
 stored_candidates(9 OFF)
 write_input("${block}" "${with_frames}")
 stored_candidates(11 OFF)
-multiple_records(13 366 OFF)
+multiple_records(13 366 OFF 269)
 configured_records(15 126 OFF)
 frame_policies(15 OFF)
 reject_change("${block}" "STATE_VERSION 11u" "STATE_VERSION 13u"
@@ -334,7 +334,7 @@ change("${block}" "NVM_RECORD 92u" "NVM_RECORD 94u")
 stored_candidates(10 ON)
 write_input("${block}" "${with_frames}")
 stored_candidates(12 ON)
-multiple_records(14 368 ON)
+multiple_records(14 368 ON 269)
 configured_records(16 128 ON)
 frame_policies(16 ON)
 write_input("${keys}" "${ram_keys}")
@@ -364,4 +364,13 @@ configured_records(0 0 OFF)
 change("${dtc}" "3u, 0xffu" "1u, 0xffu")
 file(REMOVE "${block}" "${slots}")
 run_dem(OFF)
-multiple_records(0 0 OFF)
+
+# Give the final RAM profile a full byte of network record numbers and
+# room for a second primary DTC. Persistent layouts keep their old sizes.
+change("${dtc}" "1u, 0xffu" "2u, 0xffu")
+change("${dtc}" "{ 2u, 3u," "{ 255u, 3u,")
+change("${dtc}" "0xf1a1u, 2u, 1u" "0xf1a1u, 255u, 1u")
+change("${dtc}" "0xf1a1u, 3u, 2u" "0xf1a1u, 256u, 2u")
+change("${dtc}" "0x123u, 5u, 1u" "0x123u, 258u, 1u")
+change("${dtc}" "0xf1a1u, 14u, 1u" "0xf1a1u, 267u, 1u")
+multiple_records(0 0 OFF 522)

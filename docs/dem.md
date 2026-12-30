@@ -307,6 +307,34 @@ is `DEM_NO_SUCH_ELEMENT`. Select again to rewind. DTC reselection, clear
 and PreInit discard the record selection. This profile completes each
 operation synchronously.
 
+## Primary freeze frame filter
+
+Use this sequence to list the stored UDS snapshots in primary memory
+([R26-11, p. 222](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=222)).
+
+1. Call `Dem_SetFreezeFrameRecordFilter(0u, DEM_DTC_FORMAT_UDS)` to start
+   or restart. An unsupported format invalidates the filter. PreInit
+   also resets it. A call for an unknown client leaves client 0 alone.
+2. `Dem_GetNumberOfFreezeFrameRecords` counts the whole current set,
+   including already returned records. A profile without snapshots
+   returns zero. Each combined DTC contributes its stored records once.
+3. `Dem_GetNextFilteredRecord` returns a DTC and one record number per
+   call, in DTC table order, until `DEM_NO_SUCH_ELEMENT`. Calculated
+   numbers run from 1 through the stored count. Configured records
+   follow reference order and skip empty slots. Number 0xFF in this
+   output identifies calculated record 255. As an input to
+   [selection by DTC](#freeze-frames-by-dtc), 0xFF requests all records.
+
+Count and next leave outputs unchanged on failure or `DEM_PENDING`.
+Retry after an active capture callback returns. Neither service reads
+sensors or NvM. The filter has its own position, independent of the
+selected DTC, the two data cursors and record locking. It excludes
+user memories, prestored candidates and aged samples retained only
+by a lock. A single DTC lock does not stabilize the entire list.
+Serialize calls with event processing for a stable count and sequence.
+Restart to include new records in slots already passed or after reaching
+the end. No filter state is stored in DMC v9–v22.
+
 ## Freeze frames by DTC
 
 1. Use `Dem_SelectDTC` with client 0, one UDS DTC and its origin. For a
