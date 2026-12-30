@@ -53,6 +53,13 @@ typedef struct
 } Dem_MemoryStateType;
 
 #ifdef AOSAR_DEM_NVM_ENTRY_COUNT
+#ifdef AOSAR_DEM_NVM_EXTERNAL_BYTES
+/* Transfer sampled bytes only. Internal elements are evaluated on read. */
+extern uint8 Dem_ExternalData[AOSAR_DEM_EXTERNAL_BYTES];
+extern boolean Dem_ExternalPresent[AOSAR_DEM_EXTERNAL_RECORD_COUNT];
+extern boolean Dem_ExternalFdc[AOSAR_DEM_DTC_COUNT];
+#endif /* defined(AOSAR_DEM_NVM_EXTERNAL_BYTES) */
+
 /* Owned by Dem_Entries. Only restore and shutdown transfer the prefix. */
 extern Dem_MemoryStateType Dem_Memories[AOSAR_DEM_DTC_MEMORY_COUNT];
 #endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
@@ -235,11 +242,12 @@ boolean Dem_WasDisplaced(uint32 dtc);
  * @brief Apply first storage before admitting the next competing code.
  * @param[in] dtc Newly allocated DTC index.
  * @param[in] victim Displaced DTC index or the DTC count for a free slot.
+ * @param[in] api Service processing the admission.
  * @note During scheduled admission, consume the selected aging update
  *       and write synchronously. Failure rolls back the image only.
  *       The new entry remains in RAM for shutdown.
  */
-void Dem_FirstEntry(uint32 dtc, uint32 victim);
+void Dem_FirstEntry(uint32 dtc, uint32 victim, uint8 api);
 #endif /* Ordered entries with first storage */
 
 #ifdef AOSAR_NATIVE_DEM_NVM

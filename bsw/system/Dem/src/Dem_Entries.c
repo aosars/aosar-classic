@@ -178,7 +178,7 @@ void Dem_StoreEntry(uint32 dtc, uint8 triggers, uint8 api)
 #endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
 #if defined(DEM_HAS_IMMEDIATE) && defined(AOSAR_DEM_NVM_ENTRY_COUNT)
     if (!present) {
-        Dem_FirstEntry(dtc, victim);
+        Dem_FirstEntry(dtc, victim, api);
     }
 #endif /* Ordered entries with first storage */
 }

@@ -15,6 +15,7 @@
 #include "SchM_Dem.h"
 #include "Std_Types.h"
 #include "entry_checks.h"
+#include "status_crc.h"
 #include "host_det.h"
 #include "unity.h"
 
@@ -357,7 +358,11 @@ static void test_early_pass(void)
     Dem_MainFunction();
     expect(2u, 9u, 0x56u);
     expect(2u, 10u, 0x56u);
+#ifdef AOSAR_DEM_NVM_EXTERNAL_BYTES
+    expect(1u, 4u, 0x12u);
+#else
     unavailable(1u, 4u, DEM_NO_SUCH_ELEMENT);
+#endif /* defined(AOSAR_DEM_NVM_EXTERNAL_BYTES) */
 }
 
 static void test_early_reports(void)
@@ -371,7 +376,11 @@ static void test_early_reports(void)
     Dem_Init(NULL_PTR);
     Dem_MainFunction();
     TEST_ASSERT_EQUAL_UINT(before, calls);
+#ifdef AOSAR_DEM_NVM_EXTERNAL_BYTES
+    expect(2u, 4u, 0x12u);
+#else
     unavailable(2u, 4u, DEM_NO_SUCH_ELEMENT);
+#endif /* defined(AOSAR_DEM_NVM_EXTERNAL_BYTES) */
     unavailable(65535u, 1u, DEM_NO_SUCH_ELEMENT);
     Dem_Shutdown();
     Dem_PreInit();
@@ -415,6 +424,17 @@ static void test_preliminary_restore(void)
     voltage = 0x43u;
     pass_event(1u);
     threshold();
+#ifdef AOSAR_DEM_NVM_EXTERNAL_BYTES
+    memory(PRIMARY, 0u, FALSE);
+    unavailable(1u, 2u, DEM_NO_SUCH_ELEMENT);
+    ignition();
+    pass_event(1u);
+    threshold();
+    expect(2u, 2u, 0x43u);
+    Dem_Shutdown();
+    boot();
+    expect(1u, 2u, 0x43u);
+#else
     expect(2u, 2u, 0x43u);
     TEST_ASSERT_EQUAL_UINT8(
         DEM_NO_SUCH_ELEMENT,
@@ -424,9 +444,147 @@ static void test_preliminary_restore(void)
     memory(PRIMARY, 1u, FALSE);
     expect(2u, 11u, 255u);
     unavailable(1u, 2u, DEM_NO_SUCH_ELEMENT);
+#endif /* defined(AOSAR_DEM_NVM_EXTERNAL_BYTES) */
 }
 #endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
 
+#ifdef AOSAR_DEM_NVM_EXTERNAL_BYTES
+#define FLAGS   (AOSAR_DEM_NVM_RECORD - 4u - AOSAR_DEM_NVM_EXTERNAL_BYTES)
+#define GATES   (FLAGS + AOSAR_DEM_EXTERNAL_RECORD_COUNT)
+#define SAMPLES (GATES + AOSAR_DEM_DTC_COUNT)
+
+static void test_saved_edges(void)
+{
+    test_combined_edges();
+    const unsigned before = calls;
+    Dem_Shutdown();
+    boot();
+    mixed(0x12u, 0x34u, 2u, 0x12u);
+    expect(1u, 4u, 0x45u);
+    expect(2u, 5u, 0x12u);
+    expect(2u, 6u, 0x12u);
+    expect(1u, 7u, 0x21u);
+    expect(1u, 8u, 0x21u);
+    expect(1u, 9u, 0x21u);
+    expect(1u, 10u, 0x45u);
+    TEST_ASSERT_EQUAL_UINT(before, calls);
+    const unsigned saved = writes;
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(saved, writes);
+    boot();
+    clear(PRIMARY, GROUP_CODE);
+    Dem_Shutdown();
+    boot();
+    unavailable(2u, 3u, DEM_NO_SUCH_ELEMENT);
+    TEST_ASSERT_EACH_EQUAL_UINT8(0u, &image[FLAGS], 13u);
+    TEST_ASSERT_EACH_EQUAL_UINT8(0u, &image[SAMPLES], 15u);
+}
+
+static void test_saved_retry(void)
+{
+    rejectWrite = TRUE;
+    reject = TRUE;
+    voltage = 0u;
+    fail_event(1u);
+    const unsigned before = calls;
+    voltage = 0x67u;
+    reject = FALSE;
+    Dem_Shutdown();
+    TEST_ASSERT_EACH_EQUAL_UINT8(0u, image, sizeof(image));
+    rejectWrite = FALSE;
+    Dem_Shutdown();
+    boot();
+    mixed(0xffu, 0xffu, 1u, 0u);
+    expect(2u, 4u, 0u);
+    TEST_ASSERT_EQUAL_UINT(before, calls);
+    fail_event(13u);
+    Dem_Shutdown();
+    boot();
+    resident(URGENT, TRUE);
+    unavailable(1u, 3u, DEM_NO_SUCH_ELEMENT);
+}
+
+static void test_invalid_saved_data(void)
+{
+    fail_event(1u);
+    Dem_Shutdown();
+    uint8 valid[sizeof(image)];
+    (void)memcpy(valid, image, sizeof(image));
+    const unsigned offset[] = { FLAGS + 3u, GATES + 1u, GATES + 2u, FLAGS + 12u,
+                                SAMPLES + 14u };
+    const uint8 value[] = { 2u, 2u, 1u, 1u, 1u };
+    for (unsigned i = 0u; i < sizeof(value); ++i) {
+        (void)memcpy(image, valid, sizeof(image));
+        image[offset[i]] = value[i];
+        status_crc(image);
+        NvM_Init(NULL_PTR);
+        boot();
+        memory(PRIMARY, 0u, FALSE);
+        unavailable(1u, 4u, DEM_NO_SUCH_ELEMENT);
+        Dem_Shutdown();
+    }
+    boot();
+}
+
+#ifdef AOSAR_DEM_DTC_IMMEDIATE_COUNT
+/* A deferred clear can leave the committed origin full. Replace its
+ * old samples only when the new owner's first write succeeds. */
+static void test_saved_replacement(void)
+{
+    fail_event(11u);
+    Dem_Shutdown();
+    boot();
+    expect(11u, 1u, 0x12u);
+    clear(PRIMARY, SINGLE);
+    rejectWrite = TRUE;
+    voltage = 0x34u;
+    fail_event(1u);
+    rejectWrite = FALSE;
+    fail_event(65535u);
+    TEST_ASSERT_EQUAL_UINT8(1u, image[FLAGS]);
+    TEST_ASSERT_EQUAL_UINT8(0x12u, image[SAMPLES]);
+    TEST_ASSERT_EQUAL_UINT8(0u, image[FLAGS + 4u]);
+    TEST_ASSERT_EQUAL_UINT8(0u, image[GATES + 1u]);
+    clear(PRIMARY, GROUP_CODE);
+    voltage = 0x56u;
+    fail_event(2u);
+    TEST_ASSERT_EQUAL_UINT8(0u, image[FLAGS]);
+    TEST_ASSERT_EQUAL_UINT8(0u, image[SAMPLES]);
+    TEST_ASSERT_EQUAL_UINT8(0x56u, image[SAMPLES + 6u]);
+    TEST_ASSERT_EQUAL_UINT8(0x34u, image[SAMPLES + 14u]);
+    Dem_Shutdown();
+    boot();
+    unavailable(11u, 1u, DEM_NO_SUCH_ELEMENT);
+    expect(1u, 4u, 0x56u);
+    expect(65535u, 2u, 0x34u);
+}
+
+static void test_first_isolation(void)
+{
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    fail_event(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, writes);
+    TEST_ASSERT_EQUAL_UINT8(1u, image[FLAGS + 4u]);
+    TEST_ASSERT_EQUAL_UINT8(0u, image[FLAGS + 9u]);
+    expect(1u, 9u, 0x12u);
+    pass_event(1u);
+    voltage = 0x34u;
+    fail_event(1u);
+    expect(2u, 4u, 0x34u);
+    fail_event(65535u);
+    TEST_ASSERT_EQUAL_UINT(2u, writes);
+    TEST_ASSERT_EQUAL_UINT8(0x12u, image[SAMPLES + 6u]);
+    TEST_ASSERT_EQUAL_UINT8(0x34u, image[SAMPLES + 14u]);
+    TEST_ASSERT_EQUAL_UINT8(0u, image[FLAGS + 9u]);
+    Dem_Shutdown();
+    boot();
+    expect(1u, 4u, 0x34u);
+    expect(65535u, 2u, 0x34u);
+    expect(2u, 9u, 0x12u);
+}
+#endif /* defined(AOSAR_DEM_DTC_IMMEDIATE_COUNT) */
+#else
 static void test_ram_and_write_retry(void)
 {
     fail_event(1u);
@@ -457,10 +615,14 @@ static void test_ram_and_write_retry(void)
     expect(1u, 4u, 0x87u);
 }
 
+#endif /* defined(AOSAR_DEM_NVM_EXTERNAL_BYTES) */
+
 int main(void)
 {
     UNITY_BEGIN();
+#ifndef AOSAR_DEM_NVM_EXTERNAL_BYTES
     RUN_TEST(test_combined_edges);
+#endif /* !defined(AOSAR_DEM_NVM_EXTERNAL_BYTES) */
     RUN_TEST(test_failed_reader_and_clear);
     RUN_TEST(test_threshold_and_origins);
     RUN_TEST(test_pass_order);
@@ -473,7 +635,17 @@ int main(void)
     RUN_TEST(test_early_pass);
     RUN_TEST(test_early_reports);
 #endif /* Volatile counters */
+#ifdef AOSAR_DEM_NVM_EXTERNAL_BYTES
+    RUN_TEST(test_saved_edges);
+    RUN_TEST(test_saved_retry);
+    RUN_TEST(test_invalid_saved_data);
+#ifdef AOSAR_DEM_DTC_IMMEDIATE_COUNT
+    RUN_TEST(test_saved_replacement);
+    RUN_TEST(test_first_isolation);
+#endif /* defined(AOSAR_DEM_DTC_IMMEDIATE_COUNT) */
+#else
     RUN_TEST(test_ram_and_write_retry);
+#endif /* defined(AOSAR_DEM_NVM_EXTERNAL_BYTES) */
 #ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
     RUN_TEST(test_preliminary_restore);
 #endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */

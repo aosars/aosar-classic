@@ -222,9 +222,9 @@ Every group stays in scope even when an ECU omits it.
 | P1 | 2 | Check types, external Com tables, signal layouts, groups, callbacks, Tx initialization, transfer properties, deadline intervals and events, TP cancellation, diagnostics, retained IF buffers, metadata and optional NORMAL routes alongside TP. Integrate ARXML output and CanTp references |
 | P2 | 2 | Route and cancel IF and TP traffic through PduR and LSduR |
 | P3 | 3 | Exercise CanIf, Det and SchM failure paths |
-| P4 | 5 | Connect Dcm, event memory and inhibition. P1 covers Dem cycles, UDS state, DTC lookup, allocation, overflow, displacement with ordered recovery, clear, aging, live internal and RAM-backed external extended data, per-event RAM or NvM prestorage, optionally persistent freeze frames with calculated or configured numbers, ordinary indicators and explicit block initialization |
+| P4 | 5 | Connect Dcm, event memory and inhibition. P1 covers Dem cycles, UDS state, DTC lookup, allocation, overflow, displacement with ordered recovery, clear, aging, live internal and optionally persistent external extended data, per-event RAM or NvM prestorage, optionally persistent freeze frames with calculated or configured numbers, ordinary indicators and explicit block initialization |
 | P5 | 6 | Coordinate startup, communication and network sleep. P1 already exercises direct ComM users with CanSM and Nm |
-| P6 | 14 | Bind OS, RTE, drivers, storage and the CRC library. P1 checks queued permanent and temporary RAM, initialization writes, DMC v2–v5 recovery and v9–v20 first writes and shutdown with competing entries on one NvM block |
+| P6 | 14 | Bind OS, RTE, drivers, storage and the CRC library. P1 checks queued permanent and temporary RAM, initialization writes, DMC v2–v5 recovery and v9–v22 first writes and shutdown with competing entries on one NvM block |
 | P7 | 30 | Add I/O, supervision, protection, timing and nine more libraries |
 | P8 | 19 | Add CAN XL, LIN, FlexRay, J1939 and bus time synchronization |
 | P9 | 20 | Test Ethernet, IP services, DDS, charging and remote data capture |

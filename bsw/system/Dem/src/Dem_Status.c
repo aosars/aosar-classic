@@ -276,9 +276,15 @@ static uint32 Dem_EarlyMemberCount;
 static uint32 Dem_Capturing; /* One-based DTC during a reader call. */
 #endif                       /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
 #ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
+#ifdef AOSAR_DEM_NVM_EXTERNAL_BYTES
+uint8 Dem_ExternalData[AOSAR_DEM_EXTERNAL_BYTES];
+boolean Dem_ExternalPresent[AOSAR_DEM_EXTERNAL_RECORD_COUNT];
+boolean Dem_ExternalFdc[AOSAR_DEM_DTC_COUNT];
+#else
 static uint8 Dem_ExternalData[AOSAR_DEM_EXTERNAL_BYTES];
 static boolean Dem_ExternalPresent[AOSAR_DEM_EXTERNAL_RECORD_COUNT];
 static boolean Dem_ExternalFdc[AOSAR_DEM_DTC_COUNT];
+#endif                           /* defined(AOSAR_DEM_NVM_EXTERNAL_BYTES) */
 static uint32 Dem_ReadingRecord; /* One-based row during a reader call. */
 #endif                           /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
 /* Serialized reports update the live TF count until pass or clear.
@@ -2147,7 +2153,24 @@ static void Dem_SampleExternal(uint32 record, uint8 api)
         }
     }
     Dem_ExternalPresent[record] = TRUE;
+    if (cfg->Trigger == DEM_EXT_THRESHOLD) {
+        Dem_ExternalFdc[Aosar_DemExtendedElements[cfg->First].DtcIndex] = TRUE;
+    }
     Dem_ReadingRecord = 0u;
+}
+
+static uint8 Dem_ExternalTriggers(uint32 dtc)
+{
+    const Dem_TripType *trip = &Dem_Trips[dtc];
+    uint8 external = trip->After & (0xffu ^ trip->Before) &
+                     (DEM_UDS_STATUS_PDTC | DEM_UDS_STATUS_CDTC);
+    if ((trip->Flags & DEM_TRIP_RISE) != 0u) {
+        external |= DEM_UDS_STATUS_TF;
+    }
+    if (((trip->Flags & DEM_TRIP_FDC) != 0u) && !Dem_ExternalFdc[dtc]) {
+        external |= DEM_EXT_THRESHOLD;
+    }
+    return external;
 }
 
 /* SWS_Dem_01070. A falling TF needs an existing entry. Count falls from
@@ -2174,12 +2197,12 @@ static void Dem_CaptureExternal(uint32 dtc, uint8 triggers, boolean resident,
         } else {
             /* No edge for this record. */
         }
-        for (uint32 j = 0u;
+        /* Only a synchronous first write can have sampled a new row.
+         * Further TF edges and all subsequent falls wait for shutdown. */
+        const uint32 done = (!resident && Dem_ExternalPresent[i]) ? 1u : 0u;
+        for (uint32 j = done;
              (j < count) && (cfg->Update || !Dem_ExternalPresent[i]); ++j) {
             Dem_SampleExternal(i, api);
-            if (cfg->Trigger == DEM_EXT_THRESHOLD) {
-                Dem_ExternalFdc[dtc] = TRUE;
-            }
         }
     }
 }
@@ -2403,14 +2426,7 @@ static void Dem_Admit(uint32 dtc, uint8 api)
 #ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
     /* SWS_Dem_00810. Do not pass extended triggers to the frame sampler. */
     const boolean resident = Dem_Stored(dtc);
-    uint8 external = trip->After & (0xffu ^ trip->Before) &
-                     (DEM_UDS_STATUS_PDTC | DEM_UDS_STATUS_CDTC);
-    if (failed) {
-        external |= DEM_UDS_STATUS_TF;
-    }
-    if (preliminary && !Dem_ExternalFdc[dtc]) {
-        external |= DEM_EXT_THRESHOLD;
-    }
+    const uint8 external = Dem_ExternalTriggers(dtc);
     requested = requested || Dem_ExternalRequested(dtc, external);
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
     if (requested) {
@@ -2462,10 +2478,23 @@ boolean Dem_WasDisplaced(uint32 dtc)
     return Dem_Trips[dtc].Displaced;
 }
 
-void Dem_FirstEntry(uint32 dtc, uint32 victim)
+void Dem_FirstEntry(uint32 dtc, uint32 victim, uint8 api)
 {
     const uint32 first = Dem_FirstIndex(dtc);
     if (first < (AOSAR_DEM_DTC_IMMEDIATE_COUNT)) {
+#ifdef AOSAR_DEM_NVM_EXTERNAL_BYTES
+        /* Admission succeeded. Capture one sample per rising trigger
+         * before aging consumes the trip and before publishing the key. */
+        const uint8 triggers = Dem_ExternalTriggers(dtc);
+        const uint32 end = Dem_ExternalStart(dtc + 1u);
+        for (uint32 i = Dem_ExternalStart(dtc); i < end; ++i) {
+            if ((Aosar_DemExternalRecords[i].Trigger & triggers) != 0u) {
+                Dem_SampleExternal(i, api);
+            }
+        }
+#else
+        (void)api;
+#endif /* defined(AOSAR_DEM_NVM_EXTERNAL_BYTES) */
 #ifdef AOSAR_DEM_DTC_AGING_COUNT
         const uint32 age = Dem_AgingIndex(dtc);
         if (age < (AOSAR_DEM_DTC_AGING_COUNT)) {

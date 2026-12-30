@@ -16,7 +16,7 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1702 distinct entries cover 281 service, callback and scheduler definitions
+The 1704 distinct entries cover 281 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
 The 187 bindings count each definition once, even with several instances.
@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 368 | 29 | 29 | 205 | 156 | 1 | 6 | 0 | 0 |
+| Dem | 370 | 29 | 29 | 205 | 158 | 1 | 6 | 0 | 0 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1702 | 281 | 187 | 1149 | 338 | 2 | 187 | 10 | 16 |
+| Total | 1704 | 281 | 187 | 1149 | 340 | 2 | 187 | 10 | 16 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1689,7 +1689,7 @@ in v3 and a target-only definition in v9, then verifies recovery.
 `test_poll_initialization` compares the failed initialization write to
 a full clean record. `test_early_first` keeps that failure visible
 through a successful first write. `test_shared_failure` changes just
-one restored v3 or v9–v20 counter and checks every byte including the CRC.
+one restored v3 or v9–v22 counter and checks every byte including the CRC.
 Zero-slot v9 clients also link without a backend (E13 and V01).
 A separate C99 check covered eight [v9 development samples](dem.md#evidence-and-limits)
 with the original generated Dem tables and shutdown images.
@@ -1714,7 +1714,7 @@ host evidence in E15. Callback access (SWS_Dem_00995) remains a gap.
 For SWS_Dem_00997, a nested read of the record being sampled returns
 `E_NOT_OK` without modifying the outputs.
 
-E17 covers [RAM external records](dem.md#external-extended-data).
+E17 covers [RAM and NvM external records](dem.md#external-extended-data).
 The [host tests](../tests/integration/dem/native/test_external.c)
 pair first-only and updating policies for all five triggers. Combined
 members, repeated edges, mixed live and stored bytes (E14), short
@@ -1726,11 +1726,32 @@ a pass cannot reserve a slot ahead of a competing failure.
 For SWS_Dem_00167 (E04), `test_early_pass` restores a resident before
 processing its deferred pass. Aging, clear, displacement, failed writes
 and restart exercise entry lifetime. `test_preliminary_restore` checks an FDC admission
-while the saved snapshot gate still inhibits capture.
+by a RAM external record while the saved snapshot gate inhibits capture.
+With persistent external data, the external gate also survives clear
+and restart until the next cycle.
+
+For SWS_Dem_00468 and SWS_Dem_00817, `test_saved_edges` restores external
+bytes without reading the sensors and evaluates internal elements live.
+`test_first_isolation` checks the saved block before and after a second
+origin writes (E09, SWS_Dem_01237 and SWS_Dem_01238).
+`test_saved_replacement` verifies that a failed first write does not leak
+the replacement into a different origin's write. A successful re-entry
+removes the previously saved samples.
+`test_saved_retry` covers failed writes, a zero sample, failed reader
+padding and eviction. The explicit shutdown retry remains a deviation
+from SWS_Dem_00579. For SWS_Dem_00339 and SWS_Dem_00578 (E04),
+`test_invalid_saved_data` recomputes the CRC after changing validity,
+gate, ownership or unused bytes and verifies reset of the whole state.
+ECUC_Dem_00696 and ECUC_Dem_00697 (E04) trace the optional single block
+and its resolved ID to `NvM_Block`. [Block tests](../tests/integration/dem.cmake)
+reject ID 1 and preserve the opaque v21/v22 tail during counter updates.
+Both rows stay P. The host consumes the resolved ID and does not resolve
+symbolic references or support a multi-block layout.
+
 The [configuration suite](../tests/integration/dem_external.cmake)
 rejects wrong offsets, widths, triggers, class ownership (E09),
 conflicting policies and target drift. P covers task-time sampling,
-bounded TF and passed edges, volatile gates, test-failed destinations,
+bounded TF and passed edges, RAM-only gate lifetime, test-failed destinations,
 C readers only and the limited ECUC projection. ECUC_Dem_00668,
 00990, 00951 and 00647 trace the normal C signature in `Dem_Externals.h`
 to the reader calls in `test_external.c`. Port, proxy and monitor-data
@@ -1761,8 +1782,8 @@ across debounce writes.
 E16 covers [diagnostic snapshots](dem.md#diagnostic-snapshots).
 For SWS_Dem_00039, `test_first_record` and `test_restore` check the
 event-specific DID bytes and shared access by combined members.
-SWS_Dem_00796 remains P. Entries retain snapshots and RAM external
-records. Internal values are live. External samples expire on restart.
+SWS_Dem_00796 remains P. Entries can retain snapshots and external
+records together. Internal values are live. Only RAM samples expire on restart.
 The [host suite](../tests/integration/dem/native/test_freeze.c)
 checks admission, one or more DIDs in reference order and raw reads
 through combined members. Together with E14, `test_first_record` covers
@@ -1877,7 +1898,7 @@ SWS_Dem_00579 is D. The host acts on failed NvM writes. It rolls back
 the staged first write and allows a failed shutdown to be retried.
 `test_retry` checks that neither failure resamples the frame.
 
-H covers a serial host with client 0 and DMC v2–v5 or v9–v20 for stored state.
+H covers a serial host with client 0 and DMC v2–v5 or v9–v22 for stored state.
 SWS_Dem_00339, SWS_Dem_00578 and SWS_Dem_00102 retain P. Only the
 native owner repairs all state in its single block. Counter-only mode
 requires the application to recover shared data. Service definitions
@@ -1903,7 +1924,7 @@ MemIf remain open.
 | E14 | P | [SWS_Dem_01190][E14] | Extended data by event |
 | E15 | H | [SWS_Dem_00011][E15] | Occurrence counter per resident entry |
 | E16 | P | [SWS_Dem_01191][E16] | UDS freeze frames |
-| E17 | P | [SWS_Dem_00809][E17] | External extended records in RAM |
+| E17 | P | [SWS_Dem_00809][E17] | External extended records in RAM and NvM |
 | V01 | H | [SWS_NvM_00195][V01] | Single-block queue and result |
 
 [E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271

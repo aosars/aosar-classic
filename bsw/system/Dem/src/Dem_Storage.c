@@ -122,11 +122,12 @@ static sint16 Dem_Decode(uint32 slot)
 #endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
 
 #ifdef AOSAR_DEM_NVM_ENTRY_COUNT
-/* Each origin has count, overflow and Capacity slots. The optional
- * frames and prestored candidates precede zero padding and CRC. */
+/* Each origin has count, overflow and Capacity slots. Optional tails
+ * follow in order: frames, prestored candidates, external records. */
+#define DEM_EXT_FLAGS        ((AOSAR_DEM_NVM_RECORD) - 4u - DEM_EXTERNAL_BYTES)
+#define DEM_CANDIDATE_OFFSET (DEM_EXT_FLAGS - DEM_PRESTORE_BYTES)
 #define DEM_ENTRY_OFFSET \
-    ((AOSAR_DEM_NVM_RECORD) - 4u - DEM_PRESTORE_BYTES - DEM_FRAME_BYTES - \
-     DEM_ENTRY_BYTES)
+    (DEM_CANDIDATE_OFFSET - DEM_FRAME_BYTES - DEM_ENTRY_BYTES)
 
 static uint32 Dem_OriginOffset(uint32 memory)
 {
@@ -158,6 +159,56 @@ static boolean Dem_Contains(uint32 offset, uint32 count, uint32 key)
     }
     return FALSE;
 }
+
+#ifdef AOSAR_DEM_NVM_EXTERNAL_BYTES
+#define DEM_EXT_GATES (DEM_EXT_FLAGS + (AOSAR_DEM_EXTERNAL_RECORD_COUNT))
+#define DEM_EXT_DATA  (DEM_EXT_GATES + (AOSAR_DEM_DTC_COUNT))
+
+static uint32 Dem_ExternalEnd(uint32 record)
+{
+    return ((record + 1u) < (AOSAR_DEM_EXTERNAL_RECORD_COUNT))
+               ? Aosar_DemExternalRecords[record + 1u].Offset
+               : (AOSAR_DEM_EXTERNAL_BYTES);
+}
+
+/* SWS_Dem_00339, SWS_Dem_00811. A cycle gate may outlive its entry.
+ * A sample requires a saved key, including when every byte is zero. */
+static boolean Dem_ValidSavedExternal(void)
+{
+    for (uint32 dtc = 0u; dtc < (AOSAR_DEM_DTC_COUNT); ++dtc) {
+        const uint8 gate = NvM_Block.Ram[DEM_EXT_GATES + dtc];
+        if ((gate > 1u) ||
+            ((gate != 0u) && !Dem_ExternalRequested(dtc, DEM_EXT_THRESHOLD))) {
+            return FALSE;
+        }
+        const uint32 end = Dem_ExternalStart(dtc + 1u);
+        boolean resident = FALSE;
+        for (uint32 i = Dem_ExternalStart(dtc); i < end; ++i) {
+            const uint8 flag = NvM_Block.Ram[DEM_EXT_FLAGS + i];
+            if (flag == 0u) {
+                const uint32 stop = Dem_ExternalEnd(i);
+                for (uint32 j = Aosar_DemExternalRecords[i].Offset; j < stop;
+                     ++j) {
+                    if (NvM_Block.Ram[DEM_EXT_DATA + j] != 0u) {
+                        return FALSE;
+                    }
+                }
+            } else if (flag != 1u) {
+                return FALSE;
+            } else if (!resident) {
+                const uint32 origin = Dem_OriginOffset(Dem_MemoryOf(dtc));
+                if (!Dem_Contains(origin, NvM_Block.Ram[origin], dtc + 1u)) {
+                    return FALSE;
+                }
+                resident = TRUE;
+            } else {
+                /* The same key owns every record in this range. */
+            }
+        }
+    }
+    return TRUE;
+}
+#endif /* defined(AOSAR_DEM_NVM_EXTERNAL_BYTES) */
 
 #ifdef AOSAR_DEM_NVM_FREEZE_BYTES
 #define DEM_FRAME_COUNT_OFFSET (DEM_ENTRY_OFFSET + DEM_ENTRY_BYTES)
@@ -260,18 +311,26 @@ static boolean Dem_DisplacedMember(uint32 event)
  * A cycle gate alone cannot, since it survives release of the entry. */
 static boolean Dem_PreliminarySlot(uint32 dtc)
 {
-#if defined(DEM_FRAME_FDC) && defined(AOSAR_DEM_NVM_FREEZE_BYTES)
-#ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
-    /* A RAM record can re-admit a cleared DTC while its stored frame
-     * is still inhibited. The volatile sample leaves no validity bit. */
-    if (Dem_ExternalRequested(dtc, DEM_EXT_THRESHOLD)) {
-        return TRUE;
-    }
-#endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
     if (Aosar_DemMemories[Dem_MemoryOf(dtc)].Trigger ==
         AOSAR_DEM_TRIGGER_ON_FDC_THRESHOLD) {
         return TRUE;
     }
+#ifdef AOSAR_DEM_NVM_EXTERNAL_BYTES
+    const uint32 stop = Dem_ExternalStart(dtc + 1u);
+    for (uint32 i = Dem_ExternalStart(dtc); i < stop; ++i) {
+        if ((Aosar_DemExternalRecords[i].Trigger == DEM_EXT_THRESHOLD) &&
+            (NvM_Block.Ram[DEM_EXT_FLAGS + i] == 1u)) {
+            return TRUE;
+        }
+    }
+#elif defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT)
+    /* A RAM record can admit a cleared DTC while its stored frame is
+     * still inhibited. The volatile sample leaves no validity bit. */
+    if (Dem_ExternalRequested(dtc, DEM_EXT_THRESHOLD)) {
+        return TRUE;
+    }
+#endif /* External threshold source */
+#if defined(DEM_FRAME_FDC) && defined(AOSAR_DEM_NVM_FREEZE_BYTES)
     const uint32 end = Dem_RecordStart(dtc + 1u);
     boolean sampled = FALSE;
     for (uint32 i = Dem_RecordStart(dtc); i < end; ++i) {
@@ -283,9 +342,11 @@ static boolean Dem_PreliminarySlot(uint32 dtc)
         }
     }
     return sampled;
+#elif defined(DEM_FRAME_FDC)
+    return Dem_FrameRequested(dtc, DEM_FRAME_THRESHOLD);
 #else
-    return Dem_FdcSource(dtc);
-#endif /* Stored FDC records */
+    return FALSE;
+#endif /* Stored or volatile FDC frames */
 }
 
 /* A resident must have a mapped member. Only FDC can precede a failure. */
@@ -640,7 +701,6 @@ static boolean Dem_ValidAge(uint32 i)
 #ifdef AOSAR_DEM_PRESTORE_NVM_COUNT
 /* The validated event subset fixes both row order and individual widths.
  * A prestored sample needs neither a resident DTC nor a valid record. */
-#define DEM_CANDIDATE_OFFSET ((AOSAR_DEM_NVM_RECORD) - 4u - DEM_PRESTORE_BYTES)
 
 static uint32 Dem_CandidateWidth(uint32 dtc)
 {
@@ -684,6 +744,11 @@ static boolean Dem_ValidState(void)
     if (!Dem_ValidEntries()) {
         return FALSE;
     }
+#ifdef AOSAR_DEM_NVM_EXTERNAL_BYTES
+    if (!Dem_ValidSavedExternal()) {
+        return FALSE;
+    }
+#endif /* defined(AOSAR_DEM_NVM_EXTERNAL_BYTES) */
 #ifdef AOSAR_DEM_NVM_FREEZE_BYTES
     if (!Dem_ValidSavedFrames()) {
         return FALSE;
@@ -822,6 +887,17 @@ boolean Dem_Restore(void)
     }
 #endif /* defined(DEM_HAS_COUNTER_SLOTS) */
 #ifdef AOSAR_NATIVE_DEM_STATUS
+#ifdef AOSAR_DEM_NVM_EXTERNAL_BYTES
+    for (uint32 i = 0u; i < (AOSAR_DEM_EXTERNAL_RECORD_COUNT); ++i) {
+        Dem_ExternalPresent[i] = NvM_Block.Ram[DEM_EXT_FLAGS + i] != 0u;
+    }
+    for (uint32 i = 0u; i < (AOSAR_DEM_DTC_COUNT); ++i) {
+        Dem_ExternalFdc[i] = NvM_Block.Ram[DEM_EXT_GATES + i] != 0u;
+    }
+    for (uint32 i = 0u; i < (AOSAR_DEM_EXTERNAL_BYTES); ++i) {
+        Dem_ExternalData[i] = NvM_Block.Ram[DEM_EXT_DATA + i];
+    }
+#endif /* defined(AOSAR_DEM_NVM_EXTERNAL_BYTES) */
 #ifdef AOSAR_DEM_NVM_FREEZE_BYTES
     for (uint32 i = 0u; i < (AOSAR_DEM_DTC_COUNT); ++i) {
         Dem_FrameCount[i] = NvM_Block.Ram[DEM_FRAME_COUNT_OFFSET + i];
@@ -982,6 +1058,26 @@ static void Dem_PutByte(uint32 offset, uint8 value)
     }
 }
 
+#ifdef AOSAR_DEM_NVM_EXTERNAL_BYTES
+/* SWS_Dem_00468, SWS_Dem_00817. Only sampled external elements occupy
+ * bytes. Removing a saved key leaves its committed cycle gate alone. */
+static void Dem_EncodeExternal(uint32 dtc, boolean keep)
+{
+    if (keep) {
+        Dem_PutByte(DEM_EXT_GATES + dtc, Dem_ExternalFdc[dtc] ? 1u : 0u);
+    }
+    const uint32 end = Dem_ExternalStart(dtc + 1u);
+    for (uint32 i = Dem_ExternalStart(dtc); i < end; ++i) {
+        const boolean valid = keep && Dem_ExternalPresent[i];
+        Dem_PutByte(DEM_EXT_FLAGS + i, valid ? 1u : 0u);
+        const uint32 stop = Dem_ExternalEnd(i);
+        for (uint32 j = Aosar_DemExternalRecords[i].Offset; j < stop; ++j) {
+            Dem_PutByte(DEM_EXT_DATA + j, valid ? Dem_ExternalData[j] : 0u);
+        }
+    }
+}
+#endif /* defined(AOSAR_DEM_NVM_EXTERNAL_BYTES) */
+
 #ifdef AOSAR_DEM_PRESTORE_NVM_COUNT
 /* SWS_Dem_01320, SWS_Dem_01321. Publish new candidates at shutdown.
  * An immediate write only invalidates spent rows of its own key. */
@@ -1076,6 +1172,9 @@ static void Dem_RemoveKey(uint32 dtc, boolean displaced)
 #ifdef AOSAR_DEM_NVM_FREEZE_BYTES
     Dem_EncodeFrame(dtc, 0u);
 #endif /* defined(AOSAR_DEM_NVM_FREEZE_BYTES) */
+#ifdef AOSAR_DEM_NVM_EXTERNAL_BYTES
+    Dem_EncodeExternal(dtc, FALSE);
+#endif /* defined(AOSAR_DEM_NVM_EXTERNAL_BYTES) */
     uint8 mask = DEM_UDS_STATUS_CDTC | DEM_UDS_STATUS_PDTC;
 #ifdef AOSAR_DEM_DTC_AGING_COUNT
     mask |= Dem_PolicyBit(AOSAR_DEM_AGING_CLEAR_TFSLC, DEM_UDS_STATUS_TFSLC);
@@ -1214,6 +1313,9 @@ void Dem_StoreFirst(uint32 index, uint32 victim)
     Dem_Dirty = TRUE;
 #ifdef AOSAR_DEM_NVM_ENTRY_COUNT
     Dem_StoreKey(Aosar_DemImmediateDtcs[index], victim);
+#ifdef AOSAR_DEM_NVM_EXTERNAL_BYTES
+    Dem_EncodeExternal(Aosar_DemImmediateDtcs[index], TRUE);
+#endif /* defined(AOSAR_DEM_NVM_EXTERNAL_BYTES) */
 #ifdef AOSAR_DEM_PRESTORE_NVM_COUNT
     Dem_EncodeCandidates(Aosar_DemImmediateDtcs[index]);
 #endif /* defined(AOSAR_DEM_PRESTORE_NVM_COUNT) */
@@ -1255,6 +1357,11 @@ boolean Dem_Save(void)
     }
 #endif /* defined(DEM_HAS_COUNTER_SLOTS) */
 #ifdef AOSAR_NATIVE_DEM_STATUS
+#ifdef AOSAR_DEM_NVM_EXTERNAL_BYTES
+    for (uint32 dtc = 0u; dtc < (AOSAR_DEM_DTC_COUNT); ++dtc) {
+        Dem_EncodeExternal(dtc, TRUE);
+    }
+#endif /* defined(AOSAR_DEM_NVM_EXTERNAL_BYTES) */
 #ifdef AOSAR_DEM_PRESTORE_NVM_COUNT
     Dem_EncodeCandidates(AOSAR_DEM_DTC_COUNT);
 #endif /* defined(AOSAR_DEM_PRESTORE_NVM_COUNT) */

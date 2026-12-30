@@ -52,6 +52,45 @@ if(cross)
         "Invalid Dem external record types")
 endif()
 
+# Thirteen flag bytes, five cycle gates and fifteen external bytes.
+function(saved_external base det immediate)
+    file(READ "${keys}" header)
+    file(READ "${block}" original)
+    string(REGEX MATCH "NVM_RECORD ([0-9]+)u" record "${original}")
+    math(EXPR length "${CMAKE_MATCH_1} + 33")
+    string(REGEX MATCH "NVM_BYTES [0-9]+u" capacity "${original}")
+    change("${block}" "${capacity}" "NVM_BYTES 224u")
+    change("${block}" "${record}" "NVM_RECORD ${length}u")
+    math(EXPR version "21 + ((${base} - 9) % 2)")
+    string(CONCAT layout "NVM_STATE_VERSION ${version}u\n"
+        "#define AOSAR_DEM_NVM_EXTERNAL_BASE ${base}u\n"
+        "#define AOSAR_DEM_NVM_EXTERNAL_BYTES 33u")
+    change("${block}" "NVM_STATE_VERSION ${base}u" "${layout}")
+    if(immediate)
+        change("${keys}" "#ifdef AOSAR_DEM_NVM_IMMEDIATE_COUNT"
+            "#ifdef AOSAR_DEM_NVM_ENTRY_COUNT")
+    endif()
+    run_dem(${det})
+    accept_config()
+    if(base EQUAL 9)
+        reject_change("${block}" "EXTERNAL_BASE 9u" "EXTERNAL_BASE 10u"
+            "Invalid Dem external data version")
+        reject_change("${block}" "EXTERNAL_BYTES 33u" "EXTERNAL_BYTES 32u"
+            "Invalid Dem external storage size")
+        reject_change("${block}" "#define AOSAR_DEM_NVM_EXTERNAL_BASE 9u" ""
+            "Incomplete Dem nonvolatile external data")
+        accept_config()
+        if(cross)
+            reject_target("${block}" "#define AOSAR_DEM_NVM_EXTERNAL_BYTES 33u"
+                "#define AOSAR_DEM_NVM_EXTERNAL_BYTES 32u"
+                "Inconsistent AOSAR_DEM_NVM_EXTERNAL_BYTES")
+        endif()
+    endif()
+    write_input("${keys}" "${header}")
+    write_input("${block}" "${original}")
+endfunction()
+saved_external(9 OFF ON)
+
 # Reuse the stored threshold frames from dem_freeze on both buses.
 function(shared_threshold base version total det)
     file(READ "${keys}" header)
@@ -73,6 +112,21 @@ function(shared_threshold base version total det)
         "NVM_RECORD ${total}u\n#define AOSAR_DEM_NVM_FREEZE_BYTES 74u")
     run_dem(${det})
     accept_config()
+    saved_external(${version} ${det} OFF)
+    math(EXPR prefix "${version} + 2")
+    math(EXPR size "${total} + 7")
+    string(CONCAT candidates "NVM_STATE_VERSION ${prefix}u\n"
+        "#define AOSAR_DEM_NVM_PRESTORE_BASE ${version}u\n"
+        "#define AOSAR_DEM_NVM_PRESTORE_BYTES 7u")
+    change("${block}" "NVM_STATE_VERSION ${version}u" "${candidates}")
+    change("${block}" "NVM_RECORD ${total}u" "NVM_RECORD ${size}u")
+    string(CONCAT pool "${frames}\n"
+        "#define AOSAR_DEM_PRESTORE_EVENT_COUNT 3u\n"
+        "#define AOSAR_DEM_PRESTORE_SLOTS 2u\n"
+        "#define AOSAR_DEM_PRESTORE_WIDTH 4u\n"
+        "#define AOSAR_DEM_PRESTORE_NVM_COUNT 2u")
+    change("${keys}" "${frames}" "${pool}")
+    saved_external(${prefix} ${det} ON)
     write_input("${block}" "${original}")
     write_input("${keys}" "${header}")
     write_input("${dtc}" "${table}")
@@ -90,6 +144,7 @@ change("${dtc}" "ON_TEST_FAILED }"
 run_dem(ON)
 accept_config()
 
+saved_external(10 ON ON)
 shared_threshold(10 18 168 ON)
 
 # Volatile debounce counters allow reports in the early window.
@@ -99,3 +154,4 @@ change("${c}" "-1, TRUE, 2" "-1, FALSE, 2")
 change("${c}" "TRUE, 0 }\n    };" "FALSE, 0 }\n    };")
 run_dem(ON)
 accept_config()
+saved_external(10 ON OFF)

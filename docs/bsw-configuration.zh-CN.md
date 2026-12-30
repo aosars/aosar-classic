@@ -1359,7 +1359,7 @@ const uint16 Aosar_DemPrestoreNvMEvents[AOSAR_DEM_PRESTORE_NVM_COUNT] = {
 #define AOSAR_DEM_NVM_PRESTORE_BYTES 9u
 ```
 
-按下文规则计算基础版本（9～18）。奇数基础版本将实际 `AOSAR_DEM_NVM_STATE_VERSION`
+按下文规则计算基础版本（9～18）。未启用外部记录持久化时，奇数基础版本将 `AOSAR_DEM_NVM_STATE_VERSION`
 设为 19，偶数设为 20。保留原快照段，每个列出的事件在 `AOSAR_DEM_NVM_RECORD`
 中增加一个有效字节和一帧数据，块长不足时才扩容。例如 160 字节块中的版本 17 记录
 从 129 增至 138 字节。新布局 ID 须绑定基础版本、持久化事件列表、预存池容量、DTC 映射、
@@ -1438,14 +1438,31 @@ DID、元素顺序、宽度和读取函数，即使正式记录仅驻留 RAM 也
 [测试表](../tests/integration/dem/native/Aosar_DemDtc_Cfg.c)的选择器 6 和 7 分别为一字节和两字节。
 按 4、7、5、6 排列的记录占用三字节，读取时返回五字节。
 
+**可选的持久化。** 使用 RAM 外部记录时省略以下两个宏。需要持久化时使用有序块，
+先选择包含快照和事件候选段的实际前缀，再在 `Aosar_DemNvM_Cfg.h` 中同时定义两个宏。
+
+| 宏 | 取值 |
+| --- | --- |
+| `AOSAR_DEM_NVM_EXTERNAL_BASE` | 追加外部记录前的实际版本号，范围 9～20 |
+| `AOSAR_DEM_NVM_EXTERNAL_BYTES` | `AOSAR_DEM_EXTERNAL_RECORD_COUNT` + `AOSAR_DEM_DTC_COUNT` + `AOSAR_DEM_EXTERNAL_BYTES` |
+
+前缀为奇数时将最终的 `AOSAR_DEM_NVM_STATE_VERSION` 设为 21，偶数时设为 22。
+若前缀为版本 20，保留原 `AOSAR_DEM_NVM_PRESTORE_BASE` 和候选段长度。
+将外部段长度加到 `AOSAR_DEM_NVM_RECORD` 一次，并检查块容量。
+没有 FDC 记录的 DTC 也保留一个循环标志字节，始终为零。
+13 条外部记录、5 个 DTC 和 15 字节样本共增加 33 字节。
+新布局 ID 须绑定前缀和最终版本、记录所属 DTC、编号、顺序、触发及更新策略、
+元素顺序、宽度、偏移、读取函数标识、FDC 来源及循环。主机只检查各表 ID 一致性，
+其计算由配置器负责。布局变化后须显式初始化或由应用迁移。
+
 使用编号 5 时，在 `Aosar_DemDtc_Cfg.h` 中将
 `AOSAR_DEM_OCCURRENCE` 定义为 `STD_ON`，否则省略该宏。
 若开启计数但没有映射记录使用编号 5，配置检查会拒绝该配置。
 开启计数后，每个存储区提供 `Aosar_DemOccurrenceType Occurrence` 字段，
 按[计数策略](dem.zh-CN.md#发生次数)选择 `AOSAR_DEM_PROCESS_OCCCTR_CDTC`（0）
-或 `AOSAR_DEM_PROCESS_OCCCTR_TF`（1）。此配置面向非 OBD UDS，计数使用 RAM 或 DMC 版本 10、12、14、16、18、20。
+或 `AOSAR_DEM_PROCESS_OCCCTR_TF`（1）。此配置面向非 OBD UDS，计数使用 RAM 或 DMC 版本 10、12、14、16、18、20、22。
 
-版本 10、12、14、16、18 和 20 统计循环配置中 `Adaptable` 为真且所属存储区采用 CDTC 策略的映射事件数。
+版本 10、12、14、16、18、20 和 22 统计循环配置中 `Adaptable` 为真且所属存储区采用 CDTC 策略的映射事件数。
 大于零时在 DTC 头文件中把 `AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT` 定义为该数值。
 组合条目中的每个符合条件的成员单独计入。数量为零、仅用 RAM 或采用早期版本时省略此宏。
 Dem 在 PreInit 接受上报前核对数量。该值仅决定启动所需 RAM。
@@ -1493,7 +1510,7 @@ Classic 按镜像格式和原生状态支持推导 `DEM_OWNS_BLOCK`。
 原生和 Generic 构建均拒绝预定义该宏，即使取值为 `STD_OFF`。
 仅管理计数的客户端必须保留应用持有的其他状态。
 
-布局 ID、DMC 版本（2～5、9～20）、分段数量和记录长度须匹配。只计算启用的段，
+布局 ID、DMC 版本（2～5、9～22）、分段数量和记录长度须匹配。只计算启用的段，
 仅注册灯 ID 不占存储空间。两端检查字段位宽、表容量、组合和可选 FDC 设置。
 目标端单独变更的表初始化值仍须另行核对。
 

@@ -162,10 +162,23 @@ reject_change("${block}" "PRESTORE_BASE 18u" "PRESTORE_BASE 17u"
 reject_change("${block}" "NVM_RECORD 88u" "NVM_RECORD 87u"
     "Invalid shared Dem image")
 run_dem(OFF)
+function(opaque_external base version record length)
+    file(READ "${block}" original)
+    string(CONCAT layout "NVM_STATE_VERSION ${version}u\n"
+        "#define AOSAR_DEM_NVM_EXTERNAL_BASE ${base}u\n"
+        "#define AOSAR_DEM_NVM_EXTERNAL_BYTES 4u")
+    change("${block}" "NVM_STATE_VERSION ${base}u" "${layout}")
+    change("${block}" "NVM_RECORD ${record}u" "NVM_RECORD ${length}u")
+    change("${block}" "NVM_BYTES 88u" "NVM_BYTES 92u")
+    run_dem(OFF)
+    write_input("${block}" "${original}")
+endfunction()
+opaque_external(20 22 88 92)
 change("${block}" "NVM_RECORD 88u" "NVM_RECORD 86u")
 change("${block}" "STATE_VERSION 20u" "STATE_VERSION 19u")
 change("${block}" "PRESTORE_BASE 18u" "PRESTORE_BASE 17u")
 run_dem(OFF)
+opaque_external(19 21 86 90)
 write_input("${block}" "${shared}")
 accept_config()
 
