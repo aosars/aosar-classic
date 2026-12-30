@@ -161,6 +161,9 @@ typedef struct
 #define DEM_TRIP_LIMIT 0x04u
 #define DEM_TRIP_PASS  0x08u
 #define DEM_TRIP_RISE  0x10u
+#ifdef AOSAR_DEM_CYCLE_COUNTERS
+#define DEM_TRIP_END 0x40u
+#endif /* defined(AOSAR_DEM_CYCLE_COUNTERS) */
 #ifdef AOSAR_DEM_DTC_AGING_COUNT
 #define DEM_TRIP_AFTER_FDC 0x20u
 #endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
@@ -710,13 +713,12 @@ static boolean Dem_Confirms(uint32 i, boolean failed)
 }
 
 #ifdef AOSAR_NATIVE_DEM_DTC
-#ifdef DEM_COUNT_RISES
+#if defined(DEM_COUNT_RISES) || defined(AOSAR_DEM_CYCLE_COUNTERS)
 static uint8 Dem_Increment(uint8 value)
 {
     return (value < 255u) ? (uint8)((uint32)value + 1u) : value;
 }
-
-#endif /* defined(DEM_COUNT_RISES) */
+#endif /* Edge and cycle counters */
 #ifdef AOSAR_DEM_OCCURRENCE
 /* SWS_Dem_00524, SWS_Dem_00580. A later confirmation must not
  * retroactively qualify earlier edges in the same batch. */
@@ -1649,6 +1651,41 @@ static void Dem_AdvanceAging(const boolean *restart)
 }
 #endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
 
+#ifdef AOSAR_DEM_CYCLE_COUNTERS
+/* SWS_Dem_00773, 00777, 00781, 01360. Admission has drained the trip
+ * queue. Fold unmasked TFTOC before resetting any member. Consume each
+ * combined code once, even when its members are not adjacent. */
+static void Dem_CountCycles(const boolean *restart)
+{
+    for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
+        const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
+        const uint32 event = link->EventIndex;
+        if (restart[Aosar_DemEventCycles[event].CycleIndex]) {
+            Dem_TripType *trip = &Dem_Trips[link->DtcIndex];
+            trip->Flags |= DEM_TRIP_END;
+            if ((Dem_History[event].Bits & DEM_UDS_STATUS_TFTOC) != 0u) {
+                trip->Flags |= DEM_TRIP_FAIL;
+            }
+        }
+    }
+    for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
+        const uint32 dtc = Aosar_DemEventDtcs[i].DtcIndex;
+        Dem_TripType *trip = &Dem_Trips[dtc];
+        if ((trip->Flags & DEM_TRIP_END) != 0u) {
+            Dem_CycleCountsType *counts = Dem_CycleCounts(dtc);
+            if (counts != NULL_PTR) {
+                counts->SinceLast = Dem_Increment(counts->SinceLast);
+                counts->SinceFirst = Dem_Increment(counts->SinceFirst);
+                if ((trip->Flags & DEM_TRIP_FAIL) != 0u) {
+                    counts->Failed = Dem_Increment(counts->Failed);
+                }
+            }
+            trip->Flags = 0u;
+        }
+    }
+}
+#endif /* defined(AOSAR_DEM_CYCLE_COUNTERS) */
+
 /* Walk the already checked acyclic graph without depending on ID order.
  * Compute the entire set before consuming any qualification. */
 static void Dem_RestartCycles(void)
@@ -1665,6 +1702,9 @@ static void Dem_RestartCycles(void)
 #ifdef AOSAR_DEM_DTC_AGING_COUNT
     Dem_AdvanceAging(restart);
 #endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
+#ifdef AOSAR_DEM_CYCLE_COUNTERS
+    Dem_CountCycles(restart);
+#endif /* defined(AOSAR_DEM_CYCLE_COUNTERS) */
     for (uint32 i = 0u; i < (AOSAR_DEM_CYCLE_COUNT); ++i) {
         if (restart[i]) {
             Dem_Qualified[i] = FALSE;
@@ -2392,6 +2432,9 @@ static Std_ReturnType Dem_ReadExtended(uint32 start, uint32 rows, uint8 *data,
         return DEM_BUFFER_TOO_SMALL;
     }
     /* SWS_Dem_00817: internal values remain live. */
+#ifdef AOSAR_DEM_CYCLE_COUNTERS
+    const Dem_CycleCountsType *counts = Dem_CycleCounts(dtc);
+#endif /* defined(AOSAR_DEM_CYCLE_COUNTERS) */
     const Aosar_DemAgingStatusType age = Dem_EntryAging(dtc, TRUE);
     uint8 values[DEM_EXT_LAST + 1u] = {
         [DEM_EXT_AGING_UP] = age.Up,
@@ -2454,6 +2497,22 @@ static Std_ReturnType Dem_ReadExtended(uint32 start, uint32 rows, uint8 *data,
             continue;
         }
 #endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
+#ifdef AOSAR_DEM_CYCLE_COUNTERS
+        if (Dem_CycleElement(kind)) {
+            if (counts == NULL_PTR) {
+                /* Aging released the slot during a protected read. */
+                data[pos] = 0u;
+            } else if (kind == DEM_EXT_SINCE_LAST) {
+                data[pos] = counts->SinceLast;
+            } else if (kind == DEM_EXT_SINCE_FIRST) {
+                data[pos] = counts->SinceFirst;
+            } else {
+                data[pos] = counts->Failed;
+            }
+            ++pos;
+            continue;
+        }
+#endif /* defined(AOSAR_DEM_CYCLE_COUNTERS) */
         data[pos] = values[kind];
         ++pos;
     }
@@ -3067,6 +3126,15 @@ static void Dem_Admit(uint32 dtc, uint8 api)
     const boolean pending = ((trip->After & DEM_UDS_STATUS_PDTC) != 0u) &&
                             ((trip->Before & DEM_UDS_STATUS_PDTC) == 0u);
     const boolean preliminary = (trip->Flags & DEM_TRIP_FDC) != 0u;
+#ifdef AOSAR_DEM_CYCLE_COUNTERS
+    /* SWS_Dem_00772. A qualified failure can leave combined TF high. */
+    if ((trip->Flags & DEM_TRIP_FAIL) != 0u) {
+        Dem_CycleCountsType *counts = Dem_CycleCounts(dtc);
+        if (counts != NULL_PTR) {
+            counts->SinceLast = 0u;
+        }
+    }
+#endif /* defined(AOSAR_DEM_CYCLE_COUNTERS) */
     uint8 triggers = failed ? DEM_UDS_STATUS_TF : 0u;
     boolean requested =
         (confirmed &&

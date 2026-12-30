@@ -16,7 +16,7 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1800 distinct entries cover 300 service, callback and scheduler definitions
+The 1819 distinct entries cover 300 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
 The 206 bindings count each definition once, even with several instances.
@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 466 | 48 | 48 | 267 | 187 | 1 | 6 | 0 | 5 |
+| Dem | 485 | 48 | 48 | 280 | 187 | 1 | 12 | 0 | 5 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1800 | 300 | 206 | 1211 | 369 | 2 | 187 | 10 | 21 |
+| Total | 1819 | 300 | 206 | 1224 | 369 | 2 | 193 | 10 | 21 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1745,7 +1745,17 @@ checks whole-block recovery (00339, 00578). Explicit shutdown retry
 retains the 00579 deviation. The counter-only fixture checks that
 a write preserves all 14 peak bytes in both versions.
 
-E14 keeps the API and ECUC rows at P. The profile supports eight internal
+E14 covers [operation cycle counters](dem.md#operation-cycle-counters)
+in RAM. `test_cycle_counts` covers a combined member reaching the failed
+threshold, untested and dependent cycles, separate origins and locked
+retries (00772, 00773, 00777, 00781). `test_cycle_order` checks fresh
+admission, reordering, displacement and restore. `test_cycle_limits`
+saturates all three bytes (01358–01360). `test_mixed_cycles` covers
+early FDC admission, locked aging and recovery from existing layouts.
+Event and DTC reads cover 00984, 00775, 00779 and 00820–00822.
+The two tested-only elements remain gaps (01402–01407).
+
+E14 keeps the API and ECUC rows at P. The profile supports eleven internal
 values and external readers. Event reads use 0x01 to 0xEF. Reentrancy and full ECUC
 references remain open. SWS_Dem_00471 now has
 host evidence in E15. Callback access (SWS_Dem_00995) remains a gap.

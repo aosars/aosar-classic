@@ -138,6 +138,30 @@ function(saved_external base det immediate)
             run_dem(${det})
             accept_config()
         endif()
+        # Internal counters share a record with two sampled readers.
+        file(READ "${dtc}" peak_table)
+        file(READ "${keys}" peak_header)
+        set(cnt "#define AOSAR_DEM_CYCLE_COUNTERS STD_ON")
+        change("${keys}" "EXTENDED_ELEMENT_COUNT 17u"
+            "EXTENDED_ELEMENT_COUNT 20u\n${cnt}")
+        change("${dtc}" "{ 1u, 3u, 254u }" "{ 1u, 3u, 251u }")
+        change("${dtc}" "{ 1u, 3u, 255u }" "{ 1u, 3u, 253u }")
+        string(CONCAT extra "{ 1u, 12u, 252u }, { 1u, 12u, 254u }, "
+            "{ 1u, 12u, 255u }, { 3u, 1u, 6u }")
+        change("${dtc}" "{ 3u, 1u, 6u }" "${extra}")
+        change("${dtc}" "15u, 13u, 16u" "18u, 13u, 16u")
+        change("${dtc}" "16u, 14u, 1u" "19u, 14u, 1u")
+        if(base EQUAL 9)
+            reject_change("${keys}" "EXTERNAL_READER_COUNT 2u"
+                "EXTERNAL_READER_COUNT 246u"
+                "Dem cycle counters overlap external readers")
+            last_readers(245 ${det})
+        else()
+            run_dem(${det})
+            accept_config()
+        endif()
+        write_input("${keys}" "${peak_header}")
+        write_input("${dtc}" "${peak_table}")
         # Append two peaks per event without moving the stored samples.
         math(EXPR saved "${version} + 2")
         math(EXPR size "${length} + 14")

@@ -383,6 +383,33 @@ with DET enabled. Errors and exhaustion leave both outputs unchanged.
 Neither record locking nor an earlier count freezes the live values.
 The filter adds no bytes to DMC v9 through v24.
 
+## Operation cycle counters
+
+Map any of these one-byte [internal elements](#internal-extended-data)
+to a resident DTC. Its combined members must reference the same operation
+cycle. One restart advances their shared entry once, before TFTOC resets.
+A dependent cycle advances only when it actually restarts.
+
+| Element | On a qualified failure | At cycle end |
+| --- | --- | --- |
+| `DEM_CYCLES_SINCE_LAST_FAILED` | Reset to zero, even if another member keeps TF set | Add one |
+| `DEM_CYCLES_SINCE_FIRST_FAILED` | Keep the count | Add one |
+| `DEM_FAILED_CYCLES` | Keep the count | Add one if any member set TFTOC |
+
+All three start at zero on admission, including an early FDC entry.
+They saturate at 255. The first two include untested cycles.
+For example, a failed cycle followed by an untested one reads
+`02 02 01` in table order. Another failure changes it to `00 02 01`
+before the next restart. Reading or locking the record does not
+advance the counters.
+
+The counts follow the slot through reordering. Clear, aging or
+displacement releases them. A locked reader can still obtain the
+stored bytes after aging, with zero counts until readmission.
+The counts live in RAM. Restoring a DMC entry starts them at zero.
+The restored TFTOC still contributes when its cycle ends. DMC v9–v24
+stay unchanged. Tested-only variants are outside this profile.
+
 ## FDC peaks
 
 With [peak tracking](bsw-configuration.md#generated-dem-event-tables),

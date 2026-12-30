@@ -45,6 +45,40 @@ if(cross)
         "uint8 Occurrence;" "Invalid Dem occurrence type")
 endif()
 
+# All three operation cycle counters share the slot with OCCCTR.
+set(counts "#define AOSAR_DEM_CYCLE_COUNTERS STD_ON")
+reject_change("${keys}" "${options}" "${options}\n${counts}" "${bad}")
+function(cycle_counts det)
+    file(READ "${dtc}" rows)
+    file(READ "${keys}" saved)
+    change("${keys}" "EXTENDED_ELEMENT_COUNT 4u" "EXTENDED_ELEMENT_COUNT 16u")
+    foreach(i RANGE 0 3)
+        string(CONCAT more "{ ${i}u, 1u, 5u }, { ${i}u, 2u, 251u }, "
+            "{ ${i}u, 2u, 252u }, { ${i}u, 2u, 253u }")
+        change("${dtc}" "{ ${i}u, 1u, 5u }" "${more}")
+    endforeach()
+    set(guard "#define AOSAR_DEMDTC_CFG_H")
+    if(det)
+        reject_config("${bad}")
+    endif()
+    change("${keys}" "${guard}" "${guard}\n${counts}")
+    run_dem(${det})
+    if(det)
+        reject_change("${keys}" "CYCLE_COUNTERS STD_ON"
+            "CYCLE_COUNTERS STD_OFF" "Invalid Dem cycle counter switch")
+        reject_change("${cycle}" "2u, 0u, 1u" "2u, 1u, 1u" "${bad}")
+        reject_change("${dtc}" "2u, 251u" "2u, 250u" "${bad}")
+        accept_config()
+        if(cross)
+            reject_target("${keys}" "${counts}" ""
+                "Inconsistent AOSAR_DEM_CYCLE_COUNTERS")
+        endif()
+    endif()
+    write_input("${dtc}" "${rows}")
+    write_input("${keys}" "${saved}")
+endfunction()
+cycle_counts(ON)
+
 # Disabling combination requires a distinct destination for event 2.
 reject_change("${keys}" "COMBINE_ON_STORAGE STD_ON"
     "COMBINE_ON_STORAGE STD_OFF" "${bad}")
@@ -109,3 +143,4 @@ accept_config()
 # No state block or persistent counters.
 file(REMOVE "${block}" "${slots}")
 run_dem(OFF)
+cycle_counts(OFF)
