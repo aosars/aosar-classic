@@ -146,6 +146,14 @@ _Static_assert(
         AOSAR_TYPE_IS(&Aosar_DemFreezeElements[0].Size, const uint8 *),
     "Invalid Dem freeze frame types");
 #endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
+#ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
+_Static_assert(
+    AOSAR_TYPE_IS(&Aosar_DemFreezeRecords[0].DtcIndex, const uint16 *) &&
+        AOSAR_TYPE_IS(&Aosar_DemFreezeRecords[0].RecordNumber, const uint8 *) &&
+        AOSAR_TYPE_IS(&Aosar_DemFreezeRecords[0].Trigger, const uint8 *) &&
+        AOSAR_TYPE_IS(&Aosar_DemFreezeRecords[0].Update, const boolean *),
+    "Invalid Dem freeze frame record types");
+#endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
 #ifdef AOSAR_DEM_FREEZE_MULTIPLE
 _Static_assert(AOSAR_TYPE_IS(&Aosar_DemFreezeLimits[0], const uint8 *),
                "Invalid Dem freeze frame limit type");

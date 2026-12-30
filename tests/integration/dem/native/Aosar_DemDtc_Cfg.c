@@ -9,7 +9,30 @@
 #include "Aosar_DemDtc_Cfg.h"
 
 #ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
+#ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
+const Aosar_DemFreezeRecordType
+    Aosar_DemFreezeRecords[AOSAR_DEM_FREEZE_RECORD_COUNT] = {
+        { 0u, 0xfeu, 1u, FALSE }, { 1u, 0x80u, 8u, TRUE },
+        { 1u, 1u, 1u, FALSE },    { 1u, 0x37u, 1u, TRUE },
+        { 1u, 0x7fu, 2u, TRUE },  { 1u, 6u, 4u, FALSE },
+#ifndef AOSAR_DEM_FREEZE_MULTIPLE
+        { 3u, 1u, 1u, TRUE }
+#endif /* !defined(AOSAR_DEM_FREEZE_MULTIPLE) */
+    };
 #ifdef AOSAR_DEM_FREEZE_MULTIPLE
+const Test_DemLimitType Aosar_DemFreezeLimits[AOSAR_DEM_DTC_COUNT] = { 0u, 0u,
+                                                                       0u, 2u,
+                                                                       0u };
+#endif /* defined(AOSAR_DEM_FREEZE_MULTIPLE) */
+const Aosar_DemFreezeElementType
+    Aosar_DemFreezeElements[AOSAR_DEM_FREEZE_ELEMENT_COUNT] = {
+        { 0u, 0u, 0u, 1u },
+        { 1u, 0xf1a1u, 1u, 1u },
+        { 1u, 0xf1a1u, 2u, 2u },
+        { 1u, 0x123u, 4u, 1u },
+        { 3u, 0xf1a1u, 21u, 1u }
+    };
+#elif defined(AOSAR_DEM_FREEZE_MULTIPLE)
 const Test_DemLimitType Aosar_DemFreezeLimits[AOSAR_DEM_DTC_COUNT] = { 2u, 3u,
                                                                        0u, 255u,
                                                                        0u };
@@ -30,7 +53,7 @@ const Aosar_DemFreezeElementType
         { 1u, 0x123u, 4u, 1u },
         { 3u, 0xf1a1u, 5u, 1u }
     };
-#endif /* defined(AOSAR_DEM_FREEZE_MULTIPLE) */
+#endif /* Configured or calculated numbering */
 #endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
 
 const Aosar_DemMemoryType Aosar_DemMemories[AOSAR_DEM_DTC_MEMORY_COUNT] = {

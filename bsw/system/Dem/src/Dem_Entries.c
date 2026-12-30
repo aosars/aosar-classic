@@ -121,7 +121,7 @@ static uint32 Dem_Victim(const Dem_MemoryStateType *state,
     return victim;
 }
 
-void Dem_StoreEntry(uint32 dtc, boolean refresh, uint8 api)
+void Dem_StoreEntry(uint32 dtc, uint8 triggers, uint8 api)
 {
     const uint32 memory = Dem_MemoryOf(dtc);
     const Aosar_DemMemoryType *cfg = &Aosar_DemMemories[memory];
@@ -134,7 +134,13 @@ void Dem_StoreEntry(uint32 dtc, boolean refresh, uint8 api)
     uint8 occurrences = 1u;
 #endif /* defined(AOSAR_DEM_OCCURRENCE) */
     if (present) {
-        if (!refresh) {
+        if ((triggers & DEM_UDS_STATUS_TF) == 0u) {
+#ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
+            /* Confirmation or a new cycle need not refresh the TF order. */
+            if (triggers != 0u) {
+                Dem_Capture(dtc, api);
+            }
+#endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
             return;
         }
 #ifdef AOSAR_DEM_OCCURRENCE
@@ -164,7 +170,7 @@ void Dem_StoreEntry(uint32 dtc, boolean refresh, uint8 api)
 #endif /* defined(AOSAR_DEM_OCCURRENCE) */
     ++state->Count;
 #ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
-    if (refresh) {
+    if (triggers != 0u) {
         Dem_Capture(dtc, api);
     }
 #else

@@ -16,7 +16,7 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1639 distinct entries cover 279 service, callback and scheduler definitions
+The 1657 distinct entries cover 279 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
 The 185 bindings count each definition once, even with several instances.
@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 305 | 27 | 27 | 184 | 118 | 1 | 1 | 1 | 0 |
+| Dem | 323 | 27 | 27 | 190 | 130 | 1 | 1 | 1 | 0 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1639 | 279 | 185 | 1128 | 300 | 2 | 182 | 11 | 16 |
+| Total | 1657 | 279 | 185 | 1134 | 312 | 2 | 182 | 11 | 16 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1686,7 +1686,7 @@ in v3 and a target-only definition in v9, then verifies recovery.
 `test_poll_initialization` compares the failed initialization write to
 a full clean record. `test_early_first` keeps that failure visible
 through a successful first write. `test_shared_failure` changes just
-one restored v3 or v9–v14 counter and checks every byte including the CRC.
+one restored v3 or v9–v16 counter and checks every byte including the CRC.
 Zero-slot v9 clients also link without a backend (E13 and V01).
 A separate C99 check covered eight [v9 development samples](dem.md#evidence-and-limits)
 with the original generated Dem tables and shutdown images.
@@ -1733,6 +1733,10 @@ The counter-only suite preserves the owner's v10 keys and counts
 across debounce writes.
 
 E16 covers [diagnostic snapshots](dem.md#diagnostic-snapshots).
+For SWS_Dem_00039, `test_first_record` and `test_restore` check the
+event-specific DID bytes and shared access by combined members.
+SWS_Dem_00796 remains P. Entries retain snapshots, but internal extended
+data are live values and external extended records are not stored.
 The [host suite](../tests/integration/dem/native/test_freeze.c)
 checks admission, one or more DIDs in reference order and raw reads
 through combined members. Together with E14, `test_first_record` covers
@@ -1756,8 +1760,26 @@ tables, not the original ECUC parameter presence. For SWS_Dem_00337,
 the newest selector and replacement of only the last record at capacity.
 `test_last_number` fills all 255 slots, checks a replacement, then reads
 records 1, 254 and the newest through the user memory.
-SWS_Dem_00800 and 00479 remain P. Only testFailed and calculated
-numbering are supported. Sampling occurs when the host drains reports.
+
+For SWS_Dem_00582, 00801, 00802, 01351 and 00803, `test_configured`
+reads sparse numbers across combined members, distinguishes pending,
+confirmed and cycle transitions, and checks that a first sample survives
+a second failure. For SWS_Dem_00479, 0xFF fails in configured mode
+and selects the newest calculated record in the other memory.
+`test_configured_early` checks startup and aging. `test_configured_release`
+checks displacement, rejection and admission after clear.
+For SWS_Dem_00798, `test_cycle_retry` admits a previously rejected
+DTC on a cycle failure alone. The testFailed record stays absent.
+SWS_Dem_00797, 00798, 00800 and 00804 remain P. The host samples at
+batch boundaries, supports four status triggers and uses testFailed
+for entry storage. SWS_Dem_CONSTR_06129 and the ECUC rows cover
+projected references and INDEX order. The checker rejects duplicate
+numbers in one memory and invalid trigger masks.
+
+For v15 and v16, `test_sparse_image` checks the first write, deferred
+updates, shutdown retry, restart and eviction. `test_bad_records`
+checks a failed first write and rejects inconsistent counts, flags
+and payloads even with a valid CRC.
 The normal C reader omits monitor data. API, callback and ECUC definitions
 remain P. A nested read during capture does not cover the event data
 change callbacks of SWS_Dem_00995.
@@ -1773,7 +1795,7 @@ SWS_Dem_00579 is D. The host acts on failed NvM writes. It rolls back
 the staged first write and allows a failed shutdown to be retried.
 `test_retry` checks that neither failure resamples the frame.
 
-H covers a serial host with client 0 and DMC v2–v5 or v9–v14 for stored state.
+H covers a serial host with client 0 and DMC v2–v5 or v9–v16 for stored state.
 SWS_Dem_00339, SWS_Dem_00578 and SWS_Dem_00102 retain P. Only the
 native owner repairs all state in its single block. Counter-only mode
 requires the application to recover shared data. Service definitions
@@ -1798,7 +1820,7 @@ MemIf remain open.
 | E13 | H | [SWS_Dem_01420][E13] | Explicit initialization of Dem storage |
 | E14 | P | [SWS_Dem_01190][E14] | Internal extended data by event |
 | E15 | H | [SWS_Dem_00011][E15] | Occurrence counter per resident entry |
-| E16 | P | [SWS_Dem_01191][E16] | Calculated UDS freeze frames |
+| E16 | P | [SWS_Dem_01191][E16] | UDS freeze frames |
 | V01 | H | [SWS_NvM_00195][V01] | Single-block queue and result |
 
 [E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271

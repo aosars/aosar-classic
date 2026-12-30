@@ -36,6 +36,17 @@ typedef enum
 } Aosar_DemStorageTriggerType;
 
 #ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
+#ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
+typedef struct
+{
+    uint16 DtcIndex;    /**< Owning memory-specific DTC. */
+    uint8 RecordNumber; /**< Non-OBD number in INDEX order. */
+    uint8 Trigger;      /**< Single UDS status bit mask. */
+    boolean Update;     /**< Replace the record on every trigger. */
+} Aosar_DemFreezeRecordType;
+extern const Aosar_DemFreezeRecordType
+    Aosar_DemFreezeRecords[AOSAR_DEM_FREEZE_RECORD_COUNT];
+#endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
 #ifdef AOSAR_DEM_FREEZE_MULTIPLE
 typedef uint8 Test_DemLimitType;
 extern const Test_DemLimitType Aosar_DemFreezeLimits[AOSAR_DEM_DTC_COUNT];
@@ -43,7 +54,7 @@ extern const Test_DemLimitType Aosar_DemFreezeLimits[AOSAR_DEM_DTC_COUNT];
 typedef enum
 {
     AOSAR_DEM_FF_RECNUM_CALCULATED, /**< Number entries in capture order. */
-    AOSAR_DEM_FF_RECNUM_CONFIGURED  /**< Dedicated numbers, unsupported. */
+    AOSAR_DEM_FF_RECNUM_CONFIGURED  /**< Dedicated record numbers. */
 } Aosar_DemNumerationType;
 
 typedef struct
