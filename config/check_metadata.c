@@ -171,6 +171,15 @@ _Static_assert(AOSAR_TYPE_IS(&Aosar_DemMemories[0].Occurrence,
                              const Aosar_DemOccurrenceType *),
                "Invalid Dem occurrence type");
 #endif /* defined(AOSAR_DEM_OCCURRENCE) */
+#ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
+_Static_assert(
+    AOSAR_TYPE_IS(&Aosar_DemExternalRecords[0].First, const uint16 *) &&
+        AOSAR_TYPE_IS(&Aosar_DemExternalRecords[0].Offset, const uint16 *) &&
+        AOSAR_TYPE_IS(&Aosar_DemExternalRecords[0].Trigger, const uint8 *) &&
+        AOSAR_TYPE_IS(&Aosar_DemExternalRecords[0].Update, const boolean *) &&
+        AOSAR_TYPE_IS(&Aosar_DemExternalSizes[0], const uint8 *),
+    "Invalid Dem external record types");
+#endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
 #ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
 _Static_assert(AOSAR_TYPE_IS(&Aosar_DemExtendedElements[0].DtcIndex,
                              const uint16 *) &&

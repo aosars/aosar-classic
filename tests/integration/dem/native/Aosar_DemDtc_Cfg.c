@@ -130,7 +130,34 @@ const Aosar_DemAgingType Aosar_DemAgingDtcs[AOSAR_DEM_DTC_AGING_COUNT] = {
 };
 #endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
 
+#ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
+/* Paired NO/YES records for FDC, TF, PDTC, CDTC and PASSED. */
+const uint8 Aosar_DemExternalSizes[AOSAR_DEM_EXTERNAL_READER_COUNT] = { 1u,
+                                                                        2u };
+const Aosar_DemExternalRecordType
+    Aosar_DemExternalRecords[AOSAR_DEM_EXTERNAL_RECORD_COUNT] = {
+        { 0u, 0u, 16u, FALSE },  { 1u, 1u, 16u, FALSE },
+        { 2u, 2u, 16u, TRUE },   { 3u, 3u, 1u, FALSE },
+        { 7u, 6u, 1u, TRUE },    { 8u, 7u, 4u, FALSE },
+        { 9u, 8u, 4u, TRUE },    { 10u, 9u, 8u, FALSE },
+        { 11u, 10u, 8u, TRUE },  { 12u, 11u, 64u, FALSE },
+        { 13u, 12u, 64u, TRUE }, { 15u, 13u, 16u, TRUE },
+        { 16u, 14u, 1u, TRUE }
+    };
+const Aosar_DemExtendedElementType
+    Aosar_DemExtendedElements[AOSAR_DEM_EXTENDED_ELEMENT_COUNT] = {
+        { 0u, 1u, 6u },  { 1u, 1u, 6u }, { 1u, 2u, 6u }, { 1u, 3u, 4u },
+        { 1u, 3u, 7u },
 #ifdef AOSAR_DEM_OCCURRENCE
+        { 1u, 3u, 5u },
+#else
+        { 1u, 3u, 3u },
+#endif /* defined(AOSAR_DEM_OCCURRENCE) */
+        { 1u, 3u, 6u },  { 1u, 4u, 6u }, { 1u, 5u, 6u }, { 1u, 6u, 6u },
+        { 1u, 7u, 6u },  { 1u, 8u, 6u }, { 1u, 9u, 6u }, { 1u, 10u, 6u },
+        { 1u, 11u, 4u }, { 3u, 1u, 6u }, { 3u, 2u, 6u }
+    };
+#elif defined(AOSAR_DEM_OCCURRENCE)
 const Aosar_DemExtendedElementType
     Aosar_DemExtendedElements[AOSAR_DEM_EXTENDED_ELEMENT_COUNT] = {
         { 0u, 1u, 5u }, { 1u, 1u, 5u }, { 2u, 1u, 5u }, { 3u, 1u, 5u }

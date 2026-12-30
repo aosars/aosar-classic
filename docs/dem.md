@@ -279,6 +279,44 @@ Failures leave both outputs unchanged.
 - `E_NOT_OK` covers invalid state, event ID, record range or pointers.
   With DET enabled these errors stop the host under service ID 0x6D.
 
+## External extended data
+
+Use the [same event API](#internal-extended-data) for stored external bytes
+and mixed records. A first-only voltage followed by a live occurrence
+count can change from `12 34 01` to `12 34 02` without resampling voltage.
+Before capture, even a resident mixed record returns `DEM_NO_SUCH_ELEMENT`.
+A nested read of the record being sampled returns `E_NOT_OK`.
+Neither case changes either output.
+
+| Trigger | Combined DTC transition |
+| --- | --- |
+| FDC threshold | Positive crossing or internal monitor notification, at most one capture per operation cycle in RAM |
+| Test failed | TF rises, including a transient failure before task processing |
+| Pending | PDTC rises |
+| Confirmed | CDTC rises, possibly through another member |
+| Passed | TF falls when the last failed member recovers, only for a resident entry |
+
+A pass on a nonresident DTC leaves the admission order unchanged, even
+if the DTC crosses its FDC threshold later in the same batch. An early
+pass can use an entry restored at Init.
+Matching triggers except passed retry admission. Rejection runs no readers
+and leaves FDC armed. Clear, aging and displacement invalidate the DTC's
+samples. Only a cycle restart rearms FDC during operation. A record keeps
+its first sample or updates on every trigger. A failed callback fills its
+entire element with 0xFF and reports `DEM_E_NODATAAVAILABLE`. Later
+elements are still acquired.
+
+Readers observe task-time inputs during main processing or shutdown.
+They cannot reconstruct intermediate signals. Each batch counts up to 255
+TF rises per DTC and derives falls from the initial and final combined TF.
+Records run in table order. Serialize updates and reads.
+
+External samples and their FDC gates live in RAM. Restart restores only
+the configured persistent state. External reads need a fresh trigger.
+A saved frame gate can still inhibit a snapshot when a RAM threshold
+admits the DTC again. DMC v9–v20 keep their existing formats. Include
+changes to admission rules such as FDC ownership in the ECU layout ID.
+
 ## Diagnostic snapshots
 
 With the optional [freeze frame table](bsw-configuration.md#generated-dem-event-tables),
@@ -789,7 +827,7 @@ under SWS_Dem_00203 remains open.
 The [R26-11 Dem](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf)
 and [NvM](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf)
 specifications extend beyond this serial profile. Multiple Dcm clients,
-stored external extended data, physical lamps,
+persistence of external extended data, physical lamps,
 SHORT and ON_DEMAND modes, OBD
 MIL, migration, enable conditions, monitor data, FiM, multiple
 blocks, MemIf, real media, power interruption and concurrency still

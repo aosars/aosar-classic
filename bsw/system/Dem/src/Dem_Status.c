@@ -28,20 +28,25 @@
 #ifdef DEM_HAS_IMMEDIATE
 #include "Dem_Storage.h"
 #endif /* defined(DEM_HAS_IMMEDIATE) */
-#ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
+#if defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) || \
+    defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT)
 #include "Dem_Externals.h"
 #include "Det.h"
 
 #include <stddef.h>
-#endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
+#endif /* External readers */
 
-/* Snapshots need the restored TF edge even without ordered slots. */
+/* Stored samples need the restored TF edge even without ordered slots. */
 #if defined(AOSAR_DEM_NVM_ENTRY_COUNT) || \
-    (defined(AOSAR_NATIVE_DEM_NVM) && defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT))
+    (defined(AOSAR_NATIVE_DEM_NVM) && \
+     (defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) || \
+      defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT)))
 #define DEM_RECONCILE_RISE
 #endif /* Ordered entries or snapshots with stored status */
 
-#if defined(AOSAR_DEM_OCCURRENCE) || defined(AOSAR_DEM_FREEZE_MULTIPLE) || \
+#if defined(AOSAR_DEM_OCCURRENCE) || \
+    defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) || \
+    defined(AOSAR_DEM_FREEZE_MULTIPLE) || \
     defined(AOSAR_DEM_FREEZE_RECORD_COUNT) || \
     (defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) && defined(DEM_RECONCILE_RISE))
 #define DEM_COUNT_RISES
@@ -163,22 +168,32 @@ typedef struct
 } Dem_LimitsType;
 #endif /* defined(AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT) */
 
-#ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
+#if defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) || \
+    defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT)
 /* Resolve application symbols only when linking Dem, outside the ECU
  * checker. One normal C reader per element, in the same reference order. */
-typedef Std_ReturnType (*Dem_FrameReaderType)(uint8 *buffer);
+typedef Std_ReturnType (*Dem_DataReaderType)(uint8 *buffer);
 
 #define DEM_START_SEC_CONST_UNSPECIFIED
 #include "Dem_MemMap.h"
 
-static const Dem_FrameReaderType Dem_FrameReaders[] = AOSAR_DEM_FREEZE_READERS;
+#ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
+static const Dem_DataReaderType Dem_ExternalReaders[] =
+    AOSAR_DEM_EXTERNAL_READERS;
+_Static_assert(DEM_TABLE_LENGTH(Dem_ExternalReaders) ==
+                   (AOSAR_DEM_EXTERNAL_READER_COUNT),
+               "Invalid Dem external reader count");
+#endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
+#ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
+static const Dem_DataReaderType Dem_FrameReaders[] = AOSAR_DEM_FREEZE_READERS;
 _Static_assert(DEM_TABLE_LENGTH(Dem_FrameReaders) ==
                    (AOSAR_DEM_FREEZE_ELEMENT_COUNT),
                "Invalid Dem freeze frame reader count");
 
+#endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
 #define DEM_STOP_SEC_CONST_UNSPECIFIED
 #include "Dem_MemMap.h"
-#endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
+#endif /* External readers */
 
 #define DEM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Dem_MemMap.h"
@@ -260,6 +275,12 @@ static uint32 Dem_EarlyMemberCount;
 #endif                       /* defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) */
 static uint32 Dem_Capturing; /* One-based DTC during a reader call. */
 #endif                       /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
+#ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
+static uint8 Dem_ExternalData[AOSAR_DEM_EXTERNAL_BYTES];
+static boolean Dem_ExternalPresent[AOSAR_DEM_EXTERNAL_RECORD_COUNT];
+static boolean Dem_ExternalFdc[AOSAR_DEM_DTC_COUNT];
+static uint32 Dem_ReadingRecord; /* One-based row during a reader call. */
+#endif                           /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
 /* Serialized reports update the live TF count until pass or clear.
  * Only the request list and status snapshots expire in each main call. */
 static uint16 Dem_FailedMembers[AOSAR_DEM_DTC_COUNT];
@@ -301,6 +322,17 @@ static void Dem_DropFrames(uint32 dtc)
 #endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
 }
 #endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
+
+#ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
+/* The gate belongs to the operation cycle, not the entry. */
+static void Dem_DropExternal(uint32 dtc)
+{
+    const uint32 end = Dem_ExternalStart(dtc + 1u);
+    for (uint32 i = Dem_ExternalStart(dtc); i < end; ++i) {
+        Dem_ExternalPresent[i] = FALSE;
+    }
+}
+#endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
 
 void Dem_StatusPreInit(void)
 {
@@ -360,6 +392,10 @@ void Dem_StatusPreInit(void)
         Dem_FdcCaptured[i] = FALSE;
 #endif /* defined(DEM_FRAME_FDC) */
 #endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
+#ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
+        Dem_DropExternal(i);
+        Dem_ExternalFdc[i] = FALSE;
+#endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
         Dem_FailedMembers[i] = 0u;
         Dem_Trips[i] = (Dem_TripType){ 0u };
     }
@@ -914,18 +950,20 @@ static void Dem_TripReport(uint32 event, uint8 report)
         return;
     }
     if (report == DEM_TRIP_FDC) {
-        if (!Dem_FdcSource(dtc)) {
-            return;
-        }
+        /* The memory, frame and extended record can be armed independently. */
+        boolean armed = Aosar_DemMemories[Dem_MemoryOf(dtc)].Trigger ==
+                        AOSAR_DEM_TRIGGER_ON_FDC_THRESHOLD;
 #ifdef DEM_FRAME_FDC
-        /* A shared debounce class can also serve unrelated codes. An
-         * independent storage trigger remains active after capture. */
-        if (Dem_FdcCaptured[dtc] &&
-            (Aosar_DemMemories[Dem_MemoryOf(dtc)].Trigger !=
-             AOSAR_DEM_TRIGGER_ON_FDC_THRESHOLD)) {
+        armed = armed || (!Dem_FdcCaptured[dtc] &&
+                          Dem_FrameRequested(dtc, DEM_FRAME_THRESHOLD));
+#endif /* defined(DEM_FRAME_FDC) */
+#ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
+        armed = armed || (!Dem_ExternalFdc[dtc] &&
+                          Dem_ExternalRequested(dtc, DEM_EXT_THRESHOLD));
+#endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
+        if (!armed) {
             return;
         }
-#endif /* defined(DEM_FRAME_FDC) */
     }
     Dem_TripType *trip = &Dem_Trips[dtc];
 #ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
@@ -953,7 +991,15 @@ static void Dem_TripReport(uint32 event, uint8 report)
         trip->Flags |= DEM_TRIP_AFTER_FDC;
     }
 #endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
-    const uint8 requests = DEM_TRIP_FAIL | DEM_TRIP_LIMIT | DEM_TRIP_FDC;
+    uint8 requests = DEM_TRIP_FAIL | DEM_TRIP_LIMIT | DEM_TRIP_FDC;
+#ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
+    /* SWS_Dem_01070. A pass cannot reserve an admission position for
+     * a later threshold crossing. Residency is stable until processing. */
+    if (((report == DEM_TRIP_PASS) || ((trip->Flags & DEM_TRIP_PASS) != 0u)) &&
+        Dem_Stored(dtc) && Dem_ExternalRequested(dtc, DEM_EXT_PASSED)) {
+        requests |= DEM_TRIP_PASS;
+    }
+#endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
     const boolean queued = (trip->Flags & requests) != 0u;
     if (rise || (!queued && ((report & requests) != 0u))) {
         Dem_QueueTrip(dtc, queued);
@@ -1396,6 +1442,16 @@ void Dem_RestoreEntries(void)
     }
     Dem_EarlyCount = 0u;
 #endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
+#ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
+    /* PreInit has no residents yet. Restore a pass-only request once
+     * the entries are known. Every other request is already queued. */
+    for (uint32 i = 0u; i < (AOSAR_DEM_DTC_COUNT); ++i) {
+        if ((Dem_Trips[i].Flags == DEM_TRIP_PASS) && Dem_Stored(i) &&
+            Dem_ExternalRequested(i, DEM_EXT_PASSED)) {
+            Dem_QueueTrip(i, FALSE);
+        }
+    }
+#endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
 }
 #endif /* defined(AOSAR_NATIVE_DEM_NVM) */
 
@@ -1416,6 +1472,9 @@ static void Dem_DropHistory(uint32 dtc, uint8 reset)
 #ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
     Dem_DropFrames(dtc);
 #endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
+#ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
+    Dem_DropExternal(dtc);
+#endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
     uint8 mask = reset;
 #ifdef AOSAR_DEM_DTC_AGING_COUNT
     mask |= Dem_PolicyBit(AOSAR_DEM_AGING_CLEAR_TFSLC, DEM_UDS_STATUS_TFSLC);
@@ -1563,12 +1622,17 @@ static void Dem_RestartCycles(void)
     }
     for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_COUNT); ++i) {
         if (restart[Aosar_DemEventCycles[i].CycleIndex]) {
-#ifdef DEM_FRAME_FDC
+#if defined(DEM_FRAME_FDC) || defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT)
             const uint32 dtc = Dem_EventDtc(i);
             if (dtc < (AOSAR_DEM_DTC_COUNT)) {
+#ifdef DEM_FRAME_FDC
                 Dem_FdcCaptured[dtc] = FALSE;
-            }
 #endif /* defined(DEM_FRAME_FDC) */
+#ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
+                Dem_ExternalFdc[dtc] = FALSE;
+#endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
+            }
+#endif /* FDC records */
             Dem_HistoryType *state = &Dem_History[i];
             if ((state->Bits & DEM_UDS_STATUS_TFTOC) != 0u) {
                 if (((state->Bits & DEM_UDS_STATUS_CDTC) == 0u) &&
@@ -1728,13 +1792,13 @@ Std_ReturnType Aosar_Dem_GetAging(Aosar_DemAgingStatusType *Status)
     return E_OK;
 }
 
-#ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
+#if defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) || \
+    defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT)
 /* SWS_Dem_00463. A failed reader may have written a partial value.
  * Copy only its declared width and replace all of it on failure. */
-static void Dem_Sample(uint32 row, uint8 *data, uint8 api)
+static void Dem_Sample(Dem_DataReaderType read, uint8 width, uint8 *data,
+                       uint8 api)
 {
-    const Aosar_DemFreezeElementType *item = &Aosar_DemFreezeElements[row];
-    const Dem_FrameReaderType read = Dem_FrameReaders[row];
     uint8 sample[255] = { 0u };
     Std_ReturnType result = E_NOT_OK;
     if (read != NULL) {
@@ -1744,18 +1808,22 @@ static void Dem_Sample(uint32 row, uint8 *data, uint8 api)
         (void)Det_ReportRuntimeError(DEM_MODULE_ID, 0u, api,
                                      DEM_E_NODATAAVAILABLE);
     }
-    for (uint32 i = 0u; i < item->Size; ++i) {
+    for (uint32 i = 0u; i < width; ++i) {
         data[i] = (result == E_OK) ? sample[i] : 0xffu;
     }
 }
 
+#endif /* External readers */
+
+#ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
 static void Dem_ReadSample(uint32 dtc, uint32 first, uint8 *data, uint8 api)
 {
     uint32 row = first;
     do {
         const uint32 offset = (uint32)Aosar_DemFreezeElements[row].Offset -
                               Aosar_DemFreezeElements[first].Offset;
-        Dem_Sample(row, &data[offset], api);
+        Dem_Sample(Dem_FrameReaders[row], Aosar_DemFreezeElements[row].Size,
+                   &data[offset], api);
         ++row;
     } while ((row < (AOSAR_DEM_FREEZE_ELEMENT_COUNT)) &&
              (Aosar_DemFreezeElements[row].DtcIndex == dtc));
@@ -1779,6 +1847,11 @@ Std_ReturnType Dem_PrestoreFreezeFrame(Dem_EventIdType EventId)
         }
     }
     const uint32 dtc = Dem_EventDtc(event);
+    const uint32 first = Dem_FrameStart(dtc);
+    if ((first == (AOSAR_DEM_FREEZE_ELEMENT_COUNT)) ||
+        (Aosar_DemFreezeElements[first].DtcIndex != dtc)) {
+        return E_NOT_OK;
+    }
     Dem_PrestoreType *sample = &Dem_Prestored[slot];
     /* Preserve the last committed records until all readers return. */
     sample->Owner = (uint16)(event + 1u);
@@ -1787,7 +1860,7 @@ Std_ReturnType Dem_PrestoreFreezeFrame(Dem_EventIdType EventId)
     sample->Allowed = 0xffu;
     const uint32 previous = Dem_Capturing;
     Dem_Capturing = dtc + 1u;
-    Dem_ReadSample(dtc, Dem_FrameStart(dtc), sample->Data, 0x06u);
+    Dem_ReadSample(dtc, first, sample->Data, 0x06u);
     Dem_Capturing = previous;
     return E_OK;
 }
@@ -2055,27 +2128,64 @@ Std_ReturnType Dem_GetEventFreezeFrameDataEx(Dem_EventIdType EventId,
 }
 
 #ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
-/* Lower bound on the DTC and record pair. A record can span 255 rows. */
-static uint32 Dem_FirstElement(uint32 dtc, uint8 number)
+#ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
+/* SWS_Dem_00282, 00468. Internal values never occupy sample bytes. */
+static void Dem_SampleExternal(uint32 record, uint8 api)
 {
-    uint32 low = 0u;
-    uint32 high = AOSAR_DEM_EXTENDED_ELEMENT_COUNT;
-    while (low < high) {
-        const uint32 mid = low + ((high - low) / 2u);
-        const Aosar_DemExtendedElementType *row =
-            &Aosar_DemExtendedElements[mid];
-        if ((row->DtcIndex < dtc) ||
-            ((row->DtcIndex == dtc) && (row->RecordNumber < number))) {
-            low = mid + 1u;
-        } else {
-            high = mid;
+    const Aosar_DemExternalRecordType *cfg = &Aosar_DemExternalRecords[record];
+    uint32 offset = cfg->Offset;
+    const uint32 end = (uint32)cfg->First + Dem_RecordLength(cfg->First);
+    Dem_ReadingRecord = record + 1u;
+    for (uint32 i = cfg->First; i < end; ++i) {
+        const uint32 kind = Aosar_DemExtendedElements[i].Element;
+        if (kind >= DEM_EXT_FIRST_READER) {
+            const uint32 reader = kind - DEM_EXT_FIRST_READER;
+            const uint8 width = Aosar_DemExternalSizes[reader];
+            Dem_Sample(Dem_ExternalReaders[reader], width,
+                       &Dem_ExternalData[offset], api);
+            offset += width;
         }
     }
-    return low;
+    Dem_ExternalPresent[record] = TRUE;
+    Dem_ReadingRecord = 0u;
 }
 
-/* SWS_Dem_00817. Read live values only after checking the complete key
- * and capacity. PreInit validates every one-based element selector. */
+/* SWS_Dem_01070. A falling TF needs an existing entry. Count falls from
+ * the combined TF edges, excluding any initial fall before admission. */
+static void Dem_CaptureExternal(uint32 dtc, uint8 triggers, boolean resident,
+                                uint8 api)
+{
+    const Dem_TripType *trip = &Dem_Trips[dtc];
+    uint32 falls = trip->Rises;
+    if (resident && ((trip->Before & DEM_UDS_STATUS_TF) != 0u)) {
+        ++falls;
+    }
+    if ((falls != 0u) && ((trip->After & DEM_UDS_STATUS_TF) != 0u)) {
+        --falls;
+    }
+    const uint32 end = Dem_ExternalStart(dtc + 1u);
+    for (uint32 i = Dem_ExternalStart(dtc); i < end; ++i) {
+        const Aosar_DemExternalRecordType *cfg = &Aosar_DemExternalRecords[i];
+        uint32 count = 0u;
+        if (cfg->Trigger == DEM_EXT_PASSED) {
+            count = falls;
+        } else if ((cfg->Trigger & triggers) != 0u) {
+            count = (cfg->Trigger == DEM_UDS_STATUS_TF) ? trip->Rises : 1u;
+        } else {
+            /* No edge for this record. */
+        }
+        for (uint32 j = 0u;
+             (j < count) && (cfg->Update || !Dem_ExternalPresent[i]); ++j) {
+            Dem_SampleExternal(i, api);
+            if (cfg->Trigger == DEM_EXT_THRESHOLD) {
+                Dem_ExternalFdc[dtc] = TRUE;
+            }
+        }
+    }
+}
+#endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
+
+/* SWS_Dem_00817. Check presence and capacity before writing any bytes. */
 static Std_ReturnType Dem_ReadExtended(uint32 dtc, uint8 number, uint8 *data,
                                        uint16 *size)
 {
@@ -2095,7 +2205,31 @@ static Std_ReturnType Dem_ReadExtended(uint32 dtc, uint8 number, uint8 *data,
     if (!stored) {
         return DEM_NO_SUCH_ELEMENT;
     }
-    const uint32 length = Dem_RecordLength(start);
+    const uint32 rows = Dem_RecordLength(start);
+    uint32 length = rows;
+#ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
+    const uint32 record = Dem_ExternalIndex(start);
+    uint32 offset = 0u;
+    if ((record < (AOSAR_DEM_EXTERNAL_RECORD_COUNT)) &&
+        (Aosar_DemExternalRecords[record].First == start)) {
+        if (Dem_ReadingRecord == (record + 1u)) {
+            return E_NOT_OK;
+        }
+        if (!Dem_ExternalPresent[record]) {
+            return DEM_NO_SUCH_ELEMENT;
+        }
+        offset = Aosar_DemExternalRecords[record].Offset;
+        for (uint32 i = 0u; i < rows; ++i) {
+            const uint32 kind = Aosar_DemExtendedElements[start + i].Element;
+            if (kind >= DEM_EXT_FIRST_READER) {
+                length +=
+                    (uint32)
+                        Aosar_DemExternalSizes[kind - DEM_EXT_FIRST_READER] -
+                    1u;
+            }
+        }
+    }
+#endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
     if (length > *size) {
         return DEM_BUFFER_TOO_SMALL;
     }
@@ -2109,8 +2243,23 @@ static Std_ReturnType Dem_ReadExtended(uint32 dtc, uint8 number, uint8 *data,
 #endif /* defined(AOSAR_DEM_OCCURRENCE) */
         [DEM_EXT_PRIORITY - 1u] = Dem_Priority(dtc)
     };
-    for (uint32 i = 0u; i < length; ++i) {
-        data[i] = values[Aosar_DemExtendedElements[start + i].Element - 1u];
+    uint32 pos = 0u;
+    for (uint32 i = 0u; i < rows; ++i) {
+        const uint32 kind = Aosar_DemExtendedElements[start + i].Element;
+#ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
+        if (kind >= DEM_EXT_FIRST_READER) {
+            const uint32 width =
+                Aosar_DemExternalSizes[kind - DEM_EXT_FIRST_READER];
+            for (uint32 j = 0u; j < width; ++j) {
+                data[pos] = Dem_ExternalData[offset];
+                ++offset;
+                ++pos;
+            }
+            continue;
+        }
+#endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
+        data[pos] = values[kind - 1u];
+        ++pos;
     }
     *size = (uint16)length;
     return E_OK;
@@ -2187,6 +2336,9 @@ static void Dem_ClearSelected(void)
 #ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
             Dem_DropFrames(link->DtcIndex);
 #endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
+#ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
+            Dem_DropExternal(link->DtcIndex);
+#endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
             Dem_FailedMembers[link->DtcIndex] = 0u;
 #if defined(DEM_HAS_IMMEDIATE) && defined(AOSAR_DEM_NVM_ENTRY_COUNT)
             Dem_Trips[link->DtcIndex].Displaced = FALSE;
@@ -2248,9 +2400,27 @@ static void Dem_Admit(uint32 dtc, uint8 api)
         requested = requested || Dem_FrameRequested(dtc, triggers);
     }
 #endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
+#ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
+    /* SWS_Dem_00810. Do not pass extended triggers to the frame sampler. */
+    const boolean resident = Dem_Stored(dtc);
+    uint8 external = trip->After & (0xffu ^ trip->Before) &
+                     (DEM_UDS_STATUS_PDTC | DEM_UDS_STATUS_CDTC);
+    if (failed) {
+        external |= DEM_UDS_STATUS_TF;
+    }
+    if (preliminary && !Dem_ExternalFdc[dtc]) {
+        external |= DEM_EXT_THRESHOLD;
+    }
+    requested = requested || Dem_ExternalRequested(dtc, external);
+#endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
     if (requested) {
         Dem_StoreEntry(dtc, triggers, api);
     }
+#ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
+    if (resident || Dem_Stored(dtc)) {
+        Dem_CaptureExternal(dtc, external, resident, api);
+    }
+#endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
 #ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
     /* Only the first sample of each trigger enters an immediate write.
      * Readers observe task-time inputs, not intermediate monitor data. */

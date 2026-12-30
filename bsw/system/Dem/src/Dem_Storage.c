@@ -261,6 +261,13 @@ static boolean Dem_DisplacedMember(uint32 event)
 static boolean Dem_PreliminarySlot(uint32 dtc)
 {
 #if defined(DEM_FRAME_FDC) && defined(AOSAR_DEM_NVM_FREEZE_BYTES)
+#ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
+    /* A RAM record can re-admit a cleared DTC while its stored frame
+     * is still inhibited. The volatile sample leaves no validity bit. */
+    if (Dem_ExternalRequested(dtc, DEM_EXT_THRESHOLD)) {
+        return TRUE;
+    }
+#endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
     if (Aosar_DemMemories[Dem_MemoryOf(dtc)].Trigger ==
         AOSAR_DEM_TRIGGER_ON_FDC_THRESHOLD) {
         return TRUE;

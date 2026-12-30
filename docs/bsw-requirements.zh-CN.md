@@ -13,7 +13,7 @@
 
 ## 矩阵读法
 
-1684 个独立条目涵盖 281 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
+1702 个独立条目涵盖 281 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
 ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。187 个主机绑定按定义去重，
 多个实例只计一次。这些数量不能换算为合规率。未列出的条款仍待评审。
 
@@ -27,14 +27,14 @@ ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调�
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 350 | 29 | 29 | 199 | 143 | 1 | 6 | 1 | 0 |
+| Dem | 368 | 29 | 29 | 205 | 156 | 1 | 6 | 0 | 0 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | 跨模块 | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| 合计 | 1684 | 281 | 187 | 1143 | 325 | 2 | 187 | 11 | 16 |
+| 合计 | 1702 | 281 | 187 | 1149 | 338 | 2 | 187 | 10 | 16 |
 
 核查 MISRA C:2025 D3.1 时，按条目查组、实现和测试，反向按源码路径筛选，
 对照契约确认具体行为。变更评审还应覆盖辅助函数和被裁剪的路径。
@@ -1216,7 +1216,7 @@ E01 由 `test_progress` 和 `test_retry` 验证 SWS_Dem_01326 的两条启动路
 仅管理计数时，写失败再重试也保留外部状态所有者的 `0xAF` 字节。
 [配置回归](../tests/integration/dem_status.cmake)区分 999 与 1000 微秒，核对共享去抖类的触发条件，
 并验证仅目标端触发类型变更后的拒绝与恢复。E09 将 ECUC_Dem_00914、ECUC_Dem_00915、
-SWS_Dem_CONSTR_06151 和 SWS_Dem_CONSTR_06155 列为 P，仍待支持冻结帧和扩展数据触发。
+SWS_Dem_CONSTR_06151 和 SWS_Dem_CONSTR_06155 列为 P，E16 和 E17 也覆盖了仅供记录触发使用的去抖类。
 
 E10、E11 使用[策略回归](../tests/integration/dem_policy.cmake)。
 `test_aging` 与 `test_qualified` 检查组合存储、独立老化循环、从属循环资格、
@@ -1314,10 +1314,25 @@ E14 将[内部扩展数据](dem.zh-CN.md#内部扩展数据)映射到 SWS_Dem_01
 [配置回归](../tests/integration/dem_entries.cmake)拒绝同一存储区内的布局冲突和目标端类型变化。
 短缓冲区返回值也关联 E08 的 SWS_Dem_91201。
 
-E14 的接口和 ECUC 条目保留 P。目前支持五种单字节内部值和 0x01～0xEF 记录号，
+E14 的接口和 ECUC 条目保留 P。目前支持五种内部值、外部读取函数和 0x01～0xEF 记录号，
 可重入性和完整 ECUC 引用尚待验证或实现。
 E15 为 SWS_Dem_00471 补充主机证据。SWS_Dem_00995 的回调内访问仍缺失。
-SWS_Dem_00997 缺少数据暂时不可访问时的证据。
+针对 SWS_Dem_00997，嵌套读取正在采集的记录时返回 `E_NOT_OK`，两个输出均不改变。
+
+E17 覆盖 [RAM 外部记录](dem.zh-CN.md#外部扩展数据)。
+[主机测试](../tests/integration/dem/native/test_external.c)为五种触发各配置仅首次和每次更新两种策略，
+验证组合成员、重复边沿、实时值与样本混排（E14）、短缓冲区和读取失败（E16 的 SWS_Dem_00463）。
+针对 SWS_Dem_01070 和 SWS_Dem_00810，`test_pass_order` 验证通过上报不会抢在竞争故障前预占位置，
+`test_rejected_pass_then_rise` 排除重新入槽前的通过沿，
+`test_threshold_retry` 验证拒绝入槽后仍可再次触发 FDC。
+针对 E04 的 SWS_Dem_00167，`test_early_pass` 验证恢复驻留条目后再处理初始化前的通过上报。
+条目生命周期还覆盖老化、清除、置换、写失败和重启。`test_preliminary_restore` 验证已存快照仍受循环标志
+抑制时由 FDC 重新入槽。
+[配置测试](../tests/integration/dem_external.cmake)拒绝错误偏移、宽度、触发器、
+去抖类归属（E09）、策略冲突和目标端差异。任务处理时采样、TF 升降沿累计上限、
+易失循环标志、仅按测试失败入槽、仅支持 C 读取函数及有限的 ECUC 映射均保留 P。
+ECUC_Dem_00668、00990、00951 和 00647 将 `Dem_Externals.h` 中的普通 C 签名
+关联到 `test_external.c` 中的回调验证。尚未支持端口、代理和携带监测数据的变体。
 
 E15 覆盖[发生次数](dem.zh-CN.md#发生次数)。
 [主机测试](../tests/integration/dem/native/test_occurrence.c)验证确认前后的组合 TF 上升沿、
@@ -1336,8 +1351,8 @@ OBD、混合系统和 J1939 的约束超出当前范围，ECUC_Dem_00984 保留 
 
 E16 覆盖[诊断快照](dem.zh-CN.md#诊断快照)。
 针对 SWS_Dem_00039，`test_first_record` 和 `test_restore` 验证事件专属 DID
-字节以及组合成员共享读取。SWS_Dem_00796 保留 P。条目可保存快照，内部扩展数据
-仍按读取时的值返回，尚未存储外部扩展数据记录。
+字节以及组合成员共享读取。SWS_Dem_00796 保留 P。条目可保存快照和 RAM 外部记录，
+内部值实时读取，外部样本在重启后失效。
 [主机测试](../tests/integration/dem/native/test_freeze.c)验证入槽、按引用顺序
 采集一个或多个 DID，以及通过组合成员读取原始值。
 `test_first_record` 与 E14 一起为 SWS_Dem_01062 提供主区和用户区同号 DTC 的证据。
@@ -1395,7 +1410,7 @@ E16 还覆盖可选的 [RAM 预存储](dem.zh-CN.md#诊断快照)。
 
 E12 和 E16 共用 `test_trigger_policies`。TF、TFTOC、PDTC、CDTC 各配置一条仅保留首次样本的记录
 和一条允许更新的记录，验证另一成员确认、通过循环后的待决状态、重启及清除。
-扩展数据仍为实时值，SWS_Dem_00163 保留 P。
+SWS_Dem_00163 保留 P。E17 新增组合事件外部记录，仍受串行任务和边沿累计上限约束。
 
 针对 SWS_Dem_00799 和 01068，`test_counter_threshold` 检查故障判定前采集，
 以及组合码跨关机保留的每循环采集限制。`test_threshold_retry` 覆盖入槽被拒、
@@ -1439,9 +1454,10 @@ SWS_Dem_00395 和 SWS_Dem_01361 保留 P，
 | E11 | H | [SWS_Dem_00566][E11] | 普通指示灯与 WIR |
 | E12 | H | [SWS_Dem_00397][E12] | 事件存储、溢出与置换 |
 | E13 | H | [SWS_Dem_01420][E13] | 显式初始化 Dem 存储块 |
-| E14 | P | [SWS_Dem_01190][E14] | 按事件读取内部扩展数据 |
+| E14 | P | [SWS_Dem_01190][E14] | 按事件读取扩展数据 |
 | E15 | H | [SWS_Dem_00011][E15] | 驻留条目发生次数 |
 | E16 | P | [SWS_Dem_01191][E16] | UDS 冻结帧 |
+| E17 | P | [SWS_Dem_00809][E17] | RAM 外部扩展数据记录 |
 | V01 | H | [SWS_NvM_00195][V01] | 单块队列与请求结果 |
 
 [E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
@@ -1458,6 +1474,7 @@ SWS_Dem_00395 和 SWS_Dem_01361 保留 P，
 [E12]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=101
 [E13]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=232
 [E15]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=51
+[E17]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=139
 [E16]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=262
 [E14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=263
 [V01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf#page=86

@@ -75,8 +75,8 @@ public version fields.
    [Diagnostic snapshots](dem.md#diagnostic-snapshots) support 1–255
    calculated records per DTC or configured numbers 0x01–0xFE. Direct
    generation covers v11–v18, including FDC threshold and every-failure
-   capture. Generated RAM prestorage tables passed restart checks.
-   Verify direct generation for per-event NvM prestorage on v19 and v20.
+   capture. Generated RAM and v19/v20 NvM prestorage tables passed
+   restart checks. Verify generated RAM external extended records next.
    Keep initialization separate from migration.
    Compare OBD MIL, permanent codes, OBD separation and migration
    with configurator images before taking over later block

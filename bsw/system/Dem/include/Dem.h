@@ -237,15 +237,15 @@ Std_ReturnType Dem_GetEventFreezeFrameDataEx(Dem_EventIdType EventId,
                                              uint16 *BufSize);
 
 /**
- * @brief Read one resident event's current internal extended data.
+ * @brief Read stored external and live internal data for a resident DTC.
  * @param[in] EventId Configured event ID, independent of client selection.
  * @param[in] RecordNumber Extended record number from 0x01 through 0xEF.
  * @param[out] DestBuffer Non-null writable bytes, separate from BufSize.
  * @param[in,out] BufSize Non-null capacity in bytes, then bytes written.
  * @retval E_OK Returned the raw elements in configuration order.
- * @retval DEM_NO_SUCH_ELEMENT No entry or no matching record.
+ * @retval DEM_NO_SUCH_ELEMENT Missing entry, record or required sample.
  * @retval DEM_BUFFER_TOO_SMALL The complete record does not fit.
- * @retval E_NOT_OK Invalid phase, event, record range or pointer.
+ * @retval E_NOT_OK Invalid arguments or phase, or this record is being sampled.
  * @note Both outputs stay unchanged on failure. Serialize with Dem updates.
  *       With DET enabled invalid arguments or state stop the host.
  * @see SWS_Dem_01190, SWS_Dem_00477, SWS_Dem_00989, SWS_Dem_01062

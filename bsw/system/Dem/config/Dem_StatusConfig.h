@@ -32,6 +32,18 @@
 /* Fixed configuration arrays only. Neither sizeof evaluates its operand. */
 #define DEM_TABLE_LENGTH(table) (sizeof(table) / sizeof((table)[0]))
 
+#if defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) || \
+    defined(AOSAR_DEM_EXTERNAL_READER_COUNT) || \
+    defined(AOSAR_DEM_EXTERNAL_BYTES)
+#if !defined(AOSAR_NATIVE_DEM_DTC) || \
+    !defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT) || \
+    !defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) || \
+    !defined(AOSAR_DEM_EXTERNAL_READER_COUNT) || \
+    !defined(AOSAR_DEM_EXTERNAL_BYTES)
+#error "Incomplete Dem external record configuration"
+#endif /* Required external record tables */
+#endif /* External records */
+
 #if defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) != defined(AOSAR_DEM_FREEZE_BYTES)
 #error "Dem freeze frames require both element and byte counts"
 #elif defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) && !defined(AOSAR_NATIVE_DEM_DTC)
@@ -769,6 +781,106 @@ static inline uint32 Dem_RecordLength(uint32 start)
     return end - start;
 }
 
+/* Lower bound on the DTC and record pair. A record can span 255 rows. */
+static inline uint32 Dem_FirstElement(uint32 dtc, uint8 number)
+{
+    uint32 low = 0u;
+    uint32 high = AOSAR_DEM_EXTENDED_ELEMENT_COUNT;
+    while (low < high) {
+        const uint32 mid = low + ((high - low) / 2u);
+        const Aosar_DemExtendedElementType *row =
+            &Aosar_DemExtendedElements[mid];
+        if ((row->DtcIndex < dtc) ||
+            ((row->DtcIndex == dtc) && (row->RecordNumber < number))) {
+            low = mid + 1u;
+        } else {
+            high = mid;
+        }
+    }
+    return low;
+}
+
+#ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
+/* Selectors 1..5 retain their meaning with or without occurrence support. */
+#define DEM_EXT_FIRST_READER 6u
+#define DEM_EXT_THRESHOLD    0x10u
+#define DEM_EXT_PASSED       0x40u
+_Static_assert(((AOSAR_DEM_EXTERNAL_RECORD_COUNT) > 0u) &&
+                   ((uint64)(AOSAR_DEM_EXTERNAL_RECORD_COUNT) <=
+                    (AOSAR_DEM_EXTENDED_ELEMENT_COUNT)) &&
+                   (DEM_TABLE_LENGTH(Aosar_DemExternalRecords) ==
+                    (AOSAR_DEM_EXTERNAL_RECORD_COUNT)) &&
+                   ((AOSAR_DEM_EXTERNAL_READER_COUNT) > 0u) &&
+                   ((uint64)(AOSAR_DEM_EXTERNAL_READER_COUNT) <= 250u) &&
+                   (DEM_TABLE_LENGTH(Aosar_DemExternalSizes) ==
+                    (AOSAR_DEM_EXTERNAL_READER_COUNT)) &&
+                   ((AOSAR_DEM_EXTERNAL_BYTES) > 0u) &&
+                   ((uint64)(AOSAR_DEM_EXTERNAL_BYTES) <= 65535u),
+               "Invalid Dem external record dimensions");
+
+/* Lower bound on the first element of each stored record. */
+static inline uint32 Dem_ExternalIndex(uint32 start)
+{
+    uint32 low = 0u;
+    uint32 high = AOSAR_DEM_EXTERNAL_RECORD_COUNT;
+    while (low < high) {
+        const uint32 mid = low + ((high - low) / 2u);
+        if (Aosar_DemExternalRecords[mid].First < start) {
+            low = mid + 1u;
+        } else {
+            high = mid;
+        }
+    }
+    return low;
+}
+
+static inline uint32 Dem_ExternalStart(uint32 dtc)
+{
+    return Dem_ExternalIndex(Dem_FirstElement(dtc, 0u));
+}
+
+static inline boolean Dem_ExternalRequested(uint32 dtc, uint8 mask)
+{
+    const uint32 end = Dem_ExternalStart(dtc + 1u);
+    for (uint32 i = Dem_ExternalStart(dtc); i < end; ++i) {
+        if ((Aosar_DemExternalRecords[i].Trigger & mask) != 0u) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+/* One policy for the whole record, including mixed internal/external rows.
+ * As for frames, support destinations storing on test failure. */
+static inline boolean Dem_ValidExternal(uint32 record, uint32 start,
+                                        uint32 base, uint32 offset)
+{
+    if (record >= (AOSAR_DEM_EXTERNAL_RECORD_COUNT)) {
+        return FALSE;
+    }
+    const Aosar_DemExternalRecordType *row = &Aosar_DemExternalRecords[record];
+    const uint32 dtc = Aosar_DemExtendedElements[start].DtcIndex;
+    const uint8 trigger = row->Trigger;
+    if ((row->First != start) || (row->Offset != offset) ||
+        (Aosar_DemMemories[Dem_MemoryOf(dtc)].Trigger !=
+         AOSAR_DEM_TRIGGER_ON_TEST_FAILED) ||
+        ((trigger != 1u) && (trigger != 4u) && (trigger != 8u) &&
+         (trigger != DEM_EXT_THRESHOLD) && (trigger != DEM_EXT_PASSED))) {
+        return FALSE;
+    }
+    if (base != start) {
+        const uint32 previous = Dem_ExternalIndex(base);
+        if ((previous >= record) ||
+            (Aosar_DemExternalRecords[previous].First != base) ||
+            (Aosar_DemExternalRecords[previous].Trigger != trigger) ||
+            (Aosar_DemExternalRecords[previous].Update != row->Update)) {
+            return FALSE;
+        }
+    }
+    return TRUE;
+}
+#endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
+
 /* Check the sorted keys in windows like Dem_CountMapped. This avoids
  * rescanning every event for each configured DTC. */
 static inline boolean Dem_ExtendedLinks(void)
@@ -797,6 +909,15 @@ static inline boolean Dem_ValidExtended(void)
 #ifdef AOSAR_DEM_OCCURRENCE
     boolean hasOccurrence = FALSE;
 #endif /* defined(AOSAR_DEM_OCCURRENCE) */
+#ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
+    uint32 record = 0u;
+    uint32 bytes = 0u;
+    for (uint32 i = 0u; i < (AOSAR_DEM_EXTERNAL_READER_COUNT); ++i) {
+        if (Aosar_DemExternalSizes[i] == 0u) {
+            return FALSE;
+        }
+    }
+#endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
     uint16 first[DEM_EXTENDED_LAST] = { 0u };
     uint32 start = 0u;
     while (start < (AOSAR_DEM_EXTENDED_ELEMENT_COUNT)) {
@@ -829,10 +950,25 @@ static inline boolean Dem_ValidExtended(void)
         } else {
             first[number - 1u] = (uint16)(start + 1u);
         }
+#ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
+        const uint32 offset = bytes;
+#endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
         for (uint32 i = 0u; i < length; ++i) {
             const uint8 kind = Aosar_DemExtendedElements[start + i].Element;
-            if ((kind < DEM_EXT_AGING_UP) || (kind > DEM_EXT_LAST) ||
-                (kind != Aosar_DemExtendedElements[base + i].Element)) {
+            if (kind != Aosar_DemExtendedElements[base + i].Element) {
+                return FALSE;
+            }
+#ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
+            if (kind >= DEM_EXT_FIRST_READER) {
+                const uint32 reader = (uint32)kind - DEM_EXT_FIRST_READER;
+                if (reader >= (AOSAR_DEM_EXTERNAL_READER_COUNT)) {
+                    return FALSE;
+                }
+                bytes += Aosar_DemExternalSizes[reader];
+                continue;
+            }
+#endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
+            if ((kind < DEM_EXT_AGING_UP) || (kind > DEM_EXT_LAST)) {
                 return FALSE;
             }
 #ifdef AOSAR_DEM_OCCURRENCE
@@ -841,8 +977,22 @@ static inline boolean Dem_ValidExtended(void)
             }
 #endif /* defined(AOSAR_DEM_OCCURRENCE) */
         }
+#ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
+        if (bytes != offset) {
+            if (!Dem_ValidExternal(record, start, base, offset)) {
+                return FALSE;
+            }
+            ++record;
+        }
+#endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
         start += length;
     }
+#ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
+    if ((record != (AOSAR_DEM_EXTERNAL_RECORD_COUNT)) ||
+        (bytes != (AOSAR_DEM_EXTERNAL_BYTES))) {
+        return FALSE;
+    }
+#endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
 #ifdef AOSAR_DEM_OCCURRENCE
     return hasOccurrence;
 #else
@@ -986,7 +1136,7 @@ static inline boolean Dem_ValidDtcs(void)
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 
 #ifdef AOSAR_NATIVE_DEM_DTC
-/* A snapshot can request admission before the normal storage trigger. */
+/* Records can request admission before the normal storage trigger. */
 static inline boolean Dem_FdcSource(uint32 dtc)
 {
 #ifdef DEM_FRAME_FDC
@@ -994,6 +1144,11 @@ static inline boolean Dem_FdcSource(uint32 dtc)
         return TRUE;
     }
 #endif /* defined(DEM_FRAME_FDC) */
+#ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
+    if (Dem_ExternalRequested(dtc, DEM_EXT_THRESHOLD)) {
+        return TRUE;
+    }
+#endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
     return Aosar_DemMemories[Dem_MemoryOf(dtc)].Trigger ==
            AOSAR_DEM_TRIGGER_ON_FDC_THRESHOLD;
 }
@@ -1001,7 +1156,7 @@ static inline boolean Dem_FdcSource(uint32 dtc)
 
 #if defined(AOSAR_DEM_COUNTER_FDC) || defined(AOSAR_DEM_TIME_FDC)
 /* SWS_Dem_CONSTR_06151 and SWS_Dem_CONSTR_06155. A shared class needs
- * only one FDC owner, either a memory or a freeze frame.
+ * only one FDC owner, a memory, a freeze frame or an extended record.
  * Each index uses bit 0 for counters and bit 1 for timers.
  * Limit temporary storage to 256 bytes across the full class range. */
 static inline boolean Dem_ValidFdc(void)
@@ -1081,8 +1236,8 @@ static inline uint32 Dem_FirstIndex(uint32 dtc)
 #endif /* defined(DEM_HAS_IMMEDIATE) */
 
 #if defined(DEM_HAS_IMMEDIATE) || defined(AOSAR_DEM_DTC_AGING_COUNT) || \
-    defined(DEM_FRAME_FDC)
-/* FDC snapshots, first writes and aging need a source for each member.
+    defined(DEM_FRAME_FDC) || defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT)
+/* FDC records, first writes and aging need a source for each member.
  * An internal monitor supplies its own notification. */
 static inline boolean Dem_HasTrigger(uint32 index)
 {
@@ -1110,15 +1265,21 @@ static inline boolean Dem_ValidOwner(uint32 dtc)
         return FALSE;
     }
     const boolean fdc = Dem_FdcSource(dtc);
+#if defined(DEM_FRAME_FDC) || defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT)
+    boolean shared = FALSE;
 #ifdef DEM_FRAME_FDC
-    const boolean shared = Dem_FrameRequested(dtc, DEM_FRAME_THRESHOLD);
-    uint32 cycle = 0u;
+    shared = Dem_FrameRequested(dtc, DEM_FRAME_THRESHOLD);
 #endif /* defined(DEM_FRAME_FDC) */
+#ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
+    shared = shared || Dem_ExternalRequested(dtc, DEM_EXT_THRESHOLD);
+#endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
+    uint32 cycle = 0u;
+#endif /* FDC record sources */
     boolean found = FALSE;
     for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
         const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
         if (link->DtcIndex == dtc) {
-#ifdef DEM_FRAME_FDC
+#if defined(DEM_FRAME_FDC) || defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT)
             const uint32 current =
                 Aosar_DemEventCycles[link->EventIndex].CycleIndex;
             if (shared && ((found && (cycle != current)) ||
@@ -1127,7 +1288,7 @@ static inline boolean Dem_ValidOwner(uint32 dtc)
                 return FALSE;
             }
             cycle = current;
-#endif /* defined(DEM_FRAME_FDC) */
+#endif /* FDC record sources */
             found = TRUE;
             if (fdc && !Dem_HasTrigger(link->EventIndex)) {
                 return FALSE;
@@ -1139,6 +1300,19 @@ static inline boolean Dem_ValidOwner(uint32 dtc)
 
 static inline boolean Dem_ValidTriggers(void)
 {
+#ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
+    uint32 last = AOSAR_DEM_DTC_COUNT;
+    for (uint32 i = 0u; i < (AOSAR_DEM_EXTERNAL_RECORD_COUNT); ++i) {
+        const Aosar_DemExternalRecordType *row = &Aosar_DemExternalRecords[i];
+        const uint32 dtc = Aosar_DemExtendedElements[row->First].DtcIndex;
+        if ((row->Trigger == DEM_EXT_THRESHOLD) && (dtc != last)) {
+            if (!Dem_ValidOwner(dtc)) {
+                return FALSE;
+            }
+            last = dtc;
+        }
+    }
+#endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
 #ifdef DEM_FRAME_FDC
     /* One operation cycle governs a combined DTC. All class indices
      * have been validated before inspecting their thresholds. */

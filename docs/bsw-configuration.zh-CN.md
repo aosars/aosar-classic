@@ -1400,7 +1400,7 @@ DID、元素顺序、宽度和读取函数，即使正式记录仅驻留 RAM 也
 每行 `Aosar_DemExtendedElementType` 包含从零开始且已映射的
 `uint16 DtcIndex`、`uint8 RecordNumber` 和 `uint8 Element`。
 先按 DTC 下标再按记录号升序排列。相邻同键行按 `DemDataElementClassRef`
-的 INDEX 顺序组成一条 1～255 字节的记录。同一存储区内复用记录号时，
+的 INDEX 顺序组成一条含 1～255 个元素的记录。同一存储区内复用记录号时，
 元素序列必须一致。两类存储区均采用事件接口的 0x01～0xEF 范围，
 用户存储区的 0xF0～0xFE 留待后续支持。
 
@@ -1412,8 +1412,33 @@ DID、元素顺序、宽度和读取函数，即使正式记录仅驻留 RAM 也
 | 4 | `DEM_DTC_PRIORITY` | 配置的优先级，1～255 |
 | 5 | `DEM_OCCCTR` | 驻留条目的发生次数，1～255 |
 
-表中编号为项目内部编码。只使用内部元素，省略记录触发器和更新策略。
-记录表本身不占存储空间。使用编号 5 时，在 `Aosar_DemDtc_Cfg.h` 中将
+纯内部记录不配置触发器和更新策略，不占用样本空间。
+启用[外部或混合记录](dem.zh-CN.md#外部扩展数据)时，在 DTC 头文件同时定义下列三个宏，
+在 DTC 源文件定义常量数组。原有纯内部配置继续省略三个宏。
+
+| 宏 | 表定义 |
+| --- | --- |
+| `AOSAR_DEM_EXTERNAL_READER_COUNT` | 1～250。选择器 6～255 减 6 后索引 `const uint8 Aosar_DemExternalSizes[]`，每个读取函数对应 1～255 字节。 |
+| `AOSAR_DEM_EXTERNAL_RECORD_COUNT` | 每条含外部元素的记录在 `Aosar_DemExternalRecords[]` 中对应一行 `Aosar_DemExternalRecordType`，按元素表顺序排列。 |
+| `AOSAR_DEM_EXTERNAL_BYTES` | 所有引用的外部元素宽度之和，恰好占用 1～65535 字节 RAM。 |
+
+`uint16 First` 从零开始指向记录首行，即使首行为内部元素也计入。
+`uint16 Offset` 只累计前面外部元素的字节数。每条记录指定一个 `uint8 Trigger`，
+1、4、8、16、64 分别代表测试失败、待决、确认、FDC 阈值、测试通过。
+`boolean Update` 为 TRUE 时替换，为 FALSE 时保留首次样本。上述数值为项目内部编码。
+同一存储区的同号记录必须采用相同策略。存储区须按测试失败入槽。
+触发方式为 FDC 时，所有成员须共用操作循环，采用标准上报并配置阈值或内部监测器。
+
+采用 `DemExternalCSDataElementClass`，`DemDataElementUsePort` 和
+`DemDataElementProvideMonitorData` 均为 false。`DemDataElementFncSignature`
+选用 `DATA_FNC_NORMAL`，逐个绑定 `DemDataElementReadFnc`。
+在 `Dem_Externals.h` 中将 `AOSAR_DEM_EXTERNAL_READERS` 定义为花括号包围的同步
+`Std_ReturnType (*)(uint8 *)` 回调列表，顺序与宽度表一致。
+成功时写满声明的宽度，返回后不得保留指针。
+[测试表](../tests/integration/dem/native/Aosar_DemDtc_Cfg.c)的选择器 6 和 7 分别为一字节和两字节。
+按 4、7、5、6 排列的记录占用三字节，读取时返回五字节。
+
+使用编号 5 时，在 `Aosar_DemDtc_Cfg.h` 中将
 `AOSAR_DEM_OCCURRENCE` 定义为 `STD_ON`，否则省略该宏。
 若开启计数但没有映射记录使用编号 5，配置检查会拒绝该配置。
 开启计数后，每个存储区提供 `Aosar_DemOccurrenceType Occurrence` 字段，
