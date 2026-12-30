@@ -584,6 +584,35 @@ Std_ReturnType App_DemReadFrameQuality(uint8 *Buffer)
     return E_OK;
 }
 
+static void test_interleaved_records(void)
+{
+    threshold();
+    selected(PRIMARY, GROUP_CODE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectExtendedDataRecord(0u, 2u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectFreezeFrameData(0u, 0x61u));
+    uint8 data[10];
+    uint16 size = sizeof(data);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_GetNextExtendedDataRecord(0u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(2u, size);
+    TEST_ASSERT_EQUAL_UINT8(2u, data[0]);
+    TEST_ASSERT_EQUAL_UINT8(0x12u, data[1]);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectExtendedDataRecord(0u, 1u));
+    const uint8 frame[] = { 0x61u, 2u,    0xf1u, 0xa1u, 0x7au,
+                            0x12u, 0x34u, 1u,    0x23u, 0x7au };
+    size = sizeof(data);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetNextFreezeFrameData(0u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(sizeof(frame), size);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(frame, data, sizeof(frame));
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_GetNextExtendedDataRecord(0u, data, &size));
+    TEST_ASSERT_EQUAL_UINT8(1u, data[0]);
+    TEST_ASSERT_EQUAL_UINT8(DEM_NO_SUCH_ELEMENT,
+                            Dem_GetNextFreezeFrameData(0u, data, &size));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCRecordUpdate(0u));
+}
+
 /* The stored frame gate survives clear and reboot. A RAM threshold
  * can then admit the DTC before the next TF edge. */
 static void test_preliminary_restore(void)
@@ -947,6 +976,7 @@ int main(void)
     RUN_TEST(test_ram_and_write_retry);
 #endif /* defined(AOSAR_DEM_NVM_EXTERNAL_BYTES) */
 #ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
+    RUN_TEST(test_interleaved_records);
     RUN_TEST(test_preliminary_restore);
 #endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
     return UNITY_END();

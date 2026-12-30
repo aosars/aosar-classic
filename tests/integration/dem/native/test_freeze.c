@@ -18,6 +18,8 @@
 #include "host_det.h"
 #include "unity.h"
 
+#include <string.h>
+
 #if defined(AOSAR_DEM_NVM_FREEZE_BYTES) || defined(AOSAR_DEM_PRESTORE_NVM_COUNT)
 #include "status_crc.h"
 #endif /* CRC for persisted records or candidates */
@@ -42,8 +44,6 @@
 #ifdef AOSAR_NATIVE_DEM_NVM
 #include "Aosar_DemNvM.h"
 #include "NvM.h"
-
-#include <string.h>
 
 static uint8 image[AOSAR_DEM_NVM_BYTES];
 static unsigned writes;
@@ -78,6 +78,7 @@ static uint8 service;
 static boolean advance;
 static boolean reject;
 static unsigned calls;
+static boolean checkCapture;
 
 static void absent(uint16 id, uint8 record, uint16 did, Std_ReturnType result)
 {
@@ -111,6 +112,18 @@ Std_ReturnType App_DemReadQuality(uint8 *Buffer)
     ++calls;
     /* The preceding element must not be visible during capture. */
     absent(2u, 1u, 0xf1a1u, E_NOT_OK);
+    if (checkCapture) {
+        uint32 total = 17u;
+        uint8 data = 0xabu;
+        uint16 size = 1u;
+        TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                                Dem_GetSizeOfFreezeFrameSelection(0u, &total));
+        TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                                Dem_GetNextFreezeFrameData(0u, &data, &size));
+        TEST_ASSERT_EQUAL_UINT32(17u, total);
+        TEST_ASSERT_EQUAL_UINT8(0xabu, data);
+        TEST_ASSERT_EQUAL_UINT16(1u, size);
+    }
     Buffer[0] = 0x34u;
     if (reject) {
         return E_NOT_OK;
@@ -145,6 +158,7 @@ void setUp(void)
     Det_Start();
     host_det_clear();
     calls = 0u;
+    checkCapture = FALSE;
     voltage = 0x12u;
     service = 0x9au;
     advance = FALSE;
@@ -189,6 +203,94 @@ static void expect_group(uint16 id, uint8 record, uint8 first, uint8 second,
         E_OK, Dem_GetEventFreezeFrameDataEx(id, record, 0xf1a1u, data, &size));
     TEST_ASSERT_EQUAL_UINT16(3u, size);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, data, sizeof(data));
+}
+
+static void snapshot_size(uint32 expected)
+{
+    uint32 total = 0xffffffffu;
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_GetSizeOfFreezeFrameSelection(0u, &total));
+    TEST_ASSERT_EQUAL_UINT32(expected, total);
+}
+
+static void snapshot_end(void)
+{
+    uint8 data = 0x5au;
+    uint16 size = 1u;
+    TEST_ASSERT_EQUAL_UINT8(DEM_NO_SUCH_ELEMENT,
+                            Dem_GetNextFreezeFrameData(0u, &data, &size));
+    TEST_ASSERT_EQUAL_UINT8(0x5au, data);
+    TEST_ASSERT_EQUAL_UINT16(1u, size);
+}
+
+/* Two consecutive elements share F1A1. The next DID has a lower ID. */
+static void snapshot_group(uint8 number, uint8 value, boolean failed)
+{
+    const uint8 expected[] = { number,
+                               2u,
+                               0xf1u,
+                               0xa1u,
+                               value,
+                               failed ? 0xffu : 0x34u,
+                               failed ? 0xffu : 0x56u,
+                               1u,
+                               0x23u,
+                               0x78u };
+    uint8 data[11];
+    (void)memset(data, 0xa5, sizeof(data));
+    uint16 size = 9u;
+    TEST_ASSERT_EQUAL_UINT8(DEM_BUFFER_TOO_SMALL,
+                            Dem_GetNextFreezeFrameData(0u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(9u, size);
+    TEST_ASSERT_EACH_EQUAL_UINT8(0xa5u, data, sizeof(data));
+    size = sizeof(expected);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetNextFreezeFrameData(0u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(sizeof(expected), size);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, data, sizeof(expected));
+    TEST_ASSERT_EQUAL_UINT8(0xa5u, data[10]);
+}
+
+static void test_snapshot_read(void)
+{
+#ifdef TEST_FRAME_POLICIES
+    const uint8 number = 0x10u;
+#else
+    const uint8 number = 1u;
+#endif /* defined(TEST_FRAME_POLICIES) */
+    selected(PRIMARY, GROUP_CODE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectFreezeFrameData(0u, 0u));
+    uint32 total = 42u;
+    TEST_ASSERT_EQUAL_UINT8(DEM_NO_SUCH_ELEMENT,
+                            Dem_GetSizeOfFreezeFrameSelection(0u, &total));
+    TEST_ASSERT_EQUAL_UINT32(42u, total);
+    snapshot_end();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectFreezeFrameData(0u, number));
+    snapshot_size(0u);
+    uint8 data = 0x5au;
+    uint16 size = 1u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetNextFreezeFrameData(0u, &data, &size));
+    TEST_ASSERT_EQUAL_UINT16(0u, size);
+    TEST_ASSERT_EQUAL_UINT8(0x5au, data);
+    snapshot_end();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectFreezeFrameData(0u, number));
+    checkCapture = TRUE;
+    fail_event(1u);
+    checkCapture = FALSE;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
+    const unsigned before = calls;
+    snapshot_size(10u);
+    voltage = 0x67u;
+    fail_event(2u);
+    TEST_ASSERT_EQUAL_UINT8(DEM_BUSY, Dem_ClearDTC(0u));
+    snapshot_group(number, 0x12u, FALSE);
+    snapshot_end();
+    snapshot_size(10u);
+    TEST_ASSERT_EQUAL_UINT(before, calls);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCRecordUpdate(0u));
+    clear(PRIMARY, GROUP_CODE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectFreezeFrameData(0u, 0xffu));
+    snapshot_size(0u);
+    snapshot_end();
 }
 
 #ifdef TEST_FRAME_POLICIES
@@ -448,6 +550,16 @@ static void test_configured(void)
     absent(2u, 0xffu, 0xf1a1u, E_NOT_OK);
     absent(2u, 2u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
     absent(2u, 0x37u, 0xf1a1u, DEM_BUFFER_TOO_SMALL);
+    /* Skip the empty 0x80 at the head and retain configuration order. */
+    selected(PRIMARY, GROUP_CODE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectFreezeFrameData(0u, 0xffu));
+    snapshot_size(40u);
+    snapshot_group(1u, 0x12u, FALSE);
+    snapshot_size(40u);
+    snapshot_group(0x37u, 0x16u, FALSE);
+    snapshot_group(0x7fu, 0x14u, FALSE);
+    snapshot_group(6u, 0x15u, FALSE);
+    snapshot_end();
     TEST_ASSERT_EQUAL_UINT(15u, calls);
     fail_event(2u);
     expect_group(1u, 0x80u, 0x17u, 0x34u, 0x56u);
@@ -945,6 +1057,13 @@ static void test_multiple(void)
     expect_group(2u, 1u, 0x12u, 0x34u, 0x56u);
     expect_group(1u, 2u, 0x13u, 0x34u, 0x56u);
     expect_group(2u, 3u, 0x15u, 0xffu, 0xffu);
+    selected(PRIMARY, GROUP_CODE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectFreezeFrameData(0u, 0xffu));
+    snapshot_size(30u);
+    snapshot_group(1u, 0x12u, FALSE);
+    snapshot_group(2u, 0x13u, FALSE);
+    snapshot_group(3u, 0x15u, TRUE);
+    snapshot_end();
     TEST_ASSERT_EQUAL_UINT(12u, calls);
     clear(PRIMARY, GROUP_CODE);
     reject = FALSE;
@@ -988,6 +1107,21 @@ static void test_last_number(void)
                                                 &data, &size));
         TEST_ASSERT_EQUAL_UINT8((i == 254u) ? 254u : 0u, data);
     }
+    selected(SERVICE, GROUP_CODE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectFreezeFrameData(0u, 0xffu));
+    snapshot_size(1275u);
+    for (uint32 i = 1u; i <= 255u; ++i) {
+        const uint8 expected[] = { (uint8)i, 1u, 0xf1u, 0xa1u,
+                                   (i == 255u) ? 0u : (uint8)i };
+        uint8 data[5];
+        uint16 size = sizeof(data);
+        TEST_ASSERT_EQUAL_UINT8(E_OK,
+                                Dem_GetNextFreezeFrameData(0u, data, &size));
+        TEST_ASSERT_EQUAL_UINT16(sizeof(data), size);
+        TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, data, sizeof(expected));
+    }
+    snapshot_end();
+    snapshot_size(1275u);
     TEST_ASSERT_EQUAL_UINT(256u, calls);
 }
 #endif /* defined(AOSAR_DEM_FREEZE_MULTIPLE) */
@@ -1545,6 +1679,7 @@ static void test_locked_candidate(void)
 int main(void)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_snapshot_read);
     RUN_TEST(test_locked_frames);
 #ifdef AOSAR_DEM_PRESTORE_EVENT_COUNT
 #ifdef AOSAR_DEM_PRESTORE_NVM_COUNT

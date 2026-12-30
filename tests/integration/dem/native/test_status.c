@@ -1044,6 +1044,63 @@ static void test_record_lock(void)
     Dem_Shutdown();
 }
 
+/* Even without a frame table, distinguish an empty range from an
+ * unsupported single number and a missing selection. */
+static void test_snapshot_selection(void)
+{
+    uint8 data = 0x5au;
+    uint16 size = 1u;
+    uint32 total = 42u;
+    Dem_Init(NULL_PTR);
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(DEM_WRONG_DTC, Dem_SelectFreezeFrameData(0u, 1u));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_SelectFreezeFrameData(1u, 1u));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetSizeOfFreezeFrameSelection(0u, &total));
+#endif /* (DEM_DEV_ERROR_DETECT) == STD_OFF */
+    select_code(7u, VOLTAGE);
+    TEST_ASSERT_EQUAL_UINT8(DEM_WRONG_DTCORIGIN,
+                            Dem_SelectFreezeFrameData(0u, 1u));
+    select_code(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
+    TEST_ASSERT_EQUAL_UINT8(DEM_WRONG_DTC, Dem_SelectFreezeFrameData(0u, 1u));
+    select_code(PRIMARY, VOLTAGE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectFreezeFrameData(0u, 1u));
+    TEST_ASSERT_EQUAL_UINT8(DEM_NO_SUCH_ELEMENT,
+                            Dem_GetSizeOfFreezeFrameSelection(0u, &total));
+    TEST_ASSERT_EQUAL_UINT32(42u, total);
+    TEST_ASSERT_EQUAL_UINT8(DEM_NO_SUCH_ELEMENT,
+                            Dem_GetNextFreezeFrameData(0u, &data, &size));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectFreezeFrameData(0u, 0xffu));
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_GetSizeOfFreezeFrameSelection(0u, &total));
+    TEST_ASSERT_EQUAL_UINT32(0u, total);
+    TEST_ASSERT_EQUAL_UINT8(DEM_NO_SUCH_ELEMENT,
+                            Dem_GetNextFreezeFrameData(0u, &data, &size));
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetNextFreezeFrameData(0u, NULL_PTR, &size));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetNextFreezeFrameData(0u, &data, NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetSizeOfFreezeFrameSelection(0u, NULL_PTR));
+    select_code(PRIMARY, VOLTAGE);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetNextFreezeFrameData(0u, &data, &size));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectFreezeFrameData(0u, 0xffu));
+#endif /* (DEM_DEV_ERROR_DETECT) == STD_OFF */
+    TEST_ASSERT_EQUAL_UINT8(DEM_PENDING, Dem_ClearDTC(0u));
+    TEST_ASSERT_EQUAL_UINT8(DEM_BUSY, Dem_SelectFreezeFrameData(0u, 1u));
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ClearDTC(0u));
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetSizeOfFreezeFrameSelection(0u, &total));
+#endif /* (DEM_DEV_ERROR_DETECT) == STD_OFF */
+    TEST_ASSERT_EQUAL_UINT8(0x5au, data);
+    TEST_ASSERT_EQUAL_UINT16(1u, size);
+    Dem_Shutdown();
+}
+
 static void test_record_selection(void)
 {
     uint8 data = 0x5au;
@@ -1687,6 +1744,20 @@ int main(int argc, char **argv)
         if (strcmp(argv[1], "unlock_client") == 0) {
             return (int)Dem_EnableDTCRecordUpdate(1u);
         }
+        if (strcmp(argv[1], "frame_dtc") == 0) {
+            return (int)Dem_SelectFreezeFrameData(0u, 1u);
+        }
+        if (strcmp(argv[1], "frame_size") == 0) {
+            uint32 total = 0u;
+            select_code(PRIMARY, VOLTAGE);
+            return (int)Dem_GetSizeOfFreezeFrameSelection(0u, &total);
+        }
+        if (strcmp(argv[1], "frame_next") == 0) {
+            uint8 data = 0u;
+            uint16 size = 1u;
+            select_code(PRIMARY, VOLTAGE);
+            return (int)Dem_GetNextFreezeFrameData(0u, &data, &size);
+        }
         if (strcmp(argv[1], "missing_dtc") == 0) {
             return (int)Dem_SelectExtendedDataRecord(0u, 1u);
         }
@@ -1775,6 +1846,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_status);
     RUN_TEST(test_indicator);
     RUN_TEST(test_record_lock);
+    RUN_TEST(test_snapshot_selection);
     RUN_TEST(test_record_selection);
     RUN_TEST(test_selection);
     RUN_TEST(test_progress);
