@@ -74,10 +74,10 @@ public version fields.
    layout IDs, including the eight former preview cases, and v9 compatibility.
    [Diagnostic snapshots](dem.md#diagnostic-snapshots) support 1–255
    calculated records per DTC or configured numbers 0x01–0xFE. Direct
-   generation covers v11–v16. The host also supports FDC threshold
-   and every-failure capture. Verify v17 and v18 previews against
-   production output before release. Keep block
-   initialization separate from migration.
+   generation covers v11–v18, including FDC threshold and every-failure
+   capture. The host supports RAM prestorage per event. Verify production
+   prestorage tables before release. Keep initialization separate from
+   migration.
    Compare OBD MIL, permanent codes, OBD separation and migration
    with configurator images before taking over later block
    formats. Bind MemIf and test power interruption on the target.

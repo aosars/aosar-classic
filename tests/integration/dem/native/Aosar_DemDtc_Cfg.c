@@ -8,6 +8,12 @@
 
 #include "Aosar_DemDtc_Cfg.h"
 
+#ifdef AOSAR_DEM_PRESTORE_EVENT_COUNT
+const uint16 Aosar_DemPrestoreEvents[AOSAR_DEM_PRESTORE_EVENT_COUNT] = {
+    1u, 2u, 65535u
+};
+#endif /* defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) */
+
 #ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
 #ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
 const Aosar_DemFreezeRecordType
@@ -16,7 +22,7 @@ const Aosar_DemFreezeRecordType
 #ifdef TEST_FRAME_THRESHOLD
         { 0u, 1u, 16u, TRUE },
 #else
-        { 0u, 1u, 1u, TRUE },
+        { 0u, 1u, 32u, TRUE },
 #endif /* defined(TEST_FRAME_THRESHOLD) */
         { 1u, 0x10u, 1u, FALSE },  { 1u, 0x11u, 1u, TRUE },
         { 1u, 0x20u, 2u, FALSE },  { 1u, 0x21u, 2u, TRUE },

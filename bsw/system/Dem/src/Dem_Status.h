@@ -64,22 +64,6 @@ extern uint8 Dem_FrameData[AOSAR_DEM_FREEZE_BYTES];
 extern uint8 Dem_FrameCount[AOSAR_DEM_DTC_COUNT];
 #endif /* defined(AOSAR_DEM_NVM_FREEZE_BYTES) */
 
-/* Lower bound on DTC only. DID order follows configuration indices. */
-static inline uint32 Dem_FrameStart(uint32 dtc)
-{
-    uint32 low = 0u;
-    uint32 high = AOSAR_DEM_FREEZE_ELEMENT_COUNT;
-    while (low < high) {
-        const uint32 mid = low + ((high - low) / 2u);
-        if (Aosar_DemFreezeElements[mid].DtcIndex < dtc) {
-            low = mid + 1u;
-        } else {
-            high = mid;
-        }
-    }
-    return low;
-}
-
 #ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
 #ifdef AOSAR_DEM_NVM_FREEZE_BYTES
 extern boolean Dem_FramePresent[AOSAR_DEM_FREEZE_RECORD_COUNT];

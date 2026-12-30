@@ -38,6 +38,26 @@
 #error "Dem freeze frames require DTC mapping"
 #endif /* Freeze frame prerequisites */
 
+#if defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) || \
+    defined(AOSAR_DEM_PRESTORE_SLOTS) || defined(AOSAR_DEM_PRESTORE_WIDTH)
+#if !defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) || \
+    !defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) || \
+    !defined(AOSAR_DEM_PRESTORE_SLOTS) || !defined(AOSAR_DEM_PRESTORE_WIDTH)
+#error "Incomplete Dem prestorage configuration"
+#else
+_Static_assert(((AOSAR_DEM_PRESTORE_SLOTS) > 0u) &&
+                   ((AOSAR_DEM_PRESTORE_SLOTS) <= 255u) &&
+                   ((AOSAR_DEM_PRESTORE_EVENT_COUNT) > 0u) &&
+                   ((AOSAR_DEM_PRESTORE_EVENT_COUNT) <=
+                    (AOSAR_DEM_EVENT_DTC_COUNT)) &&
+                   (DEM_TABLE_LENGTH(Aosar_DemPrestoreEvents) ==
+                    (AOSAR_DEM_PRESTORE_EVENT_COUNT)) &&
+                   ((AOSAR_DEM_PRESTORE_WIDTH) > 0u) &&
+                   ((AOSAR_DEM_PRESTORE_WIDTH) <= (AOSAR_DEM_FREEZE_BYTES)),
+               "Invalid Dem prestorage dimensions");
+#endif /* Complete prestorage configuration */
+#endif /* Optional prestorage */
+
 #ifdef AOSAR_DEM_FREEZE_MULTIPLE
 #ifndef AOSAR_DEM_FREEZE_ELEMENT_COUNT
 #error "Multiple Dem records require a freeze frame table"
@@ -450,6 +470,58 @@ _Static_assert(((AOSAR_DEM_FREEZE_ELEMENT_COUNT) > 0u) &&
                     (AOSAR_DEM_FREEZE_ELEMENT_COUNT)),
                "Invalid Dem freeze frame dimensions");
 
+/* Lower bound on DTC only. DID order follows configuration indices. */
+static inline uint32 Dem_FrameStart(uint32 dtc)
+{
+    uint32 low = 0u;
+    uint32 high = AOSAR_DEM_FREEZE_ELEMENT_COUNT;
+    while (low < high) {
+        const uint32 mid = low + ((high - low) / 2u);
+        if (Aosar_DemFreezeElements[mid].DtcIndex < dtc) {
+            low = mid + 1u;
+        } else {
+            high = mid;
+        }
+    }
+    return low;
+}
+
+#ifdef AOSAR_DEM_PRESTORE_EVENT_COUNT
+/* Both lists use increasing event IDs. Compute one sample width, not
+ * the sum of all reserved records for the DTC. */
+static inline boolean Dem_ValidPrestore(void)
+{
+    uint32 link = 0u;
+    uint32 largest = 0u;
+    for (uint32 i = 0u; i < (AOSAR_DEM_PRESTORE_EVENT_COUNT); ++i) {
+        const uint16 id = Aosar_DemPrestoreEvents[i];
+        while ((link < (AOSAR_DEM_EVENT_DTC_COUNT)) &&
+               (Aosar_DemEventDtcs[link].EventId < id)) {
+            ++link;
+        }
+        if ((link == (AOSAR_DEM_EVENT_DTC_COUNT)) ||
+            (Aosar_DemEventDtcs[link].EventId != id)) {
+            return FALSE;
+        }
+        const uint32 dtc = Aosar_DemEventDtcs[link].DtcIndex;
+        const uint32 first = Dem_FrameStart(dtc);
+        const uint32 end = Dem_FrameStart(dtc + 1u);
+        if (first == end) {
+            return FALSE;
+        }
+        const Aosar_DemFreezeElementType *last =
+            &Aosar_DemFreezeElements[end - 1u];
+        const uint32 width = (uint32)last->Offset + last->Size -
+                             Aosar_DemFreezeElements[first].Offset;
+        if (width > largest) {
+            largest = width;
+        }
+        ++link;
+    }
+    return largest == (AOSAR_DEM_PRESTORE_WIDTH);
+}
+#endif /* defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) */
+
 /* Preserve both reference orders. A DID cannot resume after another DID.
  * Bound the duplicate check to this DTC's 255 elements. */
 static inline boolean Dem_ValidFrameRow(uint32 first, uint32 index)
@@ -827,6 +899,11 @@ static inline boolean Dem_ValidDtcs(void)
     if (!Dem_ValidFrames()) {
         return FALSE;
     }
+#ifdef AOSAR_DEM_PRESTORE_EVENT_COUNT
+    if (!Dem_ValidPrestore()) {
+        return FALSE;
+    }
+#endif /* defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) */
 #endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
 #ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
     if (!Dem_ValidExtended() || !Dem_ExtendedLinks()) {

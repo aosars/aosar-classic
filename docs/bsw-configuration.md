@@ -1697,6 +1697,32 @@ cycle. Each needs a nonzero counter or timer threshold or a standard
 internal monitor notification. The record can request storage before
 testFailed. No threshold is needed for EVERY_TEST_FAILED alone.
 
+For RAM prestorage, add all three definitions to `Aosar_DemDtc_Cfg.h`
+and the event list to the matching C file. Omit them all when disabled.
+This example enables three events sharing two slots. The widest single
+sample occupies six bytes.
+
+```c
+#define AOSAR_DEM_PRESTORE_EVENT_COUNT 3u
+#define AOSAR_DEM_PRESTORE_SLOTS 2u
+#define AOSAR_DEM_PRESTORE_WIDTH 6u
+
+extern const uint16 Aosar_DemPrestoreEvents[AOSAR_DEM_PRESTORE_EVENT_COUNT];
+/* In the generated source */
+const uint16 Aosar_DemPrestoreEvents[AOSAR_DEM_PRESTORE_EVENT_COUNT] = {
+    1u, 2u, 11u
+};
+```
+
+List the EventIds with `DemFFPrestorageSupported` enabled in strictly
+increasing order. Each needs a DTC with snapshot elements. Set the slot
+count to `DemMaxNumberPrestoredFF` (1–255 when enabled). Width is the
+maximum sum of element sizes for one enabled event, independent of
+record count. Sample data require slots × width bytes plus bookkeeping.
+Leave `DemFFPrestorageInNvm` absent or false. The host consumes the
+projected table. It does not persist unused candidates or change the
+DMC version, block length or layout ID for this option.
+
 Use the row count as that DTC's capacity. Omit the record macro and
 array if no DTC uses configured records. Classic validates the projected
 tables. The generator checks the original parameter dependencies
