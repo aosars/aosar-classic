@@ -1322,6 +1322,27 @@ Generic 在目标端核对枚举编码与字段类型。仅目标端不同的表
 每个成员须配置非零计数或计时阈值，或使用内部监测器标准上报。
 快照可以先于 testFailed 请求入槽。仅用 EVERY_TEST_FAILED 无需配置阈值。
 
+启用 RAM 预存储时在 `Aosar_DemDtc_Cfg.h` 定义以下三个宏并声明事件表，
+在对应 C 文件定义该表。禁用时全部省略。示例中三个事件共用两个槽，最大单帧宽度为 6 字节。
+
+```c
+#define AOSAR_DEM_PRESTORE_EVENT_COUNT 3u
+#define AOSAR_DEM_PRESTORE_SLOTS 2u
+#define AOSAR_DEM_PRESTORE_WIDTH 6u
+
+extern const uint16 Aosar_DemPrestoreEvents[AOSAR_DEM_PRESTORE_EVENT_COUNT];
+/* In the generated source */
+const uint16 Aosar_DemPrestoreEvents[AOSAR_DEM_PRESTORE_EVENT_COUNT] = {
+    1u, 2u, 11u
+};
+```
+
+按 EventId 严格递增列出启用 `DemFFPrestorageSupported` 的事件。
+每个事件都须映射到有快照元素的 DTC。槽数取 `DemMaxNumberPrestoredFF`，启用时为 1～255。
+宽度取各启用事件单帧元素长度之和的最大值，与记录数无关。
+样本区占槽数乘以宽度的字节数，另有管理字段。`DemFFPrestorageInNvm` 须省略或为假。
+主机读取投影表，不持久化未使用的候选。此选项不改变 DMC 版本、块长和布局 ID。
+
 每码的行数即容量。无配置编号记录时省略记录宏和数组。Classic 校验投影表，
 生成器检查原始参数依赖（SWS_Dem_CONSTR_06127 和 06129）。
 

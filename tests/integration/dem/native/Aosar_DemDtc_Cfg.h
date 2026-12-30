@@ -14,6 +14,10 @@
 #include "Aosar_DemNvM_Cfg.h"
 #endif /* defined(AOSAR_NATIVE_DEM_NVM) */
 
+#ifdef AOSAR_DEM_PRESTORE_EVENT_COUNT
+extern const uint16 Aosar_DemPrestoreEvents[AOSAR_DEM_PRESTORE_EVENT_COUNT];
+#endif /* defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) */
+
 #define AOSAR_DEM_DTC_MEMORY_COUNT    2u
 #define AOSAR_DEM_DTC_ATTRIBUTE_COUNT 2u
 #define AOSAR_DEM_DTC_COUNT           5u
@@ -41,7 +45,7 @@ typedef struct
 {
     uint16 DtcIndex;    /**< Owning memory-specific DTC. */
     uint8 RecordNumber; /**< Non-OBD number in INDEX order. */
-    uint8 Trigger;      /**< Single UDS status bit mask. */
+    uint8 Trigger;      /**< One UDS edge, FDC (16) or each failure (32). */
     boolean Update;     /**< Replace the record on every trigger. */
 } Aosar_DemFreezeRecordType;
 extern const Aosar_DemFreezeRecordType

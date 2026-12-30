@@ -160,6 +160,17 @@ function(frame_policies version det)
     run_dem(${det})
     accept_config()
 
+    # Volatile counters allow both members to report before Init.
+    file(READ "${block}" with_counters)
+    math(EXPR volatile_length "${length} - 12")
+    change("${block}" "NVM_COUNT 3u" "NVM_COUNT 0u")
+    change("${block}" "RECORD ${length}u" "RECORD ${volatile_length}u")
+    change("${c}" "-1, TRUE }" "-1, FALSE }")
+    change("${c}" "TRUE }\n    };" "FALSE }\n    };")
+    run_dem(${det})
+    write_input("${block}" "${with_counters}")
+    write_input("${c}" "${original_c}")
+
     # The snapshot owns both thresholds. Storage remains TEST_FAILED.
     enable_fdc()
     change("${dtc}" "ON_FDC_THRESHOLD" "ON_TEST_FAILED")
@@ -206,8 +217,25 @@ change("${dtc}" "{ 1u, 3u };" "{ 1u, 2u };")
 change("${block}" "NVM_RECORD 92u"
     "NVM_RECORD 103u\n#define AOSAR_DEM_NVM_FREEZE_BYTES 11u")
 change("${block}" "STATE_VERSION 9u" "STATE_VERSION 11u")
+string(CONCAT pool "${options}\n"
+    "#define AOSAR_DEM_PRESTORE_EVENT_COUNT 3u\n"
+    "#define AOSAR_DEM_PRESTORE_SLOTS 2u\n"
+    "#define AOSAR_DEM_PRESTORE_WIDTH 4u")
+change("${keys}" "${options}" "${pool}")
 run_dem(OFF)
 accept_config()
+reject_change("${dtc}" "1u, 2u, 65535u" "1u, 1u, 65535u" "${bad}")
+reject_change("${dtc}" "1u, 2u, 65535u" "1u, 2u, 13u" "${bad}")
+reject_change("${dtc}" "1u, 2u, 65535u" "1u, 2u, 21u" "${bad}")
+reject_change("${keys}" "PRESTORE_WIDTH 4u" "PRESTORE_WIDTH 3u" "${bad}")
+reject_change("${keys}" "PRESTORE_SLOTS 2u" "PRESTORE_SLOTS 0u"
+    "Invalid Dem prestorage dimensions")
+accept_config()
+if(cross)
+    reject_target("${keys}" "#define AOSAR_DEM_PRESTORE_SLOTS 2u"
+        "#define AOSAR_DEM_PRESTORE_SLOTS 1u"
+        "Inconsistent AOSAR_DEM_PRESTORE_SLOTS")
+endif()
 multiple_records(13 366 OFF)
 configured_records(15 126 OFF)
 frame_policies(15 OFF)

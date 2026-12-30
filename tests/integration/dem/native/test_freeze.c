@@ -23,9 +23,9 @@
 
 /* Five validity bytes after two one-slot origins. */
 #ifdef AOSAR_DEM_OCCURRENCE
-#define FLAGS 90u
+#define FLAGS (78u + (4u * AOSAR_DEM_NVM_COUNT))
 #else
-#define FLAGS 88u
+#define FLAGS (76u + (4u * AOSAR_DEM_NVM_COUNT))
 #endif /* defined(AOSAR_DEM_OCCURRENCE) */
 #define PAYLOAD (FLAGS + 5u)
 #ifdef AOSAR_DEM_FREEZE_MULTIPLE
@@ -243,6 +243,46 @@ static void test_trigger_policies(void)
     clear(PRIMARY, GROUP_CODE);
     absent(1u, 0x11u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
     expect_byte(65535u, 0xf1a1u, 0x9au);
+}
+
+/* SWS_Dem_00167. Only qualified results survive the early window. */
+static void test_early_triggers(void)
+{
+    Dem_Shutdown();
+    Dem_PreInit();
+#ifdef TEST_FRAME_THRESHOLD
+    report(65535u, DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED);
+    report(11u, DEM_EVENT_STATUS_PREFAILED);
+    Dem_MainFunction();
+    Dem_MainFunction();
+    Dem_Init(NULL_PTR);
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(0u, calls);
+    absent(65535u, 1u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
+    absent(11u, 1u, 0u, DEM_NO_SUCH_ELEMENT);
+    report(65535u, DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED);
+    Dem_MainFunction();
+    expect_byte(65535u, 0xf1a1u, 0x9au);
+    TEST_ASSERT_EQUAL_UINT(1u, calls);
+#else
+    report(11u, DEM_EVENT_STATUS_PREFAILED);
+    Dem_MainFunction();
+    Dem_MainFunction();
+    Dem_MainFunction();
+    report(11u, DEM_EVENT_STATUS_FAILED);
+    Dem_Init(NULL_PTR);
+    TEST_ASSERT_EQUAL_UINT(0u, calls);
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(2u, calls);
+    expect_byte(11u, 0u, 0x7au);
+    Dem_Shutdown();
+    Dem_PreInit();
+    report(11u, DEM_EVENT_STATUS_FAILED);
+    report(11u, DEM_EVENT_STATUS_FAILED);
+    Dem_Init(NULL_PTR);
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(4u, calls);
+#endif /* defined(TEST_FRAME_THRESHOLD) */
 }
 
 /* SWS_Dem_01308. Repeated FAILED needs no pass or change of member.
@@ -946,12 +986,260 @@ static void test_last_number(void)
 
 #endif /* Configured or calculated numbering */
 
+#ifdef AOSAR_DEM_PRESTORE_EVENT_COUNT
+static void prestore(uint16 id)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_PrestoreFreezeFrame(id));
+}
+
+static void released(uint16 id)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_ClearPrestoredFreezeFrame(id));
+}
+
+static void test_prestore_pool(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_PrestoreFreezeFrame(11u));
+    released(11u);
+    prestore(1u);
+    prestore(2u);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_PrestoreFreezeFrame(65535u));
+    prestore(1u);
+    TEST_ASSERT_EQUAL_UINT(9u, calls);
+    memory(PRIMARY, 0u, FALSE);
+    TEST_ASSERT_EQUAL_UINT(0u, writes);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ClearPrestoredFreezeFrame(2u));
+    prestore(65535u);
+    clear(PRIMARY, GROUP_CODE);
+    released(1u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ClearPrestoredFreezeFrame(65535u));
+    prestore(1u);
+    Dem_Shutdown();
+    boot();
+    released(1u);
+}
+
+/* SWS_Dem_00464. Capture runs in the task and can use a candidate
+ * supplied after the report. A later pass must not cancel the capture. */
+static void test_prestore_before_task(void)
+{
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    prestore(1u);
+    voltage = 0x61u;
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    Dem_MainFunction();
+    released(1u);
+    TEST_ASSERT_EQUAL_UINT(3u, calls);
+#ifdef TEST_FRAME_POLICIES
+    pair(0x10u, 0x12u, 0x12u);
+#else
+    expect_group(2u, 1u, 0x12u, 0x34u, 0x56u);
+#endif /* defined(TEST_FRAME_POLICIES) */
+}
+
+static void test_prestore_rejected(void)
+{
+    fail_event(13u);
+    prestore(1u);
+    fail_event(1u);
+    resident(GROUP_CODE, FALSE);
+    released(1u);
+    clear(PRIMARY, URGENT);
+    clear(PRIMARY, GROUP_CODE);
+    voltage = 0x91u;
+    fail_event(1u);
+#ifdef TEST_FRAME_POLICIES
+    pair(0x10u, 0x91u, 0x91u);
+#else
+    expect_group(2u, 1u, 0x91u, 0x34u, 0x56u);
+#endif /* defined(TEST_FRAME_POLICIES) */
+}
+
+static void test_prestore_pass(void)
+{
+    fail_event(1u);
+    prestore(1u);
+    prestore(2u);
+    report(2u, DEM_EVENT_STATUS_PASSED);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    Dem_MainFunction();
+    released(1u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ClearPrestoredFreezeFrame(2u));
+}
+
+#ifdef TEST_FRAME_POLICIES
+/* SWS_Dem_00464, 00969. The restored failure makes the early limit
+ * effective. No new FAILED report is needed to capture confirmation. */
+static void test_prestore_early_limit(void)
+{
+    fail_event(1u);
+    Dem_Shutdown();
+    Dem_PreInit();
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_SetEventConfirmationThresholdCounter(1u, 1u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_SetEventConfirmationThresholdCounter(1u, 3u));
+    Dem_Init(NULL_PTR);
+    voltage = 0x42u;
+    prestore(1u);
+    const unsigned before = calls;
+    voltage = 0x53u;
+    Dem_MainFunction();
+    pair(0x40u, 0x42u, 0x42u);
+    TEST_ASSERT_EQUAL_UINT(before, calls);
+    released(1u);
+    Dem_Shutdown();
+    boot();
+    pair(0x40u, 0x42u, 0x42u);
+}
+
+#if (AOSAR_DEM_NVM_COUNT) == 0u
+/* SWS_Dem_00167. Restore the previous failed cycle before deciding
+ * which member confirmed the code. Both members can confirm here. */
+static void test_prestore_early_failure(void)
+{
+    fail_event(1u);
+    ignition();
+    Dem_Shutdown();
+    Dem_PreInit();
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    report(2u, DEM_EVENT_STATUS_FAILED);
+    Dem_Init(NULL_PTR);
+    voltage = 0x42u;
+    prestore(1u);
+    voltage = 0x53u;
+    prestore(2u);
+    voltage = 0x64u;
+    Dem_MainFunction();
+    pair(0x40u, 0x42u, 0x42u);
+    pair(0x50u, 0x12u, 0x53u);
+    released(1u);
+    released(2u);
+}
+
+/* The first apparent rise repeats a stored failure. Discard that
+ * prefix even when the true rising member has a later report. */
+static void test_prestore_early_rise(void)
+{
+    fail_event(1u);
+    Dem_Shutdown();
+    Dem_PreInit();
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    report(2u, DEM_EVENT_STATUS_FAILED);
+    Dem_Init(NULL_PTR);
+    voltage = 0x42u;
+    prestore(1u);
+    voltage = 0x53u;
+    prestore(2u);
+    voltage = 0x64u;
+    Dem_MainFunction();
+    pair(0x10u, 0x12u, 0x53u);
+    pair(0x40u, 0x53u, 0x53u);
+    pair(0x50u, 0x12u, 0x53u);
+    released(1u);
+    released(2u);
+}
+#endif /* (AOSAR_DEM_NVM_COUNT) == 0u */
+
+static void test_prestore_members(void)
+{
+    prestore(2u);
+    voltage = 0x22u;
+    prestore(1u);
+    voltage = 0x33u;
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    report(2u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    pair(0x10u, 0x22u, 0x22u);
+    pair(0x40u, 0x12u, 0x12u);
+    pair(0x50u, 0x22u, 0x12u);
+    TEST_ASSERT_EQUAL_UINT(6u, calls);
+    released(1u);
+    released(2u);
+    fail_event(2u);
+    pair(0x50u, 0x22u, 0x33u);
+    TEST_ASSERT_EQUAL_UINT(9u, calls);
+    Dem_Shutdown();
+    boot();
+    pair(0x50u, 0x22u, 0x33u);
+}
+
+#ifdef TEST_FRAME_THRESHOLD
+static void test_prestore_threshold(void)
+{
+    prestore(1u);
+    voltage = 0x23u;
+    prestore(2u);
+    rejectWrite = TRUE;
+    crossing(2u);
+    released(2u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ClearPrestoredFreezeFrame(1u));
+    pair(0x60u, 0x23u, 0x23u);
+    TEST_ASSERT_EQUAL_UINT(6u, calls);
+    rejectWrite = FALSE;
+    Dem_Shutdown();
+    boot();
+    pair(0x60u, 0x23u, 0x23u);
+    service = 0x24u;
+    prestore(65535u);
+    service = 0x25u;
+    report(65535u, DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED);
+    Dem_MainFunction();
+    expect_byte(65535u, 0xf1a1u, 0x24u);
+    released(65535u);
+}
+#endif /* defined(TEST_FRAME_THRESHOLD) */
+#else
+static void test_prestore_record(void)
+{
+    prestore(1u);
+    voltage = 0x24u;
+    reject = TRUE;
+    prestore(1u);
+    reject = FALSE;
+    voltage = 0x36u;
+    absent(2u, 1u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
+    fail_event(1u);
+    released(1u);
+    TEST_ASSERT_EQUAL_UINT(6u, calls);
+    expect_group(2u, 1u, 0x24u, 0xffu, 0xffu);
+    TEST_ASSERT_EQUAL_UINT(1u, writes);
+    prestore(1u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ClearPrestoredFreezeFrame(1u));
+    Dem_Shutdown();
+    boot();
+    expect_group(1u, 1u, 0x24u, 0xffu, 0xffu);
+}
+#endif /* defined(TEST_FRAME_POLICIES) */
+#endif /* defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) */
+
 int main(void)
 {
     UNITY_BEGIN();
+#ifdef AOSAR_DEM_PRESTORE_EVENT_COUNT
+    RUN_TEST(test_prestore_pool);
+    RUN_TEST(test_prestore_before_task);
+    RUN_TEST(test_prestore_pass);
+    RUN_TEST(test_prestore_rejected);
+#ifdef TEST_FRAME_POLICIES
+    RUN_TEST(test_prestore_members);
+    RUN_TEST(test_prestore_early_limit);
+#if (AOSAR_DEM_NVM_COUNT) == 0u
+    RUN_TEST(test_prestore_early_failure);
+    RUN_TEST(test_prestore_early_rise);
+#endif /* (AOSAR_DEM_NVM_COUNT) == 0u */
+#ifdef TEST_FRAME_THRESHOLD
+    RUN_TEST(test_prestore_threshold);
+#endif /* defined(TEST_FRAME_THRESHOLD) */
+#else
+    RUN_TEST(test_prestore_record);
+#endif /* defined(TEST_FRAME_POLICIES) */
+#endif /* defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) */
 #ifdef TEST_FRAME_POLICIES
     RUN_TEST(test_trigger_policies);
     RUN_TEST(test_every_failed);
+    RUN_TEST(test_early_triggers);
 #ifdef TEST_FRAME_THRESHOLD
     RUN_TEST(test_counter_threshold);
     RUN_TEST(test_threshold_retry);

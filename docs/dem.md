@@ -318,6 +318,43 @@ set. An unqualified PREFAILED cannot. A batch holds up to 65535 such
 reports per DTC. Choose a shorter task period if necessary. With updates
 disabled the first sample stays until the entry is released.
 
+**RAM prestorage.** With [event prestorage enabled](bsw-configuration.md#generated-dem-event-tables),
+call `Dem_PrestoreFreezeFrame(EventId)` while Dem is active. Use the
+[host binding](../bsw/system/Dem/include/Aosar_Dem.h) in place of an RTE
+operation. The call reads one complete sample synchronously. A failed
+element reads back as `0xFF` bytes. A repeat replaces the same event's
+sample even when all slots are occupied. A disabled event or a new owner
+without space gets `E_NOT_OK`. This does not allocate a DTC entry or
+write a block. Only committed records are visible to diagnostic reads.
+
+For example, prestore a voltage of 12 V on event A, then report a failure
+when it drops to 9 V. The first matching records for A receive 12 V.
+A different member B of the same DTC can supply its own confirmation
+sample. The task uses the candidate available at capture time, including
+one supplied between report and task execution. Matching records share
+one candidate. Later repetitions of the same trigger use live readers.
+A rejected admission discards the candidate. A write failure leaves the
+captured record in RAM for shutdown retry.
+
+If you prestore between Init and the first task, Dem first checks early
+reports against the restored history. A repeated failure of a member
+that remained failed cannot take another member's TF sample. If several
+members qualify for confirmation at Init, the first to report a failure
+or request a threshold change among those qualifying supplies the sample.
+With stored status, each enabled event needs a 32-byte bitmap for up to
+255 provisional rises. Each DTC keeps the provisional count. Configured
+numbering adds one 16-bit position per mapped event for confirmation
+order. This scratch space holds no sensor data and does not change DMC.
+
+`Dem_ClearPrestoredFreezeFrame(EventId)` releases a candidate immediately
+and returns `E_NOT_OK` if none exists. A falling event testFailed bit
+also releases it after any earlier capture in the batch. DTC clear drops
+all affected candidates. An operation cycle restart alone does not.
+Unconsumed samples are volatile. PreInit and successful shutdown release
+them. Serialize calls with task processing and keep reader callbacks
+free of state changes. This host profile does not implement RTE concurrency
+or storage of unconsumed samples in NvM.
+
 **Calculated numbering.** A rising testFailed bit requests capture.
 Each participating UDS DTC retains 1–255 records.
 Number records from 1. At capacity one, keep the first sample. At a
@@ -325,8 +362,8 @@ larger capacity, replace only the newest record when full. For example,
 four failures A, B, C and D with capacity three leave A, B and D.
 
 A batch can represent up to 255 combined testFailed rises per DTC.
-The host calls readers at processing time for each requested sample. Values between
-reports are unavailable. Size the task period for this callback load.
+Without a candidate the host calls readers at processing time. Intermediate
+values between reports are unavailable. Size the task period for this callback load.
 
 `Dem_GetEventFreezeFrameDataEx` selects the event, record and DID.
 For calculated numbering, 0xFF selects the most recent sample, including the 255th when
@@ -356,7 +393,13 @@ All 132 regenerated files and 32 first, shutdown and full images matched.
 Eight generated v15/v16 packages covered both buses and two record orders.
 All 88 regenerated files and 24 runtime images matched. Loading the
 other order's block with a different layout ID exposed no stale record.
-Two isolated v17/v18 previews used 0x31 for FDC, 0x11 for every failure
+Nine generated configurations covered v9/v10, v15/v16 and v17/v18.
+All 81 regenerated C files and headers matched. Four of these cases
+paired v17 and v18 with Classical CAN and CAN FD. Their 20 images
+matched at first write, shutdown, subsequent capture, clear and rearming.
+Two isolated RAM prestorage variants reproduced the same six first,
+shutdown and subsequent images. The generated cases used 0x31 for FDC,
+0x11 for every failure
 and 0x80 for the first testFailed rise. After restart, DID F1A1 retained
 `12 34 FF` in 0x31, changed to `77 DD 56` in 0x11 and held `55 AA 56`
 in 0x80. Native C99 and Generic builds passed.
@@ -717,7 +760,7 @@ under SWS_Dem_00203 remains open.
 The [R26-11 Dem](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf)
 and [NvM](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf)
 specifications extend beyond this serial profile. Multiple Dcm clients,
-stored external extended data, pre-storage,
+stored external extended data, nonvolatile prestorage,
 physical lamps,
 SHORT and ON_DEMAND modes, OBD
 MIL, migration, enable conditions, monitor data, FiM, multiple

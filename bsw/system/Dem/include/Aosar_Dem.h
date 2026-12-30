@@ -11,13 +11,17 @@
 
 /**
  * @file Aosar_Dem.h
- * @brief Host cycle request and read-only aging counters.
+ * @brief Host cycle, snapshot and aging services.
  */
 
 #ifndef AOSAR_DEM_H
 #define AOSAR_DEM_H
 
 #include "Std_Types.h"
+#ifdef AOSAR_NATIVE_DEM_DTC
+#include <Aosar_DemDtc_Cfg.h>
+#include "Rte_Dem_Type.h"
+#endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 
 #ifdef AOSAR_NATIVE_DEM_STATUS
 /**
@@ -30,6 +34,27 @@
 Std_ReturnType Dem_RestartOperationCycle(uint8 OperationCycleId);
 
 #ifdef AOSAR_NATIVE_DEM_DTC
+#ifdef AOSAR_DEM_PRESTORE_EVENT_COUNT
+/**
+ * @brief Sample one event synchronously into a volatile slot.
+ * @param[in] EventId Enabled event, independent of its combined DTC.
+ * @retval E_OK Created or replaced the event's candidate.
+ * @retval E_NOT_OK Invalid phase or event, disabled or pool full.
+ * @note Host substitute for the RTE operation. Serialize with Dem processing.
+ * @see SWS_Dem_00188, SWS_Dem_00808
+ */
+Std_ReturnType Dem_PrestoreFreezeFrame(Dem_EventIdType EventId);
+
+/**
+ * @brief Release only the candidate, leaving stored records intact.
+ * @param[in] EventId Owner of the candidate.
+ * @retval E_OK Released the candidate.
+ * @retval E_NOT_OK Invalid phase or event, or no candidate.
+ * @see SWS_Dem_00193, SWS_Dem_00050
+ */
+Std_ReturnType Dem_ClearPrestoredFreezeFrame(Dem_EventIdType EventId);
+#endif /* defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) */
+
 /** @brief Host view of the selected DTC's aging data elements. */
 typedef struct
 {

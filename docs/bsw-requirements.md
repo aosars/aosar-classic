@@ -16,10 +16,10 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1660 distinct entries cover 279 service, callback and scheduler definitions
+The 1684 distinct entries cover 281 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 185 bindings count each definition once, even with several instances.
+The 187 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 326 | 27 | 27 | 190 | 133 | 1 | 1 | 1 | 0 |
+| Dem | 350 | 29 | 29 | 196 | 141 | 1 | 11 | 1 | 0 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1660 | 279 | 185 | 1134 | 315 | 2 | 182 | 11 | 16 |
+| Total | 1684 | 281 | 187 | 1140 | 323 | 2 | 192 | 11 | 16 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1633,7 +1633,10 @@ a repeated failure with a real recovery before Init (SWS_Dem_01326).
 members. `test_early_order` and `test_many_rises` preserve the first
 request or the last new failure. `test_early_fdc` checks counter, timer
 and explicit FDC reports on both sides of Init (SWS_Dem_00167).
-Configurable early queue sizing remains open.
+The host reserves one update per event. It does not calculate capacity
+from report eligibility or allow an explicit queue size. E04 records
+SWS_Dem_00207, 01079, CONSTR_06130 and ECUC_Dem_00625, 00894 as gaps
+for `DemBswErrorBufferSize` and the SW-C parameter `DemReportBehavior`.
 `test_resident_history` rejects a resident whose sole failed member
 has only displacement history. `test_group_readmission` allows a different
 member to restore occupancy (SWS_Dem_01395 and SWS_Dem_00409).
@@ -1774,6 +1777,26 @@ SWS_Dem_00797, 00798, 00800 and 00804 remain P. The host samples at
 batch boundaries and uses testFailed for entry storage. SWS_Dem_CONSTR_06129 and the ECUC rows cover
 projected references and INDEX order. The checker rejects duplicate
 numbers in one memory and invalid trigger masks.
+
+E16 also covers optional [RAM prestorage](dem.md#diagnostic-snapshots).
+`test_prestore_pool` checks replacement at capacity, exhaustion, clear and
+shutdown. `test_prestore_members` assigns TF, confirmation and repeated
+failures to different members of one DTC. `test_prestore_threshold` checks
+a failed first write, shutdown retry and an internal monitor. The tests
+for rejection, pass and capture before the task cover SWS_Dem_00969,
+00465 and 00464 in the serial profile. These remain P for batching and
+the two RTE operations remain P for host bindings. ECUC rows describe
+the projected tables. Nonvolatile candidates (SWS_Dem_01320–01323 and
+ECUC_Dem_00948) remain gaps, separate from stored DTC records.
+
+For SWS_Dem_00167, `test_early_triggers` checks qualified timer results,
+repeated failures across startup and suppression of early FDC notifications.
+`test_prestore_early_limit` lowers and raises the threshold before Init.
+`test_prestore_early_failure` restores the previous cycle before assigning
+confirmation. `test_prestore_early_rise` discards a provisional edge so
+the other member supplies the TF sample. These cases connect E04 with
+SWS_Dem_00464 and 00969 in E16. E04 stays partial for SWS_Dem_00167
+because reports are batched per event.
 
 For E12 and E16, `test_trigger_policies` pairs first-only and updating
 records on each of TF, TFTOC, PDTC and CDTC. It checks confirmation by
