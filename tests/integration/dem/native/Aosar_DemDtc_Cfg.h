@@ -18,6 +18,10 @@
 extern const uint16 Aosar_DemPrestoreEvents[AOSAR_DEM_PRESTORE_EVENT_COUNT];
 #endif /* defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) */
 
+#ifdef AOSAR_DEM_PRESTORE_NVM_COUNT
+extern const uint16 Aosar_DemPrestoreNvMEvents[AOSAR_DEM_PRESTORE_NVM_COUNT];
+#endif /* defined(AOSAR_DEM_PRESTORE_NVM_COUNT) */
+
 #define AOSAR_DEM_DTC_MEMORY_COUNT    2u
 #define AOSAR_DEM_DTC_ATTRIBUTE_COUNT 2u
 #define AOSAR_DEM_DTC_COUNT           5u

@@ -58,6 +58,23 @@ _Static_assert(((AOSAR_DEM_PRESTORE_SLOTS) > 0u) &&
 #endif /* Complete prestorage configuration */
 #endif /* Optional prestorage */
 
+/* ECUC_Dem_00948. The persistent list is a subset of the RAM list. */
+#if defined(AOSAR_DEM_PRESTORE_NVM_COUNT) != \
+    defined(AOSAR_DEM_NVM_PRESTORE_BYTES)
+#error "Incomplete Dem nonvolatile prestorage"
+#elif defined(AOSAR_DEM_PRESTORE_NVM_COUNT)
+#if !defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) || !defined(AOSAR_NATIVE_DEM_NVM)
+#error "Nonvolatile Dem prestorage requires RAM prestorage and NvM"
+#else
+_Static_assert(((AOSAR_DEM_PRESTORE_NVM_COUNT) > 0u) &&
+                   ((AOSAR_DEM_PRESTORE_NVM_COUNT) <=
+                    (AOSAR_DEM_PRESTORE_EVENT_COUNT)) &&
+                   (DEM_TABLE_LENGTH(Aosar_DemPrestoreNvMEvents) ==
+                    (AOSAR_DEM_PRESTORE_NVM_COUNT)),
+               "Invalid Dem nonvolatile prestorage count");
+#endif /* RAM and NvM prerequisites */
+#endif /* Optional persistent candidates */
+
 #ifdef AOSAR_DEM_FREEZE_MULTIPLE
 #ifndef AOSAR_DEM_FREEZE_ELEMENT_COUNT
 #error "Multiple Dem records require a freeze frame table"
@@ -304,14 +321,15 @@ _Static_assert((AOSAR_DEM_NVM_INDICATOR_COUNT) == DEM_LAMP_ROWS,
 #endif /* !defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
 _Static_assert(((AOSAR_DEM_CYCLE_NVM_CONFIG) == (AOSAR_DEM_NVM_CONFIG)) &&
                    ((AOSAR_DEM_NVM_CYCLES) == (AOSAR_DEM_CYCLE_COUNT)) &&
-                   ((AOSAR_DEM_NVM_STATE_VERSION) == DEM_STATE_VERSION),
+                   (DEM_PREFIX_VERSION == DEM_STATE_VERSION),
                "Invalid Dem cycle storage");
 _Static_assert((AOSAR_DEM_NVM_RECORD) ==
                    (18UL + (4UL * (AOSAR_DEM_NVM_COUNT)) +
                     (2UL * (AOSAR_DEM_CYCLE_COUNT)) +
                     ((uint32)DEM_EVENT_BYTES * (AOSAR_DEM_EVENT_COUNT)) +
                     DEM_FIRST_ROWS + (2UL * DEM_AGING_ROWS) +
-                    (2UL * DEM_LAMP_ROWS) + DEM_ENTRY_BYTES + DEM_FRAME_BYTES),
+                    (2UL * DEM_LAMP_ROWS) + DEM_ENTRY_BYTES + DEM_FRAME_BYTES +
+                    DEM_PRESTORE_BYTES),
                "Invalid Dem status storage");
 #endif /* defined(AOSAR_NATIVE_DEM_NVM) */
 
@@ -493,6 +511,10 @@ static inline boolean Dem_ValidPrestore(void)
 {
     uint32 link = 0u;
     uint32 largest = 0u;
+#ifdef AOSAR_DEM_PRESTORE_NVM_COUNT
+    uint32 saved = 0u;
+    uint32 bytes = 0u;
+#endif /* defined(AOSAR_DEM_PRESTORE_NVM_COUNT) */
     for (uint32 i = 0u; i < (AOSAR_DEM_PRESTORE_EVENT_COUNT); ++i) {
         const uint16 id = Aosar_DemPrestoreEvents[i];
         while ((link < (AOSAR_DEM_EVENT_DTC_COUNT)) &&
@@ -516,8 +538,21 @@ static inline boolean Dem_ValidPrestore(void)
         if (width > largest) {
             largest = width;
         }
+#ifdef AOSAR_DEM_PRESTORE_NVM_COUNT
+        if ((saved < (AOSAR_DEM_PRESTORE_NVM_COUNT)) &&
+            (Aosar_DemPrestoreNvMEvents[saved] == id)) {
+            bytes += 1u + width;
+            ++saved;
+        }
+#endif /* defined(AOSAR_DEM_PRESTORE_NVM_COUNT) */
         ++link;
     }
+#ifdef AOSAR_DEM_PRESTORE_NVM_COUNT
+    if ((saved != (AOSAR_DEM_PRESTORE_NVM_COUNT)) ||
+        (bytes != DEM_PRESTORE_BYTES)) {
+        return FALSE;
+    }
+#endif /* defined(AOSAR_DEM_PRESTORE_NVM_COUNT) */
     return largest == (AOSAR_DEM_PRESTORE_WIDTH);
 }
 #endif /* defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) */

@@ -150,6 +150,10 @@ _Static_assert(
 _Static_assert(AOSAR_TYPE_IS(&Aosar_DemPrestoreEvents[0], const uint16 *),
                "Invalid Dem prestorage event type");
 #endif /* defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) */
+#ifdef AOSAR_DEM_PRESTORE_NVM_COUNT
+_Static_assert(AOSAR_TYPE_IS(&Aosar_DemPrestoreNvMEvents[0], const uint16 *),
+               "Invalid Dem nonvolatile prestorage event type");
+#endif /* defined(AOSAR_DEM_PRESTORE_NVM_COUNT) */
 #ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
 _Static_assert(
     AOSAR_TYPE_IS(&Aosar_DemFreezeRecords[0].DtcIndex, const uint16 *) &&

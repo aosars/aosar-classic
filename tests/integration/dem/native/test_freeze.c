@@ -18,8 +18,10 @@
 #include "host_det.h"
 #include "unity.h"
 
-#ifdef AOSAR_DEM_NVM_FREEZE_BYTES
+#if defined(AOSAR_DEM_NVM_FREEZE_BYTES) || defined(AOSAR_DEM_PRESTORE_NVM_COUNT)
 #include "status_crc.h"
+#endif /* CRC for persisted records or candidates */
+#ifdef AOSAR_DEM_NVM_FREEZE_BYTES
 
 /* Five validity bytes after two one-slot origins. */
 #ifdef AOSAR_DEM_OCCURRENCE
@@ -850,6 +852,12 @@ static void test_invalid_image(void)
 #else
 static void test_restore(void)
 {
+#ifdef AOSAR_DEM_DTC_IMMEDIATE_COUNT
+    /* Draining the report also attempted a first write before shutdown. */
+    const unsigned attempts = 3u;
+#else
+    const unsigned attempts = 2u;
+#endif /* defined(AOSAR_DEM_DTC_IMMEDIATE_COUNT) */
     report(1u, DEM_EVENT_STATUS_FAILED);
     rejectWrite = TRUE;
     Dem_Shutdown();
@@ -858,15 +866,15 @@ static void test_restore(void)
     rejectWrite = FALSE;
     Dem_Shutdown();
     TEST_ASSERT_EQUAL_UINT(3u, calls);
-    TEST_ASSERT_EQUAL_UINT(2u, writes);
-    TEST_ASSERT_EQUAL_UINT8(9u, image[3]);
+    TEST_ASSERT_EQUAL_UINT(attempts, writes);
+    TEST_ASSERT_EQUAL_UINT8(AOSAR_DEM_NVM_STATE_VERSION, image[3]);
     boot();
     resident(GROUP_CODE, TRUE);
     fail_event(1u);
     absent(1u, 1u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
     TEST_ASSERT_EQUAL_UINT(3u, calls);
     Dem_Shutdown();
-    TEST_ASSERT_EQUAL_UINT(2u, writes);
+    TEST_ASSERT_EQUAL_UINT(attempts, writes);
     boot();
     report(1u, DEM_EVENT_STATUS_PASSED);
     fail_event(1u);
@@ -997,6 +1005,251 @@ static void released(uint16 id)
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_ClearPrestoredFreezeFrame(id));
 }
 
+#ifdef AOSAR_DEM_PRESTORE_NVM_COUNT
+/* Candidates follow the old payload, before block padding and CRC. */
+#define CANDIDATES (AOSAR_DEM_NVM_RECORD - 4u - AOSAR_DEM_NVM_PRESTORE_BYTES)
+#define LAST_CANDIDATE (AOSAR_DEM_NVM_RECORD - 6u)
+
+/* SWS_Dem_01320 to 01322. Restoring an unconsumed candidate neither calls
+ * the readers nor publishes an event memory entry. */
+static void test_saved_candidates(void)
+{
+    prestore(1u);
+    voltage = 0x42u;
+    prestore(1u);
+    service = 0u;
+    prestore(65535u);
+    TEST_ASSERT_EQUAL_UINT(0u, writes);
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(1u, writes);
+    TEST_ASSERT_EQUAL_UINT8(1u, image[CANDIDATES]);
+    TEST_ASSERT_EQUAL_UINT8(0x42u, image[CANDIDATES + 1u]);
+    TEST_ASSERT_EQUAL_UINT8(1u, image[LAST_CANDIDATE]);
+    TEST_ASSERT_EQUAL_UINT8(0u, image[LAST_CANDIDATE + 1u]);
+    boot();
+    memory(PRIMARY, 0u, FALSE);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_PrestoreFreezeFrame(2u));
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(1u, writes);
+    boot();
+    voltage = 0x64u;
+    service = 0x99u;
+    fail_event(1u);
+    TEST_ASSERT_EQUAL_UINT(7u, calls);
+#ifdef TEST_FRAME_POLICIES
+    pair(0x10u, 0x42u, 0x42u);
+#else
+    expect_group(2u, 1u, 0x42u, 0x34u, 0x56u);
+#endif /* defined(TEST_FRAME_POLICIES) */
+    released(1u);
+    TEST_ASSERT_EQUAL_UINT8(0u, image[CANDIDATES]);
+    TEST_ASSERT_EQUAL_UINT8(1u, image[LAST_CANDIDATE]);
+    TEST_ASSERT_EQUAL_UINT8(0u, image[LAST_CANDIDATE + 1u]);
+    Dem_Shutdown();
+    boot();
+    released(1u);
+#ifdef TEST_FRAME_THRESHOLD
+    report(65535u, DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED);
+    Dem_MainFunction();
+#else
+    fail_event(65535u);
+#endif /* defined(TEST_FRAME_THRESHOLD) */
+    expect_byte(65535u, 0xf1a1u, 0u);
+    released(65535u);
+}
+
+/* A first write cannot publish a deferred replacement in another origin.
+ * A failed shutdown keeps the image frozen for the next attempt. */
+static void test_candidate_retry(void)
+{
+    prestore(65535u);
+    Dem_Shutdown();
+    boot();
+    service = 0x63u;
+    prestore(65535u);
+    prestore(1u);
+    fail_event(1u);
+    TEST_ASSERT_EQUAL_UINT8(0x9au, image[LAST_CANDIDATE + 1u]);
+    rejectWrite = TRUE;
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT8(0x9au, image[LAST_CANDIDATE + 1u]);
+    rejectWrite = FALSE;
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT8(0x63u, image[LAST_CANDIDATE + 1u]);
+    boot();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ClearPrestoredFreezeFrame(65535u));
+    Dem_Shutdown();
+    boot();
+    released(65535u);
+    prestore(1u);
+    Dem_Shutdown();
+    boot();
+    clear(PRIMARY, GROUP_CODE);
+    Dem_Shutdown();
+    boot();
+    released(1u);
+}
+
+#if (AOSAR_DEM_NVM_COUNT) == 0u
+/* A pass before Init must use the recovered TF. A prior failure in the
+ * same batch still owns its capture, even when the final result passes. */
+static void test_early_candidate(void)
+{
+    prestore(1u);
+    Dem_Shutdown();
+    Dem_PreInit();
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    Dem_Init(NULL_PTR);
+    voltage = 0x42u;
+    Dem_MainFunction();
+    pair(0x10u, 0x12u, 0x12u);
+    released(1u);
+    fail_event(1u);
+    prestore(1u);
+    Dem_Shutdown();
+    Dem_PreInit();
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    Dem_Init(NULL_PTR);
+    released(1u);
+    voltage = 0x53u;
+    Dem_MainFunction();
+    pair(0x10u, 0x12u, 0x53u);
+}
+
+/* A threshold change before a pass can confirm the previous trip.
+ * Only the earlier confirmation may still use the old candidate. */
+static void test_candidate_confirmation(void)
+{
+    fail_event(1u);
+    voltage = 0x42u;
+    prestore(1u);
+    Dem_Shutdown();
+    Dem_PreInit();
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_SetEventConfirmationThresholdCounter(1u, 1u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_SetEventConfirmationThresholdCounter(1u, 3u));
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    Dem_Init(NULL_PTR);
+    voltage = 0x53u;
+    Dem_MainFunction();
+    pair(0x40u, 0x42u, 0x42u);
+    pair(0x10u, 0x12u, 0x53u);
+    released(1u);
+}
+
+/* SWS_Dem_00465. The first report repeats a stored failure. Its EVERY
+ * row can use the candidate. A confirmation after recovery cannot. */
+static void test_candidate_late_limit(void)
+{
+    fail_event(1u);
+    voltage = 0x42u;
+    prestore(1u);
+    Dem_Shutdown();
+    Dem_PreInit();
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_SetEventConfirmationThresholdCounter(1u, 1u));
+    Dem_Init(NULL_PTR);
+    voltage = 0x53u;
+    Dem_MainFunction();
+    pair(0x50u, 0x12u, 0x42u);
+    pair(0x40u, 0x53u, 0x53u);
+    released(1u);
+}
+
+/* SWS_Dem_00787. Suppress the provisional TF rise when either the
+ * reporting event or its sibling was already failed at shutdown. */
+static void test_candidate_late_rise(void)
+{
+    for (uint16 member = 1u; member <= 2u; ++member) {
+        fail_event(member);
+        if (member == 2u) {
+            ignition(); /* Event 2 cannot recover in its failing cycle. */
+        }
+        voltage = 0x42u;
+        prestore(1u);
+        Dem_Shutdown();
+        Dem_PreInit();
+        report(1u, DEM_EVENT_STATUS_FAILED);
+        report(1u, DEM_EVENT_STATUS_PASSED);
+        if (member == 2u) {
+            report(2u, DEM_EVENT_STATUS_PASSED);
+        }
+        report(1u, DEM_EVENT_STATUS_FAILED);
+        Dem_Init(NULL_PTR);
+        voltage = 0x53u;
+        Dem_MainFunction();
+        pair(0x10u, 0x12u, 0x53u);
+        pair(0x50u, 0x12u, 0x53u);
+        released(1u);
+        clear(PRIMARY, GROUP_CODE);
+        voltage = 0x12u;
+    }
+}
+#endif /* (AOSAR_DEM_NVM_COUNT) == 0u */
+
+static void test_candidate_members(void)
+{
+    prestore(1u);
+    prestore(2u);
+    Dem_Shutdown();
+    boot();
+#if (AOSAR_DEM_PRESTORE_NVM_COUNT) != 3u
+    released(2u);
+#endif /* Volatile sibling */
+    rejectWrite = TRUE;
+    fail_event(1u);
+    released(1u);
+    TEST_ASSERT_EQUAL_UINT8(1u, image[CANDIDATES]);
+    rejectWrite = FALSE;
+    Dem_Shutdown();
+    boot();
+    released(1u);
+    TEST_ASSERT_EQUAL_UINT8(0u, image[CANDIDATES]);
+#if (AOSAR_DEM_PRESTORE_NVM_COUNT) == 3u
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ClearPrestoredFreezeFrame(2u));
+#endif /* Persistent sibling */
+}
+
+/* SWS_Dem_01323. No partial restore on a bad second flag, orphan
+ * payload, mismatched layout or more occupied rows than RAM slots. */
+static void test_bad_candidates(void)
+{
+    prestore(1u);
+    Dem_Shutdown();
+    uint8 saved[AOSAR_DEM_NVM_BYTES];
+    (void)memcpy(saved, image, sizeof(saved));
+    const uint32 offsets[] = { LAST_CANDIDATE, LAST_CANDIDATE + 1u, 4u, 3u };
+    for (uint32 i = 0u; i < 4u; ++i) {
+        (void)memcpy(image, saved, sizeof(saved));
+        image[offsets[i]] ^= 2u;
+        status_crc(image);
+        boot();
+        released(1u);
+        Dem_Shutdown();
+        TEST_ASSERT_EQUAL_UINT8(0u, image[CANDIDATES]);
+    }
+#if (AOSAR_DEM_PRESTORE_NVM_COUNT) == 3u
+    (void)memcpy(image, saved, sizeof(saved));
+    image[CANDIDATES + 5u] = 1u;
+    image[LAST_CANDIDATE] = 1u;
+    status_crc(image);
+    boot();
+    released(1u);
+    released(2u);
+    released(65535u);
+#else
+    boot();
+#endif /* More persistent events than slots */
+}
+#endif /* defined(AOSAR_DEM_PRESTORE_NVM_COUNT) */
+
 static void test_prestore_pool(void)
 {
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_PrestoreFreezeFrame(11u));
@@ -1016,7 +1269,11 @@ static void test_prestore_pool(void)
     prestore(1u);
     Dem_Shutdown();
     boot();
+#ifdef AOSAR_DEM_PRESTORE_NVM_COUNT
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ClearPrestoredFreezeFrame(1u));
+#else
     released(1u);
+#endif /* defined(AOSAR_DEM_PRESTORE_NVM_COUNT) */
 }
 
 /* SWS_Dem_00464. Capture runs in the task and can use a candidate
@@ -1041,9 +1298,20 @@ static void test_prestore_rejected(void)
 {
     fail_event(13u);
     prestore(1u);
+#ifdef AOSAR_DEM_PRESTORE_NVM_COUNT
+    Dem_Shutdown();
+    boot();
+    TEST_ASSERT_EQUAL_UINT8(1u, image[CANDIDATES]);
+#endif /* defined(AOSAR_DEM_PRESTORE_NVM_COUNT) */
     fail_event(1u);
     resident(GROUP_CODE, FALSE);
     released(1u);
+#ifdef AOSAR_DEM_PRESTORE_NVM_COUNT
+    Dem_Shutdown();
+    boot();
+    released(1u);
+    TEST_ASSERT_EQUAL_UINT8(0u, image[CANDIDATES]);
+#endif /* defined(AOSAR_DEM_PRESTORE_NVM_COUNT) */
     clear(PRIMARY, URGENT);
     clear(PRIMARY, GROUP_CODE);
     voltage = 0x91u;
@@ -1209,7 +1477,11 @@ static void test_prestore_record(void)
     TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ClearPrestoredFreezeFrame(1u));
     Dem_Shutdown();
     boot();
+#ifdef AOSAR_DEM_NVM_FREEZE_BYTES
     expect_group(1u, 1u, 0x24u, 0xffu, 0xffu);
+#else
+    absent(1u, 1u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
+#endif /* defined(AOSAR_DEM_NVM_FREEZE_BYTES) */
 }
 #endif /* defined(TEST_FRAME_POLICIES) */
 #endif /* defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) */
@@ -1218,6 +1490,18 @@ int main(void)
 {
     UNITY_BEGIN();
 #ifdef AOSAR_DEM_PRESTORE_EVENT_COUNT
+#ifdef AOSAR_DEM_PRESTORE_NVM_COUNT
+    RUN_TEST(test_saved_candidates);
+    RUN_TEST(test_candidate_retry);
+    RUN_TEST(test_candidate_members);
+#if (AOSAR_DEM_NVM_COUNT) == 0u
+    RUN_TEST(test_early_candidate);
+    RUN_TEST(test_candidate_confirmation);
+    RUN_TEST(test_candidate_late_limit);
+    RUN_TEST(test_candidate_late_rise);
+#endif /* (AOSAR_DEM_NVM_COUNT) == 0u */
+    RUN_TEST(test_bad_candidates);
+#endif /* defined(AOSAR_DEM_PRESTORE_NVM_COUNT) */
     RUN_TEST(test_prestore_pool);
     RUN_TEST(test_prestore_before_task);
     RUN_TEST(test_prestore_pass);

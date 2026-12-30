@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 350 | 29 | 29 | 196 | 141 | 1 | 11 | 1 | 0 |
+| Dem | 350 | 29 | 29 | 199 | 143 | 1 | 6 | 1 | 0 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1684 | 281 | 187 | 1140 | 323 | 2 | 192 | 11 | 16 |
+| Total | 1684 | 281 | 187 | 1143 | 325 | 2 | 187 | 11 | 16 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1689,7 +1689,7 @@ in v3 and a target-only definition in v9, then verifies recovery.
 `test_poll_initialization` compares the failed initialization write to
 a full clean record. `test_early_first` keeps that failure visible
 through a successful first write. `test_shared_failure` changes just
-one restored v3 or v9–v18 counter and checks every byte including the CRC.
+one restored v3 or v9–v20 counter and checks every byte including the CRC.
 Zero-slot v9 clients also link without a backend (E13 and V01).
 A separate C99 check covered eight [v9 development samples](dem.md#evidence-and-limits)
 with the original generated Dem tables and shutdown images.
@@ -1786,8 +1786,27 @@ a failed first write, shutdown retry and an internal monitor. The tests
 for rejection, pass and capture before the task cover SWS_Dem_00969,
 00465 and 00464 in the serial profile. These remain P for batching and
 the two RTE operations remain P for host bindings. ECUC rows describe
-the projected tables. Nonvolatile candidates (SWS_Dem_01320–01323 and
-ECUC_Dem_00948) remain gaps, separate from stored DTC records.
+the projected tables.
+
+For SWS_Dem_01320–01322 (H), `test_saved_candidates` and
+`test_candidate_members` check per-event selection, overwrite, an
+all-zero sample, silent restore and consumption. `test_candidate_retry`
+checks first-write isolation, clear and shutdown retry. `test_early_candidate`
+reconciles passes before Init. `test_candidate_confirmation` checks that
+lowering the threshold before a pass retains the sample only for the
+earlier confirmation. `test_candidate_late_limit` checks the reverse
+order. After a repeated failure and a pass, a later threshold change
+must capture fresh data. `test_candidate_late_rise` checks the same
+boundary for TF when the stored failure belonged to either member
+(SWS_Dem_00465, SWS_Dem_00787 and SWS_Dem_00167).
+`test_prestore_rejected` verifies that a rejected
+entry cannot recover its consumed candidate at the next boot.
+The [counter client](../tests/integration/dem.cmake)
+preserves occupied rows. For SWS_Dem_01323 (P), `test_bad_candidates`
+rejects a foreign layout, invalid rows and excess occupancy even with a
+valid CRC. Detecting changed reader semantics requires a new layout ID
+from the generator. ECUC_Dem_00948 (P) covers the projected event subset
+and rejection of inconsistent tables, pending direct generation.
 
 For SWS_Dem_00167, `test_early_triggers` checks qualified timer results,
 repeated failures across startup and suppression of early FDC notifications.
@@ -1834,7 +1853,7 @@ SWS_Dem_00579 is D. The host acts on failed NvM writes. It rolls back
 the staged first write and allows a failed shutdown to be retried.
 `test_retry` checks that neither failure resamples the frame.
 
-H covers a serial host with client 0 and DMC v2–v5 or v9–v18 for stored state.
+H covers a serial host with client 0 and DMC v2–v5 or v9–v20 for stored state.
 SWS_Dem_00339, SWS_Dem_00578 and SWS_Dem_00102 retain P. Only the
 native owner repairs all state in its single block. Counter-only mode
 requires the application to recover shared data. Service definitions

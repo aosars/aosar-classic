@@ -103,7 +103,7 @@ static sint16 Dem_Decode(uint32 slot)
 #endif /* defined(DEM_HAS_COUNTER_SLOTS) */
 
 #ifdef AOSAR_NATIVE_DEM_STATUS
-/* DMC v2-v5 and v9-v16 share a prefix. Empty sections occupy no
+/* DMC v2-v5 and v9-v20 share a prefix. Empty sections occupy no
  * bytes. Check the exact version and record size in Dem_StatusConfig. */
 #define DEM_CYCLE_OFFSET (14u + (4u * (AOSAR_DEM_NVM_COUNT)))
 #define DEM_EVENT_OFFSET (DEM_CYCLE_OFFSET + (2u * (AOSAR_DEM_CYCLE_COUNT)))
@@ -123,9 +123,10 @@ static sint16 Dem_Decode(uint32 slot)
 
 #ifdef AOSAR_DEM_NVM_ENTRY_COUNT
 /* Each origin has count, overflow and Capacity slots. The optional
- * frame section follows every origin, before zero padding and CRC. */
+ * frames and prestored candidates precede zero padding and CRC. */
 #define DEM_ENTRY_OFFSET \
-    ((AOSAR_DEM_NVM_RECORD) - 4u - DEM_FRAME_BYTES - DEM_ENTRY_BYTES)
+    ((AOSAR_DEM_NVM_RECORD) - 4u - DEM_PRESTORE_BYTES - DEM_FRAME_BYTES - \
+     DEM_ENTRY_BYTES)
 
 static uint32 Dem_OriginOffset(uint32 memory)
 {
@@ -629,9 +630,50 @@ static boolean Dem_ValidAge(uint32 i)
 }
 #endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
 
+#ifdef AOSAR_DEM_PRESTORE_NVM_COUNT
+/* The validated event subset fixes both row order and individual widths.
+ * A prestored sample needs neither a resident DTC nor a valid record. */
+#define DEM_CANDIDATE_OFFSET ((AOSAR_DEM_NVM_RECORD) - 4u - DEM_PRESTORE_BYTES)
+
+static uint32 Dem_CandidateWidth(uint32 dtc)
+{
+    return Dem_FrameWidth(dtc,
+                          Dem_FrameOffset(dtc + 1u) - Dem_FrameOffset(dtc));
+}
+
+static boolean Dem_ValidCandidates(void)
+{
+    uint32 offset = DEM_CANDIDATE_OFFSET;
+    uint32 occupied = 0u;
+    for (uint32 i = 0u; i < (AOSAR_DEM_PRESTORE_NVM_COUNT); ++i) {
+        const uint32 event = Dem_FindEvent(Aosar_DemPrestoreNvMEvents[i]);
+        const uint32 width = Dem_CandidateWidth(Dem_EventDtc(event));
+        const uint8 valid = NvM_Block.Ram[offset];
+        if (valid == 1u) {
+            ++occupied;
+        } else if (valid == 0u) {
+            for (uint32 j = 0u; j < width; ++j) {
+                if (NvM_Block.Ram[offset + 1u + j] != 0u) {
+                    return FALSE;
+                }
+            }
+        } else {
+            return FALSE;
+        }
+        offset += 1u + width;
+    }
+    return occupied <= (AOSAR_DEM_PRESTORE_SLOTS);
+}
+#endif /* defined(AOSAR_DEM_PRESTORE_NVM_COUNT) */
+
 static boolean Dem_ValidState(void)
 {
 #ifdef AOSAR_DEM_NVM_ENTRY_COUNT
+#ifdef AOSAR_DEM_PRESTORE_NVM_COUNT
+    if (!Dem_ValidCandidates()) {
+        return FALSE;
+    }
+#endif /* defined(AOSAR_DEM_PRESTORE_NVM_COUNT) */
     if (!Dem_ValidEntries()) {
         return FALSE;
     }
@@ -835,6 +877,19 @@ boolean Dem_Restore(void)
         Dem_Occurred[i] = NvM_Block.Ram[DEM_FIRST_OFFSET + i] != 0u;
     }
 #endif /* First-occurrence flags in DMC v3 through v5 */
+#ifdef AOSAR_DEM_PRESTORE_NVM_COUNT
+    /* SWS_Dem_01322, SWS_Dem_01323. Restore only after layout, CRC,
+     * pool capacity and all rows have passed validation. */
+    uint32 offset = DEM_CANDIDATE_OFFSET;
+    for (uint32 i = 0u; i < (AOSAR_DEM_PRESTORE_NVM_COUNT); ++i) {
+        const uint32 event = Dem_FindEvent(Aosar_DemPrestoreNvMEvents[i]);
+        const uint32 width = Dem_CandidateWidth(Dem_EventDtc(event));
+        if (NvM_Block.Ram[offset] != 0u) {
+            Dem_RestoreCandidate(event, &NvM_Block.Ram[offset + 1u], width);
+        }
+        offset += 1u + width;
+    }
+#endif /* defined(AOSAR_DEM_PRESTORE_NVM_COUNT) */
 #endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
     return TRUE;
 }
@@ -919,6 +974,32 @@ static void Dem_PutByte(uint32 offset, uint8 value)
         Dem_Dirty = TRUE;
     }
 }
+
+#ifdef AOSAR_DEM_PRESTORE_NVM_COUNT
+/* SWS_Dem_01320, SWS_Dem_01321. Publish new candidates at shutdown.
+ * An immediate write only invalidates spent rows of its own key. */
+static void Dem_EncodeCandidates(uint32 selected)
+{
+    const boolean shutdown = selected == (AOSAR_DEM_DTC_COUNT);
+    uint32 offset = DEM_CANDIDATE_OFFSET;
+    for (uint32 i = 0u; i < (AOSAR_DEM_PRESTORE_NVM_COUNT); ++i) {
+        const uint32 event = Dem_FindEvent(Aosar_DemPrestoreNvMEvents[i]);
+        const uint32 dtc = Dem_EventDtc(event);
+        const uint32 width = Dem_CandidateWidth(dtc);
+        if (shutdown || (dtc == selected)) {
+            const uint8 *data = Dem_CandidateData(event);
+            if (shutdown || (data == NULL_PTR)) {
+                Dem_PutByte(offset, (data != NULL_PTR) ? 1u : 0u);
+                for (uint32 j = 0u; j < width; ++j) {
+                    Dem_PutByte(offset + 1u + j,
+                                (data != NULL_PTR) ? data[j] : 0u);
+                }
+            }
+        }
+        offset += 1u + width;
+    }
+}
+#endif /* defined(AOSAR_DEM_PRESTORE_NVM_COUNT) */
 
 #ifdef AOSAR_DEM_NVM_FREEZE_BYTES
 /* Change just this key. In particular, never flush a deferred sample
@@ -1126,6 +1207,9 @@ void Dem_StoreFirst(uint32 index, uint32 victim)
     Dem_Dirty = TRUE;
 #ifdef AOSAR_DEM_NVM_ENTRY_COUNT
     Dem_StoreKey(Aosar_DemImmediateDtcs[index], victim);
+#ifdef AOSAR_DEM_PRESTORE_NVM_COUNT
+    Dem_EncodeCandidates(Aosar_DemImmediateDtcs[index]);
+#endif /* defined(AOSAR_DEM_PRESTORE_NVM_COUNT) */
 #ifdef AOSAR_DEM_NVM_FREEZE_BYTES
     const uint32 dtc = Aosar_DemImmediateDtcs[index];
     /* SWS_Dem_01237. Later edges in this batch wait for shutdown. */
@@ -1164,6 +1248,9 @@ boolean Dem_Save(void)
     }
 #endif /* defined(DEM_HAS_COUNTER_SLOTS) */
 #ifdef AOSAR_NATIVE_DEM_STATUS
+#ifdef AOSAR_DEM_PRESTORE_NVM_COUNT
+    Dem_EncodeCandidates(AOSAR_DEM_DTC_COUNT);
+#endif /* defined(AOSAR_DEM_PRESTORE_NVM_COUNT) */
 #ifdef AOSAR_DEM_NVM_FREEZE_BYTES
     for (uint32 dtc = 0u; dtc < (AOSAR_DEM_DTC_COUNT); ++dtc) {
 #ifdef DEM_FRAME_FDC
