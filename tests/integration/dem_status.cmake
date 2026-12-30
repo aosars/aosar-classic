@@ -143,6 +143,20 @@ change("${block}" "NVM_RECORD 73u" "NVM_RECORD 61u")
 accept_config()
 run_dem(OFF)
 
+# Full generated DTC rows carry optional UDS severity bits.
+change("${keys}" "#define AOSAR_DEMDTC_CFG_H"
+    "#define AOSAR_DEMDTC_CFG_H\n#define AOSAR_DEM_SEVERITY_NO_SEVERITY 0u")
+change("${keys}" "} Aosar_DemDtcType;"
+    " uint8 Severity;\n boolean HasSeverity;\n} Aosar_DemDtcType;")
+change("${dtc}" "0x123456u, 0u }" "0x123456u, 0u, 0x80u, TRUE }")
+change("${dtc}" "0x100u, 0u }" "0x100u, 0u, 0u, FALSE }")
+change("${dtc}" "0xfffffeu, 0u }" "0xfffffeu, 0u, 0x20u, TRUE }")
+change("${dtc}" "0x123456u, 1u }" "0x123456u, 1u, 0x40u, TRUE }")
+change("${dtc}" "0x123457u," ".Value = 0x123457u, .AttributesIndex =")
+run_dem(OFF)
+reject_change("${dtc}" "0x80u, TRUE }" "0x60u, TRUE }" "${bad}")
+accept_config()
+
 # Drop both optional bindings. A RAM-only event still has UDS state.
 file(REMOVE "${block}" "${slots}" "${dtc}" "${keys}")
 change("${policy}" "HAS_DTCS   STD_ON" "HAS_DTCS STD_OFF")

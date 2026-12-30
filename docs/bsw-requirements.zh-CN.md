@@ -13,8 +13,8 @@
 
 ## 矩阵读法
 
-1745 个独立条目涵盖 292 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
-ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。198 个主机绑定按定义去重，
+1765 个独立条目涵盖 295 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
+ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。201 个主机绑定按定义去重，
 多个实例只计一次。这些数量不能换算为合规率。未列出的条款仍待评审。
 
 | 模块 | 条目 | 接口定义 | 主机绑定 | H | P | D | G | V | N |
@@ -27,14 +27,14 @@ ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调�
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 411 | 40 | 40 | 233 | 170 | 1 | 6 | 0 | 1 |
+| Dem | 431 | 43 | 43 | 245 | 176 | 1 | 6 | 0 | 3 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | 跨模块 | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| 合计 | 1745 | 292 | 198 | 1177 | 352 | 2 | 187 | 10 | 17 |
+| 合计 | 1765 | 295 | 201 | 1189 | 358 | 2 | 187 | 10 | 19 |
 
 核查 MISRA C:2025 D3.1 时，按条目查组、实现和测试，反向按源码路径筛选，
 对照契约确认具体行为。变更评审还应覆盖辅助函数和被裁剪的路径。
@@ -1370,6 +1370,20 @@ E21 覆盖[主存储区冻结帧筛选](dem.zh-CN.md#主存储区冻结帧筛选
 验证三种游标互不干扰。`test_locked_retirement_restart` 验证持锁期间老化后重新入槽
 仍不列出旧样本。三个接口仅支持客户端 0 和 UDS 格式，保留 P。
 
+`test_filter_lifecycle` 与 `test_filter_sequence` 在 37 组配置中把主区枚举结果与按 DTC 读取
+逐条对照，覆盖纯 RAM 单槽和双槽。每组重放相同的 512 步操作，包括组合事件、置换、
+清除、加锁和重启。
+
+E22 覆盖 [UDS DTC 状态筛选](dem.zh-CN.md#uds-dtc-状态筛选)。
+`test_dtc_masks` 遍历用户区 256 种掩码，验证组合后再应用存储区掩码
+（01049、E08 的 00441 和 00657），并检查主区同码、重设及独立计数（00649、01058、
+00061、00216）。`test_dtc_filter_errors` 和 [DET 检查](../tests/check_stop.cmake)
+验证无筛选、设置失败、格式、存储区和严重度（01300、01266、01066、01067、00937）。
+`test_filter_order` 覆盖最新记录优先、再次失败、拒绝和置换（00410、00411、E12 的
+00412 和 00787）。三个接口及 00057、01363、01263 保留 P，限串行客户端 0、UDS、
+单个存储区集合和同步完成，不支持 FDC 筛选或其他筛选设置接口。未启用 DTC 抑制和 OBD，
+01101 和 00653 为 N。
+
 针对 SWS_Dem_00468 和 SWS_Dem_00817，`test_saved_edges` 验证恢复时不重读传感器，
 内部元素仍实时计算。`test_first_isolation` 检查另一个存储区首写前后的整块内容
 （E09，SWS_Dem_01237、SWS_Dem_01238）。`test_saved_replacement` 验证首写失败后，
@@ -1516,6 +1530,7 @@ SWS_Dem_00395 和 SWS_Dem_01361 保留 P，
 | E19 | H | [SWS_Dem_00270][E19] | DTC 记录锁定与解锁 |
 | E20 | H | [SWS_Dem_00071][E20] | 按所选 DTC 读取冻结帧 |
 | E21 | H | [SWS_Dem_00595][E21] | 主存储区冻结帧筛选 |
+| E22 | H | [SWS_Dem_00061][E22] | UDS DTC 状态筛选 |
 | V01 | H | [SWS_NvM_00195][V01] | 单块队列与请求结果 |
 
 [E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
@@ -1537,6 +1552,7 @@ SWS_Dem_00395 和 SWS_Dem_01361 保留 P，
 [E19]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=227
 [E20]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=224
 [E21]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=222
+[E22]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=221
 [E16]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=262
 [E14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=263
 [V01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf#page=86

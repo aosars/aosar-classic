@@ -1059,6 +1059,14 @@ static inline boolean Dem_ValidDtcs(void)
     uint32 code = 0u;
     for (uint32 i = 0u; i < (AOSAR_DEM_DTC_COUNT); ++i) {
         const Aosar_DemDtcType *dtc = &Aosar_DemDtcs[i];
+#ifdef AOSAR_DEM_SEVERITY_NO_SEVERITY
+        /* SWS_Dem_00937. No WWH-OBD class bits in the UDS tables. */
+        if (dtc->HasSeverity && (dtc->Severity != 0u) &&
+            (dtc->Severity != 0x20u) && (dtc->Severity != 0x40u) &&
+            (dtc->Severity != 0x80u)) {
+            return FALSE;
+        }
+#endif /* defined(AOSAR_DEM_SEVERITY_NO_SEVERITY) */
         if ((dtc->AttributesIndex >= (AOSAR_DEM_DTC_ATTRIBUTE_COUNT)) ||
             (dtc->Value < 256u) || (dtc->Value >= 0xffffffu)) {
             return FALSE;

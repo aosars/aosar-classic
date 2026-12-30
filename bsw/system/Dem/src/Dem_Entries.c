@@ -21,8 +21,21 @@
 #include "Rte_Dem_Type.h"
 #include "Std_Types.h"
 
+typedef struct
+{
+    uint16 Next;          /**< DTC table index, count at end. */
+    uint8 Memory;         /**< Memory index, count without a valid filter. */
+    uint8 Mask;           /**< Requested UDS status bits. */
+    uint8 Rank;           /**< Entries already visited, newest first. */
+    boolean Recent;       /**< Pending or confirmed bits only. */
+    boolean WithSeverity; /**< Restrict by the configured severity. */
+    uint8 Severity;       /**< Requested severity bits. */
+} Dem_DtcFilterType;
+
 #define DEM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Dem_MemMap.h"
+
+static Dem_DtcFilterType Dem_Filter;
 
 /* Owned by Dem. Serialize reads with admission and clear. PreInit
  * and shutdown drop every occupied prefix before any restoration. */
@@ -206,6 +219,144 @@ uint32 Dem_Memory(Dem_DTCOriginType origin)
         }
     }
     return AOSAR_DEM_DTC_MEMORY_COUNT;
+}
+
+void Dem_ResetDtcFilter(void)
+{
+    Dem_Filter.Memory = AOSAR_DEM_DTC_MEMORY_COUNT;
+}
+
+/* SWS_Dem_00057, 00649, 01058. Keep the original mask: zero requests
+ * every supported code, but a nonzero unsupported mask matches none. */
+Std_ReturnType Dem_SetDTCFilter(uint8 ClientId, uint8 DTCStatusMask,
+                                Dem_DTCFormatType DTCFormat,
+                                Dem_DTCOriginType DTCOrigin,
+                                boolean FilterWithSeverity,
+                                Dem_DTCSeverityType DTCSeverityMask,
+                                boolean FilterForFaultDetectionCounter)
+{
+    if (!Dem_Client(0x13u, ClientId)) {
+        return E_NOT_OK;
+    }
+    Dem_ResetDtcFilter();
+    const uint32 memory = Dem_Memory(DTCOrigin);
+    if ((DTCFormat != DEM_DTC_FORMAT_UDS) ||
+        (memory == (AOSAR_DEM_DTC_MEMORY_COUNT))) {
+        Dem_Error(0x13u, DEM_E_WRONG_CONFIGURATION);
+        return E_NOT_OK;
+    }
+    if (FilterForFaultDetectionCounter) {
+        return E_NOT_OK;
+    }
+    const uint8 bits = DTCStatusMask & Aosar_DemMemories[memory].StatusMask;
+    const uint8 history = DEM_UDS_STATUS_PDTC | DEM_UDS_STATUS_CDTC;
+    Dem_Filter = (Dem_DtcFilterType){ .Memory = (uint8)memory,
+                                      .Mask = DTCStatusMask,
+                                      .WithSeverity = FilterWithSeverity,
+                                      .Severity = DTCSeverityMask,
+                                      .Recent = (bits != 0u) &&
+                                                ((bits & history) == bits) };
+    return E_OK;
+}
+
+static boolean Dem_FilterReady(uint8 api, uint8 client, boolean provided)
+{
+    if (!Dem_Client(api, client)) {
+        return FALSE;
+    }
+    if (!provided) {
+        Dem_Error(api, DEM_E_PARAM_POINTER);
+        return FALSE;
+    }
+    if (Dem_Filter.Memory == (AOSAR_DEM_DTC_MEMORY_COUNT)) {
+        Dem_Error(api, DEM_E_WRONG_CONDITION);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+static boolean Dem_FilterMatch(uint32 dtc, uint8 *status)
+{
+    if (Dem_MemoryOf(dtc) != Dem_Filter.Memory) {
+        return FALSE;
+    }
+    if (Dem_Filter.WithSeverity) {
+#ifdef AOSAR_DEM_SEVERITY_NO_SEVERITY
+        if (!Aosar_DemDtcs[dtc].HasSeverity ||
+            ((Aosar_DemDtcs[dtc].Severity & Dem_Filter.Severity) == 0u)) {
+            return FALSE;
+        }
+#else
+        return FALSE;
+#endif /* defined(AOSAR_DEM_SEVERITY_NO_SEVERITY) */
+    }
+    const boolean mapped = Dem_DtcStatus(dtc, status);
+    return mapped &&
+           ((Dem_Filter.Mask == 0u) || ((*status & Dem_Filter.Mask) != 0u));
+}
+
+Std_ReturnType Dem_GetNumberOfFilteredDTC(uint8 ClientId,
+                                          uint16 *NumberOfFilteredDTC)
+{
+    if (!Dem_FilterReady(0x17u, ClientId, NumberOfFilteredDTC != NULL_PTR)) {
+        return E_NOT_OK;
+    }
+    uint16 count = 0u;
+    for (uint32 i = 0u; i < (AOSAR_DEM_DTC_COUNT); ++i) {
+        uint8 status;
+        if (Dem_FilterMatch(i, &status)) {
+            ++count;
+        }
+    }
+    *NumberOfFilteredDTC = count;
+    return E_OK;
+}
+
+/* SWS_Dem_00410, 00411. This profile resets CDTC on displacement.
+ * For pending/confirmed queries visit the occupied prefix newest first,
+ * then include matching codes without a slot (e.g. admission refused). */
+static uint32 Dem_FilterNext(uint8 *status)
+{
+    if (Dem_Filter.Recent) {
+        const Dem_MemoryStateType *state = &Dem_Memories[Dem_Filter.Memory];
+        while (Dem_Filter.Rank < state->Count) {
+            ++Dem_Filter.Rank;
+            const uint32 dtc =
+                state->Codes[(uint32)state->Count - Dem_Filter.Rank];
+            if (Dem_FilterMatch(dtc, status)) {
+                return dtc;
+            }
+        }
+        Dem_Filter.Rank = DEM_ENTRY_LIMIT;
+    }
+    while (Dem_Filter.Next < (AOSAR_DEM_DTC_COUNT)) {
+        const uint32 dtc = Dem_Filter.Next;
+        ++Dem_Filter.Next;
+        if (Dem_Filter.Recent && Dem_Stored(dtc)) {
+            continue;
+        }
+        if (Dem_FilterMatch(dtc, status)) {
+            return dtc;
+        }
+    }
+    return AOSAR_DEM_DTC_COUNT;
+}
+
+Std_ReturnType Dem_GetNextFilteredDTC(uint8 ClientId, uint32 *DTC,
+                                      uint8 *DTCStatus)
+{
+    if (!Dem_FilterReady(0x18u, ClientId,
+                         (DTC != NULL_PTR) && (DTCStatus != NULL_PTR))) {
+        return E_NOT_OK;
+    }
+    uint8 status = 0u;
+    const uint32 dtc = Dem_FilterNext(&status);
+    if (dtc == (AOSAR_DEM_DTC_COUNT)) {
+        return DEM_NO_SUCH_ELEMENT;
+    }
+    *DTC = Aosar_DemDtcs[dtc].Value;
+    *DTCStatus = status;
+    return E_OK;
 }
 
 static uint32 Dem_ReadOrigin(uint8 api, uint8 client, Dem_DTCOriginType origin,

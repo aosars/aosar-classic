@@ -365,6 +365,8 @@ change("${dtc}" "3u, 0xffu" "1u, 0xffu")
 file(REMOVE "${block}" "${slots}")
 run_dem(OFF)
 
+multiple_records(0 0 OFF 269)
+
 # Give the final RAM profile a full byte of network record numbers and
 # room for a second primary DTC. Persistent layouts keep their old sizes.
 change("${dtc}" "1u, 0xffu" "2u, 0xffu")
