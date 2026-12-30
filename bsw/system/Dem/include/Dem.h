@@ -341,6 +341,34 @@ typedef uint8 Dem_DTCSeverityType;
 #define DEM_SEVERITY_CHECK_IMMEDIATELY     0x80u
 
 /**
+ * @brief Read the selected DTC severity, zero if not configured.
+ * @param[out] DTCSeverity Non-null destination, unchanged on failure.
+ * @param[in] ClientId Serial host client 0.
+ * @retval E_OK Severity returned.
+ * @retval E_NOT_OK Invalid phase, client or pointer.
+ * @retval DEM_WRONG_DTC Missing or invalid code, group or format.
+ * @retval DEM_WRONG_DTCORIGIN Unknown memory.
+ * @retval DEM_BUSY A clear operation is pending.
+ * @see SWS_Dem_00232
+ */
+Std_ReturnType Dem_GetSeverityOfDTC(Dem_DTCSeverityType *DTCSeverity,
+                                    uint8 ClientId);
+
+/**
+ * @brief Read the selected DTC functional unit, zero if not configured.
+ * @param[in] ClientId Serial host client 0.
+ * @param[out] DTCFunctionalUnit Non-null destination, unchanged on failure.
+ * @retval E_OK Functional unit returned.
+ * @retval E_NOT_OK Invalid phase, client or pointer.
+ * @retval DEM_WRONG_DTC Missing or invalid code, group or format.
+ * @retval DEM_WRONG_DTCORIGIN Unknown memory.
+ * @retval DEM_BUSY A clear operation is pending.
+ * @see SWS_Dem_00594
+ */
+Std_ReturnType Dem_GetFunctionalUnitOfDTC(uint8 ClientId,
+                                          uint8 *DTCFunctionalUnit);
+
+/**
  * @brief Start or replace the status filter independently of record reads.
  * @param[in] ClientId Serial host client 0.
  * @param[in] DTCStatusMask Any matching supported bit, zero for all mapped DTCs.
@@ -383,6 +411,23 @@ Std_ReturnType Dem_GetNumberOfFilteredDTC(uint8 ClientId,
  */
 Std_ReturnType Dem_GetNextFilteredDTC(uint8 ClientId, uint32 *DTC,
                                       uint8 *DTCStatus);
+
+/**
+ * @brief Advance the same cursor as Dem_GetNextFilteredDTC.
+ * @param[in] ClientId Serial host client 0.
+ * @param[out] DTC Three-byte UDS code on success.
+ * @param[out] DTCStatus Combined status masked by the memory on success.
+ * @param[out] DTCSeverity Configured severity or zero.
+ * @param[out] DTCFunctionalUnit Configured functional unit or zero.
+ * @retval E_OK One matching DTC returned.
+ * @retval DEM_NO_SUCH_ELEMENT End of the filtered list.
+ * @retval E_NOT_OK Invalid client, phase, pointer or missing filter.
+ * @see SWS_Dem_00281
+ */
+Std_ReturnType
+Dem_GetNextFilteredDTCAndSeverity(uint8 ClientId, uint32 *DTC, uint8 *DTCStatus,
+                                  Dem_DTCSeverityType *DTCSeverity,
+                                  uint8 *DTCFunctionalUnit);
 
 /**
  * @brief Restart enumeration of stored UDS snapshots in primary memory.

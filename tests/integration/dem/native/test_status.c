@@ -1078,6 +1078,220 @@ static void no_dtc(Std_ReturnType expected)
     TEST_ASSERT_EQUAL_UINT8(42u, status);
 }
 
+#ifdef AOSAR_DEM_SEVERITY_NO_SEVERITY
+/* Compare membership and returned status against individual DTC reads.
+ * The extra iteration disables severity, distinct from a zero mask. */
+static void check_masks(uint16 origin)
+{
+    const uint32 codes[] = { 0x100u, VOLTAGE, 0xfffffeu, VOLTAGE };
+    const uint8 severity[] = { 0u, 0x80u, 0x20u, 0x40u };
+    const unsigned first = (origin == PRIMARY) ? 0u : 3u;
+    const unsigned end = (origin == PRIMARY) ? 3u : 4u;
+    uint8 bits[4];
+    for (unsigned i = first; i < end; ++i) {
+        select_code(origin, codes[i]);
+        TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetStatusOfDTC(0u, &bits[i]));
+    }
+    for (unsigned mask = 0u; mask < 256u; ++mask) {
+        /* Sweep the eight status bits on the sparse boundary table.
+         * The small profiles also cross every severity mask. */
+        const unsigned start = ((AOSAR_DEM_DTC_COUNT) == 65535u) ? 256u : 0u;
+        for (unsigned level = start; level <= 256u; ++level) {
+            uint16 count = 0u;
+            boolean wanted[4];
+            for (unsigned i = first; i < end; ++i) {
+                wanted[i] = ((mask == 0u) || ((bits[i] & mask) != 0u)) &&
+                            ((level == 256u) || ((severity[i] & level) != 0u));
+                if (wanted[i]) {
+                    ++count;
+                }
+            }
+            TEST_ASSERT_EQUAL_UINT8(
+                E_OK,
+                Dem_SetDTCFilter(0u, (uint8)mask, DEM_DTC_FORMAT_UDS, origin,
+                                 level != 256u, (uint8)(level & 0xffu), FALSE));
+            dtc_count(count);
+            for (uint16 j = 0u; j < count; ++j) {
+                uint32 code = 0u;
+                uint8 value = 0u;
+                uint8 actual = 0xffu;
+                uint8 unit = 0xffu;
+                TEST_ASSERT_EQUAL_UINT8(
+                    E_OK, Dem_GetNextFilteredDTCAndSeverity(0u, &code, &value,
+                                                            &actual, &unit));
+                unsigned i = first;
+                while ((i < end) && (code != codes[i])) {
+                    ++i;
+                }
+                TEST_ASSERT_TRUE(i < end);
+                TEST_ASSERT_TRUE(wanted[i]);
+                TEST_ASSERT_EQUAL_UINT8(bits[i], value);
+                TEST_ASSERT_EQUAL_UINT8(severity[i], actual);
+#ifdef AOSAR_DEM_SEVERITY_CHECK_IMMEDIATELY
+                const uint8 units[] = { 0u, 17u, 255u, 0u };
+                TEST_ASSERT_EQUAL_UINT8(units[i], unit);
+#else
+                TEST_ASSERT_EQUAL_UINT8(0u, unit);
+#endif /* defined(AOSAR_DEM_SEVERITY_CHECK_IMMEDIATELY) */
+                wanted[i] = FALSE;
+                dtc_count(count);
+            }
+            no_dtc(DEM_NO_SUCH_ELEMENT);
+            no_dtc(DEM_NO_SUCH_ELEMENT);
+        }
+    }
+}
+
+static void test_filter_matrix(void)
+{
+    Dem_Init(NULL_PTR);
+    check_masks(PRIMARY);
+    check_masks(SERVICE);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    report(65535u, DEM_EVENT_STATUS_FAILED);
+    report(13u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    check_masks(PRIMARY);
+    check_masks(SERVICE);
+    report(2u, DEM_EVENT_STATUS_FAILED);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    Dem_MainFunction();
+    check_masks(PRIMARY);
+    check_masks(SERVICE);
+    clear(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
+    check_masks(PRIMARY);
+    check_masks(SERVICE);
+    Dem_Shutdown();
+}
+#endif /* defined(AOSAR_DEM_SEVERITY_NO_SEVERITY) */
+
+static void attributes(Std_ReturnType expected, uint8 severity, uint8 unit)
+{
+    Dem_DTCSeverityType actual = 0xa5u;
+    uint8 function = 0x5au;
+    TEST_ASSERT_EQUAL_UINT8(expected, Dem_GetSeverityOfDTC(&actual, 0u));
+    TEST_ASSERT_EQUAL_UINT8(expected,
+                            Dem_GetFunctionalUnitOfDTC(0u, &function));
+    TEST_ASSERT_EQUAL_UINT8((expected == E_OK) ? severity : 0xa5u, actual);
+    TEST_ASSERT_EQUAL_UINT8((expected == E_OK) ? unit : 0x5au, function);
+}
+
+/* Selected attributes need no stored entry or event status. The two
+ * forms of GetNext share a cursor but never replace that selection. */
+static void test_dtc_attributes(void)
+{
+#ifdef AOSAR_DEM_SEVERITY_NO_SEVERITY
+    const uint8 supply = 0x80u;
+    const uint8 urgent = 0x20u;
+    const uint8 service = 0x40u;
+#else
+    const uint8 supply = 0u;
+    const uint8 urgent = 0u;
+    const uint8 service = 0u;
+#endif /* defined(AOSAR_DEM_SEVERITY_NO_SEVERITY) */
+#ifdef AOSAR_DEM_SEVERITY_CHECK_IMMEDIATELY
+    const uint8 supply_unit = 17u;
+    const uint8 urgent_unit = 255u;
+    const uint8 unmapped_unit = 33u;
+#else
+    const uint8 supply_unit = 0u;
+    const uint8 urgent_unit = 0u;
+    const uint8 unmapped_unit = 0u;
+#endif /* defined(AOSAR_DEM_SEVERITY_CHECK_IMMEDIATELY) */
+    Dem_Init(NULL_PTR);
+    select_code(PRIMARY, 0x100u);
+    attributes(E_OK, 0u, 0u);
+    select_code(SERVICE, 0x123457u);
+    attributes(E_OK, 0u, unmapped_unit);
+    select_code(PRIMARY, VOLTAGE);
+    attributes(E_OK, supply, supply_unit);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
+    select_code(SERVICE, VOLTAGE);
+    attributes(E_OK, service, 0u);
+    set_filter(PRIMARY, 0u);
+    next_dtc(0x100u, 0x50u);
+    uint32 code = 0u;
+    uint8 status = 0u;
+    Dem_DTCSeverityType severity = 0xffu;
+    uint8 unit = 0xffu;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetNextFilteredDTCAndSeverity(
+                                      0u, &code, &status, &severity, &unit));
+    TEST_ASSERT_EQUAL_UINT32(VOLTAGE, code);
+    TEST_ASSERT_EQUAL_UINT8(0x50u, status);
+    TEST_ASSERT_EQUAL_UINT8(supply, severity);
+    TEST_ASSERT_EQUAL_UINT8(supply_unit, unit);
+    attributes(E_OK, service, 0u);
+    dtc_count(3u);
+    next_dtc(0xfffffeu, 0x50u);
+    TEST_ASSERT_EQUAL_UINT8(DEM_NO_SUCH_ELEMENT,
+                            Dem_GetNextFilteredDTCAndSeverity(
+                                0u, &code, &status, &severity, &unit));
+    TEST_ASSERT_EQUAL_UINT32(VOLTAGE, code);
+    TEST_ASSERT_EQUAL_UINT8(0x50u, status);
+    TEST_ASSERT_EQUAL_UINT8(supply, severity);
+    TEST_ASSERT_EQUAL_UINT8(supply_unit, unit);
+    select_code(PRIMARY, 0xfffffeu);
+    attributes(E_OK, urgent, urgent_unit);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCRecordUpdate(0u));
+    TEST_ASSERT_EQUAL_UINT8(DEM_PENDING, Dem_ClearDTC(0u));
+    attributes(DEM_BUSY, 0u, 0u);
+    Dem_MainFunction();
+    attributes(E_OK, urgent, urgent_unit);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ClearDTC(0u));
+    select_code(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
+    attributes(DEM_WRONG_DTC, 0u, 0u);
+    select_code(PRIMARY, 0x123457u);
+    attributes(DEM_WRONG_DTC, 0u, 0u);
+    select_code(7u, VOLTAGE);
+    attributes(DEM_WRONG_DTCORIGIN, 0u, 0u);
+    Dem_Shutdown();
+}
+
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+static void test_attribute_errors(void)
+{
+    uint32 code = 75u;
+    uint8 status = 56u;
+    Dem_DTCSeverityType severity = 34u;
+    uint8 unit = 12u;
+    Dem_Init(NULL_PTR);
+    attributes(DEM_WRONG_DTC, 0u, 0u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_NOT_OK, Dem_GetNextFilteredDTCAndSeverity(0u, &code, &status,
+                                                    &severity, &unit));
+    select_code(PRIMARY, VOLTAGE);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetSeverityOfDTC(NULL_PTR, 0u));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetFunctionalUnitOfDTC(0u, NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetSeverityOfDTC(&severity, 1u));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetFunctionalUnitOfDTC(1u, &unit));
+    set_filter(PRIMARY, 0u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_NOT_OK, Dem_GetNextFilteredDTCAndSeverity(1u, &code, &status,
+                                                    &severity, &unit));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_NOT_OK, Dem_GetNextFilteredDTCAndSeverity(0u, NULL_PTR, &status,
+                                                    &severity, &unit));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_NOT_OK, Dem_GetNextFilteredDTCAndSeverity(0u, &code, NULL_PTR,
+                                                    &severity, &unit));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetNextFilteredDTCAndSeverity(
+                                          0u, &code, &status, NULL_PTR, &unit));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_NOT_OK, Dem_GetNextFilteredDTCAndSeverity(0u, &code, &status,
+                                                    &severity, NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT32(75u, code);
+    TEST_ASSERT_EQUAL_UINT8(56u, status);
+    TEST_ASSERT_EQUAL_UINT8(34u, severity);
+    TEST_ASSERT_EQUAL_UINT8(12u, unit);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetNextFilteredDTCAndSeverity(
+                                      0u, &code, &status, &severity, &unit));
+    TEST_ASSERT_EQUAL_UINT32(0x100u, code);
+    TEST_ASSERT_EQUAL_UINT8(0u, severity);
+    TEST_ASSERT_EQUAL_UINT8(0u, unit);
+    Dem_Shutdown();
+}
+#endif /* (DEM_DEV_ERROR_DETECT) == STD_OFF */
+
 /* The service DTC initially has zero available bits. A request for
  * unsupported bits alone must not turn into an all-supported query. */
 static void test_dtc_masks(void)
@@ -1925,6 +2139,19 @@ int main(int argc, char **argv)
         if (strcmp(argv[1], "unlock_client") == 0) {
             return (int)Dem_EnableDTCRecordUpdate(1u);
         }
+        if (strcmp(argv[1], "severity") == 0) {
+            return (int)Dem_GetSeverityOfDTC(&data, 0u);
+        }
+        if (strcmp(argv[1], "unit") == 0) {
+            return (int)Dem_GetFunctionalUnitOfDTC(0u, &data);
+        }
+        if (strcmp(argv[1], "next_severity") == 0) {
+            uint32 value = 0u;
+            uint8 severity = 0u;
+            uint8 unit = 0u;
+            return (int)Dem_GetNextFilteredDTCAndSeverity(0u, &value, &data,
+                                                          &severity, &unit);
+        }
         if (strcmp(argv[1], "dtc_filter_format") == 0) {
             return (int)Dem_SetDTCFilter(0u, 0u, 0u, PRIMARY, FALSE, 0u, FALSE);
         }
@@ -2053,6 +2280,13 @@ int main(int argc, char **argv)
     RUN_TEST(test_indicator);
     RUN_TEST(test_record_lock);
     RUN_TEST(test_dtc_masks);
+    RUN_TEST(test_dtc_attributes);
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    RUN_TEST(test_attribute_errors);
+#endif /* (DEM_DEV_ERROR_DETECT) == STD_OFF */
+#ifdef AOSAR_DEM_SEVERITY_NO_SEVERITY
+    RUN_TEST(test_filter_matrix);
+#endif /* defined(AOSAR_DEM_SEVERITY_NO_SEVERITY) */
     RUN_TEST(test_dtc_filter_errors);
     RUN_TEST(test_frame_filter);
     RUN_TEST(test_snapshot_selection);

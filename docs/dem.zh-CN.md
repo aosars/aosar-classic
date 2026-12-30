@@ -246,6 +246,29 @@ Dem 保留 RAM 变更供关机保存。关机写失败则冻结整块，等待�
 暂不支持 FDC 筛选，请求时返回 `E_NOT_OK`。客户端 0 设置失败或重新初始化会使筛选失效。
 其他客户端的调用不影响原筛选。
 
+## DTC 严重度与功能单元
+
+通过 `Dem_SelectDTC` 选择单个 UDS 码及存储区，调用
+`Dem_GetSeverityOfDTC(&severity, 0u)` 和 `Dem_GetFunctionalUnitOfDTC(0u, &unit)`
+读取配置值。[R26-11 第 277 页](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=277)
+规定严重度指针在前。所选存储区有该码的配置行即可读取，无需事件映射或已驻留条目。
+两个字段独立判断，未配置的字段返回零。功能单元范围为 0～255。
+
+`Dem_GetNextFilteredDTCAndSeverity` 返回下一条匹配的 DTC、可用状态、严重度和
+功能单元。即使关闭严重度筛选，它也与 `Dem_GetNextFilteredDTC` 共用游标。
+两个接口仅枚举已映射的码，均不改变已选 DTC 或记录锁。读取被拒绝时保留输出和游标。
+
+清除待决期间，两项按选码读取的服务均返回 `DEM_BUSY`。存储区未知时返回
+`DEM_WRONG_DTCORIGIN`，选择组或无效码时返回 `DEM_WRONG_DTC`。
+接口表将未选码列为 `E_NOT_OK`。主机沿用状态查询对 SWS_Dem_01261 和 01299
+的处理，未选码时关闭 DET 返回 `DEM_WRONG_DTC`，开启 DET 上报
+`DEM_E_WRONG_CONDITION`。
+
+完整生成表还定义 `AOSAR_DEM_SEVERITY_CHECK_IMMEDIATELY`，用来识别含
+`HasFunctionalUnit` 和 `FunctionalUnit` 的布局，即使没有码使用该严重度也会定义。
+仅含严重度的测试表只定义零严重度常量。精简表省略两对字段。原生与 Generic 构建
+检查布局标记及启用字段的类型。读取直接使用当前表，DMC v9～v22 不增加字节。
+
 ## 主存储区冻结帧筛选
 
 按以下顺序枚举主存储区中已保存的 UDS 冻结帧

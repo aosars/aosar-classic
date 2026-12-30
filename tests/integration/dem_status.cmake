@@ -143,7 +143,7 @@ change("${block}" "NVM_RECORD 73u" "NVM_RECORD 61u")
 accept_config()
 run_dem(OFF)
 
-# Full generated DTC rows carry optional UDS severity bits.
+# Keep the severity-only layout without functional units.
 change("${keys}" "#define AOSAR_DEMDTC_CFG_H"
     "#define AOSAR_DEMDTC_CFG_H\n#define AOSAR_DEM_SEVERITY_NO_SEVERITY 0u")
 change("${keys}" "} Aosar_DemDtcType;"
@@ -156,6 +156,51 @@ change("${dtc}" "0x123457u," ".Value = 0x123457u, .AttributesIndex =")
 run_dem(OFF)
 reject_change("${dtc}" "0x80u, TRUE }" "0x60u, TRUE }" "${bad}")
 accept_config()
+
+# The full generated table uses independent presence flags. An absent
+# field must not expose its backing byte. Retain a configured unit zero.
+change("${keys}" "#define AOSAR_DEM_SEVERITY_NO_SEVERITY 0u"
+    "#define AOSAR_DEM_SEVERITY_NO_SEVERITY 0u\n#define AOSAR_DEM_SEVERITY_CHECK_IMMEDIATELY 0x80u")
+change("${keys}" "boolean HasSeverity;"
+    "uint8 FunctionalUnit;\n boolean HasSeverity;\n boolean HasFunctionalUnit;")
+change("${dtc}" "0x80u, TRUE }" "0x80u, 17u, TRUE, TRUE }")
+change("${dtc}" "0x20u, TRUE }" "0x20u, 255u, TRUE, TRUE }")
+change("${dtc}" "0x40u, TRUE }" "0x40u, 0u, TRUE, TRUE }")
+change("${dtc}" "0x100u, 0u, 0u, FALSE }" "0x100u, 0u, 0x80u, 9u, FALSE, FALSE }")
+change("${dtc}" ".Value = 0x123457u,"
+    ".Value = 0x123457u, .FunctionalUnit = 33u, .HasFunctionalUnit = TRUE,")
+run_dem(ON)
+accept_config()
+if(cross)
+    reject_target("${keys}" "uint8 FunctionalUnit;" "uint16 FunctionalUnit;"
+        "Invalid Dem functional unit types")
+    reject_target("${keys}" "#define AOSAR_DEM_SEVERITY_CHECK_IMMEDIATELY 0x80u"
+        "" "Inconsistent AOSAR_DEM_SEVERITY_CHECK_IMMEDIATELY")
+endif()
+change("${ecu}/src/CanIf_Cfg.c" ".CanId = AOSAR_CAN_FD_FLAG | 0x321u"
+    ".CanId = 0x321u")
+run_dem(OFF)
+
+# Exercise the 16-bit end sentinel. Keep only five event links and put
+# the unmapped user code last. Generate rows in bounded batches.
+change("${keys}" "AOSAR_DEM_DTC_COUNT 5u" "AOSAR_DEM_DTC_COUNT 65535u")
+set(rows "")
+foreach(base RANGE 1200000 1265529 256)
+    math(EXPR stop "${base} + 255")
+    if(stop GREATER 1265529)
+        set(stop 1265529)
+    endif()
+    set(batch "")
+    foreach(code RANGE ${base} ${stop})
+        string(APPEND batch "{ ${code}u, 0u, 0u, 0u, FALSE, FALSE },\n")
+    endforeach()
+    string(APPEND rows "${batch}")
+endforeach()
+change("${dtc}" "{ 0xfffffeu," "${rows}{ 0xfffffeu,")
+change("${dtc}" "13u, 3u, 2u" "13u, 3u, 65532u")
+change("${dtc}" "65535u, 6u, 3u" "65535u, 6u, 65533u")
+change("${dtc}" "{ 1u, 3u };" "{ 1u, 65533u };")
+run_dem(OFF)
 
 # Drop both optional bindings. A RAM-only event still has UDS state.
 file(REMOVE "${block}" "${slots}" "${dtc}" "${keys}")
