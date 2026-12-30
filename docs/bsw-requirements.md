@@ -16,10 +16,10 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1777 distinct entries cover 298 service, callback and scheduler definitions
+The 1784 distinct entries cover 299 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 204 bindings count each definition once, even with several instances.
+The 205 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 443 | 46 | 46 | 252 | 180 | 1 | 6 | 0 | 4 |
+| Dem | 450 | 47 | 47 | 253 | 183 | 1 | 7 | 0 | 6 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1777 | 298 | 204 | 1196 | 362 | 2 | 187 | 10 | 20 |
+| Total | 1784 | 299 | 205 | 1197 | 365 | 2 | 188 | 10 | 22 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1738,6 +1738,11 @@ and both update policies. Four first-write profiles also run
 saves the later sample and pass. These 18 cases retain the serial limits.
 
 E18 covers [extended data by selected DTC](dem.md#extended-data-by-dtc).
+E22's `test_dtc_attributes` also covers SWS_Dem_01253 and SWS_Dem_01262.
+For a code shared by two origins, both attribute reads use the selected
+origin. An unknown origin returns `DEM_WRONG_DTCORIGIN` without changing
+either output (01262, H). Other selection-dependent services remain
+incomplete (01253, P).
 `test_record_selection` checks origin, group, pending clear, reselection,
 missing selection and deferred number errors. [DET checks](../tests/check_stop.cmake)
 verify the three service IDs. `test_record_ranges` checks primary 0xFE,
@@ -1800,9 +1805,20 @@ filters, format, origin and severity (01300, 01266, 01066, 01067, 00937).
 `test_filter_order` checks newest first, repeated failure, rejection and
 displacement (00410, 00411, E12's 00412 and 00787). The three interfaces,
 00057, 01363 and 01263 stay P for serial client 0, UDS, one memory set
-and synchronous completion. FDC filtering and alternative DTC filter
-setters remain open. DTC suppression and OBD are disabled (01101 and
-00653 are N).
+and synchronous completion. Other filter setters remain open.
+The profile disables DTC suppression for individual queries
+([SWS_Dem_01100](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=63))
+and enumeration (01101). Both stay N, as does OBD (00653). An unmapped
+DTC is not evidence for suppression.
+
+`test_fdc_limits` sweeps 0 through 127. `test_fdc_filter` interleaves
+three readers (00228, H), checks both debounce algorithms and excludes a
+combined code when one member reaches 127. The synchronous interface
+(00227) and maximum rule (00672) stay P. Internal FDC data elements
+are outside this check. A monitor without a callback contributes zero
+(00513, P). SW-C retrieval is missing (00264, G) and callback error
+propagation is disabled (00439, N). `next_fdc` checks 00518 with DET
+when the filter omits FDC.
 
 `test_dtc_attributes` checks configured values, absent fields, the
 same code across memories, an unmapped code and a pending clear
@@ -1810,6 +1826,9 @@ same code across memories, an unmapped code and a pending clear
 (00287). `test_attribute_errors` checks output and cursor preservation.
 The sparse table has 65,535 rows and five event links. It exercises all
 256 status masks without crossing them with the severity masks.
+The last row is mapped on both bus formats. Five smaller variants
+per bus cover independent omissions, both fields absent, explicit zero
+severity and changed functional units.
 00232, 00594 and 00281 stay P for synchronous client 0 reads, with
 01261 and 01299 governing missing selections. WWH-OBD class reporting
 is disabled (01140, N).
@@ -2009,7 +2028,7 @@ MemIf remain open.
 | E15 | H | [SWS_Dem_00011][E15] | Occurrence counter per resident entry |
 | E16 | P | [SWS_Dem_01191][E16] | UDS freeze frames |
 | E17 | P | [SWS_Dem_00809][E17] | External extended records in RAM and NvM |
-| E18 | P | [SWS_Dem_91017][E18] | Extended data by selected DTC |
+| E18 | P | [SWS_Dem_91017][E18] | Selected DTC queries and extended data |
 | E19 | H | [SWS_Dem_00270][E19] | DTC record locking |
 | E20 | H | [SWS_Dem_00071][E20] | Freeze frames by selected DTC |
 | E21 | H | [SWS_Dem_00595][E21] | Primary freeze frame filter |

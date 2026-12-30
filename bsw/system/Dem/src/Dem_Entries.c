@@ -29,6 +29,7 @@ typedef struct
     uint8 Rank;           /**< Entries already visited, newest first. */
     boolean Recent;       /**< Pending or confirmed bits only. */
     boolean WithSeverity; /**< Restrict by the configured severity. */
+    boolean WithFdc;      /**< Restrict to positive, unqualified FDCs. */
     uint8 Severity;       /**< Requested severity bits. */
 } Dem_DtcFilterType;
 
@@ -245,15 +246,13 @@ Std_ReturnType Dem_SetDTCFilter(uint8 ClientId, uint8 DTCStatusMask,
         Dem_Error(0x13u, DEM_E_WRONG_CONFIGURATION);
         return E_NOT_OK;
     }
-    if (FilterForFaultDetectionCounter) {
-        return E_NOT_OK;
-    }
     const uint8 bits = DTCStatusMask & Aosar_DemMemories[memory].StatusMask;
     const uint8 history = DEM_UDS_STATUS_PDTC | DEM_UDS_STATUS_CDTC;
     Dem_Filter = (Dem_DtcFilterType){ .Memory = (uint8)memory,
                                       .Mask = DTCStatusMask,
                                       .WithSeverity = FilterWithSeverity,
                                       .Severity = DTCSeverityMask,
+                                      .WithFdc = FilterForFaultDetectionCounter,
                                       .Recent = (bits != 0u) &&
                                                 ((bits & history) == bits) };
     return E_OK;
@@ -275,7 +274,25 @@ static boolean Dem_FilterReady(uint8 api, uint8 client, boolean provided)
     return TRUE;
 }
 
-static boolean Dem_FilterMatch(uint32 dtc, uint8 *status)
+/* SWS_Dem_00672, 00513. Only positive maxima can match. An unavailable
+ * monitor contributes zero. A failed member excludes the whole code. */
+static sint8 Dem_FilterFdc(uint32 dtc)
+{
+    sint8 highest = 0;
+    for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
+        const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
+        if (link->DtcIndex == dtc) {
+            sint8 value = 0;
+            if ((Dem_GetFaultDetectionCounter(link->EventId, &value) == E_OK) &&
+                (value > highest)) {
+                highest = value;
+            }
+        }
+    }
+    return highest;
+}
+
+static boolean Dem_FilterMatch(uint32 dtc, uint8 *status, sint8 *fdc)
 {
     if (Dem_MemoryOf(dtc) != Dem_Filter.Memory) {
         return FALSE;
@@ -284,9 +301,20 @@ static boolean Dem_FilterMatch(uint32 dtc, uint8 *status)
         ((Dem_Severity(dtc) & Dem_Filter.Severity) == 0u)) {
         return FALSE;
     }
-    const boolean mapped = Dem_DtcStatus(dtc, status);
-    return mapped &&
-           ((Dem_Filter.Mask == 0u) || ((*status & Dem_Filter.Mask) != 0u));
+    if (!Dem_DtcStatus(dtc, status) ||
+        ((Dem_Filter.Mask != 0u) && ((*status & Dem_Filter.Mask) == 0u))) {
+        return FALSE;
+    }
+    if (Dem_Filter.WithFdc) {
+        const sint8 highest = Dem_FilterFdc(dtc);
+        if ((highest <= 0) || (highest == 127)) {
+            return FALSE;
+        }
+        if (fdc != NULL_PTR) {
+            *fdc = highest;
+        }
+    }
+    return TRUE;
 }
 
 Std_ReturnType Dem_GetNumberOfFilteredDTC(uint8 ClientId,
@@ -298,7 +326,7 @@ Std_ReturnType Dem_GetNumberOfFilteredDTC(uint8 ClientId,
     uint16 count = 0u;
     for (uint32 i = 0u; i < (AOSAR_DEM_DTC_COUNT); ++i) {
         uint8 status;
-        if (Dem_FilterMatch(i, &status)) {
+        if (Dem_FilterMatch(i, &status, NULL_PTR)) {
             ++count;
         }
     }
@@ -309,7 +337,7 @@ Std_ReturnType Dem_GetNumberOfFilteredDTC(uint8 ClientId,
 /* SWS_Dem_00410, 00411. This profile resets CDTC on displacement.
  * For pending/confirmed queries visit the occupied prefix newest first,
  * then include matching codes without a slot (e.g. admission refused). */
-static uint32 Dem_FilterNext(uint8 *status)
+static uint32 Dem_FilterNext(uint8 *status, sint8 *fdc)
 {
     if (Dem_Filter.Recent) {
         const Dem_MemoryStateType *state = &Dem_Memories[Dem_Filter.Memory];
@@ -317,7 +345,7 @@ static uint32 Dem_FilterNext(uint8 *status)
             ++Dem_Filter.Rank;
             const uint32 dtc =
                 state->Codes[(uint32)state->Count - Dem_Filter.Rank];
-            if (Dem_FilterMatch(dtc, status)) {
+            if (Dem_FilterMatch(dtc, status, fdc)) {
                 return dtc;
             }
         }
@@ -329,7 +357,7 @@ static uint32 Dem_FilterNext(uint8 *status)
         if (Dem_Filter.Recent && Dem_Stored(dtc)) {
             continue;
         }
-        if (Dem_FilterMatch(dtc, status)) {
+        if (Dem_FilterMatch(dtc, status, fdc)) {
             return dtc;
         }
     }
@@ -344,12 +372,33 @@ Std_ReturnType Dem_GetNextFilteredDTC(uint8 ClientId, uint32 *DTC,
         return E_NOT_OK;
     }
     uint8 status = 0u;
-    const uint32 dtc = Dem_FilterNext(&status);
+    const uint32 dtc = Dem_FilterNext(&status, NULL_PTR);
     if (dtc == (AOSAR_DEM_DTC_COUNT)) {
         return DEM_NO_SUCH_ELEMENT;
     }
     *DTC = Aosar_DemDtcs[dtc].Value;
     *DTCStatus = status;
+    return E_OK;
+}
+
+Std_ReturnType Dem_GetNextFilteredDTCAndFDC(uint8 ClientId, uint32 *DTC,
+                                            sint8 *DTCFaultDetectionCounter)
+{
+    const boolean provided =
+        (DTC != NULL_PTR) && (DTCFaultDetectionCounter != NULL_PTR);
+    if (!Dem_FilterReady(0x3bu, ClientId, provided)) {
+        return E_NOT_OK;
+    }
+    if (!Dem_Filter.WithFdc) {
+        Dem_Error(0x3bu, DEM_E_WRONG_CONDITION);
+        return E_NOT_OK;
+    }
+    uint8 status;
+    const uint32 dtc = Dem_FilterNext(&status, DTCFaultDetectionCounter);
+    if (dtc == (AOSAR_DEM_DTC_COUNT)) {
+        return DEM_NO_SUCH_ELEMENT;
+    }
+    *DTC = Aosar_DemDtcs[dtc].Value;
     return E_OK;
 }
 
@@ -365,7 +414,7 @@ Dem_GetNextFilteredDTCAndSeverity(uint8 ClientId, uint32 *DTC, uint8 *DTCStatus,
         return E_NOT_OK;
     }
     uint8 status = 0u;
-    const uint32 dtc = Dem_FilterNext(&status);
+    const uint32 dtc = Dem_FilterNext(&status, NULL_PTR);
     if (dtc == (AOSAR_DEM_DTC_COUNT)) {
         return DEM_NO_SUCH_ELEMENT;
     }

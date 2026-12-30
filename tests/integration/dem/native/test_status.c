@@ -38,6 +38,11 @@
 #define PRIMARY 0x0001u
 #define SERVICE 0x0107u
 #define VOLTAGE 0x123456u
+#if (AOSAR_DEM_DTC_COUNT) == 65535u
+#define UNMAPPED 0x123455u
+#else
+#define UNMAPPED 0x123457u
+#endif /* Sparse table ends with a mapped DTC */
 #define CYCLES  (14u + (4u * AOSAR_DEM_NVM_COUNT))
 #define HISTORY (CYCLES + 6u)
 #define FIRST   (HISTORY + 35u)
@@ -1078,13 +1083,27 @@ static void no_dtc(Std_ReturnType expected)
     TEST_ASSERT_EQUAL_UINT8(42u, status);
 }
 
+/* Expected values are independent of the ECU's presence flags. */
+#if defined(AOSAR_DEM_SEVERITY_NO_SEVERITY) && !defined(TEST_ZERO_SEVERITY)
+static const uint8 levels[] = { 0u, 0x80u, 0x20u, 0x40u };
+#else
+static const uint8 levels[] = { 0u, 0u, 0u, 0u };
+#endif /* Configured severity */
+
+#if defined(TEST_ALT_UNITS)
+static const uint8 units[] = { 0u, 254u, 1u, 2u, 33u };
+#elif defined(AOSAR_DEM_SEVERITY_CHECK_IMMEDIATELY) && !defined(TEST_NO_UNITS)
+static const uint8 units[] = { 0u, 17u, 255u, 0u, 33u };
+#else
+static const uint8 units[] = { 0u, 0u, 0u, 0u, 0u };
+#endif /* Configured functional units */
+
 #ifdef AOSAR_DEM_SEVERITY_NO_SEVERITY
 /* Compare membership and returned status against individual DTC reads.
  * The extra iteration disables severity, distinct from a zero mask. */
 static void check_masks(uint16 origin)
 {
     const uint32 codes[] = { 0x100u, VOLTAGE, 0xfffffeu, VOLTAGE };
-    const uint8 severity[] = { 0u, 0x80u, 0x20u, 0x40u };
     const unsigned first = (origin == PRIMARY) ? 0u : 3u;
     const unsigned end = (origin == PRIMARY) ? 3u : 4u;
     uint8 bits[4];
@@ -1101,7 +1120,7 @@ static void check_masks(uint16 origin)
             boolean wanted[4];
             for (unsigned i = first; i < end; ++i) {
                 wanted[i] = ((mask == 0u) || ((bits[i] & mask) != 0u)) &&
-                            ((level == 256u) || ((severity[i] & level) != 0u));
+                            ((level == 256u) || ((levels[i] & level) != 0u));
                 if (wanted[i]) {
                     ++count;
                 }
@@ -1126,13 +1145,8 @@ static void check_masks(uint16 origin)
                 TEST_ASSERT_TRUE(i < end);
                 TEST_ASSERT_TRUE(wanted[i]);
                 TEST_ASSERT_EQUAL_UINT8(bits[i], value);
-                TEST_ASSERT_EQUAL_UINT8(severity[i], actual);
-#ifdef AOSAR_DEM_SEVERITY_CHECK_IMMEDIATELY
-                const uint8 units[] = { 0u, 17u, 255u, 0u };
+                TEST_ASSERT_EQUAL_UINT8(levels[i], actual);
                 TEST_ASSERT_EQUAL_UINT8(units[i], unit);
-#else
-                TEST_ASSERT_EQUAL_UINT8(0u, unit);
-#endif /* defined(AOSAR_DEM_SEVERITY_CHECK_IMMEDIATELY) */
                 wanted[i] = FALSE;
                 dtc_count(count);
             }
@@ -1180,34 +1194,16 @@ static void attributes(Std_ReturnType expected, uint8 severity, uint8 unit)
  * forms of GetNext share a cursor but never replace that selection. */
 static void test_dtc_attributes(void)
 {
-#ifdef AOSAR_DEM_SEVERITY_NO_SEVERITY
-    const uint8 supply = 0x80u;
-    const uint8 urgent = 0x20u;
-    const uint8 service = 0x40u;
-#else
-    const uint8 supply = 0u;
-    const uint8 urgent = 0u;
-    const uint8 service = 0u;
-#endif /* defined(AOSAR_DEM_SEVERITY_NO_SEVERITY) */
-#ifdef AOSAR_DEM_SEVERITY_CHECK_IMMEDIATELY
-    const uint8 supply_unit = 17u;
-    const uint8 urgent_unit = 255u;
-    const uint8 unmapped_unit = 33u;
-#else
-    const uint8 supply_unit = 0u;
-    const uint8 urgent_unit = 0u;
-    const uint8 unmapped_unit = 0u;
-#endif /* defined(AOSAR_DEM_SEVERITY_CHECK_IMMEDIATELY) */
     Dem_Init(NULL_PTR);
     select_code(PRIMARY, 0x100u);
     attributes(E_OK, 0u, 0u);
-    select_code(SERVICE, 0x123457u);
-    attributes(E_OK, 0u, unmapped_unit);
+    select_code(SERVICE, UNMAPPED);
+    attributes(E_OK, 0u, units[4]);
     select_code(PRIMARY, VOLTAGE);
-    attributes(E_OK, supply, supply_unit);
+    attributes(E_OK, levels[1], units[1]);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
     select_code(SERVICE, VOLTAGE);
-    attributes(E_OK, service, 0u);
+    attributes(E_OK, levels[3], units[3]);
     set_filter(PRIMARY, 0u);
     next_dtc(0x100u, 0x50u);
     uint32 code = 0u;
@@ -1218,9 +1214,9 @@ static void test_dtc_attributes(void)
                                       0u, &code, &status, &severity, &unit));
     TEST_ASSERT_EQUAL_UINT32(VOLTAGE, code);
     TEST_ASSERT_EQUAL_UINT8(0x50u, status);
-    TEST_ASSERT_EQUAL_UINT8(supply, severity);
-    TEST_ASSERT_EQUAL_UINT8(supply_unit, unit);
-    attributes(E_OK, service, 0u);
+    TEST_ASSERT_EQUAL_UINT8(levels[1], severity);
+    TEST_ASSERT_EQUAL_UINT8(units[1], unit);
+    attributes(E_OK, levels[3], units[3]);
     dtc_count(3u);
     next_dtc(0xfffffeu, 0x50u);
     TEST_ASSERT_EQUAL_UINT8(DEM_NO_SUCH_ELEMENT,
@@ -1228,19 +1224,37 @@ static void test_dtc_attributes(void)
                                 0u, &code, &status, &severity, &unit));
     TEST_ASSERT_EQUAL_UINT32(VOLTAGE, code);
     TEST_ASSERT_EQUAL_UINT8(0x50u, status);
-    TEST_ASSERT_EQUAL_UINT8(supply, severity);
-    TEST_ASSERT_EQUAL_UINT8(supply_unit, unit);
+    TEST_ASSERT_EQUAL_UINT8(levels[1], severity);
+    TEST_ASSERT_EQUAL_UINT8(units[1], unit);
+    /* The last match can occupy row 65535. Both readers stay at end. */
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_SetDTCFilter(0u, 0u, DEM_DTC_FORMAT_UDS,
+                                             SERVICE, TRUE, 0x40u, FALSE));
+    dtc_count((levels[3] == 0u) ? 0u : 1u);
+    if (levels[3] != 0u) {
+        TEST_ASSERT_EQUAL_UINT8(
+            E_OK, Dem_GetNextFilteredDTCAndSeverity(0u, &code, &status,
+                                                    &severity, &unit));
+        TEST_ASSERT_EQUAL_UINT32(VOLTAGE, code);
+        TEST_ASSERT_EQUAL_UINT8(0u, status);
+        TEST_ASSERT_EQUAL_UINT8(levels[3], severity);
+        TEST_ASSERT_EQUAL_UINT8(units[3], unit);
+    }
+    no_dtc(DEM_NO_SUCH_ELEMENT);
+    TEST_ASSERT_EQUAL_UINT8(DEM_NO_SUCH_ELEMENT,
+                            Dem_GetNextFilteredDTCAndSeverity(
+                                0u, &code, &status, &severity, &unit));
     select_code(PRIMARY, 0xfffffeu);
-    attributes(E_OK, urgent, urgent_unit);
+    attributes(E_OK, levels[2], units[2]);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCRecordUpdate(0u));
     TEST_ASSERT_EQUAL_UINT8(DEM_PENDING, Dem_ClearDTC(0u));
     attributes(DEM_BUSY, 0u, 0u);
     Dem_MainFunction();
-    attributes(E_OK, urgent, urgent_unit);
+    attributes(E_OK, levels[2], units[2]);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ClearDTC(0u));
     select_code(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
     attributes(DEM_WRONG_DTC, 0u, 0u);
-    select_code(PRIMARY, 0x123457u);
+    select_code(PRIMARY, UNMAPPED);
     attributes(DEM_WRONG_DTC, 0u, 0u);
     select_code(7u, VOLTAGE);
     attributes(DEM_WRONG_DTCORIGIN, 0u, 0u);
@@ -1347,6 +1361,108 @@ static void test_dtc_masks(void)
     Dem_Shutdown();
 }
 
+static void fdc_filter(uint16 origin, uint8 mask, boolean severity)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_SetDTCFilter(0u, mask, DEM_DTC_FORMAT_UDS,
+                                             origin, severity, 0x80u, TRUE));
+}
+
+static void next_fdc(Std_ReturnType result, uint32 expected, sint8 value)
+{
+    uint32 code = 17u;
+    sint8 fdc = -42;
+    TEST_ASSERT_EQUAL_UINT8(result,
+                            Dem_GetNextFilteredDTCAndFDC(0u, &code, &fdc));
+    TEST_ASSERT_EQUAL_UINT32((result == E_OK) ? expected : 17u, code);
+    TEST_ASSERT_EQUAL_INT8((result == E_OK) ? value : -42, fdc);
+}
+
+/* Use one 127 ms timer to hit both inclusive limits exactly. */
+#ifdef TEST_FDC_LIMITS
+static void test_fdc_limits(void)
+{
+    Dem_Init(NULL_PTR);
+    report(11u, DEM_EVENT_STATUS_PREFAILED);
+    for (uint8 i = 0u; i <= 127u; ++i) {
+        fdc_filter(PRIMARY, 0u, FALSE);
+        if ((i == 0u) || (i == 127u)) {
+            dtc_count(0u);
+        } else {
+            dtc_count(1u);
+            next_fdc(E_OK, 0x100u, (sint8)i);
+        }
+        next_fdc(DEM_NO_SUCH_ELEMENT, 0u, 0);
+        Dem_MainFunction();
+    }
+    Dem_Shutdown();
+}
+#endif /* defined(TEST_FDC_LIMITS) */
+
+static void test_fdc_filter(void)
+{
+    Dem_Init(NULL_PTR);
+    fdc_filter(PRIMARY, 0u, FALSE);
+    dtc_count(0u);
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    report(2u, DEM_EVENT_STATUS_PREFAILED);
+    report(2u, DEM_EVENT_STATUS_PREFAILED);
+    report(11u, DEM_EVENT_STATUS_PREFAILED);
+    report(13u, DEM_EVENT_STATUS_PREFAILED);
+    report(65535u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    counter(1u, 42);
+    counter(2u, 84);
+    counter(11u, 50);
+    dtc_count(3u);
+    next_dtc(0x100u, 0x50u);
+    dtc_count(3u);
+    next_fdc(E_OK, VOLTAGE, 84);
+    uint32 code = 0u;
+    uint8 bits = 0u;
+    uint8 level = 0u;
+    uint8 unit = 0u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetNextFilteredDTCAndSeverity(
+                                      0u, &code, &bits, &level, &unit));
+    TEST_ASSERT_EQUAL_UINT32(0xfffffeu, code);
+    TEST_ASSERT_EQUAL_UINT8(levels[2], level);
+    TEST_ASSERT_EQUAL_UINT8(units[2], unit);
+    next_fdc(DEM_NO_SUCH_ELEMENT, 0u, 0);
+    fdc_filter(PRIMARY, 1u, FALSE);
+    dtc_count(0u);
+    fdc_filter(PRIMARY, 0u, TRUE);
+    dtc_count((levels[1] != 0u) ? 1u : 0u);
+    if (levels[1] != 0u) {
+        next_fdc(E_OK, VOLTAGE, 84);
+    }
+    next_fdc(DEM_NO_SUCH_ELEMENT, 0u, 0);
+    /* Same code, monitor-only user event without an FDC reader. */
+    fdc_filter(SERVICE, 0u, FALSE);
+    dtc_count(0u);
+    next_fdc(DEM_NO_SUCH_ELEMENT, 0u, 0);
+    select_code(PRIMARY, VOLTAGE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
+    fdc_filter(PRIMARY, 0u, FALSE);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    counter(1u, 127);
+    counter(2u, 84);
+    dtc_count(2u);
+    next_fdc(E_OK, 0x100u, 101);
+    next_fdc(E_OK, 0xfffffeu, 101);
+    next_fdc(DEM_NO_SUCH_ELEMENT, 0u, 0);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCRecordUpdate(0u));
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    Dem_MainFunction();
+    counter(1u, -128);
+    fdc_filter(PRIMARY, 0u, FALSE);
+    dtc_count(1u);
+    next_fdc(E_OK, VOLTAGE, 84);
+    clear(PRIMARY, VOLTAGE);
+    dtc_count(0u);
+    Dem_Shutdown();
+}
+
 static void test_dtc_filter_errors(void)
 {
     Dem_Init(NULL_PTR);
@@ -1373,7 +1489,7 @@ static void test_dtc_filter_errors(void)
     TEST_ASSERT_EQUAL_UINT8(
         E_OK, Dem_SetDTCFilter(0u, 0u, 1u, PRIMARY, TRUE,
                                DEM_SEVERITY_CHECK_IMMEDIATELY, FALSE));
-#ifdef AOSAR_DEM_SEVERITY_NO_SEVERITY
+#if defined(AOSAR_DEM_SEVERITY_NO_SEVERITY) && !defined(TEST_ZERO_SEVERITY)
     dtc_count(1u);
     next_dtc(VOLTAGE, 0x50u);
 #else
@@ -1383,9 +1499,25 @@ static void test_dtc_filter_errors(void)
     TEST_ASSERT_EQUAL_UINT8(
         E_OK, Dem_SetDTCFilter(0u, 1u, 1u, PRIMARY, TRUE, 0xe0u, FALSE));
     dtc_count(0u);
-    TEST_ASSERT_EQUAL_UINT8(
-        E_NOT_OK, Dem_SetDTCFilter(0u, 0u, 1u, PRIMARY, FALSE, 0u, TRUE));
 #if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    set_filter(PRIMARY, 0u);
+    next_fdc(E_NOT_OK, 0u, 0);
+    next_dtc(0x100u, 0x50u);
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    fdc_filter(PRIMARY, 0u, FALSE);
+    sint8 fdc = -17;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetNextFilteredDTCAndFDC(1u, &code, &fdc));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetNextFilteredDTCAndFDC(0u, NULL_PTR, &fdc));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetNextFilteredDTCAndFDC(0u, &code, NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT32(0u, code);
+    TEST_ASSERT_EQUAL_INT8(-17, fdc);
+    next_fdc(E_OK, VOLTAGE, 42);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_SetDTCFilter(0u, 0u, 1u, 7u, FALSE, 0u, TRUE));
+    next_fdc(E_NOT_OK, 0u, 0);
     no_dtc(E_NOT_OK);
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetNumberOfFilteredDTC(0u, &count));
     TEST_ASSERT_EQUAL_UINT16(17u, count);
@@ -1573,7 +1705,7 @@ static void test_selection(void)
     TEST_ASSERT_EQUAL_UINT32(256u, value);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetDTCOfEvent(13u, 1u, &value));
     TEST_ASSERT_EQUAL_UINT32(0xfffffeu, value);
-    select_code(SERVICE, 0x123457u);
+    select_code(SERVICE, UNMAPPED);
     TEST_ASSERT_EQUAL_UINT8(DEM_NO_SUCH_ELEMENT, Dem_GetStatusOfDTC(0u, &bits));
     TEST_ASSERT_EQUAL_UINT8(0x55u, bits);
     select_code(PRIMARY, VOLTAGE);
@@ -2152,6 +2284,15 @@ int main(int argc, char **argv)
             return (int)Dem_GetNextFilteredDTCAndSeverity(0u, &value, &data,
                                                           &severity, &unit);
         }
+        if (strcmp(argv[1], "next_fdc") == 0) {
+            uint32 value = 0u;
+            sint8 fdc = 0;
+            if (Dem_SetDTCFilter(0u, 0u, DEM_DTC_FORMAT_UDS, PRIMARY, FALSE, 0u,
+                                 FALSE) != E_OK) {
+                return 1;
+            }
+            return (int)Dem_GetNextFilteredDTCAndFDC(0u, &value, &fdc);
+        }
         if (strcmp(argv[1], "dtc_filter_format") == 0) {
             return (int)Dem_SetDTCFilter(0u, 0u, 0u, PRIMARY, FALSE, 0u, FALSE);
         }
@@ -2247,6 +2388,10 @@ int main(int argc, char **argv)
         return (int)Dem_GetDTCOfEvent(0u, 1u, &value);
     }
     UNITY_BEGIN();
+#ifdef TEST_FDC_LIMITS
+    RUN_TEST(test_fdc_limits);
+    return UNITY_END();
+#endif /* defined(TEST_FDC_LIMITS) */
 #if (STATUS_BYTES == 112u)
 #if (DEM_DEV_ERROR_DETECT) == STD_OFF
     RUN_TEST(test_rejected_queries);
@@ -2288,6 +2433,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_filter_matrix);
 #endif /* defined(AOSAR_DEM_SEVERITY_NO_SEVERITY) */
     RUN_TEST(test_dtc_filter_errors);
+    RUN_TEST(test_fdc_filter);
     RUN_TEST(test_frame_filter);
     RUN_TEST(test_snapshot_selection);
     RUN_TEST(test_record_selection);
