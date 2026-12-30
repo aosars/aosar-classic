@@ -88,6 +88,58 @@ function(multiple_records version record det)
     write_input("${keys}" "${original_keys}")
 endfunction()
 
+# Sparse INDEX order, primary and user records with the same number.
+function(configured_records version length det)
+    file(READ "${keys}" header)
+    file(READ "${dtc}" table)
+    file(READ "${block}" original_block)
+    change("${keys}" "FREEZE_BYTES 6u"
+        "FREEZE_BYTES 22u\n#define AOSAR_DEM_FREEZE_RECORD_COUNT 7u")
+    change("${dtc}" "RECNUM_CALCULATED" "RECNUM_CONFIGURED")
+    if(version GREATER 0)
+        math(EXPR previous "${version} - 4")
+        math(EXPR short "${length} - 23")
+        change("${block}" "NVM_BYTES 112u" "NVM_BYTES 128u")
+        change("${block}" "NVM_FREEZE_BYTES 11u" "NVM_FREEZE_BYTES 34u")
+        change("${block}" "NVM_RECORD ${short}u" "NVM_RECORD ${length}u")
+        change("${block}" "STATE_VERSION ${previous}u"
+            "STATE_VERSION ${version}u")
+    endif()
+    run_dem(${det})
+    accept_config()
+    if(version EQUAL 15)
+        foreach(row IN ITEMS "0u, 1u" "0xffu, 1u" "0xfeu, 1u"
+                "0x37u, 0u" "0x37u, 3u")
+            reject_change("${dtc}" "0x37u, 1u" "${row}" "${bad}")
+        endforeach()
+        reject_change("${dtc}" "3u, 1u, 1u, TRUE" "4u, 1u, 1u, TRUE" "${bad}")
+        reject_change("${dtc}" "RECNUM_CONFIGURED" "RECNUM_CALCULATED"
+            "${bad}")
+        reject_change("${block}" "STATE_VERSION 15u" "STATE_VERSION 11u"
+            "Invalid Dem configured-record version")
+        if(cross)
+            reject_target("${keys}" "uint8 Trigger;" "uint16 Trigger;"
+                "Invalid Dem freeze frame record types")
+        endif()
+
+        # Only the user memory is calculated. Trade one validity byte
+        # for its second slot and keep the block length unchanged.
+        change("${keys}" "FREEZE_BYTES 22u" "FREEZE_BYTES 23u")
+        change("${keys}" "FREEZE_RECORD_COUNT 7u"
+            "FREEZE_RECORD_COUNT 6u\n#define AOSAR_DEM_FREEZE_MULTIPLE STD_ON")
+        set(user "NONE,\n      AOSAR_DEM_TRIGGER_ON_TEST_FAILED, ")
+        change("${dtc}" "${user}AOSAR_DEM_FF_RECNUM_CONFIGURED"
+            "${user}AOSAR_DEM_FF_RECNUM_CALCULATED")
+        run_dem(OFF)
+        accept_config()
+    endif()
+    write_input("${keys}" "${header}")
+    write_input("${dtc}" "${table}")
+    write_input("${block}" "${original_block}")
+endfunction()
+
+configured_records(0 0 OFF)
+
 # The same limits can be RAM-only on an unchanged v9 block.
 multiple_records(0 0 OFF)
 
@@ -104,6 +156,7 @@ change("${block}" "STATE_VERSION 9u" "STATE_VERSION 11u")
 run_dem(OFF)
 accept_config()
 multiple_records(13 366 OFF)
+configured_records(15 126 OFF)
 reject_change("${block}" "STATE_VERSION 11u" "STATE_VERSION 13u"
     "Invalid Dem single-record version")
 reject_change("${block}" "NVM_FREEZE_BYTES 11u" "NVM_FREEZE_BYTES 10u"
@@ -132,6 +185,7 @@ change("${dtc}" "RECNUM_CALCULATED }"
 run_dem(ON)
 accept_config()
 multiple_records(14 368 ON)
+configured_records(16 128 ON)
 write_input("${keys}" "${ram_keys}")
 write_input("${dtc}" "${ram_table}")
 write_input("${block}" "${ram_block}")
@@ -154,6 +208,7 @@ change("${block}" "NVM_STATE_VERSION 4u" "NVM_STATE_VERSION 5u")
 change("${block}" "NVM_RECORD 86u"
     "NVM_RECORD 98u\n#define AOSAR_DEM_NVM_INDICATOR_COUNT 6u")
 run_dem(ON)
+configured_records(0 0 OFF)
 
 change("${dtc}" "3u, 0xffu" "1u, 0xffu")
 file(REMOVE "${block}" "${slots}")

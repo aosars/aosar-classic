@@ -49,17 +49,37 @@ _Static_assert(((AOSAR_DEM_FREEZE_MULTIPLE) == STD_ON) &&
 #endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
 #endif /* defined(AOSAR_DEM_FREEZE_MULTIPLE) */
 
+#ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
+#ifndef AOSAR_DEM_FREEZE_ELEMENT_COUNT
+#error "Configured Dem records require a freeze frame table"
+#else
+_Static_assert(((AOSAR_DEM_FREEZE_RECORD_COUNT) > 0u) &&
+                   ((uint64)(AOSAR_DEM_FREEZE_RECORD_COUNT) <=
+                    (254u * (AOSAR_DEM_DTC_MEMORY_COUNT))) &&
+                   (DEM_TABLE_LENGTH(Aosar_DemFreezeRecords) ==
+                    (AOSAR_DEM_FREEZE_RECORD_COUNT)),
+               "Invalid Dem freeze frame record count");
+#endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
+#define DEM_FRAME_FLAGS (AOSAR_DEM_FREEZE_RECORD_COUNT)
+#else
+#define DEM_FRAME_FLAGS 0u
+#endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
+
 #ifdef AOSAR_DEM_NVM_FREEZE_BYTES
 #if !defined(AOSAR_NATIVE_DEM_NVM) || !defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT)
 #error "Stored Dem freeze frames require storage and a freeze frame table"
 #else
-#ifdef AOSAR_DEM_FREEZE_MULTIPLE
+#ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
+_Static_assert(DEM_ORDERED_BASE == 15u,
+               "Invalid Dem configured-record version");
+#elif defined(AOSAR_DEM_FREEZE_MULTIPLE)
 _Static_assert(DEM_ORDERED_BASE == 13u, "Invalid Dem multi-record version");
 #else
 _Static_assert(DEM_ORDERED_BASE == 11u, "Invalid Dem single-record version");
-#endif /* defined(AOSAR_DEM_FREEZE_MULTIPLE) */
+#endif /* Persistent record format */
 _Static_assert((AOSAR_DEM_NVM_FREEZE_BYTES) ==
-                   ((uint32)(AOSAR_DEM_DTC_COUNT) + (AOSAR_DEM_FREEZE_BYTES)),
+                   ((uint32)(AOSAR_DEM_DTC_COUNT) + DEM_FRAME_FLAGS +
+                    (AOSAR_DEM_FREEZE_BYTES)),
                "Invalid Dem freeze frame storage");
 #endif /* Storage and freeze frame table */
 #endif /* defined(AOSAR_DEM_NVM_FREEZE_BYTES) */
@@ -435,12 +455,56 @@ static inline boolean Dem_ValidFrameRow(uint32 first, uint32 index)
     return TRUE;
 }
 
-/* SWS_Dem_CONSTR_06127. Offsets describe the first calculated record.
+#ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
+/* ECUC_Dem_00777. DTC order also groups memory origins. Keep the INDEX
+ * order within each DTC. Record zero belongs to WWH-OBD. */
+static inline boolean Dem_ValidRecords(void)
+{
+    uint32 previous = 0u;
+    uint32 origin = AOSAR_DEM_DTC_MEMORY_COUNT;
+    uint8 seen[32] = { 0u };
+    for (uint32 i = 0u; i < (AOSAR_DEM_FREEZE_RECORD_COUNT); ++i) {
+        const Aosar_DemFreezeRecordType *record = &Aosar_DemFreezeRecords[i];
+        const uint32 dtc = record->DtcIndex;
+        const uint32 number = record->RecordNumber;
+        /* UDS bits 0 through 3, one rising edge per record. */
+        const uint8 trigger = record->Trigger;
+        if ((dtc >= (AOSAR_DEM_DTC_COUNT)) || (dtc < previous) ||
+            (number == 0u) || (number == 255u) ||
+            ((trigger != 1u) && (trigger != 2u) && (trigger != 4u) &&
+             (trigger != 8u))) {
+            return FALSE;
+        }
+        previous = dtc;
+        const uint32 memory = Dem_MemoryOf(dtc);
+        if (memory != origin) {
+            origin = memory;
+            for (uint32 j = 0u; j < 32u; ++j) {
+                seen[j] = 0u;
+            }
+        }
+        const uint8 bit = (uint8)(1u << (number % 8u));
+        if ((seen[number / 8u] & bit) != 0u) {
+            return FALSE;
+        }
+        seen[number / 8u] |= bit;
+    }
+    return TRUE;
+}
+#endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
+
+/* SWS_Dem_CONSTR_06127 and 06129. Offsets describe the first record.
  * Each following record reserves the same contiguous span. */
 static inline boolean Dem_ValidFrames(void)
 {
     uint32 row = 0u;
     uint32 bytes = 0u;
+#ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
+    uint32 record = 0u;
+    if (!Dem_ValidRecords()) {
+        return FALSE;
+    }
+#endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
 #ifdef AOSAR_DEM_FREEZE_MULTIPLE
     uint32 remaining = 0u;
     boolean multiple = FALSE;
@@ -471,8 +535,32 @@ static inline boolean Dem_ValidFrames(void)
             }
             const Aosar_DemMemoryType *memory =
                 &Aosar_DemMemories[Dem_MemoryOf(dtc)];
-            if ((memory->Numeration != AOSAR_DEM_FF_RECNUM_CALCULATED) ||
-                (memory->Trigger != AOSAR_DEM_TRIGGER_ON_TEST_FAILED)) {
+            if (memory->Trigger != AOSAR_DEM_TRIGGER_ON_TEST_FAILED) {
+                return FALSE;
+            }
+            uint32 limit;
+            if (memory->Numeration == AOSAR_DEM_FF_RECNUM_CALCULATED) {
+#ifdef AOSAR_DEM_FREEZE_MULTIPLE
+                limit = Aosar_DemFreezeLimits[dtc];
+                if (limit != 0u) {
+                    --remaining;
+                }
+#else
+                limit = 1u;
+#endif /* defined(AOSAR_DEM_FREEZE_MULTIPLE) */
+#ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
+            } else if (memory->Numeration == AOSAR_DEM_FF_RECNUM_CONFIGURED) {
+                const uint32 start = record;
+                while ((record < (AOSAR_DEM_FREEZE_RECORD_COUNT)) &&
+                       (Aosar_DemFreezeRecords[record].DtcIndex == dtc)) {
+                    ++record;
+                }
+                limit = record - start;
+#endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
+            } else {
+                return FALSE;
+            }
+            if (limit == 0u) {
                 return FALSE;
             }
             do {
@@ -486,15 +574,8 @@ static inline boolean Dem_ValidFrames(void)
                 ++row;
             } while ((row < (AOSAR_DEM_FREEZE_ELEMENT_COUNT)) &&
                      (Aosar_DemFreezeElements[row].DtcIndex == dtc));
-#ifdef AOSAR_DEM_FREEZE_MULTIPLE
-            const uint32 limit = Aosar_DemFreezeLimits[dtc];
-            if (limit == 0u) {
-                return FALSE;
-            }
-            --remaining;
             const uint32 width = bytes - Aosar_DemFreezeElements[first].Offset;
             bytes += (limit - 1u) * width;
-#endif /* defined(AOSAR_DEM_FREEZE_MULTIPLE) */
         } while ((row < (AOSAR_DEM_FREEZE_ELEMENT_COUNT)) &&
                  (Aosar_DemFreezeElements[row].DtcIndex < (base + 2048u)));
     }
@@ -503,6 +584,11 @@ static inline boolean Dem_ValidFrames(void)
         return FALSE;
     }
 #endif /* defined(AOSAR_DEM_FREEZE_MULTIPLE) */
+#ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
+    if (record != (AOSAR_DEM_FREEZE_RECORD_COUNT)) {
+        return FALSE;
+    }
+#endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
     return bytes == (AOSAR_DEM_FREEZE_BYTES);
 }
 #endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */

@@ -3,7 +3,7 @@
 
 /**
  * @file test_freeze.c
- * @brief Capture calculated records for a resident UDS code.
+ * @brief Capture configured and calculated records for a resident UDS code.
  */
 
 #include "Dem.h"
@@ -189,6 +189,182 @@ static void expect_group(uint16 id, uint8 record, uint8 first, uint8 second,
     TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, data, sizeof(data));
 }
 
+#ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
+/* The confirmed record is first in the table but can arrive last. */
+static void test_configured(void)
+{
+    advance = TRUE;
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    fail_event(1u);
+    expect_group(2u, 1u, 0x12u, 0x34u, 0x56u);
+    expect_group(1u, 0x37u, 0x16u, 0x34u, 0x56u);
+    expect_group(2u, 0x7fu, 0x14u, 0x34u, 0x56u);
+    expect_group(2u, 6u, 0x15u, 0x34u, 0x56u);
+    absent(2u, 0x80u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
+    absent(2u, 0xffu, 0xf1a1u, E_NOT_OK);
+    absent(2u, 2u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
+    absent(2u, 0x37u, 0xf1a1u, DEM_BUFFER_TOO_SMALL);
+    TEST_ASSERT_EQUAL_UINT(15u, calls);
+    fail_event(2u);
+    expect_group(1u, 0x80u, 0x17u, 0x34u, 0x56u);
+    TEST_ASSERT_EQUAL_UINT(18u, calls);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_RestartOperationCycle(0u));
+    Dem_MainFunction();
+    fail_event(1u);
+    expect_group(2u, 0x7fu, 0x18u, 0x34u, 0x56u);
+    expect_group(1u, 0x37u, 0x16u, 0x34u, 0x56u);
+    TEST_ASSERT_EQUAL_UINT(21u, calls);
+    fail_event(65535u);
+    clear(PRIMARY, GROUP_CODE);
+    absent(2u, 0x37u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
+    expect_byte(65535u, 0xf1a1u, 0x9au);
+    reject = TRUE;
+    fail_event(1u);
+    expect_group(1u, 1u, 0x19u, 0xffu, 0xffu);
+    absent(1u, 0x80u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
+}
+
+static void test_configured_early(void)
+{
+    fail_event(11u);
+    Dem_Shutdown();
+    Dem_PreInit();
+    report(11u, DEM_EVENT_STATUS_PASSED);
+    report(11u, DEM_EVENT_STATUS_FAILED);
+    Dem_Init(NULL_PTR);
+    TEST_ASSERT_EQUAL_UINT(1u, calls);
+    Dem_MainFunction();
+#ifdef AOSAR_DEM_NVM_FREEZE_BYTES
+    TEST_ASSERT_EQUAL_UINT(1u, calls);
+#else
+    TEST_ASSERT_EQUAL_UINT(2u, calls);
+#endif /* defined(AOSAR_DEM_NVM_FREEZE_BYTES) */
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_RestartOperationCycle(7u));
+    Dem_MainFunction();
+    report(11u, DEM_EVENT_STATUS_PASSED);
+    for (uint32 i = 0u; i < 2u; ++i) {
+        TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_RestartOperationCycle(0u));
+        Dem_MainFunction();
+    }
+    absent(11u, 0xfeu, 0u, DEM_NO_SUCH_ELEMENT);
+}
+
+/* SWS_Dem_00798. Only TFTOC rises after a failed allocation.
+ * Re-admit without manufacturing another testFailed sample. */
+static void test_cycle_retry(void)
+{
+    fail_event(13u);
+    fail_event(1u);
+    fail_event(2u);
+    resident(GROUP_CODE, FALSE);
+    TEST_ASSERT_EQUAL_UINT(0u, calls);
+    clear(PRIMARY, URGENT);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_RestartOperationCycle(0u));
+    Dem_MainFunction();
+    fail_event(1u);
+    resident(GROUP_CODE, TRUE);
+    expect_group(2u, 0x7fu, 0x12u, 0x34u, 0x56u);
+    absent(1u, 1u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
+    absent(1u, 0x80u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
+    TEST_ASSERT_EQUAL_UINT(3u, calls);
+}
+
+static void test_configured_release(void)
+{
+    fail_event(11u);
+    uint8 value = 0u;
+    uint16 size = 1u;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetEventFreezeFrameDataEx(11u, 0xfeu, 0u, &value, &size));
+    TEST_ASSERT_EQUAL_UINT8(0x7au, value);
+    fail_event(13u);
+    absent(11u, 0xfeu, 0u, DEM_NO_SUCH_ELEMENT);
+    fail_event(1u);
+    absent(1u, 1u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
+    clear(PRIMARY, URGENT);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    fail_event(1u);
+    expect_group(2u, 1u, 0x12u, 0x34u, 0x56u);
+    Dem_Shutdown();
+    boot();
+#ifdef AOSAR_DEM_NVM_FREEZE_BYTES
+    expect_group(2u, 1u, 0x12u, 0x34u, 0x56u);
+#else
+    absent(1u, 1u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
+#endif /* defined(AOSAR_DEM_NVM_FREEZE_BYTES) */
+}
+
+#ifdef AOSAR_DEM_NVM_FREEZE_BYTES
+static void test_sparse_image(void)
+{
+    fail_event(65535u);
+    advance = TRUE;
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    fail_event(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, writes);
+    const uint8 flags[] = { 0u, 4u, 0u, 0u, 0u, 0u, 0u, 1u, 1u, 1u, 1u, 0u };
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(flags, &image[FLAGS], sizeof(flags));
+    TEST_ASSERT_EQUAL_UINT8(
+        0x13u, image[PAYLOAD + AOSAR_DEM_FREEZE_RECORD_COUNT + 9u]);
+    rejectWrite = TRUE;
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT8(
+        0x13u, image[PAYLOAD + AOSAR_DEM_FREEZE_RECORD_COUNT + 9u]);
+    rejectWrite = FALSE;
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT8(
+        0x16u, image[PAYLOAD + AOSAR_DEM_FREEZE_RECORD_COUNT + 9u]);
+    boot();
+    expect_byte(65535u, 0xf1a1u, 0x9au);
+    expect_group(2u, 0x37u, 0x16u, 0x34u, 0x56u);
+    absent(1u, 0x80u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
+    TEST_ASSERT_EQUAL_UINT(16u, calls);
+#ifdef AOSAR_DEM_FREEZE_MULTIPLE
+    service = 0xaau;
+    report(65535u, DEM_EVENT_STATUS_PASSED);
+    fail_event(65535u);
+    uint8 latest = 0u;
+    uint16 size = 1u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetEventFreezeFrameDataEx(
+                                      65535u, 0xffu, 0xf1a1u, &latest, &size));
+    TEST_ASSERT_EQUAL_UINT8(0xaau, latest);
+#endif /* defined(AOSAR_DEM_FREEZE_MULTIPLE) */
+    fail_event(13u);
+    Dem_Shutdown();
+    boot();
+    absent(2u, 1u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
+    expect_byte(65535u, 0xf1a1u, 0x9au);
+}
+
+static void test_bad_records(void)
+{
+    uint8 saved[sizeof(image)];
+    rejectWrite = TRUE;
+    fail_event(1u);
+    TEST_ASSERT_EQUAL_UINT8(0u, image[3]);
+    rejectWrite = FALSE;
+    Dem_Shutdown();
+    (void)memcpy(saved, image, sizeof(image));
+    const uint8 offsets[] = { 1u, 6u, 7u, 13u, 11u };
+    for (uint32 i = 0u; i < sizeof(offsets); ++i) {
+        (void)memcpy(image, saved, sizeof(image));
+        image[FLAGS + offsets[i]] ^= 1u;
+        status_crc(image);
+        boot();
+        resident(GROUP_CODE, FALSE);
+        Dem_Shutdown();
+    }
+    (void)memcpy(image, saved, sizeof(image));
+    image[FLAGS + 7u] = 2u;
+    status_crc(image);
+    boot();
+    resident(GROUP_CODE, FALSE);
+    TEST_ASSERT_EQUAL_UINT(12u, calls);
+}
+#endif /* defined(AOSAR_DEM_NVM_FREEZE_BYTES) */
+#else
 static void test_first_record(void)
 {
     report(1u, DEM_EVENT_STATUS_FAILED);
@@ -567,9 +743,23 @@ static void test_last_number(void)
 }
 #endif /* defined(AOSAR_DEM_FREEZE_MULTIPLE) */
 
+#endif /* Configured or calculated numbering */
+
 int main(void)
 {
     UNITY_BEGIN();
+#ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
+    RUN_TEST(test_configured);
+    RUN_TEST(test_configured_early);
+    if (Aosar_DemMemories[0].Capacity == 1u) {
+        RUN_TEST(test_configured_release);
+        RUN_TEST(test_cycle_retry);
+    }
+#ifdef AOSAR_DEM_NVM_FREEZE_BYTES
+    RUN_TEST(test_sparse_image);
+    RUN_TEST(test_bad_records);
+#endif /* defined(AOSAR_DEM_NVM_FREEZE_BYTES) */
+#else
     RUN_TEST(test_first_record);
     RUN_TEST(test_reader_failure);
     RUN_TEST(test_shutdown_capture);
@@ -592,5 +782,6 @@ int main(void)
     RUN_TEST(test_invalid_image);
 #endif /* defined(AOSAR_DEM_NVM_FREEZE_BYTES) */
 #endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
+#endif /* Configured or calculated numbering */
     return UNITY_END();
 }

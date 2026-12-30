@@ -80,8 +80,41 @@ static inline uint32 Dem_FrameStart(uint32 dtc)
     return low;
 }
 
+#ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
+#ifdef AOSAR_DEM_NVM_FREEZE_BYTES
+extern boolean Dem_FramePresent[AOSAR_DEM_FREEZE_RECORD_COUNT];
+#endif /* defined(AOSAR_DEM_NVM_FREEZE_BYTES) */
+
+/* Records are sorted by DTC, then by configuration INDEX, not number. */
+static inline uint32 Dem_RecordStart(uint32 dtc)
+{
+    uint32 low = 0u;
+    uint32 high = AOSAR_DEM_FREEZE_RECORD_COUNT;
+    while (low < high) {
+        const uint32 mid = low + ((high - low) / 2u);
+        if (Aosar_DemFreezeRecords[mid].DtcIndex < dtc) {
+            low = mid + 1u;
+        } else {
+            high = mid;
+        }
+    }
+    return low;
+}
+
+static inline boolean Dem_ConfiguredFrames(uint32 dtc)
+{
+    return Aosar_DemMemories[Dem_MemoryOf(dtc)].Numeration ==
+           AOSAR_DEM_FF_RECNUM_CONFIGURED;
+}
+#endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
+
 static inline uint8 Dem_FrameLimit(uint32 dtc)
 {
+#ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
+    if (Dem_ConfiguredFrames(dtc)) {
+        return (uint8)(Dem_RecordStart(dtc + 1u) - Dem_RecordStart(dtc));
+    }
+#endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
 #ifdef AOSAR_DEM_FREEZE_MULTIPLE
     return Aosar_DemFreezeLimits[dtc];
 #else
@@ -108,8 +141,8 @@ static inline uint32 Dem_FrameWidth(uint32 dtc, uint32 reserved)
 }
 
 /**
- * @brief Capture calculated records before any immediate write.
- * @param[in] dtc Admitted DTC index with a new testFailed edge.
+ * @brief Capture triggered records before any immediate write.
+ * @param[in] dtc Admitted DTC index with a capture request.
  * @param[in] api Service processing the reports, for runtime errors.
  * @note Calls the configured readers synchronously in the serial task.
  */
@@ -188,13 +221,13 @@ boolean Dem_Overflow(uint32 memory);
 /**
  * @brief Try to allocate one slot in the configured destination.
  * @param[in] dtc Mapped DTC index.
- * @param[in] refresh Move an existing code to newest on a new failure.
+ * @param[in] triggers Rising UDS bits. Only TF refreshes the entry order.
  * @param[in] api Service processing the request, for reader diagnostics.
  * @note At capacity, latch overflow and either displace the eligible
  *       victim or leave all entries intact. Serialize with status updates.
  *       A new admission can synchronously request first storage.
  */
-void Dem_StoreEntry(uint32 dtc, boolean refresh, uint8 api);
+void Dem_StoreEntry(uint32 dtc, uint8 triggers, uint8 api);
 
 /**
  * @brief Retire the status of a displaced DTC and all its members.

@@ -103,7 +103,7 @@ static sint16 Dem_Decode(uint32 slot)
 #endif /* defined(DEM_HAS_COUNTER_SLOTS) */
 
 #ifdef AOSAR_NATIVE_DEM_STATUS
-/* DMC v2-v5 and v9-v14 share a prefix. Empty sections occupy no
+/* DMC v2-v5 and v9-v16 share a prefix. Empty sections occupy no
  * bytes. Check the exact version and record size in Dem_StatusConfig. */
 #define DEM_CYCLE_OFFSET (14u + (4u * (AOSAR_DEM_NVM_COUNT)))
 #define DEM_EVENT_OFFSET (DEM_CYCLE_OFFSET + (2u * (AOSAR_DEM_CYCLE_COUNT)))
@@ -160,7 +160,18 @@ static boolean Dem_Contains(uint32 offset, uint32 count, uint32 key)
 
 #ifdef AOSAR_DEM_NVM_FREEZE_BYTES
 #define DEM_FRAME_COUNT_OFFSET (DEM_ENTRY_OFFSET + DEM_ENTRY_BYTES)
-#define DEM_DATA_OFFSET        (DEM_FRAME_COUNT_OFFSET + (AOSAR_DEM_DTC_COUNT))
+#define DEM_FLAGS_OFFSET       (DEM_FRAME_COUNT_OFFSET + (AOSAR_DEM_DTC_COUNT))
+#define DEM_DATA_OFFSET        (DEM_FLAGS_OFFSET + DEM_FRAME_FLAGS)
+
+static boolean Dem_EmptyFrameBytes(uint32 start, uint32 end)
+{
+    for (uint32 i = start; i < end; ++i) {
+        if (NvM_Block.Ram[DEM_DATA_OFFSET + i] != 0u) {
+            return FALSE;
+        }
+    }
+    return TRUE;
+}
 
 /* SWS_Dem_00339. Check ownership against the validated on-disk slots,
  * never live entries. A resident can lack a sample until a TF edge. */
@@ -177,11 +188,29 @@ static boolean Dem_ValidSavedFrames(void)
                 return FALSE;
             }
         }
-        const uint32 used = (uint32)count * Dem_FrameWidth(dtc, end - start);
-        for (uint32 i = start + used; i < end; ++i) {
-            if (NvM_Block.Ram[DEM_DATA_OFFSET + i] != 0u) {
+        const uint32 width = Dem_FrameWidth(dtc, end - start);
+#ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
+        if (Dem_ConfiguredFrames(dtc)) {
+            const uint32 stop = Dem_RecordStart(dtc + 1u);
+            uint32 valid = 0u;
+            for (uint32 i = Dem_RecordStart(dtc); i < stop; ++i) {
+                const uint8 flag = NvM_Block.Ram[DEM_FLAGS_OFFSET + i];
+                if ((flag > 1u) ||
+                    ((flag == 0u) &&
+                     !Dem_EmptyFrameBytes(start, start + width))) {
+                    return FALSE;
+                }
+                valid += flag;
+                start += width;
+            }
+            if (valid != count) {
                 return FALSE;
             }
+            continue;
+        }
+#endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
+        if (!Dem_EmptyFrameBytes(start + ((uint32)count * width), end)) {
+            return FALSE;
         }
         start = end;
     }
@@ -713,6 +742,11 @@ boolean Dem_Restore(void)
     for (uint32 i = 0u; i < (AOSAR_DEM_DTC_COUNT); ++i) {
         Dem_FrameCount[i] = NvM_Block.Ram[DEM_FRAME_COUNT_OFFSET + i];
     }
+#ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
+    for (uint32 i = 0u; i < (AOSAR_DEM_FREEZE_RECORD_COUNT); ++i) {
+        Dem_FramePresent[i] = NvM_Block.Ram[DEM_FLAGS_OFFSET + i] != 0u;
+    }
+#endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
     for (uint32 i = 0u; i < (AOSAR_DEM_FREEZE_BYTES); ++i) {
         Dem_FrameData[i] = NvM_Block.Ram[DEM_DATA_OFFSET + i];
     }
@@ -853,10 +887,26 @@ static void Dem_PutByte(uint32 offset, uint8 value)
  * when a different key requests first storage. */
 static void Dem_EncodeFrame(uint32 dtc, uint8 count)
 {
-    const uint32 start = Dem_FrameOffset(dtc);
+    uint32 start = Dem_FrameOffset(dtc);
     const uint32 end = Dem_FrameOffset(dtc + 1u);
-    const uint32 used = (uint32)count * Dem_FrameWidth(dtc, end - start);
+    const uint32 width = Dem_FrameWidth(dtc, end - start);
     Dem_PutByte(DEM_FRAME_COUNT_OFFSET + dtc, count);
+#ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
+    if (Dem_ConfiguredFrames(dtc)) {
+        const uint32 stop = Dem_RecordStart(dtc + 1u);
+        for (uint32 i = Dem_RecordStart(dtc); i < stop; ++i) {
+            const boolean valid = (count != 0u) && Dem_FramePresent[i];
+            Dem_PutByte(DEM_FLAGS_OFFSET + i, valid ? 1u : 0u);
+            for (uint32 j = 0u; j < width; ++j) {
+                Dem_PutByte(DEM_DATA_OFFSET + start,
+                            valid ? Dem_FrameData[start] : 0u);
+                ++start;
+            }
+        }
+        return;
+    }
+#endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
+    const uint32 used = (uint32)count * width;
     for (uint32 i = start; i < end; ++i) {
         Dem_PutByte(DEM_DATA_OFFSET + i,
                     (i < (start + used)) ? Dem_FrameData[i] : 0u);
@@ -1041,7 +1091,13 @@ void Dem_StoreFirst(uint32 index, uint32 victim)
 #ifdef AOSAR_DEM_NVM_FREEZE_BYTES
     const uint32 dtc = Aosar_DemImmediateDtcs[index];
     /* SWS_Dem_01237. Later edges in this batch wait for shutdown. */
-    Dem_EncodeFrame(dtc, (Dem_FrameCount[dtc] > 0u) ? 1u : 0u);
+    uint8 count = (Dem_FrameCount[dtc] > 0u) ? 1u : 0u;
+#ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
+    if (Dem_ConfiguredFrames(dtc)) {
+        count = Dem_FrameCount[dtc];
+    }
+#endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
+    Dem_EncodeFrame(dtc, count);
 #endif /* defined(AOSAR_DEM_NVM_FREEZE_BYTES) */
 #else
     (void)victim;

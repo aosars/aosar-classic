@@ -133,7 +133,14 @@ change("${block}" "STATE_VERSION 13u" "STATE_VERSION 14u")
 change("${block}" "NVM_RECORD 79u" "NVM_RECORD 81u")
 reject_change("${block}" "NVM_RECORD 81u" "NVM_RECORD 80u"
     "Invalid shared Dem image")
-reject_change("${block}" "STATE_VERSION 14u" "STATE_VERSION 15u"
+run_dem(OFF)
+# Two sparse records. A counter client must preserve the validity bytes.
+change("${block}" "NVM_FREEZE_BYTES 4u" "NVM_FREEZE_BYTES 6u")
+change("${block}" "STATE_VERSION 14u" "STATE_VERSION 15u")
+run_dem(OFF)
+change("${block}" "NVM_RECORD 81u" "NVM_RECORD 83u")
+change("${block}" "STATE_VERSION 15u" "STATE_VERSION 16u")
+reject_change("${block}" "STATE_VERSION 16u" "STATE_VERSION 17u"
     "Invalid Dem entry storage")
 run_dem(OFF)
 write_input("${block}" "${shared}")

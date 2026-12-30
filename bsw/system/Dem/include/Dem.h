@@ -216,9 +216,10 @@ Std_ReturnType Dem_SetWIRStatus(Dem_EventIdType EventId, boolean WIRStatus);
 
 #ifdef AOSAR_NATIVE_DEM_DTC
 /**
- * @brief Read a DID from the resident entry's calculated freeze frame.
+ * @brief Read a DID from the resident entry's freeze frame.
  * @param[in] EventId Configured event ID, independent of client selection.
- * @param[in] RecordNumber One-based record or 0xFF for the most recent.
+ * @param[in] RecordNumber Configured number or calculated ordinal.
+ *        Only calculated numbering accepts 0xFF for the latest sample.
  * @param[in] DataId DID in the event's freeze frame.
  * @param[out] DestBuffer Non-null writable bytes, separate from BufSize.
  * @param[in,out] BufSize Non-null capacity in bytes, then bytes written.
