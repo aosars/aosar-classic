@@ -1797,23 +1797,53 @@ boolean Dem_DtcStatus(uint32 dtc, uint8 *status)
     return mapped;
 }
 
-Std_ReturnType Dem_GetStatusOfDTC(uint8 ClientId, uint8 *DTCStatus)
+/* A group is valid for clear, but not for single-code reads. */
+static Std_ReturnType Dem_SingleDtc(uint8 api, uint8 client, boolean provided)
 {
-    if (!Dem_Client(0x15u, ClientId)) {
+    if (!Dem_Client(api, client)) {
         return E_NOT_OK;
     }
-    if (DTCStatus == NULL_PTR) {
-        Dem_Error(0x15u, DEM_E_PARAM_POINTER);
+    if (!provided) {
+        Dem_Error(api, DEM_E_PARAM_POINTER);
         return E_NOT_OK;
     }
     if (Dem_Selected.Clear == DEM_CLEAR_REQUESTED) {
         return DEM_BUSY;
     }
     if (Dem_Selected.Result != E_OK) {
-        return Dem_Selection(0x15u);
+        return Dem_Selection(api);
     }
-    if (Dem_Selected.Dtc == (AOSAR_DEM_DTC_COUNT)) {
-        return DEM_WRONG_DTC;
+    return (Dem_Selected.Dtc == (AOSAR_DEM_DTC_COUNT)) ? DEM_WRONG_DTC : E_OK;
+}
+
+Std_ReturnType Dem_GetSeverityOfDTC(Dem_DTCSeverityType *DTCSeverity,
+                                    uint8 ClientId)
+{
+    const Std_ReturnType result =
+        Dem_SingleDtc(0x0eu, ClientId, DTCSeverity != NULL_PTR);
+    if (result == E_OK) {
+        *DTCSeverity = Dem_Severity(Dem_Selected.Dtc);
+    }
+    return result;
+}
+
+Std_ReturnType Dem_GetFunctionalUnitOfDTC(uint8 ClientId,
+                                          uint8 *DTCFunctionalUnit)
+{
+    const Std_ReturnType result =
+        Dem_SingleDtc(0x34u, ClientId, DTCFunctionalUnit != NULL_PTR);
+    if (result == E_OK) {
+        *DTCFunctionalUnit = Dem_FunctionalUnit(Dem_Selected.Dtc);
+    }
+    return result;
+}
+
+Std_ReturnType Dem_GetStatusOfDTC(uint8 ClientId, uint8 *DTCStatus)
+{
+    const Std_ReturnType result =
+        Dem_SingleDtc(0x15u, ClientId, DTCStatus != NULL_PTR);
+    if (result != E_OK) {
+        return result;
     }
     uint8 status;
     if (!Dem_DtcStatus(Dem_Selected.Dtc, &status)) {
@@ -2557,25 +2587,9 @@ Std_ReturnType Dem_GetNextFilteredRecord(uint8 ClientId, uint32 *DTC,
     return DEM_NO_SUCH_ELEMENT;
 }
 
-/* Both record services require a single DTC. Defer validation of
- * the requested number to size or next (SWS_Dem_01269, SWS_Dem_01273). */
-static Std_ReturnType Dem_RecordSelection(uint8 api, uint8 client)
-{
-    if (!Dem_Client(api, client)) {
-        return E_NOT_OK;
-    }
-    if (Dem_Selected.Clear == DEM_CLEAR_REQUESTED) {
-        return DEM_BUSY;
-    }
-    if (Dem_Selected.Result != E_OK) {
-        return Dem_Selection(api);
-    }
-    return (Dem_Selected.Dtc == (AOSAR_DEM_DTC_COUNT)) ? DEM_WRONG_DTC : E_OK;
-}
-
 Std_ReturnType Dem_SelectFreezeFrameData(uint8 ClientId, uint8 RecordNumber)
 {
-    const Std_ReturnType result = Dem_RecordSelection(0xb9u, ClientId);
+    const Std_ReturnType result = Dem_SingleDtc(0xb9u, ClientId, TRUE);
     if (result == E_OK) {
         Dem_Selected.Frame = RecordNumber;
         Dem_Selected.NextFrame = 1u;
@@ -2730,7 +2744,7 @@ Std_ReturnType Dem_GetNextFreezeFrameData(uint8 ClientId, uint8 *DestBuffer,
 Std_ReturnType Dem_SelectExtendedDataRecord(uint8 ClientId,
                                             uint8 ExtendedDataNumber)
 {
-    const Std_ReturnType result = Dem_RecordSelection(0xbau, ClientId);
+    const Std_ReturnType result = Dem_SingleDtc(0xbau, ClientId, TRUE);
     if (result == E_OK) {
         Dem_Selected.Extended = ExtendedDataNumber;
         Dem_Selected.NextRecord = 1u;

@@ -341,6 +341,37 @@ reports `DEM_E_WRONG_CONFIGURATION`. FDC filtering is unsupported and
 returns `E_NOT_OK`. Rejection for client 0 or reinitialization invalidates
 the filter. Calls for another client leave it intact.
 
+## DTC severity and functional unit
+
+Select one UDS code and its origin with `Dem_SelectDTC`. Read the
+configured fields with `Dem_GetSeverityOfDTC(&severity, 0u)` and
+`Dem_GetFunctionalUnitOfDTC(0u, &unit)`. The severity pointer comes
+first in [R26-11, page 277](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=277).
+A code needs a configuration row for that origin. It can have no mapped
+event or stored entry. An absent field reads as zero, independently of
+the other field. The functional unit ranges from 0 to 255.
+
+`Dem_GetNextFilteredDTCAndSeverity` returns the next matching code,
+available status, severity and functional unit. It shares the cursor
+with `Dem_GetNextFilteredDTC` even when severity filtering is off.
+Both enumerate only mapped codes. Neither changes the selected DTC
+or record lock. A rejected read preserves the outputs and cursor.
+
+A pending clear blocks the two selected reads with `DEM_BUSY`. An
+unknown origin returns `DEM_WRONG_DTCORIGIN`. A group or invalid code
+returns `DEM_WRONG_DTC`. The API tables list `E_NOT_OK` for no selection.
+As for status, the host follows SWS_Dem_01261 and 01299 in this case.
+With DET off it returns `DEM_WRONG_DTC`. With DET on it reports
+`DEM_E_WRONG_CONDITION`.
+
+The full generated table also defines
+`AOSAR_DEM_SEVERITY_CHECK_IMMEDIATELY`. This identifies the layout with
+`HasFunctionalUnit` and `FunctionalUnit`, including when no code has that
+severity. The severity-only fixture defines just the zero severity
+constant. Compact tables omit both pairs. The native and Generic builds
+check the layout markers and the types of the active fields. The reads
+use the current table and add no bytes to DMC v9–v22.
+
 ## Primary freeze frame filter
 
 Use this sequence to list the stored UDS snapshots in primary memory

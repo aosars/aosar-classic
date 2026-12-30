@@ -136,6 +136,18 @@ _Static_assert(
                       const uint8 *),
     "Invalid Dem cycle types");
 #ifdef AOSAR_NATIVE_DEM_DTC
+#ifdef AOSAR_DEM_SEVERITY_NO_SEVERITY
+_Static_assert(AOSAR_TYPE_IS(&Aosar_DemDtcs[0].Severity, const uint8 *) &&
+                   AOSAR_TYPE_IS(&Aosar_DemDtcs[0].HasSeverity,
+                                 const boolean *),
+               "Invalid Dem severity types");
+#endif /* defined(AOSAR_DEM_SEVERITY_NO_SEVERITY) */
+#ifdef AOSAR_DEM_SEVERITY_CHECK_IMMEDIATELY
+_Static_assert(AOSAR_TYPE_IS(&Aosar_DemDtcs[0].FunctionalUnit, const uint8 *) &&
+                   AOSAR_TYPE_IS(&Aosar_DemDtcs[0].HasFunctionalUnit,
+                                 const boolean *),
+               "Invalid Dem functional unit types");
+#endif /* defined(AOSAR_DEM_SEVERITY_CHECK_IMMEDIATELY) */
 #ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
 _Static_assert(
     AOSAR_TYPE_IS(&Aosar_DemMemories[0].Numeration,

@@ -458,6 +458,33 @@ static inline uint32 Dem_MemoryOf(uint32 dtc)
         .MemoryIndex;
 }
 
+/* SWS_Dem_01291..01294. The generated UDS table provides both fields.
+ * The compact table omits them. The severity-only table defines just
+ * the zero severity constant and has no functional unit columns. */
+static inline uint8 Dem_Severity(uint32 dtc)
+{
+#ifdef AOSAR_DEM_SEVERITY_NO_SEVERITY
+    if (Aosar_DemDtcs[dtc].HasSeverity) {
+        return Aosar_DemDtcs[dtc].Severity;
+    }
+#else
+    (void)dtc;
+#endif /* defined(AOSAR_DEM_SEVERITY_NO_SEVERITY) */
+    return 0u;
+}
+
+static inline uint8 Dem_FunctionalUnit(uint32 dtc)
+{
+#ifdef AOSAR_DEM_SEVERITY_CHECK_IMMEDIATELY
+    if (Aosar_DemDtcs[dtc].HasFunctionalUnit) {
+        return Aosar_DemDtcs[dtc].FunctionalUnit;
+    }
+#else
+    (void)dtc;
+#endif /* defined(AOSAR_DEM_SEVERITY_CHECK_IMMEDIATELY) */
+    return 0u;
+}
+
 /* Admission and extended data share the configured priority. */
 static inline uint8 Dem_Priority(uint32 dtc)
 {

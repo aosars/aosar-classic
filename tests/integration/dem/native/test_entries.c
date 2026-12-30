@@ -541,22 +541,43 @@ static void pending_order(uint32 first, uint32 second, boolean refused)
 {
     const uint32 expected[] = { first, second, URGENT };
     const uint16 total = refused ? 3u : 2u;
-    TEST_ASSERT_EQUAL_UINT8(
-        E_OK, Dem_SetDTCFilter(0u, DEM_UDS_STATUS_PDTC | DEM_UDS_STATUS_CDTC,
-                               DEM_DTC_FORMAT_UDS, PRIMARY, FALSE, 0u, FALSE));
-    uint32 code = 0u;
-    uint8 status = 0u;
+    uint8 bits[3];
     for (uint16 i = 0u; i < total; ++i) {
-        uint16 count = 0u;
-        TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetNumberOfFilteredDTC(0u, &count));
-        TEST_ASSERT_EQUAL_UINT16(total, count);
-        TEST_ASSERT_EQUAL_UINT8(E_OK,
-                                Dem_GetNextFilteredDTC(0u, &code, &status));
-        TEST_ASSERT_EQUAL_UINT32(expected[i], code);
-        TEST_ASSERT_TRUE((status & DEM_UDS_STATUS_PDTC) != 0u);
+        selected(PRIMARY, expected[i]);
+        TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetStatusOfDTC(0u, &bits[i]));
+        TEST_ASSERT_TRUE((bits[i] & DEM_UDS_STATUS_PDTC) != 0u);
     }
-    TEST_ASSERT_EQUAL_UINT8(DEM_NO_SUCH_ELEMENT,
-                            Dem_GetNextFilteredDTC(0u, &code, &status));
+    for (uint8 mask = 4u; mask <= 12u; mask += 4u) {
+        uint16 matches = 0u;
+        for (uint16 i = 0u; i < total; ++i) {
+            if ((bits[i] & mask) != 0u) {
+                ++matches;
+            }
+        }
+        TEST_ASSERT_EQUAL_UINT8(E_OK,
+                                Dem_SetDTCFilter(0u, mask, DEM_DTC_FORMAT_UDS,
+                                                 PRIMARY, FALSE, 0u, FALSE));
+        uint32 code = 0u;
+        uint8 status = 0u;
+        for (uint16 i = 0u; i < total; ++i) {
+            uint16 count = 0u;
+            TEST_ASSERT_EQUAL_UINT8(E_OK,
+                                    Dem_GetNumberOfFilteredDTC(0u, &count));
+            TEST_ASSERT_EQUAL_UINT16(matches, count);
+            if ((bits[i] & mask) == 0u) {
+                continue;
+            }
+            selected(SERVICE, GROUP_CODE);
+            TEST_ASSERT_EQUAL_UINT8(
+                E_OK, Dem_SetFreezeFrameRecordFilter(0u, DEM_DTC_FORMAT_UDS));
+            TEST_ASSERT_EQUAL_UINT8(E_OK,
+                                    Dem_GetNextFilteredDTC(0u, &code, &status));
+            TEST_ASSERT_EQUAL_UINT32(expected[i], code);
+            TEST_ASSERT_EQUAL_UINT8(bits[i], status);
+        }
+        TEST_ASSERT_EQUAL_UINT8(DEM_NO_SUCH_ELEMENT,
+                                Dem_GetNextFilteredDTC(0u, &code, &status));
+    }
 }
 
 static void test_filter_order(void)

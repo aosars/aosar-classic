@@ -280,15 +280,9 @@ static boolean Dem_FilterMatch(uint32 dtc, uint8 *status)
     if (Dem_MemoryOf(dtc) != Dem_Filter.Memory) {
         return FALSE;
     }
-    if (Dem_Filter.WithSeverity) {
-#ifdef AOSAR_DEM_SEVERITY_NO_SEVERITY
-        if (!Aosar_DemDtcs[dtc].HasSeverity ||
-            ((Aosar_DemDtcs[dtc].Severity & Dem_Filter.Severity) == 0u)) {
-            return FALSE;
-        }
-#else
+    if (Dem_Filter.WithSeverity &&
+        ((Dem_Severity(dtc) & Dem_Filter.Severity) == 0u)) {
         return FALSE;
-#endif /* defined(AOSAR_DEM_SEVERITY_NO_SEVERITY) */
     }
     const boolean mapped = Dem_DtcStatus(dtc, status);
     return mapped &&
@@ -356,6 +350,29 @@ Std_ReturnType Dem_GetNextFilteredDTC(uint8 ClientId, uint32 *DTC,
     }
     *DTC = Aosar_DemDtcs[dtc].Value;
     *DTCStatus = status;
+    return E_OK;
+}
+
+Std_ReturnType
+Dem_GetNextFilteredDTCAndSeverity(uint8 ClientId, uint32 *DTC, uint8 *DTCStatus,
+                                  Dem_DTCSeverityType *DTCSeverity,
+                                  uint8 *DTCFunctionalUnit)
+{
+    const boolean provided = (DTC != NULL_PTR) && (DTCStatus != NULL_PTR) &&
+                             (DTCSeverity != NULL_PTR) &&
+                             (DTCFunctionalUnit != NULL_PTR);
+    if (!Dem_FilterReady(0x3du, ClientId, provided)) {
+        return E_NOT_OK;
+    }
+    uint8 status = 0u;
+    const uint32 dtc = Dem_FilterNext(&status);
+    if (dtc == (AOSAR_DEM_DTC_COUNT)) {
+        return DEM_NO_SUCH_ELEMENT;
+    }
+    *DTC = Aosar_DemDtcs[dtc].Value;
+    *DTCStatus = status;
+    *DTCSeverity = Dem_Severity(dtc);
+    *DTCFunctionalUnit = Dem_FunctionalUnit(dtc);
     return E_OK;
 }
 
