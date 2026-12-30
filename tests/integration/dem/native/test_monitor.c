@@ -9,6 +9,15 @@
 #include "Dem.h"
 #include <Dem_Cfg.h>
 #include "Std_Types.h"
+#ifdef AOSAR_DEM_MONITOR_FDC_COUNT
+#include <Dem_Externals.h>
+
+Std_ReturnType App_DemGetFaultDetectionCounterService(sint8 *value)
+{
+    *value = -128;
+    return E_OK;
+}
+#endif /* defined(AOSAR_DEM_MONITOR_FDC_COUNT) */
 
 /* Return zero on success and one on any unexpected result. */
 int main(void)
@@ -29,7 +38,17 @@ int main(void)
     if (Dem_GetMonitorStatus(65535u, &status) != E_OK) {
         return 1;
     }
-    if (Dem_GetFaultDetectionCounter(65535u, &fdc) != DEM_E_NO_FDC_AVAILABLE) {
+#ifdef AOSAR_DEM_MONITOR_FDC_COUNT
+    if ((Dem_GetFaultDetectionCounter(65535u, &fdc) != E_OK) ||
+        (fdc != -128)) {
+        return 1;
+    }
+    fdc = 21;
+    const Dem_EventIdType unbound = 65534u;
+#else
+    const Dem_EventIdType unbound = 65535u;
+#endif /* defined(AOSAR_DEM_MONITOR_FDC_COUNT) */
+    if (Dem_GetFaultDetectionCounter(unbound, &fdc) != DEM_E_NO_FDC_AVAILABLE) {
         return 1;
     }
     if ((status != DEM_MONITOR_STATUS_TF) || (fdc != 21)) {

@@ -124,10 +124,11 @@ Std_ReturnType Dem_GetMonitorStatus(Dem_EventIdType EventID,
  * @brief Read the signed fault detection counter in the range -128 to 127.
  * @param[in] EventId Configured event key.
  * @param[out] FaultDetectionCounter Non-null destination, unchanged on error.
- * @retval E_OK The scaled counter was written.
+ * @retval E_OK The scaled or monitor-supplied counter was written.
  * @retval DEM_E_NO_FDC_AVAILABLE Monitor-internal event without an FDC.
  * @retval E_NOT_OK Invalid key, destination or lifecycle phase.
- * @see SWS_Dem_00203
+ * @return A failing synchronous monitor callback returns its own error.
+ * @see SWS_Dem_00203, SWS_Dem_00204, SWS_Dem_00439
  */
 Std_ReturnType Dem_GetFaultDetectionCounter(Dem_EventIdType EventId,
                                             sint8 *FaultDetectionCounter);

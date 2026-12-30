@@ -110,10 +110,12 @@ file(READ "${dtc}" full)
 change("${dtc}" "DISPLACEMENT_FULL" "DISPLACEMENT_NONE")
 run_dem(OFF)
 run_first()
-write_input("${dtc}" "${full}")
-change("${dtc}" "DISPLACEMENT_FULL" "DISPLACEMENT_PRIO_OCC")
 change("${ecu}/src/CanIf_Cfg.c" ".CanId = 0x321u"
     ".CanId = AOSAR_CAN_FD_FLAG | 0x321u")
+run_dem(OFF)
+write_input("${dtc}" "${full}")
+run_dem(OFF)
+change("${dtc}" "DISPLACEMENT_FULL" "DISPLACEMENT_PRIO_OCC")
 run_dem(OFF)
 string(CONCAT aging "#define AOSAR_DEM_NVM_RECORD 94u\n"
     "#define AOSAR_DEM_NVM_STATE_VERSION 9u\n"

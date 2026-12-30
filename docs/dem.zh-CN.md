@@ -34,7 +34,7 @@ cmake --build .build/dem --target aosar_check_config aosar_dem
 静态库仅补齐缺失定义。纯 Dem 样例需搭配通信 ECU，仓库[回归](../tests/integration/dem.cmake)使用主机配置。
 
 - 事件 ID 是严格递增的非零 `uint16`，查找允许空号。类索引按算法分别从零开始。
-  监测器内部去抖使用 65535，接受最终结果。配置 DTC 表时还可上报 FDC 越阈。
+  监测器内部去抖接受最终结果，无 FDC 读取函数时索引为 65535。配置 DTC 表时还可上报 FDC 越阈。
   携带监测数据的事件可保留在表中，
   不能用 `Dem_SetEventStatus` 上报。
 - Com 超时和 CanSM 总线关闭引用选择标准上报且由 Dem 计数或计时去抖的 BSW 事件。
@@ -249,10 +249,17 @@ Dem 保留 RAM 变更供关机保存。关机写失败则冻结整块，等待�
 
 将 `Dem_SetDTCFilter` 最后一个参数设为 `TRUE`，在原有条件上增加实时 FDC
 范围 1～126。组合 DTC 先取成员最大值，再判断范围。例如 42 和 84 返回 84，
-42 和 127 会排除整个码。计数与计时去抖沿用事件接口的换算。没有 FDC 回调的监测器
-按零处理。当前不支持 SW-C 回调和异步读取。参见
+42 和 127 会排除整个码。计数与计时去抖沿用事件接口的换算。未绑定回调或读取失败的
+监测器按零处理，其他成员仍可命中。暂不支持 RTE 端口和异步读取。参见
 [R26-11 第 121 页](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=121)
 和[第 279 页](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=279)。
+
+对监测器内部去抖事件，`Dem_GetFaultDetectionCounter` 每次请求都调用
+[绑定的读取函数](bsw-configuration.zh-CN.md#配置器生成的-dem-事件表)。成功时原样返回有符号字节，
+失败时透传错误码并保留调用方原值。未绑定时返回 `DEM_E_NO_FDC_AVAILABLE`。
+读取和计数均不报告越阈、不改变故障判定，也不写 NvM。越阈仍由监测器主动上报。
+回调应简短、可重入，仅在调用期间写入所借字节，不保留指针，也不回调 Dem。
+参见 [R26-11 第 120 页](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=120) 和[第 334 页](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=334)。
 
 `Dem_GetNextFilteredDTCAndFDC(0u, &code, &fdc)` 返回 DTC 和有符号计数，
 与状态、严重度枚举共用游标。查询数量不消耗匹配项。未启用 FDC 筛选时调用该接口

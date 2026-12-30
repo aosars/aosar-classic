@@ -12,6 +12,9 @@
 #include "Aosar_DemNvM.h"
 #include <Aosar_DemNvM_Cfg.h>
 #include <Dem_Cfg.h>
+#ifdef AOSAR_DEM_MONITOR_FDC_COUNT
+#include <Dem_Externals.h>
+#endif /* defined(AOSAR_DEM_MONITOR_FDC_COUNT) */
 #include "Aosar_HostCan.h"
 #include "BswM_CanSM.h"
 #include "Can.h"
@@ -1378,8 +1381,162 @@ static void next_fdc(Std_ReturnType result, uint32 expected, sint8 value)
     TEST_ASSERT_EQUAL_INT8((result == E_OK) ? value : -42, fdc);
 }
 
+#ifdef AOSAR_DEM_MONITOR_FDC_COUNT
+static sint8 supply;
+static Std_ReturnType supplyResult;
+static uint16 supplyCalls;
+static uint16 serviceCalls;
+
+Std_ReturnType App_DemGetFaultDetectionCounterSupply(sint8 *value)
+{
+    ++supplyCalls;
+    *value = supply;
+    return supplyResult;
+}
+
+Std_ReturnType App_DemGetFaultDetectionCounterService(sint8 *value)
+{
+    ++serviceCalls;
+    *value = 50;
+    return E_OK;
+}
+
+static void test_monitor_fdc(void)
+{
+    sint8 value = -35;
+#ifdef TEST_NULL_READER
+    Dem_Init(NULL_PTR);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetFaultDetectionCounter(2u, &value));
+    TEST_ASSERT_EQUAL_INT8(-35, value);
+    TEST_ASSERT_EQUAL_UINT16(0u, supplyCalls);
+    return;
+#endif /* TEST_NULL_READER */
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetFaultDetectionCounter(2u, &value));
+#endif /* PreInit only */
+    Dem_Init(NULL_PTR);
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetFaultDetectionCounter(2u, NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetFaultDetectionCounter(3u, &value));
+#endif /* Invalid calls */
+    TEST_ASSERT_EQUAL_UINT8(DEM_E_NO_FDC_AVAILABLE,
+                            Dem_GetFaultDetectionCounter(65534u, &value));
+    TEST_ASSERT_EQUAL_INT8(-35, value);
+    TEST_ASSERT_EQUAL_UINT16(0u, supplyCalls);
+    supplyResult = E_OK;
+    for (int i = -128; i <= 127; ++i) {
+        supply = (sint8)i;
+        counter(2u, (sint8)i);
+    }
+    TEST_ASSERT_EQUAL_UINT16(256u, supplyCalls);
+    /* Reading a qualified value must not report a failure or create a slot. */
+    Dem_MainFunction();
+    event(2u, 0x50u);
+    TEST_ASSERT_EQUAL_UINT(0u, writes);
+    fdc_filter(PRIMARY, 0u, TRUE);
+    dtc_count(0u);
+    TEST_ASSERT_EQUAL_UINT16(0u, serviceCalls);
+    supply = 1;
+    fdc_filter(PRIMARY, 0u, TRUE);
+    dtc_count(1u);
+    supply = 126;
+    next_fdc(E_OK, VOLTAGE, 126);
+    TEST_ASSERT_EQUAL_UINT16(259u, supplyCalls);
+
+    /* A failed callback deliberately wrote 127. It contributes zero. */
+    supply = 127;
+    supplyResult = DEM_E_NO_FDC_AVAILABLE;
+    TEST_ASSERT_EQUAL_UINT8(DEM_E_NO_FDC_AVAILABLE,
+                            Dem_GetFaultDetectionCounter(2u, &value));
+    TEST_ASSERT_EQUAL_INT8(-35, value);
+    supplyResult = E_NOT_OK;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetFaultDetectionCounter(2u, &value));
+    TEST_ASSERT_EQUAL_INT8(-35, value);
+    fdc_filter(PRIMARY, 0u, FALSE);
+    dtc_count(0u);
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    next_fdc(E_OK, VOLTAGE, 42);
+    select_code(PRIMARY, VOLTAGE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
+    supplyResult = E_OK;
+    fdc_filter(PRIMARY, 0u, FALSE);
+    dtc_count(0u);
+    supply = 84;
+    next_fdc(E_OK, VOLTAGE, 84);
+    const uint16 calls = supplyCalls;
+    fdc_filter(SERVICE, 0u, FALSE);
+    dtc_count(1u);
+    next_fdc(E_OK, VOLTAGE, 50);
+    TEST_ASSERT_EQUAL_UINT16(2u, serviceCalls);
+    TEST_ASSERT_EQUAL_UINT16(calls, supplyCalls);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCRecordUpdate(0u));
+    Dem_Shutdown();
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetFaultDetectionCounter(2u, &value));
+    TEST_ASSERT_EQUAL_UINT16(calls, supplyCalls);
+#endif /* Stopped */
+}
+#endif /* defined(AOSAR_DEM_MONITOR_FDC_COUNT) */
+
 /* Use one 127 ms timer to hit both inclusive limits exactly. */
 #ifdef TEST_FDC_LIMITS
+#if (AOSAR_DEM_DTC_COUNT) == 5u
+static void test_fdc_pairs(void)
+{
+    Dem_Init(NULL_PTR);
+    for (int x = -128; x <= 127; x++) {
+        report(1u, (x == -128) ? DEM_EVENT_STATUS_PASSED
+                               : DEM_EVENT_STATUS_PREFAILED);
+        counter(1u, (sint8)x);
+        for (int y = -128; y <= 127; y++) {
+            report(2u, (y == -128) ? DEM_EVENT_STATUS_PASSED
+                                   : DEM_EVENT_STATUS_PREFAILED);
+            counter(2u, (sint8)y);
+            const int top = (x > y) ? x : y;
+            fdc_filter(PRIMARY, 0u, FALSE);
+            if ((top > 0) && (top < 127)) {
+                dtc_count(1u);
+                next_fdc(E_OK, VOLTAGE, (sint8)top);
+            } else {
+                dtc_count(0u);
+            }
+            next_fdc(DEM_NO_SUCH_ELEMENT, 0u, 0);
+            no_dtc(DEM_NO_SUCH_ELEMENT);
+        }
+    }
+    Dem_Shutdown();
+}
+#endif /* Compact DTC table */
+
+static void test_fdc_origins(void)
+{
+    Dem_Init(NULL_PTR);
+    report(65535u, DEM_EVENT_STATUS_PREFAILED);
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    report(2u, DEM_EVENT_STATUS_PREFAILED);
+    report(2u, DEM_EVENT_STATUS_PREFAILED);
+    for (uint16 i = 0u; i <= 127u; ++i) {
+        counter(65535u, (sint8)i);
+        fdc_filter(SERVICE, 0u, FALSE);
+        dtc_count(((i == 0u) || (i == 127u)) ? 0u : 1u);
+        if ((i > 0u) && (i < 127u)) {
+            next_fdc(E_OK, VOLTAGE, (sint8)i);
+        }
+        no_dtc(DEM_NO_SUCH_ELEMENT);
+        next_fdc(DEM_NO_SUCH_ELEMENT, 0u, 0);
+        if ((i == 1u) || (i == 126u)) {
+            fdc_filter(PRIMARY, 0u, FALSE);
+            dtc_count(1u);
+            next_fdc(E_OK, VOLTAGE, 2);
+            fdc_filter(SERVICE, 0u, FALSE);
+            next_dtc(VOLTAGE, 0u);
+            next_fdc(DEM_NO_SUCH_ELEMENT, 0u, 0);
+        }
+        Dem_MainFunction();
+    }
+    Dem_Shutdown();
+}
 static void test_fdc_limits(void)
 {
     Dem_Init(NULL_PTR);
@@ -2388,8 +2545,16 @@ int main(int argc, char **argv)
         return (int)Dem_GetDTCOfEvent(0u, 1u, &value);
     }
     UNITY_BEGIN();
+#ifdef AOSAR_DEM_MONITOR_FDC_COUNT
+    RUN_TEST(test_monitor_fdc);
+    return UNITY_END();
+#endif /* defined(AOSAR_DEM_MONITOR_FDC_COUNT) */
 #ifdef TEST_FDC_LIMITS
+#if (AOSAR_DEM_DTC_COUNT) == 5u
+    RUN_TEST(test_fdc_pairs);
+#endif /* Compact DTC table */
     RUN_TEST(test_fdc_limits);
+    RUN_TEST(test_fdc_origins);
     return UNITY_END();
 #endif /* defined(TEST_FDC_LIMITS) */
 #if (STATUS_BYTES == 112u)

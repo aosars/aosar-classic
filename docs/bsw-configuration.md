@@ -1637,6 +1637,22 @@ storage. Generic builds run the native checker, compile the target type
 and size checks and compare `CANSM_DEM_SUPPORT`. Both builds reject ECU
 overrides of the Dem and NvM development error switches.
 
+For a synchronous [monitor FDC callback](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=527), define
+`AOSAR_DEM_MONITOR_FDC_COUNT` in `Dem_Cfg.h` only if at least one
+monitor supplies a counter. In ascending event ID order, assign consecutive
+`ClassIndex` values starting at zero to those monitor-internal events.
+Keep `AOSAR_DEM_NO_CLASS` for the others. Counter and timer class indices
+retain their original meaning. The native checker rejects gaps, duplicates
+and unused slots. Generic checks the same count.
+
+Declare each function as `Std_ReturnType Name(sint8 *value)` in
+[`Dem_Externals.h`](../tests/integration/dem/native/Dem_Externals.h) and
+define `AOSAR_DEM_MONITOR_FDC_READERS` as a brace initializer of those
+functions in slot order. Dem checks the length at compile time and rejects
+null readers at PreInit. Link the functions with the application.
+An R-Port without a C function is outside this profile. Do not assign
+it a slot. See [monitor reads](dem.md#fault-detection-counter).
+
 For native status add `AOSAR_ENABLE_DEM_STATUS=ON` and the
 [cycle and optional DTC pairs](dem.md#select-the-binding). Check ascending
 cycle keys, acyclic leading indices, nonzero confirmation thresholds and

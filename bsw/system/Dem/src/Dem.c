@@ -17,6 +17,10 @@
 #include "Dem.h"
 #include "Dem_Cfg.h"
 #include "Dem_Config.h"
+#ifdef AOSAR_DEM_MONITOR_FDC_COUNT
+#include "Dem_Externals.h"
+#include <stddef.h>
+#endif /* defined(AOSAR_DEM_MONITOR_FDC_COUNT) */
 #include "Rte_Dem_Type.h"
 #include "SchM_Dem.h"
 #include "Std_Types.h"
@@ -54,6 +58,22 @@ typedef struct
     boolean Running; /**< FALSE while reset, frozen or qualified. */
 } Dem_TimerType;
 #endif /* (AOSAR_DEM_TIME_CLASS_COUNT) > 0u */
+
+#ifdef AOSAR_DEM_MONITOR_FDC_COUNT
+/* SWS_Dem_00263. Resolve application symbols only in the Dem binding. */
+typedef Std_ReturnType (*Dem_FdcReaderType)(sint8 *value);
+
+#define DEM_START_SEC_CONST_UNSPECIFIED
+#include "Dem_MemMap.h"
+
+static const Dem_FdcReaderType Dem_FdcReaders[] = AOSAR_DEM_MONITOR_FDC_READERS;
+_Static_assert((sizeof(Dem_FdcReaders) / sizeof(Dem_FdcReaders[0])) ==
+                   (AOSAR_DEM_MONITOR_FDC_COUNT),
+               "Invalid Dem monitor FDC readers");
+
+#define DEM_STOP_SEC_CONST_UNSPECIFIED
+#include "Dem_MemMap.h"
+#endif /* defined(AOSAR_DEM_MONITOR_FDC_COUNT) */
 
 #define DEM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Dem_MemMap.h"
@@ -148,6 +168,14 @@ void Dem_PreInit(void)
     } else if (!Dem_ValidConfig()) {
         Dem_Error(0x01u, DEM_E_INIT_FAILED);
     } else {
+#ifdef AOSAR_DEM_MONITOR_FDC_COUNT
+        for (uint32 i = 0u; i < (AOSAR_DEM_MONITOR_FDC_COUNT); ++i) {
+            if (Dem_FdcReaders[i] == NULL) {
+                Dem_Error(0x01u, DEM_E_INIT_FAILED);
+                return;
+            }
+        }
+#endif /* defined(AOSAR_DEM_MONITOR_FDC_COUNT) */
         for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_COUNT); ++i) {
             Dem_ClearProgress(i);
             Dem_Status[i] = DEM_MONITOR_STATUS_TNCTOC;
@@ -525,6 +553,19 @@ Std_ReturnType Dem_GetFaultDetectionCounter(Dem_EventIdType EventId,
         return E_OK;
     }
 #endif /* (AOSAR_DEM_TIME_CLASS_COUNT) > 0u */
+#ifdef AOSAR_DEM_MONITOR_FDC_COUNT
+    /* Only monitor-internal events remain. SWS_Dem_00264, 00439.
+     * A failed reader may have written an invalid value. */
+    const uint16 reader = Aosar_DemEvents[index].ClassIndex;
+    if (reader < (AOSAR_DEM_MONITOR_FDC_COUNT)) {
+        sint8 value = 0;
+        const Std_ReturnType result = Dem_FdcReaders[reader](&value);
+        if (result == E_OK) {
+            *FaultDetectionCounter = value;
+        }
+        return result;
+    }
+#endif /* defined(AOSAR_DEM_MONITOR_FDC_COUNT) */
     return DEM_E_NO_FDC_AVAILABLE;
 }
 

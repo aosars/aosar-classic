@@ -7,6 +7,12 @@ set(suite dem_status)
 include("${CMAKE_CURRENT_LIST_DIR}/dem/status.cmake")
 
 run_dem(OFF)
+if(msvc)
+    find_program(shell NAMES pwsh powershell REQUIRED)
+    execute_process(COMMAND "${shell}" -NoProfile -NonInteractive -File
+        "${CMAKE_CURRENT_LIST_DIR}/dem/relink.ps1" "${c}"
+        COMMAND_ERROR_IS_FATAL ANY)
+endif()
 configure_cross()
 accept_config()
 set(bad "Invalid native Dem configuration")
@@ -258,14 +264,73 @@ change("${ecu}/src/CanIf_Cfg.c" ".CanId = AOSAR_CAN_FD_FLAG | 0x321u"
     ".CanId = 0x321u")
 run_dem(OFF)
 
-# Run a full positive FDC ramp with one count per main function.
-write_input("${keys}" "${full_keys}")
-write_input("${dtc}" "${full_rows}")
-change("${keys}" "#define AOSAR_DEMDTC_CFG_H"
-    "#define AOSAR_DEMDTC_CFG_H\n#define TEST_FDC_LIMITS")
+# Give the user timer and the two primary counters unit FDC steps.
+file(READ "${c}" before_limits)
 change("${c}" "2500u, 1500u" "127000u, 1500u")
+change("${c}" "65535u, AOSAR_DEM_NO_CLASS" "65535u, 0u")
+change("${c}" "AOSAR_DEM_STANDARD_REPORTING, AOSAR_DEM_MONITOR_INTERNAL"
+    "AOSAR_DEM_STANDARD_REPORTING, AOSAR_DEM_TIME_BASED")
+change("${c}" "3, -2, 1u, 1u, TRUE, 0, TRUE, -1"
+    "127, -128, 1u, 1u, FALSE, 0, FALSE, 0")
+foreach(size IN ITEMS sparse compact)
+    if(size STREQUAL "compact")
+        write_input("${keys}" "${full_keys}")
+        write_input("${dtc}" "${full_rows}")
+    endif()
+    change("${keys}" "#define AOSAR_DEMDTC_CFG_H"
+        "#define AOSAR_DEMDTC_CFG_H\n#define TEST_FDC_LIMITS")
+    run_dem(OFF)
+    change("${ecu}/src/CanIf_Cfg.c" ".CanId = 0x321u"
+        ".CanId = AOSAR_CAN_FD_FLAG | 0x321u")
+    run_dem(OFF)
+    change("${ecu}/src/CanIf_Cfg.c" ".CanId = AOSAR_CAN_FD_FLAG | 0x321u"
+        ".CanId = 0x321u")
+endforeach()
+write_input("${c}" "${before_limits}")
+
+# Monitor-internal event 2 shares a DTC with a counter. The same code
+# in the user memory uses a second callback after an unbound monitor.
+write_input("${keys}" "${full_keys}")
+set(externals "${ecu}/include/Dem_Externals.h")
+configure_file("${fixture}/Dem_Externals.h" "${externals}" COPYONLY)
+file(READ "${h}" before_readers)
+string(CONCAT second "2u, 0u, AOSAR_DEM_KIND_BSW, AOSAR_DEM_STANDARD_REPORTING,"
+    "\n      AOSAR_DEM_")
+change("${c}" "${second}COUNTER_BASED" "${second}MONITOR_INTERNAL")
+change("${c}" "65535u, AOSAR_DEM_NO_CLASS" "65535u, 1u")
+reject_config("${bad}")
+set(readers "#define AOSAR_DEM_MONITOR_FDC_COUNT 2u")
+change("${h}" "#define DEM_CFG_H" "#define DEM_CFG_H\n${readers}")
+accept_config()
+reject_change("${c}" "65535u, 1u" "65535u, 0u" "${bad}")
+reject_change("${c}" "65535u, 1u" "65535u, 2u" "${bad}")
+reject_change("${c}" "65535u, 1u" "65535u, AOSAR_DEM_NO_CLASS" "${bad}")
+reject_change("${h}" "FDC_COUNT 2u" "FDC_COUNT 0u"
+    "Invalid Dem monitor FDC count")
+accept_config()
+if(cross)
+    reject_target("${h}" "${readers}" "#define AOSAR_DEM_MONITOR_FDC_COUNT 1u"
+        "Inconsistent AOSAR_DEM_MONITOR_FDC_COUNT")
+endif()
+file(READ "${externals}" valid_readers)
+change("${externals}" "App_DemGetFaultDetectionCounterService }" "}")
+reject(native aosar_dem "Invalid Dem monitor FDC readers")
+write_input("${externals}" "${valid_readers}")
+change("${externals}" "App_DemGetFaultDetectionCounterService }" "0 }")
+change("${externals}" "#define DEM_EXTERNALS_H"
+    "#define DEM_EXTERNALS_H\n#define TEST_NULL_READER")
 run_dem(OFF)
-change("${c}" "127000u, 1500u" "2500u, 1500u")
+write_input("${externals}" "${valid_readers}")
+run_dem(OFF)
+change("${ecu}/src/CanIf_Cfg.c" ".CanId = 0x321u"
+    ".CanId = AOSAR_CAN_FD_FLAG | 0x321u")
+run_dem(OFF)
+# Run the valid binding under DET without the unrelated status stop cases.
+unset(suite)
+run_dem(ON)
+write_input("${h}" "${before_readers}")
+write_input("${c}" "${before_limits}")
+file(REMOVE "${externals}")
 
 # Drop both optional bindings. A RAM-only event still has UDS state.
 file(REMOVE "${block}" "${slots}" "${dtc}" "${keys}")

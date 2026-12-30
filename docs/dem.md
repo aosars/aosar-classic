@@ -42,7 +42,7 @@ them. The [regression](../tests/integration/dem.cmake) uses the host ECU.
 
 - Use nonzero, ascending `uint16` event IDs. Lookup accepts gaps. Class
   indices are zero-based within the algorithm. Monitor-internal events
-  use 65535 and take final results. With a DTC table they also
+  take final results and use 65535 unless bound to an FDC reader. With a DTC table they also
   accept a monitor's FDC threshold notification. Events requiring monitor data
   may coexist in the table but cannot use `Dem_SetEventStatus`.
 - Com deadline and CanSM bus-off references select standard BSW events
@@ -348,10 +348,20 @@ a live FDC of 1 through 126 in addition to the other criteria.
 For a combined DTC, take the highest member value before applying
 the range. For example, 42 and 84 return 84, but 42 and 127 exclude
 the code. Counter and timer values use the event API's scaling.
-A monitor with no FDC callback contributes zero. SW-C callbacks
-and asynchronous reads are outside this profile.
+An unbound monitor or a failed callback contributes zero. A different
+member can still match. RTE ports and asynchronous reads remain open.
 See [R26-11, p. 121](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=121)
 and [p. 279](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=279).
+
+For monitor-internal debouncing, `Dem_GetFaultDetectionCounter` calls
+the [bound reader](bsw-configuration.md#generated-dem-event-tables) on
+each request. Success copies the signed byte unchanged. Failure propagates
+the return code and preserves the caller's byte. An absent reader returns
+`DEM_E_NO_FDC_AVAILABLE`. Neither a read nor a count reports a threshold,
+changes qualification or writes NvM. A monitor must still report its own
+threshold crossings. Use a short, reentrant reader. Write only the lent
+byte during the call, retain no pointer and never call back into Dem.
+See [R26-11, p. 120](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=120) and [p. 334](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=334).
 
 `Dem_GetNextFilteredDTCAndFDC(0u, &code, &fdc)` returns the code
 and signed counter. It shares the status and severity cursor.

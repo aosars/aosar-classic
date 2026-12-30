@@ -3,13 +3,27 @@
 
 /**
  * @file Dem_Externals.h
- * @brief Normal synchronous readers in freeze element order.
+ * @brief Synchronous readers for Dem records and monitor counters.
  */
 
 #ifndef DEM_EXTERNALS_H
 #define DEM_EXTERNALS_H
 
 #include "Std_Types.h"
+
+#ifdef AOSAR_DEM_MONITOR_FDC_COUNT
+/** @brief Read event 2 into the borrowed signed byte. */
+Std_ReturnType App_DemGetFaultDetectionCounterSupply(sint8 *value);
+/** @brief Read event 65535 independently of the primary memory. */
+Std_ReturnType App_DemGetFaultDetectionCounterService(sint8 *value);
+#if (AOSAR_DEM_MONITOR_FDC_COUNT) == 1u
+#define AOSAR_DEM_MONITOR_FDC_READERS { App_DemGetFaultDetectionCounterService }
+#else
+#define AOSAR_DEM_MONITOR_FDC_READERS                  \
+    { App_DemGetFaultDetectionCounterSupply,           \
+      App_DemGetFaultDetectionCounterService }
+#endif /* Monitor-only binding */
+#endif /* defined(AOSAR_DEM_MONITOR_FDC_COUNT) */
 
 /**
  * @name Synchronous readers for Dem main processing and shutdown

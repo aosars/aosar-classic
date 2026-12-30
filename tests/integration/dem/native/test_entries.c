@@ -537,48 +537,108 @@ static void test_initialize_entries(void)
 
 /* A repeated qualification moves the group ahead of the single DTC.
  * Count must neither consume the first match nor restart the list. */
-static void pending_order(uint32 first, uint32 second, boolean refused)
+static void check_order(uint32 first, uint32 second, boolean refused,
+                        boolean withFdc)
 {
-    const uint32 expected[] = { first, second, URGENT };
+    const uint32 order[] = { first, second, URGENT };
     const uint16 total = refused ? 3u : 2u;
     uint8 bits[3];
     for (uint16 i = 0u; i < total; ++i) {
-        selected(PRIMARY, expected[i]);
+        selected(PRIMARY, order[i]);
         TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetStatusOfDTC(0u, &bits[i]));
         TEST_ASSERT_TRUE((bits[i] & DEM_UDS_STATUS_PDTC) != 0u);
     }
     for (uint8 mask = 4u; mask <= 12u; mask += 4u) {
-        uint16 matches = 0u;
+        uint16 count = 0u;
         for (uint16 i = 0u; i < total; ++i) {
             if ((bits[i] & mask) != 0u) {
-                ++matches;
+                ++count;
             }
         }
-        TEST_ASSERT_EQUAL_UINT8(E_OK,
-                                Dem_SetDTCFilter(0u, mask, DEM_DTC_FORMAT_UDS,
-                                                 PRIMARY, FALSE, 0u, FALSE));
-        uint32 code = 0u;
-        uint8 status = 0u;
-        for (uint16 i = 0u; i < total; ++i) {
-            uint16 count = 0u;
-            TEST_ASSERT_EQUAL_UINT8(E_OK,
-                                    Dem_GetNumberOfFilteredDTC(0u, &count));
-            TEST_ASSERT_EQUAL_UINT16(matches, count);
-            if ((bits[i] & mask) == 0u) {
-                continue;
-            }
-            selected(SERVICE, GROUP_CODE);
+        const uint16 rotations = withFdc ? 3u : 1u;
+        for (uint16 r = 0u; r < rotations; ++r) {
             TEST_ASSERT_EQUAL_UINT8(
-                E_OK, Dem_SetFreezeFrameRecordFilter(0u, DEM_DTC_FORMAT_UDS));
-            TEST_ASSERT_EQUAL_UINT8(E_OK,
-                                    Dem_GetNextFilteredDTC(0u, &code, &status));
-            TEST_ASSERT_EQUAL_UINT32(expected[i], code);
-            TEST_ASSERT_EQUAL_UINT8(bits[i], status);
+                E_OK, Dem_SetDTCFilter(0u, (uint8)mask, DEM_DTC_FORMAT_UDS,
+                                       PRIMARY, FALSE, 0u, withFdc));
+            uint32 result = 0u;
+            uint8 status = 0u;
+            uint8 sev = 0u;
+            uint8 unit = 0u;
+            sint8 fdc = -1;
+            for (uint16 i = 0u; i < total; ++i) {
+                uint16 actual = 99u;
+                TEST_ASSERT_EQUAL_UINT8(
+                    E_OK, Dem_GetNumberOfFilteredDTC(0u, &actual));
+                TEST_ASSERT_EQUAL_UINT16(count, actual);
+                if ((bits[i] & mask) == 0u) {
+                    continue;
+                }
+                selected(SERVICE, GROUP_CODE);
+                TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetFreezeFrameRecordFilter(
+                                                  0u, DEM_DTC_FORMAT_UDS));
+                if (withFdc) {
+                    TEST_ASSERT_EQUAL_UINT8(
+                        E_NOT_OK,
+                        Dem_GetNextFilteredDTCAndFDC(0u, NULL_PTR, &fdc));
+                }
+                const uint16 which = withFdc ? ((r + i) % 3u) : 1u;
+                if (which == 0u) {
+                    TEST_ASSERT_EQUAL_UINT8(
+                        E_OK, Dem_GetNextFilteredDTCAndFDC(0u, &result, &fdc));
+                    TEST_ASSERT_EQUAL_INT8(order[i] == GROUP_CODE ? 84 : 50,
+                                           fdc);
+                } else if (which == 1u) {
+                    TEST_ASSERT_EQUAL_UINT8(
+                        E_OK, Dem_GetNextFilteredDTC(0u, &result, &status));
+                    TEST_ASSERT_EQUAL_UINT8(bits[i], status);
+                } else {
+                    TEST_ASSERT_EQUAL_UINT8(
+                        E_OK, Dem_GetNextFilteredDTCAndSeverity(
+                                  0u, &result, &status, &sev, &unit));
+                    TEST_ASSERT_EQUAL_UINT8(bits[i], status);
+                }
+                TEST_ASSERT_EQUAL_UINT32(order[i], result);
+            }
+            if (withFdc) {
+                TEST_ASSERT_EQUAL_UINT8(
+                    DEM_NO_SUCH_ELEMENT,
+                    Dem_GetNextFilteredDTCAndFDC(0u, &result, &fdc));
+            }
+            TEST_ASSERT_EQUAL_UINT8(
+                DEM_NO_SUCH_ELEMENT,
+                Dem_GetNextFilteredDTC(0u, &result, &status));
         }
-        TEST_ASSERT_EQUAL_UINT8(DEM_NO_SUCH_ELEMENT,
-                                Dem_GetNextFilteredDTC(0u, &code, &status));
     }
 }
+
+static void pending_order(uint32 first, uint32 second, boolean refused)
+{
+    check_order(first, second, refused, FALSE);
+}
+
+#if !defined(AOSAR_DEM_NVM_AGING_COUNT) && !defined(AOSAR_DEM_COUNTER_FDC)
+/* Rotate all three readers after admission or refusal, with live counters
+ * reset independently of the restored history. */
+static void test_fdc_order(void)
+{
+    fill();
+    round_trip();
+    report(13u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    const boolean refuse =
+        Aosar_DemMemories[0].Displacement == AOSAR_DEM_DISPLACEMENT_NONE;
+    const uint16 ids[] = { 1u, 2u, 11u, 13u };
+    for (uint16 i = 0u; i < 4u; ++i) {
+        TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ResetEventDebounceStatus(
+                                          ids[i], DEM_DEBOUNCE_STATUS_RESET));
+        report(ids[i], DEM_EVENT_STATUS_PREFAILED);
+    }
+    report(2u, DEM_EVENT_STATUS_PREFAILED);
+    Dem_MainFunction();
+    check_order(refuse ? SINGLE : URGENT, refuse ? GROUP_CODE : SINGLE, refuse,
+                TRUE);
+}
+#endif /* Ordered entries without aging or FDC storage */
 
 static void test_filter_order(void)
 {
@@ -1039,6 +1099,7 @@ int main(void)
     RUN_TEST(test_repair);
     RUN_TEST(test_group_readmission);
 #if !defined(AOSAR_DEM_NVM_AGING_COUNT) && !defined(AOSAR_DEM_COUNTER_FDC)
+    RUN_TEST(test_fdc_order);
     RUN_TEST(test_resident_history);
 #endif /* No aging or FDC */
 #if (AOSAR_DEM_NVM_COUNT) == 0u
