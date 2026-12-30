@@ -336,6 +336,16 @@ one candidate. Later repetitions of the same trigger use live readers.
 A rejected admission discards the candidate. A write failure leaves the
 captured record in RAM for shutdown retry.
 
+If you prestore between Init and the first task, Dem first checks early
+reports against the restored history. A repeated failure of a member
+that remained failed cannot take another member's TF sample. If several
+members qualify for confirmation at Init, the first to report a failure
+or request a threshold change among those qualifying supplies the sample.
+With stored status, each enabled event needs a 32-byte bitmap for up to
+255 provisional rises. Each DTC keeps the provisional count. Configured
+numbering adds one 16-bit position per mapped event for confirmation
+order. This scratch space holds no sensor data and does not change DMC.
+
 `Dem_ClearPrestoredFreezeFrame(EventId)` releases a candidate immediately
 and returns `E_NOT_OK` if none exists. A falling event testFailed bit
 also releases it after any earlier capture in the batch. DTC clear drops

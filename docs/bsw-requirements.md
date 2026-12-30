@@ -16,7 +16,7 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1679 distinct entries cover 281 service, callback and scheduler definitions
+The 1684 distinct entries cover 281 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
 The 187 bindings count each definition once, even with several instances.
@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 345 | 29 | 29 | 196 | 141 | 1 | 6 | 1 | 0 |
+| Dem | 350 | 29 | 29 | 196 | 141 | 1 | 11 | 1 | 0 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1679 | 281 | 187 | 1140 | 323 | 2 | 187 | 11 | 16 |
+| Total | 1684 | 281 | 187 | 1140 | 323 | 2 | 192 | 11 | 16 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1633,7 +1633,10 @@ a repeated failure with a real recovery before Init (SWS_Dem_01326).
 members. `test_early_order` and `test_many_rises` preserve the first
 request or the last new failure. `test_early_fdc` checks counter, timer
 and explicit FDC reports on both sides of Init (SWS_Dem_00167).
-Configurable early queue sizing remains open.
+The host reserves one update per event. It does not calculate capacity
+from report eligibility or allow an explicit queue size. E04 records
+SWS_Dem_00207, 01079, CONSTR_06130 and ECUC_Dem_00625, 00894 as gaps
+for `DemBswErrorBufferSize` and the SW-C parameter `DemReportBehavior`.
 `test_resident_history` rejects a resident whose sole failed member
 has only displacement history. `test_group_readmission` allows a different
 member to restore occupancy (SWS_Dem_01395 and SWS_Dem_00409).
@@ -1788,7 +1791,12 @@ ECUC_Dem_00948) remain gaps, separate from stored DTC records.
 
 For SWS_Dem_00167, `test_early_triggers` checks qualified timer results,
 repeated failures across startup and suppression of early FDC notifications.
-E04 stays partial here because reports are batched per event.
+`test_prestore_early_limit` lowers and raises the threshold before Init.
+`test_prestore_early_failure` restores the previous cycle before assigning
+confirmation. `test_prestore_early_rise` discards a provisional edge so
+the other member supplies the TF sample. These cases connect E04 with
+SWS_Dem_00464 and 00969 in E16. E04 stays partial for SWS_Dem_00167
+because reports are batched per event.
 
 For E12 and E16, `test_trigger_policies` pairs first-only and updating
 records on each of TF, TFTOC, PDTC and CDTC. It checks confirmation by

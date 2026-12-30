@@ -160,6 +160,17 @@ function(frame_policies version det)
     run_dem(${det})
     accept_config()
 
+    # Volatile counters allow both members to report before Init.
+    file(READ "${block}" with_counters)
+    math(EXPR volatile_length "${length} - 12")
+    change("${block}" "NVM_COUNT 3u" "NVM_COUNT 0u")
+    change("${block}" "RECORD ${length}u" "RECORD ${volatile_length}u")
+    change("${c}" "-1, TRUE }" "-1, FALSE }")
+    change("${c}" "TRUE }\n    };" "FALSE }\n    };")
+    run_dem(${det})
+    write_input("${block}" "${with_counters}")
+    write_input("${c}" "${original_c}")
+
     # The snapshot owns both thresholds. Storage remains TEST_FAILED.
     enable_fdc()
     change("${dtc}" "ON_FDC_THRESHOLD" "ON_TEST_FAILED")

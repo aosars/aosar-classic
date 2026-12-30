@@ -42,7 +42,8 @@
 #endif /* Ordered entries or snapshots with stored status */
 
 #if defined(AOSAR_DEM_OCCURRENCE) || defined(AOSAR_DEM_FREEZE_MULTIPLE) || \
-    defined(AOSAR_DEM_FREEZE_RECORD_COUNT)
+    defined(AOSAR_DEM_FREEZE_RECORD_COUNT) || \
+    (defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) && defined(DEM_RECONCILE_RISE))
 #define DEM_COUNT_RISES
 #endif /* Occurrences or repeated TF capture */
 
@@ -111,6 +112,9 @@ typedef struct
     uint8 After;  /**< Member status union after applying the reports. */
 #ifdef DEM_COUNT_RISES
     uint8 Rises; /**< Combined TF edges, capped before admission. */
+#if defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) && defined(DEM_RECONCILE_RISE)
+    uint8 Provisional; /**< TF count before restoring the member states. */
+#endif                 /* Prestorage with restored status */
 #ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
     uint16
         Failures; /**< Qualified reports, including repeated member failures. */
@@ -233,6 +237,16 @@ typedef struct
     uint8 Data[AOSAR_DEM_PRESTORE_WIDTH]; /**< One frame in element order. */
 } Dem_PrestoreType;
 static Dem_PrestoreType Dem_Prestored[AOSAR_DEM_PRESTORE_SLOTS];
+#ifdef DEM_RECONCILE_RISE
+/* A restored failure can invalidate any prefix of the 255 early rises.
+ * Keep one bit per position only for events eligible for prestorage. */
+static uint8 Dem_EarlyEdges[AOSAR_DEM_PRESTORE_EVENT_COUNT][32];
+#ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
+/* Resolve confirmation in first request order after restoring thresholds. */
+static uint16 Dem_EarlyMembers[AOSAR_DEM_EVENT_DTC_COUNT];
+static uint32 Dem_EarlyMemberCount;
+#endif                       /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
+#endif                       /* defined(DEM_RECONCILE_RISE) */
 #endif                       /* defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) */
 static uint32 Dem_Capturing; /* One-based DTC during a reader call. */
 #endif                       /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
@@ -310,6 +324,16 @@ void Dem_StatusPreInit(void)
     Dem_LastTrip = 0u;
 #ifdef DEM_RECONCILE_RISE
     Dem_AwaitingHistory = TRUE;
+#ifdef AOSAR_DEM_PRESTORE_EVENT_COUNT
+    for (uint32 i = 0u; i < (AOSAR_DEM_PRESTORE_EVENT_COUNT); ++i) {
+        for (uint32 j = 0u; j < 32u; ++j) {
+            Dem_EarlyEdges[i][j] = 0u;
+        }
+    }
+#ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
+    Dem_EarlyMemberCount = 0u;
+#endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
+#endif /* defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) */
 #endif /* defined(DEM_RECONCILE_RISE) */
 #ifdef AOSAR_DEM_NVM_ENTRY_COUNT
 #ifdef AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT
@@ -717,6 +741,20 @@ static void Dem_QueueTrip(uint32 dtc, boolean queued)
 }
 
 #ifdef AOSAR_DEM_PRESTORE_EVENT_COUNT
+static uint32 Dem_PrestoreIndex(uint16 id)
+{
+    uint32 i = 0u;
+    while ((i < (AOSAR_DEM_PRESTORE_EVENT_COUNT)) &&
+           (Aosar_DemPrestoreEvents[i] < id)) {
+        ++i;
+    }
+    if ((i < (AOSAR_DEM_PRESTORE_EVENT_COUNT)) &&
+        (Aosar_DemPrestoreEvents[i] == id)) {
+        return i;
+    }
+    return AOSAR_DEM_PRESTORE_EVENT_COUNT;
+}
+
 static uint32 Dem_PrestoreSlot(uint32 owner)
 {
     for (uint32 i = 0u; i < (AOSAR_DEM_PRESTORE_SLOTS); ++i) {
@@ -727,26 +765,55 @@ static uint32 Dem_PrestoreSlot(uint32 owner)
     return AOSAR_DEM_PRESTORE_SLOTS;
 }
 
-/* Record the member causing each transition. A later failure of a
- * different member can confirm a DTC while the first still owns TF. */
-static void Dem_BindSample(uint32 event, uint32 dtc, uint8 report, boolean rise)
+/* Called before incrementing the provisional count. Multiple rises of
+ * one event can straddle the prefix suppressed by restored history. */
+static void Dem_BindRise(uint32 event, uint32 dtc)
 {
     Dem_UpdateType *sample = &Dem_Pending[event];
 #ifdef DEM_COUNT_RISES
-    const Dem_TripType *trip = &Dem_Trips[dtc];
+    const uint32 edge = Dem_Trips[dtc].Rises;
+    if (edge == 255u) {
+        return;
+    }
+#ifdef DEM_RECONCILE_RISE
+    if (Dem_AwaitingHistory) {
+        const uint32 row =
+            Dem_PrestoreIndex(Aosar_DemEventCycles[event].EventId);
+        if (row < (AOSAR_DEM_PRESTORE_EVENT_COUNT)) {
+            Dem_EarlyEdges[row][edge / 8u] |= (uint8)(1u << (edge % 8u));
+        }
+        return;
+    }
+#endif /* defined(DEM_RECONCILE_RISE) */
+    if ((sample->Triggers & DEM_UDS_STATUS_TF) == 0u) {
+        sample->Rise = (uint8)(edge + 1u);
+    }
 #else
     (void)dtc;
 #endif /* defined(DEM_COUNT_RISES) */
-    if (rise && ((sample->Triggers & DEM_UDS_STATUS_TF) == 0u)) {
-        sample->Triggers |= DEM_UDS_STATUS_TF;
-#ifdef DEM_COUNT_RISES
-        sample->Rise = trip->Rises;
-#endif /* defined(DEM_COUNT_RISES) */
-    }
+    sample->Triggers |= DEM_UDS_STATUS_TF;
+}
+
 #ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
+/* Record the member causing each transition. A later failure of a
+ * different member can confirm a DTC while the first still owns TF. */
+static void Dem_BindSample(uint32 event, uint32 dtc, uint8 report)
+{
+    Dem_UpdateType *sample = &Dem_Pending[event];
+    const Dem_TripType *trip = &Dem_Trips[dtc];
     if ((report == DEM_TRIP_FDC) && ((trip->Flags & DEM_TRIP_FDC) == 0u)) {
         sample->Triggers |= DEM_FRAME_THRESHOLD;
     }
+#ifdef DEM_RECONCILE_RISE
+    if (Dem_AwaitingHistory &&
+        ((report == DEM_TRIP_FAIL) || (report == DEM_TRIP_LIMIT)) &&
+        ((sample->Triggers & DEM_UDS_STATUS_CDTC) == 0u)) {
+        /* Provisional only. Each mapped member occupies at most one row. */
+        sample->Triggers |= DEM_UDS_STATUS_CDTC;
+        Dem_EarlyMembers[Dem_EarlyMemberCount] = (uint16)event;
+        ++Dem_EarlyMemberCount;
+    }
+#endif /* defined(DEM_RECONCILE_RISE) */
     if (report == DEM_TRIP_FAIL) {
         if ((trip->Flags & DEM_TRIP_FAIL) == 0u) {
             sample->Triggers |= DEM_UDS_STATUS_TFTOC | DEM_UDS_STATUS_PDTC;
@@ -757,10 +824,8 @@ static void Dem_BindSample(uint32 event, uint32 dtc, uint8 report, boolean rise)
             sample->Failure = trip->Failures;
         }
     }
-#else
-    (void)report;
-#endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
 }
+#endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
 #endif /* defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) */
 
 /* SWS_Dem_00163, SWS_Dem_00787. Sample each member before changing
@@ -817,14 +882,10 @@ static void Dem_TripReport(uint32 event, uint8 report)
     if (rise || (!queued && ((report & requests) != 0u))) {
         Dem_QueueTrip(dtc, queued);
     }
-#ifdef DEM_COUNT_RISES
-    if (rise) {
-        trip->Rises = Dem_Increment(trip->Rises);
-    }
-#endif /* defined(DEM_COUNT_RISES) */
-#ifdef AOSAR_DEM_PRESTORE_EVENT_COUNT
-    Dem_BindSample(event, dtc, report, rise);
-#endif /* defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) */
+#if defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) && \
+    defined(AOSAR_DEM_FREEZE_RECORD_COUNT)
+    Dem_BindSample(event, dtc, report);
+#endif /* Configured prestorage */
 #if defined(AOSAR_DEM_OCCURRENCE) || \
     (defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) && \
      defined(AOSAR_DEM_FREEZE_RECORD_COUNT))
@@ -843,6 +904,12 @@ static void Dem_TripReport(uint32 event, uint8 report)
     }
 #endif /* Confirmation tracking */
     if (rise) {
+#ifdef AOSAR_DEM_PRESTORE_EVENT_COUNT
+        Dem_BindRise(event, dtc);
+#endif /* defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) */
+#ifdef DEM_COUNT_RISES
+        trip->Rises = Dem_Increment(trip->Rises);
+#endif /* defined(DEM_COUNT_RISES) */
 #ifdef AOSAR_DEM_OCCURRENCE
         if (trip->Confirming) {
             trip->ConfirmedRises = Dem_Increment(trip->ConfirmedRises);
@@ -1105,6 +1172,26 @@ static uint8 Dem_QualifiedRises(uint32 event, const Dem_LimitsType *limits,
 }
 #endif /* defined(AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT) */
 
+#ifdef AOSAR_DEM_PRESTORE_EVENT_COUNT
+/* Rebind only surviving TF edges. An invalid provisional edge must not
+ * consume a sample supplied between Init and the first task. */
+static void Dem_RestoreOwners(void)
+{
+    for (uint32 i = 0u; i < (AOSAR_DEM_PRESTORE_EVENT_COUNT); ++i) {
+        const uint32 event = Dem_FindEvent(Aosar_DemPrestoreEvents[i]);
+        const Dem_TripType *trip = &Dem_Trips[Dem_EventDtc(event)];
+        const uint32 skip = (uint32)trip->Provisional - trip->Rises;
+        for (uint32 j = skip; j < trip->Provisional; ++j) {
+            if ((Dem_EarlyEdges[i][j / 8u] & (1u << (j % 8u))) != 0u) {
+                Dem_Pending[event].Triggers |= DEM_UDS_STATUS_TF;
+                Dem_Pending[event].Rise = (uint8)(j - skip + 1u);
+                break;
+            }
+        }
+    }
+}
+#endif /* defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) */
+
 void Dem_RestoreEntries(void)
 {
 #ifdef AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT
@@ -1113,12 +1200,32 @@ void Dem_RestoreEntries(void)
     /* Reconcile early reports with the recovered UDS state once. */
     for (uint32 i = 0u; i < (AOSAR_DEM_DTC_COUNT); ++i) {
         Dem_FailedMembers[i] = 0u;
-#if defined(AOSAR_DEM_OCCURRENCE) && defined(AOSAR_DEM_NVM_ENTRY_COUNT)
-        /* Re-evaluate provisional confirmation against restored history. */
+#ifdef AOSAR_DEM_PRESTORE_EVENT_COUNT
+        Dem_Trips[i].Provisional = Dem_Trips[i].Rises;
+#endif /* defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) */
+#if defined(AOSAR_DEM_OCCURRENCE) || \
+    (defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) && \
+     defined(AOSAR_DEM_FREEZE_RECORD_COUNT))
         Dem_Trips[i].Confirming = FALSE;
+#endif /* Confirmation tracking */
+#if defined(AOSAR_DEM_OCCURRENCE) && defined(AOSAR_DEM_NVM_ENTRY_COUNT)
         Dem_Trips[i].ConfirmedRises = 0u;
 #endif /* Ordered occurrence counters */
     }
+#if defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) && \
+    defined(AOSAR_DEM_FREEZE_RECORD_COUNT)
+    /* Confirmation depends on restored history, not the TF adjustment. */
+    for (uint32 i = 0u; i < Dem_EarlyMemberCount; ++i) {
+        const uint32 event = Dem_EarlyMembers[i];
+        Dem_UpdateType *update = &Dem_Pending[event];
+        Dem_TripType *trip = &Dem_Trips[Dem_EventDtc(event)];
+        if (!trip->Confirming && Dem_Confirms(event, update->Failed)) {
+            trip->Confirming = TRUE;
+        } else {
+            update->Triggers &= (0xffu ^ DEM_UDS_STATUS_CDTC);
+        }
+    }
+#endif /* Configured prestorage */
     for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
         const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
         const Dem_MonitorStatusType status =
@@ -1167,6 +1274,9 @@ void Dem_RestoreEntries(void)
 #endif /* !defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
     }
 #ifdef DEM_RECONCILE_RISE
+#ifdef AOSAR_DEM_PRESTORE_EVENT_COUNT
+    Dem_RestoreOwners();
+#endif /* defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) */
     Dem_AwaitingHistory = FALSE;
 #endif /* defined(DEM_RECONCILE_RISE) */
 #ifdef AOSAR_DEM_NVM_ENTRY_COUNT
@@ -1553,13 +1663,7 @@ Std_ReturnType Dem_PrestoreFreezeFrame(Dem_EventIdType EventId)
     if (event == (AOSAR_DEM_EVENT_COUNT)) {
         return E_NOT_OK;
     }
-    uint32 i = 0u;
-    while ((i < (AOSAR_DEM_PRESTORE_EVENT_COUNT)) &&
-           (Aosar_DemPrestoreEvents[i] < EventId)) {
-        ++i;
-    }
-    if ((i == (AOSAR_DEM_PRESTORE_EVENT_COUNT)) ||
-        (Aosar_DemPrestoreEvents[i] != EventId)) {
+    if (Dem_PrestoreIndex(EventId) == (AOSAR_DEM_PRESTORE_EVENT_COUNT)) {
         return E_NOT_OK;
     }
     uint32 slot = Dem_PrestoreSlot(event + 1u);
