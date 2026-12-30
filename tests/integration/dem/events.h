@@ -22,7 +22,7 @@
 typedef struct
 {
     uint16 EventId;    /**< Sparse, ascending key, never zero. */
-    uint16 ClassIndex; /**< Index within Algorithm, 65535 for internal. */
+    uint16 ClassIndex; /**< Class or monitor reader, 65535 if unbound. */
     enum
     {
         AOSAR_DEM_KIND_BSW,

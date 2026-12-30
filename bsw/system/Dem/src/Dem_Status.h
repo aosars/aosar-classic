@@ -165,6 +165,14 @@ boolean Dem_RecordsRetired(uint32 dtc);
 void Dem_ResetDtcFilter(void);
 
 /**
+ * @brief Obtain the highest available signed counter across a DTC.
+ * @param[in] dtc Valid DTC index.
+ * @param[out] highest Signed maximum, unchanged if no member supplies a value.
+ * @return TRUE when at least one member supplied a counter.
+ */
+boolean Dem_DtcFdc(uint32 dtc, sint8 *highest);
+
+/**
  * @brief Calculate the status shared by selected and filtered DTC reads.
  * @param[in] dtc Validated DTC index.
  * @param[out] status Available combined bits, zero without a mapping.

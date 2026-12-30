@@ -29,6 +29,14 @@
 #include "Aosar_DemNvM_Cfg.h"
 #endif /* defined(AOSAR_NATIVE_DEM_NVM) */
 
+#ifdef AOSAR_DEM_CURRENT_FDC
+#ifndef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
+#error "Dem current FDC requires extended elements"
+#endif /* No extended elements */
+_Static_assert((AOSAR_DEM_CURRENT_FDC) == STD_ON,
+               "Invalid Dem current FDC switch");
+#endif /* defined(AOSAR_DEM_CURRENT_FDC) */
+
 /* Fixed configuration arrays only. Neither sizeof evaluates its operand. */
 #define DEM_TABLE_LENGTH(table) (sizeof(table) / sizeof((table)[0]))
 
@@ -434,6 +442,8 @@ static inline boolean Dem_ValidCycles(void)
 #define DEM_EXTENDED_USER_LAST 0xfeu
 #ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
 /* One byte per internal value in the generated DTC table. */
+/* Zero is reserved unless explicitly enabled. Keep 6..255 for readers. */
+#define DEM_EXT_CURRENT_FDC 0u
 #define DEM_EXT_AGING_UP   1u
 #define DEM_EXT_AGING_DOWN 2u
 #define DEM_EXT_OVERFLOW   3u
@@ -945,6 +955,9 @@ static inline boolean Dem_ExtendedLinks(void)
  * number must reference the same sequence. Store one-based row offsets. */
 static inline boolean Dem_ValidExtended(void)
 {
+#ifdef AOSAR_DEM_CURRENT_FDC
+    boolean hasCurrentFdc = FALSE;
+#endif /* defined(AOSAR_DEM_CURRENT_FDC) */
 #ifdef AOSAR_DEM_OCCURRENCE
     boolean hasOccurrence = FALSE;
 #endif /* defined(AOSAR_DEM_OCCURRENCE) */
@@ -1009,6 +1022,12 @@ static inline boolean Dem_ValidExtended(void)
                 continue;
             }
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
+#ifdef AOSAR_DEM_CURRENT_FDC
+            if (kind == DEM_EXT_CURRENT_FDC) {
+                hasCurrentFdc = TRUE;
+                continue;
+            }
+#endif /* defined(AOSAR_DEM_CURRENT_FDC) */
             if ((kind < DEM_EXT_AGING_UP) || (kind > DEM_EXT_LAST)) {
                 return FALSE;
             }
@@ -1034,6 +1053,11 @@ static inline boolean Dem_ValidExtended(void)
         return FALSE;
     }
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
+#ifdef AOSAR_DEM_CURRENT_FDC
+    if (!hasCurrentFdc) {
+        return FALSE;
+    }
+#endif /* defined(AOSAR_DEM_CURRENT_FDC) */
 #ifdef AOSAR_DEM_OCCURRENCE
     return hasOccurrence;
 #else
