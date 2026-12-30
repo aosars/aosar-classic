@@ -220,3 +220,12 @@ accept_config()
 file(REMOVE "${block}" "${slots}")
 run_dem(OFF)
 accept_config()
+
+# One synchronous reader without UDS status, debounce classes or storage.
+configure_file("${fixture}/Dem_Externals.h"
+    "${ecu}/include/Dem_Externals.h" COPYONLY)
+change("${h}" "#define DEM_CFG_H"
+    "#define DEM_CFG_H\n#define AOSAR_DEM_MONITOR_FDC_COUNT 1u")
+change("${c}" "65535u, AOSAR_DEM_NO_CLASS" "65535u, 0u")
+run_dem(OFF)
+accept_config()

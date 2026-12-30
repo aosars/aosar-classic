@@ -1276,6 +1276,18 @@ CommandState 的绑定清零，表中保留全部六个 ID。
 在目标端编译类型和容量检查并比对 `CANSM_DEM_SUPPORT`。
 两种构建都拒绝 ECU 覆盖 Dem 和 NvM 的开发诊断开关。
 
+仅在至少一个监测器提供[同步 FDC 回调](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=527)时，
+在 `Dem_Cfg.h` 中定义 `AOSAR_DEM_MONITOR_FDC_COUNT`。按事件 ID 升序给这些
+内部去抖监测器的 `ClassIndex` 从零连续编号，其他内部去抖监测器保留
+`AOSAR_DEM_NO_CLASS`。计数和计时类索引含义不变。原生检查器拒绝缺号、重复和
+未使用的槽。Generic 构建比对数量。
+
+在 [`Dem_Externals.h`](../tests/integration/dem/native/Dem_Externals.h) 中按
+`Std_ReturnType Name(sint8 *value)` 声明各函数，按槽序用花括号初始化列表定义
+`AOSAR_DEM_MONITOR_FDC_READERS`。Dem 在编译时检查数量，在 PreInit 拒绝空指针。
+应用负责链接函数。暂不支持仅有 R-Port 的配置，请勿为其分配槽。
+参见[监测器读数](dem.zh-CN.md#故障检测计数器)。
+
 启用原生状态时追加 `AOSAR_ENABLE_DEM_STATUS=ON`，提供[循环和可选 DTC 表](dem.zh-CN.md#选择绑定)。
 校验循环键递增、主循环索引无环、确认阈值非零和事件 ID 逐项对应。
 每个存储区内的 DTC 值须递增。使用前校验属性、存储区和立即写索引。

@@ -170,6 +170,12 @@ _Static_assert(((AOSAR_DEM_MAIN_PERIOD_US) > 0) &&
                    ((uint64)(AOSAR_DEM_MAIN_PERIOD_US) <= 100000u),
                "Invalid Dem main period");
 _Static_assert((AOSAR_DEM_NO_CLASS) == 65535u, "Invalid Dem class sentinel");
+#ifdef AOSAR_DEM_MONITOR_FDC_COUNT
+_Static_assert(((AOSAR_DEM_MONITOR_FDC_COUNT) > 0u) &&
+                   ((uint64)(AOSAR_DEM_MONITOR_FDC_COUNT) <=
+                    (AOSAR_DEM_EVENT_COUNT)),
+               "Invalid Dem monitor FDC count");
+#endif /* defined(AOSAR_DEM_MONITOR_FDC_COUNT) */
 
 #ifdef AOSAR_NATIVE_DEM_NVM
 _Static_assert(((AOSAR_DEM_NVM_ID) >= 2) &&
@@ -261,6 +267,9 @@ static inline boolean Dem_ValidConfig(void)
 #ifdef DEM_HAS_COUNTER_SLOTS
     uint32 slot = 0u;
 #endif /* defined(DEM_HAS_COUNTER_SLOTS) */
+#ifdef AOSAR_DEM_MONITOR_FDC_COUNT
+    uint32 readers = 0u;
+#endif /* defined(AOSAR_DEM_MONITOR_FDC_COUNT) */
 #if defined(AOSAR_NATIVE_DEM_NVM) && defined(AOSAR_DEM_NVM_STATE_VERSION)
     if (Aosar_DemNvMLayoutId != (AOSAR_DEM_NVM_CONFIG)) {
         return FALSE;
@@ -289,7 +298,15 @@ static inline boolean Dem_ValidConfig(void)
         previous = event->EventId;
         if (event->Algorithm == AOSAR_DEM_MONITOR_INTERNAL) {
             if (event->ClassIndex != (AOSAR_DEM_NO_CLASS)) {
+#ifdef AOSAR_DEM_MONITOR_FDC_COUNT
+                /* One callback per participating event in event ID order. */
+                if (event->ClassIndex != readers) {
+                    return FALSE;
+                }
+                ++readers;
+#else
                 return FALSE;
+#endif /* defined(AOSAR_DEM_MONITOR_FDC_COUNT) */
             }
         } else {
             if (!Dem_ValidDebounce(event)) {
@@ -307,6 +324,11 @@ static inline boolean Dem_ValidConfig(void)
 #endif /* defined(DEM_HAS_COUNTER_SLOTS) */
         }
     }
+#ifdef AOSAR_DEM_MONITOR_FDC_COUNT
+    if (readers != (AOSAR_DEM_MONITOR_FDC_COUNT)) {
+        return FALSE;
+    }
+#endif /* defined(AOSAR_DEM_MONITOR_FDC_COUNT) */
 #ifdef DEM_HAS_COUNTER_SLOTS
     if (slot != (AOSAR_DEM_NVM_COUNT)) {
         return FALSE;

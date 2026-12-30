@@ -16,10 +16,10 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1784 distinct entries cover 299 service, callback and scheduler definitions
+The 1789 distinct entries cover 300 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 205 bindings count each definition once, even with several instances.
+The 206 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 450 | 47 | 47 | 253 | 183 | 1 | 7 | 0 | 6 |
+| Dem | 455 | 48 | 48 | 258 | 185 | 1 | 6 | 0 | 5 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1784 | 299 | 205 | 1197 | 365 | 2 | 188 | 10 | 22 |
+| Total | 1789 | 300 | 206 | 1202 | 367 | 2 | 187 | 10 | 21 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1548,7 +1548,18 @@ and separate state. E01 covers early status rejection and Det probes for
 both reports and resets. `test_shared_event` checks Com deadlines and
 CanSM bus-off on one event and on two events sharing a class. E02 and
 E03 check steps, jumps, timer reversal, repeated reports, freeze and reset.
-The monitor-only case preserves the FDC output with both class counts zero.
+With both class counts zero, the monitor-only case reads −128 from
+one bound event and preserves the output for an unbound one.
+
+E03's `test_monitor_fdc` checks event reads (00204) and an unbound
+monitor (00671). A signed C reader returns every value from −128 to 127.
+The callback declaration (00263), monitor retrieval (00264 in E22) and
+ECUC_Dem_00630 stay P. The serial binding covers C functions
+(ECUC_Dem_00631, H). It does not exercise reentrancy, R-Ports or an
+RTE call path (00203, P). `dem_status.cmake` rejects invalid indices,
+wrong table lengths, null readers and a different Generic count.
+On MSVC, [relink.ps1](../tests/integration/dem/relink.ps1) holds old checker
+images across three configuration errors and three successful rebuilds.
 
 E04 checks two failed writes, retry and readback in `test_retry`. It
 restores mapped counters only. E05 rejects missing counter slots and
@@ -1815,10 +1826,18 @@ DTC is not evidence for suppression.
 three readers (00228, H), checks both debounce algorithms and excludes a
 combined code when one member reaches 127. The synchronous interface
 (00227) and maximum rule (00672) stay P. Internal FDC data elements
-are outside this check. A monitor without a callback contributes zero
-(00513, P). SW-C retrieval is missing (00264, G) and callback error
-propagation is disabled (00439, N). `next_fdc` checks 00518 with DET
-when the filter omits FDC.
+are outside this check. An absent or failed reader contributes zero in
+the filter (00513, H). A direct event read propagates callback errors
+without publishing the invalid byte (00439, H). `next_fdc` checks 00518
+with DET when the filter omits FDC.
+
+`test_fdc_pairs` compares all 65,536 signed pairs on each bus format.
+`test_fdc_origins` drives the same user code from 0 through 127 in a
+five-row table and in the last of 65,535 rows. `test_fdc_order` rotates
+the three readers after restart, refusal and displacement for pending,
+confirmed and combined masks. A failed pointer check preserves the cursor.
+The six #224 configurator cases exercise both buses with the original
+tables. They do not generate the new C callbacks.
 
 `test_dtc_attributes` checks configured values, absent fields, the
 same code across memories, an unmapped code and a pending clear
