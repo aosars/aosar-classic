@@ -307,6 +307,40 @@ is `DEM_NO_SUCH_ELEMENT`. Select again to rewind. DTC reselection, clear
 and PreInit discard the record selection. This profile completes each
 operation synchronously.
 
+## UDS DTC status filter
+
+For client 0, call `Dem_SetDTCFilter` with `DEM_DTC_FORMAT_UDS` and the
+primary or a configured user origin. `Dem_GetNumberOfFilteredDTC` counts
+all current matches without moving the cursor. `Dem_GetNextFilteredDTC`
+returns one code and its available status per call until
+`DEM_NO_SUCH_ELEMENT`. Neither service overwrites outputs on failure.
+See [R26-11, pp. 217–221](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=217).
+
+- A zero status mask selects all event-mapped codes, including those
+  without a memory entry or with status zero. A nonzero mask requires
+  at least one matching available bit. Unsupported bits alone match
+  nothing. Combine member status before applying the origin mask.
+- With severity filtering, at least one requested bit must match the
+  configured severity. Generated tables declaring
+  `AOSAR_DEM_SEVERITY_NO_SEVERITY` supply `HasSeverity` and `Severity`.
+  The host accepts zero, 0x20, 0x40 or 0x80 for a configured severity.
+  Without a severity or with compact tables, no severity bit matches.
+- For pending and/or confirmed bits alone, visit stored matches newest
+  first, then matches without a slot in DTC table order. Other queries
+  use table order throughout. DMC v9–v22 preserve occupied order.
+  The filter adds no saved fields. Older layouts cannot recover the
+  original order across restart.
+- Reset the filter before repeating a query. Selection, record locking
+  and the [snapshot list](#primary-freeze-frame-filter) use separate
+  cursors. These calls read live status. Serialize event updates with
+  the entire enumeration for stable counts and order. A record lock
+  does not freeze status.
+
+The host completes queries synchronously. An invalid format or origin
+reports `DEM_E_WRONG_CONFIGURATION`. FDC filtering is unsupported and
+returns `E_NOT_OK`. Rejection for client 0 or reinitialization invalidates
+the filter. Calls for another client leave it intact.
+
 ## Primary freeze frame filter
 
 Use this sequence to list the stored UDS snapshots in primary memory

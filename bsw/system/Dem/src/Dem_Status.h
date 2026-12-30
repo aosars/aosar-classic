@@ -161,6 +161,17 @@ boolean Dem_RecordLocked(uint32 dtc);
 boolean Dem_RecordsRetired(uint32 dtc);
 #endif /* Freeze frames or persistent extended data */
 
+/** @brief Invalidate client zero's DTC filter at initialization. */
+void Dem_ResetDtcFilter(void);
+
+/**
+ * @brief Calculate the status shared by selected and filtered DTC reads.
+ * @param[in] dtc Validated DTC index.
+ * @param[out] status Available combined bits, zero without a mapping.
+ * @return TRUE if at least one event is assigned.
+ */
+boolean Dem_DtcStatus(uint32 dtc, uint8 *status);
+
 /**
  * @brief Check the active client.
  * @param[in] api Service ID for diagnostics.

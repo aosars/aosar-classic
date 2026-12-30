@@ -535,6 +535,50 @@ static void test_initialize_entries(void)
     resident(SINGLE, TRUE);
 }
 
+/* A repeated qualification moves the group ahead of the single DTC.
+ * Count must neither consume the first match nor restart the list. */
+static void pending_order(uint32 first, uint32 second, boolean refused)
+{
+    const uint32 expected[] = { first, second, URGENT };
+    const uint16 total = refused ? 3u : 2u;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_SetDTCFilter(0u, DEM_UDS_STATUS_PDTC | DEM_UDS_STATUS_CDTC,
+                               DEM_DTC_FORMAT_UDS, PRIMARY, FALSE, 0u, FALSE));
+    uint32 code = 0u;
+    uint8 status = 0u;
+    for (uint16 i = 0u; i < total; ++i) {
+        uint16 count = 0u;
+        TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetNumberOfFilteredDTC(0u, &count));
+        TEST_ASSERT_EQUAL_UINT16(total, count);
+        TEST_ASSERT_EQUAL_UINT8(E_OK,
+                                Dem_GetNextFilteredDTC(0u, &code, &status));
+        TEST_ASSERT_EQUAL_UINT32(expected[i], code);
+        TEST_ASSERT_TRUE((status & DEM_UDS_STATUS_PDTC) != 0u);
+    }
+    TEST_ASSERT_EQUAL_UINT8(DEM_NO_SUCH_ELEMENT,
+                            Dem_GetNextFilteredDTC(0u, &code, &status));
+}
+
+static void test_filter_order(void)
+{
+    fill();
+    pending_order(SINGLE, GROUP_CODE, FALSE);
+    round_trip();
+    pending_order(SINGLE, GROUP_CODE, FALSE);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    Dem_MainFunction();
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    pending_order(GROUP_CODE, SINGLE, FALSE);
+    report(13u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    if (Aosar_DemMemories[0].Displacement == AOSAR_DEM_DISPLACEMENT_NONE) {
+        pending_order(GROUP_CODE, SINGLE, TRUE);
+    } else {
+        pending_order(URGENT, GROUP_CODE, FALSE);
+    }
+}
+
 static void test_order_and_retry(void)
 {
 #if (AOSAR_DEM_DTC_COUNT) > 255u
@@ -642,8 +686,8 @@ static void test_overlap(void)
     Dem_MainFunction();
     round_trip();
     resident(SINGLE, TRUE);
-    resident(GROUP_CODE, Aosar_DemMemories[0].Displacement ==
-                        AOSAR_DEM_DISPLACEMENT_NONE);
+    resident(GROUP_CODE,
+             Aosar_DemMemories[0].Displacement == AOSAR_DEM_DISPLACEMENT_NONE);
 }
 
 static void test_combined_rise(void)
@@ -961,6 +1005,7 @@ int main(void)
     RUN_TEST(test_extended);
 #endif /* defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT) */
     RUN_TEST(test_poll_initialization);
+    RUN_TEST(test_filter_order);
     RUN_TEST(test_order_and_retry);
     RUN_TEST(test_early_repeat);
     RUN_TEST(test_stopped_repeat);

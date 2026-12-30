@@ -451,6 +451,7 @@ void Dem_StatusPreInit(void)
     Dem_Selected.NextRecord = 0u;
     Dem_Selected.NextFrame = 0u;
     Dem_Selected.FilterNext = 0u;
+    Dem_ResetDtcFilter();
     Dem_Selected.Clear = DEM_CLEAR_IDLE;
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 #if defined(DEM_HAS_IMMEDIATE) && !defined(AOSAR_DEM_NVM_ENTRY_COUNT)
@@ -1787,6 +1788,15 @@ static Std_ReturnType Dem_Selection(uint8 api)
     return Dem_Selected.Result;
 }
 
+/* SWS_Dem_01049, 00657. Apply the origin mask after combination. */
+boolean Dem_DtcStatus(uint32 dtc, uint8 *status)
+{
+    uint8 combined;
+    const boolean mapped = Dem_Combined(dtc, &combined);
+    *status = combined & Aosar_DemMemories[Dem_MemoryOf(dtc)].StatusMask;
+    return mapped;
+}
+
 Std_ReturnType Dem_GetStatusOfDTC(uint8 ClientId, uint8 *DTCStatus)
 {
     if (!Dem_Client(0x15u, ClientId)) {
@@ -1805,11 +1815,11 @@ Std_ReturnType Dem_GetStatusOfDTC(uint8 ClientId, uint8 *DTCStatus)
     if (Dem_Selected.Dtc == (AOSAR_DEM_DTC_COUNT)) {
         return DEM_WRONG_DTC;
     }
-    uint8 combined;
-    if (!Dem_Combined(Dem_Selected.Dtc, &combined)) {
+    uint8 status;
+    if (!Dem_DtcStatus(Dem_Selected.Dtc, &status)) {
         return DEM_NO_SUCH_ELEMENT;
     }
-    *DTCStatus = combined & Aosar_DemMemories[Dem_Selected.Memory].StatusMask;
+    *DTCStatus = status;
     return E_OK;
 }
 

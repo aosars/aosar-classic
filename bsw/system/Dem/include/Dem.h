@@ -328,6 +328,62 @@ Std_ReturnType Dem_SelectDTC(uint8 ClientId, uint32 DTC,
  */
 Std_ReturnType Dem_GetStatusOfDTC(uint8 ClientId, uint8 *DTCStatus);
 
+/** @brief UDS severity and class bits (SWS_Dem_00937). */
+typedef uint8 Dem_DTCSeverityType;
+#define DEM_SEVERITY_NO_SEVERITY           0x00u
+#define DEM_SEVERITY_WWHOBD_CLASS_NO_CLASS 0x01u
+#define DEM_SEVERITY_WWHOBD_CLASS_A        0x02u
+#define DEM_SEVERITY_WWHOBD_CLASS_B1       0x04u
+#define DEM_SEVERITY_WWHOBD_CLASS_B2       0x08u
+#define DEM_SEVERITY_WWHOBD_CLASS_C        0x10u
+#define DEM_SEVERITY_MAINTENANCE_ONLY      0x20u
+#define DEM_SEVERITY_CHECK_AT_NEXT_HALT    0x40u
+#define DEM_SEVERITY_CHECK_IMMEDIATELY     0x80u
+
+/**
+ * @brief Start or replace the status filter independently of record reads.
+ * @param[in] ClientId Serial host client 0.
+ * @param[in] DTCStatusMask Any matching supported bit, zero for all mapped DTCs.
+ * @param[in] DTCFormat DEM_DTC_FORMAT_UDS.
+ * @param[in] DTCOrigin Primary memory or 0x0100 plus user memory ID.
+ * @param[in] FilterWithSeverity Also require matching severity bits.
+ * @param[in] DTCSeverityMask Ignored unless FilterWithSeverity is TRUE.
+ * @param[in] FilterForFaultDetectionCounter Only FALSE is supported.
+ * @retval E_OK Filter accepted and iteration restarted.
+ * @retval E_NOT_OK Invalid client, phase, format, origin or FDC request.
+ * @see SWS_Dem_00208
+ */
+Std_ReturnType Dem_SetDTCFilter(uint8 ClientId, uint8 DTCStatusMask,
+                                Dem_DTCFormatType DTCFormat,
+                                Dem_DTCOriginType DTCOrigin,
+                                boolean FilterWithSeverity,
+                                Dem_DTCSeverityType DTCSeverityMask,
+                                boolean FilterForFaultDetectionCounter);
+
+/**
+ * @brief Count current matches without advancing the DTC filter.
+ * @param[in] ClientId Serial host client 0.
+ * @param[out] NumberOfFilteredDTC Total matches on success.
+ * @retval E_OK Count returned.
+ * @retval E_NOT_OK Invalid client, phase, pointer or missing filter.
+ * @see SWS_Dem_00214
+ */
+Std_ReturnType Dem_GetNumberOfFilteredDTC(uint8 ClientId,
+                                          uint16 *NumberOfFilteredDTC);
+
+/**
+ * @brief Return one matching UDS DTC and its full available status.
+ * @param[in] ClientId Serial host client 0.
+ * @param[out] DTC Three-byte UDS code on success.
+ * @param[out] DTCStatus Combined status masked by the memory on success.
+ * @retval E_OK One pair returned.
+ * @retval DEM_NO_SUCH_ELEMENT End of the filtered list.
+ * @retval E_NOT_OK Invalid client, phase, pointer or missing filter.
+ * @see SWS_Dem_00215
+ */
+Std_ReturnType Dem_GetNextFilteredDTC(uint8 ClientId, uint32 *DTC,
+                                      uint8 *DTCStatus);
+
 /**
  * @brief Restart enumeration of stored UDS snapshots in primary memory.
  * @param[in] ClientId Serial host client 0.

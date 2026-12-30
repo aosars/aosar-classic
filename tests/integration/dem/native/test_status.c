@@ -8,6 +8,7 @@
 
 #include "Dem.h"
 #include "Aosar_Dem.h"
+#include <Aosar_DemDtc_Cfg.h>
 #include "Aosar_DemNvM.h"
 #include <Aosar_DemNvM_Cfg.h>
 #include <Dem_Cfg.h>
@@ -1044,6 +1045,146 @@ static void test_record_lock(void)
     Dem_Shutdown();
 }
 
+static void set_filter(uint16 origin, uint8 mask)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_SetDTCFilter(0u, mask, DEM_DTC_FORMAT_UDS,
+                                             origin, FALSE, 0xffu, FALSE));
+}
+
+static void dtc_count(uint16 expected)
+{
+    uint16 count = 0xffffu;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetNumberOfFilteredDTC(0u, &count));
+    TEST_ASSERT_EQUAL_UINT16(expected, count);
+}
+
+static void next_dtc(uint32 expected, uint8 bits)
+{
+    uint32 code = 0u;
+    uint8 status = 0xffu;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetNextFilteredDTC(0u, &code, &status));
+    TEST_ASSERT_EQUAL_UINT32(expected, code);
+    TEST_ASSERT_EQUAL_UINT8(bits, status);
+}
+
+static void no_dtc(Std_ReturnType expected)
+{
+    uint32 code = 17u;
+    uint8 status = 42u;
+    TEST_ASSERT_EQUAL_UINT8(expected,
+                            Dem_GetNextFilteredDTC(0u, &code, &status));
+    TEST_ASSERT_EQUAL_UINT32(17u, code);
+    TEST_ASSERT_EQUAL_UINT8(42u, status);
+}
+
+/* The service DTC initially has zero available bits. A request for
+ * unsupported bits alone must not turn into an all-supported query. */
+static void test_dtc_masks(void)
+{
+    Dem_Init(NULL_PTR);
+    set_filter(SERVICE, 0u);
+    dtc_count(1u);
+    next_dtc(VOLTAGE, 0u);
+    no_dtc(DEM_NO_SUCH_ELEMENT);
+    set_filter(PRIMARY, 0u);
+    dtc_count(3u);
+    next_dtc(0x100u, 0x50u);
+    select_code(PRIMARY, VOLTAGE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_SetFreezeFrameRecordFilter(0u, DEM_DTC_FORMAT_UDS));
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    report(65535u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    uint8 bits = 0u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetStatusOfDTC(0u, &bits));
+    TEST_ASSERT_EQUAL_UINT8(0x27u, bits);
+    next_dtc(VOLTAGE, bits);
+    dtc_count(3u);
+    next_dtc(0xfffffeu, 0x50u);
+    no_dtc(DEM_NO_SUCH_ELEMENT);
+    dtc_count(3u);
+    no_dtc(DEM_NO_SUCH_ELEMENT);
+    for (uint16 mask = 0u; mask <= 255u; ++mask) {
+        set_filter(SERVICE, (uint8)mask);
+        if ((mask == 0u) || ((mask & 0x0fu) != 0u)) {
+            dtc_count(1u);
+            next_dtc(VOLTAGE, 0x0fu);
+        } else {
+            dtc_count(0u);
+        }
+        no_dtc(DEM_NO_SUCH_ELEMENT);
+    }
+    set_filter(PRIMARY, 0u);
+    next_dtc(0x100u, 0x50u);
+    set_filter(PRIMARY, DEM_UDS_STATUS_TF);
+    dtc_count(1u);
+    next_dtc(VOLTAGE, bits);
+    no_dtc(DEM_NO_SUCH_ELEMENT);
+    uint16 frames = 8u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_GetNumberOfFreezeFrameRecords(0u, &frames));
+    TEST_ASSERT_EQUAL_UINT16(0u, frames);
+    TEST_ASSERT_EQUAL_UINT8(DEM_BUSY, Dem_ClearDTC(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCRecordUpdate(0u));
+    clear(PRIMARY, VOLTAGE);
+    dtc_count(0u);
+    Dem_Shutdown();
+}
+
+static void test_dtc_filter_errors(void)
+{
+    Dem_Init(NULL_PTR);
+    set_filter(PRIMARY, 0u);
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    uint16 count = 17u;
+    uint32 code = 0u;
+    uint8 status = 0u;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_NOT_OK, Dem_SetDTCFilter(1u, 0u, 1u, SERVICE, FALSE, 0u, FALSE));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetNumberOfFilteredDTC(0u, NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetNextFilteredDTC(0u, NULL_PTR, &status));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetNextFilteredDTC(0u, &code, NULL_PTR));
+    next_dtc(0x100u, 0x50u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_NOT_OK, Dem_SetDTCFilter(0u, 0u, 0u, PRIMARY, FALSE, 0u, FALSE));
+    no_dtc(E_NOT_OK);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_SetDTCFilter(0u, 0u, 1u, 7u, FALSE, 0u, FALSE));
+    no_dtc(E_NOT_OK);
+#endif
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_SetDTCFilter(0u, 0u, 1u, PRIMARY, TRUE,
+                               DEM_SEVERITY_CHECK_IMMEDIATELY, FALSE));
+#ifdef AOSAR_DEM_SEVERITY_NO_SEVERITY
+    dtc_count(1u);
+    next_dtc(VOLTAGE, 0x50u);
+#else
+    dtc_count(0u);
+#endif
+    no_dtc(DEM_NO_SUCH_ELEMENT);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_SetDTCFilter(0u, 1u, 1u, PRIMARY, TRUE, 0xe0u, FALSE));
+    dtc_count(0u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_NOT_OK, Dem_SetDTCFilter(0u, 0u, 1u, PRIMARY, FALSE, 0u, TRUE));
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    no_dtc(E_NOT_OK);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetNumberOfFilteredDTC(0u, &count));
+    TEST_ASSERT_EQUAL_UINT16(17u, count);
+#endif
+    set_filter(PRIMARY, 0u);
+    Dem_Shutdown();
+    boot();
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    no_dtc(E_NOT_OK);
+#endif
+    Dem_Shutdown();
+}
+
 /* A DTC profile without a snapshot table still has an empty filter. */
 static void test_frame_filter(void)
 {
@@ -1784,6 +1925,19 @@ int main(int argc, char **argv)
         if (strcmp(argv[1], "unlock_client") == 0) {
             return (int)Dem_EnableDTCRecordUpdate(1u);
         }
+        if (strcmp(argv[1], "dtc_filter_format") == 0) {
+            return (int)Dem_SetDTCFilter(0u, 0u, 0u, PRIMARY, FALSE, 0u, FALSE);
+        }
+        if (strcmp(argv[1], "dtc_filter_origin") == 0) {
+            return (int)Dem_SetDTCFilter(0u, 0u, 1u, 7u, FALSE, 0u, FALSE);
+        }
+        if (strcmp(argv[1], "dtc_filter_count") == 0) {
+            return (int)Dem_GetNumberOfFilteredDTC(0u, &size);
+        }
+        if (strcmp(argv[1], "dtc_filter_next") == 0) {
+            uint32 value = 0u;
+            return (int)Dem_GetNextFilteredDTC(0u, &value, &data);
+        }
         if (strcmp(argv[1], "filter_client") == 0) {
             return (int)Dem_SetFreezeFrameRecordFilter(1u, DEM_DTC_FORMAT_UDS);
         }
@@ -1898,6 +2052,8 @@ int main(int argc, char **argv)
     RUN_TEST(test_status);
     RUN_TEST(test_indicator);
     RUN_TEST(test_record_lock);
+    RUN_TEST(test_dtc_masks);
+    RUN_TEST(test_dtc_filter_errors);
     RUN_TEST(test_frame_filter);
     RUN_TEST(test_snapshot_selection);
     RUN_TEST(test_record_selection);

@@ -355,6 +355,126 @@ static void test_snapshot_numbers(void)
     TEST_ASSERT_EQUAL_UINT(before, calls);
 }
 
+/* Cross-check the primary list against both complete DTC selections. */
+static void verify_frame_list(void)
+{
+    const unsigned before = calls;
+    const uint32 codes[] = { SINGLE, GROUP_CODE };
+    uint16 matched = 0u;
+    uint16 n = 0xffffu;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_SetFreezeFrameRecordFilter(0u, DEM_DTC_FORMAT_UDS));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetNumberOfFreezeFrameRecords(0u, &n));
+    for (unsigned i = 0; i < 2u; ++i) {
+        selected(PRIMARY, codes[i]);
+        TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectFreezeFrameData(0u, 255u));
+        uint32 size = 0u;
+        TEST_ASSERT_EQUAL_UINT8(E_OK,
+                                Dem_GetSizeOfFreezeFrameSelection(0u, &size));
+        while (size > 0u) {
+            uint8 data[12];
+            uint16 length = sizeof data;
+            TEST_ASSERT_EQUAL_UINT8(
+                E_OK, Dem_GetNextFreezeFrameData(0u, data, &length));
+            TEST_ASSERT_TRUE(length > 0u && length <= size);
+            size -= length;
+            filtered(codes[i], data[0]);
+            ++matched;
+            filter_count(n);
+        }
+        snapshot_end();
+    }
+    TEST_ASSERT_EQUAL_UINT16(n, matched);
+    filter_end();
+    filter_end();
+    TEST_ASSERT_EQUAL_UINT(before, calls);
+}
+
+static void test_filter_lifecycle(void)
+{
+    start_filter(0u);
+    filter_end();
+    fail_event(1u);
+    filter_end();
+    verify_frame_list();
+    fail_event(2u);
+    verify_frame_list();
+    selected(PRIMARY, GROUP_CODE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
+    fail_event(65535u);
+    verify_frame_list();
+    clear(SERVICE, GROUP_CODE);
+    verify_frame_list();
+    fail_event(13u);
+    verify_frame_list();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCRecordUpdate(0u));
+    verify_frame_list();
+    clear(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
+    filter_count(0u);
+    filter_end();
+    fail_event(11u);
+    verify_frame_list();
+    fail_event(13u);
+    verify_frame_list();
+    clear(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    fail_event(1u);
+    verify_frame_list();
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_SetFreezeFrameRecordFilter(0u, DEM_DTC_FORMAT_UDS));
+    clear(PRIMARY, GROUP_CODE);
+    filter_count(0u);
+    filter_end();
+    fail_event(1u);
+    verify_frame_list();
+    Dem_Shutdown();
+    boot();
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    uint16 count = 778u;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetNumberOfFreezeFrameRecords(0u, &count));
+    TEST_ASSERT_EQUAL_UINT16(778u, count);
+#endif
+    verify_frame_list();
+}
+
+static void test_filter_sequence(void)
+{
+    uint32 seed = 0x4782u;
+    const uint16 events[] = { 1u, 2u, 11u, 13u, 65535u };
+    for (unsigned i = 0u; i < 512u; ++i) {
+        /* Reproduce the original 32-bit sequence, including wraparound. */
+        seed = (uint32)((uint64)seed * 48271u) % 2147483647u;
+        const uint32 op = seed % 32u;
+        const boolean odd = (op & 1u) != 0u;
+        if (op < 18u) {
+            report(events[(seed >> 9u) % 5u],
+                   odd ? DEM_EVENT_STATUS_FAILED : DEM_EVENT_STATUS_PASSED);
+            Dem_MainFunction();
+        } else if (op < 21u) {
+            clear(PRIMARY,
+                  (op == 18u) ? SINGLE : ((op == 19u) ? GROUP_CODE : URGENT));
+        } else if (op < 23u) {
+            clear((op == 21u) ? SERVICE : PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
+        } else if (op == 23u) {
+            Dem_Shutdown();
+            boot();
+        } else if (op < 28u) {
+            TEST_ASSERT_EQUAL_UINT8(E_OK,
+                                    Dem_RestartOperationCycle(odd ? 0u : 7u));
+            Dem_MainFunction();
+        } else {
+            selected(PRIMARY, GROUP_CODE);
+            TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
+            fail_event(odd ? 1u : 2u);
+            verify_frame_list();
+            TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCRecordUpdate(0u));
+        }
+        verify_frame_list();
+    }
+}
+
 static void test_snapshot_read(void)
 {
 #ifdef TEST_FRAME_POLICIES
@@ -1913,6 +2033,8 @@ int main(void)
     UNITY_BEGIN();
     RUN_TEST(test_snapshot_numbers);
     RUN_TEST(test_snapshot_read);
+    RUN_TEST(test_filter_lifecycle);
+    RUN_TEST(test_filter_sequence);
     RUN_TEST(test_locked_snapshot_retry);
     RUN_TEST(test_locked_frames);
 #ifdef AOSAR_DEM_PRESTORE_EVENT_COUNT
@@ -1976,7 +2098,9 @@ int main(void)
     RUN_TEST(test_multiple);
     RUN_TEST(test_last_number);
 #ifndef AOSAR_NATIVE_DEM_NVM
-    RUN_TEST(test_primary_limit);
+    if (Aosar_DemMemories[0].Capacity == 2u) {
+        RUN_TEST(test_primary_limit);
+    }
 #endif /* RAM profile */
 #endif /* defined(AOSAR_DEM_FREEZE_MULTIPLE) */
     if (Aosar_DemMemories[0].Capacity == 1u) {
