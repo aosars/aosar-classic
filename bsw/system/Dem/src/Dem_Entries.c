@@ -274,24 +274,6 @@ static boolean Dem_FilterReady(uint8 api, uint8 client, boolean provided)
     return TRUE;
 }
 
-/* SWS_Dem_00672, 00513. Only positive maxima can match. An unavailable
- * monitor contributes zero. A failed member excludes the whole code. */
-static sint8 Dem_FilterFdc(uint32 dtc)
-{
-    sint8 highest = 0;
-    for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
-        const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
-        if (link->DtcIndex == dtc) {
-            sint8 value = 0;
-            if ((Dem_GetFaultDetectionCounter(link->EventId, &value) == E_OK) &&
-                (value > highest)) {
-                highest = value;
-            }
-        }
-    }
-    return highest;
-}
-
 static boolean Dem_FilterMatch(uint32 dtc, uint8 *status, sint8 *fdc)
 {
     if (Dem_MemoryOf(dtc) != Dem_Filter.Memory) {
@@ -306,8 +288,9 @@ static boolean Dem_FilterMatch(uint32 dtc, uint8 *status, sint8 *fdc)
         return FALSE;
     }
     if (Dem_Filter.WithFdc) {
-        const sint8 highest = Dem_FilterFdc(dtc);
-        if ((highest <= 0) || (highest == 127)) {
+        /* SWS_Dem_00513. An unavailable member cannot add a positive hit. */
+        sint8 highest;
+        if (!Dem_DtcFdc(dtc, &highest) || (highest <= 0) || (highest == 127)) {
             return FALSE;
         }
         if (fdc != NULL_PTR) {

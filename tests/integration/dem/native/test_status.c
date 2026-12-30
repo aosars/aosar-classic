@@ -1386,6 +1386,7 @@ static sint8 supply;
 static Std_ReturnType supplyResult;
 static uint16 supplyCalls;
 static uint16 serviceCalls;
+static Std_ReturnType serviceResult = E_OK;
 
 Std_ReturnType App_DemGetFaultDetectionCounterSupply(sint8 *value)
 {
@@ -1398,8 +1399,79 @@ Std_ReturnType App_DemGetFaultDetectionCounterService(sint8 *value)
 {
     ++serviceCalls;
     *value = 50;
-    return E_OK;
+    return serviceResult;
 }
+
+#ifdef AOSAR_DEM_CURRENT_FDC
+static void test_current_fdc(void)
+{
+    uint8 data[5] = { 0u };
+    uint16 size = sizeof(data);
+    uint32 total = 0u;
+    Dem_Init(NULL_PTR);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    Dem_MainFunction();
+    select_code(PRIMARY, VOLTAGE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectExtendedDataRecord(0u, 2u));
+    supplyCalls = 0u;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetSizeOfExtendedDataRecordSelection(0u, &total));
+    TEST_ASSERT_EQUAL_UINT32(5u, total);
+    size = 4u;
+    TEST_ASSERT_EQUAL_UINT8(DEM_BUFFER_TOO_SMALL,
+                            Dem_GetNextExtendedDataRecord(0u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(0u, supplyCalls);
+    supplyResult = E_OK;
+    for (int i = -128; i <= 127; ++i) {
+        supply = (sint8)i;
+        TEST_ASSERT_EQUAL_UINT8(
+            E_OK, Dem_GetEventExtendedDataRecordEx(1u, 2u, data, &size));
+        TEST_ASSERT_EQUAL_UINT8((uint8)i, data[0]);
+        TEST_ASSERT_EQUAL_UINT8((uint8)i, data[3]);
+    }
+    TEST_ASSERT_EQUAL_UINT16(256u, supplyCalls);
+    /* Ignore the 127 written on failure. The other member is at -128. */
+    supplyResult = E_NOT_OK;
+    size = sizeof(data);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_GetNextExtendedDataRecord(0u, data, &size));
+    TEST_ASSERT_EQUAL_UINT8(2u, data[0]);
+    TEST_ASSERT_EQUAL_UINT8(0x80u, data[1]);
+    TEST_ASSERT_EQUAL_UINT8(0x80u, data[4]);
+    TEST_ASSERT_EQUAL_UINT16(257u, supplyCalls);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCRecordUpdate(0u));
+
+    /* Same number, no other member. Failure cannot publish the header
+     * or advance the selected record. */
+    report(65535u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    select_code(SERVICE, VOLTAGE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectExtendedDataRecord(0u, 2u));
+    (void)memset(data, 0xacu, sizeof(data));
+    serviceResult = DEM_E_NO_FDC_AVAILABLE;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_NOT_OK, Dem_GetEventExtendedDataRecordEx(65535u, 2u, data, &size));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetNextExtendedDataRecord(0u, data, &size));
+    TEST_ASSERT_EACH_EQUAL_UINT8(0xacu, data, sizeof(data));
+    TEST_ASSERT_EQUAL_UINT16(5u, size);
+    serviceResult = E_OK;
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_GetNextExtendedDataRecord(0u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(3u, size);
+    TEST_ASSERT_EQUAL_UINT8(2u, data[0]);
+    TEST_ASSERT_EQUAL_UINT8(50u, data[1]);
+
+    report(11u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetEventExtendedDataRecordEx(11u, 1u, data, &size));
+    TEST_ASSERT_EQUAL_UINT8(127u, data[0]);
+}
+#endif /* defined(AOSAR_DEM_CURRENT_FDC) */
 
 static void test_monitor_fdc(void)
 {
@@ -2547,6 +2619,9 @@ int main(int argc, char **argv)
     UNITY_BEGIN();
 #ifdef AOSAR_DEM_MONITOR_FDC_COUNT
     RUN_TEST(test_monitor_fdc);
+#ifdef AOSAR_DEM_CURRENT_FDC
+    RUN_TEST(test_current_fdc);
+#endif /* defined(AOSAR_DEM_CURRENT_FDC) */
     return UNITY_END();
 #endif /* defined(AOSAR_DEM_MONITOR_FDC_COUNT) */
 #ifdef TEST_FDC_LIMITS

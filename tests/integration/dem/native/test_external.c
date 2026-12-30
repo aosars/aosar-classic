@@ -962,9 +962,49 @@ static void test_ram_and_write_retry(void)
 
 #endif /* defined(AOSAR_DEM_NVM_EXTERNAL_BYTES) */
 
+#ifdef AOSAR_DEM_CURRENT_FDC
+static void test_live_and_saved(void)
+{
+    uint8 data[6];
+    uint16 size = sizeof(data);
+    fail_event(1u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetEventExtendedDataRecordEx(2u, 3u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(5u, size);
+    TEST_ASSERT_EQUAL_UINT8(127u, data[0]);
+    Dem_Shutdown();
+    voltage = 0x56u;
+    boot();
+    selected(PRIMARY, GROUP_CODE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectExtendedDataRecord(0u, 3u));
+    pass_event(1u);
+    /* Event 2 is still at zero. Only the internal byte changes. */
+    size = sizeof(data);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_GetNextExtendedDataRecord(0u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(6u, size);
+    TEST_ASSERT_EQUAL_UINT8(3u, data[0]);
+    TEST_ASSERT_EQUAL_UINT8(0u, data[1]);
+    TEST_ASSERT_EQUAL_UINT8(0x12u, data[2]);
+    TEST_ASSERT_EQUAL_UINT8(0x34u, data[3]);
+#ifdef AOSAR_DEM_OCCURRENCE
+    TEST_ASSERT_EQUAL_UINT8(1u, data[4]);
+#else
+    TEST_ASSERT_EQUAL_UINT8(0u, data[4]);
+#endif /* defined(AOSAR_DEM_OCCURRENCE) */
+    TEST_ASSERT_EQUAL_UINT8(0x12u, data[5]);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCRecordUpdate(0u));
+}
+#endif /* defined(AOSAR_DEM_CURRENT_FDC) */
+
 int main(void)
 {
     UNITY_BEGIN();
+#ifdef AOSAR_DEM_CURRENT_FDC
+    RUN_TEST(test_live_and_saved);
+    return UNITY_END();
+#endif /* defined(AOSAR_DEM_CURRENT_FDC) */
 #ifndef AOSAR_DEM_NVM_EXTERNAL_BYTES
     RUN_TEST(test_combined_edges);
 #endif /* !defined(AOSAR_DEM_NVM_EXTERNAL_BYTES) */

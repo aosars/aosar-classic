@@ -1788,6 +1788,29 @@ static Std_ReturnType Dem_Selection(uint8 api)
     return Dem_Selected.Result;
 }
 
+/* SWS_Dem_00672. Keep negative maxima for extended data. Only the
+ * filter applies the positive range after combining the live samples. */
+boolean Dem_DtcFdc(uint32 dtc, sint8 *highest)
+{
+    boolean found = FALSE;
+    sint8 maximum = 0;
+    for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
+        const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
+        if (link->DtcIndex == dtc) {
+            sint8 value;
+            if ((Dem_GetFaultDetectionCounter(link->EventId, &value) == E_OK) &&
+                (!found || (value > maximum))) {
+                maximum = value;
+                found = TRUE;
+            }
+        }
+    }
+    if (found) {
+        *highest = maximum;
+    }
+    return found;
+}
+
 /* SWS_Dem_01049, 00657. Apply the origin mask after combination. */
 boolean Dem_DtcStatus(uint32 dtc, uint8 *status)
 {
@@ -2344,15 +2367,30 @@ static Std_ReturnType Dem_ReadExtended(uint32 start, uint32 rows, uint8 *data,
     }
     /* SWS_Dem_00817: internal values remain live. */
     const Aosar_DemAgingStatusType age = Dem_EntryAging(dtc, TRUE);
-    const uint8 values[DEM_EXT_LAST] = {
-        [DEM_EXT_AGING_UP - 1u] = age.Up,
-        [DEM_EXT_AGING_DOWN - 1u] = age.Down,
-        [DEM_EXT_OVERFLOW - 1u] = Dem_Overflow(Dem_MemoryOf(dtc)) ? 1u : 0u,
+    uint8 values[DEM_EXT_LAST + 1u] = {
+        [DEM_EXT_AGING_UP] = age.Up,
+        [DEM_EXT_AGING_DOWN] = age.Down,
+        [DEM_EXT_OVERFLOW] = Dem_Overflow(Dem_MemoryOf(dtc)) ? 1u : 0u,
 #ifdef AOSAR_DEM_OCCURRENCE
-        [DEM_EXT_OCCURRENCE - 1u] = Dem_Occurrence(dtc),
+        [DEM_EXT_OCCURRENCE] = Dem_Occurrence(dtc),
 #endif /* defined(AOSAR_DEM_OCCURRENCE) */
-        [DEM_EXT_PRIORITY - 1u] = Dem_Priority(dtc)
+        [DEM_EXT_PRIORITY] = Dem_Priority(dtc)
     };
+#ifdef AOSAR_DEM_CURRENT_FDC
+    /* SWS_Dem_01045, 01084. Sample once before publishing any byte,
+     * including the record number. Conversion to uint8 is modulo 256. */
+    for (uint32 i = 0u; i < rows; ++i) {
+        const uint8 kind = Aosar_DemExtendedElements[start + i].Element;
+        if (kind == DEM_EXT_CURRENT_FDC) {
+            sint8 value;
+            if (!Dem_DtcFdc(dtc, &value)) {
+                return E_NOT_OK;
+            }
+            values[DEM_EXT_CURRENT_FDC] = (uint8)value;
+            break;
+        }
+    }
+#endif /* defined(AOSAR_DEM_CURRENT_FDC) */
     uint32 pos = 0u;
     if (header) {
         data[0] = Aosar_DemExtendedElements[start].RecordNumber;
@@ -2372,7 +2410,7 @@ static Std_ReturnType Dem_ReadExtended(uint32 start, uint32 rows, uint8 *data,
             continue;
         }
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
-        data[pos] = values[kind - 1u];
+        data[pos] = values[kind];
         ++pos;
     }
     *size = (uint16)length;

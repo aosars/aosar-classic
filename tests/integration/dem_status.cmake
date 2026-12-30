@@ -328,6 +328,35 @@ run_dem(OFF)
 # Run the valid binding under DET without the unrelated status stop cases.
 unset(suite)
 run_dem(ON)
+
+# Current FDC is opt-in. Repeat it in a combined record and reuse the
+# same number in user memory with a different layout.
+set(current "#define AOSAR_DEM_CURRENT_FDC STD_ON")
+set(elements "#define AOSAR_DEM_EXTENDED_ELEMENT_COUNT 9u")
+set(guard "#define AOSAR_DEMDTC_CFG_H")
+reject_change("${keys}" "${guard}" "${guard}\n${current}"
+    "Dem current FDC requires extended elements")
+change("${keys}" "${guard}" "${guard}\n${elements}")
+reject_change("${keys}" "${guard}" "${guard}\n${current}" "${bad}")
+change("${dtc}" "{ 0u, 0x01u, 1u }" "{ 0u, 0x01u, 0u }")
+change("${dtc}" "{ 1u, 0x02u, 3u }" "{ 1u, 0x02u, 0u }")
+change("${dtc}" "{ 1u, 0x02u, 1u }" "{ 1u, 0x02u, 0u }")
+change("${dtc}" "{ 3u, 0x02u, 3u }" "{ 3u, 0x02u, 0u }")
+reject_config("${bad}")
+change("${keys}" "${guard}" "${guard}\n${current}")
+reject_change("${keys}" "CURRENT_FDC STD_ON" "CURRENT_FDC STD_OFF"
+    "Invalid Dem current FDC switch")
+accept_config()
+if(cross)
+    reject_target("${keys}" "${current}" ""
+        "Inconsistent AOSAR_DEM_CURRENT_FDC")
+endif()
+run_dem(ON)
+change("${ecu}/src/CanIf_Cfg.c" ".CanId = AOSAR_CAN_FD_FLAG | 0x321u"
+    ".CanId = 0x321u")
+run_dem(OFF)
+write_input("${keys}" "${full_keys}")
+write_input("${dtc}" "${full_rows}")
 write_input("${h}" "${before_readers}")
 write_input("${c}" "${before_limits}")
 file(REMOVE "${externals}")

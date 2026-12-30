@@ -264,6 +264,18 @@ without a record header. For example, priority 42, no overflow and
 one completed cycle out of three give `2A 00 02 01` in priority,
 overflow, down, up order.
 
+`DEM_CURRENT_FDC` returns the highest available signed counter among
+the DTC's members. For example, −2 and −1 yield FF. A real zero beats
+both. Event and selected DTC reads sample each member once per record,
+even if the element occurs twice. Length queries and short buffers
+skip the callbacks. Locking the record protects stored samples while
+the counter remains live.
+
+The host skips members without a valid counter. If none are available,
+the read returns `E_NOT_OK` with the buffer, size and cursor unchanged.
+Retry the same record after the reader recovers. The zero fallback for
+filtering does not apply here.
+
 An event resolves its own memory and DTC. Combined members share one
 resident entry. The same UDS code in another origin can have a different
 record. Reads leave client selection, clear polling and NvM untouched.

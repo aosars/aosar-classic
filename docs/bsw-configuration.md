@@ -1819,11 +1819,16 @@ at 0xEF in both origins. Never configure the 0xFF wildcard.
 
 | Element | Internal value | One byte at read time |
 | --- | --- | --- |
+| 0 | `DEM_CURRENT_FDC` | Highest available signed FDC. −128 to −1 map to 0x80 to 0xFF, 0 to 127 map to 0x00 to 0x7F |
 | 1 | `DEM_AGINGCTR_UPCNT` | Completed cycles, default 0 |
 | 2 | `DEM_AGINGCTR_DOWNCNT` | Remaining cycles, default 255 |
 | 3 | `DEM_OVFLIND` | Destination overflow, 0 or 1 |
 | 4 | `DEM_DTC_PRIORITY` | Configured priority, 1 to 255 |
 | 5 | `DEM_OCCCTR` | Occurrence count of the resident entry, 1 to 255 |
+
+Define `AOSAR_DEM_CURRENT_FDC` as `STD_ON` in the DTC header exactly
+when an extended record uses element 0. Otherwise omit the macro to
+keep zero invalid. The live value adds no bytes to the DMC block.
 
 For an internal-only record, omit trigger and update settings. It uses
 no sample storage. For [external or mixed records](dem.md#external-extended-data)

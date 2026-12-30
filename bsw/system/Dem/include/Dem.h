@@ -246,7 +246,7 @@ Std_ReturnType Dem_GetEventFreezeFrameDataEx(Dem_EventIdType EventId,
  * @retval E_OK Returned the raw elements in configuration order.
  * @retval DEM_NO_SUCH_ELEMENT Missing entry, record or required sample.
  * @retval DEM_BUFFER_TOO_SMALL The complete record does not fit.
- * @retval E_NOT_OK Invalid arguments or phase, or this record is being sampled.
+ * @retval E_NOT_OK Invalid call, busy record or no valid current FDC.
  * @note Both outputs stay unchanged on failure. Serialize with Dem updates.
  *       With DET enabled invalid arguments or state stop the host.
  * @see SWS_Dem_01190, SWS_Dem_00477, SWS_Dem_00989, SWS_Dem_01062
@@ -582,7 +582,7 @@ Dem_GetSizeOfExtendedDataRecordSelection(uint8 ClientId,
  * @retval E_OK Record returned, zero bytes for an absent single record.
  * @retval DEM_NO_SUCH_ELEMENT Unsupported number or end of selection.
  * @retval DEM_BUFFER_TOO_SMALL Retry with a larger buffer.
- * @retval E_NOT_OK Missing selection, invalid arguments, phase or nested read.
+ * @retval E_NOT_OK Missing selection, invalid call, busy reader or no live FDC.
  * @see SWS_Dem_00239
  */
 Std_ReturnType Dem_GetNextExtendedDataRecord(uint8 ClientId, uint8 *DestBuffer,
