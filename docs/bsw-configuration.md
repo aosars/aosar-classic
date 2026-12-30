@@ -1738,8 +1738,8 @@ const uint16 Aosar_DemPrestoreNvMEvents[AOSAR_DEM_PRESTORE_NVM_COUNT] = {
 #define AOSAR_DEM_NVM_PRESTORE_BYTES 9u
 ```
 
-Apply the ordered rules below to the base version (9–18). Set the actual
-`AOSAR_DEM_NVM_STATE_VERSION` to 19 for an odd base or 20 for an even
+Apply the ordered rules below to the base version (9–18). Without persistent
+external records, set `AOSAR_DEM_NVM_STATE_VERSION` to 19 for an odd base or 20 for an even
 base. Keep the original frame section. Add one validity byte and one
 frame per listed event to `AOSAR_DEM_NVM_RECORD`. Increase the block
 only if needed. A 129-byte v17 record becomes 138 bytes in a 160-byte
@@ -1833,15 +1833,37 @@ Do not retain the pointer. The [fixture](../tests/integration/dem/native/Aosar_D
 uses selectors 6 and 7 for one and two bytes. A record with selectors
 4, 7, 5, 6 reserves three bytes and returns five.
 
+**Optional persistence.** Leave both macros below undefined for RAM
+external records. For persistent records use an ordered block and add
+both macros to `Aosar_DemNvM_Cfg.h` after selecting the prefix, including
+any persistent frames and event candidates.
+
+| Macro | Value |
+| --- | --- |
+| `AOSAR_DEM_NVM_EXTERNAL_BASE` | Exact v9–v20 prefix version, before adding external records |
+| `AOSAR_DEM_NVM_EXTERNAL_BYTES` | `AOSAR_DEM_EXTERNAL_RECORD_COUNT` + `AOSAR_DEM_DTC_COUNT` + `AOSAR_DEM_EXTERNAL_BYTES` |
+
+Set the final `AOSAR_DEM_NVM_STATE_VERSION` to 21 for an odd prefix or
+22 for an even prefix. For a v20 prefix keep `AOSAR_DEM_NVM_PRESTORE_BASE`
+and its candidate size. Add the external size once to `AOSAR_DEM_NVM_RECORD`
+and check the block capacity. Include a gate byte even for a DTC without
+an FDC record, always zero in that case. Thirteen external records, five
+DTCs and fifteen sample bytes add 33 bytes. Issue a new layout ID binding
+the prefix and final versions, record owners, numbers, order, trigger and
+update policies, element order, widths, offsets, reader identities and
+FDC sources and cycles. The host checks ID agreement, not how an ECU
+derives its ID. Changing layout requires explicit initialization or an
+application migration.
+
 For selector 5, define `AOSAR_DEM_OCCURRENCE`
 as `STD_ON` in `Aosar_DemDtc_Cfg.h`. Otherwise omit the macro.
 Validation rejects counting if no mapped record uses selector 5.
 When enabled, each memory supplies an `Aosar_DemOccurrenceType Occurrence` field.
 Set `AOSAR_DEM_PROCESS_OCCCTR_CDTC` (0) or `AOSAR_DEM_PROCESS_OCCCTR_TF` (1)
 per [counter policy](dem.md#occurrence-counters). This profile supports
-non-OBD UDS. Use RAM, DMC v10, v12, v14, v16, v18 or v20 for the counters.
+non-OBD UDS. Use RAM, DMC v10, v12, v14, v16, v18, v20 or v22 for the counters.
 
-For v10, v12, v14, v16, v18 and v20, count mappings whose cycle row has `Adaptable` set and
+For v10, v12, v14, v16, v18, v20 and v22, count mappings whose cycle row has `Adaptable` set and
 whose memory uses CDTC processing. If positive, define
 `AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT` in the DTC header to that count.
 Count each qualifying member, even in a combined entry. Omit the macro
@@ -1871,7 +1893,7 @@ in `Aosar_DemNvM_Cfg.h`. Leave these inputs unchanged on v2–v5 ECUs.
   two bytes per memory and two (v9, v11, v13, v15, v17) or three (v10, v12, v14, v16, v18)
   per slot to the shutdown record with the same aging and lamp sections.
   Capacities 2 and 1 add 10 or 13 bytes respectively.
-- Only for v11–v18, define `AOSAR_DEM_NVM_FREEZE_BYTES` as
+- Only for base versions v11–v18, define `AOSAR_DEM_NVM_FREEZE_BYTES` as
   `AOSAR_DEM_DTC_COUNT` plus `AOSAR_DEM_FREEZE_BYTES` and, for v15–v18,
   `AOSAR_DEM_FREEZE_RECORD_COUNT`. Use v17 or v18 exactly when the
   stored records include FDC_THRESHOLD. Add another `AOSAR_DEM_DTC_COUNT`
@@ -1904,7 +1926,7 @@ from the image format and native status support. Native and Generic
 builds reject a predefinition, including `STD_OFF`. A counter client
 must preserve the application's remaining state.
 
-Match the layout ID, DMC version (2–5, 9–20), section counts and exact record
+Match the layout ID, DMC version (2–5, 9–22), section counts and exact record
 length. Only configured sections contribute bytes. A registry without
 bindings adds no storage. Both builds check field widths, dimensions,
 combination and optional FDC settings. Check target-only changes to

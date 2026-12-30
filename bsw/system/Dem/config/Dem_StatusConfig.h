@@ -44,6 +44,17 @@
 #endif /* Required external record tables */
 #endif /* External records */
 
+#ifdef AOSAR_DEM_NVM_EXTERNAL_BYTES
+#if !defined(AOSAR_NATIVE_DEM_NVM) || !defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT)
+#error "Nonvolatile Dem external data requires record tables and NvM"
+#else
+_Static_assert(DEM_EXTERNAL_BYTES ==
+                   ((uint64)(AOSAR_DEM_EXTERNAL_RECORD_COUNT) +
+                    (AOSAR_DEM_DTC_COUNT) + (AOSAR_DEM_EXTERNAL_BYTES)),
+               "Invalid Dem external storage size");
+#endif /* Ordered external records */
+#endif /* defined(AOSAR_DEM_NVM_EXTERNAL_BYTES) */
+
 #if defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) != defined(AOSAR_DEM_FREEZE_BYTES)
 #error "Dem freeze frames require both element and byte counts"
 #elif defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) && !defined(AOSAR_NATIVE_DEM_DTC)
@@ -341,7 +352,7 @@ _Static_assert((AOSAR_DEM_NVM_RECORD) ==
                     ((uint32)DEM_EVENT_BYTES * (AOSAR_DEM_EVENT_COUNT)) +
                     DEM_FIRST_ROWS + (2UL * DEM_AGING_ROWS) +
                     (2UL * DEM_LAMP_ROWS) + DEM_ENTRY_BYTES + DEM_FRAME_BYTES +
-                    DEM_PRESTORE_BYTES),
+                    DEM_PRESTORE_BYTES + DEM_EXTERNAL_BYTES),
                "Invalid Dem status storage");
 #endif /* defined(AOSAR_NATIVE_DEM_NVM) */
 

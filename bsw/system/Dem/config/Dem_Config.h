@@ -21,7 +21,27 @@
 #include "Std_Types.h"
 #ifdef AOSAR_NATIVE_DEM_NVM
 #include "Aosar_DemNvM_Cfg.h"
-/* A counter-only client must preserve both optional tails verbatim. */
+/* A counter-only client must preserve the optional tails verbatim. */
+#if defined(AOSAR_DEM_NVM_EXTERNAL_BYTES) != \
+    defined(AOSAR_DEM_NVM_EXTERNAL_BASE)
+#error "Incomplete Dem nonvolatile external data"
+#elif defined(AOSAR_DEM_NVM_EXTERNAL_BYTES)
+#ifndef AOSAR_DEM_NVM_ENTRY_COUNT
+#error "Nonvolatile Dem external data requires ordered entries"
+#endif /* !defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
+#define DEM_EXTERNAL_BASE  (AOSAR_DEM_NVM_EXTERNAL_BASE)
+#define DEM_EXTERNAL_BYTES (AOSAR_DEM_NVM_EXTERNAL_BYTES)
+_Static_assert((DEM_EXTERNAL_BYTES >= 3u) &&
+                   ((uint64)DEM_EXTERNAL_BYTES <= 65535u) &&
+                   (DEM_EXTERNAL_BASE >= 9u) && (DEM_EXTERNAL_BASE <= 20u) &&
+                   ((AOSAR_DEM_NVM_STATE_VERSION) ==
+                    (21u + ((DEM_EXTERNAL_BASE - 9u) % 2u))),
+               "Invalid Dem external data version");
+#else
+#define DEM_EXTERNAL_BASE  (AOSAR_DEM_NVM_STATE_VERSION)
+#define DEM_EXTERNAL_BYTES 0u
+#endif /* External record tail */
+
 #if defined(AOSAR_DEM_NVM_PRESTORE_BYTES) != \
     defined(AOSAR_DEM_NVM_PRESTORE_BASE)
 #error "Incomplete Dem nonvolatile prestorage"
@@ -34,11 +54,11 @@
 _Static_assert((DEM_PRESTORE_BYTES >= 2u) &&
                    ((uint64)DEM_PRESTORE_BYTES <= 65535u) &&
                    (DEM_PREFIX_VERSION >= 9u) && (DEM_PREFIX_VERSION <= 18u) &&
-                   ((AOSAR_DEM_NVM_STATE_VERSION) ==
+                   (DEM_EXTERNAL_BASE ==
                     (19u + ((DEM_PREFIX_VERSION - 9u) % 2u))),
                "Invalid Dem prestorage version");
 #else
-#define DEM_PREFIX_VERSION (AOSAR_DEM_NVM_STATE_VERSION)
+#define DEM_PREFIX_VERSION DEM_EXTERNAL_BASE
 #define DEM_PRESTORE_BYTES 0u
 #endif /* Candidate tail */
 #ifdef AOSAR_DEM_NVM_FREEZE_BYTES
@@ -198,7 +218,7 @@ _Static_assert(((DEM_PREFIX_VERSION == DEM_ORDERED_BASE) ||
                "Invalid Dem entry storage");
 /* Even opaque state needs one origin and its declared slots. */
 #define DEM_MIN_ENTRY_BYTES \
-    (2UL + DEM_FRAME_BYTES + DEM_PRESTORE_BYTES + \
+    (2UL + DEM_FRAME_BYTES + DEM_PRESTORE_BYTES + DEM_EXTERNAL_BYTES + \
      (((DEM_PREFIX_VERSION == DEM_ORDERED_BASE) ? 2UL : 3UL) * \
       (AOSAR_DEM_NVM_ENTRY_COUNT)))
 #elif defined(AOSAR_DEM_NVM_STATE_VERSION)
