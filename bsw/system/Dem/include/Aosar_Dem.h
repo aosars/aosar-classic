@@ -36,12 +36,13 @@ Std_ReturnType Dem_RestartOperationCycle(uint8 OperationCycleId);
 #ifdef AOSAR_NATIVE_DEM_DTC
 #ifdef AOSAR_DEM_PRESTORE_EVENT_COUNT
 /**
- * @brief Sample one event synchronously into a volatile slot.
+ * @brief Sample one event synchronously into the RAM pool.
  * @param[in] EventId Enabled event, independent of its combined DTC.
  * @retval E_OK Created or replaced the event's candidate.
  * @retval E_NOT_OK Invalid phase or event, disabled or pool full.
  * @note Host substitute for the RTE operation. Serialize with Dem processing.
- * @see SWS_Dem_00188, SWS_Dem_00808
+ * @note Only events selected for NvM retain unused samples at shutdown.
+ * @see SWS_Dem_00188, SWS_Dem_00808, SWS_Dem_01320
  */
 Std_ReturnType Dem_PrestoreFreezeFrame(Dem_EventIdType EventId);
 

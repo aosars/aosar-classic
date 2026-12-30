@@ -118,6 +118,23 @@ static inline uint32 Dem_FrameWidth(uint32 dtc, uint32 reserved)
  * @note Calls the configured readers synchronously in the serial task.
  */
 void Dem_Capture(uint32 dtc, uint8 api);
+
+#ifdef AOSAR_DEM_PRESTORE_NVM_COUNT
+/**
+ * @brief Return the unconsumed candidate for a serialized save.
+ * @param[in] event Validated event index.
+ * @return Frame bytes or NULL_PTR for an empty row.
+ */
+const uint8 *Dem_CandidateData(uint32 event);
+
+/**
+ * @brief Recover one occupied row after validating the complete image.
+ * @param[in] event Validated event index.
+ * @param[in] data Candidate bytes in configured element order.
+ * @param[in] width Validated single-frame length.
+ */
+void Dem_RestoreCandidate(uint32 event, const uint8 *data, uint32 width);
+#endif /* defined(AOSAR_DEM_PRESTORE_NVM_COUNT) */
 #endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
 
 /**

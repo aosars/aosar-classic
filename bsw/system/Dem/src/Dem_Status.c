@@ -72,6 +72,13 @@ typedef struct
     boolean Repeated; /**< That pass came between two failures. */
 #endif                /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
 #ifdef AOSAR_DEM_PRESTORE_EVENT_COUNT
+#ifdef AOSAR_DEM_PRESTORE_NVM_COUNT
+    boolean EarlyPass;     /**< Pass before the first queued failure. */
+    boolean EarlyRecovery; /**< Pass after a queued failure. */
+#ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
+    uint8 PassLimit; /**< Lowest threshold before the first early pass. */
+#endif               /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
+#endif               /* defined(AOSAR_DEM_PRESTORE_NVM_COUNT) */
     uint8
         Triggers; /**< Transitions owned by this member, before DTC filtering. */
 #ifdef DEM_COUNT_RISES
@@ -234,6 +241,10 @@ typedef struct
     uint16 Owner;    /**< Event index plus one. Zero denotes a free slot. */
     uint16 Dtc;      /**< Mapped DTC index while the slot is occupied. */
     boolean Expired; /**< Release after an earlier capture in this batch. */
+#if defined(AOSAR_DEM_PRESTORE_NVM_COUNT) && \
+    defined(AOSAR_DEM_FREEZE_RECORD_COUNT)
+    boolean ConfirmationOnly; /**< Restored trip ended before a new failure. */
+#endif                        /* Stored candidates with configured records */
     uint8 Data[AOSAR_DEM_PRESTORE_WIDTH]; /**< One frame in element order. */
 } Dem_PrestoreType;
 static Dem_PrestoreType Dem_Prestored[AOSAR_DEM_PRESTORE_SLOTS];
@@ -765,6 +776,53 @@ static uint32 Dem_PrestoreSlot(uint32 owner)
     return AOSAR_DEM_PRESTORE_SLOTS;
 }
 
+#ifdef AOSAR_DEM_PRESTORE_NVM_COUNT
+const uint8 *Dem_CandidateData(uint32 event)
+{
+    const uint32 slot = Dem_PrestoreSlot(event + 1u);
+    if ((slot < (AOSAR_DEM_PRESTORE_SLOTS)) && !Dem_Prestored[slot].Expired) {
+        return Dem_Prestored[slot].Data;
+    }
+    return NULL_PTR;
+}
+
+void Dem_RestoreCandidate(uint32 event, const uint8 *data, uint32 width)
+{
+    /* SWS_Dem_00465. A pass before Init can end a restored failure.
+     * A later pass must still let an earlier queued failure sample. */
+    const Dem_UpdateType *update = &Dem_Pending[event];
+    const uint32 dtc = Dem_EventDtc(event);
+    const boolean ended = update->EarlyPass && Dem_AllowsPass(event) &&
+                          ((Dem_History[event].Bits & DEM_UDS_STATUS_TF) != 0u);
+#ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
+    /* A lowered threshold may already have confirmed the old trip.
+     * Never lend that candidate to a new failure after the pass. */
+    if (ended && ((update->PassLimit == 0u) ||
+                  (Dem_PriorTrips(&Dem_History[event]) < update->PassLimit) ||
+                  !Dem_FrameRequested(dtc, DEM_UDS_STATUS_CDTC))) {
+        return;
+    }
+#else
+    if (ended) {
+        return;
+    }
+#endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
+    const uint32 slot = Dem_PrestoreSlot(0u);
+    if (slot < (AOSAR_DEM_PRESTORE_SLOTS)) {
+        Dem_PrestoreType *sample = &Dem_Prestored[slot];
+        sample->Owner = (uint16)(event + 1u);
+        sample->Dtc = (uint16)dtc;
+        sample->Expired = ended || update->EarlyRecovery;
+#ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
+        sample->ConfirmationOnly = ended;
+#endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
+        for (uint32 i = 0u; i < width; ++i) {
+            sample->Data[i] = data[i];
+        }
+    }
+}
+#endif /* defined(AOSAR_DEM_PRESTORE_NVM_COUNT) */
+
 /* Called before incrementing the provisional count. Multiple rises of
  * one event can straddle the prefix suppressed by restored history. */
 static void Dem_BindRise(uint32 event, uint32 dtc)
@@ -1002,6 +1060,20 @@ boolean Dem_Record(uint32 index, boolean failed)
                 ((state->Bits & DEM_UDS_STATUS_TFTOC) == 0u))) {
 #ifdef AOSAR_NATIVE_DEM_DTC
 #ifdef AOSAR_DEM_PRESTORE_EVENT_COUNT
+#ifdef AOSAR_DEM_PRESTORE_NVM_COUNT
+        if (Dem_AwaitingHistory) {
+            if (update->Failed) {
+                update->EarlyRecovery = TRUE;
+            } else if (!update->EarlyPass) {
+                update->EarlyPass = TRUE;
+#ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
+                update->PassLimit = update->Limit;
+#endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
+            } else {
+                /* Further passes do not end another trip. */
+            }
+        }
+#endif /* defined(AOSAR_DEM_PRESTORE_NVM_COUNT) */
         /* SWS_Dem_00465. A pass without a falling TF is insufficient.
          * Keep a candidate for a failure already queued in this batch. */
         if ((Dem_ReportedMonitor(index) & DEM_MONITOR_STATUS_TF) != 0u) {
@@ -1679,6 +1751,10 @@ Std_ReturnType Dem_PrestoreFreezeFrame(Dem_EventIdType EventId)
     sample->Owner = (uint16)(event + 1u);
     sample->Dtc = (uint16)dtc;
     sample->Expired = FALSE;
+#if defined(AOSAR_DEM_PRESTORE_NVM_COUNT) && \
+    defined(AOSAR_DEM_FREEZE_RECORD_COUNT)
+    sample->ConfirmationOnly = FALSE;
+#endif /* Stored candidates with configured records */
     const uint32 previous = Dem_Capturing;
     Dem_Capturing = dtc + 1u;
     Dem_ReadSample(dtc, Dem_FrameStart(dtc), sample->Data, 0x06u);
@@ -1701,9 +1777,16 @@ Std_ReturnType Dem_ClearPrestoredFreezeFrame(Dem_EventIdType EventId)
 }
 
 /* Match a repeated trigger to its position in the task batch. */
-static boolean Dem_MatchesSample(const Dem_UpdateType *sample, uint8 trigger,
-                                 uint32 ordinal)
+static boolean Dem_MatchesSample(const Dem_PrestoreType *candidate,
+                                 uint8 trigger, uint32 ordinal)
 {
+#if defined(AOSAR_DEM_PRESTORE_NVM_COUNT) && \
+    defined(AOSAR_DEM_FREEZE_RECORD_COUNT)
+    if (candidate->ConfirmationOnly && (trigger != DEM_UDS_STATUS_CDTC)) {
+        return FALSE;
+    }
+#endif /* Stored candidates with configured records */
+    const Dem_UpdateType *sample = &Dem_Pending[candidate->Owner - 1u];
     if ((sample->Triggers & trigger) == 0u) {
         return FALSE;
     }
@@ -1727,16 +1810,18 @@ static void Dem_SampleFrame(uint32 dtc, uint32 first, uint32 shift,
     uint8 *data = &Dem_FrameData[Aosar_DemFreezeElements[first].Offset + shift];
 #ifdef AOSAR_DEM_PRESTORE_EVENT_COUNT
     for (uint32 i = 0u; i < (AOSAR_DEM_PRESTORE_SLOTS); ++i) {
-        const Dem_PrestoreType *sample = &Dem_Prestored[i];
+        Dem_PrestoreType *sample = &Dem_Prestored[i];
         if ((sample->Owner != 0u) && (sample->Dtc == dtc) &&
-            Dem_MatchesSample(&Dem_Pending[sample->Owner - 1u], trigger,
-                              ordinal)) {
+            Dem_MatchesSample(sample, trigger, ordinal)) {
             const uint32 width =
                 Dem_FrameWidth(dtc, Dem_FrameOffset(dtc + 1u) -
                                         Aosar_DemFreezeElements[first].Offset);
             for (uint32 j = 0u; j < width; ++j) {
                 data[j] = sample->Data[j];
             }
+            /* All matching records can still borrow the bytes. An
+             * immediate write must retire the saved candidate now. */
+            sample->Expired = TRUE;
             return;
         }
     }

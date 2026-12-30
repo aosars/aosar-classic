@@ -1340,8 +1340,31 @@ const uint16 Aosar_DemPrestoreEvents[AOSAR_DEM_PRESTORE_EVENT_COUNT] = {
 按 EventId 严格递增列出启用 `DemFFPrestorageSupported` 的事件。
 每个事件都须映射到有快照元素的 DTC。槽数取 `DemMaxNumberPrestoredFF`，启用时为 1～255。
 宽度取各启用事件单帧元素长度之和的最大值，与记录数无关。
-样本区占槽数乘以宽度的字节数，另有管理字段。`DemFFPrestorageInNvm` 须省略或为假。
-主机读取投影表，不持久化未使用的候选。此选项不改变 DMC 版本、块长和布局 ID。
+样本区占槽数乘以宽度的字节数，另有管理字段。
+
+若所有事件的 `DemFFPrestorageInNvm` 均省略或为假，省略下列四项，RAM 预存储不改变版本、
+块长和布局 ID。否则启用有序存储，按 EventId 严格递增列出允许预存且需要持久化的事件。
+下例中事件 1 和 11 的单帧分别占 6 字节和 1 字节，事件 2 仅驻留 RAM。
+
+```c
+/* Aosar_DemDtc_Cfg.h */
+#define AOSAR_DEM_PRESTORE_NVM_COUNT 2u
+extern const uint16 Aosar_DemPrestoreNvMEvents[AOSAR_DEM_PRESTORE_NVM_COUNT];
+/* Aosar_DemDtc_Cfg.c */
+const uint16 Aosar_DemPrestoreNvMEvents[AOSAR_DEM_PRESTORE_NVM_COUNT] = {
+    1u, 11u
+};
+/* Aosar_DemNvM_Cfg.h */
+#define AOSAR_DEM_NVM_PRESTORE_BASE 17u
+#define AOSAR_DEM_NVM_PRESTORE_BYTES 9u
+```
+
+按下文规则计算基础版本（9～18）。奇数基础版本将实际 `AOSAR_DEM_NVM_STATE_VERSION`
+设为 19，偶数设为 20。保留原快照段，每个列出的事件在 `AOSAR_DEM_NVM_RECORD`
+中增加一个有效字节和一帧数据，块长不足时才扩容。例如 160 字节块中的版本 17 记录
+从 129 增至 138 字节。新布局 ID 须绑定基础版本、持久化事件列表、预存池容量、DTC 映射、
+DID、元素顺序、宽度和读取函数，即使正式记录仅驻留 RAM 也要绑定。
+主机检查投影表和各处 ID 的一致性。语义变化时生成器须更新 ID。
 
 每码的行数即容量。无配置编号记录时省略记录宏和数组。Classic 校验投影表，
 生成器检查原始参数依赖（SWS_Dem_CONSTR_06127 和 06129）。
@@ -1395,9 +1418,9 @@ const uint16 Aosar_DemPrestoreEvents[AOSAR_DEM_PRESTORE_EVENT_COUNT] = {
 若开启计数但没有映射记录使用编号 5，配置检查会拒绝该配置。
 开启计数后，每个存储区提供 `Aosar_DemOccurrenceType Occurrence` 字段，
 按[计数策略](dem.zh-CN.md#发生次数)选择 `AOSAR_DEM_PROCESS_OCCCTR_CDTC`（0）
-或 `AOSAR_DEM_PROCESS_OCCCTR_TF`（1）。此配置面向非 OBD UDS，计数使用 RAM 或 DMC 版本 10、12、14、16、18。
+或 `AOSAR_DEM_PROCESS_OCCCTR_TF`（1）。此配置面向非 OBD UDS，计数使用 RAM 或 DMC 版本 10、12、14、16、18、20。
 
-版本 10、12、14、16 和 18 统计循环配置中 `Adaptable` 为真且所属存储区采用 CDTC 策略的映射事件数。
+版本 10、12、14、16、18 和 20 统计循环配置中 `Adaptable` 为真且所属存储区采用 CDTC 策略的映射事件数。
 大于零时在 DTC 头文件中把 `AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT` 定义为该数值。
 组合条目中的每个符合条件的成员单独计入。数量为零、仅用 RAM 或采用早期版本时省略此宏。
 Dem 在 PreInit 接受上报前核对数量。该值仅决定启动所需 RAM。
@@ -1407,7 +1430,7 @@ Dem 在 PreInit 接受上报前核对数量。该值仅决定启动所需 RAM。
 
 - 未启用发生次数时将 `AOSAR_DEM_NVM_STATE_VERSION` 定义为 9，启用时为 10。
   持久化计算编号快照时，单条分别使用 11 和 12，多条分别使用 13 和 14。
-  只要持久化配置编号记录，分别使用 15 和 16。
+  持久化配置编号记录时分别使用 15 和 16，含 FDC 阈值记录时分别使用 17 和 18。
   版本 9 和 10 只在 RAM 中保存快照。
   `AOSAR_DEM_NVM_ENTRY_COUNT`
   等于所有存储区容量之和，含空槽。其他版本省略此宏。原生状态所有者要求有 DTC 表，
@@ -1445,7 +1468,7 @@ Classic 按镜像格式和原生状态支持推导 `DEM_OWNS_BLOCK`。
 原生和 Generic 构建均拒绝预定义该宏，即使取值为 `STD_OFF`。
 仅管理计数的客户端必须保留应用持有的其他状态。
 
-布局 ID、DMC 版本（2～5、9～18）、分段数量和记录长度须匹配。只计算启用的段，
+布局 ID、DMC 版本（2～5、9～20）、分段数量和记录长度须匹配。只计算启用的段，
 仅注册灯 ID 不占存储空间。两端检查字段位宽、表容量、组合和可选 FDC 设置。
 目标端单独变更的表初始化值仍须另行核对。
 

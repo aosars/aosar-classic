@@ -13,6 +13,15 @@ const uint16 Aosar_DemPrestoreEvents[AOSAR_DEM_PRESTORE_EVENT_COUNT] = {
     1u, 2u, 65535u
 };
 #endif /* defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) */
+#ifdef AOSAR_DEM_PRESTORE_NVM_COUNT
+const uint16 Aosar_DemPrestoreNvMEvents[AOSAR_DEM_PRESTORE_NVM_COUNT] = {
+#if (AOSAR_DEM_PRESTORE_NVM_COUNT) == 3u
+    1u, 2u, 65535u
+#else
+    1u, 65535u
+#endif /* All three events or a subset */
+};
+#endif /* defined(AOSAR_DEM_PRESTORE_NVM_COUNT) */
 
 #ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
 #ifdef AOSAR_DEM_FREEZE_RECORD_COUNT

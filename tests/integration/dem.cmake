@@ -151,6 +151,19 @@ change("${block}" "STATE_VERSION 17u" "STATE_VERSION 18u")
 reject_change("${block}" "STATE_VERSION 18u" "STATE_VERSION 19u"
     "Invalid Dem entry storage")
 run_dem(OFF)
+# A counter-only client must preserve an occupied candidate as well.
+change("${block}" "NVM_RECORD 85u" "NVM_RECORD 88u")
+change("${block}" "STATE_VERSION 18u"
+    "STATE_VERSION 20u\n#define AOSAR_DEM_NVM_PRESTORE_BASE 18u\n#define AOSAR_DEM_NVM_PRESTORE_BYTES 3u")
+reject_change("${block}" "PRESTORE_BASE 18u" "PRESTORE_BASE 17u"
+    "Invalid Dem prestorage version")
+reject_change("${block}" "NVM_RECORD 88u" "NVM_RECORD 87u"
+    "Invalid shared Dem image")
+run_dem(OFF)
+change("${block}" "NVM_RECORD 88u" "NVM_RECORD 86u")
+change("${block}" "STATE_VERSION 20u" "STATE_VERSION 19u")
+change("${block}" "PRESTORE_BASE 18u" "PRESTORE_BASE 17u")
+run_dem(OFF)
 write_input("${block}" "${shared}")
 accept_config()
 

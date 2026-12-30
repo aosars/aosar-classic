@@ -1719,9 +1719,34 @@ increasing order. Each needs a DTC with snapshot elements. Set the slot
 count to `DemMaxNumberPrestoredFF` (1–255 when enabled). Width is the
 maximum sum of element sizes for one enabled event, independent of
 record count. Sample data require slots × width bytes plus bookkeeping.
-Leave `DemFFPrestorageInNvm` absent or false. The host consumes the
-projected table. It does not persist unused candidates or change the
-DMC version, block length or layout ID for this option.
+If `DemFFPrestorageInNvm` is absent or false for every event, omit all
+four inputs below. RAM prestorage leaves the version, size and layout ID
+unchanged. Otherwise use ordered storage and project just the enabled
+events in strictly increasing EventId order. This example persists events
+1 and 11 with frame widths 6 and 1. Event 2 remains volatile.
+
+```c
+/* Aosar_DemDtc_Cfg.h */
+#define AOSAR_DEM_PRESTORE_NVM_COUNT 2u
+extern const uint16 Aosar_DemPrestoreNvMEvents[AOSAR_DEM_PRESTORE_NVM_COUNT];
+/* Aosar_DemDtc_Cfg.c */
+const uint16 Aosar_DemPrestoreNvMEvents[AOSAR_DEM_PRESTORE_NVM_COUNT] = {
+    1u, 11u
+};
+/* Aosar_DemNvM_Cfg.h */
+#define AOSAR_DEM_NVM_PRESTORE_BASE 17u
+#define AOSAR_DEM_NVM_PRESTORE_BYTES 9u
+```
+
+Apply the ordered rules below to the base version (9–18). Set the actual
+`AOSAR_DEM_NVM_STATE_VERSION` to 19 for an odd base or 20 for an even
+base. Keep the original frame section. Add one validity byte and one
+frame per listed event to `AOSAR_DEM_NVM_RECORD`. Increase the block
+only if needed. A 129-byte v17 record becomes 138 bytes in a 160-byte
+block. Bind the base, persistent event list, pool capacity, DTC mappings,
+DIDs, element order, widths and readers to a new layout ID, including
+when captured records stay in RAM. The host checks the tables and ID
+agreement. The generator must change the ID when those semantics change.
 
 Use the row count as that DTC's capacity. Omit the record macro and
 array if no DTC uses configured records. Classic validates the projected
@@ -1786,9 +1811,9 @@ Validation rejects counting if no mapped record uses selector 5.
 When enabled, each memory supplies an `Aosar_DemOccurrenceType Occurrence` field.
 Set `AOSAR_DEM_PROCESS_OCCCTR_CDTC` (0) or `AOSAR_DEM_PROCESS_OCCCTR_TF` (1)
 per [counter policy](dem.md#occurrence-counters). This profile supports
-non-OBD UDS. Use RAM, DMC v10, v12, v14, v16 or v18 for the counters.
+non-OBD UDS. Use RAM, DMC v10, v12, v14, v16, v18 or v20 for the counters.
 
-For v10, v12, v14, v16 and v18, count mappings whose cycle row has `Adaptable` set and
+For v10, v12, v14, v16, v18 and v20, count mappings whose cycle row has `Adaptable` set and
 whose memory uses CDTC processing. If positive, define
 `AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT` in the DTC header to that count.
 Count each qualifying member, even in a combined entry. Omit the macro
@@ -1801,7 +1826,8 @@ in `Aosar_DemNvM_Cfg.h`. Leave these inputs unchanged on v2–v5 ECUs.
 - Set `AOSAR_DEM_NVM_STATE_VERSION` to 9 without occurrence counters
   or 10 with them. For persistent calculated records use 11 or 12 for
   single records and 13 or 14 for multiple records. If any persistent
-  records use configured numbering, use 15 or 16. Versions 9 and 10 keep
+  records use configured numbering, use 15 or 16, or 17 or 18 with FDC
+  threshold records. Versions 9 and 10 keep
   all snapshots in RAM. Define
   `AOSAR_DEM_NVM_ENTRY_COUNT` as the sum of all capacities, including
   unused slots. Do not define the latter for other versions. The native
@@ -1850,7 +1876,7 @@ from the image format and native status support. Native and Generic
 builds reject a predefinition, including `STD_OFF`. A counter client
 must preserve the application's remaining state.
 
-Match the layout ID, DMC version (2–5, 9–18), section counts and exact record
+Match the layout ID, DMC version (2–5, 9–20), section counts and exact record
 length. Only configured sections contribute bytes. A registry without
 bindings adds no storage. Both builds check field widths, dimensions,
 combination and optional FDC settings. Check target-only changes to

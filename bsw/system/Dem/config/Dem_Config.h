@@ -21,15 +21,35 @@
 #include "Std_Types.h"
 #ifdef AOSAR_NATIVE_DEM_NVM
 #include "Aosar_DemNvM_Cfg.h"
+/* A counter-only client must preserve both optional tails verbatim. */
+#if defined(AOSAR_DEM_NVM_PRESTORE_BYTES) != \
+    defined(AOSAR_DEM_NVM_PRESTORE_BASE)
+#error "Incomplete Dem nonvolatile prestorage"
+#elif defined(AOSAR_DEM_NVM_PRESTORE_BYTES)
+#ifndef AOSAR_DEM_NVM_ENTRY_COUNT
+#error "Nonvolatile Dem prestorage requires ordered entries"
+#endif /* !defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
+#define DEM_PREFIX_VERSION (AOSAR_DEM_NVM_PRESTORE_BASE)
+#define DEM_PRESTORE_BYTES (AOSAR_DEM_NVM_PRESTORE_BYTES)
+_Static_assert((DEM_PRESTORE_BYTES >= 2u) &&
+                   ((uint64)DEM_PRESTORE_BYTES <= 65535u) &&
+                   (DEM_PREFIX_VERSION >= 9u) && (DEM_PREFIX_VERSION <= 18u) &&
+                   ((AOSAR_DEM_NVM_STATE_VERSION) ==
+                    (19u + ((DEM_PREFIX_VERSION - 9u) % 2u))),
+               "Invalid Dem prestorage version");
+#else
+#define DEM_PREFIX_VERSION (AOSAR_DEM_NVM_STATE_VERSION)
+#define DEM_PRESTORE_BYTES 0u
+#endif /* Candidate tail */
 #ifdef AOSAR_DEM_NVM_FREEZE_BYTES
 #define DEM_FRAME_BYTES (AOSAR_DEM_NVM_FREEZE_BYTES)
 /* Counter clients only see the shared header, including its version. */
-#if (AOSAR_DEM_NVM_STATE_VERSION) >= 17u
+#if DEM_PREFIX_VERSION >= 17u
 #define DEM_ORDERED_BASE 17u
-#elif (AOSAR_DEM_NVM_STATE_VERSION) >= 15u
+#elif DEM_PREFIX_VERSION >= 15u
 #define DEM_ORDERED_BASE 15u
 #else
-#define DEM_ORDERED_BASE (((AOSAR_DEM_NVM_STATE_VERSION) >= 13u) ? 13u : 11u)
+#define DEM_ORDERED_BASE ((DEM_PREFIX_VERSION >= 13u) ? 13u : 11u)
 #endif /* Configured or calculated records */
 #else
 #define DEM_FRAME_BYTES  0u
@@ -171,15 +191,15 @@ _Static_assert(((AOSAR_DEM_NVM_FREEZE_BYTES) >= 2u) &&
     defined(AOSAR_DEM_NVM_IMMEDIATE_COUNT)
 #error "Ordered Dem entries require a version without separate flags"
 #endif /* Missing version macro or unexpected flag bytes */
-_Static_assert((((AOSAR_DEM_NVM_STATE_VERSION) == DEM_ORDERED_BASE) ||
-                ((AOSAR_DEM_NVM_STATE_VERSION) == (DEM_ORDERED_BASE + 1u))) &&
+_Static_assert(((DEM_PREFIX_VERSION == DEM_ORDERED_BASE) ||
+                (DEM_PREFIX_VERSION == (DEM_ORDERED_BASE + 1u))) &&
                    ((AOSAR_DEM_NVM_ENTRY_COUNT) > 0) &&
                    ((uint64)(AOSAR_DEM_NVM_ENTRY_COUNT) <= (31u * 255u)),
                "Invalid Dem entry storage");
 /* Even opaque state needs one origin and its declared slots. */
 #define DEM_MIN_ENTRY_BYTES \
-    (2UL + DEM_FRAME_BYTES + \
-     ((((AOSAR_DEM_NVM_STATE_VERSION) == DEM_ORDERED_BASE) ? 2UL : 3UL) * \
+    (2UL + DEM_FRAME_BYTES + DEM_PRESTORE_BYTES + \
+     (((DEM_PREFIX_VERSION == DEM_ORDERED_BASE) ? 2UL : 3UL) * \
       (AOSAR_DEM_NVM_ENTRY_COUNT)))
 #elif defined(AOSAR_DEM_NVM_STATE_VERSION)
 _Static_assert(((AOSAR_DEM_NVM_STATE_VERSION) >= 2) &&
