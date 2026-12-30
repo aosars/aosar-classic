@@ -336,10 +336,21 @@ set(elements "#define AOSAR_DEM_EXTENDED_ELEMENT_COUNT 9u")
 set(guard "#define AOSAR_DEMDTC_CFG_H")
 reject_change("${keys}" "${guard}" "${guard}\n${current}"
     "Dem current FDC requires extended elements")
+set(counts "#define AOSAR_DEM_CYCLE_COUNTERS STD_ON")
+reject_change("${keys}" "${guard}" "${guard}\n${counts}"
+    "Dem cycle counters require extended elements")
 set(peaks "#define AOSAR_DEM_FDC_MAXIMA STD_ON")
 reject_change("${keys}" "${guard}" "${guard}\n${peaks}"
     "Dem FDC maxima require extended elements")
 change("${keys}" "${guard}" "${guard}\n${elements}")
+# Counters alone do not require occurrence, external or FDC elements.
+file(READ "${dtc}" internal_rows)
+change("${keys}" "${guard}" "${guard}\n${counts}")
+change("${dtc}" "{ 1u, 0x02u, 4u }" "{ 1u, 0x02u, 253u }")
+accept_config()
+reject_change("${dtc}" "0x02u, 253u" "0x02u, 254u" "${bad}")
+write_input("${dtc}" "${internal_rows}")
+change("${keys}" "${counts}" "")
 reject_change("${keys}" "${guard}" "${guard}\n${current}" "${bad}")
 change("${dtc}" "{ 0u, 0x01u, 1u }" "{ 0u, 0x01u, 0u }")
 change("${dtc}" "{ 1u, 0x02u, 3u }" "{ 1u, 0x02u, 0u }")

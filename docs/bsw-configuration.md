@@ -1825,6 +1825,9 @@ at 0xEF in both origins. Never configure the 0xFF wildcard.
 | 3 | `DEM_OVFLIND` | Destination overflow, 0 or 1 |
 | 4 | `DEM_DTC_PRIORITY` | Configured priority, 1 to 255 |
 | 5 | `DEM_OCCCTR` | Occurrence count of the resident entry, 1 to 255 |
+| 251 | `DEM_CYCLES_SINCE_LAST_FAILED` | Cycles since the latest qualified failure |
+| 252 | `DEM_CYCLES_SINCE_FIRST_FAILED` | Cycles since entry creation |
+| 253 | `DEM_FAILED_CYCLES` | Cycles with a failed member |
 | 254 | `DEM_MAX_FDC_DURING_CURRENT_CYCLE` | With peak tracking, 0 to 127 since cycle restart |
 | 255 | `DEM_MAX_FDC_SINCE_LAST_CLEAR` | With peak tracking, 0 to 127 since clear |
 
@@ -1835,9 +1838,19 @@ keep zero invalid. The live value adds no bytes to the DMC block.
 For [FDC peaks](dem.md#fdc-peaks), define `AOSAR_DEM_FDC_MAXIMA` as
 `STD_ON` and use at least one peak selector. Both peaks share this switch,
 independent of `AOSAR_DEM_CURRENT_FDC`. This adds two RAM bytes per event
-and reserves 254 and 255, limiting external readers to 248. Without the
-switch, those selectors still address readers 249 and 250. Never enable
-the switch on a table that needs those readers. The default remains RAM only.
+and reserves 254 and 255. The default remains RAM only.
+
+For [operation cycle counters](dem.md#operation-cycle-counters), define
+`AOSAR_DEM_CYCLE_COUNTERS` as `STD_ON` and map at least one selector
+from 251 to 253. Every member of a DTC using these selectors must
+reference the same operation cycle. This adds three RAM bytes per
+allocated slot and no NvM bytes. The switch is independent of FDC
+peaks and occurrence counting.
+
+Omit unused switches. With neither switch, selectors 6–255 remain
+available to external readers. With peaks alone, use 6–253. With
+cycle counters, use 6–250 regardless of peaks. Never enable a switch
+on a table using readers beyond the corresponding limit.
 
 For an internal-only record, omit trigger and update settings. It uses
 no sample storage. For [external or mixed records](dem.md#external-extended-data)
@@ -1846,7 +1859,7 @@ arrays in the DTC source. Omit all three for the existing internal profile.
 
 | Macro | Projection |
 | --- | --- |
-| `AOSAR_DEM_EXTERNAL_READER_COUNT` | 1–250 (1–248 with peaks). Selectors 6–255 (6–253 with peaks) index `const uint8 Aosar_DemExternalSizes[]` starting at 6, with 1–255 bytes per reader. |
+| `AOSAR_DEM_EXTERNAL_READER_COUNT` | 1–250, up to 248 with peaks alone or 245 with cycle counters. Selectors index `const uint8 Aosar_DemExternalSizes[]` starting at 6, with 1–255 bytes per reader. |
 | `AOSAR_DEM_EXTERNAL_RECORD_COUNT` | One `Aosar_DemExternalRecordType` in `Aosar_DemExternalRecords[]` per record containing at least one external element, in element table order. |
 | `AOSAR_DEM_EXTERNAL_BYTES` | Exact sum of external widths across all references, 1–65535 RAM bytes. |
 

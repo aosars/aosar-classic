@@ -49,6 +49,14 @@ _Static_assert((AOSAR_DEM_FDC_MAXIMA) == STD_ON,
                "Invalid Dem FDC maxima switch");
 #endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
 
+#ifdef AOSAR_DEM_CYCLE_COUNTERS
+#ifndef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
+#error "Dem cycle counters require extended elements"
+#endif /* No extended elements */
+_Static_assert((AOSAR_DEM_CYCLE_COUNTERS) == STD_ON,
+               "Invalid Dem cycle counter switch");
+#endif /* defined(AOSAR_DEM_CYCLE_COUNTERS) */
+
 /* Fixed configuration arrays only. Neither sizeof evaluates its operand. */
 #define DEM_TABLE_LENGTH(table) (sizeof(table) / sizeof((table)[0]))
 
@@ -454,8 +462,17 @@ static inline boolean Dem_ValidCycles(void)
 #define DEM_EXTENDED_USER_LAST 0xfeu
 #ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
 /* One byte per internal value in the generated DTC table. */
-/* Existing reader indices are unchanged. Only the opt-in profile
- * reserves the final two selectors for FDC maxima. */
+/* Only the opted-in elements displace high reader indices. */
+#ifdef AOSAR_DEM_CYCLE_COUNTERS
+#define DEM_EXT_SINCE_LAST  251u
+#define DEM_EXT_SINCE_FIRST 252u
+#define DEM_EXT_FAILED      253u
+
+static inline boolean Dem_CycleElement(uint32 kind)
+{
+    return (kind >= DEM_EXT_SINCE_LAST) && (kind <= DEM_EXT_FAILED);
+}
+#endif /* defined(AOSAR_DEM_CYCLE_COUNTERS) */
 #ifdef AOSAR_DEM_FDC_MAXIMA
 #define DEM_EXT_CYCLE_MAX 254u
 #define DEM_EXT_CLEAR_MAX 255u
@@ -869,18 +886,23 @@ static inline uint32 Dem_FirstElement(uint32 dtc, uint8 number)
 #ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
 /* Selectors 1..5 retain their meaning with or without occurrence support. */
 #define DEM_EXT_FIRST_READER 6u
-#ifdef AOSAR_DEM_FDC_MAXIMA
+#ifdef AOSAR_DEM_CYCLE_COUNTERS
+_Static_assert((AOSAR_DEM_EXTERNAL_READER_COUNT) <= 245u,
+               "Dem cycle counters overlap external readers");
+#elif defined(AOSAR_DEM_FDC_MAXIMA)
 _Static_assert((AOSAR_DEM_EXTERNAL_READER_COUNT) <= 248u,
                "Dem FDC maxima overlap external readers");
-#endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
+#endif /* Reserved selectors */
 
 static inline boolean Dem_ReaderElement(uint32 kind)
 {
-#ifdef AOSAR_DEM_FDC_MAXIMA
+#ifdef AOSAR_DEM_CYCLE_COUNTERS
+    return (kind >= DEM_EXT_FIRST_READER) && (kind < DEM_EXT_SINCE_LAST);
+#elif defined(AOSAR_DEM_FDC_MAXIMA)
     return (kind >= DEM_EXT_FIRST_READER) && (kind < DEM_EXT_CYCLE_MAX);
 #else
     return kind >= DEM_EXT_FIRST_READER;
-#endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
+#endif /* Reserved selectors */
 }
 
 #define DEM_EXT_THRESHOLD    0x10u
@@ -968,16 +990,50 @@ static inline boolean Dem_ExtendedLinks(void)
     uint32 row = 0u;
     while (row < (AOSAR_DEM_EXTENDED_ELEMENT_COUNT)) {
         const uint32 base = Aosar_DemExtendedElements[row].DtcIndex;
+#ifdef AOSAR_DEM_CYCLE_COUNTERS
+        /* Keep the same 256-byte budget. Zero means unmapped, 1..256
+         * identify a cycle and 257 marks conflicting member cycles. */
+        uint16 cycles[128] = { 0u };
+        const uint32 end = base + 128u;
+        for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
+            const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
+            if ((link->DtcIndex >= base) && (link->DtcIndex < end)) {
+                const uint32 pos = link->DtcIndex - base;
+                const uint32 event = link->EventIndex;
+                const uint32 cycle =
+                    (uint32)Aosar_DemEventCycles[event].CycleIndex + 1u;
+                if (cycles[pos] == 0u) {
+                    cycles[pos] = (uint16)cycle;
+                } else if (cycles[pos] != cycle) {
+                    cycles[pos] = 257u;
+                } else {
+                    /* Same owner cycle. */
+                }
+            }
+        }
+#else
+        const uint32 end = base + 2048u;
         uint8 seen[256] = { 0u };
         Dem_MappedWindow(base, seen);
+#endif /* defined(AOSAR_DEM_CYCLE_COUNTERS) */
         do {
+#ifdef AOSAR_DEM_CYCLE_COUNTERS
+            const Aosar_DemExtendedElementType *element =
+                &Aosar_DemExtendedElements[row];
+            const uint16 cycle = cycles[element->DtcIndex - base];
+            if ((cycle == 0u) ||
+                ((cycle > 256u) && Dem_CycleElement(element->Element))) {
+                return FALSE;
+            }
+#else
             const uint32 dtc = Aosar_DemExtendedElements[row].DtcIndex;
             if ((seen[(dtc - base) / 8u] & (uint8)(1u << (dtc % 8u))) == 0u) {
                 return FALSE;
             }
+#endif /* defined(AOSAR_DEM_CYCLE_COUNTERS) */
             ++row;
         } while ((row < (AOSAR_DEM_EXTENDED_ELEMENT_COUNT)) &&
-                 (Aosar_DemExtendedElements[row].DtcIndex < (base + 2048u)));
+                 (Aosar_DemExtendedElements[row].DtcIndex < end));
     }
     return TRUE;
 }
@@ -992,6 +1048,9 @@ static inline boolean Dem_ValidExtended(void)
 #ifdef AOSAR_DEM_FDC_MAXIMA
     boolean hasMaxima = FALSE;
 #endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
+#ifdef AOSAR_DEM_CYCLE_COUNTERS
+    boolean hasCounters = FALSE;
+#endif /* defined(AOSAR_DEM_CYCLE_COUNTERS) */
 #ifdef AOSAR_DEM_OCCURRENCE
     boolean hasOccurrence = FALSE;
 #endif /* defined(AOSAR_DEM_OCCURRENCE) */
@@ -1068,6 +1127,12 @@ static inline boolean Dem_ValidExtended(void)
                 continue;
             }
 #endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
+#ifdef AOSAR_DEM_CYCLE_COUNTERS
+            if (Dem_CycleElement(kind)) {
+                hasCounters = TRUE;
+                continue;
+            }
+#endif /* defined(AOSAR_DEM_CYCLE_COUNTERS) */
             if ((kind < DEM_EXT_AGING_UP) || (kind > DEM_EXT_LAST)) {
                 return FALSE;
             }
@@ -1103,6 +1168,11 @@ static inline boolean Dem_ValidExtended(void)
         return FALSE;
     }
 #endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
+#ifdef AOSAR_DEM_CYCLE_COUNTERS
+    if (!hasCounters) {
+        return FALSE;
+    }
+#endif /* defined(AOSAR_DEM_CYCLE_COUNTERS) */
 #ifdef AOSAR_DEM_OCCURRENCE
     return hasOccurrence;
 #else

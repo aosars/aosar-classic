@@ -46,8 +46,20 @@ typedef struct
 #define DEM_ENTRY_LIMIT \
     (((AOSAR_DEM_EVENT_DTC_COUNT) < 255u) ? (AOSAR_DEM_EVENT_DTC_COUNT) : 255u)
 
+#ifdef AOSAR_DEM_CYCLE_COUNTERS
 typedef struct
 {
+    uint8 SinceLast;  /**< Completed cycles since the latest failure. */
+    uint8 SinceFirst; /**< Completed cycles since admission. */
+    uint8 Failed;     /**< Completed cycles with a failed member. */
+} Dem_CycleCountsType;
+#endif /* defined(AOSAR_DEM_CYCLE_COUNTERS) */
+
+typedef struct
+{
+#ifdef AOSAR_DEM_CYCLE_COUNTERS
+    Dem_CycleCountsType Cycles[DEM_ENTRY_LIMIT]; /**< Volatile per slot. */
+#endif /* defined(AOSAR_DEM_CYCLE_COUNTERS) */
 #ifdef AOSAR_DEM_OCCURRENCE
     uint8 Occurrences[DEM_ENTRY_LIMIT]; /**< One per occupied slot. */
 #endif                                  /* defined(AOSAR_DEM_OCCURRENCE) */
@@ -246,6 +258,15 @@ void Dem_FreeEntry(uint32 dtc);
  * @retval FALSE The DTC is absent from its destination.
  */
 boolean Dem_Stored(uint32 dtc);
+
+#ifdef AOSAR_DEM_CYCLE_COUNTERS
+/**
+ * @brief Locate counters until the next change of entry order.
+ * @param[in] dtc Valid DTC index.
+ * @return Live slot counters or NULL_PTR for a nonresident DTC.
+ */
+Dem_CycleCountsType *Dem_CycleCounts(uint32 dtc);
+#endif /* defined(AOSAR_DEM_CYCLE_COUNTERS) */
 
 #ifdef AOSAR_DEM_OCCURRENCE
 /**

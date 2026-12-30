@@ -434,9 +434,128 @@ static void test_retirement(void)
 #endif /* defined(AOSAR_DEM_DTC_IMMEDIATE_COUNT) */
 #endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
 
+#ifdef AOSAR_DEM_CYCLE_COUNTERS
+static void counts(uint16 id, uint8 last, uint8 first, uint8 failed)
+{
+    const uint8 expected[] = { last, first, failed, 0x55u };
+    uint8 data[4] = { 0u, 0u, 0u, 0x55u };
+    uint16 size = sizeof(data);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetEventExtendedDataRecordEx(id, 2u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(3u, size);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, data, sizeof(data));
+}
+
+static void restart(uint8 id)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_RestartOperationCycle(id));
+    Dem_MainFunction();
+}
+
+static void test_cycle_counts(void)
+{
+    uint8 data[4] = { 9u, 9u, 9u, 9u };
+    uint16 size = 3u;
+    uint32 length = 0u;
+    TEST_ASSERT_EQUAL_UINT8(
+        DEM_NO_SUCH_ELEMENT,
+        Dem_GetEventExtendedDataRecordEx(2u, 2u, data, &size));
+    fail_event(1u);
+    counts(2u, 0u, 0u, 0u);
+    fail_event(65535u);
+    selected(PRIMARY, GROUP_CODE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectExtendedDataRecord(0u, 2u));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetSizeOfExtendedDataRecordSelection(0u, &length));
+    TEST_ASSERT_EQUAL_UINT32(4u, length);
+    TEST_ASSERT_EQUAL_UINT8(DEM_BUFFER_TOO_SMALL,
+                            Dem_GetNextExtendedDataRecord(0u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(3u, size);
+    TEST_ASSERT_EACH_EQUAL_UINT8(9u, data, sizeof(data));
+    restart(7u);
+    counts(1u, 0u, 0u, 0u);
+    restart(0u);
+    restart(0u);
+    /* The second cycle is untested. Stale TF alone is insufficient. */
+    const uint8 expected[] = { 2u, 2u, 2u, 1u };
+    size = sizeof(data);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_GetNextExtendedDataRecord(0u, data, &size));
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, data, sizeof(data));
+    counts(65535u, 0u, 0u, 0u);
+    report(2u, DEM_EVENT_STATUS_PREFAILED);
+    report(2u, DEM_EVENT_STATUS_PREFAILED);
+    Dem_MainFunction();
+    counts(1u, 2u, 2u, 1u);
+    /* Member 2 reaches its failed threshold while combined TF is high. */
+    report(2u, DEM_EVENT_STATUS_PREFAILED);
+    Dem_MainFunction();
+    counts(1u, 0u, 2u, 1u);
+    fail_event(1u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetCycleQualified(255u));
+    restart(0u);
+    counts(2u, 1u, 3u, 2u);
+    counts(65535u, 1u, 1u, 1u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCRecordUpdate(0u));
+    clear(PRIMARY, GROUP_CODE);
+    counts(65535u, 1u, 1u, 1u);
+    fail_event(1u);
+    counts(1u, 0u, 0u, 0u);
+}
+
+static void test_cycle_order(void)
+{
+    fail_event(11u);
+    restart(7u);
+    fail_event(1u);
+    restart(0u);
+    restart(0u);
+    repeat_event(11u);
+    Dem_MainFunction();
+    counts(11u, 0u, 1u, 1u);
+    counts(1u, 2u, 2u, 1u);
+    fail_event(13u);
+    expect_count(1u, 0u);
+    counts(13u, 0u, 0u, 0u);
+    counts(11u, 0u, 1u, 1u);
+    clear(PRIMARY, URGENT);
+    repeat_event(1u);
+    Dem_MainFunction();
+    counts(2u, 0u, 0u, 0u);
+#ifdef AOSAR_DEM_NVM_ENTRY_COUNT
+    Dem_Shutdown();
+    boot();
+    counts(11u, 0u, 0u, 0u);
+    expect_count(11u, 2u);
+#endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
+}
+
+static void test_cycle_limits(void)
+{
+    for (uint32 i = 0u; i < 256u; ++i) {
+        report(1u, DEM_EVENT_STATUS_FAILED);
+        report(1u, DEM_EVENT_STATUS_PASSED);
+        restart(0u);
+    }
+    counts(2u, 1u, 255u, 255u);
+    for (uint32 i = 0u; i < 255u; ++i) {
+        restart(0u);
+    }
+    counts(1u, 255u, 255u, 255u);
+    fail_event(1u);
+    counts(2u, 0u, 255u, 255u);
+}
+#endif /* defined(AOSAR_DEM_CYCLE_COUNTERS) */
+
 int main(void)
 {
     UNITY_BEGIN();
+#ifdef AOSAR_DEM_CYCLE_COUNTERS
+    RUN_TEST(test_cycle_counts);
+    RUN_TEST(test_cycle_order);
+    RUN_TEST(test_cycle_limits);
+#endif /* defined(AOSAR_DEM_CYCLE_COUNTERS) */
 #if (AOSAR_DEM_COMBINE_ON_STORAGE) == STD_ON
     RUN_TEST(test_combined_edges);
     RUN_TEST(test_confirmation);

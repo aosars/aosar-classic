@@ -1015,6 +1015,43 @@ static void mixed_maxima(uint8 cycle, uint8 since)
     TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, data, 5u);
 }
 
+#ifdef AOSAR_DEM_CYCLE_COUNTERS
+static void test_mixed_cycles(void)
+{
+    uint8 data[3];
+    uint16 size = sizeof(data);
+    threshold();
+    ignition();
+    const uint8 early[] = { 1u, 0u, 84u };
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetEventExtendedDataRecordEx(2u, 12u, data, &size));
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(early, data, sizeof(data));
+    fail_event(1u);
+    mixed_maxima(0u, 0u);
+    selected(PRIMARY, GROUP_CODE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
+    ignition();
+    mixed_maxima(1u, 1u);
+    pass_event(1u);
+    pass_event(2u);
+    ignition();
+    mixed_maxima(2u, 1u);
+    pass_event(1u);
+    pass_event(2u);
+    ignition();
+    memory(PRIMARY, 0u, FALSE);
+    mixed_maxima(0u, 0u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCRecordUpdate(0u));
+    unavailable(2u, 3u, DEM_NO_SUCH_ELEMENT);
+    fail_event(1u);
+    ignition();
+    mixed_maxima(1u, 1u);
+    Dem_Shutdown();
+    boot();
+    mixed_maxima(0u, 0u);
+}
+#endif /* defined(AOSAR_DEM_CYCLE_COUNTERS) */
+
 static void test_saved_and_peaks(void)
 {
     fail_event(1u);
@@ -1137,6 +1174,10 @@ int main(void)
 {
     UNITY_BEGIN();
 #ifdef AOSAR_DEM_FDC_MAXIMA
+#ifdef AOSAR_DEM_CYCLE_COUNTERS
+    RUN_TEST(test_mixed_cycles);
+    return UNITY_END();
+#endif /* defined(AOSAR_DEM_CYCLE_COUNTERS) */
     RUN_TEST(test_saved_and_peaks);
 #ifdef AOSAR_DEM_NVM_FDC_BASE
     RUN_TEST(test_peak_history);

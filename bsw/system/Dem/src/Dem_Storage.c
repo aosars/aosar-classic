@@ -930,6 +930,9 @@ boolean Dem_Restore(void)
         state->Overflow = NvM_Block.Ram[offset + 1u] != 0u;
         for (uint32 j = 0u; j < state->Count; ++j) {
             state->Codes[j] = (uint16)(Dem_Key(offset, j) - 1u);
+#ifdef AOSAR_DEM_CYCLE_COUNTERS
+            state->Cycles[j] = (Dem_CycleCountsType){ 0u };
+#endif /* defined(AOSAR_DEM_CYCLE_COUNTERS) */
 #ifdef AOSAR_DEM_OCCURRENCE
             state->Occurrences[j] = NvM_Block.Ram[Dem_Slot(offset, j) + 2u];
 #endif /* defined(AOSAR_DEM_OCCURRENCE) */
