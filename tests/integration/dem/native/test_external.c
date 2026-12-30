@@ -52,6 +52,7 @@ Std_ReturnType Aosar_DemNvM_WriteBlock(uint16 id, const uint8 *data,
 }
 
 static uint8 voltage;
+static boolean varyVoltage;
 static unsigned calls;
 static boolean reject;
 static boolean nested;
@@ -70,6 +71,9 @@ Std_ReturnType App_DemReadVoltage(uint8 *Buffer)
 {
     ++calls;
     Buffer[0] = voltage;
+    if (varyVoltage != FALSE) {
+        ++voltage;
+    }
     return E_OK;
 }
 
@@ -98,6 +102,7 @@ void setUp(void)
     Det_Start();
     host_det_clear();
     calls = 0u;
+    varyVoltage = FALSE;
     voltage = 0x12u;
     nested = FALSE;
     reject = FALSE;
@@ -202,6 +207,76 @@ static void test_combined_edges(void)
     expect(2u, 9u, 0x21u);
     expect(2u, 10u, 0x45u);
     expect(2u, 11u, 255u);
+}
+
+/* Compare every stored row of a combined DTC with the headerless event
+ * view. Missing rows must not truncate the range or inflate its size. */
+static void check_selected(void)
+{
+    selected(PRIMARY, GROUP_CODE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectExtendedDataRecord(0u, 0xffu));
+    const unsigned before = calls;
+    uint32 total = 0u;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetSizeOfExtendedDataRecordSelection(0u, &total));
+    uint32 sum = 0u;
+    uint8 data[7];
+    uint16 size = sizeof(data);
+    for (uint8 n = 1u; n <= 11u; ++n) {
+        uint8 raw[5];
+        uint16 length = sizeof(raw);
+        const Std_ReturnType result =
+            Dem_GetEventExtendedDataRecordEx(2u, n, raw, &length);
+        if (result == DEM_NO_SUCH_ELEMENT) {
+            continue;
+        }
+        TEST_ASSERT_EQUAL_UINT8(E_OK, result);
+        (void)memset(data, 0x5a, sizeof(data));
+        size = length;
+        TEST_ASSERT_EQUAL_UINT8(DEM_BUFFER_TOO_SMALL,
+                                Dem_GetNextExtendedDataRecord(0u, data, &size));
+        TEST_ASSERT_EQUAL_UINT16(length, size);
+        TEST_ASSERT_EACH_EQUAL_UINT8(0x5au, data, sizeof(data));
+        size = sizeof(data);
+        TEST_ASSERT_EQUAL_UINT8(E_OK,
+                                Dem_GetNextExtendedDataRecord(0u, data, &size));
+        TEST_ASSERT_EQUAL_UINT16(length + 1u, size);
+        TEST_ASSERT_EQUAL_UINT8(n, data[0]);
+        TEST_ASSERT_EQUAL_UINT8_ARRAY(raw, &data[1], length);
+        TEST_ASSERT_EQUAL_UINT8(0x5au, data[size]);
+        sum += size;
+    }
+    TEST_ASSERT_GREATER_THAN_UINT32(0u, sum);
+    TEST_ASSERT_EQUAL_UINT32(sum, total);
+    TEST_ASSERT_EQUAL_UINT8(DEM_NO_SUCH_ELEMENT,
+                            Dem_GetNextExtendedDataRecord(0u, data, &size));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetSizeOfExtendedDataRecordSelection(0u, &total));
+    TEST_ASSERT_EQUAL_UINT32(sum, total);
+    TEST_ASSERT_EQUAL_UINT(before, calls);
+}
+
+static void test_selected_records(void)
+{
+    threshold();
+    check_selected();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectExtendedDataRecord(0u, 3u));
+    uint32 total = 9u;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetSizeOfExtendedDataRecordSelection(0u, &total));
+    TEST_ASSERT_EQUAL_UINT32(0u, total);
+    uint8 data = 0x5au;
+    uint16 size = 1u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_GetNextExtendedDataRecord(0u, &data, &size));
+    TEST_ASSERT_EQUAL_UINT16(0u, size);
+    TEST_ASSERT_EQUAL_UINT8(0x5au, data);
+    TEST_ASSERT_EQUAL_UINT8(DEM_NO_SUCH_ELEMENT,
+                            Dem_GetNextExtendedDataRecord(0u, &data, &size));
+    fail_event(1u);
+    check_selected();
+    fail_event(2u);
+    check_selected();
 }
 
 static void test_failed_reader_and_clear(void)
@@ -460,6 +535,7 @@ static void test_saved_edges(void)
     Dem_Shutdown();
     boot();
     mixed(0x12u, 0x34u, 2u, 0x12u);
+    check_selected();
     expect(1u, 4u, 0x45u);
     expect(2u, 5u, 0x12u);
     expect(2u, 6u, 0x12u);
@@ -478,6 +554,57 @@ static void test_saved_edges(void)
     unavailable(2u, 3u, DEM_NO_SUCH_ELEMENT);
     TEST_ASSERT_EACH_EQUAL_UINT8(0u, &image[FLAGS], 13u);
     TEST_ASSERT_EACH_EQUAL_UINT8(0u, &image[SAMPLES], 15u);
+}
+
+static void user_threshold(void)
+{
+    report(65535u, DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED);
+    Dem_MainFunction();
+}
+
+static void test_saved_user_gate(void)
+{
+    user_threshold();
+    expect(65535u, 1u, 0x12u);
+    Dem_Shutdown();
+    boot();
+    voltage = 0x33u;
+    user_threshold();
+    expect(65535u, 1u, 0x12u);
+    clear(SERVICE, GROUP_CODE);
+    Dem_Shutdown();
+    boot();
+    user_threshold();
+    unavailable(65535u, 1u, DEM_NO_SUCH_ELEMENT);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetCycleQualified(255u));
+    ignition();
+    user_threshold();
+    expect(65535u, 1u, 0x33u);
+    Dem_Shutdown();
+    boot();
+    expect(65535u, 1u, 0x33u);
+}
+
+static void test_saved_threshold_updates(void)
+{
+    threshold();
+    Dem_Shutdown();
+    boot();
+    expect(1u, 1u, 0x12u);
+    expect(1u, 2u, 0x12u);
+    ignition();
+    pass_event(1u);
+    voltage = 0xabu;
+    threshold();
+    Dem_Shutdown();
+    boot();
+    expect(1u, 1u, 0x12u);
+    expect(1u, 2u, 0xabu);
+    clear(PRIMARY, GROUP_CODE);
+    Dem_Shutdown();
+    boot();
+    threshold();
+    unavailable(1u, 2u, DEM_NO_SUCH_ELEMENT);
 }
 
 static void test_saved_retry(void)
@@ -559,6 +686,25 @@ static void test_saved_replacement(void)
     expect(65535u, 2u, 0x34u);
 }
 
+static void test_two_failures_in_one_batch(void)
+{
+    varyVoltage = TRUE;
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    fail_event(1u);
+    const uint8 first = image[SAMPLES + 6u];
+    const unsigned before = calls;
+    TEST_ASSERT_EQUAL_UINT8(1u, image[FLAGS + 4u]);
+    TEST_ASSERT_EQUAL_UINT8(0u, image[FLAGS + 9u]);
+    Dem_Shutdown();
+    TEST_ASSERT_GREATER_THAN_UINT8(first, image[SAMPLES + 6u]);
+    TEST_ASSERT_EQUAL_UINT8(1u, image[FLAGS + 9u]);
+    boot();
+    TEST_ASSERT_EQUAL_UINT(before, calls);
+    expect(2u, 4u, image[SAMPLES + 6u]);
+    expect(1u, 9u, image[SAMPLES + 11u]);
+}
+
 static void test_first_isolation(void)
 {
     report(1u, DEM_EVENT_STATUS_FAILED);
@@ -623,6 +769,7 @@ int main(void)
 #ifndef AOSAR_DEM_NVM_EXTERNAL_BYTES
     RUN_TEST(test_combined_edges);
 #endif /* !defined(AOSAR_DEM_NVM_EXTERNAL_BYTES) */
+    RUN_TEST(test_selected_records);
     RUN_TEST(test_failed_reader_and_clear);
     RUN_TEST(test_threshold_and_origins);
     RUN_TEST(test_pass_order);
@@ -637,10 +784,13 @@ int main(void)
 #endif /* Volatile counters */
 #ifdef AOSAR_DEM_NVM_EXTERNAL_BYTES
     RUN_TEST(test_saved_edges);
+    RUN_TEST(test_saved_user_gate);
+    RUN_TEST(test_saved_threshold_updates);
     RUN_TEST(test_saved_retry);
     RUN_TEST(test_invalid_saved_data);
 #ifdef AOSAR_DEM_DTC_IMMEDIATE_COUNT
     RUN_TEST(test_saved_replacement);
+    RUN_TEST(test_two_failures_in_one_batch);
     RUN_TEST(test_first_isolation);
 #endif /* defined(AOSAR_DEM_DTC_IMMEDIATE_COUNT) */
 #else

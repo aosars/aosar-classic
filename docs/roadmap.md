@@ -76,8 +76,9 @@ public version fields.
    calculated records per DTC or configured numbers 0x01–0xFE. Direct
    generation covers v11–v18, including FDC threshold and every-failure
    capture. Generated RAM and v19/v20 NvM prestorage tables passed
-   restart checks. Generated RAM external records passed on Classic CAN
-   and CAN FD. Verify direct generation for v21/v22 persistence next.
+   restart checks. Generated RAM and v21/v22 external records passed
+   on Classical CAN and CAN FD. Client 0 can read extended data by DTC.
+   Verify record locking before integrating multi-call Dcm reads.
    Keep initialization separate from migration.
    Compare OBD MIL, permanent codes, OBD separation and migration
    with configurator images before taking over later block

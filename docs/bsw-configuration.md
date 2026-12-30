@@ -1792,8 +1792,9 @@ define `AOSAR_DEM_EXTENDED_ELEMENT_COUNT` (1 to 65535) and a constant
 Sort by DTC index then record number. Adjacent equal keys form one
 record of 1 to 255 elements in `DemDataElementClassRef` INDEX order.
 Within one memory, reuse a number only with the same element sequence.
-Both origins use the event API range 0x01 to 0xEF. User memory numbers
-0xF0 to 0xFE lie outside this profile.
+Primary memory accepts 0x01 to 0xEF. User memory also accepts 0xF0 to
+0xFE for [DTC reads](dem.md#extended-data-by-dtc). The event API stops
+at 0xEF in both origins. Never configure the 0xFF wildcard.
 
 | Element | Internal value | One byte at read time |
 | --- | --- | --- |

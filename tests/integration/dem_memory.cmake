@@ -10,16 +10,20 @@ file(REMOVE "${block}" "${slots}")
 set_priorities()
 set(elements AOSAR_DEM_EXTENDED_ELEMENT_COUNT)
 change("${keys}" "#define AOSAR_DEMDTC_CFG_H"
-    "#define AOSAR_DEMDTC_CFG_H\n#define ${elements} 263u")
+    "#define AOSAR_DEMDTC_CFG_H\n#define ${elements} 266u")
 # Exercise the full 255-byte record without adding any stored state.
 set(last "{ 2u, 0xefu, 4u },")
 string(REPEAT "${last}\n" 255 maximum)
-change("${dtc}" "${last}" "${maximum}")
+change("${dtc}" "${last}"
+    "{ 2u, 0x90u, 4u }, { 2u, 0x9fu, 4u }, ${maximum}")
+set(user "{ 3u, 0xfeu, 4u }")
+change("${dtc}" "{ 3u, 0x02u, 2u }" "{ 3u, 0x02u, 2u }, ${user}")
 change("${dtc}" "16u, 0xffu" "1u, 0xffu")
 set(bad "Invalid native Dem configuration")
 run_dem(OFF)
 configure_cross()
 accept_config()
+reject_change("${dtc}" "${user}" "{ 3u, 0xffu, 4u }" "${bad}")
 reject_change("${dtc}" "{ 3u, 0x02u, 3u }," "${last}" "${bad}")
 reject_change("${dtc}" "1u, 0xffu" "0u, 0xffu" "${bad}")
 reject_change("${dtc}" "8u, 0x0fu" "0u, 0x0fu" "${bad}")
@@ -81,7 +85,7 @@ run_dem(OFF)
 
 # Insert 253 mapped codes between the existing combined code and
 # 0xfffffe. Keep event keys and DTC indices independent at the boundary.
-change("${keys}" "#define ${elements} 263u" "")
+change("${keys}" "#define ${elements} 266u" "")
 change("${ecu}/include/events.h" "EVENT_COUNT           7u"
     "EVENT_COUNT           260u")
 change("${keys}" "DTC_COUNT 5u" "DTC_COUNT 258u")

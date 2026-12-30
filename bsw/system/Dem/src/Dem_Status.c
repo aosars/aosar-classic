@@ -111,6 +111,8 @@ typedef struct
     uint32 Memory;         /**< Valid for an accepted selection. */
     uint32 Dtc;            /**< Table index or the DTC count for all codes. */
     Dem_ClearStateType Clear; /**< Only client zero can request or poll. */
+    uint8 Extended;           /**< Requested number, including wildcards. */
+    uint8 NextRecord;         /**< Lower bound, zero before record selection. */
 } Dem_SelectionType;
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 
@@ -409,6 +411,7 @@ void Dem_StatusPreInit(void)
         Dem_ClearMemory(i);
     }
     Dem_Selected.Result = E_NOT_OK;
+    Dem_Selected.NextRecord = 0u;
     Dem_Selected.Clear = DEM_CLEAR_IDLE;
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 #if defined(DEM_HAS_IMMEDIATE) && !defined(AOSAR_DEM_NVM_ENTRY_COUNT)
@@ -1709,6 +1712,7 @@ Std_ReturnType Dem_SelectDTC(uint8 ClientId, uint32 DTC,
     Dem_Selected.Clear = DEM_CLEAR_IDLE;
     const uint32 memory = Dem_Memory(DTCOrigin);
     Dem_Selected.Memory = memory;
+    Dem_Selected.NextRecord = 0u;
     Dem_Selected.Dtc = AOSAR_DEM_DTC_COUNT;
     Dem_Selected.Result = DEM_WRONG_DTC;
     if (memory == (AOSAR_DEM_DTC_MEMORY_COUNT)) {
@@ -2208,27 +2212,12 @@ static void Dem_CaptureExternal(uint32 dtc, uint8 triggers, boolean resident,
 }
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
 
-/* SWS_Dem_00817. Check presence and capacity before writing any bytes. */
-static Std_ReturnType Dem_ReadExtended(uint32 dtc, uint8 number, uint8 *data,
-                                       uint16 *size)
+/* A null destination measures a resident record without sampling it.
+ * A single record has at most 255 elements of at most 255 bytes each. */
+static Std_ReturnType Dem_ReadExtended(uint32 start, uint32 rows, uint8 *data,
+                                       uint16 *size, boolean header)
 {
-    const uint32 start = Dem_FirstElement(dtc, number);
-    if ((start == (AOSAR_DEM_EXTENDED_ELEMENT_COUNT)) ||
-        (Aosar_DemExtendedElements[start].DtcIndex != dtc) ||
-        (Aosar_DemExtendedElements[start].RecordNumber != number)) {
-        return DEM_NO_SUCH_ELEMENT;
-    }
-#ifdef AOSAR_DEM_OCCURRENCE
-    /* Resident counters start at one. Zero denotes a missing entry. */
-    const uint8 occurrence = Dem_Occurrence(dtc);
-    const boolean stored = occurrence != 0u;
-#else
-    const boolean stored = Dem_Stored(dtc);
-#endif /* defined(AOSAR_DEM_OCCURRENCE) */
-    if (!stored) {
-        return DEM_NO_SUCH_ELEMENT;
-    }
-    const uint32 rows = Dem_RecordLength(start);
+    const uint32 dtc = Aosar_DemExtendedElements[start].DtcIndex;
     uint32 length = rows;
 #ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
     const uint32 record = Dem_ExternalIndex(start);
@@ -2253,20 +2242,32 @@ static Std_ReturnType Dem_ReadExtended(uint32 dtc, uint8 number, uint8 *data,
         }
     }
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
+    if (header) {
+        ++length;
+    }
+    if (data == NULL_PTR) {
+        *size = (uint16)length;
+        return E_OK;
+    }
     if (length > *size) {
         return DEM_BUFFER_TOO_SMALL;
     }
+    /* SWS_Dem_00817: internal values remain live. */
     const Aosar_DemAgingStatusType age = Dem_EntryAging(dtc, TRUE);
     const uint8 values[DEM_EXT_LAST] = {
         [DEM_EXT_AGING_UP - 1u] = age.Up,
         [DEM_EXT_AGING_DOWN - 1u] = age.Down,
         [DEM_EXT_OVERFLOW - 1u] = Dem_Overflow(Dem_MemoryOf(dtc)) ? 1u : 0u,
 #ifdef AOSAR_DEM_OCCURRENCE
-        [DEM_EXT_OCCURRENCE - 1u] = occurrence,
+        [DEM_EXT_OCCURRENCE - 1u] = Dem_Occurrence(dtc),
 #endif /* defined(AOSAR_DEM_OCCURRENCE) */
         [DEM_EXT_PRIORITY - 1u] = Dem_Priority(dtc)
     };
     uint32 pos = 0u;
+    if (header) {
+        data[0] = Aosar_DemExtendedElements[start].RecordNumber;
+        pos = 1u;
+    }
     for (uint32 i = 0u; i < rows; ++i) {
         const uint32 kind = Aosar_DemExtendedElements[start + i].Element;
 #ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
@@ -2309,10 +2310,148 @@ Std_ReturnType Dem_GetEventExtendedDataRecordEx(Dem_EventIdType EventId,
 #ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
     const uint32 dtc = Dem_EventDtc(event);
     if (dtc < (AOSAR_DEM_DTC_COUNT)) {
-        return Dem_ReadExtended(dtc, RecordNumber, DestBuffer, BufSize);
+        const uint32 start = Dem_FirstElement(dtc, RecordNumber);
+        if ((start < (AOSAR_DEM_EXTENDED_ELEMENT_COUNT)) &&
+            (Aosar_DemExtendedElements[start].DtcIndex == dtc) &&
+            (Aosar_DemExtendedElements[start].RecordNumber == RecordNumber) &&
+            Dem_Stored(dtc)) {
+            return Dem_ReadExtended(start, Dem_RecordLength(start), DestBuffer,
+                                    BufSize, FALSE);
+        }
     }
 #endif /* defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT) */
     return DEM_NO_SUCH_ELEMENT;
+}
+
+Std_ReturnType Dem_SelectExtendedDataRecord(uint8 ClientId,
+                                            uint8 ExtendedDataNumber)
+{
+    if (!Dem_Client(0xbau, ClientId)) {
+        return E_NOT_OK;
+    }
+    if (Dem_Selected.Clear == DEM_CLEAR_REQUESTED) {
+        return DEM_BUSY;
+    }
+    if (Dem_Selected.Result != E_OK) {
+        return Dem_Selection(0xbau);
+    }
+    if (Dem_Selected.Dtc == (AOSAR_DEM_DTC_COUNT)) {
+        return DEM_WRONG_DTC;
+    }
+    /* SWS_Dem_01273: defer record validation to size or next. */
+    Dem_Selected.Extended = ExtendedDataNumber;
+    Dem_Selected.NextRecord = 1u;
+    return E_OK;
+}
+
+/* Size scans the whole selection. Only a successful Next moves the cursor.
+ * SWS_Dem_00631 distinguishes an empty single record from an invalid one. */
+static Std_ReturnType Dem_SelectedRecords(uint8 *data, uint32 *size)
+{
+    const uint8 number = Dem_Selected.Extended;
+    const boolean all = number == 0xffu;
+#ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
+    const boolean obd = (number == 0xfeu) && (Dem_Selected.Memory == 0u);
+    uint8 lower = number;
+    uint8 last = number;
+    if (all) {
+        lower = 1u;
+        last = DEM_EXTENDED_USER_LAST;
+    } else if (obd) {
+        lower = 0x90u;
+        last = 0x9fu;
+    } else {
+        /* Single record, including user record 0xFE. */
+    }
+    if ((data != NULL_PTR) && (Dem_Selected.NextRecord > lower)) {
+        lower = Dem_Selected.NextRecord;
+    }
+    const uint32 dtc = Dem_Selected.Dtc;
+    uint32 start = Dem_FirstElement(dtc, lower);
+    const boolean stored = Dem_Stored(dtc);
+    boolean supported = all;
+    while (start < (AOSAR_DEM_EXTENDED_ELEMENT_COUNT)) {
+        const Aosar_DemExtendedElementType *row =
+            &Aosar_DemExtendedElements[start];
+        if ((row->DtcIndex != dtc) || (row->RecordNumber > last)) {
+            break;
+        }
+        supported = TRUE;
+        const uint32 rows = Dem_RecordLength(start);
+        /* Only Next supplies a capacity, always from a uint16. */
+        uint16 length = (data != NULL_PTR) ? (uint16)*size : 0u;
+        const Std_ReturnType result =
+            stored ? Dem_ReadExtended(start, rows, data, &length, TRUE)
+                   : DEM_NO_SUCH_ELEMENT;
+        if (result == E_OK) {
+            if (data != NULL_PTR) {
+                *size = length;
+                Dem_Selected.NextRecord =
+                    (uint8)((uint32)row->RecordNumber + 1u);
+                return E_OK;
+            }
+            *size += length;
+        } else if (result != DEM_NO_SUCH_ELEMENT) {
+            return result;
+        } else if ((data != NULL_PTR) && !all && !obd) {
+            *size = 0u;
+            Dem_Selected.NextRecord = 0xffu;
+            return E_OK;
+        } else {
+            /* Skip absent records when measuring or iterating a range. */
+        }
+        start += rows;
+    }
+#else
+    const boolean supported = all;
+    (void)size;
+#endif /* defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT) */
+    return ((data == NULL_PTR) && supported) ? E_OK : DEM_NO_SUCH_ELEMENT;
+}
+
+Std_ReturnType
+Dem_GetSizeOfExtendedDataRecordSelection(uint8 ClientId,
+                                         uint32 *SizeOfExtendedDataRecord)
+{
+    if (!Dem_Client(0x21u, ClientId)) {
+        return E_NOT_OK;
+    }
+    if (SizeOfExtendedDataRecord == NULL_PTR) {
+        Dem_Error(0x21u, DEM_E_PARAM_POINTER);
+        return E_NOT_OK;
+    }
+    if (Dem_Selected.NextRecord == 0u) {
+        Dem_Error(0x21u, DEM_E_WRONG_CONDITION);
+        return E_NOT_OK;
+    }
+    uint32 total = 0u;
+    const Std_ReturnType result = Dem_SelectedRecords(NULL_PTR, &total);
+    if (result == E_OK) {
+        *SizeOfExtendedDataRecord = total;
+    }
+    return result;
+}
+
+Std_ReturnType Dem_GetNextExtendedDataRecord(uint8 ClientId, uint8 *DestBuffer,
+                                             uint16 *BufSize)
+{
+    if (!Dem_Client(0x20u, ClientId)) {
+        return E_NOT_OK;
+    }
+    if ((DestBuffer == NULL_PTR) || (BufSize == NULL_PTR)) {
+        Dem_Error(0x20u, DEM_E_PARAM_POINTER);
+        return E_NOT_OK;
+    }
+    if (Dem_Selected.NextRecord == 0u) {
+        Dem_Error(0x20u, DEM_E_WRONG_CONDITION);
+        return E_NOT_OK;
+    }
+    uint32 size = *BufSize;
+    const Std_ReturnType result = Dem_SelectedRecords(DestBuffer, &size);
+    if (result == E_OK) {
+        *BufSize = (uint16)size;
+    }
+    return result;
 }
 
 Std_ReturnType Dem_ClearDTC(uint8 ClientId)
@@ -2327,6 +2466,7 @@ Std_ReturnType Dem_ClearDTC(uint8 ClientId)
         Dem_Selected.Clear = DEM_CLEAR_IDLE;
         return E_OK;
     }
+    Dem_Selected.NextRecord = 0u;
     Dem_Selected.Clear = DEM_CLEAR_REQUESTED;
     return DEM_PENDING;
 }

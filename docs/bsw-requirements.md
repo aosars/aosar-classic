@@ -16,10 +16,10 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1704 distinct entries cover 281 service, callback and scheduler definitions
+The 1719 distinct entries cover 284 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 187 bindings count each definition once, even with several instances.
+The 190 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 370 | 29 | 29 | 205 | 158 | 1 | 6 | 0 | 0 |
+| Dem | 385 | 32 | 32 | 217 | 161 | 1 | 6 | 0 | 0 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1704 | 281 | 187 | 1149 | 340 | 2 | 187 | 10 | 16 |
+| Total | 1719 | 284 | 190 | 1161 | 343 | 2 | 187 | 10 | 16 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1708,7 +1708,7 @@ reject conflicting layouts within one memory and target type drift.
 SWS_Dem_91201 (E08) also supplies the short-buffer result.
 
 E14 keeps the API and ECUC rows at P. The profile supports five internal
-values, external readers and record numbers 0x01 to 0xEF. Reentrancy and full ECUC
+values and external readers. Event reads use 0x01 to 0xEF. Reentrancy and full ECUC
 references remain open. SWS_Dem_00471 now has
 host evidence in E15. Callback access (SWS_Dem_00995) remains a gap.
 For SWS_Dem_00997, a nested read of the record being sampled returns
@@ -1729,6 +1729,24 @@ and restart exercise entry lifetime. `test_preliminary_restore` checks an FDC ad
 by a RAM external record while the saved snapshot gate inhibits capture.
 With persistent external data, the external gate also survives clear
 and restart until the next cycle.
+
+Seven persistence profiles run both `test_saved_user_gate` (SWS_Dem_01069)
+and `test_saved_threshold_updates` (SWS_Dem_00811, SWS_Dem_00815 and
+SWS_Dem_00816). They check suppression across clear and restart, rearming
+and both update policies. Four first-write profiles also run
+`test_two_failures_in_one_batch` (SWS_Dem_00812 and E09). Only shutdown
+saves the later sample and pass. These 18 cases retain the serial limits.
+
+E18 covers [extended data by selected DTC](dem.md#extended-data-by-dtc).
+`test_record_selection` checks origin, group, pending clear, reselection,
+missing selection and deferred number errors. [DET checks](../tests/check_stop.cmake)
+verify the three service IDs. `test_record_ranges` checks primary 0xFE,
+a 256-byte framed record and user 0xFE both alone and under 0xFF.
+SWS_Dem_CONSTR_06174 (E14) moves to H with user 0xFE accepted and 0xFF
+rejected. `test_selected_records` and `test_saved_edges` compare combined
+members, live values, gaps, short retries and restored samples. The three
+interfaces and SWS_Dem_01253 stay P. Only client 0 runs synchronously.
+Dcm locking and other selection-dependent operations remain open.
 
 For SWS_Dem_00468 and SWS_Dem_00817, `test_saved_edges` restores external
 bytes without reading the sensors and evaluates internal elements live.
@@ -1925,6 +1943,7 @@ MemIf remain open.
 | E15 | H | [SWS_Dem_00011][E15] | Occurrence counter per resident entry |
 | E16 | P | [SWS_Dem_01191][E16] | UDS freeze frames |
 | E17 | P | [SWS_Dem_00809][E17] | External extended records in RAM and NvM |
+| E18 | P | [SWS_Dem_91017][E18] | Extended data by selected DTC |
 | V01 | H | [SWS_NvM_00195][V01] | Single-block queue and result |
 
 [E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
@@ -1942,6 +1961,7 @@ MemIf remain open.
 [E13]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=232
 [E15]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=51
 [E17]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=139
+[E18]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=289
 [E16]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=262
 [E14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=263
 [V01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf#page=86

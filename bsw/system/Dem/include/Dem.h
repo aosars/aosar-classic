@@ -329,6 +329,49 @@ Std_ReturnType Dem_SelectDTC(uint8 ClientId, uint32 DTC,
 Std_ReturnType Dem_GetStatusOfDTC(uint8 ClientId, uint8 *DTCStatus);
 
 /**
+ * @brief Select extended data on the current single DTC. Serialize the read
+ * sequence with status, storage and clear operations.
+ * @param[in] ClientId Serial host client 0.
+ * @param[in] ExtendedDataNumber Record, 0xFF for all, or 0xFE in primary
+ * memory for records 0x90 through 0x9F.
+ * @retval E_OK Record support will be checked on size or read.
+ * @retval DEM_WRONG_DTC Missing, invalid or group selection.
+ * @retval DEM_WRONG_DTCORIGIN Invalid memory.
+ * @retval DEM_BUSY A clear operation is pending.
+ * @retval E_NOT_OK Invalid client or phase.
+ * @see SWS_Dem_91017
+ */
+Std_ReturnType Dem_SelectExtendedDataRecord(uint8 ClientId,
+                                            uint8 ExtendedDataNumber);
+
+/**
+ * @brief Measure all selected stored records without advancing the cursor.
+ * @param[in] ClientId Serial host client 0.
+ * @param[out] SizeOfExtendedDataRecord Byte count including record numbers.
+ * @retval E_OK Size returned, zero for an empty selection.
+ * @retval DEM_NO_SUCH_ELEMENT Unsupported record number.
+ * @retval E_NOT_OK Missing selection, invalid client, phase or pointer.
+ * @see SWS_Dem_00240
+ */
+Std_ReturnType
+Dem_GetSizeOfExtendedDataRecordSelection(uint8 ClientId,
+                                         uint32 *SizeOfExtendedDataRecord);
+
+/**
+ * @brief Read one complete record in ascending order, number first.
+ * @param[in] ClientId Serial host client 0.
+ * @param[out] DestBuffer Non-null storage, unchanged on error.
+ * @param[in,out] BufSize Capacity then bytes written, unchanged on error.
+ * @retval E_OK Record returned, zero bytes for an absent single record.
+ * @retval DEM_NO_SUCH_ELEMENT Unsupported number or end of selection.
+ * @retval DEM_BUFFER_TOO_SMALL Retry with a larger buffer.
+ * @retval E_NOT_OK Missing selection, invalid arguments, phase or nested read.
+ * @see SWS_Dem_00239
+ */
+Std_ReturnType Dem_GetNextExtendedDataRecord(uint8 ClientId, uint8 *DestBuffer,
+                                             uint16 *BufSize);
+
+/**
  * @brief Read the status mask of one memory.
  * @param[in] ClientId Serial host client 0.
  * @param[out] DTCStatusMask Non-null destination, unchanged on error.

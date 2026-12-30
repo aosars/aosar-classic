@@ -1401,8 +1401,9 @@ DID、元素顺序、宽度和读取函数，即使正式记录仅驻留 RAM 也
 `uint16 DtcIndex`、`uint8 RecordNumber` 和 `uint8 Element`。
 先按 DTC 下标再按记录号升序排列。相邻同键行按 `DemDataElementClassRef`
 的 INDEX 顺序组成一条含 1～255 个元素的记录。同一存储区内复用记录号时，
-元素序列必须一致。两类存储区均采用事件接口的 0x01～0xEF 范围，
-用户存储区的 0xF0～0xFE 留待后续支持。
+元素序列必须一致。主区允许 0x01～0xEF，用户存储区额外允许 0xF0～0xFE，
+供[按 DTC 读取](dem.zh-CN.md#按-dtc-读取扩展数据)。两区事件接口上限均为 0xEF。
+通配符 0xFF 不得配置为记录号。
 
 | Element | 内部值 | 读取时返回的一个字节 |
 | --- | --- | --- |
