@@ -24,7 +24,9 @@
 #ifdef AOSAR_DEM_NVM_FREEZE_BYTES
 #define DEM_FRAME_BYTES (AOSAR_DEM_NVM_FREEZE_BYTES)
 /* Counter clients only see the shared header, including its version. */
-#if (AOSAR_DEM_NVM_STATE_VERSION) >= 15u
+#if (AOSAR_DEM_NVM_STATE_VERSION) >= 17u
+#define DEM_ORDERED_BASE 17u
+#elif (AOSAR_DEM_NVM_STATE_VERSION) >= 15u
 #define DEM_ORDERED_BASE 15u
 #else
 #define DEM_ORDERED_BASE (((AOSAR_DEM_NVM_STATE_VERSION) >= 13u) ? 13u : 11u)
@@ -276,7 +278,8 @@ static inline boolean Dem_ValidConfig(void)
         return FALSE;
     }
 #endif /* Native status with FDC thresholds */
-#if defined(DEM_HAS_IMMEDIATE) || defined(AOSAR_DEM_DTC_AGING_COUNT)
+#if defined(DEM_HAS_IMMEDIATE) || defined(AOSAR_DEM_DTC_AGING_COUNT) || \
+    defined(DEM_FRAME_FDC)
     return Dem_ValidTriggers();
 #else
     return TRUE;

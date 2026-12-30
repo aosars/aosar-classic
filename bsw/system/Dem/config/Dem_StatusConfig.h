@@ -61,6 +61,14 @@ _Static_assert(((AOSAR_DEM_FREEZE_RECORD_COUNT) > 0u) &&
                "Invalid Dem freeze frame record count");
 #endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
 #define DEM_FRAME_FLAGS (AOSAR_DEM_FREEZE_RECORD_COUNT)
+/* Values in the generated record table, independent of the storage enum. */
+#define DEM_FRAME_THRESHOLD 0x10u
+#define DEM_FRAME_EVERY     0x20u
+#ifndef AOSAR_DEM_NVM_FREEZE_BYTES
+#define DEM_FRAME_FDC
+#elif DEM_ORDERED_BASE == 17u
+#define DEM_FRAME_FDC
+#endif /* RAM records or DMC v17/v18 */
 #else
 #define DEM_FRAME_FLAGS 0u
 #endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
@@ -70,16 +78,21 @@ _Static_assert(((AOSAR_DEM_FREEZE_RECORD_COUNT) > 0u) &&
 #error "Stored Dem freeze frames require storage and a freeze frame table"
 #else
 #ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
-_Static_assert(DEM_ORDERED_BASE == 15u,
+_Static_assert((DEM_ORDERED_BASE == 15u) || (DEM_ORDERED_BASE == 17u),
                "Invalid Dem configured-record version");
 #elif defined(AOSAR_DEM_FREEZE_MULTIPLE)
 _Static_assert(DEM_ORDERED_BASE == 13u, "Invalid Dem multi-record version");
 #else
 _Static_assert(DEM_ORDERED_BASE == 11u, "Invalid Dem single-record version");
 #endif /* Persistent record format */
+#ifdef DEM_FRAME_FDC
+#define DEM_FRAME_CYCLES (AOSAR_DEM_DTC_COUNT)
+#else
+#define DEM_FRAME_CYCLES 0u
+#endif /* defined(DEM_FRAME_FDC) */
 _Static_assert((AOSAR_DEM_NVM_FREEZE_BYTES) ==
                    ((uint32)(AOSAR_DEM_DTC_COUNT) + DEM_FRAME_FLAGS +
-                    (AOSAR_DEM_FREEZE_BYTES)),
+                    DEM_FRAME_CYCLES + (AOSAR_DEM_FREEZE_BYTES)),
                "Invalid Dem freeze frame storage");
 #endif /* Storage and freeze frame table */
 #endif /* defined(AOSAR_DEM_NVM_FREEZE_BYTES) */
@@ -456,6 +469,33 @@ static inline boolean Dem_ValidFrameRow(uint32 first, uint32 index)
 }
 
 #ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
+/* Records are sorted by DTC, then by configuration INDEX, not number. */
+static inline uint32 Dem_RecordStart(uint32 dtc)
+{
+    uint32 low = 0u;
+    uint32 high = AOSAR_DEM_FREEZE_RECORD_COUNT;
+    while (low < high) {
+        const uint32 mid = low + ((high - low) / 2u);
+        if (Aosar_DemFreezeRecords[mid].DtcIndex < dtc) {
+            low = mid + 1u;
+        } else {
+            high = mid;
+        }
+    }
+    return low;
+}
+
+static inline boolean Dem_FrameRequested(uint32 dtc, uint8 triggers)
+{
+    const uint32 end = Dem_RecordStart(dtc + 1u);
+    for (uint32 i = Dem_RecordStart(dtc); i < end; ++i) {
+        if ((Aosar_DemFreezeRecords[i].Trigger & triggers) != 0u) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
 /* ECUC_Dem_00777. DTC order also groups memory origins. Keep the INDEX
  * order within each DTC. Record zero belongs to WWH-OBD. */
 static inline boolean Dem_ValidRecords(void)
@@ -463,18 +503,27 @@ static inline boolean Dem_ValidRecords(void)
     uint32 previous = 0u;
     uint32 origin = AOSAR_DEM_DTC_MEMORY_COUNT;
     uint8 seen[32] = { 0u };
+#ifdef AOSAR_DEM_NVM_FREEZE_BYTES
+    boolean threshold = FALSE;
+#endif /* defined(AOSAR_DEM_NVM_FREEZE_BYTES) */
     for (uint32 i = 0u; i < (AOSAR_DEM_FREEZE_RECORD_COUNT); ++i) {
         const Aosar_DemFreezeRecordType *record = &Aosar_DemFreezeRecords[i];
         const uint32 dtc = record->DtcIndex;
         const uint32 number = record->RecordNumber;
-        /* UDS bits 0 through 3, one rising edge per record. */
+        /* ECUC_Dem_00803. One trigger per record. */
         const uint8 trigger = record->Trigger;
         if ((dtc >= (AOSAR_DEM_DTC_COUNT)) || (dtc < previous) ||
             (number == 0u) || (number == 255u) ||
             ((trigger != 1u) && (trigger != 2u) && (trigger != 4u) &&
-             (trigger != 8u))) {
+             (trigger != 8u) && (trigger != DEM_FRAME_THRESHOLD) &&
+             (trigger != DEM_FRAME_EVERY))) {
             return FALSE;
         }
+#ifdef AOSAR_DEM_NVM_FREEZE_BYTES
+        if (trigger == DEM_FRAME_THRESHOLD) {
+            threshold = TRUE;
+        }
+#endif /* defined(AOSAR_DEM_NVM_FREEZE_BYTES) */
         previous = dtc;
         const uint32 memory = Dem_MemoryOf(dtc);
         if (memory != origin) {
@@ -489,7 +538,11 @@ static inline boolean Dem_ValidRecords(void)
         }
         seen[number / 8u] |= bit;
     }
+#ifdef AOSAR_DEM_NVM_FREEZE_BYTES
+    return threshold == (DEM_ORDERED_BASE == 17u);
+#else
     return TRUE;
+#endif /* defined(AOSAR_DEM_NVM_FREEZE_BYTES) */
 }
 #endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
 
@@ -820,9 +873,23 @@ static inline boolean Dem_ValidDtcs(void)
 }
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 
+#ifdef AOSAR_NATIVE_DEM_DTC
+/* A snapshot can request admission before the normal storage trigger. */
+static inline boolean Dem_FdcSource(uint32 dtc)
+{
+#ifdef DEM_FRAME_FDC
+    if (Dem_FrameRequested(dtc, DEM_FRAME_THRESHOLD)) {
+        return TRUE;
+    }
+#endif /* defined(DEM_FRAME_FDC) */
+    return Aosar_DemMemories[Dem_MemoryOf(dtc)].Trigger ==
+           AOSAR_DEM_TRIGGER_ON_FDC_THRESHOLD;
+}
+#endif /* defined(AOSAR_NATIVE_DEM_DTC) */
+
 #if defined(AOSAR_DEM_COUNTER_FDC) || defined(AOSAR_DEM_TIME_FDC)
 /* SWS_Dem_CONSTR_06151 and SWS_Dem_CONSTR_06155. A shared class needs
- * only one FDC owner. Neither data service uses an FDC trigger.
+ * only one FDC owner, either a memory or a freeze frame.
  * Each index uses bit 0 for counters and bit 1 for timers.
  * Limit temporary storage to 256 bytes across the full class range. */
 static inline boolean Dem_ValidFdc(void)
@@ -840,8 +907,7 @@ static inline boolean Dem_ValidFdc(void)
                 &Aosar_DemEvents[link->EventIndex];
             const uint32 index = event->ClassIndex;
             if ((index >= base) && (index < end) &&
-                (Aosar_DemMemories[Dem_MemoryOf(link->DtcIndex)].Trigger ==
-                 AOSAR_DEM_TRIGGER_ON_FDC_THRESHOLD)) {
+                Dem_FdcSource(link->DtcIndex)) {
                 if (event->Algorithm == AOSAR_DEM_COUNTER_BASED) {
                     users[index - base] |= 1u;
                 } else if (event->Algorithm == AOSAR_DEM_TIME_BASED) {
@@ -902,8 +968,9 @@ static inline uint32 Dem_FirstIndex(uint32 dtc)
 
 #endif /* defined(DEM_HAS_IMMEDIATE) */
 
-#if defined(DEM_HAS_IMMEDIATE) || defined(AOSAR_DEM_DTC_AGING_COUNT)
-/* First writes and aging require an FDC threshold for each member.
+#if defined(DEM_HAS_IMMEDIATE) || defined(AOSAR_DEM_DTC_AGING_COUNT) || \
+    defined(DEM_FRAME_FDC)
+/* FDC snapshots, first writes and aging need a source for each member.
  * An internal monitor supplies its own notification. */
 static inline boolean Dem_HasTrigger(uint32 index)
 {
@@ -930,12 +997,25 @@ static inline boolean Dem_ValidOwner(uint32 dtc)
     if (dtc >= (AOSAR_DEM_DTC_COUNT)) {
         return FALSE;
     }
-    const boolean fdc = Aosar_DemMemories[Dem_MemoryOf(dtc)].Trigger ==
-                        AOSAR_DEM_TRIGGER_ON_FDC_THRESHOLD;
+    const boolean fdc = Dem_FdcSource(dtc);
+#ifdef DEM_FRAME_FDC
+    const boolean shared = Dem_FrameRequested(dtc, DEM_FRAME_THRESHOLD);
+    uint32 cycle = 0u;
+#endif /* defined(DEM_FRAME_FDC) */
     boolean found = FALSE;
     for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
         const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
         if (link->DtcIndex == dtc) {
+#ifdef DEM_FRAME_FDC
+            const uint32 current =
+                Aosar_DemEventCycles[link->EventIndex].CycleIndex;
+            if (shared && ((found && (cycle != current)) ||
+                           (Aosar_DemEvents[link->EventIndex].ReportingType !=
+                            AOSAR_DEM_STANDARD_REPORTING))) {
+                return FALSE;
+            }
+            cycle = current;
+#endif /* defined(DEM_FRAME_FDC) */
             found = TRUE;
             if (fdc && !Dem_HasTrigger(link->EventIndex)) {
                 return FALSE;
@@ -947,6 +1027,21 @@ static inline boolean Dem_ValidOwner(uint32 dtc)
 
 static inline boolean Dem_ValidTriggers(void)
 {
+#ifdef DEM_FRAME_FDC
+    /* One operation cycle governs a combined DTC. All class indices
+     * have been validated before inspecting their thresholds. */
+    uint32 previous = AOSAR_DEM_DTC_COUNT;
+    for (uint32 i = 0u; i < (AOSAR_DEM_FREEZE_RECORD_COUNT); ++i) {
+        const Aosar_DemFreezeRecordType *row = &Aosar_DemFreezeRecords[i];
+        if ((row->Trigger == DEM_FRAME_THRESHOLD) &&
+            (row->DtcIndex != previous)) {
+            if (!Dem_ValidOwner(row->DtcIndex)) {
+                return FALSE;
+            }
+            previous = row->DtcIndex;
+        }
+    }
+#endif /* defined(DEM_FRAME_FDC) */
 #ifdef DEM_HAS_IMMEDIATE
     for (uint32 i = 0u; i < (AOSAR_DEM_DTC_IMMEDIATE_COUNT); ++i) {
         const uint32 dtc = Aosar_DemImmediateDtcs[i];
@@ -975,6 +1070,6 @@ static inline boolean Dem_ValidTriggers(void)
 #endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
     return TRUE;
 }
-#endif /* First writes or aging */
+#endif /* First writes, aging or FDC records */
 
 #endif /* DEM_STATUSCONFIG_H */

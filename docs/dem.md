@@ -100,7 +100,7 @@ modules from a backend or issue other jobs on this block.
 When a configuration change invalidates the old data and discarding that
 history is intentional, call `Dem_InitAllNvmBlocks()` after `Dem_PreInit()`
 and before `Dem_Init(NULL_PTR)`. Check for `E_OK`. The request applies to
-one DMC v1 counter block or a v2–v5 or v9–v16 block with native status.
+one DMC v1 counter block or a v2–v5 or v9–v18 block with native status.
 A volatile ECU or a counter client of an application-owned state block
 returns `E_NOT_OK`. No new ECU setting is needed. Back up data that must
 survive the change and migrate it separately.
@@ -149,7 +149,7 @@ reassert its external warning indicator request (WIR) after initialization
 (R26-11 Dem §7.7.9.2). Native status keeps this request in RAM and omits
 bit 7 from first writes and shutdown. For v2–v4 it checks the original
 CRC before ignoring a legacy WIR bit. All other status and counter checks
-still apply. Versions 5 and 9–16 require bit 7 to be clear in storage.
+still apply. Versions 5 and 9–18 require bit 7 to be clear in storage.
 Use the symbolic `DEM_E_NO_FDC_AVAILABLE` and
 rebuild callers. Its R26-11 value is `0x0E` (previously `2`).
 
@@ -204,7 +204,7 @@ otherwise confirmed or failed-since-clear history. A preliminary
 FDC-only entry without either marker lasts for the current boot.
 Changing capacity does not change a legacy block or consume padding.
 
-**Ordered storage.** Use the opt-in [DMC v9–v16 configuration](bsw-configuration.md#generated-dem-event-tables)
+**Ordered storage.** Use the opt-in [DMC v9–v18 configuration](bsw-configuration.md#generated-dem-event-tables)
 when mapped codes compete for slots across restarts. Each origin keeps
 its residents in oldest-first order and preserves overflow even when
 aging or individual clears release every slot. A combined code consumes
@@ -300,8 +300,23 @@ confirmedDTC bit. A matching trigger can retry allocation when an earlier
 request was rejected. For DEM_UPDATE_RECORD_NO keep the first sample
 until release. For DEM_UPDATE_RECORD_YES replace only the matching record.
 The host evaluates cycle, pending and confirmation transitions at the
-batch boundary. It does not support EVERY_TEST_FAILED or FDC threshold
-capture. Use TEST_FAILED for entry storage.
+batch boundary. Use TEST_FAILED for entry storage.
+
+**FDC threshold.** An upward crossing by a counter or a timer, or an
+internal monitor's `DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED`, can capture a
+record before a qualified failure. An unsuccessful admission leaves the
+next crossing eligible. Once a record is sampled, a second crossing by
+any member in that operation cycle cannot sample it again. Clear and
+displacement release the samples but do not restart the cycle. A restart
+of the owning cycle permits another capture. DMC v17 and v18 preserve
+this state across shutdown. RAM-only records lose it at PreInit.
+
+**Every failed report.** EVERY_TEST_FAILED accepts each FAILED and each
+qualification from debouncing. A repeated failure or another member can
+therefore update its record even while the combined testFailed bit stays
+set. An unqualified PREFAILED cannot. A batch holds up to 65535 such
+reports per DTC. Choose a shorter task period if necessary. With updates
+disabled the first sample stays until the entry is released.
 
 **Calculated numbering.** A rising testFailed bit requests capture.
 Each participating UDS DTC retains 1–255 records.
@@ -328,9 +343,9 @@ DMC v2–v5 and v9–v10 keep frames in RAM only. Startup restores the
 entry without sampling current inputs. A new matching trigger can capture
 a missing frame. Keep readers available through shutdown.
 
-For v11–v16, first storage includes the new entry's first capture and
+For v11–v18, first storage includes the new entry's first capture and
 any necessary eviction. In configured mode this includes all records
-triggered by the batch's status transitions. Additional testFailed rises,
+requested by the batch, once per matching record. Further failures,
 later replacements and deferred entries wait for shutdown. A failed
 first write leaves the live sequence available. Retrying shutdown reuses
 the frozen bytes. Recovery runs no reader.
@@ -338,10 +353,13 @@ the frozen bytes. Recovery runs no reader.
 Twelve v13/v14 packages generated with `--dem-freeze-nvm` cover default
 order, reordered references and deferred storage on Classical CAN and CAN FD.
 All 132 regenerated files and 32 first, shutdown and full images matched.
-Two isolated v15/v16 previews used configured records 0x09, 0x31, 0x11
-and 0x80. Native C99 and Generic builds passed. Across process restarts,
-DID F1A1 retained `12 34 FF` in 0x31, changed to `77 DD 56` in 0x11 and
-held `55 AA 56` in 0x80. These previews used hand-adapted tables.
+Eight generated v15/v16 packages covered both buses and two record orders.
+All 88 regenerated files and 24 runtime images matched. Loading the
+other order's block with a different layout ID exposed no stale record.
+Two isolated v17/v18 previews used 0x31 for FDC, 0x11 for every failure
+and 0x80 for the first testFailed rise. After restart, DID F1A1 retained
+`12 34 FF` in 0x31, changed to `77 DD 56` in 0x11 and held `55 AA 56`
+in 0x80. Native C99 and Generic builds passed.
 
 Eight configurations generated with `--dem-freeze-nvm` paired default
 and GUI reference orders with v11 and v12 on Classical CAN and CAN FD.
@@ -352,7 +370,7 @@ byte for byte. A new process read the combined sample, recovered the
 deferred DTC only from shutdown and captured fresh data after clear.
 
 The [host tests](../tests/integration/dem/native/test_freeze.c) cover
-volatile entries and DMC v2–v5, v9 and v11–v16. Two isolated v10
+volatile entries and DMC v2–v5, v9 and v11–v18. Two isolated v10
 configurator previews used Classical CAN with combined events and CAN FD with combination
 disabled. Both returned `12 34 FF` for DID F1A1 on a failed quality
 read and `12 34 56` after clear and recapture. DID 0123 stayed
@@ -381,7 +399,7 @@ one edge. A pass that clears the last failed member permits another edge.
 
 Dem commits the batch in `Dem_MainFunction`. New codes get one admission
 per batch. Resident entries retain multiple edges. Before Init, restored
-TF can invalidate early edges. For an adaptable member in a v10, v12, v14 or v16 CDTC
+TF can invalidate early edges. For an adaptable member in a v10, v12, v14, v16 or v18 CDTC
 memory, Dem also needs the threshold that applied at each early edge.
 Only the last 254 can contribute before saturation. Each such member
 uses 254 bytes and one cursor byte in static RAM. This history is
@@ -466,12 +484,12 @@ Validate the entire image before restoring any value. A failed read or
 invalid counter-only image starts all stored counters at zero and schedules
 repair at shutdown. A failed write keeps the frozen image for retry.
 
-In counter-only mode the header for fixed-size versions 2–16 also carries
+In counter-only mode the header for fixed-size versions 2–18 also carries
 cycle and event counts.
 The minimum size in bytes is 18 plus four per slot, two per cycle and
 five per event. Ordered storage also needs at least one two-byte origin
-header and two (v9, v11, v13, v15) or three (v10, v12, v14, v16) bytes per slot.
-Add the declared frame section in v11–v16.
+header and two (v9, v11, v13, v15, v17) or three (v10, v12, v14, v16, v18) bytes per slot.
+Add the declared frame section in v11–v18.
 The state owner checks the exact sections.
 For nonzero slots, provide a valid image and give Dem exclusive access.
 It checks the envelope, slots and padding and preserves the other bytes.
@@ -481,7 +499,7 @@ repairs it. Dem does not interpret, migrate or initialize that state.
 Native status can run in RAM without a block. Persistent profiles
 share the v2 prefix for cycle qualification, event ID, status, previous
 failed cycles and effective threshold. Select v2–v5 by the last enabled
-section or opt into v9–v16 for ordered entries.
+section or opt into v9–v18 for ordered entries.
 
 | DMC | Additional state in the block |
 | --- | --- |
@@ -496,6 +514,14 @@ section or opt into v9–v16 for ordered entries.
 | v14 | v10 sections followed by record counts and reserved frame data |
 | v15 | v9 sections followed by counts, configured validity flags and data |
 | v16 | v10 sections followed by counts, configured validity flags and data |
+| v17 | v15 with FDC cycle state between validity flags and data |
+| v18 | v16 with FDC cycle state between validity flags and data |
+
+In v17 and v18 write one extra byte per DTC in index order. A value of 1
+means the DTC has sampled an FDC record in the current operation cycle.
+It can outlive a released entry. Only a DTC with an FDC record may set
+this byte. A value above 1 invalidates the block. Four DTCs,
+four configured records and 19 data bytes require 31 snapshot bytes.
 
 In v15 and v16 write a count per DTC, one validity byte per configured
 record in table order, then the reserved data pool. A configured count
@@ -540,7 +566,7 @@ can bring the code back.
 A failed read or an invalid record resets all origins together. A failed
 write retains the complete frozen image for an explicit shutdown retry.
 
-Omit absent sections. Without aging, v5 and v9–v16 use five-byte event
+Omit absent sections. Without aging, v5 and v9–v18 use five-byte event
 rows. Dem reconstructs automatic WIR from the counters on startup.
 In v5 partial activation requires pending status. A lamp that stays on
 after pending clears must have started healing. Ordered storage also allows
@@ -565,7 +591,7 @@ extra writes. Native and Generic builds accepted the corrected tables.
 Direct generator output for these records remains pending.
 
 Counter-only regressions flip each bit separately in 32-byte v1,
-72-byte v3, 80-byte v9–v12 and 84-byte v13–v16 blocks. A 99991 µs task
+72-byte v3, 80-byte v9–v12, 84-byte v13–v16 and 88-byte v17/v18 blocks. A 99991 µs task
 checks both timer directions through tick 36004 at the 3600 s limit
 and one microsecond below it.
 

@@ -189,7 +189,208 @@ static void expect_group(uint16 id, uint8 record, uint8 first, uint8 second,
     TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, data, sizeof(data));
 }
 
-#ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
+#ifdef TEST_FRAME_POLICIES
+static void ignition(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_RestartOperationCycle(0u));
+    Dem_MainFunction();
+}
+
+static void pair(uint8 first, uint8 initial, uint8 latest)
+{
+    expect_group(1u, first, initial, 0x34u, 0x56u);
+    expect_group(2u, (uint8)(first + 1u), latest, 0x34u, 0x56u);
+}
+
+/* SWS_Dem_00163. A second member confirms the combined code while
+ * TF remains high. Only a completed passing cycle clears pending. */
+static void test_trigger_policies(void)
+{
+#ifdef TEST_FRAME_THRESHOLD
+    report(65535u, DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED);
+    Dem_MainFunction();
+#else
+    fail_event(65535u);
+#endif /* defined(TEST_FRAME_THRESHOLD) */
+    fail_event(1u);
+    absent(2u, 0x40u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
+    voltage = 0x22u;
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    fail_event(1u);
+    voltage = 0x33u;
+    fail_event(2u);
+    pair(0x10u, 0x12u, 0x22u);
+    pair(0x20u, 0x12u, 0x12u);
+    pair(0x30u, 0x12u, 0x12u);
+    pair(0x40u, 0x33u, 0x33u);
+    ignition();
+    voltage = 0x44u;
+    fail_event(1u);
+    pair(0x10u, 0x12u, 0x22u);
+    pair(0x20u, 0x12u, 0x44u);
+    ignition();
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    report(2u, DEM_EVENT_STATUS_PASSED);
+    ignition();
+    voltage = 0x55u;
+    fail_event(1u);
+    Dem_Shutdown();
+    boot();
+    pair(0x10u, 0x12u, 0x55u);
+    pair(0x20u, 0x12u, 0x55u);
+    pair(0x30u, 0x12u, 0x55u);
+    pair(0x40u, 0x33u, 0x33u);
+    clear(PRIMARY, GROUP_CODE);
+    absent(1u, 0x11u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
+    expect_byte(65535u, 0xf1a1u, 0x9au);
+}
+
+/* SWS_Dem_01308. Repeated FAILED needs no pass or change of member.
+ * Keep the first write separate from both deferred replacements. */
+static void test_every_failed(void)
+{
+    advance = TRUE;
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    fail_event(1u);
+#ifdef TEST_FRAME_THRESHOLD
+    const uint32 initial = 10u;
+    const uint32 data = PAYLOAD + AOSAR_DEM_FREEZE_RECORD_COUNT + 5u;
+#else
+    const uint32 initial = 8u;
+    const uint32 data = PAYLOAD + AOSAR_DEM_FREEZE_RECORD_COUNT;
+#endif /* defined(TEST_FRAME_THRESHOLD) */
+    TEST_ASSERT_EQUAL_UINT(3u * (initial + 2u), calls);
+    TEST_ASSERT_EQUAL_UINT(1u, writes);
+    TEST_ASSERT_EQUAL_UINT8(0x19u, image[data + 37u]);
+    pair(0x50u, 0x18u, (uint8)(0x13u + initial));
+    pair(0x10u, 0x12u, 0x13u);
+    advance = FALSE;
+    voltage = 0x42u;
+    fail_event(2u);
+    pair(0x50u, 0x18u, 0x42u);
+    pair(0x10u, 0x12u, 0x13u);
+    rejectWrite = TRUE;
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT8(0x19u, image[data + 37u]);
+    voltage = 0xffu;
+    rejectWrite = FALSE;
+    Dem_Shutdown();
+    boot();
+    pair(0x50u, 0x18u, 0x42u);
+    clear(PRIMARY, GROUP_CODE);
+    voltage = 0x45u;
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    Dem_MainFunction();
+    absent(1u, 0x51u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    Dem_MainFunction();
+    pair(0x50u, 0x45u, 0x45u);
+}
+
+#ifdef TEST_FRAME_THRESHOLD
+#define GATES (PAYLOAD + AOSAR_DEM_FREEZE_RECORD_COUNT)
+
+static void crossing(uint16 id)
+{
+    report(id, DEM_EVENT_STATUS_PREPASSED);
+    report(id, DEM_EVENT_STATUS_PREFAILED);
+    report(id, DEM_EVENT_STATUS_PREFAILED);
+    Dem_MainFunction();
+}
+
+static void test_counter_threshold(void)
+{
+    crossing(1u);
+    resident(GROUP_CODE, TRUE);
+    pair(0x60u, 0x12u, 0x12u);
+    absent(1u, 0x10u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
+    TEST_ASSERT_EQUAL_UINT8(1u, image[GATES + 1u]);
+    TEST_ASSERT_EQUAL_UINT(1u, writes);
+    Dem_Shutdown();
+    boot();
+    voltage = 0x22u;
+    crossing(2u);
+    TEST_ASSERT_EQUAL_UINT(6u, calls);
+    pair(0x60u, 0x12u, 0x12u);
+    ignition();
+    Dem_Shutdown();
+    boot();
+    crossing(2u);
+    pair(0x60u, 0x12u, 0x22u);
+    TEST_ASSERT_EQUAL_UINT(9u, calls);
+    clear(PRIMARY, GROUP_CODE);
+    crossing(1u);
+    resident(GROUP_CODE, FALSE);
+    ignition();
+    crossing(1u);
+    pair(0x60u, 0x22u, 0x22u);
+}
+
+static void test_threshold_retry(void)
+{
+    fail_event(13u);
+    crossing(1u);
+    resident(GROUP_CODE, FALSE);
+    clear(PRIMARY, URGENT);
+    rejectWrite = TRUE;
+    crossing(1u);
+    pair(0x60u, 0x12u, 0x12u);
+    rejectWrite = FALSE;
+    Dem_Shutdown();
+    boot();
+    pair(0x60u, 0x12u, 0x12u);
+    Dem_Shutdown();
+    uint8 saved[sizeof(image)];
+    (void)memcpy(saved, image, sizeof(image));
+    /* Leave a valid gate but remove both FDC samples. No failure
+     * justifies the preliminary slot in this otherwise valid block. */
+    image[FLAGS + 1u] = 0u;
+    image[PAYLOAD + 11u] = 0u;
+    image[PAYLOAD + 12u] = 0u;
+    (void)memset(&image[GATES + 5u], 0, AOSAR_DEM_FREEZE_BYTES);
+    status_crc(image);
+    boot();
+    resident(GROUP_CODE, FALSE);
+    Dem_Shutdown();
+    (void)memcpy(image, saved, sizeof(image));
+    image[GATES + 1u] = 2u;
+    status_crc(image);
+    boot();
+    resident(GROUP_CODE, FALSE);
+}
+
+static void test_timer_and_monitor(void)
+{
+    report(11u, DEM_EVENT_STATUS_PREFAILED);
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(0u, calls);
+    Dem_MainFunction();
+    expect_byte(11u, 0u, 0x7au);
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(1u, calls);
+    report(65535u, DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED);
+    Dem_MainFunction();
+    service = 0xa5u;
+    report(65535u, DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED);
+    Dem_MainFunction();
+    expect_byte(65535u, 0xf1a1u, 0x9au);
+    TEST_ASSERT_EQUAL_UINT(2u, calls);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_RestartOperationCycle(255u));
+    Dem_MainFunction();
+    report(65535u, DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED);
+    Dem_MainFunction();
+    expect_byte(65535u, 0xf1a1u, 0xa5u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_RestartOperationCycle(7u));
+    Dem_MainFunction();
+    report(11u, DEM_EVENT_STATUS_PASSED);
+    fail_event(11u);
+    TEST_ASSERT_EQUAL_UINT(4u, calls);
+}
+#endif /* defined(TEST_FRAME_THRESHOLD) */
+
+#elif defined(AOSAR_DEM_FREEZE_RECORD_COUNT)
 /* The confirmed record is first in the table but can arrive last. */
 static void test_configured(void)
 {
@@ -748,7 +949,15 @@ static void test_last_number(void)
 int main(void)
 {
     UNITY_BEGIN();
-#ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
+#ifdef TEST_FRAME_POLICIES
+    RUN_TEST(test_trigger_policies);
+    RUN_TEST(test_every_failed);
+#ifdef TEST_FRAME_THRESHOLD
+    RUN_TEST(test_counter_threshold);
+    RUN_TEST(test_threshold_retry);
+    RUN_TEST(test_timer_and_monitor);
+#endif /* defined(TEST_FRAME_THRESHOLD) */
+#elif defined(AOSAR_DEM_FREEZE_RECORD_COUNT)
     RUN_TEST(test_configured);
     RUN_TEST(test_configured_early);
     if (Aosar_DemMemories[0].Capacity == 1u) {

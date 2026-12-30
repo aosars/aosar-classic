@@ -140,7 +140,15 @@ change("${block}" "STATE_VERSION 14u" "STATE_VERSION 15u")
 run_dem(OFF)
 change("${block}" "NVM_RECORD 81u" "NVM_RECORD 83u")
 change("${block}" "STATE_VERSION 15u" "STATE_VERSION 16u")
-reject_change("${block}" "STATE_VERSION 16u" "STATE_VERSION 17u"
+run_dem(OFF)
+# One cycle byte per DTC in addition to the sparse record flags.
+change("${block}" "NVM_BYTES 84u" "NVM_BYTES 88u")
+change("${block}" "NVM_FREEZE_BYTES 6u" "NVM_FREEZE_BYTES 8u")
+change("${block}" "STATE_VERSION 16u" "STATE_VERSION 17u")
+run_dem(OFF)
+change("${block}" "NVM_RECORD 83u" "NVM_RECORD 85u")
+change("${block}" "STATE_VERSION 17u" "STATE_VERSION 18u")
+reject_change("${block}" "STATE_VERSION 18u" "STATE_VERSION 19u"
     "Invalid Dem entry storage")
 run_dem(OFF)
 write_input("${block}" "${shared}")
