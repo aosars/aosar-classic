@@ -113,9 +113,11 @@ typedef struct
     Dem_ClearStateType Clear; /**< Only client zero can request or poll. */
     uint8 Extended;           /**< Requested number, including wildcards. */
     uint8 NextRecord;         /**< Lower bound, zero before record selection. */
-    uint32 Locked;            /**< DTC index, independent of reselection. */
-    boolean Resident;         /**< Entry existed when the lock was acquired. */
-    boolean Retired;          /**< Keep aged samples only for the reader. */
+    uint8 Frame;      /**< Selected number, independent of extended records. */
+    uint16 NextFrame; /**< One-based slot, zero before selection, up to 256. */
+    uint32 Locked;    /**< DTC index, independent of reselection. */
+    boolean Resident; /**< Entry existed when the lock was acquired. */
+    boolean Retired;  /**< Keep aged samples only for the reader. */
 } Dem_SelectionType;
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 
@@ -444,6 +446,7 @@ void Dem_StatusPreInit(void)
     Dem_Selected.Locked = AOSAR_DEM_DTC_COUNT;
     Dem_Selected.Result = E_NOT_OK;
     Dem_Selected.NextRecord = 0u;
+    Dem_Selected.NextFrame = 0u;
     Dem_Selected.Clear = DEM_CLEAR_IDLE;
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 #if defined(DEM_HAS_IMMEDIATE) && !defined(AOSAR_DEM_NVM_ENTRY_COUNT)
@@ -1746,6 +1749,7 @@ Std_ReturnType Dem_SelectDTC(uint8 ClientId, uint32 DTC,
     const uint32 memory = Dem_Memory(DTCOrigin);
     Dem_Selected.Memory = memory;
     Dem_Selected.NextRecord = 0u;
+    Dem_Selected.NextFrame = 0u;
     Dem_Selected.Dtc = AOSAR_DEM_DTC_COUNT;
     Dem_Selected.Result = DEM_WRONG_DTC;
     if (memory == (AOSAR_DEM_DTC_MEMORY_COUNT)) {
@@ -2412,25 +2416,185 @@ Std_ReturnType Dem_EnableDTCRecordUpdate(uint8 ClientId)
     return E_OK;
 }
 
-Std_ReturnType Dem_SelectExtendedDataRecord(uint8 ClientId,
-                                            uint8 ExtendedDataNumber)
+/* Both record services require a single DTC. Defer validation of
+ * the requested number to size or next (SWS_Dem_01269, SWS_Dem_01273). */
+static Std_ReturnType Dem_RecordSelection(uint8 api, uint8 client)
 {
-    if (!Dem_Client(0xbau, ClientId)) {
+    if (!Dem_Client(api, client)) {
         return E_NOT_OK;
     }
     if (Dem_Selected.Clear == DEM_CLEAR_REQUESTED) {
         return DEM_BUSY;
     }
     if (Dem_Selected.Result != E_OK) {
-        return Dem_Selection(0xbau);
+        return Dem_Selection(api);
     }
-    if (Dem_Selected.Dtc == (AOSAR_DEM_DTC_COUNT)) {
-        return DEM_WRONG_DTC;
+    return (Dem_Selected.Dtc == (AOSAR_DEM_DTC_COUNT)) ? DEM_WRONG_DTC : E_OK;
+}
+
+Std_ReturnType Dem_SelectFreezeFrameData(uint8 ClientId, uint8 RecordNumber)
+{
+    const Std_ReturnType result = Dem_RecordSelection(0xb9u, ClientId);
+    if (result == E_OK) {
+        Dem_Selected.Frame = RecordNumber;
+        Dem_Selected.NextFrame = 1u;
     }
-    /* SWS_Dem_01273: defer record validation to size or next. */
-    Dem_Selected.Extended = ExtendedDataNumber;
-    Dem_Selected.NextRecord = 1u;
-    return E_OK;
+    return result;
+}
+
+#ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
+static boolean Dem_FirstDidElement(uint32 first, uint32 row)
+{
+    return (row == first) || (Aosar_DemFreezeElements[row].DataId !=
+                              Aosar_DemFreezeElements[row - 1u].DataId);
+}
+
+/* SWS_Dem_00071. Adjacent elements of one DID share its header.
+ * PreInit validates at most 255 rows per DTC and contiguous offsets. */
+static void Dem_WriteSnapshot(uint32 first, uint32 end, uint32 shift,
+                              uint8 number, uint8 *data)
+{
+    uint32 pos = 2u;
+    uint8 count = 0u;
+    data[0] = number;
+    for (uint32 i = first; i < end; ++i) {
+        const Aosar_DemFreezeElementType *row = &Aosar_DemFreezeElements[i];
+        if (Dem_FirstDidElement(first, i)) {
+            ++count;
+            data[pos] = (uint8)(row->DataId >> 8u);
+            data[pos + 1u] = (uint8)(row->DataId & 0xffu);
+            pos += 2u;
+        }
+        for (uint32 j = 0u; j < row->Size; ++j) {
+            data[pos] = Dem_FrameData[shift + row->Offset + j];
+            ++pos;
+        }
+    }
+    data[1] = count;
+}
+#endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
+
+/* Size covers the whole selection. Next uses the physical slot so
+ * configured numbers need not be consecutive or sorted by value. */
+static Std_ReturnType Dem_SelectedFrames(uint8 *data, uint32 *size)
+{
+    const boolean all = Dem_Selected.Frame == 0xffu;
+#ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
+    const uint32 dtc = Dem_Selected.Dtc;
+    if (Dem_Capturing == (dtc + 1u)) {
+        return E_NOT_OK;
+    }
+    const uint32 first = Dem_FrameStart(dtc);
+    const uint32 end = Dem_FrameStart(dtc + 1u);
+    if (first < end) {
+        uint32 width = 0u;
+        uint32 headers = 2u;
+        for (uint32 i = first; i < end; ++i) {
+            width += Aosar_DemFreezeElements[i].Size;
+            if (Dem_FirstDidElement(first, i)) {
+                headers += 2u;
+            }
+        }
+        /* Up to 65025 data and 512 header bytes. Never narrow before
+         * comparing one whole record with the caller's uint16 capacity. */
+        const uint32 length = headers + width;
+        if (all && (data == NULL_PTR)) {
+            *size = length * Dem_FrameCount[dtc];
+            return E_OK;
+        }
+        const uint32 limit = Dem_FrameLimit(dtc);
+        const uint32 start =
+            (data == NULL_PTR) ? 0u : ((uint32)Dem_Selected.NextFrame - 1u);
+#ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
+        const boolean configured = Dem_ConfiguredFrames(dtc);
+        const uint32 base = Dem_RecordStart(dtc);
+#endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
+        for (uint32 slot = start; slot < limit; ++slot) {
+            uint8 number = (uint8)(slot + 1u);
+            boolean stored = slot < Dem_FrameCount[dtc];
+#ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
+            if (configured) {
+                number = Aosar_DemFreezeRecords[base + slot].RecordNumber;
+                stored = Dem_FramePresent[base + slot];
+            }
+#endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
+            if (all ? !stored : (number != Dem_Selected.Frame)) {
+                continue;
+            }
+            /* SWS_Dem_00630. An absent single record succeeds once. */
+            const uint32 bytes = stored ? length : 0u;
+            if (data != NULL_PTR) {
+                if (bytes > *size) {
+                    return DEM_BUFFER_TOO_SMALL;
+                }
+                if (stored) {
+                    Dem_WriteSnapshot(first, end, slot * width, number, data);
+                }
+                Dem_Selected.NextFrame = (uint16)(slot + 2u);
+            }
+            *size = bytes;
+            return E_OK;
+        }
+    }
+#else
+    (void)size;
+#endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
+    return (all && (data == NULL_PTR)) ? E_OK : DEM_NO_SUCH_ELEMENT;
+}
+
+Std_ReturnType Dem_GetSizeOfFreezeFrameSelection(uint8 ClientId,
+                                                 uint32 *SizeOfFreezeFrame)
+{
+    if (!Dem_Client(0x1fu, ClientId)) {
+        return E_NOT_OK;
+    }
+    if (SizeOfFreezeFrame == NULL_PTR) {
+        Dem_Error(0x1fu, DEM_E_PARAM_POINTER);
+        return E_NOT_OK;
+    }
+    if (Dem_Selected.NextFrame == 0u) {
+        Dem_Error(0x1fu, DEM_E_WRONG_CONDITION);
+        return E_NOT_OK;
+    }
+    uint32 total = 0u;
+    const Std_ReturnType result = Dem_SelectedFrames(NULL_PTR, &total);
+    if (result == E_OK) {
+        *SizeOfFreezeFrame = total;
+    }
+    return result;
+}
+
+Std_ReturnType Dem_GetNextFreezeFrameData(uint8 ClientId, uint8 *DestBuffer,
+                                          uint16 *BufSize)
+{
+    if (!Dem_Client(0x1du, ClientId)) {
+        return E_NOT_OK;
+    }
+    if ((DestBuffer == NULL_PTR) || (BufSize == NULL_PTR)) {
+        Dem_Error(0x1du, DEM_E_PARAM_POINTER);
+        return E_NOT_OK;
+    }
+    if (Dem_Selected.NextFrame == 0u) {
+        Dem_Error(0x1du, DEM_E_WRONG_CONDITION);
+        return E_NOT_OK;
+    }
+    uint32 size = *BufSize;
+    const Std_ReturnType result = Dem_SelectedFrames(DestBuffer, &size);
+    if (result == E_OK) {
+        *BufSize = (uint16)size;
+    }
+    return result;
+}
+
+Std_ReturnType Dem_SelectExtendedDataRecord(uint8 ClientId,
+                                            uint8 ExtendedDataNumber)
+{
+    const Std_ReturnType result = Dem_RecordSelection(0xbau, ClientId);
+    if (result == E_OK) {
+        Dem_Selected.Extended = ExtendedDataNumber;
+        Dem_Selected.NextRecord = 1u;
+    }
+    return result;
 }
 
 /* Size scans the whole selection. Only a successful Next moves the cursor.
@@ -2567,6 +2731,7 @@ Std_ReturnType Dem_ClearDTC(uint8 ClientId)
         return DEM_BUSY;
     }
     Dem_Selected.NextRecord = 0u;
+    Dem_Selected.NextFrame = 0u;
     Dem_Selected.Clear = DEM_CLEAR_REQUESTED;
     return DEM_PENDING;
 }

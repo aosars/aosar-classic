@@ -307,6 +307,32 @@ is `DEM_NO_SUCH_ELEMENT`. Select again to rewind. DTC reselection, clear
 and PreInit discard the record selection. This profile completes each
 operation synchronously.
 
+## Freeze frames by DTC
+
+1. Use `Dem_SelectDTC` with client 0, one UDS DTC and its origin. For a
+   consistent multi-call read, [lock the records](#dtc-record-locking).
+2. Call `Dem_SelectFreezeFrameData` with one number or 0xFF for all stored
+   frames. Unlike the event API, 0xFF iterates the set, including calculated
+   record 255. Calculated frames follow capture order. Configured frames
+   follow ECUC reference order, skipping empty slots.
+3. `Dem_GetSizeOfFreezeFrameSelection` returns the total byte count, including
+   headers, without moving the cursor. `Dem_GetNextFreezeFrameData` copies
+   one complete record per call. Its first two bytes are the record number
+   and DID count. Each DID appears once, high byte first, followed by all
+   its stored elements in order. Reading never invokes a sensor callback.
+4. On `DEM_BUFFER_TOO_SMALL`, retry with more space. The buffer, capacity
+   and cursor are unchanged. The total is 32-bit. A single record larger
+   than 65535 bytes cannot fit the 16-bit read interface. Release any lock
+   on completion, error or cancellation.
+
+Selection defers number validation. An unsupported number (including OBD
+0x00 in this profile) yields `DEM_NO_SUCH_ELEMENT` on size or read.
+A valid but missing single frame has size zero and returns `E_OK` with
+zero bytes once. An empty wildcard has size zero and ends immediately.
+End of iteration returns `DEM_NO_SUCH_ELEMENT`. Selecting a frame resets
+only its cursor. DTC reselection resets both frame and extended data
+selections. Neither cursor changes the DMC v9–v22 layout.
+
 ## DTC record locking
 
 After selecting one DTC, call `Dem_DisableDTCRecordUpdate(0u)` before
@@ -328,8 +354,7 @@ The lock has no DMC representation and PreInit resets it.
 Dem checks the lock when processing a trigger. It skips capture and
 discards a matching prestored sample. Release does not replay that trigger.
 A report still queued at release follows the normal rules when processed.
-The host supports event-based freeze frame reads. Iteration over freeze
-frames by DTC and concurrent clients remain open.
+The host serializes client 0. Concurrent clients remain open.
 
 ## External extended data
 

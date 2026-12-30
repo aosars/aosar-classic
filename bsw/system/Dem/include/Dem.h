@@ -351,6 +351,46 @@ Std_ReturnType Dem_DisableDTCRecordUpdate(uint8 ClientId);
 Std_ReturnType Dem_EnableDTCRecordUpdate(uint8 ClientId);
 
 /**
+ * @brief Select a snapshot on one DTC without changing extended data selection.
+ * @param[in] ClientId Serial host client 0.
+ * @param[in] RecordNumber Calculated or configured number, 0xFF for all.
+ * @retval E_OK Record support will be checked on size or read.
+ * @retval DEM_WRONG_DTC Missing, invalid or group selection.
+ * @retval DEM_WRONG_DTCORIGIN Invalid memory.
+ * @retval DEM_BUSY A clear operation is pending.
+ * @retval E_NOT_OK Invalid client or phase.
+ * @note Lock the DTC before measuring if processing can occur between calls.
+ * @see SWS_Dem_91015
+ */
+Std_ReturnType Dem_SelectFreezeFrameData(uint8 ClientId, uint8 RecordNumber);
+
+/**
+ * @brief Measure all selected stored snapshots without advancing the cursor.
+ * @param[in] ClientId Serial host client 0.
+ * @param[out] SizeOfFreezeFrame Total bytes including record and DID headers.
+ * @retval E_OK Size returned, zero for an empty selection.
+ * @retval DEM_NO_SUCH_ELEMENT Unsupported record number.
+ * @retval E_NOT_OK Missing selection, invalid client, phase, pointer or busy reader.
+ * @see SWS_Dem_00238
+ */
+Std_ReturnType Dem_GetSizeOfFreezeFrameSelection(uint8 ClientId,
+                                                 uint32 *SizeOfFreezeFrame);
+
+/**
+ * @brief Read one snapshot in slot order, skipping gaps for 0xFF.
+ * @param[in] ClientId Serial host client 0.
+ * @param[out] DestBuffer Number, DID count, then big-endian DIDs and data.
+ * @param[in,out] BufSize Capacity on entry, bytes written on success.
+ * @retval E_OK Record returned, zero bytes for an absent single record.
+ * @retval DEM_BUFFER_TOO_SMALL No partial write or cursor movement.
+ * @retval DEM_NO_SUCH_ELEMENT Unsupported number or end of selection.
+ * @retval E_NOT_OK Missing selection, invalid client, phase, pointer or busy reader.
+ * @see SWS_Dem_00236
+ */
+Std_ReturnType Dem_GetNextFreezeFrameData(uint8 ClientId, uint8 *DestBuffer,
+                                          uint16 *BufSize);
+
+/**
  * @brief Select extended data on the current single DTC. Lock before
  * measuring if status processing can occur between record reads.
  * @param[in] ClientId Serial host client 0.
