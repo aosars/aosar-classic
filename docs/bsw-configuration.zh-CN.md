@@ -1429,6 +1429,9 @@ DID、元素顺序、宽度和读取函数，即使正式记录仅驻留 RAM 也
 同一存储区的同号记录必须采用相同策略。存储区须按测试失败入槽。
 触发方式为 FDC 时，所有成员须共用操作循环，采用标准上报并配置阈值或内部监测器。
 
+采用 `DemExternalCSDataElementClass`，`DemDataElementUsePort` 和
+`DemDataElementProvideMonitorData` 均为 false。`DemDataElementFncSignature`
+选用 `DATA_FNC_NORMAL`，逐个绑定 `DemDataElementReadFnc`。
 在 `Dem_Externals.h` 中将 `AOSAR_DEM_EXTERNAL_READERS` 定义为花括号包围的同步
 `Std_ReturnType (*)(uint8 *)` 回调列表，顺序与宽度表一致。
 成功时写满声明的宽度，返回后不得保留指针。

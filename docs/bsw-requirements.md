@@ -16,7 +16,7 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1698 distinct entries cover 281 service, callback and scheduler definitions
+The 1702 distinct entries cover 281 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
 The 187 bindings count each definition once, even with several instances.
@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 364 | 29 | 29 | 205 | 152 | 1 | 6 | 0 | 0 |
+| Dem | 368 | 29 | 29 | 205 | 156 | 1 | 6 | 0 | 0 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1698 | 281 | 187 | 1149 | 334 | 2 | 187 | 10 | 16 |
+| Total | 1702 | 281 | 187 | 1149 | 338 | 2 | 187 | 10 | 16 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1719,15 +1719,22 @@ The [host tests](../tests/integration/dem/native/test_external.c)
 pair first-only and updating policies for all five triggers. Combined
 members, repeated edges, mixed live and stored bytes (E14), short
 buffers and failed readers (E16, SWS_Dem_00463) exercise the read path.
-`test_threshold_retry` checks rejection and re-entry. Aging, clear,
-displacement, early reports (E04), failed writes and restart exercise
-entry lifetime. `test_preliminary_restore` checks an FDC admission
+For SWS_Dem_01070 and SWS_Dem_00810, `test_pass_order` checks that
+a pass cannot reserve a slot ahead of a competing failure.
+`test_rejected_pass_then_rise` excludes a pass before re-entry.
+`test_threshold_retry` checks that a rejected crossing leaves FDC armed.
+For SWS_Dem_00167 (E04), `test_early_pass` restores a resident before
+processing its deferred pass. Aging, clear, displacement, failed writes
+and restart exercise entry lifetime. `test_preliminary_restore` checks an FDC admission
 while the saved snapshot gate still inhibits capture.
 The [configuration suite](../tests/integration/dem_external.cmake)
 rejects wrong offsets, widths, triggers, class ownership (E09),
 conflicting policies and target drift. P covers task-time sampling,
 bounded TF and passed edges, volatile gates, test-failed destinations,
-C readers only and the limited ECUC projection.
+C readers only and the limited ECUC projection. ECUC_Dem_00668,
+00990, 00951 and 00647 trace the normal C signature in `Dem_Externals.h`
+to the reader calls in `test_external.c`. Port, proxy and monitor-data
+variants remain outside the profile.
 
 E15 covers [occurrence counters](dem.md#occurrence-counters).
 The [host suite](../tests/integration/dem/native/test_occurrence.c)

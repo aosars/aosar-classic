@@ -296,6 +296,9 @@ Neither case changes either output.
 | Confirmed | CDTC rises, possibly through another member |
 | Passed | TF falls when the last failed member recovers, only for a resident entry |
 
+A pass on a nonresident DTC leaves the admission order unchanged, even
+if the DTC crosses its FDC threshold later in the same batch. An early
+pass can use an entry restored at Init.
 Matching triggers except passed retry admission. Rejection runs no readers
 and leaves FDC armed. Clear, aging and displacement invalidate the DTC's
 samples. Only a cycle restart rearms FDC during operation. A record keeps

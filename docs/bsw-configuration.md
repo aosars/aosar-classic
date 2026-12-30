@@ -1823,6 +1823,9 @@ codes. Match both fields for a shared number within an origin. Use
 test-failed storage. For FDC, all members must share a cycle and use
 standard reporting with a threshold or internal monitor.
 
+Project `DemExternalCSDataElementClass` with `DemDataElementUsePort`
+and `DemDataElementProvideMonitorData` both false. Use `DATA_FNC_NORMAL`
+for `DemDataElementFncSignature` and bind each `DemDataElementReadFnc`.
 In `Dem_Externals.h` define `AOSAR_DEM_EXTERNAL_READERS` as a brace
 initializer of synchronous `Std_ReturnType (*)(uint8 *)` callbacks in
 size table order. Each writes exactly its declared width on success.

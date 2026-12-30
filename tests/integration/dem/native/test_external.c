@@ -247,6 +247,31 @@ static void test_threshold_and_origins(void)
     expect(11u, 1u, 0x67u);
 }
 
+/* The timer fails before the counter crosses FDC. Earlier passes of
+ * both combined members must not take the only slot from the timer. */
+static void test_pass_order(void)
+{
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    report(2u, DEM_EVENT_STATUS_PASSED);
+    report(11u, DEM_EVENT_STATUS_FAILED);
+    threshold();
+    memory(PRIMARY, 1u, TRUE);
+    resident(SINGLE, TRUE);
+    expect(11u, 1u, 0x12u);
+    unavailable(1u, 1u, DEM_NO_SUCH_ELEMENT);
+}
+
+static void test_rejected_pass_then_rise(void)
+{
+    fail_event(13u);
+    fail_event(1u);
+    clear(PRIMARY, URGENT);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    fail_event(1u);
+    unavailable(1u, 9u, DEM_NO_SUCH_ELEMENT);
+    expect(2u, 4u, 0x12u);
+}
+
 static void test_threshold_retry(void)
 {
     fail_event(13u);
@@ -321,6 +346,20 @@ static void test_aging_and_pending(void)
 }
 
 #if (AOSAR_DEM_NVM_COUNT) == 0u
+static void test_early_pass(void)
+{
+    fail_event(1u);
+    Dem_Shutdown();
+    Dem_PreInit();
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    Dem_Init(NULL_PTR);
+    voltage = 0x56u;
+    Dem_MainFunction();
+    expect(2u, 9u, 0x56u);
+    expect(2u, 10u, 0x56u);
+    unavailable(1u, 4u, DEM_NO_SUCH_ELEMENT);
+}
+
 static void test_early_reports(void)
 {
     fail_event(1u);
@@ -424,11 +463,14 @@ int main(void)
     RUN_TEST(test_combined_edges);
     RUN_TEST(test_failed_reader_and_clear);
     RUN_TEST(test_threshold_and_origins);
+    RUN_TEST(test_pass_order);
+    RUN_TEST(test_rejected_pass_then_rise);
     RUN_TEST(test_threshold_retry);
     RUN_TEST(test_eviction_and_rejection);
     RUN_TEST(test_repeated_edges);
     RUN_TEST(test_aging_and_pending);
 #if (AOSAR_DEM_NVM_COUNT) == 0u
+    RUN_TEST(test_early_pass);
     RUN_TEST(test_early_reports);
 #endif /* Volatile counters */
     RUN_TEST(test_ram_and_write_retry);

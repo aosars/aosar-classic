@@ -993,7 +993,10 @@ static void Dem_TripReport(uint32 event, uint8 report)
 #endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
     uint8 requests = DEM_TRIP_FAIL | DEM_TRIP_LIMIT | DEM_TRIP_FDC;
 #ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
-    if (Dem_ExternalRequested(dtc, DEM_EXT_PASSED)) {
+    /* SWS_Dem_01070. A pass cannot reserve an admission position for
+     * a later threshold crossing. Residency is stable until processing. */
+    if (((report == DEM_TRIP_PASS) || ((trip->Flags & DEM_TRIP_PASS) != 0u)) &&
+        Dem_Stored(dtc) && Dem_ExternalRequested(dtc, DEM_EXT_PASSED)) {
         requests |= DEM_TRIP_PASS;
     }
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
@@ -1439,6 +1442,16 @@ void Dem_RestoreEntries(void)
     }
     Dem_EarlyCount = 0u;
 #endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
+#ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
+    /* PreInit has no residents yet. Restore a pass-only request once
+     * the entries are known. Every other request is already queued. */
+    for (uint32 i = 0u; i < (AOSAR_DEM_DTC_COUNT); ++i) {
+        if ((Dem_Trips[i].Flags == DEM_TRIP_PASS) && Dem_Stored(i) &&
+            Dem_ExternalRequested(i, DEM_EXT_PASSED)) {
+            Dem_QueueTrip(i, FALSE);
+        }
+    }
+#endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
 }
 #endif /* defined(AOSAR_NATIVE_DEM_NVM) */
 
