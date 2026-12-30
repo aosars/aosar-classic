@@ -1296,9 +1296,16 @@ Generic 在目标端核对枚举编码与字段类型。仅目标端不同的表
 
 [诊断快照](dem.zh-CN.md#诊断快照)为每个参与的 DTC 投影一个
 `DemFreezeFrameClassRef`。使用计算编号（`Aosar_DemMemories[].Numeration`
-的 0 表示计算编号，1 表示配置编号），`DemMaxNumberFreezeFrameRecords` 固定为 1，
+的 0 表示计算编号，1 表示配置编号），`DemMaxNumberFreezeFrameRecords` 取 1～255，
 入槽和采集均由 TEST_FAILED 触发。其他存储区保持原配置。
 没有快照时省略两个维度宏、元素表和读取函数。
+
+只要有一个 DTC 需要多条记录，就在 `Aosar_DemDtc_Cfg.h` 中定义
+`AOSAR_DEM_FREEZE_MULTIPLE` 为 `STD_ON`，并声明
+`extern const uint8 Aosar_DemFreezeLimits[AOSAR_DEM_DTC_COUNT];`。
+在对应源文件按 DTC 下标填入容量。没有快照的码填 0，其余填配置上限。
+参与的码均只保留一条时，省略该宏和数组。检查器拒绝无对应表的容量、缺失容量及配置编号。
+Classic 只看到投影后的容量，生成器须检查原 ECUC 参数依赖（SWS_Dem_CONSTR_06127）。
 
 [R26-11 Dem](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=533)
 将 `DemFreezeFrameClass` 放在 `DemConfigSet` 下，
@@ -1311,7 +1318,10 @@ Generic 在目标端核对枚举编码与字段类型。仅目标端不同的表
   `AOSAR_DEM_FREEZE_BYTES`，均为 1～65535。在对应源文件中定义常量数组
   `Aosar_DemFreezeElements`，每行 `Aosar_DemFreezeElementType` 包含
   `uint16 DtcIndex`、`uint16 DataId`、`uint16 Offset` 和 `uint8 Size`。
-  全表从偏移零连续排列，每个元素 1～255 字节，每个 DTC 最多 255 行。
+  从偏移零开始，每个元素 1～255 字节，每个 DTC 最多 255 行。
+  每个码只列首条记录的元素和回调，按记录宽度乘容量为下一码计算起始偏移。
+  `AOSAR_DEM_FREEZE_BYTES` 包含全部预留空间。例如两个码的记录宽度分别为
+  1 和 6，容量分别为 2 和 3，起始偏移为 0 和 2，共需 20 字节。
 - 按已映射的 DTC 下标升序排列。同一 DTC 内依次遵循 `DemDidClassRef` 和
   `DemDidDataElementClassRef` 的 INDEX 顺序。同一 DID 的各行必须相邻，
   跨区同号的 DID 不共享数据。
@@ -1346,9 +1356,9 @@ Generic 在目标端核对枚举编码与字段类型。仅目标端不同的表
 若开启计数但没有映射记录使用编号 5，配置检查会拒绝该配置。
 开启计数后，每个存储区提供 `Aosar_DemOccurrenceType Occurrence` 字段，
 按[计数策略](dem.zh-CN.md#发生次数)选择 `AOSAR_DEM_PROCESS_OCCCTR_CDTC`（0）
-或 `AOSAR_DEM_PROCESS_OCCCTR_TF`（1）。此配置面向非 OBD UDS，计数使用 RAM 或 DMC 版本 10、12。
+或 `AOSAR_DEM_PROCESS_OCCCTR_TF`（1）。此配置面向非 OBD UDS，计数使用 RAM 或 DMC 版本 10、12、14。
 
-版本 10 和 12 统计循环配置中 `Adaptable` 为真且所属存储区采用 CDTC 策略的映射事件数。
+版本 10、12 和 14 统计循环配置中 `Adaptable` 为真且所属存储区采用 CDTC 策略的映射事件数。
 大于零时在 DTC 头文件中把 `AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT` 定义为该数值。
 组合条目中的每个符合条件的成员单独计入。数量为零、仅用 RAM 或采用早期版本时省略此宏。
 Dem 在 PreInit 接受上报前核对数量。该值仅决定启动所需 RAM。
@@ -1357,7 +1367,8 @@ Dem 在 PreInit 接受上报前核对数量。该值仅决定启动所需 RAM。
 版本 2～5 的 ECU 沿用原配置。
 
 - 未启用发生次数时将 `AOSAR_DEM_NVM_STATE_VERSION` 定义为 9，启用时为 10。
-  需要持久化快照时分别改用 11 和 12。早期布局继续只在 RAM 中保留快照。
+  持久化单条快照时分别改用 11 和 12，持久化多条时分别改用 13 和 14。
+  版本 9 和 10 只在 RAM 中保存快照。
   `AOSAR_DEM_NVM_ENTRY_COUNT`
   等于所有存储区容量之和，含空槽。其他版本省略此宏。原生状态所有者要求有 DTC 表，
   MIL 和永久码仍由外部管理。
@@ -1367,18 +1378,18 @@ Dem 在 PreInit 接受上报前核对数量。该值仅决定启动所需 RAM。
   采用 FDC 触发的每个成员须有阈值或由监测器内部去抖。两种策略都省略
   `AOSAR_DEM_NVM_IMMEDIATE_COUNT`。有序键已能表达版本 3～5 单独保存的首次标志。
 - `AOSAR_DEM_NVM_RECORD` 包含 CRC，不含填充。保持老化和灯段不变，
-  在原关机记录上每区增加两字节，每个容量槽再增加两字节（版本 9、11）或三字节（版本 10、12）。
+  在原关机记录上每区增加两字节，每个容量槽再增加两字节（版本 9、11、13）或三字节（版本 10、12、14）。
   例如容量 2 和 1 分别合计增加 10 或 13 字节。
-- 仅版本 11 和 12 定义 `AOSAR_DEM_NVM_FREEZE_BYTES`，值为
+- 仅版本 11～14 定义 `AOSAR_DEM_NVM_FREEZE_BYTES`，值为
   `AOSAR_DEM_DTC_COUNT` 加上 `AOSAR_DEM_FREEZE_BYTES`。
   全部存储区之后只追加一次此长度。4 个 DTC 共 7 字节数据需另加 11 字节。
-  有效标志数组也包含未映射的 DTC。整块不超过 65535 字节。
+  有效标志或条数数组也包含未映射的 DTC。整块不超过 65535 字节。
 - DTC 头声明 `extern const uint32 Aosar_DemDtcLayoutId;`，对应源文件定义该值。
   NvM、循环、DTC 以及已启用的老化表使用一致的新布局 ID。
   生成时应绑定版本、来源顺序和标识、容量、置换策略、触发方式、
-  按序排列的 DTC、优先级和事件映射。版本 10 和 12 还要绑定各区计数策略。
-  有非空首次写入列表时将其纳入布局 ID。版本 11 和 12 还须绑定 DTC 下标、
-  有序的 DID 和元素、偏移、宽度及读取函数标识。等长重排也要更换 ID。
+  按序排列的 DTC、优先级和事件映射。版本 10、12 和 14 还要绑定各区计数策略。
+  有非空首次写入列表时将其纳入布局 ID。版本 11～14 还须绑定 DTC 下标、
+  有序的 DID 和元素、偏移、宽度及读取函数标识。版本 13、14 还须绑定各码的记录上限。等长重排也要更换 ID。
   只定义一次 DTC 布局符号。配置器负责推导，Classic 比对各处提供的 ID。
 - Generic 比对宏是否定义及其值、记录长度和布局 ID，并校验 DTC 布局标识和首次写入下标的类型。
   初始化时再次核对实际容量总和及列表值。
@@ -1389,7 +1400,7 @@ Classic 按镜像格式和原生状态支持推导 `DEM_OWNS_BLOCK`。
 原生和 Generic 构建均拒绝预定义该宏，即使取值为 `STD_OFF`。
 仅管理计数的客户端必须保留应用持有的其他状态。
 
-布局 ID、DMC 版本（2～5、9～12）、分段数量和记录长度须匹配。只计算启用的段，
+布局 ID、DMC 版本（2～5、9～14）、分段数量和记录长度须匹配。只计算启用的段，
 仅注册灯 ID 不占存储空间。两端检查字段位宽、表容量、组合和可选 FDC 设置。
 目标端单独变更的表初始化值仍须另行核对。
 

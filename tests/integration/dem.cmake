@@ -124,6 +124,18 @@ run_dem(OFF)
 change("${block}" "STATE_VERSION 12u" "STATE_VERSION 11u")
 change("${block}" "NVM_RECORD 80u" "NVM_RECORD 78u")
 run_dem(OFF)
+change("${block}" "NVM_BYTES 80u" "NVM_BYTES 84u")
+change("${block}" "NVM_FREEZE_BYTES 3u" "NVM_FREEZE_BYTES 4u")
+change("${block}" "STATE_VERSION 11u" "STATE_VERSION 13u")
+change("${block}" "NVM_RECORD 78u" "NVM_RECORD 79u")
+run_dem(OFF)
+change("${block}" "STATE_VERSION 13u" "STATE_VERSION 14u")
+change("${block}" "NVM_RECORD 79u" "NVM_RECORD 81u")
+reject_change("${block}" "NVM_RECORD 81u" "NVM_RECORD 80u"
+    "Invalid shared Dem image")
+reject_change("${block}" "STATE_VERSION 14u" "STATE_VERSION 15u"
+    "Invalid Dem entry storage")
+run_dem(OFF)
 write_input("${block}" "${shared}")
 accept_config()
 
