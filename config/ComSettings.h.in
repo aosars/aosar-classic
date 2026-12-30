@@ -153,6 +153,9 @@ static inline boolean report_com_settings(void)
 #ifdef AOSAR_DEM_CYCLE_COUNTERS
         { "AOSAR_DEM_CYCLE_COUNTERS", AOSAR_DEM_CYCLE_COUNTERS },
 #endif /* defined(AOSAR_DEM_CYCLE_COUNTERS) */
+#ifdef AOSAR_DEM_TESTED_CYCLES
+        { "AOSAR_DEM_TESTED_CYCLES", AOSAR_DEM_TESTED_CYCLES },
+#endif /* defined(AOSAR_DEM_TESTED_CYCLES) */
 #ifdef AOSAR_DEM_FDC_MAXIMA
         { "AOSAR_DEM_FDC_MAXIMA", AOSAR_DEM_FDC_MAXIMA },
 #endif /* defined(AOSAR_DEM_FDC_MAXIMA) */

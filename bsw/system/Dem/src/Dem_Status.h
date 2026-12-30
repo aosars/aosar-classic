@@ -52,6 +52,10 @@ typedef struct
     uint8 SinceLast;  /**< Completed cycles since the latest failure. */
     uint8 SinceFirst; /**< Completed cycles since admission. */
     uint8 Failed;     /**< Completed cycles with a failed member. */
+#ifdef AOSAR_DEM_TESTED_CYCLES
+    uint8 TestedLast;  /**< Tested cycles since the latest failure. */
+    uint8 TestedFirst; /**< Tested cycles since admission. */
+#endif /* defined(AOSAR_DEM_TESTED_CYCLES) */
 } Dem_CycleCountsType;
 #endif /* defined(AOSAR_DEM_CYCLE_COUNTERS) */
 

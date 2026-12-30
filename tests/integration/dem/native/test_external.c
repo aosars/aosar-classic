@@ -1035,7 +1035,11 @@ static void test_mixed_cycles(void)
     pass_event(1u);
     pass_event(2u);
     ignition();
+#ifdef AOSAR_DEM_TESTED_CYCLES
+    mixed_maxima(2u, 2u);
+#else
     mixed_maxima(2u, 1u);
+#endif /* defined(AOSAR_DEM_TESTED_CYCLES) */
     pass_event(1u);
     pass_event(2u);
     ignition();

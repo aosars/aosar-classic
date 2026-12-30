@@ -1282,8 +1282,8 @@ static uint8 Dem_Readiness(uint8 combined)
     return result;
 }
 
-/* Admission runs after all members have committed. Read the unmasked
- * batch union once per candidate without rescanning the event table. */
+/* Admission and cycle end fold the unmasked member status before
+ * reading a combined code, without rescanning the event table. */
 uint8 Dem_EntryStatus(uint32 dtc)
 {
     return Dem_Readiness(Dem_Trips[dtc].After);
@@ -1653,7 +1653,7 @@ static void Dem_AdvanceAging(const boolean *restart)
 
 #ifdef AOSAR_DEM_CYCLE_COUNTERS
 /* SWS_Dem_00773, 00777, 00781, 01360. Admission has drained the trip
- * queue. Fold unmasked TFTOC before resetting any member. Consume each
+ * queue. Fold readiness before resetting any member. Consume each
  * combined code once, even when its members are not adjacent. */
 static void Dem_CountCycles(const boolean *restart)
 {
@@ -1662,10 +1662,8 @@ static void Dem_CountCycles(const boolean *restart)
         const uint32 event = link->EventIndex;
         if (restart[Aosar_DemEventCycles[event].CycleIndex]) {
             Dem_TripType *trip = &Dem_Trips[link->DtcIndex];
-            trip->Flags |= DEM_TRIP_END;
-            if ((Dem_History[event].Bits & DEM_UDS_STATUS_TFTOC) != 0u) {
-                trip->Flags |= DEM_TRIP_FAIL;
-            }
+            trip->Flags = DEM_TRIP_END;
+            trip->After |= Dem_History[event].Bits;
         }
     }
     for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
@@ -1674,12 +1672,22 @@ static void Dem_CountCycles(const boolean *restart)
         if ((trip->Flags & DEM_TRIP_END) != 0u) {
             Dem_CycleCountsType *counts = Dem_CycleCounts(dtc);
             if (counts != NULL_PTR) {
+                const uint8 bits = Dem_EntryStatus(dtc);
                 counts->SinceLast = Dem_Increment(counts->SinceLast);
                 counts->SinceFirst = Dem_Increment(counts->SinceFirst);
-                if ((trip->Flags & DEM_TRIP_FAIL) != 0u) {
+                if ((bits & DEM_UDS_STATUS_TFTOC) != 0u) {
                     counts->Failed = Dem_Increment(counts->Failed);
                 }
+#ifdef AOSAR_DEM_TESTED_CYCLES
+                /* SWS_Dem_01402..01407. One failure completes the
+                 * combined test. Otherwise all members must finish. */
+                if ((bits & DEM_UDS_STATUS_TNCTOC) == 0u) {
+                    counts->TestedLast = Dem_Increment(counts->TestedLast);
+                    counts->TestedFirst = Dem_Increment(counts->TestedFirst);
+                }
+#endif /* defined(AOSAR_DEM_TESTED_CYCLES) */
             }
+            trip->After = 0u;
             trip->Flags = 0u;
         }
     }
@@ -2502,6 +2510,12 @@ static Std_ReturnType Dem_ReadExtended(uint32 start, uint32 rows, uint8 *data,
             if (counts == NULL_PTR) {
                 /* Aging released the slot during a protected read. */
                 data[pos] = 0u;
+#ifdef AOSAR_DEM_TESTED_CYCLES
+            } else if (kind == DEM_EXT_TESTED_LAST) {
+                data[pos] = counts->TestedLast;
+            } else if (kind == DEM_EXT_TESTED_FIRST) {
+                data[pos] = counts->TestedFirst;
+#endif /* defined(AOSAR_DEM_TESTED_CYCLES) */
             } else if (kind == DEM_EXT_SINCE_LAST) {
                 data[pos] = counts->SinceLast;
             } else if (kind == DEM_EXT_SINCE_FIRST) {
@@ -3132,6 +3146,9 @@ static void Dem_Admit(uint32 dtc, uint8 api)
         Dem_CycleCountsType *counts = Dem_CycleCounts(dtc);
         if (counts != NULL_PTR) {
             counts->SinceLast = 0u;
+#ifdef AOSAR_DEM_TESTED_CYCLES
+            counts->TestedLast = 0u;
+#endif /* defined(AOSAR_DEM_TESTED_CYCLES) */
         }
     }
 #endif /* defined(AOSAR_DEM_CYCLE_COUNTERS) */

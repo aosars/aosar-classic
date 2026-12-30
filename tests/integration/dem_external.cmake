@@ -156,6 +156,14 @@ function(saved_external base det immediate)
                 "EXTERNAL_READER_COUNT 246u"
                 "Dem cycle counters overlap external readers")
             last_readers(245 ${det})
+            set(tested "#define AOSAR_DEM_TESTED_CYCLES STD_ON")
+            change("${keys}" "${cnt}" "${cnt}\n${tested}")
+            change("${dtc}" "{ 1u, 3u, 251u }" "{ 1u, 3u, 249u }")
+            change("${dtc}" "{ 1u, 3u, 253u }" "{ 1u, 3u, 250u }")
+            reject_change("${keys}" "EXTERNAL_READER_COUNT 2u"
+                "EXTERNAL_READER_COUNT 244u"
+                "Dem tested cycles overlap external readers")
+            last_readers(243 ${det})
         else()
             run_dem(${det})
             accept_config()

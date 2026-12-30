@@ -452,6 +452,81 @@ static void restart(uint8 id)
     Dem_MainFunction();
 }
 
+#ifdef AOSAR_DEM_TESTED_CYCLES
+static void tested(uint16 id, uint8 last, uint8 first)
+{
+    const uint8 expected[] = { first, last, first };
+    uint8 data[3];
+    uint16 size = sizeof(data);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetEventExtendedDataRecordEx(id, 3u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(3u, size);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, data, sizeof(data));
+}
+
+static void test_tested_cycles(void)
+{
+    uint8 data[4] = { 9u, 9u, 9u, 9u };
+    uint16 size = sizeof(data);
+    TEST_ASSERT_EQUAL_UINT8(
+        DEM_NO_SUCH_ELEMENT,
+        Dem_GetEventExtendedDataRecordEx(2u, 3u, data, &size));
+    fail_event(1u);
+    fail_event(65535u);
+    selected(PRIMARY, GROUP_CODE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectExtendedDataRecord(0u, 3u));
+    size = 3u;
+    TEST_ASSERT_EQUAL_UINT8(DEM_BUFFER_TOO_SMALL,
+                            Dem_GetNextExtendedDataRecord(0u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(3u, size);
+    TEST_ASSERT_EACH_EQUAL_UINT8(9u, data, sizeof(data));
+    restart(7u);
+    tested(2u, 0u, 0u);
+    restart(0u);
+    restart(0u);
+    tested(2u, 1u, 1u);
+    tested(65535u, 0u, 0u);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    restart(0u);
+    tested(1u, 1u, 1u);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    report(2u, DEM_EVENT_STATUS_PASSED);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetCycleQualified(255u));
+    restart(0u);
+    tested(65535u, 1u, 1u);
+    tested(2u, 2u, 2u);
+    fail_event(2u);
+    tested(1u, 0u, 2u);
+    restart(0u);
+    fail_event(1u);
+    const uint8 expected[] = { 3u, 3u, 0u, 3u };
+    size = sizeof(data);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_GetNextExtendedDataRecord(0u, data, &size));
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, data, sizeof(data));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCRecordUpdate(0u));
+    clear(PRIMARY, GROUP_CODE);
+    tested(65535u, 1u, 1u);
+    fail_event(1u);
+    tested(2u, 0u, 0u);
+}
+
+static void test_tested_limits(void)
+{
+    fail_event(1u);
+    restart(0u);
+    for (uint32 i = 0u; i < 256u; ++i) {
+        report(1u, DEM_EVENT_STATUS_PASSED);
+        report(2u, DEM_EVENT_STATUS_PASSED);
+        restart(0u);
+    }
+    tested(2u, 255u, 255u);
+    fail_event(1u);
+    tested(1u, 0u, 255u);
+}
+#endif /* defined(AOSAR_DEM_TESTED_CYCLES) */
+
 static void test_cycle_counts(void)
 {
     uint8 data[4] = { 9u, 9u, 9u, 9u };
@@ -519,14 +594,24 @@ static void test_cycle_order(void)
     expect_count(1u, 0u);
     counts(13u, 0u, 0u, 0u);
     counts(11u, 0u, 1u, 1u);
+#ifdef AOSAR_DEM_TESTED_CYCLES
+    tested(11u, 0u, 1u);
+    tested(13u, 0u, 0u);
+#endif /* defined(AOSAR_DEM_TESTED_CYCLES) */
     clear(PRIMARY, URGENT);
     repeat_event(1u);
     Dem_MainFunction();
     counts(2u, 0u, 0u, 0u);
+#ifdef AOSAR_DEM_TESTED_CYCLES
+    tested(1u, 0u, 0u);
+#endif /* defined(AOSAR_DEM_TESTED_CYCLES) */
 #ifdef AOSAR_DEM_NVM_ENTRY_COUNT
     Dem_Shutdown();
     boot();
     counts(11u, 0u, 0u, 0u);
+#ifdef AOSAR_DEM_TESTED_CYCLES
+    tested(11u, 0u, 0u);
+#endif /* defined(AOSAR_DEM_TESTED_CYCLES) */
     expect_count(11u, 2u);
 #endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
 }
@@ -555,6 +640,10 @@ int main(void)
     RUN_TEST(test_cycle_counts);
     RUN_TEST(test_cycle_order);
     RUN_TEST(test_cycle_limits);
+#ifdef AOSAR_DEM_TESTED_CYCLES
+    RUN_TEST(test_tested_cycles);
+    RUN_TEST(test_tested_limits);
+#endif /* defined(AOSAR_DEM_TESTED_CYCLES) */
 #endif /* defined(AOSAR_DEM_CYCLE_COUNTERS) */
 #if (AOSAR_DEM_COMBINE_ON_STORAGE) == STD_ON
     RUN_TEST(test_combined_edges);
