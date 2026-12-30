@@ -138,6 +138,30 @@ function(saved_external base det immediate)
             run_dem(${det})
             accept_config()
         endif()
+        # Append two peaks per event without moving the stored samples.
+        math(EXPR saved "${version} + 2")
+        math(EXPR size "${length} + 14")
+        set(tail "#define AOSAR_DEM_NVM_FDC_BASE ${version}u")
+        change("${block}" "NVM_RECORD ${length}u" "NVM_RECORD ${size}u")
+        change("${block}" "STATE_VERSION ${version}u"
+            "STATE_VERSION ${saved}u\n${tail}")
+        run_dem(${det})
+        accept_config()
+        if(base EQUAL 9)
+            reject_change("${block}" "FDC_BASE 21u" "FDC_BASE 22u"
+                "Invalid Dem FDC storage version")
+            reject_change("${block}" "FDC_BASE 21u" "FDC_BASE 23u"
+                "Invalid Dem FDC storage version")
+            reject_change("${block}" "NVM_RECORD 139u" "NVM_RECORD 138u"
+                "Invalid Dem status storage")
+            reject_change("${keys}" "#define AOSAR_DEM_FDC_MAXIMA STD_ON" ""
+                "Nonvolatile Dem FDC peaks require peak elements")
+            accept_config()
+            if(cross)
+                reject_target("${block}" "${tail}" ""
+                    "Inconsistent AOSAR_DEM_NVM_FDC_BASE")
+            endif()
+        endif()
         write_input("${dtc}" "${before_fdc}")
     endif()
     write_input("${keys}" "${header}")

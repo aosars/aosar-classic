@@ -123,8 +123,9 @@ static sint16 Dem_Decode(uint32 slot)
 
 #ifdef AOSAR_DEM_NVM_ENTRY_COUNT
 /* Each origin has count, overflow and Capacity slots. Optional tails
- * follow in order: frames, prestored candidates, external records. */
-#define DEM_EXT_FLAGS        ((AOSAR_DEM_NVM_RECORD) - 4u - DEM_EXTERNAL_BYTES)
+ * follow in order: frames, candidates, external records and FDC peaks. */
+#define DEM_PEAK_OFFSET      ((AOSAR_DEM_NVM_RECORD) - 4u - DEM_FDC_BYTES)
+#define DEM_EXT_FLAGS        (DEM_PEAK_OFFSET - DEM_EXTERNAL_BYTES)
 #define DEM_CANDIDATE_OFFSET (DEM_EXT_FLAGS - DEM_PRESTORE_BYTES)
 #define DEM_ENTRY_OFFSET \
     (DEM_CANDIDATE_OFFSET - DEM_FRAME_BYTES - DEM_ENTRY_BYTES)
@@ -767,6 +768,13 @@ static boolean Dem_ValidState(void)
         if (!Dem_ValidHistory(i)) {
             return FALSE;
         }
+#ifdef AOSAR_DEM_NVM_FDC_BASE
+        const uint32 peak = DEM_PEAK_OFFSET + (2u * i);
+        if ((NvM_Block.Ram[peak] > NvM_Block.Ram[peak + 1u]) ||
+            (NvM_Block.Ram[peak + 1u] > 127u)) {
+            return FALSE;
+        }
+#endif /* defined(AOSAR_DEM_NVM_FDC_BASE) */
     }
 #ifdef AOSAR_DEM_DTC_AGING_COUNT
     for (uint32 i = 0u; i < (AOSAR_DEM_DTC_AGING_COUNT); ++i) {
@@ -937,6 +945,16 @@ boolean Dem_Restore(void)
         Dem_History[i].Bits = Dem_StoredBits(NvM_Block.Ram[offset + 2u]);
         Dem_History[i].Previous = NvM_Block.Ram[offset + 3u];
         Dem_History[i].Threshold = NvM_Block.Ram[offset + 4u];
+#ifdef AOSAR_DEM_NVM_FDC_BASE
+        /* Early volatile reports can have peaked and reversed before Init. */
+        const uint32 peak = DEM_PEAK_OFFSET + (2u * i);
+        if (NvM_Block.Ram[peak] > Dem_History[i].CycleMax) {
+            Dem_History[i].CycleMax = NvM_Block.Ram[peak];
+        }
+        if (NvM_Block.Ram[peak + 1u] > Dem_History[i].ClearMax) {
+            Dem_History[i].ClearMax = NvM_Block.Ram[peak + 1u];
+        }
+#endif /* defined(AOSAR_DEM_NVM_FDC_BASE) */
 #ifdef AOSAR_DEM_DTC_AGING_COUNT
         Dem_History[i].Retired = NvM_Block.Ram[offset + 5u] != 0u;
 #endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
@@ -1144,6 +1162,12 @@ static void Dem_EncodeEvent(uint32 index)
     Dem_PutByte(offset + 2u, Dem_StoredBits(Dem_History[index].Bits));
     Dem_PutByte(offset + 3u, Dem_History[index].Previous);
     Dem_PutByte(offset + 4u, Dem_History[index].Threshold);
+#ifdef AOSAR_DEM_NVM_FDC_BASE
+    /* First storage visits just the admitted members. Shutdown visits all. */
+    const uint32 peak = DEM_PEAK_OFFSET + (2u * index);
+    Dem_PutByte(peak, Dem_History[index].CycleMax);
+    Dem_PutByte(peak + 1u, Dem_History[index].ClearMax);
+#endif /* defined(AOSAR_DEM_NVM_FDC_BASE) */
 #ifdef AOSAR_DEM_DTC_AGING_COUNT
     Dem_PutByte(offset + 5u, Dem_History[index].Retired ? 1u : 0u);
 #endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */

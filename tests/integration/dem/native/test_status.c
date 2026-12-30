@@ -51,11 +51,14 @@
 #define FIRST   (HISTORY + 35u)
 
 /* This status fixture expands the counter-only ECU before compilation. */
-#if defined(AOSAR_DEM_NVM_AGING_COUNT) || defined(AOSAR_DEM_NVM_INDICATOR_COUNT)
+#ifdef AOSAR_DEM_NVM_FDC_BASE
+#define STATUS_BYTES 128u
+#elif defined(AOSAR_DEM_NVM_AGING_COUNT) || \
+    defined(AOSAR_DEM_NVM_INDICATOR_COUNT)
 #define STATUS_BYTES 112u
 #else
 #define STATUS_BYTES 80u
-#endif /* DMC v4 or v5 */
+#endif /* Status fixture block size */
 #if (AOSAR_DEM_NVM_BYTES) != STATUS_BYTES
 #error "Unexpected Dem status fixture size"
 #endif /* (AOSAR_DEM_NVM_BYTES) != STATUS_BYTES */
@@ -1577,6 +1580,54 @@ static void test_fdc_maxima(void)
 }
 #endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
 
+#ifdef AOSAR_DEM_NVM_FDC_BASE
+static void test_monitor_peak_restart(void)
+{
+    Dem_Init(NULL_PTR);
+    report(2u, DEM_EVENT_STATUS_FAILED);
+    report(65535u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    supplyResult = E_OK;
+    supply = 126;
+    counter(2u, 126);
+    serviceResult = E_OK;
+    counter(65535u, 50);
+    restart(0u);
+    supply = 42;
+    counter(2u, 42);
+    Dem_Shutdown();
+    supply = -1;
+    serviceResult = E_NOT_OK;
+    boot();
+    combined_peaks(0u, 42u, 126u);
+    peaks(65535u, 50u, 50u);
+    const unsigned before = writes;
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(before, writes);
+
+    /* The callback alone can change the durable state under a lock. */
+    boot();
+    select_code(PRIMARY, VOLTAGE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
+    supply = 87;
+    combined_peaks(87u, 87u, 126u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCRecordUpdate(0u));
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(before + 1u, writes);
+    boot();
+    supplyResult = E_NOT_OK;
+    combined_peaks(0u, 87u, 126u);
+    clear(PRIMARY, VOLTAGE);
+    Dem_Shutdown();
+    boot();
+    report(2u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    combined_peaks(0u, 0u, 0u);
+    peaks(65535u, 50u, 50u);
+    Dem_Shutdown();
+}
+#endif /* defined(AOSAR_DEM_NVM_FDC_BASE) */
+
 static void test_monitor_fdc(void)
 {
     sint8 value = -35;
@@ -2728,6 +2779,9 @@ int main(int argc, char **argv)
 #endif /* defined(AOSAR_DEM_CURRENT_FDC) */
 #ifdef AOSAR_DEM_FDC_MAXIMA
     RUN_TEST(test_fdc_maxima);
+#ifdef AOSAR_DEM_NVM_FDC_BASE
+    RUN_TEST(test_monitor_peak_restart);
+#endif /* defined(AOSAR_DEM_NVM_FDC_BASE) */
 #endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
     return UNITY_END();
 #endif /* defined(AOSAR_DEM_MONITOR_FDC_COUNT) */

@@ -36,7 +36,7 @@ typedef struct
 #endif               /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
 #ifdef AOSAR_DEM_FDC_MAXIMA
     uint8 CycleMax; /**< Positive peak since the last cycle restart. */
-    uint8 ClearMax; /**< Positive peak since clear in this RAM session. */
+    uint8 ClearMax; /**< Positive peak since the last clear. */
 #endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
 } Dem_HistoryType;
 
@@ -175,7 +175,7 @@ typedef struct
     sint8 Current; /**< Signed maximum when Valid is TRUE. */
 #ifdef AOSAR_DEM_FDC_MAXIMA
     uint8 CycleMax; /**< Highest member peak in its current cycle. */
-    uint8 ClearMax; /**< Highest member peak since clear in RAM. */
+    uint8 ClearMax; /**< Highest member peak since clear. */
 #endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
 } Dem_DtcFdcType;
 
@@ -191,7 +191,7 @@ void Dem_ObserveFdc(uint32 index, sint8 value);
 /**
  * @brief Obtain the highest available signed counter across a DTC.
  * @param[in] dtc Valid DTC index.
- * @return Combined counter and optional RAM peaks.
+ * @return Combined counter and optional peaks.
  */
 Dem_DtcFdcType Dem_DtcFdc(uint32 dtc);
 

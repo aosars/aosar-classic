@@ -1826,7 +1826,7 @@ at 0xEF in both origins. Never configure the 0xFF wildcard.
 | 4 | `DEM_DTC_PRIORITY` | Configured priority, 1 to 255 |
 | 5 | `DEM_OCCCTR` | Occurrence count of the resident entry, 1 to 255 |
 | 254 | `DEM_MAX_FDC_DURING_CURRENT_CYCLE` | With peak tracking, 0 to 127 since cycle restart |
-| 255 | `DEM_MAX_FDC_SINCE_LAST_CLEAR` | With peak tracking, 0 to 127 since clear in RAM |
+| 255 | `DEM_MAX_FDC_SINCE_LAST_CLEAR` | With peak tracking, 0 to 127 since clear |
 
 Define `AOSAR_DEM_CURRENT_FDC` as `STD_ON` in the DTC header exactly
 when an extended record uses element 0. Otherwise omit the macro to
@@ -1837,7 +1837,7 @@ For [FDC peaks](dem.md#fdc-peaks), define `AOSAR_DEM_FDC_MAXIMA` as
 independent of `AOSAR_DEM_CURRENT_FDC`. This adds two RAM bytes per event
 and reserves 254 and 255, limiting external readers to 248. Without the
 switch, those selectors still address readers 249 and 250. Never enable
-the switch on a table that needs those readers. No DMC version changes.
+the switch on a table that needs those readers. The default remains RAM only.
 
 For an internal-only record, omit trigger and update settings. It uses
 no sample storage. For [external or mixed records](dem.md#external-extended-data)
@@ -1891,15 +1891,26 @@ FDC sources and cycles. The host checks ID agreement, not how an ECU
 derives its ID. Changing layout requires explicit initialization or an
 application migration.
 
+To persist FDC peaks, enable peak tracking and define
+`AOSAR_DEM_NVM_FDC_BASE` in `Aosar_DemNvM_Cfg.h` as the exact ordered
+version (9–22) before adding peaks. Keep any earlier section macros.
+Set `AOSAR_DEM_NVM_STATE_VERSION` to 23 for an odd base or 24 for an even
+base. Add twice `AOSAR_DEM_NVM_EVENTS` to `AOSAR_DEM_NVM_RECORD` and
+check block capacity. For example, a 125-byte v22 record with six
+events becomes a 137-byte v24 record. Bind the new layout ID to the
+base configuration, both versions, event order, FDC sources, cycles and
+element mappings. Initialize explicitly or migrate outside Dem.
+Omit the macro to retain the existing layout.
+
 For selector 5, define `AOSAR_DEM_OCCURRENCE`
 as `STD_ON` in `Aosar_DemDtc_Cfg.h`. Otherwise omit the macro.
 Validation rejects counting if no mapped record uses selector 5.
 When enabled, each memory supplies an `Aosar_DemOccurrenceType Occurrence` field.
 Set `AOSAR_DEM_PROCESS_OCCCTR_CDTC` (0) or `AOSAR_DEM_PROCESS_OCCCTR_TF` (1)
 per [counter policy](dem.md#occurrence-counters). This profile supports
-non-OBD UDS. Use RAM, DMC v10, v12, v14, v16, v18, v20 or v22 for the counters.
+non-OBD UDS. Use RAM, DMC v10, v12, v14, v16, v18, v20, v22 or v24 for the counters.
 
-For v10, v12, v14, v16, v18, v20 and v22, count mappings whose cycle row has `Adaptable` set and
+For v10, v12, v14, v16, v18, v20, v22 and v24, count mappings whose cycle row has `Adaptable` set and
 whose memory uses CDTC processing. If positive, define
 `AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT` in the DTC header to that count.
 Count each qualifying member, even in a combined entry. Omit the macro
@@ -1962,7 +1973,7 @@ from the image format and native status support. Native and Generic
 builds reject a predefinition, including `STD_OFF`. A counter client
 must preserve the application's remaining state.
 
-Match the layout ID, DMC version (2–5, 9–22), section counts and exact record
+Match the layout ID, DMC version (2–5, 9–24), section counts and exact record
 length. Only configured sections contribute bytes. A registry without
 bindings adds no storage. Both builds check field widths, dimensions,
 combination and optional FDC settings. Check target-only changes to

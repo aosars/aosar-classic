@@ -37,6 +37,10 @@ _Static_assert((AOSAR_DEM_CURRENT_FDC) == STD_ON,
                "Invalid Dem current FDC switch");
 #endif /* defined(AOSAR_DEM_CURRENT_FDC) */
 
+#if defined(AOSAR_DEM_NVM_FDC_BASE) && !defined(AOSAR_DEM_FDC_MAXIMA)
+#error "Nonvolatile Dem FDC peaks require peak elements"
+#endif /* FDC storage prerequisites */
+
 #ifdef AOSAR_DEM_FDC_MAXIMA
 #ifndef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
 #error "Dem FDC maxima require extended elements"
@@ -368,7 +372,7 @@ _Static_assert((AOSAR_DEM_NVM_RECORD) ==
                     ((uint32)DEM_EVENT_BYTES * (AOSAR_DEM_EVENT_COUNT)) +
                     DEM_FIRST_ROWS + (2UL * DEM_AGING_ROWS) +
                     (2UL * DEM_LAMP_ROWS) + DEM_ENTRY_BYTES + DEM_FRAME_BYTES +
-                    DEM_PRESTORE_BYTES + DEM_EXTERNAL_BYTES),
+                    DEM_PRESTORE_BYTES + DEM_EXTERNAL_BYTES + DEM_FDC_BYTES),
                "Invalid Dem status storage");
 #endif /* defined(AOSAR_NATIVE_DEM_NVM) */
 

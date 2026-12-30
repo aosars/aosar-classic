@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 466 | 48 | 48 | 266 | 188 | 1 | 6 | 0 | 5 |
+| Dem | 466 | 48 | 48 | 267 | 187 | 1 | 6 | 0 | 5 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1800 | 300 | 206 | 1210 | 370 | 2 | 187 | 10 | 21 |
+| Total | 1800 | 300 | 206 | 1211 | 369 | 2 | 187 | 10 | 21 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1703,7 +1703,7 @@ in v3 and a target-only definition in v9, then verifies recovery.
 `test_poll_initialization` compares the failed initialization write to
 a full clean record. `test_early_first` keeps that failure visible
 through a successful first write. `test_shared_failure` changes just
-one restored v3 or v9–v22 counter and checks every byte including the CRC.
+one restored v3 or v9–v24 counter and checks every byte including the CRC.
 Zero-slot v9 clients also link without a backend (E13 and V01).
 A separate C99 check covered eight [v9 development samples](dem.md#evidence-and-limits)
 with the original generated Dem tables and shutdown images.
@@ -1731,8 +1731,19 @@ the cycle value (00788), qualified restart (00790), selective clear
 (00794) and both one-byte mappings (00818, 00819). Updates (00791,
 00795) stay P because monitor observations are limited to successful
 reads. `test_saved_and_peaks` covers v21/v22 shutdown retry and seeding
-from restored debounce progress. The since-clear value (00792) stays P
-because its history is volatile.
+from restored debounce progress. With the optional v23/v24 tail, the
+since-clear value (00792) has host coverage across restarts.
+`test_monitor_peak_restart` checks a monitor-only change under a lock,
+a failed reader, selective clear and unchanged shutdown. `test_peak_history`
+checks individual member values across displacement. `test_early_peaks`
+combines transient startup progress with the saved history.
+
+For E04 and E09, `test_first_peaks` checks isolation across two origins and
+rollback after a rejected first write (01237, 01238, 00341).
+`test_invalid_peaks` corrupts the final pair with a valid CRC and
+checks whole-block recovery (00339, 00578). Explicit shutdown retry
+retains the 00579 deviation. The counter-only fixture checks that
+a write preserves all 14 peak bytes in both versions.
 
 E14 keeps the API and ECUC rows at P. The profile supports eight internal
 values and external readers. Event reads use 0x01 to 0xEF. Reentrancy and full ECUC
@@ -2037,7 +2048,7 @@ SWS_Dem_00579 is D. The host acts on failed NvM writes. It rolls back
 the staged first write and allows a failed shutdown to be retried.
 `test_retry` checks that neither failure resamples the frame.
 
-H covers a serial host with client 0 and DMC v2–v5 or v9–v22 for stored state.
+H covers a serial host with client 0 and DMC v2–v5 or v9–v24 for stored state.
 SWS_Dem_00339, SWS_Dem_00578 and SWS_Dem_00102 retain P. Only the
 native owner repairs all state in its single block. Counter-only mode
 requires the application to recover shared data. Service definitions

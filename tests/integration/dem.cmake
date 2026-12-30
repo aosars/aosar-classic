@@ -171,6 +171,19 @@ function(opaque_external base version record length)
     change("${block}" "NVM_RECORD ${record}u" "NVM_RECORD ${length}u")
     change("${block}" "NVM_BYTES 88u" "NVM_BYTES 92u")
     run_dem(OFF)
+
+    # An opaque peak section still counts towards the shared minimum.
+    math(EXPR saved "${version} + 2")
+    math(EXPR total "${length} + 14")
+    change("${block}" "STATE_VERSION ${version}u"
+        "STATE_VERSION ${saved}u\n#define AOSAR_DEM_NVM_FDC_BASE ${version}u")
+    change("${block}" "NVM_BYTES 92u" "NVM_BYTES 106u")
+    change("${block}" "NVM_RECORD ${length}u" "NVM_RECORD ${total}u")
+    if(version EQUAL 22)
+        reject_change("${block}" "NVM_RECORD 106u" "NVM_RECORD 105u"
+            "Invalid shared Dem image")
+    endif()
+    run_dem(OFF)
     write_input("${block}" "${original}")
 endfunction()
 opaque_external(20 22 88 92)

@@ -100,7 +100,7 @@ modules from a backend or issue other jobs on this block.
 When a configuration change invalidates the old data and discarding that
 history is intentional, call `Dem_InitAllNvmBlocks()` after `Dem_PreInit()`
 and before `Dem_Init(NULL_PTR)`. Check for `E_OK`. The request applies to
-one DMC v1 counter block or a v2–v5 or v9–v22 block with native status.
+one DMC v1 counter block or a v2–v5 or v9–v24 block with native status.
 A volatile ECU or a counter client of an application-owned state block
 returns `E_NOT_OK`. No new ECU setting is needed. Back up data that must
 survive the change and migrate it separately.
@@ -149,7 +149,7 @@ reassert its external warning indicator request (WIR) after initialization
 (R26-11 Dem §7.7.9.2). Native status keeps this request in RAM and omits
 bit 7 from first writes and shutdown. For v2–v4 it checks the original
 CRC before ignoring a legacy WIR bit. All other status and counter checks
-still apply. Versions 5 and 9–22 require bit 7 to be clear in storage.
+still apply. Versions 5 and 9–24 require bit 7 to be clear in storage.
 Use the symbolic `DEM_E_NO_FDC_AVAILABLE` and
 rebuild callers. Its R26-11 value is `0x0E` (previously `2`).
 
@@ -204,7 +204,7 @@ otherwise confirmed or failed-since-clear history. A preliminary
 FDC-only entry without either marker lasts for the current boot.
 Changing capacity does not change a legacy block or consume padding.
 
-**Ordered storage.** Use the opt-in [DMC v9–v22 configuration](bsw-configuration.md#generated-dem-event-tables)
+**Ordered storage.** Use the opt-in [DMC v9–v24 configuration](bsw-configuration.md#generated-dem-event-tables)
 when mapped codes compete for slots across restarts. Each origin keeps
 its residents in oldest-first order and preserves overflow even when
 aging or individual clears release every slot. A combined code consumes
@@ -339,7 +339,7 @@ See [R26-11, pp. 217–221](https://www.autosar.org/fileadmin/standards/R26-11/C
   Without a severity or with compact tables, no severity bit matches.
 - For pending and/or confirmed bits alone, visit stored matches newest
   first, then matches without a slot in DTC table order. Other queries
-  use table order throughout. DMC v9–v22 preserve occupied order.
+  use table order throughout. DMC v9–v24 preserve occupied order.
   The filter adds no saved fields. Older layouts cannot recover the
   original order across restart.
 - Reset the filter before repeating a query. Selection, record locking
@@ -381,7 +381,7 @@ Counting does not consume a match. Calling this reader without
 FDC filtering returns `E_NOT_OK` and reports `DEM_E_WRONG_CONDITION`
 with DET enabled. Errors and exhaustion leave both outputs unchanged.
 Neither record locking nor an earlier count freezes the live values.
-The filter adds no bytes to DMC v9 through v22.
+The filter adds no bytes to DMC v9 through v24.
 
 ## FDC peaks
 
@@ -395,8 +395,8 @@ requests are unknown.
 
 - `DEM_MAX_FDC_DURING_CURRENT_CYCLE` resets when the event's operation
   cycle actually restarts, including a qualified dependent restart.
-- `DEM_MAX_FDC_SINCE_LAST_CLEAR` survives cycle restarts within the
-  session. A completed clear resets both peaks for the affected events.
+- `DEM_MAX_FDC_SINCE_LAST_CLEAR` survives cycle restarts. A completed
+  clear resets both peaks for the affected events.
 
 Each DTC read takes the highest member value independently for each
 element. For example, after a cycle restart a new sample of 42 can
@@ -411,7 +411,16 @@ reset them. Reads still require a resident entry. DMC v9 through v22 do
 not persist peaks. Init seeds them from positive debounce progress,
 including restored counters and volatile timers retained across a direct
 Shutdown to Init transition. PreInit clears volatile progress. Earlier
-peaks cannot be reconstructed.
+peaks cannot be reconstructed on these layouts.
+
+DMC v23 and v24 retain both values, even for events without an entry.
+Init takes the higher of each saved peak and the corresponding early
+observation, then accounts for restored debounce progress. A restart
+of the ECU alone does not restart an operation cycle. A first write
+includes only the admitted DTC's member peaks. Changes to other peaks,
+including a reset or a new observation under a record lock, wait for
+shutdown. A failed first write restores the previous block. A failed
+shutdown keeps the pending image available for explicit retry.
 See [R26-11, p. 120](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=120)
 and [p. 121](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=121).
 
@@ -444,7 +453,7 @@ The full generated table also defines
 severity. The severity-only fixture defines just the zero severity
 constant. Compact tables omit both pairs. The native and Generic builds
 check the layout markers and the types of the active fields. The reads
-use the current table and add no bytes to DMC v9–v22.
+use the current table and add no bytes to DMC v9–v24.
 
 ## Primary freeze frame filter
 
@@ -472,7 +481,7 @@ user memories, prestored candidates and aged samples retained only
 by a lock. A single DTC lock does not stabilize the entire list.
 Serialize calls with event processing for a stable count and sequence.
 Restart to include new records in slots already passed or after reaching
-the end. No filter state is stored in DMC v9–v22.
+the end. No filter state is stored in DMC v9–v24.
 
 ## Freeze frames by DTC
 
@@ -498,7 +507,7 @@ A valid but missing single frame has size zero and returns `E_OK` with
 zero bytes once. An empty wildcard has size zero and ends immediately.
 End of iteration returns `DEM_NO_SUCH_ELEMENT`. Selecting a frame resets
 only its cursor. DTC reselection resets both frame and extended data
-selections. Neither cursor changes the DMC v9–v22 layout.
+selections. Neither cursor changes the DMC v9–v24 layout.
 
 ## DTC record locking
 
@@ -773,7 +782,7 @@ one edge. A pass that clears the last failed member permits another edge.
 
 Dem commits the batch in `Dem_MainFunction`. New codes get one admission
 per batch. Resident entries retain multiple edges. Before Init, restored
-TF can invalidate early edges. For an adaptable member in a v10, v12, v14, v16, v18, v20 or v22 CDTC
+TF can invalidate early edges. For an adaptable member in a v10, v12, v14, v16, v18, v20, v22 or v24 CDTC
 memory, Dem also needs the threshold that applied at each early edge.
 Only the last 254 can contribute before saturation. Each such member
 uses 254 bytes and one cursor byte in static RAM. This history is
@@ -858,7 +867,7 @@ Validate the entire image before restoring any value. A failed read or
 invalid counter-only image starts all stored counters at zero and schedules
 repair at shutdown. A failed write keeps the frozen image for retry.
 
-In counter-only mode the header for fixed-size versions 2–22 also carries
+In counter-only mode the header for fixed-size versions 2–24 also carries
 cycle and event counts.
 The minimum size in bytes is 18 plus four per slot, two per cycle and
 five per event. Ordered storage also needs at least one two-byte origin
@@ -866,6 +875,7 @@ header and two (v9, v11, v13, v15, v17) or three (v10, v12, v14, v16, v18) bytes
 Add the declared frame section in v11–v18. For v19 and v20 apply these
 rules to the configured base version, then add the candidate section.
 For v21 and v22 add the external section to the selected v9–v20 layout.
+For v23 and v24 add two bytes per event to the selected v9–v22 layout.
 The state owner checks the exact sections.
 For nonzero slots, provide a valid image and give Dem exclusive access.
 It checks the envelope, slots and padding and preserves the other bytes.
@@ -875,7 +885,7 @@ repairs it. Dem does not interpret, migrate or initialize that state.
 Native status can run in RAM without a block. Persistent profiles
 share the v2 prefix for cycle qualification, event ID, status, previous
 failed cycles and effective threshold. Select v2–v5 by the last enabled
-section or opt into v9–v22 for ordered entries.
+section or opt into v9–v24 for ordered entries.
 
 | DMC | Additional state in the block |
 | --- | --- |
@@ -896,6 +906,15 @@ section or opt into v9–v22 for ordered entries.
 | v20 | Even v10–v18 base followed by event candidates |
 | v21 | Odd v9–v19 base followed by external records |
 | v22 | Even v10–v20 base followed by external records |
+| v23 | Odd v9–v21 base followed by FDC peaks |
+| v24 | Even v10–v22 base followed by FDC peaks |
+
+In v23 and v24 append the cycle peak followed by the peak since clear
+for each event in table order, before padding and CRC. A pair such as
+`2A 7E` means 42 and 126. Require `0 <= cycle <= since clear <= 127`.
+The state owner rejects the entire block if any pair is invalid, even
+with a correct CRC. A counter-only client preserves the pairs as opaque
+data.
 
 In v21 and v22 append one validity byte per external record in table
 order, one FDC gate byte per DTC in index order, then the external byte
@@ -964,7 +983,7 @@ can bring the code back.
 A failed read or an invalid record resets all origins together. A failed
 write retains the complete frozen image for an explicit shutdown retry.
 
-Omit absent sections. Without aging, v5 and v9–v22 use five-byte event
+Omit absent sections. Without aging, v5 and v9–v24 use five-byte event
 rows. Dem reconstructs automatic WIR from the counters on startup.
 In v5 partial activation requires pending status. A lamp that stays on
 after pending clears must have started healing. Ordered storage also allows
@@ -989,7 +1008,8 @@ extra writes. Native and Generic builds accepted the corrected tables.
 Direct generator output for these records remains pending.
 
 Counter-only regressions flip each bit separately in 32-byte v1,
-72-byte v3, 80-byte v9–v12, 84-byte v13–v16, 88-byte v17–v20 and 92-byte v21–v22 blocks. A 99991 µs task
+72-byte v3, 80-byte v9–v12, 84-byte v13–v16, 88-byte v17–v20,
+92-byte v21–v22 and 106-byte v23–v24 blocks. A 99991 µs task
 checks both timer directions through tick 36004 at the 3600 s limit
 and one microsecond below it.
 
