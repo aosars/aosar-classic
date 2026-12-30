@@ -1066,9 +1066,10 @@ static void Dem_EncodeExternal(uint32 dtc, boolean keep)
     if (keep) {
         Dem_PutByte(DEM_EXT_GATES + dtc, Dem_ExternalFdc[dtc] ? 1u : 0u);
     }
+    const boolean live = keep && !Dem_RecordsRetired(dtc);
     const uint32 end = Dem_ExternalStart(dtc + 1u);
     for (uint32 i = Dem_ExternalStart(dtc); i < end; ++i) {
-        const boolean valid = keep && Dem_ExternalPresent[i];
+        const boolean valid = live && Dem_ExternalPresent[i];
         Dem_PutByte(DEM_EXT_FLAGS + i, valid ? 1u : 0u);
         const uint32 stop = Dem_ExternalEnd(i);
         for (uint32 j = Aosar_DemExternalRecords[i].Offset; j < stop; ++j) {
@@ -1107,8 +1108,9 @@ static void Dem_EncodeCandidates(uint32 selected)
 #ifdef AOSAR_DEM_NVM_FREEZE_BYTES
 /* Change just this key. In particular, never flush a deferred sample
  * when a different key requests first storage. */
-static void Dem_EncodeFrame(uint32 dtc, uint8 count)
+static void Dem_EncodeFrame(uint32 dtc, uint8 stored)
 {
+    const uint8 count = Dem_RecordsRetired(dtc) ? 0u : stored;
     uint32 start = Dem_FrameOffset(dtc);
     const uint32 end = Dem_FrameOffset(dtc + 1u);
     const uint32 width = Dem_FrameWidth(dtc, end - start);

@@ -1486,9 +1486,66 @@ static void test_prestore_record(void)
 #endif /* defined(TEST_FRAME_POLICIES) */
 #endif /* defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) */
 
+static void test_locked_frames(void)
+{
+    fail_event(1u);
+    selected(PRIMARY, GROUP_CODE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
+    voltage = 0x65u;
+    const unsigned before = calls;
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    fail_event(1u);
+    TEST_ASSERT_EQUAL_UINT(before, calls);
+#ifdef TEST_FRAME_POLICIES
+    pair(0x10u, 0x12u, 0x12u);
+    pair(0x50u, 0x12u, 0x12u);
+#else
+    expect_group(2u, 1u, 0x12u, 0x34u, 0x56u);
+    absent(1u, 2u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
+#endif /* defined(TEST_FRAME_POLICIES) */
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCRecordUpdate(0u));
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    fail_event(1u);
+#ifdef TEST_FRAME_POLICIES
+    pair(0x10u, 0x12u, 0x65u);
+    pair(0x50u, 0x12u, 0x65u);
+#elif defined(AOSAR_DEM_FREEZE_RECORD_COUNT)
+    expect_group(2u, 1u, 0x12u, 0x34u, 0x56u);
+    expect_group(2u, 0x37u, 0x65u, 0x34u, 0x56u);
+#elif defined(AOSAR_DEM_FREEZE_MULTIPLE)
+    expect_group(2u, 2u, 0x65u, 0x34u, 0x56u);
+#else
+    expect_group(2u, 1u, 0x12u, 0x34u, 0x56u);
+#endif /* Numbering and update policy */
+}
+
+#ifdef AOSAR_DEM_PRESTORE_EVENT_COUNT
+static void test_locked_candidate(void)
+{
+    selected(PRIMARY, GROUP_CODE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
+    prestore(1u);
+    fail_event(1u);
+    released(1u);
+    TEST_ASSERT_EQUAL_UINT(3u, calls);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCRecordUpdate(0u));
+    voltage = 0x65u;
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    fail_event(1u);
+#ifdef TEST_FRAME_POLICIES
+    pair(0x10u, 0x65u, 0x65u);
+#else
+    expect_group(2u, 1u, 0x65u, 0x34u, 0x56u);
+#endif /* defined(TEST_FRAME_POLICIES) */
+}
+#endif /* defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) */
+
 int main(void)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_locked_frames);
 #ifdef AOSAR_DEM_PRESTORE_EVENT_COUNT
 #ifdef AOSAR_DEM_PRESTORE_NVM_COUNT
     RUN_TEST(test_saved_candidates);
@@ -1502,6 +1559,7 @@ int main(void)
 #endif /* (AOSAR_DEM_NVM_COUNT) == 0u */
     RUN_TEST(test_bad_candidates);
 #endif /* defined(AOSAR_DEM_PRESTORE_NVM_COUNT) */
+    RUN_TEST(test_locked_candidate);
     RUN_TEST(test_prestore_pool);
     RUN_TEST(test_prestore_before_task);
     RUN_TEST(test_prestore_pass);

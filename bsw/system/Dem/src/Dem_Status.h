@@ -145,6 +145,22 @@ void Dem_RestoreCandidate(uint32 event, const uint8 *data, uint32 width);
 #endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
 
 /**
+ * @brief Test the client lock independently of the current selection.
+ * @param[in] dtc Valid DTC index, unique across memories.
+ * @return TRUE if the records are protected.
+ */
+boolean Dem_RecordLocked(uint32 dtc);
+
+#if defined(AOSAR_DEM_NVM_FREEZE_BYTES) || defined(AOSAR_DEM_NVM_EXTERNAL_BYTES)
+/**
+ * @brief Identify records kept only for a reader after aging.
+ * @param[in] dtc Valid DTC index.
+ * @return TRUE if the old samples must not enter an NvM image.
+ */
+boolean Dem_RecordsRetired(uint32 dtc);
+#endif /* Persistent records */
+
+/**
  * @brief Check the active client.
  * @param[in] api Service ID for diagnostics.
  * @param[in] client Host client zero.

@@ -16,10 +16,10 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1719 distinct entries cover 284 service, callback and scheduler definitions
+The 1724 distinct entries cover 286 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 190 bindings count each definition once, even with several instances.
+The 192 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 385 | 32 | 32 | 217 | 161 | 1 | 6 | 0 | 0 |
+| Dem | 390 | 34 | 34 | 219 | 164 | 1 | 6 | 0 | 0 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1719 | 284 | 190 | 1161 | 343 | 2 | 187 | 10 | 16 |
+| Total | 1724 | 286 | 192 | 1163 | 346 | 2 | 187 | 10 | 16 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1746,7 +1746,18 @@ SWS_Dem_CONSTR_06174 (E14) moves to H with user 0xFE accepted and 0xFF
 rejected. `test_selected_records` and `test_saved_edges` compare combined
 members, live values, gaps, short retries and restored samples. The three
 interfaces and SWS_Dem_01253 stay P. Only client 0 runs synchronously.
-Dcm locking and other selection-dependent operations remain open.
+Other selection-dependent services remain incomplete.
+
+E19 covers [DTC record locking](dem.md#dtc-record-locking).
+`test_record_lock` and the [DET checks](../tests/check_stop.cmake) verify
+repeat requests, reselection, a conflicting lock by the same client and
+release (00648, 00271). `test_locked_records`, `test_lock_before_admission`,
+`test_locked_frames` and `test_locked_candidate` exercise short retries,
+combined events, empty records and consumption of prestored samples.
+`test_locked_victim`, `test_locked_aging` and `test_locked_retirement_restart`
+cover displacement, re-entry after aging and shutdown retry. 00270 stays
+P pending freeze frame iteration by DTC. 00233 and 00234 stay P pending
+multi-client and asynchronous scheduling evidence.
 
 For SWS_Dem_00468 and SWS_Dem_00817, `test_saved_edges` restores external
 bytes without reading the sensors and evaluates internal elements live.
@@ -1944,6 +1955,7 @@ MemIf remain open.
 | E16 | P | [SWS_Dem_01191][E16] | UDS freeze frames |
 | E17 | P | [SWS_Dem_00809][E17] | External extended records in RAM and NvM |
 | E18 | P | [SWS_Dem_91017][E18] | Extended data by selected DTC |
+| E19 | P | [SWS_Dem_00270][E19] | DTC record locking |
 | V01 | H | [SWS_NvM_00195][V01] | Single-block queue and result |
 
 [E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
@@ -1962,6 +1974,7 @@ MemIf remain open.
 [E15]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=51
 [E17]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=139
 [E18]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=289
+[E19]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=227
 [E16]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=262
 [E14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=263
 [V01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf#page=86

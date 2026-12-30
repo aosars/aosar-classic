@@ -281,8 +281,10 @@ Failures leave both outputs unchanged.
 
 ## Extended data by DTC
 
-After Init, use client 0 and serialize the following calls with status
-updates, clear and shutdown. Selection neither locks nor copies a record.
+After Init, use client 0. Serialize the sequence with status updates,
+clear and shutdown. If Dem must process events between calls, use
+[DTC record locking](#dtc-record-locking) after step 1. Selection alone
+neither locks nor copies a record.
 
 1. Call `Dem_SelectDTC` with one UDS code and its origin. A group cannot
    select extended data. An outstanding clear returns `DEM_BUSY`.
@@ -303,7 +305,31 @@ A configured single record without data measures zero and yields one
 successful zero-byte read. Ranges skip absent records. The end result
 is `DEM_NO_SUCH_ELEMENT`. Select again to rewind. DTC reselection, clear
 and PreInit discard the record selection. This profile completes each
-operation synchronously and does not implement Dcm record locking.
+operation synchronously.
+
+## DTC record locking
+
+After selecting one DTC, call `Dem_DisableDTCRecordUpdate(0u)` before
+selecting and measuring records. On `E_OK` keep the lock through the last
+read, including buffer retries. Call `Dem_EnableDTCRecordUpdate(0u)` on
+completion or cancellation. Serialize each call with Dem processing.
+The lock belongs to client 0 and the selected DTC in its origin. Repeating
+the same lock succeeds. Reselecting does not move the lock. A second DTC
+requires release first. A pending clear prevents locking. A clear covering
+the protected DTC returns `DEM_BUSY` without advancing the read cursor.
+
+While locked, the stored freeze frames and external bytes stay readable.
+An initially absent entry still reads as empty. UDS status, internal
+elements and other DTCs remain live. Displacement skips the protected
+entry. Aging can free its slot, but the old samples remain available to
+the reader until release. They cannot enter a new entry's NvM image.
+The lock has no DMC representation and PreInit resets it.
+
+Dem checks the lock when processing a trigger. It skips capture and
+discards a matching prestored sample. Release does not replay that trigger.
+A report still queued at release follows the normal rules when processed.
+The host supports event-based freeze frame reads. Iteration over freeze
+frames by DTC and concurrent clients remain open.
 
 ## External extended data
 
@@ -363,7 +389,16 @@ configurations on both buses reproduced 88 files. With bases v9, v10,
 v19 and v20 the records used 121, 125, 155 and 159 bytes respectively.
 Native and Generic builds passed. All 56 images matched the reference
 across process restarts. A separate client read 0x21–0x26 by DTC,
-including absent samples and short retries.
+including absent samples and short retries. On all eight configurations
+a locked read of 0x22 returned `12 34` after both members failed. The
+same bytes survived a failed shutdown write, retry and restart. Releasing
+the lock before the next failure allowed 0x22 to change to `55 AA`.
+
+Eight additional generated configurations covered DMC v9, v10, v21
+and v22 on both buses. With DTC 0x123456 locked in primary memory, the
+same code in user memory 7 still captured 0xF0. Before and after restart,
+0xFE selected 0x90 and 0x9F in primary memory and only 0xFE in user
+memory. All eight images matched the unlocked reference byte for byte.
 
 ## Diagnostic snapshots
 

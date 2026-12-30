@@ -13,8 +13,8 @@
 
 ## 矩阵读法
 
-1719 个独立条目涵盖 284 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
-ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。190 个主机绑定按定义去重，
+1724 个独立条目涵盖 286 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
+ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。192 个主机绑定按定义去重，
 多个实例只计一次。这些数量不能换算为合规率。未列出的条款仍待评审。
 
 | 模块 | 条目 | 接口定义 | 主机绑定 | H | P | D | G | V | N |
@@ -27,14 +27,14 @@ ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调�
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 385 | 32 | 32 | 217 | 161 | 1 | 6 | 0 | 0 |
+| Dem | 390 | 34 | 34 | 219 | 164 | 1 | 6 | 0 | 0 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | 跨模块 | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| 合计 | 1719 | 284 | 190 | 1161 | 343 | 2 | 187 | 10 | 16 |
+| 合计 | 1724 | 286 | 192 | 1163 | 346 | 2 | 187 | 10 | 16 |
 
 核查 MISRA C:2025 D3.1 时，按条目查组、实现和测试，反向按源码路径筛选，
 对照契约确认具体行为。变更评审还应覆盖辅助函数和被裁剪的路径。
@@ -1342,7 +1342,16 @@ E18 覆盖[按所选 DTC 读取扩展数据](dem.zh-CN.md#按-dtc-读取扩展�
 含头共 256 字节的记录及用户区 0xFE 单读和 0xFF 遍历。用户区接受 0xFE、拒绝 0xFF，
 SWS_Dem_CONSTR_06174（E14）升级为 H。`test_selected_records` 和 `test_saved_edges`
 对照组合成员、实时值、空洞、短缓冲重试和恢复样本。三个接口及 SWS_Dem_01253 保留 P，
-仅客户端 0 同步完成，Dcm 记录锁定及其他依赖选择的操作仍待实现。
+当前仅客户端 0 同步完成，其他依赖选择的服务仍未全部覆盖。
+
+E19 覆盖[DTC 记录锁定与解锁](dem.zh-CN.md#dtc-记录锁定与解锁)。
+`test_record_lock` 和 [DET 检查](../tests/check_stop.cmake)验证同码重复锁定、
+重选、同一客户端锁定其他码时的错误及解锁（00648、00271）。
+`test_locked_records`、`test_lock_before_admission`、`test_locked_frames` 和
+`test_locked_candidate` 验证短缓冲重试、组合事件、空记录和预存样本消费。
+`test_locked_victim`、`test_locked_aging` 和 `test_locked_retirement_restart`
+验证置换、老化后重新入槽和关机重试。00270 保留 P，按 DTC 遍历冻结帧仍待实现。
+00233 和 00234 也保留 P，尚无多客户端及异步调度证据。
 
 针对 SWS_Dem_00468 和 SWS_Dem_00817，`test_saved_edges` 验证恢复时不重读传感器，
 内部元素仍实时计算。`test_first_isolation` 检查另一个存储区首写前后的整块内容
@@ -1487,6 +1496,7 @@ SWS_Dem_00395 和 SWS_Dem_01361 保留 P，
 | E16 | P | [SWS_Dem_01191][E16] | UDS 冻结帧 |
 | E17 | P | [SWS_Dem_00809][E17] | RAM 与非易失外部扩展数据记录 |
 | E18 | P | [SWS_Dem_91017][E18] | 按所选 DTC 读取扩展数据 |
+| E19 | P | [SWS_Dem_00270][E19] | DTC 记录锁定与解锁 |
 | V01 | H | [SWS_NvM_00195][V01] | 单块队列与请求结果 |
 
 [E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
@@ -1505,6 +1515,7 @@ SWS_Dem_00395 和 SWS_Dem_01361 保留 P，
 [E15]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=51
 [E17]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=139
 [E18]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=289
+[E19]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=227
 [E16]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=262
 [E14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=263
 [V01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf#page=86

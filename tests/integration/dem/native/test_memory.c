@@ -317,6 +317,21 @@ static void check_survivor(boolean group)
     clear(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
 }
 
+static void test_locked_victim(void)
+{
+    fail_event(1u);
+    selected(PRIMARY, GROUP_CODE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
+    fail_event(11u);
+    memory(PRIMARY, 2u, FALSE);
+    fail_event(13u);
+    memory(PRIMARY, 2u, TRUE);
+    resident(GROUP_CODE, TRUE);
+    resident(SINGLE, FALSE);
+    resident(URGENT, TRUE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCRecordUpdate(0u));
+}
+
 static void test_recency(void)
 {
     start_pair();
@@ -515,6 +530,7 @@ int main(void)
         RUN_TEST(test_fdc);
     } else {
         RUN_TEST(test_rank);
+        RUN_TEST(test_locked_victim);
         RUN_TEST(test_recency);
         RUN_TEST(test_interleaved);
         RUN_TEST(test_displaced_request);
