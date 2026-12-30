@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 485 | 48 | 48 | 280 | 187 | 1 | 12 | 0 | 5 |
+| Dem | 485 | 48 | 48 | 286 | 187 | 1 | 6 | 0 | 5 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1819 | 300 | 206 | 1224 | 369 | 2 | 193 | 10 | 21 |
+| Total | 1819 | 300 | 206 | 1230 | 369 | 2 | 187 | 10 | 21 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1753,9 +1753,13 @@ admission, reordering, displacement and restore. `test_cycle_limits`
 saturates all three bytes (01358–01360). `test_mixed_cycles` covers
 early FDC admission, locked aging and recovery from existing layouts.
 Event and DTC reads cover 00984, 00775, 00779 and 00820–00822.
-The two tested-only elements remain gaps (01402–01407).
+`test_tested_cycles` masks TFTOC and TNCTOC and distinguishes idle,
+partly passed, fully passed and failed groups on event and locked DTC
+reads (01402, 01403). `test_tested_limits` saturates both counters
+at 255 (01404, 01405). Absence, displacement, aging and restore cover
+the residency restriction (01406, 01407).
 
-E14 keeps the API and ECUC rows at P. The profile supports eleven internal
+E14 keeps the API and ECUC rows at P. The profile supports thirteen internal
 values and external readers. Event reads use 0x01 to 0xEF. Reentrancy and full ECUC
 references remain open. SWS_Dem_00471 now has
 host evidence in E15. Callback access (SWS_Dem_00995) remains a gap.
