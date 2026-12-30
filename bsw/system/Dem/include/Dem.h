@@ -329,6 +329,46 @@ Std_ReturnType Dem_SelectDTC(uint8 ClientId, uint32 DTC,
 Std_ReturnType Dem_GetStatusOfDTC(uint8 ClientId, uint8 *DTCStatus);
 
 /**
+ * @brief Restart enumeration of stored UDS snapshots in primary memory.
+ * @param[in] ClientId Serial host client 0.
+ * @param[in] DTCFormat DEM_DTC_FORMAT_UDS.
+ * @retval E_OK Filter set independently of the selected DTC and its lock.
+ * @retval E_NOT_OK Invalid client, phase or unsupported format.
+ * @note An unsupported format invalidates this client's previous filter.
+ * @see SWS_Dem_00209
+ */
+Std_ReturnType Dem_SetFreezeFrameRecordFilter(uint8 ClientId,
+                                              Dem_DTCFormatType DTCFormat);
+
+/**
+ * @brief Count the entire live primary snapshot set without advancing.
+ * @param[in] ClientId Serial host client 0.
+ * @param[out] NumberOfFilteredRecords Stored record count on success.
+ * @retval E_OK Count returned, including zero when no records are stored.
+ * @retval DEM_PENDING Capture in progress. Retry after the callback.
+ * @retval E_NOT_OK Invalid client, phase, pointer or missing filter.
+ * @see SWS_Dem_91191
+ */
+Std_ReturnType
+Dem_GetNumberOfFreezeFrameRecords(uint8 ClientId,
+                                  uint16 *NumberOfFilteredRecords);
+
+/**
+ * @brief Return the next primary DTC and stored snapshot number.
+ * @param[in] ClientId Serial host client 0.
+ * @param[out] DTC UDS code on success.
+ * @param[out] RecordNumber Calculated or configured number on success.
+ * @retval E_OK One pair returned in DTC table and record slot order.
+ * @retval DEM_NO_SUCH_ELEMENT End of the sequence.
+ * @retval DEM_PENDING Capture in progress. Retry after the callback.
+ * @retval E_NOT_OK Invalid client, phase, pointer or missing filter.
+ * @note Reset the filter to revisit slots after changes to event memory.
+ * @see SWS_Dem_00224
+ */
+Std_ReturnType Dem_GetNextFilteredRecord(uint8 ClientId, uint32 *DTC,
+                                         uint8 *RecordNumber);
+
+/**
  * @brief Protect the selected DTC's stored frames and extended records.
  * @param[in] ClientId Serial host client 0.
  * @retval E_OK Protected until release, including repeated locks of this DTC.
