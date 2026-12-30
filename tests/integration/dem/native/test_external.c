@@ -348,6 +348,106 @@ static void test_rejected_pass_then_rise(void)
     expect(2u, 4u, 0x12u);
 }
 
+static void test_locked_records(void)
+{
+    fail_event(1u);
+    selected(PRIMARY, GROUP_CODE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectExtendedDataRecord(0u, 4u));
+    uint32 total = 0u;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetSizeOfExtendedDataRecordSelection(0u, &total));
+    TEST_ASSERT_EQUAL_UINT32(2u, total);
+    uint8 data[2] = { 0x55u, 0x55u };
+    uint16 size = 1u;
+    TEST_ASSERT_EQUAL_UINT8(DEM_BUFFER_TOO_SMALL,
+                            Dem_GetNextExtendedDataRecord(0u, data, &size));
+    const unsigned before = calls;
+    voltage = 0x45u;
+    pass_event(1u);
+    uint8 bits = 0u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetStatusOfDTC(0u, &bits));
+    TEST_ASSERT_BITS(1u, 0u, bits);
+    fail_event(1u);
+    fail_event(2u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetStatusOfDTC(0u, &bits));
+    TEST_ASSERT_BITS(9u, 9u, bits);
+    TEST_ASSERT_EQUAL_UINT(before, calls);
+    TEST_ASSERT_EQUAL_UINT8(DEM_BUSY, Dem_ClearDTC(0u));
+    size = sizeof(data);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_GetNextExtendedDataRecord(0u, data, &size));
+    TEST_ASSERT_EQUAL_UINT8(4u, data[0]);
+    TEST_ASSERT_EQUAL_UINT8(0x12u, data[1]);
+    unavailable(1u, 7u, DEM_NO_SUCH_ELEMENT);
+    unavailable(2u, 9u, DEM_NO_SUCH_ELEMENT);
+    mixed(0x12u, 0x34u, 2u, 0x12u);
+    fail_event(65535u);
+    expect(65535u, 2u, 0x45u);
+    fail_event(13u);
+    memory(PRIMARY, 1u, TRUE);
+    resident(URGENT, FALSE);
+    expect(2u, 4u, 0x12u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCRecordUpdate(0u));
+    expect(1u, 4u, 0x12u);
+    ignition();
+    pass_event(1u);
+    pass_event(2u);
+    fail_event(1u);
+    expect(2u, 4u, 0x45u);
+    expect(2u, 9u, 0x45u);
+}
+
+static void test_lock_before_admission(void)
+{
+    selected(PRIMARY, GROUP_CODE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectExtendedDataRecord(0u, 0xffu));
+    threshold();
+    memory(PRIMARY, 0u, FALSE);
+    fail_event(1u);
+    memory(PRIMARY, 1u, FALSE);
+    TEST_ASSERT_EQUAL_UINT(0u, calls);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
+    uint32 total = 1u;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetSizeOfExtendedDataRecordSelection(0u, &total));
+    TEST_ASSERT_EQUAL_UINT32(0u, total);
+    Dem_Shutdown();
+    boot();
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_EnableDTCRecordUpdate(0u));
+    memory(PRIMARY, 1u, FALSE);
+    expect(2u, 11u, 255u);
+    unavailable(1u, 4u, DEM_NO_SUCH_ELEMENT);
+    pass_event(1u);
+    fail_event(1u);
+    expect(2u, 4u, 0x12u);
+}
+
+static void test_locked_aging(void)
+{
+    fail_event(11u);
+    selected(PRIMARY, SINGLE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_RestartOperationCycle(7u));
+    Dem_MainFunction();
+    pass_event(11u);
+    ignition();
+    ignition();
+    resident(SINGLE, FALSE);
+    expect(11u, 1u, 0x12u);
+    voltage = 0x35u;
+    fail_event(11u);
+    resident(SINGLE, TRUE);
+    expect(11u, 1u, 0x12u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCRecordUpdate(0u));
+    unavailable(11u, 1u, DEM_NO_SUCH_ELEMENT);
+    Dem_Shutdown();
+    boot();
+    resident(SINGLE, TRUE);
+    unavailable(11u, 1u, DEM_NO_SUCH_ELEMENT);
+}
+
 static void test_threshold_retry(void)
 {
     fail_event(13u);
@@ -607,6 +707,52 @@ static void test_saved_threshold_updates(void)
     unavailable(1u, 2u, DEM_NO_SUCH_ELEMENT);
 }
 
+/* The reader can finish after aging and re-admission, but neither
+ * first storage nor a shutdown retry may publish the retired bytes. */
+static void test_locked_retirement_restart(void)
+{
+    fail_event(1u);
+    selected(PRIMARY, GROUP_CODE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
+    ignition();
+    pass_event(1u);
+    pass_event(2u);
+    ignition();
+    pass_event(1u);
+    pass_event(2u);
+    ignition();
+    resident(GROUP_CODE, FALSE);
+    voltage = 0x35u;
+    fail_event(1u);
+    resident(GROUP_CODE, TRUE);
+    expect(2u, 4u, 0x12u);
+#ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
+    uint16 size = 1u;
+    uint8 data = 0u;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetEventFreezeFrameDataEx(2u, 0x61u, 0x123u, &data, &size));
+#endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
+#ifdef AOSAR_DEM_DTC_IMMEDIATE_COUNT
+    TEST_ASSERT_EQUAL_UINT8(0u, image[FLAGS + 4u]);
+#endif /* defined(AOSAR_DEM_DTC_IMMEDIATE_COUNT) */
+    pass_event(1u);
+    const unsigned before = writes;
+    rejectWrite = TRUE;
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(before + 1u, writes);
+    rejectWrite = FALSE;
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(before + 2u, writes);
+    boot();
+    resident(GROUP_CODE, TRUE);
+    unavailable(2u, 4u, DEM_NO_SUCH_ELEMENT);
+#ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
+    TEST_ASSERT_EQUAL_UINT8(
+        DEM_NO_SUCH_ELEMENT,
+        Dem_GetEventFreezeFrameDataEx(2u, 0x61u, 0x123u, &data, &size));
+#endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
+}
+
 static void test_saved_retry(void)
 {
     rejectWrite = TRUE;
@@ -774,6 +920,9 @@ int main(void)
     RUN_TEST(test_threshold_and_origins);
     RUN_TEST(test_pass_order);
     RUN_TEST(test_rejected_pass_then_rise);
+    RUN_TEST(test_locked_records);
+    RUN_TEST(test_lock_before_admission);
+    RUN_TEST(test_locked_aging);
     RUN_TEST(test_threshold_retry);
     RUN_TEST(test_eviction_and_rejection);
     RUN_TEST(test_repeated_edges);
@@ -787,6 +936,7 @@ int main(void)
     RUN_TEST(test_saved_user_gate);
     RUN_TEST(test_saved_threshold_updates);
     RUN_TEST(test_saved_retry);
+    RUN_TEST(test_locked_retirement_restart);
     RUN_TEST(test_invalid_saved_data);
 #ifdef AOSAR_DEM_DTC_IMMEDIATE_COUNT
     RUN_TEST(test_saved_replacement);

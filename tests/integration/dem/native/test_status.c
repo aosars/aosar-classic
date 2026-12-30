@@ -1002,6 +1002,48 @@ static void test_indicator(void)
     Dem_Shutdown();
 }
 
+static void test_record_lock(void)
+{
+    Dem_Init(NULL_PTR);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_EnableDTCRecordUpdate(0u));
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_DisableDTCRecordUpdate(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_DisableDTCRecordUpdate(1u));
+#endif /* (DEM_DEV_ERROR_DETECT) == STD_OFF */
+    select_code(7u, VOLTAGE);
+    TEST_ASSERT_EQUAL_UINT8(DEM_WRONG_DTCORIGIN,
+                            Dem_DisableDTCRecordUpdate(0u));
+    select_code(SERVICE, 0x100u);
+    TEST_ASSERT_EQUAL_UINT8(DEM_WRONG_DTC, Dem_DisableDTCRecordUpdate(0u));
+    select_code(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
+    TEST_ASSERT_EQUAL_UINT8(DEM_WRONG_DTC, Dem_DisableDTCRecordUpdate(0u));
+    select_code(PRIMARY, VOLTAGE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
+    TEST_ASSERT_EQUAL_UINT8(DEM_BUSY, Dem_ClearDTC(0u));
+    select_code(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
+    TEST_ASSERT_EQUAL_UINT8(DEM_BUSY, Dem_ClearDTC(0u));
+    select_code(SERVICE, VOLTAGE);
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_DisableDTCRecordUpdate(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_EnableDTCRecordUpdate(1u));
+#endif /* (DEM_DEV_ERROR_DETECT) == STD_OFF */
+    TEST_ASSERT_EQUAL_UINT8(DEM_PENDING, Dem_ClearDTC(0u));
+    TEST_ASSERT_EQUAL_UINT8(DEM_BUSY, Dem_DisableDTCRecordUpdate(0u));
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ClearDTC(0u));
+    select_code(PRIMARY, VOLTAGE);
+    TEST_ASSERT_EQUAL_UINT8(DEM_BUSY, Dem_ClearDTC(0u));
+    select_code(SERVICE, VOLTAGE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCRecordUpdate(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_EnableDTCRecordUpdate(0u));
+    select_code(PRIMARY, VOLTAGE);
+    TEST_ASSERT_EQUAL_UINT8(DEM_PENDING, Dem_ClearDTC(0u));
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ClearDTC(0u));
+    Dem_Shutdown();
+}
+
 static void test_record_selection(void)
 {
     uint8 data = 0x5au;
@@ -1631,6 +1673,20 @@ int main(int argc, char **argv)
             return (int)Dem_GetIndicatorStatus(0u, NULL_PTR);
         }
 #endif /* defined(AOSAR_DEM_NVM_INDICATOR_COUNT) */
+        if (strcmp(argv[1], "lock_other") == 0) {
+            select_code(PRIMARY, VOLTAGE);
+            if (Dem_DisableDTCRecordUpdate(0u) != E_OK) {
+                return 1;
+            }
+            select_code(SERVICE, VOLTAGE);
+            return (int)Dem_DisableDTCRecordUpdate(0u);
+        }
+        if (strcmp(argv[1], "lock_missing") == 0) {
+            return (int)Dem_DisableDTCRecordUpdate(0u);
+        }
+        if (strcmp(argv[1], "unlock_client") == 0) {
+            return (int)Dem_EnableDTCRecordUpdate(1u);
+        }
         if (strcmp(argv[1], "missing_dtc") == 0) {
             return (int)Dem_SelectExtendedDataRecord(0u, 1u);
         }
@@ -1718,6 +1774,7 @@ int main(int argc, char **argv)
 #endif /* Shutdown-only v2 without DET */
     RUN_TEST(test_status);
     RUN_TEST(test_indicator);
+    RUN_TEST(test_record_lock);
     RUN_TEST(test_record_selection);
     RUN_TEST(test_selection);
     RUN_TEST(test_progress);

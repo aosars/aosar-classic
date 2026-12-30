@@ -101,7 +101,7 @@ static uint32 Dem_Victim(const Dem_MemoryStateType *state,
         for (uint32 i = 0u; i < state->Count; ++i) {
             const uint32 code = state->Codes[i];
             const uint8 rank = Dem_Priority(code);
-            if (rank < worst) {
+            if ((rank < worst) || Dem_RecordLocked(code)) {
                 continue;
             }
             const uint8 bits = Dem_EntryStatus(code);

@@ -113,6 +113,9 @@ typedef struct
     Dem_ClearStateType Clear; /**< Only client zero can request or poll. */
     uint8 Extended;           /**< Requested number, including wildcards. */
     uint8 NextRecord;         /**< Lower bound, zero before record selection. */
+    uint32 Locked;            /**< DTC index, independent of reselection. */
+    boolean Resident;         /**< Entry existed when the lock was acquired. */
+    boolean Retired;          /**< Keep aged samples only for the reader. */
 } Dem_SelectionType;
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 
@@ -342,6 +345,34 @@ static void Dem_DropExternal(uint32 dtc)
 }
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
 
+#ifdef AOSAR_NATIVE_DEM_DTC
+boolean Dem_RecordLocked(uint32 dtc)
+{
+    return Dem_Selected.Locked == dtc;
+}
+
+#if defined(AOSAR_DEM_NVM_FREEZE_BYTES) || defined(AOSAR_DEM_NVM_EXTERNAL_BYTES)
+boolean Dem_RecordsRetired(uint32 dtc)
+{
+    return Dem_RecordLocked(dtc) && Dem_Selected.Retired;
+}
+#endif /* Persistent records */
+
+static void Dem_DropRecords(uint32 dtc)
+{
+#if !defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) && \
+    !defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT)
+    (void)dtc;
+#endif /* No stored samples */
+#ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
+    Dem_DropFrames(dtc);
+#endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
+#ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
+    Dem_DropExternal(dtc);
+#endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
+}
+#endif /* defined(AOSAR_NATIVE_DEM_DTC) */
+
 void Dem_StatusPreInit(void)
 {
 #ifdef AOSAR_DEM_PRESTORE_EVENT_COUNT
@@ -410,6 +441,7 @@ void Dem_StatusPreInit(void)
     for (uint32 i = 0u; i < (AOSAR_DEM_DTC_MEMORY_COUNT); ++i) {
         Dem_ClearMemory(i);
     }
+    Dem_Selected.Locked = AOSAR_DEM_DTC_COUNT;
     Dem_Selected.Result = E_NOT_OK;
     Dem_Selected.NextRecord = 0u;
     Dem_Selected.Clear = DEM_CLEAR_IDLE;
@@ -1478,12 +1510,13 @@ static void Dem_DropHistory(uint32 dtc, uint8 reset)
         }
     }
 #endif /* defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) */
-#ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
-    Dem_DropFrames(dtc);
-#endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
-#ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
-    Dem_DropExternal(dtc);
-#endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
+    if (Dem_RecordLocked(dtc)) {
+        /* Aging still updates UDS and releases the slot. The bytes are
+         * indexed by DTC, so they can stay in place until unlock. */
+        Dem_Selected.Retired = TRUE;
+    } else {
+        Dem_DropRecords(dtc);
+    }
     uint8 mask = reset;
 #ifdef AOSAR_DEM_DTC_AGING_COUNT
     mask |= Dem_PolicyBit(AOSAR_DEM_AGING_CLEAR_TFSLC, DEM_UDS_STATUS_TFSLC);
@@ -2005,6 +2038,9 @@ static void Dem_SampleRecords(uint32 dtc, uint8 triggers, uint32 ordinal,
  * only a multi-record DTC replaces its last sample. */
 void Dem_Capture(uint32 dtc, uint8 api)
 {
+    if (Dem_RecordLocked(dtc)) {
+        return;
+    }
 #ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
     if (Dem_ConfiguredFrames(dtc)) {
         Dem_SampleRecords(dtc, Dem_FrameTriggers(dtc), 1u, api);
@@ -2212,6 +2248,12 @@ static void Dem_CaptureExternal(uint32 dtc, uint8 triggers, boolean resident,
 }
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
 
+/* Keep an empty selection empty even if a failure creates an entry. */
+static boolean Dem_RecordResident(uint32 dtc)
+{
+    return Dem_RecordLocked(dtc) ? Dem_Selected.Resident : Dem_Stored(dtc);
+}
+
 /* A null destination measures a resident record without sampling it.
  * A single record has at most 255 elements of at most 255 bytes each. */
 static Std_ReturnType Dem_ReadExtended(uint32 start, uint32 rows, uint8 *data,
@@ -2314,13 +2356,60 @@ Std_ReturnType Dem_GetEventExtendedDataRecordEx(Dem_EventIdType EventId,
         if ((start < (AOSAR_DEM_EXTENDED_ELEMENT_COUNT)) &&
             (Aosar_DemExtendedElements[start].DtcIndex == dtc) &&
             (Aosar_DemExtendedElements[start].RecordNumber == RecordNumber) &&
-            Dem_Stored(dtc)) {
+            Dem_RecordResident(dtc)) {
             return Dem_ReadExtended(start, Dem_RecordLength(start), DestBuffer,
                                     BufSize, FALSE);
         }
     }
 #endif /* defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT) */
     return DEM_NO_SUCH_ELEMENT;
+}
+
+/* SWS_Dem_00270 and SWS_Dem_00648. One lock per serial client.
+ * A repeated disable on the same DTC must not refresh its membership. */
+Std_ReturnType Dem_DisableDTCRecordUpdate(uint8 ClientId)
+{
+    if (!Dem_Client(0x1au, ClientId)) {
+        return E_NOT_OK;
+    }
+    if (Dem_Selected.Clear == DEM_CLEAR_REQUESTED) {
+        return DEM_BUSY;
+    }
+    if (Dem_Selected.Result == E_NOT_OK) {
+        Dem_Error(0x1au, DEM_E_WRONG_CONDITION);
+        return E_NOT_OK;
+    }
+    if (Dem_Selected.Result != E_OK) {
+        return Dem_Selected.Result;
+    }
+    const uint32 dtc = Dem_Selected.Dtc;
+    if (dtc == (AOSAR_DEM_DTC_COUNT)) {
+        return DEM_WRONG_DTC;
+    }
+    if (Dem_Selected.Locked == (AOSAR_DEM_DTC_COUNT)) {
+        Dem_Selected.Locked = dtc;
+        Dem_Selected.Resident = Dem_Stored(dtc);
+        Dem_Selected.Retired = FALSE;
+    } else if (!Dem_RecordLocked(dtc)) {
+        Dem_Error(0x1au, DEM_E_WRONG_CONDITION);
+        return E_NOT_OK;
+    } else {
+        /* Already held. */
+    }
+    return E_OK;
+}
+
+Std_ReturnType Dem_EnableDTCRecordUpdate(uint8 ClientId)
+{
+    if (!Dem_Client(0x1bu, ClientId) ||
+        (Dem_Selected.Locked == (AOSAR_DEM_DTC_COUNT))) {
+        return E_NOT_OK;
+    }
+    if (Dem_Selected.Retired) {
+        Dem_DropRecords(Dem_Selected.Locked);
+    }
+    Dem_Selected.Locked = AOSAR_DEM_DTC_COUNT;
+    return E_OK;
 }
 
 Std_ReturnType Dem_SelectExtendedDataRecord(uint8 ClientId,
@@ -2368,7 +2457,7 @@ static Std_ReturnType Dem_SelectedRecords(uint8 *data, uint32 *size)
     }
     const uint32 dtc = Dem_Selected.Dtc;
     uint32 start = Dem_FirstElement(dtc, lower);
-    const boolean stored = Dem_Stored(dtc);
+    const boolean stored = Dem_RecordResident(dtc);
     boolean supported = all;
     while (start < (AOSAR_DEM_EXTENDED_ELEMENT_COUNT)) {
         const Aosar_DemExtendedElementType *row =
@@ -2454,6 +2543,13 @@ Std_ReturnType Dem_GetNextExtendedDataRecord(uint8 ClientId, uint8 *DestBuffer,
     return result;
 }
 
+static boolean Dem_Matches(uint32 dtc)
+{
+    return (Dem_Selected.Dtc == dtc) ||
+           ((Dem_Selected.Dtc == (AOSAR_DEM_DTC_COUNT)) &&
+            (Dem_MemoryOf(dtc) == Dem_Selected.Memory));
+}
+
 Std_ReturnType Dem_ClearDTC(uint8 ClientId)
 {
     if (!Dem_Client(0x23u, ClientId)) {
@@ -2466,16 +2562,13 @@ Std_ReturnType Dem_ClearDTC(uint8 ClientId)
         Dem_Selected.Clear = DEM_CLEAR_IDLE;
         return E_OK;
     }
+    if ((Dem_Selected.Locked != (AOSAR_DEM_DTC_COUNT)) &&
+        Dem_Matches(Dem_Selected.Locked)) {
+        return DEM_BUSY;
+    }
     Dem_Selected.NextRecord = 0u;
     Dem_Selected.Clear = DEM_CLEAR_REQUESTED;
     return DEM_PENDING;
-}
-
-static boolean Dem_Matches(uint32 dtc)
-{
-    return (Dem_Selected.Dtc == dtc) ||
-           ((Dem_Selected.Dtc == (AOSAR_DEM_DTC_COUNT)) &&
-            (Dem_MemoryOf(dtc) == Dem_Selected.Memory));
 }
 
 static void Dem_ClearSelected(void)
@@ -2496,12 +2589,7 @@ static void Dem_ClearSelected(void)
     for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
         const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
         if (Dem_Matches(link->DtcIndex)) {
-#ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
-            Dem_DropFrames(link->DtcIndex);
-#endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
-#ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
-            Dem_DropExternal(link->DtcIndex);
-#endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
+            Dem_DropRecords(link->DtcIndex);
             Dem_FailedMembers[link->DtcIndex] = 0u;
 #if defined(DEM_HAS_IMMEDIATE) && defined(AOSAR_DEM_NVM_ENTRY_COUNT)
             Dem_Trips[link->DtcIndex].Displaced = FALSE;
@@ -2539,6 +2627,29 @@ static void Dem_ClearSelected(void)
 #ifdef AOSAR_NATIVE_DEM_DTC
 /* SWS_Dem_00163. A member failure while another member remains
  * continuously failed is not a new failure of the combined DTC. */
+#ifdef AOSAR_DEM_PRESTORE_EVENT_COUNT
+static void Dem_DiscardPrestore(uint32 dtc, uint8 triggers)
+{
+    /* SWS_Dem_00969. A failed allocation also consumes the sample.
+     * An unrelated status transition need not trigger any record. */
+    for (uint32 i = 0u; i < (AOSAR_DEM_PRESTORE_SLOTS); ++i) {
+        Dem_PrestoreType *sample = &Dem_Prestored[i];
+        if ((sample->Owner != 0u) && (sample->Dtc == dtc)) {
+            const uint8 match =
+                Dem_Pending[sample->Owner - 1u].Triggers & triggers;
+#ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
+            if (Dem_ConfiguredFrames(dtc) && !Dem_FrameRequested(dtc, match)) {
+                continue;
+            }
+#endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
+            if (match != 0u) {
+                sample->Owner = 0u;
+            }
+        }
+    }
+}
+#endif /* defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) */
+
 static void Dem_Admit(uint32 dtc, uint8 api)
 {
     const Dem_TripType *trip = &Dem_Trips[dtc];
@@ -2569,6 +2680,18 @@ static void Dem_Admit(uint32 dtc, uint8 api)
     const uint8 external = Dem_ExternalTriggers(dtc);
     requested = requested || Dem_ExternalRequested(dtc, external);
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
+    if (Dem_RecordLocked(dtc)) {
+        /* Keep status, chronology and occurrence live. A record-only
+         * FDC crossing cannot justify a new slot without a sample. */
+#ifdef AOSAR_DEM_PRESTORE_EVENT_COUNT
+        Dem_DiscardPrestore(dtc, triggers);
+#endif /* defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) */
+        if (requested && (failed || pending || confirmed ||
+                          (trigger == AOSAR_DEM_TRIGGER_ON_FDC_THRESHOLD))) {
+            Dem_StoreEntry(dtc, failed ? DEM_UDS_STATUS_TF : 0u, api);
+        }
+        return;
+    }
     if (requested) {
         Dem_StoreEntry(dtc, triggers, api);
     }
@@ -2592,23 +2715,7 @@ static void Dem_Admit(uint32 dtc, uint8 api)
     }
 #endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
 #ifdef AOSAR_DEM_PRESTORE_EVENT_COUNT
-    /* SWS_Dem_00969. A failed allocation also consumes the sample.
-     * An unrelated status transition need not trigger any record. */
-    for (uint32 i = 0u; i < (AOSAR_DEM_PRESTORE_SLOTS); ++i) {
-        Dem_PrestoreType *sample = &Dem_Prestored[i];
-        if ((sample->Owner != 0u) && (sample->Dtc == dtc)) {
-            const uint8 match =
-                Dem_Pending[sample->Owner - 1u].Triggers & triggers;
-#ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
-            if (Dem_ConfiguredFrames(dtc) && !Dem_FrameRequested(dtc, match)) {
-                continue;
-            }
-#endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
-            if (match != 0u) {
-                sample->Owner = 0u;
-            }
-        }
-    }
+    Dem_DiscardPrestore(dtc, triggers);
 #endif /* defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) */
 }
 
@@ -2625,7 +2732,8 @@ void Dem_FirstEntry(uint32 dtc, uint32 victim, uint8 api)
 #ifdef AOSAR_DEM_NVM_EXTERNAL_BYTES
         /* Admission succeeded. Capture one sample per rising trigger
          * before aging consumes the trip and before publishing the key. */
-        const uint8 triggers = Dem_ExternalTriggers(dtc);
+        const uint8 triggers =
+            Dem_RecordLocked(dtc) ? 0u : Dem_ExternalTriggers(dtc);
         const uint32 end = Dem_ExternalStart(dtc + 1u);
         for (uint32 i = Dem_ExternalStart(dtc); i < end; ++i) {
             if ((Aosar_DemExternalRecords[i].Trigger & triggers) != 0u) {

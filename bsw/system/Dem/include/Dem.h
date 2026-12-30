@@ -329,8 +329,30 @@ Std_ReturnType Dem_SelectDTC(uint8 ClientId, uint32 DTC,
 Std_ReturnType Dem_GetStatusOfDTC(uint8 ClientId, uint8 *DTCStatus);
 
 /**
- * @brief Select extended data on the current single DTC. Serialize the read
- * sequence with status, storage and clear operations.
+ * @brief Protect the selected DTC's stored frames and extended records.
+ * @param[in] ClientId Serial host client 0.
+ * @retval E_OK Protected until release, including repeated locks of this DTC.
+ * @retval E_NOT_OK Invalid client, phase, missing selection or a different lock.
+ * @retval DEM_WRONG_DTC Invalid code, format or group.
+ * @retval DEM_WRONG_DTCORIGIN Invalid memory.
+ * @retval DEM_BUSY A clear operation is pending.
+ * @note Serialize calls. UDS status and internal elements remain live.
+ * @see SWS_Dem_00233
+ */
+Std_ReturnType Dem_DisableDTCRecordUpdate(uint8 ClientId);
+
+/**
+ * @brief Release this client's lock even after selecting another DTC.
+ * @param[in] ClientId Serial host client 0.
+ * @retval E_OK Released. Future triggers can update records.
+ * @retval E_NOT_OK Invalid client, phase or no active lock.
+ * @see SWS_Dem_00234
+ */
+Std_ReturnType Dem_EnableDTCRecordUpdate(uint8 ClientId);
+
+/**
+ * @brief Select extended data on the current single DTC. Lock before
+ * measuring if status processing can occur between record reads.
  * @param[in] ClientId Serial host client 0.
  * @param[in] ExtendedDataNumber Record, 0xFF for all, or 0xFE in primary
  * memory for records 0x90 through 0x9F.
@@ -393,6 +415,7 @@ Dem_GetDTCStatusAvailabilityMask(uint8 ClientId,
  * @retval E_NOT_OK Invalid phase or client.
  * @retval DEM_WRONG_DTC Missing selection, invalid code or format.
  * @retval DEM_WRONG_DTCORIGIN Unknown memory.
+ * @retval DEM_BUSY The clear would include a protected DTC.
  * @see SWS_Dem_00665
  */
 Std_ReturnType Dem_ClearDTC(uint8 ClientId);

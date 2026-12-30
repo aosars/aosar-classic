@@ -78,7 +78,8 @@ public version fields.
    capture. Generated RAM and v19/v20 NvM prestorage tables passed
    restart checks. Generated RAM and v21/v22 external records passed
    on Classical CAN and CAN FD. Client 0 can read extended data by DTC.
-   Verify record locking before integrating multi-call Dcm reads.
+   Stored records can be locked across calls. Add freeze frame reads by DTC
+   before integrating multi-call Dcm reads.
    Keep initialization separate from migration.
    Compare OBD MIL, permanent codes, OBD separation and migration
    with configurator images before taking over later block
