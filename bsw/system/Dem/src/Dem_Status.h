@@ -57,6 +57,38 @@ typedef struct
 extern Dem_MemoryStateType Dem_Memories[AOSAR_DEM_DTC_MEMORY_COUNT];
 #endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
 
+#ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
+#ifdef AOSAR_DEM_NVM_FREEZE_BYTES
+/* Status owns complete frames. Storage transfers only validated images. */
+extern uint8 Dem_FrameData[AOSAR_DEM_FREEZE_BYTES];
+extern boolean Dem_FrameValid[AOSAR_DEM_DTC_COUNT];
+#endif /* defined(AOSAR_DEM_NVM_FREEZE_BYTES) */
+
+/* Lower bound on DTC only. DID order follows configuration indices. */
+static inline uint32 Dem_FrameStart(uint32 dtc)
+{
+    uint32 low = 0u;
+    uint32 high = AOSAR_DEM_FREEZE_ELEMENT_COUNT;
+    while (low < high) {
+        const uint32 mid = low + ((high - low) / 2u);
+        if (Aosar_DemFreezeElements[mid].DtcIndex < dtc) {
+            low = mid + 1u;
+        } else {
+            high = mid;
+        }
+    }
+    return low;
+}
+
+/**
+ * @brief Capture the first configured sample before any immediate write.
+ * @param[in] dtc Admitted DTC index with a new testFailed edge.
+ * @param[in] api Service processing the reports, for runtime errors.
+ * @note Calls the configured readers synchronously in the serial task.
+ */
+void Dem_Capture(uint32 dtc, uint8 api);
+#endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
+
 /**
  * @brief Check the active client.
  * @param[in] api Service ID for diagnostics.
@@ -130,11 +162,12 @@ boolean Dem_Overflow(uint32 memory);
  * @brief Try to allocate one slot in the configured destination.
  * @param[in] dtc Mapped DTC index.
  * @param[in] refresh Move an existing code to newest on a new failure.
+ * @param[in] api Service processing the request, for reader diagnostics.
  * @note At capacity, latch overflow and either displace the eligible
  *       victim or leave all entries intact. Serialize with status updates.
  *       A new admission can synchronously request first storage.
  */
-void Dem_StoreEntry(uint32 dtc, boolean refresh);
+void Dem_StoreEntry(uint32 dtc, boolean refresh, uint8 api);
 
 /**
  * @brief Retire the status of a displaced DTC and all its members.

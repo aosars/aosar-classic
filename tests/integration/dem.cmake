@@ -113,6 +113,17 @@ accept_config()
 reject_change("${block}" "NVM_RECORD 77u" "NVM_RECORD 76u"
     "Invalid shared Dem image")
 run_dem(OFF)
+# Two validity bytes and one sample belong to the external status owner.
+change("${block}" "STATE_VERSION 10u"
+    "STATE_VERSION 12u\n#define AOSAR_DEM_NVM_FREEZE_BYTES 3u")
+change("${block}" "NVM_RECORD 77u" "NVM_RECORD 80u")
+accept_config()
+reject_change("${block}" "NVM_RECORD 80u" "NVM_RECORD 79u"
+    "Invalid shared Dem image")
+run_dem(OFF)
+change("${block}" "STATE_VERSION 12u" "STATE_VERSION 11u")
+change("${block}" "NVM_RECORD 80u" "NVM_RECORD 78u")
+run_dem(OFF)
 write_input("${block}" "${shared}")
 accept_config()
 

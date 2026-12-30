@@ -173,10 +173,14 @@ static uint32 Dem_Restart;
 #ifdef AOSAR_NATIVE_DEM_DTC
 static Dem_SelectionType Dem_Selected;
 #ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
-/* Volatile, indexed by DTC rather than slot so refresh and compaction
- * cannot move a frame to another owner. Publish only complete frames. */
+/* DTC indices keep samples with their owners across slot compaction. */
+#ifdef AOSAR_DEM_NVM_FREEZE_BYTES
+uint8 Dem_FrameData[AOSAR_DEM_FREEZE_BYTES];
+boolean Dem_FrameValid[AOSAR_DEM_DTC_COUNT];
+#else
 static uint8 Dem_FrameData[AOSAR_DEM_FREEZE_BYTES];
 static boolean Dem_FrameValid[AOSAR_DEM_DTC_COUNT];
+#endif                       /* defined(AOSAR_DEM_NVM_FREEZE_BYTES) */
 static uint32 Dem_Capturing; /* One-based DTC during a reader call. */
 #endif                       /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
 /* Serialized reports update the live TF count until pass or clear.
@@ -988,7 +992,7 @@ void Dem_RestoreEntries(void)
 #endif /* defined(DEM_RECONCILE_RISE) */
 #ifndef AOSAR_DEM_NVM_ENTRY_COUNT
         if (Dem_HasRecord(link->DtcIndex, Dem_History[link->EventIndex].Bits)) {
-            Dem_StoreEntry(link->DtcIndex, FALSE);
+            Dem_StoreEntry(link->DtcIndex, FALSE, 0x02u);
         }
 #endif /* !defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
     }
@@ -1324,22 +1328,6 @@ Std_ReturnType Aosar_Dem_GetAging(Aosar_DemAgingStatusType *Status)
 }
 
 #ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
-/* Lower bound on DTC only. DID order follows configuration indices. */
-static uint32 Dem_FrameStart(uint32 dtc)
-{
-    uint32 low = 0u;
-    uint32 high = AOSAR_DEM_FREEZE_ELEMENT_COUNT;
-    while (low < high) {
-        const uint32 mid = low + ((high - low) / 2u);
-        if (Aosar_DemFreezeElements[mid].DtcIndex < dtc) {
-            low = mid + 1u;
-        } else {
-            high = mid;
-        }
-    }
-    return low;
-}
-
 /* SWS_Dem_00463. A failed reader may have written a partial value.
  * Copy only its declared width and replace all of it on failure. */
 static void Dem_Sample(uint32 row, uint8 api)
@@ -1362,11 +1350,14 @@ static void Dem_Sample(uint32 row, uint8 api)
 
 /* SWS_Dem_00461. Keep the first calculated record
  * until release. Restoring a DTC alone never samples current inputs. */
-static void Dem_Capture(uint32 dtc, uint8 api)
+void Dem_Capture(uint32 dtc, uint8 api)
 {
+    if (Dem_FrameValid[dtc]) {
+        return;
+    }
     const uint32 first = Dem_FrameStart(dtc);
     if ((first < (AOSAR_DEM_FREEZE_ELEMENT_COUNT)) &&
-        (Aosar_DemFreezeElements[first].DtcIndex == dtc) && Dem_Stored(dtc)) {
+        (Aosar_DemFreezeElements[first].DtcIndex == dtc)) {
         Dem_Capturing = dtc + 1u;
         uint32 row = first;
         do {
@@ -1606,9 +1597,6 @@ static void Dem_ClearSelected(void)
  * continuously failed is not a new failure of the combined DTC. */
 static void Dem_Admit(uint32 dtc, uint8 api)
 {
-#ifndef AOSAR_DEM_FREEZE_ELEMENT_COUNT
-    (void)api;
-#endif /* !defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
     const Dem_TripType *trip = &Dem_Trips[dtc];
     const Aosar_DemStorageTriggerType trigger =
         Aosar_DemMemories[Dem_MemoryOf(dtc)].Trigger;
@@ -1621,12 +1609,7 @@ static void Dem_Admit(uint32 dtc, uint8 api)
          (failed || ((trip->Before & DEM_UDS_STATUS_CDTC) == 0u))) ||
         ((trigger != AOSAR_DEM_TRIGGER_ON_CONFIRMED) &&
          (failed || pending || preliminary))) {
-        Dem_StoreEntry(dtc, failed);
-#ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
-        if (failed && !Dem_FrameValid[dtc]) {
-            Dem_Capture(dtc, api);
-        }
-#endif /* defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) */
+        Dem_StoreEntry(dtc, failed, api);
     }
 }
 
