@@ -1002,6 +1002,64 @@ static void test_indicator(void)
     Dem_Shutdown();
 }
 
+static void test_record_selection(void)
+{
+    uint8 data = 0x5au;
+    uint16 size = 1u;
+    uint32 total = 42u;
+    Dem_Init(NULL_PTR);
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(DEM_WRONG_DTC,
+                            Dem_SelectExtendedDataRecord(0u, 1u));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_SelectExtendedDataRecord(1u, 1u));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_NOT_OK, Dem_GetSizeOfExtendedDataRecordSelection(0u, &total));
+#endif /* (DEM_DEV_ERROR_DETECT) == STD_OFF */
+    select_code(7u, VOLTAGE);
+    TEST_ASSERT_EQUAL_UINT8(DEM_WRONG_DTCORIGIN,
+                            Dem_SelectExtendedDataRecord(0u, 1u));
+    select_code(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
+    TEST_ASSERT_EQUAL_UINT8(DEM_WRONG_DTC,
+                            Dem_SelectExtendedDataRecord(0u, 1u));
+    select_code(PRIMARY, VOLTAGE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectExtendedDataRecord(0u, 0u));
+    TEST_ASSERT_EQUAL_UINT8(
+        DEM_NO_SUCH_ELEMENT,
+        Dem_GetSizeOfExtendedDataRecordSelection(0u, &total));
+    TEST_ASSERT_EQUAL_UINT32(42u, total);
+    TEST_ASSERT_EQUAL_UINT8(DEM_NO_SUCH_ELEMENT,
+                            Dem_GetNextExtendedDataRecord(0u, &data, &size));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectExtendedDataRecord(0u, 0xffu));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetSizeOfExtendedDataRecordSelection(0u, &total));
+    TEST_ASSERT_EQUAL_UINT32(0u, total);
+    TEST_ASSERT_EQUAL_UINT8(DEM_NO_SUCH_ELEMENT,
+                            Dem_GetNextExtendedDataRecord(0u, &data, &size));
+    TEST_ASSERT_EQUAL_UINT8(0x5au, data);
+    TEST_ASSERT_EQUAL_UINT16(1u, size);
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetNextExtendedDataRecord(0u, NULL_PTR, &size));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetNextExtendedDataRecord(0u, &data, NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_NOT_OK, Dem_GetSizeOfExtendedDataRecordSelection(0u, NULL_PTR));
+    select_code(PRIMARY, VOLTAGE);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetNextExtendedDataRecord(0u, &data, &size));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectExtendedDataRecord(0u, 1u));
+#endif /* (DEM_DEV_ERROR_DETECT) == STD_OFF */
+    TEST_ASSERT_EQUAL_UINT8(DEM_PENDING, Dem_ClearDTC(0u));
+    TEST_ASSERT_EQUAL_UINT8(DEM_BUSY, Dem_SelectExtendedDataRecord(0u, 1u));
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ClearDTC(0u));
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(
+        E_NOT_OK, Dem_GetSizeOfExtendedDataRecordSelection(0u, &total));
+#endif /* (DEM_DEV_ERROR_DETECT) == STD_OFF */
+    Dem_Shutdown();
+}
+
 static void test_selection(void)
 {
     uint8 bits = 0x55u;
@@ -1573,6 +1631,20 @@ int main(int argc, char **argv)
             return (int)Dem_GetIndicatorStatus(0u, NULL_PTR);
         }
 #endif /* defined(AOSAR_DEM_NVM_INDICATOR_COUNT) */
+        if (strcmp(argv[1], "missing_dtc") == 0) {
+            return (int)Dem_SelectExtendedDataRecord(0u, 1u);
+        }
+        if (strcmp(argv[1], "missing_size") == 0) {
+            uint32 total = 0u;
+            select_code(PRIMARY, VOLTAGE);
+            return (int)Dem_GetSizeOfExtendedDataRecordSelection(0u, &total);
+        }
+        if (strcmp(argv[1], "missing_next") == 0) {
+            uint8 data = 0u;
+            uint16 size = 1u;
+            select_code(PRIMARY, VOLTAGE);
+            return (int)Dem_GetNextExtendedDataRecord(0u, &data, &size);
+        }
         if (strcmp(argv[1], "missing") == 0) {
             return (int)Dem_ClearDTC(0u);
         }
@@ -1646,6 +1718,7 @@ int main(int argc, char **argv)
 #endif /* Shutdown-only v2 without DET */
     RUN_TEST(test_status);
     RUN_TEST(test_indicator);
+    RUN_TEST(test_record_selection);
     RUN_TEST(test_selection);
     RUN_TEST(test_progress);
     RUN_TEST(test_threshold_order);

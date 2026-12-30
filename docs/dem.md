@@ -279,6 +279,32 @@ Failures leave both outputs unchanged.
 - `E_NOT_OK` covers invalid state, event ID, record range or pointers.
   With DET enabled these errors stop the host under service ID 0x6D.
 
+## Extended data by DTC
+
+After Init, use client 0 and serialize the following calls with status
+updates, clear and shutdown. Selection neither locks nor copies a record.
+
+1. Call `Dem_SelectDTC` with one UDS code and its origin. A group cannot
+   select extended data. An outstanding clear returns `DEM_BUSY`.
+2. Call `Dem_SelectExtendedDataRecord` with a single number or 0xFF for
+   all stored records. Primary 0xFE selects stored records 0x90–0x9F
+   when configured. In user memory 0xFE selects just record 0xFE.
+3. `Dem_GetSizeOfExtendedDataRecordSelection` returns a `uint32` byte
+   count for the full selection, including one number per stored record.
+   Measuring leaves the cursor unchanged.
+4. Supply a `uint16` capacity on each `Dem_GetNextExtendedDataRecord`
+   call. It writes one number followed by the event payload in ascending
+   record order. For example, the payload above under record 0x21 gives
+   `21 2A 00 02 01`. Retry `DEM_BUFFER_TOO_SMALL` with more space.
+   The destination, length and cursor remain unchanged on error.
+
+An unsupported number returns `DEM_NO_SUCH_ELEMENT` on size or read.
+A configured single record without data measures zero and yields one
+successful zero-byte read. Ranges skip absent records. The end result
+is `DEM_NO_SUCH_ELEMENT`. Select again to rewind. DTC reselection, clear
+and PreInit discard the record selection. This profile completes each
+operation synchronously and does not implement Dcm record locking.
+
 ## External extended data
 
 Use the [same event API](#internal-extended-data) for stored external bytes
@@ -332,10 +358,12 @@ Classic CAN and CAN FD reproduced 44 files and matched the previous
 runtime's shutdown images. The combined DTC retained the first voltage
 in 0x21, refreshed 0x22 and captured 0x25 only on the last member's pass.
 On four generated single-slot variants the pass left admission order
-intact and FDC retried in the same cycle. Independent v21/v22 fixtures
-added 23 bytes to the same four layouts and restored 0x21–0x26 across
-processes. These persistent variants used manually adjusted headers and
-layout IDs.
+intact and FDC retried in the same cycle. Eight directly generated v21/v22
+configurations on both buses reproduced 88 files. With bases v9, v10,
+v19 and v20 the records used 121, 125, 155 and 159 bytes respectively.
+Native and Generic builds passed. All 56 images matched the reference
+across process restarts. A separate client read 0x21–0x26 by DTC,
+including absent samples and short retries.
 
 ## Diagnostic snapshots
 

@@ -133,6 +133,57 @@ static void test_one_slot(void)
     memory(SERVICE, 1u, FALSE);
 }
 
+static void test_record_ranges(void)
+{
+    fail_event(13u);
+    fail_event(65535u);
+    uint8 data[256] = { 0u };
+    uint16 size = sizeof(data);
+    uint32 total = 0u;
+    selected(PRIMARY, URGENT);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectExtendedDataRecord(0u, 0xfeu));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetSizeOfExtendedDataRecordSelection(0u, &total));
+    TEST_ASSERT_EQUAL_UINT32(4u, total);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_GetNextExtendedDataRecord(0u, data, &size));
+    TEST_ASSERT_EQUAL_UINT8(0x90u, data[0]);
+    TEST_ASSERT_EQUAL_UINT16(2u, size);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_GetNextExtendedDataRecord(0u, data, &size));
+    TEST_ASSERT_EQUAL_UINT8(0x9fu, data[0]);
+    TEST_ASSERT_EQUAL_UINT8(DEM_NO_SUCH_ELEMENT,
+                            Dem_GetNextExtendedDataRecord(0u, data, &size));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectExtendedDataRecord(0u, 0xefu));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetSizeOfExtendedDataRecordSelection(0u, &total));
+    TEST_ASSERT_EQUAL_UINT32(256u, total);
+    size = sizeof(data);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_GetNextExtendedDataRecord(0u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(256u, size);
+    TEST_ASSERT_EQUAL_UINT8(0xefu, data[0]);
+    TEST_ASSERT_EACH_EQUAL_UINT8(1u, &data[1], 255u);
+    selected(SERVICE, GROUP_CODE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectExtendedDataRecord(0u, 0xffu));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetSizeOfExtendedDataRecordSelection(0u, &total));
+    TEST_ASSERT_EQUAL_UINT32(5u, total);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_GetNextExtendedDataRecord(0u, data, &size));
+    TEST_ASSERT_EQUAL_UINT8(2u, data[0]);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_GetNextExtendedDataRecord(0u, data, &size));
+    TEST_ASSERT_EQUAL_UINT8(0xfeu, data[0]);
+    TEST_ASSERT_EQUAL_UINT8(DEM_NO_SUCH_ELEMENT,
+                            Dem_GetNextExtendedDataRecord(0u, data, &size));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectExtendedDataRecord(0u, 0xfeu));
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_GetNextExtendedDataRecord(0u, data, &size));
+    TEST_ASSERT_EQUAL_UINT8(0xfeu, data[0]);
+    TEST_ASSERT_EQUAL_UINT16(2u, size);
+}
+
 static void test_lower_priority(void)
 {
     fail_event(13u);
@@ -445,6 +496,7 @@ int main(void)
         RUN_TEST(test_confirmation);
     } else if (Aosar_DemMemories[0].Capacity == 1u) {
         RUN_TEST(test_one_slot);
+        RUN_TEST(test_record_ranges);
         RUN_TEST(test_lower_priority);
         if (Aosar_DemMemories[0].Displacement == AOSAR_DEM_DISPLACEMENT_FULL) {
             RUN_TEST(test_members);

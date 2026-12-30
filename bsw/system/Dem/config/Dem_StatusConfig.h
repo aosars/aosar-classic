@@ -430,7 +430,8 @@ static inline boolean Dem_ValidCycles(void)
 
 #ifdef AOSAR_NATIVE_DEM_DTC
 /* SWS_Dem_01190 limits this event API to 0xEF in either origin. */
-#define DEM_EXTENDED_LAST 0xefu
+#define DEM_EXTENDED_LAST      0xefu
+#define DEM_EXTENDED_USER_LAST 0xfeu
 #ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
 /* One byte per internal value in the generated DTC table. */
 #define DEM_EXT_AGING_UP   1u
@@ -929,7 +930,7 @@ static inline boolean Dem_ValidExtended(void)
         }
     }
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
-    uint16 first[DEM_EXTENDED_LAST] = { 0u };
+    uint16 first[DEM_EXTENDED_USER_LAST] = { 0u };
     uint32 start = 0u;
     while (start < (AOSAR_DEM_EXTENDED_ELEMENT_COUNT)) {
         const Aosar_DemExtendedElementType *row =
@@ -938,7 +939,9 @@ static inline boolean Dem_ValidExtended(void)
         const uint32 number = row->RecordNumber;
         const uint32 length = Dem_RecordLength(start);
         if ((dtc >= (AOSAR_DEM_DTC_COUNT)) || (number == 0u) ||
-            (number > DEM_EXTENDED_LAST) || (length > 255u)) {
+            (number > DEM_EXTENDED_USER_LAST) ||
+            ((number > DEM_EXTENDED_LAST) && (Dem_MemoryOf(dtc) == 0u)) ||
+            (length > 255u)) {
             return FALSE;
         }
         if (start > 0u) {
