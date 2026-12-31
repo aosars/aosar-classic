@@ -56,10 +56,33 @@ if(cross)
 endif()
 run_dem(ON)
 
+# ECUC_Dem_00790. Only an explicit STD_ON narrows the clear scope.
+set(combine "#define AOSAR_DEM_COMBINE_ON_STORAGE STD_ON")
+set(limited "${combine}\n#define AOSAR_DEM_ONLY_CLEAR_ALL_DTCS STD_ON")
+if(cross)
+    reject_target("${keys}" "${combine}" "${limited}"
+        "Inconsistent AOSAR_DEM_ONLY_CLEAR_ALL_DTCS")
+endif()
+change("${keys}" "${combine}" "${limited}")
+accept_config()
+reject_change("${keys}" "ONLY_CLEAR_ALL_DTCS STD_ON"
+    "ONLY_CLEAR_ALL_DTCS STD_OFF" "Invalid Dem clear limitation")
+if(cross)
+    reject_target("${keys}" "#define AOSAR_DEM_ONLY_CLEAR_ALL_DTCS STD_ON"
+        "#define AOSAR_DEM_ONLY_CLEAR_ALL_DTCS STD_OFF"
+        "Inconsistent AOSAR_DEM_ONLY_CLEAR_ALL_DTCS")
+    reject_target("${keys}" "${limited}" "${combine}"
+        "Inconsistent AOSAR_DEM_ONLY_CLEAR_ALL_DTCS")
+endif()
+run_dem(ON)
+
 # The same ECU changes storage strategy and CAN format without a clean build.
 change("${block}" "${shutdown}" "${first}")
 change("${ecu}/src/CanIf_Cfg.c" ".CanId = 0x321u"
     ".CanId = AOSAR_CAN_FD_FLAG | 0x321u")
+accept_config()
+run_dem(OFF)
+change("${keys}" "${limited}" "${combine}")
 accept_config()
 reject_change("${dtc}" "1u, 3u };" "1u, 1u };" "${bad}")
 reject_change("${dtc}" "1u, 3u };" "1u, 4u };" "${bad}")
