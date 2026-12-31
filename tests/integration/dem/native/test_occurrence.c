@@ -272,7 +272,7 @@ static void test_restore(void)
 {
     fail_event(11u);
     Dem_Shutdown();
-    TEST_ASSERT_EQUAL_UINT8(10u, image[3]);
+    TEST_ASSERT_EQUAL_UINT8(AOSAR_DEM_NVM_STATE_VERSION, image[3]);
     Dem_PreInit();
     report(11u, DEM_EVENT_STATUS_FAILED);
     repeat_event(11u);
@@ -415,6 +415,7 @@ static void test_compaction(void)
     expect_count(13u, 1u);
 }
 
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
 static void test_retirement(void)
 {
     fail_event(11u);
@@ -431,6 +432,7 @@ static void test_retirement(void)
     fail_event(11u);
     expect_count(11u, 1u);
 }
+#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
 #endif /* defined(AOSAR_DEM_DTC_IMMEDIATE_COUNT) */
 #endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
 
@@ -521,11 +523,85 @@ static void test_tested_limits(void)
         report(2u, DEM_EVENT_STATUS_PASSED);
         restart(0u);
     }
+#ifdef AOSAR_DEM_NVM_CYCLE_BASE
+    Dem_Shutdown();
+    boot();
+#endif /* defined(AOSAR_DEM_NVM_CYCLE_BASE) */
     tested(2u, 255u, 255u);
     fail_event(1u);
     tested(1u, 0u, 255u);
 }
 #endif /* defined(AOSAR_DEM_TESTED_CYCLES) */
+
+#ifdef AOSAR_DEM_NVM_CYCLE_BASE
+/* DMC v26 wraps the 84-byte v10 record, before padding and CRC. */
+#define ROWS 80u
+
+static void test_saved_cycles(void)
+{
+    fail_event(11u);
+    fail_event(1u);
+    restart(0u);
+    restart(0u);
+    Dem_Shutdown();
+    const uint8 saved[] = { 2u, 2u, 1u, 1u, 1u };
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(saved, &image[ROWS + 5u], 5u);
+    boot();
+    counts(2u, 2u, 2u, 1u);
+    tested(1u, 1u, 1u);
+    fail_event(2u);
+    restart(0u);
+    /* The immediate write moves the saved group past the victim.
+     * Its later failure and the third cycle are still deferred. */
+    fail_event(13u);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(saved, &image[ROWS], 5u);
+    TEST_ASSERT_EACH_EQUAL_UINT8(0u, &image[ROWS + 5u], 10u);
+    counts(1u, 1u, 3u, 2u);
+    tested(2u, 1u, 2u);
+    rejectWrite = TRUE;
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(saved, &image[ROWS], 5u);
+    const uint8 live[] = { 1u, 3u, 2u, 1u, 2u };
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(live, &frozen[ROWS], 5u);
+    rejectWrite = FALSE;
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(frozen, image, sizeof(image));
+    boot();
+    counts(2u, 1u, 3u, 2u);
+    tested(1u, 1u, 2u);
+    clear(PRIMARY, GROUP_CODE);
+    fail_event(1u);
+    TEST_ASSERT_EACH_EQUAL_UINT8(0u, &image[ROWS], 15u);
+    Dem_Shutdown();
+    boot();
+    tested(1u, 0u, 0u);
+    restart(0u);
+    tested(2u, 1u, 1u);
+}
+
+static void test_invalid_cycles(void)
+{
+    fail_event(1u);
+    restart(0u);
+    fail_event(65535u);
+    Dem_Shutdown();
+    uint8 saved[sizeof(image)];
+    (void)memcpy(saved, image, sizeof(saved));
+    const uint8 offsets[] = { 0u, 1u, 2u, 3u, 4u, 4u, 6u, 14u };
+    const uint8 values[] = { 2u, 0u, 2u, 2u, 2u, 0u, 1u, 1u };
+    for (uint32 i = 0u; i < sizeof(offsets); ++i) {
+        (void)memcpy(image, saved, sizeof(image));
+        image[ROWS + offsets[i]] = values[i];
+        status_crc(image);
+        boot();
+        memory(PRIMARY, 0u, FALSE);
+        memory(SERVICE, 0u, FALSE);
+        Dem_Shutdown();
+        TEST_ASSERT_EACH_EQUAL_UINT8(0u, &image[ROWS], 15u);
+    }
+    boot();
+}
+#endif /* defined(AOSAR_DEM_NVM_CYCLE_BASE) */
 
 static void test_cycle_counts(void)
 {
@@ -608,10 +684,15 @@ static void test_cycle_order(void)
 #ifdef AOSAR_DEM_NVM_ENTRY_COUNT
     Dem_Shutdown();
     boot();
+#ifdef AOSAR_DEM_NVM_CYCLE_BASE
+    counts(11u, 0u, 1u, 1u);
+    tested(11u, 0u, 1u);
+#else
     counts(11u, 0u, 0u, 0u);
 #ifdef AOSAR_DEM_TESTED_CYCLES
     tested(11u, 0u, 0u);
 #endif /* defined(AOSAR_DEM_TESTED_CYCLES) */
+#endif /* defined(AOSAR_DEM_NVM_CYCLE_BASE) */
     expect_count(11u, 2u);
 #endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
 }
@@ -637,6 +718,10 @@ int main(void)
 {
     UNITY_BEGIN();
 #ifdef AOSAR_DEM_CYCLE_COUNTERS
+#ifdef AOSAR_DEM_NVM_CYCLE_BASE
+    RUN_TEST(test_saved_cycles);
+    RUN_TEST(test_invalid_cycles);
+#endif /* defined(AOSAR_DEM_NVM_CYCLE_BASE) */
     RUN_TEST(test_cycle_counts);
     RUN_TEST(test_cycle_order);
     RUN_TEST(test_cycle_limits);
@@ -668,7 +753,9 @@ int main(void)
 #ifdef AOSAR_DEM_DTC_IMMEDIATE_COUNT
     RUN_TEST(test_first_write);
     RUN_TEST(test_compaction);
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
     RUN_TEST(test_retirement);
+#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
 #endif /* defined(AOSAR_DEM_DTC_IMMEDIATE_COUNT) */
 #endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
     return UNITY_END();

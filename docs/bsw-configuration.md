@@ -1918,15 +1918,32 @@ base configuration, both versions, event order, FDC sources, cycles and
 element mappings. Initialize explicitly or migrate outside Dem.
 Omit the macro to retain the existing layout.
 
+To persist operation cycle counts, enable the counters and define both
+macros below in `Aosar_DemNvM_Cfg.h`. Omit both for RAM counts and
+unchanged v9–v24 layouts.
+
+- Set `AOSAR_DEM_NVM_CYCLE_BASE` to the ordered version before adding
+  counts (9–24). Keep the earlier section macros. Set
+  `AOSAR_DEM_NVM_STATE_VERSION` to 25 for an odd base or 26 for an even base.
+- Set `AOSAR_DEM_NVM_CYCLE_STRIDE` to 3, or 5 with tested counts.
+  Increase `AOSAR_DEM_NVM_RECORD` by this stride times
+  `AOSAR_DEM_NVM_ENTRY_COUNT`, including unused slots. Check block
+  capacity. A four-slot, 137-byte v24 record with all five counts
+  becomes a 157-byte v26 record.
+
+Update all layout IDs to bind the base layout, versions, stride, origin
+order and capacities, event cycles and counter mappings. Initialize
+explicitly or migrate outside Dem. See the [count section](dem.md#whole-block-boundary).
+
 For selector 5, define `AOSAR_DEM_OCCURRENCE`
 as `STD_ON` in `Aosar_DemDtc_Cfg.h`. Otherwise omit the macro.
 Validation rejects counting if no mapped record uses selector 5.
 When enabled, each memory supplies an `Aosar_DemOccurrenceType Occurrence` field.
 Set `AOSAR_DEM_PROCESS_OCCCTR_CDTC` (0) or `AOSAR_DEM_PROCESS_OCCCTR_TF` (1)
 per [counter policy](dem.md#occurrence-counters). This profile supports
-non-OBD UDS. Use RAM, DMC v10, v12, v14, v16, v18, v20, v22 or v24 for the counters.
+non-OBD UDS. Use RAM, DMC v10, v12, v14, v16, v18, v20, v22, v24 or v26 for the counters.
 
-For v10, v12, v14, v16, v18, v20, v22 and v24, count mappings whose cycle row has `Adaptable` set and
+For v10, v12, v14, v16, v18, v20, v22, v24 and v26, count mappings whose cycle row has `Adaptable` set and
 whose memory uses CDTC processing. If positive, define
 `AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT` in the DTC header to that count.
 Count each qualifying member, even in a combined entry. Omit the macro
@@ -1989,7 +2006,7 @@ from the image format and native status support. Native and Generic
 builds reject a predefinition, including `STD_OFF`. A counter client
 must preserve the application's remaining state.
 
-Match the layout ID, DMC version (2–5, 9–24), section counts and exact record
+Match the layout ID, DMC version (2–5, 9–26), section counts and exact record
 length. Only configured sections contribute bytes. A registry without
 bindings adds no storage. Both builds check field widths, dimensions,
 combination and optional FDC settings. Check target-only changes to

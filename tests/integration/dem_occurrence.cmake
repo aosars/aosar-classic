@@ -100,6 +100,35 @@ function(cycle_counts det)
             reject_target("${keys}" "${tested}" ""
                 "Inconsistent AOSAR_DEM_TESTED_CYCLES")
         endif()
+        file(READ "${block}" volatile)
+        set(base "#define AOSAR_DEM_NVM_CYCLE_BASE 10u")
+        set(stride "#define AOSAR_DEM_NVM_CYCLE_STRIDE 5u")
+        change("${block}" "STATE_VERSION 10u"
+            "STATE_VERSION 26u\n${base}\n${stride}")
+        change("${block}" "RECORD 84u" "RECORD 99u")
+        change("${keys}" "#ifdef AOSAR_DEM_NVM_IMMEDIATE_COUNT"
+            "#ifdef AOSAR_DEM_NVM_ENTRY_COUNT")
+        change("${keys}" "DTC_IMMEDIATE_COUNT 2u" "DTC_IMMEDIATE_COUNT 3u")
+        change("${dtc}" "{ 1u, 3u }" "{ 1u, 2u, 3u }")
+        run_dem(ON)
+        reject_change("${block}" "${stride}" ""
+            "Incomplete Dem nonvolatile cycle counters")
+        reject_change("${block}" "${base}" ""
+            "Incomplete Dem nonvolatile cycle counters")
+        reject_change("${block}" "CYCLE_STRIDE 5u" "CYCLE_STRIDE 3u"
+            "Invalid Dem tested counter stride")
+        reject_change("${block}" "CYCLE_BASE 10u" "CYCLE_BASE 26u"
+            "Invalid Dem cycle counter layout")
+        reject_change("${block}" "VERSION 26u" "VERSION 25u"
+            "Invalid Dem cycle counter layout")
+        reject_change("${block}" "RECORD 99u" "RECORD 98u"
+            "Invalid Dem status storage")
+        accept_config()
+        if(cross)
+            reject_target("${block}" "${base}" ""
+                "Inconsistent AOSAR_DEM_NVM_CYCLE_BASE")
+        endif()
+        write_input("${block}" "${volatile}")
     endif()
     write_input("${dtc}" "${rows}")
     write_input("${keys}" "${saved}")

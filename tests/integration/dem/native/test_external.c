@@ -667,7 +667,12 @@ static void test_preliminary_restore(void)
 
 #ifdef AOSAR_DEM_NVM_EXTERNAL_BYTES
 #ifdef AOSAR_DEM_NVM_FDC_BASE
+#ifdef AOSAR_DEM_NVM_CYCLE_BASE
+#define PEAKS (AOSAR_DEM_NVM_RECORD - 4u - (2u * AOSAR_DEM_NVM_EVENTS) - \
+               (AOSAR_DEM_NVM_ENTRY_COUNT * AOSAR_DEM_NVM_CYCLE_STRIDE))
+#else
 #define PEAKS (AOSAR_DEM_NVM_RECORD - 4u - (2u * AOSAR_DEM_NVM_EVENTS))
+#endif /* defined(AOSAR_DEM_NVM_CYCLE_BASE) */
 #else
 #define PEAKS (AOSAR_DEM_NVM_RECORD - 4u)
 #endif /* defined(AOSAR_DEM_NVM_FDC_BASE) */
@@ -1052,7 +1057,17 @@ static void test_mixed_cycles(void)
     mixed_maxima(1u, 1u);
     Dem_Shutdown();
     boot();
+#ifdef AOSAR_DEM_NVM_CYCLE_BASE
+    mixed_maxima(1u, 1u);
+    ignition();
+#ifdef AOSAR_DEM_TESTED_CYCLES
+    mixed_maxima(1u, 1u);
+#else
+    mixed_maxima(2u, 1u);
+#endif /* defined(AOSAR_DEM_TESTED_CYCLES) */
+#else
     mixed_maxima(0u, 0u);
+#endif /* defined(AOSAR_DEM_NVM_CYCLE_BASE) */
 }
 #endif /* defined(AOSAR_DEM_CYCLE_COUNTERS) */
 

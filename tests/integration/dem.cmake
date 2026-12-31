@@ -184,6 +184,29 @@ function(opaque_external base version record length)
             "Invalid shared Dem image")
     endif()
     run_dem(OFF)
+
+    # Even without status support the owner must preserve every tail.
+    if(version EQUAL 22)
+        set(stride 5)
+    else()
+        set(stride 3)
+    endif()
+    math(EXPR new "${saved} + 2")
+    math(EXPR size "${total} + 2 * ${stride}")
+    math(EXPR bytes "106 + 2 * ${stride}")
+    string(CONCAT storage "STATE_VERSION ${new}u\n"
+        "#define AOSAR_DEM_NVM_CYCLE_BASE ${saved}u\n"
+        "#define AOSAR_DEM_NVM_CYCLE_STRIDE ${stride}u")
+    change("${block}" "STATE_VERSION ${saved}u" "${storage}")
+    change("${block}" "NVM_BYTES 106u" "NVM_BYTES ${bytes}u")
+    change("${block}" "NVM_RECORD ${total}u" "NVM_RECORD ${size}u")
+    if(version EQUAL 22)
+        reject_change("${block}" "NVM_RECORD 116u" "NVM_RECORD 115u"
+            "Invalid shared Dem image")
+        reject_change("${block}" "CYCLE_STRIDE 5u" "CYCLE_STRIDE 4u"
+            "Invalid Dem cycle counter layout")
+    endif()
+    run_dem(OFF)
     write_input("${block}" "${original}")
 endfunction()
 opaque_external(20 22 88 92)
