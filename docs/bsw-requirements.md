@@ -16,10 +16,10 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1827 distinct entries cover 302 service, callback and scheduler definitions
+The 1831 distinct entries cover 303 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 208 bindings count each definition once, even with several instances.
+The 209 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 493 | 50 | 50 | 290 | 190 | 1 | 6 | 0 | 6 |
+| Dem | 497 | 51 | 51 | 291 | 192 | 1 | 6 | 0 | 7 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1827 | 302 | 208 | 1234 | 372 | 2 | 187 | 10 | 22 |
+| Total | 1831 | 303 | 209 | 1235 | 374 | 2 | 187 | 10 | 23 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1923,12 +1923,23 @@ same code across memories, an unmapped code and a pending clear
 (00287). `test_attribute_errors` checks output and cursor preservation.
 The sparse table has 65,535 rows and five event links. It exercises all
 256 status masks without crossing them with the severity masks.
-The last row is mapped on both bus formats. Five smaller variants
-per bus cover independent omissions, both fields absent, explicit zero
-severity and changed functional units.
+The last row is mapped on both bus formats. Six smaller variants per
+bus cover independent omissions, both fields absent, explicit zero
+severity, changed functional units and a maintenance bit confined to
+an unmapped code.
 00232, 00594 and 00281 stay P for synchronous client 0 reads, with
 01261 and 01299 governing missing selections. WWH-OBD class reporting
 is disabled (01140, N).
+
+In E22, `test_dtc_attributes` and `test_filter_matrix` check the
+[severity availability mask](dem.md#dtc-severity-and-functional-unit).
+The host counts DTCs mapped to events in either memory as supported
+(SWS_Dem_01182, H). An unmapped code reads back as 0x20 while the mask
+remains 0xC0. Locks, fault reports and clearing preserve the result.
+`test_attribute_errors` and DET probes cover invalid phase, client and
+pointer. 01168 and 01181 stay P for serial client 0 without independent
+verification of the full ISO 14229-1 behavior. WWH-OBD service 0x19/0x42
+is outside the profile (01177, N).
 
 For SWS_Dem_00468 and SWS_Dem_00817, `test_saved_edges` restores external
 bytes without reading the sensors and evaluates internal elements live.

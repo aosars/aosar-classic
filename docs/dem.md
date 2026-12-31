@@ -495,6 +495,17 @@ and [p. 121](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SW
 
 ## DTC severity and functional unit
 
+Call `Dem_GetDTCSeverityAvailabilityMask(0u, &mask)` to read the severity
+bits supported by client 0. The host takes the bitwise union over DTCs
+mapped to events in primary and user memory. For example, 0x80 and 0x20
+in primary memory plus 0x40 in user memory yield 0xE0 before any fault
+is stored. Repeated links to a combined code have no effect. An empty
+mask returns `E_OK` with zero.
+
+The query needs no selection, preserves cursors and works during a record
+lock or pending clear. Invalid phase, client or pointer leaves the output
+unchanged. WWH-OBD class bits are disabled.
+
 Select one UDS code and its origin with `Dem_SelectDTC`. Read the
 configured fields with `Dem_GetSeverityOfDTC(&severity, 0u)` and
 `Dem_GetFunctionalUnitOfDTC(0u, &unit)`. The severity pointer comes

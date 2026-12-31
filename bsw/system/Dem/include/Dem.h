@@ -359,6 +359,19 @@ typedef uint8 Dem_DTCSeverityType;
 #define DEM_SEVERITY_CHECK_IMMEDIATELY     0x80u
 
 /**
+ * @brief Read the union of configured severities of mapped DTCs in all
+ *        memories of the client's set. No DTC selection is required.
+ * @param[in] ClientId Serial host client 0.
+ * @param[out] DTCSeverityMask Non-null destination, unchanged on failure.
+ * @retval E_OK Mask returned, zero if no severity bits are supported.
+ * @retval E_NOT_OK Invalid phase, client or pointer.
+ * @see SWS_Dem_01168, SWS_Dem_01181, SWS_Dem_01182
+ */
+Std_ReturnType
+Dem_GetDTCSeverityAvailabilityMask(uint8 ClientId,
+                                   Dem_DTCSeverityType *DTCSeverityMask);
+
+/**
  * @brief Read the selected DTC severity, zero if not configured.
  * @param[out] DTCSeverity Non-null destination, unchanged on failure.
  * @param[in] ClientId Serial host client 0.
