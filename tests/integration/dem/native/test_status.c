@@ -1297,10 +1297,24 @@ static void test_attribute_errors(void)
     Dem_DTCSeverityType severity = 34u;
     uint8 unit = 12u;
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetDTCByOccurrenceTime(0u, 1u, &code));
+    TEST_ASSERT_EQUAL_UINT32(75u, code);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
                             Dem_GetDTCSeverityAvailabilityMask(0u, &severity));
     TEST_ASSERT_EQUAL_UINT8(34u, severity);
     Dem_Init(NULL_PTR);
     attributes(DEM_WRONG_DTC, 0u, 0u);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetDTCByOccurrenceTime(1u, 1u, &code));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetDTCByOccurrenceTime(0u, 1u, NULL_PTR));
+    for (unsigned n = 0u; n <= 255u; ++n) {
+        const Std_ReturnType expected =
+            ((n >= 1u) && (n <= 4u)) ? DEM_NO_SUCH_ELEMENT : E_NOT_OK;
+        TEST_ASSERT_EQUAL_UINT8(
+            expected, Dem_GetDTCByOccurrenceTime(0u, (uint8)n, &code));
+        TEST_ASSERT_EQUAL_UINT32(75u, code);
+    }
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
                             Dem_GetDTCSeverityAvailabilityMask(0u, NULL_PTR));
     TEST_ASSERT_EQUAL_UINT8(
@@ -2726,6 +2740,10 @@ int main(int argc, char **argv)
         Det_Start();
         uint8 data = 0u;
         uint16 size = 1u;
+        uint32 occurrence = 0u;
+        if (strcmp(argv[1], "cold_time") == 0) {
+            return (int)Dem_GetDTCByOccurrenceTime(0u, 1u, &occurrence);
+        }
         if (strcmp(argv[1], "cold_severity_mask") == 0) {
             return (int)Dem_GetDTCSeverityAvailabilityMask(0u, &data);
         }
@@ -2795,6 +2813,15 @@ int main(int argc, char **argv)
                 return 1;
             }
             return (int)Dem_GetNextFilteredDTCAndFDC(0u, &value, &fdc);
+        }
+        if (strcmp(argv[1], "time_client") == 0) {
+            return (int)Dem_GetDTCByOccurrenceTime(1u, 1u, &occurrence);
+        }
+        if (strcmp(argv[1], "time_request") == 0) {
+            return (int)Dem_GetDTCByOccurrenceTime(0u, 5u, &occurrence);
+        }
+        if (strcmp(argv[1], "time_null") == 0) {
+            return (int)Dem_GetDTCByOccurrenceTime(0u, 1u, NULL_PTR);
         }
         if (strcmp(argv[1], "severity_mask_client") == 0) {
             return (int)Dem_GetDTCSeverityAvailabilityMask(1u, NULL_PTR);

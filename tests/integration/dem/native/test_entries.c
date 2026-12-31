@@ -248,6 +248,7 @@ static void test_first_rollback(void)
     Dem_MainFunction();
     TEST_ASSERT_EQUAL_UINT(1u, writes);
     TEST_ASSERT_EQUAL_UINT8(2u, frozen[ORDER + 2u]);
+    chronology(GROUP_CODE, GROUP_CODE, 0u, 0u);
 #ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
     /* A failed first write leaves the combined record live in RAM. */
     uint8 data[4] = { 0u };
@@ -284,6 +285,7 @@ static void test_first_rollback(void)
     TEST_ASSERT_EQUAL_UINT8(2u, image[ORDER]);
     TEST_ASSERT_EQUAL_UINT8(2u, image[ORDER + 2u]);
     boot();
+    chronology(GROUP_CODE, URGENT, 0u, 0u);
 #ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
     uint8 restored[4] = { 0u };
     TEST_ASSERT_EQUAL_UINT8(
@@ -331,9 +333,11 @@ static void test_early_first(void)
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_InitAllNvmBlocksGetResult());
     TEST_ASSERT_EQUAL_UINT(3u, writes);
     memory(PRIMARY, 2u, FALSE);
+    chronology(URGENT, SINGLE, SINGLE, SINGLE);
     restart_first();
     memory(PRIMARY, 1u, FALSE);
     resident(URGENT, TRUE);
+    chronology(URGENT, URGENT, 0u, 0u);
 }
 
 #ifdef AOSAR_DEM_COUNTER_FDC
@@ -347,6 +351,7 @@ static void test_first_fdc(void)
     TEST_ASSERT_EQUAL_UINT8(0x50u, image[34]);
     restart_first();
     resident(GROUP_CODE, TRUE);
+    chronology(0u, 0u, 0u, 0u);
     const unsigned saved = writes;
     report(1u, DEM_EVENT_STATUS_FAILED);
     Dem_MainFunction();
@@ -355,6 +360,7 @@ static void test_first_fdc(void)
     TEST_ASSERT_EQUAL_UINT(saved + 1u, writes);
     TEST_ASSERT_EQUAL_UINT8(3u, image[16]);
     boot();
+    chronology(GROUP_CODE, GROUP_CODE, 0u, 0u);
 }
 #endif /* defined(AOSAR_DEM_COUNTER_FDC) */
 
@@ -640,11 +646,34 @@ static void test_fdc_order(void)
 }
 #endif /* Ordered entries without aging or FDC storage */
 
+static void test_restored_order(void)
+{
+    fill();
+    report(2u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    chronology(GROUP_CODE, SINGLE, SINGLE, GROUP_CODE);
+    /* v9 retains the TF order but not the later confirmation order. */
+    round_trip();
+    chronology(GROUP_CODE, SINGLE, GROUP_CODE, SINGLE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_RestartOperationCycle(0u));
+    Dem_MainFunction();
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    report(2u, DEM_EVENT_STATUS_PASSED);
+    Dem_MainFunction();
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    chronology(GROUP_CODE, GROUP_CODE, GROUP_CODE, SINGLE);
+    round_trip();
+    chronology(SINGLE, GROUP_CODE, SINGLE, GROUP_CODE);
+}
+
 static void test_filter_order(void)
 {
     fill();
+    chronology(GROUP_CODE, SINGLE, SINGLE, SINGLE);
     pending_order(SINGLE, GROUP_CODE, FALSE);
     round_trip();
+    chronology(GROUP_CODE, SINGLE, SINGLE, SINGLE);
     pending_order(SINGLE, GROUP_CODE, FALSE);
     report(1u, DEM_EVENT_STATUS_PASSED);
     Dem_MainFunction();
@@ -693,8 +722,11 @@ static void test_order_and_retry(void)
     resident(GROUP_CODE, keep);
     resident(SINGLE, TRUE);
     resident(URGENT, !keep);
+    chronology(keep ? GROUP_CODE : SINGLE, keep ? SINGLE : URGENT, SINGLE,
+               SINGLE);
     clear(PRIMARY, SINGLE);
     round_trip();
+    chronology(keep ? GROUP_CODE : URGENT, keep ? GROUP_CODE : URGENT, 0u, 0u);
     memory(PRIMARY, 1u, TRUE);
     TEST_ASSERT_EQUAL_UINT8(0u, image[ORDER + 4u]);
     clear(PRIMARY, keep ? GROUP_CODE : URGENT);
@@ -944,6 +976,7 @@ static void test_preliminary(void)
     round_trip();
     memory(PRIMARY, 1u, FALSE);
     resident(GROUP_CODE, TRUE);
+    chronology(0u, 0u, 0u, 0u);
     uint8 bits = 0u;
     TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetEventUdsStatus(1u, &bits));
     TEST_ASSERT_EQUAL_UINT8(0x50u, bits);
@@ -1086,6 +1119,7 @@ int main(void)
     RUN_TEST(test_extended);
 #endif /* defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT) */
     RUN_TEST(test_poll_initialization);
+    RUN_TEST(test_restored_order);
     RUN_TEST(test_filter_order);
     RUN_TEST(test_order_and_retry);
     RUN_TEST(test_early_repeat);

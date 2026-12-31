@@ -28,6 +28,26 @@ static inline void report(uint16 id, uint8 result)
     TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetEventStatus(id, result));
 }
 
+/* Zero denotes no match. It is not a valid DTC in this profile. */
+static inline void occurrence_time(uint8 request, uint32 expected)
+{
+    uint32 value = 0xa5a5a5a5u;
+    const Std_ReturnType result =
+        Dem_GetDTCByOccurrenceTime(0u, request, &value);
+    TEST_ASSERT_EQUAL_UINT8((expected == 0u) ? DEM_NO_SUCH_ELEMENT : E_OK,
+                            result);
+    TEST_ASSERT_EQUAL_UINT32((expected == 0u) ? 0xa5a5a5a5u : expected, value);
+}
+
+static inline void chronology(uint32 first, uint32 latest, uint32 confirmed,
+                              uint32 lastConfirmed)
+{
+    occurrence_time(DEM_FIRST_FAILED_DTC, first);
+    occurrence_time(DEM_MOST_RECENT_FAILED_DTC, latest);
+    occurrence_time(DEM_FIRST_DET_CONFIRMED_DTC, confirmed);
+    occurrence_time(DEM_MOST_REC_DET_CONFIRMED_DTC, lastConfirmed);
+}
+
 static inline void memory(uint16 origin, uint8 count, boolean overflow)
 {
     uint8 actual = (uint8)(255u - count);

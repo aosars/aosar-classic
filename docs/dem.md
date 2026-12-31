@@ -319,6 +319,34 @@ is `DEM_NO_SUCH_ELEMENT`. Select again to rewind. DTC reselection, clear
 and PreInit discard the record selection. This profile completes each
 operation synchronously.
 
+## DTC occurrence order
+
+Call `Dem_GetDTCByOccurrenceTime(0u, request, &code)` for a resident
+primary DTC. Success writes the UDS code. No match returns
+`DEM_NO_SUCH_ELEMENT`. Invalid phase, client, request or pointer is
+rejected. Failures leave the output unchanged. The query needs no DTC
+selection and preserves the filter cursor.
+
+| Request | Result among current primary entries |
+| --- | --- |
+| `DEM_FIRST_FAILED_DTC` | First to show failure since clear |
+| `DEM_MOST_RECENT_FAILED_DTC` | Newest with failure history in admission and combined TF rise order |
+| `DEM_FIRST_DET_CONFIRMED_DTC` | First to reach confirmation |
+| `DEM_MOST_REC_DET_CONFIRMED_DTC` | Last to reach confirmation |
+
+The host ranks unmasked combined history when processing reports.
+Within a batch, admission processing breaks ties. An FDC crossing alone
+does not qualify as a failure. A record lock leaves ordering live.
+Clearing, aging or displacement removes the entry from consideration.
+Lowering a threshold can confirm a code without refreshing failure order.
+
+**Restart limit.** The two ranks use two bytes per possible primary
+slot and two counters in RAM. DMC v9–v26 preserve slot order without
+separate first-failure and confirmation orders. Startup seeds the ranks
+from recovered slot order and history bits. DMC v2–v5 use inferred entry
+order. If requalification or delayed confirmation changed the relative
+order, the reconstructed result can differ from the pre-shutdown query.
+
 ## DTC translation format
 
 With a DTC table, call `Dem_GetTranslationType(0u)` from

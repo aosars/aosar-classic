@@ -337,6 +337,9 @@ void Dem_FirstEntry(uint32 dtc, uint32 victim, uint8 api);
 #ifdef AOSAR_NATIVE_DEM_NVM
 /** @brief Reconcile live monitors and infer entries only for DMC v2-v5. */
 void Dem_RestoreEntries(void);
+
+/** @brief Seed primary occurrence ranks from restored combined history. */
+void Dem_RestoreOrder(void);
 #endif /* defined(AOSAR_NATIVE_DEM_NVM) */
 
 /* Mappings follow the strictly ascending event table. Return the DTC

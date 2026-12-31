@@ -1430,6 +1430,7 @@ void Dem_RestoreEntries(void)
 #endif /* Configured prestorage */
     for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
         const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
+        Dem_Trips[link->DtcIndex].After |= Dem_History[link->EventIndex].Bits;
         const Dem_MonitorStatusType status =
             Dem_ReportedMonitor(link->EventIndex);
         if ((status & DEM_MONITOR_STATUS_TF) != 0u) {
@@ -1474,6 +1475,10 @@ void Dem_RestoreEntries(void)
             Dem_StoreEntry(link->DtcIndex, 0u, 0x02u);
         }
 #endif /* !defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
+    }
+    Dem_RestoreOrder();
+    for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
+        Dem_Trips[Aosar_DemEventDtcs[i].DtcIndex].After = 0u;
     }
 #ifdef DEM_RECONCILE_RISE
 #ifdef AOSAR_DEM_PRESTORE_EVENT_COUNT
