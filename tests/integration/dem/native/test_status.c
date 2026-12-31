@@ -1708,6 +1708,15 @@ static void test_monitor_fdc(void)
     dtc_count(0u);
     TEST_ASSERT_EQUAL_UINT16(0u, serviceCalls);
     supply = 1;
+#ifdef AOSAR_DEM_DTC_SUPPRESSION
+    select_code(PRIMARY, VOLTAGE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetDTCSuppression(0u, TRUE));
+    fdc_filter(PRIMARY, 0u, TRUE);
+    dtc_count(0u);
+    next_fdc(DEM_NO_SUCH_ELEMENT, 0u, 0);
+    TEST_ASSERT_EQUAL_UINT16(257u, supplyCalls);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetDTCSuppression(0u, FALSE));
+#endif /* defined(AOSAR_DEM_DTC_SUPPRESSION) */
     fdc_filter(PRIMARY, 0u, TRUE);
     dtc_count(1u);
     supply = 126;
@@ -2087,6 +2096,99 @@ static void selection_result(Std_ReturnType general, Std_ReturnType clearResult)
     TEST_ASSERT_EQUAL_UINT8(clearResult,
                             Dem_GetDTCSelectionResultForClearDTC(0u));
 }
+
+#ifdef AOSAR_DEM_DTC_SUPPRESSION
+static void suppression(Std_ReturnType result, boolean expected)
+{
+    boolean flag = TRUE;
+    TEST_ASSERT_EQUAL_UINT8(result, Dem_GetDTCSuppression(0u, &flag));
+    TEST_ASSERT_EQUAL_UINT(expected, flag);
+}
+
+static void test_suppression(void)
+{
+    uint8 status = 0x5au;
+    uint32 code = 0u;
+    uint8 severity = 0u;
+    uint8 unit = 0u;
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    suppression(E_NOT_OK, TRUE);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_SetDTCSuppression(0u, TRUE));
+#endif
+    Dem_Init(NULL_PTR);
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    suppression(DEM_WRONG_DTC, TRUE);
+    TEST_ASSERT_EQUAL_UINT8(DEM_WRONG_DTC, Dem_SetDTCSuppression(0u, TRUE));
+#endif
+    select_code(SERVICE, UNMAPPED);
+    suppression(E_OK, FALSE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetDTCSuppression(0u, TRUE));
+    suppression(E_OK, TRUE);
+    select_code(7u, VOLTAGE);
+    suppression(DEM_WRONG_DTCORIGIN, TRUE);
+    TEST_ASSERT_EQUAL_UINT8(DEM_WRONG_DTCORIGIN, Dem_SetDTCSuppression(0u, TRUE));
+    select_code(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
+    suppression(DEM_WRONG_DTC, TRUE);
+    TEST_ASSERT_EQUAL_UINT8(DEM_WRONG_DTC, Dem_SetDTCSuppression(0u, TRUE));
+
+    select_code(PRIMARY, VOLTAGE);
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    boolean flag = TRUE;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_SetDTCSuppression(1u, TRUE));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetDTCSuppression(1u, &flag));
+    TEST_ASSERT_TRUE(flag);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetDTCSuppression(0u, NULL_PTR));
+#endif
+    suppression(E_OK, FALSE);
+    set_filter(PRIMARY, 0u);
+    next_dtc(0x100u, 0x50u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetDTCSuppression(0u, TRUE));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetDTCSuppression(0u, TRUE));
+    suppression(E_OK, TRUE);
+    dtc_count(2u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetNextFilteredDTCAndSeverity(
+                                      0u, &code, &status, &severity, &unit));
+    TEST_ASSERT_EQUAL_UINT32(0xfffffeu, code);
+    no_dtc(DEM_NO_SUCH_ELEMENT);
+    attributes(DEM_WRONG_DTC, 0u, 0u);
+    TEST_ASSERT_EQUAL_UINT8(DEM_WRONG_DTC, Dem_GetStatusOfDTC(0u, &status));
+    TEST_ASSERT_EQUAL_UINT8(0x50u, status);
+    TEST_ASSERT_EQUAL_UINT8(DEM_WRONG_DTC, Dem_ClearDTC(0u));
+    TEST_ASSERT_EQUAL_UINT8(DEM_WRONG_DTC, Dem_SelectFreezeFrameData(0u, 1u));
+    TEST_ASSERT_EQUAL_UINT8(DEM_WRONG_DTC, Dem_SelectExtendedDataRecord(0u, 1u));
+
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    report(2u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetEventUdsStatus(1u, &status));
+    TEST_ASSERT_BITS(1u, 1u, status);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetDTCOfEvent(2u, 1u, &code));
+    TEST_ASSERT_EQUAL_UINT32(VOLTAGE, code);
+    dtc(SERVICE, 0u);
+    suppression(E_OK, FALSE);
+    select_code(PRIMARY, VOLTAGE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetDTCSuppression(0u, FALSE));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetStatusOfDTC(0u, &status));
+    TEST_ASSERT_BITS(9u, 9u, status);
+    dtc_count(3u);
+    no_dtc(DEM_NO_SUCH_ELEMENT);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetDTCSuppression(0u, TRUE));
+    select_code(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
+    TEST_ASSERT_EQUAL_UINT8(DEM_PENDING, Dem_ClearDTC(0u));
+    suppression(DEM_BUSY, TRUE);
+    TEST_ASSERT_EQUAL_UINT8(DEM_BUSY, Dem_SetDTCSuppression(0u, FALSE));
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ClearDTC(0u));
+    select_code(PRIMARY, VOLTAGE);
+    suppression(E_OK, TRUE);
+    event(1u, 0x50u);
+    Dem_Shutdown();
+    boot();
+    select_code(PRIMARY, VOLTAGE);
+    suppression(E_OK, FALSE);
+    Dem_Shutdown();
+}
+#endif /* defined(AOSAR_DEM_DTC_SUPPRESSION) */
 
 static void test_selection_result(void)
 {
@@ -2888,6 +2990,21 @@ int main(int argc, char **argv)
             select_code(SERVICE, VOLTAGE);
             return (int)Dem_DisableDTCRecordUpdate(0u);
         }
+#ifdef AOSAR_DEM_DTC_SUPPRESSION
+        if (strcmp(argv[1], "hide_missing") == 0) {
+            return (int)Dem_SetDTCSuppression(0u, TRUE);
+        }
+        if (strcmp(argv[1], "hide_client") == 0) {
+            return (int)Dem_SetDTCSuppression(1u, TRUE);
+        }
+        if (strcmp(argv[1], "hidden_missing") == 0) {
+            boolean flag = FALSE;
+            return (int)Dem_GetDTCSuppression(0u, &flag);
+        }
+        if (strcmp(argv[1], "hidden_null") == 0) {
+            return (int)Dem_GetDTCSuppression(0u, NULL_PTR);
+        }
+#endif /* defined(AOSAR_DEM_DTC_SUPPRESSION) */
         if (strcmp(argv[1], "selection_client") == 0) {
             return (int)Dem_GetDTCSelectionResult(1u);
         }
@@ -3109,6 +3226,9 @@ int main(int argc, char **argv)
     RUN_TEST(test_long_healing);
 #endif /* defined(AOSAR_DEM_NVM_INDICATOR_COUNT) */
 #else
+#ifdef AOSAR_DEM_DTC_SUPPRESSION
+    RUN_TEST(test_suppression);
+#endif
     RUN_TEST(test_selection_result);
 #ifdef AOSAR_DEM_ONLY_CLEAR_ALL_DTCS
     RUN_TEST(test_clear_all_only);

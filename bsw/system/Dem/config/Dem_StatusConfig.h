@@ -29,6 +29,14 @@
 #include "Aosar_DemNvM_Cfg.h"
 #endif /* defined(AOSAR_NATIVE_DEM_NVM) */
 
+#ifdef AOSAR_DEM_DTC_SUPPRESSION
+#ifndef AOSAR_NATIVE_DEM_DTC
+#error "Dem suppression requires DTC mapping"
+#endif
+_Static_assert((AOSAR_DEM_DTC_SUPPRESSION) == STD_ON,
+               "Invalid Dem suppression switch");
+#endif /* defined(AOSAR_DEM_DTC_SUPPRESSION) */
+
 #ifdef AOSAR_DEM_ONLY_CLEAR_ALL_DTCS
 #ifndef AOSAR_NATIVE_DEM_DTC
 #error "Dem clear limitation requires DTC mapping"

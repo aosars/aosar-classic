@@ -361,6 +361,21 @@ static void test_occurrence_time(void)
                             Dem_SetEventConfirmationThresholdCounter(1u, 1u));
     Dem_MainFunction();
     chronology(GROUP_CODE, SINGLE, SINGLE, GROUP_CODE);
+#ifdef AOSAR_DEM_DTC_SUPPRESSION
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetDTCSuppression(0u, TRUE));
+    chronology(SINGLE, SINGLE, SINGLE, SINGLE);
+    selected(PRIMARY, SINGLE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetDTCSuppression(0u, TRUE));
+    chronology(0u, 0u, 0u, 0u);
+    memory(PRIMARY, 2u, FALSE);
+    selected(PRIMARY, GROUP_CODE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetDTCSuppression(0u, FALSE));
+    chronology(GROUP_CODE, GROUP_CODE, GROUP_CODE, GROUP_CODE);
+    selected(PRIMARY, SINGLE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetDTCSuppression(0u, FALSE));
+    selected(PRIMARY, GROUP_CODE);
+    chronology(GROUP_CODE, SINGLE, SINGLE, GROUP_CODE);
+#endif /* defined(AOSAR_DEM_DTC_SUPPRESSION) */
     uint32 code = 0u;
     uint8 bits = 0u;
     TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetNextFilteredDTC(0u, &code, &bits));
@@ -546,8 +561,25 @@ static void test_full_range(void)
     /* The second member fills confirmation rank 255 without a TF rise. */
     fail_event(2u);
     chronology(SINGLE, 0x123553u, SINGLE, GROUP_CODE);
+#ifdef AOSAR_DEM_DTC_SUPPRESSION
+    selected(PRIMARY, SINGLE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetDTCSuppression(0u, TRUE));
+    selected(PRIMARY, 0x123553u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetDTCSuppression(0u, TRUE));
+    chronology(GROUP_CODE, 0x123552u, 0x123457u, GROUP_CODE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetDTCSuppression(0u, FALSE));
+#endif /* defined(AOSAR_DEM_DTC_SUPPRESSION) */
     fail_event(13u);
     memory(PRIMARY, 255u, TRUE);
+#ifdef AOSAR_DEM_DTC_SUPPRESSION
+    /* Displacement does not release suppression. The aging helper uses
+     * the public status query, so reveal the code before checking its slot. */
+    selected(PRIMARY, SINGLE);
+    boolean hidden = FALSE;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetDTCSuppression(0u, &hidden));
+    TEST_ASSERT_TRUE(hidden);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetDTCSuppression(0u, FALSE));
+#endif /* defined(AOSAR_DEM_DTC_SUPPRESSION) */
     resident(SINGLE, FALSE);
     resident(URGENT, TRUE);
     resident(GROUP_CODE, TRUE);

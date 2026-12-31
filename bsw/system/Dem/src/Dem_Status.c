@@ -239,6 +239,10 @@ static Dem_UpdateType Dem_Pending[AOSAR_DEM_EVENT_COUNT];
 static uint32 Dem_Restart;
 #ifdef AOSAR_NATIVE_DEM_DTC
 static Dem_SelectionType Dem_Selected;
+#ifdef AOSAR_DEM_DTC_SUPPRESSION
+/* One volatile bit per configured DTC, independent of residency. */
+static uint8 Dem_Hidden[((AOSAR_DEM_DTC_COUNT) + 7UL) / 8UL];
+#endif /* defined(AOSAR_DEM_DTC_SUPPRESSION) */
 #ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
 /* DTC indices keep samples with their owners across slot compaction. */
 #ifdef AOSAR_DEM_NVM_FREEZE_BYTES
@@ -449,6 +453,11 @@ void Dem_StatusPreInit(void)
     for (uint32 i = 0u; i < (AOSAR_DEM_DTC_MEMORY_COUNT); ++i) {
         Dem_ClearMemory(i);
     }
+#ifdef AOSAR_DEM_DTC_SUPPRESSION
+    for (uint32 i = 0u; i < sizeof(Dem_Hidden); ++i) {
+        Dem_Hidden[i] = 0u;
+    }
+#endif /* defined(AOSAR_DEM_DTC_SUPPRESSION) */
     Dem_Selected.Locked = AOSAR_DEM_DTC_COUNT;
     Dem_Selected.Result = E_NOT_OK;
     Dem_Selected.NextRecord = 0u;
@@ -1935,7 +1944,7 @@ boolean Dem_DtcStatus(uint32 dtc, uint8 *status)
 }
 
 /* A group is valid for clear, but not for single-code reads. */
-static Std_ReturnType Dem_SingleDtc(uint8 api, uint8 client, boolean provided)
+static Std_ReturnType Dem_CheckSingle(uint8 api, uint8 client, boolean provided)
 {
     if (!Dem_Client(api, client)) {
         return E_NOT_OK;
@@ -1951,6 +1960,55 @@ static Std_ReturnType Dem_SingleDtc(uint8 api, uint8 client, boolean provided)
         return Dem_Selection(api);
     }
     return (Dem_Selected.Dtc == (AOSAR_DEM_DTC_COUNT)) ? DEM_WRONG_DTC : E_OK;
+}
+
+#ifdef AOSAR_DEM_DTC_SUPPRESSION
+static uint8 Dem_HiddenMask(uint32 dtc)
+{
+    return (uint8)(1u << (dtc % 8u));
+}
+
+boolean Dem_DtcSuppressed(uint32 dtc)
+{
+    return (Dem_Hidden[dtc / 8u] & Dem_HiddenMask(dtc)) != 0u;
+}
+
+/* SWS_Dem_01102. Do not touch the event, record lock or stored data. */
+Std_ReturnType Dem_SetDTCSuppression(uint8 ClientId, boolean SuppressionStatus)
+{
+    const Std_ReturnType result = Dem_CheckSingle(0x33u, ClientId, TRUE);
+    if (result == E_OK) {
+        const uint32 dtc = Dem_Selected.Dtc;
+        const uint8 mask = Dem_HiddenMask(dtc);
+        if (SuppressionStatus) {
+            Dem_Hidden[dtc / 8u] |= mask;
+        } else {
+            Dem_Hidden[dtc / 8u] &= (0xffu ^ mask);
+        }
+    }
+    return result;
+}
+
+Std_ReturnType Dem_GetDTCSuppression(uint8 ClientId, boolean *SuppressionStatus)
+{
+    const Std_ReturnType result =
+        Dem_CheckSingle(0xbcu, ClientId, SuppressionStatus != NULL_PTR);
+    if (result == E_OK) {
+        *SuppressionStatus = Dem_DtcSuppressed(Dem_Selected.Dtc);
+    }
+    return result;
+}
+#endif /* defined(AOSAR_DEM_DTC_SUPPRESSION) */
+
+static Std_ReturnType Dem_SingleDtc(uint8 api, uint8 client, boolean provided)
+{
+    const Std_ReturnType result = Dem_CheckSingle(api, client, provided);
+#ifdef AOSAR_DEM_DTC_SUPPRESSION
+    if ((result == E_OK) && Dem_DtcSuppressed(Dem_Selected.Dtc)) {
+        return DEM_WRONG_DTC;
+    }
+#endif /* defined(AOSAR_DEM_DTC_SUPPRESSION) */
+    return result;
 }
 
 Std_ReturnType Dem_GetSeverityOfDTC(Dem_DTCSeverityType *DTCSeverity,
@@ -2688,6 +2746,11 @@ static Std_ReturnType Dem_CheckFrameFilter(uint8 api)
 /* Aged samples held for a locked reader no longer belong to memory. */
 static uint8 Dem_PrimaryFrames(uint32 dtc)
 {
+#ifdef AOSAR_DEM_DTC_SUPPRESSION
+    if (Dem_DtcSuppressed(dtc)) {
+        return 0u;
+    }
+#endif /* defined(AOSAR_DEM_DTC_SUPPRESSION) */
     if ((Dem_FrameCount[dtc] == 0u) || (Dem_MemoryOf(dtc) != 0u) ||
         Dem_RecordsRetired(dtc)) {
         return 0u;
@@ -2826,6 +2889,11 @@ static void Dem_WriteSnapshot(uint32 first, uint32 end, uint32 shift,
  * configured numbers need not be consecutive or sorted by value. */
 static Std_ReturnType Dem_SelectedFrames(uint8 *data, uint32 *size)
 {
+#ifdef AOSAR_DEM_DTC_SUPPRESSION
+    if (Dem_DtcSuppressed(Dem_Selected.Dtc)) {
+        return DEM_WRONG_DTC;
+    }
+#endif /* defined(AOSAR_DEM_DTC_SUPPRESSION) */
     const boolean all = Dem_Selected.Frame == 0xffu;
 #ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
     const uint32 dtc = Dem_Selected.Dtc;
@@ -2949,6 +3017,11 @@ Std_ReturnType Dem_SelectExtendedDataRecord(uint8 ClientId,
  * SWS_Dem_00631 distinguishes an empty single record from an invalid one. */
 static Std_ReturnType Dem_SelectedRecords(uint8 *data, uint32 *size)
 {
+#ifdef AOSAR_DEM_DTC_SUPPRESSION
+    if (Dem_DtcSuppressed(Dem_Selected.Dtc)) {
+        return DEM_WRONG_DTC;
+    }
+#endif /* defined(AOSAR_DEM_DTC_SUPPRESSION) */
     const uint8 number = Dem_Selected.Extended;
     const boolean all = number == 0xffu;
 #ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
@@ -3075,6 +3148,13 @@ Std_ReturnType Dem_ClearDTC(uint8 ClientId)
         Dem_Selected.Clear = DEM_CLEAR_IDLE;
         return E_OK;
     }
+#ifdef AOSAR_DEM_DTC_SUPPRESSION
+    /* A completed clear can still be polled after visibility changes. */
+    if ((Dem_Selected.Dtc < (AOSAR_DEM_DTC_COUNT)) &&
+        Dem_DtcSuppressed(Dem_Selected.Dtc)) {
+        return DEM_WRONG_DTC;
+    }
+#endif /* defined(AOSAR_DEM_DTC_SUPPRESSION) */
     if ((Dem_Selected.Locked != (AOSAR_DEM_DTC_COUNT)) &&
         Dem_Matches(Dem_Selected.Locked)) {
         return DEM_BUSY;

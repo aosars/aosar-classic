@@ -422,8 +422,22 @@ static void test_sparse_record_filter(void)
     supported_record(0xfdu, 0u);
     TEST_ASSERT_EQUAL_UINT8(DEM_DTC_TRANSLATION_ISO14229_1,
                             Dem_GetTranslationType(0u));
-    uint8 data[2];
+    uint8 data[2] = { 0x56u, 0x78u };
     uint16 size = sizeof(data);
+#ifdef AOSAR_DEM_DTC_SUPPRESSION
+    uint32 total = 42u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetDTCSuppression(0u, TRUE));
+    TEST_ASSERT_EQUAL_UINT8(DEM_WRONG_DTC,
+                            Dem_GetSizeOfExtendedDataRecordSelection(0u, &total));
+    TEST_ASSERT_EQUAL_UINT32(42u, total);
+    TEST_ASSERT_EQUAL_UINT8(DEM_WRONG_DTC,
+                            Dem_GetNextExtendedDataRecord(0u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(2u, size);
+    TEST_ASSERT_EQUAL_UINT8(0x56u, data[0]);
+    TEST_ASSERT_EQUAL_UINT8(0x78u, data[1]);
+    supported_record(3u, 1u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetDTCSuppression(0u, FALSE));
+#endif /* defined(AOSAR_DEM_DTC_SUPPRESSION) */
     TEST_ASSERT_EQUAL_UINT8(E_OK,
                             Dem_GetNextExtendedDataRecord(0u, data, &size));
     TEST_ASSERT_EQUAL_UINT16(2u, size);
@@ -433,6 +447,11 @@ static void test_sparse_record_filter(void)
     fail_event(13u);
     resident(URGENT, TRUE);
     resident(GROUP_CODE, FALSE);
+#ifdef AOSAR_DEM_DTC_SUPPRESSION
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetDTCSuppression(0u, TRUE));
+    supported_record(3u, 0u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetDTCSuppression(0u, FALSE));
+#endif
     supported_record(3u, 1u);
     uint32 code = 0u;
     uint8 bits = 0u;

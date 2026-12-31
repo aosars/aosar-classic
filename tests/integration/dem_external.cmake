@@ -300,6 +300,7 @@ run_dem(ON)
 accept_config()
 saved_external(10 ON OFF)
 
+change("${policy}" "${cycle_guard}" "${visible_switch}")
 # Leave just one primary code before the gap. Move the record owners
 # with their event links and give only the user memory record 0xFD.
 change("${dtc}" "1u, 0u, 1u" "1u, 0u, 65531u")

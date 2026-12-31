@@ -339,13 +339,41 @@ Std_ReturnType Dem_GetDTCSelectionResult(uint8 ClientId);
  */
 Std_ReturnType Dem_GetDTCSelectionResultForClearDTC(uint8 ClientId);
 
+#ifdef AOSAR_DEM_DTC_SUPPRESSION
+/**
+ * @brief Hide or reveal the selected DTC in diagnostic output.
+ * @param[in] ClientId Serial host client 0.
+ * @param[in] SuppressionStatus TRUE to hide the code, FALSE to reveal it.
+ * @retval E_OK Visibility updated without changing event processing.
+ * @retval E_NOT_OK Invalid client or phase.
+ * @retval DEM_WRONG_DTC Missing, invalid or group selection.
+ * @retval DEM_WRONG_DTCORIGIN Unknown memory.
+ * @retval DEM_BUSY A clear operation is pending.
+ * @see SWS_Dem_01047, SWS_Dem_01315
+ */
+Std_ReturnType Dem_SetDTCSuppression(uint8 ClientId, boolean SuppressionStatus);
+
+/**
+ * @brief Read the explicit suppression flag of the selected DTC.
+ * @param[in] ClientId Serial host client 0.
+ * @param[out] SuppressionStatus Non-null destination, unchanged on failure.
+ * @retval E_OK Flag returned independently of event mappings or storage.
+ * @retval E_NOT_OK Invalid client, phase or pointer.
+ * @retval DEM_WRONG_DTC Missing, invalid or group selection.
+ * @retval DEM_WRONG_DTCORIGIN Unknown memory.
+ * @retval DEM_BUSY A clear operation is pending.
+ * @see SWS_Dem_91025, SWS_Dem_01307
+ */
+Std_ReturnType Dem_GetDTCSuppression(uint8 ClientId, boolean *SuppressionStatus);
+#endif /* defined(AOSAR_DEM_DTC_SUPPRESSION) */
+
 /**
  * @brief Read the masked status of the selected DTC.
  * @param[in] ClientId Serial host client 0.
  * @param[out] DTCStatus Non-null destination, unchanged on failure.
  * @retval E_OK The status was copied.
  * @retval E_NOT_OK Invalid phase, client or pointer.
- * @retval DEM_WRONG_DTC Missing or invalid code, group or format.
+ * @retval DEM_WRONG_DTC Missing, invalid or suppressed selection.
  * @retval DEM_WRONG_DTCORIGIN Unknown memory.
  * @retval DEM_NO_SUCH_ELEMENT No event assigned to the DTC.
  * @retval DEM_BUSY A clear operation is pending.
@@ -423,7 +451,7 @@ Dem_GetDTCSeverityAvailabilityMask(uint8 ClientId,
  * @param[in] ClientId Serial host client 0.
  * @retval E_OK Severity returned.
  * @retval E_NOT_OK Invalid phase, client or pointer.
- * @retval DEM_WRONG_DTC Missing or invalid code, group or format.
+ * @retval DEM_WRONG_DTC Missing, invalid or suppressed selection.
  * @retval DEM_WRONG_DTCORIGIN Unknown memory.
  * @retval DEM_BUSY A clear operation is pending.
  * @see SWS_Dem_00232
@@ -437,7 +465,7 @@ Std_ReturnType Dem_GetSeverityOfDTC(Dem_DTCSeverityType *DTCSeverity,
  * @param[out] DTCFunctionalUnit Non-null destination, unchanged on failure.
  * @retval E_OK Functional unit returned.
  * @retval E_NOT_OK Invalid phase, client or pointer.
- * @retval DEM_WRONG_DTC Missing or invalid code, group or format.
+ * @retval DEM_WRONG_DTC Missing, invalid or suppressed selection.
  * @retval DEM_WRONG_DTCORIGIN Unknown memory.
  * @retval DEM_BUSY A clear operation is pending.
  * @see SWS_Dem_00594
@@ -587,7 +615,7 @@ Std_ReturnType Dem_EnableDTCRecordUpdate(uint8 ClientId);
  * @param[in] ClientId Serial host client 0.
  * @param[in] RecordNumber Calculated or configured number, 0xFF for all.
  * @retval E_OK Record support will be checked on size or read.
- * @retval DEM_WRONG_DTC Missing, invalid or group selection.
+ * @retval DEM_WRONG_DTC Missing, invalid or suppressed selection.
  * @retval DEM_WRONG_DTCORIGIN Invalid memory.
  * @retval DEM_BUSY A clear operation is pending.
  * @retval E_NOT_OK Invalid client or phase.
@@ -602,6 +630,7 @@ Std_ReturnType Dem_SelectFreezeFrameData(uint8 ClientId, uint8 RecordNumber);
  * @param[out] SizeOfFreezeFrame Total bytes including record and DID headers.
  * @retval E_OK Size returned, zero for an empty selection.
  * @retval DEM_NO_SUCH_ELEMENT Unsupported record number.
+ * @retval DEM_WRONG_DTC The selected DTC is suppressed.
  * @retval E_NOT_OK Missing selection, invalid client, phase, pointer or busy reader.
  * @see SWS_Dem_00238
  */
@@ -616,6 +645,7 @@ Std_ReturnType Dem_GetSizeOfFreezeFrameSelection(uint8 ClientId,
  * @retval E_OK Record returned, zero bytes for an absent single record.
  * @retval DEM_BUFFER_TOO_SMALL No partial write or cursor movement.
  * @retval DEM_NO_SUCH_ELEMENT Unsupported number or end of selection.
+ * @retval DEM_WRONG_DTC The selected DTC is suppressed.
  * @retval E_NOT_OK Missing selection, invalid client, phase, pointer or busy reader.
  * @see SWS_Dem_00236
  */
@@ -629,7 +659,7 @@ Std_ReturnType Dem_GetNextFreezeFrameData(uint8 ClientId, uint8 *DestBuffer,
  * @param[in] ExtendedDataNumber Record, 0xFF for all, or 0xFE in primary
  * memory for records 0x90 through 0x9F.
  * @retval E_OK Record support will be checked on size or read.
- * @retval DEM_WRONG_DTC Missing, invalid or group selection.
+ * @retval DEM_WRONG_DTC Missing, invalid or suppressed selection.
  * @retval DEM_WRONG_DTCORIGIN Invalid memory.
  * @retval DEM_BUSY A clear operation is pending.
  * @retval E_NOT_OK Invalid client or phase.
@@ -644,6 +674,7 @@ Std_ReturnType Dem_SelectExtendedDataRecord(uint8 ClientId,
  * @param[out] SizeOfExtendedDataRecord Byte count including record numbers.
  * @retval E_OK Size returned, zero for an empty selection.
  * @retval DEM_NO_SUCH_ELEMENT Unsupported record number.
+ * @retval DEM_WRONG_DTC The selected DTC is suppressed.
  * @retval E_NOT_OK Missing selection, invalid client, phase or pointer.
  * @see SWS_Dem_00240
  */
@@ -659,6 +690,7 @@ Dem_GetSizeOfExtendedDataRecordSelection(uint8 ClientId,
  * @retval E_OK Record returned, zero bytes for an absent single record.
  * @retval DEM_NO_SUCH_ELEMENT Unsupported number or end of selection.
  * @retval DEM_BUFFER_TOO_SMALL Retry with a larger buffer.
+ * @retval DEM_WRONG_DTC The selected DTC is suppressed.
  * @retval E_NOT_OK Missing selection, invalid call, busy reader or no live FDC.
  * @see SWS_Dem_00239
  */
@@ -685,7 +717,7 @@ Dem_GetDTCStatusAvailabilityMask(uint8 ClientId,
  * @retval DEM_PENDING Call again after Dem_MainFunction.
  * @retval E_OK The selected events were cleared in RAM.
  * @retval E_NOT_OK Invalid phase or client.
- * @retval DEM_WRONG_DTC Missing, invalid or out-of-scope selection.
+ * @retval DEM_WRONG_DTC Invalid, suppressed or out-of-scope selection.
  * @retval DEM_WRONG_DTCORIGIN Unknown memory.
  * @retval DEM_BUSY The clear would include a protected DTC.
  * @see SWS_Dem_00665

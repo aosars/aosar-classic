@@ -343,8 +343,8 @@ operation synchronously.
 
 ## DTC occurrence order
 
-Call `Dem_GetDTCByOccurrenceTime(0u, request, &code)` for a resident
-primary DTC. Success writes the UDS code. No match returns
+Call `Dem_GetDTCByOccurrenceTime(0u, request, &code)` for a visible
+resident primary DTC. Success writes the UDS code. No match returns
 `DEM_NO_SUCH_ELEMENT`. Invalid phase, client, request or pointer is
 rejected. Failures leave the output unchanged. The query needs no DTC
 selection and preserves the filter cursor.
@@ -383,6 +383,39 @@ Service 0x3C reports `DEM_E_UNINIT` for an invalid phase or
 `DEM_E_PARAM_DATA` for an invalid client. The standard specifies no
 error result. With DET off this implementation returns 0xFF on misuse.
 
+## DTC suppression
+
+To hide a DTC from diagnostic output, enable `DemSuppressionSupport`
+at [build time](bsw-configuration.md#generated-dem-event-tables).
+Select a single UDS code and origin using `Dem_SelectDTC`. Call
+`Dem_SetDTCSuppression(0u, TRUE)` to hide it or pass `FALSE` to reveal
+it. `Dem_GetDTCSuppression(0u, &hidden)` reads the explicit flag, even
+for a configured code without an event. Both services reject groups and
+return `DEM_BUSY` during a clear. The rules for missing selections
+match [status reads](#dtc-severity-and-functional-unit).
+
+The flag belongs to a DTC table row. It covers every combined member
+and leaves the same code in another origin alone. A suppressed code
+can still be selected to change the flag. Selection checks and record
+locks are independent of visibility.
+
+- Status, severity, functional unit and single-code clearing return
+  `DEM_WRONG_DTC`. A clear completed before suppression can still be
+  polled. Clearing all DTCs includes hidden codes and preserves the flags.
+- Record selection, size and next also return `DEM_WRONG_DTC`. If a
+  record was already selected, revealing the code lets the client
+  retry with the previous cursor. Failed reads preserve the output.
+- Status, severity, FDC, supported-record and freeze frame filters skip
+  hidden codes, including in counts. Changing a flag does not rewind
+  an iterator. Occurrence queries compare only visible residents.
+- Event reporting, event reads, capture, displacement and NvM writes
+  continue. Physical slot counts and configuration masks stay unchanged.
+  PreInit resets the flags. They occupy one bit per configured DTC,
+  rounded up to a whole byte, outside the DMC block.
+
+This host profile handles explicit suppression only. Event availability,
+OBD and J1939 reporting are outside its scope.
+
 ## UDS DTC status filter
 
 For client 0, call `Dem_SetDTCFilter` with `DEM_DTC_FORMAT_UDS` and the
@@ -392,7 +425,7 @@ returns one code and its available status per call until
 `DEM_NO_SUCH_ELEMENT`. Neither service overwrites outputs on failure.
 See [R26-11, pp. 217–221](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=217).
 
-- A zero status mask selects all event-mapped codes, including those
+- A zero status mask selects visible event-mapped codes, including those
   without a memory entry or with status zero. A nonzero mask requires
   at least one matching available bit. Unsupported bits alone match
   nothing. Combine member status before applying the origin mask.
@@ -588,7 +621,7 @@ use the current table and add no bytes to DMC v9–v26.
 
 ## Primary freeze frame filter
 
-Use this sequence to list the stored UDS snapshots in primary memory
+Use this sequence to list visible stored UDS snapshots in primary memory
 ([R26-11, p. 222](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=222)).
 
 1. Call `Dem_SetFreezeFrameRecordFilter(0u, DEM_DTC_FORMAT_UDS)` to start

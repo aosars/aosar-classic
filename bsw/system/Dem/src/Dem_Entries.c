@@ -411,6 +411,11 @@ static boolean Dem_FilterReady(uint8 api, uint8 client, boolean provided)
 
 static boolean Dem_FilterMatch(uint32 dtc, uint8 *status, sint8 *fdc)
 {
+#ifdef AOSAR_DEM_DTC_SUPPRESSION
+    if (Dem_DtcSuppressed(dtc)) {
+        return FALSE;
+    }
+#endif /* defined(AOSAR_DEM_DTC_SUPPRESSION) */
     if (Dem_MemoryOf(dtc) != Dem_Filter.Memory) {
         return FALSE;
     }
@@ -584,19 +589,24 @@ Std_ReturnType Dem_GetDTCByOccurrenceTime(uint8 ClientId,
     }
     const Dem_MemoryStateType *primary = &Dem_Memories[0];
     uint32 match = primary->Count;
-    /* Slot order follows the most recent combined TF rise. Confirmation
-     * can occur later without moving that slot. */
+    const boolean first = (DTCRequest == DEM_FIRST_FAILED_DTC) ||
+                          (DTCRequest == DEM_FIRST_DET_CONFIRMED_DTC);
+    const boolean confirmed = (DTCRequest == DEM_FIRST_DET_CONFIRMED_DTC) ||
+                              (DTCRequest == DEM_MOST_REC_DET_CONFIRMED_DTC);
+    uint8 best = 0u;
+    /* Choose among visible ranks without renumbering hidden residents.
+     * Latest failure follows slot order, independent of the first rank. */
     for (uint32 i = 0u; i < primary->Count; ++i) {
-        const Dem_RankType rank = Dem_Ranks[i];
-        if (((DTCRequest == DEM_FIRST_FAILED_DTC) && (rank.Failed == 1u)) ||
-            ((DTCRequest == DEM_MOST_RECENT_FAILED_DTC) &&
-             (rank.Failed != 0u)) ||
-            ((DTCRequest == DEM_FIRST_DET_CONFIRMED_DTC) &&
-             (rank.Confirmed == 1u)) ||
-            ((DTCRequest == DEM_MOST_REC_DET_CONFIRMED_DTC) &&
-             (rank.Confirmed != 0u) &&
-             (rank.Confirmed == Dem_Totals.Confirmed))) {
+#ifdef AOSAR_DEM_DTC_SUPPRESSION
+        if (Dem_DtcSuppressed(primary->Codes[i])) {
+            continue;
+        }
+#endif /* defined(AOSAR_DEM_DTC_SUPPRESSION) */
+        const uint8 rank = confirmed ? Dem_Ranks[i].Confirmed : Dem_Ranks[i].Failed;
+        if ((rank != 0u) && ((best == 0u) ||
+            (first ? (rank < best) : (!confirmed || (rank > best))))) {
             match = i;
+            best = rank;
         }
     }
     if (match == primary->Count) {

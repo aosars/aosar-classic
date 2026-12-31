@@ -4,6 +4,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 include("${CMAKE_CURRENT_LIST_DIR}/dem/status.cmake")
+change("${policy}" "${cycle_guard}" "${visible_switch}")
 list(APPEND configure -DTEST_FREEZE=ON)
 set_priorities()
 configure_file("${fixture}/Dem_Externals.h"
