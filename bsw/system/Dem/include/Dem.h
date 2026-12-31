@@ -329,6 +329,28 @@ Std_ReturnType Dem_SelectDTC(uint8 ClientId, uint32 DTC,
  */
 Std_ReturnType Dem_GetStatusOfDTC(uint8 ClientId, uint8 *DTCStatus);
 
+/** @brief Occurrence in primary memory (SWS_Dem_00935). */
+typedef uint8 Dem_DTCRequestType;
+#define DEM_FIRST_FAILED_DTC           0x01u
+#define DEM_MOST_RECENT_FAILED_DTC     0x02u
+#define DEM_FIRST_DET_CONFIRMED_DTC    0x03u
+#define DEM_MOST_REC_DET_CONFIRMED_DTC 0x04u
+
+/**
+ * @brief Find a resident primary DTC by failure or confirmation order.
+ * @param[in] ClientId Serial host client 0.
+ * @param[in] DTCRequest First or most recent failure or confirmation.
+ * @param[out] DTC Non-null UDS code destination, unchanged on failure.
+ * @retval E_OK A matching DTC was returned.
+ * @retval DEM_NO_SUCH_ELEMENT No qualifying resident.
+ * @retval E_NOT_OK Invalid phase, client, request or pointer.
+ * @note After restart, existing images seed both orders from slot order.
+ * @see SWS_Dem_00218, SWS_Dem_00219, SWS_Dem_00221
+ */
+Std_ReturnType Dem_GetDTCByOccurrenceTime(uint8 ClientId,
+                                         Dem_DTCRequestType DTCRequest,
+                                         uint32 *DTC);
+
 /** @brief DTC translation identifier reported to Dcm (SWS_Dem_00936). */
 typedef uint8 Dem_DTCTranslationFormatType;
 #define DEM_DTC_TRANSLATION_ISO15031_6        0x00u

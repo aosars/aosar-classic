@@ -87,6 +87,7 @@ static void test_confirmation(void)
 {
     fail_event(1u);
     memory(PRIMARY, 0u, FALSE);
+    chronology(0u, 0u, 0u, 0u);
     TEST_ASSERT_EQUAL_UINT8(E_OK,
                             Dem_SetEventConfirmationThresholdCounter(1u, 1u));
     Dem_MainFunction();
@@ -95,6 +96,7 @@ static void test_confirmation(void)
     fail_event(11u);
     memory(PRIMARY, 1u, TRUE);
     resident(SINGLE, FALSE);
+    chronology(GROUP_CODE, GROUP_CODE, GROUP_CODE, GROUP_CODE);
     restart(0u);
     report(11u, DEM_EVENT_STATUS_PASSED);
     Dem_MainFunction();
@@ -338,6 +340,51 @@ static void test_locked_victim(void)
     TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCRecordUpdate(0u));
 }
 
+static void test_occurrence_time(void)
+{
+    chronology(0u, 0u, 0u, 0u);
+    fail_event(65535u);
+    chronology(0u, 0u, 0u, 0u);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    chronology(0u, 0u, 0u, 0u);
+    Dem_MainFunction();
+    chronology(GROUP_CODE, GROUP_CODE, 0u, 0u);
+    fail_event(11u);
+    chronology(GROUP_CODE, SINGLE, SINGLE, SINGLE);
+
+    selected(PRIMARY, GROUP_CODE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetDTCFilter(0u, 0u, DEM_DTC_FORMAT_UDS,
+                                                  PRIMARY, FALSE, 0u, FALSE));
+    /* Confirmation alone leaves the most recent failure unchanged. */
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_SetEventConfirmationThresholdCounter(1u, 1u));
+    Dem_MainFunction();
+    chronology(GROUP_CODE, SINGLE, SINGLE, GROUP_CODE);
+    uint32 code = 0u;
+    uint8 bits = 0u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetNextFilteredDTC(0u, &code, &bits));
+    TEST_ASSERT_EQUAL_UINT32(SINGLE, code);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetStatusOfDTC(0u, &bits));
+    TEST_ASSERT_BITS(9u, 9u, bits);
+    TEST_ASSERT_EQUAL_UINT8(DEM_BUSY, Dem_ClearDTC(0u));
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    Dem_MainFunction();
+    chronology(GROUP_CODE, SINGLE, SINGLE, GROUP_CODE);
+    fail_event(1u);
+    chronology(GROUP_CODE, GROUP_CODE, SINGLE, GROUP_CODE);
+    fail_event(2u);
+    chronology(GROUP_CODE, GROUP_CODE, SINGLE, GROUP_CODE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCRecordUpdate(0u));
+
+    clear(SERVICE, GROUP_CODE);
+    chronology(GROUP_CODE, GROUP_CODE, SINGLE, GROUP_CODE);
+    clear(PRIMARY, GROUP_CODE);
+    chronology(SINGLE, SINGLE, SINGLE, SINGLE);
+    clear(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
+    chronology(0u, 0u, 0u, 0u);
+}
+
 static void test_recency(void)
 {
     start_pair();
@@ -447,7 +494,10 @@ static void test_fdc(void)
     memory(PRIMARY, 2u, FALSE);
     resident(SINGLE, TRUE);
     resident(GROUP_CODE, TRUE);
+    chronology(0u, 0u, 0u, 0u);
+    /* Event 11 qualifies on the third tick, after the explicit report. */
     fail_event(1u);
+    chronology(GROUP_CODE, SINGLE, SINGLE, SINGLE);
     fail_event(11u);
     memory(PRIMARY, 2u, FALSE);
     fail_event(13u);
@@ -470,6 +520,7 @@ static void test_aging_release(void)
     restart(0u);
     resident(SINGLE, FALSE);
     memory(PRIMARY, 0u, TRUE);
+    chronology(0u, 0u, 0u, 0u);
     report(1u, DEM_EVENT_STATUS_PASSED);
     Dem_MainFunction();
     fail_event(1u);
@@ -491,12 +542,18 @@ static void test_full_range(void)
     memory(SERVICE, 1u, FALSE);
     resident(SINGLE, TRUE);
     resident(0x123553u, TRUE);
+    chronology(SINGLE, 0x123553u, SINGLE, 0x123553u);
+    /* The second member fills confirmation rank 255 without a TF rise. */
+    fail_event(2u);
+    chronology(SINGLE, 0x123553u, SINGLE, GROUP_CODE);
     fail_event(13u);
     memory(PRIMARY, 255u, TRUE);
     resident(SINGLE, FALSE);
     resident(URGENT, TRUE);
     resident(GROUP_CODE, TRUE);
+    chronology(GROUP_CODE, URGENT, 0x123457u, GROUP_CODE);
     clear(PRIMARY, 0x123553u);
+    chronology(GROUP_CODE, URGENT, 0x123457u, GROUP_CODE);
     memory(PRIMARY, 254u, TRUE);
     report(11u, DEM_EVENT_STATUS_PASSED);
     fail_event(11u);
@@ -537,6 +594,7 @@ int main(void)
     } else {
         RUN_TEST(test_rank);
         RUN_TEST(test_locked_victim);
+        RUN_TEST(test_occurrence_time);
         RUN_TEST(test_recency);
         RUN_TEST(test_interleaved);
         RUN_TEST(test_displaced_request);

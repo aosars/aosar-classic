@@ -16,10 +16,10 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1831 distinct entries cover 303 service, callback and scheduler definitions
+The 1835 distinct entries cover 304 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 209 bindings count each definition once, even with several instances.
+The 210 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 497 | 51 | 51 | 291 | 192 | 1 | 6 | 0 | 7 |
+| Dem | 501 | 52 | 52 | 293 | 194 | 1 | 6 | 0 | 7 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1831 | 303 | 209 | 1235 | 374 | 2 | 187 | 10 | 23 |
+| Total | 1835 | 304 | 210 | 1237 | 376 | 2 | 187 | 10 | 23 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1634,6 +1634,18 @@ aging frees the slot. `test_full_range` uses 256 distinct primary codes
 against 255 slots. `test_memory` checks origin isolation, pointers,
 invalid clients, clear and restart. Generic rejects target-only capacity
 or strategy type changes and enum renumbering, then accepts restoration.
+
+For [DTC occurrence order](dem.md#dtc-occurrence-order), E12 uses
+`test_occurrence_time` for the four requests, same codes across memories,
+requalification under lock and threshold-driven confirmation.
+`test_attribute_errors` sweeps all 256 request values and checks empty
+results and output preservation (SWS_Dem_00935, 00221). `test_fdc`
+and `test_full_range` cover early admission and 255 slots.
+`test_first_rollback`, `test_early_first` and `test_order_and_retry`
+check first-write isolation, retry and restart. `test_restored_order` checks
+the fallback when confirmation and failure orders differ. 00218 and 00219 stay P
+for serial client 0 and the limits of reconstructing independent
+first-failure and confirmation order from existing blocks.
 
 The [ordered entry regression](../tests/integration/dem_entries.cmake)
 extends E01, E04, E09, E10, E11, E12 and V01. `test_order_and_retry`

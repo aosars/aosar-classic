@@ -35,10 +35,20 @@ typedef struct
     uint8 Record;         /**< Exact record, zero for Dem_SetDTCFilter. */
 } Dem_DtcFilterType;
 
+/* One-based ranks within the primary memory. Zero excludes a slot
+ * until the corresponding history bit is set. */
+typedef struct
+{
+    uint8 Failed;
+    uint8 Confirmed;
+} Dem_RankType;
+
 #define DEM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Dem_MemMap.h"
 
 static Dem_DtcFilterType Dem_Filter;
+static Dem_RankType Dem_Ranks[DEM_ENTRY_LIMIT];
+static Dem_RankType Dem_Totals;
 
 /* Owned by Dem. Serialize reads with admission and clear. PreInit
  * and shutdown drop every occupied prefix before any restoration. */
@@ -58,6 +68,9 @@ void Dem_ClearMemory(uint32 memory)
 {
     Dem_Memories[memory].Count = 0u;
     Dem_Memories[memory].Overflow = FALSE;
+    if (memory == 0u) {
+        Dem_Totals = (Dem_RankType){ 0u };
+    }
 }
 
 /* Return the length of the occupied prefix for a nonresident DTC. */
@@ -94,12 +107,68 @@ uint8 Dem_Occurrence(uint32 dtc)
 }
 #endif /* defined(AOSAR_DEM_OCCURRENCE) */
 
-static void Dem_Remove(Dem_MemoryStateType *state, uint32 pos)
+/* Each rank is assigned once per resident. Even at capacity a new
+ * rank has at most 254 predecessors. Requalification only moves the slot. */
+static void Dem_ObserveOrder(uint32 pos)
+{
+    const uint8 bits = Dem_EntryStatus(Dem_Memories[0].Codes[pos]);
+    Dem_RankType *rank = &Dem_Ranks[pos];
+    if ((rank->Failed == 0u) && ((bits & DEM_UDS_STATUS_TFSLC) != 0u)) {
+        ++Dem_Totals.Failed;
+        rank->Failed = Dem_Totals.Failed;
+    }
+    if ((rank->Confirmed == 0u) && ((bits & DEM_UDS_STATUS_CDTC) != 0u)) {
+        ++Dem_Totals.Confirmed;
+        rank->Confirmed = Dem_Totals.Confirmed;
+    }
+}
+
+#ifdef AOSAR_NATIVE_DEM_NVM
+void Dem_RestoreOrder(void)
+{
+    /* Existing blocks carry no independent first-failure or confirmation
+     * timestamps. Seed both from the recovered oldest-to-newest prefix. */
+    Dem_Totals = (Dem_RankType){ 0u };
+    for (uint32 i = 0u; i < Dem_Memories[0].Count; ++i) {
+        Dem_Ranks[i] = (Dem_RankType){ 0u };
+        Dem_ObserveOrder(i);
+    }
+}
+#endif /* defined(AOSAR_NATIVE_DEM_NVM) */
+
+static void Dem_ForgetOrder(uint32 pos)
+{
+    const Dem_RankType removed = Dem_Ranks[pos];
+    for (uint32 i = 0u; i < Dem_Memories[0].Count; ++i) {
+        if ((removed.Failed != 0u) && (Dem_Ranks[i].Failed > removed.Failed)) {
+            --Dem_Ranks[i].Failed;
+        }
+        if ((removed.Confirmed != 0u) &&
+            (Dem_Ranks[i].Confirmed > removed.Confirmed)) {
+            --Dem_Ranks[i].Confirmed;
+        }
+    }
+    if (removed.Failed != 0u) {
+        --Dem_Totals.Failed;
+    }
+    if (removed.Confirmed != 0u) {
+        --Dem_Totals.Confirmed;
+    }
+}
+
+static void Dem_Remove(Dem_MemoryStateType *state, uint32 pos, boolean moving)
 {
     if (pos < state->Count) {
+        const boolean primary = state == &Dem_Memories[0];
+        if (primary && !moving) {
+            Dem_ForgetOrder(pos);
+        }
         --state->Count;
         for (uint32 i = pos; i < state->Count; ++i) {
             state->Codes[i] = state->Codes[i + 1u];
+            if (primary) {
+                Dem_Ranks[i] = Dem_Ranks[i + 1u];
+            }
 #ifdef AOSAR_DEM_CYCLE_COUNTERS
             state->Cycles[i] = state->Cycles[i + 1u];
 #endif /* defined(AOSAR_DEM_CYCLE_COUNTERS) */
@@ -113,7 +182,7 @@ static void Dem_Remove(Dem_MemoryStateType *state, uint32 pos)
 void Dem_FreeEntry(uint32 dtc)
 {
     Dem_MemoryStateType *state = &Dem_Memories[Dem_MemoryOf(dtc)];
-    Dem_Remove(state, Dem_Position(state, dtc));
+    Dem_Remove(state, Dem_Position(state, dtc), FALSE);
 }
 
 /* SWS_Dem_00406, SWS_Dem_00692, SWS_Dem_00693. Equal priority requires
@@ -157,6 +226,7 @@ void Dem_StoreEntry(uint32 dtc, uint8 triggers, uint8 api)
     uint32 pos = Dem_Position(state, dtc);
     const boolean present = pos < state->Count;
     uint32 victim = AOSAR_DEM_DTC_COUNT;
+    Dem_RankType rank = { 0u };
 #ifdef AOSAR_DEM_CYCLE_COUNTERS
     /* SWS_Dem_01358. Moving a resident is not a new admission. */
     Dem_CycleCountsType cycles = { 0u };
@@ -166,6 +236,10 @@ void Dem_StoreEntry(uint32 dtc, uint8 triggers, uint8 api)
     uint8 occurrences = 1u;
 #endif /* defined(AOSAR_DEM_OCCURRENCE) */
     if (present) {
+        if (memory == 0u) {
+            Dem_ObserveOrder(pos);
+            rank = Dem_Ranks[pos];
+        }
         if ((triggers & DEM_UDS_STATUS_TF) == 0u) {
 #ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
             /* Confirmation or a new cycle need not refresh the TF order. */
@@ -184,7 +258,7 @@ void Dem_StoreEntry(uint32 dtc, uint8 triggers, uint8 api)
 #ifdef AOSAR_DEM_CYCLE_COUNTERS
         cycles = state->Cycles[pos];
 #endif /* defined(AOSAR_DEM_CYCLE_COUNTERS) */
-        Dem_Remove(state, pos);
+        Dem_Remove(state, pos, TRUE);
     } else if (state->Count >= cfg->Capacity) {
         state->Overflow = TRUE;
         pos = Dem_Victim(state, cfg->Displacement, dtc);
@@ -193,13 +267,19 @@ void Dem_StoreEntry(uint32 dtc, uint8 triggers, uint8 api)
         }
         victim = state->Codes[pos];
         Dem_Displace(victim);
-        Dem_Remove(state, pos);
+        Dem_Remove(state, pos, FALSE);
     } else {
         /* A new code fits without replacement. */
     }
     /* Every caller supplies a mapped DTC. Even when Capacity exceeds
      * DEM_ENTRY_LIMIT a new distinct mapping has room in the prefix. */
     state->Codes[state->Count] = (uint16)dtc;
+    if (memory == 0u) {
+        Dem_Ranks[state->Count] = rank;
+        if (!present) {
+            Dem_ObserveOrder(state->Count);
+        }
+    }
 #ifdef AOSAR_DEM_CYCLE_COUNTERS
     state->Cycles[state->Count] = cycles;
 #endif /* defined(AOSAR_DEM_CYCLE_COUNTERS) */
@@ -488,6 +568,42 @@ static uint32 Dem_ReadOrigin(uint8 api, uint8 client, Dem_DTCOriginType origin,
         Dem_Error(api, DEM_E_PARAM_DATA);
     }
     return memory;
+}
+
+Std_ReturnType Dem_GetDTCByOccurrenceTime(uint8 ClientId,
+                                         Dem_DTCRequestType DTCRequest,
+                                         uint32 *DTC)
+{
+    if (!Dem_ReadReady(0x19u, ClientId, DTC != NULL_PTR)) {
+        return E_NOT_OK;
+    }
+    if ((DTCRequest < DEM_FIRST_FAILED_DTC) ||
+        (DTCRequest > DEM_MOST_REC_DET_CONFIRMED_DTC)) {
+        Dem_Error(0x19u, DEM_E_PARAM_DATA);
+        return E_NOT_OK;
+    }
+    const Dem_MemoryStateType *primary = &Dem_Memories[0];
+    uint32 match = primary->Count;
+    /* Slot order follows the most recent combined TF rise. Confirmation
+     * can occur later without moving that slot. */
+    for (uint32 i = 0u; i < primary->Count; ++i) {
+        const Dem_RankType rank = Dem_Ranks[i];
+        if (((DTCRequest == DEM_FIRST_FAILED_DTC) && (rank.Failed == 1u)) ||
+            ((DTCRequest == DEM_MOST_RECENT_FAILED_DTC) &&
+             (rank.Failed != 0u)) ||
+            ((DTCRequest == DEM_FIRST_DET_CONFIRMED_DTC) &&
+             (rank.Confirmed == 1u)) ||
+            ((DTCRequest == DEM_MOST_REC_DET_CONFIRMED_DTC) &&
+             (rank.Confirmed != 0u) &&
+             (rank.Confirmed == Dem_Totals.Confirmed))) {
+            match = i;
+        }
+    }
+    if (match == primary->Count) {
+        return DEM_NO_SUCH_ELEMENT;
+    }
+    *DTC = Aosar_DemDtcs[primary->Codes[match]].Value;
+    return E_OK;
 }
 
 Dem_DTCTranslationFormatType Dem_GetTranslationType(uint8 ClientId)
