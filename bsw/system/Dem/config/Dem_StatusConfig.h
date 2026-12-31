@@ -911,6 +911,18 @@ static inline uint32 Dem_FirstElement(uint32 dtc, uint8 number)
     return low;
 }
 
+/* An exact lookup must not accept the next record or the next DTC. */
+static inline uint32 Dem_ExactRecord(uint32 dtc, uint8 number)
+{
+    const uint32 start = Dem_FirstElement(dtc, number);
+    if ((start < (AOSAR_DEM_EXTENDED_ELEMENT_COUNT)) &&
+        (Aosar_DemExtendedElements[start].DtcIndex == dtc) &&
+        (Aosar_DemExtendedElements[start].RecordNumber == number)) {
+        return start;
+    }
+    return AOSAR_DEM_EXTENDED_ELEMENT_COUNT;
+}
+
 #ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
 /* Selectors 1..5 retain their meaning with or without occurrence support. */
 #define DEM_EXT_FIRST_READER 6u

@@ -17,6 +17,7 @@
 #include "Dem_Status.h"
 #include "Aosar_DemDtc_Cfg.h"
 #include "Dem.h"
+#include "Dem_Dcm.h"
 #include "Dem_StatusConfig.h"
 #include "Rte_Dem_Type.h"
 #include "Std_Types.h"
@@ -31,6 +32,7 @@ typedef struct
     boolean WithSeverity; /**< Restrict by the configured severity. */
     boolean WithFdc;      /**< Restrict to positive, unqualified FDCs. */
     uint8 Severity;       /**< Requested severity bits. */
+    uint8 Record;         /**< Exact record, zero for Dem_SetDTCFilter. */
 } Dem_DtcFilterType;
 
 #define DEM_START_SEC_VAR_CLEARED_UNSPECIFIED
@@ -280,6 +282,29 @@ Std_ReturnType Dem_SetDTCFilter(uint8 ClientId, uint8 DTCStatusMask,
     return E_OK;
 }
 
+/* SWS_Dem_01362, 01378. Support depends on configuration, even before
+ * the first event report or after an entry has left primary memory. */
+Std_ReturnType Dem_SetDTCFilterByExtendedDataRecordNumber(
+    uint8 ClientId, Dem_DTCFormatType DTCFormat,
+    uint8 ExtendedDataRecordNumber)
+{
+    if (!Dem_Client(0xc1u, ClientId)) {
+        return E_NOT_OK;
+    }
+    Dem_ResetDtcFilter();
+    if (DTCFormat != DEM_DTC_FORMAT_UDS) {
+        Dem_Error(0xc1u, DEM_E_WRONG_CONFIGURATION);
+        return E_NOT_OK;
+    }
+    if ((ExtendedDataRecordNumber == 0u) ||
+        (ExtendedDataRecordNumber > 0xfdu)) {
+        return E_NOT_OK;
+    }
+    Dem_Filter = (Dem_DtcFilterType){ .Memory = 0u,
+                                      .Record = ExtendedDataRecordNumber };
+    return E_OK;
+}
+
 static boolean Dem_FilterReady(uint8 api, uint8 client, boolean provided)
 {
     if (!Dem_Client(api, client)) {
@@ -300,6 +325,16 @@ static boolean Dem_FilterMatch(uint32 dtc, uint8 *status, sint8 *fdc)
 {
     if (Dem_MemoryOf(dtc) != Dem_Filter.Memory) {
         return FALSE;
+    }
+    if (Dem_Filter.Record != 0u) {
+#ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
+        if (Dem_ExactRecord(dtc, Dem_Filter.Record) ==
+            (AOSAR_DEM_EXTENDED_ELEMENT_COUNT)) {
+            return FALSE;
+        }
+#else
+        return FALSE;
+#endif /* defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT) */
     }
     if (Dem_Filter.WithSeverity &&
         ((Dem_Severity(dtc) & Dem_Filter.Severity) == 0u)) {
@@ -416,6 +451,10 @@ Dem_GetNextFilteredDTCAndSeverity(uint8 ClientId, uint32 *DTC, uint8 *DTCStatus,
                              (DTCSeverity != NULL_PTR) &&
                              (DTCFunctionalUnit != NULL_PTR);
     if (!Dem_FilterReady(0x3du, ClientId, provided)) {
+        return E_NOT_OK;
+    }
+    if (Dem_Filter.Record != 0u) {
+        Dem_Error(0x3du, DEM_E_WRONG_CONDITION);
         return E_NOT_OK;
     }
     uint8 status = 0u;
