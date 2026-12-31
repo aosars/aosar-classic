@@ -7,6 +7,7 @@
  */
 
 #include "Dem.h"
+#include "Dem_Dcm.h"
 #include "Aosar_Dem.h"
 #include <Aosar_DemDtc_Cfg.h>
 #include "Aosar_DemNvM.h"
@@ -187,6 +188,12 @@ static void clear(uint16 origin, uint32 value)
     TEST_ASSERT_EQUAL_UINT8(DEM_BUSY, Dem_SelectDTC(0u, VOLTAGE, 1u, SERVICE));
     Dem_MainFunction();
     TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ClearDTC(0u));
+}
+
+static Std_ReturnType filter_record(uint8 number)
+{
+    return Dem_SetDTCFilterByExtendedDataRecordNumber(0u, DEM_DTC_FORMAT_UDS,
+                                                      number);
 }
 
 #if (STATUS_BYTES == 112u)
@@ -1847,6 +1854,56 @@ static void test_fdc_filter(void)
     Dem_Shutdown();
 }
 
+static void test_supported_records(void)
+{
+    Dem_Init(NULL_PTR);
+#ifdef TEST_NULL_READER
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, filter_record(1u));
+    return;
+#endif /* Invalid ECU fails initialization */
+    set_filter(SERVICE, 0u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, filter_record(0xfdu));
+    dtc_count(0u);
+    no_dtc(DEM_NO_SUCH_ELEMENT);
+    const uint8 invalid[] = { 0u, 0xfeu, 0xffu };
+    for (unsigned i = 0u; i < sizeof(invalid); ++i) {
+        set_filter(PRIMARY, 0u);
+        TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, filter_record(invalid[i]));
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+        no_dtc(E_NOT_OK);
+#endif
+    }
+    TEST_ASSERT_EQUAL_UINT8(E_OK, filter_record(2u));
+#ifdef AOSAR_DEM_CURRENT_FDC
+    supplyCalls = 0u;
+    serviceCalls = 0u;
+    dtc_count(1u);
+    next_dtc(VOLTAGE, 0x50u);
+    TEST_ASSERT_EQUAL_UINT16(0u, supplyCalls);
+    TEST_ASSERT_EQUAL_UINT16(0u, serviceCalls);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, filter_record(0xefu));
+    next_dtc(0xfffffeu, 0x50u);
+#else
+    dtc_count(0u);
+#endif /* defined(AOSAR_DEM_CURRENT_FDC) */
+    no_dtc(DEM_NO_SUCH_ELEMENT);
+    set_filter(PRIMARY, 0u);
+    next_dtc(0x100u, 0x50u);
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(
+        E_NOT_OK, Dem_SetDTCFilterByExtendedDataRecordNumber(1u, 1u, 1u));
+    next_dtc(VOLTAGE, 0x50u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_NOT_OK, Dem_SetDTCFilterByExtendedDataRecordNumber(0u, 0u, 1u));
+    no_dtc(E_NOT_OK);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, filter_record(1u));
+    Dem_Shutdown();
+    boot();
+    no_dtc(E_NOT_OK);
+#endif
+    Dem_Shutdown();
+}
+
 static void test_dtc_filter_errors(void)
 {
     Dem_Init(NULL_PTR);
@@ -2616,6 +2673,9 @@ int main(int argc, char **argv)
         Det_Start();
         uint8 data = 0u;
         uint16 size = 1u;
+        if (strcmp(argv[1], "cold_filter_record") == 0) {
+            return (int)filter_record(1u);
+        }
         if (strcmp(argv[1], "cold_record") == 0) {
             return (int)Dem_GetEventExtendedDataRecordEx(1u, 1u, &data, &size);
         }
@@ -2676,6 +2736,23 @@ int main(int argc, char **argv)
                 return 1;
             }
             return (int)Dem_GetNextFilteredDTCAndFDC(0u, &value, &fdc);
+        }
+        if (strcmp(argv[1], "record_filter_client") == 0) {
+            return (int)Dem_SetDTCFilterByExtendedDataRecordNumber(1u, 1u, 1u);
+        }
+        if (strcmp(argv[1], "record_filter_format") == 0) {
+            return (int)Dem_SetDTCFilterByExtendedDataRecordNumber(0u, 0u, 1u);
+        }
+        if (strcmp(argv[1], "record_filter_severity") == 0) {
+            uint32 code = 0u;
+            uint8 bits = 0u;
+            uint8 unit = 0u;
+            Dem_DTCSeverityType severity = 0u;
+            if (filter_record(1u) != E_OK) {
+                return 1;
+            }
+            return (int)Dem_GetNextFilteredDTCAndSeverity(
+                0u, &code, &bits, &severity, &unit);
         }
         if (strcmp(argv[1], "dtc_filter_format") == 0) {
             return (int)Dem_SetDTCFilter(0u, 0u, 0u, PRIMARY, FALSE, 0u, FALSE);
@@ -2772,6 +2849,9 @@ int main(int argc, char **argv)
         return (int)Dem_GetDTCOfEvent(0u, 1u, &value);
     }
     UNITY_BEGIN();
+#if (STATUS_BYTES != 112u)
+    RUN_TEST(test_supported_records);
+#endif /* Standard and peak storage fixtures */
 #ifdef AOSAR_DEM_MONITOR_FDC_COUNT
     RUN_TEST(test_monitor_fdc);
 #ifdef AOSAR_DEM_CURRENT_FDC

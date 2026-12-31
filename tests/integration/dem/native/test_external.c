@@ -7,6 +7,7 @@
  */
 
 #include "Dem.h"
+#include "Dem_Dcm.h"
 #include <Aosar_DemDtc_Cfg.h>
 #include <Dem_Cfg.h>
 #include <Dem_Externals.h>
@@ -348,6 +349,70 @@ static void test_rejected_pass_then_rise(void)
     expect(2u, 4u, 0x12u);
 }
 
+static void supported_record(uint8 number, uint16 expected)
+{
+    uint16 count = 0xffffu;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetDTCFilterByExtendedDataRecordNumber(
+                                     0u, DEM_DTC_FORMAT_UDS, number));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetNumberOfFilteredDTC(0u, &count));
+    TEST_ASSERT_EQUAL_UINT16(expected, count);
+}
+
+static void test_record_filter(void)
+{
+    uint32 code = 0u;
+    uint8 bits = 0u;
+    /* The primary and user memories both reference record 1. Neither
+     * needs a sample. Each primary DTC appears once, in table order. */
+    for (uint16 n = 1u; n <= 0xfdu; ++n) {
+        const uint16 count = (n == 1u) ? 2u : ((n <= 11u) ? 1u : 0u);
+        supported_record((uint8)n, count);
+        if (n == 1u) {
+            TEST_ASSERT_EQUAL_UINT8(E_OK,
+                                    Dem_GetNextFilteredDTC(0u, &code, &bits));
+            TEST_ASSERT_EQUAL_UINT32(SINGLE, code);
+        }
+        if (count != 0u) {
+            TEST_ASSERT_EQUAL_UINT8(E_OK,
+                                    Dem_GetNextFilteredDTC(0u, &code, &bits));
+            TEST_ASSERT_EQUAL_UINT32(GROUP_CODE, code);
+        }
+        TEST_ASSERT_EQUAL_UINT8(DEM_NO_SUCH_ELEMENT,
+                                Dem_GetNextFilteredDTC(0u, &code, &bits));
+    }
+    TEST_ASSERT_EQUAL_UINT(0u, calls);
+    supported_record(1u, 2u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetNextFilteredDTC(0u, &code, &bits));
+    TEST_ASSERT_EQUAL_UINT32(SINGLE, code);
+    fail_event(2u);
+    uint16 count = 0u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetNumberOfFilteredDTC(0u, &count));
+    TEST_ASSERT_EQUAL_UINT16(2u, count);
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    sint8 fdc = -17;
+    uint8 unit = 11u;
+    Dem_DTCSeverityType severity = 42u;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetNextFilteredDTCAndFDC(0u, &code, &fdc));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetNextFilteredDTCAndSeverity(
+                                          0u, &code, &bits, &severity, &unit));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetNextFilteredDTC(0u, &code, NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT32(SINGLE, code);
+    TEST_ASSERT_EQUAL_INT8(-17, fdc);
+    TEST_ASSERT_EQUAL_UINT8(11u, unit);
+    TEST_ASSERT_EQUAL_UINT8(42u, severity);
+#endif
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetNextFilteredDTC(0u, &code, &bits));
+    TEST_ASSERT_EQUAL_UINT32(GROUP_CODE, code);
+    TEST_ASSERT_BITS(1u, 1u, bits);
+    clear(PRIMARY, GROUP_CODE);
+    supported_record(3u, 1u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetNextFilteredDTC(0u, &code, &bits));
+    TEST_ASSERT_EQUAL_UINT32(GROUP_CODE, code);
+    TEST_ASSERT_BITS(1u, 0u, bits);
+}
+
 static void test_locked_records(void)
 {
     fail_event(1u);
@@ -363,6 +428,7 @@ static void test_locked_records(void)
     TEST_ASSERT_EQUAL_UINT8(DEM_BUFFER_TOO_SMALL,
                             Dem_GetNextExtendedDataRecord(0u, data, &size));
     const unsigned before = calls;
+    supported_record(3u, 1u);
     voltage = 0x45u;
     pass_event(1u);
     uint8 bits = 0u;
@@ -372,6 +438,11 @@ static void test_locked_records(void)
     fail_event(2u);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetStatusOfDTC(0u, &bits));
     TEST_ASSERT_BITS(9u, 9u, bits);
+    uint32 code = 0u;
+    uint8 live = 0u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetNextFilteredDTC(0u, &code, &live));
+    TEST_ASSERT_EQUAL_UINT32(GROUP_CODE, code);
+    TEST_ASSERT_EQUAL_UINT8(bits, live);
     TEST_ASSERT_EQUAL_UINT(before, calls);
     TEST_ASSERT_EQUAL_UINT8(DEM_BUSY, Dem_ClearDTC(0u));
     size = sizeof(data);
@@ -1285,6 +1356,7 @@ int main(void)
 #ifndef AOSAR_DEM_NVM_EXTERNAL_BYTES
     RUN_TEST(test_combined_edges);
 #endif /* !defined(AOSAR_DEM_NVM_EXTERNAL_BYTES) */
+    RUN_TEST(test_record_filter);
     RUN_TEST(test_selected_records);
     RUN_TEST(test_failed_reader_and_clear);
     RUN_TEST(test_threshold_and_origins);

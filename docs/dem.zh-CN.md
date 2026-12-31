@@ -253,6 +253,23 @@ Dem 保留 RAM 变更供关机保存。关机写失败则冻结整块，等待�
 主机同步完成查询。无效格式或存储区上报 `DEM_E_WRONG_CONFIGURATION`。
 客户端 0 设置失败或重新初始化会使筛选失效。其他客户端的调用不影响原筛选。
 
+### 按支持的扩展记录筛选
+
+包含 [Dem_Dcm.h](../bsw/system/Dem/include/Dem_Dcm.h)，调用
+`Dem_SetDTCFilterByExtendedDataRecordNumber(0u, DEM_DTC_FORMAT_UDS, number)`
+执行 UDS 0x19/0x1A 的 Dem 侧查询。用同一客户端调用 `Dem_GetNumberOfFilteredDTC`
+和 `Dem_GetNextFilteredDTC`。主区每个匹配码按表序只返回一次，状态实时合并并应用掩码。
+只要配置引用了该记录，采集前、置换后和清除后都能匹配。查询不调用数据读取函数，
+也不改变所选记录或记录锁。
+
+0x01～0xFD 均为精确编号，范围内未配置的编号可成功设置空筛选。主区配置上限为
+0xEF，更大的用户区编号不会产生匹配。0、0xFE 和 0xFF 返回 `E_NOT_OK` 并使
+客户端 0 的筛选失效。两种 DTC 筛选设置都会重启遍历。严重度和 FDC 迭代接口
+要求先调用 `Dem_SetDTCFilter`，不会推进记录筛选。参见
+[R26-11 Dem 第 218～221、284 页](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=218)。
+[Dcm 应答处理](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticCommunicationManager.pdf#page=125)
+包括无匹配时返回 NRC 0x31，尚不在本配置范围内。
+
 ### 故障检测计数器
 
 将 `Dem_SetDTCFilter` 最后一个参数设为 `TRUE`，在原有条件上增加实时 FDC
@@ -340,7 +357,8 @@ DMC 版本 23、24 及其派生布局保存两个峰值，包括尚未入槽的�
 两个字段独立判断，未配置的字段返回零。功能单元范围为 0～255。
 
 `Dem_GetNextFilteredDTCAndSeverity` 返回下一条匹配的 DTC、可用状态、严重度和
-功能单元。即使关闭严重度筛选，它也与 `Dem_GetNextFilteredDTC` 共用游标。
+功能单元。调用 `Dem_SetDTCFilter` 后，即使关闭严重度筛选，它也与
+`Dem_GetNextFilteredDTC` 共用游标。
 两个接口仅枚举已映射的码，均不改变已选 DTC 或记录锁。读取被拒绝时保留输出和游标。
 
 清除待决期间，两项按选码读取的服务均返回 `DEM_BUSY`。存储区未知时返回

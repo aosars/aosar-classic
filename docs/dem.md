@@ -353,6 +353,25 @@ reports `DEM_E_WRONG_CONFIGURATION`. Rejection for client 0 or
 reinitialization invalidates the filter. Calls for another client
 leave it intact.
 
+### Filter by supported extended record
+
+Include [Dem_Dcm.h](../bsw/system/Dem/include/Dem_Dcm.h) and call
+`Dem_SetDTCFilterByExtendedDataRecordNumber(0u, DEM_DTC_FORMAT_UDS, number)`
+for the Dem part of UDS 0x19/0x1A. Use `Dem_GetNumberOfFilteredDTC` and
+`Dem_GetNextFilteredDTC` on the same client. Each matching primary DTC
+appears once in table order with its live, masked status. A record
+reference suffices before capture, after displacement and after clear.
+The query does not call data readers or change the selected record or lock.
+
+Numbers 0x01–0xFD are exact. An unsupported number in this range sets
+an empty filter. Primary tables end at 0xEF, so user records cannot add
+matches above that limit. Zero, 0xFE and 0xFF return `E_NOT_OK` and
+invalidate client 0's filter. Setting either DTC filter restarts traversal.
+The severity and FDC iterators require `Dem_SetDTCFilter` and cannot
+advance a record filter. See [R26-11 Dem, pp. 218–221 and 284](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=218).
+[Dcm response handling](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticCommunicationManager.pdf#page=125)
+including NRC 0x31 for no matches is outside this profile.
+
 ### Fault detection counter
 
 Set the final argument of `Dem_SetDTCFilter` to `TRUE` to require
@@ -471,8 +490,9 @@ event or stored entry. An absent field reads as zero, independently of
 the other field. The functional unit ranges from 0 to 255.
 
 `Dem_GetNextFilteredDTCAndSeverity` returns the next matching code,
-available status, severity and functional unit. It shares the cursor
-with `Dem_GetNextFilteredDTC` even when severity filtering is off.
+available status, severity and functional unit. After `Dem_SetDTCFilter`,
+it shares the cursor with `Dem_GetNextFilteredDTC` even when severity
+filtering is off.
 Both enumerate only mapped codes. Neither changes the selected DTC
 or record lock. A rejected read preserves the outputs and cursor.
 

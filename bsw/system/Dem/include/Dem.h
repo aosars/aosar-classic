@@ -427,7 +427,8 @@ Std_ReturnType Dem_GetNextFilteredDTCAndFDC(uint8 ClientId, uint32 *DTC,
                                             sint8 *DTCFaultDetectionCounter);
 
 /**
- * @brief Advance the same cursor as Dem_GetNextFilteredDTC.
+ * @brief Advance the status filter set by Dem_SetDTCFilter.
+ * @note A supported-record filter is rejected without advancing it.
  * @param[in] ClientId Serial host client 0.
  * @param[out] DTC Three-byte UDS code on success.
  * @param[out] DTCStatus Combined status masked by the memory on success.

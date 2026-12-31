@@ -9,7 +9,8 @@ target_link_libraries(aosar_dem PUBLIC AOSAR::ConfigHeaders
 target_sources(aosar_dem PUBLIC
     FILE_SET HEADERS
     BASE_DIRS include
-    FILES include/Dem.h include/SchM_Dem.h include/Rte_Dem_Type.h
+    FILES include/Dem.h include/Dem_Dcm.h include/SchM_Dem.h
+        include/Rte_Dem_Type.h
 )
 target_include_directories(aosar_dem PRIVATE config)
 if(AOSAR_ENABLE_DEM_STATUS)

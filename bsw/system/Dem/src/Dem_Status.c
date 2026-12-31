@@ -2555,10 +2555,8 @@ Std_ReturnType Dem_GetEventExtendedDataRecordEx(Dem_EventIdType EventId,
 #ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
     const uint32 dtc = Dem_EventDtc(event);
     if (dtc < (AOSAR_DEM_DTC_COUNT)) {
-        const uint32 start = Dem_FirstElement(dtc, RecordNumber);
+        const uint32 start = Dem_ExactRecord(dtc, RecordNumber);
         if ((start < (AOSAR_DEM_EXTENDED_ELEMENT_COUNT)) &&
-            (Aosar_DemExtendedElements[start].DtcIndex == dtc) &&
-            (Aosar_DemExtendedElements[start].RecordNumber == RecordNumber) &&
             Dem_RecordResident(dtc)) {
             return Dem_ReadExtended(start, Dem_RecordLength(start), DestBuffer,
                                     BufSize, FALSE);
