@@ -1506,14 +1506,27 @@ DID、元素顺序、宽度和读取函数，即使正式记录仅驻留 RAM 也
 新布局 ID 须绑定基础配置、两个版本号、事件顺序、FDC 来源、操作循环和元素映射。
 显式初始化或在 Dem 外部迁移。省略该宏可保留原布局。
 
+跨重启保存运行循环计数时，先启用循环计数器，再在 `Aosar_DemNvM_Cfg.h` 中
+同时定义下列两项。只在 RAM 中计数时省略这两项，版本 9～24 保持原布局。
+
+- `AOSAR_DEM_NVM_CYCLE_BASE` 填追加计数前的有序版本（9～24），保留前面各段的宏。
+  基础版本为奇数时将 `AOSAR_DEM_NVM_STATE_VERSION` 设为 25，偶数时设为 26。
+- `AOSAR_DEM_NVM_CYCLE_STRIDE` 填 3，启用已测试循环计数时填 5。
+  将 `AOSAR_DEM_NVM_RECORD` 增加步长乘以 `AOSAR_DEM_NVM_ENTRY_COUNT`，
+  包括空槽。核对块容量。例如，四槽、137 字节的版本 24 记录启用五项计数后为
+  157 字节的版本 26 记录。
+
+按基础布局、版本、步长、存储区顺序及容量、事件循环和计数元素映射更新所有布局 ID。
+首次使用须显式初始化或由应用迁移。详见[计数段](dem.zh-CN.md#整块边界)。
+
 使用编号 5 时，在 `Aosar_DemDtc_Cfg.h` 中将
 `AOSAR_DEM_OCCURRENCE` 定义为 `STD_ON`，否则省略该宏。
 若开启计数但没有映射记录使用编号 5，配置检查会拒绝该配置。
 开启计数后，每个存储区提供 `Aosar_DemOccurrenceType Occurrence` 字段，
 按[计数策略](dem.zh-CN.md#发生次数)选择 `AOSAR_DEM_PROCESS_OCCCTR_CDTC`（0）
-或 `AOSAR_DEM_PROCESS_OCCCTR_TF`（1）。此配置面向非 OBD UDS，计数使用 RAM 或 DMC 版本 10、12、14、16、18、20、22、24。
+或 `AOSAR_DEM_PROCESS_OCCCTR_TF`（1）。此配置面向非 OBD UDS，计数使用 RAM 或 DMC 版本 10、12、14、16、18、20、22、24、26。
 
-版本 10、12、14、16、18、20、22 和 24 统计循环配置中 `Adaptable` 为真且所属存储区采用 CDTC 策略的映射事件数。
+版本 10、12、14、16、18、20、22、24 和 26 统计循环配置中 `Adaptable` 为真且所属存储区采用 CDTC 策略的映射事件数。
 大于零时在 DTC 头文件中把 `AOSAR_DEM_OCCURRENCE_ADAPTABLE_COUNT` 定义为该数值。
 组合条目中的每个符合条件的成员单独计入。数量为零、仅用 RAM 或采用早期版本时省略此宏。
 Dem 在 PreInit 接受上报前核对数量。该值仅决定启动所需 RAM。
@@ -1561,7 +1574,7 @@ Classic 按镜像格式和原生状态支持推导 `DEM_OWNS_BLOCK`。
 原生和 Generic 构建均拒绝预定义该宏，即使取值为 `STD_OFF`。
 仅管理计数的客户端必须保留应用持有的其他状态。
 
-布局 ID、DMC 版本（2～5、9～24）、分段数量和记录长度须匹配。只计算启用的段，
+布局 ID、DMC 版本（2～5、9～26）、分段数量和记录长度须匹配。只计算启用的段，
 仅注册灯 ID 不占存储空间。两端检查字段位宽、表容量、组合和可选 FDC 设置。
 目标端单独变更的表初始化值仍须另行核对。
 

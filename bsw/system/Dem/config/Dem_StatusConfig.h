@@ -49,6 +49,19 @@ _Static_assert((AOSAR_DEM_FDC_MAXIMA) == STD_ON,
                "Invalid Dem FDC maxima switch");
 #endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
 
+#ifdef AOSAR_DEM_NVM_CYCLE_BASE
+#ifndef AOSAR_DEM_CYCLE_COUNTERS
+#error "Nonvolatile Dem cycle counters require cycle elements"
+#endif /* !defined(AOSAR_DEM_CYCLE_COUNTERS) */
+#ifdef AOSAR_DEM_TESTED_CYCLES
+_Static_assert((AOSAR_DEM_NVM_CYCLE_STRIDE) == 5u,
+               "Invalid Dem tested counter stride");
+#else
+_Static_assert((AOSAR_DEM_NVM_CYCLE_STRIDE) == 3u,
+               "Invalid Dem cycle counter stride");
+#endif /* defined(AOSAR_DEM_TESTED_CYCLES) */
+#endif /* defined(AOSAR_DEM_NVM_CYCLE_BASE) */
+
 #ifdef AOSAR_DEM_CYCLE_COUNTERS
 #ifndef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
 #error "Dem cycle counters require extended elements"
@@ -387,7 +400,8 @@ _Static_assert((AOSAR_DEM_NVM_RECORD) ==
                     ((uint32)DEM_EVENT_BYTES * (AOSAR_DEM_EVENT_COUNT)) +
                     DEM_FIRST_ROWS + (2UL * DEM_AGING_ROWS) +
                     (2UL * DEM_LAMP_ROWS) + DEM_ENTRY_BYTES + DEM_FRAME_BYTES +
-                    DEM_PRESTORE_BYTES + DEM_EXTERNAL_BYTES + DEM_FDC_BYTES),
+                    DEM_PRESTORE_BYTES + DEM_EXTERNAL_BYTES + DEM_FDC_BYTES +
+                    DEM_COUNT_BYTES),
                "Invalid Dem status storage");
 #endif /* defined(AOSAR_NATIVE_DEM_NVM) */
 

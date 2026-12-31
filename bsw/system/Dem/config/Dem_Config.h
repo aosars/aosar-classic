@@ -22,6 +22,27 @@
 #ifdef AOSAR_NATIVE_DEM_NVM
 #include "Aosar_DemNvM_Cfg.h"
 /* A counter-only client must preserve the optional tails verbatim. */
+#if defined(AOSAR_DEM_NVM_CYCLE_BASE) != \
+    defined(AOSAR_DEM_NVM_CYCLE_STRIDE)
+#error "Incomplete Dem nonvolatile cycle counters"
+#elif defined(AOSAR_DEM_NVM_CYCLE_BASE)
+#ifndef AOSAR_DEM_NVM_ENTRY_COUNT
+#error "Nonvolatile Dem cycle counters require ordered entries"
+#endif /* !defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
+#define DEM_CYCLE_BASE (AOSAR_DEM_NVM_CYCLE_BASE)
+#define DEM_COUNT_BYTES \
+    ((uint32)(AOSAR_DEM_NVM_ENTRY_COUNT) * (AOSAR_DEM_NVM_CYCLE_STRIDE))
+_Static_assert((DEM_CYCLE_BASE >= 9u) && (DEM_CYCLE_BASE <= 24u) &&
+                   ((AOSAR_DEM_NVM_STATE_VERSION) ==
+                    (25u + ((DEM_CYCLE_BASE - 9u) % 2u))) &&
+                   (((AOSAR_DEM_NVM_CYCLE_STRIDE) == 3u) ||
+                    ((AOSAR_DEM_NVM_CYCLE_STRIDE) == 5u)),
+               "Invalid Dem cycle counter layout");
+#else
+#define DEM_CYCLE_BASE  (AOSAR_DEM_NVM_STATE_VERSION)
+#define DEM_COUNT_BYTES 0u
+#endif /* defined(AOSAR_DEM_NVM_CYCLE_BASE) */
+
 #ifdef AOSAR_DEM_NVM_FDC_BASE
 #ifndef AOSAR_DEM_NVM_ENTRY_COUNT
 #error "Nonvolatile Dem FDC peaks require ordered entries"
@@ -29,11 +50,11 @@
 #define DEM_FDC_BASE  (AOSAR_DEM_NVM_FDC_BASE)
 #define DEM_FDC_BYTES (2u * (uint32)(AOSAR_DEM_NVM_EVENTS))
 _Static_assert((DEM_FDC_BASE >= 9u) && (DEM_FDC_BASE <= 22u) &&
-                   ((AOSAR_DEM_NVM_STATE_VERSION) ==
+                   (DEM_CYCLE_BASE ==
                     (23u + ((DEM_FDC_BASE - 9u) % 2u))),
                "Invalid Dem FDC storage version");
 #else
-#define DEM_FDC_BASE  (AOSAR_DEM_NVM_STATE_VERSION)
+#define DEM_FDC_BASE  DEM_CYCLE_BASE
 #define DEM_FDC_BYTES 0u
 #endif /* defined(AOSAR_DEM_NVM_FDC_BASE) */
 
@@ -239,7 +260,7 @@ _Static_assert(((DEM_PREFIX_VERSION == DEM_ORDERED_BASE) ||
 /* Even opaque state needs one origin and its declared slots. */
 #define DEM_MIN_ENTRY_BYTES \
     (2UL + DEM_FRAME_BYTES + DEM_PRESTORE_BYTES + DEM_EXTERNAL_BYTES + \
-     DEM_FDC_BYTES + \
+     DEM_FDC_BYTES + DEM_COUNT_BYTES + \
      (((DEM_PREFIX_VERSION == DEM_ORDERED_BASE) ? 2UL : 3UL) * \
       (AOSAR_DEM_NVM_ENTRY_COUNT)))
 #elif defined(AOSAR_DEM_NVM_STATE_VERSION)

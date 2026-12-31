@@ -1703,7 +1703,7 @@ in v3 and a target-only definition in v9, then verifies recovery.
 `test_poll_initialization` compares the failed initialization write to
 a full clean record. `test_early_first` keeps that failure visible
 through a successful first write. `test_shared_failure` changes just
-one restored v3 or v9–v24 counter and checks every byte including the CRC.
+one restored v3 or v9–v26 counter and checks every byte including the CRC.
 Zero-slot v9 clients also link without a backend (E13 and V01).
 A separate C99 check covered eight [v9 development samples](dem.md#evidence-and-limits)
 with the original generated Dem tables and shutdown images.
@@ -1746,7 +1746,7 @@ retains the 00579 deviation. The counter-only fixture checks that
 a write preserves all 14 peak bytes in both versions.
 
 E14 covers [operation cycle counters](dem.md#operation-cycle-counters)
-in RAM. `test_cycle_counts` covers a combined member reaching the failed
+with optional storage. `test_cycle_counts` covers a combined member reaching the failed
 threshold, untested and dependent cycles, separate origins and locked
 retries (00772, 00773, 00777, 00781). `test_cycle_order` checks fresh
 admission, reordering, displacement and restore. `test_cycle_limits`
@@ -1758,6 +1758,14 @@ partly passed, fully passed and failed groups on event and locked DTC
 reads (01402, 01403). `test_tested_limits` saturates both counters
 at 255 (01404, 01405). Absence, displacement, aging and restore cover
 the residency restriction (01406, 01407).
+
+E04, E09 and E14 share v25 and v26 recovery evidence. `test_saved_cycles`
+checks saved counts during first-write compaction, shutdown retry, clear
+and readmission, and cycle end across restart (00341, 01237, 01238).
+`test_invalid_cycles` reseals eight invalid rows and checks whole-block
+reset and repair (00339 and 00578 remain P). `test_mixed_cycles` combines
+external records and peaks with three- or five-byte count rows.
+`test_shared_failure` preserves these rows in debounce-only builds.
 
 E14 keeps the API and ECUC rows at P. The profile supports thirteen internal
 values and external readers. Event reads use 0x01 to 0xEF. Reentrancy and full ECUC
@@ -2062,7 +2070,7 @@ SWS_Dem_00579 is D. The host acts on failed NvM writes. It rolls back
 the staged first write and allows a failed shutdown to be retried.
 `test_retry` checks that neither failure resamples the frame.
 
-H covers a serial host with client 0 and DMC v2–v5 or v9–v24 for stored state.
+H covers a serial host with client 0 and DMC v2–v5 or v9–v26 for stored state.
 SWS_Dem_00339, SWS_Dem_00578 and SWS_Dem_00102 retain P. Only the
 native owner repairs all state in its single block. Counter-only mode
 requires the application to recover shared data. Service definitions

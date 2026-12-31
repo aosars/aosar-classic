@@ -54,7 +54,8 @@ static const uint8 expected[AOSAR_DEM_NVM_BYTES] = {
     0x50u, 0x00u, 0x01u, 0xfeu,
     0xffu, 0x50u, 0x00u, 0x01u,
 #if (AOSAR_DEM_NVM_STATE_VERSION) == 22u || \
-    (AOSAR_DEM_NVM_STATE_VERSION) == 24u
+    (AOSAR_DEM_NVM_STATE_VERSION) == 24u || \
+    (AOSAR_DEM_NVM_STATE_VERSION) == 26u
     0xffu, 0xffu, 0x2fu, 0x00u,
     0x01u, 0x02u, 0x01u, 0x02u,
     0x00u, 0xffu, 0x01u, 0x00u,
@@ -64,12 +65,18 @@ static const uint8 expected[AOSAR_DEM_NVM_BYTES] = {
     0x01u, 0x00u, 0x01u, 0xe7u,
 #ifdef AOSAR_DEM_NVM_FDC_BASE
     84u, 127u, 0u, 42u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u, 2u,
+#ifdef AOSAR_DEM_NVM_CYCLE_BASE
+    3u, 4u, 1u, 1u, 2u, 0u, 2u, 2u, 0u, 2u,
+    0x9bu, 0xe0u, 0xbdu, 0x8bu
+#else
     0x0eu, 0xaeu, 0x7bu, 0x8au
+#endif /* defined(AOSAR_DEM_NVM_CYCLE_BASE) */
 #else
     0xc1u, 0xfbu, 0x09u, 0x36u
 #endif /* defined(AOSAR_DEM_NVM_FDC_BASE) */
 #elif (AOSAR_DEM_NVM_STATE_VERSION) == 21u || \
-    (AOSAR_DEM_NVM_STATE_VERSION) == 23u
+    (AOSAR_DEM_NVM_STATE_VERSION) == 23u || \
+    (AOSAR_DEM_NVM_STATE_VERSION) == 25u
     0xffu, 0xffu, 0x2fu, 0x00u,
     0x01u, 0x02u, 0x01u, 0x02u,
     0x00u, 0x01u, 0x00u, 0x01u,
@@ -79,8 +86,13 @@ static const uint8 expected[AOSAR_DEM_NVM_BYTES] = {
     0x01u, 0xe7u,
 #ifdef AOSAR_DEM_NVM_FDC_BASE
     84u, 127u, 0u, 42u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u, 2u,
+#ifdef AOSAR_DEM_NVM_CYCLE_BASE
+    3u, 4u, 1u, 0u, 2u, 2u, 0u, 0u,
+    0xffu, 0xbfu, 0xbfu, 0x1cu
+#else
     0x00u, 0x00u,
     0xaeu, 0xdeu, 0x5fu, 0xa2u
+#endif /* defined(AOSAR_DEM_NVM_CYCLE_BASE) */
 #else
     0x00u, 0x00u,
     0x3eu, 0x53u, 0x80u, 0xa9u

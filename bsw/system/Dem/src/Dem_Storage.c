@@ -123,8 +123,9 @@ static sint16 Dem_Decode(uint32 slot)
 
 #ifdef AOSAR_DEM_NVM_ENTRY_COUNT
 /* Each origin has count, overflow and Capacity slots. Optional tails
- * follow in order: frames, candidates, external records and FDC peaks. */
-#define DEM_PEAK_OFFSET      ((AOSAR_DEM_NVM_RECORD) - 4u - DEM_FDC_BYTES)
+ * hold frames, candidates, external records, FDC peaks and cycle counts. */
+#define DEM_COUNT_OFFSET     ((AOSAR_DEM_NVM_RECORD) - 4u - DEM_COUNT_BYTES)
+#define DEM_PEAK_OFFSET      (DEM_COUNT_OFFSET - DEM_FDC_BYTES)
 #define DEM_EXT_FLAGS        (DEM_PEAK_OFFSET - DEM_EXTERNAL_BYTES)
 #define DEM_CANDIDATE_OFFSET (DEM_EXT_FLAGS - DEM_PRESTORE_BYTES)
 #define DEM_ENTRY_OFFSET \
@@ -139,6 +140,37 @@ static uint32 Dem_OriginOffset(uint32 memory)
     }
     return offset;
 }
+
+#ifdef AOSAR_DEM_NVM_CYCLE_BASE
+/* The tail follows the same slot order without the two origin bytes. */
+static uint32 Dem_CountRow(uint32 memory, uint32 pos)
+{
+    uint32 index = pos;
+    for (uint32 i = 0u; i < memory; ++i) {
+        index += Aosar_DemMemories[i].Capacity;
+    }
+    return DEM_COUNT_OFFSET + (index * (AOSAR_DEM_NVM_CYCLE_STRIDE));
+}
+
+static boolean Dem_ValidCounts(uint32 row, boolean occupied)
+{
+    const uint8 last = NvM_Block.Ram[row];
+    const uint8 first = NvM_Block.Ram[row + 1u];
+    const uint8 failed = NvM_Block.Ram[row + 2u];
+    if ((!occupied && (first != 0u)) || (last > first) || (failed > first)) {
+        return FALSE;
+    }
+#ifdef AOSAR_DEM_TESTED_CYCLES
+    const uint8 testedLast = NvM_Block.Ram[row + 3u];
+    const uint8 testedFirst = NvM_Block.Ram[row + 4u];
+    if ((testedFirst > first) || (failed > testedFirst) ||
+        (testedLast > last) || (testedLast > testedFirst)) {
+        return FALSE;
+    }
+#endif /* defined(AOSAR_DEM_TESTED_CYCLES) */
+    return TRUE;
+}
+#endif /* defined(AOSAR_DEM_NVM_CYCLE_BASE) */
 
 static uint32 Dem_Slot(uint32 offset, uint32 pos)
 {
@@ -392,6 +424,11 @@ static boolean Dem_ValidEntries(void)
         }
         for (uint32 j = 0u; j < capacity; ++j) {
             const uint32 key = Dem_Key(offset, j);
+#ifdef AOSAR_DEM_NVM_CYCLE_BASE
+            if (!Dem_ValidCounts(Dem_CountRow(i, j), j < count)) {
+                return FALSE;
+            }
+#endif /* defined(AOSAR_DEM_NVM_CYCLE_BASE) */
 #ifdef AOSAR_DEM_OCCURRENCE
             if ((j < count) !=
                 (NvM_Block.Ram[Dem_Slot(offset, j) + 2u] != 0u)) {
@@ -930,9 +967,19 @@ boolean Dem_Restore(void)
         state->Overflow = NvM_Block.Ram[offset + 1u] != 0u;
         for (uint32 j = 0u; j < state->Count; ++j) {
             state->Codes[j] = (uint16)(Dem_Key(offset, j) - 1u);
-#ifdef AOSAR_DEM_CYCLE_COUNTERS
+#ifdef AOSAR_DEM_NVM_CYCLE_BASE
+            const uint32 row = Dem_CountRow(i, j);
+            Dem_CycleCountsType *counts = &state->Cycles[j];
+            counts->SinceLast = NvM_Block.Ram[row];
+            counts->SinceFirst = NvM_Block.Ram[row + 1u];
+            counts->Failed = NvM_Block.Ram[row + 2u];
+#ifdef AOSAR_DEM_TESTED_CYCLES
+            counts->TestedLast = NvM_Block.Ram[row + 3u];
+            counts->TestedFirst = NvM_Block.Ram[row + 4u];
+#endif /* defined(AOSAR_DEM_TESTED_CYCLES) */
+#elif defined(AOSAR_DEM_CYCLE_COUNTERS)
             state->Cycles[j] = (Dem_CycleCountsType){ 0u };
-#endif /* defined(AOSAR_DEM_CYCLE_COUNTERS) */
+#endif /* Stored or volatile cycle counts */
 #ifdef AOSAR_DEM_OCCURRENCE
             state->Occurrences[j] = NvM_Block.Ram[Dem_Slot(offset, j) + 2u];
 #endif /* defined(AOSAR_DEM_OCCURRENCE) */
@@ -1159,6 +1206,26 @@ static void Dem_EncodeFrame(uint32 dtc, uint8 stored)
 }
 #endif /* defined(AOSAR_DEM_NVM_FREEZE_BYTES) */
 
+#ifdef AOSAR_DEM_NVM_CYCLE_BASE
+static void Dem_EncodeCounts(uint32 memory, uint32 pos)
+{
+    const Dem_MemoryStateType *state = &Dem_Memories[memory];
+    const uint32 row = Dem_CountRow(memory, pos);
+    /* Capacity can exceed the number of allocated RAM entries. */
+    Dem_CycleCountsType counts = { 0u };
+    if (pos < state->Count) {
+        counts = state->Cycles[pos];
+    }
+    Dem_PutByte(row, counts.SinceLast);
+    Dem_PutByte(row + 1u, counts.SinceFirst);
+    Dem_PutByte(row + 2u, counts.Failed);
+#ifdef AOSAR_DEM_TESTED_CYCLES
+    Dem_PutByte(row + 3u, counts.TestedLast);
+    Dem_PutByte(row + 4u, counts.TestedFirst);
+#endif /* defined(AOSAR_DEM_TESTED_CYCLES) */
+}
+#endif /* defined(AOSAR_DEM_NVM_CYCLE_BASE) */
+
 static void Dem_EncodeEvent(uint32 index)
 {
     const uint32 offset = DEM_EVENT_OFFSET + (DEM_EVENT_BYTES * index);
@@ -1274,12 +1341,29 @@ static void Dem_StoreKey(uint32 dtc, uint32 victim)
                 const uint32 saved =
                     Dem_Read(Dem_Slot(offset, i), DEM_ENTRY_STRIDE);
                 Dem_Write(Dem_Slot(offset, next), DEM_ENTRY_STRIDE, saved);
+#ifdef AOSAR_DEM_NVM_CYCLE_BASE
+                const uint32 src = Dem_CountRow(memory, i);
+                const uint32 dst = Dem_CountRow(memory, next);
+                for (uint32 k = 0u; k < (AOSAR_DEM_NVM_CYCLE_STRIDE); ++k) {
+                    NvM_Block.Ram[dst + k] = NvM_Block.Ram[src + k];
+                }
+#endif /* defined(AOSAR_DEM_NVM_CYCLE_BASE) */
             }
             ++next;
         } else {
             /* Move a rearmed key to the end. */
         }
     }
+#ifdef AOSAR_DEM_NVM_CYCLE_BASE
+    /* SWS_Dem_01237. New admissions start at zero. Also clear any
+     * vacated row when a rearmed key and its victim were both saved. */
+    for (uint32 i = next; i < count; ++i) {
+        const uint32 row = Dem_CountRow(memory, i);
+        for (uint32 k = 0u; k < (AOSAR_DEM_NVM_CYCLE_STRIDE); ++k) {
+            NvM_Block.Ram[row + k] = 0u;
+        }
+    }
+#endif /* defined(AOSAR_DEM_NVM_CYCLE_BASE) */
     const uint32 slot = Dem_Slot(offset, next);
     Dem_Write(slot, 2u, dtc + 1u);
 #ifdef AOSAR_DEM_OCCURRENCE
@@ -1412,6 +1496,9 @@ boolean Dem_Save(void)
             const uint32 key =
                 (j < state->Count) ? ((uint32)state->Codes[j] + 1u) : 0u;
             const uint32 slot = Dem_Slot(offset, j);
+#ifdef AOSAR_DEM_NVM_CYCLE_BASE
+            Dem_EncodeCounts(i, j);
+#endif /* defined(AOSAR_DEM_NVM_CYCLE_BASE) */
 #ifdef AOSAR_DEM_OCCURRENCE
             Dem_PutByte(slot + 2u,
                         (j < state->Count) ? state->Occurrences[j] : 0u);

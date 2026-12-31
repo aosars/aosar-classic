@@ -168,6 +168,31 @@ function(saved_external base det immediate)
             run_dem(${det})
             accept_config()
         endif()
+        # Stack both optional tails over external records.
+        file(READ "${block}" no_counts)
+        if(base EQUAL 9)
+            set(stride 5)
+        else()
+            set(stride 3)
+        endif()
+        math(EXPR size "${length} + 14 + 2 * ${stride}")
+        math(EXPR peaks "${version} + 2")
+        math(EXPR stored "${peaks} + 2")
+        string(CONCAT storage "STATE_VERSION ${stored}u\n"
+            "#define AOSAR_DEM_NVM_FDC_BASE ${version}u\n"
+            "#define AOSAR_DEM_NVM_CYCLE_BASE ${peaks}u\n"
+            "#define AOSAR_DEM_NVM_CYCLE_STRIDE ${stride}u")
+        change("${block}" "STATE_VERSION ${version}u" "${storage}")
+        change("${block}" "NVM_RECORD ${length}u" "NVM_RECORD ${size}u")
+        run_dem(${det})
+        accept_config()
+        if(base EQUAL 10)
+            reject_change("${block}" "CYCLE_STRIDE 3u" "CYCLE_STRIDE 5u"
+                "Invalid Dem cycle counter stride")
+            reject_change("${keys}" "${cnt}" ""
+                "Nonvolatile Dem cycle counters require cycle elements")
+        endif()
+        write_input("${block}" "${no_counts}")
         write_input("${keys}" "${peak_header}")
         write_input("${dtc}" "${peak_table}")
         # Append two peaks per event without moving the stored samples.
