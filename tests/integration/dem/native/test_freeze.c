@@ -475,6 +475,41 @@ static void test_filter_sequence(void)
     }
 }
 
+#ifdef AOSAR_DEM_DTC_SUPPRESSION
+static void test_hidden_frames(void)
+{
+#ifdef TEST_FRAME_POLICIES
+    const uint8 number = 0x10u;
+#else
+    const uint8 number = 1u;
+#endif
+    selected(PRIMARY, GROUP_CODE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectFreezeFrameData(0u, number));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetDTCSuppression(0u, TRUE));
+    fail_event(1u);
+    start_filter(0u);
+    filter_end();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
+    uint32 total = 42u;
+    uint16 size = 1u;
+    uint8 data = 0x5au;
+    TEST_ASSERT_EQUAL_UINT8(DEM_WRONG_DTC,
+                            Dem_GetSizeOfFreezeFrameSelection(0u, &total));
+    TEST_ASSERT_EQUAL_UINT32(42u, total);
+    TEST_ASSERT_EQUAL_UINT8(DEM_WRONG_DTC,
+                            Dem_GetNextFreezeFrameData(0u, &data, &size));
+    TEST_ASSERT_EQUAL_UINT16(1u, size);
+    TEST_ASSERT_EQUAL_UINT8(0x5au, data);
+    const unsigned before = calls;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetDTCSuppression(0u, FALSE));
+    snapshot_size(10u);
+    snapshot_group(number, 0x12u, FALSE);
+    TEST_ASSERT_EQUAL_UINT(before, calls);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCRecordUpdate(0u));
+    verify_frame_list();
+}
+#endif /* defined(AOSAR_DEM_DTC_SUPPRESSION) */
+
 static void test_snapshot_read(void)
 {
 #ifdef TEST_FRAME_POLICIES
@@ -2033,6 +2068,9 @@ int main(void)
     UNITY_BEGIN();
     RUN_TEST(test_snapshot_numbers);
     RUN_TEST(test_snapshot_read);
+#ifdef AOSAR_DEM_DTC_SUPPRESSION
+    RUN_TEST(test_hidden_frames);
+#endif
     RUN_TEST(test_filter_lifecycle);
     RUN_TEST(test_filter_sequence);
     RUN_TEST(test_locked_snapshot_retry);

@@ -56,6 +56,20 @@ if(cross)
 endif()
 run_dem(ON)
 
+# The cycle header exposes the optional APIs to all Dem.h users.
+if(cross)
+    reject_target("${policy}" "${cycle_guard}" "${visible_switch}"
+        "Inconsistent AOSAR_DEM_DTC_SUPPRESSION")
+endif()
+change("${policy}" "${cycle_guard}" "${visible_switch}")
+accept_config()
+reject_change("${policy}" "${suppression}"
+    "#define AOSAR_DEM_DTC_SUPPRESSION STD_OFF" "Invalid Dem suppression switch")
+if(cross)
+    reject_target("${policy}" "${visible_switch}" "${cycle_guard}"
+        "Inconsistent AOSAR_DEM_DTC_SUPPRESSION")
+endif()
+
 # ECUC_Dem_00790. Only an explicit STD_ON narrows the clear scope.
 set(combine "#define AOSAR_DEM_COMBINE_ON_STORAGE STD_ON")
 set(limited "${combine}\n#define AOSAR_DEM_ONLY_CLEAR_ALL_DTCS STD_ON")
@@ -75,6 +89,11 @@ if(cross)
         "Inconsistent AOSAR_DEM_ONLY_CLEAR_ALL_DTCS")
 endif()
 run_dem(ON)
+
+execute_process(COMMAND "${CMAKE_COMMAND}"
+    "-DPROGRAM=${CMAKE_CURRENT_BINARY_DIR}/native/dem_binding"
+    -DSUITE=dem_suppression -P "${root}/tests/check_stop.cmake"
+    COMMAND_ERROR_IS_FATAL ANY)
 
 # The same ECU changes storage strategy and CAN format without a clean build.
 change("${block}" "${shutdown}" "${first}")
@@ -441,6 +460,8 @@ file(REMOVE "${externals}")
 # Drop both optional bindings. A RAM-only event still has UDS state.
 file(REMOVE "${block}" "${slots}" "${dtc}" "${keys}")
 change("${policy}" "HAS_DTCS   STD_ON" "HAS_DTCS STD_OFF")
+reject_config("Dem suppression requires DTC mapping")
+change("${policy}" "${visible_switch}" "${cycle_guard}")
 accept_config()
 reject_change("${policy}" "HAS_DTCS STD_OFF" "HAS_DTCS STD_ON"
     "Missing Dem DTC table")

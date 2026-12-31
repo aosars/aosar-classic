@@ -251,7 +251,7 @@ Dem 保留 RAM 变更供关机保存。关机写失败则冻结整块，等待�
 
 ## 按发生顺序读取 DTC
 
-调用 `Dem_GetDTCByOccurrenceTime(0u, request, &code)` 查询主存储区的驻留码。
+调用 `Dem_GetDTCByOccurrenceTime(0u, request, &code)` 查询主存储区可见的驻留码。
 成功时写入 UDS 码，无匹配时返回 `DEM_NO_SUCH_ELEMENT`。无效阶段、客户端、
 请求或指针会被拒绝。失败保留输出。查询无需选码，也不移动筛选游标。
 
@@ -283,6 +283,28 @@ DMC v9～v26 保存槽顺序，未单独保存首次失败和确认顺序。启�
 分别报告 `DEM_E_UNINIT` 或 `DEM_E_PARAM_DATA`。标准未规定错误返回值，
 关闭 DET 时本实现用 0xFF 表示调用无效。
 
+## DTC 抑制
+
+[编译前](bsw-configuration.zh-CN.md#配置器生成的-dem-事件表)启用 `DemSuppressionSupport`。
+先用 `Dem_SelectDTC` 选择一个 UDS 码和存储区，调用 `Dem_SetDTCSuppression(0u, TRUE)`
+隐藏该码，传入 `FALSE` 恢复显示。`Dem_GetDTCSuppression(0u, &hidden)` 读取显式抑制位，
+已配置但没有事件映射的码也可读写。两个接口均拒绝组码，清除待决时返回 `DEM_BUSY`。
+未选码时与[状态查询](#dtc-严重度与功能单元)处理一致。
+
+抑制位按 DTC 表行保存，对组合码的全部成员生效，不影响其他存储区的同码。
+仍可选择已抑制的码以解除抑制。选码检查和记录锁独立于可见性。
+
+- 查询状态、严重度、功能单元或清除单码返回 `DEM_WRONG_DTC`。抑制前已完成的清除
+  仍可取回结果。整区清除包括隐藏的码，保留抑制位。
+- 选择记录、测长和逐条读取也返回 `DEM_WRONG_DTC`。抑制前已选记录时，
+  解除抑制后可从原游标重试。读取失败保留输出。
+- 状态、严重度、FDC、扩展记录支持情况和冻结帧的筛选及计数均跳过隐藏的码。
+  改变抑制位不回退游标。按发生顺序查询只比较可见的驻留码。
+- 事件上报、按事件读取、采集、置换和 NvM 写入照常进行。物理槽数和配置掩码不变。
+  每个配置码占一位，合计向上取整到整字节，预初始化时复位，不写入 DMC。
+
+本主机配置只处理显式抑制，事件可用性、OBD 和 J1939 报告不在范围内。
+
 ## UDS DTC 状态筛选
 
 客户端 0 调用 `Dem_SetDTCFilter`，指定 `DEM_DTC_FORMAT_UDS` 和主存储区或已配置的用户区。
@@ -290,7 +312,7 @@ DMC v9～v26 保存槽顺序，未单独保存首次失败和确认顺序。启�
 `Dem_GetNextFilteredDTC` 每次返回一个码及其可用状态，直到 `DEM_NO_SUCH_ELEMENT`。
 两个查询接口失败时均保留输出。参见 [R26-11 第 217～221 页](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=217)。
 
-- 状态掩码为零时列出所有有事件映射的码，包括未入槽或状态为零的码。非零掩码要求至少
+- 状态掩码为零时列出有事件映射的可见码，包括未入槽或状态为零的码。非零掩码要求至少
   命中一个可用位，仅请求不支持的位时没有匹配项。先合并成员状态，再应用存储区掩码。
 - 启用严重度筛选时，还需至少命中一个已配置的严重度位。声明
   `AOSAR_DEM_SEVERITY_NO_SEVERITY` 的生成表提供 `HasSeverity` 和 `Severity`。

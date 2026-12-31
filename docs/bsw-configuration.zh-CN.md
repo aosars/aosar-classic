@@ -1296,6 +1296,12 @@ CommandState 的绑定清零，表中保留全部六个 ID。
 没有老化或首次写入规则依赖该阈值时，延期存储允许用零表示未配置。按 FDC 触发且配置
 上述任一规则的 DTC，关联的各去抖类都须提供阈值。内部监测器直接报告越阈。
 
+`DemGeneral/DemSuppressionSupport`（ECUC_Dem_00793）选择 `DEM_NO_SUPPRESSION`
+时省略 `AOSAR_DEM_DTC_SUPPRESSION`。选择 `DEM_DTC_SUPPRESSION` 时，
+在 `Aosar_DemCycle_Cfg.h` 中将该宏定义为 `STD_ON`，让包含 `Dem.h` 的调用方可见
+[抑制接口](dem.zh-CN.md#dtc-抑制)。必须有 DTC 表，主机与目标定义必须一致。
+无需更改 DMC 布局。
+
 `DemGeneral/DemClearDTCLimitation`（ECUC_Dem_00790）默认取
 `DEM_ALL_SUPPORTED_DTCS`，省略 `AOSAR_DEM_ONLY_CLEAR_ALL_DTCS`。
 选择 `DEM_ONLY_CLEAR_ALL_DTCS` 时，在 `Aosar_DemDtc_Cfg.h` 中将该宏定义为

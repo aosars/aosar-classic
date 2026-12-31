@@ -16,10 +16,10 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1843 distinct entries cover 306 service, callback and scheduler definitions
+The 1850 distinct entries cover 308 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 212 bindings count each definition once, even with several instances.
+The 214 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 509 | 54 | 54 | 298 | 197 | 1 | 6 | 0 | 7 |
+| Dem | 516 | 56 | 56 | 303 | 200 | 1 | 6 | 0 | 6 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1843 | 306 | 212 | 1242 | 379 | 2 | 187 | 10 | 23 |
+| Total | 1850 | 308 | 214 | 1247 | 382 | 2 | 187 | 10 | 22 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1819,8 +1819,7 @@ E18 covers [extended data by selected DTC](dem.md#extended-data-by-dtc).
 E22's `test_dtc_attributes` also covers SWS_Dem_01253 and SWS_Dem_01262.
 For a code shared by two origins, both attribute reads use the selected
 origin. An unknown origin returns `DEM_WRONG_DTCORIGIN` without changing
-either output (01262, H). Other selection-dependent services remain
-incomplete (01253, P).
+either output (01262, H). Selection-dependent services cover serial client 0 only (01253, P).
 `test_record_selection` checks origin, group, pending clear, reselection,
 missing selection and deferred number errors. [DET checks](../tests/check_stop.cmake)
 verify the three service IDs. `test_record_ranges` checks primary 0xFE,
@@ -1829,7 +1828,7 @@ SWS_Dem_CONSTR_06174 (E14) moves to H with user 0xFE accepted and 0xFF
 rejected. `test_selected_records` and `test_saved_edges` compare combined
 members, live values, gaps, short retries and restored samples. The three
 interfaces and SWS_Dem_01253 stay P. Only client 0 runs synchronously.
-Other selection-dependent services remain incomplete.
+Suppression services depend on the configured switch.
 
 E19 covers [DTC record locking](dem.md#dtc-record-locking).
 `test_record_lock` and the [DET checks](../tests/check_stop.cmake) verify
@@ -1917,10 +1916,18 @@ lists a displaced primary code for record 3. A local probe with six
 unchanged configurator ECUs from the #231 package compared each filtered
 status with a single-DTC read. All 26 restart images matched the originals.
 
-The profile disables DTC suppression for individual queries
-([SWS_Dem_01100](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=63))
-and enumeration (01101). Both stay N, as does OBD (00653). An unmapped
-DTC is not evidence for suppression.
+`test_suppression` checks [explicit DTC suppression](dem.md#dtc-suppression),
+same codes across origins, combined events, single and group clearing
+and restart (SWS_Dem_01100, 01102, 01307 and 01315, H).
+`dem_status.cmake` checks the switch, a missing DTC table and target-only
+definitions or omissions (ECUC_Dem_00793, H). Services 91025 and 01047
+stay P for serial client 0. `test_monitor_fdc` checks that the filter
+skips callbacks for hidden codes. `test_sparse_record_filter` checks
+65,535 DTCs and an extended record retry. `test_hidden_frames` checks
+capture while hidden and reading after release. `test_occurrence_time`
+and `test_full_range` cover visible order and displacement. Only the
+implemented UDS services are covered (01101, P). Dynamic event
+availability (00915) and OBD (00653) remain outside the profile (N).
 
 `test_fdc_limits` sweeps 0 through 127. `test_fdc_filter` interleaves
 three readers (00228, H), checks both debounce algorithms and excludes a

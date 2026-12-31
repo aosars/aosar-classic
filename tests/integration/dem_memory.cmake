@@ -60,6 +60,7 @@ run_dem(OFF)
 change("${dtc}" "1u, 0xffu" "2u, 0xffu")
 change("${dtc}" "0xffu, AOSAR_DEM_DISPLACEMENT_NONE"
     "0xffu, AOSAR_DEM_DISPLACEMENT_FULL")
+change("${policy}" "${cycle_guard}" "${visible_switch}")
 file(READ "${dtc}" pair)
 foreach(bus IN ITEMS classic fd)
     if(bus STREQUAL "fd")

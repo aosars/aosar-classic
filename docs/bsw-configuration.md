@@ -1666,6 +1666,14 @@ Neither may exceed the failed threshold. Deferred storage permits zero
 FDC-triggered DTC with either rule needs thresholds for all linked
 classes. Internal monitors report crossings directly.
 
+For `DemGeneral/DemSuppressionSupport` (ECUC_Dem_00793), omit
+`AOSAR_DEM_DTC_SUPPRESSION` for `DEM_NO_SUPPRESSION`. To select
+`DEM_DTC_SUPPRESSION`, define it as `STD_ON` in
+`Aosar_DemCycle_Cfg.h` so callers including `Dem.h` see the
+[suppression services](dem.md#dtc-suppression). This requires a DTC
+table. Match the definition across host and target. No DMC layout
+change is needed.
+
 For `DemGeneral/DemClearDTCLimitation` (ECUC_Dem_00790), omit
 `AOSAR_DEM_ONLY_CLEAR_ALL_DTCS` for the default `DEM_ALL_SUPPORTED_DTCS`.
 For `DEM_ONLY_CLEAR_ALL_DTCS` define it as `STD_ON` in
