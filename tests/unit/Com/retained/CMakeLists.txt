@@ -4,6 +4,7 @@
 # Use the same library and change only the last slot of one direction.
 function(check_binding test stack)
     add_executable(${test} test_copy.c)
+    aosar_retire_executable(${test})
     set_property(TARGET ${test} PROPERTY C_STANDARD 11)
     target_link_libraries(${test} PRIVATE
         ${stack} test_schm_binding aosar_host_det unity

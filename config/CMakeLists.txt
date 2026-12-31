@@ -75,6 +75,17 @@ if(aosar_nm_modules)
     )
 endif()
 
+# A just-run native tool may still be mapped when LINK reuses its path.
+function(aosar_retire_executable target)
+    if(MSVC)
+        add_custom_command(TARGET ${target} PRE_LINK
+            COMMAND "${CMAKE_COMMAND}" "-Dchecker=$<TARGET_FILE:${target}>"
+                -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/retire_checker.cmake"
+            VERBATIM
+        )
+    endif()
+endfunction()
+
 # Compile the actual ECU initializers with a placeholder, then publish
 # the derived constant only to the final table compilation.
 function(aosar_cantp_channels target headers)
@@ -95,6 +106,7 @@ function(aosar_cantp_channels target headers)
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/derive_cantp.c" ${ARGN}
     )
     aosar_configure_c11(${target}_probe)
+    aosar_retire_executable(${target}_probe)
     target_include_directories(${target}_probe BEFORE PRIVATE
         "${probe}" "${CMAKE_CURRENT_FUNCTION_LIST_DIR}"
     )
@@ -279,15 +291,7 @@ function(aosar_add_config_tables target headers checker)
     add_executable(${checker}
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/check_config.c"
     )
-    if(MSVC)
-        # The previous post-build check can still have its image mapped.
-        # Retire that name before LINK tries to overwrite the executable.
-        add_custom_command(TARGET ${checker} PRE_LINK
-            COMMAND "${CMAKE_COMMAND}" "-Dchecker=$<TARGET_FILE:${checker}>"
-                -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/retire_checker.cmake"
-            VERBATIM
-        )
-    endif()
+    aosar_retire_executable(${checker})
     if(AOSAR_ENABLE_COMM)
         target_compile_definitions(${checker} PRIVATE AOSAR_NATIVE_COMM)
     endif()
