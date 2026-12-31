@@ -413,6 +413,36 @@ static void test_record_filter(void)
     TEST_ASSERT_BITS(1u, 0u, bits);
 }
 
+#if (AOSAR_DEM_DTC_COUNT == 65535u)
+static void test_sparse_record_filter(void)
+{
+    fail_event(65535u);
+    selected(SERVICE, GROUP_CODE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectExtendedDataRecord(0u, 0xfdu));
+    supported_record(0xfdu, 0u);
+    TEST_ASSERT_EQUAL_UINT8(DEM_DTC_TRANSLATION_ISO14229_1,
+                            Dem_GetTranslationType(0u));
+    uint8 data[2];
+    uint16 size = sizeof(data);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_GetNextExtendedDataRecord(0u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(2u, size);
+    TEST_ASSERT_EQUAL_UINT8(0xfdu, data[0]);
+
+    fail_event(1u);
+    fail_event(13u);
+    resident(URGENT, TRUE);
+    resident(GROUP_CODE, FALSE);
+    supported_record(3u, 1u);
+    uint32 code = 0u;
+    uint8 bits = 0u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetNextFilteredDTC(0u, &code, &bits));
+    TEST_ASSERT_EQUAL_UINT32(GROUP_CODE, code);
+    TEST_ASSERT_EQUAL_UINT8(DEM_NO_SUCH_ELEMENT,
+                            Dem_GetNextFilteredDTC(0u, &code, &bits));
+}
+#endif /* Sparse table */
+
 static void test_locked_records(void)
 {
     fail_event(1u);
@@ -429,6 +459,8 @@ static void test_locked_records(void)
                             Dem_GetNextExtendedDataRecord(0u, data, &size));
     const unsigned before = calls;
     supported_record(3u, 1u);
+    TEST_ASSERT_EQUAL_UINT8(DEM_DTC_TRANSLATION_ISO14229_1,
+                            Dem_GetTranslationType(0u));
     voltage = 0x45u;
     pass_event(1u);
     uint8 bits = 0u;
@@ -1329,6 +1361,11 @@ static void test_early_peaks(void)
 int main(void)
 {
     UNITY_BEGIN();
+#if (AOSAR_DEM_DTC_COUNT == 65535u)
+    RUN_TEST(test_record_filter);
+    RUN_TEST(test_sparse_record_filter);
+    return UNITY_END();
+#endif /* Sparse table */
 #ifdef AOSAR_DEM_FDC_MAXIMA
 #ifdef AOSAR_DEM_CYCLE_COUNTERS
     RUN_TEST(test_mixed_cycles);

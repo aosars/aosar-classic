@@ -299,3 +299,27 @@ change("${c}" "TRUE, 0 }\n    };" "FALSE, 0 }\n    };")
 run_dem(ON)
 accept_config()
 saved_external(10 ON OFF)
+
+# Leave just one primary code before the gap. Move the record owners
+# with their event links and give only the user memory record 0xFD.
+change("${dtc}" "1u, 0u, 1u" "1u, 0u, 65531u")
+change("${dtc}" "2u, 1u, 1u" "2u, 1u, 65531u")
+change("${dtc}" "13u, 3u, 2u" "13u, 3u, 65532u")
+change("${dtc}" "65535u, 6u, 3u" "65535u, 6u, 65533u")
+change("${dtc}" "{ 1u, 3u };" "{ 65531u, 65533u };")
+change("${dtc}" "{ 1u, 0u, 2u }, { 3u, 2u, 1u }"
+    "{ 65531u, 0u, 2u }, { 65533u, 2u, 1u }")
+file(READ "${dtc}" table)
+string(FIND "${table}" "const Aosar_DemExtendedElementType" start)
+string(SUBSTRING "${table}" 0 ${start} prefix_rows)
+string(SUBSTRING "${table}" ${start} -1 elements)
+string(REPLACE "{ 1u," "{ 65531u," elements "${elements}")
+string(REPLACE "{ 3u, 2u, 6u }" "{ 3u, 0xfdu, 6u }" elements "${elements}")
+string(REPLACE "{ 3u," "{ 65533u," elements "${elements}")
+write_input("${dtc}" "${prefix_rows}${elements}")
+expand_dtcs(257 "{ 0x123456u, 0u }" "")
+run_dem(ON)
+change("${ecu}/src/CanIf_Cfg.c" ".CanId = AOSAR_CAN_FD_FLAG | 0x321u"
+    ".CanId = 0x321u")
+run_dem(OFF)
+accept_config()

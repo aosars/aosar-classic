@@ -231,6 +231,18 @@ Dem 保留 RAM 变更供关机保存。关机写失败则冻结整块，等待�
 重新选择记录可从头读取。重选 DTC、清除和 PreInit 均使记录选择失效。
 当前各次调用同步完成。
 
+## DTC 转换格式
+
+在含 DTC 表的配置中，完成初始化后调用 [Dem.h](../bsw/system/Dem/include/Dem.h)
+中的 `Dem_GetTranslationType(0u)`。客户端 0 的主区和用户区属于同一事件存储区集合，
+均返回 `DEM_DTC_TRANSLATION_ISO14229_1`（0x01）。该值来自
+`DemTypeOfDTCSupported`，对应生成宏 `AOSAR_DEM_DTC_TRANSLATION`。
+本配置只接受 ISO 14229-1。筛选和选择接口仍使用 `DEM_DTC_FORMAT_UDS`。
+
+查询无需选择 DTC，不移动游标，也不访问 NvM。服务 0x3C 对无效阶段或客户端
+分别报告 `DEM_E_UNINIT` 或 `DEM_E_PARAM_DATA`。标准未规定错误返回值，
+关闭 DET 时本实现用 0xFF 表示调用无效。
+
 ## UDS DTC 状态筛选
 
 客户端 0 调用 `Dem_SetDTCFilter`，指定 `DEM_DTC_FORMAT_UDS` 和主存储区或已配置的用户区。
