@@ -362,6 +362,14 @@ DMC 版本 23、24 及其派生布局保存两个峰值，包括尚未入槽的�
 
 ## DTC 严重度与功能单元
 
+调用 `Dem_GetDTCSeverityAvailabilityMask(0u, &mask)` 读取客户端 0 支持的严重度位。
+主机对主区和用户区所有有事件映射的 DTC 的严重度按位取并集。例如主区配置
+0x80、0x20，用户区另有 0x40，即使尚未存入任何故障，也返回 0xE0。组合事件的
+重复映射不影响结果。没有可用位时返回 `E_OK`，掩码为零。
+
+该查询无需选码，不移动游标，在记录锁定或清除待决时仍可使用。无效阶段、错误客户端
+或空指针会被拒绝，已有输出保持不变。未启用 WWH-OBD 类别位。
+
 通过 `Dem_SelectDTC` 选择单个 UDS 码及存储区，调用
 `Dem_GetSeverityOfDTC(&severity, 0u)` 和 `Dem_GetFunctionalUnitOfDTC(0u, &unit)`
 读取配置值。[R26-11 第 277 页](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=277)

@@ -1097,10 +1097,12 @@ static void no_dtc(Std_ReturnType expected)
 }
 
 /* Expected values are independent of the ECU's presence flags. */
-#if defined(AOSAR_DEM_SEVERITY_NO_SEVERITY) && !defined(TEST_ZERO_SEVERITY)
-static const uint8 levels[] = { 0u, 0x80u, 0x20u, 0x40u };
+#if defined(TEST_CATALOG_SEVERITY)
+static const uint8 levels[] = { 0u, 0x80u, 0x40u, 0x40u, 0x20u };
+#elif defined(AOSAR_DEM_SEVERITY_NO_SEVERITY) && !defined(TEST_ZERO_SEVERITY)
+static const uint8 levels[] = { 0u, 0x80u, 0x20u, 0x40u, 0u };
 #else
-static const uint8 levels[] = { 0u, 0u, 0u, 0u };
+static const uint8 levels[] = { 0u, 0u, 0u, 0u, 0u };
 #endif /* Configured severity */
 
 #if defined(TEST_ALT_UNITS)
@@ -1110,6 +1112,14 @@ static const uint8 units[] = { 0u, 17u, 255u, 0u, 33u };
 #else
 static const uint8 units[] = { 0u, 0u, 0u, 0u, 0u };
 #endif /* Configured functional units */
+
+static void severity_mask(void)
+{
+    Dem_DTCSeverityType mask = 0xffu;
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_GetDTCSeverityAvailabilityMask(0u, &mask));
+    TEST_ASSERT_EQUAL_UINT8(levels[1] | levels[2] | levels[3], mask);
+}
 
 #ifdef AOSAR_DEM_SEVERITY_NO_SEVERITY
 /* Compare membership and returned status against individual DTC reads.
@@ -1178,6 +1188,7 @@ static void test_filter_matrix(void)
     report(65535u, DEM_EVENT_STATUS_FAILED);
     report(13u, DEM_EVENT_STATUS_FAILED);
     Dem_MainFunction();
+    severity_mask();
     check_masks(PRIMARY);
     check_masks(SERVICE);
     report(2u, DEM_EVENT_STATUS_FAILED);
@@ -1208,10 +1219,11 @@ static void attributes(Std_ReturnType expected, uint8 severity, uint8 unit)
 static void test_dtc_attributes(void)
 {
     Dem_Init(NULL_PTR);
+    severity_mask();
     select_code(PRIMARY, 0x100u);
     attributes(E_OK, 0u, 0u);
     select_code(SERVICE, UNMAPPED);
-    attributes(E_OK, 0u, units[4]);
+    attributes(E_OK, levels[4], units[4]);
     select_code(PRIMARY, VOLTAGE);
     attributes(E_OK, levels[1], units[1]);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
@@ -1219,6 +1231,7 @@ static void test_dtc_attributes(void)
     attributes(E_OK, levels[3], units[3]);
     set_filter(PRIMARY, 0u);
     next_dtc(0x100u, 0x50u);
+    severity_mask();
     uint32 code = 0u;
     uint8 status = 0u;
     Dem_DTCSeverityType severity = 0xffu;
@@ -1262,7 +1275,9 @@ static void test_dtc_attributes(void)
     TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCRecordUpdate(0u));
     TEST_ASSERT_EQUAL_UINT8(DEM_PENDING, Dem_ClearDTC(0u));
     attributes(DEM_BUSY, 0u, 0u);
+    severity_mask();
     Dem_MainFunction();
+    severity_mask();
     attributes(E_OK, levels[2], units[2]);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ClearDTC(0u));
     select_code(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
@@ -1281,8 +1296,13 @@ static void test_attribute_errors(void)
     uint8 status = 56u;
     Dem_DTCSeverityType severity = 34u;
     uint8 unit = 12u;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetDTCSeverityAvailabilityMask(0u, &severity));
+    TEST_ASSERT_EQUAL_UINT8(34u, severity);
     Dem_Init(NULL_PTR);
     attributes(DEM_WRONG_DTC, 0u, 0u);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetDTCSeverityAvailabilityMask(0u, NULL_PTR));
     TEST_ASSERT_EQUAL_UINT8(
         E_NOT_OK, Dem_GetNextFilteredDTCAndSeverity(0u, &code, &status,
                                                     &severity, &unit));
@@ -1292,6 +1312,8 @@ static void test_attribute_errors(void)
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetSeverityOfDTC(&severity, 1u));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetFunctionalUnitOfDTC(1u, &unit));
     set_filter(PRIMARY, 0u);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetDTCSeverityAvailabilityMask(1u, &severity));
     TEST_ASSERT_EQUAL_UINT8(
         E_NOT_OK, Dem_GetNextFilteredDTCAndSeverity(1u, &code, &status,
                                                     &severity, &unit));
@@ -2704,6 +2726,9 @@ int main(int argc, char **argv)
         Det_Start();
         uint8 data = 0u;
         uint16 size = 1u;
+        if (strcmp(argv[1], "cold_severity_mask") == 0) {
+            return (int)Dem_GetDTCSeverityAvailabilityMask(0u, &data);
+        }
         if (strcmp(argv[1], "cold_translation") == 0) {
             return (int)Dem_GetTranslationType(0u);
         }
@@ -2770,6 +2795,12 @@ int main(int argc, char **argv)
                 return 1;
             }
             return (int)Dem_GetNextFilteredDTCAndFDC(0u, &value, &fdc);
+        }
+        if (strcmp(argv[1], "severity_mask_client") == 0) {
+            return (int)Dem_GetDTCSeverityAvailabilityMask(1u, NULL_PTR);
+        }
+        if (strcmp(argv[1], "severity_mask_null") == 0) {
+            return (int)Dem_GetDTCSeverityAvailabilityMask(0u, NULL_PTR);
         }
         if (strcmp(argv[1], "translation_client") == 0) {
             return (int)Dem_GetTranslationType(1u);

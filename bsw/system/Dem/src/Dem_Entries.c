@@ -305,13 +305,21 @@ Std_ReturnType Dem_SetDTCFilterByExtendedDataRecordNumber(
     return E_OK;
 }
 
-static boolean Dem_FilterReady(uint8 api, uint8 client, boolean provided)
+static boolean Dem_ReadReady(uint8 api, uint8 client, boolean provided)
 {
     if (!Dem_Client(api, client)) {
         return FALSE;
     }
     if (!provided) {
         Dem_Error(api, DEM_E_PARAM_POINTER);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+static boolean Dem_FilterReady(uint8 api, uint8 client, boolean provided)
+{
+    if (!Dem_ReadReady(api, client, provided)) {
         return FALSE;
     }
     if (Dem_Filter.Memory == (AOSAR_DEM_DTC_MEMORY_COUNT)) {
@@ -472,11 +480,7 @@ Dem_GetNextFilteredDTCAndSeverity(uint8 ClientId, uint32 *DTC, uint8 *DTCStatus,
 static uint32 Dem_ReadOrigin(uint8 api, uint8 client, Dem_DTCOriginType origin,
                              boolean provided)
 {
-    if (!Dem_Client(api, client)) {
-        return AOSAR_DEM_DTC_MEMORY_COUNT;
-    }
-    if (!provided) {
-        Dem_Error(api, DEM_E_PARAM_POINTER);
+    if (!Dem_ReadReady(api, client, provided)) {
         return AOSAR_DEM_DTC_MEMORY_COUNT;
     }
     const uint32 memory = Dem_Memory(origin);
@@ -493,6 +497,22 @@ Dem_DTCTranslationFormatType Dem_GetTranslationType(uint8 ClientId)
         return 0xffu;
     }
     return AOSAR_DEM_DTC_TRANSLATION;
+}
+
+Std_ReturnType
+Dem_GetDTCSeverityAvailabilityMask(uint8 ClientId,
+                                   Dem_DTCSeverityType *DTCSeverityMask)
+{
+    if (!Dem_ReadReady(0xb2u, ClientId, DTCSeverityMask != NULL_PTR)) {
+        return E_NOT_OK;
+    }
+    /* Repeated links of a combined DTC contribute the same bits. */
+    Dem_DTCSeverityType mask = DEM_SEVERITY_NO_SEVERITY;
+    for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
+        mask |= Dem_Severity(Aosar_DemEventDtcs[i].DtcIndex);
+    }
+    *DTCSeverityMask = mask;
+    return E_OK;
 }
 
 Std_ReturnType

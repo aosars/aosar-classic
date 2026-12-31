@@ -40,6 +40,10 @@ static void restart(uint8 cycle)
 
 static void test_origins(void)
 {
+    Dem_DTCSeverityType mask = 0xffu;
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_GetDTCSeverityAvailabilityMask(0u, &mask));
+    TEST_ASSERT_EQUAL_UINT8(0u, mask);
     TEST_ASSERT_EQUAL_UINT8(DEM_DTC_TRANSLATION_ISO14229_1,
                             Dem_GetTranslationType(0u));
     memory(PRIMARY, 0u, FALSE);
