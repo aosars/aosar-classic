@@ -33,14 +33,9 @@ function(dem_binding)
     else()
         add_executable(dem_binding "${src}/test_monitor.c")
     endif()
+    aosar_retire_executable(dem_binding)
     if(MSVC)
-        # Avoid the second manifest link and retire a still-mapped test image.
         target_link_options(dem_binding PRIVATE /INCREMENTAL:NO)
-        add_custom_command(TARGET dem_binding PRE_LINK
-            COMMAND "${CMAKE_COMMAND}" "-Dchecker=$<TARGET_FILE:dem_binding>"
-                -P "${PROJECT_SOURCE_DIR}/config/retire_checker.cmake"
-            VERBATIM
-        )
     endif()
     if(CMAKE_C_COMPILER_ID STREQUAL "Clang")
         target_compile_options(aosar_dem PRIVATE -Werror=unreachable-code)
