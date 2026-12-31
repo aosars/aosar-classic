@@ -329,6 +329,23 @@ Std_ReturnType Dem_SelectDTC(uint8 ClientId, uint32 DTC,
  */
 Std_ReturnType Dem_GetStatusOfDTC(uint8 ClientId, uint8 *DTCStatus);
 
+/** @brief DTC translation identifier reported to Dcm (SWS_Dem_00936). */
+typedef uint8 Dem_DTCTranslationFormatType;
+#define DEM_DTC_TRANSLATION_ISO15031_6        0x00u
+#define DEM_DTC_TRANSLATION_ISO14229_1        0x01u
+#define DEM_DTC_TRANSLATION_SAEJ1939_73       0x02u
+#define DEM_DTC_TRANSLATION_ISO11992_4        0x03u
+#define DEM_DTC_TRANSLATION_J2012DA_FORMAT_04 0x04u
+
+/**
+ * @brief Read the configured translation for the client's event memory set.
+ * @param[in] ClientId Serial host client 0.
+ * @return ISO 14229-1 for this profile, or 0xFF on invalid phase or client
+ *         when development error detection is off.
+ * @see SWS_Dem_00230, SWS_Dem_00231
+ */
+Dem_DTCTranslationFormatType Dem_GetTranslationType(uint8 ClientId);
+
 /** @brief UDS severity and class bits (SWS_Dem_00937). */
 typedef uint8 Dem_DTCSeverityType;
 #define DEM_SEVERITY_NO_SEVERITY           0x00u

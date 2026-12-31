@@ -319,6 +319,20 @@ is `DEM_NO_SUCH_ELEMENT`. Select again to rewind. DTC reselection, clear
 and PreInit discard the record selection. This profile completes each
 operation synchronously.
 
+## DTC translation format
+
+With a DTC table, call `Dem_GetTranslationType(0u)` from
+[Dem.h](../bsw/system/Dem/include/Dem.h) after initialization. Client 0
+uses one event memory set for primary and user memory. Both report
+`DEM_DTC_TRANSLATION_ISO14229_1` (0x01) from `DemTypeOfDTCSupported`
+via `AOSAR_DEM_DTC_TRANSLATION`. This profile accepts only ISO 14229-1.
+Keep using `DEM_DTC_FORMAT_UDS` for filter and selection arguments.
+
+The query needs no DTC selection, preserves cursors and does no NvM I/O.
+Service 0x3C reports `DEM_E_UNINIT` for an invalid phase or
+`DEM_E_PARAM_DATA` for an invalid client. The standard specifies no
+error result. With DET off this implementation returns 0xFF on misuse.
+
 ## UDS DTC status filter
 
 For client 0, call `Dem_SetDTCFilter` with `DEM_DTC_FORMAT_UDS` and the

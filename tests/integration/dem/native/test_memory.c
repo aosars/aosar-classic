@@ -40,6 +40,8 @@ static void restart(uint8 cycle)
 
 static void test_origins(void)
 {
+    TEST_ASSERT_EQUAL_UINT8(DEM_DTC_TRANSLATION_ISO14229_1,
+                            Dem_GetTranslationType(0u));
     memory(PRIMARY, 0u, FALSE);
     report(1u, DEM_EVENT_STATUS_FAILED);
     report(2u, DEM_EVENT_STATUS_FAILED);

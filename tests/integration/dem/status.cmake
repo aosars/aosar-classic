@@ -44,6 +44,26 @@ function(enable_fdc)
     change("${dtc}" "ON_TEST_FAILED" "ON_FDC_THRESHOLD")
 endfunction()
 
+# Fill a five-code table to the uint16 limit with sorted unmapped codes.
+# Batch the rows to avoid repeatedly copying the entire prefix.
+function(expand_dtcs first_row before fields)
+    change("${keys}" "AOSAR_DEM_DTC_COUNT 5u" "AOSAR_DEM_DTC_COUNT 65535u")
+    math(EXPR last "${first_row} + 65529")
+    set(rows "")
+    foreach(base RANGE ${first_row} ${last} 256)
+        math(EXPR stop "${base} + 255")
+        if(stop GREATER last)
+            set(stop ${last})
+        endif()
+        set(batch "")
+        foreach(code RANGE ${base} ${stop})
+            string(APPEND batch "{ ${code}u, 0u${fields} },\n")
+        endforeach()
+        string(APPEND rows "${batch}")
+    endforeach()
+    change("${dtc}" "${before}" "${rows}${before}")
+endfunction()
+
 # Two equally ranked codes compete with a higher-priority arrival.
 function(set_priorities)
     change("${keys}" "ATTRIBUTE_COUNT 2u" "ATTRIBUTE_COUNT 3u")

@@ -16,6 +16,11 @@ endif()
 configure_cross()
 accept_config()
 set(bad "Invalid native Dem configuration")
+# Only ISO 14229-1 is supported. Check before conversion to uint8.
+foreach(format IN ITEMS 0 2 3 4 257)
+    reject_change("${keys}" "AOSAR_DEM_DTC_TRANSLATION 1u"
+        "AOSAR_DEM_DTC_TRANSLATION ${format}u" "Invalid Dem DTC layout")
+endforeach()
 # Two members use one slot. An unmapped user code consumes none.
 change("${dtc}" "16u, 0xffu" "3u, 0xffu")
 change("${dtc}" "8u, 0x0fu" "1u, 0x0fu")
@@ -235,20 +240,7 @@ write_input("${dtc}" "${full_rows}")
 
 # Put the mapped user code last, following an unmapped code. Exercise
 # the 16-bit end sentinel with just five links and bounded row batches.
-change("${keys}" "AOSAR_DEM_DTC_COUNT 5u" "AOSAR_DEM_DTC_COUNT 65535u")
-set(rows "")
-foreach(base RANGE 1200000 1265529 256)
-    math(EXPR stop "${base} + 255")
-    if(stop GREATER 1265529)
-        set(stop 1265529)
-    endif()
-    set(batch "")
-    foreach(code RANGE ${base} ${stop})
-        string(APPEND batch "{ ${code}u, 0u, 0u, 0u, FALSE, FALSE },\n")
-    endforeach()
-    string(APPEND rows "${batch}")
-endforeach()
-change("${dtc}" "{ 0xfffffeu," "${rows}{ 0xfffffeu,")
+expand_dtcs(1200000 "{ 0xfffffeu," ", 0u, 0u, FALSE, FALSE")
 change("${dtc}" "13u, 3u, 2u" "13u, 3u, 65532u")
 change("${dtc}" "65535u, 6u, 3u" "65535u, 6u, 65534u")
 change("${dtc}" "{ 1u, 3u };" "{ 1u, 65534u };")

@@ -486,6 +486,15 @@ static uint32 Dem_ReadOrigin(uint8 api, uint8 client, Dem_DTCOriginType origin,
     return memory;
 }
 
+Dem_DTCTranslationFormatType Dem_GetTranslationType(uint8 ClientId)
+{
+    if (!Dem_Client(0x3cu, ClientId)) {
+        /* The service has no error result. Keep all valid formats distinct. */
+        return 0xffu;
+    }
+    return AOSAR_DEM_DTC_TRANSLATION;
+}
+
 Std_ReturnType
 Dem_GetDTCStatusAvailabilityMask(uint8 ClientId,
                                  Dem_UdsStatusByteType *DTCStatusMask,

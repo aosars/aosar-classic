@@ -1854,6 +1854,37 @@ static void test_fdc_filter(void)
     Dem_Shutdown();
 }
 
+static void test_translation(void)
+{
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(0xffu, Dem_GetTranslationType(0u));
+#endif
+    Dem_Init(NULL_PTR);
+#ifdef TEST_NULL_READER
+    TEST_ASSERT_EQUAL_UINT8(0xffu, Dem_GetTranslationType(0u));
+    return;
+#endif /* Invalid ECU fails initialization */
+    TEST_ASSERT_EQUAL_UINT8(0u, DEM_DTC_TRANSLATION_ISO15031_6);
+    TEST_ASSERT_EQUAL_UINT8(1u, DEM_DTC_TRANSLATION_ISO14229_1);
+    TEST_ASSERT_EQUAL_UINT8(2u, DEM_DTC_TRANSLATION_SAEJ1939_73);
+    TEST_ASSERT_EQUAL_UINT8(3u, DEM_DTC_TRANSLATION_ISO11992_4);
+    TEST_ASSERT_EQUAL_UINT8(4u, DEM_DTC_TRANSLATION_J2012DA_FORMAT_04);
+    TEST_ASSERT_EQUAL_UINT8(DEM_DTC_TRANSLATION_ISO14229_1,
+                            Dem_GetTranslationType(0u));
+    set_filter(PRIMARY, 0u);
+    next_dtc(0x100u, 0x50u);
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(0xffu, Dem_GetTranslationType(1u));
+#endif
+    TEST_ASSERT_EQUAL_UINT8(DEM_DTC_TRANSLATION_ISO14229_1,
+                            Dem_GetTranslationType(0u));
+    next_dtc(VOLTAGE, 0x50u);
+    Dem_Shutdown();
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(0xffu, Dem_GetTranslationType(0u));
+#endif
+}
+
 static void test_supported_records(void)
 {
     Dem_Init(NULL_PTR);
@@ -2673,6 +2704,9 @@ int main(int argc, char **argv)
         Det_Start();
         uint8 data = 0u;
         uint16 size = 1u;
+        if (strcmp(argv[1], "cold_translation") == 0) {
+            return (int)Dem_GetTranslationType(0u);
+        }
         if (strcmp(argv[1], "cold_filter_record") == 0) {
             return (int)filter_record(1u);
         }
@@ -2736,6 +2770,9 @@ int main(int argc, char **argv)
                 return 1;
             }
             return (int)Dem_GetNextFilteredDTCAndFDC(0u, &value, &fdc);
+        }
+        if (strcmp(argv[1], "translation_client") == 0) {
+            return (int)Dem_GetTranslationType(1u);
         }
         if (strcmp(argv[1], "record_filter_client") == 0) {
             return (int)Dem_SetDTCFilterByExtendedDataRecordNumber(1u, 1u, 1u);
@@ -2850,6 +2887,7 @@ int main(int argc, char **argv)
     }
     UNITY_BEGIN();
 #if (STATUS_BYTES != 112u)
+    RUN_TEST(test_translation);
     RUN_TEST(test_supported_records);
 #endif /* Standard and peak storage fixtures */
 #ifdef AOSAR_DEM_MONITOR_FDC_COUNT
