@@ -1296,6 +1296,12 @@ CommandState 的绑定清零，表中保留全部六个 ID。
 没有老化或首次写入规则依赖该阈值时，延期存储允许用零表示未配置。按 FDC 触发且配置
 上述任一规则的 DTC，关联的各去抖类都须提供阈值。内部监测器直接报告越阈。
 
+`DemGeneral/DemClearDTCLimitation`（ECUC_Dem_00790）默认取
+`DEM_ALL_SUPPORTED_DTCS`，省略 `AOSAR_DEM_ONLY_CLEAR_ALL_DTCS`。
+选择 `DEM_ONLY_CLEAR_ALL_DTCS` 时，在 `Aosar_DemDtc_Cfg.h` 中将该宏定义为
+`STD_ON`。原生与目标定义必须一致。此预编译选项将[清除请求](dem.zh-CN.md#dtc-选择结果)
+限定为所选存储区内的 `0xFFFFFF`，不改变配置表或 DMC 字段。
+
 使用[事件存储条目](dem.zh-CN.md#事件存储条目)时，每行 `Aosar_DemMemoryType`
 须提供生成的 `Displacement` 枚举（`NONE` 为 0、`FULL` 为 1、`PRIO_OCC` 为 2）
 和 1～255 的 `uint8` 容量。旧手写子集须补齐字段并重编所有使用方。

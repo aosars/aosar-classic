@@ -1845,6 +1845,41 @@ static Std_ReturnType Dem_Selection(uint8 api)
     return Dem_Selected.Result;
 }
 
+/* SWS_Dem_01296, SWS_Dem_00670. Apply the same limit even when
+ * the client skips the optional query before requesting a clear. */
+static Std_ReturnType Dem_ClearSelection(uint8 api)
+{
+    const Std_ReturnType result = Dem_Selection(api);
+#ifdef AOSAR_DEM_ONLY_CLEAR_ALL_DTCS
+    if ((result == E_OK) && (Dem_Selected.Dtc != (AOSAR_DEM_DTC_COUNT))) {
+        return DEM_WRONG_DTC;
+    }
+#endif /* defined(AOSAR_DEM_ONLY_CLEAR_ALL_DTCS) */
+    return result;
+}
+
+static Std_ReturnType Dem_QuerySelection(uint8 api, uint8 client,
+                                         boolean forClear)
+{
+    if (!Dem_Client(api, client)) {
+        return E_NOT_OK;
+    }
+    if (Dem_Selected.Clear == DEM_CLEAR_REQUESTED) {
+        return DEM_BUSY;
+    }
+    return forClear ? Dem_ClearSelection(api) : Dem_Selection(api);
+}
+
+Std_ReturnType Dem_GetDTCSelectionResult(uint8 ClientId)
+{
+    return Dem_QuerySelection(0xb8u, ClientId, FALSE);
+}
+
+Std_ReturnType Dem_GetDTCSelectionResultForClearDTC(uint8 ClientId)
+{
+    return Dem_QuerySelection(0xbbu, ClientId, TRUE);
+}
+
 #ifdef AOSAR_DEM_FDC_MAXIMA
 /* SWS_Dem_00791, 00795. Compare before converting negative samples. */
 void Dem_ObserveFdc(uint32 index, sint8 value)
@@ -3032,8 +3067,9 @@ Std_ReturnType Dem_ClearDTC(uint8 ClientId)
     if (!Dem_Client(0x23u, ClientId)) {
         return E_NOT_OK;
     }
-    if (Dem_Selected.Result != E_OK) {
-        return Dem_Selection(0x23u);
+    const Std_ReturnType result = Dem_ClearSelection(0x23u);
+    if (result != E_OK) {
+        return result;
     }
     if (Dem_Selected.Clear == DEM_CLEAR_DONE) {
         Dem_Selected.Clear = DEM_CLEAR_IDLE;

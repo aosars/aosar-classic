@@ -2081,6 +2081,100 @@ static void test_frame_filter(void)
 
 /* Even without a frame table, distinguish an empty range from an
  * unsupported single number and a missing selection. */
+static void selection_result(Std_ReturnType general, Std_ReturnType clearResult)
+{
+    TEST_ASSERT_EQUAL_UINT8(general, Dem_GetDTCSelectionResult(0u));
+    TEST_ASSERT_EQUAL_UINT8(clearResult,
+                            Dem_GetDTCSelectionResultForClearDTC(0u));
+}
+
+static void test_selection_result(void)
+{
+#ifdef AOSAR_DEM_ONLY_CLEAR_ALL_DTCS
+    const Std_ReturnType single = DEM_WRONG_DTC;
+#else
+    const Std_ReturnType single = E_OK;
+#endif /* defined(AOSAR_DEM_ONLY_CLEAR_ALL_DTCS) */
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    selection_result(E_NOT_OK, E_NOT_OK);
+#endif
+    Dem_Init(NULL_PTR);
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    selection_result(DEM_WRONG_DTC, DEM_WRONG_DTC);
+#endif
+    select_code(SERVICE, UNMAPPED);
+    selection_result(E_OK, single);
+    select_code(SERVICE, 0x100u);
+    selection_result(DEM_WRONG_DTC, DEM_WRONG_DTC);
+    select_code(7u, VOLTAGE);
+    selection_result(DEM_WRONG_DTCORIGIN, DEM_WRONG_DTCORIGIN);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectDTC(0u, VOLTAGE, 0u, PRIMARY));
+    selection_result(DEM_WRONG_DTC, DEM_WRONG_DTC);
+
+    select_code(PRIMARY, VOLTAGE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
+    set_filter(PRIMARY, 0u);
+    next_dtc(0x100u, 0x50u);
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetDTCSelectionResult(1u));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetDTCSelectionResultForClearDTC(1u));
+#endif
+    selection_result(E_OK, single);
+    TEST_ASSERT_EQUAL_UINT8((single == E_OK) ? DEM_BUSY : DEM_WRONG_DTC,
+                            Dem_ClearDTC(0u));
+    selection_result(E_OK, single);
+    next_dtc(VOLTAGE, 0x50u);
+    select_code(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
+    selection_result(E_OK, E_OK);
+    TEST_ASSERT_EQUAL_UINT8(DEM_BUSY, Dem_ClearDTC(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCRecordUpdate(0u));
+    TEST_ASSERT_EQUAL_UINT8(DEM_PENDING, Dem_ClearDTC(0u));
+    selection_result(DEM_BUSY, DEM_BUSY);
+    TEST_ASSERT_EQUAL_UINT8(DEM_PENDING, Dem_ClearDTC(0u));
+    Dem_MainFunction();
+    selection_result(E_OK, E_OK);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ClearDTC(0u));
+    selection_result(E_OK, E_OK);
+    Dem_Shutdown();
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    selection_result(E_NOT_OK, E_NOT_OK);
+    boot();
+    selection_result(DEM_WRONG_DTC, DEM_WRONG_DTC);
+    Dem_Shutdown();
+#endif
+}
+
+#ifdef AOSAR_DEM_ONLY_CLEAR_ALL_DTCS
+static void test_clear_all_only(void)
+{
+    uint8 bits = 0u;
+    Dem_Init(NULL_PTR);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    report(65535u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    select_code(PRIMARY, VOLTAGE);
+    /* Skipping the optional query must not bypass the limitation. */
+    TEST_ASSERT_EQUAL_UINT8(DEM_WRONG_DTC, Dem_ClearDTC(0u));
+    selection_result(E_OK, DEM_WRONG_DTC);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetStatusOfDTC(0u, &bits));
+    TEST_ASSERT_BITS(1u, 1u, bits);
+    select_code(SERVICE, VOLTAGE);
+    selection_result(E_OK, DEM_WRONG_DTC);
+    TEST_ASSERT_EQUAL_UINT8(DEM_WRONG_DTC, Dem_ClearDTC(0u));
+    Dem_MainFunction();
+    dtc(SERVICE, 0x0fu);
+    clear(SERVICE, DEM_DTC_GROUP_ALL_DTCS);
+    dtc(SERVICE, 0u);
+    select_code(PRIMARY, VOLTAGE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetStatusOfDTC(0u, &bits));
+    TEST_ASSERT_BITS(1u, 1u, bits);
+    clear(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
+    dtc(PRIMARY, 0x50u);
+    Dem_Shutdown();
+}
+#endif /* defined(AOSAR_DEM_ONLY_CLEAR_ALL_DTCS) */
+
 static void test_snapshot_selection(void)
 {
     uint8 data = 0x5au;
@@ -2100,6 +2194,7 @@ static void test_snapshot_selection(void)
     TEST_ASSERT_EQUAL_UINT8(DEM_WRONG_DTC, Dem_SelectFreezeFrameData(0u, 1u));
     select_code(PRIMARY, VOLTAGE);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectFreezeFrameData(0u, 1u));
+    selection_result(E_OK, E_OK);
     TEST_ASSERT_EQUAL_UINT8(DEM_NO_SUCH_ELEMENT,
                             Dem_GetSizeOfFreezeFrameSelection(0u, &total));
     TEST_ASSERT_EQUAL_UINT32(42u, total);
@@ -2157,6 +2252,7 @@ static void test_record_selection(void)
                             Dem_SelectExtendedDataRecord(0u, 1u));
     select_code(PRIMARY, VOLTAGE);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectExtendedDataRecord(0u, 0u));
+    selection_result(E_OK, E_OK);
     TEST_ASSERT_EQUAL_UINT8(
         DEM_NO_SUCH_ELEMENT,
         Dem_GetSizeOfExtendedDataRecordSelection(0u, &total));
@@ -2741,6 +2837,12 @@ int main(int argc, char **argv)
         uint8 data = 0u;
         uint16 size = 1u;
         uint32 occurrence = 0u;
+        if (strcmp(argv[1], "cold_selection") == 0) {
+            return (int)Dem_GetDTCSelectionResult(0u);
+        }
+        if (strcmp(argv[1], "cold_scope") == 0) {
+            return (int)Dem_GetDTCSelectionResultForClearDTC(0u);
+        }
         if (strcmp(argv[1], "cold_time") == 0) {
             return (int)Dem_GetDTCByOccurrenceTime(0u, 1u, &occurrence);
         }
@@ -2785,6 +2887,18 @@ int main(int argc, char **argv)
             }
             select_code(SERVICE, VOLTAGE);
             return (int)Dem_DisableDTCRecordUpdate(0u);
+        }
+        if (strcmp(argv[1], "selection_client") == 0) {
+            return (int)Dem_GetDTCSelectionResult(1u);
+        }
+        if (strcmp(argv[1], "scope_client") == 0) {
+            return (int)Dem_GetDTCSelectionResultForClearDTC(1u);
+        }
+        if (strcmp(argv[1], "selection_missing") == 0) {
+            return (int)Dem_GetDTCSelectionResult(0u);
+        }
+        if (strcmp(argv[1], "scope_missing") == 0) {
+            return (int)Dem_GetDTCSelectionResultForClearDTC(0u);
         }
         if (strcmp(argv[1], "lock_missing") == 0) {
             return (int)Dem_DisableDTCRecordUpdate(0u);
@@ -2995,6 +3109,11 @@ int main(int argc, char **argv)
     RUN_TEST(test_long_healing);
 #endif /* defined(AOSAR_DEM_NVM_INDICATOR_COUNT) */
 #else
+    RUN_TEST(test_selection_result);
+#ifdef AOSAR_DEM_ONLY_CLEAR_ALL_DTCS
+    RUN_TEST(test_clear_all_only);
+    return UNITY_END();
+#endif /* defined(AOSAR_DEM_ONLY_CLEAR_ALL_DTCS) */
 #if !defined(AOSAR_DEM_NVM_IMMEDIATE_COUNT) && (DEM_DEV_ERROR_DETECT == STD_OFF)
     RUN_TEST(test_sequences);
 #endif /* Shutdown-only v2 without DET */

@@ -316,6 +316,30 @@ Std_ReturnType Dem_SelectDTC(uint8 ClientId, uint32 DTC,
                              Dem_DTCOriginType DTCOrigin);
 
 /**
+ * @brief Check the current DTC selection without consuming it.
+ * @param[in] ClientId Serial host client 0.
+ * @retval E_OK A configured UDS code or the all-DTC group is selected.
+ * @retval DEM_WRONG_DTC Missing selection, invalid code or format.
+ * @retval DEM_WRONG_DTCORIGIN Unknown memory.
+ * @retval DEM_BUSY A clear operation is pending.
+ * @retval E_NOT_OK Invalid phase or client.
+ * @see SWS_Dem_91023, SWS_Dem_01256, SWS_Dem_01257, SWS_Dem_01258
+ */
+Std_ReturnType Dem_GetDTCSelectionResult(uint8 ClientId);
+
+/**
+ * @brief Check the selection against the configured clear scope.
+ * @param[in] ClientId Serial host client 0.
+ * @retval E_OK The selection is in scope. A lock can still block clearing.
+ * @retval DEM_WRONG_DTC Missing, invalid or out-of-scope selection.
+ * @retval DEM_WRONG_DTCORIGIN Unknown memory.
+ * @retval DEM_BUSY A clear operation is pending.
+ * @retval E_NOT_OK Invalid phase or client.
+ * @see SWS_Dem_91020, SWS_Dem_01296
+ */
+Std_ReturnType Dem_GetDTCSelectionResultForClearDTC(uint8 ClientId);
+
+/**
  * @brief Read the masked status of the selected DTC.
  * @param[in] ClientId Serial host client 0.
  * @param[out] DTCStatus Non-null destination, unchanged on failure.
@@ -661,7 +685,7 @@ Dem_GetDTCStatusAvailabilityMask(uint8 ClientId,
  * @retval DEM_PENDING Call again after Dem_MainFunction.
  * @retval E_OK The selected events were cleared in RAM.
  * @retval E_NOT_OK Invalid phase or client.
- * @retval DEM_WRONG_DTC Missing selection, invalid code or format.
+ * @retval DEM_WRONG_DTC Missing, invalid or out-of-scope selection.
  * @retval DEM_WRONG_DTCORIGIN Unknown memory.
  * @retval DEM_BUSY The clear would include a protected DTC.
  * @see SWS_Dem_00665

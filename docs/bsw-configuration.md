@@ -1666,6 +1666,13 @@ Neither may exceed the failed threshold. Deferred storage permits zero
 FDC-triggered DTC with either rule needs thresholds for all linked
 classes. Internal monitors report crossings directly.
 
+For `DemGeneral/DemClearDTCLimitation` (ECUC_Dem_00790), omit
+`AOSAR_DEM_ONLY_CLEAR_ALL_DTCS` for the default `DEM_ALL_SUPPORTED_DTCS`.
+For `DEM_ONLY_CLEAR_ALL_DTCS` define it as `STD_ON` in
+`Aosar_DemDtc_Cfg.h`. The native and target definitions must agree.
+This precompile option limits [clear requests](dem.md#dtc-selection-results)
+to `0xFFFFFF` in the selected origin. It changes no table or DMC field.
+
 With [DTC entries](dem.md#event-memory-entries), each
 `Aosar_DemMemoryType` row needs the generated `Displacement` enum
 (`NONE` 0, `FULL` 1 or `PRIO_OCC` 2) and a `uint8` capacity from 1 to 255.

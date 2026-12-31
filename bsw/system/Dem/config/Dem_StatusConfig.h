@@ -29,6 +29,14 @@
 #include "Aosar_DemNvM_Cfg.h"
 #endif /* defined(AOSAR_NATIVE_DEM_NVM) */
 
+#ifdef AOSAR_DEM_ONLY_CLEAR_ALL_DTCS
+#ifndef AOSAR_NATIVE_DEM_DTC
+#error "Dem clear limitation requires DTC mapping"
+#endif
+_Static_assert((AOSAR_DEM_ONLY_CLEAR_ALL_DTCS) == STD_ON,
+               "Invalid Dem clear limitation");
+#endif /* defined(AOSAR_DEM_ONLY_CLEAR_ALL_DTCS) */
+
 #ifdef AOSAR_DEM_CURRENT_FDC
 #ifndef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
 #error "Dem current FDC requires extended elements"

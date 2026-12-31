@@ -161,6 +161,28 @@ enabled, clearing the selected DTC resets every linked event. Select
 main function completes the request. Completion refers to RAM. Shutdown
 commits deferred changes.
 
+## DTC selection results
+
+After `Dem_SelectDTC`, client 0 can check the selection without starting a
+clear. Both calls are optional. Neither advances a filter or record cursor,
+changes a lock, nor consumes a completed clear.
+
+- `Dem_GetDTCSelectionResult(0u)` accepts a configured UDS code even
+  without an event or a stored entry. It also accepts the all-DTC group.
+- `Dem_GetDTCSelectionResultForClearDTC(0u)` checks the same selection
+  against `DemClearDTCLimitation`. In the clear-all-only profile a single
+  code returns `DEM_WRONG_DTC`, even if a normal query succeeds.
+  `Dem_ClearDTC` enforces this limit independently. A valid selection
+  can still include a locked code, in which case clearing returns `DEM_BUSY`.
+
+The host completes selection in the call. Both queries return `DEM_BUSY`
+while a clear runs, `DEM_WRONG_DTCORIGIN` for an unknown memory and
+`DEM_WRONG_DTC` for an invalid code or format. The API tables list
+`E_NOT_OK` for no selection. For this case the host follows
+SWS_Dem_01261 and 01299 as for status reads. It reports
+`DEM_E_WRONG_CONDITION` with DET on and returns `DEM_WRONG_DTC` with
+DET off. An invalid phase or client returns `E_NOT_OK` with DET off.
+
 ## Event memory entries
 
 Each mapped DTC can occupy one slot in its origin. Members of a combined

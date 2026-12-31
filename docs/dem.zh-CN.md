@@ -119,6 +119,24 @@ Init 后调用 `Dem_MainFunction` 完成重启再开始下一行程。主循环�
 会重置全部关联事件。选择 `0xFFFFFF` 可清除一个存储区的所有 DTC。
 主函数执行后再次调用 `Dem_ClearDTC` 查询结果。完成表示已更新 RAM，下电时保存延迟变更。
 
+## DTC 选择结果
+
+调用 `Dem_SelectDTC` 后，客户端 0 可以先检查选择结果。以下两个查询都可省略。
+查询不会发起清除、推进筛选或记录游标、改变记录锁，也不会取走已完成的清除结果。
+
+- `Dem_GetDTCSelectionResult(0u)` 接受已配置的 UDS 码和全部 DTC 组。
+  单码即使没有映射事件或尚未入槽也有效。
+- `Dem_GetDTCSelectionResultForClearDTC(0u)` 还会检查 `DemClearDTCLimitation`。
+  仅允许整区清除时，单码的普通查询可以成功，清除范围查询返回 `DEM_WRONG_DTC`。
+  `Dem_ClearDTC` 独立执行同一限制。即使范围有效，若包含锁定的码，实际清除仍返回
+  `DEM_BUSY`。
+
+主机在选码调用内完成检查。清除待决时两个查询都返回 `DEM_BUSY`，存储区无效时返回
+`DEM_WRONG_DTCORIGIN`，码值或格式无效时返回 `DEM_WRONG_DTC`。
+接口表把未选码列为 `E_NOT_OK`。此时主机与状态读取一样遵循 SWS_Dem_01261 和
+01299，启用 DET 时报告 `DEM_E_WRONG_CONDITION`，关闭 DET 时返回 `DEM_WRONG_DTC`。
+关闭 DET 时，阶段或客户端无效返回 `E_NOT_OK`。
+
 ## 事件存储条目
 
 每个有映射的 DTC 在所属存储区最多占一槽。组合码的成员共用同一槽，不同存储区的同码
