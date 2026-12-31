@@ -77,6 +77,34 @@ function(last_readers count det)
     write_input("${dtc}" "${table}")
 endfunction()
 
+# Stack peaks and cycle counts over external data. The two extra user
+# slots add a key each and, on v22, an occurrence byte each.
+function(saved_cycles version length stride det)
+    file(READ "${block}" no_counts)
+    change("${dtc}" "1u, 0x0fu" "3u, 0x0fu")
+    change("${block}" "NVM_ENTRY_COUNT 2u" "NVM_ENTRY_COUNT 4u")
+    math(EXPR extra "2 * (2 + (${version} - 21))")
+    math(EXPR size "${length} + ${extra} + 14 + 4 * ${stride}")
+    math(EXPR peaks "${version} + 2")
+    math(EXPR stored "${peaks} + 2")
+    string(CONCAT storage "STATE_VERSION ${stored}u\n"
+        "#define AOSAR_DEM_NVM_FDC_BASE ${version}u\n"
+        "#define AOSAR_DEM_NVM_CYCLE_BASE ${peaks}u\n"
+        "#define AOSAR_DEM_NVM_CYCLE_STRIDE ${stride}u")
+    change("${block}" "STATE_VERSION ${version}u" "${storage}")
+    change("${block}" "NVM_RECORD ${length}u" "NVM_RECORD ${size}u")
+    run_dem(${det})
+    accept_config()
+    if(version EQUAL 22 AND stride EQUAL 3)
+        reject_change("${block}" "CYCLE_STRIDE 3u" "CYCLE_STRIDE 5u"
+            "Invalid Dem cycle counter stride")
+        reject_change("${keys}" "${cnt}" ""
+            "Nonvolatile Dem cycle counters require cycle elements")
+    endif()
+    write_input("${block}" "${no_counts}")
+    change("${dtc}" "3u, 0x0fu" "1u, 0x0fu")
+endfunction()
+
 # Thirteen flag bytes, five cycle gates and fifteen external bytes.
 function(saved_external base det immediate)
     file(READ "${keys}" header)
@@ -156,43 +184,24 @@ function(saved_external base det immediate)
                 "EXTERNAL_READER_COUNT 246u"
                 "Dem cycle counters overlap external readers")
             last_readers(245 ${det})
-            set(tested "#define AOSAR_DEM_TESTED_CYCLES STD_ON")
-            change("${keys}" "${cnt}" "${cnt}\n${tested}")
-            change("${dtc}" "{ 1u, 3u, 251u }" "{ 1u, 3u, 249u }")
-            change("${dtc}" "{ 1u, 3u, 253u }" "{ 1u, 3u, 250u }")
-            reject_change("${keys}" "EXTERNAL_READER_COUNT 2u"
-                "EXTERNAL_READER_COUNT 244u"
-                "Dem tested cycles overlap external readers")
-            last_readers(243 ${det})
         else()
             run_dem(${det})
             accept_config()
         endif()
-        # Stack both optional tails over external records.
-        file(READ "${block}" no_counts)
-        if(base EQUAL 9)
-            set(stride 5)
-        else()
-            set(stride 3)
+        saved_cycles(${version} ${length} 3 ${det})
+        if(immediate)
+            set(tested "#define AOSAR_DEM_TESTED_CYCLES STD_ON")
+            change("${keys}" "${cnt}" "${cnt}\n${tested}")
+            change("${dtc}" "{ 1u, 3u, 251u }" "{ 1u, 3u, 249u }")
+            change("${dtc}" "{ 1u, 3u, 253u }" "{ 1u, 3u, 250u }")
+            if(base EQUAL 9)
+                reject_change("${keys}" "EXTERNAL_READER_COUNT 2u"
+                    "EXTERNAL_READER_COUNT 244u"
+                    "Dem tested cycles overlap external readers")
+                last_readers(243 ${det})
+            endif()
+            saved_cycles(${version} ${length} 5 ${det})
         endif()
-        math(EXPR size "${length} + 14 + 2 * ${stride}")
-        math(EXPR peaks "${version} + 2")
-        math(EXPR stored "${peaks} + 2")
-        string(CONCAT storage "STATE_VERSION ${stored}u\n"
-            "#define AOSAR_DEM_NVM_FDC_BASE ${version}u\n"
-            "#define AOSAR_DEM_NVM_CYCLE_BASE ${peaks}u\n"
-            "#define AOSAR_DEM_NVM_CYCLE_STRIDE ${stride}u")
-        change("${block}" "STATE_VERSION ${version}u" "${storage}")
-        change("${block}" "NVM_RECORD ${length}u" "NVM_RECORD ${size}u")
-        run_dem(${det})
-        accept_config()
-        if(base EQUAL 10)
-            reject_change("${block}" "CYCLE_STRIDE 3u" "CYCLE_STRIDE 5u"
-                "Invalid Dem cycle counter stride")
-            reject_change("${keys}" "${cnt}" ""
-                "Nonvolatile Dem cycle counters require cycle elements")
-        endif()
-        write_input("${block}" "${no_counts}")
         write_input("${keys}" "${peak_header}")
         write_input("${dtc}" "${peak_table}")
         # Append two peaks per event without moving the stored samples.

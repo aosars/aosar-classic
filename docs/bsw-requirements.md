@@ -1765,6 +1765,12 @@ and readmission, and cycle end across restart (00341, 01237, 01238).
 `test_invalid_cycles` reseals eight invalid rows and checks whole-block
 reset and repair (00339 and 00578 remain P). `test_mixed_cycles` combines
 external records and peaks with three- or five-byte count rows.
+For SWS_Dem_00339 and SWS_Dem_00578, `test_invalid_saved_cycles` recomputes
+the CRC after each change to a resident count or an unused slot. The four
+version and width combinations cover 66 cases. Two more isolate the tested
+cycle bound after an idle cycle. The deferred v26 profile repeats the 12
+three-byte cases. Recovery clears the entries, external records, peaks and
+counts. Restoring the original block recovers the mixed record.
 `test_shared_failure` preserves these rows in debounce-only builds.
 
 E14 keeps the API and ECUC rows at P. The profile supports thirteen internal

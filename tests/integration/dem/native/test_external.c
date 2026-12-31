@@ -668,8 +668,9 @@ static void test_preliminary_restore(void)
 #ifdef AOSAR_DEM_NVM_EXTERNAL_BYTES
 #ifdef AOSAR_DEM_NVM_FDC_BASE
 #ifdef AOSAR_DEM_NVM_CYCLE_BASE
-#define PEAKS (AOSAR_DEM_NVM_RECORD - 4u - (2u * AOSAR_DEM_NVM_EVENTS) - \
-               (AOSAR_DEM_NVM_ENTRY_COUNT * AOSAR_DEM_NVM_CYCLE_STRIDE))
+#define COUNT_BYTES (AOSAR_DEM_NVM_ENTRY_COUNT * AOSAR_DEM_NVM_CYCLE_STRIDE)
+#define COUNTS (AOSAR_DEM_NVM_RECORD - 4u - COUNT_BYTES)
+#define PEAKS (COUNTS - (2u * AOSAR_DEM_NVM_EVENTS))
 #else
 #define PEAKS (AOSAR_DEM_NVM_RECORD - 4u - (2u * AOSAR_DEM_NVM_EVENTS))
 #endif /* defined(AOSAR_DEM_NVM_CYCLE_BASE) */
@@ -1021,6 +1022,71 @@ static void mixed_maxima(uint8 cycle, uint8 since)
 }
 
 #ifdef AOSAR_DEM_CYCLE_COUNTERS
+#ifdef AOSAR_DEM_NVM_CYCLE_BASE
+static void reject_count(const uint8 *saved, unsigned offset, uint8 value)
+{
+    (void)memcpy(image, saved, sizeof(image));
+    image[COUNTS + offset] = value;
+    status_crc(image);
+    NvM_Init(NULL_PTR);
+    boot();
+    memory(PRIMARY, 0u, FALSE);
+    memory(SERVICE, 0u, FALSE);
+    unavailable(2u, 3u, DEM_NO_SUCH_ELEMENT);
+    Dem_Shutdown();
+    TEST_ASSERT_EACH_EQUAL_UINT8(0u, &image[FLAGS],
+                                 AOSAR_DEM_NVM_EXTERNAL_BYTES);
+    TEST_ASSERT_EACH_EQUAL_UINT8(0u, &image[PEAKS], 2u * AOSAR_DEM_NVM_EVENTS);
+    TEST_ASSERT_EACH_EQUAL_UINT8(0u, &image[COUNTS], COUNT_BYTES);
+}
+
+static void test_invalid_saved_cycles(void)
+{
+    const unsigned stride = AOSAR_DEM_NVM_CYCLE_STRIDE;
+    const uint8 row[] = { 0u, 2u, 1u, 0u, 1u };
+    uint8 saved[sizeof(image)];
+    fail_event(1u);
+    ignition();
+    ignition();
+#ifdef AOSAR_DEM_TESTED_CYCLES
+    /* The elapsed cycles allow two, but only one cycle was tested. */
+    const uint8 idle[] = { 2u, 2u, 1u, 1u, 1u };
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(idle, &image[COUNTS], sizeof(idle));
+    (void)memcpy(saved, image, sizeof(image));
+    reject_count(saved, 3u, 2u);
+    (void)memcpy(image, saved, sizeof(image));
+    NvM_Init(NULL_PTR);
+    boot();
+#endif /* defined(AOSAR_DEM_TESTED_CYCLES) */
+    fail_event(2u);
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(row, &image[COUNTS], stride);
+    TEST_ASSERT_EACH_EQUAL_UINT8(0u, &image[COUNTS + stride],
+                                 COUNT_BYTES - stride);
+    (void)memcpy(saved, image, sizeof(image));
+
+    /* Change one bound at a time, then each byte of every empty slot. */
+    reject_count(saved, 0u, 3u);
+    reject_count(saved, 1u, 0u);
+    reject_count(saved, 2u, 3u);
+#ifdef AOSAR_DEM_TESTED_CYCLES
+    reject_count(saved, 3u, 1u);
+    reject_count(saved, 4u, 3u);
+    reject_count(saved, 4u, 0u);
+#endif /* defined(AOSAR_DEM_TESTED_CYCLES) */
+    for (unsigned i = stride; i < COUNT_BYTES; ++i) {
+        reject_count(saved, i, 1u);
+    }
+
+    (void)memcpy(image, saved, sizeof(image));
+    NvM_Init(NULL_PTR);
+    boot();
+    memory(PRIMARY, 1u, FALSE);
+    mixed_maxima(0u, 1u);
+}
+#endif /* defined(AOSAR_DEM_NVM_CYCLE_BASE) */
+
 static void test_mixed_cycles(void)
 {
     uint8 data[3];
@@ -1195,6 +1261,9 @@ int main(void)
 #ifdef AOSAR_DEM_FDC_MAXIMA
 #ifdef AOSAR_DEM_CYCLE_COUNTERS
     RUN_TEST(test_mixed_cycles);
+#ifdef AOSAR_DEM_NVM_CYCLE_BASE
+    RUN_TEST(test_invalid_saved_cycles);
+#endif /* defined(AOSAR_DEM_NVM_CYCLE_BASE) */
     return UNITY_END();
 #endif /* defined(AOSAR_DEM_CYCLE_COUNTERS) */
     RUN_TEST(test_saved_and_peaks);
