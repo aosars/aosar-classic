@@ -1690,6 +1690,14 @@ per mapped event.
   brace initializer `AOSAR_DEM_DATA_CHANGE_CALLBACKS` in the same order.
   Events may share a function. PreInit rejects null pointers.
   Omit both macros and the index table when unused.
+- To pair a general listener with these event bindings, enable
+  `DemGeneralInterfaceSupport` (`AOSAR_DEM_GENERAL_INTERFACE_SUPPORT` in
+  `Aosar_DemCycle_Cfg.h`) and set `AOSAR_DEM_GENERAL_DATA_CHANGE` in
+  `Aosar_DemDtc_Cfg.h`, both to `STD_ON`. In `Dem_Externals.h`, declare a
+  function with the same signature and set `AOSAR_DEM_GENERAL_DATA_CALLBACK`
+  to its name. This host adapter represents the `EventDataChanged` operation
+  of `GeneralCallbackEventDataChanged`. Omit the data switch and callback
+  macro for event-only dispatch, even when other general listeners are active.
 
 Each sampled entry costs one scan of the binding table. The serial task
 uses one update flag. DMC v9–v26 layouts remain unchanged.

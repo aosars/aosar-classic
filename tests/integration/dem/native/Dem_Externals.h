@@ -14,15 +14,26 @@
 #ifdef AOSAR_DEM_DATA_CHANGE_COUNT
 #include "Rte_Dem_Type.h"
 
+#ifdef AOSAR_DEM_GENERAL_DATA_CHANGE
+/** @brief Stand in for the general event data port on the serial host. */
+Std_ReturnType App_GeneralEventDataChanged(Dem_EventIdType id);
+#define AOSAR_DEM_GENERAL_DATA_CALLBACK App_GeneralEventDataChanged
+#endif /* defined(AOSAR_DEM_GENERAL_DATA_CHANGE) */
+
 /** @brief Observe both members of the combined primary DTC. */
 Std_ReturnType Supply_DemTriggerOnEventData(Dem_EventIdType id);
 /** @brief Observe an independent primary entry. */
 Std_ReturnType Bus_DemTriggerOnEventData(Dem_EventIdType id);
 /** @brief Observe the same numeric DTC in user memory. */
 Std_ReturnType Service_DemTriggerOnEventData(Dem_EventIdType id);
+#ifdef TEST_SPARSE_DATA
+#define AOSAR_DEM_DATA_CHANGE_CALLBACKS \
+    { Supply_DemTriggerOnEventData, Service_DemTriggerOnEventData }
+#else
 #define AOSAR_DEM_DATA_CHANGE_CALLBACKS \
     { Supply_DemTriggerOnEventData, Supply_DemTriggerOnEventData, \
       Bus_DemTriggerOnEventData, Service_DemTriggerOnEventData }
+#endif /* defined(TEST_SPARSE_DATA) */
 #endif /* defined(AOSAR_DEM_DATA_CHANGE_COUNT) */
 
 #ifdef AOSAR_DEM_CLEAR_ALLOWED_COUNT

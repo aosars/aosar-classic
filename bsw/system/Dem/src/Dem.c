@@ -160,6 +160,10 @@ _Static_assert(DEM_TABLE_LENGTH(Dem_DtcChanges) == (AOSAR_DEM_DTC_CHANGE_COUNT),
 
 #ifdef AOSAR_DEM_DATA_CHANGE_COUNT
 typedef Std_ReturnType (*Dem_DataChangeType)(Dem_EventIdType id);
+#ifdef AOSAR_DEM_GENERAL_DATA_CHANGE
+static const Dem_DataChangeType Dem_GeneralData =
+    AOSAR_DEM_GENERAL_DATA_CALLBACK;
+#endif /* defined(AOSAR_DEM_GENERAL_DATA_CHANGE) */
 static const Dem_DataChangeType Dem_DataChanges[] =
     AOSAR_DEM_DATA_CHANGE_CALLBACKS;
 _Static_assert(DEM_TABLE_LENGTH(Dem_DataChanges) ==
@@ -313,6 +317,10 @@ void Dem_NotifyData(uint32 dtc)
         const uint32 row = Aosar_DemDataChangeIndices[i];
         const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[row];
         if (link->DtcIndex == dtc) {
+#ifdef AOSAR_DEM_GENERAL_DATA_CHANGE
+            /* SWS_Dem_00475, 00619. One general call per bound event. */
+            (void)Dem_GeneralData(link->EventId);
+#endif /* defined(AOSAR_DEM_GENERAL_DATA_CHANGE) */
             (void)Dem_DataChanges[i](link->EventId);
         }
     }
@@ -536,6 +544,12 @@ void Dem_PreInit(void)
     } else if (!Dem_ValidConfig()) {
         Dem_Error(0x01u, DEM_E_INIT_FAILED);
     } else {
+#ifdef AOSAR_DEM_GENERAL_DATA_CHANGE
+        if (Dem_GeneralData == NULL) {
+            Dem_Error(0x01u, DEM_E_INIT_FAILED);
+            return;
+        }
+#endif /* defined(AOSAR_DEM_GENERAL_DATA_CHANGE) */
 #ifdef AOSAR_DEM_DATA_CHANGE_COUNT
         for (uint32 i = 0u; i < (AOSAR_DEM_DATA_CHANGE_COUNT); ++i) {
             if (Dem_DataChanges[i] == NULL) {
