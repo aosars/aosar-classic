@@ -100,10 +100,22 @@ typedef struct
 #endif                                  /* defined(AOSAR_DEM_OCCURRENCE) */
 } Aosar_DemMemoryType;
 
+#ifdef AOSAR_DEM_SIGNIFICANCE
+typedef enum
+{
+    AOSAR_DEM_SIGNIFICANCE_UNSPECIFIED,       /**< No classification. */
+    AOSAR_DEM_EVENT_SIGNIFICANCE_FAULT,       /**< ECU fault. */
+    AOSAR_DEM_EVENT_SIGNIFICANCE_OCCURRENCE   /**< Additional information. */
+} Aosar_DemSignificanceType;
+#endif /* defined(AOSAR_DEM_SIGNIFICANCE) */
+
 typedef struct
 {
     uint8 MemoryIndex; /**< Storage destination row. */
     uint8 Priority;    /**< One is highest. */
+#ifdef AOSAR_DEM_SIGNIFICANCE
+    Aosar_DemSignificanceType Significance; /**< Static classification. */
+#endif /* defined(AOSAR_DEM_SIGNIFICANCE) */
 } Aosar_DemDtcAttributesType;
 
 typedef struct

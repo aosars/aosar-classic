@@ -66,6 +66,14 @@ _Static_assert((AOSAR_DEM_ONLY_CLEAR_ALL_DTCS) == STD_ON,
                "Invalid Dem clear limitation");
 #endif /* defined(AOSAR_DEM_ONLY_CLEAR_ALL_DTCS) */
 
+#ifdef AOSAR_DEM_SIGNIFICANCE
+#if !defined(AOSAR_NATIVE_DEM_DTC) || !defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT)
+#error "Dem significance requires DTC extended elements"
+#endif /* No DTC extended elements */
+_Static_assert((AOSAR_DEM_SIGNIFICANCE) == STD_ON,
+               "Invalid Dem significance switch");
+#endif /* defined(AOSAR_DEM_SIGNIFICANCE) */
+
 #ifdef AOSAR_DEM_CURRENT_FDC
 #ifndef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
 #error "Dem current FDC requires extended elements"
@@ -719,6 +727,15 @@ static inline boolean Dem_CycleElement(uint32 kind)
 #define DEM_EXT_CYCLE_MAX 254u
 #define DEM_EXT_CLEAR_MAX 255u
 #endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
+#ifdef AOSAR_DEM_SIGNIFICANCE
+#define DEM_EXT_SIGNIFICANCE 248u
+
+static inline Aosar_DemSignificanceType Dem_Significance(uint32 dtc)
+{
+    return Aosar_DemDtcAttributes[Aosar_DemDtcs[dtc].AttributesIndex]
+        .Significance;
+}
+#endif /* defined(AOSAR_DEM_SIGNIFICANCE) */
 #define DEM_EXT_CURRENT_FDC 0u
 #define DEM_EXT_AGING_UP   1u
 #define DEM_EXT_AGING_DOWN 2u
@@ -1140,7 +1157,10 @@ static inline uint32 Dem_ExactRecord(uint32 dtc, uint8 number)
 #ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
 /* Selectors 1..5 retain their meaning with or without occurrence support. */
 #define DEM_EXT_FIRST_READER 6u
-#ifdef AOSAR_DEM_TESTED_CYCLES
+#ifdef AOSAR_DEM_SIGNIFICANCE
+_Static_assert((AOSAR_DEM_EXTERNAL_READER_COUNT) <= 242u,
+               "Dem significance overlaps external readers");
+#elif defined(AOSAR_DEM_TESTED_CYCLES)
 _Static_assert((AOSAR_DEM_EXTERNAL_READER_COUNT) <= 243u,
                "Dem tested cycles overlap external readers");
 #elif defined(AOSAR_DEM_CYCLE_COUNTERS)
@@ -1153,7 +1173,9 @@ _Static_assert((AOSAR_DEM_EXTERNAL_READER_COUNT) <= 248u,
 
 static inline boolean Dem_ReaderElement(uint32 kind)
 {
-#ifdef AOSAR_DEM_CYCLE_COUNTERS
+#ifdef AOSAR_DEM_SIGNIFICANCE
+    return (kind >= DEM_EXT_FIRST_READER) && (kind < DEM_EXT_SIGNIFICANCE);
+#elif defined(AOSAR_DEM_CYCLE_COUNTERS)
     return (kind >= DEM_EXT_FIRST_READER) && (kind < DEM_EXT_CYCLE_START);
 #elif defined(AOSAR_DEM_FDC_MAXIMA)
     return (kind >= DEM_EXT_FIRST_READER) && (kind < DEM_EXT_CYCLE_MAX);
@@ -1299,6 +1321,9 @@ static inline boolean Dem_ExtendedLinks(void)
  * number must reference the same sequence. Store one-based row offsets. */
 static inline boolean Dem_ValidExtended(void)
 {
+#ifdef AOSAR_DEM_SIGNIFICANCE
+    boolean hasSignificance = FALSE;
+#endif /* defined(AOSAR_DEM_SIGNIFICANCE) */
 #ifdef AOSAR_DEM_CURRENT_FDC
     boolean hasCurrentFdc = FALSE;
 #endif /* defined(AOSAR_DEM_CURRENT_FDC) */
@@ -1372,6 +1397,18 @@ static inline boolean Dem_ValidExtended(void)
                 continue;
             }
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
+#ifdef AOSAR_DEM_SIGNIFICANCE
+            if (kind == DEM_EXT_SIGNIFICANCE) {
+                /* ECUC_Dem_00779. Check each owner of a shared record. */
+                const Aosar_DemSignificanceType value = Dem_Significance(dtc);
+                if ((value != AOSAR_DEM_EVENT_SIGNIFICANCE_FAULT) &&
+                    (value != AOSAR_DEM_EVENT_SIGNIFICANCE_OCCURRENCE)) {
+                    return FALSE;
+                }
+                hasSignificance = TRUE;
+                continue;
+            }
+#endif /* defined(AOSAR_DEM_SIGNIFICANCE) */
 #ifdef AOSAR_DEM_CURRENT_FDC
             if (kind == DEM_EXT_CURRENT_FDC) {
                 hasCurrentFdc = TRUE;
@@ -1421,6 +1458,11 @@ static inline boolean Dem_ValidExtended(void)
         return FALSE;
     }
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
+#ifdef AOSAR_DEM_SIGNIFICANCE
+    if (!hasSignificance) {
+        return FALSE;
+    }
+#endif /* defined(AOSAR_DEM_SIGNIFICANCE) */
 #ifdef AOSAR_DEM_CURRENT_FDC
     if (!hasCurrentFdc) {
         return FALSE;

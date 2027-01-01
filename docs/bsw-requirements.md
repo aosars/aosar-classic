@@ -16,7 +16,7 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1951 distinct entries cover 324 service, callback and scheduler definitions
+The 1953 distinct entries cover 324 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
 The 230 bindings count each definition once, even with several instances.
@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 617 | 72 | 72 | 362 | 236 | 1 | 8 | 0 | 10 |
+| Dem | 619 | 72 | 72 | 364 | 236 | 1 | 8 | 0 | 10 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1951 | 324 | 230 | 1306 | 418 | 2 | 189 | 10 | 26 |
+| Total | 1953 | 324 | 230 | 1308 | 418 | 2 | 189 | 10 | 26 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1762,6 +1762,13 @@ The [configuration tests](../tests/integration/dem_entries.cmake)
 reject conflicting layouts within one memory and target type drift.
 SWS_Dem_91201 (E08) also supplies the short-buffer result.
 
+`test_significance` checks the static classification of combined members
+and equal codes in different origins (SWS_Dem_00592). `test_live_and_saved`
+covers mixed records after restart, locking, size queries and short-buffer
+retry on DMC v21 and v22. Configuration tests reject missing or invalid
+classifications for referenced attributes, an unused switch, overlapping
+readers and target type drift. ECUC_Dem_00779 has pre-compile host evidence.
+
 For SWS_Dem_01045 and SWS_Dem_01084, `test_current_fdc` checks all 256
 encodings, signed maxima, duplicate elements and retry after a reader
 failure. `test_live_and_saved` reads live FDC next to restored external
@@ -1814,7 +1821,8 @@ three-byte cases. Recovery clears the entries, external records, peaks and
 counts. Restoring the original block recovers the mixed record.
 `test_shared_failure` preserves these rows in debounce-only builds.
 
-E14 keeps the API and ECUC rows at P. The profile supports thirteen internal
+E14 keeps the event API and general element configuration at P.
+The profile supports fourteen internal
 values and external readers. Event reads use 0x01 to 0xEF. Reentrancy and full ECUC
 references remain open. SWS_Dem_00471 now has
 host evidence in E15. See E32 for callback access (SWS_Dem_00995).

@@ -38,6 +38,29 @@ static void restart(uint8 cycle)
     Dem_MainFunction();
 }
 
+#ifdef AOSAR_DEM_SIGNIFICANCE
+static void test_significance(void)
+{
+    uint8 data[4] = { 0u };
+    uint16 size = sizeof(data);
+    fail_event(1u);
+    fail_event(65535u);
+    /* The same numeric DTC has a different classification in each origin. */
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetEventExtendedDataRecordEx(2u, 2u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(4u, size);
+    TEST_ASSERT_EQUAL_UINT8(1u, data[0]);
+    TEST_ASSERT_EQUAL_UINT8(255u, data[1]);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetEventExtendedDataRecordEx(65535u, 2u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(2u, size);
+    TEST_ASSERT_EQUAL_UINT8(0u, data[0]);
+    clear(PRIMARY, GROUP_CODE);
+    memory(PRIMARY, 0u, FALSE);
+    memory(SERVICE, 1u, FALSE);
+}
+#endif /* defined(AOSAR_DEM_SIGNIFICANCE) */
+
 static void test_origins(void)
 {
     Dem_DTCSeverityType mask = 0xffu;
@@ -607,6 +630,10 @@ int main(void)
     RUN_TEST(test_clear_allowed);
     return UNITY_END();
 #endif /* defined(AOSAR_DEM_CLEAR_ALLOWED_COUNT) */
+#ifdef AOSAR_DEM_SIGNIFICANCE
+    RUN_TEST(test_significance);
+    return UNITY_END();
+#endif /* defined(AOSAR_DEM_SIGNIFICANCE) */
     RUN_TEST(test_origins);
     if (Aosar_DemMemories[0].Capacity == 255u) {
         RUN_TEST(test_full_range);

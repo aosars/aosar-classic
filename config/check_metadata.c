@@ -216,6 +216,14 @@ _Static_assert(
         AOSAR_TYPE_IS(&Aosar_DemExternalSizes[0], const uint8 *),
     "Invalid Dem external record types");
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
+#ifdef AOSAR_DEM_SIGNIFICANCE
+_Static_assert(AOSAR_TYPE_IS(&Aosar_DemDtcAttributes[0].Significance,
+                             const Aosar_DemSignificanceType *) &&
+                   (AOSAR_DEM_SIGNIFICANCE_UNSPECIFIED == 0) &&
+                   (AOSAR_DEM_EVENT_SIGNIFICANCE_FAULT == 1) &&
+                   (AOSAR_DEM_EVENT_SIGNIFICANCE_OCCURRENCE == 2),
+               "Invalid Dem significance encoding");
+#endif /* defined(AOSAR_DEM_SIGNIFICANCE) */
 #ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
 _Static_assert(AOSAR_TYPE_IS(&Aosar_DemExtendedElements[0].DtcIndex,
                              const uint16 *) &&
