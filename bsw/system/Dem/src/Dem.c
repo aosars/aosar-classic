@@ -573,6 +573,63 @@ Std_ReturnType Dem_GetMonitorStatus(Dem_EventIdType EventID,
     return E_OK;
 }
 
+/* Both read services use the same rounding. The optional monitor callback
+ * belongs only to Dem_GetFaultDetectionCounter. */
+static boolean Dem_DebouncedFdc(uint32 index, sint8 *value)
+{
+#if (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u
+    if (Aosar_DemEvents[index].Algorithm == AOSAR_DEM_COUNTER_BASED) {
+        *value = Dem_CounterFdc(index);
+        return TRUE;
+    }
+#endif /* (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u */
+#if (AOSAR_DEM_TIME_CLASS_COUNT) > 0u
+    if (Aosar_DemEvents[index].Algorithm == AOSAR_DEM_TIME_BASED) {
+        *value = Dem_TimerFdc(index);
+        return TRUE;
+    }
+#endif /* (AOSAR_DEM_TIME_CLASS_COUNT) > 0u */
+#if ((AOSAR_DEM_COUNTER_CLASS_COUNT) == 0u) && \
+    ((AOSAR_DEM_TIME_CLASS_COUNT) == 0u)
+    (void)index;
+    (void)value;
+#endif /* Monitor-internal events only */
+    return FALSE;
+}
+
+Std_ReturnType Dem_GetDebouncingOfEvent(Dem_EventIdType EventId,
+                                         Dem_DebouncingStateType *DebouncingState)
+{
+    const uint32 index = Dem_Lookup(0x9fu, EventId, FALSE);
+    if (index == (AOSAR_DEM_EVENT_COUNT)) {
+        return E_NOT_OK;
+    }
+    if (DebouncingState == NULL_PTR) {
+        Dem_Error(0x9fu, DEM_E_PARAM_POINTER);
+        return E_NOT_OK;
+    }
+    sint8 fdc = 0;
+    if (!Dem_DebouncedFdc(index, &fdc)) {
+        return E_NOT_OK;
+    }
+    /* SWS_Dem_00844. No enable or storage condition is configured.
+     * Only the two endpoints complete a test for this service. */
+    Dem_DebouncingStateType state = 0u;
+    if (fdc == 127) {
+        state = DEM_FINALLY_DEFECTIVE | DEM_TEST_COMPLETE | DEM_DTR_UPDATE;
+    } else if (fdc == (-128)) {
+        state = DEM_TEST_COMPLETE | DEM_DTR_UPDATE;
+    } else if (fdc > 0) {
+        state = DEM_TEMPORARILY_DEFECTIVE;
+    } else if (fdc < 0) {
+        state = DEM_TEMPORARILY_HEALED;
+    } else {
+        /* Zero FDC has no direction or completion bits. */
+    }
+    *DebouncingState = state;
+    return E_OK;
+}
+
 Std_ReturnType Dem_GetFaultDetectionCounter(Dem_EventIdType EventId,
                                             sint8 *FaultDetectionCounter)
 {
@@ -584,18 +641,9 @@ Std_ReturnType Dem_GetFaultDetectionCounter(Dem_EventIdType EventId,
         Dem_Error(0x3eu, DEM_E_PARAM_POINTER);
         return E_NOT_OK;
     }
-#if (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u
-    if (Aosar_DemEvents[index].Algorithm == AOSAR_DEM_COUNTER_BASED) {
-        *FaultDetectionCounter = Dem_CounterFdc(index);
+    if (Dem_DebouncedFdc(index, FaultDetectionCounter)) {
         return E_OK;
     }
-#endif /* (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u */
-#if (AOSAR_DEM_TIME_CLASS_COUNT) > 0u
-    if (Aosar_DemEvents[index].Algorithm == AOSAR_DEM_TIME_BASED) {
-        *FaultDetectionCounter = Dem_TimerFdc(index);
-        return E_OK;
-    }
-#endif /* (AOSAR_DEM_TIME_CLASS_COUNT) > 0u */
 #ifdef AOSAR_DEM_MONITOR_FDC_COUNT
     /* Only monitor-internal events remain. SWS_Dem_00264, 00439.
      * A failed reader may have written an invalid value. */

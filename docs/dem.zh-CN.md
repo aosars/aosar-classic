@@ -71,6 +71,25 @@ cmake --build .build/dem --target aosar_check_config aosar_dem
    写失败时冻结整块镜像，重新启动前再次调用下电接口。有效记录未变时跳过写入。
    模拟重启时重新执行 PreInit 和 Init。
 
+## 读取去抖状态
+
+初始化后，对由 Dem 负责计数或计时去抖的事件调用 `Dem_GetDebouncingOfEvent(id, &state)`。
+结果取决于缩放后的有符号 FDC。例如，复位去抖进度后各位归零，此时
+`Dem_GetMonitorStatus` 仍可能报告上次判定的故障。
+
+| FDC | 状态值 | 置位 |
+| --- | --- | --- |
+| −128 | `0x18` | `DEM_TEST_COMPLETE`、`DEM_DTR_UPDATE` |
+| −127～−1 | `0x04` | `DEM_TEMPORARILY_HEALED` |
+| 0 | `0x00` | 无 |
+| 1～126 | `0x01` | `DEM_TEMPORARILY_DEFECTIVE` |
+| 127 | `0x1A` | `DEM_FINALLY_DEFECTIVE`、`DEM_TEST_COMPLETE`、`DEM_DTR_UPDATE` |
+
+当前配置没有启用条件或存储条件限制，FDC 到达任一端点即允许更新诊断测试结果（DTR）。
+读取该位不会提交 DTR。查询不推进去抖、不调用监测器读取函数，也不写 NvM 块。
+关闭 DET 时，监测器内部去抖、未知事件、无效阶段或空指针均返回 `E_NOT_OK`。
+失败保留输出。需要监测器提供的 FDC 时使用 `Dem_GetFaultDetectionCounter`。
+
 ## 显式初始化存储块
 
 配置变更后，只有确定可丢弃原有历史时，才在 `Dem_PreInit()` 之后、

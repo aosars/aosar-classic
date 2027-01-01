@@ -16,10 +16,10 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1850 distinct entries cover 308 service, callback and scheduler definitions
+The 1853 distinct entries cover 309 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 214 bindings count each definition once, even with several instances.
+The 215 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 516 | 56 | 56 | 303 | 200 | 1 | 6 | 0 | 6 |
+| Dem | 519 | 57 | 57 | 304 | 202 | 1 | 6 | 0 | 6 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1850 | 308 | 214 | 1247 | 382 | 2 | 187 | 10 | 22 |
+| Total | 1853 | 309 | 215 | 1248 | 384 | 2 | 187 | 10 | 22 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1550,6 +1550,15 @@ CanSM bus-off on one event and on two events sharing a class. E02 and
 E03 check steps, jumps, timer reversal, repeated reports, freeze and reset.
 With both class counts zero, the monitor-only case reads −128 from
 one bound event and preserves the output for an unbound one.
+
+E03's `test_debouncing` checks the [debounce state](dem.md#reading-debounce-state)
+bits and the qualified monitor result after reset (SWS_Dem_01000, H).
+`test_timers` spans all 256 FDC values. `test_counters` and `test_retry`
+check restored counters. `test_monitor_fdc` verifies rejection without
+calling the monitor. `test_invalid` and the DET checks cover output
+preservation and the service ID. Requirements 00730 and 00844 stay P
+for serial calls and DTR eligibility without dynamic enable or storage
+conditions.
 
 E03's `test_monitor_fdc` checks event reads (00204) and an unbound
 monitor (00671). A signed C reader returns every value from −128 to 127.

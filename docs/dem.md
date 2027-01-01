@@ -95,6 +95,29 @@ modules from a backend or issue other jobs on this block.
    before a new startup. The entire image stays frozen. Unchanged valid
    images skip the write. Use PreInit and Init again for a simulated restart.
 
+## Reading debounce state
+
+After initialization, call `Dem_GetDebouncingOfEvent(id, &state)` for a
+counter or timer managed by Dem. The result follows the scaled, signed
+FDC. For example, resetting progress clears these bits even when
+`Dem_GetMonitorStatus` still reports a qualified failure.
+
+| FDC | State | Bits set |
+| --- | --- | --- |
+| −128 | `0x18` | `DEM_TEST_COMPLETE`, `DEM_DTR_UPDATE` |
+| −127 to −1 | `0x04` | `DEM_TEMPORARILY_HEALED` |
+| 0 | `0x00` | None |
+| 1 to 126 | `0x01` | `DEM_TEMPORARILY_DEFECTIVE` |
+| 127 | `0x1A` | `DEM_FINALLY_DEFECTIVE`, `DEM_TEST_COMPLETE`, `DEM_DTR_UPDATE` |
+
+This profile has no enable or storage condition gates, so both FDC
+endpoints allow a diagnostic test result (DTR) update. Reading this bit
+does not submit a DTR. The query does not advance debounce progress,
+call a monitor reader or write an NvM block. Monitor-internal events,
+an unknown ID, an invalid phase or a null pointer return `E_NOT_OK`
+with DET off. Errors preserve the destination. Use
+`Dem_GetFaultDetectionCounter` for a monitor-supplied FDC.
+
 ## Explicit block initialization
 
 When a configuration change invalidates the old data and discarding that

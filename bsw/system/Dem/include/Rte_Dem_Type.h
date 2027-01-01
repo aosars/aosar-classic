@@ -41,6 +41,14 @@ typedef uint8 Dem_MonitorStatusType;
 #define DEM_MONITOR_STATUS_TF     0x01u
 #define DEM_MONITOR_STATUS_TNCTOC 0x02u
 
+/** @brief Debounce state bits for a Dem-managed event (SWS_Dem_01000). */
+typedef uint8 Dem_DebouncingStateType;
+#define DEM_TEMPORARILY_DEFECTIVE 0x01u
+#define DEM_FINALLY_DEFECTIVE     0x02u
+#define DEM_TEMPORARILY_HEALED    0x04u
+#define DEM_TEST_COMPLETE         0x08u
+#define DEM_DTR_UPDATE            0x10u
+
 /** @brief Freeze an active timer or discard debounce progress.
  * @see SWS_Dem_00927
  */

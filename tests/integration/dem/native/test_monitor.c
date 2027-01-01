@@ -35,6 +35,11 @@ int main(void)
     if (Dem_SetEventStatus(65535u, DEM_EVENT_STATUS_FAILED) != E_OK) {
         return 1;
     }
+    Dem_DebouncingStateType state = 0xa5u;
+    if ((Dem_GetDebouncingOfEvent(65535u, &state) != E_NOT_OK) ||
+        (state != 0xa5u)) {
+        return 1;
+    }
     if (Dem_GetMonitorStatus(65535u, &status) != E_OK) {
         return 1;
     }

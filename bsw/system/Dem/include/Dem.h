@@ -121,6 +121,18 @@ Std_ReturnType Dem_GetMonitorStatus(Dem_EventIdType EventID,
                                     Dem_MonitorStatusType *MonitorStatus);
 
 /**
+ * @brief Read the current debounce state without advancing the event.
+ * @param[in] EventId Configured counter-based or time-based event.
+ * @param[out] DebouncingState Non-null destination, unchanged on failure.
+ * @retval E_OK State derived from the current signed FDC.
+ * @retval E_NOT_OK Invalid phase, key, pointer or monitor-internal event.
+ * @note No enable or storage conditions block DTR updates in this profile.
+ * @see SWS_Dem_00730, SWS_Dem_00844, SWS_Dem_01000
+ */
+Std_ReturnType Dem_GetDebouncingOfEvent(Dem_EventIdType EventId,
+                                         Dem_DebouncingStateType *DebouncingState);
+
+/**
  * @brief Read the signed fault detection counter in the range -128 to 127.
  * @param[in] EventId Configured event key.
  * @param[out] FaultDetectionCounter Non-null destination, unchanged on error.
