@@ -61,6 +61,57 @@ static void test_significance(void)
 }
 #endif /* defined(AOSAR_DEM_SIGNIFICANCE) */
 
+#ifdef AOSAR_DEM_ASSOCIATED_ID_COUNT
+static void test_associated_id(void)
+{
+#if (AOSAR_DEM_ASSOCIATED_ID_LITTLE_ENDIAN == STD_ON)
+    const uint8 group[] = { 0x34u, 0x12u, 255u, 255u, 0x34u, 0x12u };
+#else
+    const uint8 group[] = { 0x12u, 0x34u, 255u, 255u, 0x12u, 0x34u };
+#endif /* Associated ID byte order */
+    uint8 data[512] = { 0u };
+    uint16 size = sizeof(data);
+    fail_event(1u);
+    fail_event(65535u);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetEventExtendedDataRecordEx(2u, 2u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(sizeof(group), size);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(group, data, sizeof(group));
+
+    /* Zero is a real identifier in the user memory with the same code. */
+    selected(SERVICE, GROUP_CODE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectExtendedDataRecord(0u, 0xfeu));
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_GetNextExtendedDataRecord(0u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(3u, size);
+    TEST_ASSERT_EQUAL_UINT8(0xfeu, data[0]);
+    TEST_ASSERT_EACH_EQUAL_UINT8(0u, &data[1], 2u);
+
+    /* All 255 elements expand to two bytes, plus one selected header. */
+    clear(PRIMARY, GROUP_CODE);
+    fail_event(13u);
+    selected(PRIMARY, URGENT);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectExtendedDataRecord(0u, 0xffu));
+    uint32 total = 0u;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetSizeOfExtendedDataRecordSelection(0u, &total));
+    TEST_ASSERT_EQUAL_UINT32(515u, total);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectExtendedDataRecord(0u, 0xefu));
+    size = 510u;
+    TEST_ASSERT_EQUAL_UINT8(DEM_BUFFER_TOO_SMALL,
+                            Dem_GetNextExtendedDataRecord(0u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(510u, size);
+    TEST_ASSERT_EQUAL_UINT8(0xfeu, data[0]);
+    size = sizeof(data);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_GetNextExtendedDataRecord(0u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(511u, size);
+    TEST_ASSERT_EQUAL_UINT8(0xefu, data[0]);
+    TEST_ASSERT_EACH_EQUAL_UINT8(0xffu, &data[1], 510u);
+    TEST_ASSERT_EQUAL_UINT8(0u, data[511]);
+}
+#endif /* defined(AOSAR_DEM_ASSOCIATED_ID_COUNT) */
+
 static void test_origins(void)
 {
     Dem_DTCSeverityType mask = 0xffu;
@@ -634,6 +685,10 @@ int main(void)
     RUN_TEST(test_significance);
     return UNITY_END();
 #endif /* defined(AOSAR_DEM_SIGNIFICANCE) */
+#ifdef AOSAR_DEM_ASSOCIATED_ID_COUNT
+    RUN_TEST(test_associated_id);
+    return UNITY_END();
+#endif /* defined(AOSAR_DEM_ASSOCIATED_ID_COUNT) */
     RUN_TEST(test_origins);
     if (Aosar_DemMemories[0].Capacity == 255u) {
         RUN_TEST(test_full_range);

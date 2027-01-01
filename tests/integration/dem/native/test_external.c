@@ -1152,6 +1152,48 @@ static void test_ram_and_write_retry(void)
 
 #endif /* defined(AOSAR_DEM_NVM_EXTERNAL_BYTES) */
 
+#ifdef AOSAR_DEM_ASSOCIATED_ID_COUNT
+static void test_mixed_id(void)
+{
+#ifdef AOSAR_DEM_OCCURRENCE
+    const uint8 expected[] = { 3u, 0x78u, 0x56u, 0x12u, 0x34u, 1u, 0x12u };
+#else
+    const uint8 expected[] = { 3u, 0x56u, 0x78u, 0x12u, 0x34u, 0u, 0x12u };
+#endif /* FD uses little endian and occurrence */
+    uint8 data[7] = { 0u };
+    uint16 size = 5u;
+    fail_event(1u);
+    TEST_ASSERT_EQUAL_UINT8(
+        DEM_BUFFER_TOO_SMALL,
+        Dem_GetEventExtendedDataRecordEx(2u, 3u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(5u, size);
+    TEST_ASSERT_EACH_EQUAL_UINT8(0u, data, sizeof(data));
+    size = sizeof(data);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetEventExtendedDataRecordEx(2u, 3u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(6u, size);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(&expected[1], data, size);
+    Dem_Shutdown();
+    voltage = 0x56u;
+    boot();
+    selected(PRIMARY, GROUP_CODE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectExtendedDataRecord(0u, 3u));
+    uint32 total = 0u;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetSizeOfExtendedDataRecordSelection(0u, &total));
+    TEST_ASSERT_EQUAL_UINT32(sizeof(expected), total);
+    TEST_ASSERT_EQUAL_UINT8(DEM_BUFFER_TOO_SMALL,
+                            Dem_GetNextExtendedDataRecord(0u, data, &size));
+    size = sizeof(data);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_GetNextExtendedDataRecord(0u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(sizeof(expected), size);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, data, size);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCRecordUpdate(0u));
+}
+#endif /* defined(AOSAR_DEM_ASSOCIATED_ID_COUNT) */
+
 #if defined(AOSAR_DEM_CURRENT_FDC) || defined(AOSAR_DEM_SIGNIFICANCE)
 static void test_live_and_saved(void)
 {
@@ -1464,6 +1506,10 @@ static void test_early_peaks(void)
 int main(void)
 {
     UNITY_BEGIN();
+#ifdef AOSAR_DEM_ASSOCIATED_ID_COUNT
+    RUN_TEST(test_mixed_id);
+    return UNITY_END();
+#endif /* defined(AOSAR_DEM_ASSOCIATED_ID_COUNT) */
 #ifdef AOSAR_DEM_DATA_CHANGE_COUNT
     RUN_TEST(test_data_changes);
     return UNITY_END();

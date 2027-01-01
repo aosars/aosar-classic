@@ -66,6 +66,19 @@ _Static_assert((AOSAR_DEM_ONLY_CLEAR_ALL_DTCS) == STD_ON,
                "Invalid Dem clear limitation");
 #endif /* defined(AOSAR_DEM_ONLY_CLEAR_ALL_DTCS) */
 
+#if defined(AOSAR_DEM_ASSOCIATED_ID_COUNT) != \
+    defined(AOSAR_DEM_ASSOCIATED_ID_LITTLE_ENDIAN)
+#error "Incomplete Dem associated ID configuration"
+#elif defined(AOSAR_DEM_ASSOCIATED_ID_COUNT)
+#if !defined(AOSAR_NATIVE_DEM_DTC) || !defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT)
+#error "Dem associated IDs require DTC extended elements"
+#else
+_Static_assert(((AOSAR_DEM_ASSOCIATED_ID_LITTLE_ENDIAN) == STD_ON) ||
+                   ((AOSAR_DEM_ASSOCIATED_ID_LITTLE_ENDIAN) == STD_OFF),
+               "Invalid Dem associated ID byte order");
+#endif /* DTC extended elements */
+#endif /* Associated ID configuration */
+
 #ifdef AOSAR_DEM_AGING_FIRST_ACTIVE
 #if !defined(AOSAR_NATIVE_DEM_DTC) || !defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT)
 #error "Dem first active aging requires DTC extended elements"
@@ -712,7 +725,7 @@ static inline boolean Dem_ValidCycles(void)
 #define DEM_EXTENDED_LAST      0xefu
 #define DEM_EXTENDED_USER_LAST 0xfeu
 #ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
-/* One byte per internal value in the generated DTC table. */
+/* One selector per element, independent of its encoded width. */
 /* Only the opted-in elements displace high reader indices. */
 #ifdef AOSAR_DEM_CYCLE_COUNTERS
 #define DEM_EXT_SINCE_LAST  251u
@@ -735,6 +748,15 @@ static inline boolean Dem_CycleElement(uint32 kind)
 #define DEM_EXT_CYCLE_MAX 254u
 #define DEM_EXT_CLEAR_MAX 255u
 #endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
+#ifdef AOSAR_DEM_ASSOCIATED_ID_COUNT
+#define DEM_EXT_ASSOCIATED_ID 246u
+_Static_assert(((AOSAR_DEM_ASSOCIATED_ID_COUNT) > 0u) &&
+                   ((uint64)(AOSAR_DEM_ASSOCIATED_ID_COUNT) <=
+                    (AOSAR_DEM_DTC_COUNT)) &&
+                   (DEM_TABLE_LENGTH(Aosar_DemAssociatedIds) ==
+                    (AOSAR_DEM_ASSOCIATED_ID_COUNT)),
+               "Invalid Dem associated ID count");
+#endif /* defined(AOSAR_DEM_ASSOCIATED_ID_COUNT) */
 #ifdef AOSAR_DEM_AGING_FIRST_ACTIVE
 #define DEM_EXT_FIRST_ACTIVE 247u
 #endif /* defined(AOSAR_DEM_AGING_FIRST_ACTIVE) */
@@ -1168,7 +1190,10 @@ static inline uint32 Dem_ExactRecord(uint32 dtc, uint8 number)
 #ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
 /* Selectors 1..5 retain their meaning with or without occurrence support. */
 #define DEM_EXT_FIRST_READER 6u
-#ifdef AOSAR_DEM_AGING_FIRST_ACTIVE
+#ifdef AOSAR_DEM_ASSOCIATED_ID_COUNT
+_Static_assert((AOSAR_DEM_EXTERNAL_READER_COUNT) <= 240u,
+               "Dem associated IDs overlap external readers");
+#elif defined(AOSAR_DEM_AGING_FIRST_ACTIVE)
 _Static_assert((AOSAR_DEM_EXTERNAL_READER_COUNT) <= 241u,
                "Dem first active aging overlaps external readers");
 #elif defined(AOSAR_DEM_SIGNIFICANCE)
@@ -1187,7 +1212,9 @@ _Static_assert((AOSAR_DEM_EXTERNAL_READER_COUNT) <= 248u,
 
 static inline boolean Dem_ReaderElement(uint32 kind)
 {
-#ifdef AOSAR_DEM_AGING_FIRST_ACTIVE
+#ifdef AOSAR_DEM_ASSOCIATED_ID_COUNT
+    return (kind >= DEM_EXT_FIRST_READER) && (kind < DEM_EXT_ASSOCIATED_ID);
+#elif defined(AOSAR_DEM_AGING_FIRST_ACTIVE)
     return (kind >= DEM_EXT_FIRST_READER) && (kind < DEM_EXT_FIRST_ACTIVE);
 #elif defined(AOSAR_DEM_SIGNIFICANCE)
     return (kind >= DEM_EXT_FIRST_READER) && (kind < DEM_EXT_SIGNIFICANCE);
@@ -1337,6 +1364,9 @@ static inline boolean Dem_ExtendedLinks(void)
  * number must reference the same sequence. Store one-based row offsets. */
 static inline boolean Dem_ValidExtended(void)
 {
+#ifdef AOSAR_DEM_ASSOCIATED_ID_COUNT
+    uint32 ids = 0u;
+#endif /* defined(AOSAR_DEM_ASSOCIATED_ID_COUNT) */
 #ifdef AOSAR_DEM_AGING_FIRST_ACTIVE
     boolean hasFirstActive = FALSE;
 #endif /* defined(AOSAR_DEM_AGING_FIRST_ACTIVE) */
@@ -1416,6 +1446,20 @@ static inline boolean Dem_ValidExtended(void)
                 continue;
             }
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
+#ifdef AOSAR_DEM_ASSOCIATED_ID_COUNT
+            if (kind == DEM_EXT_ASSOCIATED_ID) {
+                /* One common value per referencing DTC, in element order. */
+                if ((ids == 0u) ||
+                    (Aosar_DemAssociatedIds[ids - 1u].DtcIndex != dtc)) {
+                    if ((ids >= (AOSAR_DEM_ASSOCIATED_ID_COUNT)) ||
+                        (Aosar_DemAssociatedIds[ids].DtcIndex != dtc)) {
+                        return FALSE;
+                    }
+                    ++ids;
+                }
+                continue;
+            }
+#endif /* defined(AOSAR_DEM_ASSOCIATED_ID_COUNT) */
 #ifdef AOSAR_DEM_AGING_FIRST_ACTIVE
             if (kind == DEM_EXT_FIRST_ACTIVE) {
                 hasFirstActive = TRUE;
@@ -1483,6 +1527,11 @@ static inline boolean Dem_ValidExtended(void)
         return FALSE;
     }
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
+#ifdef AOSAR_DEM_ASSOCIATED_ID_COUNT
+    if (ids != (AOSAR_DEM_ASSOCIATED_ID_COUNT)) {
+        return FALSE;
+    }
+#endif /* defined(AOSAR_DEM_ASSOCIATED_ID_COUNT) */
 #ifdef AOSAR_DEM_AGING_FIRST_ACTIVE
     if (!hasFirstActive) {
         return FALSE;
