@@ -113,6 +113,31 @@ monitor's own failure bit. A subsequent Init can recover a failure from the
 stored UDS history. The reset adds no persistent flag or write request.
 If a stored counter changed, ordinary shutdown can save its new value.
 
+## Controlling DTC setting
+
+With DTC mapping configured, call `Dem_DisableDTCSetting(0u)` after Init
+to stop new reports for primary and affected user memories. No DTC
+selection is needed. Call `Dem_EnableDTCSetting(0u)` to resume. The
+serial host supports client 0. Both calls complete immediately and
+return `E_OK` on repetition. A successful shutdown clears the switch.
+
+- While disabled, affected event reports (including monitor FDC
+  thresholds), WIR requests and confirmation threshold changes return
+  `E_NOT_OK`. They cause no admission, capture or write and are never
+  replayed. All members of a combined code follow its memory. Unmapped
+  events and [exempt user memories](bsw-configuration.md) continue.
+- On disabling, RESET clears counter or timer progress. FREEZE keeps the
+  count or elapsed time. A frozen timer waits for a new report after
+  enabling. Both policies retain the qualified monitor result.
+- Already accepted requests still run in order. Reads, filters, record
+  locks, suppression, explicit resets and clear retain their own rules.
+  Cycle processing, aging and prestorage can continue, so the switch
+  cannot guarantee an unchanged memory image.
+
+The host omits Dcm service 0x85 request handling, asynchronous polling
+and monitor initialization callbacks on re-enabling. The switch adds
+no DMC fields and changes neither Classical CAN nor CAN FD handling.
+
 ## Resetting event status
 
 With native status enabled, include [Aosar_Dem.h](../bsw/system/Dem/include/Aosar_Dem.h)

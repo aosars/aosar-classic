@@ -103,8 +103,8 @@ void Dem_Shutdown(void);
  * @param[in] EventId Configured event key.
  * @param[in] EventStatus PASSED, FAILED or a supported preliminary result.
  * @retval E_OK The report was accepted.
- * @retval E_NOT_OK Invalid event, result or lifecycle phase.
- * @see SWS_Dem_00183
+ * @retval E_NOT_OK Invalid event, result or phase, or DTC setting disabled.
+ * @see SWS_Dem_00183, SWS_Dem_00626
  */
 Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
                                   Dem_EventStatusType EventStatus);
@@ -204,7 +204,7 @@ Std_ReturnType Dem_GetCycleQualified(uint8 OperationCycleId,
  * @param[in] EventId Configured adaptable event.
  * @param[in] FailureCycleCounterThreshold Failed cycles, 1 through 255.
  * @retval E_OK Accepted for asynchronous processing.
- * @retval E_NOT_OK Invalid phase, event, threshold or policy.
+ * @retval E_NOT_OK Invalid phase, event, threshold, policy or setting off.
  * @see SWS_Dem_91004
  */
 Std_ReturnType
@@ -232,12 +232,32 @@ Std_ReturnType Dem_GetIndicatorStatus(uint8 IndicatorId,
  * @param[in] WIRStatus TRUE latches the external request until FALSE or
  *                      ECU restart. It selects no physical lamp mode.
  * @retval E_OK Accepted for asynchronous processing.
- * @retval E_NOT_OK Invalid phase or event.
+ * @retval E_NOT_OK Invalid phase or event, or DTC setting disabled.
  * @see SWS_Dem_00839
  */
 Std_ReturnType Dem_SetWIRStatus(Dem_EventIdType EventId, boolean WIRStatus);
 
 #ifdef AOSAR_NATIVE_DEM_DTC
+/**
+ * @brief Stop new reports for the client's affected event memories.
+ * @param[in] ClientId Serial host client 0.
+ * @retval E_OK Setting disabled. Existing queued reports remain accepted.
+ * @retval E_NOT_OK Invalid phase or client.
+ * @note Completes in this call. Reset or freeze follows each debounce class.
+ * @see SWS_Dem_00242, SWS_Dem_01290, SWS_Dem_00079, SWS_Dem_00626
+ */
+Std_ReturnType Dem_DisableDTCSetting(uint8 ClientId);
+
+/**
+ * @brief Accept new reports for the client's event memories.
+ * @param[in] ClientId Serial host client 0.
+ * @retval E_OK Setting enabled. A frozen timer awaits its next report.
+ * @retval E_NOT_OK Invalid phase or client.
+ * @note Completes in this call. No monitor initialization callback is bound.
+ * @see SWS_Dem_00243, SWS_Dem_00080, SWS_Dem_00656
+ */
+Std_ReturnType Dem_EnableDTCSetting(uint8 ClientId);
+
 /**
  * @brief Read a DID from the resident entry's freeze frame.
  * @param[in] EventId Configured event ID, independent of client selection.

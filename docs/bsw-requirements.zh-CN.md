@@ -13,8 +13,8 @@
 
 ## 矩阵读法
 
-1860 个独立条目涵盖 311 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
-ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。217 个主机绑定按定义去重，
+1871 个独立条目涵盖 313 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
+ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。219 个主机绑定按定义去重，
 多个实例只计一次。这些数量不能换算为合规率。未列出的条款仍待评审。
 
 | 模块 | 条目 | 接口定义 | 主机绑定 | H | P | D | G | V | N |
@@ -27,14 +27,14 @@ ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调�
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 526 | 59 | 59 | 309 | 204 | 1 | 6 | 0 | 6 |
+| Dem | 537 | 61 | 61 | 316 | 207 | 1 | 6 | 0 | 7 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | 跨模块 | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| 合计 | 1860 | 311 | 217 | 1253 | 386 | 2 | 187 | 10 | 22 |
+| 合计 | 1871 | 313 | 219 | 1260 | 389 | 2 | 187 | 10 | 23 |
 
 核查 MISRA C:2025 D3.1 时，按条目查组、实现和测试，反向按源码路径筛选，
 对照契约确认具体行为。变更评审还应覆盖辅助函数和被裁剪的路径。
@@ -1467,6 +1467,14 @@ E22 覆盖 [UDS DTC 状态筛选](dem.zh-CN.md#uds-dtc-状态筛选)。
 00412 和 00787）。三个接口及 00057、01363、01263 保留 P，限串行客户端 0、UDS、
 单个存储区集合和同步完成。就绪组筛选尚未实现。
 
+E23 的 `test_dtc_setting` 验证[控制 DTC 设置](dem.zh-CN.md#控制-dtc-设置)时
+客户端 0 的范围、组合事件、豁免区、复位、清除和恢复接收上报（SWS_Dem_01290、
+00626、00080 和 ECUC_Dem_00993）。`test_setting_progress` 交换计数和计时的
+RESET、FREEZE 策略（00677、00678、ECUC_Dem_00786，并复测 E03 的 00656）。
+`test_setting_capture` 核对拒绝后不采集、不入槽、不写入。00242、00243 仅覆盖
+串行立即完成。00079 也保留 P，禁用前已接受的请求和操作循环仍可改变 UDS 状态。
+未绑定恢复时的监测器初始化回调（00682，N）。
+
 E08 的 `test_selection_result` 验证[选择结果](dem.zh-CN.md#dtc-选择结果)、
 无映射的已配置码、格式和存储区错误（SWS_Dem_01256～01258），以及记录锁、筛选位置、
 清除待决和完成后尚未取走的结果。两个接口只支持串行客户端 0，选码立即完成。
@@ -1677,6 +1685,7 @@ SWS_Dem_00395 和 SWS_Dem_01361 保留 P，
 | E20 | H | [SWS_Dem_00071][E20] | 按所选 DTC 读取冻结帧 |
 | E21 | H | [SWS_Dem_00595][E21] | 主存储区冻结帧筛选 |
 | E22 | H | [SWS_Dem_00061][E22] | UDS DTC 状态筛选 |
+| E23 | H | [SWS_Dem_00626][E23] | 控制 DTC 设置 |
 | V01 | H | [SWS_NvM_00195][V01] | 单块队列与请求结果 |
 
 [E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
@@ -1699,6 +1708,7 @@ SWS_Dem_00395 和 SWS_Dem_01361 保留 P，
 [E20]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=224
 [E21]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=222
 [E22]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=221
+[E23]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=228
 [E16]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=262
 [E14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=263
 [V01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf#page=86

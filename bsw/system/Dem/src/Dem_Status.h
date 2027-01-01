@@ -239,6 +239,13 @@ boolean Dem_DtcSuppressed(uint32 dtc);
 boolean Dem_Client(uint8 api, uint8 client);
 
 /**
+ * @brief Check whether DTC setting blocks a new request.
+ * @param[in] index Valid event table index.
+ * @return TRUE for a mapped event in a disabled memory.
+ */
+boolean Dem_SettingBlocked(uint32 index);
+
+/**
  * @brief Resolve a configured destination.
  * @param[in] origin Primary or user memory.
  * @return Memory index or the memory count for an unknown origin.

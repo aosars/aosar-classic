@@ -2571,6 +2571,125 @@ static void test_threshold_order(void)
     Dem_Shutdown();
 }
 
+static void test_dtc_setting(void)
+{
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_DisableDTCSetting(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_EnableDTCSetting(0u));
+#endif
+    Dem_Init(NULL_PTR);
+    select_code(PRIMARY, VOLTAGE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
+    set_filter(PRIMARY, 0u);
+    next_dtc(0x100u, 0x50u);
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_DisableDTCSetting(1u));
+#endif
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    counter(1u, 42);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCSetting(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCSetting(0u));
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_EnableDTCSetting(1u));
+#endif
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_SetEventStatus(1u, DEM_EVENT_STATUS_FAILED));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_SetEventStatus(2u, DEM_EVENT_STATUS_PASSED));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_SetEventStatus(11u, DEM_EVENT_STATUS_PREFAILED));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_SetWIRStatus(1u, TRUE));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_SetEventConfirmationThresholdCounter(1u, 1u));
+    /* The monitor without a memory mapping is outside this client set. */
+    report(21u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    monitor(1u, 2u);
+    monitor(2u, 2u);
+    monitor(11u, 2u);
+    monitor(21u, 1u);
+    event(1u, 0x50u);
+    event(2u, 0x50u);
+    next_dtc(VOLTAGE, 0x50u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetDTCSelectionResult(0u));
+    TEST_ASSERT_EQUAL_UINT(0u, writes);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCRecordUpdate(0u));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_ResetEventDebounceStatus(1u, DEM_DEBOUNCE_STATUS_RESET));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ResetEventStatus(1u));
+    Dem_MainFunction();
+    counter(1u, 0);
+
+#ifdef AOSAR_DEM_DTC_SETTING_EXEMPT_MASK
+    /* User origin 0x107 has memory index one, despite its sparse ID. */
+    report(65535u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    dtc(SERVICE, 0x0fu);
+#else
+    TEST_ASSERT_EQUAL_UINT8(
+        E_NOT_OK, Dem_SetEventStatus(65535u, DEM_EVENT_STATUS_FAILED));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_NOT_OK, Dem_SetEventStatus(65535u, DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED));
+    dtc(SERVICE, 0u);
+#endif
+    dtc(PRIMARY, 0x50u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCSetting(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCSetting(0u));
+    /* A report accepted before disabling still commits exactly once. */
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCSetting(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_SetEventStatus(1u, DEM_EVENT_STATUS_PASSED));
+    Dem_MainFunction();
+    event(1u, 0x27u);
+    monitor(1u, 1u);
+    clear(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
+    event(1u, 0x50u);
+    Dem_Shutdown();
+    boot();
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    event(1u, 0x27u);
+    Dem_Shutdown();
+}
+
+#ifdef AOSAR_DEM_ONLY_CLEAR_ALL_DTCS
+static void test_setting_progress(void)
+{
+    Dem_Init(NULL_PTR);
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    report(11u, DEM_EVENT_STATUS_PREFAILED);
+    Dem_MainFunction();
+    counter(1u, 42);
+    counter(11u, 50);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCSetting(0u));
+    Dem_MainFunction();
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCSetting(0u));
+    Dem_MainFunction();
+#ifdef AOSAR_DEM_DTC_SETTING_EXEMPT_MASK
+    /* This variant swaps both debounce class policies. */
+    counter(1u, 42);
+    counter(11u, 0);
+#else
+    counter(1u, 0);
+    counter(11u, 50);
+#endif
+    monitor(11u, 2u);
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    report(11u, DEM_EVENT_STATUS_PREFAILED);
+    Dem_MainFunction();
+#ifdef AOSAR_DEM_DTC_SETTING_EXEMPT_MASK
+    counter(1u, 84);
+    counter(11u, 50);
+#else
+    counter(1u, 42);
+    counter(11u, 101);
+#endif
+    Dem_Shutdown();
+}
+#endif /* defined(AOSAR_DEM_ONLY_CLEAR_ALL_DTCS) */
+
 static void test_event_reset(void)
 {
 #if (DEM_DEV_ERROR_DETECT) == STD_OFF
@@ -3152,6 +3271,12 @@ int main(int argc, char **argv)
         uint8 data = 0u;
         uint16 size = 1u;
         uint32 occurrence = 0u;
+        if (strcmp(argv[1], "cold_setting_off") == 0) {
+            return (int)Dem_DisableDTCSetting(0u);
+        }
+        if (strcmp(argv[1], "cold_setting_on") == 0) {
+            return (int)Dem_EnableDTCSetting(0u);
+        }
         if (strcmp(argv[1], "cold_event_reset") == 0) {
             return (int)Dem_ResetEventStatus(1u);
         }
@@ -3221,6 +3346,12 @@ int main(int argc, char **argv)
             return (int)Dem_GetDTCSuppression(0u, NULL_PTR);
         }
 #endif /* defined(AOSAR_DEM_DTC_SUPPRESSION) */
+        if (strcmp(argv[1], "setting_off_client") == 0) {
+            return (int)Dem_DisableDTCSetting(1u);
+        }
+        if (strcmp(argv[1], "setting_on_client") == 0) {
+            return (int)Dem_EnableDTCSetting(1u);
+        }
         if (strcmp(argv[1], "event_reset_id") == 0) {
             return (int)Dem_ResetEventStatus(3u);
         }
@@ -3459,7 +3590,9 @@ int main(int argc, char **argv)
     RUN_TEST(test_suppression);
 #endif
     RUN_TEST(test_selection_result);
+    RUN_TEST(test_dtc_setting);
 #ifdef AOSAR_DEM_ONLY_CLEAR_ALL_DTCS
+    RUN_TEST(test_setting_progress);
     RUN_TEST(test_clear_all_only);
     return UNITY_END();
 #endif /* defined(AOSAR_DEM_ONLY_CLEAR_ALL_DTCS) */
