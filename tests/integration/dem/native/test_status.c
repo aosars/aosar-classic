@@ -1694,6 +1694,10 @@ static void test_monitor_fdc(void)
                             Dem_GetFaultDetectionCounter(65534u, &value));
     TEST_ASSERT_EQUAL_INT8(-35, value);
     TEST_ASSERT_EQUAL_UINT16(0u, supplyCalls);
+    Dem_DebouncingStateType state = 0xa5u;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetDebouncingOfEvent(2u, &state));
+    TEST_ASSERT_EQUAL_UINT8(0xa5u, state);
+    TEST_ASSERT_EQUAL_UINT16(0u, supplyCalls);
     supplyResult = E_OK;
     for (int i = -128; i <= 127; ++i) {
         supply = (sint8)i;

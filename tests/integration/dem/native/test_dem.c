@@ -238,6 +238,15 @@ static void status(uint16 id, uint8 value)
 
 static void fdc(uint16 id, sint8 value)
 {
+    /* The wire masks are independent of the implementation constants. */
+    const uint8 expected = (value == -128) ? 0x18u
+                           : (value < 0)   ? 0x04u
+                           : (value == 0)  ? 0x00u
+                           : (value < 127) ? 0x01u
+                                           : 0x1au;
+    Dem_DebouncingStateType state = 0xa5u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetDebouncingOfEvent(id, &state));
+    TEST_ASSERT_EQUAL_UINT8(expected, state);
     sint8 actual = 0;
     TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetFaultDetectionCounter(id, &actual));
     TEST_ASSERT_EQUAL_INT8(value, actual);
@@ -515,6 +524,31 @@ static void test_temporary(void)
     TEST_ASSERT_EQUAL_UINT(2u, writes);
 }
 
+static void test_debouncing(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(0x01u, DEM_TEMPORARILY_DEFECTIVE);
+    TEST_ASSERT_EQUAL_UINT8(0x02u, DEM_FINALLY_DEFECTIVE);
+    TEST_ASSERT_EQUAL_UINT8(0x04u, DEM_TEMPORARILY_HEALED);
+    TEST_ASSERT_EQUAL_UINT8(0x08u, DEM_TEST_COMPLETE);
+    TEST_ASSERT_EQUAL_UINT8(0x10u, DEM_DTR_UPDATE);
+    Dem_Init(NULL_PTR);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    fdc(1u, 127);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_ResetEventDebounceStatus(1u, DEM_DEBOUNCE_STATUS_RESET));
+    fdc(1u, 0);
+    status(1u, DEM_MONITOR_STATUS_TF);
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    fdc(1u, 42);
+    status(1u, DEM_MONITOR_STATUS_TF);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    fdc(1u, -128);
+    Dem_DebouncingStateType state = 0x5au;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetDebouncingOfEvent(65535u, &state));
+    TEST_ASSERT_EQUAL_UINT8(0x5au, state);
+    Dem_Shutdown();
+}
+
 static void test_counters(void)
 {
     Dem_Init(NULL_PTR);
@@ -661,6 +695,9 @@ static void test_each_bit(void)
 
 static void test_invalid(void)
 {
+    Dem_DebouncingStateType state = 0xa5u;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetDebouncingOfEvent(1u, &state));
+    TEST_ASSERT_EQUAL_UINT8(0xa5u, state);
     Dem_MonitorStatusType result = 0x5au;
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetMonitorStatus(1u, &result));
     TEST_ASSERT_EQUAL_UINT8(0x5au, result);
@@ -681,8 +718,13 @@ static void test_invalid(void)
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetMonitorStatus(1u, NULL_PTR));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetFaultDetectionCounter(3u, &value));
     TEST_ASSERT_EQUAL_INT8(57, value);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetDebouncingOfEvent(3u, &state));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetDebouncingOfEvent(1u, NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT8(0xa5u, state);
     fdc(1u, 84);
     Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetDebouncingOfEvent(1u, &state));
+    TEST_ASSERT_EQUAL_UINT8(0xa5u, state);
 }
 #endif /* (DEM_DEV_ERROR_DETECT) == STD_OFF */
 
@@ -804,6 +846,10 @@ int main(int argc, char **argv)
         if (strcmp(argv[1], "cold") == 0) {
             return (int)Dem_SetEventStatus(2u, DEM_EVENT_STATUS_PREFAILED);
         }
+        Dem_DebouncingStateType state = 0u;
+        if (strcmp(argv[1], "cold_debounce") == 0) {
+            return (int)Dem_GetDebouncingOfEvent(1u, &state);
+        }
         if (strcmp(argv[1], "cold_reset") == 0) {
             return (int)Dem_ResetEventDebounceStatus(11u,
                                                      DEM_DEBOUNCE_STATUS_RESET);
@@ -825,6 +871,12 @@ int main(int argc, char **argv)
             return (int)Dem_SetEventStatus(2u, DEM_EVENT_STATUS_PREFAILED);
         }
         Dem_Init(NULL_PTR);
+        if (strcmp(argv[1], "debounce_id") == 0) {
+            return (int)Dem_GetDebouncingOfEvent(3u, &state);
+        }
+        if (strcmp(argv[1], "debounce_null") == 0) {
+            return (int)Dem_GetDebouncingOfEvent(1u, NULL_PTR);
+        }
         if (strcmp(argv[1], "late_init") == 0) {
             Dem_Shutdown();
             return (int)Dem_InitAllNvmBlocks();
@@ -856,6 +908,7 @@ int main(int argc, char **argv)
 #endif /* !defined(AOSAR_DEM_NVM_STATE_VERSION) */
     RUN_TEST(test_queue);
     RUN_TEST(test_temporary);
+    RUN_TEST(test_debouncing);
     RUN_TEST(test_counters);
     RUN_TEST(test_timers);
     RUN_TEST(test_retry);
