@@ -129,6 +129,49 @@ function(check_clear_allowed det)
     accept_config()
 endfunction()
 
+# The general data adapter pairs with each bound member, not each DTC.
+function(check_general_data det negative count table rows)
+    file(READ "${policy}" old_policy)
+    set(support "#define AOSAR_DEM_GENERAL_INTERFACE_SUPPORT STD_ON")
+    set(general "#define AOSAR_DEM_GENERAL_DATA_CHANGE STD_ON")
+    change("${policy}" "${cycle_guard}" "${cycle_guard}\n${support}")
+    change("${keys}" "${count}" "${count}\n${general}")
+    accept_config()
+    run_dem(${det})
+    if(negative)
+        reject_change("${policy}" "${support}" ""
+            "Dem general data notification requires general interface support")
+        reject_change("${keys}" "${count}" ""
+            "Dem general data notification requires event bindings")
+        reject_change("${keys}" "${general}"
+            "#define AOSAR_DEM_GENERAL_DATA_CHANGE STD_OFF"
+            "Invalid Dem general data notification")
+        accept_config()
+        if(cross)
+            reject_target("${keys}" "${general}" ""
+                "Inconsistent AOSAR_DEM_GENERAL_DATA_CHANGE")
+        endif()
+        set(api "${ecu}/include/Dem_Externals.h")
+        file(READ "${api}" header)
+        change("${api}" "CALLBACK App_GeneralEventDataChanged" "CALLBACK 0")
+        change("${api}" "#define DEM_EXTERNALS_H"
+            "#define DEM_EXTERNALS_H\n#define TEST_NULL_DATA_CHANGE")
+        run_dem(OFF)
+        write_input("${api}" "${header}")
+
+        # Omit the first member and the independent bus event.
+        change("${keys}" "${count}"
+            "#define AOSAR_DEM_DATA_CHANGE_COUNT 2u\n#define TEST_SPARSE_DATA")
+        set(pair "const uint16 Aosar_DemDataChangeIndices[2]")
+        change("${keys}" "${table}" "${pair}")
+        change("${dtc}" "${table}" "${pair}")
+        change("${dtc}" "${rows}" "1u, 4u")
+        accept_config()
+        run_dem(OFF)
+    endif()
+    write_input("${policy}" "${old_policy}")
+endfunction()
+
 # Sparse event-to-DTC rows. The user event has ID 65535 and event index 6.
 function(check_data_changes det negative)
     file(READ "${keys}" old_header)
@@ -170,6 +213,7 @@ function(check_data_changes det negative)
         run_dem(OFF)
         write_input("${api}" "${header}")
     endif()
+    check_general_data(${det} ${negative} "${count}" "${table}" "${rows}")
     write_input("${keys}" "${old_header}")
     write_input("${dtc}" "${old_rows}")
     accept_config()

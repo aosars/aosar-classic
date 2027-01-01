@@ -16,10 +16,10 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1949 distinct entries cover 323 service, callback and scheduler definitions
+The 1951 distinct entries cover 324 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 229 bindings count each definition once, even with several instances.
+The 230 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 615 | 71 | 71 | 362 | 235 | 1 | 7 | 0 | 10 |
+| Dem | 617 | 72 | 72 | 362 | 236 | 1 | 8 | 0 | 10 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1949 | 323 | 229 | 1306 | 417 | 2 | 188 | 10 | 26 |
+| Total | 1951 | 324 | 230 | 1306 | 418 | 2 | 189 | 10 | 26 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1589,7 +1589,8 @@ RTE call path (00203, P). `dem_status.cmake` rejects invalid indices,
 wrong table lengths, null readers and a different Generic count.
 On MSVC, [relink.ps1](../tests/integration/dem/relink.ps1) holds old checker
 images across three configuration errors and three successful rebuilds.
-It also holds the previous test executable open while relinking
+It closes a separate reader only after the first rename fails and checks
+that the retry succeeds. It holds the previous test executable open while relinking
 `dem_binding` without the incremental manifest pass.
 
 E04 checks two failed writes, retry and readback in `test_retry`. It
@@ -1916,9 +1917,13 @@ In E32, `test_data_changes` reads back freeze frames, external extended
 records and coexisting FDC samples inside [event data callbacks](dem.md#event-data-change-notifications).
 It checks combined member order, equal codes across origins, prestorage,
 locking, rejection, displacement, aging, failed reader fill, shutdown retry
-and restart. ECUC_Dem_00608 has direct C binding evidence. The host groups
-samples by entry update. General notification, RTE ports and reentrancy
-remain open (SWS_Dem_00475, 00562 and ECUC_Dem_00606, P). E14's
+and restart. ECUC_Dem_00608 has direct C binding evidence. Sparse bindings
+verify general calls only for bound members. Both listeners read the samples
+and a general callback error cannot skip the event listener. The host groups
+samples by entry update. Reentrancy remains unverified (SWS_Dem_00475,
+00562, 00619 and ECUC_Dem_00606, P). E26's ECUC_Dem_00880 gates the adapter.
+Generation of the required RTE port `GeneralCBDataEvt` remains open
+(SWS_Dem_01041, G). E14's
 SWS_Dem_00995 is partial because a mixed record requiring a live FDC
 can still fail without a valid source.
 

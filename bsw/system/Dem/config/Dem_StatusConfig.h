@@ -504,6 +504,16 @@ _Static_assert((AOSAR_DEM_GENERAL_MONITOR_CHANGE) == STD_ON,
 #if defined(AOSAR_DEM_GENERAL_UDS_CHANGE) || defined(AOSAR_DEM_UDS_CHANGE_COUNT)
 #define DEM_UDS_NOTIFY
 #endif /* General or event-specific UDS notification */
+#ifdef AOSAR_DEM_GENERAL_DATA_CHANGE
+#ifndef AOSAR_DEM_GENERAL_INTERFACE_SUPPORT
+#error "Dem general data notification requires general interface support"
+#elif !defined(AOSAR_DEM_DATA_CHANGE_COUNT)
+#error "Dem general data notification requires event bindings"
+#endif /* General interface and paired events */
+_Static_assert((AOSAR_DEM_GENERAL_DATA_CHANGE) == STD_ON,
+               "Invalid Dem general data notification");
+#endif /* defined(AOSAR_DEM_GENERAL_DATA_CHANGE) */
+
 #ifdef AOSAR_DEM_DATA_CHANGE_COUNT
 #ifndef AOSAR_NATIVE_DEM_DTC
 #error "Dem data notifications require DTC mapping"

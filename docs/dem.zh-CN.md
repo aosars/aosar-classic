@@ -95,6 +95,9 @@ cmake --build .build/dem --target aosar_check_config aosar_dem
 
 - 组合成员共享记录。按映射表顺序通知该 DTC 的所有已绑定成员，参数是各自的
   `EventId`。用户区的同号 DTC 独立处理。
+- 启用通用 C 适配器后，主机对每个已绑定成员先调用通用回调，再调用事件专属回调，
+  两次传入相同的事件 ID。例如组合成员中仅事件 2 有绑定，事件 1 更新共享记录时，
+  两个回调收到的都是 2。条目没有已绑定成员时，两种回调都不触发。
 - 在回调内可用 `Dem_GetEventFreezeFrameDataEx` 和
   `Dem_GetEventExtendedDataRecordEx` 读取已采集数据。读取不消耗 DTC 选择游标。
   外部读取失败的元素仍以 `0xFF` 填充。实时内部值在读取时计算，

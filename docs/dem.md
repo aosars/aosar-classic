@@ -125,6 +125,11 @@ entry update produce one call per binding with the final samples available.
 - Combined members share records. Each bound member of the updated DTC
   receives its own `EventId` in mapping order. A matching numeric DTC in
   user memory is independent.
+- With the optional general C adapter, the host calls the general listener
+  immediately before the event listener for each bound member. Both receive
+  the same ID. For example, if only event 2 has a binding and event 1 updates
+  their shared record, both listeners receive 2. An entry without a bound
+  member triggers neither listener.
 - Inside the callback, read captured data with
   `Dem_GetEventFreezeFrameDataEx` and `Dem_GetEventExtendedDataRecordEx`.
   These calls leave the DTC selection cursors alone. Failed external

@@ -127,7 +127,8 @@ _Static_assert((DEM_PRESTORE_BYTES >= 2u) &&
 #error "Dem event UDS notifications require native status"
 #elif defined(AOSAR_DEM_CLEAR_UNMAPPED_EVENTS)
 #error "Dem unmapped event clearing requires native status"
-#elif defined(AOSAR_DEM_DATA_CHANGE_COUNT)
+#elif defined(AOSAR_DEM_DATA_CHANGE_COUNT) || \
+    defined(AOSAR_DEM_GENERAL_DATA_CHANGE)
 #error "Dem data notifications require native status"
 #elif defined(AOSAR_DEM_CLEAR_ALLOWED_COUNT)
 #error "Dem clear permissions require native status"

@@ -156,7 +156,8 @@ CMake 缓存该目录的信任声明。切换 ECU 时须匹配新目录，重新
 
 在 Windows 上，上一次检查结束后，可执行文件可能仍被映射。MSVC 构建会在链接前
 [移走旧检查器](../config/retire_checker.cmake)，随后运行刚链接的检查器。
-重命名、链接或校验失败时均停止构建。
+若读取句柄阻止重命名，构建会等待一秒后重试一次重命名。再次失败即停止构建。
+链接和校验任一步失败都直接停止，不重试。
 
 原生构建使用 `aosar_check_config`，交叉构建使用 `aosar_host_config`。
 仅含 IF 的交叉构建现在也需要 Ninja 和原生 C 编译器，检查器沿用同一 ECU 目录、
@@ -1313,6 +1314,13 @@ CommandState 的绑定清零，表中保留全部六个 ID。
   `Std_ReturnType Fn(Dem_EventIdType EventId)` 并按相同顺序定义花括号列表
   `AOSAR_DEM_DATA_CHANGE_CALLBACKS`。多个事件可以复用同一函数。
   PreInit 拒绝空函数指针。无绑定时省略两个宏和索引表。
+- 若要为这些事件绑定配套的通用回调，请启用 `DemGeneralInterfaceSupport`，
+  将 `Aosar_DemCycle_Cfg.h` 中的 `AOSAR_DEM_GENERAL_INTERFACE_SUPPORT` 和
+  `Aosar_DemDtc_Cfg.h` 中的 `AOSAR_DEM_GENERAL_DATA_CHANGE` 均设为 `STD_ON`。
+  在 `Dem_Externals.h` 中声明相同签名的函数，将 `AOSAR_DEM_GENERAL_DATA_CALLBACK`
+  定义为其函数名。该主机适配器对应 `GeneralCallbackEventDataChanged` 的
+  `EventDataChanged` 操作。仅需事件专属通知时，即使启用了其他通用回调，
+  也应省略通用数据开关和对应回调宏。
 
 每次条目更新扫描一次绑定表。串行任务只使用一个更新标志。DMC v9～v26 布局不变。
 
