@@ -3361,6 +3361,54 @@ static boolean Dem_ClearTarget(uint32 dtc)
 #endif /* defined(AOSAR_DEM_CLEAR_ALLOWED_COUNT) */
 }
 
+static void Dem_ClearEventHistory(uint32 index)
+{
+#ifdef DEM_STATUS_NOTIFY
+    const uint8 before = Dem_EventBits(index);
+#endif /* defined(DEM_STATUS_NOTIFY) */
+    Dem_HistoryType *state = &Dem_History[index];
+#ifdef AOSAR_DEM_INDICATOR_LINK_COUNT
+    Dem_ResetLamps(index);
+#endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
+    /* A latched failsafe belongs to the external caller (Fig. 7.23). */
+    state->Bits =
+        (Dem_UdsStatusByteType)(DEM_INITIAL_UDS |
+                                (state->Bits & DEM_UDS_STATUS_WIR));
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
+    state->Retired = FALSE;
+#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
+    state->Previous = 0u;
+#ifdef AOSAR_DEM_FDC_MAXIMA
+    /* SWS_Dem_00794, 01203. Release both with the selected data. */
+    state->CycleMax = 0u;
+    state->ClearMax = 0u;
+#endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
+    Dem_ResetMonitor(index, TRUE);
+#ifdef DEM_STATUS_NOTIFY
+    Dem_PublishChange(index, before);
+#endif /* defined(DEM_STATUS_NOTIFY) */
+#ifdef AOSAR_DEM_INIT_MONITOR_COUNT
+    Dem_RequestMonitorInit(index, DEM_INIT_MONITOR_CLEAR);
+#endif /* defined(AOSAR_DEM_INIT_MONITOR_COUNT) */
+}
+
+#ifdef AOSAR_DEM_CLEAR_UNMAPPED_EVENTS
+/* SWS_Dem_01249. The validated mappings follow the event table, so
+ * a single pass finds every gap, including any trailing events. */
+static void Dem_ClearUnmapped(void)
+{
+    uint32 link = 0u;
+    for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_COUNT); ++i) {
+        if ((link < (AOSAR_DEM_EVENT_DTC_COUNT)) &&
+            (Aosar_DemEventDtcs[link].EventIndex == i)) {
+            ++link;
+        } else {
+            Dem_ClearEventHistory(i);
+        }
+    }
+}
+#endif /* defined(AOSAR_DEM_CLEAR_UNMAPPED_EVENTS) */
+
 static Dem_ClearStateType Dem_ClearSelected(void)
 {
 #ifdef AOSAR_DEM_CLEAR_ALLOWED_COUNT
@@ -3396,6 +3444,12 @@ static Dem_ClearStateType Dem_ClearSelected(void)
 #endif /* defined(AOSAR_DEM_CLEAR_ALLOWED_COUNT) */
     } else {
         Dem_ClearMemory(Dem_Selected.Memory);
+#ifdef AOSAR_DEM_CLEAR_UNMAPPED_EVENTS
+        /* ECUC_Dem_00941 references the primary memory only. */
+        if (Dem_Selected.Memory == 0u) {
+            Dem_ClearUnmapped();
+        }
+#endif /* defined(AOSAR_DEM_CLEAR_UNMAPPED_EVENTS) */
     }
     for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
         const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
@@ -3405,37 +3459,13 @@ static Dem_ClearStateType Dem_ClearSelected(void)
 #if defined(DEM_HAS_IMMEDIATE) && defined(AOSAR_DEM_NVM_ENTRY_COUNT)
             Dem_Trips[link->DtcIndex].Displaced = FALSE;
 #endif /* Ordered entries with first storage */
-#ifdef DEM_STATUS_NOTIFY
-            const uint8 before = Dem_EventBits(link->EventIndex);
-#endif /* defined(DEM_STATUS_NOTIFY) */
-            Dem_HistoryType *state = &Dem_History[link->EventIndex];
-#ifdef AOSAR_DEM_INDICATOR_LINK_COUNT
-            Dem_ResetLamps(link->EventIndex);
-#endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
-            /* A latched failsafe belongs to the external caller (Fig. 7.23). */
-            state->Bits =
-                (Dem_UdsStatusByteType)(DEM_INITIAL_UDS |
-                                        (state->Bits & DEM_UDS_STATUS_WIR));
 #ifdef AOSAR_DEM_DTC_AGING_COUNT
-            state->Retired = FALSE;
             const uint32 age = Dem_AgingIndex(link->DtcIndex);
             if (age < (AOSAR_DEM_DTC_AGING_COUNT)) {
                 Dem_Aging[age] = (Dem_AgingType){ 0u };
             }
 #endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
-            state->Previous = 0u;
-#ifdef AOSAR_DEM_FDC_MAXIMA
-            /* SWS_Dem_00794, 01203. Release both with the selected data. */
-            state->CycleMax = 0u;
-            state->ClearMax = 0u;
-#endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
-            Dem_ResetMonitor(link->EventIndex, TRUE);
-#ifdef DEM_STATUS_NOTIFY
-            Dem_PublishChange(link->EventIndex, before);
-#endif /* defined(DEM_STATUS_NOTIFY) */
-#ifdef AOSAR_DEM_INIT_MONITOR_COUNT
-            Dem_RequestMonitorInit(link->EventIndex, DEM_INIT_MONITOR_CLEAR);
-#endif /* defined(AOSAR_DEM_INIT_MONITOR_COUNT) */
+            Dem_ClearEventHistory(link->EventIndex);
         }
     }
 #if defined(DEM_HAS_IMMEDIATE) && !defined(AOSAR_DEM_NVM_ENTRY_COUNT)

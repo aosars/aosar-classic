@@ -16,7 +16,7 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1943 distinct entries cover 322 service, callback and scheduler definitions
+The 1945 distinct entries cover 322 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
 The 228 bindings count each definition once, even with several instances.
@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 609 | 70 | 70 | 359 | 231 | 1 | 8 | 0 | 10 |
+| Dem | 611 | 70 | 70 | 361 | 231 | 1 | 8 | 0 | 10 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1943 | 322 | 228 | 1303 | 413 | 2 | 189 | 10 | 26 |
+| Total | 1945 | 322 | 228 | 1305 | 413 | 2 | 189 | 10 | 26 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1912,6 +1912,14 @@ displacement (00410, 00411, E12's 00412 and 00787). The three interfaces,
 00057, 01363 and 01263 stay P for serial client 0, UDS, one memory set
 and synchronous completion. Readiness group filtering remains open.
 
+In E31, `test_unmapped_clear` checks [clearing events without a DTC](dem.md#clearing-events-without-a-dtc)
+for scope, locks, two consecutive gaps, WIR and notifications (SWS_Dem_01249).
+`test_memory` checks an absent reference and `test_clear_notifications`
+checks monitor initialization. `test_clear_allowed` covers RAM, DMC v9,
+unanimous veto and mixed group results. `dem_status.cmake` checks the
+primary memory switch and host/target agreement (ECUC_Dem_00941).
+H covers the host configuration. ARXML reference resolution remains unverified.
+
 In E30, `test_clear_allowed` checks [event clear permission](dem.md#event-clear-permission)
 in RAM and DMC v9 with and without immediate first writes. It checks all selected
 members before deletion, matching codes in two origins, combined vetoes, group
@@ -2290,6 +2298,7 @@ MemIf remain open.
 | E28 | H | [SWS_Dem_00284][E28] | Primary DTC status changes |
 | E29 | H | [SWS_Dem_01240][E29] | DTC clear notifications |
 | E30 | H | [SWS_Dem_00515][E30] | Event clear permission |
+| E31 | H | [SWS_Dem_01249][E31] | Clearing events without a DTC |
 | V01 | H | [SWS_NvM_00195][V01] | Single-block queue and result |
 
 [E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
@@ -2320,6 +2329,7 @@ MemIf remain open.
 [E28]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=91
 [E29]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=98
 [E30]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=100
+[E31]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=101
 [E16]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=262
 [E14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=263
 [V01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf#page=86

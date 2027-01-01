@@ -388,6 +388,24 @@ enabled, an allowed clear resets every linked event. Select
 main function completes the request. Completion refers to RAM. Shutdown
 commits deferred changes.
 
+## Clearing events without a DTC
+
+By default a DTC clear leaves events without a DTC mapping alone.
+With the [primary memory reference](bsw-configuration.md), a full clear
+of primary memory by client 0 (origin `0x0001`, group `0xFFFFFF`) also
+clears those events. Single codes, user memory groups and requests
+blocked by a lock do not qualify. The host treats a group with any veto
+as an incomplete memory clear. Unassigned events then retain their state
+even if the group returns `E_OK`.
+
+The regular event reset clears UDS history, monitor status, debounce
+progress, automatic indicators and FDC peaks. It preserves external WIR
+requests and adjusted confirmation thresholds. Bound monitors receive
+the clear reason before FINISH. Event changes can still notify listeners.
+An unassigned event generates no DTC notification and occupies no slot.
+For example, event 21 with an active external WIR request changes from
+`0xA7` to `0xD0` on clear.
+
 ## Event clear permission
 
 For client 0, the main function or shutdown calls START listeners, then

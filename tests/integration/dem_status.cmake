@@ -80,10 +80,23 @@ function(check_clear_notifications det monitors)
     configure_file("${fixture}/Dem_Externals.h" "${api}" COPYONLY)
     set(total "#define AOSAR_DEM_CLEAR_NOTIFY_COUNT 2u")
     set(start "#define AOSAR_DEM_CLEAR_START_COUNT 1u")
+    if(monitors)
+        string(APPEND start "\n${clear_unmapped}")
+    endif()
     set(guard "#define AOSAR_DEMDTC_CFG_H")
     change("${keys}" "${guard}" "${guard}\n${total}\n${start}")
     accept_config()
     run_dem(${det})
+    if(monitors AND det)
+        reject_change("${keys}" "${clear_unmapped}"
+            "#define AOSAR_DEM_CLEAR_UNMAPPED_EVENTS STD_OFF"
+            "Invalid Dem unmapped event clear switch")
+        accept_config()
+        if(cross)
+            reject_target("${keys}" "${clear_unmapped}" ""
+                "Inconsistent AOSAR_DEM_CLEAR_UNMAPPED_EVENTS")
+        endif()
+    endif()
     if(NOT monitors)
         foreach(n IN ITEMS 0u 256u)
             reject_change("${keys}" "${total}"

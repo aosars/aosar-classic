@@ -1372,6 +1372,13 @@ CommandState 的绑定清零，表中保留全部六个 ID。
 位于下标 1 时用 `2u`。检查器拒绝零、主区位和表外位。计数和计时使用现有
 `DemDebounceBehavior`（ECUC_Dem_00786），不增加存储区字段。
 
+[清除未分配 DTC 的事件](dem.zh-CN.md#清除未分配-dtc-的事件)要求原生状态和 DTC 映射。
+若 `DemGeneral/DemClearEventsWithoutDTCEventMemoryRef` 指向当前存储区集合的
+`DemPrimaryMemory`，在 `Aosar_DemDtc_Cfg.h` 定义
+`AOSAR_DEM_CLEAR_UNMAPPED_EVENTS STD_ON`。不配置引用时省略宏。
+主机与目标必须一致。清空主区时按顺序扫描事件和映射表，无须额外的索引表。
+DMC v9～v26 布局不变。
+
 [事件清除许可](dem.zh-CN.md#事件清除许可)按
 `DemEventParameter/DemCallbackClearEventAllowed` 绑定，每个已映射事件最多一个。
 本配置使用 `DemCallbackClearEventAllowedFnc` 直接 C 回调，行为固定为

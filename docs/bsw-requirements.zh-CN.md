@@ -13,7 +13,7 @@
 
 ## 矩阵读法
 
-1943 个独立条目涵盖 322 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
+1945 个独立条目涵盖 322 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
 ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。228 个主机绑定按定义去重，
 多个实例只计一次。这些数量不能换算为合规率。未列出的条款仍待评审。
 
@@ -27,14 +27,14 @@ ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调�
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 609 | 70 | 70 | 359 | 231 | 1 | 8 | 0 | 10 |
+| Dem | 611 | 70 | 70 | 361 | 231 | 1 | 8 | 0 | 10 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | 跨模块 | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| 合计 | 1943 | 322 | 228 | 1303 | 413 | 2 | 189 | 10 | 26 |
+| 合计 | 1945 | 322 | 228 | 1305 | 413 | 2 | 189 | 10 | 26 |
 
 核查 MISRA C:2025 D3.1 时，按条目查组、实现和测试，反向按源码路径筛选，
 对照契约确认具体行为。变更评审还应覆盖辅助函数和被裁剪的路径。
@@ -1467,6 +1467,13 @@ E22 覆盖 [UDS DTC 状态筛选](dem.zh-CN.md#uds-dtc-状态筛选)。
 00412 和 00787）。三个接口及 00057、01363、01263 保留 P，限串行客户端 0、UDS、
 单个存储区集合和同步完成。就绪组筛选尚未实现。
 
+E31 的 `test_unmapped_clear` 检查[清除未分配 DTC 的事件](dem.zh-CN.md#清除未分配-dtc-的事件)
+时的范围、锁、连续两个未映射事件、WIR 和通知（SWS_Dem_01249）。
+`test_memory` 对照未配置引用的行为，`test_clear_notifications` 检查监测器初始化。
+`test_clear_allowed` 覆盖 RAM、DMC v9、全组否决和混合结果。
+`dem_status.cmake` 检查主区开关与主机、目标的一致性（ECUC_Dem_00941）。
+H 仅限主机配置，未验证 ARXML 引用解析。
+
 E30 的 `test_clear_allowed` 在纯 RAM 和 DMC v9（含首次立即写入）上核对
 [事件清除许可](dem.zh-CN.md#事件清除许可)。先逐个检查所选成员，再统一执行清除。
 覆盖同码跨区、组合成员拒绝、全组结果、回调失败、溢出保持、关机写重试和恢复
@@ -1742,6 +1749,7 @@ SWS_Dem_00395 和 SWS_Dem_01361 保留 P，
 | E28 | H | [SWS_Dem_00284][E28] | 主区 DTC 状态变化 |
 | E29 | H | [SWS_Dem_01240][E29] | DTC 清除通知 |
 | E30 | H | [SWS_Dem_00515][E30] | 事件清除许可 |
+| E31 | H | [SWS_Dem_01249][E31] | 清除未分配 DTC 的事件 |
 | V01 | H | [SWS_NvM_00195][V01] | 单块队列与请求结果 |
 
 [E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
@@ -1772,6 +1780,7 @@ SWS_Dem_00395 和 SWS_Dem_01361 保留 P，
 [E28]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=91
 [E29]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=98
 [E30]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=100
+[E31]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=101
 [E16]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=262
 [E14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=263
 [V01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf#page=86
