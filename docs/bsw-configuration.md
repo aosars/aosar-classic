@@ -1674,6 +1674,18 @@ For `DemGeneral/DemSuppressionSupport` (ECUC_Dem_00793), omit
 table. Match the definition across host and target. No DMC layout
 change is needed.
 
+[Primary DTC status change notifications](dem.md#primary-dtc-status-change-notifications)
+require native status and DTC mapping. Define `AOSAR_DEM_DTC_CHANGE_COUNT`
+(1 to 65535 bindings) in `Aosar_DemDtc_Cfg.h`.
+In [Dem_Externals.h](../tests/integration/dem/native/Dem_Externals.h),
+declare each function from
+`DemClient/DemCallbackDTCStatusChanged/DemCallbackDTCStatusChangedFnc`.
+Define `AOSAR_DEM_DTC_CHANGE_CALLBACKS` as a brace initializer in client
+0 configuration order. Functions return `Std_ReturnType` and accept a
+`uint32` code and two `Dem_UdsStatusByteType` values in old, new order.
+Counts must match and PreInit rejects null pointers. Omit both macros
+when unused. Event notifications remain independent. DMC stays unchanged.
+
 [Event UDS status change notifications](dem.md#event-uds-status-change-notifications)
 require native status. Put switches and index declarations in
 `Aosar_DemCycle_Cfg.h`. Declare functions and bind names in

@@ -1302,6 +1302,15 @@ CommandState 的绑定清零，表中保留全部六个 ID。
 [抑制接口](dem.zh-CN.md#dtc-抑制)。必须有 DTC 表，主机与目标定义必须一致。
 无需更改 DMC 布局。
 
+[主区 DTC 状态变化通知](dem.zh-CN.md#主区-dtc-状态变化通知)要求原生状态和 DTC 映射。
+在 `Aosar_DemDtc_Cfg.h` 定义 `AOSAR_DEM_DTC_CHANGE_COUNT`（1～65535 个绑定）。
+在 [Dem_Externals.h](../tests/integration/dem/native/Dem_Externals.h) 声明每个
+`DemClient/DemCallbackDTCStatusChanged/DemCallbackDTCStatusChangedFnc` 对应的函数，
+并按客户端 0 的配置顺序定义花括号列表 `AOSAR_DEM_DTC_CHANGE_CALLBACKS`。
+返回类型为 `Std_ReturnType`，参数依次为 `uint32` 码值和两个 `Dem_UdsStatusByteType`
+状态字节（旧、新）。数量必须匹配，PreInit 拒绝空指针。
+不使用时省略这两项宏。事件通知可以单独配置。DMC 布局不变。
+
 [事件 UDS 状态变化通知](dem.zh-CN.md#事件-uds-状态变化通知)要求原生状态。
 开关和下标表声明放在 `Aosar_DemCycle_Cfg.h`，函数声明和绑定宏放在
 [Dem_Externals.h](../tests/integration/dem/native/Dem_Externals.h)。两种绑定可单独使用，

@@ -1282,6 +1282,10 @@ void Dem_FdcReached(uint32 index)
 }
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 
+#ifdef DEM_STATUS_NOTIFY
+static void Dem_PublishChange(uint32 index, uint8 before);
+#endif /* defined(DEM_STATUS_NOTIFY) */
+
 static void Dem_Apply(uint32 i)
 {
     Dem_HistoryType *state = &Dem_History[i];
@@ -1291,14 +1295,14 @@ static void Dem_Apply(uint32 i)
     const boolean firstFailure = (state->Bits & DEM_UDS_STATUS_TFTOC) == 0u;
 #endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
     const boolean confirms = Dem_Confirms(i, update->Failed);
-#ifdef DEM_UDS_NOTIFY
+#ifdef DEM_STATUS_NOTIFY
     /* Avoid scanning indicator bindings twice for idle events. */
     if (!update->Failed && !update->Passed && !update->Reset && !confirms &&
         (update->Threshold == 0u) && (update->Indicator == 0u)) {
         return;
     }
     const uint8 before = Dem_EventBits(i);
-#endif /* defined(DEM_UDS_NOTIFY) */
+#endif /* defined(DEM_STATUS_NOTIFY) */
     if (update->Reset) {
         /* SWS_Dem_00187. Leave test completion, monitor and prestore
          * untouched. A later report in this batch can set TF again. */
@@ -1342,9 +1346,9 @@ static void Dem_Apply(uint32 i)
     } else {
         /* Preserve the last external request. */
     }
-#ifdef DEM_UDS_NOTIFY
-    Dem_NotifyUds(i, before, Dem_EventBits(i));
-#endif /* defined(DEM_UDS_NOTIFY) */
+#ifdef DEM_STATUS_NOTIFY
+    Dem_PublishChange(i, before);
+#endif /* defined(DEM_STATUS_NOTIFY) */
 }
 
 #ifdef AOSAR_NATIVE_DEM_DTC
@@ -1368,21 +1372,61 @@ uint8 Dem_EntryStatus(uint32 dtc)
     return Dem_Readiness(Dem_Trips[dtc].After);
 }
 
-static boolean Dem_Combined(uint32 dtc, uint8 *result)
+/* A skipped event lets both sides of a change use the same siblings.
+ * The event count is outside the index domain and includes every row. */
+static boolean Dem_MemberUnion(uint32 dtc, uint32 skip, uint8 *result)
 {
     uint8 combined = 0u;
     boolean found = FALSE;
     for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
         const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
-        if (link->DtcIndex == dtc) {
+        if ((link->DtcIndex == dtc) && (link->EventIndex != skip)) {
             combined |= Dem_EventBits(link->EventIndex);
             found = TRUE;
         }
     }
+    *result = combined;
+    return found;
+}
+
+static boolean Dem_Combined(uint32 dtc, uint8 *result)
+{
+    uint8 combined;
+    const boolean found =
+        Dem_MemberUnion(dtc, AOSAR_DEM_EVENT_COUNT, &combined);
     *result = Dem_Readiness(combined);
     return found;
 }
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
+
+#ifdef DEM_STATUS_NOTIFY
+static void Dem_PublishChange(uint32 index, uint8 before)
+{
+    const uint8 after = Dem_EventBits(index);
+    if (before == after) {
+        return;
+    }
+#ifdef DEM_UDS_NOTIFY
+    Dem_NotifyUds(index, before, after);
+#endif /* defined(DEM_UDS_NOTIFY) */
+#ifdef AOSAR_DEM_DTC_CHANGE_COUNT
+    /* SWS_Dem_00284 and 01050. Observe each member commit, even if
+     * another member of this DTC will change later in the same batch. */
+    const uint32 dtc = Dem_EventDtc(index);
+    if ((dtc < (AOSAR_DEM_DTC_COUNT)) && (Dem_MemoryOf(dtc) == 0u)) {
+        uint8 siblings = 0u;
+#if (AOSAR_DEM_COMBINE_ON_STORAGE) == STD_ON
+        (void)Dem_MemberUnion(dtc, index, &siblings);
+#endif /* (AOSAR_DEM_COMBINE_ON_STORAGE) == STD_ON */
+        const uint8 oldStatus = Dem_Readiness(before | siblings);
+        const uint8 newStatus = Dem_Readiness(after | siblings);
+        if (oldStatus != newStatus) {
+            Dem_NotifyDtc(Aosar_DemDtcs[dtc].Value, oldStatus, newStatus);
+        }
+    }
+#endif /* defined(AOSAR_DEM_DTC_CHANGE_COUNT) */
+}
+#endif /* defined(DEM_STATUS_NOTIFY) */
 
 #ifdef AOSAR_NATIVE_DEM_DTC
 #ifdef AOSAR_NATIVE_DEM_NVM
@@ -1618,9 +1662,9 @@ static void Dem_DropHistory(uint32 dtc, uint8 reset)
     for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
         const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
         if (link->DtcIndex == dtc) {
-#ifdef DEM_UDS_NOTIFY
+#ifdef DEM_STATUS_NOTIFY
             const uint8 before = Dem_EventBits(link->EventIndex);
-#endif /* defined(DEM_UDS_NOTIFY) */
+#endif /* defined(DEM_STATUS_NOTIFY) */
             Dem_HistoryType *state = &Dem_History[link->EventIndex];
             state->Bits &= (0xffu ^ mask);
             state->Previous = 0u;
@@ -1632,10 +1676,9 @@ static void Dem_DropHistory(uint32 dtc, uint8 reset)
             }
 #endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
 #endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
-#ifdef DEM_UDS_NOTIFY
-            Dem_NotifyUds(link->EventIndex, before,
-                          Dem_EventBits(link->EventIndex));
-#endif /* defined(DEM_UDS_NOTIFY) */
+#ifdef DEM_STATUS_NOTIFY
+            Dem_PublishChange(link->EventIndex, before);
+#endif /* defined(DEM_STATUS_NOTIFY) */
         }
     }
 }
@@ -1828,9 +1871,9 @@ static void Dem_RestartCycles(void)
     }
     for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_COUNT); ++i) {
         if (restart[Aosar_DemEventCycles[i].CycleIndex]) {
-#ifdef DEM_UDS_NOTIFY
+#ifdef DEM_STATUS_NOTIFY
             const uint8 before = Dem_EventBits(i);
-#endif /* defined(DEM_UDS_NOTIFY) */
+#endif /* defined(DEM_STATUS_NOTIFY) */
 #ifdef AOSAR_DEM_FDC_MAXIMA
             /* SWS_Dem_00790. Only cycles reached by this restart. */
             Dem_History[i].CycleMax = 0u;
@@ -1872,9 +1915,9 @@ static void Dem_RestartCycles(void)
             state->Bits &= (0xffu ^ DEM_UDS_STATUS_TFTOC);
             state->Bits |= DEM_UDS_STATUS_TNCTOC;
             Dem_ResetMonitor(i, FALSE);
-#ifdef DEM_UDS_NOTIFY
-            Dem_NotifyUds(i, before, Dem_EventBits(i));
-#endif /* defined(DEM_UDS_NOTIFY) */
+#ifdef DEM_STATUS_NOTIFY
+            Dem_PublishChange(i, before);
+#endif /* defined(DEM_STATUS_NOTIFY) */
 #ifdef AOSAR_DEM_INIT_MONITOR_COUNT
             Dem_RequestMonitorInit(i, DEM_INIT_MONITOR_RESTART);
 #endif /* defined(AOSAR_DEM_INIT_MONITOR_COUNT) */
@@ -3291,9 +3334,9 @@ static void Dem_ClearSelected(void)
 #if defined(DEM_HAS_IMMEDIATE) && defined(AOSAR_DEM_NVM_ENTRY_COUNT)
             Dem_Trips[link->DtcIndex].Displaced = FALSE;
 #endif /* Ordered entries with first storage */
-#ifdef DEM_UDS_NOTIFY
+#ifdef DEM_STATUS_NOTIFY
             const uint8 before = Dem_EventBits(link->EventIndex);
-#endif /* defined(DEM_UDS_NOTIFY) */
+#endif /* defined(DEM_STATUS_NOTIFY) */
             Dem_HistoryType *state = &Dem_History[link->EventIndex];
 #ifdef AOSAR_DEM_INDICATOR_LINK_COUNT
             Dem_ResetLamps(link->EventIndex);
@@ -3316,10 +3359,9 @@ static void Dem_ClearSelected(void)
             state->ClearMax = 0u;
 #endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
             Dem_ResetMonitor(link->EventIndex, TRUE);
-#ifdef DEM_UDS_NOTIFY
-            Dem_NotifyUds(link->EventIndex, before,
-                          Dem_EventBits(link->EventIndex));
-#endif /* defined(DEM_UDS_NOTIFY) */
+#ifdef DEM_STATUS_NOTIFY
+            Dem_PublishChange(link->EventIndex, before);
+#endif /* defined(DEM_STATUS_NOTIFY) */
 #ifdef AOSAR_DEM_INIT_MONITOR_COUNT
             Dem_RequestMonitorInit(link->EventIndex, DEM_INIT_MONITOR_CLEAR);
 #endif /* defined(AOSAR_DEM_INIT_MONITOR_COUNT) */

@@ -1094,6 +1094,9 @@ static void test_early_fdc(void)
 
 #ifdef AOSAR_DEM_GENERAL_UDS_CHANGE
 #include "uds_changes.h"
+#ifdef AOSAR_DEM_DTC_CHANGE_COUNT
+#include "dtc_changes.h"
+#endif /* defined(AOSAR_DEM_DTC_CHANGE_COUNT) */
 
 static void test_uds_displacement(void)
 {
@@ -1114,6 +1117,14 @@ static void test_uds_displacement(void)
     expect_uds(1u, 0x26u, 0x22u);
     round_trip();
     no_more_uds();
+#ifdef AOSAR_DEM_DTC_CHANGE_COUNT
+    expect_change_dtc(GROUP_CODE, 0x50u, 0x27u);
+    expect_change_dtc(GROUP_CODE, 0x27u, 0x26u);
+    expect_change_dtc(SINGLE, 0x50u, 0x2fu);
+    expect_change_dtc(URGENT, 0x50u, 0x27u);
+    expect_change_dtc(GROUP_CODE, 0x26u, 0x22u);
+    no_more_dtc();
+#endif /* defined(AOSAR_DEM_DTC_CHANGE_COUNT) */
 }
 #endif /* defined(AOSAR_DEM_GENERAL_UDS_CHANGE) */
 
