@@ -2675,10 +2675,10 @@ static void Dem_AssociatedBytes(uint32 dtc, uint8 *bytes)
         }
     }
     const uint32 value = Aosar_DemAssociatedIds[low].Value;
-    const uint32 lsb =
-        ((AOSAR_DEM_ASSOCIATED_ID_LITTLE_ENDIAN) == STD_ON) ? 0u : 1u;
-    bytes[lsb] = (uint8)(value & 0xffu);
-    bytes[1u - lsb] = (uint8)(value >> 8u);
+    /* The validated switch puts the high byte at 1 for little endian. */
+    const uint32 msb = AOSAR_DEM_ASSOCIATED_ID_LITTLE_ENDIAN;
+    bytes[msb] = (uint8)(value >> 8u);
+    bytes[1u - msb] = (uint8)(value & 0xffu);
 }
 #endif /* defined(AOSAR_DEM_ASSOCIATED_ID_COUNT) */
 
