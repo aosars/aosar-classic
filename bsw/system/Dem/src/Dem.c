@@ -1008,35 +1008,42 @@ static void Dem_ApplyReport(uint32 index, Dem_EventStatusType report)
     Dem_Qualify(index, report == DEM_EVENT_STATUS_FAILED);
 }
 
-Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
-                                  Dem_EventStatusType EventStatus)
+/* SWS_Dem_01333. Both reporting APIs use the same validation and
+ * qualification. A rejected call must not change either live word. */
+static Std_ReturnType Dem_ReportStatus(uint8 api, Dem_EventIdType id,
+                                       Dem_EventStatusType report,
+                                       const Dem_MonitorDataType *words)
 {
-    const uint32 index = Dem_Lookup(0x04u, EventId, TRUE);
+    const uint32 index = Dem_Lookup(api, id, TRUE);
     if (index == (AOSAR_DEM_EVENT_COUNT)) {
         return E_NOT_OK;
     }
     const Aosar_DemEventConfigType *event = &Aosar_DemEvents[index];
+    const boolean matches =
+        (event->ReportingType == AOSAR_DEM_STANDARD_REPORTING) ==
+        (words == NULL_PTR);
 #ifdef AOSAR_NATIVE_DEM_DTC
-    if ((EventStatus == DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED) &&
-        (event->Algorithm == AOSAR_DEM_MONITOR_INTERNAL) &&
-        (event->ReportingType == AOSAR_DEM_STANDARD_REPORTING)) {
+    if ((report == DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED) &&
+        (event->Algorithm == AOSAR_DEM_MONITOR_INTERNAL) && matches) {
         if (Dem_ReportBlocked(index)) {
             return E_NOT_OK;
         }
         if (Dem_Phase == DEM_ACTIVE) {
+#ifdef AOSAR_DEM_MONITOR_DATA_COUNT
+            Dem_ReportWords(index, words);
+#endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
             Dem_FdcReached(index);
         }
         return E_OK;
     }
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
-    if (EventStatus > DEM_EVENT_STATUS_PREFAILED) {
-        Dem_Error(0x04u, DEM_E_PARAM_DATA);
+    if (report > DEM_EVENT_STATUS_PREFAILED) {
+        Dem_Error(api, DEM_E_PARAM_DATA);
         return E_NOT_OK;
     }
-    if ((event->ReportingType != AOSAR_DEM_STANDARD_REPORTING) ||
-        ((event->Algorithm == AOSAR_DEM_MONITOR_INTERNAL) &&
-         (EventStatus > DEM_EVENT_STATUS_FAILED))) {
-        Dem_Error(0x04u, DEM_E_WRONG_CONFIGURATION);
+    if (!matches || ((event->Algorithm == AOSAR_DEM_MONITOR_INTERNAL) &&
+                     (report > DEM_EVENT_STATUS_FAILED))) {
+        Dem_Error(api, DEM_E_WRONG_CONFIGURATION);
         return E_NOT_OK;
     }
 #if defined(AOSAR_NATIVE_DEM_DTC) || defined(AOSAR_DEM_ENABLE_CONDITION_COUNT)
@@ -1044,6 +1051,9 @@ Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
         return E_NOT_OK;
     }
 #endif /* DTC setting or enable conditions */
+#ifdef AOSAR_DEM_MONITOR_DATA_COUNT
+    Dem_ReportWords(index, words);
+#endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
 #ifdef AOSAR_NATIVE_DEM_STATUS
     /* A new report starts from the requested baseline, even before
      * the next scheduled UDS update. Invalid reports take no action. */
@@ -1052,12 +1062,28 @@ Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
 #ifdef DEM_MONITOR_NOTIFY
     const Dem_MonitorStatusType previous = Dem_Status[index];
 #endif /* defined(DEM_MONITOR_NOTIFY) */
-    Dem_ApplyReport(index, EventStatus);
+    Dem_ApplyReport(index, report);
 #ifdef DEM_MONITOR_NOTIFY
     Dem_NotifyMonitor(index, previous);
 #endif /* defined(DEM_MONITOR_NOTIFY) */
     return E_OK;
 }
+
+Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
+                                  Dem_EventStatusType EventStatus)
+{
+    return Dem_ReportStatus(0x04u, EventId, EventStatus, NULL_PTR);
+}
+
+#ifdef AOSAR_DEM_MONITOR_DATA_COUNT
+Std_ReturnType Dem_SetEventStatusWithMonitorData(
+    Dem_EventIdType EventId, Dem_EventStatusType EventStatus,
+    Dem_MonitorDataType monitorData0, Dem_MonitorDataType monitorData1)
+{
+    const Dem_MonitorDataType words[2] = { monitorData0, monitorData1 };
+    return Dem_ReportStatus(0xbdu, EventId, EventStatus, words);
+}
+#endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
 
 void Dem_MainFunction(void)
 {

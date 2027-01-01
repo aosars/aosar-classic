@@ -25,6 +25,51 @@ configure_cross()
 accept_config()
 check_clear_allowed(OFF)
 
+function(monitor_data)
+    foreach(input IN ITEMS policy cycle dtc c)
+        file(READ "${${input}}" old_${input})
+    endforeach()
+    enable_monitor_data(3 "1u, 3u, 4u" STD_OFF)
+    set(anchor "extern const uint32 Aosar_DemCycleLayoutId;")
+    string(CONCAT conditions "${anchor}\n"
+        "#define AOSAR_DEM_ENABLE_CONDITION_COUNT 1u\n"
+        "#define AOSAR_DEM_ENABLE_INITIAL_MASK 1u\n"
+        "extern const uint32 Aosar_DemEnableMasks[AOSAR_DEM_EVENT_COUNT];")
+    change("${policy}" "${anchor}" "${conditions}")
+    file(APPEND "${cycle}" "const uint32 Aosar_DemEnableMasks[7] = "
+        "{ 0u, 1u, 0u, 0u, 0u, 0u, 0u };\n")
+    change("${dtc}" "1u, 0x02u, 3u" "1u, 0x02u, 244u")
+    change("${dtc}" "1u, 0x02u, 4u" "1u, 0x02u, 245u")
+    change("${dtc}" "1u, 0x02u, 1u" "1u, 0x02u, 244u")
+    change("${dtc}" "${last}" "{ 2u, 0xefu, 245u },")
+    change("${dtc}" "3u, 0x02u, 3u" "3u, 0x02u, 245u")
+    change("${dtc}" "3u, 0x02u, 2u" "3u, 0x02u, 244u")
+    run_dem(OFF)
+    accept_config()
+    foreach(rows IN ITEMS "0u, 3u, 4u" "1u, 4u, 3u" "1u, 3u, 5u")
+        reject_change("${cycle}" "1u, 3u, 4u" "${rows}" "${bad}")
+    endforeach()
+    reject_change("${dtc}" "2u, 0xefu, 245u" "2u, 0xefu, 4u" "${bad}")
+    reject_change("${dtc}" "0u, 0x01u, 2u" "0u, 0x01u, 244u" "${bad}")
+    set(order "#define AOSAR_DEM_MONITOR_DATA_LITTLE_ENDIAN")
+    reject_change("${policy}" "${order} STD_OFF" ""
+        "Incomplete Dem monitor data configuration")
+    reject_change("${policy}" "${order} STD_OFF" "${order} 2u"
+        "Invalid Dem monitor data byte order")
+    if(cross)
+        reject_target("${policy}" "${order} STD_OFF" "${order} STD_ON"
+            "Inconsistent AOSAR_DEM_MONITOR_DATA_LITTLE_ENDIAN")
+        reject_target("${policy}" "extern const uint16 Aosar_DemMonitorDataIndices[3];"
+            "extern const uint32 Aosar_DemMonitorDataIndices[3];"
+            "Invalid Dem monitor data index type")
+    endif()
+    foreach(input IN ITEMS policy cycle dtc c)
+        write_input("${${input}}" "${old_${input}}")
+    endforeach()
+    accept_config()
+endfunction()
+monitor_data()
+
 # A sparse projection with two repeated IDs and a zero-valued user ID.
 function(associated_ids)
     file(READ "${keys}" header)

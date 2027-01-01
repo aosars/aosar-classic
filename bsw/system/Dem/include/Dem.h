@@ -126,6 +126,24 @@ Std_ReturnType Dem_SetEnableCondition(uint8 EnableConditionID,
 Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
                                   Dem_EventStatusType EventStatus);
 
+#ifdef AOSAR_DEM_MONITOR_DATA_COUNT
+/**
+ * @brief Report a result with live data for extended records.
+ * @param[in] EventId Event configured for reporting with monitor data.
+ * @param[in] EventStatus Same results as for Dem_SetEventStatus.
+ * @param[in] monitorData0 First unsigned monitor word.
+ * @param[in] monitorData1 Second unsigned monitor word.
+ * @retval E_OK Report accepted.
+ * @retval E_NOT_OK Invalid event, phase, reporting type or result, or blocked.
+ * @note Serialize calls. The latest accepted member report supplies both
+ *       words of a combined DTC. The words are volatile.
+ * @see SWS_Dem_91037, SWS_Dem_01333
+ */
+Std_ReturnType Dem_SetEventStatusWithMonitorData(
+    Dem_EventIdType EventId, Dem_EventStatusType EventStatus,
+    Dem_MonitorDataType monitorData0, Dem_MonitorDataType monitorData1);
+#endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
+
 /**
  * @brief Read the last qualified monitor status.
  * @param[in] EventID Configured event key.

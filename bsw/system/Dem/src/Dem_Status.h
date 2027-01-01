@@ -380,6 +380,15 @@ void Dem_RestoreEntries(void);
 void Dem_RestoreOrder(void);
 #endif /* defined(AOSAR_NATIVE_DEM_NVM) */
 
+#ifdef AOSAR_DEM_MONITOR_DATA_COUNT
+/**
+ * @brief Replace the live words of a mapped DTC before notification.
+ * @param[in] event Validated event index.
+ * @param[in] words Two monitor words or NULL_PTR for a standard report.
+ */
+void Dem_ReportWords(uint32 event, const Dem_MonitorDataType *words);
+#endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
+
 /* Mappings follow the strictly ascending event table. Return the DTC
  * count for an unmapped event. */
 static inline uint32 Dem_EventDtc(uint32 event)

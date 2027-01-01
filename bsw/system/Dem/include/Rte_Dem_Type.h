@@ -34,6 +34,11 @@ typedef uint8 Dem_EventStatusType;
 #define DEM_EVENT_STATUS_PREFAILED             3u
 #define DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED 4u
 
+/** @brief One unsigned monitor word supplied with an event report.
+ * @see SWS_Dem_91036
+ */
+typedef uint32 Dem_MonitorDataType;
+
 /** @brief Reason for reinitializing a diagnostic monitor.
  * @see SWS_Dem_00942
  */

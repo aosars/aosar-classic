@@ -1472,7 +1472,7 @@ Generic 在目标端核对枚举编码与字段类型。仅目标端不同的表
 | `boolean Update` | FALSE 对应 DEM_UPDATE_RECORD_NO，TRUE 对应 DEM_UPDATE_RECORD_YES。 |
 
 采用 FDC_THRESHOLD 时，同一码的所有成员须使用同一操作循环。
-每个成员须配置非零计数或计时阈值，或使用内部监测器标准上报。
+每个成员须配置非零计数或计时阈值，或使用内部监测器按配置的接口上报。
 快照可以先于 testFailed 请求入槽。仅用 EVERY_TEST_FAILED 无需配置阈值。
 
 启用 RAM 预存储时在 `Aosar_DemDtc_Cfg.h` 定义以下三个宏并声明事件表，
@@ -1566,6 +1566,8 @@ DID、元素顺序、宽度和读取函数，即使正式记录仅驻留 RAM 也
 | 3 | `DEM_OVFLIND` | 所属存储区的溢出标志，0 或 1 |
 | 4 | `DEM_DTC_PRIORITY` | 配置的优先级，1～255 |
 | 5 | `DEM_OCCCTR` | 驻留条目的发生次数，1～255 |
+| 244 | `DEM_MONITOR_DATA_0` | 第一个实时监测值，四字节 |
+| 245 | `DEM_MONITOR_DATA_1` | 第二个实时监测值，四字节 |
 | 246 | `DEM_EVENT_ASSOCIATED_IDENTIFICATION` | 静态事件关联标识，两个字节 |
 | 247 | `DEM_AGINGCTR_UPCNT_FIRST_ACTIVE` | 老化正计数为 0 且本循环测试完成、未失败时读为 1 |
 | 248 | `DEM_SIGNIFICANCE` | DTC 分类，OCCURRENCE 为 0，FAULT 为 1 |
@@ -1591,7 +1593,24 @@ DID、元素顺序、宽度和读取函数，即使正式记录仅驻留 RAM 也
 使用时省略此开关。引用这些元素的 DTC 各成员须使用同一个运行循环。每个分配的
 槽位增加三个 RAM 字节，启用已测试循环计数时再增加两个，NvM 长度不变。
 
-仅在映射 246 时使用下列配置。其余内部元素仍各占一个字节。
+[携带监测数据上报](dem.zh-CN.md#携带监测数据上报)时，在扩展记录中使用 244 或 245。
+上报数据的事件须将 `DemEventReportingType` 设为 `STANDARD_REPORTING_WITH_MONITOR_DATA`
+（`Aosar_DemEvents` 中为 `AOSAR_DEM_WITH_MONITOR_DATA`）。
+引用这两个元素中任意一个的每个 DTC 至少需要一个这样的成员。
+
+- 在 `Aosar_DemCycle_Cfg.h` 中将 `AOSAR_DEM_MONITOR_DATA_COUNT` 定义为
+  引用这些元素的 DTC 数量。声明等长的 `const uint16 Aosar_DemMonitorDataIndices[]`。
+  在周期源文件中，按 **DTC 行号** 严格递增的顺序，为每个引用 DTC 填入一个
+  携带监测数据的成员在 `Aosar_DemEventDtcs` 中的零基行号。索引用于验证来源存在，
+  所有成员仍按上报顺序更新同一对值。
+- 在同一头文件中按 `DemDataElementDefaultEndianness` 定义
+  `AOSAR_DEM_MONITOR_DATA_LITTLE_ENDIAN`，小端用 `STD_ON`，大端用 `STD_OFF`。
+  启用 246 时两者须同序。不支持 OPAQUE。若配置了 `DemDataElementDataSize`，须为 4。
+- 表中每个 DTC 使用八字节易失 RAM。任一监测值启用后，外部读取函数限于 6～243。
+  不使用 244 和 245 时省略两个宏和索引表，主机也不提供该上报接口。
+  外部读取函数签名和原有 DMC 字节布局不变。
+
+仅在映射 246 时使用下列配置。除 244、245 和 246 外，内部元素各占一个字节。
 
 - 在生成前检查引用此元素的 DTC。每个映射事件必须配置
   `DemEventAssociatedIdentification`（0～65535），组合成员必须取值相同。
@@ -1604,8 +1623,8 @@ DID、元素顺序、宽度和读取函数，即使正式记录仅驻留 RAM 也
 - 按 `DemDataElementDefaultEndianness` 定义
   `AOSAR_DEM_ASSOCIATED_ID_LITTLE_ENDIAN`。小端用 `STD_ON`，大端用 `STD_OFF`。
   不支持 OPAQUE。若配置了 `DemDataElementDataSize`，须为 2。
-  该元素占一个选择器，不占外部样本空间。外部读取函数限于 6～245，
-  即使还启用了其他内部元素。未使用 246 时省略两个宏和标识表。
+  该元素占一个选择器，不占外部样本空间。未映射监测值时，外部读取函数限于 6～245。
+  未使用 246 时省略两个宏和标识表。
 
 映射 248 时，在 `Aosar_DemDtc_Cfg.h` 中将 `AOSAR_DEM_SIGNIFICANCE` 定义为
 `STD_ON`。每个引用该元素的 DTC 都必须配置 `DemDTCAttributes/DemDTCSignificance`。
@@ -1616,7 +1635,7 @@ DID、元素顺序、宽度和读取函数，即使正式记录仅驻留 RAM 也
 
 仅在使用 247 时，在 DTC 头文件中将 `AOSAR_DEM_AGING_FIRST_ACTIVE` 定义为
 `STD_ON`。该元素无需额外的老化配置或存储空间。
-未使用 246 时，启用 247 将外部读取函数限制为 6～246，仅启用 248 时限于 6～247。
+未使用 244～246 时，启用 247 将外部读取函数限制为 6～246，仅启用 248 时限于 6～247。
 这两个元素均可与峰值和循环计数同时使用。若均未启用，且未使用峰值或循环计数，
 外部读取函数可使用选择器 6～255。仅启用峰值时可用
 6～253。启用循环计数时，无论是否启用峰值，均限于 6～250，额外启用已测试
@@ -1628,7 +1647,7 @@ DID、元素顺序、宽度和读取函数，即使正式记录仅驻留 RAM 也
 
 | 宏 | 表定义 |
 | --- | --- |
-| `AOSAR_DEM_EXTERNAL_READER_COUNT` | 1～250，仅启用峰值时上限为 248，启用循环计数时上限为 245，额外启用已测试循环计数时为 243，启用 DTC 分类时为 242，启用 247 时为 241，启用 246 时为 240。选择器减 6 后索引 `const uint8 Aosar_DemExternalSizes[]`，每个读取函数对应 1～255 字节。 |
+| `AOSAR_DEM_EXTERNAL_READER_COUNT` | 1～250，仅启用峰值时上限为 248，启用循环计数时上限为 245，额外启用已测试循环计数时为 243，启用 DTC 分类时为 242，启用 247 时为 241，启用 246 时为 240，启用监测值时为 238。选择器减 6 后索引 `const uint8 Aosar_DemExternalSizes[]`，每个读取函数对应 1～255 字节。 |
 | `AOSAR_DEM_EXTERNAL_RECORD_COUNT` | 每条含外部元素的记录在 `Aosar_DemExternalRecords[]` 中对应一行 `Aosar_DemExternalRecordType`，按元素表顺序排列。 |
 | `AOSAR_DEM_EXTERNAL_BYTES` | 所有引用的外部元素宽度之和，恰好占用 1～65535 字节 RAM。 |
 
@@ -1637,7 +1656,8 @@ DID、元素顺序、宽度和读取函数，即使正式记录仅驻留 RAM 也
 1、4、8、16、64 分别代表测试失败、待决、确认、FDC 阈值、测试通过。
 `boolean Update` 为 TRUE 时替换，为 FALSE 时保留首次样本。上述数值为项目内部编码。
 同一存储区的同号记录必须采用相同策略。存储区须按测试失败入槽。
-触发方式为 FDC 时，所有成员须共用操作循环，采用标准上报并配置阈值或内部监测器。
+触发方式为 FDC 时，所有成员须共用操作循环，配置阈值或内部监测器。
+携带监测数据的事件须启用对应的上报接口。
 
 采用 `DemExternalCSDataElementClass`，`DemDataElementUsePort` 和
 `DemDataElementProvideMonitorData` 均为 false。`DemDataElementFncSignature`

@@ -66,6 +66,23 @@ _Static_assert((AOSAR_DEM_ONLY_CLEAR_ALL_DTCS) == STD_ON,
                "Invalid Dem clear limitation");
 #endif /* defined(AOSAR_DEM_ONLY_CLEAR_ALL_DTCS) */
 
+#if defined(AOSAR_DEM_MONITOR_DATA_COUNT) != \
+    defined(AOSAR_DEM_MONITOR_DATA_LITTLE_ENDIAN)
+#error "Incomplete Dem monitor data configuration"
+#elif defined(AOSAR_DEM_MONITOR_DATA_COUNT)
+#if !defined(AOSAR_NATIVE_DEM_DTC) || !defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT)
+#error "Dem monitor data require DTC extended elements"
+#endif /* No DTC extended elements */
+_Static_assert(((AOSAR_DEM_MONITOR_DATA_LITTLE_ENDIAN) == STD_ON) ||
+                   ((AOSAR_DEM_MONITOR_DATA_LITTLE_ENDIAN) == STD_OFF),
+               "Invalid Dem monitor data byte order");
+#ifdef AOSAR_DEM_ASSOCIATED_ID_LITTLE_ENDIAN
+_Static_assert((AOSAR_DEM_MONITOR_DATA_LITTLE_ENDIAN) ==
+                   (AOSAR_DEM_ASSOCIATED_ID_LITTLE_ENDIAN),
+               "Inconsistent Dem internal byte order");
+#endif /* defined(AOSAR_DEM_ASSOCIATED_ID_LITTLE_ENDIAN) */
+#endif /* Monitor data configuration */
+
 #if defined(AOSAR_DEM_ASSOCIATED_ID_COUNT) != \
     defined(AOSAR_DEM_ASSOCIATED_ID_LITTLE_ENDIAN)
 #error "Incomplete Dem associated ID configuration"
@@ -748,6 +765,21 @@ static inline boolean Dem_CycleElement(uint32 kind)
 #define DEM_EXT_CYCLE_MAX 254u
 #define DEM_EXT_CLEAR_MAX 255u
 #endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
+#ifdef AOSAR_DEM_MONITOR_DATA_COUNT
+#define DEM_EXT_MONITOR_0 244u
+#define DEM_EXT_MONITOR_1 245u
+_Static_assert(((AOSAR_DEM_MONITOR_DATA_COUNT) > 0u) &&
+                   ((uint64)(AOSAR_DEM_MONITOR_DATA_COUNT) <=
+                    (AOSAR_DEM_EVENT_DTC_COUNT)) &&
+                   (DEM_TABLE_LENGTH(Aosar_DemMonitorDataIndices) ==
+                    (AOSAR_DEM_MONITOR_DATA_COUNT)),
+               "Invalid Dem monitor data count");
+
+static inline boolean Dem_WordElement(uint32 kind)
+{
+    return (kind == DEM_EXT_MONITOR_0) || (kind == DEM_EXT_MONITOR_1);
+}
+#endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
 #ifdef AOSAR_DEM_ASSOCIATED_ID_COUNT
 #define DEM_EXT_ASSOCIATED_ID 246u
 _Static_assert(((AOSAR_DEM_ASSOCIATED_ID_COUNT) > 0u) &&
@@ -1190,7 +1222,10 @@ static inline uint32 Dem_ExactRecord(uint32 dtc, uint8 number)
 #ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
 /* Selectors 1..5 retain their meaning with or without occurrence support. */
 #define DEM_EXT_FIRST_READER 6u
-#ifdef AOSAR_DEM_ASSOCIATED_ID_COUNT
+#ifdef AOSAR_DEM_MONITOR_DATA_COUNT
+_Static_assert((AOSAR_DEM_EXTERNAL_READER_COUNT) <= 238u,
+               "Dem monitor data overlap external readers");
+#elif defined(AOSAR_DEM_ASSOCIATED_ID_COUNT)
 _Static_assert((AOSAR_DEM_EXTERNAL_READER_COUNT) <= 240u,
                "Dem associated IDs overlap external readers");
 #elif defined(AOSAR_DEM_AGING_FIRST_ACTIVE)
@@ -1212,7 +1247,9 @@ _Static_assert((AOSAR_DEM_EXTERNAL_READER_COUNT) <= 248u,
 
 static inline boolean Dem_ReaderElement(uint32 kind)
 {
-#ifdef AOSAR_DEM_ASSOCIATED_ID_COUNT
+#ifdef AOSAR_DEM_MONITOR_DATA_COUNT
+    return (kind >= DEM_EXT_FIRST_READER) && (kind < DEM_EXT_MONITOR_0);
+#elif defined(AOSAR_DEM_ASSOCIATED_ID_COUNT)
     return (kind >= DEM_EXT_FIRST_READER) && (kind < DEM_EXT_ASSOCIATED_ID);
 #elif defined(AOSAR_DEM_AGING_FIRST_ACTIVE)
     return (kind >= DEM_EXT_FIRST_READER) && (kind < DEM_EXT_FIRST_ACTIVE);
@@ -1364,6 +1401,10 @@ static inline boolean Dem_ExtendedLinks(void)
  * number must reference the same sequence. Store one-based row offsets. */
 static inline boolean Dem_ValidExtended(void)
 {
+#ifdef AOSAR_DEM_MONITOR_DATA_COUNT
+    uint32 sources = 0u;
+    uint32 previousSource = AOSAR_DEM_DTC_COUNT;
+#endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
 #ifdef AOSAR_DEM_ASSOCIATED_ID_COUNT
     uint32 ids = 0u;
 #endif /* defined(AOSAR_DEM_ASSOCIATED_ID_COUNT) */
@@ -1446,6 +1487,31 @@ static inline boolean Dem_ValidExtended(void)
                 continue;
             }
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
+#ifdef AOSAR_DEM_MONITOR_DATA_COUNT
+            if (Dem_WordElement(kind)) {
+                /* One mapped source establishes each DTC's live pair.
+                 * Event links have already passed the index checks. */
+                if (dtc != previousSource) {
+                    if (sources >= (AOSAR_DEM_MONITOR_DATA_COUNT)) {
+                        return FALSE;
+                    }
+                    const uint32 index = Aosar_DemMonitorDataIndices[sources];
+                    if (index >= (AOSAR_DEM_EVENT_DTC_COUNT)) {
+                        return FALSE;
+                    }
+                    const Aosar_DemEventDtcType *link =
+                        &Aosar_DemEventDtcs[index];
+                    if ((link->DtcIndex != dtc) ||
+                        (Aosar_DemEvents[link->EventIndex].ReportingType !=
+                         AOSAR_DEM_WITH_MONITOR_DATA)) {
+                        return FALSE;
+                    }
+                    previousSource = dtc;
+                    ++sources;
+                }
+                continue;
+            }
+#endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
 #ifdef AOSAR_DEM_ASSOCIATED_ID_COUNT
             if (kind == DEM_EXT_ASSOCIATED_ID) {
                 /* One common value per referencing DTC, in element order. */
@@ -1527,6 +1593,11 @@ static inline boolean Dem_ValidExtended(void)
         return FALSE;
     }
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
+#ifdef AOSAR_DEM_MONITOR_DATA_COUNT
+    if (sources != (AOSAR_DEM_MONITOR_DATA_COUNT)) {
+        return FALSE;
+    }
+#endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
 #ifdef AOSAR_DEM_ASSOCIATED_ID_COUNT
     if (ids != (AOSAR_DEM_ASSOCIATED_ID_COUNT)) {
         return FALSE;
@@ -1881,11 +1952,16 @@ static inline boolean Dem_ValidOwner(uint32 dtc)
 #if defined(DEM_FRAME_FDC) || defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT)
             const uint32 current =
                 Aosar_DemEventCycles[link->EventIndex].CycleIndex;
-            if (shared && ((found && (cycle != current)) ||
-                           (Aosar_DemEvents[link->EventIndex].ReportingType !=
-                            AOSAR_DEM_STANDARD_REPORTING))) {
+            if (shared && found && (cycle != current)) {
                 return FALSE;
             }
+#ifndef AOSAR_DEM_MONITOR_DATA_COUNT
+            if (shared &&
+                (Aosar_DemEvents[link->EventIndex].ReportingType !=
+                 AOSAR_DEM_STANDARD_REPORTING)) {
+                return FALSE;
+            }
+#endif /* No monitor data report API */
             cycle = current;
 #endif /* FDC record sources */
             found = TRUE;

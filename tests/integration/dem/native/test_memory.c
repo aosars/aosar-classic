@@ -112,6 +112,88 @@ static void test_associated_id(void)
 }
 #endif /* defined(AOSAR_DEM_ASSOCIATED_ID_COUNT) */
 
+#ifdef AOSAR_DEM_MONITOR_DATA_COUNT
+static void monitor_result(uint16 id, uint8 status, uint32 first, uint32 second)
+{
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_SetEventStatusWithMonitorData(id, status, first, second));
+}
+
+static void group_words(const uint8 *expected)
+{
+    uint8 data[13];
+    uint16 size = sizeof(data);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetEventExtendedDataRecordEx(1u, 2u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(sizeof(data), size);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, data, 8u);
+    TEST_ASSERT_EQUAL_UINT8(255u, data[8]);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, &data[9], 4u);
+}
+
+static void test_monitor_words(void)
+{
+    const uint8 first[] = { 0x80u, 0u, 0u, 1u, 0xffu, 0xffu, 0xffu, 0xffu };
+    const uint8 second[] = { 0u, 0u, 0u, 2u, 0u, 0u, 0u, 3u };
+    const uint8 zero[8] = { 0u };
+    monitor_result(2u, DEM_EVENT_STATUS_FAILED, 0x80000001u, 0xffffffffu);
+    Dem_MainFunction();
+    group_words(first);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_NOT_OK, Dem_SetEventStatus(2u, DEM_EVENT_STATUS_PASSED));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_SetEventStatusWithMonitorData(
+        1u, DEM_EVENT_STATUS_FAILED, 0u, 0u));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_SetEventStatusWithMonitorData(
+        2u, 0xffu, 0u, 0u));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_SetEventStatusWithMonitorData(
+        65535u, DEM_EVENT_STATUS_PREFAILED, 0u, 0u));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_SetEventStatusWithMonitorData(
+        3u, DEM_EVENT_STATUS_FAILED, 0u, 0u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCSetting(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_SetEventStatusWithMonitorData(
+        2u, DEM_EVENT_STATUS_FAILED, 0u, 0u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCSetting(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetEnableCondition(0u, FALSE));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_SetEventStatusWithMonitorData(
+        2u, DEM_EVENT_STATUS_PASSED, 0u, 0u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetEnableCondition(0u, TRUE));
+    group_words(first);
+    monitor_result(2u, DEM_EVENT_STATUS_PREFAILED, 2u, 3u);
+    group_words(second);
+    monitor_result(65535u, DEM_EVENT_STATUS_FAILED, 3u, 2u);
+    Dem_MainFunction();
+    uint8 user[8];
+    uint16 size = sizeof(user);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetEventExtendedDataRecordEx(65535u, 2u, user, &size));
+    TEST_ASSERT_EQUAL_UINT16(sizeof(user), size);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(second, user, size);
+    clear(SERVICE, GROUP_CODE);
+    group_words(second);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    group_words(zero);
+}
+
+static void test_timer_words(void)
+{
+    monitor_result(13u, DEM_EVENT_STATUS_PREFAILED, 0u, 0x12345678u);
+    Dem_MainFunction();
+    Dem_MainFunction();
+    memory(PRIMARY, 0u, FALSE);
+    Dem_MainFunction();
+    memory(PRIMARY, 1u, FALSE);
+    uint8 data[1020];
+    uint16 size = sizeof(data);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetEventExtendedDataRecordEx(13u, 0xefu, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(sizeof(data), size);
+    const uint8 sample[] = { 0x12u, 0x34u, 0x56u, 0x78u };
+    for (uint32 i = 0u; i < sizeof(data); i += 4u) {
+        TEST_ASSERT_EQUAL_UINT8_ARRAY(sample, &data[i], 4u);
+    }
+}
+#endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
+
 static void test_origins(void)
 {
     Dem_DTCSeverityType mask = 0xffu;
@@ -677,6 +759,11 @@ static void test_full_range(void)
 int main(void)
 {
     UNITY_BEGIN();
+#ifdef AOSAR_DEM_MONITOR_DATA_COUNT
+    RUN_TEST(test_monitor_words);
+    RUN_TEST(test_timer_words);
+    return UNITY_END();
+#endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
 #ifdef AOSAR_DEM_CLEAR_ALLOWED_COUNT
     RUN_TEST(test_clear_allowed);
     return UNITY_END();
