@@ -555,6 +555,20 @@ static void test_snapshot_read(void)
     snapshot_end();
 }
 
+#if !defined(AOSAR_DEM_FREEZE_RECORD_COUNT) || \
+    defined(AOSAR_DEM_FREEZE_MONITOR_COUNT)
+static void expect_failure(uint8 api)
+{
+    TEST_ASSERT_EQUAL_UINT(1u, host_det_count());
+    const host_det_event *event = host_det_get(0u);
+    TEST_ASSERT_NOT_NULL(event);
+    TEST_ASSERT_EQUAL(HOST_DET_RUNTIME, event->kind);
+    TEST_ASSERT_EQUAL_UINT16(54u, event->module_id);
+    TEST_ASSERT_EQUAL_UINT8(api, event->api_id);
+    TEST_ASSERT_EQUAL_UINT8(0x30u, event->error_id);
+}
+#endif /* Calculated frames or monitor readers */
+
 #ifdef TEST_FRAME_POLICIES
 static void ignition(void)
 {
@@ -1017,17 +1031,6 @@ static void test_first_record(void)
     clear(SERVICE, DEM_DTC_GROUP_ALL_DTCS);
     absent(65535u, 1u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
     expect_byte(2u, 0x123u, 0x78u);
-}
-
-static void expect_failure(uint8 api)
-{
-    TEST_ASSERT_EQUAL_UINT(1u, host_det_count());
-    const host_det_event *event = host_det_get(0u);
-    TEST_ASSERT_NOT_NULL(event);
-    TEST_ASSERT_EQUAL(HOST_DET_RUNTIME, event->kind);
-    TEST_ASSERT_EQUAL_UINT16(54u, event->module_id);
-    TEST_ASSERT_EQUAL_UINT8(api, event->api_id);
-    TEST_ASSERT_EQUAL_UINT8(0x30u, event->error_id);
 }
 
 static void test_reader_failure(void)
@@ -2104,9 +2107,151 @@ static void test_locked_candidate(void)
 #include "data_changes.h"
 #endif /* defined(AOSAR_DEM_DATA_CHANGE_COUNT) */
 
+#ifdef AOSAR_DEM_FREEZE_MONITOR_COUNT
+Std_ReturnType App_DemFrameByte(uint8 *Buffer, Dem_MonitorDataType word)
+{
+    ++calls;
+    Buffer[0] = (uint8)(word & 0xffu);
+    return E_OK;
+}
+
+Std_ReturnType App_DemFramePair(uint8 *Buffer, Dem_MonitorDataType word)
+{
+    ++calls;
+    Buffer[0] = (uint8)(word >> 24u);
+    if (reject) {
+        return E_NOT_OK;
+    }
+    Buffer[1] = (uint8)((word >> 16u) & 0xffu);
+    return E_OK;
+}
+
+static void tagged(uint16 id, uint8 status, uint32 word)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetEventStatusWithMonitorData(
+        id, status, word, 0x99887766u));
+}
+
+static void frame_word(uint8 record, uint8 high, uint8 low, uint8 last)
+{
+#if (AOSAR_DEM_FREEZE_MONITOR_COUNT) == 5u
+    const uint8 first = last;
+    const uint8 state = last;
+#else
+    (void)last;
+    const uint8 first = 0x12u;
+    const uint8 state = 0x78u;
+#endif /* Mixed or monitor-only */
+    expect_group(1u, record, first, high, low);
+    uint8 data = 0u;
+    uint16 size = 1u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetEventFreezeFrameDataEx(
+        2u, record, 0x123u, &data, &size));
+    TEST_ASSERT_EQUAL_UINT8(state, data);
+}
+
+static void test_frame_trigger_words(void)
+{
+    tagged(2u, DEM_EVENT_STATUS_PREFAILED, 0x11111111u);
+    tagged(2u, DEM_EVENT_STATUS_PREFAILED, 0x12340022u);
+    tagged(2u, DEM_EVENT_STATUS_FAILED, 0xabcd0033u);
+    tagged(2u, DEM_EVENT_STATUS_FAILED, 0x76540044u);
+    TEST_ASSERT_EQUAL_UINT(0u, calls);
+    Dem_MainFunction();
+    frame_word(0x60u, 0x12u, 0x34u, 0x22u);
+    frame_word(0x61u, 0x12u, 0x34u, 0x22u);
+    frame_word(0x20u, 0xabu, 0xcdu, 0x33u);
+    frame_word(0x31u, 0xabu, 0xcdu, 0x33u);
+    TEST_ASSERT_EQUAL_UINT(36u, calls);
+#ifdef AOSAR_DEM_OCCURRENCE
+    uint8 data[4];
+    uint16 size = sizeof(data);
+    const uint8 live[] = { 0x44u, 0u, 0x54u, 0x76u };
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+        Dem_GetEventExtendedDataRecordEx(1u, 2u, data, &size));
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(live, data, sizeof(data));
+#endif /* Live and captured elements */
+    Dem_Shutdown();
+    boot();
+    frame_word(0x61u, 0x12u, 0x34u, 0x22u);
+    frame_word(0x31u, 0xabu, 0xcdu, 0x33u);
+    TEST_ASSERT_EQUAL_UINT(36u, calls);
+}
+
+static void test_frame_standard_member(void)
+{
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    tagged(2u, DEM_EVENT_STATUS_FAILED, 0xabcdef12u);
+    Dem_MainFunction();
+    frame_word(0x60u, 0u, 0u, 0u);
+    frame_word(0x21u, 0u, 0u, 0u);
+    frame_word(0x30u, 0u, 0u, 0u);
+    selected(PRIMARY, GROUP_CODE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
+    ignition();
+    tagged(2u, DEM_EVENT_STATUS_FAILED, 0x23450088u);
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCRecordUpdate(0u));
+    frame_word(0x21u, 0u, 0u, 0u);
+    TEST_ASSERT_EQUAL_UINT(36u, calls);
+    ignition();
+    tagged(2u, DEM_EVENT_STATUS_FAILED, 0x56780099u);
+    Dem_MainFunction();
+    frame_word(0x20u, 0u, 0u, 0u);
+    frame_word(0x21u, 0x56u, 0x78u, 0x99u);
+}
+
+static void test_frame_monitor_prestore(void)
+{
+    tagged(2u, DEM_EVENT_STATUS_PREFAILED, 0xabcd0055u);
+    reject = TRUE;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_PrestoreFreezeFrame(2u));
+    expect_failure(0x06u);
+    reject = FALSE;
+    tagged(2u, DEM_EVENT_STATUS_FAILED, 0x56780088u);
+    Dem_MainFunction();
+    frame_word(0x31u, 0xffu, 0xffu, 0u);
+    frame_word(0x61u, 0xffu, 0xffu, 0u);
+    TEST_ASSERT_EQUAL_UINT(3u, calls);
+    clear(PRIMARY, GROUP_CODE);
+    tagged(2u, DEM_EVENT_STATUS_PREFAILED, 0x12340077u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_PrestoreFreezeFrame(2u));
+    tagged(2u, DEM_EVENT_STATUS_FAILED, 0x56780099u);
+    Dem_MainFunction();
+    frame_word(0x30u, 0u, 0u, 0u);
+}
+
+static void test_frame_monitor_origins(void)
+{
+    tagged(11u, DEM_EVENT_STATUS_PREFAILED, 0x5au);
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(0u, calls);
+    tagged(65535u, DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED, 0x6bu);
+    tagged(65535u, DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED, 0x7cu);
+    Dem_MainFunction();
+    expect_byte(11u, 0u, 0x5au);
+    expect_byte(65535u, 0xf1a1u, 0x6bu);
+    rejectWrite = TRUE;
+    Dem_Shutdown();
+    rejectWrite = FALSE;
+    Dem_Shutdown();
+    boot();
+    expect_byte(11u, 0u, 0x5au);
+    expect_byte(65535u, 0xf1a1u, 0x6bu);
+    TEST_ASSERT_EQUAL_UINT(2u, calls);
+}
+#endif /* defined(AOSAR_DEM_FREEZE_MONITOR_COUNT) */
+
 int main(void)
 {
     UNITY_BEGIN();
+#ifdef AOSAR_DEM_FREEZE_MONITOR_COUNT
+    RUN_TEST(test_frame_trigger_words);
+    RUN_TEST(test_frame_standard_member);
+    RUN_TEST(test_frame_monitor_prestore);
+    RUN_TEST(test_frame_monitor_origins);
+    return UNITY_END();
+#endif /* defined(AOSAR_DEM_FREEZE_MONITOR_COUNT) */
 #ifdef AOSAR_DEM_DATA_CHANGE_COUNT
     RUN_TEST(test_data_changes);
     return UNITY_END();

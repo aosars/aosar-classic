@@ -204,6 +204,69 @@ function(configured_records version length det)
     write_input("${block}" "${original_block}")
 endfunction()
 
+# Reuse the FDC layout. All records sharing a monitor element must
+# use FDC, TFTOC or pending. Keep INDEX, widths and record counts.
+function(frame_monitor det)
+    foreach(input IN ITEMS policy cycle c keys dtc)
+        file(READ "${${input}}" saved_${input})
+    endforeach()
+    set(guard "#define AOSAR_DEMDTC_CFG_H")
+    set(flag "#define AOSAR_DEM_FREEZE_MONITOR_COUNT 3u")
+    string(CONCAT settings "${guard}\n${flag}\n#include \"Std_Types.h\"\n"
+        "extern const uint16 Aosar_DemFreezeMonitorIndices"
+        "[AOSAR_DEM_FREEZE_MONITOR_COUNT];")
+    if(det)
+        # DTC 2 has a live element only, DTC 1 subscribes to both.
+        enable_monitor_data(4 "2u, 1u, 3u, 4u" STD_ON)
+        change("${keys}" "EXTENDED_ELEMENT_COUNT 4u" "EXTENDED_ELEMENT_COUNT 6u")
+        change("${dtc}" "{ 1u, 1u, 5u }, { 2u, 1u, 5u }"
+            "{ 1u, 1u, 5u }, { 1u, 2u, 244u }, { 2u, 1u, 5u }, { 2u, 2u, 244u }")
+    else()
+        enable_monitor_data(3 "2u, 1u, 4u" STD_ON)
+    endif()
+    change("${c}" "11u, 0u, AOSAR_DEM_KIND_BSW, AOSAR_DEM_STANDARD_REPORTING"
+        "11u, 0u, AOSAR_DEM_KIND_BSW, AOSAR_DEM_WITH_MONITOR_DATA")
+    change("${keys}" "${guard}" "${settings}")
+    foreach(pair IN ITEMS "10 1" "11 1" "40 8" "41 8" "50 32" "51 32")
+        string(REPLACE " " ";" parts "${pair}")
+        list(GET parts 0 number)
+        list(GET parts 1 trigger)
+        change("${dtc}" "0x${number}u, ${trigger}u," "0x${number}u, 2u,")
+    endforeach()
+    file(READ "${dtc}" body)
+    set(rows "0u, 2u, 4u")
+    string(CONCAT indices "\nconst uint16 Aosar_DemFreezeMonitorIndices"
+        "[AOSAR_DEM_FREEZE_MONITOR_COUNT] = { ${rows} };\n")
+    write_input("${dtc}" "${body}${indices}")
+    run_dem(${det})
+    accept_config()
+    if(NOT det)
+        foreach(trigger IN ITEMS 1 8 32)
+            reject_change("${dtc}" "0x51u, 2u," "0x51u, ${trigger}u," "${bad}")
+        endforeach()
+        foreach(invalid IN ITEMS "0u, 2u, 2u" "0u, 3u, 2u" "0u, 2u, 5u")
+            reject_change("${dtc}" "${indices}"
+                "\nconst uint16 Aosar_DemFreezeMonitorIndices[3] = { ${invalid} };\n"
+                "${bad}")
+        endforeach()
+        reject_change("${cycle}" "2u, 1u, 4u" "2u, 0u, 4u" "${bad}")
+        if(cross)
+            reject_target("${keys}" "${flag}"
+                "#define AOSAR_DEM_FREEZE_MONITOR_COUNT 4u"
+                "Inconsistent AOSAR_DEM_FREEZE_MONITOR_COUNT")
+        endif()
+        change("${keys}" "${flag}" "#define AOSAR_DEM_FREEZE_MONITOR_COUNT 5u")
+        string(REPLACE "${rows}" "0u, 1u, 2u, 3u, 4u" all "${indices}")
+        write_input("${dtc}" "${body}${all}")
+        run_dem(OFF)
+        accept_config()
+    endif()
+    foreach(input IN ITEMS policy cycle c keys dtc)
+        write_input("${${input}}" "${saved_${input}}")
+    endforeach()
+    accept_config()
+endfunction()
+
 # Pair first-only and updating records for each trigger.
 function(frame_policies version det)
     file(READ "${keys}" header)
@@ -252,6 +315,7 @@ function(frame_policies version det)
     run_dem(${det})
     accept_config()
     stored_candidates(${next} ${det})
+    frame_monitor(${det})
     if(version EQUAL 15)
         reject_change("${c}" "-1, TRUE, 2" "-1, TRUE, 0" "${bad}")
         reject_change("${c}" "1500u, 2000u" "1500u, 0u" "${bad}")

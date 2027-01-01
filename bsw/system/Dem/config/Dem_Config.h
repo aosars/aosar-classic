@@ -125,7 +125,8 @@ _Static_assert((DEM_PRESTORE_BYTES >= 2u) &&
 #elif defined(AOSAR_DEM_GENERAL_UDS_CHANGE) || \
     defined(AOSAR_DEM_UDS_CHANGE_COUNT)
 #error "Dem event UDS notifications require native status"
-#elif defined(AOSAR_DEM_EXTERNAL_MONITOR_COUNT)
+#elif defined(AOSAR_DEM_EXTERNAL_MONITOR_COUNT) || \
+    defined(AOSAR_DEM_FREEZE_MONITOR_COUNT)
 #error "Dem monitor readers require native status"
 #elif defined(AOSAR_DEM_MONITOR_DATA_COUNT) || \
     defined(AOSAR_DEM_MONITOR_DATA_LITTLE_ENDIAN)

@@ -1952,8 +1952,16 @@ SWS_Dem_01330 is P. In `test_external.c`, `test_trigger_words` separates
 FDC and pending arguments from the latest live pair. `test_standard_trigger`
 checks zero, failed-reader fill and clear. `test_timer_trigger` checks
 sibling reports and shutdown retry. `test_monitor_trigger` and
-`test_early_trigger` cover repeated and early reports. These tests cover
-only direct C readers on those two extended record triggers.
+`test_early_trigger` cover repeated and early reports.
+
+In [the frame suite](../tests/integration/dem/native/test_freeze.c),
+`test_frame_trigger_words` distinguishes FDC (00799), TFTOC (01351)
+and pending (00801) from the latest live word. `test_frame_standard_member`
+checks zero, locking and both update policies. `test_frame_monitor_prestore`
+checks zero even with a nonzero live word, partial failure fill (00463)
+and candidate reuse. `test_frame_monitor_origins` checks timer and monitor
+sources (01068), failed shutdown and restart. The direct C argument
+is limited to these three frame triggers and two extended record triggers.
 
 In E32, `test_data_changes` reads back freeze frames, external extended
 records and coexisting FDC samples inside [event data callbacks](dem.md#event-data-change-notifications).
@@ -2300,8 +2308,8 @@ For v15 and v16, `test_sparse_image` checks the first write, deferred
 updates, shutdown retry, restart and eviction. `test_bad_records`
 checks a failed first write and rejects inconsistent counts, flags
 and payloads even with a valid CRC.
-Freeze frame readers omit monitor data. E33 checks the optional argument
-of SWS_Dem_00564 for external extended records only. API, callback and ECUC definitions
+E33 checks the optional argument of SWS_Dem_00564 and ECUC_Dem_00951 for
+configured frames and external extended records. API, callback and ECUC definitions
 remain P. E32 checks reads after capture separately from nested reads
 during capture.
 

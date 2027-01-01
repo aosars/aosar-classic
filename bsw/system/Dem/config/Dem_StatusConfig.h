@@ -70,9 +70,11 @@ _Static_assert((AOSAR_DEM_ONLY_CLEAR_ALL_DTCS) == STD_ON,
     defined(AOSAR_DEM_MONITOR_DATA_LITTLE_ENDIAN)
 #error "Incomplete Dem monitor data configuration"
 #elif defined(AOSAR_DEM_MONITOR_DATA_COUNT)
-#if !defined(AOSAR_NATIVE_DEM_DTC) || !defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT)
-#error "Dem monitor data require DTC extended elements"
-#endif /* No DTC extended elements */
+#if !defined(AOSAR_NATIVE_DEM_DTC) || \
+    (!defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT) && \
+     !defined(AOSAR_DEM_FREEZE_MONITOR_COUNT))
+#error "Dem monitor data require a DTC data consumer"
+#endif /* No monitor data consumer */
 _Static_assert(((AOSAR_DEM_MONITOR_DATA_LITTLE_ENDIAN) == STD_ON) ||
                    ((AOSAR_DEM_MONITOR_DATA_LITTLE_ENDIAN) == STD_OFF),
                "Invalid Dem monitor data byte order");
@@ -792,13 +794,6 @@ static inline boolean Dem_CycleElement(uint32 kind)
 #ifdef AOSAR_DEM_MONITOR_DATA_COUNT
 #define DEM_EXT_MONITOR_0 244u
 #define DEM_EXT_MONITOR_1 245u
-_Static_assert(((AOSAR_DEM_MONITOR_DATA_COUNT) > 0u) &&
-                   ((uint64)(AOSAR_DEM_MONITOR_DATA_COUNT) <=
-                    (AOSAR_DEM_EVENT_DTC_COUNT)) &&
-                   (DEM_TABLE_LENGTH(Aosar_DemMonitorDataIndices) ==
-                    (AOSAR_DEM_MONITOR_DATA_COUNT)),
-               "Invalid Dem monitor data count");
-
 static inline boolean Dem_WordElement(uint32 kind)
 {
     return (kind == DEM_EXT_MONITOR_0) || (kind == DEM_EXT_MONITOR_1);
@@ -842,6 +837,29 @@ _Static_assert(((AOSAR_DEM_EXTENDED_ELEMENT_COUNT) > 0u) &&
                     (AOSAR_DEM_EXTENDED_ELEMENT_COUNT)),
                "Invalid Dem extended element count");
 #endif /* defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT) */
+
+#ifdef AOSAR_DEM_MONITOR_DATA_COUNT
+_Static_assert(((AOSAR_DEM_MONITOR_DATA_COUNT) > 0u) &&
+                   ((uint64)(AOSAR_DEM_MONITOR_DATA_COUNT) <=
+                    (AOSAR_DEM_EVENT_DTC_COUNT)) &&
+                   (DEM_TABLE_LENGTH(Aosar_DemMonitorDataIndices) ==
+                    (AOSAR_DEM_MONITOR_DATA_COUNT)),
+               "Invalid Dem monitor data count");
+#endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
+
+#ifdef AOSAR_DEM_FREEZE_MONITOR_COUNT
+#if !defined(AOSAR_DEM_FREEZE_RECORD_COUNT) || \
+    !defined(AOSAR_DEM_MONITOR_DATA_COUNT)
+#error "Dem monitor frame readers require configured records and monitor data"
+#else
+_Static_assert(((AOSAR_DEM_FREEZE_MONITOR_COUNT) > 0u) &&
+                   ((uint64)(AOSAR_DEM_FREEZE_MONITOR_COUNT) <=
+                    (AOSAR_DEM_FREEZE_ELEMENT_COUNT)) &&
+                   (DEM_TABLE_LENGTH(Aosar_DemFreezeMonitorIndices) ==
+                    (AOSAR_DEM_FREEZE_MONITOR_COUNT)),
+               "Invalid Dem monitor frame reader count");
+#endif /* Reader prerequisites */
+#endif /* defined(AOSAR_DEM_FREEZE_MONITOR_COUNT) */
 
 /* Only use checked DTC and attribute indices. */
 static inline uint32 Dem_MemoryOf(uint32 dtc)
@@ -1425,13 +1443,10 @@ static inline boolean Dem_ExtendedLinks(void)
  * number must reference the same sequence. Store one-based row offsets. */
 static inline boolean Dem_ValidExtended(void)
 {
-#ifdef AOSAR_DEM_MONITOR_DATA_COUNT
 #ifdef AOSAR_DEM_EXTERNAL_MONITOR_COUNT
     boolean hasMonitorReader = FALSE;
 #endif /* defined(AOSAR_DEM_EXTERNAL_MONITOR_COUNT) */
-    uint32 sources = 0u;
-    uint32 previousSource = AOSAR_DEM_DTC_COUNT;
-#endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
+
 #ifdef AOSAR_DEM_ASSOCIATED_ID_COUNT
     uint32 ids = 0u;
 #endif /* defined(AOSAR_DEM_ASSOCIATED_ID_COUNT) */
@@ -1502,9 +1517,6 @@ static inline boolean Dem_ValidExtended(void)
 #endif /* defined(AOSAR_DEM_EXTERNAL_MONITOR_COUNT) */
         const uint32 offset = bytes;
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
-#ifdef AOSAR_DEM_MONITOR_DATA_COUNT
-        boolean needsWords = FALSE;
-#endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
         for (uint32 i = 0u; i < length; ++i) {
             const uint8 kind = Aosar_DemExtendedElements[start + i].Element;
             if (kind != Aosar_DemExtendedElements[base + i].Element) {
@@ -1519,7 +1531,6 @@ static inline boolean Dem_ValidExtended(void)
 #ifdef AOSAR_DEM_EXTERNAL_MONITOR_COUNT
                 if (Dem_UsesMonitor(reader)) {
                     monitorReader = TRUE;
-                    needsWords = TRUE;
                 }
 #endif /* defined(AOSAR_DEM_EXTERNAL_MONITOR_COUNT) */
                 bytes += Aosar_DemExternalSizes[reader];
@@ -1528,7 +1539,6 @@ static inline boolean Dem_ValidExtended(void)
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
 #ifdef AOSAR_DEM_MONITOR_DATA_COUNT
             if (Dem_WordElement(kind)) {
-                needsWords = TRUE;
                 continue;
             }
 #endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
@@ -1615,26 +1625,6 @@ static inline boolean Dem_ValidExtended(void)
             ++record;
         }
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
-#ifdef AOSAR_DEM_MONITOR_DATA_COUNT
-        /* One mapped source per subscribing DTC, in DTC order. */
-        if (needsWords && (dtc != previousSource)) {
-            if (sources >= (AOSAR_DEM_MONITOR_DATA_COUNT)) {
-                return FALSE;
-            }
-            const uint32 index = Aosar_DemMonitorDataIndices[sources];
-            if (index >= (AOSAR_DEM_EVENT_DTC_COUNT)) {
-                return FALSE;
-            }
-            const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[index];
-            if ((link->DtcIndex != dtc) ||
-                (Aosar_DemEvents[link->EventIndex].ReportingType !=
-                 AOSAR_DEM_WITH_MONITOR_DATA)) {
-                return FALSE;
-            }
-            previousSource = dtc;
-            ++sources;
-        }
-#endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
         start += length;
     }
 #ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
@@ -1648,11 +1638,6 @@ static inline boolean Dem_ValidExtended(void)
         return FALSE;
     }
 #endif /* defined(AOSAR_DEM_EXTERNAL_MONITOR_COUNT) */
-#ifdef AOSAR_DEM_MONITOR_DATA_COUNT
-    if (sources != (AOSAR_DEM_MONITOR_DATA_COUNT)) {
-        return FALSE;
-    }
-#endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
 #ifdef AOSAR_DEM_ASSOCIATED_ID_COUNT
     if (ids != (AOSAR_DEM_ASSOCIATED_ID_COUNT)) {
         return FALSE;
@@ -1690,6 +1675,80 @@ static inline boolean Dem_ValidExtended(void)
 #endif /* defined(AOSAR_DEM_OCCURRENCE) */
 }
 #endif /* defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT) */
+
+#ifdef AOSAR_DEM_MONITOR_DATA_COUNT
+/* Merge consumers in DTC order. Each source must cover at least one
+ * element and a DTC used in both tables needs just one source. */
+static inline boolean Dem_ValidMonitorSources(void)
+{
+    uint32 sources = 0u;
+#ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
+    uint32 element = 0u;
+#endif /* defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT) */
+#ifdef AOSAR_DEM_FREEZE_MONITOR_COUNT
+    uint32 frame = 0u;
+#endif /* defined(AOSAR_DEM_FREEZE_MONITOR_COUNT) */
+    for (uint32 dtc = 0u; dtc < (AOSAR_DEM_DTC_COUNT); ++dtc) {
+        boolean needsWords = FALSE;
+#ifdef AOSAR_DEM_FREEZE_MONITOR_COUNT
+        while (frame < (AOSAR_DEM_FREEZE_MONITOR_COUNT)) {
+            const uint32 row = Aosar_DemFreezeMonitorIndices[frame];
+            if ((row >= (AOSAR_DEM_FREEZE_ELEMENT_COUNT)) ||
+                ((frame != 0u) &&
+                 (row <= Aosar_DemFreezeMonitorIndices[frame - 1u]))) {
+                return FALSE;
+            }
+            if (Aosar_DemFreezeElements[row].DtcIndex != dtc) {
+                break;
+            }
+            needsWords = TRUE;
+            ++frame;
+        }
+        /* All records of this DTC share the same elements. Only FDC,
+         * TFTOC and pending have one initiating report per batch. */
+        if (needsWords &&
+            ((Aosar_DemMemories[Dem_MemoryOf(dtc)].Numeration !=
+              AOSAR_DEM_FF_RECNUM_CONFIGURED) ||
+             Dem_FrameRequested(dtc, 1u | 8u | DEM_FRAME_EVERY))) {
+            return FALSE;
+        }
+#endif /* defined(AOSAR_DEM_FREEZE_MONITOR_COUNT) */
+#ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
+        while ((element < (AOSAR_DEM_EXTENDED_ELEMENT_COUNT)) &&
+               (Aosar_DemExtendedElements[element].DtcIndex == dtc)) {
+            const uint32 kind = Aosar_DemExtendedElements[element].Element;
+            if (Dem_WordElement(kind)) {
+                needsWords = TRUE;
+            }
+#ifdef AOSAR_DEM_EXTERNAL_MONITOR_COUNT
+            if (Dem_ReaderElement(kind) &&
+                Dem_UsesMonitor(kind - DEM_EXT_FIRST_READER)) {
+                needsWords = TRUE;
+            }
+#endif /* defined(AOSAR_DEM_EXTERNAL_MONITOR_COUNT) */
+            ++element;
+        }
+#endif /* defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT) */
+        if (needsWords) {
+            if (sources >= (AOSAR_DEM_MONITOR_DATA_COUNT)) {
+                return FALSE;
+            }
+            const uint32 index = Aosar_DemMonitorDataIndices[sources];
+            if (index >= (AOSAR_DEM_EVENT_DTC_COUNT)) {
+                return FALSE;
+            }
+            const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[index];
+            if ((link->DtcIndex != dtc) ||
+                (Aosar_DemEvents[link->EventIndex].ReportingType !=
+                 AOSAR_DEM_WITH_MONITOR_DATA)) {
+                return FALSE;
+            }
+            ++sources;
+        }
+    }
+    return sources == (AOSAR_DEM_MONITOR_DATA_COUNT);
+}
+#endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
 
 #if defined(AOSAR_DEM_OCCURRENCE) && defined(AOSAR_DEM_NVM_ENTRY_COUNT)
 static inline boolean Dem_NeedsLimits(const Aosar_DemEventDtcType *link)
@@ -1820,6 +1879,11 @@ static inline boolean Dem_ValidDtcs(void)
         return FALSE;
     }
 #endif /* defined(AOSAR_DEM_EXTENDED_ELEMENT_COUNT) */
+#ifdef AOSAR_DEM_MONITOR_DATA_COUNT
+    if (!Dem_ValidMonitorSources()) {
+        return FALSE;
+    }
+#endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
 #ifdef AOSAR_DEM_NVM_ENTRY_COUNT
     uint32 capacity = 0u;
     for (uint32 i = 0u; i < (AOSAR_DEM_DTC_MEMORY_COUNT); ++i) {

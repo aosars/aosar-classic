@@ -1978,12 +1978,30 @@ and array length. `DemDataElementDataSize` belongs to the internal class.
   rows together. Reusing a DID in another memory does not share data.
 - In [Dem_Externals.h](../tests/integration/dem/native/Dem_Externals.h)
   declare the normal C functions and define `AOSAR_DEM_FREEZE_READERS`
-  as a brace initializer with one reader per row, in table order.
+  as a brace initializer with one ordinary reader per ordinary row, in table order.
   The checker needs no application symbols. Dem checks the count at
   compile time. Each synchronous `Std_ReturnType App_DemReadX(uint8 *Buffer)`
   must write exactly its configured width on success, never exceed it,
   retain no pointer and avoid mutating Dem. Budget a 255-byte temporary
-  buffer on the caller's stack. No RTE, proxy or monitor data is used.
+  buffer on the caller's stack. RTE and proxy readers are unsupported.
+
+**Frame elements with monitor data.** Set `DemDataElementProvideMonitorData`
+to true only for configured frames whose records all use FDC threshold,
+TFTOC or pending. Apply the following rules in addition to the shared
+monitor source configuration below.
+
+- In `Aosar_DemDtc_Cfg.h` define `AOSAR_DEM_FREEZE_MONITOR_COUNT` as the
+  number of such element rows and declare `const uint16 Aosar_DemFreezeMonitorIndices[]`
+  with that length. List zero-based rows of `Aosar_DemFreezeElements`
+  in strictly increasing order. Count repeated references separately.
+- In `Dem_Externals.h` define `AOSAR_DEM_FREEZE_MONITOR_READERS` as a
+  brace initializer in index list order. Follow SWS_Dem_00564 and use
+  `Std_ReturnType Fn(uint8 *Buffer, Dem_MonitorDataType monitorData0)`.
+  Omit those rows from `AOSAR_DEM_FREEZE_READERS`. For indices 0, 2, 4
+  in a five-row table the ordinary list contains rows 1 and 3.
+- Omit empty lists and omit the count and index table without monitor
+  readers. Keep DID order, offsets and byte widths unchanged. Bind changes
+  in capture semantics to the layout ID for persistent frames or candidates.
 
 For [internal extended data](dem.md#internal-extended-data), optionally
 define `AOSAR_DEM_EXTENDED_ELEMENT_COUNT` (1 to 65535) and a constant
@@ -2037,13 +2055,14 @@ operation cycle. Each allocated slot needs three RAM bytes plus two
 for tested counts when enabled. Neither switch adds NvM bytes.
 
 For [reports with monitor data](dem.md#reports-with-monitor-data), use
-244, 245 or an external reader that takes monitor data. Set `DemEventReportingType` to
+244, 245 or a reader taking monitor data in an extended record or frame.
+Set `DemEventReportingType` to
 `STANDARD_REPORTING_WITH_MONITOR_DATA` on each supplying event
 (`AOSAR_DEM_WITH_MONITOR_DATA` in `Aosar_DemEvents`). Each DTC with
 any of these uses needs at least one such member.
 
 - In `Aosar_DemCycle_Cfg.h`, define `AOSAR_DEM_MONITOR_DATA_COUNT` as
-  the number of distinct DTCs using these values. Declare the matching
+  the number of distinct DTCs across both tables. Declare the matching
   `const uint16 Aosar_DemMonitorDataIndices[]`. In the cycle source,
   list one zero-based row of `Aosar_DemEventDtcs` per subscribing DTC
   in strictly increasing **DTC index** order. Pick a member with monitor
@@ -2128,7 +2147,7 @@ Do not retain the pointer. The [fixture](../tests/integration/dem/native/Aosar_D
 uses selectors 6 and 7 for one and two bytes. A record with selectors
 4, 7, 5, 6 reserves three bytes and returns five.
 
-**Optional monitor argument.** For FDC threshold and pending triggers
+**Extended records with monitor data.** For FDC threshold and pending triggers
 only, set `DemDataElementProvideMonitorData` to true for individual
 elements. Put their readers last in the size table, still included in
 `AOSAR_DEM_EXTERNAL_READER_COUNT`. Define their positive count as
@@ -2142,7 +2161,8 @@ Use the direct C signature in SWS_Dem_00564,
 This profile follows the buffer-first prototype despite the first-argument
 wording in ECUC_Dem_00951. Do not cast between signatures. The word is
 numeric and independent of the byte order of live elements. Allow eight
-more RAM bytes per listed DTC and, with time classes, four per event.
+more RAM bytes per listed DTC and, with time classes, four per event
+when either reader list uses monitor data. Both share these resources.
 The DMC layout gains no bytes. Bind changed readers to the layout ID
 when their samples are persistent.
 

@@ -1494,7 +1494,14 @@ E33 的[携带监测数据上报](dem.zh-CN.md#携带监测数据上报)复用�
 SWS_Dem_01330 为 P。`test_external.c` 的 `test_trigger_words` 区分 FDC、待决触发的参数和
 最新实时值。`test_standard_trigger` 验证补零、读取失败填充与清除。
 `test_timer_trigger` 验证组合成员交错上报与关机重试。`test_monitor_trigger` 和
-`test_early_trigger` 覆盖重复和提前上报。仅覆盖这两种触发的扩展记录直接 C 读取函数。
+`test_early_trigger` 覆盖重复和提前上报。
+
+[冻结帧测试](../tests/integration/dem/native/test_freeze.c)中的
+`test_frame_trigger_words` 区分 FDC（00799）、本循环测试失败（01351）、
+待决（00801）触发参数和最新实时值。`test_frame_standard_member` 验证补零、
+锁定和两种更新策略。`test_frame_monitor_prestore` 验证实时值非零时预存仍传零、
+部分读取失败填充（00463）与候选复用。`test_frame_monitor_origins` 验证计时器
+和监测器来源（01068）、关机失败与重启。直接 C 参数仅覆盖这三种冻结帧触发和两种扩展记录触发。
 
 E32 的 `test_data_changes` 在[事件数据变化通知](dem.zh-CN.md#事件数据变化通知)
 内读回冻结帧、外部扩展记录及二者共存时的 FDC 样本。覆盖组合成员顺序、跨区同码、
@@ -1741,7 +1748,7 @@ SWS_Dem_00163 保留 P。E17 新增组合事件外部记录，仍受串行任务
 
 针对版本 15 和 16，`test_sparse_image` 验证首写、延迟更新、关机重试、重启和置换。
 `test_bad_records` 验证首写失败，并在 CRC 有效时拒绝条数、标志和数据不一致的镜像。
-冻结帧读取函数不传监测数据。E33 仅对外部扩展记录验证 SWS_Dem_00564 的可选参数。
+E33 对配置编号冻结帧和外部扩展记录验证 SWS_Dem_00564 与 ECUC_Dem_00951 的可选参数。
 接口、回调及 ECUC 定义保留 P。采集过程中的嵌套读取与采集完成后的回调内读取分别验证（见 E32）。
 
 E04、E09 和 E16 共用版本 11～14 用例。针对 SWS_Dem_01237 和 01238，
