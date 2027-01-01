@@ -175,6 +175,30 @@ _Static_assert((AOSAR_DEM_TESTED_CYCLES) == STD_ON,
 #endif /* Required external record tables */
 #endif /* External records */
 
+#ifdef AOSAR_DEM_EXTERNAL_MONITOR_COUNT
+#if !defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) || \
+    !defined(AOSAR_DEM_MONITOR_DATA_COUNT)
+#error "Dem monitor readers require external records and monitor data"
+#else
+_Static_assert(((AOSAR_DEM_EXTERNAL_MONITOR_COUNT) > 0u) &&
+                   ((uint64)(AOSAR_DEM_EXTERNAL_MONITOR_COUNT) <=
+                    (AOSAR_DEM_EXTERNAL_READER_COUNT)),
+               "Invalid Dem monitor reader count");
+#define DEM_PLAIN_READERS \
+    ((AOSAR_DEM_EXTERNAL_READER_COUNT) - (AOSAR_DEM_EXTERNAL_MONITOR_COUNT))
+
+static inline boolean Dem_UsesMonitor(uint32 reader)
+{
+#if (DEM_PLAIN_READERS) > 0u
+    return reader >= DEM_PLAIN_READERS;
+#else
+    (void)reader;
+    return TRUE;
+#endif /* Mixed or monitor-only readers */
+}
+#endif /* Reader prerequisites */
+#endif /* defined(AOSAR_DEM_EXTERNAL_MONITOR_COUNT) */
+
 #ifdef AOSAR_DEM_NVM_EXTERNAL_BYTES
 #if !defined(AOSAR_NATIVE_DEM_NVM) || !defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT)
 #error "Nonvolatile Dem external data requires record tables and NvM"
@@ -1402,6 +1426,9 @@ static inline boolean Dem_ExtendedLinks(void)
 static inline boolean Dem_ValidExtended(void)
 {
 #ifdef AOSAR_DEM_MONITOR_DATA_COUNT
+#ifdef AOSAR_DEM_EXTERNAL_MONITOR_COUNT
+    boolean hasMonitorReader = FALSE;
+#endif /* defined(AOSAR_DEM_EXTERNAL_MONITOR_COUNT) */
     uint32 sources = 0u;
     uint32 previousSource = AOSAR_DEM_DTC_COUNT;
 #endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
@@ -1470,8 +1497,14 @@ static inline boolean Dem_ValidExtended(void)
             first[number - 1u] = (uint16)(start + 1u);
         }
 #ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
+#ifdef AOSAR_DEM_EXTERNAL_MONITOR_COUNT
+        boolean monitorReader = FALSE;
+#endif /* defined(AOSAR_DEM_EXTERNAL_MONITOR_COUNT) */
         const uint32 offset = bytes;
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
+#ifdef AOSAR_DEM_MONITOR_DATA_COUNT
+        boolean needsWords = FALSE;
+#endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
         for (uint32 i = 0u; i < length; ++i) {
             const uint8 kind = Aosar_DemExtendedElements[start + i].Element;
             if (kind != Aosar_DemExtendedElements[base + i].Element) {
@@ -1483,32 +1516,19 @@ static inline boolean Dem_ValidExtended(void)
                 if (reader >= (AOSAR_DEM_EXTERNAL_READER_COUNT)) {
                     return FALSE;
                 }
+#ifdef AOSAR_DEM_EXTERNAL_MONITOR_COUNT
+                if (Dem_UsesMonitor(reader)) {
+                    monitorReader = TRUE;
+                    needsWords = TRUE;
+                }
+#endif /* defined(AOSAR_DEM_EXTERNAL_MONITOR_COUNT) */
                 bytes += Aosar_DemExternalSizes[reader];
                 continue;
             }
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
 #ifdef AOSAR_DEM_MONITOR_DATA_COUNT
             if (Dem_WordElement(kind)) {
-                /* One mapped source establishes each DTC's live pair.
-                 * Event links have already passed the index checks. */
-                if (dtc != previousSource) {
-                    if (sources >= (AOSAR_DEM_MONITOR_DATA_COUNT)) {
-                        return FALSE;
-                    }
-                    const uint32 index = Aosar_DemMonitorDataIndices[sources];
-                    if (index >= (AOSAR_DEM_EVENT_DTC_COUNT)) {
-                        return FALSE;
-                    }
-                    const Aosar_DemEventDtcType *link =
-                        &Aosar_DemEventDtcs[index];
-                    if ((link->DtcIndex != dtc) ||
-                        (Aosar_DemEvents[link->EventIndex].ReportingType !=
-                         AOSAR_DEM_WITH_MONITOR_DATA)) {
-                        return FALSE;
-                    }
-                    previousSource = dtc;
-                    ++sources;
-                }
+                needsWords = TRUE;
                 continue;
             }
 #endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
@@ -1582,9 +1602,39 @@ static inline boolean Dem_ValidExtended(void)
             if (!Dem_ValidExternal(record, start, base, offset)) {
                 return FALSE;
             }
+#ifdef AOSAR_DEM_EXTERNAL_MONITOR_COUNT
+            if (monitorReader) {
+                /* Only triggers with one initiating report per batch. */
+                const uint8 trigger = Aosar_DemExternalRecords[record].Trigger;
+                if ((trigger != 4u) && (trigger != DEM_EXT_THRESHOLD)) {
+                    return FALSE;
+                }
+                hasMonitorReader = TRUE;
+            }
+#endif /* defined(AOSAR_DEM_EXTERNAL_MONITOR_COUNT) */
             ++record;
         }
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
+#ifdef AOSAR_DEM_MONITOR_DATA_COUNT
+        /* One mapped source per subscribing DTC, in DTC order. */
+        if (needsWords && (dtc != previousSource)) {
+            if (sources >= (AOSAR_DEM_MONITOR_DATA_COUNT)) {
+                return FALSE;
+            }
+            const uint32 index = Aosar_DemMonitorDataIndices[sources];
+            if (index >= (AOSAR_DEM_EVENT_DTC_COUNT)) {
+                return FALSE;
+            }
+            const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[index];
+            if ((link->DtcIndex != dtc) ||
+                (Aosar_DemEvents[link->EventIndex].ReportingType !=
+                 AOSAR_DEM_WITH_MONITOR_DATA)) {
+                return FALSE;
+            }
+            previousSource = dtc;
+            ++sources;
+        }
+#endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
         start += length;
     }
 #ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
@@ -1593,6 +1643,11 @@ static inline boolean Dem_ValidExtended(void)
         return FALSE;
     }
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
+#ifdef AOSAR_DEM_EXTERNAL_MONITOR_COUNT
+    if (!hasMonitorReader) {
+        return FALSE;
+    }
+#endif /* defined(AOSAR_DEM_EXTERNAL_MONITOR_COUNT) */
 #ifdef AOSAR_DEM_MONITOR_DATA_COUNT
     if (sources != (AOSAR_DEM_MONITOR_DATA_COUNT)) {
         return FALSE;

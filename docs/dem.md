@@ -141,9 +141,18 @@ resets the affected pair. Record locking preserves sampled bytes while
 the monitor words stay live. They start at zero after restart, including
 when the rest of a mixed record is restored from NvM.
 
-The words are available through internal extended elements. This profile
-does not forward word 0 to external readers or store either word in
-freeze frames. Com and CanSM continue to use standard reports.
+For external extended records, an optional C reader takes word 0 of
+the report that caused acquisition (SWS_Dem_01330, 01331). Within one
+main period Dem keeps the first FDC threshold crossing and the first
+qualified failure separately. The latter supplies a rising pending bit.
+A standard report supplies zero. A running timer uses its own event's
+last accepted report even if another member reported more recently.
+Later reports can change live elements 244 and 245 before the reader runs.
+
+The usual admission, lock and update rules apply. Only the reader's
+output can enter NvM. Restart and write retry do not call the reader.
+This option excludes TF, confirmed and passed triggers and freeze frames.
+Com and CanSM continue to use standard reports.
 
 ## Event data change notifications
 

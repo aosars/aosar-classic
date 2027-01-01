@@ -188,19 +188,38 @@ typedef struct
 
 #if defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) || \
     defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT)
-/* Resolve application symbols only when linking Dem, outside the ECU
- * checker. One normal C reader per element, in the same reference order. */
+/* Resolve application symbols only when linking Dem. Keep the two
+ * DATA_FNC_NORMAL signatures in distinct typed arrays. */
+#ifdef AOSAR_DEM_EXTERNAL_MONITOR_COUNT
+typedef Std_ReturnType (*Dem_MonitorReaderType)(uint8 *buffer,
+                                               Dem_MonitorDataType word);
+#if (DEM_PLAIN_READERS) == 0u
+#define DEM_ONLY_MONITOR_READERS
+#endif /* No ordinary external readers */
+#endif /* defined(AOSAR_DEM_EXTERNAL_MONITOR_COUNT) */
+#if defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) || !defined(DEM_ONLY_MONITOR_READERS)
 typedef Std_ReturnType (*Dem_DataReaderType)(uint8 *buffer);
+#endif /* Ordinary readers */
 
 #define DEM_START_SEC_CONST_UNSPECIFIED
 #include "Dem_MemMap.h"
 
 #ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
+#ifdef AOSAR_DEM_EXTERNAL_MONITOR_COUNT
+static const Dem_MonitorReaderType Dem_MonitorReaders[] =
+    AOSAR_DEM_EXTERNAL_MONITOR_READERS;
+_Static_assert(DEM_TABLE_LENGTH(Dem_MonitorReaders) ==
+                   (AOSAR_DEM_EXTERNAL_MONITOR_COUNT),
+               "Invalid Dem monitor reader callbacks");
+#else
+#define DEM_PLAIN_READERS (AOSAR_DEM_EXTERNAL_READER_COUNT)
+#endif /* defined(AOSAR_DEM_EXTERNAL_MONITOR_COUNT) */
+#ifndef DEM_ONLY_MONITOR_READERS
 static const Dem_DataReaderType Dem_ExternalReaders[] =
     AOSAR_DEM_EXTERNAL_READERS;
-_Static_assert(DEM_TABLE_LENGTH(Dem_ExternalReaders) ==
-                   (AOSAR_DEM_EXTERNAL_READER_COUNT),
+_Static_assert(DEM_TABLE_LENGTH(Dem_ExternalReaders) == DEM_PLAIN_READERS,
                "Invalid Dem external reader count");
+#endif /* Ordinary external readers */
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
 #ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
 static const Dem_DataReaderType Dem_FrameReaders[] = AOSAR_DEM_FREEZE_READERS;
@@ -240,6 +259,18 @@ static Dem_LampType Dem_Lamps[AOSAR_DEM_INDICATOR_LINK_COUNT];
 #if defined(DEM_HAS_IMMEDIATE) && !defined(AOSAR_DEM_NVM_ENTRY_COUNT)
 boolean Dem_Occurred[AOSAR_DEM_DTC_IMMEDIATE_COUNT];
 #endif /* First-occurrence flags in DMC v3 through v5 */
+#ifdef AOSAR_DEM_MONITOR_DATA_COUNT
+/* Live per-DTC state, never part of the permanent event memory image. */
+static Dem_MonitorDataType Dem_Words[AOSAR_DEM_MONITOR_DATA_COUNT][2];
+#ifdef AOSAR_DEM_EXTERNAL_MONITOR_COUNT
+/* The first report for each trigger owns its word until admission. */
+static Dem_MonitorDataType Dem_FdcWord[AOSAR_DEM_MONITOR_DATA_COUNT];
+static Dem_MonitorDataType Dem_PendingWord[AOSAR_DEM_MONITOR_DATA_COUNT];
+#if (AOSAR_DEM_TIME_CLASS_COUNT) > 0u
+static Dem_MonitorDataType Dem_TimerWord[AOSAR_DEM_EVENT_COUNT];
+#endif /* Timer classes */
+#endif /* defined(AOSAR_DEM_EXTERNAL_MONITOR_COUNT) */
+#endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
 static Dem_UpdateType Dem_Pending[AOSAR_DEM_EVENT_COUNT];
 /* The cycle count means idle, even with cycle ID 255 in use. */
 static uint32 Dem_Restart;
@@ -400,9 +431,6 @@ static void Dem_DropRecords(uint32 dtc)
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 
 #ifdef AOSAR_DEM_MONITOR_DATA_COUNT
-/* Live per-DTC state, never part of the permanent event memory image. */
-static Dem_MonitorDataType Dem_Words[AOSAR_DEM_MONITOR_DATA_COUNT][2];
-
 static uint32 Dem_WordSlot(uint32 dtc)
 {
     uint32 low = 0u;
@@ -430,6 +458,13 @@ void Dem_ReportWords(uint32 event, const Dem_MonitorDataType *words)
         /* SWS_Dem_01331. Standard reports carry no monitor data. */
         Dem_Words[slot][0] = (words != NULL_PTR) ? words[0] : 0u;
         Dem_Words[slot][1] = (words != NULL_PTR) ? words[1] : 0u;
+#if defined(AOSAR_DEM_EXTERNAL_MONITOR_COUNT) && \
+    ((AOSAR_DEM_TIME_CLASS_COUNT) > 0u)
+        /* A sibling can report before this timer crosses its threshold. */
+        if (Aosar_DemEvents[event].Algorithm == AOSAR_DEM_TIME_BASED) {
+            Dem_TimerWord[event] = Dem_Words[slot][0];
+        }
+#endif /* Monitor readers and timer classes */
     }
 }
 #endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
@@ -1058,6 +1093,28 @@ static void Dem_BindSample(uint32 event, uint32 dtc, uint8 report)
 #endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
 #endif /* defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) */
 
+#ifdef AOSAR_DEM_EXTERNAL_MONITOR_COUNT
+/* SWS_Dem_01330. Latch only on the first crossing or failure. A later
+ * report changes the live words, not the argument of a deferred read. */
+static void Dem_BindWord(uint32 event, uint32 dtc, uint8 report)
+{
+    const uint32 slot = Dem_WordSlot(dtc);
+    if (slot < (AOSAR_DEM_MONITOR_DATA_COUNT)) {
+        Dem_MonitorDataType word = Dem_Words[slot][0];
+#if (AOSAR_DEM_TIME_CLASS_COUNT) > 0u
+        if (Aosar_DemEvents[event].Algorithm == AOSAR_DEM_TIME_BASED) {
+            word = Dem_TimerWord[event];
+        }
+#endif /* Timer classes */
+        if (report == DEM_TRIP_FDC) {
+            Dem_FdcWord[slot] = word;
+        } else {
+            Dem_PendingWord[slot] = word;
+        }
+    }
+}
+#endif /* defined(AOSAR_DEM_EXTERNAL_MONITOR_COUNT) */
+
 /* SWS_Dem_00163, SWS_Dem_00787. Sample each member before changing
  * its pending result. Only a zero-to-one transition of the combined
  * TF refreshes chronology. At most 65535 distinct members can fail. */
@@ -1084,6 +1141,12 @@ static void Dem_TripReport(uint32 event, uint8 report)
         }
     }
     Dem_TripType *trip = &Dem_Trips[dtc];
+#ifdef AOSAR_DEM_EXTERNAL_MONITOR_COUNT
+    if (((report == DEM_TRIP_FDC) || (report == DEM_TRIP_FAIL)) &&
+        ((trip->Flags & report) == 0u)) {
+        Dem_BindWord(event, dtc, report);
+    }
+#endif /* defined(AOSAR_DEM_EXTERNAL_MONITOR_COUNT) */
 #ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
     /* SWS_Dem_01308. A report is independent of a combined TF edge. */
     if ((report == DEM_TRIP_FAIL) && (trip->Failures < 65535u) &&
@@ -2280,14 +2343,9 @@ Std_ReturnType Aosar_Dem_GetAging(Aosar_DemAgingStatusType *Status)
     defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT)
 /* SWS_Dem_00463. A failed reader may have written a partial value.
  * Copy only its declared width and replace all of it on failure. */
-static void Dem_Sample(Dem_DataReaderType read, uint8 width, uint8 *data,
-                       uint8 api)
+static void Dem_CopySample(Std_ReturnType result, const uint8 *sample,
+                           uint8 width, uint8 *data, uint8 api)
 {
-    uint8 sample[255] = { 0u };
-    Std_ReturnType result = E_NOT_OK;
-    if (read != NULL) {
-        result = read(sample);
-    }
     if (result != E_OK) {
         (void)Det_ReportRuntimeError(DEM_MODULE_ID, 0u, api,
                                      DEM_E_NODATAAVAILABLE);
@@ -2296,6 +2354,19 @@ static void Dem_Sample(Dem_DataReaderType read, uint8 width, uint8 *data,
         data[i] = (result == E_OK) ? sample[i] : 0xffu;
     }
 }
+
+#if defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) || !defined(DEM_ONLY_MONITOR_READERS)
+static void Dem_Sample(Dem_DataReaderType read, uint8 width, uint8 *data,
+                       uint8 api)
+{
+    uint8 sample[255] = { 0u };
+    Std_ReturnType result = E_NOT_OK;
+    if (read != NULL) {
+        result = read(sample);
+    }
+    Dem_CopySample(result, sample, width, data, api);
+}
+#endif /* Ordinary readers */
 
 #endif /* External readers */
 
@@ -2619,6 +2690,27 @@ Std_ReturnType Dem_GetEventFreezeFrameDataEx(Dem_EventIdType EventId,
 
 #ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
 #ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
+#ifdef AOSAR_DEM_EXTERNAL_MONITOR_COUNT
+static void Dem_SampleMonitor(uint32 reader,
+                              const Aosar_DemExternalRecordType *cfg,
+                              uint8 *data, uint8 api)
+{
+    const uint32 dtc = Aosar_DemExtendedElements[cfg->First].DtcIndex;
+    const uint32 slot = Dem_WordSlot(dtc);
+    const Dem_MonitorReaderType read =
+        Dem_MonitorReaders[reader - DEM_PLAIN_READERS];
+    uint8 sample[255] = { 0u };
+    Std_ReturnType result = E_NOT_OK;
+    if ((slot < (AOSAR_DEM_MONITOR_DATA_COUNT)) && (read != NULL)) {
+        const Dem_MonitorDataType word = (cfg->Trigger == DEM_EXT_THRESHOLD)
+                                            ? Dem_FdcWord[slot]
+                                            : Dem_PendingWord[slot];
+        result = read(sample, word);
+    }
+    Dem_CopySample(result, sample, Aosar_DemExternalSizes[reader], data, api);
+}
+#endif /* defined(AOSAR_DEM_EXTERNAL_MONITOR_COUNT) */
+
 /* SWS_Dem_00282, 00468. Internal values never occupy sample bytes. */
 static void Dem_SampleExternal(uint32 record, uint8 api)
 {
@@ -2631,9 +2723,18 @@ static void Dem_SampleExternal(uint32 record, uint8 api)
         if (Dem_ReaderElement(kind)) {
             const uint32 reader = kind - DEM_EXT_FIRST_READER;
             const uint8 width = Aosar_DemExternalSizes[reader];
+#ifdef AOSAR_DEM_EXTERNAL_MONITOR_COUNT
+            if (Dem_UsesMonitor(reader)) {
+                Dem_SampleMonitor(reader, cfg, &Dem_ExternalData[offset], api);
+                offset += width;
+                continue;
+            }
+#endif /* defined(AOSAR_DEM_EXTERNAL_MONITOR_COUNT) */
+#ifndef DEM_ONLY_MONITOR_READERS
             Dem_Sample(Dem_ExternalReaders[reader], width,
                        &Dem_ExternalData[offset], api);
             offset += width;
+#endif /* Ordinary external readers */
         }
     }
     Dem_ExternalPresent[record] = TRUE;

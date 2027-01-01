@@ -1152,6 +1152,122 @@ static void test_ram_and_write_retry(void)
 
 #endif /* defined(AOSAR_DEM_NVM_EXTERNAL_BYTES) */
 
+#ifdef AOSAR_DEM_EXTERNAL_MONITOR_COUNT
+static unsigned triggerCalls;
+
+Std_ReturnType App_DemReadTrigger(uint8 *Buffer, Dem_MonitorDataType word)
+{
+    ++triggerCalls;
+    Buffer[0] = (uint8)(word & 0xffu);
+    return E_OK;
+}
+
+Std_ReturnType App_DemReadTagged(uint8 *Buffer, Dem_MonitorDataType word)
+{
+    ++triggerCalls;
+    Buffer[0] = (uint8)(word >> 24u);
+    if (reject) {
+        return E_NOT_OK;
+    }
+    Buffer[1] = (uint8)((word >> 16u) & 0xffu);
+    return E_OK;
+}
+
+static void tagged(uint16 id, uint8 status, uint32 word)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetEventStatusWithMonitorData(
+        id, status, word, 0x98765432u));
+}
+
+static void test_trigger_words(void)
+{
+    const unsigned before = triggerCalls;
+    tagged(2u, DEM_EVENT_STATUS_PREFAILED, 0x11u);
+    tagged(2u, DEM_EVENT_STATUS_PREFAILED, 0x12345622u);
+    tagged(2u, DEM_EVENT_STATUS_FAILED, 0xabcd0033u);
+    tagged(2u, DEM_EVENT_STATUS_FAILED, 0x44u);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    TEST_ASSERT_EQUAL_UINT(before, triggerCalls);
+    Dem_MainFunction();
+    expect(1u, 1u, 0x22u);
+    expect(2u, 2u, 0x22u);
+    expect(1u, 5u, 0x33u);
+    expect(1u, 6u, 0x33u);
+#if (AOSAR_DEM_EXTERNAL_READER_COUNT) == 2u
+    mixed(0xabu, 0xcdu, 1u, 0x33u);
+#else
+    mixed(0xabu, 0xcdu, 1u, 0x12u);
+#endif /* All monitor or mixed signatures */
+    uint8 data[4];
+    uint16 size = sizeof(data);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetEventExtendedDataRecordEx(2u, 11u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(sizeof(data), size);
+    TEST_ASSERT_EACH_EQUAL_UINT8(0u, data, size);
+}
+
+static void test_standard_trigger(void)
+{
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    tagged(2u, DEM_EVENT_STATUS_FAILED, 0x1234u);
+    reject = TRUE;
+    Dem_MainFunction();
+    expect(2u, 5u, 0u);
+#if (AOSAR_DEM_EXTERNAL_READER_COUNT) == 2u
+    mixed(0xffu, 0xffu, 1u, 0u);
+#else
+    mixed(0xffu, 0xffu, 1u, 0x12u);
+#endif /* All monitor or mixed signatures */
+    TEST_ASSERT_EQUAL_UINT(1u, host_det_count());
+    TEST_ASSERT_EQUAL_UINT8(DEM_E_NODATAAVAILABLE, host_det_get(0u)->error_id);
+    clear(PRIMARY, GROUP_CODE);
+    reject = FALSE;
+    tagged(2u, DEM_EVENT_STATUS_FAILED, 0x56u);
+    Dem_MainFunction();
+    expect(1u, 5u, 0x56u);
+}
+
+static void test_timer_trigger(void)
+{
+    tagged(11u, DEM_EVENT_STATUS_PREFAILED, 0x5au);
+    Dem_MainFunction();
+    tagged(13u, DEM_EVENT_STATUS_PREFAILED, 0x6bu);
+    Dem_MainFunction();
+    expect(11u, 1u, 0x5au);
+    const unsigned captured = triggerCalls;
+    rejectWrite = TRUE;
+    Dem_Shutdown();
+    TEST_ASSERT_EACH_EQUAL_UINT8(0u, image, sizeof(image));
+    rejectWrite = FALSE;
+    Dem_Shutdown();
+    boot();
+    expect(11u, 1u, 0x5au);
+    TEST_ASSERT_EQUAL_UINT(captured, triggerCalls);
+}
+
+static void test_monitor_trigger(void)
+{
+    tagged(65535u, DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED, 0x77u);
+    tagged(65535u, DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED, 0x66u);
+    tagged(65535u, DEM_EVENT_STATUS_FAILED, 0x44u);
+    tagged(65535u, DEM_EVENT_STATUS_FAILED, 0x33u);
+    Dem_MainFunction();
+    expect(65535u, 1u, 0x77u);
+    expect(65535u, 2u, 0x44u);
+}
+
+static void test_early_trigger(void)
+{
+    Dem_Shutdown();
+    Dem_PreInit();
+    tagged(65535u, DEM_EVENT_STATUS_FAILED, 0x88u);
+    Dem_Init(NULL_PTR);
+    tagged(65535u, DEM_EVENT_STATUS_FAILED, 0x99u);
+    Dem_MainFunction();
+    expect(65535u, 2u, 0x88u);
+}
+#endif /* defined(AOSAR_DEM_EXTERNAL_MONITOR_COUNT) */
+
 #ifdef AOSAR_DEM_MONITOR_DATA_COUNT
 static void test_early_words(void)
 {
@@ -1586,6 +1702,14 @@ static void test_early_peaks(void)
 int main(void)
 {
     UNITY_BEGIN();
+#ifdef AOSAR_DEM_EXTERNAL_MONITOR_COUNT
+    RUN_TEST(test_trigger_words);
+    RUN_TEST(test_standard_trigger);
+    RUN_TEST(test_timer_trigger);
+    RUN_TEST(test_monitor_trigger);
+    RUN_TEST(test_early_trigger);
+    return UNITY_END();
+#endif /* defined(AOSAR_DEM_EXTERNAL_MONITOR_COUNT) */
 #ifdef AOSAR_DEM_MONITOR_DATA_COUNT
     RUN_TEST(test_early_words);
     RUN_TEST(test_mixed_words);

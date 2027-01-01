@@ -2037,13 +2037,13 @@ operation cycle. Each allocated slot needs three RAM bytes plus two
 for tested counts when enabled. Neither switch adds NvM bytes.
 
 For [reports with monitor data](dem.md#reports-with-monitor-data), use
-244 or 245 in an extended record. Set `DemEventReportingType` to
+244, 245 or an external reader that takes monitor data. Set `DemEventReportingType` to
 `STANDARD_REPORTING_WITH_MONITOR_DATA` on each supplying event
 (`AOSAR_DEM_WITH_MONITOR_DATA` in `Aosar_DemEvents`). Each DTC with
-these elements needs at least one such member.
+any of these uses needs at least one such member.
 
 - In `Aosar_DemCycle_Cfg.h`, define `AOSAR_DEM_MONITOR_DATA_COUNT` as
-  the number of DTCs with either element. Declare the matching
+  the number of distinct DTCs using these values. Declare the matching
   `const uint16 Aosar_DemMonitorDataIndices[]`. In the cycle source,
   list one zero-based row of `Aosar_DemEventDtcs` per subscribing DTC
   in strictly increasing **DTC index** order. Pick a member with monitor
@@ -2053,10 +2053,10 @@ these elements needs at least one such member.
   Use `STD_ON` for little endian or `STD_OFF` for big endian according
   to `DemDataElementDefaultEndianness`. Match the order for 246 if used.
   OPAQUE is unsupported. If supplied, `DemDataElementDataSize` must be 4.
-- Reserve eight volatile bytes per listed DTC. Either word limits external
-  readers to 6–243. Omit the two macros and table without 244 and 245.
-  The host then omits the reporting API. External reader signatures and
-  existing DMC byte layouts stay unchanged.
+- Reserve eight volatile bytes per listed DTC. Enabling monitor data
+  limits external readers to 6–243. Omit both macros and the table
+  when neither internal elements nor readers need monitor data.
+  The host then omits the reporting API.
 
 Use these settings only for element 246. Internal elements other than
 244, 245 and 246 contribute one byte each.
@@ -2119,7 +2119,7 @@ a threshold or an internal monitor. A monitor-data event requires the
 monitor-data reporting API in this profile.
 
 Project `DemExternalCSDataElementClass` with `DemDataElementUsePort`
-and `DemDataElementProvideMonitorData` both false. Use `DATA_FNC_NORMAL`
+false. By default `DemDataElementProvideMonitorData` is false. Use `DATA_FNC_NORMAL`
 for `DemDataElementFncSignature` and bind each `DemDataElementReadFnc`.
 In `Dem_Externals.h` define `AOSAR_DEM_EXTERNAL_READERS` as a brace
 initializer of synchronous `Std_ReturnType (*)(uint8 *)` callbacks in
@@ -2127,6 +2127,24 @@ size table order. Each writes exactly its declared width on success.
 Do not retain the pointer. The [fixture](../tests/integration/dem/native/Aosar_DemDtc_Cfg.c)
 uses selectors 6 and 7 for one and two bytes. A record with selectors
 4, 7, 5, 6 reserves three bytes and returns five.
+
+**Optional monitor argument.** For FDC threshold and pending triggers
+only, set `DemDataElementProvideMonitorData` to true for individual
+elements. Put their readers last in the size table, still included in
+`AOSAR_DEM_EXTERNAL_READER_COUNT`. Define their positive count as
+`AOSAR_DEM_EXTERNAL_MONITOR_COUNT` in `Aosar_DemDtc_Cfg.h`. Supply
+the trailing callbacks in `AOSAR_DEM_EXTERNAL_MONITOR_READERS` in
+`Dem_Externals.h`. Omit the ordinary list if all readers take word 0.
+Omit both new macros if none do.
+
+Use the direct C signature in SWS_Dem_00564,
+`Std_ReturnType Fn(uint8 *Buffer, Dem_MonitorDataType monitorData0)`.
+This profile follows the buffer-first prototype despite the first-argument
+wording in ECUC_Dem_00951. Do not cast between signatures. The word is
+numeric and independent of the byte order of live elements. Allow eight
+more RAM bytes per listed DTC and, with time classes, four per event.
+The DMC layout gains no bytes. Bind changed readers to the layout ID
+when their samples are persistent.
 
 **Optional persistence.** Leave both macros below undefined for RAM
 external records. For persistent records use an ordered block and add
