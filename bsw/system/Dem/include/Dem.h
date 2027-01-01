@@ -268,7 +268,7 @@ Std_ReturnType Dem_DisableDTCSetting(uint8 ClientId);
  * @param[in] ClientId Serial host client 0.
  * @retval E_OK Setting enabled. A frozen timer awaits its next report.
  * @retval E_NOT_OK Invalid phase or client.
- * @note Completes in this call. No monitor initialization callback is bound.
+ * @note Completes in this call. Optional monitor callbacks run later.
  * @see SWS_Dem_00243, SWS_Dem_00080, SWS_Dem_00656
  */
 Std_ReturnType Dem_EnableDTCSetting(uint8 ClientId);

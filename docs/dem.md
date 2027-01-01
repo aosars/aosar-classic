@@ -113,6 +113,32 @@ monitor's own failure bit. A subsequent Init can recover a failure from the
 stored UDS history. The reset adds no persistent flag or write request.
 If a stored counter changed, ordinary shutdown can save its new value.
 
+## Monitor reinitialization
+
+With native status, [bind a C callback](bsw-configuration.md) per event
+as needed. Main processing or shutdown first applies reports, cycle
+restarts and clears, then calls the monitors synchronously in event
+table order. Each bound event receives at most one notification per
+batch. The first applicable reason in the table wins.
+
+| Reason | Value | Trigger |
+| --- | --- | --- |
+| `DEM_INIT_MONITOR_CLEAR` | 1 | A full clear includes this event |
+| `DEM_INIT_MONITOR_RESTART` | 2 | Its cycle restarts, including a qualified dependent cycle |
+| `DEM_INIT_MONITOR_REENABLED` | 3 | The last enable condition becomes true or DTC setting resumes for the memory |
+
+The two re-enable triggers are independent. Repeating an unchanged
+setting creates no notification. Combined members have separate bindings.
+Unbound events are skipped. Polling the same clear still returns
+`DEM_PENDING` until the clear callbacks return. Callback results cannot
+veto the operation or request retries. Retrying a failed shutdown write
+does not repeat notifications.
+
+Use short, reentrant callbacks. The host serializes dispatch. Avoid
+recursive scheduling or changes to Dem state from callbacks. RTE ports,
+partial clear and storage conditions remain unsupported. The type also
+defines `DEM_INIT_MONITOR_STORAGE_REENABLED` (4) for future use.
+
 ## Event enable conditions
 
 With native status and [enable conditions](bsw-configuration.md)
@@ -133,8 +159,7 @@ restarts a timer. When a stored counter is restored with an unmet
 condition, RESET starts at zero and FREEZE retains its value. Direct
 `Dem_Init` after shutdown keeps the current conditions. A new
 `Dem_PreInit` restores the configured defaults. Conditions have no DMC
-storage. The host omits asynchronous dispatch, reentrancy guarantees and
-monitor initialization callbacks on re-enabling.
+storage. The host omits asynchronous dispatch and reentrancy guarantees.
 
 ## Controlling DTC setting
 
@@ -157,8 +182,8 @@ return `E_OK` on repetition. A successful shutdown clears the switch.
   Cycle processing, aging and prestorage can continue, so the switch
   cannot guarantee an unchanged memory image.
 
-The host omits Dcm service 0x85 request handling, asynchronous polling
-and monitor initialization callbacks on re-enabling. The switch adds
+The host omits Dcm service 0x85 request handling and asynchronous
+polling. The switch adds
 no DMC fields and changes neither Classical CAN nor CAN FD handling.
 
 ## Resetting event status

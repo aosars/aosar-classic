@@ -34,6 +34,15 @@ typedef uint8 Dem_EventStatusType;
 #define DEM_EVENT_STATUS_PREFAILED             3u
 #define DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED 4u
 
+/** @brief Reason for reinitializing a diagnostic monitor.
+ * @see SWS_Dem_00942
+ */
+typedef uint8 Dem_InitMonitorReasonType;
+#define DEM_INIT_MONITOR_CLEAR              0x01u
+#define DEM_INIT_MONITOR_RESTART            0x02u
+#define DEM_INIT_MONITOR_REENABLED          0x03u
+#define DEM_INIT_MONITOR_STORAGE_REENABLED  0x04u
+
 /** @brief Monitor status bits for the current operating interval.
  * @see SWS_Dem_91005
  */

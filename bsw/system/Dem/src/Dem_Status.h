@@ -475,6 +475,18 @@ extern boolean Dem_Occurred[AOSAR_DEM_DTC_IMMEDIATE_COUNT];
 #endif /* First-occurrence flags in DMC v3 through v5 */
 #endif /* defined(AOSAR_NATIVE_DEM_NVM) */
 
+#ifdef AOSAR_DEM_INIT_MONITOR_COUNT
+/**
+ * @brief Queue an initialization for a bound monitor.
+ * @param[in] index Valid event table index.
+ * @param[in] reason Cycle restart or full clear of the event.
+ */
+void Dem_RequestMonitorInit(uint32 index, Dem_InitMonitorReasonType reason);
+
+/** @brief Deliver the highest priority reason once per bound monitor. */
+void Dem_DispatchMonitorInit(void);
+#endif /* defined(AOSAR_DEM_INIT_MONITOR_COUNT) */
+
 /** @brief Start with default UDS state and no deferred work. */
 void Dem_StatusPreInit(void);
 

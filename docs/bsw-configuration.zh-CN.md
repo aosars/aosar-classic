@@ -1302,6 +1302,18 @@ CommandState 的绑定清零，表中保留全部六个 ID。
 [抑制接口](dem.zh-CN.md#dtc-抑制)。必须有 DTC 表，主机与目标定义必须一致。
 无需更改 DMC 布局。
 
+[监测器重新初始化](dem.zh-CN.md#监测器重新初始化)要求原生状态。未绑定时省略这些配置。
+绑定 `DemCallbackInitMForEFnc` 时，在 `Aosar_DemCycle_Cfg.h` 定义
+`AOSAR_DEM_INIT_MONITOR_COUNT`（1 至事件数）并声明
+`extern const uint16 Aosar_DemInitMonitorIndices[AOSAR_DEM_INIT_MONITOR_COUNT];`。
+在 `Aosar_DemCycle_Cfg.c` 中按严格递增顺序列出事件表的零基下标，勿填稀疏事件 ID。
+
+在 [Dem_Externals.h](../tests/integration/dem/native/Dem_Externals.h) 中使用
+`Rte_Dem_Type.h`，声明 `Std_ReturnType App_DemInitMonitorForLow(Dem_InitMonitorReasonType reason);`
+这类函数，以相同顺序定义花括号列表 `AOSAR_DEM_INIT_MONITOR_CALLBACKS`。
+回调数量必须匹配，空指针使 PreInit 失败。主机固定采用
+`DemTriggerMonitorInitBeforeClearOk = true`。每个绑定只增加一字节待处理原因，不改变 DMC。
+
 [事件使能条件](dem.zh-CN.md#事件使能条件)用于原生状态配置，无需 DTC 或 NvM。
 无条件时省略下列两项宏及数组。否则在 `Aosar_DemCycle_Cfg.h` 同时定义
 `AOSAR_DEM_ENABLE_CONDITION_COUNT`（1～32）和 `AOSAR_DEM_ENABLE_INITIAL_MASK`。

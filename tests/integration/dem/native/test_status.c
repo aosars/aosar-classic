@@ -13,9 +13,9 @@
 #include "Aosar_DemNvM.h"
 #include <Aosar_DemNvM_Cfg.h>
 #include <Dem_Cfg.h>
-#ifdef AOSAR_DEM_MONITOR_FDC_COUNT
+#if defined(AOSAR_DEM_MONITOR_FDC_COUNT) || defined(AOSAR_DEM_INIT_MONITOR_COUNT)
 #include <Dem_Externals.h>
-#endif /* defined(AOSAR_DEM_MONITOR_FDC_COUNT) */
+#endif /* Monitor callbacks */
 #include "Aosar_HostCan.h"
 #include "BswM_CanSM.h"
 #include "Can.h"
@@ -2577,6 +2577,135 @@ static void condition(uint8 id, boolean fulfilled)
     TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetEnableCondition(id, fulfilled));
 }
 
+#ifdef AOSAR_DEM_INIT_MONITOR_COUNT
+static uint8 reasons[5];
+static unsigned notifications;
+
+static Std_ReturnType notified(unsigned slot, Dem_InitMonitorReasonType reason)
+{
+    ++notifications;
+    reasons[slot] = reason;
+    if (reason == DEM_INIT_MONITOR_CLEAR) {
+        TEST_ASSERT_EQUAL_UINT8(DEM_PENDING, Dem_ClearDTC(0u));
+    }
+    /* SWS_Dem_00003. This must neither veto nor repeat a clear. */
+    return E_NOT_OK;
+}
+
+Std_ReturnType App_DemInitMonitorForLow(Dem_InitMonitorReasonType reason)
+{
+    return notified(0u, reason);
+}
+
+Std_ReturnType App_DemInitMonitorForHigh(Dem_InitMonitorReasonType reason)
+{
+    return notified(1u, reason);
+}
+
+Std_ReturnType App_DemInitMonitorForBus(Dem_InitMonitorReasonType reason)
+{
+    return notified(2u, reason);
+}
+
+Std_ReturnType App_DemInitMonitorForLocal(Dem_InitMonitorReasonType reason)
+{
+    return notified(3u, reason);
+}
+
+Std_ReturnType App_DemInitMonitorForService(Dem_InitMonitorReasonType reason)
+{
+    return notified(4u, reason);
+}
+
+static void check_reasons(uint8 low, uint8 high, uint8 bus, uint8 local,
+                          uint8 service)
+{
+    const uint8 expected[] = { low, high, bus, local, service };
+    unsigned count = 0u;
+    for (unsigned i = 0u; i < sizeof(expected); ++i) {
+        if (expected[i] != 0u) {
+            ++count;
+        }
+    }
+    TEST_ASSERT_EQUAL_UINT(count, notifications);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, reasons, sizeof(expected));
+    (void)memset(reasons, 0, sizeof(reasons));
+    notifications = 0u;
+}
+
+static void test_init_edges(void)
+{
+    Dem_Init(NULL_PTR);
+#ifdef TEST_NULL_INIT
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_SetEnableCondition(0u, TRUE));
+    check_reasons(0u, 0u, 0u, 0u, 0u);
+    return;
+#endif /* defined(TEST_NULL_INIT) */
+    condition(31u, FALSE);
+    condition(0u, TRUE);
+    condition(0u, TRUE);
+    check_reasons(0u, 0u, 0u, 0u, 0u);
+    Dem_MainFunction();
+    /* Event 1 still needs bit 31. Events 11 and 65535 need only bit 0. */
+    check_reasons(0u, 0u, 3u, 0u, 3u);
+    condition(31u, TRUE);
+    condition(31u, TRUE);
+    Dem_MainFunction();
+    check_reasons(3u, 0u, 0u, 3u, 0u);
+    condition(0u, TRUE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCSetting(0u));
+    Dem_MainFunction();
+    check_reasons(0u, 0u, 0u, 0u, 0u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCSetting(0u));
+    condition(1u, TRUE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCSetting(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCSetting(0u));
+    Dem_MainFunction();
+#ifdef AOSAR_DEM_DTC_SETTING_EXEMPT_MASK
+    check_reasons(3u, 3u, 3u, 0u, 0u);
+#else
+    check_reasons(3u, 3u, 3u, 0u, 3u);
+#endif /* defined(AOSAR_DEM_DTC_SETTING_EXEMPT_MASK) */
+    Dem_MainFunction();
+    check_reasons(0u, 0u, 0u, 0u, 0u);
+    TEST_ASSERT_EQUAL_UINT(0u, writes);
+    Dem_Shutdown();
+}
+
+static void test_init_priority(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_RestartOperationCycle(0u));
+    Dem_Init(NULL_PTR);
+    check_reasons(0u, 0u, 0u, 0u, 0u);
+    Dem_MainFunction();
+    check_reasons(2u, 2u, 0u, 0u, 0u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetCycleQualified(255u));
+    condition(0u, TRUE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_RestartOperationCycle(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_RestartOperationCycle(7u));
+    clear(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
+    /* Both combined members and the bus clear. Only the qualified user
+     * event restarts. No callback is bound to primary event 13. */
+    check_reasons(1u, 1u, 1u, 0u, 2u);
+    select_code(PRIMARY, VOLTAGE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
+    select_code(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
+    TEST_ASSERT_EQUAL_UINT8(DEM_BUSY, Dem_ClearDTC(0u));
+    Dem_MainFunction();
+    check_reasons(0u, 0u, 0u, 0u, 0u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCRecordUpdate(0u));
+    clear(SERVICE, DEM_DTC_GROUP_ALL_DTCS);
+    check_reasons(0u, 0u, 0u, 0u, 1u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_RestartOperationCycle(7u));
+    Dem_Shutdown();
+    check_reasons(0u, 0u, 2u, 2u, 0u);
+    boot();
+    Dem_MainFunction();
+    check_reasons(0u, 0u, 0u, 0u, 0u);
+    Dem_Shutdown();
+}
+#endif /* defined(AOSAR_DEM_INIT_MONITOR_COUNT) */
+
 static void test_enable_groups(void)
 {
     /* Condition zero starts false, even for early volatile reports. */
@@ -3671,6 +3800,14 @@ int main(int argc, char **argv)
     }
     UNITY_BEGIN();
 #ifdef AOSAR_DEM_ENABLE_CONDITION_COUNT
+#ifdef AOSAR_DEM_INIT_MONITOR_COUNT
+    RUN_TEST(test_init_edges);
+#ifdef TEST_NULL_INIT
+    return UNITY_END();
+#endif /* defined(TEST_NULL_INIT) */
+    RUN_TEST(test_init_priority);
+    return UNITY_END();
+#endif /* defined(AOSAR_DEM_INIT_MONITOR_COUNT) */
     RUN_TEST(test_enable_groups);
     RUN_TEST(test_condition_progress);
     RUN_TEST(test_condition_dtr);

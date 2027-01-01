@@ -19,6 +19,21 @@ Std_ReturnType App_DemGetFaultDetectionCounterService(sint8 *value)
 }
 #endif /* defined(AOSAR_DEM_MONITOR_FDC_COUNT) */
 
+#ifdef AOSAR_DEM_INIT_MONITOR_COUNT
+#include <Dem_Externals.h>
+#include "SchM_Dem.h"
+
+static unsigned notifications;
+static Dem_InitMonitorReasonType lastReason;
+
+Std_ReturnType App_DemInitMonitorForService(Dem_InitMonitorReasonType reason)
+{
+    ++notifications;
+    lastReason = reason;
+    return E_NOT_OK;
+}
+#endif /* defined(AOSAR_DEM_INIT_MONITOR_COUNT) */
+
 /* Return zero on success and one on any unexpected result. */
 int main(void)
 {
@@ -41,6 +56,15 @@ int main(void)
         return 1;
     }
 #endif /* defined(AOSAR_DEM_ENABLE_CONDITION_COUNT) */
+#ifdef AOSAR_DEM_INIT_MONITOR_COUNT
+    if (notifications != 0u) {
+        return 1;
+    }
+    Dem_MainFunction();
+    if ((notifications != 1u) || (lastReason != DEM_INIT_MONITOR_REENABLED)) {
+        return 1;
+    }
+#endif /* defined(AOSAR_DEM_INIT_MONITOR_COUNT) */
     if (Dem_ResetMonitorStatus(65535u) != E_OK) {
         return 1;
     }

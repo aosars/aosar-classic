@@ -17,10 +17,11 @@
 #include "Dem.h"
 #include "Dem_Cfg.h"
 #include "Dem_Config.h"
-#ifdef AOSAR_DEM_MONITOR_FDC_COUNT
+#if defined(AOSAR_DEM_MONITOR_FDC_COUNT) || \
+    defined(AOSAR_DEM_INIT_MONITOR_COUNT)
 #include "Dem_Externals.h"
 #include <stddef.h>
-#endif /* defined(AOSAR_DEM_MONITOR_FDC_COUNT) */
+#endif /* Application monitor callbacks */
 #include "Rte_Dem_Type.h"
 #include "SchM_Dem.h"
 #include "Std_Types.h"
@@ -75,12 +76,35 @@ _Static_assert((sizeof(Dem_FdcReaders) / sizeof(Dem_FdcReaders[0])) ==
 #include "Dem_MemMap.h"
 #endif /* defined(AOSAR_DEM_MONITOR_FDC_COUNT) */
 
+#ifdef AOSAR_DEM_INIT_MONITOR_COUNT
+/* SWS_Dem_00256. Bind application functions only in the Dem library. */
+typedef Std_ReturnType (*Dem_InitMonitorType)(Dem_InitMonitorReasonType reason);
+
+#define DEM_START_SEC_CONST_UNSPECIFIED
+#include "Dem_MemMap.h"
+
+static const Dem_InitMonitorType Dem_InitMonitors[] =
+    AOSAR_DEM_INIT_MONITOR_CALLBACKS;
+_Static_assert(DEM_TABLE_LENGTH(Dem_InitMonitors) ==
+                   (AOSAR_DEM_INIT_MONITOR_COUNT),
+               "Invalid Dem monitor initialization callbacks");
+
+#define DEM_STOP_SEC_CONST_UNSPECIFIED
+#include "Dem_MemMap.h"
+#endif /* defined(AOSAR_DEM_INIT_MONITOR_COUNT) */
+
 #define DEM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Dem_MemMap.h"
 
 /* One serial owner. PreInit clears every event before enabling reports.
  * Each class has its own parameter domain, never a shared runtime value. */
 static Dem_PhaseType Dem_Phase;
+#ifdef AOSAR_DEM_ENABLE_CONDITION_COUNT
+static uint32 Dem_Fulfilled;
+#endif /* defined(AOSAR_DEM_ENABLE_CONDITION_COUNT) */
+#ifdef AOSAR_DEM_INIT_MONITOR_COUNT
+static Dem_InitMonitorReasonType Dem_InitReasons[AOSAR_DEM_INIT_MONITOR_COUNT];
+#endif /* defined(AOSAR_DEM_INIT_MONITOR_COUNT) */
 #ifdef AOSAR_NATIVE_DEM_DTC
 static boolean Dem_SettingOff;
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
@@ -198,8 +222,6 @@ static void Dem_PauseDebounce(uint32 index)
 #endif /* DTC setting or enable conditions */
 
 #ifdef AOSAR_DEM_ENABLE_CONDITION_COUNT
-static uint32 Dem_Fulfilled;
-
 static boolean Dem_ConditionsMet(uint32 index)
 {
     const uint32 required = Aosar_DemEnableMasks[index];
@@ -218,6 +240,17 @@ Std_ReturnType Dem_SetEnableCondition(uint8 EnableConditionID,
     }
     const uint32 bit = (uint32)1u << EnableConditionID;
     if (ConditionFulfilled) {
+#ifdef AOSAR_DEM_INIT_MONITOR_COUNT
+        /* Only the last missing condition makes the group complete. */
+        if ((Dem_Fulfilled & bit) == 0u) {
+            for (uint32 i = 0u; i < (AOSAR_DEM_INIT_MONITOR_COUNT); ++i) {
+                const uint32 event = Aosar_DemInitMonitorIndices[i];
+                if ((Aosar_DemEnableMasks[event] & ~Dem_Fulfilled) == bit) {
+                    Dem_InitReasons[i] = DEM_INIT_MONITOR_REENABLED;
+                }
+            }
+        }
+#endif /* defined(AOSAR_DEM_INIT_MONITOR_COUNT) */
         Dem_Fulfilled |= bit;
     } else if ((Dem_Fulfilled & bit) != 0u) {
         Dem_Fulfilled &= ~bit;
@@ -234,6 +267,43 @@ Std_ReturnType Dem_SetEnableCondition(uint8 EnableConditionID,
     return E_OK;
 }
 #endif /* defined(AOSAR_DEM_ENABLE_CONDITION_COUNT) */
+
+#ifdef AOSAR_DEM_INIT_MONITOR_COUNT
+void Dem_RequestMonitorInit(uint32 index, Dem_InitMonitorReasonType reason)
+{
+    /* Store one byte per binding even for a sparse event catalogue. */
+    uint32 low = 0u;
+    uint32 high = AOSAR_DEM_INIT_MONITOR_COUNT;
+    while (low < high) {
+        const uint32 mid = low + ((high - low) / 2u);
+        const uint32 event = Aosar_DemInitMonitorIndices[mid];
+        if (event == index) {
+            /* SWS_Dem_01046. The smaller nonzero reason wins. */
+            if ((Dem_InitReasons[mid] == 0u) || (reason < Dem_InitReasons[mid])) {
+                Dem_InitReasons[mid] = reason;
+            }
+            break;
+        }
+        if (event < index) {
+            low = mid + 1u;
+        } else {
+            high = mid;
+        }
+    }
+}
+
+void Dem_DispatchMonitorInit(void)
+{
+    for (uint32 i = 0u; i < (AOSAR_DEM_INIT_MONITOR_COUNT); ++i) {
+        const Dem_InitMonitorReasonType reason = Dem_InitReasons[i];
+        if (reason != 0u) {
+            Dem_InitReasons[i] = 0u;
+            /* The callback return value cannot veto a completed reset. */
+            (void)Dem_InitMonitors[i](reason);
+        }
+    }
+}
+#endif /* defined(AOSAR_DEM_INIT_MONITOR_COUNT) */
 
 static void Dem_Qualify(uint32 index, boolean failed)
 {
@@ -260,6 +330,15 @@ void Dem_PreInit(void)
             }
         }
 #endif /* defined(AOSAR_DEM_MONITOR_FDC_COUNT) */
+#ifdef AOSAR_DEM_INIT_MONITOR_COUNT
+        for (uint32 i = 0u; i < (AOSAR_DEM_INIT_MONITOR_COUNT); ++i) {
+            if (Dem_InitMonitors[i] == NULL) {
+                Dem_Error(0x01u, DEM_E_INIT_FAILED);
+                return;
+            }
+            Dem_InitReasons[i] = 0u;
+        }
+#endif /* defined(AOSAR_DEM_INIT_MONITOR_COUNT) */
         for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_COUNT); ++i) {
             Dem_ClearProgress(i);
             Dem_Status[i] = DEM_MONITOR_STATUS_TNCTOC;
@@ -582,6 +661,16 @@ Std_ReturnType Dem_EnableDTCSetting(uint8 ClientId)
     if (!Dem_Client(0x25u, ClientId)) {
         return E_NOT_OK;
     }
+#ifdef AOSAR_DEM_INIT_MONITOR_COUNT
+    if (Dem_SettingOff) {
+        for (uint32 i = 0u; i < (AOSAR_DEM_INIT_MONITOR_COUNT); ++i) {
+            const uint32 event = Aosar_DemInitMonitorIndices[i];
+            if (Dem_SettingAffected(Dem_EventDtc(event))) {
+                Dem_InitReasons[i] = DEM_INIT_MONITOR_REENABLED;
+            }
+        }
+    }
+#endif /* defined(AOSAR_DEM_INIT_MONITOR_COUNT) */
     Dem_SettingOff = FALSE;
     return E_OK;
 }

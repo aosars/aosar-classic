@@ -1674,6 +1674,22 @@ For `DemGeneral/DemSuppressionSupport` (ECUC_Dem_00793), omit
 table. Match the definition across host and target. No DMC layout
 change is needed.
 
+[Monitor reinitialization](dem.md#monitor-reinitialization) requires
+native status. Omit the following settings when no callback is bound.
+For `DemCallbackInitMForEFnc`, define `AOSAR_DEM_INIT_MONITOR_COUNT`
+(1 through the event count) in `Aosar_DemCycle_Cfg.h` and declare
+`extern const uint16 Aosar_DemInitMonitorIndices[AOSAR_DEM_INIT_MONITOR_COUNT];`.
+In `Aosar_DemCycle_Cfg.c` list zero-based event table indices in strictly
+ascending order. Sparse event IDs cannot serve as indices.
+
+In [Dem_Externals.h](../tests/integration/dem/native/Dem_Externals.h),
+include `Rte_Dem_Type.h` and declare functions such as
+`Std_ReturnType App_DemInitMonitorForLow(Dem_InitMonitorReasonType reason);`.
+Define `AOSAR_DEM_INIT_MONITOR_CALLBACKS` as a brace initializer in
+matching order. The callback count must match. PreInit rejects null
+pointers. The host fixes `DemTriggerMonitorInitBeforeClearOk` to true.
+Each binding needs one pending reason byte. DMC stays unchanged.
+
 [Event enable conditions](dem.md#event-enable-conditions) require native
 status and work without a DTC table or NvM. Omit both macros and the
 array when unused. Otherwise define `AOSAR_DEM_ENABLE_CONDITION_COUNT`

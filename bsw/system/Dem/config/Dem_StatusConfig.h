@@ -481,6 +481,15 @@ _Static_assert(
 #endif /* Condition count in range */
 #endif /* Optional enable conditions */
 
+#ifdef AOSAR_DEM_INIT_MONITOR_COUNT
+_Static_assert(
+    ((AOSAR_DEM_INIT_MONITOR_COUNT) > 0u) &&
+        ((uint64)(AOSAR_DEM_INIT_MONITOR_COUNT) <= (AOSAR_DEM_EVENT_COUNT)) &&
+        (DEM_TABLE_LENGTH(Aosar_DemInitMonitorIndices) ==
+         (AOSAR_DEM_INIT_MONITOR_COUNT)),
+    "Invalid Dem monitor initialization count");
+#endif /* defined(AOSAR_DEM_INIT_MONITOR_COUNT) */
+
 /* Use a widened bound so cycle 255 remains valid with 256 cycles. */
 static inline boolean Dem_ValidCycles(void)
 {
@@ -489,6 +498,15 @@ static inline boolean Dem_ValidCycles(void)
         return FALSE;
     }
 #endif /* defined(AOSAR_DEM_INDICATOR_COUNT) */
+#ifdef AOSAR_DEM_INIT_MONITOR_COUNT
+    for (uint32 i = 0u; i < (AOSAR_DEM_INIT_MONITOR_COUNT); ++i) {
+        const uint32 index = Aosar_DemInitMonitorIndices[i];
+        if ((index >= (AOSAR_DEM_EVENT_COUNT)) ||
+            ((i > 0u) && (index <= Aosar_DemInitMonitorIndices[i - 1u]))) {
+            return FALSE;
+        }
+    }
+#endif /* defined(AOSAR_DEM_INIT_MONITOR_COUNT) */
     const uint32 count = AOSAR_DEM_CYCLE_COUNT;
 #ifdef AOSAR_NATIVE_DEM_NVM
     if (Aosar_DemCycleLayoutId != (AOSAR_DEM_NVM_CONFIG)) {
