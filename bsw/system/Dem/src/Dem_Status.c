@@ -1851,6 +1851,9 @@ static void Dem_RestartCycles(void)
             state->Bits &= (0xffu ^ DEM_UDS_STATUS_TFTOC);
             state->Bits |= DEM_UDS_STATUS_TNCTOC;
             Dem_ResetMonitor(i, FALSE);
+#ifdef AOSAR_DEM_INIT_MONITOR_COUNT
+            Dem_RequestMonitorInit(i, DEM_INIT_MONITOR_RESTART);
+#endif /* defined(AOSAR_DEM_INIT_MONITOR_COUNT) */
         }
     }
     Dem_Restart = AOSAR_DEM_CYCLE_COUNT;
@@ -3286,6 +3289,9 @@ static void Dem_ClearSelected(void)
             state->ClearMax = 0u;
 #endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
             Dem_ResetMonitor(link->EventIndex, TRUE);
+#ifdef AOSAR_DEM_INIT_MONITOR_COUNT
+            Dem_RequestMonitorInit(link->EventIndex, DEM_INIT_MONITOR_CLEAR);
+#endif /* defined(AOSAR_DEM_INIT_MONITOR_COUNT) */
         }
     }
 #if defined(DEM_HAS_IMMEDIATE) && !defined(AOSAR_DEM_NVM_ENTRY_COUNT)
@@ -3295,7 +3301,6 @@ static void Dem_ClearSelected(void)
         }
     }
 #endif /* First-occurrence flags in DMC v3 through v5 */
-    Dem_Selected.Clear = DEM_CLEAR_DONE;
 }
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 
@@ -3522,8 +3527,18 @@ void Dem_ProcessStatus(uint8 api)
         Dem_RestartCycles();
     }
 #ifdef AOSAR_NATIVE_DEM_DTC
-    if (Dem_Selected.Clear == DEM_CLEAR_REQUESTED) {
+    const boolean clearing = Dem_Selected.Clear == DEM_CLEAR_REQUESTED;
+    if (clearing) {
         Dem_ClearSelected();
+    }
+#endif /* defined(AOSAR_NATIVE_DEM_DTC) */
+#ifdef AOSAR_DEM_INIT_MONITOR_COUNT
+    Dem_DispatchMonitorInit();
+#endif /* defined(AOSAR_DEM_INIT_MONITOR_COUNT) */
+#ifdef AOSAR_NATIVE_DEM_DTC
+    /* SWS_Dem_00573. A clear remains pending throughout notification. */
+    if (clearing) {
+        Dem_Selected.Clear = DEM_CLEAR_DONE;
     }
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 }

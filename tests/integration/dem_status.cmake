@@ -95,6 +95,54 @@ execute_process(COMMAND "${CMAKE_COMMAND}"
     -DSUITE=dem_suppression -P "${root}/tests/check_stop.cmake"
     COMMAND_ERROR_IS_FATAL ANY)
 
+# Use the same enable groups with optional monitor callbacks.
+function(check_initializers det)
+    file(READ "${policy}" before_callbacks)
+    file(READ "${cycle}" before_indices)
+    set(api "${ecu}/include/Dem_Externals.h")
+    configure_file("${fixture}/Dem_Externals.h" "${api}" COPYONLY)
+    set(indices "0u, 1u, 2u, 4u, 6u")
+    set(bound 5u)
+    if(monitor_only)
+        set(indices "6u")
+        set(bound 1u)
+    endif()
+    set(bindings "#define AOSAR_DEM_INIT_MONITOR_COUNT ${bound}")
+    string(CONCAT declaration "${anchor}\n${bindings}\n"
+        "extern const uint16 Aosar_DemInitMonitorIndices[${bound}];")
+    change("${policy}" "${anchor}" "${declaration}")
+    string(CONCAT rows "${before_indices}\n"
+        "const uint16 Aosar_DemInitMonitorIndices[${bound}] = "
+        "{ ${indices} };\n")
+    write_input("${cycle}" "${rows}")
+    accept_config()
+    run_dem(${det})
+    if(det)
+        reject_change("${policy}" "${bindings}"
+            "#define AOSAR_DEM_INIT_MONITOR_COUNT 4u"
+            "Invalid Dem monitor initialization count")
+        reject_change("${cycle}" "${indices}" "0u, 1u, 2u, 2u, 6u" "${bad}")
+        reject_change("${cycle}" "${indices}" "0u, 1u, 2u, 4u, 7u" "${bad}")
+        accept_config()
+        if(cross)
+            reject_target("${policy}" "${bindings}" ""
+                "Inconsistent AOSAR_DEM_INIT_MONITOR_COUNT")
+        endif()
+        file(READ "${api}" callbacks)
+        change("${api}" "App_DemInitMonitorForService }" "}")
+        reject(native aosar_dem "Invalid Dem monitor initialization callbacks")
+        write_input("${api}" "${callbacks}")
+        change("${api}" "App_DemInitMonitorForService }" "0 }")
+        change("${api}" "#define DEM_EXTERNALS_H"
+            "#define DEM_EXTERNALS_H\n#define TEST_NULL_INIT")
+        run_dem(OFF)
+    endif()
+    file(REMOVE "${api}")
+    write_input("${cycle}" "${before_indices}")
+    write_input("${policy}" "${before_callbacks}")
+    accept_config()
+endfunction()
+
 # Two members of the voltage DTC depend on different conditions.
 function(check_conditions det)
     set(suite dem_conditions)
@@ -112,6 +160,7 @@ function(check_conditions det)
     write_input("${cycle}" "${table}")
     accept_config()
     run_dem(${det})
+    check_initializers(${det})
     if(det)
         reject_change("${policy}" "${initial}" ""
             "Incomplete Dem enable conditions")

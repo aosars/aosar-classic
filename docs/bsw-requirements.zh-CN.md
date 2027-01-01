@@ -13,8 +13,8 @@
 
 ## 矩阵读法
 
-1884 个独立条目涵盖 314 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
-ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。220 个主机绑定按定义去重，
+1896 个独立条目涵盖 315 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
+ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。221 个主机绑定按定义去重，
 多个实例只计一次。这些数量不能换算为合规率。未列出的条款仍待评审。
 
 | 模块 | 条目 | 接口定义 | 主机绑定 | H | P | D | G | V | N |
@@ -27,14 +27,14 @@ ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调�
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 550 | 62 | 62 | 323 | 212 | 1 | 6 | 0 | 8 |
+| Dem | 562 | 63 | 63 | 332 | 216 | 1 | 6 | 0 | 7 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | 跨模块 | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| 合计 | 1884 | 314 | 220 | 1267 | 394 | 2 | 187 | 10 | 24 |
+| 合计 | 1896 | 315 | 221 | 1276 | 398 | 2 | 187 | 10 | 23 |
 
 核查 MISRA C:2025 D3.1 时，按条目查组、实现和测试，反向按源码路径筛选，
 对照契约确认具体行为。变更评审还应覆盖辅助函数和被裁剪的路径。
@@ -1467,11 +1467,18 @@ E22 覆盖 [UDS DTC 状态筛选](dem.zh-CN.md#uds-dtc-状态筛选)。
 00412 和 00787）。三个接口及 00057、01363、01263 保留 P，限串行客户端 0、UDS、
 单个存储区集合和同步完成。就绪组筛选尚未实现。
 
+E25 的 `test_init_edges` 和 `test_init_priority` 核对[监测器重新初始化](dem.zh-CN.md#监测器重新初始化)，
+包括使能组和 DTC 设置恢复、循环重启、组合成员、清除返回时机以及回调返回值不参与决策
+（SWS_Dem_00003、00573、00679～00682、00942）。`test_monitor.c` 验证纯 RAM 绑定。
+同步 C 函数（ECUC_Dem_00601）已验证，未验证可重入性和 RTE 端口，且清除时机固定为
+先通知再返回成功（SWS_Dem_00256、ECUC_Dem_00632、00765，P）。01046 仅覆盖前三种
+优先级，存储条件恢复通知未启用（01113，N）。
+
 E24 的 `test_enable_groups` 验证[事件使能条件](dem.zh-CN.md#事件使能条件)的初值、
 组合成员独立判断、全部满足后恢复、与 DTC 设置叠加和跨重启恢复（SWS_Dem_00447、
 00449、00450，ECUC_Dem_00656、00746）。`test_condition_progress` 核对计数和计时的
 复位与冻结（SWS_Dem_00654、00655），`test_condition_dtr` 检查两个端点的 DTR 位。
-`test_monitor.c` 覆盖无 DTC 表和 NvM 的配置。00201 仅覆盖串行立即完成，00681 的回调未绑定。
+`test_monitor.c` 覆盖无 DTC 表和 NvM 的配置。00201 仅覆盖串行立即完成，恢复回调见 E25。
 预编译表将组展开为每个事件的 32 位掩码，ECUC_Dem_00653、00654、00745、00655 保留 P。
 
 E23 的 `test_dtc_setting` 验证[控制 DTC 设置](dem.zh-CN.md#控制-dtc-设置)时
@@ -1480,7 +1487,7 @@ E23 的 `test_dtc_setting` 验证[控制 DTC 设置](dem.zh-CN.md#控制-dtc-设
 RESET、FREEZE 策略（00677、00678、ECUC_Dem_00786，并复测 E03 的 00656）。
 `test_setting_capture` 核对拒绝后不采集、不入槽、不写入。00242、00243 仅覆盖
 串行立即完成。00079 也保留 P，禁用前已接受的请求和操作循环仍可改变 UDS 状态。
-未绑定恢复时的监测器初始化回调（00682，N）。
+`test_dtc_setting` 还验证禁用时拒绝 WIR 请求（00836，H）。
 
 E08 的 `test_selection_result` 验证[选择结果](dem.zh-CN.md#dtc-选择结果)、
 无映射的已配置码、格式和存储区错误（SWS_Dem_01256～01258），以及记录锁、筛选位置、
@@ -1694,6 +1701,7 @@ SWS_Dem_00395 和 SWS_Dem_01361 保留 P，
 | E22 | H | [SWS_Dem_00061][E22] | UDS DTC 状态筛选 |
 | E23 | H | [SWS_Dem_00626][E23] | 控制 DTC 设置 |
 | E24 | H | [SWS_Dem_00449][E24] | 事件使能条件 |
+| E25 | H | [SWS_Dem_00003][E25] | 监测器重新初始化 |
 | V01 | H | [SWS_NvM_00195][V01] | 单块队列与请求结果 |
 
 [E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
@@ -1718,6 +1726,7 @@ SWS_Dem_00395 和 SWS_Dem_01361 保留 P，
 [E22]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=221
 [E23]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=228
 [E24]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=127
+[E25]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=45
 [E16]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=262
 [E14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=263
 [V01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf#page=86

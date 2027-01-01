@@ -116,6 +116,8 @@ _Static_assert((DEM_PRESTORE_BYTES >= 2u) &&
 #elif defined(AOSAR_DEM_ENABLE_CONDITION_COUNT) || \
     defined(AOSAR_DEM_ENABLE_INITIAL_MASK)
 #error "Dem enable conditions require native status"
+#elif defined(AOSAR_DEM_INIT_MONITOR_COUNT)
+#error "Dem monitor initialization requires native status"
 #endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
 
 /* Derive ownership here only. Any definition, even STD_OFF, would let

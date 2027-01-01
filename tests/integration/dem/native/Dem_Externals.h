@@ -3,13 +3,43 @@
 
 /**
  * @file Dem_Externals.h
- * @brief Synchronous readers for Dem records and monitor counters.
+ * @brief Synchronous Dem monitor callbacks and record readers.
  */
 
 #ifndef DEM_EXTERNALS_H
 #define DEM_EXTERNALS_H
 
 #include "Std_Types.h"
+
+#ifdef AOSAR_DEM_INIT_MONITOR_COUNT
+#include "Rte_Dem_Type.h"
+
+/**
+ * @name Monitor initialization callbacks
+ * @brief Record one reason per event and batch. Dem ignores the return value.
+ * @see SWS_Dem_00256, SWS_Dem_01046
+ * @{
+ */
+/** @brief Reinitialize the service monitor for event 65535. */
+Std_ReturnType App_DemInitMonitorForService(Dem_InitMonitorReasonType reason);
+#if (AOSAR_DEM_INIT_MONITOR_COUNT) == 1u
+#define AOSAR_DEM_INIT_MONITOR_CALLBACKS { App_DemInitMonitorForService }
+#else
+/** @brief Reinitialize the low voltage monitor for event 1. */
+Std_ReturnType App_DemInitMonitorForLow(Dem_InitMonitorReasonType reason);
+/** @brief Reinitialize the high voltage monitor for event 2. */
+Std_ReturnType App_DemInitMonitorForHigh(Dem_InitMonitorReasonType reason);
+/** @brief Reinitialize the bus monitor for event 11. */
+Std_ReturnType App_DemInitMonitorForBus(Dem_InitMonitorReasonType reason);
+/** @brief Reinitialize the unmapped monitor for event 21. */
+Std_ReturnType App_DemInitMonitorForLocal(Dem_InitMonitorReasonType reason);
+#define AOSAR_DEM_INIT_MONITOR_CALLBACKS                         \
+    { App_DemInitMonitorForLow, App_DemInitMonitorForHigh,       \
+      App_DemInitMonitorForBus, App_DemInitMonitorForLocal,      \
+      App_DemInitMonitorForService }
+#endif /* RAM-only or mapped events */
+/** @} */
+#endif /* defined(AOSAR_DEM_INIT_MONITOR_COUNT) */
 
 #ifdef AOSAR_DEM_MONITOR_FDC_COUNT
 /** @brief Read event 2 into the borrowed signed byte. */

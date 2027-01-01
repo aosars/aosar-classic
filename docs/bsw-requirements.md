@@ -16,10 +16,10 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1884 distinct entries cover 314 service, callback and scheduler definitions
+The 1896 distinct entries cover 315 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 220 bindings count each definition once, even with several instances.
+The 221 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 550 | 62 | 62 | 323 | 212 | 1 | 6 | 0 | 8 |
+| Dem | 562 | 63 | 63 | 332 | 216 | 1 | 6 | 0 | 7 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1884 | 314 | 220 | 1267 | 394 | 2 | 187 | 10 | 24 |
+| Total | 1896 | 315 | 221 | 1276 | 398 | 2 | 187 | 10 | 23 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1912,6 +1912,16 @@ displacement (00410, 00411, E12's 00412 and 00787). The three interfaces,
 00057, 01363 and 01263 stay P for serial client 0, UDS, one memory set
 and synchronous completion. Readiness group filtering remains open.
 
+In E25, `test_init_edges` and `test_init_priority` check
+[monitor reinitialization](dem.md#monitor-reinitialization) on group
+and DTC re-enabling, cycle restart and clear. They check combined members,
+clear completion and ignored callback results (SWS_Dem_00003, 00573,
+00679 through 00682 and 00942). `test_monitor.c` checks RAM-only binding.
+The C function name is covered (ECUC_Dem_00601). Reentrancy and RTE ports
+remain unverified. Notification always precedes clear success
+(SWS_Dem_00256, ECUC_Dem_00632 and 00765, P). Only the first three
+priorities of 01046 are covered. Storage re-enabling is disabled (01113, N).
+
 In E24, `test_enable_groups` checks initial [event enable conditions](dem.md#event-enable-conditions),
 independent combination members, resumption when all conditions hold,
 interaction with DTC setting and restart (SWS_Dem_00447, 00449, 00450,
@@ -1919,7 +1929,7 @@ ECUC_Dem_00656 and 00746). `test_condition_progress` covers reset and
 freeze for counters and timers (SWS_Dem_00654 and 00655).
 `test_condition_dtr` checks both endpoints. `test_monitor.c` covers
 operation without DTC mapping or NvM. Service 00201 covers only serial
-immediate completion. The callback in 00681 is unbound. Pre-compile
+immediate completion. See E25 for the callback. Pre-compile
 tables flatten groups into one 32-bit mask per event, so ECUC_Dem_00653,
 00654, 00745 and 00655 stay P.
 
@@ -1931,8 +1941,8 @@ timers (00677, 00678, ECUC_Dem_00786 and E03's 00656).
 `test_setting_capture` checks that rejected reports cause no capture,
 admission or write. Services 00242 and 00243 cover serial immediate
 completion only. Requirement 00079 also stays P because earlier accepted
-requests and operation cycles can still change UDS status. Monitor
-initialization on re-enabling has no bound callback (00682, N).
+requests and operation cycles can still change UDS status. The same
+`test_dtc_setting` case checks WIR rejection while disabled (00836, H).
 
 In E08, `test_selection_result` checks [selection results](dem.md#dtc-selection-results)
 for unmapped codes, invalid formats and origins (SWS_Dem_01256–01258).
@@ -2223,6 +2233,7 @@ MemIf remain open.
 | E22 | H | [SWS_Dem_00061][E22] | UDS DTC status filter |
 | E23 | H | [SWS_Dem_00626][E23] | Control of DTC setting |
 | E24 | H | [SWS_Dem_00449][E24] | Event enable conditions |
+| E25 | H | [SWS_Dem_00003][E25] | Monitor reinitialization |
 | V01 | H | [SWS_NvM_00195][V01] | Single-block queue and result |
 
 [E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
@@ -2247,6 +2258,7 @@ MemIf remain open.
 [E22]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=221
 [E23]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=228
 [E24]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=127
+[E25]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=45
 [E16]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=262
 [E14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=263
 [V01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf#page=86
