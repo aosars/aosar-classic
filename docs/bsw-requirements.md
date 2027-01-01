@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 631 | 73 | 73 | 368 | 243 | 1 | 9 | 0 | 10 |
+| Dem | 631 | 73 | 73 | 368 | 244 | 1 | 8 | 0 | 10 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1965 | 325 | 231 | 1312 | 425 | 2 | 190 | 10 | 26 |
+| Total | 1965 | 325 | 231 | 1312 | 426 | 2 | 189 | 10 | 26 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1948,7 +1948,12 @@ samples after restart. The type and both internal values have host
 evidence (91036, 01334, 01314). Keep 91037, 01333, 01331 and E05's
 ECUC_Dem_00970 at P for serial profiles using monitor words. The latest
 accepted member report supplies the pair. Standard reports supply zeros.
-Passing monitor data to external callbacks remains open (01330, G).
+SWS_Dem_01330 is P. In `test_external.c`, `test_trigger_words` separates
+FDC and pending arguments from the latest live pair. `test_standard_trigger`
+checks zero, failed-reader fill and clear. `test_timer_trigger` checks
+sibling reports and shutdown retry. `test_monitor_trigger` and
+`test_early_trigger` cover repeated and early reports. These tests cover
+only direct C readers on those two extended record triggers.
 
 In E32, `test_data_changes` reads back freeze frames, external extended
 records and coexisting FDC samples inside [event data callbacks](dem.md#event-data-change-notifications).
@@ -2166,8 +2171,8 @@ conflicting policies and target drift. P covers task-time sampling,
 bounded TF and passed edges, RAM-only gate lifetime, test-failed destinations,
 C readers only and the limited ECUC projection. ECUC_Dem_00668,
 00990, 00951 and 00647 trace the normal C signature in `Dem_Externals.h`
-to the reader calls in `test_external.c`. Port, proxy and monitor-data
-variants remain outside the profile.
+to the reader calls in `test_external.c`. E33 checks mixed and monitor-only
+reader lists. Port and proxy variants remain outside the profile.
 
 E15 covers [occurrence counters](dem.md#occurrence-counters).
 The [host suite](../tests/integration/dem/native/test_occurrence.c)
@@ -2295,7 +2300,8 @@ For v15 and v16, `test_sparse_image` checks the first write, deferred
 updates, shutdown retry, restart and eviction. `test_bad_records`
 checks a failed first write and rejects inconsistent counts, flags
 and payloads even with a valid CRC.
-The normal C reader omits monitor data. API, callback and ECUC definitions
+Freeze frame readers omit monitor data. E33 checks the optional argument
+of SWS_Dem_00564 for external extended records only. API, callback and ECUC definitions
 remain P. E32 checks reads after capture separately from nested reads
 during capture.
 

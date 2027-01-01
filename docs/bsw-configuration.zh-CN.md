@@ -1593,13 +1593,13 @@ DID、元素顺序、宽度和读取函数，即使正式记录仅驻留 RAM 也
 使用时省略此开关。引用这些元素的 DTC 各成员须使用同一个运行循环。每个分配的
 槽位增加三个 RAM 字节，启用已测试循环计数时再增加两个，NvM 长度不变。
 
-[携带监测数据上报](dem.zh-CN.md#携带监测数据上报)时，在扩展记录中使用 244 或 245。
+[携带监测数据上报](dem.zh-CN.md#携带监测数据上报)时，在扩展记录中使用 244、245 或接收监测数据的外部读取函数。
 上报数据的事件须将 `DemEventReportingType` 设为 `STANDARD_REPORTING_WITH_MONITOR_DATA`
 （`Aosar_DemEvents` 中为 `AOSAR_DEM_WITH_MONITOR_DATA`）。
-引用这两个元素中任意一个的每个 DTC 至少需要一个这样的成员。
+使用上述任一功能的每个 DTC 至少需要一个这样的成员。
 
 - 在 `Aosar_DemCycle_Cfg.h` 中将 `AOSAR_DEM_MONITOR_DATA_COUNT` 定义为
-  引用这些元素的 DTC 数量。声明等长的 `const uint16 Aosar_DemMonitorDataIndices[]`。
+  使用这些值的 DTC 去重后的数量。声明等长的 `const uint16 Aosar_DemMonitorDataIndices[]`。
   在周期源文件中，按 **DTC 行号** 严格递增的顺序，为每个引用 DTC 填入一个
   携带监测数据的成员在 `Aosar_DemEventDtcs` 中的零基行号。索引用于验证来源存在，
   所有成员仍按上报顺序更新同一对值。
@@ -1607,8 +1607,7 @@ DID、元素顺序、宽度和读取函数，即使正式记录仅驻留 RAM 也
   `AOSAR_DEM_MONITOR_DATA_LITTLE_ENDIAN`，小端用 `STD_ON`，大端用 `STD_OFF`。
   启用 246 时两者须同序。不支持 OPAQUE。若配置了 `DemDataElementDataSize`，须为 4。
 - 表中每个 DTC 使用八字节易失 RAM。任一监测值启用后，外部读取函数限于 6～243。
-  不使用 244 和 245 时省略两个宏和索引表，主机也不提供该上报接口。
-  外部读取函数签名和原有 DMC 字节布局不变。
+  内部元素和外部读取函数都不需要监测数据时，省略两个宏和索引表，主机也不提供该上报接口。
 
 仅在映射 246 时使用下列配置。除 244、245 和 246 外，内部元素各占一个字节。
 
@@ -1659,14 +1658,28 @@ DID、元素顺序、宽度和读取函数，即使正式记录仅驻留 RAM 也
 触发方式为 FDC 时，所有成员须共用操作循环，配置阈值或内部监测器。
 携带监测数据的事件须启用对应的上报接口。
 
-采用 `DemExternalCSDataElementClass`，`DemDataElementUsePort` 和
-`DemDataElementProvideMonitorData` 均为 false。`DemDataElementFncSignature`
+采用 `DemExternalCSDataElementClass`，`DemDataElementUsePort` 设为 false。
+`DemDataElementProvideMonitorData` 默认为 false。`DemDataElementFncSignature`
 选用 `DATA_FNC_NORMAL`，逐个绑定 `DemDataElementReadFnc`。
 在 `Dem_Externals.h` 中将 `AOSAR_DEM_EXTERNAL_READERS` 定义为花括号包围的同步
 `Std_ReturnType (*)(uint8 *)` 回调列表，顺序与宽度表一致。
 成功时写满声明的宽度，返回后不得保留指针。
 [测试表](../tests/integration/dem/native/Aosar_DemDtc_Cfg.c)的选择器 6 和 7 分别为一字节和两字节。
 按 4、7、5、6 排列的记录占用三字节，读取时返回五字节。
+
+**可选监测参数。** 仅在 FDC 越阈和待决触发的记录中按元素将
+`DemDataElementProvideMonitorData` 设为 true。将对应读取函数排在宽度表末尾，
+仍计入 `AOSAR_DEM_EXTERNAL_READER_COUNT`。在 `Aosar_DemDtc_Cfg.h` 中
+用 `AOSAR_DEM_EXTERNAL_MONITOR_COUNT` 定义这部分的数量，须为正数。
+在 `Dem_Externals.h` 的 `AOSAR_DEM_EXTERNAL_MONITOR_READERS` 中按表尾顺序列出回调。
+所有读取函数都接收监测参数时省略普通列表。均不接收时省略两个新增宏。
+
+直接 C 调用采用 SWS_Dem_00564 的签名
+`Std_ReturnType Fn(uint8 *Buffer, Dem_MonitorDataType monitorData0)`。
+虽然 ECUC_Dem_00951 的文字描述将监测值列为首参，本配置按接口原型将缓冲区放在首位。
+禁止在两种签名之间强制转换。传入数值与实时元素的字节序无关。
+每个列出的 DTC 另需八字节 RAM，启用计时类时每个事件另需四字节。
+DMC 布局不增加字节。持久化样本的读取函数变化时，须将变化绑定到布局标识。
 
 **可选的持久化。** 使用 RAM 外部记录时省略以下两个宏。需要持久化时使用有序块，
 先选择包含快照和事件候选段的实际前缀，再在 `Aosar_DemNvM_Cfg.h` 中同时定义两个宏。

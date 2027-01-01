@@ -225,7 +225,19 @@ Std_ReturnType App_DemReadService(uint8 *Buffer);
 /** @} */
 
 #ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
+#ifdef AOSAR_DEM_EXTERNAL_MONITOR_COUNT
+#include "Rte_Dem_Type.h"
+/** @brief Store the low byte of the triggering word. */
+Std_ReturnType App_DemReadTrigger(uint8 *Buffer, Dem_MonitorDataType word);
+/** @brief Store the high bytes or report a partial acquisition. */
+Std_ReturnType App_DemReadTagged(uint8 *Buffer, Dem_MonitorDataType word);
+#define AOSAR_DEM_EXTERNAL_MONITOR_READERS \
+    { App_DemReadTrigger, App_DemReadTagged }
+#endif /* defined(AOSAR_DEM_EXTERNAL_MONITOR_COUNT) */
+#if !defined(AOSAR_DEM_EXTERNAL_MONITOR_COUNT) || \
+    ((AOSAR_DEM_EXTERNAL_READER_COUNT) > 2u)
 #define AOSAR_DEM_EXTERNAL_READERS { App_DemReadVoltage, App_DemReadQuality }
+#endif /* Ordinary readers */
 /**
  * @brief Read frame quality independently of external record failures.
  * @param[out] Buffer Two quality bytes.
