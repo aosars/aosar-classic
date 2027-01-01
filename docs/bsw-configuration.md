@@ -202,8 +202,9 @@ apply, including when `BUILD_TESTING=OFF`.
 
 On MSVC, the build [renames the old checker](../config/retire_checker.cmake)
 before linking the next one. Windows can still have the previous image
-mapped after a check. The build still runs the freshly linked checker
-and stops if the rename, link or validation fails.
+mapped after a check. If a reader blocks the rename, the build waits
+one second and retries the rename once. A second failure stops the build.
+The link and validation must both succeed on the first attempt.
 
 Build `aosar_check_config` natively or `aosar_host_config` in a cross
 build. Even an IF-only cross build now needs Ninja and a native C

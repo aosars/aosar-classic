@@ -11,6 +11,27 @@ $text = [Text.Encoding]::UTF8.GetString($bytes)
 $invalid = $text.Replace('2500u, 1500u', '0u, 1500u')
 if ($invalid -eq $text) { throw 'Missing timer fixture' }
 
+# A reader without delete sharing blocks even a rename. Release it only
+# when the first attempt has failed, independent of CMake's retry interval.
+$fixture = Join-Path $PWD 'native/retire-test.exe'
+$script = Join-Path $PSScriptRoot '../../../config/retire_checker.cmake'
+[IO.File]::WriteAllBytes($fixture, $bytes)
+$reader = [IO.File]::Open($fixture, 'Open', 'Read', 'Read')
+try {
+    $retried = $false
+    cmake "-Dchecker=$fixture" -P $script | ForEach-Object {
+        if ($_ -match 'Retrying executable rename') {
+            $retried = $true
+            $reader.Dispose()
+        }
+    }
+    if (($LASTEXITCODE -ne 0) -or !$retried -or (Test-Path -LiteralPath $fixture)) {
+        throw 'Expected a successful rename after releasing the reader'
+    }
+} finally {
+    $reader.Dispose()
+}
+
 $held = [Collections.Generic.List[IDisposable]]::new()
 try {
     foreach ($bad in $true, $false, $true, $false, $true, $false) {

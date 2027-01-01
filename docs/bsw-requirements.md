@@ -1589,7 +1589,8 @@ RTE call path (00203, P). `dem_status.cmake` rejects invalid indices,
 wrong table lengths, null readers and a different Generic count.
 On MSVC, [relink.ps1](../tests/integration/dem/relink.ps1) holds old checker
 images across three configuration errors and three successful rebuilds.
-It also holds the previous test executable open while relinking
+It closes a separate reader only after the first rename fails and checks
+that the retry succeeds. It holds the previous test executable open while relinking
 `dem_binding` without the incremental manifest pass.
 
 E04 checks two failed writes, retry and readback in `test_retry`. It
