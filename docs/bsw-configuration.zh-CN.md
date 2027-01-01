@@ -1302,6 +1302,22 @@ CommandState 的绑定清零，表中保留全部六个 ID。
 [抑制接口](dem.zh-CN.md#dtc-抑制)。必须有 DTC 表，主机与目标定义必须一致。
 无需更改 DMC 布局。
 
+[事件 UDS 状态变化通知](dem.zh-CN.md#事件-uds-状态变化通知)要求原生状态。
+开关和下标表声明放在 `Aosar_DemCycle_Cfg.h`，函数声明和绑定宏放在
+[Dem_Externals.h](../tests/integration/dem/native/Dem_Externals.h)。两种绑定可单独使用，
+未使用时省略。
+
+- 全局回调将 `AOSAR_DEM_GENERAL_UDS_CHANGE` 设为 `STD_ON`，用
+  `AOSAR_DEM_GENERAL_UDS_CALLBACK` 指定返回 `Std_ReturnType` 的 C 函数。
+  参数依次是 `Dem_EventIdType` 事件 ID 和两个 `Dem_UdsStatusByteType` 值（旧、新）。
+- 事件回调定义 `AOSAR_DEM_UDS_CHANGE_COUNT`（1～65535 个绑定），声明
+  `extern const uint16 Aosar_DemUdsChangeIndices[AOSAR_DEM_UDS_CHANGE_COUNT];`。
+  在周期配置源中按非递减顺序列出零基事件表下标。多次引用同一事件时下标相邻。
+  `AOSAR_DEM_UDS_CHANGE_CALLBACKS` 是等长同序的花括号列表。每个函数仅接收旧值和新值，
+  返回 `Std_ReturnType`。
+
+主机和目标须保持开关和数量一致。PreInit 拒绝空函数指针。绑定不占用 DMC 字段。
+
 [监测器状态变化通知](dem.zh-CN.md#监测器状态变化通知)需要原生状态。
 在 `Aosar_DemCycle_Cfg.h` 选择下列绑定，函数声明和绑定宏放在
 [Dem_Externals.h](../tests/integration/dem/native/Dem_Externals.h)。未用的配置省略。

@@ -56,6 +56,8 @@ if(cross)
 endif()
 run_dem(ON)
 
+check_uds_changes(both)
+
 # The cycle header exposes the optional APIs to all Dem.h users.
 if(cross)
     reject_target("${policy}" "${cycle_guard}" "${visible_switch}"
@@ -290,6 +292,7 @@ change("${ecu}/src/CanIf_Cfg.c" ".CanId = 0x321u"
 accept_config()
 run_dem(OFF)
 check_conditions(OFF)
+check_uds_changes(local)
 write_input("${c}" "${original_classes}")
 change("${keys}" "${exempt_keys}" "${combine}")
 accept_config()
@@ -658,3 +661,4 @@ reject_change("${policy}" "HAS_DTCS STD_OFF" "HAS_DTCS STD_ON"
 accept_config()
 set(monitor_only ON)
 check_conditions(OFF)
+check_uds_changes(general)

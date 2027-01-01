@@ -493,6 +493,22 @@ _Static_assert((AOSAR_DEM_GENERAL_MONITOR_CHANGE) == STD_ON,
                "Invalid Dem general monitor notification");
 #endif /* defined(AOSAR_DEM_GENERAL_MONITOR_CHANGE) */
 
+#if defined(AOSAR_DEM_GENERAL_UDS_CHANGE) || defined(AOSAR_DEM_UDS_CHANGE_COUNT)
+#define DEM_UDS_NOTIFY
+#endif /* General or event-specific UDS notification */
+#ifdef AOSAR_DEM_GENERAL_UDS_CHANGE
+_Static_assert((AOSAR_DEM_GENERAL_UDS_CHANGE) == STD_ON,
+               "Invalid Dem general UDS notification");
+#endif /* defined(AOSAR_DEM_GENERAL_UDS_CHANGE) */
+#ifdef AOSAR_DEM_UDS_CHANGE_COUNT
+_Static_assert(
+    ((AOSAR_DEM_UDS_CHANGE_COUNT) > 0u) &&
+        ((uint64)(AOSAR_DEM_UDS_CHANGE_COUNT) <= 65535u) &&
+        (DEM_TABLE_LENGTH(Aosar_DemUdsChangeIndices) ==
+         (AOSAR_DEM_UDS_CHANGE_COUNT)),
+    "Invalid Dem UDS change count");
+#endif /* defined(AOSAR_DEM_UDS_CHANGE_COUNT) */
+
 #ifdef AOSAR_DEM_MONITOR_CHANGE_COUNT
 _Static_assert(
     ((AOSAR_DEM_MONITOR_CHANGE_COUNT) > 0u) &&
@@ -511,19 +527,37 @@ _Static_assert(
     "Invalid Dem monitor initialization count");
 #endif /* defined(AOSAR_DEM_INIT_MONITOR_COUNT) */
 
+#if defined(AOSAR_DEM_MONITOR_CHANGE_COUNT) || \
+    defined(AOSAR_DEM_UDS_CHANGE_COUNT)
+/* ECUC_Dem_00936 and 00628 permit several callbacks for one event. */
+static inline boolean Dem_ValidChangeIndices(const uint16 *indices,
+                                             uint32 count)
+{
+    for (uint32 i = 0u; i < count; ++i) {
+        if ((indices[i] >= (AOSAR_DEM_EVENT_COUNT)) ||
+            ((i > 0u) && (indices[i] < indices[i - 1u]))) {
+            return FALSE;
+        }
+    }
+    return TRUE;
+}
+#endif /* Event-specific change callbacks */
+
 /* Use a widened bound so cycle 255 remains valid with 256 cycles. */
 static inline boolean Dem_ValidCycles(void)
 {
 #ifdef AOSAR_DEM_MONITOR_CHANGE_COUNT
-    /* ECUC_Dem_00936 permits several callbacks for the same event. */
-    for (uint32 i = 0u; i < (AOSAR_DEM_MONITOR_CHANGE_COUNT); ++i) {
-        const uint32 index = Aosar_DemMonitorChangeIndices[i];
-        if ((index >= (AOSAR_DEM_EVENT_COUNT)) ||
-            ((i > 0u) && (index < Aosar_DemMonitorChangeIndices[i - 1u]))) {
-            return FALSE;
-        }
+    if (!Dem_ValidChangeIndices(Aosar_DemMonitorChangeIndices,
+                                AOSAR_DEM_MONITOR_CHANGE_COUNT)) {
+        return FALSE;
     }
 #endif /* defined(AOSAR_DEM_MONITOR_CHANGE_COUNT) */
+#ifdef AOSAR_DEM_UDS_CHANGE_COUNT
+    if (!Dem_ValidChangeIndices(Aosar_DemUdsChangeIndices,
+                                AOSAR_DEM_UDS_CHANGE_COUNT)) {
+        return FALSE;
+    }
+#endif /* defined(AOSAR_DEM_UDS_CHANGE_COUNT) */
 #ifdef AOSAR_DEM_INDICATOR_COUNT
     if (!Dem_ValidIndicators()) {
         return FALSE;

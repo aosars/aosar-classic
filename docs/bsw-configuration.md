@@ -1674,6 +1674,28 @@ For `DemGeneral/DemSuppressionSupport` (ECUC_Dem_00793), omit
 table. Match the definition across host and target. No DMC layout
 change is needed.
 
+[Event UDS status change notifications](dem.md#event-uds-status-change-notifications)
+require native status. Put switches and index declarations in
+`Aosar_DemCycle_Cfg.h`. Declare functions and bind names in
+[Dem_Externals.h](../tests/integration/dem/native/Dem_Externals.h).
+The two bindings are independent. Omit unused settings.
+
+- For general notification, set `AOSAR_DEM_GENERAL_UDS_CHANGE` to
+  `STD_ON`. Define `AOSAR_DEM_GENERAL_UDS_CALLBACK` as the name of a
+  C function returning `Std_ReturnType`. Its parameters are the
+  `Dem_EventIdType` event ID followed by two `Dem_UdsStatusByteType`
+  values in old, new order.
+- For event callbacks, define `AOSAR_DEM_UDS_CHANGE_COUNT` (1 to 65535
+  bindings) and declare
+  `extern const uint16 Aosar_DemUdsChangeIndices[AOSAR_DEM_UDS_CHANGE_COUNT];`.
+  List zero-based event indices in nondecreasing order in the cycle source.
+  Repeated indices must be adjacent. Define `AOSAR_DEM_UDS_CHANGE_CALLBACKS`
+  as a brace initializer in matching order and of equal length. Each
+  function takes just the old and new bytes and returns `Std_ReturnType`.
+
+Match switches and counts on host and target. PreInit rejects null
+function pointers. The bindings add no DMC fields.
+
 [Monitor status change notifications](dem.md#monitor-status-change-notifications)
 require native status. Select the bindings in `Aosar_DemCycle_Cfg.h`.
 Declare functions and bind their names in

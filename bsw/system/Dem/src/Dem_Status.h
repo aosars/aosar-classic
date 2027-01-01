@@ -487,6 +487,17 @@ void Dem_RequestMonitorInit(uint32 index, Dem_InitMonitorReasonType reason);
 void Dem_DispatchMonitorInit(void);
 #endif /* defined(AOSAR_DEM_INIT_MONITOR_COUNT) */
 
+#ifdef DEM_UDS_NOTIFY
+/**
+ * @brief Notify bound listeners if the published event byte changed.
+ * @param[in] index Valid event table index.
+ * @param[in] before Previous event status including automatic WIR.
+ * @param[in] after New event status including automatic WIR.
+ */
+void Dem_NotifyUds(uint32 index, Dem_UdsStatusByteType before,
+                   Dem_UdsStatusByteType after);
+#endif /* defined(DEM_UDS_NOTIFY) */
+
 /** @brief Start with default UDS state and no deferred work. */
 void Dem_StatusPreInit(void);
 

@@ -48,6 +48,7 @@ string(CONCAT lamps "#define AOSAR_DEM_NVM_RECORD 98u\n"
     "#define AOSAR_DEM_NVM_INDICATOR_COUNT 6u")
 change("${block}" "${aging}" "${lamps}")
 accept_config()
+check_uds_changes(general)
 run_dem(OFF)
 run_dem(ON)
 reject_change("${cycle}" "0u, 7u, 255u" "0u, 7u, 7u" "${bad}")

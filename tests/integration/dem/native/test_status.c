@@ -3529,6 +3529,108 @@ static void test_bus(void)
 }
 
 /* Invalid DET probes must stop with code 70. */
+#if defined(AOSAR_DEM_GENERAL_UDS_CHANGE) || defined(AOSAR_DEM_UDS_CHANGE_COUNT)
+#include "uds_changes.h"
+
+#ifdef AOSAR_DEM_NVM_INDICATOR_COUNT
+static void test_uds_lamps(void)
+{
+    Dem_Init(NULL_PTR);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    expect_uds(1u, 0x50u, 0xa7u);
+    /* Automatic WIR keeps the published bit set across both requests. */
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetWIRStatus(1u, TRUE));
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetWIRStatus(1u, FALSE));
+    Dem_MainFunction();
+    no_more_uds();
+    clear(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
+    expect_uds(1u, 0xa7u, 0x50u);
+    report(11u, DEM_EVENT_STATUS_FAILED);
+    restart(7u);
+    expect_uds(11u, 0x50u, 0x2fu);
+    expect_uds(11u, 0x2fu, 0x6du);
+    report(11u, DEM_EVENT_STATUS_PASSED);
+    restart(0u);
+    expect_uds(11u, 0x6du, 0x2cu);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    restart(0u);
+    expect_uds(1u, 0x50u, 0u);
+    expect_uds(11u, 0x2cu, 0x04u);
+    expect_uds(1u, 0u, 0x40u);
+    no_more_uds();
+    Dem_Shutdown();
+}
+#else
+static void test_uds_changes(void)
+{
+    Dem_Init(NULL_PTR);
+#ifdef TEST_NULL_UDS
+    TEST_ASSERT_EQUAL_UINT8(0xffu, Dem_GetTranslationType(0u));
+    no_more_uds();
+    return;
+#endif /* defined(TEST_NULL_UDS) */
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    monitor(1u, 1u);
+    event(1u, 0x50u);
+    no_more_uds();
+    Dem_MainFunction();
+    expect_uds(1u, 0x50u, 0x27u);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    no_more_uds();
+    report(2u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    expect_uds(2u, 0x50u, 0x2fu);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    Dem_MainFunction();
+    expect_uds(1u, 0x27u, 0x26u);
+    /* The sibling still holds combined TF. WIR survives a clear. */
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetWIRStatus(1u, TRUE));
+    Dem_MainFunction();
+    expect_uds(1u, 0x26u, 0xa6u);
+    no_more_uds();
+    clear(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
+    expect_uds(1u, 0xa6u, 0xd0u);
+    expect_uds(2u, 0x2fu, 0x50u);
+    clear(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
+    no_more_uds();
+    Dem_Shutdown();
+}
+
+static void test_uds_order(void)
+{
+    report(65535u, DEM_EVENT_STATUS_FAILED);
+    Dem_Init(NULL_PTR);
+    no_more_uds();
+    Dem_MainFunction();
+    /* Event status is not masked by the user memory's 0x0f DTC mask. */
+    expect_uds(65535u, 0x50u, 0x2fu);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    restart(0u);
+    expect_uds(1u, 0x50u, 0x27u);
+    expect_uds(1u, 0x27u, 0x65u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ResetEventStatus(1u));
+    Dem_MainFunction();
+    expect_uds(1u, 0x65u, 0x64u);
+    no_more_uds();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetWIRStatus(1u, TRUE));
+    fail = TRUE;
+    Dem_Shutdown();
+    expect_uds(1u, 0x64u, 0xe4u);
+    no_more_uds();
+    const unsigned before = writes;
+    fail = FALSE;
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(before + 1u, writes);
+    boot();
+    no_more_uds();
+    Dem_Shutdown();
+}
+#endif /* defined(AOSAR_DEM_NVM_INDICATOR_COUNT) */
+#endif /* Event UDS notifications */
+
 int main(int argc, char **argv)
 {
     if (argc == 2) {
@@ -3803,6 +3905,18 @@ int main(int argc, char **argv)
         return (int)Dem_GetDTCOfEvent(0u, 1u, &value);
     }
     UNITY_BEGIN();
+#if defined(AOSAR_DEM_GENERAL_UDS_CHANGE) || defined(AOSAR_DEM_UDS_CHANGE_COUNT)
+#ifdef AOSAR_DEM_NVM_INDICATOR_COUNT
+    RUN_TEST(test_uds_lamps);
+#else
+    RUN_TEST(test_uds_changes);
+#ifdef TEST_NULL_UDS
+    return UNITY_END();
+#endif /* defined(TEST_NULL_UDS) */
+    RUN_TEST(test_uds_order);
+#endif /* defined(AOSAR_DEM_NVM_INDICATOR_COUNT) */
+    return UNITY_END();
+#endif /* Event UDS notifications */
 #ifdef AOSAR_DEM_ENABLE_CONDITION_COUNT
 #ifdef AOSAR_DEM_INIT_MONITOR_COUNT
 #ifdef AOSAR_DEM_MONITOR_CHANGE_COUNT

@@ -190,7 +190,8 @@ Dem_ResetEventDebounceStatus(Dem_EventIdType EventId,
  * @param[out] UDSStatusByte Non-null destination, unchanged on failure.
  * @retval E_OK The status was copied.
  * @retval E_NOT_OK Invalid phase, key or pointer.
- * @see SWS_Dem_91008
+ * @note A change callback can read the newly committed event byte here.
+ * @see SWS_Dem_91008, SWS_Dem_00016, SWS_Dem_01426
  */
 Std_ReturnType Dem_GetEventUdsStatus(Dem_EventIdType EventId,
                                      Dem_UdsStatusByteType *UDSStatusByte);

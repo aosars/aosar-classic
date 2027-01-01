@@ -22,10 +22,10 @@
 #define DEM_MONITOR_NOTIFY
 #endif /* General or event-specific notifications */
 #if defined(DEM_MONITOR_NOTIFY) || defined(AOSAR_DEM_MONITOR_FDC_COUNT) || \
-    defined(AOSAR_DEM_INIT_MONITOR_COUNT)
+    defined(AOSAR_DEM_INIT_MONITOR_COUNT) || defined(DEM_UDS_NOTIFY)
 #include "Dem_Externals.h"
 #include <stddef.h>
-#endif /* Application monitor callbacks */
+#endif /* Application callbacks */
 #include "Rte_Dem_Type.h"
 #include "SchM_Dem.h"
 #include "Std_Types.h"
@@ -121,6 +121,29 @@ _Static_assert(DEM_TABLE_LENGTH(Dem_MonitorChanges) ==
 #include "Dem_MemMap.h"
 #endif /* defined(DEM_MONITOR_NOTIFY) */
 
+#ifdef DEM_UDS_NOTIFY
+#define DEM_START_SEC_CONST_UNSPECIFIED
+#include "Dem_MemMap.h"
+
+#ifdef AOSAR_DEM_GENERAL_UDS_CHANGE
+typedef Std_ReturnType (*Dem_GeneralUdsType)(Dem_EventIdType id,
+                                             Dem_UdsStatusByteType before,
+                                             Dem_UdsStatusByteType after);
+static const Dem_GeneralUdsType Dem_GeneralUds = AOSAR_DEM_GENERAL_UDS_CALLBACK;
+#endif /* defined(AOSAR_DEM_GENERAL_UDS_CHANGE) */
+#ifdef AOSAR_DEM_UDS_CHANGE_COUNT
+typedef Std_ReturnType (*Dem_UdsChangeType)(Dem_UdsStatusByteType before,
+                                            Dem_UdsStatusByteType after);
+static const Dem_UdsChangeType Dem_UdsChanges[] =
+    AOSAR_DEM_UDS_CHANGE_CALLBACKS;
+_Static_assert(DEM_TABLE_LENGTH(Dem_UdsChanges) == (AOSAR_DEM_UDS_CHANGE_COUNT),
+               "Invalid Dem UDS change callbacks");
+#endif /* defined(AOSAR_DEM_UDS_CHANGE_COUNT) */
+
+#define DEM_STOP_SEC_CONST_UNSPECIFIED
+#include "Dem_MemMap.h"
+#endif /* defined(DEM_UDS_NOTIFY) */
+
 #define DEM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Dem_MemMap.h"
 
@@ -196,6 +219,49 @@ static void Dem_ClearProgress(uint32 index)
 #endif /* Both Dem class counts are zero */
 }
 
+#if defined(AOSAR_DEM_MONITOR_CHANGE_COUNT) || \
+    defined(AOSAR_DEM_INIT_MONITOR_COUNT) || defined(AOSAR_DEM_UDS_CHANGE_COUNT)
+/* First binding at or above the event index, or count if none. */
+static uint32 Dem_FirstBinding(const uint16 *indices, uint32 count,
+                               uint32 index)
+{
+    uint32 low = 0u;
+    uint32 high = count;
+    while (low < high) {
+        const uint32 mid = low + ((high - low) / 2u);
+        if (indices[mid] < index) {
+            low = mid + 1u;
+        } else {
+            high = mid;
+        }
+    }
+    return low;
+}
+#endif /* Event-specific callback tables */
+
+#ifdef DEM_UDS_NOTIFY
+void Dem_NotifyUds(uint32 index, Dem_UdsStatusByteType before,
+                   Dem_UdsStatusByteType after)
+{
+    if (before == after) {
+        return;
+    }
+    /* SWS_Dem_01426, 00016. Each member reports its own event byte. */
+#ifdef AOSAR_DEM_GENERAL_UDS_CHANGE
+    (void)Dem_GeneralUds(Aosar_DemEvents[index].EventId, before, after);
+#endif /* defined(AOSAR_DEM_GENERAL_UDS_CHANGE) */
+#ifdef AOSAR_DEM_UDS_CHANGE_COUNT
+    uint32 slot = Dem_FirstBinding(Aosar_DemUdsChangeIndices,
+                                   AOSAR_DEM_UDS_CHANGE_COUNT, index);
+    while ((slot < (AOSAR_DEM_UDS_CHANGE_COUNT)) &&
+           (Aosar_DemUdsChangeIndices[slot] == index)) {
+        (void)Dem_UdsChanges[slot](before, after);
+        ++slot;
+    }
+#endif /* defined(AOSAR_DEM_UDS_CHANGE_COUNT) */
+}
+#endif /* defined(DEM_UDS_NOTIFY) */
+
 #ifdef DEM_MONITOR_NOTIFY
 /* SWS_Dem_01281, 01282, 01289. Notify synchronously after publishing the
  * new monitor byte. Neither early reports nor UDS processing replay it. */
@@ -208,17 +274,8 @@ static void Dem_NotifyMonitor(uint32 index, Dem_MonitorStatusType previous)
     (void)Dem_GeneralChange(Aosar_DemEvents[index].EventId);
 #endif /* defined(AOSAR_DEM_GENERAL_MONITOR_CHANGE) */
 #ifdef AOSAR_DEM_MONITOR_CHANGE_COUNT
-    /* Find the first matching row, then visit all bindings in table order. */
-    uint32 low = 0u;
-    uint32 high = AOSAR_DEM_MONITOR_CHANGE_COUNT;
-    while (low < high) {
-        const uint32 mid = low + ((high - low) / 2u);
-        if (Aosar_DemMonitorChangeIndices[mid] < index) {
-            low = mid + 1u;
-        } else {
-            high = mid;
-        }
-    }
+    uint32 low = Dem_FirstBinding(Aosar_DemMonitorChangeIndices,
+                                  AOSAR_DEM_MONITOR_CHANGE_COUNT, index);
     while ((low < (AOSAR_DEM_MONITOR_CHANGE_COUNT)) &&
            (Aosar_DemMonitorChangeIndices[low] == index)) {
         (void)Dem_MonitorChanges[low]();
@@ -340,23 +397,13 @@ Std_ReturnType Dem_SetEnableCondition(uint8 EnableConditionID,
 #ifdef AOSAR_DEM_INIT_MONITOR_COUNT
 void Dem_RequestMonitorInit(uint32 index, Dem_InitMonitorReasonType reason)
 {
-    /* Store one byte per binding even for a sparse event catalogue. */
-    uint32 low = 0u;
-    uint32 high = AOSAR_DEM_INIT_MONITOR_COUNT;
-    while (low < high) {
-        const uint32 mid = low + ((high - low) / 2u);
-        const uint32 event = Aosar_DemInitMonitorIndices[mid];
-        if (event == index) {
-            /* SWS_Dem_01046. The smaller nonzero reason wins. */
-            if ((Dem_InitReasons[mid] == 0u) || (reason < Dem_InitReasons[mid])) {
-                Dem_InitReasons[mid] = reason;
-            }
-            break;
-        }
-        if (event < index) {
-            low = mid + 1u;
-        } else {
-            high = mid;
+    const uint32 slot = Dem_FirstBinding(Aosar_DemInitMonitorIndices,
+                                         AOSAR_DEM_INIT_MONITOR_COUNT, index);
+    if ((slot < (AOSAR_DEM_INIT_MONITOR_COUNT)) &&
+        (Aosar_DemInitMonitorIndices[slot] == index)) {
+        /* SWS_Dem_01046. The smaller nonzero reason wins. */
+        if ((Dem_InitReasons[slot] == 0u) || (reason < Dem_InitReasons[slot])) {
+            Dem_InitReasons[slot] = reason;
         }
     }
 }
@@ -391,6 +438,20 @@ void Dem_PreInit(void)
     } else if (!Dem_ValidConfig()) {
         Dem_Error(0x01u, DEM_E_INIT_FAILED);
     } else {
+#ifdef AOSAR_DEM_GENERAL_UDS_CHANGE
+        if (Dem_GeneralUds == NULL) {
+            Dem_Error(0x01u, DEM_E_INIT_FAILED);
+            return;
+        }
+#endif /* defined(AOSAR_DEM_GENERAL_UDS_CHANGE) */
+#ifdef AOSAR_DEM_UDS_CHANGE_COUNT
+        for (uint32 i = 0u; i < (AOSAR_DEM_UDS_CHANGE_COUNT); ++i) {
+            if (Dem_UdsChanges[i] == NULL) {
+                Dem_Error(0x01u, DEM_E_INIT_FAILED);
+                return;
+            }
+        }
+#endif /* defined(AOSAR_DEM_UDS_CHANGE_COUNT) */
 #ifdef AOSAR_DEM_GENERAL_MONITOR_CHANGE
         if (Dem_GeneralChange == NULL) {
             Dem_Error(0x01u, DEM_E_INIT_FAILED);

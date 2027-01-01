@@ -11,6 +11,39 @@
 
 #include "Std_Types.h"
 
+#if defined(AOSAR_DEM_GENERAL_UDS_CHANGE) || defined(AOSAR_DEM_UDS_CHANGE_COUNT)
+#include "Rte_Dem_Type.h"
+
+/**
+ * @name Event UDS status change listeners
+ * @brief Read the new event byte during notification and return E_OK.
+ * @see SWS_Dem_00259, SWS_Dem_91006
+ * @{
+ */
+#ifdef AOSAR_DEM_GENERAL_UDS_CHANGE
+/** @brief Observe every changed event by ID. */
+Std_ReturnType App_DemGeneralTriggerOnEventUdsStatus(
+    Dem_EventIdType id, Dem_UdsStatusByteType before,
+    Dem_UdsStatusByteType after);
+#define AOSAR_DEM_GENERAL_UDS_CALLBACK App_DemGeneralTriggerOnEventUdsStatus
+#endif /* defined(AOSAR_DEM_GENERAL_UDS_CHANGE) */
+#ifdef AOSAR_DEM_UDS_CHANGE_COUNT
+/** @brief First listener for the low voltage event. */
+Std_ReturnType Supply_DemTriggerOnEventUdsStatus(Dem_UdsStatusByteType before,
+                                                Dem_UdsStatusByteType after);
+/** @brief Second listener for the same event. */
+Std_ReturnType Log_DemTriggerOnEventUdsStatus(Dem_UdsStatusByteType before,
+                                             Dem_UdsStatusByteType after);
+/** @brief Monitor the user memory event independently of primary. */
+Std_ReturnType Service_DemTriggerOnEventUdsStatus(Dem_UdsStatusByteType before,
+                                                 Dem_UdsStatusByteType after);
+#define AOSAR_DEM_UDS_CHANGE_CALLBACKS                              \
+    { Supply_DemTriggerOnEventUdsStatus, Log_DemTriggerOnEventUdsStatus, \
+      Service_DemTriggerOnEventUdsStatus }
+#endif /* defined(AOSAR_DEM_UDS_CHANGE_COUNT) */
+/** @} */
+#endif /* Event UDS callbacks */
+
 #ifdef AOSAR_DEM_GENERAL_MONITOR_CHANGE
 #include "Rte_Dem_Type.h"
 /** @brief Read the changed monitor by event ID. Always return E_OK. */

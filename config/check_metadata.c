@@ -83,6 +83,10 @@ _Static_assert((NVM_DEV_ERROR_DETECT) == AOSAR_EXPECTED_NVM_DET,
 #endif /* (NVM_DEV_ERROR_DETECT) != (AOSAR_EXPECTED_NVM_DET) */
 #endif /* defined(AOSAR_EXPECTED_NVM_DET) */
 #ifdef AOSAR_NATIVE_DEM_STATUS
+#ifdef AOSAR_DEM_UDS_CHANGE_COUNT
+_Static_assert(AOSAR_TYPE_IS(&Aosar_DemUdsChangeIndices[0], const uint16 *),
+               "Invalid Dem UDS change index type");
+#endif /* defined(AOSAR_DEM_UDS_CHANGE_COUNT) */
 #ifdef AOSAR_DEM_MONITOR_CHANGE_COUNT
 _Static_assert(AOSAR_TYPE_IS(&Aosar_DemMonitorChangeIndices[0], const uint16 *),
                "Invalid Dem monitor change index type");
