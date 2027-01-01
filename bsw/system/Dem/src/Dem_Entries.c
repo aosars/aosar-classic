@@ -425,11 +425,11 @@ static boolean Dem_FilterReady(uint8 api, uint8 client, boolean provided)
 
 static boolean Dem_FilterMatch(uint32 dtc, uint8 *status, sint8 *fdc)
 {
-#ifdef AOSAR_DEM_DTC_SUPPRESSION
+#ifdef DEM_HAS_HIDDEN_DTCS
     if (Dem_DtcSuppressed(dtc)) {
         return FALSE;
     }
-#endif /* defined(AOSAR_DEM_DTC_SUPPRESSION) */
+#endif /* defined(DEM_HAS_HIDDEN_DTCS) */
     if (Dem_MemoryOf(dtc) != Dem_Filter.Memory) {
         return FALSE;
     }
@@ -611,11 +611,11 @@ Std_ReturnType Dem_GetDTCByOccurrenceTime(uint8 ClientId,
     /* Choose among visible ranks without renumbering hidden residents.
      * Latest failure follows slot order, independent of the first rank. */
     for (uint32 i = 0u; i < primary->Count; ++i) {
-#ifdef AOSAR_DEM_DTC_SUPPRESSION
+#ifdef DEM_HAS_HIDDEN_DTCS
         if (Dem_DtcSuppressed(primary->Codes[i])) {
             continue;
         }
-#endif /* defined(AOSAR_DEM_DTC_SUPPRESSION) */
+#endif /* defined(DEM_HAS_HIDDEN_DTCS) */
         const uint8 rank = confirmed ? Dem_Ranks[i].Confirmed : Dem_Ranks[i].Failed;
         if ((rank != 0u) && ((best == 0u) ||
             (first ? (rank < best) : (!confirmed || (rank > best))))) {

@@ -458,6 +458,44 @@ static void test_busy_startup(void)
 #endif /* (DEM_DEV_ERROR_DETECT) == STD_OFF */
 #endif /* !defined(AOSAR_DEM_NVM_STATE_VERSION) */
 
+static void test_availability(void)
+{
+    boolean available = FALSE;
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetEventAvailable(1u, &available));
+    TEST_ASSERT_FALSE(available);
+#endif /* DET off */
+    Dem_Init(NULL_PTR);
+    for (uint32 i = 0u; i < AOSAR_DEM_EVENT_COUNT; ++i) {
+        available = FALSE;
+        TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetEventAvailable(
+            Aosar_DemEvents[i].EventId, &available));
+        TEST_ASSERT_TRUE(available);
+    }
+#ifdef AOSAR_DEM_UNAVAILABLE_EVENT_COUNT
+    available = TRUE;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetEventAvailable(4u, &available));
+    TEST_ASSERT_FALSE(available);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_SetEventStatus(22u, DEM_EVENT_STATUS_FAILED));
+    available = TRUE;
+#endif /* defined(AOSAR_DEM_UNAVAILABLE_EVENT_COUNT) */
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetEventAvailable(3u, &available));
+    TEST_ASSERT_TRUE(available);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetEventAvailable(0u, &available));
+    TEST_ASSERT_TRUE(available);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetEventAvailable(1u, NULL_PTR));
+#endif /* DET off */
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(0u, writes);
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    available = FALSE;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetEventAvailable(1u, &available));
+    TEST_ASSERT_FALSE(available);
+#endif /* DET off */
+}
+
 static void test_queue(void)
 {
     TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_ReadBlock(42u, NULL_PTR));
@@ -885,6 +923,10 @@ int main(int argc, char **argv)
             return (int)Dem_SetEventStatus(2u, DEM_EVENT_STATUS_PREFAILED);
         }
         Dem_DebouncingStateType state = 0u;
+        boolean available = FALSE;
+        if (strcmp(argv[1], "cold_available") == 0) {
+            return (int)Dem_GetEventAvailable(1u, &available);
+        }
         if (strcmp(argv[1], "cold_monitor_reset") == 0) {
             return (int)Dem_ResetMonitorStatus(1u);
         }
@@ -912,6 +954,16 @@ int main(int argc, char **argv)
             return (int)Dem_SetEventStatus(2u, DEM_EVENT_STATUS_PREFAILED);
         }
         Dem_Init(NULL_PTR);
+        if (strcmp(argv[1], "available_id") == 0) {
+            return (int)Dem_GetEventAvailable(3u, &available);
+        }
+        if (strcmp(argv[1], "available_null") == 0) {
+            return (int)Dem_GetEventAvailable(1u, NULL_PTR);
+        }
+        if (strcmp(argv[1], "late_available") == 0) {
+            Dem_Shutdown();
+            return (int)Dem_GetEventAvailable(1u, &available);
+        }
         if (strcmp(argv[1], "monitor_reset_id") == 0) {
             return (int)Dem_ResetMonitorStatus(3u);
         }
@@ -950,6 +1002,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_busy_startup);
 #endif /* (DEM_DEV_ERROR_DETECT) == STD_OFF */
 #endif /* !defined(AOSAR_DEM_NVM_STATE_VERSION) */
+    RUN_TEST(test_availability);
     RUN_TEST(test_queue);
     RUN_TEST(test_temporary);
     RUN_TEST(test_monitor_reset);

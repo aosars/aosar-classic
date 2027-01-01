@@ -13,8 +13,8 @@
 
 ## 矩阵读法
 
-1965 个独立条目涵盖 325 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
-ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。231 个主机绑定按定义去重，
+1972 个独立条目涵盖 326 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
+ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。232 个主机绑定按定义去重，
 多个实例只计一次。这些数量不能换算为合规率。未列出的条款仍待评审。
 
 | 模块 | 条目 | 接口定义 | 主机绑定 | H | P | D | G | V | N |
@@ -27,14 +27,14 @@ ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调�
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 631 | 73 | 73 | 368 | 244 | 1 | 8 | 0 | 10 |
+| Dem | 638 | 74 | 74 | 368 | 252 | 1 | 8 | 0 | 9 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | 跨模块 | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| 合计 | 1965 | 325 | 231 | 1312 | 426 | 2 | 189 | 10 | 26 |
+| 合计 | 1972 | 326 | 232 | 1312 | 434 | 2 | 189 | 10 | 25 |
 
 核查 MISRA C:2025 D3.1 时，按条目查组、实现和测试，反向按源码路径筛选，
 对照契约确认具体行为。变更评审还应覆盖辅助函数和被裁剪的路径。
@@ -1484,6 +1484,15 @@ E22 覆盖 [UDS DTC 状态筛选](dem.zh-CN.md#uds-dtc-状态筛选)。
 00412 和 00787）。三个接口及 00057、01363、01263 保留 P，限串行客户端 0、UDS、
 单个存储区集合和同步完成。就绪组筛选尚未实现。
 
+E34 覆盖[静态事件可用性](dem.zh-CN.md#事件可用性)。
+`test_availability` 验证有无排除表时的原生查询、运行阶段、无效事件号、失败不改输出及无额外写入。
+`check_stop.cmake` 核对 DET 服务号 0xBE（E01、00124 和 00368）。
+`test_excluded_events` 验证不可用事件的上报、监测器、去抖、UDS、DTC 和记录服务。
+`test_monitor_words` 区分事件可用性、使能条件与 DTC 设置。
+`test_variant_visibility` 验证按存储区抑制、显式标志变化和筛选（E22）。
+检查器拒绝重叠或乱序的键，以及仍有可用成员指向的变体隐藏码。
+E34 限于固定配置，未支持运行时切换、组件和构建后变体，保留 P。生成器须检查原始 ECUC 引用。
+
 E33 的[携带监测数据上报](dem.zh-CN.md#携带监测数据上报)复用标准上报流程。
 `test_monitor_words` 和 `test_timer_words` 覆盖两种接口误用、使能条件、DTC 设置、
 预上报、计时到期、组合成员、跨区同码和 255 次重复引用。`test_early_words`
@@ -1609,7 +1618,7 @@ ECUC_Dem_00720 仅接受一种配置，保留 P。
 不调用 FDC 回调。`test_sparse_record_filter` 覆盖 65,535 行表及扩展记录重试，
 `test_hidden_frames` 检查隐藏时仍采集、解除抑制后继续读取。
 `test_occurrence_time` 和 `test_full_range` 验证可见码的顺序和置换。
-01101 只覆盖现有 UDS 服务，保留 P。动态事件可用性（00915）和 OBD（00653）为 N。
+01101 只覆盖现有 UDS 服务，保留 P。E34 覆盖成员不可用时的静态抑制（00915，P）。OBD 仍为 N（00653）。
 
 `test_fdc_limits` 遍历 0～127。`test_fdc_filter` 交替调用三个枚举接口（00228，H），
 验证两种去抖算法以及组合成员达到 127 时排除整个码。同步接口（00227）保留 P。
@@ -1799,6 +1808,7 @@ SWS_Dem_00395 和 SWS_Dem_01361 保留 P，
 | E31 | H | [SWS_Dem_01249][E31] | 清除未分配 DTC 的事件 |
 | E32 | P | [SWS_Dem_00475][E32] | 事件数据变化通知 |
 | E33 | P | [SWS_Dem_91037][E33] | 携带监测数据上报 |
+| E34 | P | [SWS_Dem_91040][E34] | 静态事件可用性 |
 | V01 | H | [SWS_NvM_00195][V01] | 单块队列与请求结果 |
 
 [E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
@@ -1832,6 +1842,7 @@ SWS_Dem_00395 和 SWS_Dem_01361 保留 P，
 [E31]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=101
 [E32]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=151
 [E33]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=272
+[E34]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=261
 [E16]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=262
 [E14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=263
 [V01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf#page=86

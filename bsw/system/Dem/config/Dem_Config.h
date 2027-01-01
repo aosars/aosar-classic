@@ -333,6 +333,96 @@ static inline boolean Dem_IsStored(const Aosar_DemEventConfigType *event)
 }
 #endif /* (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u */
 
+/* Keep excluded IDs out of active event, debounce and storage rows.
+ * Only the availability query distinguishes them from unknown IDs. */
+#ifdef AOSAR_DEM_UNAVAILABLE_EVENT_COUNT
+_Static_assert(((AOSAR_DEM_UNAVAILABLE_EVENT_COUNT) > 0u) &&
+                   ((uint64)(AOSAR_DEM_UNAVAILABLE_EVENT_COUNT) <=
+                    (65535u - (AOSAR_DEM_EVENT_COUNT))) &&
+                   ((sizeof(Aosar_DemUnavailableEvents) /
+                     sizeof(Aosar_DemUnavailableEvents[0])) ==
+                    (AOSAR_DEM_UNAVAILABLE_EVENT_COUNT)),
+               "Invalid Dem unavailable event count");
+
+static inline boolean Dem_ContainsKey(const uint16 *keys, uint32 count,
+                                      uint32 key)
+{
+    uint32 low = 0u;
+    uint32 high = count;
+    while (low < high) {
+        const uint32 mid = low + ((high - low) / 2u);
+        if (keys[mid] < key) {
+            low = mid + 1u;
+        } else {
+            high = mid;
+        }
+    }
+    return (low < count) && (keys[low] == key);
+}
+#endif /* defined(AOSAR_DEM_UNAVAILABLE_EVENT_COUNT) */
+
+static inline boolean Dem_UnavailableEvent(uint32 id)
+{
+#ifdef AOSAR_DEM_UNAVAILABLE_EVENT_COUNT
+    return Dem_ContainsKey(Aosar_DemUnavailableEvents,
+                           AOSAR_DEM_UNAVAILABLE_EVENT_COUNT, id);
+#else
+    (void)id;
+    return FALSE;
+#endif /* defined(AOSAR_DEM_UNAVAILABLE_EVENT_COUNT) */
+}
+
+#ifdef AOSAR_DEM_UNAVAILABLE_DTC_COUNT
+#if !defined(AOSAR_NATIVE_DEM_DTC) || !defined(AOSAR_DEM_UNAVAILABLE_EVENT_COUNT)
+#error "Unavailable Dem DTCs require DTCs and unavailable events"
+#else
+_Static_assert(((AOSAR_DEM_UNAVAILABLE_DTC_COUNT) > 0u) &&
+                   ((uint64)(AOSAR_DEM_UNAVAILABLE_DTC_COUNT) <=
+                    (AOSAR_DEM_UNAVAILABLE_EVENT_COUNT)) &&
+                   ((uint64)(AOSAR_DEM_UNAVAILABLE_DTC_COUNT) <=
+                    (AOSAR_DEM_DTC_COUNT)) &&
+                   (DEM_TABLE_LENGTH(Aosar_DemUnavailableDtcs) ==
+                    (AOSAR_DEM_UNAVAILABLE_DTC_COUNT)),
+               "Invalid Dem unavailable DTC count");
+static inline boolean Dem_UnavailableDtc(uint32 dtc)
+{
+    return Dem_ContainsKey(Aosar_DemUnavailableDtcs,
+                           AOSAR_DEM_UNAVAILABLE_DTC_COUNT, dtc);
+}
+#endif /* Availability prerequisites */
+#endif /* defined(AOSAR_DEM_UNAVAILABLE_DTC_COUNT) */
+
+#ifdef AOSAR_DEM_UNAVAILABLE_EVENT_COUNT
+/* Active rows and links have already been validated. A combined DTC
+ * stays visible while at least one member remains available. */
+static inline boolean Dem_ValidAvailability(void)
+{
+    uint32 previous = 0u;
+    for (uint32 i = 0u; i < (AOSAR_DEM_UNAVAILABLE_EVENT_COUNT); ++i) {
+        const uint32 id = Aosar_DemUnavailableEvents[i];
+        if ((id <= previous) || (Dem_FindEvent(id) < (AOSAR_DEM_EVENT_COUNT))) {
+            return FALSE;
+        }
+        previous = id;
+    }
+#ifdef AOSAR_DEM_UNAVAILABLE_DTC_COUNT
+    for (uint32 i = 0u; i < (AOSAR_DEM_UNAVAILABLE_DTC_COUNT); ++i) {
+        const uint32 dtc = Aosar_DemUnavailableDtcs[i];
+        if ((dtc >= (AOSAR_DEM_DTC_COUNT)) ||
+            ((i != 0u) && (dtc <= Aosar_DemUnavailableDtcs[i - 1u]))) {
+            return FALSE;
+        }
+    }
+    for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
+        if (Dem_UnavailableDtc(Aosar_DemEventDtcs[i].DtcIndex)) {
+            return FALSE;
+        }
+    }
+#endif /* defined(AOSAR_DEM_UNAVAILABLE_DTC_COUNT) */
+    return TRUE;
+}
+#endif /* defined(AOSAR_DEM_UNAVAILABLE_EVENT_COUNT) */
+
 /* Slots follow the stored subset in event order. Validate each class
  * before using it to decide whether a slot is required. */
 static inline boolean Dem_ValidConfig(void)
@@ -397,6 +487,11 @@ static inline boolean Dem_ValidConfig(void)
 #endif /* defined(DEM_HAS_COUNTER_SLOTS) */
         }
     }
+#ifdef AOSAR_DEM_UNAVAILABLE_EVENT_COUNT
+    if (!Dem_ValidAvailability()) {
+        return FALSE;
+    }
+#endif /* defined(AOSAR_DEM_UNAVAILABLE_EVENT_COUNT) */
 #ifdef AOSAR_DEM_MONITOR_FDC_COUNT
     if (readers != (AOSAR_DEM_MONITOR_FDC_COUNT)) {
         return FALSE;

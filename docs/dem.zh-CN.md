@@ -72,6 +72,25 @@ cmake --build .build/dem --target aosar_check_config aosar_dem
    写失败时冻结整块镜像，重新启动前再次调用下电接口。有效记录未变时跳过写入。
    模拟重启时重新执行 PreInit 和 Init。
 
+## 事件可用性
+
+在 `Dem_Init` 后调用 `Dem_GetEventAvailable(id, &available)`（0xBE）。
+原生绑定读取[当前变体配置](bsw-configuration.zh-CN.md#配置器生成的-dem-事件表)，
+无需关联 DTC 或已有存储条目。
+
+| 事件号 | 返回值 | 输出 |
+| --- | --- | --- |
+| 可用事件，包括没有关联 DTC 的事件 | `E_OK` | `TRUE` |
+| 已知但在本变体中排除 | `E_OK` | `FALSE` |
+| 未知或零 | `E_NOT_OK` | 保持原值 |
+
+空指针或非运行阶段调用也会失败。使能条件、DTC 设置、记录锁和显式抑制均不改变事件可用性。
+被排除的事件没有监测器状态、历史、回调或存储。对它上报或调用普通事件服务返回
+`E_NOT_OK`，不会向 DET 报告无效事件号。组清除只处理可用成员。
+所有成员都不可用时，参见 [DTC 抑制](#dtc-抑制)。
+
+本配置在编译时固定可用性，未实现 `Dem_SetEventAvailable`、组件状态或构建后变体切换。
+
 ## 复位本循环尚未完成测试的监测器
 
 初始化后调用 `Dem_ResetMonitorStatus(id)`，清除监测器的测试失败位，并复位该事件的
@@ -587,7 +606,7 @@ DMC v9～v26 保存槽顺序，未单独保存首次失败和确认顺序。启�
 
 [编译前](bsw-configuration.zh-CN.md#配置器生成的-dem-事件表)启用 `DemSuppressionSupport`。
 先用 `Dem_SelectDTC` 选择一个 UDS 码和存储区，调用 `Dem_SetDTCSuppression(0u, TRUE)`
-隐藏该码，传入 `FALSE` 恢复显示。`Dem_GetDTCSuppression(0u, &hidden)` 读取显式抑制位，
+隐藏该码，传入 `FALSE` 解除显式抑制。`Dem_GetDTCSuppression(0u, &hidden)` 读取显式抑制位，
 已配置但没有事件映射的码也可读写。两个接口均拒绝组码，清除待决时返回 `DEM_BUSY`。
 未选码时与[状态查询](#dtc-严重度与功能单元)处理一致。
 
@@ -603,7 +622,9 @@ DMC v9～v26 保存槽顺序，未单独保存首次失败和确认顺序。启�
 - 事件上报、按事件读取、采集、置换和 NvM 写入照常进行。物理槽数和配置掩码不变。
   每个配置码占一位，合计向上取整到整字节，预初始化时复位，不写入 DMC。
 
-本主机配置只处理显式抑制，事件可用性、OBD 和 J1939 报告不在范围内。
+若某 DTC 的全部成员在当前变体中都不可用，即使未启用显式抑制，Dem 也会隐藏该码。
+解除显式抑制无法使它重新显示。组合码只要还有一个可用成员，就不会因变体而隐藏。
+原本没有关联事件的 DTC 保留既有行为。OBD 和 J1939 报告不在范围内。
 
 ## UDS DTC 状态筛选
 

@@ -219,14 +219,15 @@ Dem_DtcFdcType Dem_DtcFdc(uint32 dtc);
  */
 boolean Dem_DtcStatus(uint32 dtc, uint8 *status);
 
-#ifdef AOSAR_DEM_DTC_SUPPRESSION
+#if defined(AOSAR_DEM_DTC_SUPPRESSION) || defined(AOSAR_DEM_UNAVAILABLE_DTC_COUNT)
+#define DEM_HAS_HIDDEN_DTCS
 /**
  * @brief Check diagnostic visibility without affecting event processing.
  * @param[in] dtc Valid DTC table index in any origin.
- * @return TRUE if the client has suppressed this code.
+ * @return TRUE for an explicit suppression or an unavailable code.
  */
 boolean Dem_DtcSuppressed(uint32 dtc);
-#endif /* defined(AOSAR_DEM_DTC_SUPPRESSION) */
+#endif /* Explicit suppression or static unavailability */
 
 /**
  * @brief Check the active client.

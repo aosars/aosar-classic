@@ -9,6 +9,7 @@
 #include "Dem.h"
 #include "Aosar_Dem.h"
 #include <Aosar_DemDtc_Cfg.h>
+#include <Dem_Cfg.h>
 #include "Rte_Dem_Type.h"
 #include "SchM_Dem.h"
 #include "Std_Types.h"
@@ -149,11 +150,17 @@ static void test_monitor_words(void)
         65535u, DEM_EVENT_STATUS_PREFAILED, 0u, 0u));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_SetEventStatusWithMonitorData(
         3u, DEM_EVENT_STATUS_FAILED, 0u, 0u));
+    boolean available = FALSE;
     TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCSetting(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetEventAvailable(2u, &available));
+    TEST_ASSERT_TRUE(available);
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_SetEventStatusWithMonitorData(
         2u, DEM_EVENT_STATUS_FAILED, 0u, 0u));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCSetting(0u));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetEnableCondition(0u, FALSE));
+    available = FALSE;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetEventAvailable(2u, &available));
+    TEST_ASSERT_TRUE(available);
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_SetEventStatusWithMonitorData(
         2u, DEM_EVENT_STATUS_PASSED, 0u, 0u));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetEnableCondition(0u, TRUE));
@@ -756,9 +763,104 @@ static void test_full_range(void)
 #include "clear_allowed.h"
 #endif /* defined(AOSAR_DEM_CLEAR_ALLOWED_COUNT) */
 
+#ifdef AOSAR_DEM_UNAVAILABLE_EVENT_COUNT
+static void availability(uint16 id, boolean expected)
+{
+    boolean value = !expected;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetEventAvailable(id, &value));
+    TEST_ASSERT_EQUAL(expected, value);
+}
+
+static void test_excluded_events(void)
+{
+    availability(1u, TRUE);
+    availability(3u, FALSE);
+    availability(12u, FALSE);
+    availability(65533u, FALSE);
+    availability(65534u, TRUE);
+    availability(65535u, TRUE);
+    uint8 byte = 0x5au;
+    uint16 size = 1u;
+    sint8 fdc = 42;
+    uint32 dtc = 42u;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_SetEventStatus(3u, DEM_EVENT_STATUS_FAILED));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetMonitorStatus(3u, &byte));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_ResetMonitorStatus(3u));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetEventUdsStatus(3u, &byte));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_ResetEventStatus(3u));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetFaultDetectionCounter(3u, &fdc));
+    TEST_ASSERT_EQUAL_INT8(42, fdc);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_GetDebouncingOfEvent(3u, &byte));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_ResetEventDebounceStatus(
+        3u, DEM_DEBOUNCE_STATUS_RESET));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_SetWIRStatus(3u, TRUE));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_SetEventConfirmationThresholdCounter(3u, 1u));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetDTCOfEvent(3u, DEM_DTC_FORMAT_UDS, &dtc));
+    TEST_ASSERT_EQUAL_UINT32(42u, dtc);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_GetEventExtendedDataRecordEx(3u, 1u, &byte, &size));
+    TEST_ASSERT_EQUAL_UINT16(1u, size);
+    TEST_ASSERT_EQUAL_UINT8(0x5au, byte);
+    Dem_MainFunction();
+    memory(PRIMARY, 0u, FALSE);
+    memory(SERVICE, 0u, FALSE);
+}
+
+static void test_variant_visibility(void)
+{
+    selected(SERVICE, URGENT);
+    uint8 value = 0xa5u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetDTCSelectionResult(0u));
+#ifdef AOSAR_DEM_DTC_SUPPRESSION
+    boolean suppressed = TRUE;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetDTCSuppression(0u, &suppressed));
+    TEST_ASSERT_FALSE(suppressed);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetDTCSuppression(0u, TRUE));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetDTCSuppression(0u, &suppressed));
+    TEST_ASSERT_TRUE(suppressed);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetDTCSuppression(0u, FALSE));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetDTCSuppression(0u, &suppressed));
+    TEST_ASSERT_FALSE(suppressed);
+#endif /* defined(AOSAR_DEM_DTC_SUPPRESSION) */
+    TEST_ASSERT_EQUAL_UINT8(DEM_WRONG_DTC, Dem_GetStatusOfDTC(0u, &value));
+    TEST_ASSERT_EQUAL_UINT8(DEM_WRONG_DTC, Dem_GetFunctionalUnitOfDTC(0u, &value));
+    TEST_ASSERT_EQUAL_UINT8(DEM_WRONG_DTC, Dem_GetSeverityOfDTC(&value, 0u));
+    TEST_ASSERT_EQUAL_UINT8(0xa5u, value);
+    TEST_ASSERT_EQUAL_UINT8(DEM_WRONG_DTC, Dem_ClearDTC(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetDTCFilter(0u, 0u, DEM_DTC_FORMAT_UDS,
+                                                  SERVICE, FALSE, 0u, FALSE));
+    uint16 count = 0u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetNumberOfFilteredDTC(0u, &count));
+    TEST_ASSERT_EQUAL_UINT16(1u, count);
+    availability(65535u, TRUE);
+    availability(12u, FALSE);
+    uint32 code = 0u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetNextFilteredDTC(0u, &code, &value));
+    TEST_ASSERT_EQUAL_UINT32(GROUP_CODE, code);
+    selected(PRIMARY, URGENT);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetStatusOfDTC(0u, &value));
+    selected(PRIMARY, GROUP_CODE);
+#ifdef AOSAR_DEM_DTC_SUPPRESSION
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetDTCSuppression(0u, TRUE));
+#endif /* defined(AOSAR_DEM_DTC_SUPPRESSION) */
+    availability(1u, TRUE);
+    fail_event(1u);
+    availability(2u, TRUE);
+    memory(PRIMARY, 1u, FALSE);
+}
+#endif /* defined(AOSAR_DEM_UNAVAILABLE_EVENT_COUNT) */
+
 int main(void)
 {
     UNITY_BEGIN();
+#ifdef AOSAR_DEM_UNAVAILABLE_EVENT_COUNT
+    RUN_TEST(test_excluded_events);
+    RUN_TEST(test_variant_visibility);
+    return UNITY_END();
+#endif /* defined(AOSAR_DEM_UNAVAILABLE_EVENT_COUNT) */
 #ifdef AOSAR_DEM_MONITOR_DATA_COUNT
     RUN_TEST(test_monitor_words);
     RUN_TEST(test_timer_words);

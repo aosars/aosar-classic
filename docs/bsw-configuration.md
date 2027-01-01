@@ -1638,6 +1638,29 @@ storage. Generic builds run the native checker, compile the target type
 and size checks and compare `CANSM_DEM_SUPPORT`. Both builds reject ECU
 overrides of the Dem and NvM development error switches.
 
+**Static event availability.** For the native binding, evaluate
+`DemEventAvailableInVariant` (default true) and `DemEventAvailable`
+before assigning row indices. If either is false, keep the EventId for
+[availability queries](dem.md#event-availability) and omit the event
+from all active tables. Keep at least one active event. Com and CanSM
+references must still resolve to active BSW events.
+
+- In `Dem_Cfg.h`, define `AOSAR_DEM_UNAVAILABLE_EVENT_COUNT` and declare
+  an equally sized `const uint16 Aosar_DemUnavailableEvents[]`. Define
+  it in `Aosar_Dem_Cfg.c` with the excluded IDs in strictly increasing
+  order. IDs are nonzero and disjoint from `Aosar_DemEvents`. The total
+  number of active and excluded events cannot exceed 65,535.
+- Before dropping links, find each DTC with at least one member and
+  no available member. In `Aosar_DemDtc_Cfg.h` declare
+  `const uint16 Aosar_DemUnavailableDtcs[]` of length
+  `AOSAR_DEM_UNAVAILABLE_DTC_COUNT`. In the matching source list its
+  zero-based DTC indices in strictly increasing order. An active link
+  to a listed code is invalid. The generator must check the original
+  membership since the compiled tables omit excluded links.
+- Omit each empty list and its count. No new DMC fields are needed.
+  Rebuild indices, capacities and layout IDs when active membership
+  changes. Do not reuse the old image if its layout is incompatible.
+
 For a synchronous [monitor FDC callback](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=527), define
 `AOSAR_DEM_MONITOR_FDC_COUNT` in `Dem_Cfg.h` only if at least one
 monitor supplies a counter. In ascending event ID order, assign consecutive

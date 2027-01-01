@@ -810,7 +810,9 @@ static uint32 Dem_Lookup(uint8 api, Dem_EventIdType id, boolean update)
 #endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
     const uint32 index = Dem_FindEvent(id);
     if (index == (AOSAR_DEM_EVENT_COUNT)) {
-        Dem_Error(api, DEM_E_PARAM_DATA);
+        if (!Dem_UnavailableEvent(id)) {
+            Dem_Error(api, DEM_E_PARAM_DATA);
+        }
     }
 #if (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u
     else if ((Dem_Phase != DEM_ACTIVE) &&
@@ -1163,6 +1165,28 @@ Dem_ResetEventDebounceStatus(Dem_EventIdType EventId,
         Dem_Error(0x09u, DEM_E_PARAM_DATA);
         return E_NOT_OK;
     }
+    return E_OK;
+}
+
+/* SWS_Dem_01346. An unavailable event is a known key without a
+ * monitor row. Reject unknown IDs without modifying the destination. */
+Std_ReturnType Dem_GetEventAvailable(Dem_EventIdType EventId,
+                                     boolean *AvailableStatus)
+{
+    if (Dem_Phase != DEM_ACTIVE) {
+        Dem_Error(0xbeu, DEM_E_UNINIT);
+        return E_NOT_OK;
+    }
+    const boolean active = Dem_FindEvent(EventId) < (AOSAR_DEM_EVENT_COUNT);
+    if (!active && !Dem_UnavailableEvent(EventId)) {
+        Dem_Error(0xbeu, DEM_E_PARAM_DATA);
+        return E_NOT_OK;
+    }
+    if (AvailableStatus == NULL_PTR) {
+        Dem_Error(0xbeu, DEM_E_PARAM_POINTER);
+        return E_NOT_OK;
+    }
+    *AvailableStatus = active;
     return E_OK;
 }
 
