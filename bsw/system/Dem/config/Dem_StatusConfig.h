@@ -464,6 +464,23 @@ static inline boolean Dem_ValidIndicators(void)
 }
 #endif /* defined(AOSAR_DEM_INDICATOR_COUNT) */
 
+#if defined(AOSAR_DEM_ENABLE_CONDITION_COUNT) != \
+    defined(AOSAR_DEM_ENABLE_INITIAL_MASK)
+#error "Incomplete Dem enable conditions"
+#elif defined(AOSAR_DEM_ENABLE_CONDITION_COUNT)
+#if ((AOSAR_DEM_ENABLE_CONDITION_COUNT) < 1u) || \
+    ((AOSAR_DEM_ENABLE_CONDITION_COUNT) > 32u)
+#error "Invalid Dem enable condition count"
+#else
+/* Widen before shifting so the last valid condition can use bit 31. */
+_Static_assert(
+    ((uint64)(AOSAR_DEM_ENABLE_INITIAL_MASK) <
+     ((uint64)1u << (AOSAR_DEM_ENABLE_CONDITION_COUNT))) &&
+        (DEM_TABLE_LENGTH(Aosar_DemEnableMasks) == (AOSAR_DEM_EVENT_COUNT)),
+    "Invalid Dem enable masks");
+#endif /* Condition count in range */
+#endif /* Optional enable conditions */
+
 /* Use a widened bound so cycle 255 remains valid with 256 cycles. */
 static inline boolean Dem_ValidCycles(void)
 {
@@ -497,6 +514,13 @@ static inline boolean Dem_ValidCycles(void)
     }
     for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_COUNT); ++i) {
         const Aosar_DemEventCycleType *rule = &Aosar_DemEventCycles[i];
+#if defined(AOSAR_DEM_ENABLE_CONDITION_COUNT) && \
+    ((AOSAR_DEM_ENABLE_CONDITION_COUNT) < 32u)
+        if (Aosar_DemEnableMasks[i] >=
+            ((uint32)1u << (AOSAR_DEM_ENABLE_CONDITION_COUNT))) {
+            return FALSE;
+        }
+#endif /* Not all mask bits are valid */
         if ((rule->EventId != Aosar_DemEvents[i].EventId) ||
             (rule->CycleIndex >= count) ||
             (rule->ConfirmationThreshold == 0u)) {

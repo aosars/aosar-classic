@@ -98,13 +98,28 @@ void Dem_Init(const Dem_ConfigType *ConfigPtr);
  */
 void Dem_Shutdown(void);
 
+#if defined(AOSAR_NATIVE_DEM_STATUS) && \
+    defined(AOSAR_DEM_ENABLE_CONDITION_COUNT)
+/**
+ * @brief Set one enable condition for subsequent event reports.
+ * @param[in] EnableConditionID Zero-based condition index.
+ * @param[in] ConditionFulfilled TRUE to fulfill the condition.
+ * @retval E_OK The change took effect during this serial call.
+ * @retval E_NOT_OK Dem is inactive or the condition is unknown.
+ * @note A frozen timer resumes only on a new accepted report.
+ * @see SWS_Dem_00201, SWS_Dem_00447, SWS_Dem_00449, SWS_Dem_00450
+ */
+Std_ReturnType Dem_SetEnableCondition(uint8 EnableConditionID,
+                                      boolean ConditionFulfilled);
+#endif /* Native status with enable conditions */
+
 /**
  * @brief Update the monitor and defer optional UDS processing.
  * @param[in] EventId Configured event key.
  * @param[in] EventStatus PASSED, FAILED or a supported preliminary result.
  * @retval E_OK The report was accepted.
- * @retval E_NOT_OK Invalid event, result or phase, or DTC setting disabled.
- * @see SWS_Dem_00183, SWS_Dem_00626
+ * @retval E_NOT_OK Invalid event, result or phase, or reporting blocked.
+ * @see SWS_Dem_00183, SWS_Dem_00626, SWS_Dem_00449
  */
 Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
                                   Dem_EventStatusType EventStatus);
@@ -136,7 +151,7 @@ Std_ReturnType Dem_ResetMonitorStatus(Dem_EventIdType EventId);
  * @param[out] DebouncingState Non-null destination, unchanged on failure.
  * @retval E_OK State derived from the current signed FDC.
  * @retval E_NOT_OK Invalid phase, key, pointer or monitor-internal event.
- * @note No enable or storage conditions block DTR updates in this profile.
+ * @note Unfulfilled enable conditions preclude DTR updates.
  * @see SWS_Dem_00730, SWS_Dem_00844, SWS_Dem_01000
  */
 Std_ReturnType Dem_GetDebouncingOfEvent(Dem_EventIdType EventId,

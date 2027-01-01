@@ -113,6 +113,29 @@ monitor's own failure bit. A subsequent Init can recover a failure from the
 stored UDS history. The reset adds no persistent flag or write request.
 If a stored counter changed, ordinary shutdown can save its new value.
 
+## Event enable conditions
+
+With native status and [enable conditions](bsw-configuration.md)
+configured, `Dem_PreInit()` loads the initial values before early reports.
+After Init, call `Dem_SetEnableCondition(id, fulfilled)`. The serial host
+applies the change in the call. Repeating a setting returns `E_OK`.
+An invalid phase or out-of-range ID returns `E_NOT_OK` without a change.
+
+Each event requires every assigned condition and permission from DTC
+setting. Members of a combined DTC are checked separately. Accepted
+requests still run in order. Rejected final or preliminary results and
+monitor FDC threshold reports return `E_NOT_OK` and are never replayed.
+Explicit resets and clear retain their own rules.
+
+When a condition becomes false, affected events reset or freeze debounce
+progress according to their class. Restoring the condition alone never
+restarts a timer. When a stored counter is restored with an unmet
+condition, RESET starts at zero and FREEZE retains its value. Direct
+`Dem_Init` after shutdown keeps the current conditions. A new
+`Dem_PreInit` restores the configured defaults. Conditions have no DMC
+storage. The host omits asynchronous dispatch, reentrancy guarantees and
+monitor initialization callbacks on re-enabling.
+
 ## Controlling DTC setting
 
 With DTC mapping configured, call `Dem_DisableDTCSetting(0u)` after Init
@@ -183,8 +206,10 @@ FDC. For example, resetting progress clears these bits even when
 | 1 to 126 | `0x01` | `DEM_TEMPORARILY_DEFECTIVE` |
 | 127 | `0x1A` | `DEM_FINALLY_DEFECTIVE`, `DEM_TEST_COMPLETE`, `DEM_DTR_UPDATE` |
 
-This profile has no enable or storage condition gates, so both FDC
-endpoints allow a diagnostic test result (DTR) update. Reading this bit
+The table assumes all enable conditions are met. Otherwise a frozen
+endpoint retains test completion but loses diagnostic test result (DTR)
+update eligibility (`0x08` and `0x0A`, respectively). The host has no
+storage conditions. Reading this bit
 does not submit a DTR. The query does not advance debounce progress,
 call a monitor reader or write an NvM block. Monitor-internal events,
 an unknown ID, an invalid phase or a null pointer return `E_NOT_OK`
@@ -1413,6 +1438,6 @@ and [NvM](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_N
 specifications extend beyond this serial profile. Multiple Dcm clients,
 additional external reader signatures, physical lamps,
 SHORT and ON_DEMAND modes, OBD
-MIL, migration, enable conditions, monitor data, FiM, multiple
+MIL, migration, storage conditions, monitor data, FiM, multiple
 blocks, MemIf, real media, power interruption and concurrency still
 need implementation or target evidence.

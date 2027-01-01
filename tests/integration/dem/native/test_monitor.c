@@ -32,6 +32,15 @@ int main(void)
     if (Dem_InitAllNvmBlocksGetResult() != E_NOT_OK) {
         return 1;
     }
+#ifdef AOSAR_DEM_ENABLE_CONDITION_COUNT
+    /* RAM-only status needs neither a DTC mapping nor a storage block. */
+    if ((Dem_SetEventStatus(65535u, DEM_EVENT_STATUS_FAILED) != E_NOT_OK) ||
+        (Dem_GetMonitorStatus(65535u, &status) != E_OK) ||
+        (status != DEM_MONITOR_STATUS_TNCTOC) ||
+        (Dem_SetEnableCondition(0u, TRUE) != E_OK)) {
+        return 1;
+    }
+#endif /* defined(AOSAR_DEM_ENABLE_CONDITION_COUNT) */
     if (Dem_ResetMonitorStatus(65535u) != E_OK) {
         return 1;
     }

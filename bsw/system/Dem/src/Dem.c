@@ -166,6 +166,75 @@ static void Dem_ResetMonitor(uint32 index, boolean clearFailure)
     }
 }
 
+#if defined(AOSAR_NATIVE_DEM_DTC) || defined(AOSAR_DEM_ENABLE_CONDITION_COUNT)
+/* Both controls use the event's own class. A monitor-internal event
+ * has no Dem-owned progress to reset or freeze. */
+static void Dem_PauseDebounce(uint32 index)
+{
+#if ((AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u) || \
+    ((AOSAR_DEM_TIME_CLASS_COUNT) > 0u)
+    const Aosar_DemEventConfigType *event = &Aosar_DemEvents[index];
+#if (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u
+    if ((event->Algorithm == AOSAR_DEM_COUNTER_BASED) &&
+        (Aosar_DemCounterClasses[event->ClassIndex].Behavior ==
+         AOSAR_DEM_RESET)) {
+        Dem_ClearProgress(index);
+    }
+#endif /* (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u */
+#if (AOSAR_DEM_TIME_CLASS_COUNT) > 0u
+    if (event->Algorithm == AOSAR_DEM_TIME_BASED) {
+        if (Aosar_DemTimeClasses[event->ClassIndex].Behavior ==
+            AOSAR_DEM_RESET) {
+            Dem_ClearProgress(index);
+        } else {
+            Dem_Timers[index].Running = FALSE;
+        }
+    }
+#endif /* (AOSAR_DEM_TIME_CLASS_COUNT) > 0u */
+#else
+    (void)index;
+#endif /* At least one Dem debounce class */
+}
+#endif /* DTC setting or enable conditions */
+
+#ifdef AOSAR_DEM_ENABLE_CONDITION_COUNT
+static uint32 Dem_Fulfilled;
+
+static boolean Dem_ConditionsMet(uint32 index)
+{
+    const uint32 required = Aosar_DemEnableMasks[index];
+    return (Dem_Fulfilled & required) == required;
+}
+
+Std_ReturnType Dem_SetEnableCondition(uint8 EnableConditionID,
+                                      boolean ConditionFulfilled)
+{
+    if (!Dem_Ready(0x39u, FALSE)) {
+        return E_NOT_OK;
+    }
+    if (EnableConditionID >= (AOSAR_DEM_ENABLE_CONDITION_COUNT)) {
+        Dem_Error(0x39u, DEM_E_PARAM_DATA);
+        return E_NOT_OK;
+    }
+    const uint32 bit = (uint32)1u << EnableConditionID;
+    if (ConditionFulfilled) {
+        Dem_Fulfilled |= bit;
+    } else if ((Dem_Fulfilled & bit) != 0u) {
+        Dem_Fulfilled &= ~bit;
+        /* SWS_Dem_00654, SWS_Dem_00655. Shared classes still have
+         * independent progress for each event in the group. */
+        for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_COUNT); ++i) {
+            if ((Aosar_DemEnableMasks[i] & bit) != 0u) {
+                Dem_PauseDebounce(i);
+            }
+        }
+    } else {
+        /* Repeated notification of an unfulfilled condition. */
+    }
+    return E_OK;
+}
+#endif /* defined(AOSAR_DEM_ENABLE_CONDITION_COUNT) */
+
 static void Dem_Qualify(uint32 index, boolean failed)
 {
 #ifdef AOSAR_NATIVE_DEM_STATUS
@@ -197,6 +266,9 @@ void Dem_PreInit(void)
         }
 #ifdef AOSAR_NATIVE_DEM_STATUS
         Dem_StatusPreInit();
+#ifdef AOSAR_DEM_ENABLE_CONDITION_COUNT
+        Dem_Fulfilled = AOSAR_DEM_ENABLE_INITIAL_MASK;
+#endif /* defined(AOSAR_DEM_ENABLE_CONDITION_COUNT) */
 #endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
         Dem_Phase = DEM_EARLY;
     }
@@ -300,6 +372,12 @@ void Dem_Init(const Dem_ConfigType *ConfigPtr)
 #endif /* DTCs with a status block */
 #ifdef AOSAR_NATIVE_DEM_STATUS
     for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_COUNT); ++i) {
+#ifdef AOSAR_DEM_ENABLE_CONDITION_COUNT
+        /* Restoring a stored counter must respect a closed RESET group. */
+        if (!Dem_ConditionsMet(i)) {
+            Dem_PauseDebounce(i);
+        }
+#endif /* defined(AOSAR_DEM_ENABLE_CONDITION_COUNT) */
         Dem_Status[i] = Dem_ReportedMonitor(i);
 #ifdef AOSAR_DEM_FDC_MAXIMA
         /* Seed from restored counters and from volatile progress that
@@ -489,35 +567,12 @@ Std_ReturnType Dem_DisableDTCSetting(uint8 ClientId)
     }
     if (!Dem_SettingOff) {
         Dem_SettingOff = TRUE;
-#if ((AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u) || \
-    ((AOSAR_DEM_TIME_CLASS_COUNT) > 0u)
-        /* SWS_Dem_00677, 00678. Each mapped member has its own progress. */
         for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
             const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
-            if (!Dem_SettingAffected(link->DtcIndex)) {
-                continue;
+            if (Dem_SettingAffected(link->DtcIndex)) {
+                Dem_PauseDebounce(link->EventIndex);
             }
-            const uint32 index = link->EventIndex;
-            const Aosar_DemEventConfigType *event = &Aosar_DemEvents[index];
-#if (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u
-            if ((event->Algorithm == AOSAR_DEM_COUNTER_BASED) &&
-                (Aosar_DemCounterClasses[event->ClassIndex].Behavior ==
-                 AOSAR_DEM_RESET)) {
-                Dem_ClearProgress(index);
-            }
-#endif /* (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u */
-#if (AOSAR_DEM_TIME_CLASS_COUNT) > 0u
-            if (event->Algorithm == AOSAR_DEM_TIME_BASED) {
-                if (Aosar_DemTimeClasses[event->ClassIndex].Behavior ==
-                    AOSAR_DEM_RESET) {
-                    Dem_ClearProgress(index);
-                } else {
-                    Dem_Timers[index].Running = FALSE;
-                }
-            }
-#endif /* (AOSAR_DEM_TIME_CLASS_COUNT) > 0u */
         }
-#endif /* At least one Dem debounce class */
     }
     return E_OK;
 }
@@ -532,6 +587,22 @@ Std_ReturnType Dem_EnableDTCSetting(uint8 ClientId)
 }
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 
+#if defined(AOSAR_NATIVE_DEM_DTC) || defined(AOSAR_DEM_ENABLE_CONDITION_COUNT)
+static boolean Dem_ReportBlocked(uint32 index)
+{
+#ifdef AOSAR_DEM_ENABLE_CONDITION_COUNT
+    if (!Dem_ConditionsMet(index)) {
+        return TRUE;
+    }
+#endif /* defined(AOSAR_DEM_ENABLE_CONDITION_COUNT) */
+#ifdef AOSAR_NATIVE_DEM_DTC
+    return Dem_SettingBlocked(index);
+#else
+    return FALSE;
+#endif /* defined(AOSAR_NATIVE_DEM_DTC) */
+}
+#endif /* DTC setting or enable conditions */
+
 Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
                                   Dem_EventStatusType EventStatus)
 {
@@ -544,7 +615,7 @@ Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
     if ((EventStatus == DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED) &&
         (event->Algorithm == AOSAR_DEM_MONITOR_INTERNAL) &&
         (event->ReportingType == AOSAR_DEM_STANDARD_REPORTING)) {
-        if (Dem_SettingBlocked(index)) {
+        if (Dem_ReportBlocked(index)) {
             return E_NOT_OK;
         }
         if (Dem_Phase == DEM_ACTIVE) {
@@ -563,11 +634,11 @@ Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
         Dem_Error(0x04u, DEM_E_WRONG_CONFIGURATION);
         return E_NOT_OK;
     }
-#ifdef AOSAR_NATIVE_DEM_DTC
-    if (Dem_SettingBlocked(index)) {
+#if defined(AOSAR_NATIVE_DEM_DTC) || defined(AOSAR_DEM_ENABLE_CONDITION_COUNT)
+    if (Dem_ReportBlocked(index)) {
         return E_NOT_OK;
     }
-#endif /* defined(AOSAR_NATIVE_DEM_DTC) */
+#endif /* DTC setting or enable conditions */
 #ifdef AOSAR_NATIVE_DEM_STATUS
     /* A new report starts from the requested baseline, even before
      * the next scheduled UDS update. Invalid reports take no action. */
@@ -733,19 +804,29 @@ Std_ReturnType Dem_GetDebouncingOfEvent(Dem_EventIdType EventId,
     if (!Dem_DebouncedFdc(index, &fdc)) {
         return E_NOT_OK;
     }
-    /* SWS_Dem_00844. No enable or storage condition is configured.
-     * Only the two endpoints complete a test for this service. */
+    /* SWS_Dem_00844. Only the endpoints complete a test. */
     Dem_DebouncingStateType state = 0u;
     if (fdc == 127) {
-        state = DEM_FINALLY_DEFECTIVE | DEM_TEST_COMPLETE | DEM_DTR_UPDATE;
+        state = DEM_FINALLY_DEFECTIVE | DEM_TEST_COMPLETE;
     } else if (fdc == (-128)) {
-        state = DEM_TEST_COMPLETE | DEM_DTR_UPDATE;
+        state = DEM_TEST_COMPLETE;
     } else if (fdc > 0) {
         state = DEM_TEMPORARILY_DEFECTIVE;
     } else if (fdc < 0) {
         state = DEM_TEMPORARILY_HEALED;
     } else {
         /* Zero FDC has no direction or completion bits. */
+    }
+    /* SWS_Dem_01000. A frozen endpoint can still show TEST_COMPLETE
+     * while an unfulfilled condition prevents DTR updates. */
+    if ((state & DEM_TEST_COMPLETE) != 0u) {
+#ifdef AOSAR_DEM_ENABLE_CONDITION_COUNT
+        if (Dem_ConditionsMet(index)) {
+            state |= DEM_DTR_UPDATE;
+        }
+#else
+        state |= DEM_DTR_UPDATE;
+#endif /* defined(AOSAR_DEM_ENABLE_CONDITION_COUNT) */
     }
     *DebouncingState = state;
     return E_OK;

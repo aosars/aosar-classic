@@ -85,6 +85,23 @@ cmake --build .build/dem --target aosar_check_config aosar_dem
 保留监测器自身的失败位。再次初始化时，存储的 UDS 历史仍可能恢复失败位。
 复位不新增持久化标志或写请求。若配置了计数存储，变化的计数可在正常下电时保存。
 
+## 事件使能条件
+
+启用原生状态并配置[使能条件](bsw-configuration.zh-CN.md)后，
+`Dem_PreInit()` 装入初值，早期上报也受约束。初始化完成后调用
+`Dem_SetEnableCondition(id, fulfilled)`。主机在调用内完成更新，重复设置返回
+`E_OK`。阶段无效或 ID 超出范围时返回 `E_NOT_OK`，不改变条件。
+
+只有事件所需的全部条件满足，且 DTC 设置允许时，才接受新的有效上报。
+组合 DTC 的成员分别检查。已有请求仍按原顺序处理。拒绝的最终结果、预判结果和
+监测器 FDC 阈值通知返回 `E_NOT_OK`，不补报。显式复位和清除仍按各自规则执行。
+
+条件从满足变为不满足时，关联事件按类复位去抖进度或冻结计数、计时。
+恢复条件本身不会重新启动定时器。重新装入计数器时，若条件仍未满足，
+RESET 从零开始，FREEZE 保留原值。直接在关机后调用 `Dem_Init` 沿用当前条件，
+再次调用 `Dem_PreInit` 则恢复配置初值。条件本身不写入 DMC。
+串行主机不提供异步调度、可重入保证或使能恢复时的监测器初始化回调。
+
 ## 控制 DTC 设置
 
 配置 DTC 映射时，初始化后可用 `Dem_DisableDTCSetting(0u)` 暂停接收主区和受控用户区的
@@ -139,7 +156,8 @@ DMC 布局不变。现在存储事件可在 TF 已清零、TNCTOC 置位时保�
 | 1～126 | `0x01` | `DEM_TEMPORARILY_DEFECTIVE` |
 | 127 | `0x1A` | `DEM_FINALLY_DEFECTIVE`、`DEM_TEST_COMPLETE`、`DEM_DTR_UPDATE` |
 
-当前配置没有启用条件或存储条件限制，FDC 到达任一端点即允许更新诊断测试结果（DTR）。
+上表假设使能条件均满足。否则，冻结在端点时仍保留测试完成位，但不允许更新诊断测试结果（DTR），
+对应值为 `0x08` 和 `0x0A`。主机未实现存储条件。
 读取该位不会提交 DTR。查询不推进去抖、不调用监测器读取函数，也不写 NvM 块。
 关闭 DET 时，监测器内部去抖、未知事件、无效阶段或空指针均返回 `E_NOT_OK`。
 失败保留输出。需要监测器提供的 FDC 时使用 `Dem_GetFaultDetectionCounter`。
@@ -1022,5 +1040,5 @@ Generic 编译相同的表。两套零计数槽样例中的事件 65535 需要�
 [R26-11 Dem](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf)
 和 [NvM](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf)
 还涉及多 Dcm 客户端、其他外部读取签名、物理灯、
-SHORT 和 ON_DEMAND 模式、OBD MIL、迁移、使能条件、监测数据、FiM、多块、MemIf、
+SHORT 和 ON_DEMAND 模式、OBD MIL、迁移、存储条件、监测数据、FiM、多块、MemIf、
 真实介质、掉电和并发。这些能力仍需开发或在目标端验证。

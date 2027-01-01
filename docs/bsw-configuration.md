@@ -1674,6 +1674,21 @@ For `DemGeneral/DemSuppressionSupport` (ECUC_Dem_00793), omit
 table. Match the definition across host and target. No DMC layout
 change is needed.
 
+[Event enable conditions](dem.md#event-enable-conditions) require native
+status and work without a DTC table or NvM. Omit both macros and the
+array when unused. Otherwise define `AOSAR_DEM_ENABLE_CONDITION_COUNT`
+(1 to 32) and `AOSAR_DEM_ENABLE_INITIAL_MASK` together in
+`Aosar_DemCycle_Cfg.h`. Assign consecutive IDs starting at zero. Set the
+bit for each initially fulfilled condition. Match host and target values.
+
+In the same header declare
+`extern const uint32 Aosar_DemEnableMasks[AOSAR_DEM_EVENT_COUNT];`.
+Define it in `Aosar_DemCycle_Cfg.c` in event table order. Encode the
+referenced group as one mask per event. Zero means no group and `5u`
+requires both conditions 0 and 2. All bits beyond the configured count
+must be clear in both the initial and event masks. This pre-compile
+profile supports at most 32 conditions.
+
 [Control of DTC setting](dem.md#controlling-dtc-setting) always applies
 to primary memory. It also applies to user memories with
 `DemAffectedByControlDTCSetting` (ECUC_Dem_00993) absent or true.

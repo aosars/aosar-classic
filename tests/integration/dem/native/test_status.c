@@ -2571,6 +2571,141 @@ static void test_threshold_order(void)
     Dem_Shutdown();
 }
 
+#ifdef AOSAR_DEM_ENABLE_CONDITION_COUNT
+static void condition(uint8 id, boolean fulfilled)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetEnableCondition(id, fulfilled));
+}
+
+static void test_enable_groups(void)
+{
+    /* Condition zero starts false, even for early volatile reports. */
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_SetEventStatus(11u, DEM_EVENT_STATUS_FAILED));
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_SetEnableCondition(0u, TRUE));
+#endif
+    Dem_Init(NULL_PTR);
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_SetEnableCondition(32u, TRUE));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_SetEnableCondition(255u, FALSE));
+#endif
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_SetEventStatus(1u, DEM_EVENT_STATUS_FAILED));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_SetEventStatus(
+        65535u, DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED));
+    Dem_MainFunction();
+    monitor(1u, 2u);
+    monitor(11u, 2u);
+    event(1u, 0x50u);
+    TEST_ASSERT_EQUAL_UINT(0u, writes);
+    /* An empty mask accepts reports. A sibling has its own group. */
+    report(13u, DEM_EVENT_STATUS_PASSED);
+    monitor(13u, 0u);
+    condition(1u, TRUE);
+    report(2u, DEM_EVENT_STATUS_FAILED);
+    condition(1u, FALSE);
+    Dem_MainFunction();
+    event(2u, 0x2fu);
+    event(1u, 0x50u);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_SetEventStatus(2u, DEM_EVENT_STATUS_PASSED));
+
+    /* Event 1 needs both zero and 31. Neither control overrides the other. */
+    condition(31u, FALSE);
+    condition(0u, TRUE);
+    condition(0u, TRUE);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_SetEventStatus(1u, DEM_EVENT_STATUS_FAILED));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCSetting(0u));
+    condition(31u, TRUE);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_SetEventStatus(1u, DEM_EVENT_STATUS_FAILED));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCSetting(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_SetEventStatus(2u, DEM_EVENT_STATUS_PASSED));
+    report(65535u, DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    event(1u, 0x27u);
+    Dem_Shutdown();
+    boot();
+    event(1u, 0x27u);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_SetEventStatus(1u, DEM_EVENT_STATUS_PASSED));
+#ifdef AOSAR_DEM_DTC_SETTING_EXEMPT_MASK
+    counter(1u, 127);
+#else
+    counter(1u, 0);
+#endif
+    Dem_Shutdown();
+}
+
+static void test_condition_progress(void)
+{
+    Dem_Init(NULL_PTR);
+    condition(0u, TRUE);
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    report(11u, DEM_EVENT_STATUS_PREFAILED);
+    Dem_MainFunction();
+    counter(1u, 42);
+    counter(11u, 50);
+    condition(0u, FALSE);
+    condition(0u, FALSE);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_SetEventStatus(1u, DEM_EVENT_STATUS_PREPASSED));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_SetEventStatus(11u, DEM_EVENT_STATUS_PREFAILED));
+    Dem_MainFunction();
+    Dem_MainFunction();
+    condition(0u, TRUE);
+    Dem_MainFunction();
+    monitor(11u, 2u);
+#ifdef AOSAR_DEM_DTC_SETTING_EXEMPT_MASK
+    counter(1u, 42);
+    counter(11u, 0);
+#else
+    counter(1u, 0);
+    counter(11u, 50);
+#endif
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    report(11u, DEM_EVENT_STATUS_PREFAILED);
+    Dem_MainFunction();
+#ifdef AOSAR_DEM_DTC_SETTING_EXEMPT_MASK
+    counter(1u, 84);
+    counter(11u, 50);
+#else
+    counter(1u, 42);
+    counter(11u, 101);
+#endif
+    Dem_Shutdown();
+}
+
+static void test_condition_dtr(void)
+{
+    Dem_DebouncingStateType state = 0xffu;
+    Dem_Init(NULL_PTR);
+    /* Unmapped event 21 has a FREEZE counter and needs only bit 31. */
+    report(21u, DEM_EVENT_STATUS_FAILED);
+    condition(31u, FALSE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetDebouncingOfEvent(21u, &state));
+    TEST_ASSERT_EQUAL_UINT8(0x0au, state);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_SetEventStatus(21u, DEM_EVENT_STATUS_PASSED));
+    condition(31u, TRUE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetDebouncingOfEvent(21u, &state));
+    TEST_ASSERT_EQUAL_UINT8(0x1au, state);
+    report(21u, DEM_EVENT_STATUS_PASSED);
+    condition(31u, FALSE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetDebouncingOfEvent(21u, &state));
+    TEST_ASSERT_EQUAL_UINT8(0x08u, state);
+    condition(31u, TRUE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetDebouncingOfEvent(21u, &state));
+    TEST_ASSERT_EQUAL_UINT8(0x18u, state);
+    Dem_Shutdown();
+}
+#endif /* defined(AOSAR_DEM_ENABLE_CONDITION_COUNT) */
+
 static void test_dtc_setting(void)
 {
 #if (DEM_DEV_ERROR_DETECT) == STD_OFF
@@ -3271,6 +3406,11 @@ int main(int argc, char **argv)
         uint8 data = 0u;
         uint16 size = 1u;
         uint32 occurrence = 0u;
+#ifdef AOSAR_DEM_ENABLE_CONDITION_COUNT
+        if (strcmp(argv[1], "cold_condition") == 0) {
+            return (int)Dem_SetEnableCondition(0u, TRUE);
+        }
+#endif
         if (strcmp(argv[1], "cold_setting_off") == 0) {
             return (int)Dem_DisableDTCSetting(0u);
         }
@@ -3306,6 +3446,11 @@ int main(int argc, char **argv)
         }
         setUp();
         Dem_Init(NULL_PTR);
+#ifdef AOSAR_DEM_ENABLE_CONDITION_COUNT
+        if (strcmp(argv[1], "condition_id") == 0) {
+            return (int)Dem_SetEnableCondition(32u, FALSE);
+        }
+#endif
         if (strcmp(argv[1], "record") == 0) {
             return (int)Dem_GetEventExtendedDataRecordEx(1u, 0xf0u, &data,
                                                          &size);
@@ -3525,6 +3670,12 @@ int main(int argc, char **argv)
         return (int)Dem_GetDTCOfEvent(0u, 1u, &value);
     }
     UNITY_BEGIN();
+#ifdef AOSAR_DEM_ENABLE_CONDITION_COUNT
+    RUN_TEST(test_enable_groups);
+    RUN_TEST(test_condition_progress);
+    RUN_TEST(test_condition_dtr);
+    return UNITY_END();
+#endif /* defined(AOSAR_DEM_ENABLE_CONDITION_COUNT) */
 #if (STATUS_BYTES != 112u)
     RUN_TEST(test_translation);
     RUN_TEST(test_supported_records);
