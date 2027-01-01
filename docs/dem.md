@@ -97,6 +97,29 @@ modules from a backend or issue other jobs on this block.
    before a new startup. The entire image stays frozen. Unchanged valid
    images skip the write. Use PreInit and Init again for a simulated restart.
 
+## Event availability
+
+After `Dem_Init`, call `Dem_GetEventAvailable(id, &available)` (0xBE).
+With the native binding this reads the [selected variant](bsw-configuration.md#generated-dem-event-tables).
+It needs neither a DTC nor a stored entry.
+
+| Event ID | Result | Output |
+| --- | --- | --- |
+| Active event, including one without a DTC | `E_OK` | `TRUE` |
+| Known but excluded from this variant | `E_OK` | `FALSE` |
+| Unknown or zero | `E_NOT_OK` | Unchanged |
+
+A null destination or a call outside the active phase also fails.
+Enable conditions, DTC setting, record locks and explicit DTC suppression
+do not change availability. An excluded event has no monitor, history,
+callbacks or storage. Its reports and ordinary event services return
+`E_NOT_OK` without reporting an invalid event ID to DET. A group clear
+acts on the active members only. See [DTC suppression](#dtc-suppression)
+for a code with no remaining members.
+
+This profile fixes availability at build time. It does not implement
+`Dem_SetEventAvailable`, component state or post-build variant changes.
+
 ## Resetting an untested monitor
 
 After Init, call `Dem_ResetMonitorStatus(id)` to clear the monitor's
@@ -795,8 +818,8 @@ error result. With DET off this implementation returns 0xFF on misuse.
 To hide a DTC from diagnostic output, enable `DemSuppressionSupport`
 at [build time](bsw-configuration.md#generated-dem-event-tables).
 Select a single UDS code and origin using `Dem_SelectDTC`. Call
-`Dem_SetDTCSuppression(0u, TRUE)` to hide it or pass `FALSE` to reveal
-it. `Dem_GetDTCSuppression(0u, &hidden)` reads the explicit flag, even
+`Dem_SetDTCSuppression(0u, TRUE)` to hide it or pass `FALSE` to remove
+explicit suppression. `Dem_GetDTCSuppression(0u, &hidden)` reads the explicit flag, even
 for a configured code without an event. Both services reject groups and
 return `DEM_BUSY` during a clear. The rules for missing selections
 match [status reads](#dtc-severity-and-functional-unit).
@@ -820,8 +843,11 @@ locks are independent of visibility.
   PreInit resets the flags. They occupy one bit per configured DTC,
   rounded up to a whole byte, outside the DMC block.
 
-This host profile handles explicit suppression only. Event availability,
-OBD and J1939 reporting are outside its scope.
+If every member of a DTC is unavailable in the variant, Dem hides it even
+when explicit suppression is disabled. Clearing the explicit flag cannot
+reveal that code. One available member keeps a combined DTC eligible.
+A code configured without any event keeps its existing behavior.
+OBD and J1939 reporting are outside this profile.
 
 ## UDS DTC status filter
 

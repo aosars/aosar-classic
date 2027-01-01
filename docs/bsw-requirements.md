@@ -16,10 +16,10 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1965 distinct entries cover 325 service, callback and scheduler definitions
+The 1972 distinct entries cover 326 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 231 bindings count each definition once, even with several instances.
+The 232 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 631 | 73 | 73 | 368 | 244 | 1 | 8 | 0 | 10 |
+| Dem | 638 | 74 | 74 | 368 | 252 | 1 | 8 | 0 | 9 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1965 | 325 | 231 | 1312 | 426 | 2 | 189 | 10 | 26 |
+| Total | 1972 | 326 | 232 | 1312 | 434 | 2 | 189 | 10 | 25 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1937,6 +1937,19 @@ displacement (00410, 00411, E12's 00412 and 00787). The three interfaces,
 00057, 01363 and 01263 stay P for serial client 0, UDS, one memory set
 and synchronous completion. Readiness group filtering remains open.
 
+E34 covers [static event availability](dem.md#event-availability).
+`test_availability` checks the native query with and without exclusions,
+the active phase, invalid IDs, unchanged outputs and no extra writes.
+`check_stop.cmake` checks DET service 0xBE (E01, 00124 and 00368).
+`test_excluded_events` checks unavailable reports and monitor, debounce,
+UDS, DTC and record services. `test_monitor_words` separates availability
+from enable conditions and DTC setting. `test_variant_visibility` checks
+origin-local suppression, explicit flag changes and filtering (E22).
+The checker rejects overlapping or unordered keys and active links to
+hidden variant codes. E34 stays P for a fixed projection without runtime
+switching, components or post-build variants. The generator must validate
+the original ECUC references.
+
 E33 shares qualification between standard reports and
 [reports with monitor data](dem.md#reports-with-monitor-data).
 `test_monitor_words` and `test_timer_words` cover API mismatches, enable
@@ -2110,8 +2123,8 @@ skips callbacks for hidden codes. `test_sparse_record_filter` checks
 65,535 DTCs and an extended record retry. `test_hidden_frames` checks
 capture while hidden and reading after release. `test_occurrence_time`
 and `test_full_range` cover visible order and displacement. Only the
-implemented UDS services are covered (01101, P). Dynamic event
-availability (00915) and OBD (00653) remain outside the profile (N).
+implemented UDS services are covered (01101, P). E34 covers static suppression
+for unavailable members (00915, P). OBD stays outside the profile (00653, N).
 
 `test_fdc_limits` sweeps 0 through 127. `test_fdc_filter` interleaves
 three readers (00228, H), checks both debounce algorithms and excludes a
@@ -2367,6 +2380,7 @@ MemIf remain open.
 | E31 | H | [SWS_Dem_01249][E31] | Clearing events without a DTC |
 | E32 | P | [SWS_Dem_00475][E32] | Event data change notifications |
 | E33 | P | [SWS_Dem_91037][E33] | Reports with monitor data |
+| E34 | P | [SWS_Dem_91040][E34] | Static event availability |
 | V01 | H | [SWS_NvM_00195][V01] | Single-block queue and result |
 
 [E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
@@ -2400,6 +2414,7 @@ MemIf remain open.
 [E31]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=101
 [E32]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=151
 [E33]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=272
+[E34]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=261
 [E16]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=262
 [E14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=263
 [V01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf#page=86

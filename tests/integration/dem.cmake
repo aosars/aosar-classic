@@ -10,9 +10,19 @@ include("${CMAKE_CURRENT_LIST_DIR}/dem/fixture.cmake")
 # Exercise shared and independent report paths without relying on table order.
 function(split_reports)
     set(split_events ON)
+    # Known exclusions do not add debounce slots or change the DMC block.
+    file(READ "${h}" before_h)
+    file(READ "${c}" before_c)
+    string(CONCAT excluded "#include \"events.h\"\n"
+        "#define AOSAR_DEM_UNAVAILABLE_EVENT_COUNT 2u\n"
+        "extern const uint16 Aosar_DemUnavailableEvents[2];")
+    change("${h}" "#include \"events.h\"" "${excluded}")
+    file(APPEND "${c}" "\nconst uint16 Aosar_DemUnavailableEvents[2] = { 4u, 22u };\n")
     change("${sm}" "BusOffEvent = 1u" "BusOffEvent = 2u")
     run_dem(OFF)
     change("${sm}" "BusOffEvent = 2u" "BusOffEvent = 1u")
+    write_input("${h}" "${before_h}")
+    write_input("${c}" "${before_c}")
 endfunction()
 
 run_dem(OFF)

@@ -25,6 +25,51 @@ configure_cross()
 accept_config()
 check_clear_allowed(OFF)
 
+# Excluded EventIds have no active rows. The last user DTC loses every
+# member, while the same numeric DTC in primary memory remains visible.
+function(availability det)
+    foreach(input IN ITEMS h c keys dtc)
+        file(READ "${${input}}" saved_${input})
+    endforeach()
+    set(count "#define AOSAR_DEM_UNAVAILABLE_EVENT_COUNT 3u")
+    set(ids "Aosar_DemUnavailableEvents")
+    set(codes "Aosar_DemUnavailableDtcs")
+    change("${h}" "#include \"events.h\""
+        "#include \"events.h\"\n${count}\nextern const uint16 ${ids}[3];")
+    file(APPEND "${c}" "\nconst uint16 ${ids}[3] = { 3u, 12u, 65533u };\n")
+    set(guard "#define AOSAR_DEMDTC_CFG_H")
+    change("${keys}" "${guard}"
+        "${guard}\n#include \"Std_Types.h\"\n#define AOSAR_DEM_UNAVAILABLE_DTC_COUNT 1u\nextern const uint16 ${codes}[1];")
+    change("${dtc}" "0x123457u," "0xfffffeu,")
+    file(APPEND "${dtc}" "\nconst uint16 ${codes}[1] = { 4u };\n")
+    run_dem(${det})
+    accept_config()
+    if(NOT det)
+        foreach(first IN ITEMS 0 1 12 14)
+            reject_change("${c}" "3u, 12u, 65533u" "${first}u, 12u, 65533u" "${bad}")
+        endforeach()
+        foreach(index IN ITEMS 1 3 5)
+            reject_change("${dtc}" "${codes}[1] = { 4u }"
+                "${codes}[1] = { ${index}u }" "${bad}")
+        endforeach()
+        reject_change("${h}" "${count}" "#define AOSAR_DEM_UNAVAILABLE_EVENT_COUNT 2u"
+            "Invalid Dem unavailable event count")
+        reject_change("${h}" "${count}" ""
+            "Unavailable Dem DTCs require DTCs and unavailable events")
+        if(cross)
+            reject_target("${h}" "${count}" "#define AOSAR_DEM_UNAVAILABLE_EVENT_COUNT 4u"
+                "Inconsistent AOSAR_DEM_UNAVAILABLE_EVENT_COUNT")
+            reject_target("${keys}" "extern const uint16 ${codes}[1];"
+                "extern const uint32 ${codes}[1];" "Invalid Dem unavailable DTC type")
+        endif()
+    endif()
+    foreach(input IN ITEMS h c keys dtc)
+        write_input("${${input}}" "${saved_${input}}")
+    endforeach()
+    accept_config()
+endfunction()
+availability(OFF)
+
 function(monitor_data)
     foreach(input IN ITEMS policy cycle dtc c)
         file(READ "${${input}}" old_${input})
@@ -181,6 +226,7 @@ foreach(bus IN ITEMS classic fd)
     if(bus STREQUAL "fd")
         change("${ecu}/src/CanIf_Cfg.c" ".CanId = 0x321u"
             ".CanId = AOSAR_CAN_FD_FLAG | 0x321u")
+        availability(ON)
     endif()
     write_input("${dtc}" "${pair}")
     run_dem(OFF)

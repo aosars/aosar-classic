@@ -145,6 +145,18 @@ Std_ReturnType Dem_SetEventStatusWithMonitorData(
 #endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
 
 /**
+ * @brief Read the event availability of the configured variant.
+ * @param[in] EventId Active or statically unavailable event key.
+ * @param[out] AvailableStatus Non-null destination, unchanged on failure.
+ * @retval E_OK TRUE for an active event or FALSE for a known exclusion.
+ * @retval E_NOT_OK Not initialized, unknown event or null destination.
+ * @note Enable conditions, DTC setting and suppression do not change this value.
+ * @see SWS_Dem_91040, SWS_Dem_01346
+ */
+Std_ReturnType Dem_GetEventAvailable(Dem_EventIdType EventId,
+                                     boolean *AvailableStatus);
+
+/**
  * @brief Read the last qualified monitor status.
  * @param[in] EventID Configured event key.
  * @param[out] MonitorStatus Non-null destination, unchanged on failure.

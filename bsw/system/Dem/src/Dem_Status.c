@@ -612,7 +612,7 @@ static uint32 Dem_Event(uint8 api, Dem_EventIdType id, boolean early)
         return AOSAR_DEM_EVENT_COUNT;
     }
     const uint32 index = Dem_FindEvent(id);
-    if (index == (AOSAR_DEM_EVENT_COUNT)) {
+    if ((index == (AOSAR_DEM_EVENT_COUNT)) && !Dem_UnavailableEvent(id)) {
         Dem_Error(api, DEM_E_PARAM_DATA);
     }
     return index;
@@ -2243,7 +2243,7 @@ static uint8 Dem_HiddenMask(uint32 dtc)
     return (uint8)(1u << (dtc % 8u));
 }
 
-boolean Dem_DtcSuppressed(uint32 dtc)
+static boolean Dem_ExplicitSuppression(uint32 dtc)
 {
     return (Dem_Hidden[dtc / 8u] & Dem_HiddenMask(dtc)) != 0u;
 }
@@ -2269,20 +2269,39 @@ Std_ReturnType Dem_GetDTCSuppression(uint8 ClientId, boolean *SuppressionStatus)
     const Std_ReturnType result =
         Dem_CheckSingle(0xbcu, ClientId, SuppressionStatus != NULL_PTR);
     if (result == E_OK) {
-        *SuppressionStatus = Dem_DtcSuppressed(Dem_Selected.Dtc);
+        /* SWS_Dem_01307. Only the client-controlled state is observable. */
+        *SuppressionStatus = Dem_ExplicitSuppression(Dem_Selected.Dtc);
     }
     return result;
 }
 #endif /* defined(AOSAR_DEM_DTC_SUPPRESSION) */
 
+#ifdef DEM_HAS_HIDDEN_DTCS
+/* SWS_Dem_00915. Clearing explicit suppression cannot make a DTC
+ * visible when the variant has excluded every member. */
+boolean Dem_DtcSuppressed(uint32 dtc)
+{
+#ifdef AOSAR_DEM_UNAVAILABLE_DTC_COUNT
+    if (Dem_UnavailableDtc(dtc)) {
+        return TRUE;
+    }
+#endif /* defined(AOSAR_DEM_UNAVAILABLE_DTC_COUNT) */
+#ifdef AOSAR_DEM_DTC_SUPPRESSION
+    return Dem_ExplicitSuppression(dtc);
+#else
+    return FALSE;
+#endif /* defined(AOSAR_DEM_DTC_SUPPRESSION) */
+}
+#endif /* defined(DEM_HAS_HIDDEN_DTCS) */
+
 static Std_ReturnType Dem_SingleDtc(uint8 api, uint8 client, boolean provided)
 {
     const Std_ReturnType result = Dem_CheckSingle(api, client, provided);
-#ifdef AOSAR_DEM_DTC_SUPPRESSION
+#ifdef DEM_HAS_HIDDEN_DTCS
     if ((result == E_OK) && Dem_DtcSuppressed(Dem_Selected.Dtc)) {
         return DEM_WRONG_DTC;
     }
-#endif /* defined(AOSAR_DEM_DTC_SUPPRESSION) */
+#endif /* defined(DEM_HAS_HIDDEN_DTCS) */
     return result;
 }
 
@@ -3242,11 +3261,11 @@ static Std_ReturnType Dem_CheckFrameFilter(uint8 api)
 /* Aged samples held for a locked reader no longer belong to memory. */
 static uint8 Dem_PrimaryFrames(uint32 dtc)
 {
-#ifdef AOSAR_DEM_DTC_SUPPRESSION
+#ifdef DEM_HAS_HIDDEN_DTCS
     if (Dem_DtcSuppressed(dtc)) {
         return 0u;
     }
-#endif /* defined(AOSAR_DEM_DTC_SUPPRESSION) */
+#endif /* defined(DEM_HAS_HIDDEN_DTCS) */
     if ((Dem_FrameCount[dtc] == 0u) || (Dem_MemoryOf(dtc) != 0u) ||
         Dem_RecordsRetired(dtc)) {
         return 0u;
@@ -3385,11 +3404,11 @@ static void Dem_WriteSnapshot(uint32 first, uint32 end, uint32 shift,
  * configured numbers need not be consecutive or sorted by value. */
 static Std_ReturnType Dem_SelectedFrames(uint8 *data, uint32 *size)
 {
-#ifdef AOSAR_DEM_DTC_SUPPRESSION
+#ifdef DEM_HAS_HIDDEN_DTCS
     if (Dem_DtcSuppressed(Dem_Selected.Dtc)) {
         return DEM_WRONG_DTC;
     }
-#endif /* defined(AOSAR_DEM_DTC_SUPPRESSION) */
+#endif /* defined(DEM_HAS_HIDDEN_DTCS) */
     const boolean all = Dem_Selected.Frame == 0xffu;
 #ifdef AOSAR_DEM_FREEZE_ELEMENT_COUNT
     const uint32 dtc = Dem_Selected.Dtc;
@@ -3513,11 +3532,11 @@ Std_ReturnType Dem_SelectExtendedDataRecord(uint8 ClientId,
  * SWS_Dem_00631 distinguishes an empty single record from an invalid one. */
 static Std_ReturnType Dem_SelectedRecords(uint8 *data, uint32 *size)
 {
-#ifdef AOSAR_DEM_DTC_SUPPRESSION
+#ifdef DEM_HAS_HIDDEN_DTCS
     if (Dem_DtcSuppressed(Dem_Selected.Dtc)) {
         return DEM_WRONG_DTC;
     }
-#endif /* defined(AOSAR_DEM_DTC_SUPPRESSION) */
+#endif /* defined(DEM_HAS_HIDDEN_DTCS) */
     const uint8 number = Dem_Selected.Extended;
     const boolean all = number == 0xffu;
 #ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
@@ -3650,13 +3669,13 @@ Std_ReturnType Dem_ClearDTC(uint8 ClientId)
         Dem_Selected.Clear = DEM_CLEAR_IDLE;
         return E_OK;
     }
-#ifdef AOSAR_DEM_DTC_SUPPRESSION
+#ifdef DEM_HAS_HIDDEN_DTCS
     /* A completed clear can still be polled after visibility changes. */
     if ((Dem_Selected.Dtc < (AOSAR_DEM_DTC_COUNT)) &&
         Dem_DtcSuppressed(Dem_Selected.Dtc)) {
         return DEM_WRONG_DTC;
     }
-#endif /* defined(AOSAR_DEM_DTC_SUPPRESSION) */
+#endif /* defined(DEM_HAS_HIDDEN_DTCS) */
     if ((Dem_Selected.Locked != (AOSAR_DEM_DTC_COUNT)) &&
         Dem_Matches(Dem_Selected.Locked)) {
         return DEM_BUSY;

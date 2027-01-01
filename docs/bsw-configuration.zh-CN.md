@@ -1277,6 +1277,21 @@ CommandState 的绑定清零，表中保留全部六个 ID。
 在目标端编译类型和容量检查并比对 `CANSM_DEM_SUPPORT`。
 两种构建都拒绝 ECU 覆盖 Dem 和 NvM 的开发诊断开关。
 
+**静态事件可用性。** 使用原生绑定时，分配行号前先检查
+`DemEventAvailableInVariant`（默认 true）和 `DemEventAvailable`。
+任一为 false 时，仅为[可用性查询](dem.zh-CN.md#事件可用性)保留事件号，
+从所有可用事件表中排除该事件。至少保留一个可用事件。Com 和 CanSM 的引用仍须指向可用的 BSW 事件。
+
+- 在 `Dem_Cfg.h` 中定义 `AOSAR_DEM_UNAVAILABLE_EVENT_COUNT` 并声明等长的
+  `const uint16 Aosar_DemUnavailableEvents[]`。在 `Aosar_Dem_Cfg.c` 中按严格递增顺序
+  填入被排除的非零事件号，不得与 `Aosar_DemEvents` 重复。两表合计不超过 65,535 个事件。
+- 删除映射前，找出原有成员且全部成员均不可用的 DTC。在 `Aosar_DemDtc_Cfg.h` 中
+  声明长度为 `AOSAR_DEM_UNAVAILABLE_DTC_COUNT` 的 `const uint16 Aosar_DemUnavailableDtcs[]`。
+  在对应源文件中按严格递增顺序列出这些 DTC 的零基行号，不得仍有可用成员指向这些行。
+  编译后的表已省略被排除的映射，生成器须检查原始成员关系。
+- 空列表及其数量宏均省略。DMC 不新增字段。可用成员变化时重新生成索引、容量与布局标识。
+  布局不兼容时不得沿用旧镜像。
+
 仅在至少一个监测器提供[同步 FDC 回调](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=527)时，
 在 `Dem_Cfg.h` 中定义 `AOSAR_DEM_MONITOR_FDC_COUNT`。按事件 ID 升序给这些
 内部去抖监测器的 `ClassIndex` 从零连续编号，其他内部去抖监测器保留

@@ -82,6 +82,14 @@ _Static_assert((NVM_DEV_ERROR_DETECT) == AOSAR_EXPECTED_NVM_DET,
 #error "Inconsistent NVM_DEV_ERROR_DETECT"
 #endif /* (NVM_DEV_ERROR_DETECT) != (AOSAR_EXPECTED_NVM_DET) */
 #endif /* defined(AOSAR_EXPECTED_NVM_DET) */
+#ifdef AOSAR_DEM_UNAVAILABLE_EVENT_COUNT
+_Static_assert(AOSAR_TYPE_IS(&Aosar_DemUnavailableEvents[0], const uint16 *),
+               "Invalid Dem unavailable event type");
+#endif /* defined(AOSAR_DEM_UNAVAILABLE_EVENT_COUNT) */
+#ifdef AOSAR_DEM_UNAVAILABLE_DTC_COUNT
+_Static_assert(AOSAR_TYPE_IS(&Aosar_DemUnavailableDtcs[0], const uint16 *),
+               "Invalid Dem unavailable DTC type");
+#endif /* defined(AOSAR_DEM_UNAVAILABLE_DTC_COUNT) */
 #ifdef AOSAR_NATIVE_DEM_STATUS
 #ifdef AOSAR_DEM_UDS_CHANGE_COUNT
 _Static_assert(AOSAR_TYPE_IS(&Aosar_DemUdsChangeIndices[0], const uint16 *),
