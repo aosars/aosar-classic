@@ -1998,7 +1998,7 @@ Primary memory accepts 0x01 to 0xEF. User memory also accepts 0xF0 to
 0xFE for [DTC reads](dem.md#extended-data-by-dtc). The event API stops
 at 0xEF in both origins. Never configure the 0xFF wildcard.
 
-| Element | Internal value | One byte at read time |
+| Element | Internal value | Value at read time |
 | --- | --- | --- |
 | 0 | `DEM_CURRENT_FDC` | Highest available signed FDC. −128 to −1 map to 0x80 to 0xFF, 0 to 127 map to 0x00 to 0x7F |
 | 1 | `DEM_AGINGCTR_UPCNT` | Completed cycles, default 0 |
@@ -2006,6 +2006,7 @@ at 0xEF in both origins. Never configure the 0xFF wildcard.
 | 3 | `DEM_OVFLIND` | Destination overflow, 0 or 1 |
 | 4 | `DEM_DTC_PRIORITY` | Configured priority, 1 to 255 |
 | 5 | `DEM_OCCCTR` | Occurrence count of the resident entry, 1 to 255 |
+| 246 | `DEM_EVENT_ASSOCIATED_IDENTIFICATION` | Static event identifier, two bytes |
 | 247 | `DEM_AGINGCTR_UPCNT_FIRST_ACTIVE` | Aging count up, reporting zero as one after a completed test with no failure this cycle |
 | 248 | `DEM_SIGNIFICANCE` | DTC classification, 0 for OCCURRENCE and 1 for FAULT |
 | 249 | `DEM_CYCLES_TESTED_SINCE_LAST_FAILED` | Tested cycles since the latest qualified failure |
@@ -2033,6 +2034,27 @@ mapped. All members of each affected DTC must reference the same
 operation cycle. Each allocated slot needs three RAM bytes plus two
 for tested counts when enabled. Neither switch adds NvM bytes.
 
+Use these settings only for element 246. Each other internal element
+still contributes one byte.
+
+- Before generation, check each DTC referencing this element. Every mapped
+  event must define `DemEventAssociatedIdentification` (0 to 65535).
+  Require identical values across combined members. Reject missing or
+  conflicting values. The compiled table retains only the shared result.
+- In the DTC header, define `AOSAR_DEM_ASSOCIATED_ID_COUNT` as the number
+  of referencing DTCs (at least one). Declare a constant array
+  `Aosar_DemAssociatedIds` of that length. Define it in the DTC source in
+  strictly increasing `DtcIndex` order. Use one row per DTC even with
+  repeated references. Each `Aosar_DemAssociatedIdType` holds
+  `uint16 DtcIndex` followed by `uint16 Value`. The checker rejects
+  missing, duplicate, extra or out-of-order keys.
+- Set `AOSAR_DEM_ASSOCIATED_ID_LITTLE_ENDIAN` from
+  `DemDataElementDefaultEndianness`. Use `STD_ON` for little endian and
+  `STD_OFF` for big endian. OPAQUE is unsupported. If present,
+  `DemDataElementDataSize` must be 2. The element takes one selector
+  and no sample space. External readers use 6–245, including with other
+  internal features enabled. Omit both macros and the table without 246.
+
 For element 248, define `AOSAR_DEM_SIGNIFICANCE` as `STD_ON` in
 `Aosar_DemDtc_Cfg.h`. Every DTC referencing this element needs an explicit
 `DemDTCAttributes/DemDTCSignificance`. The attribute field `Significance`
@@ -2044,8 +2066,8 @@ Otherwise omit the switch. Existing tables may still omit the field.
 
 Define `AOSAR_DEM_AGING_FIRST_ACTIVE` as `STD_ON` in the DTC header
 exactly when using 247. This element needs no extra aging settings or
-storage. With 247 enabled, external readers use 6–246. With 248 alone
-they use 6–247. Both elements can coexist with peaks and cycle counters.
+storage. Without 246, the reader limit is 6–246 with 247 enabled or
+6–247 with 248 alone. Both elements can coexist with peaks and cycle counters.
 With none of these features, external readers can use 6–255.
 With peaks alone, use 6–253. Cycle counters limit readers to 6–250,
 or 6–248 with tested counts, regardless of peaks. Never enable a switch
@@ -2058,7 +2080,7 @@ arrays in the DTC source. Omit all three for the existing internal profile.
 
 | Macro | Projection |
 | --- | --- |
-| `AOSAR_DEM_EXTERNAL_READER_COUNT` | 1–250, up to 248 with peaks alone, 245 with cycle counters, 243 with tested counts, 242 with significance or 241 with element 247. Selectors index `const uint8 Aosar_DemExternalSizes[]` starting at 6, with 1–255 bytes per reader. |
+| `AOSAR_DEM_EXTERNAL_READER_COUNT` | 1–250, up to 248 with peaks alone, 245 with cycle counters, 243 with tested counts, 242 with significance, 241 with element 247 or 240 with element 246. Selectors index `const uint8 Aosar_DemExternalSizes[]` starting at 6, with 1–255 bytes per reader. |
 | `AOSAR_DEM_EXTERNAL_RECORD_COUNT` | One `Aosar_DemExternalRecordType` in `Aosar_DemExternalRecords[]` per record containing at least one external element, in element table order. |
 | `AOSAR_DEM_EXTERNAL_BYTES` | Exact sum of external widths across all references, 1–65535 RAM bytes. |
 

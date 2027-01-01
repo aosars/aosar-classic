@@ -216,6 +216,13 @@ _Static_assert(
         AOSAR_TYPE_IS(&Aosar_DemExternalSizes[0], const uint8 *),
     "Invalid Dem external record types");
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
+#ifdef AOSAR_DEM_ASSOCIATED_ID_COUNT
+_Static_assert(AOSAR_TYPE_IS(&Aosar_DemAssociatedIds[0].DtcIndex,
+                             const uint16 *) &&
+                   AOSAR_TYPE_IS(&Aosar_DemAssociatedIds[0].Value,
+                                 const uint16 *),
+               "Invalid Dem associated ID fields");
+#endif /* defined(AOSAR_DEM_ASSOCIATED_ID_COUNT) */
 #ifdef AOSAR_DEM_SIGNIFICANCE
 _Static_assert(AOSAR_TYPE_IS(&Aosar_DemDtcAttributes[0].Significance,
                              const Aosar_DemSignificanceType *) &&

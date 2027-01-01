@@ -173,6 +173,16 @@ extern const Aosar_DemExternalRecordType
 extern const uint8 Aosar_DemExternalSizes[AOSAR_DEM_EXTERNAL_READER_COUNT];
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
 
+#ifdef AOSAR_DEM_ASSOCIATED_ID_COUNT
+typedef struct
+{
+    uint16 DtcIndex; /**< DTC with an associated identification element. */
+    uint16 Value;    /**< Static identifier shared by its mapped events. */
+} Aosar_DemAssociatedIdType;
+extern const Aosar_DemAssociatedIdType
+    Aosar_DemAssociatedIds[AOSAR_DEM_ASSOCIATED_ID_COUNT];
+#endif /* defined(AOSAR_DEM_ASSOCIATED_ID_COUNT) */
+
 #ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
 typedef struct
 {

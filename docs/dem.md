@@ -616,6 +616,15 @@ without a record header. For example, priority 42, no overflow and
 one completed cycle out of three give `2A 00 02 01` in priority,
 overflow, down, up order.
 
+`DEM_EVENT_ASSOCIATED_IDENTIFICATION` returns the configured two-byte
+identifier, independent of the event ID and DTC number. For example,
+0x1234 reads as `12 34` in big endian and `34 12` in little endian. Both
+zero and 65535 are valid. Combined members must share the identifier.
+The same code in a different memory can use a different value. Each
+reference contributes two bytes to the length, even in a mixed record
+with stored external samples. The identifier is available only in
+extended records and adds no bytes to the DMC image.
+
 `DEM_AGINGCTR_UPCNT_FIRST_ACTIVE` reads the aging up-counter. If the count
 is zero and this cycle's test completed with no failure (TFTOC and TNCTOC
 both clear), the byte is 1. Without a threshold the same rule applies to

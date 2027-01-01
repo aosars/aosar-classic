@@ -16,7 +16,7 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1954 distinct entries cover 324 service, callback and scheduler definitions
+The 1958 distinct entries cover 324 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
 The 230 bindings count each definition once, even with several instances.
@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 620 | 72 | 72 | 365 | 236 | 1 | 8 | 0 | 10 |
+| Dem | 624 | 72 | 72 | 365 | 240 | 1 | 8 | 0 | 10 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1954 | 324 | 230 | 1309 | 418 | 2 | 189 | 10 | 26 |
+| Total | 1958 | 324 | 230 | 1309 | 422 | 2 | 189 | 10 | 26 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1762,6 +1762,15 @@ The [configuration tests](../tests/integration/dem_entries.cmake)
 reject conflicting layouts within one memory and target type drift.
 SWS_Dem_91201 (E08) also supplies the short-buffer result.
 
+`test_associated_id` checks both byte orders, zero and 65535, equal codes
+in different origins, combined members and 255 repeated identifiers.
+`test_mixed_id` checks sample offsets, locked reads and short-buffer retry
+on DMC v21 and v22. The checker matches one ID row to each referencing
+DTC. SWS_Dem_CONSTR_06168 and ECUC_Dem_00969 stay P because generation
+must verify the original events and agreement between combined members.
+SWS_Dem_01216 and ECUC_Dem_00858 stay P for big- and little-endian
+unsigned two-byte internal values only.
+
 For SWS_Dem_01219, `test_first_active` checks omitted thresholds,
 repeated elements, masked bits, incomplete members, a pass after failure,
 pending reports, equal codes across origins, restart and counts above one.
@@ -1829,7 +1838,7 @@ counts. Restoring the original block recovers the mixed record.
 `test_shared_failure` preserves these rows in debounce-only builds.
 
 E14 keeps the event API and general element configuration at P.
-The profile supports fifteen internal values and external readers.
+The profile supports sixteen internal values and external readers.
 Event reads use 0x01 to 0xEF. Reentrancy and full ECUC
 references remain open. SWS_Dem_00471 now has
 host evidence in E15. See E32 for callback access (SWS_Dem_00995).

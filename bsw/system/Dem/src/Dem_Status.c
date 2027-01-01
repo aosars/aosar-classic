@@ -2660,6 +2660,28 @@ static boolean Dem_RecordResident(uint32 dtc)
     return Dem_RecordLocked(dtc) ? Dem_Selected.Resident : Dem_Stored(dtc);
 }
 
+#ifdef AOSAR_DEM_ASSOCIATED_ID_COUNT
+/* SWS_Dem_01216. Validation guarantees an exact key, including for ID 0. */
+static void Dem_AssociatedBytes(uint32 dtc, uint8 *bytes)
+{
+    uint32 low = 0u;
+    uint32 high = (AOSAR_DEM_ASSOCIATED_ID_COUNT) - 1u;
+    while (low < high) {
+        const uint32 mid = low + ((high - low) / 2u);
+        if (Aosar_DemAssociatedIds[mid].DtcIndex < dtc) {
+            low = mid + 1u;
+        } else {
+            high = mid;
+        }
+    }
+    const uint32 value = Aosar_DemAssociatedIds[low].Value;
+    const uint32 lsb =
+        ((AOSAR_DEM_ASSOCIATED_ID_LITTLE_ENDIAN) == STD_ON) ? 0u : 1u;
+    bytes[lsb] = (uint8)(value & 0xffu);
+    bytes[1u - lsb] = (uint8)(value >> 8u);
+}
+#endif /* defined(AOSAR_DEM_ASSOCIATED_ID_COUNT) */
+
 /* A null destination measures a resident record without sampling it.
  * A single record has at most 255 elements of at most 255 bytes each. */
 static Std_ReturnType Dem_ReadExtended(uint32 start, uint32 rows, uint8 *data,
@@ -2690,6 +2712,17 @@ static Std_ReturnType Dem_ReadExtended(uint32 start, uint32 rows, uint8 *data,
         }
     }
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
+#ifdef AOSAR_DEM_ASSOCIATED_ID_COUNT
+    /* Each associated ID adds one byte beyond the selector count. */
+    boolean hasId = FALSE;
+    for (uint32 i = 0u; i < rows; ++i) {
+        if (Aosar_DemExtendedElements[start + i].Element ==
+            DEM_EXT_ASSOCIATED_ID) {
+            hasId = TRUE;
+            ++length;
+        }
+    }
+#endif /* defined(AOSAR_DEM_ASSOCIATED_ID_COUNT) */
     if (header) {
         ++length;
     }
@@ -2700,6 +2733,12 @@ static Std_ReturnType Dem_ReadExtended(uint32 start, uint32 rows, uint8 *data,
     if (length > *size) {
         return DEM_BUFFER_TOO_SMALL;
     }
+#ifdef AOSAR_DEM_ASSOCIATED_ID_COUNT
+    uint8 associated[2] = { 0u, 0u };
+    if (hasId) {
+        Dem_AssociatedBytes(dtc, associated);
+    }
+#endif /* defined(AOSAR_DEM_ASSOCIATED_ID_COUNT) */
     /* SWS_Dem_00817: internal values remain live. */
 #ifdef AOSAR_DEM_CYCLE_COUNTERS
     const Dem_CycleCountsType *counts = Dem_CycleCounts(dtc);
@@ -2762,6 +2801,14 @@ static Std_ReturnType Dem_ReadExtended(uint32 start, uint32 rows, uint8 *data,
             continue;
         }
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
+#ifdef AOSAR_DEM_ASSOCIATED_ID_COUNT
+        if (kind == DEM_EXT_ASSOCIATED_ID) {
+            data[pos] = associated[0];
+            data[pos + 1u] = associated[1];
+            pos += 2u;
+            continue;
+        }
+#endif /* defined(AOSAR_DEM_ASSOCIATED_ID_COUNT) */
 #ifdef AOSAR_DEM_AGING_FIRST_ACTIVE
         if (kind == DEM_EXT_FIRST_ACTIVE) {
             /* SWS_Dem_01219. Check the unmasked combined status once per

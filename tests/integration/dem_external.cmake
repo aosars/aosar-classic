@@ -147,6 +147,29 @@ function(saved_external base det immediate)
     if(base EQUAL 9 OR base EQUAL 10)
         file(READ "${dtc}" before_fdc)
         file(READ "${keys}" before_significance)
+        set(order STD_OFF)
+        if(base EQUAL 10)
+            set(order STD_ON)
+        endif()
+        string(CONCAT ids "#define AOSAR_DEMDTC_CFG_H\n"
+            "#define AOSAR_DEM_ASSOCIATED_ID_COUNT 1u\n"
+            "#define AOSAR_DEM_ASSOCIATED_ID_LITTLE_ENDIAN ${order}")
+        change("${keys}" "#define AOSAR_DEMDTC_CFG_H" "${ids}")
+        string(CONCAT owner "\nconst Aosar_DemAssociatedIdType "
+            "Aosar_DemAssociatedIds[1] = { { 1u, 0x5678u } };\n")
+        write_input("${dtc}" "${before_fdc}${owner}")
+        change("${dtc}" "{ 1u, 3u, 4u }" "{ 1u, 3u, 246u }")
+        if(base EQUAL 9)
+            reject_change("${keys}" "EXTERNAL_READER_COUNT 2u"
+                "EXTERNAL_READER_COUNT 241u"
+                "Dem associated IDs overlap external readers")
+            last_readers(240 ${det})
+        else()
+            run_dem(${det})
+            accept_config()
+        endif()
+        write_input("${keys}" "${before_significance}")
+        write_input("${dtc}" "${before_fdc}")
         change("${keys}" "#define AOSAR_DEMDTC_CFG_H"
             "#define AOSAR_DEMDTC_CFG_H\n#define AOSAR_DEM_SIGNIFICANCE STD_ON")
         change("${dtc}" "{ 1u, 3u, 4u }" "{ 1u, 3u, 248u }")
