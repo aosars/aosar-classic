@@ -125,6 +125,8 @@ _Static_assert((DEM_PRESTORE_BYTES >= 2u) &&
 #elif defined(AOSAR_DEM_GENERAL_UDS_CHANGE) || \
     defined(AOSAR_DEM_UDS_CHANGE_COUNT)
 #error "Dem event UDS notifications require native status"
+#elif defined(AOSAR_DEM_AGING_FIRST_ACTIVE)
+#error "Dem first active aging requires native status"
 #elif defined(AOSAR_DEM_SIGNIFICANCE)
 #error "Dem significance requires native status"
 #elif defined(AOSAR_DEM_CLEAR_UNMAPPED_EVENTS)

@@ -159,6 +159,20 @@ function(saved_external base det immediate)
             run_dem(${det})
             accept_config()
         endif()
+        # Reader 246, first active aging 247 and significance 248 coexist.
+        change("${keys}" "#define AOSAR_DEMDTC_CFG_H"
+            "#define AOSAR_DEMDTC_CFG_H\n#define AOSAR_DEM_AGING_FIRST_ACTIVE STD_ON")
+        change("${dtc}" "{ 1u, 3u, 248u }" "{ 1u, 3u, 247u }")
+        change("${dtc}" "{ 1u, 11u, 4u }" "{ 1u, 11u, 248u }")
+        if(base EQUAL 9)
+            reject_change("${keys}" "EXTERNAL_READER_COUNT 2u"
+                "EXTERNAL_READER_COUNT 242u"
+                "Dem first active aging overlaps external readers")
+            last_readers(241 ${det})
+        else()
+            run_dem(${det})
+            accept_config()
+        endif()
         write_input("${keys}" "${before_significance}")
         write_input("${dtc}" "${before_fdc}")
         change("${keys}" "#define AOSAR_DEMDTC_CFG_H"

@@ -438,6 +438,74 @@ static void fill(void)
 }
 
 #ifdef AOSAR_DEM_EXTENDED_ELEMENT_COUNT
+#ifdef AOSAR_DEM_AGING_FIRST_ACTIVE
+static void check_active(uint8 stored, uint8 displayed)
+{
+#ifdef AOSAR_DEM_NVM_AGING_COUNT
+    const uint8 down = (uint8)(3u - stored);
+#else
+    const uint8 down = 255u;
+#endif /* defined(AOSAR_DEM_NVM_AGING_COUNT) */
+    const uint8 expected[] = { displayed, displayed, down, stored };
+    uint8 data[sizeof(expected)] = { 0xffu };
+    uint16 size = sizeof(data);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetEventExtendedDataRecordEx(2u, 2u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(sizeof(expected), size);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, data, sizeof(expected));
+    selected(PRIMARY, GROUP_CODE);
+    Aosar_DemAgingStatusType status;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Aosar_Dem_GetAging(&status));
+    TEST_ASSERT_EQUAL_UINT8(stored, status.Up);
+}
+
+static void test_first_active(void)
+{
+    fill();
+    check_active(0u, 0u);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    report(2u, DEM_EVENT_STATUS_PASSED);
+    Dem_MainFunction();
+    /* A pass cannot erase this cycle's failure, even with bit 1 masked. */
+    check_active(0u, 0u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_RestartOperationCycle(0u));
+    Dem_MainFunction();
+    check_active(0u, 0u);
+    report(2u, DEM_EVENT_STATUS_PASSED);
+    Dem_MainFunction();
+    check_active(0u, 0u);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    check_active(0u, 0u);
+    Dem_MainFunction();
+    check_active(0u, 1u);
+    /* The equal user code still awaits its own test. */
+    uint8 data[2] = { 9u, 9u };
+    uint16 size = sizeof(data);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetEventExtendedDataRecordEx(65535u, 2u, data, &size));
+    TEST_ASSERT_EQUAL_UINT8(0u, data[0]);
+    round_trip();
+    check_active(0u, 1u);
+#ifdef AOSAR_DEM_NVM_AGING_COUNT
+    /* Only a completed aging cycle changes Up. Preserve counts above one. */
+    for (uint8 i = 1u; i <= 2u; ++i) {
+        TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_RestartOperationCycle(0u));
+        Dem_MainFunction();
+        check_active(i, i);
+        report(1u, DEM_EVENT_STATUS_PASSED);
+        report(2u, DEM_EVENT_STATUS_PASSED);
+        Dem_MainFunction();
+        check_active(i, i);
+    }
+#endif /* defined(AOSAR_DEM_NVM_AGING_COUNT) */
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    check_active(0u, 0u);
+    clear(PRIMARY, GROUP_CODE);
+    memory(PRIMARY, 1u, FALSE);
+}
+#endif /* defined(AOSAR_DEM_AGING_FIRST_ACTIVE) */
+
 static void test_extended(void)
 {
     uint8 data[5] = { 9u, 9u, 9u, 9u, 9u };
@@ -1135,6 +1203,10 @@ static void test_uds_displacement(void)
 int main(void)
 {
     UNITY_BEGIN();
+#ifdef AOSAR_DEM_AGING_FIRST_ACTIVE
+    RUN_TEST(test_first_active);
+    return UNITY_END();
+#endif /* defined(AOSAR_DEM_AGING_FIRST_ACTIVE) */
 #ifdef AOSAR_DEM_CLEAR_ALLOWED_COUNT
     RUN_TEST(test_clear_allowed);
     return UNITY_END();
