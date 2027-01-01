@@ -71,6 +71,20 @@ cmake --build .build/dem --target aosar_check_config aosar_dem
    写失败时冻结整块镜像，重新启动前再次调用下电接口。有效记录未变时跳过写入。
    模拟重启时重新执行 PreInit 和 Init。
 
+## 复位本循环尚未完成测试的监测器
+
+初始化后调用 `Dem_ResetMonitorStatus(id)`，清除监测器的测试失败位，并复位该事件的
+去抖计数器或定时器。监测器仍为未完成测试（`0x02`），首次完成测试前可重复复位。
+该接口在 [R26-11 中仍为草案](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=266)。
+
+一旦判定通过或失败，即使主函数还未更新 UDS 状态，也会立即拒绝复位，返回
+`E_NOT_OK` 并保留去抖进度。已排队的运行循环重启须经主函数处理才生效。
+仅复位去抖进度可调用 `Dem_ResetEventDebounceStatus`。
+
+启用原生状态时，复位保留 UDS 历史、组合 DTC 状态和预存快照。开始新运行循环时
+保留监测器自身的失败位。再次初始化时，存储的 UDS 历史仍可能恢复失败位。
+复位不新增持久化标志或写请求。若配置了计数存储，变化的计数可在正常下电时保存。
+
 ## 读取去抖状态
 
 初始化后，对由 Dem 负责计数或计时去抖的事件调用 `Dem_GetDebouncingOfEvent(id, &state)`。

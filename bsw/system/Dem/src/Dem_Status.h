@@ -474,7 +474,8 @@ void Dem_StatusPreInit(void);
 /**
  * @brief Resolve the latest qualified report against committed history.
  * @param[in] index Valid event table index.
- * @return Live monitor status, including reports before Init.
+ * @return Reported status including early reports. An explicit monitor
+ *         reset does not change this view of UDS history.
  */
 Dem_MonitorStatusType Dem_ReportedMonitor(uint32 index);
 
@@ -502,11 +503,11 @@ void Dem_FdcReached(uint32 index);
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 
 /**
- * @brief Reset debounce progress and set the monitor after a cycle or clear.
+ * @brief Reset debounce progress and mark the monitor untested.
  * @param[in] index Valid event table index.
- * @param[in] status New synchronous status.
+ * @param[in] clearFailure TRUE for a reset or clear, FALSE for a cycle start.
  */
-void Dem_ResetMonitor(uint32 index, Dem_MonitorStatusType status);
+void Dem_ResetMonitor(uint32 index, boolean clearFailure);
 
 /**
  * @brief Report a development error when enabled.

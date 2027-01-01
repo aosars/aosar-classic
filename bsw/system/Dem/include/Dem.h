@@ -121,6 +121,16 @@ Std_ReturnType Dem_GetMonitorStatus(Dem_EventIdType EventID,
                                     Dem_MonitorStatusType *MonitorStatus);
 
 /**
+ * @brief Clear the monitor failure and debounce progress before testing.
+ * @param[in] EventId Configured event key.
+ * @retval E_OK The monitor remains untested for the current cycle.
+ * @retval E_NOT_OK Invalid phase, unknown event or monitor already tested.
+ * @note Leaves UDS status and prestored freeze frames intact.
+ * @see SWS_Dem_91196 (draft), SWS_Dem_01390, SWS_Dem_01401
+ */
+Std_ReturnType Dem_ResetMonitorStatus(Dem_EventIdType EventId);
+
+/**
  * @brief Read the current debounce state without advancing the event.
  * @param[in] EventId Configured counter-based or time-based event.
  * @param[out] DebouncingState Non-null destination, unchanged on failure.

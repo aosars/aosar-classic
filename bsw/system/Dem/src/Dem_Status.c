@@ -1774,7 +1774,7 @@ static void Dem_RestartCycles(void)
             }
             state->Bits &= (0xffu ^ DEM_UDS_STATUS_TFTOC);
             state->Bits |= DEM_UDS_STATUS_TNCTOC;
-            Dem_ResetMonitor(i, Dem_Monitor(i));
+            Dem_ResetMonitor(i, FALSE);
         }
     }
     Dem_Restart = AOSAR_DEM_CYCLE_COUNT;
@@ -3209,7 +3209,7 @@ static void Dem_ClearSelected(void)
             state->CycleMax = 0u;
             state->ClearMax = 0u;
 #endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
-            Dem_ResetMonitor(link->EventIndex, DEM_MONITOR_STATUS_TNCTOC);
+            Dem_ResetMonitor(link->EventIndex, TRUE);
         }
     }
 #if defined(DEM_HAS_IMMEDIATE) && !defined(AOSAR_DEM_NVM_ENTRY_COUNT)

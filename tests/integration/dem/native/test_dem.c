@@ -524,6 +524,44 @@ static void test_temporary(void)
     TEST_ASSERT_EQUAL_UINT(2u, writes);
 }
 
+static void test_monitor_reset(void)
+{
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_ResetMonitorStatus(1u));
+#endif
+    Dem_Init(NULL_PTR);
+    fdc(1u, 84);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ResetMonitorStatus(1u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ResetMonitorStatus(1u));
+    status(1u, DEM_MONITOR_STATUS_TNCTOC);
+    fdc(1u, 0);
+    fdc(2u, -128);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_ResetMonitorStatus(1u));
+    status(1u, DEM_MONITOR_STATUS_TF);
+    fdc(1u, 127);
+    report(2u, DEM_EVENT_STATUS_PASSED);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_ResetMonitorStatus(2u));
+    status(2u, 0u);
+    fdc(2u, -128);
+    report(11u, DEM_EVENT_STATUS_PREFAILED);
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ResetMonitorStatus(11u));
+    Dem_MainFunction();
+    Dem_MainFunction();
+    Dem_MainFunction();
+    status(11u, DEM_MONITOR_STATUS_TNCTOC);
+    fdc(11u, 0);
+    TEST_ASSERT_EQUAL_UINT(0u, writes);
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_ResetMonitorStatus(3u));
+#endif
+    Dem_Shutdown();
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_ResetMonitorStatus(1u));
+#endif
+}
+
 static void test_debouncing(void)
 {
     TEST_ASSERT_EQUAL_UINT8(0x01u, DEM_TEMPORARILY_DEFECTIVE);
@@ -847,6 +885,9 @@ int main(int argc, char **argv)
             return (int)Dem_SetEventStatus(2u, DEM_EVENT_STATUS_PREFAILED);
         }
         Dem_DebouncingStateType state = 0u;
+        if (strcmp(argv[1], "cold_monitor_reset") == 0) {
+            return (int)Dem_ResetMonitorStatus(1u);
+        }
         if (strcmp(argv[1], "cold_debounce") == 0) {
             return (int)Dem_GetDebouncingOfEvent(1u, &state);
         }
@@ -871,6 +912,9 @@ int main(int argc, char **argv)
             return (int)Dem_SetEventStatus(2u, DEM_EVENT_STATUS_PREFAILED);
         }
         Dem_Init(NULL_PTR);
+        if (strcmp(argv[1], "monitor_reset_id") == 0) {
+            return (int)Dem_ResetMonitorStatus(3u);
+        }
         if (strcmp(argv[1], "debounce_id") == 0) {
             return (int)Dem_GetDebouncingOfEvent(3u, &state);
         }
@@ -908,6 +952,7 @@ int main(int argc, char **argv)
 #endif /* !defined(AOSAR_DEM_NVM_STATE_VERSION) */
     RUN_TEST(test_queue);
     RUN_TEST(test_temporary);
+    RUN_TEST(test_monitor_reset);
     RUN_TEST(test_debouncing);
     RUN_TEST(test_counters);
     RUN_TEST(test_timers);
