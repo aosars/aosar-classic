@@ -2705,6 +2705,10 @@ static Std_ReturnType Dem_ReadExtended(uint32 start, uint32 rows, uint8 *data,
     const Dem_CycleCountsType *counts = Dem_CycleCounts(dtc);
 #endif /* defined(AOSAR_DEM_CYCLE_COUNTERS) */
     const Aosar_DemAgingStatusType age = Dem_EntryAging(dtc, TRUE);
+#ifdef AOSAR_DEM_AGING_FIRST_ACTIVE
+    uint8 firstActive = age.Up;
+    boolean checkCycle = (firstActive == 0u);
+#endif /* defined(AOSAR_DEM_AGING_FIRST_ACTIVE) */
     uint8 values[DEM_EXT_LAST + 1u] = {
         [DEM_EXT_AGING_UP] = age.Up,
         [DEM_EXT_AGING_DOWN] = age.Down,
@@ -2758,6 +2762,24 @@ static Std_ReturnType Dem_ReadExtended(uint32 start, uint32 rows, uint8 *data,
             continue;
         }
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
+#ifdef AOSAR_DEM_AGING_FIRST_ACTIVE
+        if (kind == DEM_EXT_FIRST_ACTIVE) {
+            /* SWS_Dem_01219. Check the unmasked combined status once per
+             * record. The adjusted byte never advances the stored count. */
+            if (checkCycle) {
+                uint8 bits;
+                const uint8 blocked =
+                    DEM_UDS_STATUS_TFTOC | DEM_UDS_STATUS_TNCTOC;
+                if (Dem_Combined(dtc, &bits) && ((bits & blocked) == 0u)) {
+                    firstActive = 1u;
+                }
+                checkCycle = FALSE;
+            }
+            data[pos] = firstActive;
+            ++pos;
+            continue;
+        }
+#endif /* defined(AOSAR_DEM_AGING_FIRST_ACTIVE) */
 #ifdef AOSAR_DEM_SIGNIFICANCE
         if (kind == DEM_EXT_SIGNIFICANCE) {
             /* SWS_Dem_00592. The ECUC enum ordinal is not the wire value. */

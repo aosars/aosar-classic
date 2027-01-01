@@ -1566,6 +1566,7 @@ DID、元素顺序、宽度和读取函数，即使正式记录仅驻留 RAM 也
 | 3 | `DEM_OVFLIND` | 所属存储区的溢出标志，0 或 1 |
 | 4 | `DEM_DTC_PRIORITY` | 配置的优先级，1～255 |
 | 5 | `DEM_OCCCTR` | 驻留条目的发生次数，1～255 |
+| 247 | `DEM_AGINGCTR_UPCNT_FIRST_ACTIVE` | 老化正计数为 0 且本循环测试完成、未失败时读为 1 |
 | 248 | `DEM_SIGNIFICANCE` | DTC 分类，OCCURRENCE 为 0，FAULT 为 1 |
 | 249 | `DEM_CYCLES_TESTED_SINCE_LAST_FAILED` | 最近一次判定故障以来已完成测试的循环数 |
 | 250 | `DEM_CYCLES_TESTED_SINCE_FIRST_FAILED` | 入槽以来已完成测试的循环数 |
@@ -1594,9 +1595,12 @@ DID、元素顺序、宽度和读取函数，即使正式记录仅驻留 RAM 也
 属性表的 `Significance` 字段使用 `Aosar_DemSignificanceType`，枚举值依次为
 `AOSAR_DEM_SIGNIFICANCE_UNSPECIFIED` (0)、`AOSAR_DEM_EVENT_SIGNIFICANCE_FAULT` (1)
 和 `AOSAR_DEM_EVENT_SIGNIFICANCE_OCCURRENCE` (2)。未指定值只能用于不读取该元素的属性。
-此开关将外部读取函数限制为 6～247，可与峰值、循环计数同时启用。
+未映射该元素时省略开关，原有表可继续省略该字段。
 
-未映射该元素时省略开关，原有表可继续省略该字段。未启用峰值或循环计数时，
+仅在使用 247 时，在 DTC 头文件中将 `AOSAR_DEM_AGING_FIRST_ACTIVE` 定义为
+`STD_ON`。该元素无需额外的老化配置或存储空间。
+启用 247 时，外部读取函数限于 6～246。仅启用 248 时限于 6～247。
+这两个元素均可与峰值和循环计数同时使用。若均未启用，且未使用峰值或循环计数，
 外部读取函数可使用选择器 6～255。仅启用峰值时可用
 6～253。启用循环计数时，无论是否启用峰值，均限于 6～250，额外启用已测试
 循环计数时限于 6～248。表中已有读取函数超出对应上限时不得启用该开关。
@@ -1607,7 +1611,7 @@ DID、元素顺序、宽度和读取函数，即使正式记录仅驻留 RAM 也
 
 | 宏 | 表定义 |
 | --- | --- |
-| `AOSAR_DEM_EXTERNAL_READER_COUNT` | 1～250，仅启用峰值时上限为 248，启用循环计数时上限为 245，额外启用已测试循环计数时为 243，启用 DTC 分类时为 242。选择器减 6 后索引 `const uint8 Aosar_DemExternalSizes[]`，每个读取函数对应 1～255 字节。 |
+| `AOSAR_DEM_EXTERNAL_READER_COUNT` | 1～250，仅启用峰值时上限为 248，启用循环计数时上限为 245，额外启用已测试循环计数时为 243，启用 DTC 分类时为 242，启用 247 时为 241。选择器减 6 后索引 `const uint8 Aosar_DemExternalSizes[]`，每个读取函数对应 1～255 字节。 |
 | `AOSAR_DEM_EXTERNAL_RECORD_COUNT` | 每条含外部元素的记录在 `Aosar_DemExternalRecords[]` 中对应一行 `Aosar_DemExternalRecordType`，按元素表顺序排列。 |
 | `AOSAR_DEM_EXTERNAL_BYTES` | 所有引用的外部元素宽度之和，恰好占用 1～65535 字节 RAM。 |
 

@@ -1161,17 +1161,24 @@ static void test_live_and_saved(void)
     TEST_ASSERT_EQUAL_UINT8(
         E_OK, Dem_GetEventExtendedDataRecordEx(2u, 3u, data, &size));
     TEST_ASSERT_EQUAL_UINT16(5u, size);
-#ifdef AOSAR_DEM_SIGNIFICANCE
+#ifdef AOSAR_DEM_AGING_FIRST_ACTIVE
+    TEST_ASSERT_EQUAL_UINT8(0u, data[0]);
+    expect(2u, 11u, 1u);
+#elif defined(AOSAR_DEM_SIGNIFICANCE)
     TEST_ASSERT_EQUAL_UINT8(1u, data[0]);
 #else
     TEST_ASSERT_EQUAL_UINT8(127u, data[0]);
-#endif /* defined(AOSAR_DEM_SIGNIFICANCE) */
+#endif /* First active aging, significance or current FDC */
     Dem_Shutdown();
     voltage = 0x56u;
     boot();
     selected(PRIMARY, GROUP_CODE);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectExtendedDataRecord(0u, 3u));
+#ifdef AOSAR_DEM_AGING_FIRST_ACTIVE
+    ignition();
+    pass_event(2u);
+#endif /* defined(AOSAR_DEM_AGING_FIRST_ACTIVE) */
     pass_event(1u);
     uint32 total = 0u;
     TEST_ASSERT_EQUAL_UINT8(

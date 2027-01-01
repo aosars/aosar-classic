@@ -616,6 +616,18 @@ without a record header. For example, priority 42, no overflow and
 one completed cycle out of three give `2A 00 02 01` in priority,
 overflow, down, up order.
 
+`DEM_AGINGCTR_UPCNT_FIRST_ACTIVE` reads the aging up-counter. If the count
+is zero and this cycle's test completed with no failure (TFTOC and TNCTOC
+both clear), the byte is 1. Without a threshold the same rule applies to
+the default count of zero. Nonzero counts pass through unchanged. Reads
+leave aging progress and the down-counter untouched.
+
+A combined DTC uses the combined status before the origin mask. For a
+zero count in a new cycle, the first member passing leaves the byte at 0
+until all members pass. A failure followed by a pass in that cycle still
+leaves it at 0. Only processed reports affect the value. A record lock
+protects sampled bytes while this internal value stays live.
+
 `DEM_SIGNIFICANCE` reports the DTC's static classification. OCCURRENCE
 returns `00` and FAULT returns `01`. Combined members share this value.
 The same code in another memory can have a different classification.
