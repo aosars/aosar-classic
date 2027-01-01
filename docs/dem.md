@@ -118,7 +118,7 @@ If a stored counter changed, ordinary shutdown can save its new value.
 ## Reports with monitor data
 
 For `STANDARD_REPORTING_WITH_MONITOR_DATA` events in the
-[extended record profile](bsw-configuration.md#generated-dem-event-tables),
+[generated Dem event tables](bsw-configuration.md#generated-dem-event-tables),
 call `Dem_SetEventStatusWithMonitorData(id, result, word0, word1)`.
 Both `Dem_MonitorDataType` values are unsigned 32-bit integers.
 For example, report a failed test with a sample number and measured value.
@@ -141,17 +141,26 @@ resets the affected pair. Record locking preserves sampled bytes while
 the monitor words stay live. They start at zero after restart, including
 when the rest of a mixed record is restored from NvM.
 
-For external extended records, an optional C reader takes word 0 of
+For extended records and configured freeze frames, a C reader can take word 0 of
 the report that caused acquisition (SWS_Dem_01330, 01331). Within one
 main period Dem keeps the first FDC threshold crossing and the first
-qualified failure separately. The latter supplies a rising pending bit.
+qualified failure separately. The latter supplies a rising pending bit
+and, for freeze frames, a rising test-failed-this-cycle bit (TFTOC).
 A standard report supplies zero. A running timer uses its own event's
 last accepted report even if another member reported more recently.
 Later reports can change live elements 244 and 245 before the reader runs.
 
 The usual admission, lock and update rules apply. Only the reader's
 output can enter NvM. Restart and write retry do not call the reader.
-This option excludes TF, confirmed and passed triggers and freeze frames.
+Explicit prestorage calls the reader with zero. When a record consumes
+that candidate it uses the stored bytes without calling the reader again.
+For example, a threshold crossing with word 12 followed by a failure with
+word 34 supplies 12 to an FDC frame and 34 to a pending frame. A prestored
+sample for both replaces both reads.
+
+The optional argument excludes calculated frames, TF, confirmed, passed
+and every-test-failed triggers. All records sharing a frame layout must
+use supported triggers.
 Com and CanSM continue to use standard reports.
 
 ## Event data change notifications
@@ -1261,8 +1270,9 @@ larger capacity, replace only the newest record when full. For example,
 four failures A, B, C and D with capacity three leave A, B and D.
 
 A batch can represent up to 255 combined testFailed rises per DTC.
-Without a candidate the host calls readers at processing time. Intermediate
-values between reports are unavailable. Size the task period for this callback load.
+Without a candidate the host calls readers at processing time. Apart from
+the optional monitor argument, intermediate inputs between reports are
+unavailable. Size the task period for this callback load.
 
 `Dem_GetEventFreezeFrameDataEx` selects the event, record and DID.
 For calculated numbering, 0xFF selects the most recent sample, including the 255th when

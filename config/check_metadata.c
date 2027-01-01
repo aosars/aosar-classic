@@ -216,6 +216,10 @@ _Static_assert(
         AOSAR_TYPE_IS(&Aosar_DemExternalSizes[0], const uint8 *),
     "Invalid Dem external record types");
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
+#ifdef AOSAR_DEM_FREEZE_MONITOR_COUNT
+_Static_assert(AOSAR_TYPE_IS(&Aosar_DemFreezeMonitorIndices[0], const uint16 *),
+               "Invalid Dem monitor frame index type");
+#endif /* defined(AOSAR_DEM_FREEZE_MONITOR_COUNT) */
 #ifdef AOSAR_DEM_MONITOR_DATA_COUNT
 _Static_assert(AOSAR_TYPE_IS(&Aosar_DemMonitorDataIndices[0], const uint16 *),
                "Invalid Dem monitor data index type");

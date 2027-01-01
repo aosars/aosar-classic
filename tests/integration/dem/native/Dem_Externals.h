@@ -247,6 +247,21 @@ Std_ReturnType App_DemReadFrameQuality(uint8 *Buffer);
 #define AOSAR_DEM_FREEZE_READERS \
     { App_DemReadNetwork, App_DemReadNetwork, App_DemReadFrameQuality, \
       App_DemReadNetwork, App_DemReadNetwork }
+#elif defined(AOSAR_DEM_FREEZE_MONITOR_COUNT)
+#include "Rte_Dem_Type.h"
+/** @brief Sample the low byte of the triggering report. */
+Std_ReturnType App_DemFrameByte(uint8 *Buffer, Dem_MonitorDataType word);
+/** @brief Sample two bytes or report a partial acquisition. */
+Std_ReturnType App_DemFramePair(uint8 *Buffer, Dem_MonitorDataType word);
+#if (AOSAR_DEM_FREEZE_MONITOR_COUNT) == 5u
+#define AOSAR_DEM_FREEZE_MONITOR_READERS \
+    { App_DemFrameByte, App_DemFrameByte, App_DemFramePair, \
+      App_DemFrameByte, App_DemFrameByte }
+#else
+#define AOSAR_DEM_FREEZE_MONITOR_READERS \
+    { App_DemFrameByte, App_DemFramePair, App_DemFrameByte }
+#define AOSAR_DEM_FREEZE_READERS { App_DemReadVoltage, App_DemReadState }
+#endif /* Monitor-only or mixed frame */
 #else
 #define AOSAR_DEM_FREEZE_READERS \
     { App_DemReadNetwork, App_DemReadVoltage, App_DemReadQuality, \
