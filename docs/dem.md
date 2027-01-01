@@ -113,6 +113,32 @@ monitor's own failure bit. A subsequent Init can recover a failure from the
 stored UDS history. The reset adds no persistent flag or write request.
 If a stored counter changed, ordinary shutdown can save its new value.
 
+## Monitor status change notifications
+
+Native status supports [synchronous C callbacks](bsw-configuration.md).
+While active, a change to an event's monitor byte (TF and TNCTOC)
+calls the general callback with the event ID, then all no-argument
+callbacks for that event in table order. Either binding can be used
+alone. Members of a combined DTC notify independently.
+
+- Final reports and counter qualification notify before
+  `Dem_SetEventStatus` returns. Timer expiry notifies in the main
+  function. Callbacks can read the new byte with `Dem_GetMonitorStatus`.
+  The internal FDC is current. UDS processing may still be pending.
+- Cycle restart, monitor reset and clear can also change the byte.
+  Identical results, rejected reports, FDC threshold notifications alone
+  and clears leaving the byte unchanged do not notify. Each transition
+  in a batch is observable. [Monitor reinitialization](#monitor-reinitialization)
+  has separate triggers.
+- Reports accepted before Init or after shutdown do not notify. Init
+  never replays them. A timer started then remains silent even if it
+  expires after Init, unless another report for that event is accepted
+  while active.
+
+Use short, reentrant callbacks returning `E_OK`. The host calls them
+serially and ignores the result. Avoid changing Dem state or recursively
+scheduling from a callback. RTE ports and FiM integration remain open.
+
 ## Monitor reinitialization
 
 With native status, [bind a C callback](bsw-configuration.md) per event

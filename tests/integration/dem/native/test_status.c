@@ -2633,6 +2633,10 @@ static void check_reasons(uint8 low, uint8 high, uint8 bus, uint8 local,
     notifications = 0u;
 }
 
+#ifdef AOSAR_DEM_MONITOR_CHANGE_COUNT
+#include "monitor_changes.h"
+#endif /* defined(AOSAR_DEM_MONITOR_CHANGE_COUNT) */
+
 static void test_init_edges(void)
 {
     Dem_Init(NULL_PTR);
@@ -3801,6 +3805,14 @@ int main(int argc, char **argv)
     UNITY_BEGIN();
 #ifdef AOSAR_DEM_ENABLE_CONDITION_COUNT
 #ifdef AOSAR_DEM_INIT_MONITOR_COUNT
+#ifdef AOSAR_DEM_MONITOR_CHANGE_COUNT
+    RUN_TEST(test_monitor_changes);
+#ifndef TEST_NULL_CHANGE
+    RUN_TEST(test_changed_timers);
+    RUN_TEST(test_changed_cycles);
+#endif /* !defined(TEST_NULL_CHANGE) */
+    return UNITY_END();
+#endif /* defined(AOSAR_DEM_MONITOR_CHANGE_COUNT) */
     RUN_TEST(test_init_edges);
 #ifdef TEST_NULL_INIT
     return UNITY_END();

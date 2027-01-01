@@ -481,6 +481,27 @@ _Static_assert(
 #endif /* Condition count in range */
 #endif /* Optional enable conditions */
 
+#ifdef AOSAR_DEM_GENERAL_INTERFACE_SUPPORT
+_Static_assert((AOSAR_DEM_GENERAL_INTERFACE_SUPPORT) == STD_ON,
+               "Invalid Dem general interface support");
+#endif /* defined(AOSAR_DEM_GENERAL_INTERFACE_SUPPORT) */
+#ifdef AOSAR_DEM_GENERAL_MONITOR_CHANGE
+#ifndef AOSAR_DEM_GENERAL_INTERFACE_SUPPORT
+#error "Dem general monitor notification requires general interface support"
+#endif /* !defined(AOSAR_DEM_GENERAL_INTERFACE_SUPPORT) */
+_Static_assert((AOSAR_DEM_GENERAL_MONITOR_CHANGE) == STD_ON,
+               "Invalid Dem general monitor notification");
+#endif /* defined(AOSAR_DEM_GENERAL_MONITOR_CHANGE) */
+
+#ifdef AOSAR_DEM_MONITOR_CHANGE_COUNT
+_Static_assert(
+    ((AOSAR_DEM_MONITOR_CHANGE_COUNT) > 0u) &&
+        ((uint64)(AOSAR_DEM_MONITOR_CHANGE_COUNT) <= 65535u) &&
+        (DEM_TABLE_LENGTH(Aosar_DemMonitorChangeIndices) ==
+         (AOSAR_DEM_MONITOR_CHANGE_COUNT)),
+    "Invalid Dem monitor change count");
+#endif /* defined(AOSAR_DEM_MONITOR_CHANGE_COUNT) */
+
 #ifdef AOSAR_DEM_INIT_MONITOR_COUNT
 _Static_assert(
     ((AOSAR_DEM_INIT_MONITOR_COUNT) > 0u) &&
@@ -493,6 +514,16 @@ _Static_assert(
 /* Use a widened bound so cycle 255 remains valid with 256 cycles. */
 static inline boolean Dem_ValidCycles(void)
 {
+#ifdef AOSAR_DEM_MONITOR_CHANGE_COUNT
+    /* ECUC_Dem_00936 permits several callbacks for the same event. */
+    for (uint32 i = 0u; i < (AOSAR_DEM_MONITOR_CHANGE_COUNT); ++i) {
+        const uint32 index = Aosar_DemMonitorChangeIndices[i];
+        if ((index >= (AOSAR_DEM_EVENT_COUNT)) ||
+            ((i > 0u) && (index < Aosar_DemMonitorChangeIndices[i - 1u]))) {
+            return FALSE;
+        }
+    }
+#endif /* defined(AOSAR_DEM_MONITOR_CHANGE_COUNT) */
 #ifdef AOSAR_DEM_INDICATOR_COUNT
     if (!Dem_ValidIndicators()) {
         return FALSE;

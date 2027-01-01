@@ -1674,6 +1674,29 @@ For `DemGeneral/DemSuppressionSupport` (ECUC_Dem_00793), omit
 table. Match the definition across host and target. No DMC layout
 change is needed.
 
+[Monitor status change notifications](dem.md#monitor-status-change-notifications)
+require native status. Select the bindings in `Aosar_DemCycle_Cfg.h`.
+Declare functions and bind their names in
+[Dem_Externals.h](../tests/integration/dem/native/Dem_Externals.h).
+Omit unused settings.
+
+- General notification requires `DemGeneralInterfaceSupport` set to true.
+  Define both `AOSAR_DEM_GENERAL_INTERFACE_SUPPORT` and
+  `AOSAR_DEM_GENERAL_MONITOR_CHANGE` as `STD_ON`.
+  Set `AOSAR_DEM_GENERAL_MONITOR_CALLBACK` to the name of a function such as
+  `Std_ReturnType App_DemGeneralTriggerOnMonitorStatus(Dem_EventIdType id);`.
+- For event notifications, define `AOSAR_DEM_MONITOR_CHANGE_COUNT`
+  (1 to 65535 bindings) and declare
+  `extern const uint16 Aosar_DemMonitorChangeIndices[AOSAR_DEM_MONITOR_CHANGE_COUNT];`.
+  List zero-based event table indices in nondecreasing order in the cycle
+  configuration source. Repeated indices bind several functions to one event.
+  Define `AOSAR_DEM_MONITOR_CHANGE_CALLBACKS` as a brace initializer of
+  matching length and order. A typical declaration is
+  `Std_ReturnType Supply_DemTriggerOnMonitorStatus(void);`.
+
+Keep switches and counts identical on host and target. PreInit rejects
+null pointers. Notifications add no DMC fields.
+
 [Monitor reinitialization](dem.md#monitor-reinitialization) requires
 native status. Omit the following settings when no callback is bound.
 For `DemCallbackInitMForEFnc`, define `AOSAR_DEM_INIT_MONITOR_COUNT`

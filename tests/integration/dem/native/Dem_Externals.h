@@ -11,6 +11,27 @@
 
 #include "Std_Types.h"
 
+#ifdef AOSAR_DEM_GENERAL_MONITOR_CHANGE
+#include "Rte_Dem_Type.h"
+/** @brief Read the changed monitor by event ID. Always return E_OK. */
+Std_ReturnType App_DemGeneralTriggerOnMonitorStatus(Dem_EventIdType id);
+#define AOSAR_DEM_GENERAL_MONITOR_CALLBACK App_DemGeneralTriggerOnMonitorStatus
+#endif /* defined(AOSAR_DEM_GENERAL_MONITOR_CHANGE) */
+
+#ifdef AOSAR_DEM_MONITOR_CHANGE_COUNT
+/** @brief Read the low voltage monitor and its current FDC. */
+Std_ReturnType Supply_DemTriggerOnMonitorStatus(void);
+/** @brief Observe the same event after the first binding. */
+Std_ReturnType Log_DemTriggerOnMonitorStatus(void);
+/** @brief Read the network timer on a monitor transition. */
+Std_ReturnType Bus_DemTriggerOnMonitorStatus(void);
+/** @brief Read the monitor for user event 65535. */
+Std_ReturnType Service_DemTriggerOnMonitorStatus(void);
+#define AOSAR_DEM_MONITOR_CHANGE_CALLBACKS                              \
+    { Supply_DemTriggerOnMonitorStatus, Log_DemTriggerOnMonitorStatus,  \
+      Bus_DemTriggerOnMonitorStatus, Service_DemTriggerOnMonitorStatus }
+#endif /* defined(AOSAR_DEM_MONITOR_CHANGE_COUNT) */
+
 #ifdef AOSAR_DEM_INIT_MONITOR_COUNT
 #include "Rte_Dem_Type.h"
 

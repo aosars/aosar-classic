@@ -17,7 +17,11 @@
 #include "Dem.h"
 #include "Dem_Cfg.h"
 #include "Dem_Config.h"
-#if defined(AOSAR_DEM_MONITOR_FDC_COUNT) || \
+#if defined(AOSAR_DEM_GENERAL_MONITOR_CHANGE) || \
+    defined(AOSAR_DEM_MONITOR_CHANGE_COUNT)
+#define DEM_MONITOR_NOTIFY
+#endif /* General or event-specific notifications */
+#if defined(DEM_MONITOR_NOTIFY) || defined(AOSAR_DEM_MONITOR_FDC_COUNT) || \
     defined(AOSAR_DEM_INIT_MONITOR_COUNT)
 #include "Dem_Externals.h"
 #include <stddef.h>
@@ -57,6 +61,9 @@ typedef struct
     uint32 Elapsed;  /**< Microseconds, capped at the selected threshold. */
     boolean Failing; /**< TRUE for the failed direction. */
     boolean Running; /**< FALSE while reset, frozen or qualified. */
+#ifdef DEM_MONITOR_NOTIFY
+    boolean Notify; /**< TRUE if the latest report arrived during active Dem. */
+#endif /* defined(DEM_MONITOR_NOTIFY) */
 } Dem_TimerType;
 #endif /* (AOSAR_DEM_TIME_CLASS_COUNT) > 0u */
 
@@ -92,6 +99,27 @@ _Static_assert(DEM_TABLE_LENGTH(Dem_InitMonitors) ==
 #define DEM_STOP_SEC_CONST_UNSPECIFIED
 #include "Dem_MemMap.h"
 #endif /* defined(AOSAR_DEM_INIT_MONITOR_COUNT) */
+
+#ifdef DEM_MONITOR_NOTIFY
+#define DEM_START_SEC_CONST_UNSPECIFIED
+#include "Dem_MemMap.h"
+
+#ifdef AOSAR_DEM_GENERAL_MONITOR_CHANGE
+static Std_ReturnType (* const Dem_GeneralChange)(Dem_EventIdType id) =
+    AOSAR_DEM_GENERAL_MONITOR_CALLBACK;
+#endif /* defined(AOSAR_DEM_GENERAL_MONITOR_CHANGE) */
+#ifdef AOSAR_DEM_MONITOR_CHANGE_COUNT
+typedef Std_ReturnType (*Dem_MonitorChangeType)(void);
+static const Dem_MonitorChangeType Dem_MonitorChanges[] =
+    AOSAR_DEM_MONITOR_CHANGE_CALLBACKS;
+_Static_assert(DEM_TABLE_LENGTH(Dem_MonitorChanges) ==
+                   (AOSAR_DEM_MONITOR_CHANGE_COUNT),
+               "Invalid Dem monitor change callbacks");
+#endif /* defined(AOSAR_DEM_MONITOR_CHANGE_COUNT) */
+
+#define DEM_STOP_SEC_CONST_UNSPECIFIED
+#include "Dem_MemMap.h"
+#endif /* defined(DEM_MONITOR_NOTIFY) */
 
 #define DEM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Dem_MemMap.h"
@@ -158,12 +186,47 @@ static void Dem_ClearProgress(uint32 index)
     Dem_Timers[index].Elapsed = 0u;
     Dem_Timers[index].Running = FALSE;
     Dem_Timers[index].Failing = FALSE;
+#ifdef DEM_MONITOR_NOTIFY
+    Dem_Timers[index].Notify = FALSE;
+#endif /* defined(DEM_MONITOR_NOTIFY) */
 #endif /* (AOSAR_DEM_TIME_CLASS_COUNT) > 0u */
 #if ((AOSAR_DEM_COUNTER_CLASS_COUNT) == 0u) && \
     ((AOSAR_DEM_TIME_CLASS_COUNT) == 0u)
     (void)index;
 #endif /* Both Dem class counts are zero */
 }
+
+#ifdef DEM_MONITOR_NOTIFY
+/* SWS_Dem_01281, 01282, 01289. Notify synchronously after publishing the
+ * new monitor byte. Neither early reports nor UDS processing replay it. */
+static void Dem_NotifyMonitor(uint32 index, Dem_MonitorStatusType previous)
+{
+    if ((Dem_Phase != DEM_ACTIVE) || (Dem_Status[index] == previous)) {
+        return;
+    }
+#ifdef AOSAR_DEM_GENERAL_MONITOR_CHANGE
+    (void)Dem_GeneralChange(Aosar_DemEvents[index].EventId);
+#endif /* defined(AOSAR_DEM_GENERAL_MONITOR_CHANGE) */
+#ifdef AOSAR_DEM_MONITOR_CHANGE_COUNT
+    /* Find the first matching row, then visit all bindings in table order. */
+    uint32 low = 0u;
+    uint32 high = AOSAR_DEM_MONITOR_CHANGE_COUNT;
+    while (low < high) {
+        const uint32 mid = low + ((high - low) / 2u);
+        if (Aosar_DemMonitorChangeIndices[mid] < index) {
+            low = mid + 1u;
+        } else {
+            high = mid;
+        }
+    }
+    while ((low < (AOSAR_DEM_MONITOR_CHANGE_COUNT)) &&
+           (Aosar_DemMonitorChangeIndices[low] == index)) {
+        (void)Dem_MonitorChanges[low]();
+        ++low;
+    }
+#endif /* defined(AOSAR_DEM_MONITOR_CHANGE_COUNT) */
+}
+#endif /* defined(DEM_MONITOR_NOTIFY) */
 
 #ifdef AOSAR_NATIVE_DEM_STATUS
 boolean Dem_Ready(uint8 api, boolean early)
@@ -182,12 +245,18 @@ static void Dem_ResetMonitor(uint32 index, boolean clearFailure)
 {
     /* A cycle start must not copy an older UDS failure back into a
      * monitor that was explicitly reset (SWS_Dem_01390). */
+#ifdef DEM_MONITOR_NOTIFY
+    const Dem_MonitorStatusType previous = Dem_Status[index];
+#endif /* defined(DEM_MONITOR_NOTIFY) */
     Dem_ClearProgress(index);
     if (clearFailure) {
         Dem_Status[index] = DEM_MONITOR_STATUS_TNCTOC;
     } else {
         Dem_Status[index] |= DEM_MONITOR_STATUS_TNCTOC;
     }
+#ifdef DEM_MONITOR_NOTIFY
+    Dem_NotifyMonitor(index, previous);
+#endif /* defined(DEM_MONITOR_NOTIFY) */
 }
 
 #if defined(AOSAR_NATIVE_DEM_DTC) || defined(AOSAR_DEM_ENABLE_CONDITION_COUNT)
@@ -322,6 +391,20 @@ void Dem_PreInit(void)
     } else if (!Dem_ValidConfig()) {
         Dem_Error(0x01u, DEM_E_INIT_FAILED);
     } else {
+#ifdef AOSAR_DEM_GENERAL_MONITOR_CHANGE
+        if (Dem_GeneralChange == NULL) {
+            Dem_Error(0x01u, DEM_E_INIT_FAILED);
+            return;
+        }
+#endif /* defined(AOSAR_DEM_GENERAL_MONITOR_CHANGE) */
+#ifdef AOSAR_DEM_MONITOR_CHANGE_COUNT
+        for (uint32 i = 0u; i < (AOSAR_DEM_MONITOR_CHANGE_COUNT); ++i) {
+            if (Dem_MonitorChanges[i] == NULL) {
+                Dem_Error(0x01u, DEM_E_INIT_FAILED);
+                return;
+            }
+        }
+#endif /* defined(AOSAR_DEM_MONITOR_CHANGE_COUNT) */
 #ifdef AOSAR_DEM_MONITOR_FDC_COUNT
         for (uint32 i = 0u; i < (AOSAR_DEM_MONITOR_FDC_COUNT); ++i) {
             if (Dem_FdcReaders[i] == NULL) {
@@ -589,6 +672,10 @@ static void Dem_Arm(uint32 index, Dem_EventStatusType report)
     Dem_TimerType *timer = &Dem_Timers[index];
     const boolean failing = (report == DEM_EVENT_STATUS_PREFAILED) ||
                             (report == DEM_EVENT_STATUS_FAILED);
+#ifdef DEM_MONITOR_NOTIFY
+    /* A timer armed before Init may qualify after Init (SWS_Dem_01289). */
+    timer->Notify = Dem_Phase == DEM_ACTIVE;
+#endif /* defined(DEM_MONITOR_NOTIFY) */
     if (timer->Failing != failing) {
         timer->Failing = failing;
         timer->Elapsed = 0u;
@@ -692,6 +779,30 @@ static boolean Dem_ReportBlocked(uint32 index)
 }
 #endif /* DTC setting or enable conditions */
 
+/* Keep the report and its FDC update together before notifying readers. */
+static void Dem_ApplyReport(uint32 index, Dem_EventStatusType report)
+{
+#if ((AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u) || \
+    ((AOSAR_DEM_TIME_CLASS_COUNT) > 0u)
+    const Aosar_DemEventConfigType *event = &Aosar_DemEvents[index];
+#endif /* Counter or timer classes */
+#if (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u
+    if (event->Algorithm == AOSAR_DEM_COUNTER_BASED) {
+        Dem_Step(index, &Aosar_DemCounterClasses[event->ClassIndex],
+                 report);
+        return;
+    }
+#endif /* (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u */
+#if (AOSAR_DEM_TIME_CLASS_COUNT) > 0u
+    if (event->Algorithm == AOSAR_DEM_TIME_BASED) {
+        Dem_Arm(index, report);
+        return;
+    }
+#endif /* (AOSAR_DEM_TIME_CLASS_COUNT) > 0u */
+    /* The validated table leaves only monitor-internal reports. */
+    Dem_Qualify(index, report == DEM_EVENT_STATUS_FAILED);
+}
+
 Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
                                   Dem_EventStatusType EventStatus)
 {
@@ -733,21 +844,13 @@ Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
      * the next scheduled UDS update. Invalid reports take no action. */
     Dem_ApplyResetProgress(index);
 #endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
-#if (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u
-    if (event->Algorithm == AOSAR_DEM_COUNTER_BASED) {
-        Dem_Step(index, &Aosar_DemCounterClasses[event->ClassIndex],
-                 EventStatus);
-        return E_OK;
-    }
-#endif /* (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u */
-#if (AOSAR_DEM_TIME_CLASS_COUNT) > 0u
-    if (event->Algorithm == AOSAR_DEM_TIME_BASED) {
-        Dem_Arm(index, EventStatus);
-        return E_OK;
-    }
-#endif /* (AOSAR_DEM_TIME_CLASS_COUNT) > 0u */
-    /* The validated table leaves only monitor-internal reports. */
-    Dem_Qualify(index, EventStatus == DEM_EVENT_STATUS_FAILED);
+#ifdef DEM_MONITOR_NOTIFY
+    const Dem_MonitorStatusType previous = Dem_Status[index];
+#endif /* defined(DEM_MONITOR_NOTIFY) */
+    Dem_ApplyReport(index, EventStatus);
+#ifdef DEM_MONITOR_NOTIFY
+    Dem_NotifyMonitor(index, previous);
+#endif /* defined(DEM_MONITOR_NOTIFY) */
     return E_OK;
 }
 
@@ -771,6 +874,9 @@ void Dem_MainFunction(void)
             if (timer->Running) {
                 const uint32 limit = Dem_Limit(i);
                 const uint32 previous = timer->Elapsed;
+#ifdef DEM_MONITOR_NOTIFY
+                const Dem_MonitorStatusType before = Dem_Status[i];
+#endif /* defined(DEM_MONITOR_NOTIFY) */
                 if ((limit - previous) <= period) {
                     timer->Elapsed = limit;
                     timer->Running = FALSE;
@@ -792,6 +898,11 @@ void Dem_MainFunction(void)
                     Dem_FdcReached(i);
                 }
 #endif /* Storage timer trigger */
+#ifdef DEM_MONITOR_NOTIFY
+                if (timer->Notify && !timer->Running) {
+                    Dem_NotifyMonitor(i, before);
+                }
+#endif /* defined(DEM_MONITOR_NOTIFY) */
             }
         }
     }
