@@ -13,8 +13,8 @@
 
 ## 矩阵读法
 
-1945 个独立条目涵盖 322 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
-ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。228 个主机绑定按定义去重，
+1949 个独立条目涵盖 323 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
+ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。229 个主机绑定按定义去重，
 多个实例只计一次。这些数量不能换算为合规率。未列出的条款仍待评审。
 
 | 模块 | 条目 | 接口定义 | 主机绑定 | H | P | D | G | V | N |
@@ -27,14 +27,14 @@ ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调�
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 611 | 70 | 70 | 361 | 231 | 1 | 8 | 0 | 10 |
+| Dem | 615 | 71 | 71 | 362 | 235 | 1 | 7 | 0 | 10 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | 跨模块 | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| 合计 | 1945 | 322 | 228 | 1305 | 413 | 2 | 189 | 10 | 26 |
+| 合计 | 1949 | 323 | 229 | 1306 | 417 | 2 | 188 | 10 | 26 |
 
 核查 MISRA C:2025 D3.1 时，按条目查组、实现和测试，反向按源码路径筛选，
 对照契约确认具体行为。变更评审还应覆盖辅助函数和被裁剪的路径。
@@ -1392,7 +1392,7 @@ E04、E09 和 E14 共用版本 25、26 的恢复证据。`test_saved_cycles` 验
 
 E14 的接口和 ECUC 条目保留 P。目前支持十三种内部值和外部读取函数，事件接口记录号为 0x01～0xEF，
 可重入性和完整 ECUC 引用尚待验证或实现。
-E15 为 SWS_Dem_00471 补充主机证据。SWS_Dem_00995 的回调内访问仍缺失。
+E15 为 SWS_Dem_00471 补充主机证据。SWS_Dem_00995 的回调内访问见 E32。
 针对 SWS_Dem_00997，嵌套读取正在采集的记录时返回 `E_NOT_OK`，两个输出均不改变。
 
 E17 覆盖 [RAM 与非易失外部记录](dem.zh-CN.md#外部扩展数据)。
@@ -1466,6 +1466,13 @@ E22 覆盖 [UDS DTC 状态筛选](dem.zh-CN.md#uds-dtc-状态筛选)。
 `test_filter_order` 覆盖最新记录优先、再次失败、拒绝和置换（00410、00411、E12 的
 00412 和 00787）。三个接口及 00057、01363、01263 保留 P，限串行客户端 0、UDS、
 单个存储区集合和同步完成。就绪组筛选尚未实现。
+
+E32 的 `test_data_changes` 在[事件数据变化通知](dem.zh-CN.md#事件数据变化通知)
+内读回冻结帧、外部扩展记录及二者共存时的 FDC 样本。覆盖组合成员顺序、跨区同码、
+预存、锁、拒绝入槽、置换、老化、读取失败填充、关机重试与重启。
+ECUC_Dem_00608 有直接 C 绑定证据。按一次条目处理合并同批采样，未提供通用通知及
+RTE 端口，也未验证重入（SWS_Dem_00475、00562 和 ECUC_Dem_00606，P）。
+E14 的 SWS_Dem_00995 从 G 调整为 P，实时 FDC 无有效来源时混合记录仍可能读取失败。
 
 E31 的 `test_unmapped_clear` 检查[清除未分配 DTC 的事件](dem.zh-CN.md#清除未分配-dtc-的事件)
 时的范围、锁、连续两个未映射事件、WIR 和通知（SWS_Dem_01249）。
@@ -1702,7 +1709,7 @@ SWS_Dem_00163 保留 P。E17 新增组合事件外部记录，仍受串行任务
 针对版本 15 和 16，`test_sparse_image` 验证首写、延迟更新、关机重试、重启和置换。
 `test_bad_records` 验证首写失败，并在 CRC 有效时拒绝条数、标志和数据不一致的镜像。
 普通 C 回调不传监测数据。
-接口、回调及 ECUC 定义保留 P。采集时的嵌套读取未覆盖 SWS_Dem_00995 的事件数据变化回调。
+接口、回调及 ECUC 定义保留 P。采集过程中的嵌套读取与采集完成后的回调内读取分别验证（见 E32）。
 
 E04、E09 和 E16 共用版本 11～14 用例。针对 SWS_Dem_01237 和 01238，
 `test_restore` 核对组合码首写、用户区延迟保存、置换及重启。针对 SWS_Dem_00339 和 00578，
@@ -1750,6 +1757,7 @@ SWS_Dem_00395 和 SWS_Dem_01361 保留 P，
 | E29 | H | [SWS_Dem_01240][E29] | DTC 清除通知 |
 | E30 | H | [SWS_Dem_00515][E30] | 事件清除许可 |
 | E31 | H | [SWS_Dem_01249][E31] | 清除未分配 DTC 的事件 |
+| E32 | P | [SWS_Dem_00475][E32] | 事件数据变化通知 |
 | V01 | H | [SWS_NvM_00195][V01] | 单块队列与请求结果 |
 
 [E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
@@ -1781,6 +1789,7 @@ SWS_Dem_00395 和 SWS_Dem_01361 保留 P，
 [E29]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=98
 [E30]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=100
 [E31]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=101
+[E32]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=151
 [E16]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=262
 [E14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=263
 [V01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf#page=86

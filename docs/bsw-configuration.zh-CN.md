@@ -1302,6 +1302,20 @@ CommandState 的绑定清零，表中保留全部六个 ID。
 [抑制接口](dem.zh-CN.md#dtc-抑制)。必须有 DTC 表，主机与目标定义必须一致。
 无需更改 DMC 布局。
 
+[事件数据变化通知](dem.zh-CN.md#事件数据变化通知)要求原生状态、DTC 映射以及
+冻结帧或外部扩展记录。每个已映射事件最多配置一个
+`DemEventParameter/DemCallbackEventDataChanged/DemCallbackEventDataChangedFnc`。
+
+- 在 `Aosar_DemDtc_Cfg.h` 定义 `AOSAR_DEM_DATA_CHANGE_COUNT`（1 至映射行数）。
+  在配套头和源文件中声明和定义等长的 `const uint16 Aosar_DemDataChangeIndices[]`，
+  填入 `Aosar_DemEventDtcs` 中严格递增的零基行号。注意区分映射行号、事件表行号和事件 ID。
+- 在 [Dem_Externals.h](../tests/integration/dem/native/Dem_Externals.h) 声明
+  `Std_ReturnType Fn(Dem_EventIdType EventId)` 并按相同顺序定义花括号列表
+  `AOSAR_DEM_DATA_CHANGE_CALLBACKS`。多个事件可以复用同一函数。
+  PreInit 拒绝空函数指针。无绑定时省略两个宏和索引表。
+
+每次条目更新扫描一次绑定表。串行任务只使用一个更新标志。DMC v9～v26 布局不变。
+
 [主区 DTC 状态变化通知](dem.zh-CN.md#主区-dtc-状态变化通知)要求原生状态和 DTC 映射。
 在 `Aosar_DemDtc_Cfg.h` 定义 `AOSAR_DEM_DTC_CHANGE_COUNT`（1～65535 个绑定）。
 在 [Dem_Externals.h](../tests/integration/dem/native/Dem_Externals.h) 声明每个

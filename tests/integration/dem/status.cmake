@@ -129,6 +129,52 @@ function(check_clear_allowed det)
     accept_config()
 endfunction()
 
+# Sparse event-to-DTC rows. The user event has ID 65535 and event index 6.
+function(check_data_changes det negative)
+    file(READ "${keys}" old_header)
+    file(READ "${dtc}" old_rows)
+    set(types "#include \"Std_Types.h\"")
+    set(count "#define AOSAR_DEM_DATA_CHANGE_COUNT 4u")
+    set(table "const uint16 Aosar_DemDataChangeIndices[4]")
+    set(rows "0u, 1u, 2u, 4u")
+    change("${keys}" "${types}" "${types}\n${count}\nextern ${table};")
+    write_input("${dtc}" "${old_rows}\n${table} = { ${rows} };\n")
+    accept_config()
+    run_dem(${det})
+    if(negative)
+        foreach(n IN ITEMS 0u 3u 6u)
+            reject_change("${keys}" "${count}"
+                "#define AOSAR_DEM_DATA_CHANGE_COUNT ${n}"
+                "Invalid Dem data change count")
+        endforeach()
+        foreach(tail IN ITEMS 2u 5u)
+            reject_change("${dtc}" "${rows}" "0u, 1u, 2u, ${tail}"
+                "Invalid native Dem configuration")
+        endforeach()
+        accept_config()
+        if(cross)
+            reject_target("${keys}" "${count}" ""
+                "Inconsistent AOSAR_DEM_DATA_CHANGE_COUNT")
+            reject_target("${keys}" "extern ${table};"
+                "extern const uint32 Aosar_DemDataChangeIndices[4];"
+                "Invalid Dem data change index type")
+        endif()
+        set(api "${ecu}/include/Dem_Externals.h")
+        file(READ "${api}" header)
+        change("${api}" "Service_DemTriggerOnEventData }" "}")
+        reject(native aosar_dem "Invalid Dem data change callbacks")
+        write_input("${api}" "${header}")
+        change("${api}" "Service_DemTriggerOnEventData }" "0 }")
+        change("${api}" "#define DEM_EXTERNALS_H"
+            "#define DEM_EXTERNALS_H\n#define TEST_NULL_DATA_CHANGE")
+        run_dem(OFF)
+        write_input("${api}" "${header}")
+    endif()
+    write_input("${keys}" "${old_header}")
+    write_input("${dtc}" "${old_rows}")
+    accept_config()
+endfunction()
+
 # Keep callbacks outside the checker and verify both independent switches.
 function(check_uds_changes kind)
     file(READ "${policy}" old_policy)

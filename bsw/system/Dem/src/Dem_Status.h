@@ -520,6 +520,14 @@ void Dem_NotifyUds(uint32 index, Dem_UdsStatusByteType before,
                    Dem_UdsStatusByteType after);
 #endif /* defined(DEM_UDS_NOTIFY) */
 
+#ifdef AOSAR_DEM_DATA_CHANGE_COUNT
+/**
+ * @brief Notify bound members after capture of the entry has finished.
+ * @param[in] dtc Valid DTC index with new or updated records.
+ */
+void Dem_NotifyData(uint32 dtc);
+#endif /* defined(AOSAR_DEM_DATA_CHANGE_COUNT) */
+
 #ifdef AOSAR_DEM_CLEAR_NOTIFY_COUNT
 /**
  * @brief Notify listeners for one phase of the accepted clear.

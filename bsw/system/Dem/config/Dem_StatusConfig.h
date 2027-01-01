@@ -504,6 +504,23 @@ _Static_assert((AOSAR_DEM_GENERAL_MONITOR_CHANGE) == STD_ON,
 #if defined(AOSAR_DEM_GENERAL_UDS_CHANGE) || defined(AOSAR_DEM_UDS_CHANGE_COUNT)
 #define DEM_UDS_NOTIFY
 #endif /* General or event-specific UDS notification */
+#ifdef AOSAR_DEM_DATA_CHANGE_COUNT
+#ifndef AOSAR_NATIVE_DEM_DTC
+#error "Dem data notifications require DTC mapping"
+#elif !defined(AOSAR_DEM_FREEZE_ELEMENT_COUNT) && \
+    !defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT)
+#error "Dem data notifications require stored records"
+#else
+_Static_assert(
+    ((AOSAR_DEM_DATA_CHANGE_COUNT) > 0u) &&
+        ((uint64)(AOSAR_DEM_DATA_CHANGE_COUNT) <=
+         (AOSAR_DEM_EVENT_DTC_COUNT)) &&
+        (DEM_TABLE_LENGTH(Aosar_DemDataChangeIndices) ==
+         (AOSAR_DEM_DATA_CHANGE_COUNT)),
+    "Invalid Dem data change count");
+#endif /* Stored records */
+#endif /* defined(AOSAR_DEM_DATA_CHANGE_COUNT) */
+
 #ifdef AOSAR_DEM_CLEAR_ALLOWED_COUNT
 #ifndef AOSAR_NATIVE_DEM_DTC
 #error "Dem clear permissions require DTC mapping"
@@ -1426,19 +1443,36 @@ static inline boolean Dem_NeedsLimits(const Aosar_DemEventDtcType *link)
 }
 #endif /* Ordered occurrence counters */
 
+#if defined(AOSAR_DEM_CLEAR_ALLOWED_COUNT) || \
+    defined(AOSAR_DEM_DATA_CHANGE_COUNT)
+/* ECUC_Dem_00606, 00607. One binding per mapped event, in mapping order. */
+static inline boolean Dem_ValidLinkIndices(const uint16 *indices, uint32 count)
+{
+    for (uint32 i = 0u; i < count; ++i) {
+        if ((indices[i] >= (AOSAR_DEM_EVENT_DTC_COUNT)) ||
+            ((i > 0u) && (indices[i] <= indices[i - 1u]))) {
+            return FALSE;
+        }
+    }
+    return TRUE;
+}
+#endif /* Event callbacks using the DTC mapping */
+
 /* Check memory-scoped order, then event order and optional uniqueness. */
 static inline boolean Dem_ValidDtcs(void)
 {
 #ifdef AOSAR_DEM_CLEAR_ALLOWED_COUNT
-    /* ECUC_Dem_00607. One binding per mapped event, in mapping order. */
-    for (uint32 i = 0u; i < (AOSAR_DEM_CLEAR_ALLOWED_COUNT); ++i) {
-        const uint32 index = Aosar_DemClearAllowedIndices[i];
-        if ((index >= (AOSAR_DEM_EVENT_DTC_COUNT)) ||
-            ((i > 0u) && (index <= Aosar_DemClearAllowedIndices[i - 1u]))) {
-            return FALSE;
-        }
+    if (!Dem_ValidLinkIndices(Aosar_DemClearAllowedIndices,
+                              AOSAR_DEM_CLEAR_ALLOWED_COUNT)) {
+        return FALSE;
     }
 #endif /* defined(AOSAR_DEM_CLEAR_ALLOWED_COUNT) */
+#ifdef AOSAR_DEM_DATA_CHANGE_COUNT
+    if (!Dem_ValidLinkIndices(Aosar_DemDataChangeIndices,
+                              AOSAR_DEM_DATA_CHANGE_COUNT)) {
+        return FALSE;
+    }
+#endif /* defined(AOSAR_DEM_DATA_CHANGE_COUNT) */
     for (uint32 i = 0u; i < (AOSAR_DEM_DTC_MEMORY_COUNT); ++i) {
         const Aosar_DemMemoryType *m = &Aosar_DemMemories[i];
 #ifdef AOSAR_DEM_OCCURRENCE

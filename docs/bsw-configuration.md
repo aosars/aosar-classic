@@ -1674,6 +1674,26 @@ For `DemGeneral/DemSuppressionSupport` (ECUC_Dem_00793), omit
 table. Match the definition across host and target. No DMC layout
 change is needed.
 
+[Event data change notifications](dem.md#event-data-change-notifications)
+require native status, DTC mapping and freeze frames or external extended
+records. Configure at most one
+`DemEventParameter/DemCallbackEventDataChanged/DemCallbackEventDataChangedFnc`
+per mapped event.
+
+- In `Aosar_DemDtc_Cfg.h`, define `AOSAR_DEM_DATA_CHANGE_COUNT` (1 through
+  the mapping count). Declare and define the corresponding
+  `const uint16 Aosar_DemDataChangeIndices[]` in the DTC header and source.
+  Use strictly increasing zero-based row indices into `Aosar_DemEventDtcs`.
+  Event table indices and event IDs belong to different domains.
+- In [Dem_Externals.h](../tests/integration/dem/native/Dem_Externals.h),
+  declare `Std_ReturnType Fn(Dem_EventIdType EventId)` and define a matching
+  brace initializer `AOSAR_DEM_DATA_CHANGE_CALLBACKS` in the same order.
+  Events may share a function. PreInit rejects null pointers.
+  Omit both macros and the index table when unused.
+
+Each sampled entry costs one scan of the binding table. The serial task
+uses one update flag. DMC v9–v26 layouts remain unchanged.
+
 [Primary DTC status change notifications](dem.md#primary-dtc-status-change-notifications)
 require native status and DTC mapping. Define `AOSAR_DEM_DTC_CHANGE_COUNT`
 (1 to 65535 bindings) in `Aosar_DemDtc_Cfg.h`.

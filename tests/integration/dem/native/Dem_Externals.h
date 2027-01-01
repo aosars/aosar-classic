@@ -11,6 +11,20 @@
 
 #include "Std_Types.h"
 
+#ifdef AOSAR_DEM_DATA_CHANGE_COUNT
+#include "Rte_Dem_Type.h"
+
+/** @brief Observe both members of the combined primary DTC. */
+Std_ReturnType Supply_DemTriggerOnEventData(Dem_EventIdType id);
+/** @brief Observe an independent primary entry. */
+Std_ReturnType Bus_DemTriggerOnEventData(Dem_EventIdType id);
+/** @brief Observe the same numeric DTC in user memory. */
+Std_ReturnType Service_DemTriggerOnEventData(Dem_EventIdType id);
+#define AOSAR_DEM_DATA_CHANGE_CALLBACKS \
+    { Supply_DemTriggerOnEventData, Supply_DemTriggerOnEventData, \
+      Bus_DemTriggerOnEventData, Service_DemTriggerOnEventData }
+#endif /* defined(AOSAR_DEM_DATA_CHANGE_COUNT) */
+
 #ifdef AOSAR_DEM_CLEAR_ALLOWED_COUNT
 /** @brief Evaluate the five fixture members independently. */
 Std_ReturnType App_DemClearEventAllowedLow(boolean *allowed);
