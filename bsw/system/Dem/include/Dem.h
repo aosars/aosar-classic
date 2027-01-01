@@ -119,7 +119,8 @@ Std_ReturnType Dem_SetEnableCondition(uint8 EnableConditionID,
  * @param[in] EventStatus PASSED, FAILED or a supported preliminary result.
  * @retval E_OK The report was accepted.
  * @retval E_NOT_OK Invalid event, result or phase, or reporting blocked.
- * @see SWS_Dem_00183, SWS_Dem_00626, SWS_Dem_00449
+ * @note Bound monitor change callbacks run synchronously while active.
+ * @see SWS_Dem_00183, SWS_Dem_00626, SWS_Dem_00449, SWS_Dem_01282
  */
 Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
                                   Dem_EventStatusType EventStatus);

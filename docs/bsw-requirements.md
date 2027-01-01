@@ -16,10 +16,10 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1896 distinct entries cover 315 service, callback and scheduler definitions
+The 1908 distinct entries cover 317 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 221 bindings count each definition once, even with several instances.
+The 223 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 562 | 63 | 63 | 332 | 216 | 1 | 6 | 0 | 7 |
+| Dem | 574 | 65 | 65 | 339 | 220 | 1 | 6 | 0 | 8 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1896 | 315 | 221 | 1276 | 398 | 2 | 187 | 10 | 23 |
+| Total | 1908 | 317 | 223 | 1283 | 402 | 2 | 187 | 10 | 24 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1912,6 +1912,18 @@ displacement (00410, 00411, E12's 00412 and 00787). The three interfaces,
 00057, 01363 and 01263 stay P for serial client 0, UDS, one memory set
 and synchronous completion. Readiness group filtering remains open.
 
+In E26, `test_monitor_changes` checks synchronous readback, multiple
+[monitor status change notifications](dem.md#monitor-status-change-notifications)
+for one event and independent combined members (SWS_Dem_01281 and 01282).
+`test_changed_timers` checks silent early reports (01289).
+`test_changed_cycles` distinguishes changes from reinitialization.
+`test_monitor.c` covers general notification in RAM.
+`dem_status.cmake` checks C bindings for BSW, the general interface
+dependency, null pointers and index bounds (CONSTR_06116, 06120,
+ECUC_Dem_00937 and 00938). Only serial calls are covered for 91009 and
+91010. ECUC_Dem_00880 and 00936 stay P for incomplete general interfaces
+and RTE ports. The RTE callback in 01283 is disabled.
+
 In E25, `test_init_edges` and `test_init_priority` check
 [monitor reinitialization](dem.md#monitor-reinitialization) on group
 and DTC re-enabling, cycle restart and clear. They check combined members,
@@ -2234,6 +2246,7 @@ MemIf remain open.
 | E23 | H | [SWS_Dem_00626][E23] | Control of DTC setting |
 | E24 | H | [SWS_Dem_00449][E24] | Event enable conditions |
 | E25 | H | [SWS_Dem_00003][E25] | Monitor reinitialization |
+| E26 | H | [SWS_Dem_01282][E26] | Monitor status changes |
 | V01 | H | [SWS_NvM_00195][V01] | Single-block queue and result |
 
 [E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
@@ -2259,6 +2272,7 @@ MemIf remain open.
 [E23]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=228
 [E24]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=127
 [E25]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=45
+[E26]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=83
 [E16]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=262
 [E14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=263
 [V01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf#page=86

@@ -13,8 +13,8 @@
 
 ## 矩阵读法
 
-1896 个独立条目涵盖 315 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
-ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。221 个主机绑定按定义去重，
+1908 个独立条目涵盖 317 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
+ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。223 个主机绑定按定义去重，
 多个实例只计一次。这些数量不能换算为合规率。未列出的条款仍待评审。
 
 | 模块 | 条目 | 接口定义 | 主机绑定 | H | P | D | G | V | N |
@@ -27,14 +27,14 @@ ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调�
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 562 | 63 | 63 | 332 | 216 | 1 | 6 | 0 | 7 |
+| Dem | 574 | 65 | 65 | 339 | 220 | 1 | 6 | 0 | 8 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | 跨模块 | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| 合计 | 1896 | 315 | 221 | 1276 | 398 | 2 | 187 | 10 | 23 |
+| 合计 | 1908 | 317 | 223 | 1283 | 402 | 2 | 187 | 10 | 24 |
 
 核查 MISRA C:2025 D3.1 时，按条目查组、实现和测试，反向按源码路径筛选，
 对照契约确认具体行为。变更评审还应覆盖辅助函数和被裁剪的路径。
@@ -1467,6 +1467,14 @@ E22 覆盖 [UDS DTC 状态筛选](dem.zh-CN.md#uds-dtc-状态筛选)。
 00412 和 00787）。三个接口及 00057、01363、01263 保留 P，限串行客户端 0、UDS、
 单个存储区集合和同步完成。就绪组筛选尚未实现。
 
+E26 的 `test_monitor_changes` 检查[监测器状态变化通知](dem.zh-CN.md#监测器状态变化通知)
+的同步读回、同一事件的多个绑定及组合成员隔离（SWS_Dem_01281、01282）。
+`test_changed_timers` 验证早期上报不通知（01289），`test_changed_cycles` 区分状态变化与
+重新初始化。`test_monitor.c` 覆盖纯 RAM 全局通知。`dem_status.cmake` 检查 BSW 的 C 绑定、
+全局开关依赖、空指针和越界下标（CONSTR_06116、06120、ECUC_Dem_00937、00938）。
+91009、91010 只验证串行调用。ECUC_Dem_00880、00936 保留 P，未覆盖全部通用接口和
+RTE 端口。01283 的 RTE 通知未启用。
+
 E25 的 `test_init_edges` 和 `test_init_priority` 核对[监测器重新初始化](dem.zh-CN.md#监测器重新初始化)，
 包括使能组和 DTC 设置恢复、循环重启、组合成员、清除返回时机以及回调返回值不参与决策
 （SWS_Dem_00003、00573、00679～00682、00942）。`test_monitor.c` 验证纯 RAM 绑定。
@@ -1702,6 +1710,7 @@ SWS_Dem_00395 和 SWS_Dem_01361 保留 P，
 | E23 | H | [SWS_Dem_00626][E23] | 控制 DTC 设置 |
 | E24 | H | [SWS_Dem_00449][E24] | 事件使能条件 |
 | E25 | H | [SWS_Dem_00003][E25] | 监测器重新初始化 |
+| E26 | H | [SWS_Dem_01282][E26] | 监测器状态变化 |
 | V01 | H | [SWS_NvM_00195][V01] | 单块队列与请求结果 |
 
 [E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
@@ -1727,6 +1736,7 @@ SWS_Dem_00395 和 SWS_Dem_01361 保留 P，
 [E23]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=228
 [E24]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=127
 [E25]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=45
+[E26]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=83
 [E16]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=262
 [E14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=263
 [V01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf#page=86

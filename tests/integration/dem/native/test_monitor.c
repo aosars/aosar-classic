@@ -34,6 +34,20 @@ Std_ReturnType App_DemInitMonitorForService(Dem_InitMonitorReasonType reason)
 }
 #endif /* defined(AOSAR_DEM_INIT_MONITOR_COUNT) */
 
+#ifdef AOSAR_DEM_GENERAL_MONITOR_CHANGE
+static Dem_EventIdType changedId;
+static Dem_MonitorStatusType changedStatus;
+static unsigned changeCount;
+
+Std_ReturnType App_DemGeneralTriggerOnMonitorStatus(Dem_EventIdType id)
+{
+    ++changeCount;
+    changedId = id;
+    (void)Dem_GetMonitorStatus(id, &changedStatus);
+    return E_OK;
+}
+#endif /* defined(AOSAR_DEM_GENERAL_MONITOR_CHANGE) */
+
 /* Return zero on success and one on any unexpected result. */
 int main(void)
 {
@@ -106,6 +120,12 @@ int main(void)
         return 1;
     }
 #endif /* (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u */
+#ifdef AOSAR_DEM_GENERAL_MONITOR_CHANGE
+    if ((changeCount != 1u) || (changedId != 65535u) ||
+        (changedStatus != DEM_MONITOR_STATUS_TF)) {
+        return 1;
+    }
+#endif /* defined(AOSAR_DEM_GENERAL_MONITOR_CHANGE) */
     Dem_Shutdown();
     return 0;
 }

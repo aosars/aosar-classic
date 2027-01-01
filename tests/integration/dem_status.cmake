@@ -95,6 +95,72 @@ execute_process(COMMAND "${CMAKE_COMMAND}"
     -DSUITE=dem_suppression -P "${root}/tests/check_stop.cmake"
     COMMAND_ERROR_IS_FATAL ANY)
 
+# General only on RAM, both on Classical CAN and event only on CAN FD.
+function(check_monitor_changes det)
+    file(READ "${policy}" old_policy)
+    file(READ "${cycle}" old_cycle)
+    file(READ "${api}" old_api)
+    set(support "#define AOSAR_DEM_GENERAL_INTERFACE_SUPPORT STD_ON")
+    set(general "#define AOSAR_DEM_GENERAL_MONITOR_CHANGE STD_ON")
+    set(changes "#define AOSAR_DEM_MONITOR_CHANGE_COUNT 4u")
+    if(det OR monitor_only)
+        change("${policy}" "${anchor}" "${anchor}\n${support}\n${general}")
+    endif()
+    if(NOT monitor_only)
+        set(indices "0u, 0u, 2u, 6u")
+        string(CONCAT extra "${anchor}\n${changes}\n"
+            "extern const uint16 Aosar_DemMonitorChangeIndices[4];")
+        change("${policy}" "${anchor}" "${extra}")
+        change("${policy}" "${initial}"
+            "#define AOSAR_DEM_ENABLE_INITIAL_MASK 0x80000003u")
+        string(CONCAT updated "${old_cycle}\n"
+            "const uint16 Aosar_DemMonitorChangeIndices[4] = { ${indices} };\n")
+        write_input("${cycle}" "${updated}")
+    endif()
+    accept_config()
+    run_dem(${det})
+    if(det)
+        reject_change("${policy}" "${support}" ""
+            "Dem general monitor notification requires general")
+        reject_change("${policy}" "${support}"
+            "#define AOSAR_DEM_GENERAL_INTERFACE_SUPPORT STD_OFF"
+            "Invalid Dem general interface support")
+        reject_change("${policy}" "${general}"
+            "#define AOSAR_DEM_GENERAL_MONITOR_CHANGE STD_OFF"
+            "Invalid Dem general monitor notification")
+        reject_change("${policy}" "${changes}"
+            "#define AOSAR_DEM_MONITOR_CHANGE_COUNT 3u"
+            "Invalid Dem monitor change count")
+        reject_change("${cycle}" "${indices}" "0u, 2u, 1u, 6u" "${bad}")
+        reject_change("${cycle}" "${indices}" "0u, 0u, 2u, 7u" "${bad}")
+        accept_config()
+        if(cross)
+            reject_target("${policy}" "${changes}" ""
+                "Inconsistent AOSAR_DEM_MONITOR_CHANGE_COUNT")
+            reject_target("${policy}" "${general}" ""
+                "Inconsistent AOSAR_DEM_GENERAL_MONITOR_CHANGE")
+        endif()
+        change("${api}" "Service_DemTriggerOnMonitorStatus }" "}")
+        reject(native aosar_dem "Invalid Dem monitor change callbacks")
+        foreach(binding IN ITEMS general local)
+            write_input("${api}" "${old_api}")
+            change("${api}" "#define DEM_EXTERNALS_H"
+                "#define DEM_EXTERNALS_H\n#define TEST_NULL_CHANGE")
+            if(binding STREQUAL "general")
+                change("${api}" "CALLBACK App_DemGeneralTriggerOnMonitorStatus"
+                    "CALLBACK 0")
+            else()
+                change("${api}" "Service_DemTriggerOnMonitorStatus }" "0 }")
+            endif()
+            run_dem(OFF)
+        endforeach()
+    endif()
+    write_input("${api}" "${old_api}")
+    write_input("${cycle}" "${old_cycle}")
+    write_input("${policy}" "${old_policy}")
+    accept_config()
+endfunction()
+
 # Use the same enable groups with optional monitor callbacks.
 function(check_initializers det)
     file(READ "${policy}" before_callbacks)
@@ -117,6 +183,7 @@ function(check_initializers det)
     write_input("${cycle}" "${rows}")
     accept_config()
     run_dem(${det})
+    check_monitor_changes(${det})
     if(det)
         reject_change("${policy}" "${bindings}"
             "#define AOSAR_DEM_INIT_MONITOR_COUNT 4u"

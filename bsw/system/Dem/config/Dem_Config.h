@@ -118,6 +118,10 @@ _Static_assert((DEM_PRESTORE_BYTES >= 2u) &&
 #error "Dem enable conditions require native status"
 #elif defined(AOSAR_DEM_INIT_MONITOR_COUNT)
 #error "Dem monitor initialization requires native status"
+#elif defined(AOSAR_DEM_MONITOR_CHANGE_COUNT) || \
+    defined(AOSAR_DEM_GENERAL_MONITOR_CHANGE) || \
+    defined(AOSAR_DEM_GENERAL_INTERFACE_SUPPORT)
+#error "Dem monitor notifications require native status"
 #endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
 
 /* Derive ownership here only. Any definition, even STD_OFF, would let
