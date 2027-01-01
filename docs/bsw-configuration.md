@@ -1772,6 +1772,20 @@ rejects zero, the primary bit and bits beyond the table. Counters and
 timers use the existing `DemDebounceBehavior` (ECUC_Dem_00786).
 The memory row layout stays unchanged.
 
+[DTC clear notifications](dem.md#dtc-clear-notifications) require native
+status and DTC mapping. For `DemGeneral/DemEventMemorySet/DemClearDTCNotification`,
+define `AOSAR_DEM_CLEAR_NOTIFY_COUNT` (total, 1 to 255) and
+`AOSAR_DEM_CLEAR_START_COUNT` (0 through total) in `Aosar_DemDtc_Cfg.h`.
+Declare each `DemClearDtcNotificationFnc` in
+[Dem_Externals.h](../tests/integration/dem/native/Dem_Externals.h)
+and define `AOSAR_DEM_CLEAR_NOTIFY_CALLBACKS` as a brace initializer.
+Group by `DemClearDtcNotificationTime` with START before FINISH, retaining
+configuration order within each phase. Each function returns
+`Std_ReturnType` and takes `uint32`, `Dem_DTCFormatType` and
+`Dem_DTCOriginType` in that order. Counts must match at compile time.
+PreInit rejects null pointers. Omit all three macros when unused.
+DMC layouts stay unchanged.
+
 For `DemGeneral/DemClearDTCLimitation` (ECUC_Dem_00790), omit
 `AOSAR_DEM_ONLY_CLEAR_ALL_DTCS` for the default `DEM_ALL_SUPPORTED_DTCS`.
 For `DEM_ONLY_CLEAR_ALL_DTCS` define it as `STD_ON` in

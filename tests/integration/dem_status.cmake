@@ -72,6 +72,63 @@ if(cross)
         "Inconsistent AOSAR_DEM_DTC_SUPPRESSION")
 endif()
 
+# ECUC_Dem_00925..00927. Order within a phase and the phase boundary.
+function(check_clear_notifications det monitors)
+    unset(suite)
+    file(READ "${keys}" old_keys)
+    set(api "${ecu}/include/Dem_Externals.h")
+    configure_file("${fixture}/Dem_Externals.h" "${api}" COPYONLY)
+    set(total "#define AOSAR_DEM_CLEAR_NOTIFY_COUNT 2u")
+    set(start "#define AOSAR_DEM_CLEAR_START_COUNT 1u")
+    set(guard "#define AOSAR_DEMDTC_CFG_H")
+    change("${keys}" "${guard}" "${guard}\n${total}\n${start}")
+    accept_config()
+    run_dem(${det})
+    if(NOT monitors)
+        foreach(n IN ITEMS 0u 256u)
+            reject_change("${keys}" "${total}"
+                "#define AOSAR_DEM_CLEAR_NOTIFY_COUNT ${n}"
+                "Invalid Dem clear notification counts")
+        endforeach()
+        foreach(key IN ITEMS total start)
+            reject_change("${keys}" "${${key}}" ""
+                "Incomplete Dem clear notifications")
+        endforeach()
+        reject_change("${keys}" "${start}"
+            "#define AOSAR_DEM_CLEAR_START_COUNT 3u"
+            "Invalid Dem clear notification counts")
+        accept_config()
+        if(cross)
+            reject_target("${keys}" "${start}"
+                "#define AOSAR_DEM_CLEAR_START_COUNT 0u"
+                "Inconsistent AOSAR_DEM_CLEAR_START_COUNT")
+            reject_target("${keys}" "${total}"
+                "#define AOSAR_DEM_CLEAR_NOTIFY_COUNT 1u"
+                "Inconsistent AOSAR_DEM_CLEAR_NOTIFY_COUNT")
+        endif()
+        foreach(n IN ITEMS 0u 2u)
+            set(split "#define AOSAR_DEM_CLEAR_START_COUNT ${n}")
+            change("${keys}" "${start}" "${split}")
+            accept_config()
+            run_dem(OFF)
+            change("${keys}" "${split}" "${start}")
+        endforeach()
+        file(READ "${api}" header)
+        change("${api}" "Log_ClearDtcNotification }" "}")
+        reject(native aosar_dem "Invalid Dem clear notification callbacks")
+        write_input("${api}" "${header}")
+        change("${api}" "Log_ClearDtcNotification }" "0 }")
+        change("${api}" "#define DEM_EXTERNALS_H"
+            "#define DEM_EXTERNALS_H\n#define TEST_NULL_CLEAR")
+        run_dem(OFF)
+        file(REMOVE "${api}")
+    endif()
+    write_input("${keys}" "${old_keys}")
+    accept_config()
+endfunction()
+
+check_clear_notifications(ON OFF)
+
 # ECUC_Dem_00790. Only an explicit STD_ON narrows the clear scope.
 set(combine "#define AOSAR_DEM_COMBINE_ON_STORAGE STD_ON")
 set(limited "${combine}\n#define AOSAR_DEM_ONLY_CLEAR_ALL_DTCS STD_ON")
@@ -185,6 +242,9 @@ function(check_initializers det)
     write_input("${cycle}" "${rows}")
     accept_config()
     run_dem(${det})
+    if(NOT monitor_only)
+        check_clear_notifications(${det} ON)
+    endif()
     check_monitor_changes(${det})
     if(det)
         reject_change("${policy}" "${bindings}"

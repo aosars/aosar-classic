@@ -3528,6 +3528,10 @@ static void test_bus(void)
     Dem_Shutdown();
 }
 
+#ifdef AOSAR_DEM_CLEAR_NOTIFY_COUNT
+#include "clear_notifications.h"
+#endif /* defined(AOSAR_DEM_CLEAR_NOTIFY_COUNT) */
+
 #ifdef AOSAR_DEM_DTC_CHANGE_COUNT
 #include "dtc_changes.h"
 
@@ -3980,7 +3984,11 @@ int main(int argc, char **argv)
         return (int)Dem_GetDTCOfEvent(0u, 1u, &value);
     }
     UNITY_BEGIN();
-#if defined(AOSAR_DEM_GENERAL_UDS_CHANGE) || defined(AOSAR_DEM_UDS_CHANGE_COUNT)
+#ifdef AOSAR_DEM_CLEAR_NOTIFY_COUNT
+    RUN_TEST(test_clear_notifications);
+    return UNITY_END();
+#elif defined(AOSAR_DEM_GENERAL_UDS_CHANGE) || \
+    defined(AOSAR_DEM_UDS_CHANGE_COUNT)
 #ifdef AOSAR_DEM_NVM_INDICATOR_COUNT
     RUN_TEST(test_uds_lamps);
 #else
@@ -3994,7 +4002,7 @@ int main(int argc, char **argv)
 #elif defined(AOSAR_DEM_DTC_CHANGE_COUNT)
     RUN_TEST(test_primary_changes);
     return UNITY_END();
-#endif /* Event or primary DTC notifications */
+#endif /* Clear, event or primary DTC notifications */
 #ifdef AOSAR_DEM_ENABLE_CONDITION_COUNT
 #ifdef AOSAR_DEM_INIT_MONITOR_COUNT
 #ifdef AOSAR_DEM_MONITOR_CHANGE_COUNT

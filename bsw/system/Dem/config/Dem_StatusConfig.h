@@ -496,6 +496,23 @@ _Static_assert((AOSAR_DEM_GENERAL_MONITOR_CHANGE) == STD_ON,
 #if defined(AOSAR_DEM_GENERAL_UDS_CHANGE) || defined(AOSAR_DEM_UDS_CHANGE_COUNT)
 #define DEM_UDS_NOTIFY
 #endif /* General or event-specific UDS notification */
+#if defined(AOSAR_DEM_CLEAR_NOTIFY_COUNT) || \
+    defined(AOSAR_DEM_CLEAR_START_COUNT)
+#ifndef AOSAR_NATIVE_DEM_DTC
+#error "Dem clear notifications require DTC mapping"
+#elif !defined(AOSAR_DEM_CLEAR_NOTIFY_COUNT) || \
+    !defined(AOSAR_DEM_CLEAR_START_COUNT)
+#error "Incomplete Dem clear notifications"
+#else
+/* ECUC_Dem_00925, 00927. START listeners precede FINISH listeners. */
+_Static_assert(((AOSAR_DEM_CLEAR_NOTIFY_COUNT) > 0u) &&
+                   ((uint64)(AOSAR_DEM_CLEAR_NOTIFY_COUNT) <= 255u) &&
+                   ((uint64)(AOSAR_DEM_CLEAR_START_COUNT) <=
+                    (uint64)(AOSAR_DEM_CLEAR_NOTIFY_COUNT)),
+               "Invalid Dem clear notification counts");
+#endif /* Complete binding */
+#endif /* Clear notifications */
+
 #ifdef AOSAR_DEM_DTC_CHANGE_COUNT
 #ifndef AOSAR_NATIVE_DEM_DTC
 #error "Dem DTC notifications require DTC mapping"

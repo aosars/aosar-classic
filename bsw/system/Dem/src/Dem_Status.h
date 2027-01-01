@@ -498,6 +498,16 @@ void Dem_NotifyUds(uint32 index, Dem_UdsStatusByteType before,
                    Dem_UdsStatusByteType after);
 #endif /* defined(DEM_UDS_NOTIFY) */
 
+#ifdef AOSAR_DEM_CLEAR_NOTIFY_COUNT
+/**
+ * @brief Notify listeners for one phase of the accepted clear.
+ * @param[in] start TRUE before clearing, FALSE after monitor initialization.
+ * @param[in] dtc Selected DTC index or the DTC count for the all-DTC group.
+ * @param[in] memory Selected event memory index.
+ */
+void Dem_NotifyClear(boolean start, uint32 dtc, uint32 memory);
+#endif /* defined(AOSAR_DEM_CLEAR_NOTIFY_COUNT) */
+
 #ifdef AOSAR_DEM_DTC_CHANGE_COUNT
 /**
  * @brief Notify the primary memory listeners in binding order.

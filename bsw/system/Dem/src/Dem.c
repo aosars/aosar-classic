@@ -17,12 +17,16 @@
 #include "Dem.h"
 #include "Dem_Cfg.h"
 #include "Dem_Config.h"
+#ifdef AOSAR_DEM_CLEAR_NOTIFY_COUNT
+#include "Aosar_DemDtc_Cfg.h"
+#endif /* defined(AOSAR_DEM_CLEAR_NOTIFY_COUNT) */
 #if defined(AOSAR_DEM_GENERAL_MONITOR_CHANGE) || \
     defined(AOSAR_DEM_MONITOR_CHANGE_COUNT)
 #define DEM_MONITOR_NOTIFY
 #endif /* General or event-specific notifications */
 #if defined(DEM_MONITOR_NOTIFY) || defined(AOSAR_DEM_MONITOR_FDC_COUNT) || \
-    defined(AOSAR_DEM_INIT_MONITOR_COUNT) || defined(DEM_STATUS_NOTIFY)
+    defined(AOSAR_DEM_INIT_MONITOR_COUNT) || defined(DEM_STATUS_NOTIFY) || \
+    defined(AOSAR_DEM_CLEAR_NOTIFY_COUNT)
 #include "Dem_Externals.h"
 #include <stddef.h>
 #endif /* Application callbacks */
@@ -121,7 +125,7 @@ _Static_assert(DEM_TABLE_LENGTH(Dem_MonitorChanges) ==
 #include "Dem_MemMap.h"
 #endif /* defined(DEM_MONITOR_NOTIFY) */
 
-#ifdef DEM_STATUS_NOTIFY
+#if defined(DEM_STATUS_NOTIFY) || defined(AOSAR_DEM_CLEAR_NOTIFY_COUNT)
 #define DEM_START_SEC_CONST_UNSPECIFIED
 #include "Dem_MemMap.h"
 
@@ -149,9 +153,20 @@ _Static_assert(DEM_TABLE_LENGTH(Dem_DtcChanges) == (AOSAR_DEM_DTC_CHANGE_COUNT),
                "Invalid Dem DTC change callbacks");
 #endif /* defined(AOSAR_DEM_DTC_CHANGE_COUNT) */
 
+#ifdef AOSAR_DEM_CLEAR_NOTIFY_COUNT
+typedef Std_ReturnType (*Dem_ClearNotifyType)(uint32 code,
+                                              Dem_DTCFormatType format,
+                                              Dem_DTCOriginType origin);
+static const Dem_ClearNotifyType Dem_ClearListeners[] =
+    AOSAR_DEM_CLEAR_NOTIFY_CALLBACKS;
+_Static_assert(DEM_TABLE_LENGTH(Dem_ClearListeners) ==
+                   (AOSAR_DEM_CLEAR_NOTIFY_COUNT),
+               "Invalid Dem clear notification callbacks");
+#endif /* defined(AOSAR_DEM_CLEAR_NOTIFY_COUNT) */
+
 #define DEM_STOP_SEC_CONST_UNSPECIFIED
 #include "Dem_MemMap.h"
-#endif /* defined(DEM_STATUS_NOTIFY) */
+#endif /* Status and clear notifications */
 
 #define DEM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Dem_MemMap.h"
@@ -267,6 +282,27 @@ void Dem_NotifyUds(uint32 index, Dem_UdsStatusByteType before,
 #endif /* defined(AOSAR_DEM_UDS_CHANGE_COUNT) */
 }
 #endif /* defined(DEM_UDS_NOTIFY) */
+
+#ifdef AOSAR_DEM_CLEAR_NOTIFY_COUNT
+void Dem_NotifyClear(boolean start, uint32 dtc, uint32 memory)
+{
+    const uint32 code = (dtc == (AOSAR_DEM_DTC_COUNT))
+                            ? DEM_DTC_GROUP_ALL_DTCS
+                            : Aosar_DemDtcs[dtc].Value;
+    Dem_DTCOriginType origin = DEM_DTC_ORIGIN_PRIMARY_MEMORY;
+    if (memory != 0u) {
+        const uint8 id = Aosar_DemMemories[memory].Identifier;
+        origin = (Dem_DTCOriginType)(0x0100u + id);
+    }
+    /* SWS_Dem_91002. Preserve order within each phase. */
+    const uint32 first = start ? 0u : (AOSAR_DEM_CLEAR_START_COUNT);
+    const uint32 end = start ? (AOSAR_DEM_CLEAR_START_COUNT)
+                             : (AOSAR_DEM_CLEAR_NOTIFY_COUNT);
+    for (uint32 i = first; i < end; ++i) {
+        (void)Dem_ClearListeners[i](code, DEM_DTC_FORMAT_UDS, origin);
+    }
+}
+#endif /* defined(AOSAR_DEM_CLEAR_NOTIFY_COUNT) */
 
 #ifdef AOSAR_DEM_DTC_CHANGE_COUNT
 void Dem_NotifyDtc(uint32 code, Dem_UdsStatusByteType before,
@@ -454,6 +490,14 @@ void Dem_PreInit(void)
     } else if (!Dem_ValidConfig()) {
         Dem_Error(0x01u, DEM_E_INIT_FAILED);
     } else {
+#ifdef AOSAR_DEM_CLEAR_NOTIFY_COUNT
+        for (uint32 i = 0u; i < (AOSAR_DEM_CLEAR_NOTIFY_COUNT); ++i) {
+            if (Dem_ClearListeners[i] == NULL) {
+                Dem_Error(0x01u, DEM_E_INIT_FAILED);
+                return;
+            }
+        }
+#endif /* defined(AOSAR_DEM_CLEAR_NOTIFY_COUNT) */
 #ifdef AOSAR_DEM_DTC_CHANGE_COUNT
         for (uint32 i = 0u; i < (AOSAR_DEM_DTC_CHANGE_COUNT); ++i) {
             if (Dem_DtcChanges[i] == NULL) {
