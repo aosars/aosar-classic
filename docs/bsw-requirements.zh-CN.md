@@ -1203,7 +1203,8 @@ E07 的 `test_event_reset` 和 `test_reset_before_expiry` 验证[复位事件状
 拒绝已完成的测试、计时取消、后续上报和下电顺序（SWS_Dem_00331、00187、00638，H）。
 `test_reset_edges` 和 `test_reset_capture` 核对组合 TF 边沿、发生次数和驻留采集（E17 的 01070）。
 `test_prestore_pool` 核对候选保留。`test_reset_history` 验证老化和灯状态的重启恢复，
-并拒绝校验正确但与通过判定矛盾的镜像。00185 只覆盖串行主机替代入口，未集成 RTE，保留 P。
+并拒绝校验正确但与通过判定矛盾的镜像。`test_reset_limit` 验证复位后重复设置或降低确认
+阈值不会启动老化，重启后仍须等待通过（00489）。00185 只覆盖串行主机替代入口，未集成 RTE，保留 P。
 
 E03 的 `test_monitor_reset` 核对[监测器复位](dem.zh-CN.md#复位本循环尚未完成测试的监测器)、
 计时取消、计数隔离以及完成测试后拒绝复位（SWS_Dem_01390、01401，H）。

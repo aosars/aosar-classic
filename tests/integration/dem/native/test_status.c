@@ -313,6 +313,8 @@ static void test_batching(void)
 #ifdef AOSAR_DEM_NVM_INDICATOR_COUNT
 #define LAMPS 82u
 #endif /* defined(AOSAR_DEM_NVM_INDICATOR_COUNT) */
+#else
+#define AGES (HISTORY + 42u)
 #endif /* defined(AOSAR_DEM_NVM_IMMEDIATE_COUNT) */
 #else
 #define LAMPS 67u
@@ -398,6 +400,53 @@ static void corrupt(uint32 offset, uint8 byte)
     Dem_Shutdown();
     (void)memcpy(block, saved, sizeof(block));
 }
+
+#ifdef AOSAR_DEM_NVM_AGING_COUNT
+/* With relaxed aging, even an idle cycle advances a passed entry.
+ * Neither changing nor repeating a threshold counts as a pass. */
+static void test_reset_limit(void)
+{
+    Dem_Init(NULL_PTR);
+    for (uint8 failures = 1u; failures <= 2u; ++failures) {
+        clear(PRIMARY, VOLTAGE);
+        TEST_ASSERT_EQUAL_UINT8(
+            E_OK, Dem_SetEventConfirmationThresholdCounter(1u, 2u));
+        for (uint8 i = 0u; i < failures; ++i) {
+            report(1u, DEM_EVENT_STATUS_FAILED);
+            restart(0u);
+        }
+        TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ResetEventStatus(1u));
+        Dem_MainFunction();
+        TEST_ASSERT_EQUAL_UINT8(
+            E_OK, Dem_SetEventConfirmationThresholdCounter(1u, failures));
+        Dem_MainFunction();
+        event(1u, 0x6cu);
+        Dem_Shutdown();
+        boot();
+        event(1u, 0x6cu);
+        restart(0u);
+        restart(0u);
+        aging(PRIMARY, VOLTAGE, TRUE, 0u, 1u);
+        event(1u, 0x6cu);
+        report(1u, DEM_EVENT_STATUS_PASSED);
+        restart(0u);
+        aging(PRIMARY, VOLTAGE, FALSE, 1u, 0u);
+    }
+    /* A real prior pass must still qualify admission by confirmation. */
+    clear(PRIMARY, VOLTAGE);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_SetEventConfirmationThresholdCounter(1u, 2u));
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    restart(0u);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_SetEventConfirmationThresholdCounter(1u, 1u));
+    restart(0u);
+    aging(PRIMARY, VOLTAGE, FALSE, 1u, 0u);
+    Dem_Shutdown();
+}
+#endif /* defined(AOSAR_DEM_NVM_AGING_COUNT) */
 
 #ifdef AOSAR_DEM_COUNTER_FDC
 /* FDC-only admission can precede a failure. Only a later qualified pass
@@ -3371,6 +3420,12 @@ int main(int argc, char **argv)
     return UNITY_END();
 #endif /* defined(TEST_FDC_LIMITS) */
 #if (STATUS_BYTES == 112u)
+#ifdef AOSAR_DEM_NVM_AGING_COUNT
+    if (Aosar_DemMemories[0].Trigger == AOSAR_DEM_TRIGGER_ON_CONFIRMED) {
+        RUN_TEST(test_reset_limit);
+        return UNITY_END();
+    }
+#endif
 #if (DEM_DEV_ERROR_DETECT) == STD_OFF
     RUN_TEST(test_rejected_queries);
 #endif /* (DEM_DEV_ERROR_DETECT) == STD_OFF */
@@ -3378,6 +3433,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_reset_history);
 #endif
 #ifdef AOSAR_DEM_COUNTER_FDC
+    RUN_TEST(test_reset_limit);
     RUN_TEST(test_fdc_aging);
     RUN_TEST(test_combined_order);
 #if (DEM_DEV_ERROR_DETECT == STD_OFF)

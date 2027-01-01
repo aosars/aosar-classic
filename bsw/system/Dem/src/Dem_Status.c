@@ -1630,6 +1630,23 @@ void Dem_Displace(uint32 dtc)
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 
 #ifdef AOSAR_DEM_DTC_AGING_COUNT
+/* SWS_Dem_00489. A lower limit can admit a previously passed event.
+ * TF alone cannot distinguish an untested reset from a qualified pass. */
+static boolean Dem_ConfirmedPass(uint32 dtc)
+{
+    const uint8 mask = DEM_UDS_STATUS_CDTC | DEM_UDS_STATUS_TNCTOC |
+                       DEM_UDS_STATUS_TF;
+    for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
+        const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
+        const uint32 event = link->EventIndex;
+        if ((link->DtcIndex == dtc) && (Dem_Pending[event].Limit != 0u) &&
+            ((Dem_History[event].Bits & mask) == DEM_UDS_STATUS_CDTC)) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
 /* Resolve one admission per DTC, after applying every member's bits. */
 static void Dem_ObserveAging(uint32 index)
 {
@@ -1658,11 +1675,11 @@ static void Dem_ObserveAging(uint32 index)
     const boolean preliminary =
         !active && !failed && ((trip & DEM_TRIP_FDC) != 0u);
     const uint8 pass = preliminary ? DEM_TRIP_AFTER_FDC : DEM_TRIP_PASS;
-    /* Lowering a confirmation threshold can store an already passed
-     * event. A preliminary entry instead requires a subsequent pass. */
+    /* An existing waiting entry still needs a pass, even if a client
+     * reapplies the threshold of a confirmed code. */
     if (((trip & pass) != 0u) ||
-        (((trip & DEM_TRIP_LIMIT) != 0u) &&
-         ((Dem_Trips[dtc].After & DEM_UDS_STATUS_CDTC) != 0u))) {
+        (!active && !preliminary && ((trip & DEM_TRIP_LIMIT) != 0u) &&
+         Dem_ConfirmedPass(dtc))) {
         uint8 bits;
         if (Dem_Combined(dtc, &bits) && ((bits & DEM_UDS_STATUS_TF) == 0u)) {
             age->Phase = DEM_AGE_PASSED;

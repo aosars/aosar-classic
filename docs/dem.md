@@ -133,7 +133,8 @@ applying newer reports. A later report starts from zero debounce
 progress. A queued reset cancels an old timer before its next tick.
 The reset preserves monitor status, UDS test completion, prestored
 samples and confirmation history. It cannot qualify a pass for aging
-or lamp healing. In a combined DTC only the last failed member's reset
+or lamp healing. Changing a confirmation threshold after a reset cannot
+substitute for a pass. In a combined DTC only the last failed member's reset
 can lower TF and trigger a resident extended record.
 
 The DMC layout is unchanged. A stored event can now retain a pending

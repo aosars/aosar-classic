@@ -1558,7 +1558,9 @@ timer cancellation, later reports and shutdown ordering (SWS_Dem_00331,
 combined TF transitions, occurrences and resident capture (E17, 01070).
 `test_prestore_pool` checks candidate retention. `test_reset_history`
 restarts with waiting aging entries and active lamps and rejects
-CRC-valid histories inconsistent with a pass. Service 00185 stays P
+CRC-valid histories inconsistent with a pass. `test_reset_limit` checks
+that repeating or lowering the confirmation threshold cannot start aging
+after reset, including across restart (00489). Service 00185 stays P
 for a serial host substitute without RTE integration.
 
 In E03, `test_monitor_reset` checks [monitor reset](dem.md#resetting-an-untested-monitor),
