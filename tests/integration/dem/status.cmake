@@ -67,6 +67,26 @@ function(expand_dtcs first_row before fields)
     change("${dtc}" "${before}" "${rows}${before}")
 endfunction()
 
+# One mapped monitor-data source per subscribing DTC, sorted by DTC.
+function(enable_monitor_data count rows order)
+    string(CONCAT flags "${cycle_guard}\n#include \"Std_Types.h\"\n"
+        "#define AOSAR_DEM_MONITOR_DATA_COUNT ${count}u\n"
+        "#define AOSAR_DEM_MONITOR_DATA_LITTLE_ENDIAN ${order}\n"
+        "extern const uint16 Aosar_DemMonitorDataIndices[${count}];")
+    change("${policy}" "${cycle_guard}" "${flags}")
+    file(READ "${cycle}" rules)
+    string(CONCAT sources "\nconst uint16 Aosar_DemMonitorDataIndices"
+        "[${count}] = { ${rows} };\n")
+    write_input("${cycle}" "${rules}${sources}")
+    foreach(id IN ITEMS 2 13)
+        set(key "{ ${id}u, 0u, AOSAR_DEM_KIND_BSW, ")
+        change("${c}" "${key}AOSAR_DEM_STANDARD_REPORTING"
+            "${key}AOSAR_DEM_WITH_MONITOR_DATA")
+    endforeach()
+    change("${c}" "AOSAR_DEM_STANDARD_REPORTING, AOSAR_DEM_MONITOR_INTERNAL"
+        "AOSAR_DEM_WITH_MONITOR_DATA, AOSAR_DEM_MONITOR_INTERNAL")
+endfunction()
+
 # Two equally ranked codes compete with a higher-priority arrival.
 function(set_priorities)
     change("${keys}" "ATTRIBUTE_COUNT 2u" "ATTRIBUTE_COUNT 3u")

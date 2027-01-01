@@ -61,6 +61,7 @@ cmake --build .build/dem --target aosar_check_config aosar_dem
    可对已知事件调用 `Dem_GetMonitorStatus` 检查是否就绪。单独恢复计数不会判定监测结果。
    初始化前去抖可判定失败或通过，仅有 FDC 越阈时不排队（SWS_Dem_00167）。
 2. 用 `Dem_SetEventStatus` 上报 PASSED、FAILED、PREPASSED 或 PREFAILED。
+   [携带监测数据上报](#携带监测数据上报)时改用 `Dem_SetEventStatusWithMonitorData`。
    最终结果立即置到对应阈值。预判结果先按配置跳转，再增减并饱和到阈值。
    C 表中关闭的跳转目标填零。故障检测计数器 FDC 的负、正区间分别缩放到 −128 和 +127，向零截断。
 3. 每隔 `AOSAR_DEM_MAIN_PERIOD_US` 调用一次 `Dem_MainFunction()`，
@@ -84,6 +85,32 @@ cmake --build .build/dem --target aosar_check_config aosar_dem
 启用原生状态时，复位保留 UDS 历史、组合 DTC 状态和预存快照。开始新运行循环时
 保留监测器自身的失败位。再次初始化时，存储的 UDS 历史仍可能恢复失败位。
 复位不新增持久化标志或写请求。若配置了计数存储，变化的计数可在正常下电时保存。
+
+## 携带监测数据上报
+
+启用[扩展记录配置](bsw-configuration.zh-CN.md#配置器生成的-dem-事件表)后，
+对 `STANDARD_REPORTING_WITH_MONITOR_DATA` 事件调用
+`Dem_SetEventStatusWithMonitorData(id, result, word0, word1)`。
+两个 `Dem_MonitorDataType` 参数都是 32 位无符号整数。例如上报测试失败，
+同时提供采样序号和测量值。
+
+```c
+Std_ReturnType result = Dem_SetEventStatusWithMonitorData(
+    event, DEM_EVENT_STATUS_FAILED, 42u, 0x12345678u);
+```
+
+两个上报接口沿用相同的判定、阻止和调度规则。按事件上报类型选择接口。
+被拒绝的调用不改变两个值。易失事件提前上报的结果可跨 Init 保留。
+单独的早期越阈通知仍无效。
+
+串行主机为引用监测数据的每个 DTC 保留最近一次受理的两个值。预上报或重复上报
+也能在下一次主函数前更新这两个值。另一组合成员采用标准上报时，两项均置零。
+不同存储区的同号码互不影响。成功清除时对应值归零。记录锁保护已采集字节，
+监测数据仍然实时读取。重启后即使从 NvM 恢复了混合记录中的外部样本，
+监测数据仍从零开始。
+
+本配置通过内部扩展元素读取两个值，尚不向外部读取函数传递第一个值，
+冻结帧也不保存这两个值。Com 与 CanSM 继续使用标准上报。
 
 ## 事件数据变化通知
 
@@ -1210,5 +1237,5 @@ Generic 编译相同的表。两套零计数槽样例中的事件 65535 需要�
 [R26-11 Dem](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf)
 和 [NvM](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf)
 还涉及多 Dcm 客户端、其他外部读取签名、物理灯、
-SHORT 和 ON_DEMAND 模式、OBD MIL、迁移、存储条件、监测数据、FiM、多块、MemIf、
+SHORT 和 ON_DEMAND 模式、OBD MIL、迁移、存储条件、FiM、多块、MemIf、
 真实介质、掉电和并发。这些能力仍需开发或在目标端验证。

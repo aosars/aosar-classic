@@ -80,6 +80,8 @@ modules from a backend or issue other jobs on this block.
    Early debouncing can qualify a failure or a pass. An FDC threshold
    crossing by itself is never queued before Init (SWS_Dem_00167).
 2. Call `Dem_SetEventStatus` with PASSED, FAILED, PREPASSED or PREFAILED.
+   For [reports with monitor data](#reports-with-monitor-data), use
+   `Dem_SetEventStatusWithMonitorData` instead.
    Final reports immediately select their threshold. Preliminary counter
    reports jump when configured, then step with saturation. Disabled jumps
    have zero targets in the C table. The public FDC scales the two sides
@@ -112,6 +114,36 @@ and prestored snapshots intact. Starting an operation cycle preserves the
 monitor's own failure bit. A subsequent Init can recover a failure from the
 stored UDS history. The reset adds no persistent flag or write request.
 If a stored counter changed, ordinary shutdown can save its new value.
+
+## Reports with monitor data
+
+For `STANDARD_REPORTING_WITH_MONITOR_DATA` events in the
+[extended record profile](bsw-configuration.md#generated-dem-event-tables),
+call `Dem_SetEventStatusWithMonitorData(id, result, word0, word1)`.
+Both `Dem_MonitorDataType` values are unsigned 32-bit integers.
+For example, report a failed test with a sample number and measured value.
+
+```c
+Std_ReturnType result = Dem_SetEventStatusWithMonitorData(
+    event, DEM_EVENT_STATUS_FAILED, 42u, 0x12345678u);
+```
+
+The two report APIs use the same qualification, blocking and scheduling
+rules. Use the API matching the event's reporting type. Rejections leave
+both words unchanged. Early volatile results survive Init. An early
+threshold notification alone still has no effect.
+
+The serial host keeps the latest accepted pair per subscribing DTC.
+A preliminary or repeated report can change the pair before the next
+main call. A standard report from another member supplies two zeros.
+Equal codes in different memories are independent. A successful clear
+resets the affected pair. Record locking preserves sampled bytes while
+the monitor words stay live. They start at zero after restart, including
+when the rest of a mixed record is restored from NvM.
+
+The words are available through internal extended elements. This profile
+does not forward word 0 to external readers or store either word in
+freeze frames. Com and CanSM continue to use standard reports.
 
 ## Event data change notifications
 
@@ -1674,6 +1706,6 @@ and [NvM](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_N
 specifications extend beyond this serial profile. Multiple Dcm clients,
 additional external reader signatures, physical lamps,
 SHORT and ON_DEMAND modes, OBD
-MIL, migration, storage conditions, monitor data, FiM, multiple
+MIL, migration, storage conditions, FiM, multiple
 blocks, MemIf, real media, power interruption and concurrency still
 need implementation or target evidence.

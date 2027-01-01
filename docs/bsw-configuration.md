@@ -1895,8 +1895,8 @@ in the DTC header. Define the array in the paired source. Sort by
 | `boolean Update` | FALSE for DEM_UPDATE_RECORD_NO or TRUE for DEM_UPDATE_RECORD_YES. |
 
 For FDC_THRESHOLD, all members of the DTC must use the same operation
-cycle. Each needs a nonzero counter or timer threshold or a standard
-internal monitor notification. The record can request storage before
+cycle. Each needs a nonzero counter or timer threshold or an internal
+monitor notification through its configured reporting API. The record can request storage before
 testFailed. No threshold is needed for EVERY_TEST_FAILED alone.
 
 For RAM prestorage, add all three definitions to `Aosar_DemDtc_Cfg.h`
@@ -2006,6 +2006,8 @@ at 0xEF in both origins. Never configure the 0xFF wildcard.
 | 3 | `DEM_OVFLIND` | Destination overflow, 0 or 1 |
 | 4 | `DEM_DTC_PRIORITY` | Configured priority, 1 to 255 |
 | 5 | `DEM_OCCCTR` | Occurrence count of the resident entry, 1 to 255 |
+| 244 | `DEM_MONITOR_DATA_0` | First live monitor word, four bytes |
+| 245 | `DEM_MONITOR_DATA_1` | Second live monitor word, four bytes |
 | 246 | `DEM_EVENT_ASSOCIATED_IDENTIFICATION` | Static event identifier, two bytes |
 | 247 | `DEM_AGINGCTR_UPCNT_FIRST_ACTIVE` | Aging count up, reporting zero as one after a completed test with no failure this cycle |
 | 248 | `DEM_SIGNIFICANCE` | DTC classification, 0 for OCCURRENCE and 1 for FAULT |
@@ -2034,8 +2036,30 @@ mapped. All members of each affected DTC must reference the same
 operation cycle. Each allocated slot needs three RAM bytes plus two
 for tested counts when enabled. Neither switch adds NvM bytes.
 
-Use these settings only for element 246. Each other internal element
-still contributes one byte.
+For [reports with monitor data](dem.md#reports-with-monitor-data), use
+244 or 245 in an extended record. Set `DemEventReportingType` to
+`STANDARD_REPORTING_WITH_MONITOR_DATA` on each supplying event
+(`AOSAR_DEM_WITH_MONITOR_DATA` in `Aosar_DemEvents`). Each DTC with
+these elements needs at least one such member.
+
+- In `Aosar_DemCycle_Cfg.h`, define `AOSAR_DEM_MONITOR_DATA_COUNT` as
+  the number of DTCs with either element. Declare the matching
+  `const uint16 Aosar_DemMonitorDataIndices[]`. In the cycle source,
+  list one zero-based row of `Aosar_DemEventDtcs` per subscribing DTC
+  in strictly increasing **DTC index** order. Pick a member with monitor
+  data for each row. The index proves a source exists. All members
+  contribute to the same pair in report order.
+- Define `AOSAR_DEM_MONITOR_DATA_LITTLE_ENDIAN` in the same header.
+  Use `STD_ON` for little endian or `STD_OFF` for big endian according
+  to `DemDataElementDefaultEndianness`. Match the order for 246 if used.
+  OPAQUE is unsupported. If supplied, `DemDataElementDataSize` must be 4.
+- Reserve eight volatile bytes per listed DTC. Either word limits external
+  readers to 6–243. Omit the two macros and table without 244 and 245.
+  The host then omits the reporting API. External reader signatures and
+  existing DMC byte layouts stay unchanged.
+
+Use these settings only for element 246. Internal elements other than
+244, 245 and 246 contribute one byte each.
 
 - Before generation, check each DTC referencing this element. Every mapped
   event must define `DemEventAssociatedIdentification` (0 to 65535).
@@ -2052,8 +2076,8 @@ still contributes one byte.
   `DemDataElementDefaultEndianness`. Use `STD_ON` for little endian and
   `STD_OFF` for big endian. OPAQUE is unsupported. If present,
   `DemDataElementDataSize` must be 2. The element takes one selector
-  and no sample space. External readers use 6–245, including with other
-  internal features enabled. Omit both macros and the table without 246.
+  and no sample space. Without monitor words, this limits external
+  readers to 6–245. Omit both macros and the table without 246.
 
 For element 248, define `AOSAR_DEM_SIGNIFICANCE` as `STD_ON` in
 `Aosar_DemDtc_Cfg.h`. Every DTC referencing this element needs an explicit
@@ -2066,7 +2090,7 @@ Otherwise omit the switch. Existing tables may still omit the field.
 
 Define `AOSAR_DEM_AGING_FIRST_ACTIVE` as `STD_ON` in the DTC header
 exactly when using 247. This element needs no extra aging settings or
-storage. Without 246, the reader limit is 6–246 with 247 enabled or
+storage. Without 244–246, the reader limit is 6–246 with 247 enabled or
 6–247 with 248 alone. Both elements can coexist with peaks and cycle counters.
 With none of these features, external readers can use 6–255.
 With peaks alone, use 6–253. Cycle counters limit readers to 6–250,
@@ -2080,7 +2104,7 @@ arrays in the DTC source. Omit all three for the existing internal profile.
 
 | Macro | Projection |
 | --- | --- |
-| `AOSAR_DEM_EXTERNAL_READER_COUNT` | 1–250, up to 248 with peaks alone, 245 with cycle counters, 243 with tested counts, 242 with significance, 241 with element 247 or 240 with element 246. Selectors index `const uint8 Aosar_DemExternalSizes[]` starting at 6, with 1–255 bytes per reader. |
+| `AOSAR_DEM_EXTERNAL_READER_COUNT` | 1–250, up to 248 with peaks alone, 245 with cycle counters, 243 with tested counts, 242 with significance, 241 with element 247, 240 with 246 or 238 with monitor words. Selectors index `const uint8 Aosar_DemExternalSizes[]` starting at 6, with 1–255 bytes per reader. |
 | `AOSAR_DEM_EXTERNAL_RECORD_COUNT` | One `Aosar_DemExternalRecordType` in `Aosar_DemExternalRecords[]` per record containing at least one external element, in element table order. |
 | `AOSAR_DEM_EXTERNAL_BYTES` | Exact sum of external widths across all references, 1–65535 RAM bytes. |
 
@@ -2090,8 +2114,9 @@ Use one `uint8 Trigger` per record, 1 for TF, 4 for pending, 8 for
 confirmed, 16 for FDC threshold or 64 for passed. `boolean Update`
 is TRUE to replace or FALSE to retain the first sample. These are local
 codes. Match both fields for a shared number within an origin. Use
-test-failed storage. For FDC, all members must share a cycle and use
-standard reporting with a threshold or internal monitor.
+test-failed storage. For FDC, all members must share a cycle and have
+a threshold or an internal monitor. A monitor-data event requires the
+monitor-data reporting API in this profile.
 
 Project `DemExternalCSDataElementClass` with `DemDataElementUsePort`
 and `DemDataElementProvideMonitorData` both false. Use `DATA_FNC_NORMAL`

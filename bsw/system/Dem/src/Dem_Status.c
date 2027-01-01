@@ -399,8 +399,49 @@ static void Dem_DropRecords(uint32 dtc)
 }
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 
+#ifdef AOSAR_DEM_MONITOR_DATA_COUNT
+/* Live per-DTC state, never part of the permanent event memory image. */
+static Dem_MonitorDataType Dem_Words[AOSAR_DEM_MONITOR_DATA_COUNT][2];
+
+static uint32 Dem_WordSlot(uint32 dtc)
+{
+    uint32 low = 0u;
+    uint32 high = AOSAR_DEM_MONITOR_DATA_COUNT;
+    while (low < high) {
+        const uint32 mid = low + ((high - low) / 2u);
+        const uint32 index = Aosar_DemMonitorDataIndices[mid];
+        const uint32 key = Aosar_DemEventDtcs[index].DtcIndex;
+        if (key == dtc) {
+            return mid;
+        }
+        if (key < dtc) {
+            low = mid + 1u;
+        } else {
+            high = mid;
+        }
+    }
+    return AOSAR_DEM_MONITOR_DATA_COUNT;
+}
+
+void Dem_ReportWords(uint32 event, const Dem_MonitorDataType *words)
+{
+    const uint32 slot = Dem_WordSlot(Dem_EventDtc(event));
+    if (slot < (AOSAR_DEM_MONITOR_DATA_COUNT)) {
+        /* SWS_Dem_01331. Standard reports carry no monitor data. */
+        Dem_Words[slot][0] = (words != NULL_PTR) ? words[0] : 0u;
+        Dem_Words[slot][1] = (words != NULL_PTR) ? words[1] : 0u;
+    }
+}
+#endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
+
 void Dem_StatusPreInit(void)
 {
+#ifdef AOSAR_DEM_MONITOR_DATA_COUNT
+    for (uint32 i = 0u; i < (AOSAR_DEM_MONITOR_DATA_COUNT); ++i) {
+        Dem_Words[i][0] = 0u;
+        Dem_Words[i][1] = 0u;
+    }
+#endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
 #ifdef AOSAR_DEM_PRESTORE_EVENT_COUNT
     for (uint32 i = 0u; i < (AOSAR_DEM_PRESTORE_SLOTS); ++i) {
         Dem_Prestored[i].Owner = 0u;
@@ -2682,6 +2723,24 @@ static void Dem_AssociatedBytes(uint32 dtc, uint8 *bytes)
 }
 #endif /* defined(AOSAR_DEM_ASSOCIATED_ID_COUNT) */
 
+#ifdef AOSAR_DEM_MONITOR_DATA_COUNT
+/* SWS_Dem_01216. Serialize the integer independently of host byte order. */
+static void Dem_WriteWord(Dem_MonitorDataType value, uint8 *bytes)
+{
+#if (AOSAR_DEM_MONITOR_DATA_LITTLE_ENDIAN) == STD_ON
+    bytes[0] = (uint8)(value & 0xffu);
+    bytes[1] = (uint8)((value >> 8u) & 0xffu);
+    bytes[2] = (uint8)((value >> 16u) & 0xffu);
+    bytes[3] = (uint8)(value >> 24u);
+#else
+    bytes[0] = (uint8)(value >> 24u);
+    bytes[1] = (uint8)((value >> 16u) & 0xffu);
+    bytes[2] = (uint8)((value >> 8u) & 0xffu);
+    bytes[3] = (uint8)(value & 0xffu);
+#endif /* Monitor data byte order */
+}
+#endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
+
 /* A null destination measures a resident record without sampling it.
  * A single record has at most 255 elements of at most 255 bytes each. */
 static Std_ReturnType Dem_ReadExtended(uint32 start, uint32 rows, uint8 *data,
@@ -2713,16 +2772,30 @@ static Std_ReturnType Dem_ReadExtended(uint32 start, uint32 rows, uint8 *data,
     }
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
 #ifdef AOSAR_DEM_ASSOCIATED_ID_COUNT
-    /* Each associated ID adds one byte beyond the selector count. */
     boolean hasId = FALSE;
+#endif /* defined(AOSAR_DEM_ASSOCIATED_ID_COUNT) */
+#ifdef AOSAR_DEM_MONITOR_DATA_COUNT
+    boolean hasWords = FALSE;
+#endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
+#if defined(AOSAR_DEM_ASSOCIATED_ID_COUNT) || \
+    defined(AOSAR_DEM_MONITOR_DATA_COUNT)
+    /* Account for bytes beyond the first byte of each internal element. */
     for (uint32 i = 0u; i < rows; ++i) {
-        if (Aosar_DemExtendedElements[start + i].Element ==
-            DEM_EXT_ASSOCIATED_ID) {
+        const uint32 kind = Aosar_DemExtendedElements[start + i].Element;
+#ifdef AOSAR_DEM_ASSOCIATED_ID_COUNT
+        if (kind == DEM_EXT_ASSOCIATED_ID) {
             hasId = TRUE;
             ++length;
         }
-    }
 #endif /* defined(AOSAR_DEM_ASSOCIATED_ID_COUNT) */
+#ifdef AOSAR_DEM_MONITOR_DATA_COUNT
+        if (Dem_WordElement(kind)) {
+            hasWords = TRUE;
+            length += 3u;
+        }
+#endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
+    }
+#endif /* Multi-byte internal elements */
     if (header) {
         ++length;
     }
@@ -2733,6 +2806,17 @@ static Std_ReturnType Dem_ReadExtended(uint32 start, uint32 rows, uint8 *data,
     if (length > *size) {
         return DEM_BUFFER_TOO_SMALL;
     }
+#ifdef AOSAR_DEM_MONITOR_DATA_COUNT
+    Dem_MonitorDataType words[2] = { 0u, 0u };
+    if (hasWords) {
+        const uint32 slot = Dem_WordSlot(dtc);
+        if (slot >= (AOSAR_DEM_MONITOR_DATA_COUNT)) {
+            return E_NOT_OK;
+        }
+        words[0] = Dem_Words[slot][0];
+        words[1] = Dem_Words[slot][1];
+    }
+#endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
 #ifdef AOSAR_DEM_ASSOCIATED_ID_COUNT
     uint8 associated[2] = { 0u, 0u };
     if (hasId) {
@@ -2801,6 +2885,14 @@ static Std_ReturnType Dem_ReadExtended(uint32 start, uint32 rows, uint8 *data,
             continue;
         }
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
+#ifdef AOSAR_DEM_MONITOR_DATA_COUNT
+        /* SWS_Dem_01334 and 01314. Both words come from the same report. */
+        if (Dem_WordElement(kind)) {
+            Dem_WriteWord(words[kind - DEM_EXT_MONITOR_0], &data[pos]);
+            pos += 4u;
+            continue;
+        }
+#endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
 #ifdef AOSAR_DEM_ASSOCIATED_ID_COUNT
         if (kind == DEM_EXT_ASSOCIATED_ID) {
             data[pos] = associated[0];
@@ -3542,6 +3634,9 @@ static Dem_ClearStateType Dem_ClearSelected(void)
     for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
         const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
         if (Dem_ClearTarget(link->DtcIndex)) {
+#ifdef AOSAR_DEM_MONITOR_DATA_COUNT
+            Dem_ReportWords(link->EventIndex, NULL_PTR);
+#endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
             Dem_DropRecords(link->DtcIndex);
             Dem_FailedMembers[link->DtcIndex] = 0u;
 #if defined(DEM_HAS_IMMEDIATE) && defined(AOSAR_DEM_NVM_ENTRY_COUNT)

@@ -1152,6 +1152,86 @@ static void test_ram_and_write_retry(void)
 
 #endif /* defined(AOSAR_DEM_NVM_EXTERNAL_BYTES) */
 
+#ifdef AOSAR_DEM_MONITOR_DATA_COUNT
+static void test_early_words(void)
+{
+    Dem_Shutdown();
+    Dem_PreInit();
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    /* A stored debounce counter still needs Init before any report. */
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_SetEventStatusWithMonitorData(
+        2u, DEM_EVENT_STATUS_FAILED, 1u, 2u));
+#endif /* DET off */
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetEventStatusWithMonitorData(
+        65535u, DEM_EVENT_STATUS_FAILED, 0x12345678u, 0u));
+    Dem_Init(NULL_PTR);
+    Dem_MainFunction();
+    memory(PRIMARY, 0u, FALSE);
+    const uint8 expected[] = { 0x78u, 0x56u, 0x34u, 0x12u };
+    uint8 data[4];
+    uint16 size = sizeof(data);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetEventExtendedDataRecordEx(65535u, 3u, data, &size));
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, data, size);
+}
+
+static void test_mixed_words(void)
+{
+    uint8 data[9] = { 0u };
+    uint16 size = sizeof(data);
+    const uint8 normal[] = { 0x78u, 0x56u, 0x34u, 0x12u };
+    const uint8 reversed[] = { 4u, 3u, 2u, 1u };
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetEventStatusWithMonitorData(
+        2u, DEM_EVENT_STATUS_FAILED, 0x12345678u, 0x01020304u));
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetEventExtendedDataRecordEx(1u, 11u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(4u, size);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(reversed, data, size);
+    selected(PRIMARY, GROUP_CODE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectExtendedDataRecord(0u, 3u));
+    uint32 total = 0u;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetSizeOfExtendedDataRecordSelection(0u, &total));
+    TEST_ASSERT_EQUAL_UINT32(sizeof(data), total);
+    size = 8u;
+    TEST_ASSERT_EQUAL_UINT8(DEM_BUFFER_TOO_SMALL,
+                            Dem_GetNextExtendedDataRecord(0u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(8u, size);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(reversed, data, 4u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetEventStatusWithMonitorData(
+        2u, DEM_EVENT_STATUS_FAILED, 0x01020304u, 0u));
+    size = sizeof(data);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_GetNextExtendedDataRecord(0u, data, &size));
+    TEST_ASSERT_EQUAL_UINT8(3u, data[0]);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(reversed, &data[1], 4u);
+    TEST_ASSERT_EQUAL_UINT8(0x12u, data[5]);
+    TEST_ASSERT_EQUAL_UINT8(0x34u, data[6]);
+    TEST_ASSERT_EQUAL_UINT8(0x12u, data[8]);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCRecordUpdate(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetEventStatusWithMonitorData(
+        65535u, DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED, 0x12345678u, 0u));
+    Dem_MainFunction();
+    size = sizeof(data);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetEventExtendedDataRecordEx(65535u, 3u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(4u, size);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(normal, data, size);
+    Dem_Shutdown();
+    boot();
+    size = sizeof(data);
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetEventExtendedDataRecordEx(2u, 3u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(8u, size);
+    TEST_ASSERT_EACH_EQUAL_UINT8(0u, data, 4u);
+    TEST_ASSERT_EQUAL_UINT8(0x12u, data[4]);
+    TEST_ASSERT_EQUAL_UINT8(0x34u, data[5]);
+    TEST_ASSERT_EQUAL_UINT8(0x12u, data[7]);
+}
+#endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
+
 #ifdef AOSAR_DEM_ASSOCIATED_ID_COUNT
 static void test_mixed_id(void)
 {
@@ -1506,6 +1586,11 @@ static void test_early_peaks(void)
 int main(void)
 {
     UNITY_BEGIN();
+#ifdef AOSAR_DEM_MONITOR_DATA_COUNT
+    RUN_TEST(test_early_words);
+    RUN_TEST(test_mixed_words);
+    return UNITY_END();
+#endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
 #ifdef AOSAR_DEM_ASSOCIATED_ID_COUNT
     RUN_TEST(test_mixed_id);
     return UNITY_END();
