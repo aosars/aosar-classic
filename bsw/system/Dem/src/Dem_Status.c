@@ -3602,6 +3602,10 @@ void Dem_ProcessStatus(uint8 api)
 #ifdef AOSAR_NATIVE_DEM_DTC
     const boolean clearing = Dem_Selected.Clear == DEM_CLEAR_REQUESTED;
     if (clearing) {
+#ifdef AOSAR_DEM_CLEAR_NOTIFY_COUNT
+        /* SWS_Dem_01240. One request can cover many events. */
+        Dem_NotifyClear(TRUE, Dem_Selected.Dtc, Dem_Selected.Memory);
+#endif /* defined(AOSAR_DEM_CLEAR_NOTIFY_COUNT) */
         Dem_ClearSelected();
     }
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
@@ -3611,6 +3615,10 @@ void Dem_ProcessStatus(uint8 api)
 #ifdef AOSAR_NATIVE_DEM_DTC
     /* SWS_Dem_00573. A clear remains pending throughout notification. */
     if (clearing) {
+#ifdef AOSAR_DEM_CLEAR_NOTIFY_COUNT
+        /* SWS_Dem_01241, 00570. Completion refers to volatile memory. */
+        Dem_NotifyClear(FALSE, Dem_Selected.Dtc, Dem_Selected.Memory);
+#endif /* defined(AOSAR_DEM_CLEAR_NOTIFY_COUNT) */
         Dem_Selected.Clear = DEM_CLEAR_DONE;
     }
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */

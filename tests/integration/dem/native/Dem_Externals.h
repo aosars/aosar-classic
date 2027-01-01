@@ -3,13 +3,26 @@
 
 /**
  * @file Dem_Externals.h
- * @brief Synchronous Dem status callbacks and record readers.
+ * @brief Dem status and clear callbacks and record readers.
  */
 
 #ifndef DEM_EXTERNALS_H
 #define DEM_EXTERNALS_H
 
 #include "Std_Types.h"
+
+#ifdef AOSAR_DEM_CLEAR_NOTIFY_COUNT
+#include "Rte_Dem_Type.h"
+
+/** @brief Observe the first clear notification. */
+Std_ReturnType App_ClearDtcNotification(uint32 code, Dem_DTCFormatType format,
+                                        Dem_DTCOriginType origin);
+/** @brief Observe the second clear notification. */
+Std_ReturnType Log_ClearDtcNotification(uint32 code, Dem_DTCFormatType format,
+                                        Dem_DTCOriginType origin);
+#define AOSAR_DEM_CLEAR_NOTIFY_CALLBACKS \
+    { App_ClearDtcNotification, Log_ClearDtcNotification }
+#endif /* defined(AOSAR_DEM_CLEAR_NOTIFY_COUNT) */
 
 #ifdef AOSAR_DEM_DTC_CHANGE_COUNT
 #include "Rte_Dem_Type.h"

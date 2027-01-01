@@ -388,6 +388,32 @@ enabled, clearing the selected DTC resets every linked event. Select
 main function completes the request. Completion refers to RAM. Shutdown
 commits deferred changes.
 
+## DTC clear notifications
+
+Native status supports [direct C callbacks](bsw-configuration.md).
+Each binding runs once per accepted request at its configured boundary,
+even when client 0 clears several events. The arguments are the requested
+UDS code (`0xFFFFFF` for all DTCs), UDS format and selected memory origin.
+For example, user memory 7 reports `0x0107` even if primary memory has
+the same numeric DTC.
+
+1. `Dem_ClearDTC` queues the request and returns `DEM_PENDING` without
+   notifying. The main function or shutdown commits reports and cycle
+   restarts in the batch, then calls START listeners before removing any
+   event state, records or prestored samples for the clear.
+2. After clearing RAM and dispatching monitor initialization, Dem calls
+   FINISH listeners with the selection still busy. An active client can
+   then poll for `E_OK`. With `DEM_CLRRESP_VOLATILE`, FINISH says nothing
+   about the success of a later NvM write.
+
+A valid clear still notifies if no event maps to the code or no byte
+changes. Invalid selections, scope restrictions, suppressed single DTCs
+and conflicting record locks reject a request without notification.
+Repeated polls, shutdown write retries and startup restoration do not
+repeat notifications. Keep these non-reentrant callbacks short, return
+`E_OK` and avoid changing Dem state or scheduling recursively. The host
+ignores the return value and omits RTE ports.
+
 ## DTC selection results
 
 After `Dem_SelectDTC`, client 0 can check the selection without starting a

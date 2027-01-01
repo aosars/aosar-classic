@@ -1372,6 +1372,18 @@ CommandState 的绑定清零，表中保留全部六个 ID。
 位于下标 1 时用 `2u`。检查器拒绝零、主区位和表外位。计数和计时使用现有
 `DemDebounceBehavior`（ECUC_Dem_00786），不增加存储区字段。
 
+[DTC 清除通知](dem.zh-CN.md#dtc-清除通知)要求原生状态和 DTC 映射。
+按 `DemGeneral/DemEventMemorySet/DemClearDTCNotification` 配置。
+在 `Aosar_DemDtc_Cfg.h` 定义 `AOSAR_DEM_CLEAR_NOTIFY_COUNT`（总数 1～255）
+和 `AOSAR_DEM_CLEAR_START_COUNT`（0 至总数，含两端）。
+在 [Dem_Externals.h](../tests/integration/dem/native/Dem_Externals.h)
+声明各 `DemClearDtcNotificationFnc` 函数，并以花括号列表定义
+`AOSAR_DEM_CLEAR_NOTIFY_CALLBACKS`。按 `DemClearDtcNotificationTime`
+将 START 排在 FINISH 前，同一阶段保持配置顺序。每个函数返回
+`Std_ReturnType`，依次接收 `uint32`、`Dem_DTCFormatType` 和
+`Dem_DTCOriginType`。编译时检查数量，PreInit 拒绝空函数指针。
+不使用时同时省略三个宏。DMC 布局不变。
+
 `DemGeneral/DemClearDTCLimitation`（ECUC_Dem_00790）默认取
 `DEM_ALL_SUPPORTED_DTCS`，省略 `AOSAR_DEM_ONLY_CLEAR_ALL_DTCS`。
 选择 `DEM_ONLY_CLEAR_ALL_DTCS` 时，在 `Aosar_DemDtc_Cfg.h` 中将该宏定义为
