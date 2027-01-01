@@ -91,6 +91,10 @@ _Static_assert(AOSAR_TYPE_IS(&Aosar_DemUdsChangeIndices[0], const uint16 *),
 _Static_assert(AOSAR_TYPE_IS(&Aosar_DemMonitorChangeIndices[0], const uint16 *),
                "Invalid Dem monitor change index type");
 #endif /* defined(AOSAR_DEM_MONITOR_CHANGE_COUNT) */
+#ifdef AOSAR_DEM_CLEAR_ALLOWED_COUNT
+_Static_assert(AOSAR_TYPE_IS(&Aosar_DemClearAllowedIndices[0], const uint16 *),
+               "Invalid Dem clear permission index type");
+#endif /* defined(AOSAR_DEM_CLEAR_ALLOWED_COUNT) */
 #ifdef AOSAR_DEM_INIT_MONITOR_COUNT
 _Static_assert(AOSAR_TYPE_IS(&Aosar_DemInitMonitorIndices[0], const uint16 *),
                "Invalid Dem monitor initialization index type");

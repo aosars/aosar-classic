@@ -496,6 +496,20 @@ _Static_assert((AOSAR_DEM_GENERAL_MONITOR_CHANGE) == STD_ON,
 #if defined(AOSAR_DEM_GENERAL_UDS_CHANGE) || defined(AOSAR_DEM_UDS_CHANGE_COUNT)
 #define DEM_UDS_NOTIFY
 #endif /* General or event-specific UDS notification */
+#ifdef AOSAR_DEM_CLEAR_ALLOWED_COUNT
+#ifndef AOSAR_NATIVE_DEM_DTC
+#error "Dem clear permissions require DTC mapping"
+#else
+_Static_assert(
+    ((AOSAR_DEM_CLEAR_ALLOWED_COUNT) > 0u) &&
+        ((uint64)(AOSAR_DEM_CLEAR_ALLOWED_COUNT) <=
+         (AOSAR_DEM_EVENT_DTC_COUNT)) &&
+        (DEM_TABLE_LENGTH(Aosar_DemClearAllowedIndices) ==
+         (AOSAR_DEM_CLEAR_ALLOWED_COUNT)),
+    "Invalid Dem clear permission count");
+#endif /* !defined(AOSAR_NATIVE_DEM_DTC) */
+#endif /* defined(AOSAR_DEM_CLEAR_ALLOWED_COUNT) */
+
 #if defined(AOSAR_DEM_CLEAR_NOTIFY_COUNT) || \
     defined(AOSAR_DEM_CLEAR_START_COUNT)
 #ifndef AOSAR_NATIVE_DEM_DTC
@@ -1407,6 +1421,16 @@ static inline boolean Dem_NeedsLimits(const Aosar_DemEventDtcType *link)
 /* Check memory-scoped order, then event order and optional uniqueness. */
 static inline boolean Dem_ValidDtcs(void)
 {
+#ifdef AOSAR_DEM_CLEAR_ALLOWED_COUNT
+    /* ECUC_Dem_00607. One binding per mapped event, in mapping order. */
+    for (uint32 i = 0u; i < (AOSAR_DEM_CLEAR_ALLOWED_COUNT); ++i) {
+        const uint32 index = Aosar_DemClearAllowedIndices[i];
+        if ((index >= (AOSAR_DEM_EVENT_DTC_COUNT)) ||
+            ((i > 0u) && (index <= Aosar_DemClearAllowedIndices[i - 1u]))) {
+            return FALSE;
+        }
+    }
+#endif /* defined(AOSAR_DEM_CLEAR_ALLOWED_COUNT) */
     for (uint32 i = 0u; i < (AOSAR_DEM_DTC_MEMORY_COUNT); ++i) {
         const Aosar_DemMemoryType *m = &Aosar_DemMemories[i];
 #ifdef AOSAR_DEM_OCCURRENCE

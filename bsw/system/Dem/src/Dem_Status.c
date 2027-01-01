@@ -104,6 +104,9 @@ typedef enum
 {
     DEM_CLEAR_IDLE,      /**< Selection may be replaced. */
     DEM_CLEAR_REQUESTED, /**< Clear on the next scheduled update. */
+#ifdef AOSAR_DEM_CLEAR_ALLOWED_COUNT
+    DEM_CLEAR_REFUSED, /**< All selected DTCs were denied. */
+#endif /* defined(AOSAR_DEM_CLEAR_ALLOWED_COUNT) */
     DEM_CLEAR_DONE       /**< Keep the result until the client polls. */
 } Dem_ClearStateType;
 
@@ -242,6 +245,10 @@ static Dem_UpdateType Dem_Pending[AOSAR_DEM_EVENT_COUNT];
 static uint32 Dem_Restart;
 #ifdef AOSAR_NATIVE_DEM_DTC
 static Dem_SelectionType Dem_Selected;
+#ifdef AOSAR_DEM_CLEAR_ALLOWED_COUNT
+/* One bit per code. Collect all member decisions before deleting anything. */
+static uint8 Dem_Denied[((AOSAR_DEM_DTC_COUNT) + 7UL) / 8UL];
+#endif /* defined(AOSAR_DEM_CLEAR_ALLOWED_COUNT) */
 #ifdef AOSAR_DEM_DTC_SUPPRESSION
 /* One volatile bit per configured DTC, independent of residency. */
 static uint8 Dem_Hidden[((AOSAR_DEM_DTC_COUNT) + 7UL) / 8UL];
@@ -3290,6 +3297,12 @@ Std_ReturnType Dem_ClearDTC(uint8 ClientId)
     if (result != E_OK) {
         return result;
     }
+#ifdef AOSAR_DEM_CLEAR_ALLOWED_COUNT
+    if (Dem_Selected.Clear == DEM_CLEAR_REFUSED) {
+        Dem_Selected.Clear = DEM_CLEAR_IDLE;
+        return DEM_CLEAR_FAILED;
+    }
+#endif /* defined(AOSAR_DEM_CLEAR_ALLOWED_COUNT) */
     if (Dem_Selected.Clear == DEM_CLEAR_DONE) {
         Dem_Selected.Clear = DEM_CLEAR_IDLE;
         return E_OK;
@@ -3311,24 +3324,82 @@ Std_ReturnType Dem_ClearDTC(uint8 ClientId)
     return DEM_PENDING;
 }
 
-static void Dem_ClearSelected(void)
+#ifdef AOSAR_DEM_CLEAR_ALLOWED_COUNT
+boolean Dem_ClearDenied(uint32 dtc)
 {
+    return (Dem_Denied[dtc / 8u] & (1u << (dtc % 8u))) != 0u;
+}
+
+static boolean Dem_CheckPermissions(void)
+{
+    boolean denied = FALSE;
+    for (uint32 i = 0u; i < sizeof(Dem_Denied); ++i) {
+        Dem_Denied[i] = 0u;
+    }
+    /* SWS_Dem_00515, 01295. Ask each selected member once, even if
+     * another member of the same DTC has already refused the clear. */
+    for (uint32 i = 0u; i < (AOSAR_DEM_CLEAR_ALLOWED_COUNT); ++i) {
+        const uint32 link = Aosar_DemClearAllowedIndices[i];
+        const uint32 dtc = Aosar_DemEventDtcs[link].DtcIndex;
+        if (Dem_Matches(dtc)) {
+            if (!Dem_ClearAllowed(i)) {
+                Dem_Denied[dtc / 8u] |= (uint8)(1u << (dtc % 8u));
+                denied = TRUE;
+            }
+        }
+    }
+    return denied;
+}
+#endif /* defined(AOSAR_DEM_CLEAR_ALLOWED_COUNT) */
+
+static boolean Dem_ClearTarget(uint32 dtc)
+{
+#ifdef AOSAR_DEM_CLEAR_ALLOWED_COUNT
+    return Dem_Matches(dtc) && !Dem_ClearDenied(dtc);
+#else
+    return Dem_Matches(dtc);
+#endif /* defined(AOSAR_DEM_CLEAR_ALLOWED_COUNT) */
+}
+
+static Dem_ClearStateType Dem_ClearSelected(void)
+{
+#ifdef AOSAR_DEM_CLEAR_ALLOWED_COUNT
+    const boolean denied = Dem_CheckPermissions();
+    if (denied) {
+        if (Dem_Selected.Dtc != (AOSAR_DEM_DTC_COUNT)) {
+            return DEM_CLEAR_REFUSED;
+        }
+        /* SWS_Dem_01202. Each configured code has its single-DTC result,
+         * including codes with no event, which have no veto. */
+        uint32 i = 0u;
+        while ((i < (AOSAR_DEM_DTC_COUNT)) && !Dem_ClearTarget(i)) {
+            ++i;
+        }
+        if (i == (AOSAR_DEM_DTC_COUNT)) {
+            return DEM_CLEAR_REFUSED;
+        }
+    }
+#endif /* defined(AOSAR_DEM_CLEAR_ALLOWED_COUNT) */
 #ifdef AOSAR_DEM_PRESTORE_EVENT_COUNT
     for (uint32 i = 0u; i < (AOSAR_DEM_PRESTORE_SLOTS); ++i) {
         if ((Dem_Prestored[i].Owner != 0u) &&
-            Dem_Matches(Dem_Prestored[i].Dtc)) {
+            Dem_ClearTarget(Dem_Prestored[i].Dtc)) {
             Dem_Prestored[i].Owner = 0u;
         }
     }
 #endif /* defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) */
-    if (Dem_Selected.Dtc == (AOSAR_DEM_DTC_COUNT)) {
-        Dem_ClearMemory(Dem_Selected.Memory);
-    } else {
+    if (Dem_Selected.Dtc != (AOSAR_DEM_DTC_COUNT)) {
         Dem_FreeEntry(Dem_Selected.Dtc);
+#ifdef AOSAR_DEM_CLEAR_ALLOWED_COUNT
+    } else if (denied) {
+        Dem_ClearPermittedEntries(Dem_Selected.Memory);
+#endif /* defined(AOSAR_DEM_CLEAR_ALLOWED_COUNT) */
+    } else {
+        Dem_ClearMemory(Dem_Selected.Memory);
     }
     for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
         const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
-        if (Dem_Matches(link->DtcIndex)) {
+        if (Dem_ClearTarget(link->DtcIndex)) {
             Dem_DropRecords(link->DtcIndex);
             Dem_FailedMembers[link->DtcIndex] = 0u;
 #if defined(DEM_HAS_IMMEDIATE) && defined(AOSAR_DEM_NVM_ENTRY_COUNT)
@@ -3369,11 +3440,12 @@ static void Dem_ClearSelected(void)
     }
 #if defined(DEM_HAS_IMMEDIATE) && !defined(AOSAR_DEM_NVM_ENTRY_COUNT)
     for (uint32 i = 0u; i < (AOSAR_DEM_DTC_IMMEDIATE_COUNT); ++i) {
-        if (Dem_Matches(Aosar_DemImmediateDtcs[i])) {
+        if (Dem_ClearTarget(Aosar_DemImmediateDtcs[i])) {
             Dem_Occurred[i] = FALSE;
         }
     }
 #endif /* First-occurrence flags in DMC v3 through v5 */
+    return DEM_CLEAR_DONE;
 }
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 
@@ -3600,13 +3672,13 @@ void Dem_ProcessStatus(uint8 api)
         Dem_RestartCycles();
     }
 #ifdef AOSAR_NATIVE_DEM_DTC
-    const boolean clearing = Dem_Selected.Clear == DEM_CLEAR_REQUESTED;
-    if (clearing) {
+    Dem_ClearStateType completion = DEM_CLEAR_IDLE;
+    if (Dem_Selected.Clear == DEM_CLEAR_REQUESTED) {
 #ifdef AOSAR_DEM_CLEAR_NOTIFY_COUNT
         /* SWS_Dem_01240. One request can cover many events. */
         Dem_NotifyClear(TRUE, Dem_Selected.Dtc, Dem_Selected.Memory);
 #endif /* defined(AOSAR_DEM_CLEAR_NOTIFY_COUNT) */
-        Dem_ClearSelected();
+        completion = Dem_ClearSelected();
     }
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 #ifdef AOSAR_DEM_INIT_MONITOR_COUNT
@@ -3614,12 +3686,12 @@ void Dem_ProcessStatus(uint8 api)
 #endif /* defined(AOSAR_DEM_INIT_MONITOR_COUNT) */
 #ifdef AOSAR_NATIVE_DEM_DTC
     /* SWS_Dem_00573. A clear remains pending throughout notification. */
-    if (clearing) {
+    if (completion != DEM_CLEAR_IDLE) {
 #ifdef AOSAR_DEM_CLEAR_NOTIFY_COUNT
         /* SWS_Dem_01241, 00570. Completion refers to volatile memory. */
         Dem_NotifyClear(FALSE, Dem_Selected.Dtc, Dem_Selected.Memory);
 #endif /* defined(AOSAR_DEM_CLEAR_NOTIFY_COUNT) */
-        Dem_Selected.Clear = DEM_CLEAR_DONE;
+        Dem_Selected.Clear = completion;
     }
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 }

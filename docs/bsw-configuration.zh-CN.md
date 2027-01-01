@@ -1372,6 +1372,20 @@ CommandState 的绑定清零，表中保留全部六个 ID。
 位于下标 1 时用 `2u`。检查器拒绝零、主区位和表外位。计数和计时使用现有
 `DemDebounceBehavior`（ECUC_Dem_00786），不增加存储区字段。
 
+[事件清除许可](dem.zh-CN.md#事件清除许可)按
+`DemEventParameter/DemCallbackClearEventAllowed` 绑定，每个已映射事件最多一个。
+本配置使用 `DemCallbackClearEventAllowedFnc` 直接 C 回调，行为固定为
+`DemClearEventAllowedBehavior` 默认值 `DEM_NO_STATUS_BYTE_CHANGE`。
+不支持 RTE 或 `DEM_ONLY_THIS_CYCLE_AND_READINESS`，生成时不得静默替换。
+
+- 在 `Aosar_DemDtc_Cfg.h` 定义 `AOSAR_DEM_CLEAR_ALLOWED_COUNT`（1 至映射行数）。
+  在配套头和源文件中声明和定义等长 `const uint16 Aosar_DemClearAllowedIndices[]`。
+  值是 `Aosar_DemEventDtcs` 的从零开始的行号，严格递增。不要填事件 ID 或事件表行号。
+- 在 `Dem_Externals.h` 声明 `Std_ReturnType Fn(boolean *Allowed)`，用
+  `AOSAR_DEM_CLEAR_ALLOWED_CALLBACKS` 按相同顺序提供花括号列表。
+  函数可以复用。同步调用，成功时写入许可值，失败时保持输出不变。
+  PreInit 拒绝空函数指针。没有绑定时省略两个宏及索引表。
+
 [DTC 清除通知](dem.zh-CN.md#dtc-清除通知)要求原生状态和 DTC 映射。
 按 `DemGeneral/DemEventMemorySet/DemClearDTCNotification` 配置。
 在 `Aosar_DemDtc_Cfg.h` 定义 `AOSAR_DEM_CLEAR_NOTIFY_COUNT`（总数 1～255）

@@ -1772,6 +1772,23 @@ rejects zero, the primary bit and bits beyond the table. Counters and
 timers use the existing `DemDebounceBehavior` (ECUC_Dem_00786).
 The memory row layout stays unchanged.
 
+[Event clear permission](dem.md#event-clear-permission) uses at most one
+`DemEventParameter/DemCallbackClearEventAllowed` per mapped event.
+Use a direct C `DemCallbackClearEventAllowedFnc` with the default
+`DemClearEventAllowedBehavior` of `DEM_NO_STATUS_BYTE_CHANGE`. Reject
+unsupported RTE bindings and `DEM_ONLY_THIS_CYCLE_AND_READINESS` at generation.
+
+- Define `AOSAR_DEM_CLEAR_ALLOWED_COUNT` (1 through the mapping count)
+  in `Aosar_DemDtc_Cfg.h`. Declare and define the corresponding
+  `const uint16 Aosar_DemClearAllowedIndices[]` in the DTC header and source.
+  Use strictly increasing zero-based row indices into `Aosar_DemEventDtcs`.
+  Event IDs and event table indices belong to different domains.
+- Declare `Std_ReturnType Fn(boolean *Allowed)` in `Dem_Externals.h`.
+  Supply a matching brace initializer in `AOSAR_DEM_CLEAR_ALLOWED_CALLBACKS`
+  in the same order. Functions may be shared. Write the decision on success
+  and leave the output unchanged on failure. Calls are synchronous. PreInit
+  rejects null pointers. With no bindings omit both macros and the table.
+
 [DTC clear notifications](dem.md#dtc-clear-notifications) require native
 status and DTC mapping. For `DemGeneral/DemEventMemorySet/DemClearDTCNotification`,
 define `AOSAR_DEM_CLEAR_NOTIFY_COUNT` (total, 1 to 255) and

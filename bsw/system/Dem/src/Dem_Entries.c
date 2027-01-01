@@ -185,6 +185,20 @@ void Dem_FreeEntry(uint32 dtc)
     Dem_Remove(state, Dem_Position(state, dtc), FALSE);
 }
 
+#ifdef AOSAR_DEM_CLEAR_ALLOWED_COUNT
+void Dem_ClearPermittedEntries(uint32 memory)
+{
+    /* SWS_Dem_00399. Keep overflow on a partial group clear. Remove
+     * backwards so that a shifted survivor is never visited twice. */
+    Dem_MemoryStateType *state = &Dem_Memories[memory];
+    for (uint32 i = state->Count; i > 0u; --i) {
+        if (!Dem_ClearDenied(state->Codes[i - 1u])) {
+            Dem_Remove(state, i - 1u, FALSE);
+        }
+    }
+}
+#endif /* defined(AOSAR_DEM_CLEAR_ALLOWED_COUNT) */
+
 /* SWS_Dem_00406, SWS_Dem_00692, SWS_Dem_00693. Equal priority requires
  * an untested resident. Keep the first candidate on every remaining tie. */
 static uint32 Dem_Victim(const Dem_MemoryStateType *state,

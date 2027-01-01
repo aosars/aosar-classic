@@ -596,9 +596,17 @@ static void test_full_range(void)
     memory(SERVICE, 1u, FALSE);
 }
 
+#ifdef AOSAR_DEM_CLEAR_ALLOWED_COUNT
+#include "clear_allowed.h"
+#endif /* defined(AOSAR_DEM_CLEAR_ALLOWED_COUNT) */
+
 int main(void)
 {
     UNITY_BEGIN();
+#ifdef AOSAR_DEM_CLEAR_ALLOWED_COUNT
+    RUN_TEST(test_clear_allowed);
+    return UNITY_END();
+#endif /* defined(AOSAR_DEM_CLEAR_ALLOWED_COUNT) */
     RUN_TEST(test_origins);
     if (Aosar_DemMemories[0].Capacity == 255u) {
         RUN_TEST(test_full_range);

@@ -26,7 +26,8 @@
 #endif /* General or event-specific notifications */
 #if defined(DEM_MONITOR_NOTIFY) || defined(AOSAR_DEM_MONITOR_FDC_COUNT) || \
     defined(AOSAR_DEM_INIT_MONITOR_COUNT) || defined(DEM_STATUS_NOTIFY) || \
-    defined(AOSAR_DEM_CLEAR_NOTIFY_COUNT)
+    defined(AOSAR_DEM_CLEAR_NOTIFY_COUNT) || \
+    defined(AOSAR_DEM_CLEAR_ALLOWED_COUNT)
 #include "Dem_Externals.h"
 #include <stddef.h>
 #endif /* Application callbacks */
@@ -125,7 +126,8 @@ _Static_assert(DEM_TABLE_LENGTH(Dem_MonitorChanges) ==
 #include "Dem_MemMap.h"
 #endif /* defined(DEM_MONITOR_NOTIFY) */
 
-#if defined(DEM_STATUS_NOTIFY) || defined(AOSAR_DEM_CLEAR_NOTIFY_COUNT)
+#if defined(DEM_STATUS_NOTIFY) || defined(AOSAR_DEM_CLEAR_NOTIFY_COUNT) || \
+    defined(AOSAR_DEM_CLEAR_ALLOWED_COUNT)
 #define DEM_START_SEC_CONST_UNSPECIFIED
 #include "Dem_MemMap.h"
 
@@ -153,6 +155,14 @@ _Static_assert(DEM_TABLE_LENGTH(Dem_DtcChanges) == (AOSAR_DEM_DTC_CHANGE_COUNT),
                "Invalid Dem DTC change callbacks");
 #endif /* defined(AOSAR_DEM_DTC_CHANGE_COUNT) */
 
+#ifdef AOSAR_DEM_CLEAR_ALLOWED_COUNT
+typedef Std_ReturnType (*Dem_ClearAllowedType)(boolean *allowed);
+static const Dem_ClearAllowedType Dem_ClearPermissions[] =
+    AOSAR_DEM_CLEAR_ALLOWED_CALLBACKS;
+_Static_assert(DEM_TABLE_LENGTH(Dem_ClearPermissions) ==
+                   (AOSAR_DEM_CLEAR_ALLOWED_COUNT),
+               "Invalid Dem clear permission callbacks");
+#endif /* defined(AOSAR_DEM_CLEAR_ALLOWED_COUNT) */
 #ifdef AOSAR_DEM_CLEAR_NOTIFY_COUNT
 typedef Std_ReturnType (*Dem_ClearNotifyType)(uint32 code,
                                               Dem_DTCFormatType format,
@@ -282,6 +292,16 @@ void Dem_NotifyUds(uint32 index, Dem_UdsStatusByteType before,
 #endif /* defined(AOSAR_DEM_UDS_CHANGE_COUNT) */
 }
 #endif /* defined(DEM_UDS_NOTIFY) */
+
+#ifdef AOSAR_DEM_CLEAR_ALLOWED_COUNT
+boolean Dem_ClearAllowed(uint32 binding)
+{
+    /* SWS_Dem_00516. Only a successful callback can deny deletion. */
+    boolean allowed = TRUE;
+    const Std_ReturnType result = Dem_ClearPermissions[binding](&allowed);
+    return (result != E_OK) || allowed;
+}
+#endif /* defined(AOSAR_DEM_CLEAR_ALLOWED_COUNT) */
 
 #ifdef AOSAR_DEM_CLEAR_NOTIFY_COUNT
 void Dem_NotifyClear(boolean start, uint32 dtc, uint32 memory)
@@ -490,6 +510,14 @@ void Dem_PreInit(void)
     } else if (!Dem_ValidConfig()) {
         Dem_Error(0x01u, DEM_E_INIT_FAILED);
     } else {
+#ifdef AOSAR_DEM_CLEAR_ALLOWED_COUNT
+        for (uint32 i = 0u; i < (AOSAR_DEM_CLEAR_ALLOWED_COUNT); ++i) {
+            if (Dem_ClearPermissions[i] == NULL) {
+                Dem_Error(0x01u, DEM_E_INIT_FAILED);
+                return;
+            }
+        }
+#endif /* defined(AOSAR_DEM_CLEAR_ALLOWED_COUNT) */
 #ifdef AOSAR_DEM_CLEAR_NOTIFY_COUNT
         for (uint32 i = 0u; i < (AOSAR_DEM_CLEAR_NOTIFY_COUNT); ++i) {
             if (Dem_ClearListeners[i] == NULL) {
