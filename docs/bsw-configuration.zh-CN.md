@@ -1302,6 +1302,16 @@ CommandState 的绑定清零，表中保留全部六个 ID。
 [抑制接口](dem.zh-CN.md#dtc-抑制)。必须有 DTC 表，主机与目标定义必须一致。
 无需更改 DMC 布局。
 
+[事件使能条件](dem.zh-CN.md#事件使能条件)用于原生状态配置，无需 DTC 或 NvM。
+无条件时省略下列两项宏及数组。否则在 `Aosar_DemCycle_Cfg.h` 同时定义
+`AOSAR_DEM_ENABLE_CONDITION_COUNT`（1～32）和 `AOSAR_DEM_ENABLE_INITIAL_MASK`。
+条件 ID 从 0 连续编号，初值为真的条件在掩码中置对应位。主机和目标必须一致。
+
+在同一头文件声明 `extern const uint32 Aosar_DemEnableMasks[AOSAR_DEM_EVENT_COUNT];`，
+在 `Aosar_DemCycle_Cfg.c` 按事件表顺序定义。每个事件将引用组的条件转换为一个掩码。
+零表示未引用组，`5u` 表示同时要求条件 0 和 2。初始掩码及各事件掩码都不得设置
+范围外的位。此预编译配置支持最多 32 个条件。
+
 [控制 DTC 设置](dem.zh-CN.md#控制-dtc-设置)始终作用于主区。
 用户区的 `DemAffectedByControlDTCSetting`（ECUC_Dem_00993）省略或为真时也受控。
 仅有用户区显式取假时才在 `Aosar_DemDtc_Cfg.h` 定义

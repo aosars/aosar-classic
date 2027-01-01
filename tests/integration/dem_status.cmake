@@ -95,6 +95,56 @@ execute_process(COMMAND "${CMAKE_COMMAND}"
     -DSUITE=dem_suppression -P "${root}/tests/check_stop.cmake"
     COMMAND_ERROR_IS_FATAL ANY)
 
+# Two members of the voltage DTC depend on different conditions.
+function(check_conditions det)
+    set(suite dem_conditions)
+    file(READ "${policy}" old_header)
+    file(READ "${cycle}" old_table)
+    set(count "#define AOSAR_DEM_ENABLE_CONDITION_COUNT 32u")
+    set(initial "#define AOSAR_DEM_ENABLE_INITIAL_MASK 0x80000000u")
+    set(anchor "extern const uint32 Aosar_DemCycleLayoutId;")
+    string(CONCAT enabled "${anchor}\n${count}\n${initial}\n"
+        "extern const uint32 Aosar_DemEnableMasks[AOSAR_DEM_EVENT_COUNT];")
+    change("${policy}" "${anchor}" "${enabled}")
+    string(CONCAT table "${old_table}\n"
+        "const uint32 Aosar_DemEnableMasks[AOSAR_DEM_EVENT_COUNT] = {\n"
+        "    0x80000001u, 2u, 1u, 0u, 0x80000000u, 0u, 1u\n};\n")
+    write_input("${cycle}" "${table}")
+    accept_config()
+    run_dem(${det})
+    if(det)
+        reject_change("${policy}" "${initial}" ""
+            "Incomplete Dem enable conditions")
+        foreach(n IN ITEMS 0 33)
+            reject_change("${policy}" "CONDITION_COUNT 32u"
+                "CONDITION_COUNT ${n}u" "Invalid Dem enable condition count")
+        endforeach()
+        reject_change("${policy}" "${initial}"
+            "#define AOSAR_DEM_ENABLE_INITIAL_MASK 0x100000000ULL"
+            "Invalid Dem enable masks")
+        if(cross)
+            reject_target("${policy}" "${initial}"
+                "#define AOSAR_DEM_ENABLE_INITIAL_MASK 0u"
+                "Inconsistent AOSAR_DEM_ENABLE_INITIAL_MASK")
+        endif()
+        # Narrow the valid range. Check startup and each event separately.
+        change("${policy}" "CONDITION_COUNT 32u" "CONDITION_COUNT 2u")
+        reject_config("Invalid Dem enable masks")
+        change("${policy}" "${initial}"
+            "#define AOSAR_DEM_ENABLE_INITIAL_MASK 0u")
+        reject_config("${bad}")
+        change("${cycle}" "0x80000001u" "3u")
+        reject_config("${bad}")
+        change("${cycle}" "0x80000000u" "2u")
+        accept_config()
+    endif()
+    write_input("${policy}" "${old_header}")
+    write_input("${cycle}" "${old_table}")
+    accept_config()
+endfunction()
+
+check_conditions(ON)
+
 # ECUC_Dem_00993. Bit one exempts the user memory, not primary.
 set(exempt "#define AOSAR_DEM_DTC_SETTING_EXEMPT_MASK 2u")
 set(exempt_keys "${limited}\n${exempt}")
@@ -123,6 +173,7 @@ change("${ecu}/src/CanIf_Cfg.c" ".CanId = 0x321u"
     ".CanId = AOSAR_CAN_FD_FLAG | 0x321u")
 accept_config()
 run_dem(OFF)
+check_conditions(OFF)
 write_input("${c}" "${original_classes}")
 change("${keys}" "${exempt_keys}" "${combine}")
 accept_config()
@@ -489,3 +540,5 @@ accept_config()
 reject_change("${policy}" "HAS_DTCS STD_OFF" "HAS_DTCS STD_ON"
     "Missing Dem DTC table")
 accept_config()
+set(monitor_only ON)
+check_conditions(OFF)
