@@ -16,10 +16,10 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1860 distinct entries cover 311 service, callback and scheduler definitions
+The 1871 distinct entries cover 313 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 217 bindings count each definition once, even with several instances.
+The 219 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 526 | 59 | 59 | 309 | 204 | 1 | 6 | 0 | 6 |
+| Dem | 537 | 61 | 61 | 316 | 207 | 1 | 6 | 0 | 7 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1860 | 311 | 217 | 1253 | 386 | 2 | 187 | 10 | 22 |
+| Total | 1871 | 313 | 219 | 1260 | 389 | 2 | 187 | 10 | 23 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1912,6 +1912,17 @@ displacement (00410, 00411, E12's 00412 and 00787). The three interfaces,
 00057, 01363 and 01263 stay P for serial client 0, UDS, one memory set
 and synchronous completion. Readiness group filtering remains open.
 
+In E23, `test_dtc_setting` checks [control of DTC setting](dem.md#controlling-dtc-setting)
+for client 0, combined events, exemptions, reset, clear and resumed
+reporting (SWS_Dem_01290, 00626, 00080 and ECUC_Dem_00993).
+`test_setting_progress` swaps RESET and FREEZE for counters and
+timers (00677, 00678, ECUC_Dem_00786 and E03's 00656).
+`test_setting_capture` checks that rejected reports cause no capture,
+admission or write. Services 00242 and 00243 cover serial immediate
+completion only. Requirement 00079 also stays P because earlier accepted
+requests and operation cycles can still change UDS status. Monitor
+initialization on re-enabling has no bound callback (00682, N).
+
 In E08, `test_selection_result` checks [selection results](dem.md#dtc-selection-results)
 for unmapped codes, invalid formats and origins (SWS_Dem_01256–01258).
 It checks locks, filter position, a pending clear and an uncollected
@@ -2199,6 +2210,7 @@ MemIf remain open.
 | E20 | H | [SWS_Dem_00071][E20] | Freeze frames by selected DTC |
 | E21 | H | [SWS_Dem_00595][E21] | Primary freeze frame filter |
 | E22 | H | [SWS_Dem_00061][E22] | UDS DTC status filter |
+| E23 | H | [SWS_Dem_00626][E23] | Control of DTC setting |
 | V01 | H | [SWS_NvM_00195][V01] | Single-block queue and result |
 
 [E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
@@ -2221,6 +2233,7 @@ MemIf remain open.
 [E20]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=224
 [E21]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=222
 [E22]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=221
+[E23]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=228
 [E16]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=262
 [E14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=263
 [V01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf#page=86

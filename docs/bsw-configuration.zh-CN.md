@@ -1302,6 +1302,13 @@ CommandState 的绑定清零，表中保留全部六个 ID。
 [抑制接口](dem.zh-CN.md#dtc-抑制)。必须有 DTC 表，主机与目标定义必须一致。
 无需更改 DMC 布局。
 
+[控制 DTC 设置](dem.zh-CN.md#控制-dtc-设置)始终作用于主区。
+用户区的 `DemAffectedByControlDTCSetting`（ECUC_Dem_00993）省略或为真时也受控。
+仅有用户区显式取假时才在 `Aosar_DemDtc_Cfg.h` 定义
+`AOSAR_DEM_DTC_SETTING_EXEMPT_MASK`。按存储区表的零基下标置位，例如用户区 7
+位于下标 1 时用 `2u`。检查器拒绝零、主区位和表外位。计数和计时使用现有
+`DemDebounceBehavior`（ECUC_Dem_00786），不增加存储区字段。
+
 `DemGeneral/DemClearDTCLimitation`（ECUC_Dem_00790）默认取
 `DEM_ALL_SUPPORTED_DTCS`，省略 `AOSAR_DEM_ONLY_CLEAR_ALL_DTCS`。
 选择 `DEM_ONLY_CLEAR_ALL_DTCS` 时，在 `Aosar_DemDtc_Cfg.h` 中将该宏定义为

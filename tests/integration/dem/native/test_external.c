@@ -324,8 +324,39 @@ static void test_threshold_and_origins(void)
     expect(11u, 1u, 0x67u);
 }
 
-/* The timer fails before the counter crosses FDC. Earlier passes of
- * both combined members must not take the only slot from the timer. */
+static void test_setting_capture(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCSetting(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_SetEventStatus(1u, DEM_EVENT_STATUS_FAILED));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_SetEventStatus(2u, DEM_EVENT_STATUS_FAILED));
+    TEST_ASSERT_EQUAL_UINT8(
+        E_NOT_OK, Dem_SetEventStatus(65535u, DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED));
+    Dem_MainFunction();
+    memory(PRIMARY, 0u, FALSE);
+    memory(SERVICE, 0u, FALSE);
+    TEST_ASSERT_EQUAL_UINT(0u, calls);
+    TEST_ASSERT_EQUAL_UINT(0u, writes);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCSetting(0u));
+    voltage = 0x45u;
+    report(65535u, DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED);
+    fail_event(1u);
+    expect(65535u, 1u, 0x45u);
+    expect(2u, 2u, 0x45u);
+    const unsigned reads = calls;
+    const unsigned saved = writes;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCSetting(0u));
+    voltage = 0x67u;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_SetEventStatus(1u, DEM_EVENT_STATUS_PASSED));
+    Dem_MainFunction();
+    expect(2u, 2u, 0x45u);
+    unavailable(1u, 9u, DEM_NO_SUCH_ELEMENT);
+    TEST_ASSERT_EQUAL_UINT(reads, calls);
+    TEST_ASSERT_EQUAL_UINT(saved, writes);
+}
+
 static void test_reset_capture(void)
 {
     fail_event(1u);
@@ -350,6 +381,8 @@ static void test_reset_capture(void)
     expect(2u, 4u, 0x56u);
 }
 
+/* The timer fails before the counter crosses FDC. Earlier passes of
+ * both combined members must not take the only slot from the timer. */
 static void test_pass_order(void)
 {
     report(1u, DEM_EVENT_STATUS_PASSED);
@@ -1440,6 +1473,7 @@ int main(void)
     RUN_TEST(test_selected_records);
     RUN_TEST(test_failed_reader_and_clear);
     RUN_TEST(test_threshold_and_origins);
+    RUN_TEST(test_setting_capture);
     RUN_TEST(test_reset_capture);
     RUN_TEST(test_pass_order);
     RUN_TEST(test_rejected_pass_then_rise);

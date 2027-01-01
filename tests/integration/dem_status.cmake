@@ -95,13 +95,36 @@ execute_process(COMMAND "${CMAKE_COMMAND}"
     -DSUITE=dem_suppression -P "${root}/tests/check_stop.cmake"
     COMMAND_ERROR_IS_FATAL ANY)
 
+# ECUC_Dem_00993. Bit one exempts the user memory, not primary.
+set(exempt "#define AOSAR_DEM_DTC_SETTING_EXEMPT_MASK 2u")
+set(exempt_keys "${limited}\n${exempt}")
+if(cross)
+    reject_target("${keys}" "${limited}" "${exempt_keys}"
+        "Inconsistent AOSAR_DEM_DTC_SETTING_EXEMPT_MASK")
+endif()
+change("${keys}" "${limited}" "${exempt_keys}")
+accept_config()
+foreach(mask IN ITEMS 0u 1u 3u 4u 0x100000002ULL)
+    reject_change("${keys}" "${exempt}"
+        "#define AOSAR_DEM_DTC_SETTING_EXEMPT_MASK ${mask}"
+        "Invalid Dem setting exemptions")
+endforeach()
+if(cross)
+    reject_target("${keys}" "${exempt_keys}" "${limited}"
+        "Inconsistent AOSAR_DEM_DTC_SETTING_EXEMPT_MASK")
+endif()
+file(READ "${c}" original_classes)
+change("${c}" "AOSAR_DEM_RESET, 3," "AOSAR_DEM_FREEZE, 3,")
+change("${c}" "{ { AOSAR_DEM_FREEZE," "{ { AOSAR_DEM_RESET,")
+
 # The same ECU changes storage strategy and CAN format without a clean build.
 change("${block}" "${shutdown}" "${first}")
 change("${ecu}/src/CanIf_Cfg.c" ".CanId = 0x321u"
     ".CanId = AOSAR_CAN_FD_FLAG | 0x321u")
 accept_config()
 run_dem(OFF)
-change("${keys}" "${limited}" "${combine}")
+write_input("${c}" "${original_classes}")
+change("${keys}" "${exempt_keys}" "${combine}")
 accept_config()
 reject_change("${dtc}" "1u, 3u };" "1u, 1u };" "${bad}")
 reject_change("${dtc}" "1u, 3u };" "1u, 4u };" "${bad}")

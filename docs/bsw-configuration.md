@@ -1674,6 +1674,16 @@ For `DemGeneral/DemSuppressionSupport` (ECUC_Dem_00793), omit
 table. Match the definition across host and target. No DMC layout
 change is needed.
 
+[Control of DTC setting](dem.md#controlling-dtc-setting) always applies
+to primary memory. It also applies to user memories with
+`DemAffectedByControlDTCSetting` (ECUC_Dem_00993) absent or true.
+Define `AOSAR_DEM_DTC_SETTING_EXEMPT_MASK` in `Aosar_DemDtc_Cfg.h`
+only for explicit false values. Set one bit per zero-based memory
+table index. For example, user ID 7 at index 1 uses `2u`. The checker
+rejects zero, the primary bit and bits beyond the table. Counters and
+timers use the existing `DemDebounceBehavior` (ECUC_Dem_00786).
+The memory row layout stays unchanged.
+
 For `DemGeneral/DemClearDTCLimitation` (ECUC_Dem_00790), omit
 `AOSAR_DEM_ONLY_CLEAR_ALL_DTCS` for the default `DEM_ALL_SUPPORTED_DTCS`.
 For `DEM_ONLY_CLEAR_ALL_DTCS` define it as `STD_ON` in

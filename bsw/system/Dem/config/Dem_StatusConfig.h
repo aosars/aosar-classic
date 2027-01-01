@@ -37,6 +37,19 @@ _Static_assert((AOSAR_DEM_DTC_SUPPRESSION) == STD_ON,
                "Invalid Dem suppression switch");
 #endif /* defined(AOSAR_DEM_DTC_SUPPRESSION) */
 
+#ifdef AOSAR_DEM_DTC_SETTING_EXEMPT_MASK
+#ifndef AOSAR_NATIVE_DEM_DTC
+#error "Dem setting exemptions require DTC mapping"
+#elif (AOSAR_DEM_DTC_MEMORY_COUNT) <= 31u
+/* ECUC_Dem_00993 applies only to user memories. Check before narrowing. */
+_Static_assert(((AOSAR_DEM_DTC_SETTING_EXEMPT_MASK) != 0u) &&
+                   (((AOSAR_DEM_DTC_SETTING_EXEMPT_MASK) & 1u) == 0u) &&
+                   ((uint64)(AOSAR_DEM_DTC_SETTING_EXEMPT_MASK) <
+                    (1UL << (AOSAR_DEM_DTC_MEMORY_COUNT))),
+               "Invalid Dem setting exemptions");
+#endif /* DTC memory count within the supported range */
+#endif /* defined(AOSAR_DEM_DTC_SETTING_EXEMPT_MASK) */
+
 #ifdef AOSAR_DEM_ONLY_CLEAR_ALL_DTCS
 #ifndef AOSAR_NATIVE_DEM_DTC
 #error "Dem clear limitation requires DTC mapping"

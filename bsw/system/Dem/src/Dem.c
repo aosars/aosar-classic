@@ -81,6 +81,9 @@ _Static_assert((sizeof(Dem_FdcReaders) / sizeof(Dem_FdcReaders[0])) ==
 /* One serial owner. PreInit clears every event before enabling reports.
  * Each class has its own parameter domain, never a shared runtime value. */
 static Dem_PhaseType Dem_Phase;
+#ifdef AOSAR_NATIVE_DEM_DTC
+static boolean Dem_SettingOff;
+#endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 #ifdef DEM_OWNS_BLOCK
 /* Requested before Init, queued during Init, final until shutdown. */
 static Std_ReturnType Dem_InitResult;
@@ -340,6 +343,9 @@ void Dem_Shutdown(void)
 #ifdef AOSAR_NATIVE_DEM_STATUS
     Dem_StatusPreInit();
 #endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
+#ifdef AOSAR_NATIVE_DEM_DTC
+    Dem_SettingOff = FALSE;
+#endif /* defined(AOSAR_NATIVE_DEM_DTC) */
     Dem_Phase = DEM_STOPPED;
 }
 
@@ -456,6 +462,76 @@ static void Dem_Arm(uint32 index, Dem_EventStatusType report)
 }
 #endif /* (AOSAR_DEM_TIME_CLASS_COUNT) > 0u */
 
+#ifdef AOSAR_NATIVE_DEM_DTC
+/* The mask uses checked table positions, never sparse origin IDs. */
+static boolean Dem_SettingAffected(uint32 dtc)
+{
+    if (dtc == (AOSAR_DEM_DTC_COUNT)) {
+        return FALSE;
+    }
+#ifdef AOSAR_DEM_DTC_SETTING_EXEMPT_MASK
+    const uint32 bit = (uint32)1u << Dem_MemoryOf(dtc);
+    return ((AOSAR_DEM_DTC_SETTING_EXEMPT_MASK) & bit) == 0u;
+#else
+    return TRUE;
+#endif /* defined(AOSAR_DEM_DTC_SETTING_EXEMPT_MASK) */
+}
+
+boolean Dem_SettingBlocked(uint32 index)
+{
+    return Dem_SettingOff && Dem_SettingAffected(Dem_EventDtc(index));
+}
+
+Std_ReturnType Dem_DisableDTCSetting(uint8 ClientId)
+{
+    if (!Dem_Client(0x24u, ClientId)) {
+        return E_NOT_OK;
+    }
+    if (!Dem_SettingOff) {
+        Dem_SettingOff = TRUE;
+#if ((AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u) || \
+    ((AOSAR_DEM_TIME_CLASS_COUNT) > 0u)
+        /* SWS_Dem_00677, 00678. Each mapped member has its own progress. */
+        for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
+            const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
+            if (!Dem_SettingAffected(link->DtcIndex)) {
+                continue;
+            }
+            const uint32 index = link->EventIndex;
+            const Aosar_DemEventConfigType *event = &Aosar_DemEvents[index];
+#if (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u
+            if ((event->Algorithm == AOSAR_DEM_COUNTER_BASED) &&
+                (Aosar_DemCounterClasses[event->ClassIndex].Behavior ==
+                 AOSAR_DEM_RESET)) {
+                Dem_ClearProgress(index);
+            }
+#endif /* (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u */
+#if (AOSAR_DEM_TIME_CLASS_COUNT) > 0u
+            if (event->Algorithm == AOSAR_DEM_TIME_BASED) {
+                if (Aosar_DemTimeClasses[event->ClassIndex].Behavior ==
+                    AOSAR_DEM_RESET) {
+                    Dem_ClearProgress(index);
+                } else {
+                    Dem_Timers[index].Running = FALSE;
+                }
+            }
+#endif /* (AOSAR_DEM_TIME_CLASS_COUNT) > 0u */
+        }
+#endif /* At least one Dem debounce class */
+    }
+    return E_OK;
+}
+
+Std_ReturnType Dem_EnableDTCSetting(uint8 ClientId)
+{
+    if (!Dem_Client(0x25u, ClientId)) {
+        return E_NOT_OK;
+    }
+    Dem_SettingOff = FALSE;
+    return E_OK;
+}
+#endif /* defined(AOSAR_NATIVE_DEM_DTC) */
+
 Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
                                   Dem_EventStatusType EventStatus)
 {
@@ -468,6 +544,9 @@ Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
     if ((EventStatus == DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED) &&
         (event->Algorithm == AOSAR_DEM_MONITOR_INTERNAL) &&
         (event->ReportingType == AOSAR_DEM_STANDARD_REPORTING)) {
+        if (Dem_SettingBlocked(index)) {
+            return E_NOT_OK;
+        }
         if (Dem_Phase == DEM_ACTIVE) {
             Dem_FdcReached(index);
         }
@@ -484,6 +563,11 @@ Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
         Dem_Error(0x04u, DEM_E_WRONG_CONFIGURATION);
         return E_NOT_OK;
     }
+#ifdef AOSAR_NATIVE_DEM_DTC
+    if (Dem_SettingBlocked(index)) {
+        return E_NOT_OK;
+    }
+#endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 #ifdef AOSAR_NATIVE_DEM_STATUS
     /* A new report starts from the requested baseline, even before
      * the next scheduled UDS update. Invalid reports take no action. */

@@ -1172,6 +1172,12 @@ Dem_SetEventConfirmationThresholdCounter(Dem_EventIdType EventId,
         Dem_Error(0x57u, DEM_E_PARAM_DATA);
         return E_NOT_OK;
     }
+#ifdef AOSAR_NATIVE_DEM_DTC
+    /* A lower threshold could confirm or store a code without a report. */
+    if (Dem_SettingBlocked(i)) {
+        return E_NOT_OK;
+    }
+#endif /* defined(AOSAR_NATIVE_DEM_DTC) */
     if (!Aosar_DemEventCycles[i].Adaptable) {
         return E_NOT_OK;
     }
@@ -1197,6 +1203,11 @@ Std_ReturnType Dem_SetWIRStatus(Dem_EventIdType EventId, boolean WIRStatus)
     if (i == (AOSAR_DEM_EVENT_COUNT)) {
         return E_NOT_OK;
     }
+#ifdef AOSAR_NATIVE_DEM_DTC
+    if (Dem_SettingBlocked(i)) {
+        return E_NOT_OK;
+    }
+#endif /* defined(AOSAR_NATIVE_DEM_DTC) */
     Dem_Pending[i].Indicator = WIRStatus ? 2u : 1u;
     return E_OK;
 }
