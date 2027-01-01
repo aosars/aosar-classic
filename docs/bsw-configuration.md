@@ -1772,6 +1772,14 @@ rejects zero, the primary bit and bits beyond the table. Counters and
 timers use the existing `DemDebounceBehavior` (ECUC_Dem_00786).
 The memory row layout stays unchanged.
 
+[Clearing events without a DTC](dem.md#clearing-events-without-a-dtc)
+requires native status and DTC mapping. When
+`DemGeneral/DemClearEventsWithoutDTCEventMemoryRef` references the active
+set's `DemPrimaryMemory`, define `AOSAR_DEM_CLEAR_UNMAPPED_EVENTS STD_ON`
+in `Aosar_DemDtc_Cfg.h`. Omit the macro for an absent reference. The host
+and target must agree. A full primary clear walks the sorted event and
+mapping tables once without a separate index. DMC v9–v26 layouts stay unchanged.
+
 [Event clear permission](dem.md#event-clear-permission) uses at most one
 `DemEventParameter/DemCallbackClearEventAllowed` per mapped event.
 Use a direct C `DemCallbackClearEventAllowedFnc` with the default

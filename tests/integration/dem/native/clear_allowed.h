@@ -126,6 +126,7 @@ static void test_clear_allowed(void)
     report(11u, DEM_EVENT_STATUS_FAILED);
     Dem_MainFunction();
 #endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
+    report(21u, DEM_EVENT_STATUS_FAILED);
     report(1u, DEM_EVENT_STATUS_FAILED);
     report(2u, DEM_EVENT_STATUS_FAILED);
     report(65535u, DEM_EVENT_STATUS_FAILED);
@@ -150,6 +151,7 @@ static void test_clear_allowed(void)
 #endif /* RAM overflow or ordered storage */
     decide(PRIMARY, DEM_DTC_GROUP_ALL_DTCS, 14u, 15u, DEM_CLEAR_FAILED);
     check_member(11u, 0x2fu);
+    check_member(21u, 0x27u);
 #ifdef AOSAR_DEM_NVM_ENTRY_COUNT
     /* Commit the deferred bus code too. Its removal now needs a write
      * even when both protected entries were saved on first failure. */
@@ -160,6 +162,8 @@ static void test_clear_allowed(void)
     check_member(11u, 0x50u);
     check_member(1u, 0x27u);
     check_member(2u, 0x2fu);
+    /* A mixed result leaves overflow and unassigned events intact. */
+    check_member(21u, 0x27u);
     resident(GROUP_CODE, TRUE);
     resident(SINGLE, FALSE);
     chronology(GROUP_CODE, GROUP_CODE, GROUP_CODE, GROUP_CODE);
@@ -187,7 +191,16 @@ static void test_clear_allowed(void)
     check_member(1u, 0x50u);
     check_member(2u, 0x50u);
     memory(SERVICE, 1u, FALSE);
+    check_member(21u, 0x27u);
     decide(PRIMARY, DEM_DTC_GROUP_ALL_DTCS, 0u, 15u, E_OK);
+    check_member(21u, 0x50u);
+#ifdef AOSAR_DEM_NVM_ENTRY_COUNT
+    round_trip();
+    check_member(21u, 0x50u);
+    sint8 restored = -1;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetFaultDetectionCounter(21u, &restored));
+    TEST_ASSERT_EQUAL_INT8(0, restored);
+#endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
     memory(PRIMARY, 0u, FALSE);
     decide(SERVICE, GROUP_CODE, 0u, 16u, E_OK);
     memory(SERVICE, 0u, FALSE);

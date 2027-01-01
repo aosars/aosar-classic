@@ -50,6 +50,14 @@ _Static_assert(((AOSAR_DEM_DTC_SETTING_EXEMPT_MASK) != 0u) &&
 #endif /* DTC memory count within the supported range */
 #endif /* defined(AOSAR_DEM_DTC_SETTING_EXEMPT_MASK) */
 
+#ifdef AOSAR_DEM_CLEAR_UNMAPPED_EVENTS
+#ifndef AOSAR_NATIVE_DEM_DTC
+#error "Dem unmapped event clearing requires DTC mapping"
+#endif /* !defined(AOSAR_NATIVE_DEM_DTC) */
+_Static_assert((AOSAR_DEM_CLEAR_UNMAPPED_EVENTS) == STD_ON,
+               "Invalid Dem unmapped event clear switch");
+#endif /* defined(AOSAR_DEM_CLEAR_UNMAPPED_EVENTS) */
+
 #ifdef AOSAR_DEM_ONLY_CLEAR_ALL_DTCS
 #ifndef AOSAR_NATIVE_DEM_DTC
 #error "Dem clear limitation requires DTC mapping"

@@ -3482,6 +3482,10 @@ static void test_memory(void)
     boot();
     occupancy(PRIMARY, 0u);
     occupancy(SERVICE, 1u);
+    /* The unassigned failure survives both clears. Only persistent
+     * debounce progress also survives the two restarts. */
+    event(21u, 0x27u);
+    counter(21u, (AOSAR_DEM_NVM_COUNT > 0u) ? 127 : 0);
     Dem_Shutdown();
 }
 
@@ -3669,6 +3673,42 @@ static void test_uds_changes(void)
 #endif /* defined(AOSAR_DEM_DTC_CHANGE_COUNT) */
     Dem_Shutdown();
 }
+
+#ifdef AOSAR_DEM_CLEAR_UNMAPPED_EVENTS
+static void test_unmapped_clear(void)
+{
+    Dem_Init(NULL_PTR);
+    report(21u, DEM_EVENT_STATUS_FAILED);
+    report(65534u, DEM_EVENT_STATUS_FAILED);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetWIRStatus(21u, TRUE));
+    Dem_MainFunction();
+    expect_uds(21u, 0x50u, 0xa7u);
+    expect_uds(65534u, 0x50u, 0x2fu);
+    clear(PRIMARY, VOLTAGE);
+    clear(SERVICE, DEM_DTC_GROUP_ALL_DTCS);
+    no_more_uds();
+    monitor(21u, 1u);
+    counter(21u, 127);
+    select_code(PRIMARY, VOLTAGE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
+    select_code(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
+    TEST_ASSERT_EQUAL_UINT8(DEM_BUSY, Dem_ClearDTC(0u));
+    Dem_MainFunction();
+    event(21u, 0xa7u);
+    event(65534u, 0x2fu);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCRecordUpdate(0u));
+    clear(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
+    expect_uds(21u, 0xa7u, 0xd0u);
+    expect_uds(65534u, 0x2fu, 0x50u);
+    monitor(21u, 2u);
+    monitor(65534u, 2u);
+    counter(21u, 0);
+    clear(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
+    no_more_uds();
+    no_more_dtc();
+    Dem_Shutdown();
+}
+#endif /* defined(AOSAR_DEM_CLEAR_UNMAPPED_EVENTS) */
 
 static void test_uds_order(void)
 {
@@ -3997,6 +4037,9 @@ int main(int argc, char **argv)
     return UNITY_END();
 #endif /* defined(TEST_NULL_UDS) */
     RUN_TEST(test_uds_order);
+#ifdef AOSAR_DEM_CLEAR_UNMAPPED_EVENTS
+    RUN_TEST(test_unmapped_clear);
+#endif /* defined(AOSAR_DEM_CLEAR_UNMAPPED_EVENTS) */
 #endif /* defined(AOSAR_DEM_NVM_INDICATOR_COUNT) */
     return UNITY_END();
 #elif defined(AOSAR_DEM_DTC_CHANGE_COUNT)

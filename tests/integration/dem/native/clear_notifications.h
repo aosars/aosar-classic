@@ -30,7 +30,7 @@ static Std_ReturnType observe_clear(unsigned position, uint32 code,
         event(clearEvent, (position < starts) ? 0x2fu : 0x50u);
     }
 #ifdef AOSAR_DEM_INIT_MONITOR_COUNT
-    const unsigned expected = (origin == PRIMARY) ? 3u : 1u;
+    const unsigned expected = (origin == PRIMARY) ? 4u : 1u;
     TEST_ASSERT_EQUAL_UINT((position < starts) ? 0u : expected, notifications);
 #endif /* defined(AOSAR_DEM_INIT_MONITOR_COUNT) */
     ++clearCalls;
@@ -116,7 +116,8 @@ static void test_clear_notifications(void)
     event(2u, 0x50u);
     event(65535u, 0x2fu);
 #ifdef AOSAR_DEM_INIT_MONITOR_COUNT
-    check_reasons(1u, 1u, 1u, 0u, 0u);
+    /* Unmapped event 21 also got the clear reason before FINISH. */
+    check_reasons(1u, 1u, 1u, 1u, 0u);
 #else
     /* Accepted even when the selected DTC has no linked events. */
     expect_clear(SERVICE, UNMAPPED, 0u);
