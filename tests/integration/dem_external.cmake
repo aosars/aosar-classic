@@ -146,6 +146,21 @@ function(saved_external base det immediate)
     endif()
     if(base EQUAL 9 OR base EQUAL 10)
         file(READ "${dtc}" before_fdc)
+        file(READ "${keys}" before_significance)
+        change("${keys}" "#define AOSAR_DEMDTC_CFG_H"
+            "#define AOSAR_DEMDTC_CFG_H\n#define AOSAR_DEM_SIGNIFICANCE STD_ON")
+        change("${dtc}" "{ 1u, 3u, 4u }" "{ 1u, 3u, 248u }")
+        if(base EQUAL 9)
+            reject_change("${keys}" "EXTERNAL_READER_COUNT 2u"
+                "EXTERNAL_READER_COUNT 243u"
+                "Dem significance overlaps external readers")
+            last_readers(242 ${det})
+        else()
+            run_dem(${det})
+            accept_config()
+        endif()
+        write_input("${keys}" "${before_significance}")
+        write_input("${dtc}" "${before_fdc}")
         change("${keys}" "#define AOSAR_DEMDTC_CFG_H"
             "#define AOSAR_DEMDTC_CFG_H\n#define AOSAR_DEM_CURRENT_FDC STD_ON")
         change("${dtc}" "{ 1u, 3u, 4u }" "{ 1u, 3u, 0u }")

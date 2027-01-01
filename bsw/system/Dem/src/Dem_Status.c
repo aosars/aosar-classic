@@ -2758,6 +2758,15 @@ static Std_ReturnType Dem_ReadExtended(uint32 start, uint32 rows, uint8 *data,
             continue;
         }
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
+#ifdef AOSAR_DEM_SIGNIFICANCE
+        if (kind == DEM_EXT_SIGNIFICANCE) {
+            /* SWS_Dem_00592. The ECUC enum ordinal is not the wire value. */
+            data[pos] = (Dem_Significance(dtc) ==
+                         AOSAR_DEM_EVENT_SIGNIFICANCE_FAULT) ? 1u : 0u;
+            ++pos;
+            continue;
+        }
+#endif /* defined(AOSAR_DEM_SIGNIFICANCE) */
 #ifdef AOSAR_DEM_FDC_MAXIMA
         if (kind >= DEM_EXT_CYCLE_MAX) {
             data[pos] = (kind == DEM_EXT_CLEAR_MAX) ? sample.ClearMax

@@ -616,6 +616,12 @@ without a record header. For example, priority 42, no overflow and
 one completed cycle out of three give `2A 00 02 01` in priority,
 overflow, down, up order.
 
+`DEM_SIGNIFICANCE` reports the DTC's static classification. OCCURRENCE
+returns `00` and FAULT returns `01`. Combined members share this value.
+The same code in another memory can have a different classification.
+This byte is independent of the occurrence counter. Dem computes it at
+read time without using sample storage or adding bytes to the DMC image.
+
 `DEM_CURRENT_FDC` returns the highest available signed counter among
 the DTC's members. For example, −2 and −1 yield FF. A real zero beats
 both. Event and selected DTC reads sample each member once per record,

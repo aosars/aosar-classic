@@ -99,9 +99,18 @@ const Aosar_DemMemoryType Aosar_DemMemories[AOSAR_DEM_DTC_MEMORY_COUNT] = {
     { TRUE, 7u, 8u, 0x0fu, AOSAR_DEM_DISPLACEMENT_NONE,
       AOSAR_DEM_TRIGGER_ON_CONFIRMED }
 };
+#ifdef AOSAR_DEM_SIGNIFICANCE
+const Aosar_DemDtcAttributesType
+    Aosar_DemDtcAttributes[AOSAR_DEM_DTC_ATTRIBUTE_COUNT] = {
+        { 0u, 255u, AOSAR_DEM_EVENT_SIGNIFICANCE_FAULT },
+        { 1u, 255u, AOSAR_DEM_EVENT_SIGNIFICANCE_OCCURRENCE },
+        { 0u, 1u, AOSAR_DEM_SIGNIFICANCE_UNSPECIFIED }
+    };
+#else
 const Aosar_DemDtcAttributesType
     Aosar_DemDtcAttributes[AOSAR_DEM_DTC_ATTRIBUTE_COUNT] = { { 0u, 1u },
                                                               { 1u, 255u } };
+#endif /* defined(AOSAR_DEM_SIGNIFICANCE) */
 const Aosar_DemDtcType Aosar_DemDtcs[AOSAR_DEM_DTC_COUNT] = { { 0x100u, 0u },
                                                               { 0x123456u, 0u },
                                                               { 0xfffffeu, 0u },

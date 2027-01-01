@@ -1152,7 +1152,7 @@ static void test_ram_and_write_retry(void)
 
 #endif /* defined(AOSAR_DEM_NVM_EXTERNAL_BYTES) */
 
-#ifdef AOSAR_DEM_CURRENT_FDC
+#if defined(AOSAR_DEM_CURRENT_FDC) || defined(AOSAR_DEM_SIGNIFICANCE)
 static void test_live_and_saved(void)
 {
     uint8 data[6];
@@ -1161,7 +1161,11 @@ static void test_live_and_saved(void)
     TEST_ASSERT_EQUAL_UINT8(
         E_OK, Dem_GetEventExtendedDataRecordEx(2u, 3u, data, &size));
     TEST_ASSERT_EQUAL_UINT16(5u, size);
+#ifdef AOSAR_DEM_SIGNIFICANCE
+    TEST_ASSERT_EQUAL_UINT8(1u, data[0]);
+#else
     TEST_ASSERT_EQUAL_UINT8(127u, data[0]);
+#endif /* defined(AOSAR_DEM_SIGNIFICANCE) */
     Dem_Shutdown();
     voltage = 0x56u;
     boot();
@@ -1169,13 +1173,25 @@ static void test_live_and_saved(void)
     TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SelectExtendedDataRecord(0u, 3u));
     pass_event(1u);
-    /* Event 2 is still at zero. Only the internal byte changes. */
+    uint32 total = 0u;
+    TEST_ASSERT_EQUAL_UINT8(
+        E_OK, Dem_GetSizeOfExtendedDataRecordSelection(0u, &total));
+    TEST_ASSERT_EQUAL_UINT32(6u, total);
+    size = 5u;
+    TEST_ASSERT_EQUAL_UINT8(DEM_BUFFER_TOO_SMALL,
+                            Dem_GetNextExtendedDataRecord(0u, data, &size));
+    TEST_ASSERT_EQUAL_UINT16(5u, size);
     size = sizeof(data);
     TEST_ASSERT_EQUAL_UINT8(E_OK,
                             Dem_GetNextExtendedDataRecord(0u, data, &size));
     TEST_ASSERT_EQUAL_UINT16(6u, size);
     TEST_ASSERT_EQUAL_UINT8(3u, data[0]);
+#ifdef AOSAR_DEM_SIGNIFICANCE
+    TEST_ASSERT_EQUAL_UINT8(1u, data[1]);
+#else
+    /* Event 2 is still at zero. Only the internal FDC changes. */
     TEST_ASSERT_EQUAL_UINT8(0u, data[1]);
+#endif /* defined(AOSAR_DEM_SIGNIFICANCE) */
     TEST_ASSERT_EQUAL_UINT8(0x12u, data[2]);
     TEST_ASSERT_EQUAL_UINT8(0x34u, data[3]);
 #ifdef AOSAR_DEM_OCCURRENCE
@@ -1186,7 +1202,7 @@ static void test_live_and_saved(void)
     TEST_ASSERT_EQUAL_UINT8(0x12u, data[5]);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCRecordUpdate(0u));
 }
-#endif /* defined(AOSAR_DEM_CURRENT_FDC) */
+#endif /* Current FDC or significance */
 
 #ifdef AOSAR_DEM_FDC_MAXIMA
 static void mixed_maxima(uint8 cycle, uint8 since)
@@ -1470,10 +1486,10 @@ int main(void)
 #endif /* defined(AOSAR_DEM_NVM_FDC_BASE) */
     return UNITY_END();
 #endif /* defined(AOSAR_DEM_FDC_MAXIMA) */
-#ifdef AOSAR_DEM_CURRENT_FDC
+#if defined(AOSAR_DEM_CURRENT_FDC) || defined(AOSAR_DEM_SIGNIFICANCE)
     RUN_TEST(test_live_and_saved);
     return UNITY_END();
-#endif /* defined(AOSAR_DEM_CURRENT_FDC) */
+#endif /* Current FDC or significance */
 #ifndef AOSAR_DEM_NVM_EXTERNAL_BYTES
     RUN_TEST(test_combined_edges);
 #endif /* !defined(AOSAR_DEM_NVM_EXTERNAL_BYTES) */

@@ -24,6 +24,33 @@ run_dem(OFF)
 configure_cross()
 accept_config()
 check_clear_allowed(OFF)
+
+# Only the DTCs with a significance element need an assigned value.
+file(READ "${keys}" old_keys)
+file(READ "${dtc}" old_table)
+set(sig "#define AOSAR_DEM_SIGNIFICANCE STD_ON")
+set(guard "#define AOSAR_DEMDTC_CFG_H")
+reject_change("${keys}" "${guard}" "${guard}\n${sig}" "${bad}")
+change("${dtc}" "0x02u, 3u" "0x02u, 248u")
+reject_config("${bad}")
+change("${keys}" "${guard}" "${guard}\n${sig}")
+accept_config()
+run_dem(OFF)
+reject_change("${keys}" "${sig}" "#define AOSAR_DEM_SIGNIFICANCE STD_OFF"
+    "Invalid Dem significance switch")
+reject_change("${dtc}" "AOSAR_DEM_EVENT_SIGNIFICANCE_OCCURRENCE"
+    "AOSAR_DEM_SIGNIFICANCE_UNSPECIFIED" "${bad}")
+reject_change("${dtc}" "AOSAR_DEM_EVENT_SIGNIFICANCE_FAULT"
+    "(Aosar_DemSignificanceType)3" "${bad}")
+reject_change("${dtc}" "2u, 0x90u, 4u" "2u, 0x90u, 248u" "${bad}")
+if(cross)
+    reject_target("${keys}" "${sig}" "" "Inconsistent AOSAR_DEM_SIGNIFICANCE")
+    reject_target("${keys}" "Aosar_DemSignificanceType Significance;"
+        "uint8 Significance;" "Invalid Dem significance encoding")
+endif()
+write_input("${keys}" "${old_keys}")
+write_input("${dtc}" "${old_table}")
+accept_config()
 reject_change("${dtc}" "${user}" "{ 3u, 0xffu, 4u }" "${bad}")
 reject_change("${dtc}" "{ 3u, 0x02u, 3u }," "${last}" "${bad}")
 reject_change("${dtc}" "1u, 0xffu" "0u, 0xffu" "${bad}")
