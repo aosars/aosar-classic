@@ -32,7 +32,13 @@ int main(void)
     if (Dem_InitAllNvmBlocksGetResult() != E_NOT_OK) {
         return 1;
     }
+    if (Dem_ResetMonitorStatus(65535u) != E_OK) {
+        return 1;
+    }
     if (Dem_SetEventStatus(65535u, DEM_EVENT_STATUS_FAILED) != E_OK) {
+        return 1;
+    }
+    if (Dem_ResetMonitorStatus(65535u) != E_NOT_OK) {
         return 1;
     }
     Dem_DebouncingStateType state = 0xa5u;

@@ -95,6 +95,24 @@ modules from a backend or issue other jobs on this block.
    before a new startup. The entire image stays frozen. Unchanged valid
    images skip the write. Use PreInit and Init again for a simulated restart.
 
+## Resetting an untested monitor
+
+After Init, call `Dem_ResetMonitorStatus(id)` to clear the monitor's
+test-failed bit and reset its counter or timer. The monitor stays untested
+(`0x02`). A second reset before the first completed test is allowed.
+The API is [draft in R26-11](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=266).
+
+A completed pass or failure blocks the reset immediately, even before the
+main function updates UDS status. The call returns `E_NOT_OK` and keeps
+debounce progress. A queued cycle restart takes effect only when processed.
+Use `Dem_ResetEventDebounceStatus` to reset progress alone.
+
+With native status enabled, a reset leaves UDS history, combined DTC state
+and prestored snapshots intact. Starting an operation cycle preserves the
+monitor's own failure bit. A subsequent Init can recover a failure from the
+stored UDS history. The reset adds no persistent flag or write request.
+If a stored counter changed, ordinary shutdown can save its new value.
+
 ## Reading debounce state
 
 After initialization, call `Dem_GetDebouncingOfEvent(id, &state)` for a

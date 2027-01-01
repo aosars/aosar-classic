@@ -2476,6 +2476,46 @@ static void test_threshold_order(void)
     Dem_Shutdown();
 }
 
+static void test_monitor_history(void)
+{
+    Dem_Init(NULL_PTR);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    /* UDS processing is pending, but the monitor was already tested. */
+    event(1u, 0x50u);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_ResetMonitorStatus(1u));
+    counter(1u, 127);
+    Dem_MainFunction();
+    event(1u, 0x27u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_RestartOperationCycle(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_ResetMonitorStatus(1u));
+    Dem_MainFunction();
+    monitor(1u, 3u);
+    event(1u, 0x65u);
+
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    counter(1u, 42);
+    const unsigned before = writes;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ResetMonitorStatus(1u));
+    monitor(1u, 2u);
+    counter(1u, 0);
+    restart(0u);
+    monitor(1u, 2u);
+    event(1u, 0x65u);
+    dtc(PRIMARY, 0x65u);
+    TEST_ASSERT_EQUAL_UINT(before, writes);
+
+    /* Initialization still derives monitor state from stored UDS history. */
+    Dem_Shutdown();
+    boot();
+    monitor(1u, 3u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ResetMonitorStatus(1u));
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    event(1u, 0x2fu);
+    monitor(1u, 1u);
+    Dem_Shutdown();
+}
+
 static void test_progress(void)
 {
     boolean qualified = FALSE;
@@ -3258,6 +3298,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_snapshot_selection);
     RUN_TEST(test_record_selection);
     RUN_TEST(test_selection);
+    RUN_TEST(test_monitor_history);
     RUN_TEST(test_progress);
     RUN_TEST(test_threshold_order);
     RUN_TEST(test_repair);

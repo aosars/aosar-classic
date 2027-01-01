@@ -144,12 +144,20 @@ boolean Dem_Ready(uint8 api, boolean early)
     return FALSE;
 }
 
-void Dem_ResetMonitor(uint32 index, Dem_MonitorStatusType status)
-{
-    Dem_ClearProgress(index);
-    Dem_Status[index] = status;
-}
+void Dem_ResetMonitor(uint32 index, boolean clearFailure)
+#else
+static void Dem_ResetMonitor(uint32 index, boolean clearFailure)
 #endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
+{
+    /* A cycle start must not copy an older UDS failure back into a
+     * monitor that was explicitly reset (SWS_Dem_01390). */
+    Dem_ClearProgress(index);
+    if (clearFailure) {
+        Dem_Status[index] = DEM_MONITOR_STATUS_TNCTOC;
+    } else {
+        Dem_Status[index] |= DEM_MONITOR_STATUS_TNCTOC;
+    }
+}
 
 static void Dem_Qualify(uint32 index, boolean failed)
 {
@@ -570,6 +578,21 @@ Std_ReturnType Dem_GetMonitorStatus(Dem_EventIdType EventID,
         return E_NOT_OK;
     }
     *MonitorStatus = Dem_Status[index];
+    return E_OK;
+}
+
+Std_ReturnType Dem_ResetMonitorStatus(Dem_EventIdType EventId)
+{
+    const uint32 index = Dem_Lookup(0xc5u, EventId, FALSE);
+    if (index == (AOSAR_DEM_EVENT_COUNT)) {
+        return E_NOT_OK;
+    }
+    /* SWS_Dem_01401. Check the synchronous monitor even if the UDS
+     * update or a requested cycle restart is still pending. */
+    if ((Dem_Status[index] & DEM_MONITOR_STATUS_TNCTOC) == 0u) {
+        return E_NOT_OK;
+    }
+    Dem_ResetMonitor(index, TRUE);
     return E_OK;
 }
 
