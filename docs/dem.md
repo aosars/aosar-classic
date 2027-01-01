@@ -113,6 +113,35 @@ monitor's own failure bit. A subsequent Init can recover a failure from the
 stored UDS history. The reset adds no persistent flag or write request.
 If a stored counter changed, ordinary shutdown can save its new value.
 
+## Primary DTC status change notifications
+
+Client 0 can [bind C callbacks](bsw-configuration.md). When a primary
+member commits a new event UDS byte, Dem notifies the event listeners
+first. It then combines the old and new bytes separately with the
+current states of the other members. If the results differ, Dem calls
+the DTC listeners synchronously in configuration order with the UDS
+code, old byte and new byte. Unmapped events and user memories do not
+trigger this notification, even for a matching numeric code.
+
+For example, two members of one DTC fail in a batch. The first stays
+below its confirmation threshold and the second confirms immediately.
+Without a lamp request the listeners see `0x50 → 0x27` followed by
+`0x27 → 0x2F`. If the first member then passes without changing the
+combined status, only its event listeners run. The calculation includes
+automatic and external WIR and applies the readiness rules in Table 7.3.
+
+These direct C callbacks give the application the full status. The Dcm
+availability mask, explicit suppression, selection and record locks do
+not alter notifications. Changing suppression alone produces none.
+External diagnostic output still requires masking and visibility checks.
+The host omits Dcm ResponseOnEvent, OBD, J1939 and RTE ports.
+
+With combination enabled, each primary event byte change costs one
+scan of the mapping table and needs no cached copy of DTC history.
+Disabling combination skips the scan. Keep callbacks short and reentrant
+and return `E_OK`. The host ignores the result. Avoid recursive scheduling,
+changes to Dem state and assumptions about other events finishing first.
+
 ## Event UDS status change notifications
 
 Native status supports [general and event-specific C callbacks](bsw-configuration.md).
@@ -137,7 +166,7 @@ Event-specific callbacks then receive both bytes in binding order.
 Keep callbacks short and reentrant and return `E_OK`. The serial host
 ignores the result. Avoid changing Dem state or recursively scheduling
 from callbacks. Other events and storage entries may still be in progress.
-RTE ports and combined DTC status callbacks remain open.
+RTE ports remain open. See also [primary DTC notifications](#primary-dtc-status-change-notifications).
 
 ## Monitor status change notifications
 

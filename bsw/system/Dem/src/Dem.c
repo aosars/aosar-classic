@@ -22,7 +22,7 @@
 #define DEM_MONITOR_NOTIFY
 #endif /* General or event-specific notifications */
 #if defined(DEM_MONITOR_NOTIFY) || defined(AOSAR_DEM_MONITOR_FDC_COUNT) || \
-    defined(AOSAR_DEM_INIT_MONITOR_COUNT) || defined(DEM_UDS_NOTIFY)
+    defined(AOSAR_DEM_INIT_MONITOR_COUNT) || defined(DEM_STATUS_NOTIFY)
 #include "Dem_Externals.h"
 #include <stddef.h>
 #endif /* Application callbacks */
@@ -121,7 +121,7 @@ _Static_assert(DEM_TABLE_LENGTH(Dem_MonitorChanges) ==
 #include "Dem_MemMap.h"
 #endif /* defined(DEM_MONITOR_NOTIFY) */
 
-#ifdef DEM_UDS_NOTIFY
+#ifdef DEM_STATUS_NOTIFY
 #define DEM_START_SEC_CONST_UNSPECIFIED
 #include "Dem_MemMap.h"
 
@@ -139,10 +139,19 @@ static const Dem_UdsChangeType Dem_UdsChanges[] =
 _Static_assert(DEM_TABLE_LENGTH(Dem_UdsChanges) == (AOSAR_DEM_UDS_CHANGE_COUNT),
                "Invalid Dem UDS change callbacks");
 #endif /* defined(AOSAR_DEM_UDS_CHANGE_COUNT) */
+#ifdef AOSAR_DEM_DTC_CHANGE_COUNT
+typedef Std_ReturnType (*Dem_DtcChangeType)(uint32 code,
+                                            Dem_UdsStatusByteType before,
+                                            Dem_UdsStatusByteType after);
+static const Dem_DtcChangeType Dem_DtcChanges[] =
+    AOSAR_DEM_DTC_CHANGE_CALLBACKS;
+_Static_assert(DEM_TABLE_LENGTH(Dem_DtcChanges) == (AOSAR_DEM_DTC_CHANGE_COUNT),
+               "Invalid Dem DTC change callbacks");
+#endif /* defined(AOSAR_DEM_DTC_CHANGE_COUNT) */
 
 #define DEM_STOP_SEC_CONST_UNSPECIFIED
 #include "Dem_MemMap.h"
-#endif /* defined(DEM_UDS_NOTIFY) */
+#endif /* defined(DEM_STATUS_NOTIFY) */
 
 #define DEM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Dem_MemMap.h"
@@ -243,9 +252,6 @@ static uint32 Dem_FirstBinding(const uint16 *indices, uint32 count,
 void Dem_NotifyUds(uint32 index, Dem_UdsStatusByteType before,
                    Dem_UdsStatusByteType after)
 {
-    if (before == after) {
-        return;
-    }
     /* SWS_Dem_01426, 00016. Each member reports its own event byte. */
 #ifdef AOSAR_DEM_GENERAL_UDS_CHANGE
     (void)Dem_GeneralUds(Aosar_DemEvents[index].EventId, before, after);
@@ -261,6 +267,16 @@ void Dem_NotifyUds(uint32 index, Dem_UdsStatusByteType before,
 #endif /* defined(AOSAR_DEM_UDS_CHANGE_COUNT) */
 }
 #endif /* defined(DEM_UDS_NOTIFY) */
+
+#ifdef AOSAR_DEM_DTC_CHANGE_COUNT
+void Dem_NotifyDtc(uint32 code, Dem_UdsStatusByteType before,
+                   Dem_UdsStatusByteType after)
+{
+    for (uint32 i = 0u; i < (AOSAR_DEM_DTC_CHANGE_COUNT); ++i) {
+        (void)Dem_DtcChanges[i](code, before, after);
+    }
+}
+#endif /* defined(AOSAR_DEM_DTC_CHANGE_COUNT) */
 
 #ifdef DEM_MONITOR_NOTIFY
 /* SWS_Dem_01281, 01282, 01289. Notify synchronously after publishing the
@@ -438,6 +454,14 @@ void Dem_PreInit(void)
     } else if (!Dem_ValidConfig()) {
         Dem_Error(0x01u, DEM_E_INIT_FAILED);
     } else {
+#ifdef AOSAR_DEM_DTC_CHANGE_COUNT
+        for (uint32 i = 0u; i < (AOSAR_DEM_DTC_CHANGE_COUNT); ++i) {
+            if (Dem_DtcChanges[i] == NULL) {
+                Dem_Error(0x01u, DEM_E_INIT_FAILED);
+                return;
+            }
+        }
+#endif /* defined(AOSAR_DEM_DTC_CHANGE_COUNT) */
 #ifdef AOSAR_DEM_GENERAL_UDS_CHANGE
         if (Dem_GeneralUds == NULL) {
             Dem_Error(0x01u, DEM_E_INIT_FAILED);

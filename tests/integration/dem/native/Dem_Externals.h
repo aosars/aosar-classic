@@ -3,13 +3,28 @@
 
 /**
  * @file Dem_Externals.h
- * @brief Synchronous Dem monitor callbacks and record readers.
+ * @brief Synchronous Dem status callbacks and record readers.
  */
 
 #ifndef DEM_EXTERNALS_H
 #define DEM_EXTERNALS_H
 
 #include "Std_Types.h"
+
+#ifdef AOSAR_DEM_DTC_CHANGE_COUNT
+#include "Rte_Dem_Type.h"
+
+/** @brief Record a primary DTC transition before the second listener. */
+Std_ReturnType App_DemTriggerOnDTCStatus(uint32 code,
+                                        Dem_UdsStatusByteType before,
+                                        Dem_UdsStatusByteType after);
+/** @brief Observe the same primary DTC transition in binding order. */
+Std_ReturnType Log_DemTriggerOnDTCStatus(uint32 code,
+                                        Dem_UdsStatusByteType before,
+                                        Dem_UdsStatusByteType after);
+#define AOSAR_DEM_DTC_CHANGE_CALLBACKS \
+    { App_DemTriggerOnDTCStatus, Log_DemTriggerOnDTCStatus }
+#endif /* defined(AOSAR_DEM_DTC_CHANGE_COUNT) */
 
 #if defined(AOSAR_DEM_GENERAL_UDS_CHANGE) || defined(AOSAR_DEM_UDS_CHANGE_COUNT)
 #include "Rte_Dem_Type.h"

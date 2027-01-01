@@ -498,6 +498,17 @@ void Dem_NotifyUds(uint32 index, Dem_UdsStatusByteType before,
                    Dem_UdsStatusByteType after);
 #endif /* defined(DEM_UDS_NOTIFY) */
 
+#ifdef AOSAR_DEM_DTC_CHANGE_COUNT
+/**
+ * @brief Notify the primary memory listeners in binding order.
+ * @param[in] code UDS DTC value, independent of client selection.
+ * @param[in] before Previous unmasked combined status.
+ * @param[in] after Current unmasked combined status.
+ */
+void Dem_NotifyDtc(uint32 code, Dem_UdsStatusByteType before,
+                   Dem_UdsStatusByteType after);
+#endif /* defined(AOSAR_DEM_DTC_CHANGE_COUNT) */
+
 /** @brief Start with default UDS state and no deferred work. */
 void Dem_StatusPreInit(void);
 

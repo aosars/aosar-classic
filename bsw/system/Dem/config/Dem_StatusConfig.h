@@ -496,6 +496,18 @@ _Static_assert((AOSAR_DEM_GENERAL_MONITOR_CHANGE) == STD_ON,
 #if defined(AOSAR_DEM_GENERAL_UDS_CHANGE) || defined(AOSAR_DEM_UDS_CHANGE_COUNT)
 #define DEM_UDS_NOTIFY
 #endif /* General or event-specific UDS notification */
+#ifdef AOSAR_DEM_DTC_CHANGE_COUNT
+#ifndef AOSAR_NATIVE_DEM_DTC
+#error "Dem DTC notifications require DTC mapping"
+#endif /* !defined(AOSAR_NATIVE_DEM_DTC) */
+_Static_assert(((AOSAR_DEM_DTC_CHANGE_COUNT) > 0u) &&
+                   ((uint64)(AOSAR_DEM_DTC_CHANGE_COUNT) <= 65535u),
+               "Invalid Dem DTC change count");
+#endif /* defined(AOSAR_DEM_DTC_CHANGE_COUNT) */
+#if defined(DEM_UDS_NOTIFY) || defined(AOSAR_DEM_DTC_CHANGE_COUNT)
+#define DEM_STATUS_NOTIFY
+#endif /* Event or primary DTC changes */
+
 #ifdef AOSAR_DEM_GENERAL_UDS_CHANGE
 _Static_assert((AOSAR_DEM_GENERAL_UDS_CHANGE) == STD_ON,
                "Invalid Dem general UDS notification");

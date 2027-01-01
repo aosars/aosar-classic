@@ -3528,7 +3528,58 @@ static void test_bus(void)
     Dem_Shutdown();
 }
 
-/* Invalid DET probes must stop with code 70. */
+#ifdef AOSAR_DEM_DTC_CHANGE_COUNT
+#include "dtc_changes.h"
+
+#if !defined(AOSAR_DEM_GENERAL_UDS_CHANGE) && \
+    !defined(AOSAR_DEM_UDS_CHANGE_COUNT)
+static void test_primary_changes(void)
+{
+    Dem_Init(NULL_PTR);
+#ifdef TEST_NULL_DTC_CHANGE
+    TEST_ASSERT_EQUAL_UINT8(0xffu, Dem_GetTranslationType(0u));
+    no_more_dtc();
+    return;
+#endif /* defined(TEST_NULL_DTC_CHANGE) */
+    select_code(PRIMARY, VOLTAGE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_DisableDTCRecordUpdate(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetDTCSuppression(0u, TRUE));
+    report(21u, DEM_EVENT_STATUS_FAILED);
+    report(65535u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    no_more_dtc();
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    report(2u, DEM_EVENT_STATUS_FAILED);
+    no_more_dtc();
+    Dem_MainFunction();
+    expect_change_dtc(VOLTAGE, 0x50u, 0x27u);
+#if (AOSAR_DEM_COMBINE_ON_STORAGE) == STD_ON
+    expect_change_dtc(VOLTAGE, 0x27u, 0x2fu);
+#endif /* (AOSAR_DEM_COMBINE_ON_STORAGE) == STD_ON */
+    no_more_dtc();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetDTCSuppression(0u, FALSE));
+#if (AOSAR_DEM_COMBINE_ON_STORAGE) == STD_ON
+    dtc(PRIMARY, 0x0fu);
+#else
+    dtc(PRIMARY, 0x07u);
+#endif /* (AOSAR_DEM_COMBINE_ON_STORAGE) == STD_ON */
+    select_code(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
+    TEST_ASSERT_EQUAL_UINT8(DEM_BUSY, Dem_ClearDTC(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_EnableDTCRecordUpdate(0u));
+    clear(SERVICE, DEM_DTC_GROUP_ALL_DTCS);
+    no_more_dtc();
+    clear(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
+#if (AOSAR_DEM_COMBINE_ON_STORAGE) == STD_ON
+    expect_change_dtc(VOLTAGE, 0x2fu, 0x50u);
+#else
+    expect_change_dtc(VOLTAGE, 0x27u, 0x50u);
+#endif /* (AOSAR_DEM_COMBINE_ON_STORAGE) == STD_ON */
+    no_more_dtc();
+    Dem_Shutdown();
+}
+#endif /* DTC notifications without event callbacks */
+#endif /* defined(AOSAR_DEM_DTC_CHANGE_COUNT) */
+
 #if defined(AOSAR_DEM_GENERAL_UDS_CHANGE) || defined(AOSAR_DEM_UDS_CHANGE_COUNT)
 #include "uds_changes.h"
 
@@ -3560,6 +3611,15 @@ static void test_uds_lamps(void)
     expect_uds(11u, 0x2cu, 0x04u);
     expect_uds(1u, 0u, 0x40u);
     no_more_uds();
+#ifdef AOSAR_DEM_DTC_CHANGE_COUNT
+    expect_change_dtc(VOLTAGE, 0x50u, 0xa7u);
+    expect_change_dtc(VOLTAGE, 0xa7u, 0x50u);
+    expect_change_dtc(0x100u, 0x50u, 0x2fu);
+    expect_change_dtc(0x100u, 0x2fu, 0x6du);
+    expect_change_dtc(0x100u, 0x6du, 0x2cu);
+    expect_change_dtc(0x100u, 0x2cu, 0x04u);
+    no_more_dtc();
+#endif /* defined(AOSAR_DEM_DTC_CHANGE_COUNT) */
     Dem_Shutdown();
 }
 #else
@@ -3596,6 +3656,13 @@ static void test_uds_changes(void)
     expect_uds(2u, 0x2fu, 0x50u);
     clear(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
     no_more_uds();
+#ifdef AOSAR_DEM_DTC_CHANGE_COUNT
+    expect_change_dtc(VOLTAGE, 0x50u, 0x27u);
+    expect_change_dtc(VOLTAGE, 0x27u, 0x2fu);
+    expect_change_dtc(VOLTAGE, 0x2fu, 0xafu);
+    expect_change_dtc(VOLTAGE, 0xafu, 0xd0u);
+    no_more_dtc();
+#endif /* defined(AOSAR_DEM_DTC_CHANGE_COUNT) */
     Dem_Shutdown();
 }
 
@@ -3626,11 +3693,19 @@ static void test_uds_order(void)
     TEST_ASSERT_EQUAL_UINT(before + 1u, writes);
     boot();
     no_more_uds();
+#ifdef AOSAR_DEM_DTC_CHANGE_COUNT
+    expect_change_dtc(VOLTAGE, 0x50u, 0x27u);
+    expect_change_dtc(VOLTAGE, 0x27u, 0x65u);
+    expect_change_dtc(VOLTAGE, 0x65u, 0x64u);
+    expect_change_dtc(VOLTAGE, 0x64u, 0xe4u);
+    no_more_dtc();
+#endif /* defined(AOSAR_DEM_DTC_CHANGE_COUNT) */
     Dem_Shutdown();
 }
 #endif /* defined(AOSAR_DEM_NVM_INDICATOR_COUNT) */
 #endif /* Event UDS notifications */
 
+/* Invalid DET probes must stop with code 70. */
 int main(int argc, char **argv)
 {
     if (argc == 2) {
@@ -3916,7 +3991,10 @@ int main(int argc, char **argv)
     RUN_TEST(test_uds_order);
 #endif /* defined(AOSAR_DEM_NVM_INDICATOR_COUNT) */
     return UNITY_END();
-#endif /* Event UDS notifications */
+#elif defined(AOSAR_DEM_DTC_CHANGE_COUNT)
+    RUN_TEST(test_primary_changes);
+    return UNITY_END();
+#endif /* Event or primary DTC notifications */
 #ifdef AOSAR_DEM_ENABLE_CONDITION_COUNT
 #ifdef AOSAR_DEM_INIT_MONITOR_COUNT
 #ifdef AOSAR_DEM_MONITOR_CHANGE_COUNT
