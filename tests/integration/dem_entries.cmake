@@ -20,6 +20,7 @@ change("${keys}" "#define AOSAR_DEMDTC_CFG_H"
 run_dem(OFF)
 configure_cross()
 accept_config()
+check_uds_changes(general)
 
 set(bad "Invalid native Dem configuration")
 foreach(invalid IN ITEMS "2u, 0u, 4u" "2u, 0xf0u, 4u" "2u, 0xefu, 5u"

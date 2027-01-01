@@ -1092,9 +1092,38 @@ static void test_early_fdc(void)
 
 #endif /* defined(AOSAR_DEM_DTC_IMMEDIATE_COUNT) */
 
+#ifdef AOSAR_DEM_GENERAL_UDS_CHANGE
+#include "uds_changes.h"
+
+static void test_uds_displacement(void)
+{
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    Dem_MainFunction();
+    report(11u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    expect_uds(1u, 0x50u, 0x27u);
+    expect_uds(1u, 0x27u, 0x26u);
+    expect_uds(11u, 0x50u, 0x2fu);
+    no_more_uds();
+    /* A high-priority event displaces the passive combined code. */
+    report(13u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    expect_uds(13u, 0x50u, 0x27u);
+    expect_uds(1u, 0x26u, 0x22u);
+    round_trip();
+    no_more_uds();
+}
+#endif /* defined(AOSAR_DEM_GENERAL_UDS_CHANGE) */
+
 int main(void)
 {
     UNITY_BEGIN();
+#ifdef AOSAR_DEM_GENERAL_UDS_CHANGE
+    RUN_TEST(test_uds_displacement);
+    return UNITY_END();
+#endif /* defined(AOSAR_DEM_GENERAL_UDS_CHANGE) */
 #ifdef AOSAR_DEM_DTC_IMMEDIATE_COUNT
 #if (AOSAR_DEM_DTC_IMMEDIATE_COUNT) == 2u
     if (Aosar_DemMemories[0].Capacity == 1u) {

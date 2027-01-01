@@ -16,10 +16,10 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1908 distinct entries cover 317 service, callback and scheduler definitions
+The 1915 distinct entries cover 319 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 223 bindings count each definition once, even with several instances.
+The 225 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 574 | 65 | 65 | 339 | 220 | 1 | 6 | 0 | 8 |
+| Dem | 581 | 67 | 67 | 343 | 223 | 1 | 6 | 0 | 8 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1908 | 317 | 223 | 1283 | 402 | 2 | 187 | 10 | 24 |
+| Total | 1915 | 319 | 225 | 1287 | 405 | 2 | 187 | 10 | 24 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1912,6 +1912,15 @@ displacement (00410, 00411, E12's 00412 and 00787). The three interfaces,
 00057, 01363 and 01263 stay P for serial client 0, UDS, one memory set
 and synchronous completion. Readiness group filtering remains open.
 
+In E27, `test_uds_changes` and `test_uds_order` check
+[event UDS status change notifications](dem.md#event-uds-status-change-notifications)
+at commit, callback readback, combined members, repeated bindings,
+early reports, clear and shutdown retry (SWS_Dem_00016 and 01426,
+ECUC_Dem_00996 and 00629). `test_uds_lamps` checks WIR and aging,
+`test_uds_displacement` covers eviction and `test_monitor.c` covers RAM
+without an event memory. Only serial C calls are verified. Reentrancy
+and RTE ports remain open (00259, 91006 and ECUC_Dem_00628, P).
+
 In E26, `test_monitor_changes` checks synchronous readback, multiple
 [monitor status change notifications](dem.md#monitor-status-change-notifications)
 for one event and independent combined members (SWS_Dem_01281 and 01282).
@@ -2247,6 +2256,7 @@ MemIf remain open.
 | E24 | H | [SWS_Dem_00449][E24] | Event enable conditions |
 | E25 | H | [SWS_Dem_00003][E25] | Monitor reinitialization |
 | E26 | H | [SWS_Dem_01282][E26] | Monitor status changes |
+| E27 | H | [SWS_Dem_00016][E27] | Event UDS status changes |
 | V01 | H | [SWS_NvM_00195][V01] | Single-block queue and result |
 
 [E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
@@ -2273,6 +2283,7 @@ MemIf remain open.
 [E24]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=127
 [E25]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=45
 [E26]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=83
+[E27]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=90
 [E16]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=262
 [E14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=263
 [V01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf#page=86

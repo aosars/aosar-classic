@@ -48,6 +48,21 @@ Std_ReturnType App_DemGeneralTriggerOnMonitorStatus(Dem_EventIdType id)
 }
 #endif /* defined(AOSAR_DEM_GENERAL_MONITOR_CHANGE) */
 
+#ifdef AOSAR_DEM_GENERAL_UDS_CHANGE
+#include <Dem_Externals.h>
+static unsigned udsChanges;
+static boolean validUds;
+
+Std_ReturnType App_DemGeneralTriggerOnEventUdsStatus(
+    Dem_EventIdType id, Dem_UdsStatusByteType before,
+    Dem_UdsStatusByteType after)
+{
+    ++udsChanges;
+    validUds = (id == 65535u) && (before == 0x50u) && (after == 0x2fu);
+    return E_OK;
+}
+#endif /* defined(AOSAR_DEM_GENERAL_UDS_CHANGE) */
+
 /* Return zero on success and one on any unexpected result. */
 int main(void)
 {
@@ -126,6 +141,16 @@ int main(void)
         return 1;
     }
 #endif /* defined(AOSAR_DEM_GENERAL_MONITOR_CHANGE) */
+#ifdef AOSAR_DEM_GENERAL_UDS_CHANGE
+    if (udsChanges != 0u) {
+        return 1;
+    }
+#endif /* defined(AOSAR_DEM_GENERAL_UDS_CHANGE) */
     Dem_Shutdown();
+#ifdef AOSAR_DEM_GENERAL_UDS_CHANGE
+    if ((udsChanges != 1u) || !validUds) {
+        return 1;
+    }
+#endif /* defined(AOSAR_DEM_GENERAL_UDS_CHANGE) */
     return 0;
 }

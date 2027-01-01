@@ -113,6 +113,32 @@ monitor's own failure bit. A subsequent Init can recover a failure from the
 stored UDS history. The reset adds no persistent flag or write request.
 If a stored counter changed, ordinary shutdown can save its new value.
 
+## Event UDS status change notifications
+
+Native status supports [general and event-specific C callbacks](bsw-configuration.md).
+Monitor changes are synchronous with reporting or timer expiry. Event UDS
+changes commit later, during main processing or shutdown. At each change
+the general callback receives the event ID and the old and new bytes.
+Event-specific callbacks then receive both bytes in binding order.
+`Dem_GetEventUdsStatus` already returns the new byte for that event.
+
+- Compare the full event byte, including WIR from both external requests
+  and automatic indicators. Members of a combined DTC notify independently.
+  The DTC memory's availability mask does not apply.
+- Multiple reports for one event in a batch share one status commit.
+  Displacement, aging, cycle restart or clear can produce further changes.
+  For example, a failure changing `0x50` to `0x27` followed by a queued
+  restart generates a second notification from `0x27` to `0x65`.
+  Unchanged bytes are silent.
+- Restoring history never notifies. Early reports can notify when first
+  committed after Init. A failed shutdown write retries without repeating
+  notifications.
+
+Keep callbacks short and reentrant and return `E_OK`. The serial host
+ignores the result. Avoid changing Dem state or recursively scheduling
+from callbacks. Other events and storage entries may still be in progress.
+RTE ports and combined DTC status callbacks remain open.
+
 ## Monitor status change notifications
 
 Native status supports [synchronous C callbacks](bsw-configuration.md).
