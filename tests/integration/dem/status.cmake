@@ -75,6 +75,58 @@ function(set_priorities)
     change("${dtc}" "0xfffffeu, 0u" "0xfffffeu, 2u")
 endfunction()
 
+# One condition per event-to-DTC mapping. Both origins reuse one DTC.
+function(check_clear_allowed det)
+    file(READ "${dtc}" old_rows)
+    file(READ "${keys}" old_header)
+    set(api "${ecu}/include/Dem_Externals.h")
+    configure_file("${fixture}/Dem_Externals.h" "${api}" COPYONLY)
+    set(total "#define AOSAR_DEM_CLEAR_ALLOWED_COUNT 5u")
+    set(type "const uint16 Aosar_DemClearAllowedIndices[5]")
+    set(guard "#include \"Std_Types.h\"")
+    set(indices "0u, 1u, 2u, 3u, 4u")
+    set(defs "${guard}\n${total}\nextern ${type};")
+    if(det)
+        string(APPEND defs "\n#define AOSAR_DEM_CLEAR_NOTIFY_COUNT 2u"
+            "\n#define AOSAR_DEM_CLEAR_START_COUNT 1u")
+    endif()
+    change("${keys}" "${guard}" "${defs}")
+    write_input("${dtc}" "${old_rows}\n${type} = { ${indices} };\n")
+    accept_config()
+    run_dem(${det})
+    if(NOT det)
+        foreach(n IN ITEMS 0u 4u 6u)
+            reject_change("${keys}" "${total}"
+                "#define AOSAR_DEM_CLEAR_ALLOWED_COUNT ${n}"
+                "Invalid Dem clear permission count")
+        endforeach()
+        foreach(tail IN ITEMS 3u 5u)
+            reject_change("${dtc}" "${indices}"
+                "0u, 1u, 2u, 3u, ${tail}" "Invalid native Dem configuration")
+        endforeach()
+        accept_config()
+        if(cross)
+            reject_target("${keys}" "${total}" ""
+                "Inconsistent AOSAR_DEM_CLEAR_ALLOWED_COUNT")
+            reject_target("${keys}" "extern ${type};"
+                "extern const uint32 Aosar_DemClearAllowedIndices[5];"
+                "Invalid Dem clear permission index type")
+        endif()
+        file(READ "${api}" header)
+        change("${api}" "App_DemClearEventAllowedService }" "}")
+        reject(native aosar_dem "Invalid Dem clear permission callbacks")
+        write_input("${api}" "${header}")
+        change("${api}" "App_DemClearEventAllowedService }" "0 }")
+        change("${api}" "#define DEM_EXTERNALS_H"
+            "#define DEM_EXTERNALS_H\n#define TEST_NULL_ALLOWED")
+        run_dem(OFF)
+    endif()
+    file(REMOVE "${api}")
+    write_input("${keys}" "${old_header}")
+    write_input("${dtc}" "${old_rows}")
+    accept_config()
+endfunction()
+
 # Keep callbacks outside the checker and verify both independent switches.
 function(check_uds_changes kind)
     file(READ "${policy}" old_policy)

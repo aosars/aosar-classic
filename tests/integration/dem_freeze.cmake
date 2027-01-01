@@ -76,6 +76,15 @@ function(stored_candidates base det)
     change("${block}" "NVM_STATE_VERSION ${base}u" "${layout}")
     change("${keys}" "PRESTORE_WIDTH 4u"
         "PRESTORE_WIDTH 4u\n#define AOSAR_DEM_PRESTORE_NVM_COUNT ${count}u")
+    if(base EQUAL 11)
+        file(READ "${dtc}" before_binding)
+        string(CONCAT binding "#define AOSAR_DEM_CLEAR_ALLOWED_COUNT 1u\n"
+            "extern const uint16 Aosar_DemClearAllowedIndices[1];")
+        set(types "#include \"Std_Types.h\"")
+        change("${keys}" "${types}" "${types}\n${binding}")
+        file(APPEND "${dtc}"
+            "\nconst uint16 Aosar_DemClearAllowedIndices[1] = { 1u };\n")
+    endif()
     run_dem(${det})
     accept_config()
     if(base EQUAL 11)
@@ -95,6 +104,7 @@ function(stored_candidates base det)
                 "#define AOSAR_DEM_PRESTORE_NVM_COUNT 3u"
                 "Inconsistent AOSAR_DEM_PRESTORE_NVM_COUNT")
         endif()
+        write_input("${dtc}" "${before_binding}")
     endif()
     write_input("${keys}" "${header}")
     write_input("${block}" "${original}")

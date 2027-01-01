@@ -21,6 +21,7 @@ run_dem(OFF)
 configure_cross()
 accept_config()
 check_uds_changes(general)
+check_clear_allowed(ON)
 
 set(bad "Invalid native Dem configuration")
 foreach(invalid IN ITEMS "2u, 0u, 4u" "2u, 0xf0u, 4u" "2u, 0xefu, 5u"
@@ -84,6 +85,7 @@ function(run_first)
     change("${dtc}" "{ 1u, 3u }" "${rows}")
     run_dem(OFF)
     if(ARGV0 STREQUAL "checks")
+        check_clear_allowed(ON)
         accept_config()
         foreach(invalid IN ITEMS "1u, 1u, 3u" "2u, 1u, 3u" "1u, 2u, 4u"
                 "1u, 2u, 5u")

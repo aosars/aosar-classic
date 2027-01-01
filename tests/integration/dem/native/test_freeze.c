@@ -1691,6 +1691,38 @@ static void test_bad_candidates(void)
 }
 #endif /* defined(AOSAR_DEM_PRESTORE_NVM_COUNT) */
 
+#ifdef AOSAR_DEM_CLEAR_ALLOWED_COUNT
+static boolean protectGroup;
+
+Std_ReturnType App_DemClearEventAllowedHigh(boolean *allowed)
+{
+    *allowed = !protectGroup;
+    return E_OK;
+}
+
+/* Only the second member has a callback. Its veto also protects the
+ * first member's prestored sample, independently of the published frame. */
+static void test_protected_frame(void)
+{
+    fail_event(1u);
+    voltage = 0x42u;
+    prestore(1u);
+    protectGroup = TRUE;
+    clear(PRIMARY, DEM_DTC_GROUP_ALL_DTCS);
+    protectGroup = FALSE;
+    expect_group(2u, 1u, 0x12u, 0x34u, 0x56u);
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT8(0x42u, image[CANDIDATES + 1u]);
+    boot();
+    expect_group(2u, 1u, 0x12u, 0x34u, 0x56u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ClearPrestoredFreezeFrame(1u));
+    prestore(1u);
+    clear(PRIMARY, GROUP_CODE);
+    released(1u);
+    memory(PRIMARY, 0u, FALSE);
+}
+#endif /* defined(AOSAR_DEM_CLEAR_ALLOWED_COUNT) */
+
 static void test_prestore_pool(void)
 {
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_PrestoreFreezeFrame(11u));
@@ -2094,6 +2126,9 @@ int main(void)
     RUN_TEST(test_bad_candidates);
 #endif /* defined(AOSAR_DEM_PRESTORE_NVM_COUNT) */
     RUN_TEST(test_locked_candidate);
+#ifdef AOSAR_DEM_CLEAR_ALLOWED_COUNT
+    RUN_TEST(test_protected_frame);
+#endif /* defined(AOSAR_DEM_CLEAR_ALLOWED_COUNT) */
     RUN_TEST(test_prestore_pool);
     RUN_TEST(test_prestore_before_task);
     RUN_TEST(test_prestore_pass);

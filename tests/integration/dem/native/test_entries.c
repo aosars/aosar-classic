@@ -1128,9 +1128,17 @@ static void test_uds_displacement(void)
 }
 #endif /* defined(AOSAR_DEM_GENERAL_UDS_CHANGE) */
 
+#ifdef AOSAR_DEM_CLEAR_ALLOWED_COUNT
+#include "clear_allowed.h"
+#endif /* defined(AOSAR_DEM_CLEAR_ALLOWED_COUNT) */
+
 int main(void)
 {
     UNITY_BEGIN();
+#ifdef AOSAR_DEM_CLEAR_ALLOWED_COUNT
+    RUN_TEST(test_clear_allowed);
+    return UNITY_END();
+#endif /* defined(AOSAR_DEM_CLEAR_ALLOWED_COUNT) */
 #ifdef AOSAR_DEM_GENERAL_UDS_CHANGE
     RUN_TEST(test_uds_displacement);
     return UNITY_END();

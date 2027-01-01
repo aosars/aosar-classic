@@ -383,10 +383,36 @@ rebuild callers. Its R26-11 value is `0x0E` (previously `2`).
 Client 0 selects a UDS value in primary memory (origin 1) or user memory
 (`0x100 + identifier`). Query the combined status and availability mask
 for that origin. Two memories may contain the same number. With combination
-enabled, clearing the selected DTC resets every linked event. Select
+enabled, an allowed clear resets every linked event. Select
 `0xFFFFFF` to clear all DTCs in one memory. Poll `Dem_ClearDTC` after the
 main function completes the request. Completion refers to RAM. Shutdown
 commits deferred changes.
+
+## Event clear permission
+
+For client 0, the main function or shutdown calls START listeners, then
+checks [permission callbacks](bsw-configuration.md) in mapping order
+before deleting anything. Each bound member in scope gets one call, even
+without a stored entry. Selection queries, repeated polls, lock conflicts,
+shutdown retries and restoration do not invoke these callbacks. FINISH
+signals the end of processing. Poll separately for the result.
+
+- Only `E_OK` with `*Allowed == FALSE` vetoes deletion. A callback failure
+  (`E_NOT_OK`) permits deletion, as does an absent binding.
+- One veto protects the whole combined DTC, including status, debounce
+  progress, entries, records and prestored samples. Its monitors get no
+  clear reason. Reports and cycle restarts already processed in the same
+  batch still take effect.
+- A denied single code yields `DEM_CLEAR_FAILED` (`0x07`) on polling.
+  An all-DTC request combines the single-code results of all configured
+  DTCs in the selected origin. Only unanimous refusal yields this result.
+  Otherwise the poll returns `E_OK` and denied codes remain intact.
+  A valid code without events counts as a successful empty clear.
+  Any veto preserves the memory overflow indication.
+
+Only `DEM_NO_STATUS_BYTE_CHANGE` is supported. Each new request checks
+permission again. Enabling this feature costs one temporary bit per
+configured DTC, rounded up to whole bytes. DMC v9–v26 layouts stay unchanged.
 
 ## DTC clear notifications
 
@@ -403,7 +429,7 @@ the same numeric DTC.
    event state, records or prestored samples for the clear.
 2. After clearing RAM and dispatching monitor initialization, Dem calls
    FINISH listeners with the selection still busy. An active client can
-   then poll for `E_OK`. With `DEM_CLRRESP_VOLATILE`, FINISH says nothing
+   then poll for the clear result. With `DEM_CLRRESP_VOLATILE`, FINISH says nothing
    about the success of a later NvM write.
 
 A valid clear still notifies if no event maps to the code or no byte

@@ -11,6 +11,23 @@
 
 #include "Std_Types.h"
 
+#ifdef AOSAR_DEM_CLEAR_ALLOWED_COUNT
+/** @brief Evaluate the five fixture members independently. */
+Std_ReturnType App_DemClearEventAllowedLow(boolean *allowed);
+Std_ReturnType App_DemClearEventAllowedHigh(boolean *allowed);
+Std_ReturnType App_DemClearEventAllowedBus(boolean *allowed);
+Std_ReturnType App_DemClearEventAllowedUrgent(boolean *allowed);
+Std_ReturnType App_DemClearEventAllowedService(boolean *allowed);
+#if (AOSAR_DEM_CLEAR_ALLOWED_COUNT) == 1u
+#define AOSAR_DEM_CLEAR_ALLOWED_CALLBACKS { App_DemClearEventAllowedHigh }
+#else
+#define AOSAR_DEM_CLEAR_ALLOWED_CALLBACKS \
+    { App_DemClearEventAllowedLow, App_DemClearEventAllowedHigh, \
+      App_DemClearEventAllowedBus, App_DemClearEventAllowedUrgent, \
+      App_DemClearEventAllowedService }
+#endif /* One or all mappings */
+#endif /* defined(AOSAR_DEM_CLEAR_ALLOWED_COUNT) */
+
 #ifdef AOSAR_DEM_CLEAR_NOTIFY_COUNT
 #include "Rte_Dem_Type.h"
 

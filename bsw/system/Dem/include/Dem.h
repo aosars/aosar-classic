@@ -42,6 +42,7 @@
 
 /** @brief Extended service results (SWS_Dem_91201). */
 #define DEM_PENDING            0x04u
+#define DEM_CLEAR_FAILED       0x07u
 #define DEM_WRONG_DTC          0x08u
 #define DEM_WRONG_DTCORIGIN    0x09u
 #define DEM_E_NO_DTC_AVAILABLE 0x0au
@@ -774,7 +775,8 @@ Dem_GetDTCStatusAvailabilityMask(uint8 ClientId,
  * @brief Request or poll a volatile clear of all selected members.
  * @param[in] ClientId Serial host client 0.
  * @retval DEM_PENDING Call again after Dem_MainFunction.
- * @retval E_OK The selected events were cleared in RAM.
+ * @retval E_OK Cleared in RAM. A group may retain individual denied DTCs.
+ * @retval DEM_CLEAR_FAILED Every selected DTC was denied.
  * @retval E_NOT_OK Invalid phase or client.
  * @retval DEM_WRONG_DTC Invalid, suppressed or out-of-scope selection.
  * @retval DEM_WRONG_DTCORIGIN Unknown memory.

@@ -265,6 +265,28 @@ uint8 Dem_EntryStatus(uint32 dtc);
  */
 void Dem_ClearMemory(uint32 memory);
 
+#ifdef AOSAR_DEM_CLEAR_ALLOWED_COUNT
+/**
+ * @brief Ask one event callback for permission.
+ * @param[in] binding Valid index in the clear permission table.
+ * @return FALSE only for a successful veto.
+ */
+boolean Dem_ClearAllowed(uint32 binding);
+
+/**
+ * @brief Check the decisions collected for the current request.
+ * @param[in] dtc Valid DTC table index.
+ * @return TRUE if any member denied the clear.
+ */
+boolean Dem_ClearDenied(uint32 dtc);
+
+/**
+ * @brief Remove permitted entries of a group with at least one veto.
+ * @param[in] memory Selected destination index.
+ */
+void Dem_ClearPermittedEntries(uint32 memory);
+#endif /* defined(AOSAR_DEM_CLEAR_ALLOWED_COUNT) */
+
 /**
  * @brief Release one code without resetting overflow.
  * @param[in] dtc Valid DTC index.

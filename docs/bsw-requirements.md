@@ -16,10 +16,10 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1930 distinct entries cover 321 service, callback and scheduler definitions
+The 1943 distinct entries cover 322 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 227 bindings count each definition once, even with several instances.
+The 228 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 596 | 69 | 69 | 351 | 228 | 1 | 6 | 0 | 10 |
+| Dem | 609 | 70 | 70 | 359 | 231 | 1 | 8 | 0 | 10 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1930 | 321 | 227 | 1295 | 410 | 2 | 187 | 10 | 26 |
+| Total | 1943 | 322 | 228 | 1303 | 413 | 2 | 189 | 10 | 26 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1912,6 +1912,18 @@ displacement (00410, 00411, E12's 00412 and 00787). The three interfaces,
 00057, 01363 and 01263 stay P for serial client 0, UDS, one memory set
 and synchronous completion. Readiness group filtering remains open.
 
+In E30, `test_clear_allowed` checks [event clear permission](dem.md#event-clear-permission)
+in RAM and DMC v9 with and without immediate first writes. It checks all selected
+members before deletion, matching codes in two origins, combined vetoes, group
+results, callback failure, overflow retention, shutdown retry and restoration
+(SWS_Dem_00515, 01206, 01202, 00667, 01295, 00668, 00516 and ECUC_Dem_00609).
+`test_protected_frame` checks a single sparse binding, a published frame
+and a separate prestored sample across a DMC v19 restart.
+This adds `DEM_CLEAR_FAILED` evidence for E08 (91201 and 00665) and a mixed
+group for E12 (00399). Only serial C bindings and the default behavior have
+evidence. Reentrancy and RTE remain open (00563, ECUC_Dem_00607, 00788, P).
+Partial reset of cycle and readiness bits is missing (00669 and 01332, G).
+
 In E29, `test_clear_notifications` checks
 [DTC clear notifications](dem.md#dtc-clear-notifications) before clearing
 and after monitor initialization, order within a phase, combined members,
@@ -2277,6 +2289,7 @@ MemIf remain open.
 | E27 | H | [SWS_Dem_00016][E27] | Event UDS status changes |
 | E28 | H | [SWS_Dem_00284][E28] | Primary DTC status changes |
 | E29 | H | [SWS_Dem_01240][E29] | DTC clear notifications |
+| E30 | H | [SWS_Dem_00515][E30] | Event clear permission |
 | V01 | H | [SWS_NvM_00195][V01] | Single-block queue and result |
 
 [E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
@@ -2306,6 +2319,7 @@ MemIf remain open.
 [E27]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=90
 [E28]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=91
 [E29]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=98
+[E30]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=100
 [E16]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=262
 [E14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=263
 [V01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf#page=86
