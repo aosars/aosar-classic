@@ -2100,9 +2100,17 @@ static void test_locked_candidate(void)
 }
 #endif /* defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) */
 
+#ifdef AOSAR_DEM_DATA_CHANGE_COUNT
+#include "data_changes.h"
+#endif /* defined(AOSAR_DEM_DATA_CHANGE_COUNT) */
+
 int main(void)
 {
     UNITY_BEGIN();
+#ifdef AOSAR_DEM_DATA_CHANGE_COUNT
+    RUN_TEST(test_data_changes);
+    return UNITY_END();
+#endif /* defined(AOSAR_DEM_DATA_CHANGE_COUNT) */
     RUN_TEST(test_snapshot_numbers);
     RUN_TEST(test_snapshot_read);
 #ifdef AOSAR_DEM_DTC_SUPPRESSION

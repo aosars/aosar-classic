@@ -1434,9 +1434,17 @@ static void test_early_peaks(void)
 #endif /* Immediate or volatile debounce fixture */
 #endif /* defined(AOSAR_DEM_NVM_FDC_BASE) */
 
+#ifdef AOSAR_DEM_DATA_CHANGE_COUNT
+#include "data_changes.h"
+#endif /* defined(AOSAR_DEM_DATA_CHANGE_COUNT) */
+
 int main(void)
 {
     UNITY_BEGIN();
+#ifdef AOSAR_DEM_DATA_CHANGE_COUNT
+    RUN_TEST(test_data_changes);
+    return UNITY_END();
+#endif /* defined(AOSAR_DEM_DATA_CHANGE_COUNT) */
 #if (AOSAR_DEM_DTC_COUNT == 65535u)
     RUN_TEST(test_record_filter);
     RUN_TEST(test_sparse_record_filter);

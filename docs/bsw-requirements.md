@@ -16,10 +16,10 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1945 distinct entries cover 322 service, callback and scheduler definitions
+The 1949 distinct entries cover 323 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 228 bindings count each definition once, even with several instances.
+The 229 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 611 | 70 | 70 | 361 | 231 | 1 | 8 | 0 | 10 |
+| Dem | 615 | 71 | 71 | 362 | 235 | 1 | 7 | 0 | 10 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1945 | 322 | 228 | 1305 | 413 | 2 | 189 | 10 | 26 |
+| Total | 1949 | 323 | 229 | 1306 | 417 | 2 | 188 | 10 | 26 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1816,7 +1816,7 @@ counts. Restoring the original block recovers the mixed record.
 E14 keeps the API and ECUC rows at P. The profile supports thirteen internal
 values and external readers. Event reads use 0x01 to 0xEF. Reentrancy and full ECUC
 references remain open. SWS_Dem_00471 now has
-host evidence in E15. Callback access (SWS_Dem_00995) remains a gap.
+host evidence in E15. See E32 for callback access (SWS_Dem_00995).
 For SWS_Dem_00997, a nested read of the record being sampled returns
 `E_NOT_OK` without modifying the outputs.
 
@@ -1911,6 +1911,16 @@ filters, format, origin and severity (01300, 01266, 01066, 01067, 00937).
 displacement (00410, 00411, E12's 00412 and 00787). The three interfaces,
 00057, 01363 and 01263 stay P for serial client 0, UDS, one memory set
 and synchronous completion. Readiness group filtering remains open.
+
+In E32, `test_data_changes` reads back freeze frames, external extended
+records and coexisting FDC samples inside [event data callbacks](dem.md#event-data-change-notifications).
+It checks combined member order, equal codes across origins, prestorage,
+locking, rejection, displacement, aging, failed reader fill, shutdown retry
+and restart. ECUC_Dem_00608 has direct C binding evidence. The host groups
+samples by entry update. General notification, RTE ports and reentrancy
+remain open (SWS_Dem_00475, 00562 and ECUC_Dem_00606, P). E14's
+SWS_Dem_00995 is partial because a mixed record requiring a live FDC
+can still fail without a valid source.
 
 In E31, `test_unmapped_clear` checks [clearing events without a DTC](dem.md#clearing-events-without-a-dtc)
 for scope, locks, two consecutive gaps, WIR and notifications (SWS_Dem_01249).
@@ -2244,8 +2254,8 @@ updates, shutdown retry, restart and eviction. `test_bad_records`
 checks a failed first write and rejects inconsistent counts, flags
 and payloads even with a valid CRC.
 The normal C reader omits monitor data. API, callback and ECUC definitions
-remain P. A nested read during capture does not cover the event data
-change callbacks of SWS_Dem_00995.
+remain P. E32 checks reads after capture separately from nested reads
+during capture.
 
 E04, E09 and E16 share the v11–v14 cases. For SWS_Dem_01237 and
 01238, `test_restore` checks the immediate combined sample, deferred
@@ -2299,6 +2309,7 @@ MemIf remain open.
 | E29 | H | [SWS_Dem_01240][E29] | DTC clear notifications |
 | E30 | H | [SWS_Dem_00515][E30] | Event clear permission |
 | E31 | H | [SWS_Dem_01249][E31] | Clearing events without a DTC |
+| E32 | P | [SWS_Dem_00475][E32] | Event data change notifications |
 | V01 | H | [SWS_NvM_00195][V01] | Single-block queue and result |
 
 [E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
@@ -2330,6 +2341,7 @@ MemIf remain open.
 [E29]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=98
 [E30]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=100
 [E31]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=101
+[E32]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=151
 [E16]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=262
 [E14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=263
 [V01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf#page=86

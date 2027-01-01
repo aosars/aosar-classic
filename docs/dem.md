@@ -113,6 +113,34 @@ monitor's own failure bit. A subsequent Init can recover a failure from the
 stored UDS history. The reset adds no persistent flag or write request.
 If a stored counter changed, ordinary shutdown can save its new value.
 
+## Event data change notifications
+
+[Bind a direct C callback](bsw-configuration.md) for a mapped event.
+When main processing or shutdown actually writes a freeze frame or
+external extended record, Dem notifies listeners synchronously after
+sampling that entry and before processing the next DTC. Writing identical
+bytes still counts as an update. Multiple records or repeated edges in one
+entry update produce one call per binding with the final samples available.
+
+- Combined members share records. Each bound member of the updated DTC
+  receives its own `EventId` in mapping order. A matching numeric DTC in
+  user memory is independent.
+- Inside the callback, read captured data with
+  `Dem_GetEventFreezeFrameDataEx` and `Dem_GetEventExtendedDataRecordEx`.
+  These calls leave the DTC selection cursors alone. Failed external
+  elements still contain `0xFF`. Internal values are evaluated at read
+  time. For example, a mixed record needing a current FDC can still return
+  `E_NOT_OK` if no valid source is available.
+- Prestorage alone, live status changes alone, rejected admission, locked
+  records and updates skipped by all matching records are silent. Deletion,
+  aging, displacement of a victim, startup restoration and retries of a
+  shutdown write generate no notifications. A notification reports a RAM
+  update and gives no guarantee of a successful NvM commit.
+
+Keep callbacks short and reentrant and return `E_OK`. The host dispatches
+serially and ignores the result. Avoid changing Dem state or scheduling
+recursively in a callback. General and event-specific RTE ports remain open.
+
 ## Primary DTC status change notifications
 
 Client 0 can [bind C callbacks](bsw-configuration.md). When a primary

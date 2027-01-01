@@ -313,6 +313,10 @@ static boolean Dem_ExternalFdc[AOSAR_DEM_DTC_COUNT];
 #endif                           /* defined(AOSAR_DEM_NVM_EXTERNAL_BYTES) */
 static uint32 Dem_ReadingRecord; /* One-based row during a reader call. */
 #endif                           /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
+#ifdef AOSAR_DEM_DATA_CHANGE_COUNT
+/* The serial task processes only one entry at a time. */
+static boolean Dem_DataUpdated;
+#endif /* defined(AOSAR_DEM_DATA_CHANGE_COUNT) */
 /* Serialized reports update the live TF count until pass or clear.
  * Only the request list and status snapshots expire in each main call. */
 static uint16 Dem_FailedMembers[AOSAR_DEM_DTC_COUNT];
@@ -2344,6 +2348,9 @@ static void Dem_SampleFrame(uint32 dtc, uint32 first, uint32 shift,
                             uint8 trigger, uint32 ordinal, uint8 api)
 {
     uint8 *data = &Dem_FrameData[Aosar_DemFreezeElements[first].Offset + shift];
+#ifdef AOSAR_DEM_DATA_CHANGE_COUNT
+    Dem_DataUpdated = TRUE;
+#endif /* defined(AOSAR_DEM_DATA_CHANGE_COUNT) */
 #ifdef AOSAR_DEM_PRESTORE_EVENT_COUNT
     for (uint32 i = 0u; i < (AOSAR_DEM_PRESTORE_SLOTS); ++i) {
         Dem_PrestoreType *sample = &Dem_Prestored[i];
@@ -2589,6 +2596,9 @@ static void Dem_SampleExternal(uint32 record, uint8 api)
         }
     }
     Dem_ExternalPresent[record] = TRUE;
+#ifdef AOSAR_DEM_DATA_CHANGE_COUNT
+    Dem_DataUpdated = TRUE;
+#endif /* defined(AOSAR_DEM_DATA_CHANGE_COUNT) */
     if (cfg->Trigger == DEM_EXT_THRESHOLD) {
         Dem_ExternalFdc[Aosar_DemExtendedElements[cfg->First].DtcIndex] = TRUE;
     }
@@ -3634,7 +3644,17 @@ static void Dem_Triggers(uint8 api)
         while (Dem_FirstTrip != 0u) {
             const uint32 dtc = Dem_FirstTrip - 1u;
             if (Dem_Trips[dtc].Flags != 0u) {
+#ifdef AOSAR_DEM_DATA_CHANGE_COUNT
+                Dem_DataUpdated = FALSE;
+#endif /* defined(AOSAR_DEM_DATA_CHANGE_COUNT) */
                 Dem_Admit(dtc, api);
+#ifdef AOSAR_DEM_DATA_CHANGE_COUNT
+                /* SWS_Dem_00995. All readers have returned. Notify before
+                 * the next admission could displace this entry. */
+                if (Dem_DataUpdated) {
+                    Dem_NotifyData(dtc);
+                }
+#endif /* defined(AOSAR_DEM_DATA_CHANGE_COUNT) */
             }
             Dem_FirstTrip = Dem_Trips[dtc].Next;
         }

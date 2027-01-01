@@ -17,9 +17,10 @@
 #include "Dem.h"
 #include "Dem_Cfg.h"
 #include "Dem_Config.h"
-#ifdef AOSAR_DEM_CLEAR_NOTIFY_COUNT
+#if defined(AOSAR_DEM_CLEAR_NOTIFY_COUNT) || \
+    defined(AOSAR_DEM_DATA_CHANGE_COUNT)
 #include "Aosar_DemDtc_Cfg.h"
-#endif /* defined(AOSAR_DEM_CLEAR_NOTIFY_COUNT) */
+#endif /* Callbacks using DTC tables */
 #if defined(AOSAR_DEM_GENERAL_MONITOR_CHANGE) || \
     defined(AOSAR_DEM_MONITOR_CHANGE_COUNT)
 #define DEM_MONITOR_NOTIFY
@@ -27,7 +28,8 @@
 #if defined(DEM_MONITOR_NOTIFY) || defined(AOSAR_DEM_MONITOR_FDC_COUNT) || \
     defined(AOSAR_DEM_INIT_MONITOR_COUNT) || defined(DEM_STATUS_NOTIFY) || \
     defined(AOSAR_DEM_CLEAR_NOTIFY_COUNT) || \
-    defined(AOSAR_DEM_CLEAR_ALLOWED_COUNT)
+    defined(AOSAR_DEM_CLEAR_ALLOWED_COUNT) || \
+    defined(AOSAR_DEM_DATA_CHANGE_COUNT)
 #include "Dem_Externals.h"
 #include <stddef.h>
 #endif /* Application callbacks */
@@ -127,7 +129,8 @@ _Static_assert(DEM_TABLE_LENGTH(Dem_MonitorChanges) ==
 #endif /* defined(DEM_MONITOR_NOTIFY) */
 
 #if defined(DEM_STATUS_NOTIFY) || defined(AOSAR_DEM_CLEAR_NOTIFY_COUNT) || \
-    defined(AOSAR_DEM_CLEAR_ALLOWED_COUNT)
+    defined(AOSAR_DEM_CLEAR_ALLOWED_COUNT) || \
+    defined(AOSAR_DEM_DATA_CHANGE_COUNT)
 #define DEM_START_SEC_CONST_UNSPECIFIED
 #include "Dem_MemMap.h"
 
@@ -155,6 +158,14 @@ _Static_assert(DEM_TABLE_LENGTH(Dem_DtcChanges) == (AOSAR_DEM_DTC_CHANGE_COUNT),
                "Invalid Dem DTC change callbacks");
 #endif /* defined(AOSAR_DEM_DTC_CHANGE_COUNT) */
 
+#ifdef AOSAR_DEM_DATA_CHANGE_COUNT
+typedef Std_ReturnType (*Dem_DataChangeType)(Dem_EventIdType id);
+static const Dem_DataChangeType Dem_DataChanges[] =
+    AOSAR_DEM_DATA_CHANGE_CALLBACKS;
+_Static_assert(DEM_TABLE_LENGTH(Dem_DataChanges) ==
+                   (AOSAR_DEM_DATA_CHANGE_COUNT),
+               "Invalid Dem data change callbacks");
+#endif /* defined(AOSAR_DEM_DATA_CHANGE_COUNT) */
 #ifdef AOSAR_DEM_CLEAR_ALLOWED_COUNT
 typedef Std_ReturnType (*Dem_ClearAllowedType)(boolean *allowed);
 static const Dem_ClearAllowedType Dem_ClearPermissions[] =
@@ -176,7 +187,7 @@ _Static_assert(DEM_TABLE_LENGTH(Dem_ClearListeners) ==
 
 #define DEM_STOP_SEC_CONST_UNSPECIFIED
 #include "Dem_MemMap.h"
-#endif /* Status and clear notifications */
+#endif /* Status, data and clear notifications */
 
 #define DEM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Dem_MemMap.h"
@@ -292,6 +303,21 @@ void Dem_NotifyUds(uint32 index, Dem_UdsStatusByteType before,
 #endif /* defined(AOSAR_DEM_UDS_CHANGE_COUNT) */
 }
 #endif /* defined(DEM_UDS_NOTIFY) */
+
+#ifdef AOSAR_DEM_DATA_CHANGE_COUNT
+void Dem_NotifyData(uint32 dtc)
+{
+    /* SWS_Dem_00475. Combined members share the sampled data but each
+     * binding receives its own event ID, including on user memories. */
+    for (uint32 i = 0u; i < (AOSAR_DEM_DATA_CHANGE_COUNT); ++i) {
+        const uint32 row = Aosar_DemDataChangeIndices[i];
+        const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[row];
+        if (link->DtcIndex == dtc) {
+            (void)Dem_DataChanges[i](link->EventId);
+        }
+    }
+}
+#endif /* defined(AOSAR_DEM_DATA_CHANGE_COUNT) */
 
 #ifdef AOSAR_DEM_CLEAR_ALLOWED_COUNT
 boolean Dem_ClearAllowed(uint32 binding)
@@ -510,6 +536,14 @@ void Dem_PreInit(void)
     } else if (!Dem_ValidConfig()) {
         Dem_Error(0x01u, DEM_E_INIT_FAILED);
     } else {
+#ifdef AOSAR_DEM_DATA_CHANGE_COUNT
+        for (uint32 i = 0u; i < (AOSAR_DEM_DATA_CHANGE_COUNT); ++i) {
+            if (Dem_DataChanges[i] == NULL) {
+                Dem_Error(0x01u, DEM_E_INIT_FAILED);
+                return;
+            }
+        }
+#endif /* defined(AOSAR_DEM_DATA_CHANGE_COUNT) */
 #ifdef AOSAR_DEM_CLEAR_ALLOWED_COUNT
         for (uint32 i = 0u; i < (AOSAR_DEM_CLEAR_ALLOWED_COUNT); ++i) {
             if (Dem_ClearPermissions[i] == NULL) {
