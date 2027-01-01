@@ -503,6 +503,18 @@ void Dem_FdcReached(uint32 index);
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 
 /**
+ * @brief Return debounce progress to the initial value without a report.
+ * @param[in] index Valid event table index.
+ */
+void Dem_ClearProgress(uint32 index);
+
+/**
+ * @brief Apply a queued event reset before new debounce work.
+ * @param[in] index Valid event table index.
+ */
+void Dem_ApplyResetProgress(uint32 index);
+
+/**
  * @brief Reset debounce progress and mark the monitor untested.
  * @param[in] index Valid event table index.
  * @param[in] clearFailure TRUE for a reset or clear, FALSE for a cycle start.

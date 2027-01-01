@@ -514,6 +514,52 @@ static void clean(void)
     restart(0u);
 }
 
+/* Clearing TF is not a qualified pass. A waiting entry or an active
+ * zero-healing lamp must survive the same image as the untested status. */
+static void test_reset_history(void)
+{
+    Dem_Init(NULL_PTR);
+    for (uint8 i = 0u; i < 2u; ++i) {
+        report(11u, DEM_EVENT_STATUS_FAILED);
+        restart(7u);
+    }
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ResetEventStatus(11u));
+    Dem_MainFunction();
+#ifdef AOSAR_DEM_NVM_INDICATOR_COUNT
+    const uint8 expected = 0xecu;
+#else
+    const uint8 expected = 0x6cu;
+#endif
+    event(11u, expected);
+    monitor(11u, 3u);
+    Dem_Shutdown();
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    /* A completed pass cannot leave these waiting or lit states.
+     * Recompute the CRC to exercise the semantic checks. */
+    uint8 saved[STATUS_BYTES];
+    (void)memcpy(saved, block, sizeof(saved));
+#ifdef AOSAR_DEM_NVM_AGING_COUNT
+    const uint32 offset = HISTORY + 14u;
+#else
+    const uint32 offset = HISTORY + 12u;
+#endif
+    TEST_ASSERT_EQUAL_UINT8(0x6cu, block[offset]);
+    block[offset] = 0x2cu;
+    status_crc(block);
+    boot();
+    event(11u, 0x50u);
+    Dem_Shutdown();
+    (void)memcpy(block, saved, sizeof(saved));
+#endif /* (DEM_DEV_ERROR_DETECT) == STD_OFF */
+    boot();
+    event(11u, expected);
+    monitor(11u, 2u);
+    report(11u, DEM_EVENT_STATUS_PASSED);
+    Dem_MainFunction();
+    event(11u, 0x2cu);
+    Dem_Shutdown();
+}
+
 #ifdef AOSAR_DEM_NVM_AGING_COUNT
 /* TF and WIR are both clear. Only TFTOC blocks the first aging cycle. */
 static void test_strict_cycle(void)
@@ -2476,6 +2522,80 @@ static void test_threshold_order(void)
     Dem_Shutdown();
 }
 
+static void test_event_reset(void)
+{
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_ResetEventStatus(1u));
+#endif
+    Dem_Init(NULL_PTR);
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_ResetEventStatus(3u));
+#endif
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    /* An earlier completed report is already ahead of the request. */
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_ResetEventStatus(1u));
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_ResetEventStatus(1u));
+    restart(0u);
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    const unsigned before = writes;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ResetEventStatus(1u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ResetEventStatus(1u));
+    event(1u, 0x65u);
+    counter(1u, 42);
+    monitor(1u, 3u);
+    Dem_MainFunction();
+    event(1u, 0x64u);
+    dtc(PRIMARY, 0x64u);
+    counter(1u, 0);
+    monitor(1u, 3u);
+    TEST_ASSERT_EQUAL_UINT(before, writes);
+
+    /* Apply progress reset before a later report, not over that report. */
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ResetEventStatus(1u));
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    Dem_MainFunction();
+    counter(1u, 42);
+    event(1u, 0x64u);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_ResetEventStatus(1u));
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_ResetEventStatus(1u));
+    counter(1u, -128);
+    Dem_Shutdown();
+#if (DEM_DEV_ERROR_DETECT) == STD_OFF
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_ResetEventStatus(1u));
+#endif
+}
+
+static void test_reset_before_expiry(void)
+{
+    Dem_Init(NULL_PTR);
+    report(11u, DEM_EVENT_STATUS_PREFAILED);
+    Dem_MainFunction();
+    Dem_MainFunction();
+    counter(11u, 101);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ResetEventStatus(11u));
+    Dem_MainFunction();
+    counter(11u, 0);
+    monitor(11u, 2u);
+    event(11u, 0x50u);
+
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    restart(0u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ResetEventStatus(1u));
+    Dem_Shutdown();
+    boot();
+    event(1u, 0x64u);
+    monitor(1u, 2u);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    event(1u, 0x2fu);
+    Dem_Shutdown();
+}
+
 static void test_monitor_history(void)
 {
     Dem_Init(NULL_PTR);
@@ -2983,6 +3103,9 @@ int main(int argc, char **argv)
         uint8 data = 0u;
         uint16 size = 1u;
         uint32 occurrence = 0u;
+        if (strcmp(argv[1], "cold_event_reset") == 0) {
+            return (int)Dem_ResetEventStatus(1u);
+        }
         if (strcmp(argv[1], "cold_selection") == 0) {
             return (int)Dem_GetDTCSelectionResult(0u);
         }
@@ -3049,6 +3172,9 @@ int main(int argc, char **argv)
             return (int)Dem_GetDTCSuppression(0u, NULL_PTR);
         }
 #endif /* defined(AOSAR_DEM_DTC_SUPPRESSION) */
+        if (strcmp(argv[1], "event_reset_id") == 0) {
+            return (int)Dem_ResetEventStatus(3u);
+        }
         if (strcmp(argv[1], "selection_client") == 0) {
             return (int)Dem_GetDTCSelectionResult(1u);
         }
@@ -3248,6 +3374,9 @@ int main(int argc, char **argv)
 #if (DEM_DEV_ERROR_DETECT) == STD_OFF
     RUN_TEST(test_rejected_queries);
 #endif /* (DEM_DEV_ERROR_DETECT) == STD_OFF */
+#ifndef AOSAR_DEM_COUNTER_FDC
+    RUN_TEST(test_reset_history);
+#endif
 #ifdef AOSAR_DEM_COUNTER_FDC
     RUN_TEST(test_fdc_aging);
     RUN_TEST(test_combined_order);
@@ -3298,6 +3427,8 @@ int main(int argc, char **argv)
     RUN_TEST(test_snapshot_selection);
     RUN_TEST(test_record_selection);
     RUN_TEST(test_selection);
+    RUN_TEST(test_event_reset);
+    RUN_TEST(test_reset_before_expiry);
     RUN_TEST(test_monitor_history);
     RUN_TEST(test_progress);
     RUN_TEST(test_threshold_order);

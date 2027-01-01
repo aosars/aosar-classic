@@ -113,6 +113,35 @@ monitor's own failure bit. A subsequent Init can recover a failure from the
 stored UDS history. The reset adds no persistent flag or write request.
 If a stored counter changed, ordinary shutdown can save its new value.
 
+## Resetting event status
+
+With native status enabled, include [Aosar_Dem.h](../bsw/system/Dem/include/Aosar_Dem.h)
+for the host substitute for the RTE operation `Dem_ResetEventStatus(id)`.
+After Init it queues a reset of the event's UDS test-failed bit. An
+unknown event, invalid phase or completed test in this cycle returns
+`E_NOT_OK`. A qualified report waiting for processing already counts
+as a completed test. Repeated requests before testing are allowed.
+
+| Operation | Change | When |
+| --- | --- | --- |
+| `Dem_ResetEventStatus` | Clear UDS TF and reset debounce progress | Deferred |
+| `Dem_ResetMonitorStatus` | Clear monitor TF and reset debounce progress | Synchronous |
+| `Dem_ResetEventDebounceStatus` with RESET | Reset debounce progress only | Synchronous |
+
+The next main function or shutdown processes the UDS reset before
+applying newer reports. A later report starts from zero debounce
+progress. A queued reset cancels an old timer before its next tick.
+The reset preserves monitor status, UDS test completion, prestored
+samples and confirmation history. It cannot qualify a pass for aging
+or lamp healing. In a combined DTC only the last failed member's reset
+can lower TF and trigger a resident extended record.
+
+The DMC layout is unchanged. A stored event can now retain a pending
+failure with TF clear and TNCTOC set. This can leave an aging entry
+waiting for a pass or a lamp still on. Earlier readers that assumed
+a cleared TF always meant a pass may reject these images. Check
+downgrade compatibility before using the operation.
+
 ## Reading debounce state
 
 After initialization, call `Dem_GetDebouncingOfEvent(id, &state)` for a
@@ -752,7 +781,7 @@ Neither case changes either output.
 | Test failed | TF rises, including a transient failure before task processing |
 | Pending | PDTC rises |
 | Confirmed | CDTC rises, possibly through another member |
-| Passed | TF falls when the last failed member recovers, only for a resident entry |
+| Passed | Combined TF falls on a pass or event reset, only for a resident entry |
 
 A pass on a nonresident DTC leaves the admission order unchanged, even
 if the DTC crosses its FDC threshold later in the same batch. An early
@@ -874,7 +903,7 @@ numbering adds one 16-bit position per mapped event for confirmation
 order. This scratch space holds no sensor data and does not change DMC.
 
 `Dem_ClearPrestoredFreezeFrame(EventId)` releases a candidate immediately
-and returns `E_NOT_OK` if none exists. A falling event testFailed bit
+and returns `E_NOT_OK` if none exists. A pass that clears event TF
 also releases it after any earlier capture in the batch. DTC clear drops
 all affected candidates. An operation cycle restart alone does not.
 Serialize calls with task processing and keep reader callbacks free of

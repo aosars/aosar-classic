@@ -18,12 +18,22 @@
 #define AOSAR_DEM_H
 
 #include "Std_Types.h"
+#include "Rte_Dem_Type.h"
 #ifdef AOSAR_NATIVE_DEM_DTC
 #include <Aosar_DemDtc_Cfg.h>
-#include "Rte_Dem_Type.h"
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 
 #ifdef AOSAR_NATIVE_DEM_STATUS
+/**
+ * @brief Queue an untested event's UDS failure reset without reporting a pass.
+ * @param[in] EventId Configured event key.
+ * @retval E_OK Reset accepted for scheduled processing.
+ * @retval E_NOT_OK Invalid phase or key, or already tested this cycle.
+ * @note Host substitute for the RTE operation. The monitor is unchanged.
+ * @see SWS_Dem_00185, SWS_Dem_00331, SWS_Dem_00187, SWS_Dem_00638
+ */
+Std_ReturnType Dem_ResetEventStatus(Dem_EventIdType EventId);
+
 /**
  * @brief Request one restart after PreInit, processed after Init.
  * @param[in] OperationCycleId Configured cycle ID, independent of table order.
