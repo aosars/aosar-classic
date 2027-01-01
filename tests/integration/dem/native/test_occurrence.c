@@ -109,6 +109,26 @@ static void repeat_event(uint16 id)
 }
 
 #if (AOSAR_DEM_COMBINE_ON_STORAGE) == STD_ON
+static void test_reset_edges(void)
+{
+    fail_event(1u);
+    fail_event(2u);
+    expect_count(1u, 1u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_RestartOperationCycle(0u));
+    Dem_MainFunction();
+    /* The other member still holds TF. No combined rise. */
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ResetEventStatus(1u));
+    fail_event(1u);
+    expect_count(2u, 1u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_RestartOperationCycle(0u));
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ResetEventStatus(1u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ResetEventStatus(2u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ResetEventStatus(2u));
+    fail_event(1u);
+    expect_count(2u, 2u);
+}
+
 static void test_combined_edges(void)
 {
     const boolean tf =
@@ -731,6 +751,7 @@ int main(void)
 #endif /* defined(AOSAR_DEM_TESTED_CYCLES) */
 #endif /* defined(AOSAR_DEM_CYCLE_COUNTERS) */
 #if (AOSAR_DEM_COMBINE_ON_STORAGE) == STD_ON
+    RUN_TEST(test_reset_edges);
     RUN_TEST(test_combined_edges);
     RUN_TEST(test_confirmation);
 #else

@@ -1699,6 +1699,9 @@ static void test_prestore_pool(void)
     prestore(2u);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ResetMonitorStatus(1u));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ResetMonitorStatus(2u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ResetEventStatus(1u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ResetEventStatus(2u));
+    Dem_MainFunction();
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_PrestoreFreezeFrame(65535u));
     prestore(1u);
     TEST_ASSERT_EQUAL_UINT(9u, calls);

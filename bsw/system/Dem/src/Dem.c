@@ -118,7 +118,11 @@ static void Dem_Error(uint8 api, uint8 error)
 #endif /* (DEM_DEV_ERROR_DETECT) == STD_ON */
 }
 
+#ifdef AOSAR_NATIVE_DEM_STATUS
+void Dem_ClearProgress(uint32 index)
+#else
 static void Dem_ClearProgress(uint32 index)
+#endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
 {
 #if (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u
     Dem_Counters[index] = 0;
@@ -480,6 +484,11 @@ Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
         Dem_Error(0x04u, DEM_E_WRONG_CONFIGURATION);
         return E_NOT_OK;
     }
+#ifdef AOSAR_NATIVE_DEM_STATUS
+    /* A new report starts from the requested baseline, even before
+     * the next scheduled UDS update. Invalid reports take no action. */
+    Dem_ApplyResetProgress(index);
+#endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
 #if (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u
     if (event->Algorithm == AOSAR_DEM_COUNTER_BASED) {
         Dem_Step(index, &Aosar_DemCounterClasses[event->ClassIndex],
@@ -510,6 +519,11 @@ void Dem_MainFunction(void)
         const uint32 period = AOSAR_DEM_MAIN_PERIOD_US;
         for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_COUNT); ++i) {
             Dem_TimerType *timer = &Dem_Timers[i];
+#ifdef AOSAR_NATIVE_DEM_STATUS
+            if (timer->Running) {
+                Dem_ApplyResetProgress(i);
+            }
+#endif /* defined(AOSAR_NATIVE_DEM_STATUS) */
             if (timer->Running) {
                 const uint32 limit = Dem_Limit(i);
                 const uint32 previous = timer->Elapsed;

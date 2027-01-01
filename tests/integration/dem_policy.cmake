@@ -86,6 +86,16 @@ foreach(flag IN ITEMS TESTED NOT_FAILED CLEAR_TFSLC)
 endforeach()
 change("${dtc}" "0u, 0u, 2u" "0u, 0u, 255u")
 change("${dtc}" "1u, 0u, 2u" "1u, 0u, 1u")
+# A reduced limit can admit a code after either a reset or a pass.
+file(READ "${dtc}" before_limit)
+change("${dtc}" "ON_TEST_FAILED" "ON_CONFIRMED")
+change("${ecu}/src/CanIf_Cfg.c" ".CanId = AOSAR_CAN_FD_FLAG | 0x321u"
+    ".CanId = 0x321u")
+accept_config()
+run_dem(OFF)
+change("${ecu}/src/CanIf_Cfg.c" ".CanId = 0x321u"
+    ".CanId = AOSAR_CAN_FD_FLAG | 0x321u")
+write_input("${dtc}" "${before_limit}")
 enable_fdc()
 accept_config()
 reject_change("${c}" "1500u, 2000u" "1500u, 0u" "${bad}")

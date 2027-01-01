@@ -58,6 +58,8 @@ typedef struct
 {
     boolean Failed;  /**< At least one failure in this batch. */
     boolean Passed;  /**< Last qualified result was passed. */
+    boolean Reset;   /**< Clear TF before later results, without a pass. */
+    boolean ResetProgress; /**< Still to reset before the next step or tick. */
     uint8 Threshold; /**< Last requested threshold, zero if unchanged. */
     uint8 Limit;     /**< Lowest requested threshold for preexisting trips. */
     uint8 FailureLimit; /**< Lowest threshold since the first new failure. */
@@ -161,6 +163,7 @@ typedef struct
 #define DEM_TRIP_LIMIT 0x04u
 #define DEM_TRIP_PASS  0x08u
 #define DEM_TRIP_RISE  0x10u
+#define DEM_TRIP_RESET 0x80u
 #ifdef AOSAR_DEM_CYCLE_COUNTERS
 #define DEM_TRIP_END 0x40u
 #endif /* defined(AOSAR_DEM_CYCLE_COUNTERS) */
@@ -496,7 +499,10 @@ Dem_MonitorStatusType Dem_ReportedMonitor(uint32 index)
     if (update->Passed && Dem_AllowsPass(index)) {
         return 0u;
     }
-    return update->Failed ? DEM_MONITOR_STATUS_TF : Dem_Monitor(index);
+    if (update->Failed) {
+        return DEM_MONITOR_STATUS_TF;
+    }
+    return update->Reset ? DEM_MONITOR_STATUS_TNCTOC : Dem_Monitor(index);
 }
 
 static uint32 Dem_Event(uint8 api, Dem_EventIdType id, boolean early)
@@ -1034,13 +1040,15 @@ static void Dem_TripReport(uint32 event, uint8 report)
     }
 #endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
     boolean rise = FALSE;
-    if ((report == DEM_TRIP_FAIL) || (report == DEM_TRIP_PASS)) {
+    const boolean falling = (report == DEM_TRIP_PASS) ||
+                            (report == DEM_TRIP_RESET);
+    if ((report == DEM_TRIP_FAIL) || falling) {
         const boolean active =
             (Dem_ReportedMonitor(event) & DEM_MONITOR_STATUS_TF) != 0u;
         if ((report == DEM_TRIP_FAIL) && !active) {
             rise = Dem_FailedMembers[dtc] == 0u;
             ++Dem_FailedMembers[dtc];
-        } else if ((report == DEM_TRIP_PASS) && active) {
+        } else if (falling && active) {
             --Dem_FailedMembers[dtc];
         } else {
             /* The member retained its result. */
@@ -1055,9 +1063,11 @@ static void Dem_TripReport(uint32 event, uint8 report)
 #ifdef AOSAR_DEM_EXTERNAL_RECORD_COUNT
     /* SWS_Dem_01070. A pass cannot reserve an admission position for
      * a later threshold crossing. Residency is stable until processing. */
-    if (((report == DEM_TRIP_PASS) || ((trip->Flags & DEM_TRIP_PASS) != 0u)) &&
+    /* SWS_Dem_01070 uses the combined TF fall, even without a pass. */
+    const uint8 falls = DEM_TRIP_PASS | DEM_TRIP_RESET;
+    if ((falling || ((trip->Flags & falls) != 0u)) &&
         Dem_Stored(dtc) && Dem_ExternalRequested(dtc, DEM_EXT_PASSED)) {
-        requests |= DEM_TRIP_PASS;
+        requests |= falls;
     }
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
     const boolean queued = (trip->Flags & requests) != 0u;
@@ -1112,6 +1122,38 @@ static void Dem_TripReport(uint32 event, uint8 report)
     trip->Flags |= report;
 }
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
+
+Std_ReturnType Dem_ResetEventStatus(Dem_EventIdType EventId)
+{
+    const uint32 index = Dem_Event(0x05u, EventId, FALSE);
+    if (index == (AOSAR_DEM_EVENT_COUNT)) {
+        return E_NOT_OK;
+    }
+    Dem_UpdateType *update = &Dem_Pending[index];
+    const uint8 bits = Dem_History[index].Bits;
+    /* SWS_Dem_00638. An earlier qualified report in this batch will
+     * clear TNCTOC before this request could take effect. */
+    if (((bits & DEM_UDS_STATUS_TNCTOC) == 0u) || update->Failed ||
+        update->Passed) {
+        return E_NOT_OK;
+    }
+#ifdef AOSAR_NATIVE_DEM_DTC
+    if (!update->Reset && ((bits & DEM_UDS_STATUS_TF) != 0u)) {
+        Dem_TripReport(index, DEM_TRIP_RESET);
+    }
+#endif /* defined(AOSAR_NATIVE_DEM_DTC) */
+    update->Reset = TRUE;
+    update->ResetProgress = TRUE;
+    return E_OK;
+}
+
+void Dem_ApplyResetProgress(uint32 index)
+{
+    if (Dem_Pending[index].ResetProgress) {
+        Dem_ClearProgress(index);
+        Dem_Pending[index].ResetProgress = FALSE;
+    }
+}
 
 static uint8 Dem_LowerLimit(uint8 limit, uint8 threshold)
 {
@@ -1238,6 +1280,12 @@ static void Dem_Apply(uint32 i)
     const boolean firstFailure = (state->Bits & DEM_UDS_STATUS_TFTOC) == 0u;
 #endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
     const boolean confirms = Dem_Confirms(i, update->Failed);
+    if (update->Reset) {
+        /* SWS_Dem_00187. Leave test completion, monitor and prestore
+         * untouched. A later report in this batch can set TF again. */
+        Dem_ApplyResetProgress(i);
+        state->Bits &= (0xffu ^ DEM_UDS_STATUS_TF);
+    }
 #ifdef AOSAR_DEM_DTC_AGING_COUNT
     if (update->Failed) {
         state->Retired = FALSE;
@@ -1582,6 +1630,23 @@ void Dem_Displace(uint32 dtc)
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 
 #ifdef AOSAR_DEM_DTC_AGING_COUNT
+/* SWS_Dem_00489. A lower limit can admit a previously passed event.
+ * TF alone cannot distinguish an untested reset from a qualified pass. */
+static boolean Dem_ConfirmedPass(uint32 dtc)
+{
+    const uint8 mask = DEM_UDS_STATUS_CDTC | DEM_UDS_STATUS_TNCTOC |
+                       DEM_UDS_STATUS_TF;
+    for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
+        const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
+        const uint32 event = link->EventIndex;
+        if ((link->DtcIndex == dtc) && (Dem_Pending[event].Limit != 0u) &&
+            ((Dem_History[event].Bits & mask) == DEM_UDS_STATUS_CDTC)) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
 /* Resolve one admission per DTC, after applying every member's bits. */
 static void Dem_ObserveAging(uint32 index)
 {
@@ -1610,11 +1675,11 @@ static void Dem_ObserveAging(uint32 index)
     const boolean preliminary =
         !active && !failed && ((trip & DEM_TRIP_FDC) != 0u);
     const uint8 pass = preliminary ? DEM_TRIP_AFTER_FDC : DEM_TRIP_PASS;
-    /* Lowering a confirmation threshold can store an already passed
-     * event. A preliminary entry instead requires a subsequent pass. */
+    /* An existing waiting entry still needs a pass, even if a client
+     * reapplies the threshold of a confirmed code. */
     if (((trip & pass) != 0u) ||
-        (((trip & DEM_TRIP_LIMIT) != 0u) &&
-         ((Dem_Trips[dtc].After & DEM_UDS_STATUS_CDTC) != 0u))) {
+        (!active && !preliminary && ((trip & DEM_TRIP_LIMIT) != 0u) &&
+         Dem_ConfirmedPass(dtc))) {
         uint8 bits;
         if (Dem_Combined(dtc, &bits) && ((bits & DEM_UDS_STATUS_TF) == 0u)) {
             age->Phase = DEM_AGE_PASSED;

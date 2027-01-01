@@ -16,10 +16,10 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1856 distinct entries cover 310 service, callback and scheduler definitions
+The 1860 distinct entries cover 311 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 216 bindings count each definition once, even with several instances.
+The 217 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 522 | 58 | 58 | 306 | 203 | 1 | 6 | 0 | 6 |
+| Dem | 526 | 59 | 59 | 309 | 204 | 1 | 6 | 0 | 6 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1856 | 310 | 216 | 1250 | 385 | 2 | 187 | 10 | 22 |
+| Total | 1860 | 311 | 217 | 1253 | 386 | 2 | 187 | 10 | 22 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1550,6 +1550,18 @@ CanSM bus-off on one event and on two events sharing a class. E02 and
 E03 check steps, jumps, timer reversal, repeated reports, freeze and reset.
 With both class counts zero, the monitor-only case reads −128 from
 one bound event and preserves the output for an unbound one.
+
+In E07, `test_event_reset` and `test_reset_before_expiry` check
+[event reset](dem.md#resetting-event-status), rejection after testing,
+timer cancellation, later reports and shutdown ordering (SWS_Dem_00331,
+00187 and 00638, H). `test_reset_edges` and `test_reset_capture` check
+combined TF transitions, occurrences and resident capture (E17, 01070).
+`test_prestore_pool` checks candidate retention. `test_reset_history`
+restarts with waiting aging entries and active lamps and rejects
+CRC-valid histories inconsistent with a pass. `test_reset_limit` checks
+that repeating or lowering the confirmation threshold cannot start aging
+after reset, including across restart (00489). Service 00185 stays P
+for a serial host substitute without RTE integration.
 
 In E03, `test_monitor_reset` checks [monitor reset](dem.md#resetting-an-untested-monitor),
 timer cancellation, counter isolation and rejection after a completed

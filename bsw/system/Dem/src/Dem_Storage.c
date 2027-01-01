@@ -643,9 +643,12 @@ static boolean Dem_ValidLamp(uint32 i)
         return FALSE;
 #endif /* defined(AOSAR_DEM_NVM_ENTRY_COUNT) */
     }
+    /* A reset can clear TF without qualifying the pass that
+     * would extinguish a zero-healing lamp. */
+    const boolean untested = (bits & DEM_UDS_STATUS_TNCTOC) != 0u;
     return (failures <= row->FailureThreshold) &&
            (!failed || (failures > 0u)) &&
-           (!active || failed || !Dem_HealOnPass(row->EventIndex)) &&
+           (!active || failed || untested || !Dem_HealOnPass(row->EventIndex)) &&
            ((healing == 0u) ||
             (active && (healing < row->HealingThreshold) && !failed &&
              ((bits & DEM_UDS_STATUS_PDTC) == 0u)));
@@ -673,6 +676,7 @@ static boolean Dem_ValidAge(uint32 i)
     boolean tested = FALSE;
     boolean retired = FALSE;
     boolean fresh = FALSE;
+    boolean resetPossible = FALSE;
     for (uint32 j = 0u; j < (AOSAR_DEM_EVENT_DTC_COUNT); ++j) {
         const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[j];
         if (link->DtcIndex == rule->DtcIndex) {
@@ -680,6 +684,14 @@ static boolean Dem_ValidAge(uint32 i)
             const uint32 event = DEM_EVENT_OFFSET + (DEM_EVENT_BYTES * index);
             const uint8 status = NvM_Block.Ram[event + 2u];
             bits |= status;
+            /* SWS_Dem_00187, 00489. A previously failed member can
+             * remain pending and untested with TF reset, still awaiting
+             * a qualified pass. Require all three bits on the same row. */
+            const uint8 resetMask = DEM_UDS_STATUS_TFSLC | DEM_UDS_STATUS_PDTC |
+                                    DEM_UDS_STATUS_TNCTOC;
+            if ((status & resetMask) == resetMask) {
+                resetPossible = TRUE;
+            }
             if ((status & DEM_UDS_STATUS_TNCSLC) == 0u) {
                 tested = TRUE;
             }
@@ -713,7 +725,8 @@ static boolean Dem_ValidAge(uint32 i)
     if (((phase >= DEM_AGE_PASSED) && (!tested || failed)) ||
         ((phase == DEM_AGE_EMPTY) && retired && !fresh) ||
         (active && !fdc &&
-         (!history || ((phase == DEM_AGE_WAITING) != failed))) ||
+         (!history ||
+          ((phase == DEM_AGE_WAITING) && !failed && !resetPossible))) ||
         (removed && ((AOSAR_DEM_AGING_CLEAR_TFSLC && history) ||
                      (!AOSAR_DEM_AGING_CLEAR_TFSLC && !history && !fdc)))) {
         return FALSE;

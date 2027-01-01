@@ -326,6 +326,30 @@ static void test_threshold_and_origins(void)
 
 /* The timer fails before the counter crosses FDC. Earlier passes of
  * both combined members must not take the only slot from the timer. */
+static void test_reset_capture(void)
+{
+    fail_event(1u);
+    fail_event(2u);
+    ignition();
+    voltage = 0x45u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ResetEventStatus(1u));
+    Dem_MainFunction();
+    unavailable(1u, 9u, DEM_NO_SUCH_ELEMENT);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ResetEventStatus(2u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ResetEventStatus(2u));
+    unavailable(1u, 9u, DEM_NO_SUCH_ELEMENT);
+    Dem_MainFunction();
+    /* SWS_Dem_01070 follows the combined falling edge without a pass. */
+    expect(1u, 9u, 0x45u);
+    expect(2u, 10u, 0x45u);
+    voltage = 0x56u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ResetEventStatus(2u));
+    Dem_MainFunction();
+    expect(2u, 10u, 0x45u);
+    fail_event(1u);
+    expect(2u, 4u, 0x56u);
+}
+
 static void test_pass_order(void)
 {
     report(1u, DEM_EVENT_STATUS_PASSED);
@@ -1416,6 +1440,7 @@ int main(void)
     RUN_TEST(test_selected_records);
     RUN_TEST(test_failed_reader_and_clear);
     RUN_TEST(test_threshold_and_origins);
+    RUN_TEST(test_reset_capture);
     RUN_TEST(test_pass_order);
     RUN_TEST(test_rejected_pass_then_rise);
     RUN_TEST(test_locked_records);
