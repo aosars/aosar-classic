@@ -106,19 +106,50 @@ It needs neither a DTC nor a stored entry.
 | Event ID | Result | Output |
 | --- | --- | --- |
 | Active event, including one without a DTC | `E_OK` | `TRUE` |
-| Known but excluded from this variant | `E_OK` | `FALSE` |
+| Known but currently unavailable | `E_OK` | `FALSE` |
 | Unknown or zero | `E_NOT_OK` | Unchanged |
 
 A null destination or a call outside the active phase also fails.
 Enable conditions, DTC setting, record locks and explicit DTC suppression
-do not change availability. An excluded event has no monitor, history,
-callbacks or storage. Its reports and ordinary event services return
+do not change availability. A permanent exclusion has no monitor, history,
+callbacks or storage. While an event is unavailable its reports and ordinary
+event services return
 `E_NOT_OK` without reporting an invalid event ID to DET. A group clear
 acts on the active members only. See [DTC suppression](#dtc-suppression)
 for a code with no remaining members.
 
-This profile fixes availability at build time. It does not implement
-`Dem_SetEventAvailable`, component state or post-build variant changes.
+### Changing availability in RAM
+
+With runtime availability enabled, call `Dem_SetEventAvailable(id, enabled)`
+(0x37) after PreInit or during operation. A permanent variant exclusion
+cannot be enabled. `E_OK` accepts the request. The last accepted request
+for the event wins. Requesting its current state cancels a pending change
+without resetting history. A query still returns the committed value.
+
+The active main function or shutdown drains reports and admissions before
+applying changes in event order, then handles cycle restarts and clears.
+A request made before Init waits for active processing. For example,
+after disabling one member of a pair, read availability after the next
+main call. The DTC remains visible if the other member is available.
+
+- Deactivation fails for a resident entry, including a shared entry,
+  or an event with TF, pending, confirmed or WIR set. A queued failure
+  or WIR request also blocks it. Dem checks again at commit. A fault
+  or admission that arrived in the meantime keeps the event available.
+- A committed deactivation changes UDS to 0x00 and releases debounce
+  progress, lamp counts, peaks and the event's own prestored sample.
+  The last unavailable member hides the DTC. Explicit suppression
+  remains independent. An unavailable member does not receive record
+  callbacks or vote on clears.
+- Reactivation starts at 0x50 with reset debounce progress and requests
+  `DEM_INIT_MONITOR_REENABLED`. Adapted confirmation thresholds survive
+  a toggle. UDS and primary DTC callbacks see committed transitions.
+  On deactivation use the callback's new byte, since the event getter
+  already rejects the unavailable ID.
+
+Shutdown restores configured availability for the next startup.
+This switch requires volatile native status. Component state, post-build
+switching and persistent availability are outside this profile.
 
 ## Resetting an untested monitor
 

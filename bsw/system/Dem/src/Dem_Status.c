@@ -65,6 +65,9 @@ typedef struct
     uint8 FailureLimit; /**< Lowest threshold since the first new failure. */
     boolean Original; /**< First failure preceded the first threshold change. */
     uint8 Indicator;  /**< Zero unchanged, one off, two on. */
+#ifdef AOSAR_DEM_EVENT_AVAILABILITY
+    boolean Toggle; /**< Last request differs from the committed state. */
+#endif /* defined(AOSAR_DEM_EVENT_AVAILABILITY) */
 #ifdef DEM_RECONCILE_RISE
 #ifdef DEM_COUNT_RISES
     uint8 AfterPass; /**< Early rises after this member first passed. */
@@ -277,6 +280,9 @@ boolean Dem_Occurred[AOSAR_DEM_DTC_IMMEDIATE_COUNT];
 #ifdef AOSAR_DEM_MONITOR_DATA_COUNT
 /* Live per-DTC state, never part of the permanent event memory image. */
 static Dem_MonitorDataType Dem_Words[AOSAR_DEM_MONITOR_DATA_COUNT][2];
+#ifdef AOSAR_DEM_EVENT_AVAILABILITY
+static uint16 Dem_WordOwner[AOSAR_DEM_MONITOR_DATA_COUNT];
+#endif /* defined(AOSAR_DEM_EVENT_AVAILABILITY) */
 #ifdef DEM_MONITOR_READERS
 /* The first report for each trigger owns its word until admission. */
 static Dem_MonitorDataType Dem_FdcWord[AOSAR_DEM_MONITOR_DATA_COUNT];
@@ -366,6 +372,11 @@ static boolean Dem_DataUpdated;
 /* Serialized reports update the live TF count until pass or clear.
  * Only the request list and status snapshots expire in each main call. */
 static uint16 Dem_FailedMembers[AOSAR_DEM_DTC_COUNT];
+#ifdef AOSAR_DEM_EVENT_AVAILABILITY
+/* Zero means all members have been disabled. A code without any
+ * event has no runtime switch and retains its configured visibility. */
+static uint16 Dem_AvailableMembers[AOSAR_DEM_DTC_COUNT];
+#endif /* defined(AOSAR_DEM_EVENT_AVAILABILITY) */
 static Dem_TripType Dem_Trips[AOSAR_DEM_DTC_COUNT];
 static uint16 Dem_FirstTrip;
 static uint16 Dem_LastTrip;
@@ -473,6 +484,9 @@ void Dem_ReportWords(uint32 event, const Dem_MonitorDataType *words)
         /* SWS_Dem_01331. Standard reports carry no monitor data. */
         Dem_Words[slot][0] = (words != NULL_PTR) ? words[0] : 0u;
         Dem_Words[slot][1] = (words != NULL_PTR) ? words[1] : 0u;
+#ifdef AOSAR_DEM_EVENT_AVAILABILITY
+        Dem_WordOwner[slot] = (words != NULL_PTR) ? (uint16)(event + 1u) : 0u;
+#endif /* defined(AOSAR_DEM_EVENT_AVAILABILITY) */
 #if defined(DEM_MONITOR_READERS) && ((AOSAR_DEM_TIME_CLASS_COUNT) > 0u)
         /* A sibling can report before this timer crosses its threshold. */
         if (Aosar_DemEvents[event].Algorithm == AOSAR_DEM_TIME_BASED) {
@@ -483,12 +497,48 @@ void Dem_ReportWords(uint32 event, const Dem_MonitorDataType *words)
 }
 #endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
 
+#ifdef AOSAR_DEM_EVENT_AVAILABILITY
+boolean Dem_Available(uint32 index)
+{
+    return !Dem_History[index].Unavailable;
+}
+
+static void Dem_InitAvailability(void)
+{
+#ifdef AOSAR_DEM_INITIAL_UNAVAILABLE_COUNT
+    for (uint32 i = 0u; i < (AOSAR_DEM_INITIAL_UNAVAILABLE_COUNT); ++i) {
+        const uint32 event = Aosar_DemInitialUnavailableIndices[i];
+        Dem_History[event].Bits = 0u;
+        Dem_History[event].Unavailable = TRUE;
+        Dem_ResetMonitor(event, TRUE);
+    }
+#endif /* defined(AOSAR_DEM_INITIAL_UNAVAILABLE_COUNT) */
+#ifdef AOSAR_NATIVE_DEM_DTC
+    for (uint32 i = 0u; i < (AOSAR_DEM_DTC_COUNT); ++i) {
+        Dem_AvailableMembers[i] = 1u;
+    }
+    for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
+        Dem_AvailableMembers[Aosar_DemEventDtcs[i].DtcIndex] = 0u;
+    }
+    for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
+        const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
+        if (Dem_Available(link->EventIndex)) {
+            ++Dem_AvailableMembers[link->DtcIndex];
+        }
+    }
+#endif /* defined(AOSAR_NATIVE_DEM_DTC) */
+}
+#endif /* defined(AOSAR_DEM_EVENT_AVAILABILITY) */
+
 void Dem_StatusPreInit(void)
 {
 #ifdef AOSAR_DEM_MONITOR_DATA_COUNT
     for (uint32 i = 0u; i < (AOSAR_DEM_MONITOR_DATA_COUNT); ++i) {
         Dem_Words[i][0] = 0u;
         Dem_Words[i][1] = 0u;
+#ifdef AOSAR_DEM_EVENT_AVAILABILITY
+        Dem_WordOwner[i] = 0u;
+#endif /* defined(AOSAR_DEM_EVENT_AVAILABILITY) */
     }
 #endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
 #ifdef AOSAR_DEM_PRESTORE_EVENT_COUNT
@@ -506,6 +556,9 @@ void Dem_StatusPreInit(void)
             Aosar_DemEventCycles[i].ConfirmationThreshold;
         Dem_Pending[i] = (Dem_UpdateType){ 0 };
     }
+#ifdef AOSAR_DEM_EVENT_AVAILABILITY
+    Dem_InitAvailability();
+#endif /* defined(AOSAR_DEM_EVENT_AVAILABILITY) */
 #ifdef AOSAR_DEM_DTC_AGING_COUNT
     for (uint32 i = 0u; i < (AOSAR_DEM_DTC_AGING_COUNT); ++i) {
         Dem_Aging[i] = (Dem_AgingType){ 0u };
@@ -612,6 +665,11 @@ static uint32 Dem_Event(uint8 api, Dem_EventIdType id, boolean early)
         return AOSAR_DEM_EVENT_COUNT;
     }
     const uint32 index = Dem_FindEvent(id);
+#ifdef AOSAR_DEM_EVENT_AVAILABILITY
+    if ((index < (AOSAR_DEM_EVENT_COUNT)) && !Dem_Available(index)) {
+        return AOSAR_DEM_EVENT_COUNT;
+    }
+#endif /* defined(AOSAR_DEM_EVENT_AVAILABILITY) */
     if ((index == (AOSAR_DEM_EVENT_COUNT)) && !Dem_UnavailableEvent(id)) {
         Dem_Error(api, DEM_E_PARAM_DATA);
     }
@@ -2018,6 +2076,11 @@ static void Dem_RestartCycles(void)
 #endif /* defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) */
             }
 #endif /* FDC records */
+#ifdef AOSAR_DEM_EVENT_AVAILABILITY
+            if (!Dem_Available(i)) {
+                continue;
+            }
+#endif /* defined(AOSAR_DEM_EVENT_AVAILABILITY) */
             Dem_HistoryType *state = &Dem_History[i];
             if ((state->Bits & DEM_UDS_STATUS_TFTOC) != 0u) {
                 if (((state->Bits & DEM_UDS_STATUS_CDTC) == 0u) &&
@@ -2281,6 +2344,11 @@ Std_ReturnType Dem_GetDTCSuppression(uint8 ClientId, boolean *SuppressionStatus)
  * visible when the variant has excluded every member. */
 boolean Dem_DtcSuppressed(uint32 dtc)
 {
+#ifdef AOSAR_DEM_EVENT_AVAILABILITY
+    if (Dem_AvailableMembers[dtc] == 0u) {
+        return TRUE;
+    }
+#endif /* defined(AOSAR_DEM_EVENT_AVAILABILITY) */
 #ifdef AOSAR_DEM_UNAVAILABLE_DTC_COUNT
     if (Dem_UnavailableDtc(dtc)) {
         return TRUE;
@@ -3703,6 +3771,11 @@ static boolean Dem_CheckPermissions(void)
     for (uint32 i = 0u; i < (AOSAR_DEM_CLEAR_ALLOWED_COUNT); ++i) {
         const uint32 link = Aosar_DemClearAllowedIndices[i];
         const uint32 dtc = Aosar_DemEventDtcs[link].DtcIndex;
+#ifdef AOSAR_DEM_EVENT_AVAILABILITY
+        if (!Dem_Available(Aosar_DemEventDtcs[link].EventIndex)) {
+            continue;
+        }
+#endif /* defined(AOSAR_DEM_EVENT_AVAILABILITY) */
         if (Dem_Matches(dtc)) {
             if (!Dem_ClearAllowed(i)) {
                 Dem_Denied[dtc / 8u] |= (uint8)(1u << (dtc % 8u));
@@ -3716,6 +3789,11 @@ static boolean Dem_CheckPermissions(void)
 
 static boolean Dem_ClearTarget(uint32 dtc)
 {
+#ifdef AOSAR_DEM_EVENT_AVAILABILITY
+    if (Dem_AvailableMembers[dtc] == 0u) {
+        return FALSE;
+    }
+#endif /* defined(AOSAR_DEM_EVENT_AVAILABILITY) */
 #ifdef AOSAR_DEM_CLEAR_ALLOWED_COUNT
     return Dem_Matches(dtc) && !Dem_ClearDenied(dtc);
 #else
@@ -3725,6 +3803,11 @@ static boolean Dem_ClearTarget(uint32 dtc)
 
 static void Dem_ClearEventHistory(uint32 index)
 {
+#ifdef AOSAR_DEM_EVENT_AVAILABILITY
+    if (!Dem_Available(index)) {
+        return;
+    }
+#endif /* defined(AOSAR_DEM_EVENT_AVAILABILITY) */
 #ifdef DEM_STATUS_NOTIFY
     const uint8 before = Dem_EventBits(index);
 #endif /* defined(DEM_STATUS_NOTIFY) */
@@ -4044,6 +4127,103 @@ static void Dem_Triggers(uint8 api)
 }
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
 
+#ifdef AOSAR_DEM_EVENT_AVAILABILITY
+/* SWS_Dem_01109. Use the full event byte, including automatic WIR.
+ * All members of a combined DTC share its entry. */
+static boolean Dem_CanDisable(uint32 event)
+{
+    const uint8 blocked = DEM_UDS_STATUS_TF | DEM_UDS_STATUS_PDTC |
+                          DEM_UDS_STATUS_CDTC | DEM_UDS_STATUS_WIR;
+    if (((Dem_EventBits(event) & blocked) != 0u) ||
+        Dem_Pending[event].Failed || (Dem_Pending[event].Indicator == 2u)) {
+        return FALSE;
+    }
+#ifdef AOSAR_NATIVE_DEM_DTC
+    const uint32 dtc = Dem_EventDtc(event);
+    if ((dtc < (AOSAR_DEM_DTC_COUNT)) && Dem_Stored(dtc)) {
+        return FALSE;
+    }
+#endif /* defined(AOSAR_NATIVE_DEM_DTC) */
+    return TRUE;
+}
+
+Std_ReturnType Dem_SetEventAvailable(Dem_EventIdType EventId,
+                                     boolean AvailableStatus)
+{
+    if (!Dem_Ready(0x37u, TRUE)) {
+        return E_NOT_OK;
+    }
+    const uint32 event = Dem_FindEvent(EventId);
+    if (event == (AOSAR_DEM_EVENT_COUNT)) {
+        /* SWS_Dem_01345. Variant exclusions have no runtime state. */
+        if (!Dem_UnavailableEvent(EventId)) {
+            Dem_Error(0x37u, DEM_E_PARAM_DATA);
+        }
+        return E_NOT_OK;
+    }
+    const boolean change = Dem_Available(event) != AvailableStatus;
+    if (!AvailableStatus && !Dem_CanDisable(event)) {
+        return E_NOT_OK;
+    }
+    Dem_Pending[event].Toggle = change;
+    return E_OK;
+}
+
+/* SWS_Dem_01302, 01110, 01111. Reports and admission can protect an
+ * event between request and commit. Never erase a newly arrived fault. */
+static void Dem_ApplyAvailability(uint32 event)
+{
+    const boolean disable = Dem_Available(event);
+    if (disable && !Dem_CanDisable(event)) {
+        return;
+    }
+#ifdef DEM_STATUS_NOTIFY
+    const uint8 before = Dem_EventBits(event);
+#endif /* defined(DEM_STATUS_NOTIFY) */
+    const uint8 threshold = Dem_History[event].Threshold;
+    Dem_History[event] = (Dem_HistoryType){
+        .Bits = disable ? 0u : DEM_INITIAL_UDS,
+        .Threshold = threshold,
+        .Unavailable = disable
+    };
+#ifdef AOSAR_DEM_INDICATOR_LINK_COUNT
+    Dem_ResetLamps(event);
+#endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
+#ifdef AOSAR_NATIVE_DEM_DTC
+    const uint32 dtc = Dem_EventDtc(event);
+    if (dtc < (AOSAR_DEM_DTC_COUNT)) {
+        if (disable) {
+            --Dem_AvailableMembers[dtc];
+        } else {
+            ++Dem_AvailableMembers[dtc];
+        }
+    }
+#ifdef AOSAR_DEM_MONITOR_DATA_COUNT
+    const uint32 word = Dem_WordSlot(dtc);
+    if ((word < (AOSAR_DEM_MONITOR_DATA_COUNT)) &&
+        (Dem_WordOwner[word] == (event + 1u))) {
+        Dem_ReportWords(event, NULL_PTR);
+    }
+#endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
+#ifdef AOSAR_DEM_PRESTORE_EVENT_COUNT
+    const uint32 slot = Dem_PrestoreSlot(event + 1u);
+    if (slot < (AOSAR_DEM_PRESTORE_SLOTS)) {
+        Dem_Prestored[slot].Owner = 0u;
+    }
+#endif /* defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) */
+#endif /* defined(AOSAR_NATIVE_DEM_DTC) */
+    Dem_ResetMonitor(event, TRUE);
+#ifdef DEM_STATUS_NOTIFY
+    Dem_PublishChange(event, before);
+#endif /* defined(DEM_STATUS_NOTIFY) */
+#ifdef AOSAR_DEM_INIT_MONITOR_COUNT
+    if (!disable) {
+        Dem_RequestMonitorInit(event, DEM_INIT_MONITOR_REENABLED);
+    }
+#endif /* defined(AOSAR_DEM_INIT_MONITOR_COUNT) */
+}
+#endif /* defined(AOSAR_DEM_EVENT_AVAILABILITY) */
+
 void Dem_ProcessStatus(uint8 api)
 {
 #ifdef AOSAR_NATIVE_DEM_DTC
@@ -4071,6 +4251,11 @@ void Dem_ProcessStatus(uint8 api)
     (void)api;
 #endif /* defined(AOSAR_NATIVE_DEM_DTC) */
     for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_COUNT); ++i) {
+#ifdef AOSAR_DEM_EVENT_AVAILABILITY
+        if (Dem_Pending[i].Toggle) {
+            Dem_ApplyAvailability(i);
+        }
+#endif /* defined(AOSAR_DEM_EVENT_AVAILABILITY) */
         Dem_Pending[i] = (Dem_UpdateType){ 0 };
     }
     if (Dem_Restart != (AOSAR_DEM_CYCLE_COUNT)) {

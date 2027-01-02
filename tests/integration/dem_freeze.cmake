@@ -441,6 +441,23 @@ change("${dtc}" "3u, 0xffu" "1u, 0xffu")
 file(REMOVE "${block}" "${slots}")
 run_dem(OFF)
 
+# One candidate per member. A disabled member must release its own
+# slot and receive no notification for the surviving member's record.
+file(READ "${keys}" old_keys)
+file(READ "${dtc}" old_rows)
+set(change_rows "const uint16 Aosar_DemDataChangeIndices[4]")
+string(CONCAT runtime "${pool}\n#include \"Std_Types.h\"\n#define AOSAR_DEM_DATA_CHANGE_COUNT 4u\n"
+    "extern ${change_rows};")
+change("${keys}" "${options}" "${runtime}")
+file(APPEND "${dtc}" "\n${change_rows} = { 0u, 1u, 2u, 4u };\n")
+set(dynamic "${cycle_guard}\n#define AOSAR_DEM_EVENT_AVAILABILITY STD_ON")
+change("${policy}" "${cycle_guard}" "${dynamic}")
+run_dem(ON)
+accept_config()
+write_input("${keys}" "${old_keys}")
+write_input("${dtc}" "${old_rows}")
+change("${policy}" "${dynamic}" "${cycle_guard}")
+
 multiple_records(0 0 OFF 269)
 
 # Give the final RAM profile a full byte of network record numbers and

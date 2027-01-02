@@ -25,10 +25,22 @@
 /** @brief Uncompleted since clear and in this cycle (SWS_Dem_00385). */
 #define DEM_INITIAL_UDS 0x50u
 
+#ifdef AOSAR_DEM_EVENT_AVAILABILITY
+/**
+ * @brief Read the committed availability after resolving an event key.
+ * @param[in] index Valid event table index.
+ * @return TRUE if the event participates in monitoring.
+ */
+boolean Dem_Available(uint32 index);
+#endif /* defined(AOSAR_DEM_EVENT_AVAILABILITY) */
+
 /** @brief DMC event rows encode the ID separately from history. */
 typedef struct
 {
     Dem_UdsStatusByteType Bits; /**< UDS bits with external WIR only. */
+#ifdef AOSAR_DEM_EVENT_AVAILABILITY
+    boolean Unavailable; /**< Committed runtime exclusion. */
+#endif /* defined(AOSAR_DEM_EVENT_AVAILABILITY) */
     uint8 Previous;  /**< Completed failed cycles. Excludes the active cycle. */
     uint8 Threshold; /**< Confirmation limit, 1 through 255. */
 #ifdef AOSAR_DEM_DTC_AGING_COUNT
@@ -219,7 +231,9 @@ Dem_DtcFdcType Dem_DtcFdc(uint32 dtc);
  */
 boolean Dem_DtcStatus(uint32 dtc, uint8 *status);
 
-#if defined(AOSAR_DEM_DTC_SUPPRESSION) || defined(AOSAR_DEM_UNAVAILABLE_DTC_COUNT)
+#if defined(AOSAR_DEM_DTC_SUPPRESSION) || \
+    defined(AOSAR_DEM_UNAVAILABLE_DTC_COUNT) || \
+    defined(AOSAR_DEM_EVENT_AVAILABILITY)
 #define DEM_HAS_HIDDEN_DTCS
 /**
  * @brief Check diagnostic visibility without affecting event processing.

@@ -165,6 +165,24 @@ _Static_assert((AOSAR_DEM_TESTED_CYCLES) == STD_ON,
 /* Fixed configuration arrays only. Neither sizeof evaluates its operand. */
 #define DEM_TABLE_LENGTH(table) (sizeof(table) / sizeof((table)[0]))
 
+#ifdef AOSAR_DEM_EVENT_AVAILABILITY
+#ifdef AOSAR_NATIVE_DEM_NVM
+#error "Runtime event availability requires volatile Dem status"
+#endif /* defined(AOSAR_NATIVE_DEM_NVM) */
+_Static_assert((AOSAR_DEM_EVENT_AVAILABILITY) == STD_ON,
+               "Invalid Dem availability switch");
+#ifdef AOSAR_DEM_INITIAL_UNAVAILABLE_COUNT
+_Static_assert(((AOSAR_DEM_INITIAL_UNAVAILABLE_COUNT) > 0u) &&
+                   ((uint64)(AOSAR_DEM_INITIAL_UNAVAILABLE_COUNT) <=
+                    (AOSAR_DEM_EVENT_COUNT)) &&
+                   (DEM_TABLE_LENGTH(Aosar_DemInitialUnavailableIndices) ==
+                    (AOSAR_DEM_INITIAL_UNAVAILABLE_COUNT)),
+               "Invalid Dem initial availability count");
+#endif /* defined(AOSAR_DEM_INITIAL_UNAVAILABLE_COUNT) */
+#elif defined(AOSAR_DEM_INITIAL_UNAVAILABLE_COUNT)
+#error "Initial event exclusions require runtime availability"
+#endif /* defined(AOSAR_DEM_EVENT_AVAILABILITY) */
+
 #if defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) || \
     defined(AOSAR_DEM_EXTERNAL_READER_COUNT) || \
     defined(AOSAR_DEM_EXTERNAL_BYTES)
@@ -696,6 +714,15 @@ static inline boolean Dem_ValidChangeIndices(const uint16 *indices,
 /* Use a widened bound so cycle 255 remains valid with 256 cycles. */
 static inline boolean Dem_ValidCycles(void)
 {
+#ifdef AOSAR_DEM_INITIAL_UNAVAILABLE_COUNT
+    for (uint32 i = 0u; i < (AOSAR_DEM_INITIAL_UNAVAILABLE_COUNT); ++i) {
+        const uint32 index = Aosar_DemInitialUnavailableIndices[i];
+        if ((index >= (AOSAR_DEM_EVENT_COUNT)) ||
+            ((i > 0u) && (index <= Aosar_DemInitialUnavailableIndices[i - 1u]))) {
+            return FALSE;
+        }
+    }
+#endif /* defined(AOSAR_DEM_INITIAL_UNAVAILABLE_COUNT) */
 #ifdef AOSAR_DEM_MONITOR_CHANGE_COUNT
     if (!Dem_ValidChangeIndices(Aosar_DemMonitorChangeIndices,
                                 AOSAR_DEM_MONITOR_CHANGE_COUNT)) {

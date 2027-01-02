@@ -16,6 +16,10 @@ endif()
 configure_cross()
 accept_config()
 set(bad "Invalid native Dem configuration")
+reject_change("${policy}" "${cycle_guard}"
+    "${cycle_guard}\n#define AOSAR_DEM_EVENT_AVAILABILITY STD_ON"
+    "Runtime event availability requires volatile Dem status")
+accept_config()
 # Only ISO 14229-1 is supported. Check before conversion to uint8.
 foreach(format IN ITEMS 0 2 3 4 257)
     reject_change("${keys}" "AOSAR_DEM_DTC_TRANSLATION 1u"
@@ -773,5 +777,11 @@ reject_change("${policy}" "HAS_DTCS STD_OFF" "HAS_DTCS STD_ON"
     "Missing Dem DTC table")
 accept_config()
 set(monitor_only ON)
+change("${policy}" "${cycle_guard}"
+    "${cycle_guard}\n#define AOSAR_DEM_EVENT_AVAILABILITY STD_ON")
+run_dem(OFF)
+accept_config()
+change("${policy}" "${cycle_guard}\n#define AOSAR_DEM_EVENT_AVAILABILITY STD_ON"
+    "${cycle_guard}")
 check_conditions(OFF)
 check_uds_changes(general)

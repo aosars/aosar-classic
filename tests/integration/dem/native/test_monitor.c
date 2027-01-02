@@ -8,6 +8,7 @@
 
 #include "Dem.h"
 #include <Dem_Cfg.h>
+#include "SchM_Dem.h"
 #include "Std_Types.h"
 #ifdef AOSAR_DEM_MONITOR_FDC_COUNT
 #include <Dem_Externals.h>
@@ -21,7 +22,6 @@ Std_ReturnType App_DemGetFaultDetectionCounterService(sint8 *value)
 
 #ifdef AOSAR_DEM_INIT_MONITOR_COUNT
 #include <Dem_Externals.h>
-#include "SchM_Dem.h"
 
 static unsigned notifications;
 static Dem_InitMonitorReasonType lastReason;
@@ -73,6 +73,21 @@ int main(void)
         return 1;
     }
     Dem_Init(NULL_PTR);
+#ifdef AOSAR_DEM_EVENT_AVAILABILITY
+    boolean active = TRUE;
+    if (Dem_SetEventAvailable(65535u, FALSE) != E_OK) {
+        return 1;
+    }
+    Dem_MainFunction();
+    if ((Dem_GetEventAvailable(65535u, &active) != E_OK) || active ||
+        (Dem_SetEventAvailable(65535u, TRUE) != E_OK)) {
+        return 1;
+    }
+    Dem_MainFunction();
+    if ((Dem_GetEventAvailable(65535u, &active) != E_OK) || !active) {
+        return 1;
+    }
+#endif /* defined(AOSAR_DEM_EVENT_AVAILABILITY) */
     if (Dem_InitAllNvmBlocksGetResult() != E_NOT_OK) {
         return 1;
     }

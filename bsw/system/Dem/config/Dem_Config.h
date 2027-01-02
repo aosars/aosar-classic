@@ -113,6 +113,9 @@ _Static_assert((DEM_PRESTORE_BYTES >= 2u) &&
 #endif /* defined(AOSAR_NATIVE_DEM_NVM) */
 #ifdef AOSAR_NATIVE_DEM_STATUS
 #include "Dem_StatusConfig.h"
+#elif defined(AOSAR_DEM_EVENT_AVAILABILITY) || \
+    defined(AOSAR_DEM_INITIAL_UNAVAILABLE_COUNT)
+#error "Runtime event availability requires native status"
 #elif defined(AOSAR_DEM_ENABLE_CONDITION_COUNT) || \
     defined(AOSAR_DEM_ENABLE_INITIAL_MASK)
 #error "Dem enable conditions require native status"

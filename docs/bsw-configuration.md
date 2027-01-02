@@ -1638,7 +1638,7 @@ storage. Generic builds run the native checker, compile the target type
 and size checks and compare `CANSM_DEM_SUPPORT`. Both builds reject ECU
 overrides of the Dem and NvM development error switches.
 
-**Static event availability.** For the native binding, evaluate
+**Static event availability.** With runtime switching off, evaluate
 `DemEventAvailableInVariant` (default true) and `DemEventAvailable`
 before assigning row indices. If either is false, keep the EventId for
 [availability queries](dem.md#event-availability) and omit the event
@@ -1660,6 +1660,25 @@ references must still resolve to active BSW events.
 - Omit each empty list and its count. No new DMC fields are needed.
   Rebuild indices, capacities and layout IDs when active membership
   changes. Do not reuse the old image if its layout is incompatible.
+
+**Optional runtime availability.** For `DemAvailabilitySupport` set to
+`DEM_EVENT_AVAILABILITY`, define `AOSAR_DEM_EVENT_AVAILABILITY` as
+`STD_ON` in `Aosar_DemCycle_Cfg.h`. Omit the switch for
+`DEM_NO_AVAILABILITY`. This requires native status without an NvM block.
+DTC mapping is optional. See [request processing](dem.md#changing-availability-in-ram).
+
+1. Keep `DemEventAvailableInVariant = false` events permanently excluded
+   as above. Only permanently excluded members count toward static DTC
+   suppression. Keep all runtime-switchable events in the active tables,
+   including their DTC, cycle and callback bindings.
+2. For switchable events with `DemEventAvailable = false`, define
+   `AOSAR_DEM_INITIAL_UNAVAILABLE_COUNT` and declare an equally sized
+   `const uint16 Aosar_DemInitialUnavailableIndices[]` in the cycle header.
+   Define it in the cycle source. List zero-based rows of `Aosar_DemEvents`
+   in strictly increasing order. Omit both when all start available.
+3. Allow two Boolean fields per event, one 16-bit count per DTC and,
+   for live monitor data, one 16-bit owner per subscribing DTC. Check
+   actual structure padding on the target. The switch adds no DMC fields.
 
 For a synchronous [monitor FDC callback](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=527), define
 `AOSAR_DEM_MONITOR_FDC_COUNT` in `Dem_Cfg.h` only if at least one
