@@ -1945,8 +1945,16 @@ and progress cases check the last member, explicit suppression, shared
 entries, new faults, WIR, vetoes, counters and timers (00915, 01109).
 `test_availability_candidates` checks per-event prestorage and data
 notifications. `test_monitor.c` switches a member without a DTC table.
-The switch, interface and reinitialization stay P for volatile native
-status with serial callbacks. There is no component or post-build support.
+
+With ordered NvM, `test_availability_retry` and
+`test_availability_combination` cover restored protection, adapted
+thresholds, frozen retries and 0x50 at reboot. The two aging cases check
+both keeping and resetting the final count. `test_availability_restore`
+isolates a saved candidate from another code's first write.
+`test_availability_history` checks shared samples and saved peaks.
+The switch, interface and reinitialization stay P. Callbacks are serial,
+the switch is volatile and ordered blocks require all switchable events
+to start available. There is no component or post-build support.
 
 E34 covers [static event availability](dem.md#event-availability).
 `test_availability` checks the native query with and without exclusions,

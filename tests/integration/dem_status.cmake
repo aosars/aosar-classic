@@ -18,7 +18,7 @@ accept_config()
 set(bad "Invalid native Dem configuration")
 reject_change("${policy}" "${cycle_guard}"
     "${cycle_guard}\n#define AOSAR_DEM_EVENT_AVAILABILITY STD_ON"
-    "Runtime event availability requires volatile Dem status")
+    "Runtime event availability requires volatile status or ordered entries")
 accept_config()
 # Only ISO 14229-1 is supported. Check before conversion to uint8.
 foreach(format IN ITEMS 0 2 3 4 257)

@@ -1489,8 +1489,13 @@ E35 覆盖[在 RAM 中切换可用性](dem.zh-CN.md#在-ram-中切换可用性)�
 变体排除、UDS 字节、重新初始化和关机（01302、01345、01110、01111、01230）。
 组合、故障及去抖用例核对最后一个成员、显式抑制、共享条目、新故障、WIR、清除否决、
 计数器和计时器（00915、01109）。`test_availability_candidates` 验证按事件预存和数据通知。
-`test_monitor.c` 在不配置 DTC 表时切换事件。开关、接口与重新初始化限原生易失状态和
-串行回调，保留 P。不支持组件和构建后变体。
+`test_monitor.c` 在不配置 DTC 表时切换事件。
+
+使用有序 NvM 时，`test_availability_retry` 和 `test_availability_combination` 验证恢复条目保护、
+确认阈值调整、冻结镜像重试和重启后 0x50。两个老化用例验证保留和复位最终计数的条件。
+`test_availability_restore` 核对已存候选与另一码首写隔离。
+`test_availability_history` 验证共享样本和已存峰值。开关、接口与重新初始化保留 P。
+回调串行执行，开关仅存 RAM，有序块要求所有可切换事件初始可用。不支持组件和构建后变体。
 
 E34 覆盖[静态事件可用性](dem.zh-CN.md#事件可用性)。
 `test_availability` 验证有无排除表时的原生查询、运行阶段、无效事件号、失败不改输出及无额外写入。

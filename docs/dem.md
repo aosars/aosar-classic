@@ -147,9 +147,20 @@ main call. The DTC remains visible if the other member is available.
   On deactivation use the callback's new byte, since the event getter
   already rejects the unavailable ID.
 
-Shutdown restores configured availability for the next startup.
-This switch requires volatile native status. Component state, post-build
-switching and persistent availability are outside this profile.
+Availability returns to its configured value at startup. The switch
+itself stays in RAM, even with ordered storage (DMC v9 through v26).
+These blocks require all switchable events to start available. Dem
+rechecks early requests after restoring the block. An event that has
+regained a shared entry stays available.
+
+When a write includes a disabled member, Dem stores 0x50 for restart.
+Storing its live 0x00 would incorrectly mark a test as completed.
+First storage of another DTC leaves that member's saved history and
+prestored sample alone until shutdown. After aging removes an entry,
+Dem keeps the final age while another member's history still justifies
+it. Otherwise deactivation resets the age so the next startup can accept
+the block. This adds no field or layout version. Component state and
+post-build switching remain outside this profile.
 
 ## Resetting an untested monitor
 

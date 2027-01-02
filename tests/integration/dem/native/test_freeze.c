@@ -2270,11 +2270,50 @@ static void test_frame_monitor_origins(void)
 }
 #endif /* defined(AOSAR_DEM_FREEZE_MONITOR_COUNT) */
 
+#if defined(AOSAR_DEM_EVENT_AVAILABILITY) && \
+    defined(AOSAR_DEM_PRESTORE_NVM_COUNT)
+static void test_availability_restore(void)
+{
+    prestore(1u);
+    prestore(65535u);
+    Dem_Shutdown();
+    Dem_PreInit();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetEventAvailable(65535u, FALSE));
+    Dem_Init(NULL_PTR);
+    Dem_MainFunction();
+    boolean available = TRUE;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetEventAvailable(65535u, &available));
+    TEST_ASSERT_FALSE(available);
+    /* A different key's immediate write consumes only its own sample. */
+    voltage = 0x37u;
+    fail_event(1u);
+    expect_group(2u, 1u, 0x12u, 0x34u, 0x56u);
+    TEST_ASSERT_EQUAL_UINT8(0u, image[CANDIDATES]);
+    TEST_ASSERT_EQUAL_UINT8(1u, image[LAST_CANDIDATE]);
+    rejectWrite = TRUE;
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT8(1u, image[LAST_CANDIDATE]);
+    rejectWrite = FALSE;
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT8(0u, image[LAST_CANDIDATE]);
+    boot();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetEventAvailable(65535u, &available));
+    TEST_ASSERT_TRUE(available);
+    released(65535u);
+    expect_group(2u, 1u, 0x12u, 0x34u, 0x56u);
+    TEST_ASSERT_EQUAL_UINT(4u, calls);
+}
+#endif /* Runtime availability and persistent prestorage */
+
 int main(void)
 {
     UNITY_BEGIN();
 #ifdef AOSAR_DEM_EVENT_AVAILABILITY
+#ifdef AOSAR_DEM_PRESTORE_NVM_COUNT
+    RUN_TEST(test_availability_restore);
+#else
     RUN_TEST(test_availability_candidates);
+#endif /* Ordered NvM or RAM */
     return UNITY_END();
 #endif /* defined(AOSAR_DEM_EVENT_AVAILABILITY) */
 #ifdef AOSAR_DEM_FREEZE_MONITOR_COUNT

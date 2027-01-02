@@ -23,6 +23,8 @@ accept_config()
 check_uds_changes(general)
 check_clear_allowed(ON)
 
+ordered_availability(OFF)
+
 # Repeat the live element next to the unadjusted count. Hide both UDS
 # bits from diagnostic reads without changing their internal values.
 function(first_active det)
@@ -120,6 +122,7 @@ function(run_first)
     change("${dtc}" "{ 1u, 3u }" "${rows}")
     run_dem(OFF)
     if(ARGV0 STREQUAL "checks")
+        ordered_availability(ON)
         check_clear_allowed(ON)
         accept_config()
         foreach(invalid IN ITEMS "1u, 1u, 3u" "2u, 1u, 3u" "1u, 2u, 4u"
@@ -165,6 +168,7 @@ run_dem(OFF)
 change("${block}" "NVM_RECORD 94u"
     "NVM_RECORD 106u\n#define AOSAR_DEM_NVM_INDICATOR_COUNT 6u")
 run_dem(OFF)
+ordered_availability(ON)
 run_first()
 write_input("${dtc}" "${full}")
 
@@ -192,6 +196,7 @@ endfunction()
 run_chain()
 
 change("${keys}" "AGING_CLEAR_TFSLC TRUE" "AGING_CLEAR_TFSLC FALSE")
+ordered_availability(ON)
 run_dem(OFF)
 enable_fdc()
 accept_config()

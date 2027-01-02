@@ -4169,6 +4169,32 @@ Std_ReturnType Dem_SetEventAvailable(Dem_EventIdType EventId,
     return E_OK;
 }
 
+#if defined(AOSAR_DEM_DTC_AGING_COUNT) && defined(AOSAR_DEM_NVM_ENTRY_COUNT)
+/* An expired entry has no slot to protect it. Keep its final age only
+ * while the remaining history can still justify it on the next boot. */
+static void Dem_CheckRemovedAge(uint32 dtc)
+{
+    const uint32 age = Dem_AgingIndex(dtc);
+    if ((age == (AOSAR_DEM_DTC_AGING_COUNT)) ||
+        (Dem_Aging[age].Phase != DEM_AGE_REMOVED)) {
+        return;
+    }
+    const boolean needFailure =
+        !Dem_FdcSource(dtc) && !AOSAR_DEM_AGING_CLEAR_TFSLC;
+    for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
+        const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
+        if ((link->DtcIndex == dtc) && Dem_Available(link->EventIndex)) {
+            const uint8 bits = Dem_History[link->EventIndex].Bits;
+            if (((bits & DEM_UDS_STATUS_TNCSLC) == 0u) &&
+                (!needFailure || ((bits & DEM_UDS_STATUS_TFSLC) != 0u))) {
+                return;
+            }
+        }
+    }
+    Dem_Aging[age] = (Dem_AgingType){ 0u };
+}
+#endif /* Aging with ordered storage */
+
 /* SWS_Dem_01302, 01110, 01111. Reports and admission can protect an
  * event between request and commit. Never erase a newly arrived fault. */
 static void Dem_ApplyAvailability(uint32 event)
@@ -4194,6 +4220,9 @@ static void Dem_ApplyAvailability(uint32 event)
     if (dtc < (AOSAR_DEM_DTC_COUNT)) {
         if (disable) {
             --Dem_AvailableMembers[dtc];
+#if defined(AOSAR_DEM_DTC_AGING_COUNT) && defined(AOSAR_DEM_NVM_ENTRY_COUNT)
+            Dem_CheckRemovedAge(dtc);
+#endif /* Aging with ordered storage */
         } else {
             ++Dem_AvailableMembers[dtc];
         }

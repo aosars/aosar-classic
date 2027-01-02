@@ -1294,7 +1294,9 @@ CommandState 的绑定清零，表中保留全部六个 ID。
 
 **可选的运行时可用性。** `DemAvailabilitySupport` 选择 `DEM_EVENT_AVAILABILITY` 时，
 在 `Aosar_DemCycle_Cfg.h` 中将 `AOSAR_DEM_EVENT_AVAILABILITY` 定义为 `STD_ON`。
-选择 `DEM_NO_AVAILABILITY` 时省略该宏。要求原生状态且不配置 NvM 块，DTC 映射可选。
+选择 `DEM_NO_AVAILABILITY` 时省略该宏。须启用原生状态。仅使用 RAM 时，DTC 映射可选。
+使用 NvM 时须配置有序条目（DMC v9～v26），所有可切换事件初始可用，省略第 2 步的初始排除表。
+否则重启后已保存的条目可能属于已停用的事件。更早的块格式不能启用此开关。
 详见[请求处理](dem.zh-CN.md#在-ram-中切换可用性)。
 
 1. `DemEventAvailableInVariant = false` 的事件仍按上文永久排除。静态抑制仅适用于成员全部

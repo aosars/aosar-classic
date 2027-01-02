@@ -36,6 +36,25 @@ change("${block}" "#define AOSAR_DEM_NVM_RECORD 26u"
 file(APPEND "${slots}"
     "\nconst uint32 Aosar_DemNvMLayoutId = AOSAR_DEM_NVM_CONFIG;\n")
 
+# A volatile availability switch adds no byte to the ordered block.
+function(ordered_availability det)
+    set(header "${ecu}/include/Aosar_DemCycle_Cfg.h")
+    file(READ "${header}" old_policy)
+    set(flag "#define AOSAR_DEM_EVENT_AVAILABILITY STD_ON")
+    change("${header}" "${cycle_guard}" "${cycle_guard}\n${flag}")
+    run_dem(${det})
+    accept_config()
+    if(NOT det)
+        string(CONCAT initially "${flag}\n#include \"Std_Types.h\"\n"
+            "#define AOSAR_DEM_INITIAL_UNAVAILABLE_COUNT 1u\n"
+            "extern const uint16 Aosar_DemInitialUnavailableIndices[1];")
+        reject_change("${header}" "${flag}" "${initially}"
+            "Ordered Dem availability requires initially available events")
+    endif()
+    write_input("${header}" "${old_policy}")
+    accept_config()
+endfunction()
+
 function(enable_fdc)
     string(CONCAT fdc "#define DEM_CFG_H\n"
         "#define AOSAR_DEM_COUNTER_FDC STD_ON\n"
