@@ -211,9 +211,10 @@ when the rest of a mixed record is restored from NvM.
 
 For extended records and configured freeze frames, a C reader can take word 0 of
 the report that caused acquisition (SWS_Dem_01330, 01331). Within one
-main period Dem keeps the first FDC threshold crossing and the first
-qualified failure separately. The latter supplies a rising pending bit
-and, for freeze frames, a rising test-failed-this-cycle bit (TFTOC).
+main period Dem keeps separate words for the first eligible FDC
+crossing and the first failure eligible for storage. The latter supplies
+a rising pending bit and, for freeze frames, a rising test-failed-this-cycle
+bit (TFTOC) if that failure caused the edge.
 A standard report supplies zero. A running timer uses its own event's
 last accepted report even if another member reported more recently.
 Later reports can change live elements 244 and 245 before the reader runs.
@@ -407,7 +408,7 @@ in its own group, including when several events share a DTC.
   still control whether Dem accepts a report.
 - A blocked failure still updates the monitor and test bits. From 0x50
   it produces 0x23. It cannot set pending or confirmed, increment the
-  confirmation count, allocate a slot or trigger a calculated snapshot.
+  confirmation count, allocate a slot or trigger a snapshot.
   Existing pending and confirmed bits retain their normal clearing rules.
   A threshold adjustment while blocked changes the limit without
   confirming a fault.
@@ -417,8 +418,16 @@ in its own group, including when several events share a DTC.
   eligible failure can set pending while TF is already high. A calculated
   snapshot still requires a new combined TF edge.
 
-This serial profile covers RAM entries, internal records and calculated
-snapshots. It omits replacement events and RTE ports. See
+For configured snapshots, each edge belongs to the event that caused it.
+For example, if member A fails while blocked and member B then fails
+with storage enabled in the same batch, A raises TF and TFTOC without
+capturing either record. B can capture pending, confirmed, FDC and
+EVERY_TEST_FAILED records. It cannot capture A's earlier TFTOC edge.
+A blocked crossing leaves the FDC record eligible for the next crossing
+in the same cycle. Only eligible failures count toward EVERY_TEST_FAILED.
+
+This serial profile covers RAM entries, internal records and both
+snapshot numbering modes. It omits replacement events and RTE ports. See
 [R26-11 Dem, pp. 128–130](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=128).
 
 ## Controlling DTC setting

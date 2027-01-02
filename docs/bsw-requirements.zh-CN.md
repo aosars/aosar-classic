@@ -1492,6 +1492,14 @@ E36 覆盖[事件存储条件](dem.zh-CN.md#事件存储条件)。
 逐事件掩码支持最多 32 个条件（ECUC_Dem_00728、00730、00773 和 00768，P）。
 未启用替代事件（01086、01089、CONSTR_06167 和 ECUC_Dem_00893，N）。
 
+`test_storage_sequences` 遍历连续八个循环各失败一次的 256 种存储许可序列。
+`test_storage_masks` 覆盖两个存储区的八种条件组合。对于 RAM 配置编号快照（E16），
+`test_storage_members`、`test_storage_repeated` 和 `test_storage_confirmation_only`
+区分受限的 TFTOC 上升沿与待决、确认、每次失败触发（01351、00801、00802、01308）。
+`test_storage_thresholds` 核对计时器和监测器的 FDC 触发条件（00799、01068）。
+`test_storage_candidates` 核对预存样本的来源成员（00464）。`test_storage_words`
+核对混合及全部带参读取函数的实参（E33、01330）。E36 暂不覆盖外部扩展记录。
+
 E35 覆盖[在 RAM 中切换可用性](dem.zh-CN.md#在-ram-中切换可用性)。
 `test_availability_queue` 和 `test_availability_startup` 验证异步提交、取消请求、
 变体排除、UDS 字节、重新初始化和关机（01302、01345、01110、01111、01230）。
