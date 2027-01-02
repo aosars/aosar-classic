@@ -119,6 +119,9 @@ _Static_assert((DEM_PRESTORE_BYTES >= 2u) &&
 #elif defined(AOSAR_DEM_ENABLE_CONDITION_COUNT) || \
     defined(AOSAR_DEM_ENABLE_INITIAL_MASK)
 #error "Dem enable conditions require native status"
+#elif defined(AOSAR_DEM_STORAGE_CONDITION_COUNT) || \
+    defined(AOSAR_DEM_STORAGE_INITIAL_MASK)
+#error "Dem storage conditions require native status"
 #elif defined(AOSAR_DEM_INIT_MONITOR_COUNT)
 #error "Dem monitor initialization requires native status"
 #elif defined(AOSAR_DEM_MONITOR_CHANGE_COUNT) || \

@@ -16,10 +16,10 @@ The CAN driver is simulated. No MCU, OS or concurrent execution is qualified.
 
 ## Reading the matrix
 
-The 1981 distinct entries cover 327 service, callback and scheduler definitions
+The 1995 distinct entries cover 328 service, callback and scheduler definitions
 plus selected behavior, types, constraints, ECUC and general BSW requirements.
 The interface count includes configurable variants and user-provided hooks.
-The 233 bindings count each definition once, even with several instances.
+The 234 bindings count each definition once, even with several instances.
 Neither count measures conformance. Unlisted clauses remain unassessed.
 
 | Module | Entries | Definitions | Bound | H | P | D | G | V | N |
@@ -32,14 +32,14 @@ Neither count measures conformance. Unlisted clauses remain unassessed.
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 647 | 75 | 75 | 373 | 256 | 1 | 8 | 0 | 9 |
+| Dem | 661 | 76 | 76 | 378 | 262 | 1 | 8 | 0 | 12 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | Shared | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| Total | 1981 | 327 | 233 | 1317 | 438 | 2 | 189 | 10 | 25 |
+| Total | 1995 | 328 | 234 | 1322 | 444 | 2 | 189 | 10 | 28 |
 
 For MISRA C:2025 D3.1, follow a requirement to its group, implementation
 and test paths. For the reverse check, filter by source path and verify
@@ -1576,8 +1576,8 @@ bits and the qualified monitor result after reset (SWS_Dem_01000, H).
 check restored counters. `test_monitor_fdc` verifies rejection without
 calling the monitor. `test_invalid` and the DET checks cover output
 preservation and the service ID. Requirements 00730 and 00844 stay P
-for serial calls and DTR eligibility without storage conditions.
-E24 adds dynamic enable condition checks.
+for serial calls and limited DTR profiles. E24 and E36 check DTR
+eligibility with enable and storage conditions.
 
 E03's `test_monitor_fdc` checks event reads (00204) and an unbound
 monitor (00671). A signed C reader returns every value from −128 to 127.
@@ -1937,6 +1937,18 @@ displacement (00410, 00411, E12's 00412 and 00787). The three interfaces,
 00057, 01363 and 01263 stay P for serial client 0, UDS, one memory set
 and synchronous completion. Readiness group filtering remains open.
 
+E36 covers [event storage conditions](dem.md#event-storage-conditions).
+`test_storage_status`, `test_storage_confirmation` and `test_storage_limit`
+separate test results from pending and confirmed transitions (01309).
+`test_storage_combined`, `test_storage_timer` and `test_storage_threshold`
+exercise group membership, expiry and FDC admission (00459, ECUC_Dem_00731
+and 00769). `test_storage_capture` checks calculated snapshots.
+`test_storage_monitor` covers reinitialization (E25). The serial service
+and trigger coverage stay P (00556, 00455). Tables flatten up to 32
+conditions per event (ECUC_Dem_00728, 00730, 00773 and 00768, P).
+Replacement events are disabled (01086, 01089, CONSTR_06167 and
+ECUC_Dem_00893, N).
+
 E35 covers [runtime switching in RAM](dem.md#changing-availability-in-ram).
 `test_availability_queue` and `test_availability_startup` cover deferred
 commit, cancellation, variant exclusions, UDS bytes, reinitialization
@@ -2077,8 +2089,9 @@ clear completion and ignored callback results (SWS_Dem_00003, 00573,
 00679 through 00682 and 00942). `test_monitor.c` checks RAM-only binding.
 The C function name is covered (ECUC_Dem_00601). Reentrancy and RTE ports
 remain unverified. Notification always precedes clear success
-(SWS_Dem_00256, ECUC_Dem_00632 and 00765, P). Only the first three
-priorities of 01046 are covered. Storage re-enabling is disabled (01113, N).
+(SWS_Dem_00256, ECUC_Dem_00632 and 00765, P). E36 adds storage re-enabling after a
+qualified report (01113, H). Priority 4 loses to restart. The suite
+does not exercise every collision of reasons (01046, P).
 
 In E24, `test_enable_groups` checks initial [event enable conditions](dem.md#event-enable-conditions),
 independent combination members, resumption when all conditions hold,
@@ -2403,6 +2416,7 @@ MemIf remain open.
 | E33 | P | [SWS_Dem_91037][E33] | Reports with monitor data |
 | E34 | P | [SWS_Dem_91040][E34] | Static event availability |
 | E35 | P | [SWS_Dem_01080][E35] | Runtime event availability |
+| E36 | P | [SWS_Dem_00556][E36] | Event storage conditions |
 | V01 | H | [SWS_NvM_00195][V01] | Single-block queue and result |
 
 [E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
@@ -2438,6 +2452,7 @@ MemIf remain open.
 [E33]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=272
 [E34]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=261
 [E35]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=270
+[E36]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=272
 [E16]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=262
 [E14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=263
 [V01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf#page=86

@@ -1418,6 +1418,18 @@ CommandState 的绑定清零，表中保留全部六个 ID。
 零表示未引用组，`5u` 表示同时要求条件 0 和 2。初始掩码及各事件掩码都不得设置
 范围外的位。此预编译配置支持最多 32 个条件。
 
+**事件存储条件。** 启用[运行时存储控制](dem.zh-CN.md#事件存储条件)时，在 `Aosar_DemCycle_Cfg.h` 同时定义
+`AOSAR_DEM_STORAGE_CONDITION_COUNT`（1～32）和 `AOSAR_DEM_STORAGE_INITIAL_MASK`。
+在同一头文件声明 `extern const uint32 Aosar_DemStorageMasks[AOSAR_DEM_EVENT_COUNT];`，
+在 `Aosar_DemCycle_Cfg.c` 中定义。不使用时省略三项。
+
+条件 ID 从 0 连续编号。`DemStorageConditionStatus` 为真时，在初始掩码置对应位。
+按活动事件表顺序将每个 `DemStorageConditionGroupRef` 引用的条件合成掩码。
+例如 `5u` 要求条件 0 和 2 同时满足。零表示无引用组。未用位清零。主机和目标的数量与初始掩码必须一致。
+
+仅用于原生 RAM 状态，DTC 表可选。不要配置替代事件。
+此配置拒绝将存储条件与 NvM、老化、发生次数或循环计数器、配置编号快照、外部扩展记录组合。
+
 [控制 DTC 设置](dem.zh-CN.md#控制-dtc-设置)始终作用于主区。
 用户区的 `DemAffectedByControlDTCSetting`（ECUC_Dem_00993）省略或为真时也受控。
 仅有用户区显式取假时才在 `Aosar_DemDtc_Cfg.h` 定义

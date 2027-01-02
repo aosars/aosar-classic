@@ -582,6 +582,27 @@ _Static_assert(
 #endif /* Condition count in range */
 #endif /* Optional enable conditions */
 
+#if defined(AOSAR_DEM_STORAGE_CONDITION_COUNT) != \
+    defined(AOSAR_DEM_STORAGE_INITIAL_MASK)
+#error "Incomplete Dem storage conditions"
+#elif defined(AOSAR_DEM_STORAGE_CONDITION_COUNT)
+#if ((AOSAR_DEM_STORAGE_CONDITION_COUNT) < 1u) || \
+    ((AOSAR_DEM_STORAGE_CONDITION_COUNT) > 32u)
+#error "Invalid Dem storage condition count"
+#elif defined(AOSAR_NATIVE_DEM_NVM) || defined(AOSAR_DEM_DTC_AGING_COUNT) || \
+    defined(AOSAR_DEM_FREEZE_RECORD_COUNT) || \
+    defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) || \
+    defined(AOSAR_DEM_CYCLE_COUNTERS) || defined(AOSAR_DEM_OCCURRENCE)
+#error "Unsupported Dem storage condition profile"
+#else
+_Static_assert(
+    ((uint64)(AOSAR_DEM_STORAGE_INITIAL_MASK) <
+     ((uint64)1u << (AOSAR_DEM_STORAGE_CONDITION_COUNT))) &&
+        (DEM_TABLE_LENGTH(Aosar_DemStorageMasks) == (AOSAR_DEM_EVENT_COUNT)),
+    "Invalid Dem storage masks");
+#endif /* Supported count and storage profile */
+#endif /* Optional storage conditions */
+
 #ifdef AOSAR_DEM_GENERAL_INTERFACE_SUPPORT
 _Static_assert((AOSAR_DEM_GENERAL_INTERFACE_SUPPORT) == STD_ON,
                "Invalid Dem general interface support");
@@ -784,6 +805,13 @@ static inline boolean Dem_ValidCycles(void)
             return FALSE;
         }
 #endif /* Not all mask bits are valid */
+#if defined(AOSAR_DEM_STORAGE_CONDITION_COUNT) && \
+    ((AOSAR_DEM_STORAGE_CONDITION_COUNT) < 32u)
+        if (Aosar_DemStorageMasks[i] >=
+            ((uint32)1u << (AOSAR_DEM_STORAGE_CONDITION_COUNT))) {
+            return FALSE;
+        }
+#endif /* Not all storage bits are valid */
         if ((rule->EventId != Aosar_DemEvents[i].EventId) ||
             (rule->CycleIndex >= count) ||
             (rule->ConfirmationThreshold == 0u)) {

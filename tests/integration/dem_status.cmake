@@ -19,6 +19,12 @@ set(bad "Invalid native Dem configuration")
 reject_change("${policy}" "${cycle_guard}"
     "${cycle_guard}\n#define AOSAR_DEM_EVENT_AVAILABILITY STD_ON"
     "Runtime event availability requires volatile status or ordered entries")
+string(CONCAT storage "${cycle_guard}\n#include \"Std_Types.h\"\n"
+    "#define AOSAR_DEM_STORAGE_CONDITION_COUNT 1u\n"
+    "#define AOSAR_DEM_STORAGE_INITIAL_MASK 1u\n"
+    "extern const uint32 Aosar_DemStorageMasks[7];")
+reject_change("${policy}" "${cycle_guard}" "${storage}"
+    "Unsupported Dem storage condition profile")
 accept_config()
 # Only ISO 14229-1 is supported. Check before conversion to uint8.
 foreach(format IN ITEMS 0 2 3 4 257)
@@ -783,5 +789,13 @@ run_dem(OFF)
 accept_config()
 change("${policy}" "${cycle_guard}\n#define AOSAR_DEM_EVENT_AVAILABILITY STD_ON"
     "${cycle_guard}")
+file(READ "${cycle}" saved_cycles)
+change("${policy}" "${cycle_guard}" "${storage}")
+file(APPEND "${cycle}"
+    "\nconst uint32 Aosar_DemStorageMasks[7] = { 0u, 0u, 0u, 0u, 0u, 0u, 1u };\n")
+run_dem(OFF)
+accept_config()
+change("${policy}" "${storage}" "${cycle_guard}")
+write_input("${cycle}" "${saved_cycles}")
 check_conditions(OFF)
 check_uds_changes(general)

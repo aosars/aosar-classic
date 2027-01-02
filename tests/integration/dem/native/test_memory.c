@@ -1064,9 +1064,220 @@ static void test_availability_startup(void)
 }
 #endif /* defined(AOSAR_DEM_EVENT_AVAILABILITY) */
 
+#ifdef AOSAR_DEM_STORAGE_CONDITION_COUNT
+#include <Dem_Externals.h>
+
+static unsigned storageCalls;
+static uint8 storageReason;
+
+Std_ReturnType App_DemInitMonitorForService(Dem_InitMonitorReasonType reason)
+{
+    ++storageCalls;
+    storageReason = reason;
+    return E_OK;
+}
+
+static void storage(uint8 id, boolean value)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetStorageCondition(id, value));
+}
+
+static void event_bits(uint16 id, uint8 expected)
+{
+    uint8 bits = 0u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetEventUdsStatus(id, &bits));
+    TEST_ASSERT_EQUAL_UINT8(expected, bits);
+}
+
+static void test_storage_status(void)
+{
+#if (AOSAR_DEM_STORAGE_CONDITION_COUNT) == 32u
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_SetStorageCondition(32u, TRUE));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_SetStorageCondition(255u, FALSE));
+    Dem_Shutdown();
+    Dem_PreInit();
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_SetStorageCondition(0u, TRUE));
+    report(65535u, DEM_EVENT_STATUS_FAILED);
+    Dem_Init(NULL_PTR);
+    Dem_MainFunction();
+    event_bits(65535u, 0x23u);
+    memory(SERVICE, 0u, FALSE);
+#endif /* Invalid calls with DET off */
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    Dem_DebouncingStateType state = 0u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetDebouncingOfEvent(1u, &state));
+    TEST_ASSERT_EQUAL_UINT8(DEM_FINALLY_DEFECTIVE | DEM_TEST_COMPLETE, state);
+    storage(0u, TRUE);
+    Dem_MainFunction();
+    event_bits(1u, 0x23u);
+    memory(PRIMARY, 0u, FALSE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetDebouncingOfEvent(1u, &state));
+    TEST_ASSERT_BITS_HIGH(DEM_DTR_UPDATE, state);
+
+    /* A new result qualifies even with TF high. Closing the condition
+     * before the task cannot revoke that result. */
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    storage(0u, FALSE);
+    Dem_MainFunction();
+    event_bits(1u, 0x27u);
+    resident(GROUP_CODE, TRUE);
+    clear(PRIMARY, GROUP_CODE);
+    fail_event(1u);
+    event_bits(1u, 0x23u);
+    memory(PRIMARY, 0u, FALSE);
+}
+
+static void test_storage_confirmation(void)
+{
+    storage(0u, TRUE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_SetEventConfirmationThresholdCounter(1u, 3u));
+    fail_event(1u);
+    restart(0u);
+    storage(0u, FALSE);
+    fail_event(1u);
+    event_bits(1u, 0x27u);
+    restart(0u);
+    /* The blocked cycle did not add a trip to the old pending bit. */
+    storage(0u, TRUE);
+    fail_event(1u);
+    event_bits(1u, 0x27u);
+    restart(0u);
+    fail_event(1u);
+    event_bits(1u, 0x2fu);
+    storage(0u, FALSE);
+    fail_event(1u);
+    event_bits(1u, 0x2fu);
+    resident(GROUP_CODE, TRUE);
+}
+
+static void test_storage_timer(void)
+{
+    storage(1u, TRUE);
+    report(11u, DEM_EVENT_STATUS_PREFAILED);
+    Dem_MainFunction();
+    storage(1u, FALSE);
+    Dem_MainFunction();
+    Dem_MainFunction();
+    event_bits(11u, 0x23u);
+    resident(SINGLE, FALSE);
+    storage(1u, TRUE);
+    fail_event(11u);
+    event_bits(11u, 0x2fu);
+    resident(SINGLE, TRUE);
+}
+
+static void test_storage_limit(void)
+{
+    storage(0u, TRUE);
+    fail_event(1u);
+    restart(0u);
+    storage(0u, FALSE);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_SetEventConfirmationThresholdCounter(1u, 1u));
+    Dem_MainFunction();
+    event_bits(1u, 0x27u);
+    storage(0u, TRUE);
+    Dem_MainFunction();
+    event_bits(1u, 0x27u);
+    fail_event(1u);
+    event_bits(1u, 0x2fu);
+}
+
+static void test_storage_combined(void)
+{
+    const uint8 last = AOSAR_DEM_STORAGE_CONDITION_COUNT - 1u;
+    storage(last, FALSE);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    report(2u, DEM_EVENT_STATUS_FAILED);
+    storage(last, TRUE);
+    report(2u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    event_bits(1u, 0x23u);
+    event_bits(2u, 0x2fu);
+    resident(GROUP_CODE, TRUE);
+    fail_event(11u);
+    memory(PRIMARY, 1u, FALSE);
+    resident(SINGLE, FALSE);
+    clear(PRIMARY, GROUP_CODE);
+    storage(0u, TRUE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetEnableCondition(0u, FALSE));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK,
+                            Dem_SetEventStatus(1u, DEM_EVENT_STATUS_FAILED));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetEnableCondition(0u, TRUE));
+    fail_event(1u);
+    resident(GROUP_CODE, TRUE);
+}
+
+static void test_storage_monitor(void)
+{
+    storageCalls = 0u;
+    storage(0u, TRUE);
+    storage(1u, TRUE);
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(0u, storageCalls);
+    storage(0u, FALSE);
+    storage(1u, FALSE);
+    report(65535u, DEM_EVENT_STATUS_PASSED);
+    storage(1u, TRUE);
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(0u, storageCalls);
+    storage(0u, TRUE);
+    storage(0u, TRUE);
+    TEST_ASSERT_EQUAL_UINT(0u, storageCalls);
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(1u, storageCalls);
+    TEST_ASSERT_EQUAL_UINT8(DEM_INIT_MONITOR_STORAGE_REENABLED, storageReason);
+    storage(1u, FALSE);
+    fail_event(65535u);
+    memory(SERVICE, 0u, FALSE);
+    storage(1u, TRUE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetCycleQualified(255u));
+    restart(0u);
+    TEST_ASSERT_EQUAL_UINT(2u, storageCalls);
+    TEST_ASSERT_EQUAL_UINT8(DEM_INIT_MONITOR_RESTART, storageReason);
+    fail_event(65535u);
+    memory(SERVICE, 1u, FALSE);
+    memory(PRIMARY, 0u, FALSE);
+}
+
+#ifdef AOSAR_DEM_COUNTER_FDC
+static void test_storage_threshold(void)
+{
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    Dem_MainFunction();
+    memory(PRIMARY, 0u, FALSE);
+    storage(0u, TRUE);
+    Dem_MainFunction();
+    memory(PRIMARY, 0u, FALSE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ResetEventDebounceStatus(
+                                      1u, DEM_DEBOUNCE_STATUS_RESET));
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    Dem_MainFunction();
+    resident(GROUP_CODE, TRUE);
+    event_bits(1u, 0x50u);
+}
+#endif /* defined(AOSAR_DEM_COUNTER_FDC) */
+#endif /* defined(AOSAR_DEM_STORAGE_CONDITION_COUNT) */
+
 int main(void)
 {
     UNITY_BEGIN();
+#ifdef AOSAR_DEM_STORAGE_CONDITION_COUNT
+    RUN_TEST(test_storage_status);
+    RUN_TEST(test_storage_confirmation);
+    RUN_TEST(test_storage_limit);
+    RUN_TEST(test_storage_timer);
+    RUN_TEST(test_storage_combined);
+    RUN_TEST(test_storage_monitor);
+#ifdef AOSAR_DEM_COUNTER_FDC
+    RUN_TEST(test_storage_threshold);
+#endif /* defined(AOSAR_DEM_COUNTER_FDC) */
+    return UNITY_END();
+#endif /* defined(AOSAR_DEM_STORAGE_CONDITION_COUNT) */
 #ifdef AOSAR_DEM_EVENT_AVAILABILITY
     RUN_TEST(test_availability_queue);
     RUN_TEST(test_availability_combined);

@@ -358,8 +358,9 @@ batch. The first applicable reason in the table wins.
 | `DEM_INIT_MONITOR_CLEAR` | 1 | A full clear includes this event |
 | `DEM_INIT_MONITOR_RESTART` | 2 | Its cycle restarts, including a qualified dependent cycle |
 | `DEM_INIT_MONITOR_REENABLED` | 3 | The last enable condition becomes true or DTC setting resumes for the memory |
+| `DEM_INIT_MONITOR_STORAGE_REENABLED` | 4 | Storage resumes after a qualified result while blocked |
 
-The two re-enable triggers are independent. Repeating an unchanged
+These re-enable triggers are independent. Repeating an unchanged
 setting creates no notification. Combined members have separate bindings.
 Unbound events are skipped. Polling the same clear still returns
 `DEM_PENDING` until the clear callbacks return. Callback results cannot
@@ -367,9 +368,8 @@ veto the operation or request retries. Retrying a failed shutdown write
 does not repeat notifications.
 
 Use short, reentrant callbacks. The host serializes dispatch. Avoid
-recursive scheduling or changes to Dem state from callbacks. RTE ports,
-partial clear and storage conditions remain unsupported. The type also
-defines `DEM_INIT_MONITOR_STORAGE_REENABLED` (4) for future use.
+recursive scheduling or changes to Dem state from callbacks. RTE ports
+and partial clear remain unsupported.
 
 ## Event enable conditions
 
@@ -392,6 +392,34 @@ condition, RESET starts at zero and FREEZE retains its value. Direct
 `Dem_Init` after shutdown keeps the current conditions. A new
 `Dem_PreInit` restores the configured defaults. Conditions have no DMC
 storage. The host omits asynchronous dispatch and reentrancy guarantees.
+
+## Event storage conditions
+
+With [RAM storage conditions](bsw-configuration.md#generated-dem-event-tables)
+configured, call `Dem_SetStorageCondition(id, fulfilled)` after Init.
+The call is synchronous. PreInit and shutdown restore the initial mask.
+An invalid phase or ID returns `E_NOT_OK`. Each event needs every condition
+in its own group, including when several events share a DTC.
+
+- Dem checks the group when a test qualifies or crosses an FDC threshold.
+  Changing the mask after a result does not change that decision. For a
+  timer the relevant instant is expiry. Enable conditions and DTC setting
+  still control whether Dem accepts a report.
+- A blocked failure still updates the monitor and test bits. From 0x50
+  it produces 0x23. It cannot set pending or confirmed, increment the
+  confirmation count, allocate a slot or trigger a calculated snapshot.
+  Existing pending and confirmed bits retain their normal clearing rules.
+  A threshold adjustment while blocked changes the limit without
+  confirming a fault.
+- When the last missing condition becomes true, a bound monitor that
+  qualified while blocked receives reason 4 at the next dispatch unless
+  a higher priority reason wins. Dem does not replay results. A new
+  eligible failure can set pending while TF is already high. A calculated
+  snapshot still requires a new combined TF edge.
+
+This serial profile covers RAM entries, internal records and calculated
+snapshots. It omits replacement events and RTE ports. See
+[R26-11 Dem, pp. 128–130](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=128).
 
 ## Controlling DTC setting
 
@@ -463,10 +491,9 @@ FDC. For example, resetting progress clears these bits even when
 | 1 to 126 | `0x01` | `DEM_TEMPORARILY_DEFECTIVE` |
 | 127 | `0x1A` | `DEM_FINALLY_DEFECTIVE`, `DEM_TEST_COMPLETE`, `DEM_DTR_UPDATE` |
 
-The table assumes all enable conditions are met. Otherwise a frozen
-endpoint retains test completion but loses diagnostic test result (DTR)
-update eligibility (`0x08` and `0x0A`, respectively). The host has no
-storage conditions. Reading this bit
+The table assumes all enable and storage conditions are met. Otherwise
+an endpoint retains test completion but loses diagnostic test result (DTR)
+update eligibility (`0x08` and `0x0A`, respectively). Reading this bit
 does not submit a DTR. The query does not advance debounce progress,
 call a monitor reader or write an NvM block. Monitor-internal events,
 an unknown ID, an invalid phase or a null pointer return `E_NOT_OK`
@@ -1796,6 +1823,6 @@ and [NvM](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_N
 specifications extend beyond this serial profile. Multiple Dcm clients,
 additional external reader signatures, physical lamps,
 SHORT and ON_DEMAND modes, OBD
-MIL, migration, storage conditions, FiM, multiple
+MIL, migration, storage conditions with NvM, FiM, multiple
 blocks, MemIf, real media, power interruption and concurrency still
 need implementation or target evidence.

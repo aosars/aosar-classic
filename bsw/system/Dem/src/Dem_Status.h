@@ -34,10 +34,21 @@
 boolean Dem_Available(uint32 index);
 #endif /* defined(AOSAR_DEM_EVENT_AVAILABILITY) */
 
+#ifdef AOSAR_DEM_STORAGE_CONDITION_COUNT
+/** @brief Check all assigned storage conditions for a valid event row. */
+boolean Dem_StorageMet(uint32 index);
+#endif /* defined(AOSAR_DEM_STORAGE_CONDITION_COUNT) */
+
 /** @brief DMC event rows encode the ID separately from history. */
 typedef struct
 {
     Dem_UdsStatusByteType Bits; /**< UDS bits with external WIR only. */
+#ifdef AOSAR_DEM_STORAGE_CONDITION_COUNT
+    boolean CountFailure; /**< Storage permitted on a failure this cycle. */
+#ifdef AOSAR_DEM_INIT_MONITOR_COUNT
+    boolean Reported; /**< Qualified while a storage condition was false. */
+#endif /* defined(AOSAR_DEM_INIT_MONITOR_COUNT) */
+#endif /* defined(AOSAR_DEM_STORAGE_CONDITION_COUNT) */
 #ifdef AOSAR_DEM_EVENT_AVAILABILITY
     boolean Unavailable; /**< Committed runtime exclusion. */
 #endif /* defined(AOSAR_DEM_EVENT_AVAILABILITY) */

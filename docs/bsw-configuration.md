@@ -1837,6 +1837,23 @@ requires both conditions 0 and 2. All bits beyond the configured count
 must be clear in both the initial and event masks. This pre-compile
 profile supports at most 32 conditions.
 
+**Event storage conditions.** For [runtime storage control](dem.md#event-storage-conditions), define
+`AOSAR_DEM_STORAGE_CONDITION_COUNT` (1–32) and
+`AOSAR_DEM_STORAGE_INITIAL_MASK` together in `Aosar_DemCycle_Cfg.h`.
+Declare `extern const uint32 Aosar_DemStorageMasks[AOSAR_DEM_EVENT_COUNT];`
+there and define it in `Aosar_DemCycle_Cfg.c`. Omit all three when unused.
+
+Number conditions consecutively from zero. Set bit *i* of the initial
+mask for a true `DemStorageConditionStatus` on ID *i*. In active event
+table order, encode each `DemStorageConditionGroupRef` as the union of
+its referenced bits. For example, `5u` requires IDs 0 and 2. Zero means
+no group. Clear unused bits. Match host and target count and initial mask.
+
+Use native RAM status with or without a DTC table. Do not configure
+replacement events. This profile rejects NvM, aging, occurrence and
+cycle counters, configured snapshot numbers and external extended
+records with storage conditions.
+
 [Control of DTC setting](dem.md#controlling-dtc-setting) always applies
 to primary memory. It also applies to user memories with
 `DemAffectedByControlDTCSetting` (ECUC_Dem_00993) absent or true.

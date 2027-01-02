@@ -57,6 +57,9 @@
 typedef struct
 {
     boolean Failed;  /**< At least one failure in this batch. */
+#ifdef AOSAR_DEM_STORAGE_CONDITION_COUNT
+    boolean StoreFailed; /**< At least one failure eligible for storage. */
+#endif /* defined(AOSAR_DEM_STORAGE_CONDITION_COUNT) */
     boolean Passed;  /**< Last qualified result was passed. */
     boolean Reset;   /**< Clear TF before later results, without a pass. */
     boolean ResetProgress; /**< Still to reset before the next step or tick. */
@@ -293,6 +296,9 @@ static Dem_MonitorDataType Dem_TimerWord[AOSAR_DEM_EVENT_COUNT];
 #endif /* defined(DEM_MONITOR_READERS) */
 #endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
 static Dem_UpdateType Dem_Pending[AOSAR_DEM_EVENT_COUNT];
+#ifdef AOSAR_DEM_STORAGE_CONDITION_COUNT
+static uint32 Dem_StorageConditions;
+#endif /* defined(AOSAR_DEM_STORAGE_CONDITION_COUNT) */
 /* The cycle count means idle, even with cycle ID 255 in use. */
 static uint32 Dem_Restart;
 #ifdef AOSAR_NATIVE_DEM_DTC
@@ -532,6 +538,9 @@ static void Dem_InitAvailability(void)
 
 void Dem_StatusPreInit(void)
 {
+#ifdef AOSAR_DEM_STORAGE_CONDITION_COUNT
+    Dem_StorageConditions = AOSAR_DEM_STORAGE_INITIAL_MASK;
+#endif /* defined(AOSAR_DEM_STORAGE_CONDITION_COUNT) */
 #ifdef AOSAR_DEM_MONITOR_DATA_COUNT
     for (uint32 i = 0u; i < (AOSAR_DEM_MONITOR_DATA_COUNT); ++i) {
         Dem_Words[i][0] = 0u;
@@ -856,11 +865,66 @@ Std_ReturnType Dem_GetCycleQualified(uint8 OperationCycleId,
     return E_OK;
 }
 
+#ifdef AOSAR_DEM_STORAGE_CONDITION_COUNT
+boolean Dem_StorageMet(uint32 index)
+{
+    const uint32 required = Aosar_DemStorageMasks[index];
+    return (Dem_StorageConditions & required) == required;
+}
+
+Std_ReturnType Dem_SetStorageCondition(uint8 StorageConditionID,
+                                       boolean ConditionFulfilled)
+{
+    if (!Dem_Ready(0x38u, FALSE)) {
+        return E_NOT_OK;
+    }
+    if (StorageConditionID >= (AOSAR_DEM_STORAGE_CONDITION_COUNT)) {
+        Dem_Error(0x38u, DEM_E_PARAM_DATA);
+        return E_NOT_OK;
+    }
+    const uint32 bit = (uint32)1u << StorageConditionID;
+    if (ConditionFulfilled) {
+#ifdef AOSAR_DEM_INIT_MONITOR_COUNT
+        /* SWS_Dem_01113. Only the last missing bit fulfills the group. */
+        if ((Dem_StorageConditions & bit) == 0u) {
+            for (uint32 i = 0u; i < (AOSAR_DEM_INIT_MONITOR_COUNT); ++i) {
+                const uint32 event = Aosar_DemInitMonitorIndices[i];
+                if (Dem_History[event].Reported &&
+                    ((Aosar_DemStorageMasks[event] &
+                      ~Dem_StorageConditions) == bit)) {
+                    Dem_History[event].Reported = FALSE;
+                    Dem_RequestMonitorInit(event,
+                                           DEM_INIT_MONITOR_STORAGE_REENABLED);
+                }
+            }
+        }
+#endif /* defined(AOSAR_DEM_INIT_MONITOR_COUNT) */
+        Dem_StorageConditions |= bit;
+    } else {
+        Dem_StorageConditions &= ~bit;
+    }
+    return E_OK;
+}
+#endif /* defined(AOSAR_DEM_STORAGE_CONDITION_COUNT) */
+
+/* SWS_Dem_01309. The monitor may fail before storage becomes possible. */
+static boolean Dem_FailureForStorage(const Dem_UpdateType *update)
+{
+#ifdef AOSAR_DEM_STORAGE_CONDITION_COUNT
+    return update->StoreFailed;
+#else
+    return update->Failed;
+#endif /* defined(AOSAR_DEM_STORAGE_CONDITION_COUNT) */
+}
+
 /* Count a failure in this cycle only if it is still pending. */
 static uint32 Dem_PriorTrips(const Dem_HistoryType *state)
 {
     const uint8 failure = DEM_UDS_STATUS_TFTOC | DEM_UDS_STATUS_PDTC;
     boolean counted = (state->Bits & failure) == failure;
+#ifdef AOSAR_DEM_STORAGE_CONDITION_COUNT
+    counted = counted && state->CountFailure;
+#endif /* defined(AOSAR_DEM_STORAGE_CONDITION_COUNT) */
 #ifdef AOSAR_DEM_DTC_AGING_COUNT
     if (state->Retired) {
         counted = FALSE;
@@ -1212,20 +1276,6 @@ static void Dem_TripReport(uint32 event, uint8 report)
             return;
         }
     }
-    Dem_TripType *trip = &Dem_Trips[dtc];
-#ifdef DEM_MONITOR_READERS
-    if (((report == DEM_TRIP_FDC) || (report == DEM_TRIP_FAIL)) &&
-        ((trip->Flags & report) == 0u)) {
-        Dem_BindWord(event, dtc, report);
-    }
-#endif /* defined(DEM_MONITOR_READERS) */
-#ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
-    /* SWS_Dem_01308. A report is independent of a combined TF edge. */
-    if ((report == DEM_TRIP_FAIL) && (trip->Failures < 65535u) &&
-        Dem_FrameRequested(dtc, DEM_FRAME_EVERY)) {
-        ++trip->Failures;
-    }
-#endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
     boolean rise = FALSE;
     const boolean falling = (report == DEM_TRIP_PASS) ||
                             (report == DEM_TRIP_RESET);
@@ -1241,6 +1291,27 @@ static void Dem_TripReport(uint32 event, uint8 report)
             /* The member retained its result. */
         }
     }
+#ifdef AOSAR_DEM_STORAGE_CONDITION_COUNT
+    /* SWS_Dem_00455. Keep combined TF accurate, but do not queue an
+     * admission, sample or FDC crossing for a blocked report. */
+    if (!Dem_StorageMet(event)) {
+        return;
+    }
+#endif /* defined(AOSAR_DEM_STORAGE_CONDITION_COUNT) */
+    Dem_TripType *trip = &Dem_Trips[dtc];
+#ifdef DEM_MONITOR_READERS
+    if (((report == DEM_TRIP_FDC) || (report == DEM_TRIP_FAIL)) &&
+        ((trip->Flags & report) == 0u)) {
+        Dem_BindWord(event, dtc, report);
+    }
+#endif /* defined(DEM_MONITOR_READERS) */
+#ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
+    /* SWS_Dem_01308. A report is independent of a combined TF edge. */
+    if ((report == DEM_TRIP_FAIL) && (trip->Failures < 65535u) &&
+        Dem_FrameRequested(dtc, DEM_FRAME_EVERY)) {
+        ++trip->Failures;
+    }
+#endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
 #ifdef AOSAR_DEM_DTC_AGING_COUNT
     if ((report == DEM_TRIP_PASS) && ((trip->Flags & DEM_TRIP_FDC) != 0u)) {
         trip->Flags |= DEM_TRIP_AFTER_FDC;
@@ -1370,7 +1441,13 @@ Dem_SetEventConfirmationThresholdCounter(Dem_EventIdType EventId,
     }
     Dem_UpdateType *update = &Dem_Pending[i];
     update->Threshold = FailureCycleCounterThreshold;
-    if (update->Failed) {
+#ifdef AOSAR_DEM_STORAGE_CONDITION_COUNT
+    if (!Dem_StorageMet(i)) {
+        /* Keep the new threshold without confirming a blocked trip. */
+        return E_OK;
+    }
+#endif /* defined(AOSAR_DEM_STORAGE_CONDITION_COUNT) */
+    if (Dem_FailureForStorage(update)) {
         update->FailureLimit =
             Dem_LowerLimit(update->FailureLimit, FailureCycleCounterThreshold);
     } else {
@@ -1403,8 +1480,22 @@ boolean Dem_Record(uint32 index, boolean failed)
 {
     Dem_UpdateType *update = &Dem_Pending[index];
     const Dem_HistoryType *state = &Dem_History[index];
+#ifdef AOSAR_DEM_STORAGE_CONDITION_COUNT
+    const boolean permitted = Dem_StorageMet(index);
+#ifdef AOSAR_DEM_INIT_MONITOR_COUNT
+    if (!permitted) {
+        Dem_History[index].Reported = TRUE;
+    }
+#endif /* defined(AOSAR_DEM_INIT_MONITOR_COUNT) */
+#endif /* defined(AOSAR_DEM_STORAGE_CONDITION_COUNT) */
     if (failed) {
-        if (!update->Failed) {
+#ifdef AOSAR_DEM_STORAGE_CONDITION_COUNT
+        const boolean first = permitted && !update->StoreFailed;
+        update->StoreFailed = update->StoreFailed || permitted;
+#else
+        const boolean first = !update->Failed;
+#endif /* defined(AOSAR_DEM_STORAGE_CONDITION_COUNT) */
+        if (first) {
             update->Original = update->Threshold == 0u;
             update->FailureLimit = update->Threshold;
         }
@@ -1481,7 +1572,8 @@ static void Dem_Apply(uint32 i)
     /* Displacement clears pending but cannot start a new lamp cycle. */
     const boolean firstFailure = (state->Bits & DEM_UDS_STATUS_TFTOC) == 0u;
 #endif /* defined(AOSAR_DEM_INDICATOR_LINK_COUNT) */
-    const boolean confirms = Dem_Confirms(i, update->Failed);
+    const boolean store = Dem_FailureForStorage(update);
+    const boolean confirms = Dem_Confirms(i, store);
 #ifdef DEM_STATUS_NOTIFY
     /* Avoid scanning indicator bindings twice for idle events. */
     if (!update->Failed && !update->Passed && !update->Reset && !confirms &&
@@ -1509,7 +1601,13 @@ static void Dem_Apply(uint32 i)
             (0xffu ^ (DEM_UDS_STATUS_TNCSLC | DEM_UDS_STATUS_TNCTOC));
         if (update->Failed) {
             state->Bits |= DEM_UDS_STATUS_TF | DEM_UDS_STATUS_TFTOC |
-                           DEM_UDS_STATUS_PDTC | DEM_UDS_STATUS_TFSLC;
+                           DEM_UDS_STATUS_TFSLC;
+            if (store) {
+                state->Bits |= DEM_UDS_STATUS_PDTC;
+#ifdef AOSAR_DEM_STORAGE_CONDITION_COUNT
+                state->CountFailure = TRUE;
+#endif /* defined(AOSAR_DEM_STORAGE_CONDITION_COUNT) */
+            }
         }
         if (update->Passed && Dem_AllowsPass(i)) {
             state->Bits &= (0xffu ^ DEM_UDS_STATUS_TF);
@@ -2085,6 +2183,9 @@ static void Dem_RestartCycles(void)
             if ((state->Bits & DEM_UDS_STATUS_TFTOC) != 0u) {
                 if (((state->Bits & DEM_UDS_STATUS_CDTC) == 0u) &&
                     ((state->Bits & DEM_UDS_STATUS_PDTC) != 0u)
+#ifdef AOSAR_DEM_STORAGE_CONDITION_COUNT
+                    && state->CountFailure
+#endif /* defined(AOSAR_DEM_STORAGE_CONDITION_COUNT) */
 #ifdef AOSAR_DEM_DTC_AGING_COUNT
                     && !state->Retired
 #endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
@@ -2104,6 +2205,9 @@ static void Dem_RestartCycles(void)
             } else {
                 /* Untested cycles do not interrupt confirmation progress. */
             }
+#ifdef AOSAR_DEM_STORAGE_CONDITION_COUNT
+            state->CountFailure = FALSE;
+#endif /* defined(AOSAR_DEM_STORAGE_CONDITION_COUNT) */
             state->Bits &= (0xffu ^ DEM_UDS_STATUS_TFTOC);
             state->Bits |= DEM_UDS_STATUS_TNCTOC;
             Dem_ResetMonitor(i, FALSE);
@@ -3823,6 +3927,9 @@ static void Dem_ClearEventHistory(uint32 index)
     state->Retired = FALSE;
 #endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
     state->Previous = 0u;
+#ifdef AOSAR_DEM_STORAGE_CONDITION_COUNT
+    state->CountFailure = FALSE;
+#endif /* defined(AOSAR_DEM_STORAGE_CONDITION_COUNT) */
 #ifdef AOSAR_DEM_FDC_MAXIMA
     /* SWS_Dem_00794, 01203. Release both with the selected data. */
     state->CycleMax = 0u;

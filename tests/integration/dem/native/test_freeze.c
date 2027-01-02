@@ -2305,9 +2305,42 @@ static void test_availability_restore(void)
 }
 #endif /* Runtime availability and persistent prestorage */
 
+#ifdef AOSAR_DEM_STORAGE_CONDITION_COUNT
+static void test_storage_capture(void)
+{
+    fail_event(1u);
+    memory(PRIMARY, 0u, FALSE);
+    start_filter(0u);
+    TEST_ASSERT_EQUAL_UINT(0u, calls);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetStorageCondition(0u, TRUE));
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetStorageCondition(0u, FALSE));
+    Dem_MainFunction();
+    const unsigned captured = calls;
+    TEST_ASSERT_NOT_EQUAL(0u, captured);
+    expect_group(2u, 1u, 0x12u, 0x34u, 0x56u);
+    voltage = 0x45u;
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    fail_event(1u);
+    TEST_ASSERT_EQUAL_UINT(captured, calls);
+    expect_group(1u, 1u, 0x12u, 0x34u, 0x56u);
+    start_filter(1u);
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    fail_event(2u);
+    TEST_ASSERT_TRUE(calls > captured);
+    start_filter(2u);
+    expect_group(1u, 2u, 0x45u, 0x34u, 0x56u);
+}
+#endif /* defined(AOSAR_DEM_STORAGE_CONDITION_COUNT) */
+
 int main(void)
 {
     UNITY_BEGIN();
+#ifdef AOSAR_DEM_STORAGE_CONDITION_COUNT
+    RUN_TEST(test_storage_capture);
+    return UNITY_END();
+#endif /* defined(AOSAR_DEM_STORAGE_CONDITION_COUNT) */
 #ifdef AOSAR_DEM_EVENT_AVAILABILITY
 #ifdef AOSAR_DEM_PRESTORE_NVM_COUNT
     RUN_TEST(test_availability_restore);

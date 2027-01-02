@@ -1300,16 +1300,16 @@ Std_ReturnType Dem_GetDebouncingOfEvent(Dem_EventIdType EventId,
     } else {
         /* Zero FDC has no direction or completion bits. */
     }
-    /* SWS_Dem_01000. A frozen endpoint can still show TEST_COMPLETE
-     * while an unfulfilled condition prevents DTR updates. */
-    if ((state & DEM_TEST_COMPLETE) != 0u) {
+    /* SWS_Dem_01000. Completion alone cannot authorize DTR updates. */
+    boolean permitted = (state & DEM_TEST_COMPLETE) != 0u;
 #ifdef AOSAR_DEM_ENABLE_CONDITION_COUNT
-        if (Dem_ConditionsMet(index)) {
-            state |= DEM_DTR_UPDATE;
-        }
-#else
-        state |= DEM_DTR_UPDATE;
+    permitted = permitted && Dem_ConditionsMet(index);
 #endif /* defined(AOSAR_DEM_ENABLE_CONDITION_COUNT) */
+#ifdef AOSAR_DEM_STORAGE_CONDITION_COUNT
+    permitted = permitted && Dem_StorageMet(index);
+#endif /* defined(AOSAR_DEM_STORAGE_CONDITION_COUNT) */
+    if (permitted) {
+        state |= DEM_DTR_UPDATE;
     }
     *DebouncingState = state;
     return E_OK;

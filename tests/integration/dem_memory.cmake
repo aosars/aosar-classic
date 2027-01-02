@@ -25,6 +25,67 @@ configure_cross()
 accept_config()
 check_clear_allowed(OFF)
 
+# Event table rows 0 and 1 share a primary DTC. Row 6 uses the same
+# number in user memory and requires both low bits.
+function(storage_conditions det last count)
+    foreach(input IN ITEMS policy cycle dtc h c)
+        file(READ "${${input}}" saved_${input})
+    endforeach()
+    configure_file("${fixture}/Dem_Externals.h"
+        "${ecu}/include/Dem_Externals.h" COPYONLY)
+    set(total "#define AOSAR_DEM_STORAGE_CONDITION_COUNT ${count}u")
+    set(initial "#define AOSAR_DEM_STORAGE_INITIAL_MASK ${last}")
+    set(rows "Aosar_DemStorageMasks")
+    string(CONCAT flags "${cycle_guard}\n#include \"Std_Types.h\"\n"
+        "${total}\n${initial}\nextern const uint32 ${rows}[7];\n"
+        "#define AOSAR_DEM_ENABLE_CONDITION_COUNT 1u\n"
+        "#define AOSAR_DEM_ENABLE_INITIAL_MASK 1u\n"
+        "extern const uint32 Aosar_DemEnableMasks[7];\n"
+        "#define AOSAR_DEM_INIT_MONITOR_COUNT 1u\n"
+        "extern const uint16 Aosar_DemInitMonitorIndices[1];")
+    change("${policy}" "${cycle_guard}" "${flags}")
+    file(APPEND "${cycle}"
+        "\nconst uint16 Aosar_DemInitMonitorIndices[1] = { 6u };\n"
+        "const uint32 Aosar_DemEnableMasks[7] = { 1u, 0u, 0u, 0u, 0u, 0u, 0u };\n"
+        "const uint32 ${rows}[7] = { 1u, ${last}, 2u, 0u, 0u, 0u, 3u };\n")
+    if(det)
+        change("${ecu}/src/CanIf_Cfg.c" ".CanId = 0x321u"
+            ".CanId = AOSAR_CAN_FD_FLAG | 0x321u")
+        enable_fdc()
+    endif()
+    run_dem(${det})
+    accept_config()
+    if(det)
+        reject_change("${cycle}" "1u, ${last}, 2u" "1u, 8u, 2u" "${bad}")
+        change("${ecu}/src/CanIf_Cfg.c" ".CanId = AOSAR_CAN_FD_FLAG | 0x321u"
+            ".CanId = 0x321u")
+    else()
+        reject_change("${policy}" "${initial}" "" "Incomplete Dem storage conditions")
+        foreach(n IN ITEMS 0 33)
+            reject_change("${policy}" "${total}"
+                "#define AOSAR_DEM_STORAGE_CONDITION_COUNT ${n}u"
+                "Invalid Dem storage condition count")
+        endforeach()
+        reject_change("${policy}" "${initial}"
+            "#define AOSAR_DEM_STORAGE_INITIAL_MASK 0x100000000ULL"
+            "Invalid Dem storage masks")
+        if(cross)
+            reject_target("${policy}" "${initial}"
+                "#define AOSAR_DEM_STORAGE_INITIAL_MASK 0u"
+                "Inconsistent AOSAR_DEM_STORAGE_INITIAL_MASK")
+            reject_target("${policy}" "extern const uint32 ${rows}[7];"
+                "extern const uint16 ${rows}[7];" "Invalid Dem storage mask type")
+        endif()
+    endif()
+    foreach(input IN ITEMS policy cycle dtc h c)
+        write_input("${${input}}" "${saved_${input}}")
+    endforeach()
+    accept_config()
+endfunction()
+storage_conditions(OFF 0x80000000u 32)
+storage_conditions(ON 4u 3)
+
+
 # Availability changes run with volatile state, with or without
 # permanent exclusions and explicit client suppression.
 function(runtime_availability det)
