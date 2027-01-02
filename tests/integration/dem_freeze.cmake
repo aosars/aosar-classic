@@ -444,6 +444,19 @@ change("${dtc}" "3u, 0xffu" "1u, 0xffu")
 file(REMOVE "${block}" "${slots}")
 run_dem(OFF)
 
+# Blocked TF edges neither allocate a slot nor refresh a stored sample.
+file(READ "${cycle}" saved_cycles)
+string(CONCAT storage "${cycle_guard}\n#include \"Std_Types.h\"\n"
+    "#define AOSAR_DEM_STORAGE_CONDITION_COUNT 1u\n"
+    "#define AOSAR_DEM_STORAGE_INITIAL_MASK 0u\n"
+    "extern const uint32 Aosar_DemStorageMasks[7];")
+change("${policy}" "${cycle_guard}" "${storage}")
+file(APPEND "${cycle}"
+    "\nconst uint32 Aosar_DemStorageMasks[7] = { 1u, 0u, 0u, 0u, 0u, 0u, 0u };\n")
+multiple_records(0 0 ON 269)
+change("${policy}" "${storage}" "${cycle_guard}")
+write_input("${cycle}" "${saved_cycles}")
+
 # One candidate per member. A disabled member must release its own
 # slot and receive no notification for the surviving member's record.
 file(READ "${keys}" old_keys)

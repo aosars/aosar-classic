@@ -120,6 +120,10 @@ _Static_assert(AOSAR_TYPE_IS(&Aosar_DemInitMonitorIndices[0], const uint16 *),
 _Static_assert(AOSAR_TYPE_IS(&Aosar_DemEnableMasks[0], const uint32 *),
                "Invalid Dem enable mask type");
 #endif /* defined(AOSAR_DEM_ENABLE_CONDITION_COUNT) */
+#ifdef AOSAR_DEM_STORAGE_CONDITION_COUNT
+_Static_assert(AOSAR_TYPE_IS(&Aosar_DemStorageMasks[0], const uint32 *),
+               "Invalid Dem storage mask type");
+#endif /* defined(AOSAR_DEM_STORAGE_CONDITION_COUNT) */
 #ifdef AOSAR_DEM_COUNTER_FDC
 _Static_assert(((AOSAR_DEM_COUNTER_FDC) == STD_ON) &&
                    AOSAR_TYPE_IS(&Aosar_DemCounterClasses[0].FdcThreshold,

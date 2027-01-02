@@ -112,6 +112,11 @@ int main(void)
     if (Dem_ResetMonitorStatus(65535u) != E_OK) {
         return 1;
     }
+#ifdef AOSAR_DEM_STORAGE_CONDITION_COUNT
+    if (Dem_SetStorageCondition(0u, FALSE) != E_OK) {
+        return 1;
+    }
+#endif /* defined(AOSAR_DEM_STORAGE_CONDITION_COUNT) */
     if (Dem_SetEventStatus(65535u, DEM_EVENT_STATUS_FAILED) != E_OK) {
         return 1;
     }
@@ -161,6 +166,13 @@ int main(void)
         return 1;
     }
 #endif /* defined(AOSAR_DEM_GENERAL_UDS_CHANGE) */
+#ifdef AOSAR_DEM_STORAGE_CONDITION_COUNT
+    Dem_MainFunction();
+    uint8 bits = 0u;
+    if ((Dem_GetEventUdsStatus(65535u, &bits) != E_OK) || (bits != 0x23u)) {
+        return 1;
+    }
+#endif /* defined(AOSAR_DEM_STORAGE_CONDITION_COUNT) */
     Dem_Shutdown();
 #ifdef AOSAR_DEM_GENERAL_UDS_CHANGE
     if ((udsChanges != 1u) || !validUds) {

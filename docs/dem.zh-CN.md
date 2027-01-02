@@ -260,15 +260,15 @@ Dem 状态或递归调用调度函数。其他事件和存储条目可能尚未�
 | `DEM_INIT_MONITOR_CLEAR` | 1 | 完整清除范围包含该事件 |
 | `DEM_INIT_MONITOR_RESTART` | 2 | 事件所属循环实际重启，包括已取得资格的从属循环 |
 | `DEM_INIT_MONITOR_REENABLED` | 3 | 最后一项使能条件满足，或所属存储区恢复 DTC 设置 |
+| `DEM_INIT_MONITOR_STORAGE_REENABLED` | 4 | 存储受限期间有判定结果，随后全部存储条件恢复 |
 
-两种重新使能操作分别触发通知。重复设置相同的值没有新的触发。
+各类恢复操作分别触发通知。重复设置相同的值没有新的触发。
 组合码的成员独立通知。未绑定的事件跳过。清除回调返回前，
 轮询同一清除请求仍得到 `DEM_PENDING`。回调返回值不会撤销操作或要求重试。
 关机写入失败后再次保存不会重复通知。
 
 回调应短小、可重入。主机按串行模式调度，禁止从回调中递归调度或更改 Dem 状态。
-未支持 RTE 端口、部分清除和存储条件。`DEM_INIT_MONITOR_STORAGE_REENABLED`
-（4）仅提供类型常量。
+暂不支持 RTE 端口和部分清除。
 
 ## 事件使能条件
 
@@ -286,6 +286,24 @@ Dem 状态或递归调用调度函数。其他事件和存储条目可能尚未�
 RESET 从零开始，FREEZE 保留原值。直接在关机后调用 `Dem_Init` 沿用当前条件，
 再次调用 `Dem_PreInit` 则恢复配置初值。条件本身不写入 DMC。
 串行主机不提供异步调度或可重入保证。
+
+## 事件存储条件
+
+配置 [RAM 存储条件](bsw-configuration.zh-CN.md#配置器生成的-dem-事件表)后，在 Init 之后调用
+`Dem_SetStorageCondition(id, fulfilled)`。设置同步生效。PreInit 和关机恢复初始掩码。
+阶段或 ID 无效时返回 `E_NOT_OK`。每个事件都要求本组全部条件满足，组合码的各成员独立判断。
+
+- 在判定结果或 FDC 越阈时检查条件。之后改变掩码不影响已作出的决定。计时去抖以到期时为准。
+  使能条件和 DTC 设置仍决定能否受理上报。
+- 存储受限期间判定失败仍更新监测器和测试位，初值 0x50 变为 0x23。不能新置待决或确认位、
+  增加确认计数、入槽或触发计算编号快照。原有待决和确认位仍按正常规则清除。
+  此时调整确认阈值只改变限值，不触发确认。
+- 最后一项条件满足时，受限期间有判定结果且已绑定的监测器在下一次分发收到原因 4，
+  更高优先级的原因优先。恢复条件不回放结果。TF 仍置位时，新一次允许存储的失败可置待决位。
+  计算编号快照仍要求组合 TF 出现新的上升沿。
+
+串行主机覆盖 RAM 条目、内部记录和计算编号快照，暂不支持替代事件和 RTE 端口。
+参见 [R26-11 Dem 第 128～130 页](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=128)。
 
 ## 控制 DTC 设置
 
@@ -341,8 +359,8 @@ DMC 布局不变。现在存储事件可在 TF 已清零、TNCTOC 置位时保�
 | 1～126 | `0x01` | `DEM_TEMPORARILY_DEFECTIVE` |
 | 127 | `0x1A` | `DEM_FINALLY_DEFECTIVE`、`DEM_TEST_COMPLETE`、`DEM_DTR_UPDATE` |
 
-上表假设使能条件均满足。否则，冻结在端点时仍保留测试完成位，但不允许更新诊断测试结果（DTR），
-对应值为 `0x08` 和 `0x0A`。主机未实现存储条件。
+上表假设使能和存储条件均满足。否则，处于端点时仍保留测试完成位，但不允许更新诊断测试结果（DTR），
+对应值为 `0x08` 和 `0x0A`。
 读取该位不会提交 DTR。查询不推进去抖、不调用监测器读取函数，也不写 NvM 块。
 关闭 DET 时，监测器内部去抖、未知事件、无效阶段或空指针均返回 `E_NOT_OK`。
 失败保留输出。需要监测器提供的 FDC 时使用 `Dem_GetFaultDetectionCounter`。
@@ -1296,5 +1314,5 @@ Generic 编译相同的表。两套零计数槽样例中的事件 65535 需要�
 [R26-11 Dem](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf)
 和 [NvM](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf)
 还涉及多 Dcm 客户端、其他外部读取签名、物理灯、
-SHORT 和 ON_DEMAND 模式、OBD MIL、迁移、存储条件、FiM、多块、MemIf、
+SHORT 和 ON_DEMAND 模式、OBD MIL、迁移、带 NvM 的存储条件、FiM、多块、MemIf、
 真实介质、掉电和并发。这些能力仍需开发或在目标端验证。

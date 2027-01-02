@@ -13,8 +13,8 @@
 
 ## 矩阵读法
 
-1981 个独立条目涵盖 327 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
-ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。233 个主机绑定按定义去重，
+1995 个独立条目涵盖 328 个服务、回调和调度接口定义，以及选取的行为、类型、约束、
+ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调。234 个主机绑定按定义去重，
 多个实例只计一次。这些数量不能换算为合规率。未列出的条款仍待评审。
 
 | 模块 | 条目 | 接口定义 | 主机绑定 | H | P | D | G | V | N |
@@ -27,14 +27,14 @@ ECUC 配置与 BSW 通用要求。接口定义包含配置变体和用户回调�
 | Det | 36 | 6 | 6 | 17 | 7 | 0 | 7 | 3 | 2 |
 | SchM | 39 | 18 | 2 | 10 | 3 | 0 | 23 | 3 | 0 |
 | CanSM | 71 | 17 | 17 | 57 | 12 | 0 | 0 | 2 | 0 |
-| Dem | 647 | 75 | 75 | 373 | 256 | 1 | 8 | 0 | 9 |
+| Dem | 661 | 76 | 76 | 378 | 262 | 1 | 8 | 0 | 12 |
 | NvM | 16 | 5 | 5 | 8 | 8 | 0 | 0 | 0 | 0 |
 | ComM | 62 | 15 | 14 | 48 | 13 | 0 | 1 | 0 | 0 |
 | Nm | 17 | 14 | 14 | 4 | 13 | 0 | 0 | 0 | 0 |
 | CanNm | 30 | 13 | 12 | 25 | 4 | 0 | 1 | 0 | 0 |
 | OsekNm | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | 跨模块 | 96 | 0 | 0 | 58 | 29 | 0 | 7 | 2 | 0 |
-| 合计 | 1981 | 327 | 233 | 1317 | 438 | 2 | 189 | 10 | 25 |
+| 合计 | 1995 | 328 | 234 | 1322 | 444 | 2 | 189 | 10 | 28 |
 
 核查 MISRA C:2025 D3.1 时，按条目查组、实现和测试，反向按源码路径筛选，
 对照契约确认具体行为。变更评审还应覆盖辅助函数和被裁剪的路径。
@@ -1216,7 +1216,7 @@ E03 的 `test_debouncing` 核对[去抖状态](dem.zh-CN.md#读取去抖状态)�
 （SWS_Dem_01000，H）。`test_timers` 覆盖全部 256 个 FDC 值，`test_counters` 和
 `test_retry` 核对恢复的计数。`test_monitor_fdc` 确认查询被拒绝且不调用监测器。
 `test_invalid` 与 DET 测试检查错误输出和服务 ID。00730 和 00844 保留 P，主机串行调用，
-E24 补测了动态使能条件，未覆盖存储条件下的 DTR 更新。
+DTR 支持范围有限。E24 和 E36 验证使能和存储条件下的 DTR 更新资格。
 
 E03 的 `test_monitor_fdc` 验证按事件读取（00204）、未绑定监测器（00671）以及
 同步 C 函数返回 −128～127 的所有值。回调声明（00263）、监测器取值（E22 的 00264）、
@@ -1484,6 +1484,14 @@ E22 覆盖 [UDS DTC 状态筛选](dem.zh-CN.md#uds-dtc-状态筛选)。
 00412 和 00787）。三个接口及 00057、01363、01263 保留 P，限串行客户端 0、UDS、
 单个存储区集合和同步完成。就绪组筛选尚未实现。
 
+E36 覆盖[事件存储条件](dem.zh-CN.md#事件存储条件)。
+`test_storage_status`、`test_storage_confirmation` 和 `test_storage_limit` 区分测试结果与待决、确认位置位（01309）。
+`test_storage_combined`、`test_storage_timer` 和 `test_storage_threshold` 覆盖条件组、计时到期和 FDC 入槽
+（00459、ECUC_Dem_00731 和 00769）。`test_storage_capture` 核对计算编号快照。
+`test_storage_monitor` 验证监测器重新初始化（E25）。串行接口和存储触发覆盖保留 P（00556、00455）。
+逐事件掩码支持最多 32 个条件（ECUC_Dem_00728、00730、00773 和 00768，P）。
+未启用替代事件（01086、01089、CONSTR_06167 和 ECUC_Dem_00893，N）。
+
 E35 覆盖[在 RAM 中切换可用性](dem.zh-CN.md#在-ram-中切换可用性)。
 `test_availability_queue` 和 `test_availability_startup` 验证异步提交、取消请求、
 变体排除、UDS 字节、重新初始化和关机（01302、01345、01110、01111、01230）。
@@ -1582,8 +1590,8 @@ E25 的 `test_init_edges` 和 `test_init_priority` 核对[监测器重新初始�
 包括使能组和 DTC 设置恢复、循环重启、组合成员、清除返回时机以及回调返回值不参与决策
 （SWS_Dem_00003、00573、00679～00682、00942）。`test_monitor.c` 验证纯 RAM 绑定。
 同步 C 函数（ECUC_Dem_00601）已验证，未验证可重入性和 RTE 端口，且清除时机固定为
-先通知再返回成功（SWS_Dem_00256、ECUC_Dem_00632、00765，P）。01046 仅覆盖前三种
-优先级，存储条件恢复通知未启用（01113，N）。
+先通知再返回成功（SWS_Dem_00256、ECUC_Dem_00632、00765，P）。E36 增加有判定结果后的存储恢复通知
+（01113，H）。原因 4 让位于循环重启，未遍历全部原因冲突（01046，P）。
 
 E24 的 `test_enable_groups` 验证[事件使能条件](dem.zh-CN.md#事件使能条件)的初值、
 组合成员独立判断、全部满足后恢复、与 DTC 设置叠加和跨重启恢复（SWS_Dem_00447、
@@ -1824,6 +1832,7 @@ SWS_Dem_00395 和 SWS_Dem_01361 保留 P，
 | E33 | P | [SWS_Dem_91037][E33] | 携带监测数据上报 |
 | E34 | P | [SWS_Dem_91040][E34] | 静态事件可用性 |
 | E35 | P | [SWS_Dem_01080][E35] | 运行时事件可用性 |
+| E36 | P | [SWS_Dem_00556][E36] | 事件存储条件 |
 | V01 | H | [SWS_NvM_00195][V01] | 单块队列与请求结果 |
 
 [E01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=271
@@ -1859,6 +1868,7 @@ SWS_Dem_00395 和 SWS_Dem_01361 保留 P，
 [E33]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=272
 [E34]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=261
 [E35]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=270
+[E36]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=272
 [E16]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=262
 [E14]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=263
 [V01]: https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf#page=86

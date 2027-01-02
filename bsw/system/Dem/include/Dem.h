@@ -114,6 +114,21 @@ Std_ReturnType Dem_SetEnableCondition(uint8 EnableConditionID,
                                       boolean ConditionFulfilled);
 #endif /* Native status with enable conditions */
 
+#if defined(AOSAR_NATIVE_DEM_STATUS) && \
+    defined(AOSAR_DEM_STORAGE_CONDITION_COUNT)
+/**
+ * @brief Set one condition for subsequent storage decisions.
+ * @param[in] StorageConditionID Zero-based storage condition index.
+ * @param[in] ConditionFulfilled TRUE to permit storage under this condition.
+ * @retval E_OK Condition set during this serial call.
+ * @retval E_NOT_OK Dem is inactive or the condition is unknown.
+ * @note A blocked result still updates the monitor and test status.
+ * @see SWS_Dem_00556, SWS_Dem_00455, SWS_Dem_01309, SWS_Dem_01113
+ */
+Std_ReturnType Dem_SetStorageCondition(uint8 StorageConditionID,
+                                       boolean ConditionFulfilled);
+#endif /* Native status with storage conditions */
+
 /**
  * @brief Update the monitor and defer optional UDS processing.
  * @param[in] EventId Configured event key.
