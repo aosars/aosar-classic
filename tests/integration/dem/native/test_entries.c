@@ -1280,21 +1280,56 @@ static void test_availability_combination(void)
 }
 
 #ifdef AOSAR_DEM_DTC_AGING_COUNT
+static void restart_ignition(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_RestartOperationCycle(0u));
+    Dem_MainFunction();
+}
+
+static void test_availability_retired_pending(void)
+{
+    /* Aging need not wait for another test. Event 2 stays pending. */
+    report(2u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    resident(GROUP_CODE, TRUE);
+    report(2u, DEM_EVENT_STATUS_PASSED);
+    Dem_MainFunction();
+    restart_ignition();
+    restart_ignition();
+    resident(GROUP_CODE, FALSE);
+    round_trip();
+
+    /* A single failure of event 1 cannot admit the code again. */
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    restart_ignition();
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    restart_ignition();
+    round_trip();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetEventAvailable(1u, FALSE));
+    Dem_MainFunction();
+    check_availability(1u, FALSE);
+    round_trip();
+    check_fresh(1u);
+    resident(GROUP_CODE, FALSE);
+    uint8 bits = 0u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetEventUdsStatus(2u, &bits));
+    TEST_ASSERT_BITS_HIGH(DEM_UDS_STATUS_PDTC, bits);
+}
+
 static void age_primary(boolean sibling)
 {
     report(1u, DEM_EVENT_STATUS_FAILED);
     report(65535u, DEM_EVENT_STATUS_FAILED);
     Dem_MainFunction();
-    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_RestartOperationCycle(0u));
-    Dem_MainFunction();
+    restart_ignition();
     /* With indicators, the first clean cycle heals the warning lamp. */
     for (uint32 i = 0u; i < 3u; ++i) {
         report(1u, DEM_EVENT_STATUS_PASSED);
         if (sibling) {
             report(2u, DEM_EVENT_STATUS_PASSED);
         }
-        TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_RestartOperationCycle(0u));
-        Dem_MainFunction();
+        restart_ignition();
     }
     resident(GROUP_CODE, FALSE);
 }
@@ -1331,6 +1366,12 @@ int main(void)
 {
     UNITY_BEGIN();
 #ifdef AOSAR_DEM_EVENT_AVAILABILITY
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
+    if (Aosar_DemMemories[0].Trigger == AOSAR_DEM_TRIGGER_ON_CONFIRMED) {
+        RUN_TEST(test_availability_retired_pending);
+        return UNITY_END();
+    }
+#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
     RUN_TEST(test_availability_retry);
     RUN_TEST(test_availability_combination);
 #ifdef AOSAR_DEM_DTC_AGING_COUNT

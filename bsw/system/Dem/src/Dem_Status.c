@@ -4175,23 +4175,36 @@ Std_ReturnType Dem_SetEventAvailable(Dem_EventIdType EventId,
 static void Dem_CheckRemovedAge(uint32 dtc)
 {
     const uint32 age = Dem_AgingIndex(dtc);
-    if ((age == (AOSAR_DEM_DTC_AGING_COUNT)) ||
-        (Dem_Aging[age].Phase != DEM_AGE_REMOVED)) {
+    if (age == (AOSAR_DEM_DTC_AGING_COUNT)) {
         return;
     }
+    const boolean removed = Dem_Aging[age].Phase == DEM_AGE_REMOVED;
     const boolean needFailure =
         !Dem_FdcSource(dtc) && !AOSAR_DEM_AGING_CLEAR_TFSLC;
+    boolean retired = FALSE;
     for (uint32 i = 0u; i < (AOSAR_DEM_EVENT_DTC_COUNT); ++i) {
         const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[i];
         if ((link->DtcIndex == dtc) && Dem_Available(link->EventIndex)) {
-            const uint8 bits = Dem_History[link->EventIndex].Bits;
-            if (((bits & DEM_UDS_STATUS_TNCSLC) == 0u) &&
-                (!needFailure || ((bits & DEM_UDS_STATUS_TFSLC) != 0u))) {
+            const Dem_HistoryType *member = &Dem_History[link->EventIndex];
+            if (member->Retired) {
+                retired = TRUE;
+            } else if (((member->Bits & DEM_UDS_STATUS_TFSLC) != 0u) ||
+                       (removed && !needFailure &&
+                        ((member->Bits & DEM_UDS_STATUS_TNCSLC) == 0u))) {
                 return;
             }
         }
     }
-    Dem_Aging[age] = (Dem_AgingType){ 0u };
+    if (retired) {
+        /* A later unconfirmed failure reset the age without admission.
+         * Its removal leaves only the earlier aged pending occurrence. */
+        Dem_Aging[age].Phase = DEM_AGE_REMOVED;
+        Dem_Aging[age].Count = Aosar_DemAgingDtcs[age].Threshold;
+    } else if (removed) {
+        Dem_Aging[age] = (Dem_AgingType){ 0u };
+    } else {
+        /* No aging history remains. */
+    }
 }
 #endif /* Aging with ordered storage */
 

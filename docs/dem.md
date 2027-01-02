@@ -159,8 +159,11 @@ First storage of another DTC leaves that member's saved history and
 prestored sample alone until shutdown. After aging removes an entry,
 Dem keeps the final age while another member's history still justifies
 it. Otherwise deactivation resets the age so the next startup can accept
-the block. This adds no field or layout version. Component state and
-post-build switching remain outside this profile.
+the block. If a later unconfirmed failure reset the count without
+taking a slot, disabling that member can leave only an aged pending
+occurrence. Dem then restores the final count and keeps the pending
+bit out of confirmation. This adds no field or layout version.
+Component state and post-build switching remain outside this profile.
 
 ## Resetting an untested monitor
 

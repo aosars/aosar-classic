@@ -165,6 +165,23 @@ string(CONCAT aging "#define AOSAR_DEM_NVM_RECORD 94u\n"
 change("${block}" "${entries}" "${aging}")
 first_active(ON)
 run_dem(OFF)
+
+# An unconfirmed failure can follow an aged, still pending sibling.
+function(check_retired_availability)
+    file(READ "${keys}" header)
+    file(READ "${cycle}" cycles)
+    file(READ "${dtc}" table)
+    change("${keys}" "AGING_TESTED TRUE" "AGING_TESTED FALSE")
+    change("${keys}" "AGING_NOT_FAILED TRUE" "AGING_NOT_FAILED FALSE")
+    change("${cycle}" "2u, 0u, 1u, FALSE, FALSE" "2u, 0u, 1u, FALSE, TRUE")
+    change("${dtc}" "ON_TEST_FAILED" "ON_CONFIRMED")
+    ordered_availability(ON)
+    write_input("${dtc}" "${table}")
+    write_input("${cycle}" "${cycles}")
+    write_input("${keys}" "${header}")
+endfunction()
+check_retired_availability()
+
 change("${block}" "NVM_RECORD 94u"
     "NVM_RECORD 106u\n#define AOSAR_DEM_NVM_INDICATOR_COUNT 6u")
 run_dem(OFF)

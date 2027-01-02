@@ -1493,6 +1493,7 @@ E35 覆盖[在 RAM 中切换可用性](dem.zh-CN.md#在-ram-中切换可用性)�
 
 使用有序 NvM 时，`test_availability_retry` 和 `test_availability_combination` 验证恢复条目保护、
 确认阈值调整、冻结镜像重试和重启后 0x50。两个老化用例验证保留和复位最终计数的条件。
+`test_availability_retired_pending` 验证未达到入槽阈值的新故障移除后，仍能恢复已老化的待决成员。
 `test_availability_restore` 核对已存候选与另一码首写隔离。
 `test_availability_history` 验证共享样本和已存峰值。开关、接口与重新初始化保留 P。
 回调串行执行，开关仅存 RAM，有序块要求所有可切换事件初始可用。不支持组件和构建后变体。

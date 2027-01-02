@@ -1949,7 +1949,10 @@ notifications. `test_monitor.c` switches a member without a DTC table.
 With ordered NvM, `test_availability_retry` and
 `test_availability_combination` cover restored protection, adapted
 thresholds, frozen retries and 0x50 at reboot. The two aging cases check
-both keeping and resetting the final count. `test_availability_restore`
+both keeping and resetting the final count.
+`test_availability_retired_pending` restores an aged pending sibling
+after a newer failure below the admission threshold disappears.
+`test_availability_restore`
 isolates a saved candidate from another code's first write.
 `test_availability_history` checks shared samples and saved peaks.
 The switch, interface and reinitialization stay P. Callbacks are serial,
