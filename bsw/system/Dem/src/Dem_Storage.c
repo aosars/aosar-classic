@@ -1058,7 +1058,7 @@ boolean Dem_Restore(void)
     return TRUE;
 }
 
-static boolean Dem_Available(void)
+static boolean Dem_BlockReady(void)
 {
     NvM_RequestResultType result;
     return (NvM_GetErrorStatus(NvM_Block.Id, &result) == E_OK) &&
@@ -1074,7 +1074,7 @@ static boolean Dem_QueueImage(void)
 #ifdef DEM_OWNS_BLOCK
 boolean Dem_StartInitialization(void)
 {
-    if (!Dem_Available()) {
+    if (!Dem_BlockReady()) {
         return FALSE;
     }
     /* PreInit already reset the live state. Keep early reports out of
@@ -1242,7 +1242,15 @@ static void Dem_EncodeCounts(uint32 memory, uint32 pos)
 static void Dem_EncodeEvent(uint32 index)
 {
     const uint32 offset = DEM_EVENT_OFFSET + (DEM_EVENT_BYTES * index);
-    Dem_PutByte(offset + 2u, Dem_StoredBits(Dem_History[index].Bits));
+    uint8 bits = Dem_StoredBits(Dem_History[index].Bits);
+#ifdef AOSAR_DEM_EVENT_AVAILABILITY
+    /* SWS_Dem_01110, 01111. Availability is volatile. The runtime zero
+     * byte would incorrectly describe a completed test at restart. */
+    if (!Dem_Available(index)) {
+        bits = DEM_INITIAL_UDS;
+    }
+#endif /* defined(AOSAR_DEM_EVENT_AVAILABILITY) */
+    Dem_PutByte(offset + 2u, bits);
     Dem_PutByte(offset + 3u, Dem_History[index].Previous);
     Dem_PutByte(offset + 4u, Dem_History[index].Threshold);
 #ifdef AOSAR_DEM_NVM_FDC_BASE
@@ -1395,7 +1403,7 @@ static void Dem_StoreKey(uint32 dtc, uint32 victim)
  * repair. Exclude unrelated live changes and failed immediate writes. */
 void Dem_StoreFirst(uint32 index, uint32 victim)
 {
-    if (!Dem_Available()) {
+    if (!Dem_BlockReady()) {
         return;
     }
     const boolean dirty = Dem_Dirty;
@@ -1474,7 +1482,7 @@ void Dem_StoreFirst(uint32 index, uint32 victim)
 
 boolean Dem_Save(void)
 {
-    if (!Dem_Available()) {
+    if (!Dem_BlockReady()) {
         return FALSE;
     }
 #ifdef DEM_HAS_COUNTER_SLOTS

@@ -1699,9 +1699,46 @@ static void test_early_peaks(void)
 #include "data_changes.h"
 #endif /* defined(AOSAR_DEM_DATA_CHANGE_COUNT) */
 
+#ifdef AOSAR_DEM_EVENT_AVAILABILITY
+static void test_availability_history(void)
+{
+    report(2u, DEM_EVENT_STATUS_PREFAILED);
+    Dem_MainFunction();
+    Dem_Shutdown();
+#ifdef AOSAR_DEM_NVM_FDC_BASE
+    TEST_ASSERT_EQUAL_UINT8(42u, image[PEAKS + 2u]);
+#endif /* Saved peaks */
+    boot();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetEventAvailable(2u, FALSE));
+    Dem_MainFunction();
+    fail_event(1u);
+    const unsigned captured = calls;
+    TEST_ASSERT_EQUAL_UINT8(1u, image[FLAGS + 1u]);
+#ifdef AOSAR_DEM_NVM_FDC_BASE
+    TEST_ASSERT_EACH_EQUAL_UINT8(0u, &image[PEAKS + 2u], 2u);
+#endif /* Saved peaks */
+    Dem_Shutdown();
+    boot();
+    uint8 bits = 0u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetEventUdsStatus(2u, &bits));
+    TEST_ASSERT_EQUAL_UINT8(0x50u, bits);
+    expect(2u, 1u, 0x12u);
+    TEST_ASSERT_EQUAL_UINT(captured, calls);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_SetEventAvailable(2u, FALSE));
+    const unsigned saved = writes;
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(saved, writes);
+    boot();
+}
+#endif /* defined(AOSAR_DEM_EVENT_AVAILABILITY) */
+
 int main(void)
 {
     UNITY_BEGIN();
+#ifdef AOSAR_DEM_EVENT_AVAILABILITY
+    RUN_TEST(test_availability_history);
+    return UNITY_END();
+#endif /* defined(AOSAR_DEM_EVENT_AVAILABILITY) */
 #ifdef AOSAR_DEM_EXTERNAL_MONITOR_COUNT
     RUN_TEST(test_trigger_words);
     RUN_TEST(test_standard_trigger);

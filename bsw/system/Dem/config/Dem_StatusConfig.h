@@ -166,9 +166,12 @@ _Static_assert((AOSAR_DEM_TESTED_CYCLES) == STD_ON,
 #define DEM_TABLE_LENGTH(table) (sizeof(table) / sizeof((table)[0]))
 
 #ifdef AOSAR_DEM_EVENT_AVAILABILITY
-#ifdef AOSAR_NATIVE_DEM_NVM
-#error "Runtime event availability requires volatile Dem status"
-#endif /* defined(AOSAR_NATIVE_DEM_NVM) */
+#if defined(AOSAR_NATIVE_DEM_NVM) && !defined(AOSAR_DEM_NVM_ENTRY_COUNT)
+#error "Runtime event availability requires volatile status or ordered entries"
+#elif defined(AOSAR_NATIVE_DEM_NVM) && \
+    defined(AOSAR_DEM_INITIAL_UNAVAILABLE_COUNT)
+#error "Ordered Dem availability requires initially available events"
+#endif /* Storage with runtime availability */
 _Static_assert((AOSAR_DEM_EVENT_AVAILABILITY) == STD_ON,
                "Invalid Dem availability switch");
 #ifdef AOSAR_DEM_INITIAL_UNAVAILABLE_COUNT

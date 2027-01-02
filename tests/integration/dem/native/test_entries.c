@@ -1200,9 +1200,186 @@ static void test_uds_displacement(void)
 #include "clear_allowed.h"
 #endif /* defined(AOSAR_DEM_CLEAR_ALLOWED_COUNT) */
 
+#ifdef AOSAR_DEM_EVENT_AVAILABILITY
+static void check_availability(uint16 event, boolean expected)
+{
+    boolean active = !expected;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetEventAvailable(event, &active));
+    TEST_ASSERT_EQUAL(expected, active);
+}
+
+static void check_fresh(uint16 event)
+{
+    uint8 bits = 0u;
+    check_availability(event, TRUE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetEventUdsStatus(event, &bits));
+    TEST_ASSERT_EQUAL_UINT8(0x50u, bits);
+}
+
+static void test_availability_retry(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_SetEventConfirmationThresholdCounter(1u, 3u));
+    report(1u, DEM_EVENT_STATUS_PREFAILED);
+    report(11u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    round_trip();
+    sint8 fdc = 0;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetFaultDetectionCounter(1u, &fdc));
+    TEST_ASSERT_EQUAL_INT8(42, fdc);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetEventAvailable(1u, FALSE));
+    check_availability(1u, TRUE);
+    rejectWrite = TRUE;
+    const unsigned before = writes;
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(before + 1u, writes);
+    rejectWrite = FALSE;
+    uint8 retry[sizeof(image)];
+    (void)memcpy(retry, frozen, sizeof(retry));
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(retry, image, sizeof(image));
+    /* Seven events start at 32 after three counters and three cycles. */
+    TEST_ASSERT_EQUAL_UINT8(3u, image[36]);
+    Dem_PreInit();
+    /* An early request cannot erase a fault restored by Init. */
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetEventAvailable(11u, FALSE));
+    Dem_Init(NULL_PTR);
+    Dem_MainFunction();
+    check_availability(11u, TRUE);
+    resident(SINGLE, TRUE);
+    check_fresh(1u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetFaultDetectionCounter(1u, &fdc));
+    TEST_ASSERT_EQUAL_INT8(0, fdc);
+    round_trip();
+}
+
+static void test_availability_combination(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetEventAvailable(2u, FALSE));
+    Dem_MainFunction();
+    check_availability(2u, FALSE);
+    report(11u, DEM_EVENT_STATUS_FAILED);
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_SetEventAvailable(2u, FALSE));
+#ifdef AOSAR_DEM_DTC_IMMEDIATE_COUNT
+    TEST_ASSERT_EQUAL_UINT(1u, writes);
+    restart_first();
+    resident(SINGLE, FALSE);
+#else
+    round_trip();
+    resident(SINGLE, TRUE);
+#endif /* Immediate or deferred */
+    check_fresh(2u);
+    resident(GROUP_CODE, TRUE);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_SetEventAvailable(2u, FALSE));
+    clear(PRIMARY, GROUP_CODE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetEventAvailable(2u, FALSE));
+    round_trip();
+    check_fresh(2u);
+}
+
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
+static void restart_ignition(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_RestartOperationCycle(0u));
+    Dem_MainFunction();
+}
+
+static void test_availability_retired_pending(void)
+{
+    /* Aging need not wait for another test. Event 2 stays pending. */
+    report(2u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    resident(GROUP_CODE, TRUE);
+    report(2u, DEM_EVENT_STATUS_PASSED);
+    Dem_MainFunction();
+    restart_ignition();
+    restart_ignition();
+    resident(GROUP_CODE, FALSE);
+    round_trip();
+
+    /* A single failure of event 1 cannot admit the code again. */
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    restart_ignition();
+    report(1u, DEM_EVENT_STATUS_PASSED);
+    restart_ignition();
+    round_trip();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetEventAvailable(1u, FALSE));
+    Dem_MainFunction();
+    check_availability(1u, FALSE);
+    round_trip();
+    check_fresh(1u);
+    resident(GROUP_CODE, FALSE);
+    uint8 bits = 0u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetEventUdsStatus(2u, &bits));
+    TEST_ASSERT_BITS_HIGH(DEM_UDS_STATUS_PDTC, bits);
+}
+
+static void age_primary(boolean sibling)
+{
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    report(65535u, DEM_EVENT_STATUS_FAILED);
+    Dem_MainFunction();
+    restart_ignition();
+    /* With indicators, the first clean cycle heals the warning lamp. */
+    for (uint32 i = 0u; i < 3u; ++i) {
+        report(1u, DEM_EVENT_STATUS_PASSED);
+        if (sibling) {
+            report(2u, DEM_EVENT_STATUS_PASSED);
+        }
+        restart_ignition();
+    }
+    resident(GROUP_CODE, FALSE);
+}
+
+static void test_availability_keeps_sibling_age(void)
+{
+    age_primary(TRUE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetEventAvailable(2u, FALSE));
+    round_trip();
+    check_fresh(2u);
+    selected(PRIMARY, GROUP_CODE);
+    Aosar_DemAgingStatusType age;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Aosar_Dem_GetAging(&age));
+    TEST_ASSERT_EQUAL_UINT8(2u, age.Up);
+}
+
+static void test_availability_after_aging(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetEventAvailable(2u, FALSE));
+    Dem_MainFunction();
+    age_primary(FALSE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetEventAvailable(1u, FALSE));
+    Dem_MainFunction();
+    check_availability(1u, FALSE);
+    round_trip();
+    check_fresh(1u);
+    check_fresh(2u);
+    memory(SERVICE, 1u, FALSE);
+}
+#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
+#endif /* defined(AOSAR_DEM_EVENT_AVAILABILITY) */
+
 int main(void)
 {
     UNITY_BEGIN();
+#ifdef AOSAR_DEM_EVENT_AVAILABILITY
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
+    if (Aosar_DemMemories[0].Trigger == AOSAR_DEM_TRIGGER_ON_CONFIRMED) {
+        RUN_TEST(test_availability_retired_pending);
+        return UNITY_END();
+    }
+#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
+    RUN_TEST(test_availability_retry);
+    RUN_TEST(test_availability_combination);
+#ifdef AOSAR_DEM_DTC_AGING_COUNT
+    RUN_TEST(test_availability_after_aging);
+    RUN_TEST(test_availability_keeps_sibling_age);
+#endif /* defined(AOSAR_DEM_DTC_AGING_COUNT) */
+    return UNITY_END();
+#endif /* defined(AOSAR_DEM_EVENT_AVAILABILITY) */
 #ifdef AOSAR_DEM_AGING_FIRST_ACTIVE
     RUN_TEST(test_first_active);
     return UNITY_END();

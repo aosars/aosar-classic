@@ -1664,8 +1664,12 @@ references must still resolve to active BSW events.
 **Optional runtime availability.** For `DemAvailabilitySupport` set to
 `DEM_EVENT_AVAILABILITY`, define `AOSAR_DEM_EVENT_AVAILABILITY` as
 `STD_ON` in `Aosar_DemCycle_Cfg.h`. Omit the switch for
-`DEM_NO_AVAILABILITY`. This requires native status without an NvM block.
-DTC mapping is optional. See [request processing](dem.md#changing-availability-in-ram).
+`DEM_NO_AVAILABILITY`. Enable native status. With RAM alone the DTC
+mapping is optional. For NvM use ordered entries (DMC v9 through v26)
+and start all switchable events available. Omit the initial exclusion
+table in step 2. A saved entry could otherwise belong to a disabled
+event on restart. Earlier block formats cannot use the switch.
+See [request processing](dem.md#changing-availability-in-ram).
 
 1. Keep `DemEventAvailableInVariant = false` events permanently excluded
    as above. Only permanently excluded members count toward static DTC

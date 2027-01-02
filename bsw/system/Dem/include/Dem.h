@@ -152,6 +152,7 @@ Std_ReturnType Dem_SetEventStatusWithMonitorData(
  * @retval E_OK Request accepted. Read the result after the next active task.
  * @retval E_NOT_OK Invalid phase, excluded key, stored entry or protected status.
  * @note The last accepted request wins. A new fault can prevent deactivation.
+ * @note The switch is volatile even when event history uses ordered NvM.
  * @see SWS_Dem_01080, SWS_Dem_01109, SWS_Dem_01302
  */
 Std_ReturnType Dem_SetEventAvailable(Dem_EventIdType EventId,
