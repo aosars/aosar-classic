@@ -1277,7 +1277,7 @@ CommandState 的绑定清零，表中保留全部六个 ID。
 在目标端编译类型和容量检查并比对 `CANSM_DEM_SUPPORT`。
 两种构建都拒绝 ECU 覆盖 Dem 和 NvM 的开发诊断开关。
 
-**静态事件可用性。** 使用原生绑定时，分配行号前先检查
+**静态事件可用性。** 关闭运行时切换时，分配行号前先检查
 `DemEventAvailableInVariant`（默认 true）和 `DemEventAvailable`。
 任一为 false 时，仅为[可用性查询](dem.zh-CN.md#事件可用性)保留事件号，
 从所有可用事件表中排除该事件。至少保留一个可用事件。Com 和 CanSM 的引用仍须指向可用的 BSW 事件。
@@ -1291,6 +1291,20 @@ CommandState 的绑定清零，表中保留全部六个 ID。
   编译后的表已省略被排除的映射，生成器须检查原始成员关系。
 - 空列表及其数量宏均省略。DMC 不新增字段。可用成员变化时重新生成索引、容量与布局标识。
   布局不兼容时不得沿用旧镜像。
+
+**可选的运行时可用性。** `DemAvailabilitySupport` 选择 `DEM_EVENT_AVAILABILITY` 时，
+在 `Aosar_DemCycle_Cfg.h` 中将 `AOSAR_DEM_EVENT_AVAILABILITY` 定义为 `STD_ON`。
+选择 `DEM_NO_AVAILABILITY` 时省略该宏。要求原生状态且不配置 NvM 块，DTC 映射可选。
+详见[请求处理](dem.zh-CN.md#在-ram-中切换可用性)。
+
+1. `DemEventAvailableInVariant = false` 的事件仍按上文永久排除。静态抑制仅适用于成员全部
+   永久排除的码。可在运行时切换的事件均保留在活动表中，包括 DTC、循环和回调绑定。
+2. 对可切换且 `DemEventAvailable = false` 的事件，在循环头文件中定义
+   `AOSAR_DEM_INITIAL_UNAVAILABLE_COUNT` 并声明等长的
+   `const uint16 Aosar_DemInitialUnavailableIndices[]`。在循环源文件中按严格递增顺序
+   填入 `Aosar_DemEvents` 的零基行号。初始均可用时省略两项。
+3. 每个事件增加两个布尔字段，每个 DTC 增加一个 16 位计数。启用实时监测数据时，每个引用
+   DTC 另需一个 16 位来源标识。目标端须核对结构填充。DMC 不新增字段。
 
 仅在至少一个监测器提供[同步 FDC 回调](https://www.autosar.org/fileadmin/standards/R26-11/CP/AUTOSAR_CP_SWS_DiagnosticEventManager.pdf#page=527)时，
 在 `Dem_Cfg.h` 中定义 `AOSAR_DEM_MONITOR_FDC_COUNT`。按事件 ID 升序给这些

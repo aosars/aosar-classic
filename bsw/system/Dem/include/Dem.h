@@ -144,11 +144,25 @@ Std_ReturnType Dem_SetEventStatusWithMonitorData(
     Dem_MonitorDataType monitorData0, Dem_MonitorDataType monitorData1);
 #endif /* defined(AOSAR_DEM_MONITOR_DATA_COUNT) */
 
+#ifdef AOSAR_DEM_EVENT_AVAILABILITY
 /**
- * @brief Read the event availability of the configured variant.
- * @param[in] EventId Active or statically unavailable event key.
+ * @brief Queue an availability change from PreInit through active operation.
+ * @param[in] EventId Runtime-configurable event key.
+ * @param[in] AvailableStatus TRUE to enable, FALSE to disable.
+ * @retval E_OK Request accepted. Read the result after the next active task.
+ * @retval E_NOT_OK Invalid phase, excluded key, stored entry or protected status.
+ * @note The last accepted request wins. A new fault can prevent deactivation.
+ * @see SWS_Dem_01080, SWS_Dem_01109, SWS_Dem_01302
+ */
+Std_ReturnType Dem_SetEventAvailable(Dem_EventIdType EventId,
+                                     boolean AvailableStatus);
+#endif /* defined(AOSAR_DEM_EVENT_AVAILABILITY) */
+
+/**
+ * @brief Read the committed availability of an event.
+ * @param[in] EventId Configured event key, including a static exclusion.
  * @param[out] AvailableStatus Non-null destination, unchanged on failure.
- * @retval E_OK TRUE for an active event or FALSE for a known exclusion.
+ * @retval E_OK TRUE for an available event or FALSE for a known exclusion.
  * @retval E_NOT_OK Not initialized, unknown event or null destination.
  * @note Enable conditions, DTC setting and suppression do not change this value.
  * @see SWS_Dem_91040, SWS_Dem_01346
@@ -221,7 +235,7 @@ Dem_ResetEventDebounceStatus(Dem_EventIdType EventId,
  * @param[out] UDSStatusByte Non-null destination, unchanged on failure.
  * @retval E_OK The status was copied.
  * @retval E_NOT_OK Invalid phase, key or pointer.
- * @note A change callback can read the newly committed event byte here.
+ * @note A change callback can read the new byte while the event is available.
  * @see SWS_Dem_91008, SWS_Dem_00016, SWS_Dem_01426
  */
 Std_ReturnType Dem_GetEventUdsStatus(Dem_EventIdType EventId,

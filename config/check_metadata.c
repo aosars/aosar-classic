@@ -82,6 +82,11 @@ _Static_assert((NVM_DEV_ERROR_DETECT) == AOSAR_EXPECTED_NVM_DET,
 #error "Inconsistent NVM_DEV_ERROR_DETECT"
 #endif /* (NVM_DEV_ERROR_DETECT) != (AOSAR_EXPECTED_NVM_DET) */
 #endif /* defined(AOSAR_EXPECTED_NVM_DET) */
+#ifdef AOSAR_DEM_INITIAL_UNAVAILABLE_COUNT
+_Static_assert(AOSAR_TYPE_IS(&Aosar_DemInitialUnavailableIndices[0],
+                             const uint16 *),
+               "Invalid Dem initial availability index type");
+#endif /* defined(AOSAR_DEM_INITIAL_UNAVAILABLE_COUNT) */
 #ifdef AOSAR_DEM_UNAVAILABLE_EVENT_COUNT
 _Static_assert(AOSAR_TYPE_IS(&Aosar_DemUnavailableEvents[0], const uint16 *),
                "Invalid Dem unavailable event type");

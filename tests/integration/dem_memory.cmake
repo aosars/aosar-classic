@@ -25,6 +25,54 @@ configure_cross()
 accept_config()
 check_clear_allowed(OFF)
 
+# Availability changes run with volatile state, with or without
+# permanent exclusions and explicit client suppression.
+function(runtime_availability det)
+    foreach(input IN ITEMS policy cycle keys dtc)
+        file(READ "${${input}}" saved_${input})
+    endforeach()
+    configure_file("${fixture}/Dem_Externals.h"
+        "${ecu}/include/Dem_Externals.h" COPYONLY)
+    set(switch "#define AOSAR_DEM_EVENT_AVAILABILITY STD_ON")
+    set(count "#define AOSAR_DEM_INITIAL_UNAVAILABLE_COUNT 2u")
+    set(rows "Aosar_DemInitialUnavailableIndices")
+    string(CONCAT flags "${cycle_guard}\n#include \"Std_Types.h\"\n"
+        "${switch}\n${count}\nextern const uint16 ${rows}[2];\n"
+        "#define AOSAR_DEM_GENERAL_UDS_CHANGE STD_ON\n"
+        "#define AOSAR_DEM_INIT_MONITOR_COUNT 1u\n"
+        "extern const uint16 Aosar_DemInitMonitorIndices[1];")
+    change("${policy}" "${cycle_guard}" "${flags}")
+    file(APPEND "${cycle}" "\nconst uint16 ${rows}[2] = { 1u, 6u };\n"
+        "const uint16 Aosar_DemInitMonitorIndices[1] = { 6u };\n")
+    set(guard "#define AOSAR_DEMDTC_CFG_H")
+    set(table "const uint16 Aosar_DemClearAllowedIndices[5]")
+    string(CONCAT callbacks "${guard}\n#include \"Std_Types.h\"\n"
+        "#define AOSAR_DEM_DTC_CHANGE_COUNT 2u\n"
+        "#define AOSAR_DEM_CLEAR_ALLOWED_COUNT 5u\nextern ${table};")
+    change("${keys}" "${guard}" "${callbacks}")
+    file(APPEND "${dtc}" "\n${table} = { 0u, 1u, 2u, 3u, 4u };\n")
+    run_dem(${det})
+    accept_config()
+    if(NOT det)
+        reject_change("${policy}" "${switch}" ""
+            "Initial event exclusions require runtime availability")
+        reject_change("${policy}" "${switch}" "#define AOSAR_DEM_EVENT_AVAILABILITY STD_OFF"
+            "Invalid Dem availability switch")
+        foreach(pair IN ITEMS "1u, 1u" "6u, 1u" "1u, 7u")
+            reject_change("${cycle}" "${rows}[2] = { 1u, 6u }"
+                "${rows}[2] = { ${pair} }" "${bad}")
+        endforeach()
+        if(cross)
+            reject_target("${policy}" "${count}"
+                "#define AOSAR_DEM_INITIAL_UNAVAILABLE_COUNT 3u"
+                "Inconsistent AOSAR_DEM_INITIAL_UNAVAILABLE_COUNT")
+        endif()
+    endif()
+    foreach(input IN ITEMS policy cycle keys dtc)
+        write_input("${${input}}" "${saved_${input}}")
+    endforeach()
+endfunction()
+
 # Excluded EventIds have no active rows. The last user DTC loses every
 # member, while the same numeric DTC in primary memory remains visible.
 function(availability det)
@@ -44,6 +92,7 @@ function(availability det)
     file(APPEND "${dtc}" "\nconst uint16 ${codes}[1] = { 4u };\n")
     run_dem(${det})
     accept_config()
+    runtime_availability(${det})
     if(NOT det)
         foreach(first IN ITEMS 0 1 12 14)
             reject_change("${c}" "3u, 12u, 65533u" "${first}u, 12u, 65533u" "${bad}")

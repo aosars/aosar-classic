@@ -317,6 +317,11 @@ void Dem_NotifyData(uint32 dtc)
         const uint32 row = Aosar_DemDataChangeIndices[i];
         const Aosar_DemEventDtcType *link = &Aosar_DemEventDtcs[row];
         if (link->DtcIndex == dtc) {
+#ifdef AOSAR_DEM_EVENT_AVAILABILITY
+            if (!Dem_Available(link->EventIndex)) {
+                continue;
+            }
+#endif /* defined(AOSAR_DEM_EVENT_AVAILABILITY) */
 #ifdef AOSAR_DEM_GENERAL_DATA_CHANGE
             /* SWS_Dem_00475, 00619. One general call per bound event. */
             (void)Dem_GeneralData(link->EventId);
@@ -412,6 +417,14 @@ static void Dem_ResetMonitor(uint32 index, boolean clearFailure)
     const Dem_MonitorStatusType previous = Dem_Status[index];
 #endif /* defined(DEM_MONITOR_NOTIFY) */
     Dem_ClearProgress(index);
+#ifdef AOSAR_DEM_EVENT_AVAILABILITY
+    if (!Dem_Available(index)) {
+        /* Match an initially unavailable monitor. No monitor callback
+         * can read this event until it has been enabled again. */
+        Dem_Status[index] = 0u;
+        return;
+    }
+#endif /* defined(AOSAR_DEM_EVENT_AVAILABILITY) */
     if (clearFailure) {
         Dem_Status[index] = DEM_MONITOR_STATUS_TNCTOC;
     } else {
@@ -520,6 +533,11 @@ void Dem_DispatchMonitorInit(void)
         const Dem_InitMonitorReasonType reason = Dem_InitReasons[i];
         if (reason != 0u) {
             Dem_InitReasons[i] = 0u;
+#ifdef AOSAR_DEM_EVENT_AVAILABILITY
+            if (!Dem_Available(Aosar_DemInitMonitorIndices[i])) {
+                continue;
+            }
+#endif /* defined(AOSAR_DEM_EVENT_AVAILABILITY) */
             /* The callback return value cannot veto a completed reset. */
             (void)Dem_InitMonitors[i](reason);
         }
@@ -814,6 +832,11 @@ static uint32 Dem_Lookup(uint8 api, Dem_EventIdType id, boolean update)
             Dem_Error(api, DEM_E_PARAM_DATA);
         }
     }
+#ifdef AOSAR_DEM_EVENT_AVAILABILITY
+    else if (!Dem_Available(index)) {
+        return AOSAR_DEM_EVENT_COUNT;
+    }
+#endif /* defined(AOSAR_DEM_EVENT_AVAILABILITY) */
 #if (AOSAR_DEM_COUNTER_CLASS_COUNT) > 0u
     else if ((Dem_Phase != DEM_ACTIVE) &&
              Dem_IsStored(&Aosar_DemEvents[index])) {
@@ -1177,7 +1200,8 @@ Std_ReturnType Dem_GetEventAvailable(Dem_EventIdType EventId,
         Dem_Error(0xbeu, DEM_E_UNINIT);
         return E_NOT_OK;
     }
-    const boolean active = Dem_FindEvent(EventId) < (AOSAR_DEM_EVENT_COUNT);
+    const uint32 index = Dem_FindEvent(EventId);
+    const boolean active = index < (AOSAR_DEM_EVENT_COUNT);
     if (!active && !Dem_UnavailableEvent(EventId)) {
         Dem_Error(0xbeu, DEM_E_PARAM_DATA);
         return E_NOT_OK;
@@ -1186,7 +1210,11 @@ Std_ReturnType Dem_GetEventAvailable(Dem_EventIdType EventId,
         Dem_Error(0xbeu, DEM_E_PARAM_POINTER);
         return E_NOT_OK;
     }
+#ifdef AOSAR_DEM_EVENT_AVAILABILITY
+    *AvailableStatus = active && Dem_Available(index);
+#else
     *AvailableStatus = active;
+#endif /* defined(AOSAR_DEM_EVENT_AVAILABILITY) */
     return E_OK;
 }
 

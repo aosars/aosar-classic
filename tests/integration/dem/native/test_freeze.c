@@ -1741,7 +1741,9 @@ static void test_prestore_pool(void)
     prestore(1u);
     TEST_ASSERT_EQUAL_UINT(9u, calls);
     memory(PRIMARY, 0u, FALSE);
+#ifdef AOSAR_NATIVE_DEM_NVM
     TEST_ASSERT_EQUAL_UINT(0u, writes);
+#endif /* defined(AOSAR_NATIVE_DEM_NVM) */
     TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ClearPrestoredFreezeFrame(2u));
     prestore(65535u);
     clear(PRIMARY, GROUP_CODE);
@@ -1953,7 +1955,9 @@ static void test_prestore_record(void)
     released(1u);
     TEST_ASSERT_EQUAL_UINT(6u, calls);
     expect_group(2u, 1u, 0x24u, 0xffu, 0xffu);
+#ifdef AOSAR_NATIVE_DEM_NVM
     TEST_ASSERT_EQUAL_UINT(1u, writes);
+#endif /* defined(AOSAR_NATIVE_DEM_NVM) */
     prestore(1u);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ClearPrestoredFreezeFrame(1u));
     Dem_Shutdown();
@@ -2105,6 +2109,30 @@ static void test_locked_candidate(void)
 
 #ifdef AOSAR_DEM_DATA_CHANGE_COUNT
 #include "data_changes.h"
+#ifdef AOSAR_DEM_EVENT_AVAILABILITY
+static void test_availability_candidates(void)
+{
+    dataCalls = 0u;
+    prestore(1u);
+    voltage = 0x45u;
+    prestore(2u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetEventAvailable(2u, FALSE));
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Dem_PrestoreFreezeFrame(2u));
+    prestore(65535u);
+    voltage = 0x12u;
+    fail_event(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, dataCalls);
+    TEST_ASSERT_EQUAL_UINT(7u, calls);
+    expect_group(1u, 1u, 0x12u, 0x34u, 0x56u);
+    absent(2u, 1u, 0xf1a1u, E_NOT_OK);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetEventAvailable(2u, TRUE));
+    Dem_MainFunction();
+    released(2u);
+    expect_group(2u, 1u, 0x12u, 0x34u, 0x56u);
+    TEST_ASSERT_EQUAL_UINT(1u, dataCalls);
+}
+#endif /* defined(AOSAR_DEM_EVENT_AVAILABILITY) */
 #endif /* defined(AOSAR_DEM_DATA_CHANGE_COUNT) */
 
 #ifdef AOSAR_DEM_FREEZE_MONITOR_COUNT
@@ -2245,6 +2273,10 @@ static void test_frame_monitor_origins(void)
 int main(void)
 {
     UNITY_BEGIN();
+#ifdef AOSAR_DEM_EVENT_AVAILABILITY
+    RUN_TEST(test_availability_candidates);
+    return UNITY_END();
+#endif /* defined(AOSAR_DEM_EVENT_AVAILABILITY) */
 #ifdef AOSAR_DEM_FREEZE_MONITOR_COUNT
     RUN_TEST(test_frame_trigger_words);
     RUN_TEST(test_frame_standard_member);
