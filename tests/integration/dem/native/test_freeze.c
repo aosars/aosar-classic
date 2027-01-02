@@ -582,6 +582,7 @@ static void pair(uint8 first, uint8 initial, uint8 latest)
     expect_group(2u, (uint8)(first + 1u), latest, 0x34u, 0x56u);
 }
 
+#ifdef AOSAR_NATIVE_DEM_NVM
 /* SWS_Dem_00163. A second member confirms the combined code while
  * TF remains high. Only a completed passing cycle clears pending. */
 static void test_trigger_policies(void)
@@ -809,6 +810,7 @@ static void test_timer_and_monitor(void)
     TEST_ASSERT_EQUAL_UINT(4u, calls);
 }
 #endif /* defined(TEST_FRAME_THRESHOLD) */
+#endif /* defined(AOSAR_NATIVE_DEM_NVM) */
 
 #elif defined(AOSAR_DEM_FREEZE_RECORD_COUNT)
 /* The confirmed record is first in the table but can arrive last. */
@@ -1819,6 +1821,7 @@ static void test_prestore_pass(void)
 }
 
 #ifdef TEST_FRAME_POLICIES
+#ifdef AOSAR_NATIVE_DEM_NVM
 /* SWS_Dem_00464, 00969. The restored failure makes the early limit
  * effective. No new FAILED report is needed to capture confirmation. */
 static void test_prestore_early_limit(void)
@@ -1941,6 +1944,7 @@ static void test_prestore_threshold(void)
     released(65535u);
 }
 #endif /* defined(TEST_FRAME_THRESHOLD) */
+#endif /* defined(AOSAR_NATIVE_DEM_NVM) */
 #else
 static void test_prestore_record(void)
 {
@@ -2259,6 +2263,7 @@ static void test_frame_monitor_origins(void)
     Dem_MainFunction();
     expect_byte(11u, 0u, 0x5au);
     expect_byte(65535u, 0xf1a1u, 0x6bu);
+#ifdef AOSAR_NATIVE_DEM_NVM
     rejectWrite = TRUE;
     Dem_Shutdown();
     rejectWrite = FALSE;
@@ -2266,6 +2271,7 @@ static void test_frame_monitor_origins(void)
     boot();
     expect_byte(11u, 0u, 0x5au);
     expect_byte(65535u, 0xf1a1u, 0x6bu);
+#endif /* defined(AOSAR_NATIVE_DEM_NVM) */
     TEST_ASSERT_EQUAL_UINT(2u, calls);
 }
 #endif /* defined(AOSAR_DEM_FREEZE_MONITOR_COUNT) */
@@ -2306,6 +2312,151 @@ static void test_availability_restore(void)
 #endif /* Runtime availability and persistent prestorage */
 
 #ifdef AOSAR_DEM_STORAGE_CONDITION_COUNT
+#ifdef TEST_FRAME_POLICIES
+static void cycle_frame_absent(void)
+{
+    absent(1u, 0x20u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
+    absent(2u, 0x21u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
+}
+
+#ifdef AOSAR_DEM_FREEZE_MONITOR_COUNT
+static void test_storage_words(void)
+{
+    /* A blocked TFTOC must not borrow the next member's pending word. */
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    tagged(2u, DEM_EVENT_STATUS_PREFAILED, 0x11110011u);
+    tagged(2u, DEM_EVENT_STATUS_PREFAILED, 0x12340022u);
+    tagged(2u, DEM_EVENT_STATUS_FAILED, 0xabcd0033u);
+    Dem_MainFunction();
+    cycle_frame_absent();
+    frame_word(0x60u, 0x12u, 0x34u, 0x22u);
+    frame_word(0x31u, 0xabu, 0xcdu, 0x33u);
+    TEST_ASSERT_EQUAL_UINT(12u, calls);
+    ignition();
+    tagged(2u, DEM_EVENT_STATUS_FAILED, 0x45670044u);
+    Dem_MainFunction();
+    frame_word(0x21u, 0x45u, 0x67u, 0x44u);
+}
+#else
+/* The blocked member raises TF and TFTOC. Only the eligible member
+ * raises pending and confirmed and reaches the first usable FDC edge. */
+static void test_storage_members(void)
+{
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    fail_event(2u);
+    cycle_frame_absent();
+    absent(1u, 0x10u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
+    pair(0x30u, 0x12u, 0x12u);
+    pair(0x40u, 0x12u, 0x12u);
+    pair(0x50u, 0x12u, 0x12u);
+    pair(0x60u, 0x12u, 0x12u);
+    start_filter(8u);
+    TEST_ASSERT_EQUAL_UINT(24u, calls);
+
+    /* A blocked repeat cannot replace the EVERY record or consume
+     * an ordinal. The next cycle has an independent TFTOC edge. */
+    voltage = 0x45u;
+    fail_event(1u);
+    TEST_ASSERT_EQUAL_UINT(24u, calls);
+    ignition();
+    report(2u, DEM_EVENT_STATUS_FAILED);
+    fail_event(1u);
+    pair(0x20u, 0x45u, 0x45u);
+    pair(0x50u, 0x12u, 0x45u);
+    absent(1u, 0x11u, 0xf1a1u, DEM_NO_SUCH_ELEMENT);
+}
+
+/* SWS_Dem_00455 and 01351. Reopening storage before the task cannot
+ * transfer the cycle edge to a later failure of the same member. */
+static void test_storage_repeated(void)
+{
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetStorageCondition(0u, TRUE));
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetStorageCondition(0u, FALSE));
+    fail_event(1u);
+    cycle_frame_absent();
+    pair(0x30u, 0x12u, 0x12u);
+    pair(0x50u, 0x12u, 0x12u);
+    start_filter(4u);
+    TEST_ASSERT_EQUAL_UINT(12u, calls);
+    clear(PRIMARY, GROUP_CODE);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetStorageCondition(0u, TRUE));
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetStorageCondition(0u, FALSE));
+    fail_event(1u);
+    pair(0x10u, 0x12u, 0x12u);
+    pair(0x20u, 0x12u, 0x12u);
+}
+
+static void test_storage_confirmation_only(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetStorageCondition(0u, TRUE));
+    fail_event(1u);
+    ignition();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetStorageCondition(0u, FALSE));
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetStorageCondition(0u, TRUE));
+    /* The earlier eligible trip now confirms. The blocked failure in
+     * this cycle still owns TFTOC and cannot refresh the EVERY row. */
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Dem_SetEventConfirmationThresholdCounter(1u, 1u));
+    voltage = 0x45u;
+    Dem_MainFunction();
+    pair(0x40u, 0x45u, 0x45u);
+    pair(0x20u, 0x12u, 0x12u);
+    pair(0x50u, 0x12u, 0x12u);
+    uint8 bits = 0u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_GetEventUdsStatus(1u, &bits));
+    TEST_ASSERT_BITS_HIGH(DEM_UDS_STATUS_TFTOC | DEM_UDS_STATUS_CDTC, bits);
+}
+
+static void test_storage_thresholds(void)
+{
+    report(65535u, DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED);
+    report(11u, DEM_EVENT_STATUS_PREFAILED);
+    Dem_MainFunction();
+    Dem_MainFunction();
+    memory(PRIMARY, 0u, FALSE);
+    memory(SERVICE, 0u, FALSE);
+    TEST_ASSERT_EQUAL_UINT(0u, calls);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_SetStorageCondition(0u, TRUE));
+    report(65535u, DEM_EVENT_STATUS_FDC_THRESHOLD_REACHED);
+    Dem_MainFunction();
+    expect_byte(65535u, 0xf1a1u, 0x9au);
+    /* Qualification at tick three cannot replay the blocked crossing. */
+    absent(11u, 1u, 0u, DEM_NO_SUCH_ELEMENT);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ResetEventDebounceStatus(
+                                      11u, DEM_DEBOUNCE_STATUS_RESET));
+    report(11u, DEM_EVENT_STATUS_PREFAILED);
+    Dem_MainFunction();
+    Dem_MainFunction();
+    expect_byte(11u, 0u, 0x7au);
+    TEST_ASSERT_EQUAL_UINT(2u, calls);
+}
+
+#ifdef AOSAR_DEM_PRESTORE_EVENT_COUNT
+static void test_storage_candidates(void)
+{
+    prestore(1u);
+    voltage = 0x45u;
+    prestore(2u);
+    const unsigned before = calls;
+    voltage = 0x67u;
+    report(1u, DEM_EVENT_STATUS_FAILED);
+    fail_event(2u);
+    cycle_frame_absent();
+    pair(0x30u, 0x45u, 0x45u);
+    pair(0x40u, 0x45u, 0x45u);
+    pair(0x50u, 0x45u, 0x45u);
+    pair(0x60u, 0x45u, 0x45u);
+    TEST_ASSERT_EQUAL_UINT(before, calls);
+    released(2u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Dem_ClearPrestoredFreezeFrame(1u));
+}
+#endif /* defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) */
+#endif /* Monitor or ordinary readers */
+#else
 static void test_storage_capture(void)
 {
     fail_event(1u);
@@ -2332,13 +2483,28 @@ static void test_storage_capture(void)
     start_filter(2u);
     expect_group(1u, 2u, 0x45u, 0x34u, 0x56u);
 }
+#endif /* Configured or calculated frames */
 #endif /* defined(AOSAR_DEM_STORAGE_CONDITION_COUNT) */
 
 int main(void)
 {
     UNITY_BEGIN();
 #ifdef AOSAR_DEM_STORAGE_CONDITION_COUNT
+#ifdef TEST_FRAME_POLICIES
+#ifdef AOSAR_DEM_FREEZE_MONITOR_COUNT
+    RUN_TEST(test_storage_words);
+#else
+    RUN_TEST(test_storage_members);
+    RUN_TEST(test_storage_repeated);
+    RUN_TEST(test_storage_confirmation_only);
+    RUN_TEST(test_storage_thresholds);
+#ifdef AOSAR_DEM_PRESTORE_EVENT_COUNT
+    RUN_TEST(test_storage_candidates);
+#endif /* defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) */
+#endif /* Monitor or ordinary readers */
+#else
     RUN_TEST(test_storage_capture);
+#endif /* Configured or calculated frames */
     return UNITY_END();
 #endif /* defined(AOSAR_DEM_STORAGE_CONDITION_COUNT) */
 #ifdef AOSAR_DEM_EVENT_AVAILABILITY
@@ -2391,6 +2557,7 @@ int main(void)
     RUN_TEST(test_prestore_pass);
     RUN_TEST(test_prestore_rejected);
 #ifdef TEST_FRAME_POLICIES
+#ifdef AOSAR_NATIVE_DEM_NVM
     RUN_TEST(test_prestore_members);
     RUN_TEST(test_prestore_early_limit);
 #if (AOSAR_DEM_NVM_COUNT) == 0u
@@ -2400,11 +2567,13 @@ int main(void)
 #ifdef TEST_FRAME_THRESHOLD
     RUN_TEST(test_prestore_threshold);
 #endif /* defined(TEST_FRAME_THRESHOLD) */
+#endif /* defined(AOSAR_NATIVE_DEM_NVM) */
 #else
     RUN_TEST(test_prestore_record);
 #endif /* defined(TEST_FRAME_POLICIES) */
 #endif /* defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) */
 #ifdef TEST_FRAME_POLICIES
+#ifdef AOSAR_NATIVE_DEM_NVM
     RUN_TEST(test_trigger_policies);
     RUN_TEST(test_every_failed);
     RUN_TEST(test_early_triggers);
@@ -2413,6 +2582,7 @@ int main(void)
     RUN_TEST(test_threshold_retry);
     RUN_TEST(test_timer_and_monitor);
 #endif /* defined(TEST_FRAME_THRESHOLD) */
+#endif /* defined(AOSAR_NATIVE_DEM_NVM) */
 #elif defined(AOSAR_DEM_FREEZE_RECORD_COUNT)
     RUN_TEST(test_configured);
     RUN_TEST(test_configured_early);

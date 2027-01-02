@@ -1949,6 +1949,17 @@ conditions per event (ECUC_Dem_00728, 00730, 00773 and 00768, P).
 Replacement events are disabled (01086, 01089, CONSTR_06167 and
 ECUC_Dem_00893, N).
 
+`test_storage_sequences` covers all 256 patterns of eight cycles with
+one failure each. `test_storage_masks` covers eight combinations across
+two origins. For configured RAM snapshots (E16), `test_storage_members`,
+`test_storage_repeated` and `test_storage_confirmation_only` separate
+a blocked TFTOC edge from pending, confirmed and every-failure triggers
+(01351, 00801, 00802, 01308). `test_storage_thresholds` checks timer
+and monitor FDC gates (00799, 01068). `test_storage_candidates` checks
+which member supplies a prestored sample (00464). `test_storage_words`
+checks the arguments of mixed and monitor-only readers (E33, 01330).
+External extended records remain outside E36.
+
 E35 covers [runtime switching in RAM](dem.md#changing-availability-in-ram).
 `test_availability_queue` and `test_availability_startup` cover deferred
 commit, cancellation, variant exclusions, UDS bytes, reinitialization

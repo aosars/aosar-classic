@@ -1185,6 +1185,57 @@ static void test_storage_limit(void)
     event_bits(1u, 0x2fu);
 }
 
+/* Exercise every sequence of eight eligible or blocked failures.
+ * Changing the condition after qualification must not move a trip. */
+static void test_storage_sequences(void)
+{
+    for (uint32 run = 0u; run < 256u; ++run) {
+        Dem_Shutdown();
+        setUp();
+        TEST_ASSERT_EQUAL_UINT8(
+            E_OK, Dem_SetEventConfirmationThresholdCounter(1u, 3u));
+        uint32 trips = 0u;
+        for (uint32 i = 0u; i < 8u; ++i) {
+            const boolean allowed = (run & ((uint32)1u << i)) != 0u;
+            storage(0u, allowed);
+            report(1u, DEM_EVENT_STATUS_FAILED);
+            storage(0u, !allowed);
+            Dem_MainFunction();
+            if (allowed) {
+                ++trips;
+            }
+            event_bits(1u, (trips >= 3u) ? 0x2fu
+                                         : ((trips > 0u) ? 0x27u : 0x23u));
+            resident(GROUP_CODE, trips > 0u);
+            restart(0u);
+        }
+    }
+}
+
+/* Two independent primary members and a two-condition user event. */
+static void test_storage_masks(void)
+{
+    const uint8 last = AOSAR_DEM_STORAGE_CONDITION_COUNT - 1u;
+    for (uint32 mask = 0u; mask < 8u; ++mask) {
+        Dem_Shutdown();
+        setUp();
+        const boolean low = (mask & 1u) != 0u;
+        const boolean high = (mask & 4u) != 0u;
+        const boolean user = (mask & 3u) == 3u;
+        storage(0u, low);
+        storage(1u, (mask & 2u) != 0u);
+        storage(last, high);
+        report(1u, DEM_EVENT_STATUS_FAILED);
+        report(2u, DEM_EVENT_STATUS_FAILED);
+        fail_event(65535u);
+        event_bits(1u, low ? 0x27u : 0x23u);
+        event_bits(2u, high ? 0x2fu : 0x23u);
+        event_bits(65535u, user ? 0x2fu : 0x23u);
+        memory(SERVICE, user ? 1u : 0u, FALSE);
+        memory(PRIMARY, (low || high) ? 1u : 0u, FALSE);
+    }
+}
+
 static void test_storage_combined(void)
 {
     const uint8 last = AOSAR_DEM_STORAGE_CONDITION_COUNT - 1u;
@@ -1272,6 +1323,8 @@ int main(void)
     RUN_TEST(test_storage_limit);
     RUN_TEST(test_storage_timer);
     RUN_TEST(test_storage_combined);
+    RUN_TEST(test_storage_sequences);
+    RUN_TEST(test_storage_masks);
     RUN_TEST(test_storage_monitor);
 #ifdef AOSAR_DEM_COUNTER_FDC
     RUN_TEST(test_storage_threshold);

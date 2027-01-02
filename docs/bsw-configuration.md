@@ -1849,10 +1849,12 @@ table order, encode each `DemStorageConditionGroupRef` as the union of
 its referenced bits. For example, `5u` requires IDs 0 and 2. Zero means
 no group. Clear unused bits. Match host and target count and initial mask.
 
-Use native RAM status with or without a DTC table. Do not configure
-replacement events. This profile rejects NvM, aging, occurrence and
-cycle counters, configured snapshot numbers and external extended
-records with storage conditions.
+Use native RAM status with or without a DTC table. Both calculated and
+configured snapshot numbers are supported. For configured numbers,
+allow one extra Boolean per DTC to track the first failure of a batch.
+Check structure padding on the target. Do not configure replacement
+events. This profile rejects NvM, aging, occurrence and cycle counters
+and external extended records with storage conditions.
 
 [Control of DTC setting](dem.md#controlling-dtc-setting) always applies
 to primary memory. It also applies to user memories with

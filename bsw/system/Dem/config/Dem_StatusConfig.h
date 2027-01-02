@@ -590,7 +590,6 @@ _Static_assert(
     ((AOSAR_DEM_STORAGE_CONDITION_COUNT) > 32u)
 #error "Invalid Dem storage condition count"
 #elif defined(AOSAR_NATIVE_DEM_NVM) || defined(AOSAR_DEM_DTC_AGING_COUNT) || \
-    defined(AOSAR_DEM_FREEZE_RECORD_COUNT) || \
     defined(AOSAR_DEM_EXTERNAL_RECORD_COUNT) || \
     defined(AOSAR_DEM_CYCLE_COUNTERS) || defined(AOSAR_DEM_OCCURRENCE)
 #error "Unsupported Dem storage condition profile"

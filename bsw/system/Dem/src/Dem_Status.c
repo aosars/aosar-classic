@@ -152,6 +152,9 @@ typedef struct
 #ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
     uint16
         Failures; /**< Qualified reports, including repeated member failures. */
+#ifdef AOSAR_DEM_STORAGE_CONDITION_COUNT
+    boolean BlockedCycleEdge; /**< The first failure could not store TFTOC. */
+#endif /* defined(AOSAR_DEM_STORAGE_CONDITION_COUNT) */
 #endif            /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
 #endif            /* defined(DEM_COUNT_RISES) */
 #ifdef AOSAR_DEM_OCCURRENCE
@@ -1291,14 +1294,22 @@ static void Dem_TripReport(uint32 event, uint8 report)
             /* The member retained its result. */
         }
     }
+    Dem_TripType *trip = &Dem_Trips[dtc];
 #ifdef AOSAR_DEM_STORAGE_CONDITION_COUNT
     /* SWS_Dem_00455. Keep combined TF accurate, but do not queue an
      * admission, sample or FDC crossing for a blocked report. */
     if (!Dem_StorageMet(event)) {
+#ifdef AOSAR_DEM_FREEZE_RECORD_COUNT
+        /* TFTOC can rise only once. A later eligible report in this
+         * batch can set pending but cannot inherit that earlier edge. */
+        if ((report == DEM_TRIP_FAIL) &&
+            ((trip->Flags & DEM_TRIP_FAIL) == 0u)) {
+            trip->BlockedCycleEdge = TRUE;
+        }
+#endif /* defined(AOSAR_DEM_FREEZE_RECORD_COUNT) */
         return;
     }
 #endif /* defined(AOSAR_DEM_STORAGE_CONDITION_COUNT) */
-    Dem_TripType *trip = &Dem_Trips[dtc];
 #ifdef DEM_MONITOR_READERS
     if (((report == DEM_TRIP_FDC) || (report == DEM_TRIP_FAIL)) &&
         ((trip->Flags & report) == 0u)) {
@@ -1341,7 +1352,8 @@ static void Dem_TripReport(uint32 event, uint8 report)
      defined(AOSAR_DEM_FREEZE_RECORD_COUNT))
     if ((report == DEM_TRIP_FAIL) || (report == DEM_TRIP_LIMIT)) {
         const boolean failed =
-            (report == DEM_TRIP_FAIL) || Dem_Pending[event].Failed;
+            (report == DEM_TRIP_FAIL) ||
+            Dem_FailureForStorage(&Dem_Pending[event]);
         if (Dem_Confirms(event, failed)) {
 #if defined(AOSAR_DEM_PRESTORE_EVENT_COUNT) && \
     defined(AOSAR_DEM_FREEZE_RECORD_COUNT)
@@ -2765,6 +2777,12 @@ static uint8 Dem_FrameTriggers(uint32 dtc)
     const uint8 mask =
         DEM_UDS_STATUS_TFTOC | DEM_UDS_STATUS_PDTC | DEM_UDS_STATUS_CDTC;
     uint8 triggers = trip->After & (0xffu ^ trip->Before) & mask;
+#ifdef AOSAR_DEM_STORAGE_CONDITION_COUNT
+    /* SWS_Dem_01351. The UDS transition remains visible to readers. */
+    if (trip->BlockedCycleEdge) {
+        triggers &= (0xffu ^ DEM_UDS_STATUS_TFTOC);
+    }
+#endif /* defined(AOSAR_DEM_STORAGE_CONDITION_COUNT) */
     if ((trip->Flags & DEM_TRIP_RISE) != 0u) {
         triggers |= DEM_UDS_STATUS_TF;
     }

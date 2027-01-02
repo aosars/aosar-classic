@@ -352,10 +352,10 @@ change("${dtc}" "{ 1u, 3u };" "{ 1u, 2u };")
 change("${block}" "NVM_RECORD 92u"
     "NVM_RECORD 103u\n#define AOSAR_DEM_NVM_FREEZE_BYTES 11u")
 change("${block}" "STATE_VERSION 9u" "STATE_VERSION 11u")
-string(CONCAT pool "${options}\n"
-    "#define AOSAR_DEM_PRESTORE_EVENT_COUNT 3u\n"
+string(CONCAT prestorage "#define AOSAR_DEM_PRESTORE_EVENT_COUNT 3u\n"
     "#define AOSAR_DEM_PRESTORE_SLOTS 2u\n"
     "#define AOSAR_DEM_PRESTORE_WIDTH 4u")
+set(pool "${options}\n${prestorage}")
 change("${keys}" "${options}" "${pool}")
 run_dem(OFF)
 accept_config()
@@ -452,7 +452,37 @@ string(CONCAT storage "${cycle_guard}\n#include \"Std_Types.h\"\n"
     "extern const uint32 Aosar_DemStorageMasks[7];")
 change("${policy}" "${cycle_guard}" "${storage}")
 file(APPEND "${cycle}"
-    "\nconst uint32 Aosar_DemStorageMasks[7] = { 1u, 0u, 0u, 0u, 0u, 0u, 0u };\n")
+    "\nconst uint32 Aosar_DemStorageMasks[7] = { 1u, 0u, 1u, 0u, 0u, 0u, 1u };\n")
+
+# Reuse the configured FDC and every-failure rows without an NvM block.
+function(storage_records)
+    foreach(input IN ITEMS keys dtc h c)
+        file(READ "${${input}}" original_${input})
+    endforeach()
+    enable_fdc()
+    change("${dtc}" "ON_FDC_THRESHOLD" "ON_TEST_FAILED")
+    change("${dtc}" "RECNUM_CALCULATED" "RECNUM_CONFIGURED")
+    string(CONCAT settings "FREEZE_BYTES 50u\n"
+        "#define TEST_FRAME_POLICIES 1u\n"
+        "#define TEST_FRAME_THRESHOLD 1u\n"
+        "#define AOSAR_DEM_FREEZE_RECORD_COUNT 14u")
+    change("${keys}" "FREEZE_BYTES 6u" "${settings}")
+    run_dem(ON)
+    accept_config()
+
+    set(bus "${ecu}/src/CanIf_Cfg.c")
+    file(READ "${bus}" fd)
+    change("${bus}" "AOSAR_CAN_FD_FLAG | 0x321u" "0x321u")
+    change("${keys}" "FREEZE_BYTES 50u" "FREEZE_BYTES 50u\n${prestorage}")
+    run_dem(OFF)
+    accept_config()
+    frame_monitor(OFF)
+    write_input("${bus}" "${fd}")
+    foreach(input IN ITEMS keys dtc h c)
+        write_input("${${input}}" "${original_${input}}")
+    endforeach()
+endfunction()
+storage_records()
 multiple_records(0 0 ON 269)
 change("${policy}" "${storage}" "${cycle_guard}")
 write_input("${cycle}" "${saved_cycles}")
